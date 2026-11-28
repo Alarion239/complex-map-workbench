@@ -69,6 +69,8 @@ for (const [W, H, touch] of LEGS) for (const lang of LANGS) {
   const up = (await settled({ max: 12000, until: HINT_UP })).ok;
   ok(`${tag}: the export dialog opens with its page label`, up, null);
   if (!up) continue;
+  // (the facts line under the page is written when the figure's first build is done: the first label, the default, is read after it)
+  await settled({ max: 30000, until: `!!(document.querySelector('.modal.xf .xf-facts') || {}).textContent` });
   for (const lab of LABELS) {
     const ltag = `${tag} ${lab[0]}${lab[1] ? ' ' + lab[1] + ' col' : ''} size ${lab[2]}`;
     ok(`${ltag}: the label's size can be chosen`, await show(lab), null);
