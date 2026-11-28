@@ -706,11 +706,8 @@ void main() {
   // there a steep pole wall is drawn as at rest (uStep infinite). vZ is the point of plane s, where the fragment stage
   // evaluates G exactly (LAND_FS's carry form). The box's grid (uPolar 0) leaves out a triangle whose corners all lie in
   // one of the uDiscN discs uDisc (x, y, r: a seamed patch's, svPatchSeam): that patch draws them, ended along the map's
-  // cut, where a box cell would straddle the cut and its corner's shading would show the box's edge. (The box's corners
-  // for that test by the box's own formula, not carryZ, whose patch branch costs every vertex.) A triangle wholly past
-  // one of the block's sides (its half extent uAspect) is left out: LAND_FS would discard every fragment of it. uColOn 1:
-  // only the cells of columns uCol0 to uCol1 (of a patch: angles; uCol0 > uCol1 wraps round through column 0) are drawn.
-  // A patch with uDup
+  // cut, where a box cell would straddle the cut and its corner's shading would show the box's edge (that test, the
+  // block's sides and a patch's columns: CARRY_CULL, 03-carry-glsl.js). A patch with uDup
   // (n.x, n.y, half-width, 1: the outer far ring of a periodic carry, svLandFarDup) has its columns on the two arcs outside
   // the strip within the half-width of its centre across the period (CARRY_ZIN, svPatchZ), and leaves out the cells
   // between its gap column uGap (dupGap) and the next, which span that strip: copies of points the box and the inner ring
@@ -723,7 +720,7 @@ void main() {
   const LAND_CARRY_VS = `
 uniform highp sampler2D uT1; uniform highp sampler2D uT2;
 uniform int uN; uniform vec4 uBox; uniform vec4 uSrc; uniform vec2 uAspect; uniform float uH; uniform mat4 uMVP; uniform float uLim;
-uniform float uStep; uniform int uDiscN; uniform vec3 uDisc[${CARRY_DISCS}]; uniform int uColOn; uniform int uCol0; uniform int uCol1;
+uniform float uStep; uniform int uDiscN; uniform vec3 uDisc[${CARRY_DISCS}];
 bool inDisc(vec2 a, vec2 b, vec2 c) {
   for (int k = 0; k < ${CARRY_DISCS}; k++) {
     if (k >= uDiscN) break;
@@ -734,7 +731,7 @@ bool inDisc(vec2 a, vec2 b, vec2 c) {
 }
 out vec2 vZ; out vec2 vW; out vec3 vPos; out vec3 vNor; out float vAO; out vec3 vBary;
 flat out vec3 vEdge; flat out vec3 vBoxE;
-` + CARRY_Z + `
+` + CARRY_Z + CARRY_CULL + `
 int jumpsAt(ivec2 v) { return int(floor(0.5 * texelFetch(uT2, v, 0).w)); }
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -742,17 +739,12 @@ void main() {
   int M = uN - 1;
   int tri = gl_VertexID / 3, k = gl_VertexID - 3 * tri, cell = tri / 2, hf = tri - 2 * cell;
   ivec2 c = ivec2(cell % M, cell / M);
-  if (uColOn == 1 && (uCol0 <= uCol1 ? (c.x < uCol0 || c.x > uCol1) : (c.x < uCol0 && c.x > uCol1))) return;
   ivec2 V0 = c, V1 = hf == 0 ? c + ivec2(1, 0) : c + ivec2(1, 1), V2 = hf == 0 ? c + ivec2(1, 1) : c + ivec2(0, 1);
   vec4 t0 = texelFetch(uT1, V0, 0), t1 = texelFetch(uT1, V1, 0), t2 = texelFetch(uT1, V2, 0);
   if (t0.w < 0.5 || t1.w < 0.5 || t2.w < 0.5) return;
   if (length(t0.xy - t1.xy) > uLim || length(t1.xy - t2.xy) > uLim || length(t2.xy - t0.xy) > uLim) return;
   if (max(max(t0.z, t1.z), t2.z) - min(min(t0.z, t1.z), t2.z) > uStep) return;
-  float bf = 1.0 / float(M);
-  if (uPolar.w <= 0.0 && uDiscN > 0 && inDisc(uSrc.xy + vec2(V0) * bf * uSrc.zw, uSrc.xy + vec2(V1) * bf * uSrc.zw, uSrc.xy + vec2(V2) * bf * uSrc.zw)) return;
-  vec2 p0 = ((t0.xy - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect, p1 = ((t1.xy - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect;
-  vec2 p2 = ((t2.xy - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect, lo = min(min(p0, p1), p2), hi = max(max(p0, p1), p2);
-  if (any(greaterThan(lo, uAspect)) || any(lessThan(hi, -uAspect))) return;
+  if (carryCulled(c, M, V0, V1, V2, t0, t1, t2)) return;
   if (uPolar.w > 0.0 && uDup.w > 0.0 && c.x == uGap) return;
   int j0 = jumpsAt(V0), jE = hf == 0 ? (j0 & 5) | (jumpsAt(V1) & 2) : (j0 & 6) | (jumpsAt(V2) & 1);
   if (jE != 0) return;
