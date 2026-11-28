@@ -8,9 +8,10 @@
 //   stages (s, T] being none), read against the box's point and exp, not against the app's own evaluators;
 // - the plane's own Landscape (T = w₁: its stand-in is #2108's) has no carried job (control);
 // - the draw (landCarryS: the grid's places, heights and values from the CPU, no chain): the frame draws the carried relief while the
-//   programs link (more of the pane unlike its corner than the plate alone, still pending); from the release to the GPU picture no frame
-//   shows the plate alone; and the stand-in is the GPU picture's: the unlike and colour shares of the pane are near its, and at most
-//   DIFF_FRAC of its 16 px blocks' mean colours differ by more than 40 levels (test/lib/standin_kit.js).
+//   programs link (more of the pane unlike its corner than the plate alone, still pending); with the plane's own programs (landTF and
+//   land) linked and only the carried ones held, the order a cold load really has, it still draws; from the release to the GPU
+//   picture no frame shows the plate alone; and the stand-in is the GPU picture's: the unlike and colour shares of the pane are near
+//   its, and at most DIFF_FRAC of its 16 px blocks' mean colours differ by more than 40 levels (test/lib/standin_kit.js).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -46,6 +47,12 @@ await settled({ only: true, max: 20000, panes: false, until: '__cmwLandStandIn()
 const held = await K.look();
 info.w2.held = { drawn: await ev('__cmwLandStandIn()'), carried: await ev('__cmwLandCarryStand()'), unlike: +held.unlike.toFixed(3), hue: +held.hue.toFixed(3), pending: await ev('GLR.frameStatus().pending') };
 ok(`plane w₂ past T: the frame draws the carried stand-in's relief (more of the pane unlike the plate than ${PLATE_UNLIKE}), still pending`, info.w2.held.drawn && info.w2.held.carried && held.unlike > PLATE_UNLIKE && info.w2.held.pending === true, info.w2.held);
+// the order a cold load really has: the plane's own programs (landTF and land) link first, the carried ones still pending: the
+// carried stand-in still draws (plane w₁'s unmoved surface does not stand in for it)
+await ev(`GLR.holdLinks(true, ['landCarryTF', 'landCarry', 'landCarryPlace', 'landCarryPlaceS']), 1`);
+const linked = await settled({ only: true, max: 20000, panes: false, until: 'GLR.frameStatus().pending === false' });
+info.w2.own = { wait: linked, carryStand: await ev('__cmwLandCarryStand()'), standIn: await ev('__cmwLandStandIn()') };
+ok('plane w₂ past T: with the plane\'s own programs linked and the carried ones still pending, the carried stand-in still draws', linked.ok && info.w2.own.carryStand === true, info.w2.own);
 const rel = await K.release();
 info.w2.release = { wait: rel.wait, frames: rel.frames, worstUnlike: rel.worstUnlike === null ? null : +rel.worstUnlike.toFixed(3) };
 ok(`plane w₂ past T: from the release to the GPU picture no frame shows the plate alone (every frame's unlike share over ${PLATE_UNLIKE})`, !!rel.frames && rel.worstUnlike > PLATE_UNLIKE, info.w2.release);

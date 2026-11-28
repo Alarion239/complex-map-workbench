@@ -250,88 +250,6 @@
     landRefine(st, land, P1, N, mode, H, mu, aspect, rf);
     return land;
   }
-  // The Landscape's stand-in surface while landTF and land link (st.standIn, {nx, ny, w}: F at the nx x ny nodes over the block's box; the grid is square and only nx is read,
-  // node (i, j) at w[2 (j nx + i)], the app's standIn grid): the heights texture the program landTF makes (F's value, the
-  // height of heightOf, 1 where F has a value), made on the CPU, and the normals the static pass landNrm makes of it. Drawn by
-  // landS, the base cells' program of the steep walls with F from the corners. null until landNrm has linked
-  let landStand = null;
-  // the value of a node (re, im) the height of mode is taken of: |w| (modes 0, 1), Re w (even modes from 2) or Im w (odd), the stand-ins' (landStandSurface, carryStandSurface)
-  const standHeight = (re, im, mode) => (mode < 2 ? Math.hypot(re, im) : mode % 2 ? im : re);
-  function landStandSurface(st, mode, H, mu, aspect, heightOf) {
-    const g = st.standIn, P2 = program('landNrm');
-    if (!g || !P2) return null;
-    const N = g.nx, key = [mode, H, mu, aspect[0], aspect[1]].join('|');
-    if (!landStand) landStand = { tex1: floatTex(), tex2: floatTex(), edges: [floatTex(), floatTex(), floatTex()], grid: null };
-    const land = landStand;
-    if (land.grid !== g.w || land.key !== key) {
-      const t = new Float32Array(4 * N * N);
-      for (let i = 0; i < N * N; i++) {
-        const re = g.w[2 * i], im = g.w[2 * i + 1];
-        t[4 * i] = re; t[4 * i + 1] = im; t[4 * i + 2] = heightOf(standHeight(re, im, mode)); t[4 * i + 3] = Number.isNaN(re) || Number.isNaN(im) ? 0 : 1;
-      }
-      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, land.tex1);
-      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, N, N, 0, gl.RGBA, gl.FLOAT, t);
-      use(P2);
-      u1i(P2, 'uN', N);
-      u2f(P2, 'uAspect', aspect[0], aspect[1]);
-      u1f(P2, 'uH', H);
-      u1i(P2, 'uCuts', -1);
-      for (let d = 0; d < 2; d++) { gl.activeTexture(gl.TEXTURE5 + d); gl.bindTexture(gl.TEXTURE_2D, land.edges[d]); }
-      gl.activeTexture(gl.TEXTURE15);
-      runTF(P2, empty(), gl.POINTS, N * N, 0, N * N * 16, land.tex2, N, N, gl.RGBA32F, gl.RGBA);
-      land.grid = g.w; land.key = key;
-    }
-    return Object.assign(land, { N, standIn: true, cuts: -1, rf: null });
-  }
-  function landStandRelease() {
-    if (!landStand) return;
-    for (const t of [landStand.tex1, landStand.tex2, ...landStand.edges]) gl.deleteTexture(t);
-    landStand = null;
-  }
-  // The carried frame's stand-in surface while landCarryTF and landCarry link (c = st.carry, c.standIn {nx, ny, w, q}: plane s's
-  // grid over its box src, node (a, b) at 2 (b nx + a): its place q, the glide's map of the point, and its value w in the height
-  // plane; NaN where the map has no value): the places and heights texture landCarryTF makes (place, height of heightOf, 1 where
-  // the node has a place and a value), made on the CPU, the normals landCarryNrm makes of it with the frame's jump rule (jump),
-  // and the values texture the stand-in's colours come from. Drawn by landCarryS over the box's grid only (no pole patches, no far
-  // rings, no copies). null until landCarryNrm and landCarryS have linked
-  let carryStand = null;
-  function carryStandSurface(st, c, mode, H, aspect, heightOf, jump) {
-    const g = c.standIn, P2 = program('landCarryNrm');
-    if (!g || !P2 || !program('landCarryS')) return null;
-    const N = g.nx, b = st.box, key = [mode, H, aspect[0], aspect[1], b.x0, b.x1, b.y0, b.y1, c.lim, jump.J, jump.w].join('|');
-    if (!carryStand) carryStand = { tex1: floatTex(), tex2: floatTex(), tex3: floatTex(), grid: null };
-    const cs = carryStand;
-    if (cs.grid !== g || cs.key !== key) {
-      const t1 = new Float32Array(4 * N * N), t3 = new Float32Array(4 * N * N);
-      for (let i = 0; i < N * N; i++) {
-        const qx = g.q[2 * i], qy = g.q[2 * i + 1], re = g.w[2 * i], im = g.w[2 * i + 1];
-        if (!(Number.isFinite(qx) && Number.isFinite(qy) && Number.isFinite(re) && Number.isFinite(im))) continue;
-        t1[4 * i] = qx; t1[4 * i + 1] = qy; t1[4 * i + 2] = heightOf(standHeight(re, im, mode)); t1[4 * i + 3] = 1;
-        t3[4 * i] = re; t3[4 * i + 1] = im;
-      }
-      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-      gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, cs.tex3);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, N, N, 0, gl.RGBA, gl.FLOAT, t3);
-      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, cs.tex1);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, N, N, 0, gl.RGBA, gl.FLOAT, t1);
-      use(P2);
-      u1i(P2, 'uN', N);
-      u4f(P2, 'uBox', b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
-      u2f(P2, 'uAspect', aspect[0], aspect[1]);
-      u1f(P2, 'uStep', carryStep(mode, H)); u1f(P2, 'uLim', c.lim); u1f(P2, 'uPatch', 0);
-      u1f(P2, 'uJump', jump.J); u1f(P2, 'uJumpW', jump.w);
-      gl.activeTexture(gl.TEXTURE15);
-      runTF(P2, empty(), gl.POINTS, N * N, 0, N * N * 16, cs.tex2, N, N, gl.RGBA32F, gl.RGBA);
-      cs.grid = g; cs.key = key;
-    }
-    return Object.assign(cs, { N, standIn: true, carried: true, cuts: -1, rf: null });
-  }
-  function carryStandRelease() {
-    if (!carryStand) return;
-    for (const t of [carryStand.tex1, carryStand.tex2, carryStand.tex3]) gl.deleteTexture(t);
-    carryStand = null;
-  }
   // The steps view's carried landscape (st.carry {map, s, T, hT, u, lim, src, key}): plane s's grid over its box src
   // (default the block's, st.box) moved by the glide's map (mapPoint of map, from plane s) into the block over st.box,
   // each vertex at the height of the stages (s, hT] at its point (hT default T), and coloured by G = the stages (s, T]
@@ -1414,7 +1332,7 @@
     // TEST-HOOK
     lvCollect();
     // the carried landscape while its programs compile: the stand-in of its carried frame (carryStandSurface), where the CPU has one
-    // (at rest), else plane s's own surface (st.map)
+    // (at rest), drawn first, whether or not plane s's own surface (st.map) has programs or heights to draw; else plane s's own surface
     const carryWait = st.carry && !carryReady(st.carry.map) ? st.carry : null;
     if (carryWait) st = Object.assign({}, st, { carry: null });
     const { MVP, eye } = camera(st.cam, fw, fh);
@@ -1501,9 +1419,10 @@
     // earlier version of the chain's: a formula's first All-sheets Landscape drawing its principal branch with programs of
     // its own first would stall the GPU process once for them and once more for the sheets'; with none, the CPU stand-in's)
     const warm = (name) => { const P = readyProg(name, st.map); return !!(P && P.used1); };
-    let hd = st.carry && !hs ? carryHeights(st, N, mode, H, mu, aspect, null, null, carryJump) : hs || (sp && !Ls && !(warm('land') && warm('landTF')) ? null : landHeights(st, N, mode, H, mu, aspect, rf));
+    const cStand = carryWait && !hs ? carryStandSurface(st, carryWait, mode, H, aspect, heightOf, carryJump) : null;
+    let hd = cStand || (st.carry && !hs ? carryHeights(st, N, mode, H, mu, aspect, null, null, carryJump) : hs || (sp && !Ls && !(warm('land') && warm('landTF')) ? null : landHeights(st, N, mode, H, mu, aspect, rf)));
     // (nothing to draw from yet, the principal surface's programs still linking: the stand-in's relief)
-    if (!hd && !st.carry) hd = (carryWait && carryStandSurface(st, carryWait, mode, H, aspect, heightOf, carryJump)) || landStandSurface(st, mode, H, mu, aspect, heightOf);
+    if (!hd && !st.carry) hd = landStandSurface(st, mode, H, mu, aspect, heightOf);
     else if (hd && !hd.standIn) { landStandRelease(); carryStandRelease(); }
     // (the carry's pole patches, made before the draw: each a TF pass of its own)
     const pp = [];
@@ -1610,6 +1529,16 @@
     // the whole relief (the carried surface and its copies, or the sheets or the principal surface, their patches and
     // the refinement), drawn once, or once per pass of landLayers at opacity below 1: one function, so that every pass
     // draws the same surface
+    // (the carried surface's program uniforms that need no chain, landCarry's and its stand-in's: c the carry, sb the box of plane s it draws)
+    const carryUniforms = (P, c, sb) => {
+      common(P);
+      landLight(P);
+      u3(P, 'uCut', C.cut);
+      u1f(P, 'uLim', c.lim); u1f(P, 'uStep', carryStep(mode, H));
+      u2f(P, 'uClipA', aspect[0], aspect[1]);
+      u4f(P, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
+      polarUniforms(P, null, false);
+    };
     const relief = () => {
       // (the patches lie a little behind the box's cells; nearer in the farthest surface's pass, which keeps the
       // fragments farthest away)
@@ -1630,17 +1559,13 @@
         // (the carried surface's program and uniforms, with the chain the GPU holds when it is called; over the box sb)
         const setUp = (sb) => {
           use(Pc, st.carry.map);
-          common(Pc);
-          landLight(Pc);
-          u3(Pc, 'uCut', C.cut);
-          u1f(Pc, 'uLim', st.carry.lim); u1f(Pc, 'uStep', carryStep(mode, H)); u1i(Pc, 'uGs', st.carry.s); u1i(Pc, 'uGt', st.carry.T);
+          carryUniforms(Pc, st.carry, sb);
+          u1i(Pc, 'uGs', st.carry.s); u1i(Pc, 'uGt', st.carry.T);
           // (where the places fold, the sheet key orders the points on one spot: LAND_FS's carry; 10 % of the distance)
           keyUniforms(Pc, st.carry.key || null); u1f(Pc, 'uKeyEps', 1e-1);
           // (keyUniforms set the 2D carried colour's layer (off, its unit): the relief's layer is the pass's)
           u1i(Pc, 'uPeelOn', lay.on); u1i(Pc, 'uPeelD', LAND_PEEL_UNIT);
-          u2f(Pc, 'uClipA', aspect[0], aspect[1]);
-          u4f(Pc, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
-          polarUniforms(Pc, null, false); discUniforms(Pc, st.carry.polar);
+          discUniforms(Pc, st.carry.polar);
         };
         // (the other sheets' copies first (st.carry.copies: {draw, band}, draw running its function with the GPU's chain
         // on that sheet's combo, then putting the chain back): each its own heights over the box's grid, placed and
@@ -1829,13 +1754,8 @@
         const LC = program('landCarryS'), sb = carryWait.src || box;
         if (LC) {
           use(LC);
-          common(LC);
-          landLight(LC);
-          u3(LC, 'uCut', C.cut);
-          u1f(LC, 'uLim', carryWait.lim); u1f(LC, 'uStep', carryStep(mode, H));
-          u2f(LC, 'uClipA', aspect[0], aspect[1]);
-          u4f(LC, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
-          polarUniforms(LC, null, false); discUniforms(LC, null); u4f(LC, 'uDup', 0, 0, 0, 0);
+          carryUniforms(LC, carryWait, sb);
+          discUniforms(LC, null); u4f(LC, 'uDup', 0, 0, 0, 0);
           gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, hd.tex3);
           gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1));
           info.standIn = true; info.carried = true; info.carryStand = true;
