@@ -575,9 +575,7 @@ void main() {
   // uGap (dupGap) between them (svDupTheta). uDup.w is the switch: a program that never sets uGap reads 0 (the sheets'
   // programs), and with uDup unset (w 0) that path is off
   const SEAM_EPS = 1e-4;   // (radians: a seam's columns this far inside the cut, so each is evaluated on its own side)
-  // (the seamed patches' discs the box's draw leaves to them, and the carry's pole patches, at most, whose discs the far
-  // rings' second pass leaves to them: LAND_CARRY_VS)
-  const CARRY_DISCS = 4, CARRY_POLES = 12;
+  const CARRY_DISCS = 4;   // (the seamed patches' discs the box's draw leaves to them, LAND_CARRY_VS)
   // (a carried grid edge crosses a jump of the carry's map when its step on the plane is over CARRY_JUMP_J times the larger
   // of its neighbours' along the same line, and over CARRY_JUMP_PX css px at the fitted scale: LAND_CARRY_NRM_VS)
   const CARRY_JUMP_J = 4, CARRY_JUMP_PX = 2;
@@ -602,12 +600,8 @@ vec2 carryZIn(vec4 src, vec2 ij) {
   } else if (uWallN > 0) {
     int k = 0;
     for (int q = 1; q < ${WALL_SLOTS}; q++) if (q < uWallN && ij.x >= uWallS[q]) k = q;
-    float s = uWallS[k], d = uWallD[k];
-    if (ij.x < s + 1.0) th = d + uWallE - 2.0 * uWallE * (ij.x - s);
-    else {
-      float t = (ij.x - s - 1.0) / uWallK[k];
-      th = d - uWallE - uWallL[k] * ((1.0 - uWallB) * t + uWallB * 0.5 * (1.0 - cos(3.141592653589793 * t)));
-    }
+    float s = uWallS[k], d = uWallD[k], t = (ij.x - s - 1.0) / uWallK[k];
+    th = ij.x < s + 1.0 ? d + uWallE - 2.0 * uWallE * (ij.x - s) : d - uWallE - uWallL[k] * ((1.0 - uWallB) * t + uWallB * 0.5 * (1.0 - cos(3.141592653589793 * t)));
   }
   return uPolar.xy + r * vec2(cos(th), sin(th));
 }
@@ -724,8 +718,7 @@ void main() {
   // (n.x, n.y, half-width, 1: the outer far ring of a periodic carry, svLandFar) has its columns on the two arcs outside
   // the strip within the half-width of its centre across the period (CARRY_ZIN, svPatchZ), and leaves out the cells
   // between its gap column uGap (dupGap) and the next, which span that strip: copies of points the box and the inner ring
-  // draw finer. A far ring's second pass (uAlone 1, a carry with no period) leaves out a triangle with a corner in the
-  // box's rectangle uSrc or in one of the uPoleN discs uPole (a pole patch's, x, y, r0, r1): those draw its points.
+  // draw finer. A far ring's second pass leaves out what the box and the pole patches draw (CARRY_ALONE, 03-carry-far.js).
   // A triangle with an edge across a jump of the carry's map (LAND_CARRY_NRM_VS's bits in uT2's w: an edge whose step on
   // the plane is over CARRY_JUMP_J times its neighbours' along the same line, and over CARRY_JUMP_PX at the fitted scale)
   // is left out: the slit along a cut whose banks land within uLim, which a kept triangle would bridge. (jumpsAt: a grid
@@ -734,19 +727,18 @@ void main() {
   const LAND_CARRY_VS = `
 uniform highp sampler2D uT1; uniform highp sampler2D uT2;
 uniform int uN; uniform vec4 uBox; uniform vec4 uSrc; uniform vec2 uAspect; uniform float uH; uniform mat4 uMVP; uniform float uLim;
-uniform float uStep; uniform int uDiscN; uniform vec3 uDisc[${CARRY_DISCS}]; uniform int uAlone; uniform int uPoleN; uniform vec4 uPole[${CARRY_POLES}];
+uniform float uStep; uniform int uDiscN; uniform vec3 uDisc[${CARRY_DISCS}];
 bool inDisc(vec2 a, vec2 b, vec2 c) {
-  for (int k = 0; k < ${CARRY_DISCS} && k < uDiscN; k++) if (all(lessThan(vec3(length(a - uDisc[k].xy), length(b - uDisc[k].xy), length(c - uDisc[k].xy)), vec3(uDisc[k].z)))) return true;
+  for (int k = 0; k < ${CARRY_DISCS}; k++) {
+    if (k >= uDiscN) break;
+    vec3 d = uDisc[k];
+    if (length(a - d.xy) < d.z && length(b - d.xy) < d.z && length(c - d.xy) < d.z) return true;
+  }
   return false;
-}
-bool drawnBy(vec2 z) {
-  bool d = all(greaterThanEqual(z, uSrc.xy)) && all(lessThanEqual(z, uSrc.xy + uSrc.zw));
-  for (int k = 0; k < ${CARRY_POLES} && !d; k++) d = k < uPoleN && length(z - uPole[k].xy) < uPole[k].w;
-  return d;
 }
 out vec2 vZ; out vec2 vW; out vec3 vPos; out vec3 vNor; out float vAO; out vec3 vBary;
 flat out vec3 vEdge; flat out vec3 vBoxE;
-` + CARRY_Z + `
+` + CARRY_Z + CARRY_ALONE + `
 int jumpsAt(ivec2 v) { return int(floor(0.5 * texelFetch(uT2, v, 0).w)); }
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -759,8 +751,7 @@ void main() {
   if (t0.w < 0.5 || t1.w < 0.5 || t2.w < 0.5) return;
   if (length(t0.xy - t1.xy) > uLim || length(t1.xy - t2.xy) > uLim || length(t2.xy - t0.xy) > uLim) return;
   if (max(max(t0.z, t1.z), t2.z) - min(min(t0.z, t1.z), t2.z) > uStep) return;
-  if (uPolar.w <= 0.0 && uDiscN > 0 && inDisc(carryZ(vec2(V0)), carryZ(vec2(V1)), carryZ(vec2(V2)))) return;
-  if (uAlone == 1 && (drawnBy(carryZ(vec2(V0))) || drawnBy(carryZ(vec2(V1))) || drawnBy(carryZ(vec2(V2))))) return;
+  if ((uPolar.w <= 0.0 && uDiscN > 0 && inDisc(carryZ(vec2(V0)), carryZ(vec2(V1)), carryZ(vec2(V2)))) || aloneDrawn(V0, V1, V2)) return;
   if (uPolar.w > 0.0 && uDup.w > 0.0 && c.x == uGap) return;
   int j0 = jumpsAt(V0), jE = hf == 0 ? (j0 & 5) | (jumpsAt(V1) & 2) : (j0 & 6) | (jumpsAt(V2) & 1);
   if (jE != 0) return;

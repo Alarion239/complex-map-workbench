@@ -314,8 +314,7 @@
     use(P1, c.map);
     u1i(P1, 'uN', N);
     u4f(P1, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
-    polarUniforms(P1, polar, true); wallUniforms(P1, polar, N);
-    u4f(P1, 'uDup', ...((polar && polar.dup) || [0, 0, 0, 0])); u1i(P1, 'uGap', gapOf(polar, N));
+    polarUniforms(P1, polar, true); wallUniforms(P1, polar, N); u4f(P1, 'uDup', ...((polar && polar.dup) || [0, 0, 0, 0])); u1i(P1, 'uGap', gapOf(polar, N));
     heightUniforms(P1, mode, mu, H);
     const h1 = c.hT == null ? c.T : c.hT;
     u1i(P1, 'uGs', c.s); u1i(P1, 'uGt', h1);
@@ -324,8 +323,7 @@
     u1i(P2, 'uN', N);
     u4f(P2, 'uBox', b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
     u2f(P2, 'uAspect', aspect[0], aspect[1]);
-    u1f(P2, 'uStep', carryStep(mode, H, P1.ch.info, c)); u1f(P2, 'uLim', c.lim); u1f(P2, 'uPatch', polar ? 1 : 0);
-    u1i(P2, 'uGap', gapOf(polar, N));
+    u1f(P2, 'uStep', carryStep(mode, H, P1.ch.info, c)); u1f(P2, 'uLim', c.lim); u1f(P2, 'uPatch', polar ? 1 : 0); u1i(P2, 'uGap', gapOf(polar, N));
     u1f(P2, 'uJump', jump.J); u1f(P2, 'uJumpW', jump.w);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, out.tex1);
     gl.activeTexture(gl.TEXTURE15);
@@ -356,52 +354,6 @@
     const s = seam && polar && polar.seam;
     u1i(P, 'uSeamOn', s ? 1 : 0);
     if (s) { u1fv(P, 'uSeam', s); u1f(P, 'uSeamEnd', s.end); }
-  }
-  // The columns of an outer far ring with walls (polar.walls, svLandFarWalls: {d: the walls' angles in the order the ring's
-  // decreasing angle meets them, d[0] in [0, 2 pi), e: the half-width of a wall's cell, b: the grading}) on an n x n grid
-  // (CARRY_ZIN): each wall k from column s[k] has one cell on it, from d[k] + e to d[k] - e (the wall's face, or across a
-  // cut of the map, torn and left out), then K[k] cells over the arc to the next wall less e, L[k] long, at the angles
-  // d[k] - e - L[k] g(t), g(t) = (1 - b) t + b (1 - cos(pi t)) / 2, t from 0 to 1: b times finer next to the walls than
-  // uniform. Each arc has columns in proportion to its length, at least WALL_MIN_K; the last column is column 0's angle
-  // less 2 pi, so the ring is closed. -> {s, d, L, K} of up to WALL_SLOTS walls, or null where the grid has too few columns
-  const WALL_MIN_K = 4;
-  function wallLayout(w, n) {
-    const m = n - 1, N = w.d.length, d = [...w.d, w.d[0] - 2 * Math.PI], L = w.d.map((x, k) => d[k] - d[k + 1] - 2 * w.e);
-    const room = m - N, tot = L.reduce((a, x) => a + x, 0);
-    if (N > WALL_SLOTS || room < WALL_MIN_K * N || L.some((x) => !(x > 0))) return null;
-    const K = L.map((x) => Math.max(WALL_MIN_K, Math.round((room * x) / tot)));
-    K[N - 1] = room - K.slice(0, N - 1).reduce((a, x) => a + x, 0);
-    if (K[N - 1] < WALL_MIN_K) return null;
-    const S = K.map((x, k) => k + K.slice(0, k).reduce((a, y) => a + y, 0));
-    return { s: S, d: w.d, L, K };
-  }
-  // wallLayout(w, n), kept on w per n (svPatchZ asks it for each of a ring's n x n points)
-  const wallLayouts = new WeakMap();
-  function wallLayoutOf(w, n) {
-    let m = wallLayouts.get(w);
-    if (!m) wallLayouts.set(w, (m = new Map()));
-    if (!m.has(n)) m.set(n, wallLayout(w, n));
-    return m.get(n);
-  }
-  // the column angle of an n x n ring with walls w at grid column i (as CARRY_ZIN places it), or null without a layout
-  function wallTheta(w, i, n) {
-    const o = wallLayoutOf(w, n);
-    if (!o) return null;
-    let k = 0;
-    for (let q = 1; q < o.s.length; q++) if (i >= o.s[q]) k = q;
-    if (i < o.s[k] + 1) return o.d[k] + w.e - 2 * w.e * (i - o.s[k]);
-    const t = (i - o.s[k] - 1) / o.K[k];
-    return o.d[k] - w.e - o.L[k] * ((1 - w.b) * t + w.b * 0.5 * (1 - Math.cos(Math.PI * t)));
-  }
-  // the wall layout's uniforms (CARRY_ZIN) for polar's grid of n x n: none (uWallN 0) for a grid without walls, a seamed
-  // patch's or the box's. Only the single surface's carry places by them (carryHeights, its draw); All sheets' grids do not
-  function wallUniforms(P, polar, n) {
-    const w = polar && !polar.seam && polar.walls ? polar.walls : null, o = w ? wallLayoutOf(w, n) : null;
-    u1i(P, 'uWallN', o ? o.s.length : 0);
-    if (!o) return;
-    const v4 = (a) => Array.from({ length: WALL_SLOTS }, (_, k) => (k < a.length ? a[k] : 0));
-    u4f(P, 'uWallS', ...v4(o.s)); u4f(P, 'uWallD', ...v4(o.d)); u4f(P, 'uWallL', ...v4(o.L)); u4f(P, 'uWallK', ...v4(o.K));
-    u1f(P, 'uWallB', w.b); u1f(P, 'uWallE', w.e);
   }
   // the box's draw (LAND_CARRY_VS): the discs of the seamed patches of polar (at most CARRY_DISCS), each CARRY_DISC_IN of its
   // radius, inside which the box's triangles are left to the patch; the patch reaches past them, so no crack opens
@@ -451,11 +403,6 @@
   // only where the others leave a hole) and its far patches (st.carry.far, the slot after them): their textures, kept
   // between frames
   const CARRY_POLE_N = 96, CARRY_FAR_N = [128, 96], landPP = [];
-  // the gap column of an outer far ring of n x n vertices with its copies' strip (polar.dup, svLandFar): the cells
-  // between it and the next span the strip (CARRY_ZIN's uGap, svDupTheta)
-  const dupGap = (n) => Math.floor((n - 1) / 2);
-  // uGap for a patch polar of N points a side: its gap column, or -1 with no copies' strip
-  const gapOf = (polar, N) => (polar && polar.dup ? dupGap(N) : -1);
   // (the carried grids' jump rule for this frame, LAND_CARRY_NRM_VS: J, CARRY_JUMP_J or 0 for none, and w, CARRY_JUMP_PX at the
   // fitted scale in plane units; set by drawLandscape before its height passes)
   let carryJump = { J: CARRY_JUMP_J, w: Infinity };
@@ -1721,21 +1668,7 @@
         // (bit 0 clear passes; REPLACE writes the reference's bit 1 alone, through the mask)
         gl.stencilMask(0x02); gl.stencilFunc(gl.EQUAL, 2, 0x01); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
         for (const p of pp) if (p.polar.hole) marked(Pc, () => drawPatch(p));
-        gl.stencilMask(0xff); gl.stencilFunc(dbg.farDepth ? gl.ALWAYS : gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-        for (const p of farPatches) drawPatch(p);
-        // (a carry with no period (alone, svLandFar): the far rings again over the pixels the box and the pole patches
-        // drew, by depth, leaving out each triangle with a corner in the box's rectangle or in a pole patch's disc: those
-        // points are drawn already, and the rest are points nothing else draws, so they show where they are nearer than
-        // what was drawn there, past the box's edge or its back. A periodic carry's rings carry coarse copies of the box's
-        // points, which the stencil keeps behind it)
-        const alone = dbg.farDepth || dbg.noAlone ? [] : farPatches.filter((p) => p.polar.alone);
-        if (alone.length) {
-          const poles = (st.carry.polar || []).slice(0, CARRY_POLES), l = L_(Pc, 'uPole');
-          gl.stencilFunc(gl.NOTEQUAL, 0, 0xff);
-          u1i(Pc, 'uAlone', 1); u1i(Pc, 'uPoleN', poles.length);
-          if (l && poles.length) gl.uniform4fv(l, poles.flatMap((p) => [p[0], p[1], p[2], p[3]]));
-          try { for (const p of alone) drawPatch(p); } finally { u1i(Pc, 'uAlone', 0); }
-        }
+        drawFarRings(Pc, st, farPatches, drawPatch, dbg);
         gl.disable(gl.POLYGON_OFFSET_FILL); gl.disable(gl.STENCIL_TEST);
         // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests)
         const fading = copies.map((cp, i) => [cp, i]).filter(([cp]) => alphaOf(cp) > 0 && alphaOf(cp) < 1);
