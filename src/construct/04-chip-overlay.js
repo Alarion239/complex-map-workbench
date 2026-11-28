@@ -125,7 +125,7 @@
         if (kept) box.append(A.h('span', { class: 'cm-tok' }, A.h('span', null, $t('on {c}', { c: kept })), A.h('button', { type: 'button', class: 'cm-tokx', 'aria-label': $t('Pick another curve'), title: $t('Pick another curve'), html: '×', onclick: (e) => { e.stopPropagation(); if (draftC) { draftC.curve1 = null; draftC.picks = []; draftC.carried = false; draftC.doneK = null; } A.requestRender('OL', 'OR'); } })));
         // a small ? unfolds the tool's how-to inside the chip
         const how = howTo(tool);
-        if (how) box.append(A.h('button', { type: 'button', class: 'cm-q' + (howOpen ? ' on' : ''), 'aria-expanded': String(howOpen), 'aria-label': $t('How to use {x}', { x: toolName(tool) }), title: $t('How to use {x}', { x: toolName(tool) }), html: '?', onclick: (e) => { e.stopPropagation(); howOpen = !howOpen; A.requestRender('OL', 'OR'); } }));
+        if (how) box.append(A.h('button', { type: 'button', class: 'cm-q' + (howOpen ? ' on' : ''), 'aria-expanded': String(howOpen), 'aria-label': $t('How to use {x}', { x: toolName(tool) }), title: $t('How to use {x}', { x: toolName(tool) }), html: '?', onclick: (e) => { e.stopPropagation(); if (el.classList.contains('cm-tiny')) { A.toast(how); return; } howOpen = !howOpen; A.requestRender('OL', 'OR'); } }));
         if (tool === 'circle3') {
           // (a narrow pane: two icons, a circle and a filled disc, with their names as labels; a finger: the words)
           const icons = narrow && !chipTouch();
@@ -192,6 +192,14 @@
       // Only a bar that shows counts: under a side sheet it is out of sight (.under), and the chip says the sentence)
       const rc = document.documentElement.classList, bar = /** @type {HTMLElement | null} */ (document.querySelector('.ph-ctx.tall.in:not(.under)'));
       const barTop = rc.contains('ph-land') && rc.contains('ph-ctx-tall') && bar ? bar.offsetTop : Infinity;
+      // (a plane beside a side sheet leaves the chip under 120 px, too little for its words: it takes its compact form, cm-tiny (phone.css): only
+      // its ? and ×, 44 px each. Its words stay in the chip for a screen reader, and the ? tips the sentence; a press on it shows the how-to in a message,
+      // as the chip has no room to unfold it. Measured with the form off, so the room it leaves is the chip's own)
+      el.classList.remove('cm-tiny');
+      const tiny = rc.contains('ph') && rc.contains('ph-land') && el.offsetWidth < 120;
+      el.classList.toggle('cm-tiny', tiny);
+      const qb = box.querySelector('.cm-q');
+      if (qb) qb.title = tiny ? txt : $t('How to use {x}', { x: toolName(tool) });
       el.classList.toggle('cm-under', [...box.children].some((c) => { const r = c.getBoundingClientRect(); return r.height > 0 && r.bottom > barTop; }));
     }
   }
