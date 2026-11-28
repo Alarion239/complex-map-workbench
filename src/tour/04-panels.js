@@ -499,6 +499,16 @@
   let laneLayout = '';
   const laneLayoutOf = () => { const c = document.documentElement.classList; return (c.contains('ph') ? 'ph' : '') + (c.contains('ph-land') ? ' land' : ''); };
   const laneLayoutObs = typeof MutationObserver === 'function' ? new MutationObserver(() => { const k = laneLayoutOf(); if (k !== laneLayout) { laneLayout = k; laneMount(); } }) : null;
+  // (and the header's own parts, which can take their phone sizes after the root's classes: a part still hidden then leaves the header
+  // looking free. Watched while a line is up)
+  const laneHeadObs = typeof ResizeObserver === 'function' ? new ResizeObserver(() => laneMount()) : null;
+  // the lane's mode as a fresh load at this size chooses it: measured with the header's slot empty, as the lane in it squeezes the
+  // header's own parts and would always find room there
+  function laneMode() {
+    const hs = document.getElementById('tourHeadSlot'), held = !!hs && !hs.hidden && !!lane && hs.contains(lane.box);
+    if (held) hs.hidden = true;
+    try { return stripMode(); } finally { if (held) hs.hidden = false; }
+  }
   function laneShow(o) {
     if (!doc() || run) return null;
     injectCSS();
@@ -527,11 +537,13 @@
     addEventListener('resize', laneMount);
     laneLayout = laneLayoutOf();
     if (laneLayoutObs) laneLayoutObs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    const top = document.querySelector('header.top, .top');
+    if (laneHeadObs && top) for (const c of top.children) if (c.id !== 'tourHeadSlot') laneHeadObs.observe(c);
     return box;
   }
   function laneMount() {
     if (!lane || run) return;
-    let mode = stripMode();
+    let mode = laneMode();
     const where = mode === 'head' ? 'head' : 'stage';
     let slot = call('slot', where);
     if (!(slot && slot.nodeType === 1)) slot = document.getElementById(where === 'head' ? 'tourHeadSlot' : 'tourSlot');
@@ -585,6 +597,7 @@
     lane = null;
     removeEventListener('resize', laneMount);
     if (laneLayoutObs) laneLayoutObs.disconnect();
+    if (laneHeadObs) laneHeadObs.disconnect();
     const focusWasIn = l.box.contains(document.activeElement);
     l.box.remove();
     if (l.slot && !run) l.slot.hidden = true;
