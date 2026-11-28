@@ -66,6 +66,18 @@ for (const dark of [false, true]) for (const lang of ['en', 'ru', 'it']) for (co
     ok(`${tag}: the how-to message stays until its ×`, m.sticky && m.x, m);
     await ev(`document.querySelector('#toastHost .toast .toast-x').click(); 1`);
     await settled({ max: 5000, until: `!document.querySelector('#toastHost .toast:not(.toast-out)')` });
+    // (the how-to is the compact chip's: once the sheet closes and the chip is whole again it goes, and is never left over the plane under the bar, off the screen's top)
+    await ev(`document.querySelector('#plotL > .draft-chip.cm-on .cm-q').click(); 1`);
+    await settled({ max: 5000, until: `!!document.querySelector('#toastHost .toast[data-whole]')` });
+    await ev(`Phone.close(); 1`);
+    await settled({ max: 20000, until: `!document.documentElement.classList.contains('ph-split')` });
+    await frames(); await frames();
+    await settled({ max: 5000, until: `!document.querySelector('#toastHost .toast:not(.toast-out)')` });
+    const gone = await ev(`(() => { const t = document.querySelector('#toastHost .toast:not(.toast-out)'); const b = t && t.getBoundingClientRect(); return { left: !!t, top: b ? b.top : null }; })()`);
+    ok(`${tag}: the chip's how-to message is gone once the sheet closes`, !gone.left, gone);
+    await ev(`Phone.open('display'); 1`);
+    await settled({ max: 20000, until: `document.documentElement.classList.contains('ph-split') && !!document.querySelector('.ph-ctx.tall.under')` });
+    await frames(); await frames();
     for (const o of s.others) ok(`${tag}: the chip lies on no ${o.name}`, !meets(s.chip, o), { chip: s.chip, [o.name]: o });
   } else {
     ok(`${tag}: the chip's words show, as before (control)`, s.wordsShown && s.chip.w >= 120, { chip: s.chip });
