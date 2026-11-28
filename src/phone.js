@@ -394,10 +394,12 @@ const Phone = (() => {
     if (focused) focused.focus({ preventScroll: true });
   }
   // The context bar as it shows: slid in, and not out of sight under a sheet (.under); with tall, only at its tall height. It is the bar
-  // phone.css gives room to (--ph-bar), and what measures where the bar stands asks for it here, so that a bar out of sight is no bar
-  function shownCtxBar(tall) {
+  // phone.css gives room to (--ph-bar), and what measures where the bar stands asks for it here, so that a bar out of sight is no bar.
+  // With coming, also the bar from the frame it is unhidden, before its slide adds .in: what takes room by the bar's height, not by
+  // where it stands on the screen, gives it that room from the start
+  function shownCtxBar(tall, coming) {
     const bar = els.ctx;
-    return bar && bar.classList.contains('in') && !bar.classList.contains('under') && (!tall || bar.classList.contains('tall')) ? bar : null;
+    return bar && !bar.hidden && (coming || bar.classList.contains('in')) && !bar.classList.contains('under') && (!tall || bar.classList.contains('tall')) ? bar : null;
   }
   function keysRoom() {
     const tall = !!shownCtxBar(true);

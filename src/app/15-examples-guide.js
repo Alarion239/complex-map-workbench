@@ -987,7 +987,7 @@
       if (!sb || !pl || sb.top <= pl.top) { clear(); return; }
       host.setAttribute('data-placed', 'phone-plot');
       // (above the context bar's row while one is open: the bar stands on the strip, so its height is the room it takes)
-      const bar = Phone.shownCtxBar(), barH = bar ? bar.offsetHeight : 0;
+      const bar = Phone.shownCtxBar(false, true), barH = bar ? bar.offsetHeight : 0;
       st.bottom = Math.round(H0() - sb.top + barH + 8) + 'px';
       // (a landscape plane is too short to hold the message above a construction chip: it stands right of the chip, left of the keys' column)
       const land = document.documentElement.classList.contains('ph-land'), chip = land ? box(document.querySelector('#plotL > .draft-chip.cm-on')) : null;
