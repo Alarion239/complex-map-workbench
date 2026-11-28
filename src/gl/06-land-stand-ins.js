@@ -1,3 +1,8 @@
+  // ---------------- the Landscape's stand-in surfaces while its programs link ----------------
+  // What drawLandscape draws while the chain programs of a Landscape link, from the CPU's grid (the app's standIn, 05-colour-standin.js)
+  // in textures and the static passes: the plain Landscape's surface (landStandSurface, drawn by landS) and the carried frame's
+  // (carryStandSurface, drawn by landCarryS). Each keeps one set of textures, rebuilt when its grid or the frame's geometry changes,
+  // and gives them up (landStandRelease, carryStandRelease) when a real surface draws.
   // a stand-in's texture: the N x N RGBA32F data t, on texture unit unit
   function standTexture(unit, tex, N, t) {
     gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex);
