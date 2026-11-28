@@ -375,7 +375,7 @@
       try { return pointLabel(s, idx, primesOf(s, leftStage())); } finally { figMode = keep; }
     },
     F: () => stageF(leftStage()),
-    plotF: () => { const hv = homView(); return hv ? hv.F : focusF(); },
+    plotF: () => focusF(),
     // X's window ('L'), or the z-plane's ('L0': the shapes' own plane, also at a focused step)
     screenBox: (side) => side === 'L0' ? srcWindowBox() : viewBoxOf(),
     // X's view ('L') or the z-plane's ('L0'): centre, px per unit, for the export window of an unbounded set (independent

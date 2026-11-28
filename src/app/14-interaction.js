@@ -1304,11 +1304,10 @@
       const wp = lPhase() ? focusF()(z) : null;
       tourEmit('probe', { pane: 'L', stage: leftStage(), past: svStage() > svT(), z: [z.re, z.im], w: wp && CX.isFin(wp) ? [wp.re, wp.im] : null, mod: wp ? (CX.isFin(wp) ? CX.abs(wp) : Infinity) : undefined });
     }
-    // X Phase: the painted function (F, or its homotopy at t while the deformation transport is open) as modulus and
-    // angle, with a swatch of its colour; the legend's needle and modulus tick follow it
+    // X Phase: the painted function F as modulus and angle, with a swatch of its colour; the legend's needle and
+    // modulus tick follow it
     if (lPhase()) {
-      const hv = homView();
-      const wl = (hv ? hv.F : focusF())(z);
+      const wl = focusF()(z);
       const ok = CX.isFin(wl);
       const sw = ok ? `<span class="sw" style="background:${phaseCss(wl)}"></span> ` : '';
       // panels.md 2: z, |z|, arg, then F as modulus and angle with its swatch (first, so it is never cut); where the

@@ -128,7 +128,7 @@
     cancelTweens(); closePad(); closePalette();
     draft = null; drag = null; probe = null; zpSel = null; zpHover = null; selected = null; hoverShape = null;
     setHoverW(null);
-    morph.open = false; morph.playing = false; morph.seg = null; morph.T = 0;
+    morph.playing = false; morph.seg = null; morph.T = 0;
     for (const k of Object.keys(viewMem)) delete viewMem[k];
     setState(st);
     if (typeof svRestored === 'function') svRestored();   // (the steps view takes its place, scope, surface, connectors and speed from S.sv again; a step shown alone goes back into the chain)

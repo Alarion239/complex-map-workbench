@@ -105,7 +105,7 @@ const Examples = (() => {
     setOpt('landPlain', !!ev.landPlain);
     // (a new scene: every view starts from its own fitted plane)
     for (const k of Object.keys(viewMem)) delete viewMem[k];
-    morph.open = false; morph.T = 0; morph.seg = null; morph.playing = false;
+    morph.T = 0; morph.seg = null; morph.playing = false;
     // an example with a melody shows its Try line before the layout, so its plane is fitted with the
     // line's room already taken (shown after the fit, the line pushed the spiral's top out of the plane)
     const laned = !spec && (ex.song || ex.shapes.some((sh) => sh.listen)) && sndPieceHint(true);
