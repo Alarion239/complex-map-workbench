@@ -9,7 +9,7 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const waitFor = async (expr, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(expr)) return true; await sleep(150); } return false; };
-// (the steps wait on the page's state, never a time; a wait that has not come true records a failure that names its condition)
+// (the steps wait on the page's state, never a time, apart from the two touch controls; a wait that has not come true records a failure that names its condition)
 const waitFails = [];
 const { until } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({ settled, ev, sleep, fails: waitFails, only: true });
 const IDLE = `!Tour.isActive() || (!document.querySelector('.tour-strip[aria-busy]') && !!Tour.lit() && !Tour.lit().moving)`;
@@ -33,23 +33,27 @@ for (const [name, w, h, touch] of [['desk', 1280, 800, false], ['phone', 390, 84
     const press = async (sel) => {
       const c = await pos(sel);
       if (!c) return false;
+      // (a click on the target is counted, so a tap that reached it and sent no click is a named failure: tapped())
+      await ev(`(() => { window.__pressClicks = 0; const e = document.querySelector(${JSON.stringify(sel)}); if (e) e.addEventListener('click', () => { window.__pressClicks++; }, { capture: true, once: true }); return 1; })()`);
       if (touch) { await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: c.x, y: c.y }] }); await sleep(60); /* (a control: a tap lasts as long as a finger's) */ await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); } else await click(c.x, c.y);
       return true;
     };
+    const tapped = async (sel, what) => { ok(`${tag} ${what}: › is on the screen to press`, await press(sel)); ok(`${tag} ${what}: › got its click`, (await settled({ only: true, max: 3000, until: 'window.__pressClicks > 0' })).ok, await ev('window.__pressClicks')); };
     const st = () => ev(`(() => { const c = Tour.current(), l = Tour.lit(), s = window.__cmwSteps({ now: true }); return { id: c && c.id, ch: c && c.chapter, done: !!(l && l.done), body: l && l.body, strip: l && l.strip, anchor: !!(l && l.anchor), i: s.i, x: s.x, surf: s.surf }; })()`);
     const DO = {
       plane: async () => {
         const c = await pos('#plotL');
         // (empty space: away from the point z₀ at the plane's centre and the line, which a drag would move instead)
         if (touch) { const x0 = c.x - 60, y0 = c.y + 100; await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y: y0 }] }); for (let i = 1; i <= 5; i++) { await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + i * 12, y: y0 }] }); await nextFrame(); }
-          // (a control: a finger rests before it lifts. A drag that lifts at speed is a fling, and a tap soon after it stops the fling and sends no click)
+          // (a control: a finger rests before it lifts. The browser drops the click of a tap that follows a drag that lifts with speed, at any gap
+          // tried (50 to 300 ms), and a finger that rests 150 ms before it lifts does not: the browser's touch handling, with no part in src/)
           await sleep(150); await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); }
         else for (let i = 0; i < 3; i++) { await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: c.x, y: c.y, deltaX: 0, deltaY: -120 }); await nextFrame(); }
       },
-      thread: async () => { ok(`${tag} thread: › is on the screen to press`, await press('#svStrip .sv-next')); },
+      thread: async () => { await tapped('#svStrip .sv-next', 'thread'); },
       park: async () => { await ev(`window.__cmwSteps({ park: 0.5 }), 1`); },
       colour: async () => { await press('#svHead .sv-cp'); },
-      carried: async () => { const i0 = (await st()).i; await press('#svStrip .sv-next'); await until(`window.__cmwSteps({ now: true }).i > ${i0} && !window.__cmwSteps({ now: true }).moving`, 20000); const c = await pos('#plotL'); for (const d of [0, 20, 40, 60]) { await move(c.x + d, c.y + d / 2); await nextFrame(); } },
+      carried: async () => { const i0 = (await st()).i; await tapped('#svStrip .sv-next', 'carried'); await until(`window.__cmwSteps({ now: true }).i > ${i0} && !window.__cmwSteps({ now: true }).moving`, 20000); const c = await pos('#plotL'); for (const d of [0, 20, 40, 60]) { await move(c.x + d, c.y + d / 2); await nextFrame(); } },
       inside: async () => {
         // (short of room the scope is a menu button: its menu holds the choice)
         if (await press('#svHead .sv-scope [data-v="in"]')) return;
