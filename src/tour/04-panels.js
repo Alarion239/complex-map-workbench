@@ -494,6 +494,21 @@
   // line has no room: laneFit), icon, onEsc, onClose }
   const LANE_H = 48;
   let lane = null;
+  // (the lane's mode follows the phone's layout too, which comes, goes or turns on its media queries, without a resize of its own: the
+  // root's ph and ph-land, watched while a line is up)
+  let laneLayout = '';
+  const laneLayoutOf = () => { const c = document.documentElement.classList; return (c.contains('ph') ? 'ph' : '') + (c.contains('ph-land') ? ' land' : ''); };
+  const laneLayoutObs = typeof MutationObserver === 'function' ? new MutationObserver(() => { const k = laneLayoutOf(); if (k !== laneLayout) { laneLayout = k; laneMount(); } }) : null;
+  // (and the header's own parts, which can take their phone sizes after the root's classes: a part still hidden then leaves the header
+  // looking free. Watched while a line is up)
+  const laneHeadObs = typeof ResizeObserver === 'function' ? new ResizeObserver(() => laneMount()) : null;
+  // the lane's mode as a fresh load at this size chooses it: measured with the header's slot empty, as the lane in it squeezes the
+  // header's own parts and would always find room there
+  function laneMode() {
+    const hs = document.getElementById('tourHeadSlot'), held = !!hs && !hs.hidden && !!lane && hs.contains(lane.box);
+    if (held) hs.hidden = true;
+    try { return stripMode(); } finally { if (held) hs.hidden = false; }
+  }
   function laneShow(o) {
     if (!doc() || run) return null;
     injectCSS();
@@ -520,19 +535,27 @@
     lane = { id: o.id, box, o, slot: null, mode: null };
     laneMount();
     addEventListener('resize', laneMount);
+    laneLayout = laneLayoutOf();
+    if (laneLayoutObs) laneLayoutObs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    const top = document.querySelector('header.top, .top');
+    if (laneHeadObs && top) for (const c of top.children) if (c.id !== 'tourHeadSlot') laneHeadObs.observe(c);
     return box;
   }
   function laneMount() {
     if (!lane || run) return;
-    let mode = stripMode();
+    let mode = laneMode();
     const where = mode === 'head' ? 'head' : 'stage';
     let slot = call('slot', where);
     if (!(slot && slot.nodeType === 1)) slot = document.getElementById(where === 'head' ? 'tourHeadSlot' : 'tourSlot');
     if (!slot && where === 'head') { mode = 'row'; slot = document.getElementById('tourSlot'); }
     if (!slot) return;
+    // (the lane moved to another slot, a landscape phone's header and back, keeps the focus a key of its own held: a moved node
+    // drops it, so it is given back once the slot shows)
+    const moves = lane.box.parentNode !== slot, had = moves && lane.box.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement) : null;
     if (lane.slot && lane.slot !== slot) lane.slot.hidden = true;
-    if (lane.box.parentNode !== slot) slot.append(lane.box);
+    if (moves) slot.append(lane.box);
     slot.hidden = false;
+    if (had && document.activeElement !== had) { try { had.focus({ preventScroll: true }); } catch (e) { /* */ } }
     lane.slot = slot; lane.mode = mode; lane.box.dataset.mode = mode;
     const st = document.documentElement.style;
     if (mode === 'desk') { st.removeProperty('--ph-tour'); st.setProperty('--tour-h', (LANE_H + SLOT_GAP) + 'px'); }
@@ -573,6 +596,8 @@
     const l = lane;
     lane = null;
     removeEventListener('resize', laneMount);
+    if (laneLayoutObs) laneLayoutObs.disconnect();
+    if (laneHeadObs) laneHeadObs.disconnect();
     const focusWasIn = l.box.contains(document.activeElement);
     l.box.remove();
     if (l.slot && !run) l.slot.hidden = true;
