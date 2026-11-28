@@ -125,7 +125,7 @@
         if (kept) box.append(A.h('span', { class: 'cm-tok' }, A.h('span', null, $t('on {c}', { c: kept })), A.h('button', { type: 'button', class: 'cm-tokx', 'aria-label': $t('Pick another curve'), title: $t('Pick another curve'), html: '×', onclick: (e) => { e.stopPropagation(); if (draftC) { draftC.curve1 = null; draftC.picks = []; draftC.carried = false; draftC.doneK = null; } A.requestRender('OL', 'OR'); } })));
         // a small ? unfolds the tool's how-to inside the chip
         const how = howTo(tool);
-        if (how) box.append(A.h('button', { type: 'button', class: 'cm-q' + (howOpen ? ' on' : ''), 'aria-expanded': String(howOpen), 'aria-label': $t('How to use {x}', { x: toolName(tool) }), title: $t('How to use {x}', { x: toolName(tool) }), html: '?', onclick: (e) => { e.stopPropagation(); if (el.classList.contains('cm-tiny')) { A.toast(how); return; } howOpen = !howOpen; A.requestRender('OL', 'OR'); } }));
+        if (how) box.append(A.h('button', { type: 'button', class: 'cm-q' + (howOpen ? ' on' : ''), 'aria-expanded': String(howOpen), 'aria-label': $t('How to use {x}', { x: toolName(tool) }), title: $t('How to use {x}', { x: toolName(tool) }), html: '?', onclick: (e) => { e.stopPropagation(); if (el.classList.contains('cm-tiny')) { A.toast(how, undefined, undefined, false, { whole: true }); return; } howOpen = !howOpen; A.requestRender('OL', 'OR'); } }));
         if (tool === 'circle3') {
           // (a narrow pane: two icons, a circle and a filled disc, with their names as labels; a finger: the words)
           const icons = narrow && !chipTouch();
@@ -199,7 +199,11 @@
       const tiny = rc.contains('ph') && rc.contains('ph-land') && el.offsetWidth < 120;
       el.classList.toggle('cm-tiny', tiny);
       const qb = /** @type {HTMLElement | null} */ (box.querySelector('.cm-q'));
-      if (qb) qb.title = tiny ? txt : $t('How to use {x}', { x: toolName(tool) });
+      if (qb) {
+        qb.title = tiny ? txt : $t('How to use {x}', { x: toolName(tool) });
+        // (the compact ? shows a message; nothing unfolds, so it is no expander for a screen reader)
+        if (tiny) qb.removeAttribute('aria-expanded'); else qb.setAttribute('aria-expanded', String(howOpen));
+      }
       el.classList.toggle('cm-under', [...box.children].some((c) => { const r = c.getBoundingClientRect(); return r.height > 0 && r.bottom > barTop; }));
     }
   }

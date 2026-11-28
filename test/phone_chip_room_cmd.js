@@ -20,7 +20,7 @@ const read = () => ev(`(() => {
   const others = [];
   for (const [name, sel] of [['colour key', ':scope > #leftLegend'], ['key', ':scope > .viewstack .vbtn'], ['readout', ':scope > .chip.readout']]) for (const e of plot.querySelectorAll(sel)) if (e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden') others.push({ name, ...R(e) });
   const words = t ? t.getBoundingClientRect() : null;
-  return { plot: R(plot), chip: R(chip), shown: !!chip && cs.visibility === 'visible', q: R(q), x: R(x), qTip: q ? q.title : '', text: t ? t.textContent : '',
+  return { plot: R(plot), chip: R(chip), shown: !!chip && cs.visibility === 'visible', q: R(q), x: R(x), qTip: q ? q.title : '', qExp: q ? q.getAttribute('aria-expanded') : null, text: t ? t.textContent : '',
     wordsShown: !!t && !!words && words.width > 1 && words.height > 1 && getComputedStyle(t).visibility !== 'hidden', others,
     sheet: document.documentElement.classList.contains('ph-split'), under: !!document.querySelector('.ph-ctx.tall.under') };
 })()`);
@@ -51,6 +51,20 @@ for (const dark of [false, true]) for (const lang of ['en', 'ru', 'it']) for (co
     ok(`${tag}: the × is a 44 × 44 px target, whole and inside the plane`, !!s.x && Math.abs(s.x.w - TARGET) <= SLACK && Math.abs(s.x.h - TARGET) <= SLACK && s.x.l >= s.plot.l - SLACK && s.x.b <= s.plot.b + SLACK && s.x.t >= s.plot.t - SLACK && s.x.r <= s.plot.r + SLACK, { x: s.x, plot: s.plot });
     ok(`${tag}: the "?" and × stand side by side`, !!s.q && !!s.x && !meets(s.q, s.x) && Math.abs(s.q.t - s.x.t) <= SLACK, { q: s.q, x: s.x });
     ok(`${tag}: the "?"'s tip is the tool's sentence`, s.qTip.includes(SAYS[lang]), s.qTip);
+    ok(`${tag}: the chip's surface lies behind both targets, the "?" and the ×`, !!s.q && !!s.x && s.chip.l <= s.q.l + SLACK && s.chip.r >= s.q.r - SLACK && s.chip.l <= s.x.l + SLACK && s.chip.r >= s.x.r - SLACK, { chip: s.chip, q: s.q, x: s.x });
+    ok(`${tag}: the "?" is no expander (no aria-expanded) while the chip is compact`, s.qExp === null, s.qExp);
+    // (a press on the "?" shows the tool's how-to whole in a message that stays until its ×)
+    await ev(`document.querySelector('#plotL > .draft-chip.cm-on .cm-q').click(); 1`);
+    await settled({ max: 5000, until: `!!document.querySelector('#toastHost .toast')` });
+    await frames(); await frames();
+    const m = info[tag + ' how-to'] = await ev(`(() => {
+      const t = document.querySelector('#toastHost .toast'), sp = t && t.firstElementChild, b = t && t.getBoundingClientRect(), pl = document.getElementById('plotL').getBoundingClientRect();
+      return { text: sp ? sp.textContent : '', whole: !!sp && sp.scrollHeight <= sp.clientHeight + 1, shown: !!t && getComputedStyle(t).visibility === 'visible' && !!b && b.width > 0, sticky: !!t && t.hasAttribute('data-sticky'), x: !!(t && t.querySelector('.toast-x')), clamp: sp ? getComputedStyle(sp).webkitLineClamp : '', box: b && { l: b.left, t: b.top, r: b.right, b: b.bottom }, plot: { l: pl.left, t: pl.top, r: pl.right, b: pl.bottom } };
+    })()`);
+    ok(`${tag}: the "?" shows the how-to in a message, whole (no line clamp)`, m.shown && m.text.length > 20 && m.whole && m.clamp === 'none', m);
+    ok(`${tag}: the how-to message stays until its ×`, m.sticky && m.x, m);
+    await ev(`document.querySelector('#toastHost .toast .toast-x').click(); 1`);
+    await settled({ max: 5000, until: `!document.querySelector('#toastHost .toast:not(.toast-out)')` });
     for (const o of s.others) ok(`${tag}: the chip lies on no ${o.name}`, !meets(s.chip, o), { chip: s.chip, [o.name]: o });
   } else {
     ok(`${tag}: the chip's words show, as before (control)`, s.wordsShown && s.chip.w >= 120, { chip: s.chip });
