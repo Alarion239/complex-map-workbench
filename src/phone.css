@@ -693,8 +693,8 @@ html:not(.ph) .ph-only { display: none !important; }
    (the 44 px key and its 8 px gap, below) and, with a construction chip up, right of it (placeToasts); the keys rise for the bar alone) */
 :root.ph.ph-land.sv.ph-toast-on:not(.ph-sheet-on) { --ph-lift: var(--ph-bar); }
 /* (a landscape phone's tall bar leaves a message little room beside the construction chip, so the chip steps aside while a message shows: the bar's title says its prompt too.
-   A state message kept out of sight for want of room, data-no-room, takes no room, and the chip stays) */
-:root.ph.ph-land.ph-ctx-tall.ph-toast-on:not(:has(#toastHost[data-no-room])) .plot > .draft-chip.cm-on { visibility: hidden; }
+   A state message kept out of sight for want of room, data-no-room, takes no room, and the chip stays; so does the compact chip's how-to, data-whole, which the chip's own ? raised) */
+:root.ph.ph-land.ph-ctx-tall.ph-toast-on:not(:has(#toastHost[data-no-room], #toastHost .toast[data-whole])) .plot > .draft-chip.cm-on { visibility: hidden; }
 /* (and where the plane above the tall bar is too short to hold the chip whole: it would run under the bar, cut at the bar's top. The bar says its
    sentence and holds its ⌫ and ×; 04-chip-overlay.js measures the chip and marks it cm-under) */
 :root.ph.ph-land.ph-ctx-tall .plot > .draft-chip.cm-on.cm-under { visibility: hidden; }

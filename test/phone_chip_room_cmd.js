@@ -62,6 +62,7 @@ for (const dark of [false, true]) for (const lang of ['en', 'ru', 'it']) for (co
       return { text: sp ? sp.textContent : '', whole: !!sp && sp.scrollHeight <= sp.clientHeight + 1, shown: !!t && getComputedStyle(t).visibility === 'visible' && !!b && b.width > 0, sticky: !!t && t.hasAttribute('data-sticky'), x: !!(t && t.querySelector('.toast-x')), clamp: sp ? getComputedStyle(sp).webkitLineClamp : '', box: b && { l: b.left, t: b.top, r: b.right, b: b.bottom }, plot: { l: pl.left, t: pl.top, r: pl.right, b: pl.bottom } };
     })()`);
     ok(`${tag}: the "?" shows the how-to in a message, whole (no line clamp)`, m.shown && m.text.length > 20 && m.whole && m.clamp === 'none', m);
+    ok(`${tag}: the compact chip stays shown while its how-to message is up`, (await read()).shown, m);
     ok(`${tag}: the how-to message stays until its ×`, m.sticky && m.x, m);
     await ev(`document.querySelector('#toastHost .toast .toast-x').click(); 1`);
     await settled({ max: 5000, until: `!document.querySelector('#toastHost .toast:not(.toast-out)')` });
