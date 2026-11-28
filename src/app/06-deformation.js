@@ -319,7 +319,7 @@
   function morphPathsApi() {
     return {
       C, PATHS, SegGrid, allAtOnce, capT, kindType, lenPx, mDist, mfCache, morph,
-      morphOutline, morphRange, morphState, morphX, requestRender, resamplePx, segD,
+      morphOutline, morphRange, morphX, requestRender, resamplePx, segD,
       get S() { return S; },
       get TH() { return TH; },
       get artMode() { return artMode; },
@@ -346,5 +346,4 @@
   function texSegs(...args) { return MP.texSegs(...args); }
   function inlineFrac(...args) { return MP.inlineFrac(...args); }
   function pathsSentence(...args) { return MP.pathsSentence(...args); }
-  function morphAt(...args) { return MP.morphAt(...args); }
 

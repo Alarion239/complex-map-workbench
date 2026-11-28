@@ -7,7 +7,7 @@
 const MorphPaths = (() => {
   let A = null;
   let C, PATHS, SegGrid, allAtOnce, capT,
-    kindType, lenPx, mDist, mfCache, morph, morphOutline, morphRange, morphState, morphX,
+    kindType, lenPx, mDist, mfCache, morph, morphOutline, morphRange, morphX,
     requestRender, resamplePx, segD;
   // the times of a path's marks: one step (or all at once) has its arrowhead at m/2 (and, in the figure only, where the
   // caption explains them, dots at m/4 and 3m/4); steps one after another have an arrowhead in the middle of each step
@@ -714,19 +714,11 @@ const MorphPaths = (() => {
     const q = pathTimesTex(Tend).map((x) => ({ m: `t=${x}` }));
     return capT(' Curves are the paths %{p} of %{parts}, from %{z} (circle) to %{end} (dot), with small dots at %{q1} and %{q3} and an arrowhead at %{q2}.', { p: { m: 't\\mapsto H_t(z)' }, parts: keptParts(sel), z: { m: z }, end: { m: end }, q1: q[0], q2: q[1], q3: q[2] });
   }
-  // CPU homotopy at any time T (for trails)
-  function morphAt(T) {
-    const saved = morph.T;
-    morph.T = T;
-    const ms = morphState(false);
-    morph.T = saved;
-    return ms.F;
-  }
   function init(api) {
     A = api;
-    ({ C, PATHS, SegGrid, allAtOnce, capT, kindType, lenPx, mDist, mfCache, morph, morphOutline, morphRange, morphState, morphX, requestRender, resamplePx, segD } = api);
+    ({ C, PATHS, SegGrid, allAtOnce, capT, kindType, lenPx, mDist, mfCache, morph, morphOutline, morphRange, morphX, requestRender, resamplePx, segD } = api);
   }
-  return { init, pathMarkTimes, pathsGen, startOf, retraceShare, pathRetrace, drawMorphPathsX, pathsSvg, texSegs, inlineFrac, pathsSentence, morphAt };
+  return { init, pathMarkTimes, pathsGen, startOf, retraceShare, pathRetrace, drawMorphPathsX, pathsSvg, texSegs, inlineFrac, pathsSentence };
 })();
 import { DEG, TAU } from './util.js';
 import { CX } from './cx.js';
