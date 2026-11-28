@@ -5,7 +5,9 @@
 // - control: before the widening the tall bar is open, :root has ph-ctx-tall, and the tour's lane shows;
 // - after the narrowing the bar still stands and :root has ph-ctx-tall again;
 // - the tour's lane and every message shown keep the boxes they had before the widening (within SLACK px).
-// In the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
+// Then, in the classic view (whose landscape header has room for the lane), a phone turned from portrait to landscape and back with a
+// key of the tour's lane focused (Show me, then ×): the lane moves to the header and back (control), and the key keeps the focus.
+// In the steps view, the turns by ?view=classic (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -22,6 +24,7 @@ const read = () => ev(`(() => {
     lane: lane && lane.getClientRects().length ? R(lane) : null, msgs };
 })()`);
 const same = (a, b) => !!a && !!b && ['l', 't', 'r', 'b'].every((k) => Math.abs(a[k] - b[k]) <= SLACK);
+
 for (const [w, h, lang, dark] of SIZES) {
   const tag = `${lang}${dark ? ' dark' : ''} ${w}×${h}`;
   await view(w, h, dark, true);
@@ -48,5 +51,31 @@ for (const [w, h, lang, dark] of SIZES) {
   ok(`${tag}: narrowed back, the tall bar still stands and :root has ph-ctx-tall again`, after.phone && after.bar && after.tall, { before: { bar: before.bar, tall: before.tall }, after: { bar: after.bar, tall: after.tall } });
   ok(`${tag}: narrowed back, the tour's lane and the messages shown have the boxes they had before the widening`, same(before.lane, after.lane) && before.msgs.length === after.msgs.length && before.msgs.every((m, i) => same(m.box, after.msgs[i].box)),
     { lane: [before.lane, after.lane], msgs: [before.msgs, after.msgs] });
+}
+// (a phone turned with a key of the tour's lane focused: the lane moves between the row under the header and a landscape phone's
+// header, and the key keeps the focus. The classic view, whose landscape header has room for the lane)
+const laneFocus = () => ev(`(() => { const l = document.querySelector('.tour-lane'), a = document.activeElement;
+  return { slot: l && l.parentNode.id, mode: l && l.dataset.mode, key: !!l && l.contains(a) && a.tagName === 'BUTTON' ? a.className : null }; })()`);
+// [portrait w, h, the key focused]
+for (const [pw, ph, key] of [[390, 844, '.tl-act'], [480, 1000, '.tl-x']]) {
+  const tag = `classic ${pw}×${ph} ⇄ ${ph}×${pw}, ${key}`;
+  await view(pw, ph, false, true);
+  await go(`http://localhost:${PORT}/test.html?view=classic&lang=en&ns=pcrf${pw}${Date.now() % 100000}`);
+  await settled({ max: 30000, until: 'typeof Tour !== "undefined" && typeof __cmwExample === "function"' });
+  for (let k = 0; k < 40 && !(await ev(`(() => { try { return __cmwExample(1); } catch (e) { return false; } })()`)); k++) await settled({ floor: 100 });
+  await settled({ only: true, max: 20000, until: `!!document.querySelector('.tour-lane ${key}')` });
+  await ev(`document.querySelector('.tour-lane ${key}').focus(), 1`);
+  const f0 = info[tag + ' portrait'] = await laneFocus();
+  await view(ph, pw, false, true);
+  await settled({ only: true, max: 20000, until: `document.documentElement.classList.contains('ph-land')` });
+  await frames(); await sleep(500); await frames();
+  const f1 = info[tag + ' landscape'] = await laneFocus();
+  await view(pw, ph, false, true);
+  await settled({ only: true, max: 20000, until: `!document.documentElement.classList.contains('ph-land')` });
+  await frames(); await sleep(500); await frames();
+  const f2 = info[tag + ' portrait again'] = await laneFocus();
+  ok(`${tag}: control: in portrait the lane is in the row under the header and its key holds the focus; in landscape it is in the header`, f0.slot === 'tourSlot' && !!f0.key && f1.slot === 'tourHeadSlot', { f0, f1 });
+  ok(`${tag}: turned to landscape, the lane's key keeps the focus`, !!f0.key && f1.key === f0.key, { f0, f1 });
+  ok(`${tag}: turned back to portrait, the lane's key keeps the focus`, !!f0.key && f2.key === f0.key && f2.slot === 'tourSlot', { f0, f2 });
 }
 return { pass: fails.length === 0, fails, info };

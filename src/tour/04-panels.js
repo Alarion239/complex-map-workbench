@@ -537,9 +537,13 @@
     if (!(slot && slot.nodeType === 1)) slot = document.getElementById(where === 'head' ? 'tourHeadSlot' : 'tourSlot');
     if (!slot && where === 'head') { mode = 'row'; slot = document.getElementById('tourSlot'); }
     if (!slot) return;
+    // (the lane moved to another slot, a landscape phone's header and back, keeps the focus a key of its own held: a moved node
+    // drops it, so it is given back once the slot shows)
+    const moves = lane.box.parentNode !== slot, had = moves && lane.box.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement) : null;
     if (lane.slot && lane.slot !== slot) lane.slot.hidden = true;
-    if (lane.box.parentNode !== slot) slot.append(lane.box);
+    if (moves) slot.append(lane.box);
     slot.hidden = false;
+    if (had && document.activeElement !== had) { try { had.focus({ preventScroll: true }); } catch (e) { /* */ } }
     lane.slot = slot; lane.mode = mode; lane.box.dataset.mode = mode;
     const st = document.documentElement.style;
     if (mode === 'desk') { st.removeProperty('--ph-tour'); st.setProperty('--tour-h', (LANE_H + SLOT_GAP) + 'px'); }
