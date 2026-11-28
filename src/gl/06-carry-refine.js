@@ -1,5 +1,5 @@
   // The Landscape carry's parts of drawLandscape (06-draws-3d.js): a seam's band, and the refinement of a still frame
-  // (its shaders: 03-glsl-carry.js) with what the carried draw calls for it
+  // (its shaders: 03-carry-refine.js) with what the carried draw calls for it
   // a seam's band (st.carry.copies' band): the part of the carried box sb within SEAM_CELLS cells of the principal grid
   // (N points a side) of the ray from 0 at angle deg (0, 90, 180 or 270), where every surface's cells tear; on a grid
   // of SEAM_N points a side. null when the ray misses sb
