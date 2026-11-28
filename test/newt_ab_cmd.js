@@ -101,6 +101,12 @@ const record = async (sc, x) => {
   if (!parked) { const drawn = await ev('__cmwSteps().glide.path'); ok(`${sc.name}@${x}: the glide takes the inverse pass`, drawn === 'inverse', drawn); }
   let r;
   if (!parked) {
+    // (the page's idle jobs draw the frame at rest of each plane either side of the one shown into these same targets, at a place of
+    // their own, whenever the page has been idle long enough: a target smaller than a frame keeps its last draw, so one that came
+    // between the passes and the read changes its hash. They are put off, as steps_late_links does, once the glide's own programs
+    // are ready, which they would otherwise be warming, and which a second wait for ready.ready then confirms)
+    await ev('__cmwSteps({ warmInv: false }), 1');
+    await settled({ max: GLIDE_MAX_MS, until: '__cmwSteps().ready.ready' });
     // (from a cold pass: the frame at DETOUR_W is a pass of another key, and the first frame-sized draw back at the first
     // width clears seq, so each frame-sized target's hashes start at that pass)
     const w0 = await ev('__cmwSteps().glide.w');
