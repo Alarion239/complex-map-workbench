@@ -2,16 +2,17 @@
 // tool picked so the bar opens at its tall height. Where the plane above the bar has no room for a message (568 × 320, 600 × 320), a sticky
 // state message (as the Play gate's) raised there is kept out of sight (#toastHost[data-no-room], placeToasts), and content out of sight is
 // not in the accessibility tree: its own role="status" and its host's aria-live say nothing. Its words are said once through another of the
-// page's live regions instead; placed again (a resize) they are not said again; a new message with other words is said once in its turn. At
-// 640 × 360 (control) the message shows, and its own role="status" says it: no other live region repeats its words. Every change of every
-// live region ([aria-live]) but the message's host is counted. In en and ru, light and dark. In the steps view (ci/suite_views.js). A
-// command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
+// page's live regions instead; placed again (a resize) they are not said again; a new message with other words is said once in its turn; a
+// message already heard while it showed (raised with the bar closed, or at 640 × 360 and the window then narrowed to 568 × 320) is not said
+// again once it is kept out of sight. At 640 × 360 (control) the message shows, and its own role="status" says it: no other live region
+// repeats its words. Every change of every live region ([aria-live]) but the message's host is counted. In en and ru, light and dark. In
+// the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const SETTLE_MS = 1000;   // how long after a message is raised, or placed again, the live regions are read, ms
 const frames = () => ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
-const WORDS = ['Still preparing the glide: the drawing programs are not ready yet', 'Still preparing the glide: the sheets are not ready yet'];
+const WORDS = ['Still preparing the glide: the drawing programs are not ready yet', 'Still preparing the glide: the sheets are not ready yet', 'Still preparing the glide: the exact images are not ready yet'];
 // (every change of every live region other than the message's own host (#toastHost, aria-live, which holds the message), as its words
 // then: a region set twice to the same words counts twice)
 const LISTEN = `(() => { window.__said = []; const els = [...document.querySelectorAll('[aria-live]')].filter((el) => el.id !== 'toastHost'); for (const el of els) new MutationObserver(() => __said.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true }); return els.length; })()`;
@@ -42,6 +43,12 @@ for (const dark of [false, true]) for (const lang of ['en', 'ru']) for (const [w
   if (!short) {
     ok(`${tag}: the state message has room and shows (control)`, m.inHost === 1 && m.shown && !m.noRoom, m);
     ok(`${tag}: no other live region repeats the words of a message that shows (its own role="status" says them)`, m.said === 0, m);
+    // (the window narrowed to 568 × 320, where the plane has no room: the message, heard while it showed, is kept out of sight and not
+    // said again)
+    await view(568, 320, dark, true); await frames(); await sleep(SETTLE_MS); await frames();
+    const z = info[tag + ' narrowed to 568×320'] = Object.assign(await read(), { said: await said(WORDS[0]) });
+    ok(`${tag}: narrowed to 568 × 320, the message is kept out of sight (control)`, z.tall && z.inHost === 1 && !z.shown && z.noRoom, z);
+    ok(`${tag}: narrowed to 568 × 320, the message heard while it showed is not said again`, z.said === 0, z);
     continue;
   }
   ok(`${tag}: the state message is kept out of sight while the plane has no room for it (control)`, m.tall && m.inHost === 1 && !m.shown && m.noRoom, m);
@@ -56,5 +63,18 @@ for (const dark of [false, true]) for (const lang of ['en', 'ru']) for (const [w
   await frames(); await sleep(SETTLE_MS); await frames();
   const n = info[tag + ' new words'] = Object.assign(await read(), { said: await said(WORDS[1]) });
   ok(`${tag}: a new state message kept out of sight is said once`, n.inHost === 1 && !n.shown && n.said === 1, n);
+  // (a message raised while it has room, the bar closed, is heard by its own role="status": kept out of sight once the bar opens, it is
+  // not said a second time)
+  await ev(`(() => { const b = [...document.querySelectorAll('.ph-ctx.in button')].find((e) => e.textContent.trim() === '×'); if (b) b.click(); return !!b; })()`);
+  await settled({ only: true, max: 20000, until: `!document.documentElement.classList.contains('ph-ctx-tall')` });
+  await ev(`__cmwToast(${JSON.stringify(WORDS[2])}, 'Retry', { sticky: true }); 1`);
+  await frames(); await sleep(SETTLE_MS); await frames();
+  const v = info[tag + ' heard in sight'] = Object.assign(await read(), { said: await said(WORDS[2]) });
+  ok(`${tag}: a state message raised with room shows (control)`, v.inHost === 1 && v.shown && !v.noRoom, v);
+  await ev(`document.querySelector('#constructTools .tool[data-tool="hyper"]').click(); 1`);
+  await settled({ only: true, max: 20000, until: `document.documentElement.classList.contains('ph-ctx-tall') && !!document.querySelector('.ph-ctx.in')` });
+  await frames(); await sleep(SETTLE_MS); await frames();
+  const k = info[tag + ' heard, then kept'] = Object.assign(await read(), { said: await said(WORDS[2]) });
+  ok(`${tag}: a message heard while it showed, kept out of sight once the bar opens, is not said again`, k.inHost === 1 && !k.shown && k.noRoom && k.said === 0, k);
 }
 return { pass: fails.length === 0, fails: fails.slice(0, 60), info };

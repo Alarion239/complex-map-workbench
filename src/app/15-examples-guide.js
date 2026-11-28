@@ -938,15 +938,22 @@
     liftSheet.replaceSync(px == null ? '' : ':root { --ph-toast-h: ' + px + 'px; }');
   }
   // A message kept out of sight (data-no-room, placeToasts) is out of the accessibility tree as well: its role="status" and the host's
-  // aria-live say nothing. Its words are said once in the steps view's live region instead, and again only when they change
-  const toastSaid = new WeakMap();   // (the words said for a message kept out of sight)
+  // aria-live say nothing. Its words are said once in the steps view's live region instead, and again only when they change. Words
+  // a message has shown, placed in sight once its rows are picked, were heard by its own role="status" and are not said again
+  const toastSaid = new WeakMap();   // (the words a message has had heard: shown, or said in the live region)
+  const toastWords = (t) => (t.firstElementChild && t.firstElementChild.textContent) || '';
   function toastSayHidden(t) {
-    const words = (t.firstElementChild && t.firstElementChild.textContent) || '', live = SV.els && SV.els.live;
+    const words = toastWords(t), live = SV.els && SV.els.live;
     if (!live || !words || toastSaid.get(t) === words) return;
     toastSaid.set(t, words);
     live.textContent = words;
   }
   function placeToasts() {
+    placeToastsNow();
+    const host = $('toastHost'), mt = host && /** @type {HTMLElement | null} */ (host.firstElementChild);
+    if (mt && !host.hasAttribute('data-no-room') && (toastFitW.has(mt) || !document.documentElement.classList.contains('ph'))) toastSaid.set(mt, toastWords(mt));
+  }
+  function placeToastsNow() {
     const host = $('toastHost');
     if (!host) return;
     const st = host.style;
