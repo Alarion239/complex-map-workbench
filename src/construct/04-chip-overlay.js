@@ -59,6 +59,7 @@
   let hoverSide = 'L';
   // (the compact chip's how-to message: it goes with the compact form, as the chip returns whole or goes)
   let tinyToast = null;
+  const CHIP_TINY_W = 120;   // (the chip's room in px under which it takes its compact form, cm-tiny; phone.css names it in its comment)
   const closeTinyToast = () => { const x = tinyToast && tinyToast.isConnected ? tinyToast.querySelector('.toast-x') : null; tinyToast = null; if (x) /** @type {HTMLElement} */ (x).click(); };
   const chipNarrow = { L: false, R: false }, chipBot = { L: 0, R: 0 }, chipH = { L: 0, R: 0 };
   function chipSide() {
@@ -195,12 +196,17 @@
       // Only a bar that shows counts: under a side sheet it is out of sight (.under), and the chip says the sentence)
       const rc = document.documentElement.classList, bar = /** @type {HTMLElement | null} */ (document.querySelector('.ph-ctx.tall.in:not(.under)'));
       const barTop = rc.contains('ph-land') && rc.contains('ph-ctx-tall') && bar ? bar.offsetTop : Infinity;
-      // (a plane beside a side sheet leaves the chip under 120 px, too little for its words: it takes its compact form, cm-tiny (phone.css): only
+      // (a plane beside a side sheet leaves the chip under CHIP_TINY_W, too little for its words: it takes its compact form, cm-tiny (phone.css): only
       // its ? and ×, 44 px each. Its words stay in the chip for a screen reader, and the ? tips the sentence; a press on it shows the how-to in a message,
       // as the chip has no room to unfold it. Measured with the form off, so the room it leaves is the chip's own)
-      el.classList.remove('cm-tiny');
-      const tiny = rc.contains('ph') && rc.contains('ph-land') && el.offsetWidth < 120;
-      el.classList.toggle('cm-tiny', tiny);
+      // (the room follows the plane's width, its key arrangement, the colour key's state and the language: it is measured when one of them changes, not at every render)
+      let tiny = el.classList.contains('cm-tiny');
+      if (!(rc.contains('ph') && rc.contains('ph-land'))) tiny = false;
+      else {
+        const lg = document.getElementById('leftLegend'), roomKey = `${pw}|${plot ? plot.dataset.keys : ''}|${lg ? lg.hidden + '' + lg.classList.contains('collapsed') : ''}|${rc.contains('sv-stack')}`;
+        if (el.dataset.roomKey !== roomKey) { el.dataset.roomKey = roomKey; el.classList.remove('cm-tiny'); tiny = el.offsetWidth < CHIP_TINY_W; }
+      }
+      if (el.classList.contains('cm-tiny') !== tiny) el.classList.toggle('cm-tiny', tiny);
       if (!tiny) closeTinyToast();
       const qb = /** @type {HTMLElement | null} */ (box.querySelector('.cm-q'));
       if (qb) {
