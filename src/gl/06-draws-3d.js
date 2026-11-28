@@ -318,11 +318,6 @@
     const h1 = c.hT == null ? c.T : c.hT;
     u1i(P1, 'uGs', c.s); u1i(P1, 'uGt', h1);
     runTF(P1, empty(), gl.POINTS, N * N, 0, bytes, out.tex1, N, N, gl.RGBA32F, gl.RGBA);
-    // TEST-HOOK (dropped from the published page by build.py)
-    // (far ring tests) api._lw.gapLog: the uGap the places' pass (P1) and the normals' pass (P2) of a ring with its
-    // copies' strip ran with, as the GL holds it, on the grid's record (out.gapRun; test/steps_land_far_cmd.js)
-    if (api._lw && api._lw.gapLog && polar && polar.dup) out.gapRun = { p1: gl.getUniform(P1.p, L_(P1, 'uGap')) };
-    // TEST-HOOK
     use(P2);
     u1i(P2, 'uN', N);
     u4f(P2, 'uBox', b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
@@ -333,9 +328,6 @@
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, out.tex1);
     gl.activeTexture(gl.TEXTURE15);
     runTF(P2, empty(), gl.POINTS, N * N, 0, bytes, out.tex2, N, N, gl.RGBA32F, gl.RGBA);
-    // TEST-HOOK (dropped from the published page by build.py)
-    if (out.gapRun) out.gapRun.p2 = gl.getUniform(P2.p, L_(P2, 'uGap'));
-    // TEST-HOOK
     return out;
   }
   // the carried All sheets' places, bound to unit 11 (uCP) for the sheets' draw and run every frame, as the places
@@ -1670,11 +1662,6 @@
         // the box's cells, so a patch shows only where they leave a hole)
         const drawPatch = (p) => {
           polarUniforms(Pc, p.polar, true); u1i(Pc, 'uN', p.N); u4f(Pc, 'uDup', ...(p.polar.dup || [0, 0, 0, 0])); u1i(Pc, 'uGap', gapOf(p.polar, p.N));
-          // TEST-HOOK (dropped from the published page by build.py)
-          // (far ring tests) api._gapLog: for each draw of a ring with its copies' strip, the uGap its draw (Pc) leaves
-          // out, as the GL holds it, with the ones its places and normals ran with (gapRun) and its points a side
-          if (api._lw && api._lw.gapLog && p.polar.dup) (api._gapLog || (api._gapLog = [])).push(Object.assign({ N: p.N, pc: gl.getUniform(Pc.p, L_(Pc, 'uGap')) }, p.o.gapRun || {}));
-          // TEST-HOOK
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, p.o.tex1);
           gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, p.o.tex2);
           gl.drawArrays(gl.TRIANGLES, 0, 6 * (p.N - 1) * (p.N - 1));

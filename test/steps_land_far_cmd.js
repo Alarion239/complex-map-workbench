@@ -21,8 +21,8 @@
 //   the box and the inner ring (LAND_CARRY_VS uDup);
 // - among the cells it leaves out, some are off by more than that: the check reads something;
 // - the column of cells its draw leaves out (LAND_CARRY_VS uGap) is the one its places (CARRY_ZIN) put across the
-//   strip, and its normals (LAND_CARRY_NRM_VS) take one-sided there: each draw of a ring with its copies' strip reads, as
-//   the GL holds them (GLR._lw.gapLog), one uGap in all three passes, a column of the ring (0 to N - 3);
+//   strip, and its normals (LAND_CARRY_NRM_VS) take one-sided there: the draws of a ring with its copies' strip, its
+//   places', normals' and surface's, read one uGap as the GL holds it (GLR._gapWatch), a column of the ring (0 to N - 3);
 // - the carried frame still covers its block.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views shard (ci/browser_shards.js)
 // Prints {pass, fails, info}.
@@ -81,12 +81,14 @@ for (const u of [0.25, 0.5]) {
   const o = c.err && c.err[1];
   ok(`${tag}: the far patch's outer ring draws no cell off by more than ${OUTER_TOL}`, !!o && o.cells > 0 && o.bad === 0, o);
   ok(`${tag}: among the outer ring's cells left to its copies, some are off by more than ${OUTER_TOL}`, !!o && o.copiesBad > 0, o);
-  // (the frame redrawn with the uGap read-back on: each draw of a ring with its copies' strip, and its two passes)
-  await ev('(GLR._lw = { gapLog: true }, GLR._gapLog = [], __cmwLandSeams(true), 1)');
+  // (the frame redrawn with the uGap read-back on: the draws of a ring with its copies' strip)
+  await ev('(GLR._gapWatch(true), __cmwLandSeams(true), 1)');
   await settled({ max: 120000 });
-  const g = c.gap = await evJson('JSON.stringify(GLR._gapLog || [])');
-  await ev('(delete GLR._lw, GLR._gapLog = null, 1)');
-  ok(`${tag}: the outer ring's draw leaves out the column its places put across its copies' strip (one uGap in its places', normals' and draw's passes, a column of the ring)`, g.length > 0 && g.every((r) => r.pc === r.p1 && r.pc === r.p2 && r.pc >= 0 && r.pc <= r.N - 3), g.slice(0, 4));
+  const g = await evJson('JSON.stringify(GLR._gapLog || [])');
+  await ev('(GLR._gapWatch(false), GLR._gapLog = null, 1)');
+  const names = new Set(g.map((r) => r.name)), gaps = new Set(g.map((r) => r.gap));
+  c.gap = { draws: g.length, names: [...names], gaps: [...gaps], N: [...new Set(g.map((r) => r.N))] };
+  ok(`${tag}: the outer ring's draw leaves out the column its places put across its copies' strip (one uGap in its places', normals' and surface's draws, a column of the ring)`, names.size === 3 && gaps.size === 1 && g.every((r) => r.gap >= 0 && r.gap <= r.N - 3), c.gap);
   ok(`${tag}: the carried frame covers its block`, !!c.covered && c.covered.bare === 0, c.covered);
   await ev('window.__svScrubUp(), 1');
   await settled({ max: 60000 });
