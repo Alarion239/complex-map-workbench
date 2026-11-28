@@ -304,8 +304,8 @@
       // mode (none by default); the optional Riemann sphere view of the left plane; Landscape: all sheets of a
       // multivalued map (S.sheets) with a window of 2W + 1 sheets for log and irrational powers (S.sheetW)
       targets: [], sheets: false, sheetW: SHEET_W_DEFAULT, v5: true,
-      // the left pane is X (domain of the map in focus), the right pane Y (its codomain), each with its own
-      // surface; Phase paints X (Views in view.js; a saved state without `view` is migrated by Views.migrate). wKey: the colour key of
+      // the pane is X (the domain of the map in focus), with its own surface; Phase paints X (Views in view.js; a saved
+      // state without `view` is migrated by Views.migrate). wKey: the colour key of
       // the phase portrait painted in the Y plane (the Key switch in X's legend chip). landPlain: the relief paints
       // Plain whatever the style (a landscape saved with the default 'phase' material, kept without rewriting dc; cleared
       // when a style is picked)

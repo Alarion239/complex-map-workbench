@@ -51,7 +51,7 @@ for (const [vw, w, h, phone] of LEGS) {
 {
   await view(1440, 900, false, false);
   await loadView('steps', 'p9bclip' + Date.now(), Object.assign({}, ST, { steps: [{ type: 'mobius', params: { a: '1', b: '1', c: '0', d: '1' }, on: true }, { type: 'pown', params: { n: 2 }, on: true }] }));
-  await settle(1200);
+  await settled({ only: true, max: 20000, until: '!__cmwClipWin().dflt' });
   const c = await ev('__cmwClipWin()');
   const v = c.srcView, w = c.pane[0], h = c.pane[1];
   const box = { x0: v.cx - w / 2 / v.s, x1: v.cx + w / 2 / v.s, y0: v.cy - h / 2 / v.s, y1: v.cy + h / 2 / v.s };
