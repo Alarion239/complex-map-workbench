@@ -421,6 +421,12 @@
       if (py >= 0 && py <= yh) { cy.beginPath(); cy.moveTo(yw - 4, py - 2.5); cy.lineTo(yw - 4, py + 2.5); cy.lineTo(yw, py); cy.fill(); }
     }
   }
+  // X's LED is a focusable image (the markup has no words, so none is English first): it is named with the translated
+  // "Starting…" as the script starts (22-start.js), until the first updateLeds names the state
+  function nameLeds() {
+    const el = $('leftLed');
+    if (el && !el.hasAttribute('aria-label')) el.setAttribute('aria-label', $t('Starting…'));
+  }
   function setLed(state, tip, quiet) {
     const el = $('leftLed');
     if (!el) return;
