@@ -159,15 +159,12 @@ float levels2(vec4 h, float m0, float m1, float m2, float m3, float m4) {
   // program, the edge pass (uPass 3, LAND_EDGE_VS's work for the cut kind this program was built for): one
   // call site of the chain, evalAt, in one loop whose trip count is a uniform, so the program stays about the size of
   // the height pass's and the edge pass costs no second program's link and first draw. kind 'P': the principal map
-  // (mapF), for the cuts the sheets cannot continue (kind 2, bisection on the height step); 'S' / 'H': the
-  // continuation of the stages' sheets (chainSheetRange) or the deformation's (chainSheetHom), for a chain whose every
-  // cut is one the sheets continue (kind 1): the principal value at z is the continuation at its own centre, so the
-  // heights come from the same call. (No return inside a loop: ANGLE's Metal translation lost results, LAND_EDGE_VS.)
+  // (mapF), for the cuts the sheets cannot continue (kind 2, bisection on the height step); 'S': the continuation of
+  // the stages' sheets (chainSheetRange), for a chain whose every cut is one the sheets continue (kind 1): the principal
+  // value at z is the continuation at its own centre, so the heights come from the same call. (No return inside a loop: ANGLE's Metal translation lost results, LAND_EDGE_VS.)
   // 'N': mapF, no edge pass, its code compiled out (tfKind: the landTF the app builds unless it is 'S'; D3D11 links
   // the edge loop slowly)
-  const LAND_TF_VS = (kind = 'P') => (kind === 'H' ? `
-vec2 evalAt(vec2 zc, vec2 z) { return chainSheetHom(zc, z, uMode, uBase, uA, uHi, uB, uPost, uT, 0, 0); }
-` : kind === 'S' ? `
+  const LAND_TF_VS = (kind = 'P') => (kind === 'S' ? `
 uniform int uSheetA; uniform int uSheetB;
 vec2 evalAt(vec2 zc, vec2 z) { return chainSheetRange(zc, z, uSheetA, uSheetB, 0); }
 ` : `
@@ -390,7 +387,7 @@ void main() {
   // one. Per grid edge p -> p + d (uDir 0: d = (1, 0), 1: (0, 1), 2: (1, 1)) one transform-feedback texel
   // (t, height on p's side, height on the far side, jump): jump 1 when a cut crosses the edge at t, with the one-sided
   // heights of the two banks there; else (0.5, 0, 0, 0).
-  // kind 'S' / 'H' (uCutMode 1; S the stages a..b, chainSheetRange; H a deformation, chainSheetHom): values are
+  // kind 'S' (uCutMode 1: the stages a..b, chainSheetRange): values are
   // compared with the continuation of p's branch along the edge (the cuts opposite p, combo 0, uSheetW = 0), at the
   // far end (its principal value read from the height pass) and at the midpoint (a cut crossed twice comes back to the
   // same branch at the far end); a different value is a cut, located by bisection with the same test. The principal
@@ -404,9 +401,6 @@ void main() {
   const LAND_EDGE_VS = (kind) => (kind === '2' ? `
 vec2 princAt(vec2 z) { return mapF(z); }
 vec2 contAt(vec2 zc, vec2 z) { return z; }
-` : kind === 'H' ? `
-vec2 princAt(vec2 z) { return z; }
-vec2 contAt(vec2 zc, vec2 z) { return chainSheetHom(zc, z, uMode, uBase, uA, uHi, uB, uPost, uT, 0, 0); }
 ` : `
 uniform int uSheetA; uniform int uSheetB;
 vec2 princAt(vec2 z) { return z; }
@@ -576,7 +570,10 @@ void main() {
   // are left out. uSeamOn 1: the glide's map has a cut out of the pole (the branch of a power or a log that ends there,
   // svPatchSeam): each ring starts at the cut, uSeam[k] on the ring k / (SEAM_RINGS - 1) of the way out (linear between them), SEAM_EPS
   // inside it on each side out to the cut's end (uSeamEnd, a fraction of the way out), so the ring's first and last cells
-  // end at the cut and no cell straddles it; past its end the ring closes round
+  // end at the cut and no cell straddles it; past its end the ring closes round. uDup (n.x, n.y, half-width, 1: an outer
+  // far ring with its copies' strip, svLandFarDup) puts its columns on the two arcs outside the strip, the gap column
+  // uGap (dupGap) between them (svDupTheta). uDup.w is the switch: a program that never sets uGap reads 0 (the sheets'
+  // programs), and with uDup unset (w 0) that path is off
   const SEAM_EPS = 1e-4;   // (radians: a seam's columns this far inside the cut, so each is evaluated on its own side)
   const CARRY_DISCS = 4;   // (the seamed patches' discs the box's draw leaves to them, LAND_CARRY_VS)
   // (a carried grid edge crosses a jump of the carry's map when its step on the plane is over CARRY_JUMP_J times the larger
@@ -584,7 +581,7 @@ void main() {
   const CARRY_JUMP_J = 4, CARRY_JUMP_PX = 2;
   const SEAM_RINGS = 9;    // (the rings a patch's seam is measured on, svPatchSeam, and given to CARRY_ZIN as uSeam)
   const CARRY_ZIN = `
-uniform vec4 uPolar; uniform int uSeamOn; uniform float uSeam[${SEAM_RINGS}]; uniform float uSeamEnd;
+uniform vec4 uPolar; uniform int uSeamOn; uniform float uSeam[${SEAM_RINGS}]; uniform float uSeamEnd; uniform vec4 uDup; uniform int uGap;
 vec2 carryZIn(vec4 src, vec2 ij) {
   float f = 1.0 / float(uN - 1);
   if (uPolar.w <= 0.0) return src.xy + ij * f * src.zw;
@@ -594,6 +591,10 @@ vec2 carryZIn(vec4 src, vec2 ij) {
     int k = min(int(t), ${SEAM_RINGS - 2});
     float e = ij.y * f <= uSeamEnd ? ${SEAM_EPS} : 0.0;
     th = mix(uSeam[k], uSeam[k + 1], t - float(k)) - e - (6.283185307179586 - 2.0 * e) * ij.x * f;
+  } else if (uDup.w > 0.0) {
+    int h = uGap;
+    float b = acos(min(1.0, uDup.z / r)), tn = atan(uDup.y, uDup.x);
+    th = ij.x <= float(h) ? tn + b - 2.0 * b * ij.x / float(h) : tn + 3.141592653589793 + b - 2.0 * b * (ij.x - float(h + 1)) / float(uN - 2 - h);
   }
   return uPolar.xy + r * vec2(cos(th), sin(th));
 }
@@ -652,8 +653,9 @@ void main() {
 }
 `;
   // its normals: central differences of the moved points in the block (one-sided where a neighbour is not finite, is
-  // across a tear (a step over uLim on the plane), a height step over uStep or a jump), and the occlusion of the heights
-  // over the grid (LAND_AO, as at rest, its points reached by edges within uLim and uStep: near, aoLink). Its jumps: the
+  // across a tear (a step over uLim on the plane), a height step over uStep or a jump, or is across the gap of an outer
+  // ring's copies' strip, between columns uGap and uGap + 1 (-1: none)), and the occlusion of the heights over the grid
+  // (LAND_AO, as at rest, its points reached by edges within uLim and uStep: near, aoLink). Its jumps: the
   // grid edge a -> b, between the edges p -> a and b -> q along the same line, crosses a jump of the carry's map when its
   // place step on the plane (stepOf: -1 where a point is not finite or off the grid, Tin) is over uJumpW and over uJump
   // times the larger of theirs (of those that are finite; none: no jump), uJump 0: none. tfOut: (the normal, the
@@ -661,7 +663,7 @@ void main() {
   // +(1, 1)), which LAND_CARRY_VS reads both of
   const LAND_CARRY_NRM_VS = `
 uniform highp sampler2D uT1; uniform int uN; uniform vec4 uBox; uniform vec2 uAspect; uniform float uStep; uniform float uLim;
-uniform float uPatch; uniform float uJump; uniform float uJumpW;
+uniform float uPatch; uniform int uGap; uniform float uJump; uniform float uJumpW;
 out vec4 tfOut;
 ` + glsl`
 vec4 T(ivec2 p) { return texelFetch(uT1, clamp(p, ivec2(0), ivec2(uN - 1)), 0); }
@@ -687,7 +689,7 @@ void main() {
   bool jX = jumpOf(Tin(p - ex), c, Tin(p + ex), Tin(p + 2 * ex)), jY = jumpOf(Tin(p - ey), c, Tin(p + ey), Tin(p + 2 * ey));
   bool jD = jumpOf(Tin(p - ed), c, Tin(p + ed), Tin(p + 2 * ed));
   bool jL = jumpOf(Tin(p - 2 * ex), Tin(p - ex), c, Tin(p + ex)), jDn = jumpOf(Tin(p - 2 * ey), Tin(p - ey), c, Tin(p + ey));
-  bool oL = p.x > 0 && !jL && near(c, L), oR = p.x < uN - 1 && !jX && near(c, R), oD = p.y > 0 && !jDn && near(c, D), oU = p.y < uN - 1 && !jY && near(c, U);
+  bool oL = p.x > 0 && p.x != uGap + 1 && !jL && near(c, L), oR = p.x < uN - 1 && p.x != uGap && !jX && near(c, R), oD = p.y > 0 && !jDn && near(c, D), oU = p.y < uN - 1 && !jY && near(c, U);
   vec3 P0 = placeOf(c);
   vec3 dx = (oR ? placeOf(R) : P0) - (oL ? placeOf(L) : P0), dy = (oU ? placeOf(U) : P0) - (oD ? placeOf(D) : P0);
   vec3 n = cross(dx, dy);
@@ -705,8 +707,10 @@ void main() {
   // evaluates G exactly (LAND_FS's carry form). The box's grid (uPolar 0) leaves out a triangle whose corners all lie in
   // one of the uDiscN discs uDisc (x, y, r: a seamed patch's, svPatchSeam): that patch draws them, ended along the map's
   // cut, where a box cell would straddle the cut and its corner's shading would show the box's edge. A patch with uDup
-  // (n.x, n.y, half-width, 1: the outer far ring of a periodic carry, svLandFarDup) leaves out a triangle whose corners all
-  // lie within the half-width of its centre across the period: copies of points the box and the inner ring draw finer.
+  // (n.x, n.y, half-width, 1: the outer far ring of a periodic carry, svLandFarDup) has its columns on the two arcs outside
+  // the strip within the half-width of its centre across the period (CARRY_ZIN, svPatchZ), and leaves out the cells
+  // between its gap column uGap (dupGap) and the next, which span that strip: copies of points the box and the inner ring
+  // draw finer
   // A triangle with an edge across a jump of the carry's map (LAND_CARRY_NRM_VS's bits in uT2's w: an edge whose step on
   // the plane is over CARRY_JUMP_J times its neighbours' along the same line, and over CARRY_JUMP_PX at the fitted scale)
   // is left out: the slit along a cut whose banks land within uLim, which a kept triangle would bridge. (jumpsAt: a grid
@@ -715,7 +719,7 @@ void main() {
   const LAND_CARRY_VS = `
 uniform highp sampler2D uT1; uniform highp sampler2D uT2;
 uniform int uN; uniform vec4 uBox; uniform vec4 uSrc; uniform vec2 uAspect; uniform float uH; uniform mat4 uMVP; uniform float uLim;
-uniform float uStep; uniform int uDiscN; uniform vec3 uDisc[${CARRY_DISCS}]; uniform vec4 uDup;
+uniform float uStep; uniform int uDiscN; uniform vec3 uDisc[${CARRY_DISCS}];
 bool inDisc(vec2 a, vec2 b, vec2 c) {
   for (int k = 0; k < ${CARRY_DISCS}; k++) {
     if (k >= uDiscN) break;
@@ -727,7 +731,6 @@ bool inDisc(vec2 a, vec2 b, vec2 c) {
 out vec2 vZ; out vec2 vW; out vec3 vPos; out vec3 vNor; out float vAO; out vec3 vBary;
 flat out vec3 vEdge; flat out vec3 vBoxE;
 ` + CARRY_Z + `
-bool inDup(vec2 z) { return abs(dot(z - uPolar.xy, uDup.xy)) < uDup.z; }
 int jumpsAt(ivec2 v) { return int(floor(0.5 * texelFetch(uT2, v, 0).w)); }
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -741,7 +744,7 @@ void main() {
   if (length(t0.xy - t1.xy) > uLim || length(t1.xy - t2.xy) > uLim || length(t2.xy - t0.xy) > uLim) return;
   if (max(max(t0.z, t1.z), t2.z) - min(min(t0.z, t1.z), t2.z) > uStep) return;
   if (uPolar.w <= 0.0 && uDiscN > 0 && inDisc(carryZ(vec2(V0)), carryZ(vec2(V1)), carryZ(vec2(V2)))) return;
-  if (uPolar.w > 0.0 && uDup.w > 0.0 && inDup(carryZ(vec2(V0))) && inDup(carryZ(vec2(V1))) && inDup(carryZ(vec2(V2)))) return;
+  if (uPolar.w > 0.0 && uDup.w > 0.0 && c.x == uGap) return;
   int j0 = jumpsAt(V0), jE = hf == 0 ? (j0 & 5) | (jumpsAt(V1) & 2) : (j0 & 6) | (jumpsAt(V2) & 1);
   if (jE != 0) return;
   ivec2 V = k == 0 ? V0 : (k == 1 ? V1 : V2);
@@ -1274,6 +1277,19 @@ vec3 albedo(vec2 w) {
 }
 vec3 fogged(vec3 lin, vec3 pos) { return mix(lin, toLin(uFogCol), 0.15 * smoothstep(uFogNear, uFogFar, length(uEye - pos))); }
 `;
+  // The relief's layers (landLayers): at most LAND_PEEL_FRONT nearest surfaces (the front one, then the ones peeled
+  // behind it), then the farthest
+  const LAND_PEEL_FRONT = 3, LAND_PEEL_SLOPE = 4;
+  // The relief's layers (drawLandscape at opacity below 1, landLayers): uPeelOn > 0 keeps only the fragments behind the
+  // previous layer's depth, which uPeelD holds (a 32-bit float depth). The margin is 1e-7 plus uPeelS times the
+  // fragment's depth slope: a carried frame's patches lie a polygon offset behind the box's cells they repeat (uPeelS
+  // LAND_PEEL_SLOPE, covering the offset's slope term), and are not a layer of their own. uFront 1: the front surface,
+  // drawn over the layers behind it, takes alpha uFrontA where a layer lies behind it (uBehind's layer 1 covers the
+  // pixel) and 1 where it covers the point alone
+  const LAND_PEEL_DECL = `uniform float uPeelS; uniform int uFront; uniform float uFrontA; uniform highp sampler2DArray uBehind;
+float frontA() { return uFront > 0 && texelFetch(uBehind, ivec3(ivec2(gl_FragCoord.xy), 1), 0).a > 0.5 ? uFrontA : 1.0; }
+`;
+  const LAND_PEEL = '  if (uPeelOn > 0 && fdep <= texelFetch(uPeelD, ivec2(gl_FragCoord.xy), 0).r + 1e-7 + uPeelS * fwidth(fdep)) discard;\n';
   // sheet: the covering surface (All sheets): F on the triangle's own sheet, with the cuts of its cell (chainSheet).
   // The mesh follows the true surface to a quarter of a pixel where it is refined (REFINE), so F at the fragment's own
   // z is the surface's value at its height there; where it is not (a wall coarser than its pixels while something
@@ -1289,7 +1305,7 @@ vec3 fogged(vec3 lin, vec3 pos) { return mix(lin, toLin(uFogCol), 0.15 * smooths
   const LAND_FS = (sheet, plain, lite, carry = false) => glsl`
 in vec2 vZ; in vec2 vW; in vec3 vPos; in vec3 vNor; in float vAO; in vec3 vBary;
 flat in vec3 vEdge; flat in vec3 vBoxE;
-uniform vec3 uCut; uniform vec4 uBox;${lite ? '' : ' uniform int uVW;'}${carry ? ` uniform float uKeyEps; uniform float uFade;\n${PRE_KEY_DECL}` : ''}${sheet ? ' uniform int uCarry; uniform vec2 uClipA; uniform int uCarryCol;' : ''}
+uniform vec3 uCut; uniform vec4 uBox;${lite ? '' : ' uniform int uVW;'}${carry ? ` uniform float uKeyEps; uniform float uFade;\n${PRE_KEY_DECL}` : `\n${PEEL_DECL}`}${LAND_PEEL_DECL}${sheet ? ' uniform int uCarry; uniform vec2 uClipA; uniform int uCarryCol;' : ''}
 out vec4 o;
 ${carry ? 'uniform int uGs; uniform int uGt; uniform vec2 uClipA; uniform vec4 uSrc;\nvec2 landW(vec2 z) { return chainRange(z, uGs, uGt); }' : plain ? 'vec2 landW(vec2 z) { return vW; }' : sheet ? glsl`flat in vec2 vZc; flat in int vCombo; uniform float uCue; uniform int uCueK;${SHEET_MAP}
 vec2 landW(vec2 z) { return mapSheet(vZc, z, vCombo); }
@@ -1345,7 +1361,7 @@ vec2 facetW(vec2 w) {
   return w * exp(clamp(lr, -85.0, 85.0) - log(r));
 }`}
 void main() {
-${carry ? '  if (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y) discard;\n' : sheet ? '  if (uCarry == 1 && (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y)) discard;\n' : ''}  // colour from F at the interpolated z: contours stay crisp. (Sub-cells under about a pixel: F at their corners,
+${carry ? '  float fdep = uKeyOn > 0 ? min(gl_FragCoord.z + (1.0 - gl_FragCoord.z) * uKeyEps * preKeyDepth(vZ, true), 1.0) : gl_FragCoord.z;\n' : '  float fdep = gl_FragCoord.z;\n'}${LAND_PEEL}${carry ? '  if (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y) discard;\n' : sheet ? '  if (uCarry == 1 && (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y)) discard;\n' : ''}  // colour from F at the interpolated z: contours stay crisp. (Sub-cells under about a pixel: F at their corners,
   // interpolated, which at that size is the same picture without the chain in every fragment of every tiny triangle)
 ${lite ? `  vec2 w0 = landW(vZ), w = w0;
   const float la = 1.0;` : `  vec2 w0 = uVW == 1${sheet ? ' && uCarryCol == 0' : ''} ? vW : landW(vZ), w = ${sheet ? 'uCarryCol == 1 ? w0 : ' : ''}facetW(w0);
@@ -1417,11 +1433,14 @@ ${carry ? `  vec2 er = (uClipA - abs(vPos.xy)) / max(fwidth(vPos.xy), vec2(1e-9)
     a = mix(a, ml, 0.65 * rim);
     c = a * (0.30 + 0.30 * max(dot(-n, v), 0.0));
   }
-  // (a carried copy fading in: uFade its transparency, premultiplied; 0 everywhere else)
-  o = ${carry ? 'vec4(toSrgb(fogged(c, vPos)) * (1.0 - uFade), 1.0 - uFade)' : 'vec4(toSrgb(fogged(c, vPos)), 1.0)'};
-  // (a point the region mask marks unresolved: the flat planes' no-value hatch, opaque and unlit)
-  o.rgb = mix(o.rgb, nanHatch(gl_FragCoord.xy, uDpr) * o.a, noValueAt(vZ));
-${carry ? '  gl_FragDepth = uKeyOn > 0 ? min(gl_FragCoord.z + (1.0 - gl_FragCoord.z) * uKeyEps * preKeyDepth(vZ, true), 1.0) : gl_FragCoord.z;\n' : ''}}
+  // (a carried copy fading in: uFade its transparency, premultiplied, 0 everywhere else; frontA: the front surface's
+  // alpha over the relief's layers, 1 at opacity 1. A copy fades only at opacity 1, so at most one of the two is
+  // other than its plain value)
+  o = ${carry ? 'vec4(toSrgb(fogged(c, vPos)) * (1.0 - uFade), (1.0 - uFade) * frontA())' : 'vec4(toSrgb(fogged(c, vPos)), frontA())'};
+  // (a point the region mask marks unresolved: the flat planes' no-value hatch, opaque and unlit, in o's colour as it is
+  // premultiplied: by a copy's fade, not by the front surface's alpha)
+  o.rgb = mix(o.rgb, nanHatch(gl_FragCoord.xy, uDpr)${carry ? ' * (1.0 - uFade)' : ''}, noValueAt(vZ));
+${carry ? '  gl_FragDepth = fdep;\n' : ''}}
 `;
   const FLOOR_VS = `
 uniform mat4 uMVP; uniform vec2 uExt; uniform float uFloorZ;
@@ -1628,6 +1647,31 @@ void main() {
   vec2 c = vec2((k == 1 || k == 2 || k == 4) ? 1.0 : -1.0, (k == 2 || k == 4 || k == 5) ? 1.0 : -1.0);
   vPos = vec3(c * uR * 1.02, 0.0);
   gl_Position = uMVP * vec4(vPos, 1.0);
+}
+`;
+  // the Landscape relief's layers behind its front surface (landLayers): uL's layers 1 .. uN-1 front to back, alpha 1
+  // where a layer covers the pixel, the last one the farthest surface. Each layer is laid at uA over the ones behind it
+  // and the farthest that covers the pixel is opaque; the nearest one's depth (uD) is written, so the front surface is
+  // drawn over them
+  const LAND_LAYERS_FS = glsl`
+uniform highp sampler2DArray uL; uniform highp sampler2D uD; uniform int uN; uniform float uA;
+out vec4 o;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec4 cur = texelFetch(uL, ivec3(p, 1), 0);
+  if (cur.a < 0.5) discard;
+  vec3 C = vec3(0.0);
+  float T = 1.0;
+  for (int j = 1; j < ${LAND_PEEL_FRONT + 1}; j++) {
+    if (j >= uN || cur.a < 0.5) break;
+    vec4 nxt = j + 1 < uN ? texelFetch(uL, ivec3(p, j + 1), 0) : vec4(0.0);
+    float a = nxt.a < 0.5 ? 1.0 : uA;
+    C += T * a * cur.rgb;
+    T *= 1.0 - a;
+    cur = nxt;
+  }
+  o = vec4(C, 1.0 - T);
+  gl_FragDepth = texelFetch(uD, p, 0).r;
 }
 `;
   const DISC_FS = glsl`
