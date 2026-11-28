@@ -37,7 +37,7 @@ bool keptTri(ivec2 c, int hf, out vec4 t0, out vec4 t1, out vec4 t2) {
 }
 vec3 carryWorld(vec2 q, float h) { return vec3(((q - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect, h); }`;
   }
-  // A carried grid's refinement, for a still frame (carryRefine in 06-draws-carry.js), in the program of its places
+  // A carried grid's refinement, for a still frame (carryRefine in 06-carry-refine.js), in the program of its places
   // (LAND_CARRY_TF_VS's ref variant, landCarryTFr), as the rest grid's (REFINE, REFINE_BUILD), with the carried point in
   // place of the height alone: a point of the grid moves on the plane as well as up, so the chord error is the
   // distance in the block's world units between the chord and the carried point (carryWorld), along x, y and the drawn

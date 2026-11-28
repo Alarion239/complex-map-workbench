@@ -101,7 +101,7 @@ const MAP = [
   ['src/app/17-tour.js', ui('tour')],
   // the WebGL renderer (src/gl/: gl.js in parts): T2, and the views shards where it draws the 3D scenes
   ['src/gl/{01-state-glsl-2d,02-glsl-inverse,04-programs-resources,05-frames-2d-draws,07-inverse-api}.js', { core: true }],
-  ['src/gl/{03-glsl-3d,03-glsl-carry,06-draws-3d,06-draws-carry}.js', { core: true, areas: ['views'] }],                // the Landscape, the sphere
+  ['src/gl/{03-glsl-3d,03-glsl-carry,06-draws-3d,06-carry-refine}.js', { core: true, areas: ['views'] }],                // the Landscape, the sphere
   ['src/view.js', full('the planes\' view transform, under every area')],
   ['build.py', full('the build itself')],
   ['tools/src_parts.py', full('how build.py joins the split files')],
