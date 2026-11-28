@@ -198,7 +198,7 @@
       el.classList.remove('cm-tiny');
       const tiny = rc.contains('ph') && rc.contains('ph-land') && el.offsetWidth < 120;
       el.classList.toggle('cm-tiny', tiny);
-      const qb = box.querySelector('.cm-q');
+      const qb = /** @type {HTMLElement | null} */ (box.querySelector('.cm-q'));
       if (qb) qb.title = tiny ? txt : $t('How to use {x}', { x: toolName(tool) });
       el.classList.toggle('cm-under', [...box.children].some((c) => { const r = c.getBoundingClientRect(); return r.height > 0 && r.bottom > barTop; }));
     }
