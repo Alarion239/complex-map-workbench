@@ -1,7 +1,10 @@
   // ---- the carried relief's copies of the other sheets (drawLandscape's relief, st.carry.copies) ----
   // the polygon offset the copies are drawn at, behind the principal surface; and their patches' points a side, a share
   // of the principal surface's (a copy's patches cost about a tenth of a sheets-off glide's frame on lavapipe at the
-  // principal's points, under half that at half of them)
+  // principal's points, under half that at half of them). In a pass of the relief's layers a copy's patches lie 2 lay.s
+  // more behind (lay.s: LAND_PEEL_SLOPE): LAND_PEEL's margin, uPeelS times fwidth, which is at most twice the slope the
+  // factor multiplies, reaches 2 uPeelS slopes, so where a patch lies on the principal surface (mid-glide, a far patch
+  // on the principal's) it is a layer of its own at every pixel rather than at some
   const COPY_OFF = [4, 32], COPY_PATCH = 0.5;
   // the columns of a far patch (polar [x, y, r0, r1] of N points a side, CARRY_Z: column i at the angle -2 pi i / (N - 1)
   // about (x, y)) that the ray from 0 at angle deg (degrees) crosses in the ring r0 to r1, SEAM_COLS more on each side:

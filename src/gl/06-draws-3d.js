@@ -1652,7 +1652,7 @@
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, h.o.tex1);
           gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, h.o.tex2);
           u1i(Pc, 'uN', h.o.N);
-          const k = band ? 2 : 1, of = k * COPY_OFF[0], ou = k * COPY_OFF[1], pf = of + 2 * po, pu = ou + 8 * po;
+          const k = band ? 2 : 1, of = k * COPY_OFF[0], ou = k * COPY_OFF[1], pf = of + 2 * po + 2 * lay.s, pu = ou + 8 * po;
           const cells = () => gl.drawArrays(gl.TRIANGLES, 0, 6 * (h.o.N - 1) * (h.o.N - 1));
           const surface = () => copySurface(pass, patched, drawPatch, cells, h, pf, pu);
           gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(of, ou);

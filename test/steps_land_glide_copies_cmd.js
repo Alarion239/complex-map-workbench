@@ -54,8 +54,11 @@
 //   surface's rim, turned about the branch point with its own far patches, it adds surface where the control shows
 //   paper, at a grazing angle a dotted line of single pixels that only the frame shows as surface). At the
 //   Landscape's Opacity 0.6 the relief is drawn in layers (landLayers), the carried surface and its copies among them:
-//   once the copy has slid out of the principal surface's place (u = 0.15) it shows as a layer of its own, and under
-//   Im heights mid-glide, where it lies behind the principal surface and in front of it, it shows through it. Where
+//   once the copy has slid out of the principal surface's place (u = 0.15) it shows as a layer of its own where both
+//   show surface (most of it lies over the paper of the control's slit, and its patches leave out their triangles across
+//   a jump, as the principal's do); mid-glide (u = 0.5), where its far patch lies on the principal's, each layer shows
+//   one or the other at every pixel (at most SPECKLE isolated pixels); and under Im heights mid-glide, where it lies
+//   behind the principal surface and in front of it, it shows through it. Where
 //   the copy lies in the principal's place, early in the glide (u = NEAR and 0.02), it is a layer of its own there
 //   (each sheet covers the pixel: #2225's choice, which #2346 would change), and the frame differs from the control in
 //   at most PEELED_MAX pixels: the carried surface and its copies peel with the layers rather than being drawn into
@@ -86,8 +89,8 @@ const WIDE_BARE = 400;                // the pixels its arrival may leave bare w
 const SPECKLE = 40, SPECKLE_TOL = 24; // log |F| heights: the isolated pixels the frame and the control may differ in, and by how much
 const OPACITY = 0.6;                  // the Landscape's Opacity the layer rows repeat at
 const PEELED_MAX = 30000;             // at that opacity, with the copy in the principal's place (u = NEAR and 0.02): the pixels the frame and the control may differ in (peeled, about 15k to 20k; unpeeled, drawn into every layer, about 68k to 73k)
-const SHOWS_MIN = 300;                // at that opacity, once the copy has slid out of the principal's place: the pixels the frame and the control differ in at least
-const THROUGH_MIN = 10000;            // and where it lies behind and in front of the principal surface (Im heights, mid-glide)
+const SHOWS_MIN = 150;                // at that opacity, once the copy has slid out of the principal's place: the pixels where both show surface that the frame and the control differ in at least (about 300; without the copy's patches 174, as most of the copy lies over the paper of the control's slit; with the copy hidden in the layers, 0)
+const THROUGH_MIN = 10000;            // and where it lies behind and in front of the principal surface (Im heights, mid-glide; about 30k where both show surface)
 const READY = 'typeof __cmwSteps === "function" && !!window.GLR';
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const step = (type, params) => ({ type, params: params || {}, on: true });
@@ -241,13 +244,13 @@ const setOpacity = async (a) => {
 // ---- the page's own heights (log |F|) and window: no speckle where the copy lies in the principal surface's place ----
 {
   const r = info.modulus = {};
-  // (apart: the pixels over SPECKLE_TOL apart between the kept frames a and b; isolated: those of them where both show
-  // surface (saturation over SAT) with at most two of their eight neighbours apart)
+  // (apart: the pixels over SPECKLE_TOL apart between the kept frames a and b; apartSurface: those of them where both
+  // show surface (saturation over SAT); isolated: those with at most two of their eight neighbours apart)
   const speckle = (a, b) => ev(`(() => { const A = window.__heldPx[${JSON.stringify(a)}], B = window.__heldPx[${JSON.stringify(b)}], W = document.getElementById('canvasL').width, H = A.length / 4 / W;
     const sat = (P, i) => Math.max(P[i], P[i + 1], P[i + 2]) - Math.min(P[i], P[i + 1], P[i + 2]) > ${SAT};
     const D = new Uint8Array(W * H); for (let k = 0; k < W * H; k++) { const i = 4 * k; D[k] = Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2])) > ${SPECKLE_TOL} ? 1 : 0; }
-    let n = 0, all = 0; for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const k = y * W + x; if (!D[k]) continue; all++; if (!sat(A, 4 * k) || !sat(B, 4 * k)) continue; const m = D[k - W - 1] + D[k - W] + D[k - W + 1] + D[k - 1] + D[k + 1] + D[k + W - 1] + D[k + W] + D[k + W + 1]; if (m <= 2) n++; }
-    return { isolated: n, apart: all }; })()`);
+    let n = 0, all = 0, surf = 0; for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const k = y * W + x; if (!D[k]) continue; all++; if (!sat(A, 4 * k) || !sat(B, 4 * k)) continue; surf++; const m = D[k - W - 1] + D[k - W] + D[k - W + 1] + D[k - 1] + D[k + 1] + D[k + W - 1] + D[k + W] + D[k + W + 1]; if (m <= 2) n++; }
+    return { isolated: n, apart: all, apartSurface: surf }; })()`);
   await loadView('steps', 'landcopiesabs' + Date.now(), { shapes: [], steps: [ROOT], sheets: false });
   await settled({ max: 30000, until: READY });
   await wordsOff();
@@ -277,7 +280,15 @@ const setOpacity = async (a) => {
     const u = 0.15, all = await at(u, 0, `ma${u}`);
     await at(u, 1, `mka${u}`);
     const sp = r[`opacity ${OPACITY}, u ${u}`] = Object.assign({ copies: all.copies, layers: await ev('__cmwLandSheets().layers') }, await speckle(`ma${u}`, `mka${u}`));
-    ok(`log |F| heights, opacity ${OPACITY}, u = ${u}: the relief is drawn in layers, and the copy, slid out of the principal surface's place, shows as one: the frame and the control differ in at least ${SHOWS_MIN} pixels`, all.copies >= 1 && sp.layers > 1 && sp.apart >= SHOWS_MIN, sp);
+    ok(`log |F| heights, opacity ${OPACITY}, u = ${u}: the relief is drawn in layers, and the copy, slid out of the principal surface's place, shows as one: where both show surface, the frame and the control differ in at least ${SHOWS_MIN} pixels`, all.copies >= 1 && sp.layers > 1 && sp.apartSurface >= SHOWS_MIN, sp);
+  }
+  // (mid-glide the copy lies on the principal surface along a band, its far patch on the principal's: there too each
+  // layer shows one surface or the other as a whole, not pixel by pixel)
+  {
+    const u = 0.5, all = await at(u, 0, `ma${u}`);
+    await at(u, 1, `mka${u}`);
+    const sp = r[`opacity ${OPACITY}, u ${u}`] = Object.assign({ copies: all.copies, layers: await ev('__cmwLandSheets().layers') }, await speckle(`ma${u}`, `mka${u}`));
+    ok(`log |F| heights, opacity ${OPACITY}, u = ${u}: where both show surface, the frame with the other sheet's copy and the control differ in at most ${SPECKLE} isolated pixels (no speckle)`, all.copies >= 1 && sp.layers > 1 && sp.isolated <= SPECKLE, sp);
   }
   // Im heights: the other sheet's copy lies behind the principal surface and in front of it, and shows through it
   const imBtn = await ev(`(() => { const b = document.querySelector('#heightSeg button[data-v="im"]'); if (!b) return null; b.click(); return 1; })()`);
@@ -287,7 +298,7 @@ const setOpacity = async (a) => {
     const all = await at(0.5, 0, 'mi');
     await at(0.5, 1, 'mki');
     const sp = r['opacity Im, u 0.5'] = Object.assign({ copies: all.copies, layers: await ev('__cmwLandSheets().layers') }, await speckle('mi', 'mki'));
-    ok(`Im heights, opacity ${OPACITY}, u = 0.5: the copy shows through the principal surface: the frame and the control differ in at least ${THROUGH_MIN} pixels`, all.copies >= 1 && sp.layers > 1 && sp.apart >= THROUGH_MIN, sp);
+    ok(`Im heights, opacity ${OPACITY}, u = 0.5: the copy shows through the principal surface: where both show surface, the frame and the control differ in at least ${THROUGH_MIN} pixels`, all.copies >= 1 && sp.layers > 1 && sp.apartSurface >= THROUGH_MIN, sp);
   }
   await setOpacity(1);
   await ev('__cmwSteps({ glideSheets: 0 }); 1');
