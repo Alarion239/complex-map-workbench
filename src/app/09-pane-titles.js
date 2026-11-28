@@ -955,8 +955,8 @@
   // column, and no caption), the others scroll, so all of the key stays in reach; placeKeyPopReadout gives the chip its
   // whole height back, and the key its full drawing)
   function clearContextBar(box) {
-    const side = box.id === 'leftLegend' ? 'L' : box.id === 'rightLegend' ? 'R' : null, st = side && legendState[side];
-    if (st && st.fitH) { st.fitH = 0; drawLegendSide(side); }
+    const st = box.id === 'leftLegend' ? legendState.L : null;
+    if (st && st.fitH) { st.fitH = 0; drawLegendKey(); }
     const bar = document.querySelector('.ph-ctx.in'), plot = /** @type {HTMLElement} */ (box.parentNode);
     if (!bar || !plot || box.classList.contains('collapsed') || plot.classList.contains('pane-head')) return;
     const c = box.getBoundingClientRect();
@@ -978,7 +978,7 @@
     if (over > up) {
       const cs = getComputedStyle(box), edges = ['borderTopWidth', 'borderBottomWidth', 'paddingTop', 'paddingBottom'].reduce((s, k) => s + (parseFloat(cs[k]) || 0), 0);
       const room = Math.max(0, Math.floor(c.height - (over - up) - edges));
-      if (st && st.compactable && room >= st.compactMin) { st.fitH = room; drawLegendSide(side); box.style.overflowY = 'hidden'; return; }
+      if (st && st.compactable && room >= st.compactMin) { st.fitH = room; drawLegendKey(); box.style.overflowY = 'hidden'; return; }
       box.style.maxHeight = `${room}px`;
       box.style.overflowY = 'auto';
     }
