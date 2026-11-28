@@ -393,8 +393,14 @@ const Phone = (() => {
     stack.append(...want);
     if (focused) focused.focus({ preventScroll: true });
   }
+  // The context bar as it shows: slid in, and not out of sight under a sheet (.under); with tall, only at its tall height. It is the bar
+  // phone.css gives room to (--ph-bar), and what measures where the bar stands asks for it here, so that a bar out of sight is no bar
+  function shownCtxBar(tall) {
+    const bar = els.ctx;
+    return bar && bar.classList.contains('in') && !bar.classList.contains('under') && (!tall || bar.classList.contains('tall')) ? bar : null;
+  }
   function keysRoom() {
-    const bar = els.ctx, tall = !!bar && bar.classList.contains('in') && bar.classList.contains('tall') && !bar.classList.contains('under');
+    const tall = !!shownCtxBar(true);
     const lift = on ? parseFloat(getComputedStyle(rootEl).getPropertyValue('--ph-lift')) || 0 : 0;
     for (const id of ['plotL', 'plotR']) {
       const p = $(id);
@@ -1077,7 +1083,7 @@ const Phone = (() => {
     backInit();
   }
   return {
-    init, open, close, chain, refreshDisplay: () => refreshDisplay(), swap: () => swap(), setBig, largeView, largeBox, hold, isOn: () => on, tab: (t) => { if (kind === 'tools') setTab(t); else toolTab = TOOL_TABS.includes(t) ? t : toolTab; }, tabOf, ctx, sheet: () => kind, big: () => big, nums: () => nums,
+    init, open, close, chain, shownCtxBar, refreshDisplay: () => refreshDisplay(), swap: () => swap(), setBig, largeView, largeBox, hold, isOn: () => on, tab: (t) => { if (kind === 'tools') setTab(t); else toolTab = TOOL_TABS.includes(t) ? t : toolTab; }, tabOf, ctx, sheet: () => kind, big: () => big, nums: () => nums,
     geometry: () => { if (on) geometry(); },
     // TEST-HOOK (dropped from the published page by build.py)
     _state: () => ({ on, land, big, kind, full, split: rootEl.classList.contains('ph-split') }),
