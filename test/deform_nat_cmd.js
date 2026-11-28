@@ -42,7 +42,6 @@ const paRes = {};
 for (const [id, sc] of Object.entries(PA)) {
   await open(base({ shapes: sc.shapes.map((s) => Object.assign({ visible: true }, s)), steps: sc.steps, srcView: sc.srcView, homAll: !!sc.homAll }), NS + id);
   const p = await parked(sc.x);
-  await ev('await __cmwMorphSel()', 60000);
   const c = await ev('__cmwPathsCheck()');
   if (!c) { ok(`paths ${id}: a selection`, false, c); continue; }
   const zs0 = await zsAt();
@@ -83,7 +82,6 @@ await view(390, 844, false, true);
 const R = PA.rational;
 await open(base({ shapes: R.shapes.map((s) => Object.assign({ visible: true }, s)), steps: R.steps, srcView: R.srcView }), NS + 'phone');
 await parked(0.5);
-await ev('await __cmwMorphSel()', 60000);
 const cph = await ev('__cmwPathsCheck()');
 ok('paths on a phone: a few, separated', cph && cph.n >= 3 && cph.n <= 12 && cph.sep <= 0.1, cph && { n: cph.n, sep: cph.sep });
 paRes.phone = cph && { n: cph.n, sep: +cph.sep.toFixed(3) };

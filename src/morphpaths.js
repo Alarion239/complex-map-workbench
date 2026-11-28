@@ -7,7 +7,7 @@
 const MorphPaths = (() => {
   let A = null;
   let C, PATHS, SegGrid, activeSteps, allAtOnce, capT, isDeriv,
-    kindType, classicSource, lenPx, mDist, mfCache, morph, morphOutline, morphRange, morphState, morphX,
+    kindType, lenPx, mDist, mfCache, morph, morphOutline, morphRange, morphState, morphX,
     rangeParts, requestRender, resamplePx, segD, sheetsShown;
   // the times of a path's marks: one step (or all at once) has its arrowhead at m/2 (and, in the figure only, where the
   // caption explains them, dots at m/4 and 3m/4); steps one after another have an arrowhead in the middle of each step
@@ -26,7 +26,7 @@ const MorphPaths = (() => {
   // a path's start in the plane: z -> H_0(z), the point where t -> H_t(z) begins (z itself when the source's H_0 is the
   // identity, src.startId), or null where H_0(z) is not finite. The choice spaces its seeds at their starts (pathsGen),
   // and a kept choice is tested where its starts are (the flat pane's view check mfViewOk, the globe's epoch
-  // morphSelGlobe), all by this one rule. (src: a deformation source, classicSource or svPathsSource; Fat: its H_T,
+  // morphSelGlobe), all by this one rule. (src: a deformation source, svPathsSource; Fat: its H_T,
   // pathsGen's cached one)
   function startOf(src, Fat = src.Fat) {
     const H0 = src.startId ? null : Fat(0);
@@ -72,8 +72,7 @@ const MorphPaths = (() => {
   // runGenSliced). P maps the plane to px (null where a point is not shown: the globe's far side and limb), box is the
   // panel (px), win its world window. opt: scale (the spacings' factor), footPx,
   // maxN, globe, fig (the exported figure: stricter about the frame and the picture's lines), src (the deformation
-  // source, classicSource or svPathsSource: H_T as Fat(T), whether H_0 is the identity, the marks' order; default
-  // classicSource()).
+  // source, svPathsSource: H_T as Fat(T), whether H_0 is the identity, the marks' order).
   // Every path is traced whole
   // (the same points at every t: no popping while scrubbing or playing). A path may leave the panel (it is clipped
   // there, with a cue) when most of it is inside, but never leaves and comes back.
@@ -91,7 +90,7 @@ const MorphPaths = (() => {
     const X = morphX(), outline = morphOutline(X, win);
     yield;
     const Fc = new Map();
-    const src = opt.src || classicSource();
+    const src = opt.src;
     const Fat = (T) => { let f = Fc.get(T); if (!f) { f = src.Fat(T); Fc.set(T, f); } return f; };
     const m0 = 2 * k, foot = opt.footPx || 0;
     const inner = { x0: box.x + m0, x1: box.x + box.w - m0, y0: box.y + m0, y1: box.y + box.h - foot - m0 };
@@ -847,7 +846,7 @@ const MorphPaths = (() => {
   }
   function init(api) {
     A = api;
-    ({ C, PATHS, SegGrid, activeSteps, allAtOnce, capT, isDeriv, kindType, classicSource, lenPx, mDist, mfCache, morph, morphOutline, morphRange, morphState, morphX, rangeParts, requestRender, resamplePx, segD, sheetsShown } = api);
+    ({ C, PATHS, SegGrid, activeSteps, allAtOnce, capT, isDeriv, kindType, lenPx, mDist, mfCache, morph, morphOutline, morphRange, morphState, morphX, rangeParts, requestRender, resamplePx, segD, sheetsShown } = api);
   }
   return { init, pathMarkTimes, pathsGen, startOf, retraceShare, pathRetrace, drawMorphPathsX, pathsSvg, texSegs, inlineFrac, rangeTex, wDefSegs, morphHomSegs, pathTimesTex, pathMarksTex, pathsSentence, morphAt };
 })();
