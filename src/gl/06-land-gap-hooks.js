@@ -1,3 +1,4 @@
+  // ---------------- the Landscape carry's test hooks (the published page has none of this part) ----------------
   // TEST-HOOK (dropped from the published page by build.py)
   // (far ring tests, test/steps_land_far_cmd.js) gapWatch(on), the api's _gapWatch: while on, every draw of the
   // carry's places (landCarryTF), normals (landCarryNrm) or surface (landCarry) on a ring with its copies' strip logs,
