@@ -43,7 +43,7 @@
   const LIVE_SLICE = 4, LIVE_FRAME_MS = 9;
   let liveMsUsed = 0;   // the live fix-up time spent in this animation frame (frame() resets it)
   let frameStartT = -1e9;   // performance.now() at the start of the current animation frame
-  const dragsShape = (s) => !!(drag && drag.shape === s && !drag.target && (drag.mode === 'move' || drag.mode === 'handle'));
+  const dragsShape = (s) => !!(drag && drag.shape === s && (drag.mode === 'move' || drag.mode === 'handle'));
   const liveOn = (s, r) => !!(r && (r.live || r.liveTail)) || dragsShape(s);
   function freePair(p) {
     if (!p) return;
@@ -1128,8 +1128,9 @@
       const was = cellBase;
       cellBase = Axes.niceStep(size / 10);
       // a shape the user just added refits the grid on everything: said once, with where to change it
-      // (while the regions' grid lines are drawn, the one thing the cell changes)
-      if (cellSay && was && was !== cellBase && S.lines) {
+      // (while the regions' grid lines are drawn, the one thing the cell changes: the look the regions are drawn with, a
+      // mask's included, regionLook)
+      if (cellSay && was && was !== cellBase && regionLook().lines) {
         const x = I18N.num(CX.fmtNum(cellBase * (S.patternScale || 1), 4).replace('-', '−'));
         setTimeout(() => toast($t('The grid step is now {x}, fitted to the shapes; Regions → Grid step changes it.', { x })), 0);
         cellSaid = true;
