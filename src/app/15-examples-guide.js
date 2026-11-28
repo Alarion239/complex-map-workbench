@@ -943,10 +943,10 @@
   const toastSaid = new WeakMap();   // (the words a message has had heard: shown, or said in the live region)
   const toastWords = (t) => (t.firstElementChild && t.firstElementChild.textContent) || '';
   function toastSayHidden(t) {
-    const words = toastWords(t), live = SV.els && SV.els.live;
-    if (!live || !words || toastSaid.get(t) === words) return;
+    const words = toastWords(t);
+    if (!words || !(SV.els && SV.els.live) || toastSaid.get(t) === words) return;
     toastSaid.set(t, words);
-    live.textContent = words;
+    svSay(words);
   }
   function placeToasts() {
     placeToastsNow();

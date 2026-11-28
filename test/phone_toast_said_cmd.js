@@ -17,6 +17,8 @@ const WORDS = ['Still preparing the glide: the drawing programs are not ready ye
 // then: a region set twice to the same words counts twice)
 const LISTEN = `(() => { window.__said = []; const els = [...document.querySelectorAll('[aria-live]')].filter((el) => el.id !== 'toastHost'); for (const el of els) new MutationObserver(() => __said.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true }); return els.length; })()`;
 const said = (w) => ev(`__said.filter((t) => t.includes(${JSON.stringify(w)})).length`);
+// (a message to be said: wait until a live region has said it, then hold SETTLE_MS, the window in which it must not be said again)
+const heard = (w) => settled({ only: true, max: 10000, until: `__said.some((t) => t.includes(${JSON.stringify(w)}))` });
 const read = () => ev(`(() => {
   const host = document.getElementById('toastHost'), t = host.querySelector('.toast');
   return { inHost: host.querySelectorAll('.toast').length, noRoom: host.hasAttribute('data-no-room'), shown: !!t && t.getClientRects().length > 0 && getComputedStyle(t).visibility === 'visible', tall: document.documentElement.classList.contains('ph-ctx-tall') };
@@ -38,6 +40,7 @@ for (const dark of [false, true]) for (const lang of ['en', 'ru']) for (const [w
   const regions = await ev(LISTEN);
   ok(`${tag}: the page has live regions to say things in (control)`, regions > 0, regions);
   await ev(`__cmwToast(${JSON.stringify(WORDS[0])}, 'Retry', { sticky: true }); 1`);
+  if (short) await heard(WORDS[0]);
   await frames(); await sleep(SETTLE_MS); await frames();
   const m = info[tag] = Object.assign(await read(), { said: await said(WORDS[0]) });
   if (!short) {
@@ -60,6 +63,7 @@ for (const dark of [false, true]) for (const lang of ['en', 'ru']) for (const [w
   ok(`${tag}: placed again, the message kept out of sight is not said again`, r.inHost === 1 && !r.shown && r.said === 1, r);
   // (a new message with other words, raised while there is still no room, is said once in its turn)
   await ev(`__cmwToast(${JSON.stringify(WORDS[1])}, 'Retry', { sticky: true }); 1`);
+  await heard(WORDS[1]);
   await frames(); await sleep(SETTLE_MS); await frames();
   const n = info[tag + ' new words'] = Object.assign(await read(), { said: await said(WORDS[1]) });
   ok(`${tag}: a new state message kept out of sight is said once`, n.inHost === 1 && !n.shown && n.said === 1, n);
