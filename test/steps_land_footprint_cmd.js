@@ -24,7 +24,8 @@ const hits = (placeExpr) => ev(`(() => {
     const x = Math.round(px) + dx, y = Math.round(py) + dy; if (x < 0 || y < 0 || x >= cv.width || y >= cv.height) continue;
     const i = 4 * (y * cv.width + x); if (Math.max(Math.abs(img[i] - rgb[0]), Math.abs(img[i + 1] - rgb[1]), Math.abs(img[i + 2] - rgb[2])) <= ${INK_TOL}) return true; } return false; };
   const out = [];
-  for (const sgn of [1, -1]) for (let x = -1.5; x <= 1.51; x += 0.25) {
+  // (along the boundary lines across the mesh window, |Re z| ≤ 3: at u = 0.5 the relief covers the floor under most of them)
+  for (const sgn of [1, -1]) for (let x = -3; x <= 3.01; x += 0.25) {
     const z = [x, sgn * Math.PI / 2], w = (${placeExpr})(z[0], z[1]);
     const p = w && __cmwLandFloorPx(w[0], w[1]);
     out.push(p ? near(p[0] * k, p[1] * k) : null);
