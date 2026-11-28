@@ -526,7 +526,7 @@ eq(I18N._resolve({ nav: nav(['ru-RU', 'en']) }), 'ru', 'phase 2b: ru-RU resolves
   for (const [id, v] of Object.entries(FX)) if (!id.startsWith('_')) eq(RU_ALL[(v.ctx ? v.ctx + '\u0004' : '') + v.en], v.ru, 'review fix ' + id + ' shipped');
   eq(unit, 0, 'Russian: a no-break space between a number and its unit');
   // the export dialog's two lines under the preview, its page label and its facts line, wrap where they must: each « · » in
-  // them has a no-break space before it, so no line of them starts with the dot (#2626, #2664)
+  // them has a no-break space before it, so no line of them starts with the dot
   for (const k of ['{label}, {pt} pt text · Fit column', ' · labels {x}/{x2} pt, as in {tsz} pt text · {choice} · {choice2}']) {
     const v = RU_ALL[k];
     ok(typeof v === 'string' && /·/.test(v) && !/ ·/.test(v), `Russian, export dialog: a no-break space before each « · » of ${JSON.stringify(k)}: got ${JSON.stringify(v)}`);

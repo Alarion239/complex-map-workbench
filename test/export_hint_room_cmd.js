@@ -14,7 +14,8 @@
 // - in Russian, the size stays with its word and its unit, and the label's next « · » with them: «текст 10 пт ·» in the label and «в тексте
 //   10 пт» in the facts line under the page are joined by no-break spaces (U+00A0), and the label's «текст 10 пт ·» stands on one line of its
 //   balanced wrap (a line does not start with the dot); and in the facts line every « · » has a no-break space before it, so no line of it
-//   starts with the dot (a dot whose box is on another line than the character before it).
+//   starts with the dot (a dot whose box is on another line than the character before it). The no-break space is what that rests on: at
+//   these legs no line of the facts line happens to wrap at a dot, so the line row guards the effect where a wrap would fall there.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
