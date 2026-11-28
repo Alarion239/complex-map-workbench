@@ -602,16 +602,16 @@ vec2 carryZIn(vec4 src, vec2 ij) {
   const CARRY_Z = CARRY_ZIN + `
 vec2 carryZ(vec2 ij) { return carryZIn(uSrc, ij); }
 `;
-  const LAND_CARRY_TF_VS = `
+  const LAND_CARRY_TF_VS = (ref) => (ref ? REFINE + REFINE_BUILD : '') + `
 uniform int uN; uniform vec4 uSrc; uniform int uGs; uniform int uGt;
 out vec4 tfOut;
-` + CARRY_Z + `
+` + CARRY_Z + (ref ? carryKeep() + carryRf() : '') + `
 void main() {
   gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
   gl_PointSize = 1.0;
-  vec2 z = carryZ(vec2(float(gl_VertexID % uN), float(gl_VertexID / uN)));
+${ref ? '  carryRefine();' : `  vec2 z = carryZ(vec2(float(gl_VertexID % uN), float(gl_VertexID / uN)));
   vec2 q = mapPoint(z), hv = heightW(chainRange(z, uGs, uGt));
-  tfOut = cfin(q) && hv.y > 0.5 ? vec4(q, hv.x, 1.0) : vec4(0.0);
+  tfOut = cfin(q) && hv.y > 0.5 ? vec4(q, hv.x, 1.0) : vec4(0.0);`}
 }
 `;
   // the carried All sheets' places: plane s's grid over the box uSrc (uN x uN) moved by the glide's map (mapPoint, uBase =
@@ -715,42 +715,28 @@ void main() {
   // the plane is over CARRY_JUMP_J times its neighbours' along the same line, and over CARRY_JUMP_PX at the fitted scale)
   // is left out: the slit along a cut whose banks land within uLim, which a kept triangle would bridge. (jumpsAt: a grid
   // point's bits; a triangle's edges are V0 -> V1, +x of V0 (hf 0) or its diagonal, V1 -> V2, +y of V1 (hf 0) or +x of V2,
-  // and V0 -> V2, the diagonal of V0 (hf 0) or its +y)
-  const LAND_CARRY_VS = `
-uniform highp sampler2D uT1; uniform highp sampler2D uT2;
-uniform int uN; uniform vec4 uBox; uniform vec4 uSrc; uniform vec2 uAspect; uniform float uH; uniform mat4 uMVP; uniform float uLim;
-uniform float uStep; uniform int uDiscN; uniform vec3 uDisc[${CARRY_DISCS}];
-bool inDisc(vec2 a, vec2 b, vec2 c) {
-  for (int k = 0; k < ${CARRY_DISCS}; k++) {
-    if (k >= uDiscN) break;
-    vec3 d = uDisc[k];
-    if (length(a - d.xy) < d.z && length(b - d.xy) < d.z && length(c - d.xy) < d.z) return true;
-  }
-  return false;
-}
+  // and V0 -> V2, the diagonal of V0 (hf 0) or its +y). These rules are keptTri's (carryKeep), which the refinement's
+  // levels pass reads too, and a still frame's refined cells are drawn by carryRefinedVS (carryRf, carryRefine)
+  const LAND_CARRY_VS = REFINE + `
+uniform int uN; uniform vec4 uSrc; uniform float uH; uniform mat4 uMVP;
 out vec2 vZ; out vec2 vW; out vec3 vPos; out vec3 vNor; out float vAO; out vec3 vBary;
 flat out vec3 vEdge; flat out vec3 vBoxE;
-` + CARRY_Z + `
-int jumpsAt(ivec2 v) { return int(floor(0.5 * texelFetch(uT2, v, 0).w)); }
+` + CARRY_Z + carryKeep() + carryRefinedVS() + glsl`
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   vEdge = vec3(0.0); vBoxE = vec3(0.0); vW = vec2(0.0);
+  if (uRef == 1) { refined(); return; }
   int M = uN - 1;
   int tri = gl_VertexID / 3, k = gl_VertexID - 3 * tri, cell = tri / 2, hf = tri - 2 * cell;
   ivec2 c = ivec2(cell % M, cell / M);
+  if (uRefOn == 1 && lvRaw(c) != 0) return;
+  vec4 t0, t1, t2;
+  if (!keptTri(c, hf, t0, t1, t2)) return;
   ivec2 V0 = c, V1 = hf == 0 ? c + ivec2(1, 0) : c + ivec2(1, 1), V2 = hf == 0 ? c + ivec2(1, 1) : c + ivec2(0, 1);
-  vec4 t0 = texelFetch(uT1, V0, 0), t1 = texelFetch(uT1, V1, 0), t2 = texelFetch(uT1, V2, 0);
-  if (t0.w < 0.5 || t1.w < 0.5 || t2.w < 0.5) return;
-  if (length(t0.xy - t1.xy) > uLim || length(t1.xy - t2.xy) > uLim || length(t2.xy - t0.xy) > uLim) return;
-  if (max(max(t0.z, t1.z), t2.z) - min(min(t0.z, t1.z), t2.z) > uStep) return;
-  if (uPolar.w <= 0.0 && uDiscN > 0 && inDisc(carryZ(vec2(V0)), carryZ(vec2(V1)), carryZ(vec2(V2)))) return;
-  if (uPolar.w > 0.0 && uDup.w > 0.0 && c.x == uGap) return;
-  int j0 = jumpsAt(V0), jE = hf == 0 ? (j0 & 5) | (jumpsAt(V1) & 2) : (j0 & 6) | (jumpsAt(V2) & 1);
-  if (jE != 0) return;
   ivec2 V = k == 0 ? V0 : (k == 1 ? V1 : V2);
   vec4 t = k == 0 ? t0 : (k == 1 ? t1 : t2), nv = texelFetch(uT2, V, 0);
   vZ = carryZ(vec2(V));
-  vPos = vec3(((t.xy - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect, t.z);
+  vPos = carryWorld(t.xy, t.z);
   vNor = nv.xyz; vAO = nv.w - 2.0 * floor(0.5 * nv.w);
   vBary = k == 0 ? vec3(1.0, 0.0, 0.0) : (k == 1 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
   gl_Position = uMVP * vec4(vPos, 1.0);
