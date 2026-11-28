@@ -11,7 +11,9 @@
 // window width (another key), the first pass back at the first width seeds from nothing, and the record of each frame-sized
 // target (the roots pass's, the carried colour targets) is its hashes over that pass and the PASSES - 1 after it, each
 // asked for one at a time; a smaller target keeps its last hash, and the detour's own targets are left out. Parked, where no roots pass runs, the record is each
-// target's last hash and the left canvas's pixels once the scene has settled.
+// target's last hash and the left canvas's pixels once the scene has settled. The page's idle warm-up jobs for the planes at rest
+// draw other frames into the same targets (the last hash of a target smaller than a frame would then be theirs), so a place inside
+// the thread is recorded with them put off (warmInv: false), once the glide's own programs are ready.
 // Without CMW_NEWT_AB_OUT it checks that a scene's record is the same on two loads, that it read targets back (a blank
 // target is marked '(blank)' in the info, not failed: a scene may draw a target that stays empty) and that a glide inside
 // the thread took the inverse pass; with it, it also writes the records there, as JSON.
