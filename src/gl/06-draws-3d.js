@@ -255,6 +255,8 @@
   // height of heightOf, 1 where F has a value), made on the CPU, and the normals the static pass landNrm makes of it. Drawn by
   // landS, the base cells' program of the steep walls with F from the corners. null until landNrm has linked
   let landStand = null;
+  // the value of a node (re, im) the height of mode is taken of: |w| (modes 0, 1), Re w (even modes from 2) or Im w (odd), the stand-ins' (landStandSurface, carryStandSurface)
+  const standHeight = (re, im, mode) => (mode < 2 ? Math.hypot(re, im) : mode % 2 ? im : re);
   function landStandSurface(st, mode, H, mu, aspect, heightOf) {
     const g = st.standIn, P2 = program('landNrm');
     if (!g || !P2) return null;
@@ -264,8 +266,8 @@
     if (land.grid !== g.w || land.key !== key) {
       const t = new Float32Array(4 * N * N);
       for (let i = 0; i < N * N; i++) {
-        const re = g.w[2 * i], im = g.w[2 * i + 1], v = mode < 2 ? Math.hypot(re, im) : mode % 2 ? im : re;
-        t[4 * i] = re; t[4 * i + 1] = im; t[4 * i + 2] = heightOf(v); t[4 * i + 3] = Number.isNaN(re) || Number.isNaN(im) ? 0 : 1;
+        const re = g.w[2 * i], im = g.w[2 * i + 1];
+        t[4 * i] = re; t[4 * i + 1] = im; t[4 * i + 2] = heightOf(standHeight(re, im, mode)); t[4 * i + 3] = Number.isNaN(re) || Number.isNaN(im) ? 0 : 1;
       }
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, land.tex1);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
@@ -305,7 +307,7 @@
       for (let i = 0; i < N * N; i++) {
         const qx = g.q[2 * i], qy = g.q[2 * i + 1], re = g.w[2 * i], im = g.w[2 * i + 1];
         if (!(Number.isFinite(qx) && Number.isFinite(qy) && Number.isFinite(re) && Number.isFinite(im))) continue;
-        t1[4 * i] = qx; t1[4 * i + 1] = qy; t1[4 * i + 2] = heightOf(mode < 2 ? Math.hypot(re, im) : mode % 2 ? im : re); t1[4 * i + 3] = 1;
+        t1[4 * i] = qx; t1[4 * i + 1] = qy; t1[4 * i + 2] = heightOf(standHeight(re, im, mode)); t1[4 * i + 3] = 1;
         t3[4 * i] = re; t3[4 * i + 1] = im;
       }
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
