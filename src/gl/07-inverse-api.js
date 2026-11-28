@@ -1738,7 +1738,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // (tests) the map-spec helpers: the cache key, the identity test and an earlier chain version's stand-in
     _map: { mapKeyOf: (m) => mapKeyOf(m), isIdent: (m) => isIdent(m), mapFor: (m, sigs) => mapFor(m, { sigs }) },
     // (walls tests) the landscape's grid and refinement read back
-    landMesh: lwMesh, landRefine: lwRefine, landHeld: lwHeld,
+    landMesh: lwMesh, landRefine: lwRefine, landHeld: lwHeld, landCarryBits: lwCarryBits, landNrmBits: lwNrmBits,
     // (the programs compiled so far, name|chain|mode and state)
     landProgs: () => [...progs.values()].map((e) => `${e.id} ${e.state}`),
     // (a program's sources for the current chain, landTF of a given kind, to time its link)
