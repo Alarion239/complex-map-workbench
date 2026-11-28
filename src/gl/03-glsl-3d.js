@@ -600,12 +600,8 @@ vec2 carryZIn(vec4 src, vec2 ij) {
   } else if (uWallN > 0) {
     int k = 0;
     for (int q = 1; q < ${WALL_SLOTS}; q++) if (q < uWallN && ij.x >= uWallS[q]) k = q;
-    float s = uWallS[k], d = uWallD[k];
-    if (ij.x < s + 1.0) th = d + uWallE - 2.0 * uWallE * (ij.x - s);
-    else {
-      float t = (ij.x - s - 1.0) / uWallK[k];
-      th = d - uWallE - uWallL[k] * ((1.0 - uWallB) * t + uWallB * 0.5 * (1.0 - cos(3.141592653589793 * t)));
-    }
+    float s = uWallS[k], d = uWallD[k], t = (ij.x - s - 1.0) / uWallK[k];
+    th = ij.x < s + 1.0 ? d + uWallE - 2.0 * uWallE * (ij.x - s) : d - uWallE - uWallL[k] * ((1.0 - uWallB) * t + uWallB * 0.5 * (1.0 - cos(3.141592653589793 * t)));
   }
   return uPolar.xy + r * vec2(cos(th), sin(th));
 }
