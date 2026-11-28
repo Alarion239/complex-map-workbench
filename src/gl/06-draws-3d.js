@@ -168,43 +168,10 @@
     if (!cut) return 0;
     return other || mode === 2 ? 2 : 1;
   }
-  const edgeName = (cm, m) => (cm === 2 ? 'landEdge2' : m && (m.mode === 1 || m.mode === 3) ? 'landEdgeH' : 'landEdgeS');
+  const edgeName = (cm) => (cm === 2 ? 'landEdge2' : 'landEdgeS');
   // landTF of chain version ch in map mode `mode` runs the edge pass of cut mode cm itself (uPass 3): then
   // no edge program is compiled or first drawn for it
   const ownEdge = (ch, mode, cm) => cm === 1 && tfKind(ch, mode) === 'S';
-  // A deformation at t = 0 has no cut yet: the edge pass its t > 0 will need starts compiling now, and is first drawn
-  // (a pass that writes nothing) at rest once it has settled, before the play that needs it
-  function edgeAhead(P1, em, st, rf, cmNow, P3now) {
-    if (P1.ch !== cur) return;
-    if (!(em.mode === 1 || em.mode === 3)) {
-      // (no deformation shown: the edge passes a deformation of each step would use start compiling in the background,
-      // at rest once this surface has been drawn, so that opening the deformation, which plays at once, finds them
-      // linked; nothing is drawn with them here)
-      // (after this surface's own passes have been taken into use: the refinement's programs and the edge pass it
-      // draws now, so that the cold open's links are not delayed by it)
-      if (st.motion || !rf || !rf.Lp || !rf.Lp.drawnOnce || !rfWarmAll || !Array.isArray(P1.ch.info.cutKinds)) return;
-      if (cmNow && !(P3now && P3now.used1)) return;
-      // (in the map mode the app's deformation draws, aheadMode: each step's own path, 1, or all steps at once, 3)
-      const all = aheadMode === 3, n = P1.ch.sigs.length;
-      for (const c of P1.ch.info.cutKinds) {
-        if (!c || c.h === 'none' || c.h === 'deriv') continue;
-        const hm = all ? { mode: 3, base: 0, a: 0, b: n, t: 0.5 } : { mode: 1, base: 0, hi: c.k, t: 0.5 }, ca = cutModeOf(P1.ch.info, hm);
-        // (its settle clock starts when its link lands, not at the open)
-        const P = ca && !ownEdge(cur, hm.mode, ca) ? getProg(edgeName(ca, hm), cur, true, hm) : null;
-        if (P && !P.used1) settled(P);
-      }
-      return;
-    }
-    const ca = cutModeOf(P1.ch.info, Object.assign({}, em, { t: 0.5 }));
-    if (!ca || ownEdge(cur, em.mode || 0, ca)) return;
-    const P = getProg(edgeName(ca, em), cur, true, em);
-    if (!P || P.used1 || (st.motion && !st.full) || !settled(P)) return;
-    use(P, st.map);
-    u1i(P, 'uN', 2); u1i(P, 'uSteps', 0); u1i(P, 'uTwo', 0); u1i(P, 'uDir', 0);
-    gl.activeTexture(gl.TEXTURE15);
-    if (!rfWarmTex) rfWarmTex = floatTex();
-    runTF(P, empty(), gl.POINTS, 1, 0, 16, rfWarmTex, 1, 1, gl.RGBA32F, gl.RGBA);
-  }
   function landHeights(st, N, mode, H, mu, aspect, rf) {
     const b = st.box;
     const P1 = program('landTF', st.map), P2 = program('landNrm');
@@ -218,17 +185,12 @@
     // surface is drawn at once by the fallback rule (a triangle across a height step over 0.3 H left out: cuts -1), and
     // with its real cuts when the pass is ready (the block would stay empty for seconds otherwise)
     // (once it has settled; a figure, a film or an export takes it as soon as it has compiled)
-    // (never first drawn while something moves: the deformation's edge pass, first drawn 0.9 s into a play, held a
-    // frame 90 to 250 ms; at rest then)
-    const own = ownEdge(P1.ch, P1.mode, cm);
-    const P3r = cm && !own ? program(edgeName(cm, em), em) : null;
-    // (a deformation's own pass, once it has settled, is first drawn even while it plays: the play starts at the open,
-    // and waiting for a rest frame would leave the whole play, every loop, with torn walls; one first-draw
-    // at the play's start when the pass was compiled ahead (edgeAhead))
-    const defo = em.mode === 1 || em.mode === 3;
-    const P3 = own ? P1 : P3r && (rf && rf.full || (settled(P3r) && (P3r.used1 || defo || !(st.motion && !st.full)))) ? P3r : null;
+    // (never first drawn while something moves: an edge pass's first draw held a frame 90 to 250 ms; at rest then)
+    // (a deformation's map, modes 1 and 3, has no edge program: its surface keeps the fallback rule)
+    const own = ownEdge(P1.ch, P1.mode, cm), defo = em.mode === 1 || em.mode === 3;
+    const P3r = cm && !own && !defo ? program(edgeName(cm), em) : null;
+    const P3 = own ? P1 : P3r && (rf && rf.full || (settled(P3r) && (P3r.used1 || !(st.motion && !st.full)))) ? P3r : null;
     if (P3r && !P3 && st.motion) rfLater();
-    if (!cm || !defo) edgeAhead(P1, em, st, rf, cm, P3r);
     const cuts = cm && (!P3 || P3.ch !== P1.ch || P3.mode !== P1.mode) ? -1 : cm;
     const key = [P1.ch.key, P1.ch.hash, mapKeyOf(mapIn(P1, st.map)), b.x0, b.x1, b.y0, b.y1, N, mode, H, mu, landHComp, cuts].join('|');
     if (land && land.key === key) { lastLand = land; landRefine(st, land, P1, N, mode, H, mu, aspect, rf); return land; }
@@ -336,8 +298,9 @@
   const carryStep = (mode, H) => (mode >= 2 ? 0.3 * H : 3e38);
   const carryReady = (map) => !!(program('landCarryTF', map) && program('landCarryNrm') && program('landCarry', map));
   // (polar [x, y, r0, r1]: a patch about a pole (CARRY_Z), into the textures of o, else the box's grid into o when
-  // given (another sheet's copy, landCopies), else into landC)
-  function carryHeights(st, N, mode, H, mu, aspect, polar, o) {
+  // given (another sheet's copy, landCopies), else into landC); jump: the jump rule its normals' pass flags edges by
+  // (LAND_CARRY_NRM_VS: the frame's, or CARRY_NO_JUMP)
+  function carryHeights(st, N, mode, H, mu, aspect, polar, o, jump) {
     const c = st.carry, b = st.box, sb = c.src || b, bytes = N * N * 16;
     const P1 = program('landCarryTF', c.map), P2 = program('landCarryNrm');
     if (!o && (!landC || landC.N !== N)) {
@@ -350,6 +313,7 @@
     u1i(P1, 'uN', N);
     u4f(P1, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
     polarUniforms(P1, polar, true);
+    u4f(P1, 'uDup', ...((polar && polar.dup) || [0, 0, 0, 0])); u1i(P1, 'uGap', gapOf(polar, N));
     heightUniforms(P1, mode, mu, H);
     const h1 = c.hT == null ? c.T : c.hT;
     u1i(P1, 'uGs', c.s); u1i(P1, 'uGt', h1);
@@ -359,6 +323,8 @@
     u4f(P2, 'uBox', b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
     u2f(P2, 'uAspect', aspect[0], aspect[1]);
     u1f(P2, 'uStep', carryStep(mode, H)); u1f(P2, 'uLim', c.lim); u1f(P2, 'uPatch', polar ? 1 : 0);
+    u1i(P2, 'uGap', gapOf(polar, N));
+    u1f(P2, 'uJump', jump.J); u1f(P2, 'uJumpW', jump.w);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, out.tex1);
     gl.activeTexture(gl.TEXTURE15);
     runTF(P2, empty(), gl.POINTS, N * N, 0, bytes, out.tex2, N, N, gl.RGBA32F, gl.RGBA);
@@ -414,6 +380,16 @@
       u1i(PS, 'uSheetA', sp.a); u1i(PS, 'uSheetB', sp.b); u1i(PS, 'uSheetK', sp.K); u1i(PS, 'uSheetW', sp.W); u1i(PS, 'uTileC', sh.tileC); u1i(PS, 'uTexW', texW); u1iv(PS, 'uSheetMap', sp.map);
       gl.activeTexture(gl.TEXTURE15);
       runTF(PS, empty(), gl.POINTS, texW * texH, 0, texW * texH * 16, landCP[slot], texW, texH, gl.RGBA32F, gl.RGBA);
+      // TEST-HOOK (dropped from the published page by build.py)
+      // (sheets tests) api._lw.cpDump: the places read back, the box's (slot 0) and each patch's, api._cpDump[slot]
+      // {d: (x, y, 0, finite) per texel, texW, N, K, tileC, J, w: the jump rule and its floor, carryJump}
+      // (test/sv_land_sin_sheets_cmd.js)
+      if (api._lw && api._lw.cpDump) {
+        const d = new Float32Array(texW * texH * 4);
+        gl.bindBuffer(gl.COPY_READ_BUFFER, scratch); gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, d); gl.bindBuffer(gl.COPY_READ_BUFFER, null);
+        (api._cpDump || (api._cpDump = {}))[slot] = { d, texW, N, K: sp.K, tileC: sh.tileC, J: CARRY_JUMP_J, w: carryJump.w };
+      }
+      // TEST-HOOK
       gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, landCP[slot]);
       return CP_SHEETS;
     }
@@ -431,6 +407,15 @@
   // only where the others leave a hole) and its far patches (st.carry.far, the slot after them): their textures, kept
   // between frames
   const CARRY_POLES = 12, CARRY_POLE_N = 96, CARRY_FAR_N = [128, 96], landPP = [];
+  // the gap column of an outer far ring of n x n vertices with its copies' strip (polar.dup, svLandFarDup): the cells
+  // between it and the next span the strip (CARRY_ZIN's uGap, svDupTheta)
+  const dupGap = (n) => Math.floor((n - 1) / 2);
+  // uGap for a patch polar of N points a side: its gap column, or -1 with no copies' strip
+  const gapOf = (polar, N) => (polar && polar.dup ? dupGap(N) : -1);
+  // (the carried grids' jump rule for this frame, LAND_CARRY_NRM_VS: J, CARRY_JUMP_J or 0 for none, and w, CARRY_JUMP_PX at the
+  // fitted scale in plane units; set by drawLandscape before its height passes)
+  let carryJump = { J: CARRY_JUMP_J, w: Infinity };
+  const CARRY_NO_JUMP = { J: 0, w: Infinity };
   // the carried heights of the other sheets' copies (st.carry.copies), one set of textures each: its box's grid's (box)
   // and its patches' (pp, in landPP's order); the polygon offset the copies are drawn at, behind the principal surface;
   // and their patches' points a side, a share of the principal surface's (a copy's patches cost about a tenth of a
@@ -1475,9 +1460,15 @@
     const pxW0 = fh / (2 * Math.tan(0.5 * ((st.cam && st.cam.fov) || 28 * Math.PI / 180)) * fitD);
     const dbg = {};
     // TEST-HOOK (dropped from the published page by build.py)
-    // (walls tests) api._lw: { noRef: the refinement off, minPx: its smallest triangle in px }
+    // (walls tests) api._lw: { noRef: the refinement off, minPx: its smallest triangle in px; farN: the carry's far rings
+    // at these points a side, [inner, outer], for a reference frame (test/steps_land_chord_cmd.js); noJump: no jump rule
+    // (J 0): the carried grids keep their triangles across a jump }
     Object.assign(dbg, api._lw || {});
     // TEST-HOOK
+    // (the carry's far rings' points a side: CARRY_FAR_N, or a test's reference counts)
+    const farN = (k) => (dbg.farN && dbg.farN[k]) || CARRY_FAR_N[k];
+    // (the jump rule's floor: CARRY_JUMP_PX css px at the fitted scale, in plane units of the block; a test's noJump: none)
+    carryJump = { J: dbg.noJump ? 0 : CARRY_JUMP_J, w: (CARRY_JUMP_PX / pxW0) * (BW / (2 * aspect[0])) };
     // At rest (and in figures, films and exports) the scale is the camera's at the block's nearest point, when that is
     // nearer than the fitted distance (zoomed in, or the near side of the block in perspective): a finished zoom or
     // orbit rebuilds once. While something moves the fitted scale stands, and a mesh built at rest for the same heights
@@ -1497,7 +1488,7 @@
     // earlier version of the chain's: a formula's first All-sheets Landscape drawing its principal branch with programs of
     // its own first would stall the GPU process once for them and once more for the sheets'; with none, the CPU stand-in's)
     const warm = (name) => { const P = readyProg(name, st.map); return !!(P && P.used1); };
-    let hd = st.carry && !hs ? carryHeights(st, N, mode, H, mu, aspect) : hs || (sp && !Ls && !(warm('land') && warm('landTF')) ? null : landHeights(st, N, mode, H, mu, aspect, rf));
+    let hd = st.carry && !hs ? carryHeights(st, N, mode, H, mu, aspect, null, null, carryJump) : hs || (sp && !Ls && !(warm('land') && warm('landTF')) ? null : landHeights(st, N, mode, H, mu, aspect, rf));
     // (nothing to draw from yet, the principal surface's programs still linking: the stand-in's relief)
     if (!hd && !st.carry) hd = landStandSurface(st, mode, H, mu, aspect, heightOf);
     else if (hd && !hd.standIn) landStandRelease();
@@ -1506,10 +1497,10 @@
     const farPatches = [];
     if (st.carry && !hs && hd) for (const polar of (st.carry.polar || []).slice(0, CARRY_POLES)) {
       const o = landPP[pp.length] || (landPP[pp.length] = {});
-      pp.push({ polar, N: CARRY_POLE_N, o: carryHeights(st, CARRY_POLE_N, mode, H, mu, aspect, polar, o) });
+      pp.push({ polar, N: CARRY_POLE_N, o: carryHeights(st, CARRY_POLE_N, mode, H, mu, aspect, polar, o, carryJump) });
     }
     // (the far patches, the last: their own textures)
-    if (st.carry && !hs && hd) for (const [k, polar] of (st.carry.far || []).slice(0, CARRY_FAR_N.length).entries()) farPatches.push({ polar, N: CARRY_FAR_N[k], o: carryHeights(st, CARRY_FAR_N[k], mode, H, mu, aspect, polar, landPP[CARRY_POLES + k] || (landPP[CARRY_POLES + k] = {})) });
+    if (st.carry && !hs && hd) for (const [k, polar] of (st.carry.far || []).slice(0, CARRY_FAR_N.length).entries()) farPatches.push({ polar, N: farN(k), o: carryHeights(st, farN(k), mode, H, mu, aspect, polar, landPP[CARRY_POLES + k] || (landPP[CARRY_POLES + k] = {}), carryJump) });
     if (!hd) return info;
     // (the pane's other surface keeps its heights, not its refinement: toggling All sheets would hold both)
     if (!st.card) {
@@ -1594,7 +1585,7 @@
     const sheetPatches = [];
     if (st.carry && hs) {
       const polar = (st.carry.polar || []).slice(0, CARRY_POLES), far = (st.carry.far || []).slice(0, CARRY_FAR_N.length);
-      [...polar.map((p) => [p, CARRY_POLE_N]), ...far.map((p, k) => [p, CARRY_FAR_N[k]])].forEach(([p, n], i) => {
+      [...polar.map((p) => [p, CARRY_POLE_N]), ...far.map((p, k) => [p, farN(k)])].forEach(([p, n], i) => {
         const h = sheetPatchHeights(st, sp, p, n, i, mode, H, mu, aspect);
         const cp = h ? carryPlaces(st, h.N, p, h.slot, { sp, tileC: h.tileC }) : CP_NONE;
         if (cp !== CP_NONE) sheetPatches.push(Object.assign(h, { far: i >= polar.length, cps: cp === CP_SHEETS ? 1 : 0 }));
@@ -1633,23 +1624,26 @@
           u1f(Pc, 'uLim', st.carry.lim); u1f(Pc, 'uStep', carryStep(mode, H)); u1i(Pc, 'uGs', st.carry.s); u1i(Pc, 'uGt', st.carry.T);
           // (where the places fold, the sheet key orders the points on one spot: LAND_FS's carry; 10 % of the distance)
           keyUniforms(Pc, st.carry.key || null); u1f(Pc, 'uKeyEps', 1e-1);
+          // (keyUniforms set the 2D carried colour's layer (off, its unit): the relief's layer is the pass's)
+          u1i(Pc, 'uPeelOn', lay.on); u1i(Pc, 'uPeelD', LAND_PEEL_UNIT);
           u2f(Pc, 'uClipA', aspect[0], aspect[1]);
           u4f(Pc, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
           polarUniforms(Pc, null, false); discUniforms(Pc, discs ? st.carry.polar : null);
         };
         // (a patch about a pole or branch point of the glide's map (CARRY_Z), or a far patch)
         const drawPatch = (p) => {
-          polarUniforms(Pc, p.polar, true); u1i(Pc, 'uN', p.N);
+          polarUniforms(Pc, p.polar, true); u1i(Pc, 'uN', p.N); u4f(Pc, 'uDup', ...(p.polar.dup || [0, 0, 0, 0])); u1i(Pc, 'uGap', gapOf(p.polar, p.N));
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, p.o.tex1);
           gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, p.o.tex2);
           gl.drawArrays(gl.TRIANGLES, 0, 6 * (p.N - 1) * (p.N - 1));
         };
         // (one surface: its box's cells (cells, drawn by the function), then its patches ps (pole and branch point
-        // patches) and fs (far patches) at the polygon offset [f, u] behind them. The stencil marks the pixels the box's
+        // patches) and fs (far patches) at the polygon offset (f, u) behind them. The stencil marks the pixels the box's
         // cells and the pole patches drew (bit 0), so a branch point's patch (polar.hole, svLandPatches) draws only where
         // they left a hole, marking its own (bit 1), and a far patch only where none of them drew: its coarse cells carry
-        // copies of what they cover too, for a periodic map)
-        const patched = (cells, ps, fs, [f, u]) => {
+        // copies of what they cover too, for a periodic map; the outer ring leaves out its gap column's cells, which span
+        // the strip of its copies (uGap), where they would stand out past the surface they copy)
+        const patched = (cells, ps, fs, f, u) => {
           gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
           gl.stencilFunc(gl.ALWAYS, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
           marked(Pc, cells);
@@ -1669,52 +1663,95 @@
         // SEAM_N points a side. A seam (seam: its cuts turned half a turn, so it is continuous where the sheets meet) has
         // no pole or branch point patches: each sheet's patch reaches the cut on its side, and the seam leaves its box's
         // cells inside the seamed patches' discs to them. Past the box it draws the far patches' cells about the cut's
-        // ray (seamCols), where the sheets' far patches tear. A sheet's copy keeps those cells, so its patches draw only in the holes they
-        // leave (the stencil), not over the whole disc, which costs far more. The principal surface is drawn after
-        // them, and they a little behind their depth (COPY_OFF, further than the pole patches' offset), so it is the one
-        // shown where a copy meets it or nearly coincides with it: under |F| a root's other sheet has the principal's
-        // height, and early in a glide its copy lies in the principal surface's place on triangles of its own, which a
-        // tie in depth would show pixel by pixel. A copy's patches lie the patches' offset behind its cells, at
-        // COPY_PATCH of the principal surface's points a side)
+        // ray (seamCols), where the sheets' far patches tear. A sheet's copy keeps those cells, so its patches draw only
+        // in the holes they leave (the stencil), not over the whole disc, which costs far more. The principal surface is
+        // drawn after them, and every pass of a copy a little behind its depth (COPY_OFF, further than the pole patches'
+        // offset), so the principal surface is the one shown where a copy meets it or nearly coincides with it: under |F|
+        // a root's other sheet has the principal's height, and early in a glide its copy lies in the principal surface's
+        // place on triangles of its own, which a tie in depth would show pixel by pixel. A seam is twice as far behind: it
+        // fills the slit the surfaces leave along the cut's image, and where it meets them there, on their steep walls, its
+        // finer triangles about the turned cut would come out in front at a copy's offset and draw a translucent band down
+        // the cut. A copy's patches lie the patches' offset behind its cells, at COPY_PATCH of the principal surface's
+        // points a side)
+        // A copy's alpha: one draws it opaque before the principal surface. Under one it is drawn after the
+        // principal surface and its patches: first every such copy's depth alone, then each one's colour blended over
+        // what is drawn, with LEQUAL and a stencil that takes one blend a pixel, so a pixel shows the nearest translucent
+        // surface once, also where a copy folds over itself or its seam's surface lies on it; its patches then blend only
+        // where its cells did not, as the stencil has them do at full alpha. 0 draws nothing. In a pass of the relief's
+        // layers (opacity below 1) a copy with any alpha above 0 is drawn opaque, a layer like the others, which the
+        // layers already let show through
         info.copies = 0; info.copyPatches = 0; info.copyPatch = COPY_PATCH; info.seamFar = [];
-        for (const [i, cp] of (st.carry.copies || []).entries()) {
-          cp.draw(() => {
-            if (!carryReady(st.carry.map)) return;
-            const band = cp.band == null ? null : seamBand(sb, cp.band, N);
-            if (cp.band != null && !band) return;
-            const n = band ? SEAM_N : N, sc = band ? Object.assign({}, st, { carry: Object.assign({}, st.carry, { src: band }) }) : st;
-            const tex = landCopies[i] || (landCopies[i] = { box: {}, pp: [] });
-            const patch = (p, k) => { const m = Math.round(p.N * COPY_PATCH); return { polar: p.polar, N: m, o: carryHeights(st, m, mode, H, mu, aspect, p.polar, tex.pp[k] || (tex.pp[k] = {})) }; };
-            // (a seam's far patches: about the cut's ray alone, where the sheets' far patches tear, with a band; whole
-            // without one)
-            const seamFar = (p, k) => {
-              const q = patch(p, CARRY_POLES + k), cols = cp.band == null ? [0, q.N - 2] : seamCols(p.polar, q.N, cp.band);
-              return cols ? Object.assign(q, { polar: Object.assign([...p.polar], { cols }) }) : null;
-            };
-            const h = copyH[i] || (copyH[i] = {
-              o: carryHeights(sc, n, mode, H, mu, aspect, null, tex.box),
-              pp: cp.seam ? [] : pp.map(patch),
-              far: cp.seam ? farPatches.map(seamFar).filter(Boolean) : farPatches.map((p, k) => patch(p, CARRY_POLES + k)),
-            });
-            setUp(band || sb, cp.seam);
-            gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, h.o.tex1);
-            gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, h.o.tex2);
-            u1i(Pc, 'uN', h.o.N);
-            gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(...COPY_OFF);
-            const cells = () => gl.drawArrays(gl.TRIANGLES, 0, 6 * (h.o.N - 1) * (h.o.N - 1));
-            if (h.pp.length || h.far.length) patched(cells, h.pp, h.far, [COPY_OFF[0] + 2 * po, COPY_OFF[1] + 8 * po]); else cells();
-            gl.disable(gl.POLYGON_OFFSET_FILL);
+        const copies = st.carry.copies || [], alphaOf = (cp) => (cp.alpha == null ? 1 : lay.mark && cp.alpha > 0 ? 1 : cp.alpha);
+        // (pass: 'opaque', 'depth' or 'colour'; a copy's heights and its patches' are made once a frame, copyH)
+        const drawCopy = (cp, i, pass) => cp.draw(() => {
+          if (!carryReady(st.carry.map)) return;
+          const band = cp.band == null ? null : seamBand(sb, cp.band, N);
+          if (cp.band != null && !band) return;
+          const n = band ? SEAM_N : N, sc = band ? Object.assign({}, st, { carry: Object.assign({}, st.carry, { src: band }) }) : st;
+          const tex = landCopies[i] || (landCopies[i] = { box: {}, pp: [] });
+          const patch = (p, k) => { const m = Math.round(p.N * COPY_PATCH); return { polar: p.polar, N: m, o: carryHeights(st, m, mode, H, mu, aspect, p.polar, tex.pp[k] || (tex.pp[k] = {}), carryJump) }; };
+          // (a seam's far patches: about the cut's ray alone, where the sheets' far patches tear, with a band; whole
+          // without one)
+          const seamFar = (p, k) => {
+            const q = patch(p, CARRY_POLES + k), cols = cp.band == null ? [0, q.N - 2] : seamCols(p.polar, q.N, cp.band);
+            return cols ? Object.assign(q, { polar: Object.assign([...p.polar], { cols }) }) : null;
+          };
+          // (a seam's band, drawn where the surfaces leave the slit along the cut, reaches past the branch point, where its
+          // own turned cut runs: its triangles across that cut close the slit's tip, so the jump rule leaves it whole)
+          const h = copyH[i] || (copyH[i] = {
+            o: carryHeights(sc, n, mode, H, mu, aspect, null, tex.box, band ? CARRY_NO_JUMP : carryJump),
+            pp: cp.seam ? [] : pp.map(patch),
+            far: cp.seam ? farPatches.map(seamFar).filter(Boolean) : farPatches.map((p, k) => patch(p, CARRY_POLES + k)),
+          });
+          setUp(band || sb, cp.seam);
+          gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, h.o.tex1);
+          gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, h.o.tex2);
+          u1i(Pc, 'uN', h.o.N);
+          const k = band ? 2 : 1, of = k * COPY_OFF[0], ou = k * COPY_OFF[1], pf = of + 2 * po, pu = ou + 8 * po;
+          const cells = () => gl.drawArrays(gl.TRIANGLES, 0, 6 * (h.o.N - 1) * (h.o.N - 1));
+          // (its cells, then its patches behind them: with the stencil's order (patched) at full alpha and for the depth;
+          // under the colour pass's own stencil, which lets each pixel blend once, in the same order)
+          const surface = () => {
+            if (pass !== 'colour') { if (h.pp.length || h.far.length) patched(cells, h.pp, h.far, pf, pu); else cells(); return; }
+            cells();
+            gl.polygonOffset(pf, pu);
+            for (const p of h.pp) if (!p.polar.hole) drawPatch(p);
+            for (const p of h.pp) if (p.polar.hole) drawPatch(p);
+            for (const p of h.far) drawPatch(p);
+          };
+          gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(of, ou);
+          if (pass === 'depth') {
+            gl.colorMask(false, false, false, false);
+            surface();
+            gl.colorMask(...lay.cm);
+          } else {
+            if (pass === 'colour') u1f(Pc, 'uFade', 1 - alphaOf(cp));
+            surface();
+            if (pass === 'colour') u1f(Pc, 'uFade', 0);
             info.copies++;
             if (!cp.seam) info.copyPatches = h.pp.length;
-            else (info.seamFar || (info.seamFar = []))[i] = { box: Object.assign({}, band || sb), n, far: h.far.map((p) => ({ polar: [...p.polar], N: p.N, cols: p.polar.cols })) };
-          });
-        }
+            else info.seamFar[i] = { box: Object.assign({}, band || sb), n, jump: !band, far: h.far.map((p) => ({ polar: [...p.polar], N: p.N, cols: p.polar.cols })) };
+          }
+          gl.disable(gl.POLYGON_OFFSET_FILL);
+        });
+        copies.forEach((cp, i) => { if (alphaOf(cp) >= 1) drawCopy(cp, i, 'opaque'); });
         setUp(sb);
         u1i(Pc, 'uN', hd.N);
         // (the principal surface's patches a little behind its box's cells, so a patch shows only where they leave a hole)
-        patched(() => gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)), pp, farPatches, [2 * po, 8 * po]);
+        patched(() => gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)), pp, farPatches, 2 * po, 8 * po);
+        // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests)
+        const fading = copies.map((cp, i) => [cp, i]).filter(([cp]) => alphaOf(cp) > 0 && alphaOf(cp) < 1);
+        if (fading.length) {
+          for (const [cp, i] of fading) drawCopy(cp, i, 'depth');
+          gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
+          gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
+          gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+          for (const [cp, i] of fading) drawCopy(cp, i, 'colour');
+          gl.disable(gl.BLEND); gl.depthMask(true); gl.disable(gl.STENCIL_TEST);
+        }
+        info.copyAlpha = copies.length ? Math.min(...copies.map((cp) => (cp.alpha == null ? 1 : cp.alpha))) : null;
         info.refine = null;
-        info.carried = true; info.patches = pp.length; info.patchN = CARRY_POLE_N; info.far = farPatches.map((p) => [...p.polar, p.N]);
+        info.carried = true; info.patches = pp.length; info.patchN = CARRY_POLE_N; info.far = farPatches.map((p) => Object.assign([...p.polar, p.N], { dup: p.polar.dup || null })); info.step = carryStep(mode, H); info.jump = Object.assign({}, carryJump);
       }
       if (Lp) {
         use(Lp, st.map);
@@ -2047,16 +2084,36 @@
       gl.enable(gl.BLEND);
     }
     // st.carried: the steps view's carried colour over the globe (drawCarriedGlobe's st), in the same mask; then
-    // the globe's depth again, which the passes below are tested against
+    // the globe's depth again, which the passes below are tested against. st.carriedCopies, before it: [{carried,
+    // around(draw)}], the other sheets' carried colour, each drawn inside its around (the chain on that copy's sheets,
+    // svOnSheets), a later one over an earlier one and st.carried over them all (each draw clears the depth). With
+    // st.sheetCut, st.carried first, marking the stencil, and the copies after it where it is clear: the same picture
+    // within a few edge pixels, as the carried colour is opaque, with the copies drawn only where st.carried did not draw
     const cm = st.carried ? gl.getParameter(gl.COLOR_WRITEMASK) : null;
+    const copies = P && st.carried ? st.carriedCopies || [] : [], meshCut = !!st.sheetCut && copies.length > 0;
+    const copy = (cp) => cp.around(() => drawCarriedGlobe(Object.assign({ dpr, net: st.net, gridMajor }, cp.carried), sph));
+    if (meshCut) { gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT); gl.stencilFunc(gl.ALWAYS, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE); }
+    else copies.forEach(copy);
     const carried = !!(P && st.carried && drawCarriedGlobe(Object.assign({ dpr, net: st.net, gridMajor }, st.carried), sph));
+    if (meshCut) { gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP); copies.forEach(copy); gl.disable(gl.STENCIL_TEST); }
+    // (the globe's depth again by its depth-only program, sphereDepth: the same vertex stage as P and no colour; P with
+    // its colour writes off while that program links, which a frame does not wait for)
     if (carried) {
-      gl.colorMask(false, false, false, false);
-      use(P, st.map); uM4(P, 'uMVP', MVP); u3(P, 'uEye', eye);
-      gl.depthFunc(gl.LEQUAL);
-      const g = sphere();
-      gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null);
-      gl.colorMask(cm[0], cm[1], cm[2], cm[3]);
+      let D = getProg('sphereDepth', cur, true) || P;
+      // TEST-HOOK (dropped from the published page by build.py)
+      // (test/steps_sphere_depth_cmd.js) api._depthAgain = {P, skip, depth: 0, colour: 0, skipped: 0}: P draws the pass with
+      // P, skip leaves it out (a control: the passes after it are then tested against the carried colour's depth); depth,
+      // colour and skipped count the passes drawn by sphereDepth, drawn by P and left out
+      if (api._depthAgain) { if (api._depthAgain.P) D = P; if (api._depthAgain.skip) D = null; api._depthAgain[!D ? 'skipped' : D === P ? 'colour' : 'depth']++; }
+      // TEST-HOOK
+      if (D) {
+        gl.colorMask(false, false, false, false);
+        use(D, st.map); uM4(D, 'uMVP', MVP);
+        gl.depthFunc(gl.LEQUAL);
+        const g = sphere();
+        gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null);
+        gl.colorMask(cm[0], cm[1], cm[2], cm[3]);
+      }
     }
     // st.pre: target preimages over the globe (drawPreimage's st without view: {map, targets, halo, haloA, wGrid}), or a
     // list of them, one per map (the shapes of each later plane)
@@ -2064,7 +2121,7 @@
     // lifted regions and their edges: tested against the globe, never against each other (a casing written to
     // depth would otherwise hide parts of its own stroke)
     gl.depthMask(false);
-    sphereRegions(st.regions || [], sph, MVP, eye);
+    const regionsCut = sphereRegions(st.regions || [], sph, MVP, eye, !!st.sheetCut);
     for (const l of st.lines || []) drawLines(l.res, Object.assign({}, l.st, { sphere: sph }));
     // st.post: drawPreimage passes over everything drawn so far (P3b: the targets on the w-globe and a draft, each
     // exact per pixel through the identity map)
@@ -2119,12 +2176,32 @@
       if (masked) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     }
     resetState();
-    return { MVP, eye, key: sph.key, carried };
+    return { MVP, eye, key: sph.key, carried, cut: regionsCut ? 'inverse' : meshCut ? 'mesh' : null };
   }
   // lifted regions on the globe (drawSphere's st.regions, or its mask's): an exact image's inverse pass over the globe's
-  // triangles, or its forward meshes while that pass cannot draw; tested against the globe's depth, never written
-  function sphereRegions(list, sph, MVP, eye) {
+  // triangles, or its forward meshes while that pass cannot draw; tested against the globe's depth, never written. A
+  // region with around(draw) is drawn inside it (the steps view's sheet copies: the chain on that copy's sheets while
+  // its pass draws, svOnSheets); a later region is drawn over an earlier one
+  // (cut: the records with around, the other sheets' copies, drawn only where the one other record (the principal
+  // sheet's) leaves a pixel not opaque: that record first with opaqueOnly, marking the stencil where it hides everything
+  // behind it, then the whole list in order where the stencil is clear. The same picture as the list in order within a
+  // few anti-aliased edge pixels: a copy shows only through the principal sheet's pixels that are not opaque. One
+  // principal record only: of two that overlap, the later one's anti-aliased rim over the earlier one's opaque pixels
+  // would be left out, those being marked. The steps view hands copies with one carry's regions only, Everywhere (no
+  // copies Inside regions). Returns whether the cut was taken)
+  function sphereRegions(list, sph, MVP, eye, cut = false) {
+    const own = cut ? list.filter((r) => !r.around && r.inv) : [];
+    if (own.length === 1 && own.length < list.length && list.every((r) => r.around || r.inv)) {
+      gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
+      gl.stencilFunc(gl.ALWAYS, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+      sphereRegions(own.map((r) => Object.assign({}, r, { inv: Object.assign({}, r.inv, { opaqueOnly: true }), fwd: [], onResult: null, onError: null })), sph, MVP, eye);
+      gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+      sphereRegions(list, sph, MVP, eye);
+      gl.disable(gl.STENCIL_TEST);
+      return true;
+    }
     for (const r of list) {
+      if (r.around) { r.around(() => sphereRegions([Object.assign({}, r, { around: null })], sph, MVP, eye)); continue; }
       if (r.inv) {
         let res = 'error';
         try {

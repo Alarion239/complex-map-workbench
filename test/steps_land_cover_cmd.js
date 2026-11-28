@@ -33,7 +33,7 @@
 //   H_u(0) are bare, beyond the image of the branch point patch's inner ring (its radius r0 about 0, the patch's hole
 //   at the point itself: #1243). And over the whole window at most WIN_BARE of the points are bare: every surface's
 //   far patches tear along the cut's image, which the seams close past the box as on it (without, a slit to the
-//   window's edge, 628 points of 191,850).
+//   window's edge, 1006 points of 191,850).
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
