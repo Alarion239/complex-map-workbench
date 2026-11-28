@@ -1737,6 +1737,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     lineStandIns: () => cpuLines.slice(),
     // (tests) the map-spec helpers: the cache key, the identity test and an earlier chain version's stand-in
     _map: { mapKeyOf: (m) => mapKeyOf(m), isIdent: (m) => isIdent(m), mapFor: (m, sigs) => mapFor(m, { sigs }) },
+    // (the carried stand-in's normals pass: the uGap it ran with, -1 with no copies' strip, or null before one ran)
+    carryStandGap: () => { const P = program('landCarryNrm'); return carryStand && P ? gl.getUniform(P.p, L_(P, 'uGap')) : null; },
     // (walls tests) the landscape's grid and refinement read back
     landMesh: lwMesh, landRefine: lwRefine, landHeld: lwHeld,
     // (the programs compiled so far, name|chain|mode and state)

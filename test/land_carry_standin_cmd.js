@@ -9,7 +9,7 @@
 // - the plane's own Landscape (T = w₁: its stand-in is #2108's) has no carried job (control);
 // - the draw (landCarryS: the grid's places, heights and values from the CPU, no chain): the frame draws the carried relief while the
 //   programs link (more of the pane unlike its corner than the plate alone, still pending); with the plane's own programs (landTF and
-//   land) linked and only the carried ones held, the order a cold load really has, it still draws; from the release to the GPU
+//   land) linked and only the carried ones held, the order a cold load really has, it still draws; its normals pass runs with uGap -1; from the release to the GPU
 //   picture no frame shows the plate alone; and the stand-in is the GPU picture's: the unlike and colour shares of the pane are near
 //   its, and at most DIFF_FRAC of its 16 px blocks' mean colours differ by more than 40 levels (test/lib/standin_kit.js).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
@@ -47,6 +47,10 @@ await settled({ only: true, max: 20000, panes: false, until: '__cmwLandStandIn()
 const held = await K.look();
 info.w2.held = { drawn: await ev('__cmwLandStandIn()'), carried: await ev('__cmwLandCarryStand()'), unlike: +held.unlike.toFixed(3), hue: +held.hue.toFixed(3), pending: await ev('GLR.frameStatus().pending') };
 ok(`plane w₂ past T: the frame draws the carried stand-in's relief (more of the pane unlike the plate than ${PLATE_UNLIKE}), still pending`, info.w2.held.drawn && info.w2.held.carried && held.unlike > PLATE_UNLIKE && info.w2.held.pending === true, info.w2.held);
+// the stand-in's normals are the carried frame's box grid's, with no copies' strip: landCarryNrm's uGap is -1 (left unset it reads 0,
+// which makes the normals one-sided at the grid's columns 0 and 1)
+info.w2.gap = await ev('GLR.carryStandGap()');
+ok('plane w₂ past T: the stand-in\'s normals pass runs with uGap -1 (no copies\' strip), not one-sided at the first columns', info.w2.gap === -1, info.w2.gap);
 // the order a cold load really has: the plane's own programs (landTF and land) link first, the carried ones still pending: the
 // carried stand-in still draws (plane w₁'s unmoved surface does not stand in for it)
 await ev(`GLR.holdLinks(true, ['landCarryTF', 'landCarry', 'landCarryPlace', 'landCarryPlaceS']), 1`);
