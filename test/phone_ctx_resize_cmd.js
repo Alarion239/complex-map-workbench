@@ -14,7 +14,9 @@ const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }
 const SLACK = 1;   // layout rounding, px
 // [w, h, lang, dark]
 const SIZES = [[568, 320, 'en', false], [600, 320, 'en', false], [640, 360, 'en', false], [740, 360, 'en', false], [568, 320, 'ru', true], [740, 360, 'it', true]];
-const frames = () => ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
+// (each reading is taken once the page has stopped moving: two readings STEP ms apart agree, within the kit's 8 s)
+const { still } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({ settled, ev, sleep, fails });
+const STEP = 150;
 // the page's layout: the bar (open and tall), :root's ph-ctx-tall, the tour's lane, the messages shown (box, first words)
 const read = () => ev(`(() => {
   const R = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom }; };
@@ -37,17 +39,15 @@ for (const [w, h, lang, dark] of SIZES) {
   await ev(`document.querySelector('#constructTools .tool[data-tool="hyper"]').click(); 1`);
   await settled({ only: true, max: 20000, until: `document.documentElement.classList.contains('ph-ctx-tall') && !!document.querySelector('.ph-ctx.in')` });
   await ev(`__cmwToast('Still preparing the glide', 'Retry', { sticky: true }); 1`);
-  await frames(); await sleep(500); await frames();
-  const before = info[tag + ' before'] = await read();
+  const before = info[tag + ' before'] = await still(read, STEP);
   ok(`${tag}: control: the tall bar is open, :root has ph-ctx-tall and the tour's lane shows`, before.phone && before.bar && before.tall && !!before.lane, before);
   // (widened to a desktop's, then narrowed back with the bar still open)
   await view(1280, 800, dark, false);
   await settled({ only: true, max: 20000, until: `!document.documentElement.classList.contains('ph')` });
-  await frames(); await sleep(500);
+  await still(read, STEP);
   await view(w, h, dark, true);
   await settled({ only: true, max: 20000, until: `document.documentElement.classList.contains('ph')` });
-  await frames(); await sleep(1000); await frames();
-  const after = info[tag + ' after'] = await read();
+  const after = info[tag + ' after'] = await still(read, STEP);
   ok(`${tag}: narrowed back, the tall bar still stands and :root has ph-ctx-tall again`, after.phone && after.bar && after.tall, { before: { bar: before.bar, tall: before.tall }, after: { bar: after.bar, tall: after.tall } });
   ok(`${tag}: narrowed back, the tour's lane and the messages shown have the boxes they had before the widening`, same(before.lane, after.lane) && before.msgs.length === after.msgs.length && before.msgs.every((m, i) => same(m.box, after.msgs[i].box)),
     { lane: [before.lane, after.lane], msgs: [before.msgs, after.msgs] });
@@ -68,12 +68,10 @@ for (const [pw, ph, key] of [[390, 844, '.tl-act'], [480, 1000, '.tl-x']]) {
   const f0 = info[tag + ' portrait'] = await laneFocus();
   await view(ph, pw, false, true);
   await settled({ only: true, max: 20000, until: `document.documentElement.classList.contains('ph-land')` });
-  await frames(); await sleep(500); await frames();
-  const f1 = info[tag + ' landscape'] = await laneFocus();
+  const f1 = info[tag + ' landscape'] = await still(laneFocus, STEP);
   await view(pw, ph, false, true);
   await settled({ only: true, max: 20000, until: `!document.documentElement.classList.contains('ph-land')` });
-  await frames(); await sleep(500); await frames();
-  const f2 = info[tag + ' portrait again'] = await laneFocus();
+  const f2 = info[tag + ' portrait again'] = await still(laneFocus, STEP);
   ok(`${tag}: control: in portrait the lane is in the row under the header and its key holds the focus; in landscape it is in the header`, f0.slot === 'tourSlot' && !!f0.key && f1.slot === 'tourHeadSlot', { f0, f1 });
   ok(`${tag}: turned to landscape, the lane's key keeps the focus`, !!f0.key && f1.key === f0.key, { f0, f1 });
   ok(`${tag}: turned back to portrait, the lane's key keeps the focus`, !!f0.key && f2.key === f0.key && f2.slot === 'tourSlot', { f0, f2 });
