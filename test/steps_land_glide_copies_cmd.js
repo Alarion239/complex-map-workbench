@@ -47,11 +47,12 @@
 // - the page's own heights (log |F|) and window, square root alone: leaving plane z the other sheet has the
 //   principal's modulus, so its copy lies in the principal surface's place on triangles of its own. Held at u = NEAR,
 //   0.02, 0.05 and 0.15, the frame and the control (the principal combo alone) differ in at most SPECKLE isolated
-//   pixels where both show surface (over SPECKLE_TOL in a channel, with at most two of their eight neighbours so): the
-//   principal surface is the one shown where they coincide, where a tie in depth speckled the whole surface with the
-//   copy's colours. (Where the copy slides out of it, near the cut, the two differ in whole wedges, which have few
-//   isolated pixels; where it reaches past the principal surface's rim, turned about the branch point with its own far
-//   patches, it adds surface where the control shows paper, at a grazing angle a dotted line of single pixels). At the
+//   pixels where both show surface (over SPECKLE_TOL in a channel, with at most two of their eight neighbours apart at
+//   all): the principal surface is the one shown where they coincide, where a tie in depth speckled the whole surface
+//   with the copy's colours. (Where the copy slides out of it, near the cut, the two differ in whole wedges, the fading
+//   copy pale over the paper of the control's slit, whose edges are not isolated; where it reaches past the principal
+//   surface's rim, turned about the branch point with its own far patches, it adds surface where the control shows
+//   paper, at a grazing angle a dotted line of single pixels that only the frame shows as surface). At the
 //   Landscape's Opacity 0.6 the relief is drawn in layers (landLayers), the carried surface and its copies among them:
 //   once the copy has slid out of the principal surface's place (u = 0.15) it shows as a layer of its own, and under
 //   Im heights mid-glide, where it lies behind the principal surface and in front of it, it shows through it. Where
@@ -84,7 +85,7 @@ const WIDE = 60;                      // px per unit: the page's default window
 const WIDE_BARE = 400;                // the pixels its arrival may leave bare where plane b parked has surface
 const SPECKLE = 40, SPECKLE_TOL = 24; // log |F| heights: the isolated pixels the frame and the control may differ in, and by how much
 const OPACITY = 0.6;                  // the Landscape's Opacity the layer rows repeat at
-const PEELED_MAX = 30000;             // at that opacity, with the copy in the principal's place (u = NEAR and 0.02): the pixels the frame and the control may differ in (peeled, about 15k to 17k; unpeeled, drawn into every layer, about 68k to 73k)
+const PEELED_MAX = 30000;             // at that opacity, with the copy in the principal's place (u = NEAR and 0.02): the pixels the frame and the control may differ in (peeled, about 15k to 20k; unpeeled, drawn into every layer, about 68k to 73k)
 const SHOWS_MIN = 300;                // at that opacity, once the copy has slid out of the principal's place: the pixels the frame and the control differ in at least
 const THROUGH_MIN = 10000;            // and where it lies behind and in front of the principal surface (Im heights, mid-glide)
 const READY = 'typeof __cmwSteps === "function" && !!window.GLR';
@@ -240,12 +241,12 @@ const setOpacity = async (a) => {
 // ---- the page's own heights (log |F|) and window: no speckle where the copy lies in the principal surface's place ----
 {
   const r = info.modulus = {};
-  // (the pixels where the kept frames a and b both show surface (saturation over SAT) and are over SPECKLE_TOL apart,
-  // with at most two of their eight neighbours so)
+  // (apart: the pixels over SPECKLE_TOL apart between the kept frames a and b; isolated: those of them where both show
+  // surface (saturation over SAT) with at most two of their eight neighbours apart)
   const speckle = (a, b) => ev(`(() => { const A = window.__heldPx[${JSON.stringify(a)}], B = window.__heldPx[${JSON.stringify(b)}], W = document.getElementById('canvasL').width, H = A.length / 4 / W;
     const sat = (P, i) => Math.max(P[i], P[i + 1], P[i + 2]) - Math.min(P[i], P[i + 1], P[i + 2]) > ${SAT};
-    const D = new Uint8Array(W * H); for (let k = 0; k < W * H; k++) { const i = 4 * k; D[k] = sat(A, i) && sat(B, i) && Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2])) > ${SPECKLE_TOL} ? 1 : 0; }
-    let n = 0, all = 0; for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const k = y * W + x; if (!D[k]) continue; all++; const m = D[k - W - 1] + D[k - W] + D[k - W + 1] + D[k - 1] + D[k + 1] + D[k + W - 1] + D[k + W] + D[k + W + 1]; if (m <= 2) n++; }
+    const D = new Uint8Array(W * H); for (let k = 0; k < W * H; k++) { const i = 4 * k; D[k] = Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2])) > ${SPECKLE_TOL} ? 1 : 0; }
+    let n = 0, all = 0; for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const k = y * W + x; if (!D[k]) continue; all++; if (!sat(A, 4 * k) || !sat(B, 4 * k)) continue; const m = D[k - W - 1] + D[k - W] + D[k - W + 1] + D[k - 1] + D[k + 1] + D[k + W - 1] + D[k + W] + D[k + W + 1]; if (m <= 2) n++; }
     return { isolated: n, apart: all }; })()`);
   await loadView('steps', 'landcopiesabs' + Date.now(), { shapes: [], steps: [ROOT], sheets: false });
   await settled({ max: 30000, until: READY });
