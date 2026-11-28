@@ -48,7 +48,8 @@ vec3 carryWorld(vec2 q, float h) { return vec3(((q - uBox.xy) / uBox.zw - 0.5) *
   // refined draw covers only cells it would draw whole, and the seams, the discs and the jump rule stand. uPass 2, the
   // vertex records of one group (levels uL, list entries from uGE, uTot vertices, (2^Lx + 1)(2^Ly + 1) an entry, snapV):
   // two texels a vertex, (place x, y, height, 1 + its x in 16ths of a cell, 0 when not finite) and (its normal, its y in
-  // 16ths); the normal from central differences at its spacing (one-sided where a neighbour is not finite), or a base
+  // 16ths); the normal from central differences at its spacing (one-sided where a neighbour is not finite or off the
+  // grid, as LAND_CARRY_NRM_VS: past a seamed patch's first or last column lies the cut's other bank), or a base
   // corner's next to a base cell (snapV's -1), from uT2, so the refined cells meet the base ones with the same shading.
   // A cell with either direction at the cap (4) takes the cap in both, as far as its sub-cells' size allows: it holds
   // curvature 16 sub-cells do not resolve, about a zero or a pole of F under log |F|, where the lattice's points miss its
@@ -129,7 +130,7 @@ void carryRefine() {
       }
       continue;
     }
-    P[p] = carryWorld(w, hv.x); okP[p] = fin;
+    P[p] = carryWorld(w, hv.x); okP[p] = fin && all(greaterThanEqual(g, vec2(0.0))) && all(lessThanEqual(g, vec2(float(uN - 1))));
     if (p == 0) { w0 = w; h0 = hv.x; }
   }
   if (uPass == 1) { tfOut = lv; return; }

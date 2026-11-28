@@ -165,3 +165,28 @@
     };
     return { refOn, drawRefined };
   }
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (test/steps_land_rf_edge_cmd.js) each refined carried grid's refined vertices on its first and last column at its
+  // base points, against the base normal there (uT2, LAND_CARRY_NRM_VS): {box | pole k (landPP's slot k) | far k: {n: how
+  // many, max: the largest angle between the two normals, degrees}}
+  function carryRfEdge() {
+    const out = {};
+    [landC, ...landPP].forEach((o, i) => {
+      if (!o || !o.rfOn || !o.rf || !o.rfTex || !o.tex2) return;
+      const N = o.N, M = N - 1, nrm = lwRead(o.tex2, N, N), rec = lwRead(o.rfTex, RF_W, o.rfRows);
+      if (!nrm || !rec) return;
+      let n = 0, max = 0;
+      for (const g of o.rf.groups) {
+        const nv = ((1 << g.L[0]) + 1) * ((1 << g.L[1]) + 1);
+        for (let v = 0; v < g.n * nv; v++) {
+          const t = 4 * (g.y0 * RF_W + 2 * v), gx = rec[t + 3] - 1, gy = rec[t + 7];
+          if (rec[t + 3] < 0.5 || (gx !== 0 && gx !== 16 * M) || gy % 16 !== 0) continue;
+          const b = 4 * ((gy / 16) * N + gx / 16), d = rec[t + 4] * nrm[b] + rec[t + 5] * nrm[b + 1] + rec[t + 6] * nrm[b + 2];
+          n++; max = Math.max(max, Math.acos(Math.max(-1, Math.min(1, d))) * 180 / Math.PI);
+        }
+      }
+      out[i === 0 ? 'box' : i <= CARRY_POLES ? 'pole' + (i - 1) : 'far' + (i - 1 - CARRY_POLES)] = { n, max };
+    });
+    return out;
+  }
+  // TEST-HOOK
