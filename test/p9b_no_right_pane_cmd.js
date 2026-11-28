@@ -45,6 +45,20 @@ for (const [vw, w, h, phone] of LEGS) {
   info.inspector = [r, r2];
   ok('the Inspector hidden at 1280: its rail opens it over the stage and closes it, with no error', r === 'open' && r2 === 'shut' && e.length === 0, [r, r2, e.slice(0, 3)]);
 }
+// a state saved without its mesh window: once the layout settles, the window is X's box (the source view at the pane's
+// size), so the later planes mesh what X shows; X takes its full width from the first layout, with no wider re-layout
+// to re-centre it
+{
+  await view(1440, 900, false, false);
+  await loadView('steps', 'p9bclip' + Date.now(), Object.assign({}, ST, { steps: [{ type: 'mobius', params: { a: '1', b: '1', c: '0', d: '1' }, on: true }, { type: 'pown', params: { n: 2 }, on: true }] }));
+  await settle(1200);
+  const c = await ev('__cmwClipWin()');
+  const v = c.srcView, w = c.pane[0], h = c.pane[1];
+  const box = { x0: v.cx - w / 2 / v.s, x1: v.cx + w / 2 / v.s, y0: v.cy - h / 2 / v.s, y1: v.cy + h / 2 / v.s };
+  const tol = 0.01 * (box.x1 - box.x0);
+  info.clip = { win: c.win, box, dflt: c.dflt };
+  ok('a state with no mesh window: once the layout settles, the window is X\'s box', !c.dflt && ['x0', 'x1', 'y0', 'y1'].every((k) => Math.abs(c.win[k] - box[k]) < tol), info.clip);
+}
 // 767 px, the widest the phone layout takes: X fills the stage, no second pane
 {
   await view(767, 900, false, false);

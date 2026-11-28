@@ -305,6 +305,7 @@
   function recentreClip() {
     const staged = leftStage() !== 0;
     if (staged && !clipDefault) return;
+    const first = clipDefault;
     clipDefault = false;
     // (while X is a phone's inset, its window at its large size)
     const b = staged ? viewBox(S.srcView) : (Phone.largeBox && Phone.largeBox()) || paneL.box();
@@ -317,7 +318,9 @@
     const ow = clipWin.x1 - clipWin.x0, nw = nb.x1 - nb.x0;
     const shift = Math.max(Math.abs((nb.x0 + nb.x1 - clipWin.x0 - clipWin.x1) / 2), Math.abs((nb.y0 + nb.y1 - clipWin.y0 - clipWin.y1) / 2));
     const aspect = Math.abs((nb.y1 - nb.y0) / nw - (clipWin.y1 - clipWin.y0) / ow);
-    if (!goodWin(clipWin) || nw / ow > 1.35 || ow / nw > 1.35 || shift > 0.3 * Math.min(ow, nw) || aspect > 0.15) {
+    // (the first re-centre replaces init's window whatever its size: the layout settles a little taller or narrower than
+    // the box init read, by less than the thresholds below)
+    if (first || !goodWin(clipWin) || nw / ow > 1.35 || ow / nw > 1.35 || shift > 0.3 * Math.min(ow, nw) || aspect > 0.15) {
       clipWin = nb;
       setOpt('clipWin', clipWin);
       requestRender('L', 'R');

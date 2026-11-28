@@ -1128,8 +1128,9 @@
       const was = cellBase;
       cellBase = Axes.niceStep(size / 10);
       // a shape the user just added refits the grid on everything: said once, with where to change it
-      // (while the regions' grid lines are drawn, the one thing the cell changes)
-      if (cellSay && was && was !== cellBase && S.lines) {
+      // (while the regions' grid lines are drawn, the one thing the cell changes: the look the regions are drawn with, a
+      // mask's included, regionLook)
+      if (cellSay && was && was !== cellBase && regionLook().lines) {
         const x = I18N.num(CX.fmtNum(cellBase * (S.patternScale || 1), 4).replace('-', '−'));
         setTimeout(() => toast($t('The grid step is now {x}, fitted to the shapes; Regions → Grid step changes it.', { x })), 0);
         cellSaid = true;
