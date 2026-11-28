@@ -615,7 +615,7 @@
     const cell = Math.max(src.x1 - src.x0, src.y1 - src.y0) / (N - 1), cx = (src.x0 + src.x1) / 2, cy = (src.y0 + src.y1) / 2;
     const near = poles.sort((p, q) => Math.hypot(p.re - cx, p.im - cy) - Math.hypot(q.re - cx, q.im - cy)).slice(0, 4);
     const was = svLandPoleMemo.key === key ? svLandPoleMemo.seams : null, seams = new Map();
-    const patch = (p, r1 = cell * 8) => [p.re, p.im, cell * 1e-4, r1];
+    const patch = (p, r1 = cell * 8, r0 = cell * 1e-4) => [p.re, p.im, r0, r1];
     const branches = SV.landBranches === 0 ? [] : svLandBranches(map, src, cell * 8).filter((b) => near.every((p) => Math.hypot(p.re - b.re, p.im - b.im) > cell));
     // (each patch's rings start at the map's cut out of its point, if it has one. The seam is kept by the patch, as
     // svLandPoleMemo says)
@@ -624,7 +624,10 @@
       seams.set(id, seam);
       return Object.assign(q, { seam });
     };
-    const branch = (b) => { const q = patch(b, svLandBranchReach(b, src, cell)); return Object.assign(seamed(q), { hole: true }); };
+    // (a branch point's patch: its inner ring a ten-millionth of a cell from the point. The hole it leaves is the
+    // surface's own, as a pole's, which the map takes far out, is not: a log's glide takes a ring a ten-thousandth of a
+    // cell out to a disc of radius 0.19 about the point's image mid-glide, steps_land_cover)
+    const branch = (b) => { const q = patch(b, svLandBranchReach(b, src, cell), cell * 1e-7); return Object.assign(seamed(q), { hole: true }); };
     const out = near.map((p) => seamed(patch(p))).concat(branches.map(branch));
     Object.assign(svLandPoleMemo, { key, poles: near, seams });
     return out.concat(hF ? svLandHeightPoles(hF, hKey, src, cell * 8).map((p) => patch(p)) : []);
