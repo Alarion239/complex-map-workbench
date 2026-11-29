@@ -3,8 +3,9 @@
 // the room is under 120 px (568 × 320, 600 × 320) the chip takes its compact form: only its "?" and its ×, each a 44 × 44 px target, side by
 // side, whole and inside the plane, clear of the plane's keys and colour key, with no fragment of the sentence on show. The sentence is not
 // lost: it stays in the chip's text for a screen reader and is the "?"'s tip. At 640 × 360 and 800 × 390 (control) the chip is unchanged:
-// its words show, and its "?" and × are the small ones. Once the sheet closes the chip is whole again. In en, ru and it, light and dark. In
-// the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
+// its words show, and its "?" and × are the small ones. Once the sheet closes the chip is whole again. The room it measured is not kept
+// by a layout without the compact form: with the steps view's class off for one sync the chip is whole, and back on, at the same room, it is
+// compact again (en, 568 and 600 × 320). In en, ru and it, light and dark. In the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
