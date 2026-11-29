@@ -73,7 +73,7 @@
       u1i(P2, 'uN', N);
       u4f(P2, 'uBox', b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
       u2f(P2, 'uAspect', aspect[0], aspect[1]);
-      u1f(P2, 'uStep', carryStep(mode, H)); u1f(P2, 'uLim', c.lim); u1f(P2, 'uPatch', 0); u1i(P2, 'uGap', gapOf(null, N));
+      u1f(P2, 'uStep', carryStep(mode, H, cur && cur.info, c)); u1f(P2, 'uLim', c.lim); u1f(P2, 'uPatch', 0); u1i(P2, 'uGap', gapOf(null, N));
       u1f(P2, 'uJump', jump.J); u1f(P2, 'uJumpW', jump.w);
       gl.activeTexture(gl.TEXTURE15);
       runTF(P2, empty(), gl.POINTS, N * N, 0, N * N * 16, cs.tex2, N, N, gl.RGBA32F, gl.RGBA);

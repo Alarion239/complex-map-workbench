@@ -580,8 +580,10 @@ void main() {
   // of its neighbours' along the same line, and over CARRY_JUMP_PX css px at the fitted scale: LAND_CARRY_NRM_VS)
   const CARRY_JUMP_J = 4, CARRY_JUMP_PX = 2;
   const SEAM_RINGS = 9;    // (the rings a patch's seam is measured on, svPatchSeam, and given to CARRY_ZIN as uSeam)
+  const WALL_SLOTS = 4;    // (the walls an outer far ring's layout holds: CARRY_ZIN's vec4 uniforms uWallS, uWallD, uWallL, uWallK)
   const CARRY_ZIN = `
 uniform vec4 uPolar; uniform int uSeamOn; uniform float uSeam[${SEAM_RINGS}]; uniform float uSeamEnd; uniform vec4 uDup; uniform int uGap;
+uniform int uWallN; uniform vec4 uWallS; uniform vec4 uWallD; uniform vec4 uWallL; uniform vec4 uWallK; uniform float uWallB; uniform float uWallE;
 vec2 carryZIn(vec4 src, vec2 ij) {
   float f = 1.0 / float(uN - 1);
   if (uPolar.w <= 0.0) return src.xy + ij * f * src.zw;
@@ -595,6 +597,11 @@ vec2 carryZIn(vec4 src, vec2 ij) {
     int h = uGap;
     float b = acos(min(1.0, uDup.z / r)), tn = atan(uDup.y, uDup.x);
     th = ij.x <= float(h) ? tn + b - 2.0 * b * ij.x / float(h) : tn + 3.141592653589793 + b - 2.0 * b * (ij.x - float(h + 1)) / float(uN - 2 - h);
+  } else if (uWallN > 0) {
+    int k = 0;
+    for (int q = 1; q < ${WALL_SLOTS}; q++) if (q < uWallN && ij.x >= uWallS[q]) k = q;
+    float s = uWallS[k], d = uWallD[k], t = (ij.x - s - 1.0) / uWallK[k];
+    th = ij.x < s + 1.0 ? d + uWallE - 2.0 * uWallE * (ij.x - s) : d - uWallE - uWallL[k] * ((1.0 - uWallB) * t + uWallB * 0.5 * (1.0 - cos(3.141592653589793 * t)));
   }
   return uPolar.xy + r * vec2(cos(th), sin(th));
 }
@@ -602,16 +609,16 @@ vec2 carryZIn(vec4 src, vec2 ij) {
   const CARRY_Z = CARRY_ZIN + `
 vec2 carryZ(vec2 ij) { return carryZIn(uSrc, ij); }
 `;
-  const LAND_CARRY_TF_VS = `
+  const LAND_CARRY_TF_VS = (ref) => (ref ? REFINE + REFINE_BUILD : '') + `
 uniform int uN; uniform vec4 uSrc; uniform int uGs; uniform int uGt;
 out vec4 tfOut;
-` + CARRY_Z + `
+` + CARRY_Z + (ref ? carryKeep() + carryRf() : '') + `
 void main() {
   gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
   gl_PointSize = 1.0;
-  vec2 z = carryZ(vec2(float(gl_VertexID % uN), float(gl_VertexID / uN)));
+${ref ? '  carryRefine();' : `  vec2 z = carryZ(vec2(float(gl_VertexID % uN), float(gl_VertexID / uN)));
   vec2 q = mapPoint(z), hv = heightW(chainRange(z, uGs, uGt));
-  tfOut = cfin(q) && hv.y > 0.5 ? vec4(q, hv.x, 1.0) : vec4(0.0);
+  tfOut = cfin(q) && hv.y > 0.5 ? vec4(q, hv.x, 1.0) : vec4(0.0);`}
 }
 `;
   // the carried All sheets' places: plane s's grid over the box uSrc (uN x uN) moved by the glide's map (mapPoint, uBase =
@@ -702,8 +709,9 @@ void main() {
   // its draw: two triangles a cell (gl_VertexID), each corner at its moved place in the block over uBox; a triangle
   // with a corner not finite, an edge over uLim on the plane (torn across a cut or a pole of the glide's map) or a
   // height step over uStep (a cut of G, which the edge passes split at rest) is left out. uStep is 0.3 H for the
-  // heights Re F and Im F, which step at a cut; ln |F| and |F| do not (a branch changes F's phase, not its size), and
-  // there a steep pole wall is drawn as at rest (uStep infinite). vZ is the point of plane s, where the fragment stage
+  // heights Re F and Im F when the height's stages can cut (carryStep), where they step; ln |F| and |F| do not (a branch
+  // changes F's phase, not its size), nor does a height without a cut, and there a steep wall is drawn as at rest (uStep
+  // infinite). vZ is the point of plane s, where the fragment stage
   // evaluates G exactly (LAND_FS's carry form). The box's grid (uPolar 0) leaves out a triangle whose corners all lie in
   // one of the uDiscN discs uDisc (x, y, r: a seamed patch's, svPatchSeam): that patch draws them, ended along the map's
   // cut, where a box cell would straddle the cut and its corner's shading would show the box's edge. A patch with uDup
@@ -715,43 +723,30 @@ void main() {
   // the plane is over CARRY_JUMP_J times its neighbours' along the same line, and over CARRY_JUMP_PX at the fitted scale)
   // is left out: the slit along a cut whose banks land within uLim, which a kept triangle would bridge. (jumpsAt: a grid
   // point's bits; a triangle's edges are V0 -> V1, +x of V0 (hf 0) or its diagonal, V1 -> V2, +y of V1 (hf 0) or +x of V2,
-  // and V0 -> V2, the diagonal of V0 (hf 0) or its +y). stand: the stand-in's draw (the CPU's grid in the textures, no chain): vW is
-  // the node's value in the height plane (uCW), which LAND_FS's stand form colours from
-  const LAND_CARRY_VS = (stand = false) => `
-uniform highp sampler2D uT1; uniform highp sampler2D uT2;${stand ? ' uniform highp sampler2D uCW;' : ''}
-uniform int uN; uniform vec4 uBox; uniform vec4 uSrc; uniform vec2 uAspect; uniform float uH; uniform mat4 uMVP; uniform float uLim;
-uniform float uStep; uniform int uDiscN; uniform vec3 uDisc[${CARRY_DISCS}];
-bool inDisc(vec2 a, vec2 b, vec2 c) {
-  for (int k = 0; k < ${CARRY_DISCS}; k++) {
-    if (k >= uDiscN) break;
-    vec3 d = uDisc[k];
-    if (length(a - d.xy) < d.z && length(b - d.xy) < d.z && length(c - d.xy) < d.z) return true;
-  }
-  return false;
-}
+  // and V0 -> V2, the diagonal of V0 (hf 0) or its +y). These rules are keptTri's (carryKeep), which the refinement's
+  // levels pass reads too, and a still frame's refined cells are drawn by carryRefinedVS (carryRf, carryRefine). stand: the stand-in's
+  // draw (the CPU's grid in the textures, no chain): vW is the node's value in the height plane (uCW), which LAND_FS's stand form
+  // colours from
+  const LAND_CARRY_VS = (stand = false) => REFINE + `
+uniform int uN; uniform vec4 uSrc; uniform float uH; uniform mat4 uMVP;${stand ? ' uniform highp sampler2D uCW;' : ''}
 out vec2 vZ; out vec2 vW; out vec3 vPos; out vec3 vNor; out float vAO; out vec3 vBary;
 flat out vec3 vEdge; flat out vec3 vBoxE;
-` + CARRY_Z + `
-int jumpsAt(ivec2 v) { return int(floor(0.5 * texelFetch(uT2, v, 0).w)); }
+` + CARRY_Z + carryKeep() + carryRefinedVS() + glsl`
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   vEdge = vec3(0.0); vBoxE = vec3(0.0); vW = vec2(0.0);
+  if (uRef == 1) { refined(); return; }
   int M = uN - 1;
   int tri = gl_VertexID / 3, k = gl_VertexID - 3 * tri, cell = tri / 2, hf = tri - 2 * cell;
   ivec2 c = ivec2(cell % M, cell / M);
+  if (uRefOn == 1 && lvRaw(c) != 0) return;
+  vec4 t0, t1, t2;
+  if (!keptTri(c, hf, t0, t1, t2)) return;
   ivec2 V0 = c, V1 = hf == 0 ? c + ivec2(1, 0) : c + ivec2(1, 1), V2 = hf == 0 ? c + ivec2(1, 1) : c + ivec2(0, 1);
-  vec4 t0 = texelFetch(uT1, V0, 0), t1 = texelFetch(uT1, V1, 0), t2 = texelFetch(uT1, V2, 0);
-  if (t0.w < 0.5 || t1.w < 0.5 || t2.w < 0.5) return;
-  if (length(t0.xy - t1.xy) > uLim || length(t1.xy - t2.xy) > uLim || length(t2.xy - t0.xy) > uLim) return;
-  if (max(max(t0.z, t1.z), t2.z) - min(min(t0.z, t1.z), t2.z) > uStep) return;
-  if (uPolar.w <= 0.0 && uDiscN > 0 && inDisc(carryZ(vec2(V0)), carryZ(vec2(V1)), carryZ(vec2(V2)))) return;
-  if (uPolar.w > 0.0 && uDup.w > 0.0 && c.x == uGap) return;
-  int j0 = jumpsAt(V0), jE = hf == 0 ? (j0 & 5) | (jumpsAt(V1) & 2) : (j0 & 6) | (jumpsAt(V2) & 1);
-  if (jE != 0) return;
   ivec2 V = k == 0 ? V0 : (k == 1 ? V1 : V2);
   vec4 t = k == 0 ? t0 : (k == 1 ? t1 : t2), nv = texelFetch(uT2, V, 0);
   vZ = carryZ(vec2(V));${stand ? '\n  vW = texelFetch(uCW, V, 0).xy;' : ''}
-  vPos = vec3(((t.xy - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect, t.z);
+  vPos = carryWorld(t.xy, t.z);
   vNor = nv.xyz; vAO = nv.w - 2.0 * floor(0.5 * nv.w);
   vBary = k == 0 ? vec3(1.0, 0.0, 0.0) : (k == 1 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
   gl_Position = uMVP * vec4(vPos, 1.0);

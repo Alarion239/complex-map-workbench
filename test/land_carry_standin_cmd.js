@@ -11,7 +11,8 @@
 //   programs link (more of the pane unlike its corner than the plate alone, still pending); with the plane's own programs (landTF and
 //   land) linked and only the carried ones held, the order a cold load really has, it still draws; its normals pass runs with uGap -1; from the release to the GPU
 //   picture no frame shows the plate alone; and the stand-in is the GPU picture's: the unlike and colour shares of the pane are near
-//   its, and at most DIFF_FRAC of its 16 px blocks' mean colours differ by more than 40 levels (test/lib/standin_kit.js).
+//   its, and at most DIFF_FRAC of its 16 px blocks' mean colours differ by more than 40 levels (test/lib/standin_kit.js);
+// - with the heights Re F and Im F, where the carried step rule reads the chain's cuts, it draws with no page exception.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -19,11 +20,11 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 const TOL = 1e-4, MIN_NODES = 33 * 33, PLATE_UNLIKE = 0.3, NEAR = 0.1, DIFF_FRAC = 0.05;
 const K = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'standin_kit.js'), 'utf8'));
 const loaded = "typeof __cmwSteps === 'function' && !!window.GLR";
-const run = async (at, tag) => {
+const run = async (at, tag, extra = {}) => {
   await view(1200, 800, false, false);
   const ns = 'lcs' + tag + Date.now();
   await seed(ns, { steps: [{ type: 'custom', params: { expr: 'z^2+1', cut: 180 }, on: true }, { type: 'exp', params: {}, on: true }],
-    shapes: [{ kind: 'disc', c: [0, 0], r: 1, id: 's1' }], sv: { at, T: 1, scope: 'all', surf: 'land' } });
+    shapes: [{ kind: 'disc', c: [0, 0], r: 1, id: 's1' }], sv: { at, T: 1, scope: 'all', surf: 'land' }, ...extra });
   if (!(await go(`http://localhost:${PORT}/test.html?ns=${ns}&glhold&view=steps`))) throw new Error('no load event');
   await settled({ max: 30000, panes: false, until: loaded });
 };
@@ -65,6 +66,15 @@ const after = await K.look();
 info.w2.final = { wait: fin, unlike: +after.unlike.toFixed(3), hue: +after.hue.toFixed(3), apart: +K.apart(held, after).toFixed(3) };
 ok(`plane w₂ past T: the stand-in's unlike and colour shares are near the GPU picture's (within ${NEAR})`, fin.ok && Math.abs(held.unlike - after.unlike) <= NEAR && Math.abs(held.hue - after.hue) <= NEAR, info.w2.final);
 ok(`plane w₂ past T: the stand-in is the GPU picture's: at most ${DIFF_FRAC * 100} % of the ${K.BLOCK} px blocks differ by more than ${K.LEVELS} levels`, fin.ok && K.apart(held, after) <= DIFF_FRAC, info.w2.final);
+// the heights Re F and Im F, where the carried step rule reads the chain's cuts (carryStep): the stand-in draws, with no page exception
+for (const h of ['re', 'im']) {
+  await run(2, 'w2' + h, { height: h });
+  await settled({ only: true, max: 60000, panes: false, until: '!!__cmwStandIn() && __cmwStandIn().carry && __cmwStandIn().end !== null' });
+  const drew = await settled({ only: true, max: 20000, panes: false, until: '__cmwLandCarryStand()' });
+  const bad = (await logs()).filter((l) => /TypeError|Uncaught|exception/i.test(JSON.stringify(l)));
+  info['w2' + h] = { drew, bad: bad.slice(0, 3) };
+  ok(`plane w₂ past T, height ${h.toUpperCase()} F: the carried stand-in draws, with no page exception`, drew.ok && bad.length === 0, info['w2' + h]);
+}
 await run(1, 'w1');
 await settled({ only: true, max: 60000, panes: false, until: '!!__cmwStandIn() && __cmwStandIn().land && __cmwStandIn().end !== null' });
 const own = await ev('__cmwStandIn()');

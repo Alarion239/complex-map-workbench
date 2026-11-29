@@ -71,6 +71,7 @@ const MAP = [
   ['src/app/19-steps-gate.js', ui('views', 'desktop', 'phone', 'layout')],                          // the Play gate, a part of the steps view
   ['src/app/19-steps-poles.js', ui('views', 'desktop', 'phone', 'layout')],                         // the glide's pole tracks, a part of the steps view
   ['src/app/19-steps-view.js', ui('views', 'desktop', 'phone', 'layout')],                         // the steps view (#366 prototype)
+  ['src/app/19-thread-edit.js', ui('views', 'desktop', 'phone', 'layout')],                        // chain editing on the thread, a part of the steps view
   ['src/app/19-steps-ahead.js', { core: true, areas: ['views'] }],                              // the steps view's render-ahead frames (#1339; its suite is in the exact shard)
   ['src/app/19-floor-pick.js', ui('views', 'desktop', 'phone')],                                   // the steps view's floor picker, the Pick tool (#1982)
   ['src/app/19-readout.js', ui('views', 'desktop', 'phone')],                                      // a stage disc's readout card in the Inspector (#1983)
@@ -79,6 +80,7 @@ const MAP = [
   ['src/app/19-stack.js', ui('views', 'desktop', 'phone')],                                        // the Stack: the floor and the glass seen by the Tilt camera (#1986)
   ['src/app/19-stack-tubes.js', ui('views', 'desktop', 'phone')],                                  // the Stack's tubes, critical strands and narrowing labels (#1987)
   ['src/app/19-stack-pick.js', ui('views', 'desktop', 'phone')],                                   // picking in the Stack: the floor's and the glass's points under the pointer (#1988)
+  ['src/app/19-land-carry.js', ui('views', 'desktop', 'phone')],                                   // the Landscape's carried surface in the steps view: the outer far ring's walls (#2476)
   ['src/app/19-land-pick.js', ui('views', 'desktop', 'phone')],                                    // the pick on the Landscape's sheets: their points under the pointer and the lit twins (#1995)
   ['src/app/19-stack-links.js', ui('views', 'desktop', 'phone')],                                  // the Stack's connectors, straight and curved, and their switch (#1996)
   ['src/app/19-stack-chain.js', ui('views', 'desktop', 'phone')],                                  // the Stack's chains: a glass level for each plane between the floor and the glass (#1990)
@@ -101,7 +103,7 @@ const MAP = [
   ['src/app/17-tour.js', ui('tour')],
   // the WebGL renderer (src/gl/: gl.js in parts): T2, and the views shards where it draws the 3D scenes
   ['src/gl/{01-state-glsl-2d,02-glsl-inverse,04-programs-resources,05-frames-2d-draws,07-inverse-api}.js', { core: true }],
-  ['src/gl/{03-glsl-3d,06-draws-3d,06-land-stand-ins}.js', { core: true, areas: ['views'] }],                // the Landscape, the sphere
+  ['src/gl/{03-glsl-3d,03-carry-refine,06-draws-3d,06-carry-refine,06-carry-walls,06-land-gap-hooks,06-land-stand-ins}.js', { core: true, areas: ['views'] }],   // the Landscape, the sphere; the carried surface's refinement and far ring (and its test hooks)
   ['src/view.js', full('the planes\' view transform, under every area')],
   ['build.py', full('the build itself')],
   ['tools/src_parts.py', full('how build.py joins the split files')],
