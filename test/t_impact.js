@@ -1,7 +1,7 @@
 // Unit checks of ci/impact.js, the tier and the jobs of the Gate a change can affect (ci/README.md, CI tiers): each
 // tier, the same-build short-circuit, the label/event override, and the fallback for a path the map does not know.
 //   node test/t_impact.js
-const { select, rowOf, globRe, MAP, AREAS, GLSL_JOBS, GLSL_CORE_JOBS } = require('../ci/impact.js');
+const { select, rowOf, globRe, MAP, AREAS, CHIP, GLSL_JOBS, GLSL_CORE_JOBS } = require('../ci/impact.js');
 const { SHARDS, suitesOf } = require('../ci/browser_shards.js');
 const { PAGES } = require('../ci/glsl.js');
 let n = 0, fails = 0;
@@ -70,12 +70,25 @@ ok('T1: src/construct/ (construct.js in parts) -> the constructions shards', sam
   const overlay = select(['src/construct/04-chip-overlay.js']);
   ok('T1: src/construct/04-chip-overlay.js -> the constructions shards and the chip suites\' shards', same(overlay.browser, [...new Set([...AREAS.constructions, ...(AREAS.chip || [])]), 'smoke']) && !missing(overlay).length, overlay.browser);
   const LINE = '.ph .draft-chip.cm-on.cm-tiny .cm-chip { max-width: 100%; }';
-  for (const f of ['src/phone.css', 'src/desk.css', 'src/construct/06-export-keys.js', 'src/construct/05-rows-inspector.js', 'src/app/10-tools-menus.js']) {
+  for (const f of ['src/phone.css', 'src/desk.css', 'src/page.html', 'src/construct/06-export-keys.js', 'src/construct/05-rows-inspector.js', 'src/app/05-panes-rulers.js', 'src/app/09-pane-titles.js', 'src/app/10-tools-menus.js']) {
     const p = select([f], { linesOf: () => ['x', LINE] }), q = select([f], { linesOf: () => ['.top-bar { gap: 8px; }'] });
     ok(`T1: ${f}, a line of the chip's -> the chip suites' shards too`, !missing(p).length, p.browser);
     ok(`T1: ${f}, a line that names no chip class -> not the chip area's own shards`, !q.browser.includes('misc-3'), q.browser);
   }
   ok('T1: src/phone.css without its diff -> the chip suites\' shards too (fail safe)', !missing(select(['src/phone.css'])).length);
+  // (the chip's CSS is mostly written on its parts alone: the ×, the ?, the segment choices, the token, the notes)
+  for (const l of ['.cm-x { width: 28px; height: 28px; }', '.cm-tokx, .cm-q { width: 20px; }', '.cm-seg.cm-touch .cm-sb::after { height: 40px; }', '.cm-chip > .cm-warn, .cm-chip > .cm-how { flex: 1 0 100%; }']) {
+    const p = select(['src/construct/06-export-keys.js'], { linesOf: () => [l] });
+    ok(`T1: 06-export-keys.js, the chip part's line "${l}" -> the chip suites' shards too`, !missing(p).length, p.browser);
+  }
+  const pg = select(['src/page.html'], { linesOf: () => [':root.ph :is(#draftChipL, #draftChipR):not(.cm-on) { left: 8px; }'] });
+  ok('T1: page.html, the chip box\'s rule (#draftChipL/R) -> the chip suites\' shards too', !missing(pg).length, pg.browser);
+  // (CHIP is a list: every class the overlay sets is in it, so a new or renamed class of the chip fails here, not in a
+  // Gate that plans too little; the Inspector's own cm-i… classes are not the chip's)
+  const overlaySrc = require('fs').readFileSync(require('path').join(__dirname, '..', 'src/construct/04-chip-overlay.js'), 'utf8');
+  const set = [...new Set(overlaySrc.match(/\b(?:cm-[a-z]+|draft-chip|empty-chip)\b/g) || [])], out = set.filter((c) => !(CHIP && CHIP.test(c)));
+  ok('every class 04-chip-overlay.js names is a chip class (CHIP)', set.length > 10 && !out.length, { out });
+  ok('the Inspector\'s classes (cm-ifield, cm-chipbtn, cm-link) are not the chip\'s', !['cm-ifield', 'cm-chipbtn', 'cm-link', 'cm-ichips', 'cm-tokens'].some((c) => CHIP && CHIP.test(c)));
   ok('T1: a line that names a chip only in a longer word (cm-chips, my-draft-chipper) -> not the chip area', !select(['src/phone.css'], { linesOf: () => ['.cm-chips { }', '.my-draft-chipper { }'] }).browser.includes('misc-3'));
 }
 for (const f of ['tools/it_table.json', 'tools/ru_extra.json']) ok(`T1: ${f} -> i18n`, same(select([f]).browser, [...AREAS.i18n, 'smoke']), select([f]).browser);

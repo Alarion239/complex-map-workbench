@@ -59,8 +59,10 @@ const ui = (...areas) => ({ areas });
 const T0 = { t0: true };
 // (a line of the export dialog's CSS in src/page.html; its markup is src/figure/07-dialog.js, under the export row)
 const EXPORT_DIALOG = /\.xf-|\.modal\.xf\b|#xf[A-Z]/;
-// (the draft chip's classes: its box, .draft-chip or .empty-chip, the chip, and the forms its layout takes)
-const CHIP = /\b(?:draft-chip|empty-chip|cm-(?:chip|tiny|under|low|tch))\b/;
+// (the draft chip's names: its box, .draft-chip or .empty-chip and #draftChipL/R, the chip, the forms its layout takes
+// and its parts: the text, the segment choices, the token, the ?, the × and the notes; every class 04-chip-overlay.js
+// sets is one: test/t_impact.js)
+const CHIP = /\b(?:draft-chip|empty-chip|draftChip[LR]?|cm-(?:chip|on|tiny|under|low|tch|touch|t|nw|x|q|seg|sb|icons|tan|tok|tokx|how|warn))\b/;
 const chipLines = (effect) => Object.assign(effect, { lines: [...(effect.lines || []), [CHIP, 'chip']] });
 const HARNESS = { harness: true };
 const MAP = [
@@ -95,10 +97,10 @@ const MAP = [
   ['src/app/22-start.js', full('the app\'s start')],
   ['src/app/{02-gpu-regions,03-exact-images,05-colour-standin,07-preimages-integrals}.js', { core: true }],   // regions, exact images, the colour plot's stand-in, preimages
   ['src/app/04-labels-zeros-poles.js', ui('views', 'constructions')],                     // labels, zeros and poles
-  ['src/app/05-panes-rulers.js', ui('views', 'desktop', 'phone')],                         // view fitting, panes, rulers
+  ['src/app/05-panes-rulers.js', chipLines(ui('views', 'desktop', 'phone'))],             // view fitting, panes, rulers (and the chip's lines)
   ['src/app/06-deformation.js', ui('deform')],                                             // the deformation
   ['src/app/08-thumbnails-render.js', { core: true, areas: ['views'] }],                   // the render loop
-  ['src/app/09-pane-titles.js', ui('desktop', 'phone')],                                   // pane titles, option strips
+  ['src/app/09-pane-titles.js', chipLines(ui('desktop', 'phone'))],                       // pane titles, option strips (and the chip's lines)
   ['src/app/10-tools-menus.js', chipLines(ui('constructions', 'desktop', 'phone'))],      // the tools and menus (and the chip's lines)
   ['src/app/11-pipeline.js', ui('views', 'desktop', 'phone')],                             // the function chain's edits, Repeat and range
   ['src/app/12-command-palette.js', ui('desktop', 'i18n')],                                // the command palette
@@ -136,8 +138,9 @@ const MAP = [
   ['src/morphpaths.js', ui('deform')],                                        // the deformation's paths
   ['src/integrals.js', { core: true, areas: ['desktop'] }],                   // the integrals (from part 07; the palette's ∫ too)
   ['src/examples.js', ui('desktop', 'phone', 'tour')],                        // the examples and the guide (from part 15)
-  // the page's markup and its CSS: both layouts; the export dialog's rules (.xf-…, .modal.xf, #xf…) its shards too
-  ['src/page.html', Object.assign(ui('desktop', 'phone', 'layout'), { lines: [[EXPORT_DIALOG, 'export']] })],
+  // the page's markup and its CSS: both layouts; the export dialog's rules (.xf-…, .modal.xf, #xf…) its shards too, and
+  // the chip's lines the chip's
+  ['src/page.html', chipLines(Object.assign(ui('desktop', 'phone', 'layout'), { lines: [[EXPORT_DIALOG, 'export']] }))],
   ['src/desk.css', chipLines(ui('desktop', 'phone', 'layout'))],             // the desktop styles, and the Inspector's in the phone's sheet (#385); the chip's lines
   // the maths and the renderer: T2, and the shards that draw or compute exactly
   ['src/{cx,symbolic,parse,funcs,natpaths,sheets,formulasteps,derivs,invops,invpatterns,inverse,critical,pieces,recognize,calc,regionlines,region,curves,sphere,glslroots,glsl}.js', { core: true }],
@@ -504,4 +507,4 @@ if (require.main === module) {
     process.exit(rc);
   }
 }
-module.exports = { MAP, AREAS, GLSL_JOBS, GLSL_CORE_JOBS, select, rowOf, globRe, hookCallers, hooksOfDiff, runsOfDiff, suitesOfDiff };
+module.exports = { MAP, AREAS, CHIP, GLSL_JOBS, GLSL_CORE_JOBS, select, rowOf, globRe, hookCallers, hooksOfDiff, runsOfDiff, suitesOfDiff };
