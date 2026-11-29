@@ -201,7 +201,7 @@
       // as the chip has no room to unfold it. Measured with the form off, so the room it leaves is the chip's own)
       // (the room follows the plane's width, its key arrangement, the colour key's state, the stack, the language and the tool: it is measured when one of them changes, not at every render)
       let tiny = el.classList.contains('cm-tiny');
-      if (!(rc.contains('ph') && rc.contains('ph-land') && rc.contains('sv'))) tiny = false;
+      if (!(rc.contains('ph') && rc.contains('ph-land') && rc.contains('sv'))) { tiny = false; delete el.dataset.roomKey; }
       else {
         const lg = document.getElementById('leftLegend'), roomKey = `${pw}|${plot ? plot.dataset.keys : ''}|${lg ? lg.hidden + '' + lg.classList.contains('collapsed') : ''}|${rc.contains('sv-stack')}|${I18N.lang}|${tool}`;
         if (el.dataset.roomKey !== roomKey) { el.dataset.roomKey = roomKey; el.classList.remove('cm-tiny'); tiny = el.offsetWidth < CHIP_TINY_W; }
