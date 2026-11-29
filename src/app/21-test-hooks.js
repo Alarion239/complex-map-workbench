@@ -473,10 +473,13 @@
   // its edges crosses a jump (landJumpBits). visit(g, a, d, e) for each, with its corners' vertices a, d, e
   // (vertex v at grid place (v % n, floor(v / n))) and g {name, n, place, Z, P, Hv}: place (i, j) -> [x, y], fractional
   // places too; Z and P, the vertices' points and images (x at 2v, y at 2v + 1); Hv, their heights with hgt, or null.
+  // A sheet's copy of a glide, as LAND_CARRY_VS draws it: discs false, its box's cells inside the seamed patches' discs
+  // kept; share, its patches' points a side as a share of the principal surface's; boxJump false, its box drawn with
+  // no jump rule (a seam's band); a ring's cols [first, last], the cells of those columns alone (uCol0 and uCol1).
   // stepped(g, a, d, e), if given, for each triangle left out by the step alone, after its grid's kept triangles
-  const landKeptTris = (c, F, visit, { patches = /** @type {boolean | string} */ (true), more = [], step = Infinity, hgt = null, stepped = null } = {}) => {
+  const landKeptTris = (c, F, visit, { patches = /** @type {boolean | string} */ (true), more = [], step = Infinity, hgt = null, stepped = null, discs: withDiscs = true, share = 1, boxJump = true } = {}) => {
     const lim2 = c.lim * c.lim;
-    const grid = (name, n, place, discs = [], ring = null) => {
+    const grid = (name, n, place, discs = [], ring = null, J = c.jump ? c.jump.J : 0) => {
       const P = new Float64Array(2 * n * n), Z = new Float64Array(2 * n * n), Hv = hgt ? new Float64Array(n * n) : null;
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
         const z = place(i, j), zc = C(z[0], z[1]), w = F(zc), v = j * n + i;
@@ -484,7 +487,7 @@
         if (CX.isFin(w)) { P[2 * v] = w.re; P[2 * v + 1] = w.im; } else P[2 * v] = P[2 * v + 1] = NaN;
         if (Hv) Hv[v] = hgt(zc);
       }
-      const gap = landGapCol(ring, n), g = { name, n, place, Z, P, Hv, gap }, B = landJumpBits(n, P, c.jump ? c.jump.J : 0, c.jump ? c.jump.w : Infinity, gap), out = [];
+      const gap = landGapCol(ring, n), cols = ring && ring.cols, g = { name, n, place, Z, P, Hv, gap }, B = landJumpBits(n, P, J, c.jump ? c.jump.w : Infinity, gap), out = [];
       const keep = (a, d, e, jumps) => {
         if (jumps) return;
         const o = [2 * a, 2 * d, 2 * e];
@@ -499,16 +502,16 @@
         visit(g, a, d, e);
       };
       for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
-        if (i === gap) continue;
+        if (i === gap || (cols && (cols[0] <= cols[1] ? i < cols[0] || i > cols[1] : i < cols[0] && i > cols[1]))) continue;
         const v = j * n + i;
         keep(v, v + 1, v + n + 1, (B[v] & 5) | (B[v + 1] & 2));
         keep(v, v + n + 1, v + n, (B[v] & 6) | (B[v + n] & 1));
       }
       for (const t of out) stepped(g, ...t);
     };
-    const s = c.src, n = c.cells, discs = landSeamDiscs(c);
-    grid('box', n, (i, j) => [s.x0 + (i / (n - 1)) * (s.x1 - s.x0), s.y0 + (j / (n - 1)) * (s.y1 - s.y0)], discs);
-    const ring = (name) => (p, k) => { const m = p[4] || c.patchN || 96; grid(name + k, m, (i, j) => svPatchZ(p, i, j, m), [], p.dup ? p : null); };
+    const s = c.src, n = c.cells, discs = withDiscs ? landSeamDiscs(c) : [];
+    grid('box', n, (i, j) => [s.x0 + (i / (n - 1)) * (s.x1 - s.x0), s.y0 + (j / (n - 1)) * (s.y1 - s.y0)], discs, null, boxJump && c.jump ? c.jump.J : 0);
+    const ring = (name) => (p, k) => { const m = Math.round((p[4] || c.patchN || 96) * share); grid(name + k, m, (i, j) => svPatchZ(p, i, j, m), [], p.dup || p.cols ? p : null); };
     if (patches) (c.polar || []).slice(0, c.patches || 0).forEach(ring('pole'));
     if (patches && patches !== 'poles') (c.far || []).forEach(ring('far'));
     more.forEach(ring('more'));
@@ -516,13 +519,17 @@
   // the last frame's carried landscape over its block, on the CPU: an nx x ny grid of points over the block, each covered
   // when it lies in the image of a triangle the draw keeps (landKeptTris, as patches and more say; the heights' step limit,
   // LAND_CARRY_VS's uStep, is left out: it drops cells only in Re F and Im F). where (x, y) -> boolean: the points counted
-  // (all by default). {n, bare: the points no kept triangle covers, at: the first of them}, or null with no carry
-  window.__cmwLandCover = (nx = 480, ny = 400, patches = /** @type {boolean | string} */ (true), more = [], where = null) => {
+  // (all by default). copies: the other sheets' copies of a glide (carried.sheetCopies) count too, each with the map on
+  // its own sheet combo: a sheet's box grid, none of it left to the discs, and, as the last frame drew them
+  // (carried.copyPatches, at carried.copyPatch of the points a side), its own patches; a seam's grid over its box (its
+  // band about the cut) and its far patches' columns about the cut, as the frame drew them (carried.seamFar). {n, bare:
+  // the points no kept triangle covers, at: the first of them}, or null with no carry
+  window.__cmwLandCover = (nx = 480, ny = 400, patches = /** @type {boolean | string} */ (true), more = [], where = null, copies = false) => {
     const c = render3D.carried;
     if (!c || !c.map || c.sheets) return null;
     const b = c.box, cov = new Uint8Array(nx * ny);
     const kx = (nx - 1) / (b.x1 - b.x0), ky = (ny - 1) / (b.y1 - b.y0);
-    landKeptTris(c, cpuMap(c.map), ({ P }, a, d, e) => {
+    const fill = ({ P }, a, d, e) => {
       const ax = P[2 * a], ay = P[2 * a + 1], bx = P[2 * d], by = P[2 * d + 1], cx = P[2 * e], cy = P[2 * e + 1];
       const i0 = Math.max(0, Math.ceil((Math.min(ax, bx, cx) - b.x0) * kx)), i1 = Math.min(nx - 1, Math.floor((Math.max(ax, bx, cx) - b.x0) * kx));
       const j0 = Math.max(0, Math.ceil((Math.min(ay, by, cy) - b.y0) * ky)), j1 = Math.min(ny - 1, Math.floor((Math.max(ay, by, cy) - b.y0) * ky));
@@ -534,7 +541,16 @@
         const u = ((bx - x) * (cy - y) - (cx - x) * (by - y)) * Math.sign(D), v = ((cx - x) * (ay - y) - (ax - x) * (cy - y)) * Math.sign(D), w = ((ax - x) * (by - y) - (bx - x) * (ay - y)) * Math.sign(D);
         if (u >= eps && v >= eps && w >= eps) cov[j * nx + i] = 1;
       }
-    }, { patches, more });
+    };
+    landKeptTris(c, cpuMap(c.map), fill, { patches, more });
+    if (copies) for (const [k, cp] of (c.sheetCopies || []).entries()) cp.draw(() => {
+      const F = cpuMap(c.map);
+      if (!cp.seam) landKeptTris(Object.assign({}, c, { patches: c.copyPatches }), F, fill, { patches, discs: false, share: c.copyPatch || 1 });
+      else if (c.seamFar && c.seamFar[k]) {
+        const sf = c.seamFar[k], far = sf.far.map((q) => Object.assign([...q.polar.slice(0, 4), q.N], { cols: q.cols, dup: q.polar.dup || null }));
+        landKeptTris(Object.assign({}, c, { src: sf.box, cells: sf.n, patches: 0, far }), F, fill, { patches, boxJump: sf.jump });
+      }
+    });
     let bare = 0, counted = 0;
     const at = [];
     for (let k = 0; k < nx * ny; k++) {

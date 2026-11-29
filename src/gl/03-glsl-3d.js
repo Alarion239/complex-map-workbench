@@ -742,7 +742,7 @@ void main() {
   ivec2 c = ivec2(cell % M, cell / M);
   if (uRefOn == 1 && lvRaw(c) != 0) return;
   vec4 t0, t1, t2;
-  if (!keptTri(c, hf, t0, t1, t2)) return;
+  if (!keptTri(c, hf, t0, t1, t2) || pastBlock(t0, t1, t2)) return;
   ivec2 V0 = c, V1 = hf == 0 ? c + ivec2(1, 0) : c + ivec2(1, 1), V2 = hf == 0 ? c + ivec2(1, 1) : c + ivec2(0, 1);
   ivec2 V = k == 0 ? V0 : (k == 1 ? V1 : V2);
   vec4 t = k == 0 ? t0 : (k == 1 ? t1 : t2), nv = texelFetch(uT2, V, 0);

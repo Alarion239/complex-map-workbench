@@ -569,13 +569,13 @@
     // where plane b shows the principal sheet's image of the regions)
     const sheets = !g.all && !S.sheets && !carry.plain && !isDeriv(g.b) && svColoured(g.b) && !svMaskOn() && SV.glideSheets !== 1 ? svGlideSheets(g.a, g.b, carry.s) : [];
     // (the seams first: drawLandscape draws the opaque copies in this order, then the principal surface over them, then
-    // the translucent ones. band: the cut's angle when a seam may draw a band about it alone (svSeamCut), else null.
-    // alpha: the copies and their seams fade in over the glide, none at plane a and whole from u = SV_FADE_END on, so
-    // the frame leaves plane a as it is parked and has plane b's sheets well before it parks there; the principal
-    // sheet's seam (the first) is its own surface and stays opaque. SV.glideFade: a test's fixed alpha)
+    // the translucent ones. band: the cut's angle when a seam may draw a band about it alone (svSeamCut), else null;
+    // seam: a seam, its cuts turned. alpha: the copies and seams fade in, none at plane a and whole from u = SV_FADE_END,
+    // so the frame leaves plane a as parked and has plane b's sheets before it parks; the principal sheet's seam (the
+    // first) is its own surface and stays opaque. SV.glideFade: a test's fixed alpha)
     const band = svSeamCut(g.b, carry.s), seams = sheets.length && SV.glideSeams !== 0 ? svGlideSeams(g.a, g.b, carry.s) : [];
     const fade = SV.glideFade != null ? SV.glideFade : smoothstep(0, SV_FADE_END, g.u);
-    carry.copies = [...seams.map((v, n) => ({ draw: (f) => svOnSheets(v, f), band, alpha: n ? fade : 1 })), ...sheets.map((v) => ({ draw: (f) => svOnSheets(v, f), band: null, alpha: fade }))];
+    carry.copies = [...seams.map((v, n) => ({ draw: (f) => svOnSheets(v, f), band, seam: true, alpha: n ? fade : 1 })), ...sheets.map((v) => ({ draw: (f) => svOnSheets(v, f), band: null, seam: false, alpha: fade }))];
     render3D(pane, carry);
     return true;
   }
@@ -595,9 +595,8 @@
   // the pole patches leave a hole (GLR.drawLandscape): its coarse outer cells would otherwise lie over finer ones that
   // draw the surface well. All sheets' carry draws it as it draws a pole's patch.
   // The glide map's poles and branch points take the map's seam (svPatchSeam): a patch's rings start at the cut out of
-  // its point, so no cell straddles the cut. branchSeams false (the carry draws the other sheets' copies, which draw no
-  // patches of their own) leaves a branch point's patch without it, so it covers the point on both sides of the cut,
-  // where a seamed patch would leave the far side bare
+  // its point, so no cell straddles the cut. Each of the other sheets' copies of a glide draws the same patches on its
+  // own combo (GLR.drawLandscape), so the sheets' branch point patches meet along the cut's images
   // The poles are searched for (svPolesIn) once per carry: its map but for t, and src. Then each frame follows the last
   // frame's poles by Newton's method (svPoleAt; one that does not settle stays where it was): a glide's poles move little
   // from frame to frame, and a step's own poles (a Möbius step's) not at all. (The glide's pole tracks, svPoleTracks, are
@@ -605,7 +604,7 @@
   // Each patch's seam (svPatchSeam) is kept with them, by the patch: it is measured again only for a new key or a pole or
   // branch point that moved, so a frame drawn again at rest (the camera turned, a readout) measures none. runs: the seams measured
   const svLandPoleMemo = { key: '', poles: [], seams: new Map(), runs: 0 };
-  function svLandPatches(map, src, N, hF, hKey, branchSeams = true) {
+  function svLandPatches(map, src, N, hF, hKey) {
     const F = cpuMap(map);
     if (!F) return [];
     const key = JSON.stringify([map.mode, map.base, map.hi, map.a, map.b, map.post, map.t, src.x0, src.x1, src.y0, src.y1]), E = { n: 0, at: 0 };
@@ -615,16 +614,17 @@
     const cell = Math.max(src.x1 - src.x0, src.y1 - src.y0) / (N - 1), cx = (src.x0 + src.x1) / 2, cy = (src.y0 + src.y1) / 2;
     const near = poles.sort((p, q) => Math.hypot(p.re - cx, p.im - cy) - Math.hypot(q.re - cx, q.im - cy)).slice(0, 4);
     const was = svLandPoleMemo.key === key ? svLandPoleMemo.seams : null, seams = new Map();
-    const patch = (p, r1 = cell * 8) => [p.re, p.im, cell * 1e-4, r1];
+    const R0 = 1e-4, R1 = 8, step = Math.log(R1 / R0) / (GLR.CARRY_POLE_N - 1), patch = (p, r1 = cell * R1, r0 = cell * R0) => [p.re, p.im, r0, r1];
     const branches = SV.landBranches === 0 ? [] : svLandBranches(map, src, cell * 8).filter((b) => near.every((p) => Math.hypot(p.re - b.re, p.im - b.im) > cell));
-    // (each patch's rings start at the map's cut out of its point, if it has one; a branch point's only with branchSeams.
-    // The seam is kept by the patch, as svLandPoleMemo says)
+    // (each patch's rings start at the map's cut out of its point, if it has one. The seam is kept by the patch, as
+    // svLandPoleMemo says)
     const seamed = (q) => {
       const id = q.join(','), seam = was && was.has(id) ? was.get(id) : (svLandPoleMemo.runs++, svPatchSeam(F, q));
       seams.set(id, seam);
       return Object.assign(q, { seam });
     };
-    const branch = (b) => { const q = patch(b, svLandBranchReach(b, src, cell)); return Object.assign(branchSeams ? seamed(q) : q, { hole: true }); };
+    // (a pole's patch: GLR.CARRY_POLE_N rings from R0 to R1 cells out, step apart in log r; a branch point's from a ten-millionth of a cell (its hole, steps_land_cover), at that step (steps_land_rf_edge), their count its fifth entry)
+    const branch = (b) => { const r1 = svLandBranchReach(b, src, cell), r0 = cell * 1e-7, q = patch(b, r1, r0); q.push(Math.max(GLR.CARRY_POLE_N, 1 + Math.ceil(Math.log(r1 / r0) / step))); return Object.assign(seamed(q), { hole: true }); };
     const out = near.map((p) => seamed(patch(p))).concat(branches.map(branch));
     Object.assign(svLandPoleMemo, { key, poles: near, seams });
     return out.concat(hF ? svLandHeightPoles(hF, hKey, src, cell * 8).map((p) => patch(p)) : []);

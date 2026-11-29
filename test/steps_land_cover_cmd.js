@@ -26,6 +26,15 @@
 //   of i and are torn: sheets off at u = .998, coloured from z (T = z, so the carry is from plane z), no point of √'s
 //   sector (|arg w| < p pi - EDGE, p from the map at 0, on the cut) within NEAR_0 of 0 is bare. (A patch of the box's
 //   cells' size filled only part of that hole: a flap of surface with a bare notch beside it)
+// - Mid-glide, the logarithm's branch point: held at u = MID, sheets off, the frame draws the other sheets' copies, each
+//   on its own sheet, turned about H_u(0) (the image of 0) from the principal one, so together they reach round it. Each
+//   copy draws the patches the principal surface draws, on its combo: the branch point's patch, seamed at the cut, and
+//   the far patches. With every copy counted (__cmwLandCover's copies), at most HUB_BARE of the points within HUB_R of
+//   H_u(0) are bare, the image of the branch point patch's inner ring among them: the patch's hole at the point itself,
+//   r0 a ten-millionth of a cell, which the map takes to a disc of about 0.03 about H_u(0) (at a ten-thousandth, 0.19:
+//   128 of the 846 points bare, a hole seen from above, #1243). And over the whole window at most WIN_BARE of the
+//   points are bare: every surface's far patches tear along the cut's image, which the seams close past the box as on it
+//   (without, a slit to the window's edge, 1006 points of 191,850).
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -51,6 +60,8 @@ const MOB = [{ type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: 
 const ARRIVE_SLACK = 0.05;
 const BARE_SLACK = 20;  // the arrival: the pixels All sheets may leave bare beyond the sheets-off frame's
 const EDGE = 0.02, NEAR_0 = 0.2;  // √'s sector about w = 0 at the arrival in the small window
+const MID = 0.75, HUB_R = 0.5, HUB_BARE = 0.01;  // the logarithm mid-glide: the disc about H_u(0) and its bare share
+const WIN_BARE = 0.001;  // the share of the window's points it may leave bare
 const CASES = [
   { name: 'log of an annulus, sheets off', steps: LOG, shapes: ANN, sheets: false, min: 0.95, patched: true },
   { name: 'log of an annulus, All sheets', steps: LOG, shapes: ANN, sheets: true, min: 0.95, top: true, base: 'log of an annulus, sheets off', patched: true, arrive: true },
@@ -95,6 +106,25 @@ for (const c of CASES) {
       }
     }
   }
+}
+// the logarithm's branch point mid-glide, sheets off, every copy counted
+{
+  const ns = 'landcoverhub' + Date.now();
+  await loadView('steps', ns, { shapes: ANN, steps: LOG, sheets: false, height: 'im' });
+  await go(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
+  await settled({ max: 30000, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
+  await ev(`__cmwSteps({ scope: 'all', surf: 'land', go: 0, now: true, clock: 0 }); 1`);
+  await settled({ max: 60000 });
+  await ev(`__cmwSteps({ x: ${MID} }); 1`); await settled({ max: 60000 }); await ev(rAF2);
+  const r = info.hub = await evJson(`JSON.stringify((() => {
+    const c = __cmwLandCarry(), p = (c.polar || []).find((q) => q.hole), h = __cmwEval('cpuMap', c.map, [[1e-12, 0]])[0];
+    const r0 = p ? Math.hypot(...__cmwEval('cpuMap', c.map, [[p[0] + p[2], p[1]]])[0].map((v, i) => v - h[i])) : 0;
+    const near = (x, y) => Math.hypot(x - h[0], y - h[1]) < ${HUB_R};
+    const win = __cmwLandCover(480, 400, true, [], null, true);
+    return Object.assign({ h, r0, branch: !!p, copies: c.copies, copyPatches: c.copyPatches, patches: c.patches, win }, __cmwLandCover(480, 400, true, [], near, true));
+  })())`);
+  ok(`log of an annulus, sheets off, u = ${MID}: at most ${HUB_BARE} of the points within ${HUB_R} of H_u(0) bare (the branch point patch's inner ring's image among them), every sheet's copy counted`, r.branch && r.copies > 0 && r.n > 0 && r.bare <= HUB_BARE * r.n, r);
+  ok(`log of an annulus, sheets off, u = ${MID}: at most ${WIN_BARE} of the window's points bare, every sheet's copy and seam counted`, r.win && r.win.n > 0 && r.win.bare <= WIN_BARE * r.win.n, r.win);
 }
 // the arrival in the small window: the frame at u = .998 and the plane it arrives at, parked, sheets off and on
 const SMALL = 900;
