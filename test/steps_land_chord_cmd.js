@@ -102,8 +102,11 @@ const JUMP_MISSED_MAX = 55;            // B's outer far ring at u = .5: the jump
 const chord = (o = '') => evJson(`JSON.stringify(__cmwLandChordPx(${o}))`, LIM);
 // the carried refinement's record (__cmwLandRf: {passes, pending, trace, grids}), null without the hook; reset: a new trace
 const rfOf = (reset = false) => evJson(`JSON.stringify(window.__cmwLandRf ? __cmwLandRf(${reset}) : null)`);
-// (a still frame's refinement lands a frame or two after the still wait, 350 ms: its levels are read back fenced)
-const RF_WAIT = 30000;
+// (a still frame's refinement lands a frame or two after the still wait, 350 ms: its levels are read back fenced. A
+// frame's first refinement over every grid, paced by the renderer, takes 28 to 31 s on lavapipe on 4 cores (#2691), and a
+// carry whose places have no period draws its inner far ring twice (drawFarRings), so the wait is 60 s, as the suite's
+// other waits for that kind of work)
+const RF_WAIT = 60000;
 const RF_SHARE = 0.05;                 // (vi): the share of the unrefined frame's off triangles a refined frame may keep
 const ORBIT_PX = 48, ORBIT_STEPS = 8;  // (x): a left drag across the pane, in moves
 const frames = () => ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
