@@ -143,9 +143,9 @@
   // largest scale, so the pieces stay within REPT_PIECE_PX at every scale of it) and the pane's size and place to a
   // pane: the box is the view at the half octave's smallest scale about that place, widened by a pane on each side, so
   // a pan refines again only once it crosses a pane
-  function outlineRes(map, r, pane, slot = pane === paneR ? 'R' : 'L') {
-    // (one refined outline per pane, so the two panes do not take each other's; given back when the map leaves the
-    // Repeat, or the Repeat is refused)
+  function outlineRes(map, r, pane, slot = 'L') {
+    // (one refined outline per slot, X's pane's (L) and the floor's (F), so the two do not take each other's; given back
+    // when the map leaves the Repeat, or the Repeat is refused)
     const had = r.rept && r.rept[slot], inRep = repeatIn(map), refused = inRep && repeatRefused(map);
     if (!inRep || refused) {
       if (had) { GLR.destroy(had.res); r.rept[slot] = null; }
@@ -385,7 +385,7 @@
   // a camera still turning after its drag is let go (its momentum) moves too: its frames would otherwise be drawn as rest frames,
   // each at a new distance, and All sheets at the Max mesh would rebuild their refinement in every one
   function camSpin() {
-    try { for (const c of [cam, camL, camS]) if (c && (Math.abs(c.vyaw) > 1e-4 || Math.abs(c.vpitch) > 1e-4)) return true; } catch (e) { /* (before the cameras exist) */ }
+    try { for (const c of [cam, camL, camS]) if (c && (Math.abs(c.vyaw) > SPIN_END || Math.abs(c.vpitch) > SPIN_END)) return true; } catch (e) { /* (before the cameras exist) */ }
     return false;
   }
   // An inverse program that landed is warmed (GLR.warmInverse: a one-pixel draw with a real pass's state builds its
@@ -502,7 +502,8 @@
   // pathOf's: {path: 'inverse' | 'forward', reason, m, plan, prep, inv}. singAt(): the key's points for a plan whose
   // ops' poles are not the homotopy's, a NEWT op (none for keySing to pull back) or an op marked glideKey (Joukowski's
   // exact chain, whose poles are its Cayley map's): the glide's, as the carried mesh keys its sheets (svSheetKeyAt), so
-  // both draw the same point in front
+  // both draw the same point in front. end (t = 1): step k at the end of its homotopy's own form (Inverse.homOps' end),
+  // the ops of the glide's frames, so their program
   // (its plans, preparations and keySing in invHoms, apart from invPrep's: a glide makes a plan for each u, which in
   // invPreps would push out the parked planes' preparations and run under invPrep's per-frame budget)
   const invHoms = new Map(), invHomNewt = new Map();
@@ -580,17 +581,17 @@
     invHomPers.set(ck, per);
     return per;
   }
-  function invHomPath(s, a, k, t, singAt) {
+  function invHomPath(s, a, k, t, singAt, end) {
     const F = (reason) => ({ path: 'forward', reason });
     if (!GLR.ok || !GLR.drawInverse || !GLChain.buildInverse) return F('no inverse renderer');
     // (a NEWT op's seeds sit about the shape's anchor: its plan is the shape's, the other plans are shared; whether the
     // step has a NEWT op at t is remembered, as finding out decomposes the step)
     const base = invHomBase(a, k), skel = invHomSkeleton(a, k);
     if (!base.steps || !skel) return F(base.reason || 'no chain to plan');
-    const bk = `${a}|${k}|${t}|${chainSig[nSteps()]}`;
+    const bk = `${a}|${k}|${t}${end ? '|end' : ''}|${chainSig[nSteps()]}`;
     let hk = null, byShape = invHomNewt.get(bk);
     if (byShape === undefined) {
-      try { hk = Inverse.homOps(skel[k - 1], t); } catch (e) { hk = null; }
+      try { hk = Inverse.homOps(skel[k - 1], t, { end }); } catch (e) { hk = null; }
       byShape = !!(hk && hk.ok && hk.ops.some((o) => o.kind === 'NEWT'));
       if (invHomNewt.size >= 4096) invHomNewt.clear();
       invHomNewt.set(bk, byShape);
@@ -600,7 +601,7 @@
     if (!h) {
       const bs = skel, bh = bs.slice();
       // (ops of its own for each plan: the anchor is set on them)
-      if (!hk) try { hk = Inverse.homOps(bs[k - 1], t); } catch (e) { hk = null; }
+      if (!hk) try { hk = Inverse.homOps(bs[k - 1], t, { end }); } catch (e) { hk = null; }
       let anchor = null;
       if (byShape && hk) try { anchor = Inverse.shapeAnchor(Inverse.planChain(base.steps, bs, a, k - 1), s, clipWin); } catch (e) { anchor = null; }
       if (anchor) for (const o of hk.ops) if (o.kind === 'NEWT') o.p.anchor = anchor;
@@ -888,7 +889,7 @@
     compileBusy[role] = on;
     updateLeds();
   }
-  const gpuWait = new Map();   // screen pane (paneL, paneR) -> when its frames began waiting for programs
+  const gpuWait = new Map();   // screen pane (paneL) -> when its frames began waiting for programs
   // (quiet: the status is recorded and no note is drawn or timed: a frame that is the colour layer alone, the steps view's bare glide)
   function glStatusNote(pane, quiet) {
     const st = GLR.frameStatus ? GLR.frameStatus() : null;

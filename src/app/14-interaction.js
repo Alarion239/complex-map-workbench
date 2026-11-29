@@ -391,7 +391,7 @@
     if (!lFlat()) {
       const c = camOf('L');
       if (c && stackOn()) stackMarkOff();
-      if (c) { c.vyaw = 0; c.vpitch = 0; drag = { mode: (panBtn || e.shiftKey) && !stackOn() ? 'pan3' : 'orbit', cam: c, side: 'L', x, y, lx: x, ly: y, yaw: c.yaw, pitch: c.pitch, tx: c.tx, ty: c.ty }; }
+      if (c) { c.vyaw = 0; c.vpitch = 0; drag = { mode: (panBtn || e.shiftKey) && !stackOn() ? 'pan3' : 'orbit', cam: c, side: 'L', x, y, lx: x, ly: y, lt: e.timeStamp, yaw: c.yaw, pitch: c.pitch, tx: c.tx, ty: c.ty }; }
       // (the Landscape's sheets: a click or a held press of the Pick tool picks on them, 19-land-pick.js)
       if (drag && drag.mode === 'orbit') landPickArm(drag, pane, x, y, ptrTouch);
       setCursor(pane, side);
@@ -560,7 +560,7 @@
   const rimPhi = new Map();      // shape id -> the angle of its rim handle about the cap centre (panels.md 9.4)
   // the camera of a globe pane as the last frame drew it: {pane, c, MVP, eye, R (silhouette radius, CSS px)}
   function globeCam(side) {
-    const pane = side === 'L' ? paneL : paneR, c = camOf(side);
+    const pane = side === 'L' ? paneL : null, c = camOf(side);
     if (!pane || !c || !GLR.camera || !(pane.w > 0 && pane.h > 0)) return null;
     const pc = GLR.camera(c, pane.w, pane.h), D = Math.hypot(...pc.eye);
     const R = D > 1 ? Math.tan(Math.asin(1 / D)) / Math.tan((c.fov || 28 * DEG) / 2) * pane.h / 2 : pane.h / 2;
@@ -741,7 +741,7 @@
     const list = planeShapes(), ov = side;
     altHeld = !!e.altKey; gSnapMark = null;
     gTurnPress[side] = false;
-    const turn = () => { gTurnPress[side] = true; c.vyaw = 0; c.vpitch = 0; drag = { mode: e.button === 2 || e.shiftKey ? 'pan3' : 'orbit', cam: c, side, x, y, lx: x, ly: y, yaw: c.yaw, pitch: c.pitch, tx: c.tx, ty: c.ty }; };
+    const turn = () => { gTurnPress[side] = true; c.vyaw = 0; c.vpitch = 0; drag = { mode: e.button === 2 || e.shiftKey ? 'pan3' : 'orbit', cam: c, side, x, y, lx: x, ly: y, lt: e.timeStamp, yaw: c.yaw, pitch: c.pitch, tx: c.tx, ty: c.ty }; };
     // the middle button, Space held or the right button turn (or pan) the globe in every tool (panels.md 9.5)
     const g = pickGlobe(pane, c, x, y);
     if (!gc || !g || e.button === 1 || e.button === 2 || spaceHeld || (e.shiftKey && e.altKey) || edgeTouch(pane, x, y)) { turn(); return; }
@@ -1059,7 +1059,7 @@
     }
     if (!s || kindType(s) === 'point') return null;
     const ink = shapeInk(s), area = kindType(s) === 'area';
-    const t = Object.assign({}, s, { color: GLR.hexRGB(area ? ink.c0 : ink.edge), edge: GLR.hexRGB(ink.edge), alpha: area ? 0.35 : 1, width: 1.5 * (side === 'L' ? paneL : paneR).dpr });
+    const t = Object.assign({}, s, { color: GLR.hexRGB(area ? ink.c0 : ink.edge), edge: GLR.hexRGB(ink.edge), alpha: area ? 0.35 : 1, width: 1.5 * paneL.dpr });
     return { map: IDENT, targets: [t], halo: GLR.hexRGB(TH.halo) };
   }
   // (while a point of X is dragged, the readout reads the point, not the place it was pressed at; in
@@ -1086,8 +1086,11 @@
         const dyaw = -(x - drag.lx) * 0.35 * DEG, dpitch = (y - drag.ly) * 0.35 * DEG;
         c.yaw += dyaw;
         c.pitch = Math.max(pitchMin(c), Math.min(88 * DEG, c.pitch + dpitch));
-        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { c.vyaw = dyaw * 0.6; c.vpitch = dpitch * 0.6; }
-        drag.lx = x; drag.ly = y;
+        // (the release speed is the last move's turn per 1/60 s: the turn of a move, scaled from the time it took to a step, so a finger's speed
+        // gives the same spin at 30, 60 and 120 moves a second; a time outside SPIN_MOVE_MS, or none, is clamped, and a move with no time of its own is one step)
+        const dtMove = drag.lt != null && e.timeStamp > drag.lt ? Math.max(SPIN_MOVE_MS[0], Math.min(SPIN_MOVE_MS[1], e.timeStamp - drag.lt)) : SPIN_STEP_MS;
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { c.vyaw = dyaw * 0.6 * (SPIN_STEP_MS / dtMove); c.vpitch = dpitch * 0.6 * (SPIN_STEP_MS / dtMove); }
+        drag.lx = x; drag.ly = y; drag.lt = e.timeStamp;
         requestRender(drag.side === 'L' ? 'L' : 'R');
         return;
       }

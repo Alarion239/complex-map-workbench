@@ -426,7 +426,7 @@
     display: () => (document.documentElement.classList.contains('ph') ? document.querySelector('#regionsBox') : document.querySelector('.pat-pop') || document.querySelector('#leftFoot .pat-btn')),
     // (on a phone the chain, its Add tile and F are rows of the chain sheet; while it is closed, its "N steps ▾"
     // button in the chain bar, which opens it)
-    chain: '.pipe-wrap', panes: '#panes', paneL: '#paneL', paneR: '#paneR',
+    chain: '.pipe-wrap', panes: '#panes', paneL: '#paneL',
     // (F's formula, guarantees and domain show in the Inspector with the F tile selected, which the app's api.anchor
     // does for these names)
     composite: '#propsPanel .insp-F .iform', guarantees: '#propsPanel .insp-F .iglist',

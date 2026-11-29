@@ -247,7 +247,7 @@ const Phone = (() => {
     for (const side of ['L', 'R']) if (keep[side]) grow(side);
     on = false;
     rootEl.classList.remove('ph', 'ph-land', 'ph-split', 'ph-full', 'ph-toast-on', 'ph-ctx-on', 'ph-ctx-tall');
-    $('panes').classList.remove('ph-big-L', 'ph-big-R', 'ph-one');
+    $('panes').classList.remove('ph-big-R', 'ph-one');
     unparkAll();
     A.showPanels(false);
     A.resize();
@@ -259,7 +259,6 @@ const Phone = (() => {
   function syncPanes() {
     const p = $('panes'), mg = merged();
     const b = mg || big;
-    p.classList.toggle('ph-big-L', b === 'L');
     p.classList.toggle('ph-big-R', b === 'R');
     p.classList.toggle('ph-one', !!mg);
     const split = twoUp();

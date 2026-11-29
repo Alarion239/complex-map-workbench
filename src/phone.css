@@ -48,13 +48,12 @@ html:not(.ph) .ph-only { display: none !important; }
 :root.ph .panel.left > :not(#secDraw) { display: none !important; }
 :root.ph .panel.right { display: none !important; }
 :root.ph .stage { display: flex; flex-direction: column; height: 100%; min-height: 0; gap: 0; order: 0; }
-:root.ph .panes, :root.ph .panes.solo-L, :root.ph .panes.solo-R { position: relative; display: block; flex: 1 1 auto; min-height: 0; gap: 0; }
+:root.ph .panes { position: relative; display: block; flex: 1 1 auto; min-height: 0; gap: 0; }
 :root.ph .gutter { display: none !important; }
 :root.ph .panes > .pane { position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; height: auto; width: auto; border: 0; border-radius: 0; }
 /* Both: X above Y, each half the stage (a sheet's side-by-side layout and a merged view take over while they last) */
 :root.ph:not(.ph-land):not(.ph-split) .panes.ph-both:not(.ph-one) > #paneL { inset: 0 0 50% 0; width: auto; height: auto; border-bottom: 1px solid var(--line-strong); }
-:root.ph:not(.ph-land):not(.ph-split) .panes.ph-both:not(.ph-one) > #paneR { inset: 50% 0 0 0; width: auto; height: auto; }
-:root.ph .panes.ph-one.ph-big-L > #paneR, :root.ph .panes.ph-one.ph-big-R > #paneL { display: none !important; }
+:root.ph .panes.ph-one.ph-big-R > #paneL { display: none !important; }
 /* the inset: the other plane, live, bottom-left; a tap swaps */
 :root.ph .panes > .pane.ph-inset {
   inset: auto auto calc(10px + var(--ph-lift)) calc(var(--ruler) + 10px); width: 116px; height: 116px; z-index: 14;
@@ -84,7 +83,6 @@ html:not(.ph) .ph-only { display: none !important; }
 .ph-swap:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* with an open sheet: X | Y side by side (one resize, at the end of the sheet's opening) */
 :root.ph.ph-split .panes:not(.ph-one) > #paneL { inset: 0 50% 0 0; width: auto; height: auto; border-right: 1px solid var(--line-strong); }
-:root.ph.ph-split .panes:not(.ph-one) > #paneR { inset: 0 0 0 50%; width: auto; height: auto; }
 
 /* the pane head is not shown on a phone; "f₃ alone ×" rides on the plane under the title chip */
 :root.ph .pane-head { position: absolute; z-index: 12; top: 40px; left: calc(var(--ruler) + 8px); right: 64px; height: 32px; padding: 0; border: 0; background: none; pointer-events: none; overflow: visible; }
@@ -447,7 +445,6 @@ html:not(.ph) .ph-only { display: none !important; }
 :root.ph.ph-land .top { padding-top: 0; padding-bottom: 0; }
 :root.ph.ph-land { --ph-head: 48px; }
 :root.ph.ph-land .panes:not(.ph-one) > #paneL { inset: 0 50% 0 0; width: auto; height: auto; border-right: 1px solid var(--line-strong); }
-:root.ph.ph-land .panes:not(.ph-one) > #paneR { inset: 0 0 0 50%; width: auto; height: auto; }
 :root.ph.ph-land .pipe-wrap { height: 52px; flex-basis: 52px; }
 :root.ph.ph-land .ph-crow > button { height: 44px; min-height: 44px; }
 /* the tools are a column on the right edge, Undo at the bottom under the thumb; the planes and the chain bar leave it room */

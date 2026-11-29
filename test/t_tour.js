@@ -41,8 +41,10 @@ ok('INTEGRATION.md lists events', DOC_EVENTS.size >= 10, [...DOC_EVENTS]);
 for (const k of Object.keys(T.ANCHORS)) ok(`anchor ${k} of the default map is documented`, DOC_ANCHORS.has(k));
 for (const k of DOC_ANCHORS) ok(`documented anchor ${k} has a default`, k in T.ANCHORS);
 // the names the lead's contract asks for
-for (const k of ['examples', 'tool:disc', 'formula', 'shapes', 'chain', 'paneL', 'paneR', 'viewSwitch', 'guarantees', 'exportBtn', 'palette', 'helpBtn'])
+for (const k of ['examples', 'tool:disc', 'formula', 'shapes', 'chain', 'paneL', 'viewSwitch', 'guarantees', 'exportBtn', 'palette', 'helpBtn'])
   ok(`contract anchor ${k}`, DOC_ANCHORS.has(k) && k in T.ANCHORS);
+// (the page has X's pane alone: no anchor, in the map or the contract, names Y's)
+ok('no anchor names Y\'s pane', !('paneR' in T.ANCHORS) && !DOC_ANCHORS.has('paneR'), { map: 'paneR' in T.ANCHORS, doc: DOC_ANCHORS.has('paneR') });
 for (const m of ['anchor(name)', 'has(feature)', 'snapshot()', 'restore(snap', 'loadScene(spec)', 'sandbox(on)', 'setView(main)', 'setSurface(pane, surf)', 'setTool(id)', 'setLook(look)', 'busy()', 'hasWork()', 'on(event, fn)', 'tex(src)', 'storageKey(k)'])
   ok(`INTEGRATION.md documents api.${m}`, DOC.includes(m));
 for (const m of ['Tour.init', 'Tour.start', 'Tour.suggest', 'Tour.isSeen', 'Tour.openHelpMenu', 'Tour.auto']) ok(`INTEGRATION.md documents ${m}`, DOC.includes(m));
@@ -54,7 +56,7 @@ const CH = T.CHAPTERS;
 // the anchors that are themselves the control a Try it needs: a tool, a toggle, the bracket, the palette's key,
 // the plane that is hovered, held or right-clicked
 // (also the planes together, where an orbit or the harp's laps happen, and the formula section with its field and Add)
-const CONTROL_ANCHORS = new Set(['tool:disc', 'tool:circle3', 'palette', 'paneL', 'paneR', 'panes', 'formula']);
+const CONTROL_ANCHORS = new Set(['tool:disc', 'tool:circle3', 'palette', 'paneL', 'panes', 'formula']);
 const steps = CH.flatMap((c) => c.steps.map((s) => Object.assign({ ch: c.id }, s)));
 // (an eighth chapter, Editing the chain: the cards, the Inspector, zeros and poles, the planes' menu, shared numbers)
 // (standards-ok: rows reworded or retired with the classic content: the chapter order and counts name the steps view's chapters, the
