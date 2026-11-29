@@ -26,8 +26,8 @@ const DT_MS = [8.33, 16.67, 33.33];   // ms: the moves' spacings of the three fi
 const mouse = (type, x, y, o = {}) => send('Input.dispatchMouseEvent', Object.assign({ type, x, y, button: 'none', pointerType: 'mouse' }, o));
 const frames = () => ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
 const yaw = async () => (await ev(`__cmwCam('L')`)).yaw;
-// (the mean time of an idle frame, over 10: read, not checked)
-const frameMs = () => ev('new Promise((r) => { let n = 0, t0 = 0; const f = (t) => { if (n++ === 0) t0 = t; if (n > 10) r((t - t0) / 10); else requestAnimationFrame(f); }; requestAnimationFrame(f); })');
+// (the mean time of an idle frame, over 3: read, not checked; few, so that frames of seconds finish within the kit's wait)
+const frameMs = () => ev('new Promise((r) => { let n = 0, t0 = 0; const f = (t) => { if (n++ === 0) t0 = t; if (n > 3) r((t - t0) / 3); else requestAnimationFrame(f); }; requestAnimationFrame(f); })');
 // the frames SLOW_MS longer (or, 0, as they are): a frame callback that takes that long
 const busy = (ms) => ev(`(() => { window.__busyMs = ${ms}; if (!window.__busyLoop) { window.__busyLoop = () => { const t = performance.now(); while (performance.now() - t < window.__busyMs); requestAnimationFrame(window.__busyLoop); }; requestAnimationFrame(window.__busyLoop); } return 1; })()`);
 const pane = () => ev(`(() => { const o = document.getElementById('overlayL').getBoundingClientRect(); return [o.left, o.top, o.width, o.height]; })()`);
