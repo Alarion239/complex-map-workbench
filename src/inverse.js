@@ -1963,13 +1963,11 @@ const Inverse = (() => {
   // or the step's own homotopy, a polynomial in u, which newtOps inverts by every root (NEWT with deg)
   const polyHom = (b) => !!(b && !b.error && b.props && isNewtPoly(b.props)) && !(b.nat && b.nat.kind === 'chain' && b.rec);
   function homOps(b, t, opts = {}) {
-    const { end, ...chain } = /** @type {any} */ (opts);
     if (!b || b.error || !b.def) return { ok: false, reason: 'no step' };
     if (!(t > 0)) return { ok: true, ops: [] };
-    if (end) t = Math.min(t, 1);
-    else if (t >= 1) {
+    if (t >= 1 && !opts.end) {
       // (a polynomial step with no exact ops is inverted at t = 1 by its roots, as at t < 1: the plane at rest and the glide's frames are one picture)
-      const r = stepOps(b, chain), P = b.props;
+      const r = stepOps(b, opts), P = b.props;
       return r.ok || !(P && P.analytic && isNewtPoly(P)) ? r : newtOps(b, 1, r.reason);
     }
     const id = b.def.id, nat = b.nat || null, nd = b.natData || null;
@@ -1984,7 +1982,7 @@ const Inverse = (() => {
       const sub = b.rec.built, n = sub.length, x = t * n, j = Math.min(n - 1, Math.floor(x)), ops = [];
       const len = b.repeat ? b.repeat.block.length : 0, own = (i) => (!len ? i : i === 0 ? len - 1 : (i - 1) % len);
       const mark = (r, i) => { for (const o of r.ops) if (o.kind === 'NEWT') o.sub = own(i); return r.ops; };
-      for (let i = 0; i < j; i++) { const r = homOps(sub[i], 1, chain); if (!r.ok) return r; ops.push(...mark(r, i)); }
+      for (let i = 0; i < j; i++) { const r = homOps(sub[i], 1, { ...opts, end: false }); if (!r.ok) return r; ops.push(...mark(r, i)); }
       const r = homOps(sub[j], x - j, opts);
       if (!r.ok) return r;
       const all = ops.concat(mark(r, j));
@@ -1993,7 +1991,7 @@ const Inverse = (() => {
       // levels, the gliding copy its head (reptHead), once it has passed a copy; the ops above where the gliding copy's
       // homotopy is not the copy between affine maps)
       const whole = b.__homOps ? b.__homOps() : null;
-      const asRept = chain.rept === true || !!(whole && whole.ok && whole.ops.length === 1 && whole.ops[0].kind === 'REPT');
+      const asRept = opts.rept === true || !!(whole && whole.ok && whole.ops.length === 1 && whole.ops[0].kind === 'REPT');
       const rf = b.repeat && asRept ? reptForm(b) : null;
       if (rf && j >= 1) {
         const head = r.ops.length ? reptHead(rf.P, rf.Q, r.ops) : null, levels = j + (head ? 1 : 0);
@@ -2001,7 +1999,7 @@ const Inverse = (() => {
       }
       return { ok: true, ops: all };
     }
-    const own = stepOps(b, chain);
+    const own = stepOps(b, opts);
     if (!own.ok) return newtOps(b, t, own.reason);
     const one = own.ops.length === 1 ? own.ops[0] : null;
     // the Möbius one-parameter group (CX.mobPath), the affine and Möbius steps' path

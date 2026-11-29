@@ -1187,19 +1187,6 @@
     const p = h.paths[i];
     return { map: p.m, plan: p.plan, prep: p.prep, inv: p.inv, viewKind: 'flat', look: svCarryLook(1, h.list[i], u == null ? null : { a: a ?? b - 1, b, u }, svT()), carry: { cauchy: svCauchyCarry() }, staged: shapeStage(h.list[i]) > 0, start };
   };
-  // At rest on plane a that is not coloured (svCarryExact) while the programs of its own frame link (h: its own paths,
-  // svInvPaths at rest; Inside regions, the mask's fills too: the tiling's inverse program at opacity 1): the paths of
-  // the glide into a at its end (svInvPaths' end), drawn with the program the glide's frames linked, when it is linked
-  // (never begun here); else null. So a plane a glide lands on keeps the glide's last picture, exact, until its own
-  // frame is, with no carried mesh between; like the glide's exact frames, it draws no mask from the regions' images.
-  // Inside regions with a region of a later plane, the plane's own frame is the whole plane's colour kept inside that
-  // mask (svCarryShapes: SV_ALL), which the end form cannot stand in for: null
-  function svRestEnd(a, h) {
-    if (svMaskOn() && h.list.includes(SV_ALL)) return null;
-    if (!h.paths.some((p, i) => svInvState(h, i, a, null) === 'pending') && !(svMaskOn() && GLR.inverseStatus(1, 'flat') === 'pending')) return null;
-    const e = svInvPaths(a, 1, 'flat', { r: null }, null, true);
-    return e && e.paths.every((p, i) => svInvState(e, i, a, null, null, false) === 'ready') ? e : null;
-  }
   // A glide frame between planes whose step the inverse pass draws, while that pass's programs still link (the colour's,
   // and the staged one of the later planes' shapes, svStagedOf and svStagedCurves, which draws their mask and strokes),
   // and once it is linked, while the pole tracks the glide's frames are drawn from are not made (svTracksMissing); or
