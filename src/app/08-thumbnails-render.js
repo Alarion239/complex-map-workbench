@@ -68,11 +68,7 @@
   // cameras: 28° telephoto. dist is the fit distance for the bounding sphere at the pane's aspect; render3D and
   // renderSphereLeft refit it every frame (refitCam), so zoom limits (0.4–4 × dist) and resets stay relative to the fit.
   const CAM3 = { yaw: -38 * DEG, pitch: 30 * DEG, dist: 1.77 / Math.sin(14 * DEG) * 1.05, tx: 0, ty: 0, tz: -0.04, fov: 28 * DEG };
-  const CAMS = { yaw: -60 * DEG, pitch: 18 * DEG, dist: 1.16 / Math.sin(14 * DEG) * 1.05, tx: 0, ty: 0, tz: 0, fov: 28 * DEG };
   const cam = Object.assign({ vyaw: 0, vpitch: 0 }, CAM3);
-  const camS = Object.assign({ vyaw: 0, vpitch: 0 }, CAMS);
-  // the pane a camera orbits in: the landscape (cam) and the z-globe (camL) in X, the w-globe (camS) in Y
-  const camSide = (c) => (c === camS ? 'R' : 'L');
   const camTweens = [];
   // a new fit distance (pane resized, box aspect or height scale changed) rescales the user's zoom with it
   // the Landscape camera's fitted distance. The block's bounding sphere fits the pane's narrower side; on a
@@ -106,12 +102,11 @@
     for (let i = camTweens.length - 1; i >= 0; i--) if (camTweens[i].c === c) camTweens.splice(i, 1);
     const to = Object.assign({}, { yaw: c.yaw, pitch: c.pitch, dist: c.dist, tx: c.tx, ty: c.ty }, target);
     c.vyaw = c.vpitch = 0;
-    const side = camSide(c);
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { Object.assign(c, to); requestRender(side); return; }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { Object.assign(c, to); requestRender('L'); return; }
     // take the short way round in yaw
     let dy = (to.yaw - c.yaw) % TAU; if (dy > Math.PI) dy -= TAU; if (dy < -Math.PI) dy += TAU;
     camTweens.push({ c, from: { yaw: c.yaw, pitch: c.pitch, dist: c.dist, tx: c.tx, ty: c.ty }, to: Object.assign(to, { yaw: c.yaw + dy }), t0: performance.now(), ms: 400 });
-    requestRender(side);
+    requestRender('L');
   }
   // A camera let go while it turns keeps turning on its momentum: vyaw and vpitch are its turn in a step of 1/60 s, and each step
   // takes 0.9 of the last one's, until both are under SPIN_END (camSpin). Time sets the steps, not the frames: a frame that covers k
@@ -142,7 +137,7 @@
       const u = Math.min(1, (performance.now() - tw.t0) / tw.ms), e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
       for (const k of ['yaw', 'pitch', 'dist', 'tx', 'ty']) tw.c[k] = tw.from[k] + (tw.to[k] - tw.from[k]) * e;
       if (u >= 1) camTweens.splice(i, 1);
-      dirty[camSide(tw.c)] = true;
+      dirty.L = true;
       again = true;
     }
     // (the landscape and the z-globe orbit in X: a frame turns the camera by the time it covers, spinStep)

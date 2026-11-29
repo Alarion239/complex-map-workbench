@@ -480,7 +480,7 @@
   }
   // Each view keeps its own plane view and cameras (merged-views.md): X → Y and Phase both show X's plane and globe,
   // so the plane view (S.srcView, and V.left at a focused stage) and the z-globe's camera are swapped on a switch; the
-  // landscape (cam) and the w-globe (camS) belong to one view each already. A view seen for the first time starts from
+  // landscape's camera (cam) belongs to one view already. A view seen for the first time starts from
   // the one it was switched from.
   const viewMem = {};
   const camKeys = (c) => ({ yaw: c.yaw, pitch: c.pitch, dist: c.dist, tx: c.tx || 0, ty: c.ty || 0, tz: c.tz || 0, fov: c.fov });

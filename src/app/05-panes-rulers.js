@@ -1342,7 +1342,7 @@
     return info;
   }
   // ---- X Sphere (S.view.L.surf 'sphere'): the left plane on the Riemann sphere, its shapes or its phase portrait ----
-  // camL orbits it like camS (the app's drag, zoom and reset act on camL / CAML); sphereView keeps it fitted.
+  // camL orbits it (the app's drag, zoom and reset act on camL / CAML); sphereView keeps it fitted.
   // It starts below the equator, looking up at the south pole: the domain's shapes usually sit near 0.
   const CAML = { yaw: -60 * DEG, pitch: -24 * DEG, dist: 1.16 / Math.sin(14 * DEG) * 1.05, tx: 0, ty: 0, tz: 0, fov: 28 * DEG };
   const camL = Object.assign({ vyaw: 0, vpitch: 0 }, CAML);
@@ -1499,7 +1499,7 @@
   // the panes' buttons: Fit, the legend chips, zoom (init: after applyLayout)
   function setupPaneButtons() {
     $('leftFit').addEventListener('click', () => {
-      if (!lFlat()) { const c = camOf('L'); if (c) tweenCam(c, camBaseOf(c)); return; }
+      if (!lFlat()) { const c = camOf(); if (c) tweenCam(c, camBaseOf(c)); return; }
       paneL.setView(leftView());
       const target = fittedView(paneL, leftStage());
       if (leftStage() > 0) leftAuto = true;
