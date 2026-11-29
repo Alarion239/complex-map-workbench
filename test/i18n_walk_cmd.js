@@ -138,7 +138,6 @@ if (!PHONE) {
   }
 } else {
   for (const k of ['edit', 'tools', 'display', 'more']) { await tryEv(`(Phone.open(${JSON.stringify(k)}), 1)`); await S('phone sheet ' + k, 800); await tryEv('(Phone.close(true), 1)'); await sleep(300); }
-  await tryEv(`(Phone.open('edit', { params: true }), 1)`); await S('phone sheet numbers', 800); await tryEv('(Phone.close(true), 1)');
 }
 const left15 = await ev(`__i18nLeft()`);
 // The deformation range's interface: the transport with a bracket (push-forward, pullback,

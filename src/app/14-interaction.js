@@ -307,8 +307,7 @@
     if (staged && !clipDefault) return;
     const first = clipDefault;
     clipDefault = false;
-    // (while X is a phone's inset, its window at its large size)
-    const b = staged ? viewBox(S.srcView) : (Phone.largeBox && Phone.largeBox()) || paneL.box();
+    const b = staged ? viewBox(S.srcView) : paneL.box();
     // rounded outward to 1e-4 of the window's own size (rounding to significant digits of the coordinates
     // collapsed deep views far from 0 to zero width)
     const q = Math.max(b.x1 - b.x0, b.y1 - b.y0) * 1e-4;

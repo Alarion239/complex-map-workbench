@@ -1248,7 +1248,6 @@
  "Show the paths t ↦ Hₜ(z)  P": "Mostra le traiettorie t ↦ Hₜ(z)  P",
  "Show the previous step alone": "Mostra solo il passo precedente",
  "Show the roots: a target at 0": "Mostra le radici: un bersaglio in 0",
- "Show {x} large": "Mostra {x} in grande",
  "Showing f{k} alone.": "Viene mostrato solo f{k}.",
  "Showing f{k} alone; › shows the next step.": "Viene mostrato solo f{k}; › mostra il passo successivo.",
  "Sine": "Seno",
@@ -2161,8 +2160,6 @@
  "role\u0004domain": "dominio",
  "role\u0004image": "immagine",
  "role\u0004landscape": "paesaggio",
- "Previous step": "Passo precedente",
- "Next step": "Passo successivo",
  "{n} step\u0004{n} steps": {
   "one": "{n} passo",
   "other": "{n} passi"
@@ -2835,7 +2832,6 @@
  "Continue the tour: {chapter}": "Continua il tour: {chapter}",
  "Continue": "Continua",
  "Continue, or close the line.": "Continua o chiudi la riga.",
- "Tip: Display changes the plane you opened it from; open it from the other plane for that plane's own options.": "Suggerimento: «Aspetto» cambia il piano da cui l'hai aperto; apri «Aspetto» dall'altro piano per le sue opzioni.",
  "Tip: Show alone pictures one step by itself in X and Y; a step's ⋯ menu has Replace with the inverse and Bypass this step.": "Suggerimento: «Mostra da solo» mostra un passo da solo in X e Y; il menu ⋯ del passo ha «Sostituisci con l'inversa» e «Escludi questo passo».",
  "Drag to turn, tap a shape to select it; two fingers turn too; ∞ is at the north pole": "Trascina per ruotare, tocca una figura per selezionarla; anche due dita ruotano; ∞ è al polo nord",
  "Tap the line $\\operatorname{Im} z=0.8$, then drag it up or down.": "Tocca la retta $\\operatorname{Im} z=0{,}8$, poi trascinala verso l'alto o verso il basso.",

@@ -65,8 +65,7 @@
     // (the preview and the LaTeX are typeset after the dialog opens, and the dialog's layout changes then)
     { name: 'export dialog', key: ['e', 4], wait: 1500, dev: 'desktop', ready: `!!document.querySelector('.modal-bg') && !document.querySelector('.modal-bg .xf-wait')?.checkVisibility() && !!document.getElementById('xfTex')?.textContent.trim()` },
     { name: 'menu more', click: 'hdrMoreBtn', dev: 'phone' },
-    ...['edit', 'tools', 'display', 'more', 'chain'].map((k) => ({ name: 'sheet ' + k, go: `(Phone.open(${JSON.stringify(k)}), 1)`, wait: 900, dev: 'phone', ready: `Phone.sheet() === ${JSON.stringify(k)}` })),
-    { name: 'sheet numbers', go: `(Phone.open('edit', { params: true }), 1)`, wait: 900, dev: 'phone', ready: `Phone.sheet() === 'edit'` },
+    ...['edit', 'tools', 'display', 'more'].map((k) => ({ name: 'sheet ' + k, go: `(Phone.open(${JSON.stringify(k)}), 1)`, wait: 900, dev: 'phone', ready: `Phone.sheet() === ${JSON.stringify(k)}` })),
     // (#2191: the Line integral popover on an open curve (the scene's line) and on a closed one (a disc added to the scene, taken out after), its two
     // row counts; on a phone, where its Copy and Close are touch targets)
     { name: 'line integral open curve', dev: 'phone', wait: 900, ready: LAYER,
@@ -129,7 +128,7 @@
     { name: 'chain of 4', run: grow, wait: 1500, ready: GROWN, after: SHRINK },
     // (the palette and the phone's sheets are also checked over a four-step chain, the longer chain they must fit)
     { name: 'palette on chain of 4', dev: 'desktop', run: async () => { await grow(); await key('k', 4); }, ready: `${GROWN} && ${LAYER}`, after: SHRINK },
-    ...['edit', 'chain'].map((k) => ({ name: 'sheet ' + k + ' on chain of 4', dev: 'phone', run: async () => { await grow(); await ev(`(Phone.open(${JSON.stringify(k)}), 1)`); },
+    ...['edit'].map((k) => ({ name: 'sheet ' + k + ' on chain of 4', dev: 'phone', run: async () => { await grow(); await ev(`(Phone.open(${JSON.stringify(k)}), 1)`); },
       ready: `${GROWN} && Phone.sheet() === ${JSON.stringify(k)}`, after: SHRINK })),
   ].map((s) => (s.click && !s.ready ? Object.assign({ ready: LAYER }, s) : s));
 
