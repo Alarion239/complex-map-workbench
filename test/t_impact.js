@@ -1,7 +1,7 @@
 // Unit checks of ci/impact.js, the tier and the jobs of the Gate a change can affect (ci/README.md, CI tiers): each
 // tier, the same-build short-circuit, the label/event override, and the fallback for a path the map does not know.
 //   node test/t_impact.js
-const { select, rowOf, globRe, MAP, AREAS, CHIP, GLSL_JOBS, GLSL_CORE_JOBS } = require('../ci/impact.js');
+const { select, rowOf, globRe, MAP, AREAS, CHIP, GL_UNIFORM, GLSL_JOBS, GLSL_CORE_JOBS } = require('../ci/impact.js');
 const { SHARDS, suitesOf } = require('../ci/browser_shards.js');
 const { PAGES } = require('../ci/glsl.js');
 let n = 0, fails = 0;
@@ -208,6 +208,34 @@ ok('T3: a new src/ file no row knows', select(['src/new.js']).tier === 'T3' && s
   const g = select(['src/gl/02-glsl-inverse.js']);
   ok('a part: src/gl/02-glsl-inverse.js -> T2, the inverse GLSL page (src/gl is its input)', g.tier === 'T2' && g.glsl.length && g.glsl.every((j) => j.page === 'inverse') && g.perf, g.glsl);
   ok('a part: src/app/03-exact-images.js -> T2', select(['src/app/03-exact-images.js']).tier === 'T2');
+  // (the GL's uniforms: a line of a src/gl/ part that declares, numbers or sets one runs the suites that read the programs'
+  // sources, GLR._src: gl_uniform_units checks every program's samplers against the texture units' table, in misc-3, which
+  // neither T2 nor the views area names)
+  const shardsOf = (f) => SHARDS.filter((s) => suitesOf(s.id).some((e) => e.split('#')[0] === f)).map((s) => s.id);
+  const want = [...new Set(['gl_uniform_units_cmd.js', 'glchain_slot_cap_cmd.js'].flatMap(shardsOf))], missing = (p) => want.filter((id) => !p.browser.includes(id));
+  ok('the glsrc area holds the shards of the suites that read the programs\' sources (misc-3 among them)', want.includes('misc-3') && want.every((id) => (AREAS.glsrc || []).includes(id)), { want, glsrc: AREAS.glsrc });
+  const LINES = {
+    'src/gl/04-programs-resources.js': '  const SAMPLER_UNITS = { uLut: 0, uW: 1, uCW: 4 };',
+    'src/gl/03-glsl-3d.js': 'uniform int uN; uniform highp sampler2D uCW;',
+    'src/gl/01-state-glsl-2d.js': 'uniform highp sampler2D uW; uniform int uCW; uniform int uCStride;',
+    'src/gl/06-draws-3d.js': "    u1i(P, 'uGap', gap); u4f(P, 'uBox', 0, 0, 1, 1);",
+    'src/gl/07-inverse-api.js': "    _src: { logK, DEFS, SAMPLER_UNITS, program: (name) => program(name) },",
+  };
+  for (const [f, l] of Object.entries(LINES)) {
+    const p = select([f], { linesOf: () => ['x', l] });
+    ok(`T2: ${f}, a line that declares, numbers or sets a uniform -> the glsrc shards too`, !missing(p).length, p.browser);
+  }
+  for (const f of Object.keys(LINES)) {
+    const q = select([f], { linesOf: () => ['  const w = Math.max(1, n - 1); // the uniforms of a grid'] });
+    ok(`T2: ${f}, a line that names no uniform -> not the glsrc area's own shards`, !q.browser.includes('misc-3'), q.browser);
+  }
+  // (the GL's own setters, called directly: gl.uniform1i(, gl.uniform4fv(, gl.uniformMatrix4fv()
+  for (const l of ['      gl.uniform1i(P.loc.uPal, 14);', '    gl.uniform4fv(loc.uK, K);', '  gl.uniformMatrix4fv(P.loc.uMVP, false, M);', '  gl.uniform1ui(loc.uN, n);']) {
+    const p = select(['src/gl/04-programs-resources.js'], { linesOf: () => [l] });
+    ok(`T2: 04-programs-resources.js, the GL's setter "${l.trim()}" -> the glsrc shards too`, !missing(p).length, p.browser);
+  }
+  ok('T2: a src/gl/ part without its diff -> the glsrc shards too (fail safe)', !missing(select(['src/gl/04-programs-resources.js'])).length);
+  ok('GL_UNIFORM: not a word that only contains uniform (uniforms, uniformly) or a call that only ends like a setter (menu1i()', !['the uniforms', 'uniformly spaced', 'menu1i(P, 1)'].some((l) => GL_UNIFORM && GL_UNIFORM.test(l)));
   ok('tools/join_src.js (tsc only) -> T0', select(['tools/join_src.js']).tier === 'T0');
   ok('tools/inspect.js and its page script (the visual inspection, by hand: #470) -> T0', ['tools/inspect.js', 'test/lib/inspect_page.js'].every((f) => select([f]).tier === 'T0'));
   ok('the layout library and its matrix (#470) -> the layout shards', ['test/lib/layout.js', 'test/lib/layout_matrix.js'].every((f) => { const p = select([f]); return p.tier === 'T1' && p.browser.includes('layout-1') && p.browser.includes('layout-2'); }));
