@@ -7,8 +7,10 @@
   // (dbg.noAlone: not, for the frame without it). That pass draws the inner ring's base cells alone (drawPatch(p,
   // true)), the cells that lie beside the box: a still frame's refined cells cost it most of a frame again (on
   // lavapipe), and the outer ring's cells show in none of steps_land_chord's rows (xvii), (xviii) and (xx); the first
-  // pass draws the refined cells where the stencil is clear. A periodic carry's rings carry coarse copies of the box's
-  // points, which the stencil keeps behind it
+  // pass draws the refined cells where the stencil is clear. So the outer ring's points that lie in front of the box,
+  // a tall wall or a pole's past four times the box's half size, stay hidden behind it, and where the inner ring shows
+  // in front of the box it shows its base chords, not refined ones (#2698: a cheaper pass that could draw both). A
+  // periodic carry's rings carry coarse copies of the box's points, which the stencil keeps behind it
   function drawFarRings(P, st, farPatches, drawPatch, dbg) {
     gl.stencilMask(0xff); gl.stencilFunc(dbg.farDepth ? gl.ALWAYS : gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
     for (const p of farPatches) drawPatch(p);
