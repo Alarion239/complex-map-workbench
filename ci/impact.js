@@ -71,6 +71,7 @@ const MAP = [
   ['src/app/19-steps-gate.js', ui('views', 'desktop', 'phone', 'layout')],                          // the Play gate, a part of the steps view
   ['src/app/19-steps-poles.js', ui('views', 'desktop', 'phone', 'layout')],                         // the glide's pole tracks, a part of the steps view
   ['src/app/19-steps-view.js', ui('views', 'desktop', 'phone', 'layout')],                         // the steps view (#366 prototype)
+  ['src/app/19-thread-edit.js', ui('views', 'desktop', 'phone', 'layout')],                        // chain editing on the thread, a part of the steps view
   ['src/app/19-steps-ahead.js', { core: true, areas: ['views'] }],                              // the steps view's render-ahead frames (#1339; its suite is in the exact shard)
   ['src/app/19-floor-pick.js', ui('views', 'desktop', 'phone')],                                   // the steps view's floor picker, the Pick tool (#1982)
   ['src/app/19-readout.js', ui('views', 'desktop', 'phone')],                                      // a stage disc's readout card in the Inspector (#1983)
@@ -102,7 +103,7 @@ const MAP = [
   ['src/app/17-tour.js', ui('tour')],
   // the WebGL renderer (src/gl/: gl.js in parts): T2, and the views shards where it draws the 3D scenes
   ['src/gl/{01-state-glsl-2d,02-glsl-inverse,04-programs-resources,05-frames-2d-draws,07-inverse-api}.js', { core: true }],
-  ['src/gl/{03-glsl-3d,06-draws-3d,06-carry-walls,06-land-carry-hooks}.js', { core: true, areas: ['views'] }],  // the Landscape, the sphere; its carried surface's far ring
+  ['src/gl/{03-glsl-3d,03-carry-refine,06-draws-3d,06-carry-refine,06-carry-walls,06-land-carry-hooks,06-land-gap-hooks}.js', { core: true, areas: ['views'] }],   // the Landscape, the sphere; the carried surface's refinement and far ring (and its test hooks)
   ['src/view.js', full('the planes\' view transform, under every area')],
   ['build.py', full('the build itself')],
   ['tools/src_parts.py', full('how build.py joins the split files')],

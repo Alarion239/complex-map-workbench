@@ -1,5 +1,5 @@
-// The carried Landscape's normals pass read back for tests: its jump bits on the last carried frame, and on a grid built for a test.
-// TEST-HOOK (dropped from the published page by build.py)
+  // ---------------- the carried normals pass read back, test hooks (a part of the Landscape's draw, 06-draws-3d.js) ----------------
+  // TEST-HOOK (dropped from the published page by build.py)
   // GLR.landCarryBits(poles, far): the last carried frame's normals pass, per grid as landKeptTris names them: {n, P: the places it
   // read (tex1's x, y: float32; NaN where not finite), bits: the jump bits it set (its tfOut.w is the occlusion, 0 to 1, + 2 x the
   // bits)} for the box and the first poles pole patches and far far rings, or null before a carried frame
@@ -43,4 +43,4 @@
     // (uPatch: no occlusion, so tfOut.w is 1 + 2 x the bits)
     return r && Array.from({ length: n * n }, (_, v) => Math.floor(r[4 * v + 3] / 2));
   }
-// TEST-HOOK
+  // TEST-HOOK

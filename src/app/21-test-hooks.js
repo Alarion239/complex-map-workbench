@@ -608,22 +608,29 @@
   // grid's point at that place) are each projected onto the pane (landWorldPx, the frame's floor camera). A triangle's
   // error is the largest distance between the two, in css px; placement and height, its parts: the exact point against
   // the chord's place at the exact height, and against the exact place at the chord's height. o {tol: px (3), where:
-  // (x, y) -> boolean on the centroid's point of plane s, the triangles counted (all by default)}. Per grid name
+  // (x, y) -> boolean on the centroid's point of plane s, the triangles counted (all by default); refined: a cell the frame
+  // drew refined (c.rf, carryRefine's levels as drawn) is read by its sub-triangles, 2^Lx x 2^Ly sub-cells of two, each
+  // corner the exact point at its grid place (the draw's snapV moves a side's vertices onto the coarser of its two cells'
+  // grids, which only drops points: not modelled), left out as the draw leaves one out (a corner not finite, an edge over
+  // c.lim, heights over the step), and its error the largest of theirs (true by default; tris counts the base
+  // triangles either way)}. Per grid name
   // ({box, pole k, far k}): {tris: the triangles counted, off: those over tol, worst: the largest error (px), at: its
-  // centroid's image and point [w.re, w.im, z.re, z.im], place and height: the off triangles whose placement or height
+  // centroid's image and point [w.re, w.im, z.re, z.im], atL: its cell's levels as drawn (Lx + 8 Ly, 0 unrefined), offL:
+  // the off triangles by their cell's levels {base: unrefined, ref: refined below the cap, cap: at it, 4 both ways}, place
+  // and height: the off triangles whose placement or height
   // part is over tol, inDisc: a far ring's kept triangles whose centroid lies in a pole patch's disc, which that patch
   // covers (not counted); geo: the cells off by more than tol on the screen from the exact surface, in the frame's world
-  // space at each point's depth (landGeo), both ways: a kept triangle's chord and the exact surface over it, and a triangle
-  // the height step left out (stepped: their count), the exact surface over it against the grid's kept triangles;
-  // geoWorst, geoAt: its centroid's [w.re, w.im, z.re, z.im]; geoCut: the left-out triangles a jump of the height explains
-  // (landCutCell), counted apart from geo, their reading being the slit's width}, or null with no
-  // carried frame. A kept triangle's geo is read when the samples above are over tol apart in 3D (the chord's point and the
-  // exact one, at the larger of their points' stretches), the nearest point of the surface being no farther than the one of
-  // the same z; between the samples the chord is taken to follow the surface. A chord across a wall narrower than its cell
-  // is parametrically far from the points of the same z, and geometrically close to the surface it draws. A left-out
-  // triangle is measured against its own grid's kept triangles only: where another grid draws its surface (the inner
-  // ring's overlap with the box, a pole patch's disc), it reads high
-  window.__cmwLandChordPx = ({ tol = 3, where = null } = {}) => {
+  // space at each point's depth (landGeo), both ways: each triangle the cell draws (its sub-triangles when refined) against
+  // the exact surface over it, and a triangle the height step left out (stepped: their count), the exact surface over it
+  // against the grid's drawn triangles; geoWorst, geoAt: its centroid's [w.re, w.im, z.re, z.im]; geoCut: the left-out
+  // triangles a jump of the height explains (landCutCell), counted apart from geo, their reading being the slit's width},
+  // or null with no carried frame. A drawn triangle's geo is read when the samples above are over tol apart in 3D (the
+  // chord's point and the exact one, at the larger of their points' stretches), the nearest point of the surface being no
+  // farther than the one of the same z; between the samples the chord is taken to follow the surface. A chord across a
+  // wall narrower than its cell is parametrically far from the points of the same z, and geometrically close to the
+  // surface it draws. A left-out triangle is measured against its own grid's drawn triangles only: where another grid
+  // draws its surface (the inner ring's overlap with the box, a pole patch's disc), it reads high
+  window.__cmwLandChordPx = ({ tol = 3, where = null, refined = true } = {}) => {
     const c = render3D.carried, f = render3D.floor;
     if (!c || !c.map || c.sheets || !f) return null;
     const F = cpuMap(c.map), h = cpuMap(c.hmap), info = f.info, b = c.box;
@@ -633,45 +640,100 @@
     const px = (x, y, ht) => landWorldPx(f, x, y, ht), d = (p, q) => (p && q ? Math.hypot(p[0] - q[0], p[1] - q[1]) : 0);
     const out = {};
     const SAMPLES = [[1 / 3, 1 / 3, 1 / 3], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]];
+    // (a chord's error at the samples: its corners {ij: grid place, x, y: their images, h: their heights}; [e, its
+    // placement part, its height part, the first sample's image])
+    const errOf = (place, cor) => {
+      let e = 0, ep = 0, eh = 0, atW = null;
+      for (const k of SAMPLES) {
+        const z = place(...[0, 1].map((m) => k[0] * cor[0].ij[m] + k[1] * cor[1].ij[m] + k[2] * cor[2].ij[m])), zz = C(z[0], z[1]), w = F(zz), hx = hgt(zz);
+        if (!CX.isFin(w) || !Number.isFinite(hx)) continue;
+        const cx = k[0] * cor[0].x + k[1] * cor[1].x + k[2] * cor[2].x, cy = k[0] * cor[0].y + k[1] * cor[1].y + k[2] * cor[2].y;
+        const ch = k[0] * cor[0].h + k[1] * cor[1].h + k[2] * cor[2].h, q = px(w.re, w.im, hx);
+        e = Math.max(e, d(px(cx, cy, ch), q)); ep = Math.max(ep, d(px(cx, cy, hx), q)); eh = Math.max(eh, d(px(w.re, w.im, ch), q));
+        if (!atW) atW = [w.re, w.im];
+      }
+      return [e, ep, eh, atW];
+    };
+    // (a corner at grid place ij: its exact image and height, null when either is not finite)
+    const cornerAt = (place, ij) => {
+      const z = place(ij[0], ij[1]), zz = C(z[0], z[1]), w = F(zz), hx = hgt(zz);
+      return CX.isFin(w) && Number.isFinite(hx) ? { ij, x: w.re, y: w.im, h: hx } : null;
+    };
+    // (the levels of a grid's cell in the last frame, Lx + 8 Ly: 0 unrefined)
+    const rfs = (refined && c.rf) || {};
+    const levelOf = (name, n, i, j) => {
+      const g = rfs[name];
+      if (!g || g.M !== n - 1) return 0;
+      return g.lv[j * 4 * ((g.M + 3) >> 2) + i] | 0;
+    };
+    const lim = c.lim;
     const geo = landGeo(f, F, hgt), kept = {};
-    const row = (name) => out[name] || (out[name] = { tris: 0, off: 0, worst: 0, at: null, place: 0, height: 0, inDisc: 0, geo: 0, geoWorst: 0, geoAt: null, stepped: 0, geoCut: 0 });
-    // a triangle's place in plane s (k: barycentric -> its point), its centroid's, and whether it is counted
+    const row = (name) => out[name] || (out[name] = { tris: 0, off: 0, worst: 0, at: null, atL: 0, offL: { base: 0, ref: 0, cap: 0 }, place: 0, height: 0, inDisc: 0, geo: 0, geoWorst: 0, geoAt: null, stepped: 0, geoCut: 0 });
+    // (the triangles a refined cell draws, levels L, its first corner at grid place (i0, j0): its sub-cells' two triangles each,
+    // left out as the draw leaves one out: a corner not finite, an edge over lim, heights over the step)
+    const subTris = (place, L, i0, j0) => {
+      const nx = 1 << (L & 7), ny = 1 << (L >> 3), out2 = [];
+      for (let bb = 0; bb < ny; bb++) for (let a = 0; a < nx; a++) {
+        const g = (da, db) => [i0 + (a + da) / nx, j0 + (bb + db) / ny];
+        for (const tri of [[g(0, 0), g(1, 0), g(1, 1)], [g(0, 0), g(1, 1), g(0, 1)]]) {
+          const cor = tri.map((t) => cornerAt(place, t));
+          if (!cor.every(Boolean)) continue;
+          if ([0, 1, 2].some((m) => Math.hypot(cor[m].x - cor[(m + 1) % 3].x, cor[m].y - cor[(m + 1) % 3].y) > lim)) continue;
+          const hh = cor.map((q) => q.h);
+          if (Math.max(...hh) - Math.min(...hh) > step) continue;
+          out2.push(cor);
+        }
+      }
+      return out2;
+    };
+    // (a drawn triangle's geometric reading, its corners cor: the samples' 3D distance gates landGeo's chord; 0 within tol)
+    const geoOf = (place, cor, C3) => {
+      const zAt = (k) => place(...[0, 1].map((m) => k[0] * cor[0].ij[m] + k[1] * cor[1].ij[m] + k[2] * cor[2].ij[m]));
+      let e3 = 0;
+      for (const k of SAMPLES) {
+        const z = zAt(k), zz = C(z[0], z[1]), w = F(zz), hx = hgt(zz);
+        if (!CX.isFin(w) || !Number.isFinite(hx)) continue;
+        const c3 = [0, 1, 2].map((m) => k[0] * C3[0][m] + k[1] * C3[1][m] + k[2] * C3[2][m]), q3 = geo.world(w.re, w.im, hx);
+        e3 = Math.max(e3, Math.hypot(c3[0] - q3[0], c3[1] - q3[1], c3[2] - q3[2]) * Math.max(geo.scale(c3), geo.scale(q3)));
+      }
+      return e3 > tol ? geo.chord(zAt, C3) : 0;
+    };
+    const geoRow = (r, g, at) => { if (g > tol) r.geo++; if (g > r.geoWorst) { r.geoWorst = g; r.geoAt = at.map((v) => +v.toFixed(3)); } };
+    // a triangle's place in plane s (k: barycentric -> its point) and its centroid's, or null where it is not counted
     const cell = ({ name, n, place }, vs, r) => {
       const ij = vs.map((v) => [v % n, Math.floor(v / n)]), zAt = (k) => place(...[0, 1].map((m) => k[0] * ij[0][m] + k[1] * ij[1][m] + k[2] * ij[2][m]));
       const zc = zAt(SAMPLES[0]);
       if (name.startsWith('far') && inPoleDisc(c, zc[0], zc[1])) { r.inDisc++; return null; }
-      return where && !where(zc[0], zc[1]) ? null : { zAt, zc };
+      return where && !where(zc[0], zc[1]) ? null : { ij, zAt, zc };
     };
-    const geoRow = (r, g, at) => { if (g > tol) r.geo++; if (g > r.geoWorst) { r.geoWorst = g; r.geoAt = at.map((v) => +v.toFixed(3)); } };
     const visit = (gr, ...vs) => {
-      const { name, P, Hv } = gr, r = row(name);
+      const { name, n, place, P, Hv } = gr, r = row(name);
       const hs = vs.map((v) => Hv[v]);
       if (!hs.every(Number.isFinite)) return;
-      const corners = vs.map((v, m) => geo.world(P[2 * v], P[2 * v + 1], hs[m]));
-      (kept[name] || (kept[name] = [])).push(geo.box(corners));
+      const ij = vs.map((v) => [v % n, Math.floor(v / n)]), L = levelOf(name, n, ij[0][0], ij[0][1]);
+      // (the triangles the frame drew for it: itself, or a refined cell's sub-triangles, read once with its first triangle)
+      const tris = !L ? [vs.map((v, m) => ({ ij: ij[m], x: P[2 * v], y: P[2 * v + 1], h: hs[m] }))] : vs[1] === vs[0] + 1 ? subTris(place, L, ij[0][0], ij[0][1]) : [];
+      const worlds = tris.map((t) => t.map((q) => geo.world(q.x, q.y, q.h)));
+      for (const C3 of worlds) (kept[name] || (kept[name] = [])).push(geo.box(C3));
       const wx = (P[2 * vs[0]] + P[2 * vs[1]] + P[2 * vs[2]]) / 3, wy = (P[2 * vs[0] + 1] + P[2 * vs[1] + 1] + P[2 * vs[2] + 1]) / 3;
       if (wx < b.x0 || wx > b.x1 || wy < b.y0 || wy > b.y1) return;
       const cl = cell(gr, vs, r);
       if (!cl) return;
-      const { zAt, zc } = cl;
-      let e = 0, ep = 0, eh = 0, e3 = 0, atW = null;
-      for (const k of SAMPLES) {
-        const z = zAt(k), zz = C(z[0], z[1]), w = F(zz), hx = hgt(zz);
-        if (!CX.isFin(w) || !Number.isFinite(hx)) continue;
-        const cx = k[0] * P[2 * vs[0]] + k[1] * P[2 * vs[1]] + k[2] * P[2 * vs[2]], cy = k[0] * P[2 * vs[0] + 1] + k[1] * P[2 * vs[1] + 1] + k[2] * P[2 * vs[2] + 1];
-        const ch = k[0] * hs[0] + k[1] * hs[1] + k[2] * hs[2], q = px(w.re, w.im, hx);
-        e = Math.max(e, d(px(cx, cy, ch), q)); ep = Math.max(ep, d(px(cx, cy, hx), q)); eh = Math.max(eh, d(px(w.re, w.im, ch), q));
-        const c3 = geo.world(cx, cy, ch), q3 = geo.world(w.re, w.im, hx);
-        e3 = Math.max(e3, Math.hypot(c3[0] - q3[0], c3[1] - q3[1], c3[2] - q3[2]) * Math.max(geo.scale(c3), geo.scale(q3)));
-        if (!atW) atW = [w.re, w.im];
-      }
+      let e = 0, ep = 0, eh = 0, atW = null, g = -1;
+      tris.forEach((t, m) => {
+        const [e1, ep1, eh1, at1] = errOf(place, t);
+        if (!atW || e1 > e) atW = at1;
+        e = Math.max(e, e1);
+        ep = Math.max(ep, ep1); eh = Math.max(eh, eh1);
+        g = Math.max(g, geoOf(place, t, worlds[m]));
+      });
       r.tris++;
-      if (e > tol) { r.off++; if (ep > tol) r.place++; if (eh > tol) r.height++; }
-      if (e3 > tol) geoRow(r, geo.chord(zAt, corners), [...(atW || [wx, wy]), ...zc]);
-      if (e > r.worst) { r.worst = e; r.at = [...(atW || [wx, wy]), ...zc].map((v) => +v.toFixed(3)); }
+      if (e > tol) { r.off++; r.offL[!L ? 'base' : L === 36 ? 'cap' : 'ref']++; if (ep > tol) r.place++; if (eh > tol) r.height++; }
+      if (g > 0) geoRow(r, g, [...(atW || [wx, wy]), ...cl.zc]);
+      if (e > r.worst) { r.worst = e; r.at = [...(atW || [wx, wy]), ...cl.zc].map((v) => +v.toFixed(3)); r.atL = L; }
     };
     // a triangle the height step left out: across a jump of the height (geoCut), or the exact surface over it against the
-    // grid's kept triangles
+    // grid's drawn triangles
     const stepped = (gr, ...vs) => {
       const r = row(gr.name), cl = cell(gr, vs, r);
       if (!cl) return;
@@ -686,6 +748,10 @@
     for (const r of Object.values(out)) { r.worst = +r.worst.toFixed(1); r.geoWorst = +r.geoWorst.toFixed(1); }
     return out;
   };
+  // TEST-HOOK
+
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (the test hooks go on: a block of their own, as t_publish caps a block's length)
   // __cmwLandChordPx's geometric reading, in css px, for the frame f (its floor camera; F, the carry's map; hgt, a plane
   // point's height): the frame's world space is its x, y over the box f.box at its aspect, and the height, and a distance
   // counts at the projection's largest stretch of a unit step at the point (scale: css px per world unit, its depth, the
@@ -939,6 +1005,27 @@
   // TEST-HOOK
 
   // TEST-HOOK (dropped from the published page by build.py)
+  // (the test hooks go on: a block of their own, as t_publish caps a block's length)
+  // The still carried frame's refinement (GLR.carryRfStats, carryRefine): {passes: the levels passes made since the page
+  // opened, pending: the last carried frame is still and its refinement is not all built, trace: with a reset, the
+  // passes since, each {u: the glide's place, N: its grid's points a side, polar: a patch's}, grids: the last frame's
+  // refined grids, {name: {cells: refined, maxL: the largest level along x or y, drop: the levels the budget took off every
+  // cell (rfPlan), want: the levels asked for, with their counts}}, held: the GL bytes the carried grids' refinement
+  // holds (GLR.carryRfBytes)}. reset: a new trace
+  window.__cmwLandRf = (reset = false) => {
+    const rs = GLR.carryRfStats;
+    if (reset) rs.trace = [];
+    const g = (render3D.carried && render3D.carried.rf) || {};
+    const grids = Object.fromEntries(Object.entries(g).map(([name, { lv, drop, want }]) => {
+      let cells = 0, maxL = 0;
+      for (const v of lv) if (v) { cells++; maxL = Math.max(maxL, v & 7, v >> 3); }
+      return [name, { cells, maxL, drop, want }];
+    }));
+    return { passes: rs.passes, pending: !!rs.pending, trace: rs.trace ? rs.trace.slice() : null, grids, held: GLR.carryRfBytes() };
+  };
+  // TEST-HOOK
+
+  // TEST-HOOK (dropped from the published page by build.py)
   // (the test hooks go on: a second block, as t_publish caps a block's length)
   /** @type {any} */ (window).__cmwSvRingMade = (j) => { const P = svPlanes(); let made = 0, left = 0, unbuilt = 0; for (let k = 0; k + 1 < P.length; k++) { if (j != null && k !== j) continue; for (const { key } of svGlideRingKeys(k)) { const m = svRingSizes.get(key); if (m === undefined) left++; else { made++; if (m && m.polar && !svPolarRes.has(svPolarId(m))) unbuilt++; } } } return { made, left, unbuilt, glides: Math.max(0, P.length - 1), polar: svPolarRes.size, sizes: svRingSizes.size }; };   // (__cmwSvRingMade: the ring sizes of every glide of the chain (of glide j alone, given j), made or left, and the made polar ones whose mesh is not built, at the view the frames between planes draw in; the polar meshes kept and the sizes kept)
   /** @type {any} */ (window).__cmwSvRing = (builds) => (builds ? [...gpu].reduce((n, [id, r]) => n + (id.startsWith(SV_RING.id) ? r.builds || 0 : 0), svPolarBuilds) : svRingMemo && svRingMemo.ring ? { m: svRingMemo.ring.polar ? svRingMemo.ring.id : svRingMemo.m, c: svRingMemo.ring.c.slice(), r1: svRingMemo.ring.r1, r2: svRingMemo.ring.r2 } : null); Object.defineProperty(window, '__svCarryProbe', { configurable: true, get: () => GLR.carryProbes(), set: (f) => { const was = !!(GLR.carryProbes() || {}).powOnePhase; GLR.carryProbes(f || null); Funcs.setOnePhase(!!(f && f.powOnePhase)); if (was !== !!(f && f.powOnePhase)) { dropAllGPU(); rebuild(); if (f && f.powOnePhase) chainSig = chainSig.map((x) => x + '|powOnePhase'); } requestRender('L'); } }); /** @type {any} */ (window).__svCarryProbeSettings = { base: {}, cacheOnly: { noFill: true, noKCDraw: true }, noCarry: { noCarry: true }, powOnePhase: { powOnePhase: true } };   // (__cmwSvRing: the steps view's outer ring of carried points, Everywhere (svRingFor): {m (a polar ring's: its id), c, r1, r2} or null; builds: its meshes' builds in all, the polar ones' too. the carry probes, perf's svq units: __svCarryProbe = one of the settings' flags, or null; GLR.carryProbes; powOnePhase: powa's one-phase glide for a real exponent below 0 (Funcs.setOnePhase), the chain rebuilt, a control)
@@ -1056,6 +1143,10 @@
   // the Play gate's 10 s message for a part (null: no part named), and the part it would name now
   /** @type {any} */ (window).__cmwGateStill = (part) => svGateStill(part);
   /** @type {any} */ (window).__cmwGateMissing = () => svGateMissing();
+  // the Play gate's message while it is up (svGateMessageUp: SV.gate's toast in the page), else null; and how long the gate
+  // waits before it shows it, SV_GATE_HANG_MS
+  /** @type {any} */ (window).__cmwGateToast = () => (svGateMessageUp() ? SV.gate.toast : null);
+  /** @type {any} */ (window).__cmwGateHangMs = SV_GATE_HANG_MS;
   // (x moves the thread's position and nothing else: SV.i stays, so a frame held between planes is drawn with the source view while the labels
   // read the plane's own view, V.left. To read the labels against the picture freeze a glide with clock, as steps_glide_labels does)
   /** @type {any} */ (window).__cmwSteps = (o) => { if (o && o.go != null) svGo(o.go, !!o.now); if (o && 'poleFrameMs' in o) SV.poleFrameMs = o.poleFrameMs; if (o && o.dropTracks) svDropTracks(); if (o && o.x != null) { SV.g.set(o.x); requestRender('L'); } if (o && 'bare' in o) { SV.bare = !!o.bare; requestRender('L'); } if (o && 'glideSheets' in o) { SV.glideSheets = o.glideSheets; requestRender('L'); } if (o && 'glideOrder' in o) { SV.glideSat = o.glideOrder === 'painter' ? 0 : 1; requestRender('L'); } if (o && 'glideStencil' in o) { SV.glideStencil = o.glideStencil; requestRender('L'); } if (o && 'restPaint' in o) { SV.restPaint = o.restPaint; requestRender('L'); } if (o && 'plotsKeep' in o) { SV.plotsKeep = o.plotsKeep; requestRender('L'); } if (o && 'glideSeams' in o) { SV.glideSeams = o.glideSeams; requestRender('L'); } if (o && 'landBranches' in o) { SV.landBranches = o.landBranches; requestRender('L'); } if (o && 'glideFade' in o) { SV.glideFade = o.glideFade; requestRender('L'); } if (o && 'tieBand' in o) { svTieBandSet = o.tieBand; requestRender('L'); } if (o && 'clock' in o) SV.clock = o.clock > 0 ? +o.clock : null; if (o && o.park != null) { SV.g.set(o.park); svLetGo(); } if (o && o.T != null) svSetT(o.T); if (o && o.scope) { SV.scope = o.scope; svPrestartSoon(300); svSync(); requestRender('L'); } if (o && o.surf) { SV.surf = o.surf; svPrestartSoon(300); svApply(); } if (o && 'holdJobs' in o) svJobsHoldSet(o.holdJobs); if (o && 'holdWarm' in o) svWarmHoldSet(o.holdWarm); if (o && 'warmInv' in o) svInvWarmOffSet(!o.warmInv); if (o && 'ahead' in o) svAheadTune(o.ahead); if (o && 'gate' in o) svGateOffSet(!o.gate); if (o && o.play != null) { if (o.play) svPlay(); else { svGateEnd(); svPause(true); } } if (o && 'loop' in o) svSetLoop(!!o.loop); if (o && o.order) svSetOrder(o.order); if (o && 'span' in o) SV.span = o.span && svAllOk(o.span[0], o.span[1]) ? { x0: o.span[0], x1: o.span[1] } : null; if (o && 'range' in o) { if (o.range) svSetRange(o.range[0], o.range[1], false); else svClearRange(); } return { get ready() { return svReady(null, true); }, on: SV.on, plots: { drawn: svPlotsUse.drawn, kept: svPlotsUse.kept, held: svPlotsKey !== null }, svSpeed: S.sv ? S.sv.speed : null, homRange: S.homRange ? [S.homRange.a, S.homRange.b] : null, play: !SV.play ? null : SV.play.slide ? 'slide' : 'glide', playRec: SV.play && !SV.play.slide ? { from: SV.play.from, to: SV.play.to, ms: SV.play.ms, t0: SV.play.t0, el: svElapsed(SV.play) } : null, rebased: SV.rebased || null, rebaseMinSpan: SV_REBASE_MIN_SPAN, loop: SV.loop, range: svRange(), i: SV.i, x: SV.g.x, sel: S.sel, all: svBetween().all, between: svBetween().map, span: SV.span ? { x0: SV.span.x0, x1: SV.span.x1, stepT: SV.span.stepT || null } : null, restored: SV.restored || null, fits: SV.fits, homAll: !!S.homAll, moving: svMoving() || svGateWaiting(), speed: SV.speed, anim: SV.anim, T: svT(), scope: SV.scope, surf: SV.surf, adopted: !SV.on || SV.sig === svSigNow(), planes: svPlanes(), stage: leftStage(), main: S.view.main, paint: SV.on ? svPaint() : null, core: SV.core, lColor: lColor(), solo: solo(), focus: S.focus, map: focusMap(), label: svLabel(), names: { title: svTitleParts(), call: svMapCall('text'), key: svKeyName() }, note: paneL.noteBox || null, paths: svPathsHook(), glide: svGlideRec, get ahead() { return svAheadHook(); }, get aheadCost() { return svAheadCostNow(); }, get aheadPlan() { return svAheadPlanHook(); }, get aheadProbe() { return svAheadProbeHook(); }, hold: svHoldB, rest: svRestRec, tieBand: svTieBand(), carryPre: svCarryPre, resolved: GLR.carryResolveFrames ? GLR.carryResolveFrames() : 0, invWarm: svInvWarmKey === svInvKey() && !svInvJobs.length && !svInvFlushing, get invGlides() { return svInvGlides().map((g) => [g.b, g.u]); }, restU: SV_REST_U, restUMin: SV_REST_U_MIN, win: (() => { const v = leftView(); return [v.cx, v.cy, v.s]; })() }; };
