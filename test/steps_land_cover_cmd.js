@@ -68,7 +68,7 @@ const BARE_SLACK = 20;  // the arrival: the pixels All sheets may leave bare bey
 const EDGE = 0.02, NEAR_0 = 0.2;  // √'s sector about w = 0 at the arrival in the small window
 const MID = 0.75, HUB_R = 0.5, HUB_BARE = 0.01;  // the logarithm mid-glide: the disc about H_u(0) and its bare share
 const WIN_BARE = 0.001;  // the share of the window's points it may leave bare
-const EVEN = 1.5;  // the branch point off 0: the 90th percentile step of a ring's points over the median (1.28 here, 1.03 at 0)
+const EVEN = 1.5;  // the branch point off 0: the 90th percentile step of a ring's points over the median (1.14 here, 1.03 at 0)
 const CASES = [
   { name: 'log of an annulus, sheets off', steps: LOG, shapes: ANN, sheets: false, min: 0.95, patched: true },
   { name: 'log of an annulus, All sheets', steps: LOG, shapes: ANN, sheets: true, min: 0.95, top: true, base: 'log of an annulus, sheets off', patched: true, arrive: true },
