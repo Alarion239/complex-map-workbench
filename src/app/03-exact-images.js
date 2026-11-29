@@ -385,7 +385,7 @@
   // a camera still turning after its drag is let go (its momentum) moves too: its frames would otherwise be drawn as rest frames,
   // each at a new distance, and All sheets at the Max mesh would rebuild their refinement in every one
   function camSpin() {
-    try { for (const c of [cam, camL, camS]) if (c && (Math.abs(c.vyaw) > 1e-4 || Math.abs(c.vpitch) > 1e-4)) return true; } catch (e) { /* (before the cameras exist) */ }
+    try { for (const c of [cam, camL, camS]) if (c && (Math.abs(c.vyaw) > SPIN_END || Math.abs(c.vpitch) > SPIN_END)) return true; } catch (e) { /* (before the cameras exist) */ }
     return false;
   }
   // An inverse program that landed is warmed (GLR.warmInverse: a one-pixel draw with a real pass's state builds its
