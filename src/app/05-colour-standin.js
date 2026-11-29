@@ -246,6 +246,8 @@
   }
   // the source point of a pre-mapped mesh's polar coordinates (px, py) (PAT_PRE's, ln |z| clamped as PRE_SRC's)
   const preSrcOf = (px, py) => { const r = Math.exp(Math.max(-GLR.PRE_LN, Math.min(GLR.PRE_LN, px / PRE_ARG))); return C(r * Math.cos(py / PRE_ARG), r * Math.sin(py / PRE_ARG)); };
+  // the source point z = 1/u of a triangle whose P is u (SphereMesh's cart 2: about z = infinity), as PRE_SRC's preInv does
+  const preInvOf = (ux, uy) => { const q = ux * ux + uy * uy; return q > 1e-30 ? C(ux / q, -uy / q) : C(1e15, 0); };
   // job j's G at source point z, an evaluation: [ln |G| * PRE_ARG, arg G * PRE_ARG, G's real and imaginary parts]; on a
   // pole, ln |G| at PRE_LN, arg 0 and the parts infinite
   function carriedG(j, z) {
@@ -264,11 +266,11 @@
     while (j.k < n3) {
       const k = j.k++, c = k % 3, t = (k - c) / 3, a = t * 12 + 4 * c, px = A[a + 2], py = A[a + 3];
       // (a triangle whose P is its source points themselves, not their polar coordinates: graph paper's mesh, and
-      // SphereMesh's cart triangles)
-      const zP = j.preZ || !!(D.cart && D.cart[t]), id = (zP ? 'z' : 'p') + px + ',' + py;
+      // SphereMesh's cart 1 triangles; cart 2: their reciprocals u)
+      const cm = j.preZ ? 1 : D.cart ? D.cart[t] : 0, id = (cm === 2 ? 'u' : cm ? 'z' : 'p') + px + ',' + py;
       let g = j.seen.get(id), due;
       if (!g) {
-        g = carriedG(j, zP ? C(px, py) : preSrcOf(px, py));
+        g = carriedG(j, cm === 2 ? preInvOf(px, py) : cm ? C(px, py) : preSrcOf(px, py));
         j.seen.set(id, g);
         const tn = performance.now();
         // (the work left at the rate of new points per corner so far, highest at the mesh's start, where a triangle brings
@@ -280,7 +282,7 @@
       const a0 = c ? j.w[3 * (k - c) + 1] : g[1];
       j.w[3 * k] = g[0]; j.w[3 * k + 1] = g[1] + turn * Math.round((a0 - g[1]) / turn); j.w[3 * k + 2] = 0;
       j.tri[c] = g;
-      if (c === 2) carriedForm(j, t, zP);
+      if (c === 2) carriedForm(j, t, cm);
       if (due !== undefined) return due;
     }
     j.e.carryW.w = j.w;
@@ -292,10 +294,10 @@
   // the form triangle t of job j's mesh takes (setPreW's third float), its corners' G in j.tri (carriedG's) and their
   // polar form in j.w: 0, the polar form, unless polar coordinates fail to stand for G across it (SphereMesh.polarMiss:
   // about a zero or a pole of G); then whichever of the polar form, 1 (G itself) and 2 (1/G) lands nearest, on the
-  // Riemann sphere, to G at the source point its centroid shows (an evaluation more: the mesh's P interpolated, zP its
-  // source points themselves, as the linked program reads them); a corner on a pole of G, 2. Its corners are rewritten
+  // Riemann sphere, to G at the source point its centroid shows (an evaluation more: the mesh's P interpolated, cm 1 its
+  // source points themselves, cm 2 their reciprocals, as the linked program reads them); a corner on a pole of G, 2. Its corners are rewritten
   // in the form it takes
-  function carriedForm(j, t, zP) {
+  function carriedForm(j, t, cm) {
     const g = j.tri, w = j.w, o = 9 * t;
     if (g.some((q) => Number.isNaN(q[2]))) return;
     let form = 2;
@@ -303,7 +305,7 @@
       const lr = (w[o] + w[o + 3] + w[o + 6]) / 3, ar = (w[o + 1] + w[o + 4] + w[o + 7]) / 3;
       if (!SphereMesh.polarMiss(g[0][2], g[0][3], g[1][2], g[1][3], g[2][2], g[2][3], lr, ar)) return;
       const A = j.e.data.attr, mx = (A[t * 12 + 2] + A[t * 12 + 6] + A[t * 12 + 10]) / 3, my = (A[t * 12 + 3] + A[t * 12 + 7] + A[t * 12 + 11]) / 3;
-      const gc = carriedG(j, zP ? C(mx, my) : preSrcOf(mx, my));
+      const gc = carriedG(j, cm === 2 ? preInvOf(mx, my) : cm ? C(mx, my) : preSrcOf(mx, my));
       if (Number.isNaN(gc[2])) return;
       const L = SphereMesh.lift, at = L(gc[2], gc[3], [0, 0, 0]), q = [0, 0, 0];
       const far = (x, y) => { L(x, y, q); return Math.hypot(q[0] - at[0], q[1] - at[1], q[2] - at[2]); };
