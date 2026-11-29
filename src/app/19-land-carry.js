@@ -1,6 +1,6 @@
   // ---------------- the Landscape's carried surface (a part of the steps view): the outer far ring's copies' strip and walls, which svPatchZ places its points by ----------------
   // the angle at grid column i of n, radius r, of an outer far ring with its copies' strip dup ([n.x, n.y, half-width, 1],
-  // svLandFarDup): the strip's edges cross the circle at ±b from its normal n and from -n, b = acos(half-width / r); the
+  // svLandFar): the strip's edges cross the circle at ±b from its normal n and from -n, b = acos(half-width / r); the
   // columns up to the gap h (GLR.dupGap) run from +b to -b about n, the rest from +b to -b about -n. So the
   // grid's outermost columns lie on the strip's edges and its cells cover the ring outside the strip; the cells between
   // columns h and h + 1 span the strip and are left out (LAND_CARRY_VS), its points drawn by their copies
@@ -56,4 +56,24 @@
     // (in the order the ring's decreasing angle meets them, from the largest)
     const d = kept.sort((x, y) => y - x);
     return { d, e: LAND_WALL_E, b: LAND_WALL_B };
+  }
+  // The carried surface's period: P with the places F(z + P) = F(z) and the heights the same, at LAND_DUP_AT points of the
+  // box src (the glide map's period, invHomPer, or at rest the chain's from s, Inverse.keyPeriod, or the least multiple of
+  // it, up to LAND_DUP_M, that the height has too); null where none is found. heights false: the places' period alone
+  const LAND_DUP_M = 4, LAND_DUP_AT = [[0.5, 0.5], [0.2, 0.3], [0.8, 0.7], [0.35, 0.85], [0.7, 0.15]], LAND_DUP_TOL = 1e-7;
+  function svLandPeriod(carry, src, heights = true) {
+    if (carry.plain) return null;
+    let p0 = null;
+    try {
+      p0 = carry.b != null ? invHomPer(carry.s, carry.b, carry.u) : carry.a > carry.s ? Inverse.keyPeriod(invPlan(carry.s, carry.a)) : null;
+    } catch (e) { p0 = null; }
+    if (!p0 || !(CX.abs(p0) > 0)) return null;
+    const F = cpuMap(carry.map), H = cpuMap(carry.hmap), same = (a, b) => (CX.isFin(a) ? CX.isFin(b) && CX.abs(CX.sub(a, b)) <= LAND_DUP_TOL * (1 + CX.abs(a)) : !CX.isFin(b));
+    const ht = (z) => { const v = H(z); return CX.isFin(v) ? C(landValue(v), 0) : v; };
+    const zs = LAND_DUP_AT.map(([fx, fy]) => C(src.x0 + fx * (src.x1 - src.x0), src.y0 + fy * (src.y1 - src.y0)));
+    for (let m = 1; m <= LAND_DUP_M; m++) {
+      const P = CX.scale(p0, m);
+      if (zs.every((z) => same(F(z), F(CX.add(z, P))) && (!heights || same(ht(z), ht(CX.add(z, P)))))) return P;
+    }
+    return null;
   }

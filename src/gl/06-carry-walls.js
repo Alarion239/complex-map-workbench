@@ -1,5 +1,5 @@
   // ---------------- the carried surface's outer far ring (a part of the Landscape's draw, 06-draws-3d.js): its copies' strip and walls, whose uniforms carryHeights and the patches' draw set ----------------
-  // the gap column of an outer far ring of n x n vertices with its copies' strip (polar.dup, svLandFarDup): the cells
+  // the gap column of an outer far ring of n x n vertices with its copies' strip (polar.dup, svLandFar): the cells
   // between it and the next span the strip (CARRY_ZIN's uGap, svDupTheta)
   const dupGap = (n) => Math.floor((n - 1) / 2);
   // uGap for a patch polar of N points a side: its gap column, or -1 with no copies' strip
