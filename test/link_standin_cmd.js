@@ -6,12 +6,17 @@
 // - the colour plot's stand-in (colourStandIn): a typed (z²−1)/(z²+1) on its colour plane's planes, Everywhere. The pane
 //   is coloured from F's values on a CPU grid, the frame still pending, on plane z and on the colour plane w₁; Inside
 //   regions, the region is coloured (not black) and the pane says it is compiling; on release the plot takes its place
-//   with no frame where it drew nothing, in the stand-in's colours. An expensive series' stand-in keeps to its CPU budget;
+//   with no frame where it drew nothing, in the stand-in's colours. An expensive series' stand-in keeps to its CPU budget.
+//   In the Cauchy style (its residue plot, cauchyF) plane z is drawn from the same stand-in while cauchyF links, the left
+//   LED amber, and the plot takes its place with no frame where it drew nothing;
 // - the carried colour from the SphereMeshes while their chain's programs link (colour plane z, T = 0): the default
 //   example's w₁, the colour layer alone (bare). Held, it is the carried colour itself: against the exact pass's frame
-//   once linked, at least 99 % of a pane grid within 3 levels, and every point of rings about the colour's zero (w₁ = 1,
-//   z = 0) too; and about its pole: f = 1/z with the upper half-plane (an unbounded region), every point of half-rings
-//   about w₁ = 0, the image of z = ∞, within 3 levels once linked.
+//   once linked, at least 99 % of the points it colours within 3 levels, and every point of rings about the colour's
+//   zero (w₁ = 1, z = 0) too; and about its pole: f = 1/z with the upper half-plane (an unbounded region), every point of
+//   half-rings about w₁ = 0, the image of z = ∞, within 3 levels once linked.
+// - the same under the Cauchy style, whose carried colour has no chain-free program ((z²−1)/(z²+1), a disc about its poles
+//   ±i, colour plane z, w₁ at rest, the links held): the SphereMeshes' phase stand-in draws, so the pane is in colour,
+//   the frame pending and the plane drawn from the carried meshes (rest.path 'mesh'), not left empty.
 // A command file for a CDP daemon:  <runner> test/link_standin_cmd.js
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -92,11 +97,11 @@ const pts = K.grid(P, 12, 8).filter(away);
 const heldZ = { wait: zWait, standIn: await standIn(), hue: await hue(), pending: await ev('GLR.frameStatus().pending'), px: (await K.lpx(pts)).px };
 info.colourZ = Object.assign({}, heldZ, { px: undefined });
 ok('the colour plot, its program held: plane z is drawn from the stand-in (in colour, the frame pending)', zWait.ok && heldZ.hue > 0.6 && heldZ.pending === true, info.colourZ);
-// (the left LED: amber with its own tooltip while the colour plot is not done; the right LED is the right plane's)
+// (the left LED: amber with its own tooltip while the colour plot is not done)
 const STANDIN_TIP = 'Drawing a quick preview; the exact plot is still being built';
 const led = (id) => ev(`(() => { const e = document.getElementById('${id}'); return { cls: e.className, tip: e.getAttribute('data-tip'), label: e.getAttribute('aria-label') }; })()`);
-const ledHeld = { left: await led('leftLed'), right: await led('rightLed') };
-ok('the colour plot, its program held: the left LED is amber with its own tooltip, the right one is not', /\bbusy\b/.test(ledHeld.left.cls) && ledHeld.left.tip === STANDIN_TIP && ledHeld.left.label === STANDIN_TIP && !/\bbusy\b/.test(ledHeld.right.cls), ledHeld);
+const ledHeld = { left: await led('leftLed') };
+ok('the colour plot, its program held: the left LED is amber with its own tooltip', /\bbusy\b/.test(ledHeld.left.cls) && ledHeld.left.tip === STANDIN_TIP && ledHeld.left.label === STANDIN_TIP, ledHeld);
 await ev('__cmwSteps({ go: 1, now: true }), 1');
 await settled({ panes: false });
 const w1Wait = await levelDone();
@@ -134,6 +139,25 @@ await settled({ max: 20000, panes: false, until: loaded });
 const exWait = await settled({ only: true, max: 30000, until: "typeof __cmwStandIn === 'function' && !!__cmwStandIn() && !!__cmwStandIn().end" });
 info.expensive = { wait: exWait, standIn: await standIn() };
 ok('timing: an expensive series\' stand-in keeps to its CPU budget (250 ms and a slice)', exWait.ok && !!info.expensive.standIn && info.expensive.standIn.ms <= 280, info.expensive);
+// the Cauchy style, its residue plot's program (cauchyF) held: (z²−1)/(z²+1), a disc about its poles ±i selected, plane z
+// coloured from z: plane z is drawn from the colour plot's stand-in (F's values on the CPU grid, coloured in the Cauchy
+// style) from the first frames, the left LED amber, and the exact plot draws once the link lands
+const ns5 = 'lsy' + Date.now();
+await seed(ns5, { steps: [{ type: 'custom', params: { expr: '\\frac{z^2-1}{z^2+1}', cut: 180 } }], shapes: [{ kind: 'disc', c: [0, 0], r: 1.5, id: 's1' }], dc: 'cauchy', sv: { at: 0, T: 0, scope: 'all', surf: 'plane' } });
+await go(`${base}/test.html?ns=${ns5}&glhold`);
+await settled({ max: 20000, panes: false, until: loaded });
+await ev("__cmwSelect('s1'), 1");
+const cyWait = await levelDone();
+await settled({ panes: false });
+info.cauchyHeld = { wait: cyWait, standIn: await standIn(), hue: await hue(), pending: await ev('GLR.frameStatus().pending'), dc: await ev('__cmwState().dc'), progs: await ev('GLR.chainProgs()'), led: await led('leftLed') };
+ok('the Cauchy style, cauchyF held: plane z is drawn from the stand-in (in colour, the frame pending)', cyWait.ok && info.cauchyHeld.dc === 'cauchy' && info.cauchyHeld.progs.includes('cauchyF') && info.cauchyHeld.hue > 0.3 && info.cauchyHeld.pending === true, info.cauchyHeld);
+ok('the Cauchy style, its program held: the left LED is amber with the stand-in\'s tooltip', /\bbusy\b/.test(info.cauchyHeld.led.cls) && info.cauchyHeld.led.tip === STANDIN_TIP, info.cauchyHeld.led);
+const cauchyAfter = await releaseFrames('drawColorPlot', "(f) => (!f.calls ? 'none' : f.drew < f.calls ? 'blank' : f.pending ? 'pending' : 'gpu')");
+info.cauchyAfter = cauchyAfter.list ? cauchyAfter.runs : null;
+ok('the Cauchy style, after the release: no frame where the plot drew nothing', !!cauchyAfter.list && cauchyAfter.list.includes('gpu') && !cauchyAfter.list.includes('blank'), info.cauchyAfter);
+await settled({ max: 20000 });
+const cyDone = await led('leftLed');
+ok('the Cauchy style, once linked: the left LED is green again', /\bok\b/.test(cyDone.cls) && cyDone.tip === 'Up to date', cyDone);
 // the Cauchy style with no closed curve or region draws the plane as paper, which waits on no program: with the plot's link still
 // held the left LED, amber for the stand-in, goes green
 const ns4 = 'lsp' + Date.now();
@@ -147,8 +171,8 @@ await ev("__cmwSet('dc', 'cauchy'), 1"); await settled({ panes: false });
 const ledPaper = await led('leftLed');
 ok('the plane drawn as paper (Cauchy, no closed curve or region), its program still held: the left LED is green', /\bok\b/.test(ledPaper.cls) && ledPaper.tip === 'Up to date', ledPaper);
 // the carried colour from the SphereMeshes at T = 0: the default example, colour plane z, w₁ at rest, bare
-const ns5 = 'lsz' + Date.now();
-await go(`${base}/test.html?ns=${ns5}&glhold`);
+const nsz = 'lsz' + Date.now();
+await go(`${base}/test.html?ns=${nsz}&glhold`);
 await settled({ max: 20000, panes: false, until: loaded });
 await ev("__cmwSteps({ T: 0, go: 1, now: true, bare: true }), 1");
 const P5 = await K.paneOf(), grid5 = K.grid(P5, 24, 16);
@@ -164,9 +188,12 @@ await ev('GLR.holdLinks(false), 1');
 const zLinked = await settled({ only: true, max: 30000, until: "(() => { const r = __cmwSteps().rest; return !!r && r.a === 1 && r.path === 'inverse'; })()" });
 await settled({ panes: false });
 info.zeroHeld.linked = zLinked;
-info.zeroGrid = K.tally(heldGrid, (await K.lpx(grid5)).px, { tol: 3 });
+// (the grid's points both frames colour: past the 'linking' mesh's reach the held frame is paper, and so is the plane
+// outside the region in both)
+const linkedGrid = (await K.lpx(grid5)).px;
+info.zeroGrid = K.tally(heldGrid, linkedGrid, { tol: 3, skip: (k) => !heldGrid[k] || !linkedGrid[k] || K.bare(heldGrid[k][4]) || K.bare(linkedGrid[k][4]) });
 info.zeroRing = K.tally(heldRing, (await K.lpx(ring5)).px, { tol: 3 });
-ok('the SphereMeshes\' carried colour while the links are held (T = 0): the colour itself (at least 99 % of the pane within 3 levels once linked)', smWait.ok && zLinked.ok && info.zeroGrid.n >= 300 && info.zeroGrid.wrong <= 0.01 * info.zeroGrid.n, { held: info.zeroHeld, grid: info.zeroGrid });
+ok('the SphereMeshes\' carried colour while the links are held (T = 0): the colour itself (at least 99 % of the points both frames colour within 3 levels once linked)', smWait.ok && zLinked.ok && info.zeroGrid.n >= 150 && info.zeroGrid.wrong <= 0.01 * info.zeroGrid.n, { held: info.zeroHeld, grid: info.zeroGrid });
 ok('the SphereMeshes\' carried colour about the colour\'s zero (w₁ = 1): every point within 3 levels once linked', smWait.ok && zLinked.ok && info.zeroRing.n >= 30 && info.zeroRing.wrong === 0, info.zeroRing);
 // the carried colour about z = ∞ (#1720): f = 1/z with the upper half-plane, colour plane z, w₁ at rest, bare, Inside
 // regions. w₁ = 0 is the image of z = ∞, the colour's pole, which only an unbounded region reaches: half-rings of 12
@@ -189,6 +216,20 @@ await settled({ panes: false });
 info.infHeld.linked = infLinked;
 info.infRing = K.tally(heldInf, (await K.lpx(ring6)).px, { tol: 3, note: (k) => ({ k }) });
 ok('the SphereMeshes\' carried colour about the colour\'s pole (f = 1/z, an unbounded region, w₁ = 0 the image of z = ∞): every point within 3 levels once linked', infWait.ok && infLinked.ok && info.infRing.n >= 30 && info.infRing.paper === 0 && info.infRing.wrong === 0, { held: info.infHeld, ring: info.infRing });
+// the carried colour from the SphereMeshes under the Cauchy style (colour plane z, T = 0), the chain's links held: its program
+// (regionPKZ) waits on the chain, so the frame is the SphereMeshes in the phase of their source points, not an empty pane
+// ((z²−1)/(z²+1) with a disc about its poles ±i on z, w₁ at rest, the colour layer alone)
+const nsy = 'lsh' + Date.now();
+await seed(nsy, { steps: [{ type: 'custom', params: { expr: '\\frac{z^2-1}{z^2+1}', cut: 180 } }], shapes: [{ kind: 'disc', c: [0, 0], r: 1.5, id: 's1' }], dc: 'cauchy', sv: { at: 0, T: 0, scope: 'all', surf: 'plane' } });
+await go(`${base}/test.html?ns=${nsy}&glhold`);
+await settled({ max: 20000, panes: false, until: loaded });
+await ev("__cmwSelect('s1'), 1");
+await ev("__cmwSteps({ T: 0, go: 1, now: true, bare: true }), 1");
+const Pc = await K.paneOf(), gridC = K.grid(Pc, 24, 16);
+const cyHeldWait = await settled({ only: true, max: 30000, until: `(() => { if (!__cmwSmVerdict('SV').some((v) => v.why === 'linking') || !__cmwCauchyCarry()) return false; const q = ${K.pxIn(gridC)}.px.filter(Boolean).map((p) => p[4]); return q.length > 0 && q.filter((p) => Math.max(p[0], p[1], p[2]) - Math.min(p[0], p[1], p[2]) > 40).length > 0.05 * q.length; })()` });
+await settled({ panes: false });
+info.cauchyCarryHeld = { wait: cyHeldWait, pending: await ev('GLR.frameStatus().pending'), rest: await ev('__cmwSteps().rest'), hue: await hue() };
+ok('the SphereMeshes\' carried colour under the Cauchy style, the links held (T = 0): the pane is in colour, the frame pending', cyHeldWait.ok && info.cauchyCarryHeld.pending === true && info.cauchyCarryHeld.rest.path === 'mesh', info.cauchyCarryHeld);
 const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
 ok('no console errors', exc.length === 0, exc.slice(0, 4));
 return { pass: fails.length === 0, nfails: fails.length, fails: fails.slice(0, 30), info };

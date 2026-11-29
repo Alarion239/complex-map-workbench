@@ -3,10 +3,10 @@
 // shrinking from its bottom edge and no control of it is under the message. In portrait the sheet keeps its height: the message sits flush on
 // its bottom edge over its list, never over its head or search field, no control moves when it shows, the list's inset lets every control
 // scroll clear of it and goes back with the message. The message's words are never cut: they take two rows (words full width, at most two
-// lines, the buttons together at the right, 44 px tall) when they do not fit beside the buttons (ru and it at 360 px), one row otherwise (en).
+// lines, the buttons together at the right, 44 px tall) when they do not fit in two lines beside the buttons (ru and it at 360 px), one row otherwise (en).
 // A message of two rows over the Display and Chain sheets (360 × 640) and the More side panel (740 × 360) has the sheet end above it, whatever its height; a message
 // whose only button is the close × keeps it at the right over those sheets and without one.
-// The steps view's message with no sheet open takes two rows too when its words do not fit beside its buttons (the choice does not read the overflow on its start side).
+// The steps view's message with no sheet open takes two rows too when its words do not fit in two lines beside its buttons (the choice does not read the overflow on its start side).
 // In the steps view (ci/suite_views.js).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -18,7 +18,7 @@ const fresh = async (w, h, lang) => {
   await view(w, h, false, true);
   const ns = 'ptc' + w + lang + (Date.now() % 1000000);
   await load(ns, ST);
-  await send('Page.navigate', { url: `${U}?ns=${ns}&lang=${lang}` });
+  await go(`${U}?ns=${ns}&lang=${lang}`);
   await settled({ max: 30000, until: `typeof __cmwAddStep === 'function' && !!window.Phone && Phone.isOn()` });
 };
 // (the toast stays 5 s: the measure runs once the sheet has made way for it)
@@ -51,14 +51,27 @@ const measureMore = (k = 'more') => ev(`(() => {
 // pixel, and its text is at most two lines (lines = its text's line boxes, 18 px apart); English, which fits on one line at 360 px,
 // keeps the one-line control
 const LIST_BASE_PAD = '16px', FLUSH_TOL = 1, TOAST_GAP = 12, BTN_GAP_MAX = TOAST_GAP + 1, CUT_MAX = 1, TOAST_LINE_H = 18, TOAST_MAX_LINES = 2, TARGET_PX = 44, TOAST_ONE_ROW_H = 56, X_EDGE_MAX = 12, PHONE_360 = [360, 640], PHONE_390 = [390, 844];
+const FACES_MAX_MS = 15000;   // the bound on waiting for the faces
 for (const lang of ['en', 'ru', 'it']) for (const [w, h] of [[360, 640], [390, 844], [740, 360]]) {
   const tag = `${lang} ${w}×${h} More sheet`;
+  // (the first leg's font faces land late, as on a slow network: the Language row's words change width when they do. The page's Google
+  // Fonts stylesheet is switched off while the sheet opens and the sheet read, then on: its faces are fetched (or, under CMW_VENDOR=1,
+  // decoded) when it is on, so the late landing is the same with and without vendoring)
+  const late = lang === 'en' && w === PHONE_360[0];
+  const fontSheets = (on) => ev(`[...document.querySelectorAll('link[rel="stylesheet"][href*="fonts.googleapis.com"]')].map((l) => { l.disabled = ${!on}; return 1; }).length`);
   await fresh(w, h, lang);
+  if (late) ok(`${tag}: the page has its font stylesheet to switch`, (await fontSheets(false)) === 1, null);
   ok(`${tag}: the steps view is on`, await ev('typeof __cmwSteps === "function" && __cmwSteps().on'), null);
   await ev(`document.getElementById('hdrMoreBtn').click(); 1`);
   await settled({ panes: false, until: `!!document.querySelector('.ph-sheet[data-k="more"].open')` });
-  let m = null, ysBefore = null;
   const ysNow = () => ev(`[...(document.querySelector('.ph-sheet[data-k="more"]') || document.body).querySelectorAll('button')].filter((b) => b.getClientRects().length > 0).map((b) => { const r = b.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); })`);
+  // (the sheet's words need their script's face, fetched when they are first laid out: the controls are read once it has landed)
+  const early = late ? await ysNow() : null;
+  if (late) await fontSheets(true);
+  await settled({ max: FACES_MAX_MS, panes: false, faces: true });
+  // (the control of the switch: the faces moved the sheet's controls, so reading the page before they landed would have been wrong)
+  if (late) ok(`${tag}: the faces landing late move the sheet's controls (the switch has an effect)`, JSON.stringify(early) !== JSON.stringify(await ysNow()), { early, landed: await ysNow() });
+  let m = null, ysBefore = null;
   for (let i = 0; i < 3 && !m; i++) { ysBefore = await ysNow(); await ev(`__cmwAddStep('exp')`); if (await shown()) { await (h > w ? flushOnSheet('more') : madeWay('more')); m = await measureMore(); } }
   info[tag] = m;
   ok(`${tag}: it is open and a toast shows`, !!m && m.open, m);
@@ -135,9 +148,9 @@ for (const [k, tag] of [[null, 'no sheet'], ['display', 'the Display sheet'], ['
   ok(`${t}: the close button is at the right (its right edge at most ${X_EDGE_MAX} px from the message's)`, mm.toast[2] - mm.x[1] <= X_EDGE_MAX, { toast: mm.toast, x: mm.x });
 }
 // ---- the steps view's message with no sheet open (eyes on #1359, #1685): over the plot's bottom edge it is packed to the end, so the choice of rows
-// must not read the overflow on its start side: words that do not fit on one line beside the buttons take the full width, at most two lines, and the
+// must not read the overflow on its start side: words that do not fit in two lines beside the buttons take the full width, at most two lines, and the
 // buttons go below them at the right; short words stay on one row beside them (control)
-const PLOT_MSGS = { en: 'Added f₄ Exponential at the end of the chain, after the Möbius step', ru: 'Добавлен шаг f₄ (Экспонента) в конец цепочки, после дробно-линейного шага', it: 'Aggiunto il passo f₄ (Esponenziale) in fondo alla catena, dopo il passo di Möbius' };
+const PLOT_MSGS = { en: 'Added f₄ Exponential at the end of the chain, after the Möbius step and its pole', ru: 'Добавлен шаг f₄ (Экспонента) в конец цепочки, после дробно-линейного шага', it: 'Aggiunto il passo f₄ (Esponenziale) in fondo alla catena, dopo il passo di Möbius' };
 const measurePlot = () => ev(`(() => {
   const host = document.getElementById('toastHost'), t = host && host.querySelector('.toast'); if (!t) return null;
   const sp = t.querySelector(':scope > span'), tb = t.getBoundingClientRect(), sb = sp.getBoundingClientRect(), cs = getComputedStyle(t);
@@ -156,7 +169,7 @@ for (const lang of ['en', 'ru', 'it']) {
   info[tag] = m;
   ok(`${tag}: the message lies over the plot`, !!m && m.placed === 'phone-plot', m);
   if (!m) continue;
-  ok(`${tag}: words that do not fit beside the buttons take two rows`, m.rows === 'two', { rows: m.rows, words: m.words, inner: m.inner });
+  ok(`${tag}: words that do not fit in two lines beside the buttons take two rows`, m.rows === 'two', { rows: m.rows, words: m.words, inner: m.inner });
   ok(`${tag}: the words have the full width`, m.words >= m.inner - 1, { words: m.words, inner: m.inner });
   ok(`${tag}: the words are not clamped (at most two lines)`, m.cutV <= 1, { cutV: m.cutV });
   ok(`${tag}: the buttons are below the words, at the right`, m.btns.length >= 2 && m.btns.every((b) => b.top >= m.wordsBottom - 1) && m.toast[2] - Math.max(...m.btns.map((b) => b.r)) <= X_EDGE_MAX + 8, { btns: m.btns, wordsBottom: m.wordsBottom, toast: m.toast });

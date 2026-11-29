@@ -6,10 +6,10 @@
 // and so on. The state the rest of the app reads too (intPop, lastPan, holdMenuT, cauchyCache) stays the app's.
 const Integrals = (() => {
   let A = null;
-  let C, ICONS, SND, V, armOutside, cauchyCache, cauchyF, closePalette, copyText, cxShort, fnHtml, focusF, hasCalc, intLabel,
-    integrateShape, kindType, lColor, lFlat, leftStage, leftView, liftC, morphOn, nSteps, openMenu, project, rImage,
-    requestRender, rightStage, shapeF, shapeGPU, shapeInk, shapeKey, shapeNames, snd, sndListenAsk, sndListenOf,
-    sndStopPlay, stageF, sub, toast, touchUI, tourEmit, trans, zerosPolesTimed;
+  let C, ICONS, SND, armOutside, cauchyCache, cauchyF, cauchyStage, closePalette, copyText, cxShort, fnHtml, focusF, hasCalc, intLabel,
+    integrateShape, kindType, lColor, lFlat, leftStage, leftView, liftC, nSteps, openMenu, project,
+    requestRender, shapeF, shapeGPU, shapeInk, shapeKey, shapeNames, snd, sndListenAsk, sndListenOf,
+    sndStopPlay, stageF, sub, toast, touchUI, tourEmit, zerosPolesTimed;
   // ---------------- integrals: ∫γ F dz along a curve, on a right click ----------------
   // The curve: a shape's curve, or an area's boundary oriented with the area on its left, taken in the left plane
   // (the input of the focused map F). A right click (a long press on touch) near a curve in the left plane, near its
@@ -111,9 +111,9 @@ const Integrals = (() => {
   }
   // one shape's curves in the left plane (stage leftStage()), mapped there from the shape's own plane: {s, name, comps:
   // [{flat, closed, part}], closed, box, bad}; null for a shape not drawn in that plane
-  function shapeGeom(s, dense, names) {
+  function shapeGeom(s, dense, names, lk = leftStage()) {
     if (!s || kindType(s) === 'point') return null;
-    const lk = leftStage(), G = shapeF(s, stageF(lk), lk);
+    const G = shapeF(s, stageF(lk), lk);
     if (!G) return null;
     const pieces = curvePieces(s, dense);
     if (!pieces.length) return null;
@@ -132,26 +132,30 @@ const Integrals = (() => {
     }
     return { s, name: (names || shapeNames()).get(s.id) || Region.KINDS[s.kind].label, comps, closed: comps.every((c) => c.closed), box, bad };
   }
+  // the cache slot of the curves taken in plane lk: the left plane's own, or the one slot of any other plane
+  const geomSlot = (lk) => (lk === leftStage() ? integ : (integ.alt = integ.alt || { gkey: '', geom: [] }));
   // the curves the Phase view's Cauchy style may use, in the left plane: the selected shape's, the open integral
   // popover's, else every curve and bounded region boundary
-  function integralGeom() {
+  // (lk: the plane the curves are taken in, the left plane's by default; the other plane's geometry has a cache slot of its own)
+  function integralGeom(lk = leftStage()) {
     const sel = A.S.shapes.find((s) => s.id === A.selected && s.visible !== false && kindType(s) !== 'point');
     const pop = !sel && A.intPop ? A.S.shapes.find((s) => s.id === A.intPop.id && s.visible !== false) : null;
     // coarser while a shape is being dragged (a pan changes nothing here)
     const dense = !(A.drag && (A.drag.mode === 'move' || A.drag.mode === 'handle' || A.drag.mode === 'draw'));
-    const key = JSON.stringify([A.chainSig[leftStage()], leftStage(), sel ? sel.id : '', pop ? pop.id : '', dense, A.clipWin, A.S.shapes.map((s) => (s.visible === false ? '' : shapeKey(s)))]);
-    if (key === integ.gkey) return integ.geom;
+    const slot = geomSlot(lk);
+    const key = JSON.stringify([A.chainSig[lk], lk, sel ? sel.id : '', pop ? pop.id : '', dense, A.clipWin, A.S.shapes.map((s) => (s.visible === false ? '' : shapeKey(s)))]);
+    if (key === slot.gkey) return slot.geom;
     const names = shapeNames();
     const list = sel ? [sel] : pop ? [pop] : A.S.shapes.filter((s) => s.visible !== false && kindType(s) !== 'point' && s.kind !== 'cgrid' && s.kind !== 'pgrid');
     const geom = [];
     for (const s of list) {
       if (geom.length >= 12) break;
-      const g = shapeGeom(s, dense, names);
+      const g = shapeGeom(s, dense, names, lk);
       // an unbounded area has no closed boundary to go around: skipped unless it is picked
       if (!g || (!sel && !pop && kindType(s) === 'area' && !g.closed)) continue;
       geom.push(g);
     }
-    integ.gkey = key; integ.geom = geom;
+    slot.gkey = key; slot.geom = geom;
     return geom;
   }
   // ∫γ F dz along one shape's curves (components in turn, each starting where the last ended), with the running path
@@ -294,14 +298,12 @@ const Integrals = (() => {
     }
     ctx.restore();
   }
-  // the shapes whose curves pass within reach of pane pixel (x, y): [{s, d}], nearest first. The left plane and the
-  // Phase portrait show them in the left plane's coordinates; the image plane of Image shows their images. Each shape
-  // is mapped from its own plane (shapeF); a shape not drawn in the pane's plane is not found there.
+  // the shapes whose curves pass within reach of pane pixel (x, y) of X: [{s, d}], nearest first. The left plane and
+  // the Phase portrait show them in the left plane's coordinates. Each shape is mapped from its own plane (shapeF); a
+  // shape not drawn in the pane's plane is not found there.
   function curvesNear(pane, side, x, y) {
-    let k, view;
-    if (side === 'L') { if (!lFlat()) return []; view = leftView(); k = leftStage(); }
-    else if (rImage() && !morphOn() && !trans.k) { view = V.right; k = rightStage(); }
-    else return [];
+    if (side !== 'L' || !lFlat()) return [];
+    const view = leftView(), k = leftStage();
     const F = stageF(k);
     pane.setView(view);
     const W = pane.w, H = pane.h, out = [];
@@ -368,21 +370,20 @@ const Integrals = (() => {
     }
     return items;
   }
-  // TEMP-DEBUG-HOOK
   // a complex value for copying: components within tol read 0
   const cxCopy = (w, tol) => {
     if (!CX.isFin(w)) return '';
     const re = Math.abs(w.re) <= tol ? 0 : w.re, im = Math.abs(w.im) <= tol ? 0 : w.im;
     return CX.fmt(C(re, im), 12).replace(/\s/g, '');
   };
-  function openIntegralPop(id, cx, cy, o) {
+  function openIntegralPop(id, cx, cy) {
     closePalette();
     const s = A.S.shapes.find((x) => x.id === id);
     if (!s) return null;
     const pop = h('div', { class: 'pop int-pop', role: 'dialog', 'aria-label': $t('Line integral') });
     $('popHost').append(pop);
     A.popEl = pop;
-    A.intPop = { id, el: pop, cx, cy, it: null, x: null, timer: 0, beside: !!(o && o.beside), bx0: o && o.bx0 != null ? o.bx0 : null };
+    A.intPop = { id, el: pop, cx, cy, it: null, x: null, timer: 0 };
     tourEmit('integral-opened', { shape: id });
     pop._onClose = () => {
       if (!A.intPop || A.intPop.el !== pop) return;
@@ -407,18 +408,10 @@ const Integrals = (() => {
     let x = A.intPop.cx + 12, y = A.intPop.cy + 12;
     if (x + pw > window.innerWidth - 12) x = Math.max(12, A.intPop.cx - pw - 12);
     if (y + ph > window.innerHeight - 12) y = Math.max(12, Math.min(window.innerHeight - ph - 12, A.intPop.cy - ph - 12));
-    // (opened from the palette, the result sits beside its curve in X, never over Y, where its image is)
-    if (A.intPop.beside) {
-      const R = $('paneR').getBoundingClientRect();
-      if (R.width > 0 && R.left > pw + 24 && x + pw > R.left - 8) x = Math.max(12, Math.min(A.intPop.bx0 != null ? A.intPop.bx0 - pw - 12 : x, R.left - 8 - pw));
-    }
-    // keep the planes' legend chips clear (merged-views review: on the wide Phase panel it covered the colour key):
-    // a popover that would overlap one moves to its left, or below it when there is no room on the left
-    for (const id of ['leftLegend', 'rightLegend']) {
-      const el = $(id);
-      if (!el || el.hidden || el.offsetParent === null) continue;
-      const q = el.getBoundingClientRect();
-      if (!(q.width > 0) || x > q.right + 4 || x + pw < q.left - 4 || y > q.bottom + 4 || y + ph < q.top - 4) continue;
+    // keep the plane's legend chip clear (merged-views review: on the wide Phase panel it covered the colour key):
+    // a popover that would overlap it moves to its left, or below it when there is no room on the left
+    const el = $('leftLegend'), q = el && !el.hidden && el.offsetParent !== null ? el.getBoundingClientRect() : null;
+    if (q && q.width > 0 && !(x > q.right + 4 || x + pw < q.left - 4 || y > q.bottom + 4 || y + ph < q.top - 4)) {
       if (q.left - 8 - pw >= 12) x = q.left - 8 - pw;
       else y = Math.min(window.innerHeight - ph - 12, q.bottom + 8);
     }
@@ -449,7 +442,7 @@ const Integrals = (() => {
     P.x = null;
     renderIntPop();
     clearTimeout(P.timer);
-    if (P.it.closed && !P.it.error) P.timer = setTimeout(() => { if (A.intPop !== P) return; P.x = integralExtra(P.it, F); renderIntPop(); }, 30);
+    if (P.it.closed && !P.it.error) P.timer = setTimeout(() => { if (A.intPop !== P) return; P.x = integralExtra(P.it, F); renderIntPop(); placeIntPop(); }, 30);   // (placed again: the zeros and poles make it taller)
     requestRender('OL', 'OR');
   }
   function renderIntPop() {
@@ -562,10 +555,10 @@ const Integrals = (() => {
   const planMemo = { shape: null, sk: '', fk: '', memo: null, force: false, t: 0 };
   function cauchyPlot() {
     if (!hasCalc('cauchyNodes')) return null;
-    const geom = integralGeom();
+    const lk = cauchyStage(), geom = integralGeom(lk);
     const g = geom.find((x) => x.s.id === A.selected && x.closed) || geom.find((x) => x.closed);
     if (!g || g.bad) return null;
-    const key = integ.gkey + '|' + g.s.id + '|' + A.chainSig[nSteps()] + '|' + A.S.focus;
+    const key = geomSlot(lk).gkey + '|' + g.s.id + '|' + A.chainSig[nSteps()] + '|' + A.S.focus;
     if (cauchyCache.key === key) return cauchyCache.val;
     const F = cauchyF();
     const lens = g.comps.map((c) => { let l = 0; for (let i = 2; i + 1 < c.flat.length; i += 2) l += Math.hypot(c.flat[i] - c.flat[i - 2], c.flat[i + 1] - c.flat[i - 1]); return l; });
@@ -636,7 +629,7 @@ const Integrals = (() => {
 
   function init(api) {
     A = api;
-    ({ C, ICONS, SND, V, armOutside, cauchyCache, cauchyF, closePalette, copyText, cxShort, fnHtml, focusF, hasCalc, intLabel, integrateShape, kindType, lColor, lFlat, leftStage, leftView, liftC, morphOn, nSteps, openMenu, project, rImage, requestRender, rightStage, shapeF, shapeGPU, shapeInk, shapeKey, shapeNames, snd, sndListenAsk, sndListenOf, sndStopPlay, stageF, sub, toast, touchUI, tourEmit, trans, zerosPolesTimed } = api);
+    ({ C, ICONS, SND, armOutside, cauchyCache, cauchyF, cauchyStage, closePalette, copyText, cxShort, fnHtml, focusF, hasCalc, intLabel, integrateShape, kindType, lColor, lFlat, leftStage, leftView, liftC, nSteps, openMenu, project, requestRender, shapeF, shapeGPU, shapeInk, shapeKey, shapeNames, snd, sndListenAsk, sndListenOf, sndStopPlay, stageF, sub, toast, touchUI, tourEmit, zerosPolesTimed } = api);
   }
   return { init, curvePieces, shapeGeom, sphereProj, drawIntHighlight, openIntegralMenu, integralItems, openIntegralPop, refreshIntPop, integrateSelected, cauchyPlot, cauchyDraw, setCauchyQuad, plotF };
 })();

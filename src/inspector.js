@@ -65,7 +65,7 @@ const Inspector = (() => {
       const el = parSec.querySelector('.params-mount');
       const has = typeof Params.mount === 'function';
       parSec.hidden = !has;
-      // (review regress-7: a rebuilt panel destroys its old mount before it mounts again)
+      // (a rebuilt panel destroys its old mount before it mounts again)
       if (has && !mounted) { mounted = true; try { if (pmount && pmount.destroy) pmount.destroy(); pmount = Params.mount(el); } catch (e) { console.error('Params.mount', e); } }
     }
     // indexed coefficient labels: a step's own coefficients carry its index (a₂, b₂); the special symbols keep theirs
@@ -188,7 +188,7 @@ const Inspector = (() => {
       const inv = h('button', { class: 'icon-btn txt', 'data-tip': $t('Replace with the inverse'), 'aria-label': $t('Replace with the inverse function'), html: '<i>f</i><sup>−1</sup>', onclick: () => A.inverseAction(k) });
       if (deriv) inv.hidden = true;
       const byp = h('button', { class: 'icon-btn bypass', html: ICONS.bypass, onclick: () => A.toggleBypass(k) });
-      const more = h('button', { class: 'icon-btn more', 'aria-haspopup': 'menu', 'data-tip': $t('Inverse, bypass, move, duplicate, presets, remove'), 'aria-label': $t('More actions for f{x}', { x: sub(k) }), html: ICONS.more, onclick: (e) => A.stepMenu(e.currentTarget, k, { full: true }) });
+      const more = h('button', { class: 'icon-btn more', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'data-tip': $t('Inverse, bypass, move, duplicate, presets, remove'), 'aria-label': $t('More actions for f{x}', { x: sub(k) }), html: ICONS.more, onclick: (e) => A.stepMenu(e.currentTarget, k, { full: true }) });
       // (the head keeps the name whole: Show alone and More; Inverse and Bypass are in More)
       const head = h('div', { class: 'ihead' }, h('span', { class: 'idx', html: fsub(k) }), h('span', { class: 'ty', html: typeIcon(st.type) }), h('span', { class: 'ttl ttl-btn', role: 'button', tabindex: 0, 'data-tip': $t('Replace this step'), 'aria-label': $t('Replace f{x} {name}', { x: sub(k), name: d.label }), 'aria-haspopup': 'dialog', onclick: (e) => A.replacePalette(e.currentTarget, k), onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); A.replacePalette(e.currentTarget, k); } } }, d.label), mvL, mvR, lens, more);
       const ftex = h('div', { class: 'ftex' });
@@ -258,7 +258,7 @@ const Inspector = (() => {
       R.more.disabled = !!r.by || r.n >= A.Funcs.REPEAT_MAX;
     }
     // the fold of the split offer is remembered for this viewer (folding it is the dismissal); open without storage. The
-    // key is the app's (lsk: namespaced on a ?ns= page, as every other setting: review regress-2)
+    // key is the app's (lsk: namespaced on a ?ns= page, as every other setting)
     const FOLD_KEY = A.lsk ? A.lsk('cmw-split-fold') : 'cmw-split-fold';
     function foldOpen() { try { return localStorage.getItem(FOLD_KEY) !== '0'; } catch (e) { return true; } }
     function foldSave(open) { try { localStorage.setItem(FOLD_KEY, open ? '1' : '0'); } catch (e) { /* ignore */ } }
@@ -316,7 +316,7 @@ const Inspector = (() => {
         E.splitBtn = btn;
         syncFoldLabel(box);
       }
-      const tip = sp.blocked ? A.Funcs.splitReason(sp) : $t('Each step gets its own card and picture; the deformation plays them one by one.');
+      const tip = sp.blocked ? A.Funcs.splitReason(sp) : A.stepsView && A.stepsView() ? $t('Each step gets its own chip and plane; the glide plays through them.') : $t('Each step gets its own card and picture.');
       const btn = E.splitBtn;
       if (btn && btn.dataset.tip !== tip) { btn.dataset.tip = tip; btn.setAttribute('aria-description', tip); }
       if (btn && btn.disabled !== !!sp.blocked) btn.disabled = !!sp.blocked;
