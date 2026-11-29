@@ -58,7 +58,7 @@ ok(/const fx = fixedRef\(s\);\s*if \(fx\) return fx;/.test(fnBody(CON, 'shapeLab
 ok(/fixedName: \(s\) => \(A \? fixedName\(s\) : null\)/.test(CON), 'rail-4: Construct.fixedName for the app\'s rows');
 ok(/const FIXREF = \{ unit: \(\) => \$tx\('ref', 'the unit circle'\), real: \(\) => \$tx\('ref', 'the real axis'\), imag: \(\) => \$tx\('ref', 'the imaginary axis'\) \};/.test(CON) && /return FIXREF\[ref\.disp\] \? FIXREF\[ref\.disp\]\(\)/.test(fnBody(CON, 'curveName')), 'check app-4: the unit circle and the axes in a sentence by their ref names');
 ok(/const fx = fixedNm\(s\);\s*if \(fx\) return row \? capFirst\(fx\) : fx;/.test(fnBody(APP, 'rowName')) && /if \(!fixedNm\(s\)\) counts\[nk\]/.test(fnBody(APP, 'shapeNames')), 'rail-4: the app names and numbers rows the same way');
-ok(/globeCurveAt\(side, gp\.g, x, y, gp\.gc, gp\.hit\)/.test(fnBody(CON, 'globeClick')) && /hit: \(s, tol\) => globeCurveHit\(gc, s, x, y, tol\)/.test(APP), 'rail-5: a globe pick on a drawn curve is a point on it');
+ok(/globeCurveAt\(gp\.g, x, y, gp\.gc, gp\.hit\)/.test(fnBody(CON, 'globeClick')) && /hit: \(s, tol\) => globeCurveHit\(gc, s, x, y, tol\)/.test(APP), 'rail-5: a globe pick on a drawn curve is a point on it');
 ok(/if \(tool === 'meet' \|\| CURVE1\.has\(tool\)\) \{ pickWarn\(\$t\('Switch to the plane to pick the curve'\)\)/.test(fnBody(CON, 'globeClick')), 'rail-5: the curve tools on the globe say where their curve is picked');
 ok(!/A\.toast\(\$t\('To place a point next to another/.test(fnBody(CON, 'pointDown')) && /d\.cmTell && !d\.moved && !pointDown\.told/.test(fnBody(CON, 'moveUp')) && /cmTell: Construct\.touchNow\(\)/.test(APP), 'rail-6: the Snap-off tip comes at the release of a tap that did not move, never at a press');
 ok(/function pickOk\(\)/.test(CON) && (CON.match(/pickOk\(\);/g) || []).length >= 7 && /if \(e\.key === 'Escape' && A\) pickOk\(\);/.test(CON), 'rail-7: the refusal goes on an accepted pick, Undo pick, cancel and Esc');
@@ -70,14 +70,15 @@ ok(/\$t\('Pick a point \(on \{c\} or anywhere\)', \{ c: curve1Name\(\) \}\)/.tes
 // ---- app.js, params.js
 ok(/function syncUnused\(\)/.test(PRM) && /syncUnused,/.test(PRM) && (APP.match(/Params\.syncUnused\(\)/g) || []).length >= 2, 'user-1: "Not used yet" follows the chain and the selected step');
 ok(/\.prm-list \{ flex: 0 1 auto;/.test(PRM), 'user-5: + Number sits under the list, not at the section\'s foot');
-ok(/S\.shapes\.filter\(\(s\) => kindType\(s\) === 'area'\)\.map/.test(fnBody(APP, 'patternCell')) && /if \(\(s\.def \|\| s\.fixed\) && t !== 'area'\) continue;/.test(fnBody(APP.replace(/function\* /g, 'function '), 'stageSampler')), 'user-3: a construction curve refits neither the cell nor Y');
+ok(/S\.shapes\.filter\(\(s\) => kindType\(s\) === 'area'\)\.map/.test(fnBody(APP, 'patternCell')) && /if \(\(s\.def \|\| s\.fixed\) && t !== 'area'\) continue;/.test(fnBody(APP, 'stageSamples')), 'user-3: a construction curve refits neither the cell nor the plane\'s fit');
 ok(/probeTeachUntil > now/.test(APP) && /sessionStorage\.getItem\('cmw-probe-taught'\)/.test(APP) && /\.chip\.readout:has\(> \.rteach\) \{ height: auto; white-space: normal;/.test(PAGE), 'regress-4, user-4: the hold-and-slide line once a session for 8 s, whole');
 ok(/new ResizeObserver\(\(\) => \{ if \(!q && th\.firstElementChild\)/.test(APP), 'regress-2: a toast is placed again when the layout under it changes');
-ok(/host\.setAttribute\('data-placed', 'plot'\)/.test(fnBody(APP, 'placeToasts')) && /#toastHost\[data-placed="plot"\] \.toast \{/.test(DESK), 'a desktop message sits over the plot, above the thread');
+ok(/host\.setAttribute\('data-placed', 'plot'\)/.test(fnBody(APP, 'placeToastsNow')) && /#toastHost\[data-placed="plot"\] \.toast \{/.test(DESK), 'a desktop message sits over the plot, above the thread');
 ok(/run: \(\) => go\(\) \}\], drop: 'title'/.test(APP) && /Tour\.laneHide\('example'\);\s*\}/.test(fnBody(APP, 'sndPlayEnded')), 'regress-5: the Try line stays while the melody plays');
-ok(/let wOnce;/.test(APP) && /const w = wOnce !== undefined \? wOnce : focusF\(\)\(z\);/.test(APP), 'regress-6: F(z) of the probe evaluated once per move');
-ok(/if \(k === undoKey\) return;/.test(fnBody(APP, 'updateUndo')) && /if \(key === targetNoteKey\) return;/.test(fnBody(APP, 'targetNote')), 'regress-7: updateUndo and targetNote return at once when nothing changed');
-ok(/b\.x1 > 0 && b\.y1 > 0 && b\.x0 < r\.width && b\.y0 < r\.height/.test(fnBody(APP, 'mfNogo')), 'regress-8: no-go rectangles only over the plane');
+// (standards-ok: the probe's one F(z) shared by two readouts has one readout to serve: X's evaluates it once in its own line)
+// (standards-ok: the page has no Y pane; targetNote writes no pane-head note, so it has no note's key to return on)
+ok(/if \(k === undoKey\) return;/.test(fnBody(APP, 'updateUndo')), 'regress-7: updateUndo returns at once when nothing changed');
+// (standards-ok: the page has no Y pane; regress-8's no-go rectangles were Y's transport bar and legend, which the page does not have)
 ok(/performance\.now\(\) - navKeyAt > NAV_KEY_MS \|\| !el\.matches\(':focus-visible'\)/.test(APP) && /el !== kbdTip/.test(APP), 'regress-9: a Tab focus shows the tip, a focus the app moves does not');
 ok(/const namesA = shapeNames\(A\.shapes \|\| \[\]\), namesB = shapeNames\(B\.shapes \|\| \[\]\);/.test(fnBody(APP, 'histWhat')), 'regress-10: an undo step names its shape from its own snapshot (z₆)');
 
