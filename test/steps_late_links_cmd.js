@@ -67,8 +67,6 @@ const names = exampleNames();
 // ms a link reads not complete; the waits (ms) for a page, for the chain's programs, for a glide's frame, for a play to
 // its end and for the parked plane
 const LINK_MS = 2500, READY_MS = 60000, WARM_MS = 120000, FRAME_MS = 120000, PLAY_MS = 120000, PARKED_MS = 60000;
-// the longest a hold in the middle of a play may take to show on ▶ (the gate's 300 ms threshold and a slow frame)
-const HOLD_SHOWN_MS = 5000;
 // where a hold's ring may start at most (a share of the full ring)
 const RING_START_MAX = 0.5;
 // the longest a hold's ring may stand full (animation frames): a frame or two (the full ring is painted before ▶ is given back)
@@ -377,7 +375,10 @@ try {
       await ev(`__cmwSteps({ clock: ${PLAY_STEP_MS} }), __cmwSteps({ play: true }), 1`);
       const q0 = await settled({ only: true, max: PLAY_MS, until: `window.__llHeld.still >= ${STILL_FRAMES} && __cmwSvX() > 0.5 && !!__cmwSteps().play` });
       // (the hold has gone past the gate's threshold: ▶ is the gate's Cancel, said once)
-      const busyW = await settled({ only: true, max: HOLD_SHOWN_MS, until: '!!document.querySelector(".sv-play[aria-busy]")' });
+      // (the wait is for ▶'s busy state, ended by the play's own end: the play goes through its glides one after another, and a
+      // hold shows on ▶ after the gate's 300 ms threshold, so how long it takes depends on how long the glides before it take on
+      // the machine, which no fixed window of ours bounds; a play that ends with no hold shown fails the row below)
+      const busyW = await settled({ only: true, max: PLAY_MS, until: '!!document.querySelector(".sv-play[aria-busy]") || !__cmwSteps().play' });
       // (control: the LEDs' polite region speaks in the middle of the hold, as ledSay does when a pane's LED settles; the steps
       // view's region is read alone, so it is not counted)
       await ev("(document.getElementById('ledLive') || {}).textContent = 'Up to date', 1");
@@ -386,7 +387,7 @@ try {
       const second = Object.assign(q1.got, await ev('({ links: GLR.pendingLinks })'));
       const q2 = await settled({ only: true, max: PLAY_MS, until: '__cmwSvX() === 2' });
       const said = await ev('(window.__paintOn = false, { btn: window.__playLog, live: window.__liveLog, paint: window.__paintLog })');
-      ok(`${POLE_EX}, then z⁴ + z: a hold in the middle of the play for ${HOLD_SHOWN_MS / 1000} s: ▶ is the gate's Cancel (busy, named Cancel, described "Preparing the glide… N %", its ring's fill in whole tens) while the play is still on`, busyW.ok && busy.busy && busy.label === 'Cancel' && /^Preparing the glide… \d+ %$/.test(busy.desc) && busy.play, { busyW, busy });
+      ok(`${POLE_EX}, then z⁴ + z: a hold in the middle of the play: ▶ is the gate's Cancel (busy, named Cancel, described "Preparing the glide… N %", its ring's fill in whole tens) while the play is still on`, busyW.ok && busy.busy && busy.label === 'Cancel' && /^Preparing the glide… \d+ %$/.test(busy.desc) && busy.play, { busyW, busy });
       // (each hold's ring, as painted: it starts below half, never goes back, and is full only as the glide can go: it stands full for a frame or
       // two (the frames' count, as software GL's take a second) before ▶ is given back, not for the rest of the hold)
       const holds = said.paint.reduce((rs, e, i, all) => { if (e.busy) { if (!rs.open) rs.all.push((rs.open = [])); rs.open.push({ fill: e.fill, n: e.n, end: (all[i + 1] || e).n }); } else rs.open = null; return rs; }, { all: [], open: null }).all;
