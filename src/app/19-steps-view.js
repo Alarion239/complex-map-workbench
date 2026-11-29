@@ -1800,23 +1800,13 @@
     // opacity every covering layer shows, as the exact pass composites them: the meshes are drawn once per layer
     // (GLR.carryLayers) with the programs that write each fragment's sheet key (st.peel); while those link, or if the
     // layers cannot be drawn, the front layer alone is drawn)
-    // (while the carried colour's programs link, a still frame whose shapes are all drawn from their SphereMeshes (the tiling's
-    // stand-in while a chain's first program links, smNeed's 'linking') shows those meshes with a program that carries no
-    // chain. Past a colour plane T > 0: in their points of the colour plane, mapped on the CPU, carriedW; through the resolve
-    // of ties when the frame's sheets can tie, as the meshes' own programs are drawn. At T = 0 the meshes' own program
-    // carries no chain: drawPreMapped draws the colour itself, but the Cauchy style's carried colour has no chain-free
-    // program, so its meshes are drawn in the phase of their source points)
-    const standInDraw = () => lay.every((d, i) => GLR.drawPreMapped(d.res, Object.assign({}, sts[i], { carry: Object.assign({}, carry, { w: true }) })));
+    // (while the carried colour's programs link, a still frame whose shapes are all drawn from their SphereMeshes shows
+    // them with a program that carries no chain: carryStandIn; through the resolve of ties when the frame's sheets can tie
+    // at its start, as the meshes' own programs are drawn)
     // (a frame whose sheets can tie draws its meshes through the resolve of ties, with the layers' programs: at full
     // opacity the front layer, below it every layer in the order it resolves)
     let ties = GLR.carryResolve ? svTies(map, b, key) : 0;
-    const tiesAtStart = ties;
-    const standIn = () => {
-      if (T === 0) return !!carry.cauchy && n > 0 && lay.every((d) => d.pre) && lay.every((d, i) => GLR.drawPreMapped(d.res, Object.assign({}, sts[i], { carry: null, pattern: 'phase', sphN: 16 })));
-      if (!(n > 0 && lay.every((d) => d.pre) && lay.every((d, i) => d.e && carriedW(d.e, T, sts[i].preZ, map)))) return false;
-      const r = tiesAtStart ? GLR.carryResolve(svTieBand(), standInDraw, tiesAtStart) : null;
-      return r === null ? standInDraw() : r;
-    };
+    const tiesAtStart = ties, standIn = () => carryStandIn(lay, sts, T, carry, map, tiesAtStart);
     const a = svOpacity();
     let layers = a < 0.999 && !!GLR.carryLayers;
     for (let pass = 0; pass < 2; pass++) {

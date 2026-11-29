@@ -230,6 +230,20 @@
     standInRun(nj);
     return false;
   }
+  // the steps view's stand-in for the carried colour of a still frame while its programs link (lay: the frame's meshes, each {res,
+  // pre, e}, sts: their draws' states, T: the colour plane, carry: svCarryStyle's, map: the plane's, ties: the count of sheet ties
+  // at the frame's start): false unless every shape is drawn from its SphereMesh. Past the colour plane z (T > 0): the meshes in
+  // their points of plane T (carriedW), through the resolve of ties when the frame's sheets can tie, as the meshes' own programs
+  // are drawn. At T = 0 the meshes' own program draws the colour itself, but the Cauchy style's carried colour has no chain-free
+  // program: its meshes are drawn in the phase of their source points
+  function carryStandIn(lay, sts, T, carry, map, ties) {
+    if (!lay.length || !lay.every((d) => d.pre)) return false;
+    if (T === 0) return !!carry.cauchy && lay.every((d, i) => GLR.drawPreMapped(d.res, Object.assign({}, sts[i], { carry: null, pattern: 'phase', sphN: 16 })));
+    if (!lay.every((d, i) => d.e && carriedW(d.e, T, sts[i].preZ, map))) return false;
+    const draw = () => lay.every((d, i) => GLR.drawPreMapped(d.res, Object.assign({}, sts[i], { carry: Object.assign({}, carry, { w: true }) })));
+    const r = ties ? GLR.carryResolve(svTieBand(), draw, ties) : null;
+    return r === null ? draw() : r;
+  }
   // the source point of a pre-mapped mesh's polar coordinates (px, py) (PAT_PRE's, ln |z| clamped as PRE_SRC's)
   const preSrcOf = (px, py) => { const r = Math.exp(Math.max(-GLR.PRE_LN, Math.min(GLR.PRE_LN, px / PRE_ARG))); return C(r * Math.cos(py / PRE_ARG), r * Math.sin(py / PRE_ARG)); };
   // job j's G at source point z, an evaluation: [ln |G| * PRE_ARG, arg G * PRE_ARG, G's real and imaginary parts]; on a
