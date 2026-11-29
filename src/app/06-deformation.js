@@ -148,7 +148,7 @@
   // A deformation source: what the paths draw, whichever view shows the deformation. { Fat(T): H_T as a function of z;
   // T: the time drawn to; Tend: the end of the range; seq: steps one after another (a bar where they meet); startId: H_0
   // is the identity; key: what the selection depends on besides the shapes and the view; alive(): still shown; side: the
-  // pane to redraw; nogo(pane): px rectangles to keep clear; win(pane): the z-window the seeds' outline is taken in }.
+  // pane to redraw; win(pane): the z-window the seeds' outline is taken in }.
   // The classic transport's (the Image plane with the Deformation bar); the steps view builds its own (svPathsSource).
   function classicSource() {
     const m = morphLen();
@@ -156,30 +156,13 @@
       Fat: morphAt, T: morph.T, Tend: m, seq: !allAtOnce() && morphRange().steps.length >= 2,
       startId: !(S.focus > 1 || (S.focus === 0 && !!homRangeOk())),
       key: JSON.stringify(['classic', chainSig[nSteps()], S.focus, !!S.homAll, m]) + rangeKey(),
-      alive: () => morph.open, side: 'R', nogo: mfNogo, win: (pane) => pane.box(),
+      alive: () => morph.open, side: 'R', win: (pane) => pane.box(),
     };
   }
   function mfScreenKey(pane, src = classicSource()) {
     const key = JSON.stringify([src.key, S.shapes.filter((s) => s.visible !== false), pane.globeSel ? `globe${mfGlobe.epoch}` : '']);
     const v = pane.view, vkey = [v.cx, v.cy, v.s, pane.w, pane.h].join('|');
     return { key, vkey, m: src.Tend };
-  }
-  // no-go rectangles on the right plane (px of its overlay): the transport bar and the Pattern legend
-  function mfNogo(pane) {
-    const out = [];
-    try {
-      const r = pane.ocanvas.getBoundingClientRect();
-      for (const id of ['rightFoot', 'rightLegend']) {
-        const el = $(id);
-        if (!el || el.hidden || el.offsetParent === null) continue;
-        const q = el.getBoundingClientRect();
-        // (only where it lies over the plane: a desktop's legend and options sit in the
-        // pane head, above the overlay, and a rectangle outside it rules out nothing)
-        const b = { x0: q.left - r.left - 4, x1: q.right - r.left + 4, y0: q.top - r.top - 4, y1: q.bottom - r.top + 4 };
-        if (q.width > 0 && q.height > 0 && b.x1 > 0 && b.y1 > 0 && b.x0 < r.width && b.y0 < r.height) out.push(b);
-      }
-    } catch (e) { /* no layout: no rectangles */ }
-    return out;
   }
   function mfStartJob(pane, key, vkey, src) {
     const m = src.Tend;
@@ -198,7 +181,7 @@
     // (nothing of it runs in the frame that asked: the first slice, the layout read of the no-go boxes included, is a
     // task of its own)
     const globe = !!pane.globeSel;
-    job.run = nextMacrotask().then(() => (alive() ? runGenSliced(pathsGen(P, { x: 0, y: 0, w: W, h: Hh }, win, m, globe ? { globe, maxN: PATHS.globeMax, src } : { footPx: 8, nogo: src.nogo(pane), src }), alive) : null)).then((sel) => {
+    job.run = nextMacrotask().then(() => (alive() ? runGenSliced(pathsGen(P, { x: 0, y: 0, w: W, h: Hh }, win, m, globe ? { globe, maxN: PATHS.globeMax, src } : { footPx: 8, src }), alive) : null)).then((sel) => {
       if (mfCache.job === job) mfCache.job = null;
       if (!sel || !job.alive) return;
       if (cam) sel.cam = cam;

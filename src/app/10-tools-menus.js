@@ -88,8 +88,6 @@
     Construct.toolChanged();
     for (const b of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.tool[data-tool]'))) { const on = b.dataset.tool === id; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
     updateToolHint();
-    // the right readout's idle hint names the tool (drawing a target, or the scale)
-    if (!probe) { const ro = $('rightReadout'); if (ro && !ro.classList.contains('copied') && tool !== 'select') ro.innerHTML = idleRight(); }
     // the left readout's idle hint names the tool on a globe and on the landscape (panels.md 3, 9.1)
     if (!probe && !hov.w && (lGlobe() || lLand())) { const lr = $('leftReadout'); if (lr && !lr.classList.contains('copied')) lr.innerHTML = idleLeft(); }
     // an editable globe's graticule is the snap net of the tool (P3b): it is redrawn
@@ -671,7 +669,7 @@
     // glyph) and offers Make free, which unbinds that handle only (one undo step)
     const boundField = (key, label) => {
       if (!(s.at && s.at[key])) return null;
-      const nm = Construct.refName(s.at[key]);
+      const nm = Construct.refName(s.at[key], undefined, Constr.planeOf(S, s));   // (counted from the shape's own plane, as its "follows" text is)
       const inp = h('input', { class: 'inp mono cm-bound', value: '= ' + nm, readonly: '', 'aria-readonly': 'true', title: $t('follows {x}', { x: nm }), tabindex: -1 });
       const free = h('button', { type: 'button', class: 'btn cm-free', onclick: () => cmApi().unbind(s.id, key) }, $t('Make free'));
       return h('div', { class: 'field cm-boundf' }, lab(label), inp, free);

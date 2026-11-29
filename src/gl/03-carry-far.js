@@ -1,9 +1,10 @@
   // the carry's pole patches, at most (drawLandscape's pp, st.carry.polar): the far rings' second pass leaves their discs
   // to them (CARRY_ALONE)
   const CARRY_POLES = 12;
-  // LAND_CARRY_VS's leave-out in a far ring's second pass (uAlone 1, a carry with no period: drawFarRings): a triangle
-  // with a corner (V0, V1, V2, at carryZ's points of plane s) in the box's rectangle uSrc or in one of the uPoleN discs
-  // uPole (a pole patch's [x, y, r0, r1], to r1) is left out, as those draw its points
+  // the keep rule's leave-out in a far ring's second pass (uAlone 1, a carry with no period: drawFarRings; keptTri and
+  // the refined draw, carryKeep): a triangle with a corner (V0, V1, V2, at carryZ's points of plane s) in the box's
+  // rectangle uSrc or in one of the uPoleN discs uPole (a pole patch's [x, y, r0, r1], to r1) is left out, as those
+  // draw its points
   const CARRY_ALONE = `
 uniform int uAlone; uniform int uPoleN; uniform vec4 uPole[${CARRY_POLES}];
 bool drawnBy(vec2 z) {
