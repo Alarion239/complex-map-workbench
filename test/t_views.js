@@ -37,8 +37,11 @@ for (const old of ['preimage', 'integral', 'nonsense', undefined]) check(`old mo
 check('old Morph view: X → Y', mig({ rightMode: 'morph' }).view, V('xy'));
 check('no deform flag', ['morph', 'image'].map((m) => 'deform' in mig({ rightMode: m })), [false, false]);
 // solo: the classic view's expanded pane; the page has one pane, so a saved solo goes, whatever the view it came with
-check('a saved solo goes, with every rightMode', [['color', 'R'], ['3d', 'L'], ['image', 'R'], ['image', 'L']].map(([m, so]) => 'solo' in mig({ rightMode: m, solo: so })), [false, false, false, false]);
-check('a saved solo goes, with the old Y Sphere', 'solo' in mig({ rightMode: 'sphere', sphereMode: 'image', solo: 'R' }), false);
+check('color solo R: the solo goes', 'solo' in mig({ rightMode: 'color', solo: 'R' }), false);
+check('3d solo L: the solo goes', 'solo' in mig({ rightMode: '3d', solo: 'L' }), false);
+check('image solo R: the solo goes', 'solo' in mig({ rightMode: 'image', solo: 'R' }), false);
+check('image solo L: the solo goes', 'solo' in mig({ rightMode: 'image', solo: 'L' }), false);
+check('sphere image solo R (the old Y Sphere): the solo goes', 'solo' in mig({ rightMode: 'sphere', sphereMode: 'image', solo: 'R' }), false);
 check('no solo stays absent', 'solo' in mig({ rightMode: 'color' }), false);
 // U-b's pane views (v6) -> the top bar's views
 const L6 = (surf, phase = false, e = false) => ({ surf, phase, eq: e });
