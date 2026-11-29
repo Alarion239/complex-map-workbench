@@ -63,7 +63,17 @@
 //     neither is (the gap edge's step hides them); 4 x 4, the gap after column 1 a step of 1 and a jump of 6 on the x-edge
 //     2 -> 3, whose only neighbour lies across the gap: flagged;
 // (xvi') the same grids through the normals pass itself (GLR.landNrmBits: LAND_CARRY_NRM_VS on a places texture built for the
-//     test, flat, with no tear and no height step): its jump bits are landJumpBits's, edge for edge.
+//     test, flat, with no tear and no height step): its jump bits are landJumpBits's, edge for edge;
+// (xvii) A at u = .75, whose carry has no period: at most DEPTH_FRAC of the surface's pixels apart from the same frame with
+//     the far rings drawn by depth alone, without the stencil (GLR._lw.farDepth): where the outer ring lies in front of
+//     the back of the box's corner, it is drawn there;
+// (xviii) C, a carry with no period whose map is not one to one (z³: a ring point and a box point land on one spot at one
+//     height in different colours): its rings are alone (svLandFar), and its frame is the same with the second pass off
+//     (GLR._lw.noAlone), at most SAME_PX_FRAC of its pixels apart: no ring cell shows through the box where they meet;
+// (xix) B at u = .5, a periodic carry (exp): its rings are not alone, so they keep only the stencil;
+// (xx) D, z² over a disc about 0 held at u = .5, |F| heights (they follow the place), coloured from z: a carry with no
+//     period whose glide is two to one about 0, so ring points z and box points -z land on one spot at one height in
+//     different colours. As (xviii): its rings are alone, and its frame is the same with the second pass off.
 // The controls (iii) and (iv') read the base grids' chords: their frames are drawn with the carried refinement off.
 // The rest is read, not checked (info): each frame's rows per grid ({tris, off, worst, at, atL, offL, place, height, inDisc, geo,
 // geoWorst, geoAt, stepped, geoCut}), its
@@ -84,14 +94,19 @@ const SMOOTH_TOL = 0.5;                // css px: (i)'s bound
 const FINE = [512, 384], COARSE = [32, 32];   // the far rings' points a side for the reference frame and for (iii)
 const PX_TOL = 30, SAT = 24;           // (the pixel rows: a channel more than PX_TOL apart; a surface pixel's channels span more than SAT)
 const PX_FINE_MAX = 0.02;              // (xii)'s bound on the share of pixels apart from the fine-ring frame
+const SAME_PX_FRAC = 0.001;            // (xviii)'s and (xx)'s bound: 0 measured
+const DEPTH_FRAC = 0.005;               // (xvii)'s bound: the stencil hid 2.2 % of the surface there, the depth draw leaves 0.04 % apart
 const LIM = 300000;
 const JUMP_MISSED_MAX = 55;            // B's outer far ring at u = .5: the jumps the rule misses (under J's margin) before the copies' gap counted
 
 const chord = (o = '') => evJson(`JSON.stringify(__cmwLandChordPx(${o}))`, LIM);
 // the carried refinement's record (__cmwLandRf: {passes, pending, trace, grids}), null without the hook; reset: a new trace
 const rfOf = (reset = false) => evJson(`JSON.stringify(window.__cmwLandRf ? __cmwLandRf(${reset}) : null)`);
-// (a still frame's refinement lands a frame or two after the still wait, 350 ms: its levels are read back fenced)
-const RF_WAIT = 30000;
+// (a still frame's refinement lands a frame or two after the still wait, 350 ms: its levels are read back fenced. A
+// frame's first refinement over every grid, paced by the renderer, takes 28 to 31 s on lavapipe on 4 cores (#2691), and a
+// carry whose places have no period draws its inner far ring twice (drawFarRings), so the wait is 60 s, as the suite's
+// other waits for that kind of work)
+const RF_WAIT = 60000;
 const RF_SHARE = 0.05;                 // (vi): the share of the unrefined frame's off triangles a refined frame may keep
 const ORBIT_PX = 48, ORBIT_STEPS = 8;  // (x): a left drag across the pane, in moves
 const frames = () => ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
@@ -117,18 +132,19 @@ const rfRow = async (tag) => {
 const jumps = () => evJson('JSON.stringify(__cmwLandJumps())', LIM);
 // the kept triangles per grid (the chord rows' tris)
 const counts = (rows) => Object.fromEntries(Object.entries(rows || {}).map(([k, r]) => [k, r.tris]));
-const carried = () => evJson('JSON.stringify((({ u, s, far }) => ({ u, s, far: (far || []).map((p) => p[4]) }))(__cmwLandCarry() || {}))');
+const carried = () => evJson('JSON.stringify((({ u, s, far }) => ({ u, s, far: (far || []).map((p) => p[4]), alone: (far || []).map((p) => !!p.alone) }))(__cmwLandCarry() || {}))');
 const pane = () => ev(`(() => { const o = document.getElementById('overlayL').getBoundingClientRect(); return [o.left, o.top, o.width, o.height]; })()`);
 // the frame redrawn with the knob set (null: unset), once it has settled
 const redraw = async (lw) => {
   await ev(`(${lw ? `GLR._lw = ${JSON.stringify(lw)}` : 'delete GLR._lw'}, __cmwLandSeams(true), 1)`);
   await settled({ max: 120000 });
 };
-// the share of the surface's pixels in the pane more than PX_TOL apart between the frame now and the fine-ring frame
-const pixelRow = async (tag) => {
+// the share of the surface's pixels in the pane more than PX_TOL apart between the frame now and the same frame with the
+// knob lw set (the fine-ring frame by default)
+const pixelRow = async (tag, lw = { farN: FINE }) => {
   const r = await pane(), a = PNG(fs.readFileSync(await shot(`chord-${tag}`)));
-  await redraw({ farN: FINE });
-  const b = PNG(fs.readFileSync(await shot(`chord-${tag}-fine`)));
+  await redraw(lw);
+  const b = PNG(fs.readFileSync(await shot(`chord-${tag}-ref`)));
   await redraw(null);
   let n = 0, apart = 0;
   for (let y = Math.ceil(r[1]); y < r[1] + r[3]; y++) for (let x = Math.ceil(r[0]); x < r[0] + r[2]; x++) {
@@ -167,6 +183,10 @@ for (const u of [0.05, 0.1, 0.25, 0.5, 0.75]) {
     info.A['u' + u].noJump = nj && nj.box;
     ok(`A, held at u = ${u} (iv'): with the jump rule off (GLR._lw.noJump) the box keeps triangles off by more than ${TOL} px`, !!nj && nj.box.off > 0, nj && nj.box);
     await redraw(null);
+  }
+  if (u === 0.75) {
+    const fd = info.A['u' + u].farDepth = await pixelRow('A-u0.75-depth', { farDepth: true });
+    ok(`A, held at u = ${u} (xvii): the far rings are drawn where they lie in front of the box: at most ${DEPTH_FRAC * 100} % of the surface's pixels apart from the frame with them drawn by depth alone (GLR._lw.farDepth)`, fd.share !== null && fd.share <= DEPTH_FRAC, fd);
   }
   await letGo();
 }
@@ -223,6 +243,7 @@ for (const u of [0.25, 0.5, 0.75]) {
   await held(u);
   const tag = `B, held at u = ${u}`, c = await carried();
   ok(`${tag}: a carried frame from plane z, with two far rings`, c.s === 0 && Math.abs(c.u - u) < 0.004 && c.far.length === 2, c);
+  if (u === 0.5) ok(`${tag} (xix): a periodic carry's far rings are not alone (they keep only the stencil)`, c.alone.length === 2 && !c.alone.some(Boolean), c);
   const rows = await chord(), smooth = await chord(`{ tol: ${SMOOTH_TOL}, where: (x, y) => Math.hypot(x, y) >= 0.4 && Math.hypot(x, y) <= 1.5 }`);
   // (the jump bits are read before the fine-ring frames of the pixel row redraw the far rings)
   const gapBits = u >= 0.5 ? await evJson('JSON.stringify(__cmwLandGapBits())', LIM) : null;
@@ -285,6 +306,19 @@ const nC = await chord();
 await redraw(null);
 info.C = { rows: rC, jumps: await jumps() };
 ok('C, z³ parked on w₁ coloured from z (v): a carried frame, and the jump rule leaves out none of its triangles', cC.s === 0 && !!rC && JSON.stringify(counts(nC)) === JSON.stringify(counts(rC)), { carried: cC, rule: counts(rC), noJump: counts(nC) });
+info.C.noAlone = await pixelRow('C-noalone', { noAlone: true });
+ok(`C (xviii): a carry with no period, its far rings alone, and the same frame with their second pass off (GLR._lw.noAlone): at most ${SAME_PX_FRAC * 100} % of its pixels apart`, cC.alone.length === 2 && cC.alone.every(Boolean) && info.C.noAlone.share !== null && info.C.noAlone.share <= SAME_PX_FRAC, { alone: cC.alone, px: info.C.noAlone });
+
+// ---- D: z² over a disc about 0, |F| heights, coloured from z: a glide two to one about 0
+await loadView('steps', `chordD${Date.now()}`, { shapes: [{ id: 'd1', kind: 'disc', c: [0, 0], r: 1, visible: true }], steps: [{ type: 'pown', params: { n: 2 }, on: true }], sheets: false, height: 'abs' });
+await settled({ max: 30000, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
+await ev(`__cmwSteps({ scope: 'all', surf: 'land', T: 0, go: 0, now: true }); 1`);
+await settled({ max: 90000, until: '__cmwSteps().ready.ready' });
+await held(0.5);
+const cD = await carried();
+info.D = { carried: cD, noAlone: await pixelRow('D-noalone', { noAlone: true }) };
+ok(`D, z² over a disc about 0 held at u = .5 (xx): a carry with no period, its far rings alone, and the same frame with their second pass off (GLR._lw.noAlone): at most ${SAME_PX_FRAC * 100} % of its pixels apart`, cD.s === 0 && Math.abs(cD.u - 0.5) < 0.004 && cD.alone.length === 2 && cD.alone.every(Boolean) && info.D.noAlone.share !== null && info.D.noAlone.share <= SAME_PX_FRAC, info.D);
+await letGo();
 
 // ---- (xiv): geoCut's test on four cells
 const cutCell = (place, hgt) => ev(`__cmwLandCutCell({ n: 2, place: ${place} }, [0, 1, 2], ${hgt}, 1)`);

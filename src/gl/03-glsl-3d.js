@@ -571,7 +571,7 @@ void main() {
   // svPatchSeam): each ring starts at the cut, uSeam[k] on the ring k / (SEAM_RINGS - 1) of the way out (linear between them), SEAM_EPS
   // inside it on each side out to the cut's end (uSeamEnd, a fraction of the way out), so the ring's first and last cells
   // end at the cut and no cell straddles it; past its end the ring closes round. uDup (n.x, n.y, half-width, 1: an outer
-  // far ring with its copies' strip, svLandFarDup) puts its columns on the two arcs outside the strip, the gap column
+  // far ring with its copies' strip, svLandFar) puts its columns on the two arcs outside the strip, the gap column
   // uGap (dupGap) between them (svDupTheta). uDup.w is the switch: a program that never sets uGap reads 0 (the sheets'
   // programs), and with uDup unset (w 0) that path is off
   const SEAM_EPS = 1e-4;   // (radians: a seam's columns this far inside the cut, so each is evaluated on its own side)
@@ -716,10 +716,10 @@ void main() {
   // evaluates G exactly (LAND_FS's carry form). The box's grid (uPolar 0) leaves out a triangle whose corners all lie in
   // one of the uDiscN discs uDisc (x, y, r: a seamed patch's, svPatchSeam): that patch draws them, ended along the map's
   // cut, where a box cell would straddle the cut and its corner's shading would show the box's edge. A patch with uDup
-  // (n.x, n.y, half-width, 1: the outer far ring of a periodic carry, svLandFarDup) has its columns on the two arcs outside
+  // (n.x, n.y, half-width, 1: the outer far ring of a periodic carry, svLandFar) has its columns on the two arcs outside
   // the strip within the half-width of its centre across the period (CARRY_ZIN, svPatchZ), and leaves out the cells
   // between its gap column uGap (dupGap) and the next, which span that strip: copies of points the box and the inner ring
-  // draw finer
+  // draw finer. A far ring's second pass leaves out what the box and the pole patches draw (CARRY_ALONE, 03-carry-far.js).
   // A triangle with an edge across a jump of the carry's map (LAND_CARRY_NRM_VS's bits in uT2's w: an edge whose step on
   // the plane is over CARRY_JUMP_J times its neighbours' along the same line, and over CARRY_JUMP_PX at the fitted scale)
   // is left out: the slit along a cut whose banks land within uLim, which a kept triangle would bridge. (jumpsAt: a grid
