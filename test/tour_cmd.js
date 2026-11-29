@@ -423,7 +423,6 @@ g = await ev(`(() => { const s = __tourApi.snapshot(); return { n: s.mem.cams.le
 check('the snapshot keeps two cameras, X\'s Landscape and z-globe ones', g && g.n === 2 && g.keys.every((k) => k === 'dist,fov,pitch,tx,ty,tz,yaw'), g);
 g = await ev(`(() => { const s = __tourApi.snapshot(), was = s.mem.cams.map((c) => c.yaw); s.mem.cams[0].yaw = 1.25; s.mem.cams[1].yaw = -0.75; const ok = __tourApi.restore(s); const back = __tourApi.snapshot().mem.cams.map((c) => c.yaw); s.mem.cams[0].yaw = was[0]; s.mem.cams[1].yaw = was[1]; __tourApi.restore(s); return { ok, back }; })()`);
 check('a restore puts X\'s two cameras back', g && g.ok && Math.abs(g.back[0] - 1.25) < 1e-9 && Math.abs(g.back[1] + 0.75) < 1e-9, g);
-await settle(400);
 
 // 14. an adapter whose snapshot throws: no scene is loaded, Basics is refused, the tour says nothing about work coming back
 await open('t12');
