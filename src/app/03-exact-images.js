@@ -964,7 +964,10 @@
     ctx.setTransform(pane.dpr, 0, 0, pane.dpr, 0, 0);
     ctx.globalAlpha = 1;
     ctx.font = `11px ${TH.ui}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    const bw = Math.ceil(ctx.measureText(text).width) + 14, bh = 18, x0 = 8.5, y0 = Math.round(pane.h - bh - 8) + 0.5;
+    // (on a phone the context bar, and in the steps view a message, float over the plane's foot: the note rides up above them by
+    // --ph-lift, as the plane's keys do. The inset is lifted by it already, and off the phone the property is not set)
+    const lift = pane.canvas.closest('.ph-inset') ? 0 : parseFloat(getComputedStyle(pane.canvas).getPropertyValue('--ph-lift')) || 0;
+    const bw = Math.ceil(ctx.measureText(text).width) + 14, bh = 18, x0 = 8.5, y0 = Math.round(pane.h - bh - 8 - lift) + 0.5;
     const box = { x: x0, y: y0, w: bw, h: bh };
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(x0, y0, bw, bh, 9); else ctx.rect(x0, y0, bw, bh);
