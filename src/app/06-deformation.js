@@ -331,7 +331,6 @@
       get mfDrawn() { return mfDrawn; }, set mfDrawn(v) { mfDrawn = v; },
       get mfGlobeDrawn() { return mfGlobeDrawn; }, set mfGlobeDrawn(v) { mfGlobeDrawn = v; },
       get motionInT() { return motionInT; },
-      get paneR() { return paneR; },
     };
   }
   // the app calls the module by plain function names (as untyped calls: their types stay the module's own)

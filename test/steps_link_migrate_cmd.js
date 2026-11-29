@@ -127,6 +127,15 @@ for (const [name, st, want] of OLD_LINKS) {
   const got = await ev(READ);
   info[name] = got;
   for (const k of Object.keys(want)) ok(`${name}: ${k}`, eq(got[k], want[k]), { k, want: want[k], got });
+  // (the classic view's expanded pane, solo: the page has one pane, so its save keeps no solo, as Views.migrate drops it)
+  if ('solo' in st) {
+    const key = JSON.stringify(storeKey(ns));
+    await ev('window.dispatchEvent(new Event("pagehide")); 1');
+    await settled({ max: 15000, panes: false, until: `!!localStorage.getItem(${key})` });
+    const kept = await ev(`(() => { const o = JSON.parse(localStorage.getItem(${key})); return o ? 'solo' in o : null; })()`);
+    info[name + ', after a save'] = { solo: kept };
+    ok(`${name}: the save keeps no solo`, kept === false, { solo: kept });
+  }
   await grab(name);
 }
 

@@ -68,8 +68,7 @@
   }
 
   // ---------------- panes ----------------
-  // (paneR: Y's pane, which the page does not have; null, for the readers of it still to go: sound's, the phone's and test
-  // hooks', each asked only for Y)
+  // (paneR: Y's pane, which the page does not have; null, for sound's readers of it (soundhooks.js), each asked only for Y)
   let paneL;
   const paneR = null;
   let cutHandlesL = [];

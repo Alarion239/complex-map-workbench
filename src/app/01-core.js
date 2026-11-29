@@ -297,7 +297,7 @@
   function blankState() {
     return {
       shapes: [], steps: [], focus: 0, pattern: 'phase', lines: true, unit: true, snap: true,
-      alpha: 0.85, meshN: 240, v3: true, v4: true, hideLeft: false, hideRight: false, solo: null, dc: 'enhanced',
+      alpha: 0.85, meshN: 240, v3: true, v4: true, hideLeft: false, hideRight: false, dc: 'enhanced',
       patternScale: 1, dcGrid: 0.5, morphSecs: 1.6, homAll: false, height: 'log', outline: true,
       srcView: { cx: 0, cy: 0, s: 60 }, nextId: 1,
       // w-plane targets, drawn in the right plane in Image mode; their preimages show in the left plane in every
@@ -719,7 +719,6 @@
     // phase; its cell (patternScale) stays the grid lines' spacing
     st.pattern = 'phase';
     if (!DC_STYLES.some((p) => p[0] === st.dc)) st.dc = d0.dc;
-    if (st.solo !== 'L' && st.solo !== 'R') st.solo = null;
     // enumerated settings: an unknown value (another build, a damaged save) falls back to the default
     // the straight-line homotopy is gone (2026-10-22): every save deforms along the natural paths; homAll: the steps
     // deform all at once (one t for every step) instead of one after another

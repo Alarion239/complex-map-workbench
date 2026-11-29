@@ -143,9 +143,9 @@
   // largest scale, so the pieces stay within REPT_PIECE_PX at every scale of it) and the pane's size and place to a
   // pane: the box is the view at the half octave's smallest scale about that place, widened by a pane on each side, so
   // a pan refines again only once it crosses a pane
-  function outlineRes(map, r, pane, slot = pane === paneR ? 'R' : 'L') {
-    // (one refined outline per pane, so the two panes do not take each other's; given back when the map leaves the
-    // Repeat, or the Repeat is refused)
+  function outlineRes(map, r, pane, slot = 'L') {
+    // (one refined outline per slot, X's pane's (L) and the floor's (F), so the two do not take each other's; given back
+    // when the map leaves the Repeat, or the Repeat is refused)
     const had = r.rept && r.rept[slot], inRep = repeatIn(map), refused = inRep && repeatRefused(map);
     if (!inRep || refused) {
       if (had) { GLR.destroy(had.res); r.rept[slot] = null; }
@@ -888,7 +888,7 @@
     compileBusy[role] = on;
     updateLeds();
   }
-  const gpuWait = new Map();   // screen pane (paneL, paneR) -> when its frames began waiting for programs
+  const gpuWait = new Map();   // screen pane (paneL) -> when its frames began waiting for programs
   // (quiet: the status is recorded and no note is drawn or timed: a frame that is the colour layer alone, the steps view's bare glide)
   function glStatusNote(pane, quiet) {
     const st = GLR.frameStatus ? GLR.frameStatus() : null;

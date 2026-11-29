@@ -560,7 +560,7 @@
   const rimPhi = new Map();      // shape id -> the angle of its rim handle about the cap centre (panels.md 9.4)
   // the camera of a globe pane as the last frame drew it: {pane, c, MVP, eye, R (silhouette radius, CSS px)}
   function globeCam(side) {
-    const pane = side === 'L' ? paneL : paneR, c = camOf(side);
+    const pane = side === 'L' ? paneL : null, c = camOf(side);
     if (!pane || !c || !GLR.camera || !(pane.w > 0 && pane.h > 0)) return null;
     const pc = GLR.camera(c, pane.w, pane.h), D = Math.hypot(...pc.eye);
     const R = D > 1 ? Math.tan(Math.asin(1 / D)) / Math.tan((c.fov || 28 * DEG) / 2) * pane.h / 2 : pane.h / 2;
