@@ -193,8 +193,8 @@
       // (a landscape phone under the tall construction bar: a chip that the bar would cut, one of its parts (its words, ?, × or token)
       // reaching under the bar's top, steps aside (cm-under, phone.css), as it does for a message; the bar's title says its sentence and
       // the bar holds its ⌫ and ×. Measured against the bar's place once it is in: its offsetTop, which its slide's transform does not move.
-      // Only a bar that shows counts: under a side sheet it is out of sight (.under), and the chip says the sentence)
-      const rc = document.documentElement.classList, bar = /** @type {HTMLElement | null} */ (document.querySelector('.ph-ctx.tall.in:not(.under)'));
+      // Only a bar that shows counts (shownCtxBar): under a side sheet it is out of sight (.under), and the chip says the sentence)
+      const rc = document.documentElement.classList, bar = /** @type {HTMLElement | null} */ (A.shownCtxBar(true));
       const barTop = rc.contains('ph-land') && rc.contains('ph-ctx-tall') && bar ? bar.offsetTop : Infinity;
       // (a plane beside a side sheet leaves the chip under CHIP_TINY_W, too little for its words: it takes its compact form, cm-tiny (phone.css): only
       // its ? and ×, 44 px each. Its words stay in the chip for a screen reader, and the ? tips the sentence; a press on it shows the how-to in a message,

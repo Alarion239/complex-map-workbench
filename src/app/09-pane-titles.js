@@ -1014,7 +1014,7 @@
   function clearContextBar(box) {
     const side = box.id === 'leftLegend' ? 'L' : box.id === 'rightLegend' ? 'R' : null, st = side && legendState[side];
     if (st && st.fitH) { st.fitH = 0; drawLegendSide(side); }
-    const bar = document.querySelector('.ph-ctx.in'), plot = /** @type {HTMLElement} */ (box.parentNode);
+    const bar = Phone.shownCtxBar(), plot = /** @type {HTMLElement} */ (box.parentNode);
     if (!bar || !plot || box.classList.contains('collapsed') || plot.classList.contains('pane-head')) return;
     const c = box.getBoundingClientRect();
     if (!c.width) return;
@@ -1067,7 +1067,7 @@
       }
       if (drop <= 0) break;
       // (a folded chip does not go under the context bar: the readout it would touch is the lesser harm)
-      const bar = reach ? document.querySelector('.ph-ctx.in') : null;
+      const bar = reach ? Phone.shownCtxBar() : null;
       if (bar && c.bottom + drop + reach > bar.getBoundingClientRect().top) break;
       box.style.setProperty('--lg-drop', `${Math.ceil(parseFloat(box.style.getPropertyValue('--lg-drop')) || 0) + Math.ceil(drop)}px`);
     }

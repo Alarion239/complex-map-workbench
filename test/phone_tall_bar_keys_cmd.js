@@ -5,8 +5,8 @@
 // 568 × 320, with a side sheet open (Display), the bar is out of sight under it and the chip does not step aside; once the sheet closes it
 // steps aside again. With the colour key unfolded over the plane's keys, no key's edge shows above the card: no key (Fit view and Sphere's
 // group, the keys, Display) stands higher than 4 px under the plane's top, the card's top. The chip is read once the example's message has
-// gone (a message hides the chip by itself, phone.css). In en, ru and it, light and dark. In the steps view (ci/suite_views.js). A command
-// file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
+// gone (a message in sight hides the chip by itself, phone.css; one kept out of sight for want of room does not). In en, ru and it, light
+// and dark. In the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
