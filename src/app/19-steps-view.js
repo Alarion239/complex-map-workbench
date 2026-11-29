@@ -187,7 +187,6 @@
     const main = svMain(k);
     let ch = false;
     if (S.focus !== 0) { setFocusStep(0); ch = true; }
-    if (morph.open) { morph.open = false; ch = true; }
     if (v.main !== main) { setViewOpt(null, 'main', main); ch = true; }
     SV.main = main;
     const side = col ? 'P' : 'L';
@@ -241,7 +240,9 @@
     const o = Views.svOf(S.view, areas, S.steps.length === 0);
     SV.T = o.T; SV.scope = o.scope; SV.surf = o.surf; SV.links = 'straight';
     if (SV.els) setSeg(SV.els.scope, SV.scope);   // (the head's switch shows what the view opened on)
-    SV.i = 0; SV.g.set(0);
+    // (the thread on plane 0, which it has arrived at: the next arrival at another plane is a change, and starts that
+    // plane's glides' warm-up, svArrive)
+    SV.i = 0; SV.at = 0; SV.g.set(0);
   }
   // S.sv, the steps view's place, saved in the state, in links and kept by undo (Views.cleanSv; the speed is the state's, and
   // the device's setting for a state without one). svStore writes it before a save and an undo entry; a link and a scene
@@ -568,13 +569,13 @@
     // where plane b shows the principal sheet's image of the regions)
     const sheets = !g.all && !S.sheets && !carry.plain && !isDeriv(g.b) && svColoured(g.b) && !svMaskOn() && SV.glideSheets !== 1 ? svGlideSheets(g.a, g.b, carry.s) : [];
     // (the seams first: drawLandscape draws the opaque copies in this order, then the principal surface over them, then
-    // the translucent ones. band: the cut's angle when a seam may draw a band about it alone (svSeamCut), else null.
-    // alpha: the copies and their seams fade in over the glide, none at plane a and whole from u = SV_FADE_END on, so
-    // the frame leaves plane a as it is parked and has plane b's sheets well before it parks there; the principal
-    // sheet's seam (the first) is its own surface and stays opaque. SV.glideFade: a test's fixed alpha)
+    // the translucent ones. band: the cut's angle when a seam may draw a band about it alone (svSeamCut), else null;
+    // seam: a seam, its cuts turned. alpha: the copies and seams fade in, none at plane a and whole from u = SV_FADE_END,
+    // so the frame leaves plane a as parked and has plane b's sheets before it parks; the principal sheet's seam (the
+    // first) is its own surface and stays opaque. SV.glideFade: a test's fixed alpha)
     const band = svSeamCut(g.b, carry.s), seams = sheets.length && SV.glideSeams !== 0 ? svGlideSeams(g.a, g.b, carry.s) : [];
     const fade = SV.glideFade != null ? SV.glideFade : smoothstep(0, SV_FADE_END, g.u);
-    carry.copies = [...seams.map((v, n) => ({ draw: (f) => svOnSheets(v, f), band, alpha: n ? fade : 1 })), ...sheets.map((v) => ({ draw: (f) => svOnSheets(v, f), band: null, alpha: fade }))];
+    carry.copies = [...seams.map((v, n) => ({ draw: (f) => svOnSheets(v, f), band, seam: true, alpha: n ? fade : 1 })), ...sheets.map((v) => ({ draw: (f) => svOnSheets(v, f), band: null, seam: false, alpha: fade }))];
     render3D(pane, carry);
     return true;
   }
@@ -594,9 +595,8 @@
   // the pole patches leave a hole (GLR.drawLandscape): its coarse outer cells would otherwise lie over finer ones that
   // draw the surface well. All sheets' carry draws it as it draws a pole's patch.
   // The glide map's poles and branch points take the map's seam (svPatchSeam): a patch's rings start at the cut out of
-  // its point, so no cell straddles the cut. branchSeams false (the carry draws the other sheets' copies, which draw no
-  // patches of their own) leaves a branch point's patch without it, so it covers the point on both sides of the cut,
-  // where a seamed patch would leave the far side bare
+  // its point, so no cell straddles the cut. Each of the other sheets' copies of a glide draws the same patches on its
+  // own combo (GLR.drawLandscape), so the sheets' branch point patches meet along the cut's images
   // The poles are searched for (svPolesIn) once per carry: its map but for t, and src. Then each frame follows the last
   // frame's poles by Newton's method (svPoleAt; one that does not settle stays where it was): a glide's poles move little
   // from frame to frame, and a step's own poles (a Möbius step's) not at all. (The glide's pole tracks, svPoleTracks, are
@@ -604,7 +604,7 @@
   // Each patch's seam (svPatchSeam) is kept with them, by the patch: it is measured again only for a new key or a pole or
   // branch point that moved, so a frame drawn again at rest (the camera turned, a readout) measures none. runs: the seams measured
   const svLandPoleMemo = { key: '', poles: [], seams: new Map(), runs: 0 };
-  function svLandPatches(map, src, N, hF, hKey, branchSeams = true) {
+  function svLandPatches(map, src, N, hF, hKey) {
     const F = cpuMap(map);
     if (!F) return [];
     const key = JSON.stringify([map.mode, map.base, map.hi, map.a, map.b, map.post, map.t, src.x0, src.x1, src.y0, src.y1]), E = { n: 0, at: 0 };
@@ -614,16 +614,20 @@
     const cell = Math.max(src.x1 - src.x0, src.y1 - src.y0) / (N - 1), cx = (src.x0 + src.x1) / 2, cy = (src.y0 + src.y1) / 2;
     const near = poles.sort((p, q) => Math.hypot(p.re - cx, p.im - cy) - Math.hypot(q.re - cx, q.im - cy)).slice(0, 4);
     const was = svLandPoleMemo.key === key ? svLandPoleMemo.seams : null, seams = new Map();
-    const patch = (p, r1 = cell * 8) => [p.re, p.im, cell * 1e-4, r1];
+    const R0 = 1e-4, R1 = 8, step = Math.log(R1 / R0) / (GLR.CARRY_POLE_N - 1), patch = (p, r1 = cell * R1, r0 = cell * R0) => [p.re, p.im, r0, r1];
     const branches = SV.landBranches === 0 ? [] : svLandBranches(map, src, cell * 8).filter((b) => near.every((p) => Math.hypot(p.re - b.re, p.im - b.im) > cell));
-    // (each patch's rings start at the map's cut out of its point, if it has one; a branch point's only with branchSeams.
-    // The seam is kept by the patch, as svLandPoleMemo says)
+    // (each patch's rings start at the map's cut out of its point, if it has one. The seam is kept by the patch, as
+    // svLandPoleMemo says)
     const seamed = (q) => {
       const id = q.join(','), seam = was && was.has(id) ? was.get(id) : (svLandPoleMemo.runs++, svPatchSeam(F, q));
       seams.set(id, seam);
       return Object.assign(q, { seam });
     };
-    const branch = (b) => { const q = patch(b, svLandBranchReach(b, src, cell)); return Object.assign(branchSeams ? seamed(q) : q, { hole: true }); };
+    // (a pole's patch: GLR.CARRY_POLE_N rings from R0 to R1 cells out, step apart in log r; a branch point's from a ten-millionth of a cell (its hole, steps_land_cover), at that step (steps_land_rf_edge), their count its fifth entry.
+    // Its rings start no nearer the point than 32 float32 spacings at it (2^(e - 23) at its larger coordinate, of exponent e:
+    // float32 has 23 bits after the point), nor past half its reach: CARRY_ZIN places a ring's points in float32, and a
+    // narrower ring rounds onto a few points about it, out of their order round it (steps_land_cover's b ≠ 0 row). At 0, none)
+    const branch = (b) => { const r1 = svLandBranchReach(b, src, cell), r0 = Math.min(Math.max(cell * 1e-7, 32 * 2 ** (Math.floor(Math.log2(Math.fround(Math.max(Math.abs(b.re), Math.abs(b.im))))) - 23)), r1 / 2), q = patch(b, r1, r0); q.push(Math.max(GLR.CARRY_POLE_N, 1 + Math.ceil(Math.log(r1 / r0) / step))); return Object.assign(seamed(q), { hole: true }); };
     const out = near.map((p) => seamed(patch(p))).concat(branches.map(branch));
     Object.assign(svLandPoleMemo, { key, poles: near, seams });
     return out.concat(hF ? svLandHeightPoles(hF, hKey, src, cell * 8).map((p) => patch(p)) : []);
@@ -732,15 +736,16 @@
     }
     return Object.assign(out, { end });
   }
-  // the point of a pole's patch p ([x, y, r0, r1], p.seam) at grid place (i, j) of an n x n grid, as CARRY_ZIN places it
-  // (SEAM_EPS inside the cut on rings out to its end, p.seam.end)
+  // the point of a pole's patch p ([x, y, r0, r1], p.seam, p.dup, p.walls) at grid place (i, j) of an n x n grid, as
+  // CARRY_ZIN places it (SEAM_EPS inside the cut on rings out to its end, p.seam.end; an outer far ring with its copies'
+  // strip on the arcs outside it, svDupTheta; one with walls on their layout, GLR.wallTheta)
   function svPatchZ(p, i, j, n) {
     const f = 1 / (n - 1), r = p[2] * Math.pow(p[3] / p[2], j * f);
     let th = -2 * Math.PI * i * f;
     if (p.seam) {
       const K = GLR.SEAM_RINGS, t = Math.min(Math.max(j * f, 0), 1) * (K - 1), k = Math.min(Math.floor(t), K - 2), E = j * f <= p.seam.end ? GLR.SEAM_EPS : 0;
       th = p.seam[k] + (p.seam[k + 1] - p.seam[k]) * (t - k) - E - (2 * Math.PI - 2 * E) * i * f;
-    }
+    } else th = p.dup ? svDupTheta(p.dup, i, r, n) : p.walls ? GLR.wallTheta(p.walls, i, n) ?? th : th;
     return [p[0] + r * Math.cos(th), p[1] + r * Math.sin(th)];
   }
   // The poles of the height map hF (plane s to the height plane) in the far patches' inner ring, and within a pole patch's
@@ -769,41 +774,25 @@
   // disc about the image of infinity), where no cell of the box's grid reaches. The inner ring is the part the glides
   // of a periodic map (exp) bring into the block, so it has the finer grid. The inner ring runs a little past the outer
   // one's start (LAND_FAR_LAP), so the chords of their polygons, of different sizes, leave no crack.
-  // With carry, the outer ring carries its copies' strip (dup, svLandFarDup).
+  // With carry, the outer ring carries its copies' strip (dup, LAND_CARRY_VS uDup), for the carried surface's period P
+  // (svLandPeriod) when its half is shorter than the outer ring's inner radius R: each point of the strip within
+  // sqrt(R² − |P|²/4) of the box's centre across P has a copy z − kP within R, which the box's grid and the inner ring draw
+  // with their finer cells. The outer ring covers only the ring outside that strip (svDupTheta): its coarse cells span
+  // several periods there, and their facets would stand out past the surface they copy, as would a cell reaching into the
+  // strip across its edge. [n.x, n.y, half-width, 1], n the unit normal to P. Without a strip, the outer ring's walls
+  // (svLandFarWalls).
+  // A carry whose places have no period and not plain has both rings alone: a point of plane s outside the box and the
+  // pole patches is drawn by the rings and nothing else, so the draw puts their cells there in front of the box where
+  // they are nearer (uAlone). Places with a period keep the stencil, which shows the box's points where others share them.
   const LAND_FAR_NEAR = 4, LAND_FAR_REACH = 1000, LAND_FAR_LAP = 1.002;
   const svLandFar = (src, carry = null) => {
     const w = src.x1 - src.x0, h = src.y1 - src.y0, x = (src.x0 + src.x1) / 2, y = (src.y0 + src.y1) / 2, r = Math.min(w, h) / 2;
-    const outer = [x, y, LAND_FAR_NEAR * r, LAND_FAR_REACH * Math.max(w, h)];
-    const dup = carry && svLandFarDup(carry, src, outer[2]);
-    return [[x, y, r, LAND_FAR_LAP * LAND_FAR_NEAR * r], dup ? Object.assign(outer, { dup }) : outer];
+    const R = LAND_FAR_NEAR * r, outer = [x, y, R, LAND_FAR_REACH * Math.max(w, h)], inner = [x, y, r, LAND_FAR_LAP * R];
+    const P = carry && svLandPeriod(carry, src), half = P ? CX.abs(P) / 2 : Infinity, alone = !!carry && !carry.plain && !P && !svLandPeriod(carry, src, false);
+    const dup = half < R ? [-P.im / (2 * half), P.re / (2 * half), Math.sqrt(R * R - half * half), 1] : null, mark = (ring) => (alone ? Object.assign(ring, { alone }) : ring);
+    const walls = carry && !dup ? svLandFarWalls(carry, outer) : null;
+    return [mark(inner), dup ? Object.assign(outer, { dup }) : mark(walls ? Object.assign(outer, { walls }) : outer)];
   };
-  // The outer ring's copies of the nearer surface (LAND_CARRY_VS uDup): where the carried surface is periodic in plane s's
-  // point z, with a period P whose half is shorter than the outer ring's inner radius R (the places F(z + P) = F(z) and the
-  // heights the same: the glide map's period, invHomPer, or at rest the chain's from s, Inverse.keyPeriod, or the least
-  // multiple of it, up to LAND_DUP_M, that the height has too, checked at LAND_DUP_AT points of the box), each point of the
-  // strip within sqrt(R² − |P|²/4) of the box's centre across P has a copy z − kP within R, which the box's grid and the
-  // inner ring draw with their finer cells. The outer ring leaves out its triangles in that strip: its coarse cells span
-  // several periods there, and their facets would stand out past the surface they copy. [n.x, n.y, half-width, 1], n the
-  // unit normal to P; null where no such period is found
-  const LAND_DUP_M = 4, LAND_DUP_AT = [[0.5, 0.5], [0.2, 0.3], [0.8, 0.7], [0.35, 0.85], [0.7, 0.15]], LAND_DUP_TOL = 1e-7;
-  function svLandFarDup(carry, src, R) {
-    if (carry.plain) return null;
-    let p0 = null;
-    try {
-      p0 = carry.b != null ? invHomPer(carry.s, carry.b, carry.u) : carry.a > carry.s ? Inverse.keyPeriod(invPlan(carry.s, carry.a)) : null;
-    } catch (e) { p0 = null; }
-    if (!p0 || !(CX.abs(p0) > 0)) return null;
-    const F = cpuMap(carry.map), H = cpuMap(carry.hmap), same = (a, b) => (CX.isFin(a) ? CX.isFin(b) && CX.abs(CX.sub(a, b)) <= LAND_DUP_TOL * (1 + CX.abs(a)) : !CX.isFin(b));
-    const ht = (z) => { const v = H(z); return CX.isFin(v) ? C(landValue(v), 0) : v; };
-    const zs = LAND_DUP_AT.map(([fx, fy]) => C(src.x0 + fx * (src.x1 - src.x0), src.y0 + fy * (src.y1 - src.y0)));
-    for (let m = 1; m <= LAND_DUP_M; m++) {
-      const P = CX.scale(p0, m), half = CX.abs(P) / 2;
-      if (half >= R) return null;
-      if (!zs.every((z) => same(F(z), F(CX.add(z, P))) && same(ht(z), ht(CX.add(z, P))))) continue;
-      return [-P.im / (2 * half), P.re / (2 * half), Math.sqrt(R * R - half * half), 1];
-    }
-    return null;
-  }
   // the glide between planes a and b at x: (a, b, u, the map of the z-plane's shapes along h_{b,u}, and near, the nearer
   // plane, whose title and key the pane shows). The regions' fill and stroke do not switch at near: each blends its own
   // look in by its share own(x) (svStagedOf), outlined over colour and filled past the colour plane as each plane at rest
@@ -893,7 +882,7 @@
       pre: { k: from, jMin: (all ? P[bt.x1] : b) + 1, H },
     };
   }
-  // The steps view's deformation source for the paths t -> H_t(z) (classicSource's fields): the glide's run of planes
+  // The steps view's deformation source for the paths t -> H_t(z) (06-deformation's fields): the glide's run of planes
   // [lo, hi] (thread places), from where it started to where it goes (play: from its start; a glide: both ends; parked
   // or dragged between two planes: those two), with T the thread's place in it, so a glide over several planes keeps one
   // selection; H_T the picture at thread place lo + T, which starts at plane lo's image of z. Null on a plane at rest,
@@ -930,7 +919,7 @@
       Fat: (T) => svBetween(lo + T * len).F, T: Math.max(0, Math.min(hi - lo, x - lo)) / len, Tend: (hi - lo) / len, seq: !all && hi - lo > 1,
       startId: start === 0,
       key: JSON.stringify(['steps', chainSig[nSteps()], lo, hi, P, all, svStepTKey(all ? SV.span.stepT : null)]),
-      alive: () => SV.on && S.morphPaths !== false, side: 'L', nogo: () => [], win: (pane) => (start === 0 ? pane.box() : clipWin),
+      alive: () => SV.on && S.morphPaths !== false, side: 'L', win: (pane) => (start === 0 ? pane.box() : clipWin),
     };
   }
   const svColourMap = (k) => (k === 0 ? stageMap(svT()) : { mode: 0, a: k, b: svT() });
@@ -1022,10 +1011,11 @@
   // kind 'flat' or 'globe'; past a d/dz step, invDerivPath); between planes through step b's homotopy at u (invHomPath,
   // past a d/dz over the chain that stands in for it), or, span {a, stepT} given (an All-at-once glide from plane a to
   // b, map mode 3), through each of its steps' homotopies at its own time (invSpanPath; a span past a d/dz step keeps
-  // the carried mesh). {list, paths}, or null with why.r the first reason unless every shape takes that path; with
-  // why.rest an array (at rest, shapes listed one by one), the shapes that do not are put in it and left out of the
-  // lists
-  function svInvPaths(b, u, kind, why, span) {
+  // the carried mesh). end (u = 1): the glide into b at its end by the ops of its frames (invHomPath's end), so with
+  // their program, its points keyed as at rest. {list, paths}, or null with why.r the first reason unless every shape
+  // takes that path; with why.rest an array (at rest, shapes listed one by one), the shapes that do not are put in it
+  // and left out of the lists
+  function svInvPaths(b, u, kind, why, span, end) {
     const hom = u != null, list = svCarryShapes(hom);
     if (!list || !list.length) { why.r = list ? SV_NO_AREA : hom ? 'a region of a plane behind a d/dz step' : 'a region of a later plane'; return null; }
     if (!GLR.drawInverse || !GLR.packShapes) { why.r = 'no inverse renderer'; return null; }
@@ -1043,10 +1033,10 @@
     let whole = null;
     // (a plane at rest whose step has no exact inverse is drawn as the glide's last frame is: the homotopy's inverse at t = 1)
     const restHom = () => svSheetKey(b).sing;
-    const via = (x, t, sing) => (span ? invSpanPath(x, 0, span.a, b, t, span.stepT, sing) : invHomPath(x, 0, b, t, sing));
-    const viaHom = (x, t, sing) => (shapeStage(x) ? whole || (whole = via(SV_ALL, t, sing)) : via(x, t, sing));
+    const via = (x, t, sing, e) => (span ? invSpanPath(x, 0, span.a, b, t, span.stepT, sing) : invHomPath(x, 0, b, t, sing, e));
+    const viaHom = (x, t, sing, e) => (shapeStage(x) ? whole || (whole = via(SV_ALL, t, sing, e)) : via(x, t, sing, e));
     const paths = list.map((x) => {
-      if (hom) return viaHom(x, u, singAt);
+      if (hom) return end ? viaHom(x, 1, restHom, true) : viaHom(x, u, singAt);
       if (derivIn(0, b)) return invDerivPath(x, b);
       const p = pathOf(x, stageMap(b), 'L', kind, { recs, budget: false });
       // (only a step with no exact inverse falls back; a path still compiling or forced forward stays as it is)
@@ -1069,9 +1059,11 @@
   }
   // The steps view's colour opacity (the Opacity slider; read through regionLook, which the regions' mask passes keep
   // at the slider's value): how much the layers behind show through where the picture covers a point more than once.
-  // The farthest layer stays opaque, so a point covered once keeps its colour
-  const SV_OPACITY_MIN = 0.3;
+  // The farthest layer stays opaque, so a point covered once keeps its colour (SV_OPACITY_MIN, its least: 01-core.js)
   const svOpacity = () => Math.max(SV_OPACITY_MIN, regionLook().alpha);
+  // the Landscape's own opacity (S.landAlpha, its Opacity slider): how much its surfaces behind show through; opaque by
+  // default, so a relief costs one pass until it is set
+  const svLandOpacity = () => (isNum(S.landAlpha) ? Math.max(SV_OPACITY_MIN, Math.min(1, S.landAlpha)) : 1);
   // the look of a carried fill whose own opacity is base: full-opacity fills take the slider's, a dimmed one (a pulled-back
   // shape) keeps its own and draws every layer at it
   // The opacity of a carried layer, and the opacity its buffer size is chosen for: base is the fill's own (1, or less for a
@@ -1098,9 +1090,10 @@
   // by the tiling's inverse pass (GLR.drawInverse, its carried colour variant): at each pixel w of plane a, the shapes'
   // points z with F_a(z) = w, the front one's colour, so the colour is the points' own wherever they reach, with no grid,
   // no window and no stray sheet. Into the open GL frame (opened if need be). False (nothing more drawn) unless every
-  // shape takes that path: a region of a later plane, a map with no inverse, a program still compiling
-  function svCarryExact(pane, a, T, frame) {
-    const h = !svColoured(a) ? svInvPaths(a, null, 'flat', { r: null }) : null;
+  // shape takes that path: a region of a later plane, a map with no inverse, a program still compiling. h: the paths it
+  // draws, plane a's own (svInvPaths at rest) or, while their programs link, the glide's into a at its end (svRestEnd);
+  // null: none
+  function svCarryExact(pane, a, T, frame, h) {
     // (a path of the homotopy's inverse at t = 1, which has a NEWT op: its roots pass runs at t = 1)
     const nt = !!h && h.paths.some((p) => p.plan.ops.some((o) => o.kind === 'NEWT'));
     return !!h && (nt ? svDrawInverse(pane, h.list, h.paths, T, frame, 1, null, null, a) : svDrawInverse(pane, h.list, h.paths, T, frame)) === 'drawn';
@@ -1109,7 +1102,8 @@
   // into the GL frame gl ({ open }, opened if need be): 'drawn', else the first draw's GLR.drawInverse answer that was
   // not ('error' when it threw). A shape drawn already stays: the next path draws over it
   // t (a glide's frame): the homotopy's t, for the NEWT roots pass (GLR.newtRoots: when the plan's first inverted op is a
-  // NEWT op, its members for every pixel, drawn once for all the shapes and seeded from the previous frame's)
+  // NEWT op, its members for every pixel, drawn once for all the shapes and seeded from the previous frame's; pane.warm, the
+  // warm job's stand-in svWarmPane: a pass of its own, which the shapes' pass does not read)
   // (alphaOf, edgeOf: svInvArg's; b, a: the frame's planes, a = b - 1 unless given: svCarryAlpha's glide; gl.sat: each
   // draw blended front to back, drawInverse's saturate)
   function svDrawInverse(pane, list, paths, T, gl, t, alphaOf, edgeOf, b, a = b - 1) {
@@ -1117,7 +1111,7 @@
     let nr = 0;
     if (t != null && p0 && p0.inv && p0.inv.nr && GLR.newtRoots) {
       try {
-        const r = GLR.newtRoots({ map: p0.m, plan: p0.plan, prep: p0.prep, inv: p0.inv, view: pane.view, dpr: pane.dpr, pw: pane.pw, ph: pane.ph, t });
+        const r = GLR.newtRoots({ map: p0.m, plan: p0.plan, prep: p0.prep, inv: p0.inv, view: pane.view, dpr: pane.dpr, pw: pane.pw, ph: pane.ph, t, warm: !!pane.warm });
         if (r.state === 'drawn') nr = r.token;
       } catch (e) { console.error('steps view NEWT roots', e); }
     }
@@ -1170,12 +1164,14 @@
   // the inverse program's state ('ready', 'pending', 'error') of path i of the paths h (svInvPaths, or svStagedOf's) of
   // the glide frame between planes a and b at u (a = b - 1 unless given), as the carried colour draws it there
   // (svCarryExactHom): with that frame's look, whose opacity picks the program's B class (svCarryAlpha: sheets off before
-  // the colour plane, opacity 1)
-  const svInvState = (h, i, b, u, a = b - 1) => GLR.inverseState(svInvStateArg(h, i, b, u, a));
+  // the colour plane, opacity 1), and the style's Cauchy data, which picks the program's Cauchy variant (svCarryStyle);
+  // u null: at rest on plane b, as svCarryExact draws it. Asking begins the program's compile when it is missing, unless
+  // start is false ('none')
+  const svInvState = (h, i, b, u, a, start) => GLR.inverseState(svInvStateArg(h, i, b, u, a, start));
   // (the state GLR.inverseState and GLR.inverseWarmup take for it)
-  const svInvStateArg = (h, i, b, u, a = b - 1) => {
+  const svInvStateArg = (h, i, b, u, a, start) => {
     const p = h.paths[i];
-    return { map: p.m, plan: p.plan, prep: p.prep, inv: p.inv, viewKind: 'flat', look: svCarryLook(1, h.list[i], { a, b, u }, svT()), carry: true, staged: shapeStage(h.list[i]) > 0 };
+    return { map: p.m, plan: p.plan, prep: p.prep, inv: p.inv, viewKind: 'flat', look: svCarryLook(1, h.list[i], u == null ? null : { a: a ?? b - 1, b, u }, svT()), carry: { cauchy: svCauchyCarry() }, staged: shapeStage(h.list[i]) > 0, start };
   };
   // A glide frame between planes whose step the inverse pass draws, while that pass's programs still link (the colour's,
   // and the staged one of the later planes' shapes, svStagedOf and svStagedCurves, which draws their mask and strokes),
@@ -1270,7 +1266,8 @@
   // glide's first plane), view, w, h (the pane's css size)}
   // (read by the test hooks)
   let svGlideRec = null;
-  // (the last plane at rest past the colour plane: { a, path: 'inverse' | 'mesh' }, how its colour was drawn)
+  // (the last plane at rest that is not coloured: { a, path: 'inverse' | 'mesh', end }, how its colour was drawn; end:
+  // by the glide into it at its end, svRestEnd)
   let svRestRec = null;
   const SV_CARRY_L = 2;
   // Everywhere, the points the view needs from past the whole plane's mesh (it covers clipWin, about the camera's
@@ -1803,10 +1800,10 @@
     // opacity every covering layer shows, as the exact pass composites them: the meshes are drawn once per layer
     // (GLR.carryLayers) with the programs that write each fragment's sheet key (st.peel); while those link, or if the
     // layers cannot be drawn, the front layer alone is drawn)
-    // (while the carried colour's programs link: a still frame of plane z's colour (T = 0) whose shapes are all drawn from
-    // their SphereMeshes (the tiling's stand-in while a chain's first program links, smNeed's 'linking') shows those
-    // meshes in the phase of their source points, which is that colour, with programs that carry no chain)
-    const standIn = () => T === 0 && n > 0 && lay.every((d) => d.pre)
+    // (the Cauchy style's carried colour has no chain-free program: while its chain's programs link, a still frame of plane
+    // z's colour (T = 0) whose shapes are all drawn from their SphereMeshes shows those meshes in the phase of their source
+    // points, with programs that carry no chain; the other styles' SphereMeshes draw the colour itself, regionPKid)
+    const standIn = () => !!carry.cauchy && T === 0 && n > 0 && lay.every((d) => d.pre)
       && lay.every((d, i) => GLR.drawPreMapped(d.res, Object.assign({}, sts[i], { carry: null, pattern: 'phase', sphN: 16 })));
     const a = svOpacity();
     let layers = a < 0.999 && !!GLR.carryLayers;
@@ -2159,6 +2156,9 @@
     svColCv = svCanvas(svColCv, pane);
     const cc = svColCv.getContext('2d');
     const T = svT(), still = u <= SV_REST_U || b === a;
+    // (at rest on a plane that is not coloured: the inverse paths of its own frame, and while their programs link, those
+    // of the glide into it at its end, svRestEnd)
+    const own = still && !svColoured(a) ? svInvPaths(a, null, 'flat', { r: null }) : null, end = own && svRestEnd(a, own);
     if (still) svPlotsDrop();
     // (in both scopes: the regions of later planes pulled back, a layer of their own over the colour, under the outlines,
     // as a coloured plane draws them (renderColor): at rest on plane a by drawPreimage, between two planes by the inverse
@@ -2175,10 +2175,12 @@
     const frame = { open: false };
     // (noValue: only where plane k's map has no value, its no-value colour: GLR.drawColorPlot's)
     // (under: under what the frame holds, drawColorPlot's under)
-    const plot = (k, al, noValue, under) => {
+    // (stand: while the plot's program links, its stand-in, as renderColor draws the plane at rest: colourStandIn)
+    const plot = (k, al, noValue, under, stand) => {
       if (al <= 0.01 || !svColoured(k)) return;
       if (!frame.open) { GLR.begin(pane.pw, pane.ph); frame.open = true; }
-      GLR.drawColorPlot({ map: svColourMap(k), view: pane.view, dpr: pane.dpr, style: S.dc, sectors: S.sectors || 12, grid: dcGridStep(), plane: TH.planeRGB, ink: TH.inkRGB, dark: TH.dark, cauchy: null, alpha: al, exact: true, noValue, under });
+      const m = svColourMap(k);
+      GLR.drawColorPlot({ map: m, view: pane.view, dpr: pane.dpr, style: S.dc, sectors: S.sectors || 12, grid: dcGridStep(), plane: TH.planeRGB, ink: TH.inkRGB, dark: TH.dark, cauchy: null, alpha: al, exact: true, noValue, under, standIn: stand ? colourStandIn(pane, m) : null });
     };
     // (the glide's record, svGlideRec, of a frame that drew (drew) or not, why not (why.r), its span and its sheet copies;
     // sat: drawn front to back, colour())
@@ -2251,8 +2253,8 @@
       // (at rest on a plane at or before the colour plane its exact colour covers it all: no carried colour under it)
       // (at rest past the colour plane, the points take their colour exactly, as the region tiling places them:
       // svCarryExact)
-      const exact = still && !svColoured(a) && svCarryExact(pane, a, T, frame);
-      if (still && !svColoured(a)) svRestRec = { a, path: exact ? 'inverse' : 'mesh' };
+      const exact = still && !svColoured(a) && svCarryExact(pane, a, T, frame, end || own);
+      if (still && !svColoured(a)) svRestRec = { a, path: exact ? 'inverse' : 'mesh', end: exact && !!end };
       if (exact) return;
       // (and while gliding, a step at a time or all at once, or at rest while the exact pass compiles: the tessellated
       // meshes the tiling's patterns travel on, each fragment its point's colour; Everywhere with the outer meshes, they
@@ -2263,15 +2265,16 @@
       if (still && !svColoured(a) && a > 0 && !isDeriv(a) && svCarryRegions(pane, { mode: 1, hi: a, t: 1 }, T, a, frame, null)) return;
       // (else the planes' exact colours: at rest, a plane at or before the colour plane; mid-glide, where the carried
       // meshes cannot draw (the glide waits while they link, svLinkHold), the colour of the plane the frame is nearest
-      // to, as it is at rest: never two planes blended)
-      plot(still ? a : near, 1);
+      // to, as it is at rest: never two planes blended. While its program links, the plot's stand-in, as at rest: a
+      // glide held on its plane for its programs (svLinkHold) shows the plane's picture, not an empty pane)
+      plot(still ? a : near, 1, false, false, true);
     };
     // (Inside regions on the GPU, #440: the colour layer over the regions' mask and kept inside it, the grid under it and
     // the outlines over it, in one frame and one copy to the page, #545)
-    // (mask: the regions' mask drawn under the colour; none for a step's frame the inverse pass draws, svExactGlide; an
-    // All-at-once frame keeps the mask of the regions' images)
+    // (mask: the regions' mask drawn under the colour; none for a step's frame the inverse pass draws, svExactGlide, or
+    // for a glide's end at rest, svRestEnd; an All-at-once frame keeps the mask of the regions' images)
     // (with a region of a later plane, the mask stays but is the inverse pass's too: svStagedMask draws every region)
-    const exact = svMaskOn() && !still && (map.mode === 1 || map.mode === 3) && !isDeriv(b) && svExactGlide(b, u, svSpanPaths(bt));
+    const exact = svMaskOn() && (!!end || (!still && (map.mode === 1 || map.mode === 3) && !isDeriv(b) && svExactGlide(b, u, svSpanPaths(bt))));
     const mask = svMaskOn() && !(exact && !svStagedOf());
     if (mask && svMask(pane, map, still ? a : undefined, {
       exact,
@@ -2320,7 +2323,7 @@
     drawPoints(pane, F, Object.assign(still ? { primes: a, k: a, editK: a } : {}, settled ? {} : { lite: true }));
     // (at rest on plane a, the points of later planes by their preimages here, as on a coloured plane)
     if (still && rest) { updatePre('L', pane, a); drawPre(pane, 'L', a); }
-    if (rest) drawRulers(pane, 'L');
+    if (rest) drawRulers(pane);
     // (the pane's GPU status and its notes, compiling or preparing, as renderLeft's frames keep them)
     glStatusNote(pane);
     if (svHeldOn) { svHeldOn.mf = mfDrawn; svHeldOn.cm = cutMarksL; svHeldOn.pre = svCarryPre; }
@@ -3031,7 +3034,7 @@
     // (the Cauchy parts in the style row read the colour plane and the kind of integral the selected curve has: the row is
     // built again when either changes)
     const footKey = S.dc === 'cauchy' ? T + '|' + (cauchyKind() || {}).kind : T;
-    if (SV.footT !== footKey) { SV.footT = footKey; if (S.dc === 'cauchy') buildRightFoot(); }
+    if (SV.footT !== footKey) { SV.footT = footKey; if (S.dc === 'cauchy') rebuildFoot(); }
     const x = SV.g.x, at = Math.round(x), parked = svParked();
     const ph = document.documentElement.classList.contains('ph');
     const sig = [k, T, SV.scope, svNoRegions() ? 1 : 0, SV.surf, at, parked ? x.toFixed(3) : '', svMoving() ? 1 : 0,
@@ -3448,7 +3451,7 @@
       // arrow, except while a shape is selected, which they nudge while the focus is on a plane or a row of the Shapes list
       // (14-interaction.js))
       const page = e.key === 'PageUp' || e.key === 'PageDown';
-      if (!page && ((selected && /^Arrow(Left|Right)$/.test(e.key) && t && t.closest && t.closest('canvas, #paneL, #paneR, #shapeList')))) return;
+      if (!page && ((selected && /^Arrow(Left|Right)$/.test(e.key) && t && t.closest && t.closest('canvas, #paneL, #shapeList')))) return;
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || page) {
         e.preventDefault(); e.stopImmediatePropagation();
         svStep(e.key === 'ArrowRight' || e.key === 'PageDown' ? 1 : -1);
@@ -3481,19 +3484,34 @@
   // no inverse program and builds no pipeline inside its first frame: on a renderer that links in the main thread and
   // makes a draw's machine code at its first use (SwiftShader, llvmpipe) those hold a first frame 0.5-2.7 s. Each job
   // is one part of a glide (svGlideParts) and takes an idle moment of its own: it asks for the inverse programs of its
-  // frame (svInvPaths: the programs svCarryExactHom and svGlobeCarryInv draw with; with KHR_parallel_shader_compile they
-  // link in the background, and a later moment looks again), then, on the plane, draws that frame once into the GL
-  // canvas, which no pane shows until a frame copies it (svWarmCarry's way). A frame whose first op is a NEWT op is not
-  // drawn: its roots pass would keep a float texture of the pane's size a root, which the rest never needs. The jobs start
+  // frame (svInvPaths: the programs svCarryExactHom and svGlobeCarryInv draw with, and the NEWT roots pass of a frame whose
+  // first op is a NEWT op; with KHR_parallel_shader_compile they link in the background, and a later moment looks again),
+  // then, on the plane, draws that frame once into the GL canvas, which no pane shows until a frame copies it (svWarmCarry's
+  // way). A NEWT frame is drawn SV_WARM_NR_PX square (svWarmPane): its roots pass writes float targets of the frame's size,
+  // and the machine code of both its programs is the same at any size. The jobs start
   // once the rest's own work is done (svReady) and SV_WARM_IDLE_MS have passed since that, since the jobs were queued and
   // since the last input, so a loaded example, an edit or a plane's first frame gets its programs first. The glide on
-  // comes first, then the glide back; at most SV_INV_WARM_MAX jobs a rest, so a long chain links nothing more there. Any
-  // input puts the job off; anything svInvKey names changing drops the rest, and svPrestart, which runs after such a
-  // change, queues them again
+  // comes first, then the glide back; at most SV_INV_WARM_MAX glide jobs a rest, so a long chain links nothing more
+  // there. Any input puts the job off; anything svInvKey names changing drops the rest, and svPrestart, which runs after
+  // such a change, queues them again.
+  // After the glides, the planes a press lands on: each plane either side of the one shown that the carry core draws at
+  // rest on the flat plane (past the colour plane, svRestWarmPlanes) is a job of its own, whose frame at rest
+  // (svRestWarmDraw: its carried colour, by the inverse pass or by the carried meshes, and its outlines) is drawn once
+  // into the GL canvas as a glide's is, so the first frame on that plane links none of its programs and builds none of
+  // its pipelines (where that frame links them, it takes 400-480 ms on lavapipe at 1200 x 800). Those jobs are no part of
+  // svReady: a press waits for its own glide's programs only, and while it waits behind the gate (SV.gate) they are put
+  // off. A job's links and draw that started just before a press are still ahead of that press's frame in the GPU's
+  // queue: they can delay its first frame, never what it shows
   const SV_INV_WARM_MAX = 4;
-  // (the jobs left [{b, u, asked}] for what svInvWarmKey names: the chain, the surface, the scope, the colour plane, the
-  // colour style and the plane shown; svInvFlushing: a job's frame is still running on the GPU; read by the test hooks;
-  // svInvQueuedAt, svInvReadyAt: when the jobs were queued, and since when svReady has read ready, 0 while it does not)
+  // (the left pane's stand-in for a NEWT frame's warm draw, the pane itself (its prototype, so its methods) but SV_WARM_NR_PX
+  // device px square; warm: its roots pass
+  // keeps to targets of its own, GLR.newtRoots' st.warm, and leaves the glide frames' roots as they were)
+  const SV_WARM_NR_PX = 16;
+  const svWarmPane = () => Object.create(paneL, { pw: { value: SV_WARM_NR_PX }, ph: { value: SV_WARM_NR_PX }, warm: { value: true } });
+  // (the jobs left [{b, u, asked}], u null for a plane's frame at rest (svRestWarmPlanes), for what svInvWarmKey names:
+  // the chain, the surface, the scope, the colour plane, the colour style and the plane shown; svInvFlushing: a job's
+  // frame is still running on the GPU; read by the test hooks; svInvQueuedAt, svInvReadyAt: when the jobs were queued,
+  // and since when svReady has read ready, 0 while it does not)
   let svInvJobs = [], svInvWarmKey = null, svInvFlushing = false, svInvQueuedAt = 0, svInvReadyAt = 0;
   // (test hook: no jobs queued while set, and those left dropped; svReady's inverse part, which counts the jobs' glides,
   // built again)
@@ -3512,9 +3530,17 @@
     }
     return out.slice(0, SV_INV_WARM_MAX);
   }
+  // the planes the jobs draw at rest after the glides' (svPrestartInv): the planes either side of the one shown, the next one
+  // first, that the carry core draws at rest on the flat plane (past the colour plane, no d/dz step); [] off the Plane (the
+  // globe, the stack, the Landscape) and while the jobs are off (the test hook's warmInv: false)
+  function svRestWarmPlanes() {
+    if (svInvWarmOff || SV.surf !== 'plane' || !lFlat() || !paneL || !GLR.inverseState || nSteps() < 1) return [];
+    const P = svPlanes(), j = Math.max(0, Math.min(P.length - 1, Math.round(SV.g.x)));
+    return [P[j + 1], P[j - 1]].filter((k) => k != null && !svColoured(k) && !isDeriv(k));
+  }
   function svPrestartInv() {
     svInvWarmKey = svInvKey();
-    svInvJobs = svInvGlides().map((g) => ({ b: g.b, u: g.u, asked: false }));
+    svInvJobs = svInvGlides().map((g) => ({ b: g.b, u: g.u, asked: false })).concat(svRestWarmPlanes().map((k) => ({ b: k, u: null, asked: false })));
     svInvQueuedAt = performance.now();
     svInvReadyAt = 0;
     svInvWarmNext();
@@ -3532,6 +3558,33 @@
     if (!h) return null;
     const carry = svCarryStyle(svT());
     return { h, sts: h.paths.map((p, i) => (globe ? Object.assign({ viewKind: 'globe' }, svInvArg(paneL, p, h.list[i], carry)) : svInvStateArg(h, i, b, u))) };
+  }
+  // the inverse paths of plane b's carried colour at rest as svCarryExact draws it, and their programs' states (sts,
+  // GLR.inverseState's arguments, with the rest's look: the slider's opacity, which picks the B class): {h, sts}; h null
+  // (the carried meshes draw it) when it has no inverse paths or its plan has a NEWT op, whose roots pass at rest (t = 1,
+  // svCarryExact's) this job leaves to the landing's frame
+  function svRestWarmFrame(b) {
+    const h = svInvPaths(b, null, 'flat', { r: null });
+    if (!h || h.paths.some((p) => p.plan.ops.some((o) => o.kind === 'NEWT'))) return { h: null, sts: [] };
+    const carry = svCarryStyle(svT());
+    return { h, sts: h.paths.map((p, i) => Object.assign({ viewKind: 'flat' }, svInvArg(paneL, p, h.list[i], carry))) };
+  }
+  // plane b's frame at rest drawn into a frame no pane shows (into: { open }), as svRenderMoving's colour layer draws
+  // it on the flat plane: the carried colour by the inverse pass (f: svRestWarmFrame's) or else by the carried meshes,
+  // and the outlines over it. The left pane's count of pre-mapped draws (svCarryPre) is the screen frame's and stays as
+  // it was -> whether the colour was drawn
+  function svRestWarmDraw(b, f, into) {
+    const T = svT(), map = svBetween(svPlanes().indexOf(b)).map, pre = svCarryPre;
+    let drawn = false;
+    try {
+      drawn = !!f.h && svDrawInverse(paneL, f.h.list, f.h.paths, T, into) === 'drawn';
+      if (!drawn) drawn = svCarryRegions(paneL, map, T, b, into, null);
+      if (drawn && !SV.bare) svOutlines(paneL, map, into, false);
+    } catch (e) {
+      // (the landing's own frame draws it, and makes what this one did not)
+      drawn = false;
+    } finally { svCarryPre = pre; }
+    return drawn;
   }
   // Those of the jobs' glides (svInvGlides), the states svReady's inverse part counts: built once for what svInvListKey
   // names (svPrestartSoon drops them after an edit). Besides what svInvKey names, a state's program depends on the
@@ -3566,24 +3619,35 @@
       const wait = SV.gate ? 0 : Math.max(svInvQueuedAt, svInvReadyAt, lastInputT) + SV_WARM_IDLE_MS - now;
       if (wait > 0) { setTimeout(svInvWarmNext, Math.max(wait, SV_INV_WARM_AGAIN_MS)); return; }
       const job = svInvJobs[0], globe = SV.surf === 'sphere', T = svT();
+      // (a plane's frame at rest: its inverse programs asked for, then, once none links, the frame drawn and flushed)
+      if (job.u == null) {
+        if (SV.gate) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
+        const r = svRestWarmFrame(job.b);
+        if (!job.asked) { if (r.sts.length) GLR.inverseWarmup(r.sts, { start: true }); job.asked = true; svInvWarmNext(); return; }
+        if (r.sts.some((x) => GLR.inverseState(x) === 'pending')) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
+        svInvJobs.shift();
+        if (svRestWarmDraw(job.b, r, { open: false }) && GLR.gpuDone) { svInvFlushing = true; GLR.gpuDone().then(() => { svInvFlushing = false; svInvWarmNext(); }); return; }
+        svInvWarmNext();
+        return;
+      }
       const f = svInvFrame(job.b, job.u, globe), h = f && f.h;
       let next = 0;
       if (!f) svInvJobs.shift();
       else if (!job.asked) { GLR.inverseWarmup(f.sts, { start: true }); job.asked = true; }
       else {
-        const st = f.sts.map((x) => GLR.inverseState(x));
-        if (st.includes('pending')) next = SV_INV_WARM_AGAIN_MS;
+        const st = f.sts.map((x) => GLR.inverseState(x)), w = GLR.inverseWarmup(f.sts);
+        if (st.includes('pending') || w.done < w.total) next = SV_INV_WARM_AGAIN_MS;
         else {
           svInvJobs.shift();
           // (the frame's commands flushed, and the next job only once the GPU has run them (GLR.gpuDone's fence, polled,
           // never waited on): left in the queue they would run in the first glide frame's copy to its pane)
-          if (!globe && st.every((x) => x === 'ready') && !h.paths.some((q) => q.inv && q.inv.nr)) {
+          if (!globe && st.every((x) => x === 'ready')) {
             let drawn = false;
-            const warmFrame = { open: false };
-            try { drawn = svDrawInverse(paneL, h.list, h.paths, T, warmFrame, job.u, null, null, job.b) === 'drawn'; } catch (e) { drawn = false; }
+            const warmFrame = { open: false }, pane = h.paths.some((q) => q.inv && q.inv.nr) ? svWarmPane() : paneL;
+            try { drawn = svDrawInverse(pane, h.list, h.paths, T, warmFrame, job.u, null, null, job.b) === 'drawn'; } catch (e) { drawn = false; }
             // (and the outlines over it, into the same frame, which no pane shows: the first glide frame would build
             // their pass's scratch and pipeline otherwise)
-            if (drawn && !SV.bare) { try { svOutlines(paneL, svBetween(svPlanes().indexOf(job.b) - 1 + job.u).map, warmFrame, false); } catch (e) { /* the glide frame draws them */ } }
+            if (drawn && !SV.bare) { try { svOutlines(pane, svBetween(svPlanes().indexOf(job.b) - 1 + job.u).map, warmFrame, false); } catch (e) { /* the glide frame draws them */ } }
             if (drawn && GLR.gpuDone) { svInvFlushing = true; GLR.gpuDone().then(() => { svInvFlushing = false; svInvWarmNext(); }); return; }
           }
         }
@@ -3600,7 +3664,7 @@
       if (GLR.prestartModes) GLR.prestartModes([1]);
       // (perf on #448: the programs keyed by the map that the first glide linked synchronously)
       if (GLR.prestartNames) GLR.prestartNames(['region0', 'regionC', 'regionP', 'line0', 'lineC', 'tfRegion', 'tfLine', 'color', 'pre'], [0, 1]);
-      if (GLR.prestart) GLR.prestart(['regionP', 'keepA']);
+      if (GLR.prestart) GLR.prestart(['regionP', 'keepA', 'regionPKid']);
       // (the Landscape shown: its glide's carry, the moved grid (landCarryTF), its normals and surface, the sheets'
       // places under All sheets, and the floor's carried outlines (lineFC); its heights and the rest frame are mode 0's)
       if (SV.surf === 'land') {
@@ -4100,520 +4164,3 @@
     svPrestartSoon(1500);
   }
 
-  // ---- chain editing on the thread ----
-  // The chain's own actions (11-pipeline.js: stepMenuItems, moveStep, duplicateStep, removeStep, toggleBypass) are
-  // reused; this section is the thread's chips, its menu, the focus after each action, and the step shown alone.
-  // The step shown alone: the thread narrows to the plane before it, the step and its own plane (SV.alone, a step index;
-  // SV.back the planes the whole chain was on)
-  function svPrev(k) { let j = k - 1; while (j >= 1 && S.steps[j - 1].on === false) j--; return Math.max(0, j); }
-  function svAloneOk() { const k = SV.alone; return k && S.steps[k - 1] && S.steps[k - 1].on !== false ? k : 0; }
-  // the step shown alone before (d = -1) or after (d = 1) step k, bypassed steps skipped; 0 at the chain's ends
-  function svAloneNeighbour(k, d) { for (let j = k + d; j >= 1 && j <= S.steps.length; j += d) if (S.steps[j - 1].on !== false) return j; return 0; }
-  // the ‹ › after "Whole chain": the walk of a step shown alone. › parks the next step on its first plane (the plane the
-  // step shown ends on), ‹ the previous one on its last, so a press at the end it points to changes the thread, not the picture
-  function svWalkInfo(d, k) {
-    const j = svAloneNeighbour(k, d), off = !j;
-    return { j, off, name: d < 0 ? $t('Previous step alone') : $t('Next step alone'),
-      tip: off ? (d < 0 ? $t('No step before f{k}', { k: sub(k) }) : $t('No step after f{k}', { k: sub(k) })) : $t('Show f{k} alone', { k: sub(j) }) };
-  }
-  function svWalkBtn(d, k) {
-    const w = svWalkInfo(d, k);
-    return h('button', { type: 'button', class: 'sv-awalk' + (w.off ? ' off' : ''), 'data-d': String(d), 'aria-label': w.name, 'aria-disabled': String(w.off), 'data-tip': w.tip, onclick: () => { if (!w.off) svAlone(w.j, d < 0); } }, d < 0 ? '‹' : '›');
-  }
-  function svAlone(k, last) {
-    const st = S.steps[k - 1];
-    if (!st || st.on === false) return null;
-    if (SV.alone) svKeepView();
-    else SV.back = { i: SV.i, T: SV.T };
-    SV.anim = null;
-    SV.alone = k; SV.i = last ? 1 : 0; SV.g.set(SV.i); SV.g.max = 1;
-    SV.sig = svSigNow();
-    svApply();
-    const live = SV.els.live;
-    live.textContent = $t('Showing f{k} alone, from {a} to {b}', { k: sub(k), a: svName(svPrev(k)), b: svName(k) });
-    return svEl('whole');
-  }
-  function svLeaveAlone(focus) {
-    if (!SV.alone) return;
-    const k = SV.alone, b = SV.back || { i: 0, T: -1 };
-    SV.anim = null;
-    SV.alone = 0; SV.back = null; SV.T = b.T;
-    const P = svPlanes();
-    SV.i = Math.max(0, Math.min(P.length - 1, b.i)); SV.g.set(SV.i); SV.g.max = P.length - 1;
-    SV.sig = svSigNow();
-    svApply();
-    if (focus) { const el = svEl(k, 'chip'); if (el) el.focus({ preventScroll: true }); }
-  }
-  // after a change in the number of steps, the shown plane and the colour plane stay on their stages: stages from `from` on
-  // moved by d (a remove: the removed stage's plane goes to the one before), and a stage that is gone to the one before it
-  function svEdit(from, d, n) { SV.shift = { st: svStage(), T: SV.T, alone: SV.alone, from, d, n: n == null ? S.steps.length : n, t: performance.now() }; }
-  // a formula step k split into n steps (splitStep): the thread keeps its place, as the planes keep their pictures
-  // (Funcs.splitSvPlace). A glide or a play under way is remapped through the same map and goes on from the same picture
-  // (svRemapMotion); svSplitEdit is called before the chain changes. An undo of that split while one is under way remaps it
-  // back (svRestored, inv)
-  function svSplitEdit(k, n) {
-    const j = svPlanesOf(S.steps).indexOf(k) - 1;
-    SV.split = { k, n, j, x: SV.g.x, rest: !svGliding(), moving: svGliding() };
-    SV.lastSplit = { k, n, j, pre: svStepsSig() }; SV.lastUnsplit = null;   // (pre: the chain before the Split, which only its Undo restores)
-    SV.own = true;   // (an edit of the chain, not another chain loaded: svChainChanged keeps the planes it shows)
-  }
-  function svSplitApply(sp) {
-    const r = Funcs.splitSvPlace({ x: sp.x, rest: sp.rest, T: SV.T, alone: SV.alone, back: SV.alone ? SV.back : null }, sp.k, sp.n, sp.j);
-    SV.T = r.T; SV.alone = r.alone; SV.back = r.back;
-    SV.g.max = svPlanes().length - 1;
-    if (!SV.alone && sp.rest) { SV.g.set(r.x); SV.i = Math.max(0, Math.min(SV.g.max, Math.round(r.x))); }
-    if (SV.lastSplit) SV.lastSplit.sig = svStepsSig();   // (the split chain, which only that Split's Redo restores)
-    if (sp.moving) svRemapMotion((x) => Funcs.splitSvPlace({ x, rest: true, T: -1, alone: 0, back: null }, sp.k, sp.n, sp.j).x, (st) => svStepTSplit(st, sp.k, sp.n));
-  }
-  // the undo of a split under way: the unit [j, j+n) of the n new steps is the formula's [j, j+1) again
-  function svUnsplitApply(sp) {
-    const { j, n } = sp, pl = (x) => (j < 0 || !(x >= j) ? x : x < j + n ? j + (x - j) / n : x - n + 1);
-    SV.T = SV.T < 0 || SV.T < sp.k ? SV.T : SV.T < sp.k + n ? sp.k : SV.T - n + 1;
-    SV.g.max = svPlanes().length - 1;
-    svRemapMotion(pl, (st) => svStepTJoin(st, sp.k, n));
-  }
-  // a glide or a play under way after the planes changed (pl: the old place on the thread -> the new one): it goes on from the
-  // same place, to the same destination, with no jump. A glide keeps its ease's progress and its time; a play keeps the time
-  // it has left, so the picture's speed goes on; a reduced-motion play (a plane a tick) is remapped to its planes.
-  // All at once: the glide's progress u in its span is what the picture is a function of, so u is kept, not the place; the
-  // span's step times (stepT, retime: the old ones -> the new) run the steps a Split made of a formula as that formula's
-  // own homotopy runs them (svBetween), so the picture is the same at the same u, through any number of Splits and their
-  // undos and redos. They last to the end of this glide
-  function svRemapMotion(pl, retime) {
-    const A = SV.anim, B = SV.play, x = SV.g.x, last = svPlanes().length - 1, cl = (v) => Math.max(0, Math.min(last, v));
-    SV.motionKept = true;
-    const aim = SV.g.moving() ? SV.g.target : null;
-    const sp = SV.span;
-    let span = null, nx = cl(pl(x));
-    if (sp) {
-      const x0 = cl(pl(sp.x0)), x1 = cl(pl(sp.x1));
-      if (x1 > x0 && svAllOk(x0, x1)) {
-        span = { x0, x1 };
-        const stepT = retime ? retime(sp.stepT || null) : sp.stepT;
-        if (stepT) span.stepT = stepT;
-        nx = x0 + (x - sp.x0) / (sp.x1 - sp.x0) * (x1 - x0);
-      }
-    }
-    SV.g.set(nx);
-    if (aim != null) SV.g.to(cl(pl(aim)));
-    if (A) {
-      const el = svElapsed(A), v = Math.min(1, el / A.ms);
-      A.e0 = v < 0.5 ? 4 * v * v * v : 1 - Math.pow(-2 * v + 2, 3) / 2;
-      A.from = SV.g.x; A.to = cl(pl(A.to)); A.held = null; A.drawn = { at: A.from, el };
-    }
-    if (B) {
-      B.steps = S.steps;
-      if (B.slide) { B.start = cl(pl(B.start)); B.end = cl(pl(B.end)); } else {
-        const left = B.ms * (1 - Math.min(1, svElapsed(B) / B.ms));
-        B.from = SV.g.x; B.to = cl(pl(B.to)); B.start = cl(pl(B.start)); B.t0 = performance.now(); B.el = 0; B.ms = Math.max(1, left); B.held = null; B.drawn = { at: B.from, el: 0 };
-      }
-    }
-    if (sp) SV.span = span;
-    SV.i = cl(pl(SV.i));
-    leftChanged();
-  }
-  function svShifted() {
-    const sp = SV.split;
-    if (sp) { SV.split = null; if (sp.inv) svUnsplitApply(sp); else svSplitApply(sp); return; }
-    const sh = SV.shift;
-    if (!sh) return;
-    if (sh.n === S.steps.length && sh.d !== 0) return;   // (a palette that has not changed the count yet, or a replace)
-    SV.shift = null;
-    if (performance.now() - sh.t > 60000) return;
-    const m = (x) => (x < 0 ? x : sh.d === 0 ? (x === sh.from ? x - 1 : x) : sh.d > 0 ? (x >= sh.from ? x + 1 : x) : x > sh.from ? x - 1 : x === sh.from ? x - 1 : x);
-    if (sh.alone) SV.alone = sh.d < 0 && sh.alone === sh.from ? 0 : m(sh.alone);
-    if (SV.alone) return;
-    SV.T = m(sh.T);
-    const st = m(sh.st), P = svPlanes();
-    let i = P.indexOf(st);
-    if (i < 0) { i = 0; P.forEach((x, j) => { if (x <= st) i = j; }); }
-    SV.i = i; SV.g.set(i);
-  }
-  // an element of the thread: the chip or the ⋯ of step k, "+ Add function", the "Whole chain" chip
-  function svEl(k, part) {
-    if (!SV.els) return null;
-    const q = (sel) => { const el = SV.els.track.querySelector(sel); return el && el.getClientRects().length ? el : null; };
-    if (k === 'add') { const a = SV.els.add; return a && a.getClientRects().length ? a : null; }
-    if (k === 'whole') { const pin = SV.els.strip.querySelector('.sv-whole-pin'); return q('.sv-whole') || (pin && pin.getClientRects().length ? pin : null); }
-    const sel = `.sv-step[data-k="${k}"] `;
-    return (part === 'more' ? q(sel + '.sv-more') : null) || q(sel + '.sv-fchip');
-  }
-  // the focus an action asks for, applied when the thread has been rebuilt (never <body>)
-  function svWant(k, part) { SV.want = { k, part, t: performance.now() }; }
-  function svWantFocus() {
-    const w = SV.want;
-    if (!w) return;
-    const go = (late) => {
-      if (performance.now() - w.t > 30000) { SV.want = null; return; }
-      const a = document.activeElement;
-      if (late && a && a !== document.body && !(a.classList && a.classList.contains('sv-add'))) return;
-      const el = svEl(w.k, w.part) || svEl('add');
-      if (el) el.focus({ preventScroll: true });
-    };
-    requestAnimationFrame(() => go(false));
-    setTimeout(() => { go(true); SV.want = null; }, 200);
-  }
-  function svAddFn(anchor) {
-    SV.shift = null; SV.own = true;
-    svWant(S.steps.length + 1, 'chip');
-    openPalette(anchor, S.steps.length, { fnOnly: true });
-    svWatchPalette();
-  }
-  // the palette a thread action opened decides whether its edit is the thread's own (SV.own): while it is open, however long
-  // the pick takes, the edit that follows is; once it is closed, with no edit made, nothing is pending
-  function svWatchPalette() {
-    const host = $('popHost');
-    if (!host || typeof MutationObserver !== 'function') return;
-    let seen = !!host.querySelector('.palette');
-    const t0 = performance.now();
-    const mo = new MutationObserver(() => {
-      const open = !!host.querySelector('.palette');
-      if (open) { seen = true; return; }
-      if (!seen && performance.now() - t0 < 2000) return;
-      mo.disconnect();
-      setTimeout(() => { SV.own = false; SV.want = null; SV.shift = null; }, 400);
-    });
-    mo.observe(host, { childList: true, subtree: true });
-  }
-  // a menu item's run, for the thread: the focus lands on the chip it is about (a palette it opens keeps the keyboard until
-  // it has done its work, and svWant gives the new chip the focus then)
-  function svWrap(items, k) {
-    return items.map((it) => {
-      if (it === 'sep' || !it.run && !it.kids) return it;
-      if (it.kids) return Object.assign({}, it, { kids: svWrap(it.kids, k) });
-      const run = it.run;
-      return Object.assign({}, it, { run: () => {
-        SV.shift = null; SV.want = null; SV.own = true;
-        if (it.id === 'insert') { svEdit(k + 1, 1); svWant(k + 1, 'chip'); }
-        if (it.id === 'replace') svWant(k, 'chip');
-        if (it.id === 'dup') { svEdit(k + 1, 1); }
-        if (it.id === 'remove') { svRemove(k); return it.id; }
-        if (it.id === 'bypass') return svBypass(k);
-        if (it.id === 'moveL' || it.id === 'moveR') return svMove(k, it.id === 'moveL' ? -1 : 1);
-        let r;
-        SV.quiet = true;
-        try { r = run(); } finally { SV.quiet = false; }
-        if (!SV.want) SV.own = false;
-        else if (it.id === 'insert' || it.id === 'replace') svWatchPalette();
-        // (what the item says: an element it shows)
-        if (r instanceof Element && r.getClientRects().length) return r;
-        if (it.id === 'dup') return svEl(k + 1, 'chip');
-        // (a palette, a toast's Undo…: the keyboard goes to the chip unless a layer took it)
-        return svLayerOpen() ? null : svEl(k, 'chip');
-      } });
-    });
-  }
-  // a message for an edit made on the thread (a toast would take the rail for it and hide the thread, with the focus on it): none on a
-  // desktop. It is said in the live region; Undo stays in the top bar's Undo button and Ctrl+Z; the focus stays on its chip
-  function svQuietToast(msg) {
-    if (!SV.on || !SV.els || document.documentElement.classList.contains('ph')) return false;
-    const a = document.activeElement, inRail = !!(a && a.closest && a.closest('#svStrip .sv-rail, #svStrip .sv-add'));
-    if (!(SV.quiet || SV.want || inRail)) return false;
-    SV.els.live.textContent = '';
-    setTimeout(() => { if (SV.els) SV.els.live.textContent = msg; }, 30);
-    return true;
-  }
-  // open step k in the Inspector; on a phone its sheet too
-  function svInspect(k) {
-    inspectStep(k);
-    if (document.documentElement.classList.contains('ph') && typeof Phone !== 'undefined' && Phone.open) Phone.open('edit');
-  }
-  // a menu a long press raised: clear of the finger where it fits, and deaf for 450 ms to the lift that ends the press
-  // (a tall menu opened under the finger would otherwise activate the item it landed on)
-  function svClearOf(pop, x, y, chip) {
-    if (!pop || !pop.getBoundingClientRect) return;
-    const W = window.innerWidth, H = window.innerHeight, pw = pop.offsetWidth, ph = pop.offsetHeight, c = chip.getBoundingClientRect(), M = 8, F = 24;
-    const hit = (l, t) => x >= l - F && x <= l + pw + F && y >= t - F && y <= t + ph + F;
-    const left0 = parseFloat(pop.style.left) || 0, top0 = parseFloat(pop.style.top) || 0;
-    if (!hit(left0, top0)) return;
-    const cand = [[left0, c.top - ph - F - M], [left0, c.bottom + F + M], [x - F - pw - M, top0], [x + F + M, top0]];
-    for (const [l, t] of cand) {
-      if (l < M || t < M || l + pw > W - M || t + ph > H - M || hit(l, t)) continue;
-      pop.style.left = l + 'px'; pop.style.top = t + 'px';
-      return;
-    }
-  }
-  // (the finger that raised the menu is not a choice: its lift, wherever it comes, however long the press was held or
-  // dragged, chooses nothing, and the click that follows it is swallowed, so a lift over the chip never opens its editor.
-  // The next tap chooses. A press with no pointer to follow is deaf for 450 ms)
-  function svDeaf(pop, id) {
-    const t0 = performance.now();
-    let lifted = null;
-    const lift = (e) => { if (e.pointerId !== id) return; lifted = performance.now(); SV.noClickT = lifted; document.removeEventListener('pointerup', lift, true); document.removeEventListener('pointercancel', lift, true); };
-    if (id != null) { document.addEventListener('pointerup', lift, true); document.addEventListener('pointercancel', lift, true); }
-    const eat = (e) => {
-      const now = performance.now();
-      const deaf = id == null ? now - t0 < 450 : lifted == null ? now - t0 < 8000 : now - lifted < 350;
-      if (deaf) { e.stopPropagation(); e.preventDefault(); }
-    };
-    for (const type of ['pointerup', 'click', 'mouseup']) pop.addEventListener(type, eat, true);
-  }
-  // (stepMenuItems is the list, each item with an id; the steps view's thread orders them its own way, svStepMenu)
-  function stepMenuItems(anchor, k, opt) {
-    const st = S.steps[k - 1], d = defOf(st);
-    // (Replace… first: the palette, ready to replace this step)
-    const items = /** @type {any[]} */ ([{ id: 'replace', label: $t('Replace…'), run: () => openPalette(anchor, null, { fnOnly: true, replace: k }) }]);
-    // (the Inspector's menu also holds Inverse and Bypass)
-    if (opt && opt.full) {
-      const b0 = built[k - 1];
-      if (!isDerivStep(st, b0)) items.push({ id: 'inverse', label: b0 && b0.inverse ? $t('Replace with the inverse') : $t('No single inverse: show why'), disabled: !b0 || !!b0.error, run: () => inverseAction(k) });
-      items.push({ id: 'bypass', label: st.on === false ? $t('Turn this step back on') : $t('Bypass this step'), icon: 'bypass', run: () => toggleBypass(k) }, 'sep');
-    }
-    items.push(
-      // (the keys a focused chip takes, Alt+← / Alt+→; none on a touch screen)
-      { id: 'moveL', label: $t('Move left'), icon: 'chevL', key: touchUI() ? '' : 'Alt ←', disabled: k === 1, run: () => moveStep(k, -1) },
-      { id: 'moveR', label: $t('Move right'), icon: 'chevR', key: touchUI() ? '' : 'Alt →', disabled: k === S.steps.length, run: () => moveStep(k, 1) },
-      { id: 'dup', label: $t('Duplicate'), icon: 'copy', run: () => duplicateStep(k) },
-      { id: 'insert', label: $t('Insert a function after it'), icon: 'plus', run: () => openPalette(anchor, k, { fnOnly: true, insert: true }) },
-      { label: $t('Replace with derivative'), disabled: isDerivStep(st, built[k - 1]), run: () => derivativeAction(k) },
-      { label: $t('Insert d/dz after it'), disabled: !Funcs.DEFS.deriv, run: () => addStep('deriv', null, k) });
-    // (which steps the deformation deforms, SPEC 6.5)
-    if (!(opt && opt.thread) && activeSteps().length >= 2) items.push({ id: 'deform', label: $t('Deformation'), kids: deformItems(k) });
-    // (Repeat × N)
-    if (!isDerivStep(st, built[k - 1])) {
-      const rk = repeatItems(k);
-      // (the thread's menu has no submenu of one: a single choice is the item itself, and a repeated block's two are items)
-      if (opt && opt.thread && rk.length === 1) items.push({ id: 'repeat', label: $t('Repeat…'), run: rk[0].run });
-      else if (opt && opt.thread && repeatOf(k)) items.push({ id: 'repeat', label: rk[0].label, run: rk[0].run }, { id: 'repeatEnd', label: rk[1].label, run: rk[1].run });
-      else if (rk.length) items.push({ id: 'repeat', label: $t('Repeat'), kids: rk });
-    }
-    if (d.presets) items.push({ label: $t('Presets'), kids: d.presets.map((p) => ({ label: p.label, run: () => { Object.assign(st.params, p.params); chainChanged(true); commit(); } })) });
-    const bk = built[k - 1];
-    // a formula that is a chain of catalog steps, split into them (or, read as one step, replaced by it)
-    if (st.type === 'custom') {
-      const sp = Funcs.splitSteps(st, bk), no = sp.kind === 'none' || !!sp.blocked;
-      items.push({ label: sp.kind === 'one' ? $t('Replace with “{name}”', { name: Funcs.DEFS[sp.steps[0].type].label }) : $t('Split into steps'), disabled: no, tip: no ? Funcs.splitReason(sp) : null, run: () => splitStep(k) });
-    }
-    // a polynomial or rational map by its zeros and poles (dragged in the input plane), and back
-    if (Funcs.DEFS.zp && (st.type === 'poly' || st.type === 'rational' || (st.type === 'custom' && bk && !bk.error && bk.props && bk.props.rational && !bk.usesCut))) items.push({ label: $t('Write by zeros and poles'), disabled: !!(bk && (bk.error || (bk.props && bk.props.constant))), run: () => convertZp(k, true) });
-    if (st.type === 'zp') items.push({ label: $t('Write by coefficients'), disabled: !!(bk && bk.error), run: () => convertZp(k, false) });
-    items.push('sep', { id: 'remove', label: $t('Remove'), icon: 'trash', danger: true, run: () => removeStep(k) });
-    return items;
-  }
-  const REPEAT_TYPE_SETTLE_MS = 400;
-  function repeatField(getK) {
-    const inp = h('input', { class: 'rep-n', type: 'text', inputmode: 'text', autocomplete: 'off', spellcheck: 'false', 'data-tip': $t('Times: a whole number, or a number’s name to run its slider') });
-    // (typed for the step it was typed on: a chain or example switch within the settle delay must not take the N)
-    let settle = 0, typedFor = null;
-    const apply = () => {
-      clearTimeout(settle);
-      const t = inp.value.trim(), st = typedFor || S.steps[getK() - 1];
-      typedFor = null;
-      if (!st || !st.repeat || S.steps.indexOf(st) < 0) return;
-      const rp = repeatFromText(st, t);
-      if (!rp) return;
-      st.repeat = rp;
-      chainChanged(false);
-      repeatMoved(S.steps.indexOf(st) + 1, rp);
-    };
-    // (while text is being typed the field is the viewer's: repeatShowAll leaves it alone)
-    inp.addEventListener('input', () => { inp.dataset.typing = '1'; clearTimeout(settle); typedFor = S.steps[getK() - 1] || null; settle = setTimeout(apply, REPEAT_TYPE_SETTLE_MS); });
-    inp.addEventListener('change', () => { delete inp.dataset.typing; apply(); repeatShowAll(); commit(); });
-    inp.addEventListener('blur', () => { delete inp.dataset.typing; });
-    // (the arrow keys step a typed N, as a number field does)
-    inp.addEventListener('keydown', (e) => {
-      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-      e.preventDefault();
-      delete inp.dataset.typing; clearTimeout(settle);
-      repeatStep(getK(), e.key === 'ArrowUp' ? 1 : -1);
-    });
-    repFields.push({ inp, getK });
-    return inp;
-  }
-  // a formula step replaced by the catalog steps it is (Funcs.splitSteps): the
-  // same function, so the planes do not change; one commit, undone by Undo
-  function splitStep(k) {
-    const st = S.steps[k - 1], b = built[k - 1];
-    const sp = st && st.type === 'custom' ? Funcs.splitSteps(st, b) : null;
-    if (!sp || sp.kind === 'none' || sp.blocked) { sndError(); toast(Funcs.splitReason(sp).replace(/\.?$/, '.')); return null; }
-    const news = sp.steps.map((s) => ({ type: s.type, params: Object.assign(Funcs.defaults(s.type), s.params), on: st.on !== false }));
-    const n = news.length;
-    // the deformation (open on the whole chain): the formula's unit [j, j+1) becomes [j, j+n), its own sub-steps
-    let T1 = null;
-    // (all at once: one t for every step, kept as it is; the movie runs the new steps together)
-    if (morph.open && S.focus === 0) { const j = morphRange().steps.indexOf(k); T1 = S.homAll ? morph.T : j >= 0 ? Funcs.splitMorphT(morph.T, j, n) : morph.T; }
-    // the formula shown alone (the palette's flow focuses a new step): the first new step alone is only part of it. With
-    // no other step, F is the formula: show F, so the planes stay the same; otherwise the toast says what is shown
-    const alone = S.focus === k, only = S.steps.length === 1;
-    // (the bracket by index: an end on the split step moves to the new steps' outer one, so all n stay bracketed)
-    const hr = S.homRange ? HR.resolve(S, true) : null;
-    if (SV.on) svSplitEdit(k, n);
-    spliceSteps(k - 1, 1, ...news);
-    if (hr) setOpt('homRange', { a: hr.a > k ? hr.a + n - 1 : hr.a, b: hr.b >= k ? hr.b + n - 1 : hr.b });
-    if (S.focus > k) setFocusStep(S.focus + n - 1);
-    else if (alone && only) setFocusStep(0);
-    chainChanged(true);
-    if (!SV.on || S.focus) setFocus(S.focus);   // (the steps view's planes share one camera: with no focus, a split does not fit it again)
-    setSel(k);
-    if (T1 != null && morph.open) { morph.T = T1; requestRender('L', 'R'); }
-    commit();
-    soundCue('stepAdd');
-    tourEmit('formula-split', { k, n });
-    requestRender('P');
-    const shown = alone && !only && n > 1 ? ' ' + (document.documentElement.classList.contains('ph') ? $t('Showing f{k} alone.', { k: sub(k) }) : $t('Showing f{k} alone; › shows the next step.', { k: sub(k) })) : '';
-    undoToast((n === 1 ? $t('f{k} is now the step “{name}”.', { k: sub(k), name: Funcs.DEFS[news[0].type].label })
-      : $t('Split f{k} into f{k}–f{k2}: {chain}.', { k: sub(k), k2: sub(k + n - 1), chain: sp.names.join(' → ') })) + shown);
-    // (true: split; null is a refusal)
-    return true;
-  }
-  function setMorphPaths(on) {
-    if (sndP.on && !!on !== (S.morphPaths !== false)) sndToggleCue(!!on);
-    setOpt('morphPaths', !!on);
-    const b = $('pathsBtn');
-    if (b) syncPathsBtn(b, !!on, b.disabled);
-    requestRender('R'); drawLegend(); save();
-  }
-  // one after another <-> all at once; morph.T goes to the end of the new range of t
-  function setHomAll(all) {
-    setOpt('homAll', !!all);
-    morph.T = morphLen();
-    scheduleFix(); requestRender('R', lPaintsF() ? 'L' : null); save();
-  }
-  function svStepMenu(anchor, k, lp) {
-    if (!S.steps[k - 1]) return null;
-    const now = performance.now();
-    if (SV.menuT && now - SV.menuT < 500) return null;   // (a long press and the context menu it raises are one)
-    SV.menuT = now;
-    const st = S.steps[k - 1], off = st.on === false;
-    const raw = stepMenuItems(anchor, k, { full: true, thread: true });
-    const by = (id) => raw.find((x) => x && x.id === id);
-    const first = /** @type {any[]} */ ([
-      { label: $t('Open in the Inspector'), run: () => { svInspect(k); return svEl(k, 'chip'); } },
-      { label: $t('Show alone'), disabled: off, tip: off ? $t('Turn this step back on first.') : null, run: () => svAlone(k) }]);
-    // (on a phone the walk of the step shown alone is in its menu: the thread has no room for ‹ ›)
-    if (svAloneOk() === k && document.documentElement.classList.contains('ph')) {
-      for (const d of [-1, 1]) { const w = svWalkInfo(d, k); first.push({ label: w.name, disabled: w.off, tip: w.off ? w.tip : null, run: () => svAlone(w.j, d < 0) }); }
-    }
-    first.push('sep');
-    const used = new Set(['inverse', 'bypass', 'moveL', 'moveR', 'dup', 'insert', 'replace', 'remove']);
-    const rest = raw.filter((x) => x !== 'sep' && !(x.id && used.has(x.id)));
-    const items = first.concat([by('bypass'), by('moveL'), by('moveR'), by('dup'), by('insert'), 'sep', by('replace'), by('inverse')].filter(Boolean), rest, ['sep', by('remove')]);
-    // (a separator is never first, last or doubled)
-    const out = [];
-    for (const it of items) { if (it === 'sep' && (!out.length || out[out.length - 1] === 'sep')) continue; out.push(it); }
-    while (out.length && out[out.length - 1] === 'sep') out.pop();
-    const wrapped = svWrap(out, k);
-    // (removing: svRemove has done it; the item's own run is not called again)
-    wrapped.menuLabel = $t('More actions for f{x}', { x: sub(k) });
-    const pop = openMenu(anchor, wrapped);
-    if (pop && lp) { svDeaf(pop, lp.id); svClearOf(pop, lp.x, lp.y, anchor); }
-    return pop;
-  }
-  function svBypass(k) {
-    const st = S.steps[k - 1];
-    if (!st) return;
-    const was = st.on !== false, name = defOf(st).label;
-    svEdit(k, 0, -1);
-    SV.own = true; SV.quiet = true;
-    try {
-      toggleBypass(k);
-      SV.shift = null; SV.own = false;
-      undoToast(was ? $t('Bypassed f{x} ({name}).', { x: sub(k), name }) : $t('Turned f{x} back on.', { x: sub(k) }));
-    } finally { SV.quiet = false; }
-    return svEl(k, 'more');
-  }
-  function svMove(k, d) {
-    const n = S.steps.length, j = k + d;
-    if (j < 1 || j > n) return null;
-    if (SV.alone === k) SV.alone = j; else if (SV.alone === j) SV.alone = k;
-    SV.own = true; SV.quiet = true;
-    let r;
-    try { r = moveStep(k, d); } finally { SV.quiet = false; SV.own = false; }
-    return r ? svEl(j, 'chip') : null;
-  }
-  function svRemove(k) {
-    const n = S.steps.length;
-    if (!S.steps[k - 1]) return;
-    svEdit(k, -1);
-    SV.own = true; SV.quiet = true;
-    try { removeStep(k); } finally { SV.quiet = false; }
-    SV.shift = null; SV.own = false;
-    svWant(k > 1 ? k - 1 : n > 1 ? 1 : 'add', k > 1 ? 'more' : 'chip');
-    svWantFocusNow();
-  }
-  function svWantFocusNow() {
-    const w = SV.want;
-    SV.want = null;
-    if (!w) return;
-    const el = svEl(w.k, w.part) || svEl('add');
-    if (el) el.focus({ preventScroll: true });
-  }
-  // On a phone the selected step's chip and ⋯ are brought whole into the rail, moving it as little as it takes; a rail that shows
-  // them whole stays as it is, and selecting the step already revealed does nothing. svSync then holds the rail there until the
-  // ring moves from where it was at the selection (after a rebuilt chain, from where it is next). Called at each selection and
-  // after the chain's strip is rebuilt (`force`).
-  function svRevealSel(force) {
-    const E = SV.els;
-    if (!E || !E.track || SV.alone || !document.documentElement.classList.contains('ph')) return;
-    const k = S.sel, stepEl = typeof k === 'number' ? E.track.querySelector(`.sv-step[data-k="${k}"]`) : null;
-    if (!stepEl || (k === E.revealed && !force)) return;
-    E.revealed = k;
-    const rail = E.rail, a = stepEl.offsetLeft, s = rail.scrollLeft, w = rail.clientWidth;
-    const to = Math.max(0, Math.min(rail.scrollWidth - w, Math.min(Math.max(s, a + stepEl.offsetWidth - w), a)));
-    svRailTo(E, to, s);
-    E.hold = { tx: force ? null : E.tx ?? null, aim: to };
-  }
-  // the F chip says whether F is the selected step (S.sel); read by selectStep, so a selection by any route shows
-  function svFSync() {
-    svRevealSel();
-    const f = SV.on && SV.els && SV.els.wholeMap;
-    if (!f) return;
-    const on = String(S.sel === 'F');
-    if (f.getAttribute('aria-pressed') !== on) f.setAttribute('aria-pressed', on);
-  }
-  // a control that can't act now: disabled, with `why` as its tip and description; `tip` is its tip while it can act
-  function svDisableWhy(btn, why, tip) {
-    if (why) btn.setAttribute('aria-disabled', 'true'); else btn.removeAttribute('aria-disabled');   // (not `disabled`: a press still reaches the long-press tip, and the keyboard still finds the reason)
-    btn.setAttribute('data-tip', why || tip);
-    if (why) btn.setAttribute('aria-description', why); else btn.removeAttribute('aria-description');
-  }
-  // whether a control set by svDisableWhy can't act now
-  const svOff = (btn) => btn.getAttribute('aria-disabled') === 'true';
-  // a chip of the thread: a function's letter (fk, html) and its name, a step's and F's
-  function svChipBtn(cls, attrs, fk, name) {
-    return h('button', Object.assign({ type: 'button', class: cls }, attrs), h('span', { class: 'sv-fk', html: fk }), h('span', { class: 'sv-fn' }, name));
-  }
-  // a step's chip: its pill (the chip opens the step, ⋯ its menu), with the step's keys
-  function svStepEl(k) {
-    const st = S.steps[k - 1], d = defOf(st), off = st.on === false, name = cardName(st, d);
-    const chip = svChipBtn('sv-fchip', { 'data-tip': `${name} · ${$t('Edit step {k}', { k })}`,
-      'aria-label': `f${sub(k)} ${name}${off ? $t(', bypassed') : ''}: ${$t('Edit step {k}', { k })}`, onclick: (e) => { e.stopPropagation(); svInspect(k); } },
-    `<i>f</i><sub>${k}</sub>`, name);
-    const more = h('button', { type: 'button', class: 'sv-more', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'data-tip': $t('More'), 'aria-label': $t('More for f{x} {name}', { x: sub(k), name }), html: ICONS.more,
-      onclick: (e) => { e.stopPropagation(); svStepMenu(e.currentTarget, k); } });
-    // (a repeated block: its chips are marked, and the last one carries the count, ×N)
-    const rb = repeatOf(k);
-    const badge = rb && rb.b === k ? h('span', { class: 'sv-rep', 'aria-hidden': 'true' }, `×${rb.by ? Params.display(rb.by) : rb.n}`) : null;
-    if (rb) chip.setAttribute('aria-label', `${chip.getAttribute('aria-label')}, ${rb.a === rb.b ? $t('Repeat f{k}: times', { k: sub(rb.b) }) : $t('Repeat f{a}–f{b}: times', { a: sub(rb.a), b: sub(rb.b) })} ${rb.by ? Params.display(rb.by) : rb.n}`);
-    const wrap = h('span', { class: 'sv-fwrap' + (off ? ' off' : '') + (rb ? ' rep' + (rb.a === k ? ' rep-a' : '') : '') }, chip, badge, more);
-    wrap.addEventListener('keydown', (e) => {
-      const ed = stepEditKey(e);
-      if (ed && ed.move) {
-        e.preventDefault(); e.stopPropagation();
-        const el = svMove(k, ed.move);
-        if (el) el.focus({ preventScroll: true });
-      } else if (ed && ed.remove) { e.preventDefault(); e.stopPropagation(); svRemove(k); }
-      else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) { e.preventDefault(); e.stopPropagation(); svStepMenu(/** @type {HTMLElement} */ (e.target), k); }
-    });
-    // (right-click, and the touch's long press: the phone's chips have no ⋯)
-    let touch = null;
-    wrap.addEventListener('contextmenu', (e) => { e.preventDefault(); svStepMenu(chip, k, touch && performance.now() - touch.t < 1500 ? touch : null); });
-    let lp = null;
-    const lpOff = () => { if (lp) { clearTimeout(lp.t); lp = null; } };
-    wrap.addEventListener('pointerdown', (e) => {
-      lpOff();
-      if (e.pointerType === 'touch') touch = { x: e.clientX, y: e.clientY, id: e.pointerId, t: performance.now() };
-      if (e.pointerType !== 'touch' || e.target.closest('.sv-more')) return;
-      lp = { x: e.clientX, y: e.clientY, id: e.pointerId, t: setTimeout(() => {
-        const at = { x: lp.x, y: lp.y, id: lp.id };
-        lp = null;
-        SV.noClickT = performance.now();
-        svStepMenu(chip, k, at);
-      }, 450) };
-    });
-    wrap.addEventListener('pointermove', (e) => { if (lp && e.pointerId === lp.id && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 8) lpOff(); });
-    wrap.addEventListener('pointerup', lpOff); wrap.addEventListener('pointercancel', lpOff);
-    // (the click that ends a long press is not a press on the chip)
-    chip.addEventListener('click', (e) => { if (SV.noClickT && performance.now() - SV.noClickT < 800) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
-    return h('div', { class: 'sv-step' + (off ? ' off' : ''), 'data-k': String(k) }, wrap);
-  }

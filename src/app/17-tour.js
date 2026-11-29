@@ -87,11 +87,11 @@
     sndTurnOnListen(s, piece);
     return true;
   }
-  // the end of a drag in a pane (onUp): a shape or target moved or reshaped, a zero or pole dragged, a cut dragged
+  // the end of a drag in a pane (onUp): a shape moved or reshaped, a zero or pole dragged, a cut dragged
   function tourDragEnd(d) {
     if (!d) return;
     const id = d.shape && typeof d.shape === 'object' ? d.shape.id : d.shape;
-    if (/^g?(move|handle)$/.test(d.mode) && d.moved) tourShapeMoved(id, d.target, d.shape && typeof d.shape === 'object' ? d.shape : null);
+    if (/^g?(move|handle)$/.test(d.mode) && d.moved) tourShapeMoved(id, false, d.shape && typeof d.shape === 'object' ? d.shape : null);
     else if (d.mode === 'zp' && d.moved && !d.off) tourEmit('zp-moved', { kind: String(d.kind).replace(/s$/, ''), i: d.i });
     else if (d.mode === 'cut') { const st = S.steps[(d.step | 0) - 1]; tourEmit('cut-moved', { k: d.step, cut: st && st.params ? st.params.cut : null }); }
   }
@@ -109,7 +109,7 @@
         hist: hist.map((e) => ({ s: e.s, focus: e.focus, range: e.range || null, sv: e.sv || null })), hi, hideLeft: S.hideLeft, hideRight: S.hideRight,
         tool, selected, currentExample, exLabel: xl ? xl.textContent : null,
         V: JSON.parse(JSON.stringify(V)), leftAuto, clipWin: Object.assign({}, clipWin),
-        viewMem: JSON.parse(JSON.stringify(viewMem)), cams: [cam, camL, camS].map(camKeys), cell: [cellBase, cellKey],
+        viewMem: JSON.parse(JSON.stringify(viewMem)), cams: [cam, camL].map(camKeys), cell: [cellBase, cellKey],
         phBig: tourPhone() ? Phone.big() : null,
       },
     };
@@ -128,7 +128,7 @@
     cancelTweens(); closePad(); closePalette();
     draft = null; drag = null; probe = null; zpSel = null; zpHover = null; selected = null; hoverShape = null;
     setHoverW(null);
-    morph.open = false; morph.playing = false; morph.seg = null; morph.T = 0;
+    morph.playing = false; morph.seg = null; morph.T = 0;
     for (const k of Object.keys(viewMem)) delete viewMem[k];
     setState(st);
     if (typeof svRestored === 'function') svRestored();   // (the steps view takes its place, scope, surface, connectors and speed from S.sv again; a step shown alone goes back into the chain)
@@ -148,7 +148,7 @@
     if (m) {
       setTool(TOOLS.some((t) => t[0] === m.tool) ? m.tool : 'select');
       Object.assign(V.left, m.V.left); Object.assign(V.right, m.V.right); leftAuto = m.leftAuto;
-      [cam, camL, camS].forEach((c, i) => { if (m.cams && m.cams[i]) Object.assign(c, m.cams[i], { vyaw: 0, vpitch: 0 }); });
+      [cam, camL].forEach((c, i) => { if (m.cams && m.cams[i]) Object.assign(c, m.cams[i], { vyaw: 0, vpitch: 0 }); });
       hist = m.hist.map((e) => ({ s: e.s, focus: e.focus, range: e.range || null, sv: e.sv || null })); hi = Math.max(0, Math.min(hist.length - 1, m.hi));
       currentExample = m.currentExample;
       if (xl && m.exLabel != null) { xl.textContent = m.exLabel; xl.title = m.exLabel; }
@@ -160,7 +160,7 @@
       hist = [snap()]; hi = 0;
     }
     updateUndo();
-    buildShapeList(); buildRightFoot(); updateFocusUI(); drawLegend();
+    buildShapeList(); rebuildFoot(); updateFocusUI(); drawLegend();
     scheduleFix(); requestRender('L', 'R', 'OL', 'OR', 'P');
     save();
     return true;
@@ -186,7 +186,7 @@
     if ('allAtOnce' in lk && !!lk.allAtOnce !== !!S.homAll) setHomAll(!!lk.allAtOnce);
     // the phase sectors (Tiles' 30° lines)
     if ('sectors' in lk) setOpt('sectors', [8, 12, 16, 24].includes(lk.sectors) ? lk.sectors : 12);
-    buildDisplay(); buildRightFoot(); updateFocusUI(); drawLegend();
+    buildDisplay(); rebuildFoot(); updateFocusUI(); drawLegend();
     requestRender('L', 'R');
     save();
   }
@@ -256,12 +256,12 @@
         return;
       }
       if (side === 'sheet') return;
-      // (the regions' display is behind Y's Regions button on the laptop: its step opens that popover, which
+      // (the regions' display is behind X's Regions button on the laptop: its step opens that popover, which
       // is the step's own layer, as a phone's sheet is: it carries the step's id (data-tour-layer), and the next step that
       // does not ask for it closes it, closeSheet)
       if (side === 'left' && sheet === 'display') {
         if (early) return;
-        if (!document.querySelector('.pat-pop')) { const b = /** @type {HTMLElement | null} */ (document.querySelector('#rightFoot .pat-btn')); if (b) b.click(); }
+        if (!document.querySelector('.pat-pop')) { const b = /** @type {HTMLElement | null} */ (document.querySelector('#leftFoot .pat-btn')); if (b) b.click(); }
         const p = /** @type {HTMLElement | null} */ (document.querySelector('.pat-pop')), c = Tour.current();
         if (p && c) p.dataset.tourLayer = c.chapter + '/' + c.id;
         return;

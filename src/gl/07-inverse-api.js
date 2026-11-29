@@ -668,8 +668,16 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   function nrSet(i, n, W, H) {
     let S = nrSets[i];
     if (S && S.n === n && S.W === W && S.H === H) return S;
-    if (S) { S.tex.forEach((t) => gl.deleteTexture(t)); gl.deleteFramebuffer(S.fbo); }
-    S = { n, W, H, tex: [], fbo: gl.createFramebuffer() };
+    if (S) nrFree(S);
+    S = nrNew(n, W, H);
+    nrSets[i] = S;
+    if (nrLast && nrLast.set === i) nrLast = null;
+    return S;
+  }
+  // (a set of n RGBA32F targets W x H with its framebuffer, made by nrNew, deleted by nrFree)
+  function nrFree(S) { S.tex.forEach((t) => gl.deleteTexture(t)); gl.deleteFramebuffer(S.fbo); }
+  function nrNew(n, W, H) {
+    const S = { n, W, H, tex: [], fbo: gl.createFramebuffer() };
     gl.bindFramebuffer(gl.FRAMEBUFFER, S.fbo);
     for (let k = 0; k < n; k++) {
       const t = gl.createTexture();
@@ -683,28 +691,34 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     }
     S.ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    nrSets[i] = S;
-    if (nrLast && nrLast.set === i) nrLast = null;
     return S;
   }
   function nrBind(S, n) {
     for (let k = 0; k < n; k++) { gl.activeTexture(gl.TEXTURE6 + k); gl.bindTexture(gl.TEXTURE_2D, S ? S.tex[k] : null); }
+  }
+  // the roots program newtRoots draws the state st with (start: begin its compile when it is missing, as newtRoots does), or
+  // null when st has no roots pass (its plan's first inverted op is no NEWT op, the globe, no float targets)
+  function nrProgram(st, start) {
+    const inv = st && st.inv, nr = inv && inv.nr;
+    if (!ok || !nrCount(nr) || st.viewKind === 'globe' || !st.plan || !st.prep || !st.prep.ok) return null;
+    return invProgram(INV_B_MAX, false, start, { carry: true, nrPass: true, pre: '', main: nr.main }, inv);
   }
   // The NEWT roots pass of a flat inverse draw st (drawInverse's: map, plan, prep, inv, view, dpr; t: the NEWT op's t;
   // pw, ph: the size of the frame the draw goes into), drawn into its own targets before or between the frame's draws
   // (the frame's framebuffer, viewport, scissor and blending are restored). -> {state: 'drawn', token} (pass token as
   // st.nr to drawInverse), or {state: 'none' | 'pending' | 'error'}: drawInverse walks every pixel itself
   function newtRoots(st) {
-    const inv = st && st.inv, nr = inv && inv.nr, n = ok ? nrCount(nr) : 0;
-    if (!n || st.viewKind === 'globe' || !st.plan || !st.prep || !st.prep.ok) return { state: 'none' };
-    const pr = invProgram(INV_B_MAX, false, true, { carry: true, nrPass: true, pre: '', main: nr.main }, inv);
+    const inv = st && st.inv, nr = inv && inv.nr, pr = nrProgram(st, true), n = pr ? nrCount(nr) : 0;
+    if (!pr) return { state: 'none' };
     if (pr.state !== 'ready') return { state: pr.state };
     const W = Math.max(1, Math.round(st.pw)), H = Math.max(1, Math.round(st.ph));
     const v = st.view || { cx: 0, cy: 0, s: 1 }, dpr = st.dpr || 1, map = st.map || {};
     const key = [W, H, v.cx, v.cy, v.s, dpr, inv.key, map.a || 0, map.b || 0, cur.key, cur.hash].join('|');
-    const prev = nrLast && nrLast.key === key ? nrLast : null;
-    const wi = nrLast ? 1 - nrLast.set : 0, S = nrSet(wi, n, W, H), Sp = prev ? nrSets[prev.set] : null;
-    if (!S.ok) return { state: 'error' };
+    // (st.warm: a pass that only makes its program's first draw, at rest: into targets of its own, deleted after it, the
+    // frames' sets and their seed (nrLast) left as they were; it answers token 0, so the frame's inverse pass walks itself)
+    const warm = !!st.warm, prev = !warm && nrLast && nrLast.key === key ? nrLast : null;
+    const wi = nrLast ? 1 - nrLast.set : 0, S = warm ? nrNew(n, W, H) : nrSet(wi, n, W, H), Sp = prev ? nrSets[prev.set] : null;
+    if (!S.ok) { if (warm) nrFree(S); return { state: 'error' }; }
     flushHalf();
     const P = pr.P;
     P.warm = true;
@@ -736,6 +750,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (scOn) gl.enable(gl.SCISSOR_TEST);
     if (blOn) gl.enable(gl.BLEND);
     gl.colorMask(maskRGB, maskRGB, maskRGB, maskA);
+    if (warm) { nrFree(S); return { state: 'drawn', token: 0 }; }
     nrLast = { set: wi, key, t: st.t, token: ++nrToken, n };
     return { state: 'drawn', token: nrLast.token };
   }
@@ -748,29 +763,32 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   }
   // the state of the program drawInverse(st) would draw with (st.staged: for a shape of a later plane), nothing drawn: 'ready' (it or a ready B class of it
   // draws), 'pending' (still linking: drawInverse answers 'pending'), 'error' or 'none' (drawInverse cannot draw st);
-  // asking begins its compile when it is missing, as drawInverse does. For st.coldOk callers: a cold ready program counts
-  // as ready
+  // asking begins its compile when it is missing, as drawInverse does (st.start false: it does not, and a missing one is
+  // 'none'). For st.coldOk callers: a cold ready program counts as ready
   function inverseState(st) {
     if (!ok || !st || !st.plan || !st.prep || !st.prep.ok) return 'error';
     const { B, globe, extra } = invArgs(st, pack && pack.recs.get(st.shapeId ?? (st.shape && st.shape.id)));
-    const pr = /** @type {any} */ (invProgram(B, globe, true, extra, st.inv));
+    const pr = /** @type {any} */ (invProgram(B, globe, st.start !== false, extra, st.inv));
     if (pr.state === 'pending') return !st.inv && invAltProgram(B, globe, extra, true) ? 'ready' : 'pending';
     return pr.state;
   }
   // How far the inverse programs of the states sts (drawInverse's arguments, as inverseState takes them) have come:
-  // {done, total}. A state is done when its program has linked (a cold one too: its first draw is the caller's, or the
-  // frame's), or when nothing will come of it (no inverse for it, a failed compile, a side draw). start: begin the
+  // {done, total}. A state counts its program and, when its plan's first inverted op is a NEWT op, the roots program its
+  // frame draws first (newtRoots). A program is done when it has linked (a cold one too: its first draw is the caller's,
+  // or the frame's), or when nothing will come of it (no inverse for it, a failed compile, a side draw). start: begin the
   // compile of a program not started (it waits while the chain's forward programs link, and is asked again by the next
   // call)
   function inverseWarmup(sts, opt = {}) {
-    let done = 0;
-    if (!ok || lost) return { done, total: sts.length };
+    let done = 0, total = sts.length;
+    if (!ok || lost) return { done, total };
+    const over = (pr) => pr.state === 'ready' || pr.state === 'error' || (pr.state === 'none' && pr.reason !== INV_NOT_STARTED);
     for (const st of sts) {
       const { B, globe, extra } = invArgs(st, null);
-      const pr = /** @type {any} */ (invProgram(B, globe, !!opt.start, extra, st.inv));
-      if (pr.state === 'ready' || pr.state === 'error' || (pr.state === 'none' && pr.reason !== INV_NOT_STARTED)) done++;
+      if (over(/** @type {any} */ (invProgram(B, globe, !!opt.start, extra, st.inv)))) done++;
+      const nr = /** @type {any} */ (nrProgram(st, !!opt.start));
+      if (nr) { total++; if (over(nr)) done++; }
     }
-    return { done, total: sts.length };
+    return { done, total };
   }
   function drawInverse(st) {
     if (!ok || !st || !st.plan || !st.prep || !st.prep.ok) return 'error';
@@ -1068,7 +1086,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   let reptProg = null;
   // the tile account (GLR.reptTiles): calls, walks (searches) and the tiles of each pass of the draws a plane keeps (a
   // glide frame's walks counted apart: glides, the frames, and glideTiles, their tiles of both passes), the most tiles
-  // of one call and root solves of one tile, the composites, and the draws with no signature (uncached)
+  // of one call and root solves of one tile of the plane's draws (a glide frame walks its whole frame in one call, and
+  // is in neither), the composites, and the draws with no signature (uncached)
   const reptStat = { calls: 0, searches: 0, tilesA: 0, tilesB: 0, maxTilesPerCall: 0, maxTileSolves: 0, composites: 0, uncached: 0, glides: 0, glideTiles: 0 };
   const reptTileOf = () => GLChain.reptTile();
   const sigVal = (k, v) => (ArrayBuffer.isView(v) ? Array.from(/** @type {any} */ (v)) : v);
@@ -1198,9 +1217,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
         gl.flush();
         E.next++; k++;
         reptStat.searches++; reptStat[glide ? 'glideTiles' : pass === 1 ? 'tilesA' : 'tilesB']++;
-        reptStat.maxTileSolves = Math.max(reptStat.maxTileSolves, tw * th * (pass === 1 ? fast : t.nodes));
+        if (!glide) reptStat.maxTileSolves = Math.max(reptStat.maxTileSolves, tw * th * (pass === 1 ? fast : t.nodes));
       } while (many && E.next < list.length);
-      reptStat.maxTilesPerCall = Math.max(reptStat.maxTilesPerCall, k);
+      if (!glide) reptStat.maxTilesPerCall = Math.max(reptStat.maxTilesPerCall, k);
       gl.bindVertexArray(null);
       invDraws++;
     };
@@ -1579,7 +1598,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   }
 
   const api = {
-    init, begin, viewport, blit, layerKeep, layerInto, layerDraw, layerDrop, cauchyUsable, gpuDone, prestart, prestartModes, prestartNames, prestartCarry, carryNames, carryCauchyLinking, progStatus, discardChains, freeChain, chainStats, fillPointsStats, carryProbes, carryReserve, prestartLand, setStepsView, warmStatus, warmBarStep, GLOBE_PROGS, profile, setChain, drawGrid, drawRegion, carryPrep, carryLayers, carryLayersReserve, carryLayerFrames: () => layerFrames, carryResolve, carryResolveFrames: () => resFrames, carryResolveOrd: () => resOrd, carryDepthEnd, drawLines, drawColorPlot, drawLandscape, drawSphere, drawPreimage, carryState, refuseChain: (msg) => { if (!sideMode) { chainRefused = String(msg); lastError = chainRefused; } },
+    init, begin, viewport, blit, layerKeep, layerInto, layerDraw, layerDrop, cauchyUsable, gpuDone, prestart, prestartModes, prestartNames, prestartCarry, carryNames, carryCauchyLinking, progStatus, discardChains, freeChain, chainStats, fillPointsStats, carryProbes, carryReserve, prestartLand, setStepsView, warmStatus, warmBarStep, GLOBE_PROGS, profile, setChain, drawGrid, drawRegion, carryPrep, carryLayers, carryLayersReserve, carryLayerFrames: () => layerFrames, carryResolve, carryResolveFrames: () => resFrames, carryResolveOrd: () => resOrd, carryDepthEnd, drawLines, drawColorPlot, drawLandscape, drawSphere, drawPreimage, carryState, refuseChain: (msg) => { if (!sideMode) { chainRefused = String(msg); lastError = chainRefused; } }, landLayerFrames: () => landLayerFrames,
     // exact images (SPEC 4.5): see packShapes, drawInverse, inverseStatus, timer, CostGuard above
     // whether a REPT draw answered 'pending' since the last call: { prog } (its second pass's tiles { done, total }, or
     // null), else null; reset by it (the pane's status, glStatusNote)
@@ -1626,7 +1645,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     _src: { logK, DEFS, SAMPLER_UNITS, program: (name) => program(name), programSources: (name, mode) => sources(name, cur, mode || 0), warmCount, warmBarStep, REGION_FS: (s) => REGION_FS(!!s), PATTERN_SRC, INV_HEAD, INV_MAIN, IX_TIE_ORDER, LINE_VS, invB, invK, invSources: (B, globe, forms, extra, info) => invSources(info || cur.info, B, !!globe, forms || [], extra), invProgram, passData, invAltProgram,
       // tests: every new inverse program gets a unique uniform (a cold compile and first draw, SPEC 13.12)
       set coldCompiles(v) { coldNonce = v ? Math.max(1, coldNonce) : 0; }, get coldCompiles() { return coldNonce > 0; } },
-    createMesh, createSkip, setSkip, createLines, destroy, alphaOnly, writeMask, clearRGB, keepInAlpha, dropCached, releaseLandscape: landRelease, createPreMesh, drawPreMapped, get preBytes() { return preBytes; }, M4, camera, globeLimb, clearOfLimb, landGeom, fitDist, hexRGB, phaseRGB, paletteRGB, palRGB, setPalette, palette, PATTERNS, STYLES, SEAM_EPS, SEAM_RINGS, CARRY_DISCS, CARRY_DISC_IN, CARRY_FAR_N, CARRY_JUMP_J, CARRY_JUMP_PX,
+    createMesh, createSkip, setSkip, createLines, destroy, alphaOnly, writeMask, clearRGB, keepInAlpha, dropCached, releaseLandscape: landRelease, createPreMesh, drawPreMapped, get preBytes() { return preBytes; }, M4, camera, globeLimb, clearOfLimb, landGeom, fitDist, hexRGB, phaseRGB, paletteRGB, palRGB, setPalette, palette, PATTERNS, STYLES, SEAM_EPS, SEAM_RINGS, CARRY_DISCS, CARRY_DISC_IN, wallTheta, WALL_SLOTS, CARRY_FAR_N, CARRY_POLE_N, dupGap, CARRY_JUMP_J, CARRY_JUMP_PX, carryRfStats, carryRfBytes,
     get ok() { return ok; }, get lost() { return lost; }, get error() { return lastError; }, get gl() { return gl; }, get canvas() { return canvas; },
     // the steps a map applies, [lo, hi] (1-based; none when lo > hi)
     stepsOf,
@@ -1718,8 +1737,13 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     lineStandIns: () => cpuLines.slice(),
     // (tests) the map-spec helpers: the cache key, the identity test and an earlier chain version's stand-in
     _map: { mapKeyOf: (m) => mapKeyOf(m), isIdent: (m) => isIdent(m), mapFor: (m, sigs) => mapFor(m, { sigs }) },
-    // (walls tests) the landscape's grid and refinement read back
-    landMesh: lwMesh, landRefine: lwRefine, landHeld: lwHeld,
+    // (the carried stand-in's normals pass: the uGap it ran with, -1 with no copies' strip, or null before one ran)
+    carryStandGap: () => { const P = program('landCarryNrm'); return carryStand && P ? gl.getUniform(P.p, L_(P, 'uGap')) : null; },
+    // (walls tests) the landscape's grid and refinement read back; the far ring's uGap per draw (gapWatch); the carried
+    // normals pass's jump bits (landCarryBits, landNrmBits)
+    landMesh: lwMesh, landRefine: lwRefine, landHeld: lwHeld, _gapWatch: gapWatch, landCarryBits: lwCarryBits, landNrmBits: lwNrmBits,
+    // (test/steps_land_rf_edge_cmd.js) the carried grids' refined normals along their first and last columns
+    landRfEdge: carryRfEdge,
     // (the programs compiled so far, name|chain|mode and state)
     landProgs: () => [...progs.values()].map((e) => `${e.id} ${e.state}`),
     // (a program's sources for the current chain, landTF of a given kind, to time its link)

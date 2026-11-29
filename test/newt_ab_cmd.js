@@ -11,18 +11,22 @@
 // window width (another key), the first pass back at the first width seeds from nothing, and the record of each frame-sized
 // target (the roots pass's, the carried colour targets) is its hashes over that pass and the PASSES - 1 after it, each
 // asked for one at a time; a smaller target keeps its last hash, and the detour's own targets are left out. Parked, where no roots pass runs, the record is each
-// target's last hash and the left canvas's pixels once the scene has settled.
+// target's last hash and the left canvas's pixels once the scene has settled. The page's idle warm-up jobs for the planes at rest
+// draw other frames into the same targets (the last hash of a target smaller than a frame would then be theirs), so a place inside
+// the thread is recorded with them put off (warmInv: false), once the glide's own programs are ready.
 // Without CMW_NEWT_AB_OUT it checks that a scene's record is the same on two loads, that it read targets back (a blank
 // target is marked '(blank)' in the info, not failed: a scene may draw a target that stays empty) and that a glide inside
 // the thread took the inverse pass; with it, it also writes the records there, as JSON.
-// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the full gate, in its own shard newt-ab
-// (ci/browser_shards.js).
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the full gate, as two runs, the series' places (plain)
+// and the others' (others), each in a shard of its own, newt-ab and newt-ab-2 (ci/browser_suites.js, ci/browser_shards.js).
 // Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const OUT = process.env.CMW_NEWT_AB_OUT || '';
-// (CMW_NEWT_AB_ONLY: a regex of the 'scene@x' records to take)
+// (CMW_NEWT_AB_ONLY: a regex of the 'scene@x' records to take, the caller's narrowing; CMW_NEWT_AB_PART: the same, set by the run
+// of ci/browser_suites.js, so that the caller's applies on top of it: a place is taken when it matches both)
 const ONLY = process.env.CMW_NEWT_AB_ONLY ? new RegExp(process.env.CMW_NEWT_AB_ONLY) : null;
+const PART = process.env.CMW_NEWT_AB_PART ? new RegExp(process.env.CMW_NEWT_AB_PART) : null;
 // (CMW_NEWT_AB_RAW: a folder to write each float target's raw float32 data to, '<scene>@<x> <target>.f32')
 const RAW = process.env.CMW_NEWT_AB_RAW || '';
 // (the places of a thread: x is the plane index plus the glide's u)
@@ -101,6 +105,12 @@ const record = async (sc, x) => {
   if (!parked) { const drawn = await ev('__cmwSteps().glide.path'); ok(`${sc.name}@${x}: the glide takes the inverse pass`, drawn === 'inverse', drawn); }
   let r;
   if (!parked) {
+    // (the page's idle jobs draw the frame at rest of each plane either side of the one shown into these same targets, at a place of
+    // their own, whenever the page has been idle long enough: a target smaller than a frame keeps its last draw, so one that came
+    // between the passes and the read changes its hash. They are put off, as steps_late_links does, once the glide's own programs
+    // are ready, which they would otherwise be warming, and which a second wait for ready.ready then confirms)
+    await ev('__cmwSteps({ warmInv: false }), 1');
+    await settled({ max: GLIDE_MAX_MS, until: '__cmwSteps().ready.ready' });
     // (from a cold pass: the frame at DETOUR_W is a pass of another key, and the first frame-sized draw back at the first
     // width clears seq, so each frame-sized target's hashes start at that pass)
     const w0 = await ev('__cmwSteps().glide.w');
@@ -130,7 +140,7 @@ const records = {};
 for (const sc of SCENES) {
   for (const x of sc.xs) {
     const key = `${sc.name}@${x}`;
-    if (ONLY && !ONLY.test(key)) continue;
+    if ((ONLY && !ONLY.test(key)) || (PART && !PART.test(key))) continue;
     let a = await record(sc, x), b = await record(sc, x);
     let loads = LOADS_PER_SCENE;
     // (a load that disagrees with both of two others is the odd one out: the frame count of a software renderer's run varies)
@@ -156,5 +166,10 @@ for (const sc of SCENES) {
     info[key] = targets.map((k) => k + (a[k].blank ? ' (blank)' : '')).join(' ');
   }
 }
-if (OUT) fs.writeFileSync(OUT, JSON.stringify(records, null, 1));
+// (a run takes the places its narrowings name, and ci/browser_suites.js has two of them: the records of both end in the one file. A
+// narrowing that names none of the suite's places has run nothing, which is a failure, not a pass; the caller's together with a run's
+// may take none, as when it asks for a scene the other run has)
+const PLACES = SCENES.flatMap((sc) => sc.xs.map((x) => `${sc.name}@${x}`));
+for (const [name, re] of [['CMW_NEWT_AB_ONLY', ONLY], ['CMW_NEWT_AB_PART', PART]]) if (re) ok(`${name} ${re} matches a place of the suite`, PLACES.some((k) => re.test(k)), PLACES);
+if (OUT) fs.writeFileSync(OUT, JSON.stringify(Object.assign(fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : {}, records), null, 1));
 return { pass: fails.length === 0, fails: fails.slice(0, 10), info };

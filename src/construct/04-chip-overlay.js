@@ -1,8 +1,6 @@
   // ---------------------------------------------------------------- the chip (the draft chip of the plane drawn in)
   // the counter first (it says which pick is next), then the tool (its tile label on a
   // narrow pane or touch), then Esc; the chip wraps to two lines rather than cut the counter
-  // (the English tile is «Orthogonal», one line, as the Russian «Ортогональная»; «perpendicular»
-  // stays the bisector's sense)
   const toolShort = (id) => ({ circle3: $t('3-pt circle'), meet: $t('Intersect'), midpoint: $t('Midpoint'), bisector: $t('Bisector'), perp: $t('Perpendicular'), touch: $t('Touching'), hyper: $t('Hyperbolic') }[id] || id);
   // the chip's touch form (no "Esc cancels", a ×) from its first frame when the tool is chosen
   // by touch, or on a coarse pointer before any pointer event over a plane
@@ -59,6 +57,10 @@
   const howTo = (tool) => { const r = toolRows().find((x) => x[0] === tool); return r ? r[3] : ''; };
   // the plane whose draft chip a construction tool uses (updateDraftChips shows it)
   let hoverSide = 'L';
+  // (the compact chip's how-to message: it goes with the compact form, as the chip returns whole or goes)
+  let tinyToast = null;
+  const CHIP_TINY_W = 120;   // (the chip's room in px under which it takes its compact form, cm-tiny; phone.css names it in its comment)
+  const closeTinyToast = () => { const x = tinyToast && tinyToast.isConnected ? tinyToast.querySelector('.toast-x') : null; tinyToast = null; if (x) /** @type {HTMLElement} */ (x).click(); };
   const chipNarrow = { L: false, R: false }, chipBot = { L: 0, R: 0 }, chipH = { L: 0, R: 0 };
   function chipSide() {
     if (!A || !isCTool(A.tool())) return null;
@@ -70,13 +72,13 @@
   function syncChip() {
     if (!A) return;
     const cs = chipSide();
-    for (const side of ['L', 'R']) {
-      const el = document.getElementById(side === 'L' ? 'draftChipL' : 'draftChipR');
+    for (const side of ['L']) {
+      const el = document.getElementById('draftChipL');
       if (!el) continue;
       const tool = A.tool();
       const on = cs === side;
       let box = /** @type {HTMLElement | null} */ (el.querySelector('.cm-chip'));
-      if (!on) { if (box) { box.remove(); el.classList.remove('cm-on'); el.firstElementChild && (/** @type {HTMLElement} */ (el.firstElementChild).hidden = false); } continue; }
+      if (!on) { closeTinyToast(); el.classList.remove('cm-under'); if (box) { box.remove(); el.classList.remove('cm-on'); el.firstElementChild && (/** @type {HTMLElement} */ (el.firstElementChild).hidden = false); } continue; }
       if (!box) {
         box = document.createElement('span');
         box.className = 'cm-chip';
@@ -127,7 +129,7 @@
         if (kept) box.append(A.h('span', { class: 'cm-tok' }, A.h('span', null, $t('on {c}', { c: kept })), A.h('button', { type: 'button', class: 'cm-tokx', 'aria-label': $t('Pick another curve'), title: $t('Pick another curve'), html: '×', onclick: (e) => { e.stopPropagation(); if (draftC) { draftC.curve1 = null; draftC.picks = []; draftC.carried = false; draftC.doneK = null; } A.requestRender('OL', 'OR'); } })));
         // a small ? unfolds the tool's how-to inside the chip
         const how = howTo(tool);
-        if (how) box.append(A.h('button', { type: 'button', class: 'cm-q' + (howOpen ? ' on' : ''), 'aria-expanded': String(howOpen), 'aria-label': $t('How to use {x}', { x: toolName(tool) }), title: $t('How to use {x}', { x: toolName(tool) }), html: '?', onclick: (e) => { e.stopPropagation(); howOpen = !howOpen; A.requestRender('OL', 'OR'); } }));
+        if (how) box.append(A.h('button', { type: 'button', class: 'cm-q' + (howOpen ? ' on' : ''), 'aria-expanded': String(howOpen), 'aria-label': $t('How to use {x}', { x: toolName(tool) }), title: $t('How to use {x}', { x: toolName(tool) }), html: '?', onclick: (e) => { e.stopPropagation(); if (el.classList.contains('cm-tiny')) { tinyToast = A.toast(how, undefined, undefined, false, { whole: true }); return; } howOpen = !howOpen; A.requestRender('OL', 'OR'); } }));
         if (tool === 'circle3') {
           // (a narrow pane: two icons, a circle and a filled disc, with their names as labels; a finger: the words)
           const icons = narrow && !chipTouch();
@@ -159,7 +161,7 @@
         // ([issue #70] the Hyperbolic line tool: the whole line, or the segment between the two points)
         else if (tool === 'hyper') box.append(segBox = mkSeg(false, ['in', 'between']));
         // the touching circle after T on a circle: the tangent at T in one click (or Enter)
-        if (tan) box.append(A.h('span', { class: 'cm-seg cm-tan' + (chipTouch() ? ' cm-touch' : '') }, A.h('button', { type: 'button', class: 'cm-sb', title: $t('The tangent at {a} (Enter)', { a: pickName(draftC.picks[0], side) }), onclick: (e) => { e.stopPropagation(); tangentNow(); } }, $t('Tangent line'))));
+        if (tan) box.append(A.h('span', { class: 'cm-seg cm-tan' + (chipTouch() ? ' cm-touch' : '') }, A.h('button', { type: 'button', class: 'cm-sb', title: $t('The tangent at {a} (Enter)', { a: pickName(draftC.picks[0]) }), onclick: (e) => { e.stopPropagation(); tangentNow(); } }, $t('Tangent line'))));
         if (chipTouch()) box.append(A.h('button', { type: 'button', class: 'cm-x', 'aria-label': $t('Cancel'), html: '×', onclick: (e) => { e.stopPropagation(); cancel(); A.setTool('select'); } }));
         if (segBox && !chipTouch() && plot) {
           // (the words fit when the text stays on one line and the chip inside its plane)
@@ -188,14 +190,39 @@
         if (!el.classList.contains('cm-low')) chipBot[side] = el.offsetTop + el.offsetHeight;
         chipH[side] = el.offsetHeight;
       }
+      // (a landscape phone under the tall construction bar: a chip that the bar would cut, one of its parts (its words, ?, × or token)
+      // reaching under the bar's top, steps aside (cm-under, phone.css), as it does for a message; the bar's title says its sentence and
+      // the bar holds its ⌫ and ×. Measured against the bar's place once it is in: its offsetTop, which its slide's transform does not move.
+      // Only a bar that shows counts (shownCtxBar): under a side sheet it is out of sight (.under), and the chip says the sentence)
+      const rc = document.documentElement.classList, bar = /** @type {HTMLElement | null} */ (A.shownCtxBar(true));
+      const barTop = rc.contains('ph-land') && rc.contains('ph-ctx-tall') && bar ? bar.offsetTop : Infinity;
+      // (in the steps view only (the classic view's chip folds to its × and ? by itself, under 390 px tall with the context bar in, phone.css): a plane beside a side sheet leaves the chip under CHIP_TINY_W, too little for its words: it takes its compact form, cm-tiny (phone.css): only
+      // its ? and ×, 44 px each. Its words stay in the chip for a screen reader, and the ? tips the sentence; a press on it shows the how-to in a message,
+      // as the chip has no room to unfold it. Measured with the form off, so the room it leaves is the chip's own)
+      // (the room follows the plane's width, its key arrangement, the colour key's state, the stack, the language and the tool: it is measured when one of them changes, not at every render)
+      let tiny = el.classList.contains('cm-tiny');
+      if (!(rc.contains('ph') && rc.contains('ph-land') && rc.contains('sv'))) { tiny = false; delete el.dataset.roomKey; }
+      else {
+        const lg = document.getElementById('leftLegend'), roomKey = `${pw}|${plot ? plot.dataset.keys : ''}|${lg ? lg.hidden + '' + lg.classList.contains('collapsed') : ''}|${rc.contains('sv-stack')}|${I18N.lang}|${tool}`;
+        if (el.dataset.roomKey !== roomKey) { el.dataset.roomKey = roomKey; el.classList.remove('cm-tiny'); tiny = el.offsetWidth < CHIP_TINY_W; }
+      }
+      if (el.classList.contains('cm-tiny') !== tiny) el.classList.toggle('cm-tiny', tiny);
+      if (!tiny) closeTinyToast();
+      const qb = /** @type {HTMLElement | null} */ (box.querySelector('.cm-q'));
+      if (qb) {
+        qb.title = tiny ? txt : $t('How to use {x}', { x: toolName(tool) });
+        // (the compact ? shows a message; nothing unfolds, so it is no expander for a screen reader)
+        if (tiny) qb.removeAttribute('aria-expanded'); else qb.setAttribute('aria-expanded', String(howOpen));
+      }
+      el.classList.toggle('cm-under', [...box.children].some((c) => { const r = c.getBoundingClientRect(); return r.height > 0 && r.bottom > barTop; }));
     }
   }
 
   // ---------------------------------------------------------------- the overlay: the ring, its chip, the preview
   // a crossing gone to ∞ (its two lines made parallel) is not lost from the plane: a hollow marker sits at
   // the plane's edge where each line leaves it, toward ∞, with "∞" beside it (its row says why)
-  function drawInfMarks(pane, side, ctx, TH) {
-    const list = listOf(side);
+  function drawInfMarks(pane, ctx, TH) {
+    const list = A.planeShapes();
     for (const s of list) {
       if (s.kind !== 'point' || !s._atInf || s.visible === false || !s.def || s.def.op !== 'meet') continue;
       for (const r of s.def.args.slice(0, 2)) {
@@ -231,17 +258,17 @@
   }
   function drawOverlay(pane, side) {
     const ctx = pane.octx, TH = A.TH();
-    drawInfMarks(pane, side, ctx, TH);
+    drawInfMarks(pane, ctx, TH);
     // during a gesture only, an undefined construction shows its last good shape, dashed at 30 %
-    if (A.dragging()) drawGhosts(pane, side, ctx);
+    if (A.dragging()) drawGhosts(pane, ctx);
     // a construction tool's picks and its dashed preview through the pointer
-    if (draftC && draftC.side === side) drawPreview(pane, side, ctx, TH);
+    if (draftC && draftC.side === side) drawPreview(pane, ctx, TH);
     // the selected shape's bound handles: small rings (a bound handle has no square)
     const sel = A.selected() && find(A.selected());
     // a selected construction shows what it is built from: a ring on each defining point, its curves
     // drawn wide and faint (so "drag those" is visible, on touch too)
-    if (sel && (sel.def || sel.at) && (side === 'R') === isT(sel) && !A.dragging()) drawSources(pane, side, ctx, sel, TH);
-    if (sel && sel.at && (side === 'R') === isT(sel)) {
+    if (sel && (sel.def || sel.at) && !isT(sel) && !A.dragging()) drawSources(pane, ctx, sel, TH);
+    if (sel && sel.at && !isT(sel)) {
       ctx.save();
       for (const [k, hz] of Region.handlesOf(sel)) {
         if (!sel.at[k]) continue;
@@ -311,8 +338,8 @@
     ctx.restore();
   }
   // the defining points (rings) and curves (wide, faint) of a selected construction
-  function drawSources(pane, side, ctx, sel, TH) {
-    const plane = planeOfSide(side);
+  function drawSources(pane, ctx, sel, TH) {
+    const plane = A.leftStage();
     const refs = sel.def ? sel.def.args : Object.values(sel.at || {});
     ctx.save();
     for (const r of refs) {
@@ -332,8 +359,8 @@
     }
     ctx.restore();
   }
-  function drawGhosts(pane, side, ctx) {
-    const list = listOf(side);
+  function drawGhosts(pane, ctx) {
+    const list = A.planeShapes();
     const box = pane.box();
     for (const s of list) {
       if (!s.cundef || !s.cHid) continue;
@@ -353,12 +380,12 @@
       ctx.restore();
     }
   }
-  function drawPreview(pane, side, ctx, TH) {
+  function drawPreview(pane, ctx, TH) {
     const d = draftC;
     // the colour the new shape will take, for its stroke and its fill alike
     // (a perpendicular or touching circle on a display curve: that curve becomes the next shape, and K the one after it)
     const k = CURVE1.has(d.tool) && d.curve1 && d.curve1.make ? 1 : 0;
-    const ink = A.shapeInk({ ci: A.nextCi ? A.nextCi(side === 'R', k) : ((side === 'R' ? S().targets.length : S().shapes.length) + k) % 8 });
+    const ink = A.shapeInk({ ci: A.nextCi ? A.nextCi(k) : (S().shapes.length + k) % 8 });
     const color = ink.edge;
     ctx.save();
     ctx.strokeStyle = color; ctx.lineWidth = 1.5;
@@ -572,7 +599,7 @@
         draftC.hoverT = r && !r.warn && !r.restart ? r.t : null;
         A.requestRender('OL', 'OR');
         if (tt && r.warn) { setRing(side, tt, r.warn); return; }
-        if (tt && tt.ref && tt.ref.img && !carriedF(side)) { setRing(side, tt, $t('Draw in X to use {x}', { x: pointName(find(tt.ref.img)) })); return; }
+        if (tt && tt.ref && tt.ref.img && !carriedF()) { setRing(side, tt, $t('Draw in X to use {x}', { x: pointName(find(tt.ref.img)) })); return; }
         setRing(side, tt);
         return;
       }
@@ -581,7 +608,7 @@
       if (dupPick(t)) { const w = $t('{x} needs distinct points', { x: warnTool(tool) }); setRing(side, t, pickWarnMsg === w ? true : w); return; }
       if (t && tool === 'meet' && t.cls === 'point') t = snapAt(side, x, y, { points: false, cross: true, curves: true });
       if (t && tool === 'meet' && t.cls === 'curve' && !t.ref) t = null;   // (Intersect takes a display curve's crossings, not the curve)
-      if (t && t.ref && t.ref.img && !carriedF(side)) { setRing(side, t, $t('Draw in X to use {x}', { x: pointName(find(t.ref.img)) })); return; }
+      if (t && t.ref && t.ref.img && !carriedF()) { setRing(side, t, $t('Draw in X to use {x}', { x: pointName(find(t.ref.img)) })); return; }
       A.requestRender('OL', 'OR');
     }
     setRing(side, t);

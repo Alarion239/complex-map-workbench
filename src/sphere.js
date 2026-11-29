@@ -853,6 +853,27 @@ const SphereMesh = (() => {
       else { const r = Math.hypot(ZX[i], ZY[i]); lr = r > 0 ? Math.log(r) : -1e4; ar = Math.atan2(ZY[i], ZX[i]); }
       out[0] = lr * 16 / TAU; out[1] = ar * 16 / TAU; return out;
     }
+    // how the polar coordinates published for triangle k (vertices v; attr's P, arg unwrapped) stand for its source points
+    // across it: 0 where they do; 1 where they fail about z = 0, so that it carries z itself (pub.cart 1); 2 where its
+    // vertices are all stored about infinity (1/z) and they fail about z = infinity, so that it carries u = 1/z (pub.cart
+    // 2). They fail where the triangle holds the point (z = 0, or u = 0), where ln |z| and arg z cannot be interpolated, or
+    // where their interpolation at its centroid lands over CART_TOL of its longest edge from the centroid, both taken in
+    // z, or in u for 2 (the polar coordinates of u are minus those of z). A triangle with vertices stored both ways keeps
+    // its polar coordinates
+    const CART_TOL = 0.02;
+    function polarFails(v, attr, k) {
+      const inf = v.every((q) => PRI[q] === 1), X = inf ? UX : ZX, Y = inf ? UY : ZY, sg = inf ? -1 : 1;
+      if (v.some((q) => (!inf && PRI[q] === 1) || !Number.isFinite(X[q]) || !Number.isFinite(Y[q]))) return 0;
+      const x0 = X[v[0]], y0 = Y[v[0]], x1 = X[v[1]], y1 = Y[v[1]], x2 = X[v[2]], y2 = Y[v[2]];
+      const mode = inf ? 2 : 1;
+      const e0 = x0 * y1 - x1 * y0, e1 = x1 * y2 - x2 * y1, e2 = x2 * y0 - x0 * y2;
+      if ((e0 >= 0 && e1 >= 0 && e2 >= 0) || (e0 <= 0 && e1 <= 0 && e2 <= 0)) return mode;
+      let lr = 0, ar = 0;
+      for (let j = 0; j < 3; j++) { lr += attr[k * 12 + 4 * j + 2]; ar += attr[k * 12 + 4 * j + 3]; }
+      const r = Math.exp(sg * lr / 3 * TAU / 16), a = sg * ar / 3 * TAU / 16, cx = (x0 + x1 + x2) / 3, cy = (y0 + y1 + y2) / 3;
+      const edge = Math.max(Math.hypot(x1 - x0, y1 - y0), Math.hypot(x2 - x1, y2 - y1), Math.hypot(x0 - x2, y0 - y2));
+      return Math.hypot(r * Math.cos(a) - cx, r * Math.sin(a) - cy) > CART_TOL * edge ? mode : 0;
+    }
     // the interpolated pattern coordinates stay within TAU_PAT px of the true ones at the edge midpoints
     function patTestOf(attr, vid, mids, S, unwrapY) {
       const g = vid.map((i) => attr(i, [0, 0])), gm = mids.map((i) => attr(i, [0, 0]));
@@ -1213,8 +1234,10 @@ const SphereMesh = (() => {
     // every FINAL leaf, clipped (and at a budget expiry the pending leaves within DEV_EXPIRY px), far to near (D
     // descending, then source y ascending: the tie rule of 5.2). Flat: pos = w - w0 (w0 = the view centre), globe:
     // pos3 = the conjugate lift; attr per vertex (g.x, g.y, P.x, P.y): g = (z - Q_t) / cell with Q_t a multiple of
-    // 10 cells per triangle, P = the polar coordinates (arg unwrapped from the first vertex) or, for graph paper, the
-    // absolute source point; tri: the area scale 0.5 log2 |dw / dz| per triangle.
+    // 10 cells per triangle, P = the polar coordinates (arg unwrapped from the first vertex) or, for graph paper and the
+    // triangles where they cannot stand for z (cart, polarFails), the absolute source point z, or u = 1/z about infinity;
+    // tri: the area scale 0.5 log2 |dw / dz| per triangle; cart: 1 for a triangle whose P is its source points z, 2 for
+    // one whose P is u = 1/z, 0 where P is their polar coordinates.
     let pubCache = null, pub = null;
     // the publication in phases (leaves, their clipped triangles, the order, the arrays), each resumable: -> true when
     // the data is ready (deadline: a time in ms on the performance clock)
@@ -1273,7 +1296,7 @@ const SphereMesh = (() => {
         pub.n = n;
         pub.origin = flat ? [view.cx, view.cy] : [0, 0];
         pub.pos = flat ? new Float32Array(n * 6) : null; pub.pos3 = flat ? null : new Float32Array(n * 9);
-        pub.attr = new Float32Array(n * 12); pub.triA = new Float32Array(n);
+        pub.attr = new Float32Array(n * 12); pub.triA = new Float32Array(n); pub.cart = new Uint8Array(n);
         pub.box = [Infinity, -Infinity, Infinity, -Infinity];
         pub.phase = 3; pub.k = 0;
         if (now() > deadline) return false;
@@ -1311,6 +1334,14 @@ const SphereMesh = (() => {
             }
             attr[k * 12 + 4 * j] = gx; attr[k * 12 + 4 * j + 1] = gy; attr[k * 12 + 4 * j + 2] = px; attr[k * 12 + 4 * j + 3] = py;
           }
+          // (polar coordinates that cannot stand for the source points across the triangle: it carries z itself, or u =
+          // 1/z about infinity, pub.cart)
+          const pf = patId !== 4 ? polarFails(v, attr, k) : 0;
+          if (pf) {
+            const X = pf === 2 ? UX : ZX, Y = pf === 2 ? UY : ZY;
+            for (let j = 0; j < 3; j++) { attr[k * 12 + 4 * j + 2] = X[v[j]]; attr[k * 12 + 4 * j + 3] = Y[v[j]]; }
+            pub.cart[k] = pf;
+          }
           // the area scale: image area over source area (Area scale pattern)
           const i0 = v[0], i1 = v[1], i2 = v[2];
           const sa = (ZX[i1] - ZX[i0]) * (ZY[i2] - ZY[i0]) - (ZX[i2] - ZX[i0]) * (ZY[i1] - ZY[i0]);
@@ -1320,7 +1351,7 @@ const SphereMesh = (() => {
         }
         const sc = flat ? view.s : 1;
         const guardBox = flat ? { x0: view.cx - guard * VW / 2 / sc, x1: view.cx + guard * VW / 2 / sc, y0: view.cy - guard * VH / 2 / sc, y1: view.cy + guard * VH / 2 / sc } : null;
-        pubCache = { pos: pub.pos, pos3: pub.pos3, attr: pub.attr, tri: pub.triA, n: pub.n, order: 'far-to-near', origin: pub.origin, guardBox, imageBox: flat && pub.n ? { x0: bx[0], x1: bx[1], y0: bx[2], y1: bx[3] } : null, partial: budgetHit };
+        pubCache = { pos: pub.pos, pos3: pub.pos3, attr: pub.attr, tri: pub.triA, cart: pub.cart, n: pub.n, order: 'far-to-near', origin: pub.origin, guardBox, imageBox: flat && pub.n ? { x0: bx[0], x1: bx[1], y0: bx[2], y1: bx[3] } : null, partial: budgetHit };
         pub = null;
       }
       return true;
@@ -1344,7 +1375,7 @@ const SphereMesh = (() => {
     function bytes() {
       let b = 0;
       if (ZX) b += vcap * (8 * 11 + 3) + tcap * (1 + 4 * 4 + 1 + 2 + 4 + 2) + (edges.size + emid.size + eclip.size) * 48 + grids.reduce((x, g) => x + g.cov.length * 2.4, 0);
-      if (pubCache) b += (pubCache.pos ? pubCache.pos.byteLength : 0) + (pubCache.pos3 ? pubCache.pos3.byteLength : 0) + pubCache.attr.byteLength + pubCache.tri.byteLength;
+      if (pubCache) b += (pubCache.pos ? pubCache.pos.byteLength : 0) + (pubCache.pos3 ? pubCache.pos3.byteLength : 0) + pubCache.attr.byteLength + pubCache.tri.byteLength + pubCache.cart.byteLength;
       return b;
     }
     // frees the refinement structures (the published data stays)

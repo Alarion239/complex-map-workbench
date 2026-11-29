@@ -1,7 +1,6 @@
   // ---------------- the deformation as one picture (notes/ui-design/morph-figure.md 3-6) ----------------
   // One plane holds X (neutral grey), its image (the carried pattern) and the paths t -> H_t(z) of sample points: evenly
   // spaced, from X's boundary first, with equal-time marks (PATHS, pathsGen; notes/paths-aesthetics/AS-BUILT.md).
-  const morphHasDeriv = () => morphRange().steps.some((k) => isDeriv(k));
   const mDist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   const segD = (p, a, b) => {
     const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
@@ -146,41 +145,14 @@
     }
     return true;
   }
-  // A deformation source: what the paths draw, whichever view shows the deformation. { Fat(T): H_T as a function of z;
+  // A deformation source: what the paths draw (the steps view's, svPathsSource). { Fat(T): H_T as a function of z;
   // T: the time drawn to; Tend: the end of the range; seq: steps one after another (a bar where they meet); startId: H_0
   // is the identity; key: what the selection depends on besides the shapes and the view; alive(): still shown; side: the
-  // pane to redraw; nogo(pane): px rectangles to keep clear; win(pane): the z-window the seeds' outline is taken in }.
-  // The classic transport's (the Image plane with the Deformation bar); the steps view builds its own (svPathsSource).
-  function classicSource() {
-    const m = morphLen();
-    return {
-      Fat: morphAt, T: morph.T, Tend: m, seq: !allAtOnce() && morphRange().steps.length >= 2,
-      startId: !(S.focus > 1 || (S.focus === 0 && !!homRangeOk())),
-      key: JSON.stringify(['classic', chainSig[nSteps()], S.focus, !!S.homAll, m]) + rangeKey(),
-      alive: () => morph.open, side: 'R', nogo: mfNogo, win: (pane) => pane.box(),
-    };
-  }
-  function mfScreenKey(pane, src = classicSource()) {
+  // pane to redraw; win(pane): the z-window the seeds' outline is taken in }.
+  function mfScreenKey(pane, src) {
     const key = JSON.stringify([src.key, S.shapes.filter((s) => s.visible !== false), pane.globeSel ? `globe${mfGlobe.epoch}` : '']);
     const v = pane.view, vkey = [v.cx, v.cy, v.s, pane.w, pane.h].join('|');
     return { key, vkey, m: src.Tend };
-  }
-  // no-go rectangles on the right plane (px of its overlay): the transport bar and the Pattern legend
-  function mfNogo(pane) {
-    const out = [];
-    try {
-      const r = pane.ocanvas.getBoundingClientRect();
-      for (const id of ['rightFoot', 'rightLegend']) {
-        const el = $(id);
-        if (!el || el.hidden || el.offsetParent === null) continue;
-        const q = el.getBoundingClientRect();
-        // (only where it lies over the plane: a desktop's legend and options sit in the
-        // pane head, above the overlay, and a rectangle outside it rules out nothing)
-        const b = { x0: q.left - r.left - 4, x1: q.right - r.left + 4, y0: q.top - r.top - 4, y1: q.bottom - r.top + 4 };
-        if (q.width > 0 && q.height > 0 && b.x1 > 0 && b.y1 > 0 && b.x0 < r.width && b.y0 < r.height) out.push(b);
-      }
-    } catch (e) { /* no layout: no rectangles */ }
-    return out;
   }
   function mfStartJob(pane, key, vkey, src) {
     const m = src.Tend;
@@ -199,7 +171,7 @@
     // (nothing of it runs in the frame that asked: the first slice, the layout read of the no-go boxes included, is a
     // task of its own)
     const globe = !!pane.globeSel;
-    job.run = nextMacrotask().then(() => (alive() ? runGenSliced(pathsGen(P, { x: 0, y: 0, w: W, h: Hh }, win, m, globe ? { globe, maxN: PATHS.globeMax, src } : { footPx: 8, nogo: src.nogo(pane), src }), alive) : null)).then((sel) => {
+    job.run = nextMacrotask().then(() => (alive() ? runGenSliced(pathsGen(P, { x: 0, y: 0, w: W, h: Hh }, win, m, globe ? { globe, maxN: PATHS.globeMax, src } : { footPx: 8, src }), alive) : null)).then((sel) => {
       if (mfCache.job === job) mfCache.job = null;
       if (!sel || !job.alive) return;
       if (cam) sel.cam = cam;
@@ -211,8 +183,8 @@
       requestRender(src.side);
     }).catch((e) => { if (mfCache.job === job) mfCache.job = null; console.error('deformation paths', e); });
   }
-  // src: the deformation source (default the classic transport's)
-  function morphSelScreen(pane, src = classicSource()) {
+  // src: the deformation source
+  function morphSelScreen(pane, src) {
     const { key, vkey, m } = mfScreenKey(pane, src);
     if (mfCache.sel && mfCache.key === key && (mfCache.vkey === vkey || mfViewOk(pane, src))) {
       // (a pending re-choice for a view that has come back within reach is dropped)
@@ -320,16 +292,6 @@
       return project(pane, cam.MVP, p.map((x) => x * 1.01));
     };
   }
-  // the screen's selection, finished now (a test hook): waits for (or starts) the job
-  async function morphSelScreenNow(pane, force) {
-    if (force) { mfCache.sel = null; mfCache.key = ''; if (mfCache.job) { mfCache.job.alive = false; mfCache.job = null; } }
-    const src = classicSource(), { key, vkey } = mfScreenKey(pane, src);
-    if (mfCache.sel && mfCache.key === key && (mfCache.vkey === vkey || mfViewOk(pane, src))) return mfCache.sel;
-    clearTimeout(mfCache.timer); mfCache.timer = 0; mfCache.want = '';
-    mfStartJob(pane, key, vkey, src);
-    await mfCache.job.run;
-    return mfCache.sel;
-  }
   // ---------------- the deformation's paths t -> H_t(z) (notes/paths-aesthetics/AS-BUILT.md) ----------------
   // Evenly spaced paths (Jobard-Lefer streamline placement), seeded from X's boundary first and then inside X, with
   // equal-time marks: an open ring at z, small dots at t = m/4 and 3m/4, one arrowhead at t = m/2 and a filled dot at
@@ -356,8 +318,8 @@
   // they reassign as getters (and setters for the state they write)
   function morphPathsApi() {
     return {
-      C, PATHS, SegGrid, activeSteps, allAtOnce, capT, classicSource, isDeriv, kindType, lenPx, mDist, mfCache, morph,
-      morphOutline, morphRange, morphState, morphX, rangeParts, requestRender, resamplePx, segD, sheetsShown,
+      C, PATHS, SegGrid, allAtOnce, capT, kindType, lenPx, mDist, mfCache, morph,
+      morphOutline, morphRange, morphX, requestRender, resamplePx, segD,
       get S() { return S; },
       get TH() { return TH; },
       get artMode() { return artMode; },
@@ -369,7 +331,6 @@
       get mfDrawn() { return mfDrawn; }, set mfDrawn(v) { mfDrawn = v; },
       get mfGlobeDrawn() { return mfGlobeDrawn; }, set mfGlobeDrawn(v) { mfGlobeDrawn = v; },
       get motionInT() { return motionInT; },
-      get paneR() { return paneR; },
     };
   }
   // the app calls the module by plain function names (as untyped calls: their types stay the module's own)
@@ -383,11 +344,5 @@
   function pathsSvg(...args) { return MP.pathsSvg(...args); }
   function texSegs(...args) { return MP.texSegs(...args); }
   function inlineFrac(...args) { return MP.inlineFrac(...args); }
-  function rangeTex(...args) { return MP.rangeTex(...args); }
-  function wDefSegs(...args) { return MP.wDefSegs(...args); }
-  function morphHomSegs(...args) { return MP.morphHomSegs(...args); }
-  function pathTimesTex(...args) { return MP.pathTimesTex(...args); }
-  function pathMarksTex(...args) { return MP.pathMarksTex(...args); }
   function pathsSentence(...args) { return MP.pathsSentence(...args); }
-  function morphAt(...args) { return MP.morphAt(...args); }
 

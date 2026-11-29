@@ -284,6 +284,8 @@
     }
   }
   const regionLook = () => solidKeep || { pattern: S.pattern, alpha: S.alpha, lines: S.lines };
+  // the steps view's Opacity sliders' least, the plane's (svOpacity) and the Landscape's (svLandOpacity, a saved landAlpha)
+  const SV_OPACITY_MIN = 0.3;
   // the sheets drawn on each side of an infinitely sheeted step's principal one (S.sheetW, the Landscape's "sheets ±"):
   // smoothstep(a, b, x): 0 below a, 1 above b, and between them the cubic with no slope at either end
   const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -295,15 +297,15 @@
   function blankState() {
     return {
       shapes: [], steps: [], focus: 0, pattern: 'phase', lines: true, unit: true, snap: true,
-      alpha: 0.85, meshN: 240, v3: true, v4: true, hideLeft: false, hideRight: false, solo: null, dc: 'enhanced',
+      alpha: 0.85, meshN: 240, v3: true, v4: true, hideLeft: false, hideRight: false, dc: 'enhanced',
       patternScale: 1, dcGrid: 0.5, morphSecs: 1.6, homAll: false, height: 'log', outline: true,
       srcView: { cx: 0, cy: 0, s: 60 }, nextId: 1,
       // w-plane targets, drawn in the right plane in Image mode; their preimages show in the left plane in every
       // mode (none by default); the optional Riemann sphere view of the left plane; Landscape: all sheets of a
       // multivalued map (S.sheets) with a window of 2W + 1 sheets for log and irrational powers (S.sheetW)
       targets: [], sheets: false, sheetW: SHEET_W_DEFAULT, v5: true,
-      // the left pane is X (domain of the map in focus), the right pane Y (its codomain), each with its own
-      // surface; Phase paints X (Views in view.js; a saved state without `view` is migrated by Views.migrate). wKey: the colour key of
+      // the pane is X (the domain of the map in focus), with its own surface; Phase paints X (Views in view.js; a saved
+      // state without `view` is migrated by Views.migrate). wKey: the colour key of
       // the phase portrait painted in the Y plane (the Key switch in X's legend chip). landPlain: the relief paints
       // Plain whatever the style (a landscape saved with the default 'phase' material, kept without rewriting dc; cleared
       // when a style is picked)
@@ -717,7 +719,6 @@
     // phase; its cell (patternScale) stays the grid lines' spacing
     st.pattern = 'phase';
     if (!DC_STYLES.some((p) => p[0] === st.dc)) st.dc = d0.dc;
-    if (st.solo !== 'L' && st.solo !== 'R') st.solo = null;
     // enumerated settings: an unknown value (another build, a damaged save) falls back to the default
     // the straight-line homotopy is gone (2026-10-22): every save deforms along the natural paths; homAll: the steps
     // deform all at once (one t for every step) instead of one after another
@@ -727,6 +728,8 @@
     if (!['log', 'abs', 're', 'im'].includes(st.height)) st.height = d0.height;
     if ('sectors' in st && ![8, 12, 16, 24].includes(st.sectors)) delete st.sectors;
     if ('lscale' in st) { if (isNum(st.lscale)) st.lscale = Math.max(0.25, Math.min(2, st.lscale)); else delete st.lscale; }
+    // (the Landscape's own opacity, svLandOpacity: SV_OPACITY_MIN to 1)
+    if ('landAlpha' in st) { if (isNum(st.landAlpha)) st.landAlpha = Math.max(SV_OPACITY_MIN, Math.min(1, st.landAlpha)); else delete st.landAlpha; }
     if ('fov' in st) st.fov = st.fov !== false;
     for (const k of ['lines', 'unit', 'snap', 'outline', 'hideLeft', 'hideRight', 'compact', 'chev', 'unitLevel']) if (k in st) st[k] = !!st[k];
     // the selected step or F (absent: the step shown alone or the last step)
@@ -894,8 +897,7 @@
   const lLand = () => S.view.main === 'land';
   // the Sphere's equatorial plane of X's globe (X → Y's z-sphere or the phase sphere)
   const xView = () => (S.view.main === 'phase' ? S.view.P : S.view.L);
-  // the one pane shown: X ('L'), in the steps view and the classic view alike; Y's pane is not drawn, and its DOM stays,
-  // hidden
+  // the one pane: X ('L'), in the steps view and the classic view alike
   const solo = () => 'L';
   // X paints F (the portrait, the landscape or the phase globe): it follows the homotopy while the transport is open
   const lPaintsF = () => lPhase() || lLand();

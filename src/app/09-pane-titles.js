@@ -1,28 +1,19 @@
   // ---------------- pane titles & option strips ----------------
-  // the right plane says what it shows beside its mode control (icon-only below 520px): the whole title when it
-  // fits the free head, the math part alone when the role text would be cut short, nothing when even that does not fit
   // Each pane says what it shows after its view control (icon-only below 520px): the whole title when it fits the
   // free head, the math part alone when the role text would be cut short, nothing when even that does not fit (U4: the
   // control comes first, so it never moves when the title changes with the focus)
-  function fitTitle(side, noNote, noDisp, noEmpty) {
-    const t = $(side === 'L' ? 'leftTitle' : 'rightTitle'), pane = $(side === 'L' ? 'paneL' : 'paneR'), grow = t && /** @type {HTMLElement | null} */ (t.nextElementSibling);
+  function fitTitle(noDisp) {
+    const t = $('leftTitle'), pane = $('paneL'), grow = t && /** @type {HTMLElement | null} */ (t.nextElementSibling);
     if (!t || !grow) return;
     t.classList.remove('terse', 'short', 'notag'); pane.classList.remove('tiny');
-    // (the head's Regions button shows its caret unless the title needs that room: then its swatch alone,
-    // e.g. Y's head at 1366 px with the chain empty and Add function there)
+    // (the head's Regions button shows its caret unless the title needs that room: then its swatch alone)
     const disp = pane.querySelector('.pane-head .pat-btn');
     if (disp && !noDisp) disp.classList.remove('tight');
-    // (and Y's Add function button, in the head while the chain is empty, shrinks to its plus after the Display button)
-    const emp = side === 'R' ? $('emptyRight') : null;
-    if (emp && !noEmpty) emp.classList.remove('tight');
-    // (Y's one-time note in the head gives way before the title itself does; never cut)
-    const note = side === 'R' ? $('rightNote') : null;
-    if (note) note.classList.toggle('nofit', !!noNote);
-    const tabs = $(side === 'L' ? 'leftTabs' : 'rightTabs');
-    // ("Plane | Sphere" stays in words: a head too narrow for the tabs, the title already gone (Y's head at 1024
+    const tabs = $('leftTabs');
+    // ("Plane | Sphere" stays in words: a head too narrow for the tabs, the title already gone (a head at 1024
     // px beside the Inspector), folds its key chip to the glyph first, then the head packs closer (the tabs' padding,
     // its gaps), and last its status light goes (Russian at 1024 px)
-    const hd = pane.querySelector('.pane-head'), leg = $(side === 'L' ? 'leftLegend' : 'rightLegend');
+    const hd = pane.querySelector('.pane-head'), leg = $('leftLegend');
     const legIn = !!(leg && hd && leg.parentNode === hd);
     const tabsCut = () => !!tabs && (tabs.scrollWidth > tabs.clientWidth + 1 || [...tabs.children].some((b) => b.scrollWidth > b.clientWidth + 1));
     // (the steps view's head fit folds the chip itself, sv-lg: it stays folded)
@@ -37,13 +28,10 @@
     const pt = t.querySelector('.ptitle'), pr = t.querySelector('.prole');
     let ptw = pt ? pt.scrollWidth : 0;
     if (pt && ptw > room) {
-      if (note && !note.hidden && !noNote) { fitTitle(side, true); return; }
-      // then the plane's "Y · " tag gives way, before the title itself: with the chain empty, Y's
-      // head also holds Add function, and at 1366 px the tagged title would not fit and would vanish
+      // then the plane's "X · " tag gives way, before the title itself
       const tag = pt.querySelector('.ptag'), tw = tag ? tag.getBoundingClientRect().width : 0;
       if (!(tag && ptw - tw <= room)) {
-        if (disp && !noDisp) { disp.classList.add('tight'); fitTitle(side, noNote, true); return; }
-        if (emp && !emp.hidden && emp.parentNode === pane.querySelector('.pane-head') && !noEmpty) { emp.classList.add('tight'); fitTitle(side, noNote, true, true); return; }
+        if (disp && !noDisp) { disp.classList.add('tight'); fitTitle(true); return; }
         pane.classList.add('tiny'); return;
       }
       t.classList.add('notag'); ptw -= tw;
@@ -59,19 +47,19 @@
     t.classList.add('terse');
   }
   // (a title that changed width changes the room for the head's controls: they are laid out again first)
-  // (a title in a pane head is fitted by its strip's layout, layoutFootSide, only when what it depends on changed;
+  // (a title in a pane head is fitted by its strip's layout, layoutFoot, only when what it depends on changed;
   // the others, a phone's, are fitted here. force: the fonts settled, which no key can see)
-  function fitRightTitle(force) {
-    if (paneR) layoutFoot(force);
+  function fitHead(force) {
+    if (paneL) layoutFoot(force);
     // (whether the strip is in a head now, not as of its last layout: a switch to the phone layout moves it out first)
-    const headed = (side) => { const f = $(side === 'L' ? 'leftFoot' : 'rightFoot'); return !!(f && f.parentElement && f.parentElement.classList.contains('pane-head')); };
-    for (const side of ['L', 'R']) if (!paneR || !headed(side)) fitTitle(side);
+    const f = $('leftFoot'), headed = !!(f && f.parentElement && f.parentElement.classList.contains('pane-head'));
+    if (!paneL || !headed) fitTitle();
   }
   // the words of the landscape's height (S.height)
   const heightHtml = (Fh) => ({ abs: `|${Fh}|`, re: `Re ${Fh}`, im: `Im ${Fh}` }[S.height] || `${I18N.fnName('log')}|${Fh}|`);
   // the pane titles (panels.md 2): X is the domain of the map in focus, Y its codomain
   function paneTitles() {
-    const n = nSteps(), lk = leftStage(), rk = rightStage(), dk = focusDeriv();
+    const lk = leftStage(), dk = focusDeriv();
     const Fh = fnHtml();
     // the role, with its short form for a narrow head (fitTitle): the words before the formula ("landscape",
     // "phase", "Cauchy integral", "image"), plus ", deforming"
@@ -89,22 +77,11 @@
     else if (lColor() && S.dc === 'cauchy') { const cp = typeof cauchyPlot === 'function' ? cauchyPlot() : null; roleL = cp ? $t('Cauchy integral over {name}', { name: cp.name }) : $t('Cauchy integral'); shortL = cp ? $t('Cauchy integral') : ''; }
     else if (lPhase()) { roleL = $t('phase of {ofV}', { ofV: of }); shortL = $tx('role', 'phase'); }
     else { roleL = $t('domain of {ofV}', { ofV: of }); shortL = $tx('role', 'domain'); }
-    // (one name per plane everywhere: "X · z-plane, domain of F", "Y · w = F(z), image")
-    const XT = '<span class="ptag"><i>X</i> · </span>', YT = '<span class="ptag"><i>Y</i> · </span>';
+    // (one name per plane everywhere: "X · z-plane, domain of F")
+    const XT = '<span class="ptag"><i>X</i> · </span>';
     // (the steps view's plane: "w₁ · phase of f₂", the shown plane and the map from it into the colour plane, 19)
     const left = SV.on ? ((tp) => T(tp.name, tp.role))(svTitleParts()) : T(XT + xName, roleL, shortL);
-    let right;
-    // (the right titles carry the "Y · " tag)
-    if (S.focus === 0) {
-      // (Y rests on the plane after j steps: w_j = f_j(…f₁(z)), after j steps)
-      const j = parkedAt(), steps = j >= 0 ? j : n;
-      const pf = j === 0 ? '<i>z</i>' : j === 1 ? `<i>f</i>${sub(1)}(<i>z</i>)` : `<i>f</i>${sub(j)}(…<i>f</i>${sub(1)}(<i>z</i>))`;
-      const map = j >= 0 ? `${j === 0 ? '<i>w</i>' + sub(0) : wHtml(j)} = ${pf}` : n ? '<i>w</i> = <i>F</i>(<i>z</i>)' : '<i>w</i> = <i>z</i>';
-      right = T(YT + map, $tn('image, after {n} step', 'image, after {n} steps', steps), $tx('role', 'image'));
-    }
-    else if (dk) right = T(YT + `${wHtml(rk)} = d${wHtml(rk - 1)}/d<i>z</i>`, $tx('role', 'image'), '');
-    else right = T(YT + `${wHtml(rk)} = <i>f</i>${sub(S.focus)}(${wHtml(lk)})`, $tx('role', 'image'), '');
-    return { left, right };
+    return { left };
   }
   // where a bracket's deformation starts, H_0 = Q applied to w_{a-1} (w_0 = z): 'html', 'text' (Unicode subscripts,
   // the menu's key slot) or 'tex'. One post step f3(w1), two (f4 o f3)(w1), three or more
@@ -133,15 +110,12 @@
     return [words(d.querySelector('.ptitle')), words(d.querySelector('.rf') || d.querySelector('.prole'))].filter(Boolean).join(', ');
   }
   function nameCanvases(t) {
-    for (const [id, html] of [['overlayL', t.left], ['overlayR', t.right]]) {
-      const el = $(id), name = titleName(html);
-      if (el && name && el.getAttribute('aria-label') !== name) el.setAttribute('aria-label', name);
-    }
+    const el = $('overlayL'), name = titleName(t.left);
+    if (el && name && el.getAttribute('aria-label') !== name) el.setAttribute('aria-label', name);
   }
   function updateFocusUI() {
     const t = paneTitles();
     if ($('leftTitle').innerHTML !== t.left) $('leftTitle').innerHTML = t.left;
-    if ($('rightTitle').innerHTML !== t.right) $('rightTitle').innerHTML = t.right;
     nameCanvases(t);
     syncAloneChip();
     syncModeChips();
@@ -149,8 +123,8 @@
     phoneChain();
     if (Views.merged(S.view) !== layoutMg) applyLayout();
     syncViewControls();
-    fitRightTitle();
-    buildRightFoot();
+    fitHead();
+    rebuildFoot();
     if (/** @type {any} */ (setupFormula).refresh) /** @type {any} */ (setupFormula).refresh();
     syncSnapUnit();
     updateToolHint();
@@ -163,6 +137,20 @@
   // the panels were built at start-up on Windows)
   const segPending = new Map();
   let segRaf = 0;
+  // (a control's segments change size after it is placed: when it first lays out in the page, when the faces land, when
+  // the head lays its row out again. Each segment is observed, and a change places its control's thumb again in the
+  // next frame's pass; the observer reports after layout, so it forces none. A segment taken out of the page, a closed
+  // popover's, is reported once more, at 0 x 0, and is let go)
+  const segRO = new ResizeObserver((es) => {
+    for (const e of es) {
+      const b = e.target;
+      if (!b.isConnected) { segRO.unobserve(b); segSeen.delete(b); continue; }
+      const el = b.parentElement, on = el && el.querySelector(':scope > .on');
+      if (on) segPending.set(el, on);
+    }
+    if (segPending.size && !segRaf) segRaf = requestAnimationFrame(placeSegs);
+  });
+  const segSeen = new Set();
   function placeSegs() {
     segRaf = 0;
     const list = [...segPending];
@@ -180,6 +168,7 @@
       b.setAttribute('aria-checked', String(sel));
       b.tabIndex = sel ? 0 : -1;   // (one Tab stop: the checked one, as roveRadios keeps every radio group)
       if (sel) on = b;
+      if (!segSeen.has(b)) { segSeen.add(b); segRO.observe(b); }
     }
     if (on) {
       segPending.set(el, on);
@@ -197,12 +186,6 @@
       el.append(h('button', { type: 'button', 'data-v': v, role: 'radio', title: title || null, 'aria-label': aria || null, onclick: () => { setSeg(el, v); onchange(v); } }, l));
     }
     setSeg(el, value);
-    // (the thumb is placed again once the control is in the page: for the segment checked by then, which a caller may
-    // have changed)
-    requestAnimationFrame(() => {
-      const on = el.querySelector('.on');
-      if (on) { segPending.set(el, on); if (!segRaf) segRaf = requestAnimationFrame(placeSegs); }
-    });
     el.addEventListener('keydown', (e) => {
       const bs = [...el.children];
       if (wrap && (e.key === 'Home' || e.key === 'End')) {
@@ -311,21 +294,13 @@
   };
   const idleLeft = () => (lGlobe() ? `<span class="rhint rglobe">${globeHint('L')}</span>`
     : lLand() ? `<span class="rhint">${tool === 'pick' && landPickOn() && document.documentElement.classList.contains('ph') ? landPickPhrases($t('Tap to pick · hold and slide to read · drag to orbit · pinch to zoom')) : tool !== 'select' && tool !== 'formula' && !(tool === 'pick' && landPickOn()) ? $t('Draw in X → Y (1)') : landSheetsHint() || (touchUI() ? $t('Drag to orbit, pinch to zoom') : $t('Drag to orbit, Shift-drag to pan'))}</span>` : rk('', paneL ? scaleText(paneL) : '') + probeTeach());
-  // the idle right readout: the scale, or on a phone the targets' line (a short hint in the UI face)
-  function idleRight() {
-    const v = document.documentElement.classList.contains('ph') && hasTargets() && targetText() ? { hint: targetText({ phone: true }) }
-      : scaleText(paneR);
-    return v && v.hint ? `<span class="rhint">${v.hint}</span>` : rk('', v);
-  }
   function scaleText(pane) { return pane ? $t('{x} / div', { x: I18N.num(CX.fmtNum(Axes.niceStep(110 / pane.view.s), 4).replace('-', '−')) }) : ''; }
   // Mode options (spec 5.8): one 32px row. Controls that do not fit beside the view stack move, in order, behind
   // a sliders button into a popover; on a phone all of them do.
   const phoneMQ = matchMedia('(max-width: 767px)');
-  // one options strip per pane (panels.md 4): foot.L in X, foot.R in Y
-  const footOf = () => ({ kids: [], widths: null, n: -1, w: -1, phone: null, pop: null, pat: null });
-  const foot = { L: footOf(), R: footOf() };
-  phoneMQ.addEventListener('change', () => { if (S && paneR) layoutFoot(true); });
-  function layoutFoot(force) { layoutFootSide('L', force); layoutFootSide('R', force); }
+  // X's options strip (panels.md 4)
+  const foot = { kids: [], widths: null, n: -1, w: -1, phone: null, pop: null, pat: null };
+  phoneMQ.addEventListener('change', () => { if (S && paneL) layoutFoot(true); });
   // on a desktop the unit circle's check (page.html's #unitBox) sits in X's pane head; a phone's Display sheet lends it
   // itself. The classic X → Y view puts the regions' button in the head too
   // (the steps view has one head and one colour panel on every plane: its ⋯ pop-up holds the regions' display)
@@ -337,9 +312,9 @@
     const u = $('unitBox'), home = $('regionsHome');
     if (u && home && f && f.contains(u)) home.append(u);
   }
-  function unitKid(side) {
+  function unitKid() {
     const u = $('unitBox');
-    if (!u || side !== 'L') return null;
+    if (!u) return null;
     // (its icon and toggle look, once: the word stays its name and the tooltip's)
     const l = u.querySelector('label.check');
     if (l && !l.classList.contains('ic-tg')) {
@@ -352,18 +327,17 @@
   }
   const headRO = new WeakSet();   // (the pane heads observed for their width)
   // (a strip is laid out once per task, after the handler that asked for it and before the frame: opening the
-  // Deformation asked for it five times a side (buildFoot, placeKeys, fitRightTitle, each through layoutFoot), and each
+  // Deformation asked for it five times (buildFoot, placeKeys, fitHead, each through layoutFoot), and each
   // pass forced two to four layouts reading the head and fitting its title. The asks are gathered and laid out in one
   // microtask, force if any asked for it; nothing paints in between)
-  const footDue = { L: 0, R: 0 };
-  let footFlush = false;
-  function layoutFootSide(side, force) {
-    footDue[side] = Math.max(footDue[side], force ? 2 : 1);
+  let footDue = 0, footFlush = false;
+  function layoutFoot(force) {
+    footDue = Math.max(footDue, force ? 2 : 1);
     if (footFlush) return;
     footFlush = true;
     queueMicrotask(() => {
       footFlush = false;
-      for (const s of ['L', 'R']) { const d = footDue[s]; footDue[s] = 0; if (d) layoutFootNow(s, d === 2); }
+      const d = footDue; footDue = 0; if (d) layoutFootNow(d === 2);
     });
   }
   // the strip's children made exactly `list`, in that order. A control already in the strip is moved where it belongs with
@@ -375,16 +349,16 @@
     while (f.children.length > list.length) f.lastElementChild.remove();
   }
   // (a browser without moveBefore blurs the strip's focused control when it is laid out: the control that had it takes it again)
-  function layoutFootNow(side, force) {
-    const f = $(side === 'L' ? 'leftFoot' : 'rightFoot'), a = document.activeElement;
-    layoutFootRun(side, force);
+  function layoutFootNow(force) {
+    const f = $('leftFoot'), a = document.activeElement;
+    layoutFootRun(force);
     // (an open Regions pop-up follows the head's button whether or not the row changed: the head's right edge moves with the window, and a layout that finds the same controls returns before it)
-    const pat = f && f.querySelector(':scope > .pat-btn'), pop = foot[side].pop;
+    const pat = f && f.querySelector(':scope > .pat-btn'), pop = foot.pop;
     if (pat && pop && pop.isConnected && pop.dataset.of === 'pattern') placeFootPop(pop, pat);
     if (f && a && a !== document.body && a.isConnected && document.activeElement !== a && f.contains(a)) /** @type {HTMLElement} */ (a).focus({ preventScroll: true });
   }
-  function layoutFootRun(side, force) {
-    const f = $(side === 'L' ? 'leftFoot' : 'rightFoot'), ft = foot[side], pane = side === 'L' ? paneL : paneR;
+  function layoutFootRun(force) {
+    const f = $('leftFoot'), ft = foot, pane = paneL;
     // (a landscape phone is wider than the query, but its options are the Display sheet's too: all of them, none inline)
     const phone = phoneMQ.matches || document.documentElement.classList.contains('ph');
     // (on a desktop the strip sits in the pane head, placeKeys, so no bar lies over the plot. There its
@@ -405,10 +379,10 @@
         for (const e of es) { const w = e.contentRect.width; if (!(Math.abs(w - (lastW.has(e.target) ? lastW.get(e.target) : -1)) < 1)) { lastW.set(e.target, w); moved = true; } }
         // (the widths the observer reports are the layout's key, read with no forced layout)
         ft.roW = [...lastW.values()].map((w) => Math.round(w)).join(',');
-        if (moved && f.parentElement && f.parentElement.classList.contains('pane-head')) layoutFootSide(side);
+        if (moved && f.parentElement && f.parentElement.classList.contains('pane-head')) layoutFoot();
       });
       ro.observe(f.parentElement);
-      const leg = $(side === 'L' ? 'leftLegend' : 'rightLegend');
+      const leg = $('leftLegend');
       if (leg) ro.observe(leg);
     }
     // (in the head a note, Cauchy's sentence, comes last and always behind ⋯: the head holds controls, never a cut sentence)
@@ -416,7 +390,7 @@
     // and the toggles, so the plane's title keeps its room)
     // (the steps view's head is the same on every plane: the style row stays inline and every other control is behind ⋯,
     // whatever the title's width, so no control comes and goes as the shown plane changes)
-    const unit = inHead ? unitKid(side) : null, isNote = (e) => e.classList.contains('foot-note') || e.classList.contains('ovf') || (SV.on && !e.classList.contains('seg'));
+    const unit = inHead ? unitKid() : null, isNote = (e) => e.classList.contains('foot-note') || e.classList.contains('ovf') || (SV.on && !e.classList.contains('seg'));
     const kids = inHead ? [...ft.kids.filter((e) => !isNote(e)), ...(unit && !isNote(unit) ? [unit] : []), ...ft.kids.filter(isNote), ...(unit && isNote(unit) ? [unit] : [])] : ft.kids;
     ft.order = kids;
     if (!unit) unitHome(f);   // (not this strip's any more, e.g. the view changed: home, before replaceChildren drops it)
@@ -427,7 +401,7 @@
     // its widths first, several forced layouts a click)
     let pre = null;
     if (inHead) {
-      const hd = f.parentElement, t = $(side === 'L' ? 'leftTitle' : 'rightTitle');
+      const hd = f.parentElement, t = $('leftTitle');
       pre = [phone, kids.length, pane.w, S.view.main, ft.roW || '', t ? t.innerHTML : '', [...hd.children].map((c) => (/** @type {HTMLElement} */ (c).hidden ? 0 : 1)).join(''), I18N.lang].join('|');
       if (!force && ft.roW && pre === ft.pre) return;
     }
@@ -436,20 +410,20 @@
     // (and its role's whole width, "phase of F(z) = …", which fitTitle shortens when the room runs out)
     let headW = 0, titleW = 0, roleW = 0, legW = 0;
     if (inHead) {
-      const t = $(side === 'L' ? 'leftTitle' : 'rightTitle'), pt = t && t.querySelector('.ptitle'), pr = t && t.querySelector('.prole');
-      const leg = $(side === 'L' ? 'leftLegend' : 'rightLegend');
+      const t = $('leftTitle'), pt = t && t.querySelector('.ptitle'), pr = t && t.querySelector('.prole');
+      const leg = $('leftLegend');
       if (t) { t.classList.remove('terse', 'short', 'notag'); f.parentElement.parentElement.classList.remove('tiny'); }   // (fitTitle fits it after)
       headW = f.parentElement.clientWidth; titleW = pt ? pt.scrollWidth : 0; roleW = pr ? pr.scrollWidth + 8 : 0;
       legW = leg && leg.parentNode === f.parentElement ? Math.round(leg.getBoundingClientRect().width) : 0;
     }
-    if (!force && ft.w === pane.w && ft.phone === phone && ft.head === inHead && ft.headW === headW && ft.titleW === titleW && ft.roleW === roleW && ft.legW === legW && ft.nk === kids.length) { if (inHead) { fitTitle(side); ft.pre = pre; } return; }
+    if (!force && ft.w === pane.w && ft.phone === phone && ft.head === inHead && ft.headW === headW && ft.titleW === titleW && ft.roleW === roleW && ft.legW === legW && ft.nk === kids.length) { if (inHead) { fitTitle(); ft.pre = pre; } return; }
     ft.head = inHead; ft.headW = headW; ft.titleW = titleW; ft.roleW = roleW; ft.legW = legW;
     if (ft.nk !== kids.length) ft.widths = null;
     ft.nk = kids.length;
     // (the Regions button is the one its open pop-up hangs from, kept through this layout: a new one would read unpressed, and a
     // press on it would not be the anchor's re-click)
     const patHeld = !!(ft.pat && ft.pop && ft.pop.isConnected && ft.pop.dataset.of === 'pattern' && ft.pat.getAttribute('aria-expanded') === 'true');
-    const pat = inHead && pushHome() ? (patHeld ? ft.pat : patternBtn(side)) : null;
+    const pat = inHead && pushHome() ? (patHeld ? ft.pat : patternBtn()) : null;
     if (patHeld && pat) drawPhaseSwatch(pat.firstChild);
     let n = kids.length;
     if (phone) n = 0;
@@ -468,7 +442,7 @@
       if (inHead) {
         // the head's room: what the title, the free space after it and the strip take now (the rest of the head is
         // fixed), less a title that stays readable (its whole width, at most 180 px) and the pattern button
-        const head = f.parentElement, t = $(side === 'L' ? 'leftTitle' : 'rightTitle'), hs = getComputedStyle(head);
+        const head = f.parentElement, t = $('leftTitle'), hs = getComputedStyle(head);
         let room = head.clientWidth - parseFloat(hs.paddingLeft) - parseFloat(hs.paddingRight), shown = 0;
         for (const c of head.children) {
           if (!c.getClientRects().length) continue;
@@ -497,7 +471,7 @@
       if (inHead && n === 0 && kids.length && kids[0].classList.contains('seg')) n = 1;
     }
     ft.w = pane.w; ft.phone = phone;
-    if (n === ft.n && !force) { if (inHead) { fitTitle(side); ft.pre = pre; } return; }   // (the title's classes were cleared above: fitted again)
+    if (n === ft.n && !force) { if (inHead) { fitTitle(); ft.pre = pre; } return; }   // (the title's classes were cleared above: fitted again)
     ft.n = n;
     const rest = kids.slice(n);
     let b = null;
@@ -508,7 +482,7 @@
     if ((rest.length || (inHead && stepsRegions())) && !merged) {
       // (the controls that do not fit: in the pane head a ⋯ button, under the plot the sliders)
       b = h('button', { class: 'icon-btn opts-btn', 'data-tip': $t('Display options'), 'aria-label': $t('Display options'), 'aria-haspopup': 'dialog', 'aria-expanded': 'false', html: inHead ? ICONS.more : ICONS.sliders });
-      b.addEventListener('click', () => openFootPop(b, false, side));
+      b.addEventListener('click', () => openFootPop(b, false));
     } else if (inHead && kids.length && kids[0].id === 'dcSeg') {
       // the Phase head keeps the ⋯'s room whatever the style: a style with nothing behind ⋯ (Plain, Modulus)
       // leaves the slot empty, so the style row, at the head's right, never shifts as the style changes
@@ -522,23 +496,23 @@
     const inl = kids.slice(0, n), styl = inHead && inl.length && inl[0].id === 'dcSeg';
     setKids(f, [...(pat ? [pat] : []), ...(styl ? [...inl.slice(1), inl[0]] : inl), ...(b ? [b] : [])]);
     f.classList.toggle('collapsed', !n);
-    if (inHead) { fitTitle(side); ft.pre = pre; }   // (the head's room changed with the controls: the title is fitted again)
+    if (inHead) { fitTitle(); ft.pre = pre; }   // (the head's room changed with the controls: the title is fitted again)
     if (open) {
       // (the open pop-up follows its controls: the Regions pop-up while they are merged into it, else the ⋯'s)
-      if (ft.pop.dataset.of === 'pattern' && merged) openFootPop(pat, true, side, true);
-      else if (b) openFootPop(b, true, side); else closePalette();
+      if (ft.pop.dataset.of === 'pattern' && merged) openFootPop(pat, true, true);
+      else if (b) openFootPop(b, true); else closePalette();
     }
   }
   // (in the X → Y view the Regions button in the pane head, a swatch of the regions' fill (the
   // phase of z): its pop-up holds the regions' display, page.html's #regionsBox (grid lines and their step, chevrons,
   // opacity), lent while it is open)
-  function patternBtn(side) {
+  function patternBtn() {
     const name = $t('Regions');
     const b = h('button', { class: 'btn opts-btn pat-btn', 'data-tip': name, 'aria-label': name, 'aria-haspopup': 'dialog', 'aria-expanded': 'false' },
       h('canvas', { class: 'disp-sw', width: 52, height: 40, 'aria-hidden': 'true' }), h('span', { class: 'disp-caret', 'aria-hidden': 'true', html: ICONS.chevD }));
     drawPhaseSwatch(b.firstChild);
-    b.addEventListener('click', () => openFootPop(b, false, side, true));
-    foot[side].pat = b;
+    b.addEventListener('click', () => openFootPop(b, false, true));
+    foot.pat = b;
     return b;
   }
   // the pop-up's place by its button: the strip sits at the bottom of the plot, so it opens upward over the plot, below only when there
@@ -555,8 +529,8 @@
     pop.style.left = Math.max(12, Math.min(window.innerWidth - pw - 12, x0)) + 'px';
     pop.style.top = y + 'px';
   }
-  function openFootPop(btn, refresh, side = 'R', regionsOnly = false) {
-    const ft = foot[side], of = regionsOnly ? 'pattern' : 'opts';
+  function openFootPop(btn, refresh, regionsOnly = false) {
+    const ft = foot, of = regionsOnly ? 'pattern' : 'opts';
     if (!refresh && ft.pop && ft.pop.isConnected && ft.pop.dataset.of === of) { closePalette(); btn.focus(); return; } // anchor re-click closes
     closePalette();
     // (the ⋯ pop-up holds the head's controls that did not fit, with no title; the Regions button's, the regions'
@@ -735,28 +709,24 @@
     setOpt('sheets', !!on);
     // the sheets of a root share |F|: they separate in Re F and Im F
     if (on && (S.height === 'log' || S.height === 'abs')) { setOpt('height', 'im'); toast($t('All sheets: the height is now Im {x}, where the sheets come apart (a modulus height stacks them).', { x: SV.on ? svHeightName('text') : fnText() })); }
-    buildRightFoot(); updateFocusUI(); requestRender('L'); save();
+    rebuildFoot(); updateFocusUI(); requestRender('L'); save();
     if (on) tourEmit('sheets-shown', {});
   }
-  // both panes' options strips (the name is kept from when only the right pane had one)
-  function buildRightFoot() { buildFoot('L'); buildFoot('R'); setReadouts(probe); if (Phone.isOn && Phone.isOn() && Phone.refreshDisplay) Phone.refreshDisplay(); }
+  // X's options strip
+  function rebuildFoot() { buildFoot(); setReadouts(probe); if (Phone.isOn && Phone.isOn() && Phone.refreshDisplay) Phone.refreshDisplay(); }
   // X's paint changed (style, sectors, grid step): X redraws
   const paintChanged = () => requestRender('L', 'T');
-  function buildFoot(side) {
-    const f = $(side === 'L' ? 'leftFoot' : 'rightFoot');
+  function buildFoot() {
+    const f = $('leftFoot');
     if (!f) return;
     unitHome(f);
     f.innerHTML = '';
     f.className = 'options';
-    const ft = foot[side];
+    const ft = foot;
     ft.kids = []; ft.widths = null; ft.n = -1;
     // (a strip in the pane head shows even with no options of its own: its Display ▾ holds the regions')
     const headed = () => !!(f.parentElement && f.parentElement.classList.contains('pane-head'));
-    if (side === 'L') { buildFootL(f); f.hidden = !f.children.length && !headed(); ft.kids = [...f.children]; layoutFootSide('L', true); drawLegend(); return; }
-    // (Y's strip: the right pane draws nothing, so its strip has no options)
-    f.hidden = !f.children.length && !headed();
-    ft.kids = [...f.children]; layoutFootSide('R', true);
-    drawLegend();
+    buildFootL(f); f.hidden = !f.children.length && !headed(); ft.kids = [...f.children]; layoutFoot(true); drawLegend();
   }
   // a Paths toggle's state (the deformation's and the steps view's): pressed while the paths show, its tip saying what a
   // press does; off, with the reason, when there are no paths to draw (noPaths: a d/dz)
@@ -793,20 +763,21 @@
     if (inp) { inp.disabled = true; inp.setAttribute('aria-description', reason); }
   }
   // the steps view's Opacity slider: svOpacity's range in whole percents, valuetext and the value beside it saying the
-  // percent; setFillOpacity (S.alpha's one setter) keeps it and the regions' own slider at one value
+  // percent; setFillOpacity (S.alpha's one setter) keeps it and the regions' own slider at one value. The Landscape's
+  // (data-land) shows and sets its own opacity, svLandOpacity (setLandOpacity)
   const opacityText = (v) => I18N.num(Math.round(v * 100)) + ' %';
   function syncOpacityRange(rng) {
-    const v = svOpacity();
-    rng.value = String(v); rng.setAttribute('aria-valuetext', opacityText(v));
+    const v = rng.dataset.land ? svLandOpacity() : svOpacity();
+    // (the Landscape's names the view whose opacity it is: "85 %, Landscape")
+    rng.value = String(v); rng.setAttribute('aria-valuetext', rng.dataset.land ? `${opacityText(v)}, ${$t('Landscape')}` : opacityText(v));
     rng.nextElementSibling.textContent = opacityText(v);
     paintFader(rng);
   }
-  // (on the Landscape the sheets are opaque: the slider is there, disabled, after the Landscape's own controls, and its tip says so)
+  // (on the Landscape (land) it comes after the Landscape's own controls, and sets how much its surfaces behind show through)
   function opacityScrub(idSuffix, land) {
-    const rng = h('input', { type: 'range', class: 'sv-opacity', id: 'opacityRange' + idSuffix, min: SV_OPACITY_MIN, max: 1, step: 0.05, 'aria-label': $t('Opacity'), oninput: (e) => setFillOpacity(+e.target.value) });
-    const tip = land ? $t('The Landscape draws its sheets opaque; opacity applies to the plane.') : $t('How much the layers behind show through where the picture covers a point more than once.');
-    if (land) { rng.disabled = true; rng.setAttribute('aria-disabled', 'true'); rng.setAttribute('aria-description', tip); }
-    const row = h('label', { class: 'fader-row compact' + (land ? ' is-disabled' : ''), 'data-tip': tip }, h('span', { class: 'fl' }, $t('Opacity')), rng, h('span', { class: 'fval mono' }));
+    const rng = h('input', { type: 'range', class: 'sv-opacity', id: 'opacityRange' + idSuffix, min: SV_OPACITY_MIN, max: 1, step: 0.05, 'aria-label': land ? $t('Landscape opacity') : $t('Opacity'), 'data-land': land ? '1' : null, oninput: (e) => (land ? setLandOpacity : setFillOpacity)(+e.target.value) });
+    const tip = land ? $t('How much the Landscape\'s surfaces behind show through where the relief covers a point more than once.') : $t('How much the layers behind show through where the picture covers a point more than once.');
+    const row = h('label', { class: 'fader-row compact', 'data-tip': tip }, h('span', { class: 'fl' }, land ? $t('Landscape opacity') : $t('Opacity')), rng, h('span', { class: 'fval mono' }));
     syncOpacityRange(rng);
     return row;
   }
@@ -834,7 +805,7 @@
           setViewOpt('D', 'phase', v !== 'plaster');
           if (v === 'phase') setOpt('landPlain', S.dc !== 'phase');
           else if (v === 'tiles') { setOpt('landPlain', false); if (S.dc === 'phase') setOpt('dc', 'enhanced'); }
-          buildRightFoot(); regionsNote(); updateFocusUI(); paintChanged(); save();
+          rebuildFoot(); regionsNote(); updateFocusUI(); paintChanged(); save();
         }, $t('Colouring')));
     }
     // the colour panel: the same controls on every plane of the steps view, before and after the colour plane; one that
@@ -902,16 +873,23 @@
   // (Hc: the key's height when it is one line of text with no ring)
   const LEG = { W: 136, H: 72, Hc: 24, dpr: 2, cx: 42, cy: 36, R: 24, r0: 14, sx: 80, sy: 30, sw: 48, sh: 8,
     Wk: 144 };   // Wk: the width of the carried-colour key, whose lines hold the widest word of any language (≤ 58 px) right of the wheel
-  // one legend chip per pane (U-b): X's colour key while Phase is on (wheel and modulus strip; the landscape's
-  // height), Y Plane's pattern key. legendKind(side): 'color' | 'sphere' | '3d' (X) | 'image' (Y) | null
-  const legendState = { L: { key: '', drawn: '', cv: null, strip: false }, R: { key: '', drawn: '', cv: null, strip: false } };
+  // the compact key's ring in a card h px tall (h < LEG.H: under the tall bar on a 320 px tall phone, clearContextBar): the ring
+  // centred in the height, maxR × 2 across at most (40 px; 38 beside the modulus strip's column) and KEY_MIN_R × 2 at least, its
+  // hole and left edge kept in LEG's proportions
+  const KEY_MIN_R = 17, KEY_MIN_H = 2 * KEY_MIN_R + 4;   // (KEY_MIN_H: the least card the compact carried key is drawn in, px)
+  // (the least card the compact key with the strip's column is drawn in, px: the factor above the strip and "per band" under
+  // it, 28 px apart, with their ink)
+  const KEY_MIN_H_STRIP = 44;
+  const keyCompact = (h, maxR = 20) => { const R = Math.max(KEY_MIN_R, Math.min(maxR, Math.floor((h - 4) / 2))); return { cx: LEG.cx - (LEG.R - R), cy: h / 2, R, r0: Math.round(R * LEG.r0 / LEG.R) }; };
+  // X's legend chip (U-b): its colour key while Phase is on (wheel and modulus strip; the landscape's height).
+  // legendKind(): 'color' | 'sphere' | '3d' | null
+  const legendState = { L: { key: '', drawn: '', cv: null, strip: false } };
   // the steps view on a plane other than the colour plane: the colour wheel, with the plane its colour is carried from
   const svCarriedKey = () => SV.on && !!svCarriedFrom();
   // the Landscape's key under Plaster: the height and the contours, with no hue
   const plasterKey = (kind) => kind === '3d' && !lPhase();
-  function legendKind(side) {
+  function legendKind() {
     if (!GLR.ok) return null;
-    if (side === 'R') return 'image';
     // (the Landscape's key is its height, whichever Colouring it has: Plaster draws no phase colours, and no carried wheel)
     if (lLand()) return '3d';
     if (svCarriedKey()) return 'color';
@@ -923,61 +901,53 @@
   // hovered or after a click, so that nothing covers the work uninvited. The left plane's colour key while it shows
   // Phase or the Sphere (keyOnPlot) is the exception: it stays on the plot, top right. A phone keeps both on the plane,
   // where the key is a folded glyph and the options are in the Display sheet.
-  const keyOnPlot = () => { const k = legendKind('L'); return k === 'color' || k === 'sphere'; };
+  const keyOnPlot = () => { const k = legendKind(); return k === 'color' || k === 'sphere'; };
   function placeKeys() {
     const ph = document.documentElement.classList.contains('ph');
     let moved = false;
-    for (const side of ['L', 'R']) {
-      const pane = side === 'L' ? $('paneL') : $('paneR'), head = pane && pane.querySelector('.pane-head'), plot = $(side === 'L' ? 'plotL' : 'plotR');
-      const leg = $(side === 'L' ? 'leftLegend' : 'rightLegend'), ft = $(side === 'L' ? 'leftFoot' : 'rightFoot'), led = $(side === 'L' ? 'leftLed' : 'rightLed');
-      if (!head || !plot || !leg || !ft) continue;
-      // (#365: Phase's colour key is always on the plot, top right: no hover, no toggle. The Landscape's height key and
-      // Y's pattern key stay chips in the head)
-      const onPlot = side === 'L' && !ph && keyOnPlot();
-      if (!ph) delete leg.dataset.phKey;
-      if (onPlot) {
-        if (leg.parentNode !== plot) {
-          leg.classList.remove('open', 'collapsed'); plot.insertBefore(leg, plot.querySelector(':scope > .viewstack'));
-          const sm = leg.querySelector(':scope > .lg-sum'); if (sm) sm.remove();
-          leg.removeAttribute('aria-label'); moved = true;
-        }
-        if (ft.parentNode !== head) head.insertBefore(ft, led && led.parentNode === head ? led : null);
-      } else if (!ph) {
-        if (leg.parentNode !== head) { head.insertBefore(leg, led && led.parentNode === head ? led : null); leg.classList.remove('collapsed'); moved = true; }
-        if (ft.parentNode !== head) head.insertBefore(ft, led && led.parentNode === head ? led : null);
-        // (the empty chain's call to action too: "Add function" in Y's head, not over the picture)
-        const er = side === 'R' ? $('emptyRight') : null;
-        if (er && er.parentNode !== head) head.insertBefore(er, leg);
-      } else {
-        const ro = $(side === 'L' ? 'leftReadout' : 'rightReadout'), vs = plot.querySelector(':scope > .viewstack');
-        // (data-ph-key marks a legend this branch has placed: one the desktop's branch left on the plot is placed again, folded)
-        if (leg.parentNode !== plot || !leg.dataset.phKey) {
-          leg.dataset.phKey = '1';
-          // (the head's words and tooltip go: on the plane the key is the folded glyph, a tap unfolds it)
-          leg.classList.remove('open'); plot.insertBefore(leg, ro ? ro.nextSibling : vs);
-          const sm = leg.querySelector(':scope > .lg-sum'); if (sm) sm.remove();
-          leg.removeAttribute('aria-label');
-          try { if (matchMedia('(pointer: coarse)').matches) leg.classList.add('collapsed'); } catch (e) { /* */ }
-        }
-        if (ft.parentNode !== plot) plot.insertBefore(ft, vs);
-        const er = side === 'R' ? $('emptyRight') : null;
-        if (er && er.parentNode !== plot) plot.insertBefore(er, $('draftChipR'));
+    const pane = $('paneL'), head = pane && pane.querySelector('.pane-head'), plot = $('plotL');
+    const leg = $('leftLegend'), ft = $('leftFoot'), led = $('leftLed');
+    if (!head || !plot || !leg || !ft) return;
+    // (#365: Phase's colour key is always on the plot, top right: no hover, no toggle. The Landscape's height key stays
+    // a chip in the head)
+    const onPlot = !ph && keyOnPlot();
+    if (!ph) delete leg.dataset.phKey;
+    if (onPlot) {
+      if (leg.parentNode !== plot) {
+        leg.classList.remove('open', 'collapsed'); plot.insertBefore(leg, plot.querySelector(':scope > .viewstack'));
+        const sm = leg.querySelector(':scope > .lg-sum'); if (sm) sm.remove();
+        leg.removeAttribute('aria-label'); moved = true;
       }
+      if (ft.parentNode !== head) head.insertBefore(ft, led && led.parentNode === head ? led : null);
+    } else if (!ph) {
+      if (leg.parentNode !== head) { head.insertBefore(leg, led && led.parentNode === head ? led : null); leg.classList.remove('collapsed'); moved = true; }
+      if (ft.parentNode !== head) head.insertBefore(ft, led && led.parentNode === head ? led : null);
+    } else {
+      const ro = $('leftReadout'), vs = plot.querySelector(':scope > .viewstack');
+      // (data-ph-key marks a legend this branch has placed: one the desktop's branch left on the plot is placed again, folded)
+      if (leg.parentNode !== plot || !leg.dataset.phKey) {
+        leg.dataset.phKey = '1';
+        // (the head's words and tooltip go: on the plane the key is the folded glyph, a tap unfolds it)
+        leg.classList.remove('open'); plot.insertBefore(leg, ro ? ro.nextSibling : vs);
+        const sm = leg.querySelector(':scope > .lg-sum'); if (sm) sm.remove();
+        leg.removeAttribute('aria-label');
+        try { if (matchMedia('(pointer: coarse)').matches) leg.classList.add('collapsed'); } catch (e) { /* */ }
+      }
+      if (ft.parentNode !== plot) plot.insertBefore(ft, vs);
     }
-    if (foot.L.kids.length || foot.R.kids.length) layoutFoot(true);
+    if (foot.kids.length) layoutFoot(true);
     if (moved) drawLegend();   // (the chip's words, written when it is in the head)
   }
   // the key chip's words in the pane head: the grid's cell while the regions' grid lines are drawn, else their fill, the
   // phase of z (Y), or what X's colours show
   function legendSum(kind) {
-    if (kind === 'image') return S.lines ? $t('cell {x}', { x: I18N.num(CX.fmtNum(patternCell(), 4).replace('-', '−')) }) : $t('Phase of z');
     return kind === '3d' ? $t('Height key') : $t('Colour key');
   }
   function drawLegend() {
     // (the view changed under a laptop: Phase's key goes to the plot, the others' back to the head)
     const L = $('leftLegend'), pl = $('plotL');
     if (L && pl && !document.documentElement.classList.contains('ph') && (L.parentNode === pl) !== keyOnPlot()) placeKeys();
-    drawLegendSide('L'); drawLegendSide('R');
+    drawLegendKey();
   }
   const KEY_GUTTER = 4;   // px between an unfolded key and its plane's edge
   // ([#337] the key unfolds over the top of the plot, where the probe's readout (which also carries the idle hint) and the
@@ -989,10 +959,14 @@
   const LEGEND_HIT_PX = 8, LEGEND_BAR_GAP_PX = 4;
   // (a phone's unfolded chip stays above the context bar, which overlays the foot of the plane: it moves up by what
   // it runs under the bar, as far as 4 px under the plane's top or under the foot of a readout above it in its
-  // column. What still runs under the bar then is cut off the chip's height, and the chip scrolls, so all of the key
-  // stays in reach; placeKeyPopReadout gives the chip its whole height back)
+  // column. What still runs under the bar then is cut off the chip's height: the colour key with its ring is drawn compact to
+  // the room left (keyCompact: a smaller ring without i and −i, beside it the plane the colour is carried from or the strip's
+  // column, and no caption), the others scroll, so all of the key stays in reach; placeKeyPopReadout gives the chip its
+  // whole height back, and the key its full drawing)
   function clearContextBar(box) {
-    const bar = document.querySelector('.ph-ctx.in'), plot = /** @type {HTMLElement} */ (box.parentNode);
+    const st = box.id === 'leftLegend' ? legendState.L : null;
+    if (st && st.fitH) { st.fitH = 0; drawLegendKey(); }
+    const bar = Phone.shownCtxBar(), plot = /** @type {HTMLElement} */ (box.parentNode);
     if (!bar || !plot || box.classList.contains('collapsed') || plot.classList.contains('pane-head')) return;
     const c = box.getBoundingClientRect();
     if (!c.width) return;
@@ -1012,7 +986,9 @@
     if (up) box.style.setProperty('--lg-drop', `${(parseFloat(box.style.getPropertyValue('--lg-drop')) || 0) - up}px`);
     if (over > up) {
       const cs = getComputedStyle(box), edges = ['borderTopWidth', 'borderBottomWidth', 'paddingTop', 'paddingBottom'].reduce((s, k) => s + (parseFloat(cs[k]) || 0), 0);
-      box.style.maxHeight = `${Math.max(0, Math.floor(c.height - (over - up) - edges))}px`;
+      const room = Math.max(0, Math.floor(c.height - (over - up) - edges));
+      if (st && st.compactable && room >= st.compactMin) { st.fitH = room; drawLegendKey(); box.style.overflowY = 'hidden'; return; }
+      box.style.maxHeight = `${room}px`;
       box.style.overflowY = 'auto';
     }
   }
@@ -1043,7 +1019,7 @@
       }
       if (drop <= 0) break;
       // (a folded chip does not go under the context bar: the readout it would touch is the lesser harm)
-      const bar = reach ? document.querySelector('.ph-ctx.in') : null;
+      const bar = reach ? Phone.shownCtxBar() : null;
       if (bar && c.bottom + drop + reach > bar.getBoundingClientRect().top) break;
       box.style.setProperty('--lg-drop', `${Math.ceil(parseFloat(box.style.getPropertyValue('--lg-drop')) || 0) + Math.ceil(drop)}px`);
     }
@@ -1074,15 +1050,14 @@
     }
   }
   // the key's canvas has no words a screen reader reaches: what it draws (paintLegend's st.say) is the key box's
-  // description (srSay), in a hidden span inside the box (#leftLegendSay, #rightLegendSay; inside, so it moves with the
+  // description (srSay), in a hidden span inside the box (#leftLegendSay; inside, so it moves with the
   // box and is never an item of a pane head's row)
   function legendSaid(box, text) { srSay(box, text, (sp) => box.append(sp)); }
-  function drawLegendSide(side) {
-    const box = $(side === 'L' ? 'leftLegend' : 'rightLegend');
-    const cv = $(side === 'L' ? 'legendCanvasL' : 'legendCanvas');
+  function drawLegendKey() {
+    const box = $('leftLegend'), cv = $('legendCanvasL');
     if (!box || !cv) return;
     // no legend without WebGL: the plane shows nothing it could explain
-    const kind = legendKind(side);
+    const kind = legendKind();
     const want = !!kind;
     if (box.hidden === want) box.hidden = !want;
     // (the folded chip on a phone shows a glyph of its key: the hue wheel, arg increasing counterclockwise from red at
@@ -1095,7 +1070,7 @@
     }
     // (the phone's key button is named for its kind, "Regions key" as "Height key" and "Colour key": what the key
     // shows, its fill among it, is its description's (legendSaid), so a screen reader says it once)
-    legendKeyButton(box, !kind ? '' : kind === 'image' ? $t('Regions key') : legendSum(kind));
+    legendKeyButton(box, !kind ? '' : legendSum(kind));
     // (#365: Phase's key lies on the plot with no words of its own: its name is the label)
     if (kind && box.parentElement && box.parentElement.id === 'plotL' && !document.documentElement.classList.contains('ph')) {
       const nm = $t('Colour key');
@@ -1107,7 +1082,7 @@
       box.dataset.kind = kind; box.dataset.pal = GLR.palette(); box.dataset.hueless = String(hueless);
       if (hueless) box.style.removeProperty('--wheel'); else box.style.setProperty('--wheel', keyConic());
     }
-    if (side === 'L') {
+    {
       // the Key switch: X's colour key painted in the Y plane (the user's decision for item 1: not a view of Y)
       const ks = $('wKeyRow');
       // (the key shows only in X → Y, so its switch is the "Phase key" check in Y's strip)
@@ -1120,38 +1095,34 @@
       if (kl && kl.innerHTML !== kt) kl.innerHTML = kt;
     }
     if (!want) return;
-    const st = legendState[side];
+    const st = legendState.L;
     // (the steps view's Cauchy style off plane z: the reason alone, in a box of one line)
     const compact = SV.on && kind === 'color' && keyDc() === 'cauchy' && svT() !== 0 && !svCarriedFrom();
-    const { dpr } = LEG, Hh = compact ? LEG.Hc : LEG.H, W = kind === 'color' && svCarriedKey() ? LEG.Wk : LEG.W;
+    const { dpr } = LEG, Hh = compact ? LEG.Hc : st.fitH && st.compactable ? st.fitH : LEG.H, W = kind === 'color' && svCarriedKey() ? LEG.Wk : LEG.W;
     if (cv.width !== W * dpr || cv.height !== Hh * dpr) { cv.width = W * dpr; cv.height = Hh * dpr; cv.style.height = Hh + 'px'; cv.closest('.legend-chip').parentElement.style.setProperty('--lg-w', W + 'px'); st.drawn = ''; }
     st.h = Hh; st.w = W;
-    const img = kind === 'image';
-    const k = rightStage();
-    const anyCut = img && built.some((b, i) => i < k && S.steps[i] && S.steps[i].on !== false && b && !b.error && b.cuts.some((c) => c.kind === 'ray'));
-    const key = [kind, plasterKey(kind), keyDc(), compact, GLR.palette(), S.sectors, S.height, S.pattern, S.lines, img ? patternCell() : '', anyCut, S.fov, lFlat(), fnText(), SV.on ? svKeyName() + '|' + svCarriedFrom() : '', TH.ink, TH.plane, TH.lineStrong, document.fonts ? document.fonts.status : ''].join('|');
+    const key = [kind, plasterKey(kind), keyDc(), compact, Hh, GLR.palette(), S.sectors, S.height, S.fov, lFlat(), fnText(), SV.on ? svKeyName() + '|' + svCarriedFrom() : '', TH.ink, TH.plane, TH.lineStrong, document.fonts ? document.fonts.status : ''].join('|');
     if (st.key !== key || !st.cv) {
       if (!st.cv) st.cv = document.createElement('canvas');
       const off = st.cv;
       off.width = W * dpr; off.height = Hh * dpr;
       const octx = off.getContext('2d');
       octx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      paintLegend(octx, anyCut, kind, st);
+      paintLegend(octx, kind, st);
       st.key = key; st.drawn = '';
     }
     // (a head's key opens by pointing and by keys, which its name does not say: the instruction ends its description)
     const inHead = !!box.parentNode && /** @type {HTMLElement} */ (box.parentNode).classList.contains('pane-head');
     legendSaid(box, [(st.say || []).join('; '), inHead ? $t('Point at it to unfold; click it or press Enter to keep it open') : ''].filter(Boolean).join('. '));
-    const dyn = img ? '' : `${legendNeedle == null ? '' : legendNeedle.toFixed(3)}|${legendMod == null ? '' : legendMod.toPrecision(4)}`;
+    const dyn = `${legendNeedle == null ? '' : legendNeedle.toFixed(3)}|${legendMod == null ? '' : legendMod.toPrecision(4)}`;
     if (st.drawn === key + dyn) return;
     st.drawn = key + dyn;
     const ctx = cv.getContext('2d');
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, cv.width, cv.height);
     ctx.drawImage(st.cv, 0, 0);
-    if (img) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const { cx, cy, R, sx, sy, sw, sh } = LEG;
+    const { sx, sy, sw, sh } = LEG, { cx, cy, R } = st.geo || LEG;
     if (legendNeedle != null && !compact) {
       ctx.strokeStyle = TH.ink; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(legendNeedle) * R, cy - Math.sin(legendNeedle) * R); ctx.stroke();
@@ -1170,46 +1141,36 @@
   const keyStops = (dark) => (dark ? ['#3a4650', '#c9d2d8'] : ['#9aa4ab', '#eef2f4']);
   const keyFactor = (n) => I18N.num(n === 12 ? '×1.69' : `×${CX.fmtNum(Math.exp(TAU / n), 3)}`);
   const keyCaption = (plain, Fn) => (plain ? `arg ${Fn}` : $t('arg and |{Fn}|', { Fn }));
-  function paintLegend(ctx, anyCut, kind, st) {
+  function paintLegend(ctx, kind, st) {
     const W = st.w || LEG.W, Hh = st.h || LEG.H;
     ctx.clearRect(0, 0, W, Hh);
     ctx.textBaseline = 'middle';
     st.strip = false;
     // (what the key draws, in words, in its order with the caption first: the key box's description, legendSaid)
     const say = st.say = [];
-    if (kind === 'image') {
-      // the regions' key: their fill, the phase of z, and the grid's cell in z while its lines are drawn, plus
-      // markers present in the plane
-      ctx.font = `600 11px ${TH.ui}`; ctx.fillStyle = TH.ink2; ctx.textAlign = 'left';
-      ctx.fillText($t('Regions'), 8, 13);
-      // "cell 0.5 in z" as one run: words in the interface face, the number in the mono face, z in STIX italic
-      let x = 8;
-      const run = (t, font, color) => { ctx.font = font; ctx.fillStyle = color; ctx.fillText(t, x, 30); x += ctx.measureText(t).width; };
-      // Russian: «клетка 0,125 в плоскости z» can be wider than the chip; then the run is narrowed to fit it, so
-      // the plane's name is never cut. English draws unchanged
-      const parts = S.lines
-        ? [[$t('cell '), `11px ${TH.ui}`, TH.muted], [I18N.num(CX.fmtNum(patternCell(), 4).replace('-', '−')), `11px ${TH.mono}`, TH.ink], [$tx('legend', ' in '), `11px ${TH.ui}`, TH.muted], ['z', `italic 500 12px ${TH.math}`, TH.muted]]
-        : [[$t('phase of '), `11px ${TH.ui}`, TH.muted], ['z', `italic 500 12px ${TH.math}`, TH.muted]];
-      let k = 1;
-      if (I18N.lang !== 'en') { let w = 0; for (const [t, f] of parts) { ctx.font = f; w += ctx.measureText(t).width; } k = Math.min(1, (W - 8 - 4) / w); }
-      if (k < 1) { ctx.save(); ctx.translate(8, 0); ctx.scale(k, 1); x = 0; }
-      for (const [t, f, c] of parts) run(t, f, c);
-      if (k < 1) ctx.restore();
-      say.push($t('Regions') + ': ' + parts.map((q) => q[0]).join(''));
-      // only marks that this plane actually draws
-      let y = 52;
-      ctx.font = `11px ${TH.ui}`; ctx.lineWidth = 1;
-      if (anyCut) { ctx.strokeStyle = TH.cut; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(8, y); ctx.lineTo(24, y); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = TH.muted; ctx.fillText($t('image of a cut'), 30, y); y += 15; say.push($t('dashed: {x}', { x: $t('image of a cut') })); }
-      if (S.fov !== false && lFlat() && y < 68) { ctx.strokeStyle = TH.fov; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(8, y); ctx.lineTo(24, y); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = TH.muted; ctx.fillText($t('edge of X\'s view'), 30, y); say.push($t('dashed: {x}', { x: $t('edge of X\'s view') })); }
-      return;
-    }
     // (the steps view's Cauchy style off plane z draws no picture: the key is its reason alone, with no ring to run over)
     const cauchyOff = SV.on && kind === 'color' && keyDc() === 'cauchy' && svT() !== 0 && !svCarriedFrom();
     // (the Landscape under Plaster paints no hue: its key keeps the height and the contours, with no ring)
     const noRing = cauchyOff || plasterKey(kind);
     st.ring = !noRing;
-    // hue ring: arg increases counterclockwise from red at 1
-    const { cx, cy, R, r0, sx, sy, sw, sh } = LEG;
+    // (the colour key with its ring can be drawn compact, in a card shorter than the key, st.fitH: clearContextBar; see
+    // keyCompact. The carried key's lines become one, "from w₂"; the plane's own key keeps its strip's column whole beside a
+    // 38 px ring and leaves its caption out rather than cut it; the card's description still says it)
+    const carried = kind === 'color' && svCarriedKey();
+    st.compactable = !noRing && kind === 'color';
+    st.compactMin = carried ? KEY_MIN_H : KEY_MIN_H_STRIP;
+    const fit = st.compactable && st.fitH ? st.fitH : 0;
+    st.capDrawn = false; st.stripInk = null; st.wordK = 1;
+    // hue ring: arg increases counterclockwise from red at 1 (compact: a smaller ring, centred in the card's height)
+    const { sw, sh } = LEG, { cx, cy, R, r0 } = fit ? keyCompact(fit, carried ? 20 : 19) : LEG;
+    st.geo = { cx, cy, R };
+    // (the strip's column: at LEG's place, or, compact, KEY_GAP right of the ring's "1" and centred in the card's height, the
+    // factor 9 px above the strip and "per band" 19 px below it as in the full key)
+    const KEY_GAP = 8;     // the compact key's room between the ring's "1" and what stands right of it
+    ctx.font = `italic 500 11px ${TH.math}`;
+    const oneEnd = cx + R + 3 + ctx.measureText('1').width;
+    const sx = fit ? Math.round(oneEnd + KEY_GAP) : LEG.sx, sy = fit ? Math.round(fit / 2) - 5 : LEG.sy;
+    st.oneEnd = oneEnd;
     if (!noRing) for (let i = 0; i < 360; i++) {
       const a0 = i * DEG, a1 = (i + 1.5) * DEG;
       ctx.fillStyle = `rgb(${keyRGB(i * DEG).map((v) => Math.round(255 * v)).join(',')})`;
@@ -1223,10 +1184,13 @@
       ctx.font = `italic 500 11px ${TH.math}`; ctx.fillStyle = TH.ink2;
       ctx.textAlign = 'left'; ctx.fillText('1', cx + R + 3, cy);
       ctx.textAlign = 'right'; ctx.fillText('−1', cx - R - 3, cy);
-      ctx.textAlign = 'center'; ctx.fillText('i', cx, cy - R - 6); ctx.fillText('−i', cx, cy + R + 7);
-      // (the −i label's ink box, which the caption below stops short of; kept in st.labelBox: tests)
-      const m = ctx.measureText('−i');
-      st.labelBox = { x0: cx - m.actualBoundingBoxLeft, x1: cx + m.actualBoundingBoxRight, y0: cy + R + 7 - m.actualBoundingBoxAscent, y1: cy + R + 7 + m.actualBoundingBoxDescent };
+      // (the compact key leaves out i and −i: the ring's own colours mark the axes, and the full key names them)
+      if (!fit) {
+        ctx.textAlign = 'center'; ctx.fillText('i', cx, cy - R - 6); ctx.fillText('−i', cx, cy + R + 7);
+        // (the −i label's ink box, which the caption below stops short of; kept in st.labelBox: tests)
+        const m = ctx.measureText('−i');
+        st.labelBox = { x0: cx - m.actualBoundingBoxLeft, x1: cx + m.actualBoundingBoxRight, y0: cy + R + 7 - m.actualBoundingBoxAscent, y1: cy + R + 7 + m.actualBoundingBoxDescent };
+      } else st.labelBox = null;
     } else st.labelBox = null;
     const n = S.sectors || 12;
     // one right-aligned run: words in the UI face, the variables (F, F′, w) in STIX italic as on the ring
@@ -1238,6 +1202,9 @@
     const CAP_GAP = 4;
     const caption = (t) => {
       st.caption = t; say.unshift(t);
+      // (compact: the caption is left out, not cut; the card's description says it)
+      if (fit) { st.capK = null; st.capBox = null; return; }
+      st.capDrawn = true;
       const parts = t.split(/(Hₜ|F′|F|(?<![A-Za-z])[wf](?![A-Za-z]))/).filter(Boolean).flatMap((p) => (p === 'Hₜ' ? [['H', `italic 500 12px ${TH.math}`, 0], ['t', `italic 500 9px ${TH.math}`, 3]] : [[p, /^(F′?|w|f)$/.test(p) ? `italic 500 12px ${TH.math}` : `600 10.5px ${TH.ui}`, 0]]));
       let w = 0, asc = 0, desc = 0;
       for (const [p, f, dy] of parts) { ctx.font = f; const m = ctx.measureText(p); w += m.width; asc = Math.max(asc, m.actualBoundingBoxAscent - dy); desc = Math.max(desc, m.actualBoundingBoxDescent + dy); }
@@ -1253,7 +1220,7 @@
       ctx.restore();
     };
     // (the steps view on every plane but the colour plane's own: the wheel is the colour plane's, carried by the points)
-    if (kind === 'color' && svCarriedKey()) {
+    if (carried) {
       // (longer than the room under the wheel, so it stands in lines to the right of it, the plane's variable in STIX italic)
       const KEY_X = 78;      // left edge of the lines: just right of the wheel and its −i label
       const KEY_PAD = 8;     // room kept at the legend's right edge
@@ -1268,10 +1235,21 @@
       st.caption = words.join(' '); st.capBox = null; st.capK = null; say.unshift(st.caption); st.lines = lines.length;
       st.room = maxW; st.words = words; st.ui = ui;
       ctx.fillStyle = TH.ink2; ctx.textAlign = 'left';
-      lines.forEach((ln, i) => {
-        let x = KEY_X;
-        for (const p of ln.split(/((?<![A-Za-z])[a-z](?![A-Za-z]))/).filter(Boolean)) { ctx.font = /^[a-z]$/.test(p) ? `italic 500 12px ${TH.math}` : ui; ctx.fillText(p, x, KEY_TOP + i * KEY_STEP); x += ctx.measureText(p).width; }
-      });
+      const line = (ln, x, y) => { for (const p of ln.split(/((?<![A-Za-z])[a-z](?![A-Za-z]))/).filter(Boolean)) { ctx.font = /^[a-z]$/.test(p) ? `italic 500 12px ${TH.math}` : ui; ctx.fillText(p, x, y); x += ctx.measureText(p).width; } };
+      // (compact: the plane it is carried from, "from w₂", in lines beside the ring's "1", centred in the card's height; the
+      // card's description keeps the whole sentence)
+      if (fit) {
+        const x0 = oneEnd + KEY_GAP, room = W - KEY_PAD - x0;
+        const cw = (keyDc() === 'cauchy' && svT() === 0 && cauchyPlot() ? $tx('key line', 'Cauchy integral carried from {p}', { p: svCarriedFrom() }) : $tx('key line', 'from {p}', { p: svCarriedFrom() })).split(' '), cl = [];
+        let cc = '';
+        for (const w of cw) { const nx = cc ? `${cc} ${w}` : w; ctx.font = ui; if (cc && ctx.measureText(nx).width > room) { cl.push(cc); cc = w; } else cc = nx; }
+        if (cc) cl.push(cc);
+        st.compactLines = cl;
+        cl.forEach((ln, i) => line(ln, x0, fit / 2 + (i - (cl.length - 1) / 2) * KEY_STEP));
+        return;
+      }
+      st.compactLines = null;
+      lines.forEach((ln, i) => line(ln, KEY_X, KEY_TOP + i * KEY_STEP));
       return;
     }
     // the Phase style has no modulus bands: no strip
@@ -1281,14 +1259,16 @@
     if (kind !== '3d' && plainL) { caption(keyCaption(true, Fl)); return; }
     // (the steps view's Cauchy style with no picture on this plane: the reason, no bands that are not drawn)
     if (SV.on && kind === 'color' && keyDc() === 'cauchy' && svCauchyWhy(cauchyPlot())) { st.strip = false; caption(cauchyOff ? $t('Cauchy: on z only') : $t('No curve selected')); return; }
-    // modulus strip
+    // modulus strip (st.stripInk: the ink boxes of the strip and its words, in the key's px: tests)
     st.strip = !(kind === 'color' && keyDc() === 'classic');
+    st.stripInk = [{ x0: sx, x1: sx + sw, y0: sy, y1: sy + sh }];
+    const inkOf = (t, x, y, k) => { const m = ctx.measureText(t); st.stripInk.push({ t, x0: x - m.actualBoundingBoxLeft * k, x1: x + m.actualBoundingBoxRight * k, y0: y - m.actualBoundingBoxAscent, y1: y + m.actualBoundingBoxDescent }); };
     if (kind === 'color' && keyDc() === 'classic') {
       const g = ctx.createLinearGradient(sx, 0, sx + sw, 0);
       g.addColorStop(0, '#000000'); g.addColorStop(0.5, '#8a8f93'); g.addColorStop(1, '#ffffff');
       ctx.fillStyle = g; ctx.fillRect(sx, sy, sw, sh);
       ctx.fillStyle = TH.muted; ctx.font = `10px ${TH.mono}`; ctx.textAlign = 'left';
-      ctx.fillText('0', sx, sy + 18); ctx.textAlign = 'right'; ctx.fillText('∞', sx + sw, sy + 18);
+      inkOf('0', sx, sy + 18, 1); ctx.fillText('0', sx, sy + 18); ctx.textAlign = 'right'; inkOf('∞', sx + sw, sy + 18, 1); ctx.fillText('∞', sx + sw, sy + 18);
       say.push($t('brightness: black at 0, white at ∞'));
       ctx.strokeStyle = TH.ink; ctx.beginPath(); ctx.moveTo(sx + sw / 2, sy - 2); ctx.lineTo(sx + sw / 2, sy + sh + 2); ctx.stroke();
     } else {
@@ -1300,9 +1280,14 @@
       ctx.strokeStyle = TH.lineStrong; ctx.strokeRect(sx + 0.5, sy + 0.5, sw - 1, sh - 1);
       // words in the UI face, the factor in the mono face (spec 3)
       ctx.fillStyle = TH.muted; ctx.textAlign = 'left';
-      // a Russian word («линии уровня», «на полосу») is narrowed to the chip's edge; English draws unchanged
-      const word = (t, y) => { ctx.font = `11px ${TH.ui}`; if (I18N.lang === 'en') ctx.fillText(t, sx, y); else ctx.fillText(t, sx, y, LEG.W - sx - 4); };
-      const num = (t, y) => { ctx.font = `10px ${TH.mono}`; ctx.fillText(t, sx, y); };
+      // a Russian word («линии уровня», «на полосу яркости») is narrowed to the chip's edge; English draws unchanged
+      const word = (t, y) => {
+        ctx.font = `11px ${TH.ui}`;
+        if (I18N.lang === 'en') { inkOf(t, sx, y, 1); ctx.fillText(t, sx, y); return; }
+        const room = LEG.W - sx - 4, k = Math.min(1, room / ctx.measureText(t).width);
+        st.wordK = k; inkOf(t, sx, y, k); ctx.fillText(t, sx, y, room);
+      };
+      const num = (t, y) => { ctx.font = `10px ${TH.mono}`; inkOf(t, sx, y, 1); ctx.fillText(t, sx, y); };
       if (kind === '3d') { const f = I18N.num('×1.69'); word($t('contours'), sy - 9); num(f, sy + 19); say.push($t('contours') + ' ' + f); }
       else { num(keyFactor(n), sy - 9); word($t('per band'), sy + 19); say.push(keyFactor(n) + ' ' + $t('per band')); }
     }
@@ -1356,5 +1341,5 @@
   // the faces arriving late: the right title and the labels again
   function setupLateFonts() {
     // fonts may arrive late; redraw labels
-    onFontsSettled(() => { fitRightTitle(true); requestRender('L', 'R'); });
+    onFontsSettled(() => { fitHead(true); requestRender('L', 'R'); });
   }

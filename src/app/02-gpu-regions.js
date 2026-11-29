@@ -43,7 +43,7 @@
   const LIVE_SLICE = 4, LIVE_FRAME_MS = 9;
   let liveMsUsed = 0;   // the live fix-up time spent in this animation frame (frame() resets it)
   let frameStartT = -1e9;   // performance.now() at the start of the current animation frame
-  const dragsShape = (s) => !!(drag && drag.shape === s && !drag.target && (drag.mode === 'move' || drag.mode === 'handle'));
+  const dragsShape = (s) => !!(drag && drag.shape === s && (drag.mode === 'move' || drag.mode === 'handle'));
   const liveOn = (s, r) => !!(r && (r.live || r.liveTail)) || dragsShape(s);
   function freePair(p) {
     if (!p) return;
@@ -349,14 +349,6 @@
     for (let k = r.b + 1; k <= nSteps(); k++) if (stepFn(k)) post.push(k);
     return { a: r.a, b: r.b, pre, post };
   }
-  // the homotopy at the transport's time t, or null while it is closed; only the export and the figure read it, and
-  // nothing in the page opens the transport (morph.open stays false)
-  function homView() {
-    if (!morphOn()) return null;
-    const r = morphState(true), a = morphState(false);
-    const rg = homRangeOk();
-    return { map: r.map, F: r.F, key: r.key, t: morph.T, imageMap: a.map, imageF: a.F, range: rg ? { a: rg.a, b: rg.b } : null, H0F: a.H0F, H0Map: a.H0Map, start: S.focus > 1 || (S.focus === 0 && !!rg) };
-  }
   function morphRange() { return HR.range(S); }
   const morphOn = () => morph.open && morphRange().steps.length > 0;
   // the step glide's chain position, which the frame loop copies into morph.T while it owns T (glideStep, 09)
@@ -405,11 +397,9 @@
       if (!opt.preview) scheduleFix();   // (a drag's fix-ups wait for the release)
       soundFunctionChanged();
       if (opt.preview) {
-        // (a drag's snap: the planes and the title only, a uniform change; the Inspector, the transport and the fit follow
-        // at the release, setHomRange(…, {force}))
+        // (a drag's snap: the planes only, a uniform change; the Inspector, the transport and the fit follow at the
+        // release, setHomRange(…, {force}))
         requestRender('L', 'R');
-        const t = paneTitles();
-        if ($('rightTitle').innerHTML !== t.right) $('rightTitle').innerHTML = t.right;
       } else {
         requestRender('L', 'R', 'P');
         updateFocusUI();
@@ -856,7 +846,7 @@
     if (st.failed || !job.mesh) { if (job.mesh) job.mesh.dispose(); return; }
     const data = job.mesh.publish(), stats = job.mesh.stats();
     job.mesh.dispose();
-    const bytes = (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength;
+    const bytes = (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength + (data.cart ? data.cart.byteLength : 0);
     const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0,
       info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy } };
     // one mesh per slot: the slot's older meshes (another content: pattern, alpha, lines, a paused T, the map; or
@@ -1130,8 +1120,9 @@
       const was = cellBase;
       cellBase = Axes.niceStep(size / 10);
       // a shape the user just added refits the grid on everything: said once, with where to change it
-      // (while the regions' grid lines are drawn, the one thing the cell changes)
-      if (cellSay && was && was !== cellBase && S.lines) {
+      // (while the regions' grid lines are drawn, the one thing the cell changes: the look the regions are drawn with, a
+      // mask's included, regionLook)
+      if (cellSay && was && was !== cellBase && regionLook().lines) {
         const x = I18N.num(CX.fmtNum(cellBase * (S.patternScale || 1), 4).replace('-', '−'));
         setTimeout(() => toast($t('The grid step is now {x}, fitted to the shapes; Regions → Grid step changes it.', { x })), 0);
         cellSaid = true;

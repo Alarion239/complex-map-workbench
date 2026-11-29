@@ -68,7 +68,10 @@
   }
 
   // ---------------- panes ----------------
-  let paneL, paneR;
+  // (paneR: Y's pane, which the page does not have; null, for its readers still to go, each asked only for Y: sound's
+  // (soundhooks.js) and the phone adapter's getView (19-phone.js), which reads Y's view V.right with it)
+  let paneL;
+  const paneR = null;
   let cutHandlesL = [];
   let cutMarksL = [];   // the cuts' handles on a frame between two planes: drawn like the editable ones, never hit-tested
 
@@ -145,7 +148,7 @@
     drawPoints(pane, F, { primes: k, domain: k === 0, k, editK: k });
     updatePre('L', pane, k); drawPre(pane, 'L', k);
     if (hasTargets()) { updateRoots(); drawRoots(pane); }
-    drawRulers(paneL, 'L');
+    drawRulers(paneL);
     // overlays are drawn once per frame, after both planes (frame)
   }
   // probes, handles, drafts, gauges: the only things redrawn on hover
@@ -155,13 +158,12 @@
   function updateDraftChips() {
     syncModeChips();
     const poly = !!(draft && draft.kind === 'polygon' && draft.pts && draft.pts.length);
-    const cl = $('draftChipL'), cr = $('draftChipR');
+    const cl = $('draftChipL');
     const cmSide = Construct.chipSide();   // (a construction tool's chip)
-    if (cl) { const on = (poly && !draft.target) || cmSide === 'L'; if (cl.hidden === on) cl.hidden = !on; }
-    if (cr) { const on = (poly && !!draft.target) || cmSide === 'R'; if (cr.hidden === on) cr.hidden = !on; }
+    if (cl) { const on = poly || cmSide === 'L'; if (cl.hidden === on) cl.hidden = !on; }
     // how to close and back up, in the words of the pointer in use (a finger has no Enter)
     if (poly) {
-      const sp = (draft.target ? cr : cl) && (draft.target ? cr : cl).firstElementChild;
+      const sp = cl && cl.firstElementChild;
       const txt = fingerNow() ? $t('Tap the first point to close · Undo removes the last point') : $t('Click the first point or press Enter to close · ⌫ removes the last point');
       if (sp && sp.textContent !== txt) sp.textContent = txt;
     }
@@ -241,9 +243,9 @@
       drawCutHandles(paneL, cutMarksL, true);
       drawZpHandles(paneL);
       // (no crosshair while the pointer lights Look down's square: the square under it is what a press takes)
-      if (leftStage() === 0) { drawHandles(paneL, planeShapes()); if (!draft || !draft.target) drawDraft(paneL); Construct.drawOverlay(paneL, 'L'); if (tool !== 'select' && probe && !lookSquareCursor()) drawCrosshair(paneL, draft && !draft.target && draft.cursor || probe); }
+      if (leftStage() === 0) { drawHandles(paneL, planeShapes()); drawDraft(paneL); Construct.drawOverlay(paneL, 'L'); if (tool !== 'select' && probe && !lookSquareCursor()) drawCrosshair(paneL, draft && draft.cursor || probe); }
       // (a plane of the chain: its own shapes' handles and the draft; constructions are the z-plane's)
-      else { drawHandles(paneL, planeShapes()); if (!draft || !draft.target) drawDraft(paneL); if (tool !== 'select' && probe && !lookSquareCursor()) drawCrosshair(paneL, draft && !draft.target && draft.cursor || probe); }
+      else { drawHandles(paneL, planeShapes()); drawDraft(paneL); if (tool !== 'select' && probe && !lookSquareCursor()) drawCrosshair(paneL, draft && draft.cursor || probe); }
       // (over the phase portrait the probe is white on a dark casing, as the portrait's own lines)
       // (not over a zero or pole under the pointer, or one being dragged, nor while the pointer lights Look down's square:
       // the handle is what the pointer holds)
@@ -256,15 +258,15 @@
     if (hov.w && hov.list && !lLand()) drawHoverPreimages(paneL, projL);
     // the globe's handles, polygon vertices and snap ring (P3b)
     if (lGlobe() && globeEdit('L')) drawGlobeEdit('L');
-    if (!sphL) drawRulers(paneL, 'L', true);
+    if (!sphL) drawRulers(paneL, true);
   }
   // ---- rulers: ticks and labels along the bottom and left edges, plus cursor markers ----
   // Ruler sizes come from a ResizeObserver, never from a layout read per frame, and the static layer (ticks and
   // labels) lives in an offscreen canvas, so a probe move costs one blit plus the two markers.
-  const rulerCache = { L: null, R: null };
-  const rulerOff = { L: null, R: null };
+  const rulerCache = { L: null };
+  const rulerOff = { L: null };
   const rulerSize = new Map(); // ruler canvas -> [w, h] of its content box in CSS px (the CSS border is the edge line)
-  const rulerSeen = { L: { vis: null, corner: null }, R: { vis: null, corner: null } };
+  const rulerSeen = { vis: null, corner: null };
   let rulerRO = null;
   function rulerDims(cv) {
     let s = rulerSize.get(cv);
@@ -303,17 +305,17 @@
     ctx.font = fi; ctx.fillText('i', x0 + wn + (num ? 0.5 : 0), 0); ctx.font = f0;
     ctx.textAlign = 'center';
   }
-  function drawRulers(pane, side, markersOnly) {
+  function drawRulers(pane, markersOnly) {
     if (artMode) return;
-    const rx = $(side === 'L' ? 'rulerLX' : 'rulerRX'), ry = $(side === 'L' ? 'rulerLY' : 'rulerRY');
+    const rx = $('rulerLX'), ry = $('rulerLY');
     if (!rx || !ry) return;
-    const seen = rulerSeen[side];
-    const show = side === 'R' || lFlat();
+    const seen = rulerSeen;
+    const show = lFlat();
     if (seen.vis !== show) { rx.style.visibility = ry.style.visibility = show ? '' : 'hidden'; seen.vis = show; }
-    const corner = $(side === 'L' ? 'cornerL' : 'cornerR');
+    const corner = $('cornerL');
     // write the corner only when it changes: a write followed by a layout read forced a layout every frame
     // (the steps view's plane name with a real subscript: the corner is 18 px wide, which cut the Unicode one)
-    const cornerHtml = !show ? '' : side === 'L' ? (SV.on ? svNameHtml(leftStage()) : wHtml(leftStage())) : (yAtF() ? '<i>w</i>' : wHtml(rightStage()));
+    const cornerHtml = !show ? '' : SV.on ? svNameHtml(leftStage()) : wHtml(leftStage());
     if (corner && seen.corner !== cornerHtml) { corner.innerHTML = cornerHtml ? `<span>${cornerHtml}</span>` : ''; seen.corner = cornerHtml; }   // (one grid item: the letter and its subscript share a line, not a row each)
     if (!show) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -397,23 +399,19 @@
     // the static part is drawn once per view into offscreen canvases; every call then blits it
     const fontsOk = document.fonts ? document.fonts.status : '';
     const key = `${v.cx},${v.cy},${v.s},${pane.w},${pane.h},${xw},${yw},${xh},${yh},${dpr},${TH.panel},${TH.label},${fontsOk}`;
-    let off = rulerOff[side];
-    if (!off) off = rulerOff[side] = { x: document.createElement('canvas'), y: document.createElement('canvas') };
-    if (!rulerCache[side] || rulerCache[side].key !== key) {
+    let off = rulerOff.L;
+    if (!off) off = rulerOff.L = { x: document.createElement('canvas'), y: document.createElement('canvas') };
+    if (!rulerCache.L || rulerCache.L.key !== key) {
       fit(off.x, xw, xh); fit(off.y, yw, yh);
       draw(off.x, xw, xh, true); draw(off.y, yw, yh, false);
-      rulerCache[side] = { key };
+      rulerCache.L = { key };
     }
     fit(rx, xw, xh); fit(ry, yw, yh);
     const cx = rx.getContext('2d'), cy = ry.getContext('2d');
     cx.setTransform(1, 0, 0, 1, 0, 0); cy.setTransform(1, 0, 0, 1, 0, 0);
     cx.drawImage(off.x, 0, 0); cy.drawImage(off.y, 0, 0);
-    // cursor markers: the probe in the left plane, its image in the right
-    let mk = null;
-    if (probe) {
-      if (side === 'L') mk = probe;
-      else { const w = focusF()(probe); if (CX.isFin(w)) mk = w; }
-    }
+    // the cursor's markers: the probe's place
+    const mk = probe;
     if (mk) {
       const px = pane.w / 2 + (mk.re - v.cx) * v.s, py = pane.h / 2 - (mk.im - v.cy) * v.s;
       cx.setTransform(dpr, 0, 0, dpr, 0, 0); cy.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -423,43 +421,43 @@
       if (py >= 0 && py <= yh) { cy.beginPath(); cy.moveTo(yw - 4, py - 2.5); cy.lineTo(yw - 4, py + 2.5); cy.lineTo(yw, py); cy.fill(); }
     }
   }
-  function setLed(side, state, tip) {
-    const el = $(side === 'L' ? 'leftLed' : 'rightLed');
+  // X's LED is a focusable image (the markup has no words, so none is English first): it is named with the translated
+  // "Starting…" as the script starts (22-start.js), until the first updateLeds names the state
+  function nameLeds() {
+    const el = $('leftLed');
+    if (el && !el.hasAttribute('aria-label')) el.setAttribute('aria-label', $t('Starting…'));
+  }
+  function setLed(state, tip, quiet) {
+    const el = $('leftLed');
     if (!el) return;
     el.className = 'led ' + state;
     el.setAttribute('data-tip', tip || { ok: $t('Up to date'), busy: $t('Refining near cuts and poles'), err: $t('Evaluation failed') }[state]);
     el.setAttribute('aria-label', el.getAttribute('data-tip'));
     el.removeAttribute('title');
-    ledSay(side, state, el.getAttribute('data-tip'));
+    if (!quiet) ledSay(state, el.getAttribute('data-tip'));
   }
-  // the LEDs' changes are said in the polite region #ledLive, together, once no LED's state has changed for LED_SAY_MS: each
-  // with its pane's title before it when the pane has one; a pane that is not shown says nothing. A page that starts up
+  // X's LED's changes are said in the polite region #ledLive once its state has not changed for LED_SAY_MS, with the
+  // pane's title before it when the pane has one; a pane that is not shown says nothing. A page that starts up
   // to date says nothing, and a state that comes and goes within the wait is not said
   const LED_SAY_MS = 500, ledSaid = {}, ledNow = {};
   let ledSayT = 0;
-  function ledSay(side, state, tip) {
+  function ledSay(state, tip) {
     // (what is said again is a different state, or a different error: busy is one state whatever its tip)
     const key = state === 'err' ? 'err|' + tip : state;
-    const same = !!ledNow[side] && ledNow[side].key === key;
-    ledNow[side] = { key, tip };
+    const same = !!ledNow.L && ledNow.L.key === key;
+    ledNow.L = { key, tip };
     if (same) return;
     clearTimeout(ledSayT);
     ledSayT = setTimeout(ledFlush, LED_SAY_MS);
   }
   function ledFlush() {
     const parts = [];
-    // (a pane that is shown: its LED may not be, on a phone, whose pane heads show none, and its words are heard all the same)
-    const shown = (side) => { const el = $(side === 'L' ? 'leftLed' : 'rightLed'), pane = el && el.closest('.pane'); return !!pane && pane.getClientRects().length > 0; };
-    // (a pane whose title is hidden at this width, the right one in Russian at 1280 px, is named by its letter while two panes are shown:
-    // the words alone would not say which pane they are about)
-    const two = shown('L') && shown('R');
-    for (const side of ['L', 'R']) {
-      const n = ledNow[side];
-      if (!n || !shown(side) || (ledSaid[side] === undefined ? 'ok' : ledSaid[side]) === n.key) continue;
-      ledSaid[side] = n.key;
-      const t = document.querySelector(side === 'L' ? '#leftTitle .ptitle' : '#rightTitle .ptitle'), title = t && t.getClientRects().length ? t.textContent.trim() : '';
-      const name = title || (two ? (side === 'L' ? 'X' : 'Y') : '');
-      parts.push(name ? `${name}: ${n.tip}` : n.tip);
+    // (X's pane, when it is shown: its LED may not be, on a phone, whose pane heads show none, and its words are heard all the same)
+    const el = $('leftLed'), pane = el && el.closest('.pane'), n = ledNow.L;
+    if (n && pane && pane.getClientRects().length > 0 && (ledSaid.L === undefined ? 'ok' : ledSaid.L) !== n.key) {
+      ledSaid.L = n.key;
+      const t = document.querySelector('#leftTitle .ptitle'), title = t && t.getClientRects().length ? t.textContent.trim() : '';
+      parts.push(title ? `${title}: ${n.tip}` : n.tip);
     }
     const live = $('ledLive');
     if (live && parts.length) live.textContent = parts.join('. ');
@@ -470,11 +468,19 @@
   let hairTimer = 0;
   function setHairline(on) {
     if (on) {
-      if (!hairTimer) hairTimer = setTimeout(() => { $('hairL').hidden = false; $('hairR').hidden = false; }, CUE_DELAY_MS);
+      if (!hairTimer) hairTimer = setTimeout(() => { $('hairL').hidden = false; }, CUE_DELAY_MS);
     } else {
       clearTimeout(hairTimer); hairTimer = 0;
-      $('hairL').hidden = true; $('hairR').hidden = true;
+      $('hairL').hidden = true;
     }
+  }
+  // whether a frame has run: before it the LEDs know nothing of their panes' programs, so they show and label that they are starting,
+  // busy, rather than "Up to date", and say nothing in the polite region (the first frame's own state, compiling or not, replaces it)
+  let ledFramed = false;
+  function ledFirstFrame() {
+    if (ledFramed) return;
+    ledFramed = true;
+    updateLeds();
   }
   // what a pane's LED says while its exact picture is still being drawn in tiles (a REPT draw; prog: its second pass's
   // tiles { done, total }, or null before that pass's tiles are known)
@@ -487,24 +493,22 @@
     // a pane whose last frame left a REPT draw drawing its tiles (paneGl's rept): its LED busy and its plot aria-busy
     // until the frame that draws the final picture
     const rept = (r) => (paneGl[r] && paneGl[r].rept ? paneGl[r] : null);
-    for (const r of ['L', 'R']) {
-      const el = $(r === 'L' ? 'plotL' : 'plotR');
-      if (el) { if (rept(r)) el.setAttribute('aria-busy', 'true'); else el.removeAttribute('aria-busy'); }
-    }
-    setHairline(!!busy || !!rept('L') || !!rept('R'));
+    const pl = $('plotL');
+    if (pl) { if (rept('L')) pl.setAttribute('aria-busy', 'true'); else pl.removeAttribute('aria-busy'); }
+    setHairline(!!busy || !!rept('L'));
     const errTip = errStep >= 0 ? `f${sub(errStep + 1)}: ${built[errStep].error}` : '';
-    // without WebGL2 neither plane can show its regions: both LEDs report the failure (spec 5.14)
-    if (!GLR.ok) { setLed('L', 'err', $t('WebGL2 is unavailable, so regions cannot be drawn')); setLed('R', 'err', $t('WebGL2 is unavailable, so regions cannot be drawn')); return; }
+    // without WebGL2 the plane cannot show its regions: its LED reports the failure (spec 5.14)
+    if (!GLR.ok) { setLed('err', $t('WebGL2 is unavailable, so regions cannot be drawn')); return; }
     // (a pane whose last frame said why its plot has no value, glStatusNote's note, keeps saying it, as an error; one whose
     // frames stand in for a compiling program is busy from its first such frame; one whose exact picture is still drawing in
     // tiles, a REPT draw, is busy with the cue's words; the left pane's colour plot still a quick stand-in while its program
     // links, colourPending, is busy too; and its LED says so: the notes are canvas text, which a screen reader does not read)
     const note = (side) => (paneGl[side] && paneGl[side].note) || '';
-    const compTip = (side) => (compileBusy[side] ? $t('Compiling…') : undefined);
-    const led = (r) => (rept(r) ? ['busy', reptTip(rept(r).reptProg)] : r === 'L' && colourPending() ? ['busy', paneL.dcHeld ? $t('Showing the previous picture; the Cauchy plot is still being built') : $t('Drawing a quick preview; the exact plot is still being built')] : busy || compileBusy[r] ? ['busy', compTip(r)] : ['ok']);
-    // (X is the one plane both views draw: its LED also reports a step that fails to build, which Y's hidden LED holds too)
-    if (note('L') || errTip) setLed('L', 'err', note('L') || errTip); else setLed('L', ...led('L'));
-    if (errStep >= 0 || note('R')) setLed('R', 'err', errTip || note('R')); else setLed('R', ...led('R'));
+    const compTip = (side) => (compileBusy[side] ? $t('Compiling…') : !ledFramed ? $t('Starting…') : undefined);
+    const led = () => (rept('L') ? ['busy', reptTip(rept('L').reptProg)] : colourPending() ? ['busy', paneL.dcHeld ? $t('Showing the previous picture; the Cauchy plot is still being built') : $t('Drawing a quick preview; the exact plot is still being built')] : busy || compileBusy.L || !ledFramed ? ['busy', compTip('L')] : ['ok']);
+    // (until a frame has run the states are shown and labelled, not said: the polite region's wait is for changes of a page that is up)
+    // (its LED also reports a step that fails to build)
+    if (note('L') || errTip) setLed('err', note('L') || errTip); else { const [state, tip] = led(); setLed(state, tip, !ledFramed); }
   }
   // the colour plot's grid: the major grid and the axes in white over the colours, in 2D over the pane's frame (the
   // steps view's frames between planes draw it too, so a glide's frames look like the plane's)
@@ -585,7 +589,7 @@
     if (cauchyWhy) paneNote(pane, cauchyWhy);
     else if (cauchyIdle) paneNote(pane, $t('Cauchy style: select a closed curve or a bounded region to see its Cauchy integral.'));
     else if (cz && cz.plan && cz.plan.why === 'onCurve') paneNote(pane, $t('Cauchy style: F is not finite on the curve (a pole on it), so its Cauchy integral is not defined.'));
-    drawRulers(pane, pane === paneL ? 'L' : 'R');
+    drawRulers(pane);
     return handles;
   }
   function dcGridStep() { return S.dcGrid || 0.5; }
@@ -746,7 +750,7 @@
     const src = carry ? landBox(carry.vs) : null;
     const cells = S.meshN >= 1920 ? 512 : S.meshN >= 480 ? 384 : 256;   // spec 6.9: 256² vertices, 384² at Fine and above, 512² at Max
     // (the carried grid's patches about the glide map's poles and branch points and the height map's far poles: svLandPatches)
-    const polar = carry ? svLandPatches(carry.map, src, cells, cpuMap(carry.hmap), 'h' + carry.s + ':' + carry.hT, !(carry.copies && carry.copies.length)) : null, far = carry ? svLandFar(src, carry) : null;
+    const polar = carry ? svLandPatches(carry.map, src, cells, cpuMap(carry.hmap), 'h' + carry.s + ':' + carry.hT) : null, far = carry ? svLandFar(src, carry) : null;
     // (the steps view's Inside regions: the carried region set of the surface's plane, over its box; drawn before the
     // landscape's frame begins, as it takes a GL frame of its own)
     const mask = SV.on ? (carry ? (carry.plain ? svLandPlainMask() : svLandMask(carry.s, src)) : svLandMask(svStage(), box)) : null;
@@ -774,6 +778,8 @@
     const landMap = carry ? carry.hmap : focusMap();
     const info = GLR.drawLandscape({
       map: landMap, standIn: carry ? null : landStandIn(pane, landMap, box, !!si), carry: carry ? { map: carry.map, s: carry.s, T: carry.T, hT: carry.hT, u: carry.u, key: carry.key, lim: carry.lim, src, polar, far, copies: carry.copies || null, standIn: landCarryStandIn(pane, carry, src) } : null, box, cam: view, heightMode: render3D.linear ? `${S.height}Lin` : S.height, heightComp: hComp, scale: lscale, mu, material: landMaterial(), unitLevel: !!S.unitLevel && !artMode, sectors: S.sectors || 12, floorPrint: !artMode, seaLine: !artMode,
+      // (the steps view's Opacity: each surface lets the ones behind it show through)
+      opacity: SV.on ? svLandOpacity() : 1,
       cells, sheets, mask, outlines: artMode || hideStrokes ? [] : outlines, probe: probe ? { x: probe.re, y: probe.im, flat: landOffRegion(mask, probe) } : null, bg: GLR.hexRGB(TH.landBottom),
       // (the refinement of steep walls: capped while something moves, in full at rest and in every figure or film)
       motion: !offRender && interacting(), full: offRender || figMode, reliefOnly: artMode && artRelief,
@@ -792,12 +798,13 @@
     if (info && (artMode || artCam)) artLand = { MVP: info.MVP, aspect: info.aspect, floorZ: info.floorZ, eye: info.eye, top: info.top, heightOf: info.heightOf, mask: mask && mask.cut ? mask : null, box, w: pane.w, h: pane.h };
     if (info && !artMode) draw3DLabels(pane, info, box, rulerMu);
     render3D.sheetsInfo = info ? info.sheets : null;   // (what the last frame drew: tests)
+    render3D.layers = info ? info.layers || 1 : null;   // (the relief's layers the last frame drew: tests)
     // (a frame of the CPU stand-in's relief draws the principal branch alone, so the title does not say the sheets until the frame
     // that draws them: its words follow this. An export's frame (offRender) never draws the stand-in and is not the screen's, so it
     // leaves it as the screen's last frame set it)
     const standing = !!(info && info.standIn);
     if (!offRender && standing !== !!render3D.standIn) { render3D.standIn = standing; if (S.sheets) { updateFocusUI(); svSync(); } }
-    render3D.carried = info && info.carried ? { u: carry.u, s: carry.s, copies: info.copies || 0, copyAlpha: info.copyAlpha ?? null, hmap: carry.hmap, mu, box, sheets: !!info.sheets, sheetPlaces: !!info.sheetPlaces, plain: !!carry.plain, refined: !!(info.refine && info.refine.groups.length), polar, far: info.far, step: info.step ?? null, jump: info.jump || null, patches: info.patches, map: carry.map, lim: carry.lim, src, cells, patchN: info.patchN } : null;   // (the last frame's carry: tests)
+    render3D.carried = info && info.carried ? { rf: info.carriedRf || null, u: carry.u, s: carry.s, copies: info.copies || 0, copyAlpha: info.copyAlpha ?? null, sheetCopies: info.copies ? carry.copies || [] : [], copyPatches: info.copyPatches || 0, copyPatch: info.copyPatch || 1, seamFar: info.seamFar || [], hmap: carry.hmap, mu, box, sheets: !!info.sheets, sheetPlaces: !!info.sheetPlaces, plain: !!carry.plain, refined: !!(info.refine && info.refine.groups.length), polar, far: info.far, step: info.step ?? null, jump: info.jump || null, patches: info.patches, map: carry.map, lim: carry.lim, src, cells, patchN: info.patchN } : null;   // (the last frame's carry: tests)
     render3D.box = box;
     render3D.floor = info ? { info, box, w: pane.w, h: pane.h } : null;   // (the last frame's floor: tests)
     render3D.mask = info ? mask : null;   // (the last frame's Inside-regions mask: tests)
@@ -809,7 +816,7 @@
     if (info && !artMode && !figMode && pane === paneL) drawLandPicks(pane);
     glStatusNote(pane);
   }
-  render3D.linear = undefined; render3D.ticks = undefined; render3D.names = undefined; render3D.carried = undefined; render3D.box = undefined; render3D.mask = undefined; render3D.floor = undefined; render3D.muScales = undefined; render3D.sheetsInfo = undefined; render3D.standIn = undefined; render3D.pick = undefined;
+  render3D.linear = undefined; render3D.ticks = undefined; render3D.names = undefined; render3D.carried = undefined; render3D.box = undefined; render3D.mask = undefined; render3D.floor = undefined; render3D.muScales = undefined; render3D.sheetsInfo = undefined; render3D.standIn = undefined; render3D.pick = undefined; render3D.layers = undefined;
   // the Landscape's Inside-regions mask m (the frame's, null without) at the point (x, y) of its plane: its alpha 0 to 1,
   // null with no mask, and outside its box null, or with clamp the alpha of the nearest edge texel (the shader's);
   // px: the mask's pixels (RGBA, row by row) when the caller has read them for many points, else this point's is read
@@ -1250,17 +1257,6 @@
         lines.push({ res: rl.lineRes, st: Object.assign({ map: sm, dpr: pane.dpr, M: 8, cpu: () => cpuMap(sm) }, sk, { cacheKey: cache ? `${rl.lineKey}|${smk}` : null }) });
       }
     }
-    // the deformation on Y's globe (merged-views.md: one globe): X's outline in grey under H_t(X), where the paths start
-    // (at a focused step, the image of X at the step's input stage)
-    if (hom && imageMode && role === 'R') {
-      // (with a bracket, H_0(∂X) = Q o P(∂X) through H0Map, SPEC 5.3)
-      const base = S.focus > 0 ? S.focus - 1 : 0, bm = hom.range && hom.H0Map ? hom.H0Map : stageMap(base), bk = mapKeyOf(bm);
-      for (const s of S.shapes) {
-        if (s.visible === false || kindType(s) === 'point' || shapeStage(s)) continue;
-        const r = shapeGPU(s), rl = linesOf(r, r);
-        if (rl.lineRes) lines.unshift({ res: rl.lineRes, st: { map: bm, dpr: pane.dpr, M: 8, width: 1 * pane.dpr, color: GLR.hexRGB(TH.faint), alpha: 0.9, cacheKey: `${rl.lineKey}|${bk}` } });
-      }
-    }
     const colorMap = o.colorMap || (hom ? hom.map : focusMap()), colorGlobe = !imageMode && (!o.carryRegions || !!o.carryBase);
     const info = GLR.drawSphere({
       map: colorMap, mode: colorGlobe ? 'color' : 'image', cam: c, style: S.dc, sectors: S.sectors || 12, grid: dcGridStep(),
@@ -1285,12 +1281,12 @@
     return globeMarks(pane, info, o);
   }
   // what sphereView draws over the globe's frame info ({MVP, eye}) on the pane's 2D context, with sphereView's options o:
-  // the point shapes and the w-plane's point targets lifted to the sphere, the deformation's live paths, the labels, the
-  // probe's ring and the sphere's marks (0, infinity, +-1, +-i, faded in by how far each faces the camera). o.marks false:
-  // sphereView leaves them to its caller, which draws a pass over the frame first (the Inside regions' colour globe).
+  // the point shapes lifted to the sphere, their labels, the probe's ring and the sphere's marks (0, infinity, +-1, +-i,
+  // faded in by how far each faces the camera). o.marks false: sphereView leaves them to its caller, which draws a pass
+  // over the frame first (the Inside regions' colour globe).
   // Returns info
   function globeMarks(pane, info, o) {
-    const ctx = pane.ctx, lift = liftC, hom = o.hom || null, imageMode = o.imageMode, role = o.role === 'L' ? 'L' : 'R';
+    const ctx = pane.ctx, lift = liftC, hom = o.hom || null, imageMode = o.imageMode;
     const facing = (p) => { const tv = [info.eye[0] - p[0], info.eye[1] - p[1], info.eye[2] - p[2]]; const l = Math.hypot(...tv) || 1; return (tv[0] * p[0] + tv[1] * p[1] + tv[2] * p[2]) / l; };
     // the region's points, lifted to the sphere
     const Fp = hom && imageMode ? (hom.imageF || hom.F) : stageF(o.stage);
@@ -1308,29 +1304,6 @@
       ctx.beginPath(); ctx.arc(q[0], q[1], 4, 0, TAU); ctx.stroke(); ctx.fill();
       // (under the deformation the primes count the steps begun, as on the merged plane: z₀′ for 0 < t <= 1)
       labels.push({ x: q[0], y: q[1], text: pointLabel(s, idx, hom && imageMode ? morphPrimes() : o.stage) });
-    }
-    // the w-plane's point targets on the w-globe (P3b), marked and labelled as in Y Plane
-    if (o.targetPts) {
-      let ti = 0;
-      for (const s of S.targets || []) {
-        if (kindType(s) !== 'point') continue;
-        const idx = ti++;
-        if (s.visible === false) continue;
-        const p = lift(s.p[0], s.p[1]);
-        if (facing(p) <= 0) continue;
-        const q = project(pane, info.MVP, p.map((v) => v * 1.01));
-        if (!q) continue;
-        ctx.fillStyle = shapeInk(s).edge; ctx.strokeStyle = TH.halo; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(q[0], q[1], 4, 0, TAU); ctx.stroke(); ctx.fill();
-        labels.push({ x: q[0], y: q[1], text: targetLabel(s, idx) });
-      }
-    }
-    // the deformation's live paths t -> H_t(z) on the merged globe, over the sphere's front side
-    if (hom && imageMode && role === 'R' && !figMode && S.morphPaths !== false && !morphHasDeriv()) {
-      try {
-        const sel = morphSelGlobe(pane, { MVP: info.MVP, eye: info.eye });
-        drawMorphPathsX(pane, sel, hom.imageF || hom.F, globeSelP(info, pane.w, pane.h, 0.02));
-      } catch (e) { console.error('deformation paths', e); }
     }
     if (labels.length) placeLabels(ctx, pane, labels);
     // without the plane, the probe is a ring on the globe
@@ -1360,8 +1333,6 @@
         q = GLR.clearOfLimb(q, (at) => ({ x0: at[0] - half, x1: at[0] + half, y0: at[1] - GLOBE_MARK_PX / 2, y1: at[1] + GLOBE_MARK_PX / 2 }), limb, centre);
         if (!q) continue;
       }
-      // (a video frame: the figure draws these labels at full ink; their places still keep the point labels clear)
-      if (artNoLab) { labelReg(pane).marks.push([q[0], q[1], 11]); continue; }
       ctx.globalAlpha = a;
       ctx.lineWidth = 3; ctx.strokeStyle = TH.halo; ctx.strokeText(lab, q[0], q[1]);
       ctx.fillStyle = TH.label; ctx.fillText(lab, q[0], q[1]);
@@ -1371,7 +1342,7 @@
     return info;
   }
   // ---- X Sphere (S.view.L.surf 'sphere'): the left plane on the Riemann sphere, its shapes or its phase portrait ----
-  // camL orbits it like camS (the app's drag, zoom and reset act on camL / CAML); sphereView keeps it fitted.
+  // camL orbits it (the app's drag, zoom and reset act on camL / CAML); sphereView keeps it fitted.
   // It starts below the equator, looking up at the south pole: the domain's shapes usually sit near 0.
   const CAML = { yaw: -60 * DEG, pitch: -24 * DEG, dist: 1.16 / Math.sin(14 * DEG) * 1.05, tx: 0, ty: 0, tz: 0, fov: 28 * DEG };
   const camL = Object.assign({ vyaw: 0, vpitch: 0 }, CAML);
@@ -1493,49 +1464,51 @@
     const r = /** @type {HTMLInputElement} */ ($('alphaRange'));
     r.value = String(S.alpha); paintFader(r);
     $('alphaVal').textContent = I18N.num(S.alpha.toFixed(2));
-    for (const q of /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('.sv-opacity'))) syncOpacityRange(q);
+    for (const q of /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('.sv-opacity:not([data-land])'))) syncOpacityRange(q);
+    requestRender('L', 'R'); save();
+  }
+  // the Landscape's own opacity, S.landAlpha: the one setter of its Opacity slider (the .sv-opacity range marked data-land)
+  function setLandOpacity(v) {
+    setOpt('landAlpha', v);
+    for (const q of /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('.sv-opacity[data-land]'))) syncOpacityRange(q);
     requestRender('L', 'R'); save();
   }
   function setupViewControls() {
     // X's Plane | Sphere radios (U4)
-    {
-      const el = $('leftTabs');
-      for (const [v, l, k] of SURF) el.append(h('button', { 'data-mode': v, role: 'radio', 'data-tip': k ? `${l}  ${k}` : l, 'aria-label': l, html: `${VIEW_ICONS[v]}<span>${l}</span>`, onclick: () => setView('L', v), ...(v === 'sphere' ? { onpointerenter: prestartGlobe, onfocus: prestartGlobe } : {}) }));
-      el.addEventListener('keydown', (e) => {
-        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-        const i = SURF.findIndex((x) => x[0] === xView().surf);
-        const j = Math.max(0, Math.min(SURF.length - 1, i + (e.key === 'ArrowRight' ? 1 : -1)));
-        setView('L', SURF[j][0]); /** @type {HTMLElement} */ (el.children[j]).focus(); e.preventDefault();
-      });
-    }
+    const el = $('leftTabs');
+    for (const [v, l, k] of SURF) el.append(h('button', { 'data-mode': v, role: 'radio', 'data-tip': k ? `${l}  ${k}` : l, 'aria-label': l, html: `${VIEW_ICONS[v]}<span>${l}</span>`, onclick: () => setView('L', v), ...(v === 'sphere' ? { onpointerenter: prestartGlobe, onfocus: prestartGlobe } : {}) }));
+    el.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const i = SURF.findIndex((x) => x[0] === xView().surf);
+      const j = Math.max(0, Math.min(SURF.length - 1, i + (e.key === 'ArrowRight' ? 1 : -1)));
+      setView('L', SURF[j][0]); /** @type {HTMLElement} */ (el.children[j]).focus(); e.preventDefault();
+    });
     // the Key switch in X's legend chip: the colour key painted in the Y plane
     const kc = $('wKeyChk');
-    if (kc) kc.addEventListener('change', () => { setOpt('wKey', kc.checked); buildRightFoot(); requestRender('R'); save(); tourEmit('phase-key', { on: !!kc.checked }); });
-    $('linesChk').addEventListener('change', (e) => { const tg = /** @type {HTMLInputElement} */ (e.target); setOpt('lines', tg.checked); requestRender('L', 'R'); drawLegend(); save(); });   // (Y's key chip names the grid's cell only while its lines are drawn)
+    if (kc) kc.addEventListener('change', () => { setOpt('wKey', kc.checked); rebuildFoot(); requestRender('R'); save(); tourEmit('phase-key', { on: !!kc.checked }); });
+    $('linesChk').addEventListener('change', (e) => { const tg = /** @type {HTMLInputElement} */ (e.target); setOpt('lines', tg.checked); requestRender('L', 'R'); drawLegend(); save(); });
     $('chevChk').addEventListener('change', (e) => { const tg = /** @type {HTMLInputElement} */ (e.target); setOpt('chev', tg.checked); requestRender('L', 'R'); save(); });
     $('unitChk').addEventListener('change', (e) => { const tg = /** @type {HTMLInputElement} */ (e.target); setOpt('unit', tg.checked); requestRender('L', 'R'); save(); });
     $('alphaRange').addEventListener('input', (e) => setFillOpacity(+/** @type {HTMLInputElement} */ (e.target).value));
     $('meshRange').addEventListener('input', (e) => { const tg = /** @type {HTMLInputElement} */ (e.target); showMeshVal(posToMesh(+tg.value)); });
     $('patScale').addEventListener('input', (e) => { const tg = /** @type {HTMLInputElement} */ (e.target); setOpt('patternScale', 2 ** +tg.value); cellBase = 0; buildDisplay(); requestRender('L', 'R'); save(); });
-    $('leftReadout').addEventListener('click', () => copyReadout('L'));
-    $('rightReadout').addEventListener('click', () => copyReadout('R'));
+    $('leftReadout').addEventListener('click', () => copyReadout());
     // (where the primary pointer is coarse the chip is not a target, page.html's `.chip.readout` rule, so its "Click to copy" promises nothing a touch can do)
-    try { if (matchMedia('(pointer: coarse)').matches) for (const id of ['leftReadout', 'rightReadout']) $(id).removeAttribute('title'); } catch (e) { /* no matchMedia: the title stays */ }
+    try { if (matchMedia('(pointer: coarse)').matches) $('leftReadout').removeAttribute('title'); } catch (e) { /* no matchMedia: the title stays */ }
   }
   // the panes' buttons: Fit, the legend chips, zoom (init: after applyLayout)
   function setupPaneButtons() {
     $('leftFit').addEventListener('click', () => {
-      if (!lFlat()) { const c = camOf('L'); if (c) tweenCam(c, camBaseOf(c)); return; }
+      if (!lFlat()) { const c = camOf(); if (c) tweenCam(c, camBaseOf(c)); return; }
       paneL.setView(leftView());
       const target = fittedView(paneL, leftStage());
       if (leftStage() > 0) leftAuto = true;
       tweenView(leftView(), target, 260, () => sourceViewChanged());
     });
-    // On a touch phone the legend chips start folded to their colour wheel and a tap unfolds them (on a 356 px plot the key covers a third of the landscape);
+    // On a touch phone X's legend chip starts folded to its colour wheel and a tap unfolds it (on a 356 px plot the key covers a third of the landscape);
     // a tap on a folded or unfolded chip toggles
-    for (const id of ['leftLegend', 'rightLegend']) {
-      const el = $(id);
-      if (!el) continue;
+    const el = $('leftLegend');
+    if (el) {
       try { if (matchMedia('(pointer: coarse)').matches && el.parentNode && !/** @type {HTMLElement} */ (el.parentNode).classList.contains('pane-head')) el.classList.add('collapsed'); } catch (e) { /* no media queries */ }
       // (the pop-up in a pane head opens below the probe's readout and the notes it would cover)
       for (const ev of ['pointerenter', 'focusin', 'click']) el.addEventListener(ev, () => requestAnimationFrame(() => placeKeyPop(el)));
@@ -1547,10 +1520,11 @@
         const pane = el.closest('.pane'), plot = pane && pane.querySelector('.plot'), ro = new ResizeObserver(() => { if (document.documentElement.classList.contains('ph')) requestAnimationFrame(() => placeKeyPop(el)); });
         if (plot) for (const e of plot.querySelectorAll(':scope > .chip.readout')) ro.observe(e);
       } catch (e) { /* no ResizeObserver */ }
-      // (and as the context bar opens and closes: the root's ph-ctx-on and ph-ctx-tall; again when the bar's slide
-      // has ended, its transform's transitionend, for the key is placed by where the bar stands)
+      // (and as the context bar opens and closes: the root's ph-ctx-on and ph-ctx-tall, and as a sheet comes over it and leaves (the
+      // bar's .under, set as the root takes or drops ph-sheet-on), which hides it; again when the bar's slide has ended, its transform's
+      // transitionend, for the key is placed by where the bar stands)
       try {
-        const rc = document.documentElement.classList, barState = () => (rc.contains('ph-ctx-on') ? 1 : 0) + (rc.contains('ph-ctx-tall') ? 2 : 0);
+        const rc = document.documentElement.classList, barState = () => (rc.contains('ph-ctx-on') ? 1 : 0) + (rc.contains('ph-ctx-tall') ? 2 : 0) + (document.querySelector('.ph-ctx.under') ? 4 : 0);
         let bar0 = barState(), ph0 = rc.contains('ph');
         new MutationObserver(() => { if (rc.contains('ph') !== ph0) { ph0 = !ph0; legendKeyButton(el, ''); } const b = barState(); if (b === bar0) return; bar0 = b; requestAnimationFrame(() => placeKeyPop(el)); }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
         document.addEventListener('transitionend', (e) => { const t = /** @type {HTMLElement} */ (e.target); if (e.propertyName === 'transform' && t.classList && t.classList.contains('ph-ctx')) placeKeyPop(el); });
@@ -1590,7 +1564,7 @@
     $('leftZoomIn').innerHTML = ICONS.plus;
     $('leftZoomOut').innerHTML = ICONS.minus;
     $('leftFit').innerHTML = ICONS.fit;
-    $('leftSph').addEventListener('click', () => stackSphere('L'));
+    $('leftSph').addEventListener('click', () => stackSphere());
     const zb = (f) => () => {
       if (is3DSide('L')) { zoomPane(paneL, 'L', paneL.w / 2, paneL.h / 2, f); return; }
       const v = leftView();

@@ -1,5 +1,8 @@
   // ---------------- program management ----------------
-  const SAMPLER_UNITS = { uLut: 0, uW: 1, uT1: 2, uT2: 3, uNodes: 4, uEdges: 4, uPts: 4, uWNodes: 4, uCEdges: 13, uE0: 5, uE1: 6, uE2: 7, uLv: 8, uLst: 9, uRf: 10, uCP: 11, uLp: 11, uPq: 12, uPv: 13, uPalT: 14, uFT: 12, uMask: 15, uAcc: 15, uIxRepPrev: 15,
+  const SAMPLER_UNITS = { uLut: 0, uW: 1, uT1: 2, uT2: 3, uNodes: 4, uEdges: 4, uPts: 4, uWNodes: 4, uStandW: 4, uCEdges: 13, uE0: 5, uE1: 6, uE2: 7, uLv: 8, uLst: 9, uRf: 10, uCP: 11, uLp: 11, uPq: 12, uPv: 13, uPalT: 14, uFT: 12, uMask: 15, uAcc: 15, uIxRepPrev: 15,
+    // (the Landscape relief's layers, landLayers: the previous layer's depth and the colour layers; the plane's own layers
+    // set uPeelD for each draw)
+    uPeelD: 16, uBehind: 17,
     // (the NEWT roots pass, 07-inverse-api.js: the main inverse program reads uNrTex*, the roots program uNrPrev*; never both)
     uNrTex0: 6, uNrTex1: 7, uNrTex2: 8, uNrTex3: 9, uNrTex4: 10, uNrTex5: 11, uNrPrev0: 6, uNrPrev1: 7, uNrPrev2: 8, uNrPrev3: 9, uNrPrev4: 10, uNrPrev5: 11 };
   // ZETA_LIB's table uLogK of ln k (k = 0 .. 131, four to a uniform row; entry 0 is 1, the mark that it is filled). The GPU draws it once,
@@ -174,6 +177,9 @@
     // (and on a pre-mapped mesh, drawPreMapped with st.carry: places mapped on the CPU, the carried colour per fragment,
     // its depth the sheet key)
     regionPK: { chain: true, vs: () => PRE_VS(false), fs: () => UTIL + DCOLOR + CARRY_FS(false, true, true) },
+    // (and from plane z's own colour (T = 0): the colour of the source point itself, a program without the chain, so
+    // the SphereMeshes' carried colour never waits for the chain's links, as the globe's carryGId is carryG's at T = 0)
+    regionPKid: { chain: false, vs: () => PRE_VS(false), fs: () => UTIL + DCOLOR + CARRY_FS(true, true, true) },
     regionS: { chain: true, vs: () => REGION_VS(true, 'chain'), fs: () => F_UTIL + SHADE_GLOBE + REGION_FS(true) },
     regionSC: { chain: false, vs: () => FIN + REGION_VS(true, 'tex'), fs: () => F_UTIL + SHADE_GLOBE + REGION_FS(true) },
     regionP: { chain: false, vs: () => PRE_VS(false), fs: () => F_UTIL + REGION_PRE_FS(false) },
@@ -212,19 +218,22 @@
     landRP: { chain: false, vs: () => LAND_RP_VS, fs: () => TF_FS, tf: true },
     landRA: { chain: false, vs: () => LAND_RA_VS, fs: () => TF_FS, tf: true },
     landNrm: { chain: false, vs: () => LAND_NRM_VS, fs: () => TF_FS, tf: true },
-    // (the edge pass, one program per kind: S the stages' sheets, H a deformation's, 2 bisection; LAND_EDGE_VS)
+    // (the edge pass, one program per kind: S the stages' sheets, 2 bisection; LAND_EDGE_VS)
     landEdgeS: { chain: true, vs: () => UTIL_V + HEIGHT + LAND_EDGE_VS('S'), fs: () => TF_FS, tf: true },
-    landEdgeH: { chain: true, sheet: true, vs: () => UTIL_V + HEIGHT + LAND_EDGE_VS('H'), fs: () => TF_FS, tf: true },
     landEdge2: { chain: true, vs: () => UTIL_V + HEIGHT + LAND_EDGE_VS('2'), fs: () => TF_FS, tf: true },
     // (the base cells: the base's fragment stage, F at the fragment and no fade, so a formula's first Landscape compiles
     // as a Landscape without walls does)
     land: { chain: true, vs: () => LAND_VS, fs: () => UTIL + DCOLOR + SHADE + LAND_COMMON + LAND_FS(false, false, true) },
     // (the steps view's carried landscape: places and heights, normals, the draw; LAND_CARRY_TF_VS)
-    landCarryTF: { chain: true, vs: () => UTIL_V + HEIGHT + LAND_CARRY_TF_VS, fs: () => TF_FS, tf: true },
+    landCarryTF: { chain: true, vs: () => UTIL_V + HEIGHT + LAND_CARRY_TF_VS(false), fs: () => TF_FS, tf: true },
+    // (a still carried frame's refinement, its levels and its refined vertices: carryRf, carryRefine)
+    landCarryTFr: { chain: true, vs: () => UTIL_V + HEIGHT + LAND_CARRY_TF_VS(true), fs: () => TF_FS, tf: true },
     landCarryPlace: { chain: true, vs: () => UTIL_V + LAND_CARRY_PLACE_TF_VS, fs: () => TF_FS, tf: true },
     landCarryPlaceS: { chain: true, sheet: true, vs: () => UTIL_V + LAND_CARRY_PLACE_S_TF_VS(), fs: () => TF_FS, tf: true },
     landCarryNrm: { chain: false, vs: () => LAND_CARRY_NRM_VS, fs: () => TF_FS, tf: true },
-    landCarry: { chain: true, vs: () => LAND_CARRY_VS, fs: () => UTIL + DCOLOR + SHADE + LAND_COMMON + LAND_FS(false, false, true, true) },
+    landCarry: { chain: true, vs: () => LAND_CARRY_VS(false), fs: () => UTIL + DCOLOR + SHADE + LAND_COMMON + LAND_FS(false, false, true, true) },
+    // (the carried frame's stand-in surface while landCarryTF and landCarry link: the places, heights and values from the CPU's grid, no chain)
+    landCarryS: { chain: false, vs: () => LAND_CARRY_VS(true), fs: () => UTIL + DCOLOR + SHADE + LAND_COMMON + LAND_FS(false, true, true, 'stand') },
     landR: { chain: false, vs: () => LAND_R_VS, fs: () => UTIL + DCOLOR + SHADE + LAND_COMMON + HEIGHT + LAND_FS(false, true) },
     landB: { chain: false, vs: () => LAND_B_VS(false), fs: () => UTIL + DCOLOR + SHADE + LAND_COMMON + HEIGHT + LAND_FS(false, true) },
     // (its all-triangles draw: the stand-in surface while landTF and land link)
@@ -253,6 +262,7 @@
     disc: { chain: false, vs: () => DISC_VS, fs: () => UTIL + 'uniform float uDpr;\n' + TIERS + DISC_FS },
     invUp: { chain: false, vs: () => QUAD_VS, fs: () => INV_UP_FS },
     carryLayers: { chain: false, vs: () => QUAD_VS, fs: () => CARRY_LAYERS_FS },
+    landLayers: { chain: false, vs: () => QUAD_VS, fs: () => LAND_LAYERS_FS },
     keepA: { chain: false, vs: () => QUAD_VS, fs: () => 'out vec4 o;\nvoid main() { o = vec4(0.0); }\n' },
     // a REPT draw's accumulation target (drawInverse's reptDraw) into the pane: its pixels (uAccMode 0); the same less
     // the unresolved marks (1, 0, 0, 0) and (1, 0, 1, 0) (on the image's rim) of a region mask's pass (1); the marks alone,
@@ -316,7 +326,7 @@ float wabs(vec2 w) {
   // the cut kind landTF's own edge pass handles for chain version ch in map mode `mode`, so that the
   // surface's heights and its edge pass are one program: 'S' in map mode 0 when every cut a step of the chain can make
   // is one the stages' sheets continue (cutModeOf's mode 1, chainSheetRange), else 'N': the plain heights (mapF), no
-  // edge pass compiled in, and the frames with cuts use the separate edge program (landEdgeS / landEdgeH / landEdge2).
+  // edge pass compiled in, and the frames with cuts use the separate edge program (landEdgeS / landEdge2).
   // (D3D11 links the edge loop around the inlined chain slowly: the deformation's landTF of Mobius then z^3 took 18 to
   // 30 s of link time-share on an Intel Iris Xe, against under 1.7 s for the plain one; glprof runs 40964003719 and
   // 40998168010)
@@ -423,10 +433,8 @@ float wabs(vec2 w) {
   // start compiling for these map modes too, in the background, so the homotopy's first frames find them (MAP compiles
   // a mode at its first draw). Never without KHR_parallel_shader_compile (that would link synchronously here).
   // -> the number started
-  // (the Landscape's edge passes are left to edgeAhead, which knows the ones a deformation draws, in aheadMode: the
-  // last deformation mode asked for here)
-  let aheadMode = 1;
-  const EDGE_PROGS = ['landEdgeS', 'landEdgeH', 'landEdge2'];
+  // (the Landscape's edge passes are started by landHeights alone, in the map mode it draws)
+  const EDGE_PROGS = ['landEdgeS', 'landEdge2'];
   // The steps view (setStepsView): it draws the Landscape's heights, surface and floor (LAND_MODE0) in map mode 0 only, at
   // rest and under a glide's carry (whose own programs are landCarry*), so they are planned in no other map mode
   const LAND_MODE0 = ['landTF', 'land', 'floor'];
@@ -448,8 +456,6 @@ float wabs(vec2 w) {
     return out;
   }
   function prestartModes(modes) {
-    const dm = modes.map((m) => modeOf({ mode: m })).find((m) => m === 1 || m === 3);
-    if (dm) aheadMode = dm;
     if (!ok || lost || !pcExt || sideMode || !cur.info) return 0;
     let n = 0;
     for (const q of modesPlan(modes)) {
@@ -585,7 +591,7 @@ float wabs(vec2 w) {
   // the lists of the app's background warm-up (the globes' static programs, the Landscape's static ones and its chain
   // programs in mode 0): what prestart and prestartLand start, and what warmStatus counts
   const GLOBE_PROGS = ['sphere', 'sphereStandIn', 'regionSC', 'lineSC', 'disc', 'mark'];
-  const LAND_STATIC = ['landNrm', 'landS', 'floorS'];
+  const LAND_STATIC = ['landNrm', 'landS', 'floorS', 'landCarryNrm', 'landCarryS'];
   const LAND_CHAIN = ['landTF', 'land'];
   // The ids of the programs of one warm-up group ('2d', 'modes' for these map modes, 'globe', 'land'), whether or not
   // they have started: the lists above and the current chain's, so the total is known before the work is
@@ -1206,7 +1212,7 @@ float wabs(vec2 w) {
   // d: SphereMesh.publish() -> res {kind: 'pre', n (triangles), count (vertices), sph, org}
   function createPreMesh(d) {
     if (!ok || !d || !d.n) return null;
-    const sph = !!d.pos3, pc = sph ? 3 : 2, stride = pc + 5, n = d.n;
+    const sph = !!d.pos3, pc = sph ? 3 : 2, stride = pc + 6, n = d.n;
     const data = new Float32Array(n * 3 * stride);
     for (let t = 0; t < n; t++) for (let j = 0; j < 3; j++) {
       const o = (t * 3 + j) * stride;
@@ -1214,13 +1220,13 @@ float wabs(vec2 w) {
       else { data[o] = d.pos[t * 6 + 2 * j]; data[o + 1] = d.pos[t * 6 + 2 * j + 1]; }
       const a = t * 12 + 4 * j;
       data[o + pc] = d.attr[a]; data[o + pc + 1] = d.attr[a + 1]; data[o + pc + 2] = d.attr[a + 2]; data[o + pc + 3] = d.attr[a + 3];
-      data[o + pc + 4] = d.tri[t];
+      data[o + pc + 4] = d.tri[t]; data[o + pc + 5] = d.cart ? d.cart[t] : 0;
     }
     const buf = makeBuf(data);
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    attrib(0, pc, stride * 4, 0, 0); attrib(1, 4, stride * 4, pc * 4, 0); attrib(2, 1, stride * 4, (pc + 4) * 4, 0);
+    attrib(0, pc, stride * 4, 0, 0); attrib(1, 4, stride * 4, pc * 4, 0); attrib(2, 1, stride * 4, (pc + 4) * 4, 0); attrib(4, 1, stride * 4, (pc + 5) * 4, 0);
     gl.bindVertexArray(null);
     const res = { kind: 'pre', buf, vao, n, count: 3 * n, sph, org: (d.origin || [0, 0]).slice(), bytes: data.byteLength, vaos: new Map(), skips: [] };
     preAll.set(res, true); preBytes += res.bytes;
@@ -1236,12 +1242,14 @@ float wabs(vec2 w) {
   // (A depth-only pre-pass and separate passes for the layers behind and the front, which keep those layers, drew the
   // mesh three times: gl_FragDepth turns early depth tests off, and exp(exp z)(H)'s settle frames jank by 20 ms.)
   // st.carry (flat only, the steps view's carried colour): each fragment the colour plane's colour of its source point
-  // (regionPK), its depth the sheet key, st.depth shared as drawRegionCarry's; st.preZ: the mesh's vP is the source
-  // point itself (graph paper's mesh), not its polar coordinates; -> true when drawn, false while its program compiles
+  // (regionPK; regionPKZ while the style is Cauchy; else regionPKid when the colour plane is the mesh's own plane,
+  // st.carry.s = T), its depth the sheet key, st.depth shared as drawRegionCarry's; st.preZ: the mesh's vP is the
+  // source point itself (graph paper's mesh), not its polar coordinates; -> true when drawn, false while its program
+  // compiles
   function drawPreMapped(res, st) {
     if (!ok || !res || !res.n) return false;
     const sph = !!st.sphere, carry = !!st.carry && !sph;
-    const P = carry ? program(carryCauchyOn(st.carry) ? 'regionPKZ' : 'regionPK', st.map) : program(sph ? 'regionSP' : 'regionP');
+    const P = carry ? program(carryCauchyOn(st.carry) ? 'regionPKZ' : st.carry.s === st.carry.T ? 'regionPKid' : 'regionPK', st.map) : program(sph ? 'regionSP' : 'regionP');
     if (!P) return false;
     // (moved to the end: preAll is kept least recently drawn first, the order its byte cap drops meshes in)
     preAll.delete(res); preAll.set(res, true);

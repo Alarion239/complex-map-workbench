@@ -203,7 +203,7 @@ const Axes = (() => {
 const Views = (() => {
   const MAIN = ['xy', 'phase', 'land'], SURF = ['plane', 'sphere'];
   const SURF_L = SURF;
-  const LEGACY = ['rightMode', 'sphereMode', 'leftSphere', 'material', 'spherePlane'];
+  const LEGACY = ['rightMode', 'sphereMode', 'leftSphere', 'material', 'spherePlane', 'solo'];
   const blank = () => ({ main: 'xy', L: { surf: 'plane', eq: false }, P: { surf: 'plane', eq: false }, D: { phase: true } });
   const obj = (x) => (x && typeof x === 'object' ? x : {});
   const sv = (x) => ({ surf: SURF.includes(obj(x).surf) ? x.surf : 'plane', eq: !!obj(x).eq });
@@ -233,8 +233,6 @@ const Views = (() => {
   // the view an old state names (panels.md 10), as a U-b view (cleaned to a merged view by clean). dc: the state's
   // phase style, changed only as the table says (material tiles with the Plain style: Tiles). The old default material
   // 'phase' painted the relief Plain: that look is kept by landPlain (a landscape-only paint, never by rewriting dc).
-  // solo: the expanded pane follows the picture to the pane it moved to; the Phase and Landscape views are one wide
-  // panel, so an expanded X plot needs no solo there.
   function fromLegacy(o, dc) {
     const L6 = { surf: 'plane', phase: false, eq: false };
     const m = o.rightMode, eq = !!o.spherePlane;
@@ -252,12 +250,10 @@ const Views = (() => {
     // X → Y keeps the old left plane's surface when the picture moved to a wide panel
     if (Lx !== L6) view.L = sv(L6);
     // 'image', and the Morph, Preimage and Integral views of older builds, open in X → Y
-    let solo = o.solo;
-    if (('rightMode' in o) && paneOf(m, o.sphereMode) === 'L') solo = solo === 'R' || solo === 'L' ? null : solo;
-    return { view, dc, landPlain, solo };
+    return { view, dc, landPlain };
   }
   // in place: o.view from o's legacy fields when it still carries rightMode (or has no view at all); the legacy
-  // fields are removed. Returns o.
+  // fields are removed, the classic view's expanded pane (solo) among them: the page has one pane. Returns o.
   function migrate(o) {
     if (!o || typeof o !== 'object') return o;
     if ('rightMode' in o || !o.view) {
@@ -265,7 +261,6 @@ const Views = (() => {
       o.view = r.view;
       if (r.dc !== undefined) o.dc = r.dc;
       o.landPlain = r.landPlain;
-      if (r.solo !== undefined) o.solo = r.solo;
     } else { o.view = clean(o.view); o.landPlain = !!o.landPlain; }
     for (const k of LEGACY) delete o[k];
     return o;

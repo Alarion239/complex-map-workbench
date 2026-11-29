@@ -19,8 +19,6 @@
   // open sets whose globe boundary the figure draws itself, dashed (the GL lines of a
   // sphere cannot dash): their lines are left out of the art layer
   let artSkip = null;
-  // a video frame of a globe: the figure draws the sphere's labels itself
-  let artNoLab = false;
   let offRender = false;               // renderOff (figure export) is drawing: no cost guard, no half resolution
   // a map spec that applies no live step: drawn without the chain (GLR's isIdent)
   function isIdentMap(m) {
@@ -145,9 +143,9 @@
   // largest scale, so the pieces stay within REPT_PIECE_PX at every scale of it) and the pane's size and place to a
   // pane: the box is the view at the half octave's smallest scale about that place, widened by a pane on each side, so
   // a pan refines again only once it crosses a pane
-  function outlineRes(map, r, pane, slot = pane === paneR ? 'R' : 'L') {
-    // (one refined outline per pane, so the two panes do not take each other's; given back when the map leaves the
-    // Repeat, or the Repeat is refused)
+  function outlineRes(map, r, pane, slot = 'L') {
+    // (one refined outline per slot, X's pane's (L) and the floor's (F), so the two do not take each other's; given back
+    // when the map leaves the Repeat, or the Repeat is refused)
     const had = r.rept && r.rept[slot], inRep = repeatIn(map), refused = inRep && repeatRefused(map);
     if (!inRep || refused) {
       if (had) { GLR.destroy(had.res); r.rept[slot] = null; }
@@ -374,7 +372,7 @@
     if (!st.demote && g.demoted) { g.demoted = false; requestRender(side); }   // recovered: the shapes return to inverse
     return { motion: counts, half: st.half && motion && contiguous, demoted: st.demote, timed };
   }
-  // the view is in continuous motion (a drag, a tween, a playing morph, a wheel, a slider or a scrub of
+  // the view is in continuous motion (a drag, a tween, a wheel, a slider or a scrub of
   // changes): an inverse program never drawn yet is not drawn now (its first draw stalls the GPU process), another
   // ready B class or the forward stand-in takes its place (gl.js drawInverse) and it is warmed at the next quiet
   // moment. A single discrete change (an example, a toggle) or a hover is not motion: its program draws as soon as it
@@ -382,12 +380,12 @@
   function interacting() {
     const now = performance.now();
     // (a number's slider held: its frames come further apart than 150 ms when the chain is costly)
-    return !!(drag || tweens.length || camTweens.length || (morph.playing && morph.open) || now - motionInT < 150 || now - scrubT < 150 || camSpin() || (Params.sliding && Params.sliding()));
+    return !!(drag || tweens.length || camTweens.length || now - motionInT < 150 || now - scrubT < 150 || camSpin() || (Params.sliding && Params.sliding()));
   }
   // a camera still turning after its drag is let go (its momentum) moves too: its frames would otherwise be drawn as rest frames,
   // each at a new distance, and All sheets at the Max mesh would rebuild their refinement in every one
   function camSpin() {
-    try { for (const c of [cam, camL, camS]) if (c && (Math.abs(c.vyaw) > 1e-4 || Math.abs(c.vpitch) > 1e-4)) return true; } catch (e) { /* (before the cameras exist) */ }
+    try { for (const c of [cam, camL]) if (c && (Math.abs(c.vyaw) > SPIN_END || Math.abs(c.vpitch) > SPIN_END)) return true; } catch (e) { /* (before the cameras exist) */ }
     return false;
   }
   // An inverse program that landed is warmed (GLR.warmInverse: a one-pixel draw with a real pass's state builds its
@@ -504,7 +502,8 @@
   // pathOf's: {path: 'inverse' | 'forward', reason, m, plan, prep, inv}. singAt(): the key's points for a plan whose
   // ops' poles are not the homotopy's, a NEWT op (none for keySing to pull back) or an op marked glideKey (Joukowski's
   // exact chain, whose poles are its Cayley map's): the glide's, as the carried mesh keys its sheets (svSheetKeyAt), so
-  // both draw the same point in front
+  // both draw the same point in front. end (t = 1): step k at the end of its homotopy's own form (Inverse.homOps' end),
+  // the ops of the glide's frames, so their program
   // (its plans, preparations and keySing in invHoms, apart from invPrep's: a glide makes a plan for each u, which in
   // invPreps would push out the parked planes' preparations and run under invPrep's per-frame budget)
   const invHoms = new Map(), invHomNewt = new Map();
@@ -582,17 +581,17 @@
     invHomPers.set(ck, per);
     return per;
   }
-  function invHomPath(s, a, k, t, singAt) {
+  function invHomPath(s, a, k, t, singAt, end) {
     const F = (reason) => ({ path: 'forward', reason });
     if (!GLR.ok || !GLR.drawInverse || !GLChain.buildInverse) return F('no inverse renderer');
     // (a NEWT op's seeds sit about the shape's anchor: its plan is the shape's, the other plans are shared; whether the
     // step has a NEWT op at t is remembered, as finding out decomposes the step)
     const base = invHomBase(a, k), skel = invHomSkeleton(a, k);
     if (!base.steps || !skel) return F(base.reason || 'no chain to plan');
-    const bk = `${a}|${k}|${t}|${chainSig[nSteps()]}`;
+    const bk = `${a}|${k}|${t}${end ? '|end' : ''}|${chainSig[nSteps()]}`;
     let hk = null, byShape = invHomNewt.get(bk);
     if (byShape === undefined) {
-      try { hk = Inverse.homOps(skel[k - 1], t); } catch (e) { hk = null; }
+      try { hk = Inverse.homOps(skel[k - 1], t, { end }); } catch (e) { hk = null; }
       byShape = !!(hk && hk.ok && hk.ops.some((o) => o.kind === 'NEWT'));
       if (invHomNewt.size >= 4096) invHomNewt.clear();
       invHomNewt.set(bk, byShape);
@@ -602,7 +601,7 @@
     if (!h) {
       const bs = skel, bh = bs.slice();
       // (ops of its own for each plan: the anchor is set on them)
-      if (!hk) try { hk = Inverse.homOps(bs[k - 1], t); } catch (e) { hk = null; }
+      if (!hk) try { hk = Inverse.homOps(bs[k - 1], t, { end }); } catch (e) { hk = null; }
       let anchor = null;
       if (byShape && hk) try { anchor = Inverse.shapeAnchor(Inverse.planChain(base.steps, bs, a, k - 1), s, clipWin); } catch (e) { anchor = null; }
       if (anchor) for (const o of hk.ops) if (o.kind === 'NEWT') o.p.anchor = anchor;
@@ -890,7 +889,7 @@
     compileBusy[role] = on;
     updateLeds();
   }
-  const gpuWait = new Map();   // screen pane (paneL, paneR) -> when its frames began waiting for programs
+  const gpuWait = new Map();   // screen pane (paneL) -> when its frames began waiting for programs
   // (quiet: the status is recorded and no note is drawn or timed: a frame that is the colour layer alone, the steps view's bare glide)
   function glStatusNote(pane, quiet) {
     const st = GLR.frameStatus ? GLR.frameStatus() : null;
@@ -898,20 +897,21 @@
     if (!quiet) hatchNotes.delete(pane);
     // (a Cauchy plot that cannot be built says what to do: the plane has no other picture to show)
     const error = st && st.error && pane === paneL && lColor() && S.dc === 'cauchy' ? `${st.error} ${$t('Choose another colour style.')}` : st && st.error;
-    if (!quiet && error) { paneNote(pane, error); setLed(pane === paneL ? 'L' : 'R', 'err', error); }
+    if (!quiet && error) { paneNote(pane, error); if (pane === paneL) setLed('err', error); }
     // (a finite sum with more terms than the GPU takes, GLChain.FINITE_CAP, leaves the plot with no value: the pane, its
     // LED and the plane's description say why; the description where the LED is hidden too, on a phone)
     const note = st && !st.error ? (st.over ? overNote(st.over) : sumNote(pane) || hatched) : '';
-    if (!quiet && note) { paneNote(pane, note); setLed(pane === paneL ? 'L' : 'R', 'err', note); paneSay(pane, 'note', note); }
-    // (the screen's panes only: an export's off-screen pane is drawn once and dropped)
-    if (pane !== paneL && pane !== paneR) return;
-    const now = performance.now(), role = pane === paneL ? 'L' : 'R';
+    if (!quiet && note) { paneNote(pane, note); if (pane === paneL) setLed('err', note); paneSay(pane, 'note', note); }
+    // (the screen's pane only: an export's off-screen pane is drawn once and dropped)
+    if (pane !== paneL) return;
+    const now = performance.now(), role = 'L';
     // (a REPT draw still drawing its tiles in any of the pane's GL frames: pending too)
     const rp = GLR.reptPendingTake ? GLR.reptPendingTake() : null, rept = !!rp;
     const was = paneGl[role], reptProg = rp && rp.prog ? rp.prog : null;
-    // (reptT: when the pane's REPT cue started; cue: the cue's words, when they were drawn as the pane's corner note)
+    // (reptT: when the pane's REPT cue started; cue and cueBox: the cue's words and their box in the pane's CSS px, when
+    // they were drawn as the pane's corner note)
     const reptT = rept ? (was && was.rept ? was.reptT : now) : null;
-    paneGl[role] = { pending: !!(st && st.pending) || rept, rept, reptProg, reptT, cue: null, refining: !!(st && st.refining), compiling: !!(st && st.compiling), error: (st && st.error) || '', note, exact: invPendN, t: now };
+    paneGl[role] = { pending: !!(st && st.pending) || rept, rept, reptProg, reptT, cue: null, cueBox: null, refining: !!(st && st.refining), compiling: !!(st && st.compiling), error: (st && st.error) || '', note, exact: invPendN, t: now };
     invPendN = 0;
     // (the LEDs, the plots' aria-busy and the hairline follow a note that comes or goes, and a REPT draw's cue: updateLeds,
     // when it starts, moves on a tile or ends)
@@ -919,14 +919,17 @@
     if (quiet) return;
     // (where the pane's LED is not laid out, a phone's head: the cue's words as the pane's corner note, CUE_DELAY_MS after
     // it starts, so a sighted user sees the picture is still drawing; a frame is asked for then)
-    if (rept) {
-      const led = $(role === 'L' ? 'leftLed' : 'rightLed');
-      if (led && !led.offsetWidth) {
-        if (now - reptT >= CUE_DELAY_MS) { const text = reptTip(reptProg); cornerNote(pane, text); paneGl[role].cue = text; }
-        else if (reptT === now) setTimeout(() => requestRender(role), CUE_DELAY_MS + 20);
-      }
-    }
+    const led = rept ? $('leftLed') : null, cornerCue = !!led && !led.offsetWidth;
+    if (cornerCue && reptT === now) setTimeout(() => requestRender(role), CUE_DELAY_MS + 20);
     if (st && st.pending) warmKick();   // (the start-up bar counts the same programs)
+    // (the corner holds one note: the cue gives way to the "Compiling…" note on the frames that draw it, and only those;
+    // and to the Play gate's message while that is up, which lies over the corner on a phone, as "Compiling…" does in
+    // waitNotes)
+    if (!waitNotes(pane, role, st, now) && cornerCue && now - reptT >= CUE_DELAY_MS && !svGateMessageUp()) { const text = reptTip(reptProg); paneGl[role].cueBox = cornerNote(pane, text); paneGl[role].cue = text; }
+  }
+  // the notes of a frame that waits for programs: "Preparing the GPU…" once they have waited 1.5 s, else the "Compiling…"
+  // corner note once the frame has stood in for a compiling program for 300 ms; true when the "Compiling…" note was drawn
+  function waitNotes(pane, role, st, now) {
     if (!st || !st.pending) gpuWait.delete(pane);
     // (the first waiting frame: one more frame when the 1.5 s are up, if nothing landed by then)
     // (and one at 300 ms: a chain with no earlier version is drawn from a SphereMesh once its link has waited 250 ms,
@@ -934,22 +937,26 @@
     else if (!gpuWait.has(pane)) { gpuWait.set(pane, now); for (const ms of [300, 1600]) setTimeout(() => requestRender(role), ms); }
     else {
       const n = (GLR.warmStatus ? GLR.warmStatus([1]).pending : GLR.pendingLinks) || 0;   // (the bar's own count)
-      if (n && now - gpuWait.get(pane) > 1500) { paneNote(pane, $t('Preparing the GPU… (first time only; shaders left: {n})', { n })); return; }
+      if (n && now - gpuWait.get(pane) > 1500) { paneNote(pane, $t('Preparing the GPU… (first time only; shaders left: {n})', { n })); return false; }
     }
-    if (!st || st.error || !st.compiling || offRender || artMode || sideDraw) { compileT.delete(pane); setCompileBusy(role, false); return; }
+    if (!st || st.error || !st.compiling || offRender || artMode || sideDraw) { compileT.delete(pane); setCompileBusy(role, false); return false; }
     setCompileBusy(role, true);
     const t0 = compileT.get(pane);
     if (t0 === undefined) {
       compileT.set(pane, now);
       setTimeout(() => { if (compileT.has(pane)) requestRender(role); }, 320);
-    } else if (now - t0 >= 300) {
-      // (not while the Play gate's message is up: it says the programs are not ready, and the note would lie under it)
-      if (svGateMessageUp()) compileBox = null; else compileNote(pane);
+      return false;
     }
+    if (now - t0 < 300) return false;
+    // (not while the Play gate's message is up: it says the programs are not ready, and the note would lie under it)
+    if (svGateMessageUp()) { compileBox = null; return false; }
+    compileNote(pane, now);
+    return true;
   }
-  // the compiling note: small and quiet, in the pane's lower left corner (compileBox: where it was last drawn, in the pane's CSS px)
+  // the compiling note: small and quiet, in the pane's lower left corner (compileBox: where it was last drawn, in the pane's CSS px,
+  // with t, the time of the frame that drew it)
   let compileBox = null;
-  function compileNote(pane) { compileBox = cornerNote(pane, $t('Compiling…')); }
+  function compileNote(pane, t) { compileBox = Object.assign(cornerNote(pane, $t('Compiling…')), { t }); }
   // a small quiet note of text in the pane's lower left corner: its box, in the pane's CSS px
   function cornerNote(pane, text) {
     const ctx = pane.ctx;
@@ -1306,8 +1313,6 @@
     // the number's apart, as w₁₁ would read as one)
     const st = shapeStage(s), num = sub(Number.isInteger(s.num) ? s.num : idx);
     const base = exLabel(s.label) || (bn ? Params.display(bn) : (st > 0 ? `w${sub(st)},` : 'z') + num);
-    // (a one-panel figure of the deformation draws H_t at the current t: its moving points read H_t(z₀))
-    if (figMode && primes > 0 && morphOn()) return `Hₜ(${base})`;
     if (primes < 0) return `Hₜ(${base})`;   // (a bracket's moving point with a live post: morphPrimes)
     // (a figure's carried point reads as the image on the plane it is shown on: primes counts the maps from the point's own plane, so
     // that plane is stage + primes; F is the whole map from z)
