@@ -13,6 +13,9 @@
 //   example's w₁, the colour layer alone (bare). Held, it is the carried colour itself: against the exact pass's frame
 //   once linked, at least 99 % of the points it colours within 3 levels, and every point of rings about the colour's
 //   zero (w₁ = 1, z = 0) too.
+// - the same under the Cauchy style, whose carried colour has no chain-free program ((z²−1)/(z²+1), a disc about its poles
+//   ±i, colour plane z, w₁ at rest, the links held): the SphereMeshes' phase stand-in draws, so the pane is in colour,
+//   the frame pending and the plane drawn from the carried meshes (rest.path 'mesh'), not left empty.
 // A command file for a CDP daemon:  <runner> test/link_standin_cmd.js
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -200,15 +203,11 @@ await go(`${base}/test.html?ns=${nsy}&glhold`);
 await settled({ max: 20000, panes: false, until: loaded });
 await ev("__cmwSelect('s1'), 1");
 await ev("__cmwSteps({ T: 0, go: 1, now: true, bare: true }), 1");
-let cyHeld = null, cyLast = null;
-for (let i = 0; i < 100 && !cyHeld; i++) {
-  const st = await ev("({ why: __cmwSmVerdict('SV').map((v) => v.why), pending: GLR.frameStatus().pending, carry: !!__cmwCauchyCarry(), rest: __cmwSteps().rest })");
-  cyLast = Object.assign({}, st, { hue: await hue() });
-  if (st.why.includes('linking') && st.carry && cyLast.hue > 0.05) cyHeld = cyLast;
-  else await sleep(300);
-}
-info.cauchyCarryHeld = cyHeld || cyLast;
-ok('the SphereMeshes\' carried colour under the Cauchy style, the links held (T = 0): the pane is in colour, the frame pending', !!cyHeld && cyHeld.pending === true && cyHeld.rest.path === 'mesh', info.cauchyCarryHeld);
+const Pc = await K.paneOf(), gridC = K.grid(Pc, 24, 16);
+const cyHeldWait = await settled({ only: true, max: 30000, until: `(() => { if (!__cmwSmVerdict('SV').some((v) => v.why === 'linking') || !__cmwCauchyCarry()) return false; const q = ${K.pxIn(gridC)}.px.filter(Boolean).map((p) => p[4]); return q.length > 0 && q.filter((p) => Math.max(p[0], p[1], p[2]) - Math.min(p[0], p[1], p[2]) > 40).length > 0.05 * q.length; })()` });
+await settled({ panes: false });
+info.cauchyCarryHeld = { wait: cyHeldWait, pending: await ev('GLR.frameStatus().pending'), rest: await ev('__cmwSteps().rest'), hue: await hue() };
+ok('the SphereMeshes\' carried colour under the Cauchy style, the links held (T = 0): the pane is in colour, the frame pending', cyHeldWait.ok && info.cauchyCarryHeld.pending === true && info.cauchyCarryHeld.rest.path === 'mesh', info.cauchyCarryHeld);
 const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
 ok('no console errors', exc.length === 0, exc.slice(0, 4));
 return { pass: fails.length === 0, nfails: fails.length, fails: fails.slice(0, 30), info };
