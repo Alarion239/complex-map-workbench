@@ -9,6 +9,11 @@
 //   change, and the two differ;
 // - a held All-sheets glide (Möbius then √, u = ½) at 85 % is the same frame drawn again after a frame at 50 %: nothing
 //   is left from an earlier frame's layers;
+// - a still principal carried frame (the default page, Everywhere, T = w₂, held at u = ½), once its carried refinement
+//   has landed (__cmwLandRf), draws its 3 layers at 85 %, and every layer draws the refined cells the base draw leaves to
+//   them, the stencil-only run of a pass too (marked): its pixels over WALL_APART apart from the same frame drawn without
+//   the carried refinement (GLR._lw.noCarryRf), the refined walls, are at least WALL_MIN and within a factor WALL_RATIO of
+//   the same count at 100 % (a pass that left them out would show what is behind there);
 // - no WebGL error in the console.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
@@ -18,6 +23,13 @@ const rAF2 = 'new Promise((r) => requestAnimationFrame(() => requestAnimationFra
 // the relief's pixels a frame needs for its comparison to mean something; MOST: the share of the relief's pixels that
 // "most" means; GLIDE_SHOWS: the pixels the glide's layers must change (a sheet behind showing through, not an edge)
 const SETTLE_MAX = 90000, RELIEF_MIN = 10000, MOST = 0.5, GLIDE_SHOWS = 1000;
+// the refined walls: a pixel over WALL_APART/255 apart in a channel from the unrefined frame, at least WALL_MIN of them at
+// 100 %, and the count at 85 % within WALL_RATIO of it, with the camera ZOOM times as far, so the refined cells cover more
+// of the pane (lavapipe: 1,032 at 100 % and 1,021 at 85 %; 2,134 at 85 % with the box's refined cells left out of the
+// layer passes, #2644); RF_MAX: the longest wait for a still frame's refinement to land
+const WALL_APART = 48, WALL_MIN = 100, WALL_RATIO = 1.5, RF_MAX = 180000, ZOOM = 0.4;
+const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+const { hold } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 // the longest waits for the page's hooks (LOAD_MAX), the Display options' popover (POP_MAX), a camera move's frame
 // (CAM_MAX) and the saved state (SAVE_MAX)
 const LOAD_MAX = 30000, POP_MAX = 15000, CAM_MAX = 60000, SAVE_MAX = 10000;
@@ -92,6 +104,33 @@ const gShow = await apart('g1', 'g85'), gAgain = await apart('g85', 'g85b');
 info.glide = { carried, g85, gShow, gAgain };
 ok('a held All-sheets glide at 85 % draws its layers', !!carried && carried.sheets && Math.abs(carried.u - 0.5) < 1e-6 && g85.layers === 3 && gShow.apart > GLIDE_SHOWS, info.glide);
 ok('and is the same frame drawn again after a frame at 50 %', gAgain.apart === 0, info.glide);
+
+// a still principal carried frame, refined, at 100 % and 85 %
+await go(`http://localhost:${PORT}/test.html?view=steps&ns=landoprf${Date.now()}`);
+await settled({ max: LOAD_MAX, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
+await ev(`__cmwSteps({ scope: 'all', surf: 'land', T: 2, go: 0, now: true }); 1`);
+await settled({ max: SETTLE_MAX });
+await hold(0.5); await settled({ max: SETTLE_MAX });
+// (the camera nearer, so the refined cells cover more of the pane)
+await ev(`(() => { const c = __cmwCam('L'); __cmwCam('L', { dist: c.dist * ${ZOOM} }); return 1; })()`); await settled({ max: CAM_MAX }); await ev(rAF2);
+// (the frame redrawn with GLR._lw set to lw, or unset, once it has settled)
+const redraw = async (lw) => { await ev(`(${lw ? `GLR._lw = ${JSON.stringify(lw)}` : 'delete GLR._lw'}, __cmwLandSeams(true), 1)`); await settled({ max: SETTLE_MAX }); await ev(rAF2); };
+const refined = () => settled({ max: RF_MAX, until: '!!window.__cmwLandRf && !__cmwLandRf().pending && __cmwLandRf().passes > 0' });
+// (the pixels over WALL_APART apart between two kept frames)
+const walls = (a, b) => ev(`(() => { const A = window.__k[${JSON.stringify(a)}].data, B = window.__k[${JSON.stringify(b)}].data; let n = 0; for (let i = 0; i < A.length; i += 4) if (Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2])) > ${WALL_APART}) n++; return n; })()`);
+info.refined = {};
+for (const v of [1, 0.85]) {
+  const lay = await setOpacity(v);
+  await redraw(null); await refined(); await ev(rAF2);
+  await keep('rf' + v);
+  const rf = await ev('(() => { const r = __cmwLandRf(), c = __cmwLandCarry(); return { passes: r.passes, pending: r.pending, grids: Object.keys(r.grids || {}), u: c && c.u, sheets: c && c.sheets }; })()');
+  await redraw({ noCarryRf: true }); await keep('no' + v);
+  await redraw(null);
+  info.refined[v] = { lay, rf, walls: await walls('rf' + v, 'no' + v) };
+}
+const R1 = info.refined[1], R85 = info.refined[0.85];
+ok('a still principal carried frame is refined at 100 % and at 85 %', [R1, R85].every((r) => r.rf.passes > 0 && !r.rf.pending && r.rf.grids.includes('box') && !r.rf.sheets && Math.abs(r.rf.u - 0.5) < 1e-6), info.refined);
+ok(`at 85 % its 3 layers draw the refined walls as at 100 % (at least ${WALL_MIN} pixels over ${WALL_APART} apart from the frame unrefined, within a factor ${WALL_RATIO} of 100 %'s)`, R85.lay.layers === 3 && R1.walls >= WALL_MIN && R85.walls >= R1.walls / WALL_RATIO && R85.walls <= R1.walls * WALL_RATIO, info.refined);
 
 const lg = (await logs()).filter((l) => /error|exception|GL_INVALID/i.test(l.t + ' ' + l.m) && !/Failed to load resource/.test(l.m)).slice(0, 5);
 ok('no errors in the console', lg.length === 0, lg);
