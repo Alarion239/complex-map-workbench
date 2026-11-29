@@ -187,7 +187,6 @@
     const main = svMain(k);
     let ch = false;
     if (S.focus !== 0) { setFocusStep(0); ch = true; }
-    if (morph.open) { morph.open = false; ch = true; }
     if (v.main !== main) { setViewOpt(null, 'main', main); ch = true; }
     SV.main = main;
     const side = col ? 'P' : 'L';
@@ -897,7 +896,7 @@
       pre: { k: from, jMin: (all ? P[bt.x1] : b) + 1, H },
     };
   }
-  // The steps view's deformation source for the paths t -> H_t(z) (classicSource's fields): the glide's run of planes
+  // The steps view's deformation source for the paths t -> H_t(z) (06-deformation's fields): the glide's run of planes
   // [lo, hi] (thread places), from where it started to where it goes (play: from its start; a glide: both ends; parked
   // or dragged between two planes: those two), with T the thread's place in it, so a glide over several planes keeps one
   // selection; H_T the picture at thread place lo + T, which starts at plane lo's image of z. Null on a plane at rest,

@@ -246,7 +246,7 @@ const SoundHooks = (() => {
 
   // ---- Hear the function under the pointer ----
   // the painted function at a point of the X plane (H_t while the deformation is open), as the readouts show it
-  // (homView().F without its second state, the image's, which the probe never uses)
+  // (sndF: the transport's H_t is morphState(true).F, without its second state, the image's, which the probe never uses)
   // (SPEC 9: the merged plane's probe with a bracket's pre only reads its point as u in w_{a-1} and plays G_t; with a
   // post it is silent, sndMove)
   const sndMergedBase = () => { const p = rangeParts(); return p && !p.post.length ? p.a - 1 : null; };
@@ -292,8 +292,8 @@ const SoundHooks = (() => {
   }
   // the view X's plane is drawn with: leftView, or in the steps view the camera its picture is drawn with (stepsView's view)
   const sndLeftView = () => { const v = stepsView(); return v ? v.view : leftView(); };
-  // H at transport time T: the app's own homView() with morph.T set for the call (the one place that knows how the
-  // transport builds H_T; DEFORMATION.md)
+  // H at transport time T: sndF with morph.T set for the call (morphState, the one place that knows how the transport
+  // builds H_T; DEFORMATION.md)
   function sndFAt(T) {
     const T0 = morph.T;
     morph.T = T;

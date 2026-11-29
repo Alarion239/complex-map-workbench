@@ -326,10 +326,6 @@
     if (!sp || sp.kind === 'none' || sp.blocked) { sndError(); toast(Funcs.splitReason(sp).replace(/\.?$/, '.')); return null; }
     const news = sp.steps.map((s) => ({ type: s.type, params: Object.assign(Funcs.defaults(s.type), s.params), on: st.on !== false }));
     const n = news.length;
-    // the deformation (open on the whole chain): the formula's unit [j, j+1) becomes [j, j+n), its own sub-steps
-    let T1 = null;
-    // (all at once: one t for every step, kept as it is; the movie runs the new steps together)
-    if (morph.open && S.focus === 0) { const j = morphRange().steps.indexOf(k); T1 = S.homAll ? morph.T : j >= 0 ? Funcs.splitMorphT(morph.T, j, n) : morph.T; }
     // the formula shown alone (the palette's flow focuses a new step): the first new step alone is only part of it. With
     // no other step, F is the formula: show F, so the planes stay the same; otherwise the toast says what is shown
     const alone = S.focus === k, only = S.steps.length === 1;
@@ -343,7 +339,6 @@
     chainChanged(true);
     if (!SV.on || S.focus) setFocus(S.focus);   // (the steps view's planes share one camera: with no focus, a split does not fit it again)
     setSel(k);
-    if (T1 != null && morph.open) { morph.T = T1; requestRender('L', 'R'); }
     commit();
     soundCue('stepAdd');
     tourEmit('formula-split', { k, n });
