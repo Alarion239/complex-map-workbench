@@ -959,9 +959,9 @@
     const c = render3D.carried, D = GLR._cpDump;
     if (!c || !D) return null;
     return (c.polar || []).flatMap((p, k) => {
-      const S = p.hole && D[k + 1];
-      if (!S) return [];
-      const { d, texW, N, K, tileC } = S, M = N - 1, T = 2 * M, off = [];
+      const dump = p.hole && D[k + 1];
+      if (!dump) return [];
+      const { d, texW, N, K, tileC } = dump, M = N - 1, T = 2 * M, off = [];
       let worst = null;
       for (let j = 0; j < M; j++) {
         let un = 0;
