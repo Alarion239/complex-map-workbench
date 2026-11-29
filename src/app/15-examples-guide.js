@@ -858,18 +858,32 @@
     e.preventDefault(); e.stopPropagation();
     if (j !== i) items[j].focus({ preventScroll: true });
   }
-  // F6 and Shift+F6: the next and the previous area. Each area takes the focus where it last had it
+  // F6 and Shift+F6: the next and the previous area, of those shown, in the order the eye meets them: on a laptop the top
+  // bar, the tools, the planes, the thread, the Inspector; on a phone (ph) the top bar, the plane, the thread, then the tools
+  // at the foot, and the Inspector's sheet when it is open. Each area takes the focus where it last had it
   function areaKeys(e) {
-    if (e.key !== 'F6' || e.altKey || e.ctrlKey || e.metaKey || !onLaptop() || document.querySelector('.modal-bg')) return;
+    if (e.key !== 'F6' || e.altKey || e.ctrlKey || e.metaKey || document.querySelector('.modal-bg')) return;
     const act = (gs) => { const g = document.querySelector(gs); return g ? /** @type {HTMLElement[]} */ ([...g.querySelectorAll(ROVE.find((r) => r[0] === gs)[1])]).find((el) => el.tabIndex === 0 && shown(el)) : null; };
+    // (the tools: on a phone every tool in the grid is a stop, and the area is the tool that is on; elsewhere the grid's one
+    // stop, else the tablet rail's active tool, else its first shown)
+    const tools = () => {
+      const g = document.querySelector('#tools'), on = g && /** @type {HTMLElement} */ (g.querySelector('.tool.on'));
+      if (!onLaptop() && shown(on)) return on;
+      const r = act('#tools');
+      if (r) return r;
+      const rail = /** @type {HTMLElement[]} */ ([...document.querySelectorAll('#railTools > .tool')]).filter(shown);
+      return rail.find((el) => el.classList.contains('on')) || rail[0] || null;
+    };
     const plane = (p) => { const cv = p && p.ocanvas; if (cv && !cv.hasAttribute('tabindex')) cv.tabIndex = -1; return shown(cv) ? cv : null; };
     const first = (gs) => { const g = document.querySelector(gs); return g ? [...g.querySelectorAll('button:not([disabled]), input:not([disabled]), [tabindex="0"]')].find(shown) || null : null; };
+    const toolsArea = { id: 'tools', el: tools, has: (el) => !!el.closest('#secDraw, #railTools') };
     const areas = [
       { id: 'top', el: () => first('#top'), has: (el) => !!el.closest('#top') },
-      { id: 'tools', el: () => act('#tools'), has: (el) => !!el.closest('#secDraw, #railTools') },
+      ...(onLaptop() ? [toolsArea] : []),
       { id: 'x', el: () => plane(paneL), has: (el) => paneL && el === paneL.ocanvas },
       // (the steps view's thread, between the plane and the Inspector: F6 lands on its ring, and any control of the thread is in it)
       { id: 'thread', el: () => { const t = document.querySelector('#svStrip .sv-thumb'); return shown(t) ? t : null; }, has: (el) => !!el.closest('#svStrip') },
+      ...(onLaptop() ? [] : [toolsArea]),
       { id: 'inspector', el: () => (S.hideRight ? null : first('#propsPanel')), has: (el) => !!el.closest('#propsPanel') },
     ].filter((a) => a.el());
     if (!areas.length) return;
@@ -929,7 +943,23 @@
     if (!liftSheet) { liftSheet = new CSSStyleSheet(); document.adoptedStyleSheets = [...document.adoptedStyleSheets, liftSheet]; }
     liftSheet.replaceSync(px == null ? '' : ':root { --ph-toast-h: ' + px + 'px; }');
   }
+  // A message kept out of sight (data-no-room, placeToasts) is out of the accessibility tree as well: its role="status" and the host's
+  // aria-live say nothing. Its words are said once in the steps view's live region instead, and again only when they change. Words
+  // a message has shown, placed in sight once its rows are picked, were heard by its own role="status" and are not said again
+  const toastSaid = new WeakMap();   // (the words a message has had heard: shown, or said in the live region)
+  const toastWords = (t) => (t.firstElementChild && t.firstElementChild.textContent) || '';
+  function toastSayHidden(t) {
+    const words = toastWords(t);
+    if (!words || !(SV.els && SV.els.live) || toastSaid.get(t) === words) return;
+    toastSaid.set(t, words);
+    svSay(words);
+  }
   function placeToasts() {
+    placeToastsNow();
+    const host = $('toastHost'), mt = host && /** @type {HTMLElement | null} */ (host.firstElementChild);
+    if (mt && !host.hasAttribute('data-no-room') && (toastFitW.has(mt) || !document.documentElement.classList.contains('ph'))) toastSaid.set(mt, toastWords(mt));
+  }
+  function placeToastsNow() {
     const host = $('toastHost');
     if (!host) return;
     const st = host.style;
@@ -960,7 +990,7 @@
       if (!sb || !pl || sb.top <= pl.top) { clear(); return; }
       host.setAttribute('data-placed', 'phone-plot');
       // (above the context bar's row while one is open: the bar stands on the strip, so its height is the room it takes)
-      const bar = /** @type {HTMLElement | null} */ (document.querySelector('.ph-ctx')), barH = document.documentElement.classList.contains('ph-ctx-on') && bar ? bar.offsetHeight : 0;
+      const bar = Phone.shownCtxBar(false, true), barH = bar ? bar.offsetHeight : 0;
       st.bottom = Math.round(H0() - sb.top + barH + 8) + 'px';
       // (a landscape plane is too short to hold the message above a construction chip: it stands right of the chip, left of the keys' column)
       const land = document.documentElement.classList.contains('ph-land'), chip = land ? box(document.querySelector('#plotL > .draft-chip.cm-on')) : null;
@@ -982,8 +1012,9 @@
       // its rows at this width (toastFitW; fitToastRows places it again): before that it can stand taller than it will)
       const noRoom = land && toastFitW.has(mt) && document.documentElement.classList.contains('ph-ctx-tall') && foot - mt.getBoundingClientRect().height < pl.top;
       if (noRoom && !mt.hasAttribute('data-sticky') && !mt.hasAttribute('data-under-bar')) { dropToasts(); clear(); return; }
-      const hide = noRoom && mt.hasAttribute('data-sticky');
+      const hide = noRoom && mt.hasAttribute('data-sticky') && !mt.hasAttribute('data-whole');
       host.toggleAttribute('data-no-room', hide);
+      if (hide) toastSayHidden(mt);
       toastLift(hide ? null : Math.round(mt.getBoundingClientRect().height));   // (the plane's keys ride up above it)
       return;
     }
@@ -1067,6 +1098,7 @@
   });
   // (o.fit: off the phone, the message keeps its buttons together, beside the words or on a row under them (fitToastButtons);
   // o.sticky: it stays until its action or its close button is used, or another toast takes its place;
+  // o.whole: sticky too, its words whole with no line clamp, and shown even where the plane has little room (a how-to that has no other place);
   // o.ms: how long an ordinary one stays, 4 s, or 6 s when it has an action; the time stops while the pointer is over the
   // message or the focus is in it)
   const TOAST_DRAG_DISMISS_PX = 32, TOAST_DRAG_NO_PRESS_PX = 8, TOAST_CLICK_EAT_MS = 100;   // (a drag of 32 px dismisses; one of 8 px is no press, and the click after it is eaten for 100 ms)
@@ -1108,13 +1140,14 @@
     const host = $('toastHost');
     if (!host) return;
     host.innerHTML = '';
-    // (data-under-bar: raised while the tall construction bar is open, placeToasts)
-    const underBar = !!document.querySelector('.ph-ctx.tall:not([hidden])');
-    const t = h('div', { class: 'toast', role: 'status', 'data-undo': isUndo ? '' : null, 'data-sticky': o && o.sticky ? '' : null, 'data-under-bar': underBar ? '' : null }, h('span', null, msg));
+    const sticky = !!(o && (o.sticky || o.whole));   // (a whole message is sticky too)
+    // (data-under-bar: raised while the tall construction bar shows, placeToasts)
+    const underBar = !!Phone.shownCtxBar(true);
+    const t = h('div', { class: 'toast', role: 'status', 'data-undo': isUndo ? '' : null, 'data-sticky': sticky ? '' : null, 'data-whole': o && o.whole ? '' : null, 'data-under-bar': underBar ? '' : null }, h('span', null, msg));
     if (actionLabel) t.append(h('button', { class: 'toast-act', onclick: () => { closeToast(t); action(); } }, actionLabel));
     // (the classic phone's timed message keeps its bar's room for the words and goes by itself; a press on the words closes any)
     const rt = document.documentElement.classList;
-    if ((o && o.sticky) || !rt.contains('ph') || rt.contains('sv')) t.append(h('button', { class: 'icon-btn toast-x', 'aria-label': $t('Close'), html: ICONS.close, onclick: () => closeToast(t) }));
+    if (sticky || !rt.contains('ph') || rt.contains('sv')) t.append(h('button', { class: 'icon-btn toast-x', 'aria-label': $t('Close'), html: ICONS.close, onclick: () => closeToast(t) }));
     t.addEventListener('click', (e) => { if (!(/** @type {Element} */ (e.target)).closest('button')) closeToast(t); });
     host.append(t);
     // (a phone's message picks its rows on the next frame: its caller may still add a button, as undoToast's Show alone)
@@ -1129,7 +1162,7 @@
       requestAnimationFrame(() => fitToastButtons(t));
       try { new ResizeObserver(() => { if (t.clientWidth && t.clientWidth !== toastFitW.get(t)) requestAnimationFrame(() => fitToastButtons(t)); }).observe(t); } catch (e) { /* no ResizeObserver */ }
     }
-    if (o && o.sticky) return t;
+    if (sticky) return t;
     let left = (o && o.ms) || (actionLabel ? 6000 : 4000), t0 = performance.now(), timer = 0, held = 0;
     const run = (ms) => { t0 = performance.now(); timer = setTimeout(() => closeToast(t), ms); };
     const hold = (d) => { held += d; if (held === 1 && d > 0) { clearTimeout(timer); left -= performance.now() - t0; } else if (held === 0) run(Math.max(800, left)); };

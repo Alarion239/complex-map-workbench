@@ -98,6 +98,12 @@ const SUITES = {
   // (one language a run; its pages: the test page without MathJax and with the vendored one)
   'raw_tex_cmd.js': RAW_TEX,
   'raw_tex_classic_cmd.js': RAW_TEX,
+  // (the NEWT ops' bit-for-bit readback, two runs of its places so that each shard is about 10 minutes of the daemon's 30 (#2678): the series' own
+  // four places cost as much as the other 17; CMW_NEWT_AB_PART is a regex of the 'scene@x' records a run takes (the run's env overwrites the
+  // caller's, so CMW_NEWT_AB_ONLY, the caller's narrowing, stays theirs and applies on top), the second the complement of the first so that a
+  // scene added later is in a run; ci/browser_shards.js puts the runs in newt-ab and newt-ab-2; ci/newt_ab.js runs both in one go, the suite
+  // adding each run's records to the file it writes)
+  'newt_ab_cmd.js': { runs: [{ label: 'plain', env: { CMW_NEWT_AB_PART: '^plain@' } }, { label: 'others', env: { CMW_NEWT_AB_PART: '^(?!plain@)' } }] },
   'newt_member0_cmd.js': { pages: ['glsl-inverse-test.html'] },
   'newt_poly_order_cmd.js': { pages: ['glsl-inverse-test.html'] },
   'series_limit_cmd.js': { pages: ['glsl-inverse-test.html'] },
