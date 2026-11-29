@@ -1736,12 +1736,7 @@
           u1i(LR, 'uM', hd.N - 1); u1i(LR, 'uVW', 1); u1i(LR, 'uCuts', hd.cuts || 0);
         }
         const PR = LR || Lp;
-        if (R) for (const g of R.groups) {
-          const n = 1 << (g.L[0] + g.L[1]);
-          u1i(PR, 'uRef', 1); u2i(PR, 'uL', g.L[0], g.L[1]); u1i(PR, 'uRefE', g.E); u1i(PR, 'uRefT', hs ? g.y0 / 2 * 512 : g.y0 * RF_W);
-          if (hs) u1i(PR, 'uVW', !st.full && !clip && cellPx / (1 << Math.min(g.L[0], g.L[1])) < 1.5 ? 1 : 0);
-          gl.drawArraysInstanced(gl.TRIANGLES, 0, clip ? 9 : 3, g.n * n * 2 * (hs ? hs.K : 1));
-        }
+        if (R) drawGroups(PR, R.groups, { t: hs ? 256 : RF_W, verts: clip ? 9 : 3, copies: hs ? hs.K : 1, each: hs ? (g) => u1i(PR, 'uVW', !st.full && !clip && cellPx / (1 << Math.min(g.L[0], g.L[1])) < 1.5 ? 1 : 0) : null });
         info.refine = R ? { groups: R.groups.map((g) => [g.L[0], g.L[1], g.n]), capped: R.capped, Lc: R.Lc, pxW: rf && rf.pxW } : null;
         Lp.drawnOnce = true;
         if (hs && Ls) Ls.drawnOnce = true;
