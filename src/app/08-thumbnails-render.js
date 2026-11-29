@@ -118,6 +118,7 @@
   // steps (its time over SPIN_STEP_MS, 1 at 60 fps) turns the camera by their sum, a geometric series, and shrinks the turn by
   // 0.9^k. The spin takes about 0.85 s and ends in the same place at any frame rate; at k = 1 it is the one step, exactly
   const SPIN_DECAY = 0.9, SPIN_STEP_MS = 1000 / 60, SPIN_END = 1e-4;
+  const SPIN_MOVE_MS = [4, 50];   // (the times a drag's move may take, to give its turn a speed: a move faster than a quarter of a frame, or slower than three, is read as one of these)
   let spinT = null;   // (the time of the last frame that turned the camera on its momentum; null: it was not turning)
   function spinStep(c, k) {
     const f = Math.pow(SPIN_DECAY, k);
