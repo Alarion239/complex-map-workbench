@@ -194,7 +194,6 @@
   if (q.has('hideRight')) lay.classList.add('hide-right');
   if (q.has('drawerRight')) lay.classList.add('drawer-right');
   if (q.has('drawerLeft')) lay.classList.add('drawer-left');
-  if (q.has('solo')) $('panes').classList.add('solo-' + q.get('solo'));
   if (q.get('theme')) document.documentElement.dataset.theme = q.get('theme');
   // segmented thumb (as setSeg does)
   function thumbs() { for (const el of document.querySelectorAll('.seg')) { const on = el.querySelector('.on'); if (on) { el.style.setProperty('--seg-x', on.offsetLeft + 'px'); el.style.setProperty('--seg-w', on.offsetWidth + 'px'); } } }

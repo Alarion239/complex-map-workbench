@@ -36,12 +36,12 @@ for (const old of ['preimage', 'integral', 'nonsense', undefined]) check(`old mo
 // an old Morph view: X → Y, with no deformation flag (the deformation transport is gone)
 check('old Morph view: X → Y', mig({ rightMode: 'morph' }).view, V('xy'));
 check('no deform flag', ['morph', 'image'].map((m) => 'deform' in mig({ rightMode: m })), [false, false]);
-// solo: a wide panel needs none; the split view keeps its expanded pane
-check('color solo R: the portrait is a wide panel now', mig({ rightMode: 'color', solo: 'R' }).solo, null);
-check('3d solo L (the regions plane): both panes', mig({ rightMode: '3d', solo: 'L' }).solo, null);
-check('image solo R: unchanged', mig({ rightMode: 'image', solo: 'R' }).solo, 'R');
-check('image solo L: unchanged', mig({ rightMode: 'image', solo: 'L' }).solo, 'L');
-check('sphere image solo R: unchanged', mig({ rightMode: 'sphere', sphereMode: 'image', solo: 'R' }).solo, 'R');
+// solo: the classic view's expanded pane; the page has one pane, so a saved solo goes, whatever the view it came with
+check('color solo R: the solo goes', 'solo' in mig({ rightMode: 'color', solo: 'R' }), false);
+check('3d solo L: the solo goes', 'solo' in mig({ rightMode: '3d', solo: 'L' }), false);
+check('image solo R: the solo goes', 'solo' in mig({ rightMode: 'image', solo: 'R' }), false);
+check('image solo L: the solo goes', 'solo' in mig({ rightMode: 'image', solo: 'L' }), false);
+check('sphere image solo R (the old Y Sphere): the solo goes', 'solo' in mig({ rightMode: 'sphere', sphereMode: 'image', solo: 'R' }), false);
 check('no solo stays absent', 'solo' in mig({ rightMode: 'color' }), false);
 // U-b's pane views (v6) -> the top bar's views
 const L6 = (surf, phase = false, e = false) => ({ surf, phase, eq: e });
@@ -53,7 +53,7 @@ check('v6 Landscape, Phase on', mig({ view: { L: L6('land', true), R: sv() }, la
 check('v6 Landscape, plaster', mig({ view: { L: L6('land', false), R: sv() } }).view, V('land', { D: false }));
 check('revision-1 Y phase dropped', mig({ view: { L: L6('plane'), R: { surf: 'plane', phase: true } } }).view, V('xy'));
 check('a Y landscape is not a view', mig({ view: { L: L6('land', true), R: { surf: 'land' } } }).view, V('land'));
-check('v6 keeps its solo', mig({ view: { L: L6('plane'), R: sv() }, solo: 'R' }).solo, 'R');
+check('v6: a saved solo goes', 'solo' in mig({ view: { L: L6('plane'), R: sv() }, solo: 'R' }), false);
 // v7 (merged views)
 check('no view, no rightMode: the default', mig({}).view, Views.blank());
 check('a v7 view is kept', mig({ view: V('phase', { L: sv('sphere'), P: sv('sphere', true), D: false }) }).view, V('phase', { L: sv('sphere'), P: sv('sphere', true), D: false }));

@@ -403,9 +403,7 @@
     $('toggleLeft').setAttribute('aria-pressed', String(!S.hideLeft));
     $('toggleRight').setAttribute('aria-pressed', String(!S.hideRight));
     const panes = document.querySelector('.panes');
-    // X's pane alone, one wide panel (on a phone too)
     const mg = Views.merged(S.view);
-    panes.classList.add('solo-L');
     panes.classList.toggle('merged-L', mg === 'L');
     syncModeChips();
     if (mg !== layoutMg) { layoutMg = mg; if (paneL) onPaneResize(); requestRender('L', 'R', 'OL', 'OR'); }
@@ -1212,7 +1210,6 @@
       get hi() { return hi; },
       get hoverShape() { return hoverShape; }, set hoverShape(v) { hoverShape = v; },
       get paneL() { return paneL; },
-      get paneR() { return paneR; },
       get popEl() { return popEl; }, set popEl(v) { popEl = v; },
       get selected() { return selected; }, set selected(v) { selected = v; },
       get sideDraw() { return sideDraw; }, set sideDraw(v) { sideDraw = v; },

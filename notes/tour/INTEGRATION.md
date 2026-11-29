@@ -182,7 +182,7 @@ put while the step shows. The lit patch is the element's box cut by its scrollin
 
 | name | what | default |
 |---|---|---|
-| `paneL`, `paneR` | the X pane, the Y pane | `#paneL`, `#paneR` |
+| `paneL` | the X pane | `#paneL` |
 | `panes` | both panes, or the one wide panel (Phase, Landscape, the merged deformation plane) | `#panes` |
 | `tools`, `tool:disc` | the Draw section, the Disc tool | `#secDraw`, `.tool[data-tool="disc"]` |
 | `formula`, `shapes` | Region from a formula, the shape list | `#secFormula`, `#secShapes` |
