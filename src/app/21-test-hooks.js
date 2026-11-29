@@ -948,6 +948,38 @@
   // largest ratio of an edge with a finite neighbour, J, w: the rule and its floor the frame drew with}, or null with no
   // read-back
   window.__cmwLandSheetStretch = () => (GLR._cpDump ? Object.fromEntries(Object.entries(GLR._cpDump).map(([slot, D]) => [slot, landSheetStretch(D)])) : null);
+  // The carried All sheets' branch point patches (hole) as read back with GLR._lw.cpDump: how evenly each ring's places
+  // run. On each sheet, ring j's points (the corner (i, j) of each cell i) step from column to column; the ring's
+  // unevenness is its 90th percentile step over its median one (a step across a sheet's jump is one of a ring's few
+  // largest), the most of any sheet's. The GPU places a point at uPolar.xy + r (cos θ, sin θ) in float32 (CARRY_ZIN), so
+  // on a ring a few float32 spacings wide at the patch's point the points round onto the spacings' grid, out of their
+  // even steps round it. Per patch: {slot, at: its point, r0, N, off: [j, r, unevenness] of each ring over tol, worst:
+  // the most uneven ring's}; [] with no branch point patch read back; null with no read-back
+  window.__cmwLandBranchPlaces = (tol = 1.5) => {
+    const c = render3D.carried, D = GLR._cpDump;
+    if (!c || !D) return null;
+    return (c.polar || []).flatMap((p, k) => {
+      const dump = p.hole && D[k + 1];
+      if (!dump) return [];
+      const { d, texW, N, K, tileC } = dump, M = N - 1, T = 2 * M, off = [];
+      let worst = null;
+      for (let j = 0; j < M; j++) {
+        let un = 0;
+        for (let s = 0; s < K; s++) {
+          const at = (i) => { const o = 4 * ((Math.floor(s / tileC) * T + 2 * j) * texW + (s % tileC) * T + 2 * i); return d[o + 3] > 0.5 ? [d[o], d[o + 1]] : null; };
+          const steps = [];
+          for (let i = 0; i + 1 < M; i++) { const a = at(i), b = at(i + 1); if (a && b) steps.push(Math.hypot(b[0] - a[0], b[1] - a[1])); }
+          if (!steps.length) continue;
+          const o = [...steps].sort((x, y) => x - y), mid = o[o.length >> 1], top = o[Math.floor(0.9 * (o.length - 1))];
+          un = Math.max(un, mid > 0 ? top / mid : top > 0 ? Infinity : 0);
+        }
+        const row = [j, +(p[2] * Math.pow(p[3] / p[2], j / M)).toPrecision(3), +un.toPrecision(3)];
+        if (row[2] > tol) off.push(row);
+        if (!worst || row[2] > worst[2]) worst = row;
+      }
+      return [{ slot: k + 1, at: [p[0], p[1]], r0: p[2], N, off, worst }];
+    });
+  };
   function landSheetStretch(D) {
     const { d, texW, N, K, tileC, J, w } = D, M = N - 1, T = 2 * M;
     const at = (k, i, j, ci, cj) => { const o = 4 * (((Math.floor(k / tileC) * T) + 2 * j + cj) * texW + (k % tileC) * T + 2 * i + ci); return d[o + 3] > 0.5 ? [d[o], d[o + 1]] : null; };
