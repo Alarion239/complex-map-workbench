@@ -294,8 +294,10 @@
   // places change with the glide, and the scale with them); no edge passes and no refinement: those are the rest
   // frame's, when the glide arrives
   let landC = null;
-  // the height step over which a carried triangle is left out (LAND_CARRY_VS): 0.3 H for Re F and Im F (modes 2 to 7)
-  const carryStep = (mode, H) => (mode >= 2 ? 0.3 * H : 3e38);
+  // the height step over which a carried triangle is left out (LAND_CARRY_VS): 0.3 H for Re F and Im F (modes 2 to 7) when
+  // the carry c's height can cut (cutModeOf over its stages (s, hT] in the chain info of the program drawing it), where Re F
+  // and Im F step; none otherwise, as at rest: a height without a cut is continuous, and its steep walls are drawn
+  const carryStep = (mode, H, info, c) => (mode >= 2 && cutModeOf(info, { mode: 0, a: c.s, b: c.hT == null ? c.T : c.hT }) !== 0 ? 0.3 * H : 3e38);
   const carryReady = (map) => !!(program('landCarryTF', map) && program('landCarryNrm') && program('landCarry', map));
   // (polar [x, y, r0, r1]: a patch about a pole (CARRY_Z), into the textures of o, else the box's grid into o when
   // given (another sheet's copy, landCopies), else into landC); jump: the jump rule its normals' pass flags edges by
@@ -312,8 +314,7 @@
     use(P1, c.map);
     u1i(P1, 'uN', N);
     u4f(P1, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
-    polarUniforms(P1, polar, true);
-    u4f(P1, 'uDup', ...((polar && polar.dup) || [0, 0, 0, 0])); u1i(P1, 'uGap', gapOf(polar, N));
+    polarUniforms(P1, polar, true); wallUniforms(P1, polar, N); u4f(P1, 'uDup', ...((polar && polar.dup) || [0, 0, 0, 0])); u1i(P1, 'uGap', gapOf(polar, N));
     heightUniforms(P1, mode, mu, H);
     const h1 = c.hT == null ? c.T : c.hT;
     u1i(P1, 'uGs', c.s); u1i(P1, 'uGt', h1);
@@ -322,8 +323,7 @@
     u1i(P2, 'uN', N);
     u4f(P2, 'uBox', b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
     u2f(P2, 'uAspect', aspect[0], aspect[1]);
-    u1f(P2, 'uStep', carryStep(mode, H)); u1f(P2, 'uLim', c.lim); u1f(P2, 'uPatch', polar ? 1 : 0);
-    u1i(P2, 'uGap', gapOf(polar, N));
+    u1f(P2, 'uStep', carryStep(mode, H, P1.ch.info, c)); u1f(P2, 'uLim', c.lim); u1f(P2, 'uPatch', polar ? 1 : 0); u1i(P2, 'uGap', gapOf(polar, N));
     u1f(P2, 'uJump', jump.J); u1f(P2, 'uJumpW', jump.w);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, out.tex1);
     gl.activeTexture(gl.TEXTURE15);
@@ -403,11 +403,6 @@
   // only where the others leave a hole) and its far patches (st.carry.far, the slot after them): their textures, kept
   // between frames
   const CARRY_POLES = 12, CARRY_POLE_N = 96, CARRY_FAR_N = [128, 96], landPP = [];
-  // the gap column of an outer far ring of n x n vertices with its copies' strip (polar.dup, svLandFarDup): the cells
-  // between it and the next span the strip (CARRY_ZIN's uGap, svDupTheta)
-  const dupGap = (n) => Math.floor((n - 1) / 2);
-  // uGap for a patch polar of N points a side: its gap column, or -1 with no copies' strip
-  const gapOf = (polar, N) => (polar && polar.dup ? dupGap(N) : -1);
   // (the carried grids' jump rule for this frame, LAND_CARRY_NRM_VS: J, CARRY_JUMP_J or 0 for none, and w, CARRY_JUMP_PX at the
   // fitted scale in plane units; set by drawLandscape before its height passes)
   let carryJump = { J: CARRY_JUMP_J, w: Infinity };
@@ -1587,7 +1582,7 @@
           common(Pc);
           landLight(Pc);
           u3(Pc, 'uCut', C.cut);
-          u1f(Pc, 'uLim', st.carry.lim); u1f(Pc, 'uStep', carryStep(mode, H)); u1i(Pc, 'uGs', st.carry.s); u1i(Pc, 'uGt', st.carry.T);
+          u1f(Pc, 'uLim', st.carry.lim); u1f(Pc, 'uStep', carryStep(mode, H, Pc.ch.info, st.carry)); u1i(Pc, 'uGs', st.carry.s); u1i(Pc, 'uGt', st.carry.T);
           // (where the places fold, the sheet key orders the points on one spot: LAND_FS's carry; 10 % of the distance)
           keyUniforms(Pc, st.carry.key || null); u1f(Pc, 'uKeyEps', 1e-1);
           // (keyUniforms set the 2D carried colour's layer (off, its unit): the relief's layer is the pass's)
@@ -1658,7 +1653,7 @@
         // (the patches about the glide map's poles (CARRY_Z): the far plane the box's cells are torn over; a little behind
         // the box's cells, so a patch shows only where they leave a hole)
         const drawPatch = (p) => {
-          polarUniforms(Pc, p.polar, true); u1i(Pc, 'uN', p.N); u4f(Pc, 'uDup', ...(p.polar.dup || [0, 0, 0, 0])); u1i(Pc, 'uGap', gapOf(p.polar, p.N));
+          polarUniforms(Pc, p.polar, true); wallUniforms(Pc, p.polar, p.N); u1i(Pc, 'uN', p.N); u4f(Pc, 'uDup', ...(p.polar.dup || [0, 0, 0, 0])); u1i(Pc, 'uGap', gapOf(p.polar, p.N));
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, p.o.tex1);
           gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, p.o.tex2);
           refOn(p.o, p.N);
@@ -1685,7 +1680,7 @@
         }
         info.copyAlpha = copies.length ? Math.min(...copies.map((cp) => (cp.alpha == null ? 1 : cp.alpha))) : null;
         info.refine = null;
-        info.carried = true; info.patches = pp.length; info.patchN = CARRY_POLE_N; info.far = farPatches.map((p) => Object.assign([...p.polar, p.N], { dup: p.polar.dup || null })); info.step = carryStep(mode, H); info.jump = Object.assign({}, carryJump);
+        info.carried = true; info.patches = pp.length; info.patchN = CARRY_POLE_N; info.far = farPatches.map((p) => Object.assign([...p.polar, p.N], { dup: p.polar.dup || null, walls: p.polar.walls || null })); info.step = carryStep(mode, H, Pc.ch.info, st.carry); info.jump = Object.assign({}, carryJump);
       }
       if (Lp) {
         use(Lp, st.map);

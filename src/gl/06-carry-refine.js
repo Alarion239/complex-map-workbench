@@ -48,18 +48,18 @@
     o.rfOn = !!(o.rf && o.rf.groups.length && held != null && o.rfStill === held);
     if (!P) { if (run) rfLater(); return 0; }
     const M = N - 1, Mq = (M + 3) >> 2, sb = c.src || st.box, b = st.box;
-    const pk = polar ? [...polar, polar.dup ? polar.dup.join(',') : '', polar.seam ? [...polar.seam, polar.seam.end].join(',') : ''].join(',') : (c.polar || []).filter((p) => p.seam).map((p) => p.join(',')).join(';');
+    const pk = polar ? [...polar, polar.dup ? polar.dup.join(',') : '', polar.walls ? [...polar.walls.d, polar.walls.e, polar.walls.b].join(',') : '', polar.seam ? [...polar.seam, polar.seam.end].join(',') : ''].join(',') : (c.polar || []).filter((p) => p.seam).map((p) => p.join(',')).join(';');
     const key = [P.ch.key, P.ch.hash, mapKeyOf(mapIn(P, c.map)), sb.x0, sb.x1, sb.y0, sb.y1, b.x0, b.x1, b.y0, b.y1, aspect[0], aspect[1], pk, N, mode, H, mu, landHComp, c.s, c.T, c.hT, c.lim, rf.pxW, rf.minPx].join('|');
     if (o.rkey === key && o.rf) { o.rfCur = true; o.rfOn = o.rf.groups.length > 0; return 0; }
     const setUp = (pass) => {
       use(P, c.map);
       u1i(P, 'uN', N);
       u4f(P, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
-      polarUniforms(P, polar, true);
+      polarUniforms(P, polar, true); wallUniforms(P, polar, N);
       heightUniforms(P, mode, mu, H);
       u1i(P, 'uGs', c.s); u1i(P, 'uGt', c.hT == null ? c.T : c.hT);
       u4f(P, 'uBox', b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); u2f(P, 'uAspect', aspect[0], aspect[1]);
-      u1f(P, 'uLim', c.lim); u1f(P, 'uStep', carryStep(mode, H));
+      u1f(P, 'uLim', c.lim); u1f(P, 'uStep', carryStep(mode, H, P.ch.info, c));
       discUniforms(P, c.polar); u4f(P, 'uDup', ...((polar && polar.dup) || [0, 0, 0, 0])); u1i(P, 'uGap', gapOf(polar, N));
       u1i(P, 'uM', M); u1i(P, 'uCuts', 0); u1f(P, 'uPxW', rf.pxW); u1f(P, 'uMinPx', rf.minPx); u1i(P, 'uLat', 1); u1i(P, 'uPass', pass);
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, o.tex1);
