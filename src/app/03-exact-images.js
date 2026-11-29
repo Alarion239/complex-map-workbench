@@ -896,14 +896,14 @@
     if (!quiet) hatchNotes.delete(pane);
     // (a Cauchy plot that cannot be built says what to do: the plane has no other picture to show)
     const error = st && st.error && pane === paneL && lColor() && S.dc === 'cauchy' ? `${st.error} ${$t('Choose another colour style.')}` : st && st.error;
-    if (!quiet && error) { paneNote(pane, error); setLed(pane === paneL ? 'L' : 'R', 'err', error); }
+    if (!quiet && error) { paneNote(pane, error); if (pane === paneL) setLed('err', error); }
     // (a finite sum with more terms than the GPU takes, GLChain.FINITE_CAP, leaves the plot with no value: the pane, its
     // LED and the plane's description say why; the description where the LED is hidden too, on a phone)
     const note = st && !st.error ? (st.over ? overNote(st.over) : sumNote(pane) || hatched) : '';
-    if (!quiet && note) { paneNote(pane, note); setLed(pane === paneL ? 'L' : 'R', 'err', note); paneSay(pane, 'note', note); }
-    // (the screen's panes only: an export's off-screen pane is drawn once and dropped)
-    if (pane !== paneL && pane !== paneR) return;
-    const now = performance.now(), role = pane === paneL ? 'L' : 'R';
+    if (!quiet && note) { paneNote(pane, note); if (pane === paneL) setLed('err', note); paneSay(pane, 'note', note); }
+    // (the screen's pane only: an export's off-screen pane is drawn once and dropped)
+    if (pane !== paneL) return;
+    const now = performance.now(), role = 'L';
     // (a REPT draw still drawing its tiles in any of the pane's GL frames: pending too)
     const rp = GLR.reptPendingTake ? GLR.reptPendingTake() : null, rept = !!rp;
     const was = paneGl[role], reptProg = rp && rp.prog ? rp.prog : null;
@@ -918,7 +918,7 @@
     if (quiet) return;
     // (where the pane's LED is not laid out, a phone's head: the cue's words as the pane's corner note, CUE_DELAY_MS after
     // it starts, so a sighted user sees the picture is still drawing; a frame is asked for then)
-    const led = rept ? $(role === 'L' ? 'leftLed' : 'rightLed') : null, cornerCue = !!led && !led.offsetWidth;
+    const led = rept ? $('leftLed') : null, cornerCue = !!led && !led.offsetWidth;
     if (cornerCue && reptT === now) setTimeout(() => requestRender(role), CUE_DELAY_MS + 20);
     if (st && st.pending) warmKick();   // (the start-up bar counts the same programs)
     // (the corner holds one note: the cue gives way to the "Compiling…" note on the frames that draw it, and only those;
