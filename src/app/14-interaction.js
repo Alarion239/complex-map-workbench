@@ -1086,10 +1086,9 @@
         const dyaw = -(x - drag.lx) * 0.35 * DEG, dpitch = (y - drag.ly) * 0.35 * DEG;
         c.yaw += dyaw;
         c.pitch = Math.max(pitchMin(c), Math.min(88 * DEG, c.pitch + dpitch));
-        // (the release speed is the last move's turn per 1/60 s: the turn of a move, scaled from the time it took to a step, so a finger's speed
-        // gives the same spin at 30, 60 and 120 moves a second; a time outside SPIN_MOVE_MS, or none, is clamped, and a move with no time of its own is one step)
-        const dtMove = drag.lt != null && e.timeStamp > drag.lt ? Math.max(SPIN_MOVE_MS[0], Math.min(SPIN_MOVE_MS[1], e.timeStamp - drag.lt)) : SPIN_STEP_MS;
-        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { c.vyaw = dyaw * 0.6 * (SPIN_STEP_MS / dtMove); c.vpitch = dpitch * 0.6 * (SPIN_STEP_MS / dtMove); }
+        // (the release speed is the last move's turn per 1/60 s: spinMoveScale)
+        const k = spinMoveScale(drag.lt != null ? e.timeStamp - drag.lt : 0);
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { c.vyaw = dyaw * 0.6 * k; c.vpitch = dpitch * 0.6 * k; }
         drag.lx = x; drag.ly = y; drag.lt = e.timeStamp;
         requestRender(drag.side === 'L' ? 'L' : 'R');
         return;

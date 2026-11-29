@@ -5,10 +5,10 @@
 // left one), a left drag across the pane let go as it moves, with real pointer events (whose times are set, so the finger's speed is):
 //  - at the page's own frame rate the camera turns on after the release and stands still within SPIN_MAX_S s (and a few frames);
 //  - with each frame made SLOW_MS ms longer (a busy-wait in a frame callback: a phone's or lavapipe's frames) it stands still within
-//    the same time, not the 50 frames' time the decay took when a frame was a step (17 s and 29 s on lavapipe, with the frames drawing the Landscape);
+//    the same time, not the 50 frames' time a decay of one step a frame takes (17 s and 29 s on lavapipe, with the frames drawing the Landscape);
 //  - at both rates it turns by the same angle, within TURN_SHARE: a slow machine's camera does not stop short or go further;
-//  - a finger of the same speed, its moves 8, 17 and 33 ms apart (120, 60 and 30 a second), lets the camera go with the same spin: the same
-//    angle after the release, within TURN_SHARE (the speed followed the moves' rate: half, one and two times).
+//  - a finger of the same speed, its moves 8, 17, 33, 100 and 200 ms apart (120, 60, 30, 10 and 5 a second), lets the camera go with the same
+//    spin: the same angle after the release, within TURN_SHARE (without the scale of a move's turn from its time, the speed would follow the moves' rate: 0.5, 1, 2, 6 and 12 times).
 // A slow machine's frames outlast any fixed rest: the camera has stood still when its yaw has not changed for REST_MS or three times the
 // longest gap between its changes.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the catch-all shard (ci/browser_shards.js). Prints {pass, fails, info}.
@@ -22,7 +22,7 @@ const MIN_TURN = 0.05;        // rad: the flick turns the camera at least this m
 const DRAG_PX = 48, REST_MS = 1500;   // the drag across the pane; the camera has stood still when its yaw has not changed for REST_MS or three times the longest gap
 const STEP_MS = 1000 / 60;            // ms: the moves' spacing of the page's own rate, and the unit of a finger's speed
 const PX_PER_STEP = 6;                // css px: the finger's speed, in each 1/60 s
-const DT_MS = [8.33, 16.67, 33.33];   // ms: the moves' spacings of the three fingers
+const DT_MS = [8.33, 16.67, 33.33, 100, 200];   // ms: the moves' spacings of the fingers (120, 60, 30, 10 and 5 a second: a slow phone's)
 const mouse = (type, x, y, o = {}) => send('Input.dispatchMouseEvent', Object.assign({ type, x, y, button: 'none', pointerType: 'mouse' }, o));
 const frames = () => ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
 const yaw = async () => (await ev(`__cmwCam('L')`)).yaw;
@@ -33,10 +33,10 @@ const busy = (ms) => ev(`(() => { window.__busyMs = ${ms}; if (!window.__busyLoo
 const pane = () => ev(`(() => { const o = document.getElementById('overlayL').getBoundingClientRect(); return [o.left, o.top, o.width, o.height]; })()`);
 // a left drag across the pane let go while it moves, its moves dt ms apart in event time (CDP's timestamp), the finger PX_PER_STEP px each 1/60 s;
 // then the camera's yaw read until it has not changed for REST_MS or three times the longest gap between its changes: the turn after the release,
-// the time of the last change, the longest gap, and the moves' spacings as the page read them (event.timeStamp)
+// the time of the last change, the longest gap, and the moves' spacings as the page read them (event.timeStamp, the press first)
 const flick = async (dt = STEP_MS) => {
-  const [x0, y0, w, h] = await pane(), cx = x0 + w / 2, cy = y0 + h / 2, steps = Math.round(DRAG_PX / (PX_PER_STEP * dt / STEP_MS)), dx = DRAG_PX / steps;
-  await ev(`(() => { window.__mv = []; window.__mvL = (e) => { if (e.buttons) window.__mv.push(e.timeStamp); }; window.addEventListener('pointermove', window.__mvL, true); return 1; })()`);
+  const [x0, y0, w, h] = await pane(), cx = x0 + w / 2, cy = y0 + h / 2, dx = PX_PER_STEP * dt / STEP_MS, steps = Math.max(1, Math.round(DRAG_PX / dx));
+  await ev(`(() => { window.__mv = []; window.__mvL = (e) => { if (e.buttons) window.__mv.push(e.timeStamp); }; for (const t of ['pointerdown', 'pointermove']) window.addEventListener(t, window.__mvL, true); return 1; })()`);
   let t = Date.now() / 1000;
   const at = (k) => ({ timestamp: t + (k * dt) / 1000 });
   await mouse('mouseMoved', cx, cy);
@@ -44,9 +44,9 @@ const flick = async (dt = STEP_MS) => {
   for (let i = 1; i <= steps; i++) await mouse('mouseMoved', cx + dx * i, cy, Object.assign({ button: 'left', buttons: 1 }, at(i)));
   await frames();
   const held = await yaw(), mv = await evJson('JSON.stringify(window.__mv)');
-  await ev(`window.removeEventListener('pointermove', window.__mvL, true), 1`);
+  await ev(`(() => { for (const t of ['pointerdown', 'pointermove']) window.removeEventListener(t, window.__mvL, true); return 1; })()`);
   const t0 = Date.now();
-  await mouse('mouseReleased', cx + DRAG_PX, cy, Object.assign({ button: 'left', buttons: 0, clickCount: 1 }, at(steps + 1)));
+  await mouse('mouseReleased', cx + dx * steps, cy, Object.assign({ button: 'left', buttons: 0, clickCount: 1 }, at(steps + 1)));
   let last = held, lastT = 0, gap = 0, begun = false;
   for (;;) {
     const y = await yaw(), now = Date.now() - t0;
@@ -84,6 +84,6 @@ ok(`the moves' spacing reaches the page as set (event.timeStamp): ${DT_MS.join('
 ok(`at the page's own rate the camera stands still within ${SPIN_MAX_S} s of the release (and four of its longest gaps between turns)`, fast.stillMs <= 1000 * SPIN_MAX_S + 4 * fast.gap, info.fast);
 ok(`with each frame ${SLOW_MS} ms longer it stands still within ${SPIN_MAX_S} s of the release (and four gaps)`, slow.stillMs <= 1000 * SPIN_MAX_S + 4 * slow.gap, info.slow);
 ok(`at the slow rate it turns by the page's own angle, within ${TURN_SHARE * 100} %`, Math.abs(slow.turn - fast.turn) <= TURN_SHARE * Math.abs(fast.turn), { fast: fast.turn, slow: slow.turn });
-const ref = fingers[1].turn;
+const ref = fingers[1].turn;   // (the 60 a second one)
 ok(`a finger of the same speed, its moves ${DT_MS.join(', ')} ms apart, lets the camera go with the same spin (the same angle after the release, within ${TURN_SHARE * 100} %)`, Math.abs(ref) > MIN_TURN && fingers.every((f) => Math.abs(f.turn - ref) <= TURN_SHARE * Math.abs(ref)), fingers.map((f) => [f.dt, f.turn]));
 return { pass: fails.length === 0, fails, info };
