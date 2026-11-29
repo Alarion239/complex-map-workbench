@@ -899,7 +899,7 @@ vec4 cpAt(int combo, ivec2 c, ivec2 cor) {
   return texelFetch(uCP, c + cor, 0);
 }
 ` + CARRY_Z + CARRY_ALONE + glsl`
-out vec2 vZ; out vec2 vW; out vec3 vPos; out vec3 vNor; out float vAO; out vec3 vBary;
+out vec2 vZ; out vec2 vW; out vec3 vPos; out vec3 vNor; out float vAO; out vec3 vBary; out float vDrawn;
 flat out vec3 vEdge; flat out vec3 vBoxE; flat out vec2 vZc; flat out int vCombo;
 vec3 nrmOf(vec4 t) { return vec3(t.zw, sqrt(max(1.0 - dot(t.zw, t.zw), 0.0))); }
 // one vertex: q (grid x, grid y in 16ths of a cell, height), its normal, F (vW), the box rims
@@ -946,7 +946,7 @@ void emitV(vec3 q, vec3 nrm, vec2 w, vec3 boxE, int k, ivec2 c, ivec2 s0, int L,
     vec3 nc = cross(tx, ty);
     if (length(nc) > 1e-20) { nc = normalize(nc); vNor = nc.z < 0.0 ? -nc : nc; }
   }
-  vAO = 1.0;
+  vAO = 1.0; vDrawn = uCarry == 1 ? drawnD(vZ) : -1.0;
   vBary = k == 0 ? vec3(1.0, 0.0, 0.0) : (k == 1 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
   gl_Position = uMVP * vec4(vPos, 1.0);
   gl_Position.z += uZBias * float(combo) * gl_Position.w;
@@ -1108,14 +1108,14 @@ float frontA() { return uFront > 0 && texelFetch(uBehind, ivec3(ivec2(gl_FragCoo
   // keys of folded places differ by little (D grows with the log of the distance), so the share must exceed what the depth
   // buffer resolves between near-equal heights at a grazing angle, or those places tie and speck. carry 'stand': the carried
   // stand-in's (LAND_CARRY_VS stand): the carried surface's clip and rim with the colour from vW, as plain. A far ring's
-  // second pass (uAlone 1, drawFarRings) discards the fragments whose point of plane s vZ the box or a pole patch draws
-  // (CARRY_DRAWN), with carry true and with the carried sheets (uCarry 1)
+  // second pass (uAlone 1, drawFarRings) discards the fragments whose point of plane s the box or a pole patch draws
+  // (vDrawn over 0, CARRY_DRAWN's drawnD), with carry true and with the carried sheets (uCarry 1)
   const LAND_FS = (sheet, plain, lite, carry = /** @type {boolean | 'stand'} */ (false)) => glsl`
 in vec2 vZ; in vec2 vW; in vec3 vPos; in vec3 vNor; in float vAO; in vec3 vBary;
 flat in vec3 vEdge; flat in vec3 vBoxE;
-uniform vec3 uCut; uniform vec4 uBox;${lite ? '' : ' uniform int uVW;'}${carry === true ? ` uniform float uKeyEps; uniform float uFade;\n${PRE_KEY_DECL}` : `\n${PEEL_DECL}`}${LAND_PEEL_DECL}${sheet ? ' uniform int uCarry; uniform vec2 uClipA; uniform int uCarryCol; uniform vec4 uSrc;' + CARRY_DRAWN : ''}
+uniform vec3 uCut; uniform vec4 uBox;${lite ? '' : ' uniform int uVW;'}${carry === true ? ` uniform float uKeyEps; uniform float uFade;\n${PRE_KEY_DECL}` : `\n${PEEL_DECL}`}${LAND_PEEL_DECL}${sheet ? ' uniform int uCarry; uniform vec2 uClipA; uniform int uCarryCol;' : ''}${carry === true || sheet ? ' in float vDrawn;' : ''}
 out vec4 o;
-${carry === true ? 'uniform int uGs; uniform int uGt; uniform vec2 uClipA; uniform vec4 uSrc;' + CARRY_DRAWN + 'vec2 landW(vec2 z) { return chainRange(z, uGs, uGt); }' : plain ? `${carry ? 'uniform vec2 uClipA;\n' : ''}vec2 landW(vec2 z) { return vW; }` : sheet ? glsl`flat in vec2 vZc; flat in int vCombo; uniform float uCue; uniform int uCueK;${SHEET_MAP}
+${carry === true ? 'uniform int uGs; uniform int uGt; uniform vec2 uClipA; uniform vec4 uSrc;\nvec2 landW(vec2 z) { return chainRange(z, uGs, uGt); }' : plain ? `${carry ? 'uniform vec2 uClipA;\n' : ''}vec2 landW(vec2 z) { return vW; }` : sheet ? glsl`flat in vec2 vZc; flat in int vCombo; uniform float uCue; uniform int uCueK;${SHEET_MAP}
 vec2 landW(vec2 z) { return mapSheet(vZc, z, vCombo); }
 // the per-sheet cue: the albedo's OKLab lightness times 1 + s, its hue and chroma kept
 vec3 cueTint(vec3 c, float s) {
@@ -1169,7 +1169,7 @@ vec2 facetW(vec2 w) {
   return w * exp(clamp(lr, -85.0, 85.0) - log(r));
 }`}
 void main() {
-${carry === true ? '  float fdep = uKeyOn > 0 ? min(gl_FragCoord.z + (1.0 - gl_FragCoord.z) * uKeyEps * preKeyDepth(vZ, true), 1.0) : gl_FragCoord.z;\n' : '  float fdep = gl_FragCoord.z;\n'}${LAND_PEEL}${carry ? `  if (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y${carry === true ? ' || (uAlone == 1 && drawnBy(vZ))' : ''}) discard;\n` : sheet ? '  if (uCarry == 1 && (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y || (uAlone == 1 && drawnBy(vZ)))) discard;\n' : ''}  // colour from F at the interpolated z: contours stay crisp. (Sub-cells under about a pixel: F at their corners,
+${carry === true ? '  float fdep = uKeyOn > 0 ? min(gl_FragCoord.z + (1.0 - gl_FragCoord.z) * uKeyEps * preKeyDepth(vZ, true), 1.0) : gl_FragCoord.z;\n' : '  float fdep = gl_FragCoord.z;\n'}${LAND_PEEL}${carry ? `  if (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y${carry === true ? ' || vDrawn > 0.0' : ''}) discard;\n` : sheet ? '  if (uCarry == 1 && (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y || vDrawn > 0.0)) discard;\n' : ''}  // colour from F at the interpolated z: contours stay crisp. (Sub-cells under about a pixel: F at their corners,
   // interpolated, which at that size is the same picture without the chain in every fragment of every tiny triangle)
 ${lite ? `  vec2 w0 = landW(vZ), w = w0;
   const float la = 1.0;` : `  vec2 w0 = uVW == 1${sheet ? ' && uCarryCol == 0' : ''} ? vW : landW(vZ), w = ${sheet ? 'uCarryCol == 1 ? w0 : ' : ''}facetW(w0);
