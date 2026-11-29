@@ -73,7 +73,7 @@ ok(/\.prm-list \{ flex: 0 1 auto;/.test(PRM), 'user-5: + Number sits under the l
 ok(/S\.shapes\.filter\(\(s\) => kindType\(s\) === 'area'\)\.map/.test(fnBody(APP, 'patternCell')) && /if \(\(s\.def \|\| s\.fixed\) && t !== 'area'\) continue;/.test(fnBody(APP, 'stageSamples')), 'user-3: a construction curve refits neither the cell nor the plane\'s fit');
 ok(/probeTeachUntil > now/.test(APP) && /sessionStorage\.getItem\('cmw-probe-taught'\)/.test(APP) && /\.chip\.readout:has\(> \.rteach\) \{ height: auto; white-space: normal;/.test(PAGE), 'regress-4, user-4: the hold-and-slide line once a session for 8 s, whole');
 ok(/new ResizeObserver\(\(\) => \{ if \(!q && th\.firstElementChild\)/.test(APP), 'regress-2: a toast is placed again when the layout under it changes');
-ok(/host\.setAttribute\('data-placed', 'plot'\)/.test(fnBody(APP, 'placeToasts')) && /#toastHost\[data-placed="plot"\] \.toast \{/.test(DESK), 'a desktop message sits over the plot, above the thread');
+ok(/host\.setAttribute\('data-placed', 'plot'\)/.test(fnBody(APP, 'placeToastsNow')) && /#toastHost\[data-placed="plot"\] \.toast \{/.test(DESK), 'a desktop message sits over the plot, above the thread');
 ok(/run: \(\) => go\(\) \}\], drop: 'title'/.test(APP) && /Tour\.laneHide\('example'\);\s*\}/.test(fnBody(APP, 'sndPlayEnded')), 'regress-5: the Try line stays while the melody plays');
 // (standards-ok: the probe's one F(z) shared by two readouts has one readout to serve: X's evaluates it once in its own line)
 // (standards-ok: the page has no Y pane; targetNote writes no pane-head note, so it has no note's key to return on)

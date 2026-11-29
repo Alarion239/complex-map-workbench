@@ -13,7 +13,9 @@
 //   padding (a label that wraps uses the room above the page, it does not push the page down), and the label ends 8 px above the page at least;
 // - in Russian, the size stays with its word and its unit, and the label's next « · » with them: «текст 10 пт ·» in the label and «в тексте
 //   10 пт» in the facts line under the page are joined by no-break spaces (U+00A0), and the label's «текст 10 пт ·» stands on one line of its
-//   balanced wrap (a line does not start with the dot).
+//   balanced wrap (a line does not start with the dot); and in the facts line every « · » has a no-break space before it, so no line of it
+//   starts with the dot (a dot whose box is on another line than the character before it). The no-break space is what that rests on: at
+//   these legs no line of the facts line happens to wrap at a dot, so the line row guards the effect where a wrap would fall there.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -74,6 +76,8 @@ for (const [W, H, touch] of LEGS) for (const lang of LANGS) {
   for (const lab of LABELS) {
     const ltag = `${tag} ${lab[0]}${lab[1] ? ' ' + lab[1] + ' col' : ''} size ${lab[2]}`;
     ok(`${ltag}: the label's size can be chosen`, await show(lab), null);
+    // (the facts line the rows read is filled once the figure is typeset, after the label: wait for it where its rows run)
+    if (PHRASES[lang]) await settled({ max: 12000, until: "!!(document.querySelector('.modal.xf .xf-facts') || {}).textContent" });
     const r = await ev(`(() => {
       const box = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom }; };
       const m = document.querySelector('.modal.xf'), hint = m.querySelector('.xf-hint'), paper = m.querySelector('.xf-paper');
@@ -82,7 +86,23 @@ for (const [W, H, touch] of LEGS) for (const lang of LANGS) {
       return { shown, text: hint.textContent, hint: box(hint), btns: [...m.querySelectorAll('.xf-bar .xf-ico')].map(box), paper: box(paper),
         cut: hint.scrollWidth > hint.clientWidth + 1 || hint.scrollHeight > hint.clientHeight + 1, sw: hint.scrollWidth, cw: hint.clientWidth,
         lines: Math.round(hint.getBoundingClientRect().height / lh), stage: m.querySelector('.xf-stage').clientWidth,
-        facts: (m.querySelector('.xf-facts') || {}).textContent || '', phraseLines: (() => {
+        facts: (m.querySelector('.xf-facts') || {}).textContent || '', factsDotLeads: (() => {
+          // (the facts line's dots that open a line of it: a « · » whose box's top is not the top of the last visible character
+          // before it)
+          const f = m.querySelector('.xf-facts'), leads = [];
+          if (!f) return null;
+          const w = document.createTreeWalker(f, NodeFilter.SHOW_TEXT);
+          let prevTop = null;
+          for (let n; (n = w.nextNode());) for (let i = 0; i < n.data.length; i++) {
+            if (!n.data[i].trim()) continue;
+            const rg = document.createRange(); rg.setStart(n, i); rg.setEnd(n, i + 1);
+            const b = rg.getClientRects()[0]; if (!b) continue;
+            const top = Math.round(b.top);
+            if (n.data[i] === '·' && prevTop !== null && top !== prevTop) leads.push(top);
+            prevTop = top;
+          }
+          return leads.length;
+        })(), phraseLines: (() => {
           // (the number of lines the label's phrase lies on: the distinct tops of its characters' boxes)
           const re = ${PHRASES[lang] ? PHRASES[lang].label : '/$^/'}, mt = re.exec(hint.textContent);
           if (!mt) return null;
@@ -107,6 +127,9 @@ for (const [W, H, touch] of LEGS) for (const lang of LANGS) {
       ok(`${ltag}: the label's «${lm ? lm[0] : '?'}» is joined by no-break spaces`, !!lm && !/ /.test(lm[0]), r.text);
       ok(`${ltag}: the facts line's «${fm ? fm[0] : '?'}» is joined by no-break spaces`, !!fm && !/ /.test(fm[0]), r.facts);
       ok(`${ltag}: the label's «${lm ? lm[0] : '?'}» stands on one line`, r.phraseLines === 1, { text: r.text, lines: r.phraseLines });
+      ok(`${ltag}: the facts line has its « · » separators (control)`, /·/.test(r.facts), r.facts);
+      ok(`${ltag}: in the facts line every « · » has a no-break space before it`, /·/.test(r.facts) && !/ ·/.test(r.facts), r.facts);
+      ok(`${ltag}: no line of the facts line starts with « · »`, r.factsDotLeads === 0, { facts: r.facts, leads: r.factsDotLeads });
     }
     if (r.stage >= BESIDE_MIN_STAGE) {
       ok(`${ltag}: beside the buttons the label takes at most ${MAX_LINES_BESIDE} lines`, r.lines <= MAX_LINES_BESIDE, r.lines);
