@@ -1,6 +1,6 @@
   // The Landscape carry's grids: the keep rule its draw and its refinement share, the refinement's levels and vertex
-  // records, and the refined draw. Each is a function, so the carry's programs in 03-glsl-3d.js read it where they
-  // are built (LAND_CARRY_TF_VS, LAND_CARRY_VS) whichever part comes first
+  // records, and the refined draw. Each is a function, so the carry's programs in 03-glsl-carry.js read it where
+  // they are built (LAND_CARRY_TF_VS, LAND_CARRY_VS) whichever part comes first
   // Which triangles of a carried grid the draw keeps (LAND_CARRY_VS), and the refinement's levels pass reads the same rule
   // (carryRf): triangle hf of cell c (0: c, c + (1, 0), c + (1, 1); 1: c, c + (1, 1), c + (0, 1)) is kept when its
   // corners in uT1 (LAND_CARRY_TF_VS) are finite, its edges at most uLim on the plane, its heights within uStep (a cut of
