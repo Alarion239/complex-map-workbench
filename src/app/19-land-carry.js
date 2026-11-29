@@ -25,7 +25,7 @@
   // LAND_WALL_GAP of the shortest arc between two walls, whose columns are then few and short, and whose layout a cell
   // as wide as the arc would leave out (never under LAND_WALL_E). The same layout object each time for a width (svLandWallsWide), so the ring's
   // places are made again only with the walls
-  const LAND_WALL_E_COPIES = 1e-2, LAND_WALL_GAP = 0.3, svLandWallsWide = new WeakMap();
+  const LAND_WALL_E_COPIES = 1e-2, LAND_WALL_GAP = 0.15, svLandWallsWide = new WeakMap();
   let svLandWallE = LAND_WALL_E_COPIES;   // (a test hook's width in its place: __cmwSteps({ wallE }))
   const LAND_WALL_BOX = [[0.5, 0.5], [0.2, 0.3], [0.8, 0.7], [0.35, 0.85], [0.7, 0.15], [0.15, 0.8], [0.85, 0.2], [0.5, 0.1], [0.5, 0.9]];
   function svLandFarWalls(carry, ring, copies = false) {
