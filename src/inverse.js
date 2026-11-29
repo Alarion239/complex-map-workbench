@@ -1949,11 +1949,12 @@ const Inverse = (() => {
   // =====================================================================================================
 
   // Inverse.homOps(b, t, opts): the ops of step b's homotopy H_t (b: a Funcs.build() result; opts: its chain's stepOps
-  // options, Inverse.chainOpts, for the ops of a step or sub-step as at rest), in forward order, so the inverse walk can
-  // end on a glide's plane: Möbius paths (one MOB / AFF), power paths (ROOTPOW between AFFs), and the zoom paths
+  // options, Inverse.chainOpts, for the ops of a step or sub-step as at rest, and end), in forward order, so the inverse
+  // walk can end on a glide's plane: Möbius paths (one MOB / AFF), power paths (ROOTPOW between AFFs), and the zoom paths
   // H_t = A_t o f o B_t (f's own ops between two AFFs: exp, the simple trig zooms, a rational map's zoom, the generic
   // zoom for t >= t0), and a recognised chain's sub-steps in turn; any other homotopy by Newton (newtOps).
-  // {ok, ops} | {ok: false, reason}
+  // {ok, ops} | {ok: false, reason}. At t >= 1 the step's own ops; with opts.end, at t = 1 the ops of the homotopy's own
+  // form there, the same ops as at t < 1 (the logarithm's, whose u = 1 - t divides, is its own)
   // a polynomial step of degree 2 to NEWT_POLY_MAX, its degree known exactly: its roots are all of Newton's members
   const isNewtPoly = (P) => !!P.polynomial && !!P.degExact && P.deg >= 2 && P.deg <= NEWT_POLY_MAX;
   // Inverse.polyHom(b): whether built step b is a polynomial step as isNewtPoly takes it, not a recognised chain (whose
@@ -1964,7 +1965,7 @@ const Inverse = (() => {
   function homOps(b, t, opts = {}) {
     if (!b || b.error || !b.def) return { ok: false, reason: 'no step' };
     if (!(t > 0)) return { ok: true, ops: [] };
-    if (t >= 1) {
+    if (t >= 1 && !opts.end) {
       // (a polynomial step with no exact ops is inverted at t = 1 by its roots, as at t < 1: the plane at rest and the glide's frames are one picture)
       const r = stepOps(b, opts), P = b.props;
       return r.ok || !(P && P.analytic && isNewtPoly(P)) ? r : newtOps(b, 1, r.reason);
@@ -1981,7 +1982,7 @@ const Inverse = (() => {
       const sub = b.rec.built, n = sub.length, x = t * n, j = Math.min(n - 1, Math.floor(x)), ops = [];
       const len = b.repeat ? b.repeat.block.length : 0, own = (i) => (!len ? i : i === 0 ? len - 1 : (i - 1) % len);
       const mark = (r, i) => { for (const o of r.ops) if (o.kind === 'NEWT') o.sub = own(i); return r.ops; };
-      for (let i = 0; i < j; i++) { const r = homOps(sub[i], 1, opts); if (!r.ok) return r; ops.push(...mark(r, i)); }
+      for (let i = 0; i < j; i++) { const r = homOps(sub[i], 1, { ...opts, end: false }); if (!r.ok) return r; ops.push(...mark(r, i)); }
       const r = homOps(sub[j], x - j, opts);
       if (!r.ok) return r;
       const all = ops.concat(mark(r, j));
