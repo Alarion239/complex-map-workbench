@@ -726,10 +726,10 @@ void main() {
   // point's bits; a triangle's edges are V0 -> V1, +x of V0 (hf 0) or its diagonal, V1 -> V2, +y of V1 (hf 0) or +x of V2,
   // and V0 -> V2, the diagonal of V0 (hf 0) or its +y). These rules are keptTri's (carryKeep), which the refinement's
   // levels pass reads too, and a still frame's refined cells are drawn by carryRefinedVS (carryRf, carryRefine). stand: the stand-in's
-  // draw (the CPU's grid in the textures, no chain): vW is the node's value in the height plane (uCW), which LAND_FS's stand form
+  // draw (the CPU's grid in the textures, no chain): vW is the node's value in the height plane (uStandW), which LAND_FS's stand form
   // colours from
   const LAND_CARRY_VS = (stand = false) => REFINE + `
-uniform int uN; uniform vec4 uSrc; uniform float uH; uniform mat4 uMVP;${stand ? ' uniform highp sampler2D uCW;' : ''}
+uniform int uN; uniform vec4 uSrc; uniform float uH; uniform mat4 uMVP;${stand ? ' uniform highp sampler2D uStandW;' : ''}
 out vec2 vZ; out vec2 vW; out vec3 vPos; out vec3 vNor; out float vAO; out vec3 vBary;
 flat out vec3 vEdge; flat out vec3 vBoxE;
 ` + CARRY_Z + carryKeep() + carryRefinedVS() + glsl`
@@ -746,7 +746,7 @@ void main() {
   ivec2 V0 = c, V1 = hf == 0 ? c + ivec2(1, 0) : c + ivec2(1, 1), V2 = hf == 0 ? c + ivec2(1, 1) : c + ivec2(0, 1);
   ivec2 V = k == 0 ? V0 : (k == 1 ? V1 : V2);
   vec4 t = k == 0 ? t0 : (k == 1 ? t1 : t2), nv = texelFetch(uT2, V, 0);
-  vZ = carryZ(vec2(V));${stand ? '\n  vW = texelFetch(uCW, V, 0).xy;' : ''}
+  vZ = carryZ(vec2(V));${stand ? '\n  vW = texelFetch(uStandW, V, 0).xy;' : ''}
   vPos = carryWorld(t.xy, t.z);
   vNor = nv.xyz; vAO = nv.w - 2.0 * floor(0.5 * nv.w);
   vBary = k == 0 ? vec3(1.0, 0.0, 0.0) : (k == 1 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
