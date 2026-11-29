@@ -187,7 +187,6 @@
     const main = svMain(k);
     let ch = false;
     if (S.focus !== 0) { setFocusStep(0); ch = true; }
-    if (morph.open) { morph.open = false; ch = true; }
     if (v.main !== main) { setViewOpt(null, 'main', main); ch = true; }
     SV.main = main;
     const side = col ? 'P' : 'L';
@@ -571,9 +570,9 @@
     const sheets = !g.all && !S.sheets && !carry.plain && !isDeriv(g.b) && svColoured(g.b) && !svMaskOn() && SV.glideSheets !== 1 ? svGlideSheets(g.a, g.b, carry.s) : [];
     // (the seams first: drawLandscape draws the opaque copies in this order, then the principal surface over them, then
     // the translucent ones. band: the cut's angle when a seam may draw a band about it alone (svSeamCut), else null;
-    // seam: a seam, its cuts turned. alpha: the copies and their seams fade in over the glide, none at plane a and whole
-    // from u = SV_FADE_END on, so the frame leaves plane a as it is parked and has plane b's sheets well before it parks
-    // there; the principal sheet's seam (the first) is its own surface and stays opaque. SV.glideFade: a test's fixed alpha)
+    // seam: a seam, its cuts turned. alpha: the copies and seams fade in, none at plane a and whole from u = SV_FADE_END,
+    // so the frame leaves plane a as parked and has plane b's sheets before it parks; the principal sheet's seam (the
+    // first) is its own surface and stays opaque. SV.glideFade: a test's fixed alpha)
     const band = svSeamCut(g.b, carry.s), seams = sheets.length && SV.glideSeams !== 0 ? svGlideSeams(g.a, g.b, carry.s) : [];
     const fade = SV.glideFade != null ? SV.glideFade : smoothstep(0, SV_FADE_END, g.u);
     carry.copies = [...seams.map((v, n) => ({ draw: (f) => svOnSheets(v, f), band, seam: true, alpha: n ? fade : 1 })), ...sheets.map((v) => ({ draw: (f) => svOnSheets(v, f), band: null, seam: false, alpha: fade }))];
@@ -615,7 +614,6 @@
     const cell = Math.max(src.x1 - src.x0, src.y1 - src.y0) / (N - 1), cx = (src.x0 + src.x1) / 2, cy = (src.y0 + src.y1) / 2;
     const near = poles.sort((p, q) => Math.hypot(p.re - cx, p.im - cy) - Math.hypot(q.re - cx, q.im - cy)).slice(0, 4);
     const was = svLandPoleMemo.key === key ? svLandPoleMemo.seams : null, seams = new Map();
-    // (a pole's patch: rings from R0 to R1 cells out, GLR.CARRY_POLE_N of them, step apart in log r)
     const R0 = 1e-4, R1 = 8, step = Math.log(R1 / R0) / (GLR.CARRY_POLE_N - 1), patch = (p, r1 = cell * R1, r0 = cell * R0) => [p.re, p.im, r0, r1];
     const branches = SV.landBranches === 0 ? [] : svLandBranches(map, src, cell * 8).filter((b) => near.every((p) => Math.hypot(p.re - b.re, p.im - b.im) > cell));
     // (each patch's rings start at the map's cut out of its point, if it has one. The seam is kept by the patch, as
@@ -625,11 +623,7 @@
       seams.set(id, seam);
       return Object.assign(q, { seam });
     };
-    // (a branch point's patch: its inner ring a ten-millionth of a cell from the point. The hole it leaves is the
-    // surface's own, as a pole's, which the map takes far out, is not: a log's glide takes a ring a ten-thousandth of a
-    // cell out to a disc of radius 0.19 about the point's image mid-glide, steps_land_cover. Its rings span that much more,
-    // so it has more of them, its points a side as its fifth entry: each ring out as far from the last as a pole patch's
-    // (the step a seamed patch's refined edge normals are bounded by, steps_land_rf_edge), at least the pole's count)
+    // (a pole's patch: GLR.CARRY_POLE_N rings from R0 to R1 cells out, step apart in log r; a branch point's from a ten-millionth of a cell (its hole, steps_land_cover), at that step (steps_land_rf_edge), their count its fifth entry)
     const branch = (b) => { const r1 = svLandBranchReach(b, src, cell), r0 = cell * 1e-7, q = patch(b, r1, r0); q.push(Math.max(GLR.CARRY_POLE_N, 1 + Math.ceil(Math.log(r1 / r0) / step))); return Object.assign(seamed(q), { hole: true }); };
     const out = near.map((p) => seamed(patch(p))).concat(branches.map(branch));
     Object.assign(svLandPoleMemo, { key, poles: near, seams });
@@ -777,42 +771,25 @@
   // disc about the image of infinity), where no cell of the box's grid reaches. The inner ring is the part the glides
   // of a periodic map (exp) bring into the block, so it has the finer grid. The inner ring runs a little past the outer
   // one's start (LAND_FAR_LAP), so the chords of their polygons, of different sizes, leave no crack.
-  // With carry, the outer ring carries its copies' strip (dup, svLandFarDup).
+  // With carry, the outer ring carries its copies' strip (dup, LAND_CARRY_VS uDup), for the carried surface's period P
+  // (svLandPeriod) when its half is shorter than the outer ring's inner radius R: each point of the strip within
+  // sqrt(R² − |P|²/4) of the box's centre across P has a copy z − kP within R, which the box's grid and the inner ring draw
+  // with their finer cells. The outer ring covers only the ring outside that strip (svDupTheta): its coarse cells span
+  // several periods there, and their facets would stand out past the surface they copy, as would a cell reaching into the
+  // strip across its edge. [n.x, n.y, half-width, 1], n the unit normal to P. Without a strip, the outer ring's walls
+  // (svLandFarWalls).
+  // A carry whose places have no period and not plain has both rings alone: a point of plane s outside the box and the
+  // pole patches is drawn by the rings and nothing else, so the draw puts their cells there in front of the box where
+  // they are nearer (uAlone). Places with a period keep the stencil, which shows the box's points where others share them.
   const LAND_FAR_NEAR = 4, LAND_FAR_REACH = 1000, LAND_FAR_LAP = 1.002;
   const svLandFar = (src, carry = null) => {
     const w = src.x1 - src.x0, h = src.y1 - src.y0, x = (src.x0 + src.x1) / 2, y = (src.y0 + src.y1) / 2, r = Math.min(w, h) / 2;
-    const outer = [x, y, LAND_FAR_NEAR * r, LAND_FAR_REACH * Math.max(w, h)];
-    const dup = carry && svLandFarDup(carry, src, outer[2]), walls = carry && !dup ? svLandFarWalls(carry, outer) : null;
-    return [[x, y, r, LAND_FAR_LAP * LAND_FAR_NEAR * r], dup ? Object.assign(outer, { dup }) : walls ? Object.assign(outer, { walls }) : outer];
+    const R = LAND_FAR_NEAR * r, outer = [x, y, R, LAND_FAR_REACH * Math.max(w, h)], inner = [x, y, r, LAND_FAR_LAP * R];
+    const P = carry && svLandPeriod(carry, src), half = P ? CX.abs(P) / 2 : Infinity, alone = !!carry && !carry.plain && !P && !svLandPeriod(carry, src, false);
+    const dup = half < R ? [-P.im / (2 * half), P.re / (2 * half), Math.sqrt(R * R - half * half), 1] : null, mark = (ring) => (alone ? Object.assign(ring, { alone }) : ring);
+    const walls = carry && !dup ? svLandFarWalls(carry, outer) : null;
+    return [mark(inner), dup ? Object.assign(outer, { dup }) : mark(walls ? Object.assign(outer, { walls }) : outer)];
   };
-  // The outer ring's copies of the nearer surface (LAND_CARRY_VS uDup): where the carried surface is periodic in plane s's
-  // point z, with a period P whose half is shorter than the outer ring's inner radius R (the places F(z + P) = F(z) and the
-  // heights the same: the glide map's period, invHomPer, or at rest the chain's from s, Inverse.keyPeriod, or the least
-  // multiple of it, up to LAND_DUP_M, that the height has too, checked at LAND_DUP_AT points of the box), each point of the
-  // strip within sqrt(R² − |P|²/4) of the box's centre across P has a copy z − kP within R, which the box's grid and the
-  // inner ring draw with their finer cells. The outer ring covers only the ring outside that strip (svDupTheta): its coarse
-  // cells span several periods there, and their facets would stand out past the surface they copy, as would a cell
-  // reaching into the strip across its edge. [n.x, n.y, half-width, 1], n the unit normal to P; null where no such period
-  // is found
-  const LAND_DUP_M = 4, LAND_DUP_AT = [[0.5, 0.5], [0.2, 0.3], [0.8, 0.7], [0.35, 0.85], [0.7, 0.15]], LAND_DUP_TOL = 1e-7;
-  function svLandFarDup(carry, src, R) {
-    if (carry.plain) return null;
-    let p0 = null;
-    try {
-      p0 = carry.b != null ? invHomPer(carry.s, carry.b, carry.u) : carry.a > carry.s ? Inverse.keyPeriod(invPlan(carry.s, carry.a)) : null;
-    } catch (e) { p0 = null; }
-    if (!p0 || !(CX.abs(p0) > 0)) return null;
-    const F = cpuMap(carry.map), H = cpuMap(carry.hmap), same = (a, b) => (CX.isFin(a) ? CX.isFin(b) && CX.abs(CX.sub(a, b)) <= LAND_DUP_TOL * (1 + CX.abs(a)) : !CX.isFin(b));
-    const ht = (z) => { const v = H(z); return CX.isFin(v) ? C(landValue(v), 0) : v; };
-    const zs = LAND_DUP_AT.map(([fx, fy]) => C(src.x0 + fx * (src.x1 - src.x0), src.y0 + fy * (src.y1 - src.y0)));
-    for (let m = 1; m <= LAND_DUP_M; m++) {
-      const P = CX.scale(p0, m), half = CX.abs(P) / 2;
-      if (half >= R) return null;
-      if (!zs.every((z) => same(F(z), F(CX.add(z, P))) && same(ht(z), ht(CX.add(z, P))))) continue;
-      return [-P.im / (2 * half), P.re / (2 * half), Math.sqrt(R * R - half * half), 1];
-    }
-    return null;
-  }
   // the glide between planes a and b at x: (a, b, u, the map of the z-plane's shapes along h_{b,u}, and near, the nearer
   // plane, whose title and key the pane shows). The regions' fill and stroke do not switch at near: each blends its own
   // look in by its share own(x) (svStagedOf), outlined over colour and filled past the colour plane as each plane at rest
@@ -902,7 +879,7 @@
       pre: { k: from, jMin: (all ? P[bt.x1] : b) + 1, H },
     };
   }
-  // The steps view's deformation source for the paths t -> H_t(z) (classicSource's fields): the glide's run of planes
+  // The steps view's deformation source for the paths t -> H_t(z) (06-deformation's fields): the glide's run of planes
   // [lo, hi] (thread places), from where it started to where it goes (play: from its start; a glide: both ends; parked
   // or dragged between two planes: those two), with T the thread's place in it, so a glide over several planes keeps one
   // selection; H_T the picture at thread place lo + T, which starts at plane lo's image of z. Null on a plane at rest,

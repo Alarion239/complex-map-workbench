@@ -145,21 +145,11 @@
     }
     return true;
   }
-  // A deformation source: what the paths draw, whichever view shows the deformation. { Fat(T): H_T as a function of z;
+  // A deformation source: what the paths draw (the steps view's, svPathsSource). { Fat(T): H_T as a function of z;
   // T: the time drawn to; Tend: the end of the range; seq: steps one after another (a bar where they meet); startId: H_0
   // is the identity; key: what the selection depends on besides the shapes and the view; alive(): still shown; side: the
   // pane to redraw; win(pane): the z-window the seeds' outline is taken in }.
-  // The classic transport's (the Image plane with the Deformation bar); the steps view builds its own (svPathsSource).
-  function classicSource() {
-    const m = morphLen();
-    return {
-      Fat: morphAt, T: morph.T, Tend: m, seq: !allAtOnce() && morphRange().steps.length >= 2,
-      startId: !(S.focus > 1 || (S.focus === 0 && !!homRangeOk())),
-      key: JSON.stringify(['classic', chainSig[nSteps()], S.focus, !!S.homAll, m]) + rangeKey(),
-      alive: () => morph.open, side: 'R', win: (pane) => pane.box(),
-    };
-  }
-  function mfScreenKey(pane, src = classicSource()) {
+  function mfScreenKey(pane, src) {
     const key = JSON.stringify([src.key, S.shapes.filter((s) => s.visible !== false), pane.globeSel ? `globe${mfGlobe.epoch}` : '']);
     const v = pane.view, vkey = [v.cx, v.cy, v.s, pane.w, pane.h].join('|');
     return { key, vkey, m: src.Tend };
@@ -193,8 +183,8 @@
       requestRender(src.side);
     }).catch((e) => { if (mfCache.job === job) mfCache.job = null; console.error('deformation paths', e); });
   }
-  // src: the deformation source (default the classic transport's)
-  function morphSelScreen(pane, src = classicSource()) {
+  // src: the deformation source
+  function morphSelScreen(pane, src) {
     const { key, vkey, m } = mfScreenKey(pane, src);
     if (mfCache.sel && mfCache.key === key && (mfCache.vkey === vkey || mfViewOk(pane, src))) {
       // (a pending re-choice for a view that has come back within reach is dropped)
@@ -302,16 +292,6 @@
       return project(pane, cam.MVP, p.map((x) => x * 1.01));
     };
   }
-  // the screen's selection, finished now (a test hook): waits for (or starts) the job
-  async function morphSelScreenNow(pane, force) {
-    if (force) { mfCache.sel = null; mfCache.key = ''; if (mfCache.job) { mfCache.job.alive = false; mfCache.job = null; } }
-    const src = classicSource(), { key, vkey } = mfScreenKey(pane, src);
-    if (mfCache.sel && mfCache.key === key && (mfCache.vkey === vkey || mfViewOk(pane, src))) return mfCache.sel;
-    clearTimeout(mfCache.timer); mfCache.timer = 0; mfCache.want = '';
-    mfStartJob(pane, key, vkey, src);
-    await mfCache.job.run;
-    return mfCache.sel;
-  }
   // ---------------- the deformation's paths t -> H_t(z) (notes/paths-aesthetics/AS-BUILT.md) ----------------
   // Evenly spaced paths (Jobard-Lefer streamline placement), seeded from X's boundary first and then inside X, with
   // equal-time marks: an open ring at z, small dots at t = m/4 and 3m/4, one arrowhead at t = m/2 and a filled dot at
@@ -338,8 +318,8 @@
   // they reassign as getters (and setters for the state they write)
   function morphPathsApi() {
     return {
-      C, PATHS, SegGrid, allAtOnce, capT, classicSource, kindType, lenPx, mDist, mfCache, morph,
-      morphOutline, morphRange, morphState, morphX, requestRender, resamplePx, segD,
+      C, PATHS, SegGrid, allAtOnce, capT, kindType, lenPx, mDist, mfCache, morph,
+      morphOutline, morphRange, morphX, requestRender, resamplePx, segD,
       get S() { return S; },
       get TH() { return TH; },
       get artMode() { return artMode; },
@@ -366,5 +346,4 @@
   function texSegs(...args) { return MP.texSegs(...args); }
   function inlineFrac(...args) { return MP.inlineFrac(...args); }
   function pathsSentence(...args) { return MP.pathsSentence(...args); }
-  function morphAt(...args) { return MP.morphAt(...args); }
 

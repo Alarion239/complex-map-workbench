@@ -317,8 +317,7 @@
     const s = seam && polar && polar.seam;
     u1i(P, 'uSeamOn', s ? 1 : 0);
     if (s) { u1fv(P, 'uSeam', s); u1f(P, 'uSeamEnd', s.end); }
-    // (polar.cols [first, last]: the patch's columns drawn, colUniforms)
-    colUniforms(P, polar);
+    colUniforms(P, polar);   // (polar.cols [first, last]: the patch's columns drawn)
   }
   // the box's draw (LAND_CARRY_VS): the discs of the seamed patches of polar (at most CARRY_DISCS), each CARRY_DISC_IN of its
   // radius, inside which the box's triangles are left to the patch; the patch reaches past them, so no crack opens
@@ -367,7 +366,7 @@
   // the carry's pole patches (st.carry.polar [[x, y, r0, r1]], at most CARRY_POLES; CARRY_Z; hole: a branch point's, drawn
   // only where the others leave a hole) and its far patches (st.carry.far, the slot after them): their textures, kept
   // between frames
-  const CARRY_POLES = 12, CARRY_POLE_N = 96, CARRY_FAR_N = [128, 96], landPP = [];
+  const CARRY_POLE_N = 96, CARRY_FAR_N = [128, 96], landPP = [];
   // (the carried grids' jump rule for this frame, LAND_CARRY_NRM_VS: J, CARRY_JUMP_J or 0 for none, and w, CARRY_JUMP_PX at the
   // fitted scale in plane units; set by drawLandscape before its height passes)
   let carryJump = { J: CARRY_JUMP_J, w: Infinity };
@@ -1388,7 +1387,8 @@
     // TEST-HOOK (dropped from the published page by build.py)
     // (walls tests) api._lw: { noRef: the refinement off, minPx: its smallest triangle in px; farN: the carry's far rings
     // at these points a side, [inner, outer], for a reference frame (test/steps_land_chord_cmd.js); noJump: no jump rule
-    // (J 0): the carried grids keep their triangles across a jump; noCarryRf: a still carried frame is not refined }
+    // (J 0): the carried grids keep their triangles across a jump; noCarryRf: a still carried frame is not refined; farDepth:
+    // the far rings by depth alone, without the stencil, and noAlone: without their second pass (steps_land_chord_cmd) }
     Object.assign(dbg, api._lw || {});
     // TEST-HOOK
     // (the carry's far rings' points a side: CARRY_FAR_N, or a test's reference counts)
@@ -1555,8 +1555,7 @@
       };
       if (st.carry && !hs) {
         const Pc = program('landCarry', st.carry.map), sb = st.carry.src || box;
-        // (the carried surface's program and uniforms, with the chain the GPU holds when it is called; over the box sb;
-        // discs: the box's cells inside the seamed patches' discs are left to them)
+        // (the carried surface's program and uniforms, with the chain the GPU holds; over the box sb, discs: its cells in the seamed patches' discs left to them)
         const setUp = (sb, discs = true) => {
           use(Pc, st.carry.map);
           carryUniforms(Pc, st.carry, sb, Pc.ch.info);
@@ -1570,17 +1569,18 @@
         };
         // (a grid's refined cells, drawn with its base cells: carryRefDraw)
         const { refOn, drawRefined } = carryRefDraw(Pc);
-        // (a patch about a pole or branch point of the glide's map (CARRY_Z), or a far patch)
-        const drawPatch = (p) => {
+        // (a patch about a pole or branch point of the glide's map (CARRY_Z), or a far patch; base: its base cells alone,
+        // unrefined)
+        const drawPatch = (p, base = false) => {
           polarUniforms(Pc, p.polar, true); wallUniforms(Pc, p.polar, p.N); u1i(Pc, 'uN', p.N); u4f(Pc, 'uDup', ...(p.polar.dup || [0, 0, 0, 0])); u1i(Pc, 'uGap', gapOf(p.polar, p.N));
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, p.o.tex1);
           gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, p.o.tex2);
-          refOn(p.o, p.N);
+          refOn(base ? {} : p.o, p.N);
           gl.drawArrays(gl.TRIANGLES, 0, 6 * (p.N - 1) * (p.N - 1));
-          drawRefined(p.o);
+          drawRefined(base ? {} : p.o);
         };
-        // (one surface, its patches in the stencil's order: stencilPatches)
-        const patched = (cells, ps, fs, f, u) => stencilPatches(marked, Pc, drawPatch, cells, ps, fs, f, u);
+        // (one surface, its patches in the stencil's order: stencilPatches; far, its far rings' draw)
+        const patched = (cells, ps, fs, f, u, far) => stencilPatches(marked, Pc, drawPatch, cells, ps, fs, f, u, far);
         // (the other sheets' copies first (st.carry.copies: {draw, band, seam}, draw running its function with the GPU's
         // chain on that sheet's combo, then putting the chain back): each its own heights over the box's grid, placed and
         // coloured on its sheet, with the patches the principal surface has, at the same points of plane s, each on the
@@ -1640,7 +1640,7 @@
         setUp(sb);
         u1i(Pc, 'uN', hd.N);
         // (the principal surface's patches a little behind its box's cells, so a patch shows only where they leave a hole)
-        patched(() => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po);
+        patched(() => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg));
         // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests)
         const fading = copies.map((cp, i) => [cp, i]).filter(([cp]) => alphaOf(cp) > 0 && alphaOf(cp) < 1);
         if (fading.length) {
@@ -1653,7 +1653,7 @@
         }
         info.copyAlpha = copies.length ? Math.min(...copies.map((cp) => (cp.alpha == null ? 1 : cp.alpha))) : null;
         info.refine = null;
-        info.carried = true; info.patches = pp.length; info.patchN = CARRY_POLE_N; info.far = farPatches.map((p) => Object.assign([...p.polar, p.N], { dup: p.polar.dup || null, walls: p.polar.walls || null })); info.step = carryStep(mode, H, Pc.ch.info, st.carry); info.jump = Object.assign({}, carryJump);
+        info.carried = true; info.patches = pp.length; info.patchN = CARRY_POLE_N; info.far = farPatches.map((p) => Object.assign([...p.polar, p.N], { dup: p.polar.dup || null, walls: p.polar.walls || null, alone: !!p.polar.alone })); info.step = carryStep(mode, H, Pc.ch.info, st.carry); info.jump = Object.assign({}, carryJump);
       }
       if (Lp) {
         use(Lp, st.map);
@@ -1736,12 +1736,7 @@
           u1i(LR, 'uM', hd.N - 1); u1i(LR, 'uVW', 1); u1i(LR, 'uCuts', hd.cuts || 0);
         }
         const PR = LR || Lp;
-        if (R) for (const g of R.groups) {
-          const n = 1 << (g.L[0] + g.L[1]);
-          u1i(PR, 'uRef', 1); u2i(PR, 'uL', g.L[0], g.L[1]); u1i(PR, 'uRefE', g.E); u1i(PR, 'uRefT', hs ? g.y0 / 2 * 512 : g.y0 * RF_W);
-          if (hs) u1i(PR, 'uVW', !st.full && !clip && cellPx / (1 << Math.min(g.L[0], g.L[1])) < 1.5 ? 1 : 0);
-          gl.drawArraysInstanced(gl.TRIANGLES, 0, clip ? 9 : 3, g.n * n * 2 * (hs ? hs.K : 1));
-        }
+        if (R) drawGroups(PR, R.groups, { t: hs ? 256 : RF_W, verts: clip ? 9 : 3, copies: hs ? hs.K : 1, each: hs ? (g) => u1i(PR, 'uVW', !st.full && !clip && cellPx / (1 << Math.min(g.L[0], g.L[1])) < 1.5 ? 1 : 0) : null });
         info.refine = R ? { groups: R.groups.map((g) => [g.L[0], g.L[1], g.n]), capped: R.capped, Lc: R.Lc, pxW: rf && rf.pxW } : null;
         Lp.drawnOnce = true;
         if (hs && Ls) Ls.drawnOnce = true;

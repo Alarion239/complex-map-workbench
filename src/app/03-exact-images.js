@@ -372,7 +372,7 @@
     if (!st.demote && g.demoted) { g.demoted = false; requestRender(side); }   // recovered: the shapes return to inverse
     return { motion: counts, half: st.half && motion && contiguous, demoted: st.demote, timed };
   }
-  // the view is in continuous motion (a drag, a tween, a playing morph, a wheel, a slider or a scrub of
+  // the view is in continuous motion (a drag, a tween, a wheel, a slider or a scrub of
   // changes): an inverse program never drawn yet is not drawn now (its first draw stalls the GPU process), another
   // ready B class or the forward stand-in takes its place (gl.js drawInverse) and it is warmed at the next quiet
   // moment. A single discrete change (an example, a toggle) or a hover is not motion: its program draws as soon as it
@@ -380,7 +380,7 @@
   function interacting() {
     const now = performance.now();
     // (a number's slider held: its frames come further apart than 150 ms when the chain is costly)
-    return !!(drag || tweens.length || camTweens.length || (morph.playing && morph.open) || now - motionInT < 150 || now - scrubT < 150 || camSpin() || (Params.sliding && Params.sliding()));
+    return !!(drag || tweens.length || camTweens.length || now - motionInT < 150 || now - scrubT < 150 || camSpin() || (Params.sliding && Params.sliding()));
   }
   // a camera still turning after its drag is let go (its momentum) moves too: its frames would otherwise be drawn as rest frames,
   // each at a new distance, and All sheets at the Max mesh would rebuild their refinement in every one
@@ -1312,8 +1312,6 @@
     // the number's apart, as w₁₁ would read as one)
     const st = shapeStage(s), num = sub(Number.isInteger(s.num) ? s.num : idx);
     const base = exLabel(s.label) || (bn ? Params.display(bn) : (st > 0 ? `w${sub(st)},` : 'z') + num);
-    // (a one-panel figure of the deformation draws H_t at the current t: its moving points read H_t(z₀))
-    if (figMode && primes > 0 && morphOn()) return `Hₜ(${base})`;
     if (primes < 0) return `Hₜ(${base})`;   // (a bracket's moving point with a live post: morphPrimes)
     // (a figure's carried point reads as the image on the plane it is shown on: primes counts the maps from the point's own plane, so
     // that plane is stage + primes; F is the whole map from z)

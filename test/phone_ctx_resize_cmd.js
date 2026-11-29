@@ -55,7 +55,11 @@ for (const [w, h, lang, dark] of SIZES) {
   await settled({ max: 20000, until: `!!document.querySelector('#constructTools .tool[data-tool="hyper"]')` });
   await ev(`document.querySelector('#constructTools .tool[data-tool="hyper"]').click(); 1`);
   await settled({ only: true, max: 20000, until: `document.documentElement.classList.contains('ph-ctx-tall') && !!document.querySelector('.ph-ctx.in')` });
+  // (the page is quiet, its bar's slide and the message's eased move to its place included, before the message is made and again before it is read:
+  // a reading two equal ones apart can fall in the pause before the move begins)
+  await settled({ max: 20000 });
   await ev(`__cmwToast('Still preparing the glide', 'Retry', { sticky: true }); 1`);
+  await settled({ max: 20000 });
   const before = info[tag + ' before'] = await still(read, STEP);
   ok(`${tag}: control: the tall bar is open, :root has ph-ctx-tall, the tour's lane shows where a fresh load put it, and no keys of the header overlap`,
     before.phone && before.bar && before.tall && same(fresh.lane, before.lane) && fresh.clash.length === 0 && before.clash.length === 0, { fresh, before });
@@ -67,6 +71,7 @@ for (const [w, h, lang, dark] of SIZES) {
     await still(read, STEP);
     await view(w, h, dark, true);
     await settled({ only: true, max: 20000, until: `document.documentElement.classList.contains('ph-land')` });
+    await settled({ max: 20000 });
     const after = info[`${tag} after, ${via}`] = await still(read, STEP);
     const t = `${tag}: narrowed back ${via}`;
     ok(`${t}, the tall bar still stands and :root has ph-ctx-tall again`, after.phone && after.bar && after.tall, { before: { bar: before.bar, tall: before.tall }, after: { bar: after.bar, tall: after.tall } });

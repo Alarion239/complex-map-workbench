@@ -7,12 +7,13 @@
   // G, which the edge passes split at rest), and none of its edges crosses a jump of the carry's map (uT2's bits,
   // LAND_CARRY_NRM_VS: jumpsAt). The box's grid (uPolar 0) leaves out a triangle whose corners all lie in one of the uDiscN
   // discs uDisc (x, y, r: a seamed patch's, svPatchSeam), which that patch draws; a patch with uDup (n.x, n.y,
-  // half-width, 1: the outer far ring of a periodic carry, svLandFarDup) the cells between its gap column uGap (dupGap)
-  // and the next, which span its copies' strip (CARRY_ZIN). t0, t1, t2: its corners' texels. carryWorld: a place on the
-  // plane and a height, in the block's world units, as the draw places them. uColOn 1 keeps only the cells of columns
-  // uCol0 to uCol1 (a seam's far patch about the cut's ray, seamCols; uCol0 > uCol1 wraps round through column 0).
-  // pastBlock: a triangle wholly past one of the block's sides (its half extent uAspect), every fragment of which LAND_FS
-  // would discard: the draw leaves it out (LAND_CARRY_VS), the refinement keeps it, as its normals and levels read it
+  // half-width, 1: the outer far ring of a periodic carry, svLandFar) the cells between its gap column uGap (dupGap)
+  // and the next, which span its copies' strip (CARRY_ZIN); a far ring's second pass (uAlone 1, CARRY_ALONE) one with a
+  // corner that the box or a pole patch draws. t0, t1, t2: its corners' texels. carryWorld: a place on the plane and a
+  // height, in the block's world units, as the draw places them. uColOn 1 keeps only the cells of columns uCol0 to uCol1
+  // (a seam's far patch about the cut's ray, seamCols; uCol0 > uCol1 wraps round through column 0). pastBlock: a
+  // triangle wholly past one of the block's sides (its half extent uAspect), every fragment of which LAND_FS would
+  // discard: the draw leaves it out (LAND_CARRY_VS), the refinement keeps it, as its normals and levels read it
   function carryKeep() {
     return glsl`
 uniform highp sampler2D uT1; uniform highp sampler2D uT2;
@@ -28,14 +29,14 @@ bool inDisc(vec2 a, vec2 b, vec2 c) {
   return false;
 }
 int jumpsAt(ivec2 v) { return int(floor(0.5 * texelFetch(uT2, v, 0).w)); }
-bool keptTri(ivec2 c, int hf, out vec4 t0, out vec4 t1, out vec4 t2) {
+${CARRY_ALONE}bool keptTri(ivec2 c, int hf, out vec4 t0, out vec4 t1, out vec4 t2) {
   ivec2 V0 = c, V1 = hf == 0 ? c + ivec2(1, 0) : c + ivec2(1, 1), V2 = hf == 0 ? c + ivec2(1, 1) : c + ivec2(0, 1);
   if (uColOn == 1 && (uCol0 <= uCol1 ? (c.x < uCol0 || c.x > uCol1) : (c.x < uCol0 && c.x > uCol1))) return false;
   t0 = texelFetch(uT1, V0, 0); t1 = texelFetch(uT1, V1, 0); t2 = texelFetch(uT1, V2, 0);
   if (t0.w < 0.5 || t1.w < 0.5 || t2.w < 0.5) return false;
   if (length(t0.xy - t1.xy) > uLim || length(t1.xy - t2.xy) > uLim || length(t2.xy - t0.xy) > uLim) return false;
   if (max(max(t0.z, t1.z), t2.z) - min(min(t0.z, t1.z), t2.z) > uStep) return false;
-  if (uPolar.w <= 0.0 && uDiscN > 0 && inDisc(carryZ(vec2(V0)), carryZ(vec2(V1)), carryZ(vec2(V2)))) return false;
+  if ((uPolar.w <= 0.0 && uDiscN > 0 && inDisc(carryZ(vec2(V0)), carryZ(vec2(V1)), carryZ(vec2(V2)))) || aloneDrawn(V0, V1, V2)) return false;
   if (uPolar.w > 0.0 && uDup.w > 0.0 && c.x == uGap) return false;
   int j0 = jumpsAt(V0), jE = hf == 0 ? (j0 & 5) | (jumpsAt(V1) & 2) : (j0 & 6) | (jumpsAt(V2) & 1);
   return jE == 0;
