@@ -1566,7 +1566,7 @@
           // (keyUniforms set the 2D carried colour's layer (off, its unit): the relief's layer is the pass's)
           u1i(Pc, 'uPeelOn', lay.on); u1i(Pc, 'uPeelD', LAND_PEEL_UNIT);
           discUniforms(Pc, discs ? st.carry.polar : null);
-          u1i(Pc, 'uRef', 0); u1i(Pc, 'uRefOn', 0); u1i(Pc, 'uRfPin', 0);
+          u1i(Pc, 'uRef', 0); u1i(Pc, 'uRefOn', 0);
         };
         // (a grid's refined cells, drawn with its base cells: carryRefDraw)
         const { refOn, drawRefined } = carryRefDraw(Pc);
@@ -1638,7 +1638,7 @@
         });
         copies.forEach((cp, i) => { if (alphaOf(cp) >= 1) drawCopy(cp, i, 'opaque'); });
         setUp(sb);
-        u1i(Pc, 'uN', hd.N); u1i(Pc, 'uRfPin', 0);
+        u1i(Pc, 'uN', hd.N);
         // (the principal surface's patches a little behind its box's cells, so a patch shows only where they leave a hole)
         patched(() => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po);
         // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests)
