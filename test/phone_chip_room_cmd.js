@@ -3,8 +3,9 @@
 // the room is under 120 px (568 × 320, 600 × 320) the chip takes its compact form: only its "?" and its ×, each a 44 × 44 px target, side by
 // side, whole and inside the plane, clear of the plane's keys and colour key, with no fragment of the sentence on show. The sentence is not
 // lost: it stays in the chip's text for a screen reader and is the "?"'s tip. At 640 × 360 and 800 × 390 (control) the chip is unchanged:
-// its words show, and its "?" and × are the small ones. Once the sheet closes the chip is whole again. In en, ru and it, light and dark. In
-// the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
+// its words show, and its "?" and × are the small ones. Once the sheet closes the chip is whole again. The room it measured is not kept
+// by a layout without the compact form: with the steps view's class off for one sync the chip is whole, and back on, at the same room, it is
+// compact again (en, 568 and 600 × 320). In en, ru and it, light and dark. In the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -82,6 +83,19 @@ for (const dark of [false, true]) for (const lang of ['en', 'ru', 'it']) for (co
   } else {
     ok(`${tag}: the chip's words show, as before (control)`, s.wordsShown && s.chip.w >= 120, { chip: s.chip });
     ok(`${tag}: the "?" is the small one, as before (control)`, !!s.q && s.q.w < TARGET - 4, s.q);
+  }
+  if (compact && lang === 'en' && !dark) {
+    // (the chip that was left for a layout that has no compact form, and comes back to the same room, is measured afresh and is compact again: the room it measured before is not kept)
+    // (the steps view's class off for one sync, as a layout without the compact form, then on: the plane's width, keys, colour key, language and tool are the same)
+    const back = await ev(`(() => {
+      const rc = document.documentElement.classList, chip = () => document.querySelector('#plotL > .draft-chip.cm-on');
+      rc.remove('sv'); Construct.syncChip();
+      const off = chip().classList.contains('cm-tiny');
+      rc.add('sv'); Construct.syncChip();
+      return { off, on: chip().classList.contains('cm-tiny') };
+    })()`);
+    ok(`${tag}: in a layout without the compact form the chip is whole`, back.off === false, back);
+    ok(`${tag}: back in the steps view, at the same room, the chip is compact again`, back.on === true, back);
   }
   await ev(`Phone.close(); 1`);
   await settled({ max: 20000, until: `!document.documentElement.classList.contains('ph-split')` });
