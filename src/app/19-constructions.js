@@ -178,6 +178,7 @@
     // (X's pane: Y takes no constructions)
     return {
       S: () => S, h, TH: () => TH, sub,
+      shownCtxBar: (tall) => Phone.shownCtxBar(tall),   // (the phone's context bar as it shows, phone.js)
       setView: () => { paneL.setView(leftView()); return paneL; },
       win: () => clipWin,
       globeEdit, globePick: (side, x, y) => { const gc = globeCam(side); const g = gc ? pickGlobe(paneL, camOf(side), x, y) : null; return gc && g ? { gc, g, hit: (s, tol) => globeCurveHit(gc, s, x, y, tol) } : null; }, gScreen,

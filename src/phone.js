@@ -116,7 +116,9 @@ const Phone = (() => {
     undoKey(els.undo);
     // each plane: the keys the phone adds to the plane's view stack (Both, Display options), and the inset's swap cover
     for (const side of ['L', 'R']) {
-      const plot = $(side === 'L' ? 'plotL' : 'plotR'), pane = $(side === 'L' ? 'paneL' : 'paneR'), stack = plot.querySelector(':scope > .viewstack');
+      const plot = $(side === 'L' ? 'plotL' : 'plotR'), pane = $(side === 'L' ? 'paneL' : 'paneR');
+      if (!plot || !pane) continue;   // (Y's pane is not in the page: no keys for it)
+      const stack = plot.querySelector(':scope > .viewstack');
       const bt = h('button', { class: 'vbtn ph-only ph-both-key', type: 'button', 'aria-pressed': String(both), 'aria-label': $t('Both'), html: BOTH_ICON, onclick: () => toggleBoth() });
       const dsp = h('button', { class: 'vbtn ph-only ph-dsp', type: 'button', 'aria-label': $t('Display options'), html: I.sliders, onclick: () => { opener = dsp; open('display', { side }); } });
       stack.prepend(bt);
@@ -149,7 +151,7 @@ const Phone = (() => {
     // the views: the inset only in X → Y; the plane chips and the Sphere keys follow
     const panes = $('panes');
     new MutationObserver(() => { if (on) syncPanes(); }).observe(panes, { attributes: true, attributeFilter: ['class'] });
-    for (const id of ['leftTabs', 'rightTabs']) new MutationObserver(() => { if (on) syncPanes(); }).observe($(id), { subtree: true, attributes: true, attributeFilter: ['class'] });
+    for (const id of ['leftTabs', 'rightTabs']) if ($(id)) new MutationObserver(() => { if (on) syncPanes(); }).observe($(id), { subtree: true, attributes: true, attributeFilter: ['class'] });
     // (the room a landscape plane leaves its keys: as the plane changes size, and as the bar and a message come and go, which lift them)
     try {
       const ro = new ResizeObserver(keysRoom);
@@ -235,6 +237,9 @@ const Phone = (() => {
     chainSeen = ''; chain();
     A.resize();
     reconcile();   // (the inset shows its plane's own view, the desktop's or the saved one, at its size)
+    // (the context bar and a message may still stand from before a desktop's layout, which leave() took the root's classes for them
+    // from: they are derived again from the bar and the message host as they are)
+    barLayout();
   }
   function leave() {
     close(true);
@@ -259,9 +264,10 @@ const Phone = (() => {
     p.classList.toggle('ph-one', !!mg);
     const split = twoUp();
     p.classList.toggle('ph-both', both && !land && !mg);
-    for (const side of ['L', 'R']) { const bb = els['both' + side]; bb.hidden = land || !!mg; bb.setAttribute('aria-pressed', String(both)); }
-    for (const side of ['L', 'R']) $(side === 'L' ? 'paneL' : 'paneR').classList.toggle('ph-inset', !mg && !split && side !== b);
+    for (const side of ['L', 'R']) { const bb = els['both' + side]; if (!bb) continue; bb.hidden = land || !!mg; bb.setAttribute('aria-pressed', String(both)); }
+    for (const side of ['L', 'R']) { const pn = $(side === 'L' ? 'paneL' : 'paneR'); if (pn) pn.classList.toggle('ph-inset', !mg && !split && side !== b); }
     for (const side of ['L', 'R']) {
+      if (!els['swap' + side]) continue;
       const other = side === 'L' ? 'Y' : 'X';
       els['swap' + side].setAttribute('aria-label', $t('Show {x} large', { x: side === 'L' ? 'X' : 'Y' }));
       els['swap' + side].title = '';
@@ -393,8 +399,17 @@ const Phone = (() => {
     stack.append(...want);
     if (focused) focused.focus({ preventScroll: true });
   }
+  // The context bar as it shows: slid in, and not out of sight under a sheet (.under); with tall, only at its tall height. It is the bar
+  // phone.css gives room to (--ph-bar), and what measures where the bar stands asks for it here, so that a bar out of sight is no bar.
+  // With coming, also the bar from the frame it is unhidden, before its slide adds .in: what takes room by the bar's height, not by
+  // where it stands on the screen, gives it that room from the start. Off the phone (a window widened to a desktop's) there is no bar:
+  // it keeps its state for when the phone comes back, but stands out of the layout
+  function shownCtxBar(tall, coming) {
+    const bar = els.ctx;
+    return on && bar && !bar.hidden && (coming || bar.classList.contains('in')) && !bar.classList.contains('under') && (!tall || bar.classList.contains('tall')) ? bar : null;
+  }
   function keysRoom() {
-    const bar = els.ctx, tall = !!bar && bar.classList.contains('in') && bar.classList.contains('tall') && !bar.classList.contains('under');
+    const tall = !!shownCtxBar(true);
     const lift = on ? parseFloat(getComputedStyle(rootEl).getPropertyValue('--ph-lift')) || 0 : 0;
     for (const id of ['plotL', 'plotR']) {
       const p = $(id);
@@ -1077,7 +1092,7 @@ const Phone = (() => {
     backInit();
   }
   return {
-    init, open, close, chain, refreshDisplay: () => refreshDisplay(), swap: () => swap(), setBig, largeView, largeBox, hold, isOn: () => on, tab: (t) => { if (kind === 'tools') setTab(t); else toolTab = TOOL_TABS.includes(t) ? t : toolTab; }, tabOf, ctx, sheet: () => kind, big: () => big, nums: () => nums,
+    init, open, close, chain, shownCtxBar, refreshDisplay: () => refreshDisplay(), swap: () => swap(), setBig, largeView, largeBox, hold, isOn: () => on, tab: (t) => { if (kind === 'tools') setTab(t); else toolTab = TOOL_TABS.includes(t) ? t : toolTab; }, tabOf, ctx, sheet: () => kind, big: () => big, nums: () => nums,
     geometry: () => { if (on) geometry(); },
     // TEST-HOOK (dropped from the published page by build.py)
     _state: () => ({ on, land, big, kind, full, split: rootEl.classList.contains('ph-split') }),

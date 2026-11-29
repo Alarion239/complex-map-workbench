@@ -78,7 +78,7 @@
     for (const p of h.far) drawPatch(p);
   }
   // a patch's columns (polar.cols [first, last], a seam's far patch about the cut's ray: seamCols) for program P's
-  // uColOn, uCol0 and uCol1 (CARRY_CULL); none: every column
+  // uColOn, uCol0 and uCol1 (keptTri, carryKeep); none: every column
   function colUniforms(P, polar) {
     const cl = polar && polar.cols;
     u1i(P, 'uColOn', cl ? 1 : 0);

@@ -902,7 +902,7 @@
     save();
   }
   // TEST-HOOK (dropped from the published page by build.py)
-  window.__cmwPlaneMenu = () => ({ stage: (k, re, im) => { const w = stageF(k)(C(re, im)); return [w.re, w.im]; }, w2s: (side, re, im) => { const p = side === 'R' ? paneR : paneL; p.setView(side === 'R' ? V.right : leftView()); const [x, y] = p.w2s(C(re, im)), r = p.ocanvas.getBoundingClientRect(); return [r.left + x, r.top + y]; }, s2w: (side, cx, cy) => { const p = side === 'R' ? paneR : paneL; p.setView(side === 'R' ? V.right : leftView()); const r = p.ocanvas.getBoundingClientRect(), w = p.s2w(cx - r.left, cy - r.top); return [w.re, w.im]; }, view: (side) => Object.assign({}, side === 'R' ? V.right : leftView()), steps: () => JSON.parse(JSON.stringify(S.steps)), hist: () => ({ hi, n: hist.length }), shapes: () => JSON.parse(JSON.stringify(S.shapes)), targets: () => JSON.parse(JSON.stringify(S.targets)), selected: () => selected, drag: () => (drag ? drag.mode : null), focus: () => S.focus, leftStage: () => leftStage(), curveBox: (id) => { const g = INT.shapeGeom(S.shapes.find((x) => x.id === id), true); return g ? g.box : null; } });
+  window.__cmwPlaneMenu = () => ({ stage: (k, re, im) => { const w = stageF(k)(C(re, im)); return [w.re, w.im]; }, w2s: (side, re, im) => { if (side !== 'L') throw new Error('only X (side L) is drawn'); paneL.setView(leftView()); const [x, y] = paneL.w2s(C(re, im)), r = paneL.ocanvas.getBoundingClientRect(); return [r.left + x, r.top + y]; }, s2w: (side, cx, cy) => { if (side !== 'L') throw new Error('only X (side L) is drawn'); paneL.setView(leftView()); const r = paneL.ocanvas.getBoundingClientRect(), w = paneL.s2w(cx - r.left, cy - r.top); return [w.re, w.im]; }, view: () => Object.assign({}, leftView()), steps: () => JSON.parse(JSON.stringify(S.steps)), hist: () => ({ hi, n: hist.length }), shapes: () => JSON.parse(JSON.stringify(S.shapes)), targets: () => JSON.parse(JSON.stringify(S.targets)), selected: () => selected, drag: () => (drag ? drag.mode : null), focus: () => S.focus, leftStage: () => leftStage(), curveBox: (id) => { const g = INT.shapeGeom(S.shapes.find((x) => x.id === id), true); return g ? g.box : null; } });
   // TEST-HOOK
   // GPU Cauchy style of the Phase view: N nodes on the subject's boundary, shared by its components by length
   const cauchyCache = { key: '', val: null };
@@ -929,7 +929,7 @@
     // the Cauchy style's note names the curve it integrates over: follow the selection
     if (lColor() && S.dc === 'cauchy') {
       const cp = cauchyPlot(), nm = cp ? cp.name : '';
-      if (nm !== calcChipState.cauchy) { calcChipState.cauchy = nm; buildRightFoot(); updateFocusUI(); }
+      if (nm !== calcChipState.cauchy) { calcChipState.cauchy = nm; rebuildFoot(); updateFocusUI(); }
     }
     // the targets' readings, in every view, while there are targets; not over the merged deformation, whose plane is
     // Y's at time t, not X (the z-plane roots would be listed as "in view" over a w-plane picture)
@@ -977,8 +977,6 @@
         if (shown > 6) rows.push($tn('<div class="cm">and {n} more</div>', '<div class="cm">and {n} more</div>', shown - 6));
         if (roots.err) rows.push(`<div class="cn err">${roots.err}</div>`);
       }
-      // (what the area and curve targets show is a note in Y's pane head, or on a phone in Y's title
-      // chip, never a row over the plane: targetNote)
       // over the w-globe the chip keeps to its headings, so the scene stays visible
       const compact = false;
       html = (compact ? rows.filter((r) => r.startsWith('<div class="ch">') || r.includes('cn err')) : rows).join('');
@@ -988,43 +986,9 @@
     if (el.hidden === show) el.hidden = !show;
     targetNote(want);
   }
-  // the one-time note of the area and curve targets: in Y's pane head on a desktop ("Preimage shaded
-  // in X"); on a phone in Y's title chip ("Shaded in X (the inset)", idleRight), and the inset pulses once when a
-  // preimage first appears in it
-  function targetText(o) {
-    const vis = S.targets.filter((s) => s.visible !== false && s.kind !== 'point');
-    if (!vis.length) return '';
-    const na = vis.filter((s) => kindType(s) === 'area').length, nc = vis.length - na;
-    const ph = document.documentElement.classList.contains('ph'), inset = ph && $('paneL') && $('paneL').classList.contains('ph-inset');
-    if (o && o.phone) return na && nc ? (inset ? $t('Shaded and drawn in X (the inset)') : $t('Shaded and drawn in X')) : nc ? (inset ? $t('Drawn in X (the inset)') : $t('Drawn in X')) : inset ? $t('Shaded in X (the inset)') : $t('Shaded in X');
-    // (a desktop's head note is short, so it keeps its place beside the title: what is shaded or drawn is its tooltip)
-    return $t('Preimage in X');
-  }
-  // (it runs at the end of every Y render, a deformation or a pan frame: keyed on what it says,
-  // it returns at once while that is unchanged)
-  let targetNoteKey = '';
+  // a phone's inset X pulses once when an area or curve target's preimage first appears in it
   function targetNote(want) {
     const ph = document.documentElement.classList.contains('ph');
-    let nv = 0, na = 0;
-    if (want) for (const s of S.targets) if (s.visible !== false && s.kind !== 'point') { nv++; if (kindType(s) === 'area') na++; }
-    const key = `${want ? 1 : 0}|${ph ? 1 : 0}|${nv}|${na}|${I18N.lang}|${S.focus}|${chainSig[nSteps()]}|${!!$('rightNote')}`;
-    if (key === targetNoteKey) return;
-    targetNoteKey = key;
-    const head = document.querySelector('#paneR .pane-head');
-    let el = $('rightNote');
-    const txt = want && !ph ? targetText() : '';
-    if (!el && txt && head) { el = h('span', { class: 'head-note', id: 'rightNote', role: 'status' }); const g = head.querySelector(':scope > .grow'); head.insertBefore(el, g ? g.nextSibling : null); }
-    if (el) {
-      // (areas are shaded, curves drawn: the tip says only what the targets are)
-      const tip = !txt ? '' : !na ? $t('The curves that {x} maps onto the targets of Y are drawn in X.', { x: fnText() })
-        : na === nv ? $t('Where {x} lands in the targets of Y is shaded in X.', { x: fnText() })
-        : $t('Where {x} lands in the targets of Y is shaded in X; the curves it maps onto them are drawn there.', { x: fnText() });
-      let fit = false;
-      if (el.textContent !== txt || el.dataset.tip !== tip) { el.textContent = txt; el.dataset.tip = tip; fit = true; }
-      if (el.hidden === !!txt) { el.hidden = !txt; fit = true; }
-      if (fit) fitTitle('R');
-    }
-    // (a phone: the inset X pulses once when a preimage first appears in it)
     const n = want ? S.targets.filter((s) => s.visible !== false && s.kind !== 'point').length : 0;
     const was = calcChipState.nOthers || 0;
     calcChipState.nOthers = n;

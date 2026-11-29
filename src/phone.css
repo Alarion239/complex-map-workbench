@@ -692,8 +692,26 @@ html:not(.ph) .ph-only { display: none !important; }
 /* (a landscape phone's plane is 236 to 266 px tall: the keys, lifted by the message too, left it at the top. There the message does not move them, and stands left of their column
    (the 44 px key and its 8 px gap, below) and, with a construction chip up, right of it (placeToasts); the keys rise for the bar alone) */
 :root.ph.ph-land.sv.ph-toast-on:not(.ph-sheet-on) { --ph-lift: var(--ph-bar); }
-/* (a landscape phone's tall bar leaves a message little room beside the construction chip, so the chip steps aside while a message shows: the bar's title says its prompt too) */
-:root.ph.ph-land.ph-ctx-tall.ph-toast-on .plot > .draft-chip.cm-on { visibility: hidden; }
+/* (a landscape phone's tall bar leaves a message little room beside the construction chip, so the chip steps aside while a message shows: the bar's title says its prompt too.
+   A state message kept out of sight for want of room, data-no-room, takes no room, and the chip stays; so does the compact chip's how-to, data-whole, which the chip's own ? raised) */
+:root.ph.ph-land.ph-ctx-tall.ph-toast-on:not(:has(#toastHost[data-no-room], #toastHost .toast[data-whole])) .plot > .draft-chip.cm-on { visibility: hidden; }
+/* (and where the plane above the tall bar is too short to hold the chip whole: it would run under the bar, cut at the bar's top. The bar says its
+   sentence and holds its ⌫ and ×; 04-chip-overlay.js measures the chip and marks it cm-under) */
+:root.ph.ph-land.ph-ctx-tall .plot > .draft-chip.cm-on.cm-under { visibility: hidden; }
+/* (the construction chip's compact form, cm-tiny, marked by 04-chip-overlay.js where the plane leaves the chip under 120 px (CHIP_TINY_W): a landscape plane beside a side sheet, 194 to 226 px
+   wide at 568 and 600 px, beside the side keys' 162 px. The words were a strip of letter fragments and the ? was cut off by the plane's foot. The chip is only its ? and its ×,
+   44 px each, side by side at the plane's foot, left of the keys' second row. Its words stay in the chip, clipped, for a screen reader, and the ? tips the sentence; the
+   segment choice and the curve token wait for the sheet to close. The chip is the one sign that a tool is on while the sheet covers the bar) */
+:root.ph.ph-land .plot > .draft-chip.cm-on.cm-tiny { top: auto !important; bottom: 8px; max-width: none !important; width: max-content !important; min-height: 0; padding: 0; }
+:root.ph.ph-land .plot > .draft-chip.cm-on.cm-tiny .cm-chip { gap: 0; flex-wrap: nowrap; }
+:root.ph.ph-land .plot > .draft-chip.cm-on.cm-tiny .cm-chip > :is(.cm-t, .cm-warn, .cm-how) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; flex: none; }
+:root.ph.ph-land .plot > .draft-chip.cm-on.cm-tiny .cm-chip > :is(.cm-seg, .cm-tok) { display: none; }
+:root.ph.ph-land .plot > .draft-chip.cm-on.cm-tiny .cm-chip > :is(.cm-x, .cm-q) { width: 44px; height: 44px; margin: 0; padding: 0; border: 0; background: transparent; display: inline-grid; place-items: center; }
+:root.ph.ph-land .plot > .draft-chip.cm-on.cm-tiny .cm-chip > :is(.cm-x, .cm-q)::after { content: none; }
+:root.ph.ph-land .plot > .draft-chip.cm-on.cm-tiny .cm-chip > .cm-q::before { content: ''; position: absolute; inset: 10px; border: 1px solid var(--line); border-radius: 999px; }
+:root.ph.ph-land .plot > .draft-chip.cm-on.cm-tiny .cm-chip > .cm-q.on::before { background: var(--inverse); border-color: var(--inverse); }
+/* (a message that shows its words whole, the compact chip's how-to: no clamp at any width) */
+:root.ph #toastHost .toast[data-whole] > span { -webkit-line-clamp: none !important; display: block; }
 /* (the plane's keys ride up above a message with its 150 ms ease, and at once under reduced motion) */
 :root.ph.sv .viewstack { transition: bottom 150ms var(--ease-out); }
 /* (the message eases with the keys it stands over in portrait, so the two move in step) */

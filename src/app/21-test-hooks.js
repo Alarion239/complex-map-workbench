@@ -49,7 +49,7 @@
   /** @type {any} */ (window).__cmwLabelStats = { n: 0, ms: 0 };
   setLabelProbe((ms, curves) => { const s = /** @type {any} */ (window).__cmwLabelStats; s.n++; s.ms += ms; (s.list = s.list || []).push({ ms: +ms.toFixed(2), curves }); });
   /** @type {any} */ (window).__cmwLabelsPlaced = () => (paneL.labelsPlaced || []).map((q) => ({ text: q.text, x: Math.round(q.x0 * 10) / 10, y: Math.round(q.y0 * 10) / 10, x1: Math.round(q.x1 * 10) / 10, y1: Math.round(q.y1 * 10) / 10, leader: !!q.leader }));
-  window.__cmwLayout = () => { const mg = Views.merged(S.view); return { main: S.view.main, deform: !!morph.open, merged: mg, shown: [solo()], wL: paneL.w, wR: paneR.w }; };
+  window.__cmwLayout = () => { const mg = Views.merged(S.view); return { main: S.view.main, deform: !!morph.open, merged: mg, shown: [solo()], wL: paneL.w }; };
   // which pane ('L' | 'R') shows the picture rightMode names (the perf suite drags that pane)
   window.__cmwPaneOf = (mode, sphereMode) => Views.paneOf(mode, sphereMode);
   // the old layout's other pane for that picture (the shapes plane beside an old Phase or Landscape view): null when
@@ -261,7 +261,7 @@
       }
       polys.push({ k, ls });
     }
-    const ex = 0.75 * PATHS.sep, d = 0.7 * PATHS.dTest, nogo = src.nogo ? src.nogo(paneL) : [];
+    const ex = 0.75 * PATHS.sep, d = 0.7 * PATHS.dTest;
     let sep = 0;
     // (only a path's own start and end are exempt, within ex: the review's measure; another path's end is not.
     // sepLong: the share within 2 dTest, for paths longer than longK dS)
@@ -271,7 +271,7 @@
       const lr = ls[ls.length - 1], ends = [ls[0][0], lr[lr.length - 1]];
       let n = 0, near = 0, far = 0;
       for (const l of ls) for (const p of resamplePx(l, 3)) {
-        if (p[0] < 0 || p[1] < 0 || p[0] > v0.w || p[1] > v0.h - 8 || nogo.some((R) => p[0] >= R.x0 && p[0] <= R.x1 && p[1] >= R.y0 && p[1] <= R.y1) || ends.some((q) => mDist(p, q) < ex)) continue;
+        if (p[0] < 0 || p[1] < 0 || p[0] > v0.w || p[1] > v0.h - 8 || ends.some((q) => mDist(p, q) < ex)) continue;
         n++; if (g.near(p, d, k) < d) near++; if (g.near(p, PATHS.longD * PATHS.dTest, k) < PATHS.longD * PATHS.dTest) far++;
       }
       if (n) sep = Math.max(sep, near / n);
@@ -306,7 +306,7 @@
   };
   // the segment buttons the segmented controls' ResizeObserver watches (segRO)
   window.__cmwSegObserved = () => segSeen.size;
-  window.__cmwMorphCache = () => ({ ready: !!(mfCache.sel && mfCache.key === mfScreenKey(paneR).key && (mfCache.vkey === mfScreenKey(paneR).vkey || mfViewOk(paneR, classicSource()))), job: !!mfCache.job, zs: mfCache.sel ? mfCache.sel.kept.map((k) => [k.sp.z.re, k.sp.z.im]) : null, rej: mfCache.sel ? mfCache.sel.rej : null, away: mfCache.sel ? mfCache.sel.away : null, prev: mfCache.prev ? mfCache.prev.sel.kept.length : 0 });
+  window.__cmwMorphCache = () => ({ job: !!mfCache.job, zs: mfCache.sel ? mfCache.sel.kept.map((k) => [k.sp.z.re, k.sp.z.im]) : null, rej: mfCache.sel ? mfCache.sel.rej : null, away: mfCache.sel ? mfCache.sel.away : null, prev: mfCache.prev ? mfCache.prev.sel.kept.length : 0 });
   window.__cmwLastFigure = () => Figure.last();
   window.__cmwFigPathsSel = () => (mfFigCache.sel ? { n: mfFigCache.sel.kept.length, nCands: mfFigCache.sel.nCands, cap: mfFigCache.sel.budget, rej: mfFigCache.sel.rej } : null);
   window.__cmwFig = Figure;
@@ -318,7 +318,7 @@
   // (test/ux165_plane_cmd.js) the open draft, the handle size in use
   window.__cmwDraft = () => (draft ? { kind: draft.kind, pts: (draft.pts || []).map((p) => p.slice()) } : null);
   window.__cmwHandles = () => ({ size: fingerNow() ? 12 : 7, touch: ptrTouch });
-  window.__cmwW2S = (side, re, im) => { const p = side === 'L' ? paneL : paneR; const r = p.ocanvas.getBoundingClientRect(); const v = p.view; return [r.left + p.w / 2 + (re - v.cx) * v.s, r.top + p.h / 2 - (im - v.cy) * v.s]; };
+  window.__cmwW2S = (side, re, im) => { if (side !== 'L') throw new Error('only X (side L) is drawn'); const p = paneL; const r = p.ocanvas.getBoundingClientRect(); const v = p.view; return [r.left + p.w / 2 + (re - v.cx) * v.s, r.top + p.h / 2 - (im - v.cy) * v.s]; };
   // TEST-HOOK
 
   // TEST-HOOK (dropped from the published page by build.py)
@@ -404,7 +404,7 @@
   // (capDrawn), the ring (geo), where its "1" ends (oneEnd), the strip's ink boxes (stripInk) and how much its word is
   // narrowed (wordK)
   const legendWidest = (side) => { const st = legendState[side], c = document.createElement('canvas').getContext('2d'); c.font = st.ui; return st.words ? Math.max(...st.words.map((w) => c.measureText(w).width)) : 0; };
-  window.__cmwLegend = () => { drawLegend(); const st = legendState.L; return { kind: legendKind('L'), caption: st.caption || null, ring: st.ring, lines: st.lines || 0, room: st.room, widest: legendWidest('L'), capBox: st.capBox || null, capK: st.capK ?? null, labelBox: st.labelBox || null, fitH: st.fitH || 0, compactLines: st.fitH ? st.compactLines || null : null, capDrawn: !!st.capDrawn, geo: st.geo || null, oneEnd: st.oneEnd, stripInk: st.stripInk || null, wordK: st.wordK }; };
+  window.__cmwLegend = () => { drawLegend(); const st = legendState.L; return { kind: legendKind(), caption: st.caption || null, ring: st.ring, lines: st.lines || 0, room: st.room, widest: legendWidest('L'), capBox: st.capBox || null, capK: st.capK ?? null, labelBox: st.labelBox || null, fitH: st.fitH || 0, compactLines: st.fitH ? st.compactLines || null : null, capDrawn: !!st.capDrawn, geo: st.geo || null, oneEnd: st.oneEnd, stripInk: st.stripInk || null, wordK: st.wordK }; };
   // The camera of the steps view's Landscape (the source plane's view) and its mirror V.left: __cmwLandViews() answers { src, left } ({ cx, cy, s } each, a copy).
   // { zoom: f } runs the app's own zoom of the left plane (zoomPane, the wheel's), about its centre, so the steps view must be showing the plane (not the
   // Landscape); { leftScale } multiplies the mirror's s first (the control: the glide's box does not follow the mirror's history)
@@ -435,23 +435,34 @@
     const fin = (i, j) => i >= 0 && j >= 0 && i < n && j < n && Number.isFinite(P[2 * (j * n + i)]);
     return (i, j, di, dj) => (fin(i, j) && fin(i + di, j + dj) ? Math.hypot(P[2 * ((j + dj) * n + i + di)] - P[2 * (j * n + i)], P[2 * ((j + dj) * n + i + di) + 1] - P[2 * (j * n + i) + 1]) : -1);
   };
+  // the neighbours' step the jump rule of a carried grid compares the edge from (i, j) to (i + di, j + dj) with
+  // (LAND_CARRY_NRM_VS's jumpOf), over the steps step: the larger of the edges before and after it along the same line, of
+  // those on its own side of the copies' gap after column gap (-1: none), or of those across it when it has none there
+  const landNeighbourStep = (step, gap) => (i, j, di, dj) => {
+    const across = (a, b) => gap >= 0 && (a > gap) !== (b > gap), sp = step(i - di, j - dj, di, dj), sq = step(i + di, j + dj, di, dj);
+    const gp = across(i - di, i), gq = across(i + di, i + 2 * di), own = Math.max(gp ? -1 : sp, gq ? -1 : sq);
+    return own >= 0 ? own : Math.max(gp ? sp : -1, gq ? sq : -1);
+  };
   // cut 2's jump rule (LAND_CARRY_NRM_VS's jumpOf) over the steps step(i, j, di, dj) (-1: none): the edge from (i, j) to
-  // (i + di, j + dj) crosses a jump when its step is over w and over J times the larger of the steps of the edges before
-  // it and after it along the same line (of those that are finite; none: no jump)
-  const landJumpOf = (step, J, w) => (i, j, di, dj) => {
-    const s = step(i, j, di, dj), m = Math.max(step(i - di, j - dj, di, dj), step(i + di, j + dj, di, dj));
-    return m >= 0 && s > w && s > J * m;
+  // (i + di, j + dj) crosses a jump when its step is over w and over J times its neighbours' (landNeighbourStep, with the
+  // copies' gap after column gap, -1: none; -1: no jump)
+  const landJumpOf = (step, J, w, gap = -1) => {
+    const mOf = landNeighbourStep(step, gap);
+    return (i, j, di, dj) => { const s = step(i, j, di, dj), m = mOf(i, j, di, dj); return m >= 0 && s > w && s > J * m; };
   };
   // The jump bits of an n x n carried grid's vertices with images P (x at 2v, y at 2v + 1; NaN where not finite), as
-  // LAND_CARRY_NRM_VS sets them (landJumpOf): bit 1 for the edge v -> v + (1, 0), 2 for v -> v + (0, 1), 4 for
-  // v -> v + (1, 1); all 0 with J 0
-  const landJumpBits = (n, P, J, w) => {
+  // LAND_CARRY_NRM_VS sets them (landJumpOf, with the copies' gap after column gap, -1: none): bit 1 for the edge
+  // v -> v + (1, 0), 2 for v -> v + (0, 1), 4 for v -> v + (1, 1); all 0 with J 0
+  const landJumpBits = (n, P, J, w, gap = -1) => {
     const B = new Uint8Array(n * n);
     if (!(J > 0)) return B;
-    const jump = landJumpOf(landStep(n, P), J, w);
+    const jump = landJumpOf(landStep(n, P), J, w, gap);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) B[j * n + i] = (jump(i, j, 1, 0) ? 1 : 0) | (jump(i, j, 0, 1) ? 2 : 0) | (jump(i, j, 1, 1) ? 4 : 0);
     return B;
   };
+  // the jump bits landJumpBits gives the n x n grid with images P ([x, y] per vertex, row by row; null where not finite), J,
+  // w and the copies' gap after column gap (-1: none), as an array: the rule on a grid built for a test
+  window.__cmwLandJumpBits = (n, P, J, w, gap = -1) => Array.from(landJumpBits(n, Float64Array.from(P.flatMap((q) => q || [NaN, NaN])), J, w, gap));
   // The triangles the last carried frame's draw keeps (LAND_CARRY_VS), on the CPU, grid by grid: the box ('box', cells x
   // cells vertices over src, less the triangles whose corners all lie in one seamed patch's disc, which that patch draws),
   // then as patches says (true: all; 'poles': no far ring; false: none) the pole patches ('pole' k) and the far rings
@@ -465,8 +476,9 @@
   // places too; Z and P, the vertices' points and images (x at 2v, y at 2v + 1); Hv, their heights with hgt, or null.
   // A sheet's copy of a glide, as LAND_CARRY_VS draws it: discs false, its box's cells inside the seamed patches' discs
   // kept; share, its patches' points a side as a share of the principal surface's; boxJump false, its box drawn with
-  // no jump rule (a seam's band); a ring's cols [first, last], the cells of those columns alone (uCol0 and uCol1)
-  const landKeptTris = (c, F, visit, { patches = /** @type {boolean | string} */ (true), more = [], step = Infinity, hgt = null, discs: withDiscs = true, share = 1, boxJump = true } = {}) => {
+  // no jump rule (a seam's band); a ring's cols [first, last], the cells of those columns alone (uCol0 and uCol1).
+  // stepped(g, a, d, e), if given, for each triangle left out by the step alone, after its grid's kept triangles
+  const landKeptTris = (c, F, visit, { patches = /** @type {boolean | string} */ (true), more = [], step = Infinity, hgt = null, stepped = null, discs: withDiscs = true, share = 1, boxJump = true } = {}) => {
     const lim2 = c.lim * c.lim;
     const grid = (name, n, place, discs = [], ring = null, J = c.jump ? c.jump.J : 0) => {
       const P = new Float64Array(2 * n * n), Z = new Float64Array(2 * n * n), Hv = hgt ? new Float64Array(n * n) : null;
@@ -476,23 +488,27 @@
         if (CX.isFin(w)) { P[2 * v] = w.re; P[2 * v + 1] = w.im; } else P[2 * v] = P[2 * v + 1] = NaN;
         if (Hv) Hv[v] = hgt(zc);
       }
-      const g = { name, n, place, Z, P, Hv }, B = landJumpBits(n, P, J, c.jump ? c.jump.w : Infinity);
+      const gap = landGapCol(ring, n), cols = ring && ring.cols, g = { name, n, place, Z, P, Hv, gap }, B = landJumpBits(n, P, J, c.jump ? c.jump.w : Infinity, gap), out = [];
       const keep = (a, d, e, jumps) => {
         if (jumps) return;
         const o = [2 * a, 2 * d, 2 * e];
         if (discs.some(([x, y, r]) => o.every((k) => Math.hypot(Z[k] - x, Z[k + 1] - y) < r))) return;
         if (!o.every((k) => Number.isFinite(P[k]))) return;
         for (let m = 0; m < 3; m++) { const k = o[m], q = o[(m + 1) % 3]; if ((P[k] - P[q]) ** 2 + (P[k + 1] - P[q + 1]) ** 2 > lim2) return; }
-        if (Hv && step < Infinity) { const hs = [Hv[a], Hv[d], Hv[e]]; if (!hs.every(Number.isFinite) || Math.max(...hs) - Math.min(...hs) > step) return; }
+        if (Hv && step < Infinity) {
+          const hs = [Hv[a], Hv[d], Hv[e]];
+          if (!hs.every(Number.isFinite)) return;
+          if (Math.max(...hs) - Math.min(...hs) > step) { if (stepped) out.push([a, d, e]); return; }
+        }
         visit(g, a, d, e);
       };
-      const gap = landGapCol(ring, n), cols = ring && ring.cols;
       for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
         if (i === gap || (cols && (cols[0] <= cols[1] ? i < cols[0] || i > cols[1] : i < cols[0] && i > cols[1]))) continue;
         const v = j * n + i;
         keep(v, v + 1, v + n + 1, (B[v] & 5) | (B[v + 1] & 2));
         keep(v, v + n + 1, v + n, (B[v] & 6) | (B[v + n] & 1));
       }
+      for (const t of out) stepped(g, ...t);
     };
     const s = c.src, n = c.cells, discs = withDiscs ? landSeamDiscs(c) : [];
     grid('box', n, (i, j) => [s.x0 + (i / (n - 1)) * (s.x1 - s.x0), s.y0 + (j / (n - 1)) * (s.y1 - s.y0)], discs, null, boxJump && c.jump ? c.jump.J : 0);
@@ -583,10 +599,12 @@
   // region set), null outside its box or with no mask
   window.__cmwLandMask = (x, y) => landMaskAlpha(render3D.mask, x, y);
   // a Landscape frame's pane position (CSS px) of the place (x, y) of its box at height h: pk {box, info, w, h}
-  const landWorldPx = (pk, x, y, h) => {
+  const landWorldPx = (pk, x, y, h) => project(pk, pk.info.MVP, landWorld(pk, x, y, h));
+  // a Landscape frame's world point of the place (x, y) of its box at height h: x and y over the box at its aspect
+  function landWorld(pk, x, y, h) {
     const b = pk.box, [ax, ay] = pk.info.aspect;
-    return project(pk, pk.info.MVP, [(2 * (x - b.x0) / (b.x1 - b.x0) - 1) * ax, (2 * (y - b.y0) / (b.y1 - b.y0) - 1) * ay, h]);
-  };
+    return [(2 * (x - b.x0) / (b.x1 - b.x0) - 1) * ax, (2 * (y - b.y0) / (b.y1 - b.y0) - 1) * ay, h];
+  }
   // the last Landscape frame's pane position (CSS px) of the surface point over (x, y) of its plane, null with no pick data
   // or no surface there
   window.__cmwLandSurfacePx = (x, y) => {
@@ -595,6 +613,10 @@
     const w = pk.F(C(x, y));
     return w ? landWorldPx(pk, x, y, pk.info.heightOf(landValue(w))) : null;
   };
+  // TEST-HOOK
+
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (the test hooks go on: a block of their own, as t_publish caps a block's length)
   // The chord error of the last carried Landscape frame on the screen, on the CPU, per grid the draw keeps triangles of
   // (landKeptTris, with the draw's height step, c.step): each kept triangle whose centroid's image lies in the block is sampled
   // at its centroid and its three edges' midpoints, at the same fractional grid place (i, j); there the chord (its
@@ -602,12 +624,29 @@
   // grid's point at that place) are each projected onto the pane (landWorldPx, the frame's floor camera). A triangle's
   // error is the largest distance between the two, in css px; placement and height, its parts: the exact point against
   // the chord's place at the exact height, and against the exact place at the chord's height. o {tol: px (3), where:
-  // (x, y) -> boolean on the centroid's point of plane s, the triangles counted (all by default)}. Per grid name
+  // (x, y) -> boolean on the centroid's point of plane s, the triangles counted (all by default); refined: a cell the frame
+  // drew refined (c.rf, carryRefine's levels as drawn) is read by its sub-triangles, 2^Lx x 2^Ly sub-cells of two, each
+  // corner the exact point at its grid place (the draw's snapV moves a side's vertices onto the coarser of its two cells'
+  // grids, which only drops points: not modelled), left out as the draw leaves one out (a corner not finite, an edge over
+  // c.lim, heights over the step), and its error the largest of theirs (true by default; tris counts the base
+  // triangles either way)}. Per grid name
   // ({box, pole k, far k}): {tris: the triangles counted, off: those over tol, worst: the largest error (px), at: its
-  // centroid's image and point [w.re, w.im, z.re, z.im], place and height: the off triangles whose placement or height
+  // centroid's image and point [w.re, w.im, z.re, z.im], atL: its cell's levels as drawn (Lx + 8 Ly, 0 unrefined), offL:
+  // the off triangles by their cell's levels {base: unrefined, ref: refined below the cap, cap: at it, 4 both ways}, place
+  // and height: the off triangles whose placement or height
   // part is over tol, inDisc: a far ring's kept triangles whose centroid lies in a pole patch's disc, which that patch
-  // covers (not counted)}, or null with no carried frame
-  window.__cmwLandChordPx = ({ tol = 3, where = null } = {}) => {
+  // covers (not counted); geo: the cells off by more than tol on the screen from the exact surface, in the frame's world
+  // space at each point's depth (landGeo), both ways: each triangle the cell draws (its sub-triangles when refined) against
+  // the exact surface over it, and a triangle the height step left out (stepped: their count), the exact surface over it
+  // against the grid's drawn triangles; geoWorst, geoAt: its centroid's [w.re, w.im, z.re, z.im]; geoCut: the left-out
+  // triangles a jump of the height explains (landCutCell), counted apart from geo, their reading being the slit's width},
+  // or null with no carried frame. A drawn triangle's geo is read when the samples above are over tol apart in 3D (the
+  // chord's point and the exact one, at the larger of their points' stretches), the nearest point of the surface being no
+  // farther than the one of the same z; between the samples the chord is taken to follow the surface. A chord across a
+  // wall narrower than its cell is parametrically far from the points of the same z, and geometrically close to the
+  // surface it draws. A left-out triangle is measured against its own grid's drawn triangles only: where another grid
+  // draws its surface (the inner ring's overlap with the box, a pole patch's disc), it reads high
+  window.__cmwLandChordPx = ({ tol = 3, where = null, refined = true } = {}) => {
     const c = render3D.carried, f = render3D.floor;
     if (!c || !c.map || c.sheets || !f) return null;
     const F = cpuMap(c.map), h = cpuMap(c.hmap), info = f.info, b = c.box;
@@ -617,32 +656,230 @@
     const px = (x, y, ht) => landWorldPx(f, x, y, ht), d = (p, q) => (p && q ? Math.hypot(p[0] - q[0], p[1] - q[1]) : 0);
     const out = {};
     const SAMPLES = [[1 / 3, 1 / 3, 1 / 3], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]];
-    landKeptTris(c, F, ({ name, n, place, P, Hv }, ...vs) => {
-      const r = out[name] || (out[name] = { tris: 0, off: 0, worst: 0, at: null, place: 0, height: 0, inDisc: 0 });
-      const hs = vs.map((v) => Hv[v]);
-      if (!hs.every(Number.isFinite)) return;
-      const wx = (P[2 * vs[0]] + P[2 * vs[1]] + P[2 * vs[2]]) / 3, wy = (P[2 * vs[0] + 1] + P[2 * vs[1] + 1] + P[2 * vs[2] + 1]) / 3;
-      if (wx < b.x0 || wx > b.x1 || wy < b.y0 || wy > b.y1) return;
-      const ij = vs.map((v) => [v % n, Math.floor(v / n)]), zAt = (k) => place(...[0, 1].map((m) => k[0] * ij[0][m] + k[1] * ij[1][m] + k[2] * ij[2][m]));
-      const zc = zAt(SAMPLES[0]);
-      if (name.startsWith('far') && inPoleDisc(c, zc[0], zc[1])) { r.inDisc++; return; }
-      if (where && !where(zc[0], zc[1])) return;
+    // (a chord's error at the samples: its corners {ij: grid place, x, y: their images, h: their heights}; [e, its
+    // placement part, its height part, the first sample's image])
+    const errOf = (place, cor) => {
       let e = 0, ep = 0, eh = 0, atW = null;
       for (const k of SAMPLES) {
-        const z = zAt(k), zz = C(z[0], z[1]), w = F(zz), hx = hgt(zz);
+        const z = place(...[0, 1].map((m) => k[0] * cor[0].ij[m] + k[1] * cor[1].ij[m] + k[2] * cor[2].ij[m])), zz = C(z[0], z[1]), w = F(zz), hx = hgt(zz);
         if (!CX.isFin(w) || !Number.isFinite(hx)) continue;
-        const cx = k[0] * P[2 * vs[0]] + k[1] * P[2 * vs[1]] + k[2] * P[2 * vs[2]], cy = k[0] * P[2 * vs[0] + 1] + k[1] * P[2 * vs[1] + 1] + k[2] * P[2 * vs[2] + 1];
-        const ch = k[0] * hs[0] + k[1] * hs[1] + k[2] * hs[2], q = px(w.re, w.im, hx);
+        const cx = k[0] * cor[0].x + k[1] * cor[1].x + k[2] * cor[2].x, cy = k[0] * cor[0].y + k[1] * cor[1].y + k[2] * cor[2].y;
+        const ch = k[0] * cor[0].h + k[1] * cor[1].h + k[2] * cor[2].h, q = px(w.re, w.im, hx);
         e = Math.max(e, d(px(cx, cy, ch), q)); ep = Math.max(ep, d(px(cx, cy, hx), q)); eh = Math.max(eh, d(px(w.re, w.im, ch), q));
         if (!atW) atW = [w.re, w.im];
       }
+      return [e, ep, eh, atW];
+    };
+    // (a corner at grid place ij: its exact image and height, null when either is not finite)
+    const cornerAt = (place, ij) => {
+      const z = place(ij[0], ij[1]), zz = C(z[0], z[1]), w = F(zz), hx = hgt(zz);
+      return CX.isFin(w) && Number.isFinite(hx) ? { ij, x: w.re, y: w.im, h: hx } : null;
+    };
+    // (the levels of a grid's cell in the last frame, Lx + 8 Ly: 0 unrefined)
+    const rfs = (refined && c.rf) || {};
+    const levelOf = (name, n, i, j) => {
+      const g = rfs[name];
+      if (!g || g.M !== n - 1) return 0;
+      return g.lv[j * 4 * ((g.M + 3) >> 2) + i] | 0;
+    };
+    const lim = c.lim;
+    const geo = landGeo(f, F, hgt), kept = {};
+    const row = (name) => out[name] || (out[name] = { tris: 0, off: 0, worst: 0, at: null, atL: 0, offL: { base: 0, ref: 0, cap: 0 }, place: 0, height: 0, inDisc: 0, geo: 0, geoWorst: 0, geoAt: null, stepped: 0, geoCut: 0 });
+    // (the triangles a refined cell draws, levels L, its first corner at grid place (i0, j0): its sub-cells' two triangles each,
+    // left out as the draw leaves one out: a corner not finite, an edge over lim, heights over the step)
+    const subTris = (place, L, i0, j0) => {
+      const nx = 1 << (L & 7), ny = 1 << (L >> 3), out2 = [];
+      for (let bb = 0; bb < ny; bb++) for (let a = 0; a < nx; a++) {
+        const g = (da, db) => [i0 + (a + da) / nx, j0 + (bb + db) / ny];
+        for (const tri of [[g(0, 0), g(1, 0), g(1, 1)], [g(0, 0), g(1, 1), g(0, 1)]]) {
+          const cor = tri.map((t) => cornerAt(place, t));
+          if (!cor.every(Boolean)) continue;
+          if ([0, 1, 2].some((m) => Math.hypot(cor[m].x - cor[(m + 1) % 3].x, cor[m].y - cor[(m + 1) % 3].y) > lim)) continue;
+          const hh = cor.map((q) => q.h);
+          if (Math.max(...hh) - Math.min(...hh) > step) continue;
+          out2.push(cor);
+        }
+      }
+      return out2;
+    };
+    // (a drawn triangle's geometric reading, its corners cor: the samples' 3D distance gates landGeo's chord; 0 within tol)
+    const geoOf = (place, cor, C3) => {
+      const zAt = (k) => place(...[0, 1].map((m) => k[0] * cor[0].ij[m] + k[1] * cor[1].ij[m] + k[2] * cor[2].ij[m]));
+      let e3 = 0;
+      for (const k of SAMPLES) {
+        const z = zAt(k), zz = C(z[0], z[1]), w = F(zz), hx = hgt(zz);
+        if (!CX.isFin(w) || !Number.isFinite(hx)) continue;
+        const c3 = [0, 1, 2].map((m) => k[0] * C3[0][m] + k[1] * C3[1][m] + k[2] * C3[2][m]), q3 = geo.world(w.re, w.im, hx);
+        e3 = Math.max(e3, Math.hypot(c3[0] - q3[0], c3[1] - q3[1], c3[2] - q3[2]) * Math.max(geo.scale(c3), geo.scale(q3)));
+      }
+      return e3 > tol ? geo.chord(zAt, C3) : 0;
+    };
+    const geoRow = (r, g, at) => { if (g > tol) r.geo++; if (g > r.geoWorst) { r.geoWorst = g; r.geoAt = at.map((v) => +v.toFixed(3)); } };
+    // a triangle's place in plane s (k: barycentric -> its point) and its centroid's, or null where it is not counted
+    const cell = ({ name, n, place }, vs, r) => {
+      const ij = vs.map((v) => [v % n, Math.floor(v / n)]), zAt = (k) => place(...[0, 1].map((m) => k[0] * ij[0][m] + k[1] * ij[1][m] + k[2] * ij[2][m]));
+      const zc = zAt(SAMPLES[0]);
+      if (name.startsWith('far') && inPoleDisc(c, zc[0], zc[1])) { r.inDisc++; return null; }
+      return where && !where(zc[0], zc[1]) ? null : { ij, zAt, zc };
+    };
+    const visit = (gr, ...vs) => {
+      const { name, n, place, P, Hv } = gr, r = row(name);
+      const hs = vs.map((v) => Hv[v]);
+      if (!hs.every(Number.isFinite)) return;
+      const ij = vs.map((v) => [v % n, Math.floor(v / n)]), L = levelOf(name, n, ij[0][0], ij[0][1]);
+      // (the triangles the frame drew for it: itself, or a refined cell's sub-triangles, read once with its first triangle)
+      const tris = !L ? [vs.map((v, m) => ({ ij: ij[m], x: P[2 * v], y: P[2 * v + 1], h: hs[m] }))] : vs[1] === vs[0] + 1 ? subTris(place, L, ij[0][0], ij[0][1]) : [];
+      const worlds = tris.map((t) => t.map((q) => geo.world(q.x, q.y, q.h)));
+      for (const C3 of worlds) (kept[name] || (kept[name] = [])).push(geo.box(C3));
+      const wx = (P[2 * vs[0]] + P[2 * vs[1]] + P[2 * vs[2]]) / 3, wy = (P[2 * vs[0] + 1] + P[2 * vs[1] + 1] + P[2 * vs[2] + 1]) / 3;
+      if (wx < b.x0 || wx > b.x1 || wy < b.y0 || wy > b.y1) return;
+      const cl = cell(gr, vs, r);
+      if (!cl) return;
+      let e = 0, ep = 0, eh = 0, atW = null, g = -1;
+      tris.forEach((t, m) => {
+        const [e1, ep1, eh1, at1] = errOf(place, t);
+        if (!atW || e1 > e) atW = at1;
+        e = Math.max(e, e1);
+        ep = Math.max(ep, ep1); eh = Math.max(eh, eh1);
+        g = Math.max(g, geoOf(place, t, worlds[m]));
+      });
       r.tris++;
-      if (e > tol) { r.off++; if (ep > tol) r.place++; if (eh > tol) r.height++; }
-      if (e > r.worst) { r.worst = e; r.at = [...(atW || [wx, wy]), ...zc].map((v) => +v.toFixed(3)); }
-    }, { step, hgt });
-    for (const r of Object.values(out)) r.worst = +r.worst.toFixed(1);
+      if (e > tol) { r.off++; r.offL[!L ? 'base' : L === 36 ? 'cap' : 'ref']++; if (ep > tol) r.place++; if (eh > tol) r.height++; }
+      if (g > 0) geoRow(r, g, [...(atW || [wx, wy]), ...cl.zc]);
+      if (e > r.worst) { r.worst = e; r.at = [...(atW || [wx, wy]), ...cl.zc].map((v) => +v.toFixed(3)); r.atL = L; }
+    };
+    // a triangle the height step left out: across a jump of the height (geoCut), or the exact surface over it against the
+    // grid's drawn triangles
+    const stepped = (gr, ...vs) => {
+      const r = row(gr.name), cl = cell(gr, vs, r);
+      if (!cl) return;
+      const pts = geo.exact(cl.zAt).filter(Boolean);
+      if (!pts.length) return;
+      const w = F(C(cl.zc[0], cl.zc[1]));
+      r.stepped++;
+      if (landCutCell(gr, vs, hgt, step)) { r.geoCut++; return; }
+      geoRow(r, geo.toKept(pts, kept[gr.name] || []), [...(CX.isFin(w) ? [w.re, w.im] : [NaN, NaN]), ...cl.zc]);
+    };
+    landKeptTris(c, F, visit, { step, hgt, stepped });
+    for (const r of Object.values(out)) { r.worst = +r.worst.toFixed(1); r.geoWorst = +r.geoWorst.toFixed(1); }
     return out;
   };
+  // TEST-HOOK
+
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (the test hooks go on: a block of their own, as t_publish caps a block's length)
+  // __cmwLandChordPx's geometric reading, in css px, for the frame f (its floor camera; F, the carry's map; hgt, a plane
+  // point's height): the frame's world space is its x, y over the box f.box at its aspect, and the height, and a distance
+  // counts at the projection's largest stretch of a unit step at the point (scale: css px per world unit, its depth, the
+  // largest singular value of the projection's Jacobian there, from its columns at GEO_EPS steps). The exact
+  // surface over a triangle's place in plane s (zAt: barycentric k -> its point) is sampled on a GEO_G-step barycentric
+  // grid (exact: its world points, null where F or the height is not finite), as a mesh of the grid's small triangles.
+  // chord(zAt, corners): two-sided, the drawn triangle (its corners' world points) against that surface: the chord's points
+  // on the same grid each to the mesh, and each exact point to the drawn triangle. toKept(pts, kept): each exact point to
+  // the nearest of the kept triangles (box: a triangle with its bounding box), searched within GEO_NEAR css px. The largest
+  // of them
+  const GEO_G = 12, GEO_EPS = 1e-3, GEO_NEAR = 30;
+  function landGeo(f, F, hgt) {
+    const world = (x, y, ht) => landWorld(f, x, y, ht);
+    const scr = (p) => project(f, f.info.MVP, p);
+    const scale = (p) => {
+      const q = scr(p);
+      if (!q) return 0;
+      let a = 0, bc = 0, d = 0;
+      for (let k = 0; k < 3; k++) {
+        const pk = p.slice(); pk[k] += GEO_EPS;
+        const s = scr(pk);
+        if (!s) return 0;
+        const x = (s[0] - q[0]) / GEO_EPS, y = (s[1] - q[1]) / GEO_EPS;
+        a += x * x; bc += x * y; d += y * y;
+      }
+      return Math.sqrt((a + d) / 2 + Math.hypot((a - d) / 2, bc));
+    };
+    const at = (a, bb) => a * (GEO_G + 1) - (a * (a - 1)) / 2 + bb, K = [];
+    for (let a = 0; a <= GEO_G; a++) for (let bb = 0; a + bb <= GEO_G; bb++) K.push([a / GEO_G, bb / GEO_G, 1 - (a + bb) / GEO_G]);
+    const mesh = [];
+    for (let a = 0; a < GEO_G; a++) for (let bb = 0; a + bb < GEO_G; bb++) {
+      mesh.push([at(a, bb), at(a + 1, bb), at(a, bb + 1)]);
+      if (a + bb + 1 < GEO_G) mesh.push([at(a + 1, bb), at(a + 1, bb + 1), at(a, bb + 1)]);
+    }
+    const exact = (zAt) => K.map((k) => {
+      const z = zAt(k), zz = C(z[0], z[1]), w = F(zz), ht = hgt(zz);
+      return CX.isFin(w) && Number.isFinite(ht) ? world(w.re, w.im, ht) : null;
+    });
+    const chord = (zAt, C3) => {
+      const E = exact(zAt), tris = mesh.filter((t) => t.every((i) => E[i])).map((t) => t.map((i) => E[i]));
+      let g = 0;
+      for (const k of K) {
+        const p = [0, 1, 2].map((m) => k[0] * C3[0][m] + k[1] * C3[1][m] + k[2] * C3[2][m]);
+        let m = Infinity;
+        for (const t of tris) m = Math.min(m, ptTriDist(p, t));
+        if (m < Infinity) g = Math.max(g, m * scale(p));
+      }
+      for (const p of E) if (p) g = Math.max(g, ptTriDist(p, C3) * scale(p));
+      return g;
+    };
+    const box = (t) => ({ t, min: [0, 1, 2].map((m) => Math.min(t[0][m], t[1][m], t[2][m])), max: [0, 1, 2].map((m) => Math.max(t[0][m], t[1][m], t[2][m])) });
+    const toKept = (pts, kept) => {
+      let g = 0;
+      for (const p of pts) {
+        const sc = scale(p), r = sc > 0 ? GEO_NEAR / sc : Infinity;
+        let m = r;
+        for (const { t, min, max } of kept) {
+          if ([0, 1, 2].some((k) => p[k] < min[k] - m || p[k] > max[k] + m)) continue;
+          m = Math.min(m, ptTriDist(p, t));
+        }
+        g = Math.max(g, Math.min(m * sc, GEO_NEAR));
+      }
+      return g;
+    };
+    return { world, scale, exact, chord, box, toKept };
+  }
+  // whether the height jumps on the grid g's edge between vertices a and e: bisected along the edge (GEO_BISECT halvings,
+  // keeping the half whose ends' heights hgt are farther apart), its ends still more than step / 2 apart. A steep wall's
+  // ends come together; a cut's stay apart by the jump. A wrong turn, following a steeper wall past a smaller jump, ends
+  // in no jump, so the cell stays in geo. An edge through a pole or zero of F (the height unbounded there) reads as a jump:
+  // a singular point, not a chord; one passing at a distance well over its length's 2^-48 does not. 48 halvings stay above
+  // the doubles' resolution of the place
+  const GEO_BISECT = 48;
+  function landHeightJump({ n, place }, a, e, hgt, step) {
+    const pa = [a % n, Math.floor(a / n)], pe = [e % n, Math.floor(e / n)];
+    const at = (t) => { const z = place(pa[0] + t * (pe[0] - pa[0]), pa[1] + t * (pe[1] - pa[1])); return hgt(C(z[0], z[1])); };
+    let t0 = 0, t1 = 1, h0 = at(0), h1 = at(1);
+    for (let i = 0; i < GEO_BISECT; i++) {
+      const tm = (t0 + t1) / 2, hm = at(tm);
+      if (!Number.isFinite(hm)) return true;
+      if (Math.abs(hm - h0) >= Math.abs(h1 - hm)) { t1 = tm; h1 = hm; } else { t0 = tm; h0 = hm; }
+    }
+    return Math.abs(h1 - h0) > step / 2;
+  }
+  // whether a jump of the height explains why the step left out the grid g's triangle (vertices vs): every edge whose ends'
+  // heights hgt are over step apart jumps (landHeightJump). A cut crosses two edges; a cell with a wall on its third reads
+  // in geo
+  function landCutCell(g, vs, hgt, step) {
+    const hv = vs.map((v) => { const z = g.place(v % g.n, Math.floor(v / g.n)); return hgt(C(z[0], z[1])); });
+    const edges = [[0, 1], [1, 2], [2, 0]].filter(([m, k]) => !(Math.abs(hv[m] - hv[k]) <= step));
+    return edges.length > 0 && edges.every(([m, k]) => landHeightJump(g, vs[m], vs[k], hgt, step));
+  }
+  window.__cmwLandCutCell = landCutCell;
+  // the distance in 3D from point p to triangle t ([a, b, c], each [x, y, z]): to its nearest point (Ericson's region test)
+  function ptTriDist(p, [a, b, c]) {
+    const minus = (u, v) => [u[0] - v[0], u[1] - v[1], u[2] - v[2]], dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+    const ab = minus(b, a), ac = minus(c, a), ap = minus(p, a), d1 = dot(ab, ap), d2 = dot(ac, ap);
+    const to = (q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]), along = (o, v, t) => [o[0] + v[0] * t, o[1] + v[1] * t, o[2] + v[2] * t];
+    if (d1 <= 0 && d2 <= 0) return to(a);
+    const bp = minus(p, b), d3 = dot(ab, bp), d4 = dot(ac, bp);
+    if (d3 >= 0 && d4 <= d3) return to(b);
+    const vc = d1 * d4 - d3 * d2;
+    if (vc <= 0 && d1 >= 0 && d3 <= 0) return to(along(a, ab, d1 / (d1 - d3)));
+    const cp = minus(p, c), d5 = dot(ab, cp), d6 = dot(ac, cp);
+    if (d6 >= 0 && d5 <= d6) return to(c);
+    const vb = d5 * d2 - d1 * d6;
+    if (vb <= 0 && d2 >= 0 && d6 <= 0) return to(along(a, ac, d2 / (d2 - d6)));
+    const va = d3 * d6 - d5 * d4;
+    if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) return to(along(b, minus(c, b), (d4 - d3) / ((d4 - d3) + (d5 - d6))));
+    const den = 1 / (va + vb + vc), v = vb * den, w = vc * den;
+    return to([a[0] + ab[0] * v + ac[0] * w, a[1] + ab[1] * v + ac[1] * w, a[2] + ab[2] * v + ac[2] * w]);
+  }
   // The jump rule of the last carried Landscape frame's grids (landJumpBits, LAND_CARRY_NRM_VS) against the carry's map, on the
   // CPU. An edge's ratio is its step on the plane over the larger of its neighbours' along the same line. The box's edges
   // within a seamed patch's disc, which that patch draws, are not read. An edge over the
@@ -670,19 +907,22 @@
       return d(at(x0, y0, x1, y1, lo), at(x0, y0, x1, y1, hi)) > w;
     };
     const memo = new Map();
-    landKeptTris(c, F, ({ name, n, Z, P }, ...vs) => {
+    landKeptTris(c, F, ({ name, n, Z, P: P64, gap }, ...vs) => {
       if (g && !g.includes(name)) return;
       let r = out[name];
       if (!r) {
         r = out[name] = { edges: 0, jumps: 0, flagged: 0, missed: 0, extra: 0, maxCont: 0, minJump: Infinity, across: 0 };
-        const B = landJumpBits(n, P, c.jump.J, w), J = new Set();
-        const step = landStep(n, P);
+        // (the rule reads the grid's images as the draw's texture holds them: one out of float32's range is not finite)
+        const P = Float64Array.from(P64), f32 = (x) => Number.isFinite(Math.fround(x));
+        for (let v = 0; v < n * n; v++) if (!f32(P[2 * v]) || !f32(P[2 * v + 1])) P[2 * v] = P[2 * v + 1] = NaN;
+        const B = landJumpBits(n, P, c.jump.J, w, gap), J = new Set();
+        const step = landStep(n, P), mOf = landNeighbourStep(step, gap);
         for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) for (const [di, dj, bit] of [[1, 0, 1], [0, 1, 2], [1, 1, 4]]) {
           const s = step(i, j, di, dj);
           if (!(s > w)) continue;
           const a0 = j * n + i, b0 = (j + dj) * n + i + di;
           if (name === 'box' && discs.some(([x, y, rr]) => [a0, b0].every((v) => Math.hypot(Z[2 * v] - x, Z[2 * v + 1] - y) < rr))) continue;
-          const m = Math.max(step(i - di, j - dj, di, dj), step(i + di, j + dj, di, dj)), ratio = m > 0 ? s / m : Infinity;
+          const m = mOf(i, j, di, dj), ratio = m > 0 ? s / m : Infinity;
           const a = j * n + i, b = (j + dj) * n + i + di, jmp = ratio > RATIO_SURE ? jumpy(Z, a, b) : false, fl = !!(B[a] & bit);
           r.edges++;
           if (jmp) { r.jumps++; J.add(a * 8 + bit); if (Number.isFinite(ratio)) r.minJump = Math.min(r.minJump, ratio); if (!fl) r.missed++; } else { if (Number.isFinite(ratio)) r.maxCont = Math.max(r.maxCont, ratio); if (fl) r.extra++; }
@@ -731,6 +971,35 @@
     }
     return { edges, over, maxRatio: +maxRatio.toFixed(2), J, w };
   }
+  // The jump rule beside the copies' gap of the last carried frame's far rings, the normals pass's against landJumpBits's run on
+  // the very places that pass read (GLR.landCarryBits: float32, overflow and all), over the vertices of columns gap - 1 to
+  // gap + 1, whose edges out along x and the diagonal (bits 1 and 4) reach across the gap or take a neighbour there. A vertex
+  // whose bits differ only on an edge at a tie of the rule (its step within GAP_TIE of J times its neighbours' or of w) is a tie,
+  // not a difference. Per ring with a gap: {n, gap, gpu, cpu: the bits set among them, apart, ties, at: the first few
+  // differing [i, j, gpu, cpu]}; null with no carried frame
+  window.__cmwLandGapBits = () => {
+    const c = render3D.carried;
+    if (!c || !c.map || c.sheets || !c.jump) return null;
+    const gpu = GLR.landCarryBits(c.patches || 0, (c.far || []).length), out = {}, AT_MAX = 6, GAP_TIE = 1e-5, { J, w } = c.jump;
+    const tie = (x, y) => Math.abs(x - y) <= GAP_TIE * Math.max(Math.abs(x), Math.abs(y));
+    (c.far || []).forEach((p, k) => {
+      const G = gpu && gpu['far' + k], gap = G ? landGapCol(p.dup ? p : null, G.n) : -1;
+      if (!G || !(gap >= 0)) return;
+      const n = G.n, B = landJumpBits(n, G.P, J, w, gap), step = landStep(n, G.P), mOf = landNeighbourStep(step, gap);
+      const r = out['far' + k] = { n, gap, gpu: 0, cpu: 0, apart: 0, ties: 0, at: [] };
+      for (let j = 0; j < n; j++) for (let i = gap - 1; i <= gap + 1; i++) {
+        const v = j * n + i, a = G.bits[v] & 5, b = B[v] & 5;
+        if (a) r.gpu++;
+        if (b) r.cpu++;
+        if (a === b) continue;
+        const atTie = [[1, 1, 0], [4, 1, 1]].every(([bit, di, dj]) => !((a ^ b) & bit) || tie(step(i, j, di, dj), J * mOf(i, j, di, dj)) || tie(step(i, j, di, dj), w));
+        if (atTie) { r.ties++; continue; }
+        r.apart++;
+        if (r.at.length < AT_MAX) r.at.push([i, j, a, b]);
+      }
+    });
+    return out;
+  };
   // the value the last Landscape frame's height reads over the point (x, y) of its plane (the probe's: the image in the
   // colour plane of the point there, svLandPickF on a carried frame), [re, im], or null with no pick data or no surface there
   window.__cmwLandHeightAt = (x, y) => {
@@ -745,10 +1014,33 @@
   };
   // whether the last Landscape frame drew its relief from the stand-in (landStandIn) while landTF and land link
   window.__cmwLandStandIn = () => !!(render3D.floor && render3D.floor.info.standIn);
+  // whether it was the carried frame's stand-in (landCarryS: plane s's grid at the carried places while landCarryTF and landCarry link)
+  window.__cmwLandCarryStand = () => !!(render3D.floor && render3D.floor.info.carryStand);
   window.__cmwLandSheets = () => ({ drawn: render3D.sheetsInfo || null, shown: sheetsShown(), linear: !!render3D.linear, title: paneTitles().left, layers: render3D.layers ?? null, layerFrames: GLR.landLayerFrames() });
   window.__cmwCutCurves = () => carriedCuts.map((c) => Object.assign({}, c));   // (test/sv_cut_curve_cmd.js)
   window.__cmwCutMarks = () => { const r = paneL.ocanvas.getBoundingClientRect(); return cutMarksL.map((hd) => ({ step: hd.step, x: r.left + hd.x, y: r.top + hd.y })); };   // (the handles a frame between two planes draws, which take no input; test/steps_glide_cut_cmd.js)
   window.__cmwCutHandles = () => { const r = paneL.ocanvas.getBoundingClientRect(); return cutHandlesL.map((hd) => ({ step: hd.step, x: r.left + hd.x, y: r.top + hd.y, deg: hd.deg, w: hd.F ? hd.F(hd.q) : null, carried: !!(hd.F || hd.fwd), wz: hd.q ? { re: hd.q.re, im: hd.q.im } : null })); };   // (test/ux165_chain_cmd.js)
+  // TEST-HOOK
+
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (the test hooks go on: a block of their own, as t_publish caps a block's length)
+  // The still carried frame's refinement (GLR.carryRfStats, carryRefine): {passes: the levels passes made since the page
+  // opened, pending: the last carried frame is still and its refinement is not all built, trace: with a reset, the
+  // passes since, each {u: the glide's place, N: its grid's points a side, polar: a patch's}, grids: the last frame's
+  // refined grids, {name: {cells: refined, maxL: the largest level along x or y, drop: the levels the budget took off every
+  // cell (rfPlan), want: the levels asked for, with their counts}}, held: the GL bytes the carried grids' refinement
+  // holds (GLR.carryRfBytes)}. reset: a new trace
+  window.__cmwLandRf = (reset = false) => {
+    const rs = GLR.carryRfStats;
+    if (reset) rs.trace = [];
+    const g = (render3D.carried && render3D.carried.rf) || {};
+    const grids = Object.fromEntries(Object.entries(g).map(([name, { lv, drop, want }]) => {
+      let cells = 0, maxL = 0;
+      for (const v of lv) if (v) { cells++; maxL = Math.max(maxL, v & 7, v >> 3); }
+      return [name, { cells, maxL, drop, want }];
+    }));
+    return { passes: rs.passes, pending: !!rs.pending, trace: rs.trace ? rs.trace.slice() : null, grids, held: GLR.carryRfBytes() };
+  };
   // TEST-HOOK
 
   // TEST-HOOK (dropped from the published page by build.py)
@@ -869,6 +1161,10 @@
   // the Play gate's 10 s message for a part (null: no part named), and the part it would name now
   /** @type {any} */ (window).__cmwGateStill = (part) => svGateStill(part);
   /** @type {any} */ (window).__cmwGateMissing = () => svGateMissing();
+  // the Play gate's message while it is up (svGateMessageUp: SV.gate's toast in the page), else null; and how long the gate
+  // waits before it shows it, SV_GATE_HANG_MS
+  /** @type {any} */ (window).__cmwGateToast = () => (svGateMessageUp() ? SV.gate.toast : null);
+  /** @type {any} */ (window).__cmwGateHangMs = SV_GATE_HANG_MS;
   // (x moves the thread's position and nothing else: SV.i stays, so a frame held between planes is drawn with the source view while the labels
   // read the plane's own view, V.left. To read the labels against the picture freeze a glide with clock, as steps_glide_labels does)
   /** @type {any} */ (window).__cmwSteps = (o) => { if (o && o.go != null) svGo(o.go, !!o.now); if (o && 'poleFrameMs' in o) SV.poleFrameMs = o.poleFrameMs; if (o && o.dropTracks) svDropTracks(); if (o && o.x != null) { SV.g.set(o.x); requestRender('L'); } if (o && 'bare' in o) { SV.bare = !!o.bare; requestRender('L'); } if (o && 'glideSheets' in o) { SV.glideSheets = o.glideSheets; requestRender('L'); } if (o && 'glideOrder' in o) { SV.glideSat = o.glideOrder === 'painter' ? 0 : 1; requestRender('L'); } if (o && 'glideStencil' in o) { SV.glideStencil = o.glideStencil; requestRender('L'); } if (o && 'restPaint' in o) { SV.restPaint = o.restPaint; requestRender('L'); } if (o && 'plotsKeep' in o) { SV.plotsKeep = o.plotsKeep; requestRender('L'); } if (o && 'glideSeams' in o) { SV.glideSeams = o.glideSeams; requestRender('L'); } if (o && 'landBranches' in o) { SV.landBranches = o.landBranches; requestRender('L'); } if (o && 'glideFade' in o) { SV.glideFade = o.glideFade; requestRender('L'); } if (o && 'tieBand' in o) { svTieBandSet = o.tieBand; requestRender('L'); } if (o && 'clock' in o) SV.clock = o.clock > 0 ? +o.clock : null; if (o && o.park != null) { SV.g.set(o.park); svLetGo(); } if (o && o.T != null) svSetT(o.T); if (o && o.scope) { SV.scope = o.scope; svPrestartSoon(300); svSync(); requestRender('L'); } if (o && o.surf) { SV.surf = o.surf; svPrestartSoon(300); svApply(); } if (o && 'holdJobs' in o) svJobsHoldSet(o.holdJobs); if (o && 'holdWarm' in o) svWarmHoldSet(o.holdWarm); if (o && 'warmInv' in o) svInvWarmOffSet(!o.warmInv); if (o && 'ahead' in o) svAheadTune(o.ahead); if (o && 'gate' in o) svGateOffSet(!o.gate); if (o && o.play != null) { if (o.play) svPlay(); else { svGateEnd(); svPause(true); } } if (o && 'loop' in o) svSetLoop(!!o.loop); if (o && o.order) svSetOrder(o.order); if (o && 'span' in o) SV.span = o.span && svAllOk(o.span[0], o.span[1]) ? { x0: o.span[0], x1: o.span[1] } : null; if (o && 'range' in o) { if (o.range) svSetRange(o.range[0], o.range[1], false); else svClearRange(); } return { get ready() { return svReady(null, true); }, on: SV.on, plots: { drawn: svPlotsUse.drawn, kept: svPlotsUse.kept, held: svPlotsKey !== null }, svSpeed: S.sv ? S.sv.speed : null, homRange: S.homRange ? [S.homRange.a, S.homRange.b] : null, play: !SV.play ? null : SV.play.slide ? 'slide' : 'glide', playRec: SV.play && !SV.play.slide ? { from: SV.play.from, to: SV.play.to, ms: SV.play.ms, t0: SV.play.t0, el: svElapsed(SV.play) } : null, rebased: SV.rebased || null, rebaseMinSpan: SV_REBASE_MIN_SPAN, loop: SV.loop, range: svRange(), i: SV.i, x: SV.g.x, sel: S.sel, all: svBetween().all, between: svBetween().map, span: SV.span ? { x0: SV.span.x0, x1: SV.span.x1, stepT: SV.span.stepT || null } : null, restored: SV.restored || null, fits: SV.fits, homAll: !!S.homAll, moving: svMoving() || svGateWaiting(), speed: SV.speed, anim: SV.anim, T: svT(), scope: SV.scope, surf: SV.surf, adopted: !SV.on || SV.sig === svSigNow(), planes: svPlanes(), stage: leftStage(), main: S.view.main, paint: SV.on ? svPaint() : null, core: SV.core, lColor: lColor(), solo: solo(), focus: S.focus, map: focusMap(), label: svLabel(), names: { title: svTitleParts(), call: svMapCall('text'), key: svKeyName() }, note: paneL.noteBox || null, paths: svPathsHook(), glide: svGlideRec, get ahead() { return svAheadHook(); }, get aheadCost() { return svAheadCostNow(); }, get aheadPlan() { return svAheadPlanHook(); }, get aheadProbe() { return svAheadProbeHook(); }, hold: svHoldB, rest: svRestRec, tieBand: svTieBand(), carryPre: svCarryPre, resolved: GLR.carryResolveFrames ? GLR.carryResolveFrames() : 0, invWarm: svInvWarmKey === svInvKey() && !svInvJobs.length && !svInvFlushing, get invGlides() { return svInvGlides().map((g) => [g.b, g.u]); }, restU: SV_REST_U, restUMin: SV_REST_U_MIN, win: (() => { const v = leftView(); return [v.cx, v.cy, v.s]; })() }; };

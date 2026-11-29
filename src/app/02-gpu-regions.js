@@ -405,11 +405,9 @@
       if (!opt.preview) scheduleFix();   // (a drag's fix-ups wait for the release)
       soundFunctionChanged();
       if (opt.preview) {
-        // (a drag's snap: the planes and the title only, a uniform change; the Inspector, the transport and the fit follow
-        // at the release, setHomRange(…, {force}))
+        // (a drag's snap: the planes only, a uniform change; the Inspector, the transport and the fit follow at the
+        // release, setHomRange(…, {force}))
         requestRender('L', 'R');
-        const t = paneTitles();
-        if ($('rightTitle').innerHTML !== t.right) $('rightTitle').innerHTML = t.right;
       } else {
         requestRender('L', 'R', 'P');
         updateFocusUI();
@@ -1130,8 +1128,9 @@
       const was = cellBase;
       cellBase = Axes.niceStep(size / 10);
       // a shape the user just added refits the grid on everything: said once, with where to change it
-      // (while the regions' grid lines are drawn, the one thing the cell changes)
-      if (cellSay && was && was !== cellBase && S.lines) {
+      // (while the regions' grid lines are drawn, the one thing the cell changes: the look the regions are drawn with, a
+      // mask's included, regionLook)
+      if (cellSay && was && was !== cellBase && regionLook().lines) {
         const x = I18N.num(CX.fmtNum(cellBase * (S.patternScale || 1), 4).replace('-', '−'));
         setTimeout(() => toast($t('The grid step is now {x}, fitted to the shapes; Regions → Grid step changes it.', { x })), 0);
         cellSaid = true;

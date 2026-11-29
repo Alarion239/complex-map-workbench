@@ -295,7 +295,7 @@
   const styleName = () => (DC_STYLES.find((p) => p[0] === S.dc) || DC_STYLES[0])[1];
   // the style picked, from the plane head's row or the phone's chip (the other follows)
   function pickPhaseStyle(v) {
-    setOpt('dc', v); setOpt('landPlain', false); buildRightFoot(); updateFocusUI(); paintChanged(); save();
+    setOpt('dc', v); setOpt('landPlain', false); rebuildFoot(); updateFocusUI(); paintChanged(); save();
     const sg = $('dcSeg'); if (sg) setSeg(sg, S.dc);
   }
   // {show: the plane is coloured or is the Landscape, land: the Landscape (the styles are not its own), name, id}
@@ -407,21 +407,19 @@
     const mg = Views.merged(S.view);
     panes.classList.add('solo-L');
     panes.classList.toggle('merged-L', mg === 'L');
-    panes.classList.toggle('merged-R', mg === 'R');
     syncModeChips();
-    if (mg !== layoutMg) { layoutMg = mg; if (paneL && paneR) onPaneResize(); requestRender('L', 'R', 'OL', 'OR'); }
+    if (mg !== layoutMg) { layoutMg = mg; if (paneL) onPaneResize(); requestRender('L', 'R', 'OL', 'OR'); }
   }
   let layoutMg;   // (undefined until the first layout, which always resizes the panes)
   // the panes' canvases follow their boxes (the ResizeObserver, and a layout change at once: a merge or a split
   // must not leave a frame, a fit or a mesh to be made at the old width)
   function onPaneResize() {
-    const a = paneL.resize(), b = paneR.resize();
-    $('paneR').classList.toggle('narrow', $('paneR').getBoundingClientRect().width < 520);
+    const a = paneL.resize();
     $('paneL').classList.toggle('narrow', $('paneL').getBoundingClientRect().width < 520);
     syncViewControls();
-    fitRightTitle();
+    fitHead();
     if (a && leftStage() > 0 && leftAuto) { paneL.setView(V.left); fitPane(paneL, leftStage()); }
-    if (a || b) {
+    if (a) {
       // (the options strip re-flows at the pane's new width)
       layoutFoot();
       sourceViewChanged();
@@ -462,7 +460,7 @@
   }
 
   // the views (merged-views.md): the top bar's switch X → Y · Phase · Landscape (keys 1-3 by e.code), the panes'
-  // Plane | Sphere switches in their heads (Shift 1, 2: the left or only panel, X or the portrait; Shift 3, 4: Y),
+  // Plane | Sphere switch in X's head (Shift 1, 2: X or the portrait),
   // and the Deformation toggle (M), which modifies the active view. The preimages and the integrals are parts of every
   // view.
   const SURF = [['plane', $t('Plane'), '⇧1'], ['sphere', $t('Sphere'), '⇧2']];
@@ -547,13 +545,13 @@
     setStackKey(sph, $('leftSphWhy'), SV.on ? SV.surf === 'land' : lLand(), $t('The Landscape has no sphere: choose Plane or Sphere in the surface menu'), $t('Sphere'));
     setStackKey($('leftFit'), $('leftFitWhy'), false, '', $t('Fit view') + '  Z');
   }
-  // Sphere on a plane's stack, the laptop's and the phone's: the steps view's own surface switches Plane | Sphere; elsewhere the pane's own
+  // Sphere on X's stack, the laptop's and the phone's: the steps view's own surface switches Plane | Sphere; elsewhere the pane's own
   // tabs do. A key the surface cannot use says why in a message and changes nothing
-  function stackSphere(side) {
-    const key = $(side === 'L' ? 'leftSph' : 'rightSph');
-    if (key.getAttribute('aria-disabled') === 'true') { toast($(side === 'L' ? 'leftSphWhy' : 'rightSphWhy').textContent); return; }
+  function stackSphere() {
+    const key = $('leftSph');
+    if (key.getAttribute('aria-disabled') === 'true') { toast($('leftSphWhy').textContent); return; }
     if (svSphereKey() != null) return;
-    const tabs = $(side === 'L' ? 'leftTabs' : 'rightTabs');
+    const tabs = $('leftTabs');
     const sb = tabs && tabs.querySelector('button[data-mode="sphere"]'), pb = tabs && tabs.querySelector('button[data-mode="plane"]');
     const t = /** @type {HTMLElement | null} */ (sb && sb.classList.contains('on') ? pb : sb);
     if (t) t.click();
@@ -565,7 +563,7 @@
     // the landscape is its own surface: no Plane | Sphere in its head
     const lt = $('leftTabs'); if (lt && lt.parentElement.hidden !== lLand()) lt.parentElement.hidden = lLand();
     if (lt) { const al = main === 'phase' ? $t('Phase portrait surface') : $t('Left pane surface'); if (lt.getAttribute('aria-label') !== al) lt.setAttribute('aria-label', al); }
-    // X's switch (X → Y's left pane, the phase panel) takes Shift 1, 2; Y's takes Shift 3, 4
+    // X's switch (X → Y's pane, the phase panel) takes Shift 1, 2
     for (const b of /** @type {Iterable<HTMLElement>} */ (lt ? lt.children : [])) { const k = b.dataset.mode === 'plane' ? '⇧1' : '⇧2'; const tip = `${b.getAttribute('aria-label')}${k ? '  ' + k : ''}`; if (b.dataset.tip !== tip) b.dataset.tip = tip; }
     syncStackKeys();
   }
@@ -577,7 +575,7 @@
   }
   // resizable gutters between the planes and above the chain (sizes are per viewer)
   function setupGutters() {
-    const stage = $('stage'), panes = $('panes');
+    const stage = $('stage');
     const store = (k, v) => { try { localStorage.setItem(lsk(k), String(v)); } catch (e) { /* ignore */ } };
     const read = (k) => { try { return localStorage.getItem(lsk(k)); } catch (e) { return null; } };
     // (the chain is 188 px with pictures, 96 with names; a height saved for 272 px cards is not reused)
@@ -587,7 +585,6 @@
     // the quality and perf suites render their scenes at the pane geometry of a 272 px chain, so their golden images
     // and baselines stay valid (test/regress/quality/run_quality.js, test/regress/perf/run.js set window.__cmwChainH)
     if (window.__cmwChainH > 0) document.documentElement.style.setProperty('--chain-h', window.__cmwChainH + 'px'); // TEST-HOOK
-    const sp = +read('cmw-split'); if (sp) panes.style.setProperty('--split', String(sp));
     const drag1 = (el, onMove, onEnd) => el.addEventListener('pointerdown', (e) => {
       e.preventDefault(); el.setPointerCapture(e.pointerId); el.classList.add('active');
       const mv = (ev) => onMove(ev);
@@ -603,15 +600,6 @@
       document.documentElement.style.setProperty('--chain-h', Math.round(hgt) + 'px');
       setOpt('compact', hgt < 140);
     }, () => store('cmw-chain-h2', parseInt(getComputedStyle(stage).getPropertyValue('--chain-h')) || 188));
-    const col = $('gutterCol');
-    if (col) {
-      drag1(col, (e) => {
-        const r = panes.getBoundingClientRect();
-        const f = Math.max(0.2, Math.min(0.8, (e.clientX - r.left) / r.width));
-        panes.style.setProperty('--split', f.toFixed(4));
-      }, () => store('cmw-split', panes.style.getPropertyValue('--split') || 0.5));
-      col.addEventListener('dblclick', () => { panes.style.setProperty('--split', '0.5'); store('cmw-split', 0.5); });
-    }
   }
   // tooltips: elements with data-tip (or title) show a styled tip after a short delay
   function setupTooltips() {
@@ -729,7 +717,7 @@
     // shows the same tip; moving the finger cancels it, and the release after a tip does not also press the button
     // (also the pane heads' icon toggles, style glyphs, Regions and ⋯ buttons, named only by their tips, and the steps
     // view's colour button, whose tip says why it does nothing while the thread is parked between two planes)
-    const LP_SEL = '.tool[data-tip], #leftTabs [data-tip], #rightTabs [data-tip], .phbtn[data-tip], '
+    const LP_SEL = '.tool[data-tip], #leftTabs [data-tip], .phbtn[data-tip], '
       + '.pane-head .ic-tg[data-tip], .pane-head .sty-seg > button[data-tip], .pane-head .opts-btn[data-tip], .shortmark[data-tip], .sv-add[data-tip], .sv-wholemap[data-tip], .sv-cp[data-tip]';
     // (lpDown, the press by its event's own time. The timer measures 450 ms on the page's clock, which a busy
     // page (one still settling) runs late: a quick tap whose release waited behind a long task looked like a long-press,
@@ -870,19 +858,32 @@
     e.preventDefault(); e.stopPropagation();
     if (j !== i) items[j].focus({ preventScroll: true });
   }
-  // F6 and Shift+F6: the next and the previous area. Each area takes the focus where it last had it
+  // F6 and Shift+F6: the next and the previous area, of those shown, in the order the eye meets them: on a laptop the top
+  // bar, the tools, the planes, the thread, the Inspector; on a phone (ph) the top bar, the plane, the thread, then the tools
+  // at the foot, and the Inspector's sheet when it is open. Each area takes the focus where it last had it
   function areaKeys(e) {
-    if (e.key !== 'F6' || e.altKey || e.ctrlKey || e.metaKey || !onLaptop() || document.querySelector('.modal-bg')) return;
+    if (e.key !== 'F6' || e.altKey || e.ctrlKey || e.metaKey || document.querySelector('.modal-bg')) return;
     const act = (gs) => { const g = document.querySelector(gs); return g ? /** @type {HTMLElement[]} */ ([...g.querySelectorAll(ROVE.find((r) => r[0] === gs)[1])]).find((el) => el.tabIndex === 0 && shown(el)) : null; };
+    // (the tools: on a phone every tool in the grid is a stop, and the area is the tool that is on; elsewhere the grid's one
+    // stop, else the tablet rail's active tool, else its first shown)
+    const tools = () => {
+      const g = document.querySelector('#tools'), on = g && /** @type {HTMLElement} */ (g.querySelector('.tool.on'));
+      if (!onLaptop() && shown(on)) return on;
+      const r = act('#tools');
+      if (r) return r;
+      const rail = /** @type {HTMLElement[]} */ ([...document.querySelectorAll('#railTools > .tool')]).filter(shown);
+      return rail.find((el) => el.classList.contains('on')) || rail[0] || null;
+    };
     const plane = (p) => { const cv = p && p.ocanvas; if (cv && !cv.hasAttribute('tabindex')) cv.tabIndex = -1; return shown(cv) ? cv : null; };
     const first = (gs) => { const g = document.querySelector(gs); return g ? [...g.querySelectorAll('button:not([disabled]), input:not([disabled]), [tabindex="0"]')].find(shown) || null : null; };
+    const toolsArea = { id: 'tools', el: tools, has: (el) => !!el.closest('#secDraw, #railTools') };
     const areas = [
       { id: 'top', el: () => first('#top'), has: (el) => !!el.closest('#top') },
-      { id: 'tools', el: () => act('#tools'), has: (el) => !!el.closest('#secDraw, #railTools') },
+      ...(onLaptop() ? [toolsArea] : []),
       { id: 'x', el: () => plane(paneL), has: (el) => paneL && el === paneL.ocanvas },
-      { id: 'y', el: () => plane(paneR), has: (el) => paneR && el === paneR.ocanvas },
       // (the steps view's thread, between the plane and the Inspector: F6 lands on its ring, and any control of the thread is in it)
       { id: 'thread', el: () => { const t = document.querySelector('#svStrip .sv-thumb'); return shown(t) ? t : null; }, has: (el) => !!el.closest('#svStrip') },
+      ...(onLaptop() ? [] : [toolsArea]),
       { id: 'inspector', el: () => (S.hideRight ? null : first('#propsPanel')), has: (el) => !!el.closest('#propsPanel') },
     ].filter((a) => a.el());
     if (!areas.length) return;
@@ -910,7 +911,7 @@
       const el = findByKey(lastFocus.key);
       if (el && el.getClientRects().length) el.focus({ preventScroll: true });
     });
-    for (const id of ['shapeList', 'leftFoot', 'rightFoot', 'leftTabs', 'rightTabs', 'propsPanel', 'tools']) {
+    for (const id of ['shapeList', 'leftFoot', 'leftTabs', 'propsPanel', 'tools']) {
       const el = $(id);
       if (el) mo.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-checked'] });
     }
@@ -942,7 +943,23 @@
     if (!liftSheet) { liftSheet = new CSSStyleSheet(); document.adoptedStyleSheets = [...document.adoptedStyleSheets, liftSheet]; }
     liftSheet.replaceSync(px == null ? '' : ':root { --ph-toast-h: ' + px + 'px; }');
   }
+  // A message kept out of sight (data-no-room, placeToasts) is out of the accessibility tree as well: its role="status" and the host's
+  // aria-live say nothing. Its words are said once in the steps view's live region instead, and again only when they change. Words
+  // a message has shown, placed in sight once its rows are picked, were heard by its own role="status" and are not said again
+  const toastSaid = new WeakMap();   // (the words a message has had heard: shown, or said in the live region)
+  const toastWords = (t) => (t.firstElementChild && t.firstElementChild.textContent) || '';
+  function toastSayHidden(t) {
+    const words = toastWords(t);
+    if (!words || !(SV.els && SV.els.live) || toastSaid.get(t) === words) return;
+    toastSaid.set(t, words);
+    svSay(words);
+  }
   function placeToasts() {
+    placeToastsNow();
+    const host = $('toastHost'), mt = host && /** @type {HTMLElement | null} */ (host.firstElementChild);
+    if (mt && !host.hasAttribute('data-no-room') && (toastFitW.has(mt) || !document.documentElement.classList.contains('ph'))) toastSaid.set(mt, toastWords(mt));
+  }
+  function placeToastsNow() {
     const host = $('toastHost');
     if (!host) return;
     const st = host.style;
@@ -973,7 +990,7 @@
       if (!sb || !pl || sb.top <= pl.top) { clear(); return; }
       host.setAttribute('data-placed', 'phone-plot');
       // (above the context bar's row while one is open: the bar stands on the strip, so its height is the room it takes)
-      const bar = /** @type {HTMLElement | null} */ (document.querySelector('.ph-ctx')), barH = document.documentElement.classList.contains('ph-ctx-on') && bar ? bar.offsetHeight : 0;
+      const bar = Phone.shownCtxBar(false, true), barH = bar ? bar.offsetHeight : 0;
       st.bottom = Math.round(H0() - sb.top + barH + 8) + 'px';
       // (a landscape plane is too short to hold the message above a construction chip: it stands right of the chip, left of the keys' column)
       const land = document.documentElement.classList.contains('ph-land'), chip = land ? box(document.querySelector('#plotL > .draft-chip.cm-on')) : null;
@@ -995,8 +1012,9 @@
       // its rows at this width (toastFitW; fitToastRows places it again): before that it can stand taller than it will)
       const noRoom = land && toastFitW.has(mt) && document.documentElement.classList.contains('ph-ctx-tall') && foot - mt.getBoundingClientRect().height < pl.top;
       if (noRoom && !mt.hasAttribute('data-sticky') && !mt.hasAttribute('data-under-bar')) { dropToasts(); clear(); return; }
-      const hide = noRoom && mt.hasAttribute('data-sticky');
+      const hide = noRoom && mt.hasAttribute('data-sticky') && !mt.hasAttribute('data-whole');
       host.toggleAttribute('data-no-room', hide);
+      if (hide) toastSayHidden(mt);
       toastLift(hide ? null : Math.round(mt.getBoundingClientRect().height));   // (the plane's keys ride up above it)
       return;
     }
@@ -1031,11 +1049,9 @@
         for (const r of keys) if (r.bottom > top - 80) hi = Math.min(hi, r.left - 8);
       }
     } else {
-      // the planes side by side: between X's and Y's button columns; one plane: left of its own
-      const stacks = ['paneL', 'paneR'].map((id) => { const p = $(id); return p && p.getClientRects().length ? box(p.querySelector('.viewstack')) : null; });
-      const plots = ['plotL', 'plotR'].map((id) => box($(id)));
-      if (stacks[0] && stacks[1] && stacks[1].left > stacks[0].right) { lo = stacks[0].right + 8; hi = stacks[1].left - 8; }
-      else { const k = stacks[1] ? 1 : 0, st2 = stacks[k], pl = plots[k]; if (st2 && pl && pl.width > 0) { lo = pl.left + 8; hi = st2.left - 8; } }
+      // X's plane: from its left edge to its own button column
+      const p = $('paneL'), stack = p && p.getClientRects().length ? box(p.querySelector('.viewstack')) : null, pl = box($('plotL'));
+      if (stack && pl && pl.width > 0) { lo = pl.left + 8; hi = stack.left - 8; }
     }
     if (!(hi - lo >= 160)) { clear(); return; }
     host.setAttribute('data-placed', '');
@@ -1082,6 +1098,7 @@
   });
   // (o.fit: off the phone, the message keeps its buttons together, beside the words or on a row under them (fitToastButtons);
   // o.sticky: it stays until its action or its close button is used, or another toast takes its place;
+  // o.whole: sticky too, its words whole with no line clamp, and shown even where the plane has little room (a how-to that has no other place);
   // o.ms: how long an ordinary one stays, 4 s, or 6 s when it has an action; the time stops while the pointer is over the
   // message or the focus is in it)
   const TOAST_DRAG_DISMISS_PX = 32, TOAST_DRAG_NO_PRESS_PX = 8, TOAST_CLICK_EAT_MS = 100;   // (a drag of 32 px dismisses; one of 8 px is no press, and the click after it is eaten for 100 ms)
@@ -1123,13 +1140,14 @@
     const host = $('toastHost');
     if (!host) return;
     host.innerHTML = '';
-    // (data-under-bar: raised while the tall construction bar is open, placeToasts)
-    const underBar = !!document.querySelector('.ph-ctx.tall:not([hidden])');
-    const t = h('div', { class: 'toast', role: 'status', 'data-undo': isUndo ? '' : null, 'data-sticky': o && o.sticky ? '' : null, 'data-under-bar': underBar ? '' : null }, h('span', null, msg));
+    const sticky = !!(o && (o.sticky || o.whole));   // (a whole message is sticky too)
+    // (data-under-bar: raised while the tall construction bar shows, placeToasts)
+    const underBar = !!Phone.shownCtxBar(true);
+    const t = h('div', { class: 'toast', role: 'status', 'data-undo': isUndo ? '' : null, 'data-sticky': sticky ? '' : null, 'data-whole': o && o.whole ? '' : null, 'data-under-bar': underBar ? '' : null }, h('span', null, msg));
     if (actionLabel) t.append(h('button', { class: 'toast-act', onclick: () => { closeToast(t); action(); } }, actionLabel));
     // (the classic phone's timed message keeps its bar's room for the words and goes by itself; a press on the words closes any)
     const rt = document.documentElement.classList;
-    if ((o && o.sticky) || !rt.contains('ph') || rt.contains('sv')) t.append(h('button', { class: 'icon-btn toast-x', 'aria-label': $t('Close'), html: ICONS.close, onclick: () => closeToast(t) }));
+    if (sticky || !rt.contains('ph') || rt.contains('sv')) t.append(h('button', { class: 'icon-btn toast-x', 'aria-label': $t('Close'), html: ICONS.close, onclick: () => closeToast(t) }));
     t.addEventListener('click', (e) => { if (!(/** @type {Element} */ (e.target)).closest('button')) closeToast(t); });
     host.append(t);
     // (a phone's message picks its rows on the next frame: its caller may still add a button, as undoToast's Show alone)
@@ -1144,7 +1162,7 @@
       requestAnimationFrame(() => fitToastButtons(t));
       try { new ResizeObserver(() => { if (t.clientWidth && t.clientWidth !== toastFitW.get(t)) requestAnimationFrame(() => fitToastButtons(t)); }).observe(t); } catch (e) { /* no ResizeObserver */ }
     }
-    if (o && o.sticky) return t;
+    if (sticky) return t;
     let left = (o && o.ms) || (actionLabel ? 6000 : 4000), t0 = performance.now(), timer = 0, held = 0;
     const run = (ms) => { t0 = performance.now(); timer = setTimeout(() => closeToast(t), ms); };
     const hold = (d) => { held += d; if (held === 1 && d > 0) { clearTimeout(timer); left -= performance.now() - t0; } else if (held === 0) run(Math.max(800, left)); };
