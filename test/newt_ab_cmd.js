@@ -17,8 +17,8 @@
 // Without CMW_NEWT_AB_OUT it checks that a scene's record is the same on two loads, that it read targets back (a blank
 // target is marked '(blank)' in the info, not failed: a scene may draw a target that stays empty) and that a glide inside
 // the thread took the inverse pass; with it, it also writes the records there, as JSON.
-// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the full gate, in its own shard newt-ab
-// (ci/browser_shards.js).
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the full gate, as two runs, the series' places (plain)
+// and the others' (others), each in a shard of its own, newt-ab and newt-ab-2 (ci/browser_suites.js, ci/browser_shards.js).
 // Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -164,5 +164,6 @@ for (const sc of SCENES) {
     info[key] = targets.map((k) => k + (a[k].blank ? ' (blank)' : '')).join(' ');
   }
 }
-if (OUT) fs.writeFileSync(OUT, JSON.stringify(records, null, 1));
+// (a run takes the places CMW_NEWT_AB_ONLY names, and ci/browser_suites.js has two of them: the records of both end in the one file)
+if (OUT) fs.writeFileSync(OUT, JSON.stringify(Object.assign(fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : {}, records), null, 1));
 return { pass: fails.length === 0, fails: fails.slice(0, 10), info };
