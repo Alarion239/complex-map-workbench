@@ -1,5 +1,8 @@
   // ---------------- program management ----------------
-  const SAMPLER_UNITS = { uLut: 0, uW: 1, uT1: 2, uT2: 3, uNodes: 4, uEdges: 4, uPts: 4, uWNodes: 4, uCEdges: 13, uE0: 5, uE1: 6, uE2: 7, uLv: 8, uLst: 9, uRf: 10, uCP: 11, uLp: 11, uPq: 12, uPv: 13, uPalT: 14, uFT: 12, uMask: 15,
+  const SAMPLER_UNITS = { uLut: 0, uW: 1, uT1: 2, uT2: 3, uNodes: 4, uEdges: 4, uPts: 4, uWNodes: 4, uStandW: 4, uCEdges: 13, uE0: 5, uE1: 6, uE2: 7, uLv: 8, uLst: 9, uRf: 10, uCP: 11, uLp: 11, uPq: 12, uPv: 13, uPalT: 14, uFT: 12, uMask: 15, uAcc: 15, uIxRepPrev: 15,
+    // (the Landscape relief's layers, landLayers: the previous layer's depth and the colour layers; the plane's own layers
+    // set uPeelD for each draw)
+    uPeelD: 16, uBehind: 17,
     // (the NEWT roots pass, 07-inverse-api.js: the main inverse program reads uNrTex*, the roots program uNrPrev*; never both)
     uNrTex0: 6, uNrTex1: 7, uNrTex2: 8, uNrTex3: 9, uNrTex4: 10, uNrTex5: 11, uNrPrev0: 6, uNrPrev1: 7, uNrPrev2: 8, uNrPrev3: 9, uNrPrev4: 10, uNrPrev5: 11 };
   // ZETA_LIB's table uLogK of ln k (k = 0 .. 131, four to a uniform row; entry 0 is 1, the mark that it is filled). The GPU draws it once,
@@ -212,18 +215,22 @@
     landRP: { chain: false, vs: () => LAND_RP_VS, fs: () => TF_FS, tf: true },
     landRA: { chain: false, vs: () => LAND_RA_VS, fs: () => TF_FS, tf: true },
     landNrm: { chain: false, vs: () => LAND_NRM_VS, fs: () => TF_FS, tf: true },
-    // (the edge pass, one program per kind: S the stages' sheets, H a deformation's, 2 bisection; LAND_EDGE_VS)
+    // (the edge pass, one program per kind: S the stages' sheets, 2 bisection; LAND_EDGE_VS)
     landEdgeS: { chain: true, vs: () => UTIL_V + HEIGHT + LAND_EDGE_VS('S'), fs: () => TF_FS, tf: true },
-    landEdgeH: { chain: true, sheet: true, vs: () => UTIL_V + HEIGHT + LAND_EDGE_VS('H'), fs: () => TF_FS, tf: true },
     landEdge2: { chain: true, vs: () => UTIL_V + HEIGHT + LAND_EDGE_VS('2'), fs: () => TF_FS, tf: true },
     // (the base cells: the base's fragment stage, F at the fragment and no fade, so a formula's first Landscape compiles
     // as a Landscape without walls does)
     land: { chain: true, vs: () => LAND_VS, fs: () => UTIL + DCOLOR + SHADE + LAND_COMMON + LAND_FS(false, false, true) },
     // (the steps view's carried landscape: places and heights, normals, the draw; LAND_CARRY_TF_VS)
-    landCarryTF: { chain: true, vs: () => UTIL_V + HEIGHT + LAND_CARRY_TF_VS, fs: () => TF_FS, tf: true },
+    landCarryTF: { chain: true, vs: () => UTIL_V + HEIGHT + LAND_CARRY_TF_VS(false), fs: () => TF_FS, tf: true },
+    // (a still carried frame's refinement, its levels and its refined vertices: carryRf, carryRefine)
+    landCarryTFr: { chain: true, vs: () => UTIL_V + HEIGHT + LAND_CARRY_TF_VS(true), fs: () => TF_FS, tf: true },
     landCarryPlace: { chain: true, vs: () => UTIL_V + LAND_CARRY_PLACE_TF_VS, fs: () => TF_FS, tf: true },
+    landCarryPlaceS: { chain: true, sheet: true, vs: () => UTIL_V + LAND_CARRY_PLACE_S_TF_VS(), fs: () => TF_FS, tf: true },
     landCarryNrm: { chain: false, vs: () => LAND_CARRY_NRM_VS, fs: () => TF_FS, tf: true },
-    landCarry: { chain: true, vs: () => LAND_CARRY_VS, fs: () => UTIL + DCOLOR + SHADE + LAND_COMMON + LAND_FS(false, false, true, true) },
+    landCarry: { chain: true, vs: () => LAND_CARRY_VS(false), fs: () => UTIL + DCOLOR + SHADE + LAND_COMMON + LAND_FS(false, false, true, true) },
+    // (the carried frame's stand-in surface while landCarryTF and landCarry link: the places, heights and values from the CPU's grid, no chain)
+    landCarryS: { chain: false, vs: () => LAND_CARRY_VS(true), fs: () => UTIL + DCOLOR + SHADE + LAND_COMMON + LAND_FS(false, true, true, 'stand') },
     landR: { chain: false, vs: () => LAND_R_VS, fs: () => UTIL + DCOLOR + SHADE + LAND_COMMON + HEIGHT + LAND_FS(false, true) },
     landB: { chain: false, vs: () => LAND_B_VS(false), fs: () => UTIL + DCOLOR + SHADE + LAND_COMMON + HEIGHT + LAND_FS(false, true) },
     // (its all-triangles draw: the stand-in surface while landTF and land link)
@@ -247,10 +254,37 @@
     sphereP: { chain: true, vs: () => SPHERE_VS, fs: () => UTIL + DCOLOR + SHADE_GLOBE + TIERS + SPHERE_LINES + SPHERE_FS(true) },
     // (its stand-in while it links: F's values on the app's longitude-latitude grid, coloured and lined the same way, SPHERE_STANDIN_FS)
     sphereStandIn: { chain: false, vs: () => SPHERE_VS, fs: () => FIN + UTIL + DCOLOR + SHADE_GLOBE + TIERS + SPHERE_LINES + STANDIN_W + SPHERE_STANDIN_FS },
+    // (the globe's depth alone, drawSphere's depth again after the carried colour: SPHERE_VS's geometry, no colour)
+    sphereDepth: { chain: false, vs: () => SPHERE_VS, fs: () => 'out vec4 o;\nvoid main() { o = vec4(0.0); }\n' },
     disc: { chain: false, vs: () => DISC_VS, fs: () => UTIL + 'uniform float uDpr;\n' + TIERS + DISC_FS },
     invUp: { chain: false, vs: () => QUAD_VS, fs: () => INV_UP_FS },
     carryLayers: { chain: false, vs: () => QUAD_VS, fs: () => CARRY_LAYERS_FS },
+    landLayers: { chain: false, vs: () => QUAD_VS, fs: () => LAND_LAYERS_FS },
     keepA: { chain: false, vs: () => QUAD_VS, fs: () => 'out vec4 o;\nvoid main() { o = vec4(0.0); }\n' },
+    // a REPT draw's accumulation target (drawInverse's reptDraw) into the pane: its pixels (uAccMode 0); the same less
+    // the unresolved marks (1, 0, 0, 0) and (1, 0, 1, 0) (on the image's rim) of a region mask's pass (1); the marks alone,
+    // for the stencil (2); the continue marks (0, 1, 0, 0) alone, for the occlusion query of the second pass's tiles (3);
+    // the rim's marks alone, for the stencil (4). uAccOff: the target's origin in the framebuffer, device px
+    reptAcc: { chain: false, vs: () => QUAD_VS, fs: () => `uniform highp sampler2D uAcc;
+uniform vec2 uAccOff;
+uniform int uAccMode;
+out vec4 o;
+void main() {
+  vec4 c = texelFetch(uAcc, ivec2(gl_FragCoord.xy - uAccOff), 0);
+  bool m = c.a == 0.0 && c.r > 0.5;
+  if (uAccMode == 3) { if (!(c.r == 0.0 && c.g > 0.5 && c.b == 0.0 && c.a == 0.0)) discard; o = vec4(0.0); return; }
+  if (uAccMode == 2 || uAccMode == 4) { if (!m || (uAccMode == 4 && !(c.b > 0.5))) discard; o = vec4(0.0); return; }
+  if (uAccMode == 1 && m) discard;
+  o = c;
+}
+` },
+    // the grey no-value hatch of dcolorAt's NaN, opaque (GLR.reptHatchFill: over a REPT plan's unresolved pixels)
+    reptHatch: { chain: false, vs: () => QUAD_VS, fs: () => UTIL + `uniform float uDpr;
+out vec4 o;
+void main() {
+  o = vec4(nanHatch(gl_FragCoord.xy, uDpr), 1.0);
+}
+` },
   };
   // The carried colour's layers (GLR.carryLayers) order the sheets by the key of each fragment's source point, as the exact
   // pass does (the vertex stage's depth is interpolated across a triangle, so two triangles of one sheet, or two sheets
@@ -289,7 +323,7 @@ float wabs(vec2 w) {
   // the cut kind landTF's own edge pass handles for chain version ch in map mode `mode`, so that the
   // surface's heights and its edge pass are one program: 'S' in map mode 0 when every cut a step of the chain can make
   // is one the stages' sheets continue (cutModeOf's mode 1, chainSheetRange), else 'N': the plain heights (mapF), no
-  // edge pass compiled in, and the frames with cuts use the separate edge program (landEdgeS / landEdgeH / landEdge2).
+  // edge pass compiled in, and the frames with cuts use the separate edge program (landEdgeS / landEdge2).
   // (D3D11 links the edge loop around the inlined chain slowly: the deformation's landTF of Mobius then z^3 took 18 to
   // 30 s of link time-share on an Intel Iris Xe, against under 1.7 s for the plain one; glprof runs 40964003719 and
   // 40998168010)
@@ -354,7 +388,7 @@ float wabs(vec2 w) {
     } else e.offView = false;
     e.used = ++useClock;
     if (d.chain) e.ch = ch;
-    if (!sideMode) e.side = false;   // a side chain's program that the current chain now uses (an example loaded)
+    if (!sideMode) e.side = false;   // a side chain's program that the current chain uses as well (an example loaded)
     if (e.state === 'pending') {
       // programs without the chain compile once (the 2D view's at init, PRESTART_2D); their first use does not wait
       // either: a synchronous link held the main thread 0.3-1.8 s per program on Direct3D 11 (Iris Xe), ~4 s before
@@ -396,10 +430,8 @@ float wabs(vec2 w) {
   // start compiling for these map modes too, in the background, so the homotopy's first frames find them (MAP compiles
   // a mode at its first draw). Never without KHR_parallel_shader_compile (that would link synchronously here).
   // -> the number started
-  // (the Landscape's edge passes are left to edgeAhead, which knows the ones a deformation draws, in aheadMode: the
-  // last deformation mode asked for here)
-  let aheadMode = 1;
-  const EDGE_PROGS = ['landEdgeS', 'landEdgeH', 'landEdge2'];
+  // (the Landscape's edge passes are started by landHeights alone, in the map mode it draws)
+  const EDGE_PROGS = ['landEdgeS', 'landEdge2'];
   // The steps view (setStepsView): it draws the Landscape's heights, surface and floor (LAND_MODE0) in map mode 0 only, at
   // rest and under a glide's carry (whose own programs are landCarry*), so they are planned in no other map mode
   const LAND_MODE0 = ['landTF', 'land', 'floor'];
@@ -421,8 +453,6 @@ float wabs(vec2 w) {
     return out;
   }
   function prestartModes(modes) {
-    const dm = modes.map((m) => modeOf({ mode: m })).find((m) => m === 1 || m === 3);
-    if (dm) aheadMode = dm;
     if (!ok || lost || !pcExt || sideMode || !cur.info) return 0;
     let n = 0;
     for (const q of modesPlan(modes)) {
@@ -558,7 +588,7 @@ float wabs(vec2 w) {
   // the lists of the app's background warm-up (the globes' static programs, the Landscape's static ones and its chain
   // programs in mode 0): what prestart and prestartLand start, and what warmStatus counts
   const GLOBE_PROGS = ['sphere', 'sphereStandIn', 'regionSC', 'lineSC', 'disc', 'mark'];
-  const LAND_STATIC = ['landNrm', 'landS', 'floorS'];
+  const LAND_STATIC = ['landNrm', 'landS', 'floorS', 'landCarryNrm', 'landCarryS'];
   const LAND_CHAIN = ['landTF', 'land'];
   // The ids of the programs of one warm-up group ('2d', 'modes' for these map modes, 'globe', 'land'), whether or not
   // they have started: the lists above and the current chain's, so the total is known before the work is
@@ -740,6 +770,7 @@ float wabs(vec2 w) {
   // exact: the current chain's own program or null, never an earlier chain version's (a program of another chain reads
   // the map's indices as its own steps and paints another picture)
   function program(name, map, exact) {
+    if (chainRefused && !sideMode) { frameErr = friendly(chainRefused); return null; }
     const P = getProg(name, cur, true, map);
     if (P) return P;
     const e = progs.get(progId(name, cur, map));
@@ -754,12 +785,17 @@ float wabs(vec2 w) {
   }
   // program's stand-ins without its own compile: the program `name` for the current chain when it is linked, else the
   // newest earlier chain version's that is, as program() draws while its own compiles; null when none is (nothing is
-  // started)
-  function programLinked(name, map) {
+  // started); exact: the current chain's own program or null, as program()'s
+  function programLinked(name, map, exact) {
     const P = getProg(name, cur, false, map);
-    if (P || !DEFS[name].chain || !cur.info || sideMode) return P;
+    if (P || exact || !DEFS[name].chain || !cur.info || sideMode) return P;
     for (const h of hist) { const Q = getProg(name, h, false, map); if (Q) return Q; }
     return modeOf(map) ? getProg(name, cur, false, startOf(map)) : null;
+  }
+  // the program `name` for the current chain is compiling (not failed, not linked)
+  function programPending(name, map) {
+    const e = progs.get(progId(name, cur, map));
+    return !!e && e.state === 'pending';
   }
   // a deformation's start through the plain chain (mode 0), as mapFor shows a homotopy or morph through a changed step:
   // what draws while the program of the deformation's own mode compiles (its first frames: MAP compiles a mode only
@@ -1457,9 +1493,14 @@ float wabs(vec2 w) {
   // first ones wait on the JIT: an estimate on the high side). The entry's L is its template size, which drawLines
   // draws it at. null when not even size 1 fits (res.cpuNo then keeps the map and chain, so later frames do not try
   // again), res has no source segments (the chain has evaluated it), or the CPU twin throws. cpuLines keeps the last
-  // CPU_LINE_LOG made or refused, {n (segments), m (template size, 0: refused), ms} (tests: GLR.lineStandIns)
+  // CPU_LINE_LOG made or refused, {n (segments), m (template size, 0: refused), ms, ev (evaluations made)} (tests:
+  // GLR.lineStandIns). The
+  // budget is a time, so the size depends on how fast the machine runs the probe: ?glline=ms (tests) sets it, a large
+  // one fixes the size at M. A template point at a pole has no finite value here, as it has none from tfLine: the
+  // lines' cfin drops its piece either way, so on the globe a curve through ∞ is drawn as the chain draws it
   const CPU_LINE_MS = 25, CPU_LINE_PROBE = 8, CPU_LINE_LOG = 8, cpuLines = [];
-  const cpuLineNote = (n, m, t0) => { cpuLines.push({ n, m, ms: +(performance.now() - t0).toFixed(1) }); if (cpuLines.length > CPU_LINE_LOG) cpuLines.shift(); };
+  const cpuLineMs = (() => { try { const v = +new URLSearchParams(location.search).get('glline'); return v > 0 ? v : CPU_LINE_MS; } catch (err) { return CPU_LINE_MS; } })();
+  const cpuLineNote = (n, m, t0, ev) => { cpuLines.push({ n, m, ms: +(performance.now() - t0).toFixed(1), ev }); if (cpuLines.length > CPU_LINE_LOG) cpuLines.shift(); };
   function cpuEntry(res, M, map, cpuOf) {
     if (!res.src) return null;
     const want = `${M}|${mapKeyOf(map)}|${cur.key}|${cur.hash}`;
@@ -1467,7 +1508,7 @@ float wabs(vec2 w) {
     if (!res.tf) res.tf = new Map();
     for (const o of res.tf.values()) if (o.cpu && o.want === want) return touch(o);
     const t0 = performance.now(), d = res.src, ox = res.org[0], oy = res.org[1];
-    let F;
+    let F, evals = 0;
     try { F = cpuOf(); } catch (err) { console.error('line stand-in', err); return null; }
     // the values at template size m, or the time per evaluation measured when they would not fit what is left
     const run = (m) => {
@@ -1481,12 +1522,13 @@ float wabs(vec2 w) {
       for (let j = 0, o = 0; j < res.n; j++) {
         const ax = ox + d[j * LSTRIDE], ay = oy + d[j * LSTRIDE + 1], bx = ox + d[j * LSTRIDE + 2], by = oy + d[j * LSTRIDE + 3];
         for (const t of ts) {
+          evals++;
           const w = F({ re: ax + t * (bx - ax), im: ay + t * (by - ay) });
           vals[o++] = w ? w.re : NaN; vals[o++] = w ? w.im : NaN;
         }
-        if (j + 1 === CPU_LINE_PROBE || performance.now() - t0 > CPU_LINE_MS) {
+        if (j + 1 === CPU_LINE_PROBE || performance.now() - t0 > cpuLineMs) {
           const now = performance.now(), per = (now - r0) / ((j + 1) * ts.length);
-          if (now - t0 + per * (res.n - j - 1) * ts.length > CPU_LINE_MS) return { per };
+          if (now - t0 + per * (res.n - j - 1) * ts.length > cpuLineMs) return { per };
         }
       }
       return { vals, W, H, P: ts.length };
@@ -1496,12 +1538,12 @@ float wabs(vec2 w) {
       for (;;) {
         got = run(m);
         if (got.vals) break;
-        const left = CPU_LINE_MS - (performance.now() - t0), per = got.per;
+        const left = cpuLineMs - (performance.now() - t0), per = got.per;
         m = [4, 2, 1].find((k) => k < m && res.n * (2 * k + 1) * per <= left);
-        if (!m) { res.cpuNo = want; cpuLineNote(res.n, 0, t0); return null; }
+        if (!m) { res.cpuNo = want; cpuLineNote(res.n, 0, t0, evals); return null; }
       }
     } catch (err) { console.error('line stand-in', err); return null; }
-    cpuLineNote(res.n, m, t0);
+    cpuLineNote(res.n, m, t0, evals);
     const { vals, W, H, P } = got, tex = floatTex();
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG32F, W, H, 0, gl.RG, gl.FLOAT, vals);

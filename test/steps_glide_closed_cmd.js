@@ -4,37 +4,42 @@
 // - cos, cosh, arccos and arcosh play their zoom paths (NatPaths.ZOOM): cos about π/2 by sin's ops, arccos about 0 by
 //   arcsin's, cosh about arsinh 1 and arcosh about √2 by their own, each between two affine maps (Inverse.homOps);
 // - the cubic z^3 - 2z + 1 and the quartic z^3 + 1/z play their zoom paths by the closed-form cubic and quartic
-//   (InvOps.opRatN: Cardano's and Ferrari's roots) between two affine maps.
+//   (InvOps.opRatN: Cardano's and Ferrari's roots) between two affine maps;
+// - the rational map (z^5 + z)/(2z^2 - 1) plays its zoom path by every root of p - w q (InvOps.opRatN: Aberth's iteration)
+//   between two affine maps.
 // The rows:
 // - at each of a step's us the frame is drawn by the inverse pass (the glide's record, path 'inverse') and none of the
 //   ops it inverted is NEWT; for cos and the cubic at u = 0.5, and for the quartic at u = 0.25, the carried colour is
 //   the exact picture (held_frames.js's judge; the quartic's frame at u = 0.5 gives it fewer than JUDGE_MIN_N pixels to
 //   compare);
-// - the same place either way (cos and the cubic): the frame at u = 0.5 reached through 0.1, ..., 0.4 from plane z and
-//   through 0.9, ..., 0.6 from plane w1: at most SAME_FRAC of the pixels more than DIFF_TOL apart;
+// - the same place either way (cos, the cubic and the rational map of degree 5): the frame at u = 0.5 reached through
+//   0.1, ..., 0.4 from plane z and through 0.9, ..., 0.6 from plane w1: at most SAME_FRAC of the pixels more than
+//   DIFF_TOL apart;
 // - arrival: the frame at u = 1 - 10^-4 against plane w1 at rest away from the lines (held_frames.js's sameAway: the
 //   dashes of an image's edge start where its path does, which moves with u), at most ARRIVAL_FRAC of the pixels more
 //   than DIFF_TOL apart, for each step (a u close enough to 1 that a fast but continuous end of the motion does not
 //   count);
-// - cost (cos and the cubic): the frame held at u = 0.5, the left pane drawn ten times in a row and read back each time
-//   (__cmwTime), against z^2's in the same session: within the step's cost times (lavapipe: cos about 1.3-1.6, the
-//   cubic about 1.2). Timing rows (reported, not gated): within its timing times.
+// - cost (cos): the frame held at u = 0.5, the left pane drawn ten times in a row and read back each time (__cmwTime),
+//   against z^2's in the same session: within the step's cost times. Timing rows (reported, not gated, cos and the
+//   cubic): within its timing times. Cos's frame costs 1.69-1.94 times z^2's on lavapipe in a cloud sandbox (ten runs,
+//   most 1.69-1.85) and 1.75-1.82 on the hosted runner's Gates (three exact shards); its reported level, 2, is above
+//   both, and its gated one, 2.5, above that. The cubic's cost is a timing row only: on lavapipe its frame costs
+//   1.23-1.60 times z^2's by its closed form and 1.49-1.79 by Newton's method (six rounds each, one session), and the
+//   hosted runner's Gates read 1.38-1.45, so no bound tells the two apart and a gated one fails runs with the closed
+//   form; a cubic that falls back to Newton fails the rows above (none of its ops is NEWT). Its reported level, 1.65,
+//   is above the closed form's spread on both machines.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
 // Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { hold, grab, compare, sameAway, wordsOff, judge, UNHELD, DIFF_TOL } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
-const goOk = async (url) => { if (!(await go(url))) throw new Error('no load event for ' + url); };
+const K = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'steps_chain_kit.js'), 'utf8'))({ ev, go, view, settled, PORT });
+const D1 = { id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8, ci: 0, visible: true };
 // a page opened in the steps view on the one-step chain step, Everywhere, the colour plane the last plane, its labels off
 const open = async (step, tag) => {
-  const ns = `${tag}${Date.now()}`;
-  const state = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 90 },
-    shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8, ci: 0, visible: true }], steps: [Object.assign({ on: true }, step)] };
-  await goOk(`http://localhost:${PORT}/gl-helpers.html`);
-  await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(state))}); 1`);
-  await goOk(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
-  const r = await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && typeof __cmwSvX === "function" && typeof __cmwTime === "function" && !!window.GLR' });
+  const r = await K.openChain({ ns: `${tag}${Date.now()}`, steps: [Object.assign({ on: true }, step)], w: 1200, h: 800, shapes: [D1], max: 60000,
+    until: 'typeof __cmwSteps === "function" && typeof __cmwSvX === "function" && typeof __cmwTime === "function" && !!window.GLR' });
   if (!r.ok) throw new Error('the page hooks are not up after the navigation: ' + JSON.stringify(r));
   await wordsOff();
   await ev(`__cmwSet('morphPaths', false), __cmwSet('alpha', 1), __cmwSteps({ scope: 'all', surf: 'plane', bare: false }), 1`);
@@ -48,17 +53,17 @@ const place = async (x) => {
 };
 const record = () => ev('(() => { const g = __cmwSteps().glide; return g && { b: g.b, u: g.u, path: g.path, reason: g.reason, ops: g.ops }; })()');
 const noNewton = (g) => !!g && Array.isArray(g.ops) && g.ops.length > 0 && !g.ops.includes('NEWT');
-await view(1200, 800, false, false);
 
 // the steps: us, where the frame's path and ops are read; judge, the u (one of us) where its colour is judged; same, the frame at 0.5
-// from either end; cost and timing: the bounds of its held frame against z^2's (none: not timed)
+// from either end; cost and timing: the bounds of its held frame against z^2's, gated and reported (none: not timed)
 const CASES = {
-  cos: { step: { type: 'cos' }, us: [0.25, 0.5, 0.75], judge: 0.5, same: true, cost: 2.5, timing: 1.6 },
+  cos: { step: { type: 'cos' }, us: [0.25, 0.5, 0.75], judge: 0.5, same: true, cost: 2.5, timing: 2 },
   cosh: { step: { type: 'cosh' }, us: [0.5] },
   arccos: { step: { type: 'arccos' }, us: [0.5] },
   arcosh: { step: { type: 'arcosh' }, us: [0.5] },
-  cubic: { step: { type: 'poly', params: { co: '1, 0, -2, 1' } }, us: [0.25, 0.5, 0.75], judge: 0.5, same: true, cost: 1.4, timing: 1.1 },
+  cubic: { step: { type: 'poly', params: { co: '1, 0, -2, 1' } }, us: [0.25, 0.5, 0.75], judge: 0.5, same: true, timing: 1.65 },
   quartic: { step: { type: 'custom', params: { expr: 'z^3+\\frac{1}{z}', cut: 180 } }, us: [0.25, 0.5, 0.75], judge: 0.25 },
+  rational5: { step: { type: 'custom', params: { expr: '\\frac{z^5+z}{2z^2-1}', cut: 180 } }, us: [0.25, 0.5, 0.75], same: true },
 };
 const SAME_FRAC = 1e-4, ARRIVAL_FRAC = 0.002, ARRIVAL_U = 1 - 1e-4;
 
@@ -125,11 +130,11 @@ async function cost(step, tag) {
   const z2 = await cost({ type: 'pown', params: { n: 2 } }, 'closedcostz2');
   info.cost = { z2 };
   ok('cost: z^2\'s held frame is timed', z2.ms > 0 && z2.placed, z2);
-  for (const [name, c] of Object.entries(CASES).filter(([, q]) => q.cost)) {
+  for (const [name, c] of Object.entries(CASES).filter(([, q]) => q.cost || q.timing)) {
     const k = await cost(c.step, `closedcost${name}`);
     info.cost[name] = k;
     ok(`cost: ${name}'s held frame is timed`, k.ms > 0 && k.placed, k);
-    ok(`cost: ${name}'s held frame costs at most ${c.cost} times z^2's`, k.ms > 0 && k.ms <= c.cost * z2.ms, { z2, [name]: k });
+    if (c.cost) ok(`cost: ${name}'s held frame costs at most ${c.cost} times z^2's`, k.ms > 0 && k.ms <= c.cost * z2.ms, { z2, [name]: k });
     ok(`timing: ${name}'s held frame costs at most ${c.timing} times z^2's`, k.ms > 0 && k.ms <= c.timing * z2.ms, { z2, [name]: k });
   }
 }
