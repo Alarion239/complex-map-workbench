@@ -5,10 +5,10 @@
 // left one), a left drag across the pane let go as it moves, with real pointer events (whose times are set, so the finger's speed is):
 //  - at the page's own frame rate the camera turns on after the release and stands still within SPIN_MAX_S s (and a few frames);
 //  - with each frame made SLOW_MS ms longer (a busy-wait in a frame callback: a phone's or lavapipe's frames) it stands still within
-//    the same time, not the 50 frames' time the decay took when a frame was a step (17 s and 29 s on lavapipe, with the frames drawing the Landscape);
+//    the same time, not the 50 frames' time a decay of one step a frame takes (17 s and 29 s on lavapipe, with the frames drawing the Landscape);
 //  - at both rates it turns by the same angle, within TURN_SHARE: a slow machine's camera does not stop short or go further;
 //  - a finger of the same speed, its moves 8, 17, 33, 100 and 200 ms apart (120, 60, 30, 10 and 5 a second), lets the camera go with the same
-//    spin: the same angle after the release, within TURN_SHARE (the speed followed the moves' rate: 0.5, 1, 2, 6 and 12 times).
+//    spin: the same angle after the release, within TURN_SHARE (without the scale of a move's turn from its time, the speed would follow the moves' rate: 0.5, 1, 2, 6 and 12 times).
 // A slow machine's frames outlast any fixed rest: the camera has stood still when its yaw has not changed for REST_MS or three times the
 // longest gap between its changes.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the catch-all shard (ci/browser_shards.js). Prints {pass, fails, info}.
