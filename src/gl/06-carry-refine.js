@@ -156,14 +156,22 @@
     };
     const drawRefined = (o) => {
       if (!o.rfOn) return;
-      u1i(Pc, 'uRef', 1);
-      for (const g of o.rf.groups) {
-        u2i(Pc, 'uL', g.L[0], g.L[1]); u1i(Pc, 'uRefE', g.E); u1i(Pc, 'uRefT', g.y0 * RF_W);
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, 3, g.n * 2 * (1 << g.L[0]) * (1 << g.L[1]));
-      }
+      drawGroups(Pc, o.rf.groups);
       u1i(Pc, 'uRef', 0); u1i(Pc, 'uRefOn', 0);
     };
     return { refOn, drawRefined };
+  }
+  // a refined grid's groups, instanced into program P (uRef 1), the carry's and the rest frame's alike: for each group its
+  // level (uL), its edge rule (uRefE) and the row of its records in the refined texture (uRefT: its y0 rows of o.t texels),
+  // then its g.n cells of two triangles at that level, o.copies times over, o.verts vertices to an instance (3, or the
+  // clipped cell's 9); o.each(g) sets what a group takes besides, before its draw
+  function drawGroups(P, groups, o = {}) {
+    const { t = RF_W, verts = 3, copies = 1, each } = o;
+    for (const g of groups) {
+      u1i(P, 'uRef', 1); u2i(P, 'uL', g.L[0], g.L[1]); u1i(P, 'uRefE', g.E); u1i(P, 'uRefT', g.y0 * t);
+      if (each) each(g);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, verts, g.n * 2 * (1 << g.L[0]) * (1 << g.L[1]) * copies);
+    }
   }
   // TEST-HOOK (dropped from the published page by build.py)
   // (test/steps_land_rf_edge_cmd.js) each refined carried grid's refined vertices on its first and last column at its
