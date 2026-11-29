@@ -12,8 +12,8 @@ const MorphPaths = (() => {
   // the times of a path's marks: one step (or all at once) has its arrowhead at m/2 (and, in the figure only, where the
   // caption explains them, dots at m/4 and 3m/4); steps one after another have an arrowhead in the middle of each step
   // (t = k - 1/2: never on the corner where the steps meet) and a bar across the path at each step's end inside the
-  // range (t = k), so a corner reads as "the step changes here". seq: steps one after another (default: the classic
-  // transport's, classicSeq)
+  // range (t = k), so a corner reads as "the step changes here". seq: steps one after another (default: the chain's
+  // range, classicSeq: two or more steps, not all at once)
   const classicSeq = () => !allAtOnce() && morphRange().steps.length >= 2;
   function pathMarkTimes(Tend, seq = classicSeq()) {
     if (!seq) return { arrows: [0.5 * Tend], dots: [0.25 * Tend, 0.75 * Tend], nodes: [], seq: false };
@@ -105,10 +105,10 @@ const MorphPaths = (() => {
     for (const s of X.vis) if (kindType(s) === 'point' && s.p) seeds.push({ z: C(s.p[0], s.p[1]), kind: 'point' });
     const eg = sep / 3;
     let nEdge = 0, nNode = 0;
-    // (notes/deform-range/SPEC.md 5.2, D6: when the source's H_0 is not the identity (src.startId false: in the classic
-    // transport a bracket's pre or post or a focused step k > 1, in the steps view a run that starts past plane z), the
-    // seeds are spaced at their starts H_0(z) in the plane, not at z: the boundary mapped through H_0, and a z-grid
-    // binned by the screen point of H_0(z). With H_0 = id, the seeds are spaced at z, below)
+    // (notes/deform-range/SPEC.md 5.2, D6: when the source's H_0 is not the identity (src.startId false: in the steps view
+    // a run that starts past plane z), the seeds are spaced at their starts H_0(z) in the plane, not at z: the boundary
+    // mapped through H_0, and a z-grid binned by the screen point of H_0(z). With H_0 = id, the seeds are spaced at z,
+    // below)
     const startId = src.startId;
     if (!startId) {
       const start = startOf(src, Fat);
@@ -457,7 +457,7 @@ const MorphPaths = (() => {
   // globe's limb. Nothing ahead of the moving point: rest and motion look alike. A path whose start has left the view
   // (a pan or a scrub's auto-fit) stays, clipped, with the chevron where it comes in, until the next choice (verify fix
   // path-3: it vanished at once). o.fade scales the opacity (the cross-fade between two sets, drawMorphPathsX); o.hook
-  // false leaves the test hook's record alone; o.T the time drawn to (default the classic transport's).
+  // false leaves the test hook's record alone; o.T the time drawn to (default morph.T).
   function drawMorphPaths(pane, sel, F, P = null, o = {}) {
     if (!sel || !sel.kept.length) return;
     const fade = o.fade == null ? 1 : o.fade;
@@ -571,7 +571,7 @@ const MorphPaths = (() => {
   // the live paths with the cross-fade between two sets (a new choice after a pan, a zoom or an
   // orbit swapped the whole set in one frame): for PATHS.fade ms after a choice replaced a set under the same chain and
   // shapes, the old set fades out while the new one fades in
-  // o: { T, side } (the time drawn to and the pane to redraw, default the classic transport's and 'R')
+  // o: { T, side } (the time drawn to and the pane to redraw, default morph.T and 'R')
   function drawMorphPathsX(pane, sel, F, P = null, o = {}) {
     const pv = mfCache.prev;
     let u = 1;
