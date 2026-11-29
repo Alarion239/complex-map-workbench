@@ -229,6 +229,11 @@ ok('T3: a new src/ file no row knows', select(['src/new.js']).tier === 'T3' && s
     const q = select([f], { linesOf: () => ['  const w = Math.max(1, n - 1); // the uniforms of a grid'] });
     ok(`T2: ${f}, a line that names no uniform -> not the glsrc area's own shards`, !q.browser.includes('misc-3'), q.browser);
   }
+  // (the GL's own setters, called directly: gl.uniform1i(, gl.uniform4fv(, gl.uniformMatrix4fv()
+  for (const l of ['      gl.uniform1i(P.loc.uPal, 14);', '    gl.uniform4fv(loc.uK, K);', '  gl.uniformMatrix4fv(P.loc.uMVP, false, M);', '  gl.uniform1ui(loc.uN, n);']) {
+    const p = select(['src/gl/04-programs-resources.js'], { linesOf: () => [l] });
+    ok(`T2: 04-programs-resources.js, the GL's setter "${l.trim()}" -> the glsrc shards too`, !missing(p).length, p.browser);
+  }
   ok('T2: a src/gl/ part without its diff -> the glsrc shards too (fail safe)', !missing(select(['src/gl/04-programs-resources.js'])).length);
   ok('GL_UNIFORM: not a word that only contains uniform (uniforms, uniformly) or a call that only ends like a setter (menu1i()', !['the uniforms', 'uniformly spaced', 'menu1i(P, 1)'].some((l) => GL_UNIFORM && GL_UNIFORM.test(l)));
   ok('tools/join_src.js (tsc only) -> T0', select(['tools/join_src.js']).tier === 'T0');

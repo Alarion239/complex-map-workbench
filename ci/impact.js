@@ -67,7 +67,7 @@ const EXPORT_DIALOG = /\.xf-|\.modal\.xf\b|#xf[A-Z]/;
 // sets is one: test/t_impact.js)
 const CHIP = /\b(?:draft-chip|empty-chip|draftChip[LR]?|cm-(?:chip|on|tiny|under|low|tch|touch|t|nw|x|q|seg|sb|icons|tan|tok|tokx|how|warn))\b/;
 // (a line of the GL's that declares, numbers or sets a uniform: a GLSL declaration, the texture units' table, a setter)
-const GL_UNIFORM = /\buniform\b|\bSAMPLER_UNITS\b|\bu(?:[1-4][if]v?|3|M4)\(/;
+const GL_UNIFORM = /\buniform(?:[1-4](?:i|f|ui)v?|Matrix[2-4](?:x[2-4])?fv)?\b|\bSAMPLER_UNITS\b|\bu(?:[1-4][if]v?|3|M4)\(/;
 const chipLines = (effect) => Object.assign(effect, { lines: [...(effect.lines || []), [CHIP, 'chip']] });
 const HARNESS = { harness: true };
 const MAP = [

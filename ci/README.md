@@ -59,7 +59,7 @@ pull request runs only what it can affect. The plan job's **Tier** step (`ci/imp
   parts'): its overlay (`src/construct/04-chip-overlay.js`) always, and a line that names one in its CSS, markup or
   layout (`src/page.html`, `src/phone.css`, `src/desk.css`, `src/construct/05-rows-inspector.js`, `06-export-keys.js`,
   `src/app/05-panes-rulers.js`, `09-pane-titles.js`, `10-tools-menus.js`). A line of a `src/gl/` part that declares,
-  numbers or sets a uniform (`GL_UNIFORM`: a GLSL `uniform`, `SAMPLER_UNITS`, a setter such as `u1i(`) runs the suites
+  numbers or sets a uniform (`GL_UNIFORM`: a GLSL `uniform`, `SAMPLER_UNITS`, a setter such as `u1i(` or `gl.uniform4fv(`) runs the suites
   that read the programs' sources (the area `glsrc`: the shards of the suites whose source names `GLR._src`, such as
   `gl_uniform_units`). A suite file runs the shard it is in, a new one the catch-all `new`. `ci/suite_views.js` runs the shards of the suites whose entry differs from the reference's (a pin flip, a note; `suites`; with no diff to read, every suite's). Every GLSL page whose inputs
   (`ci/glsl.js`: its builder, its test file, the sources it reads) include a changed path runs, on both platforms.
