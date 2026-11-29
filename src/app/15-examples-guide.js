@@ -1025,7 +1025,7 @@
       // its rows at this width (toastFitW; fitToastRows places it again): before that it can stand taller than it will)
       const noRoom = land && toastFitW.has(mt) && document.documentElement.classList.contains('ph-ctx-tall') && foot - mt.getBoundingClientRect().height < pl.top;
       if (noRoom && !mt.hasAttribute('data-sticky') && !mt.hasAttribute('data-under-bar')) { dropToasts(); clear(); return; }
-      const hide = noRoom && mt.hasAttribute('data-sticky');
+      const hide = noRoom && mt.hasAttribute('data-sticky') && !mt.hasAttribute('data-whole');
       host.toggleAttribute('data-no-room', hide);
       if (hide) toastSayHidden(mt);
       toastLift(hide ? null : Math.round(mt.getBoundingClientRect().height));   // (the plane's keys ride up above it)
@@ -1113,6 +1113,7 @@
   });
   // (o.fit: off the phone, the message keeps its buttons together, beside the words or on a row under them (fitToastButtons);
   // o.sticky: it stays until its action or its close button is used, or another toast takes its place;
+  // o.whole: sticky too, its words whole with no line clamp, and shown even where the plane has little room (a how-to that has no other place);
   // o.ms: how long an ordinary one stays, 4 s, or 6 s when it has an action; the time stops while the pointer is over the
   // message or the focus is in it)
   const TOAST_DRAG_DISMISS_PX = 32, TOAST_DRAG_NO_PRESS_PX = 8, TOAST_CLICK_EAT_MS = 100;   // (a drag of 32 px dismisses; one of 8 px is no press, and the click after it is eaten for 100 ms)
@@ -1154,13 +1155,14 @@
     const host = $('toastHost');
     if (!host) return;
     host.innerHTML = '';
+    const sticky = !!(o && (o.sticky || o.whole));   // (a whole message is sticky too)
     // (data-under-bar: raised while the tall construction bar shows, placeToasts)
     const underBar = !!Phone.shownCtxBar(true);
-    const t = h('div', { class: 'toast', role: 'status', 'data-undo': isUndo ? '' : null, 'data-sticky': o && o.sticky ? '' : null, 'data-under-bar': underBar ? '' : null }, h('span', null, msg));
+    const t = h('div', { class: 'toast', role: 'status', 'data-undo': isUndo ? '' : null, 'data-sticky': sticky ? '' : null, 'data-whole': o && o.whole ? '' : null, 'data-under-bar': underBar ? '' : null }, h('span', null, msg));
     if (actionLabel) t.append(h('button', { class: 'toast-act', onclick: () => { closeToast(t); action(); } }, actionLabel));
     // (the classic phone's timed message keeps its bar's room for the words and goes by itself; a press on the words closes any)
     const rt = document.documentElement.classList;
-    if ((o && o.sticky) || !rt.contains('ph') || rt.contains('sv')) t.append(h('button', { class: 'icon-btn toast-x', 'aria-label': $t('Close'), html: ICONS.close, onclick: () => closeToast(t) }));
+    if (sticky || !rt.contains('ph') || rt.contains('sv')) t.append(h('button', { class: 'icon-btn toast-x', 'aria-label': $t('Close'), html: ICONS.close, onclick: () => closeToast(t) }));
     t.addEventListener('click', (e) => { if (!(/** @type {Element} */ (e.target)).closest('button')) closeToast(t); });
     host.append(t);
     // (a phone's message picks its rows on the next frame: its caller may still add a button, as undoToast's Show alone)
@@ -1175,7 +1177,7 @@
       requestAnimationFrame(() => fitToastButtons(t));
       try { new ResizeObserver(() => { if (t.clientWidth && t.clientWidth !== toastFitW.get(t)) requestAnimationFrame(() => fitToastButtons(t)); }).observe(t); } catch (e) { /* no ResizeObserver */ }
     }
-    if (o && o.sticky) return t;
+    if (sticky) return t;
     let left = (o && o.ms) || (actionLabel ? 6000 : 4000), t0 = performance.now(), timer = 0, held = 0;
     const run = (ms) => { t0 = performance.now(); timer = setTimeout(() => closeToast(t), ms); };
     const hold = (d) => { held += d; if (held === 1 && d > 0) { clearTimeout(timer); left -= performance.now() - t0; } else if (held === 0) run(Math.max(800, left)); };
