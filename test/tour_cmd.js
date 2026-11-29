@@ -417,6 +417,13 @@ check('two starts in a row with a missing anchor: the tour ends on the second ch
 await ev(`__tourApi.anchor = __anchor0`);
 await key('Escape'); await ev('Tour.stop()'); await settle(400);
 
+// 13b. the snapshot keeps X's orbit cameras, the Landscape's and the z-globe's (the page has no Y globe to keep), and a
+// restore puts them back
+g = await ev(`(() => { const s = __tourApi.snapshot(); return { n: s.mem.cams.length, keys: s.mem.cams.map((c) => Object.keys(c).sort().join(',')) }; })()`);
+check('the snapshot keeps two cameras, X\'s Landscape and z-globe ones', g && g.n === 2 && g.keys.every((k) => k === 'dist,fov,pitch,tx,ty,tz,yaw'), g);
+g = await ev(`(() => { const s = __tourApi.snapshot(), was = s.mem.cams.map((c) => c.yaw); s.mem.cams[0].yaw = 1.25; s.mem.cams[1].yaw = -0.75; const ok = __tourApi.restore(s); const back = __tourApi.snapshot().mem.cams.map((c) => c.yaw); s.mem.cams[0].yaw = was[0]; s.mem.cams[1].yaw = was[1]; __tourApi.restore(s); return { ok, back }; })()`);
+check('a restore puts X\'s two cameras back', g && g.ok && Math.abs(g.back[0] - 1.25) < 1e-9 && Math.abs(g.back[1] + 0.75) < 1e-9, g);
+
 // 14. an adapter whose snapshot throws: no scene is loaded, Basics is refused, the tour says nothing about work coming back
 await open('t12');
 await ev(`Tour.dismissSuggestion(); window.__calls = []; window.__tourTap((k, n, a) => window.__calls.push([k, n, a])); __tourApi.snapshot = () => { throw new Error('no snapshot'); }`);

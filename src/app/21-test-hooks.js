@@ -62,11 +62,11 @@
   // 'done', 'work' or 'nodes' (its deterministic budgets) or 'budgetMs' (the safety stop, cap ms of CPU: a partial mesh
   // that depends on the machine's speed))
   window.__cmwSphere = () => ({ cap: SM_MS_CAP, entries: [...sm.entries.values()].map((e) => ({ key: e.key, slot: e.slot, why: e.why, view: e.view, guardBox: e.guardBox, gpu: !!(e.res && e.res.n), ...e.info, end: e.info.budgetWhy === 'time' ? 'budgetMs' : e.info.budgetWhy || 'done' })), jobs: [...sm.jobs.values()].map((j) => ({ key: j.key, slot: j.slot, why: j.why, ms: +j.ms.toFixed(1), slices: j.slices, nodes: j.mesh ? j.mesh.nodes : 0 })), want: [...sm.want.entries()], running: sm.running, kick: !!sm.kickT, stats: Object.assign({}, sm.stats), cpuBytes: sm.cpuBytes, preBytes: GLR.preBytes, lastExport: sm.lastExport || null });   // (kick: a frame is still due to ask for the jobs the motion frames could not, smKick)
-  // the SphereMesh verdict (SPEC 8.1) of every visible area shape for the right pane's map (12.3: invariant under right-view zooms)
-  window.__cmwSmVerdict = (role = 'R') => S.shapes.filter((s) => s.visible !== false && kindType(s) === 'area').map((s) => ({ id: s.id, why: smNeed(s, gpu.get(s.id), role, normalizeMap(stageMap(role === 'SV' ? svStage() : role === 'R' ? rightStage() : leftStage()))) }));
+  // the SphereMesh verdict (SPEC 8.1) of every visible area shape for a role's map (SV: the steps view's shown plane's; L: X's)
+  window.__cmwSmVerdict = (role = 'SV') => S.shapes.filter((s) => s.visible !== false && kindType(s) === 'area').map((s) => ({ id: s.id, why: smNeed(s, gpu.get(s.id), role, normalizeMap(stageMap(role === 'SV' ? svStage() : leftStage()))) }));
   window.__cmwSmReset = () => { for (const e of [...sm.entries.values()]) smDrop(e); for (const j of [...sm.jobs.values()]) smCancel(j); sm.want.clear(); Object.assign(sm.stats, { built: 0, ms: 0, slices: 0, maxSlice: 0, cancelled: 0, partial: 0 }); requestRender('L', 'R'); return true; };
   // (issue #72) a screen pane's own last GPU frame (glStatusNote): {pending, rept, compiling, error, exact, t}, null before one
-  window.__cmwPaneStatus = (role = 'R') => (paneGl[role] ? Object.assign({}, paneGl[role]) : null);
+  window.__cmwPaneStatus = (role = 'L') => (paneGl[role] ? Object.assign({}, paneGl[role]) : null);
   window.__cmwSumRun = (role = 'L', work) => { if (work) { sumWork = work; sumRuns.clear(); requestRender('L', 'R'); } const r = sumRuns.get(paneL); return r ? { taken: r.view !== null, hit: r.hit, spent: r.spent, tried: r.tried } : null; };   // (the pane's last sample of infinite sums that do not converge, sumWatch; work: the terms a sample may evaluate from now on, and a new sample)
   // the glide tile (#1533): shown, its box and the plane's (page px), what it keeps clear of, the spot it takes for
   // its size now (svTileSpot), or null, and the morph it shows (#2409), or null
@@ -130,21 +130,21 @@
   // P3b: the shapes and targets as stored; the CSS pixel of the plane point (x, y) on a side's globe (null behind it)
   window.__cmwShapes = () => JSON.parse(JSON.stringify({ shapes: S.shapes, targets: S.targets, selected }, noRuntime)); window.__cmwStroke = (id, opt) => { const s = S.shapes.concat(S.targets).find((q) => q.id === id); const k = s && shapeStroke(s, 1, opt || {}); return k && { width: k.width, alpha: k.alpha, casing: k.casing && k.casing.width, casingAlpha: k.casing && k.casing.alpha }; };
   window.__cmwGlobeXY = (side, x, y) => { const gc = globeCam(side); if (!gc) return null; const P = Number.isFinite(x) ? Region.Globe.lift(x, y) : [0, 0, 1]; return gScreen(gc, P); };
-  window.__cmwGlobeSnap = (side, x, y, role) => { const gc = globeCam(side), g = side === 'L' ? pickGlobe(paneL, camOf(side), x, y) : null; const r = g && gc ? globeSnap(gc, side, g, role) : null; gSnapMark = null; return r ? { z: r.z && [r.z.re, r.z.im], snapped: !!r.snapped, g: g.z && [g.z.re, g.z.im], R: gc.R } : null; };
+  window.__cmwGlobeSnap = (side, x, y, role) => { const gc = globeCam(side), g = side === 'L' ? pickGlobe(paneL, camOf(), x, y) : null; const r = g && gc ? globeSnap(gc, side, g, role) : null; gSnapMark = null; return r ? { z: r.z && [r.z.re, r.z.im], snapped: !!r.snapped, g: g.z && [g.z.re, g.z.im], R: gc.R } : null; };
   // the number of inked overlay pixels within r CSS px of the world point z = [re, im] on a pane's overlay (a drawn handle is ink)
   window.__cmwOverlayInk = (side, z, r = 8) => { const p = paneL, [x, y] = p.w2s({ re: z[0], im: z[1] }), k = p.ocanvas.width / p.w; const d = p.octx.getImageData(Math.max(0, Math.round((x - r) * k)), Math.max(0, Math.round((y - r) * k)), Math.round(2 * r * k), Math.round(2 * r * k)).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++; return n; };
   /** @type {any} */ (window).__cmwTeach = () => { probeTeachUntil = performance.now() + 60000; const lr = $('leftReadout'); lr.innerHTML = idleLeft(); return !!lr.querySelector('.rteach'); };   // (the phone's first idle readout of a session, with its teaching hint, as the page builds it)
   /** @type {any} */ (window).__cmwPaneNote = (key, vars) => { paneNote(paneL, $t(key, vars)); return paneL.noteBox; };   // (a note drawn on the left plane, its box)
   window.__cmwSelect = (id) => { selected = id; if (id) zpSel = null; buildShapeList(); requestRender('L', 'R', 'OL', 'OR'); };
   window.__cmwGlobeHandles = (side) => { const gc = globeCam(side); const s = (side === 'R' ? S.targets : S.shapes).find((x) => x.id === selected); return s && gc ? globeHandles(s, gc).map(([k, P]) => [k, gScreen(gc, P)]) : []; };
-  window.__cmwSphereWL = (x, y) => { const w = pickSphere(paneL, camOf('L'), x, y); return w ? [w.re, w.im] : null; };
+  window.__cmwSphereWL = (x, y) => { const w = pickSphere(paneL, camOf(), x, y); return w ? [w.re, w.im] : null; };
   // (test/sv_globe_mask_cmd.js) the left pane's points under its pixels, on the globe or the flat plane: pane-local
   // CSS px, every step px from x0, y0 in a w × h block; a flat [re, im, …] list, NaN where no point (off the globe)
   window.__cmwLeftZ = (x0, y0, w, h, step = 1) => {
     const out = [], globe = lGlobe();
     if (!globe) paneL.setView(leftView());
     for (let y = y0; y < y0 + h; y += step) for (let x = x0; x < x0 + w; x += step) {
-      const z = globe ? pickSphere(paneL, camOf('L'), x, y) : paneL.s2w(x, y);
+      const z = globe ? pickSphere(paneL, camOf(), x, y) : paneL.s2w(x, y);
       if (z && CX.isFin(z)) out.push(z.re, z.im); else out.push(NaN, NaN);
     }
     return out;
@@ -172,15 +172,15 @@
       renderLeft();
     }
   };
-  window.__cmwCam = (side, o) => { const c = camOf(side); if (o) { Object.assign(c, o, { vyaw: 0, vpitch: 0 }); requestRender(side); } return { yaw: c.yaw, pitch: c.pitch, dist: c.dist, tx: c.tx || 0, ty: c.ty || 0, tz: c.tz || 0, fov: c.fov }; };
+  window.__cmwCam = (side, o) => { const c = camOf(); if (o) { Object.assign(c, o, { vyaw: 0, vpitch: 0 }); requestRender(side); } return { yaw: c.yaw, pitch: c.pitch, dist: c.dist, tx: c.tx || 0, ty: c.ty || 0, tz: c.tz || 0, fov: c.fov }; };
   window.__cmwGlobeDisk = (side) => { const g = globeCam(side); return g ? { R: g.R, w: g.pane.w, h: g.pane.h } : null; };   // (a globe pane's silhouette radius R, and the pane's size, in CSS px: the app's own globeCam)
   // what the live panes last drew each shape with: {'R|s1': 'inverse' | 'pending' | 'forward', ...}
   window.__cmwDrawn = () => Object.fromEntries(lastPath);
-  // the scissor w-box of shape id's image under the right plane's map (SPEC 4.8; null: no scissor)
+  // the scissor w-box of shape id's image under X's map (SPEC 4.8; null: no scissor)
   window.__cmwInvBox = (id) => {
     const s = S.shapes.find((x) => x.id === id);
     if (!s) return null;
-    const p = pathOf(s, stageMap(rightStage()), 'R', 'flat');
+    const p = pathOf(s, stageMap(leftStage()), 'L', 'flat');
     return p.e ? invBox(p.e, p.plan, s) : null;
   };
   // TEST-HOOK
@@ -948,6 +948,38 @@
   // largest ratio of an edge with a finite neighbour, J, w: the rule and its floor the frame drew with}, or null with no
   // read-back
   window.__cmwLandSheetStretch = () => (GLR._cpDump ? Object.fromEntries(Object.entries(GLR._cpDump).map(([slot, D]) => [slot, landSheetStretch(D)])) : null);
+  // The carried All sheets' branch point patches (hole) as read back with GLR._lw.cpDump: how evenly each ring's places
+  // run. On each sheet, ring j's points (the corner (i, j) of each cell i) step from column to column; the ring's
+  // unevenness is its 90th percentile step over its median one (a step across a sheet's jump is one of a ring's few
+  // largest), the most of any sheet's. The GPU places a point at uPolar.xy + r (cos θ, sin θ) in float32 (CARRY_ZIN), so
+  // on a ring a few float32 spacings wide at the patch's point the points round onto the spacings' grid, out of their
+  // even steps round it. Per patch: {slot, at: its point, r0, N, off: [j, r, unevenness] of each ring over tol, worst:
+  // the most uneven ring's}; [] with no branch point patch read back; null with no read-back
+  window.__cmwLandBranchPlaces = (tol = 1.5) => {
+    const c = render3D.carried, D = GLR._cpDump;
+    if (!c || !D) return null;
+    return (c.polar || []).flatMap((p, k) => {
+      const dump = p.hole && D[k + 1];
+      if (!dump) return [];
+      const { d, texW, N, K, tileC } = dump, M = N - 1, T = 2 * M, off = [];
+      let worst = null;
+      for (let j = 0; j < M; j++) {
+        let un = 0;
+        for (let s = 0; s < K; s++) {
+          const at = (i) => { const o = 4 * ((Math.floor(s / tileC) * T + 2 * j) * texW + (s % tileC) * T + 2 * i); return d[o + 3] > 0.5 ? [d[o], d[o + 1]] : null; };
+          const steps = [];
+          for (let i = 0; i + 1 < M; i++) { const a = at(i), b = at(i + 1); if (a && b) steps.push(Math.hypot(b[0] - a[0], b[1] - a[1])); }
+          if (!steps.length) continue;
+          const o = [...steps].sort((x, y) => x - y), mid = o[o.length >> 1], top = o[Math.floor(0.9 * (o.length - 1))];
+          un = Math.max(un, mid > 0 ? top / mid : top > 0 ? Infinity : 0);
+        }
+        const row = [j, +(p[2] * Math.pow(p[3] / p[2], j / M)).toPrecision(3), +un.toPrecision(3)];
+        if (row[2] > tol) off.push(row);
+        if (!worst || row[2] > worst[2]) worst = row;
+      }
+      return [{ slot: k + 1, at: [p[0], p[1]], r0: p[2], N, off, worst }];
+    });
+  };
   function landSheetStretch(D) {
     const { d, texW, N, K, tileC, J, w } = D, M = N - 1, T = 2 * M;
     const at = (k, i, j, ci, cj) => { const o = 4 * (((Math.floor(k / tileC) * T) + 2 * j + cj) * texW + (k % tileC) * T + 2 * i + ci); return d[o + 3] > 0.5 ? [d[o], d[o + 1]] : null; };

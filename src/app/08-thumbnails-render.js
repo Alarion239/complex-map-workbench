@@ -68,11 +68,7 @@
   // cameras: 28° telephoto. dist is the fit distance for the bounding sphere at the pane's aspect; render3D and
   // renderSphereLeft refit it every frame (refitCam), so zoom limits (0.4–4 × dist) and resets stay relative to the fit.
   const CAM3 = { yaw: -38 * DEG, pitch: 30 * DEG, dist: 1.77 / Math.sin(14 * DEG) * 1.05, tx: 0, ty: 0, tz: -0.04, fov: 28 * DEG };
-  const CAMS = { yaw: -60 * DEG, pitch: 18 * DEG, dist: 1.16 / Math.sin(14 * DEG) * 1.05, tx: 0, ty: 0, tz: 0, fov: 28 * DEG };
   const cam = Object.assign({ vyaw: 0, vpitch: 0 }, CAM3);
-  const camS = Object.assign({ vyaw: 0, vpitch: 0 }, CAMS);
-  // the pane a camera orbits in: the landscape (cam) and the z-globe (camL) in X, the w-globe (camS) in Y
-  const camSide = (c) => (c === camS ? 'R' : 'L');
   const camTweens = [];
   // a new fit distance (pane resized, box aspect or height scale changed) rescales the user's zoom with it
   // the Landscape camera's fitted distance. The block's bounding sphere fits the pane's narrower side; on a
@@ -106,19 +102,23 @@
     for (let i = camTweens.length - 1; i >= 0; i--) if (camTweens[i].c === c) camTweens.splice(i, 1);
     const to = Object.assign({}, { yaw: c.yaw, pitch: c.pitch, dist: c.dist, tx: c.tx, ty: c.ty }, target);
     c.vyaw = c.vpitch = 0;
-    const side = camSide(c);
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { Object.assign(c, to); requestRender(side); return; }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { Object.assign(c, to); requestRender('L'); return; }
     // take the short way round in yaw
     let dy = (to.yaw - c.yaw) % TAU; if (dy > Math.PI) dy -= TAU; if (dy < -Math.PI) dy += TAU;
     camTweens.push({ c, from: { yaw: c.yaw, pitch: c.pitch, dist: c.dist, tx: c.tx, ty: c.ty }, to: Object.assign(to, { yaw: c.yaw + dy }), t0: performance.now(), ms: 400 });
-    requestRender(side);
+    requestRender('L');
   }
   // A camera let go while it turns keeps turning on its momentum: vyaw and vpitch are its turn in a step of 1/60 s, and each step
   // takes 0.9 of the last one's, until both are under SPIN_END (camSpin). Time sets the steps, not the frames: a frame that covers k
   // steps (its time over SPIN_STEP_MS, 1 at 60 fps) turns the camera by their sum, a geometric series, and shrinks the turn by
   // 0.9^k. The spin takes about 0.85 s and ends in the same place at any frame rate; at k = 1 it is the one step, exactly
   const SPIN_DECAY = 0.9, SPIN_STEP_MS = 1000 / 60, SPIN_END = 1e-4;
-  const SPIN_MOVE_MS = [4, 50];   // (the times a drag's move may take, to give its turn a speed: a move faster than a quarter of a frame, or slower than three, is read as one of these)
+  // A drag's release speed is the last move's turn scaled from the time the move took to a step: a finger of one speed lets go with the same spin
+  // whether the pointer reports 30, 60 or 120 moves a second. The time is clamped to SPIN_MOVE_MS: a move under 4 ms (coalesced events, not a
+  // finger's pace) is read as 4, and one over 250 ms (a frame of a weak phone, or a pause) as 250, so that a move after a long gap gives its
+  // small speed and not a larger one; no time of its own (none since the last move, or none before) is one step
+  const SPIN_MOVE_MS = [4, 250];
+  const spinMoveScale = (dt) => (dt > 0 ? SPIN_STEP_MS / Math.max(SPIN_MOVE_MS[0], Math.min(SPIN_MOVE_MS[1], dt)) : 1);
   let spinT = null;   // (the time of the last frame that turned the camera on its momentum; null: it was not turning)
   function spinStep(c, k) {
     const f = Math.pow(SPIN_DECAY, k);
@@ -142,7 +142,7 @@
       const u = Math.min(1, (performance.now() - tw.t0) / tw.ms), e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
       for (const k of ['yaw', 'pitch', 'dist', 'tx', 'ty']) tw.c[k] = tw.from[k] + (tw.to[k] - tw.from[k]) * e;
       if (u >= 1) camTweens.splice(i, 1);
-      dirty[camSide(tw.c)] = true;
+      dirty.L = true;
       again = true;
     }
     // (the landscape and the z-globe orbit in X: a frame turns the camera by the time it covers, spinStep)

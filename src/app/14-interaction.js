@@ -17,11 +17,11 @@
   let drag = null;
   const touches = new Map(); // pointerId -> [x, y] for pinch zoom
   let pinched = null;         // a pinch in progress zoomed ('zoom') or turned a globe ('orbit')
-  // a pane that orbits a camera: X Landscape (cam), X Sphere (camL), Y Sphere (camS)
+  // X's pane orbits a camera in the Landscape (cam), the Stack (stackCam) and the Sphere (camL)
   const is3DSide = (side) => side === 'L' && (lLand() || lGlobe());
-  const camOf = (side) => (side === 'R' ? camS : lLand() ? cam : stackOn() ? stackCam : leftCam());
-  const camBaseOf = (c) => (c === camS ? CAMS : c === cam ? CAM3 : c === stackCam ? STACK_CAM : leftCamBase());
-  // the orbit camera of the left plane's sphere view (renderSphereLeft keeps it fitted, like camS)
+  const camOf = () => (lLand() ? cam : stackOn() ? stackCam : leftCam());
+  const camBaseOf = (c) => (c === cam ? CAM3 : c === stackCam ? STACK_CAM : leftCamBase());
+  // the orbit camera of the left plane's sphere view (renderSphereLeft keeps it fitted)
   const leftCam = () => camL;
   const leftCamBase = () => CAML;
   // the landscape may be seen from the side and from below; the spheres from any latitude
@@ -48,7 +48,7 @@
     return true;
   }
   function zoomPane(pane, side, x, y, f) {
-    if (is3DSide(side)) { const c = camOf(side); if (c) { const fit = camBaseOf(c).dist; c.dist = Math.min(4 * fit, Math.max(0.4 * fit, c.dist / f)); requestRender(side); } return; }
+    if (is3DSide(side)) { const c = camOf(); if (c) { const fit = camBaseOf(c).dist; c.dist = Math.min(4 * fit, Math.max(0.4 * fit, c.dist / f)); requestRender(side); } return; }
     // (on the Stack the zoom is about the floor's point under the pointer, or the floor's centre off the floor)
     if (stackOn()) { const h = stackPick(pane, x, y).floor; [x, y] = h && h.on ? h.p : [pane.w / 2, pane.h / 2]; }
     pane.setView(leftView()); pane.zoomAt(x, y, f);
@@ -187,7 +187,7 @@
           // cancelled, and the release opens no menu
           const cancelled = cancelDrawing();
           if (d0.mode === 'panL') { const v = leftView(); v.cx = d0.cx; v.cy = d0.cy; requestRender('L', 'R'); }
-          if (d0.mode === 'orbit') { const c = d0.cam || camOf(side); c.yaw = d0.yaw; c.pitch = d0.pitch; c.vyaw = c.vpitch = 0; requestRender(side); }
+          if (d0.mode === 'orbit') { const c = d0.cam || camOf(); c.yaw = d0.yaw; c.pitch = d0.pitch; c.vyaw = c.vpitch = 0; requestRender(side); }
           const r = cv.getBoundingClientRect();
           if (!PM() && !cancelled && openIntegralMenu(pane, side, x0, y0, r.left + x0, r.top + y0)) { drag = null; holdMenuT = performance.now(); setCursor(pane, side); return; }
           // the ring is full: a release without sliding opens the plane menu (up, below); sliding probes
@@ -220,7 +220,7 @@
           { const pmx = (now[0][0] + now[1][0] - prev[0][0] - prev[1][0]) / 2, pmy = (now[0][1] + now[1][1] - prev[0][1] - prev[1][1]) / 2; if (pmx || pmy) { panPane(pane, side, pmx, pmy); pinched = pinched || 'pan'; } }
           // a two-finger drag turns a globe (one finger draws there) and the Stack (one finger picks there)
           if (lGlobe() || stackOn()) {
-            const c = camOf(side);
+            const c = camOf();
             const mx = (now[0][0] + now[1][0] - prev[0][0] - prev[1][0]) / 2, my = (now[0][1] + now[1][1] - prev[0][1] - prev[1][1]) / 2;
             if (c && (mx || my)) { pinched = 'orbit'; c.yaw -= mx * 0.35 * DEG; c.pitch = Math.max(pitchMin(c), Math.min(88 * DEG, c.pitch + my * 0.35 * DEG)); c.vyaw = c.vpitch = 0; requestRender(side); }
           }
@@ -258,7 +258,7 @@
       }
       // a double-click that turned the globe (or the landscape) brings the camera home; one that drew, picked or moved a
       // shape on an editable globe keeps the user's view
-      if (is3DSide(side)) { const c = camOf(side); if (c && (!globeEdit(side) || gTurnPress[side])) tweenCam(c, camBaseOf(c)); return; }
+      if (is3DSide(side)) { const c = camOf(); if (c && (!globeEdit(side) || gTurnPress[side])) tweenCam(c, camBaseOf(c)); return; }
       // a flat plane: centre the view at the point, when the press pressed empty plane (a left pan that
       // did not move); one that drew, picked, or moved a shape, a mark or a cut handle leaves the view where it is (this
       // is the plane's double-click zoom; the branch cut still moves by its red handle only)
@@ -389,7 +389,7 @@
     // camera, as any other tool's drag does: the Stack's camera has no pan)
     if (stackOn() && !panBtn && !e.shiftKey && stackPickDown(pane, x, y, ptrTouch)) { setCursor(pane, side); return; }
     if (!lFlat()) {
-      const c = camOf('L');
+      const c = camOf();
       if (c && stackOn()) stackMarkOff();
       if (c) { c.vyaw = 0; c.vpitch = 0; drag = { mode: (panBtn || e.shiftKey) && !stackOn() ? 'pan3' : 'orbit', cam: c, side: 'L', x, y, lx: x, ly: y, lt: e.timeStamp, yaw: c.yaw, pitch: c.pitch, tx: c.tx, ty: c.ty }; }
       // (the Landscape's sheets: a click or a held press of the Pick tool picks on them, 19-land-pick.js)
@@ -560,7 +560,7 @@
   const rimPhi = new Map();      // shape id -> the angle of its rim handle about the cap centre (panels.md 9.4)
   // the camera of a globe pane as the last frame drew it: {pane, c, MVP, eye, R (silhouette radius, CSS px)}
   function globeCam(side) {
-    const pane = side === 'L' ? paneL : null, c = camOf(side);
+    const pane = side === 'L' ? paneL : null, c = camOf();
     if (!pane || !c || !GLR.camera || !(pane.w > 0 && pane.h > 0)) return null;
     const pc = GLR.camera(c, pane.w, pane.h), D = Math.hypot(...pc.eye);
     const R = D > 1 ? Math.tan(Math.asin(1 / D)) / Math.tan((c.fov || 28 * DEG) / 2) * pane.h / 2 : pane.h / 2;
@@ -737,7 +737,7 @@
   }
   // a press on an editable globe: a draft, a point, a handle or a shape to move; otherwise the globe turns
   function globeDown(pane, side, e, x, y) {
-    const c = camOf(side), gc = globeCam(side);
+    const c = camOf(), gc = globeCam(side);
     const list = planeShapes(), ov = side;
     altHeld = !!e.altKey; gSnapMark = null;
     gTurnPress[side] = false;
@@ -862,7 +862,7 @@
   }
   // a pointer move of a globe gesture (draw, handle, move)
   function globeMove(pane, side, e, x, y) {
-    const d = drag, c = camOf(side), gc = globeCam(side);
+    const d = drag, c = camOf(), gc = globeCam(side);
     altHeld = !!e.altKey; gSnapMark = null;
     const g = pickGlobe(pane, c, x, y, true);
     if (!g || !gc) return;
@@ -1086,10 +1086,9 @@
         const dyaw = -(x - drag.lx) * 0.35 * DEG, dpitch = (y - drag.ly) * 0.35 * DEG;
         c.yaw += dyaw;
         c.pitch = Math.max(pitchMin(c), Math.min(88 * DEG, c.pitch + dpitch));
-        // (the release speed is the last move's turn per 1/60 s: the turn of a move, scaled from the time it took to a step, so a finger's speed
-        // gives the same spin at 30, 60 and 120 moves a second; a time outside SPIN_MOVE_MS, or none, is clamped, and a move with no time of its own is one step)
-        const dtMove = drag.lt != null && e.timeStamp > drag.lt ? Math.max(SPIN_MOVE_MS[0], Math.min(SPIN_MOVE_MS[1], e.timeStamp - drag.lt)) : SPIN_STEP_MS;
-        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { c.vyaw = dyaw * 0.6 * (SPIN_STEP_MS / dtMove); c.vpitch = dpitch * 0.6 * (SPIN_STEP_MS / dtMove); }
+        // (the release speed is the last move's turn per 1/60 s: spinMoveScale)
+        const k = spinMoveScale(drag.lt != null ? e.timeStamp - drag.lt : 0);
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { c.vyaw = dyaw * 0.6 * k; c.vpitch = dpitch * 0.6 * k; }
         drag.lx = x; drag.ly = y; drag.lt = e.timeStamp;
         requestRender(drag.side === 'L' ? 'L' : 'R');
         return;
@@ -1209,7 +1208,7 @@
     if (draft && draft.pending && !drag) pendingHover(pane, side, e, x, y);
     // a polygon draft on a globe follows the pointer (snapped as its vertices are)
     if (draft && draft.kind === 'polygon' && draft.globe === side && is3DSide(side)) {
-      const gc = globeCam(side), g = pickGlobe(pane, camOf(side), x, y);
+      const gc = globeCam(side), g = pickGlobe(pane, camOf(), x, y);
       altHeld = !!e.altKey; gSnapMark = null;
       const gs = g && gc ? globeSnap(gc, side, g, 'cart') : null;
       draft.hover = gs && gs.z ? gs.z : null;
