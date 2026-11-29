@@ -41,6 +41,9 @@ const AREAS = {
   layout: ['layout-1', 'layout-2'],
   'layout-i18n': ['layout-2'],
   'layout-en': ['layout-1'],
+  // chip: the shards of the suites that read the draft chip (their source names one of its classes, CHIP), set below
+  // from the suites themselves, so a suite that comes to read the chip, or moves shard, is followed
+  chip: [],
 };
 
 // What a path selects. The first row whose pattern matches wins (* is any name, ** any path, {a,b} either); a path no
@@ -56,6 +59,9 @@ const ui = (...areas) => ({ areas });
 const T0 = { t0: true };
 // (a line of the export dialog's CSS in src/page.html; its markup is src/figure/07-dialog.js, under the export row)
 const EXPORT_DIALOG = /\.xf-|\.modal\.xf\b|#xf[A-Z]/;
+// (the draft chip's classes: its box, .draft-chip or .empty-chip, the chip, and the forms its layout takes)
+const CHIP = /\b(?:draft-chip|empty-chip|cm-(?:chip|tiny|under|low|tch))\b/;
+const chipLines = (effect) => Object.assign(effect, { lines: [...(effect.lines || []), [CHIP, 'chip']] });
 const HARNESS = { harness: true };
 const MAP = [
   // the app
@@ -93,7 +99,7 @@ const MAP = [
   ['src/app/06-deformation.js', ui('deform')],                                             // the deformation
   ['src/app/08-thumbnails-render.js', { core: true, areas: ['views'] }],                   // the render loop
   ['src/app/09-pane-titles.js', ui('desktop', 'phone')],                                   // pane titles, option strips
-  ['src/app/10-tools-menus.js', ui('constructions', 'desktop', 'phone')],                  // the tools and menus
+  ['src/app/10-tools-menus.js', chipLines(ui('constructions', 'desktop', 'phone'))],      // the tools and menus (and the chip's lines)
   ['src/app/11-pipeline.js', ui('views', 'desktop', 'phone')],                             // the function chain's edits, Repeat and range
   ['src/app/12-command-palette.js', ui('desktop', 'i18n')],                                // the command palette
   ['src/app/13-export-captions.js', ui('export', 'i18n')],                                 // guarantees, export, captions
@@ -111,13 +117,15 @@ const MAP = [
   ['tools/bundle.mjs', full('the bundle of the app\'s modules (esbuild)')],
   ['vendor/**', full('the vendored typesetter and faces, in every page')],
   ['tools/vendor.py', T0],                                                     // writes vendor/ (by hand); t_vendor checks it
-  ['src/phone.*', ui('phone', 'layout')],                                     // the phone layout, its script and CSS
+  ['src/phone.*', chipLines(ui('phone', 'layout'))],                          // the phone layout, its script and CSS (and the chip's lines)
   ['src/tour.js', ui('tour')],                                                // the guided tour (a stand-in for node: src/tour/'s parts)
   ['src/tour/**', ui('tour')],                                                // tour.js in parts (#1552), the same
   ['src/figure/**', ui('export')],                                           // exported figures, and the images shard
   ['src/{sound,seasong}.js', ui('sound')],                                    // the sound, the sea song
   ['src/sound/**', ui('sound')],                                              // sound.js in parts
   ['src/{construct,constr,constrpoc,constrortho}.js', ui('constructions')],   // perp, constructions, the ux165 rail
+  ['src/construct/04-chip-overlay.js', ui('constructions', 'chip')],                    // the draft chip: its suites' shards too
+  ['src/construct/{05-rows-inspector,06-export-keys}.js', chipLines(ui('constructions'))],   // (and the chip's lines: its CSS)
   ['src/construct/**', ui('constructions')],                                  // construct.js in parts (#20), the same
   ['src/i18n*.js', ui('i18n', 'layout-i18n')],                               // the languages and their tables
   ['src/{inspector,planemenu,params}.js', ui('views')],                       // views and formulas
@@ -130,7 +138,7 @@ const MAP = [
   ['src/examples.js', ui('desktop', 'phone', 'tour')],                        // the examples and the guide (from part 15)
   // the page's markup and its CSS: both layouts; the export dialog's rules (.xf-…, .modal.xf, #xf…) its shards too
   ['src/page.html', Object.assign(ui('desktop', 'phone', 'layout'), { lines: [[EXPORT_DIALOG, 'export']] })],
-  ['src/desk.css', ui('desktop', 'phone', 'layout')],                         // the desktop styles, and the Inspector's in the phone's sheet (#385)
+  ['src/desk.css', chipLines(ui('desktop', 'phone', 'layout'))],             // the desktop styles, and the Inspector's in the phone's sheet (#385); the chip's lines
   // the maths and the renderer: T2, and the shards that draw or compute exactly
   ['src/{cx,symbolic,parse,funcs,natpaths,sheets,formulasteps,derivs,invops,invpatterns,inverse,critical,pieces,recognize,calc,regionlines,region,curves,sphere,glslroots,glsl}.js', { core: true }],
   ['src/{palette,homrange}.ts', { core: true }],
@@ -229,6 +237,7 @@ function testFiles() { return fs.readdirSync(path.join(ROOT, 'test')).filter((f)
 function shardsOfSuite(file) {
   return SHARDS.filter((s) => { try { return suitesOf(s.id).some((e) => fileOf(e) === file); } catch (e) { return false; } }).map((s) => s.id);
 }
+AREAS.chip = [...new Set(testFiles().filter((t) => /_cmd\.js$/.test(t) && !EXCLUDED[t] && CHIP.test(fs.readFileSync(path.join(ROOT, 'test', t), 'utf8'))).flatMap(shardsOfSuite))];
 // the GLSL pages whose inputs include f (test/fixtures: the directory)
 function glslPagesOf(f) {
   return GLSL.PAGES.filter((p) => GLSL.inputsOf(p).some((i) => i === f || f.startsWith(i + '/'))).map((p) => p.id);
