@@ -10,9 +10,9 @@
   // half-width, 1: the outer far ring of a periodic carry, svLandFarDup) the cells between its gap column uGap (dupGap)
   // and the next, which span its copies' strip (CARRY_ZIN). t0, t1, t2: its corners' texels. carryWorld: a place on the
   // plane and a height, in the block's world units, as the draw places them. uColOn 1 keeps only the cells of columns
-  // uCol0 to uCol1 (a seam's far patch about the cut's ray, seamCols; uCol0 > uCol1 wraps round through column 0), and a
-  // triangle wholly past one of the block's sides (its half extent uAspect) is left out: LAND_FS would discard every
-  // fragment of it
+  // uCol0 to uCol1 (a seam's far patch about the cut's ray, seamCols; uCol0 > uCol1 wraps round through column 0).
+  // pastBlock: a triangle wholly past one of the block's sides (its half extent uAspect), every fragment of which LAND_FS
+  // would discard: the draw leaves it out (LAND_CARRY_VS), the refinement keeps it, as its normals and levels read it
   function carryKeep() {
     return glsl`
 uniform highp sampler2D uT1; uniform highp sampler2D uT2;
@@ -37,11 +37,13 @@ bool keptTri(ivec2 c, int hf, out vec4 t0, out vec4 t1, out vec4 t2) {
   if (max(max(t0.z, t1.z), t2.z) - min(min(t0.z, t1.z), t2.z) > uStep) return false;
   if (uPolar.w <= 0.0 && uDiscN > 0 && inDisc(carryZ(vec2(V0)), carryZ(vec2(V1)), carryZ(vec2(V2)))) return false;
   if (uPolar.w > 0.0 && uDup.w > 0.0 && c.x == uGap) return false;
-  vec2 p0 = ((t0.xy - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect, p1 = ((t1.xy - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect;
-  vec2 p2 = ((t2.xy - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect, lo = min(min(p0, p1), p2), hi = max(max(p0, p1), p2);
-  if (any(greaterThan(lo, uAspect)) || any(lessThan(hi, -uAspect))) return false;
   int j0 = jumpsAt(V0), jE = hf == 0 ? (j0 & 5) | (jumpsAt(V1) & 2) : (j0 & 6) | (jumpsAt(V2) & 1);
   return jE == 0;
+}
+bool pastBlock(vec4 t0, vec4 t1, vec4 t2) {
+  vec2 p0 = ((t0.xy - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect, p1 = ((t1.xy - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect;
+  vec2 p2 = ((t2.xy - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect, lo = min(min(p0, p1), p2), hi = max(max(p0, p1), p2);
+  return any(greaterThan(lo, uAspect)) || any(lessThan(hi, -uAspect));
 }
 vec3 carryWorld(vec2 q, float h) { return vec3(((q - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect, h); }`;
   }
