@@ -155,12 +155,26 @@ void carryRefine() {
   // leaves a cell with levels, and uRef 1 draws one instance per triangle of the sub-cells of one group's cells (levels
   // uL, list entries from uRefE, vertex records from texel uRefT of uRf), 3 vertices each, a sub-triangle with a corner
   // not finite, an edge over uLim or a height step over uStep left out as a base one is; its occlusion the base
-  // corners', bilinear across the cell, so two cells agree along their side
+  // corners', bilinear across the cell, so two cells agree along their side. uRfPin 1 (a frame that draws the other
+  // sheets' copies, which are not refined): a sub-vertex on a side of its cell whose neighbour across leaves out the
+  // triangle on that side (keptTri) takes its place and height on that side's base chord (pinned), where a copy's edge
+  // meets it along the cut's image, so the two meet on one line
   function carryRefinedVS() {
     return glsl`
 uniform int uRef; uniform int uRefOn; uniform highp sampler2D uRf; uniform ivec2 uL; uniform int uRefE; uniform int uRefT;
 vec4 rfAt(int t) { return texelFetch(uRf, ivec2(t & 2047, t >> 11), 0); }
 float aoAt(ivec2 v) { float w = texelFetch(uT2, v, 0).w; return w - 2.0 * floor(0.5 * w); }
+uniform int uRfPin;
+vec3 chordAt(ivec2 a, ivec2 b, float t) { return mix(texelFetch(uT1, a, 0).xyz, texelFetch(uT1, b, 0).xyz, t); }
+vec3 pinned(ivec2 c, vec2 f, vec3 p) {
+  int M = uN - 1;
+  vec4 a, b, d;
+  if (f.x == 0.0 && c.x > 0 && !keptTri(c - ivec2(1, 0), 0, a, b, d)) return chordAt(c, c + ivec2(0, 1), f.y);
+  if (f.x == 1.0 && c.x + 1 < M && !keptTri(c + ivec2(1, 0), 1, a, b, d)) return chordAt(c + ivec2(1, 0), c + ivec2(1, 1), f.y);
+  if (f.y == 0.0 && c.y > 0 && !keptTri(c - ivec2(0, 1), 1, a, b, d)) return chordAt(c, c + ivec2(1, 0), f.x);
+  if (f.y == 1.0 && c.y + 1 < M && !keptTri(c + ivec2(0, 1), 0, a, b, d)) return chordAt(c + ivec2(0, 1), c + ivec2(1, 1), f.x);
+  return p;
+}
 void refined() {
   ivec2 n = ivec2(1 << uL.x, 1 << uL.y);
   int per = 2 * n.x * n.y;
@@ -178,6 +192,7 @@ void refined() {
   vec4 tv = k == 0 ? ta : (k == 1 ? tb : tc), t2 = rfAt(iv + 1);
   vec2 G = vec2(tv.w - 1.0, t2.w) / 16.0;
   ivec2 c = lstCell(uRefE + e);
+  if (uRfPin == 1) tv.xyz = pinned(c, G - vec2(c), tv.xyz);
   vZ = carryZ(G);
   vPos = carryWorld(tv.xy, tv.z);
   vNor = t2.xyz;
