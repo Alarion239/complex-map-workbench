@@ -23,8 +23,10 @@
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const OUT = process.env.CMW_NEWT_AB_OUT || '';
-// (CMW_NEWT_AB_ONLY: a regex of the 'scene@x' records to take)
+// (CMW_NEWT_AB_ONLY: a regex of the 'scene@x' records to take, the caller's narrowing; CMW_NEWT_AB_PART: the same, set by the run
+// of ci/browser_suites.js, so that the caller's applies on top of it: a place is taken when it matches both)
 const ONLY = process.env.CMW_NEWT_AB_ONLY ? new RegExp(process.env.CMW_NEWT_AB_ONLY) : null;
+const PART = process.env.CMW_NEWT_AB_PART ? new RegExp(process.env.CMW_NEWT_AB_PART) : null;
 // (CMW_NEWT_AB_RAW: a folder to write each float target's raw float32 data to, '<scene>@<x> <target>.f32')
 const RAW = process.env.CMW_NEWT_AB_RAW || '';
 // (the places of a thread: x is the plane index plus the glide's u)
@@ -138,7 +140,7 @@ const records = {};
 for (const sc of SCENES) {
   for (const x of sc.xs) {
     const key = `${sc.name}@${x}`;
-    if (ONLY && !ONLY.test(key)) continue;
+    if ((ONLY && !ONLY.test(key)) || (PART && !PART.test(key))) continue;
     let a = await record(sc, x), b = await record(sc, x);
     let loads = LOADS_PER_SCENE;
     // (a load that disagrees with both of two others is the odd one out: the frame count of a software renderer's run varies)
@@ -164,6 +166,10 @@ for (const sc of SCENES) {
     info[key] = targets.map((k) => k + (a[k].blank ? ' (blank)' : '')).join(' ');
   }
 }
-// (a run takes the places CMW_NEWT_AB_ONLY names, and ci/browser_suites.js has two of them: the records of both end in the one file)
+// (a run takes the places its narrowings name, and ci/browser_suites.js has two of them: the records of both end in the one file. A
+// narrowing that names none of the suite's places has run nothing, which is a failure, not a pass; the caller's together with a run's
+// may take none, as when it asks for a scene the other run has)
+const PLACES = SCENES.flatMap((sc) => sc.xs.map((x) => `${sc.name}@${x}`));
+for (const [name, re] of [['CMW_NEWT_AB_ONLY', ONLY], ['CMW_NEWT_AB_PART', PART]]) if (re) ok(`${name} ${re} matches a place of the suite`, PLACES.some((k) => re.test(k)), PLACES);
 if (OUT) fs.writeFileSync(OUT, JSON.stringify(Object.assign(fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : {}, records), null, 1));
 return { pass: fails.length === 0, fails: fails.slice(0, 10), info };
