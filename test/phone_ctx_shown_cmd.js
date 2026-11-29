@@ -1,10 +1,11 @@
-// Phone landscape, a side sheet over the context bar: the plane's controls measure only a bar that shows. The steps view on example 1,
-// the colour key unfolded, the Hyperbolic tool picked so the tall construction bar opens. With the Display sheet open the bar is out of
-// sight under it (.under): the unfolded colour key (clearContextBar: its --lg-drop, max-height and compact drawing) stands as it does
-// with the sheet open and no bar at all (the tool put away), not moved or cut for a bar nobody sees. With the sheet closed and the bar
-// shown (control), the key is moved or cut for it, so the scene is one the bar matters in. At 568 × 320 and 600 × 320, in en, ru and it,
-// light; dark at 568 × 320 in en. In the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints
-// { pass, fails, info }.
+// Phone landscape, a side sheet over the context bar: the plane's controls measure only a bar that shows. The steps view on example 1, the
+// colour key unfolded, the Hyperbolic tool picked so the tall construction bar opens. With the Display sheet open the bar is out of sight
+// under it (.under): the unfolded colour key (clearContextBar: its --lg-drop, max-height and compact drawing) stands as it does with the
+// sheet open and no bar at all (the tool put away), not moved or cut for a bar nobody sees. With the sheet closed and the bar shown
+// (control), the key is moved or cut for it, so the scene is one the bar matters in. At 568 × 320 and 600 × 320, in en, ru and it, light;
+// dark at 568 × 320 in en. At 568 × 320 the window then widens to 1280 × 800 with the tall bar open: the phone's bar, out of the layout
+// there, neither moves nor cuts the desktop key. In the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit
+// README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -57,5 +58,17 @@ for (const dark of [false, true]) for (const lang of ['en', 'ru', 'it']) for (co
   ok(`${tag}: with the bar shown, the key is moved or cut for it (control)`, !!a.drop || !!a.maxH || !!a.ovY, a);
   ok(`${tag}: with the Display sheet open, the bar is out of sight under it (control)`, !!s.bar && s.bar.in && s.bar.under && s.split, s.bar);
   ok(`${tag}: under the sheet, the key stands as with no bar: not moved or cut for a bar out of sight`, same(s, n), { underSheet: s, noBar: n });
+  if (w !== 568) continue;
+  // (the window widened to a desktop's with the tall bar open: the phone's bar, out of the layout there, cuts nothing of the key)
+  await sheet(false);
+  await ev(`document.querySelector('#constructTools .tool[data-tool="hyper"]').click(); 1`);
+  await settled({ only: true, max: 20000, until: `document.documentElement.classList.contains('ph-ctx-tall') && !!document.querySelector('.ph-ctx.in.tall')` });
+  await settled({ only: true, max: 10000, until: BAR_STILL });
+  await view(1280, 800, dark, false);
+  await settled({ only: true, max: 20000, until: `!document.documentElement.classList.contains('ph')` });
+  await frames(); await frames();
+  const d = info[tag + ' widened to 1280×800'] = await read();
+  ok(`${tag}: widened to 1280 × 800, the colour key is still unfolded (control)`, d.open, d);
+  ok(`${tag}: widened to 1280 × 800 with the bar open, the key is neither moved nor cut for the phone's bar`, d.h > 20 && !d.drop && !d.maxH && !d.ovY, d);
 }
 return { pass: fails.length === 0, fails: fails.slice(0, 60), info };
