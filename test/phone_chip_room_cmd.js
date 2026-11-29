@@ -83,6 +83,19 @@ for (const dark of [false, true]) for (const lang of ['en', 'ru', 'it']) for (co
     ok(`${tag}: the chip's words show, as before (control)`, s.wordsShown && s.chip.w >= 120, { chip: s.chip });
     ok(`${tag}: the "?" is the small one, as before (control)`, !!s.q && s.q.w < TARGET - 4, s.q);
   }
+  if (compact && lang === 'en' && !dark) {
+    // (the chip that was left for a layout that has no compact form, and comes back to the same room, is measured afresh and is compact again: the room it measured before is not kept)
+    // (the steps view's class off for one sync, as a layout without the compact form, then on: the plane's width, keys, colour key, language and tool are the same)
+    const back = await ev(`(() => {
+      const rc = document.documentElement.classList, chip = () => document.querySelector('#plotL > .draft-chip.cm-on');
+      rc.remove('sv'); Construct.syncChip();
+      const off = chip().classList.contains('cm-tiny');
+      rc.add('sv'); Construct.syncChip();
+      return { off, on: chip().classList.contains('cm-tiny') };
+    })()`);
+    ok(`${tag}: in a layout without the compact form the chip is whole`, back.off === false, back);
+    ok(`${tag}: back in the steps view, at the same room, the chip is compact again`, back.on === true, back);
+  }
   await ev(`Phone.close(); 1`);
   await settled({ max: 20000, until: `!document.documentElement.classList.contains('ph-split')` });
   await frames(); await frames();
