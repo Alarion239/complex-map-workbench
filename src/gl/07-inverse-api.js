@@ -1737,8 +1737,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     lineStandIns: () => cpuLines.slice(),
     // (tests) the map-spec helpers: the cache key, the identity test and an earlier chain version's stand-in
     _map: { mapKeyOf: (m) => mapKeyOf(m), isIdent: (m) => isIdent(m), mapFor: (m, sigs) => mapFor(m, { sigs }) },
-    // (walls tests) the landscape's grid and refinement read back; the far ring's uGap per draw (gapWatch)
-    landMesh: lwMesh, landRefine: lwRefine, landHeld: lwHeld, _gapWatch: gapWatch,
+    // (walls tests) the landscape's grid and refinement read back; the far ring's uGap per draw (gapWatch); the carried
+    // normals pass's jump bits (landCarryBits, landNrmBits)
+    landMesh: lwMesh, landRefine: lwRefine, landHeld: lwHeld, _gapWatch: gapWatch, landCarryBits: lwCarryBits, landNrmBits: lwNrmBits,
     // (test/steps_land_rf_edge_cmd.js) the carried grids' refined normals along their first and last columns
     landRfEdge: carryRfEdge,
     // (the programs compiled so far, name|chain|mode and state)

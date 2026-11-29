@@ -435,23 +435,34 @@
     const fin = (i, j) => i >= 0 && j >= 0 && i < n && j < n && Number.isFinite(P[2 * (j * n + i)]);
     return (i, j, di, dj) => (fin(i, j) && fin(i + di, j + dj) ? Math.hypot(P[2 * ((j + dj) * n + i + di)] - P[2 * (j * n + i)], P[2 * ((j + dj) * n + i + di) + 1] - P[2 * (j * n + i) + 1]) : -1);
   };
+  // the neighbours' step the jump rule of a carried grid compares the edge from (i, j) to (i + di, j + dj) with
+  // (LAND_CARRY_NRM_VS's jumpOf), over the steps step: the larger of the edges before and after it along the same line, of
+  // those on its own side of the copies' gap after column gap (-1: none), or of those across it when it has none there
+  const landNeighbourStep = (step, gap) => (i, j, di, dj) => {
+    const across = (a, b) => gap >= 0 && (a > gap) !== (b > gap), sp = step(i - di, j - dj, di, dj), sq = step(i + di, j + dj, di, dj);
+    const gp = across(i - di, i), gq = across(i + di, i + 2 * di), own = Math.max(gp ? -1 : sp, gq ? -1 : sq);
+    return own >= 0 ? own : Math.max(gp ? sp : -1, gq ? sq : -1);
+  };
   // cut 2's jump rule (LAND_CARRY_NRM_VS's jumpOf) over the steps step(i, j, di, dj) (-1: none): the edge from (i, j) to
-  // (i + di, j + dj) crosses a jump when its step is over w and over J times the larger of the steps of the edges before
-  // it and after it along the same line (of those that are finite; none: no jump)
-  const landJumpOf = (step, J, w) => (i, j, di, dj) => {
-    const s = step(i, j, di, dj), m = Math.max(step(i - di, j - dj, di, dj), step(i + di, j + dj, di, dj));
-    return m >= 0 && s > w && s > J * m;
+  // (i + di, j + dj) crosses a jump when its step is over w and over J times its neighbours' (landNeighbourStep, with the
+  // copies' gap after column gap, -1: none; -1: no jump)
+  const landJumpOf = (step, J, w, gap = -1) => {
+    const mOf = landNeighbourStep(step, gap);
+    return (i, j, di, dj) => { const s = step(i, j, di, dj), m = mOf(i, j, di, dj); return m >= 0 && s > w && s > J * m; };
   };
   // The jump bits of an n x n carried grid's vertices with images P (x at 2v, y at 2v + 1; NaN where not finite), as
-  // LAND_CARRY_NRM_VS sets them (landJumpOf): bit 1 for the edge v -> v + (1, 0), 2 for v -> v + (0, 1), 4 for
-  // v -> v + (1, 1); all 0 with J 0
-  const landJumpBits = (n, P, J, w) => {
+  // LAND_CARRY_NRM_VS sets them (landJumpOf, with the copies' gap after column gap, -1: none): bit 1 for the edge
+  // v -> v + (1, 0), 2 for v -> v + (0, 1), 4 for v -> v + (1, 1); all 0 with J 0
+  const landJumpBits = (n, P, J, w, gap = -1) => {
     const B = new Uint8Array(n * n);
     if (!(J > 0)) return B;
-    const jump = landJumpOf(landStep(n, P), J, w);
+    const jump = landJumpOf(landStep(n, P), J, w, gap);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) B[j * n + i] = (jump(i, j, 1, 0) ? 1 : 0) | (jump(i, j, 0, 1) ? 2 : 0) | (jump(i, j, 1, 1) ? 4 : 0);
     return B;
   };
+  // the jump bits landJumpBits gives the n x n grid with images P ([x, y] per vertex, row by row; null where not finite), J,
+  // w and the copies' gap after column gap (-1: none), as an array: the rule on a grid built for a test
+  window.__cmwLandJumpBits = (n, P, J, w, gap = -1) => Array.from(landJumpBits(n, Float64Array.from(P.flatMap((q) => q || [NaN, NaN])), J, w, gap));
   // The triangles the last carried frame's draw keeps (LAND_CARRY_VS), on the CPU, grid by grid: the box ('box', cells x
   // cells vertices over src, less the triangles whose corners all lie in one seamed patch's disc, which that patch draws),
   // then as patches says (true: all; 'poles': no far ring; false: none) the pole patches ('pole' k) and the far rings
@@ -474,7 +485,7 @@
         if (CX.isFin(w)) { P[2 * v] = w.re; P[2 * v + 1] = w.im; } else P[2 * v] = P[2 * v + 1] = NaN;
         if (Hv) Hv[v] = hgt(zc);
       }
-      const g = { name, n, place, Z, P, Hv }, B = landJumpBits(n, P, c.jump ? c.jump.J : 0, c.jump ? c.jump.w : Infinity), out = [];
+      const gap = landGapCol(ring, n), g = { name, n, place, Z, P, Hv, gap }, B = landJumpBits(n, P, c.jump ? c.jump.J : 0, c.jump ? c.jump.w : Infinity, gap), out = [];
       const keep = (a, d, e, jumps) => {
         if (jumps) return;
         const o = [2 * a, 2 * d, 2 * e];
@@ -488,7 +499,6 @@
         }
         visit(g, a, d, e);
       };
-      const gap = landGapCol(ring, n);
       for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
         if (i === gap) continue;
         const v = j * n + i;
@@ -881,19 +891,22 @@
       return d(at(x0, y0, x1, y1, lo), at(x0, y0, x1, y1, hi)) > w;
     };
     const memo = new Map();
-    landKeptTris(c, F, ({ name, n, Z, P }, ...vs) => {
+    landKeptTris(c, F, ({ name, n, Z, P: P64, gap }, ...vs) => {
       if (g && !g.includes(name)) return;
       let r = out[name];
       if (!r) {
         r = out[name] = { edges: 0, jumps: 0, flagged: 0, missed: 0, extra: 0, maxCont: 0, minJump: Infinity, across: 0 };
-        const B = landJumpBits(n, P, c.jump.J, w), J = new Set();
-        const step = landStep(n, P);
+        // (the rule reads the grid's images as the draw's texture holds them: one out of float32's range is not finite)
+        const P = Float64Array.from(P64), f32 = (x) => Number.isFinite(Math.fround(x));
+        for (let v = 0; v < n * n; v++) if (!f32(P[2 * v]) || !f32(P[2 * v + 1])) P[2 * v] = P[2 * v + 1] = NaN;
+        const B = landJumpBits(n, P, c.jump.J, w, gap), J = new Set();
+        const step = landStep(n, P), mOf = landNeighbourStep(step, gap);
         for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) for (const [di, dj, bit] of [[1, 0, 1], [0, 1, 2], [1, 1, 4]]) {
           const s = step(i, j, di, dj);
           if (!(s > w)) continue;
           const a0 = j * n + i, b0 = (j + dj) * n + i + di;
           if (name === 'box' && discs.some(([x, y, rr]) => [a0, b0].every((v) => Math.hypot(Z[2 * v] - x, Z[2 * v + 1] - y) < rr))) continue;
-          const m = Math.max(step(i - di, j - dj, di, dj), step(i + di, j + dj, di, dj)), ratio = m > 0 ? s / m : Infinity;
+          const m = mOf(i, j, di, dj), ratio = m > 0 ? s / m : Infinity;
           const a = j * n + i, b = (j + dj) * n + i + di, jmp = ratio > RATIO_SURE ? jumpy(Z, a, b) : false, fl = !!(B[a] & bit);
           r.edges++;
           if (jmp) { r.jumps++; J.add(a * 8 + bit); if (Number.isFinite(ratio)) r.minJump = Math.min(r.minJump, ratio); if (!fl) r.missed++; } else { if (Number.isFinite(ratio)) r.maxCont = Math.max(r.maxCont, ratio); if (fl) r.extra++; }
@@ -942,6 +955,35 @@
     }
     return { edges, over, maxRatio: +maxRatio.toFixed(2), J, w };
   }
+  // The jump rule beside the copies' gap of the last carried frame's far rings, the normals pass's against landJumpBits's run on
+  // the very places that pass read (GLR.landCarryBits: float32, overflow and all), over the vertices of columns gap - 1 to
+  // gap + 1, whose edges out along x and the diagonal (bits 1 and 4) reach across the gap or take a neighbour there. A vertex
+  // whose bits differ only on an edge at a tie of the rule (its step within GAP_TIE of J times its neighbours' or of w) is a tie,
+  // not a difference. Per ring with a gap: {n, gap, gpu, cpu: the bits set among them, apart, ties, at: the first few
+  // differing [i, j, gpu, cpu]}; null with no carried frame
+  window.__cmwLandGapBits = () => {
+    const c = render3D.carried;
+    if (!c || !c.map || c.sheets || !c.jump) return null;
+    const gpu = GLR.landCarryBits(c.patches || 0, (c.far || []).length), out = {}, AT_MAX = 6, GAP_TIE = 1e-5, { J, w } = c.jump;
+    const tie = (x, y) => Math.abs(x - y) <= GAP_TIE * Math.max(Math.abs(x), Math.abs(y));
+    (c.far || []).forEach((p, k) => {
+      const G = gpu && gpu['far' + k], gap = G ? landGapCol(p.dup ? p : null, G.n) : -1;
+      if (!G || !(gap >= 0)) return;
+      const n = G.n, B = landJumpBits(n, G.P, J, w, gap), step = landStep(n, G.P), mOf = landNeighbourStep(step, gap);
+      const r = out['far' + k] = { n, gap, gpu: 0, cpu: 0, apart: 0, ties: 0, at: [] };
+      for (let j = 0; j < n; j++) for (let i = gap - 1; i <= gap + 1; i++) {
+        const v = j * n + i, a = G.bits[v] & 5, b = B[v] & 5;
+        if (a) r.gpu++;
+        if (b) r.cpu++;
+        if (a === b) continue;
+        const atTie = [[1, 1, 0], [4, 1, 1]].every(([bit, di, dj]) => !((a ^ b) & bit) || tie(step(i, j, di, dj), J * mOf(i, j, di, dj)) || tie(step(i, j, di, dj), w));
+        if (atTie) { r.ties++; continue; }
+        r.apart++;
+        if (r.at.length < AT_MAX) r.at.push([i, j, a, b]);
+      }
+    });
+    return out;
+  };
   // the value the last Landscape frame's height reads over the point (x, y) of its plane (the probe's: the image in the
   // colour plane of the point there, svLandPickF on a carried frame), [re, im], or null with no pick data or no surface there
   window.__cmwLandHeightAt = (x, y) => {

@@ -665,7 +665,8 @@ void main() {
   // (LAND_AO, as at rest, its points reached by edges within uLim and uStep: near, aoLink). Its jumps: the
   // grid edge a -> b, between the edges p -> a and b -> q along the same line, crosses a jump of the carry's map when its
   // place step on the plane (stepOf: -1 where a point is not finite or off the grid, Tin) is over uJumpW and over uJump
-  // times the larger of theirs (of those that are finite; none: no jump), uJump 0: none. tfOut: (the normal, the
+  // times the larger of theirs (of those that are finite; none: no jump; one across the copies' gap only when the edge has
+  // none on its own side, as its step may span the strip), uJump 0: none. tfOut: (the normal, the
   // occlusion (0 to 1) + 2 x the jump bits of the edges out of the point: 1 along +x, 2 along +y, 4 along the diagonal
   // +(1, 1)), which LAND_CARRY_VS reads both of
   const LAND_CARRY_NRM_VS = `
@@ -677,10 +678,11 @@ vec4 T(ivec2 p) { return texelFetch(uT1, clamp(p, ivec2(0), ivec2(uN - 1)), 0); 
 vec4 Tin(ivec2 p) { return all(greaterThanEqual(p, ivec2(0))) && all(lessThan(p, ivec2(uN))) ? texelFetch(uT1, p, 0) : vec4(0.0); }
 vec3 placeOf(vec4 t) { return vec3(((t.xy - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect, t.z); }
 float stepOf(vec4 a, vec4 b) { return a.w > 0.5 && b.w > 0.5 ? length(b.xy - a.xy) : -1.0; }
-bool jumpOf(vec4 p, vec4 a, vec4 b, vec4 q) {
-  if (uJump <= 0.0) return false;
-  float s = stepOf(a, b), m = max(stepOf(p, a), stepOf(b, q));
-  return m >= 0.0 && s > uJumpW && s > uJump * m;
+bool across(ivec2 u, ivec2 v) { return uGap >= 0 && ((u.x > uGap) != (v.x > uGap)); }
+bool jumpOf(ivec2 p, ivec2 a, ivec2 b, ivec2 q) {
+  float s = stepOf(Tin(a), Tin(b)), sp = stepOf(Tin(p), Tin(a)), sq = stepOf(Tin(b), Tin(q)), own = max(across(p, a) ? -1.0 : sp, across(b, q) ? -1.0 : sq);
+  float m = own >= 0.0 ? own : max(across(p, a) ? sp : -1.0, across(b, q) ? sq : -1.0);
+  return uJump > 0.0 && m >= 0.0 && s > uJumpW && s > uJump * m;
 }
 bool near(vec4 a, vec4 b) { return b.w > 0.5 && length(b.xy - a.xy) <= uLim && abs(b.z - a.z) <= uStep; }
 bool aoLink(ivec2 a, vec4 ta, ivec2 b, vec4 tb) { return near(ta, tb); }
@@ -693,9 +695,8 @@ void main() {
   if (c.w < 0.5) { tfOut = vec4(0.0, 0.0, 1.0, 1.0); return; }
   vec4 L = T(p - ivec2(1, 0)), R = T(p + ivec2(1, 0)), D = T(p - ivec2(0, 1)), U = T(p + ivec2(0, 1));
   ivec2 ex = ivec2(1, 0), ey = ivec2(0, 1), ed = ivec2(1, 1);
-  bool jX = jumpOf(Tin(p - ex), c, Tin(p + ex), Tin(p + 2 * ex)), jY = jumpOf(Tin(p - ey), c, Tin(p + ey), Tin(p + 2 * ey));
-  bool jD = jumpOf(Tin(p - ed), c, Tin(p + ed), Tin(p + 2 * ed));
-  bool jL = jumpOf(Tin(p - 2 * ex), Tin(p - ex), c, Tin(p + ex)), jDn = jumpOf(Tin(p - 2 * ey), Tin(p - ey), c, Tin(p + ey));
+  bool jX = jumpOf(p - ex, p, p + ex, p + 2 * ex), jY = jumpOf(p - ey, p, p + ey, p + 2 * ey), jD = jumpOf(p - ed, p, p + ed, p + 2 * ed);
+  bool jL = jumpOf(p - 2 * ex, p - ex, p, p + ex), jDn = jumpOf(p - 2 * ey, p - ey, p, p + ey);
   bool oL = p.x > 0 && p.x != uGap + 1 && !jL && near(c, L), oR = p.x < uN - 1 && p.x != uGap && !jX && near(c, R), oD = p.y > 0 && !jDn && near(c, D), oU = p.y < uN - 1 && !jY && near(c, U);
   vec3 P0 = placeOf(c);
   vec3 dx = (oR ? placeOf(R) : P0) - (oL ? placeOf(L) : P0), dy = (oU ? placeOf(U) : P0) - (oD ? placeOf(D) : P0);

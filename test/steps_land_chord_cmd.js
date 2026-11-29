@@ -53,6 +53,17 @@
 //     across its cut on the negative reals is a jump, and atan(10⁴ Re z) across 0, as steep but continuous, is not; a step
 //     of 5 across Re z + Im z = 0.5 (on two edges) explains the cell, and with a wall 0.8 atan(10⁴ (Re z − Im z − 0.3)) does
 //     not: under the step, it leaves edge (0, 0)–(1, 0) jumping, and its third edge steps by the wall alone.
+// (xv) B at u = .5 and .75, its outer far ring beside its copies' gap (columns gap - 1 to gap + 1): the normals pass and
+//     landJumpBits agree on the pass's own places (GLR.landCarryBits, float32): its jump bits along x and the diagonal are
+//     the CPU rule's run on them (ties of the rule within 1e-5 are counted, not compared). Both carry the same rule, so this
+//     row checks that they agree on a real frame; (xvi) and (xvi') check the rule itself. At u = .5 the rule misses at most
+//     JUMP_MISSED_MAX of the outer ring's jumps, none bridged by a kept triangle;
+// (xvi) landJumpBits on grids built for the test (__cmwLandJumpBits): 8 x 8, its copies' gap after column 3 (a step of 100
+//     there) and a real jump of 6 on the x-edges 2 -> 3 and 4 -> 5, one each side of it: both are flagged, and with no gap
+//     neither is (the gap edge's step hides them); 4 x 4, the gap after column 1 a step of 1 and a jump of 6 on the x-edge
+//     2 -> 3, whose only neighbour lies across the gap: flagged;
+// (xvi') the same grids through the normals pass itself (GLR.landNrmBits: LAND_CARRY_NRM_VS on a places texture built for the
+//     test, flat, with no tear and no height step): its jump bits are landJumpBits's, edge for edge.
 // The controls (iii) and (iv') read the base grids' chords: their frames are drawn with the carried refinement off.
 // The rest is read, not checked (info): each frame's rows per grid ({tris, off, worst, at, atL, offL, place, height, inDisc, geo,
 // geoWorst, geoAt, stepped, geoCut}), its
@@ -74,6 +85,7 @@ const FINE = [512, 384], COARSE = [32, 32];   // the far rings' points a side fo
 const PX_TOL = 30, SAT = 24;           // (the pixel rows: a channel more than PX_TOL apart; a surface pixel's channels span more than SAT)
 const PX_FINE_MAX = 0.02;              // (xii)'s bound on the share of pixels apart from the fine-ring frame
 const LIM = 300000;
+const JUMP_MISSED_MAX = 55;            // B's outer far ring at u = .5: the jumps the rule misses (under J's margin) before the copies' gap counted
 
 const chord = (o = '') => evJson(`JSON.stringify(__cmwLandChordPx(${o}))`, LIM);
 // the carried refinement's record (__cmwLandRf: {passes, pending, trace, grids}), null without the hook; reset: a new trace
@@ -212,7 +224,9 @@ for (const u of [0.25, 0.5, 0.75]) {
   const tag = `B, held at u = ${u}`, c = await carried();
   ok(`${tag}: a carried frame from plane z, with two far rings`, c.s === 0 && Math.abs(c.u - u) < 0.004 && c.far.length === 2, c);
   const rows = await chord(), smooth = await chord(`{ tol: ${SMOOTH_TOL}, where: (x, y) => Math.hypot(x, y) >= 0.4 && Math.hypot(x, y) <= 1.5 }`);
-  info.B['u' + u] = { rows, smooth: smooth && smooth.box, px: await pixelRow(`B-u${u}`) };
+  // (the jump bits are read before the fine-ring frames of the pixel row redraw the far rings)
+  const gapBits = u >= 0.5 ? await evJson('JSON.stringify(__cmwLandGapBits())', LIM) : null;
+  info.B['u' + u] = { rows, smooth: smooth && smooth.box, gapBits, px: await pixelRow(`B-u${u}`) };
   {
     const rr = info.B['u' + u].refined = await rfRow(tag), rf = rr.rf;
     if (u === 0.5) {
@@ -229,8 +243,11 @@ for (const u of [0.25, 0.5, 0.75]) {
   }
   ok(`${tag} (i): on the box's smooth part, triangles and none off by more than ${SMOOTH_TOL} px`, !!smooth && smooth.box.tris > 500 && smooth.box.worst <= SMOOTH_TOL, smooth && smooth.box);
   ok(`${tag} (ii): the outer far ring keeps triangles, none off by more than ${TOL} px`, !!rows && !!rows.far1 && rows.far1.tris > 0 && rows.far1.off === 0, rows && rows.far1);
+  if (u >= 0.5) ok(`${tag} (xv): beside the outer far ring's copies' gap, the shader's jump bits are the CPU rule's on the places it read (a neighbour across the gap counts only for an edge with none on its own side)`, !!gapBits && !!gapBits.far1 && gapBits.far1.apart === 0, gapBits && gapBits.far1);
   if (u === 0.5) {
     info.B.jumps = await jumps();
+    const jf = info.B.jumps && info.B.jumps.far1;
+    ok(`${tag} (xv): the jump rule misses at most ${JUMP_MISSED_MAX} of the outer far ring's jumps, and no kept triangle bridges one`, !!jf && jf.missed <= JUMP_MISSED_MAX && jf.across === 0 && rows.far1.off === 0, { jumps: jf, off: rows.far1.off });
     await redraw({ noJump: true });
     const nj = await chord();
     ok(`${tag} (v): the jump rule leaves out no triangle of the default page's glide (the same kept triangles without it)`, JSON.stringify(counts(nj)) === JSON.stringify(counts(rows)), { rule: counts(rows), noJump: counts(nj) });
@@ -278,4 +295,22 @@ const cuts = {
   stepWall: await cutCell('(i, j) => [i, j]', '(z) => (z.re + z.im > 0.5 ? 5 : 0) + 0.8 * Math.atan(1e4 * (z.re - z.im - 0.3))'),
 };
 ok('(xiv): geoCut\'s test finds a cut (arg z, a step on two edges), and not a steep wall, alone or beside a cut', cuts.arg === true && cuts.wall === false && cuts.step === true && cuts.stepWall === false, cuts);
+// ---- (xvi): the jump rule beside a copies' gap, on grids built for the test
+const GAP_J = 3, GAP_W = 0.5;
+const gapGrid = await ev(`(() => {
+  const grid = (n, xOf) => { const P = []; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) P.push([xOf(i), j]); return P; };
+  const col = (n, B) => Array.from({ length: n }, (_, i) => B.filter((b, v) => v % n === i && (b & 1)).length);
+  const wide = grid(8, (i) => i + (i > 3 ? 99 : 0) + (i > 4 ? 5 : 0) - (i < 3 ? 5 : 0)), small = grid(4, (i) => i + (i > 2 ? 5 : 0));
+  const run = (bits, n, P, gap) => { const B = bits(n, P, gap); return B ? { cols: col(n, B), B } : null; };
+  const cpu = (n, P, gap) => __cmwLandJumpBits(n, P, ${GAP_J}, ${GAP_W}, gap), gpu = (n, P, gap) => GLR.landNrmBits(P, n, gap, ${GAP_J}, ${GAP_W});
+  const out = {};
+  for (const [k, n, P, gap] of [['wide', 8, wide, 3], ['wideNoGap', 8, wide, -1], ['small', 4, small, 1]]) {
+    const c = run(cpu, n, P, gap), g = run(gpu, n, P, gap);
+    out[k] = c.cols; out[k + 'Gpu'] = g && g.cols; out[k + 'Same'] = !!g && g.B.every((b, v) => b === c.B[v]);
+  }
+  return out;
+})()`);
+info.gapGrid = gapGrid;
+ok('(xvi): beside a wide copies\' gap, the jump on each side is flagged in every row (with no gap, neither is); beside a small one, an edge whose only neighbour lies across it is flagged', !!gapGrid && gapGrid.wide[2] === 8 && gapGrid.wide[4] === 8 && gapGrid.wideNoGap[2] === 0 && gapGrid.wideNoGap[4] === 0 && gapGrid.small[2] === 4, gapGrid);
+ok('(xvi\'): the normals pass sets the same jump bits as landJumpBits on those grids, edge for edge', !!gapGrid && gapGrid.wideSame && gapGrid.wideNoGapSame && gapGrid.smallSame, gapGrid);
 return { pass: fails.length === 0, fails, info };
