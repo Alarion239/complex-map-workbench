@@ -117,7 +117,7 @@ await ev(`(() => { const c = __cmwCam('L'); __cmwCam('L', { dist: c.dist * ${ZOO
 const redraw = async (lw) => { await ev(`(${lw ? `GLR._lw = ${JSON.stringify(lw)}` : 'delete GLR._lw'}, __cmwLandSeams(true), 1)`); await settled({ max: SETTLE_MAX }); await ev(rAF2); };
 const refined = () => settled({ max: RF_MAX, until: '!!window.__cmwLandRf && !__cmwLandRf().pending && __cmwLandRf().passes > 0' });
 // (the pixels over WALL_APART apart between two kept frames)
-const walls = (a, b) => ev(`(() => { const A = window.__k[${JSON.stringify(a)}].data, B = window.__k[${JSON.stringify(b)}].data, sat = (P, i) => Math.max(P[i], P[i + 1], P[i + 2]) - Math.min(P[i], P[i + 1], P[i + 2]); let n = 0, bare = 0; for (let i = 0; i < A.length; i += 4) { if (Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2])) > ${WALL_APART}) n++; if (sat(A, i) <= 30 && sat(B, i) > 30) bare++; } return { n, bare }; })()`);
+const walls = (a, b) => ev(`(() => { const A = window.__k[${JSON.stringify(a)}].data, B = window.__k[${JSON.stringify(b)}].data; let n = 0; for (let i = 0; i < A.length; i += 4) if (Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2])) > ${WALL_APART}) n++; return n; })()`);
 info.refined = {};
 for (const v of [1, 0.85]) {
   const lay = await setOpacity(v);
@@ -130,7 +130,7 @@ for (const v of [1, 0.85]) {
 }
 const R1 = info.refined[1], R85 = info.refined[0.85];
 ok('a still principal carried frame is refined at 100 % and at 85 %', [R1, R85].every((r) => r.rf.passes > 0 && !r.rf.pending && r.rf.grids.includes('box') && !r.rf.sheets && Math.abs(r.rf.u - 0.5) < 1e-6), info.refined);
-ok(`at 85 % its 3 layers draw the refined walls as at 100 % (at least ${WALL_MIN} pixels over ${WALL_APART} apart from the frame unrefined, within a factor ${WALL_RATIO} of 100 %'s)`, R85.lay.layers === 3 && R1.walls.n >= WALL_MIN && R85.walls.n >= R1.walls.n / WALL_RATIO && R85.walls.n <= R1.walls.n * WALL_RATIO, info.refined);
+ok(`at 85 % its 3 layers draw the refined walls as at 100 % (at least ${WALL_MIN} pixels over ${WALL_APART} apart from the frame unrefined, within a factor ${WALL_RATIO} of 100 %'s)`, R85.lay.layers === 3 && R1.walls >= WALL_MIN && R85.walls >= R1.walls / WALL_RATIO && R85.walls <= R1.walls * WALL_RATIO, info.refined);
 
 const lg = (await logs()).filter((l) => /error|exception|GL_INVALID/i.test(l.t + ' ' + l.m) && !/Failed to load resource/.test(l.m)).slice(0, 5);
 ok('no errors in the console', lg.length === 0, lg);
