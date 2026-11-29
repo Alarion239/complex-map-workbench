@@ -38,7 +38,7 @@
 // (ix) a pause shorter than the still wait (CARRY_STILL_MS, 350 ms) is not refined: B's thread placed at six places
 //     PAUSE_MS apart and then left makes no levels pass at the first five, and does at the last;
 // (x) an orbit keeps the refinement: A parked on w₁ and refined, a left drag across the pane draws its refined grids in
-//     the middle of the drag;
+//     the middle of the drag, and once it is let go at rest it stands again within ORBIT_RF_MS;
 // (xi) a Landscape frame with no carried grids frees the carried refinement: A jumped from w₁ to plane z at once (go,
 //     now: a plane at rest) holds no bytes of it (__cmwLandRf().held, 0);
 // (xii) A parked on w₁: at most PX_FINE_MAX of its surface's pixels apart from the fine-ring frame. Its height, z's own Im
@@ -109,10 +109,14 @@ const rfOf = (reset = false) => evJson(`JSON.stringify(window.__cmwLandRf ? __cm
 const RF_WAIT = 60000;
 const RF_SHARE = 0.05;                 // (vi): the share of the unrefined frame's off triangles a refined frame may keep
 const ORBIT_PX = 48, ORBIT_STEPS = 8;  // (x): a left drag across the pane, in moves
+// (x): once the button is up, A's refinement stands within ORBIT_RF_MS: it makes no levels pass (the scale stays the fitted one) and is drawn again once
+// the camera has stood still carryStill's 350 ms. A drag let go while it still moves leaves the camera turning on its momentum (0.9 a frame until it is
+// under 1e-4, about 50 frames, camSpin); on a machine whose frames take 0.6 s (lavapipe) that is 30 s, so the drag is let go at rest
+const ORBIT_RF_MS = 10000;
 const frames = () => ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
 const mouse = (type, x, y, o = {}) => send('Input.dispatchMouseEvent', Object.assign({ type, x, y, button: 'none', pointerType: 'mouse' }, o));
 const PAUSE_MS = 250, PAUSES = [0.3, 0.32, 0.34, 0.36, 0.38, 0.4];   // (ix): a scrub's pauses, shorter than the still wait
-const refined = () => settled({ max: RF_WAIT, until: '!!window.__cmwLandRf && !__cmwLandRf().pending && __cmwLandRf().passes > 0' });
+const refined = (max = RF_WAIT) => settled({ max, until: '!!window.__cmwLandRf && !__cmwLandRf().pending && __cmwLandRf().passes > 0' });
 // the grids with triangles off by more than TOL px: {name: {off, offL, worst, at, atL}}; and the triangles off in all
 const offGrids = (rows) => Object.fromEntries(Object.entries(rows || {}).filter(([, r]) => r.off > 0).map(([k, r]) => [k, { off: r.off, offL: r.offL, worst: r.worst, at: r.at, atL: r.atL }]));
 const offAll = (rows) => Object.values(rows || {}).reduce((n, r) => n + r.off, 0);
@@ -207,10 +211,13 @@ ok(`A, parked on w₁ (xiii): its far rings keep triangles, and no cell is off b
   for (let i = 1; i <= ORBIT_STEPS; i++) await mouse('mouseMoved', cx + (ORBIT_PX * i) / ORBIT_STEPS, cy, { button: 'left', buttons: 1 });
   await frames();
   const mid = await rfOf();
+  // (the last move of the drag takes no step: the turn's momentum is zero, as when the pointer rests before it is let go)
+  await mouse('mouseMoved', cx + ORBIT_PX, cy, { button: 'left', buttons: 1 });
   await mouse('mouseReleased', cx + ORBIT_PX, cy, { button: 'left', buttons: 0, clickCount: 1 });
-  await refined();
+  const t0 = Date.now(), still = await refined(ORBIT_RF_MS), orbitMs = Date.now() - t0;
   const after = await rfOf();
-  info.A.orbit = { before: before && before.grids, mid: mid && mid.grids, after: after && { passes: after.passes, grids: after.grids } };
+  info.A.orbit = { before: before && before.grids, mid: mid && mid.grids, after: after && { passes: after.passes, grids: after.grids }, still, ms: orbitMs };
+  ok(`A, parked on w₁ (x): once the button is up the refinement stands within ${ORBIT_RF_MS / 1000} s (the camera has no momentum left)`, still.ok, { still, ms: orbitMs });
   ok('A, parked on w₁ (x): an orbit draws the refined grids in the middle of the drag', !!mid && Object.keys(mid.grids).length > 0 && Object.keys(mid.grids).length === Object.keys(before.grids).length, info.A.orbit);
   // (xi) at once to plane z: a Landscape with no carried grids
   const held0 = after ? after.held : null;
