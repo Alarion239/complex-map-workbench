@@ -1143,7 +1143,7 @@
             if (pass === 'colour') u1f(Pc, 'uFade', 0);
             info.copies++;
             if (!cp.seam) info.copyPatches = h.pp.length;
-            else info.seamFar[i] = { box: Object.assign({}, band || sb), n, jump: !band, far: h.far.map((p) => ({ polar: [...p.polar], N: p.N, cols: p.polar.cols })) };
+            else info.seamFar[i] = { box: Object.assign({}, band || sb), n, jump: !band, far: h.far.map((p) => ({ polar: [...p.polar], N: p.N, cols: p.polar.cols, walls: p.polar.walls || null })) };
           }
           gl.disable(gl.POLYGON_OFFSET_FILL);
         });
@@ -1205,8 +1205,8 @@
           gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, hd.lstTex);
           gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, hd.rfTex);
         }
-        // (carried: the stencil marks the pixels the box's cells and the pole patches drew, so a far patch draws only where
-        // they left a hole)
+        // (carried: the stencil marks the pixels the box's cells and the pole patches drew, so a far patch draws where they
+        // left a hole, and a ring alone again by depth over them, drawSheetFar)
         const patched = carried && sheetPatches.length > 0;
         if (patched) { gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT); gl.stencilFunc(gl.ALWAYS, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE); }
         const cells = () => gl.drawArraysInstanced(gl.TRIANGLES, 0, !hs || clip ? 9 : 3, (hs ? hs.K : 1) * 2 * (hd.N - 1) * (hd.N - 1));
@@ -1222,13 +1222,12 @@
             gl.drawArraysInstanced(gl.TRIANGLES, 0, clip ? 9 : 3, hs.K * 2 * (p.N - 1) * (p.N - 1));
           };
           for (const p of sheetPatches) if (!p.far) marked(Lp, () => drawPatch(p));
-          gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-          for (const p of sheetPatches) if (p.far) drawPatch(p);
+          drawSheetFar(Lp, st, box, sheetPatches, drawPatch, dbg);
           gl.disable(gl.POLYGON_OFFSET_FILL); gl.disable(gl.STENCIL_TEST);
           u1i(Lp, 'uPatch', 0); u1i(Lp, 'uN', hd.N); polarUniforms(Lp, null, false); u1i(Lp, 'uCPS', cpBox === CP_SHEETS ? 1 : 0);
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, hd.tex1);
           gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, landCP[0]);
-          info.patches = sheetPatches.filter((p) => !p.far).length; info.patchN = CARRY_POLE_N; info.far = sheetPatches.filter((p) => p.far).map((p) => [...p.polar, p.N]);
+          info.patches = sheetPatches.filter((p) => !p.far).length; info.patchN = CARRY_POLE_N; info.far = sheetPatches.filter((p) => p.far).map((p) => Object.assign([...p.polar, p.N], { alone: !!p.polar.alone }));
         }
         const cellPx = rf ? rf.pxW * 2 * Math.max(aspect[0], aspect[1]) / (hd.N - 1) : 0;
         if (LB) {

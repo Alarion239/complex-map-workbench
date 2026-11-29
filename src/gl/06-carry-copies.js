@@ -7,18 +7,28 @@
   // on the principal's) it is a layer of its own at every pixel rather than at some
   const COPY_OFF = [4, 32], COPY_PATCH = 0.5;
   // the columns of a far patch (polar [x, y, r0, r1] of N points a side, CARRY_Z: column i at the angle -2 pi i / (N - 1)
-  // about (x, y)) that the ray from 0 at angle deg (degrees) crosses in the ring r0 to r1, SEAM_COLS more on each side:
-  // [first, last] of its N - 1 cells' columns (first > last wraps round through 0); null when the ray misses the ring,
-  // all of it when the columns go round
+  // about (x, y), or at wallTheta's angle on a ring with walls, polar.walls) that the ray from 0 at angle deg (degrees)
+  // crosses in the ring r0 to r1, SEAM_COLS more on each side: [first, last] of its N - 1 cells' columns (first > last
+  // wraps round through 0); null when the ray misses the ring, all of it when the columns go round
   const SEAM_COLS = 2;
   function seamCols(polar, N, deg) {
     const [x, y, r0, r1] = polar, dx = Math.cos(deg * Math.PI / 180), dy = Math.sin(deg * Math.PI / 180);
     const b = dx * x + dy * y, disc = b * b - (x * x + y * y - r1 * r1);
     if (!(disc > 0)) return null;
-    const t0 = Math.max(0, b - Math.sqrt(disc)), t1 = b + Math.sqrt(disc), M = N - 1, at = [];
+    const t0 = Math.max(0, b - Math.sqrt(disc)), t1 = b + Math.sqrt(disc), M = N - 1, TAU = 2 * Math.PI, at = [];
+    const walled = polar.walls && wallLayoutOf(polar.walls, N) ? polar.walls : null;
+    // (the column position of the angle a, in cells from column 0: on a ring with walls, in the cell whose angles hold it)
+    const col = (a) => {
+      if (!walled) return ((((-a / TAU) % 1) + 1) % 1) * M;
+      for (let i = 0; i < M; i++) {
+        const hi = wallTheta(walled, i, N), lo = wallTheta(walled, i + 1, N), span = (((hi - lo) % TAU) + TAU) % TAU, off = (((a - lo) % TAU) + TAU) % TAU;
+        if (off <= span) return i + 1 - off / (span || 1);
+      }
+      return 0;
+    };
     for (let k = 0; k <= 64 && t1 > t0; k++) {
       const t = t0 + (t1 - t0) * k / 64, ex = t * dx - x, ey = t * dy - y;
-      if (Math.hypot(ex, ey) >= r0) at.push((((-Math.atan2(ey, ex) / (2 * Math.PI)) % 1) + 1) % 1);
+      if (Math.hypot(ex, ey) >= r0) at.push(col(Math.atan2(ey, ex)) / M);
     }
     if (!at.length) return null;
     const d = at.map((u) => ((u - at[0] + 1.5) % 1) - 0.5), lo = at[0] + Math.min(...d), hi = at[0] + Math.max(...d);
@@ -37,7 +47,7 @@
     const patch = (p, k) => { const m = Math.round(p.N * COPY_PATCH); return { polar: p.polar, N: m, o: carryHeights(st, m, mode, H, mu, aspect, p.polar, tex.pp[k] || (tex.pp[k] = {}), carryJump) }; };
     const seamFar = (p, k) => {
       const q = patch(p, CARRY_POLES + k), cols = cp.band == null ? [0, q.N - 2] : seamCols(p.polar, q.N, cp.band);
-      return cols ? Object.assign(q, { polar: Object.assign([...p.polar], { cols }) }) : null;
+      return cols ? Object.assign(q, { polar: Object.assign(p.polar.slice(), p.polar, { cols }) }) : null;
     };
     return {
       o: carryHeights(sc, n, mode, H, mu, aspect, null, tex.box, band ? CARRY_NO_JUMP : carryJump),
