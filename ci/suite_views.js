@@ -179,6 +179,7 @@ const VIEWS = {
   'steps_stack_chain_cmd.js': steps(),
   'steps_stack_pick_cmd.js': steps(),
   'steps_land_pick_cmd.js': steps(),
+  'camera_spin_cmd.js': steps({ pin: true }),
   'steps_stack_links_cmd.js': steps(),
   'steps_stack_surface_cmd.js': steps(),
   'steps_stack_phone_cmd.js': steps(),

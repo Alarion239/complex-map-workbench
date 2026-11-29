@@ -113,6 +113,19 @@
     camTweens.push({ c, from: { yaw: c.yaw, pitch: c.pitch, dist: c.dist, tx: c.tx, ty: c.ty }, to: Object.assign(to, { yaw: c.yaw + dy }), t0: performance.now(), ms: 400 });
     requestRender(side);
   }
+  // A camera let go while it turns keeps turning on its momentum: vyaw and vpitch are its turn in a step of 1/60 s, and each step
+  // takes 0.9 of the last one's, until both are under SPIN_END (camSpin). Time sets the steps, not the frames: a frame that covers k
+  // steps (its time over SPIN_STEP_MS, 1 at 60 fps) turns the camera by their sum, a geometric series, and shrinks the turn by
+  // 0.9^k. The spin takes about 0.85 s and ends in the same place at any frame rate; at k = 1 it is the one step, exactly
+  const SPIN_DECAY = 0.9, SPIN_STEP_MS = 1000 / 60, SPIN_END = 1e-4;
+  const SPIN_MOVE_MS = [4, 50];   // (the times a drag's move may take, to give its turn a speed: a move faster than a quarter of a frame, or slower than three, is read as one of these)
+  let spinT = null;   // (the time of the last frame that turned the camera on its momentum; null: it was not turning)
+  function spinStep(c, k) {
+    const f = Math.pow(SPIN_DECAY, k);
+    c.yaw += c.vyaw * ((1 - f) / (1 - SPIN_DECAY));
+    c.pitch = Math.max(pitchMin(c), Math.min(88 * DEG, c.pitch + c.vpitch * ((1 - f) / (1 - SPIN_DECAY))));
+    c.vyaw *= f; c.vpitch *= f;
+  }
   function frame(ts) {
     rafId = 0;
     let again = false;
@@ -132,17 +145,17 @@
       dirty[camSide(tw.c)] = true;
       again = true;
     }
-    // (the landscape and the z-globe orbit in X)
+    // (the landscape and the z-globe orbit in X: a frame turns the camera by the time it covers, spinStep)
     const cc = lLand() ? cam : lGlobe() ? leftCam() : null;
-    if (cc && !drag && (Math.abs(cc.vyaw) > 1e-4 || Math.abs(cc.vpitch) > 1e-4)) {
-      cc.yaw += cc.vyaw;
-      cc.pitch = Math.max(pitchMin(cc), Math.min(88 * DEG, cc.pitch + cc.vpitch));
-      cc.vyaw *= 0.9; cc.vpitch *= 0.9;
+    if (cc && !drag && (Math.abs(cc.vyaw) > SPIN_END || Math.abs(cc.vpitch) > SPIN_END)) {
+      // (the first frame of a spin is one step; the next ones cover the time since the frame before)
+      spinStep(cc, spinT == null ? 1 : Math.max(0, (ts - spinT) / SPIN_STEP_MS));
+      spinT = ts;
       // (the turn has died away: one rest frame once nothing else moves, camSpin)
-      if (!(Math.abs(cc.vyaw) > 1e-4 || Math.abs(cc.vpitch) > 1e-4)) { cc.vyaw = cc.vpitch = 0; setTimeout(() => { if (!interacting()) requestRender('L'); }, 170); }
+      if (!(Math.abs(cc.vyaw) > SPIN_END || Math.abs(cc.vpitch) > SPIN_END)) { cc.vyaw = cc.vpitch = 0; setTimeout(() => { if (!interacting()) requestRender('L'); }, 170); }
       dirty.L = true;
       again = true;
-    }
+    } else spinT = null;
     if (tweens.length) { stepTweens(ts); again = true; }
     if (svFrame(ts)) again = true;
     if (trans.glide && stepPeek(ts)) again = true;
