@@ -68,7 +68,8 @@
   }
 
   // ---------------- panes ----------------
-  // (paneR: Y's pane, which the page does not have; null, for sound's readers of it (soundhooks.js), each asked only for Y)
+  // (paneR: Y's pane, which the page does not have; null, for its readers still to go, each asked only for Y: sound's
+  // (soundhooks.js) and the phone adapter's getView (19-phone.js), which reads Y's view V.right with it)
   let paneL;
   const paneR = null;
   let cutHandlesL = [];

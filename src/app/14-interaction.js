@@ -1059,7 +1059,7 @@
     }
     if (!s || kindType(s) === 'point') return null;
     const ink = shapeInk(s), area = kindType(s) === 'area';
-    const t = Object.assign({}, s, { color: GLR.hexRGB(area ? ink.c0 : ink.edge), edge: GLR.hexRGB(ink.edge), alpha: area ? 0.35 : 1, width: 1.5 * (side === 'L' ? paneL : paneR).dpr });
+    const t = Object.assign({}, s, { color: GLR.hexRGB(area ? ink.c0 : ink.edge), edge: GLR.hexRGB(ink.edge), alpha: area ? 0.35 : 1, width: 1.5 * paneL.dpr });
     return { map: IDENT, targets: [t], halo: GLR.hexRGB(TH.halo) };
   }
   // (while a point of X is dragged, the readout reads the point, not the place it was pressed at; in
