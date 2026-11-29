@@ -181,7 +181,7 @@
       shownCtxBar: (tall) => Phone.shownCtxBar(tall),   // (the phone's context bar as it shows, phone.js)
       setView: () => { paneL.setView(leftView()); return paneL; },
       win: () => clipWin,
-      globeEdit, globePick: (side, x, y) => { const gc = globeCam(side); const g = gc ? pickGlobe(paneL, camOf(side), x, y) : null; return gc && g ? { gc, g, hit: (s, tol) => globeCurveHit(gc, s, x, y, tol) } : null; }, gScreen,
+      globeEdit, globePick: (side, x, y) => { const gc = globeCam(side); const g = gc ? pickGlobe(paneL, camOf(), x, y) : null; return gc && g ? { gc, g, hit: (s, tol) => globeCurveHit(gc, s, x, y, tol) } : null; }, gScreen,
       tool: () => tool, setTool, selected: () => selected, dragging: () => !!drag && /^(move|handle|zp)$/.test(drag.mode) && !!drag.moved,
       select: (id) => { selected = id; zpSel = null; buildShapeList(); requestRender('L', 'R', 'OL', 'OR', 'P'); },
       hoverShape: (id) => { hoverShape = id; requestRender('L', 'R'); },
