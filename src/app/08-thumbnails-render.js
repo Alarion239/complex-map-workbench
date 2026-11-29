@@ -118,7 +118,12 @@
   // steps (its time over SPIN_STEP_MS, 1 at 60 fps) turns the camera by their sum, a geometric series, and shrinks the turn by
   // 0.9^k. The spin takes about 0.85 s and ends in the same place at any frame rate; at k = 1 it is the one step, exactly
   const SPIN_DECAY = 0.9, SPIN_STEP_MS = 1000 / 60, SPIN_END = 1e-4;
-  const SPIN_MOVE_MS = [4, 50];   // (the times a drag's move may take, to give its turn a speed: a move faster than a quarter of a frame, or slower than three, is read as one of these)
+  // A drag's release speed is the last move's turn scaled from the time the move took to a step: a finger of one speed lets go with the same spin
+  // whether the pointer reports 30, 60 or 120 moves a second. The time is clamped to SPIN_MOVE_MS: a move under 4 ms (coalesced events, not a
+  // finger's pace) is read as 4, and one over 250 ms (a frame of a weak phone, or a pause) as 250, so that a move after a long gap gives its
+  // small speed and not a larger one; no time of its own (none since the last move, or none before) is one step
+  const SPIN_MOVE_MS = [4, 250];
+  const spinMoveScale = (dt) => (dt > 0 ? SPIN_STEP_MS / Math.max(SPIN_MOVE_MS[0], Math.min(SPIN_MOVE_MS[1], dt)) : 1);
   let spinT = null;   // (the time of the last frame that turned the camera on its momentum; null: it was not turning)
   function spinStep(c, k) {
     const f = Math.pow(SPIN_DECAY, k);
