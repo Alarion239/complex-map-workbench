@@ -86,6 +86,7 @@ const REST_SHADE = 8;                 // at rest: the median darkening beside th
 const SCALE = 900;                    // px per unit: a window of about ±0.5, inside the disc its square root covers
 const WIDE = 60;                      // px per unit: the page's default window
 const WIDE_BARE = 400;                // the pixels its arrival may leave bare where plane b parked has surface
+const WIDE_DASHES = 99999;            // of those, the holes in dashes along the cut, at most
 const SPECKLE = 40, SPECKLE_TOL = 24; // log |F| heights: the isolated pixels the frame and the control may differ in, and by how much
 const OPACITY = 0.6;                  // the Landscape's Opacity the layer rows repeat at
 const PEELED_MAX = 30000;             // at that opacity, with the copy in the principal's place (u = NEAR and 0.02): the pixels the frame and the control may differ in (peeled, about 15k to 20k; unpeeled, drawn into every layer, about 68k to 73k)
@@ -197,6 +198,13 @@ for (const [name, steps] of [['square root', [ROOT]], ['z³ − 3z then square r
   r.bare = await gap('wide', 'wpb');
   ok(`square root, s = ${WIDE}, u = ${1 - NEAR}: the frame is plane 1 parked (within ${END_FRAC}), the copy's far corners drawn`, !!r.arrival && r.arrival.frac <= END_FRAC, r);
   ok(`square root, s = ${WIDE}, u = ${1 - NEAR}: bare where plane 1 parked has surface at most ${WIDE_BARE} px (no slit along the cut past the box)`, r.bare.n <= WIDE_BARE, r);
+  // (the holes along the cut's image: bare where plane 1 parked has surface, with at most one of their eight neighbours so)
+  r.dashes = await ev(`(() => { const A = window.__heldPx.wide, B = window.__heldPx.wpb, W = document.getElementById('canvasL').width, H = A.length / 4 / W;
+    const sat = (P, i) => Math.max(P[i], P[i + 1], P[i + 2]) - Math.min(P[i], P[i + 1], P[i + 2]) > ${SAT};
+    const D = new Uint8Array(W * H); for (let k = 0; k < W * H; k++) D[k] = sat(B, 4 * k) && !sat(A, 4 * k) ? 1 : 0;
+    let n = 0; for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const k = y * W + x; if (D[k] && D[k - W - 1] + D[k - W] + D[k - W + 1] + D[k - 1] + D[k + 1] + D[k + W - 1] + D[k + W] + D[k + W + 1] <= 1) n++; }
+    return n; })()`);
+  ok(`square root, s = ${WIDE}, u = ${1 - NEAR}: where a copy meets the principal surface along the cut, no dashed holes: at most ${WIDE_DASHES} bare px with at most one bare neighbour`, r.dashes <= WIDE_DASHES, { dashes: r.dashes, bare: r.bare });
   await ev('__cmwSteps({ glideSheets: 0 }); 1');
 }
 // ---- At rest, plane z with the square root's colours (Im √z, torn along the cut): the shading beside the cut ----
