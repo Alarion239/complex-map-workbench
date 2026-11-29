@@ -24,7 +24,7 @@
 // - the same arrival at the page's default window (S.srcView.s = WIDE), square root alone: there the corners of plane
 //   b's window come from outside the carried box, on both sheets, so each copy draws the far patches the principal
 //   surface draws, on its combo. The frame is plane b parked within END_FRAC, and bare where plane b has surface at
-//   most WIDE_BARE pixels: every surface's far patches tear along the cut's image too, and the seams close that tear
+//   most WIDE_BARE pixels a device px a CSS px: every surface's far patches tear along the cut's image too, and the seams close that tear
 //   past the box as they do on it (a slit across the relief, widening outward, left over 800 bare).
 //   Along the cut's image in the outer far ring the walls' torn cell (svLandWallE) leaves the gap the seams fill: the
 //   frame differs from the same frame with that cell WIDE_WALL_REF each side of the wall (__cmwSteps({ wallE })) in at
@@ -88,7 +88,7 @@ const SHADE_MAX = 1000;               // arrival, without the seams: the shaded 
 const REST_SHADE = 8;                 // at rest: the median darkening beside the cut, at most (0..255, the channels' mean)
 const SCALE = 900;                    // px per unit: a window of about ±0.5, inside the disc its square root covers
 const WIDE = 60;                      // px per unit: the page's default window
-const WIDE_BARE = 400;                // the pixels its arrival may leave bare where plane b parked has surface
+const WIDE_BARE = 400;                // the pixels its arrival may leave bare where plane b parked has surface, per device px a CSS px (lines a pixel wide)
 const WIDE_WALL_REF = 3e-2;           // the walls' cell's half-width of its reference frame, wide enough that the seams fill it whole
 const WIDE_DASHES = 40;               // the pixels the arrival may differ in from that reference, by more than SPECKLE_TOL a channel (about 15; 70 at 1x and 130 at 2x with the walls' own width)
 const SPECKLE = 40, SPECKLE_TOL = 24; // log |F| heights: the isolated pixels the frame and the control may differ in, and by how much
@@ -201,7 +201,8 @@ for (const [name, steps] of [['square root', [ROOT]], ['z³ − 3z then square r
   r.arrival = await compare('wide', 'wpb');
   r.bare = await gap('wide', 'wpb');
   ok(`square root, s = ${WIDE}, u = ${1 - NEAR}: the frame is plane 1 parked (within ${END_FRAC}), the copy's far corners drawn`, !!r.arrival && r.arrival.frac <= END_FRAC, r);
-  ok(`square root, s = ${WIDE}, u = ${1 - NEAR}: bare where plane 1 parked has surface at most ${WIDE_BARE} px (no slit along the cut past the box)`, r.bare.n <= WIDE_BARE, r);
+  const bareMax = WIDE_BARE * (await ev('window.devicePixelRatio || 1'));
+  ok(`square root, s = ${WIDE}, u = ${1 - NEAR}: bare where plane 1 parked has surface at most ${bareMax} px (no slit along the cut past the box)`, r.bare.n <= bareMax, r);
   // (the cut's image where a copy meets the principal surface, in the outer far ring: there the walls' torn cell leaves a
   // gap the seams fill, a line where it is a pixel wide or more, and dashes where it misses pixel centres. The reference
   // is the same frame with the cell WIDE_WALL_REF each side of the wall)
