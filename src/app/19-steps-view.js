@@ -1792,6 +1792,11 @@
     // opacity every covering layer shows, as the exact pass composites them: the meshes are drawn once per layer
     // (GLR.carryLayers) with the programs that write each fragment's sheet key (st.peel); while those link, or if the
     // layers cannot be drawn, the front layer alone is drawn)
+    // (the Cauchy style's carried colour has no chain-free program: while its chain's programs link, a still frame of plane
+    // z's colour (T = 0) whose shapes are all drawn from their SphereMeshes shows those meshes in the phase of their source
+    // points, with programs that carry no chain; the other styles' SphereMeshes draw the colour itself, regionPKid)
+    const standIn = () => !!carry.cauchy && T === 0 && n > 0 && lay.every((d) => d.pre)
+      && lay.every((d, i) => GLR.drawPreMapped(d.res, Object.assign({}, sts[i], { carry: null, pattern: 'phase', sphN: 16 })));
     const a = svOpacity();
     let layers = a < 0.999 && !!GLR.carryLayers;
     // (a frame whose sheets can tie draws its meshes through the resolve of ties, with the layers' programs: at full
@@ -1804,7 +1809,7 @@
         if (!lay[i].pre && (sts[i].prep = GLR.carryPrep(lay[i].res, sts[i])) === false) { ready = false; break; }
       }
       if (ready) break;
-      if (!layers && !ties) return false;
+      if (!layers && !ties) return standIn();
       layers = false; ties = 0;
     }
     const drawAll = () => {
@@ -1819,7 +1824,7 @@
       return true;
     };
     const layered = layers ? GLR.carryLayers(a, drawAll, ties ? svTieBand() : null, ties || 0) : ties ? GLR.carryResolve(svTieBand(), drawAll, ties) : null;
-    return layered === null ? drawAll() : layered;
+    return (layered === null ? drawAll() : layered) || standIn();
   }
   // A frame of the plane between two planes (or at rest on a plane past the colour plane, where it is u = 0): the
   // colour carried by the points along h_{b,u} (the inverse pass, svCarryExactHom, or the carried meshes, svCarryRegions);
