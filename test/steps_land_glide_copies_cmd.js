@@ -26,6 +26,9 @@
 //   surface draws, on its combo. The frame is plane b parked within END_FRAC, and bare where plane b has surface at
 //   most WIDE_BARE pixels: every surface's far patches tear along the cut's image too, and the seams close that tear
 //   past the box as they do on it (a slit across the relief, widening outward, left over 800 bare).
+//   Along the cut's image in the outer far ring the walls' torn cell (svLandWallE) leaves the gap the seams fill: the
+//   frame differs from the same frame with that cell WIDE_WALL_REF each side of the wall (__cmwSteps({ wallE })) in at
+//   most WIDE_DASHES pixels (with the cell under a pixel the seams show through it in dashes).
 // - the seam where the two sheets meet: every surface drawn tears along the image of the cut, so each is drawn again
 //   with the cut turned half a turn (svGlideSeams), continuous there. At u = 1/2 and 1 − NEAR, against the same frame
 //   without those surfaces (the control, __cmwSteps({ glideSeams: 0 })): the seams leave at most SEAM_GAP pixels bare
@@ -86,7 +89,8 @@ const REST_SHADE = 8;                 // at rest: the median darkening beside th
 const SCALE = 900;                    // px per unit: a window of about ±0.5, inside the disc its square root covers
 const WIDE = 60;                      // px per unit: the page's default window
 const WIDE_BARE = 400;                // the pixels its arrival may leave bare where plane b parked has surface
-const WIDE_DASHES = 99999;            // of those, the holes in dashes along the cut, at most
+const WIDE_WALL_REF = 3e-2;           // the walls' cell's half-width of its reference frame, wide enough that the seams fill it whole
+const WIDE_DASHES = 40;               // the pixels the arrival may differ in from that reference, by more than SPECKLE_TOL a channel (about 15; 70 at 1x and 130 at 2x with the walls' own width)
 const SPECKLE = 40, SPECKLE_TOL = 24; // log |F| heights: the isolated pixels the frame and the control may differ in, and by how much
 const OPACITY = 0.6;                  // the Landscape's Opacity the layer rows repeat at
 const PEELED_MAX = 30000;             // at that opacity, with the copy in the principal's place (u = NEAR and 0.02): the pixels the frame and the control may differ in (peeled, about 15k to 20k; unpeeled, drawn into every layer, about 68k to 73k)
@@ -198,13 +202,16 @@ for (const [name, steps] of [['square root', [ROOT]], ['z³ − 3z then square r
   r.bare = await gap('wide', 'wpb');
   ok(`square root, s = ${WIDE}, u = ${1 - NEAR}: the frame is plane 1 parked (within ${END_FRAC}), the copy's far corners drawn`, !!r.arrival && r.arrival.frac <= END_FRAC, r);
   ok(`square root, s = ${WIDE}, u = ${1 - NEAR}: bare where plane 1 parked has surface at most ${WIDE_BARE} px (no slit along the cut past the box)`, r.bare.n <= WIDE_BARE, r);
-  // (the holes along the cut's image: bare where plane 1 parked has surface, with at most one of their eight neighbours so)
-  r.dashes = await ev(`(() => { const A = window.__heldPx.wide, B = window.__heldPx.wpb, W = document.getElementById('canvasL').width, H = A.length / 4 / W;
-    const sat = (P, i) => Math.max(P[i], P[i + 1], P[i + 2]) - Math.min(P[i], P[i + 1], P[i + 2]) > ${SAT};
-    const D = new Uint8Array(W * H); for (let k = 0; k < W * H; k++) D[k] = sat(B, 4 * k) && !sat(A, 4 * k) ? 1 : 0;
-    let n = 0; for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const k = y * W + x; if (D[k] && D[k - W - 1] + D[k - W] + D[k - W + 1] + D[k - 1] + D[k + 1] + D[k + W - 1] + D[k + W] + D[k + W + 1] <= 1) n++; }
-    return n; })()`);
-  ok(`square root, s = ${WIDE}, u = ${1 - NEAR}: where a copy meets the principal surface along the cut, no dashed holes: at most ${WIDE_DASHES} bare px with at most one bare neighbour`, r.dashes <= WIDE_DASHES, { dashes: r.dashes, bare: r.bare });
+  // (the cut's image where a copy meets the principal surface, in the outer far ring: there the walls' torn cell leaves a
+  // gap the seams fill, a line where it is a pixel wide or more, and dashes where it misses pixel centres. The reference
+  // is the same frame with the cell WIDE_WALL_REF each side of the wall)
+  await ev(`__cmwSteps({ wallE: ${WIDE_WALL_REF} }); 1`);
+  await settled({ max: 60000 });
+  ok(`square root, s = ${WIDE}, u = ${1 - NEAR}, the walls' cell at ${WIDE_WALL_REF}: the frame is still`, await grab('wref'), null);
+  await ev('__cmwSteps({ wallE: null }); 1');
+  await settled({ max: 60000 });
+  r.dashes = await ev(`(() => { const A = window.__heldPx.wide, B = window.__heldPx.wref; let n = 0; for (let i = 0; i < A.length; i += 4) if (Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2])) > ${SPECKLE_TOL}) n++; return n; })()`);
+  ok(`square root, s = ${WIDE}, u = ${1 - NEAR}: where a copy meets the principal surface along the cut the seams fill a whole line: at most ${WIDE_DASHES} px apart from the frame with the walls' cell at ${WIDE_WALL_REF}`, r.dashes <= WIDE_DASHES, { dashes: r.dashes });
   await ev('__cmwSteps({ glideSheets: 0 }); 1');
 }
 // ---- At rest, plane z with the square root's colours (Im √z, torn along the cut): the shading beside the cut ----

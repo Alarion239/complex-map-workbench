@@ -17,17 +17,22 @@
   // LAND_WALL_B} for the ring's columns to crowd toward them (GLR.wallTheta, CARRY_ZIN), or null: none, or more than
   // GLR.WALL_SLOTS. The height's map does not move with the glide, so they are measured once per chain, carry and ring
   const LAND_WALL_AT = [0.3, 0.45, 0.6], LAND_WALL_FINE = 8, LAND_WALL_E = 1e-4, LAND_WALL_B = 0.85, svLandWallMemo = new Map();
-  // a frame that draws the other sheets' copies (carry.copies): its walls' cell LAND_WALL_E_COPIES each side of the wall,
-  // where the principal surface's and the copies' rings tear along the cut and the seams (svGlideSeams) fill the gap: at
-  // LAND_WALL_E's the gap is under a pixel, and the seams' fill meets the pixel centres in dashes (#2706). The same layout
-  // object each time (svLandWallsWide), so the ring's places are made again only with the walls
+  // a frame that draws the other sheets' copies (carry.copies): its walls' cell svLandWallE each side of the wall. There
+  // the principal surface's and the copies' rings tear along the cut, and the seams (svGlideSeams) fill the gap, which at
+  // LAND_WALL_E's width is under a pixel: the seams' fill would meet the pixel centres in dashes. LAND_WALL_E_COPIES stays
+  // under the jump rule's reach (CARRY_JUMP_J times an arc's first column, half of it each side: 0.023 on a ring of 96
+  // points with one wall), past which the wall's cell would tear where the surface is whole across it. The same layout
+  // object each time for a width (svLandWallsWide), so the ring's places are made again only with the walls
   const LAND_WALL_E_COPIES = 1e-2, svLandWallsWide = new WeakMap();
+  let svLandWallE = LAND_WALL_E_COPIES;   // (a test hook's width in its place: __cmwSteps({ wallE }))
   const LAND_WALL_BOX = [[0.5, 0.5], [0.2, 0.3], [0.8, 0.7], [0.35, 0.85], [0.7, 0.15], [0.15, 0.8], [0.85, 0.2], [0.5, 0.1], [0.5, 0.9]];
   function svLandFarWalls(carry, ring, copies = false) {
     const w = svLandFarWallsOf(carry, ring);
     if (!w || !copies) return w;
-    if (!svLandWallsWide.has(w)) svLandWallsWide.set(w, Object.assign({}, w, { e: LAND_WALL_E_COPIES }));
-    return svLandWallsWide.get(w);
+    const m = svLandWallsWide.get(w) || new Map();
+    svLandWallsWide.set(w, m);
+    if (!m.has(svLandWallE)) m.set(svLandWallE, Object.assign({}, w, { e: svLandWallE }));
+    return m.get(svLandWallE);
   }
   function svLandFarWallsOf(carry, ring) {
     if (carry.plain || !(S.height === 're' || S.height === 'im')) return null;
