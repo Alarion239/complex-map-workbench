@@ -1083,15 +1083,16 @@ uniform int uSheetK; uniform int uRef; uniform ivec2 uL; uniform int uRefE; unif
 // has run, the principal sheet's grid's for every sheet (uN x uN, LAND_CARRY_PLACE_TF_VS); a triangle with a corner not
 // finite or an edge over uCLim on the plane (torn across a cut or a pole of the map) is left out
 // A pole's patch (uPatch 1): the same, over the grid of the patch (CARRY_Z, uPolar), whose cells carry their own heights
-// uCP and uT1 are the patch's too
+// uCP and uT1 are the patch's too. A far ring's second pass (uAlone 1, drawSheetFar) leaves out a triangle with a corner
+// in the box's rectangle uSrc or in a pole patch's disc, as the single surface's does (CARRY_ALONE)
 uniform highp sampler2D uCP; uniform int uCarry; uniform vec4 uCBox; uniform float uCLim; uniform int uPatch;
-uniform int uCPS;
+uniform int uCPS; uniform vec4 uSrc;
 // a corner's place: its sheet's own (uCPS 1, LAND_CARRY_PLACE_S_TF_VS: uT1's tiles) or the grid's, every sheet's
 vec4 cpAt(int combo, ivec2 c, ivec2 cor) {
   if (uCPS == 1) return texelFetch(uCP, ivec2(combo % uTileC, combo / uTileC) * (2 * (uN - 1)) + 2 * c + cor, 0);
   return texelFetch(uCP, c + cor, 0);
 }
-` + CARRY_ZIN + glsl`
+` + CARRY_Z + CARRY_ALONE + glsl`
 out vec2 vZ; out vec2 vW; out vec3 vPos; out vec3 vNor; out float vAO; out vec3 vBary;
 flat out vec3 vEdge; flat out vec3 vBoxE; flat out vec2 vZc; flat out int vCombo;
 vec3 nrmOf(vec4 t) { return vec3(t.zw, sqrt(max(1.0 - dot(t.zw, t.zw), 0.0))); }
@@ -1188,6 +1189,7 @@ void main() {
     vec4 ca = cpAt(combo, c, A), cb = cpAt(combo, c, B), cc = cpAt(combo, c, C);
     if (ca.w < 0.5 || cb.w < 0.5 || cc.w < 0.5) return;
     if (length(ca.xy - cb.xy) > uCLim || length(cb.xy - cc.xy) > uCLim || length(cc.xy - ca.xy) > uCLim) return;
+    if (aloneDrawn(c + A, c + B, c + C)) return;
   }
   int sub = gl_VertexID / 3, k = gl_VertexID - 3 * sub;
   // (a triangle inside the block, every one without linear heights: its own corners, without the clip's polygon,
