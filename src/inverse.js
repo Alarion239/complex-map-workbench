@@ -1963,7 +1963,7 @@ const Inverse = (() => {
   // or the step's own homotopy, a polynomial in u, which newtOps inverts by every root (NEWT with deg)
   const polyHom = (b) => !!(b && !b.error && b.props && isNewtPoly(b.props)) && !(b.nat && b.nat.kind === 'chain' && b.rec);
   function homOps(b, t, opts = {}) {
-    const { end, ...chain } = opts;
+    const { end, ...chain } = /** @type {any} */ (opts);
     if (!b || b.error || !b.def) return { ok: false, reason: 'no step' };
     if (!(t > 0)) return { ok: true, ops: [] };
     if (end) t = Math.min(t, 1);
