@@ -1424,7 +1424,7 @@
     const farPatches = [];
     if (st.carry && !hs && hd) for (const polar of (st.carry.polar || []).slice(0, CARRY_POLES)) {
       const o = landPP[pp.length] || (landPP[pp.length] = {});
-      pp.push({ polar, N: CARRY_POLE_N, o: carryHeights(st, CARRY_POLE_N, mode, H, mu, aspect, polar, o, carryJump) });
+      pp.push({ polar, N: polar[4] || CARRY_POLE_N, o: carryHeights(st, polar[4] || CARRY_POLE_N, mode, H, mu, aspect, polar, o, carryJump) });
     }
     // (the far patches, the last: their own textures)
     if (st.carry && !hs && hd) for (const [k, polar] of (st.carry.far || []).slice(0, CARRY_FAR_N.length).entries()) farPatches.push({ polar, N: farN(k), o: carryHeights(st, farN(k), mode, H, mu, aspect, polar, landPP[CARRY_POLES + k] || (landPP[CARRY_POLES + k] = {}), carryJump) });
@@ -1515,7 +1515,7 @@
     const sheetPatches = [];
     if (st.carry && hs) {
       const polar = (st.carry.polar || []).slice(0, CARRY_POLES), far = (st.carry.far || []).slice(0, CARRY_FAR_N.length);
-      [...polar.map((p) => [p, CARRY_POLE_N]), ...far.map((p, k) => [p, farN(k)])].forEach(([p, n], i) => {
+      [...polar.map((p) => [p, p[4] || CARRY_POLE_N]), ...far.map((p, k) => [p, farN(k)])].forEach(([p, n], i) => {
         const h = sheetPatchHeights(st, sp, p, n, i, mode, H, mu, aspect);
         const cp = h ? carryPlaces(st, h.N, p, h.slot, { sp, tileC: h.tileC }) : CP_NONE;
         if (cp !== CP_NONE) sheetPatches.push(Object.assign(h, { far: i >= polar.length, cps: cp === CP_SHEETS ? 1 : 0 }));

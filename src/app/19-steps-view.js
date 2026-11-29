@@ -615,7 +615,8 @@
     const cell = Math.max(src.x1 - src.x0, src.y1 - src.y0) / (N - 1), cx = (src.x0 + src.x1) / 2, cy = (src.y0 + src.y1) / 2;
     const near = poles.sort((p, q) => Math.hypot(p.re - cx, p.im - cy) - Math.hypot(q.re - cx, q.im - cy)).slice(0, 4);
     const was = svLandPoleMemo.key === key ? svLandPoleMemo.seams : null, seams = new Map();
-    const patch = (p, r1 = cell * 8, r0 = cell * 1e-4) => [p.re, p.im, r0, r1];
+    // (a pole's patch: rings from R0 to R1 cells out, GLR.CARRY_POLE_N of them, step apart in log r)
+    const R0 = 1e-4, R1 = 8, step = Math.log(R1 / R0) / (GLR.CARRY_POLE_N - 1), patch = (p, r1 = cell * R1, r0 = cell * R0) => [p.re, p.im, r0, r1];
     const branches = SV.landBranches === 0 ? [] : svLandBranches(map, src, cell * 8).filter((b) => near.every((p) => Math.hypot(p.re - b.re, p.im - b.im) > cell));
     // (each patch's rings start at the map's cut out of its point, if it has one. The seam is kept by the patch, as
     // svLandPoleMemo says)
@@ -626,8 +627,10 @@
     };
     // (a branch point's patch: its inner ring a ten-millionth of a cell from the point. The hole it leaves is the
     // surface's own, as a pole's, which the map takes far out, is not: a log's glide takes a ring a ten-thousandth of a
-    // cell out to a disc of radius 0.19 about the point's image mid-glide, steps_land_cover)
-    const branch = (b) => { const q = patch(b, svLandBranchReach(b, src, cell), cell * 1e-7); return Object.assign(seamed(q), { hole: true }); };
+    // cell out to a disc of radius 0.19 about the point's image mid-glide, steps_land_cover. Its rings span that much more,
+    // so it has more of them, its points a side as its fifth entry: each ring out as far from the last as a pole patch's
+    // (the step a seamed patch's refined edge normals are bounded by, steps_land_rf_edge), at least the pole's count)
+    const branch = (b) => { const r1 = svLandBranchReach(b, src, cell), r0 = cell * 1e-7, q = patch(b, r1, r0); q.push(Math.max(GLR.CARRY_POLE_N, 1 + Math.ceil(Math.log(r1 / r0) / step))); return Object.assign(seamed(q), { hole: true }); };
     const out = near.map((p) => seamed(patch(p))).concat(branches.map(branch));
     Object.assign(svLandPoleMemo, { key, poles: near, seams });
     return out.concat(hF ? svLandHeightPoles(hF, hKey, src, cell * 8).map((p) => patch(p)) : []);
