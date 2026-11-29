@@ -4,8 +4,10 @@
   // again over the pixels the box and the pole patches drew, by depth, leaving out each triangle with a corner in the
   // box's rectangle or in a pole patch's disc (CARRY_ALONE): those points are drawn already, and the rest are points
   // nothing else draws, so they show where they are nearer than what was drawn there, past the box's edge or its back
-  // (dbg.noAlone: not, for the frame without it). A periodic carry's rings carry coarse copies of the box's points, which
-  // the stencil keeps behind it
+  // (dbg.noAlone: not, for the frame without it). That pass draws a ring's base cells alone (drawPatch(p, true)): a
+  // still frame's refined cells cost it most of a frame again (on lavapipe), for the few pixels it shows; the first
+  // pass draws the refined cells where the stencil is clear. A periodic carry's rings carry coarse copies of the box's
+  // points, which the stencil keeps behind it
   function drawFarRings(P, st, farPatches, drawPatch, dbg) {
     gl.stencilMask(0xff); gl.stencilFunc(dbg.farDepth ? gl.ALWAYS : gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
     for (const p of farPatches) drawPatch(p);
@@ -15,5 +17,5 @@
     gl.stencilFunc(gl.NOTEQUAL, 0, 0xff);
     u1i(P, 'uAlone', 1); u1i(P, 'uPoleN', poles.length);
     if (l && poles.length) gl.uniform4fv(l, poles.flatMap((p) => [p[0], p[1], p[2], p[3]]));
-    try { for (const p of alone) drawPatch(p); } finally { u1i(P, 'uAlone', 0); }
+    try { for (const p of alone) drawPatch(p, true); } finally { u1i(P, 'uAlone', 0); }
   }

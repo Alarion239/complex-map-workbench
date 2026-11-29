@@ -1625,14 +1625,14 @@
         gl.stencilFunc(gl.ALWAYS, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
         marked(Pc, () => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); });
         // (the patches about the glide map's poles (CARRY_Z): the far plane the box's cells are torn over; a little behind
-        // the box's cells, so a patch shows only where they leave a hole)
-        const drawPatch = (p) => {
+        // the box's cells, so a patch shows only where they leave a hole; base: its base cells alone, unrefined)
+        const drawPatch = (p, base = false) => {
           polarUniforms(Pc, p.polar, true); wallUniforms(Pc, p.polar, p.N); u1i(Pc, 'uN', p.N); u4f(Pc, 'uDup', ...(p.polar.dup || [0, 0, 0, 0])); u1i(Pc, 'uGap', gapOf(p.polar, p.N));
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, p.o.tex1);
           gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, p.o.tex2);
-          refOn(p.o, p.N);
+          refOn(base ? {} : p.o, p.N);
           gl.drawArrays(gl.TRIANGLES, 0, 6 * (p.N - 1) * (p.N - 1));
-          drawRefined(p.o);
+          drawRefined(base ? {} : p.o);
         };
         gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(2 * po, 8 * po);
         for (const p of pp) if (!p.polar.hole) marked(Pc, () => drawPatch(p));

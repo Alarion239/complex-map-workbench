@@ -779,14 +779,14 @@
   // several periods there, and their facets would stand out past the surface they copy, as would a cell reaching into the
   // strip across its edge. [n.x, n.y, half-width, 1], n the unit normal to P. Without a strip, the outer ring's walls
   // (svLandFarWalls).
-  // A carry with no period and not plain has both rings alone: a point of plane s outside the box and the pole patches is
-  // drawn by the rings and nothing else, so the draw puts their cells there in front of the box where they are nearer
-  // (LAND_CARRY_VS uAlone).
+  // A carry whose places have no period and not plain has both rings alone: a point of plane s outside the box and the
+  // pole patches is drawn by the rings and nothing else, so the draw puts their cells there in front of the box where
+  // they are nearer (uAlone). Places with a period keep the stencil, which shows the box's points where others share them.
   const LAND_FAR_NEAR = 4, LAND_FAR_REACH = 1000, LAND_FAR_LAP = 1.002;
   const svLandFar = (src, carry = null) => {
     const w = src.x1 - src.x0, h = src.y1 - src.y0, x = (src.x0 + src.x1) / 2, y = (src.y0 + src.y1) / 2, r = Math.min(w, h) / 2;
     const R = LAND_FAR_NEAR * r, outer = [x, y, R, LAND_FAR_REACH * Math.max(w, h)], inner = [x, y, r, LAND_FAR_LAP * R];
-    const P = carry && svLandPeriod(carry, src), half = P ? CX.abs(P) / 2 : Infinity, alone = !!carry && !carry.plain && !P;
+    const P = carry && svLandPeriod(carry, src), half = P ? CX.abs(P) / 2 : Infinity, alone = !!carry && !carry.plain && !P && !svLandPeriod(carry, src, false);
     const dup = half < R ? [-P.im / (2 * half), P.re / (2 * half), Math.sqrt(R * R - half * half), 1] : null, mark = (ring) => (alone ? Object.assign(ring, { alone }) : ring);
     const walls = carry && !dup ? svLandFarWalls(carry, outer) : null;
     return [mark(inner), dup ? Object.assign(outer, { dup }) : mark(walls ? Object.assign(outer, { walls }) : outer)];

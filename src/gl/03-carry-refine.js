@@ -145,14 +145,12 @@ void carryRefine() {
   // the refined draw of LAND_CARRY_VS, a still frame's refined cells (carryRf, carryRefine): with uRefOn 1 the base draw
   // leaves a cell with levels, and uRef 1 draws one instance per triangle of the sub-cells of one group's cells (levels
   // uL, list entries from uRefE, vertex records from texel uRefT of uRf), 3 vertices each, a sub-triangle with a corner
-  // not finite, an edge over uLim or a height step over uStep left out as a base one is, and in a far ring's second pass
-  // one with a corner that the box or a pole patch draws (drawnBy, at the sub-triangle's own points); its occlusion the base
+  // not finite, an edge over uLim or a height step over uStep left out as a base one is; its occlusion the base
   // corners', bilinear across the cell, so two cells agree along their side
   function carryRefinedVS() {
     return glsl`
 uniform int uRef; uniform int uRefOn; uniform highp sampler2D uRf; uniform ivec2 uL; uniform int uRefE; uniform int uRefT;
 vec4 rfAt(int t) { return texelFetch(uRf, ivec2(t & 2047, t >> 11), 0); }
-vec2 rfG(int i, vec4 t) { return vec2(t.w - 1.0, rfAt(i + 1).w) / 16.0; }
 float aoAt(ivec2 v) { float w = texelFetch(uT2, v, 0).w; return w - 2.0 * floor(0.5 * w); }
 void refined() {
   ivec2 n = ivec2(1 << uL.x, 1 << uL.y);
@@ -167,7 +165,6 @@ void refined() {
   if (k > 2 || ta.w < 0.5 || tb.w < 0.5 || tc.w < 0.5) return;
   if (length(ta.xy - tb.xy) > uLim || length(tb.xy - tc.xy) > uLim || length(tc.xy - ta.xy) > uLim) return;
   if (max(max(ta.z, tb.z), tc.z) - min(min(ta.z, tb.z), tc.z) > uStep) return;
-  if (uAlone == 1 && (drawnBy(carryZ(rfG(iA, ta))) || drawnBy(carryZ(rfG(iB, tb))) || drawnBy(carryZ(rfG(iC, tc))))) return;
   int iv = k == 0 ? iA : (k == 1 ? iB : iC);
   vec4 tv = k == 0 ? ta : (k == 1 ? tb : tc), t2 = rfAt(iv + 1);
   vec2 G = vec2(tv.w - 1.0, t2.w) / 16.0;
