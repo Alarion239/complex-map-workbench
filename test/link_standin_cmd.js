@@ -20,7 +20,9 @@
 //   example's w₁, the colour layer alone (bare). Held, it is the carried colour itself: against the exact pass's frame
 //   once linked, at least 99 % of the points it colours within 3 levels, and every point of rings about the colour's
 //   zero (w₁ = 1, z = 0) too; and about its pole: f = 1/z with the upper half-plane (an unbounded region), every point of
-//   half-rings about w₁ = 0, the image of z = ∞, within 3 levels once linked.
+//   half-rings about w₁ = 0, the image of z = ∞, within 3 levels once linked. Past a colour plane (T > 0), the same
+//   unbounded region (1/z, then z + 0.2 conj(z), colour plane w₁, the half-plane): the carried colour of its z = ∞
+//   triangles, about w₂ = 0 the image of z = ∞, within 16 levels of the linked frame, no point left paper.
 // - the same under the Cauchy style, whose carried colour has no chain-free program ((z²−1)/(z²+1), a disc about its poles
 //   ±i, colour plane z, w₁ at rest, the links held): the SphereMeshes' phase stand-in draws, so the pane is in colour,
 //   the frame pending and the plane drawn from the carried meshes (rest.path 'mesh'), not left empty.
@@ -286,6 +288,28 @@ await settled({ panes: false });
 info.infHeld.linked = infLinked;
 info.infRing = K.tally(heldInf, (await K.lpx(ring6)).px, { tol: 3, note: (k) => ({ k }) });
 ok('the SphereMeshes\' carried colour about the colour\'s pole (f = 1/z, an unbounded region, w₁ = 0 the image of z = ∞): every point within 3 levels once linked', infWait.ok && infLinked.ok && info.infRing.n >= 30 && info.infRing.paper === 0 && info.infRing.wrong === 0, { held: info.infHeld, ring: info.infRing });
+// the carried colour past a colour plane about z = ∞ (SphereMesh's cart 2: the triangles carry u = 1/z): 1/z then z + 0.2
+// conj(z) (no inverse plan), the upper half-plane (an unbounded region), colour plane w₁, w₂ parked, Inside regions.
+// w₂ = 0 is the image of z = ∞: half-rings of 12 points about it, 4, 8 and 12 px out, on the side the region's image
+// covers (Im w₂ < 0), away from its boundary (angles 0.2 to 0.8 pi below the axis, where the coarse held mesh ends), read held and
+// again once linked, within 16 levels
+const nsm = 'lsm' + Date.now();
+await seed(nsm, { steps: [{ type: 'custom', params: { expr: '\\frac{1}{z}' } }, { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 } }], shapes: [{ id: 'h1', kind: 'halfplane', a: [0, 0], b: [1, 0], ci: 0, visible: true }], sv: { at: 2, T: 1, scope: 'in', surf: 'plane' } });
+await go(`${base}/test.html?ns=${nsm}&glhold`);
+await settled({ max: 20000, panes: false, until: loaded });
+await settled({ only: true, max: 30000, until: `(() => { const s = __cmwSteps(); return s.stage === 2 && s.T === 1; })()` });
+const P7 = await K.paneOf(), ring7 = [];
+for (const px of [4, 8, 12]) for (let i = 0; i < 12; i++) { const a = -Math.PI * (0.2 + 0.6 * (i + 0.5) / 12); ring7.push([px / P7.v.s * Math.cos(a), px / P7.v.s * Math.sin(a)]); }
+const infCWait = await settled({ only: true, max: 60000, until: `(() => { if (${carriedShort}) return true; const q = ${K.pxIn(ring7)}.px.filter(Boolean).map((p) => p[4]); return q.length > 0 && q.filter((p) => !(Math.max(p[0], p[1], p[2]) - Math.min(p[0], p[1], p[2]) < 6)).length > 0.5 * q.length; })()` });
+await settled({ panes: false });
+const heldInfC = (await K.lpx(ring7)).px;
+info.infCHeld = { wait: infCWait, job: await carried(), pending: await ev('GLR.frameStatus().pending'), rest: await ev('__cmwSteps().rest') };
+await ev('GLR.holdLinks(false), 1');
+const infCLinked = await settled({ only: true, max: 60000, until: '!GLR.pendingLinks && !GLR.frameStatus().pending' });
+await settled({ panes: false });
+info.infCRing = K.tally(heldInfC, (await K.lpx(ring7)).px, { tol: 16, note: (k) => ({ k }) });
+const shortC = !!info.infCHeld.job && info.infCHeld.job.end === 'budget';
+ok('the carried colour past colour plane w₁ about z = ∞ (an unbounded region, w₂ = 0 the image of z = ∞), the links held: every point within 16 levels of the linked frame', shortC || (infCWait.ok && infCLinked.ok && info.infCRing.n >= 30 && info.infCRing.paper === 0 && info.infCRing.wrong === 0), { held: info.infCHeld, ring: info.infCRing });
 // the carried colour from the SphereMeshes under the Cauchy style (colour plane z, T = 0), the chain's links held: its program
 // (regionPKZ) waits on the chain, so the frame is the SphereMeshes in the phase of their source points, not an empty pane
 // ((z²−1)/(z²+1) with a disc about its poles ±i on z, w₁ at rest, the colour layer alone)
