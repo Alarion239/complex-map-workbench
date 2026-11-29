@@ -6,9 +6,9 @@
 // The engine handle and the shared state (SND, sndP, snd) stay the app's: the rest of the app reads them too.
 const SoundHooks = (() => {
   let A = null;
-  let C, EX, SND, SND_ICON_OFF, SND_ICON_ON, V, camOf, camS, curvePieces, derivIn, drawProbe, exOk, fnText,
+  let C, EX, SND, SND_ICON_OFF, SND_ICON_ON, V, camOf, curvePieces, derivIn, drawProbe, exOk, fnText,
     focusDeriv, focusF, hov, lGlobe, lLand, leftStage, leftView, loadExample, morph, morphLen, morphOn, morphState,
-    nSteps, pickLand, pickSphere, pickSphereLeft, rGlobe, rImage, rangeF, rangeKey, rangeParts, render3D,
+    nSteps, pickLand, pickSphereLeft, rangeF, rangeKey, rangeParts, render3D,
     requestRender, setReadouts, shapeNames, shapeStage, snd, solo, stepsView, sub, svName, toast, touchUI, tourEmit, tourL,
     tourSndMine, updateDraftChips, zerosPolesTimed;
   // the engine's live stream (Sound.hear) once it is there; until then today's harp (each side builds on its own)
@@ -102,7 +102,13 @@ const SoundHooks = (() => {
       const hv = on && s.sonify ? 'on' : 'off';
       if (b.dataset.hear !== hv) { b.dataset.hear = hv; if (hv === 'on') b.setAttribute('aria-description', $t('Hear the function is on')); else b.removeAttribute('aria-description'); }
     }
-    const ph = $('soundPh'); if (ph && ph.hidden === on) ph.hidden = !on;
+    const ph = $('soundPh');
+    if (ph && ph.hidden === on) {
+      // (the bar's button goes while it holds the focus, from a key or a tap: the focus goes to ⋯ beside it, not to the page)
+      const held = !on && document.activeElement === ph;
+      ph.hidden = !on;
+      if (held) { const more = $('hdrMoreBtn'); if (more) more.focus({ preventScroll: true }); }
+    }
     const top = $('top'); if (top) top.dataset.snd = on ? 'on' : 'off';
     const set = (id, k, v) => { const e = $(id); if (e && e[k] !== v) e[k] = v; };
     set('sndOn', 'checked', on); set('sndVol', 'value', String(Math.round(s.vol * 100)));
@@ -177,14 +183,14 @@ const SoundHooks = (() => {
     // Notes / Glide (a preference the tour never holds: not through tourSndMine)
     for (const [id, gl] of /** @type {[string, boolean][]} */ ([['sndNotes', false], ['sndGlide', true]])) { const r = $(id); if (r) r.addEventListener('change', (e) => { if ((/** @type {HTMLInputElement} */ (e.target)).checked) soundMode(gl); }); }
     // the last pointer's type on a plane (the rope: 5 px behind a finger, 3 px behind a mouse or pen)
-    for (const p of [A.paneL, A.paneR]) for (const ev of ['pointerdown', 'pointermove']) p.ocanvas.addEventListener(ev, (e) => { snd.ptype = e.pointerType || ''; }, { capture: true, passive: true });
+    for (const p of [A.paneL, A.paneR].filter(Boolean)) for (const ev of ['pointerdown', 'pointermove']) p.ocanvas.addEventListener(ev, (e) => { snd.ptype = e.pointerType || ''; }, { capture: true, passive: true });
     if (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) $('sndIos').hidden = false;
     // the keyboard probe on the X plane (focusable while sound is on), only when the plane got the focus from the
     // keyboard: after a click in it, V, L, D, O, Z … stay the tool and fit shortcuts
     A.paneL.ocanvas.addEventListener('pointerdown', () => { snd.ptrT = performance.now(); snd.kbd = false; }, true);
     // a press of a mouse or pen: where it began (sndPtr ends the rest when it becomes a drag or a pan). A pointer that
     // arrives over a plane without moving: the plane changed under it (the panes merged or split): re-pick
-    for (const p of [A.paneL, A.paneR]) {
+    for (const p of [A.paneL, A.paneR].filter(Boolean)) {
       p.ocanvas.addEventListener('pointerdown', (e) => { snd.press = e.pointerType !== 'touch' ? [e.clientX, e.clientY] : null; }, true);
       p.ocanvas.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch' && !e.buttons) sndRelayout(); });
     }
@@ -193,9 +199,9 @@ const SoundHooks = (() => {
     A.paneL.ocanvas.addEventListener('blur', () => { snd.kbd = false; if (snd.kz && !snd.kloop) { snd.kz = null; A.probe = null; setReadouts(null); sndRender(); sndVoiceOff(false); } });
     // a wheel zoom moves the plane under a still pointer: probe-driven event cues wait 250 ms (pans, pinches, orbits
     // and tweens are caught by the view key in sndHover)
-    for (const p of [A.paneL, A.paneR]) p.ocanvas.addEventListener('wheel', () => { if (A.sndP.on) snd.gestT = performance.now(); }, { passive: true });
+    for (const p of [A.paneL, A.paneR].filter(Boolean)) p.ocanvas.addEventListener('wheel', () => { if (A.sndP.on) snd.gestT = performance.now(); }, { passive: true });
   }
-  const sndRender = () => requestRender('OL', 'OR', rGlobe() ? 'R' : null, lGlobe() || lLand() ? 'L' : null);
+  const sndRender = () => requestRender('OL', 'OR', lGlobe() || lLand() ? 'L' : null);
 
   // ---- Mathematical events: the deformation ----
   // the swell once per play the user starts, the arrival once per such play (never on loop repeats): the Deformation's
@@ -240,7 +246,7 @@ const SoundHooks = (() => {
 
   // ---- Hear the function under the pointer ----
   // the painted function at a point of the X plane (H_t while the deformation is open), as the readouts show it
-  // (homView().F without its second state, the image's, which the probe never uses)
+  // (sndF: the transport's H_t is morphState(true).F, without its second state, the image's, which the probe never uses)
   // (SPEC 9: the merged plane's probe with a bracket's pre only reads its point as u in w_{a-1} and plays G_t; with a
   // post it is silent, sndMove)
   const sndMergedBase = () => { const p = rangeParts(); return p && !p.post.length ? p.a - 1 : null; };
@@ -279,15 +285,15 @@ const SoundHooks = (() => {
   // relief under the needle), picked again as a fresh start, never one stroke across two maps
   function sndVKey(src, needle) {
     const cam = (c) => (c ? `${c.yaw}|${c.pitch}|${c.dist}|${c.tx}|${c.ty}` : '');
-    if (src === 'merged') return `M|${solo()}|${A.paneR.w}|${A.paneR.h}|` + (rGlobe() ? cam(camS) : `${V.right.cx}|${V.right.cy}|${V.right.s}`);
+    if (src === 'merged') return `M|${solo()}|${A.paneR.w}|${A.paneR.h}|${V.right.cx}|${V.right.cy}|${V.right.s}`;
     const sv = sndSvKey();
     if (lLand() || lGlobe()) return `L|${solo()}|${sv}|` + (needle ? A.S.view.main : cam(camOf('L')));
     const v = sndLeftView(); return `P|${solo()}|${sv}|${A.paneL.w}|${A.paneL.h}|${v.cx}|${v.cy}|${v.s}`;
   }
   // the view X's plane is drawn with: leftView, or in the steps view the camera its picture is drawn with (stepsView's view)
   const sndLeftView = () => { const v = stepsView(); return v ? v.view : leftView(); };
-  // H at transport time T: the app's own homView() with morph.T set for the call (the one place that knows how the
-  // transport builds H_T; DEFORMATION.md)
+  // H at transport time T: sndF with morph.T set for the call (morphState, the one place that knows how the transport
+  // builds H_T; DEFORMATION.md)
   function sndFAt(T) {
     const T0 = morph.T;
     morph.T = T;
@@ -358,7 +364,7 @@ const SoundHooks = (() => {
   // the point of the probe's plane at CSS px (x, y) of its pane, by the pane's own picker (as sndRepick)
   function sndPickAt(src, x, y) {
     try {
-      if (src === 'merged') { if (rImage()) { A.paneR.setView(V.right); return A.paneR.s2w(x, y); } return pickSphere(A.paneR, camS, x, y); }
+      if (src === 'merged') { A.paneR.setView(V.right); return A.paneR.s2w(x, y); }
       if (lLand()) return pickLand(x, y);
       if (lGlobe()) return typeof pickSphereLeft === 'function' ? pickSphereLeft(x, y) : null;
       A.paneL.setView(sndLeftView()); return A.paneL.s2w(x, y);
@@ -423,7 +429,7 @@ const SoundHooks = (() => {
     if (!q) return;
     if (!A.sndP.on || !A.sndP.sonify || !SND || !snd.cxy) { snd.rp = null; return; }
     const el = document.elementFromPoint(snd.cxy[0], snd.cxy[1]);
-    const pane = el && el === A.paneL.ocanvas ? A.paneL : el && el === A.paneR.ocanvas ? A.paneR : null;
+    const pane = el && el === A.paneL.ocanvas ? A.paneL : el && A.paneR && el === A.paneR.ocanvas ? A.paneR : null;
     let ready = true;
     if (pane) {
       const b = pane.canvas.getBoundingClientRect();
@@ -437,7 +443,7 @@ const SoundHooks = (() => {
   function sndRepick() {
     if (!A.sndP.on || !A.sndP.sonify || !SND || !snd.cxy || snd.play || A.drag || snd.kz || snd.press) return;
     const el = document.elementFromPoint(snd.cxy[0], snd.cxy[1]);
-    const pane = el && el === A.paneL.ocanvas ? A.paneL : el && el === A.paneR.ocanvas ? A.paneR : null;
+    const pane = el && el === A.paneL.ocanvas ? A.paneL : el && A.paneR && el === A.paneR.ocanvas ? A.paneR : null;
     if (!pane) return;
     const b = pane.ocanvas.getBoundingClientRect(), x = snd.cxy[0] - b.left, y = snd.cxy[1] - b.top;
     const r = snd.rest, src = pane === A.paneL ? 'pointer' : 'merged';
@@ -460,7 +466,7 @@ const SoundHooks = (() => {
   function sndOverlay() {
     const r = snd.rest;
     const sounding = !!sndHear() && sndHear().active();
-    if (!A.sndP.on || !A.sndP.sonify || !r || r.src !== 'merged' || !sounding || A.drag || solo() !== 'R' || !morphOn() || !rImage()) return;
+    if (!A.sndP.on || !A.sndP.sonify || !r || r.src !== 'merged' || !sounding || A.drag || solo() !== 'R' || !morphOn()) return;
     const pane = A.paneR, T1 = morph.T, p = r.z;
     pane.setView(V.right);
     let head = null;
@@ -1398,7 +1404,7 @@ const SoundHooks = (() => {
 
   function init(api) {
     A = api;
-    ({ C, EX, SND, SND_ICON_OFF, SND_ICON_ON, V, camOf, camS, curvePieces, derivIn, drawProbe, exOk, fnText, focusDeriv, focusF, hov, lGlobe, lLand, leftStage, leftView, loadExample, morph, morphLen, morphOn, morphState, nSteps, pickLand, pickSphere, pickSphereLeft, rGlobe, rImage, rangeF, rangeKey, rangeParts, render3D, requestRender, setReadouts, shapeNames, shapeStage, snd, solo, stepsView, sub, svName, toast, touchUI, tourEmit, tourL, tourSndMine, updateDraftChips, zerosPolesTimed } = api);
+    ({ C, EX, SND, SND_ICON_OFF, SND_ICON_ON, V, camOf, curvePieces, derivIn, drawProbe, exOk, fnText, focusDeriv, focusF, hov, lGlobe, lLand, leftStage, leftView, loadExample, morph, morphLen, morphOn, morphState, nSteps, pickLand, pickSphereLeft, rangeF, rangeKey, rangeParts, render3D, requestRender, setReadouts, shapeNames, shapeStage, snd, solo, stepsView, sub, svName, toast, touchUI, tourEmit, tourL, tourSndMine, updateDraftChips, zerosPolesTimed } = api);
     // Calc.throughZP / throughZPAlong / ZP_CALLS (SOUND-PLAN 2.2): one implementation, the engine's (Sound.HT, FINAL
     // A16; calc.js loads before sound.js), under the names the plan gives them, so the probe and Listen along call Calc
     if (!Calc.throughZP && SND && SND.HT && SND.HT.throughZP) Object.assign(Calc, { throughZP: SND.HT.throughZP, throughZPAlong: SND.HT.throughZPAlong, ZP_CALLS: 44 });

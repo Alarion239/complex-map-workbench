@@ -16,8 +16,6 @@
     eye: svgI('<path d="M1.75 8s2.3-4.25 6.25-4.25S14.25 8 14.25 8s-2.3 4.25-6.25 4.25S1.75 8 1.75 8z"/><circle cx="8" cy="8" r="2"/>'),
     eyeOff: svgI('<path d="M1.75 8s2.3-4.25 6.25-4.25S14.25 8 14.25 8s-2.3 4.25-6.25 4.25S1.75 8 1.75 8z"/><circle cx="8" cy="8" r="2"/><path d="M2.5 13.5l11-11"/>'),
     fit: svgI('<path d="M2.5 5.5v-3h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3"/><circle cx="8" cy="8" r="1.75"/>'),
-    expand: svgI('<path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9"/>'),
-    restore: svgI('<path d="M13 3L9 7M9 3.5V7h3.5M3 13l4-4M7 12.5V9H3.5"/>'),
     undo: svgI('<path d="M5.5 3.5l-3 3 3 3M2.5 6.5h7a3.5 3.5 0 0 1 0 7H6"/>'),
     redo: svgI('<path d="M10.5 3.5l3 3-3 3M13.5 6.5h-7a3.5 3.5 0 0 0 0 7H10"/>'),
     theme: svgI('<circle cx="8" cy="8" r="5.75"/><path d="M8 2.25a5.75 5.75 0 0 1 0 11.5z" fill="currentColor" stroke="none"/>'),
@@ -62,6 +60,8 @@
     color: msvg('<circle cx="8" cy="8" r="5.5"/><path d="M8 8h5.5M8 8l-2.75 4.76M8 8l-2.75-4.76"/>'),
     '3d': msvg('<path d="M1.5 12.5c2.5 0 3.5-6 6.5-6s4 6 6.5 6"/><path d="M1.5 14h13"/>'),
     sphere: msvg('<circle cx="8" cy="8" r="6"/><path d="M2 8a6 2.2 0 0 0 12 0"/><ellipse cx="8" cy="8" rx="2.4" ry="6"/>'),
+    // the Stack: the floor, the glass above it and a strand between them
+    stack: msvg('<path d="M1 14.5l4-4h10l-4 4z"/><path d="M1 6l4-4h10l-4 4z" fill="currentColor" fill-opacity=".3"/><path d="M7.5 12.5v-8.5"/>'),
     // the deformation (the Deformation toggle in the top bar)
     // X → Y (the top bar's split view): two planes and the map between them
     xy: msvg('<rect x="1.5" y="4" width="5" height="8" rx=".8"/><rect x="9.5" y="4" width="5" height="8" rx=".8"/><path d="M6.5 8h2.6M8 6.7l1.3 1.3L8 9.3"/>'),
@@ -284,7 +284,11 @@
     }
   }
   const regionLook = () => solidKeep || { pattern: S.pattern, alpha: S.alpha, lines: S.lines };
+  // the steps view's Opacity sliders' least, the plane's (svOpacity) and the Landscape's (svLandOpacity, a saved landAlpha)
+  const SV_OPACITY_MIN = 0.3;
   // the sheets drawn on each side of an infinitely sheeted step's principal one (S.sheetW, the Landscape's "sheets ±"):
+  // smoothstep(a, b, x): 0 below a, 1 above b, and between them the cubic with no slope at either end
+  const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   // SHEET_W_MIN to SHEET_W_MAX, SHEET_W_DEFAULT when unset; sheetWOf(w): w within them
   const SHEET_W_MIN = 1, SHEET_W_MAX = 4, SHEET_W_DEFAULT = 2;
   const sheetWOf = (w) => Math.max(SHEET_W_MIN, Math.min(SHEET_W_MAX, Math.round(w) || SHEET_W_DEFAULT));
@@ -293,15 +297,15 @@
   function blankState() {
     return {
       shapes: [], steps: [], focus: 0, pattern: 'phase', lines: true, unit: true, snap: true,
-      alpha: 0.85, meshN: 240, v3: true, v4: true, hideLeft: false, hideRight: false, solo: null, dc: 'enhanced',
+      alpha: 0.85, meshN: 240, v3: true, v4: true, hideLeft: false, hideRight: false, dc: 'enhanced',
       patternScale: 1, dcGrid: 0.5, morphSecs: 1.6, homAll: false, height: 'log', outline: true,
       srcView: { cx: 0, cy: 0, s: 60 }, nextId: 1,
       // w-plane targets, drawn in the right plane in Image mode; their preimages show in the left plane in every
       // mode (none by default); the optional Riemann sphere view of the left plane; Landscape: all sheets of a
       // multivalued map (S.sheets) with a window of 2W + 1 sheets for log and irrational powers (S.sheetW)
       targets: [], sheets: false, sheetW: SHEET_W_DEFAULT, v5: true,
-      // the left pane is X (domain of the map in focus), the right pane Y (its codomain), each with its own
-      // surface; Phase paints X (Views in view.js; a saved state without `view` is migrated by Views.migrate). wKey: the colour key of
+      // the pane is X (the domain of the map in focus), with its own surface; Phase paints X (Views in view.js; a saved
+      // state without `view` is migrated by Views.migrate). wKey: the colour key of
       // the phase portrait painted in the Y plane (the Key switch in X's legend chip). landPlain: the relief paints
       // Plain whatever the style (a landscape saved with the default 'phase' material, kept without rewriting dc; cleared
       // when a style is picked)
@@ -311,14 +315,14 @@
       cauchyShow: 'both', cauchyPlus: false,
       // the shared numbers (src/params.js; constructions/DESIGN.md 1.5)
       params: [],
-      // (S.sv, the steps view's {at, T, scope, surf, speed}: absent until ?view=steps writes it, so the default
+      // (S.sv, the steps view's {at, T, scope, surf, links, speed, alone}: absent until ?view=steps writes it, so the default
       // view's saves are free of it; sanitizeState repairs it, Views.cleanSv)
     };
   }
   // target colors skip c4 (magenta), the palette ink nearest the pole color: roots must not read as poles
   const TARGET_CI = [5, 2, 6, 0, 4, 7, 1];
   const V = { left: { cx: 0, cy: 0, s: 60 }, right: { cx: 0, cy: 0, s: 60 } };
-  let rightAuto = true, leftAuto = true;
+  let leftAuto = true;
   let selected = null;
   let tool = 'select';
   let draft = null;
@@ -396,7 +400,7 @@
     draft.pts.pop();
     if (draft.cmAt && typeof draft.cmAt === 'object') delete draft.cmAt[draft.pts.length];
     if (!draft.pts.length) draft = null;
-    requestRender('OL', 'OR', lGlobe() ? 'L' : null, rGlobe() ? 'R' : null);
+    requestRender('OL', 'OR', lGlobe() ? 'L' : null);
     updateUndo();
     return true;
   }
@@ -565,13 +569,12 @@
     // the points carry their numbers in every save (a first-run scene has none yet; a load would give them the same
     // numbers, so the saved work comes back as it was written)
     numberPoints();
-    const out = Object.assign({}, S, { hideLeft: dockPref.L, hideRight: dockPref.R, rightView: rightAuto ? null : { cx: V.right.cx, cy: V.right.cy, s: V.right.s } });
+    const out = Object.assign({}, S, { hideLeft: dockPref.L, hideRight: dockPref.R });
     // (the phone's inset draws its plane's view smaller; the saved view is the one the plane shows large,
     // build/phone-swap.md)
     if (Phone.largeView) {
-      const lv = Phone.largeView('L'), rv = Phone.largeView('R');
+      const lv = Phone.largeView('L');
       if (lv && leftStage() === 0) out.srcView = Object.assign({}, S.srcView, lv);
-      if (rv && out.rightView) out.rightView = rv;
     }
     // run-time fields of shapes (s._err: a shape's current error) are not state
     // (returns what it wrote, false when storage refused it: the language switch reloads only on a written save)
@@ -716,7 +719,6 @@
     // phase; its cell (patternScale) stays the grid lines' spacing
     st.pattern = 'phase';
     if (!DC_STYLES.some((p) => p[0] === st.dc)) st.dc = d0.dc;
-    if (st.solo !== 'L' && st.solo !== 'R') st.solo = null;
     // enumerated settings: an unknown value (another build, a damaged save) falls back to the default
     // the straight-line homotopy is gone (2026-10-22): every save deforms along the natural paths; homAll: the steps
     // deform all at once (one t for every step) instead of one after another
@@ -726,6 +728,8 @@
     if (!['log', 'abs', 're', 'im'].includes(st.height)) st.height = d0.height;
     if ('sectors' in st && ![8, 12, 16, 24].includes(st.sectors)) delete st.sectors;
     if ('lscale' in st) { if (isNum(st.lscale)) st.lscale = Math.max(0.25, Math.min(2, st.lscale)); else delete st.lscale; }
+    // (the Landscape's own opacity, svLandOpacity: SV_OPACITY_MIN to 1)
+    if ('landAlpha' in st) { if (isNum(st.landAlpha)) st.landAlpha = Math.max(SV_OPACITY_MIN, Math.min(1, st.landAlpha)); else delete st.landAlpha; }
     if ('fov' in st) st.fov = st.fov !== false;
     for (const k of ['lines', 'unit', 'snap', 'outline', 'hideLeft', 'hideRight', 'compact', 'chev', 'unitLevel']) if (k in st) st[k] = !!st[k];
     // the selected step or F (absent: the step shown alone or the last step)
@@ -735,7 +739,8 @@
     if (!isNum(st.dcGrid) || st.dcGrid <= 0) st.dcGrid = d0.dcGrid;
     const okView = (v) => v && isNum(v.cx) && isNum(v.cy) && isNum(v.s) && v.s > 0;
     if (!okView(st.srcView)) st.srcView = d0.srcView;
-    if (!okView(st.rightView)) st.rightView = null;
+    // (the camera of Y Plane an older save or link carries: no view draws Y)
+    delete st.rightView;
     const w = st.clipWin;
     if (w && !(isNum(w.x0) && isNum(w.x1) && isNum(w.y0) && isNum(w.y1) && w.x1 > w.x0 && w.y1 > w.y0)) delete st.clipWin;
     st.meshN = Math.max(MESH_MIN, Math.min(MESH_MAX, Math.round(+st.meshN) || 240));
@@ -810,7 +815,7 @@
     if (typeof Funcs.stageFunctions === 'function') { try { stageFns = Funcs.stageFunctions(S.steps, built); } catch (e) { console.error('stageFunctions', e); stageFns = null; } }
     if (!Array.isArray(stageFns) || stageFns.length !== S.steps.length + 1) stageFns = localStageFunctions();
     if (GLR.ok) {
-      try { GLR.setChain(GLChain.build(S.steps, built)); } catch (e) { console.error('GLChain', e); }
+      try { GLR.setChain(GLChain.build(S.steps, built)); } catch (e) { console.error('GLChain', e); GLR.refuseChain(String((e && e.message) || e)); }
     }
   }
   const nSteps = () => S.steps.length;
@@ -876,27 +881,24 @@
   // the stage ‹ › rest Y on (whole chain, none focused), else -1; the map to it is named F_j, the first j steps' composite
   const parkedAt = () => (S.focus === 0 && trans.at >= 0 ? trans.at : -1);
   const fNameTex = () => (S.focus === 0 ? (parkedAt() >= 0 ? `F_{${parkedAt()}}` : 'F') : `f_{${S.focus}}`);
-  // ---- the panes' views (panels.md 2): X on the left, Y on the right ----
+  // ---- X's views (panels.md 2) ----
   // lPlain: X Plane with the shapes; lColor: X Plane + Phase (the phase
   // portrait); lGlobe: X Sphere (lPhase: with the portrait); lLand: X Landscape;
-  // lFlat: X shows a plane in leftView() coordinates (drawing, rulers, flat overlays). rImage: Y Plane (the images,
-  // the targets); rGlobe: Y Sphere.
+  // lFlat: X shows a plane in leftView() coordinates (drawing, rulers, flat overlays); the Stack's floor is a plane seen
+  // by its camera, not flat.
   // (merged views, merged-views.md: X's picture follows the top bar's view: X → Y shows the shapes on X's Plane or
   // Sphere; Phase the portrait on its own Plane or Sphere (view.P); Landscape the relief, phase-coloured or plaster)
   const xSurf = () => { const v = S.view; return v.main === 'phase' ? v.P.surf : v.main === 'land' ? 'land' : v.L.surf; };
   const lPhase = () => S.view.main === 'phase' || (S.view.main === 'land' && !!S.view.D.phase);
-  const lFlat = () => xSurf() === 'plane';
+  const lFlat = () => xSurf() === 'plane' && !stackOn();
   const lPlain = () => S.view.main === 'xy' && S.view.L.surf === 'plane';
   const lColor = () => S.view.main === 'phase' && S.view.P.surf === 'plane';
   const lGlobe = () => xSurf() === 'sphere';
   const lLand = () => S.view.main === 'land';
-  const rImage = () => S.view.R.surf === 'plane';
-  const rGlobe = () => S.view.R.surf === 'sphere';
   // the Sphere's equatorial plane of X's globe (X → Y's z-sphere or the phase sphere)
   const xView = () => (S.view.main === 'phase' ? S.view.P : S.view.L);
-  // the pane a merged view shows alone ('L': Phase, Landscape; 'R': X → Y with the deformation), else the expanded
-  // pane of the split view (S.solo) or null
-  const solo = () => (SV.on ? 'L' : Views.merged(S.view, morphOn()) || (S.view.main === 'xy' ? S.solo : null));
+  // the one pane: X ('L'), in the steps view and the classic view alike
+  const solo = () => 'L';
   // X paints F (the portrait, the landscape or the phase globe): it follows the homotopy while the transport is open
   const lPaintsF = () => lPhase() || lLand();
   // the landscape's material: Phase off is plaster; on, it paints Plain or Tiles (the styles the relief can paint, P10)
