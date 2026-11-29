@@ -1143,7 +1143,7 @@
             if (pass === 'colour') u1f(Pc, 'uFade', 0);
             info.copies++;
             if (!cp.seam) info.copyPatches = h.pp.length;
-            else info.seamFar[i] = { box: Object.assign({}, band || sb), n, jump: !band, far: h.far.map((p) => ({ polar: [...p.polar], N: p.N, cols: p.polar.cols })) };
+            else info.seamFar[i] = { box: Object.assign({}, band || sb), n, jump: !band, far: h.far.map((p) => ({ polar: [...p.polar], N: p.N, cols: p.polar.cols, walls: p.polar.walls || null })) };
           }
           gl.disable(gl.POLYGON_OFFSET_FILL);
         });
