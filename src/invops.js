@@ -397,6 +397,18 @@ const InvOps = (() => {
     const Rw = m * (1 - t) / (t * Math.max(la, Math.pow(la, 1 - t))) - t * abs(sub(d.fp, d.p));
     return Rw > 0 && Number.isFinite(Rw) ? { p: d.p, Rw, Rz: d.rN / t } : null;
   }
+  // a polynomial zoom glide of degree 2 to 4, ops [AFF(t, (1 − t) p), op, AFF(k, c0)] (Inverse.homOps' own ops, op a
+  // closed form: QUAD, RAT3, RAT4): op with zoomCert's certificate in its own coordinates, p.zc. Its input is y = (w −
+  // c0) / k and its output x = p + t (z − p), so |w − p| < Rw is |y − y0| < Ry = Rw / |k| with y0 = (p − c0) / k, and the
+  // root kept |x − p| < rN; zc null where there is none (the program the same: zc's cells hold Ry −1). Inside it pre()
+  // keeps that root alone, each member its place m. Any other ops are as they are
+  function zoomClosed(ops, b, t, k, c0) {
+    const o = ops.length === 1 && b.nat && b.nat.kind === 'ratzoom' && b.nat.dq === 0 && ['QUAD', 'RAT3', 'RAT4'].includes(ops[0].kind) ? ops[0] : null;
+    if (!o) return ops;
+    const c = zoomCert(b, t), zc = c && { y0: div(sub(c.p, c0), k), Ry: c.Rw / abs(k), p: c.p, rN: b.natData.rN };
+    const kept = (y) => (m) => !zc || !(abs(sub(y, zc.y0)) < zc.Ry) || abs(sub(m.u, zc.p)) < zc.rN;
+    return [Object.assign({}, o, { p: Object.assign({}, o.p, { zc }), pre: (y) => o.pre(y).filter(kept(y)) })];
+  }
   function opNewt(t, H, back, deg, anchor, pole, cert) {
     const Ht = H(t);
     const counts = newtSeedCounts(back), seeds = counts ? counts.reduce((a, k) => a * k, 1) : 0;
@@ -1905,7 +1917,7 @@ const InvOps = (() => {
   return {
     IPOW_MAX, op, opAff, opMob, opIpow, opRootPow, opExp, opLog, asinS, acosS, asinhS, atanS, atanhS, opSin, opCos,
     opTan, opSinh, opCosh, opTanh, tanhAnc, tanAnc, P1, PI_, opAsin, opAcos, opAtan, opAsinh, opAcosh, opAtanh,
-    opJouk, opIjouk, opConj, opQuad, opRat2, opRatN, cubicRoots, quarticRoots, ratPoly, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, opNewt, zoomCert, setCertOn, newtDH, newtStep, NEWT_K, NEWT_RAY, newtRayStages, NEWT_POL, NEWT_FD, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, newtBackK, newtGridK, newtSeedCounts, newtPolyCoeffs, newtAberthStart, newtAberth, stepOps, rationalForm, ratCritical,
+    opJouk, opIjouk, opConj, opQuad, opRat2, opRatN, cubicRoots, quarticRoots, ratPoly, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, opNewt, zoomCert, zoomClosed, setCertOn, newtDH, newtStep, NEWT_K, NEWT_RAY, newtRayStages, NEWT_POL, NEWT_FD, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, newtBackK, newtGridK, newtSeedCounts, newtPolyCoeffs, newtAberthStart, newtAberth, stepOps, rationalForm, ratCritical,
     REPT_DEG, REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH,
     REPT_ESC_GROW, reptSolve, reptCert, reptNode, reptEnclose, reptDisc, reptEscF, reptMono, reptForm, reptHead, opRept
   };
