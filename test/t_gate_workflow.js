@@ -60,7 +60,7 @@ ok('Gate: the unit tests skipped: fail', verdict({ unit: 'skipped' }).status ===
 // chain on Windows unless the glsl input is core
 const plan = job('plan');
 ok('the plan reads no event but a run by hand (no github.event.*, no event_name, no labels)', !/github\.event\b|github\.event_name|labels\.\*/.test(plan), (/github\.event\S*/.exec(plan) || [])[0]);
-const step = (id) => { const m = new RegExp(`- id: ${id}\\n[\\s\\S]*?\\n( +)run: \\|\\n([\\s\\S]*?)(?=\\n {0,6}\\S|\\n*(?![\\s\\S]))`).exec(plan); return m ? m[2].split('\n').map((l) => l.slice(m[1].length + 2)).join('\n') : ''; };
+const step = (id) => { const sm = new RegExp(`- id: ${id}\\n[\\s\\S]*?\\n( +)run: \\|\\n([\\s\\S]*?)(?=\\n {0,6}\\S|\\n*(?![\\s\\S]))`).exec(plan); return sm ? sm[2].split('\n').map((l) => l.slice(sm[1].length + 2)).join('\n') : ''; };
 const sh = (code, env) => { const out = path.join(require('os').tmpdir(), `gate-wf-o-${process.pid}-${pass + fail}`); fs.writeFileSync(out, '');
   const r = spawnSync('bash', ['-c', code], { cwd: ROOT, encoding: 'utf8', env: Object.assign({}, process.env, env, { GITHUB_OUTPUT: out, GITHUB_STEP_SUMMARY: '/dev/null' }) });
   const o = fs.readFileSync(out, 'utf8'); fs.rmSync(out, { force: true }); return Object.assign(r, { out: o }); };
