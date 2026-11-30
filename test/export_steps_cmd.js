@@ -186,7 +186,7 @@ for (const ex of [1, 18]) {
 // and the caption says so. ζ's w₁ frame lies round ζ's values near 0, far from the camera's window [-10,10]x[12.5,27.5]
 await go(`${base}/test.html?view=steps&ns=xsvfit${Date.now() % 1e7}`);
 await settled({ until: 'window.MathJax && typeof MathJax.tex2svg === "function" && !!window.__cmwSteps && !!window.Figure', max: 30000 });
-await ev(`(__cmwExample(18), __cmwSet('wKey', false), 1)`);
+await ev(`(__cmwExample(${exampleNames().indexOf('Zeros of the zeta function')}), __cmwSet('wKey', false), 1)`);
 await settled({ until: '__cmwSteps().planes.length === 2', max: 15000, floor: 300 });
 const cam = await ev('__cmwStageBox()');
 for (const crop of ['fit', 'screen']) {

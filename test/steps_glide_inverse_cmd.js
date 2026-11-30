@@ -198,8 +198,8 @@ for (const [steps, b, us] of [[[{ type: 'ijouk', repeat: { n: 3, len: 1 } }], 1,
 {
   const INK_PAPER = 240, FRAME_MS = 600000, FIRST_MS = 120000, HELD_DIFF = 6, HELD_OVER = 0.002, HELD_FAR = 10 * HELD_OVER, FRAME_SEARCH_MS = 0.001;
   const FLOOR = { 0.25: 0.045, 0.5: 0.065, 0.75: 0.07 };
-  const ex = names.indexOf('Zeros of the zeta function'), sq = names.indexOf('Quarter plane squared'), ps = names.indexOf('Partial sums of the exponential');
-  ok('the zeta, the squared and the partial sums examples are found', ex >= 0 && sq >= 0 && ps >= 0, names.length);
+  const ex = names.indexOf('Zeros of the zeta function'), sq = names.indexOf('Square root and its sheets'), ps = names.indexOf('Partial sums of the exponential');
+  ok('the zeta, the square root and the partial sums examples are found', ex >= 0 && sq >= 0 && ps >= 0, names.length);
   // (the control for the hold: the page's idle moments come at once, as on a fast machine, so the idle job would end the tracks'
   // hold within a frame or two of every scrub below, if the checks did not hold it; installed for the pages of this block)
   const eager = await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.requestIdleCallback = (f) => setTimeout(() => f({ timeRemaining: () => 50, didTimeout: false }), 0);' });
@@ -286,8 +286,8 @@ for (const [steps, b, us] of [[[{ type: 'ijouk', repeat: { n: 3, len: 1 } }], 1,
   // a glide with an exact inverse needs no tracks: never held
   await load(sq, 0.5);
   const r3 = await first(0.5, true);
-  info['squared scrub at once'] = r3;
-  ok('z squared scrubbed at once after load: never held, drawn by the inverse pass', !r3.hold && !!r3.g && r3.g.path === 'inverse', r3);
+  info['square root scrub at once'] = r3;
+  ok('the square root scrubbed at once after load: never held, drawn by the inverse pass', !r3.hold && !!r3.g && r3.g.path === 'inverse', r3);
   const k3 = await noTracks(1);
   info['squared tracks'] = k3;
   ok('z squared (a root power): the idle job makes no pole tracks, and the glide\'s key holds plane 1\'s points alone', k3.ok, k3);

@@ -13,7 +13,7 @@ const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/local
 const BASE = `http://localhost:${PORT}`;
 const names = exampleNames();
 // (z + 1/z)
-const POLE_EX = 'Cauchy: a regular part and a pole';
+const POLE_EX = 'Cauchy: three singularities';
 // ms a link reads not complete; the motion's time (ms) each frame adds; the waits (ms) for a page and a motion; the frames
 // in a row the thread stays put that make a hold
 const SECOND_LINK_MS = 15000, PLAY_STEP_MS = 47, READY_MS = 60000, PLAY_MS = 180000, STILL_FRAMES = 3;

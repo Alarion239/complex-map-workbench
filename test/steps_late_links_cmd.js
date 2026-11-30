@@ -82,7 +82,7 @@ const RING_FULL_FRAMES = 4;
 const NEWT_EX = 'Partial sums of the exponential', POLES_EX = 'Poles of the Gamma function', GLIDE_U = 0.5;
 const { PARKED_DRAWN, GALLERY: REPT_EX, loadGallery, parkInside } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'parked_kit.js'), 'utf8'))({ ev, settled, exampleNames });
 // (z + 1/z)
-const POLE_EX = 'Cauchy: a regular part and a pole';
+const POLE_EX = 'Cauchy: three singularities';
 // a play held with nothing changed: a frame's pole budget (ms) that keeps it held for its tracks, the animation frames it
 // is watched over, the idle callbacks given time in them, and the largest share of them the left pane may draw (the
 // frames other code asks for: the pane's status notes, the labels once still; the held frames themselves draw none)

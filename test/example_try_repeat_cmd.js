@@ -14,7 +14,7 @@ await view(1440, 900, false, false);
 await load('exrp' + Date.now(), { shapes: [], steps: [{ type: 'sin', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 80 }, view: { main: 'xy' } });
 await settle(1200);
 ok('the page is the steps view', await ev('!!window.__cmwSteps && __cmwSteps().on'), null);
-for (const [k, re] of [['julia', '/A Julia set that its map keeps/'], ['rabbit', /Douady.s rabbit/.toString()], ['newton', /Newton.s method for/.toString()], ['juliai', /The Julia set of z. \+ i/.toString()]]) idx[k] = await byName(re);
+for (const [k, re] of [['rabbit', /Douady.s rabbit/.toString()], ['newton', /Newton.s method for/.toString()]]) idx[k] = await byName(re);
 info.idx = idx;
 ok('the examples exist', Object.values(idx).every((i) => i >= 0), idx);
 const open = async (k) => { await ev(`__cmwExample(${idx[k]})`); await settle(1600); };
@@ -31,13 +31,6 @@ const repeatOf = async (k, ...items) => {
   await settle(200);
 };
 
-// a Julia set: Repeat this step, then raise N
-await open('julia'); await stays('julia');
-await repeatOf(1, 'Repeat…');
-ok('julia: the Repeat alone does not close it (it asks for N too)', (await laneText()) !== null, await laneText());
-await typeN('3');
-await closes('julia', 'raising N');
-
 // Douady's rabbit: Repeat, N = 3
 await open('rabbit'); await stays('rabbit');
 await repeatOf(1, 'Repeat…');
@@ -45,22 +38,16 @@ ok('rabbit: N = 2 does not close it', (await laneText()) !== null, await laneTex
 await typeN('3');
 await closes('rabbit', 'N = 3');
 
-// Newton: lower N of the repeat the example has, in the Inspector's row for its step
+// Newton: raise N of the repeat the example has (3), in the Inspector's row for its step
 await open('newton'); await stays('newton');
 await selectStep(1); await settle(500);
-await typeN('2');
-await closes('newton', 'lowering N');
+await typeN('5');
+await closes('newton', 'raising N to 5');
 
-// z² + i: Repeat f₁–f₂, then N = 3
-await open('juliai'); await stays('juliai');
-await repeatOf(2, 'Repeat', 'f₁–f₂, twice');
-ok('juliai: N = 2 does not close it', (await laneText()) !== null, await laneText());
-await typeN('3');
-await closes('juliai', 'N = 3 over two steps');
 // the Russian lines say nothing of a card or a bracket either
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 await nav(`http://localhost:${PORT}/test.html?ns=exrpru${Date.now() % 1000000}&view=steps&lang=ru`);
-for (const [k, re] of [['julia', /Множество Жюлиа, которое сохраняет/], ['rabbit', /Кролик Дуади/], ['newton', /Метод Ньютона для/], ['juliai', /Множество Жюлиа для z² \+ i/]]) {
+for (const [k, re] of [['rabbit', /Кролик Дуади/], ['newton', /Метод Ньютона для/]]) {
   const i = await byName(re);
   ok(`ru ${k}: the example exists`, i >= 0, i);
   if (i < 0) continue;

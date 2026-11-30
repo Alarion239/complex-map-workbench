@@ -28,7 +28,7 @@ const settle = async () => {
   for (let k = 0; k < 40 && await ev('typeof GLR !== "undefined" && GLR.compiling === true'); k++) await sleep(250);
   await sleep(1500);
 };
-await ev('(__cmwExample(7), 1)');
+await ev(`(__cmwExample(${exampleNames().indexOf('Square root and its sheets')}), 1)`);
 await settle();
 const hs = await ev('__cmwCutHandles()');
 ok('B: example 7 has its cut handle', hs.length === 1, hs);
