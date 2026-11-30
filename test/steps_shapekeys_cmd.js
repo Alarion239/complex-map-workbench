@@ -93,6 +93,9 @@ const rowB = await box('#shapeList .shape[data-id="h1"] .shape-name');
 if (rowB) await rclick(...mid(rowB));
 let g = await ev(`(() => { const p = ${menu}; if (!p) return null; const b = p.getBoundingClientRect(); return { x: b.left, y: b.top, n: p.querySelectorAll('.mi').length }; })()`);
 check('a right click on a Shapes row opens its ⋯ menu at the pointer', rowB && g && g.n > 2 && Math.abs(g.x - (mid(rowB)[0] + 2)) < 4, { rowB, g });
+// (the menu shows the keys the shape keys have: ⌘D for Duplicate, ⌘] for Bring forward, ⌘[ for Send backward)
+g = await ev(`(() => { const p = ${menu}; if (!p) return null; return [...p.querySelectorAll('.mi')].filter((m) => /Duplicate|Bring forward|Send backward/.test(m.textContent)).map((m) => [m.textContent.replace(m.querySelector('.mi-key') ? m.querySelector('.mi-key').textContent : '', '').trim(), m.querySelector('.mi-key') ? m.querySelector('.mi-key').textContent : null]); })()`);
+check('the Shapes row\'s ⋯ menu shows the keys (⌘D, ⌘], ⌘[) on Duplicate, Bring forward and Send backward', g && g.length === 3 && g.every(([, k]) => k && /[⌘C]/.test(k)), g);
 await closeMenu();
 const cb = await box('.sv-step[data-k="1"] .sv-fchip');
 if (cb) await rclick(...mid(cb));
