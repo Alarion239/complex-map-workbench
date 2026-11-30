@@ -397,7 +397,7 @@ const VIEWS = {
   'i18n_cmd.js': steps({ pin: true }),
   'i18n_classic_cmd.js': classic('the Deformation\'s keys on a Russian layout (Ь, З), the digit keys that pick X → Y, Phase and Landscape, and the classic Landscape title of the logarithm\'s example: the steps view has none of those keys (its play and Paths keys and its plane head\'s sheets are in i18n_cmd)'),
   'i18n_walk_cmd.js': port('words', 'it walks the classic views, cards and Deformation; the steps view\'s own walk is i18n_walk_steps_cmd'),
-  'i18n_walk_steps_cmd.js': steps(),
+  'i18n_walk_steps_cmd.js': steps({ pin: true }),   // (its pages, load(…, 'steps'), ask ?view=steps themselves)
   'raw_tex_cmd.js': steps({ pin: true }),
   'raw_tex_classic_cmd.js': classic('the shapes\' raw-TeX scan in X → Y, Phase and Landscape, which the steps view replaces with its planes and surfaces (raw_tex_cmd)'),
   'split_cmd.js': steps({ pin: true }),
