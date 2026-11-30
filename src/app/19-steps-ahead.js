@@ -112,6 +112,14 @@
     if (next) svAheadRun(R.M);
     else if (R.state === 'done' || R.state === 'live') svGateTick();
   }
+  // the ms the fill of motion M has left before it ends: its frames left at its rate so far (or, before its second frame, at
+  // its chain's cost), at most until the draw wait cuts it (aheadWaitMs from its start); null when no fill of M runs
+  function svAheadLeftMs(M) {
+    const R = svAhead;
+    if (!R || R.state !== 'fill' || R.key !== svAheadKey(paneL, M)) return null;
+    const rate = svAheadRate(R) || svAheadCost.get(R.ckey) || 0;
+    return Math.max(0, Math.min(rate * (R.N - R.n), aheadWaitMs() - (performance.now() - R.t0)));
+  }
   // the fill's rate: ms a kept frame, from its second kept frame on (the first one's one-time costs, the scratch canvas's,
   // are left out), the redraws of rejected frames between them counted; 0 before
   const svAheadRate = (R) => (R.n >= 2 ? (R.ends[R.n - 1] - R.ends[0]) / (R.n - 1) : 0);
@@ -222,8 +230,10 @@
     const R = svAhead, plan = svAheadPlan(M);
     if (plan == null) { svAheadProbeM = M; return; }
     const why = R && R.state === 'live' && R.key === svAheadKey(paneL, M) ? R.why : plan === 'time' || plan === 'memory' ? plan : null;
-    if (!why || svAheadSaid.has(svAheadKey(paneL, null) + why)) return;
-    svAheadSaid.add(svAheadKey(paneL, null) + why);
+    // (once for the chain's steps and the reason: a move of the camera, a selection or an edit of a shape says nothing again)
+    const said = chainSig[nSteps()] + '|' + why;
+    if (svAheadSaid.has(said)) return;
+    svAheadSaid.add(said);
     svAheadNote = why === 'time' ? $t('The glide draws as it goes: its frames would take too long to prepare.') : why === 'memory' ? $t('The glide draws as it goes: its frames would not fit in memory.') : $t('The glide draws as it goes: a frame could not be prepared exactly.');
   }
   // words the view says, with the note of the motion that just started after them (m: the note, taken already)
