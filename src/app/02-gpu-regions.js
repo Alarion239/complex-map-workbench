@@ -745,8 +745,9 @@
   // a cut mesh, x a job or a published mesh (end: its budget's end, budgetWhy): the steps view's flat whole-plane mesh
   // (SV_ALL) that a budget ended (work, nodes or time) leaves a fold of the map pending and undrawn, where other sheets
   // and bare paper show through; svCarryRegions draws the region mesh, whose fix-up draws that fold right, in its place.
-  // A linking stand-in is not cut: the region mesh needs the chain's program it waits for
-  const smCut = (x, end) => !!end && x.slot === SV_ALL.id + '|SV|flat' && x.why !== 'linking';
+  // A linking stand-in is not cut: the region mesh needs the chain's program it waits for. (An export's mesh, slot
+  // '...|flat|x', is cut the same way, and its figure draws the region mesh too)
+  const smCut = (x, end) => !!end && x.slot.startsWith(SV_ALL.id + '|SV|flat') && x.why !== 'linking';
   // SPEC 8.8: what to draw for forward shape s in a view -> null (the direct GPU path) | {e} (a published mesh valid for
   // the view: drawn alone) | {old} (the old mesh of the same content while its rebuild runs: inside its guard box, the
   // GPU image around it). allowJob: a job may be requested for this view (live panes; not a pending compile).
