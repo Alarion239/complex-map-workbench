@@ -27,9 +27,13 @@
 //   node ci/glide_ratchet.js check RESULT.json        exit 1 when a metric rose
 //   node ci/glide_ratchet.js update RESULT.json [--init] [--raise '<scene> <metric>'... --why '<reason>']
 //                                 write the result as its renderer's entry: lower what went down (a PR that made a glide
-//                                 lighter lowers the baseline in the same PR); refused while a metric rose, unless each
-//                                 rise is named with --raise and its reason given with --why (kept in the entry: raised);
-//                                 --init: a renderer with no entry yet (every other entry as it was)
+//                                 lighter lowers the baseline in the same PR), each metric at the lower of the entry's
+//                                 and the result's (a rise within the tolerance passes check but is not stored); refused
+//                                 while a metric rose, unless each rise is named with --raise and its reason given with
+//                                 --why (stored as measured; the reason kept in the entry: raised). --init: a renderer
+//                                 with no entry yet, held the same way to the lowest of the other renderers' entries over
+//                                 the same clock and reps (every other entry as it was); with --why, an entry whose clock
+//                                 or reps are not the result's, made again as measured (the reason kept: setup)
 // The browser is the perf suite's (test/regress/perf/cdp.js), with CMW_ANGLE and CMW_CHROME_ARGS as there; locally, the
 // layout shards' lavapipe environment (ci/README.md, Layout invariants).
 const fs = require('fs');
@@ -66,12 +70,17 @@ function rows(m) {
     ...Object.entries(m.pass).filter(([k]) => m.passDraws[k] > 0).map(([k, v]) => [`pass.${k}`, v, false]), ...Object.entries(m.passDraws).map(([k, v]) => [`passDraws.${k}`, v, false])];
 }
 const valueOf = (m, key) => { if (!m) return undefined; const [a, b] = key.split(/\.(.*)/s); return b !== undefined ? (m[a] || {})[b] : m[a]; };
+const setValue = (m, key, v) => { const [a, b] = key.split(/\.(.*)/s); if (b === undefined) m[a] = v; else { m[a] = m[a] || {}; if (v) m[a][b] = v; else delete m[a][b]; } };
+// the gated metrics of a scene's entry (was) and a result's (now): the keys of either (the classic scene: its draws only)
+const gatedKeys = (was, now) => [...new Set([...rows(was).map((r) => r[0]), ...rows(now).map((r) => r[0])])]
+  .filter((key) => !was.classic || ['draws', 'draws50'].includes(key));
+const own = (o, k) => !!o && Object.hasOwn(o, k);
 
 // a result against the baseline -> { kind: 'bad-renderer' | 'no-entry' | 'setup' | 'same', rises: [{ scene, key, was, now }],
 // lowered: [...], missing: [scenes the result lacks], errors: [scene: error] }
 function compare(base, res) {
   if (!knownRenderer(res.renderer)) return { kind: 'bad-renderer', rises: [], lowered: [], missing: [], errors: [] };
-  const entry = base && base.renderers && base.renderers[res.renderer];
+  const entry = base && own(base.renderers, res.renderer) ? base.renderers[res.renderer] : null;
   if (!entry) return { kind: 'no-entry', renderers: Object.keys((base && base.renderers) || {}), rises: [], lowered: [], missing: [], errors: [] };
   if (res.clock !== entry.clock || res.reps !== entry.reps) return { kind: 'setup', rises: [], lowered: [], missing: [], errors: [] };
   const rises = [], lowered = [], missing = [], errors = [];
@@ -79,9 +88,7 @@ function compare(base, res) {
     const now = res.scenes[scene];
     if (!now) { missing.push(scene); continue; }
     if (now.error) { errors.push(`${scene}: ${now.error}`); continue; }
-    const keys = new Set([...rows(was).map((r) => r[0]), ...rows(now).map((r) => r[0])]);
-    for (const key of keys) {
-      if (was.classic && !['draws', 'draws50'].includes(key)) continue;
+    for (const key of gatedKeys(was, now)) {
       const a = valueOf(was, key) || 0, b = valueOf(now, key) || 0;
       // (frames: the fixed clock's count, equal or the clock did not hold)
       if (key === 'frames' ? b !== a : b > a * (1 + tolOf(key)) + 1e-9) rises.push({ scene, key, was: a, now: b });
@@ -91,26 +98,60 @@ function compare(base, res) {
   return { kind: 'same', rises, lowered, missing, errors };
 }
 
-// the baseline after `update` with a result -> { next, refuse: [why not] }
+// the scene update stores: each gated metric at the lower of the entry's and the result's, unless it is a raise named with
+// --raise (named: a set of '<scene> <metric>'), so the tolerances are check's alone and the entry never climbs by them;
+// what is not gated (the classic scene's frames and uniforms, a pass that makes no draw) as measured
+function keep(scene, was, now, named) {
+  if (!was || !now || now.error) return now;
+  const out = JSON.parse(JSON.stringify(now));
+  for (const key of gatedKeys(was, now)) if (!named.has(`${scene} ${key}`)) setValue(out, key, Math.min(valueOf(was, key) || 0, valueOf(now, key) || 0));
+  return out;
+}
+
+// the entry a new renderer's result is held to: the lowest of the other renderers' entries over the same clock and reps,
+// metric by metric (the work is the app's, the same on any renderer), or null when there is none
+function refEntry(renderers, res) {
+  const same = Object.keys(renderers).filter((r) => r !== res.renderer && renderers[r].clock === res.clock && renderers[r].reps === res.reps).map((r) => renderers[r]);
+  if (!same.length) return null;
+  const scenes = {};
+  for (const e of same) {
+    for (const [scene, m] of Object.entries(e.scenes)) scenes[scene] = scenes[scene] ? keep(scene, scenes[scene], m, new Set()) : m;
+  }
+  return { clock: res.clock, reps: res.reps, scenes };
+}
+
+// the baseline after `update` with a result -> { next, refuse: [why not], compare }
 function apply(base, res, o = {}) {
-  const c = compare(base, res), refuse = [];
-  const entry = { clock: res.clock, reps: res.reps, made: res.commit || null, scenes: res.scenes };
+  const renderers = (base && base.renderers) || {};
+  const c = compare(base, res), refuse = [], raise = o.raise || [];
+  const prev = own(renderers, res.renderer) ? renderers[res.renderer] : null;
+  // (the entry the result is held to: its own; a new renderer's, the others'; none when the setup changed)
+  let ref = c.kind === 'same' ? prev : null, cc = c;
   if (c.kind === 'bad-renderer') refuse.push(`the renderer could not be read (${JSON.stringify(res.renderer)}): no entry is made for it`);
   else if (c.kind === 'no-entry' && !o.init) refuse.push(`no entry for this renderer (${res.renderer}): --init`);
-  else if (c.kind === 'setup') refuse.push(`the result's clock or reps (${res.clock}, ${res.reps}) are not its entry's: measure with ci/glide_ratchet.js run`);
-  else if (c.kind === 'same') {
-    if (c.missing.length || c.errors.length) refuse.push(`scenes that did not run: ${[...c.missing, ...c.errors].join('; ')}`);
-    const names = c.rises.map((x) => `${x.scene} ${x.key}`), raise = o.raise || [];
+  else if (c.kind === 'setup' && !(o.init && o.why)) refuse.push(`the result's clock or reps (${res.clock}, ${res.reps}) are not its entry's (${prev.clock}, ${prev.reps}): measure with ci/glide_ratchet.js run, or, when the setup is meant to change, make the entry again with --init --why '<reason>'`);
+  else if (c.kind === 'no-entry') { ref = refEntry(renderers, res); if (ref) cc = compare({ renderers: { [res.renderer]: ref } }, res); }
+  const names = cc.kind === 'same' ? cc.rises.map((x) => `${x.scene} ${x.key}`) : [];
+  if (cc.kind === 'same') {
+    if (cc.missing.length || cc.errors.length) refuse.push(`scenes that did not run: ${[...cc.missing, ...cc.errors].join('; ')}`);
     const unnamed = names.filter((n) => !raise.includes(n));
-    if (unnamed.length) refuse.push(`these rose: ${c.rises.filter((x) => unnamed.includes(`${x.scene} ${x.key}`)).map((x) => `${x.scene} ${x.key} ${x.was} -> ${x.now}`).join('; ')}: make the glide lighter, or, when the work is meant, name each with --raise '<scene> <metric>' and give --why '<reason>'`);
+    const against = ref === prev ? '' : ' (against the other renderers\' entries: the work is the same on any renderer)';
+    if (unnamed.length) refuse.push(`these rose${against}: ${cc.rises.filter((x) => unnamed.includes(`${x.scene} ${x.key}`)).map((x) => `${x.scene} ${x.key} ${x.was} -> ${x.now}`).join('; ')}: make the glide lighter, or, when the work is meant, name each with --raise '<scene> <metric>' and give --why '<reason>'`);
     else if (names.length && !o.why) refuse.push('--raise needs --why \'<reason>\'');
-    const stray = raise.filter((n) => !names.includes(n));
-    if (stray.length) refuse.push(`--raise names no rise: ${stray.join('; ')}`);
-    const prev = base.renderers[res.renderer];
-    if (names.length) entry.raised = [...(prev.raised || []), { keys: names, why: o.why, made: res.commit || null }];
-    else if (prev.raised) entry.raised = prev.raised;
+  } else if (c.kind !== 'bad-renderer') {
+    const bad = Object.entries(res.scenes).filter(([, m]) => m.error).map(([k, m]) => `${k}: ${m.error}`);
+    if (bad.length) refuse.push(`scenes that did not run: ${bad.join('; ')}`);
   }
-  const next = { about: ABOUT, renderers: Object.assign({}, (base && base.renderers) || {}) };
+  const stray = raise.filter((n) => !names.includes(n));
+  if (stray.length) refuse.push(`--raise names no rise: ${stray.join('; ')}`);
+  const named = new Set(names), scenes = {};
+  for (const [scene, now] of Object.entries(res.scenes)) scenes[scene] = keep(scene, ref && ref.scenes[scene], now, named);
+  const entry = { clock: res.clock, reps: res.reps, made: res.commit || null, scenes };
+  const raised = [...((prev && prev.raised) || []), ...(names.length ? [{ keys: names, why: o.why, made: res.commit || null }] : [])];
+  if (raised.length) entry.raised = raised;
+  if (c.kind === 'setup') entry.setup = [...(prev.setup || []), { was: { clock: prev.clock, reps: prev.reps }, why: o.why, made: res.commit || null }];
+  else if (prev && prev.setup) entry.setup = prev.setup;
+  const next = { about: ABOUT, renderers: Object.assign({}, renderers) };
   if (!refuse.length) next.renderers[res.renderer] = entry;
   return { next, refuse, compare: c };
 }

@@ -1,8 +1,10 @@
 // ci/glide_ratchet.js (#2785): the work of a glide frame, counted at a fixed clock, only goes down. On made-up results:
 // the frames' summary; a rise fails (exactly for the median draws and the full-screen draws, beyond 0.5 % for the mean
 // draws, vertices and pixels, beyond 1 % for uniforms and the passes, a pass the entry lacks from 0); a frame count that differs fails (the clock did not hold); a
-// drop is reported, and update lowers the entry; a renderer with no entry, or one that could not be read, fails; update
-// refuses a rise unless each is named with --raise and a --why is given, and keeps them in the entry; the classic
+// drop is reported, and update lowers the entry, storing each metric at the lower of the entry and the result (a rise
+// within the tolerance is not stored, so repeated updates cannot climb); a renderer with no entry, or one that could not be read, fails; update
+// refuses a rise unless each is named with --raise and a --why is given, and keeps them in the entry; --init holds a new
+// renderer to the other renderers' entries the same way, and with --why makes an entry over another clock again; the classic
 // scene gates its draws only, and a pass that makes no draw is not gated. Run: node test/t_glide_ratchet.js
 const fs = require('fs');
 const os = require('os');
@@ -62,10 +64,39 @@ ok('update refuses when only some rises are named', A(res({ pull: extra, cpoly }
 ok('update refuses a --raise that names no rise', A(res({ pull: extra, cpoly }), { raise: [...names, 'pull uni'], why: 'w' }).refuse.some((x) => /names no rise/.test(x)));
 const up = A(res({ pull: extra, cpoly }), { raise: names, why: 'the colour plot pass (#0)' });
 ok('update with each rise named and a reason writes it, the reason kept', !up.refuse.length && up.next.renderers[R].scenes.pull.full === 2 && up.next.renderers[R].raised[0].why === 'the colour plot pass (#0)' && up.next.renderers[R].raised[0].keys.length === names.length);
-ok('update refuses a renderer with no entry without --init, writes it with', A(res({ pull: pull() }, { renderer: 'Apple M2' })).refuse.length === 1 && !!A(res({ pull: pull() }, { renderer: 'Apple M2' }), { init: true }).next.renderers['Apple M2']);
-ok('--init leaves the other entries as they were', A(res({ pull: pull() }, { renderer: 'Apple M2' }), { init: true }).next.renderers[R] === base.renderers[R]);
+const M2 = (scenes) => res(scenes, { renderer: 'Apple M2' });
+ok('update refuses a renderer with no entry without --init, writes it with', A(M2({ pull: pull(), cpoly })).refuse.length === 1 && !!A(M2({ pull: pull(), cpoly }), { init: true }).next.renderers['Apple M2']);
+ok('--init leaves the other entries as they were', A(M2({ pull: pull(), cpoly }), { init: true }).next.renderers[R] === base.renderers[R]);
 ok('update refuses a renderer that could not be read, under --init too', ['unknown', null].every((r) => A(res({ pull: pull() }, { renderer: r }), { init: true }).refuse.length === 1));
 ok('update refuses a result with a scene that did not run', A(res({ pull: pull({ draws: 9 }) })).refuse.length === 1);
+ok('a renderer named as an Object property (constructor) has no entry', C(res({ pull: pull(), cpoly }, { renderer: 'constructor' })).kind === 'no-entry');
+
+// what update stores: the lower of the entry and the result per metric, unless a named raise
+const after = (n, f) => { let b = base; for (let i = 0; i < n; i++) { const a = G.apply(b, f(b)); if (a.refuse.length) return a.refuse; b = a.next; } return b.renderers[R].scenes.pull; };
+const up5 = after(5, (b) => res({ pull: pull({ uni: b.renderers[R].scenes.pull.uni * 1.009, draws: b.renderers[R].scenes.pull.draws * 1.004 }), cpoly }));
+ok('repeated updates each within the tolerance leave the entry as it was', up5.uni === 100 && up5.draws === 10, up5);
+const mix = A(res({ pull: pull({ draws: 10.04, verts: 50 }), cpoly })).next.renderers[R].scenes.pull;
+ok('an update that lowers one metric keeps another that rose within the tolerance at its entry', mix.verts === 50 && mix.draws === 10, mix);
+ok('a named raise is stored as measured, the other metrics at the lower', (() => { const p = up.next.renderers[R].scenes.pull; return p.draws === 11 && p.passDraws.drawColorPlot === 1 && p.passDraws.drawLines === 10; })());
+ok('a pass gone is dropped from the entry', !('drawLines' in A(res({ pull: pull({ pass: {}, passDraws: {} }), cpoly })).next.renderers[R].scenes.pull.pass));
+ok('the classic scene\'s ungated frames are stored as measured', A(res({ pull: pull(), cpoly: Object.assign({}, cpoly, { frames: 9 }) })).next.renderers[R].scenes.cpoly.frames === 9);
+
+// --init of a new renderer: held to the other renderers' entries
+ok('--init refuses a rise beyond the tolerance over the other entries', /against the other renderers/.test(A(M2({ pull: pull({ draws: 10.1 }), cpoly }), { init: true }).refuse.join()));
+const m2 = A(M2({ pull: pull({ draws: 10.1 }), cpoly }), { init: true, raise: ['pull draws'], why: 'the M2 draws its lines in two batches (#0)' });
+ok('--init with the rise named and a reason writes it, the reason kept', !m2.refuse.length && m2.next.renderers['Apple M2'].scenes.pull.draws === 10.1 && m2.next.renderers['Apple M2'].raised[0].why.startsWith('the M2'));
+const m2w = A(M2({ pull: pull({ draws: 10.04, uni: 90 }), cpoly }), { init: true }).next.renderers['Apple M2'].scenes.pull;
+ok('--init stores the lower of the others\' entries and the result (a rise within the tolerance is not stored)', m2w.draws === 10 && m2w.uni === 90, m2w);
+ok('--init refuses a result that lacks a scene of the other entries', A(M2({ pull: pull() }), { init: true }).refuse.length === 1);
+ok('--init held to the lowest of two other entries', (() => { const b2 = { renderers: Object.assign({ Z: { clock: G.CLOCK, reps: G.REPS, scenes: { pull: pull({ draws: 8 }), cpoly } } }, base.renderers) }; return G.apply(b2, M2({ pull: pull({ draws: 9 }), cpoly }), { init: true }).refuse.length === 1 && !G.apply(b2, M2({ pull: pull({ draws: 8 }), cpoly }), { init: true }).refuse.length; })());
+ok('--init with no other entry over the same clock writes the result as measured', (() => { const b1 = { renderers: { [R]: Object.assign({}, base.renderers[R], { clock: 40 }) } }; return G.apply(b1, M2({ pull: pull({ draws: 99 }) }), { init: true }).next.renderers['Apple M2'].scenes.pull.draws === 99; })());
+
+// another clock or reps: the entry made again with --init --why
+const r40 = res({ pull: pull({ frames: 3, draws: 12 }), cpoly }, { clock: 40 });
+ok('another clock: update refuses, --init without --why refuses', A(r40).refuse.length === 1 && A(r40, { init: true }).refuse.length === 1);
+const s40 = A(r40, { init: true, why: 'the clock is 40 (#0)' });
+ok('another clock: --init --why makes the entry again as measured, the reason kept, the others as they were', !s40.refuse.length && s40.next.renderers[R].clock === 40 && s40.next.renderers[R].scenes.pull.draws === 12 && s40.next.renderers[R].setup[0].why === 'the clock is 40 (#0)' && s40.next.renderers[R].setup[0].was.clock === G.CLOCK);
+ok('another clock: a scene that threw is refused under --init --why too', A(res({ pull: { error: 'x' }, cpoly }, { clock: 40 }), { init: true, why: 'w' }).refuse.length === 1);
 
 // the command line: check and update on files
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glide-ratchet-'));
@@ -77,9 +108,10 @@ ok('check: the same work exits 0', run('check', file(res({ pull: pull(), cpoly }
 const cx = run('check', file(res({ pull: extra, cpoly })));
 ok('check: a fake extra pass exits 1 and names each rise', cx.status === 1 && /ROSE pull pass.drawColorPlot: 0 -> 1/.test(cx.stdout), cx.stdout);
 ok('update: refused rise leaves the file as it was', run('update', file(res({ pull: extra, cpoly }))).status === 1 && JSON.parse(fs.readFileSync(B, 'utf8')).renderers[R].scenes.pull.draws === 10);
-ok('update --init FILE: the file after the flag is the result (a new renderer)', run('update', '--init', file(res({ pull: pull() }, { renderer: 'Apple M2' }))).status === 0 && !!JSON.parse(fs.readFileSync(B, 'utf8')).renderers['Apple M2']);
+ok('update --init FILE: the file after the flag is the result (a new renderer)', run('update', '--init', file(M2({ pull: pull(), cpoly }))).status === 0 && !!JSON.parse(fs.readFileSync(B, 'utf8')).renderers['Apple M2']);
 ok('update with --raise and --why before the file reads the file, not a flag\'s value', run('update', '--raise', 'pull draws', '--why', 'w', file(res({ pull: pull({ draws: 11 }), cpoly }))).status === 0);
 ok('update: lowering writes the file', run('update', file(res({ pull: pull({ draws: 9 }), cpoly }))).status === 0 && JSON.parse(fs.readFileSync(B, 'utf8')).renderers[R].scenes.pull.draws === 9);
+ok('update --init --why on another clock writes the file', run('update', '--init', '--why', 'the clock is 40', file(res({ pull: pull({ frames: 3 }), cpoly }, { clock: 40 }))).status === 0 && JSON.parse(fs.readFileSync(B, 'utf8')).renderers[R].clock === 40);
 fs.rmSync(dir, { recursive: true, force: true });
 
 console.log(`t_glide_ratchet: ${pass} passed, ${fail} failed`);
