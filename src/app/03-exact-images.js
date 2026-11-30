@@ -925,7 +925,7 @@
     // (the corner holds one note: the cue gives way to the "Compiling…" note on the frames that draw it, and only those;
     // and to the Play gate's message while that is up, which lies over the corner on a phone, as "Compiling…" does in
     // waitNotes)
-    if (!waitNotes(pane, role, st, now) && cornerCue && now - reptT >= CUE_DELAY_MS && !svGateMessageUp()) { const text = reptTip(reptProg); paneGl[role].cueBox = cornerNote(pane, text); paneGl[role].cue = text; }
+    if (!waitNotes(pane, role, st, now) && cornerCue && now - reptT >= CUE_DELAY_MS && !svGateMessageUp()) { const text = reptTip(reptProg), box = cornerNote(pane, text); if (box) { paneGl[role].cueBox = box; paneGl[role].cue = text; } }
   }
   // the notes of a frame that waits for programs: "Preparing the GPU…" once they have waited 1.5 s, else the "Compiling…"
   // corner note once the frame has stood in for a compiling program for 300 ms; true when the "Compiling…" note was drawn
@@ -954,17 +954,36 @@
     return true;
   }
   // the compiling note: small and quiet, in the pane's lower left corner (compileBox: where it was last drawn, in the pane's CSS px,
-  // with t, the time of the frame that drew it)
+  // with t, the time of the frame that drew it; null when the last frame that would draw it gave it no room)
   let compileBox = null;
-  function compileNote(pane, t) { compileBox = Object.assign(cornerNote(pane, $t('Compiling…')), { t }); }
-  // a small quiet note of text in the pane's lower left corner: its box, in the pane's CSS px
+  function compileNote(pane, t) { const box = cornerNote(pane, $t('Compiling…')); compileBox = box && Object.assign(box, { t }); }
+  // the boxes that float over a phone plane's foot while they show, in the pane's CSS px, the lowest first: the context bar, the steps
+  // view's message and the landscape construction chip
+  function footBoxes(pane) {
+    const pr = pane.canvas.getBoundingClientRect();
+    return [Phone.shownCtxBar(), document.querySelector('#toastHost .toast'), document.querySelector('#plotL > .draft-chip.cm-on')]
+      .filter((el) => el && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden')
+      .map((el) => { const r = el.getBoundingClientRect(); return { left: r.left - pr.left, right: r.right - pr.left, top: r.top - pr.top, bottom: r.bottom - pr.top }; })
+      .sort((a, b) => b.bottom - a.bottom);
+  }
+  // a small quiet note of text in the pane's lower left corner: its box, in the pane's CSS px (null: not drawn, for want of room)
   function cornerNote(pane, text) {
     const ctx = pane.ctx;
     ctx.save();
     ctx.setTransform(pane.dpr, 0, 0, pane.dpr, 0, 0);
     ctx.globalAlpha = 1;
     ctx.font = `11px ${TH.ui}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    const bw = Math.ceil(ctx.measureText(text).width) + 14, bh = 18, x0 = 8.5, y0 = Math.round(pane.h - bh - 8) + 0.5;
+    const bw = Math.ceil(ctx.measureText(text).width) + 14, bh = 18, x0 = 8.5;
+    let top = pane.h - bh - 8;
+    // (on a phone's plane the note stands above each box floating over the plane's foot that it would meet, the lowest first. Where that
+    // leaves it no room whole inside the plane clear of the plane's readout and colour key, it gives way: drawn whole or not at all, and
+    // drawn again on the first frame with room; the LED's label and #ledLive say it all the while)
+    if (Phone.isOn()) {
+      const meets = (o) => x0 < o.right && x0 + bw > o.left && top < o.bottom && top + bh > o.top;
+      for (const o of footBoxes(pane)) if (meets(o)) top = o.top - NOTE_GAP - bh;
+      if (top < 0 || chipBoxes(pane).some(meets)) { ctx.restore(); return null; }
+    }
+    const y0 = Math.round(top) + 0.5;
     const box = { x: x0, y: y0, w: bw, h: bh };
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(x0, y0, bw, bh, 9); else ctx.rect(x0, y0, bw, bh);

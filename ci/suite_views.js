@@ -196,6 +196,7 @@ const VIEWS = {
   'steps_land_opacity_cmd.js': steps({ pin: true }),
   'pre_more_said_cmd.js': steps(),
   'compile_pill_cmd.js': steps({ pin: true }),
+  'phone_corner_note_cmd.js': steps({ pin: true }),
   'steps_chipname_cmd.js': steps(),
   'steps_rail_fit_cmd.js': steps(),
   'steps_fchip_cmd.js': steps(),

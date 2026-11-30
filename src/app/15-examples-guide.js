@@ -993,7 +993,7 @@
       // (and left of any control of the plane that its box would reach, the colour key and the plane's keys: a message is never over a control. Its place is
       // the one it has once its eased move ends: its foot at bottom, its height as it stands)
       st.removeProperty('right');
-      const keys = land ? [$('leftLegend'), ...document.querySelectorAll('.pane:not(.ph-inset) .viewstack .vbtn')].map(box) : [];
+      const keys = land ? [$('leftLegend'), ...document.querySelectorAll('.pane .viewstack .vbtn')].map(box) : [];
       const tb = keys.length ? mt.getBoundingClientRect() : null, foot = sb.top - barH - 8;
       const reached = keys.filter((k) => k && tb && tb.right > k.left && tb.left < k.right && foot > k.top && foot - tb.height < k.bottom);
       if (reached.length) st.right = Math.round(window.innerWidth - Math.min(...reached.map((k) => k.left)) + 8) + 'px';
