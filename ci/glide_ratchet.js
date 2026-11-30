@@ -17,7 +17,7 @@
 //                  layer, such as the warm bar's) is reported, not gated
 // A metric may not rise above its entry by more than its tolerance (TOLS): frames, draws50 and full exactly (the same on
 // every run of a build); draws, verts and mpx by 0.5 %, and uni and each pass's calls and draws by 1 % (the default page
-// draws one more line batch in some runs: about 1 draw in 800, from a branch that runs on the wall clock).
+// draws one more line batch in some runs: about 1 draw in 800, from a branch that runs on the wall clock, #2799).
 // A pass the entry lacks is a rise from 0. The entry is the renderer's (keyed by the WebGL renderer's name; a renderer
 // with no entry fails, and one that could not be read never gets one). The classic view's scene (cpoly) gates its draws
 // only: its glide is timed by the wall clock, and its plane is a 2D canvas (0 WebGL draws).

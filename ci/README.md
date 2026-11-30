@@ -422,6 +422,38 @@ machines (`ci/perf_shard.js` without `--advisory`; GitHub's machines are never i
 `test/t_perf_busy.js` (the wait, with a fake load source) and `test/regress/test_compare.py` (BUSY, the two clean
 passes, exit 3) test it.
 
+### The glide-work ratchet (#2785)
+
+A glide's frame times on software GL swing by more than any tolerance, so the perf suite only reports them. The work a
+glide frame does is close to the same on every run of a build, so `ci/glide_ratchet.js` counts it and gates it, as the
+lint and layout ratchets do: it may not grow beyond `ci/glide_baseline.json`, and the baseline only goes down.
+
+- **How it measures:** over the glide scenes of `tools/glide_perf.js` (`poly`, `rat`, `def`, `defin`, `pull`,
+  `land`, and the classic view's `cpoly`), with the glide's clock fixed (`__cmwSteps({ clock: 50 })`: the same frames at
+  the same places on any machine), render-ahead held live, the colour layer at full resolution and the background jobs
+  held during the measured glides. `tools/glide_kit.js`'s `WORK` counts each frame on the move: WebGL draws, vertices,
+  the pixels the draws' viewports cover, draws that cover the whole drawing buffer, uniform calls, and per GPU-layer pass
+  (`GLR.*`) its calls and the draws inside it.
+- **What fails:** a rise above the renderer's entry: the frames per run, the median draws and the full-buffer draws
+  exactly; the mean draws, vertices and pixels by more than 0.5 %; uniforms and each drawing pass's calls and draws by
+  more than 1 %. A pass the entry lacks is a rise from 0. The classic scene gates only its draws (0: its plane is a 2D
+  canvas). A renderer with no entry fails, and so does one whose name could not be read.
+- **Run it** with the layout shards' lavapipe environment (Layout invariants, above), after `python3 build.py`:
+
+  ```sh
+  node ci/glide_ratchet.js run --check          # measure this checkout's dist/ and check it (about 15 minutes)
+  node ci/glide_ratchet.js run --scenes pull,def --out .ci/glide/r.json && node ci/glide_ratchet.js check .ci/glide/r.json
+  ```
+- **When a PR makes a glide lighter**, the check lists `lower the baseline: …`, and
+  `node ci/glide_ratchet.js update .ci/glide/result.json` writes the lower numbers in the same PR.
+- **When more work is meant** (a new pass a feature needs), the check fails and the PR says why:
+  `node ci/glide_ratchet.js update <result> --raise '<scene> <metric>'… --why '<reason>'` names each rise, and the entry
+  keeps them (`raised`), for review. A rise not named is refused.
+- **A new renderer** gets its entry with `update --init`, at a head whose entries it can be compared with; every other
+  entry stays as it was.
+- **Red first:** checked against a baseline made on beta.22 (9df8dbac0), beta.24 (ca68253c4) fails on the pull-back and
+  poly glides: `drawColorPlot` 0 → 1.94 calls per frame, median draws 7 → 10, full-buffer draws 17.11 → 19.44.
+
 ## Reading the results
 
 Open the run (*Actions*, or the checks of a pull request), then a job: its **summary** lists every metric that got
@@ -606,6 +638,7 @@ Settings (environment variables):
 | `ci/gpu_probe.js` | the renderer; `--require-hardware` on our GPU machines; `--fallback` on GitHub's |
 | `ci/lib.js` | a static server, the job summary, running commands |
 | `test/lib/layout.js`, `test/lib/layout_matrix.js` | the layout checks and their matrix (#470): `test/layout_invariants_cmd.js` and `tools/inspect.js` |
+| `ci/glide_ratchet.js`, `ci/glide_baseline.json`, `tools/glide_kit.js` | the glide-work ratchet: a steps-view glide frame's draws, pixels and passes per scene, at a fixed clock, only go down (#2785); `test/t_glide_ratchet.js` tests it |
 | `ci/layout_ratchet.js`, `ci/layout_baseline.json` | the layout suite's ratchet: its violation keys per run only go down (#470); `test/t_layout_ratchet.js` tests it |
 | `tools/part_move.js` | is a split of a file into parts a pure move? the joined file at two commits, tokenised: one run moved, the rest the same token for token, and the lines that differ as a multiset, and no top-level statement runs before a const, let, class or var it reads (`node tools/part_move.js <old> <new>`; Review checklist in `CONTRIBUTING.md`); `tools/part_move_order.js` reads that order; `test/t_part_move.js` tests both |
 | `tools/inspect.js` | the visual inspection of a design change: two builds over the layout matrix, an HTML gallery side by side (#470) |

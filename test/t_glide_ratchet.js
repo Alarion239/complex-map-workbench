@@ -36,7 +36,7 @@ ok('one more full-screen draw per frame fails (exact); more vertices or megapixe
 const extra = pull({ draws: 11, full: 2, pass: { drawLines: 1, drawColorPlot: 1 }, passDraws: { drawLines: 10, drawColorPlot: 1 } });
 const ce = C(res({ pull: extra, cpoly }));
 ok('a fake extra full-screen pass fails on draws, full-screen draws and the new pass', ['draws', 'full', 'pass.drawColorPlot', 'passDraws.drawColorPlot'].every((k) => ce.rises.some((x) => x.key === k)), ce.rises);
-// (the beta.22 -> beta.24 creep on pull-back: drawColorPlot 0.1 -> 1.9 calls per frame)
+// (a pass called more often: the colour plots under the carried colour, 0.1 -> 1.9 calls per frame)
 ok('a pass called more often fails beyond 1 %', C(res({ pull: pull({ pass: { drawLines: 1.9 } }), cpoly })).rises.some((x) => x.key === 'pass.drawLines'));
 ok('a pass that makes no draw (a CPU step) is reported, not gated', !C(res({ pull: pull({ pass: { drawLines: 1, warmBarStep: 0.57 } }), cpoly })).rises.length && C(res({ pull: pull({ pass: { drawLines: 1, warmBarStep: 0.57 }, passDraws: { drawLines: 10, warmBarStep: 1 } }), cpoly })).rises.some((x) => x.key === 'pass.warmBarStep'));
 ok('a pass within 1 % passes (a frame-clock branch)', !C(res({ pull: pull({ pass: { drawLines: 1.005 } }), cpoly })).rises.length);
