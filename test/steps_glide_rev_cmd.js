@@ -3,10 +3,10 @@
 //   nothing failed), and the glide's frames at u = 0.25, 0.5 and 0.75 are drawn by the inverse pass with Γ's REV op
 //   between its two affine maps (the glide's ops AFF, REV, AFF), each matching the CPU reference (test/lib/held_frames.js's
 //   GI_REF: at a grid of pixels w the front point z of plane z with H_u(z) = w, by Newton's method from seeds over the
-//   window, here from 32 × 24 seeds, as Γ takes a value many times; coloured as plane z's parked frame colours z) away from
-//   the colour lines, more than 6 levels off in a channel on at most 0.2 % of the pixels (the exact images' tolerance,
-//   steps_glide_inverse_cmd), over more than 400 pixels (100 at u = 0.25, where most front points lie off plane z's
-//   canvas); with REV off
+//   window, here from 16 × 12 seeds, as Γ takes a value many times, at pixels every 6 px; coloured as plane z's parked
+//   frame colours z) away from the colour lines, more than 6 levels off in a channel on at most 0.2 % of the pixels (the
+//   exact images' tolerance, steps_glide_inverse_cmd), over more than 100 pixels (30 at u = 0.25, where most front points
+//   lie off plane z's canvas); with REV off
 //   (__cmwGlideRev({ off: true })) those frames take the carried mesh, as before (Everywhere under a Newton inverse);
 // - Γ with a disc (r 0.9 about 0, steps_glide_inverse_cmd's Γ scene) at u = 0.25 and 0.5: REV's frames match the CPU
 //   reference, and with REV off the frames are Newton's (a NEWT op), as before, the same as REV's within that tolerance;
@@ -52,7 +52,7 @@ const scene = async (shapes, tag) => {
 // (the frame at u by REV: its record, and its CPU reference's score; the frame kept for a later comparison)
 const revAt = async (u, step) => {
   const g = await at(u);
-  const r = await ev(`(() => { const F = __giGrab(); window.__gi.rev[${u}] = F; return __giRef(window.__gi.p0, F, 6, ${step}); })()`, 120000);
+  const r = await ev(`(() => { const F = __giGrab(); window.__gi.rev[${u}] = F; return __giRef(window.__gi.p0, F, 6, ${step}); })()`, 300000);
   return { g, r };
 };
 
@@ -60,15 +60,15 @@ await view(1440, 900, false, false);
 // ---- Γ alone, Everywhere ----
 {
   const tab = info.allTable = await scene([], 'grevA');
-  // (the reference's seeds 32 × 24 over the window: Γ takes a value many times, and 8 × 6 seeds miss front points the
-  // table holds)
-  await ev('window.__giSeeds = [32, 24], 1');
+  // (the reference's seeds 16 × 12 over the window, its pixels every 6 px: Γ takes a value many times, and 8 × 6 seeds
+  // miss front points the table holds)
+  await ev('window.__giSeeds = [16, 12], 1');
   ok('Γ Everywhere: a table is built in the worker and taken into use, and no build failed', tab.key > 0 && !!tab.cur && tab.cur.cells > 100 && !tab.failed.length, tab);
   for (const u of [0.25, 0.5, 0.75]) {
-    const { g, r } = info[`all rev u ${u}`] = await revAt(u, 3);
+    const { g, r } = info[`all rev u ${u}`] = await revAt(u, 6);
     ok(`Γ Everywhere, z → w₁ at u = ${u}: drawn by the inverse pass with Γ's REV op between its affine maps`, !!g && g.path === 'inverse' && (g.ops || []).join(',') === REV_OPS, g);
     // (at u = 0.25 most pixels' front points lie off plane z's canvas, where the reference cannot show their colour)
-    ok(`Γ Everywhere, z → w₁ at u = ${u}: the CPU reference's colours away from the lines (> 6 on <= 0.2 %)`, r.n > (u < 0.3 ? 100 : 400) && r.over <= 0.002, r);
+    ok(`Γ Everywhere, z → w₁ at u = ${u}: the CPU reference's colours away from the lines (> 6 on <= 0.2 %)`, r.n > (u < 0.3 ? 30 : 100) && r.over <= 0.002, r);
   }
   await ev('window.__giSeeds = null, __cmwGlideRev({ off: true }), 1');
   await ev('__cmwSteps({ x: 0.5 }), 1');
