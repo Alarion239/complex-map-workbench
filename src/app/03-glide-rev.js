@@ -12,7 +12,8 @@
   // - Its tolerance: REV_TOL px (the plane's pixel) times max(REV_T0, |z − p| / D), D the diagonal of S (the zoom path's:
   //   an error in a frame's z′ is divided by t, and t >= |z − p| / D where a frame's preimages reach z).
   // - It covers the view while W lies inside its Wg, the visible regions inside its S, and the view has not zoomed in past
-  //   REV_ZOOM times its scale.
+  //   REV_ZOOM times its scale. The steps view's key of the glides it makes ready names the table they take (svInvKey,
+  //   glideRevKey), so a view that leaves or enters a table's cover plans them again, and that asks for a table.
   // - One build at a time; a view that moves during one is built for when it lands.
   // - A table that lands is warmed before any glide uses it (revWarm): its number joins the steps view's key of the
   //   glides it makes ready (svInvKey, glideRevWarmKey), and those jobs alone (glideRevWarmJob) plan with it, so its
@@ -52,7 +53,8 @@
     return revCur && revViewIn(revCur) ? revCur : null;
   };
   const glideRevKey = () => { const r = revFor(); return r ? r.id : 0; };
-  const glideRevWarmKey = () => (revOff ? 0 : (revWarm || revCur || { id: 0 }).id);
+  // (the warming table's number, else the one in use's, marked where it does not cover the view)
+  const glideRevWarmKey = () => { const r = revOff ? null : revWarm || revCur; return r ? `${r.id}${revViewIn(r) ? '' : '~'}` : 0; };
   // f() run as a warm job of the steps view's: its plans take the warming table
   const glideRevWarmJob = (f) => { revWarming = true; try { return f(); } finally { revWarming = false; } };
   function revWorkerOf() {
@@ -120,6 +122,8 @@
     if (!revWarm || SV.anim || svInvWarmKey !== svInvKey() || svInvJobs.length || svInvFlushing) return;
     if (revCur) GLR.revFree(revCur.tab);
     revCur = revWarm; revWarm = null;
+    // (the jobs just run planned with it: the glides the key now names are the ones made ready)
+    svInvWarmKey = svInvKey();
     requestRender('L');
   }
   function glideRevOf(b) {
