@@ -15,7 +15,8 @@
 // itself (the plan job: its checkout is the merge with the base). --files: these paths instead of a diff (a
 // hypothetical change; no same-build check). --print: what would run; --json: the plan as JSON; --github: the plan
 // job's outputs ($GITHUB_OUTPUT) and its summary; --run: the unit tests and the selected browser shards here (set
-// CMW_ANGLE and CMW_CHROME_ARGS as the browser jobs do: ci/README.md, Locally).
+// CMW_ANGLE and CMW_CHROME_ARGS as the browser jobs do: ci/README.md, Locally). ci/gate.js runs every job of a plan
+// here, GLSL, quality and perf included.
 const fs = require('fs');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
@@ -515,7 +516,7 @@ if (require.main === module) {
     if (plan.browser.length) steps.push([PY, ['build.py']], ...plan.browser.map((id) => [process.execPath, ['ci/browser.js', '--no-build', '--shard', id]]));
     let rc = 0;
     for (const [cmd, a] of steps) { console.log(`\n== ${path.basename(cmd)} ${a.join(' ')}`); if (run(cmd, a) !== 0) rc = 1; }
-    if (plan.glsl.length || plan.quality.length || plan.perf) console.log('\n(GLSL, quality and perf run in CI only: ci/README.md, Locally, runs them by hand)');
+    if (plan.glsl.length || plan.quality.length || plan.perf) console.log('\n(GLSL, quality and perf too: node ci/gate.js --tier, or node ci/gate.js for the whole gate)');
     process.exit(rc);
   }
 }

@@ -1,7 +1,8 @@
 // The regions' display in the classic X → Y view (the steps view's is regions_phase_cmd.js): the Regions pop-up in X's
-// head (grid lines, their step, chevrons, opacity, no pattern swatch), the phone's Display sheet, the
-// tour's Views chapter without a Patterns step, and the pop-up fitting its box in en, ru and it. A command file for a
+// head (grid lines, their step, chevrons, opacity, no pattern swatch), the phone's Display sheet (a phone opens the steps
+// view), the tour's Views chapter without a Patterns step, and the pop-up fitting its box in en, ru and it. A command file for a
 // CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
+// (standards-ok: the classic phone's Display sheet keeping the regions' own opacity slider goes with the classic phone layout, #996)
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const U = `http://localhost:${PORT}`;
 const fails = [], info = {};
@@ -48,7 +49,6 @@ const ph = await ev(`(() => {
 })()`);
 ok("the phone's Display sheet: a Regions section with the regions' options, no swatch",
   ph && ph.ids.length === 4 && ph.swatches === 0 && ph.heads.includes('Regions'), ph);
-ok("the phone's Display sheet in the classic X → Y view keeps the regions' own opacity slider (the steps view hides it for its one Opacity)", !!ph && ph.alphaShown, ph);
 ok('the phone opens the saved Tiles as the phase', (await ev('__cmwRegions().pattern')) === 'phase', null);
 await ev(`Phone.close(true)`); await settle(300);
 // ---- 6. the tour: no chapter has a Patterns step, and Planes has its Sphere and Landscape step

@@ -570,12 +570,6 @@
     // numbers, so the saved work comes back as it was written)
     numberPoints();
     const out = Object.assign({}, S, { hideLeft: dockPref.L, hideRight: dockPref.R });
-    // (the phone's inset draws its plane's view smaller; the saved view is the one the plane shows large,
-    // build/phone-swap.md)
-    if (Phone.largeView) {
-      const lv = Phone.largeView('L');
-      if (lv && leftStage() === 0) out.srcView = Object.assign({}, S.srcView, lv);
-    }
     // run-time fields of shapes (s._err: a shape's current error) are not state
     // (returns what it wrote, false when storage refused it: the language switch reloads only on a written save)
     let json;

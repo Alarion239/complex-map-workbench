@@ -198,7 +198,7 @@
   function endPeek() {
     if (!trans.glide) return;
     trans.glide = false; trans.at = -1; glide.set(0);
-    updateFocusUI(); scheduleFix(); requestRender('R'); phoneChain();
+    updateFocusUI(); scheduleFix(); requestRender('R');
   }
   // one frame of the glide; true while it moves
   function stepPeek(ts) {
@@ -214,7 +214,7 @@
     glide.last = 0;
     if (glide.x >= L.length - 1e-6) { endPeek(); return false; }
     const j = Math.round(glide.x), at = j === 0 ? L[0] - 1 : L[j - 1];
-    if (trans.at !== at) { trans.at = at; dirty.R = true; updateFocusUI(); scheduleFix(); phoneChain(); }
+    if (trans.at !== at) { trans.at = at; dirty.R = true; updateFocusUI(); scheduleFix(); }
     return false;
   }
 
@@ -317,7 +317,6 @@
     return tmp;
   }
   function setFocus(k) {
-    phHold();
     endPeek();
     setFocusStep(k);
     if (k > 0) setSel(k);   // (showing a step alone selects it)
