@@ -1,0 +1,230 @@
+#!/usr/bin/env node
+'use strict';
+// The glide-work ratchet (#2785): the work a steps-view glide does per frame may not grow beyond ci/glide_baseline.json,
+// and the baseline only goes down, as ci/lint_ratchet.js and ci/layout_ratchet.js do. Frame times on software GL swing by
+// more than any tolerance, so the work is counted, not timed: the glide's clock is fixed (__cmwSteps({ clock: CLOCK }):
+// the same frames at the same places on any machine), render-ahead is held live (ahead cost 1: no probe, no frames drawn
+// ahead), the colour layer is held at full resolution (half: false, not the frame governor's choice, #2386) and the
+// background jobs are held during the measured glides (holdJobs, warmInv off: they are idle work, not the frame's). Per scene of tools/glide_perf.js (SCENES), over REPS measured glides 0 -> last -> 0 after a warm pair,
+// the frames on the move are counted with tools/glide_kit.js's WORK:
+//   frames         the frames on the move (the fixed clock's; a steps-view scene's must equal its entry's exactly)
+//   draws          WebGL draws per frame: the median (draws50) and the mean (draws)
+//   verts, mpx     vertices drawn (count x instances) and the megapixels the draws' viewports cover, per frame (mean)
+//   full           draws per frame that cover the whole drawing buffer (a full-screen pass each)
+//   uni            uniform calls per frame
+//   pass.<name>    per GPU-layer pass (GLR.<name>, drawInverse split .colour .edge .fill): its calls per frame, and the
+//                  draws made inside it per frame (passDraws.<name>); a pass that makes no draw (a CPU step of the GL
+//                  layer, such as the warm bar's) is reported, not gated
+// A metric may not rise above its entry by more than its tolerance (TOLS): frames, draws50 and full exactly (the same on
+// every run of a build); draws, verts and mpx by 0.5 %, and uni and each pass's calls and draws by 1 % (the default page
+// draws one more line batch in some runs: about 1 draw in 800, from a branch that runs on the wall clock).
+// A pass the entry lacks is a rise from 0. The entry is the renderer's (keyed by the WebGL renderer's name; a renderer
+// with no entry fails, and one that could not be read never gets one). The classic view's scene (cpoly) gates its draws
+// only: its glide is timed by the wall clock, and its plane is a 2D canvas (0 WebGL draws).
+//   node ci/glide_ratchet.js run [--dist DIR | --url URL] [--scenes a,b] [--out FILE] [--check]
+//                                 measure (a built dist/: python3 build.py; the default is this checkout's) and write
+//                                 the result (default .ci/glide/result.json); --check: then check it (exit 1 on a rise)
+//   node ci/glide_ratchet.js check RESULT.json        exit 1 when a metric rose
+//   node ci/glide_ratchet.js update RESULT.json [--init] [--raise '<scene> <metric>'... --why '<reason>']
+//                                 write the result as its renderer's entry: lower what went down (a PR that made a glide
+//                                 lighter lowers the baseline in the same PR); refused while a metric rose, unless each
+//                                 rise is named with --raise and its reason given with --why (kept in the entry: raised);
+//                                 --init: a renderer with no entry yet (every other entry as it was)
+// The browser is the perf suite's (test/regress/perf/cdp.js), with CMW_ANGLE and CMW_CHROME_ARGS as there; locally, the
+// layout shards' lavapipe environment (ci/README.md, Layout invariants).
+const fs = require('fs');
+const path = require('path');
+const { execFileSync } = require('child_process');
+
+const ROOT = path.resolve(__dirname, '..');
+const BASELINE = process.env.CMW_GLIDE_BASELINE || path.join(__dirname, 'glide_baseline.json');   // (the env: test/t_glide_ratchet.js)
+const SCENES = ['poly', 'rat', 'def', 'defin', 'pull', 'land', 'cpoly'];
+const CLOCK = 50, REPS = 2, TOL = 0.01;
+const TOLS = { frames: 0, draws50: 0, full: 0, draws: 0.005, verts: 0.005, mpx: 0.005 };
+const tolOf = (key) => (key in TOLS ? TOLS[key] : TOL);
+const ABOUT = 'ci/glide_ratchet.js: per WebGL renderer, per glide scene, the work of a steps-view glide frame at a fixed clock (frames, draws, vertices, megapixels, full-screen draws, uniform calls, and each GLR pass\'s calls and draws per frame); it only goes down';
+
+const r2 = (x) => Math.round(x * 100) / 100;
+const median = (a) => { if (!a.length) return 0; const s = a.slice().sort((x, y) => x - y); return s[Math.floor((s.length - 1) / 2)]; };
+const knownRenderer = (r) => typeof r === 'string' && r.trim() !== '' && r.trim() !== 'unknown';
+
+// the frames of a scene (WORK's records) -> its metrics
+function summarize(frames, classic = false) {
+  const n = frames.length, mean = (f) => (n ? r2(frames.reduce((s, x) => s + f(x), 0) / n) : 0);
+  const names = (k) => [...new Set(frames.flatMap((x) => Object.keys(x[k])))].sort();
+  const m = { frames: n, draws: mean((x) => x.draws), draws50: median(frames.map((x) => x.draws)), verts: mean((x) => x.verts), mpx: mean((x) => x.px / 1e6), full: mean((x) => x.full), uni: mean((x) => x.uni), pass: {}, passDraws: {} };
+  for (const k of names('pass')) m.pass[k] = mean((x) => x.pass[k] || 0);
+  for (const k of names('passDraws')) m.passDraws[k] = mean((x) => x.passDraws[k] || 0);
+  if (classic) m.classic = true;
+  return m;
+}
+
+// a scene's metrics as [key, value, exact] rows (the classic scene: its draws only)
+function rows(m) {
+  if (m.classic) return [['draws', m.draws, true], ['draws50', m.draws50, true]];
+  return [...Object.keys(TOLS).map((k) => [k, m[k], true]), ['uni', m.uni, false],
+    ...Object.entries(m.pass).filter(([k]) => m.passDraws[k] > 0).map(([k, v]) => [`pass.${k}`, v, false]), ...Object.entries(m.passDraws).map(([k, v]) => [`passDraws.${k}`, v, false])];
+}
+const valueOf = (m, key) => { if (!m) return undefined; const [a, b] = key.split(/\.(.*)/s); return b !== undefined ? (m[a] || {})[b] : m[a]; };
+
+// a result against the baseline -> { kind: 'bad-renderer' | 'no-entry' | 'setup' | 'same', rises: [{ scene, key, was, now }],
+// lowered: [...], missing: [scenes the result lacks], errors: [scene: error] }
+function compare(base, res) {
+  if (!knownRenderer(res.renderer)) return { kind: 'bad-renderer', rises: [], lowered: [], missing: [], errors: [] };
+  const entry = base && base.renderers && base.renderers[res.renderer];
+  if (!entry) return { kind: 'no-entry', renderers: Object.keys((base && base.renderers) || {}), rises: [], lowered: [], missing: [], errors: [] };
+  if (res.clock !== entry.clock || res.reps !== entry.reps) return { kind: 'setup', rises: [], lowered: [], missing: [], errors: [] };
+  const rises = [], lowered = [], missing = [], errors = [];
+  for (const [scene, was] of Object.entries(entry.scenes)) {
+    const now = res.scenes[scene];
+    if (!now) { missing.push(scene); continue; }
+    if (now.error) { errors.push(`${scene}: ${now.error}`); continue; }
+    const keys = new Set([...rows(was).map((r) => r[0]), ...rows(now).map((r) => r[0])]);
+    for (const key of keys) {
+      if (was.classic && !['draws', 'draws50'].includes(key)) continue;
+      const a = valueOf(was, key) || 0, b = valueOf(now, key) || 0;
+      // (frames: the fixed clock's count, equal or the clock did not hold)
+      if (key === 'frames' ? b !== a : b > a * (1 + tolOf(key)) + 1e-9) rises.push({ scene, key, was: a, now: b });
+      else if (b < a && key !== 'frames') lowered.push({ scene, key, was: a, now: b });
+    }
+  }
+  return { kind: 'same', rises, lowered, missing, errors };
+}
+
+// the baseline after `update` with a result -> { next, refuse: [why not] }
+function apply(base, res, o = {}) {
+  const c = compare(base, res), refuse = [];
+  const entry = { clock: res.clock, reps: res.reps, made: res.commit || null, scenes: res.scenes };
+  if (c.kind === 'bad-renderer') refuse.push(`the renderer could not be read (${JSON.stringify(res.renderer)}): no entry is made for it`);
+  else if (c.kind === 'no-entry' && !o.init) refuse.push(`no entry for this renderer (${res.renderer}): --init`);
+  else if (c.kind === 'setup') refuse.push(`the result's clock or reps (${res.clock}, ${res.reps}) are not its entry's: measure with ci/glide_ratchet.js run`);
+  else if (c.kind === 'same') {
+    if (c.missing.length || c.errors.length) refuse.push(`scenes that did not run: ${[...c.missing, ...c.errors].join('; ')}`);
+    const names = c.rises.map((x) => `${x.scene} ${x.key}`), raise = o.raise || [];
+    const unnamed = names.filter((n) => !raise.includes(n));
+    if (unnamed.length) refuse.push(`these rose: ${c.rises.filter((x) => unnamed.includes(`${x.scene} ${x.key}`)).map((x) => `${x.scene} ${x.key} ${x.was} -> ${x.now}`).join('; ')}: make the glide lighter, or, when the work is meant, name each with --raise '<scene> <metric>' and give --why '<reason>'`);
+    else if (names.length && !o.why) refuse.push('--raise needs --why \'<reason>\'');
+    const stray = raise.filter((n) => !names.includes(n));
+    if (stray.length) refuse.push(`--raise names no rise: ${stray.join('; ')}`);
+    const prev = base.renderers[res.renderer];
+    if (names.length) entry.raised = [...(prev.raised || []), { keys: names, why: o.why, made: res.commit || null }];
+    else if (prev.raised) entry.raised = prev.raised;
+  }
+  const next = { about: ABOUT, renderers: Object.assign({}, (base && base.renderers) || {}) };
+  if (!refuse.length) next.renderers[res.renderer] = entry;
+  return { next, refuse, compare: c };
+}
+
+const report = (c, res) => {
+  if (c.kind === 'bad-renderer') return [`the renderer could not be read (${JSON.stringify(res.renderer)})`];
+  if (c.kind === 'no-entry') return [`no entry for this renderer (${res.renderer}); the entries are for: ${c.renderers.join('; ') || 'none'}`];
+  if (c.kind === 'setup') return [`the result's clock or reps are not its entry's`];
+  return [
+    ...c.rises.map((x) => `ROSE ${x.scene} ${x.key}: ${x.was} -> ${x.now}`),
+    ...c.missing.map((s) => `did not run: ${s}`), ...c.errors.map((e) => `error: ${e}`),
+    ...c.lowered.map((x) => `lower the baseline: ${x.scene} ${x.key} ${x.was} -> ${x.now}`),
+  ];
+};
+
+// measures the scenes on a built page -> the result
+async function measure(o) {
+  const P = require('../tools/glide_perf.js');
+  const { COUNT, WORK } = require('../tools/glide_kit.js');
+  const { launch } = require('../test/regress/perf/cdp.js');
+  const INJECT = fs.readFileSync(path.join(ROOT, 'test', 'regress', 'perf', 'inject.js'), 'utf8');
+  const { base, close } = await P.pageBase(o);
+  const B = await launch({ inject: COUNT + '\n' + WORK + '\n' + INJECT, dpr: 1 });
+  const renderer = await B.ev('(() => { try { const g = document.createElement("canvas").getContext("webgl2"), e = g.getExtension("WEBGL_debug_renderer_info"); return String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)); } catch (x) { return "unknown"; } })()');
+  let commit = null;
+  try { commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim(); } catch (e) { /* no git */ }
+  const res = { renderer, clock: CLOCK, reps: REPS, commit, scenes: {} };
+  try {
+    for (const key of o.scenes) {
+      try {
+        const classic = P.RUNS[key][1] === 'classic', n = P.stateOf(key).steps.length;
+        await P.openRun(B, base, key);
+        await P.settle(B);
+        let go, moving;
+        if (classic) {
+          go = async (to) => { for (let i = 0; i < n; i++) { await B.ev(`__cmwGlide(${to === 0 ? -1 : 1}), 1`); await B.until('!__cmwGlide().moving', 30000, 16); } };
+          moving = '__cmwGlide().moving';
+        } else {
+          await B.ev(`__cmwSteps({ scope: '${P.RUNS[key][2]}', surf: '${P.RUNS[key][1]}', go: 0, now: true }), 1`);
+          await B.until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', 90000, 250).catch(() => {});
+          // (the fixed clock, render-ahead held live and the colour layer at full resolution: options a build without them
+          // ignores)
+          await B.ev(`__cmwSteps({ ahead: { cost: 1 }, clock: ${CLOCK}, half: false }), 1`);
+          go = (to) => B.ev(`__cmwSteps({ go: ${to === 'last' ? '__cmwSteps().planes.length - 1' : to} }), 1`);
+          moving = '__cmwSteps().moving';
+        }
+        await P.settle(B);
+        const [A, Z] = classic ? ['last', 0] : [0, 'last'];
+        const glide = async (to) => { await go(to); await B.until(`!(${moving})`, 120000, 16); await P.settle(B, 10000); };
+        await glide(Z); await glide(A);
+        if (!classic) {
+          await B.until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', 90000, 250).catch(() => {});
+          // (the jobs held for the measured glides; the Play gate, which would wait for them, off: the chain is ready)
+          await B.ev('__cmwSteps({ holdJobs: true, warmInv: false, gate: false }), 1');
+          await P.settle(B);
+        }
+        await B.ev('__gw.passes()');
+        await B.ev(`__gw.start(() => ${moving})`);
+        for (let i = 0; i < REPS; i++) { await glide(Z); await glide(A); }
+        const frames = await B.ev('__gw.stop()');
+        if (!classic) await B.ev('__cmwSteps({ holdJobs: false, warmInv: true, gate: true }), 1');
+        res.scenes[key] = summarize(frames, classic);
+        const m = res.scenes[key];
+        console.log(`${key}: ${m.frames} frames; draws ${m.draws} (median ${m.draws50}), verts ${m.verts}, ${m.mpx} Mpx, full ${m.full}, uniforms ${m.uni}; passes ${Object.entries(m.pass).map(([k, v]) => `${k} ${v}`).join(', ')}`);
+      } catch (e) {
+        res.scenes[key] = { error: String(e).slice(0, 300) };
+        console.log(`${key}: ERROR ${String(e).slice(0, 300)}`);
+      }
+    }
+  } finally {
+    await B.close();
+    close();
+  }
+  return res;
+}
+
+async function main(argv) {
+  const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : d; };
+  const mode = argv[0];
+  const base = fs.existsSync(BASELINE) ? JSON.parse(fs.readFileSync(BASELINE, 'utf8')) : { renderers: {} };
+  if (mode === 'run') {
+    const scenes = opt('scenes', SCENES.join(',')).split(',');
+    const res = await measure({ dist: opt('dist', null), url: opt('url', null), scenes });
+    const out = opt('out', path.join(ROOT, '.ci', 'glide', 'result.json'));
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    fs.writeFileSync(out, JSON.stringify(res, null, 1) + '\n');
+    console.log(`result: ${out} (${res.renderer})`);
+    if (!argv.includes('--check')) return 0;
+    argv = ['check', out];
+  }
+  if (argv[0] === 'check' || mode === 'update') {
+    // (the result: the first argument that is not a flag or a flag's value)
+    const file = argv.slice(1).find((x, i, a) => !x.startsWith('--') && !['--raise', '--why'].includes(a[i - 1]));
+    if (!file) { console.error('usage: node ci/glide_ratchet.js check|update RESULT.json'); return 2; }
+    const res = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (argv[0] === 'check') {
+      const c = compare(base, res), lines = report(c, res);
+      console.log(lines.length ? lines.join('\n') : 'every scene at its entry');
+      const bad = c.kind !== 'same' || c.rises.length || c.missing.length || c.errors.length;
+      if (bad) console.error('glide ratchet: the glide work rose (make it lighter, or, when meant, update --raise with --why), or this renderer has no entry, or a scene did not run');
+      return bad ? 1 : 0;
+    }
+    const raise = [];
+    for (let i = 0; i < argv.length; i++) if (argv[i] === '--raise') raise.push(argv[i + 1]);
+    const { next, refuse, compare: c } = apply(base, res, { init: argv.includes('--init'), raise, why: opt('why', null) });
+    console.log(report(c, res).join('\n'));
+    if (refuse.length) { console.error(`refusing to write the baseline:\n${refuse.map((r) => `  ${r}`).join('\n')}`); return 1; }
+    fs.writeFileSync(BASELINE, JSON.stringify(next, null, 1) + '\n');
+    console.log('baseline written');
+    return 0;
+  }
+  console.error("usage: node ci/glide_ratchet.js run [--dist DIR] [--scenes a,b] [--out FILE] [--check] | check RESULT.json | update RESULT.json [--init] [--raise '<scene> <metric>'... --why '<reason>']");
+  return 2;
+}
+
+module.exports = { SCENES, CLOCK, REPS, TOL, TOLS, ABOUT, summarize, compare, apply, report, knownRenderer };
+if (require.main === module) main(process.argv.slice(2)).then((c) => process.exit(c), (e) => { console.error(e); process.exit(2); });

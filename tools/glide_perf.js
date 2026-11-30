@@ -64,26 +64,8 @@ const RUNS = {
 };
 const stateOf = (run) => { const k = RUNS[run][0]; return PERF_SCENE[k] ? sceneState(PERF_SCENE[k]) : Object.assign({}, BASE, SC[k]); };
 
-// GL call counters, installed before the perf suite's inject.js (whose sync readPixels they count too), and a sampler of the
-// glide's place each frame on the page's own requestAnimationFrame (inject.js times the app's callbacks, not this one)
-const COUNT = `(() => {
-  window.__rafOrig = window.requestAnimationFrame.bind(window);
-  window.__samp = { on: false, list: [], f: null };
-  const tick = (ts) => { const S = window.__samp; if (!S.on) return; try { S.list.push([ts, S.f ? S.f() : 0]); } catch (e) {} window.__rafOrig(tick); };
-  window.__sampStart = (f) => { const S = window.__samp; S.f = f; S.list = []; if (!S.on) { S.on = true; window.__rafOrig(tick); } };
-  window.__sampStop = () => { window.__samp.on = false; return window.__samp.list; };
-  const C = window.__glc = { readPixels: 0, getError: 0, getParameter: 0, bufferData: 0, bufferSubData: 0, bufBytes: 0, texImage: 0, texSub: 0, texBytes: 0, uniform: 0, useProgram: 0, bindFramebuffer: 0, checkFramebufferStatus: 0, draw: 0, clear: 0, fenceSync: 0, clientWait: 0, getQuery: 0, blit: 0, flush: 0, finish: 0 };
-  const G = window.WebGL2RenderingContext && WebGL2RenderingContext.prototype; if (!G) return;
-  const w = (n, f) => { const o = G[n]; if (!o) return; G[n] = function () { try { f(arguments); } catch (e) {} return o.apply(this, arguments); }; };
-  for (const n of ['readPixels', 'getError', 'getParameter', 'useProgram', 'bindFramebuffer', 'checkFramebufferStatus', 'clear', 'fenceSync', 'flush', 'finish']) w(n, () => C[n]++);
-  w('clientWaitSync', () => C.clientWait++); w('getQueryParameter', () => C.getQuery++); w('blitFramebuffer', () => C.blit++);
-  w('bufferData', (a) => { C.bufferData++; C.bufBytes += a[1] && a[1].byteLength ? a[1].byteLength : (typeof a[1] === 'number' ? a[1] : 0); });
-  w('bufferSubData', (a) => { C.bufferSubData++; C.bufBytes += a[2] && a[2].byteLength ? a[2].byteLength : 0; });
-  for (const n of ['texImage2D', 'texImage3D']) w(n, (a) => { C.texImage++; const d = [...a].find((x) => x && x.byteLength); if (d) C.texBytes += d.byteLength; });
-  for (const n of ['texSubImage2D', 'texSubImage3D']) w(n, (a) => { C.texSub++; const d = [...a].find((x) => x && x.byteLength); if (d) C.texBytes += d.byteLength; });
-  for (const n of Object.getOwnPropertyNames(G)) if (/^uniform/.test(n) && typeof G[n] === 'function' && !/Location|BlockBinding|Indices/.test(n)) w(n, () => C.uniform++);
-  for (const n of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']) w(n, () => C.draw++);
-})();`;
+// GL call counters and the place sampler (tools/glide_kit.js), installed before the perf suite's inject.js
+const { COUNT } = require('./glide_kit.js');
 const INJECT = fs.readFileSync(path.join(ROOT, 'test', 'regress', 'perf', 'inject.js'), 'utf8');
 
 const q = (a, p) => { if (!a.length) return NaN; const s = a.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * (s.length - 1) + 0.5))]; };
