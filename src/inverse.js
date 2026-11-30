@@ -37,7 +37,7 @@ const Inverse = (() => {
   // src/invpatterns.js
   const {
     IPOW_MAX, opAff, opMob, opIpow, opRootPow, opExp, opLog, asinS, acosS, asinhS, atanS, atanhS, opSin, opCos,
-    opTan, opSinh, opCosh, opTanh, tanhAnc, tanAnc, P1, PI_, opAsin, opAcos, opAtan, opAsinh, opAcosh, opAtanh,
+    REV_MEMBERS, opRev, opTan, opSinh, opCosh, opTanh, tanhAnc, tanAnc, P1, PI_, opAsin, opAcos, opAtan, opAsinh, opAcosh, opAtanh,
     opJouk, opIjouk, opConj, opQuad, opRat2, opRatN, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, opNewt, newtStep, NEWT_K, NEWT_RAY, newtRayStages, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT,
     newtBackK, newtGridK, newtSeedCounts, stepOps, rationalForm,
     REPT_DEG, REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH,
@@ -1952,7 +1952,8 @@ const Inverse = (() => {
   // options, Inverse.chainOpts, for the ops of a step or sub-step as at rest, and end), in forward order, so the inverse
   // walk can end on a glide's plane: Möbius paths (one MOB / AFF), power paths (ROOTPOW between AFFs), and the zoom paths
   // H_t = A_t o f o B_t (f's own ops between two AFFs: exp, the simple trig zooms, a rational map's zoom, the generic
-  // zoom for t >= t0), and a recognised chain's sub-steps in turn; any other homotopy by Newton (newtOps).
+  // zoom for t >= t0: f's own ops, or with opts.revOf its table's REV op), and a recognised chain's sub-steps in turn;
+  // any other homotopy by Newton (newtOps).
   // {ok, ops} | {ok: false, reason}. At t >= 1 the step's own ops; with opts.end, at t = 1 the ops of the homotopy's own
   // form there, the same ops as at t < 1 (the logarithm's, whose u = 1 - t divides, is its own)
   // a polynomial step of degree 2 to NEWT_POLY_MAX, its degree known exactly: its roots are all of Newton's members
@@ -1998,6 +1999,13 @@ const Inverse = (() => {
         if (levels >= 2 && (head || !r.ops.length)) return { ok: true, ops: [opRept(rf.P, rf.Q, levels, (z) => all.reduce((u, o) => o.fwd(u), z), { head })] };
       }
       return { ok: true, ops: all };
+    }
+    // a generic zoom (H_t = A_t o f o B_t, t >= t0) with a table of f's local inverses (opts.revOf(b): a Reversion table,
+    // or null): f's REV op between the two affine maps, as a zoom with exact ops has f's own
+    const tab = opts.revOf && nat && nd && nat.kind === 'gzoom' && t >= nd.t0 ? opts.revOf(b) : null;
+    if (tab) {
+      const { p, fp, ll } = nd, k = scale(exp(scale(ll, t - 1)), 1 / t);
+      return { ok: true, ops: [aff(T, scale(p, 1 - t)), opRev(tab, b.f), aff(k, sub(add(scale(p, 1 - t), scale(fp, t)), mul(k, fp)))] };
     }
     const own = stepOps(b, opts);
     if (!own.ok) return newtOps(b, t, own.reason);
@@ -2216,7 +2224,7 @@ const Inverse = (() => {
   const homExact = (step) => !!step && HOM_EXACT.has(step.type);
 
   return {
-    LEAF_CAP, WIN_MAX, MIN_WIN, IPOW_MAX, OPS_MAX, POLY_MAX, M_MAX, RAMP, LAM_CUT, PATTERNS, HOM_EXACT, IMAGEBOX_CAP,
+    LEAF_CAP, WIN_MAX, MIN_WIN, IPOW_MAX, OPS_MAX, REV_MEMBERS, POLY_MAX, M_MAX, RAMP, LAM_CUT, PATTERNS, HOM_EXACT, IMAGEBOX_CAP,
     REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH, REPT_CF_TAYLOR, REPT_RIM,
     stepOps, chainOpts, rangeOpts, REPT_RANGE, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, sheetKey, front, dTie, TIE_D, tieBand, keySing, keyPeriod, keyClasses, keyW, affStopLB, mobStopLB, singular, singularAfter, accumulation, polyHom, imageBox, renderCPU, rationalForm, frontByStep: byStep, order,
     shapePx, patternColor, Kof, Kraw, Bof, homExact, refsOf, homOps, homBuilt, shapeAnchor, fwdOps, singleRootW, NEWT_K, NEWT_RAY, newtRayStages, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, newtBackK, newtGridK, newtSeedCounts,

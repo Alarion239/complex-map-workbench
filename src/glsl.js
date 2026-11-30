@@ -2389,9 +2389,10 @@ void ixAncTan(vec2 w) {
   const DH_STOP_TOL = +NEWT_HIT_F / 16;
   const IX_FIN = { IPOW: 16, JOUK: 2, NEWT: 2, QUAD: 2, RAT2: 2, RAT3: 3, RAT4: 4 };
   // RAT5 ... RAT<NEWT_POLY_MAX> (rational maps by Aberth's roots, ratAberthFns): n roots; P's and Q's n + 1 coefficients,
-  // two to a cell. Added by buildInverse (ixRatTables), once Inverse is loaded
+  // two to a cell; and REV, a series-reversion table's preimages (Inverse.REV_MEMBERS). Added by buildInverse
+  // (ixRatTables), once Inverse is loaded
   const ratDeg = (kind) => Inverse.ratDeg(kind);
-  const ixRatTables = () => { for (let n = 5; n <= Inverse.NEWT_POLY_MAX; n++) { IX_SLOTS[`RAT${n}`] = 2 * Math.ceil((n + 1) / 2); IX_FIN[`RAT${n}`] = n; } };
+  const ixRatTables = () => { for (let n = 5; n <= Inverse.NEWT_POLY_MAX; n++) { IX_SLOTS[`RAT${n}`] = 2 * Math.ceil((n + 1) / 2); IX_FIN[`RAT${n}`] = n; } IX_FIN.REV = Inverse.REV_MEMBERS; };
   // a NEWT op's seeding ops (its step's own exact ops, InvOps.opNewt's back) and their member counts, or null
   const newtBack = (o) => {
     const back = o.op && o.op.p && o.op.p.back, n = back && Inverse.newtSeedCounts(back);
@@ -2404,8 +2405,9 @@ void ixAncTan(vec2 w) {
   const newtPole = (o) => (o.kind === 'NEWT' && o.op && o.op.p && o.op.p.pole) || null;
   const IX_NEWT_POLE_CELLS = 2;
   // uInv cells of op o: a NEWT op's t, then its seeding ops' cells in turn, or a polynomial one's coefficients two to a cell,
-  // or its pole's
+  // or its pole's; a REV op's, GLSLRev.SLOTS
   const ixSlots = (o) => {
+    if (o.kind === 'REV') return GLSLRev.SLOTS;
     const D = newtDeg(o);
     if (D) return IX_SLOTS.NEWT + Math.ceil((D + 1) / 2);
     const bk = o.kind === 'NEWT' && newtBack(o);
@@ -2871,6 +2873,8 @@ bool ${P}_one_b(inout Lf L, int b) {
 `;
       // (the closed forms, JOUK, QUAD, RAT2, RAT3 and RAT4: GLSLRoots.closedFns)
       case 'JOUK': case 'QUAD': case 'RAT2': case 'RAT3': case 'RAT4': return GLSLRoots.closedFns(o, P, U, NOR);
+      // (f⁻¹ by a series-reversion table in two textures: GLSLRev.fns)
+      case 'REV': return GLSLRev.fns(P, U, NOR, IX_FIN.REV);
       // ---- log family (ROOTPOW): L_m = u0 + m st with u0 = beta Log w, st = S = 2 pi i beta, d0 = beta / w ----
       case 'ROOTPOW': return `int ${P}_nb(Lf L) { return ixFin(L.u) && (L.u.x != 0.0 || L.u.y != 0.0) ? 1 : 0; }
 bool ${P}_line(Lf L, int b, out vec2 u0, out vec2 st, out vec2 d0) {
@@ -3278,6 +3282,7 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
         break;
       }
       case 'QUAD': case 'RAT2': GLSLRoots.closedValues(o, put, c); break;
+      case 'REV': GLSLRev.values(p.tab, put, c); break;
       case 'REPT': {
         put(c, p.n, p.own ? 1 : 0, 0, 0);
         const hd = p.head || p;
@@ -3385,4 +3390,5 @@ import { Expr } from './parse.js';
 import { Funcs } from './funcs.js';
 import { Inverse } from './inverse.js';
 import { GLSLRoots } from './glslroots.js';
+import { GLSLRev } from './glslrev.js';
 export { GLChain, glsl, GLChain as 'module.exports' };
