@@ -7,8 +7,8 @@
 #
 # Off until the repository variable GPU_RUNNERS is 'true' (Settings > Secrets and variables > Actions > Variables), so
 # nothing waits in the queue for a machine that is not registered. Every run waits for an approval in the
-# `gpu-runners` environment (Settings > Environments > gpu-runners > Required reviewers), and it never runs for a pull
-# request from a fork: code from outside the repository never reaches our machines.
+# `gpu-runners` environment (Settings > Environments > gpu-runners > Required reviewers), and only a run by hand starts
+# one: code from outside the repository never reaches our machines.
 #
 # Runs only by hand (Actions > GPU gate > Run workflow). The machines' own Chrome, Python and Git are used (ci/RUNNERS.md).
 # By hand with mode glprof: no gates, only the app's shader link times on each machine, cold and warm (ci/glprof.js,
@@ -34,7 +34,7 @@ on:
         required: false
         default: ''
       machines:
-        description: 'Which machines (mac: the Mac alone, the default and what every event runs; windows: the Windows desktop alone, on request, #169; both: the desktop and the Mac; windows-hosted: mode glprof only, GitHub''s windows-latest, Direct3D 11 on WARP, against the reference)'
+        description: 'Which machines (mac: the Mac alone, the default; windows: the Windows desktop alone, on request, #169; both: the desktop and the Mac; windows-hosted: mode glprof only, GitHub''s windows-latest, Direct3D 11 on WARP, against the reference)'
         type: choice
         options: [mac, both, windows, windows-hosted]
         default: mac
@@ -79,25 +79,20 @@ permissions:
   contents: read
 
 concurrency:
-  # (the nightly run in a group of its own: one that waits for a machine never holds the next push to main behind it,
-  # as run 83 held 113 on 2026-10-28, #169; a by-hand run that asks for the desktop in a group of its own, for the same
-  # reason: it may wait for hours, or for as long as the desktop is off). A pull request's or a by-hand run replaces
-  # the one before it on the same branch, so a newer run is never stuck behind a lost one; pushes to main and the
-  # nightly run are kept
-  group: gpu-gate-${{ github.event_name == 'schedule' && 'nightly' || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["windows","both"]'), inputs.machines) && format('desktop-{0}', github.ref)) || github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' }}
+  # (a run that asks for the desktop in a group of its own: it may wait for hours, or for as long as the desktop is off,
+  # and never holds a Mac run behind it, #169). A run replaces the one before it in its group, so a newer run is never
+  # stuck behind a lost one
+  group: gpu-gate-${{ contains(fromJSON('["windows","both"]'), inputs.machines) && format('desktop-{0}', github.ref) || github.ref }}
+  cancel-in-progress: true
 
 env:
   PYTHONUTF8: '1'
-  FORCE: ${{ (inputs.force || github.event_name == 'schedule') && '--force' || '' }}
+  FORCE: ${{ inputs.force && '--force' || '' }}
 
 jobs:
   plan:
     name: Plan (approval)
-    # never for a fork's pull request; on a pull request only with the gpu-gate label
-    if: >-
-      vars.GPU_RUNNERS == 'true' && (github.event_name != 'pull_request' ||
-      (github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'gpu-gate')))
+    if: vars.GPU_RUNNERS == 'true'
     runs-on: ubuntu-latest
     environment: gpu-runners
     timeout-minutes: 10
@@ -116,18 +111,15 @@ jobs:
       - run: npm ci
       - id: ref
         shell: bash
+        env:
+          REFERENCE: ${{ inputs.reference }}
         run: |
           set -eu
-          case "${{ github.event_name }}" in
-            pull_request) ref="${{ github.event.pull_request.base.sha }}" ;;
-            push) ref="${{ github.event.before }}"
-                  if ! git cat-file -e "$ref^{commit}" 2>/dev/null; then ref=$(git rev-parse HEAD~1); fi ;;
-            schedule) ref=$(git rev-parse HEAD~1) ;;
-            *) ref="${{ inputs.reference }}"
-               if [ -z "$ref" ]; then
-                 if [ "${{ github.ref }}" = refs/heads/main ]; then ref=$(git rev-parse HEAD~1); else ref=$(git merge-base origin/main HEAD); fi
-               fi ;;
-          esac
+          # (the input reference; empty: the previous commit on main, the merge base with main on another branch)
+          ref="$REFERENCE"
+          if [ -z "$ref" ]; then
+            if [ "${{ github.ref }}" = refs/heads/main ]; then ref=$(git rev-parse HEAD~1); else ref=$(git merge-base origin/main HEAD); fi
+          fi
           sha=$(git rev-parse --verify "$ref^{commit}")
           echo "reference=$sha" >> "$GITHUB_OUTPUT"
           echo "Reference of the paired gates: \`$sha\` ($ref)" >> "$GITHUB_STEP_SUMMARY"
@@ -152,9 +144,8 @@ jobs:
       - id: machines
         shell: bash
         run: |
-          # (#169: the Windows desktop is on request only: a job for it waits in the queue while it is off. So every event
-          # (a push, the nightly run, the label gpu-gate) and the default run the Mac alone, and only a run by hand with
-          # machines windows or both sends jobs to the desktop.)
+          # (#169: the Windows desktop is on request only: a job for it waits in the queue while it is off. So the default
+          # runs the Mac alone, and only machines windows or both send jobs to the desktop.)
           case "${{ inputs.machines }}" in
             windows) echo 'machines=["Windows"]' >> "$GITHUB_OUTPUT" ;;
             both) echo 'machines=["Windows","macOS"]' >> "$GITHUB_OUTPUT" ;;
@@ -286,7 +277,7 @@ jobs:
       - run: node ci/gpu_probe.js --require-hardware
       # (paired with the reference; on the Mac, where the tests were written, glsl and inverse also outright: adv fails
       # 304 values there, in 10 chains near removable singularities, as every release since v14 did, so it is paired only)
-      # (only the pages whose shader code or tests changed; all of them nightly and with force. The job's page, part
+      # (only the pages whose shader code or tests changed; all of them with force. The job's page, part
       # and tier come from the plan: on Windows every chain, in parts; ci/README.md, GLSL tiers)
       - run: ${{ matrix.machine == 'macOS' && 'caffeinate -dimsu ' || '' }}node ci/glsl.js --ref ${{ needs.plan.outputs.reference }} ${{ matrix.page && format('--only {0}', matrix.page) || '' }} --part ${{ matrix.part }} --tier ${{ matrix.tier }} ${{ matrix.machine == 'macOS' && '--absolute glsl,inverse' || '' }} ${{ env.FORCE }}
         env:
