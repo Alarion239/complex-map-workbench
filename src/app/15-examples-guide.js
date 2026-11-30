@@ -137,8 +137,8 @@
       shapes: [{ kind: 'disc', c: [0, 0], r: 0.9 }],
       steps: [{ type: 'series', params: { kind: 'power', an: '\\frac{1}{n^2}', c: '0' } }],
     },
-    // iteration: the Mandelbrot set (a region of X by its escape test), Douady's rabbit, and Newton's method for
-    // z³ − 1 as a Recurrence step
+    // iteration: the Mandelbrot set (a region of X by its escape test as a Recurrence step), Douady's rabbit, and
+    // Newton's method for z³ − 1 (a custom step with a Repeat)
     {
       name: $t('The Mandelbrot set'), tryDone: [[{ on: 'view-moved', test: (e) => e.how === 'zoom' }]], try: $t('Try: zoom in on the boundary of the region: past about 10⁻⁵ the GPU’s float32 blurs it.'), tex: 'w=u_{12},\\ u_0=0,\\ u_{k+1}=u_k^2+z', blurb: $t('The region is the Mandelbrot set M: the c for which the orbit 0, c, c² + c, … stays bounded, drawn by its escape test |iter(u² + z, u, 0, 64)| ≤ 2. The map is the twelfth term of that orbit, a Recurrence step: it takes M into the disc |w| ≤ 2, and outside M its colours turn ever faster towards the boundary.'), view: { cx: -0.6, cy: 0, s: 150 },
       shapes: [{ kind: 'formula', expr: '|\\operatorname{iter}(u^2+z, u, 0, 64)|\\le 2' }],
