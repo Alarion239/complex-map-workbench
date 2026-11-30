@@ -189,6 +189,8 @@ const VIEWS = {
   'floor_pick_cmd.js': steps({ pin: true }),
   'example_roots_sv_cmd.js': steps(),
   'steps_headpop_keys_cmd.js': steps({ pin: true }),
+  'steps_headpop_place_cmd.js': steps({ pin: true }),
+  'steps_headpop_relayout_cmd.js': steps({ pin: true }),
   'stack_key_whole_cmd.js': steps(),
   'stack_key_slice_cmd.js': steps(),
   'head_press_cmd.js': steps({ pin: true }),
