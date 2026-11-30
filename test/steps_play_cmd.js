@@ -185,7 +185,7 @@ await ctl({ go: 0, now: true });
 await ev(`document.querySelector('.sv-loop').getAttribute('aria-pressed') === 'true' || document.querySelector('.sv-loop').click(); 1`);
 await ctl({ play: true });
 await sleep(600);
-await ev(`(__cmwExample(${exampleNames().indexOf('Disk automorphism')}), 1)`); await sleep(2${exampleNames().indexOf('Disk automorphism')}00); await settle(${exampleNames().indexOf('Disk automorphism')}00);
+await ev(`(__cmwExample(${exampleNames().indexOf('Disk automorphism')}), 1)`); await sleep(2500); await settle(500);
 await adopted();
 const xl = await S();
 ok('an example loaded while playing (Loop on) stops Play and shows its view from the first plane', xl.play === null && xl.i === 0 && Math.abs(xl.x - Math.round(xl.x)) < 1e-9 && !xl.moving, xl);
