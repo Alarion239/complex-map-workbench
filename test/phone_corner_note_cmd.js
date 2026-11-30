@@ -16,6 +16,9 @@
 // it meets neither the bar nor the message, its foot 8 px or more above the message. At 640 × 360 with the Hyperbolic tool the plane
 // has room for it between the chip and the bar: it is drawn there, clear of everything and 8 px or more from the chip. Every note read is also clear of the plane's readout and colour key.
 // On a desktop (1280 × 800) with the shape selected and a message up, the note's foot is 8 px above the plane's, as it has always been.
+// A glide frame's formula tile (#svTile, "w₂ = 1/w₁") stands over the same lower left corner (#2743): the chain z² then 1/z, the glide
+// parked at x = 1.5 between w₁ and w₂, colour plane w₁, Everywhere, at 1200 × 800 and 390 × 844 (control: the tile shows): the note
+// meets neither the tile nor any other box over the plane, and stands inside the plane, CORNER_GAP (FOOT) or more from the tile.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -52,6 +55,7 @@ const read = (now = true) => ev(`(() => {
     chip: shows(chip) ? rect(chip) : null,
     readout: shows(document.getElementById('leftReadout')) ? rect(document.getElementById('leftReadout')) : null,
     legend: shows(document.getElementById('leftLegend')) ? rect(document.getElementById('leftLegend')) : null,
+    tile: shows(document.querySelector('#svTile')) ? rect(document.querySelector('#svTile')) : null,
   };
   if (!b) return { gaveWay: true, over, meets: [] };
   const x = c.left + b.x, y = c.top + b.y, box = { left: x, top: y, right: x + b.w, bottom: y + b.h };
@@ -59,7 +63,7 @@ const read = (now = true) => ev(`(() => {
   const top = document.elementFromPoint(x + b.w / 2, y + b.h / 2);
   const keys = [...document.querySelectorAll('#plotL > .viewstack .vbtn')].filter(shows).map((e) => e.getBoundingClientRect().bottom);
   return { gaveWay: false, box, pane: { top: c.top, bottom: c.bottom }, foot: c.bottom - box.bottom, keysFoot: keys.length ? Math.max(...keys) : null, over, meets,
-    topmost: top ? top.id || top.className : null, covered: !!(top && top.closest('.ph-ctx, #toastHost, .draft-chip, #leftReadout, #leftLegend')) };
+    topmost: top ? top.id || top.className : null, covered: !!(top && top.closest('.ph-ctx, #toastHost, .draft-chip, #leftReadout, #leftLegend, #svTile')) };
 })()`);
 const readNow = async () => { await frames(); await frames(); const w = await settled({ only: true, max: 20000, panes: false, until: NOTE_NOW }); return w.ok ? read() : null; };
 const open = async (w, h, dark, phone) => {
@@ -205,6 +209,23 @@ const readStill = () => read(false);
   await message();
   const sel = info[tag + ' a shape selected, a message up'] = await readNow();
   ok(`${tag}: a shape selected and a message up, the note's foot is ${FOOT} px above the plane's, as before`, !!sel && Math.abs(sel.foot - FOOT) <= 1, sel);
+}
+// a glide frame's formula tile over the plane's lower left corner (#2743)
+for (const [w, h, phone] of [[1200, 800, false], [390, 844, true]]) {
+  const tag = `${w}×${h}, the glide parked at 1.5`;
+  await view(w, h, false, phone);
+  const ns = 'pcnt' + w + Date.now() % 100000;
+  await seed(ns, { steps: [{ type: 'pown', params: { n: 2 } }, { type: 'custom', params: { expr: '1/z', cut: 180 } }], shapes: [{ kind: 'disc', c: [0, 0], r: 1, id: 's1' }], sv: { at: 1, T: 1, scope: 'all', surf: 'plane' } });
+  await go(`${base}/test.html?ns=${ns}&glhold&view=steps`);
+  await settled({ max: 30000, panes: false, until: loaded });
+  if (phone) await settled({ only: true, max: 20000, panes: false, until: `document.documentElement.classList.contains('ph')` });
+  await settled({ only: true, max: 20000, panes: false, until: `!document.querySelector('#toastHost .toast')` });
+  await ev('__cmwSteps({ park: 1.5 }); 1');
+  await settled({ only: true, max: 20000, panes: false, until: '(() => { const s = __cmwSteps(); return Math.abs(s.x - 1.5) < 1e-9 && !s.anim; })()' });
+  const r = info[tag] = await readNow();
+  ok(`${tag}: the glide's formula tile shows over the plane, and the plane draws the compiling note (control)`, !!r && !r.gaveWay && !!r.over.tile, r);
+  ok(`${tag}: the note meets neither the tile nor any other box over the plane, and stands inside the plane`, clear(r), r);
+  ok(`${tag}: the note is ${FOOT} px or more from the tile`, !!r && !r.gaveWay && (gapTo(r, 'tile') >= FOOT - SLACK || r.box.left >= r.over.tile.right + FOOT - SLACK || r.box.right <= r.over.tile.left - FOOT + SLACK), { gap: r && gapTo(r, 'tile'), r });
 }
 const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
 ok('no console errors', exc.length === 0, exc.slice(0, 4));

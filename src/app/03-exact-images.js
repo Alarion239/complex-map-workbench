@@ -969,6 +969,14 @@
       .filter((el) => el && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden')
       .map((el) => { const r = el.getBoundingClientRect(), dy = slide(el); return { left: r.left - pr.left, right: r.right - pr.left, top: r.top - dy - pr.top, bottom: r.bottom - dy - pr.top, bar: el === bar }; });
   }
+  // the steps view's glide formula tile (#svTile, "w₁ = z²") while it shows, in the pane's CSS px: it stands over the plane's lower left
+  // corner on a glide frame, on the desk as on a phone (null: not shown)
+  function tileBox(pane) {
+    const el = document.getElementById('svTile');
+    if (!el || el.hidden || !el.getClientRects().length) return null;
+    const r = el.getBoundingClientRect(), pr = pane.canvas.getBoundingClientRect();
+    return { left: r.left - pr.left, right: r.right - pr.left, top: r.top - pr.top, bottom: r.bottom - pr.top, bar: false };
+  }
   const CORNER_GAP = 8;   // the corner note's gap above the plane's foot and from a box over it, px: the plane's keys' (.viewstack in phone.css)
   // a small quiet note of text in the pane's lower left corner: its box, in the pane's CSS px (null: not drawn, for want of room)
   function cornerNote(pane, text) {
@@ -981,11 +989,13 @@
     let top = pane.h - bh - CORNER_GAP;
     // (on a phone's plane the note's place is where it rises to with the context bar, by the bar's height while it shows, its foot level
     // with the plane's keys' (--ph-lift's bar); or, where that is not clear, the nearest place to it above or below a box floating over
-    // the plane's foot that is. Clear: whole inside the plane, CORNER_GAP from the message and the chip, and meeting neither the bar nor
-    // the plane's readout and colour key. With no such place it gives way: drawn whole or not at all, and drawn again on the first frame
-    // with room; the LED's label and #ledLive say it all the while)
-    if (phonePlane(pane)) {
-      const boxes = footBoxes(pane), chips = chipBoxes(pane), bar = Phone.shownCtxBar();
+    // the plane's foot that is. Clear: whole inside the plane, CORNER_GAP from the message, the chip and the glide's formula tile, and
+    // meeting neither the bar nor the plane's readout and colour key. On the desk the tile is the one box it stands clear of. With no
+    // such place it gives way: drawn whole or not at all, and drawn again on the first frame with room; the LED's label and #ledLive
+    // say it all the while)
+    const phone = phonePlane(pane), tile = tileBox(pane);
+    if (phone || tile) {
+      const boxes = (phone ? footBoxes(pane) : []).concat(tile ? [tile] : []), chips = phone ? chipBoxes(pane) : [], bar = phone ? Phone.shownCtxBar() : null;
       const near = (o, y, g) => x0 < o.right && x0 + bw > o.left && y < o.bottom + g && y + bh > o.top - g;
       const clear = (y) => y >= 0 && y + bh <= pane.h && !boxes.some((o) => near(o, y, o.bar ? 0 : CORNER_GAP)) && !chips.some((o) => near(o, y, 0));
       const rise = top - (bar ? bar.offsetHeight : 0);
