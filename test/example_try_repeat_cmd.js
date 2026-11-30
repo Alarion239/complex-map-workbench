@@ -14,7 +14,7 @@ await view(1440, 900, false, false);
 await load('exrp' + Date.now(), { shapes: [], steps: [{ type: 'sin', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 80 }, view: { main: 'xy' } });
 await settle(1200);
 ok('the page is the steps view', await ev('!!window.__cmwSteps && __cmwSteps().on'), null);
-for (const [k, re] of [['rabbit', /Douady.s rabbit/.toString()], ['newton', /Newton.s method for/.toString()]]) idx[k] = await byName(re);
+for (const [k, re] of [['rabbit', /Douady.s rabbit/.toString()], ['newton', /Newton.s method for/.toString()]]) idx[k] = await byName(re);   // (standards-ok: the Julia set that its map keeps and the Julia set of z² + i were removed in #640; Douady's rabbit and Newton's method keep the Repeat lines)
 info.idx = idx;
 ok('the examples exist', Object.values(idx).every((i) => i >= 0), idx);
 const open = async (k) => { await ev(`__cmwExample(${idx[k]})`); await settle(1600); };

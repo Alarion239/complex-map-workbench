@@ -1,5 +1,5 @@
 // In the steps view an example's Try line closes when the user does what it asks (issue #34, #398): flipping a sheet of the
-// square root in the Inspector that its chip opens and typing in the formula of the custom step. Each line is there after its example opens and closes after its own action, and not on the
+// square root in the Inspector that its chip opens and typing in the formula of the custom step. Each line is there after its example opens and closes after its own action, and not on the (standards-ok: the Douady-Hubbard map's Add ray line went with that example, removed in #640; the Böttcher example's line closes on its own number)
 // example's own opening. The Repeat examples are example_try_repeat_cmd.js. A command file for a CDP daemon (test/cdp_kit
 // README); prints { pass, fails, info }.
 const fails = [], info = {};
