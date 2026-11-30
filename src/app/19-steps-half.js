@@ -41,13 +41,14 @@
   // with its hysteresis: STREAK readings over budget halve the resolution, and a later motion probes full resolution again. A reading
   // is the interval since the motion's last frame (the guard's frame-lag thresholds: over 1.5 frames of 60 Hz is over budget, at most
   // one frame is under its exit), the first SV_HALF_GRACE frames of a motion not counted (its first frame's interval spans the rest
-  // before it; the count of readings over budget carries from one motion to the next, so a slow chain's short glides, a few frames
-  // each, still add up to STREAK); and a chain whose measured frame cost (svAheadCost, a fenced frame's) is over the render-ahead line
-  // AHEAD_MS starts its motions at half resolution (the guard's floor). svHalf: { force (a test hook's: true or false in place of the
-  // guard; null in the app), pin (a test hook's: ms read as each frame's GPU time against the budget, AHEAD_MS, in place of the
-  // interval and the floor; null in the app), A (the motion the readings are of), n (its frames drawn), t (the last one's time), x and
-  // xt (the thread's place and when it last changed), settle (the timer of a scrub's frame at full resolution), kept (the half layer
-  // is kept), size (the last half frame's device px), frames: { half, full } (the moving frames drawn at each, for the tests) }
+  // before it), nor a frame drawn while a program linked (its stand-in's cost is not the frame's; the count of readings over budget
+  // carries from one motion to the next, so a slow chain's short glides, a few frames each, still add up to STREAK); and a chain whose
+  // measured frame cost (svAheadCost, a fenced frame's) is over the render-ahead line AHEAD_MS starts its motions at half resolution
+  // (the guard's floor). svHalf: { force (a test hook's: true or false in place of the guard; null in the app), pin (a test hook's: ms
+  // read as each frame's GPU time against the budget, AHEAD_MS, in place of the interval and the floor; null in the app), A (the
+  // motion the readings are of), n (its frames drawn), t (the last one's time), x and xt (the thread's place and when it last
+  // changed), settle (the timer of a scrub's frame at full resolution), kept (the half layer is kept), size (the last half frame's
+  // device px), frames: { half, full } (the moving frames drawn at each, for the tests) }
   const SV_HALF = 'svHalf', SV_HALF_GRACE = 1, SV_HALF_SETTLE = 45;
   // (a probe of full resolution waits SV_HALF_PROBE_MS after the last change, twice as long after each probe that failed, up to
   // SV_HALF_PROBE_MAX: a machine that needs half resolution reads a probe's frames at full resolution only now and then, where a
@@ -73,7 +74,8 @@
     // (the guard's key: what a frame's cost is made of, so that the readings of one chain's glides add up from one motion to the next)
     const key = [chainSig[nSteps()], pane.pw, pane.ph, pane.dpr, SV.scope, svOpacity()].join('|');
     if (A !== st.A) { st.A = A; st.n = 0; if (A) svHalfGuard.burst(SV_HALF, now); }
-    if (A && st.n >= SV_HALF_GRACE) svHalfGuard.frame(SV_HALF, st.pin !== null ? { key, motion: true, inverse: true, gpuMs: st.pin, t: now } : { key, motion: true, inverse: true, gpuMs: null, intervalMs: now - st.t, t: now });
+    // (a frame drawn while a program linked, its stand-in's or nothing, says nothing of the cost: GL's status of the frame before)
+    if (A && st.n >= SV_HALF_GRACE && !GLR.frameStatus().pending) svHalfGuard.frame(SV_HALF, st.pin !== null ? { key, motion: true, inverse: true, gpuMs: st.pin, t: now } : { key, motion: true, inverse: true, gpuMs: null, intervalMs: now - st.t, t: now });
     else svHalfGuard.frame(SV_HALF, { key });
     st.n++; st.t = now;
     const c = svAheadCost.get(svAheadKey(pane, null));
