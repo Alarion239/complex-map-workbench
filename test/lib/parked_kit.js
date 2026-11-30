@@ -18,8 +18,8 @@
     const i = exampleNames().indexOf(GALLERY);
     if (i < 0) throw new Error(`parked_kit: no example named ${GALLERY}`);
     await ev(`__cmwExample(${i}); 1`); await settled({ max, panes: false });
-    // (the example opens at N = 3, for its target's preimages; these suites are about the step repeated twenty times)
-    await ev('__cmwRepeat(1, 20); 1'); await settled({ max, panes: false });
+    // (the example opens at N = 3 with its target's preimages; these suites are about the step repeated twenty times, with no target)
+    await ev('__cmwDropTargets(); __cmwRepeat(1, 20); 1'); await settled({ max, panes: false });
   };
   const parkInside = async (max, plane = 1) => {
     await ev("__cmwSteps({ scope: 'in' }); 1"); await settled({ max, panes: false });
