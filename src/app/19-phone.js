@@ -7,36 +7,15 @@
       resize: () => { onPaneResize(); requestRender('L', 'R', 'OL', 'OR'); },
       // (the planes' labels placed again, in full: they keep off the controls where these have stopped)
       relabel: () => requestRender('L', 'R'),
-      // (build/phone-swap.md: a plane's own view, the one it draws (X's leftView(), Y's V.right), its pane's
-      // width, and whether the app fits it itself (X's at a focused step; Y draws nothing, and is left as it is: auto);
-      // setView writes that view)
-      // (land: a running tween on that view ends at its target first)
-      getView: (side, land) => {
-        const v = side === 'L' ? leftView() : V.right, p = side === 'L' ? paneL : paneR;
-        if (land) for (let i = tweens.length - 1; i >= 0; i--) { const tw = tweens[i]; if (tw.view === v) { Object.assign(v, tw.to); tweens.splice(i, 1); if (tw.onDone) tw.onDone(); } }
-        return { cx: v.cx, cy: v.cy, s: v.s, w: p.w, h: p.h, auto: side === 'L' ? leftStage() > 0 && leftAuto : true };
-      },
-      setView: (side, v) => {
-        const t = side === 'L' ? leftView() : V.right;
-        for (let i = tweens.length - 1; i >= 0; i--) if (tweens[i].view === t) tweens.splice(i, 1);
-        t.cx = v.cx; t.cy = v.cy; t.s = v.s;
-        if (side === 'L') { if (leftStage() > 0) leftAuto = false; sourceViewChanged(); }
-        requestRender('L', 'R', 'OL', 'OR');
-      },
-      fit: () => $('leftFit').click(),   // (X's: Y's pane is not drawn)
-      // (#246) the phone's chain row and sheet: the plane it is at, ‹ › (the step glide), the deformation's programs
-      // compiled ahead of the first press, a step's sheet, a step moved by the sheet's drag
-      chainState: () => chainState(), glide: (d) => glideStep(d), cardClick: (k) => selectStep(k),
-      prestart: () => { try { if (GLR.ok && GLR.prestartModes) GLR.prestartModes(S.homAll ? [3] : [1]); } catch (e) { /* the frame starts them */ } },
-      moveStep: (k, d) => moveStep(k, d),
+      // (the phone layout runs in the steps view alone: a classic page keeps the desktop layout at any width)
+      steps: () => SV.on,
       footKids: () => foot.kids.slice(Math.max(0, foot.n)),
       regionsNote,
-      regionsView: () => SV.on || S.view.main === 'xy',   // the views that hold the regions' display
       // (the steps view's Display sheet is the colour panel: it names the shown plane)
-      displayTitle: () => (SV.on ? `${$t('Colour')} · ${svName(svStage())}` : ''),
-      scopeSeg: () => (SV.on ? svSheetScope() : null),   // the Display sheet's scope switch (null outside the steps view)
-      stackSeg: () => (SV.on && SV.surf === 'stack' ? stackSeg('sv-sheet-stack') : null),   // the Display sheet's Tilt | Look down | Plane, on the Stack (19-stack.js)
-      targetNote: () => (SV.on ? svTargetNote() : null),   // what the shown plane draws or shades from shapes on later planes: the Display sheet's first line
+      displayTitle: () => `${$t('Colour')} · ${svName(svStage())}`,
+      scopeSeg: () => svSheetScope(),   // the Display sheet's scope switch
+      stackSeg: () => (SV.surf === 'stack' ? stackSeg('sv-sheet-stack') : null),   // the Display sheet's Tilt | Look down | Plane, on the Stack (19-stack.js)
+      targetNote: () => svTargetNote(),   // what the shown plane draws or shades from shapes on later planes: the Display sheet's first line
       renderInspector: () => renderProps(),
       openMenu: (a, items) => openMenu(a, items), closePops: () => closePalette(),
       theme: () => curTheme, setTheme: pickTheme,
