@@ -4,12 +4,15 @@
   // NEWT op), as before. The table is built in a web worker (src/revworker.js, whose text the bundle holds as
   // globalThis.CMW_REV_WORKER), never on the main thread; with no worker there is none.
   // - Its boxes: every plane shares the camera (S.srcView), so the window W = viewBox(S.srcView) is a frame's and its
-  //   plane's. It is grown REV_GUARD times about its centre (Wg); S is the box of Wg and the zoom's centre p (a frame's
-  //   points z = t u + (1 − t) p, u in Wg), V the box of A_t⁻¹(Wg) over REV_TS values of t from the zoom's t0 to 1 (A_t is
-  //   affine: a box's corners bound its image).
+  //   plane's. It is grown REV_GUARD times about its centre (Wg); S is the box of Wg, the zoom's centre p and the visible
+  //   regions (a frame's points z = t u + (1 − t) p, u in Wg or in a region: Inside regions a frame's preimages are the
+  //   regions' points, wherever they lie), V the box of A_t⁻¹(Wg) over REV_TS values of t from the zoom's t0 to 1 (A_t is
+  //   affine: a box's corners bound its image), widened by the largest step of a corner's image between two of them. A
+  //   region with no box (a complement) has no table: its glides keep Newton's method.
   // - Its tolerance: REV_TOL px (the plane's pixel) times max(REV_T0, |z − p| / D), D the diagonal of S (the zoom path's:
   //   an error in a frame's z′ is divided by t, and t >= |z − p| / D where a frame's preimages reach z).
-  // - It covers the view while W lies inside its Wg and the view has not zoomed in past REV_ZOOM times its scale.
+  // - It covers the view while W lies inside its Wg, the visible regions inside its S, and the view has not zoomed in past
+  //   REV_ZOOM times its scale.
   // - One build at a time; a view that moves during one is built for when it lands.
   // - A table that lands is warmed before any glide uses it (revWarm): its number joins the steps view's key of the
   //   glides it makes ready (svInvKey, glideRevWarmKey), and those jobs alone (glideRevWarmJob) plan with it, so its
@@ -26,7 +29,21 @@
   const revFailed = new Set();
   // (revOff: the test hook's switch, every glide by Newton's method as before)
   let revOff = false;
-  const revViewIn = (r) => { const W = viewBox(S.srcView); return W.x0 >= r.Wg.x0 && W.x1 <= r.Wg.x1 && W.y0 >= r.Wg.y0 && W.y1 <= r.Wg.y1 && S.srcView.s <= r.scale * REV_ZOOM; };
+  // (whether box a, or no box, lies inside box B; the box of boxes bs, null ones left out)
+  const revIn = (a, B) => !a || (a.x0 >= B.x0 && a.x1 <= B.x1 && a.y0 >= B.y0 && a.y1 <= B.y1);
+  const revHull = (bs) => bs.reduce((h, b) => (!b ? h : !h ? Object.assign({}, b) : { x0: Math.min(h.x0, b.x0), x1: Math.max(h.x1, b.x1), y0: Math.min(h.y0, b.y0), y1: Math.max(h.y1, b.y1) }), null);
+  // the box of the visible regions (null with none), or false where one has no box
+  function revAreas() {
+    const bs = [];
+    for (const x of visibleAreas()) {
+      let b = null;
+      try { b = Region.bboxOf(x); } catch (e) { b = null; }
+      if (!b) return false;
+      bs.push(b);
+    }
+    return revHull(bs);
+  }
+  const revViewIn = (r) => { const A = revAreas(); return revIn(viewBox(S.srcView), r.Wg) && S.srcView.s <= r.scale * REV_ZOOM && A !== false && revIn(A, r.S); };
   // (the table a plan takes at the moment it is made: the warming one inside the warm jobs, else the one in use, while it
   // covers the view)
   const revFor = () => {
@@ -45,25 +62,32 @@
     if (revWorker) revWorker.onmessage = revLanded;
     return revWorker;
   }
-  // the view's request for step b: {step, Wg, scale, S, V, tol, key}
+  // the view's request for step b: {step, W, Wg, A (the regions' box), scale, S, V, tol, key}, or null (a region with no box)
   function revAsk(b) {
+    const A = revAreas();
+    if (A === false) return null;
     const W = viewBox(S.srcView), s = S.srcView.s, nd = b.natData, p = nd.p, fp = nd.fp;
     const cx = (W.x0 + W.x1) / 2, cy = (W.y0 + W.y1) / 2, hw = ((W.x1 - W.x0) / 2) * REV_GUARD, hh = ((W.y1 - W.y0) / 2) * REV_GUARD;
     const Wg = { x0: cx - hw, x1: cx + hw, y0: cy - hh, y1: cy + hh };
-    const Sb = { x0: Math.min(Wg.x0, p.re), x1: Math.max(Wg.x1, p.re), y0: Math.min(Wg.y0, p.im), y1: Math.max(Wg.y1, p.im) };
-    const V = Object.assign({}, Wg), corners = [[Wg.x0, Wg.y0], [Wg.x1, Wg.y0], [Wg.x0, Wg.y1], [Wg.x1, Wg.y1]];
+    const Sb = revHull([Wg, { x0: p.re, x1: p.re, y0: p.im, y1: p.im }, A]);
+    const V = Object.assign({}, Wg), corners = [[Wg.x0, Wg.y0], [Wg.x1, Wg.y0], [Wg.x0, Wg.y1], [Wg.x1, Wg.y1]], last = [];
+    let stride = 0;
     for (let i = 0; i < REV_TS; i++) {
       // (t from t0 to 1, closer together near t0, where A_t⁻¹ moves fastest)
       const t = nd.t0 * Math.pow(1 / nd.t0, i / (REV_TS - 1)), k = CX.scale(CX.exp(CX.scale(nd.ll, t - 1)), 1 / t), c = CX.add(CX.scale(p, 1 - t), CX.scale(fp, t));
-      for (const [x, y] of corners) {
+      corners.forEach(([x, y], j) => {
         const v = CX.add(fp, CX.div(CX.sub(CX.C(x, y), c), k));
         V.x0 = Math.min(V.x0, v.re); V.x1 = Math.max(V.x1, v.re); V.y0 = Math.min(V.y0, v.im); V.y1 = Math.max(V.y1, v.im);
-      }
+        if (last[j]) stride = Math.max(stride, CX.abs(CX.sub(v, last[j])));
+        last[j] = v;
+      });
     }
+    V.x0 -= stride; V.x1 += stride; V.y0 -= stride; V.y1 += stride;
     const tol = { px: REV_TOL / s, p: [p.re, p.im], D: Math.hypot(Sb.x1 - Sb.x0, Sb.y1 - Sb.y0), t0: REV_T0 };
-    return { step: b.def.id, W, Wg, scale: s, S: Sb, V, tol, key: [b.def.id, Wg.x0, Wg.x1, Wg.y0, Wg.y1, s].join('|') };
+    const key = [b.def.id, Wg.x0, Wg.x1, Wg.y0, Wg.y1, s, ...(A ? [A.x0, A.x1, A.y0, A.y1] : [])].join('|');
+    return { step: b.def.id, W, Wg, A, scale: s, S: Sb, V, tol, key };
   }
-  const revCovers = (r, q) => !!r && r.step === q.step && q.W.x0 >= r.Wg.x0 && q.W.x1 <= r.Wg.x1 && q.W.y0 >= r.Wg.y0 && q.W.y1 <= r.Wg.y1 && q.scale <= r.scale * REV_ZOOM;
+  const revCovers = (r, q) => !!r && r.step === q.step && revIn(q.W, r.Wg) && revIn(q.A, r.S) && q.scale <= r.scale * REV_ZOOM;
   function revStart(q) {
     const w = revWorkerOf();
     if (!w) return;
@@ -95,6 +119,7 @@
   function glideRevOf(b) {
     if (revOff || !b || !b.def || !REV_STEPS.has(b.def.id) || !b.nat || b.nat.kind !== 'gzoom' || !b.natData || !S.srcView || !(S.srcView.s > 0)) return null;
     const q = revAsk(b);
+    if (!q) return null;
     if (!revCovers(revCur, q) && !revCovers(revWarm, q) && !revFailed.has(q.key)) {
       if (!revBusy) revStart(q);
       else if (!revCovers(revBusy, q)) revWant = q;
@@ -102,10 +127,10 @@
     const r = revFor();
     return r && revCovers(r, q) ? r.tab : null;
   }
-  // the test hook's view: {key (glideRevKey), cur and warm ({id, step, ms, cells}: the table in use and one being warmed),
+  // the test hook's view: {key (glideRevKey), cur and warm ({id, step, ms, cells, S}: the table in use and one being warmed),
   // busy (a build under way), failed (the requests not asked for again), off}; o.off: every glide by Newton's method
   function glideRevHook(o) {
     if (o && 'off' in o) { revOff = !!o.off; requestRender('L'); }
-    const sum = (r) => (r ? { id: r.id, step: r.step, ms: Math.round(r.ms), cells: r.cells } : null);
+    const sum = (r) => (r ? { id: r.id, step: r.step, ms: Math.round(r.ms), cells: r.cells, S: r.S } : null);
     return { key: glideRevKey(), cur: sum(revCur), warm: sum(revWarm), busy: !!revBusy, failed: [...revFailed], off: revOff };
   }

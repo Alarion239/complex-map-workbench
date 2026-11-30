@@ -10,8 +10,13 @@
 //   on at most 0.2 % of the pixels (the exact images' tolerance, steps_glide_inverse_cmd); with REV off
 //   (__cmwGlideRev({ off: true })) the frames are Newton's (a NEWT op), as before, the same as REV's within that
 //   tolerance;
+// - zoomed in ten times to a window 0.94 × 0.8 about 0.5i, which the disc reaches past: the table built for it holds the
+//   disc's box in S (Inside regions a frame's preimages are the disc's points, wherever they lie), and its frames at
+//   u = 0.9 and 0.99 are REV's, the same as Newton's (REV off) within that tolerance;
 // - zoomed out four times, past the table's guard: the glide plans without the table again, and one for the new view is
 //   asked for.
+// Each wait is for a condition: a frame drawn (no program linking or pending, the steps view still), the plane at rest
+// with its glides made ready (invWarm), a table landed or asked for.
 // The thread is set directly (__cmwSteps({ x })). A command file for a CDP daemon (test/cdp_kit README); CI runs it in
 // the views shard (ci/browser_shards.js). Prints {pass, fails, info}.
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -25,17 +30,38 @@ window.__giGrab = () => { const cv = document.querySelector('#canvasL'), c = doc
 window.__giSmooth = (A, B) => { const q = __pxDiff(A.d, B.d, { W: A.W, H: A.H, tol: 6, step: 3, edge: [3, 3], away: 12 }); return { n: q.n, over: +q.frac.toFixed(5) }; };
 ${GI_REF}
 1`;
+// (a frame drawn: no program linking or pending, the steps view not moving)
+const DRAWN = 'GLR.pendingLinks === 0 && !GLR.frameStatus().pending && !__cmwSteps().moving';
 // the frame at thread place x once one was drawn there by the inverse pass, and its record (ops: the kinds inverted)
 const at = async (x) => {
   await ev(`__cmwSteps({ x: ${x} }), 1`);
-  await settled({ max: 120000, until: `(() => { const g = __cmwSteps().glide; return !!g && Math.abs(${Math.floor(x)} + g.u - ${x}) < 1e-9 && g.path === 'inverse'; })()` });
-  await ev('await new Promise((r) => setTimeout(r, 1500)), 1');
+  await settled({ max: 120000, until: `(() => { const g = __cmwSteps().glide; return !!g && Math.abs(${Math.floor(x)} + g.u - ${x}) < 1e-9 && g.path === 'inverse'; })() && ${DRAWN}` });
   return ev('(() => { const g = __cmwSteps().glide; return g ? { b: g.b, u: g.u, path: g.path, reason: g.reason, ops: g.ops } : null; })()');
 };
 const park = async (k) => {
   await ev(`__cmwSteps({ park: ${k} }), 1`);
-  await settled({ max: 60000, until: `__cmwSteps().x === ${k}` });
-  await ev('await new Promise((r) => setTimeout(r, 2500)), 1');
+  await settled({ max: 120000, until: `__cmwSteps().x === ${k} && __cmwSteps().ready.ready && __cmwSteps().invWarm && ${DRAWN}` });
+};
+// the REV frames at thread places us, then REV off: Newton's frames there, each the same as REV's away from the lines
+const revNewt = async (tag, us) => {
+  const rev = {};
+  for (const u of us) {
+    const g = await at(u);
+    await ev(`window.__gi.rev[${JSON.stringify(tag + u)}] = __giGrab(), 1`);
+    rev[u] = g;
+    ok(`${tag} at u = ${u}: drawn by the inverse pass with Γ's REV op between its affine maps`, !!g && g.path === 'inverse' && (g.ops || []).join(',') === REV_OPS, g);
+  }
+  await ev('__cmwGlideRev({ off: true }), 1');
+  await park(0);
+  for (const u of us) {
+    const g = await at(u);
+    const d = await ev(`__giSmooth(window.__gi.rev[${JSON.stringify(tag + u)}], __giGrab())`);
+    info[`${tag} u ${u}`] = { rev: rev[u], newt: g, d };
+    ok(`${tag} and REV off, at u = ${u}: drawn by Newton's method (a NEWT op), as before`, !!g && g.path === 'inverse' && (g.ops || []).includes('NEWT'), g);
+    ok(`${tag} at u = ${u}: the REV frame is the NEWT frame away from the lines (> 6 on <= 0.2 %)`, d.n > 10000 && d.over <= 0.002, d);
+  }
+  await ev('__cmwGlideRev({ off: false }), 1');
+  await park(0);
 };
 const REV_OPS = 'AFF,REV,AFF';
 
@@ -53,7 +79,7 @@ await view(1440, 900, false, false);
     const g = info[`all u ${u}`] = await ev('(() => { const g = __cmwSteps().glide; return g ? { path: g.path, reason: g.reason, ops: g.ops } : null; })()');
     ok(`Γ Everywhere at u = ${u}: the carried mesh, as before`, !!g && g.path === 'mesh', g);
   }
-  await ev('await new Promise((r) => setTimeout(r, 3000)), 1');
+  await park(0);
   const t = info.allTable = await ev('__cmwGlideRev()');
   ok('Γ Everywhere: no table is asked for, warmed or in use', !t.cur && !t.warm && !t.busy && !t.failed.length, t);
 }
@@ -70,28 +96,31 @@ await view(1440, 900, false, false);
   const tab = info.discTable = await ev('__cmwGlideRev()');
   ok('Γ with a disc: a table is built in the worker, warmed and taken into use, and no build failed', tab.key > 0 && !!tab.cur && tab.cur.cells > 100 && !tab.failed.length, tab);
   for (const u of [0.25, 0.5]) {
-    const g = await at(u);
-    const r = await ev(`(() => { const F = __giGrab(); window.__gi.rev[${u}] = F; return __giRef(window.__gi.p0, F, 6, 3); })()`, 300000);
-    info[`disc rev u ${u}`] = { g, r };
-    ok(`Γ with a disc at u = ${u}: drawn by the inverse pass with Γ's REV op between its affine maps`, !!g && g.path === 'inverse' && (g.ops || []).join(',') === REV_OPS, g);
+    await at(u);
+    const r = info[`disc ref u ${u}`] = await ev(`__giRef(window.__gi.p0, __giGrab(), 6, 3)`, 300000);
     ok(`Γ with a disc at u = ${u}: the CPU reference's colours away from the lines (> 6 on <= 0.2 %)`, r.n > 400 && r.over <= 0.002, r);
   }
-  await ev('__cmwGlideRev({ off: true }), 1');
   await park(0);
-  for (const u of [0.25, 0.5]) {
-    const g = await at(u);
-    const d = await ev(`__giSmooth(window.__gi.rev[${u}], __giGrab())`);
-    info[`disc newt u ${u}`] = { g, d };
-    ok(`Γ with a disc and REV off, at u = ${u}: drawn by Newton's method (a NEWT op), as before`, !!g && g.path === 'inverse' && (g.ops || []).includes('NEWT'), g);
-    ok(`Γ with a disc at u = ${u}: the REV frame is the NEWT frame away from the lines (> 6 on <= 0.2 %)`, d.n > 10000 && d.over <= 0.002, d);
-  }
-  await ev('__cmwGlideRev({ off: false }), 1');
+  await revNewt('Γ with a disc', [0.25, 0.5]);
+  // (zoomed in ten times about 0.5i: the disc reaches past the window's guard, and a table that holds it is built)
+  await ev(`__cmwSet('srcView', { cx: 0, cy: 0.5, s: 900 }), 1`);
+  await park(0);
+  const kz = (await ev('__cmwGlideRev()')).key;
+  await settled({ max: 180000, until: `(() => { const k = __cmwGlideRev(); return k.key > 0 && k.key !== ${kz} || k.failed.length > 0; })()` });
+  await park(0);
+  const zt = info.zoomInTable = await ev('__cmwGlideRev()');
+  const S = zt.cur && zt.cur.S;
+  ok('zoomed in about 0.5i: a table for the view is taken into use, its S holding the disc\'s box', zt.key > 0 && !zt.failed.length && !!S && S.x0 <= -0.9 && S.x1 >= 0.9 && S.y0 <= -0.9 && S.y1 >= 0.9, zt);
+  await revNewt('Γ with a disc, zoomed in about 0.5i', [0.9, 0.99]);
+  await ev(`__cmwSet('srcView', { cx: -0.5, cy: 0, s: 90 }), 1`);
+  await park(0);
+  await settled({ max: 180000, until: '__cmwGlideRev().key > 0' });
   await park(0);
   // (zoomed out four times: the view leaves the table's guard)
   const k0 = (await ev('__cmwGlideRev()')).key;
   await ev(`__cmwSet('srcView', { cx: -0.5, cy: 0, s: 22.5 }), 1`);
   const g = await at(0.5);
-  await ev('await new Promise((r) => setTimeout(r, 2000)), 1');
+  await settled({ only: true, max: 30000, until: `(() => { const k = __cmwGlideRev(); return k.busy || !!k.warm || (!!k.cur && k.cur.id !== ${k0}) || k.failed.length > 0; })()` });
   const k1 = await ev('__cmwGlideRev()');
   info.zoomOut = { k0, k1, g };
   ok('zoomed out past the guard: the glide plans without the table (NEWT), and a table for the new view is asked for', k0 > 0 && k1.key !== k0 && !!g && (g.ops || []).includes('NEWT') && (k1.busy || !!k1.warm || (!!k1.cur && k1.cur.id !== k0) || k1.failed.length > 0), info.zoomOut);
