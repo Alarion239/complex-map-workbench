@@ -49,10 +49,6 @@ const Reversion = (() => {
   // times, and not where a part would keep more than SPLIT_KEEP of them: Γ's values crowd about 0 (left of its poles Γ is
   // tiny), so one bucket there would list thousands
   const SPLIT = 256, SUB = 4, SPLIT_DEPTH = 5, SPLIT_KEEP = 0.9;
-  // a node lists the cells whose values come within V_ULPS float32 units in the last place of V's largest coordinate of its
-  // box: the GPU finds v's node from float32 values (GLSLRev), which may put a v near a node's edge in its neighbour
-  const V_ULPS = 4;
-  const ulp32 = (x) => (x > 0 ? Math.pow(2, Math.floor(Math.log2(x)) - 23) : 0);
 
   // f(z) = v by Newton from z0, at most NEWT steps; null when it does not converge to within eps
   function newton(f, df, v, z0, eps, counter) {
@@ -288,13 +284,11 @@ const Reversion = (() => {
     const side = Math.min(S.x1 - S.x0, S.y1 - S.y0) / 4, nx = Math.ceil((S.x1 - S.x0) / side - 1e-9), ny = Math.ceil((S.y1 - S.y0) / side - 1e-9);
     for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) visit(C(S.x0 + (i + 0.5) * side, S.y0 + (j + 0.5) * side), side / 2);
     // the index: a grid of BUCKETS² buckets over V, each split as SPLIT says; a node {box, list, kids} lists the cells whose
-    // values can lie in its box (widened by V_ULPS): a pole cell's where some |v| in it reaches 1/rho, another's where its
-    // disc's box and the box of its edge's image (ib) meet it. kids: the first of its SUB² parts (row by row), or −1 (a leaf)
+    // values can lie in its box: a pole cell's where some |v| in it reaches 1/rho, another's where its disc's box and the
+    // box of its edge's image (ib) meet it. kids: the first of its SUB² parts (row by row), or −1 (a leaf)
     const bw = (V.x1 - V.x0) / BUCKETS, bh = (V.y1 - V.y0) / BUCKETS, nodes = [];
-    const pad = V_ULPS * ulp32(Math.max(Math.abs(V.x0), Math.abs(V.x1), Math.abs(V.y0), Math.abs(V.y1)));
-    const grow = (b) => ({ x0: b.x0 - pad, x1: b.x1 + pad, y0: b.y0 - pad, y1: b.y1 + pad });
-    const vbox = cells.map((c) => (c.pole ? null : grow({ x0: Math.max(c.vc.re - c.rho, c.ib.x0), x1: Math.min(c.vc.re + c.rho, c.ib.x1), y0: Math.max(c.vc.im - c.rho, c.ib.y0), y1: Math.min(c.vc.im + c.rho, c.ib.y1) })));
-    const holds = (n, q) => { if (!cells[n].pole) return meets(vbox[n], q); const b = grow(q); return Math.hypot(Math.max(Math.abs(b.x0), Math.abs(b.x1)), Math.max(Math.abs(b.y0), Math.abs(b.y1))) * cells[n].rho >= 1; };
+    const vbox = cells.map((c) => (c.pole ? null : { x0: Math.max(c.vc.re - c.rho, c.ib.x0), x1: Math.min(c.vc.re + c.rho, c.ib.x1), y0: Math.max(c.vc.im - c.rho, c.ib.y0), y1: Math.min(c.vc.im + c.rho, c.ib.y1) }));
+    const holds = (n, b) => (cells[n].pole ? Math.hypot(Math.max(Math.abs(b.x0), Math.abs(b.x1)), Math.max(Math.abs(b.y0), Math.abs(b.y1))) * cells[n].rho >= 1 : meets(vbox[n], b));
     for (let j = 0; j < BUCKETS; j++) for (let i = 0; i < BUCKETS; i++) nodes.push({ box: { x0: V.x0 + i * bw, x1: V.x0 + (i + 1) * bw, y0: V.y0 + j * bh, y1: V.y0 + (j + 1) * bh }, list: [], kids: -1 });
     cells.forEach((c, n) => {
       if (c.pole) { nodes.forEach((q, k) => { if (k < BUCKETS * BUCKETS && holds(n, q.box)) q.list.push(n); }); return; }
