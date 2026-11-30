@@ -714,7 +714,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (!tab) return false;
     let T = revTexs.get(tab);
     if (!T || T.gen !== ctxGen) {
-      const pk = GLSLRev.pack(tab);
+      const pk = tab.gpu || GLSLRev.pack(tab);
       T = { cells: revTex(pk.cells, pk.cellRows, SAMPLER_UNITS.uRevCells), idx: revTex(pk.idx, pk.idxRows, SAMPLER_UNITS.uRevIdx), gen: ctxGen };
       revTexs.set(tab, T);
     }

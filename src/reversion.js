@@ -64,12 +64,6 @@ const Reversion = (() => {
     return r <= 1e3 * eps * (1 + CX.abs(v)) ? z : null;
   }
   // Σ a_k d^k by Horner
-  // the series a at d and its derivative in d: [value, derivative]
-  function horner(a, d) {
-    let s = a[a.length - 1], ds = C(0, 0);
-    for (let k = a.length - 2; k >= 0; k--) { ds = CX.add(CX.mul(ds, d), s); s = CX.add(CX.mul(s, d), a[k]); }
-    return [s, ds];
-  }
   const inBox = (z, b, e = 0) => z.re >= b.x0 - e && z.re <= b.x1 + e && z.im >= b.y0 - e && z.im <= b.y1 + e;
   const meets = (a, b) => a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1;
 
@@ -210,15 +204,6 @@ const Reversion = (() => {
       if (a) a[0] = q;
       return a;
     };
-    // the cell's values of its series at v, [{z, d}] (d: dz/dv): one, or a Puiseux cell's two (s and −s: both may lie in
-    // the cell, the two preimages either side of its critical point; at s = 0, the critical point itself, d is infinite)
-    const evalCell = (c, v) => {
-      if (c.pole) { const w = CX.div(C(1, 0), v), [z, g] = horner(c.a, w); return [{ z, d: CX.neg(CX.mul(g, CX.mul(w, w))) }]; }
-      const d = CX.sub(v, c.vc);
-      if (!c.crit) { const [z, g] = horner(c.a, d); return [{ z, d: g }]; }
-      const s = CX.sqrt(d);
-      return [s, CX.neg(s)].map((q) => { const [z, g] = horner(c.a, q); return { z, d: CX.div(g, CX.scale(q, 2)) }; });
-    };
     // how far the cell's nearest value at p.v is from the check point p.z (Horner in plain numbers: d the series'
     // variable, v − v_c, 1/v or ±√(v − v_c))
     const dist = (a, dr, di, z) => {
@@ -304,32 +289,87 @@ const Reversion = (() => {
       const j0 = Math.max(0, Math.floor((c.vc.im - c.rho - V.y0) / bh)), j1 = Math.min(BUCKETS - 1, Math.floor((c.vc.im + c.rho - V.y0) / bh));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) buckets[j * BUCKETS + i].push(n);
     });
-    // (the preimages with their derivatives: [{z, d}], d = dz/dv)
-    const solveD = (v) => {
-      const i = Math.floor((v.re - V.x0) / bw), j = Math.floor((v.im - V.y0) / bh);
-      if (i < 0 || j < 0 || i >= BUCKETS || j >= BUCKETS) return [];
-      const out = [];
-      for (const n of buckets[j * BUCKETS + i]) {
-        const c = cells[n];
-        if (c.pole ? CX.abs(v) * c.rho < 1 : CX.abs(CX.sub(v, c.vc)) > c.rho) continue;
-        for (const m of evalCell(c, v)) {
-          const z = m.z, e = c.e;
-          if (CX.isFin(z) && inBox(z, c.box, e) && inBox(z, S) && !out.some((q) => CX.abs(CX.sub(q.z, z)) <= 2 * e)) out.push(m);
-        }
-      }
-      return out;
-    };
-    const solve = (v) => solveD(v).map((m) => m.z);
     stats.cells = cells.length; stats.evals = counter.n;
     stats.ms = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
     // (the table as a GPU texture would hold it: per cell v_c, rho, the box's corner and half-size, a flag, and K
     // complex coefficients, float32; and per bucket its cells' indices, uint32)
     const refs = buckets.reduce((s, b) => s + b.length, 0);
     const bytes = cells.length * 4 * (2 + 1 + 3 + 1 + 2 * K) + 4 * (refs + BUCKETS * BUCKETS);
-    const maxBucket = buckets.reduce((m, b) => Math.max(m, b.length), 0);
-    return { cells, solve, solveD, bytes, buckets: refs, index: buckets, maxBucket, BUCKETS, S, V, K, stats, critical: crit, failedAt };
+    const tab = fromPacked(pack(cells, buckets, { BUCKETS, S, V, K, critical: crit.map((z) => [z.re, z.im]) }));
+    return Object.assign(tab, { cells, bytes, buckets: refs, index: buckets, stats, failedAt });
   }
-  return { build, newton };
+  // The table as plain arrays, which a worker posts without copying: {f64, starts, counts, refs, BUCKETS, S, V, K,
+  // maxBucket, critical}. f64, CELL64(K) numbers a cell: v_c (re, im), rho, kind (0 a Taylor cell, 1 a Puiseux one, 2 a
+  // pole's), its box (x0, y0, x1, y1), its tolerance e, then its K coefficients (re, im); per bucket (row by row) the
+  // start and count of its cells' numbers in refs
+  const CELL64 = (K) => 9 + 2 * K;
+  function pack(cells, buckets, meta) {
+    const W = CELL64(meta.K), f64 = new Float64Array(cells.length * W);
+    cells.forEach((c, i) => {
+      const o = i * W, b = c.box;
+      f64.set([c.vc.re, c.vc.im, c.rho, c.pole ? 2 : c.crit ? 1 : 0, b.x0, b.y0, b.x1, b.y1, c.e], o);
+      c.a.forEach((a, k) => { f64[o + 9 + 2 * k] = a.re; f64[o + 10 + 2 * k] = a.im; });
+    });
+    const starts = new Int32Array(buckets.length), counts = new Int32Array(buckets.length);
+    const refs = new Int32Array(buckets.reduce((n, b) => n + b.length, 0));
+    let r = 0;
+    buckets.forEach((list, bi) => { starts[bi] = r; counts[bi] = list.length; for (const n of list) refs[r++] = n; });
+    return Object.assign({ f64, starts, counts, refs, maxBucket: counts.reduce((m, n) => Math.max(m, n), 0) }, meta);
+  }
+  // Reversion.fromPacked(p) -> table {solve, solveD, packed: p, cellCount, BUCKETS, S, V, K, maxBucket, critical}, from
+  // pack's arrays (a worker's table, or build's own). solveD(v) -> [{z, d}] (d = dz/dv): the cells of v's bucket whose disc
+  // holds v, each series by Horner with its derivative at v (a Taylor cell's in v − v_c; a Puiseux cell's at both signs of
+  // s = √(v − v_c), d = g′/(2s); a pole cell's in w = 1/v, d = −g′ w²), a point kept where it lies in its cell's box
+  // widened by the cell's tolerance e, in S, and not within 2e of one kept (the owner rule of the header)
+  function fromPacked(p) {
+    const { f64, starts, counts, refs, BUCKETS: B, S, V, K } = p, W = CELL64(K);
+    const bw = (V.x1 - V.x0) / B, bh = (V.y1 - V.y0) / B;
+    // (the series of the cell at o at x: [zr, zi, gr, gi], value and derivative)
+    const series = (o, xr, xi) => {
+      let sr = 0, si = 0, gr = 0, gi = 0;
+      for (let k = K - 1; k >= 0; k--) {
+        const tr = gr * xr - gi * xi + sr; gi = gr * xi + gi * xr + si; gr = tr;
+        const ur = sr * xr - si * xi + f64[o + 9 + 2 * k]; si = sr * xi + si * xr + f64[o + 10 + 2 * k]; sr = ur;
+      }
+      return [sr, si, gr, gi];
+    };
+    const solveD = (v) => {
+      const i = Math.floor((v.re - V.x0) / bw), j = Math.floor((v.im - V.y0) / bh);
+      if (i < 0 || j < 0 || i >= B || j >= B) return [];
+      const out = [], bi = j * B + i;
+      for (let r = starts[bi], end = r + counts[bi]; r < end; r++) {
+        const o = refs[r] * W, kind = f64[o + 3], rho = f64[o + 2], e = f64[o + 8];
+        const cand = [];
+        if (kind === 2) {
+          if (Math.hypot(v.re, v.im) * rho < 1) continue;
+          const q = v.re * v.re + v.im * v.im, wr = v.re / q, wi = -v.im / q, [zr, zi, gr, gi] = series(o, wr, wi);
+          const w2r = wr * wr - wi * wi, w2i = 2 * wr * wi;
+          cand.push([zr, zi, -(gr * w2r - gi * w2i), -(gr * w2i + gi * w2r)]);
+        } else {
+          const dr = v.re - f64[o], di = v.im - f64[o + 1];
+          if (Math.hypot(dr, di) > rho) continue;
+          if (kind === 0) { const [zr, zi, gr, gi] = series(o, dr, di); cand.push([zr, zi, gr, gi]); }
+          else {
+            const s = CX.sqrt(C(dr, di));
+            for (const g of [1, -1]) {
+              const xr = g * s.re, xi = g * s.im, [zr, zi, gr, gi] = series(o, xr, xi), q = 4 * (xr * xr + xi * xi);
+              cand.push([zr, zi, (2 * (gr * xr + gi * xi)) / q, (2 * (gi * xr - gr * xi)) / q]);
+            }
+          }
+        }
+        for (const [zr, zi, dr, di] of cand) {
+          if (!(Number.isFinite(zr) && Number.isFinite(zi))) continue;
+          if (!(zr >= f64[o + 4] - e && zr <= f64[o + 6] + e && zi >= f64[o + 5] - e && zi <= f64[o + 7] + e)) continue;
+          if (!(zr >= S.x0 && zr <= S.x1 && zi >= S.y0 && zi <= S.y1)) continue;
+          if (out.some((m) => Math.hypot(m.z.re - zr, m.z.im - zi) <= 2 * e)) continue;
+          out.push({ z: C(zr, zi), d: C(dr, di) });
+        }
+      }
+      return out;
+    };
+    return { solve: (v) => solveD(v).map((m) => m.z), solveD, packed: p, cellCount: f64.length / W, BUCKETS: B, S, V, K, maxBucket: p.maxBucket, critical: p.critical.map(([re, im]) => C(re, im)) };
+  }
+  return { build, newton, pack, fromPacked, CELL64 };
 })();
 import { CX } from './cx.js';
 export { Reversion, Reversion as 'module.exports' };

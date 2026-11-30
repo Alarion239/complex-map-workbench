@@ -18,26 +18,35 @@ const GLSLRev = (() => {
   const CELL_TEXELS = 2 + REV_K / 2;
   const REV_SCAN = 1024;       // the most cells a bucket may list (a table with more is not drawn by REV: revFits)
   const KIND = { taylor: 0, puiseux: 1, pole: 2 };
-  // whether table tab can be drawn by the REV op: its order is REV_K, and no bucket lists more than REV_SCAN cells
-  const revFits = (tab) => !!tab && tab.K === REV_K && tab.maxBucket <= REV_SCAN;
+  // whether table tab can be drawn by the REV op: its order is REV_K, no bucket lists more than REV_SCAN cells, and each
+  // cell's tolerance is at least REV_ULPS float32 units in the last place of its box's largest coordinate (the GPU's
+  // points carry that rounding)
+  const REV_ULPS = 4;
+  const ulp32 = (x) => (x > 0 ? Math.pow(2, Math.floor(Math.log2(x)) - 23) : 0);
+  function revFits(tab) {
+    if (!tab || tab.K !== REV_K || !(tab.maxBucket <= REV_SCAN)) return false;
+    const { f64 } = tab.packed, W = 9 + 2 * REV_K;
+    for (let o = 0; o < f64.length; o += W) {
+      const m = Math.max(Math.abs(f64[o + 4]), Math.abs(f64[o + 5]), Math.abs(f64[o + 6]), Math.abs(f64[o + 7]));
+      if (!(f64[o + 8] >= REV_ULPS * ulp32(m))) return false;
+    }
+    return true;
+  }
   // table tab as the two textures' data: {cells, cellRows, idx, idxRows, refBase} (Float32Arrays of REV_W × rows RGBA
-  // texels)
+  // texels), from its packed arrays (tab.packed, Reversion.pack's: a worker's table as well as build's)
   function pack(tab) {
-    const n = tab.cells.length, B = tab.BUCKETS, rows = (texels) => Math.max(1, Math.ceil(texels / REV_W));
+    const { f64, starts, counts, refs, BUCKETS: B, K } = tab.packed, W = 9 + 2 * K, n = f64.length / W;
+    const rows = (texels) => Math.max(1, Math.ceil(texels / REV_W));
     const cellRows = rows(n * CELL_TEXELS), cells = new Float32Array(4 * REV_W * cellRows);
-    tab.cells.forEach((c, i) => {
-      const o = 4 * i * CELL_TEXELS, b = c.box;
-      cells.set([c.vc.re, c.vc.im, c.rho, c.pole ? KIND.pole : c.crit ? KIND.puiseux : KIND.taylor], o);
-      cells.set([(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.x1 - b.x0) / 2, c.e], o + 4);
-      for (let k = 0; k < REV_K; k++) { cells[o + 8 + 2 * k] = c.a[k].re; cells[o + 9 + 2 * k] = c.a[k].im; }
-    });
-    const refBase = Math.ceil((B * B) / 2), refs = tab.index.reduce((s, b) => s + b.length, 0);
-    const idxRows = rows(refBase + Math.ceil(refs / 4)), idx = new Float32Array(4 * REV_W * idxRows);
-    let r = 0;
-    tab.index.forEach((list, bi) => {
-      idx[2 * bi] = r; idx[2 * bi + 1] = list.length;
-      for (const cn of list) { idx[4 * refBase + r] = cn; r++; }
-    });
+    for (let i = 0; i < n; i++) {
+      const o = 4 * i * CELL_TEXELS, q = i * W;
+      cells.set([f64[q], f64[q + 1], f64[q + 2], f64[q + 3]], o);
+      cells.set([(f64[q + 4] + f64[q + 6]) / 2, (f64[q + 5] + f64[q + 7]) / 2, (f64[q + 6] - f64[q + 4]) / 2, f64[q + 8]], o + 4);
+      for (let k = 0; k < 2 * REV_K; k++) cells[o + 8 + k] = f64[q + 9 + k];
+    }
+    const refBase = Math.ceil((B * B) / 2), idxRows = rows(refBase + Math.ceil(refs.length / 4)), idx = new Float32Array(4 * REV_W * idxRows);
+    for (let bi = 0; bi < B * B; bi++) { idx[2 * bi] = starts[bi]; idx[2 * bi + 1] = counts[bi]; }
+    idx.set(refs, 4 * refBase);
     return { cells, cellRows, idx, idxRows, refBase };
   }
   // the uInv values of a REV op for table tab (refBase: pack's)
