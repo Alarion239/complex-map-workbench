@@ -27,8 +27,7 @@ const CUTS = [
   { example: 'Square root and its sheets', points: `(() => { const P = []; for (const a of [135, 225]) for (let q = 0; q < ${RAY_SAMPLES}; q++) { const t = a * Math.PI / 180, r = 8 * q / ${RAY_SAMPLES}; P.push([r * Math.cos(t), r * Math.sin(t)]); } return P; })()` },
   { example: 'Logarithm of an annulus', points: `(() => { const P = [], s = 0.5; for (const g of [1, -1]) for (let q = 0; q < ${LOG_SAMPLES}; q++) { const r = Math.exp(-12 + 24 * q / ${LOG_SAMPLES}), ph = g * Math.PI * s; P.push([(Math.pow(r, s) * Math.cos(ph) - 1) / s + s, Math.pow(r, s) * Math.sin(ph) / s]); } return P; })()` },
 ];
-// (the example names: test/lib/carry_kit.js; the frames kept once still: grab, test/lib/held_frames.js)
-const { exampleNames } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
+// (the example names: the CDP kit's exampleNames(); the frames kept once still: grab, test/lib/held_frames.js)
 const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const names = exampleNames();
 // (the frame kept once the programs are linked and it is still)
@@ -36,7 +35,7 @@ const keep = async (what, tag) => { await settled({ max: 20000 }); return ok(wha
 // the exact frame at exactU, then the mesh frame at meshU, compared: {n, max, over, paths}. fault: the induced fault is in the
 // page's shaders from the start
 const measure = async (c, ex, { exactU = GLIDE_U, meshU = GLIDE_U, fault = false } = {}) => {
-  await send('Page.navigate', { url: `http://localhost:${PORT}/test.html?view=steps&ns=regcut${Date.now()}` });
+  await go(`http://localhost:${PORT}/test.html?view=steps&ns=regcut${Date.now()}`);
   await settled({ max: 30000, until: 'typeof __cmwExample === "function" && typeof __cmwSteps === "function"' });
   if (fault) await ev(`(() => { const P = WebGL2RenderingContext.prototype, f = P.shaderSource; P.shaderSource = function (s, src) { return f.call(this, s, src.replace('vec2 sa = vP;', 'vec2 sa = vP + ${READ_SHIFT_PX}.0 * dFdx(vP);')); }; return 1; })()`);
   await ev(`__cmwExample(${ex}); 1`); await settled({ max: 20000 });
