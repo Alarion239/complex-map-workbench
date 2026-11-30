@@ -4,7 +4,7 @@
 // frames it shows, the main thread's time in each frame and the GPU's, and the GL calls a frame makes.
 //
 //   node tools/glide_perf.js [--dist DIR | --url URL] [--scenes a,b,...] [--reps N] [--dpr N] [--sync 0|1] [--setup EXPR]
-//                            [--prof] [--label L] [--out FILE]
+//                            [--until EXPR] [--prof] [--label L] [--out FILE]
 //
 // --dist DIR   a built dist/ (python3 build.py), served by this script on a free port; the default is the checkout's dist/.
 // --url URL    the base of a page server that serves dist/ instead, e.g. http://localhost:8793/ (test.html is opened under it).
@@ -17,11 +17,14 @@
 // --setup EXPR a page expression evaluated once the scene is open and settled, before the glides, e.g.
 //              "__cmwSteps({ ahead: { cost: 1 } })" (a chain's render-ahead cost pinned under AHEAD_MS: its glides play live and
 //              no probe runs), "__cmwHideStrokes(true)" (no outlines or pulled-back regions)
+// --until EXPR a page expression waited for (at most 180 s) after --setup, before the glides: e.g. a table or program the
+//              glides should find ready ("__cmwGlideRev().key > 0")
 // --prof       a V8 CPU profile over the glides, <label>.<scene>.cpuprofile beside --out (open it in Chrome's DevTools)
 // --label L    the name of this run in the output lines (default: the name of the folder that holds dist/, e.g. a worktree's;
 //              'url' with --url)
 // --out FILE   the results as JSON (per scene: the rows below, gl: calls per frame, seq: each glide's frame ms, probe: the
-//              render-ahead state at the end: the chain's cost, its plan, the last motion's frames drawn ahead and the probe's log)
+//              render-ahead state at the end: the chain's cost, its plan, the last motion's frames drawn ahead and the probe's log, and half: the half-resolution
+//              governor's frames at each size, __cmwSteps().half, where the build has it)
 // The browser is the perf suite's (test/regress/perf/cdp.js: Chrome, with the platform's ANGLE back end, Metal on a Mac; CMW_ANGLE
 // and CMW_CHROME_ARGS as there), 1440 x 900, one fresh profile per run. Its timings are only comparable on a quiet machine.
 //
@@ -42,6 +45,7 @@
 //   poly   z², then z + 0.2·z̄ (no inverse plan: carried meshes), a disc         rat    (z² − 1)/(z² + 1), a disc
 //   def    the default example (strip -> exp -> Möbius), Everywhere            defin  the same, Inside regions
 //   pull   shapes on planes 1-3 pulled back to z (the perf suite's stages3)     land   the default example on the Landscape
+//   gamma  Γ alone, Everywhere                                                  gammad Γ with a disc, Inside regions
 //   polyland  poly on the Landscape;  cpoly, crat, cdef, cpull: the scene in the classic view, its › / ‹ glide (one step a press)
 const fs = require('fs');
 const path = require('path');
@@ -54,12 +58,15 @@ const { serve } = require(path.join(ROOT, 'ci', 'lib.js'));
 const SC = {
   poly: { shapes: [{ id: 's1', kind: 'disc', c: [0.2, 0.1], r: 0.9 }], steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 110 } },
   rat: { shapes: [{ id: 's1', kind: 'disc', c: [0.3, 0.2], r: 0.8 }], steps: [{ type: 'custom', params: { expr: '\\frac{z^2-1}{z^2+1}', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 110 } },
+  gamma: { shapes: [], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s: 90 } },
+  gammad: { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9 }], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s: 90 } },
 };
 const PERF_SCENE = { def: 'default', pull: 'stages3' };
 // a run: [the saved page, the surface ('plane', 'land' or 'classic'), the scope]
 const RUNS = {
   poly: ['poly', 'plane', 'all'], rat: ['rat', 'plane', 'all'], def: ['def', 'plane', 'all'], pull: ['pull', 'plane', 'all'],
   defin: ['def', 'plane', 'in'], land: ['def', 'land', 'all'], polyland: ['poly', 'land', 'all'],
+  gamma: ['gamma', 'plane', 'all'], gammad: ['gammad', 'plane', 'in'],
   cpoly: ['poly', 'classic'], crat: ['rat', 'classic'], cdef: ['def', 'classic'], cpull: ['pull', 'classic'],
 };
 const stateOf = (run) => { const k = RUNS[run][0]; return PERF_SCENE[k] ? sceneState(PERF_SCENE[k]) : Object.assign({}, BASE, SC[k]); };
@@ -106,7 +113,7 @@ async function main() {
   const o = { dist: opt('dist', null), url: opt('url', null) };
   const scenes = opt('scenes', 'poly,rat,def,pull,land,defin').split(',');
   for (const s of scenes) if (!RUNS[s]) throw new Error(`no scene ${s}: ${Object.keys(RUNS).join(', ')}`);
-  const REPS = +opt('reps', '3'), DPR = +opt('dpr', '1'), SYNC = opt('sync', '1') === '1', SETUP = opt('setup', ''), PROF = argv.includes('--prof');
+  const REPS = +opt('reps', '3'), DPR = +opt('dpr', '1'), SYNC = opt('sync', '1') === '1', SETUP = opt('setup', ''), UNTIL = opt('until', ''), PROF = argv.includes('--prof');
   const OUT = opt('out', null), LABEL = opt('label', o.url ? 'url' : path.basename(path.dirname(path.resolve(o.dist || path.join(ROOT, 'dist')))));
   const { base, close } = await pageBase(o);
   const B = await launch({ inject: COUNT + '\n' + INJECT, dpr: DPR });
@@ -132,6 +139,7 @@ async function main() {
           await B.until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', 90000, 250).catch(() => {});
         }
         if (SETUP) await B.ev(SETUP);
+        if (UNTIL) await B.until(UNTIL, 180000, 250);
         await settle(B);
         const openMs = Date.now() - t0;
         // one glide to plane `to`: its frames (inject.js's), its sampled places and its GL calls
@@ -181,7 +189,7 @@ async function main() {
           frames: nfr, int50: r1(q(all('ints'), 0.5)), int95: r1(q(all('ints'), 0.95)),
           cpu50: r1(q(all('cpu'), 0.5)), cpu95: r1(q(all('cpu'), 0.95)), gpu50: r1(q(all('gpu'), 0.5)), gpu95: r1(q(all('gpu'), 0.95)),
           gl: glPer, seq: G.map((g) => g.gpu.map((x, i) => r1(x + g.cpu[i]))),
-          probe: classic ? null : await B.ev('(() => { const s = __cmwSteps(); return { cost: s.aheadCost, plan: s.aheadPlan, ahead: s.ahead, probe: s.aheadProbe }; })()').catch(() => null),
+          probe: classic ? null : await B.ev('(() => { const s = __cmwSteps(); return { cost: s.aheadCost, plan: s.aheadPlan, ahead: s.ahead, probe: s.aheadProbe, half: s.half }; })()').catch(() => null),
           exceptions: B.logs().filter((l) => l.t === 'EXC').map((l) => l.m).slice(0, 3),
         };
         out[key] = res;
