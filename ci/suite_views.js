@@ -3,7 +3,7 @@
 // Every runnable suite (ci/browser_shards.js) has exactly one entry; `node ci/browser_shards.js check` fails without
 // one. The kit opens every page in the steps view unless its URL asks for ?view=classic (test/cdp_kit/pin_view.js);
 // ci/browser.js runs a suite tagged port or classic with CMW_VIEW=classic, so it runs classic.
-//   steps()               runs in the steps view (some check the classic view too, by ?view=classic)
+//   steps()               runs in the steps view
 //   steps({ pin: true })  a ported suite: its URLs name no view and open in the steps view (a page asking ?view=classic
 //                         keeps the classic one).
 //                         Porting a suite is this tag, plus its assertions retargeted to what the steps view shows
@@ -38,7 +38,7 @@ const VIEWS = {
   'label_controls_cmd.js': steps({ pin: true }),
   'export_steps_cmd.js': steps(),
   'export_two_planes_cmd.js': steps(),
-  'export_key_look_cmd.js': steps(),   // (#1707: the classic Phase figure too, by ?view=classic)
+  'export_key_look_cmd.js': steps(),
   'export_two_planes_dialog_cmd.js': steps(),
   'export_glide_cmd.js': steps(),
   'layout_invariants_cmd.js': steps(),
@@ -50,7 +50,7 @@ const VIEWS = {
   'phone_export_steps_cmd.js': steps(),
   'phone_landscape_cmd.js': steps(),
   'phone_palette_cmd.js': steps(),
-  'sound_steps_cmd.js': steps(),   // (Hear the function in the steps view; one check opens the classic view)
+  'sound_steps_cmd.js': steps(),   // (Hear the function in the steps view)
   'steps_carry_cmd.js': steps(),
   'steps_ddz_glide_cmd.js': steps(),
   'steps_ddz_glide_after_cmd.js': steps(),
@@ -323,7 +323,7 @@ const VIEWS = {
   'export_stage_points_cmd.js': classic('the classic figure\'s panel, X\'s, at a focused step: a point of w₁ carried from its own plane, and the caption that names its plane'),
   'figure_ticks_cmd.js': classic('the classic figure\'s panel of points only, and the composer\'s tick labels'),
   'export_arrow_clear_cmd.js': steps(),
-  'figure_ticks_views_cmd.js': steps(),   // (the video's axes on the steps view's glide; the classic Landscape figure's by ?view=classic)
+  'figure_ticks_views_cmd.js': steps(),   // (the video's axes on the steps view's glide, and the Landscape figure's)
   'layout_483_cmd.js': classic('its fixes are the classic layout\'s: the panes\' tabs, the chain connector, the Deformation bracket and dock; layout_invariants_cmd covers the steps view'),
   'phone_plane_cmd.js': steps({ pin: true }),
   'deform_range_gl_cmd.js': steps({ pin: true }),

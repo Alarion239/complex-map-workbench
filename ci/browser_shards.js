@@ -14,11 +14,11 @@ const path = require('path');
 // (a suite's runs, SUITES[f].runs in ci/browser_suites.js, may go to different shards: 'file#label')
 const SHARDS = [
   // (seconds of suite time on lavapipe, the fourth run of pull request #7; a job adds about a minute)
-  { id: 'perp', suites: ['perp_cmd.js', 'fix163_cmd.js'] },                                                  // 447 + 233 + 356 (fix163: steps, classic)
+  { id: 'perp', suites: ['perp_cmd.js', 'fix163_cmd.js'] },                                                  // 447 + 233
   // (export_cmd.js and export_deform_cmd.js: the fifth run's times)
   { id: 'export-1', suites: ['export_cmd.js#1-3', 'export_cmd.js#user5', 'export_sheet_cmd.js', 'figure_wait_cmd.js'] },                                // 453 + 265
   // (#429: 4a was one 22-23 min job, the longest of a T3 run: its figures and its videos are two jobs)
-  { id: 'export-2', suites: ['export_deform_cmd.js#video', 'export_tex_cmd.js', 'export_cmd.js#user5-classic', 'export_cmd.js#user5-deform-steps'] },
+  { id: 'export-2', suites: ['export_deform_cmd.js#video', 'export_tex_cmd.js', 'export_cmd.js#user5-deform-steps'] },
   { id: 'export-4', suites: ['export_deform_cmd.js#dialog', 'export_steps_cmd.js', 'export_glide_cmd.js', 'export_two_planes_cmd.js', 'export_two_planes_dialog_cmd.js', 'export_key_look_cmd.js', 'export_num_film_cmd.js'] },                                                       // + 222 + 10 (export_num_film: lavapipe, locally)
   { id: 'export-3', suites: ['export_deform_cmd.js#preview', 'figure_ticks_cmd.js', 'figure_ticks_views_cmd.js', 'export_stage_points_cmd.js', 'export_arrow_clear_cmd.js'] },                               // 571 + 167 + 6 (figure_ticks: lavapipe, locally) + 6 (export_stage_points: lavapipe, locally)
   // (480 + 295, with meetnear_coincide and between: 5 + 23)

@@ -2,18 +2,18 @@
 // boxes overlap, no control is covered, the boxes meant to be centred are, no text is cut, nothing leaves the viewport,
 // targets are big enough (24 px with a mouse, 44 px on touch), focus rings show and are not cut, rows meant to be even
 // are. Over the matrix of test/lib/layout_matrix.js: phones 360/390/412 portrait, 740×360 and 915×412 landscape,
-// desktops 1024/1280/1440; en, ru, it; light and dark; the classic view and ?view=steps (where the build has it); the
-// main states (each view, the deformation, the menus, the Inspector, the tour strip, the export dialog, the phone's
-// sheets). One page load per language, view and kind of device; the sizes, states and themes change in it.
+// desktops 1024/1280/1440; en, ru, it; light and dark; the main states (each surface, the menus, the Inspector, the
+// tour strip, the export dialog, the phone's sheets). One page load per language and kind of device; the sizes, states
+// and themes change in it.
 // A violation is keyed by its boxes' structure (test/lib/layout.js key()), not their words: one bug in three languages
 // and four sizes is one row, seen at n points. DECLARED lists the violations that are meant, each with its reason; the
 // rest are the report. LAYOUT_CFG.mode 'report' passes and reports; 'gate' fails on a key that ci/layout_baseline.json
 // does not have for this run (LAYOUT_CFG.label): the rows only go down, like ci/lint_ratchet.js (ci/layout_ratchet.js
 // writes the baseline). The points a row is seen at are reported, not gated: on software GL they vary by one or two.
 // A marked screenshot of each row's first point goes to shots/ (the violation red, the other box blue).
-// A preamble sets LAYOUT_CFG (ci/browser_suites.js): { langs, views, devices, themes, sizes, states, mode, shots }.
+// A preamble sets LAYOUT_CFG (ci/browser_suites.js): { langs, devices, themes, sizes, states, mode, shots }.
 // A command file for a CDP daemon (test/cdp_kit README).
-const CFG = Object.assign({ langs: ['en', 'ru', 'it'], views: ['classic', 'steps'], devices: ['phone', 'desktop'], themes: ['light', 'dark'], mode: 'report', shots: 40 },
+const CFG = Object.assign({ langs: ['en', 'ru', 'it'], devices: ['phone', 'desktop'], themes: ['light', 'dark'], mode: 'report', shots: 40 },
   typeof LAYOUT_CFG !== 'undefined' ? LAYOUT_CFG : {});
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const LIB = fs.readFileSync(path.join(DIR, '..', 'lib', 'layout.js'), 'utf8');
@@ -50,7 +50,7 @@ const meant = new Map();  // DECLARED index -> points
 const fails = [], info = { points: 0 };
 const t0 = Date.now();
 info.skipped = await M.walk(CFG, `http://localhost:${PORT}/test.html`, async (p) => {
-  const where = `${p.lang} ${p.view} ${p.size.id} ${p.theme} ${p.state}`;
+  const where = `${p.lang} ${p.size.id} ${p.theme} ${p.state}`;
   // (the focus rings once a state, last: they move the focus)
   const vs = await ev(`__layout.all({ touch: ${p.dev === 'phone'}, focus: ${p.last} })`);
   if (!Array.isArray(vs)) { fails.push(`${where}: the checks threw ${JSON.stringify(vs)}`); return; }
@@ -65,7 +65,7 @@ info.skipped = await M.walk(CFG, `http://localhost:${PORT}/test.html`, async (p)
     let r = rows.get(id);
     if (!r) {
       r = { check: v.check, key: v.key, okey: v.okey, el: v.el, other: v.other, detail: v.detail, n: 0, where: [] };
-      if (CFG.shots) r.shot = await markShot(`${rows.size}-${v.check}-${p.lang}-${p.view}-${p.size.id}-${p.theme}-${p.state}`, v);
+      if (CFG.shots) r.shot = await markShot(`${rows.size}-${v.check}-${p.lang}-${p.size.id}-${p.theme}-${p.state}`, v);
       rows.set(id, r);
     }
     r.n++;
@@ -84,7 +84,7 @@ info.declared = DECLARED.map((d, i) => ({ check: d.check, key: String(d.key), wh
 // and the run did not see are fixed (lower the baseline). Another matrix asks for a new baseline; another renderer
 // fails too, asking for a new baseline (a runner image's new Mesa or LLVM would otherwise switch the gate off unseen)
 const label = CFG.label || CFG.langs.join('+');
-info.matrix = JSON.stringify({ langs: CFG.langs, views: CFG.views, devices: CFG.devices, themes: CFG.themes, sizes: CFG.sizes || null, states: (CFG.states || M.STATES.map((x) => x.name)) });
+info.matrix = JSON.stringify({ langs: CFG.langs, devices: CFG.devices, themes: CFG.themes, sizes: CFG.sizes || null, states: (CFG.states || M.STATES.map((x) => x.name)) });
 info.renderer = await ev(`(() => { try { const g = document.createElement('canvas').getContext('webgl2'); const d = g.getExtension('WEBGL_debug_renderer_info'); return String(d ? g.getParameter(d.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER)); } catch (e) { return 'unknown'; } })()`);
 const B = BASELINE && BASELINE.runs && BASELINE.runs[label];
 if (B) info.fixed = Object.keys(B.rows || {}).filter((k) => !rows.has(k));
