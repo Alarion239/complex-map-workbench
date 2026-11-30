@@ -12,7 +12,8 @@
 //   front sheet is the same from one pixel to the next, so the frame has at most SPECKS_MAX pixels whose hue stands apart
 //   from all four neighbours' (carry_kit's specks). Parked at GLIDE_X, colour from z: z² then z + 0.2 conj z (no inverse
 //   plan, so its glide is drawn by the meshes), Inside regions with a disc of radius 1.5 about 0, z²'s pair of sheets
-//   tied; and z³ then cos, Everywhere, z³'s three.
+//   tied, at the default scale and zoomed out to ZOOMED_OUT (where the partners' keys lie further apart than the
+//   estimate's band reaches, and the relative test ties them); and z³ then cos, Everywhere, z³'s three.
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -26,6 +27,7 @@ const ROUGH_MARGIN = 0.05;         // the share of points more than the exact pa
 const DRAWN_WAIT = 60000, GLIDE_WAIT = 120000;   // ms
 const GLIDE_X = 1.5;               // the thread's place of the glides drawn by the meshes, halfway from plane 1 to 2
 const SPECKS_MAX = 20;             // the pixels a glide's frame may have whose hue stands apart from all four neighbours'
+const ZOOMED_OUT = 40;             // the view's scale (px a unit) of the zoomed-out row; the others at openSteps' 80
 const GLIDE_CLOCK_MS = 20, FREEZE_CLOCK_MS = 1e-9;   // the glide's time a frame while it runs, and once frozen
 const NEAR_END_X = 1.9;            // the All-at-once glide is frozen once the thread is past this, near its end on plane 2
 await view(1200, 800, false, false);
@@ -76,6 +78,7 @@ const glideSpecks = async (steps, extra, scope) => {
 const SQ = { type: 'pown', params: { n: 2 }, on: true }, CONJ = { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 }, on: true };
 for (const [name, steps, extra, scope, ord] of [
   ['z² then z + 0.2 conj z, Inside regions (a disc of radius 1.5 about 0)', [SQ, CONJ], { shapes: [{ kind: 'disc', c: [0, 0], r: 1.5, id: 's1' }] }, 'in', 2],
+  [`the same zoomed out (scale ${ZOOMED_OUT})`, [SQ, CONJ], { shapes: [{ kind: 'disc', c: [0, 0], r: 1.5, id: 's1' }], srcView: { cx: 0, cy: 0, s: ZOOMED_OUT } }, 'in', 2],
   ['z³ then cos, Everywhere', ZCUBE.concat([{ type: 'cos', params: {}, on: true }]), {}, 'all', 3]]) {
   const g = info[name] = await glideSpecks(steps, extra, scope);
   ok(`${name}, parked at ${GLIDE_X}: the glide is drawn by the carried meshes, its ties resolved (order ${ord})`, g.path === 'mesh' && g.ord === ord && g.resolved > 0, g);
