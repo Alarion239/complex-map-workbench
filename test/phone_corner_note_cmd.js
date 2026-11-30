@@ -37,10 +37,11 @@ const MSG_STILL = `(() => { const h = document.getElementById('toastHost'), m = 
 const NOTE_NOW = "(() => { const s = __cmwPaneStatus('L'), b = __cmwCompileBox(); return !!s && !!b && b.t === s.t; })()";
 // the note on the page: its box, the plane's canvas, the boxes over the plane while they show (those that float over its foot: the
 // context bar, the message, the construction chip; and the plane's readout and colour key), those of them the note meets, and what
-// stands topmost at the note's middle
-const read = () => ev(`(() => {
+// stands topmost at the note's middle. now: only the note drawn on the frame the pane's status is of (null otherwise); not now: the last
+// note drawn, or { gaveWay } with the boxes when the last frame that would draw it gave it way
+const read = (now = true) => ev(`(() => {
   const s = __cmwPaneStatus('L'), b = __cmwCompileBox();
-  if (!s || !b || b.t !== s.t) return null;
+  if (!s || (${now} && (!b || b.t !== s.t))) return null;
   const c = document.getElementById('canvasL').getBoundingClientRect();
   const shows = (e) => !!e && !e.hidden && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
   const rect = (e) => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
@@ -52,11 +53,12 @@ const read = () => ev(`(() => {
     readout: shows(document.getElementById('leftReadout')) ? rect(document.getElementById('leftReadout')) : null,
     legend: shows(document.getElementById('leftLegend')) ? rect(document.getElementById('leftLegend')) : null,
   };
+  if (!b) return { gaveWay: true, over, meets: [] };
   const x = c.left + b.x, y = c.top + b.y, box = { left: x, top: y, right: x + b.w, bottom: y + b.h };
   const meets = Object.keys(over).filter((k) => { const o = over[k]; return !!o && box.left < o.right - ${SLACK} && box.right > o.left + ${SLACK} && box.top < o.bottom - ${SLACK} && box.bottom > o.top + ${SLACK}; });
   const top = document.elementFromPoint(x + b.w / 2, y + b.h / 2);
   const keys = [...document.querySelectorAll('#plotL > .viewstack .vbtn')].filter(shows).map((e) => e.getBoundingClientRect().bottom);
-  return { box, pane: { top: c.top, bottom: c.bottom }, foot: c.bottom - box.bottom, keysFoot: keys.length ? Math.max(...keys) : null, over, meets,
+  return { gaveWay: false, box, pane: { top: c.top, bottom: c.bottom }, foot: c.bottom - box.bottom, keysFoot: keys.length ? Math.max(...keys) : null, over, meets,
     topmost: top ? top.id || top.className : null, covered: !!(top && top.closest('.ph-ctx, #toastHost, .draft-chip, #leftReadout, #leftLegend')) };
 })()`);
 const readNow = async () => { await frames(); await frames(); const w = await settled({ only: true, max: 20000, panes: false, until: NOTE_NOW }); return w.ok ? read() : null; };
@@ -77,8 +79,9 @@ const barIn = async () => {
   await settled({ only: true, max: 10000, panes: false, until: KEYS_STILL });
 };
 const select = async (phone) => { await ev("__cmwSelect('s1'), 1"); if (phone) await barIn(); };
-const message = async () => {
-  await ev(`window.__pcnMsg = ''; __cmwToast('Colour plane: z', 'Undo'); 1`);
+// (ms: how long it stays up, the page's own time when not given)
+const message = async (ms) => {
+  await ev(`window.__pcnMsg = ''; __cmwToast('Colour plane: z', 'Undo'${ms ? `, { ms: ${ms} }` : ''}); 1`);
   await settled({ only: true, max: 10000, panes: false, until: MSG_STILL });
 };
 // (the Hyperbolic tool picked: the tall bar opens, and on a landscape phone the construction chip stands above it)
@@ -149,6 +152,51 @@ for (const [w, h, dark] of [[390, 844, false], [390, 844, true], [360, 640, fals
   ok(`${tag}: the Hyperbolic tool picked, the note is drawn and the tall bar and the construction chip show (control)`, !!t && !!t.over.bar && !!t.over.chip, t);
   ok(`${tag}: the Hyperbolic tool picked, the note is clear of the bar, the chip, the readout and the colour key, inside the plane`, clear(t), t);
   ok(`${tag}: the Hyperbolic tool picked, the note's gap from the chip is ${FOOT} px or more`, gapTo(t, 'chip') !== null && gapTo(t, 'chip') >= FOOT - SLACK, t && { note: t.box, chip: t.over.chip, bar: t.over.bar, gap: gapTo(t, 'chip') });
+}
+// The note drawn on a frame while the bar slides in or the message eases to its place stands clear of them where they come to rest, with no
+// frame after it asked for by the test: the bar's slide and the message's ease are slowed to SLOW_MS, one frame is asked for halfway
+// (__cmwHideStrokes(false) draws the planes again, changing nothing), and once both rest the last note drawn (or none, given way) is read
+// against them as they stand.
+const SLOW_MS = 3000;
+const slow = () => ev(`(() => { const st = document.createElement('style'); st.id = 'pcnSlow';
+  st.textContent = '.ph-ctx, #toastHost { transition-duration: ${SLOW_MS}ms !important; }'; document.head.appendChild(st); return 1; })()`);
+// (a frame asked for once the slide or the ease named by sel has run a third of its time, and waited for)
+const midFrame = async (sel) => {
+  const moving = await settled({ only: true, max: SLOW_MS, panes: false, until: `[...document.querySelectorAll('${sel}')].some((e) => e.getAnimations().some((a) => a.playState === 'running' && a.currentTime > ${SLOW_MS / 3}))` });
+  const t0 = await ev("__cmwPaneStatus('L') ? __cmwPaneStatus('L').t : 0");
+  await ev('__cmwHideStrokes(false), 1');
+  const drawn = await settled({ only: true, max: 10000, panes: false, until: `!!__cmwPaneStatus('L') && __cmwPaneStatus('L').t > ${t0}` });
+  return moving.ok && drawn.ok;
+};
+const restAll = async () => {
+  await settled({ only: true, max: SLOW_MS + 10000, panes: false, until: `![...document.querySelectorAll('.ph-ctx, #toastHost')].some((e) => e.getAnimations({ subtree: true }).some((a) => a.playState === 'running'))` });
+  await frames(); await frames();
+};
+// (the last note drawn, as it stands now, or that the last frame that would draw it gave it way: gaveWay, with the boxes over the plane)
+const readStill = () => read(false);
+{
+  const tag = '600×340 landscape, the bar sliding in';
+  await open(600, 340, false, true);
+  await slow();
+  await settled({ only: true, max: 20000, panes: false, until: `!!document.querySelector('#constructTools .tool[data-tool="hyper"]')` });
+  await ev(`document.querySelector('#constructTools .tool[data-tool="hyper"]').click(); 1`);
+  const mid = await midFrame('.ph-ctx');
+  await restAll();
+  const r = info[tag] = await readStill();
+  ok(`${tag}: a frame is drawn while the tall bar slides in, and the bar and the chip then rest (control)`, mid && !!r.over.bar && !!r.over.chip, { mid, r });
+  ok(`${tag}: once the bar rests, the last note drawn meets none of the bar, the chip, the readout and the colour key (or it gave way)`, r.gaveWay || r.meets.length === 0, r);
+}
+{
+  const tag = '390×844, the message easing up for the bar';
+  await open(390, 844, false, true);
+  await slow();
+  await message(4 * SLOW_MS + 20000);
+  await ev("__cmwSelect('s1'), 1");
+  const mid = await midFrame('#toastHost');
+  await restAll();
+  const r = info[tag] = await readStill();
+  ok(`${tag}: a frame is drawn while the message eases up for the bar, and the bar and the message then rest (control)`, mid && !!r.over.bar && !!r.over.message, { mid, r });
+  ok(`${tag}: once the message rests, the last note drawn meets neither the bar nor the message (or it gave way)`, r.gaveWay || r.meets.length === 0, r);
 }
 {
   const tag = '1280×800 desktop';

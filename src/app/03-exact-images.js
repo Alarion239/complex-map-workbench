@@ -960,12 +960,14 @@
   // a phone's plane, not its inset: the corner note there stands clear of what floats over the plane's foot
   const phonePlane = (pane) => Phone.isOn() && !pane.canvas.closest('.ph-inset');
   // the boxes that float over a phone plane's foot while they show, in the pane's CSS px: the context bar (bar: true), the steps view's
-  // message and the landscape construction chip
+  // message and the landscape construction chip. The bar is where it comes to rest: while it slides in, its box less the slide's
+  // translation (a frame drawn then may be the last one for a while, and its note must hold where the bar stops)
   function footBoxes(pane) {
     const pr = pane.canvas.getBoundingClientRect(), bar = Phone.shownCtxBar();
+    const slide = (el) => { const t = el === bar ? getComputedStyle(el).transform : 'none'; return t === 'none' ? 0 : new DOMMatrixReadOnly(t).m42; };
     return [bar, document.querySelector('#toastHost .toast'), document.querySelector('#plotL > .draft-chip.cm-on')]
       .filter((el) => el && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden')
-      .map((el) => { const r = el.getBoundingClientRect(); return { left: r.left - pr.left, right: r.right - pr.left, top: r.top - pr.top, bottom: r.bottom - pr.top, bar: el === bar }; });
+      .map((el) => { const r = el.getBoundingClientRect(), dy = slide(el); return { left: r.left - pr.left, right: r.right - pr.left, top: r.top - dy - pr.top, bottom: r.bottom - dy - pr.top, bar: el === bar }; });
   }
   const CORNER_GAP = 8;   // the corner note's gap above the plane's foot and from a box over it, px: the plane's keys' (.viewstack in phone.css)
   // a small quiet note of text in the pane's lower left corner: its box, in the pane's CSS px (null: not drawn, for want of room)
