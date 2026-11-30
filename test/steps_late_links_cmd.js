@@ -7,6 +7,9 @@
 //   own frame draws with, svLinkHold, of the frame's B class), never the carried mesh's for "inverse pass pending";
 // - colour plane 0, plane 1 parked: once __cmwSteps().ready, plane 1 is drawn by the inverse pass (ready counts the
 //   chain's programs still linking, those started by a draw included, and the left pane's frame after one lands);
+// - Newton's method for z³ − 1 repeated twenty times (a REPT plan, Inside regions), plane 1 parked: once the parked
+//   settle is met (ready and the left pane's frame not pending), the REPT draw has composed its picture
+//   (__cmwRept({ tileStats }): a composite) and no inverse pass threw (its query program links late too);
 // - control: the links were late (__lateLinks: links made, and status polls answered not yet);
 // - on a fresh page, colour plane 0, plane 1 parked at once and ready sampled in the page until plane 1 is the inverse
 //   pass's: ready never reads true while plane 1 is the carried meshes' stand-in (ready counts the inverse program that
@@ -42,6 +45,14 @@
 //   minute late): it waits where it is (its thread never goes back), the browser's idle callbacks are given time and the
 //   left pane draws at most a tenth of the animation frames, › pressed then starts a glide from where it is in its stead
 //   (its thread still never goes back), and it ends within seconds of the link landing;
+// - the default example, colour plane 0, the glide's program linked, then › pressed with the links from then on landing
+//   seconds late: from the landing until plane 1's own programs land, every frame at rest on plane 1 is the inverse
+//   pass's by the glide's ops at its end (its last picture), never the carried meshes', then plane 1's own, and those two
+//   are one picture within 3 levels; with a region of plane 2 as well, Inside regions (plane 1's own frame is the whole
+//   plane's colour kept inside the regions' mask), no frame at rest on plane 1 is the glide's end form;
+// - z + 1/z in the Cauchy style, colour plane 0, › pressed: every carried colour's program that links from the example's
+//   load until plane 1's own frame is drawn is a Cauchy variant (the glides' warm-up at rest and the glide's wait ask
+//   for the programs its frames draw with, and plane 1 at rest asks for its own);
 // - on a fresh page, the Landscape shown and the warm-up run to its end: no landTF, land or floor of the chain in
 //   another map mode than 0 (the steps view draws them in mode 0 only), and the programs the Landscape's glide draws with
 //   linked before ▶;
@@ -61,10 +72,15 @@ const BASE = `http://localhost:${PORT}`;
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const names = exampleNames();
-// ms a link reads not complete; the waits (ms) for a page, for the chain's programs, for a glide's frame and for a play
-// to its end
-const LINK_MS = 2500, READY_MS = 60000, WARM_MS = 120000, FRAME_MS = 120000, PLAY_MS = 120000;
+// ms a link reads not complete; the waits (ms) for a page, for the chain's programs, for a glide's frame, for a play to
+// its end and for the parked plane
+const LINK_MS = 2500, READY_MS = 60000, WARM_MS = 120000, FRAME_MS = 120000, PLAY_MS = 120000, PARKED_MS = 60000;
+// where a hold's ring may start at most (a share of the full ring)
+const RING_START_MAX = 0.5;
+// the longest a hold's ring may stand full (animation frames): a frame or two (the full ring is painted before ▶ is given back)
+const RING_FULL_FRAMES = 4;
 const NEWT_EX = 'Partial sums of the exponential', POLES_EX = 'Poles of the Gamma function', GLIDE_U = 0.5;
+const { PARKED_DRAWN, GALLERY: REPT_EX, loadGallery, parkInside } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'parked_kit.js'), 'utf8'))({ ev, settled, exampleNames });
 // (z + 1/z)
 const POLE_EX = 'Cauchy: a regular part and a pole';
 // a play held with nothing changed: a frame's pole budget (ms) that keeps it held for its tracks, the animation frames it
@@ -82,6 +98,10 @@ const GATE_LINK_MS = 20000, STALL_MS = 2000, GATE_STEP_MS = 300;
 // the animation frames in a row the thread of a held motion stays put, and the most ms from a held glide's last link
 // landing to its end
 const STILL_FRAMES = 3, ENDS_MS = 5000;
+// the default example; ms a link reads not complete where the plane a glide lands on waits past the landing for its own
+// programs (Direct3D's compiler takes tens of seconds for them, #845); two pictures are one when every channel is within
+// LAND_LEVELS levels at all but LAND_SHARE of the pixels (ux's line on #845)
+const DEF_EX = 'Strip to disk', LAND_LINK_MS = 10000, LAND_LEVELS = 3, LAND_SHARE = 0.005;
 const loaded = 'typeof __cmwExample === "function" && typeof __cmwSteps === "function" && !!window.GLR';
 // (a page whose frames leave no idle moment: each idle callback runs for its timeout, at once when it has none, with no
 // time left; the browser's own requestIdleCallback is kept as window.__browserIdle)
@@ -142,6 +162,23 @@ try {
     const rest = await ev('JSON.parse(JSON.stringify(__cmwSteps().rest))');
     ok(`${NEWT_EX}, colour plane 0: once ready, the parked plane 1 is drawn by the inverse pass`, r2.ok && !!rest && rest.a === 1 && rest.path === 'inverse', { rest, wait: r2 });
     info.newt = { ready: r0, glide: g, rest };
+  }
+  // the repeated Newton step, Inside regions, plane 1 parked
+  {
+    const ex = names.indexOf(REPT_EX);
+    ok(`${REPT_EX}: the example is found`, ex >= 0, names.length);
+    await go(`${BASE}/test.html?ns=lr${Date.now()}&lang=en&view=steps`);
+    await settled({ max: READY_MS, until: loaded });
+    await loadGallery(READY_MS);
+    await ev('__cmwRept({ tileStats: true })');
+    await parkInside(READY_MS);
+    const st = await settled({ max: PARKED_MS, until: PARKED_DRAWN });
+    const tiles = await ev('__cmwRept({ tileStats: true })');
+    const threw = logs(false).map((l) => String(l.m || '')).filter((m) => /inverse pass failed/.test(m)).map((m) => m.slice(0, 200));
+    ok(`${REPT_EX}, Inside regions: the parked settle is met within ${PARKED_MS} ms`, st.ok, st.busy);
+    ok(`${REPT_EX}, Inside regions: once settled, the REPT draw has composed the parked plane`, !!tiles && tiles.composites >= 1, tiles);
+    ok(`${REPT_EX}, Inside regions: no inverse pass threw`, threw.length === 0, threw);
+    info.rept = { settle: st, tiles };
   }
   const late = await ev('window.__lateLinks || null');
   ok('control: the links were late (links made, and status polls that found one not complete)', !!late && late.links > 0 && late.early > 0, late);
@@ -329,11 +366,53 @@ try {
     try {
       await chain('llq');
       await record('requestIdleCallback');
+      // (what ▶ and the live region say through the play: ▶'s aria-busy, name and description, and each text the steps view's
+      // polite region gets: #stage's, not the page's other polite regions, such as the LEDs' #ledLive, which say other things)
+      await ev(`(window.__playLog = [], window.__liveLog = [], window.__paintLog = [], (() => {
+        const b = document.querySelector('.sv-play');
+        new MutationObserver(() => window.__playLog.push({ busy: b.hasAttribute('aria-busy'), label: b.getAttribute('aria-label'), desc: b.getAttribute('aria-description') })).observe(b, { attributes: true, childList: true });
+        // (what is painted of ▶'s ring, a frame at a time: its busy state and fill each time either changes, with the frame's number)
+        window.__paintOn = true;
+        let last = '', n = 0;
+        const frame = () => {
+          const k = (b.hasAttribute('aria-busy') ? 'b' : 'n') + (+getComputedStyle(b).getPropertyValue('--wait') || 0);
+          if (k !== last) { last = k; window.__paintLog.push({ busy: k[0] === 'b', fill: +k.slice(1), n }); }
+          n++;
+          if (window.__paintOn) requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+        const sv = document.querySelector('#stage > .sr-only[aria-live]');
+        new MutationObserver((ms) => { for (const m of ms) { const r = m.target.nodeType === 1 ? m.target : m.target.parentElement, l = r && r.closest('[aria-live]'); if (l && l === sv && l.textContent) window.__liveLog.push(l.textContent); } }).observe(document.body, { subtree: true, childList: true, characterData: true });
+      })(), 1)`);
       await ev(`__cmwSteps({ clock: ${PLAY_STEP_MS} }), __cmwSteps({ play: true }), 1`);
       const q0 = await settled({ only: true, max: PLAY_MS, until: `window.__llHeld.still >= ${STILL_FRAMES} && __cmwSvX() > 0.5 && !!__cmwSteps().play` });
+      // (the hold has gone past the gate's threshold: ▶ is the gate's Cancel, said once)
+      // (the wait is for ▶'s busy state, ended by the play's own end: the play goes through its glides one after another, and a
+      // hold shows on ▶ after the gate's 300 ms threshold, so how long it takes depends on how long the glides before it take on
+      // the machine, which no fixed window of ours bounds; a play that ends with no hold shown fails the row below)
+      const busyW = await settled({ only: true, max: PLAY_MS, until: '!!document.querySelector(".sv-play[aria-busy]") || !__cmwSteps().play' });
+      // (control: the LEDs' polite region speaks in the middle of the hold, as ledSay does when a pane's LED settles; the steps
+      // view's region is read alone, so it is not counted)
+      await ev("(document.getElementById('ledLive') || {}).textContent = 'Up to date', 1");
+      const busy = await ev(`(() => { const b = document.querySelector('.sv-play'); return { busy: b.hasAttribute('aria-busy'), label: b.getAttribute('aria-label'), desc: b.getAttribute('aria-description'), wait: b.dataset.wait, play: !!__cmwSteps().play }; })()`);
       const q1 = await recorded();
       const second = Object.assign(q1.got, await ev('({ links: GLR.pendingLinks })'));
       const q2 = await settled({ only: true, max: PLAY_MS, until: '__cmwSvX() === 2' });
+      const said = await ev('(window.__paintOn = false, { btn: window.__playLog, live: window.__liveLog, paint: window.__paintLog })');
+      ok(`${POLE_EX}, then z⁴ + z: a hold in the middle of the play: ▶ is the gate's Cancel (busy, named Cancel, described "Preparing the glide… N %", its ring's fill in whole tens) while the play is still on`, busyW.ok && busy.busy && busy.label === 'Cancel' && /^Preparing the glide… \d+ %$/.test(busy.desc) && busy.play, { busyW, busy });
+      // (each hold's ring, as painted: it starts below half, never goes back, and is full only as the glide can go: it stands full for a frame or
+      // two (the frames' count, as software GL's take a second) before ▶ is given back, not for the rest of the hold)
+      const holds = said.paint.reduce((rs, e, i, all) => { if (e.busy) { if (!rs.open) rs.all.push((rs.open = [])); rs.open.push({ fill: e.fill, n: e.n, end: (all[i + 1] || e).n }); } else rs.open = null; return rs; }, { all: [], open: null }).all;
+      const preps = said.live.flatMap((t, i) => (t === 'Preparing the glide…' ? [i] : []));
+      ok(`${POLE_EX}, then z⁴ + z: in each hold the painted ring starts below half, never goes back and is full only for the last ${RING_FULL_FRAMES} frames`, holds.length > 0 && holds.every((r) => r[0].fill < RING_START_MAX && r.every((e, i) => i === 0 || e.fill >= r[i - 1].fill) && r[r.length - 1].fill === 1 && r.filter((e) => e.fill === 1).reduce((fr, e) => fr + e.end - e.n, 0) <= RING_FULL_FRAMES), holds);
+      ok(`${POLE_EX}, then z⁴ + z: the hold ends: ▶ is Pause again while the play goes on`, said.btn.some((e, i) => e.busy && said.btn.slice(i + 1).some((f) => !f.busy && f.label === 'Pause')), said.btn);
+      // (the play meets more than one hold in this scene: the live region says "Preparing the glide…" once for each, counted among the raw
+      // texts the region gets, and the next text after each is the play's words)
+      ok(`${POLE_EX}, then z⁴ + z: the live region says "Preparing the glide…" once for each hold (${holds.length}), and the play's words ("Playing from …") the next time it is written`, holds.length > 0 && preps.length === holds.length && preps.every((i) => /^Playing from /.test(said.live[i + 1] || '')), said.live);
+      // (the play's words are written when it starts and once when each shown hold ends: a hold's start leaves the region on the
+      // held place's words, so it writes nothing, and a hold shorter than the gate's threshold writes nothing at all)
+      const words = said.live.filter((t) => /^Playing from /.test(t));
+      ok(`${POLE_EX}, then z⁴ + z: the play's words are written once at its start and once for each hold (${preps.length}), never again at a hold's start`, preps.length > 0 && words.length === preps.length + 1, said.live);
       await ev('window.__llHeld.done = true, 1');
       const got = { second, waits: { q0, q1: q1.wait, q2 } }, still = q0.ok && q1.wait.ok && second.xs.length === 1;
       ok(`${POLE_EX}, then z⁴ + z: ▶ held a second time, for the programs of the glide into plane 2: the play waits where it is`, still, got);
@@ -431,6 +510,89 @@ try {
     ok(`exp(sin z), the glide waiting half way, › pressed: the glide is replaced by one from where it is, and its thread still never goes back`, still && k1.replaced && k1.x >= s1.got.x && moves.down === 0, got);
     ok(`exp(sin z), the glide waiting half way: it ends within ${ENDS_MS} ms of the link landing`, s2.ok && s3.ok && got.endMs <= ENDS_MS, got);
     info.half = got;
+  }
+  // the default example (exp, then a Möbius map; a strip, Inside regions), colour plane 0, on a fresh page whose links land
+  // late (the suite's), the glide's program linked first (parked half way to plane 1 until the inverse pass draws there,
+  // then back at once); then the links started from › on land LAND_LINK_MS late, as Direct3D's compiler makes them, and
+  // › pressed. In the page, at every animation frame, each new record of a frame at rest on plane 1 (__cmwSteps().rest),
+  // and the pane read at the last one drawn by the glide's ops at its end (rest.end) and at the first one drawn by plane
+  // 1's own. Then the same with a region of plane 2 as well
+  {
+    // (open(): the page and its chain; until: what the wait after › waits for, in the page; -> { land: { recs, n, cmp },
+    // waits })
+    const landing = async (open, until = '!!window.__llLand.own && GLR.pendingLinks === 0') => {
+      await open();
+      await ev("__cmwSet('sheets', false), __cmwSteps({ bare: true, scope: 'in' }), __cmwSteps({ T: 0 }), 1");
+      await settled({ max: WARM_MS, until: '__cmwSteps().ready.ready && __cmwSteps().x === 0' });
+      await ev(`__cmwSteps({ park: ${GLIDE_U} }), 1`);
+      const e0 = await settled({ only: true, max: FRAME_MS, until: `(() => { const g = __cmwSteps().glide; return !!g && g.u === ${GLIDE_U} && g.path === 'inverse'; })()` });
+      await ev('__cmwSteps({ go: 0, now: true }), 1');
+      const e1 = await settled({ max: READY_MS, until: '__cmwSteps().x === 0 && __cmwSteps().ready.ready && GLR.pendingLinks === 0' });
+      await ev(`(() => {
+        const s = window.__llLand = { recs: [], seen: null, end: null, own: null, done: false };
+        const grab = () => { const c = document.querySelector('#canvasL'), k = document.createElement('canvas'); k.width = c.width; k.height = c.height; k.getContext('2d').drawImage(c, 0, 0); return k.getContext('2d').getImageData(0, 0, k.width, k.height).data; };
+        const tick = () => {
+          const q = __cmwSteps(), r = q.rest;
+          if (r && r !== s.seen && q.x === 1 && !q.anim) {
+            s.seen = r; s.recs.push({ path: r.path, end: !!r.end });
+            if (r.path === 'inverse' && r.end) s.end = grab();
+            if (r.path === 'inverse' && !r.end && !s.own) s.own = grab();
+          }
+          if (!s.done) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+        window.__lateLinkMs = ${LAND_LINK_MS};
+        __cmwSteps({ go: 1 });
+        return 1; })()`);
+      const e2 = await settled({ only: true, max: READY_MS, until });
+      const land = await ev(`(() => { const s = window.__llLand; s.done = true;
+        let cmp = null;
+        if (s.end && s.own && s.end.length === s.own.length) {
+          let off = 0, max = 0;
+          for (let i = 0; i < s.end.length; i += 4) { const d = Math.max(Math.abs(s.end[i] - s.own[i]), Math.abs(s.end[i + 1] - s.own[i + 1]), Math.abs(s.end[i + 2] - s.own[i + 2])); if (d > ${LAND_LEVELS}) off++; max = Math.max(max, d); }
+          cmp = { px: s.end.length / 4, off, max };
+        }
+        return { recs: s.recs.slice(0, 12), n: s.recs.length, cmp }; })()`);
+      return { land, waits: { e0, e1, e2 } };
+    };
+    const got = await landing(() => example('lle', DEF_EX, 'in')), R = got.land.recs, own = R.findIndex((r) => !r.end);
+    ok(`${DEF_EX}, plane 1's own programs linking ${LAND_LINK_MS} ms, › pressed: until they land, every frame at rest on plane 1 is the inverse pass's by the glide's ops at its end, never the carried meshes'; then plane 1's own`, names.indexOf(DEF_EX) >= 0 && got.waits.e2.ok && got.land.n > 0 && R.every((r) => r.path === 'inverse') && R[0].end && own > 0 && R.slice(own).every((r) => !r.end), got);
+    ok(`${DEF_EX}: plane 1 drawn by the glide's ops at its end and by its own is one picture (within ${LAND_LEVELS} levels at ${100 * (1 - LAND_SHARE)} % of the pixels)`, !!got.land.cmp && got.land.cmp.off <= LAND_SHARE * got.land.cmp.px, got);
+    info.land = got;
+    // (the default example's chain and strip, and a disc of plane 2)
+    const staged = await landing(async () => {
+      await loadView('steps', 'lls2' + Date.now(), { v3: true, v4: true, nextId: 50, focus: 0,
+        shapes: [{ id: 's1', kind: 'formula', expr: '|\\Im z|<\\frac{\\pi}{2}', ci: 0, visible: true }, { id: 'd2', kind: 'disc', c: [0, 0], r: 0.4, ci: 2, visible: true, stage: 2 }],
+        steps: [{ type: 'exp', params: {}, on: true }, { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' }, on: true }] });
+      await settled({ max: READY_MS, until: `${loaded} && __cmwSteps().planes.length === 3` });
+      await adopted();
+    }, 'window.__llLand.recs.length > 0 && GLR.pendingLinks === 0');
+    ok(`${DEF_EX} with a region of plane 2, Inside regions, plane 1's own programs linking: no frame at rest on plane 1 is the glide's end form (it has no mask)`, staged.waits.e2.ok && staged.land.n > 0 && staged.land.recs.every((r) => !r.end), staged);
+    info.landStaged = staged;
+  }
+  // z + 1/z with the circle about its pole in the Cauchy style (its carried colour is the Cauchy integral's, drawn by the
+  // inverse programs' Cauchy variants), colour plane 0, on a fresh page whose links land late (the suite's), › pressed:
+  // in the page at every animation frame, the carried colour's inverse programs linking, from the example's load until
+  // plane 1's own frame is drawn. The glide's frames and the plane at rest draw with the Cauchy variants, so what the
+  // glides' warm-up at rest asks for, what the glide waits on and what the plane at rest looks up are those too
+  {
+    await example('llcz', POLE_EX, 'all');
+    await ev(`(() => {
+      const s = window.__llCz = { ids: [], done: false };
+      const tick = () => {
+        for (const p of GLR.pending()) if (/^inv\\|.*\\|carry(staged)?(cz)?[|:]/.test(p.id) && !s.ids.includes(p.id)) s.ids.push(p.id);
+        if (!s.done) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+      return 1; })()`);
+    await ev('__cmwSteps({ T: 0 }), 1');
+    const c0 = await settled({ max: WARM_MS, until: '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && __cmwSteps().x === 0' });
+    await ev('__cmwSteps({ go: 1 }), 1');
+    const c1 = await settled({ only: true, max: PLAY_MS, until: "(() => { const q = __cmwSteps(), r = q.rest; return q.x === 1 && !q.anim && GLR.pendingLinks === 0 && !!r && r.a === 1 && r.path === 'inverse' && !r.end; })()" });
+    const ids = await ev('(() => { const s = window.__llCz; s.done = true; return s.ids; })()');
+    const plain = ids.filter((id) => !/\|carry(staged)?cz[|:]/.test(id));
+    ok(`${POLE_EX} in the Cauchy style, colour plane 0, › pressed: the carried colour's programs the glides' warm-up at rest asks for, the glide waits on and plane 1 at rest asks for are its Cauchy variants`, c0.ok && c1.ok && ids.length > 0 && plain.length === 0, { ids, plain, waits: { c0, c1 } });
+    info.cauchyCarry = { ids: ids.length, plain };
   }
   // the partial sums with the Landscape shown in the steps view, the warm-up run to its end: the steps view draws
   // the Landscape's heights in map mode 0 only (at rest, and under a glide's carry), so the warm-up links no landTF, land

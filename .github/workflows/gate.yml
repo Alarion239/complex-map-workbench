@@ -7,23 +7,11 @@
 # GitHub's machines are shared and render in software: their timings swing by more than any tolerance, so here the
 # perf jobs gate the suite's checks (a view that does not move, a compile during a hover, a page error) and only report
 # slower timings (--advisory).
-# Tiers (ci/README.md, CI tiers): a pull request runs the jobs it can affect (ci/impact.js chooses them in the plan
-# job); a push to main, the nightly run, a run by hand and the label full-gate run them all. On Windows the GLSL
-# pages run their core tier on a pull request, every chain otherwise and with the label glsl-deep (ci/README.md, GLSL
-# tiers). Every job runs on GitHub's machines: nothing here waits for one of ours.
+# It runs only by hand (Actions > Gate > Run workflow), and then runs every job: the checks of a change run on our
+# own machines (CLAUDE.md, section 3), not here. Every job runs on GitHub's machines: nothing here waits for one of ours.
 name: Gate
 
 on:
-  pull_request:
-    # (labeled: the label full-gate runs the whole gate on any pull request; another label restarts the run in its tier.
-    # ready_for_review: a pull request into main runs the whole gate once it is not a draft; into another branch it
-    # runs nothing when its push's run on the same commit already passed, its tier otherwise, #379)
-    types: [opened, synchronize, reopened, labeled, ready_for_review]
-  push:
-    branches: [main]
-  # the nightly whole gate (on main, against the previous main)
-  schedule:
-    - cron: '37 2 * * *'
   workflow_dispatch:
     inputs:
       reference:
@@ -78,6 +66,10 @@ jobs:
       mirror: ${{ steps.look.outputs.mirror || steps.cover.outputs.mirror }}
       mirror_pr: ${{ steps.look.outputs.mirror && github.event.pull_request.number || steps.cover.outputs.mirror_pr }}
       mirror_sha: ${{ steps.look.outputs.mirror && github.event.pull_request.head.sha || steps.cover.outputs.mirror_sha }}
+      # (the attempt of a carried run that had passed: the Gate job checks that attempt, so a re-run of the run after the
+      # carry neither holds this PR's check nor turns it red; a run carried while still going pins none, and a re-run of
+      # its failed jobs is what this PR's check then follows)
+      mirror_attempt: ${{ steps.look.outputs.mirror_attempt || steps.cover.outputs.mirror_attempt }}
     steps:
       # (ci/gate_run_of.sh)
       - uses: actions/checkout@v5
@@ -99,6 +91,7 @@ jobs:
           if [ "$found" = 1 ]; then
             case "$other" in
               *" completed success") echo "mirror=${other%% *}" >> "$GITHUB_OUTPUT"
+                                     a=${other#* }; echo "mirror_attempt=${a%% *}" >> "$GITHUB_OUTPUT"
                                      echo "Gated by run ${other%% *} of this PR on this commit (it passed): nothing runs again." >> "$GITHUB_STEP_SUMMARY" ;;
               *) echo "mirror=${other%% *}" >> "$GITHUB_OUTPUT"
                  echo "Run ${other%% *} of this PR is gating this commit ($other): nothing runs again; the Gate job waits for it and carries its verdict." >> "$GITHUB_STEP_SUMMARY" ;;
@@ -148,7 +141,8 @@ jobs:
           if [ "$SWITCH" != on ]; then
             echo "Report only (GATE_STACK_SKIP is not on): #$tn contains this head and run $run gates it ($other); with the switch on, this run would carry that verdict and run nothing. It runs its own tier." >> "$GITHUB_STEP_SUMMARY"; exit 0
           fi
-          echo "mirror=$run" >> "$GITHUB_OUTPUT"; echo "mirror_pr=$tn" >> "$GITHUB_OUTPUT"; echo "mirror_sha=$ts" >> "$GITHUB_OUTPUT"
+          a=${other#* }
+          echo "mirror=$run" >> "$GITHUB_OUTPUT"; echo "mirror_pr=$tn" >> "$GITHUB_OUTPUT"; echo "mirror_sha=$ts" >> "$GITHUB_OUTPUT"; echo "mirror_attempt=${a%% *}" >> "$GITHUB_OUTPUT"
           echo "Stacked under #$tn: run $run of #$tn on $ts contains this head and gates it ($other); nothing runs here and the Gate job carries its verdict." >> "$GITHUB_STEP_SUMMARY"
 
   plan:
@@ -170,6 +164,7 @@ jobs:
       mirror: ${{ needs.ready.outputs.mirror }}
       mirror_pr: ${{ needs.ready.outputs.mirror_pr }}
       mirror_sha: ${{ needs.ready.outputs.mirror_sha }}
+      mirror_attempt: ${{ needs.ready.outputs.mirror_attempt }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -542,6 +537,7 @@ jobs:
           HEAD_SHA: ${{ needs.plan.outputs.mirror_sha }}
           PR: ${{ needs.plan.outputs.mirror_pr }}
           MIRROR: ${{ needs.plan.outputs.mirror }}
+          MIRROR_ATTEMPT: ${{ needs.plan.outputs.mirror_attempt }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -u
@@ -554,9 +550,12 @@ jobs:
           # check is never green before that run passed)
           if [ "${TIER:-}" = none ]; then
             [[ "$MIRROR" =~ ^[0-9]+$ ]] && [[ "$PR" =~ ^[0-9]+$ ]] || { echo "::error::tier none without a mirrored run ($MIRROR)"; exit 1; }
+            # (the carried attempt when the job ready pinned one, else the run's newest)
+            url="repos/$GITHUB_REPOSITORY/actions/runs/$MIRROR"
+            [[ "${MIRROR_ATTEMPT:-}" =~ ^[0-9]+$ ]] && url="$url/attempts/$MIRROR_ATTEMPT"
             fails=0
             while :; do
-              got=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$MIRROR" --jq "\"\\(.status) \\(.conclusion // \"\") \\(.head_sha) \\((.pull_requests // []) | any(.number == $PR))\"") || got="error (the look-up failed)"
+              got=$(gh api "$url" --jq "\"\\(.status) \\(.conclusion // \"\") \\(.head_sha) \\((.pull_requests // []) | any(.number == $PR))\"") || got="error (the look-up failed)"
               echo "run $MIRROR: $got"
               case "$got" in completed*) break ;; error*) fails=$((fails + 1)); [ "$fails" -lt 5 ] || break ;; esac
               sleep 60

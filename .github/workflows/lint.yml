@@ -6,12 +6,10 @@
 #     numbers (node ci/lint_ratchet.js update eslint.json tsc.txt). ESLint warnings are listed but not gated.
 # A baseline of 0 is the floor: that tool is clean, and any error it reports fails the job.
 # The tools still report everything in the job summary; only the counts above gate.
+# It runs only by hand (Actions > Lint > Run workflow): the same checks run on our own machines (CLAUDE.md, section 3).
 name: Lint
 
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

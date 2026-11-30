@@ -1,8 +1,8 @@
 # The gate on our own machines with real GPUs (ci/RUNNERS.md): the paired perf suite (desktop units and the emulated
 # phone) with the suite's own tolerances, image quality and GLSL conformance on the Mac and, on request, on a Windows
 # desktop, registered as self-hosted runners with the label `gpu`. The desktop runs on request: by hand, with
-# machines windows or both (#169). Every event (a push, the nightly run, the label gpu-gate) runs the Mac alone, so
-# nothing queues for a desktop that is off. Once they are (GPU_RUNNERS), speed is gated here, not in the Gate on
+# machines windows or both (#169). By default a run takes the Mac alone, so nothing queues for a desktop that
+# is off. Once they are (GPU_RUNNERS), speed is gated here, not in the Gate on
 # GitHub's machines.
 #
 # Off until the repository variable GPU_RUNNERS is 'true' (Settings > Secrets and variables > Actions > Variables), so
@@ -10,8 +10,7 @@
 # `gpu-runners` environment (Settings > Environments > gpu-runners > Required reviewers), and it never runs for a pull
 # request from a fork: code from outside the repository never reaches our machines.
 #
-# Runs: on every push to main; nightly; by hand (Actions > GPU gate > Run workflow); on a pull request from a branch of
-# this repository when it has the label `gpu-gate`. The machines' own Chrome, Python and Git are used (ci/RUNNERS.md).
+# Runs only by hand (Actions > GPU gate > Run workflow). The machines' own Chrome, Python and Git are used (ci/RUNNERS.md).
 # By hand with mode glprof: no gates, only the app's shader link times on each machine, cold and warm (ci/glprof.js,
 # issue #72; against the reference, on the Mac the sides in turn): the table in the run's summary and log, the JSON as
 # the artifact glprof-<machine>. Machines windows-hosted (mode glprof only): the same on GitHub's windows-latest, whose
@@ -28,12 +27,6 @@
 name: GPU gate
 
 on:
-  push:
-    branches: [main]
-  schedule:
-    - cron: '17 4 * * *'
-  pull_request:
-    types: [labeled, synchronize, reopened]
   workflow_dispatch:
     inputs:
       reference:

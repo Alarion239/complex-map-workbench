@@ -190,22 +190,21 @@ const Axes = (() => {
 })();
 
 // Merged views (notes/ui-design/merged-views.md, revising U-b): the top bar's view switch picks one of three views.
-//   main 'xy'    X → Y, the split view: the left pane X (Plane | Sphere, the shapes), the right pane Y (Plane | Sphere,
-//                the images and the targets)
+//   main 'xy'    X → Y: X (Plane | Sphere, the shapes)
 //   main 'phase' one wide panel: the phase portrait of F over X, on the Plane or the Sphere (the phase sphere)
 //   main 'land'  one wide panel: the landscape of F over X, coloured by the phase (D.phase) or plaster
-// The Deformation toggle (runtime state, app.js morph.open) modifies the active view; in X → Y it merges the panes
-// into one plane (the right pane, Y's surface). The state:
-//   view = { main, L: {surf, eq}, R: {surf, eq}, P: {surf, eq}, D: {phase} }   (surf: 'plane' | 'sphere'; eq: the
-//          Sphere's equatorial plane)
+// The state:
+//   view = { main, L: {surf, eq}, P: {surf, eq}, D: {phase} }   (surf: 'plane' | 'sphere'; eq: the Sphere's
+//          equatorial plane)
 // migrate(o) turns the fields of earlier builds into o.view: the single right-pane view (rightMode, sphereMode,
-// leftSphere, material, spherePlane) and U-b's pane views (view.L = {surf: plane | sphere | land, phase, eq}). No
-// dependencies: test/t_views.js runs it in node.
+// leftSphere, material, spherePlane) and U-b's pane views (view.L = {surf: plane | sphere | land, phase, eq}); an old
+// view's Y (view.R, a right pane's Y Sphere) is dropped, as no view draws Y. No dependencies: test/t_views.js runs it in
+// node.
 const Views = (() => {
   const MAIN = ['xy', 'phase', 'land'], SURF = ['plane', 'sphere'];
-  const SURF_L = SURF, SURF_R = SURF;
-  const LEGACY = ['rightMode', 'sphereMode', 'leftSphere', 'material', 'spherePlane'];
-  const blank = () => ({ main: 'xy', L: { surf: 'plane', eq: false }, R: { surf: 'plane', eq: false }, P: { surf: 'plane', eq: false }, D: { phase: true } });
+  const SURF_L = SURF;
+  const LEGACY = ['rightMode', 'sphereMode', 'leftSphere', 'material', 'spherePlane', 'solo'];
+  const blank = () => ({ main: 'xy', L: { surf: 'plane', eq: false }, P: { surf: 'plane', eq: false }, D: { phase: true } });
   const obj = (x) => (x && typeof x === 'object' ? x : {});
   const sv = (x) => ({ surf: SURF.includes(obj(x).surf) ? x.surf : 'plane', eq: !!obj(x).eq });
   // any object to a valid view. A U-b view (no main; X's surface could be the landscape, X's phase paint on) names its
@@ -214,14 +213,14 @@ const Views = (() => {
   function clean(v) {
     const b = blank();
     if (!v || typeof v !== 'object') return b;
-    const L = obj(v.L), R = obj(v.R);
+    const L = obj(v.L);
     if (!MAIN.includes(v.main)) {
-      const out = { main: 'xy', L: sv(L), R: sv(R), P: { surf: 'plane', eq: false }, D: { phase: true } };
+      const out = { main: 'xy', L: sv(L), P: { surf: 'plane', eq: false }, D: { phase: true } };
       if (L.surf === 'land') { out.main = 'land'; out.D.phase = !!L.phase; }
       else if (L.phase) { out.main = 'phase'; out.P = sv(L); }
       return out;
     }
-    return { main: v.main, L: sv(L), R: sv(R), P: sv(v.P), D: { phase: v.D && typeof v.D === 'object' && 'phase' in v.D ? !!v.D.phase : true } };
+    return { main: v.main, L: sv(L), P: sv(v.P), D: { phase: v.D && typeof v.D === 'object' && 'phase' in v.D ? !!v.D.phase : true } };
   }
   // X's picture in the active view, as U-b named it: {surf: 'plane' | 'sphere' | 'land', phase, eq}
   function xOf(v) {
@@ -229,16 +228,13 @@ const Views = (() => {
     if (v.main === 'land') return { surf: 'land', phase: !!v.D.phase, eq: false };
     return { surf: v.L.surf, phase: false, eq: v.L.eq };
   }
-  // the one pane a merged view shows ('L': Phase and Landscape, X's plots; 'R': X → Y with the deformation, one plane in
-  // Y's coordinates), null for the split view
-  const merged = (v, deform) => (v.main !== 'xy' ? 'L' : deform ? 'R' : null);
+  // the one pane a merged view shows ('L': Phase and Landscape, X's plots), null for the split view
+  const merged = (v) => (v.main !== 'xy' ? 'L' : null);
   // the view an old state names (panels.md 10), as a U-b view (cleaned to a merged view by clean). dc: the state's
   // phase style, changed only as the table says (material tiles with the Plain style: Tiles). The old default material
   // 'phase' painted the relief Plain: that look is kept by landPlain (a landscape-only paint, never by rewriting dc).
-  // solo: the expanded pane follows the picture to the pane it moved to; the Phase and Landscape views are one wide
-  // panel, so an expanded X plot needs no solo there.
   function fromLegacy(o, dc) {
-    const L6 = { surf: 'plane', phase: false, eq: false }, R6 = { surf: 'plane', eq: false };
+    const L6 = { surf: 'plane', phase: false, eq: false };
     const m = o.rightMode, eq = !!o.spherePlane;
     let landPlain = false, Lx = L6;
     if (o.leftSphere) L6.surf = 'sphere';
@@ -248,20 +244,16 @@ const Views = (() => {
       Lx = { surf: 'land', phase: mat !== 'plaster', eq: false };
       if (mat === 'phase' && dc !== 'phase') landPlain = true;
       else if (mat === 'tiles' && dc === 'phase') dc = 'enhanced';
-    } else if (m === 'sphere') {
-      if (o.sphereMode === 'color') Lx = { surf: 'sphere', phase: true, eq };
-      else { R6.surf = 'sphere'; R6.eq = eq; }
-    }
-    const view = clean({ L: Lx, R: R6 });
+    } else if (m === 'sphere' && o.sphereMode === 'color') Lx = { surf: 'sphere', phase: true, eq };
+    // (the old Y Sphere, rightMode 'sphere' with sphereMode 'image', opens in X → Y: no view draws Y)
+    const view = clean({ L: Lx });
     // X → Y keeps the old left plane's surface when the picture moved to a wide panel
     if (Lx !== L6) view.L = sv(L6);
-    // 'image', and the Morph, Preimage and Integral views of older builds, open in X → Y ('morph' with the deformation)
-    let solo = o.solo;
-    if (('rightMode' in o) && paneOf(m, o.sphereMode) === 'L') solo = solo === 'R' || solo === 'L' ? null : solo;
-    return { view, dc, landPlain, solo, deform: m === 'morph' };
+    // 'image', and the Morph, Preimage and Integral views of older builds, open in X → Y
+    return { view, dc, landPlain };
   }
   // in place: o.view from o's legacy fields when it still carries rightMode (or has no view at all); the legacy
-  // fields are removed. An old Morph view sets o.deform (the app opens the deformation). Returns o.
+  // fields are removed, the classic view's expanded pane (solo) among them: the page has one pane. Returns o.
   function migrate(o) {
     if (!o || typeof o !== 'object') return o;
     if ('rightMode' in o || !o.view) {
@@ -269,14 +261,11 @@ const Views = (() => {
       o.view = r.view;
       if (r.dc !== undefined) o.dc = r.dc;
       o.landPlain = r.landPlain;
-      if (r.solo !== undefined) o.solo = r.solo;
-      if (r.deform) o.deform = true;
     } else { o.view = clean(o.view); o.landPlain = !!o.landPlain; }
     for (const k of LEGACY) delete o[k];
     return o;
   }
-  // the old fields that name the same picture (test hooks and the perf suite's old-layout units); a view with no old
-  // equivalent (e.g. X Sphere with Y Sphere) gets the nearest one
+  // the old fields that name the same picture (test hooks and the perf suite's old-layout units)
   function toLegacy(v, dc, landPlain) {
     v = clean(v);
     const x = xOf(v);
@@ -284,7 +273,6 @@ const Views = (() => {
     if (x.surf === 'land') { o.rightMode = '3d'; o.leftSphere = false; o.material = !x.phase ? 'plaster' : dc === 'phase' || landPlain ? 'phase' : 'tiles'; }
     else if (x.phase && x.surf === 'plane') { o.rightMode = 'color'; o.leftSphere = false; }
     else if (x.phase && x.surf === 'sphere') { o.rightMode = 'sphere'; o.sphereMode = 'color'; o.spherePlane = x.eq; o.leftSphere = false; }
-    else if (v.R.surf === 'sphere') { o.rightMode = 'sphere'; o.spherePlane = v.R.eq; }
     return o;
   }
   // which pane shows the picture an old rightMode named ('image' | 'color' | '3d' | 'sphere' (+ sphereMode))
@@ -293,15 +281,18 @@ const Views = (() => {
     if (mode === 'sphere') return sphereMode === 'color' ? 'L' : 'R';
     return 'R';
   }
-  // The steps view's state (behind ?view=steps): S.sv = {at, T, scope, surf, speed, alone}. at: the shown position in
+  // The steps view's state (behind ?view=steps): S.sv = {at, T, scope, surf, links, cam, speed, alone}. at: the shown position in
   // planes, fractional when the view is parked between two; T: the colour plane's stage (-1: the last plane); scope:
-  // 'all' | 'in' (Inside regions); surf: 'plane' | 'sphere' | 'land'; speed: the glide's setting, one of the four, kept per state so a shared link plays at
+  // 'all' | 'in' (Inside regions); surf: 'plane' | 'sphere' | 'land' | 'stack'; links: the Stack's connectors, 'straight' |
+  // 'curved'; speed: the glide's setting, one of the four, kept per state so a shared link plays at
   // its own speed (a state without one takes the device's). alone: the step shown alone, an active step's index, a key only
   // while one is shown; at and T are then the whole chain's place (what leaving it goes back to). planes: the stages of
   // the chain's planes, [0, ...active steps]. Any object to a valid one, or null when there is none (the state holds
   // no steps view): a fractional or far `at` is clamped to the planes, a T the chain does not have
-  // is -1, an unknown scope or surface is the default, an unknown speed is dropped.
-  const SV_SCOPES = ['all', 'in'], SV_SURFS = ['plane', 'sphere', 'land'], SV_SPEEDS = ['fast', 'normal', 'slow', 'slower'];
+  // is -1, an unknown scope or surface is the default, an unknown kind of connector or speed is dropped. cam: the Stack's
+  // camera, [yaw, pitch] in degrees, yaw taken into [−180, 180) and pitch into [10, 90] (STACK_PITCH_MIN up to straight
+  // down); anything else is dropped (the Stack then opens on its own camera, 19-stack.js).
+  const SV_SCOPES = ['all', 'in'], SV_SURFS = ['plane', 'sphere', 'land', 'stack'], SV_LINKS = ['straight', 'curved'], SV_SPEEDS = ['fast', 'normal', 'slow', 'slower'];
   function cleanSv(v, planes) {
     if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
     const n = Math.max(1, planes ? planes.length : 1), num = (x) => typeof x === 'number' && Number.isFinite(x);
@@ -311,7 +302,9 @@ const Views = (() => {
       scope: SV_SCOPES.includes(v.scope) ? v.scope : 'all',
       surf: SV_SURFS.includes(v.surf) ? v.surf : 'plane',
     };
+    if (SV_LINKS.includes(v.links)) o.links = v.links;
     if (SV_SPEEDS.includes(v.speed)) o.speed = v.speed;
+    if (Array.isArray(v.cam) && v.cam.length === 2 && v.cam.every(num)) o.cam = [((v.cam[0] % 360) + 540) % 360 - 180, Math.max(10, Math.min(90, v.cam[1]))];
     if (Number.isInteger(v.alone) && v.alone > 0 && planes && planes.includes(v.alone)) o.alone = v.alone;   // (a step the chain lacks or bypasses is not shown alone)
     return o;
   }
@@ -324,7 +317,7 @@ const Views = (() => {
     const surf = x.surf === 'land' ? 'land' : x.surf === 'sphere' ? 'sphere' : 'plane';
     return { at: 0, T: -1, scope: v.main === 'xy' && (hasAreas || empty) ? 'in' : 'all', surf };
   }
-  return { blank, clean, xOf, merged, migrate, fromLegacy, toLegacy, paneOf, cleanSv, svOf, LEGACY, MAIN, SURF_L, SURF_R, SV_SPEEDS };
+  return { blank, clean, xOf, merged, migrate, fromLegacy, toLegacy, paneOf, cleanSv, svOf, LEGACY, MAIN, SURF_L, SV_SPEEDS };
 })();
 import { CX } from './cx.js';
 export { Axes, Pane, Views };

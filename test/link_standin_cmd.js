@@ -15,18 +15,27 @@
 //   a pole of the colour (w₁ = z − 1, then w₁ + 0.2 conj(w₁); w₁ = 1/(z − 1), then 1/w₁ + 0.2 conj(1/w₁): w₂ = 0),
 //   every point of rings held within 16 levels of the carried colour once linked. With the CPU six times slower, the
 //   carried job rests until its work fits its budget, then finishes, and the rings are in colour. A carried job that
-//   stops short of its points (past CARRIED_MAX on a slow machine) is a timing row, its colours not compared;
+//   stops short of its points (past CARRIED_MAX on a slow machine) is a timing row alone: the colour rows after it pass
+//   without comparing anything (their `short` guards), so a budget stop shows only as that row;
 // - a glide frame past the colour plane drawn by the carried meshes (z² then z + 0.2 conj(z), parked at x = 1.5,
 //   colour plane z and w₁): the pane is coloured from the linking SphereMeshes, their vertices mapped by the frame's map
 //   on the CPU, the frame still pending; on release no frame is pending with nothing drawn, and the held points had the
-//   carried colour's colours;
-//   The stand-in's positions come from the map on the CPU (cpuAt): a corner where the map throws or gives no value (null)
-//   is no value, its triangle left out, not an error mid-frame;
-// - on a phone (360 x 640, the inset card over the pane's lower left corner): the compiling note is clear of the card;
+//   carried colour's colours; the stand-in's positions come from the map on the CPU (cpuAt): a corner where the map
+//   throws or gives no value (null) is no value, its triangle left out, not an error mid-frame; and 1/z then z +
+//   0.2 conj(z), colour plane w₁, whose mesh holds z = ∞ in its cart 2 triangles;
 // - the carried colour from the SphereMeshes while their chain's programs link (colour plane z, T = 0): the default
 //   example's w₁, the colour layer alone (bare). Held, it is the carried colour itself: against the exact pass's frame
 //   once linked, at least 99 % of the points it colours within 3 levels, and every point of rings about the colour's
-//   zero (w₁ = 1, z = 0) too.
+//   zero (w₁ = 1, z = 0) too; and about its pole: f = 1/z with the upper half-plane (an unbounded region), every point of
+//   half-rings about w₁ = 0, the image of z = ∞, within 3 levels once linked. Past a colour plane (T > 0), the same
+//   unbounded region (1/z, then z + 0.2 conj(z), colour plane w₁, the half-plane): the carried colour of its z = ∞
+//   triangles, about w₂ = 0 the image of z = ∞, within 16 levels of the linked frame, no point left paper.
+// - the same under the Cauchy style, whose carried colour has no chain-free program ((z²−1)/(z²+1), a disc about its poles
+//   ±i, colour plane z, w₁ at rest, the links held): the SphereMeshes' phase stand-in draws, so the pane is in colour,
+//   the frame pending and the plane drawn from the carried meshes (rest.path 'mesh'), not left empty; and, as the page
+//   draws it (not the colour layer alone), that held frame is compiling and draws the plane's "Compiling…" corner note, the
+//   LED saying it, so the stand-in's phase colours under the Cauchy key are said to be a stand-in; once linked the note is
+//   not drawn.
 // A command file for a CDP daemon:  <runner> test/link_standin_cmd.js
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -107,11 +116,11 @@ const pts = K.grid(P, 12, 8).filter(away);
 const heldZ = { wait: zWait, standIn: await standIn(), hue: await hue(), pending: await ev('GLR.frameStatus().pending'), px: (await K.lpx(pts)).px };
 info.colourZ = Object.assign({}, heldZ, { px: undefined });
 ok('the colour plot, its program held: plane z is drawn from the stand-in (in colour, the frame pending)', zWait.ok && heldZ.hue > 0.6 && heldZ.pending === true, info.colourZ);
-// (the left LED: amber with its own tooltip while the colour plot is not done; the right LED is the right plane's)
+// (the left LED: amber with its own tooltip while the colour plot is not done)
 const STANDIN_TIP = 'Drawing a quick preview; the exact plot is still being built';
 const led = (id) => ev(`(() => { const e = document.getElementById('${id}'); return { cls: e.className, tip: e.getAttribute('data-tip'), label: e.getAttribute('aria-label') }; })()`);
-const ledHeld = { left: await led('leftLed'), right: await led('rightLed') };
-ok('the colour plot, its program held: the left LED is amber with its own tooltip, the right one is not', /\bbusy\b/.test(ledHeld.left.cls) && ledHeld.left.tip === STANDIN_TIP && ledHeld.left.label === STANDIN_TIP && !/\bbusy\b/.test(ledHeld.right.cls), ledHeld);
+const ledHeld = { left: await led('leftLed') };
+ok('the colour plot, its program held: the left LED is amber with its own tooltip', /\bbusy\b/.test(ledHeld.left.cls) && ledHeld.left.tip === STANDIN_TIP && ledHeld.left.label === STANDIN_TIP, ledHeld);
 await ev('__cmwSteps({ go: 1, now: true }), 1');
 await settled({ panes: false });
 const w1Wait = await levelDone();
@@ -250,9 +259,11 @@ for (const [name, scene, slow] of [['zero', 'zero', 1], ['pole', 'pole', 1], ['s
 // colours (at least 90 % of them within 24 levels). (The camera off z = 0: z² takes z and -z to one point, and about the
 // window's centre their sheet keys tie, which the linked meshes' key, unstepped, breaks by the mesh's placement; off it
 // the key tells them apart and both draws show the same sheet)
-for (const T of [0, 1]) {
-  const tag = `glideT${T}`, nsg = 'lsg' + T + Date.now();
-  await seed(nsg, { steps: [{ type: 'pown', params: { n: 2 } }, { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 } }], srcView: { cx: 0.5, cy: 0.25, s: 90 }, sv: { at: 1, T, scope: 'all', surf: 'plane' } });
+// (the third scene: 1/z, whose SphereMesh holds z = ∞ in cart 2 triangles, P = 1/z)
+for (const [T, inf] of [[0, false], [1, false], [1, true]]) {
+  const tag = `glideT${T}${inf ? 'inf' : ''}`, nsg = 'lsg' + T + (inf ? 'i' : '') + Date.now(), what = `${T ? 'w₁' : 'z'}${inf ? ' (1/z: the mesh holds z = ∞)' : ''}`;
+  await seed(nsg, inf ? { steps: [{ type: 'custom', params: { expr: '\\frac{1}{z}' } }, { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 } }], srcView: { cx: 0.5, cy: 0.25, s: 90 }, sv: { at: 1, T, scope: 'all', surf: 'plane' } }
+    : { steps: [{ type: 'pown', params: { n: 2 } }, { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 } }], srcView: { cx: 0.5, cy: 0.25, s: 90 }, sv: { at: 1, T, scope: 'all', surf: 'plane' } });
   await go(`${base}/test.html?ns=${nsg}&glhold`);
   await settled({ max: 20000, panes: false, until: loaded });
   // (opacity 1: below it the linked frame composites every covering sheet, the stand-in draws the front one alone)
@@ -263,21 +274,29 @@ for (const T of [0, 1]) {
   // the parked place: the stand-in's positions mapped by its map (__cmwCarried().pos), not the plane drawn before the park)
   const gWait = await settled({ only: true, max: 60000, until: `(() => { if (${carriedShort}) return true; if (!(__cmwCarried() && __cmwCarried().pos)) return false; const q = ${K.pxIn(ptsG)}.px.filter(Boolean).map((p) => p[4]); return q.length >= 100 && q.filter((p) => Math.max(p[0], p[1], p[2]) - Math.min(p[0], p[1], p[2]) > 40).length >= 0.6 * q.length; })()` });
   const gPx = (await K.lpx(K.grid(Pg, 16, 10))).px;
+  // (1/z: the image of z = ∞ is w₁ = 0, which the frame's map keeps at 0, so rings of 12 points about the plane's origin, 4, 8 and
+  // 12 px out, are the cart 2 triangles' points, and are held against the linked frame too)
+  const ringG = inf ? [4, 8, 12].flatMap((r) => Array.from({ length: 12 }, (_, i) => [r / Pg.v.s * Math.cos(2 * Math.PI * (i + 0.5) / 12), r / Pg.v.s * Math.sin(2 * Math.PI * (i + 0.5) / 12)])) : null;
+  const ringHeldG = ringG && (await K.lpx(ringG)).px;
   const gi = info[tag] = { parked, wait: gWait, job: await carried(), hue: await hue(), pending: await ev('GLR.frameStatus().pending'), sv: await ev('(() => { const s = __cmwSteps(), g = s.glide; return { x: s.x, T: s.T, core: s.core, glide: g && { b: g.b, u: g.u, path: g.path, reason: g.reason } }; })()') };
   const shortG = !!gi.job && gi.job.end === 'budget';
-  ok(`timing: the glide frame past colour plane ${T ? 'w₁' : 'z'}: its carried job finished, within CARRIED_MAX`, !shortG, gi.job);
-  if (T === 0) {
+  ok(`timing: the glide frame past colour plane ${what}: its carried job finished, within CARRIED_MAX`, !shortG, gi.job);
+  if (T === 0 && !inf) {
     const at = { none: await ev("__cmwCpuAt('null')"), thrown: await ev("__cmwCpuAt('throw')"), id: await ev("__cmwCpuAt('id')") };
     info.cpuAt = at;
     ok('the stand-in\'s CPU map (cpuAt): no value where the map gives none or throws, its value otherwise', at.none.nan && at.thrown.nan && at.id.re === 0.5 && at.id.im === 0.25, at);
   }
-  ok(`the glide frame at x = 1.5, colour plane ${T ? 'w₁' : 'z'}, its programs held: the pane is in colour (the frame pending)`, shortG || (parked.ok && gWait.ok && gi.hue > 0.6 && gi.pending === true), gi);
+  ok(`the glide frame at x = 1.5, colour plane ${what}, its programs held: the pane is in colour (the frame pending)`, shortG || (parked.ok && gWait.ok && gi.hue > 0.6 && gi.pending === true), gi);
   const gAfter = await releaseFrames('drawPreMapped', "(f) => (f.pending && !f.drew ? 'blank' : f.pending ? 'stand-in' : 'gpu')");
   info[tag + 'After'] = gAfter.list ? gAfter.runs : null;
-  ok(`the glide frame, colour plane ${T ? 'w₁' : 'z'}, after the release: no frame pending with nothing drawn`, shortG || (!!gAfter.list && !gAfter.list.includes('blank')), info[tag + 'After']);
+  ok(`the glide frame, colour plane ${what}, after the release: no frame pending with nothing drawn`, shortG || (!!gAfter.list && !gAfter.list.includes('blank')), info[tag + 'After']);
   const gLinked = await settled({ max: 20000 });
   info[tag + 'Match'] = K.tally(gPx, (await K.lpx(K.grid(Pg, 16, 10))).px, { tol: 24, skip: (k) => !gPx[k] || K.bare(gPx[k][4]) });
-  ok(`the glide frame, colour plane ${T ? 'w₁' : 'z'}, once linked: the stand-in had its colours (at least 90 % of the points within 24 levels)`, shortG || (gLinked.ok && info[tag + 'Match'].n >= 96 && info[tag + 'Match'].wrong <= 0.1 * info[tag + 'Match'].n), info[tag + 'Match']);
+  ok(`the glide frame, colour plane ${what}, once linked: the stand-in had its colours (at least 90 % of the points within 24 levels)`, shortG || (gLinked.ok && info[tag + 'Match'].n >= 96 && info[tag + 'Match'].wrong <= 0.1 * info[tag + 'Match'].n), info[tag + 'Match']);
+  if (inf) {
+    info[tag + 'Ring'] = K.tally(ringHeldG, (await K.lpx(ringG)).px, { tol: 24, note: (k) => ({ k }) });
+    ok('the glide frame, colour plane w₁ (1/z: the mesh holds z = ∞), once linked: every point of rings about the image of z = ∞ within 24 levels', shortG || (gLinked.ok && info[tag + 'Ring'].n >= 30 && info[tag + 'Ring'].paper === 0 && info[tag + 'Ring'].wrong === 0), info[tag + 'Ring']);
+  }
 }
 // the carried colour from the SphereMeshes at T = 0: the default example, colour plane z, w₁ at rest, bare
 const nsz = 'lsz' + Date.now();
@@ -304,20 +323,81 @@ info.zeroGrid = K.tally(heldGrid, linkedGrid, { tol: 3, skip: (k) => !heldGrid[k
 info.zeroRing = K.tally(heldRing, (await K.lpx(ring5)).px, { tol: 3 });
 ok('the SphereMeshes\' carried colour while the links are held (T = 0): the colour itself (at least 99 % of the points both frames colour within 3 levels once linked)', smWait.ok && zLinked.ok && info.zeroGrid.n >= 150 && info.zeroGrid.wrong <= 0.01 * info.zeroGrid.n, { held: info.zeroHeld, grid: info.zeroGrid });
 ok('the SphereMeshes\' carried colour about the colour\'s zero (w₁ = 1): every point within 3 levels once linked', smWait.ok && zLinked.ok && info.zeroRing.n >= 30 && info.zeroRing.wrong === 0, info.zeroRing);
-// the compiling note on a phone (360 x 640, the classic view, X large and Y the inset card over its lower left corner):
-// the note X draws while its program compiles (__cmwCompileBox('L')) is clear of the card and inside the pane
-{
-  await view(360, 640, false, true);
-  const nsn = 'lsn' + Date.now();
-  await seed(nsn, { steps: [{ type: 'pown', params: { n: 2 } }] });
-  await go(`${base}/test.html?ns=${nsn}&view=classic`);
-  await settled({ max: 30000, until: "typeof __cmwCompileBox === 'function' && !!window.GLR && GLR.pendingLinks === 0" });
-  await settled({ max: 20000 });
-  const nb = info.phoneNote = await ev("(() => { const n = __cmwCompileBox('L'), c = document.getElementById('canvasL').getBoundingClientRect(), e = document.querySelector('.panes > .pane.ph-inset'), r = e && e.getBoundingClientRect(); return { note: n, pane: { w: c.width, h: c.height }, inset: r && { id: e.id, x0: r.left - c.left, x1: r.right - c.left, y0: r.top - c.top, y1: r.bottom - c.top } }; })()");
-  const clear = !!nb.inset && (nb.note.x >= nb.inset.x1 || nb.note.x + nb.note.w <= nb.inset.x0 || nb.note.y >= nb.inset.y1 || nb.note.y + nb.note.h <= nb.inset.y0);
-  ok('a phone, 360 x 640: the compiling note is clear of the inset card and inside the pane', clear && nb.note.x >= 0 && nb.note.x + nb.note.w <= nb.pane.w && nb.note.y + nb.note.h <= nb.pane.h, nb);
-  await view(1440, 900, false);
-}
+// the carried colour about z = ∞ (#1720): f = 1/z with the upper half-plane, colour plane z, w₁ at rest, bare, Inside
+// regions. w₁ = 0 is the image of z = ∞, the colour's pole, which only an unbounded region reaches: half-rings of 12
+// points about it, 4, 8 and 12 px out, on the side the region's image covers (Im w₁ < 0), held against the exact pass's
+// frame once linked
+const ns6 = 'lsf' + Date.now();
+await seed(ns6, { steps: [{ type: 'custom', params: { expr: '\\frac{1}{z}' } }], shapes: [{ id: 'h1', kind: 'halfplane', a: [0, 0], b: [1, 0], ci: 0, visible: true }], sv: { at: 1, T: 0, scope: 'in', surf: 'plane' } });
+await go(`${base}/test.html?ns=${ns6}&glhold`);
+await settled({ max: 20000, panes: false, until: loaded });
+await ev("__cmwSteps({ T: 0, go: 1, now: true, bare: true }), 1");
+const P6 = await K.paneOf(), ring6 = [];
+for (const px of [4, 8, 12]) for (let i = 0; i < 12; i++) { const a = -Math.PI * (i + 0.5) / 12; ring6.push([px / P6.v.s * Math.cos(a), px / P6.v.s * Math.sin(a)]); }
+const infWait = await settled({ only: true, max: 30000, until: `(() => { if (!__cmwSmVerdict('SV').some((v) => v.why === 'linking')) return false; const q = ${K.pxIn(ring6)}.px.filter(Boolean).map((p) => p[4]); return q.length > 0 && q.filter((p) => !(Math.max(p[0], p[1], p[2]) - Math.min(p[0], p[1], p[2]) < 6)).length > 0.5 * q.length; })()` });
+await settled({ panes: false });
+const heldInf = (await K.lpx(ring6)).px;
+info.infHeld = { wait: infWait, pending: await ev('GLR.frameStatus().pending'), verdict: await ev("__cmwSmVerdict('SV').map((v) => v.why)"), view: P6.v };
+await ev('GLR.holdLinks(false), 1');
+const infLinked = await settled({ only: true, max: 30000, until: "(() => { const r = __cmwSteps().rest; return !!r && r.a === 1 && r.path === 'inverse'; })()" });
+await settled({ panes: false });
+info.infHeld.linked = infLinked;
+info.infRing = K.tally(heldInf, (await K.lpx(ring6)).px, { tol: 3, note: (k) => ({ k }) });
+ok('the SphereMeshes\' carried colour about the colour\'s pole (f = 1/z, an unbounded region, w₁ = 0 the image of z = ∞): every point within 3 levels once linked', infWait.ok && infLinked.ok && info.infRing.n >= 30 && info.infRing.paper === 0 && info.infRing.wrong === 0, { held: info.infHeld, ring: info.infRing });
+// the carried colour past a colour plane about z = ∞ (SphereMesh's cart 2: the triangles carry u = 1/z): 1/z then z + 0.2
+// conj(z) (no inverse plan), the upper half-plane (an unbounded region), colour plane w₁, w₂ parked, Inside regions.
+// w₂ = 0 is the image of z = ∞: half-rings of 12 points about it, 4, 8 and 12 px out, on the side the region's image
+// covers (Im w₂ < 0), away from its boundary (angles 0.2 to 0.8 pi below the axis, where the coarse held mesh ends), read held and
+// again once linked, within 16 levels
+const nsm = 'lsm' + Date.now();
+await seed(nsm, { steps: [{ type: 'custom', params: { expr: '\\frac{1}{z}' } }, { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 } }], shapes: [{ id: 'h1', kind: 'halfplane', a: [0, 0], b: [1, 0], ci: 0, visible: true }], sv: { at: 2, T: 1, scope: 'in', surf: 'plane' } });
+await go(`${base}/test.html?ns=${nsm}&glhold`);
+await settled({ max: 20000, panes: false, until: loaded });
+await settled({ only: true, max: 30000, until: `(() => { const s = __cmwSteps(); return s.stage === 2 && s.T === 1; })()` });
+const P7 = await K.paneOf(), ring7 = [];
+for (const px of [4, 8, 12]) for (let i = 0; i < 12; i++) { const a = -Math.PI * (0.2 + 0.6 * (i + 0.5) / 12); ring7.push([px / P7.v.s * Math.cos(a), px / P7.v.s * Math.sin(a)]); }
+const infCWait = await settled({ only: true, max: 60000, until: `(() => { if (${carriedShort}) return true; const q = ${K.pxIn(ring7)}.px.filter(Boolean).map((p) => p[4]); return q.length > 0 && q.filter((p) => !(Math.max(p[0], p[1], p[2]) - Math.min(p[0], p[1], p[2]) < 6)).length > 0.5 * q.length; })()` });
+await settled({ panes: false });
+const heldInfC = (await K.lpx(ring7)).px;
+info.infCHeld = { wait: infCWait, job: await carried(), pending: await ev('GLR.frameStatus().pending'), rest: await ev('__cmwSteps().rest') };
+await ev('GLR.holdLinks(false), 1');
+const infCLinked = await settled({ only: true, max: 60000, until: '!GLR.pendingLinks && !GLR.frameStatus().pending' });
+await settled({ panes: false });
+info.infCRing = K.tally(heldInfC, (await K.lpx(ring7)).px, { tol: 16, note: (k) => ({ k }) });
+const shortC = !!info.infCHeld.job && info.infCHeld.job.end === 'budget';
+ok('the carried colour past colour plane w₁ about z = ∞ (an unbounded region, w₂ = 0 the image of z = ∞), the links held: every point within 16 levels of the linked frame', shortC || (infCWait.ok && infCLinked.ok && info.infCRing.n >= 30 && info.infCRing.paper === 0 && info.infCRing.wrong === 0), { held: info.infCHeld, ring: info.infCRing });
+// the carried colour from the SphereMeshes under the Cauchy style (colour plane z, T = 0), the chain's links held: its program
+// (regionPKZ) waits on the chain, so the frame is the SphereMeshes in the phase of their source points, not an empty pane
+// ((z²−1)/(z²+1) with a disc about its poles ±i on z, w₁ at rest, the colour layer alone)
+const nsy = 'lsh' + Date.now();
+await seed(nsy, { steps: [{ type: 'custom', params: { expr: '\\frac{z^2-1}{z^2+1}', cut: 180 } }], shapes: [{ kind: 'disc', c: [0, 0], r: 1.5, id: 's1' }], dc: 'cauchy', sv: { at: 0, T: 0, scope: 'all', surf: 'plane' } });
+await go(`${base}/test.html?ns=${nsy}&glhold`);
+await settled({ max: 20000, panes: false, until: loaded });
+await ev("__cmwSelect('s1'), 1");
+await ev("__cmwSteps({ T: 0, go: 1, now: true, bare: true }), 1");
+const Pc = await K.paneOf(), gridC = K.grid(Pc, 24, 16);
+const cyHeldWait = await settled({ only: true, max: 30000, until: `(() => { if (!__cmwSmVerdict('SV').some((v) => v.why === 'linking') || !__cmwCauchyCarry()) return false; const q = ${K.pxIn(gridC)}.px.filter(Boolean).map((p) => p[4]); return q.length > 0 && q.filter((p) => Math.max(p[0], p[1], p[2]) - Math.min(p[0], p[1], p[2]) > 40).length > 0.05 * q.length; })()` });
+await settled({ panes: false });
+info.cauchyCarryHeld = { wait: cyHeldWait, pending: await ev('GLR.frameStatus().pending'), rest: await ev('__cmwSteps().rest'), hue: await hue() };
+ok('the SphereMeshes\' carried colour under the Cauchy style, the links held (T = 0): the pane is in colour, the frame pending', cyHeldWait.ok && info.cauchyCarryHeld.pending === true && info.cauchyCarryHeld.rest.path === 'mesh', info.cauchyCarryHeld);
+// the same, as the page draws it (bare off: the grid, the outlines and the plane's notes too): the held frame stands in for
+// the chain's programs, so it draws the "Compiling…" note (drawn on this frame: its box's time is the frame's) and the LED says
+// it; once the links land the note is not drawn
+const nsn = 'lsn' + Date.now();
+await seed(nsn, { steps: [{ type: 'custom', params: { expr: '\\frac{z^2-1}{z^2+1}', cut: 180 } }], shapes: [{ kind: 'disc', c: [0, 0], r: 1.5, id: 's1' }], dc: 'cauchy', sv: { at: 0, T: 0, scope: 'all', surf: 'plane' } });
+await go(`${base}/test.html?ns=${nsn}&glhold`);
+await settled({ max: 20000, panes: false, until: loaded });
+await ev("__cmwSelect('s1'), 1");
+await ev("__cmwSteps({ T: 0, go: 1, now: true }), 1");
+const NOTE_NOW = "(() => { const s = __cmwPaneStatus('L'), b = __cmwCompileBox(); return !!s && !!b && b.t === s.t; })()";
+const noteWait = await settled({ only: true, max: 30000, panes: false, until: `!!__cmwCauchyCarry() && GLR.frameStatus().compiling && ${NOTE_NOW}` });
+info.cauchyNoteHeld = { wait: noteWait, frame: await ev('GLR.frameStatus()'), noteNow: await ev(NOTE_NOW), led: await led('leftLed'), rest: await ev('__cmwSteps().rest') };
+ok('the Cauchy style\'s carried colour, its chain\'s links held, as the page draws it: the frame is compiling and draws the "Compiling…" note, the LED saying it', noteWait.ok && info.cauchyNoteHeld.frame.compiling === true && info.cauchyNoteHeld.noteNow === true && /\bbusy\b/.test(info.cauchyNoteHeld.led.cls) && info.cauchyNoteHeld.led.tip === 'Compiling…', info.cauchyNoteHeld);
+await ev('GLR.holdLinks(false), 1');
+const noteLinked = await settled({ only: true, max: 30000, panes: false, until: "!GLR.frameStatus().pending && !GLR.frameStatus().compiling && !!__cmwPaneStatus('L') && !__cmwPaneStatus('L').compiling" });
+await settled({ max: 20000 });
+info.cauchyNoteLinked = { linked: noteLinked, noteNow: await ev(NOTE_NOW), frame: await ev('GLR.frameStatus()'), led: await led('leftLed') };
+ok('the Cauchy style\'s carried colour, once linked: the "Compiling…" note is not drawn', noteLinked.ok && info.cauchyNoteLinked.noteNow === false, info.cauchyNoteLinked);
 const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
 ok('no console errors', exc.length === 0, exc.slice(0, 4));
 return { pass: fails.length === 0, nfails: fails.length, fails: fails.slice(0, 30), info };

@@ -6,19 +6,14 @@
 // (S, morph's companions, ...) as getters on api, read as A.S and so on.
 const MorphPaths = (() => {
   let A = null;
-  let C, IDENT, MF, PATHS, SegGrid, V, activeSteps, allAtOnce, arcOf, cap1, capT, captionLatex, cmFormAnchor,
-    compositeTexShort, dcGridStep, drawChevrons, drawCutBanks, drawCuts, drawFov, drawPoints, drawPullback,
-    drawRulers, drawScene, fillTargets2D, fitTitle, focusF, hasTargets, homRangeOk, isDeriv, joinList, kindType,
-    classicSource, lFlat, layoutFoot, lenPx, mDist, mapKeyOf, mfCache, morph, morphHasDeriv, morphLen, morphOn, morphOutline,
-    morphPrimes, morphRange, morphSelScreen, morphState, morphX, nSteps, noGL, openPalette, paper,
-    patternSegs, preimageTargets, stagePullbacks, updatePre, drawPre, rGlobe, rImage, rangeParts, renderSphere, requestInverseFor, requestRender,
-    resamplePx, rightStage, segD, shapeGPU, shapeInk, shapePhrase, sheetsShown, stageF, stageMap, strokeTargets,
-    trans, transState, tweens, updateCalcChip;
+  let C, PATHS, SegGrid, allAtOnce, capT,
+    kindType, lenPx, mDist, mfCache, morph, morphOutline, morphRange, morphX,
+    requestRender, resamplePx, segD;
   // the times of a path's marks: one step (or all at once) has its arrowhead at m/2 (and, in the figure only, where the
   // caption explains them, dots at m/4 and 3m/4); steps one after another have an arrowhead in the middle of each step
   // (t = k - 1/2: never on the corner where the steps meet) and a bar across the path at each step's end inside the
-  // range (t = k), so a corner reads as "the step changes here". seq: steps one after another (default: the classic
-  // transport's, classicSeq)
+  // range (t = k), so a corner reads as "the step changes here". seq: steps one after another (default: the chain's
+  // range, classicSeq: two or more steps, not all at once)
   const classicSeq = () => !allAtOnce() && morphRange().steps.length >= 2;
   function pathMarkTimes(Tend, seq = classicSeq()) {
     if (!seq) return { arrows: [0.5 * Tend], dots: [0.25 * Tend, 0.75 * Tend], nodes: [], seq: false };
@@ -27,6 +22,15 @@ const MorphPaths = (() => {
     for (let k = 1; k < Tend - 1e-9; k++) nodes.push(k);
     if (!arrows.length) arrows.push(0.5 * Tend);
     return { arrows, dots: [], nodes, seq: true };
+  }
+  // a path's start in the plane: z -> H_0(z), the point where t -> H_t(z) begins (z itself when the source's H_0 is the
+  // identity, src.startId), or null where H_0(z) is not finite. The choice spaces its seeds at their starts (pathsGen),
+  // and a kept choice is tested where its starts are (the flat pane's view check mfViewOk, the globe's epoch
+  // morphSelGlobe), all by this one rule. (src: a deformation source, svPathsSource; Fat: its H_T,
+  // pathsGen's cached one)
+  function startOf(src, Fat = src.Fat) {
+    const H0 = src.startId ? null : Fat(0);
+    return (z) => { const w = H0 ? H0(z) : z; return w && CX.isFin(w) ? w : null; };
   }
   // t -> H_t(z), t in [0, Tend], as runs of samples {T, w, p}: N shared uniform times (H_T cached across paths), each
   // gap refined while its chord is over 1.5 px or its midpoint strays over 0.05 px from the chord (screen arclength and
@@ -66,10 +70,9 @@ const MorphPaths = (() => {
   }
   // the selection (a generator: it yields between candidates, so it runs in slices off the frame;
   // runGenSliced). P maps the plane to px (null where a point is not shown: the globe's far side and limb), box is the
-  // panel (px), win its world window. opt: scale (the spacings' factor), footPx, nogo (px rectangles to keep clear),
+  // panel (px), win its world window. opt: scale (the spacings' factor), footPx,
   // maxN, globe, fig (the exported figure: stricter about the frame and the picture's lines), src (the deformation
-  // source, classicSource or svPathsSource: H_T as Fat(T), whether H_0 is the identity, the marks' order; default
-  // classicSource()).
+  // source, svPathsSource: H_T as Fat(T), whether H_0 is the identity, the marks' order).
   // Every path is traced whole
   // (the same points at every t: no popping while scrubbing or playing). A path may leave the panel (it is clipped
   // there, with a cue) when most of it is inside, but never leaves and comes back.
@@ -87,16 +90,14 @@ const MorphPaths = (() => {
     const X = morphX(), outline = morphOutline(X, win);
     yield;
     const Fc = new Map();
-    const src = opt.src || classicSource();
+    const src = opt.src;
     const Fat = (T) => { let f = Fc.get(T); if (!f) { f = src.Fat(T); Fc.set(T, f); } return f; };
     const m0 = 2 * k, foot = opt.footPx || 0;
     const inner = { x0: box.x + m0, x1: box.x + box.w - m0, y0: box.y + m0, y1: box.y + box.h - foot - m0 };
-    const nogo = opt.nogo || [];
-    const inNogo = (p) => nogo.some((R) => p[0] >= R.x0 && p[0] <= R.x1 && p[1] >= R.y0 && p[1] <= R.y1);
-    const inPanel = (p) => p[0] >= inner.x0 && p[0] <= inner.x1 && p[1] >= inner.y0 && p[1] <= inner.y1 && !inNogo(p);
+    const inPanel = (p) => p[0] >= inner.x0 && p[0] <= inner.x1 && p[1] >= inner.y0 && p[1] <= inner.y1;
     // (a start stands dS/2 inside the panel: a ring on the frame with a chevron beside it says nothing)
     const mS = 0.5 * dS;
-    const inStart = (p) => p[0] >= inner.x0 + mS && p[0] <= inner.x1 - mS && p[1] >= inner.y0 + mS && p[1] <= inner.y1 - mS && !inNogo(p);
+    const inStart = (p) => p[0] >= inner.x0 + mS && p[0] <= inner.x1 - mS && p[1] >= inner.y0 + mS && p[1] <= inner.y1 - mS;
     const toW = (px, py) => C(win.x0 + (px - box.x) / box.w * (win.x1 - win.x0), win.y1 - (py - box.y) / box.h * (win.y1 - win.y0));
     // seeds: the point shapes, X's boundary every sep/3 px (its areas' outline; the curves when there is no area; a
     // formula area's boundary found on a grid, where X's inside test changes), and a square grid of step sep inside X
@@ -104,18 +105,18 @@ const MorphPaths = (() => {
     for (const s of X.vis) if (kindType(s) === 'point' && s.p) seeds.push({ z: C(s.p[0], s.p[1]), kind: 'point' });
     const eg = sep / 3;
     let nEdge = 0, nNode = 0;
-    // (notes/deform-range/SPEC.md 5.2, D6: when the source's H_0 is not the identity (src.startId false: in the classic
-    // transport a bracket's pre or post or a focused step k > 1, in the steps view a run that starts past plane z), the
-    // seeds are spaced at their starts H_0(z) in the plane, not at z: the boundary mapped through H_0, and a z-grid
-    // binned by the screen point of H_0(z). With H_0 = id, the seeds are spaced at z, below)
+    // (notes/deform-range/SPEC.md 5.2, D6: when the source's H_0 is not the identity (src.startId false: in the steps view
+    // a run that starts past plane z), the seeds are spaced at their starts H_0(z) in the plane, not at z: the boundary
+    // mapped through H_0, and a z-grid binned by the screen point of H_0(z). With H_0 = id, the seeds are spaced at z,
+    // below)
     const startId = src.startId;
     if (!startId) {
-      const H0 = Fat(0);
+      const start = startOf(src, Fat);
       for (const o of outline) {
         if (X.areas.length && kindType(o.s) !== 'area') continue;
         let prev = null, rem = 0;
         for (let i = 0; i < o.l.length; i++) {
-          const q = o.l[i], z = C(q[0], q[1]), w = H0(z), pp = CX.isFin(w) ? P(w) : null;
+          const q = o.l[i], z = C(q[0], q[1]), w = start(z), pp = w ? P(w) : null;
           if (!pp) { prev = null; rem = 0; continue; }
           const L = prev ? mDist(prev.p, pp) : 0;
           if (prev && L > 0 && L <= 60 * k) {
@@ -140,8 +141,8 @@ const MorphPaths = (() => {
             if (++cnt % 512 === 0) yield;
             const z = C(W0.x0 + (i + 0.5) * (W0.x1 - W0.x0) / Ng, W0.y0 + (j + 0.5) * (W0.y1 - W0.y0) / Ng);
             if (!X.inside(z)) continue;
-            const w = H0(z);
-            if (!CX.isFin(w)) continue;
+            const w = start(z);
+            if (!w) continue;
             const pq = P(w);
             if (!pq || !inPanel(pq)) continue;
             const ci = Math.floor((pq[0] - inner.x0) / sep), cj = Math.floor((pq[1] - inner.y0) / sep), key2 = ci + ',' + cj;
@@ -170,9 +171,9 @@ const MorphPaths = (() => {
     if (X.areas.length && !nEdge && !opt.globe) {
       const st = 4 * k, ins = (px, py) => X.inside(toW(px, py));
       let n = 0;
-      for (let py = inner.y0; py < inner.y1; py += st) for (let px = inner.x0; px < inner.x1; px += st) if (ins(px, py) && (!ins(px + st, py) || !ins(px - st, py) || !ins(px, py + st) || !ins(px, py - st)) && !inNogo([px, py]) && n++ % 2 === 0) seeds.push({ z: toW(px, py), kind: 'edge' });
+      for (let py = inner.y0; py < inner.y1; py += st) for (let px = inner.x0; px < inner.x1; px += st) if (ins(px, py) && (!ins(px + st, py) || !ins(px - st, py) || !ins(px, py + st) || !ins(px, py - st)) && n++ % 2 === 0) seeds.push({ z: toW(px, py), kind: 'edge' });
     }
-    if (X.areas.length) for (let py = inner.y0 + 0.75 * sep; py < inner.y1 - 0.5 * sep; py += sep) for (let px = inner.x0 + 0.75 * sep; px < inner.x1 - 0.5 * sep; px += sep) { const z = toW(px, py); if (X.inside(z) && !inNogo([px, py])) { seeds.push({ z, kind: 'node' }); nNode++; } }
+    if (X.areas.length) for (let py = inner.y0 + 0.75 * sep; py < inner.y1 - 0.5 * sep; py += sep) for (let px = inner.x0 + 0.75 * sep; px < inner.x1 - 0.5 * sep; px += sep) { const z = toW(px, py); if (X.inside(z)) { seeds.push({ z, kind: 'node' }); nNode++; } }
     }
     // (a small X in a wide figure frame: its starts would be packed at print size while the paths run out of the frame)
     if (opt.fig && X.areas.length && nNode * sep * sep < 0.05 * box.w * box.h) cap = Math.min(cap, 5);
@@ -456,7 +457,7 @@ const MorphPaths = (() => {
   // globe's limb. Nothing ahead of the moving point: rest and motion look alike. A path whose start has left the view
   // (a pan or a scrub's auto-fit) stays, clipped, with the chevron where it comes in, until the next choice (verify fix
   // path-3: it vanished at once). o.fade scales the opacity (the cross-fade between two sets, drawMorphPathsX); o.hook
-  // false leaves the test hook's record alone; o.T the time drawn to (default the classic transport's).
+  // false leaves the test hook's record alone; o.T the time drawn to (default morph.T).
   function drawMorphPaths(pane, sel, F, P = null, o = {}) {
     if (!sel || !sel.kept.length) return;
     const fade = o.fade == null ? 1 : o.fade;
@@ -570,7 +571,7 @@ const MorphPaths = (() => {
   // the live paths with the cross-fade between two sets (a new choice after a pan, a zoom or an
   // orbit swapped the whole set in one frame): for PATHS.fade ms after a choice replaced a set under the same chain and
   // shapes, the old set fades out while the new one fades in
-  // o: { T, side } (the time drawn to and the pane to redraw, default the classic transport's and 'R')
+  // o: { T, side } (the time drawn to and the pane to redraw, default morph.T and 'R')
   function drawMorphPathsX(pane, sel, F, P = null, o = {}) {
     const pv = mfCache.prev;
     let u = 1;
@@ -658,92 +659,6 @@ const MorphPaths = (() => {
     const id = `${o.id || 'mp'}-clip`;
     return `<clipPath id="${id}"><rect x="${f2(clip.x)}" y="${f2(clip.y)}" width="${f2(clip.w)}" height="${f2(clip.h)}"/></clipPath><g clip-path="url(#${id})">${body}</g>`;
   }
-  // X's outline over the moving image (so X never disappears under it): 1 px faint, dashed 4/3 when the set is open
-  const mfOutlineCache = { skey: '', wkey: '', val: null, timer: 0 };
-  function drawMorphOutline(pane, X, Fbase) {
-    const ctx = pane.ctx, win = pane.box();
-    // (X's boundary curves are sampled once per shapes and view, not per frame of the transport; while the view moves
-    // (a pan, a zoom, the auto-fit of a scrub) the last sampling, the same curves in the plane, is re-projected, and
-    // the settled view is sampled anew)
-    const skey = JSON.stringify(X.vis), wkey = [win.x0, win.x1, win.y0, win.y1].join('|');
-    const moving = !!(A.drag || tweens.length || performance.now() - A.motionInT < 150);
-    if (mfOutlineCache.skey !== skey || !mfOutlineCache.val || (mfOutlineCache.wkey !== wkey && !moving)) { mfOutlineCache.skey = skey; mfOutlineCache.wkey = wkey; mfOutlineCache.val = morphOutline(X, win); }
-    else if (mfOutlineCache.wkey !== wkey) { clearTimeout(mfOutlineCache.timer); mfOutlineCache.timer = setTimeout(() => requestRender('R'), 170); }
-    const outline = mfOutlineCache.val;
-    ctx.save();
-    ctx.strokeStyle = A.TH.faint; ctx.lineWidth = 1; ctx.globalAlpha = 0.9;
-    if (X.open) ctx.setLineDash([4, 3]);
-    ctx.beginPath();
-    for (const o of outline) {
-      let pen = false, last = null;
-      for (const q of o.l) {
-        const w = Fbase ? Fbase(C(q[0], q[1])) : C(q[0], q[1]);
-        if (!CX.isFin(w)) { pen = false; continue; }
-        const p = pane.w2s(w);
-        if (pen && last && mDist(p, last) > 60) pen = false;
-        if (pen) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]);
-        pen = true; last = p;
-      }
-    }
-    ctx.stroke();
-    ctx.restore();
-  }
-  // X's neutral tint (ink at 7 %) under the image, as a pass of the preimage shader with the identity map (z-plane X)
-  function drawXTint(pane, X) {
-    if (!GLR.drawPreimage || !X.areas.length) return;
-    const ink = GLR.hexRGB(A.TH.ink);
-    const targets = X.areas.map((s) => Object.assign({}, s, { color: ink, edge: ink, alpha: MF.srcFillA, width: 0 }));
-    cmFormAnchor([pane.view.cx, pane.view.cy]);
-    try { GLR.drawPreimage({ map: IDENT, view: pane.view, dpr: pane.dpr, targets, ink: A.TH.inkRGB, halo: GLR.hexRGB(A.TH.halo), haloA: 0 }); } catch (e) { console.error('X tint', e); }
-  }
-  // the figure's vector layers of the deformation panel (morph-figure.md 5), in figure px: X's outline and the paths
-  // (pathsSvg, line weights in pt)
-  function morphFigureLayers(sel, P, box, clipId) {
-    const f2 = (v) => (Math.round(v * 100) / 100).toString();
-    const dP = (l) => 'M' + l.map((p) => `${f2(p[0])} ${f2(p[1])}`).join('L');
-    let s = `<defs><clipPath id="${clipId}"><rect x="${f2(box.x)}" y="${f2(box.y)}" width="${f2(box.w)}" height="${f2(box.h)}"/></clipPath></defs>`;
-    // X's outline over the image
-    const ol = sel.pxLines.filter((l) => l.length > 1);
-    if (ol.length) s += `<g clip-path="url(#${clipId})"><path d="${ol.map(dP).join('')}" fill="none" stroke="${MF.outlineInk}" stroke-width="${MF.srcEdgeW}"${sel.X.open ? ` stroke-dasharray="${MF.dash}"` : ''}/></g>`;
-    s += pathsSvg(sel.kept.map((k) => pathItem(k, P, sel.Tend)), { u: 96 / 72, clip: { x: box.x, y: box.y, w: box.w, h: box.h }, id: `${clipId}p` });
-    return { svg: s, labelled: null };
-  }
-  // a kept path for pathsSvg under the projection P (figure px or pt): its runs, the ring at z only where the path
-  // starts there, the end dot only where it reaches t = Tend, its arrowheads and step bars with their directions, its
-  // time dots (pathMarkTimes)
-  function pathItem(k, P, Tend) {
-    const mk = k.mk || {}, runs = k.runs || [];
-    const pr = (w) => (w ? P(w) : null);
-    const dirOf = (m) => { const a = pr(m.a), b = pr(m.b), d = a && b ? mDist(a, b) : 0; return d > 1e-9 ? [(b[0] - a[0]) / d, (b[1] - a[1]) / d] : null; };
-    const lr = runs[runs.length - 1];
-    return {
-      runs: runs.map((r) => r.map((q) => P(q.w))),
-      z: runs.length && runs[0][0].T === 0 ? pr(mk.z) : null,
-      e: lr && lr[lr.length - 1].T >= Tend - 1e-9 ? pr(mk.e) : null,
-      arrows: (mk.arrows || []).map((m) => ({ p: pr(m.w), d: dirOf(m) })),
-      nodes: (mk.nodes || []).map((m) => ({ p: pr(m.w), d: dirOf(m) })),
-      dots: (mk.dots || []).map((m) => pr(m.w)),
-    };
-  }
-  // the geometry of a kept path in the plane: 'segment', 'arc' or 'other' (the caption's path clause, measured)
-  function morphPathShape(z, Tend) {
-    const pts = [];
-    for (let i = 0; i <= 40; i++) pts.push(morphAt(Tend * i / 40)(z));
-    if (!pts.every((p) => CX.isFin(p))) return 'other';
-    const a = pts[0], b = pts[40], L = CX.abs(CX.sub(b, a));
-    if (!(L > 0)) return 'other';
-    const u = CX.scale(CX.sub(b, a), 1 / L);
-    const off = (p) => { const d = CX.sub(p, a); return Math.abs(d.re * u.im - d.im * u.re); };
-    if (pts.every((p) => off(p) < 1e-7 * Math.max(1, L))) return 'segment';
-    const m = pts[20];
-    const ax = a.re, ay = a.im, bx = m.re, by = m.im, cx = b.re, cy = b.im;
-    const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
-    if (Math.abs(d) < 1e-14) return 'other';
-    const ux = ((ax * ax + ay * ay) * (by - cy) + (bx * bx + by * by) * (cy - ay) + (cx * cx + cy * cy) * (ay - by)) / d;
-    const uy = ((ax * ax + ay * ay) * (cx - bx) + (bx * bx + by * by) * (ax - cx) + (cx * cx + cy * cy) * (bx - ax)) / d;
-    const R = Math.hypot(ax - ux, ay - uy);
-    return pts.every((p) => Math.abs(Math.hypot(p.re - ux, p.im - uy) - R) < 1e-7 * Math.max(1, R)) ? 'arc' : 'other';
-  }
   // inline TeX ($...$) in a phrase -> caption segments
   const texSegs = (str) => String(str).split('$').map((x, i) => (i % 2 ? { m: x } : { t: x })).filter((x) => (x.m != null ? x.m.length : x.t.length));
   // inline maths in a deformation caption (morph-figure.md 5: no inline \frac): \tfrac for a quotient of numbers (and
@@ -774,119 +689,6 @@ const MorphPaths = (() => {
     }
     return out;
   }
-  // the homotopy phrase of the open deformation (morph-figure.md 5, table). Tend < m ('Up to t'): the phrase states the
-  // whole homotopy, and the caption says once, at sentence level, which part is shown (stop)
-  // (SPEC 8) the bracket in TeX: pre 'f_1', post 'f_3' (three or more: f_6\circ\cdots\circ f_4), H_0 = qp and
-  // H_0(z) = qpz; null without a bracket or with no step outside it
-  function rangeTex() {
-    const p = A.S.focus === 0 ? rangeParts() : null;
-    if (!p || (!p.pre.length && !p.post.length)) return null;
-    // (a d/dz in the pre is an operator on the chain so far, not a map composed with it: the pre then starts from the
-    // stage of its last d/dz, w_d, a function of z that the chain sentence defines, and goes on with the maps after it:
-    // P = f_{a−1} ∘ … ∘ f_{d+1} ∘ w_d)
-    let d = 0;
-    for (const k of p.pre) if (isDeriv(k)) d = k;
-    const tok = (ks, w) => [...(w ? [`w_{${w}}`] : []), ...ks.map((k) => `f_{${k}}`)];
-    const comp = (ts) => { const q = ts.slice().reverse(); return q.length <= 2 ? q.join('\\circ ') : `${q[0]}\\circ\\cdots\\circ ${q[q.length - 1]}`; };
-    const app = (ts, x) => (!ts.length ? x : ts.length === 1 ? `${ts[0]}(${x})` : ts.length === 2 ? `${ts[1]}(${ts[0]}(${x}))` : `(${comp(ts)})(${x})`);
-    const preT = tok(p.pre.filter((k) => k > d), d), postT = tok(p.post);
-    const pre = preT.length ? comp(preT) : null, post = postT.length ? comp(postT) : null;
-    const qp = [post, pre].filter(Boolean).join('\\circ ');
-    // (the captions that write w_d also define it, as a function of z)
-    const wdef = d ? `w_{${d}}=${stageTexOf(d)}` : null;
-    return { range: { a: p.a, b: p.b }, pre, post, qp, qpz: app(postT, app(preT, 'z')), H: `H_t=${[post, 'G_t', pre].filter(Boolean).join('\\circ ')}`, deriv: d, wdef };
-  }
-  // the stage w_k as TeX in z: the active steps up to k composed (a d/dz step writes the derivative of what it is given)
-  function stageTexOf(k) {
-    let arg = { s: 'z', p: 4 };
-    for (const j of activeSteps()) { if (j > k) break; arg = A.built[j - 1].tex(arg); }
-    return arg.s;
-  }
-  // " Here w_d = ...", after a caption sentence that writes the bracket's start with a d/dz in its pre
-  const wDefSegs = (rt) => (rt && rt.wdef ? capT(' Here %{w}.', { w: { m: rt.wdef } }) : []);
-  // the Landscape draws H_t on F's sheets: a deformed root, power or log runs on every
-  // sheet, so its homotopy is not said to be on the principal branch (homTex's o.sheets: "on every sheet")
-  const homSheetWords = () => { try { const sh = sheetsShown(); return !!(sh && sh.hom); } catch (e) { return false; } };
-  function morphHomSegs(Tend) {
-    const rt = rangeTex();
-    if (rt) return morphHomSegsRange(Tend, rt);
-    const { steps } = morphRange();
-    const m = steps.length, all = allAtOnce();
-    const upTo = Tend < (all ? 1 : m) - 1e-9;
-    const stop = upTo ? capT(', shown for %{r}', { r: { m: `0\\le t\\le ${I18N.texNum(CX.fmtNum(Tend, 2))}` } }) : [];
-    const range = (t1) => [{ t: ', ' }, { m: `0\\le t\\le ${t1}` }];
-    // (several steps: f_k, p_k, ... name step k's map and centre; all at once, every H^{(k)}_t acts on u, since its input
-    // there is H^{(k-1)}_t(z), not w_{k-1})
-    const sh = homSheetWords();
-    const phrase = (k, names) => {
-      const b = A.built[k - 1], v = all && m > 1 ? 'u' : k === 1 ? 'z' : `w_{${k - 1}}`;
-      const o = names || sh ? Object.assign(names ? { f: `f_{${k}}`, p: `p_{${k}}`, c: `c_{${k}}`, a: `a_{${k}}` } : {}, sh ? { sheets: true } : {}) : undefined;
-      const r = b && b.homTex ? b.homTex(v, o) : null;
-      if (r) return r;
-      return { tex: $t('the straight-line homotopy $H_t(%{v})=(1-t)%{v}+t\\,%{F}(%{v})$', { v, F: m === 1 && A.S.focus === 0 ? 'F' : `f_{${k}}` }), segment: true };
-    };
-    if (m === 1) {
-      const r = phrase(steps[0]);
-      // (a phrase that states its own range of t does not get a second one)
-      const own = /\\le\s*1|\\le t|t\\le|t</.test(r.tex);
-      return { segs: [...texSegs(r.tex), ...(own ? [] : range(1))], stop, mobius: !!r.mobius, segment: !!r.segment };
-    }
-    // several steps all at once: H_t = H^{(n)}_t o ... o H^{(1)}_t, 0 <= t <= 1, each step's own homotopy at the same t
-    if (all) {
-      const own = (k, tex) => texSegs(tex).map((g) => (g.m == null ? g : { m: g.m.replace(/H_\{?([t0-9])\}?/g, (_, x) => `{H^{(${k})}_{${x}}}`) }));
-      const comp = steps.map((k) => `H^{(${k})}_t`).reverse().join('\\circ ');
-      const segs = capT('the homotopy {H}, {range}, that deforms every step at once: ', { H: { m: `H_t=${comp}` }, range: { m: '0\\le t\\le 1' } });
-      steps.forEach((k, i) => {
-        if (i) segs.push({ t: '; ' });
-        segs.push(...capT('for {f}, {phrase}', { f: { m: `f_{${k}}` }, phrase: own(k, phrase(k, true).tex) }));
-      });
-      return { segs, stop, mobius: false };
-    }
-    // several steps: H_t runs the steps in turn, 0 <= t <= m; step k's own homotopy is H^{(k)}_s in its own time s,
-    // H_t = H^{(k)}_{t-k+1} on k-1 <= t <= k
-    const local = (k, tex) => texSegs(tex).map((g) => (g.m == null ? g : {
-      m: g.m.replace(/(?<![\\A-Za-z])t/g, 's').replace(/H_\{?([s0-9])\}?/g, (_, x) => `{H^{(${k})}_{${x}}}`),
-    }));
-    const segs = capT('the homotopy {H}, {range}, that runs the steps in turn ({def} on {interval}): ', { H: { m: `H_t` }, range: { m: `0\\le t\\le ${m}` }, def: { m: 'H_t=H^{(k)}_{t-k+1}' }, interval: { m: 'k-1\\le t\\le k' } });
-    steps.forEach((k, i) => {
-      if (i) segs.push({ t: '; ' });
-      segs.push(...capT('for {f}, {phrase}', { f: { m: `f_{${k}}` }, phrase: local(k, phrase(k, true).tex) }));
-    });
-    return { segs, stop, mobius: false };
-  }
-  // (SPEC 8) the homotopy with a bracket: "the homotopy H_t = f_3 o G_t o f_1, 0 <= t <= m, where G_t is <inner>";
-  // inner is the bracketed part (a step's phrase with H renamed G; in turn or at once, with the "for f_k" list)
-  function morphHomSegsRange(Tend, rt) {
-    const { steps } = morphRange();
-    const m = steps.length, all = allAtOnce(), a = rt.range.a;
-    const upTo = Tend < (all ? 1 : m) - 1e-9;
-    const stop = upTo ? capT(', shown for %{r}', { r: { m: `0\\le t\\le ${I18N.texNum(CX.fmtNum(Tend, 2))}` } }) : [];
-    const toG = (g) => (g.m == null ? g : { m: g.m.replace(/H_(\{[^{}]*\}|[t0-9])/g, 'G_$1').replace(/H\^/g, 'G^') });
-    const sh = homSheetWords();
-    const phrase = (k, names) => {
-      const b = A.built[k - 1], v = all && m > 1 ? 'u' : k === 1 ? 'z' : `w_{${k - 1}}`;
-      const o = names || sh ? Object.assign(names ? { f: `f_{${k}}`, p: `p_{${k}}`, c: `c_{${k}}`, a: `a_{${k}}` } : {}, sh ? { sheets: true } : {}) : undefined;
-      const r = b && b.homTex ? b.homTex(v, o) : null;
-      if (r) return r;
-      return { tex: $t('the straight-line homotopy $H_t(%{v})=(1-t)%{v}+t\\,%{F}(%{v})$', { v, F: `f_{${k}}` }), segment: true };
-    };
-    let inner, mob = false, seg = false;
-    const list = [];
-    if (m === 1) { const r = phrase(steps[0]); inner = texSegs(r.tex).map(toG); mob = !!r.mobius; seg = !!r.segment; }
-    else if (all) {
-      const own = (k, tex) => texSegs(tex).map((g) => (g.m == null ? g : { m: g.m.replace(/H_\{?([t0-9])\}?/g, (_, x) => `{H^{(${k})}_{${x}}}`) }));
-      const G = steps.length === 2 ? `H^{(${steps[1]})}_t\\circ H^{(${steps[0]})}_t` : `H^{(${steps[m - 1]})}_t\\circ\\cdots\\circ H^{(${steps[0]})}_t`;
-      inner = capT('the homotopy {G} that deforms these steps at once: ', { G: { m: G } });
-      steps.forEach((k, i) => { if (i) list.push({ t: '; ' }); list.push(...capT('for {f}, {phrase}', { f: { m: `f_{${k}}` }, phrase: own(k, phrase(k, true).tex) })); });
-    } else {
-      const local = (k, tex) => texSegs(tex).map((g) => (g.m == null ? g : { m: g.m.replace(/(?<![\\A-Za-z])t/g, 's').replace(/H_\{?([s0-9])\}?/g, (_, x) => `{H^{(${k})}_{${x}}}`) }));
-      inner = capT('the homotopy that runs the steps in turn ({def} on {interval}): ', { def: { m: `G_t=H^{(k)}_{t-k+${a}}` }, interval: { m: `k-${a}\\le t\\le ${a === 1 ? 'k' : `k-${a - 1}`}` } });
-      steps.forEach((k, i) => { if (i) list.push({ t: '; ' }); list.push(...capT('for {f}, {phrase}', { f: { m: `f_{${k}}` }, phrase: local(k, phrase(k, true).tex) })); });
-    }
-    const innerAll = [...inner, ...list];
-    const segs = capT('the homotopy %{H}, %{range}, where %{G} is %{inner}', { H: { m: rt.H }, range: { m: `0\\le t\\le ${all ? 1 : m}` }, G: { m: 'G_t' }, inner: innerAll });
-    return { segs, stop, mobius: mob, segment: seg, inner: innerAll, innerShort: inner, rt };
-  }
   // the times of a path's marks, m/4, m/2 and 3m/4, as TeX: a reduced fraction when m is whole (1/4, 3/2), else a number
   const pathTimesTex = (Tend) => [1, 2, 3].map((j) => {
     if (Math.abs(Tend - Math.round(Tend)) > 1e-9) return I18N.texNum(CX.fmtNum(Tend * j / 4, 3));
@@ -894,15 +696,6 @@ const MorphPaths = (() => {
     while (n % 2 === 0 && d > 1) { n /= 2; d /= 2; }
     return d === 1 ? String(n) : `${n}/${d}`;
   });
-  // a time as TeX: a reduced fraction when it is a whole number of quarters (1/4, 3/2), else a number
-  const timeTex = (x) => {
-    let n = Math.round(4 * x), d = 4;
-    if (Math.abs(4 * x - n) > 1e-9) return I18N.texNum(CX.fmtNum(x, 3));
-    while (n % 2 === 0 && d > 1) { n /= 2; d /= 2; }
-    return d === 1 ? String(n) : `${n}/${d}`;
-  };
-  // the times of the marks (pathMarkTimes) as TeX lists for the captions: { seq, arrows: '1/2,\\ 3/2', nodes: '1' }
-  const pathMarksTex = (Tend) => { const mt = pathMarkTimes(Tend), list = (l) => l.map(timeTex).join(',\\ '); return { seq: mt.seq, arrows: list(mt.arrows), nodes: list(mt.nodes), dots: mt.dots.map(timeTex) }; };
   // the kept paths' starts counted by kind, as a phrase: "2 boundary points and 1 marked point"
   function keptParts(sel) {
     const nb = sel.kept.filter((k) => k.sp.kind === 'corner' || k.sp.kind === 'edge').length;
@@ -921,205 +714,13 @@ const MorphPaths = (() => {
     const q = pathTimesTex(Tend).map((x) => ({ m: `t=${x}` }));
     return capT(' Curves are the paths %{p} of %{parts}, from %{z} (circle) to %{end} (dot), with small dots at %{q1} and %{q3} and an arrowhead at %{q2}.', { p: { m: 't\\mapsto H_t(z)' }, parts: keptParts(sel), z: { m: z }, end: { m: end }, q1: q[0], q2: q[1], q3: q[2] });
   }
-  // the deformation caption (morph-figure.md 5): generated from the shapes, the chain, the kept set and the measured
-  // geometry of the paths; true of what is drawn. opt.both: the (b) part of the Both figure, after "The deformation
-  // H_t, 0 <= t <= T:", which names the set of (a) instead of repeating it
-  function morphCaption(sel, Tend, opt = {}) {
-    const vis = A.S.shapes.filter((s) => s.visible !== false);
-    let pi = 0;
-    const lineShapes = vis.filter((s) => kindType(s) !== 'point');
-    const shapeList = joinList(lineShapes.map((s) => shapePhrase(s, 0)));
-    const pts = vis.filter((s) => kindType(s) === 'point').map((s) => shapePhrase(s, pi++));
-    const lv = A.S.focus > 1 ? `w_{${A.S.focus - 1}}` : 'z', Fname = A.S.focus === 0 ? 'F' : `f_{${A.S.focus}}`;
-    const Ftex = A.S.focus === 0 ? compositeTexShort() : (A.built[A.S.focus - 1] && !A.built[A.S.focus - 1].error ? A.built[A.S.focus - 1].tex({ s: lv, p: 4 }).s : null);
-    const mapM = Ftex ? `${Fname}(${lv})=${Ftex}` : Fname;
-    // the image's fill: the phase of z carried by the map, the one region fill
-    const patWord = capT('coloured by the phase of %{z}', { z: { m: 'z' } });
-    const out = [];
-    const hom = morphHomSegs(Tend);
-    const nSets = lineShapes.length || pts.length;
-    const setSegs = shapeList.length ? shapeList : pts.length ? joinList(pts) : capT('the plane', {});
-    // the same set in the genitive ("the image of ..."): Russian needs the case
-    let pg = 0;
-    const lineGen = joinList(lineShapes.map((s) => shapePhrase(s, 0, 'gen'))), ptsGen = joinList(vis.filter((s) => kindType(s) === 'point').map((s) => shapePhrase(s, pg++, 'gen')));
-    const setGen = lineGen.length ? lineGen : ptsGen.length ? ptsGen : capT('the plane', {}, 'gen');
-    // how X is drawn: its outline over the image (its 7 % tint lies under the image and can be covered by it); points
-    // are the start dots
-    const dashed = vis.some((s) => kindType(s) === 'area' && Region.isOpen(s));
-    const mark = opt.both ? (lineShapes.length ? (dashed ? (nSets > 1 ? $t(', with dashed outlines,') : $t(', with a dashed outline,')) : $t(', outlined,')) : pts.length ? $t(' (dots)') : '')
-      : (lineShapes.length ? (dashed ? $t(' (dashed outline)') : $t(' (outlined)')) : pts.length ? $t(' (dots)') : '') + (nSets > 1 ? $tx('serial', ',') : '');
-    const head = opt.both ? [{ t: nSets > 1 ? $t('the sets of (a)') : $t('the set of (a)') }] : A.S.focus > 1 ? (A.S.focus - 1 === 1 ? capT('The image of %{set} after the first step', { set: setGen }) : capT('The image of %{set} after %{n} steps', { set: setGen, n: String(A.S.focus - 1) })) : cap1(setSegs);
-    const its = nSets > 1 ? $t('their image') : $t('its image');
-    const endM = { m: Tend < morphLen() - 1e-9 ? `H_{${I18N.texNum(CX.fmtNum(Tend, 2))}}` : mapM };
-    // (SPEC 8: the 700-character rule: a long bracket caption drops the "for f_k, ..." list first)
-    if (hom.rt && hom.inner && hom.innerShort && hom.inner.length > hom.innerShort.length && captionLatex(hom.segs).length > 360) {
-      const inner = hom.innerShort.map((g) => (g.t != null ? { t: g.t.replace(/:\s*$/, '') } : g));
-      hom.segs = capT('the homotopy %{H}, %{range}, where %{G} is %{inner}', { H: { m: hom.rt.H }, range: { m: `0\\le t\\le ${allAtOnce() ? 1 : morphRange().steps.length}` }, G: { m: 'G_t' }, inner });
-    }
-    if (hom.rt && !opt.both) {
-      // (SPEC 8: with a bracket's pre or post, the start is H_0 = Q o P, not X itself)
-      const mark0 = lineShapes.length ? (dashed ? $t(' (dashed outline)') : $t(' (outlined)')) : pts.length ? $t(' (dots)') : '';
-      out.push(...capT('The images of %{set} under %{start}%{mark} and under %{end} (%{pat}), joined by %{hom}.', { set: setGen, start: { m: hom.rt.qp }, mark: mark0, end: endM, pat: patWord, hom: [...hom.segs, ...hom.stop] }));
-    } else out.push(...capT('%{head}%{mark} and %{its} under %{end} (%{pat}), joined by %{hom}.', { head, mark, its, end: endM, pat: patWord, hom: [...hom.segs, ...hom.stop] }));
-    out.push(...wDefSegs(hom.rt));
-    if (sel.kept.length) {
-      let clause = '';
-      if (hom.mobius || hom.segment) {
-        const kinds = new Set(sel.kept.map((k) => morphPathShape(k.sp.z, Tend)));
-        if (!kinds.has('other')) clause = kinds.size === 2 ? $t('; each is an arc of a circle or a segment') : kinds.has('arc') ? $t('; each is an arc of a circle') : $t('; each is a segment');
-      }
-      const q = pathTimesTex(Tend).map((x) => ({ m: `t=${x}` })), mx = pathMarksTex(Tend);
-      const args = { p: { m: 't\\mapsto H_t(z)' }, parts: keptParts(sel), z: { m: hom.rt ? 'H_0(z)=' + hom.rt.qpz : 'z' }, end: { m: Tend < morphLen() - 1e-9 ? `H_{${I18N.texNum(CX.fmtNum(Tend, 2))}}(z)` : 'F(z)' }, q1: q[0], q2: q[1], q3: q[2], qa: { m: `t=${mx.arrows}` }, qn: { m: `t=${mx.nodes}` }, clause };
-      // (steps one after another: an arrowhead in the middle of each step, a bar where the steps meet)
-      if (!mx.seq) out.push(...capT(' Curves are the paths %{p} of %{parts}, from %{z} (circle) to %{end} (dot), with small dots at %{q1} and %{q3} and an arrowhead at %{q2}%{clause}.', args));
-      else if (mx.nodes) out.push(...capT(' Curves are the paths %{p} of %{parts}, from %{z} (circle) to %{end} (dot), with an arrowhead at %{qa} (the middle of each step) and a bar at %{qn}, where one step ends and the next begins%{clause}.', args));
-      else out.push(...capT(' Curves are the paths %{p} of %{parts}, from %{z} (circle) to %{end} (dot), with an arrowhead at %{qa}%{clause}.', args));
-    }
-    out.push(...patternSegs());
-    if (vis.some((s) => kindType(s) === 'area' && Region.isOpen(s))) out.push({ t: $t(' Dashed boundaries do not belong to the sets.') });
-    return out.map((g) => (g.m != null ? { m: inlineFrac(g.m) } : g));
-  }
-  // CPU homotopy at any time T (for trails)
-  function morphAt(T) {
-    const saved = morph.T;
-    morph.T = T;
-    const ms = morphState(false);
-    morph.T = saved;
-    return ms.F;
-  }
-  // Image with the deformation transport open (morph-figure.md 3): X's neutral tint, the shapes under H_t, X's outline
-  // again over them, the paths t -> H_t(z) (rails, travelled parts, heads); ghost outlines of the start (only for an
-  // unbounded X, which the tint would grey over half the pane) and of the end (dotted, while t < end)
-  function renderMorph(pane) {
-    pane.setView(V.right);
-    paper(pane);
-    const ms = morphState(false);
-    const X = morphX();
-    const m = morphLen();
-    const base = A.S.focus > 0 ? A.S.focus - 1 : 0, end = A.S.focus > 0 ? A.S.focus : nSteps();
-    // (with a bracket the start is H_0 = Q o P, drawn through ms.H0Map; with none, today's stage map, byte for byte)
-    const rg = homRangeOk(), start = A.S.focus > 1 || !!rg;
-    const startMap = rg ? ms.H0Map : stageMap(base), startF = rg ? ms.H0F : stageF(base);
-    if (GLR.ok) {
-      // the tint is X itself (z-plane): at a focused step the start is the image of X at stage base, outlined instead
-      const tint = !start;
-      const ghosts = () => {
-        if (tint && !A.artMode) drawXTint(pane, X);
-        if (A.figMode || A.artMode) return;
-        for (const s of A.S.shapes) {
-          if (s.visible === false || kindType(s) === 'point') continue;
-          const r = shapeGPU(s);
-          if (!r.lineRes) continue;
-          const list = [];
-          if (!tint || !X.bounded) list.push([startMap, startF, [4, 3]]);
-          if (morph.T < m) list.push([stageMap(end), stageF(end), [1, 2]]);
-          for (const [mm, Fm, dash] of list) {
-            const mk = mapKeyOf(mm);
-            GLR.drawLines(r.lineRes, { map: mm, view: pane.view, dpr: pane.dpr, M: 8, width: 1 * pane.dpr, color: GLR.hexRGB(A.TH.faint), alpha: 0.8, cacheKey: `${r.lineKey}|${mk}`, dash, arc: arcOf(r, Fm, mk) });
-          }
-        }
-      };
-      // (the colour key of X's portrait, when its Key switch is on, under the ghosts)
-      const key = wKeyOn() && !A.figMode ? keyUnder(pane) : null;
-      drawScene(pane, ms.map, morph.playing ? null : 'R', { noUnit: A.figMode, cache: !morph.playing, under: key ? () => { key(); ghosts(); } : ghosts, noGrid: !!key, arcF: ms.F, arcKey: `${ms.key}|${A.chainSig[nSteps()]}` });
-    } else noGL(pane);
-    // the morph figure draws the outline, the paths and their labels as vectors (buildFigure); a one-panel figure of
-    // the merged plane (a d/dz step in the chain) draws them as on screen, with no screen-cached paths
-    if ((A.figMode && A.figVec) || A.artMode) return;
-    drawMorphOutline(pane, X, start ? startF : null);
-    const paths = !A.figMode && A.S.morphPaths !== false && !morphHasDeriv();
-    if (paths) {
-      try { drawMorphPathsX(pane, morphSelScreen(pane), ms.F); } catch (e) { console.error('deformation paths', e); }
-    } else {
-      // (Paths off: the point trails from t = 0 to the current t)
-      const ctx = pane.ctx;
-      const steps = Math.max(2, Math.ceil(morph.T * 40));
-      const Fs = [];
-      for (let i = 0; i <= steps; i++) Fs.push(morphAt(morph.T * i / steps));
-      for (const s of A.S.shapes) {
-        if (s.visible === false || kindType(s) !== 'point') continue;
-        const z = C(s.p[0], s.p[1]);
-        ctx.strokeStyle = shapeInk(s).edge; ctx.globalAlpha = 0.55; ctx.lineWidth = 1.25;
-        ctx.beginPath();
-        let pen = false, last = null, prev = null;
-        for (const F of Fs) {
-          const w = F(z);
-          if (!CX.isFin(w)) { pen = false; continue; }
-          const p = pane.w2s(w);
-          if (pen) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]);
-          pen = true; prev = last; last = p;
-        }
-        ctx.stroke();
-        if (prev && last && Math.hypot(last[0] - prev[0], last[1] - prev[1]) > 0.1) {
-          const a = Math.atan2(last[1] - prev[1], last[0] - prev[0]);
-          ctx.beginPath(); ctx.moveTo(last[0], last[1]); ctx.lineTo(last[0] - 4 * Math.cos(a - 0.5), last[1] - 4 * Math.sin(a - 0.5)); ctx.moveTo(last[0], last[1]); ctx.lineTo(last[0] - 4 * Math.cos(a + 0.5), last[1] - 4 * Math.sin(a + 0.5)); ctx.stroke();
-        }
-        ctx.globalAlpha = 1;
-      }
-    }
-    drawPoints(pane, ms.F, { primes: morphPrimes() });
-    drawRulers(pane, 'R');
-  }
-  // the colour key of X's phase portrait painted under the Y plane (the Key switch in X's legend chip): the
-  // portrait of the identity in the current style, so a colour in X reads off as a value in Y
-  // (one predicate for the switch and the paint: on the landscape and under Cauchy the switch hides, and the key with it)
-  // (merged views: the switch sits in the Phase view's legend; the key shows under Y's plane in X → Y)
-  const wKeyAvail = () => A.S.dc !== 'cauchy';
-  const wKeyOn = () => !!A.S.wKey && wKeyAvail() && A.S.view.main === 'xy' && rImage();
-  function keyUnder(pane) {
-    return () => GLR.drawColorPlot({ map: IDENT, view: pane.view, dpr: pane.dpr, style: A.S.dc, sectors: A.S.sectors || 12, grid: dcGridStep(pane), plane: A.TH.planeRGB, ink: A.TH.inkRGB, dark: A.TH.dark, cauchy: null });
-  }
-  function renderRight() {
-    const pane = A.paneR;
-    layoutFoot(); // re-flows the options strip only when the plot width changed
-    if (rGlobe()) renderSphere(pane);
-    else if (morphOn()) renderMorph(pane);
-    else {
-      pane.setView(V.right);
-      paper(pane);
-      const k = rightStage();
-      const F = trans.k ? transState().F : stageF(k);
-      const key = wKeyOn() && GLR.ok ? { noGrid: true, under: keyUnder(pane) } : null;
-      if (GLR.ok) drawScene(pane, trans.k ? transState().map : stageMap(k), trans.k ? null : 'R', Object.assign({ cache: !trans.k }, key)); else noGL(pane);
-      // a transition draws its homotopy forward; the stage it ends on is drawn inverse: its program compiles meanwhile
-      // (after the chain's forward programs), so the last frame is exact instead of a forward stand-in
-      if (trans.k && GLR.ok) requestInverseFor(stageMap(k));
-      // (the shapes of a later plane: their preimages in this one)
-      if (!trans.k && GLR.ok) stagePullbacks(pane, k);
-      // the w-plane targets: fills (a pass of the preimage shader with the identity map), outlines, points
-      if (hasTargets()) {
-        const areas = preimageTargets(true);
-        if (!drawPullback(pane, IDENT, areas)) fillTargets2D(pane, areas);
-        strokeTargets(pane);
-      }
-      // (the image of X's view rectangle: only X Plane has one; the globe shows all of X, the landscape a trimmed box)
-      if (A.S.fov !== false && !trans.k && !trans.glide && lFlat()) drawFov(pane, focusF());
-      if (!trans.k) drawCutBanks(pane, k);
-      drawChevrons(pane, F, trans.k ? undefined : k);
-      if (A.S.focus > 0) drawCuts(pane, k, false, true);
-      drawPoints(pane, F, { primes: k, k: trans.k ? undefined : k });
-      if (!trans.k) { updatePre('R', pane, k); drawPre(pane, 'R', k); }
-      if (hasTargets()) drawPoints(pane, (z) => z, { list: A.S.targets, target: true });
-      drawRulers(pane, 'R');
-    }
-    const er = $('emptyRight');
-    if (er) {
-      const show = !A.S.steps.length && rImage();
-      if (show && !er.firstChild) er.append(h('span', null, $t('Add a function to map the region')), h('button', { class: 'btn primary small', 'data-tip': $t('Add a function to map the region'), onclick: (e) => openPalette(e.currentTarget, A.S.steps.length, { fnOnly: true }) }, $t('Add function')));
-      // (in Y's head the title is fitted with the button in place, so its role is whole, short or gone)
-      if (er.hidden === show) { er.hidden = !show; if (er.parentNode && /** @type {HTMLElement} */ (er.parentNode).classList.contains('pane-head')) fitTitle('R'); }
-    }
-    updateCalcChip();
-  }
-
   function init(api) {
     A = api;
-    ({ C, IDENT, MF, PATHS, SegGrid, V, activeSteps, allAtOnce, arcOf, cap1, capT, captionLatex, cmFormAnchor, compositeTexShort, dcGridStep, drawChevrons, drawCutBanks, drawCuts, drawFov, drawPoints, drawPullback, drawRulers, drawScene, fillTargets2D, fitTitle, focusF, hasTargets, homRangeOk, isDeriv, joinList, kindType, classicSource, lFlat, layoutFoot, lenPx, mDist, mapKeyOf, mfCache, morph, morphHasDeriv, morphLen, morphOn, morphOutline, morphPrimes, morphRange, morphSelScreen, morphState, morphX, nSteps, noGL, openPalette, paper, patternSegs, preimageTargets, stagePullbacks, updatePre, drawPre, rGlobe, rImage, rangeParts, renderSphere, requestInverseFor, requestRender, resamplePx, rightStage, segD, shapeGPU, shapeInk, shapePhrase, sheetsShown, stageF, stageMap, strokeTargets, trans, transState, tweens, updateCalcChip } = api);
+    ({ C, PATHS, SegGrid, allAtOnce, capT, kindType, lenPx, mDist, mfCache, morph, morphOutline, morphRange, morphX, requestRender, resamplePx, segD } = api);
   }
-  return { init, pathMarkTimes, pathsGen, retraceShare, pathRetrace, drawMorphPathsX, pathsSvg, morphFigureLayers, texSegs, inlineFrac, rangeTex, wDefSegs, morphHomSegs, pathTimesTex, pathMarksTex, pathsSentence, morphCaption, morphAt, wKeyAvail, wKeyOn, renderRight };
+  return { init, pathMarkTimes, pathsGen, startOf, retraceShare, pathRetrace, drawMorphPathsX, pathsSvg, texSegs, inlineFrac, pathsSentence };
 })();
-import { $, DEG, TAU, h } from './util.js';
+import { DEG, TAU } from './util.js';
 import { CX } from './cx.js';
 import { Region } from './region.js';
-import { GLR } from './gl.js';
 export { MorphPaths };
