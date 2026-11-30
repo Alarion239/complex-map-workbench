@@ -1179,7 +1179,8 @@
   // the fade over u); wallE: the walls' cell's half-width in a frame with copies (svLandWallE; null: LAND_WALL_E_COPIES); restPaint: 0 leaves out the arrival plane's picture under a glide's carried colour (SV.restPaint);
   // plotsKeep: 0 draws a glide frame's plots under its carried colour every frame, never from the kept layer
   // (SV.plotsKeep); plots (read): the frames that drew them and that drew them back, and whether a layer is kept
-  // half: true or false draws a moving glide frame's colour layer at half or full resolution in place of the governor's choice,
+  // half: true or false draws a moving glide frame's colour layer at half or full resolution in place of the governor's choice (at
+  // any device pixel ratio: the governor's own halves only from SV_HALF_MIN_DPR),
   // null gives it back (svHalfColour); halfMs: ms read as each moving frame's cost against the governor's budget, in place of the
   // frame's interval and a chain's measured cost (null: the app's readings); half (read): { force, pin, frames: { half, full }, kept,
   // size: the last half frame's device px, guard: GLR.CostGuard's state }
