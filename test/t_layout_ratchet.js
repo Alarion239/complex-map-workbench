@@ -47,6 +47,7 @@ const other = run('check', res('en', ['overlap a × b'], { renderer: 'local lava
 ok('a renderer with no entry fails the check, and says which renderers have one and how it differs from them', other.status === 1 && /no entry for this renderer \(local lavapipe\).*lavapipe.*differs from them by: GONE covered c × d; GONE clipped e/.test(other.stdout), other.stdout);
 const same3 = ['overlap a × b', 'covered c × d', 'clipped e'];
 ok('update without --init refuses a renderer with no entry', run('update', res('en', same3, { renderer: 'local lavapipe' })).status === 1 && !entry('en', 'local lavapipe'));
+ok('--rules without --init does not write a new renderer\'s first entry', run('update', '--rules', res('en', [...same3, 'clipped n'], { renderer: 'local lavapipe' })).status === 1 && !entry('en', 'local lavapipe'));
 ok('--init refuses a new renderer over another matrix than the other entries\'', run('update', '--init', res('en', same3, { renderer: 'local lavapipe', matrix: 'M2' })).status === 1 && !entry('en', 'local lavapipe'));
 const loc = res('en', ['overlap a × b', 'covered c × d', 'clipped f'], { renderer: 'local lavapipe' });
 const u1 = run('update', '--init', loc);
@@ -64,6 +65,7 @@ ok('a run on the first renderer is still gated against its own entry', run('chec
 ok('a third renderer with no entry still fails', run('check', res('en', same3, { renderer: 'Apple M2' })).status === 1);
 ok('lowering one renderer\'s entry leaves the other alone', run('update', res('en', ['overlap a × b', 'clipped f'], { renderer: 'local lavapipe' })).status === 0 && Object.keys(entry('en', 'local lavapipe').rows).sort().join() === 'clipped f,overlap a × b' && JSON.stringify(entry('en', 'lavapipe')) === ci);
 ok('--init over the same renderer and matrix still refuses new keys', run('update', '--init', res('en', ['overlap a × b', 'clipped g'], { renderer: 'local lavapipe' })).status === 1 && !('clipped g' in entry('en', 'local lavapipe').rows));
+ok('--rules without --init does not write an entry over another matrix', run('update', '--rules', res('en', ['clipped h'], { renderer: 'local lavapipe', matrix: 'M2' })).status === 1 && entry('en', 'local lavapipe').matrix === 'M1');
 ok('--init over another matrix replaces only that renderer\'s entry', run('update', '--init', res('en', ['clipped h'], { renderer: 'local lavapipe', matrix: 'M2' })).status === 0 && entry('en', 'local lavapipe').matrix === 'M2' && JSON.stringify(entry('en', 'lavapipe')) === ci && base().runs.en.length === 2);
 
 // a renderer that could not be read (none, empty, or the suite's 'unknown': no WebGL2) never has an entry and never passes

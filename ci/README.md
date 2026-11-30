@@ -390,7 +390,7 @@ its first point (`shots/`, kept in the job's artifact although the suite passes:
   The local entry was made this way at b3b0b5e0d: each run's keys, states and point counts were CI's, with no
   difference to name.
 - **The baseline only goes down**, as with the lint ratchet. When a PR fixes rows, the job's summary lists them, and
-  `node ci/layout_ratchet.js update <the saved job logs, or .ci/browser/layout_invariants_cmd.js_<run>.json>` lowers
+  `node ci/layout_ratchet.js update <the saved job logs, or .ci/browser/layout_invariants_cmd.js_<run>_.json>` lowers
   it. It reads the `LAYOUT-RESULT` line of a job's log, so no artifact download is needed.
 - **New rows:** a new violation is fixed, or, when it is meant, declared in the suite's `DECLARED` with its reason (ux
   reviews it). `update --init` takes in only a run with no entry for its renderer, or one over another matrix. A PR that

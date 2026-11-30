@@ -22,7 +22,7 @@
 // is named with --own '<difference>' and the reason given with --why '<reason>' (a font's metrics, a pixel's
 // rounding, shown on the row's screenshots); they are kept in the entry (own: { why, keys }). A renderer that could
 // not be read (none, or 'unknown': no WebGL2) never gets an entry (ci/README.md, Layout invariants).
-// RESULT: ci/browser.js's result of a run (.ci/browser/layout_invariants_cmd.js_<label>.json), the suite's own result
+// RESULT: ci/browser.js's result of a run (.ci/browser/layout_invariants_cmd.js_<label>_.json), the suite's own result
 // ({ report, label }), or a job's log (its LAYOUT-RESULT lines: ci/browser_suites.js logLine), as saved from GitHub.
 const fs = require('fs');
 const path = require('path');
@@ -68,7 +68,8 @@ for (const [label, run] of Object.entries(runs)) {
   if (c.kind === 'no-renderer') {
     grew = true;
     lines.push(`${label}: no entry for this renderer (${run.renderer}); the entries are for: ${c.renderers.join('; ')}${c.sameMatrix ? '' : '; over another matrix than theirs'}${c.diffs.length ? `; it differs from them by: ${c.diffs.join('; ')}` : '; its keys and states are theirs'}: update --init on a run on this renderer`);
-    if (!init) continue;
+    // (a renderer's first entry is written by --init alone, after the checks below; --rules never writes one)
+    if (!init) { refuse.push(`${label}: a renderer's first entry needs --init (and its checks: the other entries' matrix, each difference named)`); continue; }
     if (!c.sameMatrix) { refuse.push(`${label}: a renderer's first entry is made over the other entries' matrix (at a head the gate passed on), not over another`); continue; }
     const unnamed = c.diffs.filter((d) => !own.includes(d));
     if (unnamed.length) { refuse.push(`${label}: it differs from the other renderers' entries by ${unnamed.join('; ')}: when each is the renderer's own (a font's metrics, a pixel's rounding: see the row's screenshot), name it with --own '<difference>' and give --why '<reason>'; a layout change is fixed, not taken in`); continue; }
@@ -77,7 +78,7 @@ for (const [label, run] of Object.entries(runs)) {
     if (c.diffs.length) owned[label] = { why, keys: c.diffs.slice().sort() };
     continue;
   }
-  if (c.kind === 'matrix') { grew = true; lines.push(`${label}: made over another matrix than this renderer's entry (${run.renderer}): update --init`); continue; }
+  if (c.kind === 'matrix') { grew = true; if (!init) refuse.push(`${label}: an entry over another matrix needs --init`); lines.push(`${label}: made over another matrix than this renderer's entry (${run.renderer}): update --init`); continue; }
   const b = c.kind === 'same' ? c.entry.rows || {} : {};
   const added = c.kind === 'same' ? c.added : Object.keys(now), fixed = c.kind === 'same' ? c.fixed : [], lost = c.kind === 'same' ? c.lost : [];
   // (no entry for the run at all: it fails even with no rows, as the suite's gate does)
