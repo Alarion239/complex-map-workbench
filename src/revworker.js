@@ -24,7 +24,7 @@ self.onmessage = (e) => {
     const tab = Reversion.build({ f: st.f, df: st.df, fInto: st.fInto, poles: st.poles, S, V, K, tol: (z) => tol.px * Math.max(tol.t0, CX.abs(CX.sub(z, p)) / tol.D) });
     if (!GLSLRev.revFits(tab)) throw new Error('the table does not fit the GPU (GLSLRev.revFits)');
     const packed = tab.packed, gpu = GLSLRev.pack(tab);
-    self.postMessage({ id, packed, gpu, ms: performance.now() - t0, cells: tab.cellCount, failed: tab.stats.failed },
+    /** @type {any} */ (self).postMessage({ id, packed, gpu, ms: performance.now() - t0, cells: tab.cellCount, failed: tab.stats.failed },
       [packed.f64.buffer, packed.starts.buffer, packed.counts.buffer, packed.refs.buffer, gpu.cells.buffer, gpu.idx.buffer]);
   } catch (err) {
     self.postMessage({ id, error: String(err && err.message || err) });

@@ -27,7 +27,8 @@
   // (revOff: the test hook's switch, every glide by Newton's method as before)
   let revOff = false;
   const revViewIn = (r) => { const W = viewBox(S.srcView); return W.x0 >= r.Wg.x0 && W.x1 <= r.Wg.x1 && W.y0 >= r.Wg.y0 && W.y1 <= r.Wg.y1 && S.srcView.s <= r.scale * REV_ZOOM; };
-  // (the table a plan made now takes: the warming one inside the warm jobs, else the one in use, while it covers the view)
+  // (the table a plan takes at the moment it is made: the warming one inside the warm jobs, else the one in use, while it
+  // covers the view)
   const revFor = () => {
     if (revOff || !S.srcView || !(S.srcView.s > 0)) return null;
     if (revWarming && revWarm && revViewIn(revWarm)) return revWarm;
