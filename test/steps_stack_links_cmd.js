@@ -1,9 +1,9 @@
 // The Stack's two kinds of connector (19-stack-links.js, #1996): the Stack key's switch between straight strands,
 // (1 − s)z + s·F(z), and the glide's own curved paths. On the plan's maps with the disc on w₁ selected on z, at the
 // Stack's opening camera (Tilt):
-//  - the key ends with the switch, Straight checked on a state that has none; a press on Glide paths draws the curved
-//    connectors, and changes neither the floor (its picture, the lit patches) nor the levels' maps; the tubes' ends are
-//    the same in both kinds;
+//  - the key ends with the switch, Glide paths checked on a state that has none (STACK_LINK_DEFAULT); a press on Straight
+//    draws the straight connectors, and changes neither the floor (its picture, the lit patches) nor the levels' maps; the
+//    tubes' ends are the same in both kinds;
 //  - curved, a connector is the steps view's glide: at heights 1/4, 1/2 and 3/4 a point of a tube lies where the glide
 //    from z to w₁ puts it (M1: the points above the cut, which keep the glide's principal branch; M2 and M3: all);
 //  - M1 z², |w − 1| < 0.5, curved: the −1 tube rises whole (no slice has a step between two of its points ten times its
@@ -16,8 +16,8 @@
 //  - the pieces' meetings: M3, curved, the zoom's path makes the three tubes one from below half way up, much lower than
 //    the straight strands bring them together: labelled once, "the glide brings the pieces together from here, not a
 //    join"; M3 straight, and M1 and M2 in both kinds, no meeting is labelled;
-//  - the choice is saved with the steps view's place (S.sv.links) and a reload opens on it; the switch takes the arrow keys
-//    (→ and ←) and the mouse, and keeps the focus on the radio checked; it shows its name, Connectors; on a phone
+//  - the choice (Straight, not the default) is saved with the steps view's place (S.sv.links) and a reload opens on it;
+//    the switch takes the arrow keys (← and →) and the mouse, and keeps the focus on the radio checked; it shows its name, Connectors; on a phone
 //    (390 × 844) its radios are 44 px targets inside the switch's box, and M1's narrowing keeps its formula whole on a line;
 //  - curved, seen straight down, the frame is Look down's (the lines to the target bend only as the tubes stand up);
 //  - timing (reported, not gated): a Tilt turn on M3 draws the tubes in about the same time a frame in both kinds (the
@@ -112,14 +112,15 @@ for (const m of ['M1', 'M2', 'M3']) {
   if (!(await hooked())) break;
   const r = info[m] = {};
   const s0 = r.switch = await sw();
-  ok(`${m}: the key ends with the switch, Glide paths and Straight, Straight checked`, !!s0 && s0.vals.join() === 'curved,straight' && s0.on === 'straight' && s0.label === 'Connectors', s0);
-  const d0 = await drawn(), h0 = await floorHash(), o0 = await outside(d0);
-  await shot(`links-${m}-straight`);
-  ok(`${m}: straight on opening`, d0.links === 'straight' && d0.tubes.mode === 'straight', { links: d0.links, mode: d0.tubes.mode });
-  await press('curved');
+  ok(`${m}: the key ends with the switch, Glide paths and Straight, Glide paths checked`, !!s0 && s0.vals.join() === 'curved,straight' && s0.on === 'curved' && s0.label === 'Connectors', s0);
   const d1 = await drawn(), h1 = await floorHash(), o1 = await outside(d1);
   await shot(`links-${m}-curved`);
-  ok(`${m}: a press on Glide paths draws the curved connectors`, d1.links === 'curved' && d1.tubes.mode === 'curved' && (await sw()).on === 'curved', { links: d1.links, mode: d1.tubes.mode });
+  ok(`${m}: glide paths on opening`, d1.links === 'curved' && d1.tubes.mode === 'curved', { links: d1.links, mode: d1.tubes.mode });
+  await press('straight');
+  const d0 = await drawn(), h0 = await floorHash(), o0 = await outside(d0);
+  await shot(`links-${m}-straight`);
+  ok(`${m}: a press on Straight draws the straight connectors`, d0.links === 'straight' && d0.tubes.mode === 'straight' && (await sw()).on === 'straight', { links: d0.links, mode: d0.tubes.mode });
+  await press('curved');
   ok(`${m}: the floor's picture and its lit patches do not change`, h0 === h1, { h0, h1 });
   ok(`${m}: the floor's and the glass's maps do not change`, JSON.stringify(d0.floor) === JSON.stringify(d1.floor) && JSON.stringify(d0.glass) === JSON.stringify(d1.glass), { f0: d0.floor, f1: d1.floor });
   const ends = (d) => JSON.stringify(d.tubes.pieces.map((P) => P.loops.map((L) => [L.floor, L.glass])));
@@ -210,28 +211,28 @@ for (const m of ['M1', 'M2', 'M3']) {
 // saved with the steps view's place, and a reload opens on it; the switch takes the arrow keys
 if (await hooked()) {
   const ns = await open('M2');
-  await press('curved');
-  await until(`(() => { const s = JSON.parse(localStorage.getItem('complex-map-workbench-v1:${ns}') || '{}'); return !!s.sv && s.sv.links === 'curved'; })()`, 5000).catch(() => null);
+  await press('straight');
+  await until(`(() => { const s = JSON.parse(localStorage.getItem('complex-map-workbench-v1:${ns}') || '{}'); return !!s.sv && s.sv.links === 'straight'; })()`, 5000).catch(() => null);
   const saved = await ev(`(() => { const s = JSON.parse(localStorage.getItem('complex-map-workbench-v1:${ns}') || '{}'); return s.sv ? s.sv.links : null; })()`);
-  ok('the choice is saved with the steps view\'s place (S.sv.links)', saved === 'curved', saved);
+  ok('the choice is saved with the steps view\'s place (S.sv.links)', saved === 'straight', saved);
   await open('M2', { ns, fresh: false });
   const back = await drawn(), sb = await sw();
-  ok('a reload opens on the saved choice', back.links === 'curved' && !!sb && sb.on === 'curved', { links: back.links, sw: sb });
-  await ev(`(document.querySelector('#plotL .ld-key .ld-links [data-v="curved"]').focus(), 1)`);
-  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
-  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
-  await until(`__cmwStack().drawn && __cmwStack().drawn.links === 'straight'`, 5000).catch(() => null);
-  await frames();
-  const focus = await ev(`(() => { const a = document.activeElement; return a ? { v: a.dataset ? a.dataset.v || null : null, inSwitch: !!a.closest('.ld-links'), tag: a.tagName } : null; })()`);
-  ok('the switch takes the arrow keys, and the focus stays on the radio checked', (await drawn()).links === 'straight' && !!focus && focus.inSwitch && focus.v === 'straight', { links: (await drawn()).links, focus });
-  // (a second key, ←, back to Glide paths; then a mouse click on Straight)
-  const focusNow = () => ev(`(() => { const a = document.activeElement; return a ? { v: a.dataset ? a.dataset.v || null : null, inSwitch: !!a.closest('.ld-links') } : null; })()`);
+  ok('a reload opens on the saved choice', back.links === 'straight' && !!sb && sb.on === 'straight', { links: back.links, sw: sb });
+  await ev(`(document.querySelector('#plotL .ld-key .ld-links [data-v="straight"]').focus(), 1)`);
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 });
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 });
   await until(`__cmwStack().drawn && __cmwStack().drawn.links === 'curved'`, 5000).catch(() => null);
   await frames();
+  const focus = await ev(`(() => { const a = document.activeElement; return a ? { v: a.dataset ? a.dataset.v || null : null, inSwitch: !!a.closest('.ld-links'), tag: a.tagName } : null; })()`);
+  ok('the switch takes the arrow keys, and the focus stays on the radio checked', (await drawn()).links === 'curved' && !!focus && focus.inSwitch && focus.v === 'curved', { links: (await drawn()).links, focus });
+  // (a second key, →, back to Straight; then a mouse click on the radio not checked)
+  const focusNow = () => ev(`(() => { const a = document.activeElement; return a ? { v: a.dataset ? a.dataset.v || null : null, inSwitch: !!a.closest('.ld-links') } : null; })()`);
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
+  await until(`__cmwStack().drawn && __cmwStack().drawn.links === 'straight'`, 5000).catch(() => null);
+  await frames();
   const f2 = await focusNow(), l2 = (await drawn()).links;
-  ok('a second arrow key switches back, and the focus stays on the radio checked', l2 === 'curved' && !!f2 && f2.inSwitch && f2.v === 'curved', { links: l2, focus: f2 });
+  ok('a second arrow key switches back, and the focus stays on the radio checked', l2 === 'straight' && !!f2 && f2.inSwitch && f2.v === 'straight', { links: l2, focus: f2 });
   // (the click is on the radio not checked, whatever the keys left, so that it changes the kind)
   const other = l2 === 'curved' ? 'straight' : 'curved';
   await clickSel(`#plotL .ld-key .ld-links [data-v="${other}"]`);
@@ -258,6 +259,7 @@ if (await hooked()) {
 // a phone (390 × 844), M1 straight: the narrowing's formula stays whole on its line, wherever the label breaks
 if (await hooked()) {
   await open('M1', { phone: true });
+  await press('straight');
   const nl = info.phoneNarrow = ((await drawn()).tubes.labels || []).filter((x) => x.kind === 'narrow').map((L) => ({ lines: L.lines, hits: L.hits }));
   ok('phone, M1: the narrowing\'s formula F′(−1) = −2 stays whole on one line', nl.length === 1 && nl[0].lines.some((l) => l.replace(/\u00a0/g, ' ').includes('F′(−1) = −2')), nl);
 }
