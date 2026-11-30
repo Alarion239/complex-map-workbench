@@ -2,7 +2,9 @@
 // with the Inspector scrolled (top, 169 px, the end) nothing of the step's fields meets them. English, Russian and Italian
 // at 360 and 390 px (and 740 × 360, the landscape side panel), the classic view and the steps view: the buttons are 44 × 44, 4 px apart, 4 px from the sheet's right
 // edge; the strip ends where the scroller starts; the grabber's bar is centred; no visible control or field of the
-// Inspector meets either button; a drag that starts on a button does not move the sheet.
+// Inspector meets either button; a drag that starts on a button does not move the sheet. The planes' share: the planes give the strip's
+// 26 px to the Edit sheet only where they keep 200 px; in the steps view, where the steps strip stands over the plane's foot, counted
+// above the strip.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, pass, got) => { if (!pass) fails.push({ name, got }); };
@@ -90,5 +92,26 @@ for (const [w, h] of [[390, 844], [360, 780], [360, 640], [360, 568]]) {
   const closed = await ev(`({ h: ${planeH}, seq: [...new Set(window.__s)] })`);
   ok(`${tag}: closing the sheet gives the planes back in one step`, closed.seq.length <= 2, closed.seq);
   info[`planes ${tag}`] = { tools, edit: opened.h, seq: opened.seq, closed: closed.h };
+}
+// the steps view: the planes' row holds the plane and the chain bar's room, and the steps strip stands over the plane's foot, so the
+// plane is seen above the strip. The Edit sheet takes the 26 px only where the room seen above the strip stays 200 px or more after
+// them; elsewhere the room stays with the plane and the Inspector scrolls. At 360 × 500 (the clamp's floor, the planes' least share),
+// 360 × 568 and 360 × 628 the room stays; at 360 × 644 (just over the threshold) and 390 × 844 the 26 px are given
+const seenH = `(() => { const p = document.getElementById('paneL').getBoundingClientRect(), s = document.getElementById('svStrip');
+  return s && s.getClientRects().length ? Math.round(s.getBoundingClientRect().top - p.top) : null; })()`;
+const still = `!document.getAnimations().some((a) => a.playState === 'running')`;
+for (const [w, h] of [[360, 500], [360, 568], [360, 628], [360, 644], [390, 844]]) {
+  const tag = `${w} x ${h} steps`;
+  await view(w, h, false, true);
+  await openSheet(`http://localhost:${PORT}/test.html?ns=pehs${w}${h}${Date.now() % 100000}&view=steps`, 'tools');
+  await settled({ until: still });
+  const tools = await ev(seenH);
+  await ev(`(Phone.open('edit'), 1)`);
+  await settled({ until: `Phone.sheet() === 'edit' && ${still}` });
+  const opened = await ev(seenH);
+  info[`seen above the strip ${tag}`] = { tools, edit: opened };
+  ok(`${tag}: the steps strip shows over the plane's foot with the Tools and the Edit sheet (control)`, tools !== null && opened !== null, { tools, opened });
+  ok(`${tag}: with the Edit sheet open the plane seen above the strip gives the 26 px only where 200 px or more stay`, tools !== null && opened === (tools - 26 >= 200 ? tools - 26 : tools), { tools, opened });
+  ok(`${tag}: with the Edit sheet open the plane seen above the strip is 200 px or more, or what it was with the Tools sheet`, tools !== null && opened !== null && opened >= Math.min(200, tools), { tools, opened });
 }
 return { pass: fails.length === 0, fails, info };
