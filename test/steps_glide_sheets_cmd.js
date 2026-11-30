@@ -20,6 +20,11 @@
 // - the logarithm (an infinitely sheeted step), zoomed out to LOG_SCALE px per unit: the glide's record names the sheets
 //   it draws (sheetKs), the window −W..W about the principal sheet, each once (W = S.sheetW, 2), and near u = 1 the
 //   frame is as much paper above the real axis as below it, within SYM_TOL (the window of sheets is symmetric about 0);
+// - the logarithm at TIE_SCALE px per unit, u = 1/4 and 1/2, where the copies of sheets k and −k overlap left of the cut:
+//   neither sign is in front of the other everywhere (svTieHalves: +k above the real axis, −k below), so the frame keeps
+//   the logarithm's symmetry under conjugation. Over the left half of the pane, of the pairs of coloured pixels mirrored
+//   across the axis, the share whose hues do not sum to the frame's common sum (within MIRROR_DEG) is at most the parked
+//   plane's (its colour bands' own); +1 in front everywhere: every pair at u = 1/4;
 // - combos the glide's planes cannot tell apart are drawn once, and combos they can are all drawn (a frame is placed by
 //   the map to the plane it leaves and coloured by the map to the plane it reaches), at u = 1/2:
 //   - log, exp, sin, then a cube root, onto the root's plane: exp undoes the logarithm's sheet before both planes, so the
@@ -41,6 +46,7 @@ const SAME_FRAC = 0.005;              // how much further the arrival frame may 
 const ONE_SHEET = 0.4;                // with the principal combo alone, at least this share is paper near u = 1
 const SAT = 40, COLOUR_TOL = 0.05;    // a coloured pixel's saturation (max − min channel), and how much less of them a frame may have
 const LOG_SCALE = 12, SYM_TOL = 0.03; // the logarithm's zoomed-out view (px per unit), and how far apart its halves' paper may be
+const TIE_SCALE = 30, MIRROR_DEG = 20; // the logarithm's view where its copies tie (px per unit); a mirrored pair's hue sum, how far from the frame's
 const READY = 'typeof __cmwSteps === "function" && !!window.GLR';
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const step = (type, params) => ({ type, params: params || {}, on: true });
@@ -53,6 +59,16 @@ const paper = (tag) => ev(`(() => { const P = window.__heldPx[${JSON.stringify(t
 // (the share of the kept frame tag that is coloured: saturation over SAT; with half: the top or bottom half's paper)
 const coloured = (tag) => ev(`(() => { const P = window.__heldPx[${JSON.stringify(tag)}]; let n = 0, c = 0; for (let i = 0; i < P.length; i += 4) { n++; if (Math.max(P[i], P[i + 1], P[i + 2]) - Math.min(P[i], P[i + 1], P[i + 2]) > ${SAT}) c++; } return +(c / n).toFixed(4); })()`);
 const halfPaper = (tag, top) => ev(`(() => { const P = window.__heldPx[${JSON.stringify(tag)}], cv = document.getElementById('canvasL'), W = cv.width, H = cv.height; let n = 0, p = 0; for (let y = ${top ? 0 : 'Math.ceil(H / 2)'}; y < ${top ? 'Math.floor(H / 2)' : 'H'}; y++) for (let x = 0; x < W; x++) { const i = 4 * (y * W + x); n++; if (P[i] > ${PAPER} && P[i + 1] > ${PAPER} && P[i + 2] > ${PAPER}) p++; } return +(p / n).toFixed(4); })()`);
+// (the kept frame tag's mirror pairs: of the pixels of the left half with saturation over SAT, each with its mirror across
+// the pane's middle row (the real axis), the sums of their hues mod 360: their circular mean and the share more than
+// MIRROR_DEG from it)
+const mirror = (tag) => ev(`(() => { const P = window.__heldPx[${JSON.stringify(tag)}], cv = document.getElementById('canvasL'), W = cv.width, H = cv.height;
+  const hue = (i) => { const r = P[i] / 255, g = P[i + 1] / 255, b = P[i + 2] / 255, mx = Math.max(r, g, b), d = mx - Math.min(r, g, b); if (d * 255 <= ${SAT}) return null; const h = 60 * (mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4); return (h + 360) % 360; };
+  const sums = [];
+  for (let y = 4; y < H / 2 - 4; y += 4) for (let x = 4; x < W / 2; x += 4) { const a = hue(4 * (y * W + x)), b = hue(4 * ((H - 1 - y) * W + x)); if (a != null && b != null) sums.push((a + b) % 360); }
+  let sx = 0, sy = 0; for (const v of sums) { sx += Math.cos(v * Math.PI / 180); sy += Math.sin(v * Math.PI / 180); }
+  const m = (Math.atan2(sy, sx) * 180 / Math.PI + 360) % 360, off = sums.filter((v) => Math.min(Math.abs(v - m), 360 - Math.abs(v - m)) > ${MIRROR_DEG}).length;
+  return { n: sums.length, mean: +m.toFixed(1), off: sums.length ? +(off / sums.length).toFixed(3) : null }; })()`);
 const at = async (x, tag) => {
   await ev(`__cmwSteps({ x: ${x} }); 1`);
   await settled({ max: 60000 });
@@ -106,6 +122,24 @@ for (const [name, steps, path] of [['square root', [ROOT], 'inverse'], ['z⁵ �
   ok('logarithm: the glide draws the sheets −2..2 about the principal one, each once', JSON.stringify(ks) === JSON.stringify([-2, -1, 0, 1, 2]), f.glide);
   r.top = await halfPaper('log', true); r.bottom = await halfPaper('log', false);
   ok(`logarithm, u = ${1 - SHORT}: as much paper above the real axis as below it (within ${SYM_TOL})`, Math.abs(r.top - r.bottom) <= SYM_TOL, r);
+}
+// ---- the logarithm where its copies of sheets k and −k overlap: neither sign in front everywhere ----
+{
+  const r = info.tie = {};
+  await loadView('steps', 'glidesheetstie' + Date.now(), { shapes: [], steps: [step('log', { cut: 180 })], srcView: { cx: 0, cy: 0, s: TIE_SCALE } });
+  await settled({ max: 30000, until: READY });
+  await ev(`__cmwSet('lines', false); __cmwSet('morphPaths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 1, now: true, bare: true, restPaint: 0 }); 1`);
+  await settled({ max: 60000 });
+  ok('logarithm: plane w parked is still', await grab('tieP'), null);
+  r.parked = await mirror('tieP');
+  await ev('__cmwSteps({ go: 0, now: true }); 1');
+  await settled({ max: 60000 });
+  for (const u of [0.25, 0.5]) {
+    await at(u, `tie${u}`);
+    const f = r[`u ${u}`] = { mirror: await mirror(`tie${u}`), tie: JSON.parse(await ev('JSON.stringify((__cmwSteps().glide || {}).tie || null)')) };
+    ok(`logarithm, u = ${u}: the copies of sheets k and −k are split at the real axis (2 pairs)`, !!f.tie && f.tie.pairs === 2 && f.tie.row != null, f);
+    ok(`logarithm, u = ${u}: the frame keeps the symmetry under conjugation: mirrored pairs off their common hue sum at most as often as plane w parked's`, r.parked.n > 1000 && f.mirror.n > 1000 && f.mirror.off <= r.parked.off, { frame: f.mirror, parked: r.parked });
+  }
 }
 // ---- combos the glide's planes can or cannot tell apart ----
 // exp undoes the logarithm's sheet (exp(log z + 2πik) = z) and z² the square root's, so the planes after them cannot

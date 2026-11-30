@@ -1,0 +1,31 @@
+  // ---------------- a glide's sheet copies where sheets k and −k overlap (a part of the steps view) ----------------
+  // Mid-glide the copies of two sheet combos that are each other's negation (svGlideSheets' combos c and −c: sheets k
+  // and −k) can overlap, and the copy drawn in front would win the whole overlap. Neither sign is favoured: above the
+  // real axis of the plane drawn (Im w > 0) the combo svGlideSheets lists first (+k) is in front, below it its negation
+  // (−k), so a map that commutes with conjugation keeps its picture symmetric across the axis mid-glide.
+  // svTieHalves(pane, sheets) -> the halves the copies are drawn in, [{list, scissor}]: list, the copies front first;
+  // scissor, the half of the pane ([x, y, w, h] device px, bottom-left origin), or null for the whole pane, which is
+  // the case with no such pair or with the axis outside the pane (one draw, as without pairs). svTieLast: the last
+  // frame's split, {pairs, row} (row: the axis in device px from the pane's bottom; null where it is outside the pane)
+  let svTieLast = null;
+  function svTieHalves(pane, sheets) {
+    const key = (offs) => offs.join(','), at = new Map(sheets.map((v, i) => [key(v.offs), i]));
+    const below = sheets.slice();
+    let pairs = 0;
+    sheets.forEach((v, i) => {
+      const j = at.get(key(v.offs.map((o) => (o === 0 ? 0 : -o))));
+      if (j != null && j > i) { below[i] = sheets[j]; below[j] = v; pairs++; }
+    });
+    if (!pairs) { svTieLast = { pairs, row: null }; return [{ list: sheets, scissor: null }]; }
+    const v = pane.view, row = Math.round(pane.ph - (pane.h / 2 + v.cy * v.s) * (pane.ph / pane.h));
+    svTieLast = { pairs, row: row > 0 && row < pane.ph ? row : null };
+    if (row <= 0) return [{ list: sheets, scissor: null }];
+    if (row >= pane.ph) return [{ list: below, scissor: null }];
+    return [{ list: sheets, scissor: [0, row, pane.pw, pane.ph - row] }, { list: below, scissor: [0, 0, pane.pw, row] }];
+  }
+  // draw(v) for each copy of a half h (svTieHalves'), front first, or back first for painter's order (back), with the
+  // frame's inverse passes kept to its scissor (frame.scissor, svDrawInverse) -> whether every draw answered true
+  function svTieDraw(frame, h, draw, back = false) {
+    frame.scissor = h.scissor;
+    try { return (back ? h.list.slice().reverse() : h.list).every(draw); } finally { frame.scissor = null; }
+  }
