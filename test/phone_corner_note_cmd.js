@@ -7,19 +7,20 @@
 // dark themes and at 360 × 640 in the light one:
 // - control: nothing selected, no bar shows and the note's foot is 8 px above the plane's;
 // - control: a shape selected, the bar shows over the plane's foot;
-// - with the bar shown, the note meets no part of the bar, stands inside the plane, and no part of the bar is topmost at its middle.
+// - with the bar shown, the note meets no part of the bar, stands inside the plane, and no part of the bar is topmost at its middle; its
+//   foot is level with the foot of the plane's keys, which rise by the bar's height.
 // At 390 × 844 with the shape selected and a message up (control: the message shows over the plane), the note meets neither the bar
-// nor the message. On a landscape phone (568 × 320): with the Hyperbolic tool picked (control: the tall bar and the construction chip
+// nor the message, and its foot is 8 px or more above the message. On a landscape phone (568 × 320): with the Hyperbolic tool picked (control: the tall bar and the construction chip
 // show), the plane has no room for the note clear of them, its readout and its colour key, so it gives way: no frame draws it, and the
 // LED is busy with the words it has once the note is drawn again; once the tool is put away the note is drawn again, clear of everything. With a shape selected and a message up,
-// it meets neither the bar nor the message. Every note read is also clear of the plane's readout and colour key.
+// it meets neither the bar nor the message, its foot 8 px or more above the message. Every note read is also clear of the plane's readout and colour key.
 // On a desktop (1280 × 800) with the shape selected and a message up, the note's foot is 8 px above the plane's, as it has always been.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const SLACK = 0.5;   // layout rounding, px
 const GIVE_FRAMES = 30;   // the frames sampled while the note gives way
-const FOOT = 8;      // the note's gap above the plane's foot, px (cornerNote)
+const FOOT = 8;      // the note's gap above the plane's foot and above a box over it, px (cornerNote; the plane's keys' gap)
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const base = `http://localhost:${PORT}`;
 const loaded = "typeof __cmwSteps === 'function' && !!window.GLR && typeof __cmwCompileBox === 'function' && typeof __cmwSelect === 'function'";
@@ -53,7 +54,8 @@ const read = () => ev(`(() => {
   const x = c.left + b.x, y = c.top + b.y, box = { left: x, top: y, right: x + b.w, bottom: y + b.h };
   const meets = Object.keys(over).filter((k) => { const o = over[k]; return !!o && box.left < o.right - ${SLACK} && box.right > o.left + ${SLACK} && box.top < o.bottom - ${SLACK} && box.bottom > o.top + ${SLACK}; });
   const top = document.elementFromPoint(x + b.w / 2, y + b.h / 2);
-  return { box, pane: { top: c.top, bottom: c.bottom }, foot: c.bottom - box.bottom, over, meets,
+  const keys = [...document.querySelectorAll('#plotL > .viewstack .vbtn')].filter(shows).map((e) => e.getBoundingClientRect().bottom);
+  return { box, pane: { top: c.top, bottom: c.bottom }, foot: c.bottom - box.bottom, keysFoot: keys.length ? Math.max(...keys) : null, over, meets,
     topmost: top ? top.id || top.className : null, covered: !!(top && top.closest('.ph-ctx, #toastHost, .draft-chip, #leftReadout, #leftLegend')) };
 })()`);
 const readNow = async () => { await frames(); await frames(); const w = await settled({ only: true, max: 20000, panes: false, until: NOTE_NOW }); return w.ok ? read() : null; };
@@ -66,9 +68,12 @@ const open = async (w, h, dark, phone) => {
   if (phone) await settled({ only: true, max: 20000, panes: false, until: `document.documentElement.classList.contains('ph')` });
   await settled({ only: true, max: 20000, panes: false, until: `!document.querySelector('#toastHost .toast')` });
 };
+// (the plane's keys still: their rise for the bar, an eased move, ended)
+const KEYS_STILL = `(() => { const v = document.querySelector('#plotL > .viewstack'); return !v || !v.getAnimations({ subtree: true }).some((a) => a.playState === 'running'); })()`;
 const barIn = async () => {
   await settled({ only: true, max: 20000, panes: false, until: BAR_IN });
   await settled({ only: true, max: 10000, panes: false, until: BAR_STILL });
+  await settled({ only: true, max: 10000, panes: false, until: KEYS_STILL });
 };
 const select = async (phone) => { await ev("__cmwSelect('s1'), 1"); if (phone) await barIn(); };
 const message = async () => {
@@ -85,11 +90,13 @@ for (const [w, h, dark] of [[390, 844, false], [390, 844, true], [360, 640, fals
   ok(`${tag}: nothing selected, the note is drawn, no bar shows and its foot is ${FOOT} px above the plane's (control)`, !!none && !none.over.bar && Math.abs(none.foot - FOOT) <= 1, none);
   ok(`${tag}: a shape selected, the note is drawn and the bar shows over the plane's foot (control)`, !!sel && !!sel.over.bar && sel.over.bar.top < sel.pane.bottom - FOOT, sel);
   ok(`${tag}: with the bar shown, the note meets no part of it, stands inside the plane and is not under it`, clear(sel), sel);
+  ok(`${tag}: with the bar shown, the note's foot is level with the plane's keys' foot`, !!sel && sel.keysFoot !== null && Math.abs(sel.box.bottom - sel.keysFoot) <= 1, sel && { note: sel.box, keysFoot: sel.keysFoot, bar: sel.over.bar });
   if (w !== 390 || dark) continue;
   await message();
   const msg = info[tag + ' a shape selected, a message up'] = await readNow();
   ok(`${tag}: a shape selected and a message up, the bar and the message show (control)`, !!msg && !!msg.over.bar && !!msg.over.message, msg);
   ok(`${tag}: a shape selected and a message up, the note meets neither, stands inside the plane and is under neither`, clear(msg), msg);
+  ok(`${tag}: a shape selected and a message up, the note's foot is at least ${FOOT} px above the message`, !!msg && !!msg.over.message && msg.over.message.top - msg.box.bottom >= FOOT - SLACK, msg && { note: msg.box, message: msg.over.message });
 }
 {
   const tag = '568×320 landscape';
@@ -124,6 +131,7 @@ for (const [w, h, dark] of [[390, 844, false], [390, 844, true], [360, 640, fals
   const msg = info[tag + ' a shape selected, a message up'] = await readNow();
   ok(`${tag}: a shape selected and a message up, the bar and the message show (control)`, !!msg && !!msg.over.bar && !!msg.over.message, msg);
   ok(`${tag}: a shape selected and a message up, the note meets neither, stands inside the plane and is under neither`, clear(msg), msg);
+  ok(`${tag}: a shape selected and a message up, the note's foot is at least ${FOOT} px above the message`, !!msg && !!msg.over.message && msg.over.message.top - msg.box.bottom >= FOOT - SLACK, msg && { note: msg.box, message: msg.over.message });
 }
 {
   const tag = '1280×800 desktop';

@@ -968,6 +968,7 @@
       .map((el) => { const r = el.getBoundingClientRect(); return { left: r.left - pr.left, right: r.right - pr.left, top: r.top - pr.top, bottom: r.bottom - pr.top }; })
       .sort((a, b) => b.bottom - a.bottom);
   }
+  const CORNER_GAP = 8;   // the corner note's gap above the plane's foot and above a box over it, px: the plane's keys' (.viewstack in phone.css)
   // a small quiet note of text in the pane's lower left corner: its box, in the pane's CSS px (null: not drawn, for want of room)
   function cornerNote(pane, text) {
     const ctx = pane.ctx;
@@ -976,13 +977,15 @@
     ctx.globalAlpha = 1;
     ctx.font = `11px ${TH.ui}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     const bw = Math.ceil(ctx.measureText(text).width) + 14, bh = 18, x0 = 8.5;
-    let top = pane.h - bh - 8;
-    // (on a phone's plane the note stands above each box floating over the plane's foot that it would meet, the lowest first. Where that
-    // leaves it no room whole inside the plane clear of the plane's readout and colour key, it gives way: drawn whole or not at all, and
-    // drawn again on the first frame with room; the LED's label and #ledLive say it all the while)
+    let top = pane.h - bh - CORNER_GAP;
+    // (on a phone's plane the note rises by the context bar's height while it shows, its foot level with the plane's keys' (--ph-lift's
+    // bar), and stands above each box floating over the plane's foot that it would meet, the lowest first. Where that leaves it no room
+    // whole inside the plane clear of the plane's readout and colour key, it gives way: drawn whole or not at all, and drawn again on the
+    // first frame with room; the LED's label and #ledLive say it all the while)
     if (phonePlane(pane)) {
-      const meets = (o) => x0 < o.right && x0 + bw > o.left && top < o.bottom && top + bh > o.top;
-      for (const o of footBoxes(pane)) if (meets(o)) top = o.top - NOTE_GAP - bh;
+      const bar = Phone.shownCtxBar(), meets = (o) => x0 < o.right && x0 + bw > o.left && top < o.bottom && top + bh > o.top;
+      if (bar) top -= bar.offsetHeight;
+      for (const o of footBoxes(pane)) if (meets(o)) top = o.top - CORNER_GAP - bh;
       if (top < 0 || chipBoxes(pane).some(meets)) { ctx.restore(); return null; }
     }
     const y0 = Math.round(top) + 0.5;
