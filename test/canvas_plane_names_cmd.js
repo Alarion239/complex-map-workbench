@@ -1,13 +1,12 @@
 // The planes' accessible names follow the plane shown, as the titles and the readout do: the left canvas's aria-label says which
 // plane it is (z, w₁, w₂, from the head's own title and role), and the keyboard probe's words name that plane's variable
-// ("Probe at the centre, w₁ = 0", "w₁ 0.1. Modulus …"), not z. The steps view at each plane of a three-plane chain; the classic
-// view with a step focused.
+// ("Probe at the centre, w₁ = 0", "w₁ 0.1. Modulus …"), not z. The steps view at each plane of a three-plane chain.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
-const st = (focus) => ({ v3: true, v4: true, v5: true, v6: true, shapes: [{ id: 'h1', kind: 'halfplane', a: [0, 0], b: [1, 0], ci: 0, visible: true }],
-  steps: [{ type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true }, { type: 'pown', params: { n: 3 }, on: true }], nextId: 50, focus, srcView: { cx: 0, cy: 0, s: 90 } });
+const st = () => ({ v3: true, v4: true, v5: true, v6: true, shapes: [{ id: 'h1', kind: 'halfplane', a: [0, 0], b: [1, 0], ci: 0, visible: true }],
+  steps: [{ type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true }, { type: 'pown', params: { n: 3 }, on: true }], nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 90 } });
 const VAR = ['z', 'w₁', 'w₂'];
 const label = (id) => ev(`document.getElementById('${id}').getAttribute('aria-label')`);
 const heard = () => ev(`document.getElementById('sndLive').textContent`);
@@ -16,7 +15,7 @@ await view(1440, 900, false, false);
 // ---- the steps view: the label and the probe at each plane (a page each: the probe says its start once a page)
 for (let k = 0; k < 3; k++) {
   const ns = `cpn${k}x${Date.now()}`;
-  await seed(ns, st(0));
+  await seed(ns, st());
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
   await settled({ max: 30000, until: `__cmwSteps().on && !__cmwSteps().moving && !!document.querySelector('#paneL canvas')` });
   await ev(`__cmwSteps({ go: ${k}, now: true }); 1`);
@@ -45,7 +44,7 @@ for (let k = 0; k < 3; k++) {
 // ---- ru and it, at w₁: the canvas's name and the probe's words are the translated ones, naming w₁
 for (const [lang, start, notPlane] of [['ru', 'Указатель в центре, w₁ = ', /z-плоскост|плоскост\S* z/i], ['it', 'Sonda al centro, w₁ = ', /piano z/i]]) {
   const nsl = `cpn${lang}${Date.now()}`;
-  await seed(nsl, st(0));
+  await seed(nsl, st());
   await go(`http://localhost:${PORT}/test.html?ns=${nsl}&lang=${lang}&view=steps`);
   await settled({ max: 30000, until: `__cmwSteps().on && !__cmwSteps().moving && !!document.querySelector('#paneL canvas')` });
   await ev(`__cmwSteps({ go: 1, now: true }); 1`);
@@ -65,21 +64,6 @@ for (const [lang, start, notPlane] of [['ru', 'Указатель в центр�
   ok(`${lang}, plane w₁: the probe's step announcement names w₁`, s2.ok, await heard());
   info[lang] = { label: l, said };
 }
-// ---- the classic view with step 2 focused: X shows w₁ (standards-ok: the page has no Y pane; its canvas has no name to check)
-const ns2 = 'cpn2' + Date.now();
-await seed(ns2, st(2));
-await go(`http://localhost:${PORT}/test.html?ns=${ns2}&lang=en&view=classic`);
-await settled({ max: 30000, until: `typeof __cmwCards === 'function' && __cmwCards().focus === 2` });
-await settled({ max: 8000, only: true, until: `(document.getElementById('overlayL').getAttribute('aria-label') || '').includes('w₁')` });
-const lx = await label('overlayL');
-info.classic = { x: lx };
-ok('classic, step 2 focused: X\'s canvas is named for w₁, not the z-plane', lx.includes('w₁') && !/z-plane/.test(lx), lx);
-// ---- at rest on z the names are the heads' own
-const ns3 = 'cpn3' + Date.now();
-await seed(ns3, st(0));
-await go(`http://localhost:${PORT}/test.html?ns=${ns3}&lang=en&view=classic`);
-await settled({ max: 30000, until: `typeof __cmwCards === 'function'` });
-const l0 = await label('overlayL');
-info.rest = { x: l0 };
-ok('classic, no step focused: X\'s canvas is the z-plane, domain of F', /z/.test(l0) && /domain of/.test(l0), l0);
+// (standards-ok: the classic view's legs go with it (#998): its canvas named for a focused step's w₁, and "domain of F" at rest; the
+// steps view's canvas names each plane above, at z, w₁ and w₂)
 return { pass: fails.length === 0, fails, info };

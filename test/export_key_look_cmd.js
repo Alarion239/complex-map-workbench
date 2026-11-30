@@ -1,7 +1,7 @@
 // The colour key in an exported figure (#1707), as the LaTeX export prints it: the Overleaf preset (Homework, "Overleaf
 // article · 11 pt") and the article preset at 11 pt, for a Phase still with zeros and poles (example 9, its pane's key:
 // the ring, the modulus strip and the words), the default example's plane z, its plane w₂ past the colour plane with the
-// colour carried from z (the carried key) and the classic Phase figure (its ring marked 0, π/2, ±π, -π/2).
+// colour carried from z (the carried key). (standards-ok: the classic Phase figure's ring goes with the classic view, #998)
 // - The ring is vector: the figure's only bitmap is its picture, in the SVG and in the PDF (one image XObject).
 // - The key stands clear of the picture: its nearest mark or word is at least KEY_CLEAR pt right of the picture's frame,
 //   so the ring's left mark (-1, ±π) does not read as a label of the frame's right side.
@@ -87,11 +87,11 @@ const look = async (tag, opts, want = {}) => {
   ok(`${tag}: the key lies inside the figure's height`, top >= -FIT_SLACK && bot <= r.H + FIT_SLACK, { top: +top.toFixed(2), bottom: +bot.toFixed(2), H: r.H, lowest: low && low.tex });
   info[tag] = { view: r.view, gap: +(near - right).toFixed(2), keyLine: r.keyLine };
 };
-const open = async (ex, classic, lang) => {
-  await go(`${base}/test.html?${classic ? 'view=classic' : 'view=steps'}&ns=xkl${ex}${classic ? 'c' : ''}${Date.now() % 1e7}${lang ? `&lang=${lang}` : ''}`);
-  await settled({ until: `window.MathJax && typeof MathJax.tex2svg === "function" && !!window.Figure${classic ? '' : ' && !!window.__cmwSteps'}`, max: 40000 });
+const open = async (ex, lang) => {
+  await go(`${base}/test.html?view=steps&ns=xkl${ex}${Date.now() % 1e7}${lang ? `&lang=${lang}` : ''}`);
+  await settled({ until: 'window.MathJax && typeof MathJax.tex2svg === "function" && !!window.Figure && !!window.__cmwSteps', max: 40000 });
   await ev(`(__cmwExample(${ex}), 1)`);
-  await settled({ until: classic ? 'true' : '__cmwSteps().planes.length > 0', max: 20000, floor: 600 });
+  await settled({ until: '__cmwSteps().planes.length > 0', max: 20000, floor: 600 });
 };
 // example 9 (zeros at ±1, poles at ±i): the pane's key
 await open(9);
@@ -118,9 +118,9 @@ for (const [p, o] of Object.entries(Object.assign({ revtex: { for: 'article', co
 // key's line. Every word stays inside the figure (the words wrap to the key's column)
 for (const lang of ['ru', 'it']) {
   await view(1440, 900, false);
-  await open(9, false, lang);
+  await open(9, lang);
   await look(`${lang}: example 9, overleaf11`, PRESETS.overleaf11, { pane: true });
-  await open(1, false, lang);
+  await open(1, lang);
   await ev('(__cmwSteps({ T: 0 }), __cmwSteps({ go: 0, now: true }), 1)');
   await settled({ until: '__cmwSteps().T === 0 && __cmwSteps().i === 0 && !__cmwSteps().moving', max: 15000, floor: 600 });
   await look(`${lang}: example 1, plane z, overleaf11`, PRESETS.overleaf11);
@@ -130,14 +130,7 @@ for (const lang of ['ru', 'it']) {
   await look(`${lang}: example 1, plane ${nl - 1} (carried key), overleaf11`, PRESETS.overleaf11, { carried: true, lone: lang !== 'it' });
   await look(`${lang}: example 1, Two planes z → plane ${nl - 1} (carried key), overleaf11`, TWO(nl - 1), { carried: true, pictures: 2, lone: lang !== 'it' });
   await view(1600, 480, false);
-  await open(9, false, lang);
+  await open(9, lang);
   await look(`${lang}: example 9, wide window, overleaf11`, PRESETS.overleaf11, { pane: true });
 }
-await view(1440, 900, false);
-// the classic view's Phase figure: its ring marked 0, π/2, ±π, -π/2 under the title arg F
-await open(9, true);
-await ev('(__cmwSetMain("phase"), 1)');
-await settled({ max: 15000, floor: 600 });
-if ((await ev('__cmwView().main')) === 'phase') await look('example 9, classic Phase, overleaf11', PRESETS.overleaf11);
-else fails.push({ name: 'the classic view shows Phase', got: await ev('__cmwView()') });
 return { pass: fails.length === 0, fails: fails.slice(0, 40), info };

@@ -8,7 +8,7 @@
 // - GL errors: every glUniform1i is followed by getError, and so are the link and the first draw of each program; an error found
 //   pending before one of them is counted too; a link that fails reaches the app's "shader <name> <log>" warning: none in any scene.
 // Scenes: the steps view's default example on plane z; Square root and its sheets, Everywhere, parked half-way; exp then log,
-// Everywhere, parked between w1 and w2 (the fill's point pass), then its Sphere and Landscape surfaces; the classic view.
+// Everywhere, parked between w1 and w2 (the fill's point pass), then its Sphere and Landscape surfaces.
 // The probe must have seen programs linked and drawn on each scene's page, so the error checks do not pass empty.
 // Controls: a float of a name with a unit, and a sampler against a float of one name, are flagged by the static check; a linked program
 // with a float of such a name is flagged by the linked check; a glUniform1i on a float is counted; an error pending before a
@@ -85,13 +85,14 @@ await scene('Square root and its sheets, Everywhere, parked half-way', async () 
   await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }); __cmwSteps({ scope: 'all', surf: 'plane', park: 0.5 }); 1`);
 });
 await scene('exp then log, Everywhere, parked between w1 and w2', async () => {
-  await openSeeded({ steps: [{ id: 'f1', type: 'exp', params: {} }, { id: 'f2', type: 'log', params: { cut: 180, k: 0 } }], shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 2, ci: 0, visible: true }], focus: 2 });
+  await openSeeded({ steps: [{ id: 'f1', type: 'exp', params: {} }, { id: 'f2', type: 'log', params: { cut: 180, k: 0 } }], shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 2, ci: 0, visible: true }] });
   await ev(`__cmwSteps({ T: 0 }); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }); __cmwSteps({ scope: 'all', surf: 'plane', park: 1.5 }); 1`);
   await settled({ max: LOAD_MAX_MS, until: 'GLR.chainProgs().includes("regionKSCptm")' });
 });
 await scene('exp then log, the Sphere', () => ev(`__cmwSteps({ surf: 'sphere', go: 1, now: true }); 1`));
 await scene('exp then log, the Landscape', () => ev(`__cmwSteps({ surf: 'land', go: 1, now: true }); 1`));
-await scene('the classic view', () => open(`http://localhost:${PORT}/test.html?view=classic&ns=glunits${Date.now()}`));
+// (standards-ok: the classic view's scene goes with it (#998): ?view=classic opens the steps view's default example on plane z, the
+// first scene's)
 info.static = { programs: staticNames.length, built: staticBuilt.size };
 ok('the static check read every program of GLR._src.DEFS', staticNames.length >= 20 && staticNames.every((n) => staticBuilt.has(n)), staticNames.filter((n) => !staticBuilt.has(n)));
 ok('no program declares a name that has a texture unit as other than a sampler, or a name with two types', staticBad.size === 0, [...staticBad].slice(0, 12));

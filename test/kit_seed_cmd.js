@@ -3,7 +3,7 @@
 //   - seed writes the saved state the app reads under ?ns= (a page opened afterwards has those steps);
 //   - isSteps answers whether the page shows the steps view;
 //   - loadView with no view opens the kit's pinned view, the steps view for this suite's tag (ci/suite_views.js), and with
-//     a view it opens that one whatever the pin is.
+//     'steps' it opens the steps view.
 // It runs in the steps view. A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
@@ -22,9 +22,7 @@ ok('isSteps: the page is in the steps view under the steps pin', (await isSteps(
 await loadView(null, 'kitpin' + Date.now(), STATE); await settled({ until: ready });
 ok('loadView with no view: the pinned (steps) view, with the state', (await isSteps()) === true && (await types()) === 'sin,exp', { sv: await isSteps(), types: await types() });
 
-await loadView('classic', 'kitclassic' + Date.now(), STATE); await settled({ until: ready });
-ok('loadView with a view: that view whatever the pin is (classic)', (await isSteps()) === false, await isSteps());
-ok('... and the state is the seeded one', (await types()) === 'sin,exp', await types());
+// (standards-ok: loadView with the classic view goes with that view (#998); the seeded state is read back in the row above)
 
 await loadView('steps', 'kitsteps' + Date.now(), STATE); await settled({ until: ready });
 ok('loadView steps: the steps view', (await isSteps()) === true, await isSteps());

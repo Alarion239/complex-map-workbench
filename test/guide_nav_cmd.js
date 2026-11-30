@@ -1,10 +1,8 @@
 // The guide (issue #34): a contents row that jumps to a section, a search that folds the others away, the sections
 // Zeros and poles, Examples and Export, and a Show me that starts the section's tour chapter; the Deformation section and
-// its Keys rows in the steps view, and their absence, with the palette's Deformation commands, in the classic view; the
-// steps view's Deformation section describes its glide (in en and ru, and on a phone): none of the classic transport's
+// its Keys rows; the Deformation section describes its glide (in en and ru, and on a phone): none of the classic transport's
 // words, and each control it names in bold is on the thread's strip or in its Playback dialog. A command file for a CDP
-// daemon. It runs in the steps view (ci/suite_views.js: steps({ pin: true })), where the Try line is the steps view's own;
-// the classic view's leg asks for ?view=classic.
+// daemon. It runs in the steps view (ci/suite_views.js: steps({ pin: true })), where the Try line is the steps view's own.
 const fails = [];
 const ok = (name, pass, detail) => { if (!pass) fails.push(`${name}: ${JSON.stringify(detail)}`); };
 await view(1440, 900, false, false);
@@ -73,21 +71,8 @@ await key('?'); await settled();
 const aks = await ev(`(() => { const m = document.querySelector('.modal'); return m ? /move the probe/.test(m.innerText) : null; })()`);
 ok('the steps view\'s Keys has the Alt+arrows row that moves the sound probe', aks === true, { aks, ak });
 await key('Escape'); await settled();
-// the classic view (?view=classic) has no deformation: its guide has no Deformation section and no Keys row for it, and its
-// palette offers no Deformation command and no jump to that section
-await loadView('classic', 'guidenavc' + Date.now(), { shapes: [], steps: [{ type: 'sin', params: {}, on: true }, { type: 'exp', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 80 }, view: { main: 'xy' } });
-await settled();
-await key('?'); await settled();
-const cg = await ev(`(() => { const m = document.querySelector('.modal'); return m ? { hs: [...m.querySelectorAll('h3')].map((h) => h.textContent.trim()), deformKeys: /Deformation on or off|Deformation: paths|Play the chain|Paths t ↦/.test(m.innerText) } : null; })()`);
-ok('classic: the guide has no Deformation section and no Keys row for the deformation', cg && !cg.hs.includes('Deformation') && cg.hs.includes('Planes and surfaces') && !cg.deformKeys, cg);
-const cgp = await ev(`(() => { const m = document.querySelector('.modal'); const tr = m && [...m.querySelectorAll('table.keys tr')].find((r) => /move the probe/.test(r.textContent)); return tr ? [...tr.children[0].querySelectorAll('.kbd')].map((k) => k.textContent.trim()) : null; })()`);
-ok('classic: the Keys row for the sound probe has the plain arrows, not Alt with them (that is the steps view\'s)', !!cgp && cgp.includes('←') && !cgp.includes('Alt'), cgp);
-await key('Escape'); await settled();
-await key('k', 4); await settled();
-await type('deformation'); await settled();
-const cp = await ev(`(document.getElementById('palList') || {}).innerText || ''`);
-ok('classic: the palette has no Deformation command and no Guide: Deformation', !!cp && !/Deformation:/.test(cp) && !/Guide: Deformation/.test(cp), cp.slice(0, 300));
-await key('Escape'); await settled();
+// (standards-ok: the classic view's leg, the guide and palette without the deformation and the probe on plain arrows, goes with
+// that view (#998); the steps view's rows above stand alone)
 // the same in Russian: the section's bold names are the page's Russian names for the controls
 await go(`${await ev('location.origin')}/test.html?ns=guidenavru${Date.now()}&lang=ru`); await settled();
 await ev(`Tour.isActive() && Tour.stop && Tour.stop()`); await settled();
