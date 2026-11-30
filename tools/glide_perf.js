@@ -23,7 +23,8 @@
 // --label L    the name of this run in the output lines (default: the name of the folder that holds dist/, e.g. a worktree's;
 //              'url' with --url)
 // --out FILE   the results as JSON (per scene: the rows below, gl: calls per frame, seq: each glide's frame ms, probe: the
-//              render-ahead state at the end: the chain's cost, its plan, the last motion's frames drawn ahead and the probe's log)
+//              render-ahead state at the end: the chain's cost, its plan, the last motion's frames drawn ahead and the probe's log, and half: the half-resolution
+//              governor's frames at each size, __cmwSteps().half, where the build has it)
 // The browser is the perf suite's (test/regress/perf/cdp.js: Chrome, with the platform's ANGLE back end, Metal on a Mac; CMW_ANGLE
 // and CMW_CHROME_ARGS as there), 1440 x 900, one fresh profile per run. Its timings are only comparable on a quiet machine.
 //
@@ -206,7 +207,7 @@ async function main() {
           frames: nfr, int50: r1(q(all('ints'), 0.5)), int95: r1(q(all('ints'), 0.95)),
           cpu50: r1(q(all('cpu'), 0.5)), cpu95: r1(q(all('cpu'), 0.95)), gpu50: r1(q(all('gpu'), 0.5)), gpu95: r1(q(all('gpu'), 0.95)),
           gl: glPer, seq: G.map((g) => g.gpu.map((x, i) => r1(x + g.cpu[i]))),
-          probe: classic ? null : await B.ev('(() => { const s = __cmwSteps(); return { cost: s.aheadCost, plan: s.aheadPlan, ahead: s.ahead, probe: s.aheadProbe }; })()').catch(() => null),
+          probe: classic ? null : await B.ev('(() => { const s = __cmwSteps(); return { cost: s.aheadCost, plan: s.aheadPlan, ahead: s.ahead, probe: s.aheadProbe, half: s.half }; })()').catch(() => null),
           exceptions: B.logs().filter((l) => l.t === 'EXC').map((l) => l.m).slice(0, 3),
         };
         out[key] = res;
