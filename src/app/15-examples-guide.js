@@ -150,7 +150,7 @@
       steps: [{ type: 'pown', params: { n: 2 } }, { type: 'add', params: { c: '-0.1226+0.7449i' } }],
     },
     {
-      name: $t('Newton’s method for z³ − 1'), tryDone: [[{ on: 'repeat-changed', test: (e) => e.n >= 5 }]], try: $t('Try: raise N in the Inspector\'s Repeat row of f₁ to 5: the preimages of 1 crowd onto the boundary of the basins.'), tex: 'w=N_f^{\\circ 3}(z),\\ N_f(z)=z-\\frac{z^3-1}{3z^2}', blurb: $t('Newton’s map for z³ − 1, repeated three times (Repeat × N): Newton’s method from each starting point z, three steps. The root 1 is the target, and its preimages on z, the points that land on it exactly, are marked. Raise N and the plane forms three basins, one for each cube root of 1, whose common boundary is a fractal (a Julia set); the preimages crowd onto it.'), view: { cx: 0, cy: 0, s: 140 },
+      name: $t('Newton’s method for z³ − 1'), tryDone: [[{ on: 'repeat-changed', test: (e) => e.n >= 5 }]], try: $t('Try: open the chip f₁ and raise N in its Repeat row to 5: the preimages of 1 crowd onto the boundary of the basins.'), tex: 'w=N_f^{\\circ 3}(z),\\ N_f(z)=z-\\frac{z^3-1}{3z^2}', blurb: $t('Newton’s map for z³ − 1, repeated three times (Repeat × N): Newton’s method from each starting point z, three steps. The root 1 is the target, and its preimages on z, the points that land on it exactly, are marked. Raise N and the plane forms three basins, one for each cube root of 1, whose common boundary is a fractal (a Julia set); the preimages crowd onto it.'), view: { cx: 0, cy: 0, s: 140 },
       shapes: [{ kind: 'rect', a: [-2, -2], b: [2, 2] }],
       targets: [{ kind: 'point', p: [1, 0] }],
       steps: [{ type: 'custom', params: { expr: 'z-\\frac{z^3-1}{3z^2}', cut: 180 }, repeat: { n: 3, len: 1 } }], rightMode: 'color',
