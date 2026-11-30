@@ -81,8 +81,8 @@ html:not(.ph) .ph-only { display: none !important; }
 :root.ph .chip.readout:has(> .rln) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; }
 :root.ph .chip.readout:has(> .rln)::before { grid-row: 1 / span 2; }
 :root.ph .chip.readout > .rln { grid-column: 2; }
-/* the plane's keys are its view stack (.viewstack): Sphere, Display options and Fit view, the Tilt key on the Stack, and the Both key beside two
-   planes (the zoom buttons give way to the pinch). Its grid is one column of 44 px cells with 8 px between, Tilt, Sphere, Display and
+/* the plane's keys are its view stack (.viewstack): Sphere, Display options and Fit view, and the Tilt key on the Stack (the zoom buttons
+   give way to the pinch). Its grid is one column of 44 px cells with 8 px between, Tilt, Sphere, Display and
    Fit view from the top; a key a view lacks is not in it, so the others close up. On a landscape phone's Stack the Tilt key stands left of
    Display, so the column is no taller. The stack takes no press itself, its keys do: the gaps between them and an empty cell of its grid pass a
    tap to what is under them. (Every pane matches .pane:not(.ph-inset) here and below, as no pane is an inset any more: the qualifier keeps
@@ -422,11 +422,6 @@ html:not(.ph) .ph-only { display: none !important; }
 :root.ph .ph-sheet #propsPanel .ihead .icon-btn { width: 44px; height: 44px; }
 /* (the step's title is a 44 px button: its one line is centred in it, level with the f₃ chip and the type glyph beside it) */
 :root.ph .ph-sheet #propsPanel .insp-step .ihead .ttl-btn { line-height: 40px; }
-/* design-12: Numbers shows Parameters alone, under the sheet's own head */
-.ph-sheet.nums #propsPanel > .insp-sel { display: none !important; }
-/* (the Numbers sheet's title is the sheet's head: the section's own heading would say it twice, and its 240 px floor from the
-   laptop's panel pushed the Tip below the fold) */
-.ph-sheet.nums #propsPanel .insp-params .prm > h2 { display: none; }
 :root.ph .ph-sb #propsPanel > .insp-params, :root.ph .ph-sb #propsPanel .insp-params .prm { min-height: 0; }
 :root.ph .ph-sb #propsPanel > .insp-params { flex: 0 0 auto; }
 /* design-8: the zero and pole rows' Argand and Remove buttons at 44 px */
@@ -434,12 +429,11 @@ html:not(.ph) .ph-only { display: none !important; }
 :root.ph .ph-sheet #propsPanel .pf.zp-item .icon-btn.argand { right: 46px; width: 44px; height: 44px; }
 :root.ph .ph-sheet #propsPanel .icon-btn.zp-del, :root.ph .ph-sheet #propsPanel .params .icon-btn.argand { width: 44px; height: 44px; }
 :root.ph .ph-sheet #propsPanel .params .pair > .inp:has(+ .argand) { padding-right: 48px; }
-/* design-11, russian-12: with a sheet open the two small planes keep their title chips only, Y's chip names w alone */
+/* design-11: with a sheet open the plane keeps its title chip only */
 :root.ph.ph-split:not(.ph-land) :is(.viewstack, .legend-chip) { display: none !important; }
 :root.ph.ph-split:not(.ph-land) .chip.readout { max-width: calc(100% - 16px); }
-/* (the legend chip is hidden there, so its 72 px are not kept: Russian's "w 2 / дел." would be cut by a pixel in the right plane) */
+/* (the legend chip is hidden there, so its 72 px are not kept) */
 :root.ph.ph-split:not(.ph-land) .plot:has(> .legend-chip:not([hidden])) > .chip.readout { max-width: calc(100% - 16px); }
-:root.ph.ph-split:not(.ph-land) #rightReadout::before { content: "w"; }
 /* the split offer in the Editor sheet — names always under their formula, the button 44 px and full width;
    the alone chip keeps its one 44 px target (‹ › do not fit at 360 px) */
 :root.ph .split-offer .so-name { grid-column: 2 / -1; padding-left: 0; text-align: left; }
@@ -470,7 +464,7 @@ html:not(.ph) .ph-only { display: none !important; }
 :root.ph .ph-sheet .shape-name { flex-wrap: wrap; align-items: baseline; row-gap: 0; padding: 4px 0; white-space: normal; -webkit-mask-image: none; mask-image: none; }
 :root.ph .ph-sheet .shape-name .k { font-size: 13px; line-height: 18px; }
 :root.ph .ph-sheet .shape-name .d { flex: 1 0 100%; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; line-height: 16px; }
-/* the plane's keys in one fixed column at the bottom right, in every view: Sphere, Display, then Fit view (Tilt, or Both, on top; a key a view lacks is
+/* the plane's keys in one fixed column at the bottom right, in every view: Sphere, Display, then Fit view (Tilt on top; a key a view lacks is
    not in the column, so the others close up, except on a landscape plane too short for the column, below); keys and legends of the picture stay at the
    top right */
 :root.ph .viewstack { right: 8px; bottom: calc(8px + var(--ph-lift)); }

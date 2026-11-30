@@ -315,8 +315,6 @@
     { const rl = document.querySelector('#leftRail .rail-label'); if (rl) rl.textContent = $tx('rail', 'Draw'); }
     Phone.init(phoneApi());
     // (a language switch on a phone reopens the sheet that was open, More where the switch is)
-    // (and the plane that was large stays large, so each plane's saved view is drawn at the size it was saved at;
-    // build/phone-swap.md)
     if (swPhone && Phone.isOn()) { const sp = swPhone; swPhone = null; if (typeof sp.k === 'string') setTimeout(() => Phone.open(sp.k), 0); }
     setupStepsView();   // (?view=steps)
     if (svMorphT != null) { svPlaceAt(svMorphT); svMorphT = null; }

@@ -928,11 +928,9 @@
     const host = $('toastHost');
     if (host) for (const t of host.querySelectorAll('.toast[data-undo]')) t.remove();
   }
-  // (a message never lands on a control) A desktop's messages sit
-  // above the chain, centred between X's and Y's button columns, as wide as
-  // the room between them, wrapping to a second line; a phone's sit above the chain bar, right of the inset and left of
-  // the plane's key column, or above the inset where that room is too narrow. Placed whenever one shows (an observer
-  // on the host) and when the layout changes.
+  // (a message never lands on a control) In the steps view, on a phone as on a desktop, a message sits over the plane,
+  // above its strip; in the classic view above the chain, from X's left edge to its button column, wrapping to a second
+  // line. Placed whenever one shows (an observer on the host) and when the layout changes.
   // (the bar's height for the plane's keys lives in a stylesheet of its own, so that the root never carries a style attribute)
   let liftSheet = null;
   function toastLift(px) {
@@ -1034,22 +1032,9 @@
     let lo = 8, hi = W - 8, top = chain ? chain.top : base.bottom - 4;
     const dock = [...document.querySelectorAll('.tdock:not([hidden])')].map(box).filter(Boolean);
     for (const d of dock) top = Math.min(top, d.top);
-    const inset = box(document.querySelector('.panes > .pane.ph-inset'));
-    if (inset) {
-      // a phone with the inset: right of it, left of the large plane's keys at the bottom
-      const big = document.querySelector('.panes > .pane:not(.ph-inset):not([hidden])');
-      const keys = big ? [...big.querySelectorAll('.viewstack .vbtn')].map(box).filter((r) => r && r.width > 0 && r.bottom > inset.top) : [];
-      lo = inset.right + 8;
-      for (const r of keys) hi = Math.min(hi, r.left - 8);
-      if (hi - lo < 200) {
-        lo = 8; hi = W - 8; top = inset.top;
-        for (const r of keys) if (r.bottom > top - 80) hi = Math.min(hi, r.left - 8);
-      }
-    } else {
-      // X's plane: from its left edge to its own button column
-      const p = $('paneL'), stack = p && p.getClientRects().length ? box(p.querySelector('.viewstack')) : null, pl = box($('plotL'));
-      if (stack && pl && pl.width > 0) { lo = pl.left + 8; hi = stack.left - 8; }
-    }
+    // X's plane: from its left edge to its own button column
+    { const p = $('paneL'), stack = p && p.getClientRects().length ? box(p.querySelector('.viewstack')) : null, pl = box($('plotL'));
+      if (stack && pl && pl.width > 0) { lo = pl.left + 8; hi = stack.left - 8; } }
     if (!(hi - lo >= 160)) { clear(); return; }
     host.setAttribute('data-placed', '');
     st.left = Math.round((lo + hi) / 2) + 'px';

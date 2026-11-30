@@ -5,7 +5,7 @@
 // ⋯ button, with no title. In the X → Y view a Regions button holds the regions' display (#363: their fill is the
 // phase of z, no pattern to choose). English and Russian. A command file for a CDP daemon (test/cdp_kit README).
 // (standards-ok: the phone's Display sheet in the classic views goes with the classic phone layout, #996: a phone opens the
-// steps view, whose Display sheet the phone suites check)
+// steps view, whose Display sheet phone_sheets_cmd checks (its title and regions) and phase_style_cmd (its style row))
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const U = `http://localhost:${PORT}/test.html`;
 const fails = [];
