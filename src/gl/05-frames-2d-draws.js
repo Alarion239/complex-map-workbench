@@ -521,11 +521,12 @@
   // -> null: layers cannot be drawn here (opacity >= 1, one layer, no target or program yet): nothing was drawn, the
   // caller draws the front layer as it does at opacity 1; else draw()'s last result (false: a layer's draw failed, nothing
   // reached the frame)
+  // noCompile: only with the layers' program already linked (null otherwise), none is started for it (a stand-in's)
   // (band: the frame's sheets can tie, carryResolve's band: each pixel's smallest key is drawn first, and the layers peel in
   // the order it resolves, the tied sheets by their tie order, so each layer is one sheet where they tie too. The band is
   // about the front group's key alone: a second group of tied sheets behind it (z³ + z⁶'s outer ring of three) peels by
   // the key's own order)
-  function carryLayers(alpha, draw, band = null, ord = 0) {
+  function carryLayers(alpha, draw, band = null, ord = 0, noCompile = false) {
     if (!ok || peelBad || peelOn || resOn) return null;
     let n = Math.min(PEEL_MAX, invK(alpha));
     if (n < 2) return null;
@@ -534,7 +535,7 @@
       peelQ.forEach((q) => gl.deleteQuery(q)); peelQ = null;
     }
     if (peelSeen) n = Math.max(2, Math.min(n, peelSeen + 1));
-    const Q = program('carryLayers'), T = Q ? peelTarget(n) : null;
+    const Q = noCompile ? programLinked('carryLayers') : program('carryLayers'), T = Q ? peelTarget(n) : null;
     if (!T) return null;
     let done = true, nq = null;
     if (band != null) {

@@ -243,10 +243,11 @@
     if (carry.cauchy || !lay.every((d, i) => d.e && carriedW(d.e, T, sts[i].preZ, map))) return false;
     return carryResolved(() => lay.every((d, i) => GLR.drawPreMapped(d.res, Object.assign({}, sts[i], { carry: Object.assign({}, carry, { w: true }) }))), ties);
   }
-  // draw(): the stand-in's draws, through the resolve of ties when the frame's sheets can tie (ties: their count at the frame's
-  // start), as the meshes' own programs are drawn
+  // draw(): the stand-in's draws, through the layers when the opacity is below 1 and their program is linked (each covering sheet
+  // composited, as the meshes' own programs are drawn; the stand-in starts no compile of its own) and the resolve of ties when the frame's sheets can tie (ties: their count at the frame's start)
   function carryResolved(draw, ties) {
-    const r = ties ? GLR.carryResolve(svTieBand(), draw, ties) : null;
+    const a = svOpacity(), band = ties ? svTieBand() : null;
+    const r = a < 0.999 && GLR.carryLayers ? GLR.carryLayers(a, draw, band, ties || 0, true) : ties ? GLR.carryResolve(band, draw, ties) : null;
     return r === null ? draw() : r;
   }
   // the source point of a pre-mapped mesh's polar coordinates (px, py) (PAT_PRE's, ln |z| clamped as PRE_SRC's)

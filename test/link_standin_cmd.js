@@ -261,20 +261,23 @@ for (const [name, scene, slow] of [['zero', 'zero', 1], ['pole', 'pole', 1], ['s
 // the key tells them apart and both draws show the same sheet)
 // (the third scene: 1/z, whose SphereMesh holds z = ∞ in cart 2 triangles, P = 1/z. The fourth: z² at T = 0 with the camera at
 // z = 0, where z and -z reach one point and their sheet keys tie: the stand-in draws through the resolve of ties, as the linked
-// frame does, so a dense grid of the whole pane is the linked frame's colours, not the other sheet's)
+// frame does, and through the layers at the default opacity, below 1, as it does: a dense grid of the whole pane is the
+// linked frame's colours (within 12 levels), not the other sheet's or the front sheet's alone)
 for (const [T, inf, tie] of [[0, false, false], [1, false, false], [1, true, false], [0, false, true]]) {
   const tag = `glideT${T}${inf ? 'inf' : ''}${tie ? 'tie' : ''}`, nsg = 'lsg' + T + (inf ? 'i' : '') + (tie ? 't' : '') + Date.now(), what = `${T ? 'w₁' : 'z'}${inf ? ' (1/z: the mesh holds z = ∞)' : ''}${tie ? ' (the camera at z = 0: the sheet keys tie)' : ''}`, view = tie ? {} : { srcView: { cx: 0.5, cy: 0.25, s: 90 } }, nG = tie ? [48, 30] : [16, 10];
   await seed(nsg, inf ? { steps: [{ type: 'custom', params: { expr: '\\frac{1}{z}' } }, { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 } }], ...view, sv: { at: 1, T, scope: 'all', surf: 'plane' } }
     : { steps: [{ type: 'pown', params: { n: 2 } }, { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 } }], ...view, sv: { at: 1, T, scope: 'all', surf: 'plane' } });
   await go(`${base}/test.html?ns=${nsg}&glhold`);
   await settled({ max: 20000, panes: false, until: loaded });
-  // (opacity 1: below it the linked frame composites every covering sheet, the stand-in draws the front one alone)
-  await ev("__cmwSet('alpha', 1), __cmwSteps({ park: 1.5 }), 1");
+  // (the tie scene keeps the default opacity, below 1, where the linked frame composites every covering sheet: the two of z²)
+  // (the layers' program is made ahead by the page's idle job, as the stand-in starts no compile of its own: the wait ends on a
+  // frame drawn through the layers)
+  await ev(`${tie ? '' : "__cmwSet('alpha', 1), "}__cmwSteps({ park: 1.5 }), 1`);
   const parked = await settled({ only: true, max: 30000, until: `(() => { const s = __cmwSteps(); return Math.abs(s.x - 1.5) < 1e-9 && s.T === ${T} && s.moving; })()` });
   const Pg = await K.paneOf(), ptsG = K.grid(Pg, 16, 10);
   // (in colour: at least 60 % of a 16 x 10 grid of the pane's points, once at least 100 of them are read, in a frame of
   // the parked place: the stand-in's positions mapped by its map (__cmwCarried().pos), not the plane drawn before the park)
-  const gWait = await settled({ only: true, max: 60000, until: `(() => { if (${carriedShort}) return true; if (!(__cmwCarried() && __cmwCarried().pos)) return false; const q = ${K.pxIn(ptsG)}.px.filter(Boolean).map((p) => p[4]); return q.length >= 100 && q.filter((p) => Math.max(p[0], p[1], p[2]) - Math.min(p[0], p[1], p[2]) > 40).length >= 0.6 * q.length; })()` });
+  const gWait = await settled({ only: true, max: 60000, until: `(() => { if (${carriedShort}) return true; if (!(__cmwCarried() && __cmwCarried().pos)) return false; if (${tie} && !GLR.carryLayerFrames()) return false; const q = ${K.pxIn(ptsG)}.px.filter(Boolean).map((p) => p[4]); return q.length >= 100 && q.filter((p) => Math.max(p[0], p[1], p[2]) - Math.min(p[0], p[1], p[2]) > 40).length >= 0.6 * q.length; })()` });
   const gPx = (await K.lpx(K.grid(Pg, nG[0], nG[1]))).px;
   // (1/z: the image of z = ∞ is w₁ = 0, which the frame's map keeps at 0, so rings of 12 points about the plane's origin, 4, 8 and
   // 12 px out, are the cart 2 triangles' points, and are held against the linked frame too)
@@ -293,8 +296,8 @@ for (const [T, inf, tie] of [[0, false, false], [1, false, false], [1, true, fal
   info[tag + 'After'] = gAfter.list ? gAfter.runs : null;
   ok(`the glide frame, colour plane ${what}, after the release: no frame pending with nothing drawn`, shortG || (!!gAfter.list && !gAfter.list.includes('blank')), info[tag + 'After']);
   const gLinked = await settled({ max: 20000 });
-  info[tag + 'Match'] = K.tally(gPx, (await K.lpx(K.grid(Pg, nG[0], nG[1]))).px, { tol: 24, skip: (k) => !gPx[k] || K.bare(gPx[k][4]) });
-  ok(`the glide frame, colour plane ${what}, once linked: the stand-in had its colours (at least ${tie ? 98 : 90} % of the points within 24 levels)`, shortG || (gLinked.ok && info[tag + 'Match'].n >= 96 && info[tag + 'Match'].wrong <= (tie ? 0.02 : 0.1) * info[tag + 'Match'].n), info[tag + 'Match']);
+  info[tag + 'Match'] = K.tally(gPx, (await K.lpx(K.grid(Pg, nG[0], nG[1]))).px, { tol: tie ? 12 : 24, skip: (k) => !gPx[k] || K.bare(gPx[k][4]) });
+  ok(`the glide frame, colour plane ${what}, once linked: the stand-in had its colours (at least ${tie ? '98 % of the points within 12' : '90 % within 24'} levels)`, shortG || (gLinked.ok && info[tag + 'Match'].n >= 96 && info[tag + 'Match'].wrong <= (tie ? 0.02 : 0.1) * info[tag + 'Match'].n), info[tag + 'Match']);
   if (inf) {
     info[tag + 'Ring'] = K.tally(ringHeldG, (await K.lpx(ringG)).px, { tol: 24, note: (k) => ({ k }) });
     ok('the glide frame, colour plane w₁ (1/z: the mesh holds z = ∞), once linked: every point of rings about the image of z = ∞ within 24 levels', shortG || (gLinked.ok && info[tag + 'Ring'].n >= 30 && info[tag + 'Ring'].paper === 0 && info[tag + 'Ring'].wrong === 0), info[tag + 'Ring']);
