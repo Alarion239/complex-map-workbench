@@ -740,7 +740,9 @@
   // tie by the tie order. The inverse pass (invPrep, invOwnPath) and the meshes (smKeyOf, svSheetKey) all take this window.
   // p: for each n, a point z₀ and the point z₁ with F(z₁) = F(z₀) that Newton's method reaches from z₀ turned about the
   // centre, so p = (z₁ − ω z₀) / (1 − ω); kept when F is unchanged by the turn about p at KEY_SNAP_PTS points (to KEY_SNAP_REL)
-  // and p is not the centre itself (within 1e-12 of R: clipWin as it is). Memoized by the planes, the chain and clipWin
+  // and p is not the centre itself (within 1e-12 of R: clipWin as it is). The test's floor, 1 + |F|, is svTies': zoomed in
+  // near a zero of F it is absolute, so a map symmetric to within it there (z³ + z⁴ at R = 1e-4) snaps, as svTies takes its
+  // sheets as tied. Memoized by the planes, the chain and clipWin
   const KEY_SNAP = 1e-3, KEY_SNAP_N = 8, KEY_SNAP_PTS = 7, KEY_SNAP_REL = 1e-9, keySnapMemo = new Map();
   function keyWinFor(a, b) {
     const w = clipWin, key = [a, b, chainSig[b], w.x0, w.x1, w.y0, w.y1].join('|');

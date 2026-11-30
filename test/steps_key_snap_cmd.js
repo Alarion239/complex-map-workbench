@@ -10,7 +10,9 @@
 // - the window off 0 by NEAR_OFF of R (control: the window's centre is off 0 by over a tenth of that): the key's centre is
 //   0 again, and the two frames differ in at most APART_MAX of the pixels, as centred, with the meshes' frame no rougher
 //   than centred (within ROUGH_MARGIN of carry_kit's rough points);
-// - the window off 0 by FAR_OFF of R, past the snap: the key's centre is the window's own.
+// - the window off 0 by FAR_OFF of R, past the snap: the key's centre is the window's own;
+// - z³ + EPS z, symmetric about 0 only to EPS (no centre of symmetry), the window off 0 by NEAR_OFF of R: the key's
+//   centre is the window's own.
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -18,12 +20,13 @@ const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const { DRAWN, openSteps, toPlane, rough } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
 const KEY_SNAP = 1e-3;             // the snap's reach, of R (02-gpu-regions.js keyWinFor)
-const NEAR_OFF = 5.3e-4;           // the window's centre off 0 inside the reach, of R (#2190's smallest pan: 17.5 % apart before the snap)
+const NEAR_OFF = 5.3e-4;           // the window's centre off 0 inside the reach, of R (#2190's smallest pan: 8.9 % apart before the snap)
 const FAR_OFF = 2e-2;              // and past it
 const APART_MAX = 0.01;            // the share of the pane's pixels the meshes' frame may differ in from the exact pass's (centred: about 0.1 %)
 const ROUGH_MARGIN = 0.05;         // the share of rough points over the centred frame's the off-centre one may have
 const PIX_TOL = 24;                // a pixel differs over this in some channel (0..255)
 const DRAWN_WAIT = 60000;          // ms
+const EPS = 1e-6;                  // z³ + EPS z: F's change under the turn by a third about 0, about EPS·R, is far over the snap's test
 await view(1200, 800, false, false);
 const STEPS = [{ type: 'pown', params: { n: 3 }, on: true }];
 const PIX = `window.__ksPx = () => { const c = document.getElementById('canvasL'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data; }; 1`;
@@ -57,6 +60,11 @@ ok(`off 0 by ${NEAR_OFF} of R: the meshes' frame differs from the exact pass's i
 ok(`off 0 by ${NEAR_OFF} of R: the meshes' frame is no rougher than centred (within ${ROUGH_MARGIN * 100} % of the points)`, near.n >= 0.9 * near.of && near.share <= centred.share + ROUGH_MARGIN, { near, centred });
 const far = info.far = await frame(FAR_OFF * R);
 ok(`off 0 by ${FAR_OFF} of R, past the snap: the key's centre is the window's own`, Math.hypot(far.key.c[0] - far.key.win[0], far.key.c[1] - far.key.win[1]) <= 1e-12 * R && Math.hypot(...far.key.win) > 0.5 * FAR_OFF * R, far.key);
+const nearSym = info.nearSym = await (async () => {
+  await openSteps(PORT, [{ type: 'custom', params: { expr: `z^3+${EPS}z` }, on: true }], { srcView: { cx: NEAR_OFF * R, cy: 0, s: 80 } });
+  return ev('(() => { const k = __cmwSvKey(1), w = __cmwClipWin().win; return k && { c: [(k.win.x0 + k.win.x1) / 2, (k.win.y0 + k.win.y1) / 2], win: [(w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2] }; })()');
+})();
+ok(`z³ + ${EPS} z, off 0 by ${NEAR_OFF} of R: no centre of symmetry, so the key's centre is the window's own`, !!nearSym && Math.hypot(nearSym.c[0] - nearSym.win[0], nearSym.c[1] - nearSym.win[1]) <= 1e-12 * R && Math.hypot(...nearSym.win) > 0.1 * NEAR_OFF * R, nearSym);
 const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
 ok('no console errors', exc.length === 0, exc.slice(0, 4));
 return { pass: fails.length === 0, fails, info };
