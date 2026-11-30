@@ -95,7 +95,7 @@ const FINE = [512, 384], COARSE = [32, 32];   // the far rings' points a side fo
 const PX_TOL = 30, SAT = 24;           // (the pixel rows: a channel more than PX_TOL apart; a surface pixel's channels span more than SAT)
 const PX_FINE_MAX = 0.02;              // (xii)'s bound on the share of pixels apart from the fine-ring frame
 const SAME_PX_FRAC = 0.001;            // (xviii)'s and (xx)'s bound: 0 measured
-const DEPTH_FRAC = 0.005;               // (xvii)'s bound: the stencil hid 2.2 % of the surface there, the depth draw leaves 0.04 % apart
+const DEPTH_FRAC = 0.00025;             // (xvii)'s bound: the stencil hid 2.2 % of the surface there, the second pass leaves 6 px apart (0.04 % with the triangles across the box's edge left out whole)
 const LIM = 300000;
 const JUMP_MISSED_MAX = 55;            // B's outer far ring at u = .5: the jumps the rule misses (under J's margin) before the copies' gap counted
 

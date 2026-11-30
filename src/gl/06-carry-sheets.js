@@ -2,8 +2,8 @@
   // The far patches of sheetPatches (each sheet's far rings, drawn by drawPatch with the sheets' program Lp, the polygon
   // offset and the stencil of the box's cells and the pole patches on) as the single surface's are drawn (drawFarRings):
   // where the stencil is clear, then, where their ring is alone (svLandFar: the principal carry's places have no period),
-  // the inner ring again by depth over what the box and the pole patches drew, leaving out each triangle with a corner in
-  // the box's rectangle in plane s (uSrc) or in a pole patch's disc (LAND_SHEET_VS, CARRY_ALONE). A ring point of one
+  // the inner ring again by depth over what the box and the pole patches drew, leaving out each point in the box's
+  // rectangle in plane s (uSrc) or in a pole patch's disc (LAND_SHEET_VS, CARRY_ALONE; LAND_FS). A ring point of one
   // sheet is then drawn where it is nearer than another sheet's box. Each sheet is one branch over the same points of
   // plane s, so a ring point and a box point share a place only where two branches agree; a map whose places repeat
   // keeps the stencil, as the single surface does. The outer ring is left to the stencil, as the single surface's is: the

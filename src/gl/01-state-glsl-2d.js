@@ -664,14 +664,18 @@ float net(vec2 g, vec2 gw) { return max(iso(g.x, gw.x, 1.0), iso(g.y, gw.y, 1.0)
   vec3 col = c0;
 `;
   // a pre-mapped mesh's polar pattern coordinates gp = (ln |z|, arg z) * 16 / tau back to (|z|, arg z) (preRT) and to the
-  // source point z (preSrc): PAT_PRE.pre's and CARRY_FS's pre option's one conversion (ln |z| clamped to [-80, 80], so
+  // source point z (preSrc): PAT_PRE.pre's and CARRY_FS's pre option's one conversion (ln |z| clamped to [-PRE_LN, PRE_LN], so
   // its exp stays a finite float32: e^88.7 is past the largest); preInv: the source point z = 1/u of a triangle that
   // carries u about infinity (vCart 2), |u|^2 under 1e-30 sent to z = 1e15, the largest |z| it gives above that (finite
   // for cfin, which takes |z| from 1e30 on as no value)
-  const PRE_SRC = `vec2 preRT(vec2 gp) { return vec2(exp(clamp(gp.x * (TAU / 16.0), -80.0, 80.0)), gp.y * (TAU / 16.0)); }
+  const PRE_LN = 80;
+  const PRE_SRC = `vec2 preRT(vec2 gp) { return vec2(exp(clamp(gp.x * (TAU / 16.0), -${PRE_LN}.0, ${PRE_LN}.0)), gp.y * (TAU / 16.0)); }
 vec2 preSrc(vec2 gp) { vec2 rt = preRT(gp); return rt.x * vec2(cos(rt.y), sin(rt.y)); }
 vec2 preInv(vec2 u) { float q = dot(u, u); return q > 1e-30 ? vec2(u.x, -u.y) / q : vec2(1e15, 0.0); }
 `;
+  // 1/v, a finite stand-in for infinity at v = 0: the stand-ins' (STANDIN_W, CARRY_FS's w option), programs without the
+  // chain (whose GLSL has a cinv of its own)
+  const CINV = 'vec2 cinv(vec2 v) { float q = dot(v, v); return q > 0.0 ? vec2(v.x, -v.y) / q : vec2(1e38); }\n';
   const PAT_CHAIN = glsl`  if (uPattern == 1) {              // Checker
     col = mix(mix(c0, c1, checker(g, gw)), 0.5 * (c0 + c1), m);
     if (uLines > 0.5) col = mix(col, k, 0.35 * net(g, gw));
@@ -765,17 +769,19 @@ ${sphere ? glsl`
   // aPos = w - w0 (flat; uRel = view centre - w0, a float64 difference) or the conjugate lift of w (globe); aAttr the
   // pattern coordinates (PAT_PRE.pre); aTri the triangle's area scale (vJac, the Area scale pattern); aCart 1 where the
   // triangle's vP is its source point itself, not its polar coordinates (SphereMesh's cart: about z = 0), 2 where it is
-  // u = 1/z (about z = infinity)
-  const PRE_VS = (sphere) => `
+  // u = 1/z (about z = infinity); w: aW the colour plane's point G of the vertex's source point, in the form aW.z gives, the
+  // same at a triangle's three corners: 0, (ln |G|, arg G) * 16 / tau as vP's; 1, G itself; 2, 1/G (vW and vWm, CARRY_FS's
+  // w option)
+  const PRE_VS = (sphere, w = false) => `
 layout(location = 0) in ${sphere ? 'vec3' : 'vec2'} aPos;
 layout(location = 1) in vec4 aAttr;
 layout(location = 2) in float aTri;
 layout(location = 4) in float aCart;
-out vec2 vG; out vec2 vP;
+${w ? 'layout(location = 3) in vec3 aW;\nout vec2 vW; flat out float vWm;\n' : ''}out vec2 vG; out vec2 vP;
 flat out float vJac; flat out float vKErr; flat out float vKDz; flat out float vCart;
 ${sphere ? 'out vec3 vNor; out vec3 vPos;\nuniform mat4 uMVP;' : 'uniform vec2 uRel; uniform vec2 uScale;'}
 void main() {
-  vG = aAttr.xy; vP = aAttr.zw; vJac = aTri; vKErr = -1.0; vKDz = 0.0; vCart = aCart;
+  vG = aAttr.xy; vP = aAttr.zw; vJac = aTri; vKErr = -1.0; vKDz = 0.0; vCart = aCart;${w ? ' vW = aW.xy; vWm = aW.z;' : ''}
 ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPos * 1.002, 1.0);' : '  gl_Position = vec4((aPos - uRel) * uScale, 0.0, 1.0);'}
 }
 `;
@@ -1313,8 +1319,7 @@ void main() {
   // bilinear in w, or in 1/w where the cell's four nodes all have |w| > 1 (about a pole, where 1/w is close to linear); a
   // cell with a node that is not finite takes its nearest node's value. Needs FIN
   const STANDIN_W = `
-vec2 cinv(vec2 v) { float q = dot(v, v); return q > 0.0 ? vec2(v.x, -v.y) / q : vec2(1e38); }
-vec2 standInW(sampler2D t, vec2 q) {
+${CINV}vec2 standInW(sampler2D t, vec2 q) {
   ivec2 n = textureSize(t, 0);
   ivec2 i = clamp(ivec2(floor(q)), ivec2(0), n - 2);
   vec2 f = clamp(q - vec2(i), 0.0, 1.0);
@@ -1360,15 +1365,17 @@ void main() {
   // flat plane's carried colour while the style is Cauchy, CARRY_CAUCHY): with uCT >= 0 it is the Cauchy integral's colour at
   // sa instead, F the stages (0, uCT] (the whole chain, uCT its length): the one chain call serves both, the range chosen
   // by uCT, and the curve's edges and poles are those of the plot on plane z. Without cz the program has none of it
-  const CARRY_FS = (id, key = true, pre = false, clip = false, centroid = false, cz = false) => `
+  // (w, with pre: the colour plane's point comes with the mesh, vW in the form vWm gives (PRE_VS's w option), mapped on
+  // the CPU: a stage without the chain, the stand-in while its programs link)
+  const CARRY_FS = (id, key = true, pre = false, clip = false, centroid = false, cz = false, w = false) => `
 uniform int uGs; uniform int uGt;${cz ? ' uniform int uCT; uniform vec2 uEdgeO;' : ''}
-${key ? PRE_KEY_DECL + PRE_KEY_RES : ''}${centroid ? 'centroid in' : 'in'} vec2 vP;
-${cz ? CAUCHY_CORE('sw', 'uCEdges') + CARRY_W : ''}${pre ? 'uniform int uPreZ; flat in float vCart;\n' + PRE_SRC : ''}${clip ? 'in float vSide;\nflat in float vSideTol;\n' : ''}out vec4 o;
+${key ? PRE_KEY_DECL + PRE_KEY_RES : ''}${centroid ? 'centroid in' : 'in'} vec2 vP;${w ? ' in vec2 vW; flat in float vWm;' : ''}
+${cz ? CAUCHY_CORE('sw', 'uCEdges') + CARRY_W : ''}${pre ? 'uniform int uPreZ; flat in float vCart;\n' + PRE_SRC : ''}${w ? CINV : ''}${clip ? 'in float vSide;\nflat in float vSideTol;\n' : ''}out vec4 o;
 void main() {
 ${clip ? '  if (vSide < -vSideTol) discard;\n' : ''}  vec2 sa = ${pre ? 'uPreZ == 1 || (vCart > 0.5 && vCart < 1.5) ? vP : vCart > 1.5 ? preInv(vP) : preSrc(vP)' : 'vP'};
 ${key ? PRE_KEY + '  if (uKRes.x == 1) { o = vec4(sa - 0.5 * (uKWin.xy + uKWin.zw), 0.0, 0.0); return; }\n' : ''}${cz ? `  bool cz = uCT >= 0;
   vec2 sw = carryW(sa);
-  o = vec4(cz ? cauchyCol(sa, sa - uEdgeO, sw) : dcolor(sw), 1.0);` : `  o = vec4(dcolor(${id ? 'sa' : 'chainRange(sa, uGs, uGt)'}), 1.0);`}
+  o = vec4(cz ? cauchyCol(sa, sa - uEdgeO, sw) : dcolor(sw), 1.0);` : `  o = vec4(dcolor(${w ? 'vWm > 1.5 ? cinv(vW) : vWm > 0.5 ? vW : preSrc(vW)' : id ? 'sa' : 'chainRange(sa, uGs, uGt)'}), 1.0);`}
 }
 `;
   // the carried colour on the globe: the whole sphere of plane s as a grid of uN cells in (phi, theta), z =

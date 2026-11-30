@@ -8,8 +8,8 @@
   // LAND_CARRY_NRM_VS: jumpsAt). The box's grid (uPolar 0) leaves out a triangle whose corners all lie in one of the uDiscN
   // discs uDisc (x, y, r: a seamed patch's, svPatchSeam), which that patch draws; a patch with uDup (n.x, n.y,
   // half-width, 1: the outer far ring of a periodic carry, svLandFar) the cells between its gap column uGap (dupGap)
-  // and the next, which span its copies' strip (CARRY_ZIN); a far ring's second pass (uAlone 1, CARRY_ALONE) one with a
-  // corner that the box or a pole patch draws. t0, t1, t2: its corners' texels. carryWorld: a place on the plane and a
+  // and the next, which span its copies' strip (CARRY_ZIN); a far ring's second pass (uAlone 1, CARRY_ALONE) one whose
+  // corners all lie in what the box or one pole patch draws. t0, t1, t2: its corners' texels. carryWorld: a place on the plane and a
   // height, in the block's world units, as the draw places them. uColOn 1 keeps only the cells of columns uCol0 to uCol1
   // (a seam's far patch about the cut's ray, seamCols; uCol0 > uCol1 wraps round through column 0). pastBlock: a
   // triangle wholly past one of the block's sides (its half extent uAspect), every fragment of which LAND_FS would
@@ -179,7 +179,7 @@ void refined() {
   vec4 tv = k == 0 ? ta : (k == 1 ? tb : tc), t2 = rfAt(iv + 1);
   vec2 G = vec2(tv.w - 1.0, t2.w) / 16.0;
   ivec2 c = lstCell(uRefE + e);
-  vZ = carryZ(G);
+  vZ = carryZ(G); vDrawn = drawnD(vZ);
   vPos = carryWorld(tv.xy, tv.z);
   vNor = t2.xyz;
   vec2 f = G - vec2(c);

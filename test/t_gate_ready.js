@@ -34,7 +34,7 @@ const bash = (code, env) => {
   return { status: r.status, stdout: r.stdout + r.stderr, out: o, sum: fs.readFileSync(sum, 'utf8') };
 };
 
-ok('the workflow runs on ready_for_review', /types: \[[^\]]*ready_for_review[^\]]*\]/.test(Y));
+ok('the workflow runs only by hand: workflow_dispatch is its one trigger', /^on:\n {2}workflow_dispatch:/m.test(Y) && !/^ {2}(pull_request|push|schedule):/m.test(Y));
 const group = (/^ {2}group: (.*)$/m.exec(Y) || [])[1] || '';
 ok('a ready-for-review run into another branch has a concurrency group of its own', group.includes(`${READY} && '-ready'`), group);
 const ready = job('ready');
