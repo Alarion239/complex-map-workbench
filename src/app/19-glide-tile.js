@@ -262,6 +262,10 @@
     if (!spot) { el.hidden = true; el.style.visibility = ''; return; }
     if (i === 2) svTileMorphAt(mo, bt.u);
     else (i === 0 ? svTile.a : svTile.b).style.opacity = String(i === 0 ? oa : ob);
+    // (the plane's compiling note stands clear of the tile, cornerNote: a frame drawn before the tile came or moved has it where the
+    // tile now is, so the plane is drawn again while it compiles)
+    const moved = el.hidden || el.style.left !== spot.left + 'px' || el.style.top !== spot.top + 'px';
     el.hidden = false;
     el.style.left = spot.left + 'px'; el.style.top = spot.top + 'px'; el.style.visibility = '';
+    if (moved && compileT.has(paneL)) requestRender('L');
   }

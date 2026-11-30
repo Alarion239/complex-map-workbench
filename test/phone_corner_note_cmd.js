@@ -17,8 +17,11 @@
 // has room for it between the chip and the bar: it is drawn there, clear of everything and 8 px or more from the chip. Every note read is also clear of the plane's readout and colour key.
 // On a desktop (1280 × 800) with the shape selected and a message up, the note's foot is 8 px above the plane's, as it has always been.
 // A glide frame's formula tile (#svTile, "w₂ = 1/w₁") stands over the same lower left corner (#2743): the chain z² then 1/z, the glide
-// parked at x = 1.5 between w₁ and w₂, colour plane w₁, Everywhere, at 1200 × 800 and 390 × 844 (control: the tile shows): the note
-// meets neither the tile nor any other box over the plane, and stands inside the plane, CORNER_GAP (FOOT) or more from the tile.
+// parked straight after the page loads at x = 1.5 (between w₁ and w₂) and at x = 0.5 (between z and w₁), colour plane w₁, Everywhere,
+// at 1200 × 800 and 390 × 844 (control: the tile shows): once the tile is laid out and the page is quiet, the last note drawn meets
+// neither the tile nor any other box over the plane, and stands inside the plane, CORNER_GAP (FOOT) or more from the tile. (The tile is
+// laid out at an idle moment after the frame that drew the note: the plane is drawn again for it.) The same once the window is 60 px
+// shorter, which draws the plane at once and lays the tile out at its new place after that frame.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -211,8 +214,8 @@ const readStill = () => read(false);
   ok(`${tag}: a shape selected and a message up, the note's foot is ${FOOT} px above the plane's, as before`, !!sel && Math.abs(sel.foot - FOOT) <= 1, sel);
 }
 // a glide frame's formula tile over the plane's lower left corner (#2743)
-for (const [w, h, phone] of [[1200, 800, false], [390, 844, true]]) {
-  const tag = `${w}×${h}, the glide parked at 1.5`;
+for (const [w, h, phone, x] of [[1200, 800, false, 1.5], [390, 844, true, 1.5], [1200, 800, false, 0.5], [390, 844, true, 0.5]]) {
+  const tag = `${w}×${h}, the glide parked at ${x}`;
   await view(w, h, false, phone);
   const ns = 'pcnt' + w + Date.now() % 100000;
   await seed(ns, { steps: [{ type: 'pown', params: { n: 2 } }, { type: 'custom', params: { expr: '1/z', cut: 180 } }], shapes: [{ kind: 'disc', c: [0, 0], r: 1, id: 's1' }], sv: { at: 1, T: 1, scope: 'all', surf: 'plane' } });
@@ -220,12 +223,23 @@ for (const [w, h, phone] of [[1200, 800, false], [390, 844, true]]) {
   await settled({ max: 30000, panes: false, until: loaded });
   if (phone) await settled({ only: true, max: 20000, panes: false, until: `document.documentElement.classList.contains('ph')` });
   await settled({ only: true, max: 20000, panes: false, until: `!document.querySelector('#toastHost .toast')` });
-  await ev('__cmwSteps({ park: 1.5 }); 1');
-  await settled({ only: true, max: 20000, panes: false, until: '(() => { const s = __cmwSteps(); return Math.abs(s.x - 1.5) < 1e-9 && !s.anim; })()' });
-  const r = info[tag] = await readNow();
+  await ev(`__cmwSteps({ park: ${x} }); 1`);
+  await settled({ only: true, max: 20000, panes: false, until: `(() => { const s = __cmwSteps(); return Math.abs(s.x - ${x}) < 1e-9 && !s.anim; })()` });
+  // (the tile laid out where it stays, then the page quiet: the last note drawn is the one that stands)
+  await settled({ only: true, max: 20000, panes: false, until: `(() => { const t = document.getElementById('svTile'); return !!t && !t.hidden && t.style.visibility !== 'hidden'; })()` });
+  await frames(); await frames();
+  await settled({ max: 20000, panes: false });
+  const r = info[tag] = await read(false);
   ok(`${tag}: the glide's formula tile shows over the plane, and the plane draws the compiling note (control)`, !!r && !r.gaveWay && !!r.over.tile, r);
   ok(`${tag}: the note meets neither the tile nor any other box over the plane, and stands inside the plane`, clear(r), r);
   ok(`${tag}: the note is ${FOOT} px or more from the tile`, !!r && !r.gaveWay && (gapTo(r, 'tile') >= FOOT - SLACK || r.box.left >= r.over.tile.right + FOOT - SLACK || r.box.right <= r.over.tile.left - FOOT + SLACK), { gap: r && gapTo(r, 'tile'), r });
+  // (the window resized: the plane is drawn at once, and the tile laid out at its new place after that frame)
+  await view(w, h - 60, false, phone);
+  await settled({ only: true, max: 20000, panes: false, until: `(() => { const t = document.getElementById('svTile'); return !!t && !t.hidden && t.style.visibility !== 'hidden'; })()` });
+  await frames(); await frames();
+  await settled({ max: 20000, panes: false });
+  const q = info[tag + ', resized'] = await read(false);
+  ok(`${tag}, the window ${h - 60} px tall: the last note drawn still meets no box over the plane and stands inside it`, clear(q) && !!q.over.tile, q);
 }
 const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
 ok('no console errors', exc.length === 0, exc.slice(0, 4));
