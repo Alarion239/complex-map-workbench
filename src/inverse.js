@@ -39,7 +39,7 @@ const Inverse = (() => {
     IPOW_MAX, opAff, opMob, opIpow, opRootPow, opExp, opLog, asinS, acosS, asinhS, atanS, atanhS, opSin, opCos,
     opTan, opSinh, opCosh, opTanh, tanhAnc, tanAnc, P1, PI_, opAsin, opAcos, opAtan, opAsinh, opAcosh, opAtanh,
     opJouk, opIjouk, opConj, opQuad, opRat2, opRatN, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, opNewt, newtStep, NEWT_K, NEWT_RAY, newtRayStages, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT,
-    newtBackK, newtGridK, newtSeedCounts, stepOps, rationalForm,
+    newtBackK, newtGridK, newtSeedCounts, stepOps, rationalForm, zoomCert, setCertOn,
     REPT_DEG, REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH,
     reptNode, reptEnclose, reptDisc, reptMono, reptForm, reptHead, opRept
   } = InvOps;
@@ -2182,25 +2182,6 @@ const Inverse = (() => {
     const ok = [fp, fm, f2, line, h].every(isFin) && abs(res) > 0 && abs(sub(f2, pred)) <= 1e-4 * (1 + abs(f2)) && abs(sub(h, line)) <= 1e-9 * (1 + abs(line));
     return ok ? { p, res, reg } : null;
   }
-  // The region of a polynomial step's zoom path (NatPaths.ratPath's 'ratzoom', about p with λ = f′(p)) where, at t, a
-  // point w has one root of H_t = w that continues from the identity, and the others are born at infinity: {p, Rw, Rz},
-  // or null. H_t(z) = w is g(e) = T with e = t (z − p), g(e) = f(p + e) − f(p) = λ e N(e) and T = t λ^(1−t) (w − c_t),
-  // c_t = (1 − t) p + t f(p). On |e| = rN, |N(e) − 1| <= 1/3 (ratZoomData's rN), so |g| >= m = (2/3) |λ| rN there, and by
-  // Rouché |T| < m leaves one root inside |e| < rN: the one that is z = w at t = 0. The others start at infinity
-  // (z ≈ p + e_j / t, e_j the other zeros of g). Over every t′ <= t, |T(t′)| <= t max(|λ|, |λ|^(1−t)) (|w − p| + t |f(p) −
-  // p|), and the bound m (1 − t′) >= m (1 − t), so the test |w − p| < Rw = m (1 − t) / (t max(|λ|, |λ|^(1−t))) − t |f(p) − p|
-  // holds the certificate along the whole way from t = 0: there the root kept, |z − p| < Rz = rN / t, is the continuation.
-  // The factor 1 − t shrinks the region to nothing at t = 1, so the arrival is the step's own picture. (A glide leaving a
-  // plane then keeps each point's own root until the born roots arrive, a front closing in from outside, #2462)
-  // (certOn, a test hook's: false, Inverse.certOn(false), leaves every root a member, as a step with no certificate)
-  let certOn = true;
-  function zoomCert(b, t) {
-    const d = b.natData;
-    if (!(certOn && b.nat && b.nat.kind === 'ratzoom' && b.nat.dq === 0 && d && t > 0 && t < 1 && Number.isFinite(d.rN))) return null;
-    const la = abs(d.lam), m = (2 / 3) * la * d.rN;
-    const Rw = m * (1 - t) / (t * Math.max(la, Math.pow(la, 1 - t))) - t * abs(sub(d.fp, d.p));
-    return Rw > 0 && Number.isFinite(Rw) ? { p: d.p, Rw, Rz: d.rN / t } : null;
-  }
   // the image of z under the forward ops of plan
   function fwdOps(plan, z) { for (const o of plan.ops) z = o.fwd(z); return z; }
   // The anchor of a NEWT op for area shape sh drawn in window win: {re, y0, y1}, in the plane after the ops of plan (the
@@ -2237,8 +2218,7 @@ const Inverse = (() => {
   return {
     LEAF_CAP, WIN_MAX, MIN_WIN, IPOW_MAX, OPS_MAX, POLY_MAX, M_MAX, RAMP, LAM_CUT, PATTERNS, HOM_EXACT, IMAGEBOX_CAP,
     REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH, REPT_CF_TAYLOR, REPT_RIM,
-    stepOps, chainOpts, rangeOpts, REPT_RANGE, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, sheetKey, front, dTie, TIE_D, tieBand, keySing, keyPeriod, keyClasses, keyW, affStopLB, mobStopLB, singular, singularAfter, accumulation, polyHom, imageBox, renderCPU, rationalForm, frontByStep: byStep, order,
-    certOn: (on) => { certOn = !!on; }, zoomCert,
+    stepOps, chainOpts, rangeOpts, REPT_RANGE, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, sheetKey, front, dTie, TIE_D, tieBand, keySing, keyPeriod, keyClasses, keyW, affStopLB, mobStopLB, singular, singularAfter, accumulation, polyHom, imageBox, renderCPU, rationalForm, frontByStep: byStep, order, zoomCert, setCertOn,
     shapePx, patternColor, Kof, Kraw, Bof, homExact, refsOf, homOps, homBuilt, shapeAnchor, fwdOps, singleRootW, NEWT_K, NEWT_RAY, newtRayStages, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, newtBackK, newtGridK, newtSeedCounts,
     // internals for the node tests (and the GLSL parity tests of P2): the cancellation-free family bases, the disc
     // enclosures of imageBox

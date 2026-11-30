@@ -3269,16 +3269,7 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
       case 'LOG': put(c, p.lo, p.hi, 0, 0); break;
       case 'IJOUK': put(c, p.sg, 0, 0, 0); break;
       case 'NEWT': {
-        if (p.deg) {
-          put(c, p.t, p.de, 0, 0);
-          for (let k = 0; k <= p.deg; k += 2) {
-            const a = p.a[k], b = k + 1 <= p.deg ? p.a[k + 1] : CX.C(0, 0);
-            put(c + IX_SLOTS.NEWT + k / 2, a.re, a.im, b.re, b.im);
-          }
-          if (p.cert) put(newtCertCell(c, p.deg), p.cert.p.re, p.cert.p.im, p.cert.Rw, p.cert.Rz);
-          else put(newtCertCell(c, p.deg), 0, 0, -1, 0);
-          break;
-        }
+        if (p.deg) { GLSLRoots.newtPolyValues(p, put, c, c + IX_SLOTS.NEWT, newtCertCell(c, p.deg)); break; }
         put(c, p.t, p.anchor ? p.anchor.y1 : -1, p.anchor ? p.anchor.re : 0, p.anchor ? p.anchor.y0 : 0);
         let cell = c + IX_SLOTS.NEWT;
         for (const q of p.back || []) { invOpValues(q, put, cell); cell += IX_SLOTS[q.kind] || 0; }

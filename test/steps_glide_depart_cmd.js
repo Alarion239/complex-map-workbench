@@ -5,7 +5,7 @@
 // infinity (|v| ~ 1/u); inside the zoom's certificate (Inverse.zoomCert) only the root that continues from v = w is drawn.
 // - at u = 0.01 (x = 2.01) the frame is the inverse pass's, and on each half of the pane at most DEPART_MAX of the pixels
 //   differ from parked w₂'s by more than COLOUR_TOL levels in a channel; control: with the certificate off
-//   (Inverse.certOn(false)) the same glide's frame differs on more than DEPART_POP of the left half;
+//   (Inverse.setCertOn(false)) the same glide's frame differs on more than DEPART_POP of the left half;
 // - the GPU's region is the CPU's: at u = TWIN_U, the pixels where the frame differs from the same frame with the
 //   certificate off (u moved by PACE_EPS) lie within TWIN_PX px of the disc |w − p| < Rw that Inverse.zoomCert gives for the
 //   step at that u (mapped by the pane's view), and at least TWIN_FILL of the disc's left-half pixels farther than TWIN_PX
@@ -73,17 +73,17 @@ R.departRec = await ev('(() => { const g = __cmwSteps().glide; return g ? { b: g
 ok('control: the frame at u = 0.01 is the inverse pass\'s, on the glide into w₃ with its sheet copies', !!R.departRec && R.departRec.b === 3 && R.departRec.path === 'inverse' && R.departRec.sheets > 1, R.departRec);
 ok(`leaving w₂ (u = 0.01): on each half of the pane at most ${DEPART_MAX} of the pixels differ from parked w₂`, !!R.depart && R.depart.left <= DEPART_MAX && R.depart.right <= DEPART_MAX, R.depart);
 // control: the certificate off, the frame at u = 0.011 (a frame of its own) pops
-await ev('Inverse.certOn(false); __cmwSteps({ x: 2.011 }); 1'); await held(3, 0.011);
+await ev('Inverse.setCertOn(false); __cmwSteps({ x: 2.011 }); 1'); await held(3, 0.011);
 await grab('dOff');
 R.departOff = await halves('dOff', 'w2');
-await ev('Inverse.certOn(true); 1');
+await ev('Inverse.setCertOn(true); 1');
 ok(`control: with the certificate off, leaving w₂ (u = 0.011) changes more than ${DEPART_POP} of the left half`, !!R.departOff && R.departOff.left > DEPART_POP, R.departOff);
 // the twin: the frame at TWIN_U with the certificate and without, and the disc Inverse.zoomCert gives there
 await ev(`__cmwSteps({ x: ${2 + TWIN_U} }); 1`); await held(3, TWIN_U);
 await grab('on');
-await ev(`Inverse.certOn(false); __cmwSteps({ x: ${2 + TWIN_U + PACE_EPS} }); 1`); await held(3, TWIN_U + PACE_EPS);
+await ev(`Inverse.setCertOn(false); __cmwSteps({ x: ${2 + TWIN_U + PACE_EPS} }); 1`); await held(3, TWIN_U + PACE_EPS);
 await grab('off');
-await ev('Inverse.certOn(true); 1');
+await ev('Inverse.setCertOn(true); 1');
 R.twin = await ev(`(() => {
   const St = (type, params) => ({ type, params: Object.assign(Funcs.defaults(type), params), on: true });
   const whole = Funcs.build(St('custom', { expr: 'z^5+z', cut: 180 })), b = whole.rec ? whole.rec.built.find((q) => q.nat && q.nat.kind === 'ratzoom') : whole;
@@ -112,9 +112,9 @@ await ev('__cmwSteps({ go: 2, now: true }); 1'); await quiet();
 for (const x of xs) {
   await ev(`__cmwSteps({ x: ${x} }); 1`); await held(3, x - 2);
   await grab('on');
-  await ev(`Inverse.certOn(false); __cmwSteps({ x: ${x + PACE_EPS} }); 1`); await held(3, x - 2 + PACE_EPS);
+  await ev(`Inverse.setCertOn(false); __cmwSteps({ x: ${x + PACE_EPS} }); 1`); await held(3, x - 2 + PACE_EPS);
   await grab('off');
-  await ev('Inverse.certOn(true); 1');
+  await ev('Inverse.setCertOn(true); 1');
   const h = await halves('on', 'off');
   R.pace.front.push([+(x - 2).toFixed(4), h && h.left]);
 }
@@ -127,12 +127,12 @@ R.cost = await ev(`(() => {
   const r = document.getElementById('canvasL').getBoundingClientRect(), on = [], off = [], img = {};
   for (let k = 0; k < ${2 * COST_N}; k++) {
     const c = k % 2 === 0;
-    Inverse.certOn(c); __cmwSteps({ x: ${2 + COST_U} + k * ${COST_EPS} });
+    Inverse.setCertOn(c); __cmwSteps({ x: ${2 + COST_U} + k * ${COST_EPS} });
     const t0 = performance.now(), url = __cmwRenderOff('L', r.width, r.height, 1);
     (c ? on : off).push(performance.now() - t0);
     img[c] = url;
   }
-  Inverse.certOn(true);
+  Inverse.setCertOn(true);
   const med = (a) => a.slice().sort((p, q) => p - q)[a.length >> 1];
   return { on: +med(on).toFixed(1), off: +med(off).toFixed(1), ratio: +(med(on) / med(off)).toFixed(3), differ: img.true !== img.false };
 })()`, 300000);

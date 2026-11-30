@@ -1361,7 +1361,7 @@ const FLOOR_ZETA = { 0.25: 1, 0.5: 0.95, 0.75: 0.95, 0.9: 1, 0.99: 0.95 };
 }
 // degree (the straight line for a formula, the zoom for the catalog's polynomial), so the NEWT op's members are every
 // root of H_t(u) = w: the partial sum of the exponential to z^8 / 8! and z^5 - z have 8 and 5 distinct points over each
-// w of a 20 x 20 grid over [-6, 6]^2 at t = .002 to .998, each where H_t is w (the zoom's certificate off, Inverse.certOn:
+// w of a 20 x 20 grid over [-6, 6]^2 at t = .002 to .998, each where H_t is w (the zoom's certificate off, InvOps.setCertOn:
 // inside it the op keeps the continuing root alone, which the certificate's own rows below check)
 {
   // (two roots closer than DISTINCT (1 + |root|) count as one; a root is off when H_t of it is further than ON_W
@@ -1370,9 +1370,9 @@ const FLOOR_ZETA = { 0.25: 1, 0.5: 0.95, 0.75: 0.95, 0.9: 1, 0.99: 0.95 };
   for (const [name, st, deg] of [['sum z^n / n!, n <= 8', St('custom', { expr: '\\sum_{n=0}^{8} \\frac{z^n}{n!}', cut: 180 }), 8], ['z^5 - z', St('poly', { co: '1, 0, 0, 0, -1, 0' }), 5]]) {
     const b = Funcs.build(st);
     for (const t of [0.002, 0.25, 0.5, 0.75, 0.998]) {
-      Inverse.certOn(false);
+      InvOps.setCertOn(false);
       const o = Inverse.homOps(b, t).ops[0], Hh = b.hom ? b.hom(t) : null;
-      Inverse.certOn(true);
+      InvOps.setCertOn(true);
       let short = 0, off = 0;
       for (let i = 0; i < 20; i++) {
         for (let j = 0; j < 20; j++) {
@@ -1542,7 +1542,7 @@ section('sheet key weights');
   check('control: the bound with pInP 1 passes the weight-0.3 key', m1 > minDisk + 0.1, { m1, minDisk });
 }
 
-// ---- a polynomial zoom path's certificate (Inverse.zoomCert, #2462): inside |w − p| < Rw the op's one member is the root
+// ---- a polynomial zoom path's certificate (InvOps.zoomCert, #2462): inside |w − p| < Rw the op's one member is the root
 // that continues from z = w at t = 0, by Rouché the only root of H_t = w with |t (z − p)| < rN; outside it every root is a
 // member, and at t = 1 there is no certificate. z⁵ + z (p = 0, λ = 1), z⁵ − 3z + 1 (+ i, a sub-step of its own; p a zero
 // about 1.32, λ 12, f(p) ≠ p) and z⁵ + (2 + i) z (− 1; p = 0, λ = 2 + i)
@@ -1561,17 +1561,17 @@ section('sheet key weights');
     }
     return z;
   };
-  const opAt = (b, t, on) => { Inverse.certOn(on); const r = Inverse.homOps(b, t); Inverse.certOn(true); return r.ok ? r.ops[0] : null; };
+  const opAt = (b, t, on) => { InvOps.setCertOn(on); const r = Inverse.homOps(b, t); InvOps.setCertOn(true); return r.ok ? r.ops[0] : null; };
   for (const e of ['z^5+z', 'z^5-3z+1+i', 'z^5+(2+i)*z-1']) {
     // (the polynomial itself: the step, or the recognised formula's sub-step that is it, whose homotopy the op walks)
     const whole = Funcs.build(St('custom', { expr: e, cut: 180 }));
     const b = whole.nat && whole.nat.kind === 'chain' && whole.rec ? whole.rec.built.find((q) => q.nat && q.nat.kind === 'ratzoom') : whole, d = b && b.natData;
     check(`${e}: the polynomial glides by its zoom path (control)`, !!b && !!b.nat && b.nat.kind === 'ratzoom' && b.nat.dq === 0 && !!d, b && b.nat);
     if (!d) continue;
-    check(`${e}: no certificate at t = 1`, Inverse.zoomCert(b, 1) === null);
+    check(`${e}: no certificate at t = 1`, InvOps.zoomCert(b, 1) === null);
     const stats = { inOne: 0, inCont: 0, inRouche: 0, inN: 0, outAll: 0, outN: 0, worst: 0 };
     for (const t of TS) {
-      const c = Inverse.zoomCert(b, t), on = opAt(b, t, true), all = opAt(b, t, false);
+      const c = InvOps.zoomCert(b, t), on = opAt(b, t, true), all = opAt(b, t, false);
       // (Rw from the bound: the region empty, null, where m (1 − t) / (t max(|λ|, |λ|^(1−t))) is t |f(p) − p| or less)
       const la = CX.abs(d.lam), rw = (2 / 3) * la * d.rN * (1 - t) / (t * Math.max(la, Math.pow(la, 1 - t))) - t * CX.abs(CX.sub(d.fp, d.p));
       if (!(rw > 0)) {
@@ -1599,7 +1599,7 @@ section('sheet key weights');
     check(`${e}: inside the certificate one root of H_t = w has |t (z − p)| < rN (Rouché)`, stats.inRouche === stats.inN, stats);
     check(`${e}: outside it every root is a member`, stats.outAll === stats.outN && stats.outN > 0, stats);
     // control: with the certificate off, inside it the op has every root
-    const t = 0.1, c = Inverse.zoomCert(b, t), all = opAt(b, t, false), wc = CX.add(c.p, C(c.Rw / 2, 0));
+    const t = 0.1, c = InvOps.zoomCert(b, t), all = opAt(b, t, false), wc = CX.add(c.p, C(c.Rw / 2, 0));
     check(`${e}: control, the certificate off, the op has every root inside it`, all.pre(wc).length === all.p.de, { n: all.pre(wc).length, de: all.p.de });
   }
 }
