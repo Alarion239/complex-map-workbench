@@ -185,9 +185,9 @@ a run covers every chain only with *force*. The cold cost
 of adv and inverse on the laptop is not measured yet (inverse cannot be split): a red inverse job on the first by-hand
 run with *machines* `windows` or `both` is that cost first, not a regression.
 
-**A release tag** follows its wave's merge into `main`: Alexander's orchestrator runs the wave's full gate on its own
-machine (`node ci/gate.js`, [The gate on this machine](#the-gate-on-this-machine)) and puts its summary table in the
-wave PR, and Alexander pushes the tag (CLAUDE.md, section 4). A GPU gate run (every chain with *force*; *machines*
+**A release tag** needs its wave's full gate green: Alexander's orchestrator runs it on its own machine on the wave
+PR's head (`node ci/gate.js`, [The gate on this machine](#the-gate-on-this-machine)) and puts its summary table in the
+wave PR; the wave merges into `main` when the gate is green, and Alexander then pushes the tag (CLAUDE.md, section 4). A GPU gate run (every chain with *force*; *machines*
 `both` for a Windows result) is by hand, when Alexander asks for one.
 
 `ci/glsl.js --tier core|deep|all` runs one tier locally. A page whose browser uses no CPU for `CMW_GLSL_STALL_MIN`
