@@ -89,12 +89,15 @@ const git = (...a) => { try { return execFileSync('git', a, { cwd: ROOT, encodin
   check('eslint.config.js has a SIZE_BUDGET', !!now);
   check('RESET names only files of SIZE_BUDGET\'s', !!now && Object.keys(RESET).every((f) => f in now), JSON.stringify(RESET));
   const eslint = new ESLint({ cwd: ROOT });
+  // (an entry for a file ESLint ignores would hold nothing: the file has to be linted to be counted)
+  const linted = async (es, file) => !(await es.isPathIgnored(path.join(ROOT, file)));
+  const hidden = new ESLint({ cwd: ROOT, overrideConfig: { ignores: ['test/regress/perf/run.js'] } });
+  check('a budgeted file the config ignores fails the linted row (the real config with run.js ignored)', !(await linted(hidden, 'test/regress/perf/run.js')) && await linted(eslint, 'test/regress/perf/run.js'));
   for (const [file, max] of Object.entries(now || {})) {
     const exists = fs.existsSync(path.join(ROOT, file));
     check(`${file} exists`, exists);
     if (!exists) continue;
-    // (an entry for a file ESLint ignores would hold nothing: the file has to be linted to be counted)
-    check(`${file} is linted (ESLint does not ignore it)`, !(await eslint.isPathIgnored(path.join(ROOT, file))));
+    check(`${file} is linted (ESLint does not ignore it)`, await linted(eslint, file));
     const rule = (((await eslint.calculateConfigForFile(path.join(ROOT, file))) || {}).rules || {})['max-lines'] || [];
     check(`${file}: max-lines at its limit, an error past it`, [2, 'error'].includes(rule[0]) && rule[1] && rule[1].max === max, JSON.stringify(rule));
     const size = sizeOf(file);
