@@ -3,7 +3,7 @@
 // operating systems the Gate ran it on), quality, and perf only when asked; and lint.yml's checks unless left out.
 // Run: node test/t_gate_local.js
 'use strict';
-const { steps, glslTier, table } = require('../ci/gate');
+const { steps, glslTier, table, defaultBase, INTEGRATION } = require('../ci/gate');
 
 let pass = 0, fail = 0;
 const ok = (name, cond, got) => { if (cond) pass++; else { fail++; console.log('FAIL ' + name + (got !== undefined ? ' ' + JSON.stringify(got) : '')); } };
@@ -44,6 +44,7 @@ S = steps(FULL, opts({ only: /^(unit|glsl:)/ }));
 ok('--only keeps the matching steps', JSON.stringify(ids(S)) === JSON.stringify(['unit', 'glsl:glsl', 'glsl:inverse']), ids(S));
 
 ok('GLSL tier: every chain on macOS, deep on Windows for the whole gate, core otherwise', glslTier('darwin', false) === 'all' && glslTier('win32', true) === 'deep' && glslTier('win32', false) === 'core' && glslTier('linux', true) === 'core');
+ok('the reference by default: main for the whole gate, the integration branch for --tier (a pull request into it)', defaultBase(true) === 'origin/main' && defaultBase(false) === INTEGRATION && INTEGRATION === 'origin/claude/funny-darwin-l5uis3');
 ok('the table has a row per step', table([{ id: 'unit', result: 'pass', min: 5.04 }]).includes('| `unit` | pass | 5.0 |'));
 
 console.log(`t_gate_local: ${pass} passed, ${fail} failed`);

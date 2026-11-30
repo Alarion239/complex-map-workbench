@@ -5,8 +5,9 @@
 // branch's tier with --tier.
 //   node ci/gate.js [--base REF | --ref SHA] [--tier] [--glsl core|deep|all] [--perf] [--no-lint] [--only REGEX]
 //                   [--bail] [--print]
-// --base: the reference is the merge base with REF (default origin/main: a wave's integration branch against main);
-// --ref: SHA itself. --tier: only what ci/impact.js selects for the change (as a pull request's run), not the whole gate.
+// --base: the reference is the merge base with REF; by default origin/main for the whole gate (a wave: the integration
+// branch against main) and the integration branch for --tier (a pull request into it). --ref: SHA itself.
+// --tier: only what ci/impact.js selects for the change since that reference, not the whole gate.
 // --glsl: the GLSL pages' tier (ci/glsl.js --tier); by default every chain on macOS (as the Gate's macOS jobs) and the
 // core tier elsewhere (as its Windows and Linux jobs on a pull request), deep with the whole gate on Windows.
 // --perf: also the paired perf shards (speed is gated on the GPU machines: gpu-gate.yml), with --perf-args "..."
@@ -24,6 +25,10 @@ const { execFileSync, spawnSync } = require('child_process');
 const { ROOT, PY } = require('./lib');
 
 const NODE = process.execPath;
+// the branch agents' pull requests go into (CLAUDE.md, section 2): --tier's reference by default
+const INTEGRATION = 'origin/claude/funny-darwin-l5uis3';
+// the reference a run diffs against when neither --ref nor --base is given
+const defaultBase = (full) => (full ? 'origin/main' : INTEGRATION);
 
 // the steps of a plan (ci/impact.js --json): [{ id, cmds: [[cmd, args, env?], ...] }], in the order they run: the
 // quick checks first, then the build and the browser, GLSL, quality and perf jobs
@@ -77,8 +82,8 @@ function table(rows) {
 function main(argv) {
   const opt = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
   const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' }).trim();
-  const ref = opt('--ref') ? git('rev-parse', '--verify', `${opt('--ref')}^{commit}`) : git('merge-base', opt('--base', 'origin/main'), 'HEAD');
   const full = !argv.includes('--tier');
+  const ref = opt('--ref') ? git('rev-parse', '--verify', `${opt('--ref')}^{commit}`) : git('merge-base', opt('--base', defaultBase(full)), 'HEAD');
   const a = [path.join(__dirname, 'impact.js'), '--ref', ref, '--json'];
   if (full) a.push('--full', 'the gate on this machine (ci/gate.js)');
   if (full && process.platform === 'win32') a.push('--glsl-deep', 'the gate on this machine (ci/gate.js)');
@@ -123,4 +128,4 @@ function main(argv) {
 }
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
-module.exports = { steps, glslTier, table };
+module.exports = { steps, glslTier, table, defaultBase, INTEGRATION };

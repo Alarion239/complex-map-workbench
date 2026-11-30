@@ -43,15 +43,17 @@ by two 34-minute jobs on Windows: the `inverse` page (one seeded sequence, not s
 ## CI tiers
 
 Agents' pull requests merge in **waves**: each goes into an integration branch, and one wave pull request from that
-branch into `main` runs the whole gate once it is marked ready for review (or carries the label `full-gate`). So a
-pull request runs only what it can affect. The plan job's **Tier** step (`ci/impact.js`) reads the files changed since the reference and picks the jobs:
+branch into `main` gets the whole gate. So a pull request runs only what it can affect: `node ci/gate.js --tier`
+diffs it against the integration branch, and `ci/impact.js` reads the files changed since that reference and picks
+the jobs. A run of the Gate workflow by hand runs them all (T3, a run by hand); its plan job's **Tier** step is the
+same `ci/impact.js`:
 
 | tier | for | what runs |
 |---|---|---|
 | **T0** | every change (docs, unit tests, dev tooling alone) | the plan and the unit tests (lint: `.github/workflows/lint.yml`) |
 | **T1 UI** | layout, CSS, strings, menus, the tour, the phone, a browser suite, the CI scripts | T0, the browser shards of the areas touched, and the `smoke` shard (`test/smoke_cmd.js`: English and Russian, 1440 and 390 px, the chain, the planes, the view switch; under a minute) |
 | **T2 core** | the renderer or the maths (`cx`, `parse`, `funcs`, `homrange`, `inverse`, `critical`, `pieces`, `recognize`, `calc`, `region`, `curves`, `sphere`, `glsl` and `glslroots`, `palette`, the parts of `src/gl/`, and the app's regions, exact images, preimages and render parts), a GLSL, quality or perf test | T0, the GLSL pages whose inputs changed, quality (Linux only), the perf suite's checks, the `images`, `exact`, `deform` and `formulas` shards, and `smoke` |
-| **T3** | a push to `main`, the nightly run (02:37 UTC), a run by hand, the label **`full-gate`**, a pull request into `main` that is not a draft (a wave PR marked ready for review), `src/app/wrap.js`, `src/gl/wrap.js`, the app's core and start-up parts (`src/app/01-core.js`, `18-params.js`, `20-init.js`, `22-start.js`), `build.py`, `tools/src_parts.py`, or **any path the map does not know** | everything; quality on Linux, Windows and macOS |
+| **T3** | the whole gate (`node ci/gate.js`, a wave's gate; a run of the Gate workflow by hand), `src/app/wrap.js`, `src/gl/wrap.js`, the app's core and start-up parts (`src/app/01-core.js`, `18-params.js`, `20-init.js`, `22-start.js`), `build.py`, `tools/src_parts.py`, or **any path the map does not know** | everything; quality on Linux, Windows and macOS |
 
 - **The map** is one table in `ci/impact.js` (`MAP`, a comment per row; the shards of each area are `AREAS`): the
   first row whose pattern matches a path decides what it selects. A test helper or fixture selects the suites and
@@ -89,39 +91,19 @@ pull request runs only what it can affect. The plan job's **Tier** step (`ci/imp
 - **The summary** of the plan job shows the tier, each changed path with the row that matched and what it selected,
   the jobs that run, and what was skipped. The **Gate** job passes when every job the plan chose passed and the rest
   were skipped.
-- **A wave PR** (the integration branch into `main`) can stay open as a **draft**: a draft runs its tier like any
-  other pull request; marking it *ready for review* (the workflow listens to `ready_for_review`) runs the whole gate,
-  and so does every later push while it is not a draft.
-- **Ready for review into another branch** (an agent's PR into the integration branch) re-runs nothing when its
-  push's run on that commit has completed and passed (#379, #2379, `test/t_gate_ready.js`). The ready run is in its
-  PR's concurrency group and cancels nothing: behind the PR's run still going it is pending, on no runner, until that
-  run ends (a newer push cancels both, as for any run of the PR). Then the job *ready* finds the newest other Gate run
-  of this PR on the same commit. When that run completed and passed, the plan selects no job (tier `none`), the unit
-  job skips, and the **Gate** job reads the attempt that passed once more (status, head, PR) and carries its verdict.
-  Failed, cancelled, still going or none: the run is the usual one, so a green Gate never stands on a commit before a
-  gate passed there. No job waits for another run: the Gate job used to poll a run still going, once a minute for up
-  to 330 minutes, and in a month (25 Oct to 23 Nov 2026) such waits held hosted runners for about 18,000 minutes
-  (#2379). A Gate job whose look-up fails (3 tries) fails; re-running the run looks again.
-- **A stack** (#787): PRs into the integration branch are often stacked, each head holding the lower PRs, so every
-  push to a lower one re-runs the whole stack's tier on every PR above it. The job *ready* also asks, on every pull
-  request into a branch other than `main`, which open PRs into the same branch contain this head (the compare API) and
-  takes the one furthest ahead, the top (`ci/gate_run_of.sh` looks up its run, as for a ready-for-review mirror). When the newest Gate run of that PR on its head completed and passed, this PR gets tier `none`
-  like a ready-for-review mirror: nothing runs, and its Gate check carries the verdict of the attempt that passed (it
-  reads that attempt, so a later re-run of the top's run does not change it). A run still going, failed, cancelled or
-  missing means this PR runs its own tier. **Report only until the repository variable `GATE_STACK_SKIP` is `on`:** the plan's
-  summary says which run would have gated this head, and every PR still runs its tier.
+- **No run reuses or waits for another** (#2379, `test/t_gate_workflow.js`): the **Gate** job is a verdict over its
+  own run's jobs, it reads no other run, and no step polls or sleeps. A second run on the same branch waits for the
+  first (the concurrency group) and does not cancel it.
 - **The plan's outputs** `tier`, `why` (one line: the reason of the whole gate, or what each path selected) and
   `browser` (the shards) are also in the **Gate** job's summary.
-- **The label `full-gate`** on a pull request forces T3 (the workflow listens to `labeled`, so adding it starts the
-  whole gate at once; adding another label restarts the run in its tier).
 
 Before pushing, see the tier and run it locally (the browser shards need the environment of the browser jobs: Locally,
 below):
 
 ```sh
-node ci/impact.js --base origin/main --print       # what would run for this branch
+node ci/impact.js --base origin/claude/funny-darwin-l5uis3 --print   # what would run for this branch
 node ci/impact.js --files src/tour.js,README.md    # ... for a hypothetical change
-node ci/impact.js --base origin/main --run         # the unit tests and the selected browser shards, here
+node ci/gate.js --tier                             # all of it, here (ci/gate.js: The gate on this machine)
 ```
 
 ## What runs
@@ -482,7 +464,8 @@ Gate's plan job (`ci/impact.js`):
 
 ```sh
 node ci/gate.js                         # the whole gate against the merge base with origin/main (a wave's gate)
-node ci/gate.js --tier                  # only what this branch's change can affect (a pull request's gate)
+node ci/gate.js --tier                  # what this branch's change can affect, against the merge base with the
+                                        #   integration branch (a pull request's gate; --base REF for another)
 node ci/gate.js --print                 # the steps and their commands, nothing run
 node ci/gate.js --ref <sha> --perf      # another reference; also the paired perf shards (--perf-args "--reps 3")
 node ci/gate.js --only '^(unit|glsl:)'  # some steps only (ids: lint, standards, shards, unit, build, browser:<shard>,
@@ -525,7 +508,7 @@ CMW_VIEW=steps node ci/browser.js --only '^warm_bar_cmd'   # ... with every page
 node ci/browser.js --wait --only '^smoke_cmd'     # one run per worktree (a lock, .ci/browser.lock: a run rewrites test/ci_cdp, .ci/browser and dist/): a second refuses and names the holder, --wait waits; a killed run's lock and daemon are swept by the next (ci/run_lock.js, #2163)
 node ci/standards.js --ref origin/main            # the standards check on this branch's added lines (add --block to fail on a finding, as the Gate does)
 node ci/browser_shards.js check                    # every browser suite in exactly one shard, with its view (ci/suite_views.js, #620)
-node ci/impact.js --base origin/main --print       # the tier of this branch (CI tiers)
+node ci/impact.js --base origin/claude/funny-darwin-l5uis3 --print   # the tier of this branch (CI tiers)
 node ci/gpu_probe.js                               # the renderer headless Chrome gets here
 ```
 
@@ -604,7 +587,6 @@ Settings (environment variables):
 | file | |
 |---|---|
 | `ci/lavapipe.sh` | Mesa's Vulkan drivers for the browser jobs, with the Actions cache of their package files and a fallback mirror (Browser suites); `test/t_lavapipe.js` tests it |
-| `ci/gate_run_of.sh` | the newest Gate run of a PR on a commit, for the job ready's two mirrors (CI tiers); `test/t_gate_ready.js` tests it |
 | `ci/standards.js` | the standards check on a change's added lines (Standards check); `test/t_standards.js` tests it |
 | `ci/retired_suites.js` | the ledger of test files deleted on purpose, each with its reason (Standards check) |
 | `ci/impact.js` | the tier and the jobs a change can affect (CI tiers); `test/t_impact.js` tests it |
