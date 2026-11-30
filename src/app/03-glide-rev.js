@@ -79,8 +79,8 @@
       tab.gpu = d.gpu;
       if (revWarm) GLR.revFree(revWarm.tab);
       revWarm = Object.assign({ tab, ms: d.ms, cells: d.cells }, q);
-      // (the steps view makes its glides ready again, svInvKey naming the warming table)
-      requestRender('L');
+      // (the steps view's warm jobs queued again, svInvKey naming the warming table; with none to run it is taken at once)
+      svPrestartInv();
     }
     if (revWant) { const n = revWant; revWant = null; if (!revCovers(revWarm || revCur, n)) revStart(n); }
   }
