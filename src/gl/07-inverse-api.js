@@ -700,9 +700,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // bound to their units (SAMPLER_UNITS' uRevCells, uRevIdx) -> whether inv has one. revFree(tab) deletes a table's
   // textures (a table the caller has replaced)
   const revTexs = new WeakMap();
-  function revTex(data, rows) {
+  function revTex(data, rows, unit) {
     const t = gl.createTexture();
-    gl.activeTexture(gl.TEXTURE15);
+    gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, GLSLRev.REV_W, rows, 0, gl.RGBA, gl.FLOAT, data);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -710,12 +710,12 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     return t;
   }
   function revBind(inv) {
-    const o = inv.ops && inv.ops.find((q) => q.kind === 'REV'), tab = o && o.op && o.op.p.tab;
+    const tab = inv.rev;
     if (!tab) return false;
     let T = revTexs.get(tab);
     if (!T || T.gen !== ctxGen) {
       const pk = GLSLRev.pack(tab);
-      T = { cells: revTex(pk.cells, pk.cellRows), idx: revTex(pk.idx, pk.idxRows), gen: ctxGen };
+      T = { cells: revTex(pk.cells, pk.cellRows, SAMPLER_UNITS.uRevCells), idx: revTex(pk.idx, pk.idxRows, SAMPLER_UNITS.uRevIdx), gen: ctxGen };
       revTexs.set(tab, T);
     }
     gl.activeTexture(gl.TEXTURE0 + SAMPLER_UNITS.uRevCells); gl.bindTexture(gl.TEXTURE_2D, T.cells);

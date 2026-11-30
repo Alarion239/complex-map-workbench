@@ -2267,7 +2267,9 @@ vec2 cx_binom(vec2 a, vec2 b) {
   //   ops     [{kind, step, node, j, cell}]: j = op index in forward order, cell = first uInv slot
   //   nOps, slots, fill(out): the op parameters into a Float32Array of 4 slots floats (own allocator, independent
   //           of the forward uChain layout, so an eligibility flip never shifts forward cells)
-  // ok false (with reason) when the chain has no inverse program: Inverse missing, or more than OPS_MAX ops.
+  //   rev     the table of its REV op (a Reversion table, which the GL part binds as two textures), or null
+  // ok false (with reason) when the chain has no inverse program: Inverse missing, more than OPS_MAX ops, or REV ops
+  // of two tables.
   // The CPU twin of every function here is src/inverse.js (op table 3.2, enumerate 3.5); test/glsl_inverse_test.js
   // compares them leaf by leaf.
   // =================================================================================================================
@@ -3319,6 +3321,9 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
     const key = JSON.stringify(['inv2', sigs]);
     // (the limit and the count are Inverse's: Inverse.programOps counts the same ops, and its plans hold at most OPS_MAX)
     if (ops.filter((o) => o.kind !== 'X').length > Inverse.OPS_MAX) return { ok: false, reason: 'chain too long', key };
+    // (a REV op reads its table from the program's two textures: one table a program)
+    const revs = [...new Set(ops.filter((o) => o.kind === 'REV').map((o) => o.op.p.tab))];
+    if (revs.length > 1) return { ok: false, reason: 'two series-reversion tables', key };
     let slots = 0;
     ops.forEach((o, j) => { o.j = j; o.cell = slots; slots += ixSlots(o); });
     const S = Math.max(1, slots), N = Math.max(1, ops.length);
@@ -3360,7 +3365,7 @@ uniform bool uIxStopMobOn; uniform float uIxPAccInP;
     const { lib, walker, nr } = txt;
     let vals = null;
     return {
-      ok: true, key, srcKey, lib, walker, nr, nOps: ops.length, slots: S,
+      ok: true, key, srcKey, lib, walker, nr, nOps: ops.length, slots: S, rev: revs[0] || null,
       ops: ops.map((o) => ({ kind: o.kind, step: o.step, node: o.node, j: o.j, cell: o.cell })),
       fill(out) {
         if (!vals) {
