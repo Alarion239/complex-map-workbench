@@ -17,15 +17,18 @@
 // fitted at the smallest size is dropped and counted.
 //
 // solve(v): the cells whose disc holds v (a grid of buckets over V), each series evaluated at v, kept where the point
-// lies in its own cell: one point per preimage, as the cells tile S. On the GPU the same table is a texture.
+// lies in its own cell widened by the tolerance there, and once: a preimage on an edge two cells share (f real on the
+// real axis puts real values' real preimages on one) comes back from each cell's series a little apart, within the
+// tolerance of it either side, so each cell keeps it and the second, within twice the tolerance of the first, is
+// dropped. On the GPU the same table is a texture.
 //
 // Reversion.build({ f, df, fInto, S, V, tol, K, minCell, critical, poles }) -> table
 //   f, df: the step and its derivative (complex -> complex, CX numbers); fInto (optional): f at n points at once,
 //   fInto(re, im, outRe, outIm, n) on Float64Arrays (CX.gammaInto for Γ), which the table's samples are taken by;
 //   S, V: boxes {x0, x1, y0, y1};
 //   tol(z): the error allowed for the preimage z (a number or a function of z); K: the series' order (default 10);
-//   minCell: the smallest cell's half-size, a share of S's (default 1/2048); critical: f's critical points in S
-//   (default: Newton on f′ from a grid); poles: f's poles (simple ones; default none)
+//   minCell: the smallest cell's half-size, a share of S's (default 1/2048); critical: f's critical points in S and
+//   within a quarter of its size of it (default: Newton on f′ from a grid); poles: f's poles (simple ones; default none)
 // table: { cells, solve(v), bytes, stats: { cells, puiseux, dropped, failed, evals, ms } }
 const Reversion = (() => {
   const { C } = CX;
@@ -34,6 +37,8 @@ const Reversion = (() => {
   // point of its image from v_c lies on the edge's image)
   const EDGE = [-1, -0.5, 0, 0.5].flatMap((t) => [[t, -1], [1, t], [-t, 1], [-1, -t]]);
   const CHECK = [[0, 0], [0.5, 0.5], [-0.5, 0.5], [0.5, -0.5], [-0.5, -0.5], ...EDGE];
+  // the edge points in CHECK in their order round the edge (bottom, right, top, left)
+  const ROUND = [0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15].map((e) => 5 + e);
   const NEWT = 12;         // Newton's steps at most per sample
   const BUCKETS = 64;      // the index's buckets a side over V
 
@@ -63,11 +68,16 @@ const Reversion = (() => {
   const inBox = (z, b, e = 0) => z.re >= b.x0 - e && z.re <= b.x1 + e && z.im >= b.y0 - e && z.im <= b.y1 + e;
   const meets = (a, b) => a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1;
 
-  // f's critical points in S: Newton on f′ (its derivative by central differences) from a grid of seeds, kept once each
+  // f's critical points in S widened by a quarter of its size (its edge cells look four of their sizes out): Newton on
+  // f′ from a grid of seeds over that box, a seed given up once it leaves the box, kept once each. f″ is f′'s central difference, at a step of 1e-6 (1 + |z|):
+  // next to a pole of f it loses digits, so a critical point there may be missed (Γ's lie half-way between its poles).
+  // The grid, 16 × 12 intervals over S's own size, finds Γ's and the cubic's; an f whose critical points lie closer
+  // together than a grid step passes them (o.critical), or the cells about one it misses fail.
   function criticalPoints(df, S, counter) {
-    const out = [], nx = 16, ny = 12, w = S.x1 - S.x0, h = S.y1 - S.y0, eps = 1e-10 * (1 + Math.max(w, h));
+    const out = [], g = 0.25 * Math.max(S.x1 - S.x0, S.y1 - S.y0), B = { x0: S.x0 - g, x1: S.x1 + g, y0: S.y0 - g, y1: S.y1 + g };
+    const w = B.x1 - B.x0, h = B.y1 - B.y0, nx = Math.ceil((16 * w) / (S.x1 - S.x0)), ny = Math.ceil((12 * h) / (S.y1 - S.y0)), eps = 1e-10 * (1 + Math.max(w, h));
     for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) {
-      let z = C(S.x0 + (w * i) / nx, S.y0 + (h * j) / ny), ok = false;
+      let z = C(B.x0 + (w * i) / nx, B.y0 + (h * j) / ny), ok = false;
       for (let it = 0; it < 30; it++) {
         const d = df(z), hh = 1e-6 * (1 + CX.abs(z));
         const dd = CX.div(CX.sub(df(CX.add(z, C(hh, 0))), df(CX.sub(z, C(hh, 0)))), C(2 * hh, 0));
@@ -77,8 +87,9 @@ const Reversion = (() => {
         if (!CX.isFin(st)) break;
         z = CX.sub(z, st);
         if (CX.abs(st) <= eps) { ok = true; break; }
+        if (!inBox(z, B)) break;
       }
-      if (ok && inBox(z, S) && !out.some((q) => CX.abs(CX.sub(q, z)) <= 1e-6 * (1 + CX.abs(z)))) out.push(z);
+      if (ok && inBox(z, B) && !out.some((q) => CX.abs(CX.sub(q, z)) <= 1e-6 * (1 + CX.abs(z)))) out.push(z);
     }
     return out;
   }
@@ -170,7 +181,10 @@ const Reversion = (() => {
       return a;
     };
     // the Puiseux series through the critical point z0: phi = √(f(z0 + h) − v0), its sign continued round the circle
-    // (both branches: s and −s), on a circle about z0 past the cell's farthest corner; reverted, a series in s
+    // (both branches: s and −s), on a circle about z0 past the cell's farthest corner; reverted, a series in s. Where the
+    // circle also holds another zero of f − v0, or z0 is degenerate (f″(z0) = 0), the continued signs jump where the
+    // circle closes, the series misses the check points and the cell is split; about a degenerate z0 that happens at
+    // every size, and its cells count as failed
     const fitCrit = (z0, v0, R) => {
       let prev = null;
       const b = cauchy((x, y) => {
@@ -224,7 +238,11 @@ const Reversion = (() => {
       if (pts) {
         let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
         for (const { v } of pts) { x0 = Math.min(x0, v.re); x1 = Math.max(x1, v.re); y0 = Math.min(y0, v.im); y1 = Math.max(y1, v.im); }
-        const m = 0.25 * Math.max(x1 - x0, y1 - y0);
+        // (widened by a quarter of the box, or by the largest step between consecutive edge points' images where that is
+        // more: the edge's image between two of them can bulge out by about that step)
+        let step = 0;
+        ROUND.forEach((i, k) => { step = Math.max(step, CX.abs(CX.sub(pts[i].v, pts[ROUND[(k + 1) % ROUND.length]].v))); });
+        const m = Math.max(0.25 * Math.max(x1 - x0, y1 - y0), step);
         if (!meets({ x0: x0 - m, x1: x1 + m, y0: y0 - m, y1: y1 + m }, V)) { stats.dropped++; return; }
       }
       const split = () => { const q = h / 2; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) visit(C(zc.re + a * q, zc.im + b * q), q); };
@@ -288,7 +306,10 @@ const Reversion = (() => {
       for (const n of buckets[j * BUCKETS + i]) {
         const c = cells[n];
         if (c.pole ? CX.abs(v) * c.rho < 1 : CX.abs(CX.sub(v, c.vc)) > c.rho) continue;
-        for (const z of evalCell(c, v)) if (CX.isFin(z) && inBox(z, c.box) && inBox(z, S)) out.push(z);
+        for (const z of evalCell(c, v)) {
+          const e = tol(z);
+          if (CX.isFin(z) && inBox(z, c.box, e) && inBox(z, S) && !out.some((q) => CX.abs(CX.sub(q, z)) <= 2 * e)) out.push(z);
+        }
       }
       return out;
     };
