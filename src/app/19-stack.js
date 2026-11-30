@@ -328,10 +328,11 @@
     const levels = chain ? chain.levels.map((L) => ({ stage: L.stage, up: L.up, pieces: L.pieces.map((P) => ({ parent: P.parent, covers: P.covers, ink: P.ink, roots: P.roots.map(xy) })) })) : null;
     return { order, camera: { yaw: camera.yaw, pitch: camera.pitch }, floor: F, glass: G, marks: !!mk, tubes, off: off.map((L) => ({ text: L.text, n: L.n, at: L.at, box: L.box, hits: L.hits, lines: L.lines })), levels, mids, why: chain ? chain.why : null, links: ln ? ln.mode : null, picks, plane: TH.plane };
   }
-  // the open key card's box as points TUBE_CELL apart in the overlay's css px, for the labels to keep clear of: on a desk the labels'
-  // room is the whole pane and the card a DOM chip over it; a phone's rooms leave the key out (stackMeasureRooms)
+  // the key card's box as points TUBE_CELL apart in the overlay's css px, for the labels to keep clear of: the card is a DOM chip
+  // over the labels' room, the whole pane on a desk; on a phone the room the box fits leaves the card out (stackMeasureRooms),
+  // but the labels' room reaches past the box, eased to the whole pane toward straight down (stackRoom)
   function stackKeyPts(pane) {
-    if (document.documentElement.classList.contains('ph') || !lookKey || lookKey.hidden) return [];
+    if (!lookKey || lookKey.hidden) return [];
     const b = lookKey.getBoundingClientRect(), o = pane.ocanvas.getBoundingClientRect(), out = [];
     for (let y = b.top - o.top; y <= b.bottom - o.top + 1e-9; y += TUBE_CELL) for (let x = b.left - o.left; x <= b.right - o.left + 1e-9; x += TUBE_CELL) out.push([x, y]);
     return out;

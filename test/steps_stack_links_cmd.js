@@ -19,6 +19,7 @@
 //  - the choice (Straight, not the default) is saved with the steps view's place (S.sv.links) and a reload opens on it;
 //    the switch takes the arrow keys (← and →) and the mouse, and keeps the focus on the radio checked; it shows its name, Connectors; on a phone
 //    (390 × 844) its radios are 44 px targets inside the switch's box, and M1's narrowing keeps its formula whole on a line;
+//    on a landscape phone (568 × 320) M1's and M2's labels lie clear of Look down's key card;
 //  - curved, seen straight down, the frame is Look down's (the lines to the target bend only as the tubes stand up);
 //  - timing (reported, not gated): a Tilt turn on M3 draws the tubes in about the same time a frame in both kinds (the
 //    curved connectors' samples are kept, not made again a frame).
@@ -39,10 +40,10 @@ const MAPS = {
   M3: { steps: [{ type: 'custom', params: { expr: 'z^3-1.2z+0.3' }, on: true }], c: [1.1, 0], r: 0.25 },
 };
 const hooked = () => ev('typeof __cmwStackLinks === "function"');
-const open = async (m, { ns = `links-${Date.now()}`, fresh = true, stack = true, phone = false, lang = 'en' } = {}) => {
+const open = async (m, { ns = `links-${Date.now()}`, fresh = true, stack = true, phone = false, lang = 'en', size = phone ? [390, 844] : [1440, 900] } = {}) => {
   const M = MAPS[m];
   const st = { v3: true, v4: true, v5: true, v6: true, shapes: [{ id: 'd', kind: 'disc', c: M.c, r: M.r, stage: 1 }], steps: M.steps, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 110 } };
-  await view(phone ? 390 : 1440, phone ? 844 : 900, false, phone);
+  await view(size[0], size[1], false, phone);
   await nav(`http://localhost:${PORT}/gl-helpers.html`);
   if (fresh) await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(st))}); 1`);
   await nav(`http://localhost:${PORT}/test.html?ns=${ns}&lang=${lang}&view=steps`);
@@ -262,6 +263,19 @@ if (await hooked()) {
   await press('straight');
   const nl = info.phoneNarrow = ((await drawn()).tubes.labels || []).filter((x) => x.kind === 'narrow').map((L) => ({ lines: L.lines, hits: L.hits }));
   ok('phone, M1: the narrowing\'s formula F′(−1) = −2 stays whole on one line', nl.length === 1 && nl[0].lines.some((l) => l.replace(/\u00a0/g, ' ').includes('F′(−1) = −2')), nl);
+}
+// a landscape phone (568 × 320), M1 and M2 with glide paths: each label's plate lies inside the pane and clear of Look
+// down's key card (.ld-key)
+if (await hooked()) {
+  for (const m of ['M1', 'M2']) {
+    await open(m, { phone: true, size: [568, 320] });
+    const d = await drawn(), key = await ev(`(() => { const k = document.querySelector('#plotL .ld-key'), o = document.getElementById('overlayL').getBoundingClientRect(); if (!k || k.hidden) return null; const r = k.getBoundingClientRect(); return [r.left - o.left, r.top - o.top, r.right - o.left, r.bottom - o.top]; })()`);
+    const W = await ev(`document.getElementById('overlayL').getBoundingClientRect().width`), H = await ev(`document.getElementById('overlayL').getBoundingClientRect().height`);
+    const lb = (d.tubes.labels || []).filter((x) => x.box).map((x) => ({ text: x.text, box: x.box.map((v) => Math.round(v)) }));
+    const meets = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+    info[`landscape ${m}`] = { key, labels: lb };
+    ok(`568 × 320, ${m}: every label's plate lies in the pane, clear of Look down's key card`, lb.length > 0 && !!key && lb.every((x) => x.box[0] >= 0 && x.box[1] >= 0 && x.box[2] <= W && x.box[3] <= H && !meets(x.box, key)), info[`landscape ${m}`]);
+  }
 }
 // a phone (390 × 844), en and ru, M2 and M3 with glide paths: each label's plate lies inside the pane, clear of every mark
 // drawn (the tubes', the strands' and Look down's: the record's marks), with its dot at the plate's end or corner, or a
