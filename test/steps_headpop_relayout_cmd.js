@@ -9,8 +9,6 @@ const ST = { v3: true, v4: true, v5: true, shapes: [], steps: [{ type: 'sin', pa
 const BTN = `document.querySelector('#paneL .pane-head .opts-btn:not(.pat-btn)')`;
 // the pop-up and its button's state: the pop-up is there, and the button the head shows is pressed
 const STATE = `(() => { const b = ${BTN}; return { pop: !!document.querySelector('.disp-pop'), pressed: !!b && b.getAttribute('aria-expanded') === 'true', shown: !!b && b.isConnected }; })()`;
-// n animation frames of the page
-const frames = (n) => ev(`new Promise((r) => { let k = ${n}; const t = () => (--k > 0 ? requestAnimationFrame(t) : r(1)); requestAnimationFrame(t); })`);
 const stands = async (tag) => {
   const s = await ev(STATE);
   ok(`${tag}: the pop-up is open and the head's button is pressed`, s.pop && s.pressed && s.shown, s);
@@ -29,7 +27,7 @@ const wSw = await ev(HEADW);
 await view(1400, 900, false, false);
 const nSw = await settled({ max: 8000, until: `${HEADW} < ${wSw} - 1`, only: true });
 ok('right after the view comes up: the head narrowed', nSw.ok, { wSw, nSw });
-await frames(20);
+await settled({ max: 8000, until: `${STATE}.pop && ${STATE}.pressed`, only: true });
 await stands('right after the view comes up, the head laid out again');
 // Escape (here, after that relayout) closes it and gives the focus back to the head's button, the one the head shows
 await ev(`document.querySelector('.disp-pop').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), 1`);
@@ -43,7 +41,7 @@ const w0 = await ev(HEADW);
 await view(1380, 900, false, false);
 const nw = await settled({ max: 8000, until: `${HEADW} < ${w0} - 1`, only: true });
 ok('the head narrowed', nw.ok, { w0, nw });
-await frames(20);
+await settled({ max: 8000, until: `${STATE}.pop && ${STATE}.pressed`, only: true });
 await stands('after the head narrowed');
 // a press on the head's button then closes the pop-up (it opens at the first press, closes at the second)
 await ev(`${BTN}.click(), 1`);

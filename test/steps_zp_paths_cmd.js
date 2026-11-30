@@ -21,7 +21,7 @@ for (const [name, zeros, poles, want] of CASES) {
   await settled({ max: 60000, until: "typeof __cmwSteps === 'function' && __cmwSteps().on && __cmwSteps().ready.ready" });
   await ev(`__cmwSteps({ go: 1 }); 1`);
   await settled({ max: 30000, until: `__cmwSteps().stage === 1 && !__cmwSteps().moving` });
-  await settled({ max: 20000, floor: 800, until: 'true' });
+  await settled({ max: 30000, until: `__cmwPaths().some((p) => p.role === 'L')` });
   const paths = (await ev('__cmwPaths()')).filter((p) => p.role === 'L');
   info[name] = paths;
   ok(`${name}: the plane after the zp step is drawn by the ${want} renderer`, paths.length > 0 && paths.every((p) => p.path === want), paths);
