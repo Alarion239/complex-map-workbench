@@ -3,14 +3,7 @@
 // (Inverse.NEWT_RAY.TOL = 0 fails every stage), a w far from the set keeps its member, since the plain walk solves it,
 // and a w near the set loses it, since only the ray reaches it. Also: the landing's root does not depend on a stage count
 // one off, as float32 can make it at the stage boundaries. Run: node test/t_newt_ray_cond.js
-const fs = require('fs'), vm = require('vm'), path = require('path');
-const root = path.join(__dirname, '..');
-const ctx = { console, performance: { now: () => 0 }, setTimeout, clearTimeout };
-vm.createContext(ctx);
-const { source } = require('./src_text');
-const names = (fs.readFileSync(path.join(__dirname, 't_gl_inverse.js'), 'utf8').match(/const NAMES = (\{.*\});/) || [])[1];
-const MAP = eval('(' + names + ')');
-for (const f of Object.keys(MAP)) vm.runInContext(source(f + '.js', path.join(root, 'src'), { esm: 'strip' }) + `\n;globalThis.${MAP[f]} = ${MAP[f]};`, ctx, { filename: f + '.js' });
+const ctx = require('./lib/gl_vm').loadGL();
 const { Funcs, Inverse } = ctx;
 let bad = 0;
 const check = (name, ok, info = '') => { if (!ok) { bad++; console.log('FAIL', name, info); } };

@@ -1,0 +1,51 @@
+'use strict';
+// The size of a few standard inverse programs, held: on Windows, ANGLE hands each program to Direct3D's compiler (FXC)
+// with every call inlined, and the link time grows faster than that inlined size (about as its 1.7th power), so a program
+// that grows makes every user there wait longer for a glide's exact frames. Each program is built offline
+// (GLR._src.invSources) and sized as ci/fxc_size.js sizes the live ones (ci/glsl_inline.js: after the preprocessor, every
+// call expanded). A program over its budget fails; one that shrinks passes, and its budget is then lowered to its new
+// size plus the margin.
+//   node test/t_inverse_size.js
+const vm = require('vm'), path = require('path');
+const { inline } = require('../ci/glsl_inline.js');
+const { source } = require('./src_text');
+const ctx = require('./lib/gl_vm').loadGL();
+const { Funcs, Inverse, GLChain, GLR } = ctx;
+vm.runInContext(source('seasong.js', path.join(__dirname, '..', 'src'), { esm: 'strip' }) + '\n;globalThis.SEASONG = SEASONG;', ctx, { filename: 'seasong.js' });
+let fails = 0;
+const ok = (name, pass, detail) => { if (!pass) { fails++; console.log('FAIL ' + name, detail === undefined ? '' : JSON.stringify(detail)); } };
+// (the uniform vectors of Chrome on Direct3D 11, whose programs these are: the Mountain King's chain needs more than
+// WebGL2's guaranteed minimum)
+const UNIFORM_VECS = 1024;
+const St = (type, params = {}) => ({ type, params: Object.assign(Funcs.defaults(type), params), on: true });
+// the carried colour's program (the steps view's exact frames) of a glide into plane k at time t: step k standing for
+// its homotopy at t (GLChain.buildInverse), drawn opaque, on the plane or on the globe -> the fragment stage's source
+function glideProgram(steps, k, t, globe) {
+  const built = steps.map(Funcs.build), info = GLChain.build(steps, built, UNIFORM_VECS);
+  const hom = Inverse.homOps(built[k - 1], t), bh = built.slice();
+  bh[k - 1] = Inverse.homBuilt(built[k - 1], hom);
+  const inverse = GLChain.buildInverse(steps, bh);
+  return { ops: inverse.ops.map((o) => o.kind).join(','), fs: GLR._src.invSources(GLR.inverseB(1), globe, [], { carry: true, pre: '', main: '' }, Object.assign({}, info, { inverse }))[1] };
+}
+// the programs, with the ops they invert and their sizes in KB when the budget was set (1 KB = 1024 characters inlined);
+// the budget is that size plus MARGIN of it. exp(sin z): the program its first exact frame waits for (t = 0.25: the
+// homotopy halfway through sin); the default example (Strip to disk) and the Mountain King: their first glide halfway
+const MARGIN = 0.01;
+const PROGRAMS = [
+  { name: 'exp(sin z), glide 1 at t = 0.25', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, ops: 'AFF,SIN,AFF', kb: { plane: 51.62, globe: 54.79 } },
+  { name: 'the default example, glide 1', steps: [St('exp'), St('mobius', { a: '1', b: '-1', c: '1', d: '1' })], t: 0.5, ops: 'AFF,EXP,AFF,MOB', kb: { plane: 54.28, globe: 58.01 } },
+  { name: 'the Mountain King, glide 1', steps: ctx.SEASONG.steps.map((s) => St(s.type, s.params)), t: 0.5, ops: 'MOB,X', kb: { plane: 119.11, globe: 121.15 } },
+];
+const rows = [];
+for (const p of PROGRAMS) {
+  for (const view of ['plane', 'globe']) {
+    const g = glideProgram(p.steps, 1, p.t, view === 'globe');
+    const kb = inline(g.fs).size / 1024, budget = p.kb[view] * (1 + MARGIN);
+    ok(`${p.name} (${view}): the program inverts ${p.ops}`, g.ops === p.ops, g.ops);
+    ok(`${p.name} (${view}): ${kb.toFixed(2)} KB inlined, within its budget of ${budget.toFixed(2)} KB`, kb <= budget, { kb: +kb.toFixed(2), set: p.kb[view] });
+    rows.push(`${p.name} (${view}) ${kb.toFixed(2)} KB`);
+  }
+}
+console.log(rows.join('\n'));
+console.log(fails ? `${fails} checks FAILED` : `the standard inverse programs are within their budgets (${MARGIN * 100} % above their sizes when set)`);
+process.exit(fails ? 1 : 0);

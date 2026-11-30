@@ -202,7 +202,7 @@ float wang(vec2 w) { return w.y == 0.0 ? (w.x < 0.0 ? PI : 0.0) : atan(w.y, w.x)
   // palette's index in Palette.LIST, 0 the wheel; an Arb palette is baked in uPalT (Palette.bake): column i is
   // arg 2pi i / W, row j is 1 - 1/(1 + |w|^0.2) = j / (H - 1)
   const DCOLOR = glsl`
-uniform int uStyle; uniform float uSectors; uniform float uGrid; uniform vec3 uPlane; uniform vec3 uInk; uniform float uDark; uniform float uDpr; uniform float uPhaseLines;
+uniform int uStyle; uniform float uSectors; uniform float uGrid; uniform vec3 uPlane; uniform vec3 uInk; uniform float uDark; uniform float uDpr;
 uniform int uPal; uniform sampler2D uPalT;
 // the Arb palette's color of w with arg th and ln|w| = lr
 vec3 arbc(float th, float lr) {
@@ -239,7 +239,8 @@ vec3 dcolorD(vec2 w, vec2 wx, vec2 wy) {
 // the colour itself, from w and its footprints (the change of a value over one device pixel, named with an f in front of the value's name):
 // r = |w|, th = arg w, lr = ln |w| and flr its footprint, faw arg w's footprint, g = w / uGrid and gw its footprint,
 // fw0 w's own; xm = lr / q and xp = th / q are the modulus and phase in sectors of q = tau / uSectors, fm and fp their
-// footprints
+// footprints. Each helper a style takes more than once (pwheel, sawAA, and the lines iso * dfade and iso0 whose widths
+// scale with uDpr) has one call site, in a loop whose trip count the style sets: a shader compiler inlines every call
 vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g, vec2 gw, vec2 fw0) {
   float q = TAU / max(uSectors, 1.0);
   float xm = lr / q, fm = flr / q;
@@ -249,38 +250,43 @@ vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g,
     if (abs(w.x) > 3e38 || abs(w.y) > 3e38) return vec3(0.96078);  // +-infinity: #F5F5F5
     return nanHatch(gl_FragCoord.xy, uDpr);  // NaN: the no-value hatch
   }
-  if (uStyle == 2) {        // Phase
-    vec3 c = pwheel(th, 0.75, 0.75, pb);
-    if (uPhaseLines > 0.5) c = mix(c, vec3(0.0), 0.20 * iso(xp, fp, 1.0) * dfade(fp));
-    return c;
+  bool phase = uStyle == 2, classic = uStyle == 1, contours = uStyle == 4, grid = uStyle == 3, tiles = !(phase || classic || contours || grid);
+  // L: the lightness of Modulus's (classic) and the Tiles' wheel colour; ref: the neutral lightness of the style's (pwheel)
+  float L = 0.75, ref = 0.75, u = 0.0, sm = 0.0, sp = 0.0;
+  if (classic) { u = (2.0 / PI) * atan(r); L = 0.08 + 0.88 * u; ref = 0.52; }
+  for (int k = 0; k < (tiles ? 2 : 0); k++) { float s = sawAA(k == 0 ? xm : xp, k == 0 ? fm : fp); if (k == 0) sm = s; else sp = s; }
+  if (tiles) { L = 0.62 + (1.0 - smoothstep(0.25, 0.6, max(fm, fp))) * (0.20 * (sm - 0.5) + 0.07 * (sp - 0.5)); ref = 0.62; }
+  // the wheel colours: Grid three, Contours two, Phase and Tiles one, Modulus one with the phase-only Arb palette (uPal 2)
+  vec3 p0 = vec3(0.0), p1 = p0, p2 = p0;
+  for (int k = 0; k < (grid ? 3 : contours ? 2 : classic && uPal != 2 ? 0 : 1); k++) {
+    vec3 c = pwheel(th, grid ? (k == 0 ? 0.90 : k == 1 ? 0.45 : 0.30) : contours && k == 1 ? (uDark > 0.5 ? 0.80 : 0.55) : L, ref, pb);
+    if (k == 0) p0 = c; else if (k == 1) p1 = c; else p2 = c;
   }
-  if (uStyle == 1) {        // Modulus (classic): zeros black, poles white
-    float u = (2.0 / PI) * atan(r);
-    float L = 0.08 + 0.88 * u;
+  // the lines whose widths scale with uDpr: isolines a0..a3 (a weight times iso * dfade) and zero lines e0, e1 (iso0).
+  // Contours: the modulus and phase isolines and |w| = 1; Grid: the coordinate net at g and at g / 5, and the axes
+  float a0 = 0.0, a1 = 0.0, a2 = 0.0, a3 = 0.0, e0 = 0.0, e1 = 0.0;
+  for (int k = 0; k < (grid ? 4 : contours ? 2 : 0); k++) {
+    float x = grid ? (k == 0 ? g.x : k == 1 ? g.y : k == 2 ? g.x / 5.0 : g.y / 5.0) : k == 0 ? xm : xp;
+    float fx = grid ? (k == 0 ? gw.x : k == 1 ? gw.y : k == 2 ? gw.x / 5.0 : gw.y / 5.0) : k == 0 ? fm : fp;
+    float a = (contours && k == 0 ? 0.5 : 1.0) * iso(x, fx, grid ? (k < 2 ? uDpr : 1.75 * uDpr) : k == 0 ? uDpr : 1.25 * uDpr) * dfade(fx);
+    if (k == 0) a0 = a; else if (k == 1) a1 = a; else if (k == 2) a2 = a; else a3 = a;
+  }
+  for (int k = 0; k < (grid ? 2 : contours ? 1 : 0); k++) {
+    float e = iso0(grid ? (k == 0 ? w.x : w.y) : lr, grid ? (k == 0 ? fw0.x : fw0.y) : flr, 1.75 * uDpr);
+    if (k == 0) e0 = e; else e1 = e;
+  }
+  if (phase) return p0;   // Phase
+  if (classic) {        // Modulus (classic): zeros black, poles white
     // (an Arb palette carries |F| itself, all but the phase-only one)
-    vec3 c = uPal == 0 ? mix(gray(L), wheel(th, L), min(1.0, 5.2 * u * (1.0 - u))) : uPal == 2 ? pwheel(th, L, 0.52, pb) : pb;
+    vec3 c = uPal == 0 ? mix(gray(L), wheel(th, L), min(1.0, 5.2 * u * (1.0 - u))) : uPal == 2 ? p0 : pb;
     float l2 = lr * 1.4426950408889634, f2 = flr * 1.4426950408889634;
     return mix(c, vec3(0.0), 0.15 * iso(l2, f2, 1.0) * dfade(f2));
   }
-  if (uStyle == 4) {        // Contours
-    vec3 c = mix(uPlane, pwheel(th, 0.75, 0.75, pb), 0.12);
-    c = mix(c, uInk, 0.5 * iso(xm, fm, uDpr) * dfade(fm));
-    c = mix(c, pwheel(th, uDark > 0.5 ? 0.80 : 0.55, 0.75, pb), iso(xp, fp, 1.25 * uDpr) * dfade(fp));
-    return mix(c, uInk, iso0(lr, flr, 1.75 * uDpr));
-  }
-  if (uStyle == 3) {        // Grid: pullback of the image's coordinate net
-    vec3 c = mix(pwheel(th, 0.90, 0.75, pb), uPlane, 0.35);
-    float l1 = max(iso(g.x, gw.x, uDpr) * dfade(gw.x), iso(g.y, gw.y, uDpr) * dfade(gw.y));
-    float l5 = max(iso(g.x / 5.0, gw.x / 5.0, 1.75 * uDpr) * dfade(gw.x / 5.0), iso(g.y / 5.0, gw.y / 5.0, 1.75 * uDpr) * dfade(gw.y / 5.0));
-    float l0 = max(iso0(w.x, fw0.x, 1.75 * uDpr), iso0(w.y, fw0.y, 1.75 * uDpr));
-    c = mix(c, pwheel(th, 0.45, 0.75, pb), 0.85 * l1);
-    return mix(c, pwheel(th, 0.30, 0.75, pb), max(l5, l0));
-  }
+  if (contours) return mix(mix(mix(mix(uPlane, p0, 0.12), uInk, a0), p1, a1), uInk, e0);   // Contours
+  // Grid: the pullback of the image's coordinate net
+  if (grid) return mix(mix(mix(p0, uPlane, 0.35), p1, 0.85 * max(a0, a1)), p2, max(max(a2, a3), max(e0, e1)));
   // Tiles (enhanced): conformal squares, modulus x e^(2pi/n) and phase 2pi/n per tile
-  float sm = sawAA(xm, fm), sp = sawAA(xp, fp);
-  float d = 1.0 - smoothstep(0.25, 0.6, max(fm, fp));
-  float L = 0.62 + d * (0.20 * (sm - 0.5) + 0.07 * (sp - 0.5));
-  return mix(pwheel(th, L, 0.62, pb), vec3(1.0), 0.6 * iso0(lr, flr, 1.25));
+  return mix(p0, vec3(1.0), 0.6 * iso0(lr, flr, 1.25));
 }
 `;
   // fixed-in-world light rig (spec 6.9), all in linear light
