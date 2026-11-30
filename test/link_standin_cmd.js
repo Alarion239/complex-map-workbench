@@ -15,7 +15,8 @@
 //   a pole of the colour (w₁ = z − 1, then w₁ + 0.2 conj(w₁); w₁ = 1/(z − 1), then 1/w₁ + 0.2 conj(1/w₁): w₂ = 0),
 //   every point of rings held within 16 levels of the carried colour once linked. With the CPU six times slower, the
 //   carried job rests until its work fits its budget, then finishes, and the rings are in colour. A carried job that
-//   stops short of its points (past CARRIED_MAX on a slow machine) is a timing row, its colours not compared;
+//   stops short of its points (past CARRIED_MAX on a slow machine) is a timing row alone: the colour rows after it pass
+//   without comparing anything (their `short` guards), so a budget stop shows only as that row;
 // - the carried colour from the SphereMeshes while their chain's programs link (colour plane z, T = 0): the default
 //   example's w₁, the colour layer alone (bare). Held, it is the carried colour itself: against the exact pass's frame
 //   once linked, at least 99 % of the points it colours within 3 levels, and every point of rings about the colour's

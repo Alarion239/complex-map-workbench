@@ -233,13 +233,14 @@
   // the steps view's stand-in for the carried colour of a still frame while its programs link (lay: the frame's meshes, each {res,
   // pre, e}, sts: their draws' states, T: the colour plane, carry: svCarryStyle's, map: the plane's, ties: the count of sheet ties
   // at the frame's start): false unless every shape is drawn from its SphereMesh. Past the colour plane z (T > 0): the meshes in
-  // their points of plane T (carriedW), through the resolve of ties when the frame's sheets can tie, as the meshes' own programs
-  // are drawn. At T = 0 the meshes' own program draws the colour itself, but the Cauchy style's carried colour has no chain-free
-  // program: its meshes are drawn in the phase of their source points
+  // their points of plane T (carriedW; false in the Cauchy style, whose carried colour has no chain-free program), through the
+  // resolve of ties when the frame's sheets can tie, as the meshes' own programs are drawn. At T = 0 the meshes' own program
+  // draws the colour itself, but the Cauchy style's carried colour has no chain-free program: its meshes are drawn in the phase
+  // of their source points
   function carryStandIn(lay, sts, T, carry, map, ties) {
     if (!lay.length || !lay.every((d) => d.pre)) return false;
     if (T === 0) return !!carry.cauchy && lay.every((d, i) => GLR.drawPreMapped(d.res, Object.assign({}, sts[i], { carry: null, pattern: 'phase', sphN: 16 })));
-    if (!lay.every((d, i) => d.e && carriedW(d.e, T, sts[i].preZ, map))) return false;
+    if (carry.cauchy || !lay.every((d, i) => d.e && carriedW(d.e, T, sts[i].preZ, map))) return false;
     const draw = () => lay.every((d, i) => GLR.drawPreMapped(d.res, Object.assign({}, sts[i], { carry: Object.assign({}, carry, { w: true }) })));
     const r = ties ? GLR.carryResolve(svTieBand(), draw, ties) : null;
     return r === null ? draw() : r;
