@@ -214,13 +214,13 @@
   }
   // motion M started: why it plays live is said once for a chain and reason, with the next words the view says (its
   // frames given up, svAheadLive's why, or its chain's measured cost, svAheadPlan's), and a chain whose cost is not known is
-  // measured once the motion ends (svAheadProbe), unless its probe found its frames not exact (svAheadInexact): its motions
-  // play live, as a fill of them would
+  // measured once the motion ends (svAheadProbe), unless a probe found the frames of a glide across the same steps not exact
+  // (svAheadInexact): that motion plays live, as a fill of it would
   let svAheadNote = null;
   function svAheadStart(M) {
     if (!M || !svAheadCan(M)) return;
     const R = svAhead, plan = svAheadPlan(M);
-    if (plan == null) { if (!svAheadInexact.has(svAheadKey(paneL, null))) svAheadProbeM = M; return; }
+    if (plan == null) { if (!svAheadInexact.has(svAheadGlideKey(M))) svAheadProbeM = M; return; }
     const why = R && R.state === 'live' && R.key === svAheadKey(paneL, M) ? R.why : plan === 'time' || plan === 'memory' ? plan : null;
     if (!why || svAheadSaid.has(svAheadKey(paneL, null) + why)) return;
     svAheadSaid.add(svAheadKey(paneL, null) + why);
@@ -236,15 +236,20 @@
   // frame near AHEAD_MS reads a little high and is drawn ahead rather than played live), their median kept as the chain's
   // cost. It draws only once the chain is ready (svReady: its programs linked, its pole tracks and meshes made), so a frame
   // is not held for them; it waits for that at most AHEAD_PROBE_WAIT_MAX_MS. A frame that is not exact is not timed, and
-  // after AHEAD_TRIES of them it gives up: when none of them was held (a hold passes once the programs link), the chain's
-  // frames are not exact and its key goes into svAheadInexact, so no later motion of it is probed. A motion, a wait or an
+  // after AHEAD_TRIES of them it gives up: when none of them was held (a hold passes once the programs link), the frames of a
+  // glide across those steps are not exact, and the key of the chain and the steps (svAheadGlideKey) goes into svAheadInexact,
+  // so no later motion across the same steps is probed (a motion across others still is: whether a frame is exact depends on
+  // the step it crosses, a d/dz step's never is). A motion, a wait or an
   // edit stops it: the frames it timed stay its chain's (svAheadTimed), and the next motion's end goes on from them, at the
   // next place of its own motion. A wait for readiness past its cap measures the chain again after the next motion.
   // svAheadProbeLog says how the last probe went
   const AHEAD_PROBE_WAIT_MAX_MS = 60000, AHEAD_INEXACT_MAX = 64;
   let svAheadProbeM = null, svAheadProbing = false;
-  // the chains (svAheadKey with no motion) whose probe gave up on frames that are not exact
+  // the glides (svAheadGlideKey) whose probe gave up on frames that are not exact
   const svAheadInexact = new Set();
+  // a motion's chain and the steps it crosses, from the plane before its lower end to the plane after its upper end, and whether
+  // it glides all at once (a span): what decides whether its frames are the inverse pass's
+  const svAheadGlideKey = (M) => svAheadKey(paneL, null) + JSON.stringify([Math.floor(Math.min(M.from, M.to)), Math.ceil(Math.max(M.from, M.to)), !!M.span]);
   // the frames timed by a probe that was stopped: { key: its chain's, costs: ms each }, or null
   let svAheadTimed = null;
   // the probes' frames drawn on this page, kept or not (the test hook's count)
@@ -252,24 +257,28 @@
   // { state: 'waiting' (for the chain to be ready), 'drawing', 'done', 'gave up' (AHEAD_TRIES frames not exact, or the wait
   // past its cap: why), 'stopped' (a motion, a wait or an edit); frames: timed, the ones a stopped probe kept included;
   // kept: those it went on from; rejects: each frame not kept's reason (svAheadDraw's R.reject), waited: ms waiting for the
-  // chain, cost: the median kept }, or null before the first
+  // chain, cost: the median kept, inexact: it gave up and marked its glide (svAheadInexact) }, or null before the first
   let svAheadProbeLog = null;
   const svAheadIdle = (f) => (window.requestIdleCallback ? window.requestIdleCallback(() => f(), { timeout: AHEAD_IDLE_TIMEOUT_MS }) : setTimeout(f, AHEAD_IDLE_FALLBACK_MS));
   function svAheadProbe() {
     const M = svAheadProbeM;
     if (!M || svAheadProbing || !svAheadCan(M) || svAheadPlan(M) != null) { svAheadProbeM = null; return; }
     svAheadProbeM = null; svAheadProbing = true;
-    const key = svAheadKey(paneL, null), xs = HomRange.aheadPlaces(M.from, M.to, M.ms, M.eased, AHEAD_DT), N = xs.length - 1;
+    const key = svAheadKey(paneL, null), gkey = svAheadGlideKey(M), xs = HomRange.aheadPlaces(M.from, M.to, M.ms, M.eased, AHEAD_DT), N = xs.length - 1;
     const R = { M, xs, N, cv: null, reject: null }, ks = [N >> 2, N >> 1, (3 * N) >> 2].map((k) => Math.max(1, Math.min(N - 1, k)));
     // (the frames a stopped probe of this chain timed: this one goes on from them)
     const costs = svAheadTimed && svAheadTimed.key === key ? svAheadTimed.costs : [];
     svAheadTimed = null;
-    const t0 = performance.now(), log = svAheadProbeLog = { state: 'waiting', frames: costs.length, kept: costs.length, rejects: [], waited: 0, cost: null, why: null };
+    const t0 = performance.now(), log = svAheadProbeLog = { state: 'waiting', frames: costs.length, kept: costs.length, rejects: [], waited: 0, cost: null, why: null, inexact: false };
     const end = (state, why = null) => { svAheadProbing = false; log.state = state; log.why = why; };
     // (a motion, a wait or a drag under way: the probe stops, its frames timed kept for its chain)
     const busy = () => !!(SV.anim || SV.play || SV.gate || (SV.drag && SV.drag.moved));
     const stop = () => { if (costs.length && svAheadKey(paneL, null) === key) svAheadTimed = { key, costs }; end('stopped'); };
+    // (a throw in a frame or in its fence ends the probe, so another can start after the next motion)
     const step = async () => {
+      try { await stepOn(); } catch (e) { console.error('steps view render-ahead probe', e); end('gave up', 'error'); }
+    };
+    const stepOn = async () => {
       if (busy() || svAheadKey(paneL, null) !== key || !svAheadCan(M)) { stop(); return; }
       if (log.state === 'waiting') {
         log.waited = Math.round(performance.now() - t0);
@@ -282,7 +291,7 @@
         log.rejects.push(R.reject);
         if (log.rejects.length < AHEAD_TRIES) { svAheadIdle(step); return; }
         // (the set holds the chains of the page's recent views: AHEAD_INEXACT_MAX at most, then it starts again)
-        if (!log.rejects.includes('hold')) { if (svAheadInexact.size >= AHEAD_INEXACT_MAX) svAheadInexact.clear(); svAheadInexact.add(key); }
+        if (!log.rejects.includes('hold')) { if (svAheadInexact.size >= AHEAD_INEXACT_MAX) svAheadInexact.clear(); svAheadInexact.add(gkey); log.inexact = true; }
         end('gave up', 'not exact');
         return;
       }
@@ -308,10 +317,9 @@
   // waitMs, cap }, a key's null the app's own; cost: the chain's cost, set once)
   const svAheadCostNow = () => { const c = svAheadCost.get(svAheadKey(paneL, null)); return c == null ? null : +c.toFixed(2); };
   const svAheadHook = () => { const R = svAhead; return R && { state: R.state, why: R.why, n: R.n, N: R.N, shown: R.shown, rejects: R.rejects, live: R.live, recs: R.kept.slice(), slots: R.slots.filter(Boolean).length, fillMs: R.t1 == null ? null : +(R.t1 - R.t0).toFixed(1), rate: svAheadRate(R), frameMs: R.ends.map((t, i) => +(t - (i ? R.ends[i - 1] : R.t0)).toFixed(1)) }; };
-  // (drawn: the probes' frames drawn on the page; inexact: the chain's probe found its frames not exact, and it is not probed
-  // again; timed: the frames a stopped probe of the chain kept)
+  // (drawn: the probes' frames drawn on the page; timed: the frames a stopped probe of the chain kept)
   const svAheadProbeHook = () => svAheadProbeLog && Object.assign({}, svAheadProbeLog, { rejects: svAheadProbeLog.rejects.slice(), drawn: svAheadProbeDrawn,
-    inexact: svAheadInexact.has(svAheadKey(paneL, null)), timed: svAheadTimed && svAheadTimed.key === svAheadKey(paneL, null) ? svAheadTimed.costs.length : 0 });
+    timed: svAheadTimed && svAheadTimed.key === svAheadKey(paneL, null) ? svAheadTimed.costs.length : 0 });
   // what svAheadPlan says of the chain's glides at each speed over one and over two planes (svGo's time: the speed's a plane times the planes), with the inputs
   // it reads: the chain's cost, the pane's frame size, the three limits; null while the cost is not measured
   const svAheadPlanHook = () => {

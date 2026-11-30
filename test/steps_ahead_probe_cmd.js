@@ -3,8 +3,11 @@
 // that starts again after every glide puts that work between the user's glides. Two cases:
 // - inexact: regions of planes 1-3 pulled back to z, one of them unbounded (the perf suite's stages3), whose frames between two
 //   planes are not the inverse pass's ('mesh: unbounded shape …'): the first probe draws at most AHEAD_PROBE − 1 frames it
-//   times and AHEAD_TRIES it rejects, gives up as not exact and says the chain is inexact; the glides after it draw no probe frame (the probes' frame count stays put, and no
+//   times and AHEAD_TRIES it rejects, gives up as not exact and marks its glide (the chain and the steps it crosses); the glides after it draw no probe frame (the probes' frame count stays put, and no
 //   motion is held for frames ahead: it starts in the press's own task). Control: the first probe drew frames;
+// - by glide: a chain with a d/dz step (z^-2, then d/dz), whose glides into the d/dz plane are never the inverse pass's while
+//   its other glides are: a probe after 1 -> 2 gives up and marks that glide; 2 -> 1, across the same step, is not probed
+//   again; 1 -> 0 is, and its probe ends with the chain's cost;
 // - stopped: z^-2 with a disc (steps_ahead_cmd's chain), whose frames are exact: a glide pressed while the probe has timed 1 or 2
 //   frames, its clock held (1e-6 ms a frame) so that it is still under way at the probe's next step, stops it, and the frames it timed are kept for the chain; after that glide the probe goes on from them (kept) and ends
 //   with a cost, drawing only the AHEAD_PROBE − kept frames it lacks.
@@ -19,6 +22,9 @@ const INEXACT = Object.assign({}, BASE, {
   shapes: [{ id: 's1', kind: 'disc', c: [0.2, 0.1], r: 0.5 }, { id: 's2', kind: 'disc', c: [1, 0.5], r: 0.6, stage: 1 }, { id: 's3', kind: 'halfplane', a: [1.5, 0], b: [1.5, 1], stage: 2 }, { id: 's4', kind: 'annulus', c: [0, 0], r1: 2, r2: 5, stage: 3 }],
   steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'add', params: { c: '1' }, on: true }, { type: 'exp', params: {}, on: true }],
   srcView: { cx: 0, cy: 0, s: 110 } });
+// the probe's idle moments passed: two idle callbacks in a row, each within the probe's own idle timeout (AHEAD_IDLE_TIMEOUT_MS),
+// run after any probe step queued before them
+const IDLE = 'new Promise((r) => requestIdleCallback(() => requestIdleCallback(() => r(1), { timeout: 2000 }), { timeout: 2000 }))';
 const EXACT = Object.assign({}, BASE, { srcView: { cx: 0, cy: 0, s: 90 }, shapes: [{ id: 'd1', kind: 'disc', c: [0, 0], r: 0.5, ci: 0, visible: true }], steps: [{ type: 'pown', params: { n: -2 }, on: true }] });
 const openState = async (tag, state) => {
   const ns = `${tag}${Date.now()}`;
@@ -51,13 +57,13 @@ await view(1200, 800, false, false);
   const p1 = await probe();
   info.inexact = { first: p1 };
   ok('inexact (control): the first probe drew frames', !!p1 && p1.drawn > 0, p1);
-  ok('inexact: the first probe gives up as not exact, and the chain is marked so', !!p1 && p1.state === 'gave up' && p1.why === 'not exact' && p1.inexact === true, p1);
+  ok('inexact: the first probe gives up as not exact, and marks its glide', !!p1 && p1.state === 'gave up' && p1.why === 'not exact' && p1.inexact === true, p1);
   ok(`inexact: it drew at most AHEAD_PROBE − 1 + AHEAD_TRIES (${AHEAD_PROBE - 1 + AHEAD_TRIES}) frames`, !!p1 && p1.drawn <= AHEAD_PROBE - 1 + AHEAD_TRIES, p1 && p1.drawn);
   const starts = [];
   for (const to of [0, last, 0]) {
     starts.push(await glide(to));
     // (the idle moments after the glide, where a probe would draw)
-    await ev('new Promise((r) => setTimeout(() => r(1), 1500))');
+    await ev(IDLE);
     await probeEnds();
   }
   const p2 = await probe();
@@ -65,6 +71,29 @@ await view(1200, 800, false, false);
   ok('inexact: three more glides draw no probe frame', !!p2 && !!p1 && p2.drawn === p1.drawn, { before: p1 && p1.drawn, after: p2 && p2.drawn });
   ok('inexact: each of them starts in the press\'s own task (no wait for frames ahead)', starts.every((s) => s.anim), starts);
   ok('inexact: the chain\'s cost stays unknown', (await ev('__cmwSteps().aheadCost')) === null, await ev('__cmwSteps().aheadCost'));
+}
+
+// ---- by glide: the mark is the glide's, so a chain's exact glides are still probed ----
+{
+  const DDZ = Object.assign({}, EXACT, { steps: [...EXACT.steps, { type: 'deriv', params: {}, on: true }] });
+  await openState('probeddz', DDZ);
+  await ev('__cmwSteps({ go: 1, now: true }), 1');
+  await settled({ only: true, max: WAIT_MS, until: '!__cmwSteps().moving && __cmwSteps().ready.ready' });
+  await glide(2);
+  await probeEnds();
+  const a = await probe();
+  await glide(1);
+  await ev(IDLE);
+  await probeEnds();
+  const b = await probe();
+  await glide(0);
+  await ev(IDLE);
+  await probeEnds();
+  const c = await probe(), cost = await ev('__cmwSteps().aheadCost');
+  info.byGlide = { a, b, c, cost };
+  ok('by glide: the probe after 1 -> 2 (into the d/dz plane) gives up as not exact and marks that glide', !!a && a.state === 'gave up' && a.why === 'not exact' && a.inexact === true, a);
+  ok('by glide: 2 -> 1, across the same step, draws no probe frame', !!a && !!b && b.drawn === a.drawn, { a: a && a.drawn, b: b && b.drawn });
+  ok('by glide: 1 -> 0 is probed, and its probe ends with the chain\'s cost', !!c && c.state === 'done' && cost > 0, { c, cost });
 }
 
 // ---- stopped: a glide pressed while the probe has timed a frame keeps that frame for the chain's next probe ----
