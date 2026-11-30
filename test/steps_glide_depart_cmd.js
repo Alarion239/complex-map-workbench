@@ -1,11 +1,15 @@
 // A glide leaves its plane continuously where the parked plane shows another sheet's copy. On the chain Möbius
-// (z − 3i)/(z + 3i), then √, then z⁵ + z, coloured Everywhere, the view centred on −3i at scale 120: parked on w₂, the
-// pane's left half (Re w₂ < 0, which √'s principal sheet does not reach) is √'s other sheet's copy, and the right half the
-// principal sheet. The glide w₂ → w₃ is z⁵ + z's zoom path H_u(v) = v + u⁴v⁵, which at small u also has four roots born at
-// infinity (|v| ~ 1/u); inside the zoom's certificate (Inverse.zoomCert) only the root that continues from v = w is drawn.
+// (z − 3i)/(z + 3i), then √, then a polynomial (SCENES), coloured Everywhere, the view centred on −3i at scale 120: parked on
+// w₂, the pane's left half (Re w₂ < 0, which √'s principal sheet does not reach) is √'s other sheet's copy, and the right half
+// the principal sheet. The glide w₂ → w₃ is the polynomial's zoom path, which at small u also has roots born at infinity
+// (z⁵ + z: H_u(v) = v + u⁴v⁵, four roots with |v| ~ 1/u); inside the zoom's certificate (Inverse.zoomCert) only the root that
+// continues from v = w is drawn: by the polynomial NEWT op from degree 5, by the closed form (QUAD, RAT3, RAT4) below it.
+// For each scene:
 // - at u = 0.01 (x = 2.01) the frame is the inverse pass's, and on each half of the pane at most DEPART_MAX of the pixels
 //   differ from parked w₂'s by more than COLOUR_TOL levels in a channel; control: with the certificate off
-//   (Inverse.setCertOn(false)) the same glide's frame differs on more than DEPART_POP of the left half;
+//   (Inverse.setCertOn(false)) the same glide's frame differs on more than the scene's pop of one half;
+// - the arrival is unchanged: at u = 0.9999 at most ARRIVE_MAX of the pane's pixels differ from w₃ at rest that way.
+// For the scenes marked full (one of each op):
 // - the GPU's region is the CPU's: at u = TWIN_U, the pixels where the frame differs from the same frame with the
 //   certificate off (u moved by PACE_EPS) lie within TWIN_PX px of the disc |w − p| < Rw that Inverse.zoomCert gives for the
 //   step at that u (mapped by the pane's view), and at least TWIN_FILL of the disc's left-half pixels farther than TWIN_PX
@@ -17,7 +21,6 @@
 //   leave out), holds at most FRONT_END by u = PACE_U, and falls by at most PACE_MAX a frame, so the born roots come in
 //   over several frames, not in one (the frames' own motion, the bands moving, is in both frames of a pair, so it does
 //   not count);
-// - the arrival is unchanged: at u = 0.9999 at most ARRIVE_MAX of the pane's pixels differ from w₃ at rest that way;
 // - timing: the pane drawn off screen about u = COST_U, COST_N times with the certificate and COST_N without, interleaved
 //   (each at a u of its own, COST_EPS apart, so each draw's plan is made with the certificate as it is set), takes a median
 //   time at most COST_MAX times the one without (the per-member test against the roots the op finds anyway).
@@ -28,8 +31,7 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 // a pixel differs when a channel is more than this many levels apart
 const COLOUR_TOL = 32;
 // the most of a half of the pane that may differ from the parked plane as the glide leaves it, and of the pane on arrival;
-// the least of the left half the control's frame differs on
-const DEPART_MAX = 0.02, ARRIVE_MAX = 0.005, DEPART_POP = 0.5;
+const DEPART_MAX = 0.02, ARRIVE_MAX = 0.005;
 // the pace: frames up to u = PACE_U, a frame each PACE_CLOCK ms; the least share of the left half the front reaches, the most
 // it holds at the last frame, and the most it may fall in a frame; the u step of the frame with the certificate off
 const PACE_U = 0.2, PACE_CLOCK = 16, FRONT_START = 0.5, FRONT_END = 0.05, PACE_MAX = 0.25, PACE_EPS = 1e-7;
@@ -37,10 +39,19 @@ const PACE_U = 0.2, PACE_CLOCK = 16, FRONT_START = 0.5, FRONT_END = 0.05, PACE_M
 const TWIN_U = 0.05, TWIN_PX = 2, TWIN_FILL = 0.9;
 // the cost: COST_N draws each way, the median with the certificate at most COST_MAX times the one without
 const COST_N = 7, COST_MAX = 1.1, COST_U = 0.05, COST_EPS = 1e-7;
-const STEPS = [
+// the scenes: the polynomial, the least share of a half its frame differs on at u = 0.011 with the certificate off (z² + z
+// + 1's zoom is centred on a zero of f that is not 0: its born root covers less, on both halves), and whether the twin, the
+// pace and the cost are read on it
+const SCENES = [
+  { expr: 'z^5+z', pop: 0.5, full: true },
+  { expr: 'z^3+z', pop: 0.5, full: true },
+  { expr: 'z^4+z', pop: 0.5 },
+  { expr: 'z^2+z+1', pop: 0.2 },
+];
+const stepsOf = (expr) => [
   { type: 'mobius', params: { a: '1', b: '-3i', c: '1', d: '3i' }, on: true },
   { type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true },
-  { type: 'custom', params: { expr: 'z^5+z', cut: 180 }, on: true },
+  { type: 'custom', params: { expr, cut: 180 }, on: true },
 ];
 const quiet = () => settled({ max: 60000, until: '__cmwSteps().ready.ready && !__cmwSteps().moving && GLR.pendingLinks === 0' });
 // a frame held mid-glide at x (no rest, so ready stays false): drawn by the glide into step b at u, nothing linking
@@ -58,92 +69,97 @@ const halves = (a, b) => ev(`(() => {
   return { left: +(bad[0] / n[0]).toFixed(4), right: +(bad[1] / n[1]).toFixed(4), all: +((bad[0] + bad[1]) / (n[0] + n[1])).toFixed(4) };
 })()`);
 await view(1440, 900, false, false);
-const ns = 'sgd' + Date.now();
-await seed(ns, { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, shapes: [], steps: STEPS, srcView: { cx: 0, cy: -3, s: 120 } });
-await go(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
-await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR && __cmwSteps().ready.ready' });
-await ev('__cmwSteps({ scope: "all", surf: "plane" }); 1'); await quiet();
-// parked w₂, then the glide at u = 0.01
-await ev('__cmwSteps({ go: 2, now: true }); 1'); await quiet();
-await grab('w2');
-await ev('__cmwSteps({ x: 2.01 }); 1'); await held(3, 0.01);
-await grab('d');
-R.depart = await halves('d', 'w2');
-R.departRec = await ev('(() => { const g = __cmwSteps().glide; return g ? { b: g.b, u: g.u, path: g.path, sheets: g.sheets } : null; })()');
-ok('control: the frame at u = 0.01 is the inverse pass\'s, on the glide into w₃ with its sheet copies', !!R.departRec && R.departRec.b === 3 && R.departRec.path === 'inverse' && R.departRec.sheets > 1, R.departRec);
-ok(`leaving w₂ (u = 0.01): on each half of the pane at most ${DEPART_MAX} of the pixels differ from parked w₂`, !!R.depart && R.depart.left <= DEPART_MAX && R.depart.right <= DEPART_MAX, R.depart);
-// control: the certificate off, the frame at u = 0.011 (a frame of its own) pops
-await ev('Inverse.setCertOn(false); __cmwSteps({ x: 2.011 }); 1'); await held(3, 0.011);
-await grab('dOff');
-R.departOff = await halves('dOff', 'w2');
-await ev('Inverse.setCertOn(true); 1');
-ok(`control: with the certificate off, leaving w₂ (u = 0.011) changes more than ${DEPART_POP} of the left half`, !!R.departOff && R.departOff.left > DEPART_POP, R.departOff);
-// the twin: the frame at TWIN_U with the certificate and without, and the disc Inverse.zoomCert gives there
-await ev(`__cmwSteps({ x: ${2 + TWIN_U} }); 1`); await held(3, TWIN_U);
-await grab('on');
-await ev(`Inverse.setCertOn(false); __cmwSteps({ x: ${2 + TWIN_U + PACE_EPS} }); 1`); await held(3, TWIN_U + PACE_EPS);
-await grab('off');
-await ev('Inverse.setCertOn(true); 1');
-R.twin = await ev(`(() => {
-  const St = (type, params) => ({ type, params: Object.assign(Funcs.defaults(type), params), on: true });
-  const whole = Funcs.build(St('custom', { expr: 'z^5+z', cut: 180 })), b = whole.rec ? whole.rec.built.find((q) => q.nat && q.nat.kind === 'ratzoom') : whole;
-  const c = Inverse.zoomCert(b, ${TWIN_U});
-  if (!c) return null;
-  const g = __cmwSteps().glide, v = g.view, cv = document.getElementById('canvasL'), W = cv.width, H = cv.height, dpr = W / g.w;
-  const A = window.__fc.on, B = window.__fc.off, m = ${TWIN_PX} / v.s;
-  let outside = 0, inside = 0, inDiffer = 0, differ = 0;
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-    const re = v.cx + ((i + 0.5) / dpr - g.w / 2) / v.s, im = v.cy - ((j + 0.5) / dpr - g.h / 2) / v.s, r = Math.hypot(re - c.p.re, im - c.p.im), k = 4 * (j * W + i);
-    const d = Math.max(Math.abs(A[k] - B[k]), Math.abs(A[k + 1] - B[k + 1]), Math.abs(A[k + 2] - B[k + 2])) > ${COLOUR_TOL};
-    if (d) { differ++; if (r > c.Rw + m) outside++; }
-    if (i < W / 2 && r < c.Rw - m) { inside++; if (d) inDiffer++; }
-  }
-  return { Rw: +c.Rw.toFixed(4), differ, outside, inside, fill: +(inDiffer / Math.max(1, inside)).toFixed(4) };
-})()`);
-ok(`the GPU's region is the CPU's (u = ${TWIN_U}): the frame differs from the certificate-off frame only within ${TWIN_PX} px of Inverse.zoomCert's disc, and on at least ${TWIN_FILL} of the disc's left half`, !!R.twin && R.twin.differ > 0 && R.twin.outside === 0 && R.twin.inside > 1000 && R.twin.fill >= TWIN_FILL, R.twin);
-// the pace: the places a glide at Normal speed draws its frames at with a PACE_CLOCK ms clock, read a frame at a time
-await ev('__cmwSteps({ go: 2, now: true }); 1'); await quiet();
-await ev(`window.__xs = []; __cmwSteps({ clock: ${PACE_CLOCK} }); (function loop() { const s = __cmwSteps(); window.__xs.push(s.x); if (s.x < 3 - 1e-9 && window.__xs.length < 2000) requestAnimationFrame(loop); })(); __cmwSteps({ go: 3 }); 1`);
-await settled({ max: 300000, until: '__cmwSteps().x >= 3 - 1e-9 && !__cmwSteps().moving' });
-await ev('__cmwSteps({ clock: 0 }); 1');
-const xs = [...new Set(await ev('window.__xs'))].filter((x) => x > 2 && x - 2 <= PACE_U).sort((p, q) => p - q);
-R.pace = { frames: xs.length, front: [] };
-await ev('__cmwSteps({ go: 2, now: true }); 1'); await quiet();
-for (const x of xs) {
-  await ev(`__cmwSteps({ x: ${x} }); 1`); await held(3, x - 2);
-  await grab('on');
-  await ev(`Inverse.setCertOn(false); __cmwSteps({ x: ${x + PACE_EPS} }); 1`); await held(3, x - 2 + PACE_EPS);
-  await grab('off');
+for (const sc of SCENES) {
+  const r = R[sc.expr] = {};
+  const ns = 'sgd' + Date.now();
+  await seed(ns, { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, shapes: [], steps: stepsOf(sc.expr), srcView: { cx: 0, cy: -3, s: 120 } });
+  await go(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
+  await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR && __cmwSteps().ready.ready' });
+  await ev('__cmwSteps({ scope: "all", surf: "plane" }); 1'); await quiet();
+  // parked w₂, then the glide at u = 0.01
+  await ev('__cmwSteps({ go: 2, now: true }); 1'); await quiet();
+  await grab('w2');
+  await ev('__cmwSteps({ x: 2.01 }); 1'); await held(3, 0.01);
+  await grab('d');
+  r.depart = await halves('d', 'w2');
+  r.departRec = await ev('(() => { const g = __cmwSteps().glide; return g ? { b: g.b, u: g.u, path: g.path, sheets: g.sheets } : null; })()');
+  ok(`${sc.expr}: control: the frame at u = 0.01 is the inverse pass's, on the glide into w₃ with its sheet copies`, !!r.departRec && r.departRec.b === 3 && r.departRec.path === 'inverse' && r.departRec.sheets > 1, r.departRec);
+  ok(`${sc.expr}: leaving w₂ (u = 0.01): on each half of the pane at most ${DEPART_MAX} of the pixels differ from parked w₂`, !!r.depart && r.depart.left <= DEPART_MAX && r.depart.right <= DEPART_MAX, r.depart);
+  // control: the certificate off, the frame at u = 0.011 (a frame of its own) pops
+  await ev('Inverse.setCertOn(false); __cmwSteps({ x: 2.011 }); 1'); await held(3, 0.011);
+  await grab('dOff');
+  r.departOff = await halves('dOff', 'w2');
   await ev('Inverse.setCertOn(true); 1');
-  const h = await halves('on', 'off');
-  R.pace.front.push([+(x - 2).toFixed(4), h && h.left]);
-}
-const fr = R.pace.front.map((f) => f[1]), fall = Math.max(0, ...fr.slice(1).map((v, k) => fr[k] - v));
-R.pace.fall = +fall.toFixed(4);
-ok(`the pace: leaving w₂ at Normal speed, the front reaches at least ${FRONT_START} of the left half, holds at most ${FRONT_END} by u = ${PACE_U}, and falls by at most ${PACE_MAX} a frame`, xs.length >= 3 && Math.max(...fr) >= FRONT_START && fr[fr.length - 1] <= FRONT_END && fall <= PACE_MAX, R.pace);
-// the cost: the pane drawn off screen at u = COST_U, with and without the certificate, interleaved
-await ev(`__cmwSteps({ x: ${2 + COST_U} }); 1`); await held(3, COST_U);
-R.cost = await ev(`(() => {
-  const r = document.getElementById('canvasL').getBoundingClientRect(), on = [], off = [], img = {};
-  for (let k = 0; k < ${2 * COST_N}; k++) {
-    const c = k % 2 === 0;
-    Inverse.setCertOn(c); __cmwSteps({ x: ${2 + COST_U} + k * ${COST_EPS} });
-    const t0 = performance.now(), url = __cmwRenderOff('L', r.width, r.height, 1);
-    (c ? on : off).push(performance.now() - t0);
-    img[c] = url;
+  ok(`${sc.expr}: control: with the certificate off, leaving w₂ (u = 0.011) changes more than ${sc.pop} of a half of the pane`, !!r.departOff && Math.max(r.departOff.left, r.departOff.right) > sc.pop, r.departOff);
+  if (sc.full) {
+    // the twin: the frame at TWIN_U with the certificate and without, and the disc Inverse.zoomCert gives there
+    await ev(`__cmwSteps({ x: ${2 + TWIN_U} }); 1`); await held(3, TWIN_U);
+    await grab('on');
+    await ev(`Inverse.setCertOn(false); __cmwSteps({ x: ${2 + TWIN_U + PACE_EPS} }); 1`); await held(3, TWIN_U + PACE_EPS);
+    await grab('off');
+    await ev('Inverse.setCertOn(true); 1');
+    r.twin = await ev(`(() => {
+      const St = (type, params) => ({ type, params: Object.assign(Funcs.defaults(type), params), on: true });
+      const whole = Funcs.build(St('custom', { expr: ${JSON.stringify(sc.expr)}, cut: 180 })), b = whole.rec ? whole.rec.built.find((q) => q.nat && q.nat.kind === 'ratzoom') : whole;
+      const c = Inverse.zoomCert(b, ${TWIN_U});
+      if (!c) return null;
+      const g = __cmwSteps().glide, v = g.view, cv = document.getElementById('canvasL'), W = cv.width, H = cv.height, dpr = W / g.w;
+      const A = window.__fc.on, B = window.__fc.off, m = ${TWIN_PX} / v.s;
+      let outside = 0, inside = 0, inDiffer = 0, differ = 0;
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+        const re = v.cx + ((i + 0.5) / dpr - g.w / 2) / v.s, im = v.cy - ((j + 0.5) / dpr - g.h / 2) / v.s, r = Math.hypot(re - c.p.re, im - c.p.im), k = 4 * (j * W + i);
+        const d = Math.max(Math.abs(A[k] - B[k]), Math.abs(A[k + 1] - B[k + 1]), Math.abs(A[k + 2] - B[k + 2])) > ${COLOUR_TOL};
+        if (d) { differ++; if (r > c.Rw + m) outside++; }
+        if (i < W / 2 && r < c.Rw - m) { inside++; if (d) inDiffer++; }
+      }
+      return { Rw: +c.Rw.toFixed(4), differ, outside, inside, fill: +(inDiffer / Math.max(1, inside)).toFixed(4) };
+    })()`);
+    ok(`${sc.expr}: the GPU's region is the CPU's (u = ${TWIN_U}): the frame differs from the certificate-off frame only within ${TWIN_PX} px of Inverse.zoomCert's disc, and on at least ${TWIN_FILL} of the disc's left half`, !!r.twin && r.twin.differ > 0 && r.twin.outside === 0 && r.twin.inside > 1000 && r.twin.fill >= TWIN_FILL, r.twin);
+    // the pace: the places a glide at Normal speed draws its frames at with a PACE_CLOCK ms clock, read a frame at a time
+    await ev('__cmwSteps({ go: 2, now: true }); 1'); await quiet();
+    await ev(`window.__xs = []; __cmwSteps({ clock: ${PACE_CLOCK} }); (function loop() { const s = __cmwSteps(); window.__xs.push(s.x); if (s.x < 3 - 1e-9 && window.__xs.length < 2000) requestAnimationFrame(loop); })(); __cmwSteps({ go: 3 }); 1`);
+    await settled({ max: 300000, until: '__cmwSteps().x >= 3 - 1e-9 && !__cmwSteps().moving' });
+    await ev('__cmwSteps({ clock: 0 }); 1');
+    const xs = [...new Set(await ev('window.__xs'))].filter((x) => x > 2 && x - 2 <= PACE_U).sort((p, q) => p - q);
+    r.pace = { frames: xs.length, front: [] };
+    await ev('__cmwSteps({ go: 2, now: true }); 1'); await quiet();
+    for (const x of xs) {
+      await ev(`__cmwSteps({ x: ${x} }); 1`); await held(3, x - 2);
+      await grab('on');
+      await ev(`Inverse.setCertOn(false); __cmwSteps({ x: ${x + PACE_EPS} }); 1`); await held(3, x - 2 + PACE_EPS);
+      await grab('off');
+      await ev('Inverse.setCertOn(true); 1');
+      const h = await halves('on', 'off');
+      r.pace.front.push([+(x - 2).toFixed(4), h && h.left]);
+    }
+    const fr = r.pace.front.map((f) => f[1]), fall = Math.max(0, ...fr.slice(1).map((v, k) => fr[k] - v));
+    r.pace.fall = +fall.toFixed(4);
+    ok(`${sc.expr}: the pace: leaving w₂ at Normal speed, the front reaches at least ${FRONT_START} of the left half, holds at most ${FRONT_END} by u = ${PACE_U}, and falls by at most ${PACE_MAX} a frame`, xs.length >= 3 && Math.max(...fr) >= FRONT_START && fr[fr.length - 1] <= FRONT_END && fall <= PACE_MAX, r.pace);
+    // the cost: the pane drawn off screen at u = COST_U, with and without the certificate, interleaved
+    await ev(`__cmwSteps({ x: ${2 + COST_U} }); 1`); await held(3, COST_U);
+    r.cost = await ev(`(() => {
+      const r = document.getElementById('canvasL').getBoundingClientRect(), on = [], off = [], img = {};
+      for (let k = 0; k < ${2 * COST_N}; k++) {
+        const c = k % 2 === 0;
+        Inverse.setCertOn(c); __cmwSteps({ x: ${2 + COST_U} + k * ${COST_EPS} });
+        const t0 = performance.now(), url = __cmwRenderOff('L', r.width, r.height, 1);
+        (c ? on : off).push(performance.now() - t0);
+        img[c] = url;
+      }
+      Inverse.setCertOn(true);
+      const med = (a) => a.slice().sort((p, q) => p - q)[a.length >> 1];
+      return { on: +med(on).toFixed(1), off: +med(off).toFixed(1), ratio: +(med(on) / med(off)).toFixed(3), differ: img.true !== img.false };
+    })()`, 300000);
+    ok(`${sc.expr}: timing: the frame with the certificate costs at most ${COST_MAX} times the one without (median of ${COST_N}, interleaved)`, !!r.cost && r.cost.differ && r.cost.ratio <= COST_MAX, r.cost);
   }
-  Inverse.setCertOn(true);
-  const med = (a) => a.slice().sort((p, q) => p - q)[a.length >> 1];
-  return { on: +med(on).toFixed(1), off: +med(off).toFixed(1), ratio: +(med(on) / med(off)).toFixed(3), differ: img.true !== img.false };
-})()`, 300000);
-ok(`timing: the frame with the certificate costs at most ${COST_MAX} times the one without (median of ${COST_N}, interleaved)`, !!R.cost && R.cost.differ && R.cost.ratio <= COST_MAX, R.cost);
-// arrival: u = 0.9999 against w₃ at rest
-await ev('__cmwSteps({ go: 3, now: true }); 1'); await quiet();
-await grab('w3');
-await ev('__cmwSteps({ x: 2.9999 }); 1'); await held(3, 0.9999);
-await grab('a');
-R.arrive = await halves('a', 'w3');
-ok(`arriving on w₃ (u = 0.9999): at most ${ARRIVE_MAX} of the pane differs from w₃ at rest`, !!R.arrive && R.arrive.all <= ARRIVE_MAX, R.arrive);
+  // arrival: u = 0.9999 against w₃ at rest
+  await ev('__cmwSteps({ go: 3, now: true }); 1'); await quiet();
+  await grab('w3');
+  await ev('__cmwSteps({ x: 2.9999 }); 1'); await held(3, 0.9999);
+  await grab('a');
+  r.arrive = await halves('a', 'w3');
+  ok(`${sc.expr}: arriving on w₃ (u = 0.9999): at most ${ARRIVE_MAX} of the pane differs from w₃ at rest`, !!r.arrive && r.arrive.all <= ARRIVE_MAX, r.arrive);
+}
 const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
 ok('no console errors', exc.length === 0, exc.slice(0, 4));
 return { pass: fails.length === 0, fails, results: R };
