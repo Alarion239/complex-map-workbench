@@ -13,7 +13,8 @@
 // nor the message, and its foot is 8 px or more above the message. On a landscape phone (568 × 320): with the Hyperbolic tool picked (control: the tall bar and the construction chip
 // show), the plane has no room for the note clear of them, its readout and its colour key, so it gives way: no frame draws it, and the
 // LED is busy with the words it has once the note is drawn again; once the tool is put away the note is drawn again, clear of everything. With a shape selected and a message up,
-// it meets neither the bar nor the message, its foot 8 px or more above the message. Every note read is also clear of the plane's readout and colour key.
+// it meets neither the bar nor the message, its foot 8 px or more above the message. At 640 × 360 with the Hyperbolic tool the plane
+// has room for it between the chip and the bar: it is drawn there, clear of everything and 8 px or more from the chip. Every note read is also clear of the plane's readout and colour key.
 // On a desktop (1280 × 800) with the shape selected and a message up, the note's foot is 8 px above the plane's, as it has always been.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
@@ -80,6 +81,15 @@ const message = async () => {
   await ev(`window.__pcnMsg = ''; __cmwToast('Colour plane: z', 'Undo'); 1`);
   await settled({ only: true, max: 10000, panes: false, until: MSG_STILL });
 };
+// (the Hyperbolic tool picked: the tall bar opens, and on a landscape phone the construction chip stands above it)
+const hyper = async () => {
+  await settled({ only: true, max: 20000, panes: false, until: `!!document.querySelector('#constructTools .tool[data-tool="hyper"]')` });
+  await ev(`document.querySelector('#constructTools .tool[data-tool="hyper"]').click(); 1`);
+  await settled({ only: true, max: 20000, panes: false, until: `document.documentElement.classList.contains('ph-ctx-tall') && !!document.querySelector('.ph-ctx.in.tall')` });
+  await barIn();
+};
+// (the room between the note and a box over the plane, above or below it, px)
+const gapTo = (r, k) => (r && r.over[k] ? Math.max(r.over[k].top - r.box.bottom, r.box.top - r.over[k].bottom) : null);
 const clear = (r) => !!r && r.meets.length === 0 && !r.covered && r.box.top >= r.pane.top - SLACK;
 for (const [w, h, dark] of [[390, 844, false], [390, 844, true], [360, 640, false]]) {
   const tag = `${w}×${h}${dark ? ' dark' : ''}`;
@@ -101,10 +111,7 @@ for (const [w, h, dark] of [[390, 844, false], [390, 844, true], [360, 640, fals
 {
   const tag = '568×320 landscape';
   await open(568, 320, false, true);
-  await settled({ only: true, max: 20000, panes: false, until: `!!document.querySelector('#constructTools .tool[data-tool="hyper"]')` });
-  await ev(`document.querySelector('#constructTools .tool[data-tool="hyper"]').click(); 1`);
-  await settled({ only: true, max: 20000, panes: false, until: `document.documentElement.classList.contains('ph-ctx-tall') && !!document.querySelector('.ph-ctx.in.tall')` });
-  await barIn();
+  await hyper();
   // (no room for the note clear of the bar, the chip, the readout and the colour key: it gives way on every frame, the LED busy all the while)
   await ev(`(() => { const fr = window.__pcnFr = []; const tick = () => {
     const s = __cmwPaneStatus('L'), b = __cmwCompileBox(), l = document.getElementById('leftLed');
@@ -132,6 +139,16 @@ for (const [w, h, dark] of [[390, 844, false], [390, 844, true], [360, 640, fals
   ok(`${tag}: a shape selected and a message up, the bar and the message show (control)`, !!msg && !!msg.over.bar && !!msg.over.message, msg);
   ok(`${tag}: a shape selected and a message up, the note meets neither, stands inside the plane and is under neither`, clear(msg), msg);
   ok(`${tag}: a shape selected and a message up, the note's foot is at least ${FOOT} px above the message`, !!msg && !!msg.over.message && msg.over.message.top - msg.box.bottom >= FOOT - SLACK, msg && { note: msg.box, message: msg.over.message });
+}
+{
+  // (a taller landscape plane has room for the note between the chip and the tall bar: it stands there, its gap from the chip kept)
+  const tag = '640×360 landscape';
+  await open(640, 360, false, true);
+  await hyper();
+  const t = info[tag + ' the Hyperbolic tool'] = await readNow();
+  ok(`${tag}: the Hyperbolic tool picked, the note is drawn and the tall bar and the construction chip show (control)`, !!t && !!t.over.bar && !!t.over.chip, t);
+  ok(`${tag}: the Hyperbolic tool picked, the note is clear of the bar, the chip, the readout and the colour key, inside the plane`, clear(t), t);
+  ok(`${tag}: the Hyperbolic tool picked, the note's gap from the chip is ${FOOT} px or more`, gapTo(t, 'chip') !== null && gapTo(t, 'chip') >= FOOT - SLACK, t && { note: t.box, chip: t.over.chip, bar: t.over.bar, gap: gapTo(t, 'chip') });
 }
 {
   const tag = '1280×800 desktop';
