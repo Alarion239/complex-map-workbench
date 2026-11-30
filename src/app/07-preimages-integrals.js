@@ -984,18 +984,6 @@
     if (html !== calcChipState.html) { calcChipState.html = html; el.innerHTML = html; }
     const show = want && !!html;
     if (el.hidden === show) el.hidden = !show;
-    targetNote(want);
-  }
-  // a phone's inset X pulses once when an area or curve target's preimage first appears in it
-  function targetNote(want) {
-    const ph = document.documentElement.classList.contains('ph');
-    const n = want ? S.targets.filter((s) => s.visible !== false && s.kind !== 'point').length : 0;
-    const was = calcChipState.nOthers || 0;
-    calcChipState.nOthers = n;
-    if (n > was && ph) {
-      const pl = $('paneL');
-      if (pl && pl.classList.contains('ph-inset')) { pl.classList.remove('ph-pulse'); void pl.offsetWidth; pl.classList.add('ph-pulse'); setTimeout(() => pl.classList.remove('ph-pulse'), 1000); }
-    }
   }
   // what the integrals (src/integrals.js) need from the app: its functions and constants, and the state they
   // reassign as getters (and setters for the state they write)

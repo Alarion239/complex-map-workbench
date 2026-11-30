@@ -307,8 +307,7 @@
     if (staged && !clipDefault) return;
     const first = clipDefault;
     clipDefault = false;
-    // (while X is a phone's inset, its window at its large size)
-    const b = staged ? viewBox(S.srcView) : (Phone.largeBox && Phone.largeBox()) || paneL.box();
+    const b = staged ? viewBox(S.srcView) : paneL.box();
     // rounded outward to 1e-4 of the window's own size (rounding to significant digits of the coordinates
     // collapsed deep views far from 0 to zero width)
     const q = Math.max(b.x1 - b.x0, b.y1 - b.y0) * 1e-4;
@@ -1332,7 +1331,7 @@
         () => rk(vin, fmtCxHtml(z, 4, zTol)) + fv(4),
         () => rk(vin, fmtCxHtml(z, 3, zTol)) + fv(2),
       ];
-      // (the steps view's readout on a phone is two lines, as the classic one: z on the first, the map into the colour plane on the
+      // (the steps view's readout on a phone is two lines: z on the first, the map into the colour plane on the
       // second, so neither is cut at 360–390 px; the first line alone when the second has nothing to read, as on T with a log or
       // modulus height beside the point's own |w| row)
       const two = SV.on && document.documentElement.classList.contains('ph') && (land ? fv(2) !== '' : svMapName('text') !== null);

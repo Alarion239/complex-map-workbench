@@ -1,7 +1,8 @@
 # The gate on GitHub's machines (ci/README.md): unit tests (Linux), the functional browser suites (Linux), GLSL
 # conformance (Windows, macOS, Linux on SwiftShader; only the pages whose shader code or tests changed), image quality
 # (Linux, Windows, macOS), each change measured against its
-# reference (the PR's base, or the previous main) on the same machine. Speed is gated on our own machines with real
+# reference (the input reference, else the previous main commit on main or the merge base with main elsewhere) on the
+# same machine. Speed is gated on our own machines with real
 # GPUs (.github/workflows/gpu-gate.yml); until they are registered (the variable GPU_RUNNERS), the paired perf suite
 # runs here on Windows (desktop units and an emulated phone), and by hand (Run workflow, perf) on Windows and macOS.
 # GitHub's machines are shared and render in software: their timings swing by more than any tolerance, so here the
@@ -79,17 +80,15 @@ jobs:
       - id: ref
         name: Reference of the paired gates
         shell: bash
+        env:
+          REFERENCE: ${{ inputs.reference }}
         run: |
           set -eu
-          case "${{ github.event_name }}" in
-            pull_request) ref="${{ github.event.pull_request.base.sha }}" ;;
-            push) ref="${{ github.event.before }}"
-                  if ! git cat-file -e "$ref^{commit}" 2>/dev/null; then ref=$(git rev-parse HEAD~1); fi ;;
-            *) ref="${{ inputs.reference }}"
-               if [ -z "$ref" ]; then
-                 if [ "${{ github.ref }}" = refs/heads/main ]; then ref=$(git rev-parse HEAD~1); else ref=$(git merge-base origin/main HEAD); fi
-               fi ;;
-          esac
+          # (the input reference; empty: the previous commit on main, the merge base with main on another branch)
+          ref="$REFERENCE"
+          if [ -z "$ref" ]; then
+            if [ "${{ github.ref }}" = refs/heads/main ]; then ref=$(git rev-parse HEAD~1); else ref=$(git merge-base origin/main HEAD); fi
+          fi
           sha=$(git rev-parse --verify "$ref^{commit}")
           echo "reference=$sha" >> "$GITHUB_OUTPUT"
           echo "Reference of the paired gates: \`$sha\` ($ref)" >> "$GITHUB_STEP_SUMMARY"
@@ -108,37 +107,18 @@ jobs:
       # added line opts out with `standards-ok: <reason>` in its comment
       - name: Standards check
         run: node ci/standards.js --ref "${{ steps.ref.outputs.reference }}" --github --block
-      # the tier and the jobs this change can affect (ci/impact.js; ci/README.md, CI tiers): a push to main, the
-      # nightly run, a run by hand, the label full-gate and a pull request into main that is not a draft (a wave PR
-      # marked ready for review) run everything; a draft into main, like any pull request into another branch, runs its
-      # tier
+      # the jobs (ci/impact.js; ci/README.md, CI tiers): a run by hand runs every job; on Windows the GLSL pages run every
+      # chain unless the glsl input is core (GLSL tiers)
       - id: tier
         name: Tier
         shell: bash
         env:
-          FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'full-gate') }}
-          DEEP_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'glsl-deep') }}
           GLSL_INPUT: ${{ inputs.glsl }}
-          DRAFT: ${{ github.event.pull_request.draft }}
-          BASE: ${{ github.event.pull_request.base.ref }}
           REF: ${{ steps.ref.outputs.reference }}
         run: |
           set -eu
-          full=''
-          if [ "${{ github.event_name }}" != pull_request ]; then full="${{ github.event_name }}"
-          elif [ "$FULL_LABEL" = true ]; then full="the label full-gate"
-          elif [ "$BASE" = main ] && [ "$DRAFT" != true ]; then full="a pull request into main, ready for review"; fi
-          # (GLSL tiers, ci/README.md: every chain on Windows only on a push to main, the nightly run, a run by hand (its
-          # glsl input) and the label glsl-deep; a pull request, the label full-gate included, runs the core tier there)
-          deep=''
-          case "${{ github.event_name }}" in
-            push|schedule) deep="${{ github.event_name }}" ;;
-            workflow_dispatch) if [ "$GLSL_INPUT" != core ]; then deep="a run by hand"; fi ;;
-            pull_request) if [ "$DEEP_LABEL" = true ]; then deep="the label glsl-deep"; fi ;;
-          esac
-          args=(--ref "$REF" --github)
-          if [ -n "$full" ]; then args+=(--full "$full"); fi
-          if [ -n "$deep" ]; then args+=(--glsl-deep "$deep"); fi
+          args=(--ref "$REF" --github --full "a run by hand")
+          if [ "$GLSL_INPUT" != core ]; then args+=(--glsl-deep "a run by hand"); fi
           node ci/impact.js "${args[@]}"
 
   unit:
@@ -323,8 +303,8 @@ jobs:
     if: needs.plan.outputs.browser != '[]'
     strategy:
       fail-fast: false
-      # (at most 8 shards of one run at a time: the hosted runners are shared by every open pull request, and a run that
-      # holds all of them leaves the others half done; the full gate's 31 shards take four rounds, a tier's few run at once)
+      # (at most 8 shards of one run at a time: the hosted runners are shared, and a run that holds all of them leaves
+      # others waiting; the whole gate's shards take several rounds)
       max-parallel: 8
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.browser) }}

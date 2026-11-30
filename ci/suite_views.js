@@ -163,7 +163,7 @@ const VIEWS = {
   'steps_curves_cmd.js': steps(),
   'steps_empty_cmd.js': steps(),
   'steps_head_cmd.js': steps(),
-  'steps_phone_inset_cmd.js': steps(),
+  'phone_classic_gone_cmd.js': steps({ pin: true }),
   'steps_listen_cmd.js': steps({ pin: true }),
   'steps_why_cmd.js': steps(),
   'steps_labels_cmd.js': steps(),
@@ -326,8 +326,6 @@ const VIEWS = {
   'figure_ticks_views_cmd.js': steps(),   // (the video's axes on the steps view's glide; the classic Landscape figure's by ?view=classic)
   'layout_483_cmd.js': classic('its fixes are the classic layout\'s: the panes\' tabs, the chain connector, the Deformation bracket and dock; layout_invariants_cmd covers the steps view'),
   'phone_plane_cmd.js': steps({ pin: true }),
-  'ux165_phone_classic_cmd.js': classic('the phone\'s chain bar and its sheet, the Deformation bar and its dock, the Both key, the cards, and the Editor, keyboard and construction touches as the classic view reaches them'),
-  'v15_phone_cmd.js': classic('the phone\'s X | Y layout and its chain bar; the steps view\'s phone is in the phone suites and layout_invariants_cmd'),
   'deform_range_gl_cmd.js': steps({ pin: true }),
 
   // to port: interact
@@ -420,7 +418,6 @@ const VIEWS = {
   'tour_words_390_cmd.js': steps({ pin: true }),
   'ux165_learn_cmd.js': steps({ pin: true }),
   'ux165_learn_classic_cmd.js': classic('the classic views\' learn checks: Y\'s pane head (the pattern key, option bar, target note, the empty chain\'s Add function), the deformation\'s readout, play button, draw chip and Video format, the Shapes list\'s shape keys and the right-click menus of the Shapes rows and chain cards; the steps view has none of these'),
-  'ux165_learn_phone_classic_cmd.js': classic('the classic phone\'s learn checks: Y\'s chip naming the inset after a target and the inset\'s pulse (V01), and the message row under the chain bar (UX80); the steps view\'s phone has no inset and no chain bar'),
   'ux165_learn_first_run_cmd.js': steps({ pin: true }),
   'ux165_learn_sound_cmd.js': steps({ pin: true }),
   'steps_sound_name_cmd.js': steps(),
