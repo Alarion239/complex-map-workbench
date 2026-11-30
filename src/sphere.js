@@ -30,6 +30,7 @@
 //          layers are the ones that key puts in front (a drawing that orders its fragments by it)
 //   maxWork (evaluations; deterministic), maxNodes (300000), budgetMs (1500: a safety stop in CPU ms; the app passes
 //   a large one, so its meshes do not depend on the machine's load)
+//   devExpiry (px, 2): at a budget's expiry the pending leaves with a chord deviation this small are drawn too
 // mesh.step(ms) -> {done, partial}; mesh.publish() -> data (8.7); mesh.stats(), mesh.bytes(), mesh.dispose()
 const SphereMesh = (() => {
   const { C } = CX;
@@ -188,7 +189,7 @@ const SphereMesh = (() => {
     // stage-wise evaluation counting as its 12 evaluations; budgetMs is only a safety stop (CPU ms in slices)
     const MAXWORK = cfg.maxWork || Infinity;
     const BUDGET_MS = cfg.budgetMs || 1500;
-    const DEV_EXPIRY = 2;                            // px: at budget expiry, pending leaves this accurate are drawn
+    const DEV_EXPIRY = cfg.devExpiry || 2;           // px: at budget expiry, pending leaves this accurate are drawn
     const pat = cfg.pattern || { id: 0, cell: 1 };
     const patId = pat.id | 0, cell = pat.cell || 1;
     const usesPolar = PAT_POLAR.has(patId), usesCart = PAT_CART.has(patId) || !!pat.lines;
@@ -1231,7 +1232,7 @@ const SphereMesh = (() => {
     }
 
     // ---------- output (8.7) ----------
-    // every FINAL leaf, clipped (and at a budget expiry the pending leaves within DEV_EXPIRY px), far to near (D
+    // every FINAL leaf, clipped (and at a budget expiry the pending leaves within DEV_EXPIRY px, cfg.devExpiry), far to near (D
     // descending, then source y ascending: the tie rule of 5.2). Flat: pos = w - w0 (w0 = the view centre), globe:
     // pos3 = the conjugate lift; attr per vertex (g.x, g.y, P.x, P.y): g = (z - Q_t) / cell with Q_t a multiple of
     // 10 cells per triangle, P = the polar coordinates (arg unwrapped from the first vertex) or, for graph paper and the
