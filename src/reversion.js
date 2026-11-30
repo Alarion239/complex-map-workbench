@@ -20,7 +20,8 @@
 // lies in its own cell widened by the tolerance there, and once: a preimage on an edge two cells share (f real on the
 // real axis puts real values' real preimages on one) comes back from each cell's series a little apart, within the
 // tolerance of it either side, so each cell keeps it and the second, within twice the tolerance of the first, is
-// dropped. On the GPU the same table is a texture.
+// dropped. So are two distinct preimages that close (next to a critical point), which a frame cannot tell apart. On the
+// GPU the same table is a texture.
 //
 // Reversion.build({ f, df, fInto, S, V, tol, K, minCell, critical, poles }) -> table
 //   f, df: the step and its derivative (complex -> complex, CX numbers); fInto (optional): f at n points at once,
