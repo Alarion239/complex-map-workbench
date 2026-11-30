@@ -315,33 +315,17 @@
 
   // ---------------- left-panel display controls ----------------
   // regions are filled by the phase of z carried by F (the renderer's pattern 'phase'), with the grid lines of
-  // z on them: the head's Regions button shows that fill as its swatch. The renderer's other patterns (solid, ...) stay
-  // for the app's own draws (the steps view's masks), not offered to the user.
-  // the swatch: wheel(arg s, L) with L = 0.62 + 0.14·saw(ln|s| / (π/6)), as the shader does
-  function drawPhaseSwatch(cv) {
-    const x = cv.getContext('2d');
-    const sc = cv.width / 52; // 104×80 device px for a 52×40 swatch
-    x.setTransform(1, 0, 0, 1, 0, 0);
-    const PW = cv.width, PH = cv.height, img = x.createImageData(PW, PH), u = 14 * sc; // 14 CSS px per unit
-    for (let j = 0; j < PH; j++) for (let i = 0; i < PW; i++) {
-      const re = (i + 0.5 - PW / 2) / u, im = (PH / 2 - j - 0.5) / u;
-      const lr = Math.log(Math.hypot(re, im) || 1e-9) / (Math.PI / 6);
-      const rgb = GLR.phaseRGB(Math.atan2(im, re), 0.62 + 0.14 * (lr - Math.floor(lr)));
-      const o = 4 * (j * PW + i); img.data[o] = rgb[0] * 255; img.data[o + 1] = rgb[1] * 255; img.data[o + 2] = rgb[2] * 255; img.data[o + 3] = 255;
-    }
-    x.putImageData(img, 0, 0);
-  }
-  // the regions' note names the plane whose phase colours them: the colour plane of the steps view, else z. The Landscape under
+  // z on them. The renderer's other patterns (solid, ...) stay for the app's own draws (the steps view's masks), not offered
+  // to the user.
+  // the regions' note names the plane whose phase colours them: the colour plane of the steps view. The Landscape under
   // Plaster draws the relief with no phase colours, so there is no colouring to name and the note is hidden
   function regionsNote() {
     const note = /** @type {HTMLElement | null} */ (document.querySelector('#regionsBox > .lbl'));
     if (!note) return;
     note.hidden = S.view.main === 'land' && !lPhase();
-    note.textContent = $t('Regions are coloured by the phase of {p}, carried by the map', { p: SV.on ? svName(svT()) : 'z' });
+    note.textContent = $t('Regions are coloured by the phase of {p}, carried by the map', { p: svName(svT()) });
   }
   function buildDisplay() {
-    // (the pane heads' Regions buttons: their swatch in the phase colours of the moment)
-    for (const sw of document.querySelectorAll('.pat-btn .disp-sw')) drawPhaseSwatch(sw);
     const ps = Math.round(Math.log2(S.patternScale || 1));
     $('patScale').value = ps;
     $('patScaleVal').textContent = ps === 0 ? '×1' : ps > 0 ? `×${2 ** ps}` : `×1/${2 ** -ps}`;
@@ -537,9 +521,9 @@
   function syncStackKeys() {
     const sph = $('leftSph');
     if (!sph) return;
-    sph.setAttribute('aria-pressed', String(SV.on ? SV.surf === 'sphere' : xView().surf === 'sphere'));
+    sph.setAttribute('aria-pressed', String(SV.surf === 'sphere'));
     sph.innerHTML = MODE_ICONS.sphere;
-    setStackKey(sph, $('leftSphWhy'), SV.on ? SV.surf === 'land' : lLand(), $t('The Landscape has no sphere: choose Plane or Sphere in the surface menu'), $t('Sphere'));
+    setStackKey(sph, $('leftSphWhy'), SV.surf === 'land', $t('The Landscape has no sphere: choose Plane or Sphere in the surface menu'), $t('Sphere'));
     setStackKey($('leftFit'), $('leftFitWhy'), false, '', $t('Fit view') + '  Z');
   }
   // Sphere on X's stack, the laptop's and the phone's: the steps view's own surface switches Plane | Sphere; elsewhere the pane's own
@@ -1184,7 +1168,6 @@
       undoToast, viewBox, viewMem, pushShape, pushStep, pushTarget, setShapes, setSteps, setTargets, setParams,
       setOpt, deleteOpt,
       tourOn: (ev, f) => tourApi.on(ev, f),
-      svOn: () => SV.on,
       get S() { return S; },
       get TH() { return TH; },
       get clipWin() { return clipWin; }, set clipWin(v) { clipWin = v; },

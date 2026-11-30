@@ -306,7 +306,7 @@
     if (artMode) return [];
     if (chainRefused()) { carriedCuts = []; return []; }
     const handles = [];
-    if (editable && !thin && SV.on) drawCarriedCuts(pane, k, handles);
+    if (editable && !thin) drawCarriedCuts(pane, k, handles);
     const st = S.steps[k];
     const b = built[k];
     if (!st || st.on === false || !b || b.error) return handles;

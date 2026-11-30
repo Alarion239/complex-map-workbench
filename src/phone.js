@@ -133,7 +133,7 @@ const Phone = (() => {
     // (a landscape phone is landscape whatever its width: a 568 to 767 px wide one takes the landscape layout, as the portrait one gives a 360 px height
     // only 184 px for the plane and a sheet that shows only its head)
     const l = matchMedia(MQL).matches, p = !l && matchMedia(MQP).matches;
-    const want = (p || l) && A.steps();
+    const want = p || l;
     if (want === on && l === land) return;
     if (want && !on) enter(l); else if (!want && on) leave(); else { const keepIt = keepSheet(); land = l; rootEl.classList.toggle('ph-land', l); close(true); A.resize(); keepIt(); }
   }
@@ -833,8 +833,6 @@ const Phone = (() => {
   }
   return {
     init, open, close, shownCtxBar, refreshDisplay: () => refreshDisplay(), isOn: () => on, tab: (t) => { if (kind === 'tools') setTab(t); else toolTab = TOOL_TABS.includes(t) ? t : toolTab; }, tabOf, ctx, sheet: () => kind,
-    // whether the window has a phone's size, the phone layout's media (the steps view opens on one whatever ?view says)
-    fits: () => { try { return matchMedia(MQP).matches || matchMedia(MQL).matches; } catch (e) { return false; } },
     geometry: () => { if (on) geometry(); },
     // TEST-HOOK (dropped from the published page by build.py)
     _state: () => ({ on, land, kind, full, split: rootEl.classList.contains('ph-split') }),
