@@ -26,7 +26,10 @@
 //   triangles, about w₂ = 0 the image of z = ∞, within 16 levels of the linked frame, no point left paper.
 // - the same under the Cauchy style, whose carried colour has no chain-free program ((z²−1)/(z²+1), a disc about its poles
 //   ±i, colour plane z, w₁ at rest, the links held): the SphereMeshes' phase stand-in draws, so the pane is in colour,
-//   the frame pending and the plane drawn from the carried meshes (rest.path 'mesh'), not left empty.
+//   the frame pending and the plane drawn from the carried meshes (rest.path 'mesh'), not left empty; and, as the page
+//   draws it (not the colour layer alone), that held frame is compiling and draws the plane's "Compiling…" corner note, the
+//   LED saying it, so the stand-in's phase colours under the Cauchy key are said to be a stand-in; once linked the note is
+//   not drawn.
 // A command file for a CDP daemon:  <runner> test/link_standin_cmd.js
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -325,6 +328,24 @@ const cyHeldWait = await settled({ only: true, max: 30000, until: `(() => { if (
 await settled({ panes: false });
 info.cauchyCarryHeld = { wait: cyHeldWait, pending: await ev('GLR.frameStatus().pending'), rest: await ev('__cmwSteps().rest'), hue: await hue() };
 ok('the SphereMeshes\' carried colour under the Cauchy style, the links held (T = 0): the pane is in colour, the frame pending', cyHeldWait.ok && info.cauchyCarryHeld.pending === true && info.cauchyCarryHeld.rest.path === 'mesh', info.cauchyCarryHeld);
+// the same, as the page draws it (bare off: the grid, the outlines and the plane's notes too): the held frame stands in for
+// the chain's programs, so it draws the "Compiling…" note (drawn on this frame: its box's time is the frame's) and the LED says
+// it; once the links land the note is not drawn
+const nsn = 'lsn' + Date.now();
+await seed(nsn, { steps: [{ type: 'custom', params: { expr: '\\frac{z^2-1}{z^2+1}', cut: 180 } }], shapes: [{ kind: 'disc', c: [0, 0], r: 1.5, id: 's1' }], dc: 'cauchy', sv: { at: 0, T: 0, scope: 'all', surf: 'plane' } });
+await go(`${base}/test.html?ns=${nsn}&glhold`);
+await settled({ max: 20000, panes: false, until: loaded });
+await ev("__cmwSelect('s1'), 1");
+await ev("__cmwSteps({ T: 0, go: 1, now: true }), 1");
+const NOTE_NOW = "(() => { const s = __cmwPaneStatus('L'), b = __cmwCompileBox(); return !!s && !!b && b.t === s.t; })()";
+const noteWait = await settled({ only: true, max: 30000, panes: false, until: `!!__cmwCauchyCarry() && GLR.frameStatus().compiling && ${NOTE_NOW}` });
+info.cauchyNoteHeld = { wait: noteWait, frame: await ev('GLR.frameStatus()'), noteNow: await ev(NOTE_NOW), led: await led('leftLed'), rest: await ev('__cmwSteps().rest') };
+ok('the Cauchy style\'s carried colour, its chain\'s links held, as the page draws it: the frame is compiling and draws the "Compiling…" note, the LED saying it', noteWait.ok && info.cauchyNoteHeld.frame.compiling === true && info.cauchyNoteHeld.noteNow === true && /\bbusy\b/.test(info.cauchyNoteHeld.led.cls) && info.cauchyNoteHeld.led.tip === 'Compiling…', info.cauchyNoteHeld);
+await ev('GLR.holdLinks(false), 1');
+const noteLinked = await settled({ only: true, max: 30000, panes: false, until: "!GLR.frameStatus().pending && !GLR.frameStatus().compiling && !!__cmwPaneStatus('L') && !__cmwPaneStatus('L').compiling" });
+await settled({ max: 20000 });
+info.cauchyNoteLinked = { linked: noteLinked, noteNow: await ev(NOTE_NOW), frame: await ev('GLR.frameStatus()'), led: await led('leftLed') };
+ok('the Cauchy style\'s carried colour, once linked: the "Compiling…" note is not drawn', noteLinked.ok && info.cauchyNoteLinked.noteNow === false, info.cauchyNoteLinked);
 const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
 ok('no console errors', exc.length === 0, exc.slice(0, 4));
 return { pass: fails.length === 0, nfails: fails.length, fails: fails.slice(0, 30), info };
