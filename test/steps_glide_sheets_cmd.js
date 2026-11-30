@@ -24,7 +24,9 @@
 //   neither sign is in front of the other everywhere (svTieHalves: +k above the real axis, −k below), so the frame keeps
 //   the logarithm's symmetry under conjugation. Over the left half of the pane, of the pairs of coloured pixels mirrored
 //   across the axis, the share whose hues do not sum to the frame's common sum (within MIRROR_DEG) is at most the parked
-//   plane's (its colour bands' own); +1 in front everywhere: every pair at u = 1/4;
+//   plane's (its colour bands' own); +1 in front everywhere: every pair at u = 1/4. The same where the copies are drawn
+//   by the carried mesh, z⁵ − 5z then the logarithm (a quintic has no inverse plan), at u = 1/2: each half's copies keep
+//   to the half (GLR.scissored), as the inverse pass's do;
 // - combos the glide's planes cannot tell apart are drawn once, and combos they can are all drawn (a frame is placed by
 //   the map to the plane it leaves and coloured by the map to the plane it reaches), at u = 1/2:
 //   - log, exp, sin, then a cube root, onto the root's plane: exp undoes the logarithm's sheet before both planes, so the
@@ -140,6 +142,19 @@ for (const [name, steps, path] of [['square root', [ROOT], 'inverse'], ['z⁵ �
     ok(`logarithm, u = ${u}: the copies of sheets k and −k are split at the real axis (2 pairs)`, !!f.tie && f.tie.pairs === 2 && f.tie.row != null, f);
     ok(`logarithm, u = ${u}: the frame keeps the symmetry under conjugation: mirrored pairs off their common hue sum at most as often as plane w parked's`, r.parked.n > 1000 && f.mirror.n > 1000 && f.mirror.off <= r.parked.off, { frame: f.mirror, parked: r.parked });
   }
+  // (the carried mesh's copies: z⁵ − 5z then the logarithm, the glide onto the logarithm's plane)
+  await loadView('steps', 'glidesheetstiemesh' + Date.now(), { shapes: [], steps: [QUINTIC, step('log', { cut: 180 })], srcView: { cx: 0, cy: 0, s: TIE_SCALE } });
+  await settled({ max: 30000, until: READY });
+  await ev(`__cmwSet('lines', false); __cmwSet('morphPaths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 2, now: true, bare: true, restPaint: 0 }); 1`);
+  await settled({ max: 60000 });
+  ok('z⁵ − 5z then logarithm: plane w₂ parked is still', await grab('tieMP'), null);
+  r.meshParked = await mirror('tieMP');
+  await ev('__cmwSteps({ go: 1, now: true }); 1');
+  await settled({ max: 60000 });
+  await at(1.5, 'tieM');
+  const m = r.mesh = { mirror: await mirror('tieM'), glide: JSON.parse(await ev('JSON.stringify((({ path, tie }) => ({ path, tie }))(__cmwSteps().glide || {}))')) };
+  ok('z⁵ − 5z then logarithm, u = 0.5: the carried mesh draws the glide, its copies of sheets k and −k split at the real axis', m.glide.path === 'mesh' && !!m.glide.tie && m.glide.tie.pairs > 0, m);
+  ok('z⁵ − 5z then logarithm, u = 0.5: the frame keeps the symmetry under conjugation: mirrored pairs off their common hue sum at most as often as plane w₂ parked\'s', r.meshParked.n > 1000 && m.mirror.n > 1000 && m.mirror.off <= r.meshParked.off, { frame: m.mirror, parked: r.meshParked });
 }
 // ---- combos the glide's planes can or cannot tell apart ----
 // exp undoes the logarithm's sheet (exp(log z + 2πik) = z) and z² the square root's, so the planes after them cannot

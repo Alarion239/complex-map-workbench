@@ -23,9 +23,12 @@
     if (row >= pane.ph) return [{ list: below, scissor: null }];
     return [{ list: sheets, scissor: [0, row, pane.pw, pane.ph - row] }, { list: below, scissor: [0, 0, pane.pw, row] }];
   }
-  // draw(v) for each copy of a half h (svTieHalves'), front first, or back first for painter's order (back), with the
-  // frame's inverse passes kept to its scissor (frame.scissor, svDrawInverse) -> whether every draw answered true
-  function svTieDraw(frame, h, draw, back = false) {
-    frame.scissor = h.scissor;
-    try { return (back ? h.list.slice().reverse() : h.list).every(draw); } finally { frame.scissor = null; }
+  // draw(v) for each copy of a half h (svTieHalves'), front first, or back first for painter's order (back), inside the
+  // half's scissor on the GL state (GLR.scissored), so that a copy's inverse pass and its carried mesh alike keep to it;
+  // into pane's frame, opened first (a frame's begin clears the scissor) -> whether every draw answered true
+  function svTieDraw(pane, frame, h, draw, back = false) {
+    if (!frame.open) { GLR.begin(pane.pw, pane.ph); frame.open = true; }
+    let all = true;
+    GLR.scissored(h.scissor ? [h.scissor] : null, () => { all = (back ? h.list.slice().reverse() : h.list).every(draw); });
+    return all;
   }
