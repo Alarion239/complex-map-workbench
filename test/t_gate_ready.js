@@ -1,9 +1,10 @@
-// gate.yml, a pull request marked ready for review (#379). Into another branch than main its run has a concurrency
-// group of its own (it never cancels its push's run), and the job ready looks for the newest other Gate run of this PR
-// on the same commit: when that one passed, or is still queued or running (its push's run), nothing runs again (the
-// plan's tier none, the unit job skipped, the Gate job checking that run again, waiting for it while it runs, and
-// carrying its verdict); failed, cancelled or none, the run is the usual one, so a green Gate never stands on a commit
-// before a gate passed there. Into main (a wave PR) it is never short-circuited. Node and bash (jq for the stubbed gh), no YAML library. Run: node test/t_gate_ready.js
+// gate.yml, a pull request marked ready for review (#379, #2379). Into another branch than main its run is in its PR's
+// concurrency group and cancels nothing: behind a run of the PR still going (its push's run) it is pending, on no
+// runner, until that run ends. Then the job ready looks for the newest other Gate run of this PR on the same commit:
+// only one that completed and passed is reused (the plan's tier none, the unit job skipped, and the Gate job checking
+// that attempt again once, with no waiting); failed, cancelled, still going or none, the run is the usual one, so a
+// green Gate never stands on a commit before a gate passed there and no job polls another run. Into main (a wave PR) it
+// is never short-circuited. Node and bash (jq for the stubbed gh), no YAML library. Run: node test/t_gate_ready.js
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -36,7 +37,11 @@ const bash = (code, env) => {
 
 ok('the workflow runs only by hand: workflow_dispatch is its one trigger', /^on:\n {2}workflow_dispatch:/m.test(Y) && !/^ {2}(pull_request|push|schedule):/m.test(Y));
 const group = (/^ {2}group: (.*)$/m.exec(Y) || [])[1] || '';
-ok('a ready-for-review run into another branch has a concurrency group of its own', group.includes(`${READY} && '-ready'`), group);
+const cancelIn = (/^ {2}cancel-in-progress: (.*)$/m.exec(Y) || [])[1] || '';
+// (#2379: in the PR's own group a ready run waits, pending and on no runner, for the PR's run still going, and then finds
+// it completed; were it in a group of its own it would start at once and find that run still going)
+ok('a ready-for-review run is in its PR\'s concurrency group', group === "gate-${{ github.event.pull_request.number || github.ref }}", group);
+ok('a ready-for-review run into another branch cancels nothing (it waits for the run still going)', cancelIn === `\${{ github.event_name == 'pull_request' && !(${READY}) }}`, cancelIn);
 const ready = job('ready');
 ok('the job ready looks only on a ready-for-review run into another branch', ready.includes(`if: ${READY}`));
 ok('the job ready may read the Gate runs (actions: read)', /permissions:\n\s+actions: read/.test(ready));
@@ -51,9 +56,14 @@ const run = (id, status, conclusion, t, prs = [7], attempt = 1) => ({ id, run_at
 const mirror = (runs) => bash(look, { STUBS: stubs('jq', GH_JQ), H: hist(runs), GITHUB_RUN_ID: '99', GITHUB_REPOSITORY: 'o/r', HEAD_SHA: 'abc', PR: '7' });
 const cases = [
   ['the push run passed: mirrored', [run(5, 'completed', 'success', 1)], '5'],
-  ['still running: mirrored (the Gate job waits for it, not the same tier twice)', [run(5, 'completed', 'success', 1), run(6, 'in_progress', null, 2)], '6'],
-  ['queued: mirrored', [run(6, 'queued', null, 2)], '6'],
-  ['waiting (an approval): mirrored', [run(6, 'waiting', null, 2)], '6'],
+  // (#2379: only a completed proof is reused; a run still going is never waited for by a job)
+  ['the newest run still running: no mirror (the usual run)', [run(5, 'completed', 'success', 1), run(6, 'in_progress', null, 2)], ''],
+  ['queued: no mirror', [run(6, 'queued', null, 2)], ''],
+  ['waiting (an approval): no mirror', [run(6, 'waiting', null, 2)], ''],
+  ['requested: no mirror', [run(6, 'requested', null, 2)], ''],
+  ['completed with no conclusion yet: no mirror', [run(6, 'completed', null, 2)], ''],
+  ['skipped: no mirror', [run(6, 'completed', 'skipped', 2)], ''],
+  ['timed out: no mirror', [run(6, 'completed', 'timed_out', 2)], ''],
   ['failed: no mirror', [run(6, 'completed', 'failure', 2)], ''],
   ['cancelled: no mirror', [run(6, 'completed', 'cancelled', 2)], ''],
   ['no other run: no mirror', [], ''],
@@ -68,9 +78,15 @@ for (const [name, runs, want] of cases) { const r = mirror(runs); ok(`ready: ${n
 const pinned = mirror([run(5, 'completed', 'success', 1, [7], 2)]);
 ok('ready: a passed run pins its attempt (mirror_attempt)', pinned.out.mirror === '5' && pinned.out.mirror_attempt === '2', pinned);
 const going = mirror([run(6, 'in_progress', null, 2, [7], 1)]);
-ok('ready: a run still going pins no attempt', going.out.mirror === '6' && !going.out.mirror_attempt, going);
-const line = bash('ci/gate_run_of.sh abc 7', { STUBS: stubs('jq', GH_JQ), H: hist([run(5, 'completed', 'success', 1, [7], 3)]), GITHUB_RUN_ID: '99', GITHUB_REPOSITORY: 'o/r' });
+ok('ready: a run still going is neither mirrored nor pinned, and the summary says this run gates the commit', going.out.mirror === '' && !going.out.mirror_attempt && /6 1 in_progress.*this run gates it/.test(going.sum), going);
+const ofRun = (runs) => bash('ci/gate_run_of.sh abc 7', { STUBS: stubs('jq', GH_JQ), H: hist(runs), GITHUB_RUN_ID: '99', GITHUB_REPOSITORY: 'o/r' });
+const line = ofRun([run(5, 'completed', 'success', 1, [7], 3)]);
 ok('gate_run_of.sh prints the run, its attempt, status and conclusion', line.status === 0 && line.stdout.trim() === '5 3 completed success', line);
+for (const [st, co] of [['in_progress', null], ['queued', null], ['waiting', null], ['completed', 'failure'], ['completed', 'cancelled']]) {
+  const r = ofRun([run(5, st, co, 1, [7], 2)]);
+  ok(`gate_run_of.sh: a run ${st} ${co || ''} is no proof (exit 1)`, r.status === 1 && r.stdout.trim() === `5 2 ${st} ${co || ''}`.trim(), r);
+}
+ok('gate_run_of.sh: no run is no proof (exit 1)', ofRun([]).status === 1 && ofRun([]).stdout.trim() === 'none');
 const broken = bash(look, { STUBS: stubs('fail', 'exit 1'), GITHUB_RUN_ID: '99', GITHUB_REPOSITORY: 'o/r', HEAD_SHA: 'abc', PR: '7' });
 ok('ready: a failed look-up gives no mirror (the usual run)', broken.status === 0 && broken.out.mirror === '', broken);
 
@@ -108,7 +124,7 @@ ok('cover: a passing run of the top gates it; mirror, its PR, head and attempt',
 // (a run of the top that is still going is not carried: a push to the top cancels it, and this run's tier would then be
 // skipped with no verdict to carry)
 c = stack(prs, { top: [run2(50, 'in_progress', null)] });
-ok('cover: a run of the top still in progress: the usual run, and the summary says why', c.status === 0 && !c.out.mirror && /run 50 .*still going/.test(c.sum), c);
+ok('cover: a run of the top still in progress: the usual run, and the summary says why', c.status === 0 && !c.out.mirror && /no passing Gate run on it yet \(50 1 in_progress/.test(c.sum), c);
 c = stack(prs, { top: [run2(50, 'queued', null)] });
 ok('cover: a queued run of the top: the usual run', c.status === 0 && !c.out.mirror, c);
 c = stack(prs, { top: [run2(50, 'completed', 'success', 1), run2(51, 'in_progress', null, 2)] });
@@ -148,20 +164,20 @@ const checkAt = (attempt, ...replies) => { const f = path.join(dir, 'r' + ++n), 
   // a carried attempt: the Gate job reads that attempt, so the run's newest attempt (a re-run after the carry) is not it
   const p = checkAt('2', 'completed success abc true');
   ok('Gate: a pinned attempt is read by its attempts URL', p.status === 0 && p.urls.length === 1 && p.urls[0] === 'repos/o/r/actions/runs/5/attempts/2', p);
-  const u = check('completed success abc true');
-  ok('Gate: with no pinned attempt the run itself is read', u.urls[0] === 'repos/o/r/actions/runs/5', u);
 }
-ok('Gate: a passing mirrored run of this PR on this commit passes', check('completed success abc true').status === 0, check('completed success abc true'));
-ok('Gate: a mirrored run that did not pass fails', check('completed failure abc true').status === 1);
-ok('Gate: a mirrored run on another commit fails', check('completed success def true').status === 1);
-ok('Gate: a mirrored run of another PR fails', check('completed success abc false').status === 1);
-// (#379 follow-up: a mirrored run still going is waited for, its verdict carried; never green before it passed)
-const w = check('in_progress  abc true', 'queued  abc true', 'completed success abc true');
-ok('Gate: a running mirrored run is waited for, then its pass carried', w.status === 0 && (w.stdout.match(/run 5:/g) || []).length === 3, w);
-ok('Gate: a running mirrored run that then fails fails', check('in_progress  abc true', 'completed failure abc true').status === 1);
-ok('Gate: a look-up that keeps failing while it waits fails (after 5 tries)', (() => { const r = check('in_progress  abc true', 'ERR'); return r.status === 1 && (r.stdout.match(/run 5:/g) || []).length === 6; })());
-ok('Gate: one failed look-up while it waits is retried', check('in_progress  abc true', 'ERR', 'completed success abc true').status === 0);
-ok('Gate: the job may wait as long as a Gate run (timeout-minutes when tier none)', /timeout-minutes: \$\{\{ needs\.plan\.outputs\.tier == 'none' && \d{3} \|\| 5 \}\}/.test(gate), (/timeout-minutes: .*/.exec(gate) || [])[0]);
+ok('Gate: a passing mirrored attempt of this PR on this commit passes', checkAt('1', 'completed success abc true').status === 0, checkAt('1', 'completed success abc true'));
+ok('Gate: a mirrored attempt that did not pass fails', checkAt('1', 'completed failure abc true').status === 1);
+ok('Gate: a mirrored attempt on another commit (a changed head) fails', checkAt('1', 'completed success def true').status === 1);
+ok('Gate: a mirrored attempt of another PR fails', checkAt('1', 'completed success abc false').status === 1);
+// (#2379: the Gate job reads the carried attempt once and never waits: a run still going, or with no pinned attempt, fails
+// at once; a look-up that fails is tried 3 times, then fails, and a re-run of this run looks again)
+ok('Gate: a mirrored run still going fails at once (no waiting)', (() => { const r = checkAt('1', 'in_progress  abc true', 'completed success abc true'); return r.status === 1 && r.urls.length === 1; })());
+ok('Gate: a carry with no pinned attempt fails', (() => { const r = check('completed success abc true'); return r.status === 1 && r.urls.length === 0 && /no pinned attempt/.test(r.stdout); })());
+ok('Gate: a cancelled mirrored attempt fails', checkAt('1', 'completed cancelled abc true').status === 1);
+ok('Gate: a look-up that keeps failing fails after 3 tries', (() => { const r = checkAt('1', 'ERR'); return r.status === 1 && r.urls.length === 3; })());
+ok('Gate: one failed look-up is tried again', (() => { const r = checkAt('1', 'ERR', 'completed success abc true'); return r.status === 0 && r.urls.length === 2; })());
+ok('Gate: no polling loop and no long sleep in the Gate job', !/\bwhile\b/.test(gate) && !/sleep (?:[2-9]\d|\d{3})/.test(gate), gate.slice(0, 200));
+ok('Gate: the job takes at most 5 minutes in every tier', /\n {4}timeout-minutes: 5\n/.test(gate), (/timeout-minutes: .*/.exec(gate) || [])[0]);
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(`t_gate_ready: ${pass} passed, ${fail} failed`);

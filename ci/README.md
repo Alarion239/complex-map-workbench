@@ -1,12 +1,20 @@
-# CI: the gate on GitHub
+# CI: the gate
 
 The gate that every version passes (unit tests, GLSL tests, the image-quality suite, the perf suite with its 60 fps
-budgets: [test/regress/README.md](../test/regress/README.md)) runs on GitHub Actions, in two workflows:
+budgets: [test/regress/README.md](../test/regress/README.md)) runs **on our own machines**, in one command:
+`node ci/gate.js` ([The gate on this machine](#the-gate-on-this-machine)). A pull request's gate is its tier run there
+(`node ci/gate.js --tier`), and a wave's full gate is the whole gate run on Alexander's orchestrator's machine
+(CLAUDE.md, sections 3 and 4).
+
+The workflows below run **only by hand**, and only Alexander starts one (#2379: the Gate used about 1.03M of GitHub's
+shared hosted runner-minutes in a month). Their files keep the tiers and the jobs, so that `ci/gate.js` and a run by
+hand do the same work:
 
 | workflow | where | when | what it can tell |
 |---|---|---|---|
-| **Gate** (`.github/workflows/gate.yml`) | GitHub's machines: Linux, Windows, macOS | every pull request (in its [tier](#ci-tiers)), every push to `main`, by hand | correctness everywhere: unit tests, shader conformance on Direct3D 11 and Metal, image quality; until the GPU machines are registered, also the perf suite's checks (its timings only reported) |
-| **GPU gate** (`.github/workflows/gpu-gate.yml`) | our Mac, and on request our Windows desktop ([RUNNERS.md](RUNNERS.md), #169) | every push to `main`, nightly, by hand, pull requests labelled `gpu-gate` (the Mac alone; the desktop only by hand, with *machines* `windows` or `both`); each run after an approval | speed with the suite's own tolerances on real GPUs (desktop and the emulated phone), and the same correctness checks there; by hand with mode `suites` and the input `suites` (a regex as `ci/browser.js --only`): only those browser suites, at the dispatched ref |
+| **Gate** (`.github/workflows/gate.yml`) | GitHub's machines: Linux, Windows, macOS | by hand (Alexander) | correctness everywhere: unit tests, shader conformance on Direct3D 11 and Metal, image quality; until the GPU machines are registered, also the perf suite's checks (its timings only reported) |
+| **Lint** (`.github/workflows/lint.yml`) | GitHub's machines: Linux | by hand (Alexander) | ESLint, tsc and ruff (`ci/gate.js`'s lint step) |
+| **GPU gate** (`.github/workflows/gpu-gate.yml`) | our Mac, and on request our Windows desktop ([RUNNERS.md](RUNNERS.md), #169) | by hand (Alexander; the desktop with *machines* `windows` or `both`); each run after an approval | speed with the suite's own tolerances on real GPUs (desktop and the emulated phone), and the same correctness checks there; by hand with mode `suites` and the input `suites` (a regex as `ci/browser.js --only`): only those browser suites, at the dispatched ref |
 
 Both are split into many jobs (a GitHub job may run for 6 hours; the GPU machines' jobs for 5 days, but short jobs
 show results sooner and can be re-run alone).
@@ -85,22 +93,22 @@ pull request runs only what it can affect. The plan job's **Tier** step (`ci/imp
   other pull request; marking it *ready for review* (the workflow listens to `ready_for_review`) runs the whole gate,
   and so does every later push while it is not a draft.
 - **Ready for review into another branch** (an agent's PR into the integration branch) re-runs nothing when its
-  push's run on that commit has passed or is still queued or running: the job *ready* finds the newest other Gate run
-  of this PR on the same commit; if it passed, or is queued, waiting or in progress, the plan selects no job (tier
-  `none`), the unit job skips, and the **Gate** job waits for that run to finish (polling once a minute, up to 330
-  minutes) and carries its verdict. It waits rather than skipping because a job's check exists only once the job
-  starts: a ready run that passed at once would be the only Gate check on the commit while the push's run still went.
-  Failed, cancelled or none: the run is the usual one, so a green Gate never stands on a commit before a gate passed
-  there. Either way it has a concurrency group of its own and never cancels the push's run (#379,
-  `test/t_gate_ready.js`).
+  push's run on that commit has completed and passed (#379, #2379, `test/t_gate_ready.js`). The ready run is in its
+  PR's concurrency group and cancels nothing: behind the PR's run still going it is pending, on no runner, until that
+  run ends (a newer push cancels both, as for any run of the PR). Then the job *ready* finds the newest other Gate run
+  of this PR on the same commit. When that run completed and passed, the plan selects no job (tier `none`), the unit
+  job skips, and the **Gate** job reads the attempt that passed once more (status, head, PR) and carries its verdict.
+  Failed, cancelled, still going or none: the run is the usual one, so a green Gate never stands on a commit before a
+  gate passed there. No job waits for another run: the Gate job used to poll a run still going, once a minute for up
+  to 330 minutes, and in a month (25 Oct to 23 Nov 2026) such waits held hosted runners for about 18,000 minutes
+  (#2379). A Gate job whose look-up fails (3 tries) fails; re-running the run looks again.
 - **A stack** (#787): PRs into the integration branch are often stacked, each head holding the lower PRs, so every
   push to a lower one re-runs the whole stack's tier on every PR above it. The job *ready* also asks, on every pull
   request into a branch other than `main`, which open PRs into the same branch contain this head (the compare API) and
-  takes the one furthest ahead, the top (`ci/gate_run_of.sh` looks up its run, as for a ready-for-review mirror). When the newest Gate run of that PR on its head passed, this PR gets tier `none`
+  takes the one furthest ahead, the top (`ci/gate_run_of.sh` looks up its run, as for a ready-for-review mirror). When the newest Gate run of that PR on its head completed and passed, this PR gets tier `none`
   like a ready-for-review mirror: nothing runs, and its Gate check carries the verdict of the attempt that passed (it
-  reads that attempt, so a later re-run of the top's run does not change it). A run of the top still
-  queued or running is not carried: a push to the top cancels it, and the PR carrying it would end red with
-  nothing run. A run still going, failed, cancelled or missing means this PR runs its own tier. **Report only until the repository variable `GATE_STACK_SKIP` is `on`:** the plan's
+  reads that attempt, so a later re-run of the top's run does not change it). A run still going, failed, cancelled or
+  missing means this PR runs its own tier. **Report only until the repository variable `GATE_STACK_SKIP` is `on`:** the plan's
   summary says which run would have gated this head, and every PR still runs its tier.
 - **The plan's outputs** `tier`, `why` (one line: the reason of the whole gate, or what each path selected) and
   `browser` (the shards) are also in the **Gate** job's summary.
@@ -467,11 +475,40 @@ so that the perf shards start at once: by hand the Windows GLSL tier is ten jobs
 measurement then, not the full gate). The Gate's *perf* box runs the perf suite on GitHub's machines (Windows,
 and macOS advisory) even when the GPU machines gate speed, e.g. while one of them is away.
 
+## The gate on this machine
+
+`ci/gate.js` runs the Gate's jobs and the Lint workflow's checks here, one after another, from the same plan as the
+Gate's plan job (`ci/impact.js`):
+
+```sh
+node ci/gate.js                         # the whole gate against the merge base with origin/main (a wave's gate)
+node ci/gate.js --tier                  # only what this branch's change can affect (a pull request's gate)
+node ci/gate.js --print                 # the steps and their commands, nothing run
+node ci/gate.js --ref <sha> --perf      # another reference; also the paired perf shards (--perf-args "--reps 3")
+node ci/gate.js --only '^(unit|glsl:)'  # some steps only (ids: lint, standards, shards, unit, build, browser:<shard>,
+                                        #   glsl:<page>, glsl:lavapipe-chain, quality, perf:<shard>)
+```
+
+- **The steps:** lint (ESLint and tsc against `ci/lint_baseline.json`, ruff), the standards check (`--block`), the
+  perf and browser shard checks, the unit tests (with the snapshots and `test/regress/test_compare.py`), one build,
+  each browser shard the plan chose, each GLSL page it chose once (paired with the reference), quality (every shard in
+  one run), and perf only with `--perf` (speed is gated on the GPU machines). The smoke shard's GLSL chain that crashed
+  Mesa 25's lavapipe runs where lavapipe is installed (Linux).
+- **The GLSL tier** (`--glsl core|deep|all`): every chain on macOS, as the Gate's macOS jobs; the core tier elsewhere,
+  as its Windows and Linux jobs on a pull request; on Windows the whole gate runs the deep tier.
+- **The result:** every step runs (`--bail` stops at the first failure); the table of steps, pass or fail and minutes,
+  ends the output and is in `.ci/gate/summary.md`. Exit 0 when every step passed, 1 when one failed, 2 when no plan
+  could be made. A wave's Ready message gives the head, the reference and that table.
+- **The renderer** is the machine's: lavapipe or SwiftShader on Linux (Locally, below), Metal on a Mac, Direct3D 11
+  on Windows. A Linux machine with no sandbox for Chrome needs `CMW_CHROME_ARGS=--no-sandbox`, as the Gate's Linux
+  jobs set it.
+
 ## Locally
 
 The same scripts run on a developer machine (Chrome, Node 22, Python 3):
 
 ```sh
+node ci/gate.js                                    # the whole gate here, every step below that it needs (above)
 node ci/snapshots.js && node ci/unit.js            # unit tests (snapshots: old versions some tests compare with)
 node ci/glsl.js                                    # GLSL conformance in headless Chrome
 node ci/quality.js --ref origin/main               # image quality, paired against main (--shard 1/3 for a part)
@@ -571,6 +608,7 @@ Settings (environment variables):
 | `ci/standards.js` | the standards check on a change's added lines (Standards check); `test/t_standards.js` tests it |
 | `ci/retired_suites.js` | the ledger of test files deleted on purpose, each with its reason (Standards check) |
 | `ci/impact.js` | the tier and the jobs a change can affect (CI tiers); `test/t_impact.js` tests it |
+| `ci/gate.js` | the gate on this machine in one command: every job of a plan of `ci/impact.js`, the Lint workflow's checks, a table of the steps (The gate on this machine); `test/t_gate_local.js` tests it |
 | `ci/unit.js` | all unit tests, one summary row each |
 | `ci/browser.js`, `ci/browser_shards.js`, `ci/browser_suites.js` | the browser suites, one summary row each; the shards; what the runner knows about some suites (excluded files, runs, extra pages, timing checks, software-renderer failures, known failures) |
 | `ci/snapshots.js` | the old source snapshots some unit tests compare with (v13, v16.2, v16.3), from the git history (a shallow clone: it fetches each commit by itself, #427); a test whose snapshot is missing fails with what to run |

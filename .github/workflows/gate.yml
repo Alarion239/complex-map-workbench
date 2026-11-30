@@ -40,22 +40,24 @@ permissions:
   contents: read
 
 concurrency:
-  # (a pull request into another branch than main marked ready for review: a group of its own, so that it never cancels
-  # its push's run still in progress, #379; see the job ready)
-  group: gate-${{ github.event.pull_request.number || github.ref }}${{ github.event.action == 'ready_for_review' && github.event.pull_request.base.ref != 'main' && '-ready' || '' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A pull request's newer run cancels its older one. A pull request into another branch than main marked ready for
+  # review cancels nothing: behind a run of the PR still going (its push's run) it is pending, on no runner, until that
+  # run ends, and the job ready then finds that run completed (#379, #2379)
+  group: gate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && !(github.event.action == 'ready_for_review' && github.event.pull_request.base.ref != 'main') }}
 
 env:
   PYTHONUTF8: '1'
   FORCE: ${{ inputs.force && '--force' || '' }}
 
 jobs:
-  # (#379) a pull request into another branch than main marked ready for review: the Gate run of this PR on the same
-  # commit that passed, or that is still queued or running (its push's run), if the newest one is (mirror: its id). Then
-  # nothing runs again (the plan's tier none) and the Gate job carries that run's verdict: at once when it passed,
-  # once it ends when it is still going (the same tier on the same commit twice was the waste). Otherwise (failed,
-  # cancelled, none; any other event, a PR into main) mirror is empty and the run is the usual one. Either way a green
-  # Gate never stands on a commit before a gate passed on it
+  # (#379, #2379) a pull request into another branch than main marked ready for review: the Gate run of this PR on the
+  # same commit that completed and passed, if the newest one did (mirror: its id; mirror_attempt: the attempt that
+  # passed). Then nothing runs again (the plan's tier none) and the Gate job checks that attempt once and carries its
+  # verdict. Otherwise (failed, cancelled, still going, none; any other event, a PR into main) mirror is empty and the
+  # run is the usual one: no job waits for another run. A ready run starts only once the PR's run still going has ended
+  # (the concurrency group), so its push's run is normally complete by then. A green Gate never stands on a commit
+  # before a gate passed on it
   ready:
     name: Ready for review, already gated?
     runs-on: ubuntu-latest
@@ -66,9 +68,8 @@ jobs:
       mirror: ${{ steps.look.outputs.mirror || steps.cover.outputs.mirror }}
       mirror_pr: ${{ steps.look.outputs.mirror && github.event.pull_request.number || steps.cover.outputs.mirror_pr }}
       mirror_sha: ${{ steps.look.outputs.mirror && github.event.pull_request.head.sha || steps.cover.outputs.mirror_sha }}
-      # (the attempt of a carried run that had passed: the Gate job checks that attempt, so a re-run of the run after the
-      # carry neither holds this PR's check nor turns it red; a run carried while still going pins none, and a re-run of
-      # its failed jobs is what this PR's check then follows)
+      # (the attempt of the carried run that passed: the Gate job checks that attempt, so a re-run of the run after the
+      # carry neither holds this PR's check nor turns it red)
       mirror_attempt: ${{ steps.look.outputs.mirror_attempt || steps.cover.outputs.mirror_attempt }}
     steps:
       # (ci/gate_run_of.sh)
@@ -89,13 +90,10 @@ jobs:
           other=$(ci/gate_run_of.sh "$HEAD_SHA" "$PR") && found=1 || found=0
           echo "the newest other Gate run of #$PR on $HEAD_SHA: $other"
           if [ "$found" = 1 ]; then
-            case "$other" in
-              *" completed success") echo "mirror=${other%% *}" >> "$GITHUB_OUTPUT"
-                                     a=${other#* }; echo "mirror_attempt=${a%% *}" >> "$GITHUB_OUTPUT"
-                                     echo "Gated by run ${other%% *} of this PR on this commit (it passed): nothing runs again." >> "$GITHUB_STEP_SUMMARY" ;;
-              *) echo "mirror=${other%% *}" >> "$GITHUB_OUTPUT"
-                 echo "Run ${other%% *} of this PR is gating this commit ($other): nothing runs again; the Gate job waits for it and carries its verdict." >> "$GITHUB_STEP_SUMMARY" ;;
-            esac
+            a=${other#* }
+            echo "mirror=${other%% *}" >> "$GITHUB_OUTPUT"
+            echo "mirror_attempt=${a%% *}" >> "$GITHUB_OUTPUT"
+            echo "Gated by run ${other%% *} of this PR on this commit (attempt ${a%% *} passed): nothing runs again." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "mirror=" >> "$GITHUB_OUTPUT"
             echo "No passing Gate run of this PR on this commit yet ($other): this run gates it." >> "$GITHUB_STEP_SUMMARY"
@@ -103,9 +101,8 @@ jobs:
       # (#787) a pull request into another branch than main whose head another open pull request into the same branch
       # contains (a stack: each head holds the lower ones): the top of the stack gates all of them, so this one carries
       # that run's verdict instead of running its own tier. The compare API says which open PRs contain this head; the
-      # one furthest ahead is the top. Only a run of the top that passed is carried: one still queued or running is not
-      # (unlike look's run of this PR's own push), since a push to the top cancels it, and this run, its tier skipped, would
-      # then end red with nothing run; under a top still running, this run runs its own tier. Switched on by the
+      # one furthest ahead is the top. Only a run of the top that completed and passed is carried, as in look; under a top
+      # still running, this run runs its own tier. Switched on by the
       # repository variable GATE_STACK_SKIP = on; otherwise the summary only says what would have happened and the run is
       # the usual one
       - id: cover
@@ -133,10 +130,6 @@ jobs:
           if [ "$found" != 1 ]; then
             echo "#$tn contains this head, but has no passing Gate run on it yet ($other): this run gates it." >> "$GITHUB_STEP_SUMMARY"; exit 0
           fi
-          case "$other" in
-            *" completed success") ;;
-            *) echo "#$tn contains this head, but its run ${other%% *} is still going ($other) and a push to #$tn would cancel it: this run gates it." >> "$GITHUB_STEP_SUMMARY"; exit 0 ;;
-          esac
           run=${other%% *}
           if [ "$SWITCH" != on ]; then
             echo "Report only (GATE_STACK_SKIP is not on): #$tn contains this head and run $run gates it ($other); with the switch on, this run would carry that verdict and run nothing. It runs its own tier." >> "$GITHUB_STEP_SUMMARY"; exit 0
@@ -223,8 +216,8 @@ jobs:
           DRAFT: ${{ github.event.pull_request.draft }}
           BASE: ${{ github.event.pull_request.base.ref }}
           REF: ${{ steps.ref.outputs.reference }}
-          # (#379: marked ready for review into another branch than main, a passing Gate run of this PR on the same commit,
-          # the job ready: nothing is selected)
+          # (#379: marked ready for review into another branch than main, a completed passing Gate run of this PR on the
+          # same commit, the job ready: nothing is selected)
           MIRROR: ${{ needs.ready.outputs.mirror }}
           MIRROR_PR: ${{ needs.ready.outputs.mirror_pr }}
           PR: ${{ github.event.pull_request.number }}
@@ -232,9 +225,9 @@ jobs:
           set -eu
           if [ -n "$MIRROR" ]; then
             if [ "$MIRROR_PR" = "$PR" ]; then
-              why="marked ready for review into ${BASE}: run ${MIRROR} of this PR gates this commit (passed, or still running: the Gate job carries its verdict); nothing to re-run"
+              why="marked ready for review into ${BASE}: run ${MIRROR} of this PR gates this commit (it passed: the Gate job checks that attempt again); nothing to re-run"
             else
-              why="stacked under #${MIRROR_PR}: run ${MIRROR} of #${MIRROR_PR}, whose head contains this one, gates this commit (passed, or still running: the Gate job carries its verdict); nothing to re-run"
+              why="stacked under #${MIRROR_PR}: run ${MIRROR} of #${MIRROR_PR}, whose head contains this one, gates this commit (it passed: the Gate job checks that attempt again); nothing to re-run"
             fi
             printf '%s\n' "tier=none" "why=$why" "browser=[]" "glsl=[]" "quality=[]" "perf=false" "quality_force=" "perf_force=" >> "$GITHUB_OUTPUT"
             printf '**Tier none**: %s\n' "$why" >> "$GITHUB_STEP_SUMMARY"
@@ -521,8 +514,7 @@ jobs:
       contents: read
       actions: read
     runs-on: ubuntu-latest
-    # (tier none mirroring a run still going waits for it: as long as a Gate run may take)
-    timeout-minutes: ${{ needs.plan.outputs.tier == 'none' && 330 || 5 }}
+    timeout-minutes: 5
     steps:
       - name: Every job the plan chose passed
         shell: bash
@@ -545,22 +537,21 @@ jobs:
           printf '**Tier %s**: %s\n\nBrowser shards: %s\n' "${TIER:-?}" "${WHY:-}" "${BROWSER:-[]}" >> "$GITHUB_STEP_SUMMARY"
           bad=0
           [ "${{ needs.plan.result }}" = success ] || { echo "::error::plan: ${{ needs.plan.result }}"; bad=1; }
-          # (tier none, #379: nothing ran here, and this Gate check carries the verdict of the Gate run of this PR on the
-          # same commit that the job ready found: checked again here, and waited for while it is still going, so this
-          # check is never green before that run passed)
+          # (tier none, #379, #2379: nothing ran here, and this Gate check carries the verdict of the completed Gate run that
+          # the job ready found: the attempt that passed, read once more here. It never waits: anything but that attempt
+          # completed and passed on this PR's head fails, and a re-run of this run looks again)
           if [ "${TIER:-}" = none ]; then
             [[ "$MIRROR" =~ ^[0-9]+$ ]] && [[ "$PR" =~ ^[0-9]+$ ]] || { echo "::error::tier none without a mirrored run ($MIRROR)"; exit 1; }
-            # (the carried attempt when the job ready pinned one, else the run's newest)
-            url="repos/$GITHUB_REPOSITORY/actions/runs/$MIRROR"
-            [[ "${MIRROR_ATTEMPT:-}" =~ ^[0-9]+$ ]] && url="$url/attempts/$MIRROR_ATTEMPT"
-            fails=0
-            while :; do
-              got=$(gh api "$url" --jq "\"\\(.status) \\(.conclusion // \"\") \\(.head_sha) \\((.pull_requests // []) | any(.number == $PR))\"") || got="error (the look-up failed)"
-              echo "run $MIRROR: $got"
-              case "$got" in completed*) break ;; error*) fails=$((fails + 1)); [ "$fails" -lt 5 ] || break ;; esac
-              sleep 60
+            [[ "${MIRROR_ATTEMPT:-}" =~ ^[0-9]+$ ]] || { echo "::error::tier none with no pinned attempt of run $MIRROR"; exit 1; }
+            url="repos/$GITHUB_REPOSITORY/actions/runs/$MIRROR/attempts/$MIRROR_ATTEMPT"
+            # (a look-up that fails is tried 3 times, 10 s apart)
+            for try in 1 2 3; do
+              got=$(gh api "$url" --jq "\"\\(.status) \\(.conclusion // \"\") \\(.head_sha) \\((.pull_requests // []) | any(.number == $PR))\"") && break
+              got="error (the look-up failed)"
+              [ "$try" = 3 ] || sleep 10
             done
-            if [ "$got" = "completed success $HEAD_SHA true" ]; then echo "Gated by run $MIRROR of #$PR on $HEAD_SHA (it passed)." >> "$GITHUB_STEP_SUMMARY"; exit $bad; fi
+            echo "run $MIRROR attempt $MIRROR_ATTEMPT: $got"
+            if [ "$got" = "completed success $HEAD_SHA true" ]; then echo "Gated by run $MIRROR (attempt $MIRROR_ATTEMPT) of #$PR on $HEAD_SHA (it passed)." >> "$GITHUB_STEP_SUMMARY"; exit $bad; fi
             echo "::error::run $MIRROR is not a passing Gate run of #$PR on $HEAD_SHA ($got)"; exit 1
           fi
           [ "${{ needs.unit.result }}" = success ] || { echo "::error::unit: ${{ needs.unit.result }}"; bad=1; }
