@@ -353,6 +353,16 @@ for (const t of TYPES) {
   const carried = [['plane', prog(5, false, CARRY)], ['globe', prog(5, true, CARRY)], ['staged', prog(5, false, STAGED)], ['Cauchy', prog(5, false, Object.assign({ cz: true }, CARRY))]];
   check('the carried programs hold no copy of ixPattern, the plain one one', carried.every(([, src]) => !copies(src).has('ixPattern')) && copies(prog(5, false)).get('ixPattern') === 1,
     carried.map(([k, src]) => `${k} ${copies(src).get('ixPattern') || 0}`).join(', ') + `; plain ${copies(prog(5, false)).get('ixPattern')}`);
+  // (the whole plane's carried variant, IX_WHOLE: ixShapePx is its finiteness test, so it holds none of the shapes'
+  // level code, on the plane, on the globe and in the Cauchy style's variant; the plain carried one holds it)
+  const WHOLE = { carry: true, whole: true, pre: '#define IX_WHOLE 1\n', main: '' };
+  const wholes = [['plane', prog(5, false, WHOLE)], ['globe', prog(5, true, WHOLE)], ['Cauchy', prog(5, false, Object.assign({ cz: true }, WHOLE))]];
+  const levelCode = (src) => ['ixKindLevel', 'ixFromGrad', 'ixDirHalf'].map((f) => copies(src).get(f) || 0);
+  check('the whole plane\'s carried programs hold no copy of the shapes\' level code, the plain carried one at least one of each',
+    wholes.every(([, src]) => levelCode(src).every((k) => k === 0)) && levelCode(prog(5, false, CARRY)).every((k) => k >= 1),
+    wholes.map(([k, src]) => `${k} ${levelCode(src)}`).join(', ') + `; plain ${levelCode(prog(5, false, CARRY))}`);
+  check('the whole plane\'s carried program is at least 8 KB smaller inlined than the plain carried one',
+    inline(prog(5, false, CARRY)).size - inline(prog(5, false, WHOLE)).size >= 8 * 1024, `${inline(prog(5, false, CARRY)).size} vs ${inline(prog(5, false, WHOLE)).size}`);
   // (SwiftShader's programs, IX_CHAIN3_CALLS: ixChain3 is three calls, the chain three times, six with a staged shape)
   const sw = (src) => copies('#define IX_CHAIN3_CALLS 1\n' + src).get('chainRange');
   check('IX_CHAIN3_CALLS: the carried program holds 3 copies of chainRange', sw(prog(5, false, CARRY)) === 3, sw(prog(5, false, CARRY)));

@@ -52,7 +52,8 @@
     return { n, texels: boxes.concat(v) };
   }
   // GLR.packShapes(list, opts) -> {recs, forms, formsKey}: packs every area shape of the frame once (one texture
-  // upload when the records changed). rec (per shape id): {offset, kind, complement, formSlot, ok, reason, pending}.
+  // upload when the records changed). rec (per shape id): {offset, kind, complement, formSlot, ok, reason, pending, whole}.
+  // whole: a shape of plane 0 marked whole (s.whole), the whole plane, whose carried program is the whole plane's variant.
   // ok false: the shape cannot be drawn inverse (more than 64 polygon vertices, a traced curve of more than 1024, a
   // fifth formula shape, a formula whose GLSL failed); pending: a formula edited within the last 300 ms (draw it
   // forward meanwhile). opts.trace(s): the polylines (arrays of [x, y]) a traced curve of a later plane is stroked by;
@@ -73,7 +74,8 @@
       if (!s || s.visible === false || !(TKIND[s.kind] || traced)) continue;
       if (!traced && TKIND[s.kind] > (stage ? 18 : 10)) continue;
       const gk = gKind(s);
-      const rec = { offset: 0, kind: traced ? 16 : gk || TKIND[s.kind], complement: gk || traced ? false : !!s.complement, formSlot: -1, ok: true, reason: null, pending: false, stage };
+      const rec = { offset: 0, kind: traced ? 16 : gk || TKIND[s.kind], complement: gk || traced ? false : !!s.complement, formSlot: -1, ok: true, reason: null, pending: false, stage,
+        whole: !stage && !!s.whole };
       recs.set(s.id, rec);
       let prim = null;
       try { prim = Region.clipPrimitive && !stage ? Region.clipPrimitive(s) : null; } catch (e) { prim = null; }
@@ -164,10 +166,12 @@
   const formsSrc = (srcs) => (srcs.length ? srcs.join('') + 'float formulaLevel(int f, vec2 z) {\n' + srcs.map((_, i) => `  if (f == ${i}) return ilev${i}(z);\n`).join('') + '  return -1.0;\n}\n' : '');
 
   // ---- inverse programs (4.4): keyed inv|<source key>|<formula bundle>|B<n> (invS on the globe), in progs (so
-  // context loss clears them) with their own LRU of 8 that never evicts a program drawn in this or the last frame.
+  // context loss clears them) with their own LRU of INV_KEEP that never evicts a program drawn in this or the last frame.
   // Never a history stand-in. A failed compile is silent (one console line, no frameErr / lastError) and marks the
-  // chain structure ineligible for the session.
-  const INV_KEEP = 8;
+  // chain structure ineligible for the session. INV_KEEP holds what the steps view links at rest (its svPrestartInv): its
+  // glides' programs (4), the planes either side (2) and the plane shown, and the scope not shown's plane shown and first
+  // glide (up to 5)
+  const INV_KEEP = 13;
   let invFrame = 0;                     // begin() / viewport() count: "this or the previous frame" = the last 4
   const invFailed = new Set();          // inverse keys whose program failed (session)
   // (inv.srcKey: what the program's text is built from, GLChain's inverse key and the constants it bakes in)
@@ -186,15 +190,26 @@
   // (its variant for a shape of a later plane, uShStage and the boundary draw compiled in: the chain's range evaluations the
   // test adds weigh on the programs that never draw one)
   const INV_CARRY_STAGED = { carry: true, staged: true, pre: '#define IX_STAGED 1\n', main: '' };
+  // (its variant for the whole plane, a shape marked whole (the steps view's Everywhere): ixShapePx compiled down to its
+  // finiteness test, IX_WHOLE, without the shapes' level code, which is most of what a shape adds to the program)
+  const INV_CARRY_WHOLE = { carry: true, whole: true, pre: '#define IX_WHOLE 1\n', main: '' };
   // (CARRY_CAUCHY: each with the Cauchy integral compiled in, drawn only while the style is Cauchy with its residue data)
   const INV_CARRY_CZ = Object.assign({}, INV_CARRY, { cz: true }), INV_CARRY_STAGED_CZ = Object.assign({}, INV_CARRY_STAGED, { cz: true });
-  // the carried colour's variant for st: staged or not, Cauchy or not
-  const carryExtra = (st, staged) => (carryCauchyOn(st.carry) ? (staged ? INV_CARRY_STAGED_CZ : INV_CARRY_CZ) : staged ? INV_CARRY_STAGED : INV_CARRY);
+  const INV_CARRY_WHOLE_CZ = Object.assign({}, INV_CARRY_WHOLE, { cz: true });
+  // the carried colour's variant for st: staged, whole or neither, Cauchy or not
+  const carryExtra = (st, staged, whole) => {
+    const cz = carryCauchyOn(st.carry);
+    if (staged) return cz ? INV_CARRY_STAGED_CZ : INV_CARRY_STAGED;
+    if (whole) return cz ? INV_CARRY_WHOLE_CZ : INV_CARRY_WHOLE;
+    return cz ? INV_CARRY_CZ : INV_CARRY;
+  };
   // whether st's carried program is the staged variant: the shape's own plane when its record is known, else st.staged
   const stagedOf = (st, rec) => rec ? rec.stage > 0 : !!st.staged;
+  // whether st's carried program is the whole plane's variant: its record's, else its shape's (st.shape.whole)
+  const wholeOf = (st, rec) => !!(rec ? rec.whole : st.shape && st.shape.whole);
   // (the carried variants compile the current chain in, invCarrySrc: their key names it, as a forward program's does,
   // so a chain with the same inverse ops never draws with another chain's code)
-  const carryKey = (extra) => (extra && extra.carry ? (extra.staged ? 'carrystaged' : 'carry') + (extra.cz ? 'cz' : '') + ':' + cur.key : '');
+  const carryKey = (extra) => (extra && extra.carry ? (extra.staged ? 'carrystaged' : extra.whole ? 'carrywhole' : 'carry') + (extra.cz ? 'cz' : '') + ':' + cur.key : '');
   // (two parts: the chain and the declaration before INV_HEAD, which calls it; dcolor after it, which declares uDpr)
   function invCarrySrc(info) {
     return '#define IX_CARRY 1\n' + info.source + 'vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY);\n';
@@ -756,10 +771,10 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   }
   // the program arguments drawInverse draws the state st with: the B class of its opacity, the view kind (globe), and the
   // variant (st.carry: the carried colour's, staged for a shape of a later plane (rec, or st.staged without a record)
-  // on the plane; else st.extra)
+  // on the plane, whole for the whole plane (wholeOf); else st.extra)
   function invArgs(st, rec) {
     const globe = st.viewKind === 'globe', look = st.look || {};
-    return { B: invB(look.alphaOwn ?? look.alpha ?? 1), globe, extra: st.carry ? carryExtra(st, !globe && stagedOf(st, rec)) : st.extra };
+    return { B: invB(look.alphaOwn ?? look.alpha ?? 1), globe, extra: st.carry ? carryExtra(st, !globe && stagedOf(st, rec), wholeOf(st, rec)) : st.extra };
   }
   // the state of the program drawInverse(st) would draw with (st.staged: for a shape of a later plane), nothing drawn: 'ready' (it or a ready B class of it
   // draws), 'pending' (still linking: drawInverse answers 'pending'), 'error' or 'none' (drawInverse cannot draw st);

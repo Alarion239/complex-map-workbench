@@ -25,6 +25,11 @@
 //   rest, the first frame's longest task is 0.27-0.30 s here and 0.345 s on CI: the roots pass has no seed (later frames
 //   start from the frame before's roots, nrLast, and take about 0.13 s), and that GPU work shows where GLR.blit's canvas
 //   copy waits for it. A warm draw does not remove it: the warm pass is 16 px square, and nrLast's key holds the size.
+// A switch of scope at rest (z^2 on plane w1, past the colour plane: Everywhere and Inside regions draw it with programs
+// of their own, and Inside regions' mask with the tiling's inverse program): at rest in one scope until its jobs are
+// done, the scope not shown's included, then switched to the other,
+// - the plane is drawn by its own inverse pass (control: not the glide's end standing in, svRestRec's end);
+// - the switch makes no inverse program, from Everywhere to Inside regions and back.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -110,6 +115,25 @@ const NEWT_TASK_MS = 500;
   ok('Douady–Hubbard u = 0.5: the first frame makes no inverse program, the NEWT roots pass\'s included', k.made.length === 0, k);
   ok(`Douady–Hubbard u = 0.5: no task from the press to the first frame holds the main thread over ${NEWT_TASK_MS} ms`, Array.isArray(long) && Math.max(0, ...long) <= NEWT_TASK_MS, k);
   await ev('window.__svScrubUp(), 1');
+}
+
+// ---- a switch of scope at rest: the scope not shown linked while the view rests (its jobs last), on z^2's plane w1
+// (past the colour plane: drawn by the inverse pass, with programs of its own per scope; Everywhere's tests no shape)
+{
+  await open({ type: 'pown', params: { n: 2 } }, 'warmscope');
+  for (const [from, to] of [['all', 'in'], ['in', 'all']]) {
+    await ev(`__cmwSteps({ scope: '${from}' }), 1`);
+    await rest(1);
+    const r = await settled({ max: 120000, until: `__cmwSteps().scope === '${from}' && __cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0` });
+    ok(`scope ${from}: plane w1 rests with its jobs done`, r.ok, r);
+    const p0 = await invProgs();
+    await ev(`__cmwSteps({ scope: '${to}' }), 1`);
+    const s = await settled({ max: 120000, until: `__cmwSteps().scope === '${to}' && !!__cmwSteps().rest && GLR.pendingLinks === 0` });
+    const p1 = await invProgs(), rec = await ev('__cmwSteps().rest');
+    const k = info[`scope ${from} -> ${to}`] = { made: p1.filter((x) => !p0.includes(x)), rest: rec, settled: s.ok };
+    ok(`scope ${from} -> ${to}: plane w1 is drawn by its own inverse pass (control)`, s.ok && !!rec && rec.path === 'inverse' && !rec.end, k);
+    ok(`scope ${from} -> ${to}: the switch makes no inverse program`, k.made.length === 0, k);
+  }
 }
 
 return { pass: fails.length === 0, fails, info };
