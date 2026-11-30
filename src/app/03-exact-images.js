@@ -564,13 +564,13 @@
   // as a glide's frames ask for each t a few times
   const invHomPers = new Map();
   function invHomPer(a, k, t) {
-    const sub = invHomPastDdz(a, k), ck = `${a}|${k}|${t}|${chainSig[nSteps()]}|${sub ? 'ddz' : 'own'}|${glideRevKey()}`;
+    const sub = invHomPastDdz(a, k), ck = `${a}|${k}|${t}|${chainSig[nSteps()]}|${sub ? 'ddz' : 'own'}`;
     if (invHomPers.has(ck)) return invHomPers.get(ck);
     let per = null;
     try {
       const base = invHomBase(a, k), bs = base.steps && invHomSkeleton(a, k);
       if (bs) {
-        const hk = Inverse.homOps(bs[k - 1], t, { revOf: glideRevOf }), bh = bs.slice();
+        const hk = Inverse.homOps(bs[k - 1], t), bh = bs.slice();
         let plan = null;
         if (hk && hk.ok) { bh[k - 1] = Inverse.homBuilt(bs[k - 1], hk); plan = Inverse.planChain(base.steps, bh, a, k); }
         per = plan && plan.ok ? Inverse.keyPeriod(plan)
@@ -588,13 +588,15 @@
     // step has a NEWT op at t is remembered, as finding out decomposes the step)
     const base = invHomBase(a, k), skel = invHomSkeleton(a, k);
     if (!base.steps || !skel) return F(base.reason || 'no chain to plan');
-    // (a series-reversion table for the view: asked for here, before the plans' caches, so a view that left the table's
-    // guard asks for one of its own though its plans by Newton's method are kept)
-    glideRevOf(skel[k - 1]);
-    const bk = `${a}|${k}|${t}${end ? '|end' : ''}|${chainSig[nSteps()]}|${glideRevKey()}`;
+    // (a shape's glide, not Everywhere's, by a series-reversion table where one covers the view, 03-glide-rev.js: asked
+    // for here, before the plans' caches, so a view that left the table's guard asks for one of its own though its plans
+    // by Newton's method are kept)
+    const rev = s !== SV_ALL, revOf = rev ? glideRevOf : null;
+    if (rev) glideRevOf(skel[k - 1]);
+    const bk = `${a}|${k}|${t}${end ? '|end' : ''}|${chainSig[nSteps()]}${rev ? `|${glideRevKey()}` : ''}`;
     let hk = null, byShape = invHomNewt.get(bk);
     if (byShape === undefined) {
-      try { hk = Inverse.homOps(skel[k - 1], t, { end, revOf: glideRevOf }); } catch (e) { hk = null; }
+      try { hk = Inverse.homOps(skel[k - 1], t, { end, revOf }); } catch (e) { hk = null; }
       byShape = !!(hk && hk.ok && hk.ops.some((o) => o.kind === 'NEWT'));
       if (invHomNewt.size >= 4096) invHomNewt.clear();
       invHomNewt.set(bk, byShape);
@@ -604,7 +606,7 @@
     if (!h) {
       const bs = skel, bh = bs.slice();
       // (ops of its own for each plan: the anchor is set on them)
-      if (!hk) try { hk = Inverse.homOps(bs[k - 1], t, { end, revOf: glideRevOf }); } catch (e) { hk = null; }
+      if (!hk) try { hk = Inverse.homOps(bs[k - 1], t, { end, revOf }); } catch (e) { hk = null; }
       let anchor = null;
       if (byShape && hk) try { anchor = Inverse.shapeAnchor(Inverse.planChain(base.steps, bs, a, k - 1), s, clipWin); } catch (e) { anchor = null; }
       if (anchor) for (const o of hk.ops) if (o.kind === 'NEWT') o.p.anchor = anchor;

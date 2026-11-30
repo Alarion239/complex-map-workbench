@@ -10,20 +10,33 @@
   // - Its tolerance: REV_TOL px (the plane's pixel) times max(REV_T0, |z − p| / D), D the diagonal of S (the zoom path's:
   //   an error in a frame's z′ is divided by t, and t >= |z − p| / D where a frame's preimages reach z).
   // - It covers the view while W lies inside its Wg and the view has not zoomed in past REV_ZOOM times its scale.
-  // - One build at a time; a view that moves during one is built for when it lands. A table that lands is taken at rest
-  //   (no glide under way: a glide never changes its op mid-way), and its number joins the steps view's key of the
-  //   glides it makes ready (svInvKey), so its program links and draws at an idle moment before a press uses it.
+  // - One build at a time; a view that moves during one is built for when it lands.
+  // - A table that lands is warmed before any glide uses it (revWarm): its number joins the steps view's key of the
+  //   glides it makes ready (svInvKey, glideRevWarmKey), and those jobs alone (glideRevWarmJob) plan with it, so its
+  //   program links and draws at an idle moment. The glides, and the Play gate that waits on their programs, go on with
+  //   the table in use (revCur) or Newton's method meanwhile, so a press never waits on its link. Once the jobs are done
+  //   and no glide is under way, it is taken into use (glideRevWarmed).
+  // - Everywhere keeps the carried mesh: only the glides of shapes ask for a table (invHomPath).
   // glideRevOf(b) -> the table for built step b's glide, or null (and a build asked for); glideRevKey() -> the number of
-  // the table in use while it covers the view, else 0 (the glide plans' caches and svInvKey name it, so a view that leaves
-  // the table plans by Newton's method again)
+  // that table while it covers the view, else 0 (the glide plans' caches name it, so a view that leaves the table plans
+  // by Newton's method again)
   const REV_GUARD = 1.5, REV_ZOOM = 2, REV_TOL = 0.5, REV_T0 = 0.05, REV_TS = 48, REV_K = 10, REV_STEPS = new Set(['gamma']);
   // (revFailed: the requests whose build failed or whose table does not fit the GPU, not asked for again)
-  let revWorker = null, revCur = null, revNext = null, revBusy = null, revWant = null, revSeq = 0;
+  let revWorker = null, revCur = null, revWarm = null, revBusy = null, revWant = null, revSeq = 0, revWarming = false;
   const revFailed = new Set();
   // (revOff: the test hook's switch, every glide by Newton's method as before)
   let revOff = false;
   const revViewIn = (r) => { const W = viewBox(S.srcView); return W.x0 >= r.Wg.x0 && W.x1 <= r.Wg.x1 && W.y0 >= r.Wg.y0 && W.y1 <= r.Wg.y1 && S.srcView.s <= r.scale * REV_ZOOM; };
-  const glideRevKey = () => (!revOff && revCur && S.srcView && S.srcView.s > 0 && revViewIn(revCur) ? revCur.id : 0);
+  // (the table a plan made now takes: the warming one inside the warm jobs, else the one in use, while it covers the view)
+  const revFor = () => {
+    if (revOff || !S.srcView || !(S.srcView.s > 0)) return null;
+    if (revWarming && revWarm && revViewIn(revWarm)) return revWarm;
+    return revCur && revViewIn(revCur) ? revCur : null;
+  };
+  const glideRevKey = () => { const r = revFor(); return r ? r.id : 0; };
+  const glideRevWarmKey = () => (revOff ? 0 : (revWarm || revCur || { id: 0 }).id);
+  // f() run as a warm job of the steps view's: its plans take the warming table
+  const glideRevWarmJob = (f) => { revWarming = true; try { return f(); } finally { revWarming = false; } };
   function revWorkerOf() {
     if (revWorker !== null) return revWorker;
     const src = /** @type {any} */ (globalThis).CMW_REV_WORKER;
@@ -64,34 +77,34 @@
     else {
       const tab = Reversion.fromPacked(d.packed);
       tab.gpu = d.gpu;
-      if (revNext && revNext.tab !== (revCur && revCur.tab)) GLR.revFree(revNext.tab);
-      revNext = Object.assign({ tab, ms: d.ms, cells: d.cells }, q);
-      // (taken now when no glide is under way; a glide's end, or the next call at rest, takes it otherwise)
-      if (!SV.anim) revArm();
+      if (revWarm) GLR.revFree(revWarm.tab);
+      revWarm = Object.assign({ tab, ms: d.ms, cells: d.cells }, q);
+      // (the steps view makes its glides ready again, svInvKey naming the warming table)
+      requestRender('L');
     }
-    if (revWant) { const n = revWant; revWant = null; if (!revCovers(revNext || revCur, n)) revStart(n); }
+    if (revWant) { const n = revWant; revWant = null; if (!revCovers(revWarm || revCur, n)) revStart(n); }
   }
-  // the landed table taken into use: the steps view's glides are made ready again with it (svInvKey names it)
-  function revArm() {
-    if (!revNext) return;
-    if (revCur && revCur.tab !== revNext.tab) GLR.revFree(revCur.tab);
-    revCur = revNext; revNext = null;
+  // the warming table taken into use, once the steps view's warm jobs for it are done and no glide is under way
+  function glideRevWarmed() {
+    if (!revWarm || SV.anim || svInvWarmKey !== svInvKey() || svInvJobs.length || svInvFlushing) return;
+    if (revCur) GLR.revFree(revCur.tab);
+    revCur = revWarm; revWarm = null;
     requestRender('L');
   }
   function glideRevOf(b) {
     if (revOff || !b || !b.def || !REV_STEPS.has(b.def.id) || !b.nat || b.nat.kind !== 'gzoom' || !b.natData || !S.srcView || !(S.srcView.s > 0)) return null;
-    if (revNext && !SV.anim) revArm();
     const q = revAsk(b);
-    if (!revCovers(revCur, q) && !revCovers(revNext, q) && !revFailed.has(q.key)) {
+    if (!revCovers(revCur, q) && !revCovers(revWarm, q) && !revFailed.has(q.key)) {
       if (!revBusy) revStart(q);
       else if (!revCovers(revBusy, q)) revWant = q;
     }
-    return revCovers(revCur, q) ? revCur.tab : null;
+    const r = revFor();
+    return r && revCovers(r, q) ? r.tab : null;
   }
-  // the test hook's view: {key (glideRevKey), cur and next ({id, step, ms, cells}: the table in use and one waiting to be
-  // taken), busy (a build under way), failed (the requests not asked for again), off}; o.off: every glide by Newton's method
+  // the test hook's view: {key (glideRevKey), cur and warm ({id, step, ms, cells}: the table in use and one being warmed),
+  // busy (a build under way), failed (the requests not asked for again), off}; o.off: every glide by Newton's method
   function glideRevHook(o) {
     if (o && 'off' in o) { revOff = !!o.off; requestRender('L'); }
     const sum = (r) => (r ? { id: r.id, step: r.step, ms: Math.round(r.ms), cells: r.cells } : null);
-    return { key: glideRevKey(), cur: sum(revCur), next: sum(revNext), busy: !!revBusy, failed: [...revFailed], off: revOff };
+    return { key: glideRevKey(), cur: sum(revCur), warm: sum(revWarm), busy: !!revBusy, failed: [...revFailed], off: revOff };
   }
