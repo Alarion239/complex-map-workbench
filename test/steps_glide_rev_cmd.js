@@ -12,7 +12,9 @@
 //   before, the same as REV's within that tolerance;
 // - zoomed in ten times to a window 0.94 × 0.8 about 0.5i, which the disc reaches past: the table built for it holds
 //   the disc's box in S (Inside regions a frame's preimages are the disc's points, wherever they lie), and its frames
-//   at u = 0.9 and 0.99 are REV's, the same as Newton's (REV off) within that tolerance;
+//   at u = 0.9 and 0.99 are REV's, matching the CPU reference within that tolerance (plane z parked at a view that
+//   holds the disc colours it); with REV off they are Newton's, as before (graded too, for the record: Newton's
+//   method misses most of those preimages);
 // - zoomed out four times, past the table's guard: the glide plans without the table again, and one for the new view is
 //   asked for.
 // Each wait is for a condition: a frame drawn (its programs ready, none linking or pending), the plane at rest with its
@@ -103,7 +105,12 @@ await view(1440, 900, false, false);
   }
   await park(0);
   await revNewt('Γ with a disc', [0.25, 0.5]);
-  // (zoomed in ten times about 0.5i: the disc reaches past the window's guard, and a table that holds it is built)
+  // (zoomed in ten times about 0.5i: the disc reaches past the window's guard, and a table that holds it is built. Its
+  // frames' preimages lie across the disc, past the window: their reference colours them from plane z parked at a view
+  // that holds the disc, P.v, from seeds over it, and by 1/H_u too, Γ's pole 0 being in the disc)
+  await ev(`__cmwSet('srcView', { cx: 0, cy: 0, s: 300 }), 1`);
+  await park(0);
+  await ev('window.__gi.pw = Object.assign(__giGrab(), { v: { cx: 0, cy: 0, s: 300 } }), 1');
   await ev(`__cmwSet('srcView', { cx: 0, cy: 0.5, s: 900 }), 1`);
   await park(0);
   const kz = (await ev('__cmwGlideRev()')).key;
@@ -112,7 +119,22 @@ await view(1440, 900, false, false);
   const zt = info.zoomInTable = await ev('__cmwGlideRev()');
   const S = zt.cur && zt.cur.S;
   ok('zoomed in about 0.5i: a table for the view is taken into use, its S holding the disc\'s box', zt.key > 0 && !zt.failed.length && !!S && S.x0 <= -0.9 && S.x1 >= 0.9 && S.y0 <= -0.9 && S.y1 >= 0.9, zt);
-  await revNewt('Γ with a disc, zoomed in about 0.5i', [0.9, 0.99]);
+  for (const u of [0.9, 0.99]) {
+    const g = await at(u);
+    const r = await ev(`window.__giSeeds = [16, 12], window.__giRecip = true, __giRef(window.__gi.pw, __giGrab(), 6, 6)`, 300000);
+    info[`zoomed in, u ${u}`] = { g, r };
+    ok(`Γ with a disc, zoomed in about 0.5i, at u = ${u}: drawn by the inverse pass with Γ's REV op between its affine maps`, !!g && g.path === 'inverse' && (g.ops || []).join(',') === REV_OPS, g);
+    ok(`Γ with a disc, zoomed in about 0.5i, at u = ${u}: the CPU reference's colours away from the lines (> 6 on <= 0.2 %)`, r.n > 400 && r.over <= 0.002, r);
+  }
+  // (Newton's method, REV off, as before: its frames there, graded by the same reference, for the record)
+  await ev('__cmwGlideRev({ off: true }), 1');
+  await park(0);
+  for (const u of [0.9, 0.99]) {
+    const g = await at(u);
+    info[`zoomed in, REV off, u ${u}`] = { g, r: await ev(`__giRef(window.__gi.pw, __giGrab(), 6, 6)`, 300000) };
+    ok(`Γ with a disc, zoomed in about 0.5i, REV off, at u = ${u}: drawn by Newton's method (a NEWT op), as before`, !!g && g.path === 'inverse' && (g.ops || []).includes('NEWT'), g);
+  }
+  await ev('window.__giSeeds = null, window.__giRecip = false, __cmwGlideRev({ off: false }), 1');
   await ev(`__cmwSet('srcView', { cx: -0.5, cy: 0, s: 90 }), 1`);
   await park(0);
   await settled({ max: 180000, until: '__cmwGlideRev().key > 0' });
