@@ -32,6 +32,12 @@
 //   Play gate never waits for it;
 // - the plane is drawn by its own inverse pass (control: not the glide's end standing in, svRestRec's end);
 // - the switch makes no inverse program, from Everywhere to Inside regions and back.
+// A switch of colour style at rest (z^2 on plane w1, Everywhere: its programs are compiled for the style shown, and the
+// all-style twins of the scope shown's are linked and drawn once at rest), from Tiles to Phase:
+// - every frame at rest from the switch on is plane w1's own inverse pass (the twin draws it), never the glide's end
+//   standing in;
+// - ready stays true (the Phase programs link as no pane's yet);
+// - the Phase programs link at rest (control).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -120,6 +126,8 @@ const NEWT_TASK_MS = 500;
   await ev('window.__svScrubUp(), 1');
 }
 
+// an all-style twin's program id: a carried variant's key without a style (carry…:, not carry…s<n>:)
+const TWIN = /\|carry(staged|whole)?(cz)?:/;
 // ---- a switch of scope at rest: the scope not shown linked while the view rests (its jobs last), on z^2's plane w1
 // (past the colour plane: drawn by the inverse pass, with programs of its own per scope; Everywhere's tests no shape)
 for (const [from, to] of [['all', 'in'], ['in', 'all']]) {
@@ -137,9 +145,31 @@ for (const [from, to] of [['all', 'in'], ['in', 'all']]) {
   await ev(`__cmwSteps({ scope: '${to}' }), 1`);
   const s = await settled({ max: 120000, until: `__cmwSteps().scope === '${to}' && !!__cmwSteps().rest && GLR.pendingLinks === 0` });
   const p1 = await invProgs(), rec = await ev('__cmwSteps().rest');
-  const k = info[`scope ${from} -> ${to}`] = { made: p1.filter((x) => !p0.includes(x)), rest: rec, settled: s.ok };
+  // (the scope now shown's all-style twins, linked at rest after the switch for a later switch of style, are no part of it)
+  const k = info[`scope ${from} -> ${to}`] = { made: p1.filter((x) => !p0.includes(x) && !TWIN.test(x)), rest: rec, settled: s.ok };
   ok(`scope ${from} -> ${to}: plane w1 is drawn by its own inverse pass (control)`, s.ok && !!rec && rec.path === 'inverse' && !rec.end, k);
   ok(`scope ${from} -> ${to}: the switch makes no inverse program`, k.made.length === 0, k);
+}
+
+// ---- a switch of colour style at rest: the carried programs are compiled for the style shown, and the all-style twins of
+// the scope shown's are linked and drawn once at rest; after a switch (Tiles to Phase) the frames draw with them while
+// the new style's own programs link at rest
+{
+  await open({ type: 'pown', params: { n: 2 } }, 'warmstyle');
+  await rest(1);
+  const r = await settled({ max: 120000, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0' });
+  const p0 = await invProgs();
+  ok('style: plane w1 rests with its jobs done, its programs of the style shown and their all-style twins linked', r.ok && p0.some((x) => /\|carrywholes0:/.test(x)) && p0.some((x) => /\|carrywhole:/.test(x)), { r, p0 });
+  // (every animation frame from the switch until the new style's jobs are done: ready, and the plane's record at rest)
+  await ev(`(() => { const w = window.__stWatch = { off: 0, frames: [], stop: false }; const tick = () => { const q = __cmwSteps(); if (!q.ready.ready) w.off++; const r = q.rest; w.frames.push(r ? r.path + (r.end ? '+end' : '') : 'none'); if (!w.stop) requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 1; })()`);
+  await ev("__cmwSet('dc', 'phase'), 1");
+  const s = await settled({ max: 120000, until: '__cmwSteps().invWarm && GLR.pendingLinks === 0 && !!__cmwSteps().rest' });
+  const w = await ev('(() => { const w = window.__stWatch; w.stop = true; return { off: w.off, frames: [...new Set(w.frames)] }; })()');
+  const p1 = await invProgs();
+  const k = info['style Tiles -> Phase'] = { settled: s.ok, off: w.off, frames: w.frames, made: p1.filter((x) => !p0.includes(x)) };
+  ok('style Tiles -> Phase: every frame at rest from the switch on is plane w1\'s own inverse pass (its twin standing in)', s.ok && w.frames.every((f) => f === 'inverse'), k);
+  ok('style Tiles -> Phase: ready stays true from the switch on (the new style\'s links are no pane\'s yet)', w.off === 0, k);
+  ok('style Tiles -> Phase: the Phase programs link at rest (control)', k.made.some((x) => /\|carrywholes2:/.test(x)), k);
 }
 
 return { pass: fails.length === 0, fails, info };
