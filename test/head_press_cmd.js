@@ -3,8 +3,7 @@
 // unpressed look by a mark that stands at least 3:1 against the head (WCAG 1.4.11: the fill alone, --well on the head, is about
 // 1.06:1). The mark is the strongest of the trigger's border colour, its inset ring and its fill, against the head's own background.
 // A laptop, light and dark. Each scene lists the triggers that must be there (a missing one fails, and every one of them is
-// checked, in every head that shows it): the steps view's Landscape has the ⋯, the key and the two menu buttons; the classic X → Y
-// view, which draws X alone, has the Regions button in X's head.
+// checked, in every head that shows it): the steps view's Landscape has the ⋯, the key and the two menu buttons.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -15,8 +14,7 @@ const ST = { shapes: [], steps: [{ type: 'sin', params: {}, on: true }], srcView
 // the triggers of the pane heads, each by the selector of the elements that show (a hidden one is not counted); the pressed state
 // is aria-expanded, and the key chip's is its class
 const TRIGGERS = [
-  { name: 'Display options ⋯', sel: '.pane-head .opts-btn:not(.pat-btn)' },
-  { name: 'Regions button', sel: '.pane-head .pat-btn' },
+  { name: 'Display options ⋯', sel: '.pane-head .opts-btn' },
   { name: 'colour key', sel: '.pane-head > .legend-chip' },
   { name: 'Where colour shows', sel: '.pane-head .sv-scope-menu' },
   { name: 'Surface', sel: '.pane-head .sv-surf1' },
@@ -39,7 +37,7 @@ const look = (sel, i) => ev(`(() => {
 })()`);
 // a scene: in light and dark, each trigger of `expect` ({ name: how many are shown }) is shown that many times, and each of them
 // shows its pressed look
-const scene = async (label, steps, expect) => {
+const scene = async (label, expect) => {
   for (const theme of ['light', 'dark']) {
     await ev(`document.documentElement.setAttribute('data-theme', '${theme}'), 1`);
     await settled({ until: `document.documentElement.getAttribute('data-theme') === '${theme}' && document.getAnimations().length === 0`, max: UI_WAIT, only: true });
@@ -59,7 +57,7 @@ const scene = async (label, steps, expect) => {
         info[tag] = { before, after };
         ok(`${tag}: its pressed look differs from the unpressed one`, !!before && !!after && JSON.stringify([before.fill, before.border, before.ring]) !== JSON.stringify([after.fill, after.border, after.ring]), { before, after });
         ok(`${tag}: its pressed mark stands at least ${MIN_CONTRAST}:1 against the head`, !!after && after.contrast >= MIN_CONTRAST, after);
-        if (steps) await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), 1`);
+        await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), 1`);
         if (await ev(`(${PRESSED})(${el})`)) await ev(`${el}.click(), 1`);
         await settled({ until: `!(${PRESSED})(${el})`, max: UI_WAIT, only: true });
       }
@@ -73,14 +71,7 @@ await settled({ max: 30000, until: 'window.__cmwSteps && __cmwSteps().on && !__c
 await ev(`(__cmwSteps({ scope: 'all', surf: 'land', go: 0, now: true }), 1)`);
 await settled({ max: 30000, until: 'window.__cmwSteps && !__cmwSteps().moving' });
 ok('the page shows the steps view', await isSteps(), null);
-await scene('steps view', true, { 'Display options ⋯': 1, 'colour key': 1, 'Where colour shows': 1, Surface: 1 });
-// the classic X → Y view: X's head, the one the view draws, with the Regions button
-// (standards-ok: Y's head and its ⋯, colour key and Regions button go with Y's pane, which the classic view does not draw, #994;
-// X's Regions button is read here, and the ⋯ and the key in the steps view's scene above)
-await load('headpressxy' + Date.now(), ST, '', 'classic');
-ok('the page shows the classic view', !(await isSteps()), null);
-await ev(`__cmwSetMain('xy'), 1`);
-await settled({ max: 15000, until: `!!document.querySelector('#paneL .pane-head .pat-btn')` });
-await scene('classic X → Y', false, { 'Regions button': 1 });
+await scene('steps view', { 'Display options ⋯': 1, 'colour key': 1, 'Where colour shows': 1, Surface: 1 });
+// (standards-ok: the classic X → Y view's scene, its Regions button, goes with that view and the button (#998))
 await ev(`document.documentElement.removeAttribute('data-theme'), 1`);
 return { pass: fails.length === 0, fails, info };

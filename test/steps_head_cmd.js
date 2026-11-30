@@ -1,4 +1,4 @@
-// The steps view's plane head (#441, behind ?view=steps), at 1024, 1280 and 1440 px in en, ru and it, on each plane
+// The steps view's plane head (#441), at 1024, 1280 and 1440 px in en, ru and it, on each plane
 // of Cayley, then cube with the colour plane last:
 // - the head is one row: every item it shows sits on the bar's row, none overlaps the next, none is cut;
 // - it keeps the style row (#247) and every control of the bar: the title, the colour plane, the scope, the surface;
@@ -8,8 +8,7 @@
 // - on a phone the head's controls are in the header and the surface button is the same one;
 // - (#1596) on a phone at 360 px, in en, ru and it, each segment of the scope switch keeps the segmented control's 10 px of padding
 //   each side of its label;
-// - (#364) switching through every Phase style leaves the style buttons where they are, classic and steps view, desk and
-//   phone, en/ru/it.
+// - (#364) switching through every Phase style leaves the style buttons where they are, desk and phone, en/ru/it.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
@@ -106,30 +105,27 @@ for (const [w, lang, go] of [[360, 'en', 0], [360, 'ru', 0], [390, 'ru', 0], [36
 }
 ok('the scope switch showed (not folded to its menu button) on a phone in at least one language and plane', scopePad.length >= 2, scopePad);
 // (#364) a style's extra options never shift the style row: switching through every style leaves the style buttons'
-// rects unchanged, in the classic Phase head and in the steps view's head (1024, 1440), and in a phone's Display sheet
-// (390), in en, ru and it
+// rects unchanged, in the head (1024, 1440) and in a phone's Display sheet (390), in en, ru and it. (standards-ok: the classic
+// Phase head's legs repeated the steps head's at the same sizes and go with that view, #998)
 const STYLE_RECTS = `(() => { const g = [...document.querySelectorAll('#dcSeg')].find((e) => e.getClientRects().length); if (!g) return null;
   return [...g.querySelectorAll('button, [role=radio]')].map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)].join(','); }).join(' '); })()`;
 for (const lang of ['en', 'ru', 'it']) {
   for (const [w, h, mobile] of [[1024, 768, false], [1440, 900, false], [390, 844, true]]) {
-    for (const steps of [false, true]) {
-      await view(w, h, false, mobile);
-      await up(`style row ${w}x${h} ${lang} ${steps ? 'steps' : 'classic'}`, steps ? 'steps' : 'classic', `${ns}s${lang}${w}${steps ? 1 : 0}`, Object.assign({}, st, { view: { main: 'phase' } }), lang, "typeof window.__cmwPaneStatus === 'function' && typeof __cmwSteps === 'function'");
-      await settle(500);
-      if (!steps) { await ev(`__cmwSetMain('phase'), 1`); await settle(800); }
-      if (mobile) { await ev(`Phone.open('display'), 1`); await settle(1000); }
-      // (the style row is built after the page's first layout, later on a loaded runner than the fixed wait above: wait for it, at most 15 s)
-      await settled({ only: true, max: 15000, until: `(() => { const g = [...document.querySelectorAll('#dcSeg')].find((e) => e.getClientRects().length); return !!g && g.querySelectorAll('button, [role=radio]').length >= 3; })()` });
-      const n = await ev(`(() => { const g = [...document.querySelectorAll('#dcSeg')].find((e) => e.getClientRects().length); return g ? g.querySelectorAll('button, [role=radio]').length : 0; })()`);
-      const seen = [];
-      for (let i = 0; i < n; i++) {
-        await ev(`(() => { const g = [...document.querySelectorAll('#dcSeg')].find((e) => e.getClientRects().length); g.querySelectorAll('button, [role=radio]')[${i}].click(); return 1; })()`); await settle(500);
-        seen.push(await ev(STYLE_RECTS));
-      }
-      const tag = `${steps ? 'steps' : 'classic'} ${w} ${lang}`;
-      ok(`#364 ${tag}: the style row shows (${n} styles)`, n >= 3, n);
-      ok(`#364 ${tag}: switching through every style leaves the style buttons where they were`, seen.length > 0 && seen.every((r) => r === seen[0]), seen);
+    await view(w, h, false, mobile);
+    await up(`style row ${w}x${h} ${lang}`, 'steps', `${ns}s${lang}${w}1`, Object.assign({}, st, { view: { main: 'phase' } }), lang, "typeof window.__cmwPaneStatus === 'function' && typeof __cmwSteps === 'function'");
+    await settle(500);
+    if (mobile) { await ev(`Phone.open('display'), 1`); await settle(1000); }
+    // (the style row is built after the page's first layout, later on a loaded runner than the fixed wait above: wait for it, at most 15 s)
+    await settled({ only: true, max: 15000, until: `(() => { const g = [...document.querySelectorAll('#dcSeg')].find((e) => e.getClientRects().length); return !!g && g.querySelectorAll('button, [role=radio]').length >= 3; })()` });
+    const n = await ev(`(() => { const g = [...document.querySelectorAll('#dcSeg')].find((e) => e.getClientRects().length); return g ? g.querySelectorAll('button, [role=radio]').length : 0; })()`);
+    const seen = [];
+    for (let i = 0; i < n; i++) {
+      await ev(`(() => { const g = [...document.querySelectorAll('#dcSeg')].find((e) => e.getClientRects().length); g.querySelectorAll('button, [role=radio]')[${i}].click(); return 1; })()`); await settle(500);
+      seen.push(await ev(STYLE_RECTS));
     }
+    const tag = `${w} ${lang}`;
+    ok(`#364 ${tag}: the style row shows (${n} styles)`, n >= 3, n);
+    ok(`#364 ${tag}: switching through every style leaves the style buttons where they were`, seen.length > 0 && seen.every((r) => r === seen[0]), seen);
   }
 }
 // (#1047) the Landscape with All sheets, the chain √, cos, log and Height = Im F, at 1024 × 768: the title keeps its
