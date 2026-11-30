@@ -169,8 +169,8 @@
   // context loss clears them) with their own LRU of INV_KEEP that never evicts a program drawn in this or the last frame.
   // Never a history stand-in. A failed compile is silent (one console line, no frameErr / lastError) and marks the
   // chain structure ineligible for the session. INV_KEEP holds what the steps view links at rest (its svPrestartInv): its
-  // glides' programs (4), the planes either side (2) and the plane shown, and the scope not shown's plane shown and first
-  // glide (up to 5)
+  // glides' programs (4), the planes either side (2) and the plane shown, and the scope not shown's mask, plane shown and
+  // first glide (up to 6)
   const INV_KEEP = 13;
   let invFrame = 0;                     // begin() / viewport() count: "this or the previous frame" = the last 4
   const invFailed = new Set();          // inverse keys whose program failed (session)
