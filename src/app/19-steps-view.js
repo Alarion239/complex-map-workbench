@@ -2096,8 +2096,9 @@
     return false;
   }
   // The plots under a glide's carried colour (plane b's picture at rest, plane a's no-value colour over it) read nothing
-  // of u: every frame of a glide draws the same picture there. Drawn into a fresh frame once, it is kept (GLR.layerKeep)
-  // under the key of what the plots read, and drawn back from there while the key holds; at rest it is dropped. A frame
+  // of u but the no-value colour's opacity, which is 1 until the glide's last stretch (svNoValueA): every frame of a glide
+  // before it draws the same picture there. Drawn into a fresh frame once, it is kept (GLR.layerKeep) under the key of what
+  // the plots read, and drawn back from there while the key holds; at rest it is dropped. A frame
   // already open (the regions' mask under the colour) draws the plots itself, and so does a frame of another device
   // size than the left pane's (an export's: the layer serves the screen and the frames drawn ahead for it, through a
   // proxy of the pane). svPlotsUse: the frames that drew them and
@@ -2107,13 +2108,13 @@
   const svPlotsUse = { drawn: 0, kept: 0 };
   // (the key of what the plots read, or null when this frame draws them itself: a frame of another size than the left
   // pane's, or SV.plotsKeep 0)
-  function svPlotsKeyOf(pane, a, b) {
+  function svPlotsKeyOf(pane, a, b, u) {
     if (SV.plotsKeep === 0 || pane.pw !== paneL.pw || pane.ph !== paneL.ph) return null;
     return [a, b, pane.pw, pane.ph, pane.dpr, JSON.stringify(pane.view), chainSig[nSteps()], svT(), S.dc, S.sectors || 12, dcGridStep(),
-      GLR.palette(), TH.planeRGB, TH.inkRGB, TH.dark, SV.restPaint, svColoured(a), svColoured(b)].join('|');
+      GLR.palette(), TH.planeRGB, TH.inkRGB, TH.dark, SV.restPaint, svColoured(a), svColoured(b), svNoValueA(u)].join('|');
   }
-  function svPlotsUnder(pane, frame, a, b, draw) {
-    const key = frame.open ? null : svPlotsKeyOf(pane, a, b);
+  function svPlotsUnder(pane, frame, a, b, draw, u) {
+    const key = frame.open ? null : svPlotsKeyOf(pane, a, b, u);
     if (key === null) { draw(); return; }
     GLR.begin(pane.pw, pane.ph);
     frame.open = true;
@@ -2208,11 +2209,11 @@
       // (the plots under them as svPlotsUnder keeps them: drawn back from the kept layer under the copies (layerDraw's
       // under); with no layer of their key, drawn into the layer first (GLR.layerInto), not into the frame)
       if (sheets.length && !frame.open && SV.glideSat !== 0 && svExactGlide(b, u, null) && !svHomPaths(b, u, null).h.paths.some((p) => p.plan.ops.some((o) => o.kind === 'REPT'))) {
-        const key = svPlotsKeyOf(pane, a, b);
+        const key = svPlotsKeyOf(pane, a, b, u);
         GLR.begin(pane.pw, pane.ph); frame.open = true;
         let kept = key !== null && key === svPlotsKey, fresh = false;
         if (key !== null && !kept && GLR.layerInto(SV_PLOTS)) {
-          try { if (SV.restPaint !== 0) plot(b, 1); plot(a, 1, true); } finally { GLR.layerInto(null); }
+          try { if (SV.restPaint !== 0) plot(b, 1); plot(a, svNoValueA(u), true); } finally { GLR.layerInto(null); }
           svPlotsUse.drawn++;
           // (a plot whose program still links drew a stand-in or nothing: not a picture to keep)
           svPlotsKey = !GLR.frameStatus().pending ? key : null;
@@ -2223,10 +2224,7 @@
         try { drew = svCarryExactHom(pane, b, u, T, frame, { r: null }, null) && sheets.every((v) => svOnSheets(v, () => svCarryExactHom(pane, b, u, T, frame, { r: null }))); } finally { frame.sat = false; }
         if (drew) {
           if (kept && GLR.layerDraw(SV_PLOTS, true)) { if (!fresh) svPlotsUse.kept++; }
-          else {
-            plot(a, 1, true, true);
-            if (SV.restPaint !== 0) plot(b, 1, false, true);
-          }
+          else svPlotsUnderNow(plot, a, b, u);
           record(true, { r: null }, null, sheets, true);
           return;
         }
@@ -2236,9 +2234,10 @@
       // pixel no point reaches shows them: what plane b draws there at rest, its own colour when it is a coloured plane
       // (no blank, and at the arrival plane b's parked picture), and over it the departure plane's
       // no-value colour, its NaN hatch where its map has no value at the pixel's point, which shrinks as the points
-      // arrive. Inside regions only under the regions' mask, which keeps them inside the regions. SV.restPaint
+      // arrive and fades out over the glide's last stretch, so that where none arrives it is gone by the frame at rest
+      // (svNoValueA; svPlotsUnderNow when the plots are drawn under the colour with no kept layer). Inside regions only under the regions' mask, which keeps them inside the regions. SV.restPaint
       // 0 (a test hook's) leaves plane b's picture out, so that a pixel no point reaches shows the paper)
-      if (!still && map.mode === 1 && !isDeriv(b) && (mask || !svMaskOn())) svPlotsUnder(pane, frame, a, b, () => { if (SV.restPaint !== 0) plot(b, 1); plot(a, 1, true); });
+      if (!still && map.mode === 1 && !isDeriv(b) && (mask || !svMaskOn())) svPlotsUnder(pane, frame, a, b, () => { if (SV.restPaint !== 0) plot(b, 1); plot(a, svNoValueA(u), true); }, u);
       // (between two planes, per pixel through the inverse pass when step b's homotopy has an inverse plan, or, all at
       // once, each step of the span at its own time (svSpanPaths): the exact picture of the map at u, with nothing
       // blended in; else the carried meshes below, with the planes' plots)
