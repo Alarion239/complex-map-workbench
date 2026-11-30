@@ -65,8 +65,7 @@
     // (the preview and the LaTeX are typeset after the dialog opens, and the dialog's layout changes then)
     { name: 'export dialog', key: ['e', 4], wait: 1500, dev: 'desktop', ready: `!!document.querySelector('.modal-bg') && !document.querySelector('.modal-bg .xf-wait')?.checkVisibility() && !!document.getElementById('xfTex')?.textContent.trim()` },
     { name: 'menu more', click: 'hdrMoreBtn', dev: 'phone' },
-    ...['edit', 'tools', 'display', 'more', 'chain'].map((k) => ({ name: 'sheet ' + k, go: `(Phone.open(${JSON.stringify(k)}), 1)`, wait: 900, dev: 'phone', ready: `Phone.sheet() === ${JSON.stringify(k)}` })),
-    { name: 'sheet numbers', go: `(Phone.open('edit', { params: true }), 1)`, wait: 900, dev: 'phone', ready: `Phone.sheet() === 'edit'` },
+    ...['edit', 'tools', 'display', 'more'].map((k) => ({ name: 'sheet ' + k, go: `(Phone.open(${JSON.stringify(k)}), 1)`, wait: 900, dev: 'phone', ready: `Phone.sheet() === ${JSON.stringify(k)}` })),
     // (#2191: the Line integral popover on an open curve (the scene's line) and on a closed one (a disc added to the scene, taken out after), its two
     // row counts; on a phone, where its Copy and Close are touch targets)
     { name: 'line integral open curve', dev: 'phone', wait: 900, ready: LAYER,
@@ -79,18 +78,6 @@
       },
       after: `__cmwSet('shapes', __cmwShapes().shapes.filter((x) => x.id !== 'lay-disc'))` },
     { name: 'sphere', go: `__cmwSetView('R', 'sphere'), 1`, wait: 1500, views: ['classic'], after: `__cmwSetView('R', 'plane')` },
-    // (#2222: a construction tool picked on a short landscape phone: the chip folds to its × and ?, the words in the context bar)
-    { name: 'folded construction chip', dev: 'phone', views: ['classic'], page: '&view=classic', checks: ['target-size'], sizes: ['568x320', '640x360', '667x375', '740x360'], wait: 900,
-      // (the classic page is slow to start where its typesetting loads: the tool's button answers a click only once the app has started, and a second click would put the tool back)
-      run: async () => {
-        await settled({ only: true, max: 40000, until: `typeof __cmwSteps === 'function' && document.documentElement.classList.contains('ph-land') && !!document.querySelector('#constructTools .tool[data-tool="hyper"]')` });
-        // (a finger chooses the tool: the page takes the chip's touch form, the ×, from the last pointer press, which a machine with a mouse attached would otherwise not have)
-        await ev(`(() => { const t = document.querySelector('#constructTools .tool[data-tool="hyper"]'); if (!t) return 0; window.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true })); if (!t.classList.contains('on')) t.click(); return 1; })()`);
-      },
-      ready: `(() => { const c = document.getElementById('draftChipL'); return !!c && !c.hidden && !!c.querySelector('.cm-x') && !c.querySelector('.cm-t')?.getClientRects().length && !!document.querySelector('.ph-ctx.in'); })()`,
-      // (what the page is at when it does not open: told in the report's skipped list)
-      why: `(() => { const c = document.getElementById('draftChipL'), t = document.querySelector('#constructTools .tool[data-tool="hyper"]'); return { cls: document.documentElement.className.slice(0, 60), wh: innerWidth + 'x' + innerHeight, tool: !!t, on: !!t && t.classList.contains('on'), chip: !!c, hidden: !!c && c.hidden, x: !!(c && c.querySelector('.cm-x')), words: c && c.querySelector('.cm-t') ? c.querySelector('.cm-t').getClientRects().length : -1, ctx: !!document.querySelector('.ph-ctx.in') }; })()`,
-      after: `document.querySelector('#draftChipL .cm-x')?.click()` },
     // (#2418: the open key of Look down and the Stack on a short landscape phone: M3 z³ − 1.2z + 0.3 with a disc on w₁ (the scene's own page load, `seed`), the disc selected, the
     // Stack, the key unfolded. The one check that counts is that the key shows all it holds, its marks and the connector switch, where its room is 130 px at 320 tall)
     { name: 'stack key open', dev: 'phone', views: ['steps'], page: '&seed=stack-key', sizes: ['360', '568x320', '600x320', '740x360'], checks: ['scroll-cut'], wait: 900,
@@ -129,7 +116,7 @@
     { name: 'chain of 4', run: grow, wait: 1500, ready: GROWN, after: SHRINK },
     // (the palette and the phone's sheets are also checked over a four-step chain, the longer chain they must fit)
     { name: 'palette on chain of 4', dev: 'desktop', run: async () => { await grow(); await key('k', 4); }, ready: `${GROWN} && ${LAYER}`, after: SHRINK },
-    ...['edit', 'chain'].map((k) => ({ name: 'sheet ' + k + ' on chain of 4', dev: 'phone', run: async () => { await grow(); await ev(`(Phone.open(${JSON.stringify(k)}), 1)`); },
+    ...['edit'].map((k) => ({ name: 'sheet ' + k + ' on chain of 4', dev: 'phone', run: async () => { await grow(); await ev(`(Phone.open(${JSON.stringify(k)}), 1)`); },
       ready: `${GROWN} && Phone.sheet() === ${JSON.stringify(k)}`, after: SHRINK })),
   ].map((s) => (s.click && !s.ready ? Object.assign({ ready: LAYER }, s) : s));
 

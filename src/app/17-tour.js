@@ -98,7 +98,6 @@
   // the persisted state, as writeState saves it
   const tourState = () => JSON.parse(JSON.stringify(Object.assign({}, S, { hideLeft: dockPref.L, hideRight: dockPref.R }), noRuntime));
   function tourSnapshot() {
-    phHold();
     if (typeof svStore === 'function') svStore();   // (S.sv holds the steps view's place: the tour moves it, and the restore puts it back)
     const xl = document.querySelector('#examplesBtn .exlabel');
     return {
@@ -110,17 +109,15 @@
         tool, selected, currentExample, exLabel: xl ? xl.textContent : null,
         V: JSON.parse(JSON.stringify(V)), leftAuto, clipWin: Object.assign({}, clipWin),
         viewMem: JSON.parse(JSON.stringify(viewMem)), cams: [cam, camL].map(camKeys), cell: [cellBase, cellKey],
-        phBig: tourPhone() ? Phone.big() : null,
       },
     };
   }
-  // the phone layout (src/phone.js) is on: its sheets and its large plane
+  // the phone layout (src/phone.js) is on: its sheets
   const tourPhone = () => Phone.isOn && Phone.isOn();
   // put the user's work back in place (opt.fromStash: after a reload or a crash, from the persisted state only)
   function tourRestore(sn, opt) {
     if (!sn || !sn.state || typeof sn.state !== 'object') return false;
     if (tourPhone()) Phone.close(true);
-    phHold();
     const m = opt && opt.fromStash ? null : sn.mem;
     // this session's own state needs no migration; a stash is read as a reload reads the saved state
     const st = m ? Object.assign(blankState(), JSON.parse(JSON.stringify(sn.state))) : sanitizeState(JSON.parse(JSON.stringify(sn.state)));
@@ -154,7 +151,6 @@
       if (xl && m.exLabel != null) { xl.textContent = m.exLabel; xl.title = m.exLabel; }
       if (m.selected && (S.shapes.some((s) => s.id === m.selected) || S.targets.some((s) => s.id === m.selected))) selected = m.selected;
       if (m.cell) [cellBase, cellKey] = m.cell;
-      if (m.phBig && tourPhone() && Phone.big() !== m.phBig) Phone.setBig(m.phBig);
     } else {
       setTool('select');
       hist = [snap()]; hi = 0;
@@ -272,9 +268,9 @@
         setPanels(side === 'right' ? S.hideLeft : false, side === 'right' ? false : S.hideRight);
       }
     },
-    // select a step (or 'F') for the Inspector; on a phone, which plane is the large one; close a phone's sheet
+    // select a step (or 'F') for the Inspector; the large plane on a phone (it has one plane: nothing to do); close a phone's sheet
     selectStep: (k) => { if (!S.steps.length) return false; k = k === 'F' ? 'F' : Math.max(1, Math.min(S.steps.length, k | 0)); selectStep(k); renderProps(); return true; },
-    showPlane: (pane) => { if (tourPhone() && (pane === 'L' || pane === 'R') && Phone.big() !== pane) Phone.swap(); },
+    showPlane: () => {},
     closeSheet: () => {
       if (tourPhone()) { const p = $('stepsPick'), b = $('stepsBtn'); if (p && b && !p.hidden) b.click(); if (Phone.sheet()) Phone.close(true); return; }
       if (document.querySelector('.disp-pop')) closePalette();

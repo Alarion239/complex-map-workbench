@@ -9,9 +9,8 @@
 //   message kept out of sight stays so), and no keys of the header overlap.
 // The round trip is made twice: the desktop without touch, so the phone's layout comes back through portrait, then with touch, so it
 // comes back in landscape at once.
-// Then, in the classic view (whose landscape header has room for the lane), a phone turned from portrait to landscape and back with a
-// key of the tour's lane focused (Show me, then ×): the lane moves to the header and back (control), and the key keeps the focus.
-// In the steps view, the turns by ?view=classic (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints
+// Then a phone turned from portrait to landscape and back with a key of the tour's lane focused (Show me, then ×): the lane stays in
+// its row under the header, in its portrait and then its row mode (control), and the key keeps the focus. In the steps view. A command file for a CDP daemon (test/cdp_kit README); prints
 // { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
@@ -81,14 +80,14 @@ for (const [w, h, lang, dark] of SIZES) {
   }
 }
 // (a phone turned with a key of the tour's lane focused: the lane moves between the row under the header and a landscape phone's
-// header, and the key keeps the focus. The classic view, whose landscape header has room for the lane)
+// header, and the key keeps the focus; the steps view's landscape header has no room for it, so it keeps its row there)
 const laneFocus = () => ev(`(() => { const l = document.querySelector('.tour-lane'), a = document.activeElement;
   return { slot: l && l.parentNode.id, mode: l && l.dataset.mode, key: !!l && l.contains(a) && a.tagName === 'BUTTON' ? a.className : null }; })()`);
 // [portrait w, h, the key focused]
 for (const [pw, ph, key] of [[390, 844, '.tl-act'], [480, 1000, '.tl-x']]) {
-  const tag = `classic ${pw}×${ph} ⇄ ${ph}×${pw}, ${key}`;
+  const tag = `${pw}×${ph} ⇄ ${ph}×${pw}, ${key}`;
   await view(pw, ph, false, true);
-  await go(`http://localhost:${PORT}/test.html?view=classic&lang=en&ns=pcrf${pw}${Date.now() % 100000}`);
+  await go(`http://localhost:${PORT}/test.html?lang=en&ns=pcrf${pw}${Date.now() % 100000}`);
   await settled({ max: 30000, until: 'typeof Tour !== "undefined" && typeof __cmwExample === "function"' });
   for (let k = 0; k < 40 && !(await ev(`(() => { try { return __cmwExample(1); } catch (e) { return false; } })()`)); k++) await settled({ floor: 100 });
   await settled({ only: true, max: 20000, until: `!!document.querySelector('.tour-lane ${key}')` });
@@ -100,7 +99,7 @@ for (const [pw, ph, key] of [[390, 844, '.tl-act'], [480, 1000, '.tl-x']]) {
   await view(pw, ph, false, true);
   await settled({ only: true, max: 20000, until: `!document.documentElement.classList.contains('ph-land')` });
   const f2 = info[tag + ' portrait again'] = await still(laneFocus, STEP);
-  ok(`${tag}: control: in portrait the lane is in the row under the header and its key holds the focus; in landscape it is in the header`, f0.slot === 'tourSlot' && !!f0.key && f1.slot === 'tourHeadSlot', { f0, f1 });
+  ok(`${tag}: control: the lane is in the row under the header and its key holds the focus; turned to landscape it keeps that row, in its row mode`, f0.slot === 'tourSlot' && !!f0.key && f1.slot === 'tourSlot' && f1.mode === 'row', { f0, f1 });
   ok(`${tag}: turned to landscape, the lane's key keeps the focus`, !!f0.key && f1.key === f0.key, { f0, f1 });
   ok(`${tag}: turned back to portrait, the lane's key keeps the focus`, !!f0.key && f2.key === f0.key && f2.slot === 'tourSlot', { f0, f2 });
 }

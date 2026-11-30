@@ -38,6 +38,13 @@ const ready = async (ex, lang) => {
   await settled({ until: '__cmwSteps().planes.length > 1', max: 15000 });
 };
 
+// a chain with one plane (no steps): Two planes has no second plane to set beside it, so the figure is the shown plane, built
+// without an error
+await load('xtp1p' + Date.now(), { v3: true, v4: true, shapes: [], steps: [], nextId: 50 });
+await settled({ until: '!!window.__cmwSteps && !!window.Figure', max: 30000 });
+{ const n1 = await ev('__cmwSteps().planes.length'), r1 = await build({ svPic: 'two', crop: 'screen' });
+  ok('a chain with one plane: Two planes builds the shown plane, with no error', n1 === 1 && !!r1 && !r1.err && !!r1.svg && !(r1.info && r1.info.svTwo), { planes: n1, err: r1 && r1.err, view: r1 && r1.view }); }
+
 // example 1: z, w₁, w₂
 await ready(1);
 const planes = await ev('__cmwSteps().planes.length');

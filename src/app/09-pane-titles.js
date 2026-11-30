@@ -120,7 +120,6 @@
     syncAloneChip();
     syncModeChips();
     $('paneL').classList.toggle('no-rulers', !lFlat());
-    phoneChain();
     if (Views.merged(S.view) !== layoutMg) applyLayout();
     syncViewControls();
     fitHead();
@@ -1296,7 +1295,7 @@
     if (SV.on && kind === 'color' && keyDc() === 'cauchy') { caption($t('Cauchy integral')); return; }
     caption(kind === '3d' ? ({ abs: $t('height |{Fn}|', { Fn }), re: $t('height Re {Fn}', { Fn }), im: $t('height Im {Fn}', { Fn }) }[S.height] || $t('height log |{Fn}|', { Fn })) : keyCaption(false, Fn));
   }
-  // ‹ › on a phone's chain row: the stage that rightStage() names glides from the plane after one step to the next or
+  // a step of the glide (the test hook __cmwGlide): the stage that rightStage() names glides from the plane after one step to the next or
   // the one before (HomRange.glider: a press never waits for the last one, quick presses go faster, a press the other way
   // turns round with no jump); the frame loop moves it (frame(), 08), and nothing is drawn for it. In Phase or Landscape
   // ‹ › do nothing.
@@ -1310,34 +1309,8 @@
       // (reduced motion: the plane at once)
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) glide.set(glide.target);
       requestRender('R');
-      phoneChain();
     }
   }
-  // what the phone's chain row shows: the plane Y's glide is at (its target while it moves), as the step whose plane
-  // it is: T = j is the plane after the range's j-th step, T = 0 its start (z, or a bracket's start), all at once's end
-  // F. With no glide, Y is at the end: F, the plane after the last step.
-  function chainState() {
-    const n = nSteps(), open = trans.glide, m = open ? morphLen() : 0;
-    const T = !open ? m : glide.moving() ? glide.target : glide.x, j = Math.round(T);
-    let k = n, html = '', name = '';
-    // (a step shown alone, X and Y its input and output: the chip names it, marked alone; ‹ › go back to the whole chain)
-    const alone = !open && S.focus > 0;
-    if (alone) k = S.focus;
-    else if (open && allAtOnce()) k = j ? -1 : 0;
-    else if (open) k = j ? morphRange().steps[j - 1] : 0;
-    if (k === -1 || (k === n && !n)) { html = '<i>F</i>'; name = $t('The whole map'); }
-    else if (k === 0) {
-      const rp = open ? rangeParts() : null;
-      html = rp ? rangeStart('html') : '<i>z</i>'; name = rp ? '' : $t('Shapes');
-    } else {
-      const st = S.steps[k - 1];
-      html = isDeriv(k) ? 'd/dz' : fsub(k); name = st ? cardName(st, defOf(st)) : '';
-    }
-    return { n, open, k, html, name, alone, prev: n > 0 && (!open || T > 1e-6), next: open && T < m - 1e-6, key: [n, open, k, j, alone, chainSig[n]].join('|') };
-  }
-  // (the phone's chain row follows T, the chain and the deformation; Phone.chain redraws only what changed)
-  const phoneChain = () => { if (Phone.isOn() && Phone.chain) Phone.chain(); };
-
   // the faces arriving late: the right title and the labels again
   function setupLateFonts() {
     // fonts may arrive late; redraw labels

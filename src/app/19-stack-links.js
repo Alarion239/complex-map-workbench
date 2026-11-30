@@ -20,7 +20,7 @@
   // Two pieces' tubes may meet on the way up, across and apart again, or, curved, together from a height to the glass well
   // below where the straight strands bring them together (M3's: the zoom's path makes the three tubes one from half
   // way up), which is no join: the place is labelled so (linkCrosses).
-  const STACK_LINKS = ['straight', 'curved'];
+  const STACK_LINKS = ['straight', 'curved'], STACK_LINK_DEFAULT = 'curved';   // (the kind a state without one opens on)
   const LINK_N = 40;                // the heights a connector is sampled at, LINK_N + 1 with both ends (a multiple of TUBE_LEVELS)
   const LINK_TEAR_K = 10;           // a slice's step between two of its points that is LINK_TEAR_K times its median step
   const LINK_TEAR_SIZE = 0.15;      // and LINK_TEAR_SIZE of the slice's size, may be a tear: it is one where its jump keeps
@@ -28,7 +28,7 @@
   const linkCache = new Map();
   let linkBranch = true;            // (a test hook's) false: every piece rises on the steps' own cuts
   let linkShown = null;             // the connectors the Stack's last frame drew (stackMarks'), for the picks' strands drawn after its tubes
-  const linkMode = () => (STACK_LINKS.includes(SV.links) ? SV.links : 'straight');
+  const linkMode = () => (STACK_LINKS.includes(SV.links) ? SV.links : STACK_LINK_DEFAULT);
   // the middle of the turn about 0 that the closed loop q covers, as a lifted angle: the one nearest prev, or without one
   // the one whose branch gives the most of q's points their principal angle (the higher where two do, as the principal
   // angle takes π on the cut); null where the loop winds round 0, passes through it or covers a whole turn
