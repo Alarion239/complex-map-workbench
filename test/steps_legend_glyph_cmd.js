@@ -8,7 +8,7 @@ for (const lang of ['en', 'ru', 'it']) {
   await view(915, 412, false, true);
   await loadView('steps', 'slg' + lang + Date.now(), ST, { lang });
   await settled({ max: 60000, until: "typeof __cmwSteps === 'function' && __cmwSteps().on && __cmwSteps().ready.ready" });
-  await settled({ max: 10000, floor: 600, until: "!!document.getElementById('leftLegend')" });
+  await settled({ max: 10000, until: "!!document.getElementById('leftLegend')" });
   const g = info[lang] = await ev(`(() => { const lg = document.getElementById('leftLegend'); const r = lg && lg.getBoundingClientRect(); return { here: !!lg, shown: !!lg && lg.getClientRects().length > 0 && r.width > 0, folded: !!lg && lg.classList.contains('collapsed'), sum: !!(lg && lg.querySelector('.lg-sum')), phone: document.documentElement.classList.contains('ph') && document.documentElement.classList.contains('ph-land'), w: r && Math.round(r.width) }; })()`);
   ok(`${lang} 915 × 412: the page is a landscape phone and the colour key is shown (control)`, g.phone && g.here && g.shown, g);
   ok(`${lang} 915 × 412: the colour key is the folded glyph`, g.folded, g);
