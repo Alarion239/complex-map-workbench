@@ -112,8 +112,8 @@ const NatPaths = (() => {
   // a root's, power's or log's path while the Landscape draws it on every sheet (homTex's
   // o.sheets): no branch is named, since each surface takes its own
   const branchOr = (o, cut, k) => (o && o.sheets ? $t('on every sheet') : branchWords(cut, k));
-  // z^{1 + (alpha - 1) t} with a real exponent: 1 + (n - 1) t written out
-  // the exponent 1 + (al - 1) t as TeX; al a number or, with an imaginary part, a complex value: 1+(c)t, c = al - 1
+  // the exponent of z^{1 + (al - 1) t} as TeX, 1 + (n - 1) t written out: al a number, or with an imaginary part a complex
+  // value, written 1+(c)t with c = al - 1
   function expoTex(al) {
     if (typeof al === 'object') {
       if (al.im !== 0) return `1+(${CX.tex(CX.sub(al, C(1, 0)), 3)})t`;
