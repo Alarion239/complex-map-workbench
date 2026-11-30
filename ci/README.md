@@ -148,9 +148,8 @@ The Gate (`gate.yml`, GitHub's machines):
 
 | run | Windows | macOS | Linux (SwiftShader) |
 |---|---|---|---|
-| a pull request (also a wave PR into `main`, and the whole gate) | core | all | core |
-| a push to `main`, the nightly run, a run by hand | all (by hand: the *glsl* input, `all` or `core`) | all | core |
-| a pull request with the label `glsl-deep` | all | all | core |
+| a run by hand (the only one: #2379), *glsl* input `all` (the default) | all | all | core |
+| a run by hand, *glsl* input `core` | core | all | core |
 
 On Linux the `glsl` page runs in halves (`--part 1/2`, `2/2`), `adv`, `inverse` and `dh` whole: five jobs, about 20 minutes
 of machine time together. `GLSLTiers.SWIFTSHADER_HANG` (`test/glsl_tiers.js`) names chains whose program SwiftShader does not
@@ -238,7 +237,7 @@ phone, not a phone.
 ## Browser suites
 
 The functional suites in `test/*_cmd.js` (command files for the headless-Chrome daemon of `test/cdp_kit`) run in the
-**Browser** jobs on GitHub's Linux machines: the shards a pull request can affect ([CI tiers](#ci-tiers)), and all of them on every push to `main`. `ci/browser.js` builds
+**Browser** jobs on GitHub's Linux machines (every shard, in a run by hand) and in `ci/gate.js` here (the shards a change can affect with `--tier`: [CI tiers](#ci-tiers)). `ci/browser.js` builds
 the app, serves `dist/` on a free port, and runs each suite in a fresh copy of the daemon (its own Chrome and profile)
 pointed at that server (the kit's port in the copy's `cdpd.js`, and `CMW_PORT` / `CMW_BASE` for the suites that read
 them). It reads each suite's verdict from its result (`{ pass, fails }`, `{ pass, of }`), writes one summary row per
