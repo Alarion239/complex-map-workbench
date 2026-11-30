@@ -37,7 +37,7 @@ const VIEW_W = 1200, VIEW_H = 800, WAIT_MS = 120000, PROBE_WAIT_MS = 30000, NEAR
 const WAIT_SLACK_MS = 250;
 // the gallery maps the gated rows read (by name): one of the dearest frames and two of the cheapest, which a machine
 // with another speed puts at the other side of the draw wait's limit
-const GATED = ['Strip to disk', 'Cauchy: three singularities', 'Disk automorphism'];
+const GATED = ['Strip to disk', 'Cauchy: one circle, three functions', 'Disk automorphism'];
 const SCENE = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 90 },
   shapes: [{ id: 'd1', kind: 'disc', c: [0, 0], r: 0.5, ci: 0, visible: true }], steps: [{ type: 'pown', params: { n: -2 }, on: true }] };
 const MEMORY = 'The glide draws as it goes: its frames would not fit in memory.', TIME = 'The glide draws as it goes: its frames would take too long to prepare.';

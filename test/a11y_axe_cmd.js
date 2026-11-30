@@ -27,7 +27,7 @@ const fresh = async () => {
 await fresh();
 const names = await ev(`(() => { const out = []; for (let i = 0; i < 80; i++) { try { __cmwExample(i); } catch (e) { break; } const l = document.querySelector('#examplesBtn .exlabel'); out.push(l ? l.textContent : ''); } return out; })()`);
 const idx = (re) => names.findIndex((n) => re.test(n));
-const SCENES = [['the empty canvas', idx(/^Empty canvas/)], ['Strip to disk (a chain with a formula box)', idx(/^Strip to disk/)], ['Cauchy: three singularities (a selected circle)', idx(/^Cauchy: three singularities/)], ['Disk automorphism (the split offer)', idx(/^Disk automorphism/)]];
+const SCENES = [['the empty canvas', idx(/^Empty canvas/)], ['Strip to disk (a chain with a formula box)', idx(/^Strip to disk/)], ['Cauchy: one circle, three functions (a selected circle)', idx(/^Cauchy: one circle, three functions/)], ['Disk automorphism (the split offer)', idx(/^Disk automorphism/)]];
 ok('the scenes exist', SCENES.every(([, i]) => i >= 0), SCENES);
 for (const lang of ['en', 'ru']) {
   await ev(`I18N.setPref('${lang}'), 1`); await settle(1500);

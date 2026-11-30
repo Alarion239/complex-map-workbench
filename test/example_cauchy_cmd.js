@@ -20,7 +20,7 @@ await open('en');
 if (!(await isSteps())) return { pass: false, fails: ['the page is not in the steps view (this suite is tagged steps({ pin: true }) in ci/suite_views.js)'] };
 // the Cauchy examples by their order: the first whose name starts with the Cauchy word is the first of three
 const names = await ev(`(() => { const out = []; for (let i = 0; i < 80; i++) { try { __cmwExample(i); } catch (e) { break; } const l = document.querySelector('#examplesBtn .exlabel'); out.push(l ? l.textContent : ''); } return out; })()`);
-const i0 = names.findIndex((n) => /^Cauchy: three singularities/.test(n));
+const i0 = names.findIndex((n) => /^Cauchy: one circle, three functions/.test(n));
 ok('the Cauchy example exists', i0 > 0, names);
 const state = () => ev(`(() => { const p = __cmwP(), c = __cmwCauchy(); return { sel: __cmwPlaneMenu().selected(), first: p.shapes[0] && p.shapes[0].id, dc: p.figure.dc, cauchy: c && c.name, label: document.querySelector('#examplesBtn .exlabel').textContent, poles: c ? c.poles.length : -1, formula: c ? c.formula : null }; })()`);
 // the chip's ⋯ menu of step k: its bypass item (Bypass this step, or Turn this step back on)

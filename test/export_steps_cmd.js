@@ -210,7 +210,7 @@ for (const crop of ['fit', 'screen']) {
 const AXIS_JUMP = 60, AXIS_PTS = [351, 352, 353, 354, 355, 356, 357, 358], AXIS_ODD = 2, AXIS_ROW = 0.15;
 await go(`${base}/test.html?view=steps&ns=xsvax${Date.now() % 1e7}`);
 await settled({ until: 'window.MathJax && typeof MathJax.tex2svg === "function" && !!window.__cmwSteps && !!window.Figure', max: 30000 });
-await ev(`(__cmwExample(9), 1)`);
+await ev(`(__cmwExample(${exampleNames().indexOf('A formula in LaTeX')}), 1)`);
 await settled({ until: '__cmwSteps().planes.length > 0 && !__cmwSteps().moving', max: 15000, floor: 300 });
 const axis = [];
 const widths = [];

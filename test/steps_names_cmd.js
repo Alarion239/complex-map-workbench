@@ -43,7 +43,7 @@ for (const lang of ['en', 'ru']) {
   await nav(`${U}/test.html?ns=stepnames-${lang}-${Date.now()}&view=steps&lang=${lang}`);
   await logs();
   ok(`${lang}: the steps view is on`, await ev('typeof __cmwSteps === "function" && __cmwSteps().on'), null);
-  ok(`${lang}: Cayley, then cube loads`, await ev('__cmwExample(8)'), null);
+  ok(`${lang}: Cayley, then cube loads`, await ev(`__cmwExample(${exampleNames().indexOf('Cayley, then cube')})`), null);
   await settle(1000);
   // (an example just loaded is adopted at the next render, which resets T: wait for that first)
   await adopted();
@@ -175,7 +175,7 @@ for (const [lang, pw] of [['en', 390], ['ru', 390], ['en', 360], ['ru', 360]]) {
   const url = `${U}/test.html?ns=stepnames-ph-${lang}-${Date.now()}&view=steps&lang=${lang}`, key = /ns=([^&]+)/.exec(url)[1];
   await nav(url);
   await until('!!window.__cmwSteps && !!window.__cmwExample && !!window.Phone');
-  await ev('__cmwExample(8)');
+  await ev(`__cmwExample(${exampleNames().indexOf('Cayley, then cube')})`);
   await until(`(() => { try { return JSON.parse(localStorage.getItem('complex-map-workbench-v1:${key}')).steps.length >= 2; } catch (e) { return false; } })()`);
   // (the hint shows once a session, and never after a first probe: both memories cleared)
   await ev(`(() => { try { sessionStorage.removeItem('cmw-probe-taught'); localStorage.removeItem('cmw-probe-learned'); } catch (e) { /* */ } return 1; })()`);

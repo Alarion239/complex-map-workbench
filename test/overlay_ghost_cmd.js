@@ -36,7 +36,7 @@ if (hs.length) {
   const clip = { x: Math.round(hs[0].x) - 10, y: Math.round(hs[0].y) - 14, width: 110, height: 28 };
   info.before = await ink(clip);
   ok('B: example 7\'s handle is drawn on X', info.before > 50, info.before);
-  await ev('(__cmwExample(8), 1)');
+  await ev(`(__cmwExample(${exampleNames().indexOf('Cayley, then cube')}), 1)`);
   await settle();
   info.after = await ink(clip);
   info.left = await ev('__cmwCutHandles().length');

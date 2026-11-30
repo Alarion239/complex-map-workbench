@@ -24,7 +24,7 @@ const run = async (w, h, phone, tag) => {
   await settled({ until: `typeof __cmwExample === 'function' && I18N.lang === 'en'` });
   if (!(await isSteps())) { ok(`${tag}: the steps view`, false, null); return null; }
   const ns = await names();
-  const ir = ns.findIndex((n) => /^Cauchy: three singularities/.test(n));
+  const ir = ns.findIndex((n) => /^Cauchy: one circle, three functions/.test(n));
   ok(`${tag}: the Cauchy example exists`, ir > 0, ns);
   await ev(`__cmwExample(${ir})`); await settled({ max: 60000, until: `__cmwSteps().ready.ready && document.querySelectorAll('#svStrip .sv-step .sv-fchip').length >= 3` });
   // (the regular part and a pole, z + 1/z: step 1 bypassed and step 2 turned on, through the chips' ⋯ menus)
