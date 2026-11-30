@@ -196,7 +196,7 @@
       // Only a bar that shows counts (shownCtxBar): under a side sheet it is out of sight (.under), and the chip says the sentence)
       const rc = document.documentElement.classList, bar = /** @type {HTMLElement | null} */ (A.shownCtxBar(true));
       const barTop = rc.contains('ph-land') && rc.contains('ph-ctx-tall') && bar ? bar.offsetTop : Infinity;
-      // (in the steps view only (the classic view's chip folds to its × and ? by itself, under 390 px tall with the context bar in, phone.css): a plane beside a side sheet leaves the chip under CHIP_TINY_W, too little for its words: it takes its compact form, cm-tiny (phone.css): only
+      // (on a landscape phone (a phone has the steps view's layout alone): a plane beside a side sheet leaves the chip under CHIP_TINY_W, too little for its words: it takes its compact form, cm-tiny (phone.css): only
       // its ? and ×, 44 px each. Its words stay in the chip for a screen reader, and the ? tips the sentence; a press on it shows the how-to in a message,
       // as the chip has no room to unfold it. Measured with the form off, so the room it leaves is the chip's own)
       // (the room follows the plane's width, its key arrangement, the colour key's state, the stack, the language and the tool: it is measured when one of them changes, not at every render)

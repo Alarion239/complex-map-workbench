@@ -967,7 +967,7 @@
     const box = (e) => (e && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' ? e.getBoundingClientRect() : null);
     const H0 = () => window.innerHeight;
     // (a phone's message in the steps view lies over the plot's bottom edge, 8 px above the thread's strip (and above the context bar's row when one is open), as wide as the plot
-    // less 16 px a side (CSS), so the strip and the tool row stay in view; with a sheet open, and in the classic phone, it takes its own row over
+    // less 16 px a side (CSS), so the strip and the tool row stay in view; with a sheet open it takes its own row over
     // the tool row, which the planes and the sheet give up; in landscape, with a sheet open that splits the layout, that row is the foot of the sheet's
     // column (CSS), so the planes, the thread's strip and the plane's keys stay in view)
     if (phone) {
@@ -1127,9 +1127,9 @@
     const underBar = !!Phone.shownCtxBar(true);
     const t = h('div', { class: 'toast', role: 'status', 'data-undo': isUndo ? '' : null, 'data-sticky': sticky ? '' : null, 'data-whole': o && o.whole ? '' : null, 'data-under-bar': underBar ? '' : null }, h('span', null, msg));
     if (actionLabel) t.append(h('button', { class: 'toast-act', onclick: () => { closeToast(t); action(); } }, actionLabel));
-    // (the classic phone's timed message keeps its bar's room for the words and goes by itself; a press on the words closes any)
+    // (a press on the words closes any message, as its × does)
     const rt = document.documentElement.classList;
-    if (sticky || !rt.contains('ph') || rt.contains('sv')) t.append(h('button', { class: 'icon-btn toast-x', 'aria-label': $t('Close'), html: ICONS.close, onclick: () => closeToast(t) }));
+    t.append(h('button', { class: 'icon-btn toast-x', 'aria-label': $t('Close'), html: ICONS.close, onclick: () => closeToast(t) }));
     t.addEventListener('click', (e) => { if (!(/** @type {Element} */ (e.target)).closest('button')) closeToast(t); });
     host.append(t);
     // (a phone's message picks its rows on the next frame: its caller may still add a button, as undoToast's Show alone)
