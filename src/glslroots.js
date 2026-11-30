@@ -7,7 +7,8 @@
 // has an op of QUAD_N), and ixRoots, RAT3's and RAT4's (one that has an op of RAT_N).
 // Aberth's iteration (InvOps.newtAberth's, in float32): the sweeps that the polynomial NEWT op (GLChain's newtPolyFns) and
 // the rational ops RAT5 ... RAT<NEWT_POLY_MAX> (InvOps.opRatN by aberthRoots) share, and those ops' functions.
-// GLChain takes these names in its inverse section. Inverse is read only inside the functions, when GLChain builds a
+// And a series-reversion table's REV op (InvOps.opRev), whose GLSL and values are GLSLRev's, and revTables, the tables of a
+// program's REV ops. GLChain takes these names in its inverse section. Inverse is read only inside the functions, when GLChain builds a
 // program: a page may load this module without inverse.js.
 const GLSLRoots = (() => {
   // an Aberth sweep has converged when its step is within NEWT_STEP_TOL (1 + |z|) (also the Newton walks' stop)
@@ -265,6 +266,8 @@ vec2 ixQuartic(vec2 a, vec2 b, vec2 c, vec2 d, vec2 e, int n, int k) {
   // ixApply's arguments after the derivative for a member with no level (GLChain's invOpFns)
   function closedFns(o, P, U, NOR) {
     switch (o.kind) {
+      // (f⁻¹ by a series-reversion table in two textures, InvOps.opRev: GLSLRev's)
+      case 'REV': return GLSLRev.fns(P, U, NOR, Inverse.REV_MEMBERS);
       case 'JOUK': return `int ${P}_nb(Lf L) { return ixFin(L.u) ? 2 : 0; }
 bool ${P}_one_b(inout Lf L, int b) {
   vec2 w = L.u;
@@ -357,6 +360,7 @@ bool ${P}_one_b(inout Lf L, int b) {
     const p = o.p || {};
     const z = (v) => v || CX.C(0, 0);
     switch (o.kind) {
+      case 'REV': GLSLRev.values(p.tab, put, c); break;
       case 'QUAD': put(c, p.a.re, p.a.im, p.b.re, p.b.im); put(c + 1, p.c.re, p.c.im, 0, 0); break;
       case 'RAT2': {
         const [P0, P1, P2] = p.P.map(z), [Q0, Q1, Q2] = p.Q.map(z);
@@ -365,8 +369,11 @@ bool ${P}_one_b(inout Lf L, int b) {
       }
     }
   }
-  return { NEWT_STEP_TOL, aberthFns, evFns, sweepFns, orderFns, ratAberthFns, RAT_N, QUAD_N, ixRoots, ixQuad, closedFns, closedValues };
+  // the series-reversion tables of an inverse program's REV ops (GLChain.buildInverse's op records), each once
+  const revTables = (ops) => [...new Set(ops.filter((o) => o.kind === 'REV').map((o) => o.op.p.tab))];
+  return { NEWT_STEP_TOL, aberthFns, evFns, sweepFns, orderFns, ratAberthFns, RAT_N, QUAD_N, ixRoots, ixQuad, closedFns, closedValues, revTables };
 })();
 import { CX } from './cx.js';
 import { Inverse } from './inverse.js';
+import { GLSLRev } from './glslrev.js';
 export { GLSLRoots };

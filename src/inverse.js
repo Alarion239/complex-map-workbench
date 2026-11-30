@@ -2000,14 +2000,9 @@ const Inverse = (() => {
       }
       return { ok: true, ops: all };
     }
-    // a generic zoom (H_t = A_t o f o B_t, t >= t0) with a table of f's local inverses (opts.revOf(b): a Reversion table,
-    // or null): f's REV op between the two affine maps, as a zoom with exact ops has f's own
-    const tab = opts.revOf && nat && nd && nat.kind === 'gzoom' && t >= nd.t0 ? opts.revOf(b) : null;
-    if (tab) {
-      const { p, fp, ll } = nd, k = scale(exp(scale(ll, t - 1)), 1 / t);
-      return { ok: true, ops: [aff(T, scale(p, 1 - t)), opRev(tab, b.f), aff(k, sub(add(scale(p, 1 - t), scale(fp, t)), mul(k, fp)))] };
-    }
-    const own = stepOps(b, opts);
+    // (f's own ops; for a generic zoom (t >= t0) of an f with none, its REV op where opts.revOf(b) gives a table of its
+    // local inverses (Reversion's), which the zoom puts between its two affine maps below as f's own)
+    const st = stepOps(b, opts), tab = !st.ok && opts.revOf && nat && nd && nat.kind === 'gzoom' && t >= nd.t0 ? opts.revOf(b) : null, own = tab ? { ok: true, ops: [opRev(tab, b.f)] } : st;
     if (!own.ok) return newtOps(b, t, own.reason);
     const one = own.ops.length === 1 ? own.ops[0] : null;
     // the Möbius one-parameter group (CX.mobPath), the affine and Möbius steps' path

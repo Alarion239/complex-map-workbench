@@ -11,7 +11,8 @@
 // texel, then from texel refBase the cells' numbers the buckets list, four to a texel.
 // An op's uInv cells (IX_SLOTS.REV of GLChain): (V.x0, V.y0, BUCKETS / (V.x1 − V.x0), BUCKETS / (V.y1 − V.y0)),
 // (S.x0, S.y0, S.x1, S.y1), (BUCKETS, refBase, 0, 0).
-// GLChain takes these names in its inverse section; the GL part binds the textures (SAMPLER_UNITS' uRevCells, uRevIdx).
+// GLSLRoots' closedFns and closedValues take these for a REV op; the GL part binds the textures (SAMPLER_UNITS' uRevCells,
+// uRevIdx).
 const GLSLRev = (() => {
   const REV_W = 1024;          // texels a row of both textures
   const REV_K = 10;            // the series' order a table must have (Reversion.build's K)

@@ -2383,7 +2383,8 @@ void ixAncTan(vec2 w) {
 `;
   // ops of the op table (SPEC 3.2) by structure: single-valued, finite families (with the static base bound) and
   // additive families (bases per point); ROOTPOW is a log family (its int mode scans one member)
-  const IX_SLOTS = { AFF: 1, MOB: 3, NEWT: 1, IPOW: 1, ROOTPOW: 2, EXPC: 1, LOG: 1, IJOUK: 1, QUAD: 2, RAT2: 3, RAT3: 4, RAT4: 6, REPT: 9 };
+  // (REV: GLSLRev.SLOTS, a series-reversion table's three cells)
+  const IX_SLOTS = { AFF: 1, MOB: 3, NEWT: 1, IPOW: 1, ROOTPOW: 2, EXPC: 1, LOG: 1, IJOUK: 1, QUAD: 2, RAT2: 3, RAT3: 4, RAT4: 6, REPT: 9, REV: 3 };
   // a NEWT op's member hits w within NEWT_HIT_F (1 + |w|)
   const NEWT_HIT_F = '1e-3';
   // the bound the DH / Böttcher orbit's early stop certifies on H, relative to 1 + |H|; a NEWT op whose step stops
@@ -2407,9 +2408,8 @@ void ixAncTan(vec2 w) {
   const newtPole = (o) => (o.kind === 'NEWT' && o.op && o.op.p && o.op.p.pole) || null;
   const IX_NEWT_POLE_CELLS = 2;
   // uInv cells of op o: a NEWT op's t, then its seeding ops' cells in turn, or a polynomial one's coefficients two to a cell,
-  // or its pole's; a REV op's, GLSLRev.SLOTS
+  // or its pole's
   const ixSlots = (o) => {
-    if (o.kind === 'REV') return GLSLRev.SLOTS;
     const D = newtDeg(o);
     if (D) return IX_SLOTS.NEWT + Math.ceil((D + 1) / 2);
     const bk = o.kind === 'NEWT' && newtBack(o);
@@ -2873,10 +2873,8 @@ bool ${P}_one_b(inout Lf L, int b) {
   return ixApply(L, u, cdiv(u, P.x * w), ${NOR});
 }
 `;
-      // (the closed forms, JOUK, QUAD, RAT2, RAT3 and RAT4: GLSLRoots.closedFns)
-      case 'JOUK': case 'QUAD': case 'RAT2': case 'RAT3': case 'RAT4': return GLSLRoots.closedFns(o, P, U, NOR);
-      // (f⁻¹ by a series-reversion table in two textures: GLSLRev.fns)
-      case 'REV': return GLSLRev.fns(P, U, NOR, IX_FIN.REV);
+      // (the closed forms, JOUK, QUAD, RAT2, RAT3 and RAT4, and f⁻¹ by a series-reversion table, REV: GLSLRoots.closedFns)
+      case 'JOUK': case 'QUAD': case 'RAT2': case 'RAT3': case 'RAT4': case 'REV': return GLSLRoots.closedFns(o, P, U, NOR);
       // ---- log family (ROOTPOW): L_m = u0 + m st with u0 = beta Log w, st = S = 2 pi i beta, d0 = beta / w ----
       case 'ROOTPOW': return `int ${P}_nb(Lf L) { return ixFin(L.u) && (L.u.x != 0.0 || L.u.y != 0.0) ? 1 : 0; }
 bool ${P}_line(Lf L, int b, out vec2 u0, out vec2 st, out vec2 d0) {
@@ -3283,8 +3281,7 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
         if (p.pole) { put(cell, p.pole.p.re, p.pole.p.im, p.pole.res.re, p.pole.res.im); put(cell + 1, p.pole.reg.re, p.pole.reg.im, 0, 0); }
         break;
       }
-      case 'QUAD': case 'RAT2': GLSLRoots.closedValues(o, put, c); break;
-      case 'REV': GLSLRev.values(p.tab, put, c); break;
+      case 'QUAD': case 'RAT2': case 'REV': GLSLRoots.closedValues(o, put, c); break;
       case 'REPT': {
         put(c, p.n, p.own ? 1 : 0, 0, 0);
         const hd = p.head || p;
@@ -3320,10 +3317,8 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
     });
     const key = JSON.stringify(['inv2', sigs]);
     // (the limit and the count are Inverse's: Inverse.programOps counts the same ops, and its plans hold at most OPS_MAX)
-    if (ops.filter((o) => o.kind !== 'X').length > Inverse.OPS_MAX) return { ok: false, reason: 'chain too long', key };
-    // (a REV op reads its table from the program's two textures: one table a program)
-    const revs = [...new Set(ops.filter((o) => o.kind === 'REV').map((o) => o.op.p.tab))];
-    if (revs.length > 1) return { ok: false, reason: 'two series-reversion tables', key };
+    // (a REV op reads its table from the program's two textures: one table a program, GLSLRoots.revTables)
+    if (ops.filter((o) => o.kind !== 'X').length > Inverse.OPS_MAX || GLSLRoots.revTables(ops).length > 1) return { ok: false, reason: GLSLRoots.revTables(ops).length > 1 ? 'two series-reversion tables' : 'chain too long', key };
     let slots = 0;
     ops.forEach((o, j) => { o.j = j; o.cell = slots; slots += ixSlots(o); });
     const S = Math.max(1, slots), N = Math.max(1, ops.length);
@@ -3365,7 +3360,7 @@ uniform bool uIxStopMobOn; uniform float uIxPAccInP;
     const { lib, walker, nr } = txt;
     let vals = null;
     return {
-      ok: true, key, srcKey, lib, walker, nr, nOps: ops.length, slots: S, rev: revs[0] || null,
+      ok: true, key, srcKey, lib, walker, nr, nOps: ops.length, slots: S, rev: GLSLRoots.revTables(ops)[0] || null,
       ops: ops.map((o) => ({ kind: o.kind, step: o.step, node: o.node, j: o.j, cell: o.cell })),
       fill(out) {
         if (!vals) {
@@ -3395,5 +3390,4 @@ import { Expr } from './parse.js';
 import { Funcs } from './funcs.js';
 import { Inverse } from './inverse.js';
 import { GLSLRoots } from './glslroots.js';
-import { GLSLRev } from './glslrev.js';
 export { GLChain, glsl, GLChain as 'module.exports' };
