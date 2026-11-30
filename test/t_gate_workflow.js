@@ -76,7 +76,8 @@ const git = (...a) => spawnSync('git', a, { cwd: ROOT, encoding: 'utf8' }).stdou
 ok('ref: the input reference, resolved to its commit', refOf('HEAD~2', false) === git('rev-parse', 'HEAD~2'));
 ok('ref: empty on main: the previous commit', refOf('', true) === git('rev-parse', 'HEAD~1'));
 const mb = git('merge-base', 'origin/main', 'HEAD');
-ok('ref: empty on another branch: the merge base with main', !mb || refOf('', false) === mb, mb);
+// (a clone without origin/main has no merge base to compare with: the row fails and says so, never passes unchecked)
+ok('ref: empty on another branch: the merge base with main', !!mb && refOf('', false) === mb, mb || 'origin/main is missing here: git fetch origin main');
 
 console.log(`t_gate_workflow: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
