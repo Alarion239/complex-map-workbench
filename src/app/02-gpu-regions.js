@@ -43,7 +43,7 @@
   const LIVE_SLICE = 4, LIVE_FRAME_MS = 9;
   let liveMsUsed = 0;   // the live fix-up time spent in this animation frame (frame() resets it)
   let frameStartT = -1e9;   // performance.now() at the start of the current animation frame
-  const dragsShape = (s) => !!(drag && drag.shape === s && !drag.target && (drag.mode === 'move' || drag.mode === 'handle'));
+  const dragsShape = (s) => !!(drag && drag.shape === s && (drag.mode === 'move' || drag.mode === 'handle'));
   const liveOn = (s, r) => !!(r && (r.live || r.liveTail)) || dragsShape(s);
   function freePair(p) {
     if (!p) return;
@@ -120,7 +120,7 @@
       // the newest mesh already has its own fix-up for this role: the finished older pair is not needed
       freePair({ meshRes: job.meshRes, fix: job.fixDone });
     } else {
-      // the job's mesh was replaced while it ran: the finished pair becomes the hold until the newest mesh has its own
+      // a newer mesh replaced the job's while it ran: the finished pair is the hold until the newest mesh has its own
       const fix = job.fixDone || {};
       const old = fix[job.role];
       fix[job.role] = make(old && old.meshKey === job.meshKey ? old : null);
@@ -169,7 +169,7 @@
     if (!r) return;
     destroyFix(r);
     dropHold(r); dropLive(r); gcLines(r, true);
-    GLR.destroy(r.meshRes); GLR.destroy(r.lineRes);
+    GLR.destroy(r.meshRes); GLR.destroy(r.lineRes); for (const k in r.rept || {}) if (r.rept[k]) GLR.destroy(r.rept[k].res);
     gpu.delete(id);
   }
   function dropAllGPU() { for (const id of [...gpu.keys()]) dropShapeGPU(id); }
@@ -349,12 +349,6 @@
     for (let k = r.b + 1; k <= nSteps(); k++) if (stepFn(k)) post.push(k);
     return { a: r.a, b: r.b, pre, post };
   }
-  function homView() {
-    if (!morphOn()) return null;
-    const r = morphState(true), a = morphState(false);
-    const rg = homRangeOk();
-    return { map: r.map, F: r.F, key: r.key, t: morph.T, imageMap: a.map, imageF: a.F, range: rg ? { a: rg.a, b: rg.b } : null, H0F: a.H0F, H0Map: a.H0Map, start: S.focus > 1 || (S.focus === 0 && !!rg) };
-  }
   function morphRange() { return HR.range(S); }
   const morphOn = () => morph.open && morphRange().steps.length > 0;
   // the step glide's chain position, which the frame loop copies into morph.T while it owns T (glideStep, 09)
@@ -377,8 +371,6 @@
     const m = R.steps.length, j = allAtOnce() ? (morph.T > 0 ? m : 0) : Math.min(m, Math.ceil(morph.T));
     return j >= m ? R.p1 : j > 0 ? R.steps[j - 1] : R.lo;
   };
-  // (exact ends, as homrange.ts lerpE and gl.js MAP_STAGE)
-  const lerpF = (F0, F1, t) => (t <= 0 ? F0 : t >= 1 ? F1 : (z) => { const a = F0(z), b = F1(z); return C((1 - t) * a.re + t * b.re, (1 - t) * a.im + t * b.im); });
   // the natural homotopy of step k at t, a map of its input plane (a straight line when the step has none: a constant
   // or a formula that is not recognisably a catalog map, funcs.js); the identity at t <= 0 and f at t >= 1 (D3)
   const homF = (k, t) => HR.homF(k, t);
@@ -405,21 +397,16 @@
       if (!opt.preview) scheduleFix();   // (a drag's fix-ups wait for the release)
       soundFunctionChanged();
       if (opt.preview) {
-        // (a drag's snap: the planes and the title only, a uniform change; the Inspector, the transport and the fit follow
-        // at the release, setHomRange(…, {force}))
+        // (a drag's snap: the planes only, a uniform change; the Inspector, the transport and the fit follow at the
+        // release, setHomRange(…, {force}))
         requestRender('L', 'R');
-        const t = paneTitles();
-        if ($('rightTitle').innerHTML !== t.right) $('rightTitle').innerHTML = t.right;
       } else {
-        if (rightAuto && morphOn() && rImage()) fitRight();
         requestRender('L', 'R', 'P');
         updateFocusUI();
       }
     }
     if (!opt.preview) save();
-    const g = homRangeOk();
-    tourEmit('deformation-range', g ? { a: g.a, b: g.b } : { a: 1, b: nSteps() });
-    return g;
+    return homRangeOk();
   }
 
   // ---------------- fix-ups: refine triangles that straddle cuts or touch poles ----------------
@@ -439,18 +426,7 @@
     const out = [];
     const lk = leftStage();
     const needs = (map, role, kind) => (s) => pathOf(s, map, role, kind, { status: true }).path === 'forward';
-    if (lk > 0 && solo() !== 'R') out.push({ role: 'L', F: stageF(lk), key: 'S' + chainSig[lk], need: needs(stageMap(lk), 'L', lGlobe() ? 'globe' : 'flat') });
-    if (solo() !== 'L') {
-      // (Y always shows the images: in its plane or on its globe)
-      const imgs = true;
-      const kind = rGlobe() ? 'globe' : 'flat';
-      if (imgs && morphOn()) {
-        if (!morph.playing) { const ms = morphState(false); out.push({ role: 'R', F: ms.F, key: 'M' + chainSig[nSteps()] + ms.key + S.focus, need: needs(ms.map, 'R', kind) }); }
-      } else if (imgs && rightStage() > 0) {
-        const k = rightStage();
-        out.push({ role: 'R', F: stageF(k), key: 'S' + chainSig[k], need: needs(stageMap(k), 'R', kind) });
-      }
-    }
+    if (lk > 0) out.push({ role: 'L', F: stageF(lk), key: 'S' + chainSig[lk], need: needs(stageMap(lk), 'L', lGlobe() ? 'globe' : 'flat') });
     if (svFixWant && SV.on) out.push(svFixWant);
     return out;
   }
@@ -463,10 +439,10 @@
   const yieldTask = () => (typeof scheduler !== 'undefined' && scheduler && typeof scheduler.postTask === 'function'
     ? scheduler.postTask(() => {}, { priority: 'background' })
     : new Promise((r) => { yieldQ.push(r); yieldCh.port2.postMessage(0); }));
-  // fix-ups never compete with motion: a homotopy, a view or camera tween, a drag, a playing morph, or the steps view's
+  // fix-ups never compete with motion: a homotopy, a view or camera tween, a drag, or the steps view's
   // glide, scrub or play (svGliding: the left pane's plane follows the thread, and a fix-up of the plane it passes
   // would run its slices between the scrub's frames)
-  const fixBusy = () => !!(trans.k || tweens.length || camTweens.length || drag || (morph.playing && morph.open) || (SV.on && svGliding()));
+  const fixBusy = () => !!(tweens.length || camTweens.length || drag || (SV.on && svGliding()));
   const FIX_SLICE = 5; // ms of work between yields (spec 8.3: idle slices of at most 6 ms)
   // the idle job: the fix-up of one mesh in FIX_SLICE ms slices, waiting out any motion between them (fixBusy); null
   // when the job went stale (fixJob.token moved on)
@@ -630,7 +606,7 @@
   // trouble (fixGen: a vertex without a finite image, or a piece still failing the midpoint test at depth 5; the
   // verdict depends on the shape, the map and the window, never on the right view), is drawn from a SphereMesh: the
   // sphere-native NVB mesher of src/sphere.js, refined on the CPU in the image metric, drawn as pre-mapped triangles
-  // (GLR.createPreMesh / drawPreMapped). Playing homotopy frames (morph, transitions) keep the direct GPU path, and so
+  // (GLR.createPreMesh / drawPreMapped). Playing homotopy frames (morph) keep the direct GPU path, and so
   // does a pending inverse compile (it may show an already published mesh of the same content).
   // Jobs: one per key (shape, role, view kind, map, window, K, pattern; view), run one at a time in SM_SLICE ms idle
   // slices that wait out any motion (fixBusy, interacting), with their own keys: scheduleFix's token does not cancel
@@ -685,10 +661,9 @@
     if (!smOn() || s._err || kindType(s) !== 'area' || (role !== 'R' && role !== 'L' && role !== 'SV')) return null;
     if (!offRender && (m.mode || 0) === 0 && !isIdentMap(m) && GLR.bareMs && GLR.bareMs(m) > SM_LINKING_MS) return 'linking';
     if ((m.mode || 0) !== 0) {
-      // a homotopy frame: never while it plays; paused, only when the shape is drawn forward at an end of the step
+      // a homotopy frame: only when the shape is drawn forward at an end of the step
       // (a shape drawn exactly at both ends shows the direct GPU image while paused inside the step: the mesh changed
       // 0.00% of its pixels there, at 200 ms of CPU and a mesh per paused T)
-      if (morph.playing || trans.k) return null;
       const ends = homEnds(m);
       // (an identity end draws the region itself: exact)
       if (!ends || ends.every((e) => isIdentMap(e) || pathOf(s, e, role, 'flat').path !== 'forward')) return null;
@@ -871,7 +846,7 @@
     if (st.failed || !job.mesh) { if (job.mesh) job.mesh.dispose(); return; }
     const data = job.mesh.publish(), stats = job.mesh.stats();
     job.mesh.dispose();
-    const bytes = (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength;
+    const bytes = (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength + (data.cart ? data.cart.byteLength : 0);
     const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0,
       info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy } };
     // one mesh per slot: the slot's older meshes (another content: pattern, alpha, lines, a paused T, the map; or
@@ -1145,8 +1120,9 @@
       const was = cellBase;
       cellBase = Axes.niceStep(size / 10);
       // a shape the user just added refits the grid on everything: said once, with where to change it
-      // (while the regions' grid lines are drawn, the one thing the cell changes)
-      if (cellSay && was && was !== cellBase && S.lines) {
+      // (while the regions' grid lines are drawn, the one thing the cell changes: the look the regions are drawn with, a
+      // mask's included, regionLook)
+      if (cellSay && was && was !== cellBase && regionLook().lines) {
         const x = I18N.num(CX.fmtNum(cellBase * (S.patternScale || 1), 4).replace('-', '−'));
         setTimeout(() => toast($t('The grid step is now {x}, fitted to the shapes; Regions → Grid step changes it.', { x })), 0);
         cellSaid = true;

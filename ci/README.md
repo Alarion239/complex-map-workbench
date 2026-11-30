@@ -54,7 +54,14 @@ pull request runs only what it can affect. The plan job's **Tier** step (`ci/imp
   (`20-init.js`) keeps only the start-up: an area's wiring is in that area's part (`19-shell.js` the header, menus and
   panels; `19-phone.js` the phone layout's adapter), so a change to it runs that area's shards (#385). A row can also
   select by the diff's lines: `src/page.html`'s export dialog CSS (`.xf-…`, `.modal.xf`, `#xf…`) runs the export shards
-  too (`lines`; with no diff to read, they run). A suite file runs the shard it is in, a new one the catch-all `new`. `ci/suite_views.js` runs the shards of the suites whose entry differs from the reference's (a pin flip, a note; `suites`; with no diff to read, every suite's). Every GLSL page whose inputs
+  too (`lines`; with no diff to read, they run). The draft chip runs the suites that read it, wherever they are (the
+  area `chip`: the shards of the suites whose source names one of its classes, `CHIP`, its box's, its forms' and its
+  parts'): its overlay (`src/construct/04-chip-overlay.js`) always, and a line that names one in its CSS, markup or
+  layout (`src/page.html`, `src/phone.css`, `src/desk.css`, `src/construct/05-rows-inspector.js`, `06-export-keys.js`,
+  `src/app/05-panes-rulers.js`, `09-pane-titles.js`, `10-tools-menus.js`). A line of a `src/gl/` part that declares,
+  numbers or sets a uniform (`GL_UNIFORM`: a GLSL `uniform`, `SAMPLER_UNITS`, a setter such as `u1i(` or `gl.uniform4fv(`) runs the suites
+  that read the programs' sources (the area `glsrc`: the shards of the suites whose source names `GLR._src`, such as
+  `gl_uniform_units`). A suite file runs the shard it is in, a new one the catch-all `new`. `ci/suite_views.js` runs the shards of the suites whose entry differs from the reference's (a pin flip, a note; `suites`; with no diff to read, every suite's). Every GLSL page whose inputs
   (`ci/glsl.js`: its builder, its test file, the sources it reads) include a changed path runs, on both platforms.
 - **The same build:** when a change touches the app (`src/`, `build.py`, `tools/src_parts.py`), the plan builds the reference and this
   change; when both `dist/` files are byte for byte the same (a move, a refactor that keeps the concatenated sources),
@@ -125,7 +132,11 @@ node ci/impact.js --base origin/main --run         # the unit tests and the sele
 Each platform's job is there for its own shader compiler:
 
 - **Windows** (Direct3D 11 behind ANGLE, WARP on GitHub's machines): FXC, which inlines every call and unrolls
-  loops.
+  loops. One link on WARP takes from seconds to minutes, and which program runs past the inverse page's wait
+  (`WAIT_MS`, 120 s) changes from run to run: up to three such cases were not compared, and the job names them in its
+  line and summary row and leaves them out of the verdict (`settlePending` in `ci/glsl.js`). More than three, the clip
+  test or the REPT certificate (one program each for a whole check), or such a case on any other renderer, is an error
+  each.
 - **macOS** (Metal behind ANGLE, a virtual GPU): Apple's compiler, and a GPU's last bits in `exp`, `sin` and `cos`.
 - **Linux** (Chrome's own SwiftShader, no `CMW_ANGLE`; a local browser-suite run uses lavapipe instead where it is installed, below): CPU WebGL2. Headless Chrome falls back to it without a
   usable GPU, and the figure exports render on it. Its built-in `sin` and `cos` keep only Vulkan's minimum accuracy
@@ -339,6 +350,7 @@ artifact.
 - no horizontal page scroll, and nothing visible is cut by the viewport's edge;
 - targets are at least 24 px with a mouse and 44 px on touch, or spaced as WCAG 2.2's 2.5.8 allows;
 - a control focused from the keyboard shows it, and its ring isn't cut;
+- the boxes declared whole (`INTENT.whole`: the open key of Look down and the Stack on a phone) show all they hold: no content past their own box, so no scroll to reach it (`scroll-cut`, #2418);
 - the rows declared even (`INTENT.rows`: the segmented controls of three members or more, the steps view's track, the phone's tool rail, in landscape a column) are evenly spaced, within 1 px; a row that wraps onto a second line is skipped; `test/layout_rows_cmd.js` moves one member of each by 3 px and expects the check to report it.
 
 It runs over the matrix of `test/lib/layout_matrix.js`:
@@ -346,7 +358,7 @@ It runs over the matrix of `test/lib/layout_matrix.js`:
 - **themes:** light and dark;
 - **views:** the classic view, and `?view=steps` where the build has it;
 - **states:** each view, the deformation, the menus, the Inspector, the tour strip, the export dialog and the phone's
-  sheets; the Line integral popover on an open and on a closed curve (phone, #2191); and, on a phone at 360 px, each tour chapter's longest step (its lead, text and task, in the language shown;
+  sheets; the Line integral popover on an open and on a closed curve (phone, #2191); the open Look down / Stack key on its own page load, seeded with M3 and a disc on w₁, at 360, 568×320, 600×320 and 740×360 (phone, steps view, #2418); and, on a phone at 360 px, each tour chapter's longest step (its lead, text and task, in the language shown;
   `tour longest <chapter>`, #565).
 
 There is one run per language (`en`, `ru` and `it`). Its result's `report` lists each violation once, keyed by its
@@ -398,7 +410,9 @@ test file opts out of the assertion count with the marker on any line it adds); 
 A deleted suite carries no added line, so it is retired instead (`retired`): the change names it in the ledger
 `ci/retired_suites.js`, one line with the reason it goes and what covers it, and drops it from what runs (from
 `ci/suite_views.js` and `ci/browser_shards.js`, or from `ci/browser_suites.js`' EXCLUDED); its assertions then do not count
-as dropped. A ledger line for a file the change does not delete is a finding.
+as dropped. A suite that no shard line named at the base ran in the catch-all shard, so it has no shard line to drop; a unit
+test (`test/t_*.js`) runs because it exists, so its ledger line alone retires it. A ledger line for a file the change does
+not delete is a finding.
 The word lists are `HISTORY` and `PLAN` in the script.
 
 ### Perf on a loaded machine
@@ -465,6 +479,7 @@ node ci/perf_shard.js --shard views --ref origin/main   # one perf shard, paired
 node ci/glprof.js                                  # shader link times, cold and warm (issue #72; GPU gate mode glprof)
 node ci/glprof.js --ref origin/main --rounds 2    # the same, this build and main's in turn (on a Mac add --clear-metal-cache)
 node ci/fxc_size.js --ref origin/main --json f.json   # each linked program's size with every call inlined, as Windows' FXC compiles it (#1545): fails on a new program over 100 KB, or +20 % on one over 40 KB
+node ci/newt_ab.js --base origin/claude/funny-darwin-l5uis3   # the NEWT ops' GPU output against the base's, bit for bit, with a negative control (#1365)
 node ci/browser.js --only '^steps_glide_look_cmd' # browser suites by file name; on the Mac's GPU: GPU gate by hand, mode suites, input suites (run it on two refs to compare)
 node ci/perf_shards.js matrix                      # the shards; check: every perf unit is in exactly one
 node ci/browser.js --only '^tour_cmd' --port 9950   # browser suites (--shard ID for a shard; a free port by default)
@@ -566,12 +581,13 @@ Settings (environment variables):
 | `ci/glprof.js` | the app's shader link times (`?glprof`) through a walk of the app, cold then warm (issue #72) |
 | `ci/fxc_size.js` | every program the app links over a walk of it (the default example, each example's first frame, typed formulas; glides, the globe, Landscape), sized with every call inlined, as Windows' FXC compiles it (#1545): the largest, their top functions and flagged loops; `--ref` fails on a new program over 100 KB or +20 % on one over 40 KB; `test/t_fxc_size.js` tests it |
 | `ci/glsl_inline.js` | a GLSL stage as FXC sees it: its own `#if`s resolved, the inlined size of `main`, each function's copies, the constant-bound loops that call into the chain; for `ci/fxc_size.js` and unit tests; `test/t_fxc_size.js` tests it |
+| `ci/newt_ab.js` | the NEWT ops' GPU output, this build's against a base's bit for bit (#1365): both built in worktrees, `test/newt_ab_cmd.js` records every float target of its scenes (zeta, the series, the inverse Joukowski map, a polynomial, the Douady-Hubbard map under Everywhere) and the settled canvas as hashes (two runs of its places in the Gate, the series' and the others', each in a shard of its own, newt-ab and newt-ab-2 (#2678); here both run in one go, the file gets both runs' records); a third build with the Newton kit's forward-difference step moved to the next float32 must differ in at least a quarter of the targets |
 | `ci/reference.js` | builds the reference app in a worktree under `.ci/` |
 | `ci/equiv.js` | is the app the reference's? (#20 phase 4: the ES-module bundle against the concatenation) The page outside the app script and i18n.js at its head byte for byte; in one Chrome (the test page in the steps view, its scenes from `ci/steps_scenes.js`, as `ci/glprof.js`'s walks), every shader source, the audio worklet's source, each scene's picture (pixel for pixel, `--limit`, 0.01 % by default), exceptions and the globals; the published page runs scenes of its own (the default, two examples, sound on) and keeps every global it set on window. `node ci/equiv.js --ref <commit>` |
 | `ci/gpu_probe.js` | the renderer; `--require-hardware` on our GPU machines; `--fallback` on GitHub's |
 | `ci/lib.js` | a static server, the job summary, running commands |
 | `test/lib/layout.js`, `test/lib/layout_matrix.js` | the layout checks and their matrix (#470): `test/layout_invariants_cmd.js` and `tools/inspect.js` |
 | `ci/layout_ratchet.js`, `ci/layout_baseline.json` | the layout suite's ratchet: its violation keys per run only go down (#470); `test/t_layout_ratchet.js` tests it |
-| `tools/part_move.js` | is a split of a file into parts a pure move? the joined file at two commits, tokenised: one run moved, the rest the same token for token, and the lines that differ as a multiset (`node tools/part_move.js <old> <new>`; Review checklist in `CONTRIBUTING.md`); `test/t_part_move.js` tests it |
+| `tools/part_move.js` | is a split of a file into parts a pure move? the joined file at two commits, tokenised: one run moved, the rest the same token for token, and the lines that differ as a multiset, and no top-level statement runs before a const, let, class or var it reads (`node tools/part_move.js <old> <new>`; Review checklist in `CONTRIBUTING.md`); `tools/part_move_order.js` reads that order; `test/t_part_move.js` tests both |
 | `tools/inspect.js` | the visual inspection of a design change: two builds over the layout matrix, an HTML gallery side by side (#470) |
 | `ci/RUNNERS.md` | setting up our Mac and, for runs on request, a Windows desktop (#169) as runners |

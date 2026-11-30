@@ -19,7 +19,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
-const { ROOT, PY, run, summary } = require('./lib');
+const { ROOT, PY, run, summary, reEscape } = require('./lib');
 const { SHARDS, suitesOf } = require('./browser_shards');
 const { EXCLUDED } = require('./browser_suites');
 const GLSL = require('./glsl');
@@ -41,6 +41,12 @@ const AREAS = {
   layout: ['layout-1', 'layout-2'],
   'layout-i18n': ['layout-2'],
   'layout-en': ['layout-1'],
+  // chip: the shards of the suites that read the draft chip (their source names one of its classes, CHIP), set below
+  // from the suites themselves, so a suite that comes to read the chip, or moves shard, is followed
+  chip: [],
+  // glsrc: the shards of the suites that read the GL's program sources (GLR._src: the programs' declarations, the
+  // texture units, the uniform counts), set below from the suites themselves
+  glsrc: [],
 };
 
 // What a path selects. The first row whose pattern matches wins (* is any name, ** any path, {a,b} either); a path no
@@ -56,6 +62,13 @@ const ui = (...areas) => ({ areas });
 const T0 = { t0: true };
 // (a line of the export dialog's CSS in src/page.html; its markup is src/figure/07-dialog.js, under the export row)
 const EXPORT_DIALOG = /\.xf-|\.modal\.xf\b|#xf[A-Z]/;
+// (the draft chip's names: its box, .draft-chip or .empty-chip and #draftChipL/R, the chip, the forms its layout takes
+// and its parts: the text, the segment choices, the token, the ?, the × and the notes; every class 04-chip-overlay.js
+// sets is one: test/t_impact.js)
+const CHIP = /\b(?:draft-chip|empty-chip|draftChip[LR]?|cm-(?:chip|on|tiny|under|low|tch|touch|t|nw|x|q|seg|sb|icons|tan|tok|tokx|how|warn))\b/;
+// (a line of the GL's that declares, numbers or sets a uniform: a GLSL declaration, the texture units' table, a setter)
+const GL_UNIFORM = /\buniform(?:[1-4](?:i|f|ui)v?|Matrix[2-4](?:x[2-4])?fv)?\b|\bSAMPLER_UNITS\b|\bu(?:[1-4][if]v?|3|M4)\(/;
+const chipLines = (effect) => Object.assign(effect, { lines: [...(effect.lines || []), [CHIP, 'chip']] });
 const HARNESS = { harness: true };
 const MAP = [
   // the app
@@ -69,23 +82,31 @@ const MAP = [
   ['src/app/19-shell.js', ui('desktop', 'phone', 'layout')],                                       // the header, its menus, the panels and drawers (#385)
   ['src/app/19-steps-fit.js', ui('views', 'desktop', 'phone', 'layout')],                           // the thread's and the head's fit, a part of the steps view
   ['src/app/19-steps-gate.js', ui('views', 'desktop', 'phone', 'layout')],                          // the Play gate, a part of the steps view
+  ['src/app/19-steps-poles.js', ui('views', 'desktop', 'phone', 'layout')],                         // the glide's pole tracks, a part of the steps view
   ['src/app/19-steps-view.js', ui('views', 'desktop', 'phone', 'layout')],                         // the steps view (#366 prototype)
+  ['src/app/19-thread-edit.js', ui('views', 'desktop', 'phone', 'layout')],                        // chain editing on the thread, a part of the steps view
   ['src/app/19-steps-ahead.js', { core: true, areas: ['views'] }],                              // the steps view's render-ahead frames (#1339; its suite is in the exact shard)
   ['src/app/19-floor-pick.js', ui('views', 'desktop', 'phone')],                                   // the steps view's floor picker, the Pick tool (#1982)
   ['src/app/19-readout.js', ui('views', 'desktop', 'phone')],                                      // a stage disc's readout card in the Inspector (#1983)
+  ['src/app/19-glide-tile.js', ui('views', 'desktop', 'phone', 'layout')],                         // the glide's formula tile over the left plane (#1533)
   ['src/app/19-lookdown.js', ui('views', 'desktop', 'phone')],                                     // Look down: the target ring, lines, critical marks and key (#1984)
   ['src/app/19-stack.js', ui('views', 'desktop', 'phone')],                                        // the Stack: the floor and the glass seen by the Tilt camera (#1986)
   ['src/app/19-stack-tubes.js', ui('views', 'desktop', 'phone')],                                  // the Stack's tubes, critical strands and narrowing labels (#1987)
+  ['src/app/19-stack-pick.js', ui('views', 'desktop', 'phone')],                                   // picking in the Stack: the floor's and the glass's points under the pointer (#1988)
+  ['src/app/19-land-carry.js', ui('views', 'desktop', 'phone')],                                   // the Landscape's carried surface in the steps view: the outer far ring's walls (#2476), the carry's period
+  ['src/app/19-land-pick.js', ui('views', 'desktop', 'phone')],                                    // the pick on the Landscape's sheets: their points under the pointer and the lit twins (#1995)
+  ['src/app/19-stack-links.js', ui('views', 'desktop', 'phone')],                                  // the Stack's connectors, straight and curved, and their switch (#1996)
+  ['src/app/19-stack-chain.js', ui('views', 'desktop', 'phone')],                                  // the Stack's chains: a glass level for each plane between the floor and the glass (#1990)
   ['src/app/20-init.js', full('the app\'s start-up')],                                     // (its area wiring is in the areas' parts: #385)
   ['src/app/21-test-hooks.js', { hooks: true }],                                           // window.__cmw*: what calls them
   ['src/app/22-start.js', full('the app\'s start')],
   ['src/app/{02-gpu-regions,03-exact-images,05-colour-standin,07-preimages-integrals}.js', { core: true }],   // regions, exact images, the colour plot's stand-in, preimages
   ['src/app/04-labels-zeros-poles.js', ui('views', 'constructions')],                     // labels, zeros and poles
-  ['src/app/05-panes-rulers.js', ui('views', 'desktop', 'phone')],                         // view fitting, panes, rulers
+  ['src/app/05-panes-rulers.js', chipLines(ui('views', 'desktop', 'phone'))],             // view fitting, panes, rulers (and the chip's lines)
   ['src/app/06-deformation.js', ui('deform')],                                             // the deformation
   ['src/app/08-thumbnails-render.js', { core: true, areas: ['views'] }],                   // the render loop
-  ['src/app/09-pane-titles.js', ui('desktop', 'phone')],                                   // pane titles, option strips
-  ['src/app/10-tools-menus.js', ui('constructions', 'desktop', 'phone')],                  // the tools and menus
+  ['src/app/09-pane-titles.js', chipLines(ui('desktop', 'phone'))],                       // pane titles, option strips (and the chip's lines)
+  ['src/app/10-tools-menus.js', chipLines(ui('constructions', 'desktop', 'phone'))],      // the tools and menus (and the chip's lines)
   ['src/app/11-pipeline.js', ui('views', 'desktop', 'phone')],                             // the function chain's edits, Repeat and range
   ['src/app/12-command-palette.js', ui('desktop', 'i18n')],                                // the command palette
   ['src/app/13-export-captions.js', ui('export', 'i18n')],                                 // guarantees, export, captions
@@ -94,8 +115,9 @@ const MAP = [
   ['src/app/16-sound.js', ui('sound')],
   ['src/app/17-tour.js', ui('tour')],
   // the WebGL renderer (src/gl/: gl.js in parts): T2, and the views shards where it draws the 3D scenes
-  ['src/gl/{01-state-glsl-2d,02-glsl-inverse,04-programs-resources,05-frames-2d-draws,07-inverse-api}.js', { core: true }],
-  ['src/gl/{03-glsl-3d,06-draws-3d}.js', { core: true, areas: ['views'] }],                // the Landscape, the sphere
+  // (and a line that declares, numbers or sets a uniform, the suites that read the programs' sources: glsrc)
+  ['src/gl/{01-state-glsl-2d,02-glsl-inverse,04-programs-resources,05-frames-2d-draws,07-inverse-api}.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']] }],
+  ['src/gl/{03-carry-far,03-glsl-3d,03-glsl-carry,03-carry-refine,06-draws-3d,06-carry-copies,06-carry-far,06-carry-refine,06-carry-sheets,06-carry-walls,06-land-carry-hooks,06-land-gap-hooks,06-land-refine,06-land-stand-ins}.js', { core: true, areas: ['views'], lines: [[GL_UNIFORM, 'glsrc']] }],   // the Landscape, the sphere; the carried surface's refinement, far ring and copies, the carried sheets' far ring (and its test hooks)
   ['src/view.js', full('the planes\' view transform, under every area')],
   ['build.py', full('the build itself')],
   ['tools/src_parts.py', full('how build.py joins the split files')],
@@ -103,24 +125,29 @@ const MAP = [
   ['tools/bundle.mjs', full('the bundle of the app\'s modules (esbuild)')],
   ['vendor/**', full('the vendored typesetter and faces, in every page')],
   ['tools/vendor.py', T0],                                                     // writes vendor/ (by hand); t_vendor checks it
-  ['src/phone.*', ui('phone', 'layout')],                                     // the phone layout, its script and CSS
-  ['src/tour.js', ui('tour')],                                                // the guided tour
+  ['src/phone.*', chipLines(ui('phone', 'layout'))],                          // the phone layout, its script and CSS (and the chip's lines)
+  ['src/tour.js', ui('tour')],                                                // the guided tour (a stand-in for node: src/tour/'s parts)
+  ['src/tour/**', ui('tour')],                                                // tour.js in parts (#1552), the same
   ['src/figure/**', ui('export')],                                           // exported figures, and the images shard
   ['src/{sound,seasong}.js', ui('sound')],                                    // the sound, the sea song
   ['src/sound/**', ui('sound')],                                              // sound.js in parts
   ['src/{construct,constr,constrpoc,constrortho}.js', ui('constructions')],   // perp, constructions, the ux165 rail
+  ['src/construct/04-chip-overlay.js', ui('constructions', 'chip')],                    // the draft chip: its suites' shards too
+  ['src/construct/{05-rows-inspector,06-export-keys}.js', chipLines(ui('constructions'))],   // (and the chip's lines: its CSS)
   ['src/construct/**', ui('constructions')],                                  // construct.js in parts (#20), the same
   ['src/i18n*.js', ui('i18n', 'layout-i18n')],                               // the languages and their tables
   ['src/{inspector,planemenu,params}.js', ui('views')],                       // views and formulas
   ['src/commands.js', ui('desktop', 'i18n')],                                 // the command palette (desktop: formulas too)
   ['src/soundhooks.js', ui('sound')],                                         // the sound hooks: the cues, listening, loops
   ['src/export.js', ui('export', 'i18n')],                                    // export, captions and the figure's renderer
+  ['src/glyphmatch.js', ui('views', 'desktop', 'phone', 'layout')],         // the glide tile's glyph matching (#2409)
   ['src/morphpaths.js', ui('deform')],                                        // the deformation's paths
   ['src/integrals.js', { core: true, areas: ['desktop'] }],                   // the integrals (from part 07; the palette's ∫ too)
   ['src/examples.js', ui('desktop', 'phone', 'tour')],                        // the examples and the guide (from part 15)
-  // the page's markup and its CSS: both layouts; the export dialog's rules (.xf-…, .modal.xf, #xf…) its shards too
-  ['src/page.html', Object.assign(ui('desktop', 'phone', 'layout'), { lines: [[EXPORT_DIALOG, 'export']] })],
-  ['src/desk.css', ui('desktop', 'phone', 'layout')],                         // the desktop styles, and the Inspector's in the phone's sheet (#385)
+  // the page's markup and its CSS: both layouts; the export dialog's rules (.xf-…, .modal.xf, #xf…) its shards too, and
+  // the chip's lines the chip's
+  ['src/page.html', chipLines(Object.assign(ui('desktop', 'phone', 'layout'), { lines: [[EXPORT_DIALOG, 'export']] }))],
+  ['src/desk.css', chipLines(ui('desktop', 'phone', 'layout'))],             // the desktop styles, and the Inspector's in the phone's sheet (#385); the chip's lines
   // the maths and the renderer: T2, and the shards that draw or compute exactly
   ['src/{cx,symbolic,parse,funcs,natpaths,sheets,formulasteps,derivs,invops,invpatterns,inverse,critical,pieces,recognize,calc,regionlines,region,curves,sphere,glslroots,glsl}.js', { core: true }],
   ['src/{palette,homrange}.ts', { core: true }],
@@ -219,6 +246,12 @@ function testFiles() { return fs.readdirSync(path.join(ROOT, 'test')).filter((f)
 function shardsOfSuite(file) {
   return SHARDS.filter((s) => { try { return suitesOf(s.id).some((e) => fileOf(e) === file); } catch (e) { return false; } }).map((s) => s.id);
 }
+// the shards of the browser suites whose source matches re
+function shardsReading(re) {
+  return [...new Set(testFiles().filter((t) => /_cmd\.js$/.test(t) && !EXCLUDED[t] && re.test(fs.readFileSync(path.join(ROOT, 'test', t), 'utf8'))).flatMap(shardsOfSuite))];
+}
+AREAS.chip = shardsReading(CHIP);
+AREAS.glsrc = shardsReading(/\bGLR\._src\b/);
 // the GLSL pages whose inputs include f (test/fixtures: the directory)
 function glslPagesOf(f) {
   return GLSL.PAGES.filter((p) => GLSL.inputsOf(p).some((i) => i === f || f.startsWith(i + '/'))).map((p) => p.id);
@@ -227,7 +260,7 @@ function glslPagesOf(f) {
 // [#385] the files that name window.__cmw<name> (a whole word): the browser suites (test/*_cmd.js) and unit tests are
 // fine; anything else that calls a hook (the app itself, the quality and perf runners, ci/, the cdp kit) is outside
 function hookCallers(names) {
-  const re = new RegExp(`\\b(?:${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`);
+  const re = new RegExp(`\\b(?:${names.map(reEscape).join('|')})\\b`);
   const suites = [], outside = [];
   const walk = (dir) => {
     for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
@@ -485,4 +518,4 @@ if (require.main === module) {
     process.exit(rc);
   }
 }
-module.exports = { MAP, AREAS, GLSL_JOBS, GLSL_CORE_JOBS, select, rowOf, globRe, hookCallers, hooksOfDiff, runsOfDiff, suitesOfDiff };
+module.exports = { MAP, AREAS, CHIP, GL_UNIFORM, GLSL_JOBS, GLSL_CORE_JOBS, select, rowOf, globRe, hookCallers, hooksOfDiff, runsOfDiff, suitesOfDiff };
