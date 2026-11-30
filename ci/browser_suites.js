@@ -159,6 +159,9 @@ const TIMING = {
   // (the export completed with X's globe inverse; only its long tasks missed)
   'p3_review_classic_cmd.js': [t(/^first switch to X Sphere at dpr 2: no main-thread task/),
     t(/^the globe's 300 dpi export at dpr 2: completes, no main-thread task over 50 ms/, (d) => Array.isArray(d) && d.length > 0 && d.every((r) => r.ok && r.paths.includes('Lglobe:inverse')))],
+  // (the export completed on the globe with no shape drawn forward; only its long tasks missed)
+  'steps_globe_export_cmd.js': [t(/^the first switch to the Sphere surface at dpr 2: no main-thread task/, (d) => Array.isArray(d) && d.length > 0 && d.every((r) => r.surf === 'sphere')),
+    t(/^the globe's export at dpr 2: completes, no shape drawn forward, no main-thread task/, (d) => Array.isArray(d) && d.length > 0 && d.every((r) => r.ok && r.globe && r.paths.every((q) => !/:forward$/.test(q))))],
   'zp_cmd.js': [t(/^drag at 60 fps/)],
   'v15_params_cmd.js': [t(/^slider drag: (rAF work|input handler) p95/)],
   'p5_accept_cmd.js': [t(/: no slice over 6 ms$/), t(/^8\.8: the slices of the rebuild stay within 6 ms/)],
