@@ -21,7 +21,8 @@
 // at 1200 × 800 and 390 × 844 (control: the tile shows): once the tile is laid out and the page is quiet, the last note drawn meets
 // neither the tile nor any other box over the plane, and stands inside the plane, CORNER_GAP (FOOT) or more from the tile. (The tile is
 // laid out at an idle moment after the frame that drew the note: the plane is drawn again for it.) The same once the window is 60 px
-// shorter, which draws the plane at once and lays the tile out at its new place after that frame.
+// shorter, which draws the plane at once and lays the tile out at its new place after that frame; and parked at 1.5, then on to 0.5
+// across plane w₁, where the tile hides and comes again.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -240,6 +241,17 @@ for (const [w, h, phone, x] of [[1200, 800, false, 1.5], [390, 844, true, 1.5], 
   await settled({ max: 20000, panes: false });
   const q = info[tag + ', resized'] = await read(false);
   ok(`${tag}, the window ${h - 60} px tall: the last note drawn still meets no box over the plane and stands inside it`, clear(q) && !!q.over.tile, q);
+  if (x === 1.5) {
+    // (on to 0.5 across plane w₁, where the tile hides: it comes again between z and w₁)
+    await ev('__cmwSteps({ park: 0.5 }); 1');
+    await settled({ only: true, max: 20000, panes: false, until: '(() => { const s = __cmwSteps(); return Math.abs(s.x - 0.5) < 1e-9 && !s.anim; })()' });
+    await settled({ only: true, max: 20000, panes: false, until: `(() => { const t = document.getElementById('svTile'); return !!t && !t.hidden && t.style.visibility !== 'hidden'; })()` });
+    await frames(); await frames();
+    await settled({ max: 20000, panes: false });
+    const m = info[tag + ', then on to 0.5'] = await read(false);
+    m.status = await ev("__cmwPaneStatus('L')");
+    ok(`${tag}, then on to 0.5: the last note drawn meets no box over the plane and stands inside it`, clear(m) && !!m.over.tile, m);
+  }
 }
 const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
 ok('no console errors', exc.length === 0, exc.slice(0, 4));

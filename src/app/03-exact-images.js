@@ -925,7 +925,10 @@
     // (the corner holds one note: the cue gives way to the "Compiling…" note on the frames that draw it, and only those;
     // and to the Play gate's message while that is up, which lies over the corner on a phone, as "Compiling…" does in
     // waitNotes)
-    if (!waitNotes(pane, role, st, now) && cornerCue && now - reptT >= CUE_DELAY_MS && !svGateMessageUp()) { const text = reptTip(reptProg), box = cornerNote(pane, text); if (box) { paneGl[role].cueBox = box; paneGl[role].cue = text; } }
+    const drew = waitNotes(pane, role, st, now);
+    // (a frame of the plane itself that draws no "Compiling…" note: none is on the canvas now; a side draw leaves the canvas's alone)
+    if (!drew && !offRender && !artMode && !sideDraw) compileUp = false;
+    if (!drew && cornerCue && now - reptT >= CUE_DELAY_MS && !svGateMessageUp()) { const text = reptTip(reptProg), box = cornerNote(pane, text); if (box) { paneGl[role].cueBox = box; paneGl[role].cue = text; } }
   }
   // the notes of a frame that waits for programs: "Preparing the GPU…" once they have waited 1.5 s, else the "Compiling…"
   // corner note once the frame has stood in for a compiling program for 300 ms; true when the "Compiling…" note was drawn
@@ -956,7 +959,12 @@
   // the compiling note: small and quiet, in the pane's lower left corner (compileBox: where it was last drawn, in the pane's CSS px,
   // with t, the time of the frame that drew it; null when the last frame that would draw it gave it no room)
   let compileBox = null;
-  function compileNote(pane, t) { const box = cornerNote(pane, $t('Compiling…')); compileBox = box && Object.assign(box, { t }); }
+  // (compileUp: the note is on the plane's canvas now, drawn by its last frame of its own, not a side draw's)
+  let compileUp = false;
+  function compileNote(pane, t) { const box = cornerNote(pane, $t('Compiling…')); compileBox = box && Object.assign(box, { t }); compileUp = !!box; }
+  // a corner note on the left plane's canvas now ("Compiling…", or the REPT cue): what stands over the corner later (the glide's
+  // formula tile, svTileSync) has the plane drawn again, so the note stands clear of it
+  const cornerNoteUp = () => compileUp || !!(paneGl.L && paneGl.L.cueBox);
   // a phone's plane, not its inset: the corner note there stands clear of what floats over the plane's foot
   const phonePlane = (pane) => Phone.isOn() && !pane.canvas.closest('.ph-inset');
   // the boxes that float over a phone plane's foot while they show, in the pane's CSS px: the context bar (bar: true), the steps view's
