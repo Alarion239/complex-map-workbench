@@ -167,6 +167,8 @@ const TIMING = {
   // (the export completed with X's globe inverse; only its long tasks missed)
   'p3_review_classic_cmd.js': [t(/^first switch to X Sphere at dpr 2: no main-thread task/),
     t(/^the globe's 300 dpi export at dpr 2: completes, no main-thread task over 50 ms/, (d) => Array.isArray(d) && d.length > 0 && d.every((r) => r.ok && r.paths.includes('Lglobe:inverse')))],
+  // (the two draws differ, so the certificate was on in one and off in the other; only their time missed)
+  'steps_glide_depart_cmd.js': [t(/^timing: the frame with the certificate costs/, (d) => d && d.differ === true)],
   'zp_cmd.js': [t(/^drag at 60 fps/)],
   'v15_params_cmd.js': [t(/^slider drag: (rAF work|input handler) p95/)],
   'p5_accept_cmd.js': [t(/: no slice over 6 ms$/), t(/^8\.8: the slices of the rebuild stay within 6 ms/)],

@@ -314,6 +314,8 @@ const InvOps = (() => {
   // does). Where rounding cannot promise it, there is no list (out.exact null, with out.reason): the multiplicities fall
   // short of the degree, members' discs meet and H_t - w does not show them to be one, or a member's disc reaches past
   // NEWT_POLY_RES (1 + |u|). 1e-2 is about 0.6 px at 60 px per unit.
+  // Inside a zoom path's certificate (cert, Inverse.zoomCert: |w − cert.p| < cert.Rw) both lists hold only the root within
+  // cert.Rz of cert.p, the one that continues from u = w at t = 0.
   const NEWT_POLY_RES = 1e-2;
   const NEWT_POLY_MAX = 12, NEWT_POLY_EPS = 1e-13, NEWT_ABERTH_IT = 64, NEWT_ABERTH_ROT = 0.4, NEWT_COEF_ERR = Number.EPSILON;
   // the order of a polynomial's roots, here and in GLSL: increasing Re u + ROOT_DIR Im u. Which of Aberth's start points
@@ -374,7 +376,7 @@ const InvOps = (() => {
   // opNewt's, and singleRoot's (inverse.js) checks
   const newtDH = (f, u) => { const h = 1e-6 * (1 + abs(u)); return scale(sub(f(add(u, C(h, 0))), f(sub(u, C(h, 0)))), 0.5 / h); };
   const newtStep = (u, w, f) => sub(u, div(sub(f(u), w), newtDH(f, u)));
-  function opNewt(t, H, back, deg, anchor, pole) {
+  function opNewt(t, H, back, deg, anchor, pole, cert) {
     const Ht = H(t);
     const counts = newtSeedCounts(back), seeds = counts ? counts.reduce((a, k) => a * k, 1) : 0;
     const ray = !!counts && back.some((q) => q.ray), single = !!counts && back.some((q) => q.single);
@@ -436,7 +438,7 @@ const InvOps = (() => {
         }
         return u;
       };
-      return op('NEWT', { t, deg, a, de }, Ht, {
+      return op('NEWT', { t, deg, a, de, cert: cert || null }, Ht, {
         fam: { type: 'fin', count: deg },
         critical: () => (de < 2 ? CRIT_NONE : ratCritical(a.slice(0, de + 1).reverse(), [ONE], Ht)),
         pre: (w) => {
@@ -530,7 +532,11 @@ const InvOps = (() => {
           const total = out.reduce((acc, q) => acc + (q.mult || 1), 0);
           const reason = total !== de ? 'a polynomial step whose roots could not all be found to rounding'
             : !list || list.some((p) => p.r > NEWT_POLY_RES * (1 + abs(p.u))) ? 'a polynomial step with roots that rounding cannot tell apart' : null;
-          return Object.assign(out, { exact: reason ? null : list.map((p) => p.mem), reason });
+          // (inside a zoom's certificate, Inverse.zoomCert, the one root that continues from z = w: those born at
+          // infinity are not members there, in either list; each member keeps its place m)
+          const kept = (mem) => !cert || !(abs(sub(w, cert.p)) < cert.Rw) || abs(sub(mem.u, cert.p)) < cert.Rz;
+          const exact = reason ? null : list.map((p) => p.mem).filter(kept);
+          return Object.assign(out.filter(kept), { exact, reason });
         },
       });
     }

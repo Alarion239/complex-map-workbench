@@ -2403,11 +2403,14 @@ void ixAncTan(vec2 w) {
   // cells follow the op's t: (p, res), (reg)
   const newtPole = (o) => (o.kind === 'NEWT' && o.op && o.op.p && o.op.p.pole) || null;
   const IX_NEWT_POLE_CELLS = 2;
-  // uInv cells of op o: a NEWT op's t, then its seeding ops' cells in turn, or a polynomial one's coefficients two to a cell,
-  // or its pole's
+  // the cell of a polynomial NEWT op of degree D at cell c that holds its zoom certificate (InvOps.opNewt's cert, after
+  // its coefficients): (p, Rw, Rz), Rw -1 where it has none
+  const newtCertCell = (c, D) => c + IX_SLOTS.NEWT + Math.ceil((D + 1) / 2);
+  // uInv cells of op o: a NEWT op's t, then its seeding ops' cells in turn, or a polynomial one's coefficients two to a cell
+  // and its certificate, or its pole's
   const ixSlots = (o) => {
     const D = newtDeg(o);
-    if (D) return IX_SLOTS.NEWT + Math.ceil((D + 1) / 2);
+    if (D) return newtCertCell(0, D) + 1;
     const bk = o.kind === 'NEWT' && newtBack(o);
     return (IX_SLOTS[o.kind] || 0) + (bk ? bk.ops.reduce((a, q) => a + (IX_SLOTS[q.kind] || 0), 0) : 0) + (newtPole(o) ? IX_NEWT_POLE_CELLS : 0);
   };
@@ -2608,7 +2611,8 @@ bool ${P}_one_b(inout Lf L, int b) {
 `;
   }
   // GLSL of a polynomial NEWT op of degree D (InvOps.opNewt with deg): uInv[c] = (t, de), H_t's degree at t; then its
-  // coefficients a_0 ... a_D, two to a cell from uInv[c + 1] (a_k: .xy for even k, .zw for odd). _a, a_k with w taken off
+  // coefficients a_0 ... a_D, two to a cell from uInv[c + 1] (a_k: .xy for even k, .zw for odd), and the zoom's
+  // certificate (newtCertCell: inside it _one_b takes the continuing root alone, InvOps.opNewt's cert). _a, a_k with w taken off
   // a_0; _ev, _start and _aberth, Aberth's iteration (GLSLRoots' evFns and sweepFns, the walks between them); _poly,
   // H_t(u) = a(u); _roots, every root for w, polished and checked by Newton
   // on H_t itself (newtCoreFns on _poly: the op's own polynomial, which is the homotopy of the step or of a recognised
@@ -2676,6 +2680,9 @@ bool ${P}_one_b(inout Lf L, int b) {
   ${P}_roots(w, t);
   if (!${P}_k[b]) return false;
   vec2 u = ${P}_r[b];
+  // (inside the zoom's certificate, the root that continues from u = w alone)
+  vec4 cz = uInv[${newtCertCell(c, D)}];
+  if (cz.z > 0.0 && length(w - cz.xy) < cz.z && !(length(u - cz.xy) < cz.w)) return false;
   return ixApply(L, u, cinv(${P}_d(u, t)), ${NOR});
 }
 `;
@@ -3269,6 +3276,8 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
             const a = p.a[k], b = k + 1 <= p.deg ? p.a[k + 1] : CX.C(0, 0);
             put(c + IX_SLOTS.NEWT + k / 2, a.re, a.im, b.re, b.im);
           }
+          if (p.cert) put(newtCertCell(c, p.deg), p.cert.p.re, p.cert.p.im, p.cert.Rw, p.cert.Rz);
+          else put(newtCertCell(c, p.deg), 0, 0, -1, 0);
           break;
         }
         put(c, p.t, p.anchor ? p.anchor.y1 : -1, p.anchor ? p.anchor.re : 0, p.anchor ? p.anchor.y0 : 0);
