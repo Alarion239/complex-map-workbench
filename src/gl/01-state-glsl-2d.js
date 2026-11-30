@@ -200,8 +200,12 @@ float wang(vec2 w) { return w.y == 0.0 ? (w.x < 0.0 ? PI : 0.0) : atan(w.y, w.x)
 `;
   // domain coloring styles (spec 6.8); needs UTIL. Phase colors (issue 8, src/palette.ts): uPal is the chosen
   // palette's index in Palette.LIST, 0 the wheel; an Arb palette is baked in uPalT (Palette.bake): column i is
-  // arg 2pi i / W, row j is 1 - 1/(1 + |w|^0.2) = j / (H - 1)
+  // arg 2pi i / W, row j is 1 - 1/(1 + |w|^0.2) = j / (H - 1). DC_STYLE (a program's own #define, -1 by default): the
+  // style uStyle would name, compiled in alone (the carried inverse programs' per-style variant); -1: every style, by uStyle
   const DCOLOR = glsl`
+#ifndef DC_STYLE
+#define DC_STYLE -1
+#endif
 uniform int uStyle; uniform float uSectors; uniform float uGrid; uniform vec3 uPlane; uniform vec3 uInk; uniform float uDark; uniform float uDpr;
 uniform int uPal; uniform sampler2D uPalT;
 // the Arb palette's color of w with arg th and ln|w| = lr
@@ -251,26 +255,40 @@ vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g,
     if (abs(w.x) > 3e38 || abs(w.y) > 3e38) return vec3(0.96078);  // +-infinity: #F5F5F5
     return nanHatch(gl_FragCoord.xy, uDpr);  // NaN: the no-value hatch
   }
+#if DC_STYLE < 0
   bool phase = uStyle == 2, classic = uStyle == 1, contours = uStyle == 4, grid = uStyle == 3, tiles = !(phase || classic || contours || grid);
+#else
+  // (one style: each other style's code is left out below, each #if naming the styles that read it)
+  const bool phase = DC_STYLE == 2, classic = DC_STYLE == 1, contours = DC_STYLE == 4, grid = DC_STYLE == 3, tiles = !(phase || classic || contours || grid);
+#endif
   // L: the lightness of Modulus's (classic) and the Tiles' wheel colour; ref: the neutral lightness of the style's (pwheel)
   float L = 0.75, ref = 0.75, u = 0.0;
+#if DC_STYLE < 0 || DC_STYLE == 1
   if (classic) { u = (2.0 / PI) * atan(r); L = 0.08 + 0.88 * u; ref = 0.52; }
+#endif
+#if DC_STYLE < 1
   if (tiles) {
     float sm = sawAA(xm, fm), sp = sawAA(xp, fp);
     L = 0.62 + (1.0 - smoothstep(0.25, 0.6, max(fm, fp))) * (0.20 * (sm - 0.5) + 0.07 * (sp - 0.5));
     ref = 0.62;
   }
+#endif
   // the first wheel colour, every style's (Modulus's with the phase-only Arb palette alone, uPal 2: the wheel's Modulus
   // mixes its own, the other Arb palettes carry |F| themselves)
   vec3 p0 = classic && uPal != 2 ? pb : pwheel(th, grid ? 0.90 : L, ref, pb);
   if (phase) return p0;   // Phase
+#if DC_STYLE < 0 || DC_STYLE == 1
   if (classic) {        // Modulus (classic): zeros black, poles white
     vec3 c = uPal == 0 ? mix(gray(L), wheel(th, L), min(1.0, 5.2 * u * (1.0 - u))) : p0;
     float l2 = lr * 1.4426950408889634, f2 = flr * 1.4426950408889634;
     return mix(c, vec3(0.0), 0.15 * iso(l2, f2, 1.0) * dfade(f2));
   }
+#endif
+#if DC_STYLE < 1
   // Tiles (enhanced): conformal squares, modulus x e^(2pi/n) and phase 2pi/n per tile
   if (tiles) return mix(p0, vec3(1.0), 0.6 * iso0(lr, flr, 1.25));
+#endif
+#if DC_STYLE < 0 || DC_STYLE >= 3
   // Contours and Grid share the call sites of their lines (widths in uDpr) and of their second wheel colour p1. Contours:
   // the modulus and phase isolines a0, a1 and the line |w| = 1, e0; Grid: the coordinate net at g (a0, a1) and the
   // real axis e0, then (below) the net at g / 5 and the imaginary axis
@@ -279,9 +297,15 @@ vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g,
   float e0 = iso0(grid ? w.x : lr, grid ? fw0.x : flr, 1.75 * uDpr);
   vec3 p1 = pwheel(th, grid ? 0.45 : uDark > 0.5 ? 0.80 : 0.55, 0.75, pb);
   if (contours) return mix(mix(mix(mix(uPlane, p0, 0.12), uInk, a0), p1, a1), uInk, e0);   // Contours
+#endif
+#if DC_STYLE < 0 || DC_STYLE == 3
   // Grid: the pullback of the image's coordinate net
   float l5 = max(iso(g.x / 5.0, gw.x / 5.0, 1.75 * uDpr) * dfade(gw.x / 5.0), iso(g.y / 5.0, gw.y / 5.0, 1.75 * uDpr) * dfade(gw.y / 5.0));
   return mix(mix(mix(p0, uPlane, 0.35), p1, 0.85 * max(a0, a1)), pwheel(th, 0.30, 0.75, pb), max(l5, max(e0, iso0(w.y, fw0.y, 1.75 * uDpr))));
+#else
+  // (one style but Grid, which returned above under a constant condition: a function's last statement is a return)
+  return p0;
+#endif
 }
 `;
   // fixed-in-world light rig (spec 6.9), all in linear light

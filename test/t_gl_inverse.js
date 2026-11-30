@@ -358,6 +358,14 @@ for (const t of TYPES) {
     wholes.map(([k, src]) => `${k} ${levelCode(src)}`).join(', ') + `; plain ${levelCode(prog(5, false, CARRY))}`);
   check('the whole plane\'s carried program is at least 8 KB smaller inlined than the plain carried one',
     inline(prog(5, false, CARRY)).size - inline(prog(5, false, WHOLE)).size >= 8 * 1024, `${inline(prog(5, false, CARRY)).size} vs ${inline(prog(5, false, WHOLE)).size}`);
+  // (one colour style, DC_STYLE: dcolorAt reads no uStyle and holds only that style's code, at least 1.5 KB less inlined
+  // than every style's; without it, dcolorAt picks the style by uStyle)
+  const styled = (n) => prog(5, false, { carry: true, pre: `#define DC_STYLE ${n}\n`, main: '' });
+  const dcAt = (src) => functions(preprocess(src).text).get('dcolorAt').text;
+  const general = inline(prog(5, false, CARRY)).size;
+  const perStyle = [0, 1, 2, 3, 4].map((n) => ({ n, kb: +((general - inline(styled(n)).size) / 1024).toFixed(2), uStyle: /\buStyle\b/.test(dcAt(styled(n))) }));
+  check('a carried program of one colour style: its dcolorAt reads no uStyle and is at least 1.5 KB smaller inlined, every style\'s reads it',
+    perStyle.every((r) => !r.uStyle && r.kb >= 1.5) && /\buStyle\b/.test(dcAt(prog(5, false, CARRY))), JSON.stringify(perStyle));
   // (SwiftShader's programs, IX_CHAIN3_CALLS: ixChain3 is three calls, the chain three times, six with a staged shape)
   const sw = (src) => copies('#define IX_CHAIN3_CALLS 1\n' + src).get('chainRange');
   check('IX_CHAIN3_CALLS: the carried program holds 3 copies of chainRange', sw(prog(5, false, CARRY)) === 3, sw(prog(5, false, CARRY)));

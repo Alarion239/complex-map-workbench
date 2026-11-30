@@ -3505,15 +3505,19 @@
   // queue: they can delay its first frame, never what it shows.
   // Last, the scope not shown (svOtherScopeJobs), whose carried colour has programs of its own (Everywhere's tests no
   // shape: GLR.packShapes' whole): the plane shown at rest, then each part of the first glide, so a switch of scope at
-  // rest links none of the programs its first frames draw with. Those jobs are no part of svReady either
+  // rest links none of the programs its first frames draw with. Those jobs are no part of svReady either.
+  // After them, the colour style's (svStyleTwinJobs): the carried colour's programs are compiled for the style shown, and
+  // the all-style twin of the scope shown's (its glides' and the plane shown's) is linked and drawn once, as no pane's yet,
+  // so after a switch of style the frames draw with it while their own programs link (GLR's styleTwin)
   const SV_INV_WARM_MAX = 4;
   // (the left pane's stand-in for a NEWT frame's warm draw, the pane itself (its prototype, so its methods) but SV_WARM_NR_PX
   // device px square; warm: its roots pass
   // keeps to targets of its own, GLR.newtRoots' st.warm, and leaves the glide frames' roots as they were)
   const SV_WARM_NR_PX = 16;
   const svWarmPane = () => Object.create(paneL, { pw: { value: SV_WARM_NR_PX }, ph: { value: SV_WARM_NR_PX }, warm: { value: true } });
-  // (the jobs left [{b, u, asked, scope, mask}], u null for a plane's frame at rest (svRestWarmPlanes), scope set for the
-  // scope not shown and mask for its regions' mask's program (svOtherScopeJobs), for what svInvWarmKey names:
+  // (the jobs left [{b, u, asked, scope, mask, twin}], u null for a plane's frame at rest (svRestWarmPlanes), scope set for
+  // the scope not shown and mask for its regions' mask's program (svOtherScopeJobs), twin for an all-style twin
+  // (svStyleTwinJobs), for what svInvWarmKey names:
   // the chain, the surface, the scope, the colour plane, the colour style and the plane shown; svInvFlushing: a job's
   // frame is still running on the GPU; read by the test hooks; svInvQueuedAt, svInvReadyAt: when the jobs were queued,
   // and since when svReady has read ready, 0 while it does not)
@@ -3559,9 +3563,15 @@
     const mask = /** @type {any[]} */ (svMaskOn(scope) && GLR.inverseRequest ? [{ mask: true, scope }] : []);
     return mask.concat(svRestWarmPlanes([0]).map((k) => ({ b: k, u: null, asked: false, scope })), first.map((g) => ({ b: g.b, u: g.u, asked: false, scope })));
   }
+  // the jobs of the all-style twins: one per glide of the jobs and for the plane shown at rest; none in the Cauchy style,
+  // whose programs are of one style whatever the style chosen
+  function svStyleTwinJobs() {
+    if (S.dc === 'cauchy') return [];
+    return svInvGlides().map((g) => ({ b: g.b, u: g.u, asked: false, twin: true })).concat(svRestWarmPlanes([0]).map((k) => ({ b: k, u: null, asked: false, twin: true })));
+  }
   function svPrestartInv() {
     svInvWarmKey = svInvKey();
-    svInvJobs = /** @type {any[]} */ (svInvGlides().map((g) => ({ b: g.b, u: g.u, asked: false }))).concat(svRestWarmPlanes().map((k) => ({ b: k, u: null, asked: false })), svOtherScopeJobs());
+    svInvJobs = /** @type {any[]} */ (svInvGlides().map((g) => ({ b: g.b, u: g.u, asked: false }))).concat(svRestWarmPlanes().map((k) => ({ b: k, u: null, asked: false })), svOtherScopeJobs(), svStyleTwinJobs());
     svInvQueuedAt = performance.now();
     svInvReadyAt = 0;
     svInvWarmNext();
@@ -3646,7 +3656,18 @@
       if (wait > 0) { setTimeout(svInvWarmNext, Math.max(wait, SV_INV_WARM_AGAIN_MS)); return; }
       const job = svInvJobs[0], globe = SV.surf === 'sphere', T = svT();
       // (a plane's frame at rest and the scope not shown's jobs are put off while a press waits behind the gate)
-      if (SV.gate && (job.u == null || job.scope)) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
+      if (SV.gate && (job.u == null || job.scope || job.twin)) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
+      // (an all-style twin: asked for, then once linked drawn once, GLR.inverseWarmup's warm)
+      if (job.twin) {
+        const f = job.u == null ? svRestWarmFrame(job.b) : svInvFrame(job.b, job.u, globe);
+        const sts = f ? f.sts.map((x) => Object.assign({}, x, { styleAll: true, offView: true })) : [];
+        if (sts.length && !job.asked) { GLR.inverseWarmup(sts, { start: true }); job.asked = true; svInvWarmNext(); return; }
+        const w = sts.length ? GLR.inverseWarmup(sts, { warm: true }) : { done: 0, total: 0 };
+        if (w.done < w.total) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
+        svInvJobs.shift();
+        svInvWarmNext();
+        return;
+      }
       // (the mask's program: asked for until it has linked)
       if (job.mask) {
         if (GLR.inverseRequest(1, 'flat', true) === 'pending') { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }

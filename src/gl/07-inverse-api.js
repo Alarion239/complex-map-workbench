@@ -169,9 +169,9 @@
   // context loss clears them) with their own LRU of INV_KEEP that never evicts a program drawn in this or the last frame.
   // Never a history stand-in. A failed compile is silent (one console line, no frameErr / lastError) and marks the
   // chain structure ineligible for the session. INV_KEEP holds what the steps view links at rest (its svPrestartInv): its
-  // glides' programs (4), the planes either side (2) and the plane shown, and the scope not shown's mask, plane shown and
-  // first glide (up to 6)
-  const INV_KEEP = 13;
+  // glides' programs (4), the planes either side (2) and the plane shown, the scope not shown's mask, plane shown and first
+  // glide (up to 6), and the all-style twins of the glides' and the plane shown's (5)
+  const INV_KEEP = 18;
   let invFrame = 0;                     // begin() / viewport() count: "this or the previous frame" = the last 4
   const invFailed = new Set();          // inverse keys whose program failed (session)
   // (inv.srcKey: what the program's text is built from, GLChain's inverse key and the constants it bakes in)
@@ -180,36 +180,58 @@
   // compilers cannot fold, so its text is new to the machine (macOS caches compiled Metal libraries system-wide, and
   // ANGLE strips comments): its compile and first draw are cold, as on a user's first visit
   let coldNonce = 0;
-  // the carried colour's variant of the inverse program (extra = INV_CARRY): each covering sheet's point z on
+  // the carried colour's variant of the inverse program (extra: carryVariant's): each covering sheet's point z on
   // plane uGs is shaded with the colour plane's colour of it, dcolor(G(z)), G the stages (uGs, uGt] (the forward
   // chain's chainRange, compiled in beside the walker), its footprints from the walk's dz across and down a pixel
   // (dcolorD: the screen's derivatives mean nothing inside the walk). G at z and z + dX; with uGan (G analytic) the
   // footprint down is G'(z) dY from the one across, else G at z + dY too (ixChain3, one chain call site). One dcolorD
-  // call site: z and its footprints themselves when G is the identity (uGs >= uGt)
-  const INV_CARRY = { carry: true, pre: '', main: '' };
-  // (its variant for a shape of a later plane, uShStage and the boundary draw compiled in: the chain's range evaluations the
-  // test adds weigh on the programs that never draw one)
-  const INV_CARRY_STAGED = { carry: true, staged: true, pre: '#define IX_STAGED 1\n', main: '' };
-  // (its variant for the whole plane, a shape marked whole (the steps view's Everywhere): ixShapePx compiled down to its
-  // finiteness test, IX_WHOLE, without the shapes' level code, which is most of what a shape adds to the program)
-  const INV_CARRY_WHOLE = { carry: true, whole: true, pre: '#define IX_WHOLE 1\n', main: '' };
-  // (CARRY_CAUCHY: each with the Cauchy integral compiled in, drawn only while the style is Cauchy with its residue data)
-  const INV_CARRY_CZ = Object.assign({}, INV_CARRY, { cz: true }), INV_CARRY_STAGED_CZ = Object.assign({}, INV_CARRY_STAGED, { cz: true });
-  const INV_CARRY_WHOLE_CZ = Object.assign({}, INV_CARRY_WHOLE, { cz: true });
-  // the carried colour's variant for st: staged, whole or neither, Cauchy or not
+  // call site: z and its footprints themselves when G is the identity (uGs >= uGt).
+  // Its variants: staged, for a shape of a later plane (uShStage and the boundary draw compiled in: the chain's range
+  // evaluations the test adds weigh on the programs that never draw one); whole, for the whole plane, a shape marked whole
+  // (the steps view's Everywhere: ixShapePx compiled down to its finiteness test, IX_WHOLE, without the shapes' level code,
+  // which is most of what a shape adds to the program); neither; each with the Cauchy integral compiled in or not (cz,
+  // CARRY_CAUCHY: drawn only while the style is Cauchy with its residue data); and each for one colour style, style the
+  // index uStyle would hold (DC_STYLE: dcolorAt without the other styles' code), or -1 for every style (its all-style
+  // twin, which draws while a style's own program links: styleTwin). One extra object per variant
+  const carryVariants = new Map();
+  function carryVariant(staged, whole, cz, style) {
+    const k = `${staged ? 's' : whole ? 'w' : 'p'}${cz ? 'z' : ''}${style}`;
+    let e = carryVariants.get(k);
+    if (!e) {
+      e = { carry: true, staged, whole: !staged && whole, cz, style, main: '',
+        pre: (staged ? '#define IX_STAGED 1\n' : whole ? '#define IX_WHOLE 1\n' : '') + (style >= 0 ? `#define DC_STYLE ${style}\n` : '') };
+      carryVariants.set(k, e);
+    }
+    return e;
+  }
+  // the carried colour's variant for st: staged, whole or neither, Cauchy or not, for st.carry's style (the Cauchy style
+  // colours as Tiles, STYLES' 0) unless st.styleAll (the all-style twin)
   const carryExtra = (st, staged, whole) => {
     const cz = carryCauchyOn(st.carry);
-    if (staged) return cz ? INV_CARRY_STAGED_CZ : INV_CARRY_STAGED;
-    if (whole) return cz ? INV_CARRY_WHOLE_CZ : INV_CARRY_WHOLE;
-    return cz ? INV_CARRY_CZ : INV_CARRY;
+    return carryVariant(staged, whole, cz, st.styleAll ? -1 : cz ? 0 : STYLES[st.carry.style] ?? 0);
   };
+  // the all-style twin of a variant compiled for one style, when it is linked and drawn once (warm), as a stand-in for
+  // that variant while it links; else null (asking never starts the twin's compile)
+  function styleTwin(B, globe, extra, inv) {
+    if (!(extra && extra.carry && extra.style >= 0)) return null;
+    const tw = /** @type {any} */ (invProgram(B, globe, false, carryVariant(extra.staged, extra.whole, extra.cz, -1), inv));
+    return tw.state === 'ready' && tw.P.warm ? tw : null;
+  }
+  // invProgram for a carried variant of one style, its warm all-style twin standing in while it is not ready: then the
+  // variant itself is asked for as one no pane shows yet (offView: progStatus does not count it, its landing redraws no
+  // pane), and not started in motion (its link would share the cores with the frames)
+  function invProgramStyled(B, globe, start, extra, inv, offView, motion) {
+    const twin = styleTwin(B, globe, extra, inv);
+    const own = /** @type {any} */ (invProgram(B, globe, start && !(twin && motion), extra, inv, offView || !!twin));
+    return own.state !== 'ready' && twin ? twin : own;
+  }
   // whether st's carried program is the staged variant: the shape's own plane when its record is known, else st.staged
   const stagedOf = (st, rec) => rec ? rec.stage > 0 : !!st.staged;
   // whether st's carried program is the whole plane's variant: its record's, else its shape's (st.shape.whole)
   const wholeOf = (st, rec) => !!(rec ? rec.whole : st.shape && st.shape.whole);
   // (the carried variants compile the current chain in, invCarrySrc: their key names it, as a forward program's does,
   // so a chain with the same inverse ops never draws with another chain's code)
-  const carryKey = (extra) => (extra && extra.carry ? (extra.staged ? 'carrystaged' : extra.whole ? 'carrywhole' : 'carry') + (extra.cz ? 'cz' : '') + ':' + cur.key : '');
+  const carryKey = (extra) => (extra && extra.carry ? (extra.staged ? 'carrystaged' : extra.whole ? 'carrywhole' : 'carry') + (extra.cz ? 'cz' : '') + (extra.style >= 0 ? 's' + extra.style : '') + ':' + cur.key : '');
   // (two parts: the chain and the declaration before INV_HEAD, which calls it; dcolor after it, which declares uDpr)
   function invCarrySrc(info) {
     return '#define IX_CARRY 1\n' + info.source + 'vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY);\n';
@@ -778,30 +800,34 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     const globe = st.viewKind === 'globe', look = st.look || {};
     return { B: invB(look.alphaOwn ?? look.alpha ?? 1), globe, extra: st.carry ? carryExtra(st, !globe && stagedOf(st, rec), wholeOf(st, rec)) : st.extra };
   }
-  // the state of the program drawInverse(st) would draw with (st.staged: for a shape of a later plane; st.offView: invProgram's offView), nothing drawn: 'ready' (it or a ready B class of it
+  // the state of the program drawInverse(st) would draw with (st.staged: for a shape of a later plane; st.offView: invProgram's offView;
+  // st.styleAll: the all-style twin), nothing drawn: 'ready' (it, a ready B class of it or its warm all-style twin
   // draws), 'pending' (still linking: drawInverse answers 'pending'), 'error' or 'none' (drawInverse cannot draw st);
   // asking begins its compile when it is missing, as drawInverse does (st.start false: it does not, and a missing one is
   // 'none'). For st.coldOk callers: a cold ready program counts as ready
   function inverseState(st) {
     if (!ok || !st || !st.plan || !st.prep || !st.prep.ok) return 'error';
     const { B, globe, extra } = invArgs(st, pack && pack.recs.get(st.shapeId ?? (st.shape && st.shape.id)));
-    const pr = /** @type {any} */ (invProgram(B, globe, st.start !== false, extra, st.inv, st.offView));
+    const pr = /** @type {any} */ (invProgramStyled(B, globe, st.start !== false, extra, st.inv, st.offView, false));
     if (pr.state === 'pending') return !st.inv && invAltProgram(B, globe, extra, true) ? 'ready' : 'pending';
     return pr.state;
   }
   // How far the inverse programs of the states sts (drawInverse's arguments, as inverseState takes them) have come:
   // {done, total}. A state counts its program and, when its plan's first inverted op is a NEWT op, the roots program its
   // frame draws first (newtRoots). A program is done when it has linked (a cold one too: its first draw is the caller's,
-  // or the frame's), or when nothing will come of it (no inverse for it, a failed compile, a side draw). start: begin the
-  // compile of a program not started (it waits while the chain's forward programs link, and is asked again by the next
-  // call)
+  // or the frame's; a program of one colour style whose all-style twin stands in for it), or when nothing will come of it (no
+  // inverse for it, a failed compile, a side draw). start: begin the compile of a program not started (it waits while the
+  // chain's forward programs link, and is asked again by the next call); warm: a linked program never drawn is drawn once
+  // (warmInverse's one-pixel draw), so that it can stand in (styleTwin)
   function inverseWarmup(sts, opt = {}) {
     let done = 0, total = sts.length;
     if (!ok || lost) return { done, total };
     const over = (pr) => pr.state === 'ready' || pr.state === 'error' || (pr.state === 'none' && pr.reason !== INV_NOT_STARTED);
     for (const st of sts) {
       const { B, globe, extra } = invArgs(st, null);
-      if (over(/** @type {any} */ (invProgram(B, globe, !!opt.start, extra, st.inv, st.offView)))) done++;
+      const pr = /** @type {any} */ (invProgramStyled(B, globe, !!opt.start, extra, st.inv, st.offView, false));
+      if (opt.warm && pr.state === 'ready' && !pr.P.warm && pr.P.p) { flushHalf(); warmDraw(pr.P, false); pr.P.warm = true; }
+      if (over(pr)) done++;
       const nr = /** @type {any} */ (nrProgram(st, !!opt.start));
       if (nr) { total++; if (over(nr)) done++; }
     }
@@ -815,16 +841,18 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // globe)
     const args = invArgs(st, rec), { globe, extra } = args, look = st.look || {};
     let B = args.B;
-    let pr = /** @type {any} */ (invProgram(B, globe, true, extra, st.inv));
+    let pr = /** @type {any} */ (invProgramStyled(B, globe, true, extra, st.inv, false, !!st.motion));
     // A program that is still compiling, or ready but never drawn (cold: its first draw builds the Metal pipeline, a
     // 75-205 ms stall of the GPU process), is not drawn in a frame that defers cold programs: a live pane in motion
     // (st.motion) or any live frame (st.coldOk === false: the app warms it at an idle moment with warmInverse, then
-    // redraws). Another ready, warm B class of the same program draws instead (the opacity slider), else
-    // the forward stand-in ('pending'). Exports (coldOk) and direct callers draw it, stall included.
+    // redraws). Another ready, warm B class of the same program draws instead (the opacity slider), else its warm
+    // all-style twin (styleTwin), else the forward stand-in ('pending'). Exports (coldOk) and direct callers draw it,
+    // stall included.
     const defer = st.motion || st.coldOk === false;
     if (pr.state === 'pending' || (pr.state === 'ready' && !pr.P.warm && defer)) {
-      const alt = st.inv ? null : invAltProgram(B, globe, extra, true);
+      const alt = st.inv ? null : invAltProgram(B, globe, extra, true), twin = alt ? null : styleTwin(B, globe, extra, st.inv);
       if (alt) { pr = { state: 'ready', P: alt.P }; B = alt.B; invAltUsed = true; }
+      else if (twin) pr = twin;
       else if (pr.state === 'ready') pr = { state: 'pending', cold: true };
     }
     if (pr.state === 'pending') { framePending = true; standIn(pr.id); return 'pending'; }
