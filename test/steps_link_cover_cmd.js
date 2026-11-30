@@ -16,7 +16,7 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return c
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const BASE = `http://localhost:${PORT}`;
 const ZOOM_NOTCHES = 3;     // wheel notches out (a pixel-mode deltaY of NOTCH_DY each: the scale times 0.85)
-const NOTCH_DY = 100;
+const NOTCH_DY = 100, NOTCH_DONE = 0.86;
 const SAT = 30;             // a pixel's saturation (max − min channel) above which it has colour; the paper is grey
 const COVER_BARE = 50;      // the held frame's bare pixels where the linked frame has colour, at most
 const POLL = (cond, ms) => ev(`(async () => { const t = performance.now() + ${ms}; while (!(${cond}) && performance.now() < t) await new Promise((r) => setTimeout(r, 100)); return !!(${cond}); })()`);
@@ -34,10 +34,12 @@ await ev(`__cmwSteps({ T: 0, scope: 'all', go: 2, now: true }); 1`);
 const meshesIdle = () => ev(`(async () => { const t = performance.now() + 60000; let quiet = 0; while (quiet < 10 && performance.now() < t) { const s = __cmwSphere(); quiet = s.entries.length && !s.jobs.length ? quiet + 1 : 0; await new Promise((r) => setTimeout(r, 100)); } await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return quiet >= 10; })()`);
 await meshesIdle();
 const b = await ev(`(() => { const r = document.getElementById('plotL').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+// (each notch: the pane's scale down to NOTCH_DONE of what it was before)
 for (let k = 0; k < ZOOM_NOTCHES; k++) {
+  const s0 = await ev('__cmwSteps().win[2]');
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: b[0], y: b[1] });
   await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: b[0], y: b[1], deltaX: 0, deltaY: NOTCH_DY });
-  await ev(`new Promise((r) => setTimeout(() => r(1), 600))`);
+  ok(`notch ${k + 1}: the pane zooms out`, await POLL(`__cmwSteps().win[2] <= ${NOTCH_DONE * s0}`, 10000), { s0, s: await ev('__cmwSteps().win[2]') });
 }
 info.idle = await meshesIdle();
 info.win = await ev('__cmwSteps().win');
