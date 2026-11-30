@@ -90,9 +90,10 @@ info.renderer = await ev(`(() => { try { const g = document.createElement('canva
 const cmp = LB.compare(BASELINE, label, { matrix: info.matrix, renderer: info.renderer, skipped: info.skipped, rows: Object.fromEntries(report.map((r) => [r.id, r.n])) });
 if (cmp.fixed) info.fixed = cmp.fixed;
 if (CFG.mode === 'gate') {
-  if (cmp.kind === 'no-run') fails.push(`gate: ci/layout_baseline.json has no run ${label}`);
+  if (cmp.kind === 'bad-renderer') fails.push(`gate: the renderer could not be read (${JSON.stringify(info.renderer)}): no baseline entry can match it; run where Chrome has WebGL2 (ci/README.md, Layout invariants)`);
+  else if (cmp.kind === 'no-run') fails.push(`gate: ci/layout_baseline.json has no run ${label}`);
   // (tiers on #499: a machine's new Mesa or LLVM must not switch the gate off quietly: it asks for an entry of its own)
-  else if (cmp.kind === 'no-renderer') fails.push(`gate: ci/layout_baseline.json has no entry for this renderer (${info.renderer}; the entries are for ${cmp.renderers.join('; ')}): make one at a head whose matrix is theirs and compare its rows with theirs (ci/README.md, Layout invariants; node ci/layout_ratchet.js update --init <this run's result>)`);
+  else if (cmp.kind === 'no-renderer') fails.push(`gate: ci/layout_baseline.json has no entry for this renderer (${info.renderer}; the entries are for ${cmp.renderers.join('; ')})${cmp.diffs.length ? `; this run differs from them by ${cmp.diffs.join('; ')}` : ''}: check which lavapipe draws (ci/README.md, Layout invariants), or make this renderer's entry there (node ci/layout_ratchet.js update --init <this run's result>)`);
   else if (cmp.kind === 'matrix') fails.push(`gate: the matrix changed since this renderer's entry: make a new one (node ci/layout_ratchet.js update --init <this run's result>)`);
   else {
     const added = new Set(cmp.added);

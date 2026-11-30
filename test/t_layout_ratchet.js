@@ -42,25 +42,50 @@ ok('update --init refuses new keys over the same matrix and renderer', run('upda
 ok('update --rules takes them in (the checks changed)', run('update', '--rules', r2).status === 0 && 'clipped e' in entry('en', 'lavapipe').rows);
 
 // per renderer (#2379): CI's lavapipe and a local one each have an entry, and a run is gated against its own
-const ci = JSON.stringify(entry('en', 'lavapipe'));
+const ci = JSON.stringify(entry('en', 'lavapipe'));   // (rows: overlap a × b, covered c × d, clipped e)
 const other = run('check', res('en', ['overlap a × b'], { renderer: 'local lavapipe' }));
-ok('a renderer with no entry fails the check, and says which renderers have one', other.status === 1 && /no entry for this renderer \(local lavapipe\).*lavapipe/.test(other.stdout), other.stdout);
-const loc = res('en', ['overlap a × b', 'clipped f'], { renderer: 'local lavapipe' });
-ok('update without --init refuses a renderer with no entry', run('update', loc).status === 1 && !entry('en', 'local lavapipe'));
-ok('update --init adds that renderer\'s entry', run('update', '--init', loc).status === 0 && Object.keys(entry('en', 'local lavapipe').rows).sort().join() === 'clipped f,overlap a × b');
+ok('a renderer with no entry fails the check, and says which renderers have one and how it differs from them', other.status === 1 && /no entry for this renderer \(local lavapipe\).*lavapipe.*differs from them by: GONE covered c × d; GONE clipped e/.test(other.stdout), other.stdout);
+const same3 = ['overlap a × b', 'covered c × d', 'clipped e'];
+ok('update without --init refuses a renderer with no entry', run('update', res('en', same3, { renderer: 'local lavapipe' })).status === 1 && !entry('en', 'local lavapipe'));
+ok('--init refuses a new renderer over another matrix than the other entries\'', run('update', '--init', res('en', same3, { renderer: 'local lavapipe', matrix: 'M2' })).status === 1 && !entry('en', 'local lavapipe'));
+const loc = res('en', ['overlap a × b', 'covered c × d', 'clipped f'], { renderer: 'local lavapipe' });
+const u1 = run('update', '--init', loc);
+ok('--init refuses a new renderer whose keys differ from the others\', and lists each difference', u1.status === 1 && /NEW clipped f; GONE clipped e/.test(u1.stderr) && !entry('en', 'local lavapipe'), u1.stderr);
+ok('--own naming only some of the differences is refused', run('update', '--init', '--own', 'NEW clipped f', '--why', 'r', loc).status === 1 && !entry('en', 'local lavapipe'));
+ok('--own naming them all without --why is refused', run('update', '--init', '--own', 'NEW clipped f', '--own', 'GONE clipped e', loc).status === 1 && !entry('en', 'local lavapipe'));
+ok('--own naming a difference the run does not have is refused', run('update', '--init', '--own', 'NEW clipped f', '--own', 'GONE clipped e', '--own', 'NEW clipped z', '--why', 'r', loc).status === 1 && !entry('en', 'local lavapipe'));
+const u2 = run('update', '--init', '--own', 'NEW clipped f', '--own', 'GONE clipped e', '--why', 'the font\'s metrics', loc);
+ok('--init with each difference named and a reason adds that renderer\'s entry, the names and reason kept in it', u2.status === 0 && Object.keys(entry('en', 'local lavapipe').rows).sort().join() === 'clipped f,covered c × d,overlap a × b' && JSON.stringify(entry('en', 'local lavapipe').own) === JSON.stringify({ why: 'the font\'s metrics', keys: ['GONE clipped e', 'NEW clipped f'] }), u2.stderr);
 ok('the first renderer\'s entry is unchanged, and still first', JSON.stringify(entry('en', 'lavapipe')) === ci && base().runs.en[0].renderer === 'lavapipe');
-ok('a local run is gated against its own entry: its keys pass', run('check', res('en', ['overlap a × b', 'clipped f'], { renderer: 'local lavapipe' })).status === 0);
-const locNew = run('check', res('en', ['overlap a × b', 'clipped f', 'clipped e'], { renderer: 'local lavapipe' }));
+ok('a local run is gated against its own entry: its keys pass', run('check', res('en', ['overlap a × b', 'covered c × d', 'clipped f'], { renderer: 'local lavapipe' })).status === 0);
+const locNew = run('check', res('en', ['overlap a × b', 'covered c × d', 'clipped f', 'clipped e'], { renderer: 'local lavapipe' }));
 ok('a local run with a key its entry lacks fails, though the other renderer\'s entry has it', locNew.status === 1 && /NEW: clipped e/.test(locNew.stdout), locNew.stdout);
-ok('a run on the first renderer is still gated against its own entry', run('check', res('en', ['overlap a × b', 'clipped e'])).status === 0 && run('check', res('en', ['overlap a × b', 'clipped f'])).status === 1);
-ok('a third renderer with no entry still fails', run('check', res('en', ['overlap a × b'], { renderer: 'Apple M2' })).status === 1);
-ok('lowering one renderer\'s entry leaves the other alone', run('update', res('en', ['overlap a × b'], { renderer: 'local lavapipe' })).status === 0 && Object.keys(entry('en', 'local lavapipe').rows).join() === 'overlap a × b' && JSON.stringify(entry('en', 'lavapipe')) === ci);
+ok('a run on the first renderer is still gated against its own entry', run('check', res('en', same3)).status === 0 && run('check', res('en', ['overlap a × b', 'clipped f'])).status === 1);
+ok('a third renderer with no entry still fails', run('check', res('en', same3, { renderer: 'Apple M2' })).status === 1);
+ok('lowering one renderer\'s entry leaves the other alone', run('update', res('en', ['overlap a × b', 'clipped f'], { renderer: 'local lavapipe' })).status === 0 && Object.keys(entry('en', 'local lavapipe').rows).sort().join() === 'clipped f,overlap a × b' && JSON.stringify(entry('en', 'lavapipe')) === ci);
 ok('--init over the same renderer and matrix still refuses new keys', run('update', '--init', res('en', ['overlap a × b', 'clipped g'], { renderer: 'local lavapipe' })).status === 1 && !('clipped g' in entry('en', 'local lavapipe').rows));
 ok('--init over another matrix replaces only that renderer\'s entry', run('update', '--init', res('en', ['clipped h'], { renderer: 'local lavapipe', matrix: 'M2' })).status === 0 && entry('en', 'local lavapipe').matrix === 'M2' && JSON.stringify(entry('en', 'lavapipe')) === ci && base().runs.en.length === 2);
+
+// a renderer that could not be read (none, empty, or the suite's 'unknown': no WebGL2) never has an entry and never passes
+const before = fs.readFileSync(B, 'utf8');
+for (const r of [null, '', 'unknown']) {
+  const f = res('en', same3, { renderer: r });
+  ok(`renderer ${JSON.stringify(r)}: the check fails`, run('check', f).status === 1);
+  ok(`renderer ${JSON.stringify(r)}: update --init, --rules and both are refused, nothing written`, ['--init', '--rules'].every((fl) => run('update', fl, f).status === 1) && run('update', '--init', '--rules', f).status === 1 && fs.readFileSync(B, 'utf8') === before);
+}
+const raw = path.join(dir, 'raw.json');
+fs.writeFileSync(raw, JSON.stringify({ run: 'en', out: { info: { matrix: 'M1', skipped: [] }, report: [] } }));
+ok('a result with no renderer at all fails the check and is not written', run('check', raw).status === 1 && run('update', '--init', raw).status === 1 && fs.readFileSync(B, 'utf8') === before);
+// (an 'unknown' entry written by hand into the baseline is never matched)
+const handB = JSON.parse(before); handB.runs.en.push({ matrix: 'M1', renderer: 'unknown', skipped: [], rows: { 'overlap a × b': 1 } }); fs.writeFileSync(B, JSON.stringify(handB));
+ok('an \'unknown\' entry in the baseline does not let an \'unknown\' run pass', run('check', res('en', ['overlap a × b'], { renderer: 'unknown' })).status === 1);
+fs.writeFileSync(B, before);
+ok('a run the baseline has no entry for fails the check even with no rows', run('check', res('de', [])).status === 1);
 
 const r4 = res('ru', ['overlap a × b']);
 ok('another run is its own row of the baseline', run('check', r4).status === 1);
 ok('update --init writes a new run beside the others', run('update', '--init', r4).status === 0 && Object.keys(base().runs).join() === 'en,ru');
+ok('a new renderer with exactly the other entries\' keys and states needs no --own', run('update', '--init', res('ru', ['overlap a × b'], { renderer: 'Apple M2' })).status === 0 && entry('ru', 'Apple M2') && !entry('ru', 'Apple M2').own);
 
 // an entry written as one object (the format before entries per renderer) is that run's one entry
 fs.writeFileSync(B, JSON.stringify({ runs: { it: { matrix: 'M1', renderer: 'lavapipe', skipped: [], rows: { 'clipped x': 4 } } } }));
@@ -81,6 +106,11 @@ const s1 = LB.compare(BL, 'en', rr('R1', { a: 1 }));
 ok('compare: a key the run did not see is fixed; a state that no longer opens is lost', s1.kind === 'same' && s1.fixed.join() === 'b' && !s1.added.length && !s1.lost.length && LB.compare(BL, 'en', rr('R2', { a: 1 }, { skipped: ['s1'] })).lost.join() === 's1');
 const p = LB.put(BL, 'en', rr('R2', { c: 1 }));
 ok('put: replaces the renderer\'s entry in place, leaves the other and the input alone', p.en.length === 2 && p.en[0] === BL.runs.en[0] && p.en[1].rows.c === 1 && BL.runs.en[1].rows.a === 1);
+ok('compare: a renderer that could not be read is never matched', [null, '', ' ', 'unknown'].every((r) => LB.compare({ runs: { en: [{ matrix: 'M1', renderer: r, skipped: [], rows: {} }] } }, 'en', rr(r, {})).kind === 'bad-renderer'));
+ok('put: a renderer that could not be read is refused', [null, '', 'unknown'].every((r) => { try { LB.put(BL, 'en', rr(r, {})); return false; } catch (e) { return /could not be read/.test(e.message); } }));
+const nd = LB.compare(BL, 'en', rr('R3', { a: 1, c: 1 }, { skipped: ['s2'] }));
+ok('compare: a new renderer\'s differences from every other entry, without repeats', nd.sameMatrix && JSON.stringify(nd.diffs) === JSON.stringify(['NEW c', 'GONE b', 'skipped: s2', 'opened: s1']), nd.diffs);
+ok('compare: a new renderer over another matrix than the others', LB.compare(BL, 'en', rr('R3', {}, { matrix: 'M2' })).sameMatrix === false);
 ok('put: a new renderer goes after the others', LB.put(BL, 'en', rr('R3', {})).en.map((e) => e.renderer).join() === 'R1,R2,R3');
 
 fs.rmSync(dir, { recursive: true, force: true });

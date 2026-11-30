@@ -1,5 +1,5 @@
 {
- "about": "test/layout_invariants_cmd.js: per run, one entry per renderer (the gate uses the entry of the renderer it runs on; a renderer with none fails): its matrix and renderer, the states that did not open, and each violation row's key with the matrix points it was seen at (ci/layout_ratchet.js, test/lib/layout_baseline.js)",
+ "about": "test/layout_invariants_cmd.js: per run, one entry per renderer (the gate uses the entry of the renderer it runs on; a renderer with none, or one that could not be read, fails): its matrix and renderer, the states that did not open, each violation row's key with the matrix points it was seen at, and own (the keys a renderer's first entry was let differ by, and why) (ci/layout_ratchet.js, test/lib/layout_baseline.js)",
  "runs": {
   "en": [
    {

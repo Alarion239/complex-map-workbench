@@ -358,17 +358,37 @@ its first point (`shots/`, kept in the job's artifact although the suite passes:
   whose key that entry lacks fails the job, and so does a state that opened for the entry and doesn't now. The
   entries: CI's lavapipe (`ubuntu-26.04`: Vulkan 1.4.335, LLVM 21.1.8), made from CI's own runs, and our machines'
   lavapipe (Ubuntu 24.04's `mesa-vulkan-drivers` 25.2.8: Vulkan 1.4.318, LLVM 20.1.2), made locally. Another matrix,
-  or a renderer with no entry (a machine's new Mesa or LLVM), fails too, and asks for an entry (`update --init`).
-- **A new renderer's entry** is made at a head whose matrix is the other entries' (a head the gate passed on), never on
-  whatever head is at hand: run the layout shards there on that renderer, compare each run's rows with the other
-  renderers' entries key by key, and take it in only when each key that differs is the renderer's own (a font's
-  metrics or a pixel's rounding, shown on the row's screenshots) and not a layout change. `update --init` adds or
-  replaces only that renderer's entry; the others stay as they are. The local entry was made this way at b3b0b5e0d
-  (#2379).
-- **Locally**, the layout shards need lavapipe and the browser jobs' environment: `sudo apt-get install mesa-vulkan-drivers`,
-  `python3 build.py`, then `GALLIUM_OVERRIDE_CPU_CAPS=avx CMW_ANGLE=vulkan VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json
-  CMW_VENDOR=1 CMW_CHROME_ARGS='--no-sandbox --enable-features=Vulkan --use-vulkan=native --disable-vulkan-surface' node ci/browser.js --no-build --shard layout-1`
-  (and `layout-2`). The first line of the run names the renderer it drew with.
+  a renderer with no entry (a machine's new Mesa or LLVM), or one that could not be read (no WebGL2) fails too.
+- **Which lavapipe the local gate uses:** Ubuntu 24.04's `mesa-vulkan-drivers` 25.2.8, through its ICD file. The
+  first line of `ci/browser.js`'s output names what drew; it must read `Vulkan 1.4.318 (llvmpipe (LLVM 20.1.2 256 bits)`.
+  Any other lavapipe has no entry and fails, by design. For example, a container whose `VK_ICD_FILENAMES` points at
+  `/opt/lavapipe` draws with `Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 …`. Set the variable to the package's file, as
+  below.
+
+  ```sh
+  sudo apt-get install mesa-vulkan-drivers        # 25.2.8-0ubuntu0.24.04.5 on Ubuntu 24.04
+  python3 build.py
+  export GALLIUM_OVERRIDE_CPU_CAPS=avx CMW_ANGLE=vulkan VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json CMW_VENDOR=1 \
+    CMW_CHROME_ARGS='--no-sandbox --enable-features=Vulkan --use-vulkan=native --disable-vulkan-surface'
+  node ci/browser.js --no-build --shard layout-1   # en, and the rows and ground suites
+  node ci/browser.js --no-build --shard layout-2   # ru and it
+  ```
+- **A new renderer's entry** is made at a head whose matrix is the other entries' (a head the gate passed on), never
+  on whatever head is at hand. Each run's result is `.ci/browser/layout_invariants_cmd.js_<label>_.json`; copy the
+  three out between shards, since each `ci/browser.js` run clears `.ci/browser/`.
+  1. `node ci/layout_ratchet.js check <the three results>` names, per run, the renderers that have entries and every
+     difference from them: `NEW <key>` (the run has it, they don't), `GONE <key>`, `skipped: <state>`, `opened: <state>`.
+  2. Look at each difference on the row's screenshot (`shots/`). Only one that is the renderer's own (a font's
+     metrics, a pixel's rounding) may go in; a layout change is fixed.
+  3. Write the entry: `node ci/layout_ratchet.js update --init [--own '<difference>'… --why '<reason>'] <the three results>`.
+     It refuses a run over another matrix than the other entries', and any difference not named with `--own`; the
+     named ones and the reason are kept in the entry (`own`). It adds or replaces only that renderer's entry; the
+     others stay as they are.
+  4. A renderer that could not be read (none, or `unknown`: Chrome with no WebGL2) never gets an entry, and its runs
+     always fail.
+
+  The local entry was made this way at b3b0b5e0d: each run's keys, states and point counts were CI's, with no
+  difference to name.
 - **The baseline only goes down**, as with the lint ratchet. When a PR fixes rows, the job's summary lists them, and
   `node ci/layout_ratchet.js update <the saved job logs, or .ci/browser/layout_invariants_cmd.js_<run>.json>` lowers
   it. It reads the `LAYOUT-RESULT` line of a job's log, so no artifact download is needed.
