@@ -74,7 +74,9 @@
   // (HomRange.aheadPlaces) every AHEAD_EXACT_STRIDE-th, and its last, each between two planes (its frames at rest are judged
   // at rest) taking the inverse pass's paths there (svHomPaths: what the screen's frame draws by, svCarryExactHom). A motion
   // that does not is played live at once: a fill of it would draw its frames up to the first that is not exact and then
-  // play live anyway (svAheadFrame's 'exact'). Kept for the motion's key (svAheadKey), as the gate asks again every poll
+  // play live anyway (svAheadFrame's 'exact'). Kept for the motion's key (svAheadKey), as the gate asks again every poll; a
+  // motion found not exact is kept so only once the chain is prepared (svReady: its programs linked, its jobs done), as a
+  // GPU layer or a program not up yet answers no paths that a later poll finds
   const AHEAD_EXACT_STRIDE = 6;
   let svAheadExactMemo = null;
   function svAheadExact(M) {
@@ -91,7 +93,7 @@
       if (bt.u <= SV_REST_U || bt.b === bt.a) continue;
       ok = (bt.map.mode === 1 || bt.map.mode === 3) && !isDeriv(bt.b) && !!svHomPaths(bt.b, bt.u, svSpanPaths(bt)).h;
     }
-    svAheadExactMemo = { key, ok };
+    if (ok || svReady(null, true).ready) svAheadExactMemo = { key, ok };
     return ok;
   }
   // the gate's part for motion M (svReady(M)), or null when M is played live without waiting on its frames (its frames would
