@@ -23,8 +23,8 @@
 // --label L    the name of this run in the output lines (default: the name of the folder that holds dist/, e.g. a worktree's;
 //              'url' with --url)
 // --out FILE   the results as JSON (per scene: the rows below, gl: calls per frame, seq: each glide's frame ms, probe: the
-//              render-ahead state at the end: the chain's cost, its plan, the last motion's frames drawn ahead and the probe's log, and half: the half-resolution
-//              governor's frames at each size, __cmwSteps().half, where the build has it)
+//              render-ahead state at the end: the chain's cost, its plan, the last motion's frames drawn ahead and the probe's log,
+//              and half: the half-resolution governor's frames at each size, __cmwSteps().half, where the build has it)
 // The browser is the perf suite's (test/regress/perf/cdp.js: Chrome, with the platform's ANGLE back end, Metal on a Mac; CMW_ANGLE
 // and CMW_CHROME_ARGS as there), 1440 x 900, one fresh profile per run. Its timings are only comparable on a quiet machine.
 //
