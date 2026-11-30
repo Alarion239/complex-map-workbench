@@ -1,7 +1,8 @@
 // gate.yml (#2379): it runs only by hand, and its Gate job is a verdict over this run's own jobs. No job looks up,
 // reuses or waits for another run: the Gate job reads its needs' results and nothing else, no step polls or sleeps,
 // and every job has a timeout (the Gate job's 5 minutes). A second run on a branch waits for the first rather than
-// cancelling it. The Gate job's script runs here with the jobs' results substituted. Node and bash, no YAML library.
+// cancelling it. The plan job reads a run by hand's inputs only (#2740). The plan's ref and tier scripts and the Gate
+// job's script run here, the jobs' results substituted. Node and bash, no YAML library.
 // Run: node test/t_gate_workflow.js
 'use strict';
 const fs = require('fs');
@@ -53,6 +54,29 @@ for (const j of ['plan', 'unit', 'glsl', 'quality', 'perf', 'browser']) {
   ok(`Gate: ${j} cancelled: fail`, verdict({ [j]: 'cancelled' }).status === 1);
 }
 ok('Gate: the unit tests skipped: fail', verdict({ unit: 'skipped' }).status === 1);
+
+// the plan job (#2740): a run by hand is its only event, so it reads no pull request's or push's field; the reference
+// is the input, else the previous commit on main or the merge base with main; every job runs, and the GLSL pages every
+// chain on Windows unless the glsl input is core
+const plan = job('plan');
+ok('the plan reads no event but a run by hand (no github.event.*, no event_name, no labels)', !/github\.event\b|github\.event_name|labels\.\*/.test(plan), (/github\.event\S*/.exec(plan) || [])[0]);
+const step = (id) => { const m = new RegExp(`- id: ${id}\\n[\\s\\S]*?\\n( +)run: \\|\\n([\\s\\S]*?)(?=\\n {0,6}\\S|\\n*(?![\\s\\S]))`).exec(plan); return m ? m[2].split('\n').map((l) => l.slice(m[1].length + 2)).join('\n') : ''; };
+const sh = (code, env) => { const out = path.join(require('os').tmpdir(), `gate-wf-o-${process.pid}-${pass + fail}`); fs.writeFileSync(out, '');
+  const r = spawnSync('bash', ['-c', code], { cwd: ROOT, encoding: 'utf8', env: Object.assign({}, process.env, env, { GITHUB_OUTPUT: out, GITHUB_STEP_SUMMARY: '/dev/null' }) });
+  const o = fs.readFileSync(out, 'utf8'); fs.rmSync(out, { force: true }); return Object.assign(r, { out: o }); };
+const tier = step('tier');
+ok('the tier step is found', /ci\/impact\.js/.test(tier), plan.slice(0, 80));
+const tierArgs = (glsl) => sh(`node() { printf '%s\\n' "$@"; }; ${tier}`, { GLSL_INPUT: glsl, REF: 'abc' }).stdout.trim().split('\n');
+ok('tier: the whole gate, a run by hand, every chain on Windows (glsl all)', JSON.stringify(tierArgs('all')) === JSON.stringify(['ci/impact.js', '--ref', 'abc', '--github', '--full', 'a run by hand', '--glsl-deep', 'a run by hand']), tierArgs('all'));
+ok('tier: glsl core leaves --glsl-deep out', JSON.stringify(tierArgs('core')) === JSON.stringify(['ci/impact.js', '--ref', 'abc', '--github', '--full', 'a run by hand']), tierArgs('core'));
+const ref = step('ref');
+ok('the ref step is found, and reads the input through env (not spliced into the script)', /git merge-base origin\/main HEAD/.test(ref) && /REFERENCE: \$\{\{ inputs\.reference \}\}/.test(plan) && !/inputs\.reference/.test(ref), ref.slice(0, 80));
+const refOf = (input, onMain) => { const r = sh(ref.replace('${{ github.ref }}', onMain ? 'refs/heads/main' : 'refs/heads/x'), { REFERENCE: input }); return (/reference=(\w+)/.exec(r.out) || [])[1]; };
+const git = (...a) => spawnSync('git', a, { cwd: ROOT, encoding: 'utf8' }).stdout.trim();
+ok('ref: the input reference, resolved to its commit', refOf('HEAD~2', false) === git('rev-parse', 'HEAD~2'));
+ok('ref: empty on main: the previous commit', refOf('', true) === git('rev-parse', 'HEAD~1'));
+const mb = git('merge-base', 'origin/main', 'HEAD');
+ok('ref: empty on another branch: the merge base with main', !mb || refOf('', false) === mb, mb);
 
 console.log(`t_gate_workflow: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
