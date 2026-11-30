@@ -285,7 +285,8 @@
     if (o.axes) P.axes = o.axes;
     // a slide's figure fits under the frame title (16:9: about half its width tall)
     P.maxH = o.for === 'slides' ? 0.5 * W : Infinity;
-    const view = o.view || (A.svOn() && o.svPic === 'film' ? (o.film === 'number' ? 'svNumFilm' : 'svFilm') : A.svOn() && o.svPic === 'two' ? 'svTwo' : o.svPic === 'paths' && A.svOn() && A.svPathsFig && A.svPathsFig() && A.svPathsFig().i != null ? 'svPaths' : A.viewKind());
+    // (Two planes needs two: on a chain of one plane the picture is the shown plane)
+    const view = o.view || (A.svOn() && o.svPic === 'film' ? (o.film === 'number' ? 'svNumFilm' : 'svFilm') : A.svOn() && o.svPic === 'two' && A.svFrames().length > 1 ? 'svTwo' : o.svPic === 'paths' && A.svOn() && A.svPathsFig && A.svPathsFig() && A.svPathsFig().i != null ? 'svPaths' : A.viewKind());
     const name = (o.name || defaultName(view) || 'figure').replace(/[^A-Za-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'figure';
     // the caption language: o.lang ('en' | 'ru' | 'it'), else the interface's
     const lang = o.lang === 'en' || o.lang === 'ru' || o.lang === 'it' ? o.lang : uiLang();

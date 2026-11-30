@@ -9,8 +9,9 @@
   // The view reuses the app's views: a plane at or before the colour plane is Phase (or Landscape), one after it X → Y, always on
   // the left pane alone (solo 'L'); leftStage() is the shown plane, focusMap() the map into the colour plane.
   const SV = {
-    // (the steps view is the default; ?view=classic, or a host page that sets window.cmwView = 'classic' before the app starts, opens the classic views)
-    on: (() => { try { return (new URLSearchParams(location.search).get('view') || /** @type {any} */ (window).cmwView) !== 'classic'; } catch (e) { return true; } })(),
+    // (the steps view is the default; ?view=classic, or a host page that sets window.cmwView = 'classic' before the app starts, opens the classic views,
+    // except on a phone, which has the steps view's layout alone)
+    on: (() => { try { return (new URLSearchParams(location.search).get('view') || /** @type {any} */ (window).cmwView) !== 'classic' || Phone.fits(); } catch (e) { return true; } })(),
     core: '',        // the core that drew the left plane last: 'carry' (svRenderMoving's) or 'still' (the classic one's)
     bare: false,     // (a test hook's) the left pane's frames draw the colour layer alone
     poleFrameMs: 0,  // (a test hook's) a frame's pole search budget in ms, instead of SV_POLE_BUDGET when above 0 (a slow machine's): a glide frame's seed search (svPolesNow) and a held frame's tracks (svLinkHold)
@@ -29,7 +30,7 @@
     T: -1,           // the colour plane's stage (-1: the last plane, F's)
     scope: 'all',    // 'all' | 'in'
     surf: 'plane',   // 'plane' | 'sphere' | 'land' | 'stack' (19-stack.js)
-    links: 'straight',   // the Stack's connectors: 'straight' | 'curved' (19-stack-links.js)
+    links: STACK_LINK_DEFAULT,   // the Stack's connectors: 'straight' | 'curved' (19-stack-links.js)
     g: HomRange.glider({ omega: 7 }),   // the position x in planes (set directly: a scrub, a swipe, the glide below)
     anim: null,      // the glide to a plane: {from, to, t0, ms, held, drawn}, eased in and out over a fixed time (no spring tail); held: the place a hold waits on ({x: the place it waits to draw, at: the place it shows, el: its clock there}), drawn: its last frame's place and clock (svMotionDrawn)
     sig: null,       // the chain and shapes last seen (another one: an example or a link was opened)
@@ -238,7 +239,7 @@
     // Views.svOf, concept §6)
     const areas = S.shapes.some((s) => s.visible !== false && kindType(s) === 'area');
     const o = Views.svOf(S.view, areas, S.steps.length === 0);
-    SV.T = o.T; SV.scope = o.scope; SV.surf = o.surf; SV.links = 'straight';
+    SV.T = o.T; SV.scope = o.scope; SV.surf = o.surf; SV.links = STACK_LINK_DEFAULT;
     if (SV.els) setSeg(SV.els.scope, SV.scope);   // (the head's switch shows what the view opened on)
     // (the thread on plane 0, which it has arrived at: the next arrival at another plane is a change, and starts that
     // plane's glides' warm-up, svArrive)
@@ -266,7 +267,7 @@
     // (by the chain's own steps: after an undo the active steps (svPlanes) still read the chain before it, which would clamp the place)
     const o = Views.cleanSv(S.sv, svAloneOk() ? svPlanes() : svPlanesOf(S.steps));
     if (!o) return false;
-    SV.T = o.T; SV.scope = o.scope; SV.surf = o.surf; SV.links = o.links || 'straight';
+    SV.T = o.T; SV.scope = o.scope; SV.surf = o.surf; SV.links = o.links || STACK_LINK_DEFAULT;
     if (o.surf === 'stack' && (o.cam || onPageOpen)) stackCamOpen(o.cam || null);
     if (o.speed) { SV.speed = o.speed; svPlayRebase(); if (SV.els) { if (SV.els.speed) SV.els.speed.value = o.speed; if (SV.els.sheetSpeed) SV.els.sheetSpeed.value = o.speed; } }   // (a state without one keeps the device's)
     SV.anim = null; SV.g.max = svPlanes().length - 1; SV.g.set(o.at); SV.i = Math.round(o.at);
@@ -790,7 +791,7 @@
     const R = LAND_FAR_NEAR * r, outer = [x, y, R, LAND_FAR_REACH * Math.max(w, h)], inner = [x, y, r, LAND_FAR_LAP * R];
     const P = carry && svLandPeriod(carry, src), half = P ? CX.abs(P) / 2 : Infinity, alone = !!carry && !carry.plain && !P && !svLandPeriod(carry, src, false);
     const dup = half < R ? [-P.im / (2 * half), P.re / (2 * half), Math.sqrt(R * R - half * half), 1] : null, mark = (ring) => (alone ? Object.assign(ring, { alone }) : ring);
-    const walls = carry && !dup ? svLandFarWalls(carry, outer) : null;
+    const walls = carry && !dup ? svLandFarWalls(carry, outer, !!(carry.copies && carry.copies.length)) : null;
     return [mark(inner), dup ? Object.assign(outer, { dup }) : mark(walls ? Object.assign(outer, { walls }) : outer)];
   };
   // the glide between planes a and b at x: (a, b, u, the map of the z-plane's shapes along h_{b,u}, and near, the nearer
@@ -1761,7 +1762,7 @@
       // (the polar ring's cells are already the map's own: no fix-up, no pre-mapped mesh)
       if (x.polar) { draws.push({ res: r.meshRes, L: SV_CARRY_L, skip: svPolarOwnSkip(r, x), stand: null, behind: SV_POLAR_BEHIND }); continue; }
       const smd = still ? smFor(x, r, 'SV', 'flat', map, pane, 0, true) : null, pre = smd && smd.e ? smRes(smd.e) : null;
-      if (pre) { draws.push({ res: pre, pre: true }); continue; }
+      if (pre) { draws.push({ res: pre, pre: true, e: smd.e }); continue; }
       // (while its rebuild runs, the old mesh of the same content stands in inside its guard box: stand)
       const oldRes = smd && smd.old ? smRes(smd.old) : null, stand = oldRes ? { box: smd.old.guardBox, res: oldRes } : null;
       fixed.push(x);
@@ -1800,16 +1801,15 @@
     // opacity every covering layer shows, as the exact pass composites them: the meshes are drawn once per layer
     // (GLR.carryLayers) with the programs that write each fragment's sheet key (st.peel); while those link, or if the
     // layers cannot be drawn, the front layer alone is drawn)
-    // (the Cauchy style's carried colour has no chain-free program: while its chain's programs link, a still frame of plane
-    // z's colour (T = 0) whose shapes are all drawn from their SphereMeshes shows those meshes in the phase of their source
-    // points, with programs that carry no chain; the other styles' SphereMeshes draw the colour itself, regionPKid)
-    const standIn = () => !!carry.cauchy && T === 0 && n > 0 && lay.every((d) => d.pre)
-      && lay.every((d, i) => GLR.drawPreMapped(d.res, Object.assign({}, sts[i], { carry: null, pattern: 'phase', sphN: 16 })));
-    const a = svOpacity();
-    let layers = a < 0.999 && !!GLR.carryLayers;
+    // (while the carried colour's programs link, a still frame whose shapes are all drawn from their SphereMeshes shows
+    // them with a program that carries no chain: carryStandIn; through the resolve of ties when the frame's sheets can tie
+    // at its start, as the meshes' own programs are drawn)
     // (a frame whose sheets can tie draws its meshes through the resolve of ties, with the layers' programs: at full
     // opacity the front layer, below it every layer in the order it resolves)
     let ties = GLR.carryResolve ? svTies(map, b, key) : 0;
+    const tiesAtStart = ties, standIn = () => carryStandIn(lay, sts, T, carry, map, tiesAtStart);
+    const a = svOpacity();
+    let layers = a < 0.999 && !!GLR.carryLayers;
     for (let pass = 0; pass < 2; pass++) {
       let ready = true;
       for (let i = 0; i < n; i++) {

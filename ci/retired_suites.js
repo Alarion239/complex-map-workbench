@@ -26,5 +26,10 @@ const RETIRED = {
   'tour_phone_classic_cmd.js': 'the classic views\' tour on a phone (X\'s 608 px under the chain bar, the Phase key sheet below the strip): the tour\'s classic chapters are deleted (#997); the steps view\'s is tour_phone_cmd',
   'tour_tasks_classic_cmd.js': 'the classic views\' tour task lines (Y\'s drag, the classic desk cases): the tour\'s classic chapters are deleted (#997); the steps view\'s are tour_tasks_cmd',
   'tour_words_classic_cmd.js': 'the classic views\' tour words, the Basics chapter\'s chain step included: the tour\'s classic chapters are deleted (#997); the steps view\'s is tour_words_cmd',
+  'v15_phone_cmd.js': 'the classic phone layout: X | Y, the inset and its swap, the chain bar and its sheet (#996); the phone has the steps view\'s layout alone, which phone_plane_cmd, the phone suites and layout_invariants_cmd check, and phone_classic_gone_cmd pins that the classic layout is gone',
+  'ux165_phone_classic_cmd.js': 'the classic phone layout\'s chain bar and its sheet, the Deformation bar, the Both key and the cards (#996): a phone opens the steps view, whose phone is ux165_phone_cmd\'s; phone_classic_gone_cmd pins that the classic layout is gone',
+  'ux165_learn_phone_classic_cmd.js': 'the classic phone\'s learn checks, Y\'s chip naming the inset and the inset\'s pulse, and the message row under the chain bar (#996): the phone has no inset and no chain bar; the steps view\'s learn checks are ux165_learn_cmd\'s',
+  'steps_phone_inset_cmd.js': 'no inset over the steps view\'s plane on a phone: the phone has no inset at all (#996), and phone_classic_gone_cmd checks that no inset pane is in the page, at the same three planes',
+  't_gate_ready.js': 'gate.yml\'s reuse of another run (the job ready, its look and cover steps, tier none and ci/gate_run_of.sh): gate.yml runs only by hand since #2379, so that path could not run and is deleted; t_gate_workflow checks what is left (dispatch only, no reuse, no poll or sleep, the timeouts, the Gate verdict over the run\'s own jobs)',
 };
 module.exports = { RETIRED };

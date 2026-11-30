@@ -889,8 +889,8 @@ uniform int uSheetK; uniform int uRef; uniform ivec2 uL; uniform int uRefE; unif
 // has run, the principal sheet's grid's for every sheet (uN x uN, LAND_CARRY_PLACE_TF_VS); a triangle with a corner not
 // finite or an edge over uCLim on the plane (torn across a cut or a pole of the map) is left out
 // A pole's patch (uPatch 1): the same, over the grid of the patch (CARRY_Z, uPolar), whose cells carry their own heights
-// uCP and uT1 are the patch's too. A far ring's second pass (uAlone 1, drawSheetFar) leaves out a triangle with a corner
-// in the box's rectangle uSrc or in a pole patch's disc, as the single surface's does (CARRY_ALONE)
+// uCP and uT1 are the patch's too. A far ring's second pass (uAlone 1, drawSheetFar) leaves out a triangle wholly in the
+// box's rectangle uSrc or in a pole patch's disc, as the single surface's does (CARRY_ALONE)
 uniform highp sampler2D uCP; uniform int uCarry; uniform vec4 uCBox; uniform float uCLim; uniform int uPatch;
 uniform int uCPS; uniform vec4 uSrc;
 // a corner's place: its sheet's own (uCPS 1, LAND_CARRY_PLACE_S_TF_VS: uT1's tiles) or the grid's, every sheet's
@@ -899,7 +899,7 @@ vec4 cpAt(int combo, ivec2 c, ivec2 cor) {
   return texelFetch(uCP, c + cor, 0);
 }
 ` + CARRY_Z + CARRY_ALONE + glsl`
-out vec2 vZ; out vec2 vW; out vec3 vPos; out vec3 vNor; out float vAO; out vec3 vBary;
+out vec2 vZ; out vec2 vW; out vec3 vPos; out vec3 vNor; out float vAO; out vec3 vBary; out float vDrawn;
 flat out vec3 vEdge; flat out vec3 vBoxE; flat out vec2 vZc; flat out int vCombo;
 vec3 nrmOf(vec4 t) { return vec3(t.zw, sqrt(max(1.0 - dot(t.zw, t.zw), 0.0))); }
 // one vertex: q (grid x, grid y in 16ths of a cell, height), its normal, F (vW), the box rims
@@ -946,7 +946,7 @@ void emitV(vec3 q, vec3 nrm, vec2 w, vec3 boxE, int k, ivec2 c, ivec2 s0, int L,
     vec3 nc = cross(tx, ty);
     if (length(nc) > 1e-20) { nc = normalize(nc); vNor = nc.z < 0.0 ? -nc : nc; }
   }
-  vAO = 1.0;
+  vAO = 1.0; vDrawn = uCarry == 1 ? drawnD(vZ) : -1.0;
   vBary = k == 0 ? vec3(1.0, 0.0, 0.0) : (k == 1 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
   gl_Position = uMVP * vec4(vPos, 1.0);
   gl_Position.z += uZBias * float(combo) * gl_Position.w;
@@ -1085,16 +1085,21 @@ vec3 fogged(vec3 lin, vec3 pos) { return mix(lin, toLin(uFogCol), 0.15 * smooths
   // The relief's layers (landLayers): at most LAND_PEEL_FRONT nearest surfaces (the front one, then the ones peeled
   // behind it), then the farthest
   const LAND_PEEL_FRONT = 3, LAND_PEEL_SLOPE = 4;
-  // The relief's layers (drawLandscape at opacity below 1, landLayers): uPeelOn > 0 keeps only the fragments behind the
-  // previous layer's depth, which uPeelD holds (a 32-bit float depth). The margin is 1e-7 plus uPeelS times the
-  // fragment's depth slope: a carried frame's patches lie a polygon offset behind the box's cells they repeat (uPeelS
-  // LAND_PEEL_SLOPE, covering the offset's slope term), and are not a layer of their own. uFront 1: the front surface,
-  // drawn over the layers behind it, takes alpha uFrontA where a layer lies behind it (uBehind's layer 1 covers the
-  // pixel) and 1 where it covers the point alone
-  const LAND_PEEL_DECL = `uniform float uPeelS; uniform int uFront; uniform float uFrontA; uniform highp sampler2DArray uBehind;
+  // The relief's layers (drawLandscape at opacity below 1, landLayers): uPeelOn 1 keeps only the fragments behind the
+  // previous layer's depth, which uPeelD holds (a 32-bit float depth). uPlain 1 (a pass of the layers): the depth the
+  // layers compare and store is the plain one, gl_FragCoord.z, without the key a carried frame's folded places are
+  // ordered by (fdep), so a surface that lies in another's place is one layer with it, whatever its key. The margin is
+  // 1e-7 plus uPeelS times (the fragment's depth slope and 5e-7): a carried frame's patches and the other sheets' copies
+  // lie a polygon offset behind the box's cells they repeat, which is a slope term and a units term (32 units of a
+  // float depth buffer near 1, about 1.9e-6), and uPeelS (LAND_PEEL_SLOPE, 4) times 5e-7 covers the units.
+  // uPeelOn 2 (the front surface, over the layers behind it): only the fragments in front of layer 1, whose depth
+  // uPeelD holds, so the front pass and the layers compare the plain depth and the key only orders the surfaces in
+  // front of it in the depth test. uFront 1: the front surface takes alpha uFrontA where a layer lies behind it
+  // (uBehind's layer 1 covers the pixel) and 1 where it covers the point alone
+  const LAND_PEEL_DECL = `uniform float uPeelS; uniform int uPlain; uniform int uFront; uniform float uFrontA; uniform highp sampler2DArray uBehind;
 float frontA() { return uFront > 0 && texelFetch(uBehind, ivec3(ivec2(gl_FragCoord.xy), 1), 0).a > 0.5 ? uFrontA : 1.0; }
 `;
-  const LAND_PEEL = '  if (uPeelOn > 0 && fdep <= texelFetch(uPeelD, ivec2(gl_FragCoord.xy), 0).r + 1e-7 + uPeelS * fwidth(fdep)) discard;\n';
+  const LAND_PEEL = '  float ldep = uPlain > 0 ? gl_FragCoord.z : fdep;\n  if (uPeelOn == 1 && ldep <= texelFetch(uPeelD, ivec2(gl_FragCoord.xy), 0).r + 1e-7 + uPeelS * (fwidth(ldep) + 5e-7)) discard;\n  if (uPeelOn == 2 && gl_FragCoord.z >= texelFetch(uPeelD, ivec2(gl_FragCoord.xy), 0).r - 1e-7) discard;\n';
   // sheet: the covering surface (All sheets): F on the triangle's own sheet, with the cuts of its cell (chainSheet).
   // The mesh follows the true surface to a quarter of a pixel where it is refined (REFINE), so F at the fragment's own
   // z is the surface's value at its height there; where it is not (a wall coarser than its pixels while something
@@ -1107,11 +1112,13 @@ float frontA() { return uFront > 0 && texelFetch(uBehind, ivec3(ivec2(gl_FragCoo
   // shows is the one in front, and surfaces apart by more than that share keep their order. Far from the window's centre the
   // keys of folded places differ by little (D grows with the log of the distance), so the share must exceed what the depth
   // buffer resolves between near-equal heights at a grazing angle, or those places tie and speck. carry 'stand': the carried
-  // stand-in's (LAND_CARRY_VS stand): the carried surface's clip and rim with the colour from vW, as plain
+  // stand-in's (LAND_CARRY_VS stand): the carried surface's clip and rim with the colour from vW, as plain. A far ring's
+  // second pass (uAlone 1, drawFarRings) discards the fragments whose point of plane s the box or a pole patch draws
+  // (vDrawn over 0, CARRY_DRAWN's drawnD), with carry true and with the carried sheets (uCarry 1)
   const LAND_FS = (sheet, plain, lite, carry = /** @type {boolean | 'stand'} */ (false)) => glsl`
 in vec2 vZ; in vec2 vW; in vec3 vPos; in vec3 vNor; in float vAO; in vec3 vBary;
 flat in vec3 vEdge; flat in vec3 vBoxE;
-uniform vec3 uCut; uniform vec4 uBox;${lite ? '' : ' uniform int uVW;'}${carry === true ? ` uniform float uKeyEps; uniform float uFade;\n${PRE_KEY_DECL}` : `\n${PEEL_DECL}`}${LAND_PEEL_DECL}${sheet ? ' uniform int uCarry; uniform vec2 uClipA; uniform int uCarryCol;' : ''}
+uniform vec3 uCut; uniform vec4 uBox;${lite ? '' : ' uniform int uVW;'}${carry === true ? ` uniform float uKeyEps; uniform float uFade;\n${PRE_KEY_DECL}` : `\n${PEEL_DECL}`}${LAND_PEEL_DECL}${sheet ? ' uniform int uCarry; uniform vec2 uClipA; uniform int uCarryCol;' : ''}${carry === true || sheet ? ' in float vDrawn;' : ''}
 out vec4 o;
 ${carry === true ? 'uniform int uGs; uniform int uGt; uniform vec2 uClipA; uniform vec4 uSrc;\nvec2 landW(vec2 z) { return chainRange(z, uGs, uGt); }' : plain ? `${carry ? 'uniform vec2 uClipA;\n' : ''}vec2 landW(vec2 z) { return vW; }` : sheet ? glsl`flat in vec2 vZc; flat in int vCombo; uniform float uCue; uniform int uCueK;${SHEET_MAP}
 vec2 landW(vec2 z) { return mapSheet(vZc, z, vCombo); }
@@ -1167,7 +1174,7 @@ vec2 facetW(vec2 w) {
   return w * exp(clamp(lr, -85.0, 85.0) - log(r));
 }`}
 void main() {
-${carry === true ? '  float fdep = uKeyOn > 0 ? min(gl_FragCoord.z + (1.0 - gl_FragCoord.z) * uKeyEps * preKeyDepth(vZ, true), 1.0) : gl_FragCoord.z;\n' : '  float fdep = gl_FragCoord.z;\n'}${LAND_PEEL}${carry ? '  if (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y) discard;\n' : sheet ? '  if (uCarry == 1 && (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y)) discard;\n' : ''}  // colour from F at the interpolated z: contours stay crisp. (Sub-cells under about a pixel: F at their corners,
+${carry === true ? '  float fdep = uKeyOn > 0 ? min(gl_FragCoord.z + (1.0 - gl_FragCoord.z) * uKeyEps * preKeyDepth(vZ, true), 1.0) : gl_FragCoord.z;\n' : '  float fdep = gl_FragCoord.z;\n'}${LAND_PEEL}${carry ? `  if (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y${carry === true ? ' || vDrawn > 0.0' : ''}) discard;\n` : sheet ? '  if (uCarry == 1 && (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y || vDrawn > 0.0)) discard;\n' : ''}  // colour from F at the interpolated z: contours stay crisp. (Sub-cells under about a pixel: F at their corners,
   // interpolated, which at that size is the same picture without the chain in every fragment of every tiny triangle)
 ${lite ? `  vec2 w0 = landW(vZ), w = w0;
   const float la = 1.0;` : `  vec2 w0 = uVW == 1${sheet ? ' && uCarryCol == 0' : ''} ? vW : landW(vZ), w = ${sheet ? 'uCarryCol == 1 ? w0 : ' : ''}facetW(w0);
@@ -1246,7 +1253,7 @@ ${carry ? `  vec2 er = (uClipA - abs(vPos.xy)) / max(fwidth(vPos.xy), vec2(1e-9)
   // (a point the region mask marks unresolved: the flat planes' no-value hatch, opaque and unlit, in o's colour as it is
   // premultiplied: by a copy's fade, not by the front surface's alpha)
   o.rgb = mix(o.rgb, nanHatch(gl_FragCoord.xy, uDpr)${carry === true ? ' * (1.0 - uFade)' : ''}, noValueAt(vZ));
-${carry === true ? '  gl_FragDepth = fdep;\n' : ''}}
+${carry === true ? '  gl_FragDepth = ldep;\n' : ''}}
 `;
   const FLOOR_VS = `
 uniform mat4 uMVP; uniform vec2 uExt; uniform float uFloorZ;
@@ -1457,10 +1464,10 @@ void main() {
 `;
   // the Landscape relief's layers behind its front surface (landLayers): uL's layers 1 .. uN-1 front to back, alpha 1
   // where a layer covers the pixel, the last one the farthest surface. Each layer is laid at uA over the ones behind it
-  // and the farthest that covers the pixel is opaque; the nearest one's depth (uD) is written, so the front surface is
-  // drawn over them
+  // and the farthest that covers the pixel is opaque. No depth is written: the front surface is drawn over them
+  // by its own test against layer 1's depth (LAND_PEEL, uPeelOn 2)
   const LAND_LAYERS_FS = glsl`
-uniform highp sampler2DArray uL; uniform highp sampler2D uD; uniform int uN; uniform float uA;
+uniform highp sampler2DArray uL; uniform int uN; uniform float uA;
 out vec4 o;
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
@@ -1477,7 +1484,6 @@ void main() {
     cur = nxt;
   }
   o = vec4(C, 1.0 - T);
-  gl_FragDepth = texelFetch(uD, p, 0).r;
 }
 `;
   const DISC_FS = glsl`
