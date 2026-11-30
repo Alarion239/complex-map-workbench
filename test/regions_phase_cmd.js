@@ -2,8 +2,8 @@
 // The region patterns (Checker, Log-polar, Tiles, Square grid, Polar grid, Arg z, Stretch, Sphere checker, Solid) are
 // gone and every region is filled by the phase of z carried by the map (#363). A saved state or a link with any old
 // pattern opens with the phase and keeps its grid step and grid lines; the steps head's ⋯ pop-up and the phone's Display
-// sheet hold the grid lines, their step, the chevrons and the opacity with no pattern swatch, and the pop-up fits its
-// box in en, ru and it. A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
+// sheet hold the grid lines, their step, the chevrons and the opacity with no pattern swatch, no tour step is Patterns, and
+// the pop-up fits its box in en, ru and it. A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const U = `http://localhost:${PORT}`;
 const fails = [], info = {};
@@ -59,7 +59,13 @@ const ph = await ev(`(() => { const b = document.querySelector('.ph-sheet #regio
 ok("the phone's Display sheet: a Regions section with the regions' options, no swatch", ph && ph.ids.length === 4 && ph.swatches === 0 && ph.heads.includes('Regions'), ph);
 ok('the phone opens the saved Tiles as the phase', (await ev('__cmwRegions().pattern')) === 'phase', null);
 await ev(`Phone.close(true)`); await settle(300);
-// ---- 6. the ⋯ pop-up fits its box in every language: its description wraps, with no sideways scroll cutting the values
+// ---- 6. the tour: no chapter has a Patterns step, and Planes has its Sphere and Landscape step (it does not depend on the view)
+{
+  const ids = await ev(`Tour._t.CHAPTERS.flatMap((c) => c.steps.map((s) => c.id + '/' + s.id))`);
+  info.steps = ids;
+  ok('no tour step is Patterns, and Planes has its Sphere and Landscape step', ids.length >= 20 && !ids.some((x) => /\/patterns$/.test(x)) && ids.includes('planes/surface'), ids);
+}
+// ---- 7. the ⋯ pop-up fits its box in every language: its description wraps, with no sideways scroll cutting the values
 for (const lang of ['en', 'ru', 'it']) {
   await view(1280, 800, false, false);
   const fit = await popFit(lang, { btn: '#leftFoot .opts-btn', pop: '#popHost .opts-pop' });
