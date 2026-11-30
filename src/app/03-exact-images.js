@@ -588,10 +588,10 @@
     // step has a NEWT op at t is remembered, as finding out decomposes the step)
     const base = invHomBase(a, k), skel = invHomSkeleton(a, k);
     if (!base.steps || !skel) return F(base.reason || 'no chain to plan');
-    // (a glide Inside regions, not Everywhere, by a series-reversion table where one covers the view, 03-glide-rev.js:
-    // asked for here, before the plans' caches, so a view that left the table's guard asks for one of its own though its
-    // plans by Newton's method are kept)
-    const rev = SV.scope === 'in', revOf = rev ? glideRevOf : null;
+    // (a glide Inside regions, not Everywhere, of the chain's first step, whose input plane holds the regions, by a series-
+    // reversion table where one covers the view, 03-glide-rev.js: asked for here, before the plans' caches, so a view that
+    // left the table's guard asks for one of its own though its plans by Newton's method are kept)
+    const rev = SV.scope === 'in' && a === 0 && k === 1, revOf = rev ? glideRevOf : null;
     if (rev) glideRevOf(skel[k - 1]);
     const bk = `${a}|${k}|${t}${end ? '|end' : ''}|${chainSig[nSteps()]}${rev ? `|${glideRevKey()}` : ''}`;
     let hk = null, byShape = invHomNewt.get(bk);

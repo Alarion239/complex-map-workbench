@@ -21,7 +21,8 @@
   //   program links and draws at an idle moment. The glides, and the Play gate that waits on their programs, go on with
   //   the table in use (revCur) or Newton's method meanwhile, so a press never waits on its link. Once the jobs are done
   //   and no glide is under way, it is taken into use (glideRevWarmed).
-  // - Everywhere keeps the carried mesh: only the glides Inside regions ask for a table (invHomPath).
+  // - Everywhere keeps the carried mesh: only the glides Inside regions ask for a table (invHomPath), and only the chain's
+  //   first step's (whose input plane, z, holds the regions; a later step's glide keeps Newton's method).
   // glideRevOf(b) -> the table for built step b's glide, or null (and a build asked for); glideRevKey() -> the number of
   // that table while it covers the view, else 0 (the glide plans' caches name it, so a view that leaves the table plans
   // by Newton's method again)
@@ -34,16 +35,23 @@
   // (whether box a, or no box, lies inside box B; the box of boxes bs, null ones left out)
   const revIn = (a, B) => !a || (a.x0 >= B.x0 && a.x1 <= B.x1 && a.y0 >= B.y0 && a.y1 <= B.y1);
   const revHull = (bs) => bs.reduce((h, b) => (!b ? h : !h ? Object.assign({}, b) : { x0: Math.min(h.x0, b.x0), x1: Math.max(h.x1, b.x1), y0: Math.min(h.y0, b.y0), y1: Math.max(h.y1, b.y1) }), null);
-  // the box of the visible regions (null with none), or false where one has no box
+  // the box of the visible regions (null with none), or false where one has no box or lies in a later plane than z (the
+  // table is of the chain's first step, whose input plane is z); kept for the same regions (revAreasLast: their shapeKeys)
+  let revAreasLast = null;
   function revAreas() {
+    const xs = visibleAreas(), sig = xs.map((x) => `${shapeKey(x)}${shapeStage(x)}`).join('|');
+    if (revAreasLast && revAreasLast.sig === sig) return revAreasLast.box;
     const bs = [];
-    for (const x of visibleAreas()) {
+    let box = null;
+    for (const x of xs) {
       let b = null;
-      try { b = Region.bboxOf(x); } catch (e) { b = null; }
-      if (!b) return false;
+      try { b = shapeStage(x) ? null : Region.bboxOf(x); } catch (e) { b = null; }
+      if (!b) { box = false; break; }
       bs.push(b);
     }
-    return revHull(bs);
+    if (box !== false) box = revHull(bs);
+    revAreasLast = { sig, box };
+    return box;
   }
   const revViewIn = (r) => { const A = revAreas(); return revIn(viewBox(S.srcView), r.Wg) && S.srcView.s <= r.scale * REV_ZOOM && A !== false && revIn(A, r.S); };
   // (the table a plan takes at the moment it is made: the warming one inside the warm jobs, else the one in use, while it

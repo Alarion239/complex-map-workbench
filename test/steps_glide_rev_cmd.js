@@ -16,7 +16,9 @@
 //   holds the disc colours it); with REV off they are Newton's, as before (graded too, for the record: Newton's
 //   method misses most of those preimages);
 // - zoomed out four times, past the table's guard: the glide plans without the table again, and one for the new view is
-//   asked for.
+//   asked for;
+// - z + 3 then Γ, with the disc, Inside regions: Γ is the second step, whose input plane is not z, where the regions'
+//   box is: its glide keeps Newton's method, and no table is asked for.
 // Each wait is for a condition: a frame drawn (its programs ready, none linking or pending), the plane at rest with its
 // glides made ready (invWarm), a table landed or asked for.
 // The thread is set directly (__cmwSteps({ x })). A command file for a CDP daemon (test/cdp_kit README); CI runs it in
@@ -147,5 +149,20 @@ await view(1440, 900, false, false);
   const k1 = await ev('__cmwGlideRev()');
   info.zoomOut = { k0, k1, g };
   ok('zoomed out past the guard: the glide plans without the table (NEWT), and a table for the new view is asked for', k0 > 0 && k1.key !== k0 && !!g && (g.ops || []).includes('NEWT') && (k1.busy || !!k1.warm || (!!k1.cur && k1.cur.id !== k0) || k1.failed.length > 0), info.zoomOut);
+}
+// ---- z + 3 then Γ, with the disc: Γ is the second step, whose input plane is not z: Newton's method, no table ----
+{
+  const ns = 'grevS' + Date.now();
+  await loadView('steps', ns, { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9, ci: 0, visible: true }], steps: [{ type: 'mobius', params: { a: '1', b: '3', c: '0', d: '1' }, on: true }, { type: 'gamma', params: {}, on: true }], srcView: { cx: 2.5, cy: 0, s: 90 } });
+  await ready();
+  await ev(`__cmwSteps({ bare: true, scope: 'in' }), 1`);
+  await park(1);
+  for (const x of [1.5, 1.9]) {
+    const g = info[`second step x ${x}`] = await at(x);
+    ok(`z + 3 then Γ, Γ's glide at u = ${x - 1}: Newton's method (a NEWT op), as before`, !!g && g.b === 2 && g.path === 'inverse' && (g.ops || []).includes('NEWT') && !(g.ops || []).includes('REV'), g);
+  }
+  await park(1);
+  const t = info.secondTable = await ev('__cmwGlideRev()');
+  ok('z + 3 then Γ: no table is asked for, warmed or in use', !t.cur && !t.warm && !t.busy && !t.failed.length, t);
 }
 return { pass: !fails.length, fails, info };
