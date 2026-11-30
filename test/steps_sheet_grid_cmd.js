@@ -16,6 +16,7 @@ const SLIDER_LINE = 44;   // (px: the slider's touch line)
 const CHOICE_TARGET = 48;   // (px: a colour-style choice)
 const SETTLE_FLOOR = 300;   // (ms the page stays quiet before a state is read)
 const SHEET_FLOOR = 700;   // (ms to let the sheet finish opening before it is measured)
+const SHEET_WAIT = 5000;   // (ms at most for the sheet to open or close after its key)
 const ns = 'svsg' + Date.now();
 const { axOf } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'ax_kit.js'), 'utf8'))({ send });
 // the accessible name of the i-th element that selector matches (a name from a list of aria-labelledby ids, or a label, is what a voice-control user says)
@@ -249,14 +250,15 @@ ok('on the Sphere Overlays does not hold Reset camera', sphereOverlays === false
 const sheetNow = () => ev(`(() => { const b = document.querySelector('.ph-dsp'), r = b.getBoundingClientRect(); return { open: !!document.querySelector('.ph-sheet.open'), shown: r.width > 0 && r.height > 0, focus: document.activeElement && (document.activeElement.className || document.activeElement.tagName) }; })()`);
 const withSheet = await sheetNow();
 await ev(`document.querySelector('.ph-dsp').focus(); 1`);
+const SHUT = "!document.querySelector('.ph-sheet.open')", OPEN = "!!document.querySelector('.ph-sheet.open')";
 await key('Enter');
-await settled({ floor: SHEET_FLOOR });
+await settled({ max: SHEET_WAIT, until: SHUT });
 const byKey = await sheetNow();
 await ev(`document.querySelector('.ph-dsp').click(); 1`);
-await settled({ floor: SHEET_FLOOR });
+await settled({ max: SHEET_WAIT, until: OPEN });
 const reopened = await sheetNow();
 await ev(`document.querySelector('.ph-dsp').click(); 1`);
-await settled({ floor: SHEET_FLOOR });
+await settled({ max: SHEET_WAIT, until: SHUT });
 const byPress = await sheetNow();
 info.dspToggle = { withSheet, byKey, reopened, byPress };
 ok('on a phone on its side the Display key is on screen beside its open sheet', withSheet.open && withSheet.shown, withSheet);
