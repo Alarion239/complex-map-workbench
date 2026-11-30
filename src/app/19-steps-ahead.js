@@ -238,14 +238,15 @@
     return true;
   }
   // motion M started: why it plays live is said once for a chain and reason, with the next words the view says (its
-  // frames given up, svAheadLive's why, or its chain's measured cost, svAheadPlan's), and a chain whose cost is not known is
+  // frames given up, svAheadLive's why; its frames not all exact, svAheadExact's 'exact'; or its chain's measured cost,
+  // svAheadPlan's), and a chain whose cost is not known is
   // measured once the motion ends (svAheadProbe)
   let svAheadNote = null;
   function svAheadStart(M) {
     if (!M || !svAheadCan(M)) return;
     const R = svAhead, plan = svAheadPlan(M);
     if (plan == null) { svAheadProbeM = M; return; }
-    const why = R && R.state === 'live' && R.key === svAheadKey(paneL, M) ? R.why : plan === 'time' || plan === 'memory' ? plan : null;
+    const why = R && R.state === 'live' && R.key === svAheadKey(paneL, M) ? R.why : plan === 'time' || plan === 'memory' ? plan : plan === 'ahead' && !svAheadExact(M) ? 'exact' : null;
     if (!why || svAheadSaid.has(svAheadKey(paneL, null) + why)) return;
     svAheadSaid.add(svAheadKey(paneL, null) + why);
     svAheadNote = why === 'time' ? $t('The glide draws as it goes: its frames would take too long to prepare.') : why === 'memory' ? $t('The glide draws as it goes: its frames would not fit in memory.') : $t('The glide draws as it goes: a frame could not be prepared exactly.');

@@ -4,7 +4,9 @@
 // waits for its frames. The chain's cost is pinned at 20 ms (over AHEAD_MS, so the plan is 'ahead') and the draw wait's cap
 // lifted, Everywhere, on the plane:
 // - inexact: z², then z + 0.2·z̄ (the second step has no inverse plan: its glide frames are the carried meshes'), a glide
-//   0 -> 2 from rest starts in the press's own task, and no frame is drawn ahead for it;
+//   0 -> 2 from rest starts in the press's own task, and no frame is drawn ahead for it; the view says why once, the
+//   note joined to the words it says on arrival ("… a frame could not be prepared exactly."), and not again on the glide
+//   back;
 // - control, exact: the default page (strip -> exp -> Möbius, every glide frame the inverse pass's), the same press waits
 //   while its frames are drawn ahead (the gate holds it, and the fill has begun); then cancelled.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
@@ -12,7 +14,9 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return !!cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const goOk = async (url) => { if (!(await go(url))) throw new Error('no load event for ' + url); };
-const WAIT_MS = 120000;
+const WAIT_MS = 120000, EXACT_NOTE = 'The glide draws as it goes: a frame could not be prepared exactly.';
+// every text the steps view's live region says, from now on, in window.__live
+const WATCH = `(() => { window.__live = []; const el = document.querySelector('#stage > .sr-only[aria-live]'); new MutationObserver(() => __live.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true }); return 1; })()`;
 const BASE = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, targets: [], pattern: 'checker', lines: true, unit: true, snap: true, alpha: 0.85, outline: true, sheets: false };
 const POLY = Object.assign({}, BASE, { shapes: [{ id: 's1', kind: 'disc', c: [0.2, 0.1], r: 0.9 }],
   steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 110 } });
@@ -46,11 +50,20 @@ await view(1200, 800, false, false);
 // ---- inexact: no fill, the glide at once ----
 {
   await open('aheadexp', POLY);
+  await ev(WATCH);
   const r = await press();
   info.inexact = r;
   ok('inexact: the glide starts in the press\'s own task (no wait for frames ahead)', r.now.anim === true, r.now);
   ok('inexact: no frame is drawn ahead for it', !r.now.ahead && !r.later.ahead, r);
   await settled({ only: true, max: WAIT_MS, until: '!__cmwSteps().moving' });
+  const said = await ev('__live.slice()');
+  // (the glide back, across the same steps: the note is the chain's, said once)
+  await ev('__cmwSteps({ go: 0 }), 1');
+  await settled({ only: true, max: WAIT_MS, until: '!__cmwSteps().moving' });
+  const all = await ev('__live.slice()');
+  info.inexact.live = all;
+  ok('inexact: the view says why it plays live, the note after the words it says on arrival', said.some((x) => x.endsWith('. ' + EXACT_NOTE) && x !== EXACT_NOTE), said);
+  ok('inexact: it says it once (not again on the glide back)', all.filter((x) => x.includes(EXACT_NOTE)).length === 1, all);
   await ev('__cmwSteps({ ahead: { cost: null, waitMs: null } }), 1');
 }
 
