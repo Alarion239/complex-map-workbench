@@ -1,15 +1,16 @@
 // Unit checks of ci/impact.js, the tier and the jobs of the Gate a change can affect (ci/README.md, CI tiers): each
 // tier, the same-build short-circuit, the label/event override, and the fallback for a path the map does not know.
 //   node test/t_impact.js
-const { select, rowOf, globRe, MAP, AREAS, GLSL_JOBS, GLSL_CORE_JOBS } = require('../ci/impact.js');
+const { select, rowOf, globRe, MAP, AREAS, CHIP, GL_UNIFORM, GLSL_JOBS, GLSL_CORE_JOBS } = require('../ci/impact.js');
 const { SHARDS, suitesOf } = require('../ci/browser_shards.js');
+const { PAGES } = require('../ci/glsl.js');
 let n = 0, fails = 0;
 const ok = (name, c, info) => { n++; if (!c) { fails++; console.log('FAIL', name, info === undefined ? '' : JSON.stringify(info)); } };
 const ALL = SHARDS.filter((s) => suitesOf(s.id).length).map((s) => s.id);
 const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 const nothing = (p) => !p.browser.length && !p.glsl.length && !p.quality.length && !p.perf;
-// (the Linux GLSL jobs: the glsl page in LINUX_GLSL_PARTS, adv and inverse whole)
-const LINUX_GLSL_PARTS = '1/2,2/2', LINUX_N = 4;
+// (the Linux GLSL jobs: the glsl page in LINUX_GLSL_PARTS, adv, inverse and dh whole)
+const LINUX_GLSL_PARTS = '1/2,2/2', LINUX_N = 5;
 
 // the globs
 ok('glob: * stays in a directory', globRe('src/*.js').test('src/a.js') && !globRe('src/*.js').test('src/a/b.js'));
@@ -19,7 +20,7 @@ ok('glob: a dot is a dot', !globRe('build.py').test('buildxpy'));
 // every area names real shards, every row's effect is known
 const ids = new Set(SHARDS.map((s) => s.id));
 ok('every area names shards of ci/browser_shards.js', Object.values(AREAS).flat().every((id) => ids.has(id)), Object.values(AREAS).flat().filter((id) => !ids.has(id)));
-ok('every GLSL job is a page of ci/glsl.js', GLSL_JOBS.concat(GLSL_CORE_JOBS).every((j) => ['glsl', 'adv', 'inverse'].includes(j.page)) && GLSL_JOBS.length === 14 + LINUX_N && GLSL_CORE_JOBS.length === 9 + LINUX_N);
+ok('every GLSL job is a page of ci/glsl.js', GLSL_JOBS.concat(GLSL_CORE_JOBS).every((j) => PAGES.some((p) => p.id === j.page)) && GLSL_JOBS.length === 14 + LINUX_N && GLSL_CORE_JOBS.length === 9 + LINUX_N);
 // (GLSL tiers: Windows runs the core tier unless --glsl-deep, macOS every chain always, Linux (SwiftShader) the core
 // tier always)
 const linux = (jobs) => jobs.filter((j) => j.os === 'ubuntu-latest');
@@ -29,7 +30,7 @@ ok('the deep jobs: every chain on Windows and macOS', GLSL_JOBS.every((j) => j.t
 for (const [name, jobs] of [['core', GLSL_CORE_JOBS], ['deep', GLSL_JOBS]]) {
   const L = linux(jobs);
   ok(`the ${name} jobs: Linux (SwiftShader) runs every page's core tier`, L.length === LINUX_N && L.every((j) => j.tier === 'core' && !j.sections)
-    && L.filter((j) => j.page === 'glsl').map((j) => j.part).join() === LINUX_GLSL_PARTS && same(L.filter((j) => j.page !== 'glsl').map((j) => j.page + ' ' + j.part), ['adv 1/1', 'inverse 1/1']), L);
+    && L.filter((j) => j.page === 'glsl').map((j) => j.part).join() === LINUX_GLSL_PARTS && same(L.filter((j) => j.page !== 'glsl').map((j) => j.page + ' ' + j.part), ['adv 1/1', 'inverse 1/1', 'dh 1/1']), L);
 }
 {
   // (the Gate's GLSL job: Chrome on Linux needs --no-sandbox there, and no CMW_ANGLE, so that Chrome picks SwiftShader)
@@ -51,14 +52,45 @@ ok('T0: an excluded suite runs nowhere here', select(['test/inv_bench_cmd.js']).
 // T1
 const tour = select(['src/tour.js']);
 ok('T1: src/tour.js -> the tour shards and smoke', tour.tier === 'T1' && same(tour.browser, [...AREAS.tour, 'smoke']) && !tour.glsl.length && !tour.quality.length && !tour.perf, tour);
-const ph = select(['src/phone.css', 'src/phone.js']);
+const ph = select(['src/phone.css', 'src/phone.js'], { linesOf: () => ['.ph .top-bar { gap: 8px; }'] });
 ok('T1: src/phone.* -> the phone shards', ph.tier === 'T1' && same(ph.browser, [...AREAS.phone, ...AREAS.layout, 'smoke']), ph.browser);
 ok('T1: src/figure/ (figure.js in parts) -> export and images', same(select(['src/figure/03-views.js']).browser, [...AREAS.export, 'smoke']));
 ok('T1: sound and the sea song', same(select(['src/sound.js', 'src/seasong.js']).browser, ['sound', 'smoke']));
 ok('T1: src/sound/ (sound.js in parts) -> sound', same(select(['src/sound/03-lifecycle-cues.js']).browser, ['sound', 'smoke']));
 ok('T1: constructions -> perp, constructions, ux165-1 (the rail)', same(select(['src/constr.js', 'src/construct.js']).browser, ['perp', 'constructions', 'ux165-1', 'smoke']));
 ok('T1: constr.js\'s modules (issue #20) -> the same as constr.js', ['src/constrpoc.js', 'src/constrortho.js'].every((f) => same(select([f]).browser, select(['src/constr.js']).browser) && same(select([f]).glsl, select(['src/constr.js']).glsl)));
-ok('T1: src/construct/ (construct.js in parts) -> the constructions shards', same(select(['src/construct/04-chip-overlay.js']).browser, ['perp', 'constructions', 'ux165-1', 'smoke']));
+ok('T1: src/construct/ (construct.js in parts) -> the constructions shards', same(select(['src/construct/03-picks.js']).browser, ['perp', 'constructions', 'ux165-1', 'smoke']));
+// (the draft chip: a change to its overlay, or to a line of its CSS, runs the suites that read it, wherever they are;
+// phone_hint_globe's classic rows read the folded chip in misc-3, which no area names)
+{
+  const CHIP_SUITES = ['phone_hint_globe_cmd.js', 'phone_chip_room_cmd.js', 'phone_tall_bar_keys_cmd.js', 'phone_toast_lane_cmd.js', 'phone_chip_words_cmd.js', 'chip_clamp_cmd.js', 'constr_cmd.js', 'perp_cmd.js', 'touch_cmd.js'];
+  const shardsOf = (f) => SHARDS.filter((s) => suitesOf(s.id).some((e) => e.split('#')[0] === f)).map((s) => s.id);
+  const want = [...new Set(CHIP_SUITES.flatMap(shardsOf))], missing = (p) => want.filter((id) => !p.browser.includes(id));
+  ok('the chip area holds the shard of each suite that reads the chip (misc-3 among them)', want.includes('misc-3') && want.every((id) => (AREAS.chip || []).includes(id)), { want, chip: AREAS.chip });
+  const overlay = select(['src/construct/04-chip-overlay.js']);
+  ok('T1: src/construct/04-chip-overlay.js -> the constructions shards and the chip suites\' shards', same(overlay.browser, [...new Set([...AREAS.constructions, ...(AREAS.chip || [])]), 'smoke']) && !missing(overlay).length, overlay.browser);
+  const LINE = '.ph .draft-chip.cm-on.cm-tiny .cm-chip { max-width: 100%; }';
+  for (const f of ['src/phone.css', 'src/desk.css', 'src/page.html', 'src/construct/06-export-keys.js', 'src/construct/05-rows-inspector.js', 'src/app/05-panes-rulers.js', 'src/app/09-pane-titles.js', 'src/app/10-tools-menus.js']) {
+    const p = select([f], { linesOf: () => ['x', LINE] }), q = select([f], { linesOf: () => ['.top-bar { gap: 8px; }'] });
+    ok(`T1: ${f}, a line of the chip's -> the chip suites' shards too`, !missing(p).length, p.browser);
+    ok(`T1: ${f}, a line that names no chip class -> not the chip area's own shards`, !q.browser.includes('misc-3'), q.browser);
+  }
+  ok('T1: src/phone.css without its diff -> the chip suites\' shards too (fail safe)', !missing(select(['src/phone.css'])).length);
+  // (the chip's CSS is mostly written on its parts alone: the ×, the ?, the segment choices, the token, the notes)
+  for (const l of ['.cm-x { width: 28px; height: 28px; }', '.cm-tokx, .cm-q { width: 20px; }', '.cm-seg.cm-touch .cm-sb::after { height: 40px; }', '.cm-chip > .cm-warn, .cm-chip > .cm-how { flex: 1 0 100%; }']) {
+    const p = select(['src/construct/06-export-keys.js'], { linesOf: () => [l] });
+    ok(`T1: 06-export-keys.js, the chip part's line "${l}" -> the chip suites' shards too`, !missing(p).length, p.browser);
+  }
+  const pg = select(['src/page.html'], { linesOf: () => [':root.ph :is(#draftChipL, #draftChipR):not(.cm-on) { left: 8px; }'] });
+  ok('T1: page.html, the chip box\'s rule (#draftChipL/R) -> the chip suites\' shards too', !missing(pg).length, pg.browser);
+  // (CHIP is a list: every class the overlay sets is in it, so a new or renamed class of the chip fails here, not in a
+  // Gate that plans too little; the Inspector's own cm-i… classes are not the chip's)
+  const overlaySrc = require('fs').readFileSync(require('path').join(__dirname, '..', 'src/construct/04-chip-overlay.js'), 'utf8');
+  const set = [...new Set(overlaySrc.match(/\b(?:cm-[a-z]+|draft-chip|empty-chip)\b/g) || [])], out = set.filter((c) => !(CHIP && CHIP.test(c)));
+  ok('every class 04-chip-overlay.js names is a chip class (CHIP)', set.length > 10 && !out.length, { out });
+  ok('the Inspector\'s classes (cm-ifield, cm-chipbtn, cm-link) are not the chip\'s', !['cm-ifield', 'cm-chipbtn', 'cm-link', 'cm-ichips', 'cm-tokens'].some((c) => CHIP && CHIP.test(c)));
+  ok('T1: a line that names a chip only in a longer word (cm-chips, my-draft-chipper) -> not the chip area', !select(['src/phone.css'], { linesOf: () => ['.cm-chips { }', '.my-draft-chipper { }'] }).browser.includes('misc-3'));
+}
 for (const f of ['tools/it_table.json', 'tools/ru_extra.json']) ok(`T1: ${f} -> i18n`, same(select([f]).browser, [...AREAS.i18n, 'smoke']), select([f]).browser);
 // ci/suite_views.js: the shards of the suites whose entry changed (a pin flip or a note), every suite without a diff
 {
@@ -107,9 +139,9 @@ for (const f of ['src/i18n.js', 'src/i18n_ru.js']) ok(`T1: ${f} -> i18n and layo
 // (notes/ is read by unit tests at most: a notes-only diff, #516's deletions included, runs no browser shard)
 for (const f of ['notes/i18n/DESIGN.md', 'notes/i18n/ru/phase2b-fixes.json', 'notes/i18n/inventory_tools/build.js', 'notes/i18n/latex/xe.out', 'notes/sound/review-deformation/a.md']) ok(`T0: ${f} -> the unit tests only`, select([f]).tier === 'T0' && !select([f]).browser.length, select([f]));
 ok('T0: a notes-only diff (#516) selects no browser shard', (() => { const p = select(['notes/i18n/inventory_tools/extract.js', 'notes/i18n/latex/pdf.out', 'notes/proto/incremental/x.js', 'notes/v16-user5/review-regress-evidence/cmds/a_cmd.js']); return p.tier === 'T0' && !p.browser.length && !p.glsl.length; })());
-ok('T1: inspector, planemenu, params -> the three views parts and formulas', same(select(['src/inspector.js', 'src/planemenu.js', 'src/params.js']).browser, ['views-1', 'views-2', 'views-3', 'formulas', 'smoke']));
+ok('T1: inspector, planemenu, params -> the four views parts and formulas', same(select(['src/inspector.js', 'src/planemenu.js', 'src/params.js']).browser, ['views-1', 'views-2', 'views-2b', 'views-3', 'formulas', 'smoke']));
 // (desk.css styles the Inspector, which the phone shows in its edit sheet, and has :root.ph rules of its own)
-ok('T1: desk.css -> the desktop, phone and every layout shard', same(select(['src/desk.css']).browser, [...new Set([...AREAS.desktop, ...AREAS.phone, ...AREAS.layout]), 'smoke']), select(['src/desk.css']).browser);
+ok('T1: desk.css -> the desktop, phone and every layout shard', same(select(['src/desk.css'], { linesOf: () => ['.top-bar { gap: 8px; }'] }).browser, [...new Set([...AREAS.desktop, ...AREAS.phone, ...AREAS.layout]), 'smoke']), select(['src/desk.css']).browser);
 ok('T1: page.html -> desktop, phone and every layout shard', same(select(['src/page.html'], { linesOf: () => ['.top-bar { gap: 8px; }'] }).browser, [...new Set([...AREAS.desktop, ...AREAS.phone, ...AREAS.layout]), 'smoke']));
 // (the export dialog's CSS in page.html: its lines select the export shards too (#498: .xf-body changed and no export
 // shard ran); without a diff, so do they)
@@ -129,7 +161,7 @@ ok('T1: page.html -> desktop, phone and every layout shard', same(select(['src/p
 for (const [f, id] of [['pin_view_cmd.js', 'misc-1'], ['repeat_cmd.js', 'misc-2'], ['kit_ev_cmd.js', 'misc-3']]) ok(`T1: ${f} -> ${id}`, same(select([`test/${f}`]).browser, [id, 'smoke']), select([`test/${f}`]).browser);
 const suite = select(['test/tour_lit_cmd.js']);
 ok('T1: a suite -> its shard', suite.tier === 'T1' && same(suite.browser, ['tour', 'smoke']), suite.browser);
-ok('T1: a suite in runs -> every shard with one of its runs', same(select(['test/export_deform_classic_cmd.js']).browser, ['export-2', 'export-3', 'export-4', 'smoke']));
+ok('T1: a suite in runs -> every shard with one of its runs', same(select(['test/export_deform_cmd.js']).browser, ['export-2', 'export-3', 'export-4', 'smoke']));
 for (const f of ['ci/browser.js', '.github/workflows/gate.yml', 'test/cdp_kit/cdpd.js', 'ci/impact.js']) {
   const p = select([f]);
   ok(`T1: ${f} -> the smoke shard (the harness)`, p.tier === 'T1' && same(p.browser, ['smoke']), p);
@@ -176,6 +208,34 @@ ok('T3: a new src/ file no row knows', select(['src/new.js']).tier === 'T3' && s
   const g = select(['src/gl/02-glsl-inverse.js']);
   ok('a part: src/gl/02-glsl-inverse.js -> T2, the inverse GLSL page (src/gl is its input)', g.tier === 'T2' && g.glsl.length && g.glsl.every((j) => j.page === 'inverse') && g.perf, g.glsl);
   ok('a part: src/app/03-exact-images.js -> T2', select(['src/app/03-exact-images.js']).tier === 'T2');
+  // (the GL's uniforms: a line of a src/gl/ part that declares, numbers or sets one runs the suites that read the programs'
+  // sources, GLR._src: gl_uniform_units checks every program's samplers against the texture units' table, in misc-3, which
+  // neither T2 nor the views area names)
+  const shardsOf = (f) => SHARDS.filter((s) => suitesOf(s.id).some((e) => e.split('#')[0] === f)).map((s) => s.id);
+  const want = [...new Set(['gl_uniform_units_cmd.js', 'glchain_slot_cap_cmd.js'].flatMap(shardsOf))], missing = (p) => want.filter((id) => !p.browser.includes(id));
+  ok('the glsrc area holds the shards of the suites that read the programs\' sources (misc-3 among them)', want.includes('misc-3') && want.every((id) => (AREAS.glsrc || []).includes(id)), { want, glsrc: AREAS.glsrc });
+  const LINES = {
+    'src/gl/04-programs-resources.js': '  const SAMPLER_UNITS = { uLut: 0, uW: 1, uCW: 4 };',
+    'src/gl/03-glsl-3d.js': 'uniform int uN; uniform highp sampler2D uCW;',
+    'src/gl/01-state-glsl-2d.js': 'uniform highp sampler2D uW; uniform int uCW; uniform int uCStride;',
+    'src/gl/06-draws-3d.js': "    u1i(P, 'uGap', gap); u4f(P, 'uBox', 0, 0, 1, 1);",
+    'src/gl/07-inverse-api.js': "    _src: { logK, DEFS, SAMPLER_UNITS, program: (name) => program(name) },",
+  };
+  for (const [f, l] of Object.entries(LINES)) {
+    const p = select([f], { linesOf: () => ['x', l] });
+    ok(`T2: ${f}, a line that declares, numbers or sets a uniform -> the glsrc shards too`, !missing(p).length, p.browser);
+  }
+  for (const f of Object.keys(LINES)) {
+    const q = select([f], { linesOf: () => ['  const w = Math.max(1, n - 1); // the uniforms of a grid'] });
+    ok(`T2: ${f}, a line that names no uniform -> not the glsrc area's own shards`, !q.browser.includes('misc-3'), q.browser);
+  }
+  // (the GL's own setters, called directly: gl.uniform1i(, gl.uniform4fv(, gl.uniformMatrix4fv()
+  for (const l of ['      gl.uniform1i(P.loc.uPal, 14);', '    gl.uniform4fv(loc.uK, K);', '  gl.uniformMatrix4fv(P.loc.uMVP, false, M);', '  gl.uniform1ui(loc.uN, n);']) {
+    const p = select(['src/gl/04-programs-resources.js'], { linesOf: () => [l] });
+    ok(`T2: 04-programs-resources.js, the GL's setter "${l.trim()}" -> the glsrc shards too`, !missing(p).length, p.browser);
+  }
+  ok('T2: a src/gl/ part without its diff -> the glsrc shards too (fail safe)', !missing(select(['src/gl/04-programs-resources.js'])).length);
+  ok('GL_UNIFORM: not a word that only contains uniform (uniforms, uniformly) or a call that only ends like a setter (menu1i()', !['the uniforms', 'uniformly spaced', 'menu1i(P, 1)'].some((l) => GL_UNIFORM && GL_UNIFORM.test(l)));
   ok('tools/join_src.js (tsc only) -> T0', select(['tools/join_src.js']).tier === 'T0');
   ok('tools/inspect.js and its page script (the visual inspection, by hand: #470) -> T0', ['tools/inspect.js', 'test/lib/inspect_page.js'].every((f) => select([f]).tier === 'T0'));
   ok('the layout library and its matrix (#470) -> the layout shards', ['test/lib/layout.js', 'test/lib/layout_matrix.js'].every((f) => { const p = select([f]); return p.tier === 'T1' && p.browser.includes('layout-1') && p.browser.includes('layout-2'); }));

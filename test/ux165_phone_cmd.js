@@ -2,8 +2,7 @@
 // events through Input.dispatchTouchEvent): the Tools sheet's tabs and the ⋯ menu (grouped, searchable), a tip inside the Display and Editor
 // sheets (none cut, at 390 and at 360 px in Russian), a slow tap picks a point during a construction, and the guide's and the tour's touch
 // wording (no Palette and keys on touch). The suite is pinned to the steps view (ci/suite_views.js) and checks every page it opens is the steps
-// view. The phone's parts of the classic view (the chain bar and its sheet, the Deformation bar, the Both key, the cards) are
-// test/ux165_phone_classic_cmd.js.
+// view, which is the phone's one layout.
 // A command file for a CDP daemon (test/cdp_kit README): python3 build.py && test/<you>_cdp/q.sh test/ux165_phone_cmd.js
 // Prints {pass, fails, info}.
 // (the sleeps left in this file are the gestures' own timing: a finger held down, a finger moved at a pace)
@@ -16,6 +15,7 @@ const errs = [];
 const grab = async () => { errs.push(...(await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource|favicon/.test(x.m || ''))); };
 const fresh = async (ns, w, h, dark, mobile, extra = '') => {
   await view(w, h, !!dark, !!mobile);
+  // raw-navigate: about:blank is the page the next load starts from, a history entry for Back; it has no app and no body to stall
   await send('Page.navigate', { url: 'about:blank' }); await settled({ panes: false });
   await go(`${U}?ns=ux165p-${ns}-${Date.now()}${extra}`); await settle();
   ok('the steps view is on', await ev('typeof __cmwSteps === "function" && __cmwSteps().on'), null);
@@ -26,14 +26,10 @@ const withState = async (ns, w, h, mobile, st) => { await view(w, h, false, !!mo
 const box = (sel) => ev(`(() => { const e = typeof ${JSON.stringify(sel)} === 'string' ? document.querySelector(${JSON.stringify(sel)}) : null; if (!e || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); const t = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return { l: Math.round(b.left), t: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height), r: Math.round(b.right), b: Math.round(b.bottom), top: !!t && (t === e || e.contains(t)) }; })()`);
 const center = async (sel) => { const b = await box(sel); return b ? [b.l + b.w / 2, b.t + b.h / 2] : null; };
 const touch = async (x, y, ms = 60) => { await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] }); await sleep(ms); await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
-// (on a phone Numbers is a row of the chain sheet; while it is closed, a tap on it is first the tap on "N steps ▾" that
-// opens it, as a user's)
-const CHAIN = /\.ph-nums/;
 const tap = async (sel) => {
   const into = () => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (e) e.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' }); })()`);
   await into(); await settled({ panes: false });
   let c = await center(sel);
-  if (!c && CHAIN.test(sel)) { const o = await center('.ph-csteps'); if (o) { await touch(o[0], o[1]); await settle(); await into(); await settled({ panes: false }); c = await center(sel); } }
   if (!c) { fails.push({ name: 'tap target missing', got: sel }); return false; }
   await touch(c[0], c[1]); await settle(); return true;
 };
@@ -62,10 +58,11 @@ const mn = await ev(`(() => { const b = document.querySelector('.ph-sb[data-k="m
 ok('D6 the ⋯ menu: Scene, Figure, Sound, Help, Look, with a 44 px search field', JSON.stringify(mn.heads) === JSON.stringify(['Scene', 'Figure', 'Sound', 'Help', 'Look']) && mn.q >= 44, mn);
 ok('D6 searching "theme" leaves the Theme row (and the command search), and clearing restores every row', mn.theme.some((r) => /^Theme/.test(r)) && mn.theme.length <= 3 && mn.back === mn.all, mn);
 await ev(`Phone.close(true)`); await settle();
-// ---------------- a tip inside the Display and Editor sheets, none cut, at 390 and at 360 px in Russian ----------------
+// ---------------- a tip inside the Editor sheet, not cut, at 390 and at 360 px in Russian ----------------
+// (standards-ok: the Display sheet's tip, which sent to the other plane's options, goes with the classic phone layout's second plane, #996)
 for (const [w, extra, lang] of [[390, '', 'en'], [360, '&lang=ru', 'ru']]) {
   await fresh('tips' + w, w, 780, false, true, extra); await settle();
-  for (const k of ['display', 'edit']) {
+  for (const k of ['edit']) {
     await ev(`Phone.open('${k}')`); await settle();
     const t = await ev(`(() => { const b = document.querySelector('.ph-sb[data-k="${k}"]'), p = b && b.querySelector('.ph-tip'); if (!p) return null; p.scrollIntoView({ block: 'nearest' }); const r = p.getBoundingClientRect(), s = p.querySelector('span:last-child'), b2 = b.getBoundingClientRect(); return { text: p.textContent, h: Math.round(r.height), left: Math.round(r.left), right: Math.round(r.right), vis: !!p.getClientRects().length, cut: s.scrollWidth > s.clientWidth + 1 || p.scrollHeight > p.clientHeight + 1, inBody: r.left >= b2.left - 1 && r.right <= b2.right + 1 }; })()`);
     ok(`UX40 the ${k} sheet has its tip at ${w} px (${lang}), whole and inside the sheet`, t && t.vis && t.h > 0 && !t.cut && t.inBody && t.right <= w && /^(Tip|Совет)/.test(t.text), t);

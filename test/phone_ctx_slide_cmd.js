@@ -1,7 +1,7 @@
 // [#463] Selecting a shape on a phone: the chain bar (the function overlay) and the planes stay exactly where they are and
-// fully opaque through select and release, and the shape's bar slides up from behind the chain bar to sit above it (it
-// used to push the chain bar up 56 px at once and show itself where the chain bar had been). Under prefers-reduced-motion
-// the slide has no duration. Portrait 390 x 844 and 360 x 640, the default view and ?view=steps (its strip is the chain bar).
+// fully opaque through select and release, and the shape's bar slides up from behind the chain bar to sit above it.
+// Under prefers-reduced-motion the slide has no duration. Portrait 390 x 844 and 360 x 640, the default view and
+// ?view=steps (its strip is the chain bar).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -78,7 +78,7 @@ for (const [w, h] of [[390, 844], [360, 640]]) {
       const tag = `${w}×${h} ${lang}${v ? ' steps' : ''}`;
       const probe = () => ev(`(() => { const bar = document.querySelector('.ph-ctx'), b = bar && !bar.hidden ? bar.getBoundingClientRect() : null;
         const vis = (e) => { const q = e.getBoundingClientRect(); return q.width > 0 && q.height > 0 && q.bottom > 0 && q.top < innerHeight; };
-        const els = [...document.querySelectorAll('.viewstack .vbtn, .pane:not(.ph-inset) .ph-col .ph-key, .pane.ph-inset > .ph-swap')].filter(vis);
+        const els = [...document.querySelectorAll('.viewstack .vbtn')].filter(vis);
         return { bar: b && [Math.round(b.top), Math.round(b.bottom)], items: els.map((e) => { const q = e.getBoundingClientRect(), t = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return { id: e.id || e.className.toString().slice(0, 18), top: Math.round(q.top), bottom: Math.round(q.bottom), hit: !!t && (t === e || e.contains(t)) }; }) }; })()`);
       const closed = await probe();
       await ev(`__cmwSelect('s1'), 1`);

@@ -16,15 +16,9 @@ const kit = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'ut
 // (a picture's FNV-1a hash: the suite has no require)
 const fnv = (b) => { let h = 0x811c9dc5; for (let i = 0; i < b.length; i++) { h ^= b[i]; h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16); };
 const ns = 'sv' + Date.now();
+const { MOB, CUBE, openChain } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'steps_chain_kit.js'), 'utf8'))({ ev, go, view, settled, PORT });
 // Cayley, then cube's chain with the upper half-plane: z → w₁ (Möbius) → w₂ (cube)
-const st = { v3: true, v4: true, v5: true, v6: true, shapes: [{ id: 'h1', kind: 'halfplane', a: [0, 0], b: [1, 0], ci: 0, visible: true }],
-  steps: [{ type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true }, { type: 'pown', params: { n: 3 }, on: true }], nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 90 } };
-const open = async (w, h, mobile, flag) => {
-  await view(w, h, false, mobile);
-  await go(`http://localhost:${PORT}/gl-helpers.html`); await sleep(300);
-  await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(st))}); 1`);
-  await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=${flag ? 'steps' : 'classic'}`); await settled({ max: 30000, until: `typeof __cmwSteps === 'function'` });
-};
+const open = (w, h, mobile, flag) => openChain({ ns, steps: [MOB, CUBE], w, h, mobile, view: flag ? 'steps' : 'classic', until: `typeof __cmwSteps === 'function'`, max: 30000 });
 const S = () => ev('__cmwSteps()');
 // (a glide: until it lands, at most 15 s on a software renderer)
 const rest = async () => { for (let i = 0; i < 150; i++) { const s = await S(); if (!s.moving) return s; await sleep(100); } return S(); };
@@ -55,8 +49,8 @@ await open(1280, 800, false, true);
 const s0 = await S();
 ok('the steps view is on, on the z-plane, coloured from the last plane', s0.on && s0.i === 0 && s0.T === 2 && s0.planes.join() === '0,1,2' && s0.solo === 'L', s0);
 const dom = await ev(`({ sv: document.documentElement.classList.contains('sv'), strip: !!document.getElementById('svStrip'), steps: document.querySelectorAll('#svStrip .sv-fchip').length,
-  dots: document.querySelectorAll('#svStrip .sv-plane').length, chain: getComputedStyle(document.querySelector('.pipe-wrap')).display, R: document.getElementById('paneR').getBoundingClientRect().width })`);
-ok('one plane, the strip with 2 steps and 3 planes, no chain row and no Y pane', dom.sv && dom.strip && dom.steps === 2 && dom.dots === 3 && dom.chain === 'none' && dom.R === 0, dom);
+  dots: document.querySelectorAll('#svStrip .sv-plane').length, chain: getComputedStyle(document.querySelector('.pipe-wrap')).display, noR: !document.getElementById('paneR') })`);
+ok('one plane, the strip with 2 steps and 3 planes, no chain row and no Y pane', dom.sv && dom.strip && dom.steps === 2 && dom.dots === 3 && dom.chain === 'none' && dom.noR, dom);
 // (an area example opens with Inside regions: Everywhere first, for the pictures below)
 await ev(`__cmwSteps({ scope: 'all' }); 1`);
 // (z's first picture once the page has settled: the fonts loaded (with CMW_VENDOR=1 they land late) and the colour key
@@ -114,7 +108,7 @@ ok('w₂ is past the colour plane, and still coloured (the carried colour)', s2.
 const h2 = await hash('sv_w2');
 ok('w₂\'s picture is not w₁\'s', h2 !== h1, null);
 // back to z, coloured from the last plane: Inside regions keeps the colour to the half-plane
-await ev(`__cmwSteps({ go: 0, now: true, T: 2 }); 1`); await settle(800);
+await ev(`__cmwSteps({ go: 0, now: true, T: 2 }); 1`); await kit.viewsQuiet();
 const hAll = await hash('sv_all');
 ok('back on z, coloured from w₂ everywhere: z\'s first picture', hAll === hZ, [hAll, hZ]);
 await ev(`__cmwSteps({ scope: 'in' }); 1`);
@@ -219,11 +213,11 @@ await ev(`(() => { const p = document.getElementById('plotL'), r = p.getBounding
 const sst = await rest();
 ok('a flick with a stalled frame inside it still goes on to w₁', sst.i === 1 && Math.abs(sst.x - 1) < 1e-9, sst);
 // (#471) the plane's own Sphere key switches the view's surface, and says so
-await ev(`document.querySelector('#paneL .ph-sph').click(); 1`); await quiet({ until: ON_SPHERE });
-const sk = await ev(`({ surf: __cmwSteps().surf, pressed: document.querySelector('#paneL .ph-sph').getAttribute('aria-pressed') })`);
+await ev(`document.getElementById('leftSph').click(); 1`); await quiet({ until: ON_SPHERE });
+const sk = await ev(`({ surf: __cmwSteps().surf, pressed: document.getElementById('leftSph').getAttribute('aria-pressed') })`);
 ok('the plane\'s Sphere key puts the plane on the sphere', sk.surf === 'sphere' && sk.pressed === 'true', sk);
-await ev(`document.querySelector('#paneL .ph-sph').click(); 1`); await quiet({ until: ON_PLANE });
-const sk2 = await ev(`({ surf: __cmwSteps().surf, pressed: document.querySelector('#paneL .ph-sph').getAttribute('aria-pressed') })`);
+await ev(`document.getElementById('leftSph').click(); 1`); await quiet({ until: ON_PLANE });
+const sk2 = await ev(`({ surf: __cmwSteps().surf, pressed: document.getElementById('leftSph').getAttribute('aria-pressed') })`);
 ok('… and back on the plane', sk2.surf === 'plane' && sk2.pressed === 'false', sk2);
 const axP = await axe();
 ok('phone: no axe violation in the steps view', !axP.length, axP);
@@ -235,8 +229,8 @@ ok('the folded key on the phone has a name', leg.role !== 'img' || !!leg.name, l
 
 // ---- with ?view=classic: the classic view ----
 await open(1280, 800, false, false);
-const cl = await ev(`({ sv: document.documentElement.classList.contains('sv'), strip: !!document.getElementById('svStrip'), on: __cmwSteps().on, R: document.getElementById('paneR').getBoundingClientRect().width > 0 })`);
-ok('with ?view=classic the app is the classic view', !cl.sv && !cl.strip && !cl.on && cl.R, cl);
+const cl = await ev(`({ sv: document.documentElement.classList.contains('sv'), strip: !!document.getElementById('svStrip'), on: __cmwSteps().on, X: document.getElementById('paneL').getBoundingClientRect().width > 0 })`);
+ok('with ?view=classic the app is the classic view, X\'s plane shown', !cl.sv && !cl.strip && !cl.on && cl.X, cl);
 
 info.checks = 'steps view: desktop, parking, one GL copy (Everywhere, Inside regions), colour plane, Inside regions, reduced motion, phone swipe, classic';
 return { pass: fails.length === 0, fails, info };
