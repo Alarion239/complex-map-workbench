@@ -13,7 +13,8 @@
   //   an error in a frame's z′ is divided by t, and t >= |z − p| / D where a frame's preimages reach z).
   // - It covers the view while W lies inside its Wg, the visible regions inside its S, and the view has not zoomed in past
   //   REV_ZOOM times its scale. The steps view's key of the glides it makes ready names the table they take (svInvKey,
-  //   glideRevKey), so a view that leaves or enters a table's cover plans them again, and that asks for a table.
+  //   glideRevKey), so a view that leaves or enters a table's cover plans them again (glideRevRest), and that asks for a
+  //   table.
   // - One build at a time; a view that moves during one is built for when it lands.
   // - A table that lands is warmed before any glide uses it (revWarm): its number joins the steps view's key of the
   //   glides it makes ready (svInvKey, glideRevWarmKey), and those jobs alone (glideRevWarmJob) plan with it, so its
@@ -125,6 +126,12 @@
     // (the jobs just run planned with it: the glides the key now names are the ones made ready)
     svInvWarmKey = svInvKey();
     requestRender('L');
+  }
+  // (each frame of the steps view's, Inside regions: at rest with the glides made ready under another key, as after a view
+  // that leaves or enters a table's cover, they are made ready again, and their plans ask for a table)
+  function glideRevRest() {
+    if (SV.scope !== 'in' || svMoving() || svInvJobs.length || svInvFlushing || svInvWarmKey === null || svInvWarmKey === svInvKey()) return;
+    svPrestartInv();
   }
   function glideRevOf(b) {
     if (revOff || !b || !b.def || !REV_STEPS.has(b.def.id) || !b.nat || b.nat.kind !== 'gzoom' || !b.natData || !S.srcView || !(S.srcView.s > 0)) return null;

@@ -1858,7 +1858,7 @@
     svHoldB = 0; svRedrawDue = false; SV.restHeld = -1;
     if (!SV.offscreen) svCarryPre = 0;
     if (svAhead && svAhead.state === 'fill') svAhead.live++;
-    cutMarksL = [];
+    cutMarksL = []; glideRevRest();
     if (svMoving()) {
       if (svParked()) svCheck();
       if (svMoving()) {
