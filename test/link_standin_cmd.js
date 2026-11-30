@@ -263,21 +263,22 @@ for (const [name, scene, slow] of [['zero', 'zero', 1], ['pole', 'pole', 1], ['s
 // z = 0, where z and -z reach one point and their sheet keys tie: the stand-in draws through the resolve of ties, as the linked
 // frame does, and through the layers at the default opacity, below 1, as it does: a dense grid of the whole pane is the
 // linked frame's colours (within 12 levels), not the other sheet's or the front sheet's alone)
-for (const [T, inf, tie] of [[0, false, false], [1, false, false], [1, true, false], [0, false, true]]) {
-  const tag = `glideT${T}${inf ? 'inf' : ''}${tie ? 'tie' : ''}`, nsg = 'lsg' + T + (inf ? 'i' : '') + (tie ? 't' : '') + Date.now(), what = `${T ? 'w₁' : 'z'}${inf ? ' (1/z: the mesh holds z = ∞)' : ''}${tie ? ' (the camera at z = 0: the sheet keys tie)' : ''}`, view = tie ? {} : { srcView: { cx: 0.5, cy: 0.25, s: 90 } }, nG = tie ? [48, 30] : [16, 10];
+for (const [T, inf, tie] of [[0, false, false], [1, false, false], [1, true, false], [0, false, 1], [0, false, 2]]) {
+  const tag = `glideT${T}${inf ? 'inf' : ''}${tie ? 'tie' + tie : ''}`, nsg = 'lsg' + T + (inf ? 'i' : '') + (tie ? 't' + tie : '') + Date.now(), what = `${T ? 'w₁' : 'z'}${inf ? ' (1/z: the mesh holds z = ∞)' : ''}${tie ? ` (the camera at z = 0: the sheet keys tie, opacity ${tie === 2 ? '1' : 'below 1'})` : ''}`, view = tie ? {} : { srcView: { cx: 0.5, cy: 0.25, s: 90 } }, nG = tie ? [48, 30] : [16, 10];
   await seed(nsg, inf ? { steps: [{ type: 'custom', params: { expr: '\\frac{1}{z}' } }, { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 } }], ...view, sv: { at: 1, T, scope: 'all', surf: 'plane' } }
     : { steps: [{ type: 'pown', params: { n: 2 } }, { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 } }], ...view, sv: { at: 1, T, scope: 'all', surf: 'plane' } });
   await go(`${base}/test.html?ns=${nsg}&glhold`);
   await settled({ max: 20000, panes: false, until: loaded });
-  // (the tie scene keeps the default opacity, below 1, where the linked frame composites every covering sheet: the two of z²)
+  // (the first tie scene keeps the default opacity, below 1, where the linked frame composites every covering sheet: the two of z²;
+  // the second is at opacity 1, where the stand-in resolves the tie alone)
   // (the layers' program is made ahead by the page's idle job, as the stand-in starts no compile of its own: the wait ends on a
   // frame drawn through the layers)
-  await ev(`${tie ? '' : "__cmwSet('alpha', 1), "}__cmwSteps({ park: 1.5 }), 1`);
+  await ev(`${tie === 1 ? '' : "__cmwSet('alpha', 1), "}__cmwSteps({ park: 1.5 }), 1`);
   const parked = await settled({ only: true, max: 30000, until: `(() => { const s = __cmwSteps(); return Math.abs(s.x - 1.5) < 1e-9 && s.T === ${T} && s.moving; })()` });
   const Pg = await K.paneOf(), ptsG = K.grid(Pg, 16, 10);
   // (in colour: at least 60 % of a 16 x 10 grid of the pane's points, once at least 100 of them are read, in a frame of
   // the parked place: the stand-in's positions mapped by its map (__cmwCarried().pos), not the plane drawn before the park)
-  const gWait = await settled({ only: true, max: 60000, until: `(() => { if (${carriedShort}) return true; if (!(__cmwCarried() && __cmwCarried().pos)) return false; if (${tie} && !GLR.carryLayerFrames()) return false; const q = ${K.pxIn(ptsG)}.px.filter(Boolean).map((p) => p[4]); return q.length >= 100 && q.filter((p) => Math.max(p[0], p[1], p[2]) - Math.min(p[0], p[1], p[2]) > 40).length >= 0.6 * q.length; })()` });
+  const gWait = await settled({ only: true, max: 60000, until: `(() => { if (${carriedShort}) return true; if (!(__cmwCarried() && __cmwCarried().pos)) return false; if (${tie === 1} && !GLR.carryLayerFrames()) return false; const q = ${K.pxIn(ptsG)}.px.filter(Boolean).map((p) => p[4]); return q.length >= 100 && q.filter((p) => Math.max(p[0], p[1], p[2]) - Math.min(p[0], p[1], p[2]) > 40).length >= 0.6 * q.length; })()` });
   const gPx = (await K.lpx(K.grid(Pg, nG[0], nG[1]))).px;
   // (1/z: the image of z = ∞ is w₁ = 0, which the frame's map keeps at 0, so rings of 12 points about the plane's origin, 4, 8 and
   // 12 px out, are the cart 2 triangles' points, and are held against the linked frame too)

@@ -247,7 +247,8 @@
   // composited, as the meshes' own programs are drawn; the stand-in starts no compile of its own) and the resolve of ties when the frame's sheets can tie (ties: their count at the frame's start)
   function carryResolved(draw, ties) {
     const a = svOpacity(), band = ties ? svTieBand() : null;
-    const r = a < 0.999 && GLR.carryLayers ? GLR.carryLayers(a, draw, band, ties || 0, true) : ties ? GLR.carryResolve(band, draw, ties) : null;
+    let r = a < 0.999 && GLR.carryLayers ? GLR.carryLayers(a, draw, band, ties || 0, true) : null;
+    if (r === null && ties) r = GLR.carryResolve(band, draw, ties);
     return r === null ? draw() : r;
   }
   // the source point of a pre-mapped mesh's polar coordinates (px, py) (PAT_PRE's, ln |z| clamped as PRE_SRC's)
