@@ -1,22 +1,22 @@
 // The steps view's glide of Γ by its series-reversion table (#1937, build plan PR 4b; 03-glide-rev.js), which replaces
 // Newton's method (NEWT) for the glides Inside regions; Everywhere keeps the carried mesh:
-// - Γ alone, Everywhere, at a window 9.4 × 8 about −0.5: no table is asked for, none is warmed or in use, and the glide's
-//   frames at u = 0.25, 0.5 and 0.75 take the carried mesh, as before (Everywhere under a Newton inverse);
-// - Γ with a disc (r 0.9 about 0, steps_glide_inverse_cmd's Γ scene), Inside regions: a table is built in the worker, warmed, and taken
-//   into use (__cmwGlideRev: one in use, nothing failed); the frames at u = 0.25 and 0.5 are drawn by the inverse pass with
-//   Γ's REV op between its two affine maps (AFF, REV, AFF), each matching the CPU reference (test/lib/held_frames.js's
-//   GI_REF: at a grid of pixels w the front point z of plane z with H_u(z) = w, by Newton's method from seeds over the
-//   window, coloured as plane z's parked frame colours z) away from the colour lines, more than 6 levels off in a channel
-//   on at most 0.2 % of the pixels (the exact images' tolerance, steps_glide_inverse_cmd); with REV off
-//   (__cmwGlideRev({ off: true })) the frames are Newton's (a NEWT op), as before, the same as REV's within that
-//   tolerance;
-// - zoomed in ten times to a window 0.94 × 0.8 about 0.5i, which the disc reaches past: the table built for it holds the
-//   disc's box in S (Inside regions a frame's preimages are the disc's points, wherever they lie), and its frames at
-//   u = 0.9 and 0.99 are REV's, the same as Newton's (REV off) within that tolerance;
+// - Γ alone, Everywhere, at a window 9.4 × 8 about −0.5: no table is asked for, none is warmed or in use, and the
+//   glide's frames at u = 0.25, 0.5 and 0.75 take the carried mesh, as before (Everywhere under a Newton inverse);
+// - Γ with a disc (r 0.9 about 0, steps_glide_inverse_cmd's Γ scene), Inside regions: a table is built in the worker,
+//   warmed, and taken into use (__cmwGlideRev: one in use, nothing failed); the frames at u = 0.25, 0.5 and 0.75 match
+//   the CPU reference (test/lib/held_frames.js's GI_REF: at a grid of pixels w the front point z of plane z with H_u(z)
+//   = w, by Newton's method from seeds over the window, coloured as plane z's parked frame colours z) away from the
+//   colour lines, more than 6 levels off in a channel on at most 0.2 % of the pixels (the exact images' tolerance,
+//   steps_glide_inverse_cmd); the frames at u = 0.25 and 0.5 are drawn by the inverse pass with Γ's REV op between its
+//   two affine maps (AFF, REV, AFF), and with REV off (__cmwGlideRev({ off: true })) by Newton's (a NEWT op), as
+//   before, the same as REV's within that tolerance;
+// - zoomed in ten times to a window 0.94 × 0.8 about 0.5i, which the disc reaches past: the table built for it holds
+//   the disc's box in S (Inside regions a frame's preimages are the disc's points, wherever they lie), and its frames
+//   at u = 0.9 and 0.99 are REV's, the same as Newton's (REV off) within that tolerance;
 // - zoomed out four times, past the table's guard: the glide plans without the table again, and one for the new view is
 //   asked for.
-// Each wait is for a condition: a frame drawn (no program linking or pending, the steps view still), the plane at rest
-// with its glides made ready (invWarm), a table landed or asked for.
+// Each wait is for a condition: a frame drawn (its programs ready, none linking or pending), the plane at rest with its
+// glides made ready (invWarm), a table landed or asked for.
 // The thread is set directly (__cmwSteps({ x })). A command file for a CDP daemon (test/cdp_kit README); CI runs it in
 // the views shard (ci/browser_shards.js). Prints {pass, fails, info}.
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -30,8 +30,8 @@ window.__giGrab = () => { const cv = document.querySelector('#canvasL'), c = doc
 window.__giSmooth = (A, B) => { const q = __pxDiff(A.d, B.d, { W: A.W, H: A.H, tol: 6, step: 3, edge: [3, 3], away: 12 }); return { n: q.n, over: +q.frac.toFixed(5) }; };
 ${GI_REF}
 1`;
-// (a frame drawn: no program linking or pending, the steps view not moving)
-const DRAWN = 'GLR.pendingLinks === 0 && !GLR.frameStatus().pending && !__cmwSteps().moving';
+// (a frame drawn: its programs linked and warm, none linking or pending; a held frame keeps moving true, test/cdp_kit README)
+const DRAWN = '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !GLR.frameStatus().pending';
 // the frame at thread place x once one was drawn there by the inverse pass, and its record (ops: the kinds inverted)
 const at = async (x) => {
   await ev(`__cmwSteps({ x: ${x} }), 1`);
@@ -40,7 +40,7 @@ const at = async (x) => {
 };
 const park = async (k) => {
   await ev(`__cmwSteps({ park: ${k} }), 1`);
-  await settled({ max: 120000, until: `__cmwSteps().x === ${k} && __cmwSteps().ready.ready && __cmwSteps().invWarm && ${DRAWN}` });
+  await settled({ max: 120000, until: `__cmwSteps().x === ${k} && !__cmwSteps().moving && __cmwSteps().invWarm && ${DRAWN}` });
 };
 // the REV frames at thread places us, then REV off: Newton's frames there, each the same as REV's away from the lines
 const revNewt = async (tag, us) => {
@@ -95,9 +95,10 @@ await view(1440, 900, false, false);
   await settled({ max: 180000, until: '__cmwGlideRev().key > 0' });
   const tab = info.discTable = await ev('__cmwGlideRev()');
   ok('Γ with a disc: a table is built in the worker, warmed and taken into use, and no build failed', tab.key > 0 && !!tab.cur && tab.cur.cells > 100 && !tab.failed.length, tab);
-  for (const u of [0.25, 0.5]) {
+  // (at u = 0.75 the front roots spread past the default seeds' reach: a 16 × 12 grid of seeds, every 6th pixel)
+  for (const [u, seeds, step] of [[0.25, null, 3], [0.5, null, 3], [0.75, [16, 12], 6]]) {
     await at(u);
-    const r = info[`disc ref u ${u}`] = await ev(`__giRef(window.__gi.p0, __giGrab(), 6, 3)`, 300000);
+    const r = info[`disc ref u ${u}`] = await ev(`window.__giSeeds = ${JSON.stringify(seeds)}, __giRef(window.__gi.p0, __giGrab(), 6, ${step})`, 300000);
     ok(`Γ with a disc at u = ${u}: the CPU reference's colours away from the lines (> 6 on <= 0.2 %)`, r.n > 400 && r.over <= 0.002, r);
   }
   await park(0);
