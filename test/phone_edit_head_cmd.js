@@ -1,6 +1,6 @@
 // The phone's Edit sheet head: Undo and × sit in a 44 px strip above the Inspector's scroller, not floating over it, so
 // with the Inspector scrolled (top, 169 px, the end) nothing of the step's fields meets them. English, Russian and Italian
-// at 360 and 390 px (and 740 × 360, the landscape side panel), the classic view and the steps view: the buttons are 44 × 44, 4 px apart, 4 px from the sheet's right
+// at 360 and 390 px (and 740 × 360, the landscape side panel), in the steps view: the buttons are 44 × 44, 4 px apart, 4 px from the sheet's right
 // edge; the strip ends where the scroller starts; the grabber's bar is centred; no visible control or field of the
 // Inspector meets either button; a drag that starts on a button does not move the sheet. The planes' share: the planes give the strip's
 // 26 px to the Edit sheet only where they keep 200 px; in the steps view, where the steps strip stands over the plane's foot, counted
@@ -39,10 +39,10 @@ const openSheet = async (url, kind) => {
   await settled({ until: `Phone.sheet() === ${JSON.stringify(kind)} && !!document.querySelector('.ph-sheet.open')` });
 };
 const touch = async (type, x, y) => send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
-for (const [lang, w, vw] of [['en', 360, 'classic'], ['ru', 360, 'classic'], ['it', 360, 'classic'], ['it', 360, 'steps'], ['en', 390, 'classic'], ['ru', 390, 'classic'], ['it', 390, 'classic'], ['en', 740, 'classic'], ['it', 740, 'classic']]) {
-  const tag = `${lang} ${w} ${vw}`;
+for (const [lang, w] of [['en', 360], ['ru', 360], ['it', 360], ['en', 390], ['ru', 390], ['it', 390], ['en', 740], ['it', 740]]) {
+  const tag = `${lang} ${w}`;
   await view(w, w === 740 ? 360 : 780, false, true);   // (740 × 360 is the landscape side panel)
-  await openSheet(`http://localhost:${PORT}/test.html?ns=peh${lang}${w}${vw[0]}${Date.now() % 100000}${lang === 'en' ? '' : '&lang=' + lang}&view=${vw}`, 'edit');
+  await openSheet(`http://localhost:${PORT}/test.html?ns=peh${lang}${w}${Date.now() % 100000}${lang === 'en' ? '' : '&lang=' + lang}`, 'edit');
   for (const at of [0, 169, 'end']) {
     const g = await geo(at);
     const k = `${tag} scrolled ${at}`;
@@ -70,14 +70,14 @@ for (const [lang, w, vw] of [['en', 360, 'classic'], ['ru', 360, 'classic'], ['i
     ok(`${tag}: a drag that starts on × does not move the sheet`, after != null && Math.abs(after - top0) <= 1, [top0, after]);
   }
 }
-// the planes' share: the planes give the strip's 26 px while the Edit sheet is open, but never go below 200 px on a short phone
-// (the 26 px stays with the planes there and the Inspector scrolls), and they change in one step with the sheet, on open and on
-// close, not in a run of frames of their own
+// the planes' share: with the Edit sheet open the planes never go below 200 px on a short phone, and they change in one step with
+// the sheet, on open and on close, not in a run of frames of their own (where they give the strip's 26 px: the next section, which
+// counts the plane above the steps strip)
 const planeH = `Math.round(document.getElementById('paneL').getBoundingClientRect().height)`;
 for (const [w, h] of [[390, 844], [360, 780], [360, 640], [360, 568]]) {
   const tag = `${w} x ${h}`;
   await view(w, h, false, true);
-  await openSheet(`http://localhost:${PORT}/test.html?ns=pehp${w}${h}${Date.now() % 100000}&view=classic`, 'tools');
+  await openSheet(`http://localhost:${PORT}/test.html?ns=pehp${w}${h}${Date.now() % 100000}`, 'tools');
   // the planes' height, a frame at a time, until no animation is running for three frames
   await ev(`(window.__s = [], window.__sample = () => new Promise((res) => { let quiet = 0; const t0 = performance.now(); const tick = () => { window.__s.push(${planeH}); quiet = document.getAnimations().some((a) => a.playState === 'running') ? 0 : quiet + 1; if (quiet >= 3 || performance.now() - t0 > 4000) res(1); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); }), 1)`);
   const tools = await ev(planeH);
@@ -85,7 +85,7 @@ for (const [w, h] of [[390, 844], [360, 780], [360, 640], [360, 568]]) {
   await settled({ until: `Phone.sheet() === 'edit'` });
   const opened = await ev(`({ h: ${planeH}, seq: [...new Set(window.__s)], hp: parseFloat(document.documentElement.style.getPropertyValue('--ph-hp')) })`);
   ok(`${tag}: the planes are at least 200 px with the Edit sheet open`, opened.h >= 200, opened);
-  ok(`${tag}: they give the strip's 26 px only where that leaves them 200 px or more`, opened.h === (tools - 26 >= 200 ? tools - 26 : tools), { tools, opened });
+  // standards-ok: where the 26 px are given is the next section's row, counted above the steps strip as the code counts it
   ok(`${tag}: from the Tools sheet to the Edit sheet the planes change in one step`, opened.seq.length <= 2, opened.seq);
   await ev(`(window.__s = [], Phone.close(), window.__sample())`);
   await settled({ until: `!Phone.sheet()` });
@@ -93,7 +93,7 @@ for (const [w, h] of [[390, 844], [360, 780], [360, 640], [360, 568]]) {
   ok(`${tag}: closing the sheet gives the planes back in one step`, closed.seq.length <= 2, closed.seq);
   info[`planes ${tag}`] = { tools, edit: opened.h, seq: opened.seq, closed: closed.h };
 }
-// the steps view: the planes' row holds the plane and the chain bar's room, and the steps strip stands over the plane's foot, so the
+// the steps view: the planes' row holds the plane and the strip's room (--ph-chain), and the steps strip stands over the plane's foot, so the
 // plane is seen above the strip. The Edit sheet takes the 26 px only where the room seen above the strip stays 200 px or more after
 // them; elsewhere the room stays with the plane and the Inspector scrolls. At 360 × 500 (the clamp's floor, the planes' least share),
 // 360 × 568 and 360 × 628 the room stays; at 360 × 644 (just over the threshold) and 390 × 844 the 26 px are given

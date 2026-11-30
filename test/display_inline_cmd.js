@@ -3,9 +3,9 @@
 // tooltip and the accessible name, the chosen one's the header's style button), and Outlines and Unit circle as icon
 // toggles named for screen readers; n (only for the styles it changes) and what the head has no room for are behind a
 // ⋯ button, with no title. In the X → Y view a Regions button holds the regions' display (#363: their fill is the
-// phase of z, no pattern to choose). On a phone the Display sheet
-// starts with the styles' row (no "This view" title), its targets 44 px or more. Laptop and phone, English and
-// Russian. A command file for a CDP daemon (test/cdp_kit README).
+// phase of z, no pattern to choose). English and Russian. A command file for a CDP daemon (test/cdp_kit README).
+// (standards-ok: the phone's Display sheet in the classic views goes with the classic phone layout, #996: a phone opens the
+// steps view, whose Display sheet phone_sheets_cmd checks (its title and regions) and phase_style_cmd (its style row))
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const U = `http://localhost:${PORT}/test.html`;
 const fails = [];
@@ -199,61 +199,6 @@ for (const [w, h, lang] of [[1440, 900, ''], [1280, 800, ''], [1100, 800, ''], [
   await send('Emulation.setTouchEmulationEnabled', { enabled: false, maxTouchPoints: 1 });
 }
 
-// ---- phone: the Display sheet
-// (the words of an element's text that wrap onto a second line inside themselves)
-const BROKEN = `const brokenWords = (e) => { const out = []; if (!e) return out; for (const t of e.childNodes) { if (t.nodeType !== 3) continue; const re = /\\S+/g; let m;
-      while ((m = re.exec(t.textContent))) { const r = document.createRange(); r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length); if (new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size > 1) out.push(m[0]); } } return out; };`;
-for (const [w, lang] of [[390, ''], [360, ''], [390, 'ru'], [360, 'ru']]) {
-  await fresh(w, 780, true, lang);
-  const tag = `phone ${w} ${lang || 'en'}`;
-  await ev(`Phone.open('display')`); await settle(900);
-  const sh = await ev(`(() => {
-    ${BROKEN}
-    const body = document.querySelector('.ph-sheet .ph-body:not([hidden])') || document.querySelector('.ph-sheet'), s = document.getElementById('dcSeg'); if (!s) return null;
-    const sb = s.closest('.ph-sheet, .ph-sb').getBoundingClientRect();
-    const first = [...s.closest('.ph-vopts').parentElement.children].find((e) => e.getClientRects().length && !e.matches('.ph-h[hidden]'));
-    return { first: first === s.closest('.ph-vopts'), firstIsSeg: s.closest('.ph-vopts').querySelector(':scope > .ph-grp > :not(h3)') === s, titles: [...document.querySelectorAll('.ph-sheet h3')].filter((e) => e.getClientRects().length).map((e) => e.textContent),
-      chip: !!document.querySelector('.ph-style') && document.querySelector('.ph-style').getClientRects().length > 0,
-      btns: [...s.children].map((b) => { const r = b.getBoundingClientRect(), n = b.querySelector('.sty-n'); return { w: r.width, h: r.height, in: r.left >= sb.left - 1 && r.right <= sb.right + 1, word: n && n.getClientRects().length > 0, cut: n && n.scrollWidth > n.clientWidth + 1, broken: brokenWords(n) }; }) };
-  })()`);
-  ok(`${tag}: the sheet starts with the styles' row, no "This view" title, no separate style chip in the flat Phase view`, sh && sh.first && sh.firstIsSeg && !sh.titles.some((t) => /This view|Этот вид/.test(t)) && !sh.chip, sh);
-  ok(`${tag}: six styles, each ≥ 44 × 44 px with its word, inside the sheet, none cut`, sh && sh.btns.length === 6 && sh.btns.every((b) => b.w >= 44 && b.h >= 44 && b.in && b.word && !b.cut), sh && sh.btns);
-  ok(`${tag}: no style's word is broken across two lines (Russian «Интеграл Коши» was, at 360 px)`, sh && sh.btns.every((b) => !b.broken.length), sh && sh.btns.map((b) => b.broken));
-  await ev(`document.querySelector('#dcSeg button[data-v="classic"]').click()`); await settle(500);
-  ok(`${tag}: one tap picks a style`, (await st()).dc === 'classic', (await st()).dc);
-  for (const id of ['outlineChk', 'unitChk']) {
-    const c = await ctl(id);
-    ok(`${tag}: ${id} is a row of the sheet with its word, ≥ 44 px tall`, c && c.vis && !c.inHead && c.h >= 44 && c.name.length > 2, c);
-  }
-  // (the mesh stops stay inside their group: in Russian their laptop stagger, two rows of 44 px targets, ran under the tip)
-  const mesh = await ev(`(() => { const g = document.getElementById('meshGroup'); if (!g || !g.getClientRects().length) return null; const gb = g.getBoundingClientRect().bottom;
-    return [...g.querySelectorAll('#meshPresets > button')].map((b) => { const r = b.getBoundingClientRect(); return { t: b.textContent, over: Math.round(r.bottom - gb), h: Math.round(r.height) }; }); })()`);
-  ok(`${tag}: the mesh quality's five stops stay inside their group, each ≥ 44 px tall`, mesh && mesh.length === 5 && mesh.every((b) => b.over <= 1 && b.h >= 44), mesh);
-  await ev(`Phone.close(true)`); await settle(400);
-  // the Landscape: the chip says where the styles live
-  await ev(`__cmwSetMain('land'); 1`); await settle(800);
-  await ev(`Phone.open('display')`); await settle(800);
-  const ch = await ev(`(() => { const e = document.querySelector('.ph-style'); return e && e.getClientRects().length ? { dis: e.getAttribute('aria-disabled'), h: e.getBoundingClientRect().height } : null; })()`);
-  ok(`${tag}: in the Landscape the style chip shows, dimmed`, ch && ch.dis === 'true' && ch.h >= 44, ch);
-  await ev(`Phone.close(true)`); await settle(300);
-}
-// a landscape phone (wider than 767 px): the Display sheet opened from the Phase plane has all its options, the styles
-// first
-for (const lang of ['', 'ru']) {
-  await fresh(780, 360, true, lang);
-  const tag = `phone 780 × 360 ${lang || 'en'}`;
-  await ev(`(() => { const b = document.querySelector('#plotL .ph-dsp'); if (b) b.click(); return !!b; })()`); await settle(900);
-  const sh = await ev(`(() => {
-    ${BROKEN}
-    const s = document.getElementById('dcSeg'), v = s && s.closest('.ph-vopts'); if (!v) return { seg: s && (s.parentElement.id || s.parentElement.className) };
-    const sb = s.closest('.ph-sheet, .ph-sb').getBoundingClientRect();
-    return { firstIsSeg: v.querySelector(':scope > .ph-grp > :not(h3)') === s, ids: [...v.querySelectorAll('input, select')].map((i) => i.id),
-      btns: [...s.children].map((b) => { const r = b.getBoundingClientRect(), n = b.querySelector('.sty-n'); return { w: r.width, h: r.height, in: r.left >= sb.left - 1 && r.right <= sb.right + 1, word: n && n.getClientRects().length > 0, broken: brokenWords(n) }; }) };
-  })()`);
-  ok(`${tag}: the Phase plane's Display sheet starts with the six styles, then its toggles`, sh && sh.firstIsSeg && sh.btns && sh.btns.length === 6 && ['outlineChk', 'unitChk'].every((id) => sh.ids.includes(id)), sh);
-  ok(`${tag}: each style ≥ 44 × 44 px with its word, inside the sheet, none broken`, sh && sh.btns && sh.btns.every((b) => b.w >= 44 && b.h >= 44 && b.in && b.word && !b.broken.length), sh && sh.btns);
-  await ev(`Phone.close(true)`); await settle(300);
-}
 // the per-frame path (#320): a pan or zoom frame of X's plane. With nothing changed, a frame touches nothing in the pane
 // head (no class written, no child moved) and forces no layout: Chrome's own counter over 20 wheel-zoom frames over the
 // plane (the head must not lay out per frame: clearing the title's classes and reading widths would force a layout each)
