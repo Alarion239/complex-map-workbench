@@ -68,6 +68,12 @@
     const best = stackRooms.reduce((a, b) => (stackFit(pane, camera, b) > stackFit(pane, camera, a) ? b : a));
     return whole.map((v, i) => v + u * (best[i] - v));
   }
+  // the room the labels lie in: the box's (stackRoom), on a phone short of the plane's button column by its lane
+  // (STACK_ROOM_LANE), where the Tilt key and the column's keys stand
+  function stackLabelRoom(pane, camera) {
+    const R = stackRoom(pane, camera);
+    return document.documentElement.classList.contains('ph') ? [R[0], R[1], Math.min(R[2], pane.w - STACK_ROOM_LANE), R[3]] : R;
+  }
   // The rooms the box may fit on a phone (stackRooms), measured again when Look down's key or the plane changes size, the
   // key is folded or unfolded, or the root's classes change (fitLookKey); the Stack is drawn again when they move
   function stackMeasureRooms() {
@@ -311,7 +317,7 @@
         const all = (tubes ? tubes.labels : []).concat(off);
         if (!all.length) return;
         const t0 = performance.now();
-        drawStackLabels(ctx, all, tubes ? tubes.fade : 1, stackRoom(pane, camera), (tubes ? tubes.marks : []).concat(lookPts(), stackLevelPts(mids)), stackKeyPts(pane));
+        drawStackLabels(ctx, all, tubes ? tubes.fade : 1, stackLabelRoom(pane, camera), (tubes ? tubes.marks : []).concat(lookPts(), stackLevelPts(mids)), stackKeyPts(pane));
         if (tubes) tubes.labelMs = performance.now() - t0;
       },
     };

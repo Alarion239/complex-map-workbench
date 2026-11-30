@@ -1,5 +1,6 @@
 // The Stack's tubes (19-stack-tubes.js): from the target disc on the glass, a tube per piece of its preimage down to the
-// piece's lit patch on the floor, along the straight strands z → F(z). Read from the page (__cmwStack().drawn.tubes), on
+// piece's lit patch on the floor, along the straight strands z → F(z) (the connectors' switch set to Straight,
+// __cmwStackLinks). Read from the page (__cmwStack().drawn.tubes), on
 // the plan's maps with the disc on w₁ selected on z, at the Stack's opening camera (Tilt):
 //  - M1 z², |w − 1| < 0.5: 2 tubes; the −1 tube narrows a third of the way up, labelled
 //    "narrows here: F′(−1) = −2, not a join"; the critical point 0 has a dotted strand to its value 0 (dotted: the
@@ -46,7 +47,7 @@ const open = async (m, { w = 1440, h = 900, phone = false, theme = null } = {}) 
   if (theme) { await ev(`document.documentElement.setAttribute('data-theme', ${JSON.stringify(theme)}), 1`); await frames(); }
   await ev(`__cmwSelect('d'); 1`);
   await until(`__cmwShapes().selected === 'd' && typeof __cmwLookDown === 'function' && !!__cmwLookDown()`);
-  await ev(`__cmwSteps({ surf: 'stack' }); 1`);
+  await ev(`__cmwSteps({ surf: 'stack' }); __cmwStackLinks({ links: 'straight' }); 1`);
   if (await hooked()) await until(`__cmwSteps().surf === 'stack' && !!__cmwStack().drawn && !!__cmwStack().drawn.tubes`, 20000);
   await frames();
 };
