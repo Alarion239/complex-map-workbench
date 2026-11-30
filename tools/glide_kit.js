@@ -8,10 +8,17 @@
 //          cover the whole drawing buffer, the uniform calls; and per GPU-layer pass (each GLR.* entry point, drawInverse
 //          split as tools/glide_attrib.js splits it: .colour, .edge, .fill) its calls and the draws made inside it. A frame
 //          is the work between two of the page's animation frames; __gw.start(f) begins recording the frames for which f()
-//          is true (the glide is moving), __gw.stop() ends it and returns them. Installed before the page's scripts
+//          is true (the glide is moving), __gw.stop() ends it and returns them; the frame in which f() turns false and
+//          the work before its first true frame are left out, so frames counts the glide's moving frames, not all it drew.
+//          Installed before the page's scripts
 //          (with COUNT: the app keeps its own references to the GL calls it makes, so a wrapper added later would miss
 //          them); __gw.passes() wraps the GL layer's entry points once the page has loaded (GLR). ci/glide_ratchet.js
 //          uses it.
+//   PASS   the passes' naming, page-script source that WORK and tools/glide_attrib.js both interpolate: passSkip (the GLR
+//          entries that are not passes) and passName(k, a) (the entry's name, drawInverse's with .colour, .edge or .fill).
+
+const PASS = `const passSkip = /^(ok|palette|hexRGB)$|Status$|State$|Frames$|Ord$/;
+  const passName = (k, a) => (k === 'drawInverse' && a[0] ? k + (a[0].edge ? '.edge' : a[0].carry ? '.colour' : '.fill') : k);`;
 
 // (COUNT: inject.js times the app's callbacks, not the sampler's)
 const COUNT = `(() => {
@@ -35,6 +42,7 @@ const COUNT = `(() => {
 
 const WORK = `(() => {
   if (window.__gw) return;
+  ${PASS}
   const G = window.WebGL2RenderingContext && WebGL2RenderingContext.prototype;
   if (!G) return;
   const blank = () => ({ draws: 0, verts: 0, px: 0, full: 0, uni: 0, pass: {}, passDraws: {} });
@@ -63,10 +71,10 @@ const WORK = `(() => {
     if (W.wrapped || !window.GLR) return W.wrapped ? 1 : 0;
     for (const k of Object.keys(GLR)) {
       const f = GLR[k];
-      if (typeof f !== 'function' || /^(ok|palette|hexRGB)$|Status$|State$|Frames$|Ord$/.test(k)) continue;
+      if (typeof f !== 'function' || passSkip.test(k)) continue;
       GLR[k] = function (...a) {
         if (!W.on || W.pass) return f.apply(this, a);
-        const name = k === 'drawInverse' && a[0] ? k + (a[0].edge ? '.edge' : a[0].carry ? '.colour' : '.fill') : k;
+        const name = passName(k, a);
         W.cur.pass[name] = (W.cur.pass[name] || 0) + 1; W.pass = name;
         try { return f.apply(this, a); } finally { W.pass = null; }
       };
@@ -80,4 +88,4 @@ const WORK = `(() => {
   W.stop = () => { W.on = false; const fr = W.frames; W.frames = []; return fr; };
 })();`;
 
-module.exports = { COUNT, WORK };
+module.exports = { COUNT, WORK, PASS };
