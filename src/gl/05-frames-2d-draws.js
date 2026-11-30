@@ -407,7 +407,7 @@
     if (peel.kpos) gl.deleteTexture(peel.kpos);
     peel = null;
   }
-  // -> {W, H, n, fbo, col (RGBA8 array of n layers), dep, kmin and kpos (resMin's, made on their first use)}, or null when the
+  // -> {W, H, n, fbo, col (RGBA8 array of n layers), dep, kmin and kpos (resMin's, made on their first use), kposOk (the kpos texture whose framebuffer is complete)}, or null when the
   // target is not complete
   function peelTarget(n) {
     const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
@@ -496,9 +496,13 @@
       if (resOrd) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, T.kpos, 0);
       else gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T.col, 0, 0);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, T.kmin, 0);
-      if (resOrd && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
-        kposBad = true; resOrd = 0;
-        gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T.col, 0, 0);
+      // (the status is read once for each kpos texture the target gets: a status check waits for the GPU process)
+      if (resOrd && T.kposOk !== T.kpos) {
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) T.kposOk = T.kpos;
+        else {
+          kposBad = true; resOrd = 0;
+          gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T.col, 0, 0);
+        }
       }
       // (the units the programs sample hold other textures than the ones they draw into)
       gl.activeTexture(gl.TEXTURE0 + KMIN_UNIT); gl.bindTexture(gl.TEXTURE_2D, T.dep[0]);
