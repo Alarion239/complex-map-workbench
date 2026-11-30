@@ -18,7 +18,7 @@
 //              "__cmwSteps({ ahead: { cost: 1 } })" (a chain's render-ahead cost pinned under AHEAD_MS: its glides play live and
 //              no probe runs), "__cmwHideStrokes(true)" (no outlines or pulled-back regions)
 // --until EXPR a page expression waited for (at most 180 s) after --setup, before the glides: e.g. a table or program the
-//              glides should find ready ("__cmwGlideRev().key > 0")
+//              glides should find ready ("__cmwSteps().ready.ready")
 // --prof       a V8 CPU profile over the glides, <label>.<scene>.cpuprofile beside --out (open it in Chrome's DevTools)
 // --label L    the name of this run in the output lines (default: the name of the folder that holds dist/, e.g. a worktree's;
 //              'url' with --url)
