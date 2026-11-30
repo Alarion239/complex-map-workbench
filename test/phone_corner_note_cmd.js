@@ -7,19 +7,21 @@
 // dark themes and at 360 × 640 in the light one:
 // - control: nothing selected, no bar shows and the note's foot is 8 px above the plane's;
 // - control: a shape selected, the bar shows over the plane's foot;
-// - with the bar shown, the note meets no part of the bar, stands inside the plane, and no part of the bar is topmost at its middle.
+// - with the bar shown, the note meets no part of the bar, stands inside the plane, and no part of the bar is topmost at its middle; its
+//   foot is level with the foot of the plane's keys, which rise by the bar's height.
 // At 390 × 844 with the shape selected and a message up (control: the message shows over the plane), the note meets neither the bar
-// nor the message. On a landscape phone (568 × 320): with the Hyperbolic tool picked (control: the tall bar and the construction chip
+// nor the message, and its foot is 8 px or more above the message. On a landscape phone (568 × 320): with the Hyperbolic tool picked (control: the tall bar and the construction chip
 // show), the plane has no room for the note clear of them, its readout and its colour key, so it gives way: no frame draws it, and the
 // LED is busy with the words it has once the note is drawn again; once the tool is put away the note is drawn again, clear of everything. With a shape selected and a message up,
-// it meets neither the bar nor the message. Every note read is also clear of the plane's readout and colour key.
+// it meets neither the bar nor the message, its foot 8 px or more above the message. At 640 × 360 with the Hyperbolic tool the plane
+// has room for it between the chip and the bar: it is drawn there, clear of everything and 8 px or more from the chip. Every note read is also clear of the plane's readout and colour key.
 // On a desktop (1280 × 800) with the shape selected and a message up, the note's foot is 8 px above the plane's, as it has always been.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const SLACK = 0.5;   // layout rounding, px
 const GIVE_FRAMES = 30;   // the frames sampled while the note gives way
-const FOOT = 8;      // the note's gap above the plane's foot, px (cornerNote)
+const FOOT = 8;      // the note's gap above the plane's foot and above a box over it, px (cornerNote; the plane's keys' gap)
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const base = `http://localhost:${PORT}`;
 const loaded = "typeof __cmwSteps === 'function' && !!window.GLR && typeof __cmwCompileBox === 'function' && typeof __cmwSelect === 'function'";
@@ -35,10 +37,11 @@ const MSG_STILL = `(() => { const h = document.getElementById('toastHost'), m = 
 const NOTE_NOW = "(() => { const s = __cmwPaneStatus('L'), b = __cmwCompileBox(); return !!s && !!b && b.t === s.t; })()";
 // the note on the page: its box, the plane's canvas, the boxes over the plane while they show (those that float over its foot: the
 // context bar, the message, the construction chip; and the plane's readout and colour key), those of them the note meets, and what
-// stands topmost at the note's middle
-const read = () => ev(`(() => {
+// stands topmost at the note's middle. now: only the note drawn on the frame the pane's status is of (null otherwise); not now: the last
+// note drawn, or { gaveWay } with the boxes when the last frame that would draw it gave it way
+const read = (now = true) => ev(`(() => {
   const s = __cmwPaneStatus('L'), b = __cmwCompileBox();
-  if (!s || !b || b.t !== s.t) return null;
+  if (!s || (${now} && (!b || b.t !== s.t))) return null;
   const c = document.getElementById('canvasL').getBoundingClientRect();
   const shows = (e) => !!e && !e.hidden && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
   const rect = (e) => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
@@ -50,10 +53,12 @@ const read = () => ev(`(() => {
     readout: shows(document.getElementById('leftReadout')) ? rect(document.getElementById('leftReadout')) : null,
     legend: shows(document.getElementById('leftLegend')) ? rect(document.getElementById('leftLegend')) : null,
   };
+  if (!b) return { gaveWay: true, over, meets: [] };
   const x = c.left + b.x, y = c.top + b.y, box = { left: x, top: y, right: x + b.w, bottom: y + b.h };
   const meets = Object.keys(over).filter((k) => { const o = over[k]; return !!o && box.left < o.right - ${SLACK} && box.right > o.left + ${SLACK} && box.top < o.bottom - ${SLACK} && box.bottom > o.top + ${SLACK}; });
   const top = document.elementFromPoint(x + b.w / 2, y + b.h / 2);
-  return { box, pane: { top: c.top, bottom: c.bottom }, foot: c.bottom - box.bottom, over, meets,
+  const keys = [...document.querySelectorAll('#plotL > .viewstack .vbtn')].filter(shows).map((e) => e.getBoundingClientRect().bottom);
+  return { gaveWay: false, box, pane: { top: c.top, bottom: c.bottom }, foot: c.bottom - box.bottom, keysFoot: keys.length ? Math.max(...keys) : null, over, meets,
     topmost: top ? top.id || top.className : null, covered: !!(top && top.closest('.ph-ctx, #toastHost, .draft-chip, #leftReadout, #leftLegend')) };
 })()`);
 const readNow = async () => { await frames(); await frames(); const w = await settled({ only: true, max: 20000, panes: false, until: NOTE_NOW }); return w.ok ? read() : null; };
@@ -66,15 +71,28 @@ const open = async (w, h, dark, phone) => {
   if (phone) await settled({ only: true, max: 20000, panes: false, until: `document.documentElement.classList.contains('ph')` });
   await settled({ only: true, max: 20000, panes: false, until: `!document.querySelector('#toastHost .toast')` });
 };
+// (the plane's keys still: their rise for the bar, an eased move, ended)
+const KEYS_STILL = `(() => { const v = document.querySelector('#plotL > .viewstack'); return !v || !v.getAnimations({ subtree: true }).some((a) => a.playState === 'running'); })()`;
 const barIn = async () => {
   await settled({ only: true, max: 20000, panes: false, until: BAR_IN });
   await settled({ only: true, max: 10000, panes: false, until: BAR_STILL });
+  await settled({ only: true, max: 10000, panes: false, until: KEYS_STILL });
 };
 const select = async (phone) => { await ev("__cmwSelect('s1'), 1"); if (phone) await barIn(); };
-const message = async () => {
-  await ev(`window.__pcnMsg = ''; __cmwToast('Colour plane: z', 'Undo'); 1`);
+// (ms: how long it stays up, the page's own time when not given)
+const message = async (ms) => {
+  await ev(`window.__pcnMsg = ''; __cmwToast('Colour plane: z', 'Undo'${ms ? `, { ms: ${ms} }` : ''}); 1`);
   await settled({ only: true, max: 10000, panes: false, until: MSG_STILL });
 };
+// (the Hyperbolic tool picked: the tall bar opens, and on a landscape phone the construction chip stands above it)
+const hyper = async () => {
+  await settled({ only: true, max: 20000, panes: false, until: `!!document.querySelector('#constructTools .tool[data-tool="hyper"]')` });
+  await ev(`document.querySelector('#constructTools .tool[data-tool="hyper"]').click(); 1`);
+  await settled({ only: true, max: 20000, panes: false, until: `document.documentElement.classList.contains('ph-ctx-tall') && !!document.querySelector('.ph-ctx.in.tall')` });
+  await barIn();
+};
+// (the room between the note and a box over the plane, above or below it, px)
+const gapTo = (r, k) => (r && r.over[k] ? Math.max(r.over[k].top - r.box.bottom, r.box.top - r.over[k].bottom) : null);
 const clear = (r) => !!r && r.meets.length === 0 && !r.covered && r.box.top >= r.pane.top - SLACK;
 for (const [w, h, dark] of [[390, 844, false], [390, 844, true], [360, 640, false]]) {
   const tag = `${w}×${h}${dark ? ' dark' : ''}`;
@@ -85,19 +103,18 @@ for (const [w, h, dark] of [[390, 844, false], [390, 844, true], [360, 640, fals
   ok(`${tag}: nothing selected, the note is drawn, no bar shows and its foot is ${FOOT} px above the plane's (control)`, !!none && !none.over.bar && Math.abs(none.foot - FOOT) <= 1, none);
   ok(`${tag}: a shape selected, the note is drawn and the bar shows over the plane's foot (control)`, !!sel && !!sel.over.bar && sel.over.bar.top < sel.pane.bottom - FOOT, sel);
   ok(`${tag}: with the bar shown, the note meets no part of it, stands inside the plane and is not under it`, clear(sel), sel);
+  ok(`${tag}: with the bar shown, the note's foot is level with the plane's keys' foot`, !!sel && sel.keysFoot !== null && Math.abs(sel.box.bottom - sel.keysFoot) <= 1, sel && { note: sel.box, keysFoot: sel.keysFoot, bar: sel.over.bar });
   if (w !== 390 || dark) continue;
   await message();
   const msg = info[tag + ' a shape selected, a message up'] = await readNow();
   ok(`${tag}: a shape selected and a message up, the bar and the message show (control)`, !!msg && !!msg.over.bar && !!msg.over.message, msg);
   ok(`${tag}: a shape selected and a message up, the note meets neither, stands inside the plane and is under neither`, clear(msg), msg);
+  ok(`${tag}: a shape selected and a message up, the note's foot is at least ${FOOT} px above the message`, !!msg && !!msg.over.message && msg.over.message.top - msg.box.bottom >= FOOT - SLACK, msg && { note: msg.box, message: msg.over.message });
 }
 {
   const tag = '568×320 landscape';
   await open(568, 320, false, true);
-  await settled({ only: true, max: 20000, panes: false, until: `!!document.querySelector('#constructTools .tool[data-tool="hyper"]')` });
-  await ev(`document.querySelector('#constructTools .tool[data-tool="hyper"]').click(); 1`);
-  await settled({ only: true, max: 20000, panes: false, until: `document.documentElement.classList.contains('ph-ctx-tall') && !!document.querySelector('.ph-ctx.in.tall')` });
-  await barIn();
+  await hyper();
   // (no room for the note clear of the bar, the chip, the readout and the colour key: it gives way on every frame, the LED busy all the while)
   await ev(`(() => { const fr = window.__pcnFr = []; const tick = () => {
     const s = __cmwPaneStatus('L'), b = __cmwCompileBox(), l = document.getElementById('leftLed');
@@ -124,6 +141,62 @@ for (const [w, h, dark] of [[390, 844, false], [390, 844, true], [360, 640, fals
   const msg = info[tag + ' a shape selected, a message up'] = await readNow();
   ok(`${tag}: a shape selected and a message up, the bar and the message show (control)`, !!msg && !!msg.over.bar && !!msg.over.message, msg);
   ok(`${tag}: a shape selected and a message up, the note meets neither, stands inside the plane and is under neither`, clear(msg), msg);
+  ok(`${tag}: a shape selected and a message up, the note's foot is at least ${FOOT} px above the message`, !!msg && !!msg.over.message && msg.over.message.top - msg.box.bottom >= FOOT - SLACK, msg && { note: msg.box, message: msg.over.message });
+}
+{
+  // (a taller landscape plane has room for the note between the chip and the tall bar: it stands there, its gap from the chip kept)
+  const tag = '640×360 landscape';
+  await open(640, 360, false, true);
+  await hyper();
+  const t = info[tag + ' the Hyperbolic tool'] = await readNow();
+  ok(`${tag}: the Hyperbolic tool picked, the note is drawn and the tall bar and the construction chip show (control)`, !!t && !!t.over.bar && !!t.over.chip, t);
+  ok(`${tag}: the Hyperbolic tool picked, the note is clear of the bar, the chip, the readout and the colour key, inside the plane`, clear(t), t);
+  ok(`${tag}: the Hyperbolic tool picked, the note's gap from the chip is ${FOOT} px or more`, gapTo(t, 'chip') !== null && gapTo(t, 'chip') >= FOOT - SLACK, t && { note: t.box, chip: t.over.chip, bar: t.over.bar, gap: gapTo(t, 'chip') });
+}
+// The note drawn on a frame while the bar slides in or the message eases to its place stands clear of them where they come to rest, with no
+// frame after it asked for by the test: the bar's slide and the message's ease are slowed to SLOW_MS, one frame is asked for halfway
+// (__cmwHideStrokes(false) draws the planes again, changing nothing), and once both rest the last note drawn (or none, given way) is read
+// against them as they stand.
+const SLOW_MS = 3000;
+const slow = () => ev(`(() => { const st = document.createElement('style'); st.id = 'pcnSlow';
+  st.textContent = '.ph-ctx, #toastHost { transition-duration: ${SLOW_MS}ms !important; }'; document.head.appendChild(st); return 1; })()`);
+// (a frame asked for once the slide or the ease named by sel has run a third of its time, and waited for)
+const midFrame = async (sel) => {
+  const moving = await settled({ only: true, max: SLOW_MS, panes: false, until: `[...document.querySelectorAll('${sel}')].some((e) => e.getAnimations().some((a) => a.playState === 'running' && a.currentTime > ${SLOW_MS / 3}))` });
+  const t0 = await ev("__cmwPaneStatus('L') ? __cmwPaneStatus('L').t : 0");
+  await ev('__cmwHideStrokes(false), 1');
+  const drawn = await settled({ only: true, max: 10000, panes: false, until: `!!__cmwPaneStatus('L') && __cmwPaneStatus('L').t > ${t0}` });
+  return moving.ok && drawn.ok;
+};
+const restAll = async () => {
+  await settled({ only: true, max: SLOW_MS + 10000, panes: false, until: `![...document.querySelectorAll('.ph-ctx, #toastHost')].some((e) => e.getAnimations({ subtree: true }).some((a) => a.playState === 'running'))` });
+  await frames(); await frames();
+};
+// (the last note drawn, as it stands now, or that the last frame that would draw it gave it way: gaveWay, with the boxes over the plane)
+const readStill = () => read(false);
+{
+  const tag = '600×340 landscape, the bar sliding in';
+  await open(600, 340, false, true);
+  await slow();
+  await settled({ only: true, max: 20000, panes: false, until: `!!document.querySelector('#constructTools .tool[data-tool="hyper"]')` });
+  await ev(`document.querySelector('#constructTools .tool[data-tool="hyper"]').click(); 1`);
+  const mid = await midFrame('.ph-ctx');
+  await restAll();
+  const r = info[tag] = await readStill();
+  ok(`${tag}: a frame is drawn while the tall bar slides in, and the bar and the chip then rest (control)`, mid && !!r.over.bar && !!r.over.chip, { mid, r });
+  ok(`${tag}: once the bar rests, the last note drawn meets none of the bar, the chip, the readout and the colour key (or it gave way)`, r.gaveWay || r.meets.length === 0, r);
+}
+{
+  const tag = '390×844, the message easing up for the bar';
+  await open(390, 844, false, true);
+  await slow();
+  await message(4 * SLOW_MS + 20000);
+  await ev("__cmwSelect('s1'), 1");
+  const mid = await midFrame('#toastHost');
+  await restAll();
+  const r = info[tag] = await readStill();
+  ok(`${tag}: a frame is drawn while the message eases up for the bar, and the bar and the message then rest (control)`, mid && !!r.over.bar && !!r.over.message, { mid, r });
+  ok(`${tag}: once the message rests, the last note drawn meets neither the bar nor the message (or it gave way)`, r.gaveWay || r.meets.length === 0, r);
 }
 {
   const tag = '1280×800 desktop';
