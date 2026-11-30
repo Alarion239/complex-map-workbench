@@ -370,7 +370,8 @@ float wabs(vec2 w) {
     return `${name}|${ch.key}|m${mode}${d.kind ? '|' + d.kind(ch, mode) : ''}`;
   }
   // A program of a view no pane shows (e.offView): one the warm-up started ahead of a switch to the globe or the
-  // Landscape (prestart with offView, prestartLand, and the members of its group, groupDone), until a draw asks for it
+  // Landscape (prestart with offView, prestartLand, and the members of its group, groupDone), or an inverse program the
+  // steps view links ahead of a switch of scope (invProgram's offView), until a draw asks for it
   // (getProg). Nothing waits for it: its landing asks no pane to redraw (pollCompiles), progStatus does not count it,
   // it holds no inverse program back (invProgram), and prestartModes starts it in no other map mode.
   // The program `name` for chain version ch (null for programs without the chain) and the draw's map (its mode: one

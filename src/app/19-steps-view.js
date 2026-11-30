@@ -3544,8 +3544,8 @@
     const P = svPlanes(), j = Math.max(0, Math.min(P.length - 1, Math.round(SV.g.x)));
     return near.map((d) => P[j + d]).filter((k) => k != null && !svColoured(k) && !isDeriv(k));
   }
-  // the scope not shown, and the jobs that link its programs at rest: under Inside regions the regions' mask's program (the
-  // tiling's inverse program at opacity 1, GLR.inverseRequest), then the plane shown's frame at rest (svRestWarmPlanes'
+  // the scope not shown, and the jobs that link its programs at rest, as no pane's yet (GLR's offView): under Inside regions
+  // the regions' mask's program (the tiling's inverse program at opacity 1, GLR.inverseRequest), then the plane shown's frame at rest (svRestWarmPlanes'
   // [0]), then each part of the first of the jobs' glides (the glide on, or on the last plane the glide into it); none when
   // that scope colours the same shapes as the one shown (Inside regions with no regions to mask: the whole plane in both)
   const svOtherScope = () => (SV.scope === 'in' ? 'all' : 'in');
@@ -3554,7 +3554,7 @@
       const a = svCarryShapes(hom), o = svCarryShapes(hom, scope);
       return !!a && !!o && a.length === o.length && a.every((x, i) => x === o[i]);
     };
-    if (same(false) && same(true)) return [];
+    if (svInvWarmOff || (same(false) && same(true))) return [];
     const G = svInvGlides(), first = G.filter((g) => g.b === G[0].b);
     const mask = /** @type {any[]} */ (svMaskOn(scope) && GLR.inverseRequest ? [{ mask: true, scope }] : []);
     return mask.concat(svRestWarmPlanes([0]).map((k) => ({ b: k, u: null, asked: false, scope })), first.map((g) => ({ b: g.b, u: g.u, asked: false, scope })));
@@ -3574,12 +3574,13 @@
   }
   // the inverse programs the frame of step b's glide at u draws its carried colour with, on the globe or the plane: {h (its
   // paths, svInvPaths), sts (GLR.inverseState's arguments, one a path)}, or null when the frame has no inverse pass.
-  // scope: the scope it is drawn in, the one shown by default
+  // scope: the scope it is drawn in, the one shown by default; another one's programs are started as no pane's yet
+  // (GLR's offView: the Play gate's count leaves them out)
   function svInvFrame(b, u, globe, scope) {
     const h = svInvPaths(b, u, globe ? 'globe' : 'flat', { r: null }, null, false, scope);
     if (!h) return null;
-    const carry = svCarryStyle(svT());
-    return { h, sts: h.paths.map((p, i) => (globe ? Object.assign({ viewKind: 'globe' }, svInvArg(paneL, p, h.list[i], carry)) : svInvStateArg(h, i, b, u))) };
+    const carry = svCarryStyle(svT()), offView = !!scope && scope !== SV.scope;
+    return { h, sts: h.paths.map((p, i) => Object.assign(globe ? Object.assign({ viewKind: 'globe' }, svInvArg(paneL, p, h.list[i], carry)) : svInvStateArg(h, i, b, u), { offView })) };
   }
   // the inverse paths of plane b's carried colour at rest as svCarryExact draws it, and their programs' states (sts,
   // GLR.inverseState's arguments, with the rest's look: the slider's opacity, which picks the B class): {h, sts}; h null
@@ -3588,8 +3589,8 @@
   function svRestWarmFrame(b, scope) {
     const h = svInvPaths(b, null, 'flat', { r: null }, null, false, scope);
     if (!h || h.paths.some((p) => p.plan.ops.some((o) => o.kind === 'NEWT'))) return { h: null, sts: [] };
-    const carry = svCarryStyle(svT());
-    return { h, sts: h.paths.map((p, i) => Object.assign({ viewKind: 'flat' }, svInvArg(paneL, p, h.list[i], carry))) };
+    const carry = svCarryStyle(svT()), offView = !!scope && scope !== SV.scope;
+    return { h, sts: h.paths.map((p, i) => Object.assign({ viewKind: 'flat', offView }, svInvArg(paneL, p, h.list[i], carry))) };
   }
   // plane b's frame at rest drawn into a frame no pane shows (into: { open }), as svRenderMoving's colour layer draws
   // it on the flat plane: the carried colour by the inverse pass (f: svRestWarmFrame's) or else by the carried meshes,
@@ -3648,7 +3649,7 @@
       if (SV.gate && (job.u == null || job.scope)) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
       // (the mask's program: asked for until it has linked)
       if (job.mask) {
-        if (GLR.inverseRequest(1, 'flat') === 'pending') { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
+        if (GLR.inverseRequest(1, 'flat', true) === 'pending') { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
         svInvJobs.shift();
         svInvWarmNext();
         return;
