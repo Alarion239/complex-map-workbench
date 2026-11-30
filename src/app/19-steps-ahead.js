@@ -29,7 +29,8 @@
   // flat plane (the Stack's floor included: its frames are drawn flat, and the Stack's camera maps the one shown, stackFloor), without
   // reduced motion, and only for a motion started from rest (svGo, svPlay): a press during a motion, a scrub, a speed
   // change, a Split and an edit play live
-  const AHEAD_DT = 1000 / 60, AHEAD_MS = 14, AHEAD_PROBE = 3, AHEAD_TRIES = 3, AHEAD_WAIT_MAX_MS = 3000, AHEAD_EARLY = 6;
+  // (AHEAD_WAIT_MAX_MS: a press is held half a second at most; a motion whose frames would take longer to draw plays live)
+  const AHEAD_DT = 1000 / 60, AHEAD_MS = 14, AHEAD_PROBE = 3, AHEAD_TRIES = 3, AHEAD_WAIT_MAX_MS = 500, AHEAD_EARLY = 6;
   // the gate's ahead part short of done until the last frame is made (svAheadPart); the longest a probe frame's GPU fence is
   // polled (ms); an idle moment's wait at most, and a timer's delay where the browser has no idle callback (ms)
   const AHEAD_PART_MAX = 0.99, AHEAD_FENCE_MAX_MS = 1000, AHEAD_IDLE_TIMEOUT_MS = 2000, AHEAD_IDLE_FALLBACK_MS = 50;
