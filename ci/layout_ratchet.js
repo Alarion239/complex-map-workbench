@@ -67,6 +67,6 @@ if (mode === 'update') {
   fs.writeFileSync(BASELINE, JSON.stringify(next, null, 1) + '\n');
   console.log('baseline written');
 } else if (grew) {
-  console.error('layout ratchet: new violations (fix them, or declare them in DECLARED of test/layout_invariants_cmd.js with a reason)');
+  console.error('layout ratchet: new violations (fix them, or declare them in DECLARED of test/layout_invariants_cmd.js with a reason), or a run with no entry for its renderer or over another matrix (update --init)');
   process.exit(1);
 }
