@@ -26,5 +26,6 @@ const RETIRED = {
   'tour_phone_classic_cmd.js': 'the classic views\' tour on a phone (X\'s 608 px under the chain bar, the Phase key sheet below the strip): the tour\'s classic chapters are deleted (#997); the steps view\'s is tour_phone_cmd',
   'tour_tasks_classic_cmd.js': 'the classic views\' tour task lines (Y\'s drag, the classic desk cases): the tour\'s classic chapters are deleted (#997); the steps view\'s are tour_tasks_cmd',
   'tour_words_classic_cmd.js': 'the classic views\' tour words, the Basics chapter\'s chain step included: the tour\'s classic chapters are deleted (#997); the steps view\'s is tour_words_cmd',
+  't_gate_ready.js': 'gate.yml\'s reuse of another run (the job ready, its look and cover steps, tier none and ci/gate_run_of.sh): gate.yml runs only by hand since #2379, so that path could not run and is deleted; t_gate_workflow checks what is left (dispatch only, no reuse, no poll or sleep, the timeouts, the Gate verdict over the run\'s own jobs)',
 };
 module.exports = { RETIRED };
