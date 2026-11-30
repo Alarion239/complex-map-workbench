@@ -34,7 +34,7 @@ const LABELS = [['article', '1', 0], ['homework', null, 0], ['article', '2', 2],
 // the phrase whichever space it has; factsDots: the languages whose facts line has a no-break space before each « · »)
 const PHRASES = {
   ru: { label: /текст[ \u00a0]\d+(?:[,.]\d+)?[ \u00a0]пт[ \u00a0]·/, facts: /в[ \u00a0]тексте[ \u00a0]\d+(?:[,.]\d+)?[ \u00a0]пт/, factsDots: true },
-  it: { label: /\d+(?:[,.]\d+)?[ \u00a0]pt[ \u00a0]·/, facts: /testo[ \u00a0]a[ \u00a0]\d+(?:[,.]\d+)?[ \u00a0]pt/ },
+  it: { label: /\d+(?:[,.]\d+)?[ \u00a0]pt[ \u00a0]·/, facts: /testo[ \u00a0]a[ \u00a0]\d+(?:[,.]\d+)?[ \u00a0]pt/, factsDots: true },
 };
 const MENU_UP = `document.querySelectorAll('.pop.menu .mi').length > 0`;
 const hintText = () => ev(`document.querySelector('.modal.xf .xf-hint').textContent`);
