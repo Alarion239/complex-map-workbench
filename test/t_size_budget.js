@@ -1,9 +1,9 @@
 'use strict';
 // node test/t_size_budget.js : the file-size budget (issue #20, #2230; eslint.config.js's SIZE_BUDGET, CONTRIBUTING.md).
 // Each entry names a file that exists, holds it at error severity (max-lines past its limit is an error, so the lint
-// ratchet fails a change that grows the file past it), and does not rise above its number on the branch this one
-// starts from (the pull request's base, GITHUB_BASE_REF in CI, else origin/main; a base without SIZE_BUDGET has
-// nothing to compare). One exception, the budget's one reset (RESET below): against a base whose t_size_budget.js has
+// ratchet fails a change that grows the file past it), and does not rise above its number on any branch this one
+// starts from: the pull request's base (GITHUB_BASE_REF, when set), the integration branch and main (BASES; a base
+// that is not there or has no SIZE_BUDGET has nothing to compare). One exception, the budget's one reset (RESET below): against a base whose t_size_budget.js has
 // no RESET, an entry may rise to its number in RESET and no further; once the base has RESET, RESET may not change and
 // every raise fails. The rules (judge) are also run on made-up bases, so a later raise is shown failing. Notes only,
 // so that a change elsewhere that shrinks a file never fails here: a number above its file's size (lower it to the
@@ -22,6 +22,10 @@ const RESET = {
 };
 
 const ROOT = path.join(__dirname, '..');
+// the branches whose budget this one may not exceed: a pull request's base in CI, then the integration branch (where
+// pull requests go: CLAUDE.md, section 2) and main; each is judged, so a raise that one of them would let through
+// (main's table lacking an entry, or a RESET main does not have yet) still fails against the other
+const BASES = (env) => [...new Set([env.GITHUB_BASE_REF && `origin/${env.GITHUB_BASE_REF}`, 'origin/claude/funny-darwin-l5uis3', 'origin/main'].filter(Boolean))];
 const AIM = 1500;
 const tableOf = (name) => (text) => {
   const m = new RegExp(`const ${name} = \\{([\\s\\S]*?)\\n\\};`).exec(text || '');
@@ -69,6 +73,14 @@ const git = (...a) => { try { return execFileSync('git', a, { cwd: ROOT, encodin
   check('judge: an entry the base did not have passes (a file newly over the aim)', judge(Object.assign(B(2855, 2864), { 'src/x.js': 1600 }), B(2855, 2864), R, R).length === 0);
   check('judge: a file RESET does not name may not rise against a base before RESET', judge(Object.assign(B(2855, 2864), { 'src/x.js': 1700 }), Object.assign(B(2150, 2887), { 'src/x.js': 1600 }), R, null).length === 1);
   check('judge: a base without SIZE_BUDGET has nothing to compare', judge(B(9999, 9999), null, R, null).length === 0);
+  // (rvD on #2780: main's table had no steps-view entry and no RESET, so judged against main alone a raise of it passed;
+  // judged against the integration branch too, which has both, it fails)
+  const main = { 'src/tour.js': 2582, 'src/glsl.js': 2150 };
+  const both = (now) => [...judge(now, main, R, null), ...judge(now, B(2855, 2864), R, R)];
+  check('judge: a raise main\'s table cannot see passes against main alone', judge(B(2855, 2887), main, R, null).length === 0);
+  check('judge: ... and fails against the integration branch as well', both(B(2855, 2887)).length === 1);
+  check('judge: the budget as it is passes against both', both(B(2855, 2864)).length === 0);
+  check('the bases: the PR\'s base when set, then the integration branch and main', JSON.stringify(BASES({ GITHUB_BASE_REF: 'x' })) === JSON.stringify(['origin/x', 'origin/claude/funny-darwin-l5uis3', 'origin/main']) && JSON.stringify(BASES({})) === JSON.stringify(['origin/claude/funny-darwin-l5uis3', 'origin/main']));
 
   // the budget now
   const config = fs.readFileSync(path.join(ROOT, 'eslint.config.js'), 'utf8');
@@ -87,14 +99,15 @@ const git = (...a) => { try { return execFileSync('git', a, { cwd: ROOT, encodin
     if (size <= AIM) console.log(`note: ${file} is ${size} lines, under the ${AIM}-line aim: drop it from SIZE_BUDGET`);
     else if (size < max) console.log(`note: ${file} is ${size} lines, under its limit ${max}: lower the limit to ${size}`);
   }
-  // against the base branch's numbers
-  const ref = process.env.GITHUB_BASE_REF ? `origin/${process.env.GITHUB_BASE_REF}` : 'origin/main';
-  const base = git('merge-base', 'HEAD', ref);
-  const was = base ? budgetOf(git('show', `${base}:eslint.config.js`)) : null;
-  const wasReset = base ? resetOf(git('show', `${base}:test/t_size_budget.js`)) : null;
-  if (!was) console.log(`no SIZE_BUDGET at the base (${ref}${base ? ' ' + base.slice(0, 7) : ', not found'}): nothing to compare`);
-  else if (!wasReset) console.log(`the base (${ref} ${base.slice(0, 7)}) has no RESET: an entry may rise to its RESET number`);
-  for (const f of judge(now || {}, was, RESET, wasReset)) check(f, false);
+  // against each base's numbers
+  for (const ref of BASES(process.env)) {
+    const base = git('merge-base', 'HEAD', ref);
+    const was = base ? budgetOf(git('show', `${base}:eslint.config.js`)) : null;
+    const wasReset = base ? resetOf(git('show', `${base}:test/t_size_budget.js`)) : null;
+    if (!was) console.log(`no SIZE_BUDGET at ${ref}${base ? ' ' + base.slice(0, 7) : ' (not found)'}: nothing to compare`);
+    else if (!wasReset) console.log(`${ref} ${base.slice(0, 7)} has no RESET: an entry may rise to its RESET number there`);
+    for (const f of judge(now || {}, was, RESET, wasReset)) check(`against ${ref}: ${f}`, false);
+  }
   console.log(`${n - bad}/${n} passed`);
   process.exit(bad ? 1 : 0);
 })();
