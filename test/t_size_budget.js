@@ -1,13 +1,14 @@
 'use strict';
 // node test/t_size_budget.js : the file-size budget (issue #20, #2230; eslint.config.js's SIZE_BUDGET, CONTRIBUTING.md).
-// Each entry names a file that exists, holds it at error severity (max-lines past its limit is an error, so the lint
-// ratchet fails a change that grows the file past it), and does not rise above its number on any branch this one
-// starts from: the pull request's base (GITHUB_BASE_REF, when set), the integration branch and main (BASES; a base
-// that is not there or has no SIZE_BUDGET has nothing to compare). One exception, the budget's one reset (RESET below): against a base whose t_size_budget.js has
-// no RESET, an entry may rise to its number in RESET and no further; once the base has RESET, RESET may not change and
-// every raise fails. The rules (judge) are also run on made-up bases, so a later raise is shown failing. Notes only,
-// so that a change elsewhere that shrinks a file never fails here: a number above its file's size (lower it to the
-// size) and a file under the 1,500-line aim (drop it from SIZE_BUDGET).
+// Each entry names a file that exists and that ESLint lints (an ignored file is counted by nothing), holds it at error
+// severity (max-lines past its limit is an error, so the lint ratchet fails a change that grows the file past it), and
+// does not rise above its number on any branch this one starts from: the pull request's base (GITHUB_BASE_REF, when
+// set), the integration branch and main (BASES; a base that is not there or has no SIZE_BUDGET has nothing to
+// compare). One exception, the budget's one reset (RESET below): against a base whose t_size_budget.js has no RESET,
+// an entry may rise to its number in RESET and no further; once the base has RESET, RESET may not change and every
+// raise fails. The rules (judge) are also run on made-up bases, so a later raise is shown failing. Notes only, so that
+// a change elsewhere that shrinks a file never fails here: a number above its file's size (lower it to the size) and a
+// file under the 1,500-line aim (drop it from SIZE_BUDGET).
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
@@ -92,7 +93,9 @@ const git = (...a) => { try { return execFileSync('git', a, { cwd: ROOT, encodin
     const exists = fs.existsSync(path.join(ROOT, file));
     check(`${file} exists`, exists);
     if (!exists) continue;
-    const rule = ((await eslint.calculateConfigForFile(path.join(ROOT, file))).rules || {})['max-lines'] || [];
+    // (an entry for a file ESLint ignores would hold nothing: the file has to be linted to be counted)
+    check(`${file} is linted (ESLint does not ignore it)`, !(await eslint.isPathIgnored(path.join(ROOT, file))));
+    const rule = (((await eslint.calculateConfigForFile(path.join(ROOT, file))) || {}).rules || {})['max-lines'] || [];
     check(`${file}: max-lines at its limit, an error past it`, [2, 'error'].includes(rule[0]) && rule[1] && rule[1].max === max, JSON.stringify(rule));
     const size = sizeOf(file);
     check(`${file}: ${size} lines, within its limit ${max}`, size <= max);

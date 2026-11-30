@@ -91,6 +91,7 @@ const SIZE_BUDGET = {
   'src/glsl.js': 2855,
   'src/app/19-steps-view.js': 2864,
   'src/inverse.js': 1737,
+  'test/regress/perf/run.js': 1828,
 };
 
 // the parts of a split file: each is linted as the joined file (its own text in its place, as the editor holds it), and
@@ -135,9 +136,11 @@ const closure = {
 };
 
 module.exports = [
-  // not linted: built pages, notes, generated tables, and the test/ files other than the unit tests (most of those are
-  // *_cmd.js snippets that the browser harness runs inside the page, with a top-level return)
-  { ignores: ['dist/**', '_site/**', 'notes/**', '.ci/**', 'node_modules/**', 'vendor/**', 'src/i18n_ru.js', 'src/i18n_it.js', 'src/seasong.js', 'test/**', '!test/', '!test/t_*.js'] },
+  // not linted: built pages, notes, generated tables, and the test/ files other than the unit tests and the perf
+  // runner's node scripts (most of the others are *_cmd.js snippets that the browser harness runs inside the page,
+  // with a top-level return; test/regress/perf/inject.js is page code too, injected before the app's scripts and
+  // reading its globals)
+  { ignores: ['dist/**', '_site/**', 'notes/**', '.ci/**', 'node_modules/**', 'vendor/**', 'src/i18n_ru.js', 'src/i18n_it.js', 'src/seasong.js', 'test/**', '!test/', '!test/t_*.js', '!test/regress/', '!test/regress/perf/', '!test/regress/perf/*.js', 'test/regress/perf/inject.js'] },
   js.configs.recommended,
   { rules },
   ...Object.entries(SIZE_BUDGET).map(([f, max]) => ({ files: [f], rules: { 'max-lines': maxLines(max, 'error') } })),
@@ -163,9 +166,9 @@ module.exports = [
   }),
   // the bundler: a node ES module
   { files: ['tools/**/*.mjs'], languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: globals.node } },
-  // CI, tools and the unit tests: node scripts (the tests also put the app's modules on global)
+  // CI, tools, the unit tests and the perf runner: node scripts (the tests also put the app's modules on global)
   {
-    files: ['ci/**/*.js', 'tools/**/*.js', 'test/t_*.js', 'eslint.config.js'],
+    files: ['ci/**/*.js', 'tools/**/*.js', 'test/t_*.js', 'test/regress/perf/*.js', 'eslint.config.js'],
     languageOptions: { ecmaVersion: 'latest', sourceType: 'commonjs', globals: { ...globals.node, ...appGlobals(null) } },
   },
 ];
