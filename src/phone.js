@@ -96,6 +96,7 @@ const Phone = (() => {
     // the plane: the key the phone adds to its view stack (Display options)
     const dsp = h('button', { class: 'vbtn ph-only ph-dsp', type: 'button', 'aria-label': $t('Display options'), html: I.sliders, onclick: () => { opener = dsp; open('display'); } });
     $('plotL').querySelector(':scope > .viewstack').append(dsp);
+    els.dsp = dsp;
     // the tool row's More key and the header's More open sheets on a phone
     $('toolMore').addEventListener('click', (e) => { if (!on) return; e.preventDefault(); e.stopPropagation(); open('tools'); }, true);
     $('hdrMoreBtn').addEventListener('click', (e) => { if (!on) return; e.preventDefault(); e.stopPropagation(); open('more'); }, true);
@@ -166,9 +167,20 @@ const Phone = (() => {
       if (reduced()) back(); else setTimeout(back, DUR + 40);
     };
   }
+  // the sheet keys (Display, the tool row's More, the header's More) say whether their sheet is open (aria-expanded): on a phone
+  // each opens and closes its sheet; off it the two More keys are a details and a popover again, whose state the browser says. (The
+  // header's More invokes its popover off a phone, and a popover's state would stand for the key's: on a phone it invokes none)
+  function sheetKeys() {
+    const keys = { display: els.dsp, tools: $('toolMore') && $('toolMore').querySelector(':scope > summary'), more: $('hdrMoreBtn') };
+    const pop = keys.more;
+    if (pop && on && pop.hasAttribute('popovertarget')) { pop.dataset.pop = pop.getAttribute('popovertarget'); pop.removeAttribute('popovertarget'); }
+    if (pop && !on && pop.dataset.pop) { pop.setAttribute('popovertarget', pop.dataset.pop); delete pop.dataset.pop; }
+    for (const [k, b] of Object.entries(keys)) if (b) { if (on) b.setAttribute('aria-expanded', String(kind === k)); else b.removeAttribute('aria-expanded'); }
+  }
   function enter(l) {
     on = true; land = l;
     build();
+    sheetKeys();
     rootEl.classList.add('ph');
     rootEl.classList.toggle('ph-land', l);
     // the Inspector's host goes into the Editor, the region sections into More tools and Display
@@ -188,6 +200,7 @@ const Phone = (() => {
   function leave() {
     close(true);
     on = false;
+    sheetKeys();
     rootEl.classList.remove('ph', 'ph-land', 'ph-split', 'ph-full', 'ph-toast-on', 'ph-ctx-on', 'ph-ctx-tall');
     unparkAll();
     A.showPanels(false);
@@ -429,6 +442,7 @@ const Phone = (() => {
     if (was && SPLIT.has(was) !== SPLIT.has(k)) close(true);
     if (typeof A.closePops === 'function') A.closePops();
     kind = k;
+    sheetKeys();
     geometry();
     for (const [n, b] of Object.entries(els.body)) b.hidden = n !== k;
     els.sheet.dataset.k = k;
@@ -483,6 +497,7 @@ const Phone = (() => {
     clearTimeout(anim);
     const k = kind;
     kind = null; full = false; kb.grew = false;
+    sheetKeys();
     queueMicrotask(ctxSync);
     rootEl.classList.remove('ph-full');
     const split = rootEl.classList.contains('ph-split');

@@ -2,6 +2,7 @@
 // under them, four to a row at 360 px, words wrapped to two lines at most and never cut, the chosen one marked and
 // ringed; the sheet stays under 60 % of the viewport; a dimmed toggle keeps the default cursor. The controls sit in groups,
 // each under a small-caps label (scope, colour style, its settings, opacity, overlays), 12 px apart, the rows of a group 8 px apart.
+// Each sheet's key toggles its sheet and says whether it is open (aria-expanded).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -261,4 +262,29 @@ info.dspToggle = { withSheet, byKey, reopened, byPress };
 ok('on a phone on its side the Display key is on screen beside its open sheet', withSheet.open && withSheet.shown, withSheet);
 ok('Enter on the Display key closes its open sheet, the focus on the key', !byKey.open && /ph-dsp/.test(byKey.focus), byKey);
 ok('pressing the Display key opens its sheet, and pressing it again closes it', reopened.open && !byPress.open, { reopened, byPress });
+// (#2803) each sheet key (Display, the tool row's More, the header's More) says whether its sheet is open, as a screen reader hears
+// it (aria-expanded, read from the accessibility tree; a key its open sheet hides, the tool row's More, is not in the tree, and is read
+// from its attribute): collapsed at rest, expanded with its sheet open, collapsed again after a second press of the key and after Escape
+const SHEET_KEYS = [['display', '.ph-dsp'], ['tools', '#toolMore > summary'], ['more', '#hdrMoreBtn']];
+const axState = async (sel) => { const n = await axOf(sel); return n ? n.state : ev(`document.querySelector(${JSON.stringify(sel)}).getAttribute('aria-expanded')`); };
+const sheetK = () => ev(`(() => { const s = document.querySelector('.ph-sheet.open'); return s ? s.dataset.k : null; })()`);
+const press = async (sel) => { await ev(`document.querySelector(${JSON.stringify(sel)}).click(); 1`); await settled({ floor: SHEET_FLOOR }); };
+const expanded = {};
+for (const [k, sel] of SHEET_KEYS) {
+  const r = expanded[k] = { rest: await axState(sel) };
+  await press(sel);
+  r.open = await axState(sel); r.sheet = await sheetK();
+  await press(sel);
+  r.again = await axState(sel); r.againSheet = await sheetK();
+  await press(sel);
+  await key('Escape');
+  await settled({ floor: SHEET_FLOOR });
+  r.escape = await axState(sel); r.escapeSheet = await sheetK();
+}
+info.expanded = expanded;
+for (const [k] of SHEET_KEYS) {
+  const r = expanded[k];
+  ok(`the ${k} sheet's key is collapsed at rest, expanded with its sheet open, and collapsed after a second press and after Escape`,
+    r.rest === 'false' && r.open === 'true' && r.sheet === k && r.again === 'false' && r.againSheet === null && r.escape === 'false' && r.escapeSheet === null, r);
+}
 return { pass: fails.length === 0, fails, info };
