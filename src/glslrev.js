@@ -7,8 +7,9 @@
 //      the series in s = √(v − v_c), both signs), 2 a pole's (its disc |v| >= 1/rho, the series in 1/v);
 //   1: (the box's centre x, y, its half-size, the cell's tolerance e);
 //   2 + i: the coefficients a_{2i}, a_{2i+1} (re, im, re, im), i < REV_K / 2.
-// Its index: uRevIdx (RGBA32F, REV_W texels a row), the BUCKETS² buckets over V (row by row) as (start, count) two to a
-// texel, then from texel refBase the cells' numbers the buckets list, four to a texel.
+// Its index: uRevIdx (RGBA32F, REV_W texels a row), its nodes two to a texel (Reversion.pack's: the BUCKETS² buckets over V
+// row by row, then the parts of those split SUB × SUB; a leaf's (start, count), a split node's (first part, −1)), then
+// from texel refBase the cells' numbers the leaves list, four to a texel.
 // An op's uInv cells (IX_SLOTS.REV of GLChain): (V.x0, V.y0, BUCKETS / (V.x1 − V.x0), BUCKETS / (V.y1 − V.y0)),
 // (S.x0, S.y0, S.x1, S.y1), (BUCKETS, refBase, 0, 0).
 // GLChain takes these names in its inverse section; the GL part binds the textures (SAMPLER_UNITS' uRevCells, uRevIdx).
@@ -16,8 +17,10 @@ const GLSLRev = (() => {
   const REV_W = 1024;          // texels a row of both textures
   const REV_K = 10;            // the series' order a table must have (Reversion.build's K)
   const CELL_TEXELS = 2 + REV_K / 2;
-  const REV_SCAN = 1024;       // the most cells a bucket may list (a table with more is not drawn by REV: revFits)
+  const REV_SCAN = 4096;       // the most cells an index leaf may list (a table with more is not drawn by REV: revFits)
   const KIND = { taylor: 0, puiseux: 1, pole: 2 };
+  // the index's splits (Reversion's: a bucket split SUB × SUB, at most SPLIT_DEPTH times)
+  const SUB = 4, SPLIT_DEPTH = 5;
   // whether table tab can be drawn by the REV op: its order is REV_K, no bucket lists more than REV_SCAN cells, and each
   // cell's tolerance is at least REV_ULPS float32 units in the last place of its box's largest coordinate (the GPU's
   // points carry that rounding)
@@ -35,7 +38,7 @@ const GLSLRev = (() => {
   // table tab as the two textures' data: {cells, cellRows, idx, idxRows, refBase} (Float32Arrays of REV_W × rows RGBA
   // texels), from its packed arrays (tab.packed, Reversion.pack's: a worker's table as well as build's)
   function pack(tab) {
-    const { f64, starts, counts, refs, BUCKETS: B, K } = tab.packed, W = 9 + 2 * K, n = f64.length / W;
+    const { f64, starts, counts, refs, K } = tab.packed, W = 9 + 2 * K, n = f64.length / W;
     const rows = (texels) => Math.max(1, Math.ceil(texels / REV_W));
     const cellRows = rows(n * CELL_TEXELS), cells = new Float32Array(4 * REV_W * cellRows);
     for (let i = 0; i < n; i++) {
@@ -44,8 +47,8 @@ const GLSLRev = (() => {
       cells.set([(f64[q + 4] + f64[q + 6]) / 2, (f64[q + 5] + f64[q + 7]) / 2, (f64[q + 6] - f64[q + 4]) / 2, f64[q + 8]], o + 4);
       for (let k = 0; k < 2 * REV_K; k++) cells[o + 8 + k] = f64[q + 9 + k];
     }
-    const refBase = Math.ceil((B * B) / 2), idxRows = rows(refBase + Math.ceil(refs.length / 4)), idx = new Float32Array(4 * REV_W * idxRows);
-    for (let bi = 0; bi < B * B; bi++) { idx[2 * bi] = starts[bi]; idx[2 * bi + 1] = counts[bi]; }
+    const N = counts.length, refBase = Math.ceil(N / 2), idxRows = rows(refBase + Math.ceil(refs.length / 4)), idx = new Float32Array(4 * REV_W * idxRows);
+    for (let k = 0; k < N; k++) { idx[2 * k] = starts[k]; idx[2 * k + 1] = counts[k]; }
     idx.set(refs, 4 * refBase);
     return { cells, cellRows, idx, idxRows, refBase };
   }
@@ -54,7 +57,7 @@ const GLSLRev = (() => {
     const { S, V } = tab, B = tab.BUCKETS;
     put(c, V.x0, V.y0, B / (V.x1 - V.x0), B / (V.y1 - V.y0));
     put(c + 1, S.x0, S.y0, S.x1, S.y1);
-    put(c + 2, B, Math.ceil((B * B) / 2), 0, 0);
+    put(c + 2, B, Math.ceil(tab.packed.counts.length / 2), 0, 0);
   }
   const SLOTS = 3;
   // the GLSL of a REV op (P: its prefix, U(i): its i-th uInv cell, NOR: ixApply's arguments of a member with no range):
@@ -89,9 +92,18 @@ void ${P}_roots(vec2 v) {
   int B = int(${U(2)}.x), base = int(${U(2)}.y);
   vec2 q = (v - A.xy) * A.zw;
   if (!(q.x >= 0.0 && q.y >= 0.0 && q.x < float(B) && q.y < float(B))) return;
-  int bi = int(q.y) * B + int(q.x);
-  vec4 hb = ixRevT(uRevIdx, bi / 2);
-  vec2 sc = bi % 2 == 0 ? hb.xy : hb.zw;
+  ivec2 g = ivec2(q);
+  int bi = g.y * B + g.x;
+  vec2 wh = 1.0 / A.zw, o = A.xy + vec2(g) * wh, sc = vec2(0.0);
+  for (int dep = 0; dep <= ${SPLIT_DEPTH}; dep++) {
+    vec4 hb = ixRevT(uRevIdx, bi / 2);
+    sc = bi % 2 == 0 ? hb.xy : hb.zw;
+    if (sc.y >= 0.0) break;
+    wh /= ${SUB}.0;
+    ivec2 c = clamp(ivec2(floor((v - o) / wh)), ivec2(0), ivec2(${SUB - 1}));
+    o += vec2(c) * wh;
+    bi = int(sc.x) + c.y * ${SUB} + c.x;
+  }
   int st = int(sc.x), cnt = int(sc.y);
   for (int i = 0; i < ${REV_SCAN}; i++) {
     if (i >= cnt) break;
@@ -124,6 +136,6 @@ bool ${P}_one_b(inout Lf L, int b) {
 }
 `;
   }
-  return { REV_W, REV_K, CELL_TEXELS, REV_SCAN, KIND, SLOTS, revFits, pack, values, fns };
+  return { REV_W, REV_K, CELL_TEXELS, REV_SCAN, KIND, SUB, SPLIT_DEPTH, SLOTS, revFits, pack, values, fns };
 })();
 export { GLSLRev };

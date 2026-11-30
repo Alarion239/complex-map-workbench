@@ -464,8 +464,8 @@ for (const [name, expr] of [['QUAD', 'z^2+z+1'], ['RAT2', '\\frac{z^2+2z+3}{z^2-
     return pk.cells[o] === f32(q.vc.re) && pk.cells[o + 2] === f32(q.rho) && pk.cells[o + 3] === kind && pk.cells[o + 6] === f32((q.box.x1 - q.box.x0) / 2) && pk.cells[o + 7] === f32(q.e)
       && q.a.every((a, k) => pk.cells[o + 8 + 2 * k] === f32(a.re) && pk.cells[o + 9 + 2 * k] === f32(a.im));
   });
-  const idxOk = tab.index.every((list, bi) => pk.idx[2 * bi + 1] === list.length && list.every((cn, j) => pk.idx[4 * pk.refBase + pk.idx[2 * bi] + j] === cn));
-  check('GLSLRev.pack: every cell\'s disc, box, tolerance and coefficients, and every bucket\'s cells, where its header says', cellOk && idxOk && GLSLRev.revFits(tab), { cellOk, idxOk, maxBucket: tab.maxBucket });
+  const P = tab.packed, idxOk = Array.from(P.counts).every((cnt, k) => pk.idx[2 * k] === P.starts[k] && pk.idx[2 * k + 1] === cnt && (cnt < 0 || tab.index[k].every((cn, j) => pk.idx[4 * pk.refBase + P.starts[k] + j] === cn)));
+  check('GLSLRev.pack: every cell\'s disc, box, tolerance and coefficients, and every index node and its cells, where its header says; its splits are Reversion\'s', cellOk && idxOk && GLSLRev.revFits(tab) && GLSLRev.SUB === Reversion.SUB && GLSLRev.SPLIT_DEPTH === Reversion.SPLIT_DEPTH, { cellOk, idxOk, maxBucket: tab.maxBucket });
 }
 console.log(`${n - bad}/${n} passed`);
 process.exit(bad ? 1 : 0);

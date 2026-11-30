@@ -588,6 +588,9 @@
     // step has a NEWT op at t is remembered, as finding out decomposes the step)
     const base = invHomBase(a, k), skel = invHomSkeleton(a, k);
     if (!base.steps || !skel) return F(base.reason || 'no chain to plan');
+    // (a series-reversion table for the view: asked for here, before the plans' caches, so a view that left the table's
+    // guard asks for one of its own though its plans by Newton's method are kept)
+    glideRevOf(skel[k - 1]);
     const bk = `${a}|${k}|${t}${end ? '|end' : ''}|${chainSig[nSteps()]}|${glideRevKey()}`;
     let hk = null, byShape = invHomNewt.get(bk);
     if (byShape === undefined) {
