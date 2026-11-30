@@ -30,10 +30,23 @@
 //          layers are the ones that key puts in front (a drawing that orders its fragments by it)
 //   maxWork (evaluations; deterministic), maxNodes (300000), budgetMs (1500: a safety stop in CPU ms; the app passes
 //   a large one, so its meshes do not depend on the machine's load)
+//   devExpiry (px, 2): at a budget's expiry the pending leaves with a chord deviation this small are drawn too
 // mesh.step(ms) -> {done, partial}; mesh.publish() -> data (8.7); mesh.stats(), mesh.bytes(), mesh.dispose()
 const SphereMesh = (() => {
   const { C } = CX;
   const TAU = 2 * Math.PI;
+  // whether polar coordinates fail to stand for the points of a triangle across it: its corners (x, y) and the mean of
+  // their polar coordinates (lr, ar) = (ln r, arg) * 16 / tau, arg continuous across it. It holds 0, where ln r and arg
+  // cannot be interpolated, or their interpolation at its centroid lands over CART_TOL of its longest edge from the
+  // centroid (about the origin of the chart it is taken in). SphereMesh's cart and the carried colour's stand-in (carriedForm) use it
+  const CART_TOL = 0.02;
+  function polarMiss(x0, y0, x1, y1, x2, y2, lr, ar) {
+    const e0 = x0 * y1 - x1 * y0, e1 = x1 * y2 - x2 * y1, e2 = x2 * y0 - x0 * y2;
+    if ((e0 >= 0 && e1 >= 0 && e2 >= 0) || (e0 <= 0 && e1 <= 0 && e2 <= 0)) return true;
+    const r = Math.exp(lr * TAU / 16), a = ar * TAU / 16, cx = (x0 + x1 + x2) / 3, cy = (y0 + y1 + y2) / 3;
+    const edge = Math.max(Math.hypot(x1 - x0, y1 - y0), Math.hypot(x2 - x1, y2 - y1), Math.hypot(x0 - x2, y0 - y2));
+    return Math.hypot(r * Math.cos(a) - cx, r * Math.sin(a) - cy) > CART_TOL * edge;
+  }
   const FIN = 0, INF = 1, UNDEF = 2;                                 // vertex image status
   const PENDING = 0, FINAL = 1, CULLED = 2, OUTSIDE = 3, SAT = 4, DROPPED = 5;
   const STATE_NAMES = ['pending', 'final', 'culled', 'outside', 'saturated', 'dropped'];
@@ -188,7 +201,7 @@ const SphereMesh = (() => {
     // stage-wise evaluation counting as its 12 evaluations; budgetMs is only a safety stop (CPU ms in slices)
     const MAXWORK = cfg.maxWork || Infinity;
     const BUDGET_MS = cfg.budgetMs || 1500;
-    const DEV_EXPIRY = 2;                            // px: at budget expiry, pending leaves this accurate are drawn
+    const DEV_EXPIRY = cfg.devExpiry || 2;           // px: at budget expiry, pending leaves this accurate are drawn
     const pat = cfg.pattern || { id: 0, cell: 1 };
     const patId = pat.id | 0, cell = pat.cell || 1;
     const usesPolar = PAT_POLAR.has(patId), usesCart = PAT_CART.has(patId) || !!pat.lines;
@@ -856,23 +869,14 @@ const SphereMesh = (() => {
     // how the polar coordinates published for triangle k (vertices v; attr's P, arg unwrapped) stand for its source points
     // across it: 0 where they do; 1 where they fail about z = 0, so that it carries z itself (pub.cart 1); 2 where its
     // vertices are all stored about infinity (1/z) and they fail about z = infinity, so that it carries u = 1/z (pub.cart
-    // 2). They fail where the triangle holds the point (z = 0, or u = 0), where ln |z| and arg z cannot be interpolated, or
-    // where their interpolation at its centroid lands over CART_TOL of its longest edge from the centroid, both taken in
-    // z, or in u for 2 (the polar coordinates of u are minus those of z). A triangle with vertices stored both ways keeps
-    // its polar coordinates
-    const CART_TOL = 0.02;
+    // 2). They fail by polarMiss, taken in z, or in u for 2 (the polar coordinates of u are minus those of z). A triangle
+    // with vertices stored both ways keeps its polar coordinates
     function polarFails(v, attr, k) {
       const inf = v.every((q) => PRI[q] === 1), X = inf ? UX : ZX, Y = inf ? UY : ZY, sg = inf ? -1 : 1;
       if (v.some((q) => (!inf && PRI[q] === 1) || !Number.isFinite(X[q]) || !Number.isFinite(Y[q]))) return 0;
-      const x0 = X[v[0]], y0 = Y[v[0]], x1 = X[v[1]], y1 = Y[v[1]], x2 = X[v[2]], y2 = Y[v[2]];
-      const mode = inf ? 2 : 1;
-      const e0 = x0 * y1 - x1 * y0, e1 = x1 * y2 - x2 * y1, e2 = x2 * y0 - x0 * y2;
-      if ((e0 >= 0 && e1 >= 0 && e2 >= 0) || (e0 <= 0 && e1 <= 0 && e2 <= 0)) return mode;
       let lr = 0, ar = 0;
       for (let j = 0; j < 3; j++) { lr += attr[k * 12 + 4 * j + 2]; ar += attr[k * 12 + 4 * j + 3]; }
-      const r = Math.exp(sg * lr / 3 * TAU / 16), a = sg * ar / 3 * TAU / 16, cx = (x0 + x1 + x2) / 3, cy = (y0 + y1 + y2) / 3;
-      const edge = Math.max(Math.hypot(x1 - x0, y1 - y0), Math.hypot(x2 - x1, y2 - y1), Math.hypot(x0 - x2, y0 - y2));
-      return Math.hypot(r * Math.cos(a) - cx, r * Math.sin(a) - cy) > CART_TOL * edge ? mode : 0;
+      return polarMiss(X[v[0]], Y[v[0]], X[v[1]], Y[v[1]], X[v[2]], Y[v[2]], sg * lr / 3, sg * ar / 3) ? (inf ? 2 : 1) : 0;
     }
     // the interpolated pattern coordinates stay within TAU_PAT px of the true ones at the edge midpoints
     function patTestOf(attr, vid, mids, S, unwrapY) {
@@ -1231,7 +1235,7 @@ const SphereMesh = (() => {
     }
 
     // ---------- output (8.7) ----------
-    // every FINAL leaf, clipped (and at a budget expiry the pending leaves within DEV_EXPIRY px), far to near (D
+    // every FINAL leaf, clipped (and at a budget expiry the pending leaves within DEV_EXPIRY px, cfg.devExpiry), far to near (D
     // descending, then source y ascending: the tie rule of 5.2). Flat: pos = w - w0 (w0 = the view centre), globe:
     // pos3 = the conjugate lift; attr per vertex (g.x, g.y, P.x, P.y): g = (z - Q_t) / cell with Q_t a multiple of
     // 10 cells per triangle, P = the polar coordinates (arg unwrapped from the first vertex) or, for graph paper and the
@@ -1402,7 +1406,7 @@ const SphereMesh = (() => {
   // (alpha 0.2: K 25; a full mesh of exp(H) would take 814k nodes, e^{1/z}(D) 1.1M) refines until the node budget,
   // about 10 layers as before, rather than stopping at 5 on the work budget.
   const APP = { maxWork: 250000, maxNodes: 300000, guard: 2, workOf: (K) => Math.max(250000, 85000 * K) };
-  return { create, kOf, KCAP, APP, lift, liftConj, stagewise, atInfOf, probeStep, FIN, INF, UNDEF, FINAL, PAT_POLAR, PAT_CART };
+  return { create, kOf, KCAP, APP, lift, liftConj, stagewise, atInfOf, probeStep, polarMiss, FIN, INF, UNDEF, FINAL, PAT_POLAR, PAT_CART };
 })();
 import { CX } from './cx.js';
 import { Region } from './region.js';
