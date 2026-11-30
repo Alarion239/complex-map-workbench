@@ -135,7 +135,13 @@ const SCENES = {
   cubic: { edit: 'z^3-2z+1', phases: [['glide', GO(1)]] },
   default: { phases: [['glide', GO(1)]] },
 };
+// (the same scenes under Inside regions: their carried program is the one with the shapes' tests, IX_CARRY without IX_WHOLE)
+for (const k of ['mk', 'expsin', 'default']) SCENES[`${k}-in`] = Object.assign({}, SCENES[k], { scope: 'in' });
 const isInv = (f) => /void invWalk\(|IX_NR_PASS/.test(f);
+// an inverse program's variant: carrywhole (the carried colour under Everywhere, IX_WHOLE), carry (Inside regions), carrystaged,
+// roots (a NEWT roots pass), plain; +globe on the sphere
+const variantOf = (f) => (/#define IX_NR_PASS/.test(f) ? 'roots' : !/#define IX_CARRY\b/.test(f) ? 'plain' : /#define IX_WHOLE\b/.test(f) ? 'carrywhole' : /#define IX_STAGED\b/.test(f) ? 'carrystaged' : 'carry')
+  + (/#define IX_ANISO\b/.test(f) ? '+globe' : '');
 const sha1 = (s) => crypto.createHash('sha1').update(s).digest('hex').slice(0, 10);
 
 // the index of the example called name in a tree's source (ci/glprof.js reads it the same way)
@@ -750,6 +756,7 @@ async function cacheAppPass(base, name, tree, prof, flags, timeoutMs, idleS, opt
       await H.until(`!!document.querySelector('input[data-pkey="expr"]')`, 30000, 100);
       await H.ev(`(() => { const i = document.querySelector('input[data-pkey="expr"]'); i.focus(); i.value = ${JSON.stringify(sc.edit)}; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); i.blur(); return true; })()`);
     }
+    if (sc.scope) { await H.ev(`__cmwSteps({ scope: ${JSON.stringify(sc.scope)} }), 1`); await sleep(1000); }
     await quiet(timeoutMs);
     await H.ev(glide);
     if (opts.noDraw) { await sleep(1500); await H.ev('window.requestAnimationFrame = () => 0; 1'); }
@@ -1139,7 +1146,7 @@ async function restAB() {
 // ---- the carried inverse programs of a scene's first glide, this build against another (--ref), cold, the page not drawing while they link
 // Each cell is a Chrome on a profile of its own (cold program cache); the page stops drawing once the glide has asked for its links
 // (opts.noDraw), so the links get the cores. Per cell: every inverse program linked from the glide's start with its source size and its link
-// seconds. --link-scenes (default expsin,default,mk), --rounds.
+// seconds. --link-scenes (default expsin,default,mk; NAME-in: the same under Inside regions), --rounds; --no-play: no play step after.
 async function linksAB() {
   const refSha = opt('ref', '');
   if (!refSha) throw new Error('links: --ref REF (the other side, A)');
@@ -1159,21 +1166,21 @@ async function linksAB() {
         try {
           const prof = path.join(tmp, `p${rows.length}`);
           const c = await cacheAppPass(sd.base, name, sd.tree, prof, flags, timeoutMs, 0, { noDraw: true });
-          row.inv = c.recs.filter((x) => x.inv).map((x) => ({ key: x.key, kb: x.kb, s: x.ms == null ? null : x.ms / 1000 }));
+          row.inv = c.recs.map((x, i) => Object.assign({}, x, { fs: (c.srcs[i] || { fs: '' }).fs })).filter((x) => x.inv).map((x) => ({ key: x.key, kb: x.kb, s: x.ms == null ? null : x.ms / 1000, v: variantOf(x.fs) }));
           row.status = 'ok';
         } catch (e) { row.status = `failed: ${String(e.message).split('\n')[0]}`; }
         const tot = (row.inv || []).reduce((s, x) => s + (x.s || 0), 0);
-        console.log(`[fxc] links round ${r + 1} ${name} ${sd.label}: ${(row.inv || []).length} inverse programs, ${tot.toFixed(1)} s (${(row.inv || []).map((x) => `${x.kb} KB ${x.s == null ? 'open' : x.s.toFixed(1)} s`).join('; ')}), ${row.status}`);
+        console.log(`[fxc] links round ${r + 1} ${name} ${sd.label}: ${(row.inv || []).length} inverse programs, ${tot.toFixed(1)} s (${(row.inv || []).map((x) => `${x.v} ${x.kb} KB ${x.s == null ? 'open' : x.s.toFixed(1)} s`).join('; ')}), ${row.status}`);
       }
     }
   }
   for (const sd of sides) sd.server.close();
   const f = (v) => (v == null ? 'open' : v.toFixed(1));
   const lines = ['### The carried inverse programs of the first glide, cold, the page not drawing', '', 'Link seconds of every inverse program the scene links from the glide\'s start (cold program cache, one Chrome per cell, the page stops drawing once the glide has asked). KB: vertex plus fragment source as given to the driver.', '',
-    '| scene | round | side | inverse programs | total KB | total link s | each: KB, link s |', '|---|---|---|---|---|---|---|'];
+    '| scene | round | side | inverse programs | total KB | total link s | each: variant, KB, link s |', '|---|---|---|---|---|---|---|'];
   for (const r of rows) {
     const inv = r.inv || [];
-    lines.push(`| ${r.scene} | ${r.round} | ${r.side} | ${r.status === 'ok' ? inv.length : r.status} | ${inv.reduce((s, x) => s + x.kb, 0).toFixed(1)} | ${inv.reduce((s, x) => s + (x.s || 0), 0).toFixed(1)} | ${inv.map((x) => `${x.kb}, ${f(x.s)}`).join('; ')} |`);
+    lines.push(`| ${r.scene} | ${r.round} | ${r.side} | ${r.status === 'ok' ? inv.length : r.status} | ${inv.reduce((s, x) => s + x.kb, 0).toFixed(1)} | ${inv.reduce((s, x) => s + (x.s || 0), 0).toFixed(1)} | ${inv.map((x) => `${x.v}, ${x.kb}, ${f(x.s)}`).join('; ')} |`);
   }
   lines.push('');
   const md = lines.join('\n');
@@ -1181,4 +1188,4 @@ async function linksAB() {
   console.log(md);
 }
 
-(MODE === 'capture' ? capture() : MODE === 'time' ? timeAll() : MODE === 'contend' ? contend() : MODE === 'glide' ? glideAB() : MODE === 'play' ? playAB() : MODE === 'cache' ? cacheStudy() : MODE === 'bisect' ? bisectStudy() : MODE === 'profile' ? profileStudy() : MODE === 'rest' ? restAB() : MODE === 'links' ? linksAB().then(playAB) : Promise.reject(new Error('usage: node ci/fxc_time.js capture|time|contend|glide|play|cache|bisect|profile|rest|links ...'))).catch((e) => { console.error(e); process.exit(2); });
+(MODE === 'capture' ? capture() : MODE === 'time' ? timeAll() : MODE === 'contend' ? contend() : MODE === 'glide' ? glideAB() : MODE === 'play' ? playAB() : MODE === 'cache' ? cacheStudy() : MODE === 'bisect' ? bisectStudy() : MODE === 'profile' ? profileStudy() : MODE === 'rest' ? restAB() : MODE === 'links' ? linksAB().then(() => (flag('no-play') ? null : playAB())) : Promise.reject(new Error('usage: node ci/fxc_time.js capture|time|contend|glide|play|cache|bisect|profile|rest|links ...'))).catch((e) => { console.error(e); process.exit(2); });
