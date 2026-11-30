@@ -337,10 +337,11 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   }
   // the inverse program for the current chain, B and view kind with the current formula bundle. start: begin its
   // compile when it is missing (never in side mode, never while forward programs of this chain still compile, those of
-  // a view no pane shows aside: e.offView).
+  // a view no pane shows aside: e.offView). offView: a program it starts is one no pane shows yet (the steps view's scope
+  // not shown, linked at rest), which progStatus does not count, until an ask that starts without it (a draw)
   // -> {state: 'ready' | 'pending' | 'error' | 'none', P, reason}
   const INV_NOT_STARTED = 'not started';
-  function invProgram(B, globe, start, extra, invOv) {
+  function invProgram(B, globe, start, extra, invOv, offView) {
     // (invOv: an inverse op list other than the chain's: GLChain.buildInverse of the chain with a step's homotopy at t
     // standing for the step, or with a plan's own options (marked rest: a parked plane's, warmed as the chain's own):
     // its own program, the chain's forward data beside it)
@@ -357,7 +358,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       if (!start || sideMode) return { state: 'none', reason: sideMode ? 'side draw' : INV_NOT_STARTED };
       for (const q of progs.values()) if (q.key === cur.key && q.state === 'pending' && !q.inv && !q.offView) return { state: 'pending', reason: 'forward programs first' };
       e = { id, name: globe ? 'invS' : 'inv', key: id, inv: true, ikey: ik, chain: false, state: 'pending', used: ++useClock, frame: invFrame, t0: performance.now(),
-        rest: !!(invOv && invOv.rest), chainKey: cur.key };
+        rest: !!(invOv && invOv.rest), chainKey: cur.key, offView: !!offView };
       progs.set(id, e);
       try {
         const [vs, fs] = invSources(info, B, globe, pack ? pack.forms : [], extra);
@@ -365,15 +366,16 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
         startLink(e, vs, fs, false);
       } catch (err) { e.state = 'error'; e.error = String(err.message || err); if (!invFailed.has(ik)) { invFailed.add(ik); console.info('exact images: inverse program not built (' + e.error + ')'); } }
       evictInv();
-    }
+    } else if (start && !offView) e.offView = false;
     e.used = ++useClock; e.frame = invFrame;
     if (!sideMode) e.askKey = cur.key;
     if (e.state === 'pending') {
       if (!pcExt || syncDepth > 0 || gl.getProgramParameter(e.p, pcExt.COMPLETION_STATUS_KHR)) {
         finishInv(e);
         // landed outside the compile poll (a draw or a status query): tell the app as the poll would, once, after
-        // this call (it warms the program at an idle moment and redraws the panes and thumbnails)
-        if (e.state === 'ready' && syncDepth === 0) setTimeout(() => { if (api.onReady) api.onReady({ main: true, side: false }); }, 0);
+        // this call (it warms the program at an idle moment and redraws the panes and thumbnails); one no pane shows, as
+        // the poll does, tells it nothing
+        if (e.state === 'ready' && syncDepth === 0 && !e.offView) setTimeout(() => { if (api.onReady) api.onReady({ main: true, side: false }); }, 0);
       } else schedulePoll();
     }
     if (e.state === 'ready') return { state: 'ready', P: e };
@@ -716,7 +718,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   function nrProgram(st, start) {
     const inv = st && st.inv, nr = inv && inv.nr;
     if (!ok || !nrCount(nr) || st.viewKind === 'globe' || !st.plan || !st.prep || !st.prep.ok) return null;
-    return invProgram(INV_B_MAX, false, start, { carry: true, nrPass: true, pre: '', main: nr.main }, inv);
+    return invProgram(INV_B_MAX, false, start, { carry: true, nrPass: true, pre: '', main: nr.main }, inv, st.offView);
   }
   // The NEWT roots pass of a flat inverse draw st (drawInverse's: map, plan, prep, inv, view, dpr; t: the NEWT op's t;
   // pw, ph: the size of the frame the draw goes into), drawn into its own targets before or between the frame's draws
@@ -776,14 +778,14 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     const globe = st.viewKind === 'globe', look = st.look || {};
     return { B: invB(look.alphaOwn ?? look.alpha ?? 1), globe, extra: st.carry ? carryExtra(st, !globe && stagedOf(st, rec), wholeOf(st, rec)) : st.extra };
   }
-  // the state of the program drawInverse(st) would draw with (st.staged: for a shape of a later plane), nothing drawn: 'ready' (it or a ready B class of it
+  // the state of the program drawInverse(st) would draw with (st.staged: for a shape of a later plane; st.offView: invProgram's offView), nothing drawn: 'ready' (it or a ready B class of it
   // draws), 'pending' (still linking: drawInverse answers 'pending'), 'error' or 'none' (drawInverse cannot draw st);
   // asking begins its compile when it is missing, as drawInverse does (st.start false: it does not, and a missing one is
   // 'none'). For st.coldOk callers: a cold ready program counts as ready
   function inverseState(st) {
     if (!ok || !st || !st.plan || !st.prep || !st.prep.ok) return 'error';
     const { B, globe, extra } = invArgs(st, pack && pack.recs.get(st.shapeId ?? (st.shape && st.shape.id)));
-    const pr = /** @type {any} */ (invProgram(B, globe, st.start !== false, extra, st.inv));
+    const pr = /** @type {any} */ (invProgram(B, globe, st.start !== false, extra, st.inv, st.offView));
     if (pr.state === 'pending') return !st.inv && invAltProgram(B, globe, extra, true) ? 'ready' : 'pending';
     return pr.state;
   }
@@ -799,7 +801,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     const over = (pr) => pr.state === 'ready' || pr.state === 'error' || (pr.state === 'none' && pr.reason !== INV_NOT_STARTED);
     for (const st of sts) {
       const { B, globe, extra } = invArgs(st, null);
-      if (over(/** @type {any} */ (invProgram(B, globe, !!opt.start, extra, st.inv)))) done++;
+      if (over(/** @type {any} */ (invProgram(B, globe, !!opt.start, extra, st.inv, st.offView)))) done++;
       const nr = /** @type {any} */ (nrProgram(st, !!opt.start));
       if (nr) { total++; if (over(nr)) done++; }
     }
@@ -1632,8 +1634,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // program for this chain, or its compile not started). pathOf's GLR.inverseReady(...) is status === 'ready'.
     // (inv: a plan's own inverse op list, path.inv, in place of the chain's)
     inverseStatus(alphaOwn = 1, viewKind = 'flat', inv = null) { return ok ? invProgram(invB(alphaOwn), viewKind === 'globe', false, undefined, inv).state : 'none'; },
-    // the same, starting the compile when allowed (not in side mode, after the chain's forward programs landed)
-    inverseRequest(alphaOwn = 1, viewKind = 'flat') { if (!ok) return 'none'; const r = invProgram(invB(alphaOwn), viewKind === 'globe', true); if (r.state === 'pending') schedulePoll(); return r.state; },
+    // the same, starting the compile when allowed (not in side mode, after the chain's forward programs landed); offView:
+    // as invProgram's
+    inverseRequest(alphaOwn = 1, viewKind = 'flat', offView = false) { if (!ok) return 'none'; const r = invProgram(invB(alphaOwn), viewKind === 'globe', true, undefined, null, offView); if (r.state === 'pending') schedulePoll(); return r.state; },
     // the compile-time buffer size and the front count K of SPEC 4.2 for an alpha
     inverseB: (alphaOwn) => invB(alphaOwn), inverseK: (alpha) => invK(alpha),
     // SPEC 4.8: a w-box {x0, x1, y0, y1} of a shape's image -> drawInverse's scissor [x, y, w, h] in device px of the
