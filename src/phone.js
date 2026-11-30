@@ -406,14 +406,17 @@ const Phone = (() => {
     // (less the guided tour's strip under the header, --ph-tour, while it shows)
     const H = window.innerHeight - (parseFloat(getComputedStyle(rootEl).getPropertyValue('--ph-tour')) || 0);
     // (the Edit sheet's head is a 44 px strip, and the planes give 26 px of it, so the Inspector's scroller keeps the room a tour
-    // step's anchor needs. On a short phone that would leave the planes under 200 px, too small to watch respond, so there the
-    // Inspector scrolls instead)
+    // step's anchor needs. On a short phone that would leave the plane under 200 px as it is seen, too small to watch respond, so
+    // there the Inspector scrolls instead. The plane's row is the planes' and the strip's room (--ph-chain), and the steps strip
+    // stands over its foot: the plane is seen above the strip)
     const base = Math.round(Math.max(180, Math.min(340, H * 0.36)));
-    const hp = kind === 'edit' && base - 26 >= 200 ? base - 26 : base;
+    const bar = parseFloat(getComputedStyle(rootEl).getPropertyValue('--ph-chain')) || 56;
+    const strip = $('svStrip') ? $('svStrip').getBoundingClientRect().height : 0;
+    const seen = strip ? base + bar - strip : base;
+    const hp = kind === 'edit' && seen - 26 >= 200 ? base - 26 : base;
     rootEl.style.setProperty('--ph-hp', hp + 'px');
     // the sheet's height less the tool row's: how far the strip rides up with it
     const row = ($('secDraw') && $('secDraw').getBoundingClientRect().height) || 56;
-    const bar = parseFloat(getComputedStyle(rootEl).getPropertyValue('--ph-chain')) || 56;
     rootEl.style.setProperty('--ph-ride', Math.max(0, H - (56 + hp + bar) - row) + 'px');
   }
   function open(k, opt = {}) {
