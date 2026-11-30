@@ -28,6 +28,8 @@
 // A switch of scope at rest (z^2 on plane w1, past the colour plane: Everywhere and Inside regions draw it with programs
 // of their own, and Inside regions' mask with the tiling's inverse program): at rest in one scope until its jobs are
 // done, the scope not shown's included, then switched to the other (a page each way, opened in the first scope),
+// - ready (svReady, read every animation frame), once true at rest, stays true while the scope not shown links: the
+//   Play gate never waits for it;
 // - the plane is drawn by its own inverse pass (control: not the glide's end standing in, svRestRec's end);
 // - the switch makes no inverse program, from Everywhere to Inside regions and back.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
@@ -123,8 +125,14 @@ const NEWT_TASK_MS = 500;
 for (const [from, to] of [['all', 'in'], ['in', 'all']]) {
   await open({ type: 'pown', params: { n: 2 } }, `warmscope${from}`, from);
   await rest(1);
+  // (ready, read every animation frame from the first time it reads true at rest until the jobs are done: what is left of
+  // them then is the scope not shown's, whose links are no part of it)
+  const r0 = await settled({ max: 120000, until: `__cmwSteps().scope === '${from}' && __cmwSteps().ready.ready` });
+  await ev(`(() => { const w = window.__rdWatch = { off: [], stop: false }; const tick = () => { if (!__cmwSteps().ready.ready) w.off.push(Math.round(performance.now())); if (!w.stop) requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 1; })()`);
   const r = await settled({ max: 120000, until: `__cmwSteps().scope === '${from}' && __cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0` });
-  ok(`scope ${from}: plane w1 rests with its jobs done`, r.ok, r);
+  const off = await ev('(() => { const w = window.__rdWatch; w.stop = true; return w.off; })()');
+  ok(`scope ${from}: plane w1 rests with its jobs done`, r0.ok && r.ok, { r0, r });
+  ok(`scope ${from}: ready stays true while the scope not shown links at rest`, off.length === 0, { off: off.slice(0, 5), n: off.length });
   const p0 = await invProgs();
   await ev(`__cmwSteps({ scope: '${to}' }), 1`);
   const s = await settled({ max: 120000, until: `__cmwSteps().scope === '${to}' && !!__cmwSteps().rest && GLR.pendingLinks === 0` });
