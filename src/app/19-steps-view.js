@@ -1761,12 +1761,8 @@
       if (!r || !r.meshRes) return false;
       // (the polar ring's cells are already the map's own: no fix-up, no pre-mapped mesh)
       if (x.polar) { draws.push({ res: r.meshRes, L: SV_CARRY_L, skip: svPolarOwnSkip(r, x), stand: null, behind: SV_POLAR_BEHIND }); continue; }
-      // (the whole plane's pre-mapped mesh replaces its region mesh only when its work budget did not end it: such a mesh
-      // leaves a fold of the map pending and undrawn, where other sheets and bare paper show through, and the region
-      // mesh, with its fix-up, draws that fold right; smFinish keeps only its record)
-      const smd = still ? smFor(x, r, 'SV', 'flat', map, pane, 0, true) : null;
-      const cut = !!(smd && smd.e && x === SV_ALL && smd.e.info && smd.e.info.budgetWhy === 'work');
-      const pre = smd && smd.e && !cut ? smRes(smd.e) : null;
+      // (the whole plane's pre-mapped mesh replaces its region mesh unless it is cut, smCut: one a budget ended)
+      const smd = still ? smFor(x, r, 'SV', 'flat', map, pane, 0, true) : null, pre = smd && smd.e && !smCut(smd.e, smd.e.info.budgetWhy) ? smRes(smd.e) : null;
       if (pre) { draws.push({ res: pre, pre: true, e: smd.e }); continue; }
       // (while its rebuild runs, the old mesh of the same content stands in inside its guard box: stand)
       const oldRes = smd && smd.old ? smRes(smd.old) : null, stand = oldRes ? { box: smd.old.guardBox, res: oldRes } : null;
