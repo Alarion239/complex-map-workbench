@@ -8,8 +8,8 @@
 // A violation is keyed by its boxes' structure (test/lib/layout.js key()), not their words: one bug in three languages
 // and four sizes is one row, seen at n points. DECLARED lists the violations that are meant, each with its reason; the
 // rest are the report. LAYOUT_CFG.mode 'report' passes and reports; 'gate' fails on a key that ci/layout_baseline.json
-// does not have for this run (LAYOUT_CFG.label): the rows only go down, like ci/lint_ratchet.js (ci/layout_ratchet.js
-// writes the baseline). The points a row is seen at are reported, not gated: on software GL they vary by one or two.
+// does not have for this run (LAYOUT_CFG.label) on the renderer it runs on (test/lib/layout_baseline.js: one entry per
+// renderer): the rows only go down, like ci/lint_ratchet.js (ci/layout_ratchet.js writes the baseline). The points a row is seen at are reported, not gated: on software GL they vary by one or two.
 // A marked screenshot of each row's first point goes to shots/ (the violation red, the other box blue).
 // A preamble sets LAYOUT_CFG (ci/browser_suites.js): { langs, devices, themes, sizes, states, mode, shots }.
 // A command file for a CDP daemon (test/cdp_kit README).
@@ -19,6 +19,7 @@ const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/local
 const LIB = fs.readFileSync(path.join(DIR, '..', 'lib', 'layout.js'), 'utf8');
 const M = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'layout_matrix.js'), 'utf8'));
 const BASELINE = (() => { try { return JSON.parse(fs.readFileSync(path.join(DIR, '..', '..', 'ci', 'layout_baseline.json'), 'utf8')); } catch (e) { return null; } })();
+const LB = process.mainModule.require(path.join(DIR, '..', 'lib', 'layout_baseline.js'));
 
 // The violations that are meant: check, key (a RegExp on the key), okey (on the other box's key), ok (a test on the
 // violation itself, e.g. its size), why. A row here is a
@@ -79,23 +80,25 @@ info.ms = Date.now() - t0;
 info.counts = {};
 for (const r of report) info.counts[r.check] = (info.counts[r.check] || 0) + 1;
 info.declared = DECLARED.map((d, i) => ({ check: d.check, key: String(d.key), why: d.why, n: meant.get(i) || 0 }));
-// the gate (tiers on #475): against this run's baseline, made on one renderer over one matrix. A key the baseline lacks
-// fails, and so does a state that opened in the baseline and did not open in the run (its violations would quietly go); the keys it has
-// and the run did not see are fixed (lower the baseline). Another matrix asks for a new baseline; another renderer
-// fails too, asking for a new baseline (a runner image's new Mesa or LLVM would otherwise switch the gate off unseen)
+// the gate (tiers on #475): against this run's entry for the renderer it runs on, made over one matrix. A key the entry
+// lacks fails, and so does a state that opened for the entry and did not open in the run (its violations would quietly
+// go); the keys it has and the run did not see are fixed (lower the baseline). Another matrix asks for a new entry; a
+// renderer with no entry fails too, asking for one (a machine's new Mesa or LLVM would otherwise switch the gate off unseen)
 const label = CFG.label || CFG.langs.join('+');
 info.matrix = JSON.stringify({ langs: CFG.langs, devices: CFG.devices, themes: CFG.themes, sizes: CFG.sizes || null, states: (CFG.states || M.STATES.map((x) => x.name)) });
 info.renderer = await ev(`(() => { try { const g = document.createElement('canvas').getContext('webgl2'); const d = g.getExtension('WEBGL_debug_renderer_info'); return String(d ? g.getParameter(d.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER)); } catch (e) { return 'unknown'; } })()`);
-const B = BASELINE && BASELINE.runs && BASELINE.runs[label];
-if (B) info.fixed = Object.keys(B.rows || {}).filter((k) => !rows.has(k));
+const cmp = LB.compare(BASELINE, label, { matrix: info.matrix, renderer: info.renderer, skipped: info.skipped, rows: Object.fromEntries(report.map((r) => [r.id, r.n])) });
+if (cmp.fixed) info.fixed = cmp.fixed;
 if (CFG.mode === 'gate') {
-  if (!B) fails.push(`gate: ci/layout_baseline.json has no run ${label}`);
-  else if (B.matrix !== info.matrix) fails.push(`gate: the matrix changed since the baseline: make a new one (node ci/layout_ratchet.js update --init <this run's result>)`);
-  // (tiers on #499: a runner image's new Mesa or LLVM must not switch the gate off quietly: it asks for a new baseline)
-  else if (B.renderer !== info.renderer) fails.push(`gate: the renderer changed since the baseline (was ${B.renderer}, now ${info.renderer}): make a new one from a CI run (node ci/layout_ratchet.js update --init <the job's log>)`);
+  if (cmp.kind === 'bad-renderer') fails.push(`gate: the renderer could not be read (${JSON.stringify(info.renderer)}): no baseline entry can match it; run where Chrome has WebGL2 (ci/README.md, Layout invariants)`);
+  else if (cmp.kind === 'no-run') fails.push(`gate: ci/layout_baseline.json has no run ${label}`);
+  // (tiers on #499: a machine's new Mesa or LLVM must not switch the gate off quietly: it asks for an entry of its own)
+  else if (cmp.kind === 'no-renderer') fails.push(`gate: ci/layout_baseline.json has no entry for this renderer (${info.renderer}; the entries are for ${cmp.renderers.join('; ')})${cmp.diffs.length ? `; this run differs from them by ${cmp.diffs.join('; ')}` : ''}: check which lavapipe draws (ci/README.md, Layout invariants), or make this renderer's entry there (node ci/layout_ratchet.js update --init <this run's result>)`);
+  else if (cmp.kind === 'matrix') fails.push(`gate: the matrix changed since this renderer's entry: make a new one (node ci/layout_ratchet.js update --init <this run's result>)`);
   else {
-    for (const r of report) if (!(r.id in B.rows)) fails.push(`new layout violation: ${r.id} (${r.el}${r.other ? ' × ' + r.other : ''}) at ${r.where[0]} ${JSON.stringify(r.detail)}${r.shot ? ' (shots/' + r.shot + ')' : ''}`);
-    for (const sk of info.skipped) if (!(B.skipped || []).includes(sk)) fails.push(`a state that opened for the baseline did not: ${sk}`);
+    const added = new Set(cmp.added);
+    for (const r of report) if (added.has(r.id)) fails.push(`new layout violation: ${r.id} (${r.el}${r.other ? ' × ' + r.other : ''}) at ${r.where[0]} ${JSON.stringify(r.detail)}${r.shot ? ' (shots/' + r.shot + ')' : ''}`);
+    for (const sk of cmp.lost) fails.push(`a state that opened for the baseline did not: ${sk}`);
   }
 }
 return { pass: fails.length === 0, fails, mode: CFG.mode, label, info, report };

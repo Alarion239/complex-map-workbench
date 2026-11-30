@@ -107,7 +107,7 @@ const SUITES = {
   'phone_plane_cmd.js': { runs: ['sheet', 'rotate', 'urlbar', 'lang', 'tablet'].map(part) },
   // (#470: English on every size, Russian and Italian (the longest words) on the narrowest phone, the small landscape
   // phone and the smallest desktop; both themes, every state. In gate mode a
-  // violation whose key ci/layout_baseline.json lacks for its run fails the job, and so does a state that opened for the
+  // violation whose key ci/layout_baseline.json lacks for its run on its renderer fails the job, and so does a state that opened for the
   // baseline and does not; the rest go to its result's report)
   'layout_invariants_cmd.js': {
     keepShots: true,
