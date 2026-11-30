@@ -2680,7 +2680,6 @@ bool ${P}_one_b(inout Lf L, int b) {
   ${P}_roots(w, t);
   if (!${P}_k[b]) return false;
   vec2 u = ${P}_r[b];
-  // (inside the zoom's certificate, the root that continues from u = w alone)
   vec4 cz = uInv[${newtCertCell(c, D)}];
   if (cz.z > 0.0 && length(w - cz.xy) < cz.z && !(length(u - cz.xy) < cz.w)) return false;
   return ixApply(L, u, cinv(${P}_d(u, t)), ${NOR});
