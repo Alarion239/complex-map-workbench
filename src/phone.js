@@ -94,7 +94,7 @@ const Phone = (() => {
     els.undo = h('button', { class: 'ph-undo tool ph-only', type: 'button', 'aria-label': $t('Undo'), html: `${I.undo}<span>${$t('Undo')}</span>` });
     undoKey(els.undo);
     // the plane: the key the phone adds to its view stack (Display options)
-    const dsp = h('button', { class: 'vbtn ph-only ph-dsp', type: 'button', 'aria-label': $t('Display options'), html: I.sliders, onclick: () => { opener = dsp; open('display', { refill: true }); } });
+    const dsp = h('button', { class: 'vbtn ph-only ph-dsp', type: 'button', 'aria-label': $t('Display options'), html: I.sliders, onclick: () => { opener = dsp; open('display'); } });
     $('plotL').querySelector(':scope > .viewstack').append(dsp);
     // the tool row's More key and the header's More open sheets on a phone
     $('toolMore').addEventListener('click', (e) => { if (!on) return; e.preventDefault(); e.stopPropagation(); open('tools'); }, true);
@@ -422,8 +422,8 @@ const Phone = (() => {
   function open(k, opt = {}) {
     if (!on) return;
     if (kind === k && k === 'tools' && opt.tab) { setTab(opt.tab); return; }
-    // (a sheet's own key closes it, but the Display key on an open Display sheet fills it again, for the surface now shown)
-    if (kind === k && !opt.refill) { if (k !== 'edit') close(); return; }
+    // (a sheet's own key closes it; an open Display sheet already follows the surface shown, so its key needs no refill)
+    if (kind === k) { if (k !== 'edit') close(); return; }
     clearTimeout(anim);
     const was = kind;
     if (was && SPLIT.has(was) !== SPLIT.has(k)) close(true);

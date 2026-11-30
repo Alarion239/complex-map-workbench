@@ -191,8 +191,9 @@ const focusAfter = async (sel) => {
   await settled({ floor: SETTLE_FLOOR });
   return ev(`(() => { const a = document.activeElement; return { tag: a && a.tagName, inSheet: !!(a && a.closest('.ph-sheet')), group: a && a.closest('[role="radiogroup"]') && a.closest('[role="radiogroup"]').id, v: a && a.dataset && a.dataset.v, checked: a && a.getAttribute('aria-checked') }; })()`);
 };
-await ev(`document.querySelector('.ph-dsp').click(); 1`);
-await settled({ floor: SHEET_FLOOR });
+// (the sheet stays open across the surface change, showing the Landscape's controls)
+const landOpen = await ev(`({ open: !!document.querySelector('.ph-sheet.open'), paint: !!document.querySelector('.ph-sheet.open #landPaint') })`);
+ok('the open sheet stays open across the change to the Landscape and shows its Colouring choice', landOpen.open && landOpen.paint, landOpen);
 const plaster = await focusAfter('.ph-sheet #landPaint [data-v="plaster"]');
 ok('pressing Plaster in the Landscape colouring keeps the focus on that segmented control\'s checked choice, inside the sheet', plaster.inSheet && plaster.group === 'landPaint' && plaster.checked === 'true', plaster);
 ok('after any refill the focus is not on the page body', plaster.tag !== 'BODY', plaster);
@@ -242,4 +243,22 @@ const camSphere = await camOf();
 ok('on the Sphere Reset camera is in a group of its own, View, its name shown', !!camSphere && camSphere.group === 'View' && camSphere.shown === 'Reset camera' && !!camSphere.word && camSphere.word.display !== 'none' && camSphere.word.width > 0 && camSphere.h >= 44, camSphere);
 const sphereOverlays = await ev(`(() => { const g = [...document.querySelectorAll('.ph-sheet .ph-grp')].find((e) => e.querySelector('h3') && e.querySelector('h3').textContent === 'Overlays'); return g ? !!g.querySelector('[aria-label="Reset camera"]') : false; })()`);
 ok('on the Sphere Overlays does not hold Reset camera', sphereOverlays === false, sphereOverlays);
+// the Display key on its open sheet closes it, as every other sheet's key does, by keyboard (Enter on the focused key) and by a
+// press. (On a phone on its side the key stays on screen beside the sheet; upright, the open sheet hides the plane's button column)
+const sheetNow = () => ev(`(() => { const b = document.querySelector('.ph-dsp'), r = b.getBoundingClientRect(); return { open: !!document.querySelector('.ph-sheet.open'), shown: r.width > 0 && r.height > 0, focus: document.activeElement && (document.activeElement.className || document.activeElement.tagName) }; })()`);
+const withSheet = await sheetNow();
+await ev(`document.querySelector('.ph-dsp').focus(); 1`);
+await key('Enter');
+await settled({ floor: SHEET_FLOOR });
+const byKey = await sheetNow();
+await ev(`document.querySelector('.ph-dsp').click(); 1`);
+await settled({ floor: SHEET_FLOOR });
+const reopened = await sheetNow();
+await ev(`document.querySelector('.ph-dsp').click(); 1`);
+await settled({ floor: SHEET_FLOOR });
+const byPress = await sheetNow();
+info.dspToggle = { withSheet, byKey, reopened, byPress };
+ok('on a phone on its side the Display key is on screen beside its open sheet', withSheet.open && withSheet.shown, withSheet);
+ok('Enter on the Display key closes its open sheet, the focus on the key', !byKey.open && /ph-dsp/.test(byKey.focus), byKey);
+ok('pressing the Display key opens its sheet, and pressing it again closes it', reopened.open && !byPress.open, { reopened, byPress });
 return { pass: fails.length === 0, fails, info };
