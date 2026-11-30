@@ -421,6 +421,9 @@
     formula: '#secFormula', shapes: '#secShapes',
     // (D3: the phone's context bar, while a construction tool is in hand: its Undo pick)
     ctxUndo: () => vis1('.ph-ctx[data-k="construct"] .ph-cb'),
+    // (the regions' display: on a phone the Display sheet's section, on a laptop the section in the head's ⋯ pop-up
+    // while it is open)
+    display: () => (document.documentElement.classList.contains('ph') ? document.querySelector('#regionsBox') : vis1('#regionsBox')),
     // (on a phone the chain, its Add tile and F are rows of the chain sheet; while it is closed, its "N steps ▾"
     // button in the chain bar, which opens it)
     chain: '.pipe-wrap', panes: '#panes', paneL: '#paneL',

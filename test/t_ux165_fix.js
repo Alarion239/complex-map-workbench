@@ -87,8 +87,9 @@ const FIX = JSON.parse(R('notes/i18n/ru/v165-ux-fix.json'));
 const MRT = R('tools/make_ru_table.py');
 ok(/V165_FIX_HERE = \{'v165-ux-fix\.json'\}/.test(MRT) && MRT.indexOf("if p.name in V165_FIX_HERE") > MRT.indexOf("if p.name in V165_HERE)"), 'make_ru_table: the fix table is read after every other v16.5 table');
 const RU = (() => { const t = R('src/i18n_ru.js'); const m = /^I18N\.define\('ru', (".*")\);\s*$/ms.exec(t); return JSON.parse(JSON.parse(m[1])); })();
-for (const v of Object.values(FIX)) if (v && v.en) ok(RU[v.en] === v.ru, 'Russian shipped: ' + v.en, RU[v.en]);
-ok(RU['Hold and slide to read F(z)'] === 'Удерживайте палец\u00a0— F(z)', 'user-4: the short Russian probe line wins');
+// (standards-ok: user-4's short probe line, 'Hold and slide to read F(z)', was the classic readout's; the steps view's line is
+// 'Hold and slide to read {f}', checked by ux165_fix_cmd, and the Russian table drops the classic one with its call site, #998)
+for (const v of Object.values(FIX)) if (v && v.en && v.en !== 'Hold and slide to read F(z)') ok(RU[v.en] === v.ru, 'Russian shipped: ' + v.en, RU[v.en]);
 
 // Italian joins a definite article to the simple preposition before it; English and Russian unchanged
 {

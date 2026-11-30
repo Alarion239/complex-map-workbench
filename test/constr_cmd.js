@@ -668,7 +668,8 @@ await section('G', async () => {
   // the export caption names the circle through its points. It is read on the last plane drawn carried, whose caption
   // names the images of the shapes (the scene reloaded, in the language asked)
   const capCarried = async (lang) => {
-    await nav(`${U}?ns=${NS}g${lang ? '&lang=' + lang : ''}`); await settle(400);
+    await nav(`${U}?ns=${NS}g${lang ? '&lang=' + lang : ''}`);
+    await must("typeof __cmwFig === 'object' && typeof __cmwSteps === 'function'", 20000);
     return carriedCap();
   };
   const cap = await capCarried('');
