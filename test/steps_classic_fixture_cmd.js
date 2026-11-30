@@ -1,6 +1,6 @@
 // A saved state and a link, each in the fixture files under test/fixtures/, open in the steps view on the same picture:
-// the chain's planes, the place, the colour plane's scope and surface, the selected step, and the right-pane camera kept
-// through a save. The fixtures and where they come from are in test/fixtures/README.md. A command file for a CDP daemon
+// the chain's planes, the place, the colour plane's scope and surface, the selected step; a save drops the
+// right-pane camera. The fixtures and where they come from are in test/fixtures/README.md. A command file for a CDP daemon
 // (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const BASE = `http://localhost:${PORT}`;
@@ -15,26 +15,16 @@ const READY = "typeof __cmwSteps === 'function' && __cmwSteps().on && !__cmwStep
 const WANT = { on: true, x: 0, T: 3, scope: 'in', surf: 'plane', planes: [0, 1, 2, 3], sel: 2 };
 const openAt = async (url) => { await go(url); await settled({ max: 30000, until: READY }); };
 // A link opens in a second load: openFigure writes the state and reloads the page. So the link read waits for that load's
-// own open toast and the steps view on it, and the navigation the reload itself causes is waited through; any other error
-// still fails the test (30 s deadline). The same wait as test/steps_link_migrate_cmd.js.
-const NAV = /navigated or closed|is not defined/;
-const reloadedFigure = async (toastText) => {
-  const until = `(() => { const t = document.body && document.body.innerText || ''; return t.includes(${JSON.stringify(toastText)}) && typeof __cmwSteps === 'function' && __cmwSteps().on && !__cmwSteps().moving; })()`;
-  for (let i = 0; i < 120; i++) {
-    let r = null;
-    try { r = await ev(until); } catch (e) { if (!NAV.test(String(e && e.message || e))) throw e; }
-    if (r && r.__exc && NAV.test(String(r.__exc))) r = null;
-    if (r === true) return;
-    await sleep(250);
-  }
-  throw new Error(`the figure did not open: no "${toastText}" on the reloaded page`);
-};
+// own open toast and the steps view on it: the kit's reloaded(old, ...), where old is the page's document before the link was
+// opened, waits through the navigation the reload itself causes (30 s deadline); any other error fails the test.
+const reloadedFigure = (old, toastText) => reloaded(old, `(() => { const t = document.body && document.body.innerText || ''; return t.includes(${JSON.stringify(toastText)}) && typeof __cmwSteps === 'function' && __cmwSteps().on && !__cmwSteps().moving; })()`, { limitMs: 30000 });
 
 // (a) the link: the steps view opens it from the URL alone
 {
   const ns = 'clfx' + Date.now();
+  const old = await ev('performance.timeOrigin');
   await go(`${BASE}/test.html?ns=${ns}&view=steps#cmw=${LINK}`);
-  await reloadedFigure('Opened the figure from the link.');
+  await reloadedFigure(old, 'Opened the figure from the link.');
   const got = await ev(READ);
   info.link = got;
   for (const k of Object.keys(WANT)) ok('link: ' + k, eq(got[k], WANT[k]), { k, want: WANT[k], got });
@@ -50,13 +40,13 @@ const reloadedFigure = async (toastText) => {
   const got = await ev(READ);
   info.save = got;
   for (const k of Object.keys(WANT)) ok('save: ' + k, eq(got[k], WANT[k]), { k, want: WANT[k], got });
-  // the right-pane camera the classic save carried comes back in the steps view's own save
+  // the right-pane camera the classic save carried is dropped from the steps view's own save: no view draws Y
   await ev('window.dispatchEvent(new Event("pagehide")); 1');
   const key = JSON.stringify('complex-map-workbench-v1:' + ns);
-  await settled({ max: 15000, panes: false, until: `(() => { const o = JSON.parse(localStorage.getItem(${key})); return !!(o && o.rightView); })()` });
-  const rv = await ev(`(() => { const o = JSON.parse(localStorage.getItem(${key})); return o ? o.rightView : null; })()`);
+  await settled({ max: 15000, panes: false, until: `(() => { const o = JSON.parse(localStorage.getItem(${key})); return !!o && !('rightView' in o); })()` });
+  const rv = await ev(`(() => { const o = JSON.parse(localStorage.getItem(${key})); return o ? 'rightView' in o : null; })()`);
   info.rightView = rv;
-  ok('save: rightView kept', eq(rv, SAVE.rightView), rv);
+  ok('save: the right-pane camera (rightView) is dropped', !!SAVE.rightView && rv === false, rv);
 }
 
 return { pass: fails.length === 0, fails, info };

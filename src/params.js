@@ -437,8 +437,8 @@ const Params = (() => {
 .prm { display: flex; flex-direction: column; min-height: 240px; min-width: 0; }
 .prm > h2 { flex: 0 0 auto; min-height: 28px; margin: 0 0 4px; }
 .prm-list { flex: 0 1 auto; overflow-y: auto; min-height: 0; }
-/* ([v16.5 fix user-5] the list takes its own height, so + Number sits right under the last number or the hint, never at
-   the section's foot; a long list still scrolls) */
+/* (the list takes its own height, so + Number sits right under the last number or the hint, never at the section's
+   foot; a long list still scrolls) */
 .prm-row { display: grid; grid-template-rows: 24px 20px; row-gap: 4px; padding: 2px 0 6px; min-height: 56px; box-sizing: border-box; border-bottom: 1px solid var(--line); }
 .prm-row:last-child { border-bottom: 0; }
 .prm-l1 { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -593,7 +593,7 @@ const Params = (() => {
     const playBtn = h('button', { class: 'icon-btn prm-play', type: 'button', 'aria-pressed': String(playing.has(nm)), disabled: p.expr ? true : null,
       'data-tip': playing.has(nm) ? $t('Pause') : isComplex(p) ? $t('Play: {x} circles the origin', { x: d }) : $t('Play: {x} runs between its ends', { x: d }), 'aria-label': playing.has(nm) ? $t('Pause {x}', { x: d }) : $t('Play {x}', { x: d }),
       html: playing.has(nm) ? ICON.pause : ICON.play, 'data-prm-focus': 'p:' + nm, onclick: () => togglePlay(nm) });
-    const moreBtn = h('button', { class: 'icon-btn prm-more', type: 'button', 'aria-haspopup': 'menu', 'data-tip': $t('More'), 'aria-label': $t('More for {x}', { x: d }), html: ICON.more, 'data-prm-focus': 'm:' + nm,
+    const moreBtn = h('button', { class: 'icon-btn prm-more', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'data-tip': $t('More'), 'aria-label': $t('More for {x}', { x: d }), html: ICON.more, 'data-prm-focus': 'm:' + nm,
       onclick: (e) => menu(m, p, e.currentTarget) });
     const l1 = h('div', { class: 'prm-l1' }, nameBtn, cxBadge, h('span', { class: 'prm-eq' }, '='), val, playBtn, h('span', { class: 'prm-sp' }), moreBtn);
     if (m.open && m.open.name === nm && m.open.what === 'rename') l1.replaceChild(renameEd(m, p), nameBtn);

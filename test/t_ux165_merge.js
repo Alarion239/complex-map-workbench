@@ -3,7 +3,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { source } = require('./src_text');
+const { source, fnText } = require('./src_text');
 // (a src/ file as build.py reads it: src/app.js is joined from src/app/*.js)
 const R = (f) => (f.startsWith('src/') ? source(f.slice(4)) : fs.readFileSync(path.join(__dirname, '..', f), 'utf8'));
 let pass = 0, fail = 0;
@@ -12,7 +12,7 @@ const ok = (name, cond, got) => { if (cond) pass++; else { fail++; console.log('
 const APP = R('src/integrals.js') + '\n' + R('src/examples.js') + '\n' + R('src/app.js'), CON = R('src/construct.js'), PAGE = R('src/page.html'), TOUR = R('src/tour.js'),
   MK = R('tools/make_ru_table.py');
 const count = (s, sub) => s.split(sub).length - 1;
-const fnBody = (src, name) => { const i = src.indexOf('function ' + name + '('); if (i < 0) return ''; let d = 0; const j = src.indexOf('{', i); for (let k = j; k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}' && --d === 0) return src.slice(i, k + 1); } return ''; };
+const fnBody = (src, name) => fnText(src, name, { indent: '', soft: true });
 
 // ---- no conflict marker left anywhere
 for (const f of ['src/app.js', 'src/construct.js', 'src/constr.js', 'src/page.html', 'src/tour.js', 'src/phone.js', 'src/phone.css', 'src/desk.css', 'src/inspector.js', 'tools/make_ru_table.py'])
@@ -51,10 +51,10 @@ ok('integrateSelected: the touch toast (phone), the pick-a-curve guard and integ
 
 // ---- plane UX27 + learn UX103 in paneTitles
 const pt = fnBody(APP, 'paneTitles');
-ok('paneTitles: Deformation in words (learn) and the Y tag on the four other right titles (plane)', pt.includes("$t('Deformation'), $t('from {a} to {b}'") && count(pt, 'right = T(YT + ') === 4);
-// ---- plane + learn: the tag gives way before the title (merge: with Add function in Y's head the title vanished)
+ok('paneTitles: the X tag on the plane\'s title (plane)', pt.includes('T(XT + xName'));
+// ---- plane + learn: the tag gives way before the title
 const ft = fnBody(APP, 'fitTitle');
-ok('fitTitle: the note, then the X / Y tag, give way before the title', ft.includes("t.classList.add('notag')") && ft.indexOf('fitTitle(side, true)') < ft.indexOf("add('notag')") && ft.indexOf("add('notag')") > ft.indexOf("querySelector('.ptag')") && PAGE.includes('.pane-title.notag .ptag { display: none; }'));
+ok('fitTitle: the Regions button\'s caret, then the X tag, give way before the title', ft.includes("t.classList.add('notag')") && ft.indexOf('fitTitle(side, true)') < ft.indexOf("add('notag')") && ft.indexOf("add('notag')") > ft.indexOf("querySelector('.ptag')") && PAGE.includes('.pane-title.notag .ptag { display: none; }'));
 
 // ---- plane UX92/UX95 + learn UX72 in shapeEditor
 const se = fnBody(APP, 'shapeEditor');
@@ -63,8 +63,7 @@ ok('shapeEditor: the unbounded note (plane) and Listen along it (learn)', se.inc
 ok('shape ⋯: Duplicate through duplicateShape with ⌘D (learn) and colours by name (plane)', APP.includes("label: $t('Duplicate'), key: modK('D'), run: () => duplicateShape(s)") && APP.includes('label: colorName(i), swatch: cc'));
 // ---- plane UX67 + chain UX33 in paramField
 ok('paramField: the sheet ‹ ahead of the field (plane) and the worded class and paramWord (chain)', APP.includes("(word ? ' worded' : '') }, lab, extra ? h('div', { class: 'pair' }, before, input, extra) : input)") && /function paramWord\(st, q\)/.test(APP));
-// ---- plane + learn in idleRight
-ok('idleRight: the phone target line (learn), then "Draw a target in Y" (plane)', /targetText\(\{ phone: true \}\)/.test(APP) && APP.includes("$t('Draw a target in Y (the {x}-plane)'"));
+// (standards-ok: idleRight wrote Y's readout, which the page does not have)
 // ---- learn UX93 for the plane's seventh tool
 ok('the Russian phone tile for Hyperbolic (plane UX55, learn UX93)', APP.includes("hyper: $tx('phone tile', 'Hyperbolic')") && TABLE['phone tile\u0004Hyperbolic'] === 'Гиперб.', TABLE['phone tile\u0004Hyperbolic']);
 
@@ -84,7 +83,7 @@ ok('editDown: rail\'s Point-tool move and plane\'s handleAt both present', fnBod
 // ---- phone guide + chain UX85 / UX65
 ok('the phone guide names the button Show alone (chain UX85) and finds Numbers (chain UX65)', APP.includes("The editor's <b>Show alone</b> button") && !APP.includes('Show this step alone') && APP.includes('`Shared numbers|Numbers`'));
 // (#246: on a phone the steps are rows of the chain sheet: the task opens it first, and still says Show alone)
-ok('the tour\'s chain step on touch says Show alone (chain over phone)', TOUR.includes("touch: 'Open the chain, tap $f_1$, then Show alone.'") && !TOUR.includes('Show this step alone'));
+ok('the tour never says Show this step alone (the button is Show alone)', !TOUR.includes('Show this step alone'));
 
 // ---- the tour's shared notes
 const INT = fs.readFileSync(path.join(__dirname, '../notes/tour/INTEGRATION.md'), 'utf8');

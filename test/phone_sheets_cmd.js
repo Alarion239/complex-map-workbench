@@ -1,22 +1,21 @@
 // The phone's sheets in English, Russian and Italian at 360, 390 and 412 px (#251): a sheet's title is whole (it wraps
-// to a second line before it is cut), the Tools sheet's grabber lies clear of its Snap pill, the Numbers sheet says its
-// title once with its Tip in view, the planes' readouts are not cut (Russian's "w 2 / дел." in the right plane), and the
-// Display sheet's regions show no pattern swatches and no cut label, in the steps view and the classic one. A command
-// file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
+// to a second line before it is cut), the Tools sheet's grabber lies clear of its Snap pill, the plane's readout is not
+// cut, the Edit sheet's step name is level with its chip, and the Display sheet's regions show no pattern swatches and
+// no cut label. A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
+// (standards-ok: the Numbers sheet's rows and the classic view's leg go with the classic phone layout, #996: the sheet has no
+// Numbers mode, and a phone opens the steps view)
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const settle = async (ms = 700) => { await sleep(ms); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); };
 const ST = { shapes: [], steps: [{ type: 'exp', params: {}, on: true }, { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' }, on: true }] };
-const open = async (w, h, lang, classic = false) => {
+const open = async (w, h, lang) => {
   const ns = `psh${w}${lang}-${Date.now()}`;
   await view(w, h, false, true);
-  if (classic) await loadView('classic', ns, ST, { lang });
-  else {
-    await load(ns, ST);
-    if (lang !== 'en') { const u = await ev('location.href'); await send('Page.navigate', { url: u + (u.includes('?') ? '&' : '?') + 'lang=' + lang }); }
-  }
-  for (let i = 0; i < 40; i++) { if (await ev(`document.documentElement.classList.contains('ph') && typeof Phone !== 'undefined'`)) break; await sleep(250); }
+  await load(ns, ST);
+  if (lang !== 'en') { const u = await ev('location.href'); await go(u + (u.includes('?') ? '&' : '?') + 'lang=' + lang); }
+  // (a page still loading has no document element yet: the poll reads that as "not yet")
+  for (let i = 0; i < 40; i++) { if (await ev(`!!document.documentElement && document.documentElement.classList.contains('ph') && typeof Phone !== 'undefined'`)) break; await sleep(250); }
   await settle(900);
 };
 // (a read just after a layout change can come back empty on a slow runner: ask again before judging it)
@@ -50,18 +49,12 @@ for (const [w, h] of [[360, 740], [390, 844], [412, 915]]) for (const lang of ['
   const lv = await evr(`(() => { const h = document.querySelector('.ph-sheet .insp-step .ihead'); const t = h && h.querySelector('.ttl-btn'), i = h && h.querySelector('.idx'); if (!t || !i || !t.firstChild) return null; const r = document.createRange(); r.selectNodeContents(t.firstChild); const a = r.getBoundingClientRect(), b = i.getBoundingClientRect(); return { text: (a.top + a.bottom) / 2, chip: (b.top + b.bottom) / 2 }; })()`);
   ok(`${at}: the Edit sheet's step name is level with its chip`, lv && Math.abs(lv.text - lv.chip) <= 3, lv);
   await ev('Phone.close(true)'); await settle(300);
-  // the Numbers sheet: its title once, its Tip in view
-  await ev(`Phone.open('edit', { params: true })`); await settle(800);
-  const n = await evr(`(() => { const sh = document.querySelector('.ph-sheet'), sb = sh.querySelector('.ph-sb:not([hidden])').getBoundingClientRect(), tip = sh.querySelector('.ph-tip'), tb = tip && tip.getBoundingClientRect(); const heads = [...sh.querySelectorAll('h2')].filter((e) => e.getClientRects().length).map((e) => e.textContent.trim()); return { title: sh.querySelector('.ph-st').textContent, heads, tipIn: !!tb && tb.top >= sb.top && tb.bottom <= sb.bottom + 1, tip: tb && [Math.round(tb.top), Math.round(tb.bottom)], sb: [Math.round(sb.top), Math.round(sb.bottom)] }; })()`);
-  ok(`${at}: the Numbers sheet says its title once`, n.title.length > 0 && !n.heads.includes(n.title), n);
-  ok(`${at}: the Numbers sheet's Tip is in view`, n.tipIn, n);
-  await ev('Phone.close(true)'); await settle(300);
 }
-// the Display sheet's regions: the steps view's and the classic X → Y view's both lend the regions' box
-for (const classic of [false, true]) for (const [w, h] of [[360, 740], [390, 844], [412, 915]]) for (const lang of ['en', 'ru', 'it']) {
-  const at = `${w} ${lang}${classic ? ' classic' : ''}`;
-  await open(w, h, lang, classic);
-  if (!classic) ok(`${at}: the steps view is on`, await ev('typeof __cmwSteps === "function" && __cmwSteps().on'), null);
+// the Display sheet's regions: the steps view lends the regions' box
+for (const [w, h] of [[360, 740], [390, 844], [412, 915]]) for (const lang of ['en', 'ru', 'it']) {
+  const at = `${w} ${lang}`;
+  await open(w, h, lang);
+  ok(`${at}: the steps view is on`, await ev('typeof __cmwSteps === "function" && __cmwSteps().on'), null);
   await ev(`Phone.open('display')`); await settle(700);
   const rg = await evr(`(() => { const b = document.querySelector('.ph-sheet #regionsBox'); if (!b || !b.getClientRects().length) return null; const cut = [...b.querySelectorAll('.check > span, .fl, .lbl')].filter((e) => e.getClientRects().length && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)).map((e) => e.textContent); return { swatches: b.querySelectorAll('#patternSeg, .pat, canvas').length, lines: !!b.querySelector('#linesChk'), cut }; })()`);
   ok(`${at}: the Display sheet's regions: grid lines, no pattern swatches, no label cut`, rg && rg.swatches === 0 && rg.lines && rg.cut.length === 0, rg);

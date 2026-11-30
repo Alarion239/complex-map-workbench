@@ -2,8 +2,7 @@
 // Sound chapter, a tap that closes a layer doing nothing else, the Russian strings (tour, tool row, tiles), and the
 // sound settings' keyboard help and the Shapes editor's Listen along on a phone (412 x 860, Android Chrome emulation,
 // real touch events through Input.dispatchTouchEvent). The classic views' own checks (the pane head's key, options and note,
-// the deformation, the Shapes keys and menus) are ux165_learn_classic_cmd.js and the classic phone's (the target note, the
-// message row) ux165_learn_phone_classic_cmd.js; the laptop's sound checks are ux165_learn_sound_cmd.js, the first-run line
+// the deformation, the Shapes keys and menus) are ux165_learn_classic_cmd.js; the laptop's sound checks are ux165_learn_sound_cmd.js, the first-run line
 // is ux165_learn_first_run_cmd.js and the Undo message is ux165_learn_msg_classic_cmd.js. A command file for a CDP daemon
 // (test/cdp_kit README): python3 build.py && test/<you>_cdp/q.sh test/ux165_learn_cmd.js
 // Prints { pass, of, fails: [[name, false, detail]], exc }.
@@ -63,7 +62,7 @@ check('UX89: the next tap on the strip opens the sheet as before', (await ev('To
 await ev('Tour.stop()'); await settle(300);
 grab();
 
-// ---------------------------------------------------------------- UX78, UX93: Russian
+// ---------------------------------------------------------------- Russian
 await phone(360, 780);
 await fresh('ux165h', '&lang=ru'); await settle(2400);
 g = await ev(`({ auto: I18N.t('Move on by itself'), tour: I18N.t('Guided tour'), welcome: I18N.t('Welcome to the Workbench'), start: I18N.t('Start the tour') })`);
@@ -87,7 +86,7 @@ grab();
 await phone(412, 860);
 await fresh('ux165s2'); await settle(2000);
 check('UX88 phone: the sound settings show no keyboard help on touch', await ev(`getComputedStyle(document.querySelector('.snd-keys')).display === 'none'`));
-// UX72 phone: More, then the curve's row in Shapes (real taps): its editor has Listen along, a 44 px button
+// Phone: More, then the curve's row in Shapes (real taps): its editor has Listen along, a 44 px button
 await tapSel('#toolMore'); await settle(600);
 await ev(`Phone.tab('shapes')`); await settle(300);   // (the Shapes tab of the Tools sheet)
 await ev(`(() => { const e = document.querySelector('#shapeList .shape[data-id="s2"] .shape-name'); e && e.scrollIntoView({ block: 'center' }); return 1; })()`); await settle(300);

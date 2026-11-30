@@ -1,29 +1,18 @@
 # The gate on GitHub's machines (ci/README.md): unit tests (Linux), the functional browser suites (Linux), GLSL
-# conformance (Windows, macOS; only the pages whose shader code or tests changed), image quality (Linux, Windows,
-# macOS), each change measured against its
-# reference (the PR's base, or the previous main) on the same machine. Speed is gated on our own machines with real
+# conformance (Windows, macOS, Linux on SwiftShader; only the pages whose shader code or tests changed), image quality
+# (Linux, Windows, macOS), each change measured against its
+# reference (the input reference, else the previous main commit on main or the merge base with main elsewhere) on the
+# same machine. Speed is gated on our own machines with real
 # GPUs (.github/workflows/gpu-gate.yml); until they are registered (the variable GPU_RUNNERS), the paired perf suite
 # runs here on Windows (desktop units and an emulated phone), and by hand (Run workflow, perf) on Windows and macOS.
 # GitHub's machines are shared and render in software: their timings swing by more than any tolerance, so here the
 # perf jobs gate the suite's checks (a view that does not move, a compile during a hover, a page error) and only report
 # slower timings (--advisory).
-# Tiers (ci/README.md, CI tiers): a pull request runs the jobs it can affect (ci/impact.js chooses them in the plan
-# job); a push to main, the nightly run, a run by hand and the label full-gate run them all. On Windows the GLSL
-# pages run their core tier on a pull request, every chain otherwise and with the label glsl-deep (ci/README.md, GLSL
-# tiers). Every job runs on GitHub's machines: nothing here waits for one of ours.
+# It runs only by hand (Actions > Gate > Run workflow), and then runs every job: the checks of a change run on our
+# own machines (CLAUDE.md, section 3), not here. Every job runs on GitHub's machines: nothing here waits for one of ours.
 name: Gate
 
 on:
-  pull_request:
-    # (labeled: the label full-gate runs the whole gate on any pull request; another label restarts the run in its tier.
-    # ready_for_review: a pull request into main runs the whole gate once it is not a draft; into another branch it
-    # runs nothing when its push's run on the same commit already passed, its tier otherwise, #379)
-    types: [opened, synchronize, reopened, labeled, ready_for_review]
-  push:
-    branches: [main]
-  # the nightly whole gate (on main, against the previous main)
-  schedule:
-    - cron: '37 2 * * *'
   workflow_dispatch:
     inputs:
       reference:
@@ -52,101 +41,17 @@ permissions:
   contents: read
 
 concurrency:
-  # (a pull request into another branch than main marked ready for review: a group of its own, so that it never cancels
-  # its push's run still in progress, #379; see the job ready)
-  group: gate-${{ github.event.pull_request.number || github.ref }}${{ github.event.action == 'ready_for_review' && github.event.pull_request.base.ref != 'main' && '-ready' || '' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # (runs by hand: a second run on the same branch waits for the first, it does not cancel it)
+  group: gate-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   PYTHONUTF8: '1'
   FORCE: ${{ inputs.force && '--force' || '' }}
 
 jobs:
-  # (#379) a pull request into another branch than main marked ready for review: the Gate run of this PR on the same
-  # commit that passed, or that is still queued or running (its push's run), if the newest one is (mirror: its id). Then
-  # nothing runs again (the plan's tier none) and the Gate job carries that run's verdict: at once when it passed,
-  # once it ends when it is still going (the same tier on the same commit twice was the waste). Otherwise (failed,
-  # cancelled, none; any other event, a PR into main) mirror is empty and the run is the usual one. Either way a green
-  # Gate never stands on a commit before a gate passed on it
-  ready:
-    name: Ready for review, already gated?
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: read
-    outputs:
-      mirror: ${{ steps.look.outputs.mirror || steps.cover.outputs.mirror }}
-      mirror_pr: ${{ steps.look.outputs.mirror && github.event.pull_request.number || steps.cover.outputs.mirror_pr }}
-      mirror_sha: ${{ steps.look.outputs.mirror && github.event.pull_request.head.sha || steps.cover.outputs.mirror_sha }}
-    steps:
-      # (ci/gate_run_of.sh)
-      - uses: actions/checkout@v5
-        with:
-          sparse-checkout: ci/gate_run_of.sh
-          sparse-checkout-cone-mode: false
-      - id: look
-        if: github.event.action == 'ready_for_review' && github.event.pull_request.base.ref != 'main'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR: ${{ github.event.pull_request.number }}
-        run: |
-          set -eu
-          [[ "$PR" =~ ^[0-9]+$ ]] || { echo "mirror=" >> "$GITHUB_OUTPUT"; exit 0; }
-          other=$(ci/gate_run_of.sh "$HEAD_SHA" "$PR") && found=1 || found=0
-          echo "the newest other Gate run of #$PR on $HEAD_SHA: $other"
-          if [ "$found" = 1 ]; then
-            case "$other" in
-              *" completed success") echo "mirror=${other%% *}" >> "$GITHUB_OUTPUT"
-                                     echo "Gated by run ${other%% *} of this PR on this commit (it passed): nothing runs again." >> "$GITHUB_STEP_SUMMARY" ;;
-              *) echo "mirror=${other%% *}" >> "$GITHUB_OUTPUT"
-                 echo "Run ${other%% *} of this PR is gating this commit ($other): nothing runs again; the Gate job waits for it and carries its verdict." >> "$GITHUB_STEP_SUMMARY" ;;
-            esac
-          else
-            echo "mirror=" >> "$GITHUB_OUTPUT"
-            echo "No passing Gate run of this PR on this commit yet ($other): this run gates it." >> "$GITHUB_STEP_SUMMARY"
-          fi
-      # (#787) a pull request into another branch than main whose head another open pull request into the same branch
-      # contains (a stack: each head holds the lower ones): the top of the stack gates all of them, so this one carries
-      # that run's verdict instead of running its own tier. The compare API says which open PRs contain this head; the
-      # one furthest ahead is the top. Switched on by the repository variable GATE_STACK_SKIP = on; otherwise the summary
-      # only says what would have happened and the run is the usual one
-      - id: cover
-        if: github.event_name == 'pull_request' && github.event.pull_request.base.ref != 'main' && steps.look.outputs.mirror == ''
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR: ${{ github.event.pull_request.number }}
-          BASE: ${{ github.event.pull_request.base.ref }}
-          SWITCH: ${{ vars.GATE_STACK_SKIP }}
-        run: |
-          set -u
-          [[ "$PR" =~ ^[0-9]+$ ]] || exit 0
-          top=''; ahead=0
-          while read -r n sha; do
-            [ "$n" = "$PR" ] && continue
-            st=$(gh api "repos/$GITHUB_REPOSITORY/compare/$HEAD_SHA...$sha" --jq '"\(.status) \(.ahead_by)"') || continue
-            case "$st" in "ahead "*) a=${st#ahead }; if [ "$a" -gt "$ahead" ]; then ahead=$a; top="$n $sha"; fi ;; esac
-          done < <(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&base=$BASE&per_page=100" --paginate --jq '.[] | "\(.number) \(.head.sha)"' || true)
-          if [ -z "$top" ]; then echo "No open pull request into $BASE contains this head: this run gates it." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
-          tn=${top%% *}; ts=${top##* }
-          other=$(ci/gate_run_of.sh "$ts" "$tn") && found=1 || found=0
-          echo "#$tn ($ts) contains this head; its newest Gate run on it: $other"
-          if [ "$found" != 1 ]; then
-            echo "#$tn contains this head, but has no passing or running Gate run on it yet ($other): this run gates it." >> "$GITHUB_STEP_SUMMARY"; exit 0
-          fi
-          run=${other%% *}
-          if [ "$SWITCH" != on ]; then
-            echo "Report only (GATE_STACK_SKIP is not on): #$tn contains this head and run $run gates it ($other); with the switch on, this run would carry that verdict and run nothing. It runs its own tier." >> "$GITHUB_STEP_SUMMARY"; exit 0
-          fi
-          echo "mirror=$run" >> "$GITHUB_OUTPUT"; echo "mirror_pr=$tn" >> "$GITHUB_OUTPUT"; echo "mirror_sha=$ts" >> "$GITHUB_OUTPUT"
-          echo "Stacked under #$tn: run $run of #$tn on $ts contains this head and gates it ($other); nothing runs here and the Gate job carries its verdict." >> "$GITHUB_STEP_SUMMARY"
-
   plan:
     name: Plan
-    needs: ready
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -160,9 +65,6 @@ jobs:
       perf: ${{ steps.tier.outputs.perf }}
       quality_force: ${{ steps.tier.outputs.quality_force }}
       perf_force: ${{ steps.tier.outputs.perf_force }}
-      mirror: ${{ needs.ready.outputs.mirror }}
-      mirror_pr: ${{ needs.ready.outputs.mirror_pr }}
-      mirror_sha: ${{ needs.ready.outputs.mirror_sha }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -178,17 +80,15 @@ jobs:
       - id: ref
         name: Reference of the paired gates
         shell: bash
+        env:
+          REFERENCE: ${{ inputs.reference }}
         run: |
           set -eu
-          case "${{ github.event_name }}" in
-            pull_request) ref="${{ github.event.pull_request.base.sha }}" ;;
-            push) ref="${{ github.event.before }}"
-                  if ! git cat-file -e "$ref^{commit}" 2>/dev/null; then ref=$(git rev-parse HEAD~1); fi ;;
-            *) ref="${{ inputs.reference }}"
-               if [ -z "$ref" ]; then
-                 if [ "${{ github.ref }}" = refs/heads/main ]; then ref=$(git rev-parse HEAD~1); else ref=$(git merge-base origin/main HEAD); fi
-               fi ;;
-          esac
+          # (the input reference; empty: the previous commit on main, the merge base with main on another branch)
+          ref="$REFERENCE"
+          if [ -z "$ref" ]; then
+            if [ "${{ github.ref }}" = refs/heads/main ]; then ref=$(git rev-parse HEAD~1); else ref=$(git merge-base origin/main HEAD); fi
+          fi
           sha=$(git rev-parse --verify "$ref^{commit}")
           echo "reference=$sha" >> "$GITHUB_OUTPUT"
           echo "Reference of the paired gates: \`$sha\` ($ref)" >> "$GITHUB_STEP_SUMMARY"
@@ -203,62 +103,26 @@ jobs:
       - name: Browser shards (every suite in exactly one)
         run: node ci/browser_shards.js check
       # the standards check (ci/README.md, Standards check): history words, plan labels and dropped assertions on the
-      # lines this change adds; it reports in the job summary and as warnings, and never fails the job
-      - name: Standards check (report only)
-        run: node ci/standards.js --ref "${{ steps.ref.outputs.reference }}" --github
-      # the tier and the jobs this change can affect (ci/impact.js; ci/README.md, CI tiers): a push to main, the
-      # nightly run, a run by hand, the label full-gate and a pull request into main that is not a draft (a wave PR
-      # marked ready for review) run everything; a draft into main, like any pull request into another branch, runs its
-      # tier
+      # lines this change adds; it reports in the job summary and as warnings, and a finding fails the job (--block); an
+      # added line opts out with `standards-ok: <reason>` in its comment
+      - name: Standards check
+        run: node ci/standards.js --ref "${{ steps.ref.outputs.reference }}" --github --block
+      # the jobs (ci/impact.js; ci/README.md, CI tiers): a run by hand runs every job; on Windows the GLSL pages run every
+      # chain unless the glsl input is core (GLSL tiers)
       - id: tier
         name: Tier
         shell: bash
         env:
-          FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'full-gate') }}
-          DEEP_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'glsl-deep') }}
           GLSL_INPUT: ${{ inputs.glsl }}
-          DRAFT: ${{ github.event.pull_request.draft }}
-          BASE: ${{ github.event.pull_request.base.ref }}
           REF: ${{ steps.ref.outputs.reference }}
-          # (#379: marked ready for review into another branch than main, a passing Gate run of this PR on the same commit,
-          # the job ready: nothing is selected)
-          MIRROR: ${{ needs.ready.outputs.mirror }}
-          MIRROR_PR: ${{ needs.ready.outputs.mirror_pr }}
-          PR: ${{ github.event.pull_request.number }}
         run: |
           set -eu
-          if [ -n "$MIRROR" ]; then
-            if [ "$MIRROR_PR" = "$PR" ]; then
-              why="marked ready for review into ${BASE}: run ${MIRROR} of this PR gates this commit (passed, or still running: the Gate job carries its verdict); nothing to re-run"
-            else
-              why="stacked under #${MIRROR_PR}: run ${MIRROR} of #${MIRROR_PR}, whose head contains this one, gates this commit (passed, or still running: the Gate job carries its verdict); nothing to re-run"
-            fi
-            printf '%s\n' "tier=none" "why=$why" "browser=[]" "glsl=[]" "quality=[]" "perf=false" "quality_force=" "perf_force=" >> "$GITHUB_OUTPUT"
-            printf '**Tier none**: %s\n' "$why" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          full=''
-          if [ "${{ github.event_name }}" != pull_request ]; then full="${{ github.event_name }}"
-          elif [ "$FULL_LABEL" = true ]; then full="the label full-gate"
-          elif [ "$BASE" = main ] && [ "$DRAFT" != true ]; then full="a pull request into main, ready for review"; fi
-          # (GLSL tiers, ci/README.md: every chain on Windows only on a push to main, the nightly run, a run by hand (its
-          # glsl input) and the label glsl-deep; a pull request, the label full-gate included, runs the core tier there)
-          deep=''
-          case "${{ github.event_name }}" in
-            push|schedule) deep="${{ github.event_name }}" ;;
-            workflow_dispatch) if [ "$GLSL_INPUT" != core ]; then deep="a run by hand"; fi ;;
-            pull_request) if [ "$DEEP_LABEL" = true ]; then deep="the label glsl-deep"; fi ;;
-          esac
-          args=(--ref "$REF" --github)
-          if [ -n "$full" ]; then args+=(--full "$full"); fi
-          if [ -n "$deep" ]; then args+=(--glsl-deep "$deep"); fi
+          args=(--ref "$REF" --github --full "a run by hand")
+          if [ "$GLSL_INPUT" != core ]; then args+=(--glsl-deep "a run by hand"); fi
           node ci/impact.js "${args[@]}"
 
   unit:
     name: Unit tests
-    # (not when the job ready found a passing Gate run of this PR on the same commit, #379)
-    needs: ready
-    if: needs.ready.outputs.mirror == ''
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -283,13 +147,17 @@ jobs:
 
   glsl:
     name: GLSL (${{ matrix.os }}, ${{ matrix.page }}${{ matrix.tier == 'core' && ' core' || '' }}${{ matrix.sections && format(' {0}', matrix.sections) || '' }} ${{ matrix.part }})
-    # each platform's own shader compiler (Direct3D 11's on Windows, Metal's on macOS), paired: the reference's pages run
-    # on the same machine, and this change fails only where it is worse (GPUs differ near removable singularities).
+    # each platform's own shader compiler (Direct3D 11's on Windows, Metal's on macOS, Chrome's own SwiftShader on
+    # Linux), paired: the reference's pages run on the same machine, and this change fails only where it is worse (GPUs
+    # differ near removable singularities).
     # Windows renders in software (WARP: glsl 1/8 8-24 min, inverse whole 34-35 min, adv's direct/keys/compile 34 min,
     # its chains 2 min a quarter), so glsl runs in eighths and adv in two jobs (its sections; its chains, which alone
     # split by part, are cheap);
-    # macOS has a virtual GPU (a minute a page) and few machines (5 at a time), so its pages run whole. A page whose
-    # shader code and tests are the same as the reference's is not run (ci/glsl.js).
+    # macOS has a virtual GPU (a minute a page) and few machines (5 at a time), so its pages run whole.
+    # Linux runs the core tier on SwiftShader (CPU WebGL2: Chrome's fallback without a GPU, and the figure exports'
+    # renderer), on every run, in four jobs: glsl in halves (4-8 min each, both sides), adv (3 min), inverse (2-3 min); no
+    # CMW_ANGLE, so Chrome picks SwiftShader, and --no-sandbox, which Chrome needs on GitHub's Linux machines.
+    # A page whose shader code and tests are the same as the reference's is not run (ci/glsl.js).
     needs: plan
     if: needs.plan.outputs.glsl != '[]'
     strategy:
@@ -299,6 +167,8 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.glsl) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 240
+    env:
+      CMW_CHROME_ARGS: ${{ startsWith(matrix.os, 'ubuntu') && '--no-sandbox' || '' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -326,7 +196,7 @@ jobs:
       - name: Shader cache (restore)
         if: runner.os == 'Windows'
         id: shaders
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}/cmw-glsl-cache
           key: glsl-${{ runner.os }}-${{ steps.shkey.outputs.job }}-${{ hashFiles('src/glsl.js', 'src/gl/**', 'src/funcs.js', 'src/derivs.js', 'src/natpaths.js', 'src/sheets.js', 'src/formulasteps.js', 'src/parse.js', 'src/symbolic.js', 'src/invops.js', 'src/invpatterns.js', 'src/inverse.js', 'test/glsl_test.js', 'test/glsl_test_adv.js', 'test/glsl_inverse_test.js') }}
@@ -339,7 +209,7 @@ jobs:
           CMW_GLSL_CACHE: ${{ runner.os == 'Windows' && format('{0}/cmw-glsl-cache', runner.temp) || '' }}
       - name: Shader cache (save)
         if: always() && runner.os == 'Windows' && steps.shaders.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: ${{ runner.temp }}/cmw-glsl-cache
           key: ${{ steps.shaders.outputs.cache-primary-key }}
@@ -424,20 +294,29 @@ jobs:
     # (ci/browser_shards.js). GitHub's machines render WebGL in software: the suites' timing checks are reported, not
     # gated (speed is gated by the perf suite on the GPU machines); their correctness checks gate. The renderer is Mesa's
     # lavapipe (llvmpipe behind ANGLE's Vulkan back end), which draws the app 2-4 times faster than Chrome's own
-    # SwiftShader there (frames of 0.2-0.4 s instead of 0.5-2 s at 1440 x 900).
+    # SwiftShader there (frames of 0.2-0.4 s instead of 0.5-2 s at 1440 x 900). The job runs on GitHub's Ubuntu 26.04
+    # image by name, not ubuntu-latest: the layout shards gate on the renderer their baseline was made on
+    # (ci/layout_baseline.json: this image's lavapipe, with its Vulkan and LLVM versions in the renderer's name), so on
+    # another image they fail until a new baseline is made there; and the jobs of one run must not land on two images
+    # while ubuntu-latest moves.
     needs: plan
     if: needs.plan.outputs.browser != '[]'
     strategy:
       fail-fast: false
-      # (at most 8 shards of one run at a time: the hosted runners are shared by every open pull request, and a run that
-      # holds all of them leaves the others half done; the full gate's 31 shards take four rounds, a tier's few run at once)
+      # (at most 8 shards of one run at a time: the hosted runners are shared, and a run that holds all of them leaves
+      # others waiting; the whole gate's shards take several rounds)
       max-parallel: 8
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.browser) }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 120
     env:
       CMW_ANGLE: vulkan
+      # llvmpipe emits AVX code only, no AVX2, FMA or AVX-512 (#1507): LLVM 21, in Mesa 26.0.8's lavapipe, miscompiles
+      # sin∘√'s glide through sin's step (mode 1, the root in full, then sin's path) on GitHub's AMD Zen 4/5 machines,
+      # NaN at every point, while Zen 3 and Intel machines compute it. test/deform_range_gl_cmd.js and
+      # test/deform_range_cmd.js check that map, and fail on those machines without this. (#1735: the app's side.)
+      GALLIUM_OVERRIDE_CPU_CAPS: avx
       CMW_CHROME_ARGS: --no-sandbox --enable-features=Vulkan --use-vulkan=native --disable-vulkan-surface
     steps:
       - uses: actions/checkout@v5
@@ -451,21 +330,41 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      # (#504: the image's package lists usually know the package, so it installs without refreshing them first; they are
-      # refreshed only when that fails, as before. Each part's time goes to the log)
+      # Mesa's Vulkan drivers (ci/lavapipe.sh): from Ubuntu's mirrors, or, when they cannot be reached, from an Actions
+      # cache of the package's files, or from a fallback mirror on another domain. The cache is keyed by the runner's
+      # Ubuntu release (ImageOS) and the package's version in the image's lists, so a new image of the same release finds
+      # the files; restored by that key, else by its release prefix (an older version's files, which ci/lavapipe.sh
+      # installs only after every mirror failed); and saved after an install from a mirror, Ubuntu's or the fallback, of
+      # the key's version only (after a Mesa update, a download with refreshed lists installs a newer one; a pull
+      # request's run reads its own saves and main's)
+      - name: Mesa cache key
+        id: mesa-key
+        run: ci/lavapipe.sh --key >> "$GITHUB_OUTPUT"
+      - name: Mesa cache (restore)
+        id: mesa-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/cmw-lavapipe-debs
+          key: ${{ steps.mesa-key.outputs.key }}
+          restore-keys: ${{ steps.mesa-key.outputs.prefix }}
       - name: Mesa's Vulkan drivers (lavapipe)
-        # (needrestart's scan for services to restart after the install, about 1.4 s, has nothing to restart here: off,
-        # on sudo's own line, since sudo resets the environment)
-        run: |
-          t0=$(date +%s.%N)
-          if dpkg -s mesa-vulkan-drivers >/dev/null 2>&1; then echo "mesa-vulkan-drivers: already installed"
-          elif sudo NEEDRESTART_SUSPEND=1 apt-get install -y -qq mesa-vulkan-drivers; then echo "mesa-vulkan-drivers: installed from the image's lists"
-          else sudo apt-get update -qq && sudo NEEDRESTART_SUSPEND=1 apt-get install -y -qq mesa-vulkan-drivers && echo "mesa-vulkan-drivers: installed after apt-get update"
-          fi
-          awk -v a="$t0" -v b="$(date +%s.%N)" 'BEGIN { printf "Mesa step: %.1f s\n", b - a }'
+        id: mesa
+        run: ci/lavapipe.sh "$RUNNER_TEMP/cmw-lavapipe-debs"
+      - name: Mesa cache (save)
+        if: (steps.mesa.outputs.source == 'mirror' || steps.mesa.outputs.source == 'fallback') && steps.mesa.outputs.version == steps.mesa-key.outputs.version && steps.mesa-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ runner.temp }}/cmw-lavapipe-debs
+          key: ${{ steps.mesa-key.outputs.key }}
       # (ci/browser.js asks the job's first Chrome for its renderer before the first suite, and fails the job when it has
       # no WebGL2: no fallback, so the suites never run on another renderer; #504 item 4, no separate gpu_probe.js start)
       - run: node ci/browser.js --shard ${{ matrix.shard }}
+      # (the glsl page's one chain that crashed Mesa 25's lavapipe, GLSLTiers.LAVAPIPE_CRASH: this image's Mesa 26, on LLVM 21,
+      # runs it, and the job fails if the GPU process is lost again or a value is off, or fewer than its 7172 values are compared (a lavapipe
+      # on LLVM 20 or older, which the cache could fall back to, runs none of it and would pass empty); #1835)
+      - name: GLSL page, the chain that crashed Mesa 25's lavapipe
+        if: matrix.shard == 'smoke'
+        run: node ci/glsl.js --only glsl --filter 'sheets sqrt d d' --expect-compared 7172
       - if: always()
         uses: actions/upload-artifact@v6
         with:
@@ -477,14 +376,10 @@ jobs:
   gate:
     name: Gate
     if: always()
-    needs: [ready, plan, unit, glsl, quality, perf, browser]
-    # (actions: read, for tier none's check of the mirrored run, #379)
-    permissions:
-      contents: read
-      actions: read
+    needs: [plan, unit, glsl, quality, perf, browser]
     runs-on: ubuntu-latest
-    # (tier none mirroring a run still going waits for it: as long as a Gate run may take)
-    timeout-minutes: ${{ needs.plan.outputs.tier == 'none' && 330 || 5 }}
+    # (a verdict over this run's own jobs: it reads their results and waits for nothing)
+    timeout-minutes: 5
     steps:
       - name: Every job the plan chose passed
         shell: bash
@@ -495,32 +390,12 @@ jobs:
           SEL_GLSL: ${{ needs.plan.outputs.glsl != '[]' }}
           SEL_QUALITY: ${{ needs.plan.outputs.quality != '[]' }}
           SEL_BROWSER: ${{ needs.plan.outputs.browser != '[]' }}
-          # (the mirrored run: this PR's own on this commit, or the run of the PR above it in a stack)
-          HEAD_SHA: ${{ needs.plan.outputs.mirror_sha }}
-          PR: ${{ needs.plan.outputs.mirror_pr }}
-          MIRROR: ${{ needs.plan.outputs.mirror }}
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -u
           echo "tier ${TIER:-?}, plan ${{ needs.plan.result }}, unit ${{ needs.unit.result }}, glsl ${{ needs.glsl.result }}, quality ${{ needs.quality.result }}, perf ${{ needs.perf.result }}, browser ${{ needs.browser.result }}"
           printf '**Tier %s**: %s\n\nBrowser shards: %s\n' "${TIER:-?}" "${WHY:-}" "${BROWSER:-[]}" >> "$GITHUB_STEP_SUMMARY"
           bad=0
           [ "${{ needs.plan.result }}" = success ] || { echo "::error::plan: ${{ needs.plan.result }}"; bad=1; }
-          # (tier none, #379: nothing ran here, and this Gate check carries the verdict of the Gate run of this PR on the
-          # same commit that the job ready found: checked again here, and waited for while it is still going, so this
-          # check is never green before that run passed)
-          if [ "${TIER:-}" = none ]; then
-            [[ "$MIRROR" =~ ^[0-9]+$ ]] && [[ "$PR" =~ ^[0-9]+$ ]] || { echo "::error::tier none without a mirrored run ($MIRROR)"; exit 1; }
-            fails=0
-            while :; do
-              got=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$MIRROR" --jq "\"\\(.status) \\(.conclusion // \"\") \\(.head_sha) \\((.pull_requests // []) | any(.number == $PR))\"") || got="error (the look-up failed)"
-              echo "run $MIRROR: $got"
-              case "$got" in completed*) break ;; error*) fails=$((fails + 1)); [ "$fails" -lt 5 ] || break ;; esac
-              sleep 60
-            done
-            if [ "$got" = "completed success $HEAD_SHA true" ]; then echo "Gated by run $MIRROR of #$PR on $HEAD_SHA (it passed)." >> "$GITHUB_STEP_SUMMARY"; exit $bad; fi
-            echo "::error::run $MIRROR is not a passing Gate run of #$PR on $HEAD_SHA ($got)"; exit 1
-          fi
           [ "${{ needs.unit.result }}" = success ] || { echo "::error::unit: ${{ needs.unit.result }}"; bad=1; }
           # a job the plan chose passed; one it did not choose was skipped (perf may be skipped either way: the GPU
           # machines gate speed once they are registered)

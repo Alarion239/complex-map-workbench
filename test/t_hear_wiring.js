@@ -13,19 +13,13 @@
 // Run: node test/t_hear_wiring.js
 const vm = require('vm');
 const CX = require('../src/cx.js');
-const { source } = require('./src_text');
+const { source, braced, fnText: fnTextOf } = require('./src_text');
 const C = CX.C, TAU = 2 * Math.PI;
 let bad = 0, n = 0;
 function check(name, ok, info = '') { n++; if (!ok) { bad++; console.log('FAIL', name, typeof info === 'string' ? info : JSON.stringify(info)); } else if (process.env.V) console.log('ok  ', name); }
 
 const HOOKS = source('soundhooks.js'), APP = source('app.js');
-// from `at` (an index of text) to the brace that closes the first one after it
-function braced(text, at, what) {
-  let d = 0;
-  for (let k = text.indexOf('{', at); k < text.length; k++) { const c = text[k]; if (c === '{') d++; else if (c === '}' && --d === 0) return text.slice(at, k + 1); }
-  throw new Error('unbalanced ' + what);
-}
-function fnText(name) { const i = HOOKS.indexOf(`  function ${name}(`); if (i < 0) throw new Error('no function ' + name); return braced(HOOKS, i, name); }
+const fnText = (name) => fnTextOf(HOOKS, name);
 function constText(name) { const m = HOOKS.match(new RegExp(`\\n  const ${name} = [^\\n]*;\\n`)); if (!m) throw new Error('no const ' + name); return m[0]; }
 
 // ---------- the app's side (src/app/14-interaction.js) ----------
@@ -34,7 +28,9 @@ const panBtnM = APP.match(/\n\s*const panBtn = ([^;\n]+);/);
 const upM = APP.match(/\n(\s*if \(e && e\.pointerType !== 'touch'[^\n]*sndQueryClick\(pane, side, qx, qy\);[^\n]*)\n/);
 const holdAt = APP.indexOf('t: setTimeout(() => {');
 check('the app\'s text has the pan button, the click\'s query and the long press\'s timer', !!(panBtnM && upM && holdAt > 0));
-check('a pan-button press on X is a pan marked pb (onDown)', /if \(panBtn\) \{ drag = \{ mode: 'panL',[^\n]*pb: true \}/.test(APP) && /drag = \{ mode: 'panR',[^\n]*pb: panBtn \}/.test(APP));
+// (Y's pane takes no input: X's press is the one pan-button press there is, and a click on X the one that plays;
+// standards-ok: the rows for a press and a click on Y have no pane to check)
+check('a pan-button press on X is a pan marked pb (onDown)', /if \(panBtn\) \{ drag = \{ mode: 'panL',[^\n]*pb: true \}/.test(APP));
 function app() {
   const ctx = { Math, performance: { now: () => 1000 }, queried: [], moved: [], tool: 'select', hold: null, drag: null, d0: null, ring: null, holdMenuT: 0, touches: new Map([[1, [0, 0]]]),
     pane: { id: 'paneL' }, side: 'L', x0: 120, y0: 80, cv: { getBoundingClientRect: () => ({ left: 0, top: 0 }) }, V: { right: {} }, menu: false };
@@ -54,7 +50,6 @@ const click = (g, down, up = down, o = {}) => { const d = Object.assign({ mode: 
 {
   const g = app();
   check('a click on a still point of X plays it (onUp → sndQueryClick at the click)', click(g, { button: 0 }) === 1 && g.queried[0].join() === 'paneL,L,120,80', g.queried);
-  check('a click on Y plays it too', (g.upQuery(g.pane, 'R', { type: 'pointerup', pointerType: 'mouse', button: 0, x: 5, y: 6 }, { mode: 'panR', pb: false }), g.queried.length === 2 && g.queried[1][1] === 'R'));
   const q0 = g.queried.length;
   check('a middle-button click is a pan, not a query', click(g, { button: 1 }) === q0);
   check('a right-button click is a pan, not a query', click(g, { button: 2 }) === q0);
@@ -120,7 +115,9 @@ function hooks(o = {}) {
     paneL: { w: 800, h: 400, ocanvas: new El('paneL') }, paneR: { w: 800, h: 400, ocanvas: new El('paneR') }, probe: null,
     snd: { rope: { x: 1, y: 2, src: 'pointer' }, phi: 0, last: null, kz: null, kbd: false, ptrT: -1e9, kloop: null, lastLoop: null, play: null, prep: null, prepR: null, listenN: 0, tracker: true, voice: null, ptrOn: true, cv: {} },
     F: o.F || ((z) => z), fk: 'f1', view: { cx: 0, cy: 1, s: 100 }, solo: () => '', morphOn: () => false,
-    leftView: () => ctx.view, sndF: () => ctx.F, sndFKey: () => ctx.fk,
+    leftView: () => ctx.view, leftStage: () => 0, svName: (k) => (k === 0 ? 'z' : 'w' + k), sndF: () => ctx.F, sndFKey: () => ctx.fk,
+    // (the classic view: no steps view, never past its colour plane)
+    stepsView: () => null, sndSvQuiet: () => false, sndSvPast: () => '',
     sndSay: (s) => said.push(s), sndFmt: (z) => CX.fmt(z, 2), sndHover: (z, px, src) => calls.push(['hover', z, src]),
     sndPickAt: (src, x, y) => C((x - 400) / 100, (200 - y) / 100),
     sndRender() {}, setReadouts() {}, sndVoiceOff() {}, sndCurveOff() {}, sndPtr() {}, sndPtrUp() {}, sndRelayout() {}, sndUnhush() {}, soundToggle() {},

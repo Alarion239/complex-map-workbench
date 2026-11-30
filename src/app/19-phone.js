@@ -1,39 +1,21 @@
-  // ---------------- the phone layout's adapter (src/phone.js; notes/ui-redesign-2/build/phone.md; #385) ----------------
+  // ---------------- the phone layout's adapter (src/phone.js; notes/ui-redesign-2/build/phone.md) ----------------
   // what Phone.init gets: the app's side of the phone layout
   function phoneApi() {
     return {
-      icons: ICONS, modeIcons: MODE_ICONS, morphOn: () => morphOn(),
-      // (the steps view's surface, for the plane's Sphere key: null outside the steps view)
-      svSphere: () => svSphereKey(), svOnSphere: () => (SV.on ? SV.surf === 'sphere' : null),
+      icons: ICONS, modeIcons: MODE_ICONS,
       showPanels: (ph) => { if (ph) { setHidden('L', false); setHidden('R', false); } else { setHidden('L', dockPref.L); setHidden('R', dockPref.R); } applyLayout(); requestRender('P'); },
       resize: () => { onPaneResize(); requestRender('L', 'R', 'OL', 'OR'); },
-      // (build/phone-swap.md: a plane's own view, the one it draws (X's leftView(), Y's V.right), its pane's
-      // width, and whether the app fits it itself (Y's auto fit, X's at a focused step); setView writes that view)
-      // (land: a running tween on that view ends at its target first, review-phone-swap swap-8)
-      getView: (side, land) => {
-        const v = side === 'L' ? leftView() : V.right, p = side === 'L' ? paneL : paneR;
-        if (land) for (let i = tweens.length - 1; i >= 0; i--) { const tw = tweens[i]; if (tw.view === v) { Object.assign(v, tw.to); tweens.splice(i, 1); if (tw.onDone) tw.onDone(); } }
-        return { cx: v.cx, cy: v.cy, s: v.s, w: p.w, h: p.h, auto: side === 'L' ? leftStage() > 0 && leftAuto : rightAuto };
-      },
-      setView: (side, v) => {
-        const t = side === 'L' ? leftView() : V.right;
-        for (let i = tweens.length - 1; i >= 0; i--) if (tweens[i].view === t) tweens.splice(i, 1);
-        t.cx = v.cx; t.cy = v.cy; t.s = v.s;
-        if (side === 'L') { if (leftStage() > 0) leftAuto = false; sourceViewChanged(); } else rightAuto = false;
-        requestRender('L', 'R', 'OL', 'OR');
-      },
-      fit: (side) => $(side === 'L' ? 'leftFit' : 'rightFit').click(),
-      // (#246) the phone's chain row and sheet: the plane it is at, ‹ › (the step glide), the deformation's programs
-      // compiled ahead of the first press, a step's sheet, a step moved by the sheet's drag
-      chainState: () => chainState(), glide: (d) => glideStep(d), cardClick: (k) => selectStep(k),
-      prestart: () => { try { if (GLR.ok && GLR.prestartModes) GLR.prestartModes(S.homAll ? [3] : [1]); } catch (e) { /* the frame starts them */ } },
-      moveStep: (k, d) => moveStep(k, d),
-      footKids: (side) => foot[side].kids.slice(Math.max(0, foot[side].n)),
+      // (the planes' labels placed again, in full: they keep off the controls where these have stopped)
+      relabel: () => requestRender('L', 'R'),
+      // (the phone layout runs in the steps view alone: a classic page keeps the desktop layout at any width)
+      steps: () => SV.on,
+      footKids: () => foot.kids.slice(Math.max(0, foot.n)),
       regionsNote,
-      regionsView: () => SV.on || S.view.main === 'xy',   // the views that hold the regions' display
       // (the steps view's Display sheet is the colour panel: it names the shown plane)
-      displayTitle: () => (SV.on ? `${$t('Colour')} · ${svName(svStage())}` : ''),
-      targetNote: () => (SV.on ? svTargetNote() : null),   // what the shown plane draws or shades from shapes on later planes: the Display sheet's first line
+      displayTitle: () => `${$t('Colour')} · ${svName(svStage())}`,
+      scopeSeg: () => svSheetScope(),   // the Display sheet's scope switch
+      stackSeg: () => (SV.surf === 'stack' ? stackSeg('sv-sheet-stack') : null),   // the Display sheet's Tilt | Look down | Plane, on the Stack (19-stack.js)
+      targetNote: () => svTargetNote(),   // what the shown plane draws or shades from shapes on later planes: the Display sheet's first line
       renderInspector: () => renderProps(),
       openMenu: (a, items) => openMenu(a, items), closePops: () => closePalette(),
       theme: () => curTheme, setTheme: pickTheme,
@@ -51,7 +33,7 @@
         const sel = selected && findShape(selected);
         if (!sel) return null;
         const r = shapeRows.get(sel.id);
-        // ([#321] a typeset definition as the words its tooltip reads: the cell's text is MathJax's, or the raw TeX
+        // (a typeset definition as the words its tooltip reads: the cell's text is MathJax's, or the raw TeX
         // until MathJax has loaded; a construction's definition and an error are plain text already)
         const def = !r ? '' : r.d.dataset.tex ? texTitle(r.d.dataset.tex) : r.d.textContent;
         return { kind: 'shape', id: sel.id, name: r ? r.k.textContent : '', def, used: Construct.usedBy(sel.id).length };
@@ -72,9 +54,9 @@
       exportFigure: () => Figure.open(),
       copyLatex: () => { copyText(latexDocument()); toast($t('LaTeX copied: the map, its natural domain and its guarantees.')); sndExportDone(); },
       openGuide: () => openGuide(),
-      offlinePage: () => offlinePage(),   // [#21] the More sheet's Download offline page (null: none)
-      exportItems: () => exportMenuItems(true),   // (v16.5 V02)
-      // v16.5 UX12: the top layer a phone's Back closes, as the function that closes it (null: nothing is open). Top
+      offlinePage: () => offlinePage(),   // the More sheet's Download offline page (null: none)
+      exportItems: () => exportMenuItems(true),
+      // the top layer a phone's Back closes, as the function that closes it (null: nothing is open). Top
       // first: the coordinate pad, the popover (the palette, a menu, a plane's menu, the integral, the options), the
       // tour's chapter menu, the sound settings, a dialog (Export, the guide), a popover of the top layer, the sheet
       backLayer: () => {
