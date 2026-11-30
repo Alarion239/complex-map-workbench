@@ -22,7 +22,8 @@
 // neither the tile nor any other box over the plane, and stands inside the plane, CORNER_GAP (FOOT) or more from the tile. (The tile is
 // laid out at an idle moment after the frame that drew the note: the plane is drawn again for it.) The same once the window is 60 px
 // shorter, which draws the plane at once and lays the tile out at its new place after that frame; and parked at 1.5, then on to 0.5
-// across plane w₁, where the tile hides and comes again.
+// across plane w₁, where the tile hides and comes again; and from the page's load, Everywhere and colour plane w₁, parked at 1.5 and
+// then at 0.5 with no resize between, the tile coming again in the corner it left.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -251,6 +252,27 @@ for (const [w, h, phone, x] of [[1200, 800, false, 1.5], [390, 844, true, 1.5], 
     const m = info[tag + ', then on to 0.5'] = await read(false);
     m.status = await ev("__cmwPaneStatus('L')");
     ok(`${tag}, then on to 0.5: the last note drawn meets no box over the plane and stands inside it`, clear(m) && !!m.over.tile, m);
+  }
+}
+// (rvA's route on #2754: from the page's load, Everywhere and colour plane w₁ set by the steps view's own call, parked at 1.5, then at
+// 0.5, with no resize between: the tile hides on plane w₁ and comes again at 0.5 in the same corner)
+for (const [w, h, phone] of [[1200, 800, false], [390, 844, true]]) {
+  const tag = `${w}×${h}, from load parked at 1.5 then 0.5`;
+  await view(w, h, false, phone);
+  const ns = 'pcnr' + w + Date.now() % 100000;
+  await seed(ns, { steps: [{ type: 'pown', params: { n: 2 } }, { type: 'custom', params: { expr: '1/z', cut: 180 } }], shapes: [{ kind: 'disc', c: [0, 0], r: 1, id: 's1' }] });
+  await go(`${base}/test.html?ns=${ns}&glhold&view=steps`);
+  await settled({ max: 30000, panes: false, until: loaded });
+  if (phone) await settled({ only: true, max: 20000, panes: false, until: `document.documentElement.classList.contains('ph')` });
+  await ev("__cmwSteps({ scope: 'all', surf: 'plane', T: 1 }); 1");
+  for (const x of [1.5, 0.5]) {
+    await ev(`__cmwSteps({ park: ${x} }); 1`);
+    await settled({ only: true, max: 20000, panes: false, until: `(() => { const s = __cmwSteps(); return Math.abs(s.x - ${x}) < 1e-9 && !s.anim; })()` });
+    await settled({ only: true, max: 20000, panes: false, until: `(() => { const t = document.getElementById('svTile'); return !!t && !t.hidden && t.style.visibility !== 'hidden'; })()` });
+    await frames(); await frames();
+    await settled({ max: 20000, panes: false });
+    const r = info[`${tag}, at ${x}`] = await read(false);
+    ok(`${tag}, at ${x}: the last note drawn meets no box over the plane and stands inside it`, clear(r) && !!r.over.tile, r);
   }
 }
 const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
