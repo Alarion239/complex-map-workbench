@@ -850,8 +850,11 @@
     if (st.failed || !job.mesh) { if (job.mesh) job.mesh.dispose(); return; }
     const data = job.mesh.publish(), stats = job.mesh.stats();
     job.mesh.dispose();
-    const bytes = (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength + (data.cart ? data.cart.byteLength : 0);
-    const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0,
+    // (the steps view's whole-plane mesh that its work budget ended is never drawn, svCarryRegions: its record stays,
+    // so the slot is not built again for the same content and view, and its data goes)
+    const cut = job.role === 'SV' && !job.exp && job.slot.startsWith(SV_ALL.id + '|') && stats.budgetWhy === 'work';
+    const bytes = cut ? 0 : (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength + (data.cart ? data.cart.byteLength : 0);
+    const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data: cut ? { n: 0, guardBox: data.guardBox } : data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0,
       info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy } };
     // one mesh per slot: the slot's older meshes (another content: pattern, alpha, lines, a paused T, the map; or
     // another view) go now; the new one is the stand-in of the slot's next rebuild

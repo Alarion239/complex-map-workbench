@@ -1761,9 +1761,9 @@
       if (!r || !r.meshRes) return false;
       // (the polar ring's cells are already the map's own: no fix-up, no pre-mapped mesh)
       if (x.polar) { draws.push({ res: r.meshRes, L: SV_CARRY_L, skip: svPolarOwnSkip(r, x), stand: null, behind: SV_POLAR_BEHIND }); continue; }
-      // (the whole plane's pre-mapped mesh replaces its region mesh only when it was finished: one its work budget ended
-      // leaves leaves about a fold of the map pending and undrawn, where other sheets and bare paper show through, and the
-      // region mesh, with its fix-up, draws that fold right)
+      // (the whole plane's pre-mapped mesh replaces its region mesh only when its work budget did not end it: such a mesh
+      // leaves a fold of the map pending and undrawn, where other sheets and bare paper show through, and the region
+      // mesh, with its fix-up, draws that fold right; smFinish keeps only its record)
       const smd = still ? smFor(x, r, 'SV', 'flat', map, pane, 0, true) : null;
       const cut = !!(smd && smd.e && x === SV_ALL && smd.e.info && smd.e.info.budgetWhy === 'work');
       const pre = smd && smd.e && !cut ? smRes(smd.e) : null;
