@@ -80,17 +80,12 @@ const SUITES = {
   // (its default is 7 sizes × 2 themes × 2 languages × 2 inputs, about 2 hours on a Mac GPU: here a phone and a desktop,
   // both themes and languages, each with its own input)
   'tour_audit_cmd.js': { runs: [audit('phone', [[390, 844]], ['touch'], [390]), audit('desktop', [[1440, 900]], ['mouse'], [1440])] },
-  'i18n_walk_cmd.js': {
-    runs: [{ label: '1440' }, { label: '390-dark', preamble: 'globalThis.WALK = { w: 390, dark: true };' }],
-    verdict: (out) => (out && Array.isArray(out.left) ? [...out.left.map((l) => ({ name: `English left: ${l.text}`, detail: l })), ...(out.errors || []).map((e) => ({ name: 'a console error', detail: e }))] : null),
-  },
   'i18n_walk_steps_cmd.js': {
     runs: [{ label: '1440' }, { label: '390-dark', preamble: 'globalThis.WALK = { w: 390, dark: true };' }],
     verdict: (out) => (out && Array.isArray(out.left) ? [...out.left.map((l) => ({ name: `English left: ${l.text}`, detail: l })), ...(out.errors || []).map((e) => ({ name: e.t === 'walk' ? `walk: ${e.m}` : 'a console error', detail: e }))] : null),
   },
   // (one language a run; its pages: the test page without MathJax and with the vendored one)
   'raw_tex_cmd.js': RAW_TEX,
-  'raw_tex_classic_cmd.js': RAW_TEX,
   // (the NEWT ops' bit-for-bit readback, two runs of its places so that each shard is about 10 minutes of the daemon's 30 (#2678): the series' own
   // four places cost as much as the other 17; CMW_NEWT_AB_PART is a regex of the 'scene@x' records a run takes (the run's env overwrites the
   // caller's, so CMW_NEWT_AB_ONLY, the caller's narrowing, stays theirs and applies on top), the second the complement of the first so that a
@@ -153,13 +148,8 @@ const TIMING = {
     t(/ticked? within 300 ms/, (d) => typeof d === 'number'), t(/^Grieg: captions change at/, griegCaptionsAll)],
   'split_cmd.js': [t(/^typing into the palette: the slowest input handler/), t(/^shared: sweep frames p95/)],
   'split_deform_cmd.js': [t(/^12 sines, the deformation playing: p95/)],
-  'p3_accept_cmd.js': [t(/^\(h\) no main-thread task over 50 ms/), t(/^\(h\) the dialog: no main-thread task over 50 ms/),
-    t(/^\(h\) a cancelled export returns null soon after the cancel/, (d) => d && d.cancelled === true)],
   'p3_accept_steps_cmd.js': [t(/^\(h\) no main-thread task over 50 ms/), t(/^\(h\) the dialog: no main-thread task over 50 ms/),
     t(/^\(h\) a cancelled export returns null soon after the cancel/, (d) => d && d.cancelled === true)],
-  // (the export completed with X's globe inverse; only its long tasks missed)
-  'p3_review_classic_cmd.js': [t(/^first switch to X Sphere at dpr 2: no main-thread task/),
-    t(/^the globe's 300 dpi export at dpr 2: completes, no main-thread task over 50 ms/, (d) => Array.isArray(d) && d.length > 0 && d.every((r) => r.ok && r.paths.includes('Lglobe:inverse')))],
   // (the export completed on the globe with no shape drawn forward; only its long tasks missed)
   'steps_globe_export_cmd.js': [t(/^the first switch to the Sphere surface at dpr 2: no main-thread task/, (d) => Array.isArray(d) && d.length > 0 && d.every((r) => r.surf === 'sphere')),
     t(/^the globe's export at dpr 2: completes, no shape drawn forward, no main-thread task/, (d) => Array.isArray(d) && d.length > 0 && d.every((r) => r.ok && r.globe && r.paths.every((q) => !/:forward$/.test(q))))],
@@ -184,12 +174,6 @@ const SOFTWARE = {
     (d) => d && d.id === 'sphere' && d.holes === 2 && d.mark === false)],
   'tour_auto_cmd.js': [s(/^done: the spotlight steps aside/, 'a 200-ms fade looked at 400 ms after the task, before its frames: quiet, and presses reach the app',
     (d) => d && d.quiet === true && d.hit === true)],
-  'p3_accept_cmd.js': [
-    s(/^(X Sphere at stage 0|\(f\) Cayley\(H\) on the globe at stage 1) draws inverse$/, 'sampled 2.5 s after the switch, the left globe\'s inverse program is still compiling (no parallel compile here: seconds a program)',
-      (d) => Array.isArray(d) && d.some((p) => p.role === 'L' && p.viewKind === 'globe' && p.path === 'pending' && p.reason === 'compiling')),
-    s(/^\(h\) the dialog: the last option wins$/, 'the last option is the one checked, but the figure is still being rebuilt when the suite\'s 10 s wait ends (a figure takes 25-40 s to build here); a finished figure with other columns still fails',
-      (d) => d && d.checked === '1' && (d.cols === null || d.building === true)),
-  ],
 };
 
 const KNOWN = {

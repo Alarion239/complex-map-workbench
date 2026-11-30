@@ -1,23 +1,18 @@
 'use strict';
-// Which view each browser suite tests: the steps view (the page's default), or the classic views, which stay reachable by ?view=classic (#621).
+// Which view each browser suite tests. The page has one view, the steps view, and opens it whatever ?view= says (#998).
 // Every runnable suite (ci/browser_shards.js) has exactly one entry; `node ci/browser_shards.js check` fails without
-// one. The kit opens every page in the steps view unless its URL asks for ?view=classic (test/cdp_kit/pin_view.js);
-// ci/browser.js runs a suite tagged port or classic with CMW_VIEW=classic, so it runs classic.
-//   steps()               runs in the steps view
-//   steps({ pin: true })  a ported suite: its URLs name no view and open in the steps view (a page asking ?view=classic
-//                         keeps the classic one).
-//                         Porting a suite is this tag, plus its assertions retargeted to what the steps view shows
-//   port(area, note)      tests behaviour the steps view has, or will have (the note says what it waits on): it must
-//                         run against the steps view; area is the worker group that ports it (#620's breakdown)
-//   classic(why)          tests a part of the classic views that the steps view does not have: it stays pinned to the
-//                         classic view, which keeps that part
+// one. ci/browser.js runs a suite tagged port with CMW_VIEW=classic, and the kit's pin (test/cdp_kit/pin_view.js) then
+// adds ?view=classic to its URLs, which the page ignores.
+//   steps()               runs in the steps view, and its source asks for it (?view=steps, or the chain kit)
+//   steps({ pin: true })  runs in the steps view, and its URLs name no view
+//   port(area, note)      a suite written for the classic views whose rows still wait on their owner's port (the note
+//                         says what it waits on): area is the worker group that ports it (#620's breakdown)
 // Areas: interact (the plane, the thread, editing, the keyboard), phone, words (the tour, the examples' lines, the
 // languages), export, geometry (constructions, sheets), render (the GPU pictures, regions, globes), sound, engine (no
 // view of its own: dropping the pin is the port).
-//   node ci/suite_views.js            the port list grouped by area, and the classic-only list with reasons
+//   node ci/suite_views.js            the steps suites, and the port list grouped by area
 const steps = (o = {}) => ({ view: 'steps', pin: !!o.pin });
 const port = (area, note) => ({ view: 'port', area, note: note || '' });
-const classic = (why) => ({ view: 'classic', why });
 const AREAS = ['interact', 'phone', 'words', 'export', 'geometry', 'render', 'sound', 'engine'];
 
 const VIEWS = {
@@ -41,14 +36,14 @@ const VIEWS = {
   'export_key_look_cmd.js': steps(),
   'export_two_planes_dialog_cmd.js': steps(),
   'export_glide_cmd.js': steps(),
-  'layout_invariants_cmd.js': steps(),
+  'layout_invariants_cmd.js': steps({ pin: true }),
   'layout_rows_cmd.js': steps({ pin: true }),
   'layout_ground_cmd.js': steps(),
   'phone_ctx_slide_cmd.js': steps(),
   'phone_edit_head_cmd.js': steps({ pin: true }),
   'phone_fmap_cmd.js': steps(),
   'phone_export_steps_cmd.js': steps(),
-  'phone_landscape_cmd.js': steps(),
+  'phone_landscape_cmd.js': steps({ pin: true }),
   'phone_palette_cmd.js': steps(),
   'sound_steps_cmd.js': steps(),   // (Hear the function in the steps view)
   'steps_carry_cmd.js': steps(),
@@ -162,7 +157,7 @@ const VIEWS = {
   'steps_split_history_cmd.js': steps(),
   'steps_curves_cmd.js': steps(),
   'steps_empty_cmd.js': steps(),
-  'steps_head_cmd.js': steps(),
+  'steps_head_cmd.js': steps({ pin: true }),
   'phone_classic_gone_cmd.js': steps({ pin: true }),
   'steps_listen_cmd.js': steps({ pin: true }),
   'steps_why_cmd.js': steps(),
@@ -267,13 +262,10 @@ const VIEWS = {
   'phone_legend_fit_cmd.js': steps({ pin: true }),
   'phone_tall_bar_keys_cmd.js': steps({ pin: true }),
   'phone_chip_room_cmd.js': steps({ pin: true }),
-  'classic_chain_box_cmd.js': classic('the classic view\'s empty chain box under the plane (#2269), which goes with the classic view'),
   'phone_keys_room_cmd.js': steps(),
   'steps_phone_stack_cmd.js': steps(),
   'steps_keys_order_cmd.js': steps(),
   'phone_shape_fields_cmd.js': steps(),
-  'head_pop_relayout_cmd.js': classic('the classic X → Y view\'s Regions pop-up in a pane head (#2432), which only the classic view has'),
-  'head_pop_place_cmd.js': classic('the classic X → Y view\'s Regions pop-up in a pane head, which only the classic view has'),
   'phone_legend_said_cmd.js': steps(),
   'phone_legend_open_cmd.js': steps(),
   'steps_arrows_cmd.js': steps(),
@@ -324,14 +316,10 @@ const VIEWS = {
   'toasts_515_cmd.js': steps(),
   'tour_planes_cmd.js': steps(),
 
-  // the classic views' own parts, pinned to the classic view
   'deform_range_cmd.js': steps({ pin: true }),
-  'export_stage_points_cmd.js': classic('the classic figure\'s panel, X\'s, at a focused step: a point of w₁ carried from its own plane, and the caption that names its plane'),
-  'figure_ticks_cmd.js': classic('the classic figure\'s panel of points only, and the composer\'s tick labels'),
   'export_arrow_clear_cmd.js': steps(),
   'steps_figure_points_cmd.js': steps(),
   'figure_ticks_views_cmd.js': steps(),   // (the video's axes on the steps view's glide, and the Landscape figure's)
-  'layout_483_cmd.js': classic('its fixes are the classic layout\'s: the panes\' tabs, the chain connector, the Deformation bracket and dock; layout_invariants_cmd covers the steps view'),
   'phone_plane_cmd.js': steps({ pin: true }),
   'deform_range_gl_cmd.js': steps({ pin: true }),
 
@@ -342,7 +330,6 @@ const VIEWS = {
   'complex_params_cmd.js': steps({ pin: true }),
   'custom_show_cmd.js': steps({ pin: true }),
   'd1_replace_cmd.js': steps({ pin: true }),
-  'display_inline_cmd.js': classic('the classic pane heads\' Display, Regions and title toggles at each width: the steps view\'s head is layout_invariants_cmd\'s and steps_head_cmd\'s'),
   'field_settle_cmd.js': steps({ pin: true }),
   'kbd_nav_cmd.js': steps({ pin: true }),
   'key_popup_cmd.js': steps({ pin: true }),
@@ -364,12 +351,10 @@ const VIEWS = {
   'ux165_fix_cmd.js': steps({ pin: true }),
   'p9b_no_right_pane_cmd.js': steps({ pin: true }),
   'ux165_merge_cmd.js': steps({ pin: true }),
-  'ux165_plane_classic_cmd.js': classic('the classic readout (two lines on a laptop and a phone, F(z) read in X, the chip below it, the key\'s three marks), a finger drag from a disc panning the plane, and the names of X and Y (titles, canvas names, Shapes headings, Plane | Sphere in the two heads, the phone chip\'s X tag, in English and Russian): a finger drag on a steps-view plane scrubs the thread, and it has one plane and no X or Y'),
   'ux165_plane_cmd.js': steps({ pin: true }),
   'v15_merge_cmd.js': steps({ pin: true }),
   'v15_params_cmd.js': steps({ pin: true }),
   'v15_planemenu_cmd.js': steps({ pin: true }),
-  'zp_classic_cmd.js': classic('the image plane\'s renderer paths by degree, read on X\'s pane at a focused stage of the classic view'),
   'zp_cmd.js': steps({ pin: true }),
   'zpfix_cmd.js': steps({ pin: true }),
   'deform_nat_cmd.js': steps({ pin: true }),
@@ -395,11 +380,8 @@ const VIEWS = {
   'guide_nav_cmd.js': steps({ pin: true }),
   'guide_probe_keys_cmd.js': steps(),
   'i18n_cmd.js': steps({ pin: true }),
-  'i18n_classic_cmd.js': classic('the Deformation\'s keys on a Russian layout (Ь, З), the digit keys that pick X → Y, Phase and Landscape, and the classic Landscape title of the logarithm\'s example: the steps view has none of those keys (its play and Paths keys and its plane head\'s sheets are in i18n_cmd)'),
-  'i18n_walk_cmd.js': port('words', 'it walks the classic views, cards and Deformation; the steps view\'s own walk is i18n_walk_steps_cmd'),
   'i18n_walk_steps_cmd.js': steps({ pin: true }),   // (its pages, load(…, 'steps'), ask ?view=steps themselves)
   'raw_tex_cmd.js': steps({ pin: true }),
-  'raw_tex_classic_cmd.js': classic('the shapes\' raw-TeX scan in X → Y, Phase and Landscape, which the steps view replaces with its planes and surfaces (raw_tex_cmd)'),
   'split_cmd.js': steps({ pin: true }),
   'split_deform_cmd.js': steps({ pin: true }),
   'tour_audit_cmd.js': steps({ pin: true }),
@@ -424,7 +406,6 @@ const VIEWS = {
   'tour_words_cmd.js': steps({ pin: true }),
   'tour_words_390_cmd.js': steps({ pin: true }),
   'ux165_learn_cmd.js': steps({ pin: true }),
-  'ux165_learn_classic_cmd.js': classic('the classic views\' learn checks: Y\'s pane head (the pattern key, option bar, target note, the empty chain\'s Add function), the deformation\'s readout, play button, draw chip and Video format, the Shapes list\'s shape keys and the right-click menus of the Shapes rows and chain cards; the steps view has none of these'),
   'ux165_learn_first_run_cmd.js': steps({ pin: true }),
   'ux165_learn_sound_cmd.js': steps({ pin: true }),
   'steps_sound_name_cmd.js': steps(),
@@ -478,15 +459,12 @@ const VIEWS = {
   'overlay_ghost_cmd.js': steps({ pin: true }),
   'p3_accept_steps_cmd.js': steps({ pin: true }),
   'steps_globe_export_cmd.js': steps(),
-  'p3_accept_cmd.js': port('render', 'X\'s exact globe at stage 0 and at a focused stage, the spherical checker on the GPU, the globe\'s figure export and the globe orientation in the classic view: the steps view\'s are p3_accept_steps and its globe suites (sv_globe_*)'),
   'p3_review_cmd.js': steps({ pin: true }),
-  'p3_review_classic_cmd.js': classic('a region\'s own pattern drawn exactly, the globe\'s exports and their main-thread checks are the classic view\'s: the steps view colours regions by the carried phase'),
   'p3b_accept_cmd.js': steps({ pin: true }),
   'globe_release_cmd.js': steps({ pin: true }),
   'p3bfix_cmd.js': steps({ pin: true }),
   'p5_accept_cmd.js': steps({ pin: true }),
   'regions_phase_cmd.js': steps({ pin: true }),
-  'regions_phase_classic_cmd.js': classic('the X → Y view\'s Regions pop-up in Y\'s head and its key chip, and the tour\'s Views chapter'),
   'sphere_light_cmd.js': steps({ pin: true }),
 
   // to port: sound (Pietro's team)
@@ -522,19 +500,18 @@ const VIEWS = {
 
 // the entries' faults against the runnable suites: a suite with no entry, an entry for no runnable suite, a bad entry,
 // and a tag its source contradicts: steps() is what a suite that asks ?view=steps itself is (its source has view=steps,
-// or opens its page through the chain kit), so a steps() entry without it, or a port or classic one with it, is wrong
+// or opens its page through the chain kit), so a steps() entry without it, or a port one with it, is wrong
 // (a ported suite, pin: true, needs no URL)
 function checkViews(runnable) {
   const fs = require('fs'), path = require('path'), bad = [];
   // (a suite asks the steps view by naming it in a URL, or by opening its page through test/lib/steps_chain_kit.js,
   // whose openChain does)
   const asksSteps = (f) => { try { const src = fs.readFileSync(path.join(__dirname, '..', 'test', f), 'utf8'); return /view=steps/.test(src) || /steps_chain_kit\.js/.test(src); } catch (e) { return false; } };
-  for (const f of runnable) if (!VIEWS[f]) bad.push(`${f}: no view in ci/suite_views.js (steps, port or classic)`);
+  for (const f of runnable) if (!VIEWS[f]) bad.push(`${f}: no view in ci/suite_views.js (steps or port)`);
   for (const [f, tag] of Object.entries(VIEWS)) {
     if (!runnable.includes(f)) bad.push(`${f}: in ci/suite_views.js but not a runnable suite`);
     if (tag.view === 'port' && !AREAS.includes(tag.area)) bad.push(`${f}: port to an unknown area ${tag.area} (${AREAS.join(', ')})`);
-    if (tag.view === 'classic' && !tag.why) bad.push(`${f}: classic-only without a reason`);
-    if (!['steps', 'port', 'classic'].includes(tag.view)) bad.push(`${f}: unknown view ${tag.view}`);
+    if (!['steps', 'port'].includes(tag.view)) bad.push(`${f}: unknown view ${tag.view}`);
     if (!runnable.includes(f)) continue;
     if (tag.view === 'steps' && !tag.pin && !asksSteps(f)) bad.push(`${f}: steps() but its source never asks ?view=steps (a port is steps({ pin: true }))`);
     if (tag.view !== 'steps' && asksSteps(f)) bad.push(`${f}: ${tag.view}, but its source asks ?view=steps: it is steps()`);
@@ -550,6 +527,5 @@ if (require.main === module) {
     const inArea = by('port').filter(([, tag]) => tag.area === a);
     if (inArea.length) console.log(`port, ${a} (${inArea.length}):\n${inArea.map(([f, tag]) => `  ${f}${tag.note ? ` (${tag.note})` : ''}`).join('\n')}`);
   }
-  console.log(`classic (${by('classic').length}):\n${by('classic').map(([f, tag]) => `  ${f}: ${tag.why}`).join('\n')}`);
 }
 module.exports = { VIEWS, checkViews };

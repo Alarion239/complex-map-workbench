@@ -9,7 +9,7 @@
 const fails = [], R = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const { grab, globeCheck, neutralFrame, handedness, countPicks, fillSrc, FILL_DIFF, ANNULUS } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'globe_fill_kit.js'), 'utf8'));
-// the bounds of p3_accept_cmd.js: the fewest picked triangles of a handedness count, the fewest samples a fill check needs, the
+// the bounds: the fewest picked triangles of a handedness count, the fewest samples a fill check needs, the
 // least IoU of the GPU fill with the CPU render and the fewest pixels both fill
 const MIN_PICKS = 50, MIN_SAMPLES = 400, MIN_IOU = 0.999, MIN_INTER = 1000;
 const base = { pattern: 'solid', alpha: 1, lines: false, unit: false };
@@ -183,7 +183,7 @@ await shot('p3s_g_plane');
 // ---- the globe scissor of bounded shapes: a disc's exact image is not clipped. z^i of |z - (0.3+0.8i)| < 0.3 on the w-globe
 // (w is in the image iff -ln|w| lies in (-pi, pi] and z = e^{Arg w} e^{-i ln|w|} is in the disc); at plane 0 the disc itself.
 // The pass is scissored to its image's w-box (GLR.inverseGlobeScissors counts the scissored passes and their device px).
-// (the bounds of p3_accept_cmd.js: the fewest inside samples, and the scissored pass's share of the pane at most; the redraw
+// (the bounds: the fewest inside samples, and the scissored pass's share of the pane at most; the redraw
 // is a camera nudge of SC_NUDGE in the distance)
 const MIN_INSIDE = 200, SC_SHARE = 0.6, SC_NUDGE = 0.01;
 const DISC = { id: 's1', kind: 'disc', c: [0.3, 0.8], r: 0.3 };
@@ -204,7 +204,7 @@ for (const [at, cam, cls, tag, what] of [[1, { pitch: -0.9, yaw: -1.2, dist: 3.2
 // ---- mixed carry paths on the globe: one shape forced forward, the other kept on the exact pass. With [H, a disc] through
 // z^i at plane 1 (checker pattern), forcing the disc forward leaves H on the exact pass; the globe's regions are the exact
 // pass's and the disc's mesh together, and the frame matches the all-exact frame to within FRAME_DIFF of the pane's pixels
-// (the bound of p3_accept_cmd.js's mixed-paths case)
+// (the bound of the mixed-paths case)
 const FILL_ALPHA = 0.85, FRAME_DIFF = 0.005;
 // the share of pixels in the pane's last grab that differ from the grab kept in window[ref] (the pixel-diff of the frame comparisons)
 const frameDiff = (ref) => `(() => { const A = window.${ref}, B = window.__p3grab.L; let d = 0, n = 0; for (let k = 0; k < A.length; k += 4) { n++; if (Math.abs(A[k] - B[k]) + Math.abs(A[k + 1] - B[k + 1]) + Math.abs(A[k + 2] - B[k + 2]) > ${FILL_DIFF}) d++; } return { d, n, share: d / n }; })()`;
