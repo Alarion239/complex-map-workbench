@@ -407,8 +407,8 @@
     if (peel.kpos) gl.deleteTexture(peel.kpos);
     peel = null;
   }
-  // -> {W, H, n, fbo, col (RGBA8 array of n layers), dep, kmin and kpos (resMin's, made on their first use), kposOk (the kpos texture whose framebuffer is complete)}, or null when the
-  // target is not complete
+  // -> {W, H, n, fbo, col (RGBA8 array of n layers), dep, kmin and kpos (resMin's, made on their first use), kposOk (the kpos
+  // texture whose framebuffer is complete)}, or null when the target is not complete
   function peelTarget(n) {
     const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
     if (peel && peel.W === W && peel.H === H && peel.n >= n) return peel;
