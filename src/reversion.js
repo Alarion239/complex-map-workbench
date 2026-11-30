@@ -12,14 +12,17 @@
 // cell within four of its sizes of a critical point z₀ of f (f′(z₀) = 0, found by Newton on f′) holds a Puiseux series in
 // s = √(v − f(z₀)) instead, both signs of s tried: next to z₀ a cell's image is as large as its distance from f(z₀)
 // whatever its size, so no series in v about the cell's own value covers it. Likewise a cell within four of its sizes
-// of a pole q of f (o.poles) holds a series in w = 1/v about q, z = q + Σ c_k w^k, for |w| ≤ ρ: |v| ≥ 1/ρ. A cell whose image misses V is dropped, so a pole's cells are
-// (their values are larger than V's); a cell that cannot be fitted at the smallest size is dropped and counted.
+// of a pole q of f (o.poles) holds a series in w = 1/v about q, z = q + Σ c_k w^k, for |w| ≤ ρ: |v| ≥ 1/ρ. A cell
+// whose image misses V is dropped, so a pole's cells are (their values are larger than V's); a cell that cannot be
+// fitted at the smallest size is dropped and counted.
 //
 // solve(v): the cells whose disc holds v (a grid of buckets over V), each series evaluated at v, kept where the point
 // lies in its own cell: one point per preimage, as the cells tile S. On the GPU the same table is a texture.
 //
-// Reversion.build({ f, df, S, V, tol, K, minCell, critical }) -> table
-//   f, df: the step and its derivative (complex -> complex, CX numbers); S, V: boxes {x0, x1, y0, y1};
+// Reversion.build({ f, df, fInto, S, V, tol, K, minCell, critical, poles }) -> table
+//   f, df: the step and its derivative (complex -> complex, CX numbers); fInto (optional): f at n points at once,
+//   fInto(re, im, outRe, outIm, n) on Float64Arrays (CX.gammaInto for Γ), which the table's samples are taken by;
+//   S, V: boxes {x0, x1, y0, y1};
 //   tol(z): the error allowed for the preimage z (a number or a function of z); K: the series' order (default 10);
 //   minCell: the smallest cell's half-size, a share of S's (default 1/2048); critical: f's critical points in S
 //   (default: Newton on f′ from a grid); poles: f's poles (simple ones; default none)
@@ -62,9 +65,9 @@ const Reversion = (() => {
 
   // f's critical points in S: Newton on f′ (its derivative by central differences) from a grid of seeds, kept once each
   function criticalPoints(df, S, counter) {
-    const out = [], n = 24, w = S.x1 - S.x0, h = S.y1 - S.y0, eps = 1e-10 * (1 + Math.max(w, h));
-    for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) {
-      let z = C(S.x0 + (w * i) / n, S.y0 + (h * j) / n), ok = false;
+    const out = [], nx = 16, ny = 12, w = S.x1 - S.x0, h = S.y1 - S.y0, eps = 1e-10 * (1 + Math.max(w, h));
+    for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) {
+      let z = C(S.x0 + (w * i) / nx, S.y0 + (h * j) / ny), ok = false;
       for (let it = 0; it < 30; it++) {
         const d = df(z), hh = 1e-6 * (1 + CX.abs(z));
         const dd = CX.div(CX.sub(df(CX.add(z, C(hh, 0))), df(CX.sub(z, C(hh, 0)))), C(2 * hh, 0));
@@ -88,22 +91,39 @@ const Reversion = (() => {
     const counter = { n: 0 };
     const crit = o.critical || criticalPoints(df, S, counter), poles = (o.poles || []).filter((q) => inBox(q, S, size));
     const cells = [], failedAt = [], stats = { cells: 0, puiseux: 0, pole: 0, dropped: 0, failed: 0, evals: 0, ms: 0 };
-    // a cell's image: f at its check points (the box's edges and middle), or null where one is not finite
-    const image = (zc, h) => {
+    // f at the n points (xr[i], xi[i]) into (vr, vi): by fInto at once, or point by point
+    const NB = Math.max(CHECK.length, 2 * K + 8), xr = new Float64Array(NB), xi = new Float64Array(NB), vr = new Float64Array(NB), vi = new Float64Array(NB);
+    const fMany = (n) => {
+      counter.n += n;
+      if (o.fInto) { o.fInto(xr, xi, vr, vi, n); return; }
+      for (let i = 0; i < n; i++) { const v = f(C(xr[i], xi[i])); vr[i] = v.re; vi[i] = v.im; }
+    };
+    // f at a cell's check points (the box's edges and middle): [{z, v}], those not finite left out (all: keep)
+    const checkPts = (zc, h, all) => {
+      CHECK.forEach(([a, b], i) => { xr[i] = zc.re + a * h; xi[i] = zc.im + b * h; });
+      fMany(CHECK.length);
       const pts = [];
-      for (const [a, b] of CHECK) { const z = C(zc.re + a * h, zc.im + b * h), v = f(z); counter.n++; if (!CX.isFin(v)) return null; pts.push({ z, v }); }
+      for (let i = 0; i < CHECK.length; i++) {
+        if (Number.isFinite(vr[i]) && Number.isFinite(vi[i])) pts.push({ z: C(xr[i], xi[i]), v: C(vr[i], vi[i]) });
+        else if (all) return null;
+      }
       return pts;
     };
+    // a cell's image: f at its check points, or null where one is not finite
+    const image = (zc, h) => checkPts(zc, h, true);
     // the Taylor coefficients b_k (k < K) about z0 of phi, from M = K + 4 samples on the circle |z − z0| = r: the DFT of
     // phi(z0 + r e^{2πij/M}) over r^k (re, im: Float64Arrays); null where a sample is not finite
     const M = K + 4, COS = new Float64Array(M), SIN = new Float64Array(M);
     for (let j = 0; j < M; j++) { COS[j] = Math.cos((2 * Math.PI * j) / M); SIN[j] = Math.sin((2 * Math.PI * j) / M); }
+    // (phi: f's value at the sample, (vr, vi), to phi's: [re, im], or null)
     const cauchy = (phi, z0, r) => {
       const yr = new Float64Array(M), yi = new Float64Array(M);
+      for (let j = 0; j < M; j++) { xr[j] = z0.re + r * COS[j]; xi[j] = z0.im + r * SIN[j]; }
+      fMany(M);
       for (let j = 0; j < M; j++) {
-        const y = phi(C(z0.re + r * COS[j], z0.im + r * SIN[j]));
-        if (!y || !CX.isFin(y)) return null;
-        yr[j] = y.re; yi[j] = y.im;
+        const y = Number.isFinite(vr[j]) && Number.isFinite(vi[j]) ? phi(vr[j], vi[j]) : null;
+        if (!y || !Number.isFinite(y[0]) || !Number.isFinite(y[1])) return null;
+        yr[j] = y[0]; yi[j] = y[1];
       }
       const re = new Float64Array(K), im = new Float64Array(K);
       for (let k = 0; k < K; k++) {
@@ -116,6 +136,7 @@ const Reversion = (() => {
     };
     // the reverted series by Lagrange inversion: for phi = Σ_{k≥1} b_k h^k (b_1 ≠ 0), h(d) = Σ_{n≥1} a_n d^n with
     // a_n = [h^{n−1}] (h/phi)^n / n, h/phi = 1/(b_1 + b_2 h + …); -> the CX coefficients a_0 (0) … a_{K−1}, or null
+    const PR = new Float64Array(K), PI = new Float64Array(K), TR = new Float64Array(K), TI = new Float64Array(K);
     const revert = (b) => {
       const n = K, br = b.re, bi = b.im;
       if (!(Math.hypot(br[1], bi[1]) > 0)) return null;
@@ -127,14 +148,16 @@ const Reversion = (() => {
         for (let j = 1; j <= k && j + 1 < n; j++) { const cr = br[j + 1], ci = bi[j + 1]; sr += cr * qr[k - j] - ci * qi[k - j]; si += cr * qi[k - j] + ci * qr[k - j]; }
         qr[k] = -(sr * ir - si * ii); qi[k] = -(sr * ii + si * ir);
       }
-      // the powers q^m, each times q, and their coefficients [h^{m−1}]
+      // the powers q^m, each times q (into the other of two buffers), and their coefficients [h^{m−1}]
       const a = [C(0, 0)];
-      let pr = Float64Array.from(qr), pi = Float64Array.from(qi);
+      let pr = PR, pi = PI, tr = TR, ti = TI;
+      pr.set(qr); pi.set(qi);
       for (let m = 1; m < n; m++) {
         a.push(C(pr[m - 1] / m, pi[m - 1] / m));
-        const tr = new Float64Array(n), ti = new Float64Array(n);
-        for (let i = 0; i < n; i++) for (let j = 0; i + j < n; j++) { tr[i + j] += pr[i] * qr[j] - pi[i] * qi[j]; ti[i + j] += pr[i] * qi[j] + pi[i] * qr[j]; }
-        pr = tr; pi = ti;
+        if (m === n - 1) break;
+        tr.fill(0); ti.fill(0);
+        for (let i = 0; i < n; i++) { const xr = pr[i], xi = pi[i]; for (let j = 0; i + j < n; j++) { tr[i + j] += xr * qr[j] - xi * qi[j]; ti[i + j] += xr * qi[j] + xi * qr[j]; } }
+        [pr, tr] = [tr, pr]; [pi, ti] = [ti, pi];
       }
       return a;
     };
@@ -142,7 +165,7 @@ const Reversion = (() => {
     // reverted; the series in v − v_c, its constant z_c
     const RZ = 1.6;
     const fit = (zc, vc, h) => {
-      const b = cauchy((z) => { counter.n++; return CX.sub(f(z), vc); }, zc, RZ * h), a = b && revert(b);
+      const b = cauchy((x, y) => [x - vc.re, y - vc.im], zc, RZ * h), a = b && revert(b);
       if (a) a[0] = zc;
       return a;
     };
@@ -150,12 +173,11 @@ const Reversion = (() => {
     // (both branches: s and −s), on a circle about z0 past the cell's farthest corner; reverted, a series in s
     const fitCrit = (z0, v0, R) => {
       let prev = null;
-      const b = cauchy((z) => {
-        counter.n++;
-        let y = CX.sqrt(CX.sub(f(z), v0));
-        if (prev && CX.abs(CX.sub(y, prev)) > CX.abs(CX.add(y, prev))) y = CX.neg(y);
-        prev = y;
-        return y;
+      const b = cauchy((x, y) => {
+        let s = CX.sqrt(C(x - v0.re, y - v0.im));
+        if (prev && CX.abs(CX.sub(s, prev)) > CX.abs(CX.add(s, prev))) s = CX.neg(s);
+        prev = s;
+        return [s.re, s.im];
       }, z0, R);
       const a = b && revert(b);
       if (a) a[0] = z0;
@@ -163,7 +185,7 @@ const Reversion = (() => {
     };
     // the series through the pole q: phi = 1/f(q + h), reverted; a series in w = 1/v
     const fitPole = (q, R) => {
-      const b = cauchy((z) => { counter.n++; return CX.div(C(1, 0), f(z)); }, q, R);
+      const b = cauchy((x, y) => { const d = x * x + y * y; return [x / d, -y / d]; }, q, R);
       if (b) { b.re[0] = 0; b.im[0] = 0; }
       const a = b && revert(b);
       if (a) a[0] = q;
@@ -178,8 +200,21 @@ const Reversion = (() => {
       const s = CX.sqrt(d);
       return [horner(c.a, s), horner(c.a, CX.neg(s))];
     };
-    // how far the cell's nearest value at p.v is from the check point p.z
-    const off = (c, p) => Math.min(...evalCell(c, p.v).map((z) => CX.abs(CX.sub(z, p.z))));
+    // how far the cell's nearest value at p.v is from the check point p.z (Horner in plain numbers: d the series'
+    // variable, v − v_c, 1/v or ±√(v − v_c))
+    const dist = (a, dr, di, z) => {
+      let sr = a[K - 1].re, si = a[K - 1].im;
+      for (let k = K - 2; k >= 0; k--) { const t = sr * dr - si * di + a[k].re; si = sr * di + si * dr + a[k].im; sr = t; }
+      return Math.hypot(sr - z.re, si - z.im);
+    };
+    const off = (c, p) => {
+      const v = p.v;
+      if (c.pole) { const d = v.re * v.re + v.im * v.im; return dist(c.a, v.re / d, -v.im / d, p.z); }
+      const dr = v.re - c.vc.re, di = v.im - c.vc.im;
+      if (!c.crit) return dist(c.a, dr, di, p.z);
+      const s = CX.sqrt(C(dr, di));
+      return Math.min(dist(c.a, s.re, s.im, p.z), dist(c.a, -s.re, -s.im, p.z));
+    };
     // (the series' last two terms at the disc's edge: within a quarter of the tolerance where the samples' circle lies
     // inside the branch's disc of convergence; past it the coefficients do not fall off and the cell is split)
     const tail = (a, rho) => CX.abs(a[K - 1]) * Math.pow(rho, K - 1) + CX.abs(a[K - 2]) * Math.pow(rho, K - 2);
@@ -196,8 +231,7 @@ const Reversion = (() => {
       const pq = poles.find((q) => inBox(q, box, 4 * h));
       if (pq) {
         // (the check points' values where finite: the pole itself maps to w = 0)
-        const pp = [];
-        for (const [a, b] of CHECK) { const z = C(zc.re + a * h, zc.im + b * h), v = f(z); counter.n++; if (CX.isFin(v) && CX.abs(v) > 0) pp.push({ z, v }); }
+        const pp = checkPts(zc, h, false).filter((p) => CX.abs(p.v) > 0);
         if (pp.length && pp.every((p) => CX.abs(p.v) > 4 * Math.max(Math.abs(V.x0), Math.abs(V.x1), Math.abs(V.y0), Math.abs(V.y1)))) { stats.dropped++; return; }
         const rho = COVER * Math.max(...pp.map((p) => 1 / CX.abs(p.v)));
         const far = Math.max(...CHECK.map(([u, w]) => CX.abs(CX.sub(C(zc.re + u * h, zc.im + w * h), pq))));
