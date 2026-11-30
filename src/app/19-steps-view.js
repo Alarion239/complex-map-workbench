@@ -2095,39 +2095,6 @@
     svHeldOn = key === null ? null : { key, asks: renderAsks, mf: null, cm: [], pre: 0 };
     return false;
   }
-  // The plots under a glide's carried colour (plane b's picture at rest, plane a's no-value colour over it) read nothing
-  // of u: every frame of a glide draws the same picture there. Drawn into a fresh frame once, it is kept (GLR.layerKeep)
-  // under the key of what the plots read, and drawn back from there while the key holds; at rest it is dropped. A frame
-  // already open (the regions' mask under the colour) draws the plots itself, and so does a frame of another device
-  // size than the left pane's (an export's: the layer serves the screen and the frames drawn ahead for it, through a
-  // proxy of the pane). svPlotsUse: the frames that drew them and
-  // that drew them back (the tests read it); SV.plotsKeep 0 (a test hook's) draws them every frame
-  const SV_PLOTS = 'svPlots';
-  let svPlotsKey = null;
-  const svPlotsUse = { drawn: 0, kept: 0 };
-  // (the key of what the plots read, or null when this frame draws them itself: a frame of another size than the left
-  // pane's, or SV.plotsKeep 0)
-  function svPlotsKeyOf(pane, a, b) {
-    if (SV.plotsKeep === 0 || pane.pw !== paneL.pw || pane.ph !== paneL.ph) return null;
-    return [a, b, pane.pw, pane.ph, pane.dpr, JSON.stringify(pane.view), chainSig[nSteps()], svT(), S.dc, S.sectors || 12, dcGridStep(),
-      GLR.palette(), TH.planeRGB, TH.inkRGB, TH.dark, SV.restPaint, svColoured(a), svColoured(b)].join('|');
-  }
-  function svPlotsUnder(pane, frame, a, b, draw) {
-    const key = frame.open ? null : svPlotsKeyOf(pane, a, b);
-    if (key === null) { draw(); return; }
-    GLR.begin(pane.pw, pane.ph);
-    frame.open = true;
-    if (key === svPlotsKey && GLR.layerDraw(SV_PLOTS)) { svPlotsUse.kept++; return; }
-    draw();
-    svPlotsUse.drawn++;
-    // (a plot whose program still links drew a stand-in or nothing: not a picture to keep)
-    svPlotsKey = !GLR.frameStatus().pending && GLR.layerKeep(SV_PLOTS) ? key : null;
-  }
-  function svPlotsDrop() {
-    if (svPlotsKey === null) return;
-    svPlotsKey = null;
-    GLR.layerDrop(SV_PLOTS);
-  }
   // hold: the place a waiting glide is drawn at instead of the thread's (svDrawPlane's svLinkHold), or null; asks: the
   // frames asked for (renderAsks) before that hold asked for its own
   function svRenderMoving(pane, hold = null, asks = renderAsks) {
@@ -2286,14 +2253,16 @@
     })) {
       // (drawn: the frame is on the page)
     } else {
-      colour();
+      // (a moving frame over its budget: the colour layer and the regions pulled back over it at half resolution, svHalfColour)
+      const half = !mask && svHalfColour(pane, frame, still || rest, (p) => { pane = p; }, colour, () => pullLayer(true));
+      if (!half) colour();
       // the grid under the colour layer and the outlines over it, in the same frame: the frame's one copy goes
       // to the page. Inside regions in 2D (the mask is a pass over the colour layer), the layers go one by one, the grid
       // first
       if (!mask) {
         if (!frame.open) { GLR.begin(pane.pw, pane.ph); frame.open = true; }
         grid(true);
-        pullLayer(true);
+        if (!half) pullLayer(true);
         if (!bare) svOutlines(pane, map, frame, col);
         GLR.blit(pane.ctx);
         frame.open = false;
