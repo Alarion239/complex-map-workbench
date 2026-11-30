@@ -26,7 +26,7 @@ const run = async (w, h, phone, tag) => {
   const ns = await names();
   const ir = ns.findIndex((n) => /^Cauchy: three singularities/.test(n));
   ok(`${tag}: the Cauchy example exists`, ir > 0, ns);
-  await ev(`__cmwExample(${ir})`); await settled();
+  await ev(`__cmwExample(${ir})`); await settled({ max: 60000, until: `__cmwSteps().ready.ready && document.querySelectorAll('#svStrip .sv-step .sv-fchip').length >= 3` });
   // (the regular part and a pole, z + 1/z: step 1 bypassed and step 2 turned on, through the chips' ⋯ menus)
   for (const k of [1, 2]) {
     await settled({ max: 8000, until: `!document.querySelector('.pop.menu') && !!document.querySelector('#svStrip .sv-step[data-k="${k}"] .sv-fchip')` });
