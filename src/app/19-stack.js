@@ -68,6 +68,12 @@
     const best = stackRooms.reduce((a, b) => (stackFit(pane, camera, b) > stackFit(pane, camera, a) ? b : a));
     return whole.map((v, i) => v + u * (best[i] - v));
   }
+  // the room the labels lie in: the box's (stackRoom), on a phone short of the plane's button column by its lane
+  // (STACK_ROOM_LANE), where the Tilt key and the column's keys stand
+  function stackLabelRoom(pane, camera) {
+    const R = stackRoom(pane, camera);
+    return document.documentElement.classList.contains('ph') ? [R[0], R[1], Math.min(R[2], pane.w - STACK_ROOM_LANE), R[3]] : R;
+  }
   // The rooms the box may fit on a phone (stackRooms), measured again when Look down's key or the plane changes size, the
   // key is folded or unfolded, or the root's classes change (fitLookKey); the Stack is drawn again when they move
   function stackMeasureRooms() {
@@ -311,7 +317,7 @@
         const all = (tubes ? tubes.labels : []).concat(off);
         if (!all.length) return;
         const t0 = performance.now();
-        drawStackLabels(ctx, all, tubes ? tubes.fade : 1, stackRoom(pane, camera), (tubes ? tubes.marks : []).concat(lookPts(), stackLevelPts(mids)), stackKeyPts(pane));
+        drawStackLabels(ctx, all, tubes ? tubes.fade : 1, stackLabelRoom(pane, camera), (tubes ? tubes.marks : []).concat(lookPts(), stackLevelPts(mids)), stackKeyPts(pane));
         if (tubes) tubes.labelMs = performance.now() - t0;
       },
     };
@@ -322,10 +328,11 @@
     const levels = chain ? chain.levels.map((L) => ({ stage: L.stage, up: L.up, pieces: L.pieces.map((P) => ({ parent: P.parent, covers: P.covers, ink: P.ink, roots: P.roots.map(xy) })) })) : null;
     return { order, camera: { yaw: camera.yaw, pitch: camera.pitch }, floor: F, glass: G, marks: !!mk, tubes, off: off.map((L) => ({ text: L.text, n: L.n, at: L.at, box: L.box, hits: L.hits, lines: L.lines })), levels, mids, why: chain ? chain.why : null, links: ln ? ln.mode : null, picks, plane: TH.plane };
   }
-  // the open key card's box as points TUBE_CELL apart in the overlay's css px, for the labels to keep clear of: on a desk the labels'
-  // room is the whole pane and the card a DOM chip over it; a phone's rooms leave the key out (stackMeasureRooms)
+  // the key card's box as points TUBE_CELL apart in the overlay's css px, for the labels to keep clear of: the card is a DOM chip
+  // over the labels' room, the whole pane on a desk; on a phone the room the box fits leaves the card out (stackMeasureRooms),
+  // but the labels' room reaches past the box, eased to the whole pane toward straight down (stackRoom)
   function stackKeyPts(pane) {
-    if (document.documentElement.classList.contains('ph') || !lookKey || lookKey.hidden) return [];
+    if (!lookKey || lookKey.hidden) return [];
     const b = lookKey.getBoundingClientRect(), o = pane.ocanvas.getBoundingClientRect(), out = [];
     for (let y = b.top - o.top; y <= b.bottom - o.top + 1e-9; y += TUBE_CELL) for (let x = b.left - o.left; x <= b.right - o.left + 1e-9; x += TUBE_CELL) out.push([x, y]);
     return out;

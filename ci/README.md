@@ -148,9 +148,8 @@ The Gate (`gate.yml`, GitHub's machines):
 
 | run | Windows | macOS | Linux (SwiftShader) |
 |---|---|---|---|
-| a pull request (also a wave PR into `main`, and the whole gate) | core | all | core |
-| a push to `main`, the nightly run, a run by hand | all (by hand: the *glsl* input, `all` or `core`) | all | core |
-| a pull request with the label `glsl-deep` | all | all | core |
+| a run by hand (the only one: #2379), *glsl* input `all` (the default) | all | all | core |
+| a run by hand, *glsl* input `core` | core | all | core |
 
 On Linux the `glsl` page runs in halves (`--part 1/2`, `2/2`), `adv`, `inverse` and `dh` whole: five jobs, about 20 minutes
 of machine time together. `GLSLTiers.SWIFTSHADER_HANG` (`test/glsl_tiers.js`) names chains whose program SwiftShader does not
@@ -177,19 +176,19 @@ runs there in ten jobs, the glsl page in eighths (`--part i/8`) and adv and inve
 
 | run | Windows | macOS |
 |---|---|---|
-| a pull request (the label `gpu-gate`), a push to `main`, the nightly run | not run | all |
 | a run by hand, *machines* `mac` (the default) | not run | all |
 | a run by hand, *machines* `windows` | all, ten jobs | not run |
 | a run by hand, *machines* `both` | all, ten jobs | all |
 
-A page whose shader code and tests are the same as the reference's is not run unless forced: the nightly run always
-is, a run by hand only with its *force* input, so a by-hand run covers every chain only with *force*. The cold cost
+A page whose shader code and tests are the same as the reference's is not run unless forced (the *force* input), so
+a run covers every chain only with *force*. The cold cost
 of adv and inverse on the laptop is not measured yet (inverse cannot be split): a red inverse job on the first by-hand
 run with *machines* `windows` or `both` is that cost first, not a regression.
 
-**A release tag** needs a green run of every chain (`all`) on the commit's `main`, on both systems: the GPU gate's
-nightly run or a run by hand with *force*, and the Gate's push to `main` or nightly run. The GPU gate's nightly run
-gives no Windows result: that one comes from a run by hand with *machines* `both` and *force*.
+**A release tag** needs its wave's full gate green: Alexander's orchestrator runs it on its own machine on the wave
+PR's head (`node ci/gate.js`, [The gate on this machine](#the-gate-on-this-machine)) and puts its summary table in the
+wave PR; the wave merges into `main` when the gate is green, and Alexander then pushes the tag (CLAUDE.md, section 4). A GPU gate run (every chain with *force*; *machines*
+`both` for a Windows result) is by hand, when Alexander asks for one.
 
 `ci/glsl.js --tier core|deep|all` runs one tier locally. A page whose browser uses no CPU for `CMW_GLSL_STALL_MIN`
 minutes (the GPU gate: 20) is stuck (a lost GPU, a hung driver): it fails as *stalled* then, not at the job's
@@ -238,7 +237,7 @@ phone, not a phone.
 ## Browser suites
 
 The functional suites in `test/*_cmd.js` (command files for the headless-Chrome daemon of `test/cdp_kit`) run in the
-**Browser** jobs on GitHub's Linux machines: the shards a pull request can affect ([CI tiers](#ci-tiers)), and all of them on every push to `main`. `ci/browser.js` builds
+**Browser** jobs on GitHub's Linux machines (every shard, in a run by hand) and in `ci/gate.js` here (the shards a change can affect with `--tier`: [CI tiers](#ci-tiers)). `ci/browser.js` builds
 the app, serves `dist/` on a free port, and runs each suite in a fresh copy of the daemon (its own Chrome and profile)
 pointed at that server (the kit's port in the copy's `cdpd.js`, and `CMW_PORT` / `CMW_BASE` for the suites that read
 them). It reads each suite's verdict from its result (`{ pass, fails }`, `{ pass, of }`), writes one summary row per
@@ -273,7 +272,7 @@ artifact.
   package seldom). When the key has no entry, the restore takes the newest entry of the release (`restore-keys`, the key
   up to the version). A job that installed from a mirror saves the files when the key had no entry and the version
   installed is the key's (`dpkg-query`, the step outputs `version`); a pull request's run restores what it saved
-  itself or what main's runs saved (each wave's push, the nightly run). GitHub evicts an entry after 7 days unused.
+  itself or what main's runs saved. GitHub evicts an entry after 7 days unused.
   - **When Ubuntu's mirrors cannot be reached**, cached files of the key's version are installed after that first
     download fails. With
     none, or when they do not install, the same version comes from a fallback mirror on another domain:

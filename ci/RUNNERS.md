@@ -7,8 +7,7 @@ machine becomes a *self-hosted runner*: GitHub's small runner program, installed
 GitHub (no ports are opened), waits for jobs labelled for it, runs them in a folder on the machine and reports back.
 
 > **The Windows desktop (runner `windows-gpu`, #169) is used on request only.** The GPU gate runs on the Mac unless
-> asked otherwise: the default and every event (a push to `main`, the nightly run, the label `gpu-gate`) run `machines`
-> mac, so no job waits for the desktop while it is off. To use it, switch it on and run the workflow by hand
+> asked otherwise: the default is `machines` mac, so no job waits for the desktop while it is off. To use it, switch it on and run the workflow by hand
 > (*Actions → GPU gate → Run workflow*) with `machines` **windows** (the desktop alone) or **both** (the desktop and
 > the Mac). Dispatch it on the pull request's branch or a measurement branch, not on `main`: a by-hand run for the
 > desktop has a concurrency group of its own per branch, so it never holds the next push to `main` pending, but it
@@ -35,16 +34,16 @@ All of these are on GitHub, in the repository's **Settings** tab.
    *Configure environment* → tick **Required reviewers**, add yourself (and anyone else who may approve) → *Save
    protection rules*. Every GPU gate run now waits for one of you to press *Review deployments → Approve and deploy*
    before anything reaches the machines.
-3. **The label for pull requests.** *Issues → Labels → New label*, name it **`gpu-gate`**. Adding it to a pull
-   request (from a branch of this repository) asks for a GPU gate run of that pull request.
+3. **Who starts a run.** Only Alexander, by hand (*Actions → GPU gate → Run workflow*): the workflow has no pull
+   request, push, label or nightly trigger (#2379).
 4. **Turn the GPU gate on** *after* both machines are registered (sections 3 and 4): *Settings → Secrets and variables
    → Actions → Variables → New repository variable*, name **`GPU_RUNNERS`**, value **`true`**. While it is not `true`
    the GPU gate is skipped, so nothing waits in the queue for a machine that is not there, and the Gate on GitHub's
    machines runs the perf suite itself (Windows; its checks gate, its timings are only reported: GitHub's machines are
    too noisy to gate speed). Once it is `true`, speed is gated on these machines and the Gate drops its perf jobs, so
    pull requests get their result much sooner (what is left: unit tests and image quality, about 7 minutes, and the
-   shader pages, which run only when shader code changed). A pull request's speed is
-   then measured when it carries the label `gpu-gate` (step 3), and on every push to `main` and every night.
+   shader pages, which run only when shader code changed). A change's speed is measured by a run by hand on its
+   branch (step 3).
 
 The GPU gate never runs for a pull request from a fork, whatever the settings: code from outside the repository never
 reaches our machines.
@@ -218,8 +217,7 @@ idle page: stuck).
 
 ## 6. Everyday use
 
-- **When it runs:** every push to `main`, every night (04:17 UTC), by hand (*Actions → GPU gate → Run workflow*),
-  and on a pull request from a branch of this repository with the label `gpu-gate`. Every run waits for your approval.
+- **When it runs:** by hand only (*Actions → GPU gate → Run workflow*; #2379). Every run waits for your approval.
   On the Mac alone, except by hand with `machines` **windows** or **both**: the Windows desktop runs on request only.
 - **What it says:** each job's summary (open the run, then the job) has a table: reference → this change for
   every metric that got worse, and a list of improvements. The raw results (JSON) are the run's artifacts.

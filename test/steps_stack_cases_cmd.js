@@ -1,6 +1,6 @@
 // The Stack's hard cases (#1992): scenes the first pictures do not show, each drawn without a tear, a blank or a wrong
 // label, with the Stack and the card saying in words what happens. Opened as __cmwSteps states at Tilt (yaw -30, pitch 35)
-// at 1440 × 900:
+// at 1440 × 900, with straight connectors (the switch set to Straight, __cmwStackLinks):
 //  - a critical value inside the disc (z², the disc about 0.2, radius 0.5, 0 inside): the one piece covers the disc twice, so
 //    its tube is labelled "covers the disc twice around its critical point 0", at that critical point's strand half way up, and not
 //    by a narrowing (the piece's feature is the critical point, not a narrowing); control: z² with the disc about 1 (the
@@ -50,7 +50,7 @@ const open = async (key, { w = 1440, h = 900, lang = 'en', phone = false } = {})
   await until('__cmwSteps().ready.ready && __cmwSteps().i === 0');
   await ev(`__cmwSelect('d'); 1`);
   await until(`__cmwShapes().selected === 'd' && typeof __cmwLookDown === 'function' && !!__cmwLookDown()`);
-  await ev(`__cmwSteps({ surf: 'stack' }); 1`);
+  await ev(`__cmwSteps({ surf: 'stack' }); __cmwStackLinks({ links: 'straight' }); 1`);
   await ev(`__cmwCam('L', { yaw: ${-30 * DEG}, pitch: ${35 * DEG} }); 1`);
   await until(`(() => { const d = __cmwStack().drawn; return !!d && (${!!M.noTubes} || !!d.tubes) && Math.abs(d.camera.pitch - ${35 * DEG}) < 1e-6; })()`, 20000);
   await frames();
