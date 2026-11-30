@@ -6,7 +6,8 @@
 //  - the key's caption follows the same map; the last plane has one name, w₂;
 //  - parked between two planes, the title names them ("z → w₁ · coloured from w₁") and the colour button is not pressed but
 //    off (aria-disabled, its reason as its description): neither Enter on it nor the C key changes the colour plane, and the key
-//    says the reason; parked in the Landscape, the title keeps the relief's role and the colour button is off too;
+//    says the reason; parked in the Landscape, the title names the span alone ("z → w₁", #1754) and the colour button is
+//    off too;
 //  - the left panel groups the shapes by plane ("In z", "In w₁") with no X or Y, and the phone's probe hint names the map.
 // A command file for a CDP daemon (test/cdp_kit README):  python3 build.py && test/<you>_cdp/q.sh test/steps_names_cmd.js
 // Prints { pass, fails, info }.
@@ -33,7 +34,7 @@ const NAMES = ['z', 'w₁', 'w₂'];
 const PARKED = [[1, 0.5, 0, 1, 'col'], [1, 0.25, 0, 1, 'col'], [2, 0.5, 0, 1, 'col'], [1, 1.5, 1, 2, 'carried'], [0, 0.5, 0, 1, 'carried']];
 // the colour button's reason while parked
 const PARK_WHY = { en: 'Stop on a plane to colour from it', ru: 'Чтобы взять из плоскости цвет, остановитесь на ней' };
-// the colour button's words while parked, and the Landscape title's role (kept while parked)
+// the colour button's words while parked, and the Landscape title's role (gone while parked: the title is the span alone)
 const PARK_BTN = { en: 'Colour from here', ru: 'Цвет отсюда' };
 const LAND_ROLE = { en: 'landscape of', ru: 'рельеф функции' };
 const PARK_WORD = { en: { col: 'coloured from', carried: 'colour carried from' }, ru: { col: 'цвет из', carried: 'цвет, перенесённый из' } };
@@ -144,7 +145,8 @@ for (const lang of ['en', 'ru']) {
       ok(`${tag}: the C key says why`, afterC.live >= 1, afterC);
     }
   }
-  // parked in the Landscape: the title keeps the relief's role ("landscape of …"), and the colour button is off as on the plane
+  // parked in the Landscape: the title names the span alone ("z → w₁", #1754: the relief between two planes has no one
+  // plane's height to name), and the colour button is off as on the plane
   {
     const tag = `${lang} Landscape, T=w₁ parked at 0.5`;
     await ev(`__cmwSteps({ T: 1 }); __cmwSteps({ go: 0, now: true }); __cmwSteps({ surf: 'land' }); 1`);
@@ -154,7 +156,7 @@ for (const lang of ['en', 'ru']) {
     await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
     const title = await txt('.sv-title'), dis = await ev("document.querySelector('.sv-cp').getAttribute('aria-disabled')"), words = await txt('.sv-cp .sv-cp-t');
     info[tag] = { title, dis, words };
-    ok(`${tag}: the title keeps the relief's role`, (title || '').includes(LAND_ROLE[lang]) && !(title || '').includes('→'), title);
+    ok(`${tag}: the title names the span alone ("z → w1"), without a role or its separator`, (title || '').trim() === 'z → w1' && !(title || '').includes(LAND_ROLE[lang]), title);
     ok(`${tag}: the colour button is off and reads "${PARK_BTN[lang]}"`, dis === 'true' && words === PARK_BTN[lang], { dis, words });
     await ev(`__cmwSteps({ surf: 'plane' }); __cmwSteps({ go: 0, now: true }); 1`);
     await until("__cmwSteps().surf === 'plane' && __cmwSteps().i === 0 && !__cmwSteps().moving");
