@@ -29,7 +29,7 @@ const DH_SCENE = { shapes: [...['0', '1/3', '2/3', '1/7', '2/7', '1/2'].map((t, 
 await view(1200, 800, false, false);
 await go(`http://localhost:${PORT}/test.html?ns=svrestpaint${Date.now()}&view=steps`);
 await settled({ max: SETTLE_MS, until: 'typeof __cmwExample === "function" && typeof __cmwSteps === "function" && !!window.GLR' });
-await ev(`Tour.loadScene(${JSON.stringify(DH_SCENE)}); 1`);
+await ev(`__cmwScene(${JSON.stringify(DH_SCENE)}); 1`);
 await settled({ max: SETTLE_MS, until: '__cmwSteps().ready.ready' });
 await ev(`__cmwSet('morphPaths', false), __cmwHideStrokes(true), __cmwSteps({ scope: 'all', surf: 'plane', bare: false }), 1`);
 const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));

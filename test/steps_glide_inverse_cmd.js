@@ -216,7 +216,7 @@ for (const [steps, b, us] of [[[{ type: 'ijouk', repeat: { n: 3, len: 1 } }], 1,
     await go(`${BASE}/test.html?ns=gh${Date.now()}&lang=en&view=steps`);
     await ready();
     await ev(HELP);
-    await ev(typeof example === 'object' ? `Tour.loadScene(${JSON.stringify(example)}), 1` : `__cmwExample(${example}), 1`);
+    await ev(typeof example === 'object' ? `__cmwScene(${JSON.stringify(example)}), 1` : `__cmwExample(${example}), 1`);
     await ev(`__cmwSteps({ bare: true, scope: '${scope}' }), 1`);
     await settled({ max: 120000, until: '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !__cmwSvKey().busy' });
     if (hold) await holdIdle();

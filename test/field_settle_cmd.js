@@ -13,7 +13,7 @@ const iMand = names.findIndex(([n, t]) => /Mandelbrot/i.test(n) && /recurrence/.
 ok('the dilogarithm and Mandelbrot examples exist', iDilog >= 0 && iMand >= 0, names);
 // (ζ as a Dirichlet series, the series example the gallery had until #640 removed it: its scene, a Series step of the Dirichlet kind, loaded as a tour scene is)
 const ZETA = { shapes: [{ kind: 'rect', a: [1.5, -6], b: [5, 6] }], steps: [{ type: 'series', params: { kind: 'dirichlet', an: '1', c: '0' } }], rightMode: 'color', view: { cx: 3, cy: 0, s: 60 } };
-const openZeta = () => ev(`Tour.loadScene(${JSON.stringify(ZETA)}), 1`);
+const openZeta = () => ev(`__cmwScene(${JSON.stringify(ZETA)}), 1`);
 const params = () => ev(`JSON.stringify(__cmwP().steps.map((s) => s.params))`);
 // type into the first visible field of a key (a_n: an; the recurrence's rule: the seq field it shows), without leaving it
 const typeOnly = (keys, v) => ev(`(() => { const x = [...document.querySelectorAll('input.inp')].find((x) => x.offsetParent && ${JSON.stringify(keys)}.includes(x.dataset.pkey)); if (!x) return null; x.focus(); x.value = ${JSON.stringify(v)}; x.dispatchEvent(new Event('input')); return x.dataset.pkey; })()`);
@@ -28,7 +28,7 @@ ok('Zeta keeps its a_n after a switch inside the pause', (await params()) === ze
 // and when the field is left (its change) inside the pause, after the switch
 await ev(`__cmwExample(${iDilog}), 1`); await settle(1200);
 await typeOnly(['an'], 'n^3/7');
-await ev(`(() => { const x = document.activeElement; Tour.loadScene(${JSON.stringify(ZETA)}); if (x) x.dispatchEvent(new Event('change')); return 1; })()`); await settle(900);
+await ev(`(() => { const x = document.activeElement; __cmwScene(${JSON.stringify(ZETA)}); if (x) x.dispatchEvent(new Event('change')); return 1; })()`); await settle(900);
 ok('Zeta keeps its a_n when the field is left after the switch', (await params()) === zeta, { got: await params(), want: zeta });
 // the same typing, left alone, still applies after the pause
 await blur(); await ev(`__cmwExample(${iDilog}), 1`); await settle(1200);
