@@ -2253,7 +2253,8 @@
     })) {
       // (drawn: the frame is on the page)
     } else {
-      // (a moving frame over its budget: the colour layer and the regions pulled back over it at half resolution, svHalfColour)
+      // (a moving frame over its budget: the colour layer, and at a high device pixel ratio the regions pulled back over it, at half
+      // resolution, svHalfColour)
       const half = !mask && svHalfColour(pane, frame, still || rest, (p) => { pane = p; }, colour, () => pullLayer(true));
       if (!half) colour();
       // the grid under the colour layer and the outlines over it, in the same frame: the frame's one copy goes
@@ -2262,7 +2263,7 @@
       if (!mask) {
         if (!frame.open) { GLR.begin(pane.pw, pane.ph); frame.open = true; }
         grid(true);
-        if (!half) pullLayer(true);
+        if (half !== 2) pullLayer(true);
         if (!bare) svOutlines(pane, map, frame, col);
         GLR.blit(pane.ctx);
         frame.open = false;

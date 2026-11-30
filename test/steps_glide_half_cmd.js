@@ -16,7 +16,10 @@
 // - the guard (the fixed glide clock, the readings pinned with halfMs): a glide whose frames read over the budget draws its frames at
 //   half resolution once STREAK of them did, and one whose frames read under it draws every frame at full resolution; readings back
 //   under the budget within the same glide keep it at half (no flicker between sizes); the frame at rest after it, the guard still at
-//   its half level (control), is the frame at rest.
+//   its half level (control), is the frame at rest;
+// - the regions pulled back over the colour (a disc on plane w₁ of z², then + 1), forced on: at dpr 1 their edges are drawn at full
+//   resolution over the scaled-up fill (no edge pass at half the ratio), at dpr 2 at half resolution with it (GLR.drawInverse's passes
+//   tapped: the dpr each drew at; the outlines' edge passes are at the full ratio either way).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -166,5 +169,39 @@ for (const [name, { held: MID, path: PATH, state }] of Object.entries(CHAINS)) {
   const ra = info[name + ' rest after'] = { cmp: await compare(name + 'rest0', name + 'restAfter'), half: await half() };
   ok(`${name}: control: at rest after the glide drawn at half resolution, the guard is at its half level`, !!ra.half.guard && ra.half.guard.level === 1, ra.half);
   ok(`${name}: at rest after glides drawn at half resolution, the frame at rest is the same (pixel for pixel)`, !!ra.cmp && ra.cmp.max === 0, ra);
+}
+// ---- the regions pulled back over the colour: drawn at full resolution under SV_HALF_EDGES_DPR (2), in the half frame from it on ----
+// (z², then + 1, a disc on plane w₁ pulled back over the glide's colour; GLR.drawInverse's passes tapped: the dpr each pass drew
+// at, the regions' edges (st.edge) apart from the fill)
+{
+  await view(1440, 900, false, false);
+  await loadView('steps', 'svhalfedges' + Date.now(), { shapes: [{ id: 's1', kind: 'disc', c: [0.2, 0.1], r: 0.5 }, { id: 's2', kind: 'disc', c: [1, 0.5], r: 0.6, stage: 1 }], steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'add', params: { c: '1' }, on: true }], sheets: false });
+  await settled({ max: 30000, until: READY });
+  await ev(`__cmwSet('morphPaths', false); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }); 1`);
+  await settled({ max: 60000 });
+  await ev(`(() => { const o = GLR.drawInverse; window.__invDpr = { edge: [], fill: [] }; GLR.drawInverse = (st) => { (st && st.edge ? window.__invDpr.edge : window.__invDpr.fill).push(st && st.dpr); return o(st); }; return 1; })()`);
+  for (const dpr of [1, 2]) {
+    // (the window a pixel wider at each ratio: a ratio alone resizes no pane)
+    await send('Emulation.setDeviceMetricsOverride', { width: 1440 + dpr, height: 900, deviceScaleFactor: dpr, mobile: false });
+    await settled({ max: 60000 });
+    await ev(`__cmwSteps({ half: true, clock: 0, go: 0, now: true }); 1`);
+    await settled({ max: 60000, until: '!__cmwSteps().moving' });
+    await ev(`__cmwSteps({ clock: ${GLIDE_MS} }); __cmwSteps({ go: 1 }); 1`);
+    await settled({ max: 120000, until: '__cmwSteps().x >= 0.6', only: true });
+    await ev(`__cmwSteps({ clock: ${FREEZE} }); 1`);
+    await settled({ max: 60000 });
+    const h0 = await half();
+    await ev('window.__invDpr = { edge: [], fill: [] }, 1');
+    await settled({ max: 60000, until: `(h => !h || h.frames.half > ${h0.frames.half + 2})(__cmwSteps().half)` });
+    const t = info['edges dpr ' + dpr] = await ev('(d => ({ edge: [...new Set(d.edge)], fill: [...new Set(d.fill)], n: d.edge.length, nFill: d.fill.length }))(window.__invDpr)');
+    t.dpr = await ev('devicePixelRatio'); t.pane = await ev('(c => [c.width, c.height])(document.getElementById("canvasL"))');
+    // (edge passes at the full ratio are the outlines', at full resolution whatever the governor; one at half the ratio is the
+    // pulled-back region's in the half frame)
+    ok(`dpr ${dpr}: control: the glide frame draws edge passes, and its fill at half resolution (dpr ${dpr / 2})`, t.n > 0 && t.fill.includes(dpr / 2), t);
+    if (dpr < 2) ok(`dpr ${dpr}: the pulled-back region's edges are drawn at full resolution (no edge pass at dpr ${dpr / 2})`, t.n > 0 && !t.edge.includes(dpr / 2), t);
+    else ok(`dpr ${dpr}: the pulled-back region's edges are drawn at half resolution, with the fill (an edge pass at dpr ${dpr / 2})`, t.edge.includes(dpr / 2), t);
+  }
+  await ev('__cmwSteps({ half: null, clock: 0, go: 0, now: true }); 1');
+  await view(1440, 900, false, false);
 }
 return { pass: fails.length === 0, fails, info };
