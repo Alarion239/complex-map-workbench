@@ -42,16 +42,17 @@ const NatPaths = (() => {
     const s = CX.add(C(1, 0), CX.scale(CX.sub(alpha, C(1, 0)), t));
     return (z) => CX.pow(z, s, theta, k);
   };
-  // A real exponent a < 0 glides in two phases: z^{1 + (|a| - 1) 2t} on the step's branch for t <= 1/2 (the exponent
-  // runs from 1 to |a|, never 0), then the elliptic Möbius arc from the identity to w -> 1/w applied to z^|a|; at t = 1
-  // that is 1/z^|a| = z^a on the same branch. The test hook's powOnePhase restores the one-phase exponent
-  // 1 + (a - 1) t, which is the constant map z^0 at t = 1/(1 - a).
+  // An exponent a with Re a < 0 glides in two phases: z^{1 + (-a - 1) 2t} on the step's branch for t <= 1/2 (the exponent
+  // runs from 1 to -a, whose real part is positive, so it is never 0), then the elliptic Möbius arc from the identity to
+  // w -> 1/w applied to z^-a; at t = 1 that is 1/z^-a = z^a on the same branch. For a real a, -a is |a|. The test hook's
+  // powOnePhase restores the one-phase exponent 1 + (a - 1) t, whose real part is 0 at t = 1/(1 - Re a): there a real a's
+  // map is the constant z^0, and a complex one's z^(i y) folds the plane onto a ring (|w| = e^(-y arg z))
   let onePhase = false;
   const setOnePhase = (on) => { onePhase = !!on; };
-  const twoPhaseNeg = (alpha) => !onePhase && alpha.im === 0 && alpha.re < 0;
+  const twoPhaseNeg = (alpha) => !onePhase && alpha.re < 0;
   const NEG_INV = [C(0, 0), C(1, 0), C(1, 0), C(0, 0)];
   const powaHom = (alpha, theta, k) => {
-    const one = powHom(alpha, theta, k), e = C(-alpha.re, 0), h1 = powHom(e, theta, k), inv = mobHom(NEG_INV);
+    const one = powHom(alpha, theta, k), e = CX.neg(alpha), h1 = powHom(e, theta, k), inv = mobHom(NEG_INV);
     return (t) => {
       if (!twoPhaseNeg(alpha)) return one(t);
       if (t < 0.5) return h1(2 * t);
@@ -112,7 +113,12 @@ const NatPaths = (() => {
   // o.sheets): no branch is named, since each surface takes its own
   const branchOr = (o, cut, k) => (o && o.sheets ? $t('on every sheet') : branchWords(cut, k));
   // z^{1 + (alpha - 1) t} with a real exponent: 1 + (n - 1) t written out
+  // the exponent 1 + (al - 1) t as TeX; al a number or, with an imaginary part, a complex value: 1+(c)t, c = al - 1
   function expoTex(al) {
+    if (typeof al === 'object') {
+      if (al.im !== 0) return `1+(${CX.tex(CX.sub(al, C(1, 0)), 3)})t`;
+      al = al.re;
+    }
     const s = al - 1;
     if (Math.abs(s) < 1e-12) return '1';
     const a = Math.abs(s), num = Math.abs(a - Math.round(a)) < 1e-12 ? (Math.round(a) === 1 ? '' : String(Math.round(a))) : CX.texNum(a, 4);
