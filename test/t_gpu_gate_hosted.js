@@ -2,8 +2,8 @@
 // the same FXC on the CPU as the laptop), this commit against the reference. The plan's machines step, run with bash,
 // maps it and refuses it for the gates; the glprof job runs on windows-latest without --require-hardware and with the
 // reference, one round; every other machine keeps its self-hosted runner. And (#169) the Windows GPU runner, a desktop,
-// is on request only: windows and both send it jobs, the default and every event run the Mac alone, so no job waits
-// for a desktop that is off. Node and bash, no YAML library.
+// is on request only: windows and both send it jobs, the default runs the Mac alone, so no job waits for a desktop that
+// is off. The workflow runs only by hand and reads no other event's fields (#2745). Node and bash, no YAML library.
 // Run: node test/t_gpu_gate_hosted.js
 'use strict';
 const fs = require('fs');
@@ -39,7 +39,7 @@ if (m) {
   }
   const b = machines('both', 'gate');
   ok('both: the Windows desktop and the Mac', quiet(b) && b.out === 'machines=["Windows","macOS"]', b);
-  for (const [inp, why] of [['mac', 'mac'], ['', 'no input: a push, the nightly run, the label gpu-gate']]) {
+  for (const [inp, why] of [['mac', 'mac'], ['', 'no input (the default)']]) {
     const r = machines(inp, 'gate');
     ok(`${why}: the Mac alone, no job for the desktop`, quiet(r) && r.out === 'machines=["macOS"]', r);
   }
@@ -66,23 +66,30 @@ if (gl) {
   ok('glsl jobs: ["Windows","macOS"] is 11 jobs, all of tier all', n(['Windows', 'macOS']) === 11 && n(['Windows', 'macOS'], 'macOS') === 1 && jobs(['Windows', 'macOS']).every((x) => x.tier === 'all'), jobs(['Windows', 'macOS']));
 }
 
-// the concurrency group (#169): a by-hand run that asks for the desktop may wait for hours, or for as long as the desktop
-// is off, so it gets a group of its own and never holds the next push to main behind it. The group's expression, evaluated
+// the workflow runs only by hand (#2379, #2745): it reads no event's field, and nothing in it depends on a pull
+// request, a push or the nightly run
+ok('the workflow runs only by hand: workflow_dispatch is its one trigger', /^on:\n {2}workflow_dispatch:/m.test(Y) && !/^ {2}(pull_request|pull_request_target|push|schedule|workflow_run):/m.test(Y));
+ok('it reads no event but a run by hand (no github.event.*, no event_name, no labels)', !/github\.event\b|github\.event_name|labels\.\*/.test(Y), (/github\.event\S*/.exec(Y) || [])[0]);
+ok('the plan runs once the GPU machines are registered, behind the approval', /\n {4}if: vars\.GPU_RUNNERS == 'true'\n {4}runs-on: ubuntu-latest\n {4}environment: gpu-runners\n/.test(job('plan')));
+ok('force comes from the input alone', /^ {2}FORCE: \$\{\{ inputs\.force && '--force' \|\| '' \}\}$/m.test(Y));
+ok('the reference reaches the ref step through env, not spliced into its script', /REFERENCE: \$\{\{ inputs\.reference \}\}\n\s+run: \|\n\s+set -eu\n[\s\S]*?ref="\$REFERENCE"/.test(job('plan')));
+
+// the concurrency group (#169): a run that asks for the desktop may wait for hours, or for as long as the desktop is
+// off, so it gets a group of its own and never holds a Mac run behind it. The group's expression, evaluated
 const grp = /^ {2}group: (.*)$/m.exec(Y.slice(Y.indexOf('\nconcurrency:')));
 ok('the concurrency group is found', !!grp);
+ok('a run replaces the one before it in its group', /^ {2}cancel-in-progress: true$/m.test(Y));
 if (grp) {
   const expr = /^gpu-gate-\$\{\{ (.*) \}\}$/.exec(grp[1]);
-  const group = (ev, o = {}) => {
-    const github = { event_name: ev, ref: o.ref || 'refs/heads/main', event: { pull_request: { number: o.pr } } };
+  const group = (o = {}) => {
+    const github = { ref: o.ref || 'refs/heads/main' };
     const f = new Function('github', 'inputs', 'contains', 'fromJSON', 'format', `return ${expr[1]};`);
     return f(github, { machines: o.machines || '' }, (a, b) => a.includes(b), JSON.parse, (t, ...a) => t.replace(/\{(\d)\}/g, (_, i) => a[i]));
   };
-  const push = group('push'), main = (mm) => group('workflow_dispatch', { machines: mm });
-  ok('a push to main and the nightly run keep their own groups', push === 'refs/heads/main' && group('schedule') === 'nightly', [push, group('schedule')]);
-  ok('a by-hand run on the Mac shares its branch\'s group, as before', main('mac') === push && main('') === push && main('windows-hosted') === push, [main('mac'), main('windows-hosted')]);
-  for (const mm of ['windows', 'both']) ok(`a by-hand ${mm} run never sits in main's group`, main(mm) !== push && main(mm) !== group('schedule'), main(mm));
-  ok('a desktop run replaces the one before it on its own branch only', group('workflow_dispatch', { machines: 'windows', ref: 'refs/heads/x' }) !== main('windows') && main('windows') === main('both'));
-  ok('a pull request keeps its own group', String(group('pull_request', { pr: 725 })) === '725');
+  const main = (mm) => group({ machines: mm });
+  ok('a run on the Mac (or windows-hosted) is in its branch\'s group', main('mac') === 'refs/heads/main' && main('') === 'refs/heads/main' && main('windows-hosted') === 'refs/heads/main', [main('mac'), main('windows-hosted')]);
+  for (const mm of ['windows', 'both']) ok(`a ${mm} run never sits in the Mac runs' group`, main(mm) === 'desktop-refs/heads/main', main(mm));
+  ok('a desktop run replaces the one before it on its own branch only', group({ machines: 'windows', ref: 'refs/heads/x' }) === 'desktop-refs/heads/x' && main('windows') === main('both'));
 }
 
 const gp = job('glprof');
