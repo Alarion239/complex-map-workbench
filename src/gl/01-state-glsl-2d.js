@@ -502,9 +502,14 @@ ${o.carry ? glsl`  vP = srcOf(c == 0 ? s0 : (c == 1 ? s1 : s2));
   // -f'' m2 / 2, m2 the mean of the corners' squared offsets from their mean (h^2 / 9 for the grid's right isosceles
   // triangles; kept to at least a twentieth of h^2, where a triangle near equilateral in z averages the term out). Near a
   // pole or a critical point of f the estimate grows. The error in units of s: the key's gradient (by differences, so
-  // the key's own poles count) times that distance)
+  // the key's own poles count) times that distance). A glide's frame (uMode past 0) draws its sheets with keys further
+  // apart than that bound: where z²'s pair ties, halfway along a step after it, the pair's keys differ by up to 10 units
+  // of s (the 99th percentile) where the bound is 0.3 to 0.9, while at rest they differ by 0.2. So a glide's bound is
+  // KEY_GLIDE_K times as wide, which ties them; a wider one ties sheets that are only near (cos(z³)'s, of equal angle and
+  // radii a few % apart) (#2783)
   vKErr = 0.0; vKDz = 0.0;
   if (uKRes.x == 2) {
+    const float KEY_GLIDE_K = 8.0;
     vec2 z0 = srcOf(s0), z1 = srcOf(s1), z2 = srcOf(s2), zb = (z0 + z1 + z2) / 3.0;
     vec2 a1 = z1 - z0, a2 = z2 - z0, b1 = w1 - w0, b2 = w2 - w0;
     vec2 fp = (vec2(b1.x * a1.x + b1.y * a1.y, b1.y * a1.x - b1.x * a1.y) + vec2(b2.x * a2.x + b2.y * a2.y, b2.y * a2.x - b2.x * a2.y)) / max(dot(a1, a1) + dot(a2, a2), 1e-30);
@@ -512,7 +517,7 @@ ${o.carry ? glsl`  vP = srcOf(c == 0 ? s0 : (c == 1 ? s1 : s2));
     vec2 m2 = (vec2(d0.x * d0.x - d0.y * d0.y, 2.0 * d0.x * d0.y) + vec2(d1.x * d1.x - d1.y * d1.y, 2.0 * d1.x * d1.y) + vec2(d2.x * d2.x - d2.y * d2.y, 2.0 * d2.x * d2.y)) / 3.0;
     float h = longest(z0, z1, z2);
     float f2 = 2.0 * len2(wm - (w0 + w1 + w2) / 3.0) / max(len2(m2), 0.05 * h * h + 1e-30);
-    float dz = 0.125 * f2 * h * h / max(len2(fp), 1e-30);
+    float dz = 0.125 * f2 * h * h / max(len2(fp), 1e-30) * (uMode != 0 ? KEY_GLIDE_K : 1.0);
     vKDz = dz;
     float t0, t1, t2, sb = preKeyS(zb, t0);
     vKErr = length(vec2(preKeyS(zb + vec2(dz, 0.0), t1) - sb, preKeyS(zb + vec2(0.0, dz), t2) - sb));
