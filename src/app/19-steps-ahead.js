@@ -70,10 +70,35 @@
     svAhead = null;
     if (R) for (const s of R.slots) if (s && s.bm) s.bm.close();
   }
-  // the gate's part for motion M (svReady(M)), or null when M is played live without waiting on its frames
+  // Whether motion M's frames are the inverse pass's at its places, so a fill of them can keep them: its planned places
+  // (HomRange.aheadPlaces) every AHEAD_EXACT_STRIDE-th, and its last, each between two planes (its frames at rest are judged
+  // at rest) taking the inverse pass's paths there (svHomPaths: what the screen's frame draws by, svCarryExactHom). A motion
+  // that does not is played live at once: a fill of it would draw its frames up to the first that is not exact and then
+  // play live anyway (svAheadFrame's 'exact'). Kept for the motion's key (svAheadKey), as the gate asks again every poll
+  const AHEAD_EXACT_STRIDE = 6;
+  let svAheadExactMemo = null;
+  function svAheadExact(M) {
+    const key = svAheadKey(paneL, M);
+    if (svAheadExactMemo && svAheadExactMemo.key === key) return svAheadExactMemo.ok;
+    const xs = HomRange.aheadPlaces(M.from, M.to, M.ms, M.eased, AHEAD_DT);
+    const ks = [];
+    for (let k = 0; k < xs.length; k += AHEAD_EXACT_STRIDE) ks.push(k);
+    if (ks[ks.length - 1] !== xs.length - 1) ks.push(xs.length - 1);
+    let ok = true;
+    for (const k of ks) {
+      if (!ok) break;
+      const bt = svBetween(xs[k], M.span);
+      if (bt.u <= SV_REST_U || bt.b === bt.a) continue;
+      ok = (bt.map.mode === 1 || bt.map.mode === 3) && !isDeriv(bt.b) && !!svHomPaths(bt.b, bt.u, svSpanPaths(bt)).h;
+    }
+    svAheadExactMemo = { key, ok };
+    return ok;
+  }
+  // the gate's part for motion M (svReady(M)), or null when M is played live without waiting on its frames (its frames would
+  // not all be exact, svAheadExact)
   function svAheadPart(M) {
     if (!svAheadCan(M)) return null;
-    if (svAheadPlan(M) !== 'ahead') return null;
+    if (svAheadPlan(M) !== 'ahead' || !svAheadExact(M)) return null;
     const R = svAhead;
     if (!R || R.key !== svAheadKey(paneL, M)) return { done: 0, total: 1 };
     return { done: R.state === 'done' || R.state === 'live' ? 1 : Math.min(AHEAD_PART_MAX, R.n / R.N), total: 1 };
