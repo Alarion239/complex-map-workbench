@@ -232,7 +232,7 @@
     const why = R && R.state === 'live' && R.key === svAheadKey(paneL, M) ? R.why : plan === 'time' || plan === 'memory' ? plan : null;
     // (once for the chain's steps and the reason: a move of the camera, a selection or an edit of a shape says nothing again)
     const said = chainSig[nSteps()] + '|' + why;
-    if (svAheadSaid.has(said)) return;
+    if (!why || svAheadSaid.has(said)) return;
     svAheadSaid.add(said);
     svAheadNote = why === 'time' ? $t('The glide draws as it goes: its frames would take too long to prepare.') : why === 'memory' ? $t('The glide draws as it goes: its frames would not fit in memory.') : $t('The glide draws as it goes: a frame could not be prepared exactly.');
   }
