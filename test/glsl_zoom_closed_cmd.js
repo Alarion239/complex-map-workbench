@@ -1,19 +1,19 @@
 // GLSL parity of a polynomial zoom glide of degree 2 to 4 (#2797): its ops are AFF, a closed form (QUAD, RAT3, RAT4) and
 // AFF, and the closed form holds the zoom's certificate in its own coordinates (InvOps.zoomClosed's zc, two uInv cells
 // more). For z² + z, z³ + z, z³ − 3z (p = √3, a zero of f that is not 0; λ 6) and z⁴ + (2 + i) z (λ 2 + i) at the glide's u = U, the inverse program's walk
-// (test/glsl_inverse_test.js, `single` with `hom`: the first 8 visited leaves of each point, and the visited count) is
+// (test/glsl_inverse_test.js, `single` with `hom` and `closed`: the first 8 visited leaves of each point, and the visited count) is
 // compared with Inverse.enumerate's at NIN points inside the certificate's disc |w − p| < Rw (Inverse.zoomCert, radii up to
 // IN_R Rw) and NOUT outside it (OUT_R0 to OUT_R1 Rw), the shape a rectangle that holds every root:
 // - inside, both sides visit one leaf, the root that continues from z = w; outside, both visit every root (the degree);
 // - the leaves are the same points, each GPU leaf within Z_TOL (1 + |z|) of the CPU's.
-// Control: the CPU with the certificate off (Inverse.setCertOn(false)) visits every root inside the disc, so the GPU's
+// Every case is compared (the suite cannot pass on none). Control: the CPU with the certificate off (Inverse.setCertOn(false)) visits every root inside the disc, so the GPU's
 // count differs from it there.
 // Page: dist/glsl-inverse-test.html (test/make_glsl_inverse_test.py).
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const evp = new Function('ev', 'sleep', fs.readFileSync(path.join(DIR, '../inv_bench_evp.js'), 'utf8'))(ev, sleep);
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
-const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
+const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); return pass; };
 // the glide's u; the points inside and outside the disc, and their radii in Rw
 const U = 0.05, NIN = 24, NOUT = 24, IN_R = 0.9, OUT_R0 = 1.2, OUT_R1 = 3;
 // a GPU leaf is the CPU's within this, relative to 1 + |z|
@@ -41,7 +41,7 @@ for (const [expr, deg] of CASES) {
   const R = 1e3, shape = { id: 's1', kind: 'rect', a: [-R, -R], b: [R, R] };
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
   const win = { x0: Math.min(...xs) - 1, x1: Math.max(...xs) + 1, y0: Math.min(...ys) - 1, y1: Math.max(...ys) + 1 };
-  const run = await evp(`__invTestRun(${JSON.stringify({ single: { steps: [['custom', { expr, cut: 180 }]], shape, win, pts, pix: 0.03, alpha: 1, hom: U } })})`, 1800000);
+  const run = await evp(`__invTestRun(${JSON.stringify({ single: { steps: [['custom', { expr, cut: 180 }]], shape, win, pts, pix: 0.03, alpha: 1, hom: U, closed: true } })})`, 1800000);
   if (!ok(`${expr}: the walk ran`, Array.isArray(run), run)) continue;
   const off = await ev(`(() => {
     const St = (type, params) => ({ type, params: Object.assign(Funcs.defaults(type), params), on: true });
@@ -68,4 +68,5 @@ for (const [expr, deg] of CASES) {
   ok(`${expr} at u = ${U}: the GPU's leaves are the CPU's (within ${Z_TOL} (1 + |z|)) at every point`, r.sameCount === NIN + NOUT && r.sameLeaves === NIN + NOUT, r);
   ok(`${expr}: control: with the certificate off the CPU visits every root inside the disc, unlike the GPU`, r.controlDiffers === NIN && off.slice(0, NIN).every((v) => v === deg), { controlDiffers: r.controlDiffers, off: off.slice(0, 4) });
 }
+ok('every case was compared', CASES.every(([expr]) => !!info[expr]), Object.keys(info));
 return { pass: fails.length === 0, fails, info };

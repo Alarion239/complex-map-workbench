@@ -361,8 +361,10 @@ ${Array.from({ length: Math.ceil(NB / 2) - 1 }, (_, k) => `#if IX_NR_N > ${k + 1
     const data = new Float32Array(1024 * 2 * 4);
     o.pts.forEach((w, i) => { data[4 * i] = w[0]; data[4 * i + 1] = w[1]; data[4 * i + 2] = Math.fround(o.pix); });
     const st = { map: { mode: 0, a: 0, b: steps.length }, plan, prep, shape: o.shape, look: { alpha: o.alpha, alphaOwn: o.alpha }, extra: EXTRA_WALK };
-    // (the homotopy's functions, chainHom, come with the carried colour's program)
-    if (o.hom != null) { st.inv = GLChain.buildInverse(steps, planBuilt); st.extra = Object.assign({ carry: true }, EXTRA_WALK); st.view = { cx: 0, cy: 0, s: 1 }; st.dpr = 1; st.carry = { s: 0, T: 1, an: false }; }
+    // (the homotopy's functions, chainHom, come with the carried colour's program; o.closed: a glide whose ops are closed
+    // forms between affine maps (QUAD, RAT3, RAT4) needs none, and its walk is the plain one with the glide's program)
+    if (o.hom != null && o.closed) st.inv = GLChain.buildInverse(steps, planBuilt);
+    else if (o.hom != null) { st.inv = GLChain.buildInverse(steps, planBuilt); st.extra = Object.assign({ carry: true }, EXTRA_WALK); st.view = { cx: 0, cy: 0, s: 1 }; st.dpr = 1; st.carry = { s: 0, T: 1, an: false }; }
     if (o.members) return nrMembers(o, steps, built, planBuilt, plan, prep, st);
     const g = await gpuRun(st, data, NP, ROWS);
     if (g.error) return { error: g.error };
