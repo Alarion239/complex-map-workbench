@@ -86,6 +86,8 @@ const hatchCount = () => ev(`(() => {
   ok(`the gallery holds ${GALLERY}`, i >= 0, i);
   await ev(`__cmwExample(${i}); 1`);
   await settled({ max: SETTLE, until: '__cmwSteps().adopted' });
+  // (the example opens at N = 3, for its target's preimages; this suite is about the step repeated twenty times)
+  await ev('__cmwRepeat(1, 20); 1'); await settled({ max: SETTLE, until: '__cmwSteps().adopted && __cmwP().steps[0].repeat && __cmwP().steps[0].repeat.n === 20' });
   await ev('__cmwHideStrokes(true), 1');
   for (const surf of ['plane', 'sphere']) for (const scope of ['all', 'in']) {
     await ev(`__cmwSteps({ surf: '${surf}', scope: '${scope}', go: 0, now: true }); 1`);
