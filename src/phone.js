@@ -422,7 +422,7 @@ const Phone = (() => {
   function open(k, opt = {}) {
     if (!on) return;
     if (kind === k && k === 'tools' && opt.tab) { setTab(opt.tab); return; }
-    // (a sheet's own key closes it; an open Display sheet already follows the surface shown, so its key needs no refill)
+    // (a sheet's own key closes it; an open Display sheet already follows the surface shown)
     if (kind === k) { if (k !== 'edit') close(); return; }
     clearTimeout(anim);
     const was = kind;
