@@ -241,7 +241,11 @@
     if (!lay.length || !lay.every((d) => d.pre)) return false;
     if (T === 0) return !!carry.cauchy && lay.every((d, i) => GLR.drawPreMapped(d.res, Object.assign({}, sts[i], { carry: null, pattern: 'phase', sphN: 16 })));
     if (carry.cauchy || !lay.every((d, i) => d.e && carriedW(d.e, T, sts[i].preZ, map))) return false;
-    const draw = () => lay.every((d, i) => GLR.drawPreMapped(d.res, Object.assign({}, sts[i], { carry: Object.assign({}, carry, { w: true }) })));
+    return carryResolved(() => lay.every((d, i) => GLR.drawPreMapped(d.res, Object.assign({}, sts[i], { carry: Object.assign({}, carry, { w: true }) }))), ties);
+  }
+  // draw(): the stand-in's draws, through the resolve of ties when the frame's sheets can tie (ties: their count at the frame's
+  // start), as the meshes' own programs are drawn
+  function carryResolved(draw, ties) {
     const r = ties ? GLR.carryResolve(svTieBand(), draw, ties) : null;
     return r === null ? draw() : r;
   }
@@ -291,12 +295,12 @@
   }
   // the steps view's stand-in for a glide frame past the colour plane while its programs link (shapes: the frame's; map,
   // still: its map and whether it rests at a plane; T: the colour plane; carry, key: svCarryStyle's and the sheet key's; pane;
-  // moving: whether the frame is moving): the linking SphereMeshes of the end of the glide it is nearer to (the other end when
+  // moving: whether the frame is moving; ties: carryStandIn's): the linking SphereMeshes of the end of the glide it is nearer to (the other end when
   // that one is the identity), asked for while the frame's own programs link (smFor's linkOf), their source points mapped by
   // the frame's map (carriedPos) and coloured as a plane at rest is (carriedW: the points of the colour plane, z itself at
   // T = 0), with the program that carries no chain; false unless every shape has its mesh. The polar ring has no
   // SphereMesh: the pane's far corners stay bare. None in the Cauchy style, whose carried colour has no chain-free program
-  function carryGlideStandIn(shapes, map, still, T, carry, key, pane, moving) {
+  function carryGlideStandIn(shapes, map, still, T, carry, key, pane, moving, ties) {
     const ends = still || !map.mode || carry.cauchy ? null : homEnds(normalizeMap(map));
     if (!ends) return false;
     const near = (map.t ?? 0.5) < 0.5 ? 0 : 1, end = isIdentMap(ends[near]) ? ends[1 - near] : ends[near];
@@ -310,7 +314,7 @@
     }
     const m = pre.length;
     return m > 0 && pre.every((d) => carriedW(d.e, T, preZ, map)) && pre.every((d) => carriedPos(d.e, map, preZ, lim, moving))
-      && pre.every((d, i) => GLR.drawPreMapped(d.res, { map, view: pane.view, dpr: pane.dpr, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry: Object.assign({}, carry, { w: true }), key, depth: m === 1 ? 'only' : i === 0 ? 'first' : i === m - 1 ? 'last' : 'mid', preZ, posed: true }));
+      && carryResolved(() => pre.every((d, i) => GLR.drawPreMapped(d.res, { map, view: pane.view, dpr: pane.dpr, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry: Object.assign({}, carry, { w: true }), key, depth: m === 1 ? 'only' : i === 0 ? 'first' : i === m - 1 ? 'last' : 'mid', preZ, posed: true })), ties);
   }
   // job j's G at source point z, an evaluation: [ln |G| * PRE_ARG, arg G * PRE_ARG, G's real and imaginary parts]; on a
   // pole, ln |G| at PRE_LN, arg 0 and the parts infinite
