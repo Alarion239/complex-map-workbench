@@ -1,8 +1,8 @@
 // The steps view's glide of Γ by its series-reversion table (#1937, build plan PR 4b; 03-glide-rev.js), which replaces
-// Newton's method (NEWT) for the glides of shapes; Everywhere keeps the carried mesh:
+// Newton's method (NEWT) for the glides Inside regions; Everywhere keeps the carried mesh:
 // - Γ alone, Everywhere, at a window 9.4 × 8 about −0.5: no table is asked for, none is warmed or in use, and the glide's
 //   frames at u = 0.25, 0.5 and 0.75 take the carried mesh, as before (Everywhere under a Newton inverse);
-// - Γ with a disc (r 0.9 about 0, steps_glide_inverse_cmd's Γ scene): a table is built in the worker, warmed, and taken
+// - Γ with a disc (r 0.9 about 0, steps_glide_inverse_cmd's Γ scene), Inside regions: a table is built in the worker, warmed, and taken
 //   into use (__cmwGlideRev: one in use, nothing failed); the frames at u = 0.25 and 0.5 are drawn by the inverse pass with
 //   Γ's REV op between its two affine maps (AFF, REV, AFF), each matching the CPU reference (test/lib/held_frames.js's
 //   GI_REF: at a grid of pixels w the front point z of plane z with H_u(z) = w, by Newton's method from seeds over the
@@ -63,7 +63,7 @@ await view(1440, 900, false, false);
   await loadView('steps', ns, { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9, ci: 0, visible: true }], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s: 90 } });
   await ready();
   await ev(HELP);
-  await ev('__cmwSteps({ bare: true }), 1');
+  await ev(`__cmwSteps({ bare: true, scope: 'in' }), 1`);
   await park(0); await ev('window.__gi.p0 = __giGrab(), window.__gi.rev = {}, 1');
   // (the table: asked for by the glides the view makes ready at rest, built in the worker, warmed, then taken into use)
   await settled({ max: 180000, until: '__cmwGlideRev().key > 0' });

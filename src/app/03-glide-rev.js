@@ -16,7 +16,7 @@
   //   program links and draws at an idle moment. The glides, and the Play gate that waits on their programs, go on with
   //   the table in use (revCur) or Newton's method meanwhile, so a press never waits on its link. Once the jobs are done
   //   and no glide is under way, it is taken into use (glideRevWarmed).
-  // - Everywhere keeps the carried mesh: only the glides of shapes ask for a table (invHomPath).
+  // - Everywhere keeps the carried mesh: only the glides Inside regions ask for a table (invHomPath).
   // glideRevOf(b) -> the table for built step b's glide, or null (and a build asked for); glideRevKey() -> the number of
   // that table while it covers the view, else 0 (the glide plans' caches name it, so a view that leaves the table plans
   // by Newton's method again)
