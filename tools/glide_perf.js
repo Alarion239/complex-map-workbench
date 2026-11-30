@@ -18,7 +18,8 @@
 //              "__cmwSteps({ ahead: { cost: 1 } })" (a chain's render-ahead cost pinned under AHEAD_MS: its glides play live and
 //              no probe runs), "__cmwHideStrokes(true)" (no outlines or pulled-back regions)
 // --prof       a V8 CPU profile over the glides, <label>.<scene>.cpuprofile beside --out (open it in Chrome's DevTools)
-// --label L    the name of this run in the output lines (default the dist's folder name)
+// --label L    the name of this run in the output lines (default: the name of the folder that holds dist/, e.g. a worktree's;
+//              'url' with --url)
 // --out FILE   the results as JSON (per scene: the rows below, gl: calls per frame, seq: each glide's frame ms, probe: the
 //              render-ahead state at the end: the chain's cost, its plan, the last motion's frames drawn ahead and the probe's log)
 // The browser is the perf suite's (test/regress/perf/cdp.js: Chrome, with the platform's ANGLE back end, Metal on a Mac; CMW_ANGLE
@@ -30,6 +31,8 @@
 //   motion                   ms from that frame to the last place shown (the median glide)
 //   shown int p50 / p95 / max  ms between frames whose place moved: what the eye sees
 //   fr                       frames drawn over the measured glides; int: rAF intervals of those frames
+//                            (classic scenes: every frame of the glide; their plane Y is a 2D canvas, so gpu and gl/frame read
+//                            about 0)
 //   cpu / gpu p50 / p95      the main thread's ms in rAF callbacks, and the 1-px sync's ms (--sync 1), per frame that drew; a wait
 //                            for the GPU inside the frame (a readback, a synchronous query; which calls wait depends on the browser)
 //                            counts in cpu, so read their sum as the frame's cost and gpu as what was left at its end
@@ -42,24 +45,24 @@
 //   polyland  poly on the Landscape;  cpoly, crat, cdef, cpull: the scene in the classic view, its › / ‹ glide (one step a press)
 const fs = require('fs');
 const path = require('path');
-const http = require('http');
 const ROOT = path.resolve(__dirname, '..');
 const { launch, sleep } = require(path.join(ROOT, 'test', 'regress', 'perf', 'cdp.js'));
+const { BASE, sceneState } = require(path.join(ROOT, 'test', 'regress', 'perf', 'scenes.js'));
+const { serve } = require(path.join(ROOT, 'ci', 'lib.js'));
 
-const BASE = { v3: true, v4: true, v5: true, nextId: 50, focus: 0, targets: [], pattern: 'checker', lines: true, unit: true, snap: true, alpha: 0.85, outline: true, sheets: false };
+// the saved pages: def and pull are the perf suite's scenes (default, stages3); poly and rat are this tool's own
 const SC = {
   poly: { shapes: [{ id: 's1', kind: 'disc', c: [0.2, 0.1], r: 0.9 }], steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 110 } },
   rat: { shapes: [{ id: 's1', kind: 'disc', c: [0.3, 0.2], r: 0.8 }], steps: [{ type: 'custom', params: { expr: '\\frac{z^2-1}{z^2+1}', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 110 } },
-  def: { shapes: [{ id: 's1', kind: 'formula', expr: '|\\Im z|<\\frac{\\pi}{2}' }, { id: 's2', kind: 'line', a: [0, 0.8], b: [1, 0.8] }, { id: 's3', kind: 'point', p: [0, 0], label: 'z₀' }], steps: [{ type: 'exp', params: {}, on: true }, { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' }, on: true }], srcView: { cx: 0, cy: 0, s: 52 } },
-  pull: { shapes: [{ id: 's1', kind: 'disc', c: [0.2, 0.1], r: 0.5 }, { id: 's2', kind: 'disc', c: [1, 0.5], r: 0.6, stage: 1 }, { id: 's3', kind: 'halfplane', a: [1.5, 0], b: [1.5, 1], stage: 2 }, { id: 's4', kind: 'annulus', c: [0, 0], r1: 2, r2: 5, stage: 3 }], steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'add', params: { c: '1' }, on: true }, { type: 'exp', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 110 } },
 };
+const PERF_SCENE = { def: 'default', pull: 'stages3' };
 // a run: [the saved page, the surface ('plane', 'land' or 'classic'), the scope]
 const RUNS = {
   poly: ['poly', 'plane', 'all'], rat: ['rat', 'plane', 'all'], def: ['def', 'plane', 'all'], pull: ['pull', 'plane', 'all'],
   defin: ['def', 'plane', 'in'], land: ['def', 'land', 'all'], polyland: ['poly', 'land', 'all'],
   cpoly: ['poly', 'classic'], crat: ['rat', 'classic'], cdef: ['def', 'classic'], cpull: ['pull', 'classic'],
 };
-const stateOf = (run) => Object.assign({}, BASE, SC[RUNS[run][0]]);
+const stateOf = (run) => { const k = RUNS[run][0]; return PERF_SCENE[k] ? sceneState(PERF_SCENE[k]) : Object.assign({}, BASE, SC[k]); };
 
 // GL call counters, installed before the perf suite's inject.js (whose sync readPixels they count too), and a sampler of the
 // glide's place each frame on the page's own requestAnimationFrame (inject.js times the app's callbacks, not this one)
@@ -83,18 +86,6 @@ const COUNT = `(() => {
 })();`;
 const INJECT = fs.readFileSync(path.join(ROOT, 'test', 'regress', 'perf', 'inject.js'), 'utf8');
 
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png' };
-// a static server of root on a free port (127.0.0.1) -> the server
-function serve(root) {
-  return new Promise((res) => {
-    const s = http.createServer((q, r) => {
-      const p = path.join(root, decodeURIComponent(q.url.split('?')[0]));
-      if (!p.startsWith(root)) { r.writeHead(403); r.end(); return; }
-      fs.readFile(p, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'content-type': MIME[path.extname(p)] || 'application/octet-stream' }); r.end(d); });
-    });
-    s.listen(0, '127.0.0.1', () => res(s));
-  });
-}
 const q = (a, p) => { if (!a.length) return NaN; const s = a.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * (s.length - 1) + 0.5))]; };
 const r1 = (x) => Math.round(x * 10) / 10;
 
@@ -103,8 +94,8 @@ async function pageBase(o) {
   if (o.url) return { base: o.url.endsWith('/') ? o.url : o.url + '/', close: () => {} };
   const dist = path.resolve(o.dist || path.join(ROOT, 'dist'));
   if (!fs.existsSync(path.join(dist, 'test.html'))) throw new Error(`no test.html in ${dist}: run python3 build.py`);
-  const srv = await serve(dist);
-  return { base: `http://127.0.0.1:${srv.address().port}/`, close: () => srv.close() };
+  const { server, base } = await serve(dist);
+  return { base, close: () => server.close() };
 }
 let nsN = 0;
 // opens run `run` on browser B (its saved page under a fresh namespace) and waits for its hooks and a quiet page; classic: the
@@ -149,7 +140,7 @@ async function main() {
         let go, moving;
         if (classic) {
           // (the classic view: the plane Y's glide through the steps, one step a press of › or ‹, to its landing each)
-          go = async (to) => { for (let i = 0; i < n; i++) { await B.ev(`__cmwGlide(${to === 0 ? -1 : 1}), 1`); await sleep(20); await B.until('!__cmwGlide().moving', 30000, 16); } };
+          go = async (to) => { for (let i = 0; i < n; i++) { await B.ev(`__cmwGlide(${to === 0 ? -1 : 1}), 1`); await B.until('!__cmwGlide().moving', 30000, 16); } };
           moving = '__cmwGlide().moving';
         } else {
           await B.ev(`__cmwSteps({ scope: '${scope}', surf: '${surf}', go: 0, now: true }), 1`);
@@ -167,13 +158,14 @@ async function main() {
           await B.ev(classic ? '__sampStart(() => __cmwGlide().x)' : '__sampStart(() => __cmwSteps().x)');
           const a = await B.ev(`(__perf.sync = ${SYNC}, performance.now())`);
           await go(to);
-          await sleep(30);
           await B.until(`!(${moving})`, 60000, 16);
           const b = await B.ev('performance.now()');
           const smp = await B.ev('__sampStop()');
           const gl1 = await B.ev('Object.assign({}, __glc)');
           const fr = await B.ev(`__perf.frames.filter((f) => f.ts >= ${a} - 1 && f.t0 <= ${b}).map((f) => [f.ts, f.t0, f.t1, f.cpu, f.gpu, f.draws])`);
-          const drawn = fr.filter((f) => f[5] > 0 || f[3] > 1.5);
+          // (the frames that drew: in the classic view every frame of the glide, whose plane Y is drawn on a 2D canvas with no
+          // WebGL draw)
+          const drawn = classic ? fr : fr.filter((f) => f[5] > 0 || f[3] > 1.5);
           const ints = [];
           for (let i = 1; i < drawn.length; i++) ints.push(drawn[i][0] - drawn[i - 1][0]);
           let mv = -1;

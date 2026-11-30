@@ -14,7 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
-const { launch, sleep } = require(path.join(ROOT, 'test', 'regress', 'perf', 'cdp.js'));
+const { launch } = require(path.join(ROOT, 'test', 'regress', 'perf', 'cdp.js'));
 const P = require('./glide_perf.js');
 
 // the wrapper, installed in the page once the scene is warm: the GL contexts are inject.js's (__perf.gls)
@@ -56,7 +56,7 @@ async function main() {
       await B.until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', 90000, 250).catch(() => {});
       if (SETUP) await B.ev(SETUP);
       await P.settle(B);
-      const glide = async (to) => { await B.ev(`__cmwSteps({ go: ${to === 'last' ? '__cmwSteps().planes.length - 1' : to} }), 1`); await sleep(50); await B.until('!__cmwSteps().moving', 120000, 50); await P.settle(B, 10000); };
+      const glide = async (to) => { await B.ev(`__cmwSteps({ go: ${to === 'last' ? '__cmwSteps().planes.length - 1' : to} }), 1`); await B.until('!__cmwSteps().moving', 120000, 50); await P.settle(B, 10000); };
       await glide('last'); await glide(0);
       await B.ev(WRAP);
       await glide('last'); await glide(0);
