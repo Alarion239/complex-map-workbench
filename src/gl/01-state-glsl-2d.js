@@ -239,8 +239,9 @@ vec3 dcolorD(vec2 w, vec2 wx, vec2 wy) {
 // the colour itself, from w and its footprints (the change of a value over one device pixel, named with an f in front of the value's name):
 // r = |w|, th = arg w, lr = ln |w| and flr its footprint, faw arg w's footprint, g = w / uGrid and gw its footprint,
 // fw0 w's own; xm = lr / q and xp = th / q are the modulus and phase in sectors of q = tau / uSectors, fm and fp their
-// footprints. Each helper a style takes more than once (pwheel, sawAA, and the lines iso * dfade and iso0 whose widths
-// scale with uDpr) has one call site, in a loop whose trip count the style sets: a shader compiler inlines every call
+// footprints. The styles share the call sites of their wheel colours (pwheel) and of the lines whose widths scale with
+// uDpr (iso * dfade, iso0), each call's arguments chosen by the style: a shader compiler inlines every call. (No loop
+// over the calls: on a software renderer such a loop costs a cheap inverse draw about a fifth of its time)
 vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g, vec2 gw, vec2 fw0) {
   float q = TAU / max(uSectors, 1.0);
   float xm = lr / q, fm = flr / q;
@@ -252,41 +253,35 @@ vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g,
   }
   bool phase = uStyle == 2, classic = uStyle == 1, contours = uStyle == 4, grid = uStyle == 3, tiles = !(phase || classic || contours || grid);
   // L: the lightness of Modulus's (classic) and the Tiles' wheel colour; ref: the neutral lightness of the style's (pwheel)
-  float L = 0.75, ref = 0.75, u = 0.0, sm = 0.0, sp = 0.0;
+  float L = 0.75, ref = 0.75, u = 0.0;
   if (classic) { u = (2.0 / PI) * atan(r); L = 0.08 + 0.88 * u; ref = 0.52; }
-  for (int k = 0; k < (tiles ? 2 : 0); k++) { float s = sawAA(k == 0 ? xm : xp, k == 0 ? fm : fp); if (k == 0) sm = s; else sp = s; }
-  if (tiles) { L = 0.62 + (1.0 - smoothstep(0.25, 0.6, max(fm, fp))) * (0.20 * (sm - 0.5) + 0.07 * (sp - 0.5)); ref = 0.62; }
-  // the wheel colours: Grid three, Contours two, Phase and Tiles one, Modulus one with the phase-only Arb palette (uPal 2)
-  vec3 p0 = vec3(0.0), p1 = p0, p2 = p0;
-  for (int k = 0; k < (grid ? 3 : contours ? 2 : classic && uPal != 2 ? 0 : 1); k++) {
-    vec3 c = pwheel(th, grid ? (k == 0 ? 0.90 : k == 1 ? 0.45 : 0.30) : contours && k == 1 ? (uDark > 0.5 ? 0.80 : 0.55) : L, ref, pb);
-    if (k == 0) p0 = c; else if (k == 1) p1 = c; else p2 = c;
+  if (tiles) {
+    float sm = sawAA(xm, fm), sp = sawAA(xp, fp);
+    L = 0.62 + (1.0 - smoothstep(0.25, 0.6, max(fm, fp))) * (0.20 * (sm - 0.5) + 0.07 * (sp - 0.5));
+    ref = 0.62;
   }
-  // the lines whose widths scale with uDpr: isolines a0..a3 (a weight times iso * dfade) and zero lines e0, e1 (iso0).
-  // Contours: the modulus and phase isolines and |w| = 1; Grid: the coordinate net at g and at g / 5, and the axes
-  float a0 = 0.0, a1 = 0.0, a2 = 0.0, a3 = 0.0, e0 = 0.0, e1 = 0.0;
-  for (int k = 0; k < (grid ? 4 : contours ? 2 : 0); k++) {
-    float x = grid ? (k == 0 ? g.x : k == 1 ? g.y : k == 2 ? g.x / 5.0 : g.y / 5.0) : k == 0 ? xm : xp;
-    float fx = grid ? (k == 0 ? gw.x : k == 1 ? gw.y : k == 2 ? gw.x / 5.0 : gw.y / 5.0) : k == 0 ? fm : fp;
-    float a = (contours && k == 0 ? 0.5 : 1.0) * iso(x, fx, grid ? (k < 2 ? uDpr : 1.75 * uDpr) : k == 0 ? uDpr : 1.25 * uDpr) * dfade(fx);
-    if (k == 0) a0 = a; else if (k == 1) a1 = a; else if (k == 2) a2 = a; else a3 = a;
-  }
-  for (int k = 0; k < (grid ? 2 : contours ? 1 : 0); k++) {
-    float e = iso0(grid ? (k == 0 ? w.x : w.y) : lr, grid ? (k == 0 ? fw0.x : fw0.y) : flr, 1.75 * uDpr);
-    if (k == 0) e0 = e; else e1 = e;
-  }
+  // the first wheel colour, every style's (Modulus's with the phase-only Arb palette alone, uPal 2: the wheel's Modulus
+  // mixes its own, the other Arb palettes carry |F| themselves)
+  vec3 p0 = classic && uPal != 2 ? pb : pwheel(th, grid ? 0.90 : L, ref, pb);
   if (phase) return p0;   // Phase
   if (classic) {        // Modulus (classic): zeros black, poles white
-    // (an Arb palette carries |F| itself, all but the phase-only one)
-    vec3 c = uPal == 0 ? mix(gray(L), wheel(th, L), min(1.0, 5.2 * u * (1.0 - u))) : uPal == 2 ? p0 : pb;
+    vec3 c = uPal == 0 ? mix(gray(L), wheel(th, L), min(1.0, 5.2 * u * (1.0 - u))) : p0;
     float l2 = lr * 1.4426950408889634, f2 = flr * 1.4426950408889634;
     return mix(c, vec3(0.0), 0.15 * iso(l2, f2, 1.0) * dfade(f2));
   }
+  // Tiles (enhanced): conformal squares, modulus x e^(2pi/n) and phase 2pi/n per tile
+  if (tiles) return mix(p0, vec3(1.0), 0.6 * iso0(lr, flr, 1.25));
+  // Contours and Grid share the call sites of their lines (widths in uDpr) and of their second wheel colour p1. Contours:
+  // the modulus and phase isolines a0, a1 and the line |w| = 1, e0; Grid: the coordinate net at g (a0, a1) and the
+  // real axis e0, then (below) the net at g / 5 and the imaginary axis
+  float a0 = (contours ? 0.5 : 1.0) * iso(grid ? g.x : xm, grid ? gw.x : fm, uDpr) * dfade(grid ? gw.x : fm);
+  float a1 = iso(grid ? g.y : xp, grid ? gw.y : fp, (grid ? 1.0 : 1.25) * uDpr) * dfade(grid ? gw.y : fp);
+  float e0 = iso0(grid ? w.x : lr, grid ? fw0.x : flr, 1.75 * uDpr);
+  vec3 p1 = pwheel(th, grid ? 0.45 : uDark > 0.5 ? 0.80 : 0.55, 0.75, pb);
   if (contours) return mix(mix(mix(mix(uPlane, p0, 0.12), uInk, a0), p1, a1), uInk, e0);   // Contours
   // Grid: the pullback of the image's coordinate net
-  if (grid) return mix(mix(mix(p0, uPlane, 0.35), p1, 0.85 * max(a0, a1)), p2, max(max(a2, a3), max(e0, e1)));
-  // Tiles (enhanced): conformal squares, modulus x e^(2pi/n) and phase 2pi/n per tile
-  return mix(p0, vec3(1.0), 0.6 * iso0(lr, flr, 1.25));
+  float l5 = max(iso(g.x / 5.0, gw.x / 5.0, 1.75 * uDpr) * dfade(gw.x / 5.0), iso(g.y / 5.0, gw.y / 5.0, 1.75 * uDpr) * dfade(gw.y / 5.0));
+  return mix(mix(mix(p0, uPlane, 0.35), p1, 0.85 * max(a0, a1)), pwheel(th, 0.30, 0.75, pb), max(l5, max(e0, iso0(w.y, fw0.y, 1.75 * uDpr))));
 }
 `;
   // fixed-in-world light rig (spec 6.9), all in linear light

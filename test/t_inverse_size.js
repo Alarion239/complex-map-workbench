@@ -32,9 +32,9 @@ function glideProgram(steps, k, t, globe) {
 // homotopy halfway through sin); the default example (Strip to disk) and the Mountain King: their first glide halfway
 const MARGIN = 0.01;
 const PROGRAMS = [
-  { name: 'exp(sin z), glide 1 at t = 0.25', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, ops: 'AFF,SIN,AFF', kb: { plane: 51.62, globe: 54.79 } },
-  { name: 'the default example, glide 1', steps: [St('exp'), St('mobius', { a: '1', b: '-1', c: '1', d: '1' })], t: 0.5, ops: 'AFF,EXP,AFF,MOB', kb: { plane: 54.28, globe: 58.01 } },
-  { name: 'the Mountain King, glide 1', steps: ctx.SEASONG.steps.map((s) => St(s.type, s.params)), t: 0.5, ops: 'MOB,X', kb: { plane: 119.11, globe: 121.15 } },
+  { name: 'exp(sin z), glide 1 at t = 0.25', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, ops: 'AFF,SIN,AFF', kb: { plane: 54.41, globe: 57.58 } },
+  { name: 'the default example, glide 1', steps: [St('exp'), St('mobius', { a: '1', b: '-1', c: '1', d: '1' })], t: 0.5, ops: 'AFF,EXP,AFF,MOB', kb: { plane: 57.07, globe: 60.81 } },
+  { name: 'the Mountain King, glide 1', steps: ctx.SEASONG.steps.map((s) => St(s.type, s.params)), t: 0.5, ops: 'MOB,X', kb: { plane: 120.22, globe: 122.26 } },
 ];
 const rows = [];
 for (const p of PROGRAMS) {

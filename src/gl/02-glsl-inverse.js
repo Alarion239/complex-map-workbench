@@ -533,35 +533,22 @@ float ixMobCentre(vec2 base, vec2 p, vec2 uc, float ms) {
   }
   return best;
 }
-// additive family: members u_m = base + m p; d0 = du/dw. The quotients (ref - base) / p, z0 and q, and the moduli
-// |q|, |d0|, |A| and |p|, come from one cdiv and one cx_abs call site, in loops whose trip counts are uniforms: a shader
-// compiler inlines every call
+// additive family: members u_m = base + m p; d0 = du/dw
 void ixRangeAdd(int j, Lf L, vec2 base, vec2 p, vec2 d0, out float lo, out float hi, out float hlo, out float hhi, out float ms) {
   lo = -IX_INF; hi = IX_INF; hlo = IX_INF; hhi = -IX_INF;
-  vec2 ref = uIxRef[j], A = uIxAB[j].xy;
-  bool rf = ixFin(ref);
-  int rk = uIxRK[j];
-  vec2 mr = vec2(0.0), z0 = mr, q = mr;
-  for (int k = 0; k < 3 * uIxOne; k++) {
-    if (k == 0 ? !rf : rk != 1) continue;
-    vec2 c = cdiv(k == 0 ? ref - base : k == 1 ? base - uIxAB[j].zw : p, k == 0 ? p : A);
-    if (k == 0) mr = c; else if (k == 1) z0 = c; else q = c;
-  }
-  float qa = 0.0, d0a = 0.0, Aa = 0.0, pa = 0.0;
-  for (int k = 0; k < 4 * uIxOne; k++) {
-    if (rk == 1 ? k == 3 : rk != 2 || k < 3) continue;
-    float a = cx_abs(k == 0 ? q : k == 1 ? d0 : k == 2 ? A : p);
-    if (k == 0) qa = a; else if (k == 1) d0a = a; else if (k == 2) Aa = a; else pa = a;
-  }
-  ms = rf ? floor(mr.x + 0.5) : 0.0;
+  vec2 ref = uIxRef[j];
+  ms = ixFin(ref) ? floor(cdiv(ref - base, p).x + 0.5) : 0.0;
   if (!(abs(ms) < 1e30)) ms = 0.0;
 #if IX_MOB
   if (j == uIxStopOp && uIxStopMobOn) ms = ixMobCentre(base, p, ref, ms);
 #endif
+  int rk = uIxRK[j];
   if (rk == 1) {
     // the member line z_m = z0 + m q clipped to the shape grown by the anti-aliasing margin (1.5 image px in z, at most
     // half a member spacing)
-    float rho = d0a * ixScale(L.J) * ixPix / Aa;
+    vec2 A = uIxAB[j].xy, z0 = cdiv(base - uIxAB[j].zw, A), q = cdiv(p, A);
+    float qa = cx_abs(q);
+    float rho = cx_abs(d0) * ixScale(L.J) * ixPix / cx_abs(A);
     float mt = min(1.5 * rho / qa, 0.5);
     if (!(mt >= 0.0)) mt = 0.5;
     float tl, th, tl2, th2;
@@ -570,7 +557,7 @@ void ixRangeAdd(int j, Lf L, vec2 base, vec2 p, vec2 d0, out float lo, out float
     if (tl2 <= th2) { hlo = floor(tl2) + 2.0; hhi = ceil(th2) - 2.0; }
   } else if (rk == 2) {
     vec4 bx = uIxBox[j];
-    float t0 = dot(base, p) / pa;
+    float pa = cx_abs(p), t0 = dot(base, p) / pa;
     if (bx.z > -IX_INF) lo = max(lo, ceil((bx.z - t0) / pa) - 1.0);
     if (bx.w < IX_INF) hi = min(hi, floor((bx.w - t0) / pa) + 1.0);
   }
