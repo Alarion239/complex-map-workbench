@@ -99,14 +99,16 @@ for (const id of ['settingsBtn', 'exportBtn', 'shareBtn', 'helpBtn', 'soundMore'
 const NAMES = exampleNames();
 // (the empty canvas has no chain to build: ready with nothing to do)
 const READY = `(__cmwSteps().ready.ready || __cmwSteps().ready.total === 0)`;
+// (a slow example's Landscape takes over 35 s on lavapipe, a natural boundary's for one; the wait ends when it is ready)
+const EX_MAX = 120000;
 for (let i = 0; i < NAMES.length; i++) {
   const ok = await ev(`(() => { try { __cmwExample(${i}); return true; } catch (e) { return String(e); } })()`);
   if (ok !== true) { errs.push({ t: 'walk', m: `example ${i} (${NAMES[i]}) did not open: ${ok}` }); continue; }
-  if (!(await S('example ' + i, READY, 30000))) continue;
+  if (!(await S('example ' + i, READY, EX_MAX))) continue;
   const c = await center('#overlayL');
   if (c) { await move(c[0], c[1]); await S(`example ${i} hover`); }
   await ev(`__cmwSteps({ surf: 'land' }), 1`);
-  if (await S(`example ${i} land`, `__cmwSteps().surf === 'land' && ${READY}`, 30000)) count('examples');
+  if (await S(`example ${i} land`, `__cmwSteps().surf === 'land' && ${READY}`, EX_MAX)) count('examples');
   await ev(`__cmwSteps({ surf: 'plane' }), 1`);
 }
 // ---- tools: each tool's hint

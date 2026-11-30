@@ -32,7 +32,8 @@ const SHARDS = [
   // ([#465] raw TeX on screen, a language a run)
   { id: 'raw-tex', suites: ['raw_tex_cmd.js#en', 'raw_tex_cmd.js#ru', 'raw_tex_cmd.js#it', 'raw_tex_classic_cmd.js#en', 'raw_tex_classic_cmd.js#ru', 'raw_tex_classic_cmd.js#it'] },
   { id: 'i18n', suites: ['i18n_cmd.js', 'i18n_classic_cmd.js', 'phone_plane_cmd.js#lang', 'sum_budget_note_cmd.js', 'sum_runout_cmd.js', 'sum_terms_cmd.js'] },   // 334 + 164 + 112 + 21 + 41 + 30 + 60 (sum_budget_note, sum_runout, sum_terms: lavapipe, locally)
-  // (the steps walk beside the classic one: P12a, #998, deletes the classic walk and leaves each shard the steps walk's time)
+  // (the steps walk beside the classic one, both shards over the aim of about 15 minutes until P12a, #998, deletes the classic
+  // walk and leaves each shard the steps walk's time: 509 s, and 993 s with the phone suites)
   { id: 'i18n-desktop', suites: ['i18n_walk_cmd.js#1440', 'i18n_walk_steps_cmd.js#1440'] },                                                // 693 + 509 (i18n_walk_steps: lavapipe, locally)
   { id: 'i18n-phone', suites: ['i18n_walk_cmd.js#390-dark', 'i18n_walk_steps_cmd.js#390-dark', 'phone_tall_bar_keys_cmd.js', 'phone_chip_room_cmd.js'] },                 // 601 + 549 + 254 + 190 (i18n_walk_steps, phone_tall_bar_keys, phone_chip_room: lavapipe, locally)
   { id: 'phone-swap-1', suites: ['phone_toast_chain_cmd.js', 'steps_toast_ctx_cmd.js', 'phone_toast_lines_cmd.js', 'phone_toast_sheet_cmd.js', 'phone_toast_dialog_cmd.js', 'phone_toast_lane_cmd.js', 'steps_link_cover_cmd.js'] },   // 379 + 326 + 37; phone_toast_dialog about 7 s, phone_toast_lane about 220 s (lavapipe, locally)
