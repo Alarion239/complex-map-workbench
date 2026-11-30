@@ -73,8 +73,8 @@ const git = (...a) => { try { return execFileSync('git', a, { cwd: ROOT, encodin
   check('judge: an entry the base did not have passes (a file newly over the aim)', judge(Object.assign(B(2855, 2864), { 'src/x.js': 1600 }), B(2855, 2864), R, R).length === 0);
   check('judge: a file RESET does not name may not rise against a base before RESET', judge(Object.assign(B(2855, 2864), { 'src/x.js': 1700 }), Object.assign(B(2150, 2887), { 'src/x.js': 1600 }), R, null).length === 1);
   check('judge: a base without SIZE_BUDGET has nothing to compare', judge(B(9999, 9999), null, R, null).length === 0);
-  // (rvD on #2780: main's table had no steps-view entry and no RESET, so judged against main alone a raise of it passed;
-  // judged against the integration branch too, which has both, it fails)
+  // (a base whose table lacks the file's entry, or has no RESET yet, lets a raise through; judged against a base that
+  // has both as well, it fails)
   const main = { 'src/tour.js': 2582, 'src/glsl.js': 2150 };
   const both = (now) => [...judge(now, main, R, null), ...judge(now, B(2855, 2864), R, R)];
   check('judge: a raise main\'s table cannot see passes against main alone', judge(B(2855, 2887), main, R, null).length === 0);
