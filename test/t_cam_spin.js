@@ -6,7 +6,8 @@
 //  * the spin ends within its 51 steps' time (0.85 s) and one frame at any frame length from 120 fps to 1.7 fps, and turns the camera
 //    by the angle of the 60 fps spin, within the 1e-3 rad its end leaves; control: a frame taken as one step (the old rule) takes 51 frames, 30 s at 600 ms;
 //  * a frame of many steps (a hidden tab's) ends the spin at once, the whole turn done (10 steps' worth of the speed), and no NaN;
-//  * the pitch keeps its limits at any frame length.
+//  * the pitch keeps its limits at any frame length;
+//  * the release speed's scale (spinMoveScale): a move's time over a step, clamped to 4 to 250 ms, so a finger's speed gives one spin.
 // Run: node test/t_cam_spin.js
 const vm = require('vm');
 const { source, fnText } = require('./src_text');
@@ -18,8 +19,9 @@ const sb = { Math, DEG, pitchMin: () => PMIN };
 vm.createContext(sb);
 const consts = /^ *const SPIN_DECAY[^\n]*$/m.exec(APP);
 check('the constants are in the app', !!consts);
-vm.runInContext(`${consts ? consts[0] : ''}\n${fnText(APP, 'spinStep')}\n;globalThis.spinStep = spinStep; globalThis.K = { SPIN_DECAY, SPIN_STEP_MS, SPIN_END };`, sb);
-const { spinStep } = sb, { SPIN_DECAY, SPIN_STEP_MS, SPIN_END } = sb.K;
+const lineOf = (re) => { const m = re.exec(APP); check(`${re.source.slice(0, 30)}: in the app`, !!m); return m ? m[0] : ''; };
+vm.runInContext(`${consts ? consts[0] : ''}\n${lineOf(/^ *const SPIN_MOVE_MS[^\n]*$/m)}\n${lineOf(/^ *const spinMoveScale[^\n]*$/m)}\n${fnText(APP, 'spinStep')}\n;globalThis.spinStep = spinStep; globalThis.spinMoveScale = spinMoveScale; globalThis.K = { SPIN_DECAY, SPIN_STEP_MS, SPIN_END, SPIN_MOVE_MS };`, sb);
+const { spinStep, spinMoveScale } = sb, { SPIN_DECAY, SPIN_STEP_MS, SPIN_END, SPIN_MOVE_MS } = sb.K;
 check('the step is 1/60 s, the decay 0.9, the end 1e-4', Math.abs(SPIN_STEP_MS - 1000 / 60) < 1e-12 && SPIN_DECAY === 0.9 && SPIN_END === 1e-4, [SPIN_DECAY, SPIN_STEP_MS, SPIN_END]);
 const cam = (o) => Object.assign({ yaw: 0.3, pitch: 0.2, vyaw: 0, vpitch: 0 }, o);
 const spins = (c) => Math.abs(c.vyaw) > SPIN_END || Math.abs(c.vpitch) > SPIN_END;
@@ -82,5 +84,13 @@ for (const dt of [SPIN_STEP_MS, 100, 600, 5000]) for (const vp of [1.2, -1.2]) {
   for (let f = 0; f < 300 && spins(c); f++) { spinStep(c, dt / SPIN_STEP_MS); seen.push(c.pitch); }
   check(`${dt.toFixed(0)} ms frames, vpitch ${vp}: the pitch stays in [-60°, 88°]`, seen.every((p) => p >= PMIN - 1e-12 && p <= 88 * DEG + 1e-12), seen.slice(0, 3));
 }
+// 6. the release speed's scale (onMove): a move's turn times it is the turn per 1/60 s, from the move's own time
+check('the time of a move is clamped to 4 and 250 ms', SPIN_MOVE_MS[0] === 4 && SPIN_MOVE_MS[1] === 250, SPIN_MOVE_MS);
+check('a move of one step (16.67 ms) keeps its turn, exactly', spinMoveScale(SPIN_STEP_MS) === 1);
+for (const dt of [4, 8.33, 16.67, 33.33, 50, 100, 150, 200, 250]) check(`a finger's speed gives one spin: ${dt} ms times the scale is one step`, Math.abs(dt * spinMoveScale(dt) - SPIN_STEP_MS) <= 1e-9, [dt, spinMoveScale(dt)]);
+check('a move under 4 ms reads as 4 ms (a quarter step, the scale 4.17)', Math.abs(spinMoveScale(1) - SPIN_STEP_MS / 4) < 1e-12 && Math.abs(spinMoveScale(0.2) - SPIN_STEP_MS / 4) < 1e-12);
+check('a move over 250 ms reads as 250 ms, not as a longer one', Math.abs(spinMoveScale(400) - SPIN_STEP_MS / 250) < 1e-12 && Math.abs(spinMoveScale(5000) - SPIN_STEP_MS / 250) < 1e-12);
+check('control: a move of 100 ms is not read as 50 ms (the scale is 1/6, not 1/3)', Math.abs(spinMoveScale(100) - 1 / 6) < 1e-3 && spinMoveScale(100) < 0.2, spinMoveScale(100));
+check('no time of its own (0, negative, NaN) is one step', spinMoveScale(0) === 1 && spinMoveScale(-3) === 1 && spinMoveScale(NaN) === 1);
 console.log(`${n} checks, ${bad} failed`);
 process.exit(bad ? 1 : 0);

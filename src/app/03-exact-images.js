@@ -385,7 +385,7 @@
   // a camera still turning after its drag is let go (its momentum) moves too: its frames would otherwise be drawn as rest frames,
   // each at a new distance, and All sheets at the Max mesh would rebuild their refinement in every one
   function camSpin() {
-    try { for (const c of [cam, camL, camS]) if (c && (Math.abs(c.vyaw) > SPIN_END || Math.abs(c.vpitch) > SPIN_END)) return true; } catch (e) { /* (before the cameras exist) */ }
+    try { for (const c of [cam, camL]) if (c && (Math.abs(c.vyaw) > SPIN_END || Math.abs(c.vpitch) > SPIN_END)) return true; } catch (e) { /* (before the cameras exist) */ }
     return false;
   }
   // An inverse program that landed is warmed (GLR.warmInverse: a one-pixel draw with a real pass's state builds its
@@ -776,7 +776,7 @@
     ctx.globalAlpha = 1;
     ctx.font = `13px ${TH.ui}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     // (a phone's note is centred in the room left of the key column and wraps to that width)
-    const free = pane.w - (document.documentElement.classList.contains('ph') && !pane.canvas.closest('.ph-inset') ? PH_RAIL : 0);
+    const free = pane.w - (document.documentElement.classList.contains('ph') ? PH_RAIL : 0);
     // the note's box centred in the room from left to right: below the centre, clear of a point at the view's middle, and clear of a message
     // standing over the plane (the note moves up only when it has to, and stays inside the pane); the 1 px below: the box is drawn on the
     // half pixel and its stroke is a pixel wide
@@ -925,7 +925,7 @@
     // (the corner holds one note: the cue gives way to the "Compiling…" note on the frames that draw it, and only those;
     // and to the Play gate's message while that is up, which lies over the corner on a phone, as "Compiling…" does in
     // waitNotes)
-    if (!waitNotes(pane, role, st, now) && cornerCue && now - reptT >= CUE_DELAY_MS && !svGateMessageUp()) { const text = reptTip(reptProg); paneGl[role].cueBox = cornerNote(pane, text); paneGl[role].cue = text; }
+    if (!waitNotes(pane, role, st, now) && cornerCue && now - reptT >= CUE_DELAY_MS && !svGateMessageUp()) { const text = reptTip(reptProg), box = cornerNote(pane, text); if (box) { paneGl[role].cueBox = box; paneGl[role].cue = text; } }
   }
   // the notes of a frame that waits for programs: "Preparing the GPU…" once they have waited 1.5 s, else the "Compiling…"
   // corner note once the frame has stood in for a compiling program for 300 ms; true when the "Compiling…" note was drawn
@@ -954,17 +954,44 @@
     return true;
   }
   // the compiling note: small and quiet, in the pane's lower left corner (compileBox: where it was last drawn, in the pane's CSS px,
-  // with t, the time of the frame that drew it)
+  // with t, the time of the frame that drew it; null when the last frame that would draw it gave it no room)
   let compileBox = null;
-  function compileNote(pane, t) { compileBox = Object.assign(cornerNote(pane, $t('Compiling…')), { t }); }
-  // a small quiet note of text in the pane's lower left corner: its box, in the pane's CSS px
+  function compileNote(pane, t) { const box = cornerNote(pane, $t('Compiling…')); compileBox = box && Object.assign(box, { t }); }
+  // the boxes that float over a phone plane's foot while they show, in the pane's CSS px: the context bar (bar: true), the steps view's
+  // message and the landscape construction chip. The bar is where it comes to rest: while it slides in, its box less the slide's
+  // translation (a frame drawn then may be the last one for a while, and its note must hold where the bar stops)
+  function footBoxes(pane) {
+    const pr = pane.canvas.getBoundingClientRect(), bar = Phone.shownCtxBar();
+    const slide = (el) => { const t = el === bar ? getComputedStyle(el).transform : 'none'; return t === 'none' ? 0 : new DOMMatrixReadOnly(t).m42; };
+    return [bar, document.querySelector('#toastHost .toast'), document.querySelector('#plotL > .draft-chip.cm-on')]
+      .filter((el) => el && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden')
+      .map((el) => { const r = el.getBoundingClientRect(), dy = slide(el); return { left: r.left - pr.left, right: r.right - pr.left, top: r.top - dy - pr.top, bottom: r.bottom - dy - pr.top, bar: el === bar }; });
+  }
+  const CORNER_GAP = 8;   // the corner note's gap above the plane's foot and from a box over it, px: the plane's keys' (.viewstack in phone.css)
+  // a small quiet note of text in the pane's lower left corner: its box, in the pane's CSS px (null: not drawn, for want of room)
   function cornerNote(pane, text) {
     const ctx = pane.ctx;
     ctx.save();
     ctx.setTransform(pane.dpr, 0, 0, pane.dpr, 0, 0);
     ctx.globalAlpha = 1;
     ctx.font = `11px ${TH.ui}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    const bw = Math.ceil(ctx.measureText(text).width) + 14, bh = 18, x0 = 8.5, y0 = Math.round(pane.h - bh - 8) + 0.5;
+    const bw = Math.ceil(ctx.measureText(text).width) + 14, bh = 18, x0 = 8.5;
+    let top = pane.h - bh - CORNER_GAP;
+    // (on a phone's plane the note's place is where it rises to with the context bar, by the bar's height while it shows, its foot level
+    // with the plane's keys' (--ph-lift's bar); or, where that is not clear, the nearest place to it above or below a box floating over
+    // the plane's foot that is. Clear: whole inside the plane, CORNER_GAP from the message and the chip, and meeting neither the bar nor
+    // the plane's readout and colour key. With no such place it gives way: drawn whole or not at all, and drawn again on the first frame
+    // with room; the LED's label and #ledLive say it all the while)
+    if (Phone.isOn()) {
+      const boxes = footBoxes(pane), chips = chipBoxes(pane), bar = Phone.shownCtxBar();
+      const near = (o, y, g) => x0 < o.right && x0 + bw > o.left && y < o.bottom + g && y + bh > o.top - g;
+      const clear = (y) => y >= 0 && y + bh <= pane.h && !boxes.some((o) => near(o, y, o.bar ? 0 : CORNER_GAP)) && !chips.some((o) => near(o, y, 0));
+      const rise = top - (bar ? bar.offsetHeight : 0);
+      const places = [rise, ...boxes.flatMap((o) => [o.top - CORNER_GAP - bh, o.bottom + CORNER_GAP])].filter(clear);
+      if (!places.length) { ctx.restore(); return null; }
+      top = places.reduce((a, b) => (Math.abs(b - rise) < Math.abs(a - rise) ? b : a));
+    }
+    const y0 = Math.round(top) + 0.5;
     const box = { x: x0, y: y0, w: bw, h: bh };
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(x0, y0, bw, bh, 9); else ctx.rect(x0, y0, bw, bh);

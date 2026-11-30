@@ -1,8 +1,9 @@
 // The plane's names and a finger drag, classic view only: a one-finger drag from an unselected disc selects it and pans the
 // plane (in the steps view a finger drag scrubs its thread), and X's names: its title, canvas name, Shapes heading (and no
-// Targets group with no targets), Plane | Sphere in its head, the phone chip's X tag, and the same in Russian (the steps
-// view has no X). (standards-ok: Y's title, canvas name, head and the expanded X are gone with Y's pane, not drawn since #994)
-// The classic readout (UX10, UX105): two lines on a laptop and on a phone, under the construction chip, and the key's three marks in STIX
+// Targets group with no targets), Plane | Sphere in its head, and the same in Russian (the steps
+// view has no X). (standards-ok: Y's title, canvas name, head and the expanded X are gone with Y's pane, not drawn since #994;
+// the phone's readout and its chip's X tag go with the classic phone layout, #996: a phone opens the steps view)
+// The classic readout (UX10, UX105): two lines on a laptop, under the construction chip, and the key's three marks in STIX
 // (the steps view's readout is one row of pairs: ux165_plane_cmd.js).
 // The rest of the piece is ux165_plane_cmd.js. A command file for a CDP daemon (test/cdp_kit README).
 const fails = [], info = {};
@@ -68,27 +69,6 @@ await settle(800);
   ok('UX10 laptop: |z| and arg fit beside z at 1366', /\|z\| /.test(info.l10[0]) && /arg /.test(info.l10[0]), info.l10);
 }
 
-// UX10 on the phone: the scale chip teaches the hold-and-slide once, and the probe reads two lines
-await phone();
-await load(NS + 'q', Object.assign({}, SD, { srcView: { cx: 0, cy: 0, s: 60 } }), `localStorage.removeItem('cmw-probe-learned'); sessionStorage.removeItem('cmw-probe-taught')`);
-await settle(1000);
-{ const p = await W(0.5, -0.8);
-  await tStart(p[0], p[1]); await sleep(800); await tMove([[p[0] + 14, p[1] + 4]]); await sleep(80); await tMove([[p[0] + 24, p[1] + 8]]); await sleep(200);
-  const probe = await rln();
-  const wid = await ev(`(() => { const c = document.getElementById('leftReadout'); return [...c.children].every((k) => { const rg = document.createRange(); rg.selectNodeContents(k); return rg.getBoundingClientRect().width <= k.getBoundingClientRect().width + 0.01; }); })()`);
-  await tEnd(); await settle(300);
-  ok('UX10 phone: z = … and w = F(z) = …, no doubled z, not cut', probe.length === 2 && /^z = /.test(probe[0]) && /^w = F\(z\) = /.test(probe[1]) && wid, [probe, wid]);
-}
-await view(915, 412, false, true);
-await load(NS + 'q2', Object.assign({}, SD, { srcView: { cx: 0, cy: 0, s: 60 } }));
-await settle(1000);
-{ const q = await W(0.5, -0.8);
-  await tStart(q[0], q[1]); await sleep(800); await tMove([[q[0] + 14, q[1] + 4]]); await sleep(80); await tMove([[q[0] + 24, q[1] + 8]]); await sleep(200);
-  const land = await ev(`(() => { const c = document.getElementById('leftReadout'), r = c.getBoundingClientRect(), p = c.parentElement.getBoundingClientRect(); return { lines: [...c.querySelectorAll('.rln')].map((e) => e.textContent.replace(/\\s+/g, ' ').trim()), whole: [...c.children].every((k) => k.scrollWidth <= k.clientWidth + 1), inside: r.left >= p.left - 1 && r.right <= p.right + 1 && r.top >= p.top - 1 && r.bottom <= p.bottom + 1 }; })()`);
-  await tEnd(); await settle(300);
-  ok('UX10 phone landscape: z = … and w = F(z) = …, whole, inside the plane', land.lines.length === 2 && /^w = F\(z\) = /.test(land.lines[1]) && land.whole && land.inside, land);
-}
-
 // UX10 + UX48: X's two-line readout never runs under the construction chip, and UX105: the key's three marks are in STIX
 await laptop();
 await load(NS + 'lay', { shapes: [{ id: 'd1', kind: 'disc', c: [0, 0], r: 1, ci: 0, visible: true }, { id: 'l1', kind: 'line', a: [-2, 1.5], b: [2, 1.5], ci: 1, visible: true }, { id: 'p1', kind: 'point', p: [1.5, -1], ci: 2, visible: true }], steps: [{ type: 'recip', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 80 }, snap: false, nextId: 60 });
@@ -109,12 +89,6 @@ await tool('perp');
   await key('Escape'); await key('Escape'); await settle(80);
 }
 
-// the phone's big plane: its chip is tagged X
-await phone();
-await load(NS + 'l', Object.assign({}, SD, { srcView: { cx: 0, cy: 0, s: 60 } }), `localStorage.removeItem('cmw-probe-learned'); sessionStorage.removeItem('cmw-probe-taught')`);
-await settle(1000);
-{ const tag = await ev(`getComputedStyle(document.getElementById('leftReadout'), '::before').content`);
-  ok('UX27 phone: the big plane\'s chip is tagged X', tag === '"X"', tag); }
 
 // Russian
 await laptop();

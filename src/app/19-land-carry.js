@@ -17,8 +17,27 @@
   // LAND_WALL_B} for the ring's columns to crowd toward them (GLR.wallTheta, CARRY_ZIN), or null: none, or more than
   // GLR.WALL_SLOTS. The height's map does not move with the glide, so they are measured once per chain, carry and ring
   const LAND_WALL_AT = [0.3, 0.45, 0.6], LAND_WALL_FINE = 8, LAND_WALL_E = 1e-4, LAND_WALL_B = 0.85, svLandWallMemo = new Map();
+  // a frame that draws the other sheets' copies (carry.copies): its walls' cell svLandWallE each side of the wall. There
+  // the principal surface's and the copies' rings tear along the cut, and the seams (svGlideSeams) fill the gap, which at
+  // LAND_WALL_E's width is under a pixel: the seams' fill would meet the pixel centres in dashes. LAND_WALL_E_COPIES stays
+  // under the jump rule's reach (CARRY_JUMP_J times an arc's first column, half of it each side: 0.023 on a ring of 96
+  // points with one wall), past which the wall's cell would tear where the surface is whole across it; and under
+  // LAND_WALL_GAP of the shortest arc between two walls, whose columns are then few and short, and whose layout a cell
+  // as wide as the arc would leave out (never under LAND_WALL_E). The same layout object each time for a width (svLandWallsWide), so the ring's
+  // places are made again only with the walls
+  const LAND_WALL_E_COPIES = 1e-2, LAND_WALL_GAP = 0.15, svLandWallsWide = new WeakMap();
+  let svLandWallE = LAND_WALL_E_COPIES;   // (a test hook's width in its place: __cmwSteps({ wallE }))
   const LAND_WALL_BOX = [[0.5, 0.5], [0.2, 0.3], [0.8, 0.7], [0.35, 0.85], [0.7, 0.15], [0.15, 0.8], [0.85, 0.2], [0.5, 0.1], [0.5, 0.9]];
-  function svLandFarWalls(carry, ring) {
+  function svLandFarWalls(carry, ring, copies = false) {
+    const w = svLandFarWallsOf(carry, ring);
+    if (!w || !copies) return w;
+    const d = [...w.d, w.d[0] - 2 * Math.PI], gap = Math.min(...w.d.map((x, k) => x - d[k + 1])), e = Math.max(LAND_WALL_E, Math.min(svLandWallE, LAND_WALL_GAP * gap));
+    const m = svLandWallsWide.get(w) || new Map();
+    svLandWallsWide.set(w, m);
+    if (!m.has(e)) m.set(e, Object.assign({}, w, { e }));
+    return m.get(e);
+  }
+  function svLandFarWallsOf(carry, ring) {
     if (carry.plain || !(S.height === 're' || S.height === 'im')) return null;
     const key = JSON.stringify([chainSig[nSteps()], carry.s, carry.hT == null ? carry.T : carry.hT, S.height, ring]);
     if (svLandWallMemo.has(key)) return svLandWallMemo.get(key);

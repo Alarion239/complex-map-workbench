@@ -24,8 +24,11 @@
 // - the same arrival at the page's default window (S.srcView.s = WIDE), square root alone: there the corners of plane
 //   b's window come from outside the carried box, on both sheets, so each copy draws the far patches the principal
 //   surface draws, on its combo. The frame is plane b parked within END_FRAC, and bare where plane b has surface at
-//   most WIDE_BARE pixels: every surface's far patches tear along the cut's image too, and the seams close that tear
+//   most WIDE_BARE pixels a device px a CSS px: every surface's far patches tear along the cut's image too, and the seams close that tear
 //   past the box as they do on it (a slit across the relief, widening outward, left over 800 bare).
+//   Along the cut's image in the outer far ring the walls' torn cell (svLandWallE) leaves the gap the seams fill: the
+//   frame differs from the same frame with that cell WIDE_WALL_REF each side of the wall (__cmwSteps({ wallE })) in at
+//   most WIDE_DASHES pixels (with the cell under a pixel the seams show through it in dashes).
 // - the seam where the two sheets meet: every surface drawn tears along the image of the cut, so each is drawn again
 //   with the cut turned half a turn (svGlideSeams), continuous there. At u = 1/2 and 1 − NEAR, against the same frame
 //   without those surfaces (the control, __cmwSteps({ glideSeams: 0 })): the seams leave at most SEAM_GAP pixels bare
@@ -58,11 +61,12 @@
 //   show surface (most of it lies over the paper of the control's slit, and its patches leave out their triangles across
 //   a jump, as the principal's do); mid-glide (u = 0.5), where its far patch lies on the principal's, each layer shows
 //   one or the other at every pixel (at most SPECKLE isolated pixels); and under Im heights mid-glide, where it lies
-//   behind the principal surface and in front of it, it shows through it. Where
-//   the copy lies in the principal's place, early in the glide (u = NEAR and 0.02), it is a layer of its own there
-//   (each sheet covers the pixel: #2225's choice, which #2346 would change), and the frame differs from the control in
-//   at most PEELED_MAX pixels: the carried surface and its copies peel with the layers rather than being drawn into
-//   every one
+//   behind the principal surface and in front of it, it shows through it, and the surface covers as many pixels as at
+//   opacity 1 (within COVER_TOL: the front surface is not lost where two surfaces nearly meet). Where the copy lies in
+//   the principal's place, early in the glide (u = NEAR, 0.02 and 0.05), its cells are one layer with the principal's
+//   (#2225: coinciding sheets merge into one surface): the frame and the control differ in at most COVERED_ONCE pixels,
+//   far fewer than with each sheet a layer of its own, at most SPECKLE of them isolated. (The copy's seams and its own
+//   patches, laid out apart from the principal's, are still a layer of their own there)
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views shard (ci/browser_shards.js)
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -85,12 +89,15 @@ const SHADE_MAX = 1000;               // arrival, without the seams: the shaded 
 const REST_SHADE = 8;                 // at rest: the median darkening beside the cut, at most (0..255, the channels' mean)
 const SCALE = 900;                    // px per unit: a window of about ±0.5, inside the disc its square root covers
 const WIDE = 60;                      // px per unit: the page's default window
-const WIDE_BARE = 400;                // the pixels its arrival may leave bare where plane b parked has surface
+const WIDE_BARE = 400;                // the pixels its arrival may leave bare where plane b parked has surface, per device px a CSS px (lines a pixel wide)
+const WIDE_WALL_REF = 3e-2;           // the walls' cell's half-width of its reference frame, wide enough that the seams fill it whole
+const WIDE_DASHES = 40;               // the pixels the arrival may differ in from that reference, by more than SPECKLE_TOL a channel (about 15; 70 at 1x and 130 at 2x with the walls' own width)
 const SPECKLE = 40, SPECKLE_TOL = 24; // log |F| heights: the isolated pixels the frame and the control may differ in, and by how much
 const OPACITY = 0.6;                  // the Landscape's Opacity the layer rows repeat at
-const PEELED_MAX = 30000;             // at that opacity, with the copy in the principal's place (u = NEAR and 0.02): the pixels the frame and the control may differ in (peeled, about 15k to 20k; unpeeled, drawn into every layer, about 68k to 73k)
+const COVERED_ONCE = { [NEAR]: 4000, 0.02: 10000, 0.05: 16000 }; // at that opacity, with the copy in the principal's place: the pixels the frame and the control may differ in (one layer where the copy's cells lie on the principal's: 2767, 7035 and 12838, the rest along the cut's seams and the copy's own patches; each sheet a layer of its own: 18581, 21109 and 24872)
 const SHOWS_MIN = 150;                // at that opacity, once the copy has slid out of the principal's place: the pixels where both show surface that the frame and the control differ in at least (about 300; without the copy's patches 174, as most of the copy lies over the paper of the control's slit; with the copy hidden in the layers, 0)
 const THROUGH_MIN = 10000;            // and where it lies behind and in front of the principal surface (Im heights, mid-glide; about 30k where both show surface)
+const COVER_TOL = 0.005;              // and the share by which its surface (saturated pixels) may differ from the same frame at opacity 1
 const READY = 'typeof __cmwSteps === "function" && !!window.GLR';
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const step = (type, params) => ({ type, params: params || {}, on: true });
@@ -196,7 +203,18 @@ for (const [name, steps] of [['square root', [ROOT]], ['z³ − 3z then square r
   r.arrival = await compare('wide', 'wpb');
   r.bare = await gap('wide', 'wpb');
   ok(`square root, s = ${WIDE}, u = ${1 - NEAR}: the frame is plane 1 parked (within ${END_FRAC}), the copy's far corners drawn`, !!r.arrival && r.arrival.frac <= END_FRAC, r);
-  ok(`square root, s = ${WIDE}, u = ${1 - NEAR}: bare where plane 1 parked has surface at most ${WIDE_BARE} px (no slit along the cut past the box)`, r.bare.n <= WIDE_BARE, r);
+  const bareMax = WIDE_BARE * (await ev('window.devicePixelRatio || 1'));
+  ok(`square root, s = ${WIDE}, u = ${1 - NEAR}: bare where plane 1 parked has surface at most ${bareMax} px (no slit along the cut past the box)`, r.bare.n <= bareMax, r);
+  // (the cut's image where a copy meets the principal surface, in the outer far ring: there the walls' torn cell leaves a
+  // gap the seams fill, a line where it is a pixel wide or more, and dashes where it misses pixel centres. The reference
+  // is the same frame with the cell WIDE_WALL_REF each side of the wall)
+  await ev(`__cmwSteps({ wallE: ${WIDE_WALL_REF} }); 1`);
+  await settled({ max: 60000 });
+  ok(`square root, s = ${WIDE}, u = ${1 - NEAR}, the walls' cell at ${WIDE_WALL_REF}: the frame is still`, await grab('wref'), null);
+  await ev('__cmwSteps({ wallE: null }); 1');
+  await settled({ max: 60000 });
+  r.dashes = await ev(`(() => { const A = window.__heldPx.wide, B = window.__heldPx.wref; let n = 0; for (let i = 0; i < A.length; i += 4) if (Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2])) > ${SPECKLE_TOL}) n++; return n; })()`);
+  ok(`square root, s = ${WIDE}, u = ${1 - NEAR}: where a copy meets the principal surface along the cut the seams fill a whole line: at most ${WIDE_DASHES} px apart from the frame with the walls' cell at ${WIDE_WALL_REF}`, r.dashes <= WIDE_DASHES, { dashes: r.dashes });
   await ev('__cmwSteps({ glideSheets: 0 }); 1');
 }
 // ---- At rest, plane z with the square root's colours (Im √z, torn along the cut): the shading beside the cut ----
@@ -267,14 +285,14 @@ const setOpacity = async (a) => {
   // through (landLayers), the carried surface and its copies peeled with them. Once the copy has slid out of the principal
   // surface's place (u = 0.15) it is a layer of its own
   await setOpacity(OPACITY);
-  // (where the copy lies in the principal surface's place, early in the glide, it is a layer of its own (covered twice,
-  // until #2225 is answered): the frame and the control differ there, but by far less than when the carried surface and
-  // its copies were drawn into every layer unpeeled)
-  for (const u of [NEAR, 0.02]) {
+  // (where the copy lies in the principal surface's place, early in the glide, the two are one layer: the frame is the
+  // control's but for a few pixels)
+  for (const u of [NEAR, 0.02, 0.05]) {
     const all = await at(u, 0, `ma${u}`);
     await at(u, 1, `mka${u}`);
     const sp = r[`opacity ${OPACITY}, u ${u}`] = Object.assign({ copies: all.copies, layers: await ev('__cmwLandSheets().layers') }, await speckle(`ma${u}`, `mka${u}`));
-    ok(`log |F| heights, opacity ${OPACITY}, u = ${u}: the carried surface and its copies peel with the layers: the frame and the control differ in at most ${PEELED_MAX} pixels`, all.copies >= 1 && sp.layers > 1 && sp.apart <= PEELED_MAX, sp);
+    ok(`log |F| heights, opacity ${OPACITY}, u = ${u}: the copy lies in the principal surface's place and is one layer with it: the frame and the control differ in at most ${COVERED_ONCE[u]} pixels`, all.copies >= 1 && sp.layers > 1 && sp.apart <= COVERED_ONCE[u], sp);
+    ok(`log |F| heights, opacity ${OPACITY}, u = ${u}: at most ${SPECKLE} of them isolated (no speckle)`, sp.isolated <= SPECKLE, sp);
   }
   {
     const u = 0.15, all = await at(u, 0, `ma${u}`);
@@ -294,11 +312,15 @@ const setOpacity = async (a) => {
   const imBtn = await ev(`(() => { const b = document.querySelector('#heightSeg button[data-v="im"]'); if (!b) return null; b.click(); return 1; })()`);
   await settled({ max: 60000 });
   ok('Im heights: the height control has an Im button, and it is pressed', imBtn === 1 && await ev(`(document.querySelector('#heightSeg button[aria-pressed=true], #heightSeg button.on') || {}).dataset?.v === 'im'`), { imBtn });
+  await setOpacity(1);
+  const opaque = await at(0.5, 0, 'mi1');
+  await setOpacity(OPACITY);
   {
     const all = await at(0.5, 0, 'mi');
     await at(0.5, 1, 'mki');
-    const sp = r['opacity Im, u 0.5'] = Object.assign({ copies: all.copies, layers: await ev('__cmwLandSheets().layers') }, await speckle('mi', 'mki'));
+    const sp = r['opacity Im, u 0.5'] = Object.assign({ copies: all.copies, layers: await ev('__cmwLandSheets().layers'), surface: all.surface, opaque: opaque.surface }, await speckle('mi', 'mki'));
     ok(`Im heights, opacity ${OPACITY}, u = 0.5: the copy shows through the principal surface: where both show surface, the frame and the control differ in at least ${THROUGH_MIN} pixels`, all.copies >= 1 && sp.layers > 1 && sp.apartSurface >= THROUGH_MIN, sp);
+    ok(`Im heights, opacity ${OPACITY}, u = 0.5: the surface covers as many pixels as at opacity 1 (within ${COVER_TOL}: the front surface is not lost where two surfaces nearly meet)`, Math.abs(sp.surface - sp.opaque) <= COVER_TOL * sp.opaque, sp);
   }
   await setOpacity(1);
   await ev('__cmwSteps({ glideSheets: 0 }); 1');

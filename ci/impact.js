@@ -15,7 +15,8 @@
 // itself (the plan job: its checkout is the merge with the base). --files: these paths instead of a diff (a
 // hypothetical change; no same-build check). --print: what would run; --json: the plan as JSON; --github: the plan
 // job's outputs ($GITHUB_OUTPUT) and its summary; --run: the unit tests and the selected browser shards here (set
-// CMW_ANGLE and CMW_CHROME_ARGS as the browser jobs do: ci/README.md, Locally).
+// CMW_ANGLE and CMW_CHROME_ARGS as the browser jobs do: ci/README.md, Locally). ci/gate.js runs every job of a plan
+// here, GLSL, quality and perf included.
 const fs = require('fs');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
@@ -117,7 +118,7 @@ const MAP = [
   // the WebGL renderer (src/gl/: gl.js in parts): T2, and the views shards where it draws the 3D scenes
   // (and a line that declares, numbers or sets a uniform, the suites that read the programs' sources: glsrc)
   ['src/gl/{01-state-glsl-2d,02-glsl-inverse,04-programs-resources,05-frames-2d-draws,07-inverse-api}.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']] }],
-  ['src/gl/{03-carry-far,03-glsl-3d,03-carry-refine,06-draws-3d,06-carry-copies,06-carry-far,06-carry-refine,06-carry-walls,06-land-carry-hooks,06-land-gap-hooks,06-land-refine,06-land-stand-ins}.js', { core: true, areas: ['views'], lines: [[GL_UNIFORM, 'glsrc']] }],   // the Landscape, the sphere; the carried surface's refinement, far ring and copies (and its test hooks)
+  ['src/gl/{03-carry-far,03-glsl-3d,03-glsl-carry,03-carry-refine,06-draws-3d,06-carry-copies,06-carry-far,06-carry-refine,06-carry-sheets,06-carry-walls,06-land-carry-hooks,06-land-gap-hooks,06-land-refine,06-land-stand-ins}.js', { core: true, areas: ['views'], lines: [[GL_UNIFORM, 'glsrc']] }],   // the Landscape, the sphere; the carried surface's refinement, far ring and copies, the carried sheets' far ring (and its test hooks)
   ['src/view.js', full('the planes\' view transform, under every area')],
   ['build.py', full('the build itself')],
   ['tools/src_parts.py', full('how build.py joins the split files')],
@@ -514,7 +515,7 @@ if (require.main === module) {
     if (plan.browser.length) steps.push([PY, ['build.py']], ...plan.browser.map((id) => [process.execPath, ['ci/browser.js', '--no-build', '--shard', id]]));
     let rc = 0;
     for (const [cmd, a] of steps) { console.log(`\n== ${path.basename(cmd)} ${a.join(' ')}`); if (run(cmd, a) !== 0) rc = 1; }
-    if (plan.glsl.length || plan.quality.length || plan.perf) console.log('\n(GLSL, quality and perf run in CI only: ci/README.md, Locally, runs them by hand)');
+    if (plan.glsl.length || plan.quality.length || plan.perf) console.log('\n(GLSL, quality and perf too: node ci/gate.js --tier, or node ci/gate.js for the whole gate)');
     process.exit(rc);
   }
 }

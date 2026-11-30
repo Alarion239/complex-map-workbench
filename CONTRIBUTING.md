@@ -32,15 +32,17 @@ npm run typecheck
 ruff check
 ```
 
-- `npm test` runs every unit test (`test/t_*.js`) through `ci/unit.js`. The browser, GLSL, quality and perf gates
-  run in CI (`ci/README.md`).
+- `npm test` runs every unit test (`test/t_*.js`) through `ci/unit.js`. The gate runs on our own machines, not on
+  GitHub (#2379): `node ci/gate.js --tier` runs what your change can affect (lint, the standards check, the unit
+  tests, the browser shards, GLSL pages and quality the plan chooses), and `node ci/gate.js` the whole gate, as a
+  wave's gate does (`ci/README.md`, The gate on this machine).
 - A browser suite you run locally (`node ci/browser.js --only …`) draws with CI's lavapipe where `mesa-vulkan-drivers` is installed, else
   with SwiftShader and a warning; the run's first line names the renderer. Judge a red by it: a red on SwiftShader that CI does not show
   is not a regression (`ci/README.md`, Locally).
 - Run `node ci/snapshots.js` once before the unit tests: `t_constr`, `t_i18n_english` and `t_i18n_parse` compare with old
   versions it restores from the git history into `notes/*/src`. In a shallow clone it fetches the commits it needs; a
   test whose snapshot is missing fails and says so (#427).
-- `lint`, `typecheck` and `ruff` fail the Lint job on any error (`.github/workflows/lint.yml`): ESLint and tsc are at
+- `lint`, `typecheck` and `ruff` fail the gate's lint step on any error (`ci/gate.js`, as `.github/workflows/lint.yml`): ESLint and tsc are at
   zero, and `ci/lint_baseline.json` holds them there (`node ci/lint_ratchet.js check eslint.json tsc.txt`). ESLint
   warnings are listed, not gated; clear the ones in the code you touch when it's cheap.
 

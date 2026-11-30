@@ -480,13 +480,12 @@
   }
   // Each view keeps its own plane view and cameras (merged-views.md): X → Y and Phase both show X's plane and globe,
   // so the plane view (S.srcView, and V.left at a focused stage) and the z-globe's camera are swapped on a switch; the
-  // landscape (cam) and the w-globe (camS) belong to one view each already. A view seen for the first time starts from
+  // landscape's camera (cam) belongs to one view already. A view seen for the first time starts from
   // the one it was switched from.
   const viewMem = {};
   const camKeys = (c) => ({ yaw: c.yaw, pitch: c.pitch, dist: c.dist, tx: c.tx || 0, ty: c.ty || 0, tz: c.tz || 0, fov: c.fov });
   function setMain(main) {
     if (!Views.MAIN.includes(main) || S.view.main === main) return;
-    phHold();
     const from = S.view.main;
     soundCue('view', { k: Views.MAIN.indexOf(main) });
     if (main !== 'land' && (main === 'phase' ? S.view.P.surf : S.view.L.surf) === 'sphere') prestartGlobe();
@@ -929,11 +928,9 @@
     const host = $('toastHost');
     if (host) for (const t of host.querySelectorAll('.toast[data-undo]')) t.remove();
   }
-  // (a message never lands on a control) A desktop's messages sit
-  // above the chain, centred between X's and Y's button columns, as wide as
-  // the room between them, wrapping to a second line; a phone's sit above the chain bar, right of the inset and left of
-  // the plane's key column, or above the inset where that room is too narrow. Placed whenever one shows (an observer
-  // on the host) and when the layout changes.
+  // (a message never lands on a control) In the steps view, on a phone as on a desktop, a message sits over the plane,
+  // above its strip; in the classic view above the chain, from X's left edge to its button column, wrapping to a second
+  // line. Placed whenever one shows (an observer on the host) and when the layout changes.
   // (the bar's height for the plane's keys lives in a stylesheet of its own, so that the root never carries a style attribute)
   let liftSheet = null;
   function toastLift(px) {
@@ -970,7 +967,7 @@
     const box = (e) => (e && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' ? e.getBoundingClientRect() : null);
     const H0 = () => window.innerHeight;
     // (a phone's message in the steps view lies over the plot's bottom edge, 8 px above the thread's strip (and above the context bar's row when one is open), as wide as the plot
-    // less 16 px a side (CSS), so the strip and the tool row stay in view; with a sheet open, and in the classic phone, it takes its own row over
+    // less 16 px a side (CSS), so the strip and the tool row stay in view; with a sheet open it takes its own row over
     // the tool row, which the planes and the sheet give up; in landscape, with a sheet open that splits the layout, that row is the foot of the sheet's
     // column (CSS), so the planes, the thread's strip and the plane's keys stay in view)
     if (phone) {
@@ -996,7 +993,7 @@
       // (and left of any control of the plane that its box would reach, the colour key and the plane's keys: a message is never over a control. Its place is
       // the one it has once its eased move ends: its foot at bottom, its height as it stands)
       st.removeProperty('right');
-      const keys = land ? [$('leftLegend'), ...document.querySelectorAll('.pane:not(.ph-inset) .viewstack .vbtn')].map(box) : [];
+      const keys = land ? [$('leftLegend'), ...document.querySelectorAll('.pane .viewstack .vbtn')].map(box) : [];
       const tb = keys.length ? mt.getBoundingClientRect() : null, foot = sb.top - barH - 8;
       const reached = keys.filter((k) => k && tb && tb.right > k.left && tb.left < k.right && foot > k.top && foot - tb.height < k.bottom);
       if (reached.length) st.right = Math.round(window.innerWidth - Math.min(...reached.map((k) => k.left)) + 8) + 'px';
@@ -1035,22 +1032,9 @@
     let lo = 8, hi = W - 8, top = chain ? chain.top : base.bottom - 4;
     const dock = [...document.querySelectorAll('.tdock:not([hidden])')].map(box).filter(Boolean);
     for (const d of dock) top = Math.min(top, d.top);
-    const inset = box(document.querySelector('.panes > .pane.ph-inset'));
-    if (inset) {
-      // a phone with the inset: right of it, left of the large plane's keys at the bottom
-      const big = document.querySelector('.panes > .pane:not(.ph-inset):not([hidden])');
-      const keys = big ? [...big.querySelectorAll('.viewstack .vbtn')].map(box).filter((r) => r && r.width > 0 && r.bottom > inset.top) : [];
-      lo = inset.right + 8;
-      for (const r of keys) hi = Math.min(hi, r.left - 8);
-      if (hi - lo < 200) {
-        lo = 8; hi = W - 8; top = inset.top;
-        for (const r of keys) if (r.bottom > top - 80) hi = Math.min(hi, r.left - 8);
-      }
-    } else {
-      // X's plane: from its left edge to its own button column
-      const p = $('paneL'), stack = p && p.getClientRects().length ? box(p.querySelector('.viewstack')) : null, pl = box($('plotL'));
-      if (stack && pl && pl.width > 0) { lo = pl.left + 8; hi = stack.left - 8; }
-    }
+    // X's plane: from its left edge to its own button column
+    { const p = $('paneL'), stack = p && p.getClientRects().length ? box(p.querySelector('.viewstack')) : null, pl = box($('plotL'));
+      if (stack && pl && pl.width > 0) { lo = pl.left + 8; hi = stack.left - 8; } }
     if (!(hi - lo >= 160)) { clear(); return; }
     host.setAttribute('data-placed', '');
     st.left = Math.round((lo + hi) / 2) + 'px';
@@ -1143,9 +1127,9 @@
     const underBar = !!Phone.shownCtxBar(true);
     const t = h('div', { class: 'toast', role: 'status', 'data-undo': isUndo ? '' : null, 'data-sticky': sticky ? '' : null, 'data-whole': o && o.whole ? '' : null, 'data-under-bar': underBar ? '' : null }, h('span', null, msg));
     if (actionLabel) t.append(h('button', { class: 'toast-act', onclick: () => { closeToast(t); action(); } }, actionLabel));
-    // (the classic phone's timed message keeps its bar's room for the words and goes by itself; a press on the words closes any)
+    // (a press on the words closes any message, as its × does)
     const rt = document.documentElement.classList;
-    if (sticky || !rt.contains('ph') || rt.contains('sv')) t.append(h('button', { class: 'icon-btn toast-x', 'aria-label': $t('Close'), html: ICONS.close, onclick: () => closeToast(t) }));
+    t.append(h('button', { class: 'icon-btn toast-x', 'aria-label': $t('Close'), html: ICONS.close, onclick: () => closeToast(t) }));
     t.addEventListener('click', (e) => { if (!(/** @type {Element} */ (e.target)).closest('button')) closeToast(t); });
     host.append(t);
     // (a phone's message picks its rows on the next frame: its caller may still add a button, as undoToast's Show alone)
@@ -1195,7 +1179,7 @@
     return {
       EX, TeX, applyLayout, armOutside, blankState, chainRebuilt, buildShapeList, cauchyCache, closePalette,
       commit, drawScene, dropAllGPU, dropShapeGPU, exLabelSync, exThumbs, exWait, fitPane, focusBack,
-      focusKey, markOpener, morph, nSteps, newShape, onPaneResize, phHold, placePop, popOpenedFrom, rebuild,
+      focusKey, markOpener, morph, nSteps, newShape, onPaneResize, placePop, popOpenedFrom, rebuild,
       setFocus, setSel, setState, snd, sndIsSong, sndPieceHint, sndPlayPiece, sndPtsKey, sndStopPlay, stageMap, touchUI,
       undoToast, viewBox, viewMem, pushShape, pushStep, pushTarget, setShapes, setSteps, setTargets, setParams,
       setOpt, deleteOpt,

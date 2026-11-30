@@ -68,8 +68,7 @@
   }
 
   // ---------------- panes ----------------
-  // (paneR: Y's pane, which the page does not have; null, for its readers still to go, each asked only for Y: sound's
-  // (soundhooks.js) and the phone adapter's getView (19-phone.js), which reads Y's view V.right with it)
+  // (paneR: Y's pane, which the page does not have; null, for sound's readers of it (soundhooks.js), each asked only for Y)
   let paneL;
   const paneR = null;
   let cutHandlesL = [];
@@ -81,9 +80,6 @@
   let zpHandlesL = [], zpHover = null, zpSel = null;
   // (k: the stage the left plane shows, default its own: z's view is S.srcView, a later stage's V.left)
   function leftView(k = leftStage()) { return k === 0 || (SV.on && svGliding()) ? S.srcView : V.left; }
-  // (build/phone-swap.md: on a phone the inset draws its plane's view smaller; before the views are parked,
-  // replaced or saved, the inset gets its large view back, and it is drawn small again when the task ends)
-  function phHold() { if (Phone.hold) Phone.hold(); }
   // a lost context (GPU reset) usually comes back: say so, and keep the unsupported message for a failed init
   function noGL(pane) {
     paneNote(pane, GLR.lost ? $t('The graphics card was reset. Restoring the view…') : $t('This view needs WebGL2, which this browser does not provide.'));
@@ -1342,7 +1338,7 @@
     return info;
   }
   // ---- X Sphere (S.view.L.surf 'sphere'): the left plane on the Riemann sphere, its shapes or its phase portrait ----
-  // camL orbits it like camS (the app's drag, zoom and reset act on camL / CAML); sphereView keeps it fitted.
+  // camL orbits it (the app's drag, zoom and reset act on camL / CAML); sphereView keeps it fitted.
   // It starts below the equator, looking up at the south pole: the domain's shapes usually sit near 0.
   const CAML = { yaw: -60 * DEG, pitch: -24 * DEG, dist: 1.16 / Math.sin(14 * DEG) * 1.05, tx: 0, ty: 0, tz: 0, fov: 28 * DEG };
   const camL = Object.assign({ vyaw: 0, vpitch: 0 }, CAML);
@@ -1499,7 +1495,7 @@
   // the panes' buttons: Fit, the legend chips, zoom (init: after applyLayout)
   function setupPaneButtons() {
     $('leftFit').addEventListener('click', () => {
-      if (!lFlat()) { const c = camOf('L'); if (c) tweenCam(c, camBaseOf(c)); return; }
+      if (!lFlat()) { const c = camOf(); if (c) tweenCam(c, camBaseOf(c)); return; }
       paneL.setView(leftView());
       const target = fittedView(paneL, leftStage());
       if (leftStage() > 0) leftAuto = true;
