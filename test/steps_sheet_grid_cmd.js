@@ -270,17 +270,17 @@ ok('pressing the Display key opens its sheet, and pressing it again closes it', 
 const SHEET_KEYS = [['display', '.ph-dsp'], ['tools', '#toolMore > summary'], ['more', '#hdrMoreBtn']];
 const axState = async (sel) => { const n = await axOf(sel); return n ? n.state : ev(`document.querySelector(${JSON.stringify(sel)}).getAttribute('aria-expanded')`); };
 const sheetK = () => ev(`(() => { const s = document.querySelector('.ph-sheet.open'); return s ? s.dataset.k : null; })()`);
-const press = async (sel) => { await ev(`document.querySelector(${JSON.stringify(sel)}).click(); 1`); await settled({ floor: SHEET_FLOOR }); };
+const press = async (sel, until) => { await ev(`document.querySelector(${JSON.stringify(sel)}).click(); 1`); await settled({ max: SHEET_WAIT, until }); };
 const expanded = {};
 for (const [k, sel] of SHEET_KEYS) {
   const r = expanded[k] = { rest: await axState(sel) };
-  await press(sel);
+  await press(sel, OPEN);
   r.open = await axState(sel); r.sheet = await sheetK();
-  await press(sel);
+  await press(sel, SHUT);
   r.again = await axState(sel); r.againSheet = await sheetK();
-  await press(sel);
+  await press(sel, OPEN);
   await key('Escape');
-  await settled({ floor: SHEET_FLOOR });
+  await settled({ max: SHEET_WAIT, until: SHUT });
   r.escape = await axState(sel); r.escapeSheet = await sheetK();
 }
 info.expanded = expanded;
