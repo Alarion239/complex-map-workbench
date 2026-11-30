@@ -15,8 +15,8 @@
 //   and in ru its name as typed, «задний край»;
 // - tick labels: on every axis of the composer's panel (XD.panel) over boxes of span 1, 0.1 and 0.01, around 0 and off it, and of
 //   span 1.5·10⁻¹⁰, the labels are pairwise different and each reads back to its tick (to the precision it prints); so are the
-//   points-only figure's (en, and ru with the decimal comma), and the figure of a lone point has a window at least LONE_MIN of the
-//   size of its values wide.
+//   plane's panel's (en and ru), with the decimal comma on the ru page (the composer's panel over span 0.1), and the figure of a lone
+//   point has a window at least LONE_MIN of the size of its values wide.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -62,7 +62,7 @@ const ticksOk = (t, lang) => { const lab = (ticks, labels) => ({ ticks, labels: 
 // ---- points: z₀ on z and 1 + 0.5i on w₁
 for (const lang of ['en', 'ru']) {
   const f = await build('pts' + lang, POINTS, lang), L = f.points;
-  info['points ' + lang] = { points: L, cap: f.cap, err: f.err };
+  info['points ' + lang] = { points: L, cap: f.cap, ticks: f.ticks, err: f.err };
   ok(`points, ${lang}: the figure is plane 1's panel (control)`, panel(f), f.err || f.view);
   ok(`points, ${lang}: the panel has f₁(z₀) and the w₁ point at 1 + 0.5i itself, and no other point`, has(L, F1_Z0) && has(L, W11) && (L || []).length === 2, L);
   ok(`points, ${lang}: every point the panel draws is named, each by its own name`, named(L), L);
@@ -71,7 +71,12 @@ for (const lang of ['en', 'ru']) {
   const want = lang === 'ru' ? '$w_{1}(z_{0})\\approx 1{,}425+0{,}441i$ ($z_{0}=0{,}4+0{,}3i$)' : '$w_{1}(z_{0})\\approx 1.425+0.441i$ ($z_{0}=0.4+0.3i$)';
   ok(`points, ${lang}: the caption gives z₀'s image rounded, with ≈, and z₀'s value: ${want}`, (f.cap || '').includes(want), f.cap);
   ok(`points, ${lang}: the panel's axes print different labels, each reading back to its tick`, ticksOk(f.ticks, lang), f.ticks);
-  if (lang === 'ru' && f.ticks) ok('points, ru: the panel\'s labels have a decimal comma where they have decimals', [...f.ticks.labels.x, ...f.ticks.labels.y].every((l) => !/\./.test(l)), f.ticks.labels);
+  // (the plane's panel prints whole numbers here; the decimal comma is read off the composer's panel over a box of span 0.1 on
+  // the same ru page, whose labels have decimals)
+  if (lang === 'ru') {
+    const c = info['composer ru'] = await ev(`(() => { const XD = __cmwFig.XD, box = { x0: 1.83, x1: 1.93, y0: 1.2, y1: 1.3 }; const p = XD.panel({ x: 0, y: 0, w: 160, h: 160, box, step: XD.niceStep(0.1, 4), art: [], curves: [], points: [], axes: 'box', ylab: 'left', tickPt: 7, labelPt: 8, ink: '#000000', lw: { frame: 0.5, tick: 0.5 } }); return p.labels ? [...p.labels.x, ...p.labels.y] : []; })()`);
+    ok('ru: the composer\'s labels over a box of span 0.1 have the decimal comma, and no point', c.length > 0 && c.some((l) => l.includes('{,}')) && c.every((l) => !/\./.test(l)), c);
+  }
 }
 // ---- control: both points on z, so both are carried by e^z and named as images
 {

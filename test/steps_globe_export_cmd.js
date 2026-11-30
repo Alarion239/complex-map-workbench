@@ -4,7 +4,7 @@
 //   centre of the pane, its point picked by the pane's own pick (__cmwSphereWL); it is fill where the export differs from the
 //   export with the shape hidden (the neutral globe: its tint, shading and rims, and the reference disc REF), and the truth
 //   says which samples are inside.
-//   Samples within 4 px of the rims and the globe's point labels are left out;
+//   Samples within 4 px of the rims and the globe's point labels are left out (globe_fill_kit's sampleCheck);
 // - at dpr 2, on fresh pages of examples 1 and 4: the first switch to the Sphere surface, and then the export of the shown
 //   plane's globe (the steps figure), each with no main-thread task over LONG_TASK_MS; the export completes, the pane is the
 //   globe, and no shape on it is drawn forward;
@@ -14,7 +14,7 @@
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], R = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
-const { grab, FILL_DIFF, ANNULUS } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'globe_fill_kit.js'), 'utf8'));
+const { sampleCheck, fillSrc, ANNULUS } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'globe_fill_kit.js'), 'utf8'));
 const FIG_DPI = 300, CSS_DPI = 96;
 // the fewest inside and outside samples an export check needs
 const MIN_SAMPLES = 400;
@@ -48,31 +48,16 @@ for (const [at, cam, truth] of [[0, { pitch: 0.6, yaw: -1.0 }, '(w) => (w[1] > 0
   // (the region's outline left out: drawn in both frames, over the rim)
   await ev(`__cmwHideStrokes(true); __cmwSteps({ go: ${at}, now: true, surf: "sphere", scope: "in", T: 0 }); 1`); await wait();
   await ev(`__cmwCam("L", ${JSON.stringify(cam)}); 1`); await wait();
-  const size = await exportInto('__sgE1');
+  // (the frames the kit's sampleCheck reads: D1 as exported, Db with the shape hidden)
+  const size = await exportInto('__p3D1');
   await ev(`document.querySelector(${eyeS1}).click(); 1`); await wait();
-  await exportInto('__sgEb');
+  await exportInto('__p3Db');
   await ev(`document.querySelector(${eyeS1}).click(); 1`); await wait();
-  R.exp[at] = await ev(`(() => {
-    const r = document.getElementById('canvasL').getBoundingClientRect(), d = ${FIG_DPI} / ${CSS_DPI}, cls = ${truth};
-    const [EW, EH] = ${JSON.stringify(size)}, E1 = window.__sgE1, Eb = window.__sgEb, pick = __cmwSphereWL;
-    const Wd = Math.floor(r.width), Hd = Math.floor(r.height), C = new Int8Array(Wd * Hd);
-    for (let y = 0; y < Hd; y++) for (let x = 0; x < Wd; x++) { const w = pick(x + 0.5, y + 0.5); C[y * Wd + x] = w ? (Math.hypot(w[0], w[1]) > 1e4 ? 0 : cls(w)) : 3; }
-    // the globe's point labels (0, infinity, 1, i, -1, -i), left out 16 px around each
-    const pc = GLR.camera(__cmwCam('L'), r.width, r.height);
-    const proj = (p) => { const q = GLR.M4.apply(pc.MVP, p); return q[3] > 1e-6 ? [(q[0] / q[3] * 0.5 + 0.5) * r.width, (1 - (q[1] / q[3] * 0.5 + 0.5)) * r.height] : null; };
-    const labs = [[0, 0, 1.1], [0, 0, -1.1], [1.06, 0, 0.1], [0, -1.06, 0.1], [-1.06, 0, 0.1], [0, 1.06, 0.1]].map(proj).filter(Boolean);
-    const onLabel = (x, y) => labs.some((q) => Math.hypot(q[0] - x, q[1] - y) < 16);
-    const o = { EW, EH, dpiOk: Math.abs(EW / r.width - d) < 0.01, inN: 0, inBad: 0, outN: 0, outBad: 0, ex: [] };
-    for (let y = 4; y < Hd - 4; y += 2) for (let x = 4; x < Wd - 4; x += 2) {
-      const c = C[y * Wd + x]; if (c !== 1 && c !== -1) continue;
-      let near = false; for (let dy = -4; dy <= 4 && !near; dy++) for (let dx = -4; dx <= 4; dx++) if (dx * dx + dy * dy <= 16 && C[(y + dy) * Wd + x + dx] !== c) { near = true; break; }
-      if (near || onLabel(x, y)) continue;
-      const i = 4 * (Math.floor((y + 0.5) * d) * EW + Math.floor((x + 0.5) * d));
-      const fill = Math.abs(E1[i] - Eb[i]) + Math.abs(E1[i + 1] - Eb[i + 1]) + Math.abs(E1[i + 2] - Eb[i + 2]) > ${FILL_DIFF};
-      if (c > 0) { o.inN++; if (!fill) { o.inBad++; if (o.ex.length < 4) o.ex.push(['in', x, y]); } } else { o.outN++; if (fill) { o.outBad++; if (o.ex.length < 4) o.ex.push(['out', x, y]); } }
-    }
-    return o;
-  })()`, 180000);
+  // (a point beyond |w| = 1e4 is neither class: the pole's cap, where the pick's float error is larger than the truth's margin)
+  const cls = `(w) => (Math.hypot(w[0], w[1]) > 1e4 ? 0 : (${truth})(w))`;
+  const s = await sampleCheck('L', cls, 2, fillSrc('over'), { d: `${FIG_DPI} / ${CSS_DPI}`, GW: String(size[0]) });
+  const paneW = await ev("document.getElementById('canvasL').getBoundingClientRect().width");
+  R.exp[at] = Object.assign({ EW: size[0], EH: size[1], dpiOk: Math.abs(size[0] / paneW - FIG_DPI / CSS_DPI) < 0.01 }, s);
   const o = R.exp[at];
   ok(`the globe's export at ${FIG_DPI} dpi, plane ${at}: exact fill (${at ? 'the annulus z^i(H)' : 'H'})`, o.dpiOk && o.inN >= MIN_SAMPLES && o.outN >= MIN_SAMPLES && o.inBad === 0 && o.outBad === 0, o);
 }
@@ -80,25 +65,25 @@ for (const [at, cam, truth] of [[0, { pitch: 0.6, yaw: -1.0 }, '(w) => (w[1] > 0
 // ---- the main thread at dpr 2: the first switch to the Sphere surface, then the export of its globe (examples 1 and 4, three fresh pages)
 await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
 R.switch = []; R.export = [];
-const LONG = `const long = []; const po = new PerformanceObserver((l) => { for (const e of l.getEntries()) long.push(Math.round(e.duration)); }); po.observe({ type: 'longtask' }); await new Promise((r) => setTimeout(r, 30));`;
+// the main thread's long tasks from LONG_ON until LONG_TAKE, which takes the observer's queue and stops it -> their durations, ms
+const LONG_ON = `window.__lt = []; window.__ltObs = new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__lt.push(Math.round(e.duration)); }); window.__ltObs.observe({ type: 'longtask' }); 1`;
+const LONG_TAKE = '(() => { window.__ltObs.takeRecords().forEach((e) => window.__lt.push(Math.round(e.duration))); window.__ltObs.disconnect(); return window.__lt; })()';
 for (const ex of [1, 4, 1]) {
   await go(`http://localhost:${PORT}/test.html?ns=sgxl${ex}${Date.now()}&view=steps`);
   await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && __cmwSteps().ready.ready' });
   await ev(`__cmwExample(${ex}); 1`);
   await settled({ max: 60000, until: '__cmwSteps().ready.ready && !__cmwSteps().moving && !!(window.MathJax && MathJax.startup && MathJax.startup.document) && __cmwFig.XD.ready()' });
-  R.switch.push(await ev(`await (async () => {
-    ${LONG}
-    __cmwSteps({ surf: 'sphere' }); await new Promise((r) => setTimeout(r, 2500)); po.disconnect();
-    return { ex: ${ex}, long, surf: __cmwSteps().surf };
-  })()`, 30000));
-  await wait();
-  R.export.push(await ev(`await (async () => {
-    ${LONG}
+  // (the switch's tasks until the globe is built and idle)
+  await ev(LONG_ON);
+  await ev("__cmwSteps({ surf: 'sphere' }); 1"); await wait();
+  R.switch.push({ ex, long: await ev(LONG_TAKE), surf: await ev('__cmwSteps().surf') });
+  await ev(LONG_ON);
+  const e = await ev(`await (async () => {
     const t0 = performance.now(); const f = await __cmwFig.build({ svPic: 'plane' }); const t1 = performance.now();
-    await new Promise((r) => setTimeout(r, 120)); po.disconnect();
     const p = __cmwPaths().filter((q) => q.role === 'L');
-    return { ex: ${ex}, ms: Math.round(t1 - t0), long, ok: !!(f && f.svg && f.svg.length > 1000), view: f && f.view, globe: p.some((q) => q.viewKind === 'globe'), paths: p.map((q) => q.viewKind + ':' + q.path) };
-  })()`, 120000));
+    return { ex: ${ex}, ms: Math.round(t1 - t0), ok: !!(f && f.svg && f.svg.length > 1000), view: f && f.view, globe: p.some((q) => q.viewKind === 'globe'), paths: p.map((q) => q.viewKind + ':' + q.path) };
+  })()`, 120000);
+  R.export.push(Object.assign(e, { long: await ev(LONG_TAKE) }));
 }
 await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 ok(`the first switch to the Sphere surface at dpr 2: no main-thread task over ${LONG_TASK_MS} ms`, R.switch.every((r) => r.surf === 'sphere' && r.long.every((d) => d <= LONG_TASK_MS)), R.switch);
