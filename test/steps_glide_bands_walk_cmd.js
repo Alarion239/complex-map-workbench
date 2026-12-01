@@ -1,29 +1,41 @@
 // A glide's bands Everywhere through the homotopy alone (#2889): the regions of the planes the glide reaches or passes
 // are drawn as bands by the inverse pass, each candidate tested on the shape's own plane. From the glide's first plane
-// a, the candidates the walk finds there (invEdgeAlt: step b's homotopy alone, when the steps before are onto) test as
-// the whole path's points z do, so the frame is the same picture as by the whole path's walk
-// (__cmwForceForward(['__svEdgeAlt'])), with fewer candidates and a shorter chain. The pull scene (the perf suite's
-// stages3: z² → +1 → exp, shapes on planes 0-3), Everywhere, colour from z, the bands and outlines shown (Paths off: the
-// points' trails are drawn by their own clock), at SCALES
-// (×1, ×4 of its own 110): each frame (FRAMES: at rest on plane 2, and the glide of exp held at x 2.3 and 2.7) drawn
-// both ways:
-//   - the two are the same picture: at most MAX_APART of the pane's pixels more than DIFF_TOL apart (held_frames' compare;
-//     0: rounding alone);
-//   - control: the glide's frames are the inverse pass's, and drawn so some band is drawn from plane 2 (a draw's
-//     carry.s), and with the hook none is.
+// a, the candidates the walk finds there (invEdgeAlt: step b's homotopy alone, when the steps before are onto and the
+// whole path's band walk has no early stop) test as the whole path's points z do, so the frame is the same picture as by
+// the whole path's walk (__cmwForceForward(['__svEdgeAlt'])), with fewer candidates and a shorter chain. The bands and
+// outlines shown, colour from z, Paths off (the points' trails are drawn by their own clock). SCENES, each at its scales
+// (of its own scale) and frames (at rest on a plane, or a glide held at x), drawn both ways:
+//   - the two are the same picture: at most MAX_APART of the pane's pixels more than DIFF_TOL apart (held_frames'
+//     compare; 0: rounding alone);
+//   - control: a glide's frames are the inverse pass's; where the scene takes the homotopy's path (alt) some band is
+//     drawn from its first plane (a draw's carry.s), and with the hook none is; where it does not (a step before the
+//     glide's that is not onto, Inside regions), none is either way.
+// The scenes: the pull scene (the perf suite's stages3: z² → +1 → exp, shapes on planes 0-3) and with it a disc on plane
+// 3 and a slanted half-plane on plane 2, whose boundaries differ from member to member (the annulus's |w| does not);
+// z³ then cos with a disc on plane 2 (many sheets); 1/z then exp with a disc on plane 2 (1/z misses 0: not taken); the
+// pull scene Inside regions (not taken).
 // The draws' ms each way go in info (lavapipe, a quiet machine).
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
-const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
+const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); return pass; };
 const { DRAWN, openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
 const { grab, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
-const SCALE = 110, SCALES = [1, 4], FRAMES = [null, 2.3, 2.7], MAX_APART = 0;
+const MAX_APART = 0, WAIT = 60000;
 await view(1440, 900, false, false);
-const SHAPES = [{ id: 's1', kind: 'disc', c: [0.2, 0.1], r: 0.5 }, { id: 's2', kind: 'disc', c: [1, 0.5], r: 0.6, stage: 1 },
+const PULL_SHAPES = [{ id: 's1', kind: 'disc', c: [0.2, 0.1], r: 0.5 }, { id: 's2', kind: 'disc', c: [1, 0.5], r: 0.6, stage: 1 },
   { id: 's3', kind: 'halfplane', a: [1.5, 0], b: [1.5, 1], stage: 2 }, { id: 's4', kind: 'annulus', c: [0, 0], r1: 2, r2: 5, stage: 3 }];
-const STEPS = [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'add', params: { c: '1' }, on: true }, { type: 'exp', params: {}, on: true }];
+const PULL = [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'add', params: { c: '1' }, on: true }, { type: 'exp', params: {}, on: true }];
+const SKEW = [{ id: 's5', kind: 'disc', c: [1.5, 1], r: 0.8, stage: 3 }, { id: 's6', kind: 'halfplane', a: [0, 0], b: [1, 1], stage: 2 }];
+// [name, steps, shapes, scope, scale, zooms, frames (null: at rest on the glide's first plane), the glide's first plane, alt]
+const SCENES = [
+  ['pull', PULL, PULL_SHAPES, 'all', 110, [1, 4], [null, 2.3, 2.7], 2, true],
+  ['pull with slanted shapes', PULL, PULL_SHAPES.concat(SKEW), 'all', 110, [1], [2.3, 2.7], 2, true],
+  ['z³ then cos', [{ type: 'pown', params: { n: 3 }, on: true }, { type: 'cos', params: {}, on: true }], [{ id: 's1', kind: 'disc', c: [0.3, 0.4], r: 0.7, stage: 2 }], 'all', 110, [1, 4], [1.3, 1.7], 1, true],
+  ['1/z then exp', [{ type: 'recip', params: {}, on: true }, { type: 'exp', params: {}, on: true }], [{ id: 's1', kind: 'disc', c: [1.2, 0.5], r: 0.7, stage: 2 }], 'all', 110, [1], [1.5], 1, false],
+  ['pull Inside regions', PULL, PULL_SHAPES, 'in', 110, [1], [2.3], 2, false],
+];
 // (each drawInverse's carry.s and ms, the GPU's time included: a 1-px read of its context before and after)
 const WATCH = `(() => {
   const P = WebGL2RenderingContext.prototype, d = P.drawArrays, px = new Uint8Array(4);
@@ -35,27 +47,23 @@ const WATCH = `(() => {
   return 1;
 })()`;
 const sum = (rows, edge) => +rows.filter((r) => r.edge === edge).reduce((a, r) => a + r.ms, 0).toFixed(1);
-for (const k of SCALES) {
-  await openSteps(PORT, STEPS, { shapes: SHAPES, srcView: { cx: 0, cy: 0, s: SCALE * k } });
-  await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: 'all', T: 0 }); 1`);
+for (const [name, steps, shapes, scope, scale, zooms, frames, a, alt] of SCENES) for (const k of zooms) {
+  await openSteps(PORT, steps, { shapes, srcView: { cx: 0, cy: 0, s: scale * k } });
+  await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: '${scope}', T: 0 }); 1`);
   await ev(WATCH);
-  for (const x of FRAMES) {
-    const at = `×${k} ${x == null ? 'at rest on plane 2' : `at x ${x}`}`, r = info[at] = {};
+  for (const x of frames) {
+    const at = `${name} ×${k} ${x == null ? `at rest on plane ${a}` : `at x ${x}`}`, r = info[at] = {};
     for (const [way, ids] of [['walk', []], ['whole', ['__svEdgeAlt']]]) {
       await ev(`__cmwForceForward(${JSON.stringify(ids)}); 1`);
       if (x == null) {
-        await ev(`__cmwSteps({ go: 2, now: true }); 1`);
-        await settled({ max: 60000, until: `__cmwSteps().stage === 2 && !__cmwSteps().moving && ${DRAWN}` });
+        await ev(`__cmwSteps({ go: ${a}, now: true }); 1`);
+        ok(`${at}, ${way}: at rest and drawn`, (await settled({ max: WAIT, until: `__cmwSteps().stage === ${a} && !__cmwSteps().moving && ${DRAWN}` })).ok, way);
       } else {
-        await ev(`__cmwSteps({ x: ${x} }); 1`);
-        await settled({ max: 60000, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-9 && !!__cmwSteps().glide && ${DRAWN}` });
-      }
-      // (a frame drawn again under the watch: a nudge of the thread and back, or at rest a render)
-      if (x != null) {
+        // (drawn under the watch: a nudge of the thread and back)
         await ev(`__cmwSteps({ x: ${x + 1e-4} }); 1`);
-        await settled({ max: 60000, until: `Math.abs(__cmwSteps().x - ${x + 1e-4}) < 1e-9 && ${DRAWN}` });
+        ok(`${at}, ${way}: held at x ${x + 1e-4} and drawn`, (await settled({ max: WAIT, until: `Math.abs(__cmwSteps().x - ${x + 1e-4}) < 1e-9 && !!__cmwSteps().glide && ${DRAWN}` })).ok, way);
         await ev(`__bw = []; __cmwSteps({ x: ${x} }); 1`);
-        await settled({ max: 60000, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-9 && ${DRAWN}` });
+        ok(`${at}, ${way}: held at x ${x} and drawn`, (await settled({ max: WAIT, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-9 && ${DRAWN}` })).ok, way);
       }
       ok(`${at}, ${way}: the frame is still`, await grab(at + way), way);
       const rows = await ev('__bw.slice()');
@@ -65,7 +73,8 @@ for (const k of SCALES) {
     ok(`${at}: the frame is the same picture both ways (at most ${MAX_APART} pixels apart)`, !!r.cmp && Math.round(r.cmp.frac * r.cmp.px) <= MAX_APART, r);
     if (x != null) {
       ok(`${at}: control: the glide's frame is the inverse pass's`, r.walk.path === 'inverse' && r.whole.path === 'inverse', r);
-      ok(`${at}: control: some band is drawn from plane 2, and with the hook none`, r.walk.fromA && !r.whole.fromA, r);
+      if (alt) ok(`${at}: control: some band is drawn from plane ${a}, and with the hook none`, r.walk.fromA && !r.whole.fromA, r);
+      else ok(`${at}: control: no band is drawn from plane ${a} (the homotopy's path is not taken)`, !r.walk.fromA && !r.whole.fromA, r);
     }
   }
   await ev(`__cmwForceForward([]); 1`);

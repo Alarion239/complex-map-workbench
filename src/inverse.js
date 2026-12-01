@@ -2177,7 +2177,7 @@ const Inverse = (() => {
     if (!(P && P.analytic)) return { ok: false, reason };
     const H = stepHom(b);
     if (isNewtPoly(P)) return { ok: true, ops: [opNewt(t, H, null, P.deg, undefined, undefined, zoomCert(b, t))] };
-    // (a step with no exact ops that declares itself one-to-one onto the outside of a disk and tangent to the identity
+    // (a step with no exact ops that declares itself one-to-one onto the outside of a disc and tangent to the identity
     // at infinity is seeded by the identity when f is that close to the identity on a
     // circle: then f(z) = w has exactly one root outside it, by Rouché, for w inside the circle's image)
     const own = stepOps(b), back = own.ok && newtSeedCounts(own.ops) ? own.ops : b.identitySeed && tangentAtInfinity(b.f) ? [Object.assign(opAff(ONE, ZERO), { ray: true, single: !!b.degreeOne && singleRoot(b), dual: !!b.dualDerivative })] : null;
