@@ -94,7 +94,7 @@ uniform int uIxTail;
 uniform highp sampler2D uPts; uniform int uShOff; uniform ivec4 uShape; uniform vec4 uShA; uniform vec4 uShB; uniform vec4 uShC;
 uniform int uFormSlot;
 #ifdef IX_STAGED
-// uShStage > 0 (programs with IX_STAGED: the carried one for the shapes of later planes): the shape lies on plane uShStage and holds the points z whose F_{0->uShStage}(z) it holds
+// uShStage > 0 (programs with IX_STAGED: the carried one for the shapes of later planes): the shape lies on plane uShStage and holds the walk's points z of plane uGs (the carry's s: 0, or a glide's first plane for its bands, svDrawInverse) whose F_{uGs->uShStage}(z) it holds
 uniform int uShStage;
 // uEdgeOnly = 1: the pass draws the shape's boundary alone, not its fill: a line of colour uEdgeC at alpha uEdgeA within
 // uEdgeW device px of the boundary of any candidate, over a casing of colour uEdgeCC at alpha uEdgeCA within uEdgeCW (none
@@ -378,7 +378,7 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
     if (!zf) return;
     vec2 g0, gx, gy, gbx, gby;
     bool bk = uEdgeOnly == 1;
-    ixChain3(z, dX, dY, 0, uShStage, false, bk, g0, gx, gy, gbx, gby);
+    ixChain3(z, dX, dY, uGs, uShStage, false, bk, g0, gx, gy, gbx, gby);
     if (!ixFin(g0) || !ixFin(gx) || !ixFin(gy)) return;
     // (the band's distance is linear in the footprints' images: where a footprint's forward and backward images differ
     // by more than IX_BEND of the larger, as about a critical value of the frame's map, whose inverse's footprint
