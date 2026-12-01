@@ -27,7 +27,7 @@
         cacheAll.clear(); tmpAll.clear(); cacheBytes = 0;
         // the pre-mapped meshes' buffers are gone too: forget them (destroy() on one of them later is a no-op), so the
         // budget counts only the meshes re-uploaded after the restore
-        for (const [r] of preAll) { r.vao = r.buf = r.wBuf = r.wKey = null; r.n = 0; r.count = 0; }
+        for (const [r] of preAll) { r.vao = r.buf = r.wBuf = r.wKey = r.gvao = r.posBuf = r.posKey = null; r.n = 0; r.count = 0; }
         preAll.clear(); preBytes = 0;
         clearTimeout(pollT); pollT = 0;
         if (api.onLost) api.onLost();
@@ -490,7 +490,7 @@
     resOrd = ord > 1 && fmt ? ord : 0;
     if (resOrd && T.kpos && T.kposFmt !== fmt) { gl.deleteTexture(T.kpos); T.kpos = null; }
     if (resOrd && !T.kpos) {
-      T.kpos = gl.createTexture(); T.kposFmt = fmt;
+      T.kpos = gl.createTexture(); T.kposFmt = fmt; T.kposChecked = false;
       gl.activeTexture(gl.TEXTURE0 + KPOS_UNIT); gl.bindTexture(gl.TEXTURE_2D, T.kpos);
       gl.texStorage2D(gl.TEXTURE_2D, 1, fmt, T.W, T.H);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
@@ -501,9 +501,14 @@
       if (resOrd) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, T.kpos, 0);
       else gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T.col, 0, 0);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, T.kmin, 0);
-      if (resOrd && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
-        kposBad = true; resOrd = 0;
-        gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T.col, 0, 0);
+      // (the status is asked once for each T.kpos: the attachments are the same in every frame after, and the query waits for
+      // the GPU process)
+      if (resOrd && !T.kposChecked) {
+        T.kposChecked = true;
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+          kposBad = true; resOrd = 0;
+          gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T.col, 0, 0);
+        }
       }
       // (the units the programs sample hold other textures than the ones they draw into)
       gl.activeTexture(gl.TEXTURE0 + KMIN_UNIT); gl.bindTexture(gl.TEXTURE_2D, T.dep[0]);
@@ -526,11 +531,12 @@
   // -> null: layers cannot be drawn here (opacity >= 1, one layer, no target or program yet): nothing was drawn, the
   // caller draws the front layer as it does at opacity 1; else draw()'s last result (false: a layer's draw failed, nothing
   // reached the frame)
+  // noCompile: only with the layers' program already linked (null otherwise), none is started for it (a stand-in's)
   // (band: the frame's sheets can tie, carryResolve's band: each pixel's smallest key is drawn first, and the layers peel in
   // the order it resolves, the tied sheets by their tie order, so each layer is one sheet where they tie too. The band is
   // about the front group's key alone: a second group of tied sheets behind it (z³ + z⁶'s outer ring of three) peels by
   // the key's own order)
-  function carryLayers(alpha, draw, band = null, ord = 0) {
+  function carryLayers(alpha, draw, band = null, ord = 0, noCompile = false) {
     if (!ok || peelBad || peelOn || resOn) return null;
     let n = Math.min(PEEL_MAX, invK(alpha));
     if (n < 2) return null;
@@ -539,7 +545,7 @@
       peelQ.forEach((q) => gl.deleteQuery(q)); peelQ = null;
     }
     if (peelSeen) n = Math.max(2, Math.min(n, peelSeen + 1));
-    const Q = program('carryLayers'), T = Q ? peelTarget(n) : null;
+    const Q = noCompile ? programLinked('carryLayers') : program('carryLayers'), T = Q ? peelTarget(n) : null;
     if (!T) return null;
     let done = true, nq = null;
     if (band != null) {
