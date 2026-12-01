@@ -42,10 +42,10 @@ const pick = async (id, mods = 0) => {
 const zpParams = async (k) => (await H('steps()'))[k - 1].params;
 const hist = () => H('hist()');
 const undo = async () => { await ev(`document.getElementById('undoBtn').click()`); await settle(300); };
-// a touch press at (x, y). A number `ms` holds that long by this process's clock (a tap). HOLD_RING keeps the finger
-// down until the page's ring is full (its 450 ms timer runs late on a slow page, and a release before it fires is a
-// tap); `opens` then says what the release does: a menu to wait for, or nothing (the ring is gone). A move `before` the
-// ring cancels the press, so that hold waits for the ring to be gone instead of for a time.
+// a touch press at (x, y). A number `ms` holds that long by this process's clock: for presses that open nothing however
+// the page's timer falls (a tap, empty plane, a pan first). HOLD_RING keeps the finger down until the page's ring is
+// full (its 450 ms timer runs late on a slow page, and a release before it fires is a tap); `opens` then says what the
+// release does: a menu to wait for, or nothing (the ring is gone).
 const HOLD_RING = 'ring', HOLD_MAX_MS = 30000;
 const RING_FULL = `!!document.querySelector('.pm-ring.full')`;
 const NO_RING = `!document.querySelector('.pm-ring')`;
@@ -56,7 +56,6 @@ const touchHold = async (x, y, ms, moveTo, opens) => {
     for (let i = 1; i <= 6; i++) { await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (moveTo.before[0] * i) / 6, y: y + (moveTo.before[1] * i) / 6, id: 1 }] }); await sleep(16); }
   }
   if (ms === HOLD_RING) await settled({ until: RING_FULL, only: true, max: HOLD_MAX_MS });
-  else if (moveTo && moveTo.before) await settled({ until: NO_RING, only: true, max: HOLD_MAX_MS });
   else await sleep(ms);
   let ex = x, ey = y;
   if (moveTo && moveTo.after) {
