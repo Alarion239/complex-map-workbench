@@ -42,18 +42,29 @@ const pick = async (id, mods = 0) => {
 const zpParams = async (k) => (await H('steps()'))[k - 1].params;
 const hist = () => H('hist()');
 const undo = async () => { await ev(`document.getElementById('undoBtn').click()`); await settle(300); };
-const touchHold = async (x, y, ms, moveTo) => {
+// a touch press at (x, y). A number `ms` holds that long by this process's clock (a tap). HOLD_RING keeps the finger
+// down until the page's ring is full (its 450 ms timer runs late on a slow page, and a release before it fires is a
+// tap); `opens` then says what the release does: a menu to wait for, or nothing (the ring is gone). A move `before` the
+// ring cancels the press, so that hold waits for the ring to be gone instead of for a time.
+const HOLD_RING = 'ring', HOLD_MAX_MS = 30000;
+const RING_FULL = `!!document.querySelector('.pm-ring.full')`;
+const NO_RING = `!document.querySelector('.pm-ring')`;
+const MENU_OPEN = `!!document.querySelector('#popHost .pop.menu.pm')`;
+const touchHold = async (x, y, ms, moveTo, opens) => {
   await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
   if (moveTo && moveTo.before) {
     for (let i = 1; i <= 6; i++) { await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (moveTo.before[0] * i) / 6, y: y + (moveTo.before[1] * i) / 6, id: 1 }] }); await sleep(16); }
   }
-  await sleep(ms);
+  if (ms === HOLD_RING) await settled({ until: RING_FULL, only: true, max: HOLD_MAX_MS });
+  else if (moveTo && moveTo.before) await settled({ until: NO_RING, only: true, max: HOLD_MAX_MS });
+  else await sleep(ms);
   let ex = x, ey = y;
   if (moveTo && moveTo.after) {
     for (let i = 1; i <= 6; i++) { ex = x + (moveTo.after[0] * i) / 6; ey = y + (moveTo.after[1] * i) / 6; await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: ex, y: ey, id: 1 }] }); await sleep(16); }
   }
   if (moveTo && moveTo.before) { ex = x + moveTo.before[0]; ey = y + moveTo.before[1]; }
   await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  if (ms === HOLD_RING) await settled({ until: opens ? MENU_OPEN : NO_RING, only: true, max: HOLD_MAX_MS });
   await settle(300);
 };
 const SHAPES = [{ id: 's1', kind: 'rect', a: [-1.5, -1], b: [-0.9, -0.4] }, { id: 's2', kind: 'circle', c: [0, 0], r: 0.5 }];
@@ -329,7 +340,7 @@ p = await w2s('L', 0.8 * Math.cos(2), 0.8 * Math.sin(2));
 await touchHold(p[0], p[1], 250);
 ok('touch: a short press opens nothing', !(await anyMenu()));
 await gap();
-await touchHold(p[0], p[1], 650);
+await touchHold(p[0], p[1], HOLD_RING, null, true);
 m = await menu();
 info.touch = m;
 ok('touch: a long press on the circle opens its menu on release (44 px rows)', !!m && m.touch && ids(m).includes('shape-hide') && m.items.every((i) => i.h >= 43.5), m);
@@ -337,10 +348,10 @@ shots.push(await shot('pm-phone-light'));
 await closeAll();
 await gap();
 const pe = await w2s('L', 0.2, 0.3);
-await touchHold(pe[0], pe[1], 650);
+await touchHold(pe[0], pe[1], HOLD_RING);
 ok('touch: a long press on empty plane opens nothing', !(await anyMenu()), await menu());
 await gap();
-await touchHold(L.cx, L.cy + 40, 650, { after: [50, 30] });
+await touchHold(L.cx, L.cy + 40, HOLD_RING, { after: [50, 30] });
 ok('touch: a slide after the ring probes and opens nothing', !(await anyMenu()));
 const ringLeft = await ev(`document.querySelectorAll('.pm-ring').length`);
 ok('touch: no ring left behind', ringLeft === 0, ringLeft);
