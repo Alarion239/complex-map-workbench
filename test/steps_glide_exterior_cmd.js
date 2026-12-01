@@ -59,7 +59,8 @@ const scene = async (id, params, tag) => {
   await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(st))}); 1`);
   await go(`${BASE}/test.html?ns=${ns}&lang=en&view=steps`);
   await ready();
-  await ev("__cmwSet('sheets', false), __cmwSteps({ bare: true, scope: 'all' }), 1");
+  // (noValueFade 0: the band reads where the points arrive by plane 0's no-value colour, which would fade out near arrival)
+  await ev("__cmwSet('sheets', false), __cmwSteps({ bare: true, scope: 'all', noValueFade: 0 }), 1");
   await settled({ max: WARM_MS, until: '__cmwSteps().ready.ready' });
   await park(0); await grab('P0');
   await park(1); await grab('P1');
