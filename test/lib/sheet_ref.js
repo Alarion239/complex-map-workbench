@@ -27,8 +27,8 @@
 // step, one twin call per step. The front point is the first sheet's with any (the exact pass draws the chain as it is
 // and then its copies, nearest first, and the first drawn wins), and among that sheet's points the front one by
 // Inverse.order on the frame's sheet key, as the inverse pass orders them (at opacity 1: its alpha is not composited).
-// On the chain as it is this is the exact frame's picture; where a copy is in front it is not yet (#1108: the exact
-// pass's copies show neither the first sheet's points nor the key's order of every sheet's, at u = 0.4).
+// Where the chain as it is is in front this is the exact frame's picture; where a copy is, it is the carried meshes' rule,
+// not the exact pass's, whose copies cover only the points their own inverse lands on (#2895), so out.sheet says which.
 // Its colour is plane b's own colour at its value there, G_{base→hi}(z) on its sheet (the copies take plane b's colour,
 // as the exact pass colours them): o.base's pixels, bilinear at that value. A pixel whose front point lies within the
 // pixel's own footprint of o.cut (COVER_PX px mapped back by |H_u'| there) straddles the cut's image, and the exact pass
@@ -39,7 +39,8 @@
 // alike there, such as the logarithm's sheets k and k + 2 half way, which the frame tells apart by its draw order alone,
 // so its colour is either's), cover (the pixels coloured by their samples), front: { sheet: count } (the centres'),
 // flipped (o.flip's: the front points moved to the other lip), col: per pixel [r, g, b] or null (a covered pixel's when
-// all its samples have one: else counted by the first sample's reason) }.
+// all its samples have one: else counted by the first sample's reason), sheet: per pixel the front point's sheet (a
+// covered pixel's when all its samples share one, else -1) or null }.
 // The page needs pixel_diff.js's SCRIPT (window.__giRange) defined first.
 (() => {
   const SPAN = 1.5, FLIP_ARG = 0.05, SING_MIN_PX = 1e-3, SING_ANGLES = 8, COVER_PX = 0.75, COVER_N = 4;
@@ -94,7 +95,7 @@
     }
     return R;
   };
-  const out = { n: ws.length, sheets: n, none: 0, off: 0, line: 0, tie: 0, alike: 0, cover: 0, front: {}, flipped: 0, col: ws.map(() => null) };
+  const out = { n: ws.length, sheets: n, none: 0, off: 0, line: 0, alike: 0, cover: 0, front: {}, flipped: 0, col: ws.map(() => null), sheet: ws.map(() => null) };
   // (the cut's ray th: the argument of z from it, the distance from it, and the mirror image across it, e^(2 i th) conj(z))
   const th = o.cut != null ? o.cut * Math.PI / 180 : null;
   const fromCut = (z) => { const d = Math.atan2(z[1], z[0]) - th; return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); };
@@ -140,7 +141,7 @@
   // one the frame covers on both lips, a blend by their cover: its colour is the mean of COVER_N x COVER_N samples across
   // the pixel, each solved from the centre's points and their mirror images and coloured as a centre is)
   const centre = [], cover = [];
-  fronts.forEach((f, p) => { if (typeof f === 'string') out[f]++; else { out.front[f.s] = (out.front[f.s] || 0) + 1; centre.push(p); } });
+  fronts.forEach((f, p) => { if (typeof f === 'string') out[f]++; else { out.front[f.s] = (out.front[f.s] || 0) + 1; out.sheet[p] = f.s; centre.push(p); } });
   if (th != null && centre.length) {
     const J = centre.map(() => 0);
     for (let s = 0; s < n; s++) {
@@ -169,6 +170,7 @@
     const ks = owner.map((q, k) => (q === p ? k : -1)).filter((k) => k >= 0);
     const bad = ks.find((k) => !okSub[k] || typeof sc[k] === 'string');
     if (bad !== undefined) { out[!okSub[bad] ? subFronts[bad] : sc[bad]]++; continue; }
+    out.sheet[p] = ks.every((k) => subFronts[k].s === subFronts[ks[0]].s) ? subFronts[ks[0]].s : -1;
     out.col[p] = [0, 1, 2].map((c) => ks.reduce((t, k) => t + sc[k][c], 0) / ks.length);
   }
   return out;
