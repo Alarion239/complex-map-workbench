@@ -12,6 +12,10 @@
 // held_frames.js's CPU reference (refOf, every REF_STEP px within REF_TOL levels), at most REF_OVER of the pixels apart. The
 // reference's base, plane z's colour, is plane z at rest at the scene's scale with its pulled-back layer and outlines off
 // (__cmwHideStrokes): the frame carries plane z's colour alone, and at rest the regions pulled back to plane z tint it.
+// refOf's roots are its seeds' (__giRef): here the key's front is the nearest ± pair, which the seeds find. They give the
+// share every preimage in closed form gives (exp's zoom path H_t(v) = (e^{tv} − 1)/t + t inverted over every period
+// within reach, then z = ±√(v − 1)), with the tint or without it, so the row needs no complete preimages (carry_kit's
+// chainPoints).
 // Control: the frame at ZOOM_IN drawn by the carried meshes (__cmwForceForward(['__svGlide'])), graded with the inverse
 // frame's record, is more than MESH_OVER apart.
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
