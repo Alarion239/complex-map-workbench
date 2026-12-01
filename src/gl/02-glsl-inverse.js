@@ -105,10 +105,11 @@ uniform int uEdgeOnly; uniform float uEdgeW; uniform float uEdgeA; uniform vec3 
 // rest (.w): the line is on along [0, on) of each period of the arc at the nearest point (ixArcQ) times px, in device px,
 // anti-aliased over 1 px at both ends as GLR.drawLines' dash is; the casing stays whole. on = 0: solid
 uniform vec3 uEdgeDash;
-// uCoarse = 2 (an edge-only pass): the pass reads a coarse draw of the same shape (uCoarse 1's, drawn at half size with the band
-// widened: its red the band's reach, its green the fill) and walks only the pixels the coarse band reaches; the others are the
-// fill alone, from the coarse draw
+// uCoarse = 1 (an edge-only pass into a smaller target, with the band widened and the colours red and green): its red is the
+// band's reach, a pixel with a non-linear candidate included, its green the fill. uCoarse = 2: the pass reads that draw and walks only
+// the pixels it reaches; the others are the fill alone, from the draw
 uniform int uCoarse; uniform highp sampler2D uCoarseM; uniform vec2 uCoarseSz;
+bool ixNearAll;   // (a candidate whose band is left out as non-linear, ixNonLin: a coarse draw marks its pixel as reached)
 float ixArcQ;
 uniform vec4 uTint;
 // uStageGrow: device px a later plane's shape is grown by where it is drawn (its colour reaches as far as its band does)
@@ -401,6 +402,7 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
       bool curve = (uShape.x >= 11 && uShape.x <= 18) || uShape.x == 20;
       if (!fin || (curve ? hi >= -reach : lo <= 0.0 && hi >= 0.0)) ixNonLin = false;
     }
+    if (ixNonLin) ixNearAll = true;
     z = g0; dX = gx; dY = gy;
   }
   bool ixOwn = uShStage == 0;
@@ -946,14 +948,14 @@ ${globe ? glsl`  vec3 P = normalize(vP);
   ixPix = uInvScale.x;`}
   nb = 0; nCov = 0; U = 0.0; ixTailInf = false; ixTr = 1.0; ixLastOk = false; ixLastFin = false; ixLastD = 0.0; ixLastZ = vec2(0.0);
 #ifdef IX_STAGED
-  ixEdge = 0.0; ixEdgeC = 0.0; ixFill = 0.0;
+  ixEdge = 0.0; ixEdgeC = 0.0; ixFill = 0.0; ixNearAll = false;
 #endif
 #ifdef IX_REPT
   ixRepFail = false; ixRepCap = false; ixRepUnres = false; ixRepCont = false; ixRepRim = false; ixRepFull = 0; ixRepDel = -1.0; ixRepW = w; ixRepOwn = false;
   if (ixRepKeep()) discard;
 #endif
 ${globe ? '' : '#ifdef IX_STAGED\n  if (uCoarse == 2) {\n    vec4 m = textureLod(uCoarseM, (gl_FragCoord.xy - uVp.xy) / uVp.zw * uCoarseSz, 0.0);\n    if (m.r <= 0.0) { float f = m.g * uTint.a; o = vec4(uTint.rgb * f, f); return; }\n  }\n#endif\n'}  invWalk(w);
-${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 1) { float cc = ixEdgeC * uEdgeCA, l = ixEdge * uEdgeA, f = ixFill * uTint.a; o = vec4(uEdgeC * l, l) + (vec4(uEdgeCC * cc, cc) + vec4(uTint.rgb * f, f) * (1.0 - cc)) * (1.0 - l); return; }\n#endif\n'}#ifdef IX_REPT
+${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 1) { float cc = ixEdgeC * uEdgeCA, l = uCoarse == 1 && ixNearAll ? 1.0 : ixEdge * uEdgeA, f = ixFill * uTint.a; o = vec4(uEdgeC * l, l) + (vec4(uEdgeCC * cc, cc) + vec4(uTint.rgb * f, f) * (1.0 - cc)) * (1.0 - l); return; }\n#endif\n'}#ifdef IX_REPT
   // a pixel of a REPT search with no cover and no certified answer (a failed certificate, the node budget, a leaf
   // unresolved by its chain error): the grey no-value hatch of the plane's colouring (dcolorAt's NaN), opaque, in the
   // pane's own pixel phase (uIxRepFc: this target's origin in the pane's framebuffer); in a region mask's pass

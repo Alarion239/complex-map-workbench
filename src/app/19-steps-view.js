@@ -1109,8 +1109,6 @@
   // warm job's stand-in svWarmPane: a pass of its own, which the shapes' pass does not read)
   // (alphaOf, edgeOf: svInvArg's; b, a: the frame's planes, a = b - 1 unless given: svCarryAlpha's glide; gl.sat: each
   // draw blended front to back, drawInverse's saturate)
-  // (the widening of a coarse draw's band, in device px: the half-size draw's texel centres are up to 2 px from a pixel of the band)
-  const SV_COARSE_K = 4, SV_COARSE_PX = 8;
   function svDrawInverse(pane, list, paths, T, gl, t, alphaOf, edgeOf, b, a = b - 1, coarse = false) {
     const carry = svCarryStyle(T), p0 = paths[0];
     let nr = 0;
@@ -1124,17 +1122,7 @@
     for (let i = 0; i < list.length; i++) {
       let res = 'error';
       try {
-        const arg = Object.assign({ viewKind: 'flat', view: pane.view }, svInvArg(pane, paths[i], list[i], carry, alphaOf, edgeOf, t != null ? { a, b, u: t } : null), { nr, saturate: !!gl.sat });
-        // (a band's draw: a half-size draw of the shape's region with the band widened first, then the band at full size over the
-        // pixels it reaches alone: the fill elsewhere is the coarse draw's)
-        if (coarse && arg.edge && !gl.sat) {
-          const e = arg.edge;
-          const mask = { width: Math.max(e.width, e.casing ? e.casing.width : 0) / 2 + SV_COARSE_PX, alpha: 1, color: [1, 0, 0], tint: [0, 1, 0, 1] };
-          if (GLR.drawInverse(Object.assign({}, arg, { edge: mask, coarse: 'make', coarseK: SV_COARSE_K })) === 'drawn') arg.coarse = 'use';
-          // (a program with no half-size pipeline yet draws the band whole this frame and is warmed at a quiet moment)
-          else if (GLR.inverseColdWaiting) scheduleWarm(interacting() ? 100 : 0);
-        }
-        res = GLR.drawInverse(arg);
+        res = GLR.drawInverse(svCoarseBand(coarse && !gl.sat, Object.assign({ viewKind: 'flat', view: pane.view }, svInvArg(pane, paths[i], list[i], carry, alphaOf, edgeOf, t != null ? { a, b, u: t } : null), { nr, saturate: !!gl.sat })));
       } catch (e) {
         // (a throw answers 'error': the caller draws the frame by the carried mesh, and the glide's record names why)
         console.error('steps view carried colour', e);
@@ -2336,7 +2324,7 @@
   // when none is pulled back
   function svPulledEdge(pane, st, gl, edgeOf) {
     const back = st.list.map((x, i) => i).filter((i) => st.own(st.list[i]) < 1);
-    if (back.length) svDrawInverse(pane, back.map((i) => st.list[i]), back.map((i) => st.paths[i]), svT(), gl, null, null, (x) => edgeOf(x, 1 - st.own(x)), undefined, undefined, SV.coarse !== false && !pane.half);
+    if (back.length) svDrawInverse(pane, back.map((i) => st.list[i]), back.map((i) => st.paths[i]), svT(), gl, null, null, (x) => edgeOf(x, 1 - st.own(x)), undefined, undefined, svCoarseOn(pane));
   }
   // the layer of the regions of later planes over the colour in the frame between two planes, in both scopes, by the
   // inverse pass: each region's fill and band as the parked frame of the glide's first plane draws them (stagePullbacks
@@ -2466,7 +2454,7 @@
       if (!outlineShown(s, !col)) continue;
       const p = reached && reached.get(s);
       // (an open region's outline dashed as at rest, OPEN_DASH along its arc at rest: GLR.drawInverse's st.edge.dash)
-      if (p) { svDrawInverse(pane, [s], [p.path], svT(), { open: true }, null, null, (x) => Object.assign(svStrokeAt(shapeStroke(x, pane.dpr, { plane: shapeStage(x) }), p.k), kindType(x) === 'area' && Region.isOpen(x) ? { dash: OPEN_DASH } : {}), undefined, undefined, SV.coarse !== false && !pane.half); continue; }
+      if (p) { svDrawInverse(pane, [s], [p.path], svT(), { open: true }, null, null, (x) => Object.assign(svStrokeAt(shapeStroke(x, pane.dpr, { plane: shapeStage(x) }), p.k), kindType(x) === 'area' && Region.isOpen(x) ? { dash: OPEN_DASH } : {}), undefined, undefined, svCoarseOn(pane)); continue; }
       const map = svShapeMap(s, map0), r = map && shapeGPU(s), o = r && outlineRes(map, r, pane);
       if (!o) continue;
       const dash = openDash(o.rec, map);

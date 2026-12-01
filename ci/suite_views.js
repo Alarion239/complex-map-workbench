@@ -146,6 +146,7 @@ const VIEWS = {
   'steps_paused_cut_cmd.js': steps({ pin: true }),
   'steps_glide_look_cmd.js': steps({ pin: true }),
   'steps_glide_black_cmd.js': steps({ pin: true }),
+  'steps_glide_strip_cmd.js': steps(),
   'steps_glide_strokes_cmd.js': steps({ pin: true }),
   'steps_glide_later_cmd.js': steps({ pin: true }),
   'steps_glide_hatch_cmd.js': steps({ pin: true }),
