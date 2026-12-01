@@ -1361,11 +1361,12 @@ vec2 cx_binom(vec2 a, vec2 b) {
       }
       case 'powa': {
         const cut = A.cell(), al = A.cell(), path = pathSlots(A);
-        // a real exponent a < 0 glides in two phases (NatPaths.powaHom): the Möbius path's mode is set only then
+        // an exponent a with Re a < 0 glides in two phases (NatPaths.powaHom): z^(1 + (-a - 1) 2t), then the Möbius arc on
+        // z^-a; the Möbius path's mode is set only then
         return {
           sig: [type], f: `return cpow(z, ${al.v}, ${cut.x}, ${cut.y});`,
           h: `bool two = ${path.p0}.x > 0.5;
-  vec2 e = two ? vec2(t < 0.5 ? 1.0 + (-${al.x} - 1.0) * (2.0 * t) : -${al.x}, 0.0) : vec2(1.0 + (${al.x} - 1.0) * t, ${al.y} * t);
+  vec2 e = two ? (t < 0.5 ? vec2(1.0, 0.0) + (-${al.v} - vec2(1.0, 0.0)) * (2.0 * t) : -${al.v}) : vec2(1.0 + (${al.x} - 1.0) * t, ${al.y} * t);
   vec2 w = cpow(z, e, ${cut.x}, ${cut.y});
   return two && t >= 0.5 ? ${path.call('w', '2.0 * t - 1.0')} : w;`,
           write(put) { put(cut.c, v.cut * DEG, v.k); putC(put, al, v.alpha); path.write(put, Funcs.twoPhaseNeg(v.alpha) ? mobPathData(Funcs.NEG_INV) : null); },
@@ -1806,7 +1807,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
       // the step's path at 0 < t < 1 on the same sheet and local cut (the deformation's sheets, Funcs' homPair): z^e
       // with e = 1 + (alpha - 1)t, log through cxs0_lh (P_h of the step, on (th, s))
       const g = type === 'root' ? (x) => `cpowr(${x}, e, th, s)` : type === 'powa' ? (x) => `cpow(${x}, e, th, s)` : (x) => `cxs0_lh(${x}, th, s, u)`;
-      const ge = type === 'root' ? (t) => `float e = 1.0 + (${al.x} - 1.0) * ${t};` : type === 'powa' ? (t) => `bool two = ${path.p0}.x > 0.5; vec2 e = two ? vec2(${t} < 0.5 ? 1.0 + (-${al.x} - 1.0) * (2.0 * ${t}) : -${al.x}, 0.0) : vec2(1.0 + (${al.x} - 1.0) * ${t}, ${al.y} * ${t});` : (t) => `float u = 1.0 - ${t};`;
+      const ge = type === 'root' ? (t) => `float e = 1.0 + (${al.x} - 1.0) * ${t};` : type === 'powa' ? (t) => `bool two = ${path.p0}.x > 0.5; vec2 e = two ? (${t} < 0.5 ? vec2(1.0, 0.0) + (-${al.v} - vec2(1.0, 0.0)) * (2.0 * ${t}) : -${al.v}) : vec2(1.0 + (${al.x} - 1.0) * ${t}, ${al.y} * ${t});` : (t) => `float u = 1.0 - ${t};`;
       // the sheet numbered from the step's own cut and branch (Funcs' sheetOff): rc.y = its cut
       // + 2 pi k, the digit shifted by floor((rc.y - arg c0) / 2 pi), c0 the input at the cell centre (0 by default)
       const kk = type === 'root' ? (((v.k | 0) % n) + n) % n : v.k | 0, Th = (v.cut ?? 180) * Math.PI / 180 + 2 * Math.PI * kk;
