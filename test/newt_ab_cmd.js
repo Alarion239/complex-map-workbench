@@ -13,7 +13,10 @@
 // asked for one at a time; a smaller target keeps its last hash, and the detour's own targets are left out. Parked, where no roots pass runs, the record is each
 // target's last hash and the left canvas's pixels once the scene has settled. The page's idle warm-up jobs for the planes at rest
 // draw other frames into the same targets (the last hash of a target smaller than a frame would then be theirs), so a place inside
-// the thread is recorded with them put off (warmInv: false), once the glide's own programs are ready.
+// the thread is recorded with them put off (warmInv: false), once the glide's own programs are ready. A target smaller
+// than a frame is recorded only from a program that holds the inverse ops (its uInv active: the inverse pass and the NEWT
+// roots pass): the carried meshes' cache (its transform-feedback points, 4096 wide) draws such targets too, whenever its
+// own jobs run, which timing decides, and it is not a NEWT op's output.
 // Without CMW_NEWT_AB_OUT it checks that a scene's record is the same on two loads, that it read targets back (a blank
 // target is marked '(blank)' in the info, not failed: a scene may draw a target that stays empty) and that a glide inside
 // the thread took the inverse pass; with it, it also writes the records there, as JSON.
@@ -51,8 +54,10 @@ const HOOK = `(() => {
   const tick = () => { st.frames++; requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
   const hash = (u) => { let a = 0x811c9dc5 | 0, b = 0x01000193 | 0; for (let i = 0; i < u.length; i++) { a = Math.imul(a ^ u[i], 0x01000193); b = Math.imul(b + u[i] | 0, 0x85ebca6b) ^ (b >>> 13); } return (a >>> 0).toString(16) + (b >>> 0).toString(16); };
-  const raw = {};
-  const grab = (k, w, h, float) => { const buf = float ? new Float32Array(4 * w * h) : new Uint8Array(4 * w * h); gl.readPixels(0, 0, w, h, gl.RGBA, float ? gl.FLOAT : gl.UNSIGNED_BYTE, buf); const u = new Uint32Array(buf.buffer); let blank = true; for (let i = 0; i < u.length; i++) if (u[i] !== u[0]) { blank = false; break; } const key = k + '|' + w + 'x' + h, hu = hash(u), was = rec[key]; if (!was || was.h !== hu) st.changed = st.frames; rec[key] = { h: hu, blank }; if (w >= ${FRAME_MIN} && h >= ${FRAME_MIN}) { if (st.size !== w + 'x' + h) { st.size = w + 'x' + h; for (const q of Object.keys(seq)) delete seq[q]; } (seq[key] = seq[key] || []).push({ h: hu, blank }); if (float && seq[key].length === ${PASSES}) raw[key] = buf; } else if (float) raw[key] = buf; };
+  const raw = {}, invOf = new WeakMap();
+  // (a program that holds the inverse ops: its uInv is active)
+  const isInv = (p) => { if (!p) return false; if (!invOf.has(p)) invOf.set(p, gl.getUniformLocation(p, 'uInv') !== null || gl.getUniformLocation(p, 'uInv[0]') !== null); return invOf.get(p); };
+  const grab = (k, w, h, float) => { if ((w < ${FRAME_MIN} || h < ${FRAME_MIN}) && !isInv(gl.getParameter(gl.CURRENT_PROGRAM))) return; const buf = float ? new Float32Array(4 * w * h) : new Uint8Array(4 * w * h); gl.readPixels(0, 0, w, h, gl.RGBA, float ? gl.FLOAT : gl.UNSIGNED_BYTE, buf); const u = new Uint32Array(buf.buffer); let blank = true; for (let i = 0; i < u.length; i++) if (u[i] !== u[0]) { blank = false; break; } const key = k + '|' + w + 'x' + h, hu = hash(u), was = rec[key]; if (!was || was.h !== hu) st.changed = st.frames; rec[key] = { h: hu, blank }; if (w >= ${FRAME_MIN} && h >= ${FRAME_MIN}) { if (st.size !== w + 'x' + h) { st.size = w + 'x' + h; for (const q of Object.keys(seq)) delete seq[q]; } (seq[key] = seq[key] || []).push({ h: hu, blank }); if (float && seq[key].length === ${PASSES}) raw[key] = buf; } else if (float) raw[key] = buf; };
   const capture = () => {
     const vp = gl.getParameter(gl.VIEWPORT), fb = gl.getParameter(gl.FRAMEBUFFER_BINDING), w = vp[2], h = vp[3];
     if (!(w > 0 && h > 0)) return;
