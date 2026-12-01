@@ -969,17 +969,20 @@
     const struct = (a ? a + '>' : '') + ks.map((k) => k + ':' + S.steps.slice(a, k).map((st) => (st.on === false ? '-' : st.type)).join(',')).join('/');
     return { Fs: ks.map((k) => rangeF(a, k)), sing, key: struct + '|' + sk, win };
   }
-  // lineSpec() of shape s (its plane and the window it is sampled in, winOf) for the current stages and chain, kept per plane
-  // (Inverse.singular is not free: a shape drag rebuilds its lines every frame with the same spec)
-  const lineSpecC = new Map();
+  // lineSpec() of shape s (its plane and the window it is sampled in, winOf) for the current stages and chain, kept per plane and
+  // window (Inverse.singular is not free: a shape drag rebuilds its lines every frame with the same spec, and shapes of a plane
+  // not yet shown each have a window of their own); all dropped when the stages or the chain change, and past LINE_SPECS
+  const lineSpecC = new Map(), LINE_SPECS = 64;
+  let lineSpecCtx = '';
   function lineSpecNow(s) {
     const a = shapeStage(s), win = winOf(s);
-    const k = `${rightStage()}|${leftStage()}|${chainSig[nSteps()]}|${S.steps.map((st) => (st.on === false ? '-' : st.type)).join(',')}|${win.x0},${win.x1},${win.y0},${win.y1}`;
-    const c = lineSpecC.get(a);
-    if (c && c.key === k) return c.spec;
+    const ctx = `${rightStage()}|${leftStage()}|${chainSig[nSteps()]}|${S.steps.map((st) => (st.on === false ? '-' : st.type)).join(',')}`;
+    if (ctx !== lineSpecCtx || lineSpecC.size >= LINE_SPECS) { lineSpecC.clear(); lineSpecCtx = ctx; }
+    const k = `${a}|${win.x0},${win.x1},${win.y0},${win.y1}`;
+    if (lineSpecC.has(k)) return lineSpecC.get(k);
     let spec = null;
     try { spec = lineSpec(a, win); } catch (e) { spec = null; }
-    lineSpecC.set(a, { key: k, spec });
+    lineSpecC.set(k, spec);
     return spec;
   }
   // the refined polylines of shape s (every curve; the unrefined samples for a curve whose refinement throws)
