@@ -1,0 +1,208 @@
+// The steps view's glide of Γ by its series-reversion table (#1937, build plan PR 4b; 03-glide-rev.js), which replaces
+// Newton's method (NEWT) for the glides Inside regions; Everywhere keeps the carried mesh:
+// - Γ alone, Everywhere, at a window 9.4 × 8 about −0.5: no table is asked for, none is warmed or in use, and the
+//   glide's frames at u = 0.25, 0.5 and 0.75 take the carried mesh, as before (Everywhere under a Newton inverse);
+// - Γ with a disc (r 0.9 about 0, steps_glide_inverse_cmd's Γ scene), Inside regions: a table is built in the worker,
+//   warmed, and taken into use (__cmwGlideRev: one in use, nothing failed); the frames at u = 0.25, 0.5 and 0.75 match
+//   the CPU reference (test/lib/held_frames.js's GI_REF: at a grid of pixels w the front point z of plane z with H_u(z)
+//   = w, by Newton's method from seeds over the window, coloured as plane z's parked frame colours z) away from the
+//   colour lines, more than 6 levels off in a channel on at most 0.2 % of the pixels (the exact images' tolerance,
+//   steps_glide_inverse_cmd); the frames at u = 0.25 and 0.5 are drawn by the inverse pass with Γ's REV op between its
+//   two affine maps (AFF, REV, AFF), and with REV off (__cmwGlideRev({ off: true })) by Newton's (a NEWT op), as
+//   before, the same as REV's within that tolerance;
+// - zoomed in ten times to a window 0.94 × 0.8 about 0.5i, which the disc reaches past: the table built for it holds
+//   the disc's box in S (Inside regions a frame's preimages are the disc's points, wherever they lie), and its frames
+//   at u = 0.9 and 0.99 are REV's, matching the CPU reference within that tolerance (plane z parked at a view that
+//   holds the disc colours it); with REV off they are Newton's, as before (graded too, for the record: Newton's
+//   method misses most of those preimages);
+// - zoomed out four times, past the table's guard: the glide plans without the table again, and one for the new view is
+//   asked for, which fits the GPU (its S is the disc's box and the zoom's centre, not the window's), is taken into use
+//   with the thread held at u = 0.5, where Newton's frame fades out over the table's over at least two frames (no
+//   one-frame swap), and draws the frame at u = 0.5, matching the CPU reference within that tolerance;
+// - a disc of radius 0.05 at s 30: the table's S holds its box grown by at least a pixel's preimage spread (√(2/s) + 4/s),
+//   not a share of the disc, so its rim keeps its coverage, and the glide is REV's;
+// - z + 3 then Γ, with the disc, Inside regions: Γ is the second step, whose input plane is not z, where the regions'
+//   box is: its glide keeps Newton's method, and no table is asked for.
+// Each wait is for a condition: a frame drawn (its programs ready, none linking or pending), the plane at rest with its
+// glides made ready (invWarm), a table landed or asked for.
+// The thread is set directly (__cmwSteps({ x })). A command file for a CDP daemon (test/cdp_kit README); CI runs it in
+// the views shard (ci/browser_shards.js). Prints {pass, fails, info}.
+const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+const BASE = `http://localhost:${PORT}`;
+const fails = [], info = {};
+const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
+const { GI_REF } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const ready = () => settled({ max: 60000, until: 'typeof __cmwSteps === "function" && typeof __cmwGlideRev === "function" && !!window.GLR && !!document.querySelector("#svStrip")' });
+const HELP = `window.__gi = window.__gi || {};
+window.__giGrab = () => { const cv = document.querySelector('#canvasL'), c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; const g = c.getContext('2d'); g.drawImage(cv, 0, 0); return { W: c.width, H: c.height, d: g.getImageData(0, 0, c.width, c.height).data }; };
+window.__giSmooth = (A, B) => { const q = __pxDiff(A.d, B.d, { W: A.W, H: A.H, tol: 6, step: 3, edge: [3, 3], away: 12 }); return { n: q.n, over: +q.frac.toFixed(5) }; };
+${GI_REF}
+1`;
+// (a frame drawn: its programs linked and warm, none linking or pending; a held frame keeps moving true, test/cdp_kit README)
+const DRAWN = '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !GLR.frameStatus().pending';
+// the frame at thread place x once one was drawn there by the inverse pass, and its record (ops: the kinds inverted)
+const at = async (x) => {
+  await ev(`__cmwSteps({ x: ${x} }), 1`);
+  await settled({ max: 120000, until: `(() => { const g = __cmwSteps().glide; return !!g && Math.abs(${Math.floor(x)} + g.u - ${x}) < 1e-9 && g.path === 'inverse'; })() && ${DRAWN}` });
+  return ev('(() => { const g = __cmwSteps().glide; return g ? { b: g.b, u: g.u, path: g.path, reason: g.reason, ops: g.ops } : null; })()');
+};
+const park = async (k) => {
+  await ev(`__cmwSteps({ park: ${k} }), 1`);
+  await settled({ max: 120000, until: `__cmwSteps().x === ${k} && !__cmwSteps().moving && __cmwSteps().invWarm && ${DRAWN}` });
+};
+// the REV frames at thread places us, then REV off: Newton's frames there, each the same as REV's away from the lines
+const revNewt = async (tag, us) => {
+  const rev = {};
+  for (const u of us) {
+    const g = await at(u);
+    await ev(`window.__gi.rev[${JSON.stringify(tag + u)}] = __giGrab(), 1`);
+    rev[u] = g;
+    ok(`${tag} at u = ${u}: drawn by the inverse pass with Γ's REV op between its affine maps`, !!g && g.path === 'inverse' && (g.ops || []).join(',') === REV_OPS, g);
+  }
+  await ev('__cmwGlideRev({ off: true }), 1');
+  await park(0);
+  for (const u of us) {
+    const g = await at(u);
+    const d = await ev(`__giSmooth(window.__gi.rev[${JSON.stringify(tag + u)}], __giGrab())`);
+    info[`${tag} u ${u}`] = { rev: rev[u], newt: g, d };
+    ok(`${tag} and REV off, at u = ${u}: drawn by Newton's method (a NEWT op), as before`, !!g && g.path === 'inverse' && (g.ops || []).includes('NEWT'), g);
+    ok(`${tag} at u = ${u}: the REV frame is the NEWT frame away from the lines (> 6 on <= 0.2 %)`, d.n > 10000 && d.over <= 0.002, d);
+  }
+  await ev('__cmwGlideRev({ off: false }), 1');
+  await park(0);
+};
+const REV_OPS = 'AFF,REV,AFF';
+
+await view(1440, 900, false, false);
+// ---- Γ alone, Everywhere: the carried mesh, as before, and no table ----
+{
+  const ns = 'grevA' + Date.now();
+  await loadView('steps', ns, { shapes: [], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s: 90 } });
+  await ready();
+  await ev(`__cmwSteps({ bare: true, scope: 'all' }), 1`);
+  await park(0);
+  for (const u of [0.25, 0.5, 0.75]) {
+    await ev(`__cmwSteps({ x: ${u} }), 1`);
+    await settled({ max: 120000, until: `(() => { const g = __cmwSteps().glide; return !!g && Math.abs(g.u - ${u}) < 1e-9; })()` });
+    const g = info[`all u ${u}`] = await ev('(() => { const g = __cmwSteps().glide; return g ? { path: g.path, reason: g.reason, ops: g.ops } : null; })()');
+    ok(`Γ Everywhere at u = ${u}: the carried mesh, as before`, !!g && g.path === 'mesh', g);
+  }
+  await park(0);
+  const t = info.allTable = await ev('__cmwGlideRev()');
+  ok('Γ Everywhere: no table is asked for, warmed or in use', !t.cur && !t.warm && !t.busy && !t.failed.length, t);
+}
+// ---- Γ with a disc: REV, and NEWT with REV off ----
+{
+  const ns = 'grevD' + Date.now();
+  await loadView('steps', ns, { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9, ci: 0, visible: true }], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s: 90 } });
+  await ready();
+  await ev(HELP);
+  await ev(`__cmwSteps({ bare: true, scope: 'in' }), 1`);
+  await park(0); await ev('window.__gi.p0 = __giGrab(), window.__gi.rev = {}, 1');
+  // (the table: asked for by the glides the view makes ready at rest, built in the worker, warmed, then taken into use)
+  await settled({ max: 180000, until: '__cmwGlideRev().key > 0' });
+  const tab = info.discTable = await ev('__cmwGlideRev()');
+  ok('Γ with a disc: a table is built in the worker, warmed and taken into use, and no build failed', tab.key > 0 && !!tab.cur && tab.cur.cells > 100 && !tab.failed.length, tab);
+  // (at u = 0.75 the front roots spread past the default seeds' reach: a 16 × 12 grid of seeds, every 6th pixel)
+  for (const [u, seeds, step] of [[0.25, null, 3], [0.5, null, 3], [0.75, [16, 12], 6]]) {
+    await at(u);
+    const r = info[`disc ref u ${u}`] = await ev(`window.__giSeeds = ${JSON.stringify(seeds)}, __giRef(window.__gi.p0, __giGrab(), 6, ${step})`, 300000);
+    ok(`Γ with a disc at u = ${u}: the CPU reference's colours away from the lines (> 6 on <= 0.2 %)`, r.n > 400 && r.over <= 0.002, r);
+  }
+  await park(0);
+  await revNewt('Γ with a disc', [0.25, 0.5]);
+  // (zoomed in ten times about 0.5i: the disc reaches past the window's guard, and a table that holds it is built. Its
+  // frames' preimages lie across the disc, past the window: their reference colours them from plane z parked at a view
+  // that holds the disc, P.v, from seeds over it, and by 1/H_u too, Γ's pole 0 being in the disc)
+  await ev(`__cmwSet('srcView', { cx: 0, cy: 0, s: 300 }), 1`);
+  await park(0);
+  await ev('window.__gi.pw = Object.assign(__giGrab(), { v: { cx: 0, cy: 0, s: 300 } }), 1');
+  // (the table before the zoom, read before the view moves, once none is being built or warmed: the park below waits for
+  // the glides made ready, which can include the new table landing, warming and being taken into use, and one for this
+  // view still landing would end the wait for it)
+  await settled({ max: 180000, until: '(() => { const k = __cmwGlideRev(); return !k.busy && !k.warm; })()' });
+  const kz = (await ev('__cmwGlideRev()')).key;
+  await ev(`__cmwSet('srcView', { cx: 0, cy: 0.5, s: 900 }), 1`);
+  await park(0);
+  await settled({ max: 180000, until: `(() => { const k = __cmwGlideRev(); return k.key > 0 && k.key !== ${kz} || k.failed.length > 0; })()` });
+  await park(0);
+  const zt = info.zoomInTable = await ev('__cmwGlideRev()');
+  const S = zt.cur && zt.cur.S;
+  ok('zoomed in about 0.5i: a table for the view is taken into use, its S holding the disc\'s box', zt.key > 0 && !zt.failed.length && !!S && S.x0 <= -0.9 && S.x1 >= 0.9 && S.y0 <= -0.9 && S.y1 >= 0.9, zt);
+  for (const u of [0.9, 0.99]) {
+    const g = await at(u);
+    const r = await ev(`window.__giSeeds = [16, 12], window.__giRecip = true, __giRef(window.__gi.pw, __giGrab(), 6, 6)`, 300000);
+    info[`zoomed in, u ${u}`] = { g, r };
+    ok(`Γ with a disc, zoomed in about 0.5i, at u = ${u}: drawn by the inverse pass with Γ's REV op between its affine maps`, !!g && g.path === 'inverse' && (g.ops || []).join(',') === REV_OPS, g);
+    ok(`Γ with a disc, zoomed in about 0.5i, at u = ${u}: the CPU reference's colours away from the lines (> 6 on <= 0.2 %)`, r.n > 400 && r.over <= 0.002, r);
+  }
+  // (Newton's method, REV off, as before: its frames there, graded by the same reference, for the record)
+  await ev('__cmwGlideRev({ off: true }), 1');
+  await park(0);
+  for (const u of [0.9, 0.99]) {
+    const g = await at(u);
+    info[`zoomed in, REV off, u ${u}`] = { g, r: await ev(`__giRef(window.__gi.pw, __giGrab(), 6, 6)`, 300000) };
+    ok(`Γ with a disc, zoomed in about 0.5i, REV off, at u = ${u}: drawn by Newton's method (a NEWT op), as before`, !!g && g.path === 'inverse' && (g.ops || []).includes('NEWT'), g);
+  }
+  await ev('window.__giSeeds = null, window.__giRecip = false, __cmwGlideRev({ off: false }), 1');
+  await ev(`__cmwSet('srcView', { cx: -0.5, cy: 0, s: 90 }), 1`);
+  await park(0);
+  await settled({ max: 180000, until: '__cmwGlideRev().key > 0' });
+  await park(0);
+  // (zoomed out four times: the view leaves the table's guard)
+  const k0 = (await ev('__cmwGlideRev()')).key;
+  await ev(`__cmwSet('srcView', { cx: -0.5, cy: 0, s: 22.5 }), 1`);
+  const g = await at(0.5);
+  await settled({ only: true, max: 30000, until: `(() => { const k = __cmwGlideRev(); return k.busy || !!k.warm || (!!k.cur && k.cur.id !== ${k0}) || k.failed.length > 0; })()` });
+  const k1 = await ev('__cmwGlideRev()');
+  info.zoomOut = { k0, k1, g };
+  ok('zoomed out past the guard: the glide plans without the table (NEWT), and a table for the new view is asked for', k0 > 0 && k1.key !== k0 && !!g && (g.ops || []).includes('NEWT') && (k1.busy || !!k1.warm || (!!k1.cur && k1.cur.id !== k0) || k1.failed.length > 0), info.zoomOut);
+  // (that table fits: its S is the disc's and p's, not the window's, whose far left crowds an index leaf. Its frame at
+  // u = 0.5 is REV's, graded against plane z parked at s 300 about 0, which holds the disc, every 6th pixel)
+  await settled({ max: 180000, until: `(() => { const k = __cmwGlideRev(); return k.key > 0 && k.key !== ${k0} || k.failed.length > 0; })()` });
+  // (the table was taken into use with the thread held at u = 0.5: the frame Newton's method drew fades out over the
+  // table's over a few frames, not replaced in one)
+  await settled({ max: 30000, until: '!__cmwGlideRev().fading' });
+  const kf = info.zoomOutFade = await ev('__cmwGlideRev()'), fz = kf.fade && kf.fade.alphas;
+  ok('zoomed out, held at u = 0.5: the frame drawn without the table fades out over the table\'s, over at least two frames', !!kf.cur && !!kf.fade && kf.fade.id === kf.cur.id && Array.isArray(fz) && fz.length >= 2 && fz[0] >= 0.9 && fz.every((a, i) => a > 0 && a <= 1 && (i === 0 || a < fz[i - 1])), kf);
+  await park(0);
+  const ko = info.zoomOutTable = await ev('__cmwGlideRev()');
+  ok('zoomed out four times: the table for the view is built, fits the GPU and is taken into use', ko.key > 0 && ko.key !== k0 && !ko.failed.length, ko);
+  const go = await at(0.5);
+  const ro = await ev(`window.__giSeeds = [16, 12], window.__giRecip = true, __giRef(window.__gi.pw, __giGrab(), 6, 6)`, 300000);
+  info['zoomed out, u 0.5'] = { g: go, r: ro };
+  ok('Γ with a disc, zoomed out four times, at u = 0.5: drawn by the inverse pass with Γ\'s REV op between its affine maps', !!go && go.path === 'inverse' && (go.ops || []).join(',') === REV_OPS, go);
+  ok('Γ with a disc, zoomed out four times, at u = 0.5: the CPU reference\'s colours away from the lines (> 6 on <= 0.2 %)', ro.n > 400 && ro.over <= 0.002, ro);
+  await ev('window.__giSeeds = null, window.__giRecip = false, 1');
+}
+// ---- a small disc zoomed out: the table's margin is at least a pixel's preimage spread, not a share of the disc ----
+{
+  const ns = 'grevE' + Date.now(), c = [0.5, 0.3], r = 0.05, s = 30, m = Math.sqrt(2 / s) + 4 / s;
+  await loadView('steps', ns, { shapes: [{ id: 's1', kind: 'disc', c, r, ci: 0, visible: true }], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s } });
+  await ready();
+  await ev(`__cmwSteps({ bare: true, scope: 'in' }), 1`);
+  await park(0);
+  await settled({ max: 180000, until: '(() => { const k = __cmwGlideRev(); return k.key > 0 || k.failed.length > 0; })()' });
+  await park(0);
+  const t = info.smallTable = await ev('__cmwGlideRev()');
+  const S = t.cur && t.cur.S;
+  ok(`a disc of radius ${r} at s ${s}: a table is built and taken into use, its S holding the disc's box grown by √(2/s) + 4/s`, t.key > 0 && !t.failed.length && !!S && S.x0 <= c[0] - r - m && S.x1 >= c[0] + r + m && S.y0 <= c[1] - r - m && S.y1 >= c[1] + r + m, { t, m });
+  const g = info['small disc u 0.5'] = await at(0.5);
+  ok(`a disc of radius ${r} at s ${s}, at u = 0.5: drawn by the inverse pass with Γ's REV op between its affine maps`, !!g && g.path === 'inverse' && (g.ops || []).join(',') === REV_OPS, g);
+}
+// ---- z + 3 then Γ, with the disc: Γ is the second step, whose input plane is not z: Newton's method, no table ----
+{
+  const ns = 'grevS' + Date.now();
+  await loadView('steps', ns, { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9, ci: 0, visible: true }], steps: [{ type: 'mobius', params: { a: '1', b: '3', c: '0', d: '1' }, on: true }, { type: 'gamma', params: {}, on: true }], srcView: { cx: 2.5, cy: 0, s: 90 } });
+  await ready();
+  await ev(`__cmwSteps({ bare: true, scope: 'in' }), 1`);
+  await park(1);
+  for (const x of [1.5, 1.9]) {
+    const g = info[`second step x ${x}`] = await at(x);
+    ok(`z + 3 then Γ, Γ's glide at u = ${x - 1}: Newton's method (a NEWT op), as before`, !!g && g.b === 2 && g.path === 'inverse' && (g.ops || []).includes('NEWT') && !(g.ops || []).includes('REV'), g);
+  }
+  await park(1);
+  const t = info.secondTable = await ev('__cmwGlideRev()');
+  ok('z + 3 then Γ: no table is asked for, warmed or in use', !t.cur && !t.warm && !t.busy && !t.failed.length, t);
+}
+return { pass: !fails.length, fails, info };

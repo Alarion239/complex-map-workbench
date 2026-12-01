@@ -41,6 +41,24 @@ for (const s of all) {
   }
 }
 ok(seen.size >= 200, 'call sites found: ' + seen.size);
+// a construction's caption phrase in the genitive (the carried caption's list, «Образы …», "Le immagini di …"): each template of
+// src/construct/06-export-keys.js CAPTIONS has its 'gen' entry in the Russian and the Italian table, so no phrase there falls
+// back to its English, and the entry fills the template's placeholders
+{
+  const fs = require('fs');
+  const src = fs.readFileSync(path.join(SRC, 'construct', '06-export-keys.js'), 'utf8'), at = src.indexOf('const CAPTIONS = () =>');
+  const caps = [...src.slice(at, src.indexOf('];', at)).matchAll(/\$t\('([^']*)'\)/g)].map((m) => m[1]);
+  const IT_JS = require('./src_text').source('i18n_it.js', { esm: 'strip' });
+  const IT = JSON.parse(new Function('let j; const I18N = { define: (l, s) => { j = s; } };' + IT_JS + '; return j;')());
+  ok(caps.length >= 20, 'construction caption templates found: ' + caps.length);
+  for (const k of caps) {
+    for (const [lang, tb] of [['Russian', RU], ['Italian', IT]]) {
+      const v = Object.prototype.hasOwnProperty.call(tb, 'gen' + CTX + k) ? tb['gen' + CTX + k] : null;
+      ok(typeof v === 'string', `no ${lang} genitive of the construction caption ${JSON.stringify(k)}`);
+      if (typeof v === 'string') ok(set(v) === set(k), `the ${lang} genitive of ${JSON.stringify(k)} fills ${set(v)}, want ${set(k)}`);
+    }
+  }
+}
 // the Russian of every call site, filled the way the call fills it, keeps the English math: same $…$ count
 I18N._setLang('ru');
 new Function('I18N', RU_JS)(I18N);

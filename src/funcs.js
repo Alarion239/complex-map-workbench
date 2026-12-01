@@ -607,7 +607,7 @@ const Funcs = (() => {
         f: (z) => CX.pow(z, alpha, th, k),
         hom: powaHom(alpha, th, k),
         twoPhase: () => twoPhaseNeg(alpha),
-        homTex: (v = 'z', o) => ({ tex: twoPhaseNeg(alpha) ? $t('the homotopy $H_t(%{v})=%{v}^{%{e}}$ for $0\\le t\\le 1/2$ (%{cut}), then the elliptic Möbius transformations from the identity to $1/w$', { v, e: expoTex(1 + 2 * (-alpha.re - 1)), cut: branchOr(o, cut, k) }) : alpha.im === 0 ? $t('the homotopy $H_t(%{v})=%{v}^{%{e}}$ (%{cut})', { v, e: expoTex(alpha.re), cut: branchOr(o, cut, k) }) : $t('the homotopy $H_t(%{v})=%{v}^{1+(\\alpha-1)t}$, $\\alpha=%{alpha}$ (%{cut})', { v, alpha: CX.tex(alpha, 3), cut: branchOr(o, cut, k) }) }),
+        homTex: (v = 'z', o) => ({ tex: twoPhaseNeg(alpha) ? $t('the homotopy $H_t(%{v})=%{v}^{%{e}}$ for $0\\le t\\le 1/2$ (%{cut}), then the elliptic Möbius transformations from the identity to $1/w$', { v, e: expoTex(CX.add(C(1, 0), CX.scale(CX.sub(CX.neg(alpha), C(1, 0)), 2))), cut: branchOr(o, cut, k) }) : alpha.im === 0 ? $t('the homotopy $H_t(%{v})=%{v}^{%{e}}$ (%{cut})', { v, e: expoTex(alpha.re), cut: branchOr(o, cut, k) }) : $t('the homotopy $H_t(%{v})=%{v}^{1+(\\alpha-1)t}$, $\\alpha=%{alpha}$ (%{cut})', { v, alpha: CX.tex(alpha, 3), cut: branchOr(o, cut, k) }) }),
         tex: (a) => powTex(a, valTex(alpha)),
         props: props({ analytic: true, injective: inj }),
         cuts: [{ kind: 'ray', p: C(0, 0), ang: th, editable: true }],
