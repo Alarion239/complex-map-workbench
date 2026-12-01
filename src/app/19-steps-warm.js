@@ -183,6 +183,8 @@
         const w = sts.length ? GLR.inverseWarmup(sts, { warm: true }) : { done: 0, total: 0 };
         if (w.done < w.total) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
         svInvJobs.shift();
+        // (its draw flushed as a frame's is, below: the next job only once the GPU has run it)
+        if (sts.length && GLR.gpuDone) { svInvFlushing = true; GLR.gpuDone().then(() => { svInvFlushing = false; svInvWarmNext(); }); return; }
         svInvWarmNext();
         return;
       }
