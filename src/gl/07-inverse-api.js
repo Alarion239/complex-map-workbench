@@ -619,15 +619,16 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     layers.delete(slot);
   }
   // one invUp draw over the viewport vp ([x, y, w, h]) of tex, its texel at sz ([sx, sy]) times the pixel's place in vp: with
-  // mixTex, 1 - w of tex and w of mixTex's texel there (unit 6; without it uMix names tex's own unit 5, so that no sampler of the
-  // draw can name a texture the target holds)
+  // mixTex, 1 - w of tex and w of mixTex's texel there (uMix, unit 6, which holds no texture without it, so that no sampler of
+  // the draw can name a texture the target holds; the uniforms change only where a mix begins or ends)
   function upDraw(Q, tex, vp, sz, mixTex = null, w = 0) {
     use(Q);
-    if (mixTex) { gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, mixTex); }
+    gl.activeTexture(gl.TEXTURE6);
+    gl.bindTexture(gl.TEXTURE_2D, mixTex);
     gl.activeTexture(gl.TEXTURE5);
     gl.bindTexture(gl.TEXTURE_2D, tex);
     u1i(Q, 'uHalf', 5);
-    u1i(Q, 'uMix', mixTex ? 6 : 5);
+    u1i(Q, 'uMix', 6);
     u1f(Q, 'uMixW', mixTex ? w : 0);
     u4f(Q, 'uVp', ...vp);
     u2f(Q, 'uHalfSz', ...sz);
@@ -1481,7 +1482,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     use(Q);
     resetState();
     gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 1, 1);
-    const tex = halfTarget(Math.max(1, halfW), Math.max(1, halfH)) && halfTex;
+    const tex = (halfTarget(Math.max(1, halfW), Math.max(1, halfH)) && halfTex) || null;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(vpX, vpY, fw, fh);
     upDraw(Q, tex, [-1e6, -1e6, 1, 1], [0, 0]);
     gl.disable(gl.SCISSOR_TEST);
