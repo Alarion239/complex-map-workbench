@@ -21,7 +21,7 @@
         // a GPU reset: the browser may give the context back (webglcontextrestored); until then the app shows
         // a "restoring" state rather than the unsupported message
         e.preventDefault();
-        ok = false; lost = true;
+        ok = false; lost = true; sweepHeld = false;
         for (const r of live) r.tf = r.tmp = null;   // GPU objects are gone with the context
         live.clear();
         cacheAll.clear(); tmpAll.clear(); cacheBytes = 0;
@@ -344,11 +344,16 @@
   // kept the thumbnails' evaluations of every shape). A later draw evaluates into a new one.
   /** @type {any} */
   let tmpSweepT = 0;
+  // (tests) sweepHold(true): the timer's sweep frees nothing, until sweepHold(false). A glide at a fixed clock draws the same
+  // work whatever the rests between glides last (without it, a rest of a second frees the outlines' scratch evaluation, which
+  // the next glide's first frame draws again, or not, by a race with the timer)
+  let sweepHeld = false;
+  const sweepHold = (on) => { sweepHeld = !!on; };
   function sweepTmpLater() {
     if (tmpSweepT) return;
     tmpSweepT = setTimeout(() => {
       tmpSweepT = 0;
-      freeStaleTmp(performance.now());
+      if (!sweepHeld) freeStaleTmp(performance.now());
       if (tmpAll.size) sweepTmpLater();
     }, 1200);
     if (tmpSweepT && tmpSweepT.unref) tmpSweepT.unref();   // (node tests: never keeps the process alive)
