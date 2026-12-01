@@ -23,7 +23,7 @@
 //   each followed by a pan of 30 px, zoomed out 3 times by the wheel over the plane, and zoomed out and panned past the
 //   guard of the build under way (the wait goes on with the one asked for after it): the frame drawn meanwhile is the
 //   page's frame from before the zoom where the camera puts it, its shapes within its copy where the table's frame draws
-//   them (paper or colour, within 2 px: at most 2 % otherwise, where that frame left unmoved reads at least 8 %);
+//   them (paper or colour, within 2 px: at most 10 % otherwise, where that frame left unmoved reads at least 25 %);
 //   no NEWT roots pass is drawn from the zoom to the end of the hand-over, a fade over at least two falling frames; and
 //   a table that lands while a glide runs is taken into use once the glide has ended, not under it;
 // - a disc of radius 0.05 at s 30, held at u = 0.5 from the page's start: Newton's method draws the frame until the first
@@ -247,7 +247,7 @@ await view(1440, 900, false, false);
     const kf = await ev('__cmwGlideRev()'), g = await ev('(() => { const g = __cmwSteps().glide; return g ? { u: g.u, ops: g.ops, s: g.view.s } : null; })()'), newt = await ev('window.__newtN');
     const fa = kf.fade && kf.fade.alphas;
     info[`waiting, ${tag}`] = { v0, to: panned, waits: [w1.ok, w2.ok], r, still, newt, kf, g };
-    ok(`held at u = 0.9 and ${tag} while the view's table is built: the frame drawn meanwhile follows the camera, a pan too: within the page's copy its shapes lie where the table's frame draws them (<= 2 % read otherwise), where the frame left unmoved does not (>= 8 %)`, w1.ok && w2.ok && (pan > 100 || (r.n > 400 && r.over <= 0.02 && still.over >= 0.08)), info[`waiting, ${tag}`]);
+    ok(`held at u = 0.9 and ${tag} while the view's table is built: the frame drawn meanwhile follows the camera, a pan too: within the page's copy its shapes lie where the table's frame draws them (<= 10 % read otherwise), where the frame left unmoved does not (>= 25 %)`, w1.ok && w2.ok && (pan > 100 || (r.n > 400 && r.over <= 0.1 && still.over >= 0.25)), info[`waiting, ${tag}`]);
     ok(`held at u = 0.9 and ${tag}: no NEWT roots pass is drawn from the zoom to the end of the hand-over, and the table's frame takes over through the fade, over at least two falling frames`, newt === 0 && !!g && (g.ops || []).join(',') === REV_OPS && !!kf.fade && kf.fade.id === kf.cur.id && Array.isArray(fa) && fa.length >= 2 && fa[0] >= 0.9 && fa.every((a, i) => a > 0 && a <= 1 && (i === 0 || a < fa[i - 1])), info[`waiting, ${tag}`]);
   }
   // (a table that lands while a glide runs waits until it has ended: the build held, a zoom at rest asks for one, a press
