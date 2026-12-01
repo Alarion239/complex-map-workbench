@@ -18,7 +18,7 @@ const Phone = (() => {
   let anim = 0;                        // the sheet's opening or closing timer
   const homes = [];                    // [el, placeholder] of the moved elements
   const els = {};
-  let opener = null;   // the control the Display sheet opened from, which gets the focus back
+  let opener = null;   // the key the Display or tools sheet opened from, which gets the focus back
   const SPLIT = new Set(['edit', 'tools', 'display']);   // the non-modal sheets: the plane above them
   const MQP = '(max-width: 767px)';
   const MQL = '(orientation: landscape) and (max-height: 500px) and (max-width: 1023px) and (pointer: coarse)';
@@ -96,8 +96,9 @@ const Phone = (() => {
     // the plane: the key the phone adds to its view stack (Display options)
     const dsp = h('button', { class: 'vbtn ph-only ph-dsp', type: 'button', 'aria-label': $t('Display options'), html: I.sliders, onclick: () => { opener = dsp; open('display'); } });
     $('plotL').querySelector(':scope > .viewstack').append(dsp);
+    els.dsp = dsp;
     // the tool row's More key and the header's More open sheets on a phone
-    $('toolMore').addEventListener('click', (e) => { if (!on) return; e.preventDefault(); e.stopPropagation(); open('tools'); }, true);
+    $('toolMore').addEventListener('click', (e) => { if (!on) return; e.preventDefault(); e.stopPropagation(); const tk = $('toolMore').querySelector(':scope > summary'); opener = document.activeElement === tk ? tk : null; open('tools'); }, true);
     $('hdrMoreBtn').addEventListener('click', (e) => { if (!on) return; e.preventDefault(); e.stopPropagation(); open('more'); }, true);
     // the tool row follows the tool: a tool from More tools lights the More key with its icon and name
     new MutationObserver(() => syncTools()).observe($('tools'), { subtree: true, attributes: true, attributeFilter: ['class'] });
@@ -166,9 +167,23 @@ const Phone = (() => {
       if (reduced()) back(); else setTimeout(back, DUR + 40);
     };
   }
+  // the sheet keys (Display, the tool row's More, the header's More) say whether their sheet is open (aria-expanded): on a phone
+  // each opens and closes its sheet; off it the two More keys are a details and a popover again, whose state the browser says. (The
+  // header's More invokes its popover off a phone, and a popover's state would stand for the key's: on a phone it invokes none)
+  function sheetKeys() {
+    const keys = { display: els.dsp, tools: $('toolMore') && $('toolMore').querySelector(':scope > summary'), more: $('hdrMoreBtn') };
+    const pop = keys.more;
+    if (pop && on && pop.hasAttribute('popovertarget')) { pop.dataset.pop = pop.getAttribute('popovertarget'); pop.removeAttribute('popovertarget'); }
+    if (pop && !on && pop.dataset.pop) { pop.setAttribute('popovertarget', pop.dataset.pop); delete pop.dataset.pop; }
+    for (const [k, b] of Object.entries(keys)) if (b) { if (on) b.setAttribute('aria-expanded', String(kind === k)); else b.removeAttribute('aria-expanded'); }
+    // (the tool row's More lies under its own open sheet, or is not shown, and Chrome reads a summary's state from its details, which
+    // a phone keeps closed: while its sheet is open the key is left out, and the sheet takes the focus it held, after)
+    if (keys.tools) /** @type {HTMLElement} */ (keys.tools).inert = on && kind === 'tools';
+  }
   function enter(l) {
     on = true; land = l;
     build();
+    sheetKeys();
     rootEl.classList.add('ph');
     rootEl.classList.toggle('ph-land', l);
     // the Inspector's host goes into the Editor, the region sections into More tools and Display
@@ -188,6 +203,7 @@ const Phone = (() => {
   function leave() {
     close(true);
     on = false;
+    sheetKeys();
     rootEl.classList.remove('ph', 'ph-land', 'ph-split', 'ph-full', 'ph-toast-on', 'ph-ctx-on', 'ph-ctx-tall');
     unparkAll();
     A.showPanels(false);
@@ -429,6 +445,7 @@ const Phone = (() => {
     if (was && SPLIT.has(was) !== SPLIT.has(k)) close(true);
     if (typeof A.closePops === 'function') A.closePops();
     kind = k;
+    sheetKeys();
     geometry();
     for (const [n, b] of Object.entries(els.body)) b.hidden = n !== k;
     els.sheet.dataset.k = k;
@@ -474,7 +491,7 @@ const Phone = (() => {
     // steps-12); the sheet scrolls only as far as that needs
     if (k === 'edit') { const sm = els.body.edit.querySelector('.split-offer:not([hidden]) > summary'); if (sm) sm.scrollIntoView({ block: 'nearest', behavior: 'auto' }); }
     const f = els.sheet.querySelector('.ph-sh .ph-x');
-    if (!SPLIT.has(k) && f) f.focus({ preventScroll: true });
+    if ((!SPLIT.has(k) || (k === 'tools' && opener)) && f) f.focus({ preventScroll: true });
     // (the Display sheet is the colour panel: it opens at its top, and focus starts on the current style, or on the Landscape's current Colouring, the first control)
     if (k === 'display') { els.body.display.scrollTop = 0; const c = els.viewOpts.querySelector('.sty-seg > .on, #landPaint [aria-checked="true"]') || els.viewOpts.querySelector('.sty-seg > button, input, select, button'); if (c) c.focus({ preventScroll: true }); }
   }
@@ -483,6 +500,7 @@ const Phone = (() => {
     clearTimeout(anim);
     const k = kind;
     kind = null; full = false; kb.grew = false;
+    sheetKeys();
     queueMicrotask(ctxSync);
     rootEl.classList.remove('ph-full');
     const split = rootEl.classList.contains('ph-split');
@@ -498,7 +516,7 @@ const Phone = (() => {
     // display to their home
     homeDisplay();
     els.viewOpts.replaceChildren();
-    if (k === 'display') { const o = opener && opener.isConnected ? opener : null; opener = null; if (o) o.focus({ preventScroll: true }); }
+    if (k === 'display' || k === 'tools') { const o = opener && opener.isConnected ? opener : null; opener = null; if (o) o.focus({ preventScroll: true }); }
     els.sheet.classList.remove('open');
     els.scrim.hidden = true;
     rootEl.classList.remove('ph-sheet-on');

@@ -2,6 +2,7 @@
 // under them, four to a row at 360 px, words wrapped to two lines at most and never cut, the chosen one marked and
 // ringed; the sheet stays under 60 % of the viewport; a dimmed toggle keeps the default cursor. The controls sit in groups,
 // each under a small-caps label (scope, colour style, its settings, opacity, overlays), 12 px apart, the rows of a group 8 px apart.
+// Each sheet's key toggles its sheet and says whether it is open (aria-expanded).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -263,4 +264,47 @@ info.dspToggle = { withSheet, byKey, reopened, byPress };
 ok('on a phone on its side the Display key is on screen beside its open sheet', withSheet.open && withSheet.shown, withSheet);
 ok('Enter on the Display key closes its open sheet, the focus on the key', !byKey.open && /ph-dsp/.test(byKey.focus), byKey);
 ok('pressing the Display key opens its sheet, and pressing it again closes it', reopened.open && !byPress.open, { reopened, byPress });
+// each sheet key (Display, the tool row's More, the header's More) says whether its sheet is open, as a screen reader hears it
+// (aria-expanded, read from the accessibility tree), upright and on its side: collapsed at rest; with its sheet open, expanded, or out
+// of the tree where the sheet covers or hides it (the tool row's More: inert, or not shown); collapsed again once the sheet closes, by
+// a second press of the key where it can be reached, else by Escape, and after Escape. The tool row's More, opened from the keyboard,
+// gives the focus to its sheet, and gets it back when the sheet closes
+const SHEET_KEYS = [['display', '.ph-dsp'], ['tools', '#toolMore > summary'], ['more', '#hdrMoreBtn']];
+const axState = async (sel) => { const n = await axOf(sel); return n ? n.state : null; };
+const sheetK = () => ev(`(() => { const s = document.querySelector('.ph-sheet.open'); return s ? s.dataset.k : null; })()`);
+const press = async (sel, until) => { await ev(`document.querySelector(${JSON.stringify(sel)}).click(); 1`); await settled({ max: SHEET_WAIT, until }); };
+const escape = async () => { await key('Escape'); await settled({ max: SHEET_WAIT, until: SHUT }); };
+const expanded = {};
+for (const [pose, w, hgt] of [['upright', PHONE, PHONE_H], ['side', LAND_PHONE_W, LAND_PHONE_H]]) {
+  await view(w, hgt, false, true);
+  await loadView('steps', ns + 'keys' + pose, st, { lang: 'en' });
+  await settled({ max: 30000, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-wholemap')` });
+  for (const [k, sel] of SHEET_KEYS) {
+    const r = expanded[pose + ' ' + k] = { rest: await axState(sel) };
+    await press(sel, OPEN);
+    r.open = await axState(sel); r.sheet = await sheetK();
+    if (r.open === 'true') await press(sel, SHUT); else await escape();
+    r.closed = await axState(sel); r.closedSheet = await sheetK();
+    await press(sel, OPEN);
+    await escape();
+    r.escape = await axState(sel); r.escapeSheet = await sheetK();
+  }
+  const tk = '#toolMore > summary', focusIn = () => ev(`(() => { const a = document.activeElement; return { inSheet: !!(a && a.closest('.ph-sheet')), key: a === document.querySelector(${JSON.stringify(tk)}) }; })()`);
+  await ev(`document.querySelector(${JSON.stringify(tk)}).focus(); 1`);
+  await key('Enter');
+  await settled({ max: SHEET_WAIT, until: OPEN });
+  const kb = expanded[pose + ' tools focus'] = { opened: await focusIn() };
+  await escape();
+  kb.closed = await focusIn();
+}
+info.expanded = expanded;
+for (const pose of ['upright', 'side']) {
+  for (const [k] of SHEET_KEYS) {
+    const r = expanded[pose + ' ' + k];
+    ok(`${pose}: the ${k} sheet's key is collapsed at rest, expanded with its sheet open (or out of the tree under it), and collapsed once the sheet closes and after Escape`,
+      r.rest === 'false' && (r.open === 'true' || r.open === null) && r.sheet === k && r.closed === 'false' && r.closedSheet === null && r.escape === 'false' && r.escapeSheet === null, r);
+  }
+  const kb = expanded[pose + ' tools focus'];
+  ok(`${pose}: Enter on the tool row's More gives the focus to its sheet, and Escape gives it back to the key`, kb.opened.inSheet && kb.closed.key, kb);
+}
 return { pass: fails.length === 0, fails, info };
