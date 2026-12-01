@@ -4,7 +4,8 @@
 // as one step with Repeat ×3, a disc as the region, Inside regions, from a saved state whose camera has its own scale (s0, not
 // the page's default 60): at 1440 × 900 (s0 140) and 360 × 640 on a phone (s0 90), each chain from z by ▶ to w₁:
 // - the camera's scale is s0 on every frame of the glide and where it lands;
-// - the scale the plane reads (its "N / div" badge) is the same for the catalog step and the formula.
+// - the scale the plane reads (its "N / div" badge) is the same for the catalog step and the formula;
+// - a glide held between z and w₁ (below) reads the scale of the camera its frame is drawn in, and a zoom there zooms that camera.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -35,5 +36,31 @@ for (const [w, h, phone, s0] of [[1440, 900, false, 140], [360, 640, true, 90]])
   }
   info[`${w} badge`] = badge;
   ok(`${w} x ${h}: the plane reads the same scale for the catalog step and the formula`, !!badge.catalog && badge.catalog === badge.formula, badge);
+}
+// ---- a glide held between z and w₁ (#2827), the camera zoomed in about 0.5i (s 900), w₁'s own fitted view (V.left) another ----
+// held at x = 0.3, 0.5 and 0.7, the plane reads the scale of the camera its frame is drawn in (the glide's record's view), plane z's
+// at rest; a zoom there (the app's own, zoomPane) zooms that camera, and the frame drawn; landing on w₁ keeps it
+const BADGE = `(() => { const m = /([0-9.]+)\\s*\\/\\s*div/.exec(document.getElementById('paneL').textContent); return m ? m[1] : null; })()`;
+const HELD = `(() => { const s = __cmwSteps(), g = s.glide; return { x: s.x, badge: ${BADGE}, src: __cmwLandViews().src, drawn: g && g.view ? { cx: g.view.cx, cy: g.view.cy, s: g.view.s } : null }; })()`;
+for (const [w, h, phone] of [[1440, 900, false], [360, 640, true]]) {
+  const tag = `${w} x ${h} held`;
+  await view(w, h, false, phone);
+  await loadView('steps', 'svheld' + Date.now(), { shapes: [{ id: 's1', kind: 'disc', c: [0, 0.5], r: 0.2, ci: 0, visible: true }], steps: [{ type: 'exp', params: {}, on: true }], srcView: { cx: 0, cy: 0.5, s: 900 } }, {});
+  await settled({ max: 30000, until: READY });
+  const rest = info[`${tag} rest`] = await ev(HELD);
+  for (const x of [0.3, 0.5, 0.7]) {
+    await ev(`__cmwSteps({ x: ${x} }); 1`);
+    await settled({ max: 60000, until: `__cmwSteps().ready.ready && !!__cmwSteps().glide && Math.abs(__cmwSteps().glide.u - ${x}) < 1e-9` });
+    const r = info[`${tag} ${x}`] = await ev(HELD);
+    ok(`${tag} at x = ${x}: the plane reads the scale it read at rest on z, the camera its frame is drawn in`, !!rest.badge && r.badge === rest.badge && !!r.drawn && r.drawn.s === 900 && r.src.s === 900, { rest, r });
+  }
+  await ev(`__cmwLandViews({ zoom: 2 }); 1`);
+  await settled({ max: 60000, until: `__cmwSteps().ready.ready && !!__cmwSteps().glide && __cmwSteps().glide.view.s !== 900` });
+  const z = info[`${tag} zoomed`] = await ev(HELD);
+  ok(`${tag}: a zoom while held zooms the camera the frame is drawn in, and the plane reads its scale`, z.src.s === 1800 && !!z.drawn && z.drawn.s === 1800 && !!z.badge && z.badge !== rest.badge, z);
+  await ev(`__cmwSteps({ park: 1 }); 1`);
+  await settled({ max: 60000, until: `__cmwSteps().x === 1 && !__cmwSteps().moving && __cmwSteps().ready.ready` });
+  const land = info[`${tag} landed`] = await ev(HELD);
+  ok(`${tag}: landing on w₁ keeps the camera and the scale read held, no jump`, land.src.s === 1800 && land.badge === z.badge, { z, land });
 }
 return { pass: fails.length === 0, fails, info };
