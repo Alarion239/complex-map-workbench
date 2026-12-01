@@ -12,9 +12,11 @@
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const LOAD_MAX_MS = 60000, REST_SHORT = 100, REST_LONG = 2600, GLIDE_MAX_MS = 120000;
-// (the rests below are waits on a timer, the sweep's: only the wall clock moves it)
-const until = (cond, max) => settled({ max, until: cond });
+const LOAD_MAX_MS = 60000, REST_SHORT = 100, REST_LONG = 2600, GLIDE_MAX_MS = 120000, SWEEP_MAX_MS = 15000;
+// (a wait on a condition, polled: no animation frames, and the result checked by the caller; a rest is a wait on the elapsed time:
+// the sweep is a timer, only the wall clock moves it)
+const until = (cond, max) => settled({ only: true, panes: false, max, until: cond });
+const rest = async (ms) => { await ev('window.__swT = performance.now(), 1'); return until(`performance.now() - window.__swT >= ${ms}`, ms + 10000); };
 // (installed before the page's scripts: the draws made inside GLR.drawLines are counted from `on`)
 const PROBE = `(() => {
   const C = window.__sw = { on: false, in: 0, draws: 0 };
@@ -30,9 +32,10 @@ await settled({ max: LOAD_MAX_MS, until: 'typeof __cmwSteps === "function" && !!
 await ev(`(() => { const f = GLR.drawLines, C = window.__sw; GLR.drawLines = function (...a) { C.in++; try { return f.apply(this, a); } finally { C.in--; } }; return 1; })()`);
 const glide = async (to) => {
   await ev(`__cmwSteps({ go: ${to === 'last' ? '__cmwSteps().planes.length - 1' : to} }), 1`);
-  await until('!__cmwSteps().moving', GLIDE_MAX_MS);
+  const r = await until('!__cmwSteps().moving', GLIDE_MAX_MS);
+  ok('a glide ends', r.ok, r);
 };
-const ready = () => until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', LOAD_MAX_MS).catch(() => {});
+const ready = async () => { const r = await until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', LOAD_MAX_MS); ok('the chain is ready', r.ok, r); };
 await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }); 1`);
 await ready();
 await ev(`__cmwSteps({ ahead: { cost: 1 }, clock: 50, half: false }), 1`);
@@ -43,9 +46,9 @@ await ready();
 await ev(`__cmwSteps({ holdJobs: true, warmInv: false, gate: false }), 1`);
 await settled({ max: LOAD_MAX_MS });
 // the draws inside drawLines of the glide to plane 0 that follows a glide to the last plane and a rest of `rest` ms
-const afterRest = async (rest) => {
+const afterRest = async (restMs) => {
   await glide('last');
-  await sleep(rest);
+  await rest(restMs);
   await ev('(() => { const C = window.__sw; C.draws = 0; C.on = true; return 1; })()');
   await glide(0);
   return ev('(() => { const C = window.__sw; C.on = false; return C.draws; })()');
@@ -58,15 +61,15 @@ ok(`a rest of ${REST_LONG} ms before a glide draws as many batches in drawLines 
 // the scratch evaluations the sweep keeps: GLR.tmpEntries
 const tmpN = () => ev('GLR.tmpEntries');
 ok('the outlines left scratch evaluations', (await tmpN()) > 0, await tmpN());
-await sleep(REST_LONG);
-ok('with the clock fixed the rest frees none', (await tmpN()) > 0, await tmpN());
+await rest(REST_LONG);
+ok('with the clock fixed a rest of 2.6 s (the sweep ticks in it) frees none', (await tmpN()) > 0, await tmpN());
 await ev('GLR.sweepHold(false); 1');
-await sleep(REST_LONG);
-ok('once the hold is released the sweep frees the scratch evaluations the glides left', (await tmpN()) === 0, await tmpN());
+const freed = await until('GLR.tmpEntries === 0', SWEEP_MAX_MS);
+ok('once the hold is released the sweep frees the scratch evaluations the glides left', freed.ok && (await tmpN()) === 0, { freed, n: await tmpN() });
 // no clock: the page's own rest frees them
 await ev(`__cmwSteps({ clock: 0 }), 1`);
 await glide('last'); await glide(0);
 ok('control: a page without a fixed clock keeps scratch evaluations after a glide', (await tmpN()) > 0, await tmpN());
-await sleep(REST_LONG);
-ok('a page without a fixed clock frees them in a rest of 2.6 s', (await tmpN()) === 0, await tmpN());
+const freedNoClock = await until('GLR.tmpEntries === 0', SWEEP_MAX_MS);
+ok('a page without a fixed clock frees them in a rest', freedNoClock.ok && (await tmpN()) === 0, { freedNoClock, n: await tmpN() });
 return { pass: fails.length === 0, fails, info };
