@@ -239,8 +239,8 @@ const Examples = (() => {
     A.popEl = pop;
     markOpener(pop, anchor);
     placePop(pop, anchor);
-    // (ex.tip: the whole description as a tooltip, where its line is cut; the melody says how to hear it there)
-    for (const { b, i } of items) { const bl = EX[i].tip && b.querySelector('.ex-blurb'); if (bl && bl.scrollWidth > bl.clientWidth + 1) b.title = EX[i].blurb; }
+    // (a blurb is clamped to two lines: where its text is cut, the blurb's own title is the whole description. Not the item's: its name already holds the blurb, and a title on the item would be read again as its description)
+    for (const { i, b } of items) { const bl = b.querySelector('.ex-blurb'); if (bl && (bl.scrollWidth > bl.clientWidth + 1 || bl.scrollHeight > bl.clientHeight + 1)) bl.title = EX[i].blurb; }
     items[0].b.focus();
     pop.addEventListener('keydown', (e) => {
       const its = items.map((x) => x.b).filter((b) => !b.hidden), i = its.indexOf(document.activeElement);

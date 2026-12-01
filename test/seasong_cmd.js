@@ -108,11 +108,11 @@ async function open(lang, dark, phone, ns) {
 // the example's index (the gallery's order) and opening it as a user does
 async function openExample(lang) {
   await clickSel('#examplesBtn'); await settle(500);
-  const it = await ev(`(() => { const its = [...document.querySelectorAll('#popHost .examples .ex-item')]; const i = its.findIndex((b) => b.querySelector('.ex-name').textContent === ${JSON.stringify(NAME[lang])}); if (i < 0) return null; its[i].scrollIntoView({ block: 'nearest' }); const q = its[i].getBoundingClientRect(); const bl = its[i].querySelector('.ex-blurb'); return { i, xy: [q.left + q.width / 2, q.top + q.height / 2], title: its[i].title, blurb: bl.textContent, cut: bl.scrollWidth > bl.clientWidth + 1 }; })()`);
+  const it = await ev(`(() => { const its = [...document.querySelectorAll('#popHost .examples .ex-item')]; const i = its.findIndex((b) => b.querySelector('.ex-name').textContent === ${JSON.stringify(NAME[lang])}); if (i < 0) return null; its[i].scrollIntoView({ block: 'nearest' }); const q = its[i].getBoundingClientRect(); const bl = its[i].querySelector('.ex-blurb'); return { i, xy: [q.left + q.width / 2, q.top + q.height / 2], title: bl.title, itemTitle: its[i].title, blurb: bl.textContent, cut: bl.scrollWidth > bl.clientWidth + 1 || bl.scrollHeight > bl.clientHeight + 1 }; })()`);
   ok(`${lang}: the gallery lists the example`, !!it, it);
   if (!it) return -1;
   R[lang + 'Blurb'] = it.blurb;
-  ok(`${lang}: its tooltip is the whole description where the line is cut, none otherwise`, (it.cut ? it.title === it.blurb : !it.title) && it.blurb.length > 60, it);
+  ok(`${lang}: the blurb's tooltip is the whole description where it is cut, none otherwise, and the item has none`, (it.cut ? it.title === it.blurb : !it.title) && !it.itemTitle && it.blurb.length > 60, it);
   ok(`${lang}: the description says it is played by a function`, lang === 'en' ? /^Edvard Grieg, Peer Gynt \(1875\), played by a function\./.test(it.blurb) : /^Эдвард Григ/.test(it.blurb) && it.blurb !== it.blurb.replace(/[а-я]/g, ''), it.blurb);
   // (the gallery draws its thumbnails one at a time: up to 30 s for this one where frames are slow)
   await sleep(1200);

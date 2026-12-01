@@ -19,7 +19,7 @@
   const look = (o) => Object.assign({}, LOOK, o || {});
   const SCENES = {
     strip: {
-      name: 'Strip to disk', view: { cx: 0, cy: 0, s: 52 }, look: look(),
+      name: 'Strip to disc', view: { cx: 0, cy: 0, s: 52 }, look: look(),
       shapes: [{ kind: 'formula', expr: '|\\Im z|<\\frac{\\pi}{2}' }, { kind: 'line', a: [0, 0.8], b: [1, 0.8] }, { kind: 'point', p: [0, 0], label: 'z₀' }],
       steps: [{ type: 'exp', params: {} }, { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' } }],
     },
