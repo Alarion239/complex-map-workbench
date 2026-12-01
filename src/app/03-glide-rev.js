@@ -231,9 +231,10 @@
       return !revAwaitWhy;
     })();
     // (a wait that builds go on renewing, under a pan or a zoom that does not stop, ends REV_AWAIT_CAP times REV_AWAIT_MS
-    // after its first frame: the frames are then drawn as they are until the wait's conditions end, revAwaitCapped)
+    // after its first frame: the frames are then drawn as they are until the wait's conditions end, revAwaitCapped; not the
+    // test hook's held build, whose wait lasts until it is let go)
     if (!on) { revAwait = null; revAwaitCapped = false; return false; }
-    if (revAwaitCapped || (revAwait && performance.now() - revAwait.t0 > REV_AWAIT_CAP * REV_AWAIT_MS)) { revAwaitWhy = 'cap'; revAwaitCapped = true; revAwait = null; return false; }
+    if (!revHold && (revAwaitCapped || (revAwait && performance.now() - revAwait.t0 > REV_AWAIT_CAP * REV_AWAIT_MS))) { revAwaitWhy = 'cap'; revAwaitCapped = true; revAwait = null; return false; }
     if (!revAwait) {
       const P = revPageLast;
       if (P && P.x === SV.g.x && P.pw === pane.pw && P.ph === pane.ph) {
