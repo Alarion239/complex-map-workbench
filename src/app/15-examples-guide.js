@@ -25,13 +25,13 @@
       steps: [{ type: 'log', params: { cut: 180, k: 0 } }], focus: 1,
     },
     {
-      name: $t('Disk automorphism'), tryDone: [[{ on: 'number-changed', test: (e) => (e.names || []).includes('a') }]], try: $t('Try: drag the point a, or press Play beside a under Numbers: it circles the origin.'), tour: 'planes', tex: 'w=\\frac{z-a}{1-\\bar{a}z}', blurb: $t('The map (z − a)/(1 − āz) takes the unit disc onto itself and moves a to 0; the point a is the number, so dragging it changes the map.'), view: { cx: 0, cy: 0, s: 150 },
+      name: $t('Disk automorphism'), tryDone: [[{ on: 'number-changed', test: (e) => (e.names || []).includes('a') }]], try: $t('Try: drag the point a, or press Play beside a under Numbers: it circles the origin.'), tour: 'planes', tex: 'w=\\frac{z-a}{1-\\bar{a}z}', blurb: $t('The map (z − a)/(1 − āz) takes the disc onto itself and moves a to 0; the point a is the number.'), view: { cx: 0, cy: 0, s: 150 },
       params: [{ name: 'a', value: 0.5, im: 0.3, min: -1, max: 1, step: 0.01 }],
       shapes: [{ kind: 'disc', c: [0, 0], r: 0.85 }, { kind: 'point', p: [0.5, 0.3], bind: { p: 'a' } }],
       steps: [{ type: 'custom', params: { expr: '\\frac{z-a}{1-\\overline{a}\\,z}', cut: 180 } }], rightMode: 'color',
     },
     {
-      name: $t('From a half-strip to the disc'), try: $t('Try: on z, find the points where every colour meets: the zeros of sin z. Then press › twice.'), tryDone: [[{ on: 'probe', test: (e) => e.stage === 0 && e.mod < 0.05 }], [{ on: 'plane-changed', test: (e) => e.i === 2 }]], tour: 'planes', tex: 'w=\\frac{\\sin z-i}{\\sin z+i}', blurb: $t('The half-strip |Re z| < π/2, Im z > 0 maps onto the upper half-plane by sin, and the half-plane onto the disc by the Cayley map.'), view: { cx: 0, cy: 1.25, s: 105 },
+      name: $t('From a half-strip to the disc'), try: $t('Try: on z, find the points where every colour meets: the zeros of sin z. Then press › twice.'), tryDone: [[{ on: 'probe', test: (e) => e.stage === 0 && e.mod < 0.05 }], [{ on: 'plane-changed', test: (e) => e.i === 2 }]], tour: 'planes', tex: 'w=\\frac{\\sin z-i}{\\sin z+i}', blurb: $t('sin maps the half-strip |Re z| < π/2, Im z > 0 onto the upper half-plane; Cayley takes that onto the disc.'), view: { cx: 0, cy: 1.25, s: 105 },
       shapes: [{ kind: 'formula', expr: '|\\Re z|<\\frac{\\pi}{2}, \\Im z>0' }, { kind: 'cgrid', a: [-1.5, 0], b: [1.5, 2.4], n: 6 }],
       steps: [{ type: 'sin', params: {} }, { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' } }],
     },
@@ -46,7 +46,7 @@
       steps: [{ type: 'log', params: { cut: 180, k: 0 } }], rightMode: '3d', sheets: true, height: 'im',
     },
     {
-      name: $t('Airfoil, square root, Cayley'), try: $t('Try: press › three times: the wing, its square root with a cut, then the disc.'), tryDone: [[{ on: 'plane-changed', test: (e) => e.i === 3 }]], tour: 'branches', tex: 'w=\\frac{\\sqrt{J(z)}-1}{\\sqrt{J(z)}+1},\\ J(z)=\\tfrac12\\left(z+\\tfrac1z\\right)', blurb: $t('The Joukowski map makes the wing, the square root opens it along a cut into a half-plane (two sheets), and a Cayley map takes that half-plane onto the disc: a cut, a sheet and a half-plane in one chain.'), view: { cx: 0, cy: 0, s: 70 },
+      name: $t('Airfoil, square root, Cayley'), try: $t('Try: press › three times: the wing, its square root with a cut, then the disc.'), tryDone: [[{ on: 'plane-changed', test: (e) => e.i === 3 }]], tour: 'branches', tex: 'w=\\frac{\\sqrt{J(z)}-1}{\\sqrt{J(z)}+1},\\ J(z)=\\tfrac12\\left(z+\\tfrac1z\\right)', blurb: $t('The Joukowski wing, its square root (two sheets on a cut) and a Cayley map to the disc, in one chain.'), view: { cx: 0, cy: 0, s: 70 },
       shapes: [
         { kind: 'disc', c: [-0.12, 0.1], r: 1.1244998888, complement: true },
         { kind: 'circle', c: [-0.12, 0.1], r: 1.1244998888 },
