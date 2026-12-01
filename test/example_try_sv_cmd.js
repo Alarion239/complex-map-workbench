@@ -1,5 +1,5 @@
 // The steps view's Try lines (#442): with ?view=steps an example shows its own line (en and ru) and the line closes when the user
-// does what it asks, and only then: › closes "press ›" lines, choosing Landscape closes the logarithm line, a hover near a pole
+// does what it asks, and only then: › closes "press ›" lines (the airfoil's by its third), choosing Landscape closes the logarithm line, a hover near a pole
 // closes the Gamma line, and a plane change alone does not close a line about something else.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails }.
 const fails = [];
@@ -18,23 +18,27 @@ const next = () => ev(`(() => { const b = document.querySelector('#svStrip .sv-n
 let idx = null;
 for (const lang of ['en', 'ru']) {
   await open(lang);
-  const names = { strip: /Strip to disk|Полоса/, quarter: /Quarter plane squared|Четверть|квадрант/i, cayley: /Cayley, then cube|Кэли/, log: /Sheets of the logarithm|Листы логарифма/, gamma: /Poles of the Gamma|Полюсы гамма/, auto: /Disk automorphism|Автоморфизм диска/, deriv: /The derivative in the chain|Производная в цепочке/ };
+  const names = { strip: /Strip to disc|Полоса/, airfoil: /Airfoil, square root, Cayley|Профиль, корень, Кэли/, cayley: /Cayley, then cube|Кэли/, log: /Sheets of the logarithm|Листы логарифма/, gamma: /Poles of the Gamma|Полюсы гамма/, auto: /Disc automorphism|Автоморфизм диска/, deriv: /The derivative in the chain|Производная в цепочке/ };
   if (!idx) { idx = {}; for (const k of Object.keys(names)) idx[k] = await byName(names[k]); }
   ok(`${lang}: examples found`, Object.values(idx).every((i) => i >= 0), idx);
   // the line is the steps view's own (no word Deformation) and is there
-  for (const k of ['strip', 'quarter', 'cayley', 'log', 'gamma']) {
+  for (const k of ['strip', 'airfoil', 'cayley', 'log', 'gamma']) {
     await ev(`__cmwExample(${idx[k]})`); await settle(1200);
     const t = await lane();
     ok(`${lang}: ${k} has its line`, !!t, t);
     ok(`${lang}: ${k} line does not talk of Deformation`, t && !/Deformation|Деформаци/.test(t), t);
   }
-  // › closes the quarter-plane line; another plane change does not close a line about something else
-  await ev(`__cmwExample(${idx.quarter})`); await settle(1200);
-  ok(`${lang}: quarter line is open`, !!(await lane()), null);
+  // the airfoil's line closes by the third ›: one plane change is not enough, and nor are two
+  await ev(`__cmwExample(${idx.airfoil})`); await settle(1200);
+  ok(`${lang}: airfoil line is open`, !!(await lane()), null);
   // (a › pressed during the prestart waits behind the loading bar and then steps: it is not dropped)
-  await next();
-  await kit.prepared('true', 60000); await settle(1500);
-  ok(`${lang}: › closes the quarter line`, !(await lane()), await lane());
+  await kit.prepared('true', 60000);
+  await next(); await settle(1500);
+  ok(`${lang}: one › does not close the airfoil line`, !!(await lane()), await lane());
+  await next(); await settle(1500);
+  ok(`${lang}: two › do not close the airfoil line`, !!(await lane()), await lane());
+  await next(); await settle(1500);
+  ok(`${lang}: the third › closes the airfoil line`, !(await lane()), await lane());
   await ev(`__cmwExample(${idx.gamma})`); await settle(1200);
   await kit.prepared('true', 60000);
   await next(); await settle(1500);

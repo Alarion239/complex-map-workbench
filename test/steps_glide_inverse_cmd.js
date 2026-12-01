@@ -198,8 +198,10 @@ for (const [steps, b, us] of [[[{ type: 'ijouk', repeat: { n: 3, len: 1 } }], 1,
 {
   const INK_PAPER = 240, FRAME_MS = 600000, FIRST_MS = 120000, HELD_DIFF = 6, HELD_OVER = 0.002, HELD_FAR = 10 * HELD_OVER, FRAME_SEARCH_MS = 0.001;
   const FLOOR = { 0.25: 0.045, 0.5: 0.065, 0.75: 0.07 };
-  const ex = names.indexOf('Zeros of the zeta function'), sq = names.indexOf('Quarter plane squared'), ps = names.indexOf('Partial sums of the exponential');
-  ok('the zeta, the squared and the partial sums examples are found', ex >= 0 && sq >= 0 && ps >= 0, names.length);
+  // (z² on the quarter plane, a scene loaded as a tour scene is)
+  const SQ_SCENE = { shapes: [{ kind: 'sector', c: [0, 0], r: 0, t1: 0, t2: 90 }, { kind: 'pgrid', c: [0, 0], r: 2, nc: 4, nr: 16 }], steps: [{ type: 'pown', params: { n: 2 } }] };
+  const ex = names.indexOf('Zeros of the zeta function'), sq = SQ_SCENE, ps = names.indexOf('Partial sums of the exponential');
+  ok('the zeta and the partial sums examples are found', ex >= 0 && ps >= 0, names.length);
   // (the control for the hold: the page's idle moments come at once, as on a fast machine, so the idle job would end the tracks'
   // hold within a frame or two of every scrub below, if the checks did not hold it; installed for the pages of this block)
   const eager = await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.requestIdleCallback = (f) => setTimeout(() => f({ timeRemaining: () => 50, didTimeout: false }), 0);' });
@@ -214,7 +216,7 @@ for (const [steps, b, us] of [[[{ type: 'ijouk', repeat: { n: 3, len: 1 } }], 1,
     await go(`${BASE}/test.html?ns=gh${Date.now()}&lang=en&view=steps`);
     await ready();
     await ev(HELP);
-    await ev(`__cmwExample(${example}), 1`);
+    await ev(typeof example === 'object' ? `__cmwScene(${JSON.stringify(example)}), 1` : `__cmwExample(${example}), 1`);
     await ev(`__cmwSteps({ bare: true, scope: '${scope}' }), 1`);
     await settled({ max: 120000, until: '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !__cmwSvKey().busy' });
     if (hold) await holdIdle();

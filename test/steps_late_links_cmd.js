@@ -82,7 +82,7 @@ const RING_FULL_FRAMES = 4;
 const NEWT_EX = 'Partial sums of the exponential', POLES_EX = 'Poles of the Gamma function', GLIDE_U = 0.5;
 const { PARKED_DRAWN, GALLERY: REPT_EX, loadGallery, parkInside } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'parked_kit.js'), 'utf8'))({ ev, settled, exampleNames });
 // (z + 1/z)
-const POLE_EX = 'Cauchy: a regular part and a pole';
+const POLE_EX = 'Cauchy: one circle, three functions';
 // a play held with nothing changed: a frame's pole budget (ms) that keeps it held for its tracks, the animation frames it
 // is watched over, the idle callbacks given time in them, and the largest share of them the left pane may draw (the
 // frames other code asks for: the pane's status notes, the labels once still; the held frames themselves draw none)
@@ -101,7 +101,7 @@ const STILL_FRAMES = 3, ENDS_MS = 5000;
 // the default example; ms a link reads not complete where the plane a glide lands on waits past the landing for its own
 // programs (Direct3D's compiler takes tens of seconds for them, #845); two pictures are one when every channel is within
 // LAND_LEVELS levels at all but LAND_SHARE of the pixels (ux's line on #845)
-const DEF_EX = 'Strip to disk', LAND_LINK_MS = 10000, LAND_LEVELS = 3, LAND_SHARE = 0.005;
+const DEF_EX = 'Strip to disc', LAND_LINK_MS = 10000, LAND_LEVELS = 3, LAND_SHARE = 0.005;
 const loaded = 'typeof __cmwExample === "function" && typeof __cmwSteps === "function" && !!window.GLR';
 // (a page whose frames leave no idle moment: each idle callback runs for its timeout, at once when it has none, with no
 // time left; the browser's own requestIdleCallback is kept as window.__browserIdle)

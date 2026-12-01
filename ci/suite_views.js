@@ -17,6 +17,7 @@ const AREAS = ['interact', 'phone', 'words', 'export', 'geometry', 'render', 'so
 const VIEWS = {
   // already in the steps view
   'example_lane_cut_cmd.js': steps(),
+  'example_blurb_title_cmd.js': steps(),
   'sv_cut_curve_cmd.js': steps(),
   'sv_cut_drag_both_cmd.js': steps(),
   'sv_cut_keeps_view_cmd.js': steps(),
@@ -61,10 +62,13 @@ const VIEWS = {
   'steps_classic_fixture_cmd.js': steps({ pin: true }),
   'steps_seams_cmd.js': steps(),
   'gl_uniform_units_cmd.js': steps(),
+  'gl_uniform_redundant_cmd.js': steps(),
   'glchain_slot_cap_cmd.js': steps(),
+  'gl_scratch_sweep_cmd.js': steps(),
   'steps_refused_seam_cmd.js': steps(),   // (a refused chain's status card, the seam's handle and θ chip clear of it, #2330)
   'steps_region_centre_cmd.js': steps(),
   'steps_glide_cost_cmd.js': steps(),
+  'steps_keeptime_cmd.js': steps(),
   'steps_glide_negpow_cmd.js': steps(),
   'steps_glide_warm_cmd.js': steps(),
   'steps_land_warm_cmd.js': steps(),
@@ -76,6 +80,8 @@ const VIEWS = {
   'steps_ahead_plan_cmd.js': steps(),
   'steps_ahead_probe_cmd.js': steps(),
   'steps_tie_status_cmd.js': steps(),
+  'steps_ahead_cap_cmd.js': steps(),
+  'steps_ahead_exact_cmd.js': steps(),
   'steps_wait_say_cmd.js': steps(),
   'steps_wait_unknown_cmd.js': steps(),
   'steps_idle_forced_cmd.js': steps(),
@@ -90,6 +96,10 @@ const VIEWS = {
   'steps_glide_morph_cmd.js': steps(),
   'steps_glide_cut_cmd.js': steps(),
   'steps_glide_plots_keep_cmd.js': steps({ pin: true }),
+  'steps_glide_half_cmd.js': steps({ pin: true }),
+  'steps_glide_arrive_cmd.js': steps({ pin: true }),
+  'steps_glide_first_cmd.js': steps({ pin: true }),
+  'steps_tiles_unit_line_cmd.js': steps({ pin: true }),
   'steps_glide_sheets_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_sheet_seams_cmd.js': steps({ pin: true }),   // (its page asks ?view=steps itself)
   'steps_glide_hold_standin_cmd.js': steps({ pin: true }),   // (its page asks ?view=steps itself)
@@ -212,6 +222,7 @@ const VIEWS = {
   'steps_mesh_end_cmd.js': steps(),
   'steps_mesh_tie_cmd.js': steps(),
   'steps_mesh_tie_newt_cmd.js': steps(),
+  'steps_key_snap_cmd.js': steps(),
   'steps_exact_saved_false_cmd.js': steps(),
   'steps_drawplane_cmd.js': steps(),
   'steps_readout_cmd.js': steps(),
@@ -223,6 +234,7 @@ const VIEWS = {
   'steps_land_footprint_fig_cmd.js': steps({ pin: true }),
   'steps_paths_caption_cmd.js': steps({ pin: true }),
   'steps_glide_inverse_cmd.js': steps(),
+  'steps_glide_rev_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_exterior_cmd.js': steps(),
   'steps_dh_stop_cmd.js': steps(),
   'steps_bottcher_axis_cmd.js': steps(),
@@ -235,6 +247,7 @@ const VIEWS = {
   'steps_repeat_glide_cmd.js': steps(),
   'newt_member0_cmd.js': steps({ pin: true }),
   'newt_poly_order_cmd.js': steps({ pin: true }),
+  'glsl_zoom_closed_cmd.js': steps({ pin: true }),
   'series_limit_cmd.js': steps({ pin: true }),
   'steps_zeta_member0_cmd.js': steps(),
   'newt_ab_cmd.js': steps({ pin: true }),
@@ -459,6 +472,7 @@ const VIEWS = {
   'chain_discard_cmd.js': steps({ pin: true }),
   'overlay_ghost_cmd.js': steps({ pin: true }),
   'p3_accept_steps_cmd.js': steps({ pin: true }),
+  'steps_glide_depart_cmd.js': steps(),
   'steps_globe_export_cmd.js': steps(),
   'p3_review_cmd.js': steps({ pin: true }),
   'p3b_accept_cmd.js': steps({ pin: true }),

@@ -2,18 +2,13 @@
   const EX = [
     { name: $t('Empty canvas'), tex: '', blurb: $t('No shapes and no functions: start from scratch.'), view: { cx: 0, cy: 0, s: 90 }, shapes: [], steps: [] },
     {
-      name: $t('Strip to disk'), try: $t('Try: drag a corner of the strip, then press › twice to follow it to w₂.'), tryDone: [[{ on: 'shape-moved', test: (e) => e.plane === 'z' }, { on: 'shape-added', test: (e) => e.plane === 'z' }], [{ on: 'plane-changed', test: (e) => !!e.last }]], tour: 'planes', tex: 'w=\\frac{e^{z}-1}{e^{z}+1}', blurb: $t('exp opens the strip |Im z| < π/2 onto a half-plane; a Möbius map folds it into the disk.'), view: { cx: 0, cy: 0, s: 52 },
+      name: $t('Strip to disc'), try: $t('Try: drag a corner of the strip, then press › twice to follow it to w₂.'), tryDone: [[{ on: 'shape-moved', test: (e) => e.plane === 'z' }, { on: 'shape-added', test: (e) => e.plane === 'z' }], [{ on: 'plane-changed', test: (e) => !!e.last }]], tour: 'planes', tex: 'w=\\frac{e^{z}-1}{e^{z}+1}', blurb: $t('exp opens the strip |Im z| < π/2 onto a half-plane; a Möbius map folds it into the disc.'), view: { cx: 0, cy: 0, s: 52 },
       shapes: [
         { kind: 'formula', expr: '|\\Im z|<\\frac{\\pi}{2}' },
         { kind: 'line', a: [0, 0.8], b: [1, 0.8] },
         { kind: 'point', p: [0, 0], label: 'z₀' },
       ],
       steps: [{ type: 'exp', params: {} }, { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' } }],
-    },
-    {
-      name: $t('Quarter plane squared'), try: $t('Try: press › and watch the quadrant open onto the half-plane.'), tryDone: [[{ on: 'plane-changed', test: (e) => e.i === 1 }]], tour: 'planes', tex: 'w=z^{2}', blurb: $t('The first quadrant opens onto the upper half-plane; angles at 0 double.'), view: { cx: 0.6, cy: 0.6, s: 70 },
-      shapes: [{ kind: 'sector', c: [0, 0], r: 0, t1: 0, t2: 90 }, { kind: 'pgrid', c: [0, 0], r: 2, nc: 4, nr: 16 }],
-      steps: [{ type: 'pown', params: { n: 2 } }],
     },
     {
       name: $t('Joukowski airfoil'), try: $t('Try: drag the circle through 1, then press ›.'), tryDone: [[{ on: 'shape-moved', test: (e) => e.plane === 'z' }], [{ on: 'plane-changed' }]], tour: 'planes', tex: 'w=\\tfrac12\\left(z+\\tfrac1z\\right)', blurb: $t('A circle through 1 becomes a wing with a sharp trailing edge.'), view: { cx: 0, cy: 0, s: 70 },
@@ -30,27 +25,42 @@
       steps: [{ type: 'log', params: { cut: 180, k: 0 } }], focus: 1,
     },
     {
-      name: $t('Disk automorphism'), try: $t('Try: press ›: the disk turns into itself.'), tryDone: [[{ on: 'plane-changed', test: (e) => e.i === 1 }]], tour: 'planes', tex: 'w=\\frac{z-a}{1-\\bar a z}', blurb: $t('A Möbius self-map of the disk, played as a deformation.'), view: { cx: 0, cy: 0, s: 110 },
-      shapes: [{ kind: 'disc', c: [0, 0], r: 1 }, { kind: 'pgrid', c: [0, 0], r: 1, nc: 5, nr: 16 }],
-      steps: [{ type: 'blaschke', params: { a: '0.5+0.3i', phi: 0 } }],
+      name: $t('Disc automorphism'), tryDone: [[{ on: 'number-changed', test: (e) => (e.names || []).includes('a') }]], try: $t('Try: drag the point a, or press Play beside a under Numbers: it circles the origin.'), tour: 'planes', tex: 'w=\\frac{z-a}{1-\\bar{a}z}', blurb: $t('The map (z − a)/(1 − āz) takes |z| < 1 onto itself and moves a to 0; the point a is the number.'), view: { cx: 0, cy: 0, s: 150 },
+      params: [{ name: 'a', value: 0.5, im: 0.3, min: -1, max: 1, step: 0.01 }],
+      shapes: [{ kind: 'disc', c: [0, 0], r: 0.85 }, { kind: 'point', p: [0.5, 0.3], bind: { p: 'a' } }],
+      steps: [{ type: 'custom', params: { expr: '\\frac{z-a}{1-\\overline{a}\\,z}', cut: 180 } }], rightMode: 'color',
     },
     {
-      name: $t('Sine of a half-strip'), try: $t('Try: on z, find the points where every colour meets: the zeros of sin z.'), tryDone: [[{ on: 'probe', test: (e) => e.stage === 0 && e.mod < 0.05 }]], tour: 'planes', tex: 'w=\\sin z', blurb: $t('The half-strip |Re z| < π/2, Im z > 0 maps onto the upper half-plane.'), view: { cx: 0, cy: 1.25, s: 105 },
+      name: $t('From a half-strip to the disc'), try: $t('Try: on z, find the points where every colour meets: the zeros of sin z. Then press › twice.'), tryDone: [[{ on: 'probe', test: (e) => e.stage === 0 && e.mod < 0.05 }], [{ on: 'plane-changed', test: (e) => e.i === 2 }]], tour: 'planes', tex: 'w=\\frac{\\sin z-i}{\\sin z+i}', blurb: $t('sin maps the half-strip |Re z| < π/2, Im z > 0 onto the upper half-plane; Cayley takes that onto the disc.'), view: { cx: 0, cy: 1.25, s: 105 },
       shapes: [{ kind: 'formula', expr: '|\\Re z|<\\frac{\\pi}{2}, \\Im z>0' }, { kind: 'cgrid', a: [-1.5, 0], b: [1.5, 2.4], n: 6 }],
-      steps: [{ type: 'sin', params: {} }],
+      steps: [{ type: 'sin', params: {} }, { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' } }],
     },
     {
-      name: $t('Square root and its sheets'), tryDone: [[{ on: 'sheet-changed' }]], try: $t('Try: click the chip f₁ and flip the sheet in the Inspector.'), tour: 'branches', tex: 'w=\\sqrt{z}', blurb: $t('The slit plane maps onto a half-plane. On the step card, ‹ › flips the sheet and Show all sheets draws both.'), view: { cx: 0, cy: 0, s: 70 },
+      name: $t('Square root and its sheets'), tryDone: [[{ on: 'sheet-changed' }]], try: $t('Try: open the chip f₁ and flip its sheet with ‹ ›.'), tour: 'branches', tex: 'w=\\sqrt{z}', blurb: $t('The slit plane maps onto a half-plane. On the step card, ‹ › flips the sheet and Show all sheets draws both.'), view: { cx: 0, cy: 0, s: 70 },
       shapes: [{ kind: 'disc', c: [0, 0], r: 2 }, { kind: 'circle', c: [0.5, 0.3], r: 0.9 }],
       steps: [{ type: 'root', params: { n: 2, cut: 180, k: 0 } }], focus: 1,
     },
     {
-      name: $t('Cayley, then cube'), try: $t('Try: press › twice: the half-plane becomes the disk, then wraps.'), tryDone: [[{ on: 'plane-changed', test: (e) => e.i === 2 }]], tour: 'planes', tex: 'w=\\left(\\frac{z-i}{z+i}\\right)^{3}', blurb: $t('Half-plane to disk, then the disk wraps around itself three times.'), view: { cx: 0, cy: 1, s: 60 },
+      name: $t('Sheets of the logarithm'), try: $t('Try: open the chip f₁, then Show all sheets.'), tryDone: [[{ on: 'sheets-shown' }, { on: 'surface-changed', test: (e) => e.s === 'land' }]], tour: 'planes', tex: 'w=\\log z', blurb: $t('Landscape with All sheets: Im log z climbs a helicoid around 0 instead of jumping at the cut.'), view: { cx: 0, cy: 0, s: 60 },
+      shapes: [{ kind: 'annulus', c: [0, 0], r1: 0.5, r2: 2 }],
+      steps: [{ type: 'log', params: { cut: 180, k: 0 } }], rightMode: '3d', sheets: true, height: 'im',
+    },
+    {
+      name: $t('Airfoil, square root, Cayley'), try: $t('Try: press › three times: the wing, its square root with a cut, then the disc.'), tryDone: [[{ on: 'plane-changed', test: (e) => e.i === 3 }]], tour: 'branches', tex: 'w=\\frac{\\sqrt{J(z)}-1}{\\sqrt{J(z)}+1},\\ J(z)=\\tfrac12\\left(z+\\tfrac1z\\right)', blurb: $t('The Joukowski wing, its square root (two sheets on a cut) and a Cayley map to the disc, in one chain.'), view: { cx: 0, cy: 0, s: 70 },
+      shapes: [
+        { kind: 'disc', c: [-0.12, 0.1], r: 1.1244998888, complement: true },
+        { kind: 'circle', c: [-0.12, 0.1], r: 1.1244998888 },
+        { kind: 'point', p: [1, 0], label: 'trailing edge' },
+      ],
+      steps: [{ type: 'joukowski', params: {} }, { type: 'root', params: { n: 2, cut: 180, k: 0 } }, { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' } }],
+    },
+    {
+      name: $t('Cayley, then cube'), try: $t('Try: press › twice: the half-plane becomes the disc, then wraps.'), tryDone: [[{ on: 'plane-changed', test: (e) => e.i === 2 }]], tour: 'planes', tex: 'w=\\left(\\frac{z-i}{z+i}\\right)^{3}', blurb: $t('Half-plane to disc, then the disc wraps around itself three times.'), view: { cx: 0, cy: 1, s: 60 },
       shapes: [{ kind: 'halfplane', a: [0, 0], b: [1, 0] }, { kind: 'cgrid', a: [-2, 0], b: [2, 2.5], n: 8 }],
       steps: [{ type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' } }, { type: 'pown', params: { n: 3 } }],
     },
     {
-      name: $t('A formula in LaTeX'), tryDone: [[{ on: 'formula-edited' }]], try: $t('Try: edit the formula in the Inspector and watch the plot follow.'), tour: 'edit', tex: 'w=\\frac{z^2-1}{z^2+1}', blurb: $t('A custom step shown as a colour plot: zeros at ±1, poles at ±i.'), view: { cx: 0, cy: 0, s: 80 },
+      name: $t('A formula in LaTeX'), tryDone: [[{ on: 'formula-edited' }]], try: $t('Try: open the chip f₁, edit its formula and watch the plot follow.'), tour: 'edit', tex: 'w=\\frac{z^2-1}{z^2+1}', blurb: $t('A custom step shown as a colour plot: zeros at ±1, poles at ±i.'), view: { cx: 0, cy: 0, s: 80 },
       shapes: [{ kind: 'rect', a: [-1.5, -1.5], b: [1.5, 1.5] }],
       steps: [{ type: 'custom', params: { expr: '\\frac{z^2-1}{z^2+1}', cut: 180 } }], rightMode: 'color',
     },
@@ -68,19 +78,9 @@
       steps: [{ type: 'custom', params: { expr: '\\frac{1}{z^2+1}', cut: 180 } }], rightMode: 'color',
     },
     {
-      name: $t('Cauchy: a simple pole'), tryDone: [[{ on: 'shape-moved', test: (e) => e.plane === 'z' }]], try: $t('Try: drag the circle until the pole at 0 is outside it: the inside becomes F, the outside 0.'), tour: 'analysis', tex: 'F(z)=\\frac{1}{z}', blurb: $t('F = 1/z has one pole, at 0, inside the circle. Inside, the Cauchy integral is F minus its principal part, here 0; outside it is the principal part, 1/z.'), view: { cx: 0, cy: 0, s: 90 },
+      name: $t('Cauchy: one circle, three functions'), tryDone: [[{ on: 'shape-moved', test: (e) => e.plane === 'z' }]], try: $t('Try: drag the circle off the pole at 0, then, in each chip\'s ⋯, bypass f₁ and turn f₂ back on.'), tour: 'analysis', tex: 'F(z)=\\frac{1}{z},\\ z+\\frac{1}{z},\\ e^{1/z}', blurb: $t('Three functions with a singularity at 0, in one chain; the first is on. For 1/z the Cauchy integral inside the circle is F minus its principal part, 0, and outside it is 1/z. For z + 1/z, inside it is z. For e^{1/z}, an essential singularity, the picture draws the integral itself, point by point.'), view: { cx: 0, cy: 0, s: 90 },
       shapes: [{ kind: 'circle', c: [0.3, 0.2], r: 1 }],
-      steps: [{ type: 'custom', params: { expr: '\\frac{1}{z}', cut: 180 } }], rightMode: 'color', dc: 'cauchy', selected: 0,
-    },
-    {
-      name: $t('Cauchy: a regular part and a pole'), tryDone: [[{ on: 'shape-moved', test: (e) => e.plane === 'z' }]], try: $t('Try: drag the circle until the pole at 0 is outside it: the inside becomes F, the outside 0.'), tour: 'analysis', tex: 'F(z)=z+\\frac{1}{z}', blurb: $t('F = z + 1/z: inside the circle the Cauchy integral is z, the part of F that is regular at the pole; outside it is the principal part, 1/z.'), view: { cx: 0, cy: 0, s: 90 },
-      shapes: [{ kind: 'circle', c: [0.3, 0.2], r: 1 }],
-      steps: [{ type: 'custom', params: { expr: 'z+\\frac{1}{z}', cut: 180 } }], rightMode: 'color', dc: 'cauchy', selected: 0,
-    },
-    {
-      name: $t('Cauchy: an essential singularity'), tryDone: [[{ on: 'shape-moved', test: (e) => e.plane === 'z' }]], try: $t('Try: drag the circle until the singularity at 0 is outside it: the inside becomes F, the outside 0.'), tour: 'analysis', tex: 'F(z)=e^{1/z}', blurb: $t('e^{1/z} has an essential singularity at 0: its principal part has infinitely many terms. The picture then draws the integral itself, point by point, instead of F minus a finite principal part.'), view: { cx: 0, cy: 0, s: 90 },
-      shapes: [{ kind: 'circle', c: [0.3, 0.2], r: 1 }],
-      steps: [{ type: 'custom', params: { expr: 'e^{\\frac{1}{z}}', cut: 180 } }], rightMode: 'color', dc: 'cauchy', selected: 0,
+      steps: [{ type: 'custom', params: { expr: '\\frac{1}{z}', cut: 180 }, on: true }, { type: 'custom', params: { expr: 'z+\\frac{1}{z}', cut: 180 }, on: false }, { type: 'custom', params: { expr: 'e^{\\frac{1}{z}}', cut: 180 }, on: false }], rightMode: 'color', dc: 'cauchy', selected: 0,
     },
     {
       name: $t('The derivative in the chain'), try: $t('Try: on the d/dz chip, ⋯ → Move left (Alt+←), and watch the picture change.'), tryDone: [[{ on: 'step-moved' }]], tour: 'branches', tex: 'w=\\frac{d}{dz}\\left(z^{3}-3z\\right)', blurb: $t('A d/dz step differentiates the chain so far: the critical points ±1 of z³ − 3z are the zeros of its derivative.'), view: { cx: 0, cy: 0, s: 80 },
@@ -88,22 +88,17 @@
       targets: [{ kind: 'point', p: [0, 0] }],
       steps: [{ type: 'custom', params: { expr: 'z^3-3z', cut: 180 } }, { type: 'deriv', params: {} }], rightMode: 'color',
     },
-    {
-      name: $t('Sheets of the logarithm'), try: $t('Try: click the chip f₁, then Show all sheets in the Inspector.'), tryDone: [[{ on: 'sheets-shown' }, { on: 'surface-changed', test: (e) => e.s === 'land' }]], tour: 'planes', tex: 'w=\\log z', blurb: $t('Landscape with All sheets: Im log z climbs a helicoid around 0 instead of jumping at the cut.'), view: { cx: 0, cy: 0, s: 60 },
-      shapes: [{ kind: 'annulus', c: [0, 0], r1: 0.5, r2: 2 }],
-      steps: [{ type: 'log', params: { cut: 180, k: 0 } }], rightMode: '3d', sheets: true, height: 'im',
-    },
     // a melody played by a function (notes/sea-song/FUNCTION.md): F = H(u(z)), src/seasong.js made by
     // tools/mk_function.js. H is a theme wheel: 25 Apollonius pairs of branch points, one just inside |u| = 1 and one
     // just outside, one pair a melodic step; on |u| = 1, |H| is constant and arg H a staircase on Grieg's theme (the
     // downbeat is u^s's branch cut, 82 ms ahead), so the sound's fixed map plays it: each colour line crossed is a
-    // note, the cut is the crack. u = ((z - a)/(1 - az))^2, a disk automorphism squared: twice round a lap, faster
+    // note, the cut is the crack. u = ((z - a)/(1 - az))^2, a disc automorphism squared: twice round a lap, faster
     // near z = a. No score and no special rule: the curve is two laps of the unit circle (song: the example's curve,
     // sndIsSong), played by Listen along at 250 px/s (19.1 s at view.s 380: four statements, 5.35 then 4.20 s a lap).
     // sectors: the Phase key's n (12, a line a semitone); fit: the box kept in view
     {
       name: $t('In the Hall of the Mountain King'), tex: SEASONG.tex, blurb: $t('Edvard Grieg, Peer Gynt (1875), played by a function. Along the unit circle arg F climbs in steps, one for each note of the theme, and the sound plays each colour line it crosses. Choose Listen along in the circle\'s menu (right-click, or hold on touch): each lap is the theme twice, faster the second time, and the branch cut just before every downbeat is the drum.'),
-      view: SEASONG.view, fit: SEASONG.fit, shapes: [{ kind: 'curve', pts: SEASONG.pts, song: true, nameKey: 'circle' }], steps: SEASONG.steps, sectors: SEASONG.sectors, song: true, rightMode: 'color', dc: 'phase', thumbX: true, tip: true,
+      view: SEASONG.view, fit: SEASONG.fit, shapes: [{ kind: 'curve', pts: SEASONG.pts, song: true, nameKey: 'circle' }], steps: SEASONG.steps, sectors: SEASONG.sectors, song: true, rightMode: 'color', dc: 'phase', thumbX: true,
     },
     // the phase portraits of ζ (its first zeros on the critical line) and of Γ (its row of poles)
     {
@@ -116,12 +111,16 @@
       steps: [{ type: 'zeta', params: {} }], rightMode: 'color',
     },
     {
+      name: $t('A circle around a zeta zero'), try: $t('Try: press ›, then drag the circle off the zero: the image no longer goes round 0.'), tryDone: [[{ on: 'plane-changed', test: (e) => e.i === 1 }], [{ on: 'shape-moved', test: (e) => e.plane === 'z' }]], tour: 'analysis', tex: 'w=\\zeta(z)', blurb: $t('A circle around the first zero of ζ, ½ + 14.13i. Its image goes once round 0: the number of times the image circles 0 is the number of zeros inside the circle (the argument principle).'), view: { cx: 0.5, cy: 14.134725, s: 90 },
+      shapes: [{ kind: 'circle', c: [0.5, 14.134725], r: 0.8 }, { kind: 'point', p: [0.5, 14.134725] }],
+      steps: [{ type: 'zeta', params: {} }], rightMode: 'color',
+    },
+    {
       name: $t('Poles of the Gamma function'), try: $t('Try: hover near a pole: |Γ| grows without bound.'), tryDone: [[{ on: 'probe', test: (e) => e.mod > 20 }]], tour: 'planes', tex: 'w=\\Gamma(z)', blurb: $t('The phase portrait of Γ: its poles at 0, −1, −2, … sit in a row on the negative real axis, and Γ(n + 1) = n! grows fast to the right.'), view: { cx: -1.5, cy: 0, s: 60 },
       shapes: [{ kind: 'rect', a: [-4.5, -1.5], b: [2.5, 1.5] }],
       steps: [{ type: 'gamma', params: {} }], rightMode: 'color',
     },
-    // series: the partial sums of e^z (N on a slider), a natural boundary, Li₂ from the Series step, ζ as a
-    // Dirichlet series
+    // series: the partial sums of e^z (N on a slider), a natural boundary, Li₂ from the Series step
     {
       name: $t('Partial sums of the exponential'), tryDone: [[{ on: 'number-changed' }]], try: $t('Try: drag N under Numbers: the zeros of the partial sum move out as N grows.'), tex: 'w=\\sum_{n=0}^{N}\\frac{z^n}{n!}', blurb: $t('The phase portrait of the partial sum 1 + z + z²/2! + … + zᴺ/N! of the series of eᶻ. Its N zeros lie near a curve that grows with N (Szegő’s curve), and inside it the colours are those of eᶻ.'), view: { cx: 0, cy: 0, s: 60 },
       params: [{ name: 'N', value: 8, min: 1, max: 30, step: 1 }],
@@ -138,53 +137,25 @@
       shapes: [{ kind: 'disc', c: [0, 0], r: 0.9 }],
       steps: [{ type: 'series', params: { kind: 'power', an: '\\frac{1}{n^2}', c: '0' } }],
     },
-    {
-      name: $t('Zeta as a Dirichlet series'), try: $t('Try: open Zeros of the zeta function and compare the colours to the right of Re z = 1.'), tex: 'w=\\sum_{n=1}^{\\infty} n^{-z}', blurb: $t('Σ n^(−z), a Series step of the Dirichlet kind with aₙ = 1, is ζ(z) where it converges, to the right of the dashed line Re z = 1. To its left the series diverges and the plane is blank, while ζ itself continues.'), view: { cx: 3, cy: 0, s: 60 },
-      shapes: [{ kind: 'rect', a: [1.5, -6], b: [5, 6] }],
-      steps: [{ type: 'series', params: { kind: 'dirichlet', an: '1', c: '0' } }], rightMode: 'color',
-    },
-    // a complex number as a point: a Möbius map of the disc that moves a to 0
-    {
-      name: $t('A disc map moved by a point'), tryDone: [[{ on: 'number-changed', test: (e) => (e.names || []).includes('a') }]], try: $t('Try: drag the point a, or press Play beside a under Numbers: it circles the origin.'), tex: 'w=\\frac{z-a}{1-\\bar{a}z}', blurb: $t('The map (z − a)/(1 − āz) takes the unit disc onto itself and moves the point a to 0. The number a is complex: its point on the plane is the number, so dragging the point changes the map.'), view: { cx: 0, cy: 0, s: 150 },
-      params: [{ name: 'a', value: 0.5, im: 0.3, min: -1, max: 1, step: 0.01 }],
-      shapes: [{ kind: 'disc', c: [0, 0], r: 0.85 }, { kind: 'point', p: [0.5, 0.3], bind: { p: 'a' } }],
-      steps: [{ type: 'custom', params: { expr: '\\frac{z-a}{1-\\overline{a}\\,z}', cut: 180 } }], rightMode: 'color',
-    },
-    // iteration: the Mandelbrot set (a region of X by its escape test), filled Julia sets that their map keeps,
-    // and Newton's method for z³ − 1 as a Recurrence step
+    // iteration: the Mandelbrot set (a region of X by its escape test as a Recurrence step), Douady's rabbit, and
+    // Newton's method for z³ − 1 (a custom step with a Repeat)
     {
       name: $t('The Mandelbrot set'), tryDone: [[{ on: 'view-moved', test: (e) => e.how === 'zoom' }]], try: $t('Try: zoom in on the boundary of the region: past about 10⁻⁵ the GPU’s float32 blurs it.'), tex: 'w=u_{12},\\ u_0=0,\\ u_{k+1}=u_k^2+z', blurb: $t('The region is the Mandelbrot set M: the c for which the orbit 0, c, c² + c, … stays bounded, drawn by its escape test |iter(u² + z, u, 0, 64)| ≤ 2. The map is the twelfth term of that orbit, a Recurrence step: it takes M into the disc |w| ≤ 2, and outside M its colours turn ever faster towards the boundary.'), view: { cx: -0.6, cy: 0, s: 150 },
       shapes: [{ kind: 'formula', expr: '|\\operatorname{iter}(u^2+z, u, 0, 64)|\\le 2' }],
       steps: [{ type: 'recurrence', params: { u0: '0', g: 'u^2+z', N: 12, cut: 180 } }], rightMode: 'color',
     },
     {
-      name: $t('A Julia set that its map keeps'), tryDone: [[{ on: 'repeat-changed', test: (e) => e.n >= 2 }], [{ on: 'repeat-changed', test: (e) => e.n > 2 }]], try: $t('Try: on the chip f₁, ⋯ → Repeat…, then raise N in the Inspector: the image stays the same set.'), tex: 'w=z^2-0.75', blurb: $t('The filled Julia set K of z² − 0.75: the points whose orbits under z ↦ z² − 0.75 stay bounded. The map takes K onto itself, two to one, so the image in Y is K again.'), view: { cx: 0, cy: 0, s: 150 },
-      shapes: [{ kind: 'formula', expr: '|\\operatorname{iter}(u^2-0.75, u, z, 64)|\\le 2' }],
-      steps: [{ type: 'pown', params: { n: 2 } }, { type: 'add', params: { c: '-0.75' } }],
-    },
-    {
-      name: $t('Douady’s rabbit'), tryDone: [[{ on: 'repeat-changed', test: (e) => e.n === 3 }]], try: $t('Try: on the chip f₁, ⋯ → Repeat…, N = 3 in the Inspector: each ear goes round the three and comes back to itself.'), tex: 'w=z^2+c,\\ c\\approx-0.123+0.745i', blurb: $t('The filled Julia set of z² + c for c ≈ −0.123 + 0.745i, where the critical orbit has period 3: three ears meet at every pinch point, and the map turns them round, one to the next. The map keeps the set.'), view: { cx: 0, cy: 0, s: 150 },
+      name: $t('Douady’s rabbit'), tryDone: [[{ on: 'repeat-changed', test: (e) => e.n === 3 }]], try: $t('Try: on the chip f₁, ⋯ → Repeat…, N = 3 in its Repeat row: each ear goes round the three and comes back to itself.'), tex: 'w=z^2+c,\\ c\\approx-0.123+0.745i', blurb: $t('The filled Julia set of z² + c for c ≈ −0.123 + 0.745i, where the critical orbit has period 3: three ears meet at every pinch point, and the map turns them round, one to the next. The map keeps the set.'), view: { cx: 0, cy: 0, s: 150 },
       shapes: [{ kind: 'formula', expr: '|\\operatorname{iter}(u^2-0.1226+0.7449i, u, z, 96)|\\le 2' }],
       steps: [{ type: 'pown', params: { n: 2 } }, { type: 'add', params: { c: '-0.1226+0.7449i' } }],
     },
     {
-      name: $t('Newton’s method for z³ − 1'), tryDone: [[{ on: 'repeat-changed', test: (e) => e.n >= 1 && e.n <= 3 }]], try: $t('Try: lower N in the Inspector\'s Repeat row of f₁ to 1, 2, 3 and watch the basins form.'), tex: 'w=N_f^{\\circ 20}(z),\\ N_f(z)=z-\\frac{z^3-1}{3z^2}', blurb: $t('Newton’s map for z³ − 1, repeated twenty times (Repeat × N): Newton’s method from each starting point z. Almost every z ends at one of the three cube roots of 1, and the phase portrait colours the plane by where it ends: three basins, whose common boundary is a fractal (a Julia set).'), view: { cx: 0, cy: 0, s: 140 },
+      name: $t('Newton’s method for z³ − 1'), tryDone: [[{ on: 'repeat-changed', test: (e) => e.n >= 5 }]], try: $t('Try: open the chip f₁ and raise N in its Repeat row to 5: the preimages of 1 crowd onto the boundary of the basins.'), tex: 'w=N_f^{\\circ 3}(z),\\ N_f(z)=z-\\frac{z^3-1}{3z^2}', blurb: $t('Newton’s map for z³ − 1, repeated three times (Repeat × N): Newton’s method from each starting point z, three steps. The root 1 is the target, and its preimages on z, the points that land on it exactly, are marked. Raise N and the plane forms three basins, one for each cube root of 1, whose common boundary is a fractal (a Julia set); the preimages crowd onto it.'), view: { cx: 0, cy: 0, s: 140 },
       shapes: [{ kind: 'rect', a: [-2, -2], b: [2, 2] }],
-      steps: [{ type: 'custom', params: { expr: 'z-\\frac{z^3-1}{3z^2}', cut: 180 }, repeat: { n: 20, len: 1 } }], rightMode: 'color',
+      targets: [{ kind: 'point', p: [1, 0] }],
+      steps: [{ type: 'custom', params: { expr: 'z-\\frac{z^3-1}{3z^2}', cut: 180 }, repeat: { n: 3, len: 1 } }], rightMode: 'color',
     },
-    {
-      name: $t('The Julia set of z² + i'), tryDone: [[{ on: 'repeat-changed', test: (e) => e.n === 3 && e.len === 2 }]], try: $t('Try: on the chip f₂, ⋯ → Repeat → f₁–f₂, twice, then N = 3 in the Inspector: the image is the curve |u₅| = 2, three levels out.'), tex: 'w=z^2+i', blurb: $t('The filled Julia set of z² + i is a dendrite: a tree with no interior, so it cannot be drawn as a region. It is drawn by the escape-time curve |u₈| = 2 (u₀ = z, uₖ₊₁ = uₖ² + i), which encloses it. The map takes this curve to the next level out, |u₇| = 2.'), view: { cx: 0, cy: 0, s: 150 },
-      shapes: [{ kind: 'fcurve', expr: '|\\operatorname{iter}(u^2+i, u, z, 8)|=2' }],
-      steps: [{ type: 'pown', params: { n: 2 } }, { type: 'add', params: { c: 'i' } }],
-    },
-    // the Douady–Hubbard map with external rays and equipotentials of M, and the Böttcher coordinate of a
-    // Julia set whose c is a slider (at the end of the list: the examples before keep their places)
-    {
-      name: $t('The Douady–Hubbard map'), tryDone: [[{ on: 'view-moved', test: (e) => e.how === 'zoom' }, { on: 'dh-added' }]], try: $t('Try: zoom in where a ray meets M, or click f₁ and add a ray of your own (θ = 1/7, 2/7, …); past about 10⁻⁵ the GPU’s float32 blurs the picture.'), tex: 'w=\\Phi_M(z)', blurb: $t('Φ_M maps the outside of the Mandelbrot set M one to one onto the outside of the unit disc. The rays it sends to the radii arg w = 2πθ are the external rays of M, and the curves it sends to the circles |w| = r are its equipotentials. The rays of angle 1/3 and 2/3 land together at −3/4, the root of the disc of period 2; 1/7 and 2/7 at the root of the bulb of period 3; 1/2 at the tip −2.'), view: { cx: -0.6, cy: 0, s: 150 },
-      shapes: [...['0', '1/3', '2/3', '1/7', '2/7', '1/2'].map((t, i) => ({ kind: 'dhray', theta: t, c: null, ci: i })),
-        ...[1.02, 1.1, 1.5].map((r, i) => ({ kind: 'dheq', r, c: null, ci: 6 + (i % 2) }))],
-      steps: [{ type: 'dh', params: { N: 64 } }], rightMode: 'color',
-    },
+    // the Böttcher coordinate of a Julia set whose c is a slider, with the external rays and equipotentials of that Julia set
     {
       name: $t('Böttcher coordinates of a Julia set'), tryDone: [[{ on: 'number-changed', test: (e) => (e.names || []).includes('c') }]], try: $t('Try: press Play beside c under Numbers: the rays follow c; once c leaves M, φ_c is defined only outside the critical level.'), tex: 'w=\\varphi_c(z)', blurb: $t('φ_c maps the basin of ∞ of z ↦ z² + c onto the outside of a disc, z ↦ z² + c to w ↦ w². For c = −1 (the basilica) the rays of angle 1/3 and 2/3 land at the fixed point (1 − √5)/2, and the ray 0 at (1 + √5)/2.'), view: { cx: 0, cy: 0, s: 120 },
       params: [{ name: 'c', value: -1, min: -2, max: 0.5, step: 0.01 }],

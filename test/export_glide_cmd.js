@@ -1,5 +1,5 @@
 // The steps view's Export → Video: the glide along the thread rendered off-screen frame by frame (Figure.makeVideo on the
-// steps view's glide plan). For Strip to disk and the zeta function: the video has the frames videoTimes() gives for the
+// steps view's glide plan). For Strip to disc and the zeta function: the video has the frames videoTimes() gives for the
 // thread's steps, the size, fps and an H.264 or VP9 codec; a decoded frame matches the exact render at its time; a
 // parked frame of the glide matches the pane the screen draws at the same thread position; the thread's place, Play range
 // and the pane are as they were afterwards; the dialog lists Video and says where it goes and how long it is. The same on the
