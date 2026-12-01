@@ -30,7 +30,7 @@ const InvOps = (() => {
   // Parameters in p (read by glsl.js's uInv allocator): AFF {a, b}; MOB {m: [a, b, c, d]}; IPOW {n};
   //      ROOTPOW {s, beta, theta, k, lo, hi, mode: 'int' | 'finite' | 'inf'}; EXPC {L0}; LOG {theta, k, lo, hi};
   //      IJOUK {sg}; QUAD {a, b, c}; RAT2 {P: [p2, p1, p0], Q: [q2, q1, q0]}; RAT3 ... RAT12 {P: [p_n, ..., p0], Q: [q_n, ..., q0]}; NEWT {t, back?: the step's exact ops, anchor?: {re, y0, y1}}; REV {tab: a Reversion table};
-//      the others {}.
+//      the others {} (EXPM1 among them).
   function op(kind, p, fwd, o) {
     return Object.assign({ kind, p, fwd, fam: null, undef: [], branch: [], poles: [], lattice: null, infPre: true, infAt: null, critical: () => CRIT_NONE }, o);
   }
@@ -112,6 +112,18 @@ const InvOps = (() => {
   }
   // (exp's asymptotic values: 0, as Re u tends to -infinity, and infinity, as Re u tends to +infinity)
   const EXP_ASYM = [ZERO, null];
+  // e^u - 1, and its principal inverse log(1 + w), without the cancellation of e^u and 1 (of 1 + w and 1) near 0
+  const expm1 = (u) => { const em = Math.expm1(u.re), h = Math.sin(u.im / 2); return C(em * Math.cos(u.im) - 2 * h * h, (em + 1) * Math.sin(u.im)); };
+  const log1p = (w) => C(0.5 * Math.log1p(2 * w.re + w.re * w.re + w.im * w.im), Math.atan2(w.im, 1 + w.re));
+  // u -> e^u - 1: the exponential's zoom path's op ((e^{tz} - 1)/t + t, Inverse.homOps), the exponential shifted by 1 so that
+  // the path's first frames (t near 0, e^{tz} near 1) keep their digits in float32, where e^{tz} and an affine map's offset
+  // 1/t do not. Its asymptotic values: -1 and infinity
+  function opExpm1() {
+    return op('EXPM1', {}, expm1, {
+      undef: [null], fam: famAdd(C(0, TAU), 1, (w) => (w.re === -1 && w.im === 0 ? [] : [log1p(w)]), (u, w) => CX.inv(add(w, ONE))), pre: () => [],
+      critical: () => crit([], null, [C(-1, 0), null]),
+    });
+  }
   function opExp(Lc) {
     if (!Lc) {
       return op('EXP', {}, CX.exp, {
@@ -1926,7 +1938,7 @@ const InvOps = (() => {
   }
 
   return {
-    IPOW_MAX, REV_MEMBERS, opRev, op, opAff, opMob, opIpow, opRootPow, opExp, opLog, asinS, acosS, asinhS, atanS, atanhS, opSin, opCos,
+    IPOW_MAX, REV_MEMBERS, opRev, op, opAff, opMob, opIpow, opRootPow, opExp, opExpm1, opLog, asinS, acosS, asinhS, atanS, atanhS, opSin, opCos,
     opTan, opSinh, opCosh, opTanh, tanhAnc, tanAnc, P1, PI_, opAsin, opAcos, opAtan, opAsinh, opAcosh, opAtanh,
     opJouk, opIjouk, opConj, opQuad, opRat2, opRatN, cubicRoots, quarticRoots, ratPoly, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, opNewt, zoomCert, zoomClosed, setCertOn, newtDH, newtStep, NEWT_K, NEWT_RAY, newtRayStages, NEWT_POL, NEWT_FD, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, newtBackK, newtGridK, newtSeedCounts, newtPolyCoeffs, newtAberthStart, newtAberth, stepOps, rationalForm, ratCritical,
     REPT_DEG, REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH,
