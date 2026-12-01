@@ -214,11 +214,11 @@ const NatPaths = (() => {
   // elliptic rotation u → −u of the Cayley plane, which is z → 1/z) so that H_1 = 1/(exterior) = tanh(arcoth(z)/2).
   const arcothS = (z) => serS('atanh', CX.inv(z));
   const cothX = (w) => CX.inv(serS('tanh', w));
-  // Inside the unit disk (Cz in the left half-plane) the branch arg Cz ∈ (π/2, 3π/2), not the principal one, so
-  // the path is continuous and injective on the disk too (J is): with arcoth z = artanh z − iπ/2 there and
+  // Inside the unit disc (Cz in the left half-plane) the branch arg Cz ∈ (π/2, 3π/2), not the principal one, so
+  // the path is continuous and injective on the disc too (J is): with arcoth z = artanh z − iπ/2 there and
   // coth(x − iπ/2) = tanh x, H_t(z) = tanh((1 + t) artanh z − iπt/2) for |z| < 1. One branch arg Cz ∈ (−π/2, 3π/2)
-  // in all: its cut is the lower unit semicircle (between the disk and the exterior); the upper one closes onto [−1, 1].
-  // joukAt(t, inside): the disk's formula (inside) or the exterior's, for every z (the landscape continues the branch
+  // in all: its cut is the lower unit semicircle (between the disc and the exterior); the upper one closes onto [−1, 1].
+  // joukAt(t, inside): the disc's formula (inside) or the exterior's, for every z (the landscape continues the branch
   // of a cell's centre across the circle: Sheets localCutHom)
   const joukAt = (t, inside) => (z) => (inside
     ? serS('tanh', CX.sub(sc(serS('atanh', z), 1 + t), C(0, HPI * t)))
