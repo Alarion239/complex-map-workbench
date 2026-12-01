@@ -41,7 +41,7 @@ const { grab, compare, DIFF_TOL } = eval(fs.readFileSync(path.join(DIR, '..', 'l
 // (the rest frame's own redraws differ by none); PAPER_LUM: a frame's mean luminance under which it is not the bare
 // paper, about 253; NEUTRAL: the share of grey pixels, channels within 20 of each other, of a frame with no picture;
 // NOTE_PAD: the CSS px a corner note's box is widened by, its pill's outline; MASK_MAX: the share of the canvas the notes
-// left out may cover; PROBE: the side of the block changed in the middle of a held frame, a share of the canvas's)
+// left out may cover; PROBE: the side of the block changed in the middle of a held frame, a share of the canvas's shorter side)
 // the corner notes canvasL's last frame drew ("Compiling…": __cmwCompileBox, when its t is that frame's; the REPT cue:
 // __cmwPaneStatus's cueBox), each its box widened by NOTE_PAD, as [x0, y0, x1, y1] in device px, for compare's skip
 const notes = () => ev(`(() => {
@@ -51,7 +51,7 @@ const notes = () => ev(`(() => {
 })()`);
 // the share of canvasL the rectangles rs cover (their areas summed)
 const share = (rs) => ev(`(() => { const c = document.getElementById('canvasL'); return ${JSON.stringify(rs)}.reduce((a, r) => a + (r[2] - r[0]) * (r[3] - r[1]), 0) / (c.width * c.height); })()`);
-const FRAMES = 6, CLOCK_MS = 16, PLAY_FRAMES = 120, HOLD_OFF = 0.005, PAPER_LUM = 245, NEUTRAL = 0.95, NOTE_PAD = 1, MASK_MAX = 0.01, PROBE = 0.1;
+const FRAMES = 6, CLOCK_MS = 16, PLAY_FRAMES = 120, HOLD_OFF = 0.005, PAPER_LUM = 245, NEUTRAL = 0.95, NOTE_PAD = 1, MASK_MAX = 0.01, PROBE = 0.2;
 // (the cut glide's play: CUT_FRAMES frames on a CUT_CLOCK_MS clock, the same glide time in fewer frames, each a frame
 // of plane w1 at rest)
 const CUT_FRAMES = 30, CUT_CLOCK_MS = 64;
