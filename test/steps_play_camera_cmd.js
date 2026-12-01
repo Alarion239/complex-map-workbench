@@ -5,7 +5,8 @@
 // the page's default 60): at 1440 × 900 (s0 140) and 360 × 640 on a phone (s0 90), each chain from z by ▶ to w₁:
 // - the camera's scale is s0 on every frame of the glide and where it lands;
 // - the scale the plane reads (its "N / div" badge) is the same for the catalog step and the formula;
-// - a glide held between z and w₁ (below) reads the scale of the camera its frame is drawn in, and a zoom there zooms that camera.
+// - a glide held between z and w₁ (below) reads the scale of the camera its frame is drawn in, and a zoom there zooms that camera,
+//   which landing, or a press at once, keeps.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -62,5 +63,12 @@ for (const [w, h, phone] of [[1440, 900, false], [360, 640, true]]) {
   await settled({ max: 60000, until: `__cmwSteps().x === 1 && !__cmwSteps().moving && __cmwSteps().ready.ready` });
   const land = info[`${tag} landed`] = await ev(HELD);
   ok(`${tag}: landing on w₁ keeps the camera and the scale read held, no jump`, land.src.s === 1800 && land.badge === z.badge, { z, land });
+  // (held again, a zoom and a press in one task, before a frame: the glide the press starts keeps the zoom)
+  await ev(`__cmwSteps({ x: 0.5 }); 1`);
+  await settled({ max: 60000, until: `__cmwSteps().ready.ready && !!__cmwSteps().glide && Math.abs(__cmwSteps().glide.u - 0.5) < 1e-9` });
+  await ev(`__cmwLandViews({ zoom: 2 }); __cmwSteps({ go: 1 }); 1`);
+  await settled({ max: 60000, until: `__cmwSteps().x === 1 && !__cmwSteps().moving && __cmwSteps().ready.ready` });
+  const press = info[`${tag} zoom, press`] = await ev(HELD);
+  ok(`${tag}: a zoom while held, then a press before the next frame: the press keeps the zoom`, press.src.s === 3600, press);
 }
 return { pass: fails.length === 0, fails, info };

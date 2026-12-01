@@ -315,8 +315,9 @@
     requestRender('L', 'R', 'OL', 'OR', 'G');
     svSync();
   }
-  // leave the shown plane: its view (panned or zoomed there) is the camera every plane shares
-  function svKeepView() { const k = svStage(); if (k > 0) Object.assign(S.srcView, { cx: V.left.cx, cy: V.left.cy, s: V.left.s }); }
+  // leave the shown plane: its view (panned or zoomed there) is the camera every plane shares. Parked between two planes
+  // the camera is already the one a pan or a zoom there moved (leftView), which V.left follows only at the next frame
+  function svKeepView() { const k = svStage(); if (k > 0 && !svParked()) Object.assign(S.srcView, { cx: V.left.cx, cy: V.left.cy, s: V.left.s }); }
   // the app's scroll of the rail to v (from s, where the rail is): its last two values are kept, by which its scroll events are told from the
   // user's, and the first is what the rail is put back to when the browser clamps it while the rail's width changes
   function svRailTo(E, v, s = E.scrollX) {
