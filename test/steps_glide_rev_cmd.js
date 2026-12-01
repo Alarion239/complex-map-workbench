@@ -113,9 +113,11 @@ await view(1440, 900, false, false);
   await ev(`__cmwSet('srcView', { cx: 0, cy: 0, s: 300 }), 1`);
   await park(0);
   await ev('window.__gi.pw = Object.assign(__giGrab(), { v: { cx: 0, cy: 0, s: 300 } }), 1');
+  // (the table before the zoom, read before the view moves: the park below waits for the glides made ready, which can
+  // include the new table landing, warming and being taken into use)
+  const kz = (await ev('__cmwGlideRev()')).key;
   await ev(`__cmwSet('srcView', { cx: 0, cy: 0.5, s: 900 }), 1`);
   await park(0);
-  const kz = (await ev('__cmwGlideRev()')).key;
   await settled({ max: 180000, until: `(() => { const k = __cmwGlideRev(); return k.key > 0 && k.key !== ${kz} || k.failed.length > 0; })()` });
   await park(0);
   const zt = info.zoomInTable = await ev('__cmwGlideRev()');
