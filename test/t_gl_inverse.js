@@ -350,12 +350,13 @@ for (const t of TYPES) {
   check('the carried programs hold no copy of ixPattern, the plain one one', carried.every(([, src]) => !copies(src).has('ixPattern')) && copies(prog(5, false)).get('ixPattern') === 1,
     carried.map(([k, src]) => `${k} ${copies(src).get('ixPattern') || 0}`).join(', ') + `; plain ${copies(prog(5, false)).get('ixPattern')}`);
   // (the whole plane's carried variant, IX_WHOLE: ixShapePx is its finiteness test, so it holds none of the shapes'
-  // level code, on the plane, on the globe and in the Cauchy style's variant; the plain carried one holds it. Of a chain
-  // whose leaf can reach Lambda = log z (IX_LAM, a log chain here), whose plain carried program holds the Lambda rule too)
+  // level code, on the plane, on the globe and in the Cauchy style's variant (of exp then Mobius, the default example's
+  // chain); the plain carried one holds it, measured on a chain whose leaf can reach Lambda = log z (IX_LAM, a log chain
+  // here), whose plain carried program holds the Lambda rule too)
   const WHOLE = { carry: true, whole: true, pre: '#define IX_WHOLE 1\n', main: '' };
   const lamSteps = [St('log')], lamInfo = GLChain.build(lamSteps, lamSteps.map(Funcs.build));
   const lamProg = (B, globe, extra) => GLR._src.invSources(B, globe, [], extra, lamInfo)[1];
-  const wholes = [['plane', lamProg(5, false, WHOLE)], ['globe', lamProg(5, true, WHOLE)], ['Cauchy', lamProg(5, false, Object.assign({ cz: true }, WHOLE))]];
+  const wholes = [['plane', prog(5, false, WHOLE)], ['globe', prog(5, true, WHOLE)], ['Cauchy', prog(5, false, Object.assign({ cz: true }, WHOLE))]];
   const levelCode = (src) => ['ixKindLevel', 'ixFromGrad', 'ixDirHalf'].map((f) => copies(src).get(f) || 0);
   check('the whole plane\'s carried programs hold no copy of the shapes\' level code, the plain carried one at least one of each',
     /#define IX_LAM 1/.test(lamInfo.inverse.lib) && wholes.every(([, src]) => levelCode(src).every((k) => k === 0)) && levelCode(lamProg(5, false, CARRY)).every((k) => k >= 1),

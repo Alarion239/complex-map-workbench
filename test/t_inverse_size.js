@@ -20,27 +20,32 @@ const ok = (name, pass, detail) => { if (!pass) { fails++; console.log('FAIL ' +
 const UNIFORM_VECS = 1024;
 const St = (type, params = {}) => ({ type, params: Object.assign(Funcs.defaults(type), params), on: true });
 // the carried colour's program (the steps view's exact frames) of a glide into plane k at time t: step k standing for
-// its homotopy at t (GLChain.buildInverse), drawn opaque, on the plane or on the globe -> the fragment stage's source
-function glideProgram(steps, k, t, globe) {
+// its homotopy at t (GLChain.buildInverse), drawn opaque, on the plane or on the globe; under Inside regions (the shapes'
+// tests in), or with whole under Everywhere (IX_WHOLE: the whole plane, the steps view's default scope) -> the fragment
+// stage's source
+const CARRY = { carry: true, pre: '', main: '' }, CARRY_WHOLE = { carry: true, whole: true, pre: '#define IX_WHOLE 1\n', main: '' };
+function glideProgram(steps, k, t, globe, whole) {
   const built = steps.map(Funcs.build), info = GLChain.build(steps, built, UNIFORM_VECS);
   const hom = Inverse.homOps(built[k - 1], t), bh = built.slice();
   bh[k - 1] = Inverse.homBuilt(built[k - 1], hom);
   const inverse = GLChain.buildInverse(steps, bh);
-  return { ops: inverse.ops.map((o) => o.kind).join(','), fs: GLR._src.invSources(GLR.inverseB(1), globe, [], { carry: true, pre: '', main: '' }, Object.assign({}, info, { inverse }))[1] };
+  return { ops: inverse.ops.map((o) => o.kind).join(','), fs: GLR._src.invSources(GLR.inverseB(1), globe, [], whole ? CARRY_WHOLE : CARRY, Object.assign({}, info, { inverse }))[1] };
 }
 // the programs, with the ops they invert and their recorded sizes in KB (1 KB = 1024 characters inlined), each held
 // within MARGIN of it. exp(sin z): the program its first exact frame waits for (t = 0.25: the
-// homotopy halfway through sin); the default example (Strip to disk) and the Mountain King: their first glide halfway
+// homotopy halfway through sin), under Inside regions and under Everywhere (whole); the default example (Strip to disk)
+// and the Mountain King: their first glide halfway, under Inside regions
 const MARGIN = 0.01;
 const PROGRAMS = [
   { name: 'exp(sin z), glide 1 at t = 0.25', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, ops: 'AFF,SIN,AFF', kb: { plane: 51.28, globe: 54.45 } },
+  { name: 'exp(sin z), glide 1 at t = 0.25, Everywhere', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, whole: true, ops: 'AFF,SIN,AFF', kb: { plane: 46.24, globe: 49.41 } },
   { name: 'the default example, glide 1', steps: [St('exp'), St('mobius', { a: '1', b: '-1', c: '1', d: '1' })], t: 0.5, ops: 'AFF,EXP,AFF,MOB', kb: { plane: 53.94, globe: 57.67 } },
   { name: 'the Mountain King, glide 1', steps: ctx.SEASONG.steps.map((s) => St(s.type, s.params)), t: 0.5, ops: 'MOB,X', kb: { plane: 117.08, globe: 119.13 } },
 ];
 const rows = [];
 for (const p of PROGRAMS) {
   for (const view of ['plane', 'globe']) {
-    const g = glideProgram(p.steps, 1, p.t, view === 'globe');
+    const g = glideProgram(p.steps, 1, p.t, view === 'globe', !!p.whole);
     const kb = inline(g.fs).size / 1024, budget = p.kb[view] * (1 + MARGIN), floor = p.kb[view] * (1 - MARGIN);
     ok(`${p.name} (${view}): the program inverts ${p.ops}`, g.ops === p.ops, g.ops);
     ok(`${p.name} (${view}): ${kb.toFixed(2)} KB inlined, within its budget of ${budget.toFixed(2)} KB`, kb <= budget, { kb: +kb.toFixed(2), set: p.kb[view] });
