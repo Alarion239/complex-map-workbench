@@ -45,7 +45,7 @@ for (const dark of [false, true]) for (const lang of ['en', 'ru', 'it']) for (co
   await go(`http://localhost:${PORT}/test.html?view=steps&lang=${lang}&ns=ptl${w}${lang}${dark ? 'd' : ''}${Date.now() % 100000}`);
   await settled({ max: 30000, until: 'typeof __cmwSteps === "function" && !!window.GLR && __cmwSteps().ready.ready' });
   // (example 2 first, so that the example's opening has something else to undo back to: the page may start on example 1)
-  await ev(`__cmwExample(2); 1`);
+  await ev(`__cmwExample(${exampleNames().indexOf('Joukowski airfoil')}); 1`);
   await settled({ max: 60000, until: '__cmwSteps().ready.ready' });
   const before = await ev('JSON.stringify(__cmwKeys().shapeIds)');
   await ev(`__cmwExample(1); 1`);

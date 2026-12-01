@@ -15,6 +15,11 @@
 //  clip   ixShapeClip against Region.shapeClip on random lines per shape kind (complements included; a line float32
 //         cannot place, one whose crossings its inputs' float32 rounding moves past the tolerance, left out)
 //  fs     REGION_FS(false / true) byte-identical to the fixtures (SPEC 6.1; patterns 0-8 since P3)
+//  rev    Γ's glide frame by its series-reversion table (#1937: Inverse.homOps with revOf, a REV op between two AFFs; a plan
+//         of other ops fails) at u = 0.5, 0.75 and 0.999, over a rectangle that covers the table's box: the recording
+//         program's leaves against Inverse.enumerate's at random points of the window, as the walk compares them (z
+//         within 2e-3 (1 + |z|), the same visited count; a point whose CPU leaf paths change within 2e-4 (1 + |w|)
+//         skipped)
 //  flip   12.1 (l): poly 1,0,0,0,-1,0 <-> 1,0,0,0,0,5, rational q 1,0 <-> 0,1, a Mobius map through degeneracy, at a constant
 //         forward key: the inverse key changes, the program drawn is the one of the current inverse key (its source
 //         is the current info's lib + walker), the forward uChain layout is unchanged, every frame draws (inverse when
@@ -885,6 +890,7 @@ void main() {
     R.fs = { flat: GLR._src.REGION_FS(false) === fx.flat, sphere: GLR._src.REGION_FS(true) === fx.sphere };
   }
   // ---- 12.1 (l): program identity under eligibility flips ----
+  if (opts.rev !== false && GLSLTiers.keep('inverse', 'rev', 0)) R.rev = await revTest();
   if (opts.flip !== false) R.flip = await flipTest();
   // ---- the level tolerance and the gaps WARP produced on rand#172 (GitHub job 137195994579: powa alpha 0.008, cut 90, k 2) ----
   // each gap is inside the rule for its chain (cond 125), the plain rule would have rejected it (control), and a chain with no
@@ -942,6 +948,47 @@ void main() {
   R.done = true;
   return R;
 
+  // ---- Γ's glide frame by its series-reversion table (the rev section of the header) ----
+  async function revTest() {
+    const RV = { points: 0, compared: 0, leaves: 0, skipped: 0, failCount: 0, fails: [], ops: [] };
+    const steps = [St('gamma')], built = steps.map(Funcs.build), b = built[0];
+    const S = { x0: -4, x1: 4, y0: -3, y1: 3 };
+    const tab = Reversion.build({ f: b.f, df: (z) => CX.mul(CX.gamma(z), CX.digamma(z)), fInto: CX.gammaInto, S, V: S, tol: 0.005, K: 10, poles: b.poles });
+    const shape = { id: 'rv', kind: 'rect', a: [-3.9, -2.9], b: [3.9, 2.9] }, win = { x0: -3, x1: 3, y0: -2, y1: 2 }, pix = 0.01, px32 = Math.fround(pix);
+    GLR.setChain(GLChain.build(steps, built));
+    GLR.packShapes([shape], { debounce: false });
+    for (const t of [0.5, 0.75, 0.999]) {
+      const planBuilt = [Inverse.homBuilt(b, Inverse.homOps(b, t, { revOf: (x) => (x === b ? tab : null) }))];
+      const plan = Inverse.planChain(steps, planBuilt), prep = plan.ok && Inverse.prepare(plan, { win, shape });
+      RV.ops.push(plan.ok ? plan.ops.map((o) => o.kind).join(',') : 'none: ' + plan.reason);
+      if (!prep || !prep.ok || RV.ops[RV.ops.length - 1] !== 'AFF,REV,AFF') { RV.failCount++; RV.fails.push({ t, bad: ['no REV plan: ' + RV.ops[RV.ops.length - 1]] }); continue; }
+      const pts = Array.from({ length: NP }, () => C(Math.fround(rf(win.x0, win.x1)), Math.fround(rf(win.y0, win.y1))));
+      const data = new Float32Array(1024 * 2 * 4);
+      pts.forEach((w, i) => { data[4 * i] = w.re; data[4 * i + 1] = w.im; data[4 * i + 2] = px32; });
+      // (the glide's own program, GLChain.buildInverse with Γ's homotopy at u; a REV op needs no chainHom, so the walk's
+      // recording program draws it as it is)
+      const st = { map: { mode: 0, a: 0, b: steps.length }, plan, prep, shape, look: { alpha: 1, alphaOwn: 1 }, inv: GLChain.buildInverse(steps, planBuilt), extra: EXTRA_WALK };
+      const g = await gpuRun(st, data, NP, ROWS);
+      if (g.error) { gpuFailed(`rev u = ${t}`, g); continue; }
+      const B = GLR.inverseB(1), K = Math.min(B, GLR.inverseK(1)), cpuOf = (w) => Inverse.enumerate(plan, prep, w, px32, { K, B, paths: true });
+      for (let i = 0; i < NP; i++) {
+        RV.points++;
+        const w = pts[i], cpu = cpuOf(w), d = 2e-4 * (1 + cabs(w)), sig = (r) => r.leaves.slice(0, 8).map((x) => x.path).join('|') + '#' + Math.min(r.visited, 9);
+        if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => sig(cpuOf(C(w.re + d * dx, w.im + d * dy))) !== sig(cpu))) { RV.skipped++; continue; }
+        RV.compared++;
+        const o = g.out, at = (row) => [o[4 * (row * NP + i)], o[4 * (row * NP + i) + 1], o[4 * (row * NP + i) + 2], o[4 * (row * NP + i) + 3]];
+        const bad = [];
+        if (at(8)[0] !== cpu.visited) bad.push(`visited gpu ${at(8)[0]} cpu ${cpu.visited}`);
+        cpu.leaves.slice(0, 8).forEach((c, r) => {
+          RV.leaves++;
+          const q = at(r);
+          if (isF(c.z) && !(Math.hypot(q[0] - c.z.re, q[1] - c.z.im) <= 2e-3 * (1 + cabs(c.z)))) bad.push(`leaf ${r} z gpu ${q[0]},${q[1]} cpu ${c.z.re},${c.z.im} (${c.path})`);
+        });
+        if (bad.length) { RV.failCount++; if (RV.fails.length < 12) RV.fails.push({ t, w: [w.re, w.im], bad: bad.slice(0, 4) }); }
+      }
+    }
+    return RV;
+  }
   async function flipTest() {
     const out = { cases: [], ok: true };
     const disc = { id: 7, kind: 'disc', c: [0.3, 0.2], r: 0.9 };
