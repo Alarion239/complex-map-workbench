@@ -2873,7 +2873,7 @@
  "Added the complex number {x}": "Aggiunto il numero complesso {x}",
  "A disc map moved by a point": "Mappa del disco: un punto",
  "Try: drag the point a, or press Play beside a under Numbers: it circles the origin.": "Prova: trascina il punto a, oppure premi Riproduci accanto ad a in Numeri: gira intorno all'origine.",
- "The map (z − a)/(1 − āz) takes the disc onto itself and moves a to 0; the point a is the number.": "La mappa (z − a)/(1 − āz) porta il disco in sé e a in 0; il punto a è il numero.",
+ "The map (z − a)/(1 − āz) takes |z| < 1 onto itself and moves a to 0; the point a is the number.": "La mappa (z − a)/(1 − āz) porta |z| < 1 in sé e a in 0; il punto a è il numero.",
  "Play: {x} circles the origin": "Riproduci: {x} gira intorno all'origine",
  "Add as a complex number": "Aggiungi come numero complesso",
  "<span>In the plane {w}</span>": "<span>Nel piano {w}</span>",

@@ -339,7 +339,7 @@
  "Added the complex number {x}": "Добавлено комплексное число %{x}",
  "A disc map moved by a point": "Отображение диска, управляемое точкой",
  "Try: drag the point a, or press Play beside a under Numbers: it circles the origin.": "Попробуйте: перетащите точку a или нажмите «Воспроизвести» рядом с a в разделе «Числа»: она обходит начало координат.",
- "The map (z − a)/(1 − āz) takes the disc onto itself and moves a to 0; the point a is the number.": "Отображение (z − a)/(1 − āz) переводит круг в себя, а точку a в 0; точка a и есть число.",
+ "The map (z − a)/(1 − āz) takes |z| < 1 onto itself and moves a to 0; the point a is the number.": "Отображение (z − a)/(1 − āz) переводит круг |z| < 1 в себя, а точку a в 0; точка a и есть число.",
  "Play: {x} circles the origin": "Воспроизвести: %{x} обходит начало координат",
  "Add as a complex number": "Добавить как комплексное число",
  "<span>In the plane {w}</span>": "<span>В плоскости %{w}</span>",
