@@ -6,7 +6,8 @@
 // values (closedValues), and the solvers they call: ixQuad, the stable quadratic of QUAD and RAT2 (put into a program that
 // has an op of QUAD_N), and ixRoots, RAT3's and RAT4's (one that has an op of RAT_N).
 // Aberth's iteration (InvOps.newtAberth's, in float32): the sweeps that the polynomial NEWT op (GLChain's newtPolyFns) and
-// the rational ops RAT5 ... RAT<NEWT_POLY_MAX> (InvOps.opRatN by aberthRoots) share, and those ops' functions.
+// the rational ops RAT5 ... RAT<NEWT_POLY_MAX> (InvOps.opRatN by aberthRoots) share, and those ops' functions; the
+// polynomial NEWT op's uInv values (newtPolyValues).
 // And a series-reversion table's REV op (InvOps.opRev), whose GLSL and values are GLSLRev's, and revTables, the tables of a
 // program's REV ops. GLChain takes these names in its inverse section. Inverse is read only inside the functions, when GLChain builds a
 // program: a page may load this module without inverse.js.
@@ -371,7 +372,19 @@ bool ${P}_one_b(inout Lf L, int b) {
   }
   // the series-reversion tables of an inverse program's REV ops (GLChain.buildInverse's op records), each once
   const revTables = (ops) => [...new Set(ops.filter((o) => o.kind === 'REV').map((o) => o.op.p.tab))];
-  return { NEWT_STEP_TOL, aberthFns, evFns, sweepFns, orderFns, ratAberthFns, RAT_N, QUAD_N, ixRoots, ixQuad, closedFns, closedValues, revTables };
+  // the uInv values of a polynomial NEWT op (InvOps.opNewt with deg; its parameters p): (t, de) at cell c, its
+  // coefficients a_0 ... a_deg two to a cell from cell a, and its zoom certificate (p, Rw, Rz) at cell z, Rw -1 where it
+  // has none: the layout glsl.js's newtPolyFns reads (its cells: GLChain's ixSlots and newtCertCell)
+  function newtPolyValues(p, put, c, a, z) {
+    put(c, p.t, p.de, 0, 0);
+    for (let k = 0; k <= p.deg; k += 2) {
+      const u = p.a[k], v = k + 1 <= p.deg ? p.a[k + 1] : CX.C(0, 0);
+      put(a + k / 2, u.re, u.im, v.re, v.im);
+    }
+    if (p.cert) put(z, p.cert.p.re, p.cert.p.im, p.cert.Rw, p.cert.Rz);
+    else put(z, 0, 0, -1, 0);
+  }
+  return { NEWT_STEP_TOL, aberthFns, evFns, sweepFns, orderFns, ratAberthFns, RAT_N, QUAD_N, ixRoots, ixQuad, closedFns, closedValues, revTables, newtPolyValues };
 })();
 import { CX } from './cx.js';
 import { Inverse } from './inverse.js';

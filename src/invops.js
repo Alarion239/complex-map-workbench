@@ -314,6 +314,8 @@ const InvOps = (() => {
   // does). Where rounding cannot promise it, there is no list (out.exact null, with out.reason): the multiplicities fall
   // short of the degree, members' discs meet and H_t - w does not show them to be one, or a member's disc reaches past
   // NEWT_POLY_RES (1 + |u|). 1e-2 is about 0.6 px at 60 px per unit.
+  // Inside a zoom path's certificate (cert, InvOps.zoomCert: |w − cert.p| < cert.Rw) both lists hold only the root within
+  // cert.Rz of cert.p, the one that continues from u = w at t = 0.
   const NEWT_POLY_RES = 1e-2;
   const NEWT_POLY_MAX = 12, NEWT_POLY_EPS = 1e-13, NEWT_ABERTH_IT = 64, NEWT_ABERTH_ROT = 0.4, NEWT_COEF_ERR = Number.EPSILON;
   // the order of a polynomial's roots, here and in GLSL: increasing Re u + ROOT_DIR Im u. Which of Aberth's start points
@@ -374,7 +376,28 @@ const InvOps = (() => {
   // opNewt's, and singleRoot's (inverse.js) checks
   const newtDH = (f, u) => { const h = 1e-6 * (1 + abs(u)); return scale(sub(f(add(u, C(h, 0))), f(sub(u, C(h, 0)))), 0.5 / h); };
   const newtStep = (u, w, f) => sub(u, div(sub(f(u), w), newtDH(f, u)));
-  function opNewt(t, H, back, deg, anchor, pole) {
+  // The region of a polynomial step's zoom path (NatPaths.ratPath's 'ratzoom', about p with λ = f′(p)) where, at t, a
+  // point w has one root of H_t = w that continues from the identity, and the others are born at infinity: {p, Rw, Rz},
+  // or null. H_t(z) = w is g(e) = T with e = t (z − p), g(e) = f(p + e) − f(p) = λ e N(e) and T = t λ^(1−t) (w − c_t),
+  // c_t = (1 − t) p + t f(p). On |e| = rN, |N(e) − 1| <= 1/3 (ratZoomData's rN), so |g| >= m = (2/3) |λ| rN there, and by
+  // Rouché |T| < m leaves one root inside |e| < rN: the one that is z = w at t = 0. The others start at infinity
+  // (z ≈ p + e_j / t, e_j the other zeros of g). Over every t′ <= t, |T(t′)| <= t max(|λ|, |λ|^(1−t)) (|w − p| + t |f(p) −
+  // p|), and the bound m (1 − t′) >= m (1 − t), so the test |w − p| < Rw = m (1 − t) / (t max(|λ|, |λ|^(1−t))) − t |f(p) − p|
+  // holds the certificate along the whole way from t = 0: there the root kept, |z − p| < Rz = rN / t, is the continuation.
+  // The factor 1 − t shrinks the region to nothing at t = 1, so the arrival is the step's own picture. (A glide leaving a
+  // plane then keeps each point's own root until the born roots arrive, a front closing in from outside, #2462)
+  // (certOn, a test hook's: false, setCertOn(false) (InvOps's, and Inverse's on the page), leaves every root a member, as
+  // a step with no certificate)
+  let certOn = true;
+  const setCertOn = (on) => { certOn = !!on; };
+  function zoomCert(b, t) {
+    const d = b.natData;
+    if (!(certOn && b.nat && b.nat.kind === 'ratzoom' && b.nat.dq === 0 && d && t > 0 && t < 1 && Number.isFinite(d.rN))) return null;
+    const la = abs(d.lam), m = (2 / 3) * la * d.rN;
+    const Rw = m * (1 - t) / (t * Math.max(la, Math.pow(la, 1 - t))) - t * abs(sub(d.fp, d.p));
+    return Rw > 0 && Number.isFinite(Rw) ? { p: d.p, Rw, Rz: d.rN / t } : null;
+  }
+  function opNewt(t, H, back, deg, anchor, pole, cert) {
     const Ht = H(t);
     const counts = newtSeedCounts(back), seeds = counts ? counts.reduce((a, k) => a * k, 1) : 0;
     const ray = !!counts && back.some((q) => q.ray), single = !!counts && back.some((q) => q.single);
@@ -436,7 +459,7 @@ const InvOps = (() => {
         }
         return u;
       };
-      return op('NEWT', { t, deg, a, de }, Ht, {
+      return op('NEWT', { t, deg, a, de, cert: cert || null }, Ht, {
         fam: { type: 'fin', count: deg },
         critical: () => (de < 2 ? CRIT_NONE : ratCritical(a.slice(0, de + 1).reverse(), [ONE], Ht)),
         pre: (w) => {
@@ -530,7 +553,11 @@ const InvOps = (() => {
           const total = out.reduce((acc, q) => acc + (q.mult || 1), 0);
           const reason = total !== de ? 'a polynomial step whose roots could not all be found to rounding'
             : !list || list.some((p) => p.r > NEWT_POLY_RES * (1 + abs(p.u))) ? 'a polynomial step with roots that rounding cannot tell apart' : null;
-          return Object.assign(out, { exact: reason ? null : list.map((p) => p.mem), reason });
+          // (inside a zoom's certificate, InvOps.zoomCert, the one root that continues from z = w: those born at
+          // infinity are not members there, in either list; each member keeps its place m)
+          const kept = (mem) => !cert || !(abs(sub(w, cert.p)) < cert.Rw) || abs(sub(mem.u, cert.p)) < cert.Rz;
+          const exact = reason ? null : list.map((p) => p.mem).filter(kept);
+          return Object.assign(out.filter(kept), { exact, reason });
         },
       });
     }
@@ -1889,7 +1916,7 @@ const InvOps = (() => {
   return {
     IPOW_MAX, REV_MEMBERS, opRev, op, opAff, opMob, opIpow, opRootPow, opExp, opLog, asinS, acosS, asinhS, atanS, atanhS, opSin, opCos,
     opTan, opSinh, opCosh, opTanh, tanhAnc, tanAnc, P1, PI_, opAsin, opAcos, opAtan, opAsinh, opAcosh, opAtanh,
-    opJouk, opIjouk, opConj, opQuad, opRat2, opRatN, cubicRoots, quarticRoots, ratPoly, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, opNewt, newtDH, newtStep, NEWT_K, NEWT_RAY, newtRayStages, NEWT_POL, NEWT_FD, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, newtBackK, newtGridK, newtSeedCounts, newtPolyCoeffs, newtAberthStart, newtAberth, stepOps, rationalForm, ratCritical,
+    opJouk, opIjouk, opConj, opQuad, opRat2, opRatN, cubicRoots, quarticRoots, ratPoly, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, opNewt, zoomCert, setCertOn, newtDH, newtStep, NEWT_K, NEWT_RAY, newtRayStages, NEWT_POL, NEWT_FD, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, newtBackK, newtGridK, newtSeedCounts, newtPolyCoeffs, newtAberthStart, newtAberth, stepOps, rationalForm, ratCritical,
     REPT_DEG, REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH,
     REPT_ESC_GROW, reptSolve, reptCert, reptNode, reptEnclose, reptDisc, reptEscF, reptMono, reptForm, reptHead, opRept
   };

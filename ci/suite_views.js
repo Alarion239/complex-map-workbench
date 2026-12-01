@@ -485,6 +485,7 @@ const VIEWS = {
   'chain_discard_cmd.js': steps({ pin: true }),
   'overlay_ghost_cmd.js': steps({ pin: true }),
   'p3_accept_steps_cmd.js': steps({ pin: true }),
+  'steps_glide_depart_cmd.js': steps(),
   'p3_accept_cmd.js': port('render', 'X\'s exact globe at stage 0 and at a focused stage, the spherical checker on the GPU, the globe\'s figure export and the globe orientation in the classic view: the steps view\'s are p3_accept_steps and its globe suites (sv_globe_*)'),
   'p3_review_cmd.js': steps({ pin: true }),
   'p3_review_classic_cmd.js': classic('a region\'s own pattern drawn exactly, the globe\'s exports and their main-thread checks are the classic view\'s: the steps view colours regions by the carried phase'),

@@ -338,7 +338,11 @@ ${Array.from({ length: Math.ceil(NB / 2) - 1 }, (_, k) => `#if IX_NR_N > ${k + 1
     let r;
     try { r = await untilCompiled(() => { const q = GLR.newtRoots(st); return q.state === 'drawn' ? 'drawn' : q.state === 'pending' ? 'pending' : q.state; }); } finally { gl.drawArrays = draw; }
     if (r !== 'drawn') return { error: r };
+    // (the roots pass writes every root of H_t = w: the CPU's op with the zoom's certificate off, Inverse.setCertOn, which
+    // otherwise keeps the continuing root alone where it holds; the certificate picks among the roots after the pass)
+    Inverse.setCertOn(false);
     const op = Inverse.homOps(built[0], o.hom).ops.find((q) => q.kind === 'NEWT'), Hh = built[0].hom(o.hom);
+    Inverse.setCertOn(true);
     const out = [];
     for (let j = 0; j < G; j++) {
       for (let i = 0; i < G; i++) {
