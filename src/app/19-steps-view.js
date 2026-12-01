@@ -13,7 +13,7 @@
     // except on a phone, which has the steps view's layout alone)
     on: (() => { try { return (new URLSearchParams(location.search).get('view') || /** @type {any} */ (window).cmwView) !== 'classic' || Phone.fits(); } catch (e) { return true; } })(),
     core: '',        // the core that drew the left plane last: 'carry' (svRenderMoving's) or 'still' (the classic one's)
-    bare: false, mesh: false,   // (a test hook's) bare: the left pane's frames draw the colour layer alone; mesh: a glide's frames draw the carried meshes, never the inverse pass
+    bare: false, mesh: false, strip: 1,   // (a test hook's) bare: the left pane's frames draw the colour layer alone; mesh: a glide's frames draw the carried meshes, never the inverse pass; strip 0: no strips along a cut's lips (svCarryStrip)
     poleFrameMs: 0,  // (a test hook's) a frame's pole search budget in ms, instead of SV_POLE_BUDGET when above 0 (a slow machine's): a glide frame's seed search (svPolesNow) and a held frame's tracks (svLinkHold)
     clock: null,     // (a test hook's) ms of glide or play time a frame (svFrame), else the wall clock
     glideSheets: 0,  // (a test hook's) 1: a glide frame draws the chain as it is alone, without the other sheets' copies (svGlideSheets)
@@ -1838,7 +1838,7 @@
       return true;
     };
     const layered = layers ? GLR.carryLayers(a, drawAll, ties ? svTieBand() : null, ties || 0) : ties ? GLR.carryResolve(svTieBand(), drawAll, ties) : null;
-    return (layered === null ? drawAll() : layered) || standIn();
+    return ((layered === null ? drawAll() : layered) && (svCarryStrip(pane, map, b, key, carry), true)) || standIn();
   }
   // A frame of the plane between two planes (or at rest on a plane past the colour plane, where it is u = 0): the
   // colour carried by the points along h_{b,u} (the inverse pass, svCarryExactHom, or the carried meshes, svCarryRegions);

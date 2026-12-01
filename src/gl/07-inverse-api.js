@@ -1805,7 +1805,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     carryStandGap: () => { const P = program('landCarryNrm'); return carryStand && P ? gl.getUniform(P.p, L_(P, 'uGap')) : null; },
     // (walls tests) the landscape's grid and refinement read back; the far ring's uGap per draw (gapWatch); the carried
     // normals pass's jump bits (landCarryBits, landNrmBits)
-    landMesh: lwMesh, landRefine: lwRefine, landHeld: lwHeld, _gapWatch: gapWatch, landCarryBits: lwCarryBits, landNrmBits: lwNrmBits,
+    landMesh: lwMesh, landRefine: lwRefine, landHeld: lwHeld, _gapWatch: gapWatch, landCarryBits: lwCarryBits, carryStrip: drawCarryStrip, landNrmBits: lwNrmBits,
     // (test/steps_land_rf_edge_cmd.js) the carried grids' refined normals along their first and last columns
     landRfEdge: carryRfEdge,
     // (the programs compiled so far, name|chain|mode and state)
