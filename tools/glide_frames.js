@@ -17,8 +17,8 @@
 //           spiked frames: the motion of a frame crosses more than a cell of the colouring's pattern (zoomed far in)
 //   half    the frames where the half-resolution governor (#2801) switches between half and full. Under the fixed glide clock
 //           the governor is off unless its readings are pinned (check()'s o.half: __cmwSteps({ halfMs }))
-//   specks  the most specks on a frame (test/lib/carry_kit.js specks(): pixels whose hue stands apart from all four
-//           neighbours', the speckle of a front sheet that flips pixel by pixel)
+//   specks  the most specks on a frame: pixels whose hue stands apart, by over SPECK_HUE degrees, from all four neighbours',
+//           each of the five coloured (chroma over SPECK_CHROMA of 255): the speckle of a front sheet that flips pixel by pixel
 //   verdict 'breaks' (a pop, a still change over 1, or a strobe run of 2 or more), 'steps' (still changes of STILL..1 only),
 //           'smooth', or 'too little change' (no frame judged: the glide did not move the picture enough to read)
 const fs = require('fs');
