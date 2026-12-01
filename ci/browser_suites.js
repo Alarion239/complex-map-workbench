@@ -202,6 +202,8 @@ const SOFTWARE = {
       (d) => d && d.quiet === true && d.gap >= d.commitMs),
     s(/^slow path: \d+ ms after the last keystroke, the glide's programs of the typed formula are all started$|^slow path: the glide \d+ ms after the last keystroke finds its programs linked/, 'the control did not hold: the fast path\'s glide did not have its programs linked 2 s after the last keystroke, or a typing could not keep the pace',
       (d) => d && d.control && d.control.ok === false),
+    s(/^slow path, z\^3-2z\+1 typed: leaving the field by a focus change alone starts the prestart within \d+ ms$/, 'a pause in the typing reached the commit\'s wait (the machine could not keep the pace), so the prestart began before the focus change',
+      (d) => d && d.gap >= d.commitMs),
     s(/^slow path: that glide runs to its plane and draws its frames$/, 'the fast path\'s glide did not reach its plane either, within the same wait',
       (d) => d && d.fastRan === false),
   ],

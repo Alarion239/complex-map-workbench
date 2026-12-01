@@ -10,6 +10,8 @@
 //   and the Landscape's warm-up waits until a Landscape has been drawn. A formula of a dozen characters costs at most
 //   MAX_LINKS. A typing whose pause reaches the commit's wait commits that prefix: such a failure is a
 //   software-renderer one (ci/browser_suites.js SOFTWARE), listed and not gated on CI;
+// - on the slow path, leaving the field by a focus change alone (no change event while it has focus, as a click elsewhere
+//   or Tab leaves it) commits the edit: the prestart starts at once, not when the commit's wait runs out;
 // - on the slow path, no Landscape program is started for the typed formula while no Landscape has been drawn; once one
 //   has been drawn (the steps view's Landscape, and back to the plane), the next edit warms the Landscape again;
 // - a glide started GLIDE_AFTER_MS after the last keystroke, the field still focused (no commit: the idle wait commits
@@ -28,6 +30,12 @@ const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }
 // links a formula of a dozen characters may cost on the slow path; the glide's start after the last keystroke; the wait
 // without a keystroke that commits a typed edit (TYPED_COMMIT_MS)
 const LINK_MS = 400, CHAR_MS = 450, MAX_LINKS = 20, GLIDE_AFTER_MS = 2000, COMMIT_MS = 1000;
+// the focus change's moment after the last keystroke (short of the commit's wait, past the timer the chain's edit sets for
+// the prestart: its 300 ms after the edit is applied, which a costly chain puts off by up to 250 ms), and the most ms
+// from it to the prestart (its prestartNames call for the typed chain: GLR.progStatus counts more than its one program
+// not started). Without the commit, the prestart waits for the commit's wait: COMMIT_MS - BLUR_AFTER_MS after the focus
+// change
+const BLUR_AFTER_MS = 650, BLUR_START_MS = 200;
 const READY_MS = 60000, QUIET_MS = 90000;
 const START = 'z^2+1';
 const SUM10 = 'sin(z)+cos(2z)+exp(z/3)+log(z+2)+z^5+1/(z-1)+sqrt(z)+tan(z/2)+sinh(z)+z^2*exp(-z)';
@@ -111,6 +119,25 @@ try {
   }
   const late = await ev('window.__lateLinks || null');
   ok('control: the links were late (links made, and status polls that found one not complete)', !!late && late.links > 0 && late.early > 0, late);
+  // the slow path: the field left by a focus change alone (blur(): no change event while it has focus, as a click
+  // elsewhere or Tab leaves it) BLUR_AFTER_MS after the last keystroke commits the edit: the prestart starts within
+  // BLUR_START_MS of it (the warm-up's groups, which poll, may begin the same mode-1 programs, so the signal is the
+  // prestart's own call). The detail carries the typing's longest pause (gap) and commitMs, which ci/browser_suites.js
+  // SOFTWARE reads
+  // (the page is given focus as a window with focus has it: without that, blur() moves focus but fires no blur or focusout)
+  {
+    await open(true);
+    await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    const { gap } = await typeIn('z^3-2z+1');
+    await sleep(BLUR_AFTER_MS);
+    await ev(`(() => { const w = window.__tlBlur = { t0: performance.now(), first: 0 }; w.timer = setInterval(() => { if (!w.first && GLR.progStatus([1]).total > 1) w.first = performance.now(); }, 4); ${FIELD}.blur(); return 1; })()`);
+    const w = await settled({ max: 10 * COMMIT_MS, only: true, until: '!!window.__tlBlur.first' });
+    const r = await ev('(() => { const w = window.__tlBlur; clearInterval(w.timer); return { ms: w.first ? Math.round(w.first - w.t0) : null, focused: document.activeElement === ' + FIELD + ' }; })()');
+    info.blur = Object.assign({ gap, commitMs: COMMIT_MS }, r);
+    ok(`slow path, z^3-2z+1 typed: leaving the field by a focus change alone starts the prestart within ${BLUR_START_MS} ms`, w.ok && !r.focused && r.ms != null && r.ms <= BLUR_START_MS, info.blur);
+    await send('Emulation.setFocusEmulationEnabled', { enabled: false });
+    await settled({ max: QUIET_MS, only: true, until: QUIET });
+  }
   // the slow path: the Landscape drawn once (and back to the plane), then an edit warms it for the new formula
   {
     await open(true);
