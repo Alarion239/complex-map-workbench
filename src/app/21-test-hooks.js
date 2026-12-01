@@ -209,9 +209,13 @@
   window.__cmwBuildFigure = (opt) => buildFigure(Object.assign({ widthIn: 7, caption: false }, opt || {}));
   // the deformation's range (__cmwMorph) and the screen's path selection
   // kind 'H' (the image side at T), 'H0', 'F' (the chain), 'cpuMap' (a map spec's
-  // CPU twin): pts [[x, y]] -> [[re, im]] (null for a non-finite value)
+  // CPU twin; spec.sheet n > 0: on the nth of the other sheets' copies of the last glide frame, svGlideSheets, its steps
+  // and its stage maps): pts [[x, y]] -> [[re, im]] (null for a non-finite value), or null for a copy the frame did not draw
   window.__cmwEval = (kind, specOrT, pts) => {
     const T0 = morph.T;
+    const at = (F) => (F ? pts.map((q) => { const w = F(C(q[0], q[1])); return CX.isFin(w) ? [w.re, w.im] : null; }) : null);
+    const v = kind === 'cpuMap' && specOrT && specOrT.sheet ? svSheetMemo.list[specOrT.sheet - 1] || {} : null;
+    if (v) return v.steps ? svOnSheets(v, () => { const f0 = stageFns; stageFns = Funcs.stageFunctions(v.steps, v.built); try { return at(cpuMap(specOrT)); } finally { stageFns = f0; } }) : null;
     let F;
     try {
       if (kind === 'H') { if (specOrT != null) morph.T = specOrT; F = morphState(false).F; }
@@ -219,7 +223,7 @@
       else if (kind === 'F') F = stageF(nSteps());
       else if (kind === 'cpuMap') F = cpuMap(specOrT);
     } finally { morph.T = T0; }
-    return F ? pts.map((q) => { const w = F(C(q[0], q[1])); return CX.isFin(w) ? [w.re, w.im] : null; }) : null;
+    return at(F);
   };
   window.__cmwRange = () => ({ stored: S.homRange ? JSON.parse(JSON.stringify(S.homRange)) : null, ok: homRangeOk(), stops: HR.stops(S), start: rangeStart('text'), parts: rangeParts() });
   // the deformation's bracket (range: null is every step) and the time the steps view keeps in morph.T
