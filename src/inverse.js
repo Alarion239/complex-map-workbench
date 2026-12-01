@@ -36,10 +36,10 @@ const Inverse = (() => {
   // the primitive ops and the catalog decomposition live in src/invops.js, the analytic patterns in
   // src/invpatterns.js
   const {
-    IPOW_MAX, opAff, opMob, opIpow, opRootPow, opExp, opLog, asinS, acosS, asinhS, atanS, atanhS, opSin, opCos,
+    IPOW_MAX, opAff, opMob, opIpow, opRootPow, opExp, opExpm1, opLog, asinS, acosS, asinhS, atanS, atanhS, opSin, opCos,
     REV_MEMBERS, opRev, opTan, opSinh, opCosh, opTanh, tanhAnc, tanAnc, P1, PI_, opAsin, opAcos, opAtan, opAsinh, opAcosh, opAtanh,
     opJouk, opIjouk, opConj, opQuad, opRat2, opRatN, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, opNewt, newtStep, NEWT_K, NEWT_RAY, newtRayStages, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT,
-    newtBackK, newtGridK, newtSeedCounts, stepOps, rationalForm,
+    newtBackK, newtGridK, newtSeedCounts, stepOps, rationalForm, zoomCert, zoomClosed, setCertOn,
     REPT_DEG, REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH,
     reptNode, reptEnclose, reptDisc, reptMono, reptForm, reptHead, opRept
   } = InvOps;
@@ -115,11 +115,12 @@ const Inverse = (() => {
   }
   // an op's part of the key: its kind, a NEWT op's seeding ops with their member counts and a polynomial NEWT op's degree
   // (they shape its program; D: the step writes its derivative with its value, funcs' dualDerivative), a NEWT op's pole
-  // member, and the sub-step of a recognised formula whose homotopy a NEWT op that is not polynomial walks (@j)
+  // member, the sub-step of a recognised formula whose homotopy a NEWT op that is not polynomial walks (@j), and a closed
+  // form that holds a polynomial zoom glide's certificate (Z: InvOps.zoomClosed's zc, two cells more)
   function opSig(o) {
     if (o.kind === 'NEWT' && o.p && o.p.deg) return `NEWT^${o.p.deg}`;
     const back = o.kind === 'NEWT' && o.p && o.p.back, n = back && newtSeedCounts(back), at = o.kind === 'NEWT' && o.sub != null ? `@${o.sub}` : '';
-    return (n ? `NEWT<${back.map((q, j) => q.kind + n[j]).join(',')}>${back.some((q) => q.dual) ? 'D' : ''}` : o.kind === 'NEWT' && o.p && o.p.pole ? 'NEWTP' : o.kind) + at;
+    return (n ? `NEWT<${back.map((q, j) => q.kind + n[j]).join(',')}>${back.some((q) => q.dual) ? 'D' : ''}` : o.kind === 'NEWT' && o.p && o.p.pole ? 'NEWTP' : o.kind) + at + (o.p && 'zc' in o.p ? 'Z' : '');
   }
   // Inverse.planChain(steps, built, a, b, opts) -> Plan for the stages (a, b]; off and failed steps are the identity; each
   // step decomposed with opts (default Inverse.rangeOpts), which the plan keeps (plan.opts: its GLSL inverse program is
@@ -946,6 +947,7 @@ const Inverse = (() => {
         break;
       }
       case 'EXP': r = abs(fe) * Math.expm1(rho); break;
+      case 'EXPM1': r = abs(add(fe, C(1, 0))) * Math.expm1(rho); break;
       case 'EXPC': r = abs(fe) * Math.expm1(rho * abs(o.p.L0)); break;
       case 'SIN': case 'COS': r = 2 * Math.cosh(Math.abs(c.im) + rho / 2) * Math.sinh(rho / 2); break;
       case 'SINH': case 'COSH': r = 2 * Math.cosh(Math.abs(c.re) + rho / 2) * Math.sinh(rho / 2); break;
@@ -1041,10 +1043,12 @@ const Inverse = (() => {
     }
     return { e, r, x };
   }
-  // an entire step with no finite pole, which maps a neighbourhood of infinity onto one less at most a point (a polynomial,
-  // exp, sin, cos, sinh, cosh, a power u^s with Re s > 0); not a Möbius map with a pole, log, a negative power, tan or Joukowski
-  const ENTIRE = new Set(['EXP', 'EXPC', 'SIN', 'COS', 'SINH', 'COSH', 'QUAD']);
-  const entireOp = (o) => ENTIRE.has(o.kind) || (o.kind === 'AFF' && !isZero(o.p.a)) || (o.kind === 'IPOW' && o.p.n > 0) || (o.kind === 'ROOTPOW' && o.p.s.re > 0) || (o.kind === 'NEWT' && !!o.p.deg && !o.p.pole) || (/^RAT\d+$/.test(o.kind) && o.p.Q.slice(0, -1).every(isZero));
+  // a step that maps a neighbourhood of infinity onto one less finitely many points: a non-constant entire step (a polynomial,
+  // exp, e^{L0 u} with L0 ≠ 0, sin, cos, sinh, cosh), or a branch of u^s with |s|² ≥ Re s > 0, which sends log's 2π strip to
+  // one whose cut is 2π|s|²/Re s long, so onto ℂ less 0 (√u's image is a half-plane only); not a Möbius map with a pole, log,
+  // a negative power, tan or Joukowski
+  const ENTIRE = new Set(['EXP', 'SIN', 'COS', 'SINH', 'COSH', 'QUAD']);
+  const entireOp = (o) => ENTIRE.has(o.kind) || (o.kind === 'EXPC' && !isZero(o.p.L0)) || (o.kind === 'AFF' && !isZero(o.p.a)) || (o.kind === 'IPOW' && o.p.n > 0) || (o.kind === 'ROOTPOW' && o.p.s.re > 0 && o.p.s.re * o.p.s.re + o.p.s.im * o.p.s.im >= o.p.s.re) || (o.kind === 'NEWT' && !!o.p.deg && !o.p.pole) || (/^RAT\d+$/.test(o.kind) && o.p.Q.slice(0, -1).every(isZero));
   const IMAGEBOX_CAP = 4096;                                            // evaluations of the chain per shape (3.8)
   // Inverse.imageBox(G, shape, coord, unit, {poles, mob, cap, maxWidth}) -> {lo, hi, farCover, evals}: a conservative
   // float64 range of coord(G(z)) over the shape. G: the prefix as an op list (or a function carrying .ops); coord:
@@ -1081,7 +1085,7 @@ const Inverse = (() => {
     const bb = boundsOf(shape), ops = Array.isArray(G) ? G : G && G.ops;
     if (!bb) {
       // (the whole plane, the steps view's sentinel shape.whole (its speck far off is no hole: SV_ALL), through entire steps
-      // (entireOp) into an additive family: G(S) holds a neighbourhood of infinity less at most a point, and the family's
+      // (entireOp) into an additive family: G(S) holds a neighbourhood of infinity less finitely many points, and the family's
       // far members reach infinity both ways, so they cover on every side, as for a prefix pole in the shape's interior.
       // A user's complement keeps the refusal (its hole's image would have to fit every pixel's window), and so does a
       // log family (its far members reach one way only))
@@ -2062,10 +2066,11 @@ const Inverse = (() => {
       const sv = C(1 + (nd.n - 1) * t, 0);
       return { ok: true, ops: [aff(ONE, neg(nd.c)), opRootPow(sv, PI, 0, (z) => CX.pow(z, sv, PI, 0)), aff(exp(scale(nd.la, t)), scale(nd.c, 1 - t))] };
     }
-    // the exponential's zoom (e^{tz} - 1)/t + t
+    // the exponential's zoom (e^{tz} - 1)/t + t: e^u - 1 between two affine maps (EXPM1), with no offset of order 1/t, which
+    // would round the first frames' points to cells in float32
     if (id === 'exp' || (nat && nat.kind === 'exp')) {
       if (t < 1e-6) return { ok: true, ops: [] };
-      return { ok: true, ops: [aff(T, ZERO), opExp(null), aff(C(1 / t, 0), C(t - 1 / t, 0))] };
+      return { ok: true, ops: [aff(T, ZERO), opExpm1(), aff(C(1 / t, 0), T)] };
     }
     if (nat && nat.kind === 'zoom' && ['sin', 'sinh', 'tan', 'tanh', 'arcsin', 'arsinh', 'arctan', 'artanh'].includes(nat.fn)) {
       return { ok: true, ops: [aff(T, ZERO), ...own.ops, aff(C(1 / t, 0), ZERO)] };
@@ -2083,8 +2088,8 @@ const Inverse = (() => {
       }
     }
     if (nat && nd && ((nat.kind === 'gzoom' && t >= nd.t0) || nat.kind === 'ratzoom')) {
-      const { p, fp, ll } = nd, k = scale(exp(scale(ll, t - 1)), 1 / t);
-      return { ok: true, ops: [aff(T, scale(p, 1 - t)), ...own.ops, aff(k, sub(add(scale(p, 1 - t), scale(fp, t)), mul(k, fp)))] };
+      const { p, fp, ll } = nd, k = scale(exp(scale(ll, t - 1)), 1 / t), c0 = sub(add(scale(p, 1 - t), scale(fp, t)), mul(k, fp));
+      return { ok: true, ops: [aff(T, scale(p, 1 - t)), ...zoomClosed(own.ops, b, t, k, c0), aff(k, c0)] };
     }
     // Joukowski (Funcs joukHom): C^-1((Cz)^(1+t)), C(z) = (z - 1)/(z + 1), on the branch arg Cz in (-pi/2, 3pi/2]; as the
     // principal power of -i Cz, (Cz)^s = e^(i pi s / 2) (-i Cz)^s with s = 1 + t. Its ROOTPOW carries glideKey: the
@@ -2170,7 +2175,7 @@ const Inverse = (() => {
     const P = b.props;
     if (!(P && P.analytic)) return { ok: false, reason };
     const H = stepHom(b);
-    if (isNewtPoly(P)) return { ok: true, ops: [opNewt(t, H, null, P.deg)] };
+    if (isNewtPoly(P)) return { ok: true, ops: [opNewt(t, H, null, P.deg, undefined, undefined, zoomCert(b, t))] };
     // (a step with no exact ops that declares itself one-to-one onto the outside of a disk and tangent to the identity
     // at infinity is seeded by the identity when f is that close to the identity on a
     // circle: then f(z) = w has exactly one root outside it, by Rouché, for w inside the circle's image)
@@ -2228,7 +2233,7 @@ const Inverse = (() => {
   return {
     LEAF_CAP, WIN_MAX, MIN_WIN, IPOW_MAX, OPS_MAX, REV_MEMBERS, POLY_MAX, M_MAX, RAMP, LAM_CUT, PATTERNS, HOM_EXACT, IMAGEBOX_CAP,
     REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH, REPT_CF_TAYLOR, REPT_RIM,
-    stepOps, chainOpts, rangeOpts, REPT_RANGE, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, sheetKey, front, dTie, TIE_D, tieBand, keySing, keyPeriod, keyClasses, keyW, affStopLB, mobStopLB, singular, singularAfter, accumulation, polyHom, imageBox, renderCPU, rationalForm, frontByStep: byStep, order,
+    stepOps, chainOpts, rangeOpts, REPT_RANGE, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, sheetKey, front, dTie, TIE_D, tieBand, keySing, keyPeriod, keyClasses, keyW, affStopLB, mobStopLB, singular, singularAfter, accumulation, polyHom, imageBox, renderCPU, rationalForm, frontByStep: byStep, order, zoomCert, setCertOn,
     shapePx, patternColor, Kof, Kraw, Bof, homExact, refsOf, homOps, homBuilt, shapeAnchor, fwdOps, singleRootW, NEWT_K, NEWT_RAY, newtRayStages, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, newtBackK, newtGridK, newtSeedCounts,
     // internals for the node tests (and the GLSL parity tests of P2): the cancellation-free family bases, the disc
     // enclosures of imageBox
