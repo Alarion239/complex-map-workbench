@@ -1,0 +1,55 @@
+// The steps view's glide frames read on plane a (svCarrySrc, #2862), Everywhere: z + 0.3 -> 1/z -> e^z -> zeta, the zeta
+// glide (plane 3 -> 4) held at x = 3.5, drawn from the carried meshes (zeta has no inverse plan):
+// - with the colour plane at plane 4, the glide's end, the frame is read on plane 3, not through e^(1/(z + 0.3)) from
+//   plane z, whose essential singularity folds a mesh of plane z into shards;
+// - the frame's key on plane 3 has zeta's pole at 1 (the glide's poles on that plane, svPolesSrc, from the pole the step
+//   declares even where a zero beside it hides it from the search's grid), and so does its polar ring, about 1, at x1/4,
+//   x1 and x4; at x4 the ring is an annulus (its inner radius under its outer: the inner search starts a whole-plane cell
+//   from the pole, where a larger circle lands past the small view whatever the pole does);
+// - with the colour plane at plane 3, before the glide's end, the frame is read on plane z: on plane 3 the frame at t = 1
+//   would not be plane 4's picture.
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views shard (ci/browser_shards.js)
+// Prints {pass, fails, info}.
+const fails = [], info = {};
+const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
+const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what + ' failed: ' + r.__exc); return r; };
+await view(1200, 800, false, false);
+const state = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, targets: [], pattern: 'checker', lines: true, unit: true, snap: true, alpha: 1, outline: true, sheets: false, shapes: [],
+  srcView: { cx: 0, cy: 0, s: 60 }, steps: [{ type: 'add', params: { c: '0.3' }, on: true }, { type: 'recip', params: {}, on: true }, { type: 'exp', params: {}, on: true }, { type: 'zeta', params: {}, on: true }] };
+const ns = `gsrc${Date.now()}`;
+await go(`http://localhost:${PORT}/gl-helpers.html`);
+need(await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(state))}); 1`), 'the saved state');
+await go(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
+const up = await settled({ max: 30000, until: 'typeof __cmwSteps === "function" && typeof __cmwSvKey === "function" && typeof __cmwSvRing === "function"' });
+if (!up.ok) throw new Error('the page hooks are not up: ' + JSON.stringify(up));
+const quiet = async () => { await settled({ max: 120000, until: '(() => { const s = __cmwSteps(); return !s.moving && s.ready.ready; })()' }); };
+// the frame held at x (x = 3.5: u = 1/2 of the zeta glide) at the scale f of the page's view: what it was read on, its
+// key's singular points on plane 3, its ring
+const held = async (x, f) => {
+  need(await ev(`(__cmwSteps({ go: 3, now: true }), __cmwSet('srcView', ${JSON.stringify({ cx: 0, cy: 0, s: 60 * f })}), 1)`), 'the view');
+  await quiet();
+  need(await ev(`(__cmwSteps({ x: ${x} }), 1)`), 'the hold');
+  await quiet();
+  return need(await ev(`(() => { const s = __cmwSteps(), g = s.glide, k = __cmwSvKey(4, ${x - 3}, false, 3); return { T: s.T, path: g && g.path, b: g && g.b, u: g && g.u, read: k.read, sing: k.sing, ring: __cmwSvRing() }; })()`), 'the frame');
+};
+const near = (p, q) => !!p && Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-6;
+need(await ev('(__cmwSet("morphPaths", false), __cmwSteps({ scope: "all", surf: "plane", go: 3, now: true }), 1)'), 'the steps view');
+await quiet();
+// ---- the colour plane at plane 4, the glide's end ----
+for (const f of [0.25, 1, 4]) {
+  const r = info[`x${f}`] = await held(3.5, f);
+  ok(`x${f}: the zeta glide's frame is drawn from the carried meshes, the colour plane at plane 4`, r.path === 'mesh' && r.b === 4 && r.T === 4, r);
+  ok(`x${f}: the frame is read on plane 3`, r.read === 3, r);
+  ok(`x${f}: the key on plane 3 has zeta's pole at 1`, Array.isArray(r.sing) && r.sing.some((p) => near(p, [1, 0])), r.sing);
+  ok(`x${f}: the outer ring is the polar ring about 1`, !!r.ring && typeof r.ring.m === 'string' && r.ring.m.includes('polar') && near(r.ring.c, [1, 0]), r.ring);
+  ok(`x${f}: the polar ring is an annulus (inner radius under the outer)`, !!r.ring && r.ring.r1 < r.ring.r2, r.ring);
+}
+// ---- the colour plane at plane 3, before the glide's end ----
+{
+  need(await ev('(__cmwSteps({ T: 3 }), 1)'), 'the colour plane');
+  const r = info['T = 3'] = await held(3.5, 1);
+  ok('the colour plane at plane 3: the frame is drawn from the carried meshes', r.path === 'mesh' && r.T === 3, r);
+  ok('the colour plane at plane 3: the frame is read on plane z', r.read === 0, r);
+}
+return { pass: fails.length === 0, fails, info };

@@ -128,7 +128,7 @@
   // sing, a start Newton's method does not settle on is refined to its singular point: where |F| there is past
   // SV_SING_BIG, by its nearest peak of |F|; else (and where that finds none) by svSingNewton, which finds a root's
   // point (√ of a Möbius step at its pole) from a grid whose |F| next to it is small
-  function* svPolesIn(F, box, n, lim, E, sing = false) {
+  function* svPolesIn(F, box, n, lim, E, sing = false, lap = false) {
     const dx = (box.x1 - box.x0) / n, dy = (box.y1 - box.y0) / n, M = [];
     yield* svPoleTick(E);
     for (let j = 0; j <= n; j++) {
@@ -153,6 +153,18 @@
     }
     ratio.sort((u, v) => v[0] - u[0]);
     for (const [, i, j] of ratio.slice(0, SV_POLE_TOP)) if (!starts.some(([a, b]) => a === i && b === j)) starts.push([i, j]);
+    // (lap: and the SV_POLE_TOP points where log |F| is most below its four neighbours' mean, its discrete Laplacian: log |F|
+    // is harmonic away from F's zeros and poles, so a pole stands out there even where |F| grows faster beside it, as
+    // zeta's does towards Re z -> -infinity, which no maximum of |F| or of its ratio shows)
+    if (lap) {
+      const L = (i, j) => Math.log(M[j * (n + 1) + i]), dips = [];
+      for (let j = 1; j < n; j++) for (let i = 1; i < n; i++) {
+        const d = L(i - 1, j) + L(i + 1, j) + L(i, j - 1) + L(i, j + 1) - 4 * L(i, j);
+        if (Number.isFinite(d)) dips.push([d, i, j]);
+      }
+      dips.sort((u, v) => u[0] - v[0]);
+      for (const [d, i, j] of dips.slice(0, SV_POLE_TOP)) if (d < 0 && !starts.some(([a, b]) => a === i && b === j)) starts.push([i, j]);
+    }
     const out = [];
     for (const [i, j] of starts) {
       let p = yield* svPoleAt(F, at(i, j), lim, E);
@@ -167,8 +179,19 @@
   // a seed step's search for P's map F: svPolesIn over the camera's window and the coarse box, the SV_POLE_MAX nearest
   // the key's window's centre
   function* svPolesNear(F, P) {
-    const fine = yield* svPolesIn(F, P.win, SV_POLE_GRID, P.box, P.E), coarse = yield* svPolesIn(F, P.box, SV_POLE_GRID / 2, P.box, P.E);
-    return fine.concat(coarse).sort((p, q) => CX.abs(CX.sub(p, P.cz)) - CX.abs(CX.sub(q, P.cz))).slice(0, SV_POLE_MAX);
+    const fine = yield* svPolesIn(F, P.win, SV_POLE_GRID, P.box, P.E, false, !!P.src), coarse = yield* svPolesIn(F, P.box, SV_POLE_GRID / 2, P.box, P.E, false, !!P.src);
+    // (read on the plane before the step (P.src = b - 1): and Newton's method from beside each pole the step declares (its
+    // map's own, on that plane), so a pole next to a zero is found whatever the grid: a straight line's poles are its
+    // map's at every t > 0, a zoom path's start there and move)
+    const own = [], bk = P.src && P.src >= P.b - 1 ? built[P.b - 1] : null, B = P.box;
+    for (const q of (bk && bk.poles) || []) {
+      if (!q || !CX.isFin(q) || q.re < B.x0 || q.re > B.x1 || q.im < B.y0 || q.im > B.y1) continue;
+      const p = yield* svPoleAt(F, CX.add(q, C(1e-3 * (1 + CX.abs(q)), 1e-3 * (1 + CX.abs(q)))), B, P.E);
+      // (where it is the declared pole, that pole itself: Newton's few ulps from it change with t, and with them the
+      // polar ring's id, so each seed step would build its own polar mesh)
+      if (p) own.push(CX.abs(CX.sub(p, q)) < 1e-6 * (1 + CX.abs(q)) ? q : p);
+    }
+    return own.concat(fine, coarse).filter((p, i, a) => a.findIndex((q) => CX.abs(CX.sub(p, q)) < 1e-6 * (1 + CX.abs(p))) === i).sort((p, q) => CX.abs(CX.sub(p, P.cz)) - CX.abs(CX.sub(q, P.cz))).slice(0, SV_POLE_MAX);
   }
   // the tracks of the glide's poles to plane b for the window w: {tr: [[z or null] x (SV_POLE_K + 1)], k: the next
   // step of t to make}, made by svPoleGen. Keyed by the chain up to plane b (the glide's map is h_{b,t} after the steps
