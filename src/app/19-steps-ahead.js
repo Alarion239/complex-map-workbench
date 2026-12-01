@@ -257,13 +257,15 @@
   // motion M started: why it plays live is said once for a chain and reason, with the next words the view says (its
   // frames given up, svAheadLive's why; its frames not all exact, svAheadExact's 'exact'; or its chain's measured cost,
   // svAheadPlan's), and a chain whose cost is not known is measured once the motion ends (svAheadProbe), unless its glide is
-  // known not to be exact (svAheadInexact): that motion plays live, as a fill of it would
+  // known not to be exact (svAheadInexact): that motion plays live, as a fill of it would, and says so ('exact')
   let svAheadNote = null;
   function svAheadStart(M) {
     if (!M || !svAheadCan(M)) return;
     const R = svAhead, plan = svAheadPlan(M);
-    if (plan == null) { if (!svAheadInexact.has(svAheadGlideKey(M))) svAheadProbeM = M; return; }
-    const why = R && R.state === 'live' && R.key === svAheadKey(paneL, M) ? R.why : plan === 'time' || plan === 'memory' ? plan : plan === 'ahead' && !svAheadExact(M) ? 'exact' : null;
+    // (a glide known not to be exact plays live for that reason whatever its cost: a probe that gave up on it measured none)
+    const known = svAheadInexact.has(svAheadGlideKey(M));
+    if (plan == null && !known) { svAheadProbeM = M; return; }
+    const why = R && R.state === 'live' && R.key === svAheadKey(paneL, M) ? R.why : plan === 'time' || plan === 'memory' ? plan : known || (plan === 'ahead' && !svAheadExact(M)) ? 'exact' : null;
     // (once for the chain's steps and the reason: a move of the camera, a selection or an edit of a shape says nothing again)
     const said = chainSig[nSteps()] + '|' + why;
     if (!why || svAheadSaid.has(said)) return;
