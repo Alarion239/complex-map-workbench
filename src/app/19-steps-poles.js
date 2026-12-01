@@ -173,16 +173,16 @@
   // the tracks of the glide's poles to plane b for the window w: {tr: [[z or null] x (SV_POLE_K + 1)], k: the next
   // step of t to make}, made by svPoleGen. Keyed by the chain up to plane b (the glide's map is h_{b,t} after the steps
   // before b): an edit after plane b keeps them
-  function svPoleTracks(b, w) {
+  function svPoleTracks(b, w, src = 0) {
     // (the fine grid over the camera's window, what the view shows, a quarter wider each side: clipWin, kept while the
     // view stays inside it, can be many times larger after a zoom out and back, and its grid's cells too coarse to have
     // a point by a pole that has just come out of a cut)
     const v = S.srcView, hw = 0.75 * paneL.w / v.s, hh = 0.75 * paneL.h / v.s, cam = { x0: v.cx - hw, x1: v.cx + hw, y0: v.cy - hh, y1: v.cy + hh };
-    const key = [b, chainSig[b], w.x0, w.x1, w.y0, w.y1, cam.x0, cam.x1, cam.y0, cam.y1].join('|');
+    const key = [src, b, chainSig[b], w.x0, w.x1, w.y0, w.y1, cam.x0, cam.x1, cam.y0, cam.y1].join('|');
     if (svPoleMemo.has(key)) return svPoleMemo.get(key);
     const ex = (f) => ({ x0: w.x0 - f * (w.x1 - w.x0), x1: w.x1 + f * (w.x1 - w.x0), y0: w.y0 - f * (w.y1 - w.y0), y1: w.y1 + f * (w.y1 - w.y0) });
-    const Fp = stageF(b - 1), E = { n: 0, at: 0 };
-    const P = { key, b, sig: chainSig[b], tr: [], k: 0, gen: null, found: null, seek: null, E, box: ex(3), win: cam, big: 4 * Math.hypot(w.x1 - w.x0, w.y1 - w.y0) / 2, cz: C((w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2),
+    const Fp = !src ? stageF(b - 1) : src >= b - 1 ? (z) => z : rangeF(src, b - 1), E = { n: 0, at: 0 };
+    const P = { key, b, src, sig: chainSig[b], tr: [], k: 0, gen: null, found: null, seek: null, E, box: ex(3), win: cam, big: 4 * Math.hypot(w.x1 - w.x0, w.y1 - w.y0) / 2, cz: C((w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2),
       Ft: (t) => { const H = homF(b, t); return (z) => { E.n++; return H(Fp(z)); }; } };
     if (svPoleMemo.size >= 16) svPoleMemo.clear();
     svPoleMemo.set(key, P);
@@ -251,7 +251,17 @@
     if (P.k > SV_POLE_K) return;
     if (!P.gen) P.gen = svPoleGen(P);
     svPoleRun(P.gen, P.E, ms, kind, P);
-    if (P.k > SV_POLE_K) svPoleLast.set(P.b, P);
+    if (P.k > SV_POLE_K && !P.src) svPoleLast.set(P.b, P);
+  }
+  // the poles svPolesNow(P, t) gives for the glide into plane b read on plane src (svCarrySrc's), its search run to its
+  // end through its pauses: a ring size's search (svRingSize) makes them, so the frame's key finds them made
+  function* svPolesSrc(b, t, src) {
+    const P = svPoleTracks(b, svSheetKey(b, src).win, src), j = Math.min(SV_POLE_K, Math.round(t * SV_POLE_K / SV_POLE_SEED) * SV_POLE_SEED);
+    if (P.found && P.found.j === j) return P.found.poles;
+    let poles = [];
+    try { poles = yield* svPolesNear(P.Ft(j / SV_POLE_K), P); } catch (e) { poles = []; }
+    P.found = { j, poles }; P.seek = null;
+    return poles;
   }
   // the poles near t of P's map while its tracks are not whole: a seed step's search at the tracks' seed step nearest t
   // (at most SV_POLE_K / SV_POLE_SEED + 1 searches a glide, those the whole tracks make anyway), SV_POLE_BUDGET ms of it

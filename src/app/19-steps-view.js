@@ -964,10 +964,10 @@
   // poles and the glide's poles at t, nearest the window first (at most 4 in all, as Inverse.keySing gives them at
   // rest). At t = 1 the glide's poles are plane b's: the key meets plane b's own.
   // the key of the glide's frame at t in (0, 1) to plane b (svSheetKey(b) at rest)
-  function svSheetKeyAt(b, t) {
-    const k = svSheetKey(b);
+  function svSheetKeyAt(b, t, src = 0) {
+    const k = svSheetKey(b, src);
     if (!(t > 0 && t < 1)) return k;
-    const plan = invPlan(0, b);
+    const plan = invPlan(src, b);
     let acc = [];
     try { acc = plan && plan.ok ? Inverse.accumulation(plan, k.win) : []; } catch (e) { acc = []; }
     // (this glide's tracks once they are whole; until then (a glide at once after an edit or a change of view, before
@@ -976,10 +976,10 @@
     // a cut. A glide's frames make no tracks; the frames that hold the glide for them do, svLinkHold. A glide through
     // entire maps alone has no poles: none, svGlideEntire)
     const s = t * SV_POLE_K, i = Math.min(SV_POLE_K - 1, Math.floor(s)), f = s - i;
-    let P = svGlideEntire(b) ? { tr: [] } : svPoleTracks(b, k.win), at = null;
+    let P = svGlideEntire(b) ? { tr: [] } : svPoleTracks(b, k.win, src), at = null;
     if (P.k <= SV_POLE_K) {
       svPolesWatch();
-      const L = svPoleLast.get(b);
+      const L = src ? null : svPoleLast.get(b);
       if (L && L.sig === chainSig[b]) P = L;
       else at = svPolesNow(P, t);
     }
@@ -995,7 +995,7 @@
     poles.sort((p, q) => CX.abs(CX.sub(p, cz)) - CX.abs(CX.sub(q, cz)));
     // (the period: the glide map's at t, invHomPer, which meets plane b's as t -> 1; one point of each class modulo it,
     // as at rest)
-    const per = invHomPer(0, b, t);
+    const per = invHomPer(src, b, t);
     return Object.assign({}, k, { sing: Inverse.keyClasses(acc.concat(poles), per).slice(0, 4), per });
   }
   // (an: the chain up to plane T analytic, as the F tile and the Inspector read it, so the colour's footprint across a
@@ -1319,7 +1319,8 @@
     try {
       // (the singular point of plane b's key nearest clipWin's centre, within R of its box: the polar mesh's centre)
       let c = null;
-      for (const p of svSheetKey(g.b, src).sing || []) if (p && CX.isFin(p) && p.re > w.x0 - R && p.re < w.x1 + R && p.im > w.y0 - R && p.im < w.y1 + R) { c = p; break; }
+      if (src && !svGlideEntire(g.b)) yield* svPolesSrc(g.b, gq.u, src);
+      for (const p of (src ? svSheetKeyAt(g.b, gq.u, src) : svSheetKey(g.b, src)).sing || []) if (p && CX.isFin(p) && p.re > w.x0 - R && p.re < w.x1 + R && p.im > w.y0 - R && p.im < w.y1 + R) { c = p; break; }
       // (the cells beside c are the whole plane's, a cell of its mesh across: they hold the view's points unless the
       // circle of that radius about c lands past the view)
       // (ring: the ring's size, which a parked map draws in place of the polar ring; fits: one of its sizes, or none,
@@ -1786,7 +1787,7 @@
     // (read on plane src: its map spec from src, the sheet key of plane b's image of src's points, the outer ring sized by
     // the step's homotopy from src)
     const src = svCarrySrc(map0, T, list), map = src ? Object.assign({}, map0, { base: src }) : map0;
-    const key = src ? svSheetKey(b, src) : map.mode === 1 ? svSheetKeyAt(b, map.t) : map.mode === 3 ? svSheetKey(map.b) : svSheetKey(b);
+    const key = src ? svSheetKeyAt(b, map.t, src) : map.mode === 1 ? svSheetKeyAt(b, map.t) : map.mode === 3 ? svSheetKey(map.b) : svSheetKey(b);
     // (the colour from src's points too: F_{src -> T}, the carried colour's source stage)
     const carry = Object.assign(svCarryStyle(T), { s: src });
     const ring = list.includes(SV_ALL) ? svRingFor(pane, map, src) : null, shapes = ring ? list.concat([ring]) : list;
@@ -1796,6 +1797,9 @@
       if (!r || !r.meshRes) return false;
       // (the polar ring's cells are already the map's own: no fix-up, no pre-mapped mesh)
       if (x.polar) { draws.push({ res: r.meshRes, L: SV_CARRY_L, skip: svPolarOwnSkip(r, x), stand: null, behind: SV_POLAR_BEHIND }); continue; }
+      // (read on a later plane, the outer ring's coarse cells are drawn behind the whole plane's mesh, which holds the view's
+      // points wherever it reaches: the ring holds only those it does not)
+      if (src && x === ring) { draws.push({ res: r.meshRes, L: SV_CARRY_L, skip: null, stand: null, behind: SV_POLAR_BEHIND }); continue; }
       const smd = still ? smFor(x, r, 'SV', 'flat', map, pane, 0, true) : null, pre = smd && smd.e ? smRes(smd.e) : null;
       if (pre) { draws.push({ res: pre, pre: true, e: smd.e }); continue; }
       // (while its rebuild runs, the old mesh of the same content stands in inside its guard box: stand)
@@ -1803,7 +1807,7 @@
       fixed.push(x);
       const fx = F && !src ? carryFix(x, map) : null;
       const ps = !src && x === SV_ALL && ring && ring.polar ? svPolarSkip(r, ring, fx) : null;
-      draws.push({ res: r.meshRes, L: SV_CARRY_L, skip: src && x === SV_ALL && ring ? svSrcSkip(r) : ps ? ps.skip : fx ? fx.skip : null, stand });
+      draws.push({ res: r.meshRes, L: SV_CARRY_L, skip: src && x === SV_ALL && ring ? (ring.polar ? (svPolarSkip(r, ring, null) || {}).skip : svSrcSkip(r)) : ps ? ps.skip : fx ? fx.skip : null, stand });
       if (fx && fx.extraRes) draws.push({ res: fx.extraRes, L: 1, skip: ps ? ps.extra : null, stand });
     }
     if (F && fixed.length) svWantFix(F, map, fixed);
