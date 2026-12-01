@@ -257,11 +257,41 @@ await view(1440, 900, false, false);
     ok(`held at u = 0.9 and ${tag} while the view's table is built: the frame drawn meanwhile follows the camera, a pan too: within the kept layer its shapes lie where the table's frame draws them, where the frame left unmoved's do not${bound ? ` (<= ${bound[0] * 100} % and >= ${bound[1] * 100} % read otherwise)` : ''}`, w1.ok && w2.ok && (!bound || (r.n > 400 && r.over <= bound[0] && still.over >= bound[1])), info[`waiting, ${tag}`]);
     ok(`held at u = 0.9 and ${tag}: no NEWT roots pass is drawn from the zoom to the end of the hand-over, and the table's frame takes over through the fade, over at least two falling frames`, newt === 0 && !!g && (g.ops || []).join(',') === REV_OPS && !!kf.fade && kf.fade.id === kf.cur.id && Array.isArray(fa) && fa.length >= 2 && fa[0] >= 0.9 && fa.every((a, i) => a > 0 && a <= 1 && (i === 0 || a < fa[i - 1])), info[`waiting, ${tag}`]);
   }
+  // (a table that lands while a glide runs waits until it has ended: the build held, a zoom at rest asks for one, a press
+  // on ▶ starts the glide to w₁ and the build is let go once it is under way; the table in use is noted from the page
+  // every 10 ms)
+  await park(0);
+  const kg = (await ev('__cmwGlideRev()')).cur.id;
+  await ev('__cmwGlideRev({ hold: true }), 1');
+  await ev(`__cmwSet('srcView', { cx: 0, cy: 0.3, s: 1200 }), 1`);
+  const wb = await settled({ only: true, max: 60000, until: '__cmwGlideRev().busy' });
+  await ev(`(() => { window.__tbl = []; window.__tblI = setInterval(() => { const s = __cmwSteps(), k = __cmwGlideRev(); window.__tbl.push([s.moving && s.x > 0 && s.x < 1 ? 1 : 0, k.cur && k.cur.id]); }, 10); return 1; })()`);
+  // (the Play gate off for the press: it would wait on the glides made ready, which wait on the held table; the test clock
+  // on, 60 ms a frame, so the glide lasts its 7 or so frames whatever they cost, Newton's method's until it ends, and the
+  // table lands under it)
+  await ev('__cmwSteps({ gate: false, clock: 60 }), __cmwSteps({ go: 1 }); const t = setInterval(() => { const s = __cmwSteps(); if (s.moving && s.x > 0) { clearInterval(t); __cmwGlideRev({ hold: false }); } }, 5); 1');
+  await settled({ max: 180000, until: '__cmwSteps().x === 1 && !__cmwSteps().moving' });
+  await ev('__cmwSteps({ gate: true, clock: 0 }), 1');
+  await settled({ max: 60000, until: `__cmwGlideRev().cur.id !== ${kg}` });
+  const tbl = await ev('clearInterval(window.__tblI), window.__tbl'), kl = await ev('__cmwGlideRev()');
+  const under = tbl.filter((t) => t[0] === 1), changed = under.filter((t) => t[1] !== under[0][1]).length, id = kl.cur.id;
+  // (the hook's own record: the table landed with the glide under way, and was taken in with nothing moving)
+  const land = kl.lands.find((x) => x[0] === id), take = kl.takes.find((x) => x[0] === id);
+  info.glideLand = { kg, wb: wb.ok, frames: under.length, changed, id, land, take };
+  ok('a table that lands while a glide runs is taken into use once the glide has ended, not under it', wb.ok && id !== kg && !!land && land[1] === true && !!take && take[1] === false && changed === 0, info.glideLand);
+}
+// ---- held at u = 0.9 and zoomed in 10 times while the view's table is built, with the strokes (#2904) ----
+// (a page of its own: the pointer never over the pane, so no point's path shows for a hover)
+{
   // (held at u = 0.9 and zoomed in 10 times about 0.5i, with the grid, the outlines, the cuts and the points: the frame drawn
   // meanwhile draws them at the camera over the colour layer it scales, so they lie where the table's frame draws them,
   // within 2 px; the whole frame from before the zoom scaled to the camera, strokes and all (a copy of the page), is the
   // control the measure tells apart. A frame's strokes: the pixels where it differs from the same frame drawn bare)
-  await ev(`__cmwSet('srcView', { cx: -0.5, cy: 0, s: 90 }), __cmwSteps({ bare: false }), 1`);
+  const ns = 'grevS' + Date.now();
+  await loadView('steps', ns, { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9, ci: 0, visible: true }], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s: 90 } });
+  await ready();
+  await ev(HELP);
+  await ev(`__cmwSteps({ scope: 'in' }), 1`);
   await park(0);
   await settled({ max: 180000, until: `__cmwGlideRev().key > 0 && !__cmwGlideRev().busy && __cmwSteps().invWarm && ${DRAWN}` });
   await ev(`window.__giStrokes = (A, B) => { const m = new Uint8Array(A.W * A.H); for (let i = 0; i < m.length; i++) for (let c = 0; c < 3; c++) if (Math.abs(A.d[4 * i + c] - B.d[4 * i + c]) > 16) { m[i] = 1; break; } return { W: A.W, H: A.H, m }; };
@@ -308,29 +338,6 @@ await view(1440, 900, false, false);
     ok('held at u = 0.9 and zoomed in 10 times while the view\'s table is built, with the strokes: the frames drawn meanwhile wait, draw no NEWT roots pass, and hand over through the fade', w1.ok && kw.awaiting && newt === 0 && !!kf.fade && kf.fade.id === kf.cur.id && !!g && (g.ops || []).join(',') === REV_OPS, info['waiting with strokes, zoomed in']);
     ok('held at u = 0.9 and zoomed in 10 times, with the strokes: the frame drawn meanwhile has its strokes where the table\'s frame has them (<= 2 % without one within 2 px), where the page\'s frame from before the zoom scaled to the camera reads at least 30 %', live.n > 2000 && live.over <= 0.02 && copy.over >= 0.3, info['waiting with strokes, zoomed in']);
   }
-  await ev(`__cmwSteps({ bare: true }), 1`);
-  // (a table that lands while a glide runs waits until it has ended: the build held, a zoom at rest asks for one, a press
-  // on ▶ starts the glide to w₁ and the build is let go once it is under way; the table in use is noted from the page
-  // every 10 ms)
-  await park(0);
-  const kg = (await ev('__cmwGlideRev()')).cur.id;
-  await ev('__cmwGlideRev({ hold: true }), 1');
-  await ev(`__cmwSet('srcView', { cx: 0, cy: 0.3, s: 1200 }), 1`);
-  const wb = await settled({ only: true, max: 60000, until: '__cmwGlideRev().busy' });
-  await ev(`(() => { window.__tbl = []; window.__tblI = setInterval(() => { const s = __cmwSteps(), k = __cmwGlideRev(); window.__tbl.push([s.moving && s.x > 0 && s.x < 1 ? 1 : 0, k.cur && k.cur.id]); }, 10); return 1; })()`);
-  // (the Play gate off for the press: it would wait on the glides made ready, which wait on the held table; the test clock
-  // on, 60 ms a frame, so the glide lasts its 7 or so frames whatever they cost, Newton's method's until it ends, and the
-  // table lands under it)
-  await ev('__cmwSteps({ gate: false, clock: 60 }), __cmwSteps({ go: 1 }); const t = setInterval(() => { const s = __cmwSteps(); if (s.moving && s.x > 0) { clearInterval(t); __cmwGlideRev({ hold: false }); } }, 5); 1');
-  await settled({ max: 180000, until: '__cmwSteps().x === 1 && !__cmwSteps().moving' });
-  await ev('__cmwSteps({ gate: true, clock: 0 }), 1');
-  await settled({ max: 60000, until: `__cmwGlideRev().cur.id !== ${kg}` });
-  const tbl = await ev('clearInterval(window.__tblI), window.__tbl'), kl = await ev('__cmwGlideRev()');
-  const under = tbl.filter((t) => t[0] === 1), changed = under.filter((t) => t[1] !== under[0][1]).length, id = kl.cur.id;
-  // (the hook's own record: the table landed with the glide under way, and was taken in with nothing moving)
-  const land = kl.lands.find((x) => x[0] === id), take = kl.takes.find((x) => x[0] === id);
-  info.glideLand = { kg, wb: wb.ok, frames: under.length, changed, id, land, take };
-  ok('a table that lands while a glide runs is taken into use once the glide has ended, not under it', wb.ok && id !== kg && !!land && land[1] === true && !!take && take[1] === false && changed === 0, info.glideLand);
 }
 // ---- a small disc zoomed out: the table's margin is at least a pixel's preimage spread, not a share of the disc ----
 {
