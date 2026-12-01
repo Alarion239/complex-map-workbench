@@ -181,6 +181,11 @@ vec3 nanHatch(vec2 fc, float dpr) {
 }
 // the single line x = 0
 float iso0(float x, float w, float px) { float d = abs(x) / max(w, 1e-30); return 1.0 - smoothstep(0.5 * px - 0.5, 0.5 * px + 0.6, d); }
+// the |w| = 1 line (ln |w| = 0) at lr = ln |w| with footprint flr, where float32 can place it: lr is off by w's own rounding
+// (a few ulps of 1), which moves the line by that over flr pixels, so it fades out as its footprint falls from about 34 ulps
+// (4e-6: a jitter of a fraction of a pixel) to about 8 (1e-6), under which its pixels would fall on it at random, different in
+// every frame (the default example's w = (e^z - 1)/(e^z + 1) at |Re z| > 10, within float32's rounding of +-1: flr about 1e-8)
+float iso0lr(float lr, float flr, float px) { return iso0(lr, flr, px) * smoothstep(1e-6, 4e-6, flr); }
 float moire(vec2 w) { return smoothstep(0.18, 0.45, max(w.x, w.y)); }
 // isolines fade out where they would be denser than 3 px
 float dfade(float w) { return 1.0 - smoothstep(0.15, 0.35, w); }
@@ -266,7 +271,7 @@ vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g,
     vec3 c = mix(uPlane, pwheel(th, 0.75, 0.75, pb), 0.12);
     c = mix(c, uInk, 0.5 * iso(xm, fm, uDpr) * dfade(fm));
     c = mix(c, pwheel(th, uDark > 0.5 ? 0.80 : 0.55, 0.75, pb), iso(xp, fp, 1.25 * uDpr) * dfade(fp));
-    return mix(c, uInk, iso0(lr, flr, 1.75 * uDpr));
+    return mix(c, uInk, iso0lr(lr, flr, 1.75 * uDpr));
   }
   if (uStyle == 3) {        // Grid: pullback of the image's coordinate net
     vec3 c = mix(pwheel(th, 0.90, 0.75, pb), uPlane, 0.35);
@@ -280,7 +285,7 @@ vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g,
   float sm = sawAA(xm, fm), sp = sawAA(xp, fp);
   float d = 1.0 - smoothstep(0.25, 0.6, max(fm, fp));
   float L = 0.62 + d * (0.20 * (sm - 0.5) + 0.07 * (sp - 0.5));
-  return mix(pwheel(th, L, 0.62, pb), vec3(1.0), 0.6 * iso0(lr, flr, 1.25));
+  return mix(pwheel(th, L, 0.62, pb), vec3(1.0), 0.6 * iso0lr(lr, flr, 1.25));
 }
 `;
   // fixed-in-world light rig (spec 6.9), all in linear light
@@ -502,9 +507,15 @@ ${o.carry ? glsl`  vP = srcOf(c == 0 ? s0 : (c == 1 ? s1 : s2));
   // -f'' m2 / 2, m2 the mean of the corners' squared offsets from their mean (h^2 / 9 for the grid's right isosceles
   // triangles; kept to at least a twentieth of h^2, where a triangle near equilateral in z averages the term out). Near a
   // pole or a critical point of f the estimate grows. The error in units of s: the key's gradient (by differences, so
-  // the key's own poles count) times that distance)
+  // the key's own poles count) times that distance). A glide's frame (uMode past 0) draws its sheets with keys further
+  // apart than that bound: where z²'s pair ties, halfway along a step after it, the pair's keys differ by up to 10 units
+  // of s (the 99th percentile) where the bound is 0.3 to 0.9, while at rest they differ by 0.2. So a glide's bound is
+  // KEY_GLIDE_K times as wide; a wider one ties sheets that are only near (cos(z³)'s, of equal angle and radii a few %
+  // apart). The excess is about a fixed offset in z (#2811), so the factor falls short as the view zooms out; there the
+  // relative test, which PRE_KEY_RES also gives a glide's partners, ties them (#2783)
   vKErr = 0.0; vKDz = 0.0;
   if (uKRes.x == 2) {
+    const float KEY_GLIDE_K = 8.0;
     vec2 z0 = srcOf(s0), z1 = srcOf(s1), z2 = srcOf(s2), zb = (z0 + z1 + z2) / 3.0;
     vec2 a1 = z1 - z0, a2 = z2 - z0, b1 = w1 - w0, b2 = w2 - w0;
     vec2 fp = (vec2(b1.x * a1.x + b1.y * a1.y, b1.y * a1.x - b1.x * a1.y) + vec2(b2.x * a2.x + b2.y * a2.y, b2.y * a2.x - b2.x * a2.y)) / max(dot(a1, a1) + dot(a2, a2), 1e-30);
@@ -512,8 +523,8 @@ ${o.carry ? glsl`  vP = srcOf(c == 0 ? s0 : (c == 1 ? s1 : s2));
     vec2 m2 = (vec2(d0.x * d0.x - d0.y * d0.y, 2.0 * d0.x * d0.y) + vec2(d1.x * d1.x - d1.y * d1.y, 2.0 * d1.x * d1.y) + vec2(d2.x * d2.x - d2.y * d2.y, 2.0 * d2.x * d2.y)) / 3.0;
     float h = longest(z0, z1, z2);
     float f2 = 2.0 * len2(wm - (w0 + w1 + w2) / 3.0) / max(len2(m2), 0.05 * h * h + 1e-30);
-    float dz = 0.125 * f2 * h * h / max(len2(fp), 1e-30);
-    vKDz = dz;
+    float dz = 0.125 * f2 * h * h / max(len2(fp), 1e-30) * (uMode != 0 ? KEY_GLIDE_K : 1.0);
+    vKDz = uMode != 0 ? -dz : dz;
     float t0, t1, t2, sb = preKeyS(zb, t0);
     vKErr = length(vec2(preKeyS(zb + vec2(dz, 0.0), t1) - sb, preKeyS(zb + vec2(0.0, dz), t2) - sb));
   }
@@ -850,6 +861,11 @@ float preKeyDepth(vec2 sa, bool stepped) { float tie; return preKeyDepth(sa, ste
   //   radius as well as the angle (cos(z^3) has sheets of equal angle and radii a few % apart, z^3 = a and a + 2 pi, which
   //   an angle alone would tie). For z^3 then cos at rest 0.0075 to 0.01 read clean; 0.005 speckles the disc about w = 1,
   //   and from 0.015 a wedge behind the arc's tip about w = -1 shows the second sheet; without a rotation, uKBand alone.
+  // - a glide's frame (uMode past 0, which REGION_VS marks by a negative vKDz, since the fragment stages of the pre-mapped
+  //   meshes have no uMode) with an estimate and a rotation: either test ties, the estimate's (within its band) or
+  //   the pre-mapped mesh's (in the wide band), since a glide draws its partners further apart than the estimate by about
+  //   a fixed offset in z (REGION_VS's carry option, #2811), which KEY_GLIDE_K covers near the view's default scale and the
+  //   relative test as the view zooms out.
   // Within one unit of s, the inverse pass's own tie step, a fragment ties whatever the symmetry, as there (exp, Möbius,
   // square, sin also has F(-z + 2 pi i) = F(z), a rotation about i pi). Past it, two sheets the rotation does not carry
   // into each other are kept in the key's order. The others go behind them, by s.
@@ -860,14 +876,16 @@ float preKeyRes(vec2 sa) {
   float tie, s = preKeyS(sa, tie);
   if (uKRes.x == 1) return s / (KEY_SMAX + 1.0);
   float smin = texelFetch(uKMin, ivec2(gl_FragCoord.xy), 0).r * (KEY_SMAX + 1.0);
-  bool est = vKErr >= 0.0, orb = uKRes.y > 1;
-  float d = s - smin;
-  bool tied = d <= 1.0 || d <= (est ? max(uKBand, KEY_ERR_K * vKErr) : orb ? KEY_BAND_WIDE : uKBand);
+  bool est = vKErr >= 0.0, orb = uKRes.y > 1, gl = vKDz < 0.0 && est && orb;
+  float kdz = abs(vKDz);
+  float d = s - smin, be = max(uKBand, KEY_ERR_K * vKErr);
+  bool tied = d <= 1.0 || d <= (gl ? KEY_BAND_WIDE : est ? be : orb ? KEY_BAND_WIDE : uKBand);
   if (tied && d > 1.0 && orb) {
     vec2 c = 0.5 * (uKWin.xy + uKWin.zw), u = sa - c, v = texelFetch(uKPos, ivec2(gl_FragCoord.xy), 0).xy;
-    float n = float(uKRes.y), ph = n * (atan(u.y, u.x) - atan(v.y, v.x)), k = mod(floor(ph / TAU + 0.5), n);
-    if (est) tied = k > 0.5 ? abs(sin(0.5 * ph)) <= 0.5 * n * KEY_ERR_K * vKDz / max(length(u), 1e-30) + 1e-3 : length(u - v) <= KEY_ERR_K * vKDz;
-    else { float a = k * TAU / n; tied = length(u - mat2(cos(a), sin(a), -sin(a), cos(a)) * v) <= KEY_ORBIT_TOL * length(u); }
+    float n = float(uKRes.y), ph = n * (atan(u.y, u.x) - atan(v.y, v.x)), k = mod(floor(ph / TAU + 0.5), n), a = k * TAU / n;
+    bool rel = length(u - mat2(cos(a), sin(a), -sin(a), cos(a)) * v) <= KEY_ORBIT_TOL * length(u);
+    if (est) tied = (d <= be && (k > 0.5 ? abs(sin(0.5 * ph)) <= 0.5 * n * KEY_ERR_K * kdz / max(length(u), 1e-30) + 1e-3 : length(u - v) <= KEY_ERR_K * kdz)) || (gl && rel);
+    else tied = rel;
   }
   return tied ? 0.5 * tie : 0.5 + 0.5 * s / (KEY_SMAX + 1.0);
 }

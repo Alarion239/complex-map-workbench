@@ -78,8 +78,9 @@
   // the zeros and poles of a 'zp' step in its input plane (drawZpHandles): screen positions, the hovered one and the
   // selected one (Delete removes it); {k, kind: 'zeros' | 'poles', i}
   let zpHandlesL = [], zpHover = null, zpSel = null;
-  // (k: the stage the left plane shows, default its own: z's view is S.srcView, a later stage's V.left)
-  function leftView(k = leftStage()) { return k === 0 || (SV.on && svGliding()) ? S.srcView : V.left; }
+  // (k: the stage the left plane shows, default its own: z's view is S.srcView, a later stage's V.left; in the steps view,
+  // off a plane (a glide under way or held between two planes) the one camera every plane shares, which its frames are drawn in)
+  function leftView(k = leftStage()) { return k === 0 || (SV.on && svMoving()) ? S.srcView : V.left; }
   // a lost context (GPU reset) usually comes back: say so, and keep the unsupported message for a failed init
   function noGL(pane) {
     paneNote(pane, GLR.lost ? $t('The graphics card was reset. Restoring the view…') : $t('This view needs WebGL2, which this browser does not provide.'));
@@ -812,7 +813,7 @@
     if (info && !artMode && !figMode && pane === paneL) drawLandPicks(pane);
     glStatusNote(pane);
   }
-  render3D.linear = undefined; render3D.ticks = undefined; render3D.names = undefined; render3D.carried = undefined; render3D.box = undefined; render3D.mask = undefined; render3D.floor = undefined; render3D.muScales = undefined; render3D.sheetsInfo = undefined; render3D.standIn = undefined; render3D.pick = undefined; render3D.layers = undefined;
+  render3D.linear = undefined; render3D.ticks = undefined; render3D.names = undefined; render3D.carried = undefined; render3D.box = undefined; render3D.mask = undefined; render3D.floor = undefined; render3D.muScales = undefined; render3D.sheetsInfo = undefined; render3D.standIn = undefined; render3D.pick = undefined; render3D.layers = undefined; render3D.hName = undefined;
   // the Landscape's Inside-regions mask m (the frame's, null without) at the point (x, y) of its plane: its alpha 0 to 1,
   // null with no mask, and outside its box null, or with clamp the alpha of the nearest edge texel (the shader's);
   // px: the mask's pixels (RGBA, row by row) when the caller has read them for many points, else this point's is read
@@ -1074,8 +1075,9 @@
       ctx.globalAlpha = 1;
     }
     // a focused d/dz step plots its stage w_k (a function of z), any other step its own map f_k; the steps view names what
-    // the height reads on the shown plane (svHeightName)
-    const Fn = SV.on ? svHeightName('text') : S.focus === 0 ? 'F' : (typeof isDeriv === 'function' && isDeriv(S.focus) ? `w${sub(S.focus)}` : `f${sub(S.focus)}`);
+    // the height reads on the shown plane (svHeightName of leftStage: mid-glide the plane the floor's axis names name)
+    const Fn = SV.on ? svHeightName('text', leftStage()) : S.focus === 0 ? 'F' : (typeof isDeriv === 'function' && isDeriv(S.focus) ? `w${sub(S.focus)}` : `f${sub(S.focus)}`);
+    render3D.hName = Fn;   // (tests: __cmwLandHeight)
     const tl = { log: [['|', false], [Fn, true], ['|', false]], abs: [['|', false], [Fn, true], ['|', false]], re: [['Re ', false], [Fn, true]], im: [['Im ', false], [Fn, true]] }[S.height || 'log'];
     // above the ruler; if a tick label is there, further up, then beside the top of the ruler
     // (from below the floor the relief hangs over the top of the ruler: beside it first, never over the surface)

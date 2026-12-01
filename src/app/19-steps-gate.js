@@ -4,7 +4,8 @@
   // aheadFrom}; svCheck ends it when another chain is loaded under it (an edit on the thread, a Split or an undo, keeps
   // it); it polls every SV_GATE_POLL_MS and calls start when nothing is left to prepare. SV_GATE_HANG_MS is a hang guard
   // only: past it the wait shows a message with Retry and Cancel, and it never starts a glide that is not ready. Esc,
-  // the button again or Cancel cancels; nothing starts afterwards
+  // the button again or Cancel cancels; nothing starts afterwards. The carried colour's scratch is kept while the wait lasts (the
+  // wait is not a rest: GLR.carryHold), its keep time counting from the moment the wait ends
   const SV_GATE_POLL_MS = 100, SV_GATE_HANG_MS = 10000, SV_GATE_SHOW_MS = 300;
   // the ring's fill while the gauge has no total yet
   const SV_GATE_UNKNOWN_FILL = 0.25;
@@ -35,6 +36,7 @@
     if (SV.gate) return;
     if (!svGateNeeded(M)) { start(); return; }
     SV.gate = { btn, start, M, t0: performance.now(), timer: 0, hung: false, shown: false, toast: null, keep: null };
+    GLR.carryHold(true);
     if (was) Object.assign(SV.gate, { fill: was.fill, said: was.said, aheadFrom: was.aheadFrom });
     svPrestartSoon(0);
     if (svGateDraws()) requestRender('L');
@@ -63,6 +65,7 @@
     if (g.toast && g.toast.contains(document.activeElement)) g.btn.focus();
     if (g.toast) { const x = g.toast.querySelector('.toast-x'); if (x) x.click(); else g.toast.remove(); }
     SV.gate = null;
+    GLR.carryHold(false);
     requestRender('L');
     // (the live region's "Preparing the glide…" goes with the wait: a cancelled wait leaves no stale line, and the next wait
     // on another control says the line again as a change, which a screen reader announces; anything else the region says stays)
@@ -218,9 +221,13 @@
     if (svPlanes().length < 2) { svGateEnd(); return; }
     if (!svGateNeeded(g.M)) { svGateEnd(true); g.start(); return; }
     // (all else ready: the motion's frames are drawn ahead)
-    if (g.M && svAheadPart(g.M) && svReady().ready) svAheadRun(g.M);
+    const fill = !!(g.M && svAheadPart(g.M) && svReady().ready);
+    if (fill) svAheadRun(g.M);
     const t = performance.now() - g.t0;
-    if (!g.shown && t >= SV_GATE_SHOW_MS) {
+    // (a wait for the frames alone takes the gate's look only while they have more than SV_GATE_SHOW_MS left to draw: a fill
+    // that ends sooner, as one within the draw wait's cap does, would show the ring and say its words just before the glide)
+    const left = fill ? svAheadLeftMs(g.M) : null;
+    if (!g.shown && t >= SV_GATE_SHOW_MS && !(fill && (left == null || left <= SV_GATE_SHOW_MS))) {
       g.shown = true;
       if (SV.els.live) SV.els.live.textContent = $t('Preparing the glide…');
     } else if (g.sayAgain && SV.els.live) { g.sayAgain = false; SV.els.live.textContent = $t('Preparing the glide…'); }
