@@ -181,6 +181,11 @@ vec3 nanHatch(vec2 fc, float dpr) {
 }
 // the single line x = 0
 float iso0(float x, float w, float px) { float d = abs(x) / max(w, 1e-30); return 1.0 - smoothstep(0.5 * px - 0.5, 0.5 * px + 0.6, d); }
+// the |w| = 1 line (ln |w| = 0) at lr = ln |w| with footprint flr, where float32 can place it: lr is off by w's own rounding
+// (a few ulps of 1), which moves the line by that over flr pixels, so it fades out as its footprint falls from about 34 ulps
+// (4e-6: a jitter of a fraction of a pixel) to about 8 (1e-6), under which its pixels would fall on it at random, different in
+// every frame (the default example's w = (e^z - 1)/(e^z + 1) at |Re z| > 10, within float32's rounding of +-1: flr about 1e-8)
+float iso0lr(float lr, float flr, float px) { return iso0(lr, flr, px) * smoothstep(1e-6, 4e-6, flr); }
 float moire(vec2 w) { return smoothstep(0.18, 0.45, max(w.x, w.y)); }
 // isolines fade out where they would be denser than 3 px
 float dfade(float w) { return 1.0 - smoothstep(0.15, 0.35, w); }
@@ -266,7 +271,7 @@ vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g,
     vec3 c = mix(uPlane, pwheel(th, 0.75, 0.75, pb), 0.12);
     c = mix(c, uInk, 0.5 * iso(xm, fm, uDpr) * dfade(fm));
     c = mix(c, pwheel(th, uDark > 0.5 ? 0.80 : 0.55, 0.75, pb), iso(xp, fp, 1.25 * uDpr) * dfade(fp));
-    return mix(c, uInk, iso0(lr, flr, 1.75 * uDpr));
+    return mix(c, uInk, iso0lr(lr, flr, 1.75 * uDpr));
   }
   if (uStyle == 3) {        // Grid: pullback of the image's coordinate net
     vec3 c = mix(pwheel(th, 0.90, 0.75, pb), uPlane, 0.35);
@@ -280,7 +285,7 @@ vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g,
   float sm = sawAA(xm, fm), sp = sawAA(xp, fp);
   float d = 1.0 - smoothstep(0.25, 0.6, max(fm, fp));
   float L = 0.62 + d * (0.20 * (sm - 0.5) + 0.07 * (sp - 0.5));
-  return mix(pwheel(th, L, 0.62, pb), vec3(1.0), 0.6 * iso0(lr, flr, 1.25));
+  return mix(pwheel(th, L, 0.62, pb), vec3(1.0), 0.6 * iso0lr(lr, flr, 1.25));
 }
 `;
   // fixed-in-world light rig (spec 6.9), all in linear light
