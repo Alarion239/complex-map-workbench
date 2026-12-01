@@ -2097,39 +2097,6 @@
     svHeldOn = key === null ? null : { key, asks: renderAsks, mf: null, cm: [], pre: 0 };
     return false;
   }
-  // The plots under a glide's carried colour (plane b's picture at rest, plane a's no-value colour over it) read nothing
-  // of u: every frame of a glide draws the same picture there. Drawn into a fresh frame once, it is kept (GLR.layerKeep)
-  // under the key of what the plots read, and drawn back from there while the key holds; at rest it is dropped. A frame
-  // already open (the regions' mask under the colour) draws the plots itself, and so does a frame of another device
-  // size than the left pane's (an export's: the layer serves the screen and the frames drawn ahead for it, through a
-  // proxy of the pane). svPlotsUse: the frames that drew them and
-  // that drew them back (the tests read it); SV.plotsKeep 0 (a test hook's) draws them every frame
-  const SV_PLOTS = 'svPlots';
-  let svPlotsKey = null;
-  const svPlotsUse = { drawn: 0, kept: 0 };
-  // (the key of what the plots read, or null when this frame draws them itself: a frame of another size than the left
-  // pane's, or SV.plotsKeep 0)
-  function svPlotsKeyOf(pane, a, b) {
-    if (SV.plotsKeep === 0 || pane.pw !== paneL.pw || pane.ph !== paneL.ph) return null;
-    return [a, b, pane.pw, pane.ph, pane.dpr, JSON.stringify(pane.view), chainSig[nSteps()], svT(), S.dc, S.sectors || 12, dcGridStep(),
-      GLR.palette(), TH.planeRGB, TH.inkRGB, TH.dark, SV.restPaint, svColoured(a), svColoured(b)].join('|');
-  }
-  function svPlotsUnder(pane, frame, a, b, draw) {
-    const key = frame.open ? null : svPlotsKeyOf(pane, a, b);
-    if (key === null) { draw(); return; }
-    GLR.begin(pane.pw, pane.ph);
-    frame.open = true;
-    if (key === svPlotsKey && GLR.layerDraw(SV_PLOTS)) { svPlotsUse.kept++; return; }
-    draw();
-    svPlotsUse.drawn++;
-    // (a plot whose program still links drew a stand-in or nothing: not a picture to keep)
-    svPlotsKey = !GLR.frameStatus().pending && GLR.layerKeep(SV_PLOTS) ? key : null;
-  }
-  function svPlotsDrop() {
-    if (svPlotsKey === null) return;
-    svPlotsKey = null;
-    GLR.layerDrop(SV_PLOTS);
-  }
   // hold: the place a waiting glide is drawn at instead of the thread's (svDrawPlane's svLinkHold), or null; asks: the
   // frames asked for (renderAsks) before that hold asked for its own
   function svRenderMoving(pane, hold = null, asks = renderAsks) {
@@ -2288,14 +2255,17 @@
     })) {
       // (drawn: the frame is on the page)
     } else {
-      colour();
+      // (a moving frame over its budget: the colour layer, and at a high device pixel ratio the regions pulled back over it, at half
+      // resolution, svHalfColour)
+      const half = !mask && svHalfColour(pane, frame, still || rest, (p) => { pane = p; }, colour, () => pullLayer(true));
+      if (!half) colour();
       // the grid under the colour layer and the outlines over it, in the same frame: the frame's one copy goes
       // to the page. Inside regions in 2D (the mask is a pass over the colour layer), the layers go one by one, the grid
       // first
       if (!mask) {
         if (!frame.open) { GLR.begin(pane.pw, pane.ph); frame.open = true; }
         grid(true);
-        pullLayer(true);
+        if (half !== 2) pullLayer(true);
         if (!bare) svOutlines(pane, map, frame, col);
         GLR.blit(pane.ctx);
         frame.open = false;
@@ -2312,9 +2282,10 @@
     if (bare) { glStatusNote(pane, true); return; }   // (the colour layer alone: its status is the pane's, with no note)
     if (col) colourGrid(pane);
     // (the points, carried too; at rest the plane's rulers, as every plane has)
-    // (the paths t -> H_t(z) of the glide's run, svPathsSource: the classic deformation's, under the points)
+    // (the paths t -> H_t(z) of the glide's run, svPathsSource: the classic deformation's, under the points, faded in and
+    // out at the run's ends)
     const paths = svPathsSource();
-    if (paths) { try { drawMorphPathsX(pane, morphSelScreen(pane, paths), F, null, { T: paths.T, side: 'L' }); } catch (e) { console.error('steps view paths', e); } }
+    if (paths) { try { drawMorphPathsX(pane, morphSelScreen(pane, paths), F, null, { T: paths.T, side: 'L', ends: paths.Tend }); } catch (e) { console.error('steps view paths', e); } }
     cutHandlesL = still && rest ? drawCuts(pane, a, true, false) : [];
     // (a frame between two planes shows the cuts as the plane it is nearest to does at rest: hatches and the branch point's dot on the cuts of that plane, and a
     // handle on each editable cut: while the glide is under way inert (cutMarksL), on a frame parked between two planes one that a drag turns, the pointer pulled
@@ -2682,7 +2653,7 @@
     if (paths) {
       try {
         const sel = morphSelGlobe(pane, { MVP: info.MVP, eye: info.eye }, paths, S.srcView);
-        drawMorphPathsX(pane, sel, F, globeSelP(info, pane.w, pane.h, 0.02), { T: paths.T, side: 'L' });
+        drawMorphPathsX(pane, sel, F, globeSelP(info, pane.w, pane.h, 0.02), { T: paths.T, side: 'L', ends: paths.Tend });
       } catch (e) { console.error('steps view globe paths', e); mfGlobeDrawn = { T: paths.T, heads: 0, error: String((e && e.message) || e) }; }
     }
     if (info) { const cp = svCutPlan(bt); drawCutCurvesAt(pane, cp.mapFor, sphereProj(pane, info, 1), cp.pre, u > SV_REST_U && b !== a ? SV_CUT_THIN : 1); }

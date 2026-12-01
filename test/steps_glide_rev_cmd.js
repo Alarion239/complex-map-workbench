@@ -117,8 +117,9 @@ await view(1440, 900, false, false);
   await ev(`__cmwSet('srcView', { cx: 0, cy: 0, s: 300 }), 1`);
   await park(0);
   await ev('window.__gi.pw = Object.assign(__giGrab(), { v: { cx: 0, cy: 0, s: 300 } }), 1');
-  // (the table before the zoom, read before the view moves, once none is being built or warmed: the new one may land
-  // within the park below, and one for this view still landing would end the wait for it)
+  // (the table before the zoom, read before the view moves, once none is being built or warmed: the park below waits for
+  // the glides made ready, which can include the new table landing, warming and being taken into use, and one for this
+  // view still landing would end the wait for it)
   await settled({ max: 180000, until: '(() => { const k = __cmwGlideRev(); return !k.busy && !k.warm; })()' });
   const kz = (await ev('__cmwGlideRev()')).key;
   await ev(`__cmwSet('srcView', { cx: 0, cy: 0.5, s: 900 }), 1`);

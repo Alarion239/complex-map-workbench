@@ -301,7 +301,9 @@
   // that one is the identity), asked for while the frame's own programs link (smFor's linkOf), their source points mapped by
   // the frame's map (carriedPos) and coloured as a plane at rest is (carriedW: the points of the colour plane, z itself at
   // T = 0), with the program that carries no chain; false unless every shape has its mesh. The polar ring has no
-  // SphereMesh: the pane's far corners stay bare. None in the Cauchy style, whose carried colour has no chain-free program
+  // SphereMesh: the pane's far corners stay bare. None in the Cauchy style, whose carried colour has no chain-free program.
+  // Under Inside regions the draws write the frame's alpha too (the colour is kept where alpha is: the regions' mask is drawn by
+  // programs that link as the colour's do, and the meshes are the regions' own images)
   function carryGlideStandIn(shapes, map, still, T, carry, key, pane, moving, ties) {
     const ends = still || !map.mode || carry.cauchy ? null : homEnds(normalizeMap(map));
     if (!ends) return false;
@@ -315,8 +317,11 @@
       pre.push({ e: smd.e, res });
     }
     const m = pre.length;
-    return m > 0 && pre.every((d) => carriedW(d.e, T, preZ, map)) && pre.every((d) => carriedPos(d.e, map, preZ, lim, moving))
-      && carryResolved(() => pre.every((d, i) => GLR.drawPreMapped(d.res, { map, view: pane.view, dpr: pane.dpr, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry: Object.assign({}, carry, { w: true }), key, depth: m === 1 ? 'only' : i === 0 ? 'first' : i === m - 1 ? 'last' : 'mid', preZ, posed: true })), ties);
+    if (!(m > 0 && pre.every((d) => carriedW(d.e, T, preZ, map)) && pre.every((d) => carriedPos(d.e, map, preZ, lim, moving)))) return false;
+    const was = svMaskOn() ? GLR.writeMask(true, true) : null;
+    try {
+      return carryResolved(() => pre.every((d, i) => GLR.drawPreMapped(d.res, { map, view: pane.view, dpr: pane.dpr, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry: Object.assign({}, carry, { w: true }), key, depth: m === 1 ? 'only' : i === 0 ? 'first' : i === m - 1 ? 'last' : 'mid', preZ, posed: true })), ties);
+    } finally { if (was) GLR.writeMask(was[0], was[1]); }
   }
   // job j's G at source point z, an evaluation: [ln |G| * PRE_ARG, arg G * PRE_ARG, G's real and imaginary parts]; on a
   // pole, ln |G| at PRE_LN, arg 0 and the parts infinite
