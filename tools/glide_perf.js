@@ -5,8 +5,8 @@
 //
 //   node tools/glide_perf.js [--dist DIR | --url URL] [--scenes a,b,...] [--reps N] [--dpr N] [--sync 0|1] [--setup EXPR]
 //                            [--until EXPR] [--prof] [--label L] [--out FILE]
-//   node tools/glide_perf.js --frames [--scales f,f,...] [--centre x,y] [--shots DIR] [--dist DIR | --url URL] [--scenes ...]
-//                            [--dpr N] [--setup EXPR] [--label L] [--out FILE]
+//   node tools/glide_perf.js --frames [--scales f,f,...] [--centre x,y] [--half MS] [--shots DIR] [--dist DIR | --url URL]
+//                            [--scenes ...] [--dpr N] [--setup EXPR] [--label L] [--out FILE]
 //
 // --dist DIR   a built dist/ (python3 build.py), served by this script on a free port; the default is the checkout's dist/.
 // --url URL    the base of a page server that serves dist/ instead, e.g. http://localhost:8793/ (test.html is opened under it).
@@ -31,10 +31,12 @@
 //              0 -> last plane and back at a fixed glide clock (1/60 s a frame), every frame of the left pane read, and its breaks
 //              reported: pops (a one-frame spike of the change per unit of x), still changes (the picture changes while x does
 //              not: a renderer or a layer switching at the glide's ends), strobe runs (zoomed far in), half/full switches and
-//              specks; a verdict smooth / steps / breaks per glide (glide_frames.js's header). The Landscape (land) is read at
-//              its own camera only. No time is read: lavapipe serves.
+//              specks; a verdict smooth / steps / breaks / too little change per glide (glide_frames.js's header). The
+//              Landscape (land) is read at its own camera only. No time is read: lavapipe serves.
 // --scales     --frames: the srcView scales, as factors of the scene's own (default 0.25,1,4,20,40,200)
 // --centre x,y --frames: the point the scales zoom about (default the scene's centre), e.g. a pole: --centre 0,1 for rat's i
+// --half MS    --frames: the half-resolution governor's frame reading pinned at MS (#2801: under the fixed glide clock it is
+//              off, so its switches show only with --half; over the budget, 14, it draws half frames, e.g. --half 40)
 // --shots DIR  --frames: the frames about each flagged one, as PNG at half size, <scene>.x<scale>.<to>.<frame>.png
 // The browser is the perf suite's (test/regress/perf/cdp.js: Chrome, with the platform's ANGLE back end, Metal on a Mac; CMW_ANGLE
 // and CMW_CHROME_ARGS as there), 1440 x 900, one fresh profile per run. Its timings are only comparable on a quiet machine.
@@ -143,7 +145,7 @@ async function main() {
   const o = { dist: opt('dist', null), url: opt('url', null) };
   const scenes = opt('scenes', 'poly,rat,def,pull,land,defin').split(',');
   for (const s of scenes) if (!RUNS[s]) throw new Error(`no scene ${s}: ${Object.keys(RUNS).join(', ')}`);
-  const FRAMES = argv.includes('--frames'), SCALES = opt('scales', '0.25,1,4,20,40,200').split(',').map(Number), CENTRE = opt('centre', null), SHOTS = opt('shots', null);
+  const FRAMES = argv.includes('--frames'), SCALES = opt('scales', '0.25,1,4,20,40,200').split(',').map(Number), CENTRE = opt('centre', null), SHOTS = opt('shots', null), HALF = opt('half', null);
   const REPS = +opt('reps', '3'), DPR = +opt('dpr', '1'), SYNC = opt('sync', '1') === '1', SETUP = opt('setup', ''), UNTIL = opt('until', ''), PROF = argv.includes('--prof');
   const OUT = opt('out', null), LABEL = opt('label', o.url ? 'url' : path.basename(path.dirname(path.resolve(o.dist || path.join(ROOT, 'dist')))));
   const { base, close } = await pageBase(o);
@@ -154,7 +156,7 @@ async function main() {
     if (FRAMES) {
       for (const key of scenes) {
         try {
-          const res = out[key] = await Frames.check(B, base, key, SCALES, { openRun, settle, stateOf, RUNS }, { setup: SETUP, shots: SHOTS, centre: CENTRE && CENTRE.split(',').map(Number) });
+          const res = out[key] = await Frames.check(B, base, key, SCALES, { openRun, settle, stateOf, RUNS }, { setup: SETUP, shots: SHOTS, half: HALF, centre: CENTRE && CENTRE.split(',').map(Number) });
           for (const f of Object.keys(res)) for (const to of ['last', 0]) console.log(`${LABEL} ${key} x${f} ->${to}: ${Frames.line(res[f][to])}`);
         } catch (e) {
           out[key] = { error: String(e).slice(0, 300) };

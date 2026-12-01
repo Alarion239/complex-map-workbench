@@ -4,23 +4,27 @@
 // draw, and the frames judged by analyse(): the breaks the eye sees (#2737, Alexander's bar: no hard breaks, the same
 // smoothness at every zoom). No timing is read; lavapipe is as good as a GPU for it.
 //
-// A frame's change: the mean absolute change of the pane's pixels (half size, r, g and b) from the frame before, 0..255.
+// A frame's change: the mean absolute change of the pane's pixels (half size, r, g and b) from the frame before, 0..255. Its
+// place: the one the picture was drawn at (the glide record's b - 1 + u, __cmwSteps().glide, when the frame drew a new one), so
+// a picture is never paired with a place the app has moved on from; else (at rest, a plane's own frame) __cmwSteps().x. A frame is judged when it moved and changed by over JUDGE.
 // analyse(frames) -> { pops, still, strobe, half, specksMax, verdict, ... }:
-//   pop     a frame whose change per unit of x moved is over POP times both neighbours' (a one-frame spike; the glide's easing
-//           and a step boundary, where the rate changes and stays, are not pops)
+//   pop     a run of at most 3 judged frames whose change per unit of x moved is over POP times the median of the 6 judged
+//           frames about them (a spike of one to three frames; the glide's easing and a step boundary, where the rate changes
+//           and stays, are not pops); its frame is the run's peak
 //   still   a frame whose picture changed by over STILL with x unchanged: a switch of renderer or of a layer at the glide's
 //           ends (rest picture <-> glide picture), or a frame redrawn differently while held
-//   strobe  the longest run of moving frames whose rate goes up or down by over POP from the frame before: the motion of a
-//           frame crosses more than a cell of the colouring's pattern (zoomed far in)
-//   half    the frames where the half-resolution governor (#2801) switches between half and full
+//   strobe  the longest run of judged frames whose rate goes up or down by over POP from the frame before, or of more than 3
+//           spiked frames: the motion of a frame crosses more than a cell of the colouring's pattern (zoomed far in)
+//   half    the frames where the half-resolution governor (#2801) switches between half and full. Under the fixed glide clock
+//           the governor is off unless its readings are pinned (check()'s o.half: __cmwSteps({ halfMs }))
 //   specks  the most specks on a frame (test/lib/carry_kit.js specks(): pixels whose hue stands apart from all four
 //           neighbours', the speckle of a front sheet that flips pixel by pixel)
-//   verdict 'breaks' (a pop, a still change over 1, or a strobe run of 2 or more), 'steps' (still changes of STILL..1 only)
-//           or 'smooth'
+//   verdict 'breaks' (a pop, a still change over 1, or a strobe run of 2 or more), 'steps' (still changes of STILL..1 only),
+//           'smooth', or 'too little change' (no frame judged: the glide did not move the picture enough to read)
 const fs = require('fs');
 const path = require('path');
 
-const POP = 2, STILL = 0.25, SPECK_HUE = 45, SPECK_CHROMA = 40;
+const POP = 2, STILL = 0.25, JUDGE = 0.3, SPECK_HUE = 45, SPECK_CHROMA = 40;
 
 // the page side: window.__gf, its frames read on the page's own animation frames after the app's draw
 const CAP = `(() => {
@@ -47,7 +51,11 @@ const CAP = `(() => {
       const e = Math.abs(d[i] - F.prev[i]) + Math.abs(d[i + 1] - F.prev[i + 1]) + Math.abs(d[i + 2] - F.prev[i + 2]); sum += e;
       if (e > 96) { const x = p % w, y = (p / w) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
     const s = __cmwSteps(), g = s.glide, hf = s.half;
-    F.fr.push({ x: +s.x.toFixed(4), d: F.prev ? +(sum / (3 * w * h)).toFixed(3) : null, box: x1 >= 0 ? [x0 * 2, y0 * 2, x1 * 2, y1 * 2] : null,
+    // (the record is a new object for each glide frame drawn; a frame drawn otherwise, on a plane, keeps the last one)
+    const fresh = g && g !== F.rec && !g.all && g.b != null && g.u != null;
+    const x = s.moving && fresh ? g.b - 1 + g.u : s.x;
+    F.rec = g;
+    F.fr.push({ x: +x.toFixed(4), d: F.prev ? +(sum / (3 * w * h)).toFixed(3) : null, box: x1 >= 0 ? [x0 * 2, y0 * 2, x1 * 2, y1 * 2] : null,
       specks: specks(full.data, c.width, c.height), path: g ? g.path : null, halfN: hf && hf.frames ? hf.frames.half : null });
     if (keep) F.imgs.push(F.sm.toDataURL('image/png'));
     F.prev = d;
@@ -61,26 +69,37 @@ const CAP = `(() => {
 // a glide's frames ({ x, d, box, specks, path, halfN }, in order; d null on the first) judged, as the header says
 function analyse(fr) {
   const r = fr.map((f, i) => Object.assign({ i, dx: i ? Math.abs(f.x - fr[i - 1].x) : 0 }, f));
-  for (const f of r) f.rate = f.d != null && f.dx > 0 ? f.d / f.dx : null;
-  const pops = [], still = [], half = [];
-  let alt = 0, strobe = 0;
+  for (const f of r) f.rate = f.d != null && f.dx > 0 && f.d > JUDGE ? f.d / f.dx : null;
+  const J = r.filter((f) => f.rate != null), still = [], half = [];
+  // (pops: each judged frame against the median of the 6 judged frames about it; runs of spiked frames)
+  const med = (a) => { const q = a.slice().sort((u, v) => u - v), m = q.length >> 1; return q.length % 2 ? q[m] : (q[m - 1] + q[m]) / 2; };
+  const spiked = J.map((f, k) => { const nb = J.slice(Math.max(0, k - 3), k).concat(J.slice(k + 1, k + 4)).map((n) => n.rate); return nb.length >= 2 && f.rate > POP * med(nb) ? f.rate / med(nb) : 0; });
+  const pops = [];
+  let strobe = 0;
+  for (let k = 0; k < J.length;) {
+    if (!spiked[k]) { k++; continue; }
+    let e = k;
+    while (e + 1 < J.length && spiked[e + 1] && J[e + 1].i === J[e].i + 1) e++;
+    if (e - k + 1 <= 3) { let m = k; for (let j = k; j <= e; j++) if (spiked[j] > spiked[m]) m = j; const f = J[m]; pops.push({ i: f.i, frames: e - k + 1, spike: +spiked[m].toFixed(2), d: f.d, x: f.x, box: f.box, path: f.path }); }
+    else strobe = Math.max(strobe, e - k + 1);
+    k = e + 1;
+  }
+  // (strobe: the rate up or down by over POP from the judged frame just before; a frame not judged ends the run)
+  let alt = 0;
+  for (let k = 1; k < J.length; k++) {
+    const f = J[k], a = J[k - 1];
+    if (a.i === f.i - 1 && (f.rate / a.rate > POP || a.rate / f.rate > POP)) strobe = Math.max(strobe, ++alt);
+    else alt = 0;
+  }
   for (let i = 1; i < r.length; i++) {
-    const f = r[i], a = r[i - 1], b = r[i + 1];
+    const f = r[i], a = r[i - 1];
     // (a frame drawn at half resolution raises the governor's count of half frames)
     f.isHalf = a.halfN != null && f.halfN != null && f.halfN > a.halfN;
     if (i >= 2 && f.isHalf !== !!a.isHalf && f.d != null) half.push({ i, to: f.isHalf ? 'half' : 'full', d: f.d, x: f.x });
-    if (f.rate != null && f.d > 0.3) {
-      const nb = [a.rate, b && b.rate].filter((v) => v != null);
-      if (nb.length) {
-        const spike = f.rate / Math.max(...nb);
-        if (spike > POP) pops.push({ i, spike: +spike.toFixed(2), d: f.d, x: f.x, box: f.box, path: f.path });
-        if (a.rate && (f.rate / a.rate > POP || a.rate / f.rate > POP)) strobe = Math.max(strobe, ++alt);
-        else alt = 0;
-      }
-    } else if (f.d != null && f.d > STILL && f.dx === 0) still.push({ i, d: f.d, x: f.x, box: f.box, path: f.path });
+    if (f.d != null && f.d > STILL && f.dx === 0) still.push({ i, d: f.d, x: f.x, box: f.box, path: f.path });
   }
-  const verdict = pops.length || still.some((s) => s.d > 1) || strobe >= 2 ? 'breaks' : still.length ? 'steps' : 'smooth';
-  return { frames: fr.length, verdict, pops: pops.sort((p, q) => q.spike - p.spike), still, strobe, half,
+  const verdict = pops.length || still.some((v) => v.d > 1) || strobe >= 2 ? 'breaks' : still.length ? 'steps' : J.length ? 'smooth' : 'too little change';
+  return { frames: fr.length, judged: J.length, verdict, pops: pops.sort((p, q) => q.spike - p.spike), still, strobe, half,
     specksMax: Math.max(0, ...fr.map((f) => f.specks || 0)), specksAt: fr.reduce((m, f, i) => ((f.specks || 0) > (fr[m].specks || 0) ? i : m), 0),
     paths: [...new Set(fr.map((f) => f.path).filter(Boolean))] };
 }
@@ -88,11 +107,13 @@ function analyse(fr) {
 // one line for a glide's analysis
 const line = (g) => `${g.verdict}: pops ${g.pops.length ? g.pops.slice(0, 3).map((p) => `#${p.i} ${p.spike}x (change ${p.d}, x ${p.x})`).join(', ') : '-'}`
   + ` | still ${g.still.length ? g.still.slice(0, 3).map((s) => `#${s.i} ${s.d} at x ${s.x}`).join(', ') : '-'} | strobe ${g.strobe}`
-  + ` | half switches ${g.half.length} | specks max ${g.specksMax} | ${g.paths.join('/') || '-'}`;
+  + ` | half ${g.halfOff ? 'off (fixed clock; --half MS pins it)' : `switches ${g.half.length}`} | specks max ${g.specksMax} | ${g.paths.join('/') || '-'}`
+  + (g.err ? ` | ERROR ${g.err}` : '');
 
 // the check for scene `key` at each srcView scale of scales (factors of the scene's own s; about centre [x, y], else the
 // scene's centre), on browser B (glide_perf.js's launch); P: glide_perf.js's openRun, settle, stateOf, RUNS. o.setup: a page
-// expression evaluated before each scale's glides; o.shots: a folder for the frames about each flagged one (PNG, half size).
+// expression evaluated before each scale's glides; o.half: ms, the half-resolution governor's reading pinned at it (else the
+// governor is off under the fixed clock); o.shots: a folder for the frames about each flagged one (PNG, half size).
 // -> { [scale]: { last, 0: analyse()'s, with its frames } }
 async function check(B, base, key, scales, P, o = {}) {
   const [, surf, scope] = P.RUNS[key];
@@ -103,18 +124,22 @@ async function check(B, base, key, scales, P, o = {}) {
   for (const f of surf === 'land' ? [1] : scales) {
     const v = { cx: o.centre ? o.centre[0] : v0.cx, cy: o.centre ? o.centre[1] : v0.cy, s: v0.s * f };
     await B.ev(`(__cmwSteps({ go: 0, now: true }), ${surf === 'land' ? '1' : `__cmwSet('srcView', ${JSON.stringify(v)})`}, 1)`);
-    await B.until('(() => { const s = __cmwSteps(); return !s.moving && (!s.ready || s.ready.ready); })()', 180000, 250).catch(() => {});
+    const ready = await B.until('(() => { const s = __cmwSteps(); return !s.moving && (!s.ready || s.ready.ready); })()', 180000, 250).then(() => true, () => false);
+    if (o.half) await B.ev(`(__cmwSteps({ halfMs: ${+o.half} }), 1)`);
     if (o.setup) await B.ev(o.setup);
     await P.settle(B, 20000);
     await B.ev(CAP);
     res[f] = {};
     for (const to of ['last', 0]) {
       await B.ev(`(__gf.start(${!!o.shots}), __cmwSteps({ clock: 1000 / 60, go: ${to === 'last' ? '__cmwSteps().planes.length - 1' : 0} }), 1)`);
-      await B.until('!__cmwSteps().moving', 300000, 100).catch(() => {});
+      const errs = [];
+      await B.until('!__cmwSteps().moving', 300000, 100).catch(() => errs.push('the glide did not end within 300 s'));
       await P.settle(B, 15000);
       await B.ev('(__gf.stop(), __cmwSteps({ clock: 0 }), 1)');
-      const fr = await B.ev('__gf.fr');
-      const g = Object.assign(analyse(fr), { err: await B.ev('__gf.err || null'), fr });
+      const fr = await B.ev('__gf.fr'), pe = await B.ev('__gf.err || null');
+      if (pe) errs.push(pe);
+      if (!ready) errs.push('the chain was not prepared within 180 s');
+      const g = Object.assign(analyse(fr), { err: errs.join('; ') || null, halfOff: !o.half, fr });
       if (o.shots) {
         fs.mkdirSync(o.shots, { recursive: true });
         const want = new Set(g.pops.slice(0, 3).concat(g.still.slice(0, 3)).flatMap((p) => [p.i - 1, p.i, p.i + 1]).filter((i) => i >= 0 && i < fr.length));

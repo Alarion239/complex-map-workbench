@@ -2,24 +2,26 @@
 // from the frame before, as the page side reads them.
 // (a) a smooth glide: eased over 0 -> 2, the second step changing the picture 5 times as fast per unit of x (a step's
 //     boundary is no pop), with the rest frames before and after it: smooth, no pop, no still change, no strobe;
-// (b) one frame mid-glide changing 4 times as much as its neighbours: a pop at that frame;
+// (b) one frame mid-glide changing 4 times as much as its neighbours: a pop at that frame; two such frames: one pop of 2;
 // (c) the first frame at x = 0 changing by 5 before anything moved (the rest picture switching to the glide's): a still
 //     change, and 'breaks'; one of 0.5: 'steps';
 // (d) every other frame changing 6 times as much (zoomed far in): a strobe run, 'breaks';
 // (e) the half-resolution count rising from frame 3 to the last moving frame: two switches, to half and back to full;
-// (f) specks: the most on a frame, and where.
+// (f) specks: the most on a frame, and where;
+// (g) a read a frame late: paired with its drawn place, smooth; paired with the app's newer place, a false break;
+// (h) a glide whose every change is under 0.3: 'too little change', not smooth.
 // Run: node test/t_glide_frames.js
 const { analyse } = require('../tools/glide_frames.js');
 let checks = 0, failed = 0;
 const check = (name, cond, got) => { checks++; if (!cond) { failed++; console.log('FAIL', name, got === undefined ? '' : JSON.stringify(got)); } };
 
 // a glide of n frames over x 0 -> 2 (smoothstep easing), with two rest frames before and after; its change per unit of x:
-// 4 on the first step, 20 on the second; f(fr, i) edits frame i
+// 40 on the first step, 200 on the second (a mid-glide frame changes by about 2 and 10, as the sweep's did); edit(fr) edits it
 const glide = (edit) => {
   const n = 60, fr = [{ x: 0, d: null, specks: 0, path: null, halfN: 0 }, { x: 0, d: 0, specks: 0, path: null, halfN: 0 }];
   for (let k = 1; k <= n; k++) {
     const t = k / n, x = +(2 * t * t * (3 - 2 * t)).toFixed(4), p = fr[fr.length - 1].x;
-    const d = +((Math.min(x, 1) - Math.min(p, 1)) * 4 + (Math.max(x, 1) - Math.max(p, 1)) * 20).toFixed(3);
+    const d = +((Math.min(x, 1) - Math.min(p, 1)) * 40 + (Math.max(x, 1) - Math.max(p, 1)) * 200).toFixed(3);
     fr.push({ x, d, specks: 0, path: x <= 1 ? 'inverse' : 'mesh', halfN: 0 });
   }
   fr.push({ x: 2, d: 0, specks: 0, path: 'mesh', halfN: 0 }, { x: 2, d: 0, specks: 0, path: 'mesh', halfN: 0 });
@@ -41,6 +43,9 @@ check('(b) a one-frame spike is a pop, at that frame', b.pops.length === 1 && b.
 check('(b) and the glide breaks', b.verdict === 'breaks', b.verdict);
 // (the frames on either side of the spike are not pops: their rate is under their other neighbour's)
 check('(b) its neighbours are not pops', !b.pops.some((p) => p.i === 19 || p.i === 21), b.pops);
+const b2 = analyse(glide((fr) => { for (const i of [20, 21]) fr[i].d = +(fr[i].d * 4).toFixed(3); }));
+check('(b) a spike over two frames is one pop, of 2 frames', b2.pops.length === 1 && b2.pops[0].frames === 2 && [20, 21].includes(b2.pops[0].i), b2.pops);
+check('(b) and breaks', b2.verdict === 'breaks', b2.verdict);
 
 // (c)
 const c = analyse(glide((fr) => { fr[1].d = 5; }));
@@ -55,6 +60,17 @@ check('(c) a change of 0.2 at rest is under the threshold', c3.verdict === 'smoo
 const d = analyse(glide((fr) => { for (let i = 20; i < 30; i += 2) fr[i].d = +(fr[i].d * 6).toFixed(3); }));
 check('(d) every other frame 6 times as much: a strobe run of 2 or more', d.strobe >= 2, d.strobe);
 check('(d) breaks', d.verdict === 'breaks', d.verdict);
+
+// (g) a read a frame late (the app drawing after the tool's read). The capture pairs each picture with the place it was drawn at
+// (the glide record's), so a late read shifts the place with the picture: one frame read twice, and the glide stays smooth.
+// Paired with the app's newer place instead, the same pictures make a false pop at the glide's end: why the capture pairs them
+const g = analyse(glide((fr) => { fr.splice(30, 0, Object.assign({}, fr[29], { d: 0 })); }));
+check('(g) a frame read twice (picture and drawn place together) is still smooth', g.verdict === 'smooth' && g.pops.length === 0, g);
+const g2 = analyse(glide((fr) => { for (let i = fr.length - 1; i > 2; i--) fr[i].d = fr[i - 1].d; }));
+check('(g) pictures a frame behind the app\'s place read as a break (the pairing the capture avoids)', g2.verdict === 'breaks', g2.verdict);
+// (h) a glide that changes the picture too little to judge (every change under 0.3) is not called smooth
+const h = analyse(glide((fr) => { for (const f of fr) if (f.d != null) f.d = +(f.d / 100).toFixed(4); }));
+check('(h) too little change to judge', h.verdict === 'too little change' && h.judged === 0, { verdict: h.verdict, judged: h.judged });
 
 // (e)
 const e = analyse(glide((fr) => { let n = 0; for (let i = 0; i < fr.length; i++) { if (i >= 3 && i <= fr.length - 3) n++; fr[i].halfN = n; } }));
