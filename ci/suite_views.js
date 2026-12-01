@@ -83,6 +83,7 @@ const VIEWS = {
   'steps_ahead_plan_cmd.js': steps(),
   'steps_ahead_probe_cmd.js': steps(),
   'steps_tie_status_cmd.js': steps(),
+  'steps_ahead_cap_cmd.js': steps(),
   'steps_wait_say_cmd.js': steps(),
   'steps_wait_unknown_cmd.js': steps(),
   'steps_idle_forced_cmd.js': steps(),
@@ -98,6 +99,7 @@ const VIEWS = {
   'steps_glide_cut_cmd.js': steps(),
   'steps_glide_plots_keep_cmd.js': steps({ pin: true }),
   'steps_tiles_unit_line_cmd.js': steps({ pin: true }),
+  'steps_glide_half_cmd.js': steps({ pin: true }),
   'steps_glide_sheets_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_sheet_seams_cmd.js': steps({ pin: true }),   // (its page asks ?view=steps itself)
   'steps_glide_hold_standin_cmd.js': steps({ pin: true }),   // (its page asks ?view=steps itself)
@@ -193,6 +195,12 @@ const VIEWS = {
   'floor_pick_cmd.js': steps({ pin: true }),
   'example_roots_sv_cmd.js': steps(),
   'steps_headpop_keys_cmd.js': steps({ pin: true }),
+  'steps_headpop_place_cmd.js': steps({ pin: true }),
+  'steps_headpop_relayout_cmd.js': steps({ pin: true }),
+  'steps_zp_paths_cmd.js': steps({ pin: true }),
+  'steps_legend_glyph_cmd.js': steps({ pin: true }),
+  'steps_layout_483_cmd.js': steps({ pin: true }),
+  'steps_display_inline_cmd.js': steps({ pin: true }),
   'stack_key_whole_cmd.js': steps(),
   'stack_key_slice_cmd.js': steps(),
   'head_press_cmd.js': steps({ pin: true }),
@@ -225,6 +233,7 @@ const VIEWS = {
   'steps_land_footprint_fig_cmd.js': steps({ pin: true }),
   'steps_paths_caption_cmd.js': steps({ pin: true }),
   'steps_glide_inverse_cmd.js': steps(),
+  'steps_glide_rev_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_exterior_cmd.js': steps(),
   'steps_dh_stop_cmd.js': steps(),
   'steps_bottcher_axis_cmd.js': steps(),
