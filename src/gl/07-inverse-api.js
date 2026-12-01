@@ -868,13 +868,17 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // premultiplied). A saturate draw reads a cut edge's colour inside the cut (uCutIn)
     if (st.saturate && st.half && !globe && !isRept) return 'nohalf';
     const sat = !!st.saturate && !globe && !isRept && !half;
-    if (half && !cmake && (!P.warmHalf || !invUpWarm)) { half = false; P.warmHalfWanted = true; P.warmHalf = P.warmHalf && invUpWarm; }
-    if (cmake && (!half || st.scissor)) { coarseWhy = (!half ? 'cold ' + !!P.warmHalf + ' ' + invUpWarm : 'scissor'); return 'nohalf'; }
+    // (a coarse draw needs the half-size pipeline alone, not the upsample's: the program asks for it, and the caller draws the band whole)
+    if (cmake) {
+      if (!P.warmHalf) P.warmHalfWanted = true;
+      if (!P.warmHalf || st.scissor) return 'nohalf';
+    } else if (half && (!P.warmHalf || !invUpWarm)) { half = false; P.warmHalfWanted = true; P.warmHalf = P.warmHalf && invUpWarm; }
     // a pre-pass draw (beginHalfPre) is a half-resolution draw or none
     const pre = !!st.halfPre && preActive;
     if (st.halfPre && (!pre || !half)) return 'nohalf';
     if (globe || !half || cmake) flushHalf();
-    const hw = half ? Math.max(1, Math.ceil(fw / 2)) : fw, hh = half ? Math.max(1, Math.ceil(fh / 2)) : fh;
+    const hk = cmake ? st.coarseK || 2 : 2;
+    const hw = half ? Math.max(1, Math.ceil(fw / hk)) : fw, hh = half ? Math.max(1, Math.ceil(fh / hk)) : fh;
     gl.useProgram(P.p);
     if (!cur.invData || cur.invData.length !== 4 * inv.slots) { cur.invData = new Float32Array(4 * inv.slots); inv.fill(cur.invData); cur.invFill = inv; }
     else if (cur.invFill !== inv) { inv.fill(cur.invData); cur.invFill = inv; }
@@ -1095,7 +1099,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     gl.bindVertexArray(null);
     return 'drawn';
   }
-  let coarseOf = null, invCoarse = 0, coarseWhy = '';   // the last coarse draw's frame and target sizes (drawInverse's st.coarse), or null
+  let coarseOf = null, invCoarse = 0;   // the last coarse draw's frame and target sizes (drawInverse's st.coarse), or null
   let invDraws = 0, invHalfDraws = 0, invAltUsed = false, invGlobeSc = 0, invGlobeScPx = 0;
   // one pixel of the inverse program e into the current target (full resolution, or half: the half target), alpha 0
   function warmDraw(e, half) {
@@ -1479,8 +1483,10 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     flushHalf();
     let nFull = 0;
     for (const e of progs.values()) {
-      if (!invWarmable(e) || !e.p) continue;
-      if (!e.warm) { warmDraw(e, false); e.warm = true; nFull++; }
+      const warmable = invWarmable(e);
+      // (a program that is none of the chain's own but asked for its half-size pipeline, a coarse draw's: that one alone)
+      if (!e.p || (!warmable && !(e.warmHalfWanted && !e.warmHalf && e.state === 'ready'))) continue;
+      if (warmable && !e.warm) { warmDraw(e, false); e.warm = true; nFull++; }
       if (half && e.warmHalfWanted && !e.warmHalf && warmUpsample()) { warmDraw(e, true); e.warmHalf = true; e.warmHalfWanted = false; }
     }
     return nFull;
@@ -1514,7 +1520,10 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // 2: a program waits for its first (full-resolution) draw; 1: only half-resolution pipelines are wanted; 0: none
   const inverseColdState = () => {
     let s = 0;
-    for (const e of progs.values()) if (invWarmable(e)) { if (!e.warm) return 2; if (e.warmHalfWanted && !e.warmHalf) s = 1; }
+    for (const e of progs.values()) {
+      if (invWarmable(e)) { if (!e.warm) return 2; if (e.warmHalfWanted && !e.warmHalf) s = 1; }
+      else if (e.warmHalfWanted && !e.warmHalf && e.p && e.state === 'ready') s = 1;
+    }
     return s;
   };
   const inverseColdWaiting = () => inverseColdState() > 0;
@@ -1699,7 +1708,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // draws made with an inverse program since load (tests, perf counters)
     get inverseDraws() { return invDraws; },
     get inverseHalfDraws() { return invHalfDraws; },
-    get inverseCoarseDraws() { return invCoarse + ' ' + coarseWhy; },
+    get inverseCoarseDraws() { return invCoarse; },
     // globe passes drawn with a scissor (globeScissorOf) and their scissored device px (tests)
     get carriedGlobeGraticule() { return carriedGlobeGraticule; },
     get inverseGlobeScissors() { return { n: invGlobeSc, px: invGlobeScPx }; },

@@ -1110,7 +1110,7 @@
   // (alphaOf, edgeOf: svInvArg's; b, a: the frame's planes, a = b - 1 unless given: svCarryAlpha's glide; gl.sat: each
   // draw blended front to back, drawInverse's saturate)
   // (the widening of a coarse draw's band, in device px: the half-size draw's texel centres are up to 2 px from a pixel of the band)
-  const SV_COARSE_PX = 5;
+  const SV_COARSE_K = 4, SV_COARSE_PX = 8;
   function svDrawInverse(pane, list, paths, T, gl, t, alphaOf, edgeOf, b, a = b - 1, coarse = false) {
     const carry = svCarryStyle(T), p0 = paths[0];
     let nr = 0;
@@ -1130,9 +1130,9 @@
         if (coarse && arg.edge && !gl.sat) {
           const e = arg.edge;
           const mask = { width: Math.max(e.width, e.casing ? e.casing.width : 0) / 2 + SV_COARSE_PX, alpha: 1, color: [1, 0, 0], tint: [0, 1, 0, 1] };
-          if (GLR.drawInverse(Object.assign({}, arg, { edge: mask, coarse: 'make' })) === 'drawn') arg.coarse = 'use';
+          if (GLR.drawInverse(Object.assign({}, arg, { edge: mask, coarse: 'make', coarseK: SV_COARSE_K })) === 'drawn') arg.coarse = 'use';
           // (a program with no half-size pipeline yet draws the band whole this frame and is warmed at a quiet moment)
-          else if (GLR.inverseColdWaiting && GLR.inverseColdWaiting()) scheduleWarm(interacting() ? 100 : 0);
+          else if (GLR.inverseColdWaiting) scheduleWarm(interacting() ? 100 : 0);
         }
         res = GLR.drawInverse(arg);
       } catch (e) {
