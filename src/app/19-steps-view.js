@@ -2308,7 +2308,7 @@
         if (!bare) svOutlines(pane, map, null, col);
       }
     }
-    pane.ctx.setTransform(pane.dpr, 0, 0, pane.dpr, 0, 0);
+    glideRevFade(pane); pane.ctx.setTransform(pane.dpr, 0, 0, pane.dpr, 0, 0);
     if (bare) { glStatusNote(pane, true); return; }   // (the colour layer alone: its status is the pane's, with no note)
     if (col) colourGrid(pane);
     // (the points, carried too; at rest the plane's rulers, as every plane has)

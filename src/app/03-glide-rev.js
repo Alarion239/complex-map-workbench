@@ -22,7 +22,8 @@
   //   glides it makes ready (svInvKey, glideRevWarmKey), and those jobs alone (glideRevWarmJob) plan with it, so its
   //   program links and draws at an idle moment. The glides, and the Play gate that waits on their programs, go on with
   //   the table in use (revCur) or Newton's method meanwhile, so a press never waits on its link. Once the jobs are done
-  //   and no glide is under way, it is taken into use (glideRevWarmed).
+  //   and no glide is under way, it is taken into use (glideRevWarmed); with the thread parked between two planes the
+  //   frame it replaces fades out over the new one (glideRevFade).
   // - Everywhere keeps the carried mesh: only the glides Inside regions ask for a table (invHomPath), and only the chain's
   //   first step's (whose input plane, z, holds the regions; a later step's glide keeps Newton's method).
   // glideRevOf(b) -> the table for built step b's glide, or null (and a build asked for); glideRevKey() -> the number of
@@ -140,8 +141,32 @@
     if (!revWarm || SV.anim || svInvWarmKey !== svInvKey() || svInvJobs.length || svInvFlushing) return;
     if (revCur) GLR.revFree(revCur.tab);
     revCur = revWarm; revWarm = null;
+    // (parked between two planes, the frame on the page, drawn without the table, fades out over the table's: glideRevFade)
+    if (svParked() && paneL && paneL.pw) {
+      revFadeCv = svCanvas(revFadeCv, paneL);
+      revFadeCv.getContext('2d').drawImage(paneL.ctx.canvas, 0, 0);
+      revFade = { key: revFadeKey(paneL), t0: null, alphas: [] };
+    }
     // (the jobs just run planned with it: the glides the key now names are the ones made ready)
     svInvWarmKey = svInvKey();
+    requestRender('L');
+  }
+  // A table taken into use while the thread is parked between two planes changes the frame there at once (Newton's method
+  // drew it, missing preimages where the table finds them): the frame it replaces fades out over REV_FADE_MS above the
+  // new one's colour and outlines, under its points and labels (svRenderMoving), while the thread, the camera and the
+  // pane stay as they were. revFade: {key, t0 (its first frame's time), alphas (the opacities drawn, for the test hook)}
+  const REV_FADE_MS = 400;
+  let revFade = null, revFadeCv = null, revFadeLast = null;
+  const revFadeKey = (pane) => [SV.g.x, S.srcView.cx, S.srcView.cy, S.srcView.s, pane.pw, pane.ph].join('|');
+  function glideRevFade(pane) {
+    const f = revFade;
+    if (!f) return;
+    const now = performance.now();
+    if (f.t0 === null) f.t0 = now;
+    const a = 1 - (now - f.t0) / REV_FADE_MS;
+    if (a <= 0 || f.key !== revFadeKey(pane) || !svParked()) { revFadeLast = f.alphas; revFade = null; return; }
+    svFadeOver(pane, revFadeCv, a);
+    f.alphas.push(+a.toFixed(3));
     requestRender('L');
   }
   // (each frame of the steps view's, Inside regions: at rest with the glides made ready under another key, as after a view
@@ -162,9 +187,10 @@
     return r && revCovers(r, q) ? r.tab : null;
   }
   // the test hook's view: {key (glideRevKey), cur and warm ({id, step, ms, cells, S}: the table in use and one being warmed),
-  // busy (a build under way), failed (the requests not asked for again), off}; o.off: every glide by Newton's method
+  // busy (a build under way), failed (the requests not asked for again), off, fading (a fade under way, glideRevFade) and
+  // fade (its opacities drawn, or the last one's)}; o.off: every glide by Newton's method
   function glideRevHook(o) {
     if (o && 'off' in o) { revOff = !!o.off; requestRender('L'); }
     const sum = (r) => (r ? { id: r.id, step: r.step, ms: Math.round(r.ms), cells: r.cells, S: r.S } : null);
-    return { key: glideRevKey(), cur: sum(revCur), warm: sum(revWarm), busy: !!revBusy, failed: [...revFailed], off: revOff };
+    return { key: glideRevKey(), cur: sum(revCur), warm: sum(revWarm), busy: !!revBusy, failed: [...revFailed], off: revOff, fading: !!revFade, fade: revFade ? revFade.alphas : revFadeLast };
   }
