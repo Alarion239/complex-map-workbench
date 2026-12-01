@@ -184,9 +184,10 @@
   // frames and their probes, a d/dz glide's ends). revFade: {id (the table taken into use), key, t0 (its first frame's
   // time), alphas (the opacities drawn, for the test hook)}; the copy (revFadeCv) is let go when it ends
   const REV_FADE_MS = 400;
-  // (revPageKey: the thread's place, the view and the pane of the last frame parked between two planes on the page, and
-  // revPageV the same as numbers {x, cx, cy, s, pw, ph})
-  let revFade = null, revFadeCv = null, revFadeLast = null, revPageKey = null, revPageV = null;
+  // (revPageKey: the thread's place, the view and the pane of the frame on the page when it is one parked between two
+  // planes, else null; revPageV the same as numbers {x, cx, cy, s, pw, ph}; revPageLast: the frame before's, as a frame is
+  // drawn)
+  let revFade = null, revFadeCv = null, revFadeLast = null, revPageKey = null, revPageV = null, revPageLast = null;
   const revFadeKey = (pane) => [SV.g.x, S.srcView.cx, S.srcView.cy, S.srcView.s, pane.pw, pane.ph].join('|');
   function glideRevFade(pane) {
     if (pane !== paneL) return;
@@ -208,32 +209,41 @@
   // zoomed out: 4.5 s) and is then replaced by the table's, the frame the page showed parked at the thread's place
   // (revPageV) is drawn again where the camera puts it, scaled and moved from its own view to the view (a zoom or a pan
   // during the wait moves it too; what it does not cover is the plane's paper), and its labels and points with it. Once
-  // the table lands, its frame takes over through the fade of a table taken in (glideRevFade). Only with that frame on
-  // the page: else the frame is drawn as before. The table asked for here, before any plan (glideRevOf) -> whether the
+  // the table lands, its frame takes over through the fade of a table taken in (glideRevFade). With no such frame on the
+  // page (the thread moved to its place during the wait) the page is kept as it is. The table asked for here, before any plan (glideRevOf) -> whether the
   // frame was drawn so (svRenderMoving draws nothing else). revAwait: {cv (the page's copy), v (its view)} while waiting;
   // revAwaitN: the frames so drawn (the test hook's). revHold, revHeld: the test hook's held build, its message not sent
   // and the wait unbounded until it is let go
   const REV_AWAIT_MS = 1500;
-  let revAwait = null, revAwaitN = 0, revHold = false, revHeld = null;
+  let revAwait = null, revAwaitN = 0, revHold = false, revHeld = null, revAwaitWhy = null;
   function glideRevAwait(pane) {
+    // (revAwaitWhy, for the test hook: why the last parked frame on the page did not wait, or null)
     const on = (() => {
       if (pane !== paneL || SV.scope !== 'in' || !svParked() || revOff) return false;
       const g = svBetween(SV.g.x);
       if (g.a !== 0 || g.b !== 1) return false;
       const sk = invHomSkeleton(0, 1), st = sk && sk[0];
-      if (!st || !st.def || !revLinked.has(revLinkKey(st.def.id)) || glideRevOf(st)) return false;
+      if (!st || !st.def) return false;
+      if (!revLinked.has(revLinkKey(st.def.id))) { revAwaitWhy = 'not linked'; return false; }
+      if (glideRevOf(st)) { revAwaitWhy = null; return false; }
       // (the build under way covers the view, or the one asked for after it does: a pan or a zoom during the wait)
-      return !!revBusy && (revHold || performance.now() - revBusy.t0 <= REV_AWAIT_MS) && (revViewIn(revBusy) || (!!revWant && revViewIn(revWant)));
+      revAwaitWhy = !revBusy ? 'no build' : !(revHold || performance.now() - revBusy.t0 <= REV_AWAIT_MS) ? 'bound' : !(revViewIn(revBusy) || (!!revWant && revViewIn(revWant))) ? 'view' : null;
+      return !revAwaitWhy;
     })();
-    if (on && !revAwait) {
-      const P = revPageV;
+    if (!on) { revAwait = null; return false; }
+    if (!revAwait) {
+      const P = revPageLast;
       if (P && P.x === SV.g.x && P.pw === pane.pw && P.ph === pane.ph) {
         const cv = svCanvas(null, pane);
         cv.getContext('2d').drawImage(pane.ctx.canvas, 0, 0);
         revAwait = { cv, v: { cx: P.cx, cy: P.cy, s: P.s } };
-      }
+      } else revAwait = { cv: null, v: null };
     }
-    if (!on || !revAwait) { revAwait = null; return false; }
+    revAwaitN++;
+    requestRender('L');
+    // (no frame parked at the thread's place on the page, as after a scrub to it: the page is kept as it is, and the table's
+    // frame replaces it as a frame at a new place does)
+    if (!revAwait.cv) return true;
     // (a point at device pixel (x, y) of the copy, whose view is v0, is at (x k + dx, y k + dy) in the view's)
     const v0 = revAwait.v, v1 = S.srcView, k = v1.s / v0.s, w = pane.w, h = pane.h, d = pane.dpr;
     const dx = (w / 2 - (w / 2) * k + (v0.cx - v1.cx) * v1.s) * d, dy = (h / 2 - (h / 2) * k - (v0.cy - v1.cy) * v1.s) * d;
@@ -242,14 +252,14 @@
     pane.ctx.drawImage(revAwait.cv, dx, dy, pane.pw * k, pane.ph * k);
     pane.ctx.restore();
     revPageKey = revFadeKey(pane);
-    revAwaitN++;
-    requestRender('L');
     return true;
   }
-  // (each frame of the steps view's: a linked step's table that landed while something moved taken in once nothing does;
+  // (each frame of the steps view's: on the page's pane, the last frame's record kept as revPageLast for glideRevAwait and
+  // made again by this frame; a linked step's table that landed while something moved taken in once nothing does;
   // Inside regions, at rest with the glides made ready under another key, as after a view that leaves or enters a
   // table's cover, they are made ready again, and their plans ask for a table)
-  function glideRevRest() {
+  function glideRevRest(pane) {
+    if (pane === paneL) { revPageLast = revPageV; revPageV = null; revPageKey = null; }
     if (revWarm && revLinked.has(revLinkKey(revWarm.step)) && !svGliding()) { const r = revWarm; revWarm = null; revTakeIn(r); }
     if (SV.scope !== 'in' || svMoving() || svInvJobs.length || svInvFlushing || svInvWarmKey === null || svInvWarmKey === svInvKey()) return;
     svPrestartInv();
@@ -277,5 +287,5 @@
     // (a held build let go starts then: the wait's bound counts from it)
     if (o && 'hold' in o) { revHold = !!o.hold; if (!revHold && revHeld && revWorker) { if (revBusy) revBusy.t0 = performance.now(); revWorker.postMessage(revHeld); revHeld = null; } }
     const sum = (r) => (r ? { id: r.id, step: r.step, ms: Math.round(r.ms), cells: r.cells, S: r.S } : null);
-    return { key: glideRevKey(), cur: sum(revCur), warm: sum(revWarm), busy: !!revBusy, failed: [...revFailed], off: revOff, fading: !!revFade, fade: revFade ? { id: revFade.id, alphas: revFade.alphas } : revFadeLast, awaiting: !!revAwait, awaitN: revAwaitN, jobs: { warm: svInvWarmKey === svInvKey(), left: svInvJobs.length }, lands: revLands.slice(), takes: revTakes.slice() };
+    return { key: glideRevKey(), cur: sum(revCur), warm: sum(revWarm), busy: !!revBusy, failed: [...revFailed], off: revOff, fading: !!revFade, fade: revFade ? { id: revFade.id, alphas: revFade.alphas } : revFadeLast, awaiting: !!revAwait, awaitN: revAwaitN, jobs: { warm: svInvWarmKey === svInvKey(), left: svInvJobs.length }, lands: revLands.slice(), takes: revTakes.slice(), awaitWhy: revAwaitWhy };
   }
