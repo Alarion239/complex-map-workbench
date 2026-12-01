@@ -121,7 +121,9 @@
     const w = revWorkerOf();
     if (!w) return;
     revBusy = Object.assign({ id: ++revSeq, t0: performance.now() }, q);
-    w.postMessage({ id: revBusy.id, step: q.step, S: q.S, V: q.V, tol: q.tol, K: REV_K });
+    const m = { id: revBusy.id, step: q.step, S: q.S, V: q.V, tol: q.tol, K: REV_K };
+    if (revHold) revHeld = m;
+    else w.postMessage(m);
   }
   function revLanded(e) {
     const d = e.data, q = revBusy;
@@ -171,12 +173,14 @@
   // frames and their probes, a d/dz glide's ends). revFade: {id (the table taken into use), key, t0 (its first frame's
   // time), alphas (the opacities drawn, for the test hook)}; the copy (revFadeCv) is let go when it ends
   const REV_FADE_MS = 400;
-  // (revPageKey: the thread's place, the view and the pane of the last frame parked between two planes on the page)
-  let revFade = null, revFadeCv = null, revFadeLast = null, revPageKey = null;
+  // (revPageKey: the thread's place, the view and the pane of the last frame parked between two planes on the page, and
+  // revPageV the same as numbers {x, cx, cy, s, pw, ph})
+  let revFade = null, revFadeCv = null, revFadeLast = null, revPageKey = null, revPageV = null;
   const revFadeKey = (pane) => [SV.g.x, S.srcView.cx, S.srcView.cy, S.srcView.s, pane.pw, pane.ph].join('|');
   function glideRevFade(pane) {
     if (pane !== paneL) return;
     revPageKey = svParked() ? revFadeKey(pane) : null;
+    revPageV = revPageKey && { x: SV.g.x, cx: S.srcView.cx, cy: S.srcView.cy, s: S.srcView.s, pw: pane.pw, ph: pane.ph };
     const f = revFade;
     if (!f) return;
     const now = performance.now();
@@ -188,18 +192,45 @@
     requestRender('L');
   }
   // A frame parked between plane z and the first step's plane, Inside regions, whose step's REV programs a table has
-  // linked (revLinked), while the table for the view is built (a build takes about 0.1 s): the page keeps the frame it
-  // shows, for at most REV_AWAIT_MS from the build's start, instead of a frame drawn by Newton's method, which can take
-  // seconds on a software renderer (Γ zoomed out: 4.5 s) and is then replaced by the table's. The table asked for here,
-  // before any plan (glideRevOf) -> whether the frame is kept (svRenderMoving draws nothing)
+  // linked (revLinked), while the table for the view is built (a build takes about 0.1 s), for at most REV_AWAIT_MS from
+  // the build's start: in place of a frame drawn by Newton's method, which can take seconds on a software renderer (Γ
+  // zoomed out: 4.5 s) and is then replaced by the table's, the frame the page showed parked at the thread's place
+  // (revPageV) is drawn again where the camera puts it, scaled and moved from its own view to the view (a zoom or a pan
+  // during the wait moves it too; what it does not cover is the plane's paper), and its labels and points with it. Once
+  // the table lands, its frame takes over through the fade of a table taken in (glideRevFade). Only with that frame on
+  // the page: else the frame is drawn as before. The table asked for here, before any plan (glideRevOf) -> whether the
+  // frame was drawn so (svRenderMoving draws nothing else). revAwait: {cv (the page's copy), v (its view)} while waiting;
+  // revAwaitN: the frames so drawn (the test hook's). revHold, revHeld: the test hook's held build, its message not sent
+  // and the wait unbounded until it is let go
   const REV_AWAIT_MS = 1500;
+  let revAwait = null, revAwaitN = 0, revHold = false, revHeld = null;
   function glideRevAwait(pane) {
-    if (pane !== paneL || SV.scope !== 'in' || !svParked() || revOff) return false;
-    const g = svBetween(SV.g.x);
-    if (g.a !== 0 || g.b !== 1) return false;
-    const sk = invHomSkeleton(0, 1), st = sk && sk[0];
-    if (!st || !st.def || !revLinked.has(st.def.id) || glideRevOf(st)) return false;
-    if (!revBusy || performance.now() - revBusy.t0 > REV_AWAIT_MS || !revViewIn(revBusy)) return false;
+    const on = (() => {
+      if (pane !== paneL || SV.scope !== 'in' || !svParked() || revOff) return false;
+      const g = svBetween(SV.g.x);
+      if (g.a !== 0 || g.b !== 1) return false;
+      const sk = invHomSkeleton(0, 1), st = sk && sk[0];
+      if (!st || !st.def || !revLinked.has(st.def.id) || glideRevOf(st)) return false;
+      return !!revBusy && (revHold || performance.now() - revBusy.t0 <= REV_AWAIT_MS) && revViewIn(revBusy);
+    })();
+    if (on && !revAwait) {
+      const P = revPageV;
+      if (P && P.x === SV.g.x && P.pw === pane.pw && P.ph === pane.ph) {
+        const cv = svCanvas(null, pane);
+        cv.getContext('2d').drawImage(pane.ctx.canvas, 0, 0);
+        revAwait = { cv, v: { cx: P.cx, cy: P.cy, s: P.s } };
+      }
+    }
+    if (!on || !revAwait) { revAwait = null; return false; }
+    // (a point at device pixel (x, y) of the copy, whose view is v0, is at (x k + dx, y k + dy) in the view's)
+    const v0 = revAwait.v, v1 = S.srcView, k = v1.s / v0.s, w = pane.w, h = pane.h, d = pane.dpr;
+    const dx = (w / 2 - (w / 2) * k + (v0.cx - v1.cx) * v1.s) * d, dy = (h / 2 - (h / 2) * k - (v0.cy - v1.cy) * v1.s) * d;
+    pane.begin(TH.plane);
+    pane.ctx.save(); pane.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    pane.ctx.drawImage(revAwait.cv, dx, dy, pane.pw * k, pane.ph * k);
+    pane.ctx.restore();
+    revPageKey = revFadeKey(pane);
+    revAwaitN++;
     requestRender('L');
     return true;
   }
@@ -222,10 +253,12 @@
   }
   // the test hook's view: {key (glideRevKey), cur and warm ({id, step, ms, cells, S}: the table in use and one being warmed),
   // busy (a build under way), failed (the requests not asked for again), off, fading (a fade under way, glideRevFade) and
-  // fade ({id: the table it led to, alphas: the opacities drawn}, the one under way or the last one's)}; o.off: every glide
-  // by Newton's method
+  // fade ({id: the table it led to, alphas: the opacities drawn}, the one under way or the last one's), awaiting (a parked
+  // frame drawn from the page's while its table is built, glideRevAwait) and awaitN (the frames so drawn)}; o.off: every
+  // glide by Newton's method; o.hold: a build asked for is held, its message not sent, until o.hold is false
   function glideRevHook(o) {
     if (o && 'off' in o) { revOff = !!o.off; requestRender('L'); }
+    if (o && 'hold' in o) { revHold = !!o.hold; if (!revHold && revHeld && revWorker) { revWorker.postMessage(revHeld); revHeld = null; } }
     const sum = (r) => (r ? { id: r.id, step: r.step, ms: Math.round(r.ms), cells: r.cells, S: r.S } : null);
-    return { key: glideRevKey(), cur: sum(revCur), warm: sum(revWarm), busy: !!revBusy, failed: [...revFailed], off: revOff, fading: !!revFade, fade: revFade ? { id: revFade.id, alphas: revFade.alphas } : revFadeLast };
+    return { key: glideRevKey(), cur: sum(revCur), warm: sum(revWarm), busy: !!revBusy, failed: [...revFailed], off: revOff, fading: !!revFade, fade: revFade ? { id: revFade.id, alphas: revFade.alphas } : revFadeLast, awaiting: !!revAwait, awaitN: revAwaitN };
   }

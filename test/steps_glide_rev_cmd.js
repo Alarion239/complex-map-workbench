@@ -19,6 +19,10 @@
 //   is asked for, which fits the GPU (its S is the disc's box and the zoom's centre, not the window's) and is taken into use
 //   at once (Γ's REV programs are linked): the frame held at u = 0.5 is the table's, with no frame by Newton's method
 //   before it, and matches the CPU reference within that tolerance;
+// - held at u = 0.9 while the view's table is built (the build held by the hook), zoomed out to s 30 and zoomed in to s 300,
+//   each followed by a pan of 30 px: the frame drawn meanwhile is the page's frame from before the zoom where the camera
+//   puts it, within its copy the same as the table's frame (away from the lines, at most 5 % more than 24 levels off),
+//   which takes over through the fade over at least two frames;
 // - a disc of radius 0.05 at s 30, held at u = 0.5 from the page's start: Newton's method draws the frame until the first
 //   table, warmed, is taken into use, and that frame fades out over the table's over at least two frames (no one-frame
 //   swap); the table's S holds the disc's box grown by at least a pixel's preimage spread (√(2/s) + 4/s), not a share of
@@ -173,6 +177,55 @@ await view(1440, 900, false, false);
   ok('Γ with a disc, zoomed out four times, at u = 0.5: drawn by the inverse pass with Γ\'s REV op between its affine maps', !!go && go.path === 'inverse' && (go.ops || []).join(',') === REV_OPS, go);
   ok('Γ with a disc, zoomed out four times, at u = 0.5: the CPU reference\'s colours away from the lines (> 6 on <= 0.2 %)', ro.n > 400 && ro.over <= 0.002, ro);
   await ev('window.__giSeeds = null, window.__giRecip = false, 1');
+}
+// ---- held at u = 0.9 while the view's table is built, zoomed out and zoomed in: the frame follows the camera ----
+// (the build held, __cmwGlideRev({ hold }), so the wait lasts: a zoom, then a pan of 30 px; the frame drawn meanwhile is
+// the page's frame from before the zoom where the camera puts it, which within its copy matches the table's frame once
+// the build is let go, away from the colour lines; that frame takes over through the fade)
+{
+  const ns = 'grevW' + Date.now();
+  await loadView('steps', ns, { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9, ci: 0, visible: true }], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s: 90 } });
+  await ready();
+  await ev(HELP);
+  await ev(`__cmwSteps({ bare: true, scope: 'in' }), 1`);
+  await park(0);
+  await settled({ max: 180000, until: '__cmwGlideRev().key > 0' });
+  await park(0);
+  // (within the copy's area of frame A (view a) in frame B (view b): the pixels more than 24 levels off in a channel, away
+  // from B's colour lines, as a share)
+  const COPYDIFF = `window.__giCopyDiff = (A, B, a, b) => { const g = __cmwSteps().glide, w = g.w, h = g.h, d = A.W / w, k = b.s / a.s;
+    const dx = (w / 2 - (w / 2) * k + (a.cx - b.cx) * b.s) * d, dy = (h / 2 - (h / 2) * k - (a.cy - b.cy) * b.s) * d;
+    const x0 = Math.max(4, Math.ceil(dx)), y0 = Math.max(4, Math.ceil(dy)), x1 = Math.min(B.W - 4, Math.floor(dx + B.W * k)), y1 = Math.min(B.H - 4, Math.floor(dy + B.H * k));
+    let n = 0, over = 0;
+    const at = (D, x, y, c) => D.d[4 * (y * D.W + x) + c];
+    for (let y = y0; y < y1; y += 3) for (let x = x0; x < x1; x += 3) {
+      let flat = true;
+      for (let c = 0; c < 3 && flat; c++) { let lo = 255, hi = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const v = at(B, x + i, y + j, c); lo = Math.min(lo, v); hi = Math.max(hi, v); } flat = hi - lo <= 12; }
+      if (!flat) continue;
+      n++;
+      if ([0, 1, 2].some((c) => Math.abs(at(A, x, y, c) - at(B, x, y, c)) > 24)) over++;
+    }
+    return { n, over: +(over / Math.max(1, n)).toFixed(4) }; }; 1`;
+  await ev(COPYDIFF);
+  for (const [tag, to] of [['zoomed out', { cx: -0.5, cy: 0, s: 30 }], ['zoomed in', { cx: 0, cy: 0.5, s: 300 }]]) {
+    await at(0.9);
+    const v0 = await ev('(() => { const v = __cmwSteps().glide.view; return { cx: v.cx, cy: v.cy, s: v.s }; })()');
+    const k0 = (await ev('__cmwGlideRev()')).key;
+    await ev('__cmwGlideRev({ hold: true }), 1');
+    await ev(`__cmwSet('srcView', ${JSON.stringify(to)}), 1`);
+    await settled({ only: true, max: 60000, until: '__cmwGlideRev().awaiting && __cmwGlideRev().awaitN > 0' });
+    const n1 = (await ev('__cmwGlideRev()')).awaitN, panned = { cx: to.cx + 30 / to.s, cy: to.cy, s: to.s };
+    await ev(`__cmwSet('srcView', ${JSON.stringify(panned)}), 1`);
+    await settled({ only: true, max: 60000, until: `__cmwGlideRev().awaiting && __cmwGlideRev().awaitN > ${n1}` });
+    await ev('window.__gi.wait = __giGrab(), 1');
+    await ev('__cmwGlideRev({ hold: false }), 1');
+    await settled({ max: 180000, until: `(() => { const k = __cmwGlideRev(); return k.key > 0 && k.key !== ${k0} && !k.fading && !k.awaiting; })() && ${DRAWN}` });
+    const r = await ev(`__giCopyDiff(window.__gi.wait, __giGrab(), ${JSON.stringify(v0)}, ${JSON.stringify(panned)})`);
+    const kf = await ev('__cmwGlideRev()'), g = await ev('(() => { const g = __cmwSteps().glide; return g ? { u: g.u, ops: g.ops, s: g.view.s } : null; })()');
+    info[`waiting, ${tag}`] = { v0, to: panned, r, kf, g };
+    ok(`held at u = 0.9 and ${tag} while the view's table is built: the frame drawn meanwhile follows the camera, a pan too, and within the page's copy matches the table's frame (> 24 on <= 5 %)`, r.n > 400 && r.over <= 0.05, info[`waiting, ${tag}`]);
+    ok(`held at u = 0.9 and ${tag}: the table's frame takes over from it through the fade, over at least two frames`, !!g && (g.ops || []).join(',') === REV_OPS && !!kf.fade && kf.fade.id === kf.cur.id && kf.fade.alphas.length >= 2, info[`waiting, ${tag}`]);
+  }
 }
 // ---- a small disc zoomed out: the table's margin is at least a pixel's preimage spread, not a share of the disc ----
 {
