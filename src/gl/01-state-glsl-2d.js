@@ -810,16 +810,25 @@ ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPo
   // - D is capped at KEY_DMAX = 63 (a point that far behind is behind every point that matters), so s <= KEY_SMAX
   //   = 2^14 ln 64 (about 2^16.1) and the depth is linear in [0, 1): a step spans about 2^7.9 of the 24-bit depth buffer's levels,
   //   which keep the tie order apart.
-  // uPeelOn = 1 (the carried colour's layers, GLR.carryLayers): only the fragments behind the previous layer's key, which
-  // uPeelD holds (a 32-bit float depth); the 1e-7 lets the layer's own fragments, which compare equal, drop out
-  // uOwnC (the layers' shares, GLR.carryLayers' own): two meshes that cover the same points (the steps view's whole plane
+  // uPeelOn (the carried colour's layers, GLR.carryLayers): 2, the first layer; 1, a later one, only the fragments behind
+  // the previous layer's depth, which uPeelD holds (a 32-bit float). In the layers a fragment's depth is half its key's,
+  // or 0.5 more for a copy sent behind (below); the step past the previous layer, 5e-8 below 0.5 and 1e-7 above (an ulp
+  // there is 3e-8 and 6e-8), lets the layer's own fragments drop out and keeps two keys 1e-7 apart. The resolve's
+  // smallest key (uKMin) is made outside the layers and compared as s, so the halves don't reach it
+  // uOwnR (the layers' shares, GLR.carryLayers' own): two meshes that cover the same points (the steps view's whole plane
   // and its outer ring) would each give a layer of the same sheet, so each keeps only its share of source points. The
-  // key's window uKWin (clipWin) less the disc of radius uOwnC.z about uOwnC.xy, and every point past the radius |uOwnC.w|
-  // about it, is the whole plane's mesh's (uOwnC.w > 0); the rest is the ring's (uOwnC.w < 0); uOwnC.w 0: none
+  // key's window uKWin (clipWin), and every point farther than |uOwnR| from its centre, is the whole plane's mesh's
+  // (uOwnR > 0); the rest is the ring's (uOwnR < 0); uOwnR 0: none. Each keeps OWN_BAND R past its share's edge too, where
+  // the two meshes' interpolated source points disagree: there the ring's copy is sent behind every sheet the whole
+  // plane's mesh draws, and dropped where its key is within OWN_DUP of the layer before (the same point). So a sheet
+  // alone at a pixel loses its copy, and over k sheets a copy left weighs at most (1 - alpha)^k alpha. (OWN_BAND R must
+  // keep the ring's share inside its full cells: with the split at 0.9 r2 and cells r2 / 20, at most 0.029 r2; R <= r2 / 1.5)
+  // The layers' resolve of ties (each pixel's smallest key and front point, made before them) takes the same shares, so a
+  // partner is tested against the front point its own mesh draws
   // (uKR: the key's R and rs. The chain programs' other uniforms are counted a vector each, GLChain.OTHER_UNIFORM_VECS)
   const PEEL_DECL = 'uniform int uPeelOn; uniform highp sampler2D uPeelD;\n';
   const PRE_KEY_DECL = glsl`${PEEL_DECL}uniform int uKeyOn; uniform vec4 uKWin; uniform vec2 uKR; uniform vec2 uKSing[4]; uniform int uKSingN; uniform vec2 uKSingT;
-uniform ivec2 uKRes; uniform float uKBand; uniform vec4 uOwnC;
+uniform ivec2 uKRes; uniform float uKBand; uniform float uOwnR; const float OWN_BAND = 0.02, OWN_DUP = 2e-3;
 const float KEY_STEPS = 16384.0;
 const float KEY_DMAX = 63.0;
 const float KEY_SMAX = 68141.0;
@@ -844,13 +853,8 @@ float preKeyDepth(vec2 sa, bool stepped, out float tie) {
   return ((stepped ? floor(d + 0.5) : d) + tie) / (KEY_SMAX + 1.0);
 }
 float preKeyDepth(vec2 sa, bool stepped) { float tie; return preKeyDepth(sa, stepped, tie); }
-// whether source point sa is the other mesh's, where two meshes share the plane (GLR.carryLayers' own; uOwnC.w 0: none)
-bool ownOut(vec2 sa) {
-  if (uOwnC.w == 0.0) return false;
-  float d = length(sa - uOwnC.xy);
-  bool whole = (all(greaterThanEqual(sa, uKWin.xy)) && all(lessThanEqual(sa, uKWin.zw)) && d >= uOwnC.z) || d > abs(uOwnC.w);
-  return whole != (uOwnC.w > 0.0);
-}
+// how far source point sa lies inside this draw's share (uOwnR's; < 0 outside), in units of the key's R
+float ownIn(vec2 sa) { vec2 c = 0.5 * (uKWin.xy + uKWin.zw), q = abs(sa - c) - 0.5 * (uKWin.zw - uKWin.xy); return sign(uOwnR) * max(-max(q.x, q.y), length(sa - c) - abs(uOwnR)) / uKR.x; }
 `;
   // The resolve of ties (GLR.carryResolve, uKRes.x 1 then 2; fragment stages only). Pass 1 writes s / (KEY_SMAX + 1) alone as
   // the depth, so each pixel keeps its smallest key smin (a 32-bit float depth, uKMin in pass 2), and its source point less
@@ -897,7 +901,7 @@ float preKeyRes(vec2 sa) {
   return tied ? 0.5 * tie : 0.5 + 0.5 * s / (KEY_SMAX + 1.0);
 }
 `;
-  const PRE_KEY = '  if (ownOut(sa)) discard;\n  float kd = uKeyOn > 0 ? (uKRes.x > 0 ? preKeyRes(sa) : preKeyDepth(sa, true)) : gl_FragCoord.z;\n  if (uPeelOn > 0 && kd <= texelFetch(uPeelD, ivec2(gl_FragCoord.xy), 0).r + 1e-7) discard;\n  gl_FragDepth = kd;\n';
+  const PRE_KEY = '  float own = uOwnR == 0.0 ? 1.0 : ownIn(sa), kd = uKeyOn > 0 ? (uKRes.x > 0 ? preKeyRes(sa) : preKeyDepth(sa, true)) : gl_FragCoord.z, pd = uPeelOn == 1 ? texelFetch(uPeelD, ivec2(gl_FragCoord.xy), 0).r : -1.0;\n  bool back = uOwnR < 0.0 && own < OWN_BAND;\n  if (own < -OWN_BAND || (back && pd >= 0.0 && abs(kd - (pd < 0.5 ? 2.0 * pd : 2.0 * pd - 1.0)) < OWN_DUP)) discard;\n  if (uPeelOn > 0) kd = back ? 0.5 + 0.5 * kd : 0.5 * kd;\n  if (uPeelOn == 1 && kd <= pd + (kd < 0.5 ? 5e-8 : 1e-7)) discard;\n  gl_FragDepth = kd;\n';
   // REGION_FS with the source point replaced by the interpolated pattern coordinates (and no stretched-mesh feather)
   const REGION_PRE_FS = (sphere) => {
     let t = REGION_FS(sphere);

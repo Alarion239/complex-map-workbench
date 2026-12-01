@@ -1756,10 +1756,11 @@
     if (!list || !list.length || !GLR.drawRegion) return false;
     const key = map.mode === 1 ? svSheetKeyAt(b, map.t) : map.mode === 3 ? svSheetKey(map.b) : svSheetKey(b);
     const carry = svCarryStyle(T);
-    // (share: below full opacity the whole plane's mesh and the ring each draw only their own share of the source points,
-    // so the layers hold each sheet once (PRE_KEY_DECL's uOwnC). The ring's is past clipWin's edge, or within the
-    // polar ring's radius rho about its centre, out to its outer radius)
-    const ring = list.includes(SV_ALL) ? svRingFor(pane, map) : null, shapes = ring ? list.concat([ring]) : list, share = ring && { c: ring.c, rho: ring.polar ? svPolarShare(ring).rho : 0, r2: ring.r2 };
+    // (share: below full opacity the whole plane's mesh and the plain ring each draw only their own share of the source
+    // points, so the layers hold each sheet once (PRE_KEY_DECL's uOwnR): the ring's is past clipWin's edge, out to two of
+    // its cells inside its outer radius, where its chords still cover the circle; the whole plane's mesh covers the plane.
+    // The polar ring and the whole plane's mesh leave each other's cells out instead, svPolarSkip)
+    const ring = list.includes(SV_ALL) ? svRingFor(pane, map) : null, shapes = ring ? list.concat([ring]) : list, share = ring && !ring.polar && { r: ring.r2 * (1 - 4 / SV_RING_BASE) };
     const draws = [], fixed = [], still = F && !(map.mode || 0);
     for (const x of shapes) {
       const r = x === ring ? svRingGPU(ring) : svCarryGPU(x), own = share && (x === ring || x === SV_ALL) ? Object.assign({ side: x === ring ? -1 : 1 }, share) : null;

@@ -392,6 +392,7 @@
   // frame draws one layer more, which shows a layer that has appeared, and no more
   let peelSeen = 0, peelQ = null;
   let peelOn = 0;   // the 1-based layer being drawn, 0 outside carryLayers
+  let peelRes = false;   // carryLayers' own resolve pass is being drawn (resMin): the draws' shares apply to it as to the layers
   let layerFrames = 0;   // the frames carryLayers composited (the tests read it: carryLayerFrames)
   let resOn = 0, resBand = 0, resOrd = 0;   // carryResolve's pass (1, 2; 0 outside it), its band in units of the key's s, and the rotation's order its last frame tested the orbit of (0: none; the tests read it: carryResolveOrd)
   let kposBad = false;   // the source points' float target cannot be drawn into here: the resolve ties by the band alone
@@ -544,7 +545,8 @@
     if (!T) return null;
     let done = true, nq = null;
     if (band != null) {
-      done = resMin(T, band, draw, ord);
+      peelRes = true;
+      try { done = resMin(T, band, draw, ord); } finally { peelRes = false; }
       if (done) { resOn = 2; resBind(T); }
     }
     // (the layers hold alpha: the frame's write mask does not apply to them)
@@ -756,13 +758,13 @@
     return true;
   }
   // the sheet key's uniforms (PRE_KEY_DECL) of program Q: k {win, R, rs, sing, per}, or null (uKeyOn 0); own, the
-  // draw's share of the plane in the layers (uOwnC, its window the key's): {c, rho, r2, side} (side 1 the whole plane's
-  // mesh, -1 the ring's), or null
+  // draw's share of the plane in the layers (uOwnR, its window the key's): {r, side} (side 1 the whole plane's mesh, -1
+  // the ring's), or null
   function keyUniforms(Q, k, own = null) {
     u1i(Q, 'uKeyOn', k ? 1 : 0);
-    u1i(Q, 'uPeelOn', k && peelOn > 1 ? 1 : 0); u1i(Q, 'uPeelD', PEEL_UNIT);
-    const o = k && peelOn && own ? own : null;
-    u4f(Q, 'uOwnC', o ? o.c[0] : 0, o ? o.c[1] : 0, o ? o.rho : 0, o ? o.side * o.r2 : 0);
+    u1i(Q, 'uPeelOn', k && peelOn ? (peelOn > 1 ? 1 : 2) : 0); u1i(Q, 'uPeelD', PEEL_UNIT);
+    const o = k && (peelOn || peelRes) && own ? own : null;
+    u1f(Q, 'uOwnR', o ? o.side * o.r : 0);
     // (uKRes: the pass, and the frame's rotation's order in pass 2; one vector, as the chain's uniform slots are counted)
     u2i(Q, 'uKRes', k ? resOn : 0, k && resOn === 2 ? resOrd : 0); u1f(Q, 'uKBand', resBand); u1i(Q, 'uKMin', KMIN_UNIT);
     u1i(Q, 'uKPos', KPOS_UNIT);
