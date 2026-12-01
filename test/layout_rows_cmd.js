@@ -28,7 +28,7 @@ const open = async (w, h, phone) => {
   await view(w, h, false, phone);
   await nav(`${U}/test.html?ns=lrows-${w}x${h}-${Date.now()}`);
   await ev(LIB); await ev(HELP);
-  await ev('__cmwExample(8); 1');
+  await ev(`__cmwExample(${exampleNames().indexOf('Cayley, then cube')}); 1`);
   // (the example drawn: some declared row is on the page)
   const r = await settled({ max: 30000, only: true, until: '__rows.present().length > 0' });
   ok(`${w}x${h}: a declared row is on the page`, r && r.ok !== false, r);
