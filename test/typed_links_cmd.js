@@ -6,9 +6,10 @@
 // types it, then committed (its change, then blur).
 // - on the slow path, the links from the first keystroke until everything has landed: only the plane drawn links per
 //   keystroke (its colour plot's program, once per prefix that is a new formula); the glide's prestart and the warm-up
-//   wait until the edit is committed and run once, and the Landscape's warm-up waits until a Landscape has been drawn.
-//   A formula of a dozen characters costs at most MAX_LINKS. A typing whose pause reaches the commit's wait commits that
-//   prefix: such a failure is a software-renderer one (ci/browser_suites.js SOFTWARE), listed and not gated on CI;
+//   wait until the edit is committed and run once, no inverse program (the warm-up at rest's) begins before the commit,
+//   and the Landscape's warm-up waits until a Landscape has been drawn. A formula of a dozen characters costs at most
+//   MAX_LINKS. A typing whose pause reaches the commit's wait commits that prefix: such a failure is a
+//   software-renderer one (ci/browser_suites.js SOFTWARE), listed and not gated on CI;
 // - on the slow path, no Landscape program is started for the typed formula while no Landscape has been drawn; once one
 //   has been drawn (the steps view's Landscape, and back to the plane), the next edit warms the Landscape again;
 // - a glide started GLIDE_AFTER_MS after the last keystroke, the field still focused (no commit: the idle wait commits
@@ -39,14 +40,21 @@ const setField = (text, change) => `(() => { const i = ${FIELD}; if (!i) return 
 const QUIET = '__cmwWarm().phase === "done" && GLR.pendingLinks === 0 && !GLR.compiling && __cmwSteps().ready.ready';
 // the Landscape's programs started for the current chain (landTF, land, floor in any map mode) and its static one
 const LAND = `GLR.landProgs().filter((s) => /^(landTF|land|floor)\\|/.test(s) && s.split(' ')[0].split('|')[1] === GLR.chainKey || /^landNrm\\|/.test(s)).map((s) => s.replace('|' + GLR.chainKey, ''))`;
-// in the page: every program that begins linking is recorded (name and map mode), sampled every few ms
+// in the page: every program that begins linking is recorded, sampled every few ms: a chain's program by its name and map
+// mode, an inverse program (inv, invS) by its name and its plan (the warm-up at rest links each glide's plan once, the
+// whole glide's and its parts'). w.committed is set as the edit is committed: an inverse program begun before that is
+// listed in early
 const WATCH = `(() => {
-  const w = window.__tlWatch = { seen: new Set(), list: [] };
-  const look = () => { for (const p of GLR.pending()) if (!w.seen.has(p.id)) { w.seen.add(p.id); const f = p.id.split('|'); w.list.push(f[0] + (f.length > 2 ? '|' + f[2] : '')); } };
+  const w = window.__tlWatch = { seen: new Set(), list: [], early: [], committed: false };
+  const look = () => { for (const p of GLR.pending()) if (!w.seen.has(p.id)) {
+    w.seen.add(p.id); const f = p.id.split('|'), inv = /^invS?$/.test(f[0]);
+    w.list.push(f[0] + (inv ? '|' + f[1] : f.length > 2 ? '|' + f[2] : ''));
+    if (inv && !w.committed) w.early.push(f[0] + '|' + f[1]);
+  } };
   w.timer = setInterval(look, 4);
   return 1;
 })()`;
-const UNWATCH = '(() => { const w = window.__tlWatch; clearInterval(w.timer); const by = {}; for (const n of w.list) by[n] = (by[n] || 0) + 1; return by; })()';
+const UNWATCH = '(() => { const w = window.__tlWatch; clearInterval(w.timer); const by = {}; for (const n of w.list) by[n] = (by[n] || 0) + 1; return { by, early: w.early }; })()';
 const loaded = 'typeof __cmwSteps === "function" && typeof __cmwWarm === "function" && !!window.GLR && GLR.ok && __cmwSteps().on';
 
 const inj = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${LINK_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') });
@@ -68,16 +76,18 @@ const typeIn = async (expr) => {
   for (let n = 1; n <= expr.length; n++) { await sleep(CHAR_MS); await ev(setField(expr.slice(0, n), false)); gap = Math.max(gap, Date.now() - t); t = Date.now(); }
   return { ms: Date.now() - t0, gap };
 };
-// one formula typed and committed on a settled page: { links, by (programs begun, by name and map mode), land, ms }
+// one formula typed and committed on a settled page: { links, by (programs begun, as WATCH names them), early (inverse
+// programs begun before the commit), land, ms }
 const typed = async (expr) => {
   const l0 = await ev('__lateLinks.links');
   await ev(WATCH);
   const { ms, gap } = await typeIn(expr);
+  await ev('window.__tlWatch.committed = true, 1');
   await ev(setField(expr, true));
   // (and the steps view's idle job done: its meshes reserve the glide's layered programs, svMeshAhead)
   const q = await settled({ max: QUIET_MS, only: true, until: `${QUIET} && (() => { const i = __cmwSvIdle(); return !i.busy && !i.mesh; })()` });
-  const by = await ev(UNWATCH);
-  return { links: (await ev('__lateLinks.links')) - l0, by, land: await ev(LAND), ms, gap, quiet: q.ok };
+  const { by, early } = await ev(UNWATCH);
+  return { links: (await ev('__lateLinks.links')) - l0, by, early, land: await ev(LAND), ms, gap, quiet: q.ok };
 };
 try {
   await view(1440, 900, false, false);
@@ -91,11 +101,11 @@ try {
     info.slow[f.label] = r;
     // (the plane drawn follows every keystroke: its colour plot's program (color, map mode 0) links once per prefix that is
     // a new formula, and so a long formula's count grows with its length, whatever waits for the commit; every other
-    // program begins once, for the formula committed. A pause in the typing as long as the commit's wait (a machine too
+    // program begins once, for the formula committed, and no inverse program begins before the commit. A pause in the typing as long as the commit's wait (a machine too
     // loaded to keep the pace) commits the prefix typed, with one prestart more: the detail carries the longest pause
     // (gap) and the wait (commitMs), which ci/browser_suites.js SOFTWARE reads)
     const again = Object.keys(r.by).filter((k) => k !== 'color|m0' && r.by[k] > 1);
-    ok(`slow path, ${f.label} typed: only the plane drawn links per keystroke; the prestart and the warm-up run once, for the committed formula`, r.quiet && again.length === 0, Object.assign({ again, commitMs: COMMIT_MS }, r));
+    ok(`slow path, ${f.label} typed: only the plane drawn links per keystroke; the prestart and the warm-up run once, for the committed formula`, r.quiet && again.length === 0 && r.early.length === 0, Object.assign({ again, commitMs: COMMIT_MS }, r));
     if (f.short) ok(`slow path, ${f.label} typed at ${CHAR_MS} ms per character: at most ${MAX_LINKS} links`, r.quiet && r.links <= MAX_LINKS, Object.assign({ commitMs: COMMIT_MS }, r));
     ok(`slow path, ${f.label} typed: no Landscape program started while no Landscape has been drawn`, r.land.length === 0, r.land);
   }
