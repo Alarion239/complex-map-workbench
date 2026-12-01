@@ -22,9 +22,9 @@
 //   z at w along H_t, each branch's inverse over k, kept where H_t gives w back (within 1e-7), each as { z, name, out }
 //   with out set near the circle's outline (0.12) and where leave(z, w) (none by default); poleAt(t) the key's points at t, plane w1's
 //   (z = 0) and the path's pole on the disc, -i tan(pi (1 - t) / (2 (1 + t))), there from t = 1/3 on;
-// - chainPoints(steps, box): a chain's points by its steps' inverses (steps: the page's { type, params }, of exp, sin,
+// - chainPoints(steps, box): a chain's points by its steps' inverses (steps: the page's { type, params }, of exp, sin, cos,
 //   pown with n > 0 and mobius with real or imaginary parameters), as cand(w, b): the points z of box { x0, x1, y0, y1 } that the
-//   steps before plane b take to w, each as { z } (every period of exp and sin within reach, kept where the forward map
+//   steps before plane b take to w, each as { z } (every period of exp, sin and cos within reach, kept where the forward map
 //   gives w back within 1e-7);
 // - carryRead(env): measure(), the front point's colour on a plane against plane z's (below, at its definition).
 // - DRAWN: an expression for settled's until, true once the left pane's frame is drawn (none pending or compiling);
@@ -141,8 +141,8 @@
   const csqrt = (a) => { const r = Math.hypot(a[0], a[1]), x = Math.sqrt(Math.max(0, (r + a[0]) / 2)), y = Math.sqrt(Math.max(0, (r - a[0]) / 2)); return [x, a[1] < 0 ? -y : y]; };
   // asin w = -i log(i w + sqrt(1 - w^2))
   const casin = (w) => { const w2 = cmul(w, w), r = csqrt([1 - w2[0], -w2[1]]), l = clog([r[0] - w[1], r[1] + w[0]]); return [l[1], -l[0]]; };
-  // the steps of a chain as forward maps and inverses: fwd(u), inv(u, R) the points v with fwd(v) = u and |v| <= R (exp and
-  // sin, periodic, over every period within R)
+  // the steps of a chain as forward maps and inverses: fwd(u), inv(u, R) the points v with fwd(v) = u and |v| <= R (exp,
+  // sin and cos, periodic, over every period within R)
   const TAU = 2 * Math.PI;
   const stepOf = (s) => {
     if (s.type === 'exp') return {
@@ -154,6 +154,15 @@
       inv: (u, R) => {
         const a = casin(u), K = Math.ceil((R + Math.PI + Math.abs(a[0])) / TAU), out = [];
         for (let k = -K; k <= K; k++) out.push([a[0] + TAU * k, a[1]], [Math.PI - a[0] + TAU * k, -a[1]]);
+        return out;
+      },
+    };
+    // (cos v = w: v = ±acos w + 2 pi k, acos w = pi/2 - asin w)
+    if (s.type === 'cos') return {
+      fwd: (u) => [Math.cos(u[0]) * Math.cosh(u[1]), -Math.sin(u[0]) * Math.sinh(u[1])],
+      inv: (u, R) => {
+        const s0 = casin(u), a = [Math.PI / 2 - s0[0], -s0[1]], K = Math.ceil((R + Math.abs(a[0])) / TAU), out = [];
+        for (let k = -K; k <= K; k++) out.push([a[0] + TAU * k, a[1]], [-a[0] + TAU * k, -a[1]]);
         return out;
       },
     };
