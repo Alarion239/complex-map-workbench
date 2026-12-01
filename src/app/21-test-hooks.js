@@ -12,6 +12,7 @@
     const held = pm !== r;
     return { id: s.id, role, held, mismatch: held && pm.skey !== r.skey && L === r };
   }));
+  window.__cmwGlideRev = (o) => glideRevHook(o);   // the glides by series reversion (03-glide-rev.js)
   window.__cmwFigureState = () => figureState();   // what a link or a scene file carries
   // o.keepClip (srcView): leave clipWin where it was; otherwise it follows the new view as after a pan or zoom
   window.__cmwSet = (k, v, o) => {

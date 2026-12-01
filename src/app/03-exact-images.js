@@ -588,10 +588,15 @@
     // step has a NEWT op at t is remembered, as finding out decomposes the step)
     const base = invHomBase(a, k), skel = invHomSkeleton(a, k);
     if (!base.steps || !skel) return F(base.reason || 'no chain to plan');
-    const bk = `${a}|${k}|${t}${end ? '|end' : ''}|${chainSig[nSteps()]}`;
+    // (a glide Inside regions, not Everywhere, of the chain's first step, whose input plane holds the regions, by a series-
+    // reversion table where one covers the view, 03-glide-rev.js: asked for here, before the plans' caches, so a view that
+    // left the table's guard asks for one of its own though its plans by Newton's method are kept)
+    const rev = SV.scope === 'in' && a === 0 && k === 1, revOf = rev ? glideRevOf : null;
+    if (rev) glideRevOf(skel[k - 1]);
+    const bk = `${a}|${k}|${t}${end ? '|end' : ''}|${chainSig[nSteps()]}${rev ? `|${glideRevKey()}` : ''}`;
     let hk = null, byShape = invHomNewt.get(bk);
     if (byShape === undefined) {
-      try { hk = Inverse.homOps(skel[k - 1], t, { end }); } catch (e) { hk = null; }
+      try { hk = Inverse.homOps(skel[k - 1], t, { end, revOf }); } catch (e) { hk = null; }
       byShape = !!(hk && hk.ok && hk.ops.some((o) => o.kind === 'NEWT'));
       if (invHomNewt.size >= 4096) invHomNewt.clear();
       invHomNewt.set(bk, byShape);
@@ -601,7 +606,7 @@
     if (!h) {
       const bs = skel, bh = bs.slice();
       // (ops of its own for each plan: the anchor is set on them)
-      if (!hk) try { hk = Inverse.homOps(bs[k - 1], t, { end }); } catch (e) { hk = null; }
+      if (!hk) try { hk = Inverse.homOps(bs[k - 1], t, { end, revOf }); } catch (e) { hk = null; }
       let anchor = null;
       if (byShape && hk) try { anchor = Inverse.shapeAnchor(Inverse.planChain(base.steps, bs, a, k - 1), s, clipWin); } catch (e) { anchor = null; }
       if (anchor) for (const o of hk.ops) if (o.kind === 'NEWT') o.p.anchor = anchor;

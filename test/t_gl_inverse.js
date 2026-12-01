@@ -464,8 +464,17 @@ for (const [name, expr] of [['QUAD', 'z^2+z+1'], ['RAT2', '\\frac{z^2+2z+3}{z^2-
     return pk.cells[o] === f32(q.vc.re) && pk.cells[o + 2] === f32(q.rho) && pk.cells[o + 3] === kind && pk.cells[o + 6] === f32((q.box.x1 - q.box.x0) / 2) && pk.cells[o + 7] === f32(q.e)
       && q.a.every((a, k) => pk.cells[o + 8 + 2 * k] === f32(a.re) && pk.cells[o + 9 + 2 * k] === f32(a.im));
   });
-  const idxOk = tab.index.every((list, bi) => pk.idx[2 * bi + 1] === list.length && list.every((cn, j) => pk.idx[4 * pk.refBase + pk.idx[2 * bi] + j] === cn));
-  check('GLSLRev.pack: every cell\'s disc, box, tolerance and coefficients, and every bucket\'s cells, where its header says', cellOk && idxOk && GLSLRev.revFits(tab), { cellOk, idxOk, maxBucket: tab.maxBucket });
+  const P = tab.packed, idxOk = Array.from(P.counts).every((cnt, k) => pk.idx[2 * k] === P.starts[k] && pk.idx[2 * k + 1] === cnt && (cnt < 0 || tab.index[k].every((cn, j) => pk.idx[4 * pk.refBase + P.starts[k] + j] === cn)));
+  // (the REV program's samplers, in each variant it is drawn in: at most 16, the fragment stage's least
+  // MAX_TEXTURE_IMAGE_UNITS)
+  const info = Object.assign({}, GLChain.build(s, built), { inverse: inv }), samplers = {};
+  const carry = { carry: true, pre: '', main: '' }, staged = { carry: true, staged: true, pre: '#define IX_STAGED 1\n', main: '' };
+  for (const [name, extra, globe] of [['plain', undefined, false], ['carry', carry, false], ['staged', staged, false], ['carry cz', Object.assign({ cz: true }, carry), false], ['globe', carry, true]]) {
+    const fs = GLR._src.invSources(GLR.inverseB(1), globe, [], extra, info)[1];
+    samplers[name] = new Set([...fs.matchAll(/uniform\s+(?:highp\s+|mediump\s+|lowp\s+)?\w*sampler\w*\s+(\w+)/g)].map((m) => m[1])).size;
+  }
+  check('the REV program declares at most 16 samplers in each variant (the fragment stage\'s least MAX_TEXTURE_IMAGE_UNITS)', Object.values(samplers).every((n) => n > 0 && n <= 16), samplers);
+  check('GLSLRev.pack: every cell\'s disc, box, tolerance and coefficients, and every index node and its cells, where its header says; its splits are Reversion\'s', cellOk && idxOk && GLSLRev.revFits(tab) && GLSLRev.SUB === Reversion.SUB && GLSLRev.SPLIT_DEPTH === Reversion.SPLIT_DEPTH, { cellOk, idxOk, maxBucket: tab.maxBucket });
 }
 console.log(`${n - bad}/${n} passed`);
 process.exit(bad ? 1 : 0);
