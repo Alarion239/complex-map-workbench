@@ -1628,23 +1628,6 @@
     const a = (map.hi || 0) - 1;
     return a > 0 && a + 1 <= T && !derivIn(a, T) ? a : 0;
   }
-  // the whole plane's mesh r's skip flags for a frame read on a later plane (svCarrySrc) under its outer ring: its
-  // triangles with a corner outside clipWin left out, the stretched outer cells, which the ring's cells hold finer there
-  // (a stretched cell whose corners the step's homotopy brings into the view paints the huge cell between them flat).
-  // Kept per mesh (r.srcSkip)
-  function svSrcSkip(r) {
-    if (!r.mesh || !GLR.createSkip) return null;
-    const w = clipWin, key = [r.meshKey, w.x0, w.x1, w.y0, w.y1].join('|');
-    if (r.srcSkip && r.srcSkip.key === key && r.srcSkip.res === r.meshRes) return r.srcSkip.skip;
-    const T = r.mesh.tri, P0 = r.mesh.src, n = T.length / 3, flags = new Float32Array(n);
-    for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) {
-      const x = P0[2 * T[3 * t + k]], y = P0[2 * T[3 * t + k] + 1];
-      if (x < w.x0 || x > w.x1 || y < w.y0 || y > w.y1) { flags[t] = 1; break; }
-    }
-    const skip = svSkipSet(r.srcSkip && r.srcSkip.res === r.meshRes ? r.srcSkip.skip : null, r.meshRes, flags);
-    r.srcSkip = { key, res: r.meshRes, skip };
-    return skip;
-  }
   function svCarryRegions(pane, map0, T, b, frame, F) {
     const list = svCarryShapes();
     if (!list || !list.length || !GLR.drawRegion) return false;
@@ -1654,16 +1637,15 @@
     const key = src ? svSheetKeyAt(b, map.t, src) : map.mode === 1 ? svSheetKeyAt(b, map.t) : map.mode === 3 ? svSheetKey(map.b) : svSheetKey(b);
     // (the colour from src's points too: F_{src -> T}, the carried colour's source stage)
     const carry = Object.assign(svCarryStyle(T), { s: src });
-    const ring = list.includes(SV_ALL) ? svRingFor(pane, map, src) : null, shapes = ring ? list.concat([ring]) : list;
+    // (read on plane src, the whole plane's mesh keeps its stretched cells past clipWin in place of a plain ring, one mesh
+    // fewer: there the map is the step's homotopy alone, near the window's own past it; a pole takes the polar ring)
+    const ring0 = list.includes(SV_ALL) ? svRingFor(pane, map, src) : null, ring = src && ring0 && !ring0.polar ? null : ring0, shapes = ring ? list.concat([ring]) : list;
     const draws = [], fixed = [], still = F && !(map.mode || 0);
     for (const x of shapes) {
       const r = x === ring ? svRingGPU(ring) : svCarryGPU(x);
       if (!r || !r.meshRes) return false;
       // (the polar ring's cells are already the map's own: no fix-up, no pre-mapped mesh)
       if (x.polar) { draws.push({ res: r.meshRes, L: SV_CARRY_L, skip: svPolarOwnSkip(r, x), stand: null, behind: SV_POLAR_BEHIND }); continue; }
-      // (read on a later plane, the outer ring's coarse cells are drawn behind the whole plane's mesh, which holds the view's
-      // points wherever it reaches: the ring holds only those it does not)
-      if (src && x === ring) { draws.push({ res: r.meshRes, L: SV_CARRY_L, skip: null, stand: null, behind: SV_POLAR_BEHIND }); continue; }
       const smd = still ? smFor(x, r, 'SV', 'flat', map, pane, 0, true) : null, pre = smd && smd.e ? smRes(smd.e) : null;
       if (pre) { draws.push({ res: pre, pre: true, e: smd.e }); continue; }
       // (while its rebuild runs, the old mesh of the same content stands in inside its guard box: stand)
@@ -1671,7 +1653,7 @@
       fixed.push(x);
       const fx = F && !src ? carryFix(x, map) : null;
       const ps = !src && x === SV_ALL && ring && ring.polar ? svPolarSkip(r, ring, fx) : null;
-      draws.push({ res: r.meshRes, L: SV_CARRY_L, skip: src && x === SV_ALL && ring ? (ring.polar ? (svPolarSkip(r, ring, null) || {}).skip : svSrcSkip(r)) : ps ? ps.skip : fx ? fx.skip : null, stand });
+      draws.push({ res: r.meshRes, L: SV_CARRY_L, skip: src && x === SV_ALL && ring ? (svPolarSkip(r, ring, null) || {}).skip : ps ? ps.skip : fx ? fx.skip : null, stand });
       if (fx && fx.extraRes) draws.push({ res: fx.extraRes, L: 1, skip: ps ? ps.extra : null, stand });
     }
     if (F && fixed.length) svWantFix(F, map, fixed);
