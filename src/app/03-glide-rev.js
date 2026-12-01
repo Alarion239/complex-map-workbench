@@ -166,10 +166,10 @@
     }
     requestRender('L');
   }
-  // the warming table taken into use, once the steps view's warm jobs for it are done and no glide is under way; its
-  // step's REV programs are then linked (revLinked)
+  // the warming table taken into use, once the steps view's warm jobs for it are done and no glide, play or scrub is under
+  // way; its step's REV programs are then linked (revLinked)
   function glideRevWarmed() {
-    if (!revWarm || SV.anim || svInvWarmKey !== svInvKey() || svInvJobs.length || svInvFlushing) return;
+    if (!revWarm || svGliding() || svInvWarmKey !== svInvKey() || svInvJobs.length || svInvFlushing) return;
     const r = revWarm;
     revWarm = null;
     revLinked.add(revLinkKey(r.step));
@@ -214,8 +214,8 @@
   // frame was drawn so (svRenderMoving draws nothing else). revAwait: {cv (the page's copy), v (its view)} while waiting;
   // revAwaitN: the frames so drawn (the test hook's). revHold, revHeld: the test hook's held build, its message not sent
   // and the wait unbounded until it is let go
-  const REV_AWAIT_MS = 1500;
-  let revAwait = null, revAwaitN = 0, revHold = false, revHeld = null, revAwaitWhy = null;
+  const REV_AWAIT_MS = 1500, REV_AWAIT_CAP = 3;
+  let revAwait = null, revAwaitN = 0, revHold = false, revHeld = null, revAwaitWhy = null, revAwaitCapped = false;
   function glideRevAwait(pane) {
     // (revAwaitWhy, for the test hook: why the last parked frame on the page did not wait, or null)
     const on = (() => {
@@ -230,14 +230,17 @@
       revAwaitWhy = !revBusy ? 'no build' : !(revHold || performance.now() - revBusy.t0 <= REV_AWAIT_MS) ? 'bound' : !(revViewIn(revBusy) || (!!revWant && revViewIn(revWant))) ? 'view' : null;
       return !revAwaitWhy;
     })();
-    if (!on) { revAwait = null; return false; }
+    // (a wait that builds go on renewing, under a pan or a zoom that does not stop, ends REV_AWAIT_CAP times REV_AWAIT_MS
+    // after its first frame: the frames are then drawn as they are until the wait's conditions end, revAwaitCapped)
+    if (!on) { revAwait = null; revAwaitCapped = false; return false; }
+    if (revAwaitCapped || (revAwait && performance.now() - revAwait.t0 > REV_AWAIT_CAP * REV_AWAIT_MS)) { revAwaitWhy = 'cap'; revAwaitCapped = true; revAwait = null; return false; }
     if (!revAwait) {
       const P = revPageLast;
       if (P && P.x === SV.g.x && P.pw === pane.pw && P.ph === pane.ph) {
         const cv = svCanvas(null, pane);
         cv.getContext('2d').drawImage(pane.ctx.canvas, 0, 0);
-        revAwait = { cv, v: { cx: P.cx, cy: P.cy, s: P.s } };
-      } else revAwait = { cv: null, v: null };
+        revAwait = { cv, v: { cx: P.cx, cy: P.cy, s: P.s }, t0: performance.now() };
+      } else revAwait = { cv: null, v: null, t0: performance.now() };
     }
     revAwaitN++;
     requestRender('L');
