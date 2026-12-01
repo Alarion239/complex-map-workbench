@@ -2417,7 +2417,7 @@ void ixAncTan(vec2 w) {
     const D = newtDeg(o);
     if (D) return newtCertCell(0, D) + 1;
     const bk = o.kind === 'NEWT' && newtBack(o);
-    return (IX_SLOTS[o.kind] || 0) + (bk ? bk.ops.reduce((a, q) => a + (IX_SLOTS[q.kind] || 0), 0) : 0) + (newtPole(o) ? IX_NEWT_POLE_CELLS : 0);
+    return (IX_SLOTS[o.kind] || 0) + (bk ? bk.ops.reduce((a, q) => a + (IX_SLOTS[q.kind] || 0), 0) : 0) + (newtPole(o) ? IX_NEWT_POLE_CELLS : 0) + GLSLRoots.zcCells(o);
   };
   // the member loop's bound of a finite family op: a seeded NEWT op has 1 + seeds members, an unseeded one 2 + the ladder's, a polynomial one its degree
   const ixFinMax = (o) => {
@@ -3366,7 +3366,7 @@ uniform bool uIxStopMobOn; uniform float uIxPAccInP;
         if (!vals) {
           vals = new Float64Array(4 * S);
           const put = (c, a, b, cc, d) => { vals[4 * c] = a; vals[4 * c + 1] = b; vals[4 * c + 2] = cc; vals[4 * c + 3] = d; };
-          for (const o of ops) if (o.op) invOpValues(o.op, put, o.cell);
+          for (const o of ops) if (o.op) { invOpValues(o.op, put, o.cell); GLSLRoots.zcValues(o.op.p, put, o.cell + (IX_SLOTS[o.kind] || 0)); }
         }
         for (let i = 0; i < vals.length; i++) out[i] = vals[i];
         return out;
