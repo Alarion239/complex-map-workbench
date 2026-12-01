@@ -22,11 +22,14 @@
 // - held at u = 0.9 while the view's table is built (the build held by the hook), zoomed out to s 30 and zoomed in to s 300,
 //   each followed by a pan of 30 px, zoomed out 3 times by the wheel over the plane, and zoomed out and panned past the
 //   guard of the build under way (the wait goes on with the one asked for after it): the frame drawn meanwhile is the
-//   page's frame from before the zoom where the camera puts it, its shapes within its copy where the table's frame draws
-//   them (paper or colour, within 2 px: at most 2 % otherwise, where that frame left unmoved reads at least 8 %; zoomed
-//   in, where the copy is scaled up 10 times, 5 % and 25 %);
-//   no NEWT roots pass is drawn from the zoom to the end of the hand-over, a fade over at least two falling frames; and
-//   a table that lands while a glide runs is taken into use once the glide has ended, not under it;
+//   colour layer of the frame from before the zoom where the camera puts it, its shapes within it where the table's frame
+//   draws them (paper or colour, within 2 px: at most 2 % otherwise, where that frame left unmoved reads at least 8 %;
+//   zoomed in, where the layer is scaled up 10 times, 5 % and 25 %);
+//   no NEWT roots pass is drawn from the zoom to the end of the hand-over, a fade over at least two falling frames;
+//   zoomed in 10 times with the grid, the outlines, the cuts and the points (#2904), those are drawn live over the scaled
+//   layer: they lie where the table's frame draws them (within 2 px: at most 2 % otherwise, where the whole frame from
+//   before the zoom scaled to the camera reads at least 30 %); and a table that lands while a glide runs is taken into
+//   use once the glide has ended, not under it;
 // - a disc of radius 0.05 at s 30, held at u = 0.5 from the page's start: Newton's method draws the frame until the first
 //   table, warmed, is taken into use, and that frame fades out over the table's over at least two frames (no one-frame
 //   swap); the table's S holds the disc's box grown by at least a pixel's preimage spread (√(2/s) + 4/s), not a share of
@@ -188,8 +191,8 @@ await view(1440, 900, false, false);
 }
 // ---- held at u = 0.9 while the view's table is built, zoomed out and zoomed in: the frame follows the camera ----
 // (the build held, __cmwGlideRev({ hold }), so the wait lasts: a zoom, then a pan of 30 px; the frame drawn meanwhile is
-// the page's frame from before the zoom where the camera puts it, which within its copy matches the table's frame once
-// the build is let go, away from the colour lines; that frame takes over through the fade)
+// the colour layer of the frame from before the zoom where the camera puts it, which within it matches the table's frame
+// once the build is let go, away from the colour lines; that frame takes over through the fade)
 {
   const ns = 'grevW' + Date.now();
   await loadView('steps', ns, { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9, ci: 0, visible: true }], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s: 90 } });
@@ -251,9 +254,61 @@ await view(1440, 900, false, false);
     const kf = await ev('__cmwGlideRev()'), g = await ev('(() => { const g = __cmwSteps().glide; return g ? { u: g.u, ops: g.ops, s: g.view.s } : null; })()'), newt = await ev('window.__newtN');
     const fa = kf.fade && kf.fade.alphas;
     info[`waiting, ${tag}`] = { v0, to: panned, waits: [w1.ok, w2.ok], r, still, bound, newt, kf, g };
-    ok(`held at u = 0.9 and ${tag} while the view's table is built: the frame drawn meanwhile follows the camera, a pan too: within the page's copy its shapes lie where the table's frame draws them, where the frame left unmoved's do not${bound ? ` (<= ${bound[0] * 100} % and >= ${bound[1] * 100} % read otherwise)` : ''}`, w1.ok && w2.ok && (!bound || (r.n > 400 && r.over <= bound[0] && still.over >= bound[1])), info[`waiting, ${tag}`]);
+    ok(`held at u = 0.9 and ${tag} while the view's table is built: the frame drawn meanwhile follows the camera, a pan too: within the kept layer its shapes lie where the table's frame draws them, where the frame left unmoved's do not${bound ? ` (<= ${bound[0] * 100} % and >= ${bound[1] * 100} % read otherwise)` : ''}`, w1.ok && w2.ok && (!bound || (r.n > 400 && r.over <= bound[0] && still.over >= bound[1])), info[`waiting, ${tag}`]);
     ok(`held at u = 0.9 and ${tag}: no NEWT roots pass is drawn from the zoom to the end of the hand-over, and the table's frame takes over through the fade, over at least two falling frames`, newt === 0 && !!g && (g.ops || []).join(',') === REV_OPS && !!kf.fade && kf.fade.id === kf.cur.id && Array.isArray(fa) && fa.length >= 2 && fa[0] >= 0.9 && fa.every((a, i) => a > 0 && a <= 1 && (i === 0 || a < fa[i - 1])), info[`waiting, ${tag}`]);
   }
+  // (held at u = 0.9 and zoomed in 10 times about 0.5i, with the grid, the outlines, the cuts and the points: the frame drawn
+  // meanwhile draws them at the camera over the colour layer it scales, so they lie where the table's frame draws them,
+  // within 2 px; the whole frame from before the zoom scaled to the camera, strokes and all (a copy of the page), is the
+  // control the measure tells apart. A frame's strokes: the pixels where it differs from the same frame drawn bare)
+  await ev(`__cmwSet('srcView', { cx: -0.5, cy: 0, s: 90 }), __cmwSteps({ bare: false }), 1`);
+  await park(0);
+  await settled({ max: 180000, until: `__cmwGlideRev().key > 0 && !__cmwGlideRev().busy && __cmwSteps().invWarm && ${DRAWN}` });
+  await ev(`window.__giStrokes = (A, B) => { const m = new Uint8Array(A.W * A.H); for (let i = 0; i < m.length; i++) for (let c = 0; c < 3; c++) if (Math.abs(A.d[4 * i + c] - B.d[4 * i + c]) > 16) { m[i] = 1; break; } return { W: A.W, H: A.H, m }; };
+    window.__giScaled = (M, k, dx, dy) => { const m = new Uint8Array(M.W * M.H); for (let y = 0; y < M.H; y++) for (let x = 0; x < M.W; x++) { const X = Math.floor((x + 0.5 - dx) / k), Y = Math.floor((y + 0.5 - dy) / k); if (X >= 0 && Y >= 0 && X < M.W && Y < M.H) m[y * M.W + x] = M.m[Y * M.W + X]; } return { W: M.W, H: M.H, m }; };
+    window.__giStrokeDiff = (A, B) => { const W = A.W, H = A.H, hit = (M, x, y) => { for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const X = x + i, Y = y + j; if (X >= 0 && Y >= 0 && X < W && Y < H && M.m[Y * W + X]) return true; } return false; };
+      let n = 0, over = 0; for (let y = 24; y < H - 24; y++) for (let x = 24; x < W - 24; x++) { const a = A.m[y * W + x], b = B.m[y * W + x]; if (!a && !b) continue; n++; if ((a && !hit(B, x, y)) || (b && !hit(A, x, y))) over++; }
+      return { n, over: +(over / Math.max(1, n)).toFixed(4) }; }; 1`);
+  // (a frame's strokes, the frame on the page and the same frame drawn bare: wait, the condition a frame drawn after the
+  // switch meets)
+  const strokes = async (name, wait) => {
+    await ev(`window.__gi[${JSON.stringify(name + '1')}] = __giGrab(), 1`);
+    const n = (await ev('__cmwGlideRev()')).awaitN;
+    await ev('__cmwSteps({ bare: true }), 1');
+    await settled({ max: 60000, until: wait(n) });
+    await ev(`window.__gi[${JSON.stringify(name + '0')}] = __giGrab(), 1`);
+    const m = (await ev('__cmwGlideRev()')).awaitN;
+    await ev('__cmwSteps({ bare: false }), 1');
+    await settled({ max: 60000, until: wait(m) });
+    return ev(`window.__gi[${JSON.stringify(name)}] = __giStrokes(window.__gi[${JSON.stringify(name + '1')}], window.__gi[${JSON.stringify(name + '0')}]), 1`);
+  };
+  {
+    await at(0.9);
+    const v0 = await ev('(() => { const v = __cmwSteps().glide.view; return { cx: v.cx, cy: v.cy, s: v.s }; })()');
+    const k0 = (await ev('__cmwGlideRev()')).key;
+    await strokes('sb', () => DRAWN);
+    await ev(NEWT_COUNT);
+    await ev('__cmwGlideRev({ hold: true }), 1');
+    const to = { cx: 0, cy: 0.5, s: 900 };
+    await ev(`__cmwSet('srcView', ${JSON.stringify(to)}), 1`);
+    const w1 = await settled({ only: true, max: 60000, until: '__cmwGlideRev().awaiting && __cmwGlideRev().awaitN > 0' });
+    const waiting = (n) => `__cmwGlideRev().awaiting && __cmwGlideRev().awaitN > ${n}`;
+    await strokes('sw', waiting);
+    const kw = await ev('__cmwGlideRev()');
+    await ev('__cmwGlideRev({ hold: false }), 1');
+    await settled({ max: 180000, until: `(() => { const k = __cmwGlideRev(); return k.key > 0 && k.key !== ${k0} && !k.fading && !k.awaiting; })() && ${DRAWN}` });
+    await strokes('sf', () => DRAWN);
+    const v1 = await ev('(() => { const v = __cmwSteps().glide.view; return { cx: v.cx, cy: v.cy, s: v.s }; })()');
+    const g = await ev('(() => { const g = __cmwSteps().glide; return g ? { u: g.u, ops: g.ops, w: g.w, h: g.h } : null; })()');
+    const live = await ev('__giStrokeDiff(window.__gi.sw, window.__gi.sf)');
+    const copy = await ev(`(() => { const a = ${JSON.stringify(v0)}, b = ${JSON.stringify(v1)}, M = window.__gi.sb, d = M.W / ${g.w}, k = b.s / a.s, w = ${g.w}, h = ${g.h};
+      return __giStrokeDiff(__giScaled(M, k, (w / 2 - (w / 2) * k + (a.cx - b.cx) * b.s) * d, (h / 2 - (h / 2) * k - (a.cy - b.cy) * b.s) * d), window.__gi.sf); })()`);
+    const kf = await ev('__cmwGlideRev()'), newt = await ev('window.__newtN');
+    info['waiting with strokes, zoomed in'] = { v0, v1, w1: w1.ok, kw: { awaiting: kw.awaiting, awaitN: kw.awaitN, awaitWhy: kw.awaitWhy }, live, copy, newt, fade: kf.fade, g };
+    ok('held at u = 0.9 and zoomed in 10 times while the view\'s table is built, with the strokes: the frames drawn meanwhile wait, draw no NEWT roots pass, and hand over through the fade', w1.ok && kw.awaiting && newt === 0 && !!kf.fade && kf.fade.id === kf.cur.id && !!g && (g.ops || []).join(',') === REV_OPS, info['waiting with strokes, zoomed in']);
+    ok('held at u = 0.9 and zoomed in 10 times, with the strokes: the frame drawn meanwhile has its strokes where the table\'s frame has them (<= 2 % without one within 2 px), where the page\'s frame from before the zoom scaled to the camera reads at least 30 %', live.n > 2000 && live.over <= 0.02 && copy.over >= 0.3, info['waiting with strokes, zoomed in']);
+  }
+  await ev(`__cmwSteps({ bare: true }), 1`);
   // (a table that lands while a glide runs waits until it has ended: the build held, a zoom at rest asks for one, a press
   // on ▶ starts the glide to w₁ and the build is let go once it is under way; the table in use is noted from the page
   // every 10 ms)

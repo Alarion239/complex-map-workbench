@@ -2114,8 +2114,9 @@
     // zoom there moves (leftView); V.left, the view of a plane past the first, follows it, so the plane the thread lands on
     // keeps it. Not while a Play runs: the camera is the Play's, which V.left takes where the Play lands)
     if (rest) Object.assign(V.left, { cx: S.srcView.cx, cy: S.srcView.cy, s: S.srcView.s });
-    // (a parked frame whose table is being built is drawn from the page's where the camera now puts it, glideRevAwait)
-    pane.setView(S.srcView); if (glideRevAwait(pane)) return;
+    // (a parked frame whose table is being built: its colour layer drawn from the one parked before it, where the camera
+    // now puts it, glideRevAwait, or with none the page kept)
+    pane.setView(S.srcView); const wait = glideRevAwait(pane); if (wait === true) return;
     svPolesWatch();
     pane.begin(TH.plane);
     if (!GLR.ok) { noGL(pane); return; }
@@ -2246,15 +2247,16 @@
     // (mask: the regions' mask drawn under the colour; none for a step's frame the inverse pass draws, svExactGlide, or
     // for a glide's end at rest, svRestEnd; an All-at-once frame keeps the mask of the regions' images)
     // (with a region of a later plane, the mask stays but is the inverse pass's too: svStagedMask draws every region)
-    const exact = svMaskOn() && (!!end || (!still && (map.mode === 1 || map.mode === 3) && !isDeriv(b) && svExactGlide(b, u, svSpanPaths(bt))));
+    const exact = !wait && svMaskOn() && (!!end || (!still && (map.mode === 1 || map.mode === 3) && !isDeriv(b) && svExactGlide(b, u, svSpanPaths(bt))));
     const mask = svMaskOn() && !(exact && !svStagedOf());
-    if (mask && svMask(pane, map, still ? a : undefined, {
+    // (a waiting frame: its colour layer, glideRevWaitDraw, with the grid and the outlines)
+    if (wait ? glideRevWaitDraw(pane, wait, frame, () => { grid(true); if (!bare) svOutlines(pane, map, frame, col); }) : mask && svMask(pane, map, still ? a : undefined, {
       exact,
       // (under the colour, the plane's paper and, past the colour plane, its grid, as the 2D path leaves the pane's
       // showing where none lands: a pixel of the regions the colour layer leaves empty (the inverse pass found no point
       // there) reads as the paper, never as the frame's cleared black; the colour layer stays in this frame)
       paint: () => { GLR.clearRGB(TH.planeRGB); grid(false); frame.open = true; colour(); },
-      after: () => { grid(true); pullLayer(true); if (!bare) svOutlines(pane, map, frame, col); frame.open = false; },
+      after: () => { pullLayer(true); glideRevKeep(pane, true); grid(true); if (!bare) svOutlines(pane, map, frame, col); frame.open = false; },
     })) {
       // (drawn: the frame is on the page)
     } else {
@@ -2267,8 +2269,9 @@
       // first
       if (!mask) {
         if (!frame.open) { GLR.begin(pane.pw, pane.ph); frame.open = true; }
-        grid(true);
         if (half !== 2) pullLayer(true);
+        glideRevKeep(pane, true);
+        grid(true);
         if (!bare) svOutlines(pane, map, frame, col);
         GLR.blit(pane.ctx);
         frame.open = false;
