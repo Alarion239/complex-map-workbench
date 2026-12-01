@@ -940,7 +940,6 @@
  "φ_c: the conformal map of the basin of ∞ of z² + c onto the outside of a disc; external rays of the Julia set": "φ_c: конформное отображение бассейна ∞ для z² + c на внешность круга; внешние лучи множества Жюлиа",
  "Half-plane → disc  (z−1)/(z+1)": "Полуплоскость → круг  (z−1)/(z+1)",
  "Disc → right half-plane  (1+z)/(1−z)": "Круг → правая полуплоскость  (1+z)/(1−z)",
- "Disc automorphism": "Автоморфизм круга",
  "|a| > 1: this map swaps the disc with its exterior, so it is not an automorphism of the disc": "|a| > 1: отображение меняет местами круг и\u00a0его внешность, поэтому это не автоморфизм круга",
  "image in the unit disc": "образ в\u00a0единичном круге",
  "image outside the unit disc": "образ вне единичного круга"
