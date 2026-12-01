@@ -829,10 +829,11 @@ float preKeyS(vec2 sa, out float tie) {
   tie = 0.999 * (1.0 - (tk.y + 1e-3 * tk.x) / 1.001);
   return log(1.0 + min(D, KEY_DMAX)) * KEY_STEPS;
 }
-float preKeyDepth(vec2 sa, bool stepped) {
-  float tie, d = preKeyS(sa, tie);
+float preKeyDepth(vec2 sa, bool stepped, out float tie) {
+  float d = preKeyS(sa, tie);
   return ((stepped ? floor(d + 0.5) : d) + tie) / (KEY_SMAX + 1.0);
 }
+float preKeyDepth(vec2 sa, bool stepped) { float tie; return preKeyDepth(sa, stepped, tie); }
 `;
   // The resolve of ties (GLR.carryResolve, uKRes.x 1 then 2; fragment stages only). Pass 1 writes s / (KEY_SMAX + 1) alone as
   // the depth, so each pixel keeps its smallest key smin (a 32-bit float depth, uKMin in pass 2), and its source point less

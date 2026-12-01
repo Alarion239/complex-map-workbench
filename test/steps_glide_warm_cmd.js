@@ -32,6 +32,9 @@
 //   Play gate never waits for it;
 // - the plane is drawn by its own inverse pass (control: not the glide's end standing in, svRestRec's end);
 // - the switch makes no inverse program, from Everywhere to Inside regions and back.
+// Where links are slow (GLR.slowLinks forced; Direct3D's FXC), on a page in Everywhere:
+// - no program of the scope not shown links at rest (control: slow links read forced, the plane rests with its jobs done);
+// - a switch to Inside regions then links its programs and draws plane w1 by its own inverse pass.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -140,6 +143,28 @@ for (const [from, to] of [['all', 'in'], ['in', 'all']]) {
   const k = info[`scope ${from} -> ${to}`] = { made: p1.filter((x) => !p0.includes(x)), rest: rec, settled: s.ok };
   ok(`scope ${from} -> ${to}: plane w1 is drawn by its own inverse pass (control)`, s.ok && !!rec && rec.path === 'inverse' && !rec.end, k);
   ok(`scope ${from} -> ${to}: the switch makes no inverse program`, k.made.length === 0, k);
+}
+
+// ---- where links are slow (GLR.slowLinks, forced: Direct3D's FXC), the scope not shown links nothing at rest, and a switch
+// of scope links its programs then and draws with them
+{
+  await open({ type: 'pown', params: { n: 2 } }, 'warmslow', 'all');
+  // (forced as the app's own hook forces it where there is one, __cmwSlowLinks; else GLR's answer replaced)
+  const forced = await ev('(window.__cmwSlowLinks ? __cmwSlowLinks(true).on : (GLR.slowLinks = () => true)(), GLR.slowLinks())');
+  await rest(1);
+  const r = await settled({ max: 120000, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0' });
+  const p0 = await invProgs();
+  // (the scope not shown's: Inside regions' carried programs, carry… without the whole plane's, and its mask's, an
+  // inverse program with no carried colour)
+  const other = (x) => /\|carry(cz)?:/.test(x) || !/\|carry/.test(x);
+  const k0 = info['slow links: at rest'] = { forced, settled: r.ok, other: p0.filter(other) };
+  ok('slow links: plane w1 rests with its jobs done (control: slow links forced)', forced === true && r.ok, k0);
+  ok('slow links: no program of the scope not shown links at rest', k0.other.length === 0, k0);
+  await ev("__cmwSteps({ scope: 'in' }), 1");
+  const s = await settled({ max: 120000, until: "__cmwSteps().scope === 'in' && !!__cmwSteps().rest && !__cmwSteps().rest.end && GLR.pendingLinks === 0" });
+  const p1 = await invProgs(), rec = await ev('__cmwSteps().rest');
+  const k1 = info['slow links: switch to Inside regions'] = { settled: s.ok, rest: rec, made: p1.filter((x) => !p0.includes(x)) };
+  ok('slow links: a switch to Inside regions links its programs and draws plane w1 by its own inverse pass', s.ok && !!rec && rec.path === 'inverse' && !rec.end && k1.made.some((x) => /\|carry:/.test(x)), k1);
 }
 
 return { pass: fails.length === 0, fails, info };
