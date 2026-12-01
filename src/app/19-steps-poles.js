@@ -191,11 +191,14 @@
     const fine = yield* svPolesIn(F, P.win, SV_POLE_GRID, P.box, P.E, false, !!P.src), coarse = yield* svPolesIn(F, P.box, SV_POLE_GRID / 2, P.box, P.E, false, !!P.src);
     // (read on the plane before the step (P.src = b - 1): and Newton's method from beside each pole the step declares (its
     // map's own, on that plane), so a pole next to a zero is found whatever the grid: a straight line's poles are its
-    // map's at every t > 0, a zoom path's start there and move)
-    const own = [], bk = P.src && P.src >= P.b - 1 ? built[P.b - 1] : null, B = P.box;
+    // map's at every t > 0, a zoom path's start there and move. Wherever it is, not only in the grids' box: the frame
+    // reads the whole plane's stretched cells out to infinity, so a pole's term in the key never comes in with a jump as
+    // the box moves past it)
+    const own = [], bk = P.src && P.src >= P.b - 1 ? built[P.b - 1] : null;
     for (const q of (bk && bk.poles) || []) {
-      if (!q || !CX.isFin(q) || q.re < B.x0 || q.re > B.x1 || q.im < B.y0 || q.im > B.y1) continue;
-      const p = yield* svPoleAt(F, CX.add(q, C(1e-3 * (1 + CX.abs(q)), 1e-3 * (1 + CX.abs(q)))), B, P.E);
+      if (!q || !CX.isFin(q)) continue;
+      const e = 1e-3 * (1 + CX.abs(q)), B = { x0: q.re - 100 * e, x1: q.re + 100 * e, y0: q.im - 100 * e, y1: q.im + 100 * e };
+      const p = yield* svPoleAt(F, CX.add(q, C(e, e)), B, P.E);
       // (where it is the declared pole, that pole itself: Newton's few ulps from it change with t, and with them the
       // polar ring's id, so each seed step would build its own polar mesh)
       if (p) own.push(CX.abs(CX.sub(p, q)) < 1e-6 * (1 + CX.abs(q)) ? q : p);

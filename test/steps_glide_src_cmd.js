@@ -5,7 +5,8 @@
 // - the frame's key on plane 3 has zeta's pole at 1 (the glide's poles on that plane, svPolesSrc, from the pole the step
 //   declares even where a zero beside it hides it from the search's grid), and so does its polar ring, about 1, at x1/4,
 //   x1 and x4; at x4 the ring is an annulus (its inner radius under its outer: the inner search starts a whole-plane cell
-//   from the pole, where a larger circle lands past the small view whatever the pole does);
+//   from the pole, where a larger circle lands past the small view whatever the pole does); with the view centred at 300,
+//   the key still has the pole (the search reaches every pole the step declares: no pole's term comes in with a jump);
 // - with the colour plane at plane 3, before the glide's end, the frame is read on plane z: on plane 3 the frame at t = 1
 //   would not be plane 4's picture.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views shard (ci/browser_shards.js)
@@ -46,6 +47,23 @@ for (const f of [0.25, 1, 4]) {
   ok(`x${f}: the key on plane 3 has zeta's pole at 1`, Array.isArray(r.sing) && r.sing.some((p) => near(p, [1, 0])), r.sing);
   ok(`x${f}: the outer ring is the polar ring about 1`, !!r.ring && typeof r.ring.m === 'string' && r.ring.m.includes('polar') && near(r.ring.c, [1, 0]), r.ring);
   ok(`x${f}: the polar ring is an annulus (inner radius under the outer)`, !!r.ring && r.ring.r1 < r.ring.r2, r.ring);
+}
+// ---- the view far from the pole: the key keeps it (the search reaches every pole the step declares, wherever it is) ----
+{
+  // (panned on plane z, where clipWin, the grids' window, follows the view: on a later plane it stays)
+  need(await ev(`(__cmwSteps({ go: 0, now: true }), __cmwSet('srcView', { cx: 300, cy: 0, s: 60 }), 1)`), 'the far view');
+  await quiet();
+  need(await ev('(__cmwSteps({ go: 3, now: true }), 1)'), 'plane 3');
+  await quiet();
+  need(await ev('(__cmwSteps({ x: 3.5 }), 1)'), 'the hold');
+  await settled({ max: 120000, until: '(() => { const g = __cmwSteps().glide; return !!g && g.b === 4 && Math.abs(g.u - 0.5) < 1e-9; })()' });
+  await settled({ max: 30000 });
+  const r = info['far view'] = need(await ev('(() => { const k = __cmwSvKey(4, 0.5, false, 3); return { read: k.read, sing: k.sing, win: k.win }; })()'), 'the far frame');
+  ok('the view centred at 300: the grids\' window is about it, far from 1', !!r.win && r.win.x0 > 200, r.win);
+  ok('the view centred at 300: the frame is read on plane 3', r.read === 3, r);
+  ok('the view centred at 300: the key on plane 3 still has zeta\'s pole at 1, far past the search grids\' box', Array.isArray(r.sing) && r.sing.some((p) => near(p, [1, 0])), r);
+  need(await ev(`(__cmwSteps({ go: 0, now: true }), __cmwSet('srcView', { cx: 0, cy: 0, s: 60 }), 1)`), 'the view back');
+  await quiet();
 }
 // ---- the colour plane at plane 3, before the glide's end ----
 {
