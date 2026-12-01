@@ -2268,7 +2268,9 @@ vec2 cx_binom(vec2 a, vec2 b) {
   //   ops     [{kind, step, node, j, cell}]: j = op index in forward order, cell = first uInv slot
   //   nOps, slots, fill(out): the op parameters into a Float32Array of 4 slots floats (own allocator, independent
   //           of the forward uChain layout, so an eligibility flip never shifts forward cells)
-  // ok false (with reason) when the chain has no inverse program: Inverse missing, or more than OPS_MAX ops.
+  //   rev     the table of its REV op (a Reversion table, which the GL part binds as two textures), or null
+  // ok false (with reason) when the chain has no inverse program: Inverse missing, more than OPS_MAX ops, or REV ops
+  // of two tables.
   // The CPU twin of every function here is src/inverse.js (op table 3.2, enumerate 3.5); test/glsl_inverse_test.js
   // compares them leaf by leaf.
   // =================================================================================================================
@@ -2382,7 +2384,8 @@ void ixAncTan(vec2 w) {
 `;
   // ops of the op table (SPEC 3.2) by structure: single-valued, finite families (with the static base bound) and
   // additive families (bases per point); ROOTPOW is a log family (its int mode scans one member)
-  const IX_SLOTS = { AFF: 1, MOB: 3, NEWT: 1, IPOW: 1, ROOTPOW: 2, EXPC: 1, LOG: 1, IJOUK: 1, QUAD: 2, RAT2: 3, RAT3: 4, RAT4: 6, REPT: 9 };
+  // (REV: GLSLRev.SLOTS, a series-reversion table's three cells)
+  const IX_SLOTS = { AFF: 1, MOB: 3, NEWT: 1, IPOW: 1, ROOTPOW: 2, EXPC: 1, LOG: 1, IJOUK: 1, QUAD: 2, RAT2: 3, RAT3: 4, RAT4: 6, REPT: 9, REV: 3 };
   // a NEWT op's member hits w within NEWT_HIT_F (1 + |w|)
   const NEWT_HIT_F = '1e-3';
   // the bound the DH / Böttcher orbit's early stop certifies on H, relative to 1 + |H|; a NEWT op whose step stops
@@ -2390,9 +2393,10 @@ void ixAncTan(vec2 w) {
   const DH_STOP_TOL = +NEWT_HIT_F / 16;
   const IX_FIN = { IPOW: 16, JOUK: 2, NEWT: 2, QUAD: 2, RAT2: 2, RAT3: 3, RAT4: 4 };
   // RAT5 ... RAT<NEWT_POLY_MAX> (rational maps by Aberth's roots, ratAberthFns): n roots; P's and Q's n + 1 coefficients,
-  // two to a cell. Added by buildInverse (ixRatTables), once Inverse is loaded
+  // two to a cell; and REV, a series-reversion table's preimages (Inverse.REV_MEMBERS). Added by buildInverse
+  // (ixRatTables), once Inverse is loaded
   const ratDeg = (kind) => Inverse.ratDeg(kind);
-  const ixRatTables = () => { for (let n = 5; n <= Inverse.NEWT_POLY_MAX; n++) { IX_SLOTS[`RAT${n}`] = 2 * Math.ceil((n + 1) / 2); IX_FIN[`RAT${n}`] = n; } };
+  const ixRatTables = () => { for (let n = 5; n <= Inverse.NEWT_POLY_MAX; n++) { IX_SLOTS[`RAT${n}`] = 2 * Math.ceil((n + 1) / 2); IX_FIN[`RAT${n}`] = n; } IX_FIN.REV = Inverse.REV_MEMBERS; };
   // a NEWT op's seeding ops (its step's own exact ops, InvOps.opNewt's back) and their member counts, or null
   const newtBack = (o) => {
     const back = o.op && o.op.p && o.op.p.back, n = back && Inverse.newtSeedCounts(back);
@@ -2872,8 +2876,8 @@ bool ${P}_one_b(inout Lf L, int b) {
   return ixApply(L, u, cdiv(u, P.x * w), ${NOR});
 }
 `;
-      // (the closed forms, JOUK, QUAD, RAT2, RAT3 and RAT4: GLSLRoots.closedFns)
-      case 'JOUK': case 'QUAD': case 'RAT2': case 'RAT3': case 'RAT4': return GLSLRoots.closedFns(o, P, U, NOR);
+      // (the closed forms, JOUK, QUAD, RAT2, RAT3 and RAT4, and f⁻¹ by a series-reversion table, REV: GLSLRoots.closedFns)
+      case 'JOUK': case 'QUAD': case 'RAT2': case 'RAT3': case 'RAT4': case 'REV': return GLSLRoots.closedFns(o, P, U, NOR);
       // ---- log family (ROOTPOW): L_m = u0 + m st with u0 = beta Log w, st = S = 2 pi i beta, d0 = beta / w ----
       case 'ROOTPOW': return `int ${P}_nb(Lf L) { return ixFin(L.u) && (L.u.x != 0.0 || L.u.y != 0.0) ? 1 : 0; }
 bool ${P}_line(Lf L, int b, out vec2 u0, out vec2 st, out vec2 d0) {
@@ -3281,7 +3285,7 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
         if (p.pole) { put(cell, p.pole.p.re, p.pole.p.im, p.pole.res.re, p.pole.res.im); put(cell + 1, p.pole.reg.re, p.pole.reg.im, 0, 0); }
         break;
       }
-      case 'QUAD': case 'RAT2': GLSLRoots.closedValues(o, put, c); break;
+      case 'QUAD': case 'RAT2': case 'REV': GLSLRoots.closedValues(o, put, c); break;
       case 'REPT': {
         put(c, p.n, p.own ? 1 : 0, 0, 0);
         const hd = p.head || p;
@@ -3317,7 +3321,8 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
     });
     const key = JSON.stringify(['inv2', sigs]);
     // (the limit and the count are Inverse's: Inverse.programOps counts the same ops, and its plans hold at most OPS_MAX)
-    if (ops.filter((o) => o.kind !== 'X').length > Inverse.OPS_MAX) return { ok: false, reason: 'chain too long', key };
+    // (a REV op reads its table from the program's two textures: one table a program, GLSLRoots.revTables)
+    if (ops.filter((o) => o.kind !== 'X').length > Inverse.OPS_MAX || GLSLRoots.revTables(ops).length > 1) return { ok: false, reason: GLSLRoots.revTables(ops).length > 1 ? 'two series-reversion tables' : 'chain too long', key };
     let slots = 0;
     ops.forEach((o, j) => { o.j = j; o.cell = slots; slots += ixSlots(o); });
     const S = Math.max(1, slots), N = Math.max(1, ops.length);
@@ -3359,7 +3364,7 @@ uniform bool uIxStopMobOn; uniform float uIxPAccInP;
     const { lib, walker, nr } = txt;
     let vals = null;
     return {
-      ok: true, key, srcKey, lib, walker, nr, nOps: ops.length, slots: S,
+      ok: true, key, srcKey, lib, walker, nr, nOps: ops.length, slots: S, rev: GLSLRoots.revTables(ops)[0] || null,
       ops: ops.map((o) => ({ kind: o.kind, step: o.step, node: o.node, j: o.j, cell: o.cell })),
       fill(out) {
         if (!vals) {
