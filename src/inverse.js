@@ -36,7 +36,7 @@ const Inverse = (() => {
   // the primitive ops and the catalog decomposition live in src/invops.js, the analytic patterns in
   // src/invpatterns.js
   const {
-    IPOW_MAX, opAff, opMob, opIpow, opRootPow, opExp, opLog, asinS, acosS, asinhS, atanS, atanhS, opSin, opCos,
+    IPOW_MAX, opAff, opMob, opIpow, opRootPow, opExp, opExpm1, opLog, asinS, acosS, asinhS, atanS, atanhS, opSin, opCos,
     opTan, opSinh, opCosh, opTanh, tanhAnc, tanAnc, P1, PI_, opAsin, opAcos, opAtan, opAsinh, opAcosh, opAtanh,
     opJouk, opIjouk, opConj, opQuad, opRat2, opRatN, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, opNewt, newtStep, NEWT_K, NEWT_RAY, newtRayStages, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT,
     newtBackK, newtGridK, newtSeedCounts, stepOps, rationalForm,
@@ -946,6 +946,7 @@ const Inverse = (() => {
         break;
       }
       case 'EXP': r = abs(fe) * Math.expm1(rho); break;
+      case 'EXPM1': r = abs(add(fe, C(1, 0))) * Math.expm1(rho); break;
       case 'EXPC': r = abs(fe) * Math.expm1(rho * abs(o.p.L0)); break;
       case 'SIN': case 'COS': r = 2 * Math.cosh(Math.abs(c.im) + rho / 2) * Math.sinh(rho / 2); break;
       case 'SINH': case 'COSH': r = 2 * Math.cosh(Math.abs(c.re) + rho / 2) * Math.sinh(rho / 2); break;
@@ -2052,10 +2053,11 @@ const Inverse = (() => {
       const sv = C(1 + (nd.n - 1) * t, 0);
       return { ok: true, ops: [aff(ONE, neg(nd.c)), opRootPow(sv, PI, 0, (z) => CX.pow(z, sv, PI, 0)), aff(exp(scale(nd.la, t)), scale(nd.c, 1 - t))] };
     }
-    // the exponential's zoom (e^{tz} - 1)/t + t
+    // the exponential's zoom (e^{tz} - 1)/t + t: e^u - 1 between two affine maps (EXPM1), with no offset of order 1/t, which
+    // would round the first frames' points to cells in float32
     if (id === 'exp' || (nat && nat.kind === 'exp')) {
       if (t < 1e-6) return { ok: true, ops: [] };
-      return { ok: true, ops: [aff(T, ZERO), opExp(null), aff(C(1 / t, 0), C(t - 1 / t, 0))] };
+      return { ok: true, ops: [aff(T, ZERO), opExpm1(), aff(C(1 / t, 0), T)] };
     }
     if (nat && nat.kind === 'zoom' && ['sin', 'sinh', 'tan', 'tanh', 'arcsin', 'arsinh', 'arctan', 'artanh'].includes(nat.fn)) {
       return { ok: true, ops: [aff(T, ZERO), ...own.ops, aff(C(1 / t, 0), ZERO)] };
