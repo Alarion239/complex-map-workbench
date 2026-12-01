@@ -31,11 +31,16 @@ const NewtRay = (() => {
   // A member u over w at t has the level G / |grad_w G| against the rim, G = log(|f(u)| / rim): w's distance to the
   // rim to first order, f and f' read off H_t(u) = w and H_t' = hd, and grad_w G's direction, conj(f' / (f H_t')),
   // as opNewt's {lvl, lg} (none at t = 0, where H_0 is the identity). So a pixel by the rim is covered in part, as by
-  // the edge of any other op's range, not wholly or not at all
+  // the edge of any other op's range, not wholly or not at all. f = (w - (1 - t) u) / t cancels in float32 (the GPU's)
+  // by up to RIM_EPS (|w| + |u|) / t, four of float32's units: where |G| |f| is within that, G's sign is not known, and
+  // the member has no level (the CPU tests the same bound, so the two agree), since ixApply drops a member whose level is
+  // below -IX_RAMP and a noisy level would drop true members by the rim (a glide's first frames, zoomed in)
+  const RIM_EPS = 4.8e-7;
   function rimLevel(t, rim, u, w, hd) {
     if (!(t > 0)) return {};
     const f = scale(sub(w, scale(u, 1 - t)), 1 / t), q = div(div(scale(sub(hd, C(1 - t, 0)), 1 / t), f), hd);
     const G = Math.log(abs(f) / rim), gq = abs(q);
+    if (!(Math.abs(G) * t * abs(f) >= RIM_EPS * (abs(w) + abs(u)))) return {};
     return gq > 0 && Number.isFinite(G) ? { lvl: G / gq, lg: C(q.re / gq, -q.im / gq) } : {};
   }
   // the GLSL of rimLevel for the NEWT op of prefix P whose uInv cells start at c (the rim in uInv[c].z):
@@ -46,7 +51,7 @@ const NewtRay = (() => {
   if (!(t > 0.0)) return;
   vec2 f = (w - (1.0 - t) * u) / t, q = cdiv(cdiv((d - vec2(1.0 - t, 0.0)) / t, f), d);
   float G = log(cx_abs(f) / uInv[${c}].z), gq = cx_abs(q);
-  if (!(gq > 0.0) || !(abs(G) < 1e30)) return;
+  if (!(gq > 0.0) || !(abs(G) < 1e30) || !(abs(G) * t * cx_abs(f) >= ${RIM_EPS.toExponential(1)} * (cx_abs(w) + cx_abs(u)))) return;
   lv = G / gq; lg = vec2(q.x, -q.y) / gq;
 }
 `;
@@ -54,7 +59,7 @@ const NewtRay = (() => {
   float lv; vec2 lg;
   ${P}_rim(w, u, d, t, lv, lg);
   return ixApply(L, u, cinv(d), false, lv, lg, false, vec2(0.0), vec2(0.0));`;
-  return { NEWT_RAY, newtRayStages, rimOf, rimLevel, rimFns, rimApply };
+  return { NEWT_RAY, newtRayStages, RIM_EPS, rimOf, rimLevel, rimFns, rimApply };
 })();
 import { CX } from './cx.js';
 export { NewtRay };
