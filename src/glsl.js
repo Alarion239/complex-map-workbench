@@ -2564,8 +2564,9 @@ ${ind}}
     for (int j = 0; j < ${NB}; j++) { if (j >= m) break; if (okv && ${P}_k[j] && cx_abs(v - ${P}_r[j]) <= ${NEWT_DEDUPE} * (1.0 + cx_abs(${P}_r[j]))) okv = false; }
     ${P}_r[m] = v; ${P}_k[m] = okv;
 `;
-  // GLSL of _roots' head and of its last pass of the member loop (m == NB, after the members: through _run's DER, H_t'
-  // in du at member b where b >= 0 and the member is kept, which _roots returns), so H keeps one call site
+  // GLSL of _roots' head (fresh: w is not the one whose members _r, _k hold, so the member loop runs them from m = 0)
+  // and of the member loop's last pass (m == NB, after the members: through _run's DER, H_t' in du at member b where
+  // b >= 0 and the member is kept, which _roots returns), so H keeps one call site
   const newtRootsHead = (P) => `vec2 ${P}_roots(vec2 w, float t, int b) {
   bool fresh = !(${P}_has && ${P}_w == w);
   ${P}_has = true; ${P}_w = w; vec2 du = vec2(0.0);

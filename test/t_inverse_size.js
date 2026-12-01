@@ -29,12 +29,18 @@ function glideProgram(steps, k, t, globe) {
 }
 // the programs, with the ops they invert and their sizes in KB when the budget was set (1 KB = 1024 characters inlined);
 // the budget is that size plus MARGIN of it. exp(sin z): the program its first exact frame waits for (t = 0.25: the
-// homotopy halfway through sin); the default example (Strip to disk) and the Mountain King: their first glide halfway
+// homotopy halfway through sin); the default example (Strip to disk) and the Mountain King: their first glide halfway;
+// a typed sum of ten terms, sin(z)/z and zeta: NEWT ops (Newton's method on the homotopy, which a typed formula the
+// inverse does not recognise gets), halfway
 const MARGIN = 0.01;
+const SUM10 = 'sin(z)+cos(2z)+exp(z/3)+log(z+2)+z^5+1/(z-1)+sqrt(z)+tan(z/2)+sinh(z)+z^2*exp(-z)';
 const PROGRAMS = [
   { name: 'exp(sin z), glide 1 at t = 0.25', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, ops: 'AFF,SIN,AFF', kb: { plane: 54.41, globe: 57.58 } },
   { name: 'the default example, glide 1', steps: [St('exp'), St('mobius', { a: '1', b: '-1', c: '1', d: '1' })], t: 0.5, ops: 'AFF,EXP,AFF,MOB', kb: { plane: 57.07, globe: 60.81 } },
   { name: 'the Mountain King, glide 1', steps: ctx.SEASONG.steps.map((s) => St(s.type, s.params)), t: 0.5, ops: 'MOB,X', kb: { plane: 120.22, globe: 122.26 } },
+  { name: 'a sum of ten terms, glide 1', steps: [St('custom', { expr: SUM10 })], t: 0.5, ops: 'NEWT', kb: { plane: 59.09, globe: 61.13 } },
+  { name: 'sin(z)/z, glide 1', steps: [St('custom', { expr: 'sin(z)/z' })], t: 0.5, ops: 'NEWT', kb: { plane: 41.24, globe: 43.29 } },
+  { name: 'zeta, glide 1', steps: [St('zeta')], t: 0.5, ops: 'NEWT', kb: { plane: 67.69, globe: 69.74 } },
 ];
 const rows = [];
 for (const p of PROGRAMS) {
