@@ -107,7 +107,7 @@ uniform int uEdgeOnly; uniform float uEdgeW; uniform float uEdgeA; uniform vec3 
 uniform vec3 uEdgeDash;
 // uCoarse = 1 (an edge-only pass into a smaller target, with the band widened and the colours red and green): its red is the
 // band's reach, a pixel with a non-linear candidate included, its green the fill. uCoarse = 2: the pass reads that draw and walks only
-// the pixels it reaches; the others are the fill alone, from the draw
+// the pixels it reaches; the others, where the draw's fill is flat (the 4 x 4 texels about it all inside or all outside), are the fill alone, from the draw
 uniform int uCoarse; uniform highp sampler2D uCoarseM; uniform vec2 uCoarseSz;
 bool ixNearAll;   // (a candidate whose band is left out as non-linear, ixNonLin: a coarse draw marks its pixel as reached)
 float ixArcQ;
@@ -954,7 +954,7 @@ ${globe ? glsl`  vec3 P = normalize(vP);
   ixRepFail = false; ixRepCap = false; ixRepUnres = false; ixRepCont = false; ixRepRim = false; ixRepFull = 0; ixRepDel = -1.0; ixRepW = w; ixRepOwn = false;
   if (ixRepKeep()) discard;
 #endif
-${globe ? '' : '#ifdef IX_STAGED\n  if (uCoarse == 2) {\n    vec4 m = textureLod(uCoarseM, (gl_FragCoord.xy - uVp.xy) / uVp.zw * uCoarseSz, 0.0);\n    if (m.r <= 0.0) { float f = m.g * uTint.a; o = vec4(uTint.rgb * f, f); return; }\n  }\n#endif\n'}  invWalk(w);
+${globe ? '' : '#ifdef IX_STAGED\n  if (uCoarse == 2) {\n    vec2 cu = (gl_FragCoord.xy - uVp.xy) / uVp.zw * uCoarseSz, ct = 1.0 / vec2(textureSize(uCoarseM, 0));\n    vec4 m0 = textureLod(uCoarseM, cu + ct * vec2(-1.0, -1.0), 0.0), m1 = textureLod(uCoarseM, cu + ct * vec2(1.0, -1.0), 0.0);\n    vec4 m2 = textureLod(uCoarseM, cu + ct * vec2(-1.0, 1.0), 0.0), m3 = textureLod(uCoarseM, cu + ct * vec2(1.0, 1.0), 0.0);\n    float gmin = min(min(m0.g, m1.g), min(m2.g, m3.g)), gmax = max(max(m0.g, m1.g), max(m2.g, m3.g)), rmax = max(max(m0.r, m1.r), max(m2.r, m3.r));\n    if (rmax <= 0.0 && (gmax <= 0.0 || gmin >= 1.0)) { float f = gmin * uTint.a; o = vec4(uTint.rgb * f, f); return; }\n  }\n#endif\n'}  invWalk(w);
 ${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 1) { float cc = ixEdgeC * uEdgeCA, l = uCoarse == 1 && ixNearAll ? 1.0 : ixEdge * uEdgeA, f = ixFill * uTint.a; o = vec4(uEdgeC * l, l) + (vec4(uEdgeCC * cc, cc) + vec4(uTint.rgb * f, f) * (1.0 - cc)) * (1.0 - l); return; }\n#endif\n'}#ifdef IX_REPT
   // a pixel of a REPT search with no cover and no certified answer (a failed certificate, the node budget, a leaf
   // unresolved by its chain error): the grey no-value hatch of the plane's colouring (dcolorAt's NaN), opaque, in the

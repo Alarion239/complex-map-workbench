@@ -12,6 +12,8 @@
   }
   // a program that asked for its half-size pipeline and is not a chain's own (warmable): warmed for that pipeline alone
   const coarseHalfWanted = (e) => !!e.warmHalfWanted && !e.warmHalf && !!e.p && e.state === 'ready';
+  // (a test hook's) every program without its half-size pipeline, as before the first glide asked for it: the next coarse draw is refused
+  function coarseCold() { for (const e of progs.values()) { e.warmHalf = false; e.warmHalfWanted = false; } }
   // the program P's coarse uniforms for a pass: cmake, a coarse draw; else a pass of an edge (staged) that reads the last one
   function coarseUniforms(P, st, staged, cmake) {
     const reads = st.coarse === 'use' && staged && !!coarseOf && coarseOf.fw === fw && coarseOf.fh === fh;
