@@ -7,7 +7,7 @@
 //  - parked between two planes, the title names them ("z → w₁ · coloured from w₁") and the colour button is not pressed but
 //    off (aria-disabled, its reason as its description): neither Enter on it nor the C key changes the colour plane, and the key
 //    says the reason; parked in the Landscape, the title names the span alone ("z → w₁", #1754) and the colour button is
-//    off too;
+//    off too; with All sheets drawing more than one, the span and the sheets clause ("w₁ → w₂ · both sheets");
 //  - the left panel groups the shapes by plane ("In z", "In w₁") with no X or Y, and the phone's probe hint names the map.
 // A command file for a CDP daemon (test/cdp_kit README):  python3 build.py && test/<you>_cdp/q.sh test/steps_names_cmd.js
 // Prints { pass, fails, info }.
@@ -37,6 +37,7 @@ const PARK_WHY = { en: 'Stop on a plane to colour from it', ru: 'Чтобы вз
 // the colour button's words while parked, and the Landscape title's role (gone while parked: the title is the span alone)
 const PARK_BTN = { en: 'Colour from here', ru: 'Цвет отсюда' };
 const LAND_ROLE = { en: 'landscape of', ru: 'рельеф функции' };
+const BOTH = { en: 'both sheets', ru: 'оба листа' };   // the Landscape's sheets clause for √'s two sheets
 const PARK_WORD = { en: { col: 'coloured from', carried: 'colour carried from' }, ru: { col: 'цвет из', carried: 'цвет, перенесённый из' } };
 
 for (const lang of ['en', 'ru']) {
@@ -160,6 +161,30 @@ for (const lang of ['en', 'ru']) {
     ok(`${tag}: the colour button is off and reads "${PARK_BTN[lang]}"`, dis === 'true' && words === PARK_BTN[lang], { dis, words });
     await ev(`__cmwSteps({ surf: 'plane' }); __cmwSteps({ go: 0, now: true }); 1`);
     await until("__cmwSteps().surf === 'plane' && __cmwSteps().i === 0 && !__cmwSteps().moving");
+  }
+  // parked in the Landscape with All sheets on z → √ → Möbius, T = w₁, Im heights, halfway from w₁ to w₂, where both of
+  // √'s sheets are drawn (steps_land_sheets_h): the title is the span and the sheets clause, which says how many surfaces
+  // are drawn ("w₁ → w₂ · both sheets")
+  {
+    const tag = `${lang} Landscape, All sheets, z → √ → Möbius parked at 1.5`, ns = `stepnames-sh-${lang}-${Date.now()}`;
+    await loadView('steps', ns, { shapes: [], sheets: true, srcView: { cx: 0, cy: 0, s: 90 },
+      steps: [{ type: 'root', params: { n: 2 }, on: true }, { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true }] });
+    await nav(`${U}/test.html?ns=${ns}&view=steps&lang=${lang}`);
+    await until('typeof __cmwSteps === "function" && !!window.GLR');
+    await ev(`__cmwSteps({ scope: 'all', surf: 'land', T: 1, go: 1, now: true }); 1`);
+    await until("__cmwSteps().surf === 'land' && __cmwSteps().main === 'land' && __cmwSteps().i === 1");
+    await ev(`(document.querySelector('#heightSeg button[data-v="im"]') || {}).click?.(), 1`);
+    await ev('__cmwSteps({ park: 1.5 }); 1');
+    await until('(() => { const s = __cmwSteps(); return Math.abs(s.x - 1.5) < 1e-9 && !s.anim; })()');
+    await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
+    const title = await txt('.sv-title');
+    info[tag] = { title };
+    ok(`${tag}: the title is the span and the sheets clause ("w1 → w2 · ${BOTH[lang]}"), no relief's role`, /^w ?1 → w ?2\b/.test(title || '') && (title || '').includes(BOTH[lang]) && !(title || '').includes(LAND_ROLE[lang]), title);
+    await nav(`${U}/test.html?ns=stepnames-${lang}-${Date.now()}&view=steps&lang=${lang}`);
+    await until('typeof __cmwSteps === "function" && __cmwSteps().on');
+    ok(`${lang}: Cayley, then cube loads again`, await ev('__cmwExample(8)'), null);
+    await settle(1000);
+    await adopted();
   }
   // the left panel: shapes by plane, no X and no Y
   await ev(`__cmwSteps({ T: 2 }); __cmwSteps({ go: 0, now: true }); 1`); await settle(500);

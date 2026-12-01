@@ -163,7 +163,7 @@
     let role, short = '', shortP = '', shortFirst = false;
     const park = svParkedPair();
     if (park) {
-      role = SV.surf === 'land' && svMain(k) === 'land' ? '' : park[1] <= T ? $t('coloured from {p}', { p: wHtml(T) }) : $t('colour carried from {p}', { p: wHtml(T) });
+      role = SV.surf === 'land' && svMain(k) === 'land' ? landSheetsHtml().replace(/^,\s*/, '') : park[1] <= T ? $t('coloured from {p}', { p: wHtml(T) }) : $t('colour carried from {p}', { p: wHtml(T) });
       return { name: `${svNameHtml(park[0])} → ${svNameHtml(park[1])}`, role, short, shortP, shortFirst };
     }
     if (SV.surf === 'land' && svMain(k) === 'land') {
