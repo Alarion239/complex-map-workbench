@@ -2589,10 +2589,10 @@ bool ${P}_one_b(inout Lf L, int b) {
   // continued in t from w, member 1 + i continued from 1 down to t from f's i-th point over w (bk.ops' members, mixed
   // radix with the last op's member least significant). _roots runs every member through the kit's _run once per w and
   // keeps the roots, a member equal to an earlier one dropped, and returns H_t' at member b by _run's DER (newtRootsHead;
-  // newtCoreFns: the Newton steps and the derivative). bk.dual: the step writes H' with H (chainHomD), the kit's HD. bk.ray (InvOps.opNewt's ray: a seed that is
-  // only near a root): _run lands a seed whose walk back misses w down the external ray and walks it back again. bk.single
-  // (at most one root over any w, Inverse.singleRoot): no seed runs once a member, member 0 included, is kept; its slot is
-  // written empty, so no slot keeps an earlier w's root
+  // newtCoreFns: the Newton steps and the derivative). bk.dual: the step writes H' with H (chainHomD), the kit's HD.
+  // bk.ray (InvOps.opNewt's ray: a seed that is only near a root): _run lands a seed whose walk back misses w down the
+  // external ray and walks it back again. bk.single (at most one root over any w, Inverse.singleRoot): no seed runs once
+  // a member, member 0 included, is kept; its slot is written empty, so no slot keeps an earlier w's root
   function newtSeededFns(o, j, c, bk, H, rd) {
     const P = `ix${j}`, NB = 1 + bk.seeds, K = Inverse.NEWT_K;
     const HD = bk.dual ? (u, t, d, tl) => `chainHomD(${o.step}, ${u}, ${t}, ${d}, ${tl})` : null;
@@ -2638,8 +2638,8 @@ ${newtOneB(P, NB, c, NOR)}`;
   // H_t(u) = a(u); _find, every root for w, polished and checked by Newton
   // on H_t itself (newtCoreFns on _poly: the op's own polynomial, which is the homotopy of the step or of a recognised
   // formula's sub-step it inverts, where the formula's chainHom at the op's t is another map), in their order and kept
-  // when it differs from every earlier one (orderFns), once per w; _roots, _find's and, for b >= 0 where root b is kept, H_t'
-  // there by the kit's _d (the other kits' _roots, newtRootsHead, give it the same way). With the NEWT roots pass
+  // when it differs from every earlier one (orderFns), once per w; _roots, _find's and, for b >= 0 where root b is kept,
+  // H_t' there by the kit's _d (the other kits' _roots, newtRootsHead, give it the same way). With the NEWT roots pass
   // (IX_NR_N, 07-inverse-api.js; nr of buildInverse): that pass (IX_NR_PASS) starts Aberth's sweeps from the previous
   // frame's roots of its pixel (uNrPrev*), from the circle when they do not all settle, and writes the kept roots, two
   // to a target (IX_NR_NONE where none); the inverse program reads them (uNrTex*) where the op's input is the pixel's

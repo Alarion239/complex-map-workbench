@@ -4,8 +4,8 @@
 //   node ci/newt_ab.js [--base REF] [--keep] [--no-control]      REF defaults to origin/claude/funny-darwin-l5uis3
 // Builds REF and the working tree, records both, and requires equal records: exit 1 on any differing target.
 // Negative control: a third build of the working tree with the forward difference's step h (1e-3 (1 + |u|) in the Newton
-// kit's _run, which its central difference for the members' derivative shares) moved to the next float32 must differ from the base in at least CONTROL_MIN of its targets, else the
-// comparison cannot see a change and the run fails.
+// kit's _run, which its central difference for the members' derivative shares) moved to the next float32 must differ
+// from the base in at least CONTROL_MIN of its targets, else the comparison cannot see a change and the run fails.
 // Needs the browser setup of ci/README.md (CHROME_BIN, CMW_ANGLE, CMW_CHROME_ARGS). CMW_NEWT_AB_ONLY narrows the scenes.
 const fs = require('fs');
 const os = require('os');
