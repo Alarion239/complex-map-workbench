@@ -16,19 +16,21 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const { launch } = require(path.join(ROOT, 'test', 'regress', 'perf', 'cdp.js'));
 const P = require('./glide_perf.js');
+const { PASS } = require('./glide_kit.js');
 
 // the wrapper, installed in the page once the scene is warm: the GL contexts are inject.js's (__perf.gls)
 const WRAP = `(() => {
   window.__at = { ms: {}, n: {}, frames: 0, on: true };
+  ${PASS}
   const ctxs = window.__perf && __perf.gls ? __perf.gls : [];
   const px = new Uint8Array(4), depth = { d: 0 };
   const sync = () => { for (const g of ctxs) { if (g.isContextLost()) continue; const fb = g.getParameter(g.READ_FRAMEBUFFER_BINDING), pb = g.getParameter(g.PIXEL_PACK_BUFFER_BINDING); if (fb) g.bindFramebuffer(g.READ_FRAMEBUFFER, null); if (pb) g.bindBuffer(g.PIXEL_PACK_BUFFER, null); try { g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); } catch (e) {} if (fb) g.bindFramebuffer(g.READ_FRAMEBUFFER, fb); if (pb) g.bindBuffer(g.PIXEL_PACK_BUFFER, pb); } };
   for (const k of Object.keys(GLR)) {
     const f = GLR[k];
-    if (typeof f !== 'function' || /^(ok|palette|hexRGB)$|Status$|State$|Frames$|Ord$/.test(k)) continue;
+    if (typeof f !== 'function' || passSkip.test(k)) continue;
     GLR[k] = function (...a) {
       if (!__at.on || depth.d) return f.apply(this, a);
-      const name = k === 'drawInverse' && a[0] ? k + (a[0].edge ? '.edge' : a[0].carry ? '.colour' : '.fill') : k;
+      const name = passName(k, a);
       sync(); const t0 = performance.now(); depth.d++;
       try { return f.apply(this, a); } finally { depth.d--; sync(); const d = performance.now() - t0; __at.ms[name] = (__at.ms[name] || 0) + d; __at.n[name] = (__at.n[name] || 0) + 1; }
     };

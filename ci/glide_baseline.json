@@ -1,0 +1,201 @@
+{
+ "about": "ci/glide_ratchet.js: per WebGL renderer, per glide scene, the work of a steps-view glide frame at a fixed clock (frames, draws, vertices, megapixels, full-screen draws, uniform calls, and each GLR pass's calls and draws per frame); it only goes down",
+ "renderers": {
+  "ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)": {
+   "clock": 50,
+   "reps": 2,
+   "made": "118408db81d8a6b74479bd4a4c932ec1ad75483b",
+   "scenes": {
+    "poly": {
+     "frames": 144,
+     "draws": 15.72,
+     "draws50": 5,
+     "verts": 1892838.53,
+     "mpx": 8.44,
+     "full": 13.36,
+     "uni": 690.74,
+     "pass": {
+      "bareMs": 0.03,
+      "begin": 0.97,
+      "blit": 0.97,
+      "carryLayers": 0.47,
+      "carryPrep": 0.47,
+      "drawColorPlot": 0.14,
+      "drawInverse.colour": 0.47,
+      "drawLines": 0.97,
+      "layerDraw": 0.89,
+      "layerDrop": 0.03,
+      "layerKeep": 0.06,
+      "packShapes": 0.94,
+      "reptPendingTake": 0.97
+     },
+     "passDraws": {
+      "carryLayers": 9.92,
+      "carryPrep": 1.39,
+      "drawColorPlot": 0.14,
+      "drawInverse.colour": 0.47,
+      "drawLines": 2.91,
+      "layerDraw": 0.89
+     }
+    },
+    "rat": {
+     "frames": 72,
+     "draws": 4.75,
+     "draws50": 5,
+     "verts": 36980.83,
+     "mpx": 2.35,
+     "full": 3.83,
+     "uni": 104.08,
+     "pass": {
+      "begin": 0.94,
+      "blit": 0.94,
+      "drawColorPlot": 0.11,
+      "drawInverse.colour": 0.94,
+      "drawLines": 0.94,
+      "layerDraw": 0.89,
+      "layerKeep": 0.06,
+      "packShapes": 0.94,
+      "reptPendingTake": 0.94
+     },
+     "passDraws": {
+      "drawColorPlot": 0.11,
+      "drawInverse.colour": 0.94,
+      "drawLines": 2.81,
+      "layerDraw": 0.89
+     }
+    },
+    "def": {
+     "frames": 144,
+     "draws": 7.79,
+     "draws50": 8,
+     "verts": 772267.8,
+     "mpx": 3.7,
+     "full": 5.86,
+     "uni": 141.32,
+     "pass": {
+      "bareMs": 0.03,
+      "begin": 0.97,
+      "blit": 0.97,
+      "drawColorPlot": 0.14,
+      "drawInverse.colour": 0.94,
+      "drawLines": 1.94,
+      "layerDraw": 0.89,
+      "layerDrop": 0.03,
+      "layerKeep": 0.06,
+      "packShapes": 0.94,
+      "reptPendingTake": 0.97
+     },
+     "passDraws": {
+      "drawColorPlot": 0.14,
+      "drawInverse.colour": 0.94,
+      "drawLines": 5.82,
+      "layerDraw": 0.89
+     }
+    },
+    "defin": {
+     "frames": 144,
+     "draws": 6.83,
+     "draws50": 7,
+     "verts": 771434.21,
+     "mpx": 3.12,
+     "full": 4.92,
+     "uni": 137.86,
+     "pass": {
+      "bareMs": 0.03,
+      "begin": 0.97,
+      "blit": 0.97,
+      "clearRGB": 0.03,
+      "drawColorPlot": 0.03,
+      "drawInverse.colour": 0.94,
+      "drawInverse.fill": 0.03,
+      "drawLines": 1.94,
+      "flushHalf": 0.03,
+      "keepInAlpha": 0.06,
+      "packShapes": 0.97,
+      "reptPendingTake": 0.97,
+      "setFormAnchor": 0.03,
+      "writeMask": 0.11
+     },
+     "passDraws": {
+      "drawColorPlot": 0.03,
+      "drawInverse.colour": 0.94,
+      "drawInverse.fill": 0.03,
+      "drawLines": 5.81,
+      "keepInAlpha": 0.03
+     }
+    },
+    "pull": {
+     "frames": 144,
+     "draws": 28.44,
+     "draws50": 11,
+     "verts": 3998307.42,
+     "mpx": 15.32,
+     "full": 24.11,
+     "uni": 1341.19,
+     "pass": {
+      "begin": 0.97,
+      "blit": 0.97,
+      "carryLayers": 0.42,
+      "carryPrep": 0.81,
+      "drawColorPlot": 0.17,
+      "drawInverse.colour": 0.56,
+      "drawInverse.edge": 2.08,
+      "drawLines": 1.94,
+      "layerDraw": 0.89,
+      "layerKeep": 0.08,
+      "packShapes": 0.97,
+      "reptPendingTake": 0.97
+     },
+     "passDraws": {
+      "carryLayers": 16.53,
+      "carryPrep": 2.39,
+      "drawColorPlot": 0.17,
+      "drawInverse.colour": 0.56,
+      "drawInverse.edge": 2.08,
+      "drawLines": 5.83,
+      "layerDraw": 0.89
+     }
+    },
+    "land": {
+     "frames": 144,
+     "draws": 28.08,
+     "draws50": 20,
+     "verts": 1298037.99,
+     "mpx": 16.82,
+     "full": 26.22,
+     "uni": 476.9,
+     "pass": {
+      "bareMs": 0.03,
+      "begin": 0.97,
+      "blit": 0.97,
+      "drawLandscape": 0.97,
+      "fitDist": 0.97,
+      "landGeom": 0.97,
+      "onReady": 0.55,
+      "prestartLand": 0.01,
+      "prestartModes": 0.02,
+      "reptPendingTake": 0.97,
+      "warmBarStep": 0.55
+     },
+     "passDraws": {
+      "drawLandscape": 28.08
+     }
+    },
+    "cpoly": {
+     "frames": 720,
+     "draws": 0,
+     "draws50": 0,
+     "verts": 0,
+     "mpx": 0,
+     "full": 0,
+     "uni": 0,
+     "pass": {
+      "phaseRGB": 14.44
+     },
+     "passDraws": {},
+     "classic": true
+    }
+   }
+  }
+ }
+}
