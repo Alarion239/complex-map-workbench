@@ -229,6 +229,8 @@
     const el = svTile.el || svTileBuild();
     if (!el) return;
     svTile.now = now;
+    // (where the tile stood as this sync began, null where it was not shown: svTileLay shows it, hidden, to measure it)
+    const was = el.hidden || el.style.visibility === 'hidden' ? null : el.style.left + ',' + el.style.top;
     const bt = svBetween(), still = bt.b === bt.a || bt.u <= SV_REST_U || bt.u >= 1 - SV_REST_U;
     if (still) { if (!el.hidden) el.hidden = true; return; }
     // (the key holds the app's chain key too (chainSig: the steps, their parameters and repeats): an edit, a Repeat, an undo, a
@@ -262,6 +264,10 @@
     if (!spot) { el.hidden = true; el.style.visibility = ''; return; }
     if (i === 2) svTileMorphAt(mo, bt.u);
     else (i === 0 ? svTile.a : svTile.b).style.opacity = String(i === 0 ? oa : ob);
+    // (the plane's corner note stands clear of the tile, cornerNote: a frame drawn before the tile came or moved has it where the tile
+    // now is, so the plane is drawn again while the note is on it (cornerNoteUp) or is about to be (compileT))
+    const moved = was !== spot.left + 'px,' + spot.top + 'px';
     el.hidden = false;
     el.style.left = spot.left + 'px'; el.style.top = spot.top + 'px'; el.style.visibility = '';
+    if (moved && (cornerNoteUp() || compileT.has(paneL))) requestRender('L');
   }

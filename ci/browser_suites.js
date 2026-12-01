@@ -94,6 +94,7 @@ const SUITES = {
   'newt_ab_cmd.js': { runs: [{ label: 'plain', env: { CMW_NEWT_AB_PART: '^plain@' } }, { label: 'others', env: { CMW_NEWT_AB_PART: '^(?!plain@)' } }] },
   'newt_member0_cmd.js': { pages: ['glsl-inverse-test.html'] },
   'newt_poly_order_cmd.js': { pages: ['glsl-inverse-test.html'] },
+  'glsl_zoom_closed_cmd.js': { pages: ['glsl-inverse-test.html'] },
   'series_limit_cmd.js': { pages: ['glsl-inverse-test.html'] },
   'export_tex_cmd.js': { pages: ['mj', 'test-mj.html'] },   // (#529: the figure's own text)
   'steps_land_footprint_fig_cmd.js': { pages: ['mj', 'test-mj.html'] },
@@ -150,6 +151,8 @@ const TIMING = {
   'split_deform_cmd.js': [t(/^12 sines, the deformation playing: p95/)],
   'p3_accept_steps_cmd.js': [t(/^\(h\) no main-thread task over 50 ms/), t(/^\(h\) the dialog: no main-thread task over 50 ms/),
     t(/^\(h\) a cancelled export returns null soon after the cancel/, (d) => d && d.cancelled === true)],
+  // (the two draws differ, so the certificate was on in one and off in the other; only their time missed)
+  'steps_glide_depart_cmd.js': [t(/^[^:]+: timing: the frame with the certificate costs/, (d) => d && d.differ === true)],
   // (the export completed on the globe with no shape drawn forward; only its long tasks missed)
   'steps_globe_export_cmd.js': [t(/^the first switch to the Sphere surface at dpr 2: no main-thread task/, (d) => Array.isArray(d) && d.length > 0 && d.every((r) => r.surf === 'sphere')),
     t(/^the globe's export at dpr 2: completes, no shape drawn forward, no main-thread task/, (d) => Array.isArray(d) && d.length > 0 && d.every((r) => r.ok && r.globe && r.paths.every((q) => !/:forward$/.test(q))))],
