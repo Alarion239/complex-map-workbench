@@ -805,6 +805,18 @@ section('(j) shape geometry');
   const bLow = Inverse.imageBox(G, { kind: 'halfplane', a: [1, 0], b: [0, 0] }, addI, TAU, { mob: cay, poles: [C(0, -1)] });
   check('imageBox: pole in the closure gives farCover', !Number.isFinite(bLow.lo) && bLow.farCover);
   const bC = Inverse.imageBox(G, { kind: 'disc', c: [0, -1], r: 0.5, complement: true }, addR, TAU, { mob: cay });
+  // a shape holding a neighbourhood of infinity through a polynomial prefix (z² + 1): its image does too, so far members
+  // cover on every side (the steps view's whole plane, SV_ALL, a far tiny disc's complement, gliding exp after z² + 1, #2823);
+  // not for a half-plane (it holds only part of one), nor through 1/z (infinity goes to 0)
+  const logC = Object.assign((u) => Math.log(CX.abs(u)), { kind: 'log' });
+  const ALL = { kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true };
+  const SQ1 = [{ kind: 'IPOW', p: { n: 2 } }, { kind: 'AFF', p: { a: C(1, 0), b: C(1, 0) } }];
+  const bAll = Inverse.imageBox(SQ1, ALL, logC, 1);
+  check('imageBox: the whole plane through z² + 1 is unbounded with far cover', !Number.isFinite(bAll.lo) && !Number.isFinite(bAll.hi) && bAll.farCover === true, JSON.stringify(bAll));
+  const bHalf = Inverse.imageBox(SQ1, { kind: 'halfplane', a: [0, 0], b: [1, 0] }, logC, 1);
+  check('imageBox: a half-plane through z² + 1 has no far cover', bHalf.farCover === false, JSON.stringify(bHalf));
+  const bInv = Inverse.imageBox([{ kind: 'IPOW', p: { n: -1 } }], ALL, logC, 1);
+  check('imageBox: the whole plane through 1/z has no far cover from infinity', bInv.farCover === false, JSON.stringify(bInv));
   check('imageBox Cayley(|z + i| > 0.5) is bounded', Number.isFinite(bC.lo) && Number.isFinite(bC.hi));
   // dense check of the Möbius boxes
   for (const sh of [H, { kind: 'halfplane', a: [0, 1], b: [1, 1] }, { kind: 'disc', c: [0, -1], r: 0.5, complement: true }, { kind: 'sector', c: [0, 0.5], r: 0, t1: 20, t2: 150 }]) {

@@ -1041,6 +1041,11 @@ const Inverse = (() => {
     }
     return { e, r, x };
   }
+  // whether the shape whose level is L holds a neighbourhood of infinity: inside it at 16 points of each of two far circles
+  function holdsInfinity(L) {
+    for (const R of [1e6, 1e9]) for (let i = 0; i < 16; i++) { const t = (i + 0.37) * Math.PI / 8; if (!(L(C(R * Math.cos(t), R * Math.sin(t))) > 0)) return false; }
+    return true;
+  }
   const IMAGEBOX_CAP = 4096;                                            // evaluations of the chain per shape (3.8)
   // Inverse.imageBox(G, shape, coord, unit, {poles, mob, cap, maxWidth}) -> {lo, hi, farCover, evals}: a conservative
   // float64 range of coord(G(z)) over the shape. G: the prefix as an op list (or a function carrying .ops); coord:
@@ -1076,6 +1081,11 @@ const Inverse = (() => {
     if (onBoundary) return Object.assign(UNB, { evals: 0 });
     const bb = boundsOf(shape);
     if (!bb) {
+      // (a shape holding a neighbourhood of infinity, the whole plane or a disc's outside, through a prefix that keeps
+      // infinity a pole, a polynomial: affine maps and positive integer powers. G(S) then holds a neighbourhood of
+      // infinity too, so far members cover on every side, as for a prefix pole in the shape's interior)
+      const pre0 = Array.isArray(G) ? G : G && G.ops;
+      if (pre0 && pre0.length && pre0.every((o) => (o.kind === 'AFF' && !isZero(o.p.a)) || (o.kind === 'IPOW' && o.p.n >= 1)) && holdsInfinity(L)) return { lo: -Infinity, hi: Infinity, farCover: true, evals: 0 };
       if (!opts.mob) return UNB;
       const img = mobDiscImage(opts.mob, shape);
       if (!img) return UNB;
