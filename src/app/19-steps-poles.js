@@ -194,14 +194,23 @@
     // map's at every t > 0, a zoom path's start there and move. Wherever it is, not only in the grids' box: the frame
     // reads the whole plane's stretched cells out to infinity, so a pole's term in the key never comes in with a jump as
     // the box moves past it)
-    const own = [], bk = P.src && P.src >= P.b - 1 ? built[P.b - 1] : null;
+    // (a zoom path's pole moves with t: it is followed from where a seed step found it last, P.ownAt, then from the declared
+    // place; each start's Newton stays within a tenth of 1 + |start| of it)
+    const own = [], bk = P.src && P.src >= P.b - 1 ? built[P.b - 1] : null, at = P.ownAt || (P.ownAt = new Map());
     for (const q of (bk && bk.poles) || []) {
       if (!q || !CX.isFin(q)) continue;
-      const e = 1e-3 * (1 + CX.abs(q)), B = { x0: q.re - 100 * e, x1: q.re + 100 * e, y0: q.im - 100 * e, y1: q.im + 100 * e };
-      const p = yield* svPoleAt(F, CX.add(q, C(e, e)), B, P.E);
+      const k = q.re + ',' + q.im;
+      let p = null;
+      for (const z of at.has(k) ? [at.get(k), q] : [q]) {
+        const e = 1e-3 * (1 + CX.abs(z)), B = { x0: z.re - 100 * e, x1: z.re + 100 * e, y0: z.im - 100 * e, y1: z.im + 100 * e };
+        if ((p = yield* svPoleAt(F, CX.add(z, C(e, e)), B, P.E))) break;
+      }
+      if (!p) continue;
       // (where it is the declared pole, that pole itself: Newton's few ulps from it change with t, and with them the
       // polar ring's id, so each seed step would build its own polar mesh)
-      if (p) own.push(CX.abs(CX.sub(p, q)) < 1e-6 * (1 + CX.abs(q)) ? q : p);
+      p = CX.abs(CX.sub(p, q)) < 1e-6 * (1 + CX.abs(q)) ? q : p;
+      at.set(k, p);
+      own.push(p);
     }
     return own.concat(fine, coarse).filter((p, i, a) => a.findIndex((q) => CX.abs(CX.sub(p, q)) < 1e-6 * (1 + CX.abs(p))) === i).sort((p, q) => CX.abs(CX.sub(p, P.cz)) - CX.abs(CX.sub(q, P.cz))).slice(0, SV_POLE_MAX);
   }
@@ -297,6 +306,15 @@
     try { poles = yield* svPolesNear(P.Ft(j / SV_POLE_K), P); } catch (e) { poles = []; }
     P.found = { j, poles }; P.seek = null;
     (P.foundAt || (P.foundAt = new Map())).set(j, poles);
+    return poles;
+  }
+  // svPolesSrc's poles in a frame: those made, else svPolesNow's slice of the search (fr.partial set while it has not ended)
+  function svPolesSrcNow(b, t, src, fr) {
+    const P = svPoleTracks(b, svSheetKey(b, src).win, src), j = Math.min(SV_POLE_K, Math.round(t * SV_POLE_K / SV_POLE_SEED) * SV_POLE_SEED);
+    if (P.foundAt && P.foundAt.has(j)) return P.foundAt.get(j);
+    const poles = svPolesNow(P, t);
+    if (P.found && P.found.j === j) { (P.foundAt || (P.foundAt = new Map())).set(j, poles); return poles; }
+    fr.partial = true;
     return poles;
   }
   // the poles near t of P's map while its tracks are not whole: a seed step's search at the tracks' seed step nearest t

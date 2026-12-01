@@ -26,7 +26,9 @@
   const svRingKey = (g, q, v, pw, ph, src = 0) => { const w = clipWin; return [src, g.a, g.b, g.all ? 1 : 0, svStepTKey(g.stepT), q, w.x0, w.x1, w.y0, w.y1, v.cx, v.cy, v.s, pw, ph, chainSig[nSteps()]].join('|'); };
   // m at the twentieth q of the glide g (null: no ring): a generator that pauses every 8 points
   // (src: the plane the ring's points are of, svCarrySrc's: its points carried by the step's homotopy alone, H)
-  function* svRingSize(g, q, v, pw, ph, src = 0) {
+  // (frame: made in a frame, which runs the plane-a pole search for a slice alone, svPolesSrcNow: until it ends, the size
+  // is a stand-in, frame.partial set, which svRingFor does not keep)
+  function* svRingSize(g, q, v, pw, ph, src = 0, frame = null) {
     const gq = svBetween(g.x0 + q / 20 * (g.x1 - g.x0), g.all ? { x0: g.x0, x1: g.x1, stepT: g.stepT } : null), w = clipWin;
     const hw = 0.55 * pw / v.s, hh = 0.55 * ph / v.s, fwd = src && gq.H ? gq.H : gq.F;
     const past = (z) => { const p = fwd(z); return !p || !CX.isFin(p) || Math.abs(p.re - v.cx) > hw || Math.abs(p.im - v.cy) > hh; };
@@ -45,7 +47,7 @@
     try {
       // (the singular point of plane b's key nearest clipWin's centre, within R of its box: the polar mesh's centre)
       let c = null;
-      const own = src && !svGlideEntire(g.b) ? yield* svPolesSrc(g.b, gq.u, src) : [];
+      const own = !src || svGlideEntire(g.b) ? [] : frame ? svPolesSrcNow(g.b, gq.u, src, frame) : yield* svPolesSrc(g.b, gq.u, src);
       for (const p of (src ? svSheetKeyAt(g.b, gq.u, src) : svSheetKey(g.b, src)).sing || []) if (p && CX.isFin(p) && p.re > w.x0 - R && p.re < w.x1 + R && p.im > w.y0 - R && p.im < w.y1 + R) { c = p; break; }
       // (the cells beside c are the whole plane's, a cell of its mesh across: they hold the view's points unless the
       // circle of that radius about c lands past the view)
@@ -122,10 +124,12 @@
     if (svRingMemo && svRingMemo.key === key) return svRingMemo.ring;
     let m = svRingSizes.get(sk);
     if (m === undefined) {
-      const gen = svRingSize(g, q, { cx: v.cx, cy: v.cy, s: v.s }, pane.w, pane.h, src);
+      const fr = { partial: false }, gen = svRingSize(g, q, { cx: v.cx, cy: v.cy, s: v.s }, pane.w, pane.h, src, fr);
       let r;
       do r = gen.next(); while (!r.done);
       m = r.value;
+      // (a stand-in, its poles not yet found, is not kept: the frames after it, or the idle job, make the size)
+      if (fr.partial) return svRingShape(m && m.polar && !map.mode ? m.ring : m);
       svRingSet(sk, m);
       const ps = globalThis.__svPathStats;
       if (ps) ps.ringFrame = (ps.ringFrame || 0) + 1;
