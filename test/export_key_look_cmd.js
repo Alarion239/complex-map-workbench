@@ -14,8 +14,8 @@
 //   («цвет» has nothing above the x-height, «перенесён» has «ё»), and a pane key's caption KEY_CAP_GAP pt more under the
 //   strip's words: the carried key in the plain still and in Two planes, and the pane's key (example 9), in English,
 //   Russian and Italian. A line's baseline and size are read from its glyph box, against its TeX's ascent and descent.
-// - A carried key's line never leaves the plane's name alone on a line of its own («из z» stays together): in English and
-//   Russian (Italian's words are Pietro's team's).
+// - A carried key's line never leaves the plane's name alone on a line of its own («из z» stays together): in English,
+//   Russian and Italian.
 // A command file for a CDP daemon:  <runner> test/export_key_look_cmd.js
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -127,8 +127,8 @@ for (const lang of ['ru', 'it']) {
   const nl = await ev('__cmwSteps().planes.length');
   await ev(`(__cmwSteps({ go: ${nl - 1}, now: true }), 1)`);
   await settled({ until: `__cmwSteps().i === ${nl - 1} && !__cmwSteps().moving && __cmwSteps().T === 0`, max: 15000, floor: 600 });
-  await look(`${lang}: example 1, plane ${nl - 1} (carried key), overleaf11`, PRESETS.overleaf11, { carried: true, lone: lang !== 'it' });
-  await look(`${lang}: example 1, Two planes z → plane ${nl - 1} (carried key), overleaf11`, TWO(nl - 1), { carried: true, pictures: 2, lone: lang !== 'it' });
+  await look(`${lang}: example 1, plane ${nl - 1} (carried key), overleaf11`, PRESETS.overleaf11, { carried: true });
+  await look(`${lang}: example 1, Two planes z → plane ${nl - 1} (carried key), overleaf11`, TWO(nl - 1), { carried: true, pictures: 2 });
   await view(1600, 480, false);
   await open(9, false, lang);
   await look(`${lang}: example 9, wide window, overleaf11`, PRESETS.overleaf11, { pane: true });

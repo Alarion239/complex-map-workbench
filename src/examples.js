@@ -133,7 +133,7 @@ const Examples = (() => {
       const sh = typeof ex.selected === 'number' ? A.S.shapes[ex.selected] : A.S.shapes.find((x) => x.id === ex.selected);
       if (sh) A.selected = sh.id;
     }
-    for (const st of ex.steps) pushStep(Object.assign({ type: st.type, params: Object.assign(Funcs.defaults(st.type), st.params), on: true }, st.handleR > 0 ? { handleR: st.handleR } : {}, st.repeat ? { repeat: Object.assign({}, st.repeat) } : {}));
+    for (const st of ex.steps) pushStep(Object.assign({ type: st.type, params: Object.assign(Funcs.defaults(st.type), st.params), on: st.on !== false }, st.handleR > 0 ? { handleR: st.handleR } : {}, st.repeat ? { repeat: Object.assign({}, st.repeat) } : {}));
     // (the Numbers panel with the example's own numbers, drawn once its steps, which use them, are in)
     if (!spec) Params.render();
     if (ex.range && Number.isInteger(ex.range.a) && Number.isInteger(ex.range.b)) setOpt('homRange', { a: ex.range.a, b: ex.range.b }); else deleteOpt('homRange');
@@ -182,7 +182,7 @@ const Examples = (() => {
     try {
       setState(Object.assign(blankState(), {
         shapes: ex.shapes.map((sh, j) => Object.assign({ id: `ex${i}_${j}`, ci: j % 8, visible: true }, JSON.parse(JSON.stringify(sh)))),
-        steps: ex.steps.map((st) => Object.assign({ type: st.type, params: Object.assign(Funcs.defaults(st.type), st.params), on: true }, st.repeat ? { repeat: Object.assign({}, st.repeat) } : {})),
+        steps: ex.steps.map((st) => Object.assign({ type: st.type, params: Object.assign(Funcs.defaults(st.type), st.params), on: st.on !== false }, st.repeat ? { repeat: Object.assign({}, st.repeat) } : {})),
         pattern: save.S.pattern, alpha: save.S.alpha, meshN: 160, lines: false, unit: false, chev: false,
       }));
       A.selected = null; A.hoverShape = null;

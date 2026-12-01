@@ -302,10 +302,10 @@ artifact.
     lists that ended without an error (apt exits 0 even when it could not fetch, e.g. in a fast DNS failure: its
     "Failed to fetch" warnings are in the log); and whether the cache had a copy for the release. Without
     lavapipe Chrome has no Vulkan driver and no WebGL2. Each part's time is in the step's log.
-- **The image:** the browser jobs run on `ubuntu-26.04`, by name, not `ubuntu-latest`. The layout gate compares the
-  renderer's name with its baseline's (26.04's lavapipe: `ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 21.1.8 256 bits) …`),
-  so a job on another image, with another Mesa or LLVM, fails the layout shards until a new baseline is made from a run
-  there ([Layout invariants](#layout-invariants-and-visual-inspection-470)); and while `ubuntu-latest` moves from one
+- **The image:** the browser jobs run on `ubuntu-26.04`, by name, not `ubuntu-latest`. The layout gate takes the
+  baseline entry of the renderer it runs on (26.04's lavapipe: `ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 21.1.8 256 bits) …`),
+  so a job on another image, with another Mesa or LLVM, fails the layout shards until that renderer has an entry
+  ([Layout invariants](#layout-invariants-and-visual-inspection-470)); and while `ubuntu-latest` moves from one
   image to the next, the jobs of one run land on either. The other Linux jobs draw nothing with lavapipe and run on
   `ubuntu-latest` (Quality's Linux row and the Linux GLSL jobs draw with SwiftShader, and pair both sides on one
   machine).
@@ -353,15 +353,47 @@ It runs over the matrix of `test/lib/layout_matrix.js`:
 There is one run per language (`en`, `ru` and `it`). Its result's `report` lists each violation once, keyed by its
 boxes' structure rather than their words, with the number of points it was seen at, where, and a marked screenshot of
 its first point (`shots/`, kept in the job's artifact although the suite passes: `keepShots` in `ci/browser_suites.js`).
-- **The gate** (on, `mode: 'gate'` in `ci/browser_suites.js`): a row whose key `ci/layout_baseline.json` lacks for its
-  run fails the job, and so does a state that opened for the baseline and doesn't now. The baseline was made from CI's
-  own runs (lavapipe). Another matrix or another renderer (a runner image's new Mesa or LLVM) fails too, and asks for a
-  new baseline from a CI run (`update --init`).
+- **The gate** (on, `mode: 'gate'` in `ci/browser_suites.js`): `ci/layout_baseline.json` holds, per run, one entry per
+  renderer (`test/lib/layout_baseline.js`), and a run is gated against the entry of the renderer it runs on. A row
+  whose key that entry lacks fails the job, and so does a state that opened for the entry and doesn't now. The
+  entries: CI's lavapipe (`ubuntu-26.04`: Vulkan 1.4.335, LLVM 21.1.8), made from CI's own runs, and our machines'
+  lavapipe (Ubuntu 24.04's `mesa-vulkan-drivers` 25.2.8: Vulkan 1.4.318, LLVM 20.1.2), made locally. Another matrix,
+  a renderer with no entry (a machine's new Mesa or LLVM), or one that could not be read (no WebGL2) fails too.
+- **Which lavapipe the local gate uses:** Ubuntu 24.04's `mesa-vulkan-drivers` 25.2.8, through its ICD file. The
+  first line of `ci/browser.js`'s output names what drew; it must read `Vulkan 1.4.318 (llvmpipe (LLVM 20.1.2 256 bits)`.
+  Any other lavapipe has no entry and fails, by design. For example, a container whose `VK_ICD_FILENAMES` points at
+  `/opt/lavapipe` draws with `Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 …`. Set the variable to the package's file, as
+  below.
+
+  ```sh
+  sudo apt-get install mesa-vulkan-drivers        # 25.2.8-0ubuntu0.24.04.5 on Ubuntu 24.04
+  python3 build.py
+  export GALLIUM_OVERRIDE_CPU_CAPS=avx CMW_ANGLE=vulkan VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json CMW_VENDOR=1 \
+    CMW_CHROME_ARGS='--no-sandbox --enable-features=Vulkan --use-vulkan=native --disable-vulkan-surface'
+  node ci/browser.js --no-build --shard layout-1   # en, and the rows and ground suites
+  node ci/browser.js --no-build --shard layout-2   # ru and it
+  ```
+- **A new renderer's entry** is made at a head whose matrix is the other entries' (a head the gate passed on), never
+  on whatever head is at hand. Each run's result is `.ci/browser/layout_invariants_cmd.js_<label>_.json`; copy the
+  three out between shards, since each `ci/browser.js` run clears `.ci/browser/`.
+  1. `node ci/layout_ratchet.js check <the three results>` names, per run, the renderers that have entries and every
+     difference from them: `NEW <key>` (the run has it, they don't), `GONE <key>`, `skipped: <state>`, `opened: <state>`.
+  2. Look at each difference on the row's screenshot (`shots/`). Only one that is the renderer's own (a font's
+     metrics, a pixel's rounding) may go in; a layout change is fixed.
+  3. Write the entry: `node ci/layout_ratchet.js update --init [--own '<difference>'… --why '<reason>'] <the three results>`.
+     It refuses a run over another matrix than the other entries', and any difference not named with `--own`; the
+     named ones and the reason are kept in the entry (`own`). It adds or replaces only that renderer's entry; the
+     others stay as they are.
+  4. A renderer that could not be read (none, or `unknown`: Chrome with no WebGL2) never gets an entry, and its runs
+     always fail.
+
+  The local entry was made this way at b3b0b5e0d: each run's keys, states and point counts were CI's, with no
+  difference to name.
 - **The baseline only goes down**, as with the lint ratchet. When a PR fixes rows, the job's summary lists them, and
-  `node ci/layout_ratchet.js update <the saved job logs, or .ci/browser/layout_invariants_cmd.js_<run>.json>` lowers
+  `node ci/layout_ratchet.js update <the saved job logs, or .ci/browser/layout_invariants_cmd.js_<run>_.json>` lowers
   it. It reads the `LAYOUT-RESULT` line of a job's log, so no artifact download is needed.
 - **New rows:** a new violation is fixed, or, when it is meant, declared in the suite's `DECLARED` with its reason (ux
-  reviews it). `update --init` takes in only a run with no baseline, or one over another matrix or renderer. A PR that
+  reviews it). `update --init` takes in only a run with no entry for its renderer, or one over another matrix. A PR that
   changes the checks themselves (`test/lib/layout.js`, `DECLARED`) takes their new keys in with `update --rules`; its
   diff shows why. The baseline holds only real, known violations, each one meant to be fixed, most with an issue.
 - The points a row is seen at are reported, not gated.
@@ -645,7 +677,7 @@ Settings (environment variables):
 | `ci/lib.js` | a static server, the job summary, running commands |
 | `test/lib/layout.js`, `test/lib/layout_matrix.js` | the layout checks and their matrix (#470): `test/layout_invariants_cmd.js` and `tools/inspect.js` |
 | `ci/glide_ratchet.js`, `ci/glide_baseline.json`, `tools/glide_kit.js` | the glide-work ratchet: a steps-view glide frame's draws, pixels and passes per scene, at a fixed clock, only go down (#2785); `test/t_glide_ratchet.js` tests it |
-| `ci/layout_ratchet.js`, `ci/layout_baseline.json` | the layout suite's ratchet: its violation keys per run only go down (#470); `test/t_layout_ratchet.js` tests it |
+| `ci/layout_ratchet.js`, `ci/layout_baseline.json`, `test/lib/layout_baseline.js` | the layout suite's ratchet: its violation keys per run and renderer only go down (#470); one entry per renderer, chosen by the renderer a run draws with; `test/t_layout_ratchet.js` tests it |
 | `tools/part_move.js` | is a split of a file into parts a pure move? the joined file at two commits, tokenised: one run moved, the rest the same token for token, and the lines that differ as a multiset, and no top-level statement runs before a const, let, class or var it reads (`node tools/part_move.js <old> <new>`; Review checklist in `CONTRIBUTING.md`); `tools/part_move_order.js` reads that order; `test/t_part_move.js` tests both |
 | `tools/inspect.js` | the visual inspection of a design change: two builds over the layout matrix, an HTML gallery side by side (#470) |
 | `ci/RUNNERS.md` | setting up our Mac and, for runs on request, a Windows desktop (#169) as runners |
