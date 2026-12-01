@@ -337,6 +337,10 @@
   // dark, svLandMask); o.ws [[re, im]]: the CPU twin of the left plane's
   // REPT searches (Inverse.enumerate) at those plane points, per shape drawn by a REPT plan: the most and the total root
   // solves, the pruned children, and the pixels covered, empty and unresolved
+  /** @type {any} */ (window).__cmwScene = (spec) => tourLoadScene(spec);   // a scene as the tour loads it (a spec of shapes, steps, params, view)
+  /** @type {any} */ (window).__cmwDropTargets = () => { for (const t of S.targets.slice()) deleteShape(t.id); return S.targets.length === 0; };   // the w-plane targets deleted, as a user would
+  // the Repeat of step k (1-based) set to N passes of its block (len steps, the block it has, else 1), as the Inspector's Repeat row does; N 0 ends it
+  /** @type {any} */ (window).__cmwRepeat = (k, n) => { const st = S.steps[k - 1]; if (!st) return false; const len = st.repeat ? st.repeat.len : 1; setRepeat(k, n > 0 ? { n, len } : null); return true; };
   window.__cmwRept = (o) => {
     if (o && o.tileStats) return GLR.reptTiles();
     if (o && o.lose) {

@@ -64,7 +64,7 @@ const releaseFrames = async (fn, verdict) => {
 await view(1440, 900, false);
 const ns = 'lsi' + Date.now();
 await load(ns, {});
-await ev('(__cmwExample(15), 1)');
+await ev(`(__cmwExample(${exampleNames().indexOf('The derivative in the chain')}), 1)`);
 await adopted();
 await ev('(__cmwSteps({ T: 0, go: 99, now: true }), 1)');
 await sleep(3000);
