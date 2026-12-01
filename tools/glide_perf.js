@@ -5,6 +5,8 @@
 //
 //   node tools/glide_perf.js [--dist DIR | --url URL] [--scenes a,b,...] [--reps N] [--dpr N] [--sync 0|1] [--setup EXPR]
 //                            [--until EXPR] [--prof] [--label L] [--out FILE]
+//   node tools/glide_perf.js --frames [--scales f,f,...] [--centre x,y] [--shots DIR] [--dist DIR | --url URL] [--scenes ...]
+//                            [--dpr N] [--setup EXPR] [--label L] [--out FILE]
 //
 // --dist DIR   a built dist/ (python3 build.py), served by this script on a free port; the default is the checkout's dist/.
 // --url URL    the base of a page server that serves dist/ instead, e.g. http://localhost:8793/ (test.html is opened under it).
@@ -25,6 +27,15 @@
 // --out FILE   the results as JSON (per scene: the rows below, gl: calls per frame, seq: each glide's frame ms, probe: the
 //              render-ahead state at the end: the chain's cost, its plan, the last motion's frames drawn ahead and the probe's log,
 //              and half: the half-resolution governor's frames at each size, __cmwSteps().half, where the build has it)
+// --frames     the smoothness check instead of the timings (tools/glide_frames.js, #2826): per scene and srcView scale, a glide
+//              0 -> last plane and back at a fixed glide clock (1/60 s a frame), every frame of the left pane read, and its breaks
+//              reported: pops (a one-frame spike of the change per unit of x), still changes (the picture changes while x does
+//              not: a renderer or a layer switching at the glide's ends), strobe runs (zoomed far in), half/full switches and
+//              specks; a verdict smooth / steps / breaks per glide (glide_frames.js's header). The Landscape (land) is read at
+//              its own camera only. No time is read: lavapipe serves.
+// --scales     --frames: the srcView scales, as factors of the scene's own (default 0.25,1,4,20,40,200)
+// --centre x,y --frames: the point the scales zoom about (default the scene's centre), e.g. a pole: --centre 0,1 for rat's i
+// --shots DIR  --frames: the frames about each flagged one, as PNG at half size, <scene>.x<scale>.<to>.<frame>.png
 // The browser is the perf suite's (test/regress/perf/cdp.js: Chrome, with the platform's ANGLE back end, Metal on a Mac; CMW_ANGLE
 // and CMW_CHROME_ARGS as there), 1440 x 900, one fresh profile per run. Its timings are only comparable on a quiet machine.
 //
@@ -53,6 +64,7 @@ const ROOT = path.resolve(__dirname, '..');
 const { launch, sleep } = require(path.join(ROOT, 'test', 'regress', 'perf', 'cdp.js'));
 const { BASE, sceneState } = require(path.join(ROOT, 'test', 'regress', 'perf', 'scenes.js'));
 const { serve } = require(path.join(ROOT, 'ci', 'lib.js'));
+const Frames = require('./glide_frames.js');
 
 // the saved pages: def and pull are the perf suite's scenes (default, stages3); poly and rat are this tool's own
 const SC = {
@@ -131,6 +143,7 @@ async function main() {
   const o = { dist: opt('dist', null), url: opt('url', null) };
   const scenes = opt('scenes', 'poly,rat,def,pull,land,defin').split(',');
   for (const s of scenes) if (!RUNS[s]) throw new Error(`no scene ${s}: ${Object.keys(RUNS).join(', ')}`);
+  const FRAMES = argv.includes('--frames'), SCALES = opt('scales', '0.25,1,4,20,40,200').split(',').map(Number), CENTRE = opt('centre', null), SHOTS = opt('shots', null);
   const REPS = +opt('reps', '3'), DPR = +opt('dpr', '1'), SYNC = opt('sync', '1') === '1', SETUP = opt('setup', ''), UNTIL = opt('until', ''), PROF = argv.includes('--prof');
   const OUT = opt('out', null), LABEL = opt('label', o.url ? 'url' : path.basename(path.dirname(path.resolve(o.dist || path.join(ROOT, 'dist')))));
   const { base, close } = await pageBase(o);
@@ -138,7 +151,17 @@ async function main() {
   console.error(`[glide_perf] ${B.version.product}; ${await B.ev('(() => { try { const g = document.createElement("canvas").getContext("webgl2"), e = g.getExtension("WEBGL_debug_renderer_info"); return g.getParameter(e.UNMASKED_RENDERER_WEBGL); } catch (x) { return "?"; } })()')}; dpr ${DPR}; sync ${SYNC ? 1 : 0}`);
   const out = { meta: { label: LABEL, dpr: DPR, sync: SYNC, reps: REPS, setup: SETUP, chrome: B.version.product, base } };
   try {
-    for (const key of scenes) {
+    if (FRAMES) {
+      for (const key of scenes) {
+        try {
+          const res = out[key] = await Frames.check(B, base, key, SCALES, { openRun, settle, stateOf, RUNS }, { setup: SETUP, shots: SHOTS, centre: CENTRE && CENTRE.split(',').map(Number) });
+          for (const f of Object.keys(res)) for (const to of ['last', 0]) console.log(`${LABEL} ${key} x${f} ->${to}: ${Frames.line(res[f][to])}`);
+        } catch (e) {
+          out[key] = { error: String(e).slice(0, 300) };
+          console.log(`${LABEL} ${key}: ERROR ${String(e).slice(0, 300)}`);
+        }
+      }
+    } else for (const key of scenes) {
       const [, surf, scope] = RUNS[key], classic = surf === 'classic', n = stateOf(key).steps.length;
       const t0 = Date.now();
       try {
