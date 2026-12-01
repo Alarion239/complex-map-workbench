@@ -506,8 +506,8 @@ ${o.carry ? glsl`  vP = srcOf(c == 0 ? s0 : (c == 1 ? s1 : s2));
   // apart than that bound: where z²'s pair ties, halfway along a step after it, the pair's keys differ by up to 10 units
   // of s (the 99th percentile) where the bound is 0.3 to 0.9, while at rest they differ by 0.2. So a glide's bound is
   // KEY_GLIDE_K times as wide; a wider one ties sheets that are only near (cos(z³)'s, of equal angle and radii a few %
-  // apart). The excess is about a fixed offset in z (#2811), so the factor falls short as the view zooms out, where the
-  // relative test PRE_KEY_RES also gives a glide's partners ties them (#2783)
+  // apart). The excess is about a fixed offset in z (#2811), so the factor falls short as the view zooms out; there the
+  // relative test, which PRE_KEY_RES also gives a glide's partners, ties them (#2783)
   vKErr = 0.0; vKDz = 0.0;
   if (uKRes.x == 2) {
     const float KEY_GLIDE_K = 8.0;
