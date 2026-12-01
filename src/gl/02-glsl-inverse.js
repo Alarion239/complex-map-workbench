@@ -17,7 +17,9 @@
   // view's svGlideTie): ixKeepBand, the band uIxTieW wide (Inverse.keepBand; TIE_D's elsewhere), keeps the walk going and
   // admits the rotation's partners, and ixOrbit tells partners apart: z2 about the rotation's centre uIxRot.xy at an angle
   // from z1 within uIxRot.w of a multiple of 2 pi / uIxRot.z (the rotation's order; below 2 none; a point at the centre
-// is no other's partner; Inverse.orbit)
+  // is no other's partner; Inverse.orbit). In the order, ixTied: two entries tie when their keys do or, on such a frame,
+  // when they are the rotation's partners within the keep band (Inverse.order's); of equal smallest keys the tie rule's
+  // winner is the one whose partners count.
   const IX_TIE_BAND = `const float IX_TIE_D = 0.00006103515625;
 uniform float uIxTieW; uniform vec4 uIxRot;
 float ixTieBand(float D) { return IX_TIE_D * (1.0 + D); }
@@ -38,8 +40,6 @@ bool ixTieWins(vec2 t1, vec2 t2) {
 }
 // two keys tie when equal or within the tie band of each other (Inverse.dTie)
 bool ixKeyTie(float D1, float D2) { return D1 == D2 || abs(D1 - D2) <= ixTieBand(min(D1, D2)); }
-// two entries tie when their keys do, or (a glide's frame, uIxTieW) when they are the rotation's partners within the
-// wider band (Inverse.order's)
 bool ixTied(float D1, vec2 z1, float D2, vec2 z2) { return ixKeyTie(D1, D2) || (uIxTieW > IX_TIE_D && abs(D1 - D2) <= ixKeepBand(min(D1, D2)) && ixOrbit(z1, z2)); }
 // buffer entries i and j swap
 void ixSwap(int i, int j) {
@@ -62,7 +62,6 @@ void ixTieOrder() {
     int best = r;
     for (int j = 1; j < IX_B; j++) {
       if (j <= r || j >= nb) continue;
-      // (of equal smallest keys the tie rule's winner, Inverse.order's sort: the partners are those of that entry)
       if (bD[j] < dmin || (bD[j] == dmin && ixTieWins(bZ[j], bZ[best]))) { dmin = bD[j]; best = j; }
     }
     vec2 bz = bZ[best], zmin = bz;
@@ -85,7 +84,7 @@ void ixTieOrder() {
 #endif
 const float IX_LN2 = 0.6931471805599453;
 const float IX_BIG = 1e9;
-${IX_TIE_BAND}// (the early stops' margin: the keep band and 2^-8 octave more for the error of the lower bounds: Inverse's stopBand)
+${IX_TIE_BAND}// (the early stops' margin: the keep band and 2^-8 octave for the lower bounds' error: Inverse's stopBand)
 const float IX_STOP_D = 0.00390625;
 float ixStopBand(float D) { return IX_STOP_D + ixKeepBand(D); }
 #if IX_LAM
