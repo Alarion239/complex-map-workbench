@@ -949,14 +949,15 @@
     return areas.some((x) => shapeStage(x) && derivIn(0, shapeStage(x))) ? null : areas;
   }
   // the sheet key's parameters for the image on plane b of the points of plane s (default 0, plane z): the region
-  // tiling's own (smKeyOf: clipWin, half its diagonal R, R / 8, Inverse.keySing of the map from s to b; with no inverse
-  // plan, or s = b, the window alone), the one key the inverse pass, the pre-mapped meshes, these meshes and the
+  // tiling's own (smKeyOf: the key's window, keyWinFor, clipWin or its centre snapped to the map's centre of symmetry, half
+  // clipWin's diagonal R, R / 8, Inverse.keySing of the map from s to b; with no inverse plan, or s = b, the window alone),
+  // the one key the inverse pass, the pre-mapped meshes, these meshes and the
   // globe's carried mesh all order sheets by (Inverse.sheetKey)
   function svSheetKey(b, s = 0) {
     const k = smKeyOf({ mode: 0, a: s, b });
     if (k) return k;
     const R = Math.hypot(clipWin.x1 - clipWin.x0, clipWin.y1 - clipWin.y0) / 2;
-    return { win: clipWin, R, rs: R * SV_KEY_RS, sing: [], per: null };
+    return { win: keyWinFor(s, b), R, rs: R * SV_KEY_RS, sing: [], per: null };
   }
   // The sheet key mid-glide (the map h_{b,t} after the steps before b): plane b's key, and the glide's poles at t, which
   // move with t (a path's pole sweeps across the plane, or flies in from infinity): a point beside one is not in front
@@ -1714,9 +1715,10 @@
   // once, the steps up to the span's first plane (a rotation the later ones keep, as a step's glide's own, is not seen).
   // Not covered: a rotation of order past SV_TIE_N (z^12 about 0 keeps the key's own order); equal keys that no rotation
   // makes, which lie on curves alone (z + 1/z: z and 1/z on |z| = 1); and a map a rotation keeps only nearly, off by more
-  // than SV_TIE_REL (z³ with the key's centre a little off 0, z³ + εz): its frames draw without the resolve, so where its
-  // sheets' keys differ by less than the mesh's error they stay as rough as before (#2190). A map the check passes
-  // without its being exactly symmetric is harmless: the resolve reorders only fragments within the mesh's error
+  // than SV_TIE_REL (z³ + εz): its frames draw without the resolve, so where its sheets' keys differ by less than the mesh's
+  // error they stay as rough as before. (A key's centre a little off a symmetric map's centre is not such a frame: within
+  // KEY_SNAP of R the key's centre is the map's, keyWinFor, #2190.) A map the check passes without its being exactly
+  // symmetric is harmless: the resolve reorders only fragments within the mesh's error
   const SV_TIE_N = 8, SV_TIE_PTS = 7, SV_TIE_REL = 1e-9, SV_TIE_BAND = 1, SV_TIE_MEMO = 32;
   const svTieMemo = new Map();
   // (the band's floor, SV_TIE_BAND unless a test hook set another: __cmwSteps({ tieBand }))
