@@ -172,9 +172,18 @@
       // (svSingNewton starts SV_SING_OFF of a cell off the grid's point: a root's cut through a Möbius step's pole runs
       // along a grid line where the pole is on an axis (the dipole's), and a start on it reads differences across it)
       if (!p && sing) p = yield* svSingNewton(F, C(box.x0 + (i + SV_SING_OFF[0]) * dx, box.y0 + (j + SV_SING_OFF[1]) * dy), lim, SV_SING_BIG, E);
+      if (p && lap && !(yield* svPoleGrows(F, p, E))) continue;
       if (p && !out.some((q) => CX.abs(CX.sub(p, q)) < 1e-6 * (1 + CX.abs(p)))) out.push(p);
     }
     return out;
+  }
+  // whether |F| grows towards p as a pole's does, at least 3 times from 10 d to d off it (a simple pole's 10 times): where
+  // |F| is huge and smooth (zeta's towards Re z -> -infinity), 1 / F is under Newton's tolerance with no pole there
+  function* svPoleGrows(F, p, E) {
+    yield* svPoleTick(E);
+    const d = 1e-4 * (1 + CX.abs(p)), at = (r) => { try { const w = F(CX.add(p, C(r, 0))); return w && CX.isFin(w) ? CX.abs(w) : Infinity; } catch (e) { return NaN; } };
+    const a = at(d), b = at(10 * d);
+    return a === Infinity || a > 3 * b;
   }
   // a seed step's search for P's map F: svPolesIn over the camera's window and the coarse box, the SV_POLE_MAX nearest
   // the key's window's centre
@@ -280,10 +289,11 @@
   // end through its pauses: a ring size's search (svRingSize) makes them, so the frame's key finds them made
   function* svPolesSrc(b, t, src) {
     const P = svPoleTracks(b, svSheetKey(b, src).win, src), j = Math.min(SV_POLE_K, Math.round(t * SV_POLE_K / SV_POLE_SEED) * SV_POLE_SEED);
-    if (P.found && P.found.j === j) return P.found.poles;
+    if (P.foundAt && P.foundAt.has(j)) return P.foundAt.get(j);
     let poles = [];
     try { poles = yield* svPolesNear(P.Ft(j / SV_POLE_K), P); } catch (e) { poles = []; }
     P.found = { j, poles }; P.seek = null;
+    (P.foundAt || (P.foundAt = new Map())).set(j, poles);
     return poles;
   }
   // the poles near t of P's map while its tracks are not whole: a seed step's search at the tracks' seed step nearest t
@@ -293,6 +303,8 @@
   function svPolesNow(P, t) {
     const j = Math.min(SV_POLE_K, Math.round(t * SV_POLE_K / SV_POLE_SEED) * SV_POLE_SEED);
     if (P.found && P.found.j === j) return P.found.poles;
+    // (the seed steps svPolesSrc made, each kept: a glide's ring sizes make them a twentieth after another)
+    if (P.foundAt && P.foundAt.has(j)) return P.foundAt.get(j);
     const ps = globalThis.__svPathStats, t0 = performance.now();
     if (!P.seek || P.seek.j !== j) {
       P.seek = { j, gen: (function* () { try { return yield* svPolesNear(P.Ft(j / SV_POLE_K), P); } catch (e) { return []; } })() };

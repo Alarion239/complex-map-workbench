@@ -30,7 +30,9 @@ const held = async (x, f) => {
   need(await ev(`(__cmwSteps({ go: 3, now: true }), __cmwSet('srcView', ${JSON.stringify({ cx: 0, cy: 0, s: 60 * f })}), 1)`), 'the view');
   await quiet();
   need(await ev(`(__cmwSteps({ x: ${x} }), 1)`), 'the hold');
-  await quiet();
+  // (held mid-glide the thread is moving and the steps view is never ready: the glide's frame drawn, then no frame pending)
+  await settled({ max: 120000, until: '(() => { const g = __cmwSteps().glide; return !!g && g.b === 4 && Math.abs(g.u - 0.5) < 1e-9; })()' });
+  await settled({ max: 30000 });
   return need(await ev(`(() => { const s = __cmwSteps(), g = s.glide, k = __cmwSvKey(4, ${x - 3}, false, 3); return { T: s.T, path: g && g.path, b: g && g.b, u: g && g.u, read: k.read, sing: k.sing, ring: __cmwSvRing() }; })()`), 'the frame');
 };
 const near = (p, q) => !!p && Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-6;
