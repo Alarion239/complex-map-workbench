@@ -114,9 +114,10 @@ await view(1440, 900, false, false);
   await ev(`__cmwSet('srcView', { cx: 0, cy: 0, s: 300 }), 1`);
   await park(0);
   await ev('window.__gi.pw = Object.assign(__giGrab(), { v: { cx: 0, cy: 0, s: 300 } }), 1');
+  // (the table before the zoom, read before the view moves: the new one may land within the park below)
+  const kz = (await ev('__cmwGlideRev()')).key;
   await ev(`__cmwSet('srcView', { cx: 0, cy: 0.5, s: 900 }), 1`);
   await park(0);
-  const kz = (await ev('__cmwGlideRev()')).key;
   await settled({ max: 180000, until: `(() => { const k = __cmwGlideRev(); return k.key > 0 && k.key !== ${kz} || k.failed.length > 0; })()` });
   await park(0);
   const zt = info.zoomInTable = await ev('__cmwGlideRev()');
@@ -151,13 +152,13 @@ await view(1440, 900, false, false);
   info.zoomOut = { k0, k1, g };
   ok('zoomed out past the guard: the glide plans without the table (NEWT), and a table for the new view is asked for', k0 > 0 && k1.key !== k0 && !!g && (g.ops || []).includes('NEWT') && (k1.busy || !!k1.warm || (!!k1.cur && k1.cur.id !== k0) || k1.failed.length > 0), info.zoomOut);
   // (that table fits: its S is the disc's and p's, not the window's, whose far left crowds an index leaf. Its frame at
-  // u = 0.5 is REV's, graded against plane z parked at the first view, which holds the disc)
+  // u = 0.5 is REV's, graded against plane z parked at s 300 about 0, which holds the disc, every 6th pixel)
   await settled({ max: 180000, until: `(() => { const k = __cmwGlideRev(); return k.key > 0 && k.key !== ${k0} || k.failed.length > 0; })()` });
   await park(0);
   const ko = info.zoomOutTable = await ev('__cmwGlideRev()');
   ok('zoomed out four times: the table for the view is built, fits the GPU and is taken into use', ko.key > 0 && ko.key !== k0 && !ko.failed.length, ko);
   const go = await at(0.5);
-  const ro = await ev(`window.__giSeeds = [16, 12], window.__giRecip = true, __giRef(Object.assign(window.__gi.p0, { v: { cx: -0.5, cy: 0, s: 90 } }), __giGrab(), 6, 3)`, 300000);
+  const ro = await ev(`window.__giSeeds = [16, 12], window.__giRecip = true, __giRef(window.__gi.pw, __giGrab(), 6, 6)`, 300000);
   info['zoomed out, u 0.5'] = { g: go, r: ro };
   ok('Γ with a disc, zoomed out four times, at u = 0.5: drawn by the inverse pass with Γ\'s REV op between its affine maps', !!go && go.path === 'inverse' && (go.ops || []).join(',') === REV_OPS, go);
   ok('Γ with a disc, zoomed out four times, at u = 0.5: the CPU reference\'s colours away from the lines (> 6 on <= 0.2 %)', ro.n > 400 && ro.over <= 0.002, ro);
