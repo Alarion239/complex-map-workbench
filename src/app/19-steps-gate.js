@@ -218,9 +218,13 @@
     if (svPlanes().length < 2) { svGateEnd(); return; }
     if (!svGateNeeded(g.M)) { svGateEnd(true); g.start(); return; }
     // (all else ready: the motion's frames are drawn ahead)
-    if (g.M && svAheadPart(g.M) && svReady().ready) svAheadRun(g.M);
+    const fill = !!(g.M && svAheadPart(g.M) && svReady().ready);
+    if (fill) svAheadRun(g.M);
     const t = performance.now() - g.t0;
-    if (!g.shown && t >= SV_GATE_SHOW_MS) {
+    // (a wait for the frames alone takes the gate's look only while they have more than SV_GATE_SHOW_MS left to draw: a fill
+    // that ends sooner, as one within the draw wait's cap does, would show the ring and say its words just before the glide)
+    const left = fill ? svAheadLeftMs(g.M) : null;
+    if (!g.shown && t >= SV_GATE_SHOW_MS && !(fill && (left == null || left <= SV_GATE_SHOW_MS))) {
       g.shown = true;
       if (SV.els.live) SV.els.live.textContent = $t('Preparing the glide…');
     } else if (g.sayAgain && SV.els.live) { g.sayAgain = false; SV.els.live.textContent = $t('Preparing the glide…'); }
