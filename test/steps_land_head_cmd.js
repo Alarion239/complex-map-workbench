@@ -21,6 +21,7 @@
 //   names name there (the nearer plane): held at x = 1.4 it is w₁'s at rest, at 1.6 and at the glide's last frames
 //   (1.999, 1.9999) w₂'s, so nothing changes when the glide comes to rest on w₂ (#2825); and from w₂ back the same, held
 //   at 1.0001, 1.001 and 1.4 it is w₁'s.
+//   the keys' words (the Height key on the Landscape, the colour key's line on the plane) follow the same rule (#2831);
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views shard (ci/browser_shards.js)
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -124,5 +125,27 @@ for (const [from, x, at] of [[1, 1.4, 1], [1, 1.6, 2], [1, 1.999, 2], [1, 1.9999
   const n = await nameAt(from, x);
   info.heightName.held[`${from}→${x}`] = n;
   ok(`the height ruler's name held at x = ${x} (from w${'₀₁₂'[from]}) is w${'₀₁₂'[at]}'s at rest`, n === rest[at], { n, rest: rest[at] });
+}
+// ---- the keys' words, held mid-glide and at rest ----
+// The Height key on the Landscape and the colour key (the line saying where the colour is carried from, the colouring's name)
+// on the plane change with the ruler and the floor's axis names, at x = n + ½: a frame held at x = 1.4 reads w₁'s words at rest,
+// at 1.6 and at the glide's last frames w₂'s, and from w₂ back the same (#2831).
+const keyAt = async (surf, from, x) => {
+  await ev(`__cmwSteps({ scope: 'in', surf: '${surf}', go: ${from}, now: true }); 1`);
+  await settled({ max: 60000 });
+  if (x !== from) { await ev(`__cmwSteps({ x: ${x} }); 1`); await settled({ max: 60000 }); }
+  await ev(`await ${rAF2}; 1`);
+  return ev(`(() => { const l = __cmwLegend(); return l.caption; })()`);
+};
+info.keyWords = {};
+for (const [surf, what] of [['land', 'the Height key'], ['plane', "the colour key's line"]]) {
+  const rest = { 1: await keyAt(surf, 1, 1), 2: await keyAt(surf, 2, 2) };
+  info.keyWords[surf] = { rest, held: {} };
+  ok(`control: ${what} reads a different line at rest on w₁ and on w₂`, !!rest[1] && !!rest[2] && rest[1] !== rest[2], rest);
+  for (const [from, x, at] of [[1, 1.4, 1], [1, 1.6, 2], [1, 1.999, 2], [1, 1.9999, 2], [2, 1.0001, 1], [2, 1.001, 1], [2, 1.4, 1]]) {
+    const n = await keyAt(surf, from, x);
+    info.keyWords[surf].held[`${from}→${x}`] = n;
+    ok(`${what} held at x = ${x} (from w${'₀₁₂'[from]}) reads the line it has at rest on w${'₀₁₂'[at]}`, n === rest[at], { n, rest: rest[at] });
+  }
 }
 return { pass: fails.length === 0, fails, info };
