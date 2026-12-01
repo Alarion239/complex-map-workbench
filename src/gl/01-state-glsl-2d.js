@@ -806,29 +806,30 @@ ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPo
   //   which keep the tie order apart.
   // uPeelOn = 1 (the carried colour's layers, GLR.carryLayers): only the fragments behind the previous layer's key, which
   // uPeelD holds (a 32-bit float depth); the 1e-7 lets the layer's own fragments, which compare equal, drop out
-  // uOwnB, uOwnC (the layers' shares, GLR.carryLayers' own): two meshes that cover the same points (the steps view's whole
-  // plane and its outer ring) would each give a layer of the same sheet, so each keeps only its share of source points.
-  // The window uOwnB (x0, y0, x1, y1) less the disc of radius uOwnC.z about uOwnC.xy, and every point past the radius
-  // |uOwnC.w| about it, is the whole plane's mesh's (uOwnC.w > 0); the rest is the ring's (uOwnC.w < 0); uOwnC.w 0: none
+  // uOwnC (the layers' shares, GLR.carryLayers' own): two meshes that cover the same points (the steps view's whole plane
+  // and its outer ring) would each give a layer of the same sheet, so each keeps only its share of source points. The
+  // key's window uKWin (clipWin) less the disc of radius uOwnC.z about uOwnC.xy, and every point past the radius |uOwnC.w|
+  // about it, is the whole plane's mesh's (uOwnC.w > 0); the rest is the ring's (uOwnC.w < 0); uOwnC.w 0: none
+  // (uKR: the key's R and rs. The chain programs' other uniforms are counted a vector each, GLChain.OTHER_UNIFORM_VECS)
   const PEEL_DECL = 'uniform int uPeelOn; uniform highp sampler2D uPeelD;\n';
-  const PRE_KEY_DECL = glsl`${PEEL_DECL}uniform int uKeyOn; uniform vec4 uKWin; uniform float uKR; uniform float uKRs; uniform vec2 uKSing[4]; uniform int uKSingN; uniform vec2 uKSingT;
-uniform ivec2 uKRes; uniform float uKBand; uniform vec4 uOwnB; uniform vec4 uOwnC;
+  const PRE_KEY_DECL = glsl`${PEEL_DECL}uniform int uKeyOn; uniform vec4 uKWin; uniform vec2 uKR; uniform vec2 uKSing[4]; uniform int uKSingN; uniform vec2 uKSingT;
+uniform ivec2 uKRes; uniform float uKBand; uniform vec4 uOwnC;
 const float KEY_STEPS = 16384.0;
 const float KEY_DMAX = 63.0;
 const float KEY_SMAX = 68141.0;
 // the key s = KEY_STEPS ln(1 + D) of source point sa, and its tie order in [0, 0.999) (smaller in front)
 float preKeyS(vec2 sa, out float tie) {
-  float D = log2(1.0 + length(sa - 0.5 * (uKWin.xy + uKWin.zw)) / uKR);
+  float D = log2(1.0 + length(sa - 0.5 * (uKWin.xy + uKWin.zw)) / uKR.x);
   // (the distance to a point's class modulo the key's period uKSingT, 0: none; Inverse.sheetKey's)
   float tt = dot(uKSingT, uKSingT);
   for (int i = 0; i < 4; i++) {
     if (i >= uKSingN) break;
     vec2 dd = sa - uKSing[i];
     if (tt > 0.0) dd -= uKSingT * floor(dot(dd, uKSingT) / tt + 0.5);
-    D += max(0.0, log2(uKRs / max(length(dd), 1e-30)));
+    D += max(0.0, log2(uKR.y / max(length(dd), 1e-30)));
   }
   // (the tie order: larger Im z in front, then larger Re z, over the whole plane, in [0, 1))
-  vec2 tk = atan((sa - 0.5 * (uKWin.xy + uKWin.zw)) / uKR) / 3.14159265 + 0.5;
+  vec2 tk = atan((sa - 0.5 * (uKWin.xy + uKWin.zw)) / uKR.x) / 3.14159265 + 0.5;
   tie = 0.999 * (1.0 - (tk.y + 1e-3 * tk.x) / 1.001);
   return log(1.0 + min(D, KEY_DMAX)) * KEY_STEPS;
 }
@@ -841,7 +842,7 @@ float preKeyDepth(vec2 sa, bool stepped) { float tie; return preKeyDepth(sa, ste
 bool ownOut(vec2 sa) {
   if (uOwnC.w == 0.0) return false;
   float d = length(sa - uOwnC.xy);
-  bool whole = (all(greaterThanEqual(sa, uOwnB.xy)) && all(lessThanEqual(sa, uOwnB.zw)) && d >= uOwnC.z) || d > abs(uOwnC.w);
+  bool whole = (all(greaterThanEqual(sa, uKWin.xy)) && all(lessThanEqual(sa, uKWin.zw)) && d >= uOwnC.z) || d > abs(uOwnC.w);
   return whole != (uOwnC.w > 0.0);
 }
 `;
