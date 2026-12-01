@@ -145,7 +145,7 @@
     if (svParked() && paneL && paneL.pw) {
       revFadeCv = svCanvas(revFadeCv, paneL);
       revFadeCv.getContext('2d').drawImage(paneL.ctx.canvas, 0, 0);
-      revFade = { key: revFadeKey(paneL), t0: null, alphas: [] };
+      revFade = { id: revCur.id, key: revFadeKey(paneL), t0: null, alphas: [] };
     }
     // (the jobs just run planned with it: the glides the key now names are the ones made ready)
     svInvWarmKey = svInvKey();
@@ -154,17 +154,19 @@
   // A table taken into use while the thread is parked between two planes changes the frame there at once (Newton's method
   // drew it, missing preimages where the table finds them): the frame it replaces fades out over REV_FADE_MS above the
   // new one's colour and outlines, under its points and labels (svRenderMoving), while the thread, the camera and the
-  // pane stay as they were. revFade: {key, t0 (its first frame's time), alphas (the opacities drawn, for the test hook)}
+  // pane stay as they were; only on the page's pane (paneL), not on a frame drawn off the page (svProxy's: the render-ahead
+  // frames and their probes, a d/dz glide's ends). revFade: {id (the table taken into use), key, t0 (its first frame's
+  // time), alphas (the opacities drawn, for the test hook)}; the copy (revFadeCv) is let go when it ends
   const REV_FADE_MS = 400;
   let revFade = null, revFadeCv = null, revFadeLast = null;
   const revFadeKey = (pane) => [SV.g.x, S.srcView.cx, S.srcView.cy, S.srcView.s, pane.pw, pane.ph].join('|');
   function glideRevFade(pane) {
     const f = revFade;
-    if (!f) return;
+    if (!f || pane !== paneL) return;
     const now = performance.now();
     if (f.t0 === null) f.t0 = now;
     const a = 1 - (now - f.t0) / REV_FADE_MS;
-    if (a <= 0 || f.key !== revFadeKey(pane) || !svParked()) { revFadeLast = f.alphas; revFade = null; return; }
+    if (a <= 0 || f.key !== revFadeKey(pane) || !svParked()) { revFadeLast = { id: f.id, alphas: f.alphas }; revFade = null; revFadeCv = null; return; }
     svFadeOver(pane, revFadeCv, a);
     f.alphas.push(+a.toFixed(3));
     requestRender('L');
@@ -188,9 +190,10 @@
   }
   // the test hook's view: {key (glideRevKey), cur and warm ({id, step, ms, cells, S}: the table in use and one being warmed),
   // busy (a build under way), failed (the requests not asked for again), off, fading (a fade under way, glideRevFade) and
-  // fade (its opacities drawn, or the last one's)}; o.off: every glide by Newton's method
+  // fade ({id: the table it led to, alphas: the opacities drawn}, the one under way or the last one's)}; o.off: every glide
+  // by Newton's method
   function glideRevHook(o) {
     if (o && 'off' in o) { revOff = !!o.off; requestRender('L'); }
     const sum = (r) => (r ? { id: r.id, step: r.step, ms: Math.round(r.ms), cells: r.cells, S: r.S } : null);
-    return { key: glideRevKey(), cur: sum(revCur), warm: sum(revWarm), busy: !!revBusy, failed: [...revFailed], off: revOff, fading: !!revFade, fade: revFade ? revFade.alphas : revFadeLast };
+    return { key: glideRevKey(), cur: sum(revCur), warm: sum(revWarm), busy: !!revBusy, failed: [...revFailed], off: revOff, fading: !!revFade, fade: revFade ? { id: revFade.id, alphas: revFade.alphas } : revFadeLast };
   }

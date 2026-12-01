@@ -160,8 +160,8 @@ await view(1440, 900, false, false);
   // (the table was taken into use with the thread held at u = 0.5: the frame Newton's method drew fades out over the
   // table's over a few frames, not replaced in one)
   await settled({ max: 30000, until: '!__cmwGlideRev().fading' });
-  const fz = info.zoomOutFade = (await ev('__cmwGlideRev()')).fade;
-  ok('zoomed out, held at u = 0.5: the frame drawn without the table fades out over the table\'s, over at least two frames', Array.isArray(fz) && fz.length >= 2 && fz[0] >= 0.9 && fz.every((a, i) => a > 0 && a <= 1 && (i === 0 || a < fz[i - 1])), fz);
+  const kf = info.zoomOutFade = await ev('__cmwGlideRev()'), fz = kf.fade && kf.fade.alphas;
+  ok('zoomed out, held at u = 0.5: the frame drawn without the table fades out over the table\'s, over at least two frames', !!kf.cur && !!kf.fade && kf.fade.id === kf.cur.id && Array.isArray(fz) && fz.length >= 2 && fz[0] >= 0.9 && fz.every((a, i) => a > 0 && a <= 1 && (i === 0 || a < fz[i - 1])), kf);
   await park(0);
   const ko = info.zoomOutTable = await ev('__cmwGlideRev()');
   ok('zoomed out four times: the table for the view is built, fits the GPU and is taken into use', ko.key > 0 && ko.key !== k0 && !ko.failed.length, ko);
