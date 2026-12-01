@@ -1297,12 +1297,13 @@
   const svRingSizes = new Map();
   let svRingMemo = null, svRingJob = null;
   // the key of m at the twentieth q of the glide g (svBetween's) for the view v of a pw x ph pane
-  const svRingKey = (g, q, v, pw, ph) => { const w = clipWin; return [g.a, g.b, g.all ? 1 : 0, svStepTKey(g.stepT), q, w.x0, w.x1, w.y0, w.y1, v.cx, v.cy, v.s, pw, ph, chainSig[nSteps()]].join('|'); };
+  const svRingKey = (g, q, v, pw, ph, src = 0) => { const w = clipWin; return [src, g.a, g.b, g.all ? 1 : 0, svStepTKey(g.stepT), q, w.x0, w.x1, w.y0, w.y1, v.cx, v.cy, v.s, pw, ph, chainSig[nSteps()]].join('|'); };
   // m at the twentieth q of the glide g (null: no ring): a generator that pauses every 8 points
-  function* svRingSize(g, q, v, pw, ph) {
+  // (src: the plane the ring's points are of, svCarrySrc's: its points carried by the step's homotopy alone, H)
+  function* svRingSize(g, q, v, pw, ph, src = 0) {
     const gq = svBetween(g.x0 + q / 20 * (g.x1 - g.x0), g.all ? { x0: g.x0, x1: g.x1, stepT: g.stepT } : null), w = clipWin;
-    const hw = 0.55 * pw / v.s, hh = 0.55 * ph / v.s;
-    const past = (z) => { const p = gq.F(z); return !p || !CX.isFin(p) || Math.abs(p.re - v.cx) > hw || Math.abs(p.im - v.cy) > hh; };
+    const hw = 0.55 * pw / v.s, hh = 0.55 * ph / v.s, fwd = src && gq.H ? gq.H : gq.F;
+    const past = (z) => { const p = fwd(z); return !p || !CX.isFin(p) || Math.abs(p.re - v.cx) > hw || Math.abs(p.im - v.cy) > hh; };
     const cx = (w.x0 + w.x1) / 2, cy = (w.y0 + w.y1) / 2, ax = (w.x1 - w.x0) / 2, ay = (w.y1 - w.y0) / 2, R = Math.hypot(ax, ay);
     // (the edge of the box: 4 sides of SV_RING_N / 4 points; a circle of radius r: SV_RING_N points)
     const side = (i) => { const f4 = 4 * i / SV_RING_N, k = Math.floor(f4), f = 2 * (f4 - k) - 1; return k === 0 ? C(cx + ax * f, cy - ay) : k === 1 ? C(cx + ax, cy + ay * f) : k === 2 ? C(cx - ax * f, cy + ay) : C(cx - ax, cy - ay * f); };
@@ -1318,7 +1319,7 @@
     try {
       // (the singular point of plane b's key nearest clipWin's centre, within R of its box: the polar mesh's centre)
       let c = null;
-      for (const p of svSheetKey(g.b).sing || []) if (p && CX.isFin(p) && p.re > w.x0 - R && p.re < w.x1 + R && p.im > w.y0 - R && p.im < w.y1 + R) { c = p; break; }
+      for (const p of svSheetKey(g.b, src).sing || []) if (p && CX.isFin(p) && p.re > w.x0 - R && p.re < w.x1 + R && p.im > w.y0 - R && p.im < w.y1 + R) { c = p; break; }
       // (the cells beside c are the whole plane's, a cell of its mesh across: they hold the view's points unless the
       // circle of that radius about c lands past the view)
       // (ring: the ring's size, which a parked map draws in place of the polar ring; fits: one of its sizes, or none,
@@ -1345,7 +1346,7 @@
           const fn = about(c, R * Math.pow(2, -k));
           let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, far = true;
           for (let i = 0; i < SV_RING_N; i++) {
-            const p = gq.F(fn(i));
+            const p = fwd(fn(i));
             if (p && CX.isFin(p)) {
               x0 = Math.min(x0, p.re); x1 = Math.max(x1, p.re); y0 = Math.min(y0, p.im); y1 = Math.max(y1, p.im);
               if (Math.abs(p.re - v.cx) <= hw && Math.abs(p.im - v.cy) <= hh) far = false;
@@ -1382,12 +1383,12 @@
     }
     svRingSizes.set(key, m);
   }
-  function svRingFor(pane, map) {
-    const g = svBetween(), v = pane.view, q = Math.round(g.u * SV_RING_Q), sk = svRingKey(g, q, v, pane.w, pane.h), key = sk + '|' + (map.mode || 0);
+  function svRingFor(pane, map, src = 0) {
+    const g = svBetween(), v = pane.view, q = Math.round(g.u * SV_RING_Q), sk = svRingKey(g, q, v, pane.w, pane.h, src), key = sk + '|' + (map.mode || 0);
     if (svRingMemo && svRingMemo.key === key) return svRingMemo.ring;
     let m = svRingSizes.get(sk);
     if (m === undefined) {
-      const gen = svRingSize(g, q, { cx: v.cx, cy: v.cy, s: v.s }, pane.w, pane.h);
+      const gen = svRingSize(g, q, { cx: v.cx, cy: v.cy, s: v.s }, pane.w, pane.h, src);
       let r;
       do r = gen.next(); while (!r.done);
       m = r.value;
@@ -1751,12 +1752,44 @@
     svTieMemo.set(key, tie);
     return tie;
   }
-  function svCarryRegions(pane, map, T, b, frame, F) {
+  // the plane a frame's carried meshes are read on (the map spec's base): Everywhere, a step's glide frame (map mode 1,
+  // between planes a and b) is read on plane a when the colour plane T is at or after it, as the globe's carried mesh is
+  // (svGlobeMesh), unless a d/dz step lies from a to T: the whole plane's mesh and its outer ring hold a's points, carried
+  // by step b's homotopy alone and coloured by F_{a -> T}. The steps before src never fold it: through one with an essential singularity
+  // (e^(1/z)) a mesh of plane z folds into shards that no mesh of it resolves (#2862). 0 (plane z) otherwise: Inside
+  // regions (the regions are plane z's), All at once, the frames at rest
+  function svCarrySrc(map, T, list) {
+    if (map.mode !== 1 || list.length !== 1 || list[0] !== SV_ALL) return 0;
+    const a = (map.hi || 0) - 1;
+    return a > 0 && a <= T && !derivIn(a, T) ? a : 0;
+  }
+  // the whole plane's mesh r's skip flags for a frame read on a later plane (svCarrySrc) under its outer ring: its
+  // triangles with a corner outside clipWin left out, the stretched outer cells, which the ring's cells hold finer there
+  // (a stretched cell whose corners the step's homotopy brings into the view paints the huge cell between them flat).
+  // Kept per mesh (r.srcSkip)
+  function svSrcSkip(r) {
+    if (!r.mesh || !GLR.createSkip) return null;
+    const w = clipWin, key = [r.meshKey, w.x0, w.x1, w.y0, w.y1].join('|');
+    if (r.srcSkip && r.srcSkip.key === key && r.srcSkip.res === r.meshRes) return r.srcSkip.skip;
+    const T = r.mesh.tri, P0 = r.mesh.src, n = T.length / 3, flags = new Float32Array(n);
+    for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) {
+      const x = P0[2 * T[3 * t + k]], y = P0[2 * T[3 * t + k] + 1];
+      if (x < w.x0 || x > w.x1 || y < w.y0 || y > w.y1) { flags[t] = 1; break; }
+    }
+    const skip = svSkipSet(r.srcSkip && r.srcSkip.res === r.meshRes ? r.srcSkip.skip : null, r.meshRes, flags);
+    r.srcSkip = { key, res: r.meshRes, skip };
+    return skip;
+  }
+  function svCarryRegions(pane, map0, T, b, frame, F) {
     const list = svCarryShapes();
     if (!list || !list.length || !GLR.drawRegion) return false;
-    const key = map.mode === 1 ? svSheetKeyAt(b, map.t) : map.mode === 3 ? svSheetKey(map.b) : svSheetKey(b);
-    const carry = svCarryStyle(T);
-    const ring = list.includes(SV_ALL) ? svRingFor(pane, map) : null, shapes = ring ? list.concat([ring]) : list;
+    // (read on plane src: its map spec from src, the sheet key of plane b's image of src's points, the outer ring sized by
+    // the step's homotopy from src)
+    const src = svCarrySrc(map0, T, list), map = src ? Object.assign({}, map0, { base: src }) : map0;
+    const key = src ? svSheetKey(b, src) : map.mode === 1 ? svSheetKeyAt(b, map.t) : map.mode === 3 ? svSheetKey(map.b) : svSheetKey(b);
+    // (the colour from src's points too: F_{src -> T}, the carried colour's source stage)
+    const carry = Object.assign(svCarryStyle(T), { s: src });
+    const ring = list.includes(SV_ALL) ? svRingFor(pane, map, src) : null, shapes = ring ? list.concat([ring]) : list;
     const draws = [], fixed = [], still = F && !(map.mode || 0);
     for (const x of shapes) {
       const r = x === ring ? svRingGPU(ring) : svCarryGPU(x);
@@ -1768,9 +1801,9 @@
       // (while its rebuild runs, the old mesh of the same content stands in inside its guard box: stand)
       const oldRes = smd && smd.old ? smRes(smd.old) : null, stand = oldRes ? { box: smd.old.guardBox, res: oldRes } : null;
       fixed.push(x);
-      const fx = F ? carryFix(x, map) : null;
-      const ps = x === SV_ALL && ring && ring.polar ? svPolarSkip(r, ring, fx) : null;
-      draws.push({ res: r.meshRes, L: SV_CARRY_L, skip: ps ? ps.skip : fx ? fx.skip : null, stand });
+      const fx = F && !src ? carryFix(x, map) : null;
+      const ps = !src && x === SV_ALL && ring && ring.polar ? svPolarSkip(r, ring, fx) : null;
+      draws.push({ res: r.meshRes, L: SV_CARRY_L, skip: src && x === SV_ALL && ring ? svSrcSkip(r) : ps ? ps.skip : fx ? fx.skip : null, stand });
       if (fx && fx.extraRes) draws.push({ res: fx.extraRes, L: 1, skip: ps ? ps.extra : null, stand });
     }
     if (F && fixed.length) svWantFix(F, map, fixed);
@@ -1808,7 +1841,7 @@
     // at its start, as the meshes' own programs are drawn)
     // (a frame whose sheets can tie draws its meshes through the resolve of ties, with the layers' programs: at full
     // opacity the front layer, below it every layer in the order it resolves)
-    let ties = GLR.carryResolve ? svTies(map, b, key) : 0;
+    let ties = GLR.carryResolve && !src ? svTies(map, b, key) : 0;
     const tiesAtStart = ties, standIn = () => carryStandIn(lay, sts, T, carry, map, tiesAtStart) || carryGlideStandIn(shapes, map, still, T, carry, key, pane, !F, tiesAtStart);
     const a = svOpacity();
     let layers = a < 0.999 && !!GLR.carryLayers;
