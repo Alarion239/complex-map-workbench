@@ -158,9 +158,6 @@
   // the warming table taken into use, once the steps view's warm jobs for it are done and no glide is under way; its
   // step's REV programs are then linked (revLinked)
   function glideRevWarmed() {
-    // (with none warming, the jobs just done ran under a key a table taken in since has moved: a frame, at rest, queues
-    // them again, glideRevRest)
-    if (!revWarm && SV.scope === 'in' && svInvWarmKey !== null && svInvWarmKey !== svInvKey()) requestRender('L');
     if (!revWarm || SV.anim || svInvWarmKey !== svInvKey() || svInvJobs.length || svInvFlushing) return;
     const r = revWarm;
     revWarm = null;

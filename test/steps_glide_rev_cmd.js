@@ -170,7 +170,7 @@ await view(1440, 900, false, false);
   ok('zoomed out past the guard: a table for the new view is built and taken into use, and the frame held at u = 0.5 is the table\'s, with no frame by Newton\'s method before it', k0 > 0 && k1.key > 0 && k1.key !== k0 && !k1.failed.length && !!g && (g.ops || []).join(',') === REV_OPS && seen.length > 0 && !seen.some((k) => k.includes('NEWT')), info.zoomOut);
   await park(0);
   const ko = info.zoomOutTable = await ev('__cmwGlideRev()');
-  ok('zoomed out four times: the table for the view is built, fits the GPU and is taken into use', ko.key > 0 && ko.key !== k0 && !ko.failed.length, ko);
+  ok('zoomed out four times: the table for the view is built, fits the GPU and is taken into use, and at rest the glides are made ready again under it (none left queued)', ko.key > 0 && ko.key !== k0 && !ko.failed.length && !!ko.jobs && ko.jobs.warm && ko.jobs.left === 0, ko);
   const go = await at(0.5);
   const ro = await ev(`window.__giSeeds = [16, 12], window.__giRecip = true, __giRef(window.__gi.pw, __giGrab(), 6, 6)`, 300000);
   info['zoomed out, u 0.5'] = { g: go, r: ro };
