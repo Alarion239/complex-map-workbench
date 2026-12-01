@@ -2102,8 +2102,8 @@
   function svRenderMoving(pane, hold = null, asks = renderAsks) {
     // (the globe's frame: the motion's frame drawn where it is, unless it waits, svLinkHold with svGlobeHolds)
     if (SV.surf === 'sphere' && lGlobe()) { svHeldOn = null; svSphereMoving(pane, hold); if (hold == null) svMotionDrawn(svMotion()); return; }
-    // (a motion whose frames were drawn ahead shows them)
-    if (svAheadShow(pane)) return;
+    // (a motion whose frames were drawn ahead shows them; a parked frame whose table is being built keeps the page's)
+    if (svAheadShow(pane) || glideRevAwait(pane)) return;
     if (svHeldKept(hold == null ? null : [hold, S.srcView.cx, S.srcView.cy, S.srcView.s, pane.w, pane.h, pane.dpr, chainSig[nSteps()]].join('|'), asks)) return;
     const bt = svBetween(hold == null ? SV.g.x : hold), { a, b, u, map, F, H: Hb, near } = bt, rest = !SV.anim && !SV.play && !(SV.drag && SV.drag.moved);
     // (parked between two planes, a pan or a zoom changes the view of the plane the thread is nearest to, V.left past the first

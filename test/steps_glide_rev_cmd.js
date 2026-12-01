@@ -15,12 +15,14 @@
 //   at u = 0.9 and 0.99 are REV's, matching the CPU reference within that tolerance (plane z parked at a view that
 //   holds the disc colours it); with REV off they are Newton's, as before (graded too, for the record: Newton's
 //   method misses most of those preimages);
-// - zoomed out four times, past the table's guard: the glide plans without the table again, and one for the new view is
-//   asked for, which fits the GPU (its S is the disc's box and the zoom's centre, not the window's), is taken into use
-//   with the thread held at u = 0.5, where Newton's frame fades out over the table's over at least two frames (no
-//   one-frame swap), and draws the frame at u = 0.5, matching the CPU reference within that tolerance;
-// - a disc of radius 0.05 at s 30: the table's S holds its box grown by at least a pixel's preimage spread (√(2/s) + 4/s),
-//   not a share of the disc, so its rim keeps its coverage, and the glide is REV's;
+// - zoomed out four times, past the table's guard: the table in use no longer covers the view, and one for the new view
+//   is asked for, which fits the GPU (its S is the disc's box and the zoom's centre, not the window's) and is taken into use
+//   at once (Γ's REV programs are linked): the frame held at u = 0.5 is the table's, with no frame by Newton's method
+//   before it, and matches the CPU reference within that tolerance;
+// - a disc of radius 0.05 at s 30, held at u = 0.5 from the page's start: Newton's method draws the frame until the first
+//   table, warmed, is taken into use, and that frame fades out over the table's over at least two frames (no one-frame
+//   swap); the table's S holds the disc's box grown by at least a pixel's preimage spread (√(2/s) + 4/s), not a share of
+//   the disc, so its rim keeps its coverage, and the glide is REV's;
 // - z + 3 then Γ, with the disc, Inside regions: Γ is the second step, whose input plane is not z, where the regions'
 //   box is: its glide keeps Newton's method, and no table is asked for.
 // Each wait is for a condition: a frame drawn (its programs ready, none linking or pending), the plane at rest with its
@@ -149,22 +151,19 @@ await view(1440, 900, false, false);
   await park(0);
   await settled({ max: 180000, until: '__cmwGlideRev().key > 0' });
   await park(0);
-  // (zoomed out four times: the view leaves the table's guard)
+  // (zoomed out four times: the view leaves the table's guard. Γ's REV programs are linked, so the frame held at u = 0.5
+  // keeps the page's while the view's table is built (glideRevAwait), and its first frame is the table's: no frame by
+  // Newton's method, which takes seconds there on a software renderer, before it. Each frame's record is noted from the
+  // page as it is drawn)
   const k0 = (await ev('__cmwGlideRev()')).key;
+  await ev(`(() => { window.__frs = []; let last = ''; window.__frI = setInterval(() => { const g = __cmwSteps().glide; const k = g ? (g.ops || []).join(',') + '@' + g.u + '@' + g.view.s : '-'; if (k !== last) { window.__frs.push(k); last = k; } }, 10); return 1; })()`);
+  const tz = Date.now();
   await ev(`__cmwSet('srcView', { cx: -0.5, cy: 0, s: 22.5 }), 1`);
   const g = await at(0.5);
-  await settled({ only: true, max: 30000, until: `(() => { const k = __cmwGlideRev(); return k.busy || !!k.warm || (!!k.cur && k.cur.id !== ${k0}) || k.failed.length > 0; })()` });
+  const ms = Date.now() - tz, seen = await ev('clearInterval(window.__frI), window.__frs.filter((k) => k.endsWith("@22.5"))');
   const k1 = await ev('__cmwGlideRev()');
-  info.zoomOut = { k0, k1, g };
-  ok('zoomed out past the guard: the glide plans without the table (NEWT), and a table for the new view is asked for', k0 > 0 && k1.key !== k0 && !!g && (g.ops || []).includes('NEWT') && (k1.busy || !!k1.warm || (!!k1.cur && k1.cur.id !== k0) || k1.failed.length > 0), info.zoomOut);
-  // (that table fits: its S is the disc's and p's, not the window's, whose far left crowds an index leaf. Its frame at
-  // u = 0.5 is REV's, graded against plane z parked at s 300 about 0, which holds the disc, every 6th pixel)
-  await settled({ max: 180000, until: `(() => { const k = __cmwGlideRev(); return k.key > 0 && k.key !== ${k0} || k.failed.length > 0; })()` });
-  // (the table was taken into use with the thread held at u = 0.5: the frame Newton's method drew fades out over the
-  // table's over a few frames, not replaced in one)
-  await settled({ max: 30000, until: '!__cmwGlideRev().fading' });
-  const kf = info.zoomOutFade = await ev('__cmwGlideRev()'), fz = kf.fade && kf.fade.alphas;
-  ok('zoomed out, held at u = 0.5: the frame drawn without the table fades out over the table\'s, over at least two frames', !!kf.cur && !!kf.fade && kf.fade.id === kf.cur.id && Array.isArray(fz) && fz.length >= 2 && fz[0] >= 0.9 && fz.every((a, i) => a > 0 && a <= 1 && (i === 0 || a < fz[i - 1])), kf);
+  info.zoomOut = { k0, k1, g, seen, ms };
+  ok('zoomed out past the guard: a table for the new view is built and taken into use, and the frame held at u = 0.5 is the table\'s, with no frame by Newton\'s method before it', k0 > 0 && k1.key > 0 && k1.key !== k0 && !k1.failed.length && !!g && (g.ops || []).join(',') === REV_OPS && seen.length > 0 && !seen.some((k) => k.includes('NEWT')), info.zoomOut);
   await park(0);
   const ko = info.zoomOutTable = await ev('__cmwGlideRev()');
   ok('zoomed out four times: the table for the view is built, fits the GPU and is taken into use', ko.key > 0 && ko.key !== k0 && !ko.failed.length, ko);
@@ -181,8 +180,12 @@ await view(1440, 900, false, false);
   await loadView('steps', ns, { shapes: [{ id: 's1', kind: 'disc', c, r, ci: 0, visible: true }], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s } });
   await ready();
   await ev(`__cmwSteps({ bare: true, scope: 'in' }), 1`);
-  await park(0);
-  await settled({ max: 180000, until: '(() => { const k = __cmwGlideRev(); return k.key > 0 || k.failed.length > 0; })()' });
+  // (held at u = 0.5 before the page has a table: its first, warmed before it is used, is taken into use while the thread
+  // is held, and the frame Newton's method drew there fades out over the table's over a few frames, not replaced in one)
+  const gn = info['small disc first frame'] = await at(0.5);
+  await settled({ max: 180000, until: '(() => { const k = __cmwGlideRev(); return (k.key > 0 && !k.fading) || k.failed.length > 0; })()' });
+  const kf = info.smallFade = await ev('__cmwGlideRev()'), fz = kf.fade && kf.fade.alphas;
+  ok('held at u = 0.5 when the page\'s first table is taken into use: the frame drawn without it fades out over the table\'s, over at least two frames', !!gn && (gn.ops || []).includes('NEWT') && !!kf.cur && !!kf.fade && kf.fade.id === kf.cur.id && Array.isArray(fz) && fz.length >= 2 && fz[0] >= 0.9 && fz.every((a, i) => a > 0 && a <= 1 && (i === 0 || a < fz[i - 1])), { gn, kf });
   await park(0);
   const t = info.smallTable = await ev('__cmwGlideRev()');
   const S = t.cur && t.cur.S;

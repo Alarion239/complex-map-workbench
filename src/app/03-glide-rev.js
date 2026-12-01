@@ -33,6 +33,8 @@
   // (revFailed: the requests whose build failed or whose table does not fit the GPU, not asked for again)
   let revWorker = null, revCur = null, revWarm = null, revBusy = null, revWant = null, revSeq = 0, revWarming = false;
   const revFailed = new Set();
+  // (the steps whose REV programs a warmed table has linked)
+  const revLinked = new Set();
   // (revOff: the test hook's switch, every glide by Newton's method as before)
   let revOff = false;
   // (whether box a, or no box, lies inside box B; the box of boxes bs, null ones left out)
@@ -118,7 +120,7 @@
   function revStart(q) {
     const w = revWorkerOf();
     if (!w) return;
-    revBusy = Object.assign({ id: ++revSeq }, q);
+    revBusy = Object.assign({ id: ++revSeq, t0: performance.now() }, q);
     w.postMessage({ id: revBusy.id, step: q.step, S: q.S, V: q.V, tol: q.tol, K: REV_K });
   }
   function revLanded(e) {
@@ -129,27 +131,38 @@
     else {
       const tab = Reversion.fromPacked(d.packed);
       tab.gpu = d.gpu;
-      if (revWarm) GLR.revFree(revWarm.tab);
-      revWarm = Object.assign({ tab, ms: d.ms, cells: d.cells }, q);
-      // (the steps view's warm jobs queued again, svInvKey naming the warming table; with none to run it is taken at once)
-      svPrestartInv();
+      if (revWarm) { GLR.revFree(revWarm.tab); revWarm = null; }
+      const r = Object.assign({ tab, ms: d.ms, cells: d.cells }, q);
+      // (a step whose REV programs a table has linked takes the next at once: they read a table through their uniforms
+      // and its two textures alone, so the programs are the same. Else the steps view's warm jobs are queued again,
+      // svInvKey naming the warming table; with none to run it is taken at once)
+      if (revLinked.has(q.step)) revTakeIn(r);
+      else { revWarm = r; svPrestartInv(); }
     }
     if (revWant) { const n = revWant; revWant = null; if (!revCovers(revWarm || revCur, n)) revStart(n); }
   }
-  // the warming table taken into use, once the steps view's warm jobs for it are done and no glide is under way
-  function glideRevWarmed() {
-    if (!revWarm || SV.anim || svInvWarmKey !== svInvKey() || svInvJobs.length || svInvFlushing) return;
+  // table r taken into use; parked between two planes, the frame on the page, drawn without it at the thread's place and
+  // the view (revPageKey), fades out over its (glideRevFade)
+  function revTakeIn(r) {
     if (revCur) GLR.revFree(revCur.tab);
-    revCur = revWarm; revWarm = null;
-    // (parked between two planes, the frame on the page, drawn without the table, fades out over the table's: glideRevFade)
-    if (svParked() && paneL && paneL.pw) {
+    revCur = r;
+    if (svParked() && paneL && paneL.pw && revPageKey === revFadeKey(paneL)) {
       revFadeCv = svCanvas(revFadeCv, paneL);
       revFadeCv.getContext('2d').drawImage(paneL.ctx.canvas, 0, 0);
-      revFade = { id: revCur.id, key: revFadeKey(paneL), t0: null, alphas: [] };
+      revFade = { id: r.id, key: revFadeKey(paneL), t0: null, alphas: [] };
     }
+    requestRender('L');
+  }
+  // the warming table taken into use, once the steps view's warm jobs for it are done and no glide is under way; its
+  // step's REV programs are then linked (revLinked)
+  function glideRevWarmed() {
+    if (!revWarm || SV.anim || svInvWarmKey !== svInvKey() || svInvJobs.length || svInvFlushing) return;
+    const r = revWarm;
+    revWarm = null;
+    revLinked.add(r.step);
+    revTakeIn(r);
     // (the jobs just run planned with it: the glides the key now names are the ones made ready)
     svInvWarmKey = svInvKey();
-    requestRender('L');
   }
   // A table taken into use while the thread is parked between two planes changes the frame there at once (Newton's method
   // drew it, missing preimages where the table finds them): the frame it replaces fades out over REV_FADE_MS above the
@@ -158,11 +171,14 @@
   // frames and their probes, a d/dz glide's ends). revFade: {id (the table taken into use), key, t0 (its first frame's
   // time), alphas (the opacities drawn, for the test hook)}; the copy (revFadeCv) is let go when it ends
   const REV_FADE_MS = 400;
-  let revFade = null, revFadeCv = null, revFadeLast = null;
+  // (revPageKey: the thread's place, the view and the pane of the last frame parked between two planes on the page)
+  let revFade = null, revFadeCv = null, revFadeLast = null, revPageKey = null;
   const revFadeKey = (pane) => [SV.g.x, S.srcView.cx, S.srcView.cy, S.srcView.s, pane.pw, pane.ph].join('|');
   function glideRevFade(pane) {
+    if (pane !== paneL) return;
+    revPageKey = svParked() ? revFadeKey(pane) : null;
     const f = revFade;
-    if (!f || pane !== paneL) return;
+    if (!f) return;
     const now = performance.now();
     if (f.t0 === null) f.t0 = now;
     const a = 1 - (now - f.t0) / REV_FADE_MS;
@@ -170,6 +186,22 @@
     svFadeOver(pane, revFadeCv, a);
     f.alphas.push(+a.toFixed(3));
     requestRender('L');
+  }
+  // A frame parked between plane z and the first step's plane, Inside regions, whose step's REV programs a table has
+  // linked (revLinked), while the table for the view is built (a build takes about 0.1 s): the page keeps the frame it
+  // shows, for at most REV_AWAIT_MS from the build's start, instead of a frame drawn by Newton's method, which can take
+  // seconds on a software renderer (Γ zoomed out: 4.5 s) and is then replaced by the table's. The table asked for here,
+  // before any plan (glideRevOf) -> whether the frame is kept (svRenderMoving draws nothing)
+  const REV_AWAIT_MS = 1500;
+  function glideRevAwait(pane) {
+    if (pane !== paneL || SV.scope !== 'in' || !svParked() || revOff) return false;
+    const g = svBetween(SV.g.x);
+    if (g.a !== 0 || g.b !== 1) return false;
+    const sk = invHomSkeleton(0, 1), st = sk && sk[0];
+    if (!st || !st.def || !revLinked.has(st.def.id) || glideRevOf(st)) return false;
+    if (!revBusy || performance.now() - revBusy.t0 > REV_AWAIT_MS || !revViewIn(revBusy)) return false;
+    requestRender('L');
+    return true;
   }
   // (each frame of the steps view's, Inside regions: at rest with the glides made ready under another key, as after a view
   // that leaves or enters a table's cover, they are made ready again, and their plans ask for a table)
