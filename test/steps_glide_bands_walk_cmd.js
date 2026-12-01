@@ -12,6 +12,7 @@
 //   - control: the glide's frames are the inverse pass's, and drawn so some band is drawn from plane 2 (a draw's
 //     carry.s), and with the hook none is.
 // The draws' ms each way go in info (lavapipe, a quiet machine).
+// Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
