@@ -23,15 +23,6 @@
     shot.getContext('2d').drawImage(cv, 0, 0);
     return shot;
   }
-  // shot over the pane at alpha a
-  function svFadeOver(pane, shot, a) {
-    const ctx = pane.ctx;
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalAlpha = a;
-    ctx.drawImage(shot, 0, 0);
-    ctx.restore();
-  }
   // -> pane's frame by svDrawPlane (drawLeft: its classic core's draw), faded at the glide's ends
   function svFadedPlane(pane, still) {
     const plane = SV.surf === 'plane' && pane.ctx.canvas.width > 0;
