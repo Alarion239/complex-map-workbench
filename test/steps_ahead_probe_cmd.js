@@ -1,8 +1,9 @@
 // The render-ahead cost probe (#2738): after a glide of a chain whose frame cost is not known, svAheadProbe draws AHEAD_PROBE
 // of its frames off-screen in idle moments and times them. Each frame is a whole frame waited on to the GPU's finish, so a probe
 // that starts again after every glide puts that work between the user's glides. Two cases:
-// - inexact: regions of planes 1-3 pulled back to z, one of them unbounded (the perf suite's stages3), whose frames between two
-//   planes are not the inverse pass's ('mesh: unbounded shape …'): the first probe draws at most AHEAD_PROBE − 1 frames it
+// - inexact: regions of planes 1-3 pulled back to z (the perf suite's stages3), its glides forced onto the carried meshes
+//   (__cmwForceForward(['__svGlide']): Everywhere the inverse pass draws them, by the far cover of the whole plane through
+//   z², #2823), so its frames between two planes are not the inverse pass's ('mesh: forced forward'): the first probe draws at most AHEAD_PROBE − 1 frames it
 //   times and AHEAD_TRIES it rejects, gives up as not exact and marks its glide (the chain and the steps it crosses); the glides after it draw no probe frame (the probes' frame count stays put, and no
 //   motion is held for frames ahead: it starts in the press's own task). Control: the first probe drew frames;
 // - by glide: a chain with a d/dz step (z^-2, then d/dz), whose glides into the d/dz plane are never the inverse pass's while
@@ -51,6 +52,7 @@ await view(1200, 800, false, false);
 // ---- inexact: the chain's frames are not exact; its probe gives up once, and later glides draw no probe frame ----
 {
   await openState('probeinx', INEXACT);
+  await ev(`__cmwForceForward(['__svGlide']); 1`);
   const last = await ev('__cmwSteps().planes.length - 1');
   await glide(last);
   await probeEnds();
