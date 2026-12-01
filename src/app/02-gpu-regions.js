@@ -943,37 +943,44 @@
     if (fixBusy() || interacting()) return 60;
     return Math.max(0, LINE_QUIET - (now - Math.max(motionInT, scrubT, lastChangeT)));
   };
-  // the stage maps the lines are drawn under (the right plane's, the left plane's when it shows a stage); their plan
-  // gives the singular points (a chain's later stages list every earlier op's points too)
-  function lineSpec() {
-    const ks = [...new Set([rightStage(), leftStage()])].filter((k) => k > 0 && !isIdentMap(stageMap(k))).sort((a, b) => a - b);
+  // the maps the lines of a shape of plane a, sampled in win, are drawn under: from plane a to the right plane's stage and
+  // the left plane's when it shows one later than a (a > 0 where no d/dz lies between, shapeMap); {Fs, sing, key, win}, or null
+  // where they are drawn under none. Their plan gives the singular points (a chain's later stages list every earlier op's points
+  // too)
+  function lineSpec(a = 0, win = clipWin) {
+    const ks = [...new Set([rightStage(), leftStage()])].filter((k) => k > a && !(a && derivIn(a, k)) && !isIdentMap({ mode: 0, a, b: k })).sort((x, y) => x - y);
     if (!ks.length) return null;
     const top = ks[ks.length - 1];
-    const plan = invPlan(0, top);
-    const W = Math.max(clipWin.x1 - clipWin.x0, clipWin.y1 - clipWin.y0), q = 1e-9 * W;
+    const plan = invPlan(a, top);
+    const W = Math.max(win.x1 - win.x0, win.y1 - win.y0), q = 1e-9 * W;
     let sing = null, sk = 'scan|' + chainSig[top];
     if (plan.ok) {
-      try { sing = Inverse.singular(plan, clipWin, ['undef', 'branch', 'pole'], 16); } catch (e) { sing = []; }
+      try { sing = Inverse.singular(plan, win, ['undef', 'branch', 'pole'], 16); } catch (e) { sing = []; }
     } else {
       // (a last step with no plan that names all of its singular points (ζ), after injective steps with
       // one: those points pulled back, so the lines need no jump scan, which evaluated the chain up to 2048 times per
       // curve on every pan or zoom; anything else still scans)
       const b = built[top - 1], st = S.steps[top - 1];
       if (b && !b.error && st && st.on !== false && typeof b.sing === 'function') {
-        try { sing = Inverse.singularAfter(invPlan(0, top - 1), clipWin, b.sing, 16); } catch (e) { sing = null; }
+        try { sing = Inverse.singularAfter(invPlan(a, top - 1), win, b.sing, 16); } catch (e) { sing = null; }
       }
     }
     if (sing) sk = sing.map((e) => e.kind[0] + Math.round(e.z.re / q) + ',' + Math.round(e.z.im / q)).join(';');
-    const struct = ks.map((k) => k + ':' + S.steps.slice(0, k).map((st) => (st.on === false ? '-' : st.type)).join(',')).join('/');
-    return { Fs: ks.map((k) => stageF(k)), sing, key: struct + '|' + sk };
+    const struct = (a ? a + '>' : '') + ks.map((k) => k + ':' + S.steps.slice(a, k).map((st) => (st.on === false ? '-' : st.type)).join(',')).join('/');
+    return { Fs: ks.map((k) => rangeF(a, k)), sing, key: struct + '|' + sk, win };
   }
-  // lineSpec() for the current stages, chain and clipWin (Inverse.singular is not free: a shape drag rebuilds its
-  // lines every frame with the same spec)
-  let lineSpecC = { key: null, spec: null };
-  function lineSpecNow() {
-    const k = `${rightStage()}|${leftStage()}|${chainSig[nSteps()]}|${S.steps.map((st) => (st.on === false ? '-' : st.type)).join(',')}|${winKey()}`;
-    if (lineSpecC.key !== k) { let spec = null; try { spec = lineSpec(); } catch (e) { spec = null; } lineSpecC = { key: k, spec }; }
-    return lineSpecC.spec;
+  // lineSpec() of shape s (its plane and the window it is sampled in, winOf) for the current stages and chain, kept per plane
+  // (Inverse.singular is not free: a shape drag rebuilds its lines every frame with the same spec)
+  const lineSpecC = new Map();
+  function lineSpecNow(s) {
+    const a = shapeStage(s), win = winOf(s);
+    const k = `${rightStage()}|${leftStage()}|${chainSig[nSteps()]}|${S.steps.map((st) => (st.on === false ? '-' : st.type)).join(',')}|${win.x0},${win.x1},${win.y0},${win.y1}`;
+    const c = lineSpecC.get(a);
+    if (c && c.key === k) return c.spec;
+    let spec = null;
+    try { spec = lineSpec(a, win); } catch (e) { spec = null; }
+    lineSpecC.set(a, { key: k, spec });
+    return spec;
   }
   // the refined polylines of shape s (every curve; the unrefined samples for a curve whose refinement throws)
   // (pc: a pacer, refineNow's frame budget: null when the refinement did not finish within it)
@@ -982,10 +989,10 @@
     for (const c of sourceCurves(s, mesh, { reach: 'sphere' })) {
       let ps = [];
       try {
-        const st = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: clipWin, origin, maxInsert: 8192, maxEval: 2048, pc }).next();
+        const st = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: spec.win, origin, maxInsert: 8192, maxEval: 2048, pc }).next();
         if (!st.done) return null;
         ps = st.value;
-      } catch (e) { console.error('line refinement', e); ps = [Region.sampleCurve(c, clipWin)]; }
+      } catch (e) { console.error('line refinement', e); ps = [Region.sampleCurve(c, spec.win)]; }
       for (const p of ps) if (p.length >= 4) polys.push(p);
     }
     return polys;
@@ -997,7 +1004,7 @@
   const lineBudget = { t: -1e9, ms: 0 };
   function refineNow(s, r, lkey, origin, force) {
     if (!GLR.ok || !Region.Lines) return null;
-    const spec = lineSpecNow();
+    const spec = lineSpecNow(s);
     if (!spec) return null;
     const now = performance.now();
     if (now - lineBudget.t > 12) { lineBudget.t = now; lineBudget.ms = 0; }
@@ -1021,12 +1028,12 @@
     let t0 = performance.now();
     for (const s of S.shapes) {
       if (!alive()) return false;
-      const spec = lineSpecNow();
-      if (!spec) return true;
-      if (s.visible === false || kindType(s) === 'point' || shapeStage(s)) continue;
+      if (s.visible === false || kindType(s) === 'point') continue;
+      const spec = lineSpecNow(s);
+      if (!spec) continue;
       const r = gpu.get(s.id);
       if (!r || !r.lineKey || r.refKey === r.lineKey + '|' + spec.key) continue;
-      const origin = r.lorigin || [(clipWin.x0 + clipWin.x1) / 2, (clipWin.y0 + clipWin.y1) / 2];
+      const origin = r.lorigin || [(spec.win.x0 + spec.win.x1) / 2, (spec.win.y0 + spec.win.y1) / 2];
       swapLines(r, refinePolys(s, r.mesh, spec, origin), origin);
       r.refKey = r.lineKey + '|' + spec.key;
       if (performance.now() - t0 > 8) { await new Promise((res) => setTimeout(res, 0)); t0 = performance.now(); }
@@ -1049,14 +1056,14 @@
     const wait = lineWait();
     if (wait > 0) { lineJob.timer = setTimeout(runLines, Math.max(20, wait)); return; }
     const token = lineJob.token;
-    const spec = lineSpecNow();
-    if (!spec) return;
+    // (each shape under the maps from its own plane: a later plane's shape too, so that a refinement that missed shapeGPU's
+    // budget is made up here whatever its plane)
     const todo = [];
     for (const s of S.shapes) {
-      if (s.visible === false || kindType(s) === 'point' || shapeStage(s)) continue;
-      const r = gpu.get(s.id);
-      if (!r || !r.lineKey || r.refKey === r.lineKey + '|' + spec.key) continue;
-      todo.push([s, r]);
+      if (s.visible === false || kindType(s) === 'point') continue;
+      const spec = lineSpecNow(s), r = gpu.get(s.id);
+      if (!spec || !r || !r.lineKey || r.refKey === r.lineKey + '|' + spec.key) continue;
+      todo.push([s, r, spec]);
     }
     if (!todo.length) return;
     lineJob.running = token; updateLeds();
@@ -1073,8 +1080,8 @@
     // apart, each asking the clock); the same polylines as Lines.refine)
     const pc = { due: () => performance.now() - t0 > LINE_SLICE };
     try {
-      const origin = [(clipWin.x0 + clipWin.x1) / 2, (clipWin.y0 + clipWin.y1) / 2];
-      for (const [s, r] of todo) {
+      for (const [s, r, spec] of todo) {
+        const origin = [(spec.win.x0 + spec.win.x1) / 2, (spec.win.y0 + spec.win.y1) / 2];
         const lkey = r.lineKey, key = lkey + '|' + spec.key;
         const curves = sourceCurves(s, r.mesh, { reach: 'sphere' });
         const polys = [];
@@ -1083,9 +1090,9 @@
         for (const c of curves) {
           let ps = [];
           try {
-            const g = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: clipWin, origin, maxInsert: 8192, maxEval: 2048, pc });
+            const g = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: spec.win, origin, maxInsert: 8192, maxEval: 2048, pc });
             for (;;) { const t = performance.now(), st = g.next(); work += performance.now() - t; if (st.done) { ps = st.value; break; } if (await rest()) return; }
-          } catch (e) { console.error('line refinement', e); ps = [Region.sampleCurve(c, clipWin)]; }
+          } catch (e) { console.error('line refinement', e); ps = [Region.sampleCurve(c, spec.win)]; }
           for (const p of ps) if (p.length >= 4) polys.push(p);
           if (performance.now() - t0 > LINE_SLICE && await rest()) return;
         }
