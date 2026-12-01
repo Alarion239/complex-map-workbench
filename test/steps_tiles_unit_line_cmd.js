@@ -7,12 +7,16 @@
 //   in a channel from all four of their neighbours (a point apart from its surroundings; a line of one pixel is not);
 // - rest against glide: in the bands the two frames differ at at most FRAC_MAX of their pixels (more than DIFF_TOL apart);
 // - control: the middle of the pane (MID) differs at at most FRAC_MAX too, so the glide frame is the plane's picture there.
+// And the line stays where float32 can still place it: cos z at ×200 about 0, a critical point of w on |w| = 1, whose line there is
+// the diagonals Re z² = 0 with a footprint flr ≈ |z| px² that falls to 0 at the centre. At rest, along the diagonals from DIAG_FROM to
+// DIAG_TO device pixels off the centre (flr about 1.5e-6 to 3e-6, a jitter under a third of a pixel), the line's pixels are LINE_MIN
+// lighter on average than the pixels OFF px across from them.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const { grab, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
-const DIFF_TOL = 32, SPECKLE_MAX = 0.002, FRAC_MAX = 0.005;
+const DIFF_TOL = 32, SPECKLE_MAX = 0.002, FRAC_MAX = 0.005, DIAG_FROM = 160, DIAG_TO = 330, OFF = 8, LINE_MIN = 15;
 const BANDS = [['left', { x: [0.15, 0.3], y: [0, 1] }], ['right', { x: [0.7, 0.85], y: [0, 1] }]], MID = { x: [0.35, 0.65], y: [0, 1] };
 const FRAME_MS = 1000 / 60, FREEZE = 1e-9;   // the glide's time a frame while it starts, and once held (ms)
 const READY = 'typeof __cmwSteps === "function" && !!window.GLR';
@@ -48,4 +52,28 @@ for (const [side, win] of BANDS) {
 info.mid = await compare('glide', 'rest', MID);
 ok(`control: the middle of the pane is the frame at rest's (at most ${FRAC_MAX} of its pixels apart)`, !!info.mid && info.mid.frac <= FRAC_MAX, info.mid);
 await ev('__cmwSteps({ clock: 0, go: 0, now: true }); 1');
+await settled({ max: 60000, until: '!__cmwSteps().moving' });
+// (cos z at ×200: the mean luminance on the diagonals' pixels less that OFF px across, over both diagonals' four arms)
+const COS = { shapes: [], steps: [{ type: 'custom', params: { expr: '\\cos z', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 10400 }, sheets: false };
+await loadView('steps', 'svunitcos' + Date.now(), COS);
+await settled({ max: 30000, until: READY });
+await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }); 1`);
+await settled({ max: 60000, until: '!__cmwSteps().moving && __cmwSteps().ready.ready' });
+ok('cos z: the frame at rest is still', await grab('cos'), null);
+info.cos = await ev(`(() => {
+  const c = document.getElementById('canvasL'), W = c.width, H = c.height, P = window.__heldPx.cos;
+  if (!P) return null;
+  const L = (x, y) => { const i = 4 * (Math.round(y) * W + Math.round(x)); return 0.299 * P[i] + 0.587 * P[i + 1] + 0.114 * P[i + 2]; };
+  const cx = W / 2, cy = H / 2;
+  let on = 0, off = 0, n = 0;
+  for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    for (let t = ${DIAG_FROM}; t <= ${DIAG_TO}; t++) {
+      const x = cx + sx * t, y = cy + sy * t;
+      if (x < 0 || x >= W || y < ${OFF} || y >= H - ${OFF}) continue;
+      on += L(x, y); off += (L(x, y - ${OFF}) + L(x, y + ${OFF})) / 2; n++;
+    }
+  }
+  return { n, lift: n ? +((on - off) / n).toFixed(2) : null };
+})()`);
+ok(`cos z at ×200: the |w| = 1 line shows along the diagonals ${DIAG_FROM} to ${DIAG_TO} px off the centre (${LINE_MIN} lighter than ${OFF} px across)`, !!info.cos && info.cos.n > 0 && info.cos.lift >= LINE_MIN, info.cos);
 return { pass: fails.length === 0, fails, info };

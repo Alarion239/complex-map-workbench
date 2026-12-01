@@ -182,10 +182,10 @@ vec3 nanHatch(vec2 fc, float dpr) {
 // the single line x = 0
 float iso0(float x, float w, float px) { float d = abs(x) / max(w, 1e-30); return 1.0 - smoothstep(0.5 * px - 0.5, 0.5 * px + 0.6, d); }
 // the |w| = 1 line (ln |w| = 0) at lr = ln |w| with footprint flr, where float32 can place it: lr is off by w's own rounding
-// (a few ulps of 1), so a footprint under about 30 ulps (4e-6) leaves the line to that noise (a pane's pixels on it at random,
-// different in every frame: the default example's w = (e^z - 1)/(e^z + 1) at |Re z| > 10, within float32's rounding of +-1), and
-// it fades out there instead; at 1.6e-5 it is whole
-float iso0lr(float lr, float flr, float px) { return iso0(lr, flr, px) * smoothstep(4e-6, 1.6e-5, flr); }
+// (a few ulps of 1), which moves the line by that over flr pixels, so it fades out as its footprint falls from about 34 ulps
+// (4e-6: a jitter of a fraction of a pixel) to about 8 (1e-6), under which its pixels would fall on it at random, different in
+// every frame (the default example's w = (e^z - 1)/(e^z + 1) at |Re z| > 10, within float32's rounding of +-1: flr about 1e-8)
+float iso0lr(float lr, float flr, float px) { return iso0(lr, flr, px) * smoothstep(1e-6, 4e-6, flr); }
 float moire(vec2 w) { return smoothstep(0.18, 0.45, max(w.x, w.y)); }
 // isolines fade out where they would be denser than 3 px
 float dfade(float w) { return 1.0 - smoothstep(0.15, 0.35, w); }
