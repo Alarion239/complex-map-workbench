@@ -10,11 +10,12 @@
 // The CPU reference (test/lib/sheet_ref.js) over the band, in the Phase style (smooth but at zeros) with canvasL's strokes
 // and words left out (the grid, the axes and the cuts' marks lie on the values the band carries): on REF_PX of the band's
 // pixels, half of them where the two frames are more than TOL apart, the reference finds the front point on some sheet at
-// all but REF_NONE of them, on a copy at more than REF_COPY of them, and its colour is the exact frame's at all but FRAC of
-// those it grades; the mesh frame is the reference's there too, at all but FRAC of them. Controls, each of which must fail:
-// the reference on the principal sheet alone finds none at more than CONTROL_NONE of them; the reference at WRONG_U, and
-// the reference that colours each front point next to the source cut (the ray at the chain's cut angle) as the point on
-// the cut's other lip, each put more than CONTROL_MIN_FRAC of them over TOL.
+// all but REF_NONE of them, on a copy at more than REF_COPY of them, and its colour is the exact frame's at all but FRAC
+// of those it grades, which hold at least REF_APART of the pixels apart; the mesh frame is the reference's there too, at
+// all but FRAC of them. Controls, each of which must fail: the reference on the principal sheet alone finds none at more
+// than CONTROL_NONE of them; the reference at WRONG_U, and the reference that colours each front point next to the
+// source cut (the ray at the chain's cut angle) as the point on the cut's other lip, each put more than CONTROL_MIN_FRAC
+// of them over TOL.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -27,21 +28,28 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 const TOL = 6, FRAC = 0.002, CONTROL_FACTOR = 10, CONTROL_MIN_FRAC = CONTROL_FACTOR * FRAC;
 // (u of the glide frame, the wrong u of the comparator control; CUT_PX the half-width of the band around the cut's image that
 // is left out; WHITE a channel above which a pixel is paper, left out when both frames have paper there; MIN_PIXELS the least
-// count compared; the cut's image sampled RAY_SAMPLES points a ray, LOG_SAMPLES points a sheet of the logarithm's)
-const GLIDE_U = 0.5, WRONG_U = 0.75, CUT_PX = 10, WHITE = 250, MIN_PIXELS = 5000, RAY_SAMPLES = 4000, LOG_SAMPLES = 20000;
+// count compared; the cut's image: LIP_SAMPLES points of each lip of the source cut, |z| from 10^LIP_LOG[0] to 10^LIP_LOG[1],
+// mapped on every sheet the frame draws. GLIDE_U is no simple fraction: at u = 1/2 the logarithm's copies k and k + 2 lie
+// alike, the frame tells them apart by its draw order alone, and the square root's cut images lie on the pixels' diagonals)
+const GLIDE_U = 0.4, WRONG_U = 0.75, CUT_PX = 10, WHITE = 250, MIN_PIXELS = 5000, LIP_SAMPLES = 4000, LIP_LOG = [-6, 4];
 // (READ_SHIFT_PX: the induced fault's shift of the read, in pixels along x)
 const READ_SHIFT_PX = 3;
-// (the reference's pixels and bounds: measured, none at 0 % on both (square root 1200 pixels, 123 of them on the cut's
-// image, ties; logarithm 852, 252 of them apart), the front on a copy at 64 % and 63 %, 1013 and 688 pixels graded, none
-// over TOL (at most 2 levels), the mesh frame 44 % and 35 % over TOL (#1108); the principal sheet alone finds none at 64 %
-// and 63 %, the wrong u puts 100 % and 99.8 % over TOL, the other lip 64 % and 38 %)
-const REF_PX = 1200, REF_NONE = 0.01, REF_COPY = 0.2, REF_MIN_N = 400, CONTROL_NONE = 0.3;
+// (the reference's pixels and bounds, at u = 0.4 over the whole band, every sheet's lips: measured, none at 0 % on both
+// (square root 1200 pixels, 319 of them covered (sampled across the pixel); logarithm 1200, 145 covered), the front on a
+// copy at 59 % and 60 %. Against the exact frame: the chain as it is alone none over TOL (at most 1 level), every sheet
+// 10.5 % and 32 % (max 55 and 164) over TOL, all of them pixels whose front is a copy's (#1108: the exact pass's copies
+// show neither the first sheet's point nor the key's order of every sheet's); the mesh frame 41 % and 55 % over TOL; the
+// wrong u 100 % and 83 %, the other lip 66 % and 59 %)
+const REF_PX = 1200, REF_NONE = 0.01, REF_COPY = 0.2, REF_MIN_N = 400, REF_APART = 0.8, CONTROL_NONE = 0.3;
+// (the reference reads plane b's Phase colour at REF_PHASE_R of the frame's smaller half-side from its 0, at each value's
+// argument: the colour is arg w's alone, within 4 levels along a ray from 20 to 300 px, rvA measured)
+const REF_PHASE_R = 0.6;
 // (each chain: cut, its source cut's angle in degrees, where the reference leaves out a point on it and its control
 // flips one beside it; sing, its branch points in plane z, where the reference seeds and holds Newton's steps; points,
 // the cut's image sampled)
 const CUTS = [
-  { example: 'Square root and its sheets', cut: 180, sing: [[0, 0]], points: `(() => { const P = []; for (const a of [135, 225]) for (let q = 0; q < ${RAY_SAMPLES}; q++) { const t = a * Math.PI / 180, r = 8 * q / ${RAY_SAMPLES}; P.push([r * Math.cos(t), r * Math.sin(t)]); } return P; })()` },
-  { example: 'Logarithm of an annulus', cut: 180, sing: [[0, 0]], points: `(() => { const P = [], s = 0.5; for (const g of [1, -1]) for (let q = 0; q < ${LOG_SAMPLES}; q++) { const r = Math.exp(-12 + 24 * q / ${LOG_SAMPLES}), ph = g * Math.PI * s; P.push([(Math.pow(r, s) * Math.cos(ph) - 1) / s + s, Math.pow(r, s) * Math.sin(ph) / s]); } return P; })()` },
+  { example: 'Square root and its sheets', cut: 180, sing: [[0, 0]] },
+  { example: 'Logarithm of an annulus', cut: 180, sing: [[0, 0]] },
 ];
 // (the example names: the CDP kit's exampleNames(); the frames kept once still: grab, test/lib/held_frames.js)
 const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
@@ -51,10 +59,15 @@ const names = exampleNames();
 const keep = async (what, tag) => { await settled({ max: 20000 }); return ok(what, await grab(tag), null); };
 // the exact frame at exactU, then the mesh frame at meshU, compared: {n, max, over, paths}. fault: the induced fault is in the
 // page's shaders from the start
-// (page code: the band's mask, mask[y * W + x] = 1 within CUT_PX of the cut's image, with cv, rc, k, W and H)
+// (page code, after a glide frame at GLIDE_U: the band's mask, mask[y * W + x] = 1 within CUT_PX of the cut's image, with
+// cv, rc, k, W and H. The image: each lip of the source cut (the ray at c.cut, a hair to either side) mapped by the glide's
+// CPU twin on each sheet the frame draws, the chain as it is and its copies, while __cmwEval answers for one)
 const MASK = (c) => `const cv = document.getElementById('canvasL'), rc = cv.getBoundingClientRect(), k = cv.width / rc.width, W = cv.width, H = cv.height;
-    const mask = new Uint8Array(W * H);
-    for (const [re, im] of ${c.points}) { const p = __cmwW2S('L', re, im), x = Math.round((p[0] - rc.left) * k), y = Math.round((p[1] - rc.top) * k);
+    const mask = new Uint8Array(W * H), lips = [], th = ${c.cut} * Math.PI / 180, hi = __cmwSteps().glide.b;
+    for (const e of [1e-9, -1e-9]) for (let q = 0; q < ${LIP_SAMPLES}; q++) { const r = Math.pow(10, ${LIP_LOG[0]} + ${LIP_LOG[1] - LIP_LOG[0]} * q / ${LIP_SAMPLES}); lips.push([r * Math.cos(th + e), r * Math.sin(th + e)]); }
+    const cutImage = [];
+    for (let sh = 0; sh < 8; sh++) { const ws = __cmwEval('cpuMap', Object.assign({ mode: 1, base: 0, hi, t: ${GLIDE_U} }, sh ? { sheet: sh } : {}), lips); if (!ws) break; for (const w of ws) if (w) cutImage.push(w); }
+    for (const [re, im] of cutImage) { const p = __cmwW2S('L', re, im), x = Math.round((p[0] - rc.left) * k), y = Math.round((p[1] - rc.top) * k);
       for (let dy = -${CUT_PX}; dy <= ${CUT_PX}; dy++) for (let dx = -${CUT_PX}; dx <= ${CUT_PX}; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < W && Y < H) mask[Y * W + X] = 1; } }`;
 const measure = async (c, ex, { exactU = GLIDE_U, meshU = GLIDE_U, fault = false } = {}) => {
   await go(`http://localhost:${PORT}/test.html?view=steps&ns=regcut${Date.now()}`);
@@ -86,7 +99,8 @@ const measure = async (c, ex, { exactU = GLIDE_U, meshU = GLIDE_U, fault = false
 // the CPU reference over the band: plane b parked, then the exact and the mesh frames at GLIDE_U, in the Phase style with
 // canvasL's strokes and words left out; REF_PX of the band's pixels (half where the frames are more than TOL apart) worked
 // out (o: __sheetRef's own options over these) and graded against the exact frame and the mesh frame: { n, none, graded,
-// over and max (against the exact frame), meshOver, copy (the share whose front is on a copy), flipped }
+// over and max (against the exact frame), meshOver, copy (the share whose front is on a copy), flipped, apart (the share
+// of the apart pixels graded) }
 const reference = async (c, ex, runs) => {
   await go(`http://localhost:${PORT}/test.html?view=steps&ns=regref${Date.now()}`);
   await settled({ max: 30000, until: 'typeof __cmwExample === "function" && typeof __cmwSteps === "function"' });
@@ -107,16 +121,16 @@ const reference = async (c, ex, runs) => {
       if (E[i] > ${WHITE} && E[i + 1] > ${WHITE} && E[i + 2] > ${WHITE} && M[i] > ${WHITE} && M[i + 1] > ${WHITE} && M[i + 2] > ${WHITE}) continue;
       (Math.max(Math.abs(E[i] - M[i]), Math.abs(E[i + 1] - M[i + 1]), Math.abs(E[i + 2] - M[i + 2])) > ${TOL} ? apart : near).push([x, y]);
     }
-    const pick = (L, m) => { const st = Math.max(1, Math.floor(L.length / m)); return L.filter((_, i) => i % st === 0).slice(0, m); };
-    const px = pick(apart, ${REF_PX / 2}).concat(pick(near, ${REF_PX / 2}));
+    const pick = (L, m) => (L.length <= m ? L : Array.from({ length: m }, (_, k) => L[Math.floor(k * L.length / m)]));
+    const pa = pick(apart, ${REF_PX / 2}), px = pa.concat(pick(near, ${REF_PX / 2}));
     const g = __heldAt.exact.g;
     return ${JSON.stringify(runs)}.map((o) => {
-      const r = __sheetRef(Object.assign({ frame: 'exact', base: 'base', px, cut: ${c.cut}, sing: ${JSON.stringify(c.sing)}, spec: { mode: 1, base: 0, hi: g.b, t: g.u } }, o, o.t != null ? { spec: { mode: 1, base: 0, hi: g.b, t: o.t } } : {}));
-      let graded = 0, over = 0, max = 0, meshOver = 0;
+      const r = __sheetRef(Object.assign({ frame: 'exact', base: 'base', px, cut: ${c.cut}, sing: ${JSON.stringify(c.sing)}, phase: ${REF_PHASE_R}, spec: { mode: 1, base: 0, hi: g.b, t: g.u } }, o, o.t != null ? { spec: { mode: 1, base: 0, hi: g.b, t: o.t } } : {}));
+      let graded = 0, over = 0, max = 0, meshOver = 0, gApart = 0;
       const off = (col, F, i) => Math.max(...[0, 1, 2].map((ch) => Math.abs(col[ch] - F[i + ch])));
-      r.col.forEach((col, p) => { if (!col) return; const i = 4 * (px[p][1] * W + px[p][0]), d = off(col, E, i); graded++; max = Math.max(max, d); if (d > ${TOL}) over++; if (off(col, M, i) > ${TOL}) meshOver++; });
+      r.col.forEach((col, p) => { if (!col) return; const i = 4 * (px[p][1] * W + px[p][0]), d = off(col, E, i); graded++; if (p < pa.length) gApart++; max = Math.max(max, d); if (d > ${TOL}) over++; if (off(col, M, i) > ${TOL}) meshOver++; });
       const share = (m) => +(m / Math.max(1, graded)).toFixed(4);
-      return { n: r.n, sheets: r.sheets, none: +(r.none / r.n).toFixed(4), copy: +((r.n - r.none - (r.front[0] || 0)) / r.n).toFixed(4), flipped: r.flipped, tie: r.tie, off: r.off, line: r.line, graded, over: share(over), max: Math.round(max), meshOver: share(meshOver), band: [apart.length, near.length] };
+      return { n: r.n, sheets: r.sheets, none: +(r.none / r.n).toFixed(4), copy: +(Object.keys(r.front).filter((sh) => +sh > 0).reduce((t, sh) => t + r.front[sh], 0) / r.n).toFixed(4), flipped: r.flipped, cover: r.cover, alike: r.alike, off: r.off, line: r.line, graded, apart: +(gApart / Math.max(1, pa.length)).toFixed(4), over: share(over), max: Math.round(max), meshOver: share(meshOver), band: [apart.length, near.length] };
     });
   })()`, 600000);
 };
@@ -138,7 +152,7 @@ for (const c of CUTS) {
   const [ref, alone, wrong, lip] = await reference(c, ex, [{}, { sheets: 1 }, { t: WRONG_U }, { flip: true }]);
   info[`${c.example} (the CPU reference)`] = { ref, alone, wrong, lip };
   ok(`${c.example}: the CPU reference finds the front point on some sheet at all but ${REF_NONE * 100} % of the band's pixels, on a copy at more than ${REF_COPY * 100} %`, ref.sheets > 1 && ref.none <= REF_NONE && ref.copy > REF_COPY, ref);
-  ok(`${c.example}: the CPU reference's colour is the exact frame's on the band, at most ${FRAC * 100} % of the pixels graded more than ${TOL} levels off`, ref.graded >= REF_MIN_N && ref.over <= FRAC, ref);
+  ok(`${c.example}: the CPU reference's colour is the exact frame's on the band, at most ${FRAC * 100} % of the pixels graded more than ${TOL} levels off, with at least ${REF_APART * 100} % of the pixels where the two frames are apart graded`, ref.graded >= REF_MIN_N && ref.over <= FRAC && ref.apart >= REF_APART, ref);
   ok(`${c.example}: the band of ${CUT_PX} px around the cut's image: the carried mesh's frame is the CPU reference's, at most ${FRAC * 100} % of the pixels graded more than ${TOL} levels off`, ref.graded >= REF_MIN_N && ref.meshOver <= FRAC, ref);
   ok(`${c.example} (control): the CPU reference on the principal sheet alone finds no point at more than ${CONTROL_NONE * 100} % of the band's pixels`, alone.none > CONTROL_NONE, alone);
   ok(`${c.example} (control): the CPU reference at u = ${WRONG_U} puts more than ${CONTROL_MIN_FRAC * 100} % of the band's pixels graded over ${TOL} levels`, wrong.over > CONTROL_MIN_FRAC, wrong);
