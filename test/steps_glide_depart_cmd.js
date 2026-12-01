@@ -26,7 +26,7 @@
 //   at least PACE_STEPS frames from its last at FRONT_HIGH or more to its first at FRONT_LOW or less: any region where
 //   keeping the continuing root alone is sound excludes H_u's critical values, which come in from infinity like 1/u, so it
 //   shrinks like 1/u too, and with the first frames about ×1.4 apart in u a disc about the pane's size loses up to
-//   1 − 1/1.4² ≈ 0.49 of it in a frame (rvC); every zoom passes through that size, at 120 later in the glide (#2820: a
+//   1 − 1/1.4² ≈ 0.49 of it in a frame; every zoom passes through that size, at 120 later in the glide (#2820: a
 //   pace that does not depend on the zoom);
 // - timing: the pane drawn off screen about u = COST_U, COST_N times with the certificate and COST_N without, interleaved
 //   (each at a u of its own, COST_EPS apart, so each draw's plan is made with the certificate as it is set), takes a median
