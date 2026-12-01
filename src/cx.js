@@ -205,6 +205,31 @@ const CX = (() => {
     // ½ log 2π + (x + ½) log t − t + log A
     return add(add(C(LOG_2PI_2, 0), mul(add(x, C(0.5, 0)), log(t))), sub(log(A), t));
   }
+  // Γ at n points (re[i] + i im[i]) into outRe, outIm, in plain numbers: lgamma's Lanczos sum and reflection, without a
+  // complex object a point (for a table built from many evaluations, Reversion's); a pole gives NaN
+  function gammaInto(re, im, outRe, outIm, n) {
+    for (let i = 0; i < n; i++) {
+      let x = re[i], y = im[i], refl = false;
+      if (x < 0.5) {
+        if (y === 0 && Number.isInteger(x)) { outRe[i] = NaN; outIm[i] = NaN; continue; }
+        refl = true; x = 1 - x; y = -y;
+      }
+      // log Γ(x + iy) = ½ log 2π + (w + ½) log t − t + log A, w = z − 1, t = w + g + ½, A = c₀ + Σ c_k/(w + k)
+      const wx = x - 1;
+      let ar = LZ[0], ai = 0;
+      for (let k = 1; k < LZ.length; k++) { const dr = wx + k, d = dr * dr + y * y; ar += (LZ[k] * dr) / d; ai -= (LZ[k] * y) / d; }
+      const tx = wx + LZ_G + 0.5, lt = 0.5 * Math.log(tx * tx + y * y), at = Math.atan2(y, tx);
+      const hr = wx + 0.5, Lr = LOG_2PI_2 + hr * lt - y * at - tx + 0.5 * Math.log(ar * ar + ai * ai), Li = hr * at + y * lt - y + Math.atan2(ai, ar);
+      let gr = Math.exp(Lr) * Math.cos(Li), gi = Math.exp(Lr) * Math.sin(Li);
+      if (refl) {
+        // Γ(z) = π / (sin(πz) Γ(1 − z)), here (gr, gi) = Γ(1 − z) and z = 1 − (x + iy)
+        const zx = 1 - x, zy = -y, sr = Math.sin(Math.PI * zx) * Math.cosh(Math.PI * zy), si = Math.cos(Math.PI * zx) * Math.sinh(Math.PI * zy);
+        const pr = sr * gr - si * gi, pi = sr * gi + si * gr, d = pr * pr + pi * pi;
+        gr = (Math.PI * pr) / d; gi = (-Math.PI * pi) / d;
+      }
+      outRe[i] = gr; outIm[i] = gi;
+    }
+  }
   function gamma(z) {
     // (n − 1)! exactly for the positive integers whose factorial is finite
     if (z.im === 0 && Number.isInteger(z.re) && z.re >= 1 && z.re <= 171) { let f = 1; for (let k = 2; k < z.re; k++) f *= k; return C(f, 0); }
@@ -895,7 +920,7 @@ const CX = (() => {
   return {
     setTexExact,
     TAU, C, ZERO, ONE, I, INF, add, sub, neg, mul, div, inv, scale, conj, abs, abs2, arg, isFin, eq, isZero,
-    exp, log, argCut, pow, powReal, ipow, sqrt, sin, cos, tan, sinh, cosh, tanh, asin, acos, atan, asinh, acosh, atanh, ijouk, lgamma, gamma, fact, binom, digamma, zeta, zetaDeriv, ZETA_MAX, dirichletForm, dirichletEM, dirichletPartial, powTable, DIR_Q, DIR_HEAD,
+    exp, log, argCut, pow, powReal, ipow, sqrt, sin, cos, tan, sinh, cosh, tanh, asin, acos, atan, asinh, acosh, atanh, ijouk, lgamma, gamma, gammaInto, fact, binom, digamma, zeta, zetaDeriv, ZETA_MAX, dirichletForm, dirichletEM, dirichletPartial, powTable, DIR_Q, DIR_HEAD,
     DH_R, bottcher, bottcherD, bottcherJ, dhCritRho, dhAngle, dhRay, dhRayGen, dhLanding, dhEquipotential, dhEquipotentialGen, dhFollow,
     mobApply, mobMul, mobInv, mobPath, mobScaled, mobRel, mobDetZero, MOB_EPS, polyEval, polyTrim, polyRoots, fmtNum, fmt, fmtExact, numExact, texNum, tex,
   };

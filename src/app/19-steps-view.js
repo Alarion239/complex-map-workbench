@@ -151,7 +151,9 @@
   // the plane's title, name · role: "w₁ · phase of f₂" (the shown plane, then the map into the colour plane); past the
   // colour plane the colour is carried by the points, which the role says. A Landscape names its height (svHeightName),
   // then past T that the points carry it and their colour from T. Parked between two planes, the place is no plane: the
-  // title names the two, as the live label does (svLabel), "z → w₁ · coloured from w₁" (past T, carried from it).
+  // title names the two, as the live label does (svLabel), "z → w₁ · coloured from w₁" (past T, carried from it); a
+  // Landscape's, the span alone, "z → w₁" (#1754): the relief carried between them is neither plane's height, and its role
+  // is ''.
   // short: the role's short form for a narrow head, plain text, and shortP the plane's name that ends it, set as maths after
   // it (a carried Landscape's, where the language puts the name last); shortFirst: the head shows it in place of the role cut
   // to its first words, which would lose what the short form keeps (a carried Landscape's "carried from w₁": its height stays
@@ -161,8 +163,8 @@
     const k = svNear(), T = svT(), map = svMapName('html', k, T) || wHtml(k);
     let role, short = '', shortP = '', shortFirst = false;
     const park = svParkedPair();
-    if (park && !(SV.surf === 'land' && svMain(k) === 'land')) {
-      role = park[1] <= T ? $t('coloured from {p}', { p: wHtml(T) }) : $t('colour carried from {p}', { p: wHtml(T) });
+    if (park) {
+      role = SV.surf === 'land' && svMain(k) === 'land' ? landSheetsHtml().replace(/^,\s*/, '') : park[1] <= T ? $t('coloured from {p}', { p: wHtml(T) }) : $t('colour carried from {p}', { p: wHtml(T) });
       return { name: `${svNameHtml(park[0])} → ${svNameHtml(park[1])}`, role, short, shortP, shortFirst };
     }
     if (SV.surf === 'land' && svMain(k) === 'land') {
@@ -1808,7 +1810,7 @@
     // (a frame whose sheets can tie draws its meshes through the resolve of ties, with the layers' programs: at full
     // opacity the front layer, below it every layer in the order it resolves)
     let ties = GLR.carryResolve ? svTies(map, b, key) : 0;
-    const tiesAtStart = ties, standIn = () => carryStandIn(lay, sts, T, carry, map, tiesAtStart);
+    const tiesAtStart = ties, standIn = () => carryStandIn(lay, sts, T, carry, map, tiesAtStart) || carryGlideStandIn(shapes, map, still, T, carry, key, pane, !F, tiesAtStart);
     const a = svOpacity();
     let layers = a < 0.999 && !!GLR.carryLayers;
     for (let pass = 0; pass < 2; pass++) {
@@ -2193,7 +2195,7 @@
       // farthest opaque (svCarryLook at base 1))
       const hl = drew ? svHomPaths(b, u, span).h : null, look = hl ? svCarryLook(1, hl.list[0], { a: span ? span.a : b - 1, b, u }, T) : null;
       svGlideRec = { b, u, all: !!span, path: drew ? 'inverse' : why.r === SV_NO_AREA ? 'none' : 'mesh', reason: why.r, key: kp && kp.prep ? (z) => Inverse.sheetKey(kp.prep, z) : null, per: kp && kp.prep && kp.prep.per ? [kp.prep.per.re, kp.prep.per.im] : null, ops: kp && kp.plan ? kp.plan.ops.map((o) => o.kind) : null, H: F, Hb, view: Object.assign({}, pane.view), w: pane.w, h: pane.h, sheets: sheets.length + 1, sheetW: sheets.length ? svSheetMemo.W : null, sheetKs: sheets.length ? [sheets[0].offs.map(() => 0), ...sheets.map((v) => v.offs)] : null,
-        sat, ...(look && { alpha: look.alpha }) };
+        sat, tie: sheets.length ? svTieLast : null, ...(look && { alpha: look.alpha }) };
     };
     const colour = () => {
       // (the other sheets' copies, svGlideSheets, nearest the principal sheet first)
@@ -2203,9 +2205,9 @@
       // planes' plots under them (drawColorPlot's under), plane a's no-value colour first so that it stays over plane
       // b's. Two copies that meet along a cut's image each cover part of its pixels: saturate makes those parts the whole
       // pixel, where painter's order leaves the plots showing through as a line (#2069). Where copies overlap, the first
-      // drawn wins, as the last drawn does in painter's order, so each pixel's winner is painter's. A pass that cannot
-      // draw sends the frame back to painter's order below, from a fresh frame. SV.glideSat 0 (a test hook's) keeps
-      // painter's order; not with a repeat's plan (REPT), whose pass writes marks, not colours)
+      // drawn wins, as the last drawn does in painter's order, so each pixel's winner is painter's (sheets k and −k:
+      // svTieHalves, by the half of the pane). A pass that cannot draw sends the frame back to painter's order below,
+      // from a fresh frame. SV.glideSat 0: painter's order; not with a repeat's plan (REPT), whose pass writes marks)
       // (the plots under them as svPlotsUnder keeps them: drawn back from the kept layer under the copies (layerDraw's
       // under); with no layer of their key, drawn into the layer first (GLR.layerInto), not into the frame)
       if (sheets.length && !frame.open && SV.glideSat !== 0 && svExactGlide(b, u, null) && !svHomPaths(b, u, null).h.paths.some((p) => p.plan.ops.some((o) => o.kind === 'REPT'))) {
@@ -2221,7 +2223,7 @@
         }
         let drew = false;
         frame.sat = true;
-        try { drew = svCarryExactHom(pane, b, u, T, frame, { r: null }, null) && sheets.every((v) => svOnSheets(v, () => svCarryExactHom(pane, b, u, T, frame, { r: null }))); } finally { frame.sat = false; }
+        try { drew = svCarryExactHom(pane, b, u, T, frame, { r: null }, null) && svTieHalves(pane, sheets).every((h) => svTieDraw(pane, frame, h, (v) => svOnSheets(v, () => svCarryExactHom(pane, b, u, T, frame, { r: null })))); } finally { frame.sat = false; }
         if (drew) {
           if (kept && GLR.layerDraw(SV_PLOTS, true)) { if (!fresh) svPlotsUse.kept++; }
           else {
@@ -2245,7 +2247,7 @@
       // blended in; else the carried meshes below, with the planes' plots)
       // (painter's order: the copies first, the farthest from the principal sheet first: where they meet, a nearer sheet
       // is drawn over a farther one, and the principal one over them all)
-      for (const v of sheets.slice().reverse()) svOnSheets(v, () => svCarryExactHom(pane, b, u, T, frame, { r: null }) || svCarryRegions(pane, map, T, b, frame, null));
+      for (const h of svTieHalves(pane, sheets)) svTieDraw(pane, frame, h, (v) => (svOnSheets(v, () => svCarryExactHom(pane, b, u, T, frame, { r: null }) || svCarryRegions(pane, map, T, b, frame, null)), true), true);
       if (!still && (map.mode === 1 || map.mode === 3) && !isDeriv(b)) {
         const span = svSpanPaths(bt), why = { r: null }, drew = svCarryExactHom(pane, b, u, T, frame, why, span);
         record(drew, why, span, sheets, false);
@@ -2751,9 +2753,10 @@
   // the role's words, each in a span that takes the space before it: the head's fit drops the last ones (sv-wx) when the role is
   // short of room. A space inside a tag ("<i class=…>") does not split
   const svRoleWords = (role) => role.split(/ (?![^<]*>)/).map((w, i) => `<span class="sv-w">${i ? ' ' : ''}${w}</span>`).join('');
+  // (a role of '' (a Landscape parked between two planes) leaves the name alone, with no separator)
   function svFormulaHtml() {
     const { name, role, short, shortP, shortFirst } = svTitleParts();
-    return `${name}<span class="sv-sep"> · </span><span class="sv-role"${short ? ` data-short="${short}"` : ''}${shortP ? ` data-short-p="${shortP}"` : ''}${shortFirst ? ' data-short-first=""' : ''}>${svRoleWords(role)}</span>`;
+    return `${name}${role ? '<span class="sv-sep"> · </span>' : ''}<span class="sv-role"${short ? ` data-short="${short}"` : ''}${shortP ? ` data-short-p="${shortP}"` : ''}${shortFirst ? ' data-short-first=""' : ''}>${svRoleWords(role)}</span>`;
   }
   // a choice of several as a button that names the current one and opens svChoiceMenu; `.value` reads and sets the choice (its
   // word and its accessible name, "Speed: Normal", follow); svDisableWhy greys it with its reason
