@@ -1,19 +1,19 @@
 {
  "quintic @ 0.3": {
   "newt": 1,
-  "src": "4c52a6a64f8fb45c09a472dd431f1a0ff1bb9db4e94f8ad40fd93830676de224"
+  "src": "9d9545a05d4891a2d4158ad5de19bf67bffdb15fd2cfd3d94bea97a043dc2d2b"
  },
  "quintic @ 0.7": {
   "newt": 1,
-  "src": "cb34744546d6c78bce7c8b405e95201d85cd2e558f5d8810ddf06a6e920ced62"
+  "src": "e370baa06275d8a764258fa7dac44034fb434099e9b79deb64f431bf36ad8213"
  },
  "sextic @ 0.3": {
   "newt": 1,
-  "src": "70c6c4df48e288c319e0521073134dfc155866fce2e745f5bfe98dc7bad3e510"
+  "src": "e6133c334ddaab6669e1167357c1d12c169cedda9e3b48ed6e9bd74f4a3d10fc"
  },
  "sextic @ 0.7": {
   "newt": 1,
-  "src": "70c6c4df48e288c319e0521073134dfc155866fce2e745f5bfe98dc7bad3e510"
+  "src": "e6133c334ddaab6669e1167357c1d12c169cedda9e3b48ed6e9bd74f4a3d10fc"
  },
  "gamma+1 @ 0.3": {
   "newt": 1,
@@ -61,7 +61,7 @@
  },
  "exp(sinz) @ 0.7": {
   "newt": 0,
-  "src": "4381fdbd92f1d179acb48f99ceb3e725c45be273dce48b04ddea93062ce28c31"
+  "src": "56fbbb2743c1ffbca41e14360ef906f197f3850c9a304c671bea7c3d96fc23cd"
  },
  "cos @ 0.3": {
   "newt": 0,
@@ -73,11 +73,11 @@
  },
  "exp,cos @ 0.3": {
   "newt": 0,
-  "src": "fab6255928d0c2f22af554ba521314a7f21ad58d852cdb1db9bfca5f47090509"
+  "src": "b3be398abc2e161cd0fc1d6296fbc3573bb35c9cd0f9b139ad8a7893833de9ca"
  },
  "exp,cos @ 0.7": {
   "newt": 0,
-  "src": "fab6255928d0c2f22af554ba521314a7f21ad58d852cdb1db9bfca5f47090509"
+  "src": "b3be398abc2e161cd0fc1d6296fbc3573bb35c9cd0f9b139ad8a7893833de9ca"
  },
  "ijouk @ 0.3": {
   "newt": 1,
