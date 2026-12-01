@@ -79,6 +79,9 @@ const revNewt = async (tag, us) => {
   await park(0);
 };
 const REV_OPS = 'AFF,REV,AFF';
+// (the NEWT roots passes drawn for a frame on the page or ahead of it, not a warm job's: window.__newtN, counted from
+// GLR.newtRoots once per page)
+const NEWT_COUNT = `(() => { if (!GLR.__newtWrapped) { const o = GLR.newtRoots; GLR.newtRoots = function (st) { const r = o.apply(this, arguments); if (r && r.state === 'drawn' && !(st && st.warm)) window.__newtN = (window.__newtN || 0) + 1; return r; }; GLR.__newtWrapped = true; } window.__newtN = 0; return 1; })()`;
 
 await view(1440, 900, false, false);
 // ---- Γ alone, Everywhere: the carried mesh, as before, and no table ----
@@ -161,14 +164,15 @@ await view(1440, 900, false, false);
   // Newton's method, which takes seconds there on a software renderer, before it. Each frame's record is noted from the
   // page as it is drawn)
   const k0 = (await ev('__cmwGlideRev()')).key;
+  await ev(NEWT_COUNT);
   await ev(`(() => { window.__frs = []; let last = ''; window.__frI = setInterval(() => { const g = __cmwSteps().glide; const k = g ? (g.ops || []).join(',') + '@' + g.u + '@' + g.view.s : '-'; if (k !== last) { window.__frs.push(k); last = k; } }, 10); return 1; })()`);
   const tz = Date.now();
   await ev(`__cmwSet('srcView', { cx: -0.5, cy: 0, s: 22.5 }), 1`);
   const g = await at(0.5);
-  const ms = Date.now() - tz, seen = await ev('clearInterval(window.__frI), window.__frs.filter((k) => k.endsWith("@22.5"))');
+  const ms = Date.now() - tz, seen = await ev('clearInterval(window.__frI), window.__frs.filter((k) => k.endsWith("@22.5"))'), newt = await ev('window.__newtN');
   const k1 = await ev('__cmwGlideRev()');
-  info.zoomOut = { k0, k1, g, seen, ms };
-  ok('zoomed out past the guard: a table for the new view is built and taken into use, and the frame held at u = 0.5 is the table\'s, with no frame by Newton\'s method before it', k0 > 0 && k1.key > 0 && k1.key !== k0 && !k1.failed.length && !!g && (g.ops || []).join(',') === REV_OPS && seen.length > 0 && !seen.some((k) => k.includes('NEWT')), info.zoomOut);
+  info.zoomOut = { k0, k1, g, seen, newt, ms };
+  ok('zoomed out past the guard: a table for the new view is built and taken into use, and the frame held at u = 0.5 is the table\'s, with no NEWT roots pass drawn before it', k0 > 0 && k1.key > 0 && k1.key !== k0 && !k1.failed.length && !!g && (g.ops || []).join(',') === REV_OPS && seen.length > 0 && !seen.some((k) => k.includes('NEWT')) && newt === 0, info.zoomOut);
   await park(0);
   const ko = info.zoomOutTable = await ev('__cmwGlideRev()');
   ok('zoomed out four times: the table for the view is built, fits the GPU and is taken into use, and at rest the glides are made ready again under it (none left queued)', ko.key > 0 && ko.key !== k0 && !ko.failed.length && !!ko.jobs && ko.jobs.warm && ko.jobs.left === 0, ko);
@@ -193,7 +197,7 @@ await view(1440, 900, false, false);
   await settled({ max: 180000, until: '__cmwGlideRev().key > 0' });
   await park(0);
   // (within the copy's area of frame A (view a) in frame B (view b): the pixels more than 24 levels off in a channel, away
-  // from B's colour lines, as a share)
+  // from both frames' colour lines, as a share)
   const COPYDIFF = `window.__giCopyDiff = (A, B, a, b) => { const g = __cmwSteps().glide, w = g.w, h = g.h, d = A.W / w, k = b.s / a.s;
     const dx = (w / 2 - (w / 2) * k + (a.cx - b.cx) * b.s) * d, dy = (h / 2 - (h / 2) * k - (a.cy - b.cy) * b.s) * d;
     const x0 = Math.max(4, Math.ceil(dx)), y0 = Math.max(4, Math.ceil(dy)), x1 = Math.min(B.W - 4, Math.floor(dx + B.W * k)), y1 = Math.min(B.H - 4, Math.floor(dy + B.H * k));
@@ -201,7 +205,7 @@ await view(1440, 900, false, false);
     const at = (D, x, y, c) => D.d[4 * (y * D.W + x) + c];
     for (let y = y0; y < y1; y += 3) for (let x = x0; x < x1; x += 3) {
       let flat = true;
-      for (let c = 0; c < 3 && flat; c++) { let lo = 255, hi = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const v = at(B, x + i, y + j, c); lo = Math.min(lo, v); hi = Math.max(hi, v); } flat = hi - lo <= 12; }
+      for (const D of [A, B]) for (let c = 0; c < 3 && flat; c++) { let lo = 255, hi = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const v = at(D, x + i, y + j, c); lo = Math.min(lo, v); hi = Math.max(hi, v); } flat = hi - lo <= 12; }
       if (!flat) continue;
       n++;
       if ([0, 1, 2].some((c) => Math.abs(at(A, x, y, c) - at(B, x, y, c)) > 24)) over++;
@@ -213,6 +217,8 @@ await view(1440, 900, false, false);
     await at(0.9);
     const v0 = await ev('(() => { const v = __cmwSteps().glide.view; return { cx: v.cx, cy: v.cy, s: v.s }; })()');
     const k0 = (await ev('__cmwGlideRev()')).key;
+    await ev('window.__gi.before = __giGrab(), 1');
+    await ev(NEWT_COUNT);
     await ev('__cmwGlideRev({ hold: true }), 1');
     if (to) await ev(`__cmwSet('srcView', ${JSON.stringify(to)}), 1`);
     else {
@@ -220,22 +226,28 @@ await view(1440, 900, false, false);
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: b[0], y: b[1] });
       await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: b[0], y: b[1], deltaX: 0, deltaY: Math.log(3) / 0.0016 });
     }
-    await settled({ only: true, max: 60000, until: '__cmwGlideRev().awaiting && __cmwGlideRev().awaitN > 0' });
+    const w1 = await settled({ only: true, max: 60000, until: '__cmwGlideRev().awaiting && __cmwGlideRev().awaitN > 0' });
     const n1 = (await ev('__cmwGlideRev()')).awaitN;
+    let w2 = { ok: true };
     if (to) {
       await ev(`__cmwSet('srcView', ${JSON.stringify({ cx: to.cx + 30 / to.s, cy: to.cy, s: to.s })}), 1`);
-      await settled({ only: true, max: 60000, until: `__cmwGlideRev().awaiting && __cmwGlideRev().awaitN > ${n1}` });
+      w2 = await settled({ only: true, max: 60000, until: `__cmwGlideRev().awaiting && __cmwGlideRev().awaitN > ${n1}` });
     }
     await ev('window.__gi.wait = __giGrab(), 1');
     await ev('__cmwGlideRev({ hold: false }), 1');
     await settled({ max: 180000, until: `(() => { const k = __cmwGlideRev(); return k.key > 0 && k.key !== ${k0} && !k.fading && !k.awaiting; })() && ${DRAWN}` });
     // (the camera of the frame grabbed in the wait, the same as the table's frame's: nothing moved it since)
     const panned = await ev('(() => { const v = __cmwSteps().glide.view; return { cx: v.cx, cy: v.cy, s: v.s }; })()');
-    const r = await ev(`__giCopyDiff(window.__gi.wait, __giGrab(), ${JSON.stringify(v0)}, ${JSON.stringify(panned)})`);
-    const kf = await ev('__cmwGlideRev()'), g = await ev('(() => { const g = __cmwSteps().glide; return g ? { u: g.u, ops: g.ops, s: g.view.s } : null; })()');
-    info[`waiting, ${tag}`] = { v0, to: panned, r, kf, g };
-    ok(`held at u = 0.9 and ${tag} while the view's table is built: the frame drawn meanwhile follows the camera, a pan too, and within the page's copy matches the table's frame (> 24 on <= 5 %)`, r.n > 400 && r.over <= 0.05, info[`waiting, ${tag}`]);
-    ok(`held at u = 0.9 and ${tag}: the table's frame takes over from it through the fade, over at least two frames`, !!g && (g.ops || []).join(',') === REV_OPS && !!kf.fade && kf.fade.id === kf.cur.id && kf.fade.alphas.length >= 2, info[`waiting, ${tag}`]);
+    const fin = await ev('window.__gi.fin = __giGrab(), 1');
+    const r = await ev(`__giCopyDiff(window.__gi.wait, window.__gi.fin, ${JSON.stringify(v0)}, ${JSON.stringify(panned)})`);
+    // (the same measure for the frame from before the zoom left where it was: the reading a frame that did not follow the
+    // camera gives, which the measure tells apart)
+    const still = await ev(`__giCopyDiff(window.__gi.before, window.__gi.fin, ${JSON.stringify(v0)}, ${JSON.stringify(panned)})`);
+    const kf = await ev('__cmwGlideRev()'), g = await ev('(() => { const g = __cmwSteps().glide; return g ? { u: g.u, ops: g.ops, s: g.view.s } : null; })()'), newt = await ev('window.__newtN');
+    const fa = kf.fade && kf.fade.alphas;
+    info[`waiting, ${tag}`] = { v0, to: panned, waits: [w1.ok, w2.ok], r, still, newt, kf, g };
+    ok(`held at u = 0.9 and ${tag} while the view's table is built: the frame drawn meanwhile follows the camera, a pan too, and within the page's copy matches the table's frame (> 24 on <= 5 %), where the frame left unmoved does not (>= 25 %)`, w1.ok && w2.ok && r.n > 400 && r.over <= 0.05 && still.over >= 0.25, info[`waiting, ${tag}`]);
+    ok(`held at u = 0.9 and ${tag}: no NEWT roots pass is drawn from the zoom to the end of the hand-over, and the table's frame takes over through the fade, over at least two falling frames`, newt === 0 && !!g && (g.ops || []).join(',') === REV_OPS && !!kf.fade && kf.fade.id === kf.cur.id && Array.isArray(fa) && fa.length >= 2 && fa[0] >= 0.9 && fa.every((a, i) => a > 0 && a <= 1 && (i === 0 || a < fa[i - 1])), info[`waiting, ${tag}`]);
   }
   // (a table that lands while a glide runs waits until it has ended: the build held, a zoom at rest asks for one, a press
   // on ▶ starts the glide to w₁ and the build is let go once it is under way; the table in use is noted from the page
@@ -244,15 +256,17 @@ await view(1440, 900, false, false);
   const kg = (await ev('__cmwGlideRev()')).cur.id;
   await ev('__cmwGlideRev({ hold: true }), 1');
   await ev(`__cmwSet('srcView', { cx: 0, cy: 0.3, s: 1200 }), 1`);
-  await settled({ only: true, max: 60000, until: '__cmwGlideRev().busy' });
+  const wb = await settled({ only: true, max: 60000, until: '__cmwGlideRev().busy' });
   await ev(`(() => { window.__tbl = []; window.__tblI = setInterval(() => { const s = __cmwSteps(), k = __cmwGlideRev(); window.__tbl.push([s.anim ? 1 : 0, k.cur && k.cur.id]); }, 10); return 1; })()`);
   await ev('__cmwSteps({ go: 1 }); const t = setInterval(() => { if (__cmwSteps().anim) { clearInterval(t); __cmwGlideRev({ hold: false }); } }, 5); 1');
   await settled({ max: 180000, until: '__cmwSteps().x === 1 && !__cmwSteps().moving' });
   await settled({ max: 60000, until: `__cmwGlideRev().cur.id !== ${kg}` });
-  const tbl = await ev('clearInterval(window.__tblI), window.__tbl');
-  const under = tbl.filter((t) => t[0] === 1), changed = under.filter((t) => t[1] !== under[0][1]).length;
-  info.glideLand = { kg, frames: under.length, changed, after: (await ev('__cmwGlideRev()')).cur };
-  ok('a table that lands while a glide runs is taken into use once the glide has ended, not under it', under.length > 0 && changed === 0 && info.glideLand.after.id !== kg, info.glideLand);
+  const tbl = await ev('clearInterval(window.__tblI), window.__tbl'), kl = await ev('__cmwGlideRev()');
+  const under = tbl.filter((t) => t[0] === 1), changed = under.filter((t) => t[1] !== under[0][1]).length, id = kl.cur.id;
+  // (the hook's own record: the table landed with the glide under way, and was taken in with nothing moving)
+  const land = kl.lands.find((x) => x[0] === id), take = kl.takes.find((x) => x[0] === id);
+  info.glideLand = { kg, wb: wb.ok, frames: under.length, changed, id, land, take };
+  ok('a table that lands while a glide runs is taken into use once the glide has ended, not under it', wb.ok && id !== kg && !!land && land[1] === true && !!take && take[1] === false && changed === 0, info.glideLand);
 }
 // ---- a small disc zoomed out: the table's margin is at least a pixel's preimage spread, not a share of the disc ----
 {
