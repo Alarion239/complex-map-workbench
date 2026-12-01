@@ -2,7 +2,7 @@
   const EX = [
     { name: $t('Empty canvas'), tex: '', blurb: $t('No shapes and no functions: start from scratch.'), view: { cx: 0, cy: 0, s: 90 }, shapes: [], steps: [] },
     {
-      name: $t('Strip to disk'), try: $t('Try: drag a corner of the strip, then press › twice to follow it to w₂.'), tryDone: [[{ on: 'shape-moved', test: (e) => e.plane === 'z' }, { on: 'shape-added', test: (e) => e.plane === 'z' }], [{ on: 'plane-changed', test: (e) => !!e.last }]], tour: 'planes', tex: 'w=\\frac{e^{z}-1}{e^{z}+1}', blurb: $t('exp opens the strip |Im z| < π/2 onto a half-plane; a Möbius map folds it into the disk.'), view: { cx: 0, cy: 0, s: 52 },
+      name: $t('Strip to disc'), try: $t('Try: drag a corner of the strip, then press › twice to follow it to w₂.'), tryDone: [[{ on: 'shape-moved', test: (e) => e.plane === 'z' }, { on: 'shape-added', test: (e) => e.plane === 'z' }], [{ on: 'plane-changed', test: (e) => !!e.last }]], tour: 'planes', tex: 'w=\\frac{e^{z}-1}{e^{z}+1}', blurb: $t('exp opens the strip |Im z| < π/2 onto a half-plane; a Möbius map folds it into the disc.'), view: { cx: 0, cy: 0, s: 52 },
       shapes: [
         { kind: 'formula', expr: '|\\Im z|<\\frac{\\pi}{2}' },
         { kind: 'line', a: [0, 0.8], b: [1, 0.8] },
@@ -25,7 +25,7 @@
       steps: [{ type: 'log', params: { cut: 180, k: 0 } }], focus: 1,
     },
     {
-      name: $t('Disk automorphism'), tryDone: [[{ on: 'number-changed', test: (e) => (e.names || []).includes('a') }]], try: $t('Try: drag the point a, or press Play beside a under Numbers: it circles the origin.'), tour: 'planes', tex: 'w=\\frac{z-a}{1-\\bar{a}z}', blurb: $t('The map (z − a)/(1 − āz) takes |z| < 1 onto itself and moves a to 0; the point a is the number.'), view: { cx: 0, cy: 0, s: 150 },
+      name: $t('Disc automorphism'), tryDone: [[{ on: 'number-changed', test: (e) => (e.names || []).includes('a') }]], try: $t('Try: drag the point a, or press Play beside a under Numbers: it circles the origin.'), tour: 'planes', tex: 'w=\\frac{z-a}{1-\\bar{a}z}', blurb: $t('The map (z − a)/(1 − āz) takes |z| < 1 onto itself and moves a to 0; the point a is the number.'), view: { cx: 0, cy: 0, s: 150 },
       params: [{ name: 'a', value: 0.5, im: 0.3, min: -1, max: 1, step: 0.01 }],
       shapes: [{ kind: 'disc', c: [0, 0], r: 0.85 }, { kind: 'point', p: [0.5, 0.3], bind: { p: 'a' } }],
       steps: [{ type: 'custom', params: { expr: '\\frac{z-a}{1-\\overline{a}\\,z}', cut: 180 } }], rightMode: 'color',
@@ -55,7 +55,7 @@
       steps: [{ type: 'joukowski', params: {} }, { type: 'root', params: { n: 2, cut: 180, k: 0 } }, { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' } }],
     },
     {
-      name: $t('Cayley, then cube'), try: $t('Try: press › twice: the half-plane becomes the disk, then wraps.'), tryDone: [[{ on: 'plane-changed', test: (e) => e.i === 2 }]], tour: 'planes', tex: 'w=\\left(\\frac{z-i}{z+i}\\right)^{3}', blurb: $t('Half-plane to disk, then the disk wraps around itself three times.'), view: { cx: 0, cy: 1, s: 60 },
+      name: $t('Cayley, then cube'), try: $t('Try: press › twice: the half-plane becomes the disc, then wraps.'), tryDone: [[{ on: 'plane-changed', test: (e) => e.i === 2 }]], tour: 'planes', tex: 'w=\\left(\\frac{z-i}{z+i}\\right)^{3}', blurb: $t('Half-plane to disc, then the disc wraps around itself three times.'), view: { cx: 0, cy: 1, s: 60 },
       shapes: [{ kind: 'halfplane', a: [0, 0], b: [1, 0] }, { kind: 'cgrid', a: [-2, 0], b: [2, 2.5], n: 8 }],
       steps: [{ type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' } }, { type: 'pown', params: { n: 3 } }],
     },
@@ -92,7 +92,7 @@
     // tools/mk_function.js. H is a theme wheel: 25 Apollonius pairs of branch points, one just inside |u| = 1 and one
     // just outside, one pair a melodic step; on |u| = 1, |H| is constant and arg H a staircase on Grieg's theme (the
     // downbeat is u^s's branch cut, 82 ms ahead), so the sound's fixed map plays it: each colour line crossed is a
-    // note, the cut is the crack. u = ((z - a)/(1 - az))^2, a disk automorphism squared: twice round a lap, faster
+    // note, the cut is the crack. u = ((z - a)/(1 - az))^2, a disc automorphism squared: twice round a lap, faster
     // near z = a. No score and no special rule: the curve is two laps of the unit circle (song: the example's curve,
     // sndIsSong), played by Listen along at 250 px/s (19.1 s at view.s 380: four statements, 5.35 then 4.20 s a lap).
     // sectors: the Phase key's n (12, a line a semitone); fit: the box kept in view

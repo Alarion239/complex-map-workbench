@@ -79,7 +79,7 @@ for (const [q, [label, keyRe]] of Object.entries(want)) {
 await palType('empty'); rows = await palRows();
 ok('"empty" finds New: empty canvas once (the example row is the command)', rows.filter((x) => /empty canvas/i.test(x.label)).length === 1 && rows.some((x) => x.label === 'New: empty canvas'), rows.map((x) => x.label));
 await palType('strip'); rows = await palRows();
-ok('an example is found by its name; on it, the footer says Enter to open', rows.some((x) => /Strip to disk/.test(x.label)) && (!/Strip to disk/.test(rows[0].label) || (await palState()).verb === ' to open'), { rows: rows.map((x) => x.label), ps: await palState() });
+ok('an example is found by its name; on it, the footer says Enter to open', rows.some((x) => /Strip to disc/.test(x.label)) && (!/Strip to disc/.test(rows[0].label) || (await palState()).verb === ' to open'), { rows: rows.map((x) => x.label), ps: await palState() });
 await palType('png');
 ok('the footer says Enter to run on a command', (await palState()).verb === ' to run', await palState());
 await shot2('ux03-palette-png');
