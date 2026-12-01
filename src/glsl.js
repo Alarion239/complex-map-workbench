@@ -2631,10 +2631,11 @@ ${newtOneB(P, NB, c, NOR)}`;
   // GLSL of a polynomial NEWT op of degree D (InvOps.opNewt with deg): uInv[c] = (t, de), H_t's degree at t; then its
   // coefficients a_0 ... a_D, two to a cell from uInv[c + 1] (a_k: .xy for even k, .zw for odd). _a, a_k with w taken off
   // a_0; _ev, _start and _aberth, Aberth's iteration (GLSLRoots' evFns and sweepFns, the walks between them); _poly,
-  // H_t(u) = a(u); _roots, every root for w, polished and checked by Newton
+  // H_t(u) = a(u); _find, every root for w, polished and checked by Newton
   // on H_t itself (newtCoreFns on _poly: the op's own polynomial, which is the homotopy of the step or of a recognised
   // formula's sub-step it inverts, where the formula's chainHom at the op's t is another map), in their order and kept
-  // when it differs from every earlier one (orderFns), once per w. With the NEWT roots pass
+  // when it differs from every earlier one (orderFns), once per w; _roots, _find's and, for b >= 0 where root b is kept, H_t'
+  // there by the kit's _d (the other kits' _roots, newtRootsHead, give it the same way). With the NEWT roots pass
   // (IX_NR_N, 07-inverse-api.js; nr of buildInverse): that pass (IX_NR_PASS) starts Aberth's sweeps from the previous
   // frame's roots of its pixel (uNrPrev*), from the circle when they do not all settle, and writes the kept roots, two
   // to a target (IX_NR_NONE where none); the inverse program reads them (uNrTex*) where the op's input is the pixel's
@@ -2652,7 +2653,7 @@ ${newtOneB(P, NB, c, NOR)}`;
 ${evFns(P, D)}vec2 ${P}_poly(vec2 u) { vec2 q, dq; ${P}_ev(u, vec2(0.0), int(uInv[${c}].y), q, dq); return q; }
 ${newtCoreFns(P, (u) => `${P}_poly(${u})`, null, { lone: true })}${sweepFns(P, D)}${orderFns(P, D, NEWT_DEDUPE)}bool ${P}_has = false;
 vec2 ${P}_w = vec2(0.0);
-void ${P}_roots(vec2 w, float t) {
+void ${P}_find(vec2 w, float t) {
   if (${P}_has && ${P}_w == w) return;
   ${P}_has = true; ${P}_w = w;
   int de = int(uInv[${c}].y);
@@ -2690,19 +2691,11 @@ ${fetch('uNrPrev')}
   }
   ${P}_order();
 }
-int ${P}_nb(Lf L) { return ixFin(L.u) ? ${D} : 0; }
-bool ${P}_one_b(inout Lf L, int b) {
-  vec2 w = L.u;
-  float t = uInv[${c}].x;
-  ${P}_roots(w, t);
-  if (!${P}_k[b]) return false;
-  vec2 u = ${P}_r[b];
-  return ixApply(L, u, cinv(${P}_d(u, t)), ${NOR});
-}
-`;
+vec2 ${P}_roots(vec2 w, float t, int b) { ${P}_find(w, t); return b >= 0 && ${P}_k[b] ? ${P}_d(${P}_r[b], t) : vec2(0.0); }
+${newtOneB(P, D, c, NOR)}`;
   }
   // the NEWT roots pass's main (07-inverse-api.js, IX_NR_PASS) for polynomial NEWT op j of degree D at cell c: the
-  // pixel's w as INV_MAIN's flat one, its roots (newtPolyFns' _roots), two to a target
+  // pixel's w as INV_MAIN's flat one, its roots (newtPolyFns' _find), two to a target
   function newtRootsMain(j, c, D) {
     const P = `ix${j}`, T = Math.ceil(D / 2), R = (i) => (i < D ? `${P}_k[${i}] ? ${P}_r[${i}] : vec2(${IX_NR_NONE})` : `vec2(${IX_NR_NONE})`);
     return `
@@ -2710,7 +2703,7 @@ void main() {
   vec2 f = gl_FragCoord.xy - uVp.xy - 0.5 * uVp.zw;
   vec2 w = uCenter + (f * uInvScale + uCenterLo);
   ixPixW = w; ixNrTexel = ivec2(gl_FragCoord.xy - uVp.xy);
-  ${P}_roots(w, uInv[${c}].x);
+  ${P}_find(w, uInv[${c}].x);
 ${Array.from({ length: T }, (_, k) => `#if IX_NR_N > ${k}
   o${k || ''} = vec4(${R(2 * k)}, ${R(2 * k + 1)});
 #endif`).join('\n')}

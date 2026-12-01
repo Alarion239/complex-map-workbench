@@ -6,8 +6,8 @@
 // program's member function (_one_b) and from the NEWT roots pass's main, every call site counted with its callee's
 // count. H is the chain's homotopy (chainHom, chainHomD, a recognised sub-step's cxs<step>r<j>_h) or a polynomial op's
 // own polynomial (_poly). The bounds are named below. The Newton step and the stepper each have one call site: _step in
-// _run, _run in _roots and in the roots pass's main (a polynomial op's pass runs _roots). Controls: a second _run call
-// site in either raises the count past its bound.
+// _run, _run in _roots and in the roots pass's main (a polynomial op's in _find, which its _roots and its pass run).
+// Controls: a second _run call site in either raises the count past its bound.
 // Run: node test/t_newt_sites.js
 global.CX = require('../src/cx.js');
 global.Expr = require('../src/parse.js');
@@ -95,7 +95,7 @@ for (const [name, step, kind, bound, boundPass] of CASES) {
     check(`${tag}: the Newton step has one call site, in _run`, where('step') === `${P}_run 1`, where('step'));
     // (a polynomial op's roots pass runs _roots, Aberth's, the others' their own main)
     const poly = kind === 'polynomial';
-    check(`${tag}: the stepper has one call site in _roots${poly ? '' : ' and one in the roots pass\'s main'}`, where('run') === `${P}_roots 1${poly ? '' : ', main 1'}`, where('run'));
+    check(`${tag}: the stepper has one call site in ${poly ? '_find' : '_roots and one in the roots pass\'s main'}`, where('run') === (poly ? `${P}_find 1` : `${P}_roots 1, main 1`), where('run'));
     // controls: a second _run call site shows in the count, past the bound
     const dup = (s) => s.replace(new RegExp(`^(?!bool )(.*\\b${P}_run\\(.*)$`, 'm'), '$1\n$1');
     const lib2 = dup(L.lib), more = reach(lib2, P, `${P}_one_b`);
