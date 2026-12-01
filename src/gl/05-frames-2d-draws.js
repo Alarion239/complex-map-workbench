@@ -21,13 +21,13 @@
         // a GPU reset: the browser may give the context back (webglcontextrestored); until then the app shows
         // a "restoring" state rather than the unsupported message
         e.preventDefault();
-        ok = false; lost = true;
+        ok = false; lost = true; sweepHeld = false;
         for (const r of live) r.tf = r.tmp = null;   // GPU objects are gone with the context
         live.clear();
         cacheAll.clear(); tmpAll.clear(); cacheBytes = 0;
         // the pre-mapped meshes' buffers are gone too: forget them (destroy() on one of them later is a no-op), so the
         // budget counts only the meshes re-uploaded after the restore
-        for (const [r] of preAll) { r.vao = r.buf = r.wBuf = r.wKey = null; r.n = 0; r.count = 0; }
+        for (const [r] of preAll) { r.vao = r.buf = r.wBuf = r.wKey = r.gvao = r.posBuf = r.posKey = null; r.n = 0; r.count = 0; }
         preAll.clear(); preBytes = 0;
         clearTimeout(pollT); pollT = 0;
         if (api.onLost) api.onLost();
@@ -330,13 +330,19 @@
   // steps view's carried colour's (e.carry) once none of them has been drawn for CARRY_TMP_MS (carryTmpT), since its
   // next glide or scrub, after a rest, draws them again: freed in the rest, the scrub's first frame would allocate them
   // again, and a scrub or glide that lasts longer than the keep time draws each plane's only once, so each entry's own
-  // idle time is no measure of the rest. With need more bytes over the budget, each one's own go after a second too
-  let CARRY_TMP_MS = 30000, carryTmpT = 0;
+  // idle time is no measure of the rest. With need more bytes over the budget, each one's own go after a second too.
+  // carryHeld: the Play gate is waiting (carryHold): its wait is not a rest, so the keep time does not run, and counts from
+  // the moment the gate opens
+  let CARRY_TMP_MS = 30000, carryTmpT = 0, carryHeld = false;
   function freeStaleTmp(now, need = 0) {
     const pressed = cacheBytes + need > CACHE_BYTES;
     for (const e of [...tmpAll]) {
-      if (e.carry && !pressed ? now - carryTmpT > CARRY_TMP_MS : now - e.t > 1000) freeTmp(e);
+      if (e.carry && !pressed ? !carryHeld && now - carryTmpT > CARRY_TMP_MS : now - e.t > 1000) freeTmp(e);
     }
+  }
+  function carryHold(on) {
+    carryHeld = !!on;
+    if (!on) carryTmpT = performance.now();
   }
   // and once the drawing that used them has been idle that long, whatever the budget: a scratch evaluation is only
   // reused by the next draw of the same map (the next frame of a playing homotopy, a thumbnail drawn again at once),
@@ -344,11 +350,16 @@
   // kept the thumbnails' evaluations of every shape). A later draw evaluates into a new one.
   /** @type {any} */
   let tmpSweepT = 0;
+  // (tests) sweepHold(true): the timer's sweep frees nothing, until sweepHold(false). A glide at a fixed clock draws the same
+  // work whatever the rests between glides last (without it, a rest of a second frees the outlines' scratch evaluation, which
+  // the next glide's first frame draws again, or not, by a race with the timer)
+  let sweepHeld = false;
+  const sweepHold = (on) => { sweepHeld = !!on; };
   function sweepTmpLater() {
     if (tmpSweepT) return;
     tmpSweepT = setTimeout(() => {
       tmpSweepT = 0;
-      freeStaleTmp(performance.now());
+      if (!sweepHeld) freeStaleTmp(performance.now());
       if (tmpAll.size) sweepTmpLater();
     }, 1200);
     if (tmpSweepT && tmpSweepT.unref) tmpSweepT.unref();   // (node tests: never keeps the process alive)
@@ -485,7 +496,7 @@
     resOrd = ord > 1 && fmt ? ord : 0;
     if (resOrd && T.kpos && T.kposFmt !== fmt) { gl.deleteTexture(T.kpos); T.kpos = null; }
     if (resOrd && !T.kpos) {
-      T.kpos = gl.createTexture(); T.kposFmt = fmt;
+      T.kpos = gl.createTexture(); T.kposFmt = fmt; T.kposChecked = false;
       gl.activeTexture(gl.TEXTURE0 + KPOS_UNIT); gl.bindTexture(gl.TEXTURE_2D, T.kpos);
       gl.texStorage2D(gl.TEXTURE_2D, 1, fmt, T.W, T.H);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
@@ -496,9 +507,14 @@
       if (resOrd) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, T.kpos, 0);
       else gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T.col, 0, 0);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, T.kmin, 0);
-      if (resOrd && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
-        kposBad = true; resOrd = 0;
-        gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T.col, 0, 0);
+      // (the status is asked once for each T.kpos: the attachments are the same in every frame after, and the query waits for
+      // the GPU process)
+      if (resOrd && !T.kposChecked) {
+        T.kposChecked = true;
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+          kposBad = true; resOrd = 0;
+          gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T.col, 0, 0);
+        }
       }
       // (the units the programs sample hold other textures than the ones they draw into)
       gl.activeTexture(gl.TEXTURE0 + KMIN_UNIT); gl.bindTexture(gl.TEXTURE_2D, T.dep[0]);
@@ -521,11 +537,12 @@
   // -> null: layers cannot be drawn here (opacity >= 1, one layer, no target or program yet): nothing was drawn, the
   // caller draws the front layer as it does at opacity 1; else draw()'s last result (false: a layer's draw failed, nothing
   // reached the frame)
+  // noCompile: only with the layers' program already linked (null otherwise), none is started for it (a stand-in's)
   // (band: the frame's sheets can tie, carryResolve's band: each pixel's smallest key is drawn first, and the layers peel in
   // the order it resolves, the tied sheets by their tie order, so each layer is one sheet where they tie too. The band is
   // about the front group's key alone: a second group of tied sheets behind it (z³ + z⁶'s outer ring of three) peels by
   // the key's own order)
-  function carryLayers(alpha, draw, band = null, ord = 0) {
+  function carryLayers(alpha, draw, band = null, ord = 0, noCompile = false) {
     if (!ok || peelBad || peelOn || resOn) return null;
     let n = Math.min(PEEL_MAX, invK(alpha));
     if (n < 2) return null;
@@ -534,7 +551,7 @@
       peelQ.forEach((q) => gl.deleteQuery(q)); peelQ = null;
     }
     if (peelSeen) n = Math.max(2, Math.min(n, peelSeen + 1));
-    const Q = program('carryLayers'), T = Q ? peelTarget(n) : null;
+    const Q = noCompile ? programLinked('carryLayers') : program('carryLayers'), T = Q ? peelTarget(n) : null;
     if (!T) return null;
     let done = true, nq = null;
     if (band != null) {
@@ -1068,7 +1085,11 @@
   }
   // which of the frame's channels what follows writes: its alpha alone (a mask of the regions, for drawColorPlot's
   // dstAlpha or keepInAlpha), its colour alone (drawn over that mask), or all of them again
-  function writeMask(rgb, a) { if (ok) { maskRGB = !!rgb; maskA = !!a; gl.colorMask(maskRGB, maskRGB, maskRGB, maskA); } }
+  function writeMask(rgb, a) {
+    const was = [maskRGB, maskA];
+    if (ok) { maskRGB = !!rgb; maskA = !!a; gl.colorMask(maskRGB, maskRGB, maskRGB, maskA); }
+    return was;
+  }
   function alphaOnly(on) { writeMask(!on, true); }
   // the frame's colour set to rgb (0-1), its alpha as it is: the paper under a colour layer drawn over a mask
   function clearRGB(rgb) {

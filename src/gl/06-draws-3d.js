@@ -319,6 +319,10 @@
     if (s) { u1fv(P, 'uSeam', s); u1f(P, 'uSeamEnd', s.end); }
     colUniforms(P, polar);   // (polar.cols [first, last]: the patch's columns drawn)
   }
+  // the carried surface's tie share (LAND_FS's carry, uKeyTie): folded points with one sheet key are ordered by its tie order
+  // by this share of the distance from the eye, enough that z^-2's glide at u = 0.25 shows no specks at three yaws
+  // (steps_land_specks); 3 % of the key's own share (uKeyEps, 0.1)
+  const LAND_KEY_TIE = 3e-3;
   // the box's draw (LAND_CARRY_VS): the discs of the seamed patches of polar (at most CARRY_DISCS), each CARRY_DISC_IN of its
   // radius, inside which the box's triangles are left to the patch; the patch reaches past them, so no crack opens
   const CARRY_DISC_IN = 0.98;
@@ -1074,7 +1078,7 @@
           carryUniforms(Pc, st.carry, sb, Pc.ch.info);
           u1i(Pc, 'uGs', st.carry.s); u1i(Pc, 'uGt', st.carry.T);
           // (where the places fold, the sheet key orders the points on one spot: LAND_FS's carry; 10 % of the distance)
-          keyUniforms(Pc, st.carry.key || null); u1f(Pc, 'uKeyEps', 1e-1);
+          keyUniforms(Pc, st.carry.key || null); u1f(Pc, 'uKeyEps', 1e-1); u1f(Pc, 'uKeyTie', LAND_KEY_TIE);
           // (keyUniforms set the 2D carried colour's layer (off, its unit): the relief's layer is the pass's)
           u1i(Pc, 'uPeelOn', lay.on); u1i(Pc, 'uPeelD', LAND_PEEL_UNIT);
           discUniforms(Pc, discs ? st.carry.polar : null);
