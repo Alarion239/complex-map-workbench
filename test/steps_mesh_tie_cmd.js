@@ -14,7 +14,8 @@
 //   is drawn by the meshes), Inside regions with a disc of radius 1.5 about 0, z²'s pair of sheets tied, parked at GLIDE_X
 //   and near the glide's end (GLIDE_X_LATE), and at GLIDE_X zoomed out to ZOOMED_OUT (where the partners' keys lie further
 //   apart than the estimate's band reaches, and the relative test ties them); and z³ then cos, Everywhere, z³'s three, at
-//   GLIDE_X.
+//   GLIDE_X. Each glide is forced onto the carried meshes (__cmwForceForward(['__svGlide'])): z³ then cos's Everywhere is
+//   the inverse pass's otherwise (the far cover of the whole plane through z³, #2823).
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -71,7 +72,7 @@ ok(`an All-at-once glide's frame of z³ is as smooth as the rest frame (within $
 // the glides drawn by the carried meshes whose sheets tie by the steps before them: parked at GLIDE_X, the frame drawn
 const glideSpecks = async (steps, extra, scope, x = GLIDE_X) => {
   await openSteps(PORT, steps, extra);
-  await ev(`__cmwSteps({ scope: '${scope}', T: 0 }); 1`);
+  await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ scope: '${scope}', T: 0 }); 1`);
   // (park lets go of the thread, which near a plane snaps to it; x then holds it at x itself)
   await ev(`__cmwSteps({ park: ${x} }); __cmwSteps({ x: ${x} }); 1`);
   await settled({ max: DRAWN_WAIT, until: `(() => { const q = __cmwSteps(); return Math.abs(q.x - ${x}) < 1e-9 && !!q.glide && q.glide.path === 'mesh'; })() && ${DRAWN}` });
