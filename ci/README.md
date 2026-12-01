@@ -435,10 +435,13 @@ lint and layout ratchets do: it may not grow beyond `ci/glide_baseline.json`, an
   the pixels the draws' viewports cover, draws that cover the whole drawing buffer, uniform calls, and per GPU-layer pass
   (`GLR.*`) its calls and the draws inside it.
 - **What fails:** any rise above the renderer's entry, with no tolerance: the frames per run (either way), the median
-  and mean draws, the full-buffer draws, vertices, pixels, uniforms, and each drawing pass's calls and draws. While the
-  clock is fixed, the scratch evaluations' sweep is held (#2799), so these counts repeat exactly from run to run. A pass
-  the entry lacks is a rise from 0, and a pass that makes no draw (a CPU step) is reported, not gated. The classic scene gates only its draws (0: its plane is a 2D
-  canvas). A renderer with no entry fails, and so does one whose name could not be read.
+  and mean draws, the full-buffer draws, vertices, pixels, uniforms, and each drawing pass's calls and draws. While
+  the clock is fixed, the scratch evaluations' sweep is held (#2799), so these counts repeat exactly from run to run;
+  the means are kept to 4 decimals, so one count more in a glide shows. One allowance remains: `pull verts` may rise by
+  0.2 % until #2846 is fixed (plane 2's halfplane draws its unrefined outline when its first refinement misses the
+  frame's budget). A pass the entry lacks is a rise from 0, and a
+  pass that makes no draw (a CPU step) is reported, not gated. The classic scene gates only its draws (0: its plane is
+  a 2D canvas). A renderer with no entry fails, and so does one whose name could not be read.
 - **Run it** with the layout shards' lavapipe environment (Layout invariants, above), after `python3 build.py`:
 
   ```sh
@@ -454,9 +457,9 @@ lint and layout ratchets do: it may not grow beyond `ci/glide_baseline.json`, an
 - **A new renderer** gets its entry with `update --init`. The work is the app's, the same on any renderer, so the result
   is held to the lowest of the other renderers' entries over the same clock and reps, as `update` holds a result to its
   own entry: a rise needs `--raise` and `--why`. Every other entry stays as it was.
-- **When the measurement's setup changes** (`CLOCK` or `REPS`), every entry is out of date and `check` fails. Make each
-  entry again on its own renderer with `update <result> --init --why '<reason>'`; the entry keeps the reason and the old
-  setup (`setup`).
+- **When the measurement's setup changes** (`CLOCK`, `REPS`, or `PLACES`, the decimals the means are kept to), every
+  entry is out of date and `check` fails. Make each entry again on its own renderer with
+  `update <result> --init --why '<reason>'`; the entry keeps the reason and the old setup (`setup`).
 - **Red first:** checked against a baseline made on beta.22 (9df8dbac0), beta.24 (ca68253c4) fails on the pull-back and
   poly glides: `drawColorPlot` 0 → 1.94 calls per frame, median draws 7 → 10, full-buffer draws 17.11 → 19.44.
 
