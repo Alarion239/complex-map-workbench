@@ -198,7 +198,7 @@ for (const [steps, b, us] of [[[{ type: 'ijouk', repeat: { n: 3, len: 1 } }], 1,
 {
   const INK_PAPER = 240, FRAME_MS = 600000, FIRST_MS = 120000, HELD_DIFF = 6, HELD_OVER = 0.002, HELD_FAR = 10 * HELD_OVER, FRAME_SEARCH_MS = 0.001;
   const FLOOR = { 0.25: 0.045, 0.5: 0.065, 0.75: 0.07 };
-  // (z² on the quarter plane, the gallery's Quarter plane squared until #640 removed it, loaded as a tour scene is)
+  // (z² on the quarter plane, a scene loaded as a tour scene is)
   const SQ_SCENE = { shapes: [{ kind: 'sector', c: [0, 0], r: 0, t1: 0, t2: 90 }, { kind: 'pgrid', c: [0, 0], r: 2, nc: 4, nr: 16 }], steps: [{ type: 'pown', params: { n: 2 } }] };
   const ex = names.indexOf('Zeros of the zeta function'), sq = SQ_SCENE, ps = names.indexOf('Partial sums of the exponential');
   ok('the zeta and the partial sums examples are found', ex >= 0 && ps >= 0, names.length);

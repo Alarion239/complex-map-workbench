@@ -11,7 +11,7 @@ const names = await ev(`(() => { const out = []; for (let i = 0; i < 80; i++) { 
 const iDilog = names.findIndex(([n]) => /dilogarithm/i.test(n));
 const iMand = names.findIndex(([n, t]) => /Mandelbrot/i.test(n) && /recurrence/.test(t));
 ok('the dilogarithm and Mandelbrot examples exist', iDilog >= 0 && iMand >= 0, names);
-// (ζ as a Dirichlet series, the series example the gallery had until #640 removed it: its scene, a Series step of the Dirichlet kind, loaded as a tour scene is)
+// (ζ as a Dirichlet series: a scene of a Series step of the Dirichlet kind, loaded as a tour scene is; standards-ok: it is no gallery example, so there is none to find in the guide)
 const ZETA = { shapes: [{ kind: 'rect', a: [1.5, -6], b: [5, 6] }], steps: [{ type: 'series', params: { kind: 'dirichlet', an: '1', c: '0' } }], rightMode: 'color', view: { cx: 3, cy: 0, s: 60 } };
 const openZeta = () => ev(`__cmwScene(${JSON.stringify(ZETA)}), 1`);
 const params = () => ev(`JSON.stringify(__cmwP().steps.map((s) => s.params))`);

@@ -21,7 +21,7 @@ const GREY_SPREAD = 3, GREY_LO = 100, GREY_HI = 130, INSET = 0.9;
 const SETTLE_MS = 60000;
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const names = exampleNames();
-// (the Douady–Hubbard map's scene, the gallery's example until #640 removed it: one Φ_M step with six rays and three equipotentials, loaded as a tour scene is; standards-ok: the "example is in the guide" assertion went with the example)
+// (the Douady–Hubbard map's scene, one Φ_M step with six rays and three equipotentials, loaded as a tour scene is; standards-ok: it is no gallery example, so there is none to find in the guide)
 const DH_SCENE = { shapes: [...['0', '1/3', '2/3', '1/7', '2/7', '1/2'].map((t, i) => ({ kind: 'dhray', theta: t, c: null, ci: i })), ...[1.02, 1.1, 1.5].map((r, i) => ({ kind: 'dheq', r, c: null, ci: 6 + (i % 2) }))], steps: [{ type: 'dh', params: { N: 64 } }], rightMode: 'color', view: { cx: -0.6, cy: 0, s: 150 } };
 await view(1200, 800, false, false);
 await go(`http://localhost:${PORT}/test.html?ns=svhatch${Date.now()}&view=steps`);
