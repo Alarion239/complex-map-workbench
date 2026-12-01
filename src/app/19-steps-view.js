@@ -2676,11 +2676,6 @@
     c.clearRect(0, 0, cv.width, cv.height);
     return cv;
   }
-  // canvas cv (svCanvas's, the pane's size in device pixels) drawn over the pane at opacity alpha: plane b's picture
-  // faded over plane a's
-  function svFadeOver(pane, cv, alpha) {
-    pane.ctx.save(); pane.ctx.setTransform(1, 0, 0, 1, 0, 0); pane.ctx.globalAlpha = alpha; pane.ctx.drawImage(cv, 0, 0); pane.ctx.restore();
-  }
   // (Inside regions: the colour shows only inside the areas drawn, so with none, a curve or a point alone, the plane is
   // neutral)
   // the scope in force: the Cauchy style is always drawn everywhere

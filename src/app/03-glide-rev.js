@@ -201,6 +201,11 @@
     f.alphas.push(+a.toFixed(3));
     requestRender('L');
   }
+  // canvas cv (svCanvas's, the pane's size in device pixels) drawn over the pane at opacity alpha: the frame a table
+  // replaces faded over its (glideRevFade), and plane b's picture over plane a's in the steps view's jump (svJump)
+  function svFadeOver(pane, cv, alpha) {
+    pane.ctx.save(); pane.ctx.setTransform(1, 0, 0, 1, 0, 0); pane.ctx.globalAlpha = alpha; pane.ctx.drawImage(cv, 0, 0); pane.ctx.restore();
+  }
   // (each frame of the steps view's: on the page's pane, the last frame's colour layer's record kept as revColLast for
   // glideRevAwait and made again by this frame (glideRevKeep); a linked step's table that landed while something moved
   // taken in once nothing does; Inside regions, at rest with the glides made ready under another key, as after a view
