@@ -806,9 +806,13 @@ ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPo
   //   which keep the tie order apart.
   // uPeelOn = 1 (the carried colour's layers, GLR.carryLayers): only the fragments behind the previous layer's key, which
   // uPeelD holds (a 32-bit float depth); the 1e-7 lets the layer's own fragments, which compare equal, drop out
+  // uOwnB, uOwnC (the layers' shares, GLR.carryLayers' own): two meshes that cover the same points (the steps view's whole
+  // plane and its outer ring) would each give a layer of the same sheet, so each keeps only its share of source points.
+  // The window uOwnB (x0, y0, x1, y1) less the disc of radius uOwnC.z about uOwnC.xy, and every point past the radius
+  // |uOwnC.w| about it, is the whole plane's mesh's (uOwnC.w > 0); the rest is the ring's (uOwnC.w < 0); uOwnC.w 0: none
   const PEEL_DECL = 'uniform int uPeelOn; uniform highp sampler2D uPeelD;\n';
   const PRE_KEY_DECL = glsl`${PEEL_DECL}uniform int uKeyOn; uniform vec4 uKWin; uniform float uKR; uniform float uKRs; uniform vec2 uKSing[4]; uniform int uKSingN; uniform vec2 uKSingT;
-uniform ivec2 uKRes; uniform float uKBand;
+uniform ivec2 uKRes; uniform float uKBand; uniform vec4 uOwnB; uniform vec4 uOwnC;
 const float KEY_STEPS = 16384.0;
 const float KEY_DMAX = 63.0;
 const float KEY_SMAX = 68141.0;
@@ -833,6 +837,13 @@ float preKeyDepth(vec2 sa, bool stepped, out float tie) {
   return ((stepped ? floor(d + 0.5) : d) + tie) / (KEY_SMAX + 1.0);
 }
 float preKeyDepth(vec2 sa, bool stepped) { float tie; return preKeyDepth(sa, stepped, tie); }
+// whether source point sa is the other mesh's, where two meshes share the plane (GLR.carryLayers' own; uOwnC.w 0: none)
+bool ownOut(vec2 sa) {
+  if (uOwnC.w == 0.0) return false;
+  float d = length(sa - uOwnC.xy);
+  bool whole = (all(greaterThanEqual(sa, uOwnB.xy)) && all(lessThanEqual(sa, uOwnB.zw)) && d >= uOwnC.z) || d > abs(uOwnC.w);
+  return whole != (uOwnC.w > 0.0);
+}
 `;
   // The resolve of ties (GLR.carryResolve, uKRes.x 1 then 2; fragment stages only). Pass 1 writes s / (KEY_SMAX + 1) alone as
   // the depth, so each pixel keeps its smallest key smin (a 32-bit float depth, uKMin in pass 2), and its source point less
@@ -872,7 +883,7 @@ float preKeyRes(vec2 sa) {
   return tied ? 0.5 * tie : 0.5 + 0.5 * s / (KEY_SMAX + 1.0);
 }
 `;
-  const PRE_KEY = '  float kd = uKeyOn > 0 ? (uKRes.x > 0 ? preKeyRes(sa) : preKeyDepth(sa, true)) : gl_FragCoord.z;\n  if (uPeelOn > 0 && kd <= texelFetch(uPeelD, ivec2(gl_FragCoord.xy), 0).r + 1e-7) discard;\n  gl_FragDepth = kd;\n';
+  const PRE_KEY = '  if (ownOut(sa)) discard;\n  float kd = uKeyOn > 0 ? (uKRes.x > 0 ? preKeyRes(sa) : preKeyDepth(sa, true)) : gl_FragCoord.z;\n  if (uPeelOn > 0 && kd <= texelFetch(uPeelD, ivec2(gl_FragCoord.xy), 0).r + 1e-7) discard;\n  gl_FragDepth = kd;\n';
   // REGION_FS with the source point replaced by the interpolated pattern coordinates (and no stretched-mesh feather)
   const REGION_PRE_FS = (sphere) => {
     let t = REGION_FS(sphere);
