@@ -7,7 +7,9 @@
 // mid-glide and one frozen just before arrival (the fixed glide clock: x past END):
 // - control: mid-glide the frame differs from the frame at rest at least at CTRL_MIN of its pixels (the hatch shows; the DH map);
 // - just before arrival it differs from the frame at rest at most at END_MAX of its pixels (more than DIFF_TOL apart in a channel):
-//   no region of the pane changes at once on arrival.
+//   no region of the pane changes at once on arrival;
+// - kept: the glide to the frame just before arrival draws the plots under its carried colour at most once and draws them back from
+//   the kept layers in its other frames, the fade's stretch included (svPlotsUse; the DH map, whose plots show).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -36,16 +38,19 @@ for (const [name, state, b, hatch] of SCENES) {
   for (const [k, x] of [['mid', b - 1 + MID], ['end', b - 1 + END]]) {
     await ev(`__cmwSteps({ clock: 0, go: ${b - 1}, now: true }); 1`);
     await settled({ max: 60000, until: '!__cmwSteps().moving' });
+    const p0 = await ev('__cmwSteps().plots');
     await ev(`__cmwSteps({ clock: ${GLIDE_MS} }); __cmwSteps({ go: ${b} }); 1`);
     await settled({ max: 120000, until: `__cmwSteps().x >= ${x}`, only: true });
     await ev(`__cmwSteps({ clock: ${FREEZE} }); 1`);
     await settled({ max: 60000 });
     ok(`${name}: the frame frozen at x ≈ ${x} is still`, await grab(name + k), null);
-    r[k] = { cmp: await compare(name + k, name + 'rest'), glide: await ev('(g => g && { u: g.u, path: g.path })(__cmwSteps().glide)') };
+    const p1 = await ev('__cmwSteps().plots');
+    r[k] = { cmp: await compare(name + k, name + 'rest'), glide: await ev('(g => g && { u: g.u, path: g.path })(__cmwSteps().glide)'), plots: { drawn: p1.drawn - p0.drawn, kept: p1.kept - p0.kept } };
   }
   await ev(`__cmwSteps({ clock: 0, go: ${b}, now: true }); 1`);
   await settled({ max: 60000, until: '!__cmwSteps().moving' });
   if (hatch) ok(`${name}: control: mid-glide the frame differs from the frame at rest at ${CTRL_MIN} of its pixels or more (the hatch shows)`, !!r.mid.cmp && r.mid.cmp.frac >= CTRL_MIN, r.mid);
+  if (hatch) ok(`${name}: kept: the glide to the frame just before arrival draws the plots at most once and draws them back from the kept layers in its other frames`, r.end.plots.drawn <= 1 && r.end.plots.kept >= 2, r.end);
   ok(`${name}: just before arrival the frame differs from the frame at rest at ${END_MAX} of its pixels or fewer (no region changes at once on arrival)`, !!r.end.cmp && r.end.cmp.frac <= END_MAX, r.end);
 }
 return { pass: fails.length === 0, fails, info };
