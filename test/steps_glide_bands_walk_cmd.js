@@ -8,12 +8,14 @@
 //   - the two are the same picture: at most MAX_APART of the pane's pixels more than DIFF_TOL apart (held_frames'
 //     compare; 0: rounding alone);
 //   - control: a glide's frames are the inverse pass's; where the scene takes the homotopy's path (alt) some band is
-//     drawn from its first plane (a draw's carry.s), and with the hook none is; where it does not (a step before the
-//     glide's that is not onto, Inside regions), none is either way.
+//     drawn from its first plane (a draw's carry.s), and with the hook none is; where it does not, none is either way:
+//     a step before the glide's whose image is not the plane but at finitely many points (log: a strip), a whole path
+//     whose band walk stops by key (an affine step: the affine stop), Inside regions (a glide there draws the regions'
+//     own paths).
 // The scenes: the pull scene (the perf suite's stages3: z² → +1 → exp, shapes on planes 0-3) and with it a disc on plane
 // 3 and a slanted half-plane on plane 2, whose boundaries differ from member to member (the annulus's |w| does not);
-// z³ then cos with a disc on plane 2 (many sheets); 1/z then exp with a disc on plane 2 (1/z misses 0: not taken); the
-// pull scene Inside regions (not taken).
+// z³ then cos with a disc on plane 2 (many sheets); the guards, each red with its own check in invEdgeAlt taken out:
+// log then exp and (0.8 + 0.3i)z + 0.5 then exp, each with a disc on plane 2; and the pull scene Inside regions.
 // The draws' ms each way go in info (lavapipe, a quiet machine).
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
@@ -33,7 +35,8 @@ const SCENES = [
   ['pull', PULL, PULL_SHAPES, 'all', 110, [1, 4], [null, 2.3, 2.7], 2, true],
   ['pull with slanted shapes', PULL, PULL_SHAPES.concat(SKEW), 'all', 110, [1], [2.3, 2.7], 2, true],
   ['z³ then cos', [{ type: 'pown', params: { n: 3 }, on: true }, { type: 'cos', params: {}, on: true }], [{ id: 's1', kind: 'disc', c: [0.3, 0.4], r: 0.7, stage: 2 }], 'all', 110, [1, 4], [1.3, 1.7], 1, true],
-  ['1/z then exp', [{ type: 'recip', params: {}, on: true }, { type: 'exp', params: {}, on: true }], [{ id: 's1', kind: 'disc', c: [1.2, 0.5], r: 0.7, stage: 2 }], 'all', 110, [1], [1.5], 1, false],
+  ['log then exp', [{ type: 'log', params: {}, on: true }, { type: 'exp', params: {}, on: true }], [{ id: 's1', kind: 'disc', c: [1.2, 0.5], r: 0.7, stage: 2 }], 'all', 110, [1], [1.5], 1, false],
+  ['(0.8+0.3i)z+0.5 then exp', [{ type: 'affine', params: { a: '0.8+0.3i', b: '0.5' }, on: true }, { type: 'exp', params: {}, on: true }], [{ id: 's1', kind: 'disc', c: [1.2, 0.5], r: 0.7, stage: 2 }], 'all', 110, [1], [1.5], 1, false],
   ['pull Inside regions', PULL, PULL_SHAPES, 'in', 110, [1], [2.3], 2, false],
 ];
 // (each drawInverse's carry.s and ms, the GPU's time included: a 1-px read of its context before and after)
