@@ -3319,7 +3319,7 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
     const key = JSON.stringify(['inv2', sigs]);
     // (the limit and the count are Inverse's: Inverse.programOps counts the same ops, and its plans hold at most OPS_MAX)
     // (a REV op reads its table from the program's two textures: one table a program, GLSLRoots.revTables; the reason the
-    // first limit the program passes)
+    // first limit the program exceeds)
     const revs = GLSLRoots.revTables(ops), long = ops.filter((o) => o.kind !== 'X').length > Inverse.OPS_MAX;
     if (long || revs.length > 1) return { ok: false, reason: long ? 'chain too long' : 'two series-reversion tables', key };
     let slots = 0;
