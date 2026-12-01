@@ -2598,13 +2598,13 @@ ${newtKeep(P, NB)}${bk.single ? `    got = got || okv;
 ` : ''}  }
 }
 int ${P}_nb(Lf L) { return ixFin(L.u) ? ${NB} : 0; }
-bool ${P}_one_b(inout Lf L, int b) {
+${bk.ray ? Inverse.newtRimFns(P, c) : ''}bool ${P}_one_b(inout Lf L, int b) {
   vec2 w = L.u;
   float t = uInv[${c}].x;
   ${P}_roots(w, t);
   if (!${P}_k[b]) return false;
   vec2 u = ${P}_r[b];
-  return ixApply(L, u, cinv(${P}_d(u, t)), ${NOR});
+${bk.ray ? Inverse.newtRimApply(P) : `  return ixApply(L, u, cinv(${P}_d(u, t)), ${NOR});`}
 }
 `;
   }
@@ -3272,7 +3272,7 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
           }
           break;
         }
-        put(c, p.t, p.anchor ? p.anchor.y1 : -1, p.anchor ? p.anchor.re : 0, p.anchor ? p.anchor.y0 : 0);
+        put(c, p.t, p.anchor ? p.anchor.y1 : -1, p.anchor ? p.anchor.re : p.rim || 0, p.anchor ? p.anchor.y0 : 0);
         let cell = c + IX_SLOTS.NEWT;
         for (const q of p.back || []) { invOpValues(q, put, cell); cell += IX_SLOTS[q.kind] || 0; }
         if (p.pole) { put(cell, p.pole.p.re, p.pole.p.im, p.pole.res.re, p.pole.res.im); put(cell + 1, p.pole.reg.re, p.pole.reg.im, 0, 0); }
