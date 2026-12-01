@@ -2,12 +2,13 @@
 // Where a shader's link time goes on a slow compiler (Direct3D 11 compiles with FXC on the CPU at link time): the
 // exact programs the app links for a scene, linked one at a time on their own, as captured and in variants that say
 // what costs what. Two steps:
-//   node ci/fxc_time.js capture [--sides current,base=REF,...] [--scenes expsin,sinzz,cubic,default] [--out FILE] [--no-build]
+//   node ci/fxc_time.js capture [--sides current,base=REF,...] [--scenes expsin,sinzz,cubic,default] [--variants LABEL,...] [--out FILE] [--no-build]
 //     the steps view's scenes in this machine's Chrome (a fake KHR_parallel_shader_compile makes the app take its
 //     real-GPU paths: prestart, background links): every inverse program linked by a first glide (and, for expsin, by the
 //     globe's), per side: current is this checkout's build, any other side a commit's (ci/reference.js). Writes FILE
 //     (default ci/fxc/bundle.json): the unique programs (vertex and fragment source), their variants and the job
-//     list, the most informative first.
+//     list, the most informative first. --variants: the sides whose programs get the variants b and c (default: the
+//     first side).
 //   node ci/fxc_time.js time [--bundle FILE] [--budget-min 85] [--timeout-s 900] [--only RE] [--jobs 0,3,8] [--out FILE]
 //     links each job's program in a Chrome of its own (its program cache off, nothing else running: the link's own
 //     time, from the first shader compile to the link done, no parallel compile), kills the Chrome at the timeout,
@@ -134,6 +135,9 @@ const SCENES = {
   sinzz: { edit: 'sin(z)/z', phases: [['glide', GO(1)]] },
   cubic: { edit: 'z^3-2z+1', phases: [['glide', GO(1)]] },
   default: { phases: [['glide', GO(1)]] },
+  // (a typed sum of ten terms and a typed zeta: NEWT ops, Newton's method on the homotopy, whose programs evaluate the chain in the stepper)
+  sum10: { edit: 'sin(z)+cos(2z)+exp(z/3)+log(z+2)+z^5+1/(z-1)+sqrt(z)+tan(z/2)+sinh(z)+z^2*exp(-z)', phases: [['glide', GO(1)]] },
+  zeta: { edit: 'zeta(z)', phases: [['glide', GO(1)]] },
 };
 // (the same scenes under Inside regions: their carried program is the one with the shapes' tests, IX_CARRY without IX_WHOLE)
 for (const k of ['mk', 'expsin', 'default']) SCENES[`${k}-in`] = Object.assign({}, SCENES[k], { scope: 'in' });
@@ -181,7 +185,8 @@ async function captureScene(base, name, tree) {
     if (sc.edit) {
       await H.until(`!!document.querySelector('input[data-pkey="expr"]')`, 30000, 100);
       await H.ev(`(() => { const i = document.querySelector('input[data-pkey="expr"]'); i.focus(); i.value = ${JSON.stringify(sc.edit)}; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); i.blur(); return true; })()`);
-      from = await quiet(600000);
+      // (the links the edit starts count with the first phase: the page links a glide's inverse programs ahead of the press)
+      await quiet(600000);
     }
     const out = [];
     for (const [label, js] of sc.phases) {
@@ -230,8 +235,8 @@ async function capture() {
     const fs5 = p.fs.replace('const int IX_B = 3;', 'const int IX_B = 5;');
     progs.set(`${p.id}x5`, { ...p, id: `${p.id}x5`, key: String(p.key).replace(/\|B3$/, '|B5'), fs: fs5, srcKB: +((p.vs.length + fs5.length) / 1024).toFixed(1), in: p.in.map((s) => `${s.split('/')[0]}/mk/B5 (IX_B 5)`) });
   }
-  // the jobs, the most informative first. The first side is the reference of the variants (b, c): only its programs get
-  // them. First the Mountain King's MOB carry programs (the largest): each as the sides link it, then its b and c; then
+  // the jobs, the most informative first. Only the programs of the sides named by --variants (default: the first side)
+  // get the variants (b, c). First the Mountain King's MOB carry programs (the largest): each as the sides link it, then its b and c; then
   // every other program as captured (the scenes in the order given, the first side's first, small before large: a
   // timeout costs the most), then the variants of those, scene by scene
   const sceneOf = (p) => names.indexOf(p.in[0].split('/')[1]);
@@ -239,7 +244,8 @@ async function capture() {
   const isMk = (p) => p.in.some((s) => s.split('/')[1] === 'mk') && /MOB/.test(String(p.key)) && /carry/.test(String(p.key));
   const list = [...progs.values()].sort((p, q) => (isMk(q) - isMk(p)) || sceneOf(p) - sceneOf(q) || String(p.key).localeCompare(String(q.key)) || sideIdx(p) - sideIdx(q) || p.srcKB - q.srcKB);
   const sources = {}, job = (p, v, r) => { sources[`${p.id}:${v}`] = { vs: p.vs, fs: r.src }; return { prog: p.id, variant: v, srcKB: +((p.vs.length + r.src.length) / 1024).toFixed(1), changed: r.n }; };
-  const variantsOf = (p) => (sideIdx(p) === 0 ? VARIANTS.slice(1).map(([v, make]) => [v, make(p.fs)]).filter(([v, r]) => { if (!r.n || r.src === p.fs) { console.log(`[fxc] ${p.id} ${p.name}: variant ${v} changes nothing: left out`); return false; } return true; }) : []);
+  const vSides = new Set(opt('variants', sides[0].label).split(','));
+  const variantsOf = (p) => (p.in.some((s) => vSides.has(s.split('/')[0])) ? VARIANTS.slice(1).map(([v, make]) => [v, make(p.fs)]).filter(([v, r]) => { if (!r.n || r.src === p.fs) { console.log(`[fxc] ${p.id} ${p.name}: variant ${v} changes nothing: left out`); return false; } return true; }) : []);
   const ordered = [];
   for (const p of list.filter(isMk)) {
     ordered.push(job(p, 'a', { src: p.fs, n: 1 }));
@@ -295,7 +301,7 @@ async function timeAll() {
   for (const p of B.programs) {
     const by = (v) => rows.find((r) => r.id === p.id && r.variant === v);
     if (!rows.some((r) => r.id === p.id)) continue;
-    lines.push(`| ${esc(p.name)} \`${esc(String(p.key).slice(0, 40))}\` | ${p.in.join(', ')} | ${(by('a') || {}).srcKB || p.srcKB} | ${cell(by('a'))} | ${cell(by('b'))} | ${cell(by('c'))} |`);
+    lines.push(`| ${esc(p.name)} ${variantOf((B.sources[`${p.id}:a`] || { fs: '' }).fs)} \`${esc(String(p.key).slice(0, 40))}\` | ${p.in.join(', ')} | ${(by('a') || {}).srcKB || p.srcKB} | ${cell(by('a'))} | ${cell(by('b'))} | ${cell(by('c'))} |`);
   }
   const bad = rows.filter((r) => r.status && !/^(linked|skipped)/.test(r.status));
   if (bad.length) lines.push('', 'Not linked:', '', ...bad.map((r) => `- ${r.name} ${r.variant}: ${r.status}`));
