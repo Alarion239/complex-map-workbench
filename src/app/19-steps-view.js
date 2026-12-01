@@ -930,7 +930,7 @@
   // unbounded regions are). Each point z (on plane 0) is coloured with the colour plane's colour of it,
   // dcolor(f_T ∘ … ∘ f_1(z)), wherever the map takes it. Where several points land on one pixel, the one in front is
   // the tiling's own: the one nearest the window's centre, away from the map's poles (Inverse.sheetKey, svSheetKey)
-  const SV_ALL = { id: '__svAll', kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true, visible: true };
+  const SV_ALL = { id: '__svAll', kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true, visible: true, whole: true };
   // the reason svInvPaths gives when Inside regions has no area shape to draw (a curve, a point: strokes only): nothing
   // region-wise is drawn then, so a glide frame's path reads 'none'
   const SV_NO_AREA = 'no area region to draw';
