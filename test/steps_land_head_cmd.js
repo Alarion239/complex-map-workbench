@@ -16,7 +16,11 @@
 //   chip's hiding on (when it hides, at the resize, then when it shows: its fold changes its size and fits nothing
 //   more), not once over IDLE_FRAMES idle frames, and no ResizeObserver loop is reported;
 // - the height axis (the last frame's labels, __cmwLandTicks) has no two labels less than 18 px apart on the screen, at
-//   plane w₁ and w₂ at rest and held between them.
+//   plane w₁ and w₂ at rest and held between them;
+// - the height ruler's name (__cmwLandHeight) on a frame held mid-glide is the one at rest on the plane the floor's axis
+//   names name there (the nearer plane): held at x = 1.4 it is w₁'s at rest, at 1.6 and at the glide's last frames
+//   (1.999, 1.9999) w₂'s, so nothing changes when the glide comes to rest on w₂ (#2825); and from w₂ back the same, held
+//   at 1.0001, 1.001 and 1.4 it is w₁'s.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views shard (ci/browser_shards.js)
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -104,5 +108,21 @@ for (const x of [1, 1.5, 2]) {
   info.ticks[x] = ys;
   const gap = ys.length > 1 ? Math.min(...ys.slice(1).map((y, i) => y - ys[i])) : 99;
   ok(`x = ${x}: the height axis has labels, none under 18 px from the next`, ys.length >= 2 && gap >= 18, ys);
+}
+// ---- the height ruler's name, held mid-glide and at rest ----
+const nameAt = async (from, x) => {
+  await ev(`__cmwSteps({ go: ${from}, now: true }); 1`);
+  await settled({ max: 60000 });
+  if (x !== from) { await ev(`__cmwSteps({ x: ${x} }); 1`); await settled({ max: 60000 }); }
+  await ev(`await ${rAF2}; 1`);
+  return ev('__cmwLandHeight()');
+};
+const rest = { 1: await nameAt(1, 1), 2: await nameAt(2, 2) };
+info.heightName = { rest, held: {} };
+ok('control: the height ruler names the height at rest on w₁ and on w₂, and they differ', !!rest[1] && !!rest[2] && rest[1] !== rest[2], rest);
+for (const [from, x, at] of [[1, 1.4, 1], [1, 1.6, 2], [1, 1.999, 2], [1, 1.9999, 2], [2, 1.0001, 1], [2, 1.001, 1], [2, 1.4, 1]]) {
+  const n = await nameAt(from, x);
+  info.heightName.held[`${from}→${x}`] = n;
+  ok(`the height ruler's name held at x = ${x} (from w${'₀₁₂'[from]}) is w${'₀₁₂'[at]}'s at rest`, n === rest[at], { n, rest: rest[at] });
 }
 return { pass: fails.length === 0, fails, info };
