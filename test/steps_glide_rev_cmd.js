@@ -259,10 +259,11 @@ await view(1440, 900, false, false);
   await ev(`__cmwSet('srcView', { cx: 0, cy: 0.3, s: 1200 }), 1`);
   const wb = await settled({ only: true, max: 60000, until: '__cmwGlideRev().busy' });
   await ev(`(() => { window.__tbl = []; window.__tblI = setInterval(() => { const s = __cmwSteps(), k = __cmwGlideRev(); window.__tbl.push([s.moving && s.x > 0 && s.x < 1 ? 1 : 0, k.cur && k.cur.id]); }, 10); return 1; })()`);
-  // (the Play gate off for the press: it would wait on the glides made ready, which wait on the held table)
-  await ev('__cmwSteps({ gate: false }), __cmwSteps({ go: 1 }); const t = setInterval(() => { const s = __cmwSteps(); if (s.moving && s.x > 0) { clearInterval(t); __cmwGlideRev({ hold: false }); } }, 5); 1');
+  // (the Play gate off for the press: it would wait on the glides made ready, which wait on the held table; the test clock
+  // on, 10 ms a frame, so the glide lasts its frames whatever they cost and the table lands under it)
+  await ev('__cmwSteps({ gate: false, clock: 10 }), __cmwSteps({ go: 1 }); const t = setInterval(() => { const s = __cmwSteps(); if (s.moving && s.x > 0) { clearInterval(t); __cmwGlideRev({ hold: false }); } }, 5); 1');
   await settled({ max: 180000, until: '__cmwSteps().x === 1 && !__cmwSteps().moving' });
-  await ev('__cmwSteps({ gate: true }), 1');
+  await ev('__cmwSteps({ gate: true, clock: 0 }), 1');
   await settled({ max: 60000, until: `__cmwGlideRev().cur.id !== ${kg}` });
   const tbl = await ev('clearInterval(window.__tblI), window.__tbl'), kl = await ev('__cmwGlideRev()');
   const under = tbl.filter((t) => t[0] === 1), changed = under.filter((t) => t[1] !== under[0][1]).length, id = kl.cur.id;
