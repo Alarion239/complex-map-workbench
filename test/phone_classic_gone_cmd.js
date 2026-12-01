@@ -9,7 +9,9 @@
 //   steps view and the tour use;
 // - each sheet the steps view's phone opens (the Editor, More tools, Display, More) opens and closes;
 // - ?view=classic opened at 1440 x 900 opens the steps view: the root is .sv, not .classic; narrowed to 390 x 844 it takes the
-//   phone layout.
+//   phone layout;
+// - the page has none of the classic views' test hooks (__cmwSetMain, __cmwSetView, __cmwMorph), and __cmwSet of a classic
+//   view field (rightMode) leaves the view as it was.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
@@ -65,4 +67,8 @@ await view(390, 844, false, true);
 await settled({ max: 20000, until: `document.documentElement.classList.contains('ph') || !document.documentElement.classList.contains('sv')` });
 const nl = info.narrowed = await layout();
 ok('?view=classic narrowed to a phone\'s width takes the phone layout', nl.root.includes('sv') && nl.root.includes('ph') && nl.classic.length === 0, nl);
+// the classic views' test hooks: none is defined, and a classic view field set through __cmwSet does not move the view
+const hooks = info.hooks = await ev(`(() => { const before = JSON.stringify(__cmwView()); const moved = []; for (const m of ['image', 'color', '3d']) { try { __cmwSet('rightMode', m); } catch (e) { return { threw: String(e) }; } if (JSON.stringify(__cmwView()) !== before) moved.push(m); } return { defined: ['__cmwSetMain', '__cmwSetView', '__cmwMorph'].filter((h) => typeof window[h] !== 'undefined'), moved }; })()`);
+ok('the page has none of the classic views\' test hooks (__cmwSetMain, __cmwSetView, __cmwMorph)', !!hooks && !hooks.threw && hooks.defined.length === 0, hooks);
+ok('__cmwSet(\'rightMode\', …) leaves the view as it was (image, color and 3d each)', !!hooks && !hooks.threw && Array.isArray(hooks.moved) && hooks.moved.length === 0, hooks);
 return { pass: fails.length === 0, fails, info };
