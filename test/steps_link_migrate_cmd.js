@@ -55,7 +55,8 @@ const CASES = [
   ['z-sphere under X → Y (leftSphere)', { ...XY, rightMode: 'image', leftSphere: true }, { on: true, x: 0, T: 3, scope: 'in', surf: 'sphere' }],
   ['U-b view without main (landscape)', { ...XY, rightMode: undefined, view: { L: { surf: 'land', phase: true } } }, { on: true, surf: 'land' }],
   ['view with main phase', { ...XY, rightMode: undefined, view: { main: 'phase', P: { surf: 'plane', eq: false }, D: { phase: true } } }, { on: true, x: 0, scope: 'all', surf: 'plane' }],
-  ['deformation range and figMorph (Deformation open)', { ...XY, homRange: { a: 2, b: 3 }, figMorph: { T: 1.5 } }, { on: true, homRange: [2, 3], morphOpen: false }],
+  // (the Deformation's moment is where the steps view opens: parked between planes 1 and 2)
+  ['deformation range and figMorph (Deformation open)', { ...XY, homRange: { a: 2, b: 3 }, figMorph: { T: 1.5 } }, { on: true, x: 1.5, homRange: [2, 3], morphOpen: false }],
   // (solo() is 'L' while the steps view is on: it has one pane, so a saved solo R does not expand a pane)
   ['solo R (the right pane expanded)', { ...XY, rightMode: 'image', solo: 'R' }, { on: true, x: 0, T: 3, scope: 'in', surf: 'plane', solo: 'L' }],
   ['right pane camera (rightView)', { ...XY, rightMode: 'image', rightView: { cx: 0.5, cy: -0.25, s: 120 } }, { on: true, x: 0, scope: 'in' }],
@@ -67,15 +68,15 @@ let n = 0;
 for (const [name, st, want] of CASES) {
   n++;
   const ns = 'lmig' + n + Date.now();
-  // the classic-era state is saved for ns, then the steps view opens on it
-  // the save is written by the classic view (a classic-era save), then the steps view opens it: the view the classic page reads is the
-  // state's own, and the steps view adopts its equivalent (Views.svOf)
+  // the classic-era state is saved for ns and opened, then opened again from the state the page saved: the page reads the save's
+  // view as its own, and the steps view adopts its equivalent (Views.svOf); a save with the Deformation open (figMorph) opens
+  // parked at its moment
   await loadView('classic', ns, st);
   await settled({ max: 15000, only: true, until: "typeof __cmwState === 'function'" });   // (the hook alone: a pane still refining does not hold it)
-  const asLoaded = await ev('__cmwState().view');   // (the classic view's picture of the save)
+  const asLoaded = await ev('__cmwState().view');   // (the page's picture of the save)
   info[name + ' (as loaded)'] = asLoaded;
   if (name in LOADED_MAIN) { const L = LOADED_MAIN[name]; ok(name + ': the saved view is loaded as ' + L.main, asLoaded && asLoaded.main === L.main && (!L.side || asLoaded[L.side].surf === L.surf), asLoaded); }
-  await openAt(`${BASE}/test.html?ns=${ns}&view=steps`);
+  await openAt(`${BASE}/test.html?ns=${ns}&view=steps`, !!st.figMorph);
   const got = await ev(READ);
   info[name] = got;
   for (const k of Object.keys(want)) ok(`${name}: ${k}`, eq(got[k], want[k]), { k, want: want[k], got });
