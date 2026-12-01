@@ -11,7 +11,9 @@
   // from: the plane whose picture the pane showed at rest when this glide began (a canvas copy: fromShot), null once its
   // fade is over; to: the plane whose rest picture toShot holds, null if none is drawn; rest: the key of the picture the
   // pane shows when it is a plane at rest (its plane and what it was drawn for), null otherwise
-  const svFade = { from: null, to: null, rest: null, fromShot: null, toShot: null };
+  // x: the fade's reach, SV_FADE_X (the tests' __cmwSteps({ fade }) sets it, 0 for none: the render-ahead suites compare the frames
+  // as the glide draws them)
+  const svFade = { from: null, to: null, rest: null, fromShot: null, toShot: null, x: SV_FADE_X };
   const svFadeKey = (pane) => [Math.round(SV.g.x), pane.pw, pane.ph, pane.dpr, S.srcView.cx, S.srcView.cy, S.srcView.s, chainSig[nSteps()], SV.surf].join('|');
   // a copy of the pane's canvas in shot (made or reused)
   function svFadeCopy(pane, shot) {
@@ -47,7 +49,7 @@
     svFade.rest = null;
     // (a glide that is about to arrive: the rest picture of its plane, drawn once as svRestAt draws a waiting glide's)
     const x = SV.g.x, tgt = SV.anim ? SV.anim.to : null;
-    if (tgt !== null && Number.isInteger(tgt) && tgt !== svFade.from && svFade.to !== tgt && Math.abs(tgt - x) < SV_FADE_X) {
+    if (tgt !== null && Number.isInteger(tgt) && tgt !== svFade.from && svFade.to !== tgt && Math.abs(tgt - x) < svFade.x) {
       SV.core = 'still'; svPlotsDrop();
       svRestAt(tgt, pane, still);
       svFade.toShot = svFadeCopy(pane, svFade.toShot);
@@ -55,7 +57,7 @@
     }
     SV.core = 'carry';
     svDrawPlane(pane, still);
-    const fa = svFade.from === null ? 0 : 1 - Math.abs(x - svFade.from) / SV_FADE_X;
+    const fa = svFade.from === null ? 0 : 1 - Math.abs(x - svFade.from) / svFade.x;
     if (fa > 0) svFadeOver(pane, svFade.fromShot, fa); else svFade.from = null;
-    if (svFade.to !== null) svFadeOver(pane, svFade.toShot, 1 - Math.abs(svFade.to - x) / SV_FADE_X);
+    if (svFade.to !== null) svFadeOver(pane, svFade.toShot, 1 - Math.abs(svFade.to - x) / svFade.x);
   }
