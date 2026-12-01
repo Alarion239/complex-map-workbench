@@ -9,7 +9,9 @@
 // - o.px: the device pixels [[x, y]] of o.frame to work out;
 // - o.spec: the glide's map spec, { mode: 1, base, hi, t } (svGlideMap's), whose CPU twin is __cmwEval('cpuMap');
 // - o.sheets: how many of the frame's sheets to solve on (the record's count by default: the chain as it is and its
-//   copies, svGlideSheets); o.seeds: [columns, rows] of Newton's seeds (default [12, 8]) over SPAN times the frame's window.
+//   copies, svGlideSheets); o.seeds: [columns, rows] of Newton's seeds (default [12, 8]) over SPAN times the frame's window;
+// - o.flip (a control's): the source cut's angle in degrees (a ray from 0); a front point within FLIP_ARG of it in
+//   argument is coloured as its mirror image across the ray, the point on the cut's other lip.
 // At each pixel w: the points z with H_u(z) = w on each sheet (H_u that sheet's CPU twin, __cmwEval's spec.sheet), by
 // Newton's method from every seed, all pixels and seeds in step, one twin call per step; the front point is the first
 // sheet's with any (the exact pass draws the chain as it is and then its copies, nearest first, and the first drawn wins),
@@ -17,10 +19,11 @@
 // (at opacity 1: its alpha is not composited). Its colour is plane b's own colour at its value there, G_{base→hi}(z) on
 // its sheet (the copies take plane b's colour, as the exact pass colours them): o.base's pixels, bilinear at that value.
 // Answers { n, sheets, none (no point on any sheet), off (the value off o.base's canvas), line (the value by a colour line
-// of o.base: __giRange over 12, test/lib/pixel_diff.js), front: { sheet: count }, col: per pixel [r, g, b] or null }.
+// of o.base: __giRange over 12, test/lib/pixel_diff.js), front: { sheet: count }, flipped (o.flip's: the front points
+// moved to the other lip), col: per pixel [r, g, b] or null }.
 // The page needs pixel_diff.js's SCRIPT (window.__giRange) defined first.
 (() => {
-  const SPAN = 1.5;
+  const SPAN = 1.5, FLIP_ARG = 0.05;
   // (a root is kept when |H_u(z) - w| is within RES of 1 + |w|; two roots on a sheet within SAME of 1 + |z| are one)
   const RES = 1e-9, SAME = 1e-6, ITERS = 40;
   const SCRIPT = `window.__sheetRef = (o) => {
@@ -62,14 +65,24 @@
       R.push({ s, z: q.z });
     });
   }
-  const out = { n: ws.length, sheets: n, none: 0, off: 0, line: 0, front: {}, col: ws.map(() => null) };
+  const out = { n: ws.length, sheets: n, none: 0, off: 0, line: 0, front: {}, flipped: 0, col: ws.map(() => null) };
+  // (o.flip: a point near the cut's ray, z = r e^(i phi), moved to e^(2 i th) conj(z), its mirror image across the ray th)
+  const th = o.flip != null ? o.flip * Math.PI / 180 : null;
+  const lip = (z) => {
+    if (th == null) return z;
+    const d = Math.atan2(z[1], z[0]) - th, a = Math.atan2(Math.sin(d), Math.cos(d));
+    if (Math.abs(a) > ${FLIP_ARG}) return z;
+    out.flipped++;
+    const c = Math.cos(2 * th), s = Math.sin(2 * th);
+    return [c * z[0] + s * z[1], s * z[0] - c * z[1]];
+  };
   // (the front point: the first sheet's, then Inverse.order on the sheet key)
   const front = roots.map((R) => {
     if (!R.length) { out.none++; return null; }
     const s = Math.min(...R.map((e) => e.s));
     const lay = Inverse.order(R.filter((e) => e.s === s).map((e) => { const z = { re: e.z[0], im: e.z[1] }, k = g.key ? g.key(z) : 0; return { z, k, D: k, lam: null }; }));
     out.front[s] = (out.front[s] || 0) + 1;
-    return { s, z: [lay[0].z.re, lay[0].z.im] };
+    return { s, z: lip([lay[0].z.re, lay[0].z.im]) };
   });
   // (each front point's value on plane b, on its sheet, and plane b's colour there)
   const at = (x, y, c) => P[4 * (y * W + x) + c];
