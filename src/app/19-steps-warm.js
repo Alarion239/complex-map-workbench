@@ -65,14 +65,16 @@
   // the scope not shown, and the jobs that link its programs at rest, as no pane's yet (GLR's offView): under Inside regions
   // the regions' mask's program (the tiling's inverse program at opacity 1, GLR.inverseRequest), then the plane shown's frame at rest (svRestWarmPlanes'
   // [0]), then each part of the first of the jobs' glides (the glide on, or on the last plane the glide into it); none when
-  // that scope colours the same shapes as the one shown (Inside regions with no regions to mask: the whole plane in both)
+  // that scope colours the same shapes as the one shown (Inside regions with no regions to mask: the whole plane in both),
+  // and none where links are slow (GLR.slowLinks: Direct3D's FXC links them on the CPU, so links at rest after every edit
+  // would cost more than the scope's own variant saves; there a switch of scope links them)
   const svOtherScope = () => (SV.scope === 'in' ? 'all' : 'in');
   function svOtherScopeJobs() {
     const scope = svOtherScope(), same = (hom) => {
       const a = svCarryShapes(hom), o = svCarryShapes(hom, scope);
       return !!a && !!o && a.length === o.length && a.every((x, i) => x === o[i]);
     };
-    if (svInvWarmOff || (same(false) && same(true))) return [];
+    if (svInvWarmOff || (GLR.slowLinks && GLR.slowLinks()) || (same(false) && same(true))) return [];
     const G = svInvGlides(), first = G.filter((g) => g.b === G[0].b);
     const mask = /** @type {any[]} */ (svMaskOn(scope) && GLR.inverseRequest ? [{ mask: true, scope }] : []);
     return mask.concat(svRestWarmPlanes([0]).map((k) => ({ b: k, u: null, asked: false, scope })), first.map((g) => ({ b: g.b, u: g.u, asked: false, scope })));
