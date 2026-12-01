@@ -4,7 +4,7 @@
 //   node ci/newt_ab.js [--base REF] [--keep] [--no-control]      REF defaults to origin/claude/funny-darwin-l5uis3
 // Builds REF and the working tree, records both, and requires equal records: exit 1 on any differing target.
 // Negative control: a third build of the working tree with the forward difference's step h (1e-3 (1 + |u|) in the Newton
-// kit's _fd) moved to the next float32 must differ from the base in at least CONTROL_MIN of its targets, else the
+// kit's _run, which its central difference for the members' derivative shares) moved to the next float32 must differ from the base in at least CONTROL_MIN of its targets, else the
 // comparison cannot see a change and the run fails.
 // Needs the browser setup of ci/README.md (CHROME_BIN, CMW_ANGLE, CMW_CHROME_ARGS). CMW_NEWT_AB_ONLY narrows the scenes.
 const fs = require('fs');
@@ -17,8 +17,8 @@ const argv = process.argv.slice(2);
 const opt = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
 const BASE = opt('--base', 'origin/claude/funny-darwin-l5uis3');
 // The forward difference's step in src/glsl.js and its control value (1e-3 and 1.0000002e-3 are neighbouring float32s).
-const FD = 'vec2 ${P}_fd(vec2 u, vec2 hu, float t) { float h = 1e-3 *', FD_CONTROL = 'vec2 ${P}_fd(vec2 u, vec2 hu, float t) { float h = 1.0000002e-3 *';
-// the share of the targets the control must change: every Newton step but the dual op's takes _fd
+const FD = 'if (e == 0) h = 1e-3 *', FD_CONTROL = 'if (e == 0) h = 1.0000002e-3 *';
+// the share of the targets the control must change: every Newton step but the dual op's takes h
 const CONTROL_MIN = 0.25;
 // Files the recording needs in a tree that predates them.
 const KIT = ['test/newt_ab_cmd.js', 'ci/suite_views.js', 'ci/browser_shards.js'];

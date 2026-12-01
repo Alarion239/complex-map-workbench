@@ -19,14 +19,14 @@ const GLChain = require('../src/glsl.js');
 let bad = 0, n = 0;
 const check = (name, ok, info = '') => { n++; if (!ok) { bad++; console.log('FAIL', name, info); } };
 
-// H evaluations per member function of a NEWT op with a forward-difference step: _run's _step 2 (H and the forward
-// difference _fd) + _run's _hit 1 + the members' derivative _d 2 (a central difference); its roots pass: _step 2 + _hit 1
-const NEWT_H_SITES = 5, NEWT_H_SITES_PASS = 3;
-// a dual op (the step writes H' with H): _step 1 + _hit 1 + _d 1; its roots pass: _step 1 + _hit 1
-const NEWT_H_SITES_DUAL = 3, NEWT_H_SITES_DUAL_PASS = 2;
-// a polynomial op: _run 3 + _d 2 + the stored roots' _hit 1; its roots pass: _run 3 + the stored roots' _hit 1 (the count
+// H evaluations per member function of a NEWT op: _run's one (its loop evaluates H once a pass, for the Newton step with
+// its forward difference, the hit test and the members' derivative alike, and _roots reaches the derivative through it);
+// its roots pass: the same one. A dual op (the step writes H' with H) the same
+const NEWT_H_SITES = 1, NEWT_H_SITES_PASS = 1;
+const NEWT_H_SITES_DUAL = 1, NEWT_H_SITES_DUAL_PASS = 1;
+// a polynomial op: _run 1 + _d 2 + the stored roots' _hit 1; its roots pass: _run 1 + the stored roots' _hit 1 (the count
 // reads the text, which holds the stored roots' check under #if, compiled only in the inverse program)
-const NEWT_H_SITES_POLY = 6, NEWT_H_SITES_POLY_PASS = 4;
+const NEWT_H_SITES_POLY = 4, NEWT_H_SITES_POLY_PASS = 2;
 const TS = [0.3, 0.7];
 const St = (type, params = {}) => ({ type, params: Object.assign(Funcs.defaults(type), params), on: true });
 // [name, step, kind of its NEWT op, bound, roots pass's bound]

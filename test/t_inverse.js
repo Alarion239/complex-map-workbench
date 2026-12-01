@@ -1308,12 +1308,12 @@ const FLOOR_ZETA = { 0.25: 1, 0.5: 0.95, 0.75: 0.95, 0.9: 1, 0.99: 0.95 };
 // step at each grid stage k / NEWT_K, then one at t) is Newton with H' by the forward difference over NEWT_FD (1 + |u|) from
 // H(u), glsl.js's _step, step for step. Where a stage's one step leaves |H - w| large the walk leaps between basins and the
 // derivative decides where it lands: at the zeta pixel w = 0.0875 + 25.3125i of #1396, t = 0.5, a central difference over
-// 1e-6 (1 + |u|) walked to -0.905 + 38.244i, where the kit's walk ends on none. glsl.js's _fd has the same step. Member
+// 1e-6 (1 + |u|) walked to -0.905 + 38.244i, where the kit's walk ends on none. glsl.js's _run has the same step. Member
 // 1's deflated steps (glsl.js's _run in its DEFL phase, _step deflated by dz) too.
 {
   const GLSL = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'glsl.js'), 'utf8');
-  const fdAt = /_fd\(vec2 u, vec2 hu, float t\) \{ float h = ([0-9.e-]+) \* \(1\.0 \+ cx_abs\(u\)\)/.exec(GLSL);
-  check('glsl.js\'s _fd differences H over InvOps.NEWT_FD (1 + |u|)', !!fdAt && Number(fdAt[1]) === InvOps.NEWT_FD, fdAt && fdAt[1]);
+  const fdAt = /if \(e == 0\) h = ([0-9.e-]+) \* \(1\.0 \+ cx_abs\(u\)\)/.exec(GLSL);
+  check('glsl.js\'s _run differences H over InvOps.NEWT_FD (1 + |u|)', !!fdAt && Number(fdAt[1]) === InvOps.NEWT_FD, fdAt && fdAt[1]);
   const fdStep = (u, w, f) => { const fu = f(u), h = InvOps.NEWT_FD * (1 + CX.abs(u)); return CX.sub(u, CX.div(CX.sub(fu, w), CX.scale(CX.sub(f(CX.add(u, { re: h, im: 0 })), fu), 1 / h))); };
   const CASES = [['zeta', 0.5, [[0.0875, 25.3125], [0.5, 14], [-3, 20], [2, 30]]], ['zeta', 0.75, [[0.0875, 25.3125], [1, 8]]], ['series', 0.5, [[1, 1], [-2, 0.5]]]];
   for (const [type, t, ws] of CASES) {
