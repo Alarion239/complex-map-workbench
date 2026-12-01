@@ -930,7 +930,10 @@
     // (the corner holds one note: the cue gives way to the "Compiling…" note on the frames that draw it, and only those;
     // and to the Play gate's message while that is up, which lies over the corner on a phone, as "Compiling…" does in
     // waitNotes)
-    if (!waitNotes(pane, role, st, now) && cornerCue && now - reptT >= CUE_DELAY_MS && !svGateMessageUp()) { const text = reptTip(reptProg), box = cornerNote(pane, text); if (box) { paneGl[role].cueBox = box; paneGl[role].cue = text; } }
+    const drew = waitNotes(pane, role, st, now);
+    // (a frame of the plane itself that draws no "Compiling…" note: none is on the canvas now; a side draw leaves the canvas's alone)
+    if (!drew && !offRender && !artMode && !sideDraw) compileUp = false;
+    if (!drew && cornerCue && now - reptT >= CUE_DELAY_MS && !svGateMessageUp()) { const text = reptTip(reptProg), box = cornerNote(pane, text); if (box) { paneGl[role].cueBox = box; paneGl[role].cue = text; } }
   }
   // the notes of a frame that waits for programs: "Preparing the GPU…" once they have waited 1.5 s, else the "Compiling…"
   // corner note once the frame has stood in for a compiling program for 300 ms; true when the "Compiling…" note was drawn
@@ -961,7 +964,12 @@
   // the compiling note: small and quiet, in the pane's lower left corner (compileBox: where it was last drawn, in the pane's CSS px,
   // with t, the time of the frame that drew it; null when the last frame that would draw it gave it no room)
   let compileBox = null;
-  function compileNote(pane, t) { const box = cornerNote(pane, $t('Compiling…')); compileBox = box && Object.assign(box, { t }); }
+  // (compileUp: the note is on the plane's canvas now, drawn by its last frame of its own, not a side draw's)
+  let compileUp = false;
+  function compileNote(pane, t) { const box = cornerNote(pane, $t('Compiling…')); compileBox = box && Object.assign(box, { t }); compileUp = !!box; }
+  // a corner note on the left plane's canvas now ("Compiling…", or the REPT cue): what stands over the corner later (the glide's
+  // formula tile, svTileSync) has the plane drawn again, so the note stands clear of it
+  const cornerNoteUp = () => compileUp || !!(paneGl.L && paneGl.L.cueBox);
   // the boxes that float over a phone plane's foot while they show, in the pane's CSS px: the context bar (bar: true), the steps view's
   // message and the landscape construction chip. The bar is where it comes to rest: while it slides in, its box less the slide's
   // translation (a frame drawn then may be the last one for a while, and its note must hold where the bar stops)
@@ -971,6 +979,14 @@
     return [bar, document.querySelector('#toastHost .toast'), document.querySelector('#plotL > .draft-chip.cm-on')]
       .filter((el) => el && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden')
       .map((el) => { const r = el.getBoundingClientRect(), dy = slide(el); return { left: r.left - pr.left, right: r.right - pr.left, top: r.top - dy - pr.top, bottom: r.bottom - dy - pr.top, bar: el === bar }; });
+  }
+  // the steps view's glide formula tile (#svTile, "w₁ = z²") while it shows, in the pane's CSS px: it stands over the plane's lower left
+  // corner on a glide frame, on the desk as on a phone (null: not shown)
+  function tileBox(pane) {
+    const el = document.getElementById('svTile');
+    if (!el || el.hidden || !el.getClientRects().length) return null;
+    const r = el.getBoundingClientRect(), pr = pane.canvas.getBoundingClientRect();
+    return { left: r.left - pr.left, right: r.right - pr.left, top: r.top - pr.top, bottom: r.bottom - pr.top, bar: false };
   }
   const CORNER_GAP = 8;   // the corner note's gap above the plane's foot and from a box over it, px: the plane's keys' (.viewstack in phone.css)
   // a small quiet note of text in the pane's lower left corner: its box, in the pane's CSS px (null: not drawn, for want of room)
@@ -984,11 +1000,13 @@
     let top = pane.h - bh - CORNER_GAP;
     // (on a phone's plane the note's place is where it rises to with the context bar, by the bar's height while it shows, its foot level
     // with the plane's keys' (--ph-lift's bar); or, where that is not clear, the nearest place to it above or below a box floating over
-    // the plane's foot that is. Clear: whole inside the plane, CORNER_GAP from the message and the chip, and meeting neither the bar nor
-    // the plane's readout and colour key. With no such place it gives way: drawn whole or not at all, and drawn again on the first frame
-    // with room; the LED's label and #ledLive say it all the while)
-    if (Phone.isOn()) {
-      const boxes = footBoxes(pane), chips = chipBoxes(pane), bar = Phone.shownCtxBar();
+    // the plane's foot that is. Clear: whole inside the plane, CORNER_GAP from the message, the chip and the glide's formula tile, and
+    // meeting neither the bar nor the plane's readout and colour key. On the desk the tile is the one box it stands clear of. With no
+    // such place it gives way: drawn whole or not at all, and drawn again on the first frame with room; the LED's label and #ledLive
+    // say it all the while)
+    const phone = Phone.isOn(), tile = tileBox(pane);
+    if (phone || tile) {
+      const boxes = (phone ? footBoxes(pane) : []).concat(tile ? [tile] : []), chips = phone ? chipBoxes(pane) : [], bar = phone ? Phone.shownCtxBar() : null;
       const near = (o, y, g) => x0 < o.right && x0 + bw > o.left && y < o.bottom + g && y + bh > o.top - g;
       const clear = (y) => y >= 0 && y + bh <= pane.h && !boxes.some((o) => near(o, y, o.bar ? 0 : CORNER_GAP)) && !chips.some((o) => near(o, y, 0));
       const rise = top - (bar ? bar.offsetHeight : 0);
