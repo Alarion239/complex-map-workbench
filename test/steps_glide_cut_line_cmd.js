@@ -14,6 +14,11 @@
 //   The plane at rest strokes its hatches every 7 px from the ray's entry into its box widened 1.2 times (drawCuts), and a
 //   glide frame stroked them from the branch point's image: where that is off the box, the strokes jumped along the line by
 //   the two places' distance modulo 7 px. A glide frame strokes them from the image of that entry (hatchFrom).
+// And a gently curved bank at a high zoom is one line: √z then 1/(w − 1), parked at rest on plane 2, centred on the image
+// (−0.5, 0.5) of the solid bank (a circle of radius 0.5) at ×1e5 and ×1e6 (CURVE). cutBank splits a chord that bends until
+// its pieces are flat, and at such a zoom a flat piece is still hundreds of px long; each of them is halved as a long chord
+// is. The banks drawn (__cmwCutCurves) have no step crossing the pane longer than strokeCurves' jump span (CUT_JUMP, 0.25, of
+// the pane's longer side), where the pen would lift.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -63,5 +68,32 @@ for (const [name, state, ms] of SCENES) {
   ok(`${name}: the held frame's hatches are where the rest frame's are (at least ${TIP_KEPT} of their columns)`, !!r.tips && r.tips.rest > 0 && r.tips.kept >= TIP_KEPT, r.tips);
   await ev('__cmwSteps({ clock: 0, go: 0, now: true }); 1');
   await settled({ max: 60000, until: '!__cmwSteps().moving' });
+}
+const CURVE = (s) => ({ shapes: [], steps: [{ type: 'root', params: { n: 2, cut: 180 }, on: true }, { type: 'mobius', params: { a: '0', b: '1', c: '1', d: '-1' }, on: true }], srcView: { cx: -0.5, cy: 0.5, s }, sv: { at: 2, T: 1, scope: 'all', surf: 'plane' }, sheets: false });
+for (const [name, state] of [['curved ×1e5', CURVE(1e5)], ['curved ×1e6', CURVE(1e6)]]) {
+  await loadView('steps', 'svcutcurve' + Date.now(), state);
+  await settled({ max: 30000, until: READY });
+  await settled({ max: 60000 });
+  // (each bank's steps between two drawn points whose segment crosses the pane, by slabs: how many, and the longest)
+  const r = info[name] = await ev(`(() => {
+    const c = document.getElementById('canvasL').getBoundingClientRect(), W = c.width, H = c.height, J = 0.25 * Math.max(W, H);
+    const cross = (a, b) => {
+      let lo = 0, hi = 1;
+      for (const [p0, d, sz] of [[a[0], b[0] - a[0], W], [a[1], b[1] - a[1], H]]) {
+        if (d === 0) { if (p0 < 0 || p0 > sz) return false; continue; }
+        const t0 = -p0 / d, t1 = (sz - p0) / d; lo = Math.max(lo, Math.min(t0, t1)); hi = Math.min(hi, Math.max(t0, t1));
+      }
+      return hi >= lo;
+    };
+    const banks = __cmwCutCurves().map((cv) => {
+      let n = 0, max = 0;
+      for (let i = 1; i < cv.s.length; i++) { const a = cv.s[i - 1], b = cv.s[i]; if (a && b && cross(a, b)) { n++; max = Math.max(max, Math.hypot(b[0] - a[0], b[1] - a[1])); } }
+      return { solid: cv.solid, crossing: n, longest: Math.round(max) };
+    });
+    return { view: __cmwLandViews().left, J: Math.round(J), banks };
+  })()`);
+  const solid = r.banks.find((b) => b.solid);
+  ok(`${name}: the solid bank crosses the pane`, !!solid && solid.crossing > 0, r);
+  ok(`${name}: no step of a bank across the pane is longer than the jump span (${r.J} px)`, r.banks.every((b) => b.longest <= r.J), r);
 }
 return { pass: fails.length === 0, fails, info };

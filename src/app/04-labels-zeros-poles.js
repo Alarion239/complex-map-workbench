@@ -520,7 +520,7 @@
   // image bends, as at a corner of arcosh's half-strip, a glide frame's polyline is the full set's, its length past
   // the bend is the same, and the dashes laid along it (strokeCurves) keep their phase when the glide arrives on the
   // plane at rest. A visible chord longer than strokeCurves' jump (CUT_JUMP of the pane) that passes near the pane is
-  // halved until it is not, down to CUT_LONG_DEPTH halvings
+  // halved until it is not, down to CUT_LONG_DEPTH halvings, a split's flat pieces as well
   function cutBank(pane, c, F, side, win, proj, step = 1) {
     const a = c.ang + side * 1e-7, Rm = 1.5 * Math.max(win.x1 - win.x0, win.y1 - win.y0) + CX.abs(c.p);
     const pts = [], ws = [];
@@ -530,10 +530,20 @@
       return { i, w, q: CX.isFin(w) ? (proj ? proj(w) : pane.w2s(w)) : null };
     };
     const put = (p) => { pts.push(p.q); if (CX.isFin(p.w)) ws.push([p.w.re, p.w.im]); };
-    const split = (i0, p0, i1, p1, depth) => {
-      if (depth >= CUT_DEPTH || !p0.q || !p1.q) return;
+    // (a chord near the pane longer than the step strokeCurves takes for a jump is halved until it is not: a straight bank
+    // seen at a high zoom, its samples hundreds of px apart, is one line, and a real jump stays a long chord at any depth)
+    const jump = CUT_JUMP * Math.max(pane.w, pane.h);
+    const long = (i0, p0, i1, p1, depth) => {
+      if (depth >= CUT_LONG_DEPTH || !p0.q || !p1.q || Math.hypot(p1.q[0] - p0.q[0], p1.q[1] - p0.q[1]) <= jump || !nearPane(pane, p0.q, p1.q, jump)) return;
       const im = (i0 + i1) / 2, pm = at(im);
-      if (!pm.q || segDist(pm.q, p0.q, p1.q) <= CUT_FLAT) return;
+      long(i0, p0, im, pm, depth + 1); put(pm); long(im, pm, i1, p1, depth + 1);
+    };
+    // (a piece split leaves, flat or at the depth limit, is halved as a long chord is: flat pieces of a gently curved bank
+    // at a high zoom are as long)
+    const split = (i0, p0, i1, p1, depth) => {
+      if (!p0.q || !p1.q) return;
+      const im = (i0 + i1) / 2, pm = depth < CUT_DEPTH ? at(im) : null;
+      if (!pm || !pm.q || segDist(pm.q, p0.q, p1.q) <= CUT_FLAT) { long(i0, p0, i1, p1, 0); return; }
       split(i0, p0, im, pm, depth + 1); put(pm); split(im, pm, i1, p1, depth + 1);
     };
     // (the direction of the chord k -> k + 1 of the samples s; null where either end is hidden or there is no chord)
@@ -561,14 +571,6 @@
       }
       base = dense;
     }
-    // (a chord near the pane longer than the step strokeCurves takes for a jump is halved until it is not: a straight bank
-    // seen at a high zoom, its samples hundreds of px apart, is one line, and a real jump stays a long chord at any depth)
-    const jump = CUT_JUMP * Math.max(pane.w, pane.h);
-    const long = (i0, p0, i1, p1, depth) => {
-      if (depth >= CUT_LONG_DEPTH || !p0.q || !p1.q || Math.hypot(p1.q[0] - p0.q[0], p1.q[1] - p0.q[1]) <= jump || !nearPane(pane, p0.q, p1.q, jump)) return;
-      const im = (i0 + i1) / 2, pm = at(im);
-      long(i0, p0, im, pm, depth + 1); put(pm); long(im, pm, i1, p1, depth + 1);
-    };
     for (let k = 0; k < base.length; k++) {
       const b = bend(base, k);
       if (b && b.len * b.t > CUT_BEND) split(base[k - 1].i, base[k - 1], base[k].i, base[k], 0);
@@ -579,13 +581,13 @@
   }
   // whether the segment a-b of the screen comes within pad px of the pane (its parameter range inside the padded pane, by slabs)
   function nearPane(pane, a, b, pad) {
-    let lo = 0, hi = 1;
+    let from = 0, to = 1;
     for (const [p0, d, size] of [[a[0], b[0] - a[0], pane.w], [a[1], b[1] - a[1], pane.h]]) {
       if (d === 0) { if (p0 < -pad || p0 > size + pad) return false; continue; }
       const t0 = (-pad - p0) / d, t1 = (size + pad - p0) / d;
-      lo = Math.max(lo, Math.min(t0, t1)); hi = Math.min(hi, Math.max(t0, t1));
+      from = Math.max(from, Math.min(t0, t1)); to = Math.min(to, Math.max(t0, t1));
     }
-    return hi >= lo;
+    return to >= from;
   }
   // The cuts' image curves with no handle, in the picture mapFor describes: mapFor(j - 1) is the map from the plane the
   // cut of step j lives in to the picture (null: that cut has no image there); proj lifts a plane point to the screen (a
