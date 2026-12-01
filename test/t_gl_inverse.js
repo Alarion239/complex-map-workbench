@@ -373,13 +373,14 @@ for (const t of TYPES) {
   // the carried colour (dcolorAt): the styles share the call sites of their wheel colours (pwheel: the first, the
   // second of Contours and Grid, Grid's third) and of the lines whose widths scale with uDpr (iso * dfade: two shared
   // by Contours and Grid, Grid's two at g / 5; iso0: one shared, Grid's second), with the arguments chosen by the
-  // style; the lines of a constant width keep their own calls (Modulus's isolines at 1 px, the Tiles' |w| = 1 at 1.25)
+  // style; the lines of a constant width keep their own calls (Modulus's isolines at 1 px, the Tiles' |w| = 1 at 1.25,
+  // iso0lr)
   const sites = (src, fn) => {
     const calls = {};
     for (const m of functions(preprocess(src).text).get(fn).body.matchAll(/\b([A-Za-z_]\w*)\s*\(/g)) calls[m[1]] = (calls[m[1]] || 0) + 1;
     return calls;
   };
-  const SITES = [['dcolorAt', { pwheel: 3, iso: 5, dfade: 5, iso0: 3 }]];
+  const SITES = [['dcolorAt', { pwheel: 3, iso: 5, dfade: 5, iso0: 2, iso0lr: 1 }]];
   for (const [fn, want] of SITES) {
     const got = sites(one, fn);
     for (const [f, k] of Object.entries(want)) check(`${fn} calls ${f} from ${k} site${k > 1 ? 's' : ''}`, got[f] === k, `${got[f]} sites`);
