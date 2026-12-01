@@ -4,11 +4,13 @@
   // NEWT op), as before. The table is built in a web worker (src/revworker.js, whose text the bundle holds as
   // globalThis.CMW_REV_WORKER), never on the main thread; with no worker there is none.
   // - Its boxes: every plane shares the camera (S.srcView), so the window W = viewBox(S.srcView) is a frame's and its
-  //   plane's. It is grown REV_GUARD times about its centre (Wg); S is the box of Wg, the zoom's centre p and the visible
-  //   regions (a frame's points z = t u + (1 − t) p, u in Wg or in a region: Inside regions a frame's preimages are the
-  //   regions' points, wherever they lie), V the box of A_t⁻¹(Wg) over REV_TS values of t from the zoom's t0 to 1 (A_t is
+  //   plane's. It is grown REV_GUARD times about its centre (Wg). S is the box of the zoom's centre p and the visible
+  //   regions' box grown REV_EDGE times about its centre: Inside regions a frame's preimages are the regions' points, so f's
+  //   are the points t u + (1 − t) p, u in a region (the margin holds the points just outside one, whose coverage shades
+  //   its edge). It is not the window's: far left of Γ's poles, and far from the real axis, its values crowd about 0, and
+  //   their cells fill an index leaf. V is the box of A_t⁻¹(Wg) over REV_TS values of t from the zoom's t0 to 1 (A_t is
   //   affine: a box's corners bound its image), widened by the largest step of a corner's image between two of them. A
-  //   region with no box (a complement) has no table: its glides keep Newton's method.
+  //   region with no box (a complement) has no table: its glides keep Newton's method; with no region there is none.
   // - Its tolerance: REV_TOL px (the plane's pixel) times max(REV_T0, |z − p| / D), D the diagonal of S (the zoom path's:
   //   an error in a frame's z′ is divided by t, and t >= |z − p| / D where a frame's preimages reach z).
   // - It covers the view while W lies inside its Wg, the visible regions inside its S, and the view has not zoomed in past
@@ -26,7 +28,7 @@
   // glideRevOf(b) -> the table for built step b's glide, or null (and a build asked for); glideRevKey() -> the number of
   // that table while it covers the view, else 0 (the glide plans' caches name it, so a view that leaves the table plans
   // by Newton's method again)
-  const REV_GUARD = 1.5, REV_ZOOM = 2, REV_TOL = 0.5, REV_T0 = 0.05, REV_TS = 1024, REV_K = 10, REV_STEPS = new Set(['gamma']);
+  const REV_GUARD = 1.5, REV_EDGE = 1.5, REV_ZOOM = 2, REV_TOL = 0.5, REV_T0 = 0.05, REV_TS = 1024, REV_K = 10, REV_STEPS = new Set(['gamma']);
   // (revFailed: the requests whose build failed or whose table does not fit the GPU, not asked for again)
   let revWorker = null, revCur = null, revWarm = null, revBusy = null, revWant = null, revSeq = 0, revWarming = false;
   const revFailed = new Set();
@@ -73,18 +75,19 @@
     if (revWorker) revWorker.onmessage = revLanded;
     return revWorker;
   }
-  // the view's request for step b: {step, W, Wg, A (the regions' box), scale, S, V, tol, key}, or null (a region with no box);
+  // the view's request for step b: {step, W, Wg, A (the regions' box), scale, S, V, tol, key}, or null (no region, or one with no box);
   // the last one is kept for the same step, view and regions (revAskLast)
   let revAskLast = null;
   function revAsk(b) {
     const A = revAreas();
-    if (A === false) return null;
+    if (!A) return null;
     const W = viewBox(S.srcView), s = S.srcView.s, nd = b.natData, p = nd.p, fp = nd.fp;
-    const memo = [W.x0, W.x1, W.y0, W.y1, s, ...(A ? [A.x0, A.x1, A.y0, A.y1] : [])].join('|');
+    const memo = [W.x0, W.x1, W.y0, W.y1, s, A.x0, A.x1, A.y0, A.y1].join('|');
     if (revAskLast && revAskLast.b === b && revAskLast.memo === memo) return revAskLast.q;
     const cx = (W.x0 + W.x1) / 2, cy = (W.y0 + W.y1) / 2, hw = ((W.x1 - W.x0) / 2) * REV_GUARD, hh = ((W.y1 - W.y0) / 2) * REV_GUARD;
     const Wg = { x0: cx - hw, x1: cx + hw, y0: cy - hh, y1: cy + hh };
-    const Sb = revHull([Wg, { x0: p.re, x1: p.re, y0: p.im, y1: p.im }, A]);
+    const ex = ((A.x1 - A.x0) / 2) * (REV_EDGE - 1), ey = ((A.y1 - A.y0) / 2) * (REV_EDGE - 1);
+    const Sb = revHull([{ x0: A.x0 - ex, x1: A.x1 + ex, y0: A.y0 - ey, y1: A.y1 + ey }, { x0: p.re, x1: p.re, y0: p.im, y1: p.im }]);
     const V = Object.assign({}, Wg), corners = [[Wg.x0, Wg.y0], [Wg.x1, Wg.y0], [Wg.x0, Wg.y1], [Wg.x1, Wg.y1]], last = [];
     let stride = 0;
     for (let i = 0; i < REV_TS; i++) {
@@ -99,7 +102,7 @@
     }
     V.x0 -= stride; V.x1 += stride; V.y0 -= stride; V.y1 += stride;
     const tol = { px: REV_TOL / s, p: [p.re, p.im], D: Math.hypot(Sb.x1 - Sb.x0, Sb.y1 - Sb.y0), t0: REV_T0 };
-    const key = [b.def.id, Wg.x0, Wg.x1, Wg.y0, Wg.y1, s, ...(A ? [A.x0, A.x1, A.y0, A.y1] : [])].join('|');
+    const key = [b.def.id, Wg.x0, Wg.x1, Wg.y0, Wg.y1, s, A.x0, A.x1, A.y0, A.y1].join('|');
     const q = { step: b.def.id, W, Wg, A, scale: s, S: Sb, V, tol, key };
     revAskLast = { b, memo, q };
     return q;
