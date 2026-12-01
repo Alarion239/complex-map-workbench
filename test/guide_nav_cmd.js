@@ -12,7 +12,7 @@ await load('guidenav' + Date.now(), { shapes: [], steps: [{ type: 'sin', params:
 await settled();
 if (!(await ev(`!!(window.__cmwSteps && __cmwSteps().on)`))) return { pass: false, fails: ['the page is not in the steps view (this suite is tagged steps({ pin: true }) in ci/suite_views.js)'] };
 // an example says what to try, in the tour's line, with a Show me
-await ev(`__cmwExample(${exampleNames().indexOf('Logarithm of an annulus')})`); await settled();
+await ev(`__cmwExample(${exampleNames().indexOf('Joukowski airfoil')})`); await settled();
 const ln = await ev(`(() => { const l = document.querySelector('.tour-lane[data-lane="example"]'); return l ? { text: l.textContent.replace(/\\s+/g, ' ').trim(), btn: [...l.querySelectorAll('.tl-act')].map((b) => b.textContent.trim()) } : null; })()`);
 ok('an example opens with its Try line and a Show me', ln && /Joukowski/.test(ln.text) && /Try: drag the circle through 1, then press ›/.test(ln.text) && ln.btn.some((b) => /Show me/.test(b)), ln);
 await key('?', 0); await settled();

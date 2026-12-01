@@ -37,7 +37,7 @@ ok('the next save writes the place back (fractional)', w && Math.abs(w.at - 2.25
 // undo: an example takes over the state, undo brings the place back
 await openSv(`${base}/test.html?ns=${ns}&view=steps`, true);
 await ev('__cmwSteps({ go: 1, now: true })'); await sleep(300);
-await ev(`(__cmwExample(${exampleNames().indexOf('Logarithm of an annulus')}), 1)`); await sleep(2500);
+await ev(`(__cmwExample(${exampleNames().indexOf('Joukowski airfoil')}), 1)`); await sleep(2500);
 await ev(`document.getElementById('undoBtn').click(); 1`); await sleep(2000);
 st = await ev('__cmwSteps()');
 info.undo = st;
