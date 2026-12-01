@@ -5,7 +5,7 @@
 // spy() wraps every sound in the catalogue and made() reads the names made since the last call; hearInject() puts __hearCount() on
 // every new page; start(expr) loads the function, turns sound on and spies; harpLoop(c, r, laps) is a loop's turn and notes.
 // surface(m) shows what the classic views called m in the steps view: 'phase' X's plane coloured everywhere, 'xy' X's plane
-// coloured inside the shapes, 'land' the Landscape surface.
+// coloured inside the shapes, 'land' the Landscape surface. It is the one such map: test/lib/phase_key_kit.js re-exports it.
 ({ ev, send, move, click, settled, loadHere, settle, glide, ns, fn }) => {
   const W = (re, im) => ev(`__cmwW2S('L', ${re}, ${im})`);
   const snd = () => ev('__cmwSound()');

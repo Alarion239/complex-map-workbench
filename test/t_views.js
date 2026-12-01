@@ -65,7 +65,7 @@ check('clean junk v7', Views.clean({ main: 'land', L: 3, P: { surf: 'land' }, D:
   const o = mig({ rightMode: 'sphere', sphereMode: 'color', leftSphere: true, material: 'tiles', spherePlane: true, dc: 'grid' });
   check('legacy fields removed', Views.LEGACY.filter((k) => k in o), []);
 }
-// toLegacy -> migrate keeps the picture (the hooks' __cmwSet('rightMode', ...))
+// toLegacy -> migrate keeps the picture (a saved state's classic fields, read when it loads)
 for (const v of [V('xy'), V('xy', { L: sv('sphere') }), V('phase'), V('land', { D: false }), V('land'), V('phase', { P: sv('sphere', true) })]) for (const dc of ['enhanced', 'phase', 'grid']) {
   const o = Object.assign(Views.toLegacy(v, dc), { dc });
   Views.migrate(o);
