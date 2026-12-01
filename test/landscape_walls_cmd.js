@@ -200,7 +200,7 @@ for (const [vw, vh, mobile] of [[1440, 900, false], [390, 844, true]]) for (cons
     if (ONLY && !ONLY.includes(c.id)) continue;
     await load('lw' + c.id + tag + Date.now(), { shapes: [], steps: c.steps, pattern: 'checker', srcView: c.v, view: { main: 'land' }, sheets: false, height: c.h });
     await settle(1200);
-    await ev('__cmwSetMain("land")'); await settle(1200);
+    await ev('__cmwSteps({ surf: 'land' })'); await settle(1200);
     // (a map with a cut: until its edge pass has compiled and settled the surface is drawn by the former rule, key ending in
     // -1; a first page on a software renderer takes tens of seconds for it)
     if (c.cuts) for (let k = 0; k < 120; k++) { if (await ev('(() => { const m = GLR.landMesh(256); return !!(m && !/\\|-1$/.test(m.key)); })()')) break; await sleep(500); }
@@ -241,7 +241,7 @@ for (const [vw, vh, mobile] of [[1440, 900, false], [390, 844, true]]) for (cons
   // frame times: orbiting tan z (Re), and sin √z at the Max mesh (All sheets on and off)
   if (PARTS.includes('perf') && (!ONLY || globalThis.__lwPerf)) {
     await load('lwperf' + tag + Date.now(), { shapes: [], steps: [{ type: 'tan', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 60 }, view: { main: 'land' }, sheets: false, height: 're' });
-    await settle(1200); await ev('__cmwSetMain("land")'); await settle(900);
+    await settle(1200); await ev('__cmwSteps({ surf: 'land' })'); await settle(900);
     // (the camera turned a little every frame through the app's camera hook, as a held drag does)
     const orbit = await ev(`await (async () => { const c0 = __cmwCam('L'); let k = 0, run = true; const spin = () => { if (!run) return; __cmwCam('L', { yaw: c0.yaw + 0.01 * (++k) }); requestAnimationFrame(spin); }; requestAnimationFrame(spin); const r = await __qa.frames(2000); run = false; return Object.assign(r, { turned: +(__cmwCam('L').yaw - c0.yaw).toFixed(2) }); })()`, 30000);
     out.perf.push({ tag, what: 'orbit tan Re', ...orbit });
@@ -249,7 +249,7 @@ for (const [vw, vh, mobile] of [[1440, 900, false], [390, 844, true]]) for (cons
     // (r3 review speed-1: orbiting at the Max mesh, All sheets on and off, through the camera hook and by a held drag)
     for (const sh of [true, false]) {
       await load('lwmax' + tag + sh + Date.now(), { meshN: 1920, shapes: [{ id: 's1', kind: 'rect', a: [-3, -3], b: [3, 3] }], steps: [sq, sn], pattern: 'checker', srcView: { cx: 0, cy: 0, s: 60 }, view: { main: 'land' }, sheets: sh, height: 'im' });
-      await settle(1500); await ev('__cmwSetMain("land")'); await settle(3000);
+      await settle(1500); await ev('__cmwSteps({ surf: 'land' })'); await settle(3000);
       const orbitM = await ev(`await (async () => { const c0 = __cmwCam('L'); let k = 0, run = true; const spin = () => { if (!run) return; __cmwCam('L', { yaw: c0.yaw + 0.01 * (++k) }); requestAnimationFrame(spin); }; requestAnimationFrame(spin); const r = await __qa.frames(2500); run = false; return r; })()`, 30000);
       out.perf.push({ tag, what: `orbit Max sin √z Im${sh ? ', All sheets' : ''}`, ...orbitM });
       const pr = await ev(`(() => { const e = document.querySelector('#paneL') || document.querySelector('.pane'); const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2, b.width]; })()`);
@@ -310,7 +310,7 @@ const SPECK_CASES = [
 if (PARTS.includes('speck')) for (const [vw, vh, mobile] of [[1440, 900, false], [390, 844, true]]) for (const dark of [false, true]) for (const page of ['r1/test.html', 'test.html']) for (const c of SPECK_CASES) {
   await view(vw, vh, dark, mobile);
   await ld(page, 'sp' + Date.now(), Object.assign({ shapes: [], pattern: 'checker', view: { main: 'land' } }, c.st));
-  await settle(1500); await ev('__cmwSetMain("land")'); await settle(1500);
+  await settle(1500); await ev('__cmwSteps({ surf: 'land' })'); await settle(1500);
   await settle(1500);
   const r = await ev(`(() => { const e = document.querySelector('#paneL') || document.querySelector('.pane'); const b = e.getBoundingClientRect(); return { x: Math.round(b.left + 20), y: Math.round(b.top + 50), width: Math.round(b.width - 40), height: Math.round(b.height - 130) }; })()`);
   const A = await img(r);
@@ -349,7 +349,7 @@ for (const [page, f, shs] of RUNS) {
   if (globalThis.__lwSet && !page.includes('base')) await ev(`GLR._lw = ${JSON.stringify(globalThis.__lwSet)}; 1`);
   const t0 = Date.now();
   if (!page.includes('base')) await ev('GLR._lwLog = []; 1');
-  await ev('__gap.t0 = performance.now(); __cmwSetMain("land")');
+  await ev('__gap.t0 = performance.now(); __cmwSteps({ surf: 'land' })');
   const r = await ev(`(() => { const e = document.querySelector('#paneL') || document.querySelector('.pane'); const b = e.getBoundingClientRect(); return { x: Math.round(b.left + b.width * 0.3), y: Math.round(b.top + b.height * 0.3), width: Math.round(b.width * 0.4), height: Math.round(b.height * 0.4) }; })()`);
   const frames = [];
   while (Date.now() - t0 < 9000) { const ts = Date.now() - t0; const im = await img(r); frames.push({ ts, te: Date.now() - t0, img: im }); await sleep(40); }

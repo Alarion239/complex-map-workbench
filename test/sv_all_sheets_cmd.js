@@ -64,7 +64,7 @@ const on = await pic();
 
 // the same picture as the classic Landscape (an offscreen render of the same size; at most 0.5% of pixels differ)
 await open('classic', ns + 'c', Object.assign({ view: { main: 'land' }, sheets: true, height: 'im' }, ROOT));
-await ev('__cmwSetMain("land")'); await quiet();
+await ev('__cmwSteps({ surf: 'land' })'); await quiet();
 const classic = await pic();
 const dOn = await differ(on, classic), dOff = await differ(off, on);
 info.differ = { classic: dOn, onOff: dOff };

@@ -5,6 +5,8 @@
 // A command file for a CDP daemon (test/cdp_kit README): python3 build.py && test/<you>_cdp/q.sh test/key_popup_cmd.js
 // Prints {pass, fails, info}.
 const fails = [], info = { rows: [] };
+// (Phase and Landscape as the steps view shows them: the plane coloured everywhere, and the Landscape surface)
+const SURFACE = { phase: "{ surf: 'plane', scope: 'all' }", land: "{ surf: 'land' }" };
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const settle = async (ms = 400) => { await sleep(ms); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -15,7 +17,7 @@ async function openApp(lang, w, phone, h = 800, steps = false) {
   const o = { v3: true, v4: true, v5: true, v6: true, shapes: [{ id: 's1', kind: 'rect', a: [-2, -2], b: [2, 2] }], steps: [{ type: 'recurrence', params: { u0: '0', g: 'u^2+z', N: 12, cut: 180 }, on: true }], nextId: 50, focus: 0, rightMode: 'color' };
   await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(o))}); 1`);
   await go(`http://localhost:${PORT}/test.html?ns=${ns}${lang ? '&lang=' + lang : ''}${steps ? '&view=steps' : ''}`);
-  await settled({ max: 30000, until: "typeof __cmwSetMain === 'function' && !!document.getElementById('leftLegend')" });
+  await settled({ max: 30000, until: "typeof __cmwSteps === 'function' && !!document.getElementById('leftLegend')" });
 }
 // the pop-up (the key's canvas, shown while the chip is pointed at) against the plot's corner chips; rects in px
 const probe = () => ev(`(() => {
@@ -37,7 +39,7 @@ const center = (id) => ev(`(() => { const b = document.getElementById('${id}').g
 for (const [lang, w] of [['', 1440], ['ru', 1440], ['it', 1440], ['ru', 1100]]) {
   await openApp(lang, w);
   for (const main of ['land', 'phase']) {
-    await ev(`__cmwSetMain('${main}')`); await settle(1800);
+    await ev(`__cmwSteps(${SURFACE[main]})`); await settle(1800);
     // (in Landscape there is no probe: the readout holds the idle hint either way)
     for (const mode of main === 'land' ? ['idle'] : ['idle', 'probe']) {
       const pr = await ev(`(() => { const b = document.getElementById('plotL').getBoundingClientRect(); return [b.left + b.width * 0.4, b.top + b.height * 0.6]; })()`);
@@ -58,7 +60,7 @@ for (const [lang, w] of [['', 1440], ['ru', 1440], ['it', 1440], ['ru', 1100]]) 
 for (const [lang, w] of [['ru', 390], ['', 360]]) {
   await openApp(lang, w, true);
   for (const main of ['land', 'phase']) {
-    await ev(`__cmwSetMain('${main}')`); await settle(1800);
+    await ev(`__cmwSteps(${SURFACE[main]})`); await settle(1800);
     const topOf = `(() => Math.round(document.getElementById('leftLegend').getBoundingClientRect().top))()`;
     const foldedTop = await ev(topOf);
     await ev(`(() => { const c = document.getElementById('leftLegend'); if (c.classList.contains('collapsed')) c.click(); })()`); await settle(600);
@@ -81,7 +83,7 @@ const inPane = () => ev(`(() => {
 // (the Landscape's height key is the head's chip, the one the pop-up is anchored to; the steps view's own colour key lies on the plot)
 for (const lang of ['', 'ru', 'it']) {
   await openApp(lang, 1440, false, 900, true);
-  await ev(`__cmwSetMain('land')`);
+  await ev(`__cmwSteps({ surf: 'land' })`);
   await settled({ max: 8000, until: "document.getElementById('leftLegend').parentNode.classList.contains('pane-head')" });
   const c = await center('leftLegend');
   await move(c[0], c[1]);

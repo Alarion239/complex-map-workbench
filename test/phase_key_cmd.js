@@ -5,6 +5,8 @@
 // A command file for a CDP daemon (test/cdp_kit README): python3 build.py && test/<you>_cdp/q.sh test/phase_key_cmd.js
 // Prints {pass, fails, info}.
 const fails = [], info = { rows: [] };
+// (Phase and Landscape as the steps view shows them: the plane coloured everywhere, and the Landscape surface)
+const SURFACE = { phase: "{ surf: 'plane', scope: 'all' }", land: "{ surf: 'land' }" };
 let phaseAria = '';
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const settle = async (ms = 400) => { await sleep(ms); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); };
@@ -13,7 +15,7 @@ for (const [lang, w] of [['', 1440], ['ru', 1440], ['it', 1440], ['ru', 1100]]) 
   await openApp(lang, w);
   const tag = `${lang || 'en'} ${w}`;
   for (const main of ['phase', 'land', 'phase']) {
-    await ev(`__cmwSetMain('${main}')`); await settle(1800);
+    await ev(`__cmwSteps(${SURFACE[main]})`); await settle(1800);
     const r = await probe();
     info.rows.push([tag, main, r.onPlot, r.top, r.right]);
     if (main === 'phase') {

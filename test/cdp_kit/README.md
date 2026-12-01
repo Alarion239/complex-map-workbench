@@ -37,6 +37,6 @@ The in-app Browser pane currently has no WebGL2, so GPU views must be tested her
    `__cmwSteps().ready.ready` (the frame's programs linked and warm) as `settled`'s `until`, with its pane checks left on.
    A glide run to its end (`go`) does end with `moving` false.
    window.__qa (qa_inject.js) has helpers: lamps(), state(), toasts(), frames(ms), txt(sel), vis(sel).
-   Every page opens in the steps view (pin_view.js, #443): add `&view=classic` to the URL for the classic view (or run with `CMW_VIEW=classic`).
+   Every page opens in the steps view: the page has one view (#998).
 4. Always open the app as http://localhost:8793/test.html?ns=<your-name> (namespaced storage).
 5. Stop the daemon at the end: `touch test/<you>_cdp/q/QUIT`.

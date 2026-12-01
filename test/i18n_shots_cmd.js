@@ -14,11 +14,11 @@ for (const w of [1440, 390]) {
     await view(w, phone ? 844 : 900, dark, phone);
     await nav(`${U}?ns=i18n-shots-${w}-${dark ? 'd' : 'l'}-${Date.now()}&lang=ru`); await settle(4000);
     await snap('01-xy');
-    await ev(`__cmwSetMain('phase'), 1`); await settle(1800); await snap('02-phase');
-    await ev(`__cmwSetMain('land'), 1`); await settle(2200); await snap('03-landscape');
-    await ev(`__cmwSetMain('xy'), 1`); await settle(800);
-    await ev(`__cmwSetView('L', 'sphere'), __cmwSetView('R', 'sphere'), 1`); await settle(2000); await snap('04-spheres');
-    await ev(`__cmwSetView('L', 'plane'), __cmwSetView('R', 'plane'), 1`); await settle(800);
+    await ev(`__cmwSteps({ surf: 'plane', scope: 'all' }), 1`); await settle(1800); await snap('02-phase');
+    await ev(`__cmwSteps({ surf: 'land' }), 1`); await settle(2200); await snap('03-landscape');
+    await ev(`__cmwSteps({ surf: 'plane', scope: 'in' }), 1`); await settle(800);
+    await ev(`__cmwSteps({ surf: 'sphere' }), 1`); await settle(2000); await snap('04-spheres');
+    await ev(`__cmwSteps({ surf: 'plane' }), 1`); await settle(800);
     // a chain with zeros and poles, its card focused (the guarantees and the zero-pole fields)
     await ev(`__cmwExample(3), 1`); await settle(2500);
     await ev(`(() => { const c = document.querySelectorAll('#pipeline .card'); c.length && c[c.length - 1].click(); })()`); await settle(1200); await snap('06-example-card');

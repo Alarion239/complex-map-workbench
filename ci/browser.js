@@ -21,7 +21,6 @@ const { spawn } = require('child_process');
 const { ROOT, PY, serve, summary, run, esc } = require('./lib');
 const { SUITES, EXCLUDED, TIMING, SOFTWARE, KNOWN, PAGES, ALWAYS } = require('./browser_suites');
 const { suitesOf } = require('./browser_shards');
-const { VIEWS } = require('./suite_views');
 const runLock = require('./run_lock');
 const { noCheckOf, noCheckMarkdown } = require('./browser_no_check');
 
@@ -107,9 +106,6 @@ async function runOne(file, run, port) {
   const env = Object.assign({}, process.env, {
     // the suites that take the server from the environment (sound_*: CMW_PORT; export: CMW_BASE)
     CMW_PORT: String(port), CMW_BASE: `http://localhost:${port}/`,
-    // every page opens in the steps view (pin_view.js), except those of a suite tagged classic(why) or port(...) in
-    // ci/suite_views.js, which stay on the classic views until the steps view has what they test
-    CMW_VIEW: VIEWS[file] && VIEWS[file].view !== 'steps' ? 'classic' : (process.env.CMW_VIEW || ''),
   }, run.env || {});
   const t0 = Date.now();
   const child = spawn(process.execPath, [daemon], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
