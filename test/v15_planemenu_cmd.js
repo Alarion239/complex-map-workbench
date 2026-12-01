@@ -348,7 +348,7 @@ shots.push(await shot('pm-phone-light'));
 await closeAll();
 await gap();
 const pe = await w2s('L', 0.2, 0.3);
-await touchHold(pe[0], pe[1], HOLD_RING);
+await touchHold(pe[0], pe[1], 650);   // (empty plane starts no ring: no long press to wait for)
 ok('touch: a long press on empty plane opens nothing', !(await anyMenu()), await menu());
 await gap();
 await touchHold(L.cx, L.cy + 40, HOLD_RING, { after: [50, 30] });
