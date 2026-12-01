@@ -58,10 +58,12 @@ for (const [zoom, c] of [[1, [0, 0]], [ZOOM_IN, [0, 0]], [ZOOM_IN, OFF_AXIS]]) {
 // carried meshes; each graded on plane z's frame, whose camera holds the frames' front points)
 await openSteps(PORT, STEPS, { shapes: SHAPES, srcView: { cx: 0, cy: 0, s: SCALE } });
 await ev(`__cmwSteps({ scope: 'all', T: 0, bare: true }); __cmwHideStrokes(true); __cmwSteps({ go: 0, now: true }); 1`);
-await settled({ max: DRAWN_WAIT, until: `__cmwSteps().stage === 0 && ${DRAWN}` });
+const atZ = await settled({ max: DRAWN_WAIT, until: `__cmwSteps().stage === 0 && ${DRAWN}` });
+ok('reference: plane z is drawn at rest', atZ.ok, atZ);
 ok('reference: plane z at rest is still', await grab('z'), null);
 await ev(`__cmwSteps({ go: 2, now: true }); 1`);
-await settled({ max: DRAWN_WAIT, until: `__cmwSteps().stage === 2 && ${DRAWN}` });
+const at2 = await settled({ max: DRAWN_WAIT, until: `__cmwSteps().stage === 2 && ${DRAWN}` });
+ok('reference: plane 2 is drawn at rest', at2.ok, at2);
 // (park lets go of the thread, which near a plane snaps to it; x then holds it at x itself, drawn anew)
 const at = async (tag, path) => {
   await ev(`__cmwSteps({ park: ${GLIDE_X} }); __cmwSteps({ x: ${GLIDE_X} }); 1`);
