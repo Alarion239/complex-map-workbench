@@ -1135,8 +1135,9 @@
   // the glide shows the exact picture of the map at u, which meets each plane's own at u = 0 and 1. Into the open GL
   // frame. False (nothing drawn) unless every shape takes that path; why: the first reason not
   function svCarryExactHom(pane, b, u, T, frame, why, span) {
-    const m = svHomPaths(b, u, span), h = m.h;
-    if (!h) { why.r = m.why.r; return false; }
+    // (a test's __cmwForceForward(['__svGlide']): the glide's frames drawn by the carried meshes, as with no inverse plan)
+    const m = svHomPaths(b, u, span), h = forceFwd.has('__svGlide') ? null : m.h;
+    if (!h) { why.r = m.why ? m.why.r : 'forced forward'; return false; }
     const res = svDrawInverse(pane, h.list, h.paths, T, frame, u, null, null, b, span ? span.a : b - 1);
     if (res !== 'drawn') { why.r = 'inverse pass ' + res; return false; }
     return true;

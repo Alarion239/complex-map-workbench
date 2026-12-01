@@ -25,7 +25,8 @@ const SHAPES = [{ id: 's1', kind: 'disc', c: [0.2, 0.1], r: 0.5 }, { id: 's2', k
 const STEPS = [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'add', params: { c: '1' }, on: true }, { type: 'exp', params: {}, on: true }];
 for (const zoom of [1, ZOOM_IN]) {
   await openSteps(PORT, STEPS, { shapes: SHAPES, srcView: { cx: 0, cy: 0, s: SCALE * zoom } });
-  await ev(`__cmwSteps({ scope: 'all', T: 0 }); 1`);
+  // (bare: the colour layer alone, without the grid, the outlines and the points)
+  await ev(`__cmwSteps({ scope: 'all', T: 0, bare: true }); 1`);
   await ev(`__cmwSteps({ go: 2, now: true }); 1`);
   await settled({ max: DRAWN_WAIT, until: `__cmwSteps().stage === 2 && ${DRAWN}` });
   await ev(`__cmwSteps({ x: ${GLIDE_X} }); 1`);
