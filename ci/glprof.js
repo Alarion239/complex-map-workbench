@@ -60,7 +60,7 @@ function walk() {
 // condition polled from the statement on (its time is the step's firstS); measure, read once the links have landed
 const exampleIndex = (name) => SC.exampleNames(ROOT).indexOf(name);
 // (the All sheets and the Γ/ζ examples deformed; a Σ step and a power series)
-const EXTENDED_EXAMPLES = ['Sheets of the logarithm', 'Zeros of the zeta function', 'Poles of the Gamma function', 'Zeta as a Dirichlet series', 'Partial sums of the exponential', 'The dilogarithm from its series'];
+const EXTENDED_EXAMPLES = ['Sheets of the logarithm', 'Zeros of the zeta function', 'Poles of the Gamma function', 'Partial sums of the exponential', 'The dilogarithm from its series'];
 // (#395, #355) the Mountain King: its first frame (mode 0, colour), its Landscape (landTF and landEdgeS of mode 0) and
 // its glide (mode 1, colour)
 const MOUNTAIN_KING = 'In the Hall of the Mountain King';
