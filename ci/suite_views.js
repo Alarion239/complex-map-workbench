@@ -68,10 +68,13 @@ const VIEWS = {
   'steps_classic_fixture_cmd.js': steps({ pin: true }),
   'steps_seams_cmd.js': steps(),
   'gl_uniform_units_cmd.js': steps(),
+  'gl_uniform_redundant_cmd.js': steps(),
   'glchain_slot_cap_cmd.js': steps(),
+  'gl_scratch_sweep_cmd.js': steps(),
   'steps_refused_seam_cmd.js': steps(),   // (a refused chain's status card, the seam's handle and θ chip clear of it, #2330)
   'steps_region_centre_cmd.js': steps(),
   'steps_glide_cost_cmd.js': steps(),
+  'steps_keeptime_cmd.js': steps(),
   'steps_glide_negpow_cmd.js': steps(),
   'steps_glide_warm_cmd.js': steps(),
   'steps_land_warm_cmd.js': steps(),
@@ -84,6 +87,7 @@ const VIEWS = {
   'steps_ahead_probe_cmd.js': steps(),
   'steps_tie_status_cmd.js': steps(),
   'steps_ahead_cap_cmd.js': steps(),
+  'steps_ahead_exact_cmd.js': steps(),
   'steps_wait_say_cmd.js': steps(),
   'steps_wait_unknown_cmd.js': steps(),
   'steps_idle_forced_cmd.js': steps(),
@@ -100,6 +104,9 @@ const VIEWS = {
   'steps_glide_plots_keep_cmd.js': steps({ pin: true }),
   'steps_glide_trig_first_cmd.js': steps({ pin: true }),
   'steps_glide_half_cmd.js': steps({ pin: true }),
+  'steps_glide_arrive_cmd.js': steps({ pin: true }),
+  'steps_glide_first_cmd.js': steps({ pin: true }),
+  'steps_tiles_unit_line_cmd.js': steps({ pin: true }),
   'steps_glide_sheets_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_sheet_seams_cmd.js': steps({ pin: true }),   // (its page asks ?view=steps itself)
   'steps_glide_hold_standin_cmd.js': steps({ pin: true }),   // (its page asks ?view=steps itself)
@@ -222,6 +229,7 @@ const VIEWS = {
   'steps_mesh_end_cmd.js': steps(),
   'steps_mesh_tie_cmd.js': steps(),
   'steps_mesh_tie_newt_cmd.js': steps(),
+  'steps_key_snap_cmd.js': steps(),
   'steps_exact_saved_false_cmd.js': steps(),
   'steps_drawplane_cmd.js': steps(),
   'steps_readout_cmd.js': steps(),
@@ -246,6 +254,7 @@ const VIEWS = {
   'steps_repeat_glide_cmd.js': steps(),
   'newt_member0_cmd.js': steps({ pin: true }),
   'newt_poly_order_cmd.js': steps({ pin: true }),
+  'glsl_zoom_closed_cmd.js': steps({ pin: true }),
   'series_limit_cmd.js': steps({ pin: true }),
   'steps_zeta_member0_cmd.js': steps(),
   'newt_ab_cmd.js': steps({ pin: true }),
@@ -336,6 +345,7 @@ const VIEWS = {
   'export_stage_points_cmd.js': classic('the classic figure\'s panel, X\'s, at a focused step: a point of w₁ carried from its own plane, and the caption that names its plane'),
   'figure_ticks_cmd.js': classic('the classic figure\'s panel of points only, and the composer\'s tick labels'),
   'export_arrow_clear_cmd.js': steps(),
+  'steps_figure_points_cmd.js': steps(),
   'figure_ticks_views_cmd.js': steps(),   // (the video's axes on the steps view's glide; the classic Landscape figure's by ?view=classic)
   'layout_483_cmd.js': classic('its fixes are the classic layout\'s: the panes\' tabs, the chain connector, the Deformation bracket and dock; layout_invariants_cmd covers the steps view'),
   'phone_plane_cmd.js': steps({ pin: true }),
@@ -403,7 +413,7 @@ const VIEWS = {
   'i18n_cmd.js': steps({ pin: true }),
   'i18n_classic_cmd.js': classic('the Deformation\'s keys on a Russian layout (Ь, З), the digit keys that pick X → Y, Phase and Landscape, and the classic Landscape title of the logarithm\'s example: the steps view has none of those keys (its play and Paths keys and its plane head\'s sheets are in i18n_cmd)'),
   'i18n_walk_cmd.js': port('words', 'it walks the classic views, cards and Deformation; the steps view\'s own walk is i18n_walk_steps_cmd'),
-  'i18n_walk_steps_cmd.js': steps(),
+  'i18n_walk_steps_cmd.js': steps({ pin: true }),   // (its pages, load(…, 'steps'), ask ?view=steps themselves)
   'raw_tex_cmd.js': steps({ pin: true }),
   'raw_tex_classic_cmd.js': classic('the shapes\' raw-TeX scan in X → Y, Phase and Landscape, which the steps view replaces with its planes and surfaces (raw_tex_cmd)'),
   'split_cmd.js': steps({ pin: true }),
@@ -483,6 +493,8 @@ const VIEWS = {
   'chain_discard_cmd.js': steps({ pin: true }),
   'overlay_ghost_cmd.js': steps({ pin: true }),
   'p3_accept_steps_cmd.js': steps({ pin: true }),
+  'steps_glide_depart_cmd.js': steps(),
+  'steps_globe_export_cmd.js': steps(),
   'p3_accept_cmd.js': port('render', 'X\'s exact globe at stage 0 and at a focused stage, the spherical checker on the GPU, the globe\'s figure export and the globe orientation in the classic view: the steps view\'s are p3_accept_steps and its globe suites (sv_globe_*)'),
   'p3_review_cmd.js': steps({ pin: true }),
   'p3_review_classic_cmd.js': classic('a region\'s own pattern drawn exactly, the globe\'s exports and their main-thread checks are the classic view\'s: the steps view colours regions by the carried phase'),
