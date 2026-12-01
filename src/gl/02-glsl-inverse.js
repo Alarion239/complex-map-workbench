@@ -528,7 +528,7 @@ void ixRangeAdd(int j, Lf L, vec2 base, vec2 p, vec2 d0, out float lo, out float
   ms = ixFin(ref) ? floor(cdiv(ref - base, p).x + 0.5) : 0.0;
   if (!(abs(ms) < 1e30)) ms = 0.0;
 #if IX_MOB
-  if (j == uIxStopOp && uIxStopMobOn) ms = ixMobCentre(base, p, ref, ms);
+  if (j == uIxStopOp && uIxStopMobOn && uIxPAccInP >= 0.0) ms = ixMobCentre(base, p, ref, ms);
 #endif
   int rk = uIxRK[j];
   if (rk == 1) {
@@ -655,6 +655,14 @@ float ixRayBoxDist(vec2 a, vec2 v, float smax) {
 // additive family at the stop op: the Mobius rule (members on an arc converging to pAcc) or the AFF rule (a proven
 // lower bound of the keys still to come on the ray z_m + s dir q)
 bool ixStopAdd(int j, vec2 p, bool goUp, vec2 umem, float dk) {
+#if IX_POW
+  // (a power prefix, uIxPAccInP < 0, Inverse's powStopLB: y = al u + be (uIxStopT[0]); 1 / |A1'|, 1 / n and F (uIxStopT[1]))
+  if (uIxStopMobOn && uIxPAccInP < 0.0) {
+    vec2 y = cmul(uIxStopT[0].xy, umem) + uIxStopT[0].zw, ap = cmul(uIxStopT[0].xy, p) * (goUp ? 1.0 : -1.0);
+    if (dot(y, ap) < 0.0) return false;
+    return log2(1.0 + max(0.0, pow(cx_abs(y + ap), uIxStopT[1].y) * uIxStopT[1].x - uIxStopT[1].z) / uWinR) > dk + ixStopBand(dk);
+  }
+#endif
 #if IX_MOB
   if (uIxStopMobOn) {
     if (!ixLastFin) return false;

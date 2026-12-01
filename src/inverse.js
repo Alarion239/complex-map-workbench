@@ -39,7 +39,7 @@ const Inverse = (() => {
     IPOW_MAX, opAff, opMob, opIpow, opRootPow, opExp, opExpm1, opLog, asinS, acosS, asinhS, atanS, atanhS, opSin, opCos,
     REV_MEMBERS, opRev, opTan, opSinh, opCosh, opTanh, tanhAnc, tanAnc, P1, PI_, opAsin, opAcos, opAtan, opAsinh, opAcosh, opAtanh,
     opJouk, opIjouk, opConj, opQuad, opRat2, opRatN, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, opNewt, newtStep, NEWT_K, NEWT_RAY, newtRayStages, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT,
-    newtBackK, newtGridK, newtSeedCounts, stepOps, rationalForm, zoomCert, zoomClosed, setCertOn,
+    newtBackK, newtGridK, newtSeedCounts, stepOps, rationalForm, zoomCert, zoomClosed, setCertOn, powPrefix, powStopLB,
     REPT_DEG, REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH,
     reptNode, reptEnclose, reptDisc, reptMono, reptForm, reptHead, opRept
   } = InvOps;
@@ -860,40 +860,6 @@ const Inverse = (() => {
   // =====================================================================================================
   // 7. Range boxes of non-affine prefixes (SPEC 3.8)
   // =====================================================================================================
-  // image of a generalised disc (disc, halfplane, complement of a disc, sector <= 180 deg via its bounding half-plane)
-  // under u = M(z) with the pole p = -d/c outside its closure: a bounded disc {c, r}; null when not applicable
-  function mobDiscImage(M, s) {
-    const [a, b, c, d] = M;
-    if (isZero(c)) return null;
-    const p = neg(div(d, c)), kap = neg(div(sub(mul(a, d), mul(b, c)), mul(c, c))), A0 = div(a, c);
-    const circ = (c0, r) => {                                           // |z - c0| = r under 1/(z - p)
-      const q = sub(c0, p), den = q.re * q.re + q.im * q.im - r * r;
-      if (!(Math.abs(den) > 0)) return null;
-      return { c: scale(conj(q), 1 / den), r: r / Math.abs(den) };
-    };
-    const line = (a0, dir) => {                                         // the line a0 + t dir under 1/(z - p)
-      const del = sub(a0, p), dd = dir.re * dir.re + dir.im * dir.im;
-      const z0 = sub(del, scale(dir, (del.re * dir.re + del.im * dir.im) / dd));
-      if (!(abs(z0) > 0)) return null;
-      return { c: CX.inv(scale(z0, 2)), r: 1 / (2 * abs(z0)) };
-    };
-    let img = null;
-    if (s.kind === 'disc') img = circ(C(s.c[0], s.c[1]), s.r);
-    else if (s.kind === 'halfplane' && !s.complement) {
-      // the pole must lie strictly outside (checked by the caller with the full level); the line image bounds it
-      img = line(C(s.a[0], s.a[1]), sub(C(s.b[0], s.b[1]), C(s.a[0], s.a[1])));
-    } else if (s.kind === 'sector' && !s.complement && !(s.r > 0)) {
-      const span = (((s.t2 - s.t1) % 360) + 360) % 360 || 360;
-      if (span > 180) return null;
-      const hp = { kind: 'halfplane', a: s.c, b: [s.c[0] + Math.cos(s.t1 * DEG), s.c[1] + Math.sin(s.t1 * DEG)] };
-      if (RG().levelOf(hp)(p) > -1e-9) return null;                     // the pole in the bounding half-plane
-      img = line(C(s.c[0], s.c[1]), C(Math.cos(s.t1 * DEG), Math.sin(s.t1 * DEG)));
-    } else return null;
-    if (!img) return null;
-    const cen = add(A0, mul(kap, img.c)), rad = abs(kap) * img.r;
-    if (!isFin(cen) || !Number.isFinite(rad)) return null;
-    return { c: cen, r: rad };
-  }
   // ---- rigorous disc enclosures of the forward ops (review P1, findings 4 and 5) ----
   // opDisc(o, c, rho) -> {e, r, fe}: a disc D(e, r) that contains o.fwd(u) for every u with |u - c| <= rho (r =
   // Infinity: no finite enclosure, e.g. a pole or branch point in the disc); fe = o.fwd(c). For a holomorphic op the
@@ -1091,7 +1057,7 @@ const Inverse = (() => {
       // log family (its far members reach one way only))
       if (shape.whole === true && coord.kind === 'add' && ops && ops.length && ops.every(entireOp)) return { lo: -Infinity, hi: Infinity, farCover: true, evals: 0 };
       if (!opts.mob) return UNB;
-      const img = mobDiscImage(opts.mob, shape);
+      const img = RG().mobDiscImage(opts.mob, shape);
       if (!img) return UNB;
       if (coord.kind === 'add') {
         const c = img.c.re * coord.e.re + img.c.im * coord.e.im, pad = 1e-9 * (Math.abs(c) + img.r);
@@ -1202,7 +1168,7 @@ const Inverse = (() => {
     const R_ = RG();
     const win = o.win, shape = o.shape;
     const { R, rs } = keyParts(win);
-    const prep = { ok: false, reason: null, refs: [], rspec: [], need: [], N: [], inner: -1, stopOp: -1, stopMob: null, win, R, rs, sing: [], per: null, convex: false,
+    const prep = { ok: false, reason: null, refs: [], rspec: [], need: [], N: [], inner: -1, stopOp: -1, stopMob: null, stopPow: null, win, R, rs, sing: [], per: null, convex: false,
       shape, prim: null, fam: [], cRef: null, ev: null };
     if (!plan || !plan.ok) { prep.reason = plan ? plan.reason : 'no plan'; return prep; }
     const ops = plan.ops, N = ops.length;
@@ -1340,7 +1306,9 @@ const Inverse = (() => {
         if (bound > M_MAX) { reason = 'precision'; break; }
       }
     }
-    // the early stop (3.6): the innermost window family with only AFF/MOB before it (log families: AFF only)
+    // the early stop (3.6): the innermost window family with only AFF/MOB before it (log families: AFF only), or an
+    // additive one behind a power prefix (InvOps.powPrefix: stopPow, its F the most its circles' centre is from the
+    // window's, powStopLB)
     if (!reason && inner >= 0 && isWindowFam(fam[inner])) {
       const pre = ops.slice(0, inner);
       const okA = pre.every(isAff), okM = pre.every((x) => x.kind === 'AFF' || x.kind === 'MOB');
@@ -1356,6 +1324,8 @@ const Inverse = (() => {
           const inP = prep.sing.find((p) => abs(sub(p, pAcc)) < 1e-9 * (1 + abs(p)));
           prep.stopMob = { T, uPole: neg(div(T[3], T[2])), pAcc, pInP: inP ? keyW(inP) : 0 };
         }
+      } else if (fam[inner].type === 'add' && (prep.stopPow = powPrefix(pre, affOf))) {
+        prep.stopOp = inner; prep.stopPow.F = abs(sub(prep.stopPow.c0, C(0.5 * (win.x0 + win.x1), 0.5 * (win.y0 + win.y1))));
       }
     }
     // the tail rule (gl.js ixDKTail; enumerate below): along every member line of the stop op the shape's coverage never
@@ -1367,7 +1337,7 @@ const Inverse = (() => {
     //  - an infinitely-sheeted power family at op 0 (members on a ray from 0, footprint and range level proportional
     //    and constant along it), every boundary line through 0: the coverage is the same for every member.
     prep.tail = false;
-    if (!reason && inner >= 0 && prep.stopOp === inner && !prep.stopMob && !prep.anc && rspec[inner] && rspec[inner].kind === 'clip') {
+    if (!reason && inner >= 0 && prep.stopOp === inner && !prep.stopMob && !prep.stopPow && !prep.anc && rspec[inner] && rspec[inner].kind === 'clip') {
       const pr = prep.prim, F = fam[inner];
       const halves = !!(pr && pr.exact && !pr.hole && pr.in && pr.in.length && pr.in.every((pc) => pc.t === 'half'))
         && (shape.kind === 'halfplane' || (shape.kind === 'sector' && !(shape.r > 0)));
@@ -1740,7 +1710,8 @@ const Inverse = (() => {
           const lf = rec(j - 1, nL);
           if (!full && j === prep.stopOp && lf) {
             let stop = false;
-            if (!prep.stopMob) {
+            if (prep.stopPow) stop = powStopLB(prep.stopPow, prep.R, mem.u, F.p, goUp) > DK() + stopBand(DK());
+            else if (!prep.stopMob) {
               const dk = DK();
               stop = dk < Infinity && affStopLB(prep, F, sp, lf, goUp) > dk + stopBand(dk);
               // the tail rule (prepare's tail flag; gl.js ixDKTail): K > B for the own alpha, the buffer full, U final, the

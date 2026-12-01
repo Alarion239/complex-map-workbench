@@ -110,6 +110,23 @@ const InvOps = (() => {
   function famAdd(p, nb, bases, dudw) {
     return { type: 'add', p, nb, bases, member: (w, b, m, base) => { const u = add(base, scale(p, m)); return ONEM(u, dudw(u, w), { m }); } };
   }
+  // a power prefix (Inverse.prepare's early stop, #2889): the ops pre before an additive family all affine (affOf) but
+  // one IPOW n > 1, u = A2((A1 z)^n): {al, be, ia, inv, c0}, y = al u + be = (A1 z)^n, so a member's n points z lie on the
+  // circle about c0 = A1^-1(0) of radius |y|^inv ia (ia = 1 / |A1'|, inv = 1 / n); else null
+  function powPrefix(pre, affOf) {
+    const k = pre.findIndex((x) => x.kind === 'IPOW'), cmp = (xs) => xs.reduce((m, x) => { const f = affOf(x); return { a: mul(f.a, m.a), b: add(mul(f.a, m.b), f.b) }; }, { a: ONE, b: ZERO });
+    if (k < 0 || !(pre[k].p.n > 1) || pre.some((x, i) => i !== k && !affOf(x))) return null;
+    const A1 = cmp(pre.slice(0, k)), A2 = cmp(pre.slice(k + 1)), al = CX.inv(A2.a);
+    return { al, be: neg(mul(al, A2.b)), ia: 1 / abs(A1.a), inv: 1 / pre[k].p.n, c0: neg(div(A1.b, A1.a)) };
+  }
+  // its stop bound (the GPU's ixStopAdd, IX_POW): from member u on along +-p (goUp), the sheet keys at least this, when
+  // |y| grows that way (|y|^2 is convex along the line, so it keeps growing): log2(1 + (the next member's circle's
+  // radius less sp.F) / R), sp.F the most the circles' centre is from the window's (|z - centre| >= radius - F; the key's
+  // other terms are at least 0); else -Infinity
+  function powStopLB(sp, R, u, p, goUp) {
+    const y = add(mul(sp.al, u), sp.be), ap = scale(mul(sp.al, p), goUp ? 1 : -1);
+    return y.re * ap.re + y.im * ap.im < 0 ? -Infinity : Math.log2(1 + Math.max(0, Math.pow(abs(add(y, ap)), sp.inv) * sp.ia - sp.F) / R);
+  }
   // (exp's asymptotic values: 0, as Re u tends to -infinity, and infinity, as Re u tends to +infinity)
   const EXP_ASYM = [ZERO, null];
   // e^u - 1, and its principal inverse log(1 + w), without the cancellation of e^u and 1 (of 1 + w and 1) near 0
@@ -1938,7 +1955,7 @@ const InvOps = (() => {
   }
 
   return {
-    IPOW_MAX, REV_MEMBERS, opRev, op, opAff, opMob, opIpow, opRootPow, opExp, opExpm1, opLog, asinS, acosS, asinhS, atanS, atanhS, opSin, opCos,
+    IPOW_MAX, REV_MEMBERS, opRev, op, powPrefix, powStopLB, opAff, opMob, opIpow, opRootPow, opExp, opExpm1, opLog, asinS, acosS, asinhS, atanS, atanhS, opSin, opCos,
     opTan, opSinh, opCosh, opTanh, tanhAnc, tanAnc, P1, PI_, opAsin, opAcos, opAtan, opAsinh, opAcosh, opAtanh,
     opJouk, opIjouk, opConj, opQuad, opRat2, opRatN, cubicRoots, quarticRoots, ratPoly, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, opNewt, zoomCert, zoomClosed, setCertOn, newtDH, newtStep, NEWT_K, NEWT_RAY, newtRayStages, NEWT_POL, NEWT_FD, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, newtBackK, newtGridK, newtSeedCounts, newtPolyCoeffs, newtAberthStart, newtAberth, stepOps, rationalForm, ratCritical,
     REPT_DEG, REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH,

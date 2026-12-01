@@ -521,6 +521,15 @@ section('(d) early stop');
     CASES.push([`${nm} then MOB`, [st, { type: 'mobius', params: { a: '1', b: '2', c: '0.3', d: '1+i' } }], shape, 0.5, 8]);
     if (nm !== 'ROOTPOW inf') CASES.push([`${nm} after MOB`, [{ type: 'mobius', params: { a: '1', b: '0.5', c: '0.4', d: '1-0.8i' } }, st], shape, 0.5, 8]);
   }
+  // a power prefix (#2889, prepare's stopPow): z^n between affine ops, then a window family; its stop must be on
+  const POW = [['EXP after z^2 + 1', [{ type: 'pown', params: { n: 2 } }, { type: 'add', params: { c: '1' } }, { type: 'exp' }], { kind: 'disc', c: [0.3, 0.2], r: 1.5 }],
+    ['SIN after (0.8z + 0.3i)^3', [{ type: 'affine', params: { a: '0.8', b: '0.3i' } }, { type: 'pown', params: { n: 3 } }, { type: 'sin' }], { kind: 'disc', c: [0.5, 0.2], r: 2 }],
+    ['COSH after 2z^2 - i', [{ type: 'pown', params: { n: 2 } }, { type: 'affine', params: { a: '2', b: '-i' } }, { type: 'cosh' }], { kind: 'rect', a: [-1, -1], b: [2, 1.5] }]];
+  for (const [nm, steps, shape] of POW) {
+    const { plan } = planOf(steps), win = { x0: -2, x1: 2, y0: -1.5, y1: 1.5 }, prep = Inverse.prepare(plan, { win, shape });
+    check(`power prefix ${nm}: the stop is on (stopPow)`, prep.ok && !!prep.stopPow && prep.stopOp >= 0, prep.reason || prep.stopOp);
+    CASES.push([`${nm} (power prefix)`, steps, shape, 0, 40]);
+  }
   for (const [name, steps, shape, cy0, views] of CASES) {
     const { plan } = planOf(steps);
     for (const K of [1, 3]) {
