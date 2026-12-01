@@ -105,6 +105,10 @@ uniform int uEdgeOnly; uniform float uEdgeW; uniform float uEdgeA; uniform vec3 
 // rest (.w): the line is on along [0, on) of each period of the arc at the nearest point (ixArcQ) times px, in device px,
 // anti-aliased over 1 px at both ends as GLR.drawLines' dash is; the casing stays whole. on = 0: solid
 uniform vec3 uEdgeDash;
+// uCoarse = 2 (an edge-only pass): the pass reads a coarse draw of the same shape (uCoarse 1's, drawn at half size with the band
+// widened: its red the band's reach, its green the fill) and walks only the pixels the coarse band reaches; the others are the
+// fill alone, from the coarse draw
+uniform int uCoarse; uniform highp sampler2D uCoarseM; uniform vec2 uCoarseSz;
 float ixArcQ;
 uniform vec4 uTint;
 // uStageGrow: device px a later plane's shape is grown by where it is drawn (its colour reaches as far as its band does)
@@ -948,7 +952,7 @@ ${globe ? glsl`  vec3 P = normalize(vP);
   ixRepFail = false; ixRepCap = false; ixRepUnres = false; ixRepCont = false; ixRepRim = false; ixRepFull = 0; ixRepDel = -1.0; ixRepW = w; ixRepOwn = false;
   if (ixRepKeep()) discard;
 #endif
-  invWalk(w);
+${globe ? '' : '#ifdef IX_STAGED\n  if (uCoarse == 2) {\n    vec4 m = textureLod(uCoarseM, (gl_FragCoord.xy - uVp.xy) / uVp.zw * uCoarseSz, 0.0);\n    if (m.r <= 0.0) { float f = m.g * uTint.a; o = vec4(uTint.rgb * f, f); return; }\n  }\n#endif\n'}  invWalk(w);
 ${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 1) { float cc = ixEdgeC * uEdgeCA, l = ixEdge * uEdgeA, f = ixFill * uTint.a; o = vec4(uEdgeC * l, l) + (vec4(uEdgeCC * cc, cc) + vec4(uTint.rgb * f, f) * (1.0 - cc)) * (1.0 - l); return; }\n#endif\n'}#ifdef IX_REPT
   // a pixel of a REPT search with no cover and no certified answer (a failed certificate, the node budget, a leaf
   // unresolved by its chain error): the grey no-value hatch of the plane's colouring (dcolorAt's NaN), opaque, in the

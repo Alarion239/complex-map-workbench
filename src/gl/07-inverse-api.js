@@ -859,7 +859,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // op draws as any other, by a program that may hold one for another range, Inverse.rangeOpts: its walker leaves
     // that op inactive)
     const isRept = !!P.loc.uIxRepHatch && st.plan.ops.some((o) => o.kind === 'REPT');
-    let half = !!st.half && !globe && !isRept;
+    const cmake = st.coarse === 'make';
+    let half = (!!st.half || cmake) && !globe && !isRept;
     // (st.saturate: a flat draw at full resolution, not REPT, blended by SRC_ALPHA_SATURATE, in front of what the frame
     // holds: it adds its straight colour times min(its alpha, 1 - the frame's alpha), so passes drawn front to back into
     // a transparent frame sum disjoint coverage exactly (two halves of a pixel make it whole) and the first opaque one
@@ -867,11 +868,12 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // premultiplied). A saturate draw reads a cut edge's colour inside the cut (uCutIn)
     if (st.saturate && st.half && !globe && !isRept) return 'nohalf';
     const sat = !!st.saturate && !globe && !isRept && !half;
-    if (half && (!P.warmHalf || !invUpWarm)) { half = false; P.warmHalfWanted = true; P.warmHalf = P.warmHalf && invUpWarm; }
+    if (half && !cmake && (!P.warmHalf || !invUpWarm)) { half = false; P.warmHalfWanted = true; P.warmHalf = P.warmHalf && invUpWarm; }
+    if (cmake && (!half || st.scissor)) { coarseWhy = (!half ? 'cold ' + !!P.warmHalf + ' ' + invUpWarm : 'scissor'); return 'nohalf'; }
     // a pre-pass draw (beginHalfPre) is a half-resolution draw or none
     const pre = !!st.halfPre && preActive;
     if (st.halfPre && (!pre || !half)) return 'nohalf';
-    if (globe || !half) flushHalf();
+    if (globe || !half || cmake) flushHalf();
     const hw = half ? Math.max(1, Math.ceil(fw / 2)) : fw, hh = half ? Math.max(1, Math.ceil(fh / 2)) : fh;
     gl.useProgram(P.p);
     if (!cur.invData || cur.invData.length !== 4 * inv.slots) { cur.invData = new Float32Array(4 * inv.slots); inv.fill(cur.invData); cur.invFill = inv; }
@@ -920,6 +922,14 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       u4f(P, 'uTint', tn[0], tn[1], tn[2], tn[3]);
     }
     u1f(P, 'uStageGrow', staged ? st.grow || 0 : 0);
+    // (st.coarse 'use': the pass reads the half-size draw the last 'make' left, if the frame is its size)
+    const cuse = st.coarse === 'use' && staged && st.edge && !!coarseOf && coarseOf.fw === fw && coarseOf.fh === fh;
+    u1i(P, 'uCoarse', cuse ? 2 : 0);
+    u1i(P, 'uCoarseM', cuse ? 5 : 0);
+    if (cuse) {
+      gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, halfTex);
+      u2f(P, 'uCoarseSz', coarseOf.hw / halfW, coarseOf.hh / halfH);
+    }
     const win = st.prep.win;
     u4f(P, 'uWin', win.x0, win.y0, win.x1, win.y1);
     u1f(P, 'uWinR', st.prep.R); u1f(P, 'uWinRs', st.prep.rs);
@@ -1030,7 +1040,14 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // (a pre-pass precedes begin(), which leaves the pane unscissored)
     const scOn = pre ? false : half && halfOpen ? halfOpen.scOn : gl.isEnabled(gl.SCISSOR_TEST);
     const prevSc = pre ? null : half && halfOpen ? halfOpen.prevSc : (scOn ? gl.getParameter(gl.SCISSOR_BOX) : null);
-    if (half) {
+    if (cmake) {
+      // (a coarse draw: into the half target alone, which no upsample follows; the frame's target and viewport come back after it)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, halfTarget(hw, hh));
+      gl.viewport(0, 0, hw, hh);
+      gl.disable(gl.SCISSOR_TEST);
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      u4f(P, 'uVp', 0, 0, hw, hh);
+    } else if (half) {
       if (!halfOpen || halfOpen.hw !== hw || halfOpen.hh !== hh || !!halfOpen.pre !== pre) {
         if (halfOpen) { flushHalf(true); gl.useProgram(P.p); }     // (the upsample bound its own program)
         gl.bindFramebuffer(gl.FRAMEBUFFER, halfTarget(hw, hh));
@@ -1065,13 +1082,20 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (sat) gl.blendFuncSeparate(gl.SRC_ALPHA_SATURATE, gl.ONE, gl.ONE, gl.ONE);
     try { gl.drawArrays(gl.TRIANGLES, 0, 3); } finally { if (sat) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
     invDraws++;
-    if (half) invHalfDraws++;   // the batch stays open: flushHalf upsamples it
+    if (cmake) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(vpX, vpY, fw, fh);
+      if (scOn) { gl.enable(gl.SCISSOR_TEST); gl.scissor(...prevSc); }
+      coarseOf = { fw, fh, hw, hh };
+      invCoarse++;
+    } else if (half) invHalfDraws++;   // the batch stays open: flushHalf upsamples it
     else if (sc) {
       if (scOn) gl.scissor(...prevSc); else gl.disable(gl.SCISSOR_TEST);
     }
     gl.bindVertexArray(null);
     return 'drawn';
   }
+  let coarseOf = null, invCoarse = 0, coarseWhy = '';   // the last coarse draw's frame and target sizes (drawInverse's st.coarse), or null
   let invDraws = 0, invHalfDraws = 0, invAltUsed = false, invGlobeSc = 0, invGlobeScPx = 0;
   // one pixel of the inverse program e into the current target (full resolution, or half: the half target), alpha 0
   function warmDraw(e, half) {
@@ -1675,6 +1699,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // draws made with an inverse program since load (tests, perf counters)
     get inverseDraws() { return invDraws; },
     get inverseHalfDraws() { return invHalfDraws; },
+    get inverseCoarseDraws() { return invCoarse + ' ' + coarseWhy; },
     // globe passes drawn with a scissor (globeScissorOf) and their scissored device px (tests)
     get carriedGlobeGraticule() { return carriedGlobeGraticule; },
     get inverseGlobeScissors() { return { n: invGlobeSc, px: invGlobeScPx }; },
