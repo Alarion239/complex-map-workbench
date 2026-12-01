@@ -701,6 +701,37 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   function nrBind(S, n) {
     for (let k = 0; k < n; k++) { gl.activeTexture(gl.TEXTURE6 + k); gl.bindTexture(gl.TEXTURE_2D, S ? S.tex[k] : null); }
   }
+  // The table of the REV op of inverse program inv (GLSLRev.pack), in its two textures, made once per table and context,
+  // bound to their units (SAMPLER_UNITS' uRevCells, uRevIdx) -> whether inv has one. revFree(tab) deletes a table's
+  // textures (a table the caller has replaced)
+  const revTexs = new WeakMap();
+  function revTex(data, rows, unit) {
+    const t = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, GLSLRev.REV_W, rows, 0, gl.RGBA, gl.FLOAT, data);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    return t;
+  }
+  function revBind(inv) {
+    const tab = inv.rev;
+    if (!tab) return false;
+    let T = revTexs.get(tab);
+    if (!T || T.gen !== ctxGen) {
+      const pk = GLSLRev.pack(tab);
+      T = { cells: revTex(pk.cells, pk.cellRows, SAMPLER_UNITS.uRevCells), idx: revTex(pk.idx, pk.idxRows, SAMPLER_UNITS.uRevIdx), gen: ctxGen };
+      revTexs.set(tab, T);
+    }
+    gl.activeTexture(gl.TEXTURE0 + SAMPLER_UNITS.uRevCells); gl.bindTexture(gl.TEXTURE_2D, T.cells);
+    gl.activeTexture(gl.TEXTURE0 + SAMPLER_UNITS.uRevIdx); gl.bindTexture(gl.TEXTURE_2D, T.idx);
+    return true;
+  }
+  function revFree(tab) {
+    const T = revTexs.get(tab);
+    if (T && T.gen === ctxGen) { gl.deleteTexture(T.cells); gl.deleteTexture(T.idx); }
+    revTexs.delete(tab);
+  }
   // the roots program newtRoots draws the state st with (start: begin its compile when it is missing, as newtRoots does), or
   // null when st has no roots pass (its plan's first inverted op is no NEWT op, the globe, no float targets)
   function nrProgram(st, start) {
@@ -853,6 +884,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       u1i(P, 'uNrRead', R ? 1 : 0);
       if (R) nrBind(nrSets[R.set], R.n);
     }
+    if (P.loc.uRevCells) revBind(inv);
     if (P.loc.uIxRef) gl.uniform2fv(P.loc.uIxRef, d.ref);
     if (P.loc.uIxN) gl.uniform1iv(P.loc.uIxN, d.N);
     if (P.loc.uIxRK) gl.uniform1iv(P.loc.uIxRK, d.RK);
@@ -1614,7 +1646,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     setReptTileSolves: (n) => { reptTileSolves = n > 0 ? n : 0; }, setReptFastNodes: (n) => { reptFastNodes = n > 0 ? n : 0; },
     holdReptB: (on) => { reptHoldB = !!on; },
     reptTiles: () => { const r = Object.assign({ kept: reptAccs.size }, reptStat); for (const k of Object.keys(reptStat)) reptStat[k] = 0; return r; },
-    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf,
+    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf,
     // a ready inverse program waits for warmInverse (call it at a quiet moment, then redraw)
     get inverseColdWaiting() { return inverseColdWaiting(); },
     inverseColdState,

@@ -17,10 +17,10 @@
 // fitted at the smallest size is dropped and counted.
 //
 // solve(v): the cells whose disc holds v (a grid of buckets over V), each series evaluated at v, kept where the point
-// lies in its own cell widened by the tolerance there, and once: a preimage on an edge two cells share (f real on the
-// real axis puts real values' real preimages on one) comes back from each cell's series a little apart, within the
-// tolerance of it either side, so each cell keeps it and the second, within twice the tolerance of the first, is
-// dropped. So are two distinct preimages that close (next to a critical point), which a frame cannot tell apart. On the
+// lies in its own cell widened by the cell's tolerance (the tolerance at its centre, cell.e), and once: a preimage on an
+// edge two cells share (f real on the real axis puts real values' real preimages on one) comes back from each cell's
+// series a little apart, within the tolerance of it either side, so each cell keeps it and the second, within twice
+// the tolerance of the first, is dropped. So are two distinct preimages that close (next to a critical point), which a frame cannot tell apart. On the
 // GPU the same table is a texture.
 //
 // Reversion.build({ f, df, fInto, S, V, tol, K, minCell, critical, poles }) -> table
@@ -30,7 +30,10 @@
 //   tol(z): the error allowed for the preimage z (a number or a function of z); K: the series' order (default 10);
 //   minCell: the smallest cell's half-size, a share of S's (default 1/2048); critical: f's critical points in S and
 //   within a quarter of its size of it (default: Newton on f′ from a grid); poles: f's poles (simple ones; default none)
-// table: { cells, solve(v), bytes, stats: { cells, puiseux, dropped, failed, evals, ms } }
+// table: { cells, solve(v) -> z[], solveD(v) -> [{z, d}] (d = dz/dv), bytes, buckets (the index's references), index (per
+//   bucket, row by row, its cells' numbers), maxBucket (the most in one bucket), BUCKETS (a side), S, V, K, critical,
+//   stats: { cells, puiseux, pole, dropped, failed, evals, ms }, failedAt }; a cell: { vc, rho, box, a (K CX
+//   coefficients), e (its tolerance), crit | pole }
 const Reversion = (() => {
   const { C } = CX;
   const COVER = 1.1;       // the disc's radius, a multiple of the farthest image of the cell's edge points from v_c
@@ -61,10 +64,11 @@ const Reversion = (() => {
     return r <= 1e3 * eps * (1 + CX.abs(v)) ? z : null;
   }
   // Σ a_k d^k by Horner
+  // the series a at d and its derivative in d: [value, derivative]
   function horner(a, d) {
-    let s = a[a.length - 1];
-    for (let k = a.length - 2; k >= 0; k--) s = CX.add(CX.mul(s, d), a[k]);
-    return s;
+    let s = a[a.length - 1], ds = C(0, 0);
+    for (let k = a.length - 2; k >= 0; k--) { ds = CX.add(CX.mul(ds, d), s); s = CX.add(CX.mul(s, d), a[k]); }
+    return [s, ds];
   }
   const inBox = (z, b, e = 0) => z.re >= b.x0 - e && z.re <= b.x1 + e && z.im >= b.y0 - e && z.im <= b.y1 + e;
   const meets = (a, b) => a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1;
@@ -206,14 +210,14 @@ const Reversion = (() => {
       if (a) a[0] = q;
       return a;
     };
-    // the cell's values (z) of its series at v: one, or a Puiseux cell's two (s and −s: both may lie in the cell, the
-    // two preimages either side of its critical point)
+    // the cell's values of its series at v, [{z, d}] (d: dz/dv): one, or a Puiseux cell's two (s and −s: both may lie in
+    // the cell, the two preimages either side of its critical point; at s = 0, the critical point itself, d is infinite)
     const evalCell = (c, v) => {
-      if (c.pole) return [horner(c.a, CX.div(C(1, 0), v))];
+      if (c.pole) { const w = CX.div(C(1, 0), v), [z, g] = horner(c.a, w); return [{ z, d: CX.neg(CX.mul(g, CX.mul(w, w))) }]; }
       const d = CX.sub(v, c.vc);
-      if (!c.crit) return [horner(c.a, d)];
+      if (!c.crit) { const [z, g] = horner(c.a, d); return [{ z, d: g }]; }
       const s = CX.sqrt(d);
-      return [horner(c.a, s), horner(c.a, CX.neg(s))];
+      return [s, CX.neg(s)].map((q) => { const [z, g] = horner(c.a, q); return { z, d: CX.div(g, CX.scale(q, 2)) }; });
     };
     // how far the cell's nearest value at p.v is from the check point p.z (Horner in plain numbers: d the series'
     // variable, v − v_c, 1/v or ±√(v − v_c))
@@ -257,7 +261,7 @@ const Reversion = (() => {
         const a = pp.length ? fitPole(pq, 1.15 * far + 0.2 * h) : null;
         const c = a && { vc: C(0, 0), rho, box, a, pole: true };
         const tl = tol(zc);
-        if (c && tail(a, rho) <= tl / 4 && pp.every((p) => off(c, p) <= tl)) { cells.push(c); stats.pole++; return; }
+        if (c && tail(a, rho) <= tl / 4 && pp.every((p) => off(c, p) <= tl)) { c.e = tl; cells.push(c); stats.pole++; return; }
         if (h > hmin) { split(); return; }
         stats.failed++; failedAt.push([zc.re, zc.im, h]); return;
       }
@@ -270,7 +274,7 @@ const Reversion = (() => {
         const far = Math.max(...CHECK.map(([u, w]) => CX.abs(CX.sub(C(zc.re + u * h, zc.im + w * h), cz))));
         const a = fitCrit(cz, v0, 1.15 * far + 0.2 * h);
         const c = a && { vc: v0, rho, box, a, crit: true };
-        if (c && tail(a, Math.sqrt(rho)) <= tl / 4 && pts.every((p) => off(c, p) <= tl)) { cells.push(c); stats.puiseux++; return; }
+        if (c && tail(a, Math.sqrt(rho)) <= tl / 4 && pts.every((p) => off(c, p) <= tl)) { c.e = tl; cells.push(c); stats.puiseux++; return; }
         if (h > hmin) { split(); return; }
         stats.failed++; failedAt.push([zc.re, zc.im, h]); return;
       }
@@ -278,7 +282,7 @@ const Reversion = (() => {
       const rho = COVER * Math.max(...pts.map((p) => CX.abs(CX.sub(p.v, vc))));
       const a = fit(zc, vc, h);
       const c = a && { vc, rho, box, a, crit: false };
-      if (c && tail(a, rho) <= tl / 4 && pts.every((p) => off(c, p) <= tl)) { cells.push(c); return; }
+      if (c && tail(a, rho) <= tl / 4 && pts.every((p) => off(c, p) <= tl)) { c.e = tl; cells.push(c); return; }
       if (h > hmin) { split(); return; }
       stats.failed++; failedAt.push([zc.re, zc.im, h]);
     };
@@ -300,27 +304,30 @@ const Reversion = (() => {
       const j0 = Math.max(0, Math.floor((c.vc.im - c.rho - V.y0) / bh)), j1 = Math.min(BUCKETS - 1, Math.floor((c.vc.im + c.rho - V.y0) / bh));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) buckets[j * BUCKETS + i].push(n);
     });
-    const solve = (v) => {
+    // (the preimages with their derivatives: [{z, d}], d = dz/dv)
+    const solveD = (v) => {
       const i = Math.floor((v.re - V.x0) / bw), j = Math.floor((v.im - V.y0) / bh);
       if (i < 0 || j < 0 || i >= BUCKETS || j >= BUCKETS) return [];
       const out = [];
       for (const n of buckets[j * BUCKETS + i]) {
         const c = cells[n];
         if (c.pole ? CX.abs(v) * c.rho < 1 : CX.abs(CX.sub(v, c.vc)) > c.rho) continue;
-        for (const z of evalCell(c, v)) {
-          const e = tol(z);
-          if (CX.isFin(z) && inBox(z, c.box, e) && inBox(z, S) && !out.some((q) => CX.abs(CX.sub(q, z)) <= 2 * e)) out.push(z);
+        for (const m of evalCell(c, v)) {
+          const z = m.z, e = c.e;
+          if (CX.isFin(z) && inBox(z, c.box, e) && inBox(z, S) && !out.some((q) => CX.abs(CX.sub(q.z, z)) <= 2 * e)) out.push(m);
         }
       }
       return out;
     };
+    const solve = (v) => solveD(v).map((m) => m.z);
     stats.cells = cells.length; stats.evals = counter.n;
     stats.ms = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
     // (the table as a GPU texture would hold it: per cell v_c, rho, the box's corner and half-size, a flag, and K
     // complex coefficients, float32; and per bucket its cells' indices, uint32)
     const refs = buckets.reduce((s, b) => s + b.length, 0);
     const bytes = cells.length * 4 * (2 + 1 + 3 + 1 + 2 * K) + 4 * (refs + BUCKETS * BUCKETS);
-    return { cells, solve, bytes, buckets: refs, stats, critical: crit, failedAt };
+    const maxBucket = buckets.reduce((m, b) => Math.max(m, b.length), 0);
+    return { cells, solve, solveD, bytes, buckets: refs, index: buckets, maxBucket, BUCKETS, S, V, K, stats, critical: crit, failedAt };
   }
   return { build, newton };
 })();
