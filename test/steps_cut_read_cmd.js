@@ -1,12 +1,12 @@
 // The carried fill's source-point read on chains with a cut (issue #1108): a glide frame drawn by the carried meshes
 // (__cmwSteps({ mesh })) is the exact picture of the map at the same u (the inverse pass), the colour layer alone, at
 // most FRAC of the pixels more than TOL levels apart, away from the cut's image (the pixels within CUT_PX of it, the band, are
-// compared apart with the same bounds). Square root
-// and its sheets, the Logarithm of an annulus, at u = GLIDE_U. The measure is steps_region_centre_cmd.js's.
+// compared apart with the same bounds). Square root and its sheets, the Logarithm of an annulus, and a square root with its
+// cut turned to 60° (a saved state), at u = GLIDE_U. The measure is steps_region_centre_cmd.js's.
 // Controls, each of which must fail the same measure:
 // - the comparator: the mesh frame at GLIDE_U against the exact picture at WRONG_U;
 // - an induced fault in the read: the fill's fragment stage reads the source point READ_SHIFT_PX pixels off (the shader
-//   source is rewritten before the chain's programs compile).
+//   source is rewritten before the chain's programs compile; the examples only).
 // The CPU reference (test/lib/sheet_ref.js) over the band, in the Phase style (smooth but at zeros) with canvasL's strokes
 // and words left out (the grid, the axes and the cuts' marks lie on the values the band carries): on REF_PX of the band's
 // pixels, half of them where the two frames are more than TOL apart, the reference finds the front point on some sheet at
@@ -51,6 +51,8 @@ const REF_PHASE_R = 0.6;
 const CUTS = [
   { example: 'Square root and its sheets', cut: 180, sing: [[0, 0]] },
   { example: 'Logarithm of an annulus', cut: 180, sing: [[0, 0]] },
+  // (a cut that is not horizontal: the strips' difference along the cut's ray, both lips; a saved state, not an example)
+  { example: 'Square root, its cut turned to 60°', state: { steps: [{ type: 'root', params: { n: 2, cut: 60 }, on: true }] }, cut: 60, sing: [[0, 0]] },
 ];
 // (the example names: the CDP kit's exampleNames(); the frames kept once still: grab, test/lib/held_frames.js)
 const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
@@ -70,11 +72,19 @@ const MASK = (c) => `const cv = document.getElementById('canvasL'), rc = cv.getB
     for (let sh = 0; sh < 8; sh++) { const ws = __cmwEval('cpuMap', Object.assign({ mode: 1, base: 0, hi, t: ${GLIDE_U} }, sh ? { sheet: sh } : {}), lips); if (!ws) break; for (const w of ws) if (w) cutImage.push(w); }
     for (const [re, im] of cutImage) { const p = __cmwW2S('L', re, im), x = Math.round((p[0] - rc.left) * k), y = Math.round((p[1] - rc.top) * k);
       for (let dy = -${CUT_PX}; dy <= ${CUT_PX}; dy++) for (let dx = -${CUT_PX}; dx <= ${CUT_PX}; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < W && Y < H) mask[Y * W + X] = 1; } }`;
-const measure = async (c, ex, { exactU = GLIDE_U, meshU = GLIDE_U, fault = false } = {}) => {
-  await go(`http://localhost:${PORT}/test.html?view=steps&ns=regcut${Date.now()}`);
+// the steps view opened on scene c: example ex, after the page code pre (run before the chain's programs compile); or c's
+// saved state (its programs compile as the page starts, before pre), with the colour plane T = 1
+const open = async (c, ex, tag, pre) => {
+  if (c.state) await loadView('steps', `${tag}${Date.now()}`, c.state);
+  else await go(`http://localhost:${PORT}/test.html?view=steps&ns=${tag}${Date.now()}`);
   await settled({ max: 30000, until: 'typeof __cmwExample === "function" && typeof __cmwSteps === "function"' });
-  if (fault) await ev(`(() => { const P = WebGL2RenderingContext.prototype, f = P.shaderSource; P.shaderSource = function (s, src) { return f.call(this, s, src.replace('vec2 sa = vP;', 'vec2 sa = vP + ${READ_SHIFT_PX}.0 * dFdx(vP);')); }; return 1; })()`);
-  await ev(`__cmwExample(${ex}); 1`); await settled({ max: 20000 });
+  if (pre) await ev(pre);
+  if (c.state) await ev('__cmwSteps({ T: 1 }); 1');
+  else await ev(`__cmwExample(${ex}); 1`);
+  await settled({ max: 20000 });
+};
+const measure = async (c, ex, { exactU = GLIDE_U, meshU = GLIDE_U, fault = false } = {}) => {
+  await open(c, ex, 'regcut', fault ? `(() => { const P = WebGL2RenderingContext.prototype, f = P.shaderSource; P.shaderSource = function (s, src) { return f.call(this, s, src.replace('vec2 sa = vP;', 'vec2 sa = vP + ${READ_SHIFT_PX}.0 * dFdx(vP);')); }; return 1; })()` : '');
   await ev(`__cmwSet('lines', false); __cmwSet('morphPaths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); __cmwSteps({ scope: 'all', surf: 'plane', park: ${exactU} }); 1`);
   await keep(`${c.example}: the exact frame is drawn`, 'exact');
   const exact = await ev('__cmwSteps().glide.path');
@@ -103,10 +113,7 @@ const measure = async (c, ex, { exactU = GLIDE_U, meshU = GLIDE_U, fault = false
 // over and max (against the exact frame), meshOver, copy (the share whose front is on a copy), flipped, apart (the share
 // of the apart pixels graded) }
 const reference = async (c, ex, runs) => {
-  await go(`http://localhost:${PORT}/test.html?view=steps&ns=regref${Date.now()}`);
-  await settled({ max: 30000, until: 'typeof __cmwExample === "function" && typeof __cmwSteps === "function"' });
-  await ev(`(() => { const p = CanvasRenderingContext2D.prototype; for (const k of ['stroke', 'strokeRect', 'fillText', 'strokeText']) { const g = p[k]; p[k] = function (...a) { if (this.canvas.id !== 'canvasL') return g.apply(this, a); }; } ${PD.SCRIPT} ${REF.SCRIPT} return 1; })()`);
-  await ev(`__cmwExample(${ex}); 1`); await settled({ max: 20000 });
+  await open(c, ex, 'regref', `(() => { const p = CanvasRenderingContext2D.prototype; for (const k of ['stroke', 'strokeRect', 'fillText', 'strokeText']) { const g = p[k]; p[k] = function (...a) { if (this.canvas.id !== 'canvasL') return g.apply(this, a); }; } ${PD.SCRIPT} ${REF.SCRIPT} return 1; })()`);
   await ev(`__cmwSet('lines', false); __cmwSet('morphPaths', false); __cmwSet('dc', 'phase'); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); __cmwSteps({ scope: 'all', surf: 'plane', park: 1 }); 1`);
   await keep(`${c.example}: plane b's parked frame is drawn`, 'base');
   await ev(`__cmwSteps({ park: ${GLIDE_U} }); 1`);
@@ -139,9 +146,9 @@ const reference = async (c, ex, runs) => {
   })()`, 600000);
 };
 for (const c of CUTS) {
-  const ex = names.indexOf(c.example);
-  ok(`${c.example}: the example is found`, ex >= 0, names.length);
-  if (ex < 0) continue;
+  const ex = c.state ? -1 : names.indexOf(c.example);
+  ok(`${c.example}: the example is found`, !!c.state || ex >= 0, names.length);
+  if (!c.state && ex < 0) continue;
   const r = await measure(c, ex);
   info[c.example] = r;
   ok(`${c.example}: the two frames are the inverse pass's and the carried mesh's`, r.paths[0] === 'inverse' && r.paths[1] === 'mesh', r);
@@ -150,9 +157,13 @@ for (const c of CUTS) {
   const wrongU = await measure(c, ex, { exactU: WRONG_U });
   info[`${c.example} (control: the exact picture at u = ${WRONG_U})`] = wrongU;
   ok(`${c.example} (control): the mesh frame against the exact picture at u = ${WRONG_U}: more than ${CONTROL_MIN_FRAC * 100} % of the pixels over ${TOL} levels`, wrongU.over > CONTROL_MIN_FRAC, wrongU);
-  const faulty = await measure(c, ex, { fault: true });
-  info[`${c.example} (control: the read ${READ_SHIFT_PX} px off)`] = faulty;
-  ok(`${c.example} (control): with the fill's read ${READ_SHIFT_PX} px off, more than ${CONTROL_MIN_FRAC * 100} % of the pixels over ${TOL} levels`, faulty.over > CONTROL_MIN_FRAC, faulty);
+  // (the read's fault is in the shaders from the start: a saved state's programs compile before it could be, so its scene
+  // has no such control)
+  if (!c.state) {
+    const faulty = await measure(c, ex, { fault: true });
+    info[`${c.example} (control: the read ${READ_SHIFT_PX} px off)`] = faulty;
+    ok(`${c.example} (control): with the fill's read ${READ_SHIFT_PX} px off, more than ${CONTROL_MIN_FRAC * 100} % of the pixels over ${TOL} levels`, faulty.over > CONTROL_MIN_FRAC, faulty);
+  }
   const [ref, alone, wrong, lip] = await reference(c, ex, [{}, { sheets: 1 }, { t: WRONG_U }, { flip: true }]);
   info[`${c.example} (the CPU reference)`] = { ref, alone, wrong, lip };
   ok(`${c.example}: the CPU reference finds the front point on some sheet at all but ${REF_NONE * 100} % of the band's pixels, on a copy at more than ${REF_COPY * 100} %`, ref.sheets > 1 && ref.none <= REF_NONE && ref.copy > REF_COPY, ref);
