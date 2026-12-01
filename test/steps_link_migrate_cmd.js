@@ -1,10 +1,9 @@
-// Classic-era saves and links open in the steps view: a state written by the classic view (its legacy fields
+// Classic-era saves and links open in the steps view: a state the classic views saved (its legacy fields
 // rightMode, sphereMode, leftSphere, material and solo; the U-b `view`; a deformation range and the Deformation's time
 // figMorph; a right pane's camera rightView) opens in the steps view on its equivalent (Views.svOf through svAdopt), and
 // the links that carry such a state open the same way: #cmw=0. (plain JSON), #cmw=1. (deflate-raw), and a hash with cmw
 // after another part, and links that name the right pane, the Morph view or the Deformation open. The steps view also honours the query flags ?ns= (a page's own storage) and ?i18n-debug (the recorded lookup
 // misses). A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info, errs }.
-// (the classic view's own picture is not tested here: this suite proves that the steps view shows the same thing)
 const { BASE, linkOf, reloadedFigure } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'link_kit.js'), 'utf8'));
 const fails = [], info = {}, errs = [];
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
