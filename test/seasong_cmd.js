@@ -35,10 +35,16 @@ const rclick = async (x, y) => {
   await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'right', buttons: 0, clickCount: 1 });
   await settle(250);
 };
-const hold = async (x, y, ms = 700) => {
+// a long press: the finger stays down until the page's ring is full (its 450 ms timer runs late on a slow page, and a
+// release before it fires is a tap), then lifts; the menu the release opens is waited for
+const HOLD_MAX_MS = 30000;
+const RING_FULL = `!!document.querySelector('.pm-ring.full')`;
+const MENU_OPEN = `!!document.querySelector('#popHost .pop.menu.pm')`;
+const hold = async (x, y) => {
   await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
-  await sleep(ms);
+  await settled({ until: RING_FULL, only: true, max: HOLD_MAX_MS });
   await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await settled({ until: MENU_OPEN, only: true, max: HOLD_MAX_MS });
   await settle(300);
 };
 const touch = async (x, y) => { await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] }); await sleep(60); await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await settle(300); };
@@ -129,7 +135,7 @@ async function openExample(lang) {
 // Listen along from the circle's menu (desktop: right-click; phone: a long press)
 async function listenMenu(phone) {
   const c = await curveXY(300);
-  if (phone) await hold(c[0], c[1], 700); else await rclick(c[0], c[1]);
+  if (phone) await hold(c[0], c[1]); else await rclick(c[0], c[1]);
   const items = await menuItems();
   const b = await pickXY('listen');
   if (b) { if (phone) await touch(b[0], b[1]); else await click(b[0], b[1]); }
