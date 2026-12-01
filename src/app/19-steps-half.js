@@ -1,0 +1,141 @@
+  // ---------------- the steps view's glide frames' kept layers: the plots, and the half-resolution colour layer ----------------
+  // The plots under a glide's carried colour (plane b's picture at rest, plane a's no-value colour over it) read nothing
+  // of u: every frame of a glide draws the same picture there. Drawn into a fresh frame once, it is kept (GLR.layerKeep)
+  // under the key of what the plots read, and drawn back from there while the key holds; at rest it is dropped. A frame
+  // already open (the regions' mask under the colour) draws the plots itself, and so does a frame of another device
+  // size than the left pane's (an export's: the layer serves the screen and the frames drawn ahead for it, through a
+  // proxy of the pane). svPlotsUse: the frames that drew them and
+  // that drew them back (the tests read it); SV.plotsKeep 0 (a test hook's) draws them every frame
+  const SV_PLOTS = 'svPlots';
+  let svPlotsKey = null;
+  const svPlotsUse = { drawn: 0, kept: 0 };
+  // (the key of what the plots read, or null when this frame draws them itself: a frame of another size than the left
+  // pane's, or SV.plotsKeep 0)
+  function svPlotsKeyOf(pane, a, b) {
+    if (SV.plotsKeep === 0 || pane.pw !== paneL.pw || pane.ph !== paneL.ph) return null;
+    return [a, b, pane.pw, pane.ph, pane.dpr, JSON.stringify(pane.view), chainSig[nSteps()], svT(), S.dc, S.sectors || 12, dcGridStep(),
+      GLR.palette(), TH.planeRGB, TH.inkRGB, TH.dark, SV.restPaint, svColoured(a), svColoured(b)].join('|');
+  }
+  function svPlotsUnder(pane, frame, a, b, draw) {
+    const key = frame.open ? null : svPlotsKeyOf(pane, a, b);
+    if (key === null) { draw(); return; }
+    GLR.begin(pane.pw, pane.ph);
+    frame.open = true;
+    if (key === svPlotsKey && GLR.layerDraw(SV_PLOTS)) { svPlotsUse.kept++; return; }
+    draw();
+    svPlotsUse.drawn++;
+    // (a plot whose program still links drew a stand-in or nothing: not a picture to keep)
+    svPlotsKey = !GLR.frameStatus().pending && GLR.layerKeep(SV_PLOTS) ? key : null;
+  }
+  function svPlotsDrop() {
+    if (svPlotsKey === null) return;
+    svPlotsKey = null;
+    GLR.layerDrop(SV_PLOTS);
+  }
+  // A moving glide frame on the flat plane that would miss its budget draws its colour layer, the planes' plots, the carried colour
+  // and, at a device pixel ratio of SV_HALF_EDGES_DPR or more, the regions pulled back over it (under it they are drawn at full
+  // resolution over the scaled-up layer), at half the pane's device pixels and scales it up (as the Image view's cost guard does in
+  // motion); the grid, the outlines, the points and the labels over it stay at full resolution.
+  // A frame at rest (on a plane, parked between two, or a scrub held still for SV_HALF_SETTLE ms) is always drawn at full resolution,
+  // and so is a frame drawn ahead (svAheadDraw) or for an export (a proxy of the pane), on the globe, the Stack or the Landscape, or
+  // while a test's fixed glide clock runs (SV.clock) unless the test forces it or pins the readings. The decision is GLR.CostGuard's,
+  // with its hysteresis: STREAK readings over budget halve the resolution, and a later motion probes full resolution again. A reading
+  // is the interval since the motion's last frame (the guard's frame-lag thresholds: over 1.5 frames of 60 Hz is over budget, at most
+  // one frame is under its exit), the first SV_HALF_GRACE frames of a motion not counted (its first frame's interval spans the rest
+  // before it), nor a frame drawn while a program linked (its stand-in's cost is not the frame's; the count of readings over budget
+  // carries from one motion to the next, so a slow chain's short glides, a few frames each, still add up to STREAK); and a chain whose
+  // measured frame cost (svAheadCost, a fenced frame's) is over the render-ahead line AHEAD_MS starts its motions at half resolution
+  // (the guard's floor). svHalf: { force (a test hook's: true or false in place of the guard; null in the app), pin (a test hook's: ms
+  // read as each frame's GPU time against the budget, AHEAD_MS, in place of the interval and the floor; null in the app), A (the
+  // motion the readings are of), n (its frames drawn), t (the last one's time), x and xt (the thread's place and when it last
+  // changed), settle (the timer of a scrub's frame at full resolution), kept (the half layer is kept), size (the last half frame's
+  // device px), frames: { half, full } (the moving frames drawn at each, for the tests) }
+  const SV_HALF = 'svHalf', SV_HALF_GRACE = 1, SV_HALF_SETTLE = 45;
+  // (the regions pulled back over the colour are thin strokes: at half resolution a pane drawn at a device pixel ratio under
+  // SV_HALF_EDGES_DPR shows them 2 CSS px wide and soft, so there they are drawn after the scale-up, at full resolution; from it
+  // on, half resolution softens them by under one CSS px and they stay in the half frame)
+  const SV_HALF_EDGES_DPR = 2;
+  // (a probe of full resolution waits SV_HALF_PROBE_MS after the last change, twice as long after each probe that failed, up to
+  // SV_HALF_PROBE_MAX: a machine that needs half resolution reads a probe's frames at full resolution only now and then, where a
+  // glide may be a few frames long)
+  const SV_HALF_PROBE_MS = 16000, SV_HALF_PROBE_MAX = 128000;
+  const svHalfGuard = GLR.CostGuard ? GLR.CostGuard({ budget: AHEAD_MS, exit: 8, maxLevel: 1, probeMs: SV_HALF_PROBE_MS, probeMax: SV_HALF_PROBE_MAX }) : null;
+  const svHalf = { force: null, pin: null, A: null, n: 0, t: 0, x: null, xt: 0, settle: 0, kept: false, size: null, frames: { half: 0, full: 0 } };
+  // whether the frame of pane draws its colour layer at half resolution (still: the frame is at rest, on a plane or parked between
+  // two: never); feeds the guard the reading of the frame before
+  function svHalfOn(pane, still) {
+    const st = svHalf;
+    if (still || pane !== paneL || SV.offscreen || SV.surf !== 'plane' || !lFlat() || !GLR.layerKeep) {
+      if (still && st.kept) { st.kept = false; GLR.layerDrop(SV_HALF); }
+      return false;
+    }
+    // (in motion: a glide or a play under way, or a scrub whose place changed within SV_HALF_SETTLE ms. A thread held still is at
+    // rest: once it stops, the frame is drawn again at full resolution, svHalfColour)
+    const A = svMotion(), now = performance.now();
+    if (SV.g.x !== st.x) { st.x = SV.g.x; st.xt = now; }
+    if (!A && now - st.xt >= SV_HALF_SETTLE) return false;
+    if (st.force !== null) return st.force;
+    if (!svHalfGuard || (SV.clock && st.pin === null)) return false;
+    // (the guard's key: what a frame's cost is made of, so that the readings of one chain's glides add up from one motion to the next)
+    const key = [chainSig[nSteps()], pane.pw, pane.ph, pane.dpr, SV.scope, svOpacity()].join('|');
+    if (A !== st.A) { st.A = A; st.n = 0; if (A) svHalfGuard.burst(SV_HALF, now); }
+    // (a frame drawn while a program linked, its stand-in's or nothing, says nothing of the cost: GL's status of the frame before)
+    if (A && st.n >= SV_HALF_GRACE && !GLR.frameStatus().pending) svHalfGuard.frame(SV_HALF, st.pin !== null ? { key, motion: true, inverse: true, gpuMs: st.pin, t: now } : { key, motion: true, inverse: true, gpuMs: null, intervalMs: now - st.t, t: now });
+    else svHalfGuard.frame(SV_HALF, { key });
+    st.n++; st.t = now;
+    const c = svAheadCost.get(svAheadKey(pane, null));
+    svHalfGuard.setFloor(SV_HALF, st.pin === null && c != null && c > aheadMs() ? 1 : 0, now);
+    return svHalfGuard.state(SV_HALF).half;
+  }
+  // the half-resolution pane of pane: half its device px (rounded up) at half its dpr, its view's centre moved by half a device px
+  // of the pane where its size is odd, so that the half frame's texel (x, y) lies over the pane's pixels [2x, 2x + 2) x [2y, 2y + 2)
+  // (GLR.layerDraw's k = 2)
+  function svHalfPane(pane) {
+    const hw = Math.ceil(pane.pw / 2), hh = Math.ceil(pane.ph / 2), d = pane.dpr / 2, k = pane.view.s * pane.dpr, v = pane.view;
+    const p = Object.create(pane);
+    Object.defineProperties(p, { pw: { value: hw }, ph: { value: hh } });
+    Object.assign(p, { dpr: d, w: hw / d, h: hh / d, view: Object.assign({}, v, { cx: v.cx + (hw - pane.pw / 2) / k, cy: v.cy + (hh - pane.ph / 2) / k }) });
+    return p;
+  }
+  // svRenderMoving's colour layer of pane's moving frame (colour(), then pull(): the regions pulled back over it, at a device pixel
+  // ratio of SV_HALF_EDGES_DPR or more) drawn at half resolution when svHalfOn says so: drawn with the half pane (swap(p) makes p
+  // the pane they draw on) into a frame of its size, kept with its samples resolved (GLR.layerKeep), and the pane's frame begun
+  // with it scaled up in place of its colour layer, open for the grid under it and the outlines over it -> 2 (the pulled-back
+  // regions drawn too), 1 (not: the frame draws them over it, at full resolution), or 0 when the frame draws the colour layer at
+  // full resolution (frame is then as it was: closed, nothing drawn)
+  function svHalfColour(pane, frame, still, swap, colour, pull) {
+    const on = svHalfOn(pane, still);
+    if (!still) svHalf.frames[on ? 'half' : 'full']++;
+    if (!on) return 0;
+    const hp = svHalfPane(pane), rec = svGlideRec, edges = pane.dpr >= SV_HALF_EDGES_DPR;
+    svHalf.size = [hp.pw, hp.ph];
+    swap(hp);
+    try {
+      colour();
+      if (!frame.open) { GLR.begin(hp.pw, hp.ph); frame.open = true; }
+      if (edges) pull();
+    } finally { swap(pane); }
+    // (the glide's record says what the pane shows: its own view and size, at half resolution)
+    if (svGlideRec && svGlideRec !== rec) Object.assign(svGlideRec, { view: Object.assign({}, pane.view), w: pane.w, h: pane.h, half: true });
+    const kept = GLR.layerKeep(SV_HALF);
+    GLR.begin(pane.pw, pane.ph, undefined, true);
+    frame.open = true;
+    svHalf.kept = svHalf.kept || kept;
+    if (kept && GLR.layerDraw(SV_HALF, false, 2)) {
+      // (a scrub's half frame: drawn again at full resolution once the thread has been still for SV_HALF_SETTLE ms)
+      if (!svMotion()) { clearTimeout(svHalf.settle); svHalf.settle = setTimeout(() => requestRender('L'), SV_HALF_SETTLE + 5); }
+      return edges ? 2 : 1;
+    }
+    // (a lost context: the frame drawn again at full resolution)
+    frame.open = false;
+    svHalf.frames.half--; svHalf.frames.full++;
+    return 0;
+  }
+  // (a test hook's: { half: true | false | null (forced at half or full resolution, or the guard's), halfMs: ms | null (svHalf.pin) })
+  function svHalfSet(o) {
+    if ('half' in o) svHalf.force = o.half == null ? null : !!o.half;
+    if ('halfMs' in o) svHalf.pin = o.halfMs == null ? null : +o.halfMs;
+    if (o.half === null && svHalfGuard) svHalfGuard.reset(SV_HALF);
+    requestRender('L');
+  }
+  const svHalfHook = () => ({ force: svHalf.force, pin: svHalf.pin, frames: Object.assign({}, svHalf.frames), kept: svHalf.kept, size: svHalf.size, guard: svHalfGuard ? svHalfGuard.state(SV_HALF) : null });

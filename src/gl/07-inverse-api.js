@@ -594,19 +594,23 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     return L;
   }
   // slot's picture drawn into the frame in place of what is there (invUp at the frame's own size: each pixel its texel),
-  // or with under, under what the frame holds (premultiplied destination-over, drawColorPlot's under) -> true; false
-  // when there is none of the frame's size or the program cannot draw
-  function layerDraw(slot, under) {
+  // or with under, under what the frame holds (premultiplied destination-over, drawColorPlot's under). With k, the layer
+  // of a frame k times smaller each way (ceil(fw / k) x ceil(fh / k): the steps view's half-resolution colour layer),
+  // scaled up bilinearly: its texel (x, y) covers the frame's pixels [k x, k x + k) x [k y, k y + k) -> true; false when
+  // there is none of that size or the program cannot draw
+  function layerDraw(slot, under, k = 1) {
     const L = layers.get(slot);
-    if (!ok || lost || preActive || !L || L.w !== fw || L.h !== fh) return false;
+    if (!ok || lost || preActive || !L || L.w !== Math.ceil(fw / k) || L.h !== Math.ceil(fh / k)) return false;
     const Q = program('invUp');
     if (!Q) return false;
     use(Q);
     gl.activeTexture(gl.TEXTURE5);
     gl.bindTexture(gl.TEXTURE_2D, L.tex);
+    const filter = (f) => { for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, f); };
+    if (k !== 1) filter(gl.LINEAR);
     u1i(Q, 'uHalf', 5);
     u4f(Q, 'uVp', vpX, vpY, fw, fh);
-    u2f(Q, 'uHalfSz', 1, 1);
+    u2f(Q, 'uHalfSz', fw / (k * L.w), fh / (k * L.h));
     if (under) gl.blendFunc(gl.ONE_MINUS_DST_ALPHA, gl.ONE);
     else gl.disable(gl.BLEND);
     gl.bindVertexArray(empty());
@@ -614,6 +618,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     gl.bindVertexArray(null);
     if (under) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     else gl.enable(gl.BLEND);
+    if (k !== 1) filter(gl.NEAREST);
     return true;
   }
   function layerDrop(slot) {
@@ -1528,7 +1533,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     const BUDGET = opts.budget ?? 8, EXIT = opts.exit ?? 5, STREAK = opts.streak ?? 3;
     // the frame-lag fallback: over 1.5 frames of 60 Hz is over budget, at most one frame is under EXIT
     const LAG_OVER = 1.5 * GUARD_FRAME_MS, LAG_EXIT = GUARD_FRAME_MS;
-    const PROBE_MS = opts.probeMs ?? 4000, PROBE_MAX = opts.probeMax ?? 32000, MAXLV = 2;
+    // (maxLevel: the coarsest level, 2 by default; 1 for a guard that only halves the resolution: the steps view's glides)
+    const PROBE_MS = opts.probeMs ?? 4000, PROBE_MAX = opts.probeMax ?? 32000, MAXLV = opts.maxLevel ?? 2;
     const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
     const panes = new Map();
     const fresh = (s) => Object.assign(s, { over: 0, level: 0, floor: 0, raised: false, probe: false, probeN: 0, gap: PROBE_MS, changed: 0, log: 0 });
