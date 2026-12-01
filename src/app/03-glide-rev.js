@@ -220,7 +220,8 @@
       if (g.a !== 0 || g.b !== 1) return false;
       const sk = invHomSkeleton(0, 1), st = sk && sk[0];
       if (!st || !st.def || !revLinked.has(revLinkKey(st.def.id)) || glideRevOf(st)) return false;
-      return !!revBusy && (revHold || performance.now() - revBusy.t0 <= REV_AWAIT_MS) && revViewIn(revBusy);
+      // (the build under way covers the view, or the one asked for after it does: a pan or a zoom during the wait)
+      return !!revBusy && (revHold || performance.now() - revBusy.t0 <= REV_AWAIT_MS) && (revViewIn(revBusy) || (!!revWant && revViewIn(revWant)));
     })();
     if (on && !revAwait) {
       const P = revPageV;

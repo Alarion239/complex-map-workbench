@@ -20,10 +20,12 @@
 //   at once (Γ's REV programs are linked): the frame held at u = 0.5 is the table's, with no frame by Newton's method
 //   before it, and matches the CPU reference within that tolerance;
 // - held at u = 0.9 while the view's table is built (the build held by the hook), zoomed out to s 30 and zoomed in to s 300,
-//   each followed by a pan of 30 px, and zoomed out 3 times by the wheel over the plane: the frame drawn meanwhile is the page's frame from before the zoom where the camera
-//   puts it, within its copy the same as the table's frame (away from the lines, at most 5 % more than 24 levels off),
-//   which takes over through the fade over at least two frames; and a table that lands while a glide runs is taken into
-//   use once the glide has ended, not under it;
+//   each followed by a pan of 30 px, zoomed out 3 times by the wheel over the plane, and zoomed out and panned past the
+//   guard of the build under way (the wait goes on with the one asked for after it): the frame drawn meanwhile is the
+//   page's frame from before the zoom where the camera puts it, within its copy the same as the table's frame (away from
+//   the lines, at most 5 % more than 24 levels off, where that frame left unmoved reads at least 25 %); no NEWT roots
+//   pass is drawn from the zoom to the end of the hand-over, a fade over at least two falling frames; and a table that
+//   lands while a glide runs is taken into use once the glide has ended, not under it;
 // - a disc of radius 0.05 at s 30, held at u = 0.5 from the page's start: Newton's method draws the frame until the first
 //   table, warmed, is taken into use, and that frame fades out over the table's over at least two frames (no one-frame
 //   swap); the table's S holds the disc's box grown by at least a pixel's preimage spread (√(2/s) + 4/s), not a share of
@@ -213,7 +215,9 @@ await view(1440, 900, false, false);
     return { n, over: +(over / Math.max(1, n)).toFixed(4) }; }; 1`;
   await ev(COPYDIFF);
   // (the camera moved by the app's view, then a pan; or by the wheel over the plane, a gesture, zooming out 3 times)
-  for (const [tag, to] of [['zoomed out', { cx: -0.5, cy: 0, s: 30 }], ['zoomed in', { cx: 0, cy: 0.5, s: 300 }], ['zoomed out by the wheel', null]]) {
+  // (and a pan past the guard of the build under way, 0.6 of the window's width: the wait goes on with the build asked for
+  // after it; its copy is mostly off the pane, so it is not compared)
+  for (const [tag, to, pan] of [['zoomed out', { cx: -0.5, cy: 0, s: 30 }, 30], ['zoomed in', { cx: 0, cy: 0.5, s: 300 }, 30], ['zoomed out by the wheel', null, 0], ['zoomed out and panned past the guard', { cx: -0.5, cy: 0, s: 30 }, 864]]) {
     await at(0.9);
     const v0 = await ev('(() => { const v = __cmwSteps().glide.view; return { cx: v.cx, cy: v.cy, s: v.s }; })()');
     const k0 = (await ev('__cmwGlideRev()')).key;
@@ -230,7 +234,7 @@ await view(1440, 900, false, false);
     const n1 = (await ev('__cmwGlideRev()')).awaitN;
     let w2 = { ok: true };
     if (to) {
-      await ev(`__cmwSet('srcView', ${JSON.stringify({ cx: to.cx + 30 / to.s, cy: to.cy, s: to.s })}), 1`);
+      await ev(`__cmwSet('srcView', ${JSON.stringify({ cx: to.cx + pan / to.s, cy: to.cy, s: to.s })}), 1`);
       w2 = await settled({ only: true, max: 60000, until: `__cmwGlideRev().awaiting && __cmwGlideRev().awaitN > ${n1}` });
     }
     await ev('window.__gi.wait = __giGrab(), 1');
@@ -246,7 +250,7 @@ await view(1440, 900, false, false);
     const kf = await ev('__cmwGlideRev()'), g = await ev('(() => { const g = __cmwSteps().glide; return g ? { u: g.u, ops: g.ops, s: g.view.s } : null; })()'), newt = await ev('window.__newtN');
     const fa = kf.fade && kf.fade.alphas;
     info[`waiting, ${tag}`] = { v0, to: panned, waits: [w1.ok, w2.ok], r, still, newt, kf, g };
-    ok(`held at u = 0.9 and ${tag} while the view's table is built: the frame drawn meanwhile follows the camera, a pan too, and within the page's copy matches the table's frame (> 24 on <= 5 %), where the frame left unmoved does not (>= 25 %)`, w1.ok && w2.ok && r.n > 400 && r.over <= 0.05 && still.over >= 0.25, info[`waiting, ${tag}`]);
+    ok(`held at u = 0.9 and ${tag} while the view's table is built: the frame drawn meanwhile follows the camera, a pan too, and within the page's copy matches the table's frame (> 24 on <= 5 %), where the frame left unmoved does not (>= 25 %)`, w1.ok && w2.ok && (pan > 100 || (r.n > 400 && r.over <= 0.05 && still.over >= 0.25)), info[`waiting, ${tag}`]);
     ok(`held at u = 0.9 and ${tag}: no NEWT roots pass is drawn from the zoom to the end of the hand-over, and the table's frame takes over through the fade, over at least two falling frames`, newt === 0 && !!g && (g.ops || []).join(',') === REV_OPS && !!kf.fade && kf.fade.id === kf.cur.id && Array.isArray(fa) && fa.length >= 2 && fa[0] >= 0.9 && fa.every((a, i) => a > 0 && a <= 1 && (i === 0 || a < fa[i - 1])), info[`waiting, ${tag}`]);
   }
   // (a table that lands while a glide runs waits until it has ended: the build held, a zoom at rest asks for one, a press
