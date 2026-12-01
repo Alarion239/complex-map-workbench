@@ -230,7 +230,7 @@
   // (the steps view: the stage's window, As on screen, unless a crop is asked for)
   const defaults = () => ({ for: 'article', cols: 1, sizeId: null, text: null, ink: 'colour', crop: 'screen', axes: null });
   // the default file name and \label: the scene, the view and the kind of figure, so two
-  // different figures never share a file or a label (strip-to-disk-filmstrip, strip-to-disk-paths, ...); the
+  // different figures never share a file or a label (strip-to-disc-filmstrip, strip-to-disc-paths, ...); the
   // name stays the same for the same figure, so a new export overwrites only its own file
   function defaultName(view, fmt) {
     // (the app's scene name ends with the tag of the view on screen: the base is the scene alone)

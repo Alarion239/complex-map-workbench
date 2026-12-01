@@ -1,4 +1,4 @@
-// The steps view's Export → Image is the shown plane: for Strip to disk and the zeta function, a coloured plane
+// The steps view's Export → Image is the shown plane: for Strip to disc and the zeta function, a coloured plane
 // in Plane, Sphere and Landscape and a plane past the colour plane, the figure's picture is the stage's. A grid of cells
 // over the stage, each the median of 3 x 3 samples (so a thin line or label does not decide it), is compared with the
 // same points of the figure's raster: by world coordinate on a plane (the figure's window, Figure.build's box), by
