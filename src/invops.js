@@ -1251,7 +1251,7 @@ const InvOps = (() => {
       case 'recip': return OK([opMob([ZERO, ONE, ONE, ZERO])]);
       case 'mobius': if (!P.mobius) return INEL('Möbius map too close to degenerate'); return OK([opMob([v.a, v.b, v.c, v.d])]);
       case 'blaschke': {
-        if (!P.mobius) return INEL('degenerate disk automorphism');
+        if (!P.mobius) return INEL('degenerate disc automorphism');
         const e = C(Math.cos(v.phi * DEG), Math.sin(v.phi * DEG));
         return OK([opMob([e, neg(mul(e, v.a)), neg(conj(v.a)), ONE])]);
       }
