@@ -16,12 +16,13 @@
     return [a, b, pane.pw, pane.ph, pane.dpr, JSON.stringify(pane.view), chainSig[nSteps()], svT(), S.dc, S.sectors || 12, dcGridStep(),
       GLR.palette(), TH.planeRGB, TH.inkRGB, TH.dark, SV.restPaint, svColoured(a), svColoured(b)].join('|');
   }
-  function svPlotsUnder(pane, frame, a, b, draw) {
+  // (mix: GLR.layerDraw's, for the layer drawn back)
+  function svPlotsUnder(pane, frame, a, b, draw, mix = null) {
     const key = frame.open ? null : svPlotsKeyOf(pane, a, b);
     if (key === null) { draw(); return; }
     GLR.begin(pane.pw, pane.ph);
     frame.open = true;
-    if (key === svPlotsKey && GLR.layerDraw(SV_PLOTS)) { svPlotsUse.kept++; return; }
+    if (key === svPlotsKey && GLR.layerDraw(SV_PLOTS, false, 1, mix)) { svPlotsUse.kept++; return; }
     draw();
     svPlotsUse.drawn++;
     // (a plot whose program still links drew a stand-in or nothing: not a picture to keep)
