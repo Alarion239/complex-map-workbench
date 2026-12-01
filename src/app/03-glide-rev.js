@@ -7,8 +7,8 @@
   //   plane's. It is grown REV_GUARD times about its centre (Wg). S is the box of the zoom's centre p and the visible
   //   regions' box grown (revGrow: REV_EDGE times about its centre, and by at least a pixel's preimage spread): Inside
   //   regions a frame's preimages are the regions' points, so f's are the points t u + (1 − t) p, u in a region (the margin
-  //   holds the points just outside one, whose coverage shades its edge). It is not the window's: far left of Γ's poles, and far from the real axis, its values crowd about 0, and
-  //   their cells fill an index leaf. V is the box of A_t⁻¹(Wg) over REV_TS values of t from the zoom's t0 to 1 (A_t is
+  //   holds the points just outside one, whose coverage shades its edge). It is not the window's: far left of Γ's poles,
+  //   and far from the real axis, its values crowd about 0, and their cells fill an index leaf. V is the box of A_t⁻¹(Wg) over REV_TS values of t from the zoom's t0 to 1 (A_t is
   //   affine: a box's corners bound its image), widened by the largest step of a corner's image between two of them. A
   //   region with no box (a complement) has no table: its glides keep Newton's method; with no region there is none.
   // - Its tolerance: REV_TOL px (the plane's pixel) times max(REV_T0, |z − p| / D), D the diagonal of S (the zoom path's:
@@ -82,8 +82,8 @@
     if (revWorker) revWorker.onmessage = revLanded;
     return revWorker;
   }
-  // the view's request for step b: {step, W, Wg, A (the regions' box), Ae (A grown, revGrow), scale, S, V, tol, key}, or null (no region, or one with no box);
-  // the last one is kept for the same step, view and regions (revAskLast)
+  // the view's request for step b: {step, W, Wg, A (the regions' box), Ae (A grown, revGrow), scale, S, V, tol, key}, or
+  // null (no region, or one with no box); the last one is kept for the same step, view and regions (revAskLast)
   let revAskLast = null;
   function revAsk(b) {
     const A = revAreas();
