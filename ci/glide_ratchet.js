@@ -15,9 +15,10 @@
 //   pass.<name>    per GPU-layer pass (GLR.<name>, drawInverse split .colour .edge .fill): its calls per frame, and the
 //                  draws made inside it per frame (passDraws.<name>); a pass that makes no draw (a CPU step of the GL
 //                  layer, such as the warm bar's) is reported, not gated
-// A metric may not rise above its entry by more than its tolerance (TOLS): frames, draws50 and full exactly (the same on
-// every run of a build); draws, verts and mpx by 0.5 %, and uni and each pass's calls and draws by 1 % (the default page
-// draws one more line batch in some runs: about 1 draw in 800, from a branch that runs on the wall clock, #2799).
+// No metric may rise above its entry, by any amount: under the fixed clock every gated count is the same on every run of
+// a build (the scratch evaluations' sweep is held while the clock is set, #2799), so there is no tolerance; the means
+// are kept to PLACES decimals, which shows one count more in a scene of up to 10,000 frames; a frame count that differs
+// either way fails (the clock did not hold). One metric has an allowance until its cause is fixed (ALLOW).
 // A pass the entry lacks is a rise from 0. The entry is the renderer's (keyed by the WebGL renderer's name; a renderer
 // with no entry fails, and one that could not be read never gets one). The classic view's scene (cpoly) gates its draws
 // only: its glide is timed by the wall clock, and its plane is a 2D canvas (0 WebGL draws).
@@ -28,12 +29,12 @@
 //   node ci/glide_ratchet.js update RESULT.json [--init] [--raise '<scene> <metric>'... --why '<reason>']
 //                                 write the result as its renderer's entry: lower what went down (a PR that made a glide
 //                                 lighter lowers the baseline in the same PR), each metric at the lower of the entry's
-//                                 and the result's (a rise within the tolerance passes check but is not stored); refused
-//                                 while a metric rose, unless each rise is named with --raise and its reason given with
-//                                 --why (stored as measured; the reason kept in the entry: raised). --init: a renderer
-//                                 with no entry yet, held the same way to the lowest of the other renderers' entries over
-//                                 the same clock and reps (every other entry as it was); with --why, an entry whose clock
-//                                 or reps are not the result's, made again as measured (the reason kept: setup)
+//                                 and the result's; refused while a metric rose, unless each rise is named with --raise
+//                                 and its reason given with --why (stored as measured; the reason kept in the entry:
+//                                 raised). --init: a renderer with no entry yet, held the same way to the lowest of the
+//                                 other renderers' entries over the same setup (every other entry as it was); with
+//                                 --why, an entry whose clock, reps or places are not the result's, made again as
+//                                 measured (the reason kept: setup)
 // The browser is the perf suite's (test/regress/perf/cdp.js), with CMW_ANGLE and CMW_CHROME_ARGS as there; locally, the
 // layout shards' lavapipe environment (ci/README.md, Layout invariants).
 const fs = require('fs');
@@ -43,18 +44,27 @@ const { execFileSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '..');
 const BASELINE = process.env.CMW_GLIDE_BASELINE || path.join(__dirname, 'glide_baseline.json');   // (the env: test/t_glide_ratchet.js)
 const SCENES = ['poly', 'rat', 'def', 'defin', 'pull', 'land', 'cpoly'];
-const CLOCK = 50, REPS = 2, TOL = 0.01;
-const TOLS = { frames: 0, draws50: 0, full: 0, draws: 0.005, verts: 0.005, mpx: 0.005 };
-const tolOf = (key) => (key in TOLS ? TOLS[key] : TOL);
+const CLOCK = 50, REPS = 2, PLACES = 4;
+// the metrics allowed to rise by a share, each until its cause is fixed: '<scene> <metric>' -> [share, why]
+const ALLOW = {
+  'pull verts': [0.002, 'the halfplane of plane 2 draws its unrefined outline (1001 segments for 1103, -0.12 %) when its first refinement misses the frame\'s budget, which the line job never makes up (#2846)'],
+};
+// a steps-view scene's gated metrics besides uni and the passes
+const METRICS = ['frames', 'draws50', 'full', 'draws', 'verts', 'mpx'];
 const ABOUT = 'ci/glide_ratchet.js: per WebGL renderer, per glide scene, the work of a steps-view glide frame at a fixed clock (frames, draws, vertices, megapixels, full-screen draws, uniform calls, and each GLR pass\'s calls and draws per frame); it only goes down';
 
-const r2 = (x) => Math.round(x * 100) / 100;
+// the means' rounding: PLACES decimals, so one count more in a scene of up to 10,000 frames still shows (1/144 per frame
+// is 0.0069); an entry made before places were recorded has 2
+const round = (x) => Math.round(x * 10 ** PLACES) / 10 ** PLACES;
+// what a result is measured under: the clock, the reps and the means' places; an entry over another setup is not compared
+const setupOf = (o) => ({ clock: o.clock, reps: o.reps, places: o.places || 2 });
+const sameSetup = (a, b) => JSON.stringify(setupOf(a)) === JSON.stringify(setupOf(b));
 const median = (a) => { if (!a.length) return 0; const s = a.slice().sort((x, y) => x - y); return s[Math.floor((s.length - 1) / 2)]; };
 const knownRenderer = (r) => typeof r === 'string' && r.trim() !== '' && r.trim() !== 'unknown';
 
 // the frames of a scene (WORK's records) -> its metrics
 function summarize(frames, classic = false) {
-  const n = frames.length, mean = (f) => (n ? r2(frames.reduce((s, x) => s + f(x), 0) / n) : 0);
+  const n = frames.length, mean = (f) => (n ? round(frames.reduce((s, x) => s + f(x), 0) / n) : 0);
   const names = (k) => [...new Set(frames.flatMap((x) => Object.keys(x[k])))].sort();
   const m = { frames: n, draws: mean((x) => x.draws), draws50: median(frames.map((x) => x.draws)), verts: mean((x) => x.verts), mpx: mean((x) => x.px / 1e6), full: mean((x) => x.full), uni: mean((x) => x.uni), pass: {}, passDraws: {} };
   for (const k of names('pass')) m.pass[k] = mean((x) => x.pass[k] || 0);
@@ -63,16 +73,15 @@ function summarize(frames, classic = false) {
   return m;
 }
 
-// a scene's metrics as [key, value, exact] rows (the classic scene: its draws only)
-function rows(m) {
-  if (m.classic) return [['draws', m.draws, true], ['draws50', m.draws50, true]];
-  return [...Object.keys(TOLS).map((k) => [k, m[k], true]), ['uni', m.uni, false],
-    ...Object.entries(m.pass).filter(([k]) => m.passDraws[k] > 0).map(([k, v]) => [`pass.${k}`, v, false]), ...Object.entries(m.passDraws).map(([k, v]) => [`passDraws.${k}`, v, false])];
+// a scene's gated metrics (the classic scene: its draws only; a pass: when it makes a draw)
+function keysOf(m) {
+  if (m.classic) return ['draws', 'draws50'];
+  return [...METRICS, 'uni', ...Object.keys(m.pass).filter((k) => m.passDraws[k] > 0).map((k) => `pass.${k}`), ...Object.keys(m.passDraws).map((k) => `passDraws.${k}`)];
 }
 const valueOf = (m, key) => { if (!m) return undefined; const [a, b] = key.split(/\.(.*)/s); return b !== undefined ? (m[a] || {})[b] : m[a]; };
 const setValue = (m, key, v) => { const [a, b] = key.split(/\.(.*)/s); if (b === undefined) m[a] = v; else { m[a] = m[a] || {}; if (v) m[a][b] = v; else delete m[a][b]; } };
 // the gated metrics of a scene's entry (was) and a result's (now): the keys of either (the classic scene: its draws only)
-const gatedKeys = (was, now) => [...new Set([...rows(was).map((r) => r[0]), ...rows(now).map((r) => r[0])])]
+const gatedKeys = (was, now) => [...new Set([...keysOf(was), ...keysOf(now)])]
   .filter((key) => !was.classic || ['draws', 'draws50'].includes(key));
 const own = (o, k) => !!o && Object.hasOwn(o, k);
 
@@ -82,7 +91,7 @@ function compare(base, res) {
   if (!knownRenderer(res.renderer)) return { kind: 'bad-renderer', rises: [], lowered: [], missing: [], errors: [] };
   const entry = base && own(base.renderers, res.renderer) ? base.renderers[res.renderer] : null;
   if (!entry) return { kind: 'no-entry', renderers: Object.keys((base && base.renderers) || {}), rises: [], lowered: [], missing: [], errors: [] };
-  if (res.clock !== entry.clock || res.reps !== entry.reps) return { kind: 'setup', rises: [], lowered: [], missing: [], errors: [] };
+  if (!sameSetup(res, entry)) return { kind: 'setup', rises: [], lowered: [], missing: [], errors: [] };
   const rises = [], lowered = [], missing = [], errors = [];
   for (const [scene, was] of Object.entries(entry.scenes)) {
     const now = res.scenes[scene];
@@ -91,7 +100,8 @@ function compare(base, res) {
     for (const key of gatedKeys(was, now)) {
       const a = valueOf(was, key) || 0, b = valueOf(now, key) || 0;
       // (frames: the fixed clock's count, equal or the clock did not hold)
-      if (key === 'frames' ? b !== a : b > a * (1 + tolOf(key)) + 1e-9) rises.push({ scene, key, was: a, now: b });
+      const allow = ALLOW[`${scene} ${key}`];
+      if (key === 'frames' ? b !== a : b > a * (1 + (allow ? allow[0] : 0)) + 1e-9) rises.push({ scene, key, was: a, now: b });
       else if (b < a && key !== 'frames') lowered.push({ scene, key, was: a, now: b });
     }
   }
@@ -99,7 +109,7 @@ function compare(base, res) {
 }
 
 // the scene update stores: each gated metric at the lower of the entry's and the result's, unless it is a raise named with
-// --raise (named: a set of '<scene> <metric>'), so the tolerances are check's alone and the entry never climbs by them;
+// --raise (named: a set of '<scene> <metric>');
 // what is not gated (the classic scene's frames and uniforms, a pass that makes no draw) as measured
 function keep(scene, was, now, named) {
   if (!was || !now || now.error) return now;
@@ -111,13 +121,13 @@ function keep(scene, was, now, named) {
 // the entry a new renderer's result is held to: the lowest of the other renderers' entries over the same clock and reps,
 // metric by metric (the work is the app's, the same on any renderer), or null when there is none
 function refEntry(renderers, res) {
-  const same = Object.keys(renderers).filter((r) => r !== res.renderer && renderers[r].clock === res.clock && renderers[r].reps === res.reps).map((r) => renderers[r]);
+  const same = Object.keys(renderers).filter((r) => r !== res.renderer && sameSetup(renderers[r], res)).map((r) => renderers[r]);
   if (!same.length) return null;
   const scenes = {};
   for (const e of same) {
     for (const [scene, m] of Object.entries(e.scenes)) scenes[scene] = scenes[scene] ? keep(scene, scenes[scene], m, new Set()) : m;
   }
-  return { clock: res.clock, reps: res.reps, scenes };
+  return Object.assign(setupOf(res), { scenes });
 }
 
 // the baseline after `update` with a result -> { next, refuse: [why not], compare }
@@ -129,7 +139,7 @@ function apply(base, res, o = {}) {
   let ref = c.kind === 'same' ? prev : null, cc = c;
   if (c.kind === 'bad-renderer') refuse.push(`the renderer could not be read (${JSON.stringify(res.renderer)}): no entry is made for it`);
   else if (c.kind === 'no-entry' && !o.init) refuse.push(`no entry for this renderer (${res.renderer}): --init`);
-  else if (c.kind === 'setup' && !(o.init && o.why)) refuse.push(`the result's clock or reps (${res.clock}, ${res.reps}) are not its entry's (${prev.clock}, ${prev.reps}): measure with ci/glide_ratchet.js run, or, when the setup is meant to change, make the entry again with --init --why '<reason>'`);
+  else if (c.kind === 'setup' && !(o.init && o.why)) refuse.push(`the result's clock, reps or places (${JSON.stringify(setupOf(res))}) are not its entry's (${JSON.stringify(setupOf(prev))}): measure with ci/glide_ratchet.js run, or, when the setup is meant to change, make the entry again with --init --why '<reason>'`);
   else if (c.kind === 'no-entry') { ref = refEntry(renderers, res); if (ref) cc = compare({ renderers: { [res.renderer]: ref } }, res); }
   const names = cc.kind === 'same' ? cc.rises.map((x) => `${x.scene} ${x.key}`) : [];
   if (cc.kind === 'same') {
@@ -146,10 +156,10 @@ function apply(base, res, o = {}) {
   if (stray.length) refuse.push(`--raise names no rise: ${stray.join('; ')}`);
   const named = new Set(names), scenes = {};
   for (const [scene, now] of Object.entries(res.scenes)) scenes[scene] = keep(scene, ref && ref.scenes[scene], now, named);
-  const entry = { clock: res.clock, reps: res.reps, made: res.commit || null, scenes };
+  const entry = Object.assign(setupOf(res), { made: res.commit || null, scenes });
   const raised = [...((prev && prev.raised) || []), ...(names.length ? [{ keys: names, why: o.why, made: res.commit || null }] : [])];
   if (raised.length) entry.raised = raised;
-  if (c.kind === 'setup') entry.setup = [...(prev.setup || []), { was: { clock: prev.clock, reps: prev.reps }, why: o.why, made: res.commit || null }];
+  if (c.kind === 'setup') entry.setup = [...(prev.setup || []), { was: setupOf(prev), why: o.why, made: res.commit || null }];
   else if (prev && prev.setup) entry.setup = prev.setup;
   const next = { about: ABOUT, renderers: Object.assign({}, renderers) };
   if (!refuse.length) next.renderers[res.renderer] = entry;
@@ -159,7 +169,7 @@ function apply(base, res, o = {}) {
 const report = (c, res) => {
   if (c.kind === 'bad-renderer') return [`the renderer could not be read (${JSON.stringify(res.renderer)})`];
   if (c.kind === 'no-entry') return [`no entry for this renderer (${res.renderer}); the entries are for: ${c.renderers.join('; ') || 'none'}`];
-  if (c.kind === 'setup') return [`the result's clock or reps are not its entry's`];
+  if (c.kind === 'setup') return [`the result's clock, reps or places are not its entry's`];
   return [
     ...c.rises.map((x) => `ROSE ${x.scene} ${x.key}: ${x.was} -> ${x.now}`),
     ...c.missing.map((s) => `did not run: ${s}`), ...c.errors.map((e) => `error: ${e}`),
@@ -178,7 +188,7 @@ async function measure(o) {
   const renderer = await B.ev('(() => { try { const g = document.createElement("canvas").getContext("webgl2"), e = g.getExtension("WEBGL_debug_renderer_info"); return String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)); } catch (x) { return "unknown"; } })()');
   let commit = null;
   try { commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim(); } catch (e) { /* no git */ }
-  const res = { renderer, clock: CLOCK, reps: REPS, commit, scenes: {} };
+  const res = { renderer, clock: CLOCK, reps: REPS, places: PLACES, commit, scenes: {} };
   try {
     for (const key of o.scenes) {
       try {
@@ -267,5 +277,5 @@ async function main(argv) {
   return 2;
 }
 
-module.exports = { SCENES, CLOCK, REPS, TOL, TOLS, ABOUT, summarize, compare, apply, report, knownRenderer };
+module.exports = { SCENES, CLOCK, REPS, PLACES, ALLOW, METRICS, ABOUT, summarize, compare, apply, report, knownRenderer };
 if (require.main === module) main(process.argv.slice(2)).then((c) => process.exit(c), (e) => { console.error(e); process.exit(2); });
