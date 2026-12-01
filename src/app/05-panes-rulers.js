@@ -68,8 +68,7 @@
   }
 
   // ---------------- panes ----------------
-  // (paneR: Y's pane, which the page does not have; null, for its readers still to go, each asked only for Y: sound's
-  // (soundhooks.js) and the phone adapter's getView (19-phone.js), which reads Y's view V.right with it)
+  // (paneR: Y's pane, which the page does not have; null, for sound's readers of it (soundhooks.js), each asked only for Y)
   let paneL;
   const paneR = null;
   let cutHandlesL = [];
@@ -81,9 +80,6 @@
   let zpHandlesL = [], zpHover = null, zpSel = null;
   // (k: the stage the left plane shows, default its own: z's view is S.srcView, a later stage's V.left)
   function leftView(k = leftStage()) { return k === 0 || (SV.on && svGliding()) ? S.srcView : V.left; }
-  // (build/phone-swap.md: on a phone the inset draws its plane's view smaller; before the views are parked,
-  // replaced or saved, the inset gets its large view back, and it is drawn small again when the task ends)
-  function phHold() { if (Phone.hold) Phone.hold(); }
   // a lost context (GPU reset) usually comes back: say so, and keep the unsupported message for a failed init
   function noGL(pane) {
     paneNote(pane, GLR.lost ? $t('The graphics card was reset. Restoring the view…') : $t('This view needs WebGL2, which this browser does not provide.'));

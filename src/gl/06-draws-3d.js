@@ -319,6 +319,10 @@
     if (s) { u1fv(P, 'uSeam', s); u1f(P, 'uSeamEnd', s.end); }
     colUniforms(P, polar);   // (polar.cols [first, last]: the patch's columns drawn)
   }
+  // the carried surface's tie share (LAND_FS's carry, uKeyTie): folded points with one sheet key are ordered by its tie order
+  // by this share of the distance from the eye, enough that z^-2's glide at u = 0.25 shows no specks at three yaws
+  // (steps_land_specks); 3 % of the key's own share (uKeyEps, 0.1)
+  const LAND_KEY_TIE = 3e-3;
   // the box's draw (LAND_CARRY_VS): the discs of the seamed patches of polar (at most CARRY_DISCS), each CARRY_DISC_IN of its
   // radius, inside which the box's triangles are left to the patch; the patch reaches past them, so no crack opens
   const CARRY_DISC_IN = 0.98;
@@ -811,18 +815,20 @@
     // the layers behind the front surface
     use(Q);
     gl.disable(gl.STENCIL_TEST); gl.disable(gl.POLYGON_OFFSET_FILL);
-    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.ALWAYS); gl.depthMask(true);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.ALWAYS); gl.depthMask(false);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.activeTexture(gl.TEXTURE0 + LAND_PEEL_UNIT); gl.bindTexture(gl.TEXTURE_2D, T.dep[1]);
     gl.activeTexture(gl.TEXTURE0 + LAND_PEEL_UNIT + 1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, C.col);
-    u1i(Q, 'uD', LAND_PEEL_UNIT); u1i(Q, 'uL', LAND_PEEL_UNIT + 1); u1i(Q, 'uN', n); u1f(Q, 'uA', alpha);
+    u1i(Q, 'uL', LAND_PEEL_UNIT + 1); u1i(Q, 'uN', n); u1f(Q, 'uA', alpha);
     gl.bindVertexArray(empty());
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.activeTexture(gl.TEXTURE0 + LAND_PEEL_UNIT); gl.bindTexture(gl.TEXTURE_2D, null);
-    // the front surface over them (the colour layers stay on unit LAND_PEEL_UNIT + 1 for frontA)
+    gl.depthMask(true);
+    // the front surface over them (the colour layers stay on unit LAND_PEEL_UNIT + 1 for frontA, layer 1's depth on
+    // LAND_PEEL_UNIT for the front pass's own test)
+    gl.activeTexture(gl.TEXTURE0 + LAND_PEEL_UNIT); gl.bindTexture(gl.TEXTURE_2D, T.dep[1]);
     gl.depthFunc(gl.LESS);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    try { draw({ on: 0, s: slope, far: false, front: 1, a: alpha, mark: true, cm: [maskRGB, maskRGB, maskRGB, maskA], df: gl.LESS }); } finally {
+    try { draw({ on: 2, s: slope, far: false, front: 1, a: alpha, mark: true, cm: [maskRGB, maskRGB, maskRGB, maskA], df: gl.LESS }); } finally {
+      gl.activeTexture(gl.TEXTURE0 + LAND_PEEL_UNIT); gl.bindTexture(gl.TEXTURE_2D, null);
       gl.activeTexture(gl.TEXTURE0 + LAND_PEEL_UNIT + 1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
       gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     }
@@ -977,7 +983,7 @@
       u1f(P, 'uFogFar', fogFar);
       dcUniforms(P, { style: 'enhanced', sectors: st.sectors || 12, dark: C.dark }, dpr);
       maskUniforms(P, st.mask);
-      u1i(P, 'uPeelOn', lay.on); u1f(P, 'uPeelS', lay.s); u1i(P, 'uPeelD', LAND_PEEL_UNIT);
+      u1i(P, 'uPeelOn', lay.on); u1f(P, 'uPeelS', lay.s); u1i(P, 'uPlain', lay.mark && !lay.front ? 1 : 0); u1i(P, 'uPeelD', LAND_PEEL_UNIT);
       u1i(P, 'uFront', lay.front); u1f(P, 'uFrontA', lay.a); u1i(P, 'uBehind', LAND_PEEL_UNIT + 1);
       u1i(P, 'uSheetK', hs ? hs.K : 0); u1i(P, 'uTileC', hs ? hs.tileC : 1);
       // (carried sheets: the heights are of the stages (s, hT], the colour of the same surface over (s, T], the combo's
@@ -1072,7 +1078,7 @@
           carryUniforms(Pc, st.carry, sb, Pc.ch.info);
           u1i(Pc, 'uGs', st.carry.s); u1i(Pc, 'uGt', st.carry.T);
           // (where the places fold, the sheet key orders the points on one spot: LAND_FS's carry; 10 % of the distance)
-          keyUniforms(Pc, st.carry.key || null); u1f(Pc, 'uKeyEps', 1e-1);
+          keyUniforms(Pc, st.carry.key || null); u1f(Pc, 'uKeyEps', 1e-1); u1f(Pc, 'uKeyTie', LAND_KEY_TIE);
           // (keyUniforms set the 2D carried colour's layer (off, its unit): the relief's layer is the pass's)
           u1i(Pc, 'uPeelOn', lay.on); u1i(Pc, 'uPeelD', LAND_PEEL_UNIT);
           discUniforms(Pc, discs ? st.carry.polar : null);

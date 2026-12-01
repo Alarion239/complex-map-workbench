@@ -1,13 +1,14 @@
 
 /* ======================================================================
    phone layout (notes/ui-redesign-2/phone/DESIGN.md; src/phone.js sets :root.ph below 768 px and on a
-   landscape phone). One screen, no page scroll: header 56 · the plane · the chain bar 64 · the tool row 56.
+   landscape phone, in the steps view). One screen, no page scroll: header 56 · the plane · the steps view's strip ·
+   the tool row 56.
    Every rule is under :root.ph, so 768 px and up never match.
    ====================================================================== */
 html:not(.ph) .ph-only { display: none !important; }
 :root.ph { --ph-head: 56px; --ph-chain: 56px; --ph-row: 56px; --ph-safe-b: env(safe-area-inset-bottom, 0px); --ruler: 14px; overflow: hidden; height: 100%; }
 :root.ph body { height: 100%; overflow: hidden; overscroll-behavior: none; }
-/* a pinch on the app's own controls (the header, the chain bar, the tool row, a sheet, a menu) never zooms
+/* a pinch on the app's own controls (the header, the steps view's strip, the tool row, a sheet, a menu) never zooms
    the page; one finger still scrolls what scrolls. The planes keep their own pinch: their canvases take every touch
    (touch-action: none) and zoom the plane */
 :root.ph body { touch-action: pan-x pan-y; }
@@ -19,7 +20,7 @@ html:not(.ph) .ph-only { display: none !important; }
   padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) calc(var(--ph-row) + var(--ph-ctx) + var(--ph-safe-b)) env(safe-area-inset-left, 0px);
 }
 
-/* a non-modal sheet open: the stage is the planes and the chain bar above it */
+/* a non-modal sheet open: the stage is the plane and the steps view's strip above it */
 :root.ph.ph-split:not(.ph-land) #app { grid-template-rows: var(--ph-head) calc(var(--ph-tour, 0px) + var(--ph-hp) + var(--ph-chain)); padding-bottom: 0; }
 
 /* ---------- header: the view switch and More ---------- */
@@ -37,12 +38,9 @@ html:not(.ph) .ph-only { display: none !important; }
    like ⋯: src/page.html's rules for that width show it and fold the menu's own; below 768 px the bar is ⋯ alone */
 @media (min-width: 768px) and (max-width: 1023px) {
   :root.ph .top > #soundPh:not([hidden]) { display: inline-grid !important; place-items: center; width: 44px; height: 44px; min-width: 44px; }
-  /* (the classic view's bar starts at the left: Sound after ⋯, so ⋯ stays where it is when the sound goes on; the steps
-     view's ends at the right, where Sound before ⋯ keeps it still) */
-  :root.ph:not(.sv) .top > #soundPh:not([hidden]) { order: 15; }
 }
 
-/* ---------- the stage: the plane (and the inset), the chain bar ---------- */
+/* ---------- the stage: the plane ---------- */
 :root.ph .layout { display: block; position: relative; height: 100%; min-height: 0; overflow: hidden; gap: 0; }
 :root.ph .panel.left { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: visible; padding: 0; border: 0; background: none; }
 :root.ph .panel.left > :not(#secDraw) { display: none !important; }
@@ -51,17 +49,6 @@ html:not(.ph) .ph-only { display: none !important; }
 :root.ph .panes { position: relative; display: block; flex: 1 1 auto; min-height: 0; gap: 0; }
 :root.ph .gutter { display: none !important; }
 :root.ph .panes > .pane { position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; height: auto; width: auto; border: 0; border-radius: 0; }
-/* Both: X above Y, each half the stage (a sheet's side-by-side layout and a merged view take over while they last) */
-:root.ph:not(.ph-land):not(.ph-split) .panes.ph-both:not(.ph-one) > #paneL { inset: 0 0 50% 0; width: auto; height: auto; border-bottom: 1px solid var(--line-strong); }
-:root.ph .panes.ph-one.ph-big-R > #paneL { display: none !important; }
-/* the inset: the other plane, live, bottom-left; a tap swaps */
-:root.ph .panes > .pane.ph-inset {
-  inset: auto auto calc(10px + var(--ph-lift)) calc(var(--ruler) + 10px); width: 116px; height: 116px; z-index: 14;
-  border: 1px solid var(--line-strong); border-radius: var(--r-3); box-shadow: var(--shadow-3); overflow: hidden; --ruler: 0px;
-}
-:root.ph .pane.ph-inset .ruler, :root.ph .pane.ph-inset .ruler-corner,
-:root.ph .pane.ph-inset .plot > :not(canvas) { display: none !important; }
-:root.ph .pane.ph-inset .pane-body { grid-template-columns: 0 minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 0; }
 /* Russian tool tiles: whole words only (the short forms of long names fit a tile), never a hyphen */
 :root.ph[data-lang="ru"] .ph-tl { hyphens: none; -webkit-hyphens: none; overflow-wrap: normal; }
 /* (the tool row's tiles too: the span keeps its words for the desktop grid and its readers; a phone shows the short
@@ -71,18 +58,6 @@ html:not(.ph) .ph-only { display: none !important; }
 :root.ph[data-lang="ru"] #secDraw .tool-more .tm-label { hyphens: none; -webkit-hyphens: none; }
 /* the listening chip's Stop: a 44 px target on a phone */
 :root.ph .note-chip .chip-act.chip-stop { min-height: 44px; min-width: 64px; }
-/* a preimage appears in the inset X: it pulses once, so "Shaded in X (the inset)" points somewhere */
-:root.ph .panes > .pane.ph-inset.ph-pulse { animation: ph-inset-pulse 900ms var(--ease-out) 1; }
-@keyframes ph-inset-pulse { 35% { box-shadow: 0 0 0 4px var(--accent), var(--shadow-3); } }
-@media (prefers-reduced-motion: reduce) { :root.ph .panes > .pane.ph-inset.ph-pulse { animation: none; } }
-.ph-swap { display: none; }
-:root.ph .pane.ph-inset > .ph-swap { display: block; position: absolute; inset: 0; z-index: 20; width: 100%; height: 100%; padding: 0; margin: 0; background: transparent; border: 0; border-radius: inherit; cursor: pointer; }
-.ph-swap > .ph-tag { position: absolute; left: 6px; top: 6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: var(--r-1); background: var(--ink); color: var(--bg); font: italic 600 13px/20px var(--f-math); }
-.ph-swap > .ph-tag i { font: inherit; }
-.ph-swap > .ph-swic { position: absolute; right: 6px; bottom: 6px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--r-1); background: var(--overlay); border: 1px solid var(--line-strong); color: var(--ink); }
-.ph-swap:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-/* with an open sheet: X | Y side by side (one resize, at the end of the sheet's opening) */
-:root.ph.ph-split .panes:not(.ph-one) > #paneL { inset: 0 50% 0 0; width: auto; height: auto; border-right: 1px solid var(--line-strong); }
 
 /* the pane head is not shown on a phone; "f₃ alone ×" rides on the plane under the title chip */
 :root.ph .pane-head { position: absolute; z-index: 12; top: 40px; left: calc(var(--ruler) + 8px); right: 64px; height: 32px; padding: 0; border: 0; background: none; pointer-events: none; overflow: visible; }
@@ -95,9 +70,6 @@ html:not(.ph) .ph-only { display: none !important; }
 :root.ph .plot:has(> .legend-chip:not([hidden])) > .chip.readout { max-width: calc(100% - 124px); }
 /* (a landscape phone's planes are narrow and its readout is one line above the key: it keeps the 72 px, or Russian's "1 / дел." is cut) */
 :root.ph.ph-land .plot:has(> .legend-chip:not([hidden])) > .chip.readout { max-width: calc(100% - 72px); }
-/* the big plane's chip is tagged by the plane's one name, X (Y after a swap); the readout itself says
-   z = … and w = F(z) = … (no doubled z) */
-:root.ph:not(.sv) #leftReadout::before { content: "X"; margin-right: 8px; font: italic 600 15px/1 var(--f-math); color: var(--ink); }
 :root.ph #rightReadout::before { content: "Y"; margin-right: 8px; font: italic 600 15px/1 var(--f-math); color: var(--ink); }
 :root.ph:not(.ph-land) .plot > .chip.readout:has(> .rglobe:not([hidden])) { top: 6px; padding-top: 2px; padding-bottom: 2px; }   /* (a portrait pane has 86 px above the globe: the 6 px top and 2 px padding keep the hint's longest wrap, four lines, above it) */
 :root.ph.ph-land .plot > .chip.readout:has(> .rglobe:not([hidden])) { --hint-col-min: 120px; --globe-half: 160px; max-width: max(var(--hint-col-min), calc(50% - var(--globe-half))); }   /* (a landscape pane has no room above the globe: the hint sits in the column left of it, as wide as the pane's half less the globe's half-width, --globe-half, and at least --hint-col-min) */
@@ -109,14 +81,15 @@ html:not(.ph) .ph-only { display: none !important; }
 :root.ph .chip.readout:has(> .rln) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; }
 :root.ph .chip.readout:has(> .rln)::before { grid-row: 1 / span 2; }
 :root.ph .chip.readout > .rln { grid-column: 2; }
-/* the plane's keys are its view stack (.viewstack): Sphere, Display options and Fit view, the Tilt key on the Stack, and the Both key beside two
-   planes (the zoom buttons give way to the pinch). Its grid is one column of 44 px cells with 8 px between, Tilt (or Both), Sphere, Display and
+/* the plane's keys are its view stack (.viewstack): Sphere, Display options and Fit view, and the Tilt key on the Stack (the zoom buttons
+   give way to the pinch). Its grid is one column of 44 px cells with 8 px between, Tilt, Sphere, Display and
    Fit view from the top; a key a view lacks is not in it, so the others close up. On a landscape phone's Stack the Tilt key stands left of
    Display, so the column is no taller. The stack takes no press itself, its keys do: the gaps between them and an empty cell of its grid pass a
-   tap to what is under them */
+   tap to what is under them. (Every pane matches .pane:not(.ph-inset) here and below, as no pane is an inset any more: the qualifier keeps
+   these rules' specificity, which the landscape keys' rules are weighed against, and goes in a change of its own with the layout's screenshots) */
 :root.ph .pane:not(.ph-inset) .viewstack { z-index: 13; display: grid; grid-template-columns: 44px; grid-auto-rows: 44px; gap: 8px; pointer-events: none; }
 :root.ph .viewstack .vgroup { display: contents; }
-:root.ph .viewstack .ph-tilt, :root.ph .viewstack .ph-both-key { order: 0; }
+:root.ph .viewstack .ph-tilt { order: 0; }
 :root.ph .viewstack .vb-sph { order: 1; }
 :root.ph .viewstack .ph-dsp { order: 2; }
 :root.ph .viewstack .vb-fit { order: 3; }
@@ -186,43 +159,6 @@ html:not(.ph) .ph-only { display: none !important; }
 /* (with a sheet open on a portrait phone the plane keeps its title chip only, as its other keys: design-11) */
 :root.ph.ph-split:not(.ph-land) .ld-key { display: none !important; }
 
-/* ---------- the chain bar: ‹ the step ›, the chain's sheet, then Deformation ---------- */
-:root.ph .pipe-wrap {
-  position: relative; z-index: 26; display: flex; align-items: center; gap: 6px; flex: 0 0 var(--ph-chain); height: var(--ph-chain); min-width: 0;
-  padding: 0 8px; margin: 0; background: var(--panel); border: 0; border-top: 1px solid var(--line-strong); border-radius: 0; box-shadow: none;
-  transition: transform 220ms var(--ease-out);
-}
-:root.ph.ph-ride .pipe-wrap { transform: translateY(calc(-1 * var(--ph-ride, 0px))); }
-:root.ph.ph-notrans .pipe-wrap { transition: none; }
-/* the bar is one row: ‹, the plane the deformation is at, ›, "3 steps ▾", Deformation.
-   Nothing is pinned over anything else; every target is 44 px or more. The chain itself is the chain sheet's */
-.ph-crow { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 4px; height: 100%; }
-.ph-crow > button { height: 48px; min-height: 48px; touch-action: manipulation; color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-3); }
-.ph-crow > .ph-cstep { flex: 0 0 44px; width: 44px; min-width: 44px; display: grid; place-items: center; padding: 0; }
-.ph-crow > .ph-cstep svg { width: 20px; height: 20px; }
-.ph-crow > .ph-cstep:disabled { color: var(--muted); opacity: .45; }
-.ph-crow > .ph-cchip { flex: 1 1 auto; min-width: 44px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; padding: 0 8px; text-align: left; overflow: hidden; }
-.ph-cchip > .ph-cf { font: italic 500 15px/18px var(--f-math); white-space: nowrap; }
-.ph-cchip > .ph-cf svg { width: 16px; height: 16px; vertical-align: -3px; }
-.ph-cchip > .ph-cn { max-width: 100%; font: 500 11px/13px var(--f-ui); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ph-cchip > .ph-cn:empty, .ph-cchip > .ph-cn[hidden] { display: none; }
-/* (a step shown alone: the chip names it, in the accent) */
-.ph-crow > .ph-cchip.alone { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-.ph-crow > .ph-csteps { flex: 0 0 auto; display: flex; align-items: center; gap: 2px; padding: 0 6px 0 8px; font: 500 12px/14px var(--f-ui); white-space: nowrap; }
-.ph-csteps > .ph-chev { display: grid; color: var(--muted); }
-.ph-csteps > .ph-chev svg { width: 14px; height: 14px; }
-/* the chain sheet: Numbers, then the chain */
-:root.ph .ph-sb[data-k="chain"] { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 16px; }
-:root.ph .ph-sb[data-k="chain"][hidden] { display: none; }
-:root.ph .ph-sb[data-k="chain"] > .ph-nums { flex-direction: row; justify-content: flex-start; gap: 10px; max-width: none; width: 100%; height: 48px; padding: 0 12px; }
-:root.ph .ph-sb[data-k="chain"] > .ph-nums > .ph-nn { font-size: 13px; line-height: 16px; }
-.ph-nums {
-  flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 52px; max-width: 72px; height: 52px; padding: 0 6px;
-  background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--r-3);
-}
-.ph-nums > .ph-na { font: italic 600 15px/1 var(--f-math); }
-.ph-nums > .ph-nn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 11px/13px var(--f-ui); color: var(--muted); }
-.ph-nums > .ph-nn i { font: italic 500 12px/13px var(--f-math); color: var(--ink-2); }
 
 /* ---------- the tool row: Undo · Select · Point · Disc · Polygon · More ---------- */
 :root.ph #secDraw {
@@ -263,11 +199,8 @@ html:not(.ph) .ph-only { display: none !important; }
 .ph-sheet.open { transform: none; }
 .ph-sheet.opening { transition: none; transform: translateY(100%); }
 .ph-sheet[data-k="more"] { z-index: 28; top: auto; max-height: calc(100dvh - 48px); border-radius: var(--r-4) var(--r-4) 0 0; }
-/* the chain sheet is modal too, over its scrim; it opens at the split height and grows full with the grabber */
-.ph-sheet[data-k="chain"] { z-index: 28; }
-/* full height (review design-1): the chain bar rides on the sheet's top edge, under the header; the sheet starts below it */
+/* full height (review design-1): the steps view's strip rides on the sheet's top edge, under the header; the sheet starts below it */
 :root.ph-full .ph-sheet:not([data-k="more"]) { top: calc(env(safe-area-inset-top, 0px) + var(--ph-head) + var(--ph-tour, 0px) + var(--ph-chain)); }
-:root.ph.ph-full.ph-split:not(.ph-land) .pipe-wrap { transform: translateY(calc(-1 * var(--ph-hp, 0px))); }
 .ph-sh { position: relative; flex: 0 0 auto; display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 4px 4px 0 16px; border-bottom: 1px solid var(--line); touch-action: none; user-select: none; -webkit-user-select: none; }
 .ph-sh > .grow { display: none; }
 /* its hit box is the 18 px strip above the title row, not 44 px over it: a tap on the top of the title or of "Replace f₂" would grab the
@@ -430,7 +363,7 @@ html:not(.ph) .ph-only { display: none !important; }
 :root.ph #toastHost .toast .toast-act, :root.ph #toastHost[data-placed] .toast .toast-act { min-width: 44px; height: 44px; }
 :root.ph #toastHost .toast .toast-x { width: 44px; height: 44px; margin-left: -8px; }
 :root.ph .snd-pop { z-index: 46; }
-/* the function palette and the search rise from below but stop above the chain bar (where the layout puts it: a toast's row and the steps strip count), and start under the tour's strip (a tap on it still reaches it), so the chain they add to stays in sight; with
+/* the function palette and the search rise from below but stop above the steps view's strip (where the layout puts it: a toast's row counts), and start under the tour's strip (a tap on it still reaches it), so the chain they add to stays in sight; with
    the keyboard up they stop above it too, and fill what is left under the header */
 :root.ph .pop.palette { top: calc(env(safe-area-inset-top, 0px) + var(--ph-head) + var(--ph-tour, 0px) + 8px) !important; bottom: max(calc(var(--ph-row) + var(--ph-ctx) + var(--ph-cbelow) + var(--ph-safe-b)), var(--ph-kb, 0px)) !important; height: auto !important; max-height: none !important; border-radius: var(--r-4); border-bottom: 1px solid var(--line-strong); padding-bottom: 0; }
 /* (a phone sideways with the keyboard up has about 120 px for the sheet: the field and the results; the Insert row is back when the keyboard goes) */
@@ -438,16 +371,13 @@ html:not(.ph) .ph-only { display: none !important; }
 /* (the preview beside the results (a phone wider than 767 px sideways) gives its image the room the caption leaves, not running the caption off the sheet's foot) */
 :root.ph .pal-preview > canvas { flex: 0 1 auto; min-height: 0; align-self: center; width: auto; max-width: 100%; }
 
-/* ---------- landscape phone: header 44; X | Y side by side; one 52 px row with the cards and the tools; the
-   sheets a 360 px side sheet on the right, both planes still in sight ---------- */
+/* ---------- landscape phone: header 44; the tools a column on the right; the sheets a 360 px side sheet on the
+   right, the plane still in sight ---------- */
 :root.ph.ph-land { --ph-chain: 52px; --ph-row: 0px; --ph-col: 58px; }
 :root.ph.ph-land #app { padding-bottom: 0; }
 :root.ph.ph-land .top { padding-top: 0; padding-bottom: 0; }
 :root.ph.ph-land { --ph-head: 48px; }
-:root.ph.ph-land .panes:not(.ph-one) > #paneL { inset: 0 50% 0 0; width: auto; height: auto; border-right: 1px solid var(--line-strong); }
-:root.ph.ph-land .pipe-wrap { height: 52px; flex-basis: 52px; }
-:root.ph.ph-land .ph-crow > button { height: 44px; min-height: 44px; }
-/* the tools are a column on the right edge, Undo at the bottom under the thumb; the planes and the chain bar leave it room */
+/* the tools are a column on the right edge, Undo at the bottom under the thumb; the plane and the steps view's strip leave it room */
 :root.ph #secDraw > .tool-more > summary { list-style: none; }
 :root.ph #secDraw > .tool-more > summary::-webkit-details-marker { display: none; }
 :root.ph.ph-land .layout { margin-right: var(--ph-col); }
@@ -473,13 +403,14 @@ html:not(.ph) .ph-only { display: none !important; }
 
 :root.ph.ph-land .ph-grab { display: none; }
 @media (prefers-reduced-motion: reduce) {
-  .ph-sheet, :root.ph .pipe-wrap, .ph-ctx, :root.ph .viewstack, :root.ph .panes > .pane.ph-inset { transition: none !important; }
+  .ph-sheet, .ph-ctx, :root.ph .viewstack { transition: none !important; }
 }
 
 /* ---------- fixes from the interface review ---------- */
 /* The Edit sheet has one head, the Inspector's. A strip above the scroller holds the grabber's bar, centred, and Undo and × at its
    right end, so the buttons never sit over the step's fields, whatever the scroll. The strip is 44 px: the two 44 px buttons,
-   4 px apart, 4 px (and the safe area) from the edge */
+   4 px apart, 4 px (and the safe area) from the edge. (Every Edit sheet matches :not(.nums), as the sheet has no Numbers mode any more:
+   the qualifier keeps these rules' specificity, as .pane:not(.ph-inset) does above) */
 .ph-sheet[data-k="edit"]:not(.nums) > .ph-sh { min-height: 44px; height: 44px; padding: 0 calc(4px + env(safe-area-inset-right, 0px)) 0 0; gap: 4px; justify-content: flex-end; border-bottom: 0; }
 /* (the grabber's tap area is the strip's middle, clear of the buttons: 28 % to 72 % of the sheet, the bar centred in it) */
 .ph-sheet[data-k="edit"]:not(.nums) > .ph-sh > .ph-grab { left: 28%; right: 28%; height: 44px; z-index: 2; }
@@ -491,11 +422,6 @@ html:not(.ph) .ph-only { display: none !important; }
 :root.ph .ph-sheet #propsPanel .ihead .icon-btn { width: 44px; height: 44px; }
 /* (the step's title is a 44 px button: its one line is centred in it, level with the f₃ chip and the type glyph beside it) */
 :root.ph .ph-sheet #propsPanel .insp-step .ihead .ttl-btn { line-height: 40px; }
-/* design-12: Numbers shows Parameters alone, under the sheet's own head */
-.ph-sheet.nums #propsPanel > .insp-sel { display: none !important; }
-/* (the Numbers sheet's title is the sheet's head: the section's own heading would say it twice, and its 240 px floor from the
-   laptop's panel pushed the Tip below the fold) */
-.ph-sheet.nums #propsPanel .insp-params .prm > h2 { display: none; }
 :root.ph .ph-sb #propsPanel > .insp-params, :root.ph .ph-sb #propsPanel .insp-params .prm { min-height: 0; }
 :root.ph .ph-sb #propsPanel > .insp-params { flex: 0 0 auto; }
 /* design-8: the zero and pole rows' Argand and Remove buttons at 44 px */
@@ -503,12 +429,11 @@ html:not(.ph) .ph-only { display: none !important; }
 :root.ph .ph-sheet #propsPanel .pf.zp-item .icon-btn.argand { right: 46px; width: 44px; height: 44px; }
 :root.ph .ph-sheet #propsPanel .icon-btn.zp-del, :root.ph .ph-sheet #propsPanel .params .icon-btn.argand { width: 44px; height: 44px; }
 :root.ph .ph-sheet #propsPanel .params .pair > .inp:has(+ .argand) { padding-right: 48px; }
-/* design-11, russian-12: with a sheet open the two small planes keep their title chips only, Y's chip names w alone */
+/* design-11: with a sheet open the plane keeps its title chip only */
 :root.ph.ph-split:not(.ph-land) :is(.viewstack, .legend-chip) { display: none !important; }
 :root.ph.ph-split:not(.ph-land) .chip.readout { max-width: calc(100% - 16px); }
-/* (the legend chip is hidden there, so its 72 px are not kept: Russian's "w 2 / дел." would be cut by a pixel in the right plane) */
+/* (the legend chip is hidden there, so its 72 px are not kept) */
 :root.ph.ph-split:not(.ph-land) .plot:has(> .legend-chip:not([hidden])) > .chip.readout { max-width: calc(100% - 16px); }
-:root.ph.ph-split:not(.ph-land) #rightReadout::before { content: "w"; }
 /* the split offer in the Editor sheet — names always under their formula, the button 44 px and full width;
    the alone chip keeps its one 44 px target (‹ › do not fit at 360 px) */
 :root.ph .split-offer .so-name { grid-column: 2 / -1; padding-left: 0; text-align: left; }
@@ -539,7 +464,7 @@ html:not(.ph) .ph-only { display: none !important; }
 :root.ph .ph-sheet .shape-name { flex-wrap: wrap; align-items: baseline; row-gap: 0; padding: 4px 0; white-space: normal; -webkit-mask-image: none; mask-image: none; }
 :root.ph .ph-sheet .shape-name .k { font-size: 13px; line-height: 18px; }
 :root.ph .ph-sheet .shape-name .d { flex: 1 0 100%; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; line-height: 16px; }
-/* the plane's keys in one fixed column at the bottom right, in every view: Sphere, Display, then Fit view (Tilt, or Both, on top; a key a view lacks is
+/* the plane's keys in one fixed column at the bottom right, in every view: Sphere, Display, then Fit view (Tilt on top; a key a view lacks is
    not in the column, so the others close up, except on a landscape plane too short for the column, below); keys and legends of the picture stay at the
    top right */
 :root.ph .viewstack { right: 8px; bottom: calc(8px + var(--ph-lift)); }
@@ -641,15 +566,6 @@ html:not(.ph) .ph-only { display: none !important; }
 :root.ph.ph-land.sv.sv-stack .pane:not(.ph-inset) .plot[data-keys="low"]:has(> .viewstack > .ph-tilt:not([hidden])):has(> .legend-chip:not([hidden])) > :is(.draft-chip.cm-on, .chip.readout:not(:has(> .rglobe:not([hidden])))) { max-width: calc(100% - 227px); }
 :root.ph.ph-land.sv.sv-stack .pane:not(.ph-inset) .plot[data-keys="row"]:has(> .viewstack > .ph-tilt:not([hidden])) > .legend-chip.collapsed { right: 225px; }
 :root.ph.ph-land.sv.sv-stack .pane:not(.ph-inset) .plot[data-keys="row"]:has(> .viewstack > .ph-tilt:not([hidden])):has(> .legend-chip:not([hidden])) > :is(.draft-chip.cm-on, .chip.readout:not(:has(> .rglobe:not([hidden])))) { max-width: calc(100% - 279px); }
-/* (a landscape phone under 390 px tall: the classic view's plane is half the screen, and the chip's words lack room: 52 to 172 px wide beside the keys'
-   row at 320 px tall, a letter or two a line; at 360 and 375 px, planes 276 to 326 px wide, two lines that lose the tool's name, their end. The context bar
-   says the same sentence whole, so the words fold away and the chip keeps its × and ?. From 390 px tall, and in the steps view's wide plane, they fit) */
-@media (max-height: 389.98px) {
-  :root.ph.ph-land:not(.sv):has(.ph-ctx.in:not(.under)) .draft-chip.cm-on .cm-chip > .cm-t { display: none; }
-  /* (the folded chip's × is 32 px and its ? 20, each with a 44 px tap: 18 px between them put their centres 44 px apart, side by side or stacked, so
-     a finger between them is in one tap only and never cancels the construction by landing between the two) */
-  :root.ph.ph-land:not(.sv):has(.ph-ctx.in:not(.under)) .draft-chip.cm-on .cm-chip { gap: 18px; }
-}
 /* (an unfolded key is the one the person opened to read: it stands over what it meets, the keys (Fit view, the zoom group, Sphere) at any height where
    it meets them and the end of the construction chip, so its words are not hidden, and opaque, so what is under it does not show through; a tap on it
    folds it, and those are under it only while it is open. A key that takes keyboard focus rises over it, and a control of the chip under it folds it
@@ -675,13 +591,13 @@ html:not(.ph) .ph-only { display: none !important; }
 .ph-badge[hidden] { display: none; }
 /* D3: the context bar above the tool row; the planes give up its height from the bottom */
 :root.ph { --ph-ctx: 0px; }
-/* the context bar overlays the bottom of the planes, above the chain bar (or the steps strip) and slides out from behind it:
-   nothing else on the screen moves for it. A toast still takes its row (the planes give it room) */
-/* (the controls floating at the planes' foot (Fit view, the Sphere and Display keys, the inset) ride up with the bar while it is open) */
+/* the context bar overlays the bottom of the plane, above the steps view's strip, and slides out from behind it:
+   nothing else on the screen moves for it. A toast still takes its row (the plane gives it room) */
+/* (the controls floating at the plane's foot (Fit view, the Sphere and Display keys) ride up with the bar while it is open) */
 :root.ph { --ph-cbelow: var(--ph-chain); --ph-bar: 0px; --ph-lift: var(--ph-bar); }
 :root.ph:has(.ph-ctx.in:not(.under)) { --ph-bar: 56px; }
 :root.ph:has(.ph-ctx.in.tall:not(.under)) { --ph-bar: 104px; }
-:root.ph .viewstack, :root.ph .panes > .pane.ph-inset { transition: bottom 220ms var(--ease-out); }
+:root.ph .viewstack { transition: bottom 220ms var(--ease-out); }
 :root.ph.sv { --ph-cbelow: 62px; }
 :root.ph.ph-toast-on { --ph-ctx: 56px; }
 /* (the steps view's message floats over the plot, above the context bar when one is open (placeToasts): no row is given up for it unless a sheet is open, and the controls at the plane's foot ride up above the bar and the message) */
@@ -765,7 +681,7 @@ html:not(.ph) .ph-only { display: none !important; }
    plane's keys. A sheet that does not split it (More, the chain) leaves the tool column and the planes as they are, and the message keeps its row) */
 :root.ph.ph-land.ph-split.ph-sheet-on #toastHost { left: auto; right: 0; width: var(--ph-sheet-w); }
 :root.ph.ph-land.ph-split.ph-sheet-on #toastHost .toast { padding-right: calc(8px + env(safe-area-inset-right, 0px)); }
-/* (a sheet that lies over the planes (More, the chain) leaves the planes and their keys where they are: the message keeps its row across the foot, and stops
+/* (a sheet that lies over the plane (More) leaves the plane and its keys where they are: the message keeps its row across the foot, and stops
    left of the plane's key column, --ph-key-lane in from the plane's right edge, as the plot placement does, so a message of two rows, which reaches above
    the keys' foot on the shorter landscape phones, covers no key) */
 :root.ph.ph-land.ph-sheet-on:not(.ph-split) #toastHost { right: calc(var(--ph-col) + var(--ph-key-lane) + env(safe-area-inset-right, 0px)); }

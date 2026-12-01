@@ -776,7 +776,7 @@
     ctx.globalAlpha = 1;
     ctx.font = `13px ${TH.ui}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     // (a phone's note is centred in the room left of the key column and wraps to that width)
-    const free = pane.w - (document.documentElement.classList.contains('ph') && !pane.canvas.closest('.ph-inset') ? PH_RAIL : 0);
+    const free = pane.w - (document.documentElement.classList.contains('ph') ? PH_RAIL : 0);
     // the note's box centred in the room from left to right: below the centre, clear of a point at the view's middle, and clear of a message
     // standing over the plane (the note moves up only when it has to, and stays inside the pane); the 1 px below: the box is drawn on the
     // half pixel and its stroke is a pixel wide
@@ -965,8 +965,6 @@
   // a corner note on the left plane's canvas now ("Compiling…", or the REPT cue): what stands over the corner later (the glide's
   // formula tile, svTileSync) has the plane drawn again, so the note stands clear of it
   const cornerNoteUp = () => compileUp || !!(paneGl.L && paneGl.L.cueBox);
-  // a phone's plane, not its inset: the corner note there stands clear of what floats over the plane's foot
-  const phonePlane = (pane) => Phone.isOn() && !pane.canvas.closest('.ph-inset');
   // the boxes that float over a phone plane's foot while they show, in the pane's CSS px: the context bar (bar: true), the steps view's
   // message and the landscape construction chip. The bar is where it comes to rest: while it slides in, its box less the slide's
   // translation (a frame drawn then may be the last one for a while, and its note must hold where the bar stops)
@@ -1001,7 +999,7 @@
     // meeting neither the bar nor the plane's readout and colour key. On the desk the tile is the one box it stands clear of. With no
     // such place it gives way: drawn whole or not at all, and drawn again on the first frame with room; the LED's label and #ledLive
     // say it all the while)
-    const phone = phonePlane(pane), tile = tileBox(pane);
+    const phone = Phone.isOn(), tile = tileBox(pane);
     if (phone || tile) {
       const boxes = (phone ? footBoxes(pane) : []).concat(tile ? [tile] : []), chips = phone ? chipBoxes(pane) : [], bar = phone ? Phone.shownCtxBar() : null;
       const near = (o, y, g) => x0 < o.right && x0 + bw > o.left && y < o.bottom + g && y + bh > o.top - g;

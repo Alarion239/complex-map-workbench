@@ -231,5 +231,34 @@ for (const cut of [0, 360, 180, 90]) {
   check('the zeta homotopy: later frames at the sameVal points call zeta for a small share of them', first === zpts.length && second < 0.3 * zpts.length && third < 0.1 * zpts.length, { first, second, third });
 }
 
+// An exponent a with Re a < 0 and an imaginary part glides in two phases, as a real one does (NatPaths.powaHom): for t < 1/2
+// z^{1 + (-a - 1) 2t} on the step's branch, then the elliptic Möbius arc to 1/w on z^-a, ending on z^a. At t = 2/3, where
+// the one-phase exponent 1 + (a - 1) t has real part 0 for a = -1/2 + i/2 (its map z^(i/3) folds the plane onto a ring, with
+// |w| = e^(-arg z / 3) whatever |z| is), |H(z)| still follows |z| along a ray
+{
+  const PI = Math.PI;
+  for (const al of ['-0.5+0.5i', '-1.5-0.3i']) {
+    const b = S('powa', { alpha: al }), alpha = b.vals.alpha;
+    const e = CX.neg(alpha), ray = [0.3, 0.7, 1.6, 2.4].map((r) => C(r * Math.cos(0.9), r * Math.sin(0.9)));
+    check(`z^(${al}): its glide is two-phase`, !!(b.twoPhase && b.twoPhase()), null);
+    let p1 = 0, end = 0, jump = 0;
+    for (const z of pts) {
+      for (const t of [0.1, 0.25, 0.4]) {
+        const sv = CX.add(C(1, 0), CX.scale(CX.sub(e, C(1, 0)), 2 * t)), w = b.hom(t)(z), want = CX.pow(z, sv, PI, 0);
+        if (CX.isFin(want) && !(rel(w, want) < 1e-12)) p1++;
+      }
+      const f1 = b.hom(1)(z), f = b.f(z);
+      if (CX.isFin(f) && !(rel(f1, f) < 1e-9)) end++;
+      const lo = b.hom(0.5 - 1e-9)(z), hi = b.hom(0.5 + 1e-9)(z);
+      if (CX.isFin(lo) && !(rel(lo, hi) < 1e-6)) jump++;
+    }
+    check(`z^(${al}): for t < 1/2 the glide is z^(1 + (-a - 1) 2t) on the principal branch`, p1 === 0, p1);
+    check(`z^(${al}): at t = 1 the glide is z^a`, end === 0, end);
+    check(`z^(${al}): the glide is continuous at t = 1/2`, jump === 0, jump);
+    const m = ray.map((z) => CX.abs(b.hom(2 / 3)(z)));
+    check(`z^(${al}): at t = 2/3 |H(z)| changes along a ray from 0 (no fold onto a ring)`, Math.max(...m) / Math.min(...m) > 1.5, m);
+  }
+}
+
 console.log(`\n${checks} checks, ${failed} failed`);
 process.exit(failed ? 1 : 0);
