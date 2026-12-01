@@ -1216,12 +1216,14 @@
 
   // TEST-HOOK (dropped from the published page by build.py)
   // A probe of the members the steps view's NEWT roots pass computes (GLR.newtRoots). __cmwNewtProbe() puts it on: each
-  // pass then keeps its frame's st. __cmwNewtProbe(pts) draws a pass of that st again with a main that writes member 0 of
-  // the NEWT op as the op's _roots lists it (its k[0], r[0]: the program the page compiles, with the page's chain data),
-  // reads that target back and gives, for each [fx, fy] (fractions of the pass's width and height from the left and
-  // bottom), the pixel's w, the GPU's member 0 there and the CPU's, Inverse's op.pre(w) member 0 of the plan's NEWT op:
-  // [{w, gpu: [re, im] | null, cpu: [re, im] | null, t}]; null while its program compiles, [] before a pass was seen. The
-  // extra pass is keyed apart from the page's own, so a frame's pass never takes it for the previous frame's
+  // pass of the shown frame then keeps its frame's st: not a prestart job's pass in its stand-in pane (st.warm), nor a
+  // frame drawn off-screen (SV.offscreen), since neither is the frame the page shows. __cmwNewtProbe(pts) draws a pass
+  // of that st again with a main that writes member 0 of the NEWT op as the op's _roots lists it (its k[0], r[0]: the
+  // program the page compiles, with the page's chain data), reads that target back and gives, for each [fx, fy]
+  // (fractions of the pass's width and height from the left and bottom), the pixel's w, the GPU's member 0 there and
+  // the CPU's, Inverse's op.pre(w) member 0 of the plan's NEWT op: [{w, gpu: [re, im] | null, cpu: [re, im] | null,
+  // t}]; null while its program compiles, [] before a pass was seen. The extra pass is keyed apart from the page's own,
+  // so a frame's pass never takes it for the previous frame's
   {
     let last = null, on = false;
     const NONE_MIN = 1e37;
@@ -1230,7 +1232,7 @@
       if (!on) {
         on = true;
         const orig = GLR.newtRoots;
-        GLR.newtRoots = function (st) { const r = orig.apply(this, arguments); if (r && r.state === 'drawn' && !st.probe) last = { st, orig }; return r; };
+        GLR.newtRoots = function (st) { const r = orig.apply(this, arguments); if (r && r.state === 'drawn' && !st.probe && !st.warm && !SV.offscreen) last = { st, orig }; return r; };
       }
       if (!pts) return null;
       if (!last) return [];
