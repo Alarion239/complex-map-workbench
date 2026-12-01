@@ -13,8 +13,7 @@
 // Writes one JSON file (default test/regress/perf/results/latest.json) with flat metrics {value, unit, kind, reps}.
 // Compare it with the baseline using: python3 test/regress/compare.py  (see test/regress/README.md).
 const fs = require('fs');
-const os = require('os');
-const path = require('path');
+const os = require('os'), path = require('path');
 const crypto = require('crypto');
 const http = require('http');
 const { launch, sleep } = require('./cdp');
@@ -1971,6 +1970,8 @@ unit('sv.glide.jouk', 'the steps view (on a GPU), the Joukowski airfoil: a warm 
 // frame, GLR.carryResolve, #1054)
 const SV_TIE_STATE = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, shapes: [], steps: [{ type: 'pown', params: { n: 3 }, on: true }, { type: 'cos', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 80 } };
 unit('sv.glide.tie', 'the steps view (on a GPU), z³ then cos about 0: a warm glide there and back between w₁ and w₂, Everywhere on the plane, at dpr 1 and 2. Its glide is the carried mesh\'s, and z³\'s three sheets tie over every w, so each frame draws the meshes twice to resolve the ties per pixel (#1054); info rows only: the cost of a frame with ties', () => svGlideUnit('tie', { id: 'sv.glide.tie', state: SV_TIE_STATE, planes: [1, 2], info: true }));
+// (the unit sv.tie_mesh: test/regress/perf/tie_mesh.js, which registers it)
+require('./tie_mesh')(unit, { B: () => B, put, detail, settle, pageNow, openSteps, panPlane, windowStats, jankIn, legSummary, paneRect, setDpr, putInteraction, REPS, SETTLE_TIMEOUT, SV_TIE_STATE });
 const SV_EXT_STATE = (type, params) => ({ v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, shapes: [], steps: [{ type, params, on: true }], srcView: { cx: 0, cy: 0, s: 60 } });
 unit('sv.glide.dh', 'the steps view (on a GPU), the Douady–Hubbard map: a warm glide there and back between z and w₁, Everywhere on the plane, at dpr 1 and 2, its homotopy inverted by Newton from the identity seed landed down the external ray; info rows only (its cost is measured against the mesh the reference build draws, the look decides)', () => svGlideUnit('dh', { id: 'sv.glide.dh', state: SV_EXT_STATE('dh', { N: 64 }), info: true }));
 unit('sv.glide.bottcher', 'the steps view (on a GPU), the Böttcher coordinate at c = -1: a warm glide there and back between z and w₁, Everywhere on the plane, at dpr 1 and 2, the same seed and ray as the Douady–Hubbard map; info rows only', () => svGlideUnit('bottcher', { id: 'sv.glide.bottcher', state: SV_EXT_STATE('bottcher', { c: '-1', N: 64 }), info: true }));

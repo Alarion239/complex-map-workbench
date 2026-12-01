@@ -742,6 +742,11 @@
     const R = Math.hypot(clipWin.x1 - clipWin.x0, clipWin.y1 - clipWin.y0) / 2;
     return { win: clipWin, R, rs: R / 8, sing: invSing(plan), per: Inverse.keyPeriod(plan) };
   }
+  // a cut mesh, x a job or a published mesh (end: its budget's end, budgetWhy): the steps view's flat whole-plane mesh
+  // (SV_ALL) that a budget ended (work, nodes or time) leaves a fold of the map pending and undrawn, where other sheets
+  // and bare paper show through; svCarryRegions draws the region mesh, whose fix-up draws that fold right, in its place.
+  // A linking stand-in is not cut: the region mesh needs the chain's program it waits for
+  const smCut = (x, end) => !!end && x.slot === SV_ALL.id + '|SV|flat' && x.why !== 'linking';
   // SPEC 8.8: what to draw for forward shape s in a view -> null (the direct GPU path) | {e} (a published mesh valid for
   // the view: drawn alone) | {old} (the old mesh of the same content while its rebuild runs: inside its guard box, the
   // GPU image around it). allowJob: a job may be requested for this view (live panes; not a pending compile).
@@ -850,8 +855,11 @@
     if (st.failed || !job.mesh) { if (job.mesh) job.mesh.dispose(); return; }
     const data = job.mesh.publish(), stats = job.mesh.stats();
     job.mesh.dispose();
-    const bytes = (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength + (data.cart ? data.cart.byteLength : 0);
-    const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0,
+    // (a cut mesh is never drawn: its record stays, so the slot is not built again for the same content and view, and its
+    // data goes)
+    const cut = smCut(job, stats.budgetWhy);
+    const bytes = cut ? 0 : (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength + (data.cart ? data.cart.byteLength : 0);
+    const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data: cut ? { n: 0, guardBox: data.guardBox } : data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0,
       info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy } };
     // one mesh per slot: the slot's older meshes (another content: pattern, alpha, lines, a paused T, the map; or
     // another view) go now; the new one is the stand-in of the slot's next rebuild
