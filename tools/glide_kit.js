@@ -1,0 +1,91 @@
+'use strict';
+// The page-side counters of the glide tools (#2737, #2785), as scripts to install in the page:
+//   COUNT  GL call counters (window.__glc: draws, uniforms, uploads, readPixels, framebuffer binds, programs, ...), installed
+//          before the perf suite's inject.js (whose sync readPixels they count too), and a sampler of the glide's place each
+//          frame on the page's own requestAnimationFrame (window.__sampStart, __sampStop). tools/glide_perf.js uses it.
+//   WORK   the work of each frame, counted, not timed (window.__gw): per frame, the WebGL draws, the vertices they draw
+//          (count x instances), the pixels their viewports cover (an upper bound on the fragments shaded), the draws that
+//          cover the whole drawing buffer, the uniform calls; and per GPU-layer pass (each GLR.* entry point, drawInverse
+//          split as tools/glide_attrib.js splits it: .colour, .edge, .fill) its calls and the draws made inside it. A frame
+//          is the work between two of the page's animation frames; __gw.start(f) begins recording the frames for which f()
+//          is true (the glide is moving), __gw.stop() ends it and returns them; the frame in which f() turns false and
+//          the work before its first true frame are left out, so frames counts the glide's moving frames, not all it drew.
+//          Installed before the page's scripts
+//          (with COUNT: the app keeps its own references to the GL calls it makes, so a wrapper added later would miss
+//          them); __gw.passes() wraps the GL layer's entry points once the page has loaded (GLR). ci/glide_ratchet.js
+//          uses it.
+//   PASS   the passes' naming, page-script source that WORK and tools/glide_attrib.js both interpolate: passSkip (the GLR
+//          entries that are not passes) and passName(k, a) (the entry's name, drawInverse's with .colour, .edge or .fill).
+
+const PASS = `const passSkip = /^(ok|palette|hexRGB)$|Status$|State$|Frames$|Ord$/;
+  const passName = (k, a) => (k === 'drawInverse' && a[0] ? k + (a[0].edge ? '.edge' : a[0].carry ? '.colour' : '.fill') : k);`;
+
+// (COUNT: inject.js times the app's callbacks, not the sampler's)
+const COUNT = `(() => {
+  window.__rafOrig = window.requestAnimationFrame.bind(window);
+  window.__samp = { on: false, list: [], f: null };
+  const tick = (ts) => { const S = window.__samp; if (!S.on) return; try { S.list.push([ts, S.f ? S.f() : 0]); } catch (e) {} window.__rafOrig(tick); };
+  window.__sampStart = (f) => { const S = window.__samp; S.f = f; S.list = []; if (!S.on) { S.on = true; window.__rafOrig(tick); } };
+  window.__sampStop = () => { window.__samp.on = false; return window.__samp.list; };
+  const C = window.__glc = { readPixels: 0, getError: 0, getParameter: 0, bufferData: 0, bufferSubData: 0, bufBytes: 0, texImage: 0, texSub: 0, texBytes: 0, uniform: 0, useProgram: 0, bindFramebuffer: 0, checkFramebufferStatus: 0, draw: 0, clear: 0, fenceSync: 0, clientWait: 0, getQuery: 0, blit: 0, flush: 0, finish: 0 };
+  const G = window.WebGL2RenderingContext && WebGL2RenderingContext.prototype; if (!G) return;
+  const w = (n, f) => { const o = G[n]; if (!o) return; G[n] = function () { try { f(arguments); } catch (e) {} return o.apply(this, arguments); }; };
+  for (const n of ['readPixels', 'getError', 'getParameter', 'useProgram', 'bindFramebuffer', 'checkFramebufferStatus', 'clear', 'fenceSync', 'flush', 'finish']) w(n, () => C[n]++);
+  w('clientWaitSync', () => C.clientWait++); w('getQueryParameter', () => C.getQuery++); w('blitFramebuffer', () => C.blit++);
+  w('bufferData', (a) => { C.bufferData++; C.bufBytes += a[1] && a[1].byteLength ? a[1].byteLength : (typeof a[1] === 'number' ? a[1] : 0); });
+  w('bufferSubData', (a) => { C.bufferSubData++; C.bufBytes += a[2] && a[2].byteLength ? a[2].byteLength : 0; });
+  for (const n of ['texImage2D', 'texImage3D']) w(n, (a) => { C.texImage++; const d = [...a].find((x) => x && x.byteLength); if (d) C.texBytes += d.byteLength; });
+  for (const n of ['texSubImage2D', 'texSubImage3D']) w(n, (a) => { C.texSub++; const d = [...a].find((x) => x && x.byteLength); if (d) C.texBytes += d.byteLength; });
+  for (const n of Object.getOwnPropertyNames(G)) if (/^uniform/.test(n) && typeof G[n] === 'function' && !/Location|BlockBinding|Indices/.test(n)) w(n, () => C.uniform++);
+  for (const n of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']) w(n, () => C.draw++);
+})();`;
+
+const WORK = `(() => {
+  if (window.__gw) return;
+  ${PASS}
+  const G = window.WebGL2RenderingContext && WebGL2RenderingContext.prototype;
+  if (!G) return;
+  const blank = () => ({ draws: 0, verts: 0, px: 0, full: 0, uni: 0, pass: {}, passDraws: {} });
+  const W = window.__gw = { on: false, f: null, cur: blank(), frames: [], pass: null };
+  // (each context's viewport: set by viewport(), else its drawing buffer's size)
+  const vp = new WeakMap();
+  const view = (g) => vp.get(g) || [g.drawingBufferWidth, g.drawingBufferHeight];
+  const ov = G.viewport;
+  G.viewport = function (x, y, w, h) { vp.set(this, [w, h]); return ov.apply(this, arguments); };
+  const draw = (g, verts) => {
+    if (!W.on) return;
+    const c = W.cur, v = view(g), px = Math.max(0, v[0]) * Math.max(0, v[1]);
+    c.draws++; c.verts += verts; c.px += px;
+    if (v[0] >= g.drawingBufferWidth && v[1] >= g.drawingBufferHeight) c.full++;
+    if (W.pass) c.passDraws[W.pass] = (c.passDraws[W.pass] || 0) + 1;
+  };
+  const wrap = (n, verts) => { const o = G[n]; if (!o) return; G[n] = function () { try { draw(this, verts(arguments)); } catch (e) {} return o.apply(this, arguments); }; };
+  wrap('drawArrays', (a) => a[2]); wrap('drawElements', (a) => a[1]); wrap('drawRangeElements', (a) => a[3]);
+  wrap('drawArraysInstanced', (a) => a[2] * a[3]); wrap('drawElementsInstanced', (a) => a[1] * a[4]);
+  for (const n of Object.getOwnPropertyNames(G)) {
+    if (!/^uniform/.test(n) || typeof G[n] !== 'function' || /Location|BlockBinding|Indices/.test(n)) continue;
+    const o = G[n]; G[n] = function () { if (W.on) W.cur.uni++; return o.apply(this, arguments); };
+  }
+  // (the passes: the outermost GLR call open names the draws made inside it; once GLR exists)
+  W.passes = () => {
+    if (W.wrapped || !window.GLR) return W.wrapped ? 1 : 0;
+    for (const k of Object.keys(GLR)) {
+      const f = GLR[k];
+      if (typeof f !== 'function' || passSkip.test(k)) continue;
+      GLR[k] = function (...a) {
+        if (!W.on || W.pass) return f.apply(this, a);
+        const name = passName(k, a);
+        W.cur.pass[name] = (W.cur.pass[name] || 0) + 1; W.pass = name;
+        try { return f.apply(this, a); } finally { W.pass = null; }
+      };
+    }
+    W.wrapped = true;
+    return 1;
+  };
+  const raf = window.__rafOrig || requestAnimationFrame.bind(window);
+  const tick = () => { if (!W.on) return; let keep = false; try { keep = !!W.f(); } catch (e) {} if (keep) W.frames.push(W.cur); W.cur = blank(); raf(tick); };
+  W.start = (f) => { W.f = f; W.frames = []; W.cur = blank(); if (!W.on) { W.on = true; raf(tick); } return 1; };
+  W.stop = () => { W.on = false; const fr = W.frames; W.frames = []; return fr; };
+})();`;
+
+module.exports = { COUNT, WORK, PASS };

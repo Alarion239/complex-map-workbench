@@ -2398,13 +2398,16 @@ void ixAncTan(vec2 w) {
   // cells follow the op's t: (p, res), (reg)
   const newtPole = (o) => (o.kind === 'NEWT' && o.op && o.op.p && o.op.p.pole) || null;
   const IX_NEWT_POLE_CELLS = 2;
-  // uInv cells of op o: a NEWT op's t, then its seeding ops' cells in turn, or a polynomial one's coefficients two to a cell,
-  // or its pole's
+  // the cell of a polynomial NEWT op of degree D at cell c that holds its zoom certificate (InvOps.opNewt's cert, after
+  // its coefficients): (p, Rw, Rz), Rw -1 where it has none
+  const newtCertCell = (c, D) => c + IX_SLOTS.NEWT + Math.ceil((D + 1) / 2);
+  // uInv cells of op o: a NEWT op's t, then its seeding ops' cells in turn, or a polynomial one's coefficients two to a cell
+  // and its certificate, or its pole's
   const ixSlots = (o) => {
     const D = newtDeg(o);
-    if (D) return IX_SLOTS.NEWT + Math.ceil((D + 1) / 2);
+    if (D) return newtCertCell(0, D) + 1;
     const bk = o.kind === 'NEWT' && newtBack(o);
-    return (IX_SLOTS[o.kind] || 0) + (bk ? bk.ops.reduce((a, q) => a + (IX_SLOTS[q.kind] || 0), 0) : 0) + (newtPole(o) ? IX_NEWT_POLE_CELLS : 0);
+    return (IX_SLOTS[o.kind] || 0) + (bk ? bk.ops.reduce((a, q) => a + (IX_SLOTS[q.kind] || 0), 0) : 0) + (newtPole(o) ? IX_NEWT_POLE_CELLS : 0) + GLSLRoots.zcCells(o);
   };
   // the member loop's bound of a finite family op: a seeded NEWT op has 1 + seeds members, an unseeded one 2 + the ladder's, a polynomial one its degree
   const ixFinMax = (o) => {
@@ -2603,7 +2606,8 @@ bool ${P}_one_b(inout Lf L, int b) {
 `;
   }
   // GLSL of a polynomial NEWT op of degree D (InvOps.opNewt with deg): uInv[c] = (t, de), H_t's degree at t; then its
-  // coefficients a_0 ... a_D, two to a cell from uInv[c + 1] (a_k: .xy for even k, .zw for odd). _a, a_k with w taken off
+  // coefficients a_0 ... a_D, two to a cell from uInv[c + 1] (a_k: .xy for even k, .zw for odd), and the zoom's
+  // certificate (newtCertCell: inside it _one_b takes the continuing root alone, InvOps.opNewt's cert). _a, a_k with w taken off
   // a_0; _ev, _start and _aberth, Aberth's iteration (GLSLRoots' evFns and sweepFns, the walks between them); _poly,
   // H_t(u) = a(u); _roots, every root for w, polished and checked by Newton
   // on H_t itself (newtCoreFns on _poly: the op's own polynomial, which is the homotopy of the step or of a recognised
@@ -2671,6 +2675,8 @@ bool ${P}_one_b(inout Lf L, int b) {
   ${P}_roots(w, t);
   if (!${P}_k[b]) return false;
   vec2 u = ${P}_r[b];
+  vec4 cz = uInv[${newtCertCell(c, D)}];
+  if (cz.z > 0.0 && length(w - cz.xy) < cz.z && !(length(u - cz.xy) < cz.w)) return false;
   return ixApply(L, u, cinv(${P}_d(u, t)), ${NOR});
 }
 `;
@@ -3263,14 +3269,7 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
       case 'LOG': put(c, p.lo, p.hi, 0, 0); break;
       case 'IJOUK': put(c, p.sg, 0, 0, 0); break;
       case 'NEWT': {
-        if (p.deg) {
-          put(c, p.t, p.de, 0, 0);
-          for (let k = 0; k <= p.deg; k += 2) {
-            const a = p.a[k], b = k + 1 <= p.deg ? p.a[k + 1] : CX.C(0, 0);
-            put(c + IX_SLOTS.NEWT + k / 2, a.re, a.im, b.re, b.im);
-          }
-          break;
-        }
+        if (p.deg) { GLSLRoots.newtPolyValues(p, put, c, c + IX_SLOTS.NEWT, newtCertCell(c, p.deg)); break; }
         put(c, p.t, p.anchor ? p.anchor.y1 : -1, p.anchor ? p.anchor.re : 0, p.anchor ? p.anchor.y0 : 0);
         let cell = c + IX_SLOTS.NEWT;
         for (const q of p.back || []) { invOpValues(q, put, cell); cell += IX_SLOTS[q.kind] || 0; }
@@ -3362,7 +3361,7 @@ uniform bool uIxStopMobOn; uniform float uIxPAccInP;
         if (!vals) {
           vals = new Float64Array(4 * S);
           const put = (c, a, b, cc, d) => { vals[4 * c] = a; vals[4 * c + 1] = b; vals[4 * c + 2] = cc; vals[4 * c + 3] = d; };
-          for (const o of ops) if (o.op) invOpValues(o.op, put, o.cell);
+          for (const o of ops) if (o.op) { invOpValues(o.op, put, o.cell); GLSLRoots.zcValues(o.op.p, put, o.cell + (IX_SLOTS[o.kind] || 0)); }
         }
         for (let i = 0; i < vals.length; i++) out[i] = vals[i];
         return out;

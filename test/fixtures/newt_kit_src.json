@@ -1,19 +1,19 @@
 {
  "quintic @ 0.3": {
   "newt": 1,
-  "src": "4c52a6a64f8fb45c09a472dd431f1a0ff1bb9db4e94f8ad40fd93830676de224"
+  "src": "9d9545a05d4891a2d4158ad5de19bf67bffdb15fd2cfd3d94bea97a043dc2d2b"
  },
  "quintic @ 0.7": {
   "newt": 1,
-  "src": "cb34744546d6c78bce7c8b405e95201d85cd2e558f5d8810ddf06a6e920ced62"
+  "src": "e370baa06275d8a764258fa7dac44034fb434099e9b79deb64f431bf36ad8213"
  },
  "sextic @ 0.3": {
   "newt": 1,
-  "src": "70c6c4df48e288c319e0521073134dfc155866fce2e745f5bfe98dc7bad3e510"
+  "src": "e6133c334ddaab6669e1167357c1d12c169cedda9e3b48ed6e9bd74f4a3d10fc"
  },
  "sextic @ 0.7": {
   "newt": 1,
-  "src": "70c6c4df48e288c319e0521073134dfc155866fce2e745f5bfe98dc7bad3e510"
+  "src": "e6133c334ddaab6669e1167357c1d12c169cedda9e3b48ed6e9bd74f4a3d10fc"
  },
  "gamma+1 @ 0.3": {
   "newt": 1,

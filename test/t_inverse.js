@@ -1170,11 +1170,12 @@ section('singularAfter (ζ after an injective plan)');
   }
   // A plan's ops are its own: two plans of one glide whose ops share the step's decomposition (as the app's glide
   // skeleton shares it, each step's ops made once and the same op objects in the homotopy's ops at every t) each keep
-  // their own step, node and j. z^3 - 2z + 1 is recognised as two sub-steps: at t = 0.25 its ops are AFF, RAT3, AFF (RAT3
-  // node 1), at t = 0.75 the same RAT3 comes first (node 0); the plan at 0.25, made first, still has RAT3 at node 1
+  // their own step, node and j. (z^3 + 1)/(z^2 - 4) + 1 is recognised as two sub-steps: at t = 0.25 its ops are AFF, RAT3,
+  // AFF (RAT3 node 1), at t = 0.75 the same RAT3 comes first (node 0); the plan at 0.25, made first, still has RAT3 at node
+  // 1. (A polynomial's closed form is not shared there: a zoom glide's copy holds its certificate, InvOps.zoomClosed)
   {
     const once = (b) => { const r = Inverse.stepOps(b), o = Object.assign({}, b, { __homOps: () => r }); if (b.rec && b.rec.built) o.rec = Object.assign({}, b.rec, { built: b.rec.built.map(once) }); return o; };
-    const st = St('custom', { expr: 'z^3-2z+1', cut: 180 }), sk = once(Funcs.build(st));
+    const st = St('custom', { expr: '(z^3+1)/(z^2-4)+1', cut: 180 }), sk = once(Funcs.build(st));
     const plan = (t) => { const h = Inverse.homOps(sk, t); return { h, p: Inverse.planChain([st], [Inverse.homBuilt(sk, h)], 0, 1) }; };
     const at = (q) => q.p.ops.map((o) => `${o.kind}${o.node}`).join();
     const a = plan(0.25), b = plan(0.75), shared = a.h.ops.some((o) => b.h.ops.includes(o));
@@ -1361,7 +1362,8 @@ const FLOOR_ZETA = { 0.25: 1, 0.5: 0.95, 0.75: 0.95, 0.9: 1, 0.99: 0.95 };
 }
 // degree (the straight line for a formula, the zoom for the catalog's polynomial), so the NEWT op's members are every
 // root of H_t(u) = w: the partial sum of the exponential to z^8 / 8! and z^5 - z have 8 and 5 distinct points over each
-// w of a 20 x 20 grid over [-6, 6]^2 at t = .002 to .998, each where H_t is w
+// w of a 20 x 20 grid over [-6, 6]^2 at t = .002 to .998, each where H_t is w (the zoom's certificate off, InvOps.setCertOn:
+// inside it the op keeps the continuing root alone, which the certificate's own rows below check)
 {
   // (two roots closer than DISTINCT (1 + |root|) count as one; a root is off when H_t of it is further than ON_W
   // (1 + |w|) from w)
@@ -1369,7 +1371,9 @@ const FLOOR_ZETA = { 0.25: 1, 0.5: 0.95, 0.75: 0.95, 0.9: 1, 0.99: 0.95 };
   for (const [name, st, deg] of [['sum z^n / n!, n <= 8', St('custom', { expr: '\\sum_{n=0}^{8} \\frac{z^n}{n!}', cut: 180 }), 8], ['z^5 - z', St('poly', { co: '1, 0, 0, 0, -1, 0' }), 5]]) {
     const b = Funcs.build(st);
     for (const t of [0.002, 0.25, 0.5, 0.75, 0.998]) {
+      InvOps.setCertOn(false);
       const o = Inverse.homOps(b, t).ops[0], Hh = b.hom ? b.hom(t) : null;
+      InvOps.setCertOn(true);
       let short = 0, off = 0;
       for (let i = 0; i < 20; i++) {
         for (let j = 0; j < 20; j++) {
@@ -1387,9 +1391,11 @@ const FLOOR_ZETA = { 0.25: 1, 0.5: 0.95, 0.75: 0.95, 0.9: 1, 0.99: 0.95 };
 // glide's ops have no NEWT, and walking them back from each w of a 20 x 20 grid over [-6, 6]^2 finds n distinct points
 // (fewer where the degree drops: none of the grid's w), each where H_t is w, at t = .002 to .998 and at t = 1. The cubic
 // z^3 - z, z^3 - 2z + 1 as a formula, the rational maps 1/(z^3 - 2z) and (z^3 + 1)/(z^2 - 4); the quartic
-// z^4 + z^3 - 2z + 1, z^3 + 1/z and (z^4 + 1)/(z^2 - 2z)
+// z^4 + z^3 - 2z + 1, z^3 + 1/z and (z^4 + 1)/(z^2 - 2z). (The zoom's certificate off, InvOps.setCertOn: a polynomial's
+// glide otherwise keeps the continuing root alone inside it; these rows check the roots the closed forms find)
 {
   const DISTINCT = 1e-6, ON_W = 1e-9;
+  InvOps.setCertOn(false);
   const steps = [['z^3 - z', St('poly', { co: '1, 0, -1, 0' }), 3], ['z^3 - 2z + 1', St('custom', { expr: 'z^3-2z+1', cut: 180 }), 3],
     ['1/(z^3 - 2z)', St('custom', { expr: '1/(z^3-2z)', cut: 180 }), 3], ['(z^3 + 1)/(z^2 - 4)', St('custom', { expr: '(z^3+1)/(z^2-4)', cut: 180 }), 3],
     ['z^4 + z^3 - 2z + 1', St('poly', { co: '1, 1, 0, -2, 1' }), 4], ['z^3 + 1/z', St('custom', { expr: 'z^3+1/z', cut: 180 }), 4],
@@ -1411,6 +1417,7 @@ const FLOOR_ZETA = { 0.25: 1, 0.5: 0.95, 0.75: 0.95, 0.9: 1, 0.99: 0.95 };
       check(`homOps ${name} at t = ${t}: closed-form ops (RAT${deg}, no NEWT) find every point over w`, h.ok && kinds.includes(`RAT${deg}`) && !/NEWT/.test(kinds) && short === 0 && off === 0, { kinds, short, off });
     }
   }
+  InvOps.setCertOn(true);
 }
 // InvOps.cubicRoots and quarticRoots on p - w q (InvOps.ratPoly's, as the ops give it) for random p and q (coefficients
 // of modulus 0.1 to 10) and w far out, near the value at infinity (the leading coefficient vanishes, one root runs off) or
@@ -1537,6 +1544,82 @@ section('sheet key weights');
   const mW = Inverse.mobStopLB(prepOf([accPt]), { pAcc, pInP: 0.3 }, zr), m1 = Inverse.mobStopLB(prepOf([accPt]), { pAcc, pInP: 1 }, zr);
   check("mobStopLB with the accumulation point at weight 0.3: at most the key over the disk the members still to come lie in", mW <= minDisk + 1e-12 && mW > 0, { mW, minDisk });
   check('control: the bound with pInP 1 passes the weight-0.3 key', m1 > minDisk + 0.1, { m1, minDisk });
+}
+
+// ---- a polynomial zoom path's certificate (InvOps.zoomCert, #2462, #2797): inside |w − p| < Rw the glide's one member is
+// the root that continues from z = w at t = 0, by Rouché the only root of H_t = w with |t (z − p)| < rN; outside it every
+// root is a member, and at t = 1 there is no certificate. Degree 5 and up glide by one polynomial NEWT op, which holds the
+// certificate (cert); degrees 2 to 4 by AFF, a closed-form op (QUAD, RAT3, RAT4) and AFF, the closed form holding it in its
+// own coordinates (zc: input |y − y0| < Ry, output |x − p| < rN). z⁵ + z, z³ + z and z² + z (p = 0, λ = 1), z⁵ − 3z + 1 and
+// z³ − 3z + 1 (+ i, a sub-step of its own; p a zero of f', λ 12 and 6, f(p) ≠ p), z⁵ + (2 + i) z and z⁴ + (2 + i) z (− 1;
+// p = 0, λ = 2 + i)
+{
+  const NS = 24, TS = [0.02, 0.1, 0.3, 0.6, 0.9];
+  // the root of H_t = w continued from z = w at t = T0 along t (Newton at each of CONT_STEPS stations)
+  const T0 = 1e-4, CONT_STEPS = 400;
+  const cont = (b, w, t) => {
+    let z = w;
+    for (let s = 1; s <= CONT_STEPS; s++) {
+      const H = b.hom(T0 + (t - T0) * s / CONT_STEPS);
+      for (let it = 0; it < 12; it++) {
+        const h = 1e-7 * (1 + CX.abs(z)), d = CX.scale(CX.sub(H(CX.add(z, C(h, 0))), H(CX.sub(z, C(h, 0)))), 0.5 / h);
+        z = CX.sub(z, CX.div(CX.sub(H(z), w), d));
+      }
+    }
+    return z;
+  };
+  // the glide's ops at t, the certificate on or off; the op that holds it; the members' z of w through every op
+  const opsAt = (b, t, on) => { InvOps.setCertOn(on); const r = Inverse.homOps(b, t); InvOps.setCertOn(true); return r.ok ? r.ops : null; };
+  const holder = (ops) => (ops.length === 1 ? ops[0] : ops[1]);
+  const zsOf = (ops, w) => ops.reduceRight((us, o) => us.flatMap((u) => o.pre(u).map((m) => m.u)), [w]);
+  for (const e of ['z^5+z', 'z^5-3z+1+i', 'z^5+(2+i)*z-1', 'z^3+z', 'z^2+z', 'z^3-3z+1+i', 'z^4+(2+i)*z-1']) {
+    // (the polynomial itself: the step, or the recognised formula's sub-step that is it, whose homotopy the op walks)
+    const whole = Funcs.build(St('custom', { expr: e, cut: 180 }));
+    const b = whole.nat && whole.nat.kind === 'chain' && whole.rec ? whole.rec.built.find((q) => q.nat && q.nat.kind === 'ratzoom') : whole, d = b && b.natData;
+    check(`${e}: the polynomial glides by its zoom path (control)`, !!b && !!b.nat && b.nat.kind === 'ratzoom' && b.nat.dq === 0 && !!d, b && b.nat);
+    if (!d) continue;
+    const deg = b.nat.dp;
+    check(`${e}: no certificate at t = 1`, InvOps.zoomCert(b, 1) === null);
+    const stats = { inOne: 0, inCont: 0, inRouche: 0, inN: 0, outAll: 0, outN: 0, worst: 0 };
+    for (const t of TS) {
+      const c = InvOps.zoomCert(b, t), on = opsAt(b, t, true), all = opsAt(b, t, false), h = on && holder(on);
+      // (Rw from the bound: the region empty, null, where m (1 − t) / (t max(|λ|, |λ|^(1−t))) is t |f(p) − p| or less)
+      const la = CX.abs(d.lam), rw = (2 / 3) * la * d.rN * (1 - t) / (t * Math.max(la, Math.pow(la, 1 - t))) - t * CX.abs(CX.sub(d.fp, d.p));
+      // the holder's certificate: cert (p, Rw, Rz) on NEWT^deg; zc in its own coordinates on a closed form, its input disc
+      // the image of |w − p| < Rw under the last op's inverse (AFF(k, c0): y = (w − c0)/k)
+      const k = on && on.length === 3 ? on[2].p.a : null;
+      const cOf = (o) => (o.kind === 'NEWT' ? o.p.cert : o.p.zc);
+      if (!(rw > 0)) {
+        check(`${e}, t ${t}: no certificate where its region is empty, and every root a member`, c === null && !!h && !cOf(h) && zsOf(on, CX.add(d.p, C(0.1, 0.05))).length === deg, { c, rw });
+        continue;
+      }
+      const same = !!c && !!h && (h.kind === 'NEWT' ? deg >= 5 && !!h.p.deg && !!h.p.cert && h.p.cert.Rw === c.Rw
+        : deg < 5 && ['QUAD', 'RAT3', 'RAT4'].includes(h.kind) && !!h.p.zc && Math.abs(h.p.zc.Ry - c.Rw / CX.abs(k)) <= 1e-12 * c.Rw / CX.abs(k)
+          && CX.abs(CX.sub(h.p.zc.y0, on[2].pre(c.p)[0].u)) <= 1e-12 * (1 + CX.abs(h.p.zc.y0)) && Math.abs(h.p.zc.rN - d.rN) <= 1e-12 * d.rN);
+      check(`${e}, t ${t}: the certificate on the op that holds it (${deg >= 5 ? 'NEWT^deg' : 'the closed form, in its own coordinates'}), Rw as the bound gives it`, same && Math.abs(c.Rw - rw) <= 1e-12 * (1 + rw), { c, rw, kind: h && h.kind });
+      if (!c || !on || !all) continue;
+      for (let j = 0; j < NS; j++) {
+        const a = TAU * rnd(), wIn = CX.add(c.p, C(Math.cos(a) * c.Rw * (0.05 + 0.9 * rnd()), Math.sin(a) * c.Rw * (0.05 + 0.9 * rnd())));
+        const mem = zsOf(on, wIn), every = zsOf(all, wIn), z = cont(b, wIn, t);
+        stats.inN++;
+        if (mem.length === 1) stats.inOne++;
+        const off = mem.length === 1 ? CX.abs(CX.sub(mem[0], z)) / (1 + CX.abs(z)) : Infinity;
+        stats.worst = Math.max(stats.worst, off);
+        if (off < 1e-6) stats.inCont++;
+        if (every.filter((u) => CX.abs(CX.scale(CX.sub(u, d.p), t)) < d.rN).length === 1) stats.inRouche++;
+        const wOut = CX.add(c.p, C(Math.cos(a) * c.Rw * (1.2 + 3 * rnd()), Math.sin(a) * c.Rw * (1.2 + 3 * rnd())));
+        stats.outN++;
+        if (zsOf(on, wOut).length === zsOf(all, wOut).length) stats.outAll++;
+      }
+    }
+    check(`${e}: inside the certificate the glide has one member`, stats.inOne === stats.inN && stats.inN > 0, stats);
+    check(`${e}: that member is the root continued from z = w at t = 0 (within 1e-6)`, stats.inCont === stats.inN, stats);
+    check(`${e}: inside the certificate one root of H_t = w has |t (z − p)| < rN (Rouché)`, stats.inRouche === stats.inN, stats);
+    check(`${e}: outside it every root is a member`, stats.outAll === stats.outN && stats.outN > 0, stats);
+    // control: with the certificate off, inside it the glide has every root
+    const t = 0.1, c = InvOps.zoomCert(b, t), all = opsAt(b, t, false), wc = CX.add(c.p, C(c.Rw / 2, 0));
+    check(`${e}: control, the certificate off, the glide has every root inside it`, zsOf(all, wc).length === deg, { n: zsOf(all, wc).length, deg });
+  }
 }
 
 console.log(`\n${n} checks, ${bad} failed (${((Date.now() - t0All) / 1000).toFixed(1)} s)`);
