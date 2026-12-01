@@ -162,6 +162,15 @@ const NatPaths = (() => {
     return CX.mul(v, s);
   }
   const sc = CX.scale;
+  // cosh(p + e) − √2 and arcosh(√2 + d) − p about p = arsinh 1 (cosh p = √2), without the cancellation near e = 0 and
+  // d = 0: the zoom paths' (ZOOM) and InvOps' COSHM and ACOSHM. cosh(p + e) − cosh p = 2 sinh(p + e/2) sinh(e/2), and
+  // arcosh(√2 + d) − p = log(1 + v), v = d (1 + (x + √2)/(s + 1)) / (1 + √2), s = √(x − 1) √(x + 1), x = √2 + d (s = 1
+  // at d = 0, no cancellation; near s = −1, v = (x + s)/(1 + √2) − 1)
+  const coshm = (e) => { const h = sc(e, 0.5); return sc(CX.mul(CX.sinh(CX.add(C(ASH1, 0), h)), serS('sinh', h)), 2); };
+  function acoshm(d) {
+    const x = CX.add(C(SQ2, 0), d), s = CX.mul(CX.sqrt(CX.sub(x, C(1, 0))), CX.sqrt(CX.add(x, C(1, 0)))), den = CX.add(s, C(1, 0));
+    return log1pS(CX.abs(den) > 1e-3 ? sc(CX.mul(d, CX.add(C(1, 0), CX.div(CX.add(x, C(SQ2, 0)), den))), 1 / (1 + SQ2)) : CX.sub(sc(CX.add(x, s), 1 / (1 + SQ2)), C(1, 0)));
+  }
   // the zoom paths of the trigonometric functions and their inverses (p = 0 unless noted; f′(p) = 1 except arccos)
   const ZOOM = {
     sin: (t) => (z) => sc(serS('sin', sc(z, t)), 1 / t),
@@ -172,26 +181,16 @@ const NatPaths = (() => {
     // H_t = (1 − t)π/2 + e^{iπt} sin(t(z − π/2))/t. Its critical points π/2 ± π/(2t), … stay outside the strip
     // 0 < Re z < π (the strip arccos maps onto) for every t < 1, so that strip never folds
     cos: (t) => (z) => CX.add(C((1 - t) * HPI, 0), CX.mul(C(Math.cos(PI * t), Math.sin(PI * t)), sc(serS('sin', sc(CX.sub(z, C(HPI, 0)), t)), 1 / t))),
-    // cosh about p = arsinh 1 (cosh′ p = 1, cosh p = √2): cosh(p + e) − cosh p = 2 sinh(p + e/2) sinh(e/2)
-    cosh: (t) => (z) => {
-      const h = sc(CX.sub(z, C(ASH1, 0)), t / 2);
-      return CX.add(sc(CX.mul(CX.sinh(CX.add(C(ASH1, 0), h)), serS('sinh', h)), 2 / t), C((1 - t) * ASH1 + t * SQ2, 0));
-    },
+    // cosh about p = arsinh 1 (cosh′ p = 1, cosh p = √2)
+    cosh: (t) => (z) => CX.add(sc(coshm(sc(CX.sub(z, C(ASH1, 0)), t)), 1 / t), C((1 - t) * ASH1 + t * SQ2, 0)),
     arcsin: (t) => (z) => sc(serS('asin', sc(z, t)), 1 / t),
     arsinh: (t) => (z) => sc(serS('asinh', sc(z, t)), 1 / t),
     arctan: (t) => (z) => sc(serS('atan', sc(z, t)), 1 / t),
     artanh: (t) => (z) => sc(serS('atanh', sc(z, t)), 1 / t),
     // arccos about 0, where arccos′ = −1: H_t = tπ/2 + e^{iπt} arcsin(tz)/t (the principal (−1)^{t−1} = e^{iπ(t−1)})
     arccos: (t) => (z) => CX.add(C(t * HPI, 0), CX.mul(C(Math.cos(PI * t), Math.sin(PI * t)), sc(serS('asin', sc(z, t)), 1 / t))),
-    // arcosh about q = √2 (arcosh′ √2 = 1, arcosh √2 = p): arcosh(q + d) − p = log(1 + v),
-    // v = d (1 + (x + √2)/(s(x) + 1)) / (1 + √2), s(x) = √(x − 1) √(x + 1), x = q + d (s(√2) = 1, no cancellation)
-    arcosh: (t) => (z) => {
-      const d = sc(CX.sub(z, C(SQ2, 0)), t), x = CX.add(C(SQ2, 0), d);
-      const s = CX.mul(CX.sqrt(CX.sub(x, C(1, 0))), CX.sqrt(CX.add(x, C(1, 0))));
-      const den = CX.add(s, C(1, 0));
-      const v = CX.abs(den) > 1e-3 ? sc(CX.mul(d, CX.add(C(1, 0), CX.div(CX.add(x, C(SQ2, 0)), den))), 1 / (1 + SQ2)) : CX.sub(sc(CX.add(x, s), 1 / (1 + SQ2)), C(1, 0));
-      return CX.add(sc(log1pS(v), 1 / t), C((1 - t) * SQ2 + t * ASH1, 0));
-    },
+    // arcosh about √2 (arcosh′ √2 = 1, arcosh √2 = p)
+    arcosh: (t) => (z) => CX.add(sc(acoshm(sc(CX.sub(z, C(SQ2, 0)), t)), 1 / t), C((1 - t) * SQ2 + t * ASH1, 0)),
   };
   const ZOOM_TEX = {
     sin: (v) => $t('the zoom homotopy $H_t(%{v})=\\sin(t%{v})/t$', { v }),
@@ -534,7 +533,7 @@ const NatPaths = (() => {
   function natData(b) { return b && b.natData ? b.natData : null; }
 
 
-  return { mobHom, mobHomTex, linHom, memoAt, powHom, powaHom, twoPhaseNeg, setOnePhase, NEG_INV, expHom, expHomTex, logHom, logHomTex, joukAt, joukHom, ijoukHom, joukTex, vTex, expoTex, branchOr, ends, sc, ZOOM, ZOOM_TEX, natData, genericZoomNat, customNat, polyNat, ratPath, ratZoomAt, ratZoomData, rationalNat, monomialOf, zerosPolesNat };
+  return { ASH1, SQ2, coshm, acoshm, mobHom, mobHomTex, linHom, memoAt, powHom, powaHom, twoPhaseNeg, setOnePhase, NEG_INV, expHom, expHomTex, logHom, logHomTex, joukAt, joukHom, ijoukHom, joukTex, vTex, expoTex, branchOr, ends, sc, ZOOM, ZOOM_TEX, natData, genericZoomNat, customNat, polyNat, ratPath, ratZoomAt, ratZoomData, rationalNat, monomialOf, zerosPolesNat };
 })();
 import { CX } from './cx.js';
 import { Expr } from './parse.js';
