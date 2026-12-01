@@ -425,7 +425,7 @@ passes, exit 3) test it.
 ### The glide-work ratchet (#2785)
 
 A glide's frame times on software GL swing by more than any tolerance, so the perf suite only reports them. The work a
-glide frame does is close to the same on every run of a build, so `ci/glide_ratchet.js` counts it and gates it, as the
+glide frame does is the same on every run of a build, so `ci/glide_ratchet.js` counts it and gates it, as the
 lint and layout ratchets do: it may not grow beyond `ci/glide_baseline.json`, and the baseline only goes down.
 
 - **How it measures:** over the glide scenes of `tools/glide_perf.js` (`poly`, `rat`, `def`, `defin`, `pull`,
@@ -434,9 +434,10 @@ lint and layout ratchets do: it may not grow beyond `ci/glide_baseline.json`, an
   held during the measured glides. `tools/glide_kit.js`'s `WORK` counts each frame on the move: WebGL draws, vertices,
   the pixels the draws' viewports cover, draws that cover the whole drawing buffer, uniform calls, and per GPU-layer pass
   (`GLR.*`) its calls and the draws inside it.
-- **What fails:** a rise above the renderer's entry: the frames per run, the median draws and the full-buffer draws
-  exactly; the mean draws, vertices and pixels by more than 0.5 %; uniforms and each drawing pass's calls and draws by
-  more than 1 %. A pass the entry lacks is a rise from 0. The classic scene gates only its draws (0: its plane is a 2D
+- **What fails:** any rise above the renderer's entry, with no tolerance: the frames per run (either way), the median
+  and mean draws, the full-buffer draws, vertices, pixels, uniforms, and each drawing pass's calls and draws. While the
+  clock is fixed, the scratch evaluations' sweep is held (#2799), so these counts repeat exactly from run to run. A pass
+  the entry lacks is a rise from 0, and a pass that makes no draw (a CPU step) is reported, not gated. The classic scene gates only its draws (0: its plane is a 2D
   canvas). A renderer with no entry fails, and so does one whose name could not be read.
 - **Run it** with the layout shards' lavapipe environment (Layout invariants, above), after `python3 build.py`:
 
@@ -446,14 +447,13 @@ lint and layout ratchets do: it may not grow beyond `ci/glide_baseline.json`, an
   ```
 - **When a PR makes a glide lighter**, the check lists `lower the baseline: …`, and
   `node ci/glide_ratchet.js update .ci/glide/result.json` writes the lower numbers in the same PR. `update` stores each
-  metric at the lower of the entry and the result: a rise within the tolerance passes `check` but is never stored, so
-  the entry can't climb by repeated updates.
+  metric at the lower of the entry and the result.
 - **When more work is meant** (a new pass a feature needs), the check fails and the PR says why:
   `node ci/glide_ratchet.js update <result> --raise '<scene> <metric>'… --why '<reason>'` names each rise, stored as
   measured, and the entry keeps them (`raised`), for review. A rise not named is refused.
 - **A new renderer** gets its entry with `update --init`. The work is the app's, the same on any renderer, so the result
   is held to the lowest of the other renderers' entries over the same clock and reps, as `update` holds a result to its
-  own entry: a rise beyond the tolerance needs `--raise` and `--why`. Every other entry stays as it was.
+  own entry: a rise needs `--raise` and `--why`. Every other entry stays as it was.
 - **When the measurement's setup changes** (`CLOCK` or `REPS`), every entry is out of date and `check` fails. Make each
   entry again on its own renderer with `update <result> --init --why '<reason>'`; the entry keeps the reason and the old
   setup (`setup`).

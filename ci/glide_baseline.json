@@ -4,16 +4,16 @@
   "ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)": {
    "clock": 50,
    "reps": 2,
-   "made": "118408db81d8a6b74479bd4a4c932ec1ad75483b",
+   "made": "d4baaea05bd8eaf764d5e4cea65cbff89d0e8883",
    "scenes": {
     "poly": {
      "frames": 144,
-     "draws": 15.72,
+     "draws": 15.71,
      "draws50": 5,
-     "verts": 1892838.53,
+     "verts": 1892792.25,
      "mpx": 8.44,
      "full": 13.36,
-     "uni": 690.74,
+     "uni": 690.65,
      "pass": {
       "bareMs": 0.03,
       "begin": 0.97,
@@ -34,7 +34,7 @@
       "carryPrep": 1.39,
       "drawColorPlot": 0.14,
       "drawInverse.colour": 0.47,
-      "drawLines": 2.91,
+      "drawLines": 2.9,
       "layerDraw": 0.89
      }
     },
@@ -66,12 +66,12 @@
     },
     "def": {
      "frames": 144,
-     "draws": 7.79,
+     "draws": 7.78,
      "draws50": 8,
-     "verts": 772267.8,
+     "verts": 771437.04,
      "mpx": 3.7,
      "full": 5.86,
-     "uni": 141.32,
+     "uni": 141.14,
      "pass": {
       "bareMs": 0.03,
       "begin": 0.97,
@@ -88,7 +88,7 @@
      "passDraws": {
       "drawColorPlot": 0.14,
       "drawInverse.colour": 0.94,
-      "drawLines": 5.82,
+      "drawLines": 5.81,
       "layerDraw": 0.89
      }
     },
@@ -126,12 +126,12 @@
     },
     "pull": {
      "frames": 144,
-     "draws": 28.44,
+     "draws": 28.4,
      "draws50": 11,
-     "verts": 3998307.42,
+     "verts": 3997929.4,
      "mpx": 15.32,
      "full": 24.11,
-     "uni": 1341.19,
+     "uni": 1340.65,
      "pass": {
       "begin": 0.97,
       "blit": 0.97,
@@ -152,7 +152,7 @@
       "drawColorPlot": 0.17,
       "drawInverse.colour": 0.56,
       "drawInverse.edge": 2.08,
-      "drawLines": 5.83,
+      "drawLines": 5.79,
       "layerDraw": 0.89
      }
     },
@@ -163,7 +163,7 @@
      "verts": 1298037.99,
      "mpx": 16.82,
      "full": 26.22,
-     "uni": 476.9,
+     "uni": 477.85,
      "pass": {
       "bareMs": 0.03,
       "begin": 0.97,
@@ -171,11 +171,11 @@
       "drawLandscape": 0.97,
       "fitDist": 0.97,
       "landGeom": 0.97,
-      "onReady": 0.55,
-      "prestartLand": 0.01,
+      "onReady": 0.56,
+      "prestartLand": 0.02,
       "prestartModes": 0.02,
       "reptPendingTake": 0.97,
-      "warmBarStep": 0.55
+      "warmBarStep": 0.53
      },
      "passDraws": {
       "drawLandscape": 28.08
@@ -195,7 +195,16 @@
      "passDraws": {},
      "classic": true
     }
-   }
+   },
+   "raised": [
+    {
+     "keys": [
+      "land uni"
+     ],
+     "why": "the carried surface's tie share: one more uniform (uKeyTie) per carried draw, so folded points of one sheet key keep their order (#2752, Part of #2384)",
+     "made": "d4baaea05bd8eaf764d5e4cea65cbff89d0e8883"
+    }
+   ]
   }
  }
 }

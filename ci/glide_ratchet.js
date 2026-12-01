@@ -15,9 +15,9 @@
 //   pass.<name>    per GPU-layer pass (GLR.<name>, drawInverse split .colour .edge .fill): its calls per frame, and the
 //                  draws made inside it per frame (passDraws.<name>); a pass that makes no draw (a CPU step of the GL
 //                  layer, such as the warm bar's) is reported, not gated
-// A metric may not rise above its entry by more than its tolerance (TOLS): frames, draws50 and full exactly (the same on
-// every run of a build); draws, verts and mpx by 0.5 %, and uni and each pass's calls and draws by 1 % (the default page
-// draws one more line batch in some runs: about 1 draw in 800, from a branch that runs on the wall clock, #2799).
+// No metric may rise above its entry, by any amount: under the fixed clock every gated count is the same on every run of
+// a build (the scratch evaluations' sweep is held while the clock is set, #2799), so there is no tolerance; a frame count
+// that differs either way fails (the clock did not hold).
 // A pass the entry lacks is a rise from 0. The entry is the renderer's (keyed by the WebGL renderer's name; a renderer
 // with no entry fails, and one that could not be read never gets one). The classic view's scene (cpoly) gates its draws
 // only: its glide is timed by the wall clock, and its plane is a 2D canvas (0 WebGL draws).
@@ -28,7 +28,7 @@
 //   node ci/glide_ratchet.js update RESULT.json [--init] [--raise '<scene> <metric>'... --why '<reason>']
 //                                 write the result as its renderer's entry: lower what went down (a PR that made a glide
 //                                 lighter lowers the baseline in the same PR), each metric at the lower of the entry's
-//                                 and the result's (a rise within the tolerance passes check but is not stored); refused
+//                                 and the result's; refused
 //                                 while a metric rose, unless each rise is named with --raise and its reason given with
 //                                 --why (stored as measured; the reason kept in the entry: raised). --init: a renderer
 //                                 with no entry yet, held the same way to the lowest of the other renderers' entries over
@@ -43,9 +43,9 @@ const { execFileSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '..');
 const BASELINE = process.env.CMW_GLIDE_BASELINE || path.join(__dirname, 'glide_baseline.json');   // (the env: test/t_glide_ratchet.js)
 const SCENES = ['poly', 'rat', 'def', 'defin', 'pull', 'land', 'cpoly'];
-const CLOCK = 50, REPS = 2, TOL = 0.01;
-const TOLS = { frames: 0, draws50: 0, full: 0, draws: 0.005, verts: 0.005, mpx: 0.005 };
-const tolOf = (key) => (key in TOLS ? TOLS[key] : TOL);
+const CLOCK = 50, REPS = 2;
+// a steps-view scene's gated metrics besides uni and the passes
+const METRICS = ['frames', 'draws50', 'full', 'draws', 'verts', 'mpx'];
 const ABOUT = 'ci/glide_ratchet.js: per WebGL renderer, per glide scene, the work of a steps-view glide frame at a fixed clock (frames, draws, vertices, megapixels, full-screen draws, uniform calls, and each GLR pass\'s calls and draws per frame); it only goes down';
 
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -63,16 +63,15 @@ function summarize(frames, classic = false) {
   return m;
 }
 
-// a scene's metrics as [key, value, exact] rows (the classic scene: its draws only)
-function rows(m) {
-  if (m.classic) return [['draws', m.draws, true], ['draws50', m.draws50, true]];
-  return [...Object.keys(TOLS).map((k) => [k, m[k], true]), ['uni', m.uni, false],
-    ...Object.entries(m.pass).filter(([k]) => m.passDraws[k] > 0).map(([k, v]) => [`pass.${k}`, v, false]), ...Object.entries(m.passDraws).map(([k, v]) => [`passDraws.${k}`, v, false])];
+// a scene's gated metrics (the classic scene: its draws only; a pass: when it makes a draw)
+function keysOf(m) {
+  if (m.classic) return ['draws', 'draws50'];
+  return [...METRICS, 'uni', ...Object.keys(m.pass).filter((k) => m.passDraws[k] > 0).map((k) => `pass.${k}`), ...Object.keys(m.passDraws).map((k) => `passDraws.${k}`)];
 }
 const valueOf = (m, key) => { if (!m) return undefined; const [a, b] = key.split(/\.(.*)/s); return b !== undefined ? (m[a] || {})[b] : m[a]; };
 const setValue = (m, key, v) => { const [a, b] = key.split(/\.(.*)/s); if (b === undefined) m[a] = v; else { m[a] = m[a] || {}; if (v) m[a][b] = v; else delete m[a][b]; } };
 // the gated metrics of a scene's entry (was) and a result's (now): the keys of either (the classic scene: its draws only)
-const gatedKeys = (was, now) => [...new Set([...rows(was).map((r) => r[0]), ...rows(now).map((r) => r[0])])]
+const gatedKeys = (was, now) => [...new Set([...keysOf(was), ...keysOf(now)])]
   .filter((key) => !was.classic || ['draws', 'draws50'].includes(key));
 const own = (o, k) => !!o && Object.hasOwn(o, k);
 
@@ -91,7 +90,7 @@ function compare(base, res) {
     for (const key of gatedKeys(was, now)) {
       const a = valueOf(was, key) || 0, b = valueOf(now, key) || 0;
       // (frames: the fixed clock's count, equal or the clock did not hold)
-      if (key === 'frames' ? b !== a : b > a * (1 + tolOf(key)) + 1e-9) rises.push({ scene, key, was: a, now: b });
+      if (key === 'frames' ? b !== a : b > a + 1e-9) rises.push({ scene, key, was: a, now: b });
       else if (b < a && key !== 'frames') lowered.push({ scene, key, was: a, now: b });
     }
   }
@@ -99,7 +98,7 @@ function compare(base, res) {
 }
 
 // the scene update stores: each gated metric at the lower of the entry's and the result's, unless it is a raise named with
-// --raise (named: a set of '<scene> <metric>'), so the tolerances are check's alone and the entry never climbs by them;
+// --raise (named: a set of '<scene> <metric>');
 // what is not gated (the classic scene's frames and uniforms, a pass that makes no draw) as measured
 function keep(scene, was, now, named) {
   if (!was || !now || now.error) return now;
@@ -267,5 +266,5 @@ async function main(argv) {
   return 2;
 }
 
-module.exports = { SCENES, CLOCK, REPS, TOL, TOLS, ABOUT, summarize, compare, apply, report, knownRenderer };
+module.exports = { SCENES, CLOCK, REPS, METRICS, ABOUT, summarize, compare, apply, report, knownRenderer };
 if (require.main === module) main(process.argv.slice(2)).then((c) => process.exit(c), (e) => { console.error(e); process.exit(2); });
