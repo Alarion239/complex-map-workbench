@@ -18,6 +18,8 @@
 // - zoomed out four times, past the table's guard: the glide plans without the table again, and one for the new view is
 //   asked for, which fits the GPU (its S is the disc's box and the zoom's centre, not the window's), is taken into use,
 //   and draws the frame at u = 0.5, matching the CPU reference within that tolerance;
+// - a disc of radius 0.05 at s 30: the table's S holds its box grown by at least a pixel's preimage spread (√(2/s) + 4/s),
+//   not a share of the disc, so its rim keeps its coverage, and the glide is REV's;
 // - z + 3 then Γ, with the disc, Inside regions: Γ is the second step, whose input plane is not z, where the regions'
 //   box is: its glide keeps Newton's method, and no table is asked for.
 // Each wait is for a condition: a frame drawn (its programs ready, none linking or pending), the plane at rest with its
@@ -163,6 +165,21 @@ await view(1440, 900, false, false);
   ok('Γ with a disc, zoomed out four times, at u = 0.5: drawn by the inverse pass with Γ\'s REV op between its affine maps', !!go && go.path === 'inverse' && (go.ops || []).join(',') === REV_OPS, go);
   ok('Γ with a disc, zoomed out four times, at u = 0.5: the CPU reference\'s colours away from the lines (> 6 on <= 0.2 %)', ro.n > 400 && ro.over <= 0.002, ro);
   await ev('window.__giSeeds = null, window.__giRecip = false, 1');
+}
+// ---- a small disc zoomed out: the table's margin is at least a pixel's preimage spread, not a share of the disc ----
+{
+  const ns = 'grevE' + Date.now(), c = [0.5, 0.3], r = 0.05, s = 30, m = Math.sqrt(2 / s) + 4 / s;
+  await loadView('steps', ns, { shapes: [{ id: 's1', kind: 'disc', c, r, ci: 0, visible: true }], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s } });
+  await ready();
+  await ev(`__cmwSteps({ bare: true, scope: 'in' }), 1`);
+  await park(0);
+  await settled({ max: 180000, until: '(() => { const k = __cmwGlideRev(); return k.key > 0 || k.failed.length > 0; })()' });
+  await park(0);
+  const t = info.smallTable = await ev('__cmwGlideRev()');
+  const S = t.cur && t.cur.S;
+  ok(`a disc of radius ${r} at s ${s}: a table is built and taken into use, its S holding the disc's box grown by √(2/s) + 4/s`, t.key > 0 && !t.failed.length && !!S && S.x0 <= c[0] - r - m && S.x1 >= c[0] + r + m && S.y0 <= c[1] - r - m && S.y1 >= c[1] + r + m, { t, m });
+  const g = info['small disc u 0.5'] = await at(0.5);
+  ok(`a disc of radius ${r} at s ${s}, at u = 0.5: drawn by the inverse pass with Γ's REV op between its affine maps`, !!g && g.path === 'inverse' && (g.ops || []).join(',') === REV_OPS, g);
 }
 // ---- z + 3 then Γ, with the disc: Γ is the second step, whose input plane is not z: Newton's method, no table ----
 {

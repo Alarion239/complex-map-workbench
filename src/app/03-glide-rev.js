@@ -5,18 +5,18 @@
   // globalThis.CMW_REV_WORKER), never on the main thread; with no worker there is none.
   // - Its boxes: every plane shares the camera (S.srcView), so the window W = viewBox(S.srcView) is a frame's and its
   //   plane's. It is grown REV_GUARD times about its centre (Wg). S is the box of the zoom's centre p and the visible
-  //   regions' box grown REV_EDGE times about its centre: Inside regions a frame's preimages are the regions' points, so f's
-  //   are the points t u + (1 − t) p, u in a region (the margin holds the points just outside one, whose coverage shades
-  //   its edge). It is not the window's: far left of Γ's poles, and far from the real axis, its values crowd about 0, and
+  //   regions' box grown (revGrow: REV_EDGE times about its centre, and by at least a pixel's preimage spread): Inside
+  //   regions a frame's preimages are the regions' points, so f's are the points t u + (1 − t) p, u in a region (the margin
+  //   holds the points just outside one, whose coverage shades its edge). It is not the window's: far left of Γ's poles, and far from the real axis, its values crowd about 0, and
   //   their cells fill an index leaf. V is the box of A_t⁻¹(Wg) over REV_TS values of t from the zoom's t0 to 1 (A_t is
   //   affine: a box's corners bound its image), widened by the largest step of a corner's image between two of them. A
   //   region with no box (a complement) has no table: its glides keep Newton's method; with no region there is none.
   // - Its tolerance: REV_TOL px (the plane's pixel) times max(REV_T0, |z − p| / D), D the diagonal of S (the zoom path's:
   //   an error in a frame's z′ is divided by t, and t >= |z − p| / D where a frame's preimages reach z).
-  // - It covers the view while W lies inside its Wg, the visible regions inside its S, and the view has not zoomed in past
-  //   REV_ZOOM times its scale. The steps view's key of the glides it makes ready names the table they take (svInvKey,
-  //   glideRevKey), so a view that leaves or enters a table's cover plans them again (glideRevRest), and that asks for a
-  //   table.
+  // - It covers the view while W lies inside its Wg, the visible regions' grown box inside its S, and the view has not
+  //   zoomed in past REV_ZOOM times its scale. The steps view's key of the glides it makes ready names the table they take
+  //   (svInvKey, glideRevKey), so a view that leaves or enters a table's cover plans them again (glideRevRest), and that
+  //   asks for a table.
   // - One build at a time; a view that moves during one is built for when it lands.
   // - A table that lands is warmed before any glide uses it (revWarm): its number joins the steps view's key of the
   //   glides it makes ready (svInvKey, glideRevWarmKey), and those jobs alone (glideRevWarmJob) plan with it, so its
@@ -55,7 +55,14 @@
     revAreasLast = { sig, box };
     return box;
   }
-  const revViewIn = (r) => { const A = revAreas(); return revIn(viewBox(S.srcView), r.Wg) && S.srcView.s <= r.scale * REV_ZOOM && A !== false && revIn(A, r.S); };
+  // (box A grown for a table at scale s: REV_EDGE times about its centre, and by at least a pixel's preimage spread at a
+  // fold of f, √(2 px / |f″|) with |f″| about 1, and a few pixels: the points just outside a region whose coverage shades
+  // its edge)
+  const revGrow = (A, s) => {
+    const m = Math.sqrt(2 / s) + 4 / s, ex = Math.max(((A.x1 - A.x0) / 2) * (REV_EDGE - 1), m), ey = Math.max(((A.y1 - A.y0) / 2) * (REV_EDGE - 1), m);
+    return { x0: A.x0 - ex, x1: A.x1 + ex, y0: A.y0 - ey, y1: A.y1 + ey };
+  };
+  const revViewIn = (r) => { const A = revAreas(); return revIn(viewBox(S.srcView), r.Wg) && S.srcView.s <= r.scale * REV_ZOOM && A !== false && (!A || revIn(revGrow(A, S.srcView.s), r.S)); };
   // (the table a plan takes at the moment it is made: the warming one inside the warm jobs, else the one in use, while it
   // covers the view)
   const revFor = () => {
@@ -75,7 +82,7 @@
     if (revWorker) revWorker.onmessage = revLanded;
     return revWorker;
   }
-  // the view's request for step b: {step, W, Wg, A (the regions' box), scale, S, V, tol, key}, or null (no region, or one with no box);
+  // the view's request for step b: {step, W, Wg, A (the regions' box), Ae (A grown, revGrow), scale, S, V, tol, key}, or null (no region, or one with no box);
   // the last one is kept for the same step, view and regions (revAskLast)
   let revAskLast = null;
   function revAsk(b) {
@@ -86,8 +93,7 @@
     if (revAskLast && revAskLast.b === b && revAskLast.memo === memo) return revAskLast.q;
     const cx = (W.x0 + W.x1) / 2, cy = (W.y0 + W.y1) / 2, hw = ((W.x1 - W.x0) / 2) * REV_GUARD, hh = ((W.y1 - W.y0) / 2) * REV_GUARD;
     const Wg = { x0: cx - hw, x1: cx + hw, y0: cy - hh, y1: cy + hh };
-    const ex = ((A.x1 - A.x0) / 2) * (REV_EDGE - 1), ey = ((A.y1 - A.y0) / 2) * (REV_EDGE - 1);
-    const Sb = revHull([{ x0: A.x0 - ex, x1: A.x1 + ex, y0: A.y0 - ey, y1: A.y1 + ey }, { x0: p.re, x1: p.re, y0: p.im, y1: p.im }]);
+    const Ae = revGrow(A, s), Sb = revHull([Ae, { x0: p.re, x1: p.re, y0: p.im, y1: p.im }]);
     const V = Object.assign({}, Wg), corners = [[Wg.x0, Wg.y0], [Wg.x1, Wg.y0], [Wg.x0, Wg.y1], [Wg.x1, Wg.y1]], last = [];
     let stride = 0;
     for (let i = 0; i < REV_TS; i++) {
@@ -103,11 +109,11 @@
     V.x0 -= stride; V.x1 += stride; V.y0 -= stride; V.y1 += stride;
     const tol = { px: REV_TOL / s, p: [p.re, p.im], D: Math.hypot(Sb.x1 - Sb.x0, Sb.y1 - Sb.y0), t0: REV_T0 };
     const key = [b.def.id, Wg.x0, Wg.x1, Wg.y0, Wg.y1, s, A.x0, A.x1, A.y0, A.y1].join('|');
-    const q = { step: b.def.id, W, Wg, A, scale: s, S: Sb, V, tol, key };
+    const q = { step: b.def.id, W, Wg, A, Ae, scale: s, S: Sb, V, tol, key };
     revAskLast = { b, memo, q };
     return q;
   }
-  const revCovers = (r, q) => !!r && r.step === q.step && revIn(q.W, r.Wg) && revIn(q.A, r.S) && q.scale <= r.scale * REV_ZOOM;
+  const revCovers = (r, q) => !!r && r.step === q.step && revIn(q.W, r.Wg) && revIn(q.Ae, r.S) && q.scale <= r.scale * REV_ZOOM;
   function revStart(q) {
     const w = revWorkerOf();
     if (!w) return;
