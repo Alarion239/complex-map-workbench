@@ -20,9 +20,10 @@
 //   at once (Γ's REV programs are linked): the frame held at u = 0.5 is the table's, with no frame by Newton's method
 //   before it, and matches the CPU reference within that tolerance;
 // - held at u = 0.9 while the view's table is built (the build held by the hook), zoomed out to s 30 and zoomed in to s 300,
-//   each followed by a pan of 30 px: the frame drawn meanwhile is the page's frame from before the zoom where the camera
+//   each followed by a pan of 30 px, and zoomed out 3 times by the wheel over the plane: the frame drawn meanwhile is the page's frame from before the zoom where the camera
 //   puts it, within its copy the same as the table's frame (away from the lines, at most 5 % more than 24 levels off),
-//   which takes over through the fade over at least two frames;
+//   which takes over through the fade over at least two frames; and a table that lands while a glide runs is taken into
+//   use once the glide has ended, not under it;
 // - a disc of radius 0.05 at s 30, held at u = 0.5 from the page's start: Newton's method draws the frame until the first
 //   table, warmed, is taken into use, and that frame fades out over the table's over at least two frames (no one-frame
 //   swap); the table's S holds the disc's box grown by at least a pixel's preimage spread (√(2/s) + 4/s), not a share of
@@ -207,25 +208,50 @@ await view(1440, 900, false, false);
     }
     return { n, over: +(over / Math.max(1, n)).toFixed(4) }; }; 1`;
   await ev(COPYDIFF);
-  for (const [tag, to] of [['zoomed out', { cx: -0.5, cy: 0, s: 30 }], ['zoomed in', { cx: 0, cy: 0.5, s: 300 }]]) {
+  // (the camera moved by the app's view, then a pan; or by the wheel over the plane, a gesture, zooming out 3 times)
+  for (const [tag, to] of [['zoomed out', { cx: -0.5, cy: 0, s: 30 }], ['zoomed in', { cx: 0, cy: 0.5, s: 300 }], ['zoomed out by the wheel', null]]) {
     await at(0.9);
     const v0 = await ev('(() => { const v = __cmwSteps().glide.view; return { cx: v.cx, cy: v.cy, s: v.s }; })()');
     const k0 = (await ev('__cmwGlideRev()')).key;
     await ev('__cmwGlideRev({ hold: true }), 1');
-    await ev(`__cmwSet('srcView', ${JSON.stringify(to)}), 1`);
+    if (to) await ev(`__cmwSet('srcView', ${JSON.stringify(to)}), 1`);
+    else {
+      const b = await ev('(() => { const r = document.querySelector("#canvasL").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()');
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: b[0], y: b[1] });
+      await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: b[0], y: b[1], deltaX: 0, deltaY: Math.log(3) / 0.0016 });
+    }
     await settled({ only: true, max: 60000, until: '__cmwGlideRev().awaiting && __cmwGlideRev().awaitN > 0' });
-    const n1 = (await ev('__cmwGlideRev()')).awaitN, panned = { cx: to.cx + 30 / to.s, cy: to.cy, s: to.s };
-    await ev(`__cmwSet('srcView', ${JSON.stringify(panned)}), 1`);
-    await settled({ only: true, max: 60000, until: `__cmwGlideRev().awaiting && __cmwGlideRev().awaitN > ${n1}` });
+    const n1 = (await ev('__cmwGlideRev()')).awaitN;
+    if (to) {
+      await ev(`__cmwSet('srcView', ${JSON.stringify({ cx: to.cx + 30 / to.s, cy: to.cy, s: to.s })}), 1`);
+      await settled({ only: true, max: 60000, until: `__cmwGlideRev().awaiting && __cmwGlideRev().awaitN > ${n1}` });
+    }
     await ev('window.__gi.wait = __giGrab(), 1');
     await ev('__cmwGlideRev({ hold: false }), 1');
     await settled({ max: 180000, until: `(() => { const k = __cmwGlideRev(); return k.key > 0 && k.key !== ${k0} && !k.fading && !k.awaiting; })() && ${DRAWN}` });
+    // (the camera of the frame grabbed in the wait, the same as the table's frame's: nothing moved it since)
+    const panned = await ev('(() => { const v = __cmwSteps().glide.view; return { cx: v.cx, cy: v.cy, s: v.s }; })()');
     const r = await ev(`__giCopyDiff(window.__gi.wait, __giGrab(), ${JSON.stringify(v0)}, ${JSON.stringify(panned)})`);
     const kf = await ev('__cmwGlideRev()'), g = await ev('(() => { const g = __cmwSteps().glide; return g ? { u: g.u, ops: g.ops, s: g.view.s } : null; })()');
     info[`waiting, ${tag}`] = { v0, to: panned, r, kf, g };
     ok(`held at u = 0.9 and ${tag} while the view's table is built: the frame drawn meanwhile follows the camera, a pan too, and within the page's copy matches the table's frame (> 24 on <= 5 %)`, r.n > 400 && r.over <= 0.05, info[`waiting, ${tag}`]);
     ok(`held at u = 0.9 and ${tag}: the table's frame takes over from it through the fade, over at least two frames`, !!g && (g.ops || []).join(',') === REV_OPS && !!kf.fade && kf.fade.id === kf.cur.id && kf.fade.alphas.length >= 2, info[`waiting, ${tag}`]);
   }
+  // (a table that lands while a glide runs waits until it has ended: the build held, a zoom at rest asks for one, a press
+  // on ▶ starts the glide to w₁ and the build is let go at once; the table in use is noted from the page every 10 ms)
+  await park(0);
+  const kg = (await ev('__cmwGlideRev()')).cur.id;
+  await ev('__cmwGlideRev({ hold: true }), 1');
+  await ev(`__cmwSet('srcView', { cx: 0, cy: 0.3, s: 1200 }), 1`);
+  await settled({ only: true, max: 60000, until: '__cmwGlideRev().busy' });
+  await ev(`(() => { window.__tbl = []; window.__tblI = setInterval(() => { const s = __cmwSteps(), k = __cmwGlideRev(); window.__tbl.push([s.anim ? 1 : 0, k.cur && k.cur.id]); }, 10); return 1; })()`);
+  await ev('__cmwSteps({ go: 1 }), __cmwGlideRev({ hold: false }), 1');
+  await settled({ max: 180000, until: '__cmwSteps().x === 1 && !__cmwSteps().moving' });
+  await settled({ max: 60000, until: `__cmwGlideRev().cur.id !== ${kg}` });
+  const tbl = await ev('clearInterval(window.__tblI), window.__tbl');
+  const under = tbl.filter((t) => t[0] === 1), changed = under.filter((t) => t[1] !== kg).length;
+  info.glideLand = { kg, frames: under.length, changed, after: (await ev('__cmwGlideRev()')).cur };
+  ok('a table that lands while a glide runs is taken into use once the glide has ended, not under it', under.length > 0 && changed === 0 && info.glideLand.after.id !== kg, info.glideLand);
 }
 // ---- a small disc zoomed out: the table's margin is at least a pixel's preimage spread, not a share of the disc ----
 {

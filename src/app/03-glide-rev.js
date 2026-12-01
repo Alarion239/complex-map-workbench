@@ -33,8 +33,10 @@
   // (revFailed: the requests whose build failed or whose table does not fit the GPU, not asked for again)
   let revWorker = null, revCur = null, revWarm = null, revBusy = null, revWant = null, revSeq = 0, revWarming = false;
   const revFailed = new Set();
-  // (the steps whose REV programs a warmed table has linked)
+  // (the steps whose REV programs a warmed table has linked, each with what its glide's programs depend on besides the
+  // table: the chain, the surface, the scope, the slider's T and the colour style, revLinkKey)
   const revLinked = new Set();
+  const revLinkKey = (step) => [step, chainSig[nSteps()], SV.surf, SV.scope, svT(), S.dc].join('|');
   // (revOff: the test hook's switch, every glide by Newton's method as before)
   let revOff = false;
   // (whether box a, or no box, lies inside box B; the box of boxes bs, null ones left out)
@@ -135,11 +137,13 @@
       tab.gpu = d.gpu;
       if (revWarm) { GLR.revFree(revWarm.tab); revWarm = null; }
       const r = Object.assign({ tab, ms: d.ms, cells: d.cells }, q);
-      // (a step whose REV programs a table has linked takes the next at once: they read a table through their uniforms
-      // and its two textures alone, so the programs are the same. Else the steps view's warm jobs are queued again,
-      // svInvKey naming the warming table; with none to run it is taken at once)
-      if (revLinked.has(q.step)) revTakeIn(r);
-      else { revWarm = r; svPrestartInv(); }
+      // (a step whose REV programs a table has linked, in this chain and look, takes the next at once: they read a table
+      // through their uniforms and its two textures alone, so the programs are the same. Else the steps view's warm jobs
+      // are queued again, svInvKey naming the warming table; with none to run it is taken at once)
+      // (under a glide, a play or a scrub it waits as the warming table, taken in at the next frame with nothing moving:
+      // glideRevRest)
+      if (revLinked.has(revLinkKey(q.step)) && !svGliding()) revTakeIn(r);
+      else { revWarm = r; if (!revLinked.has(revLinkKey(q.step))) svPrestartInv(); }
     }
     if (revWant) { const n = revWant; revWant = null; if (!revCovers(revWarm || revCur, n)) revStart(n); }
   }
@@ -161,7 +165,7 @@
     if (!revWarm || SV.anim || svInvWarmKey !== svInvKey() || svInvJobs.length || svInvFlushing) return;
     const r = revWarm;
     revWarm = null;
-    revLinked.add(r.step);
+    revLinked.add(revLinkKey(r.step));
     revTakeIn(r);
     // (the jobs just run planned with it: the glides the key now names are the ones made ready)
     svInvWarmKey = svInvKey();
@@ -210,7 +214,7 @@
       const g = svBetween(SV.g.x);
       if (g.a !== 0 || g.b !== 1) return false;
       const sk = invHomSkeleton(0, 1), st = sk && sk[0];
-      if (!st || !st.def || !revLinked.has(st.def.id) || glideRevOf(st)) return false;
+      if (!st || !st.def || !revLinked.has(revLinkKey(st.def.id)) || glideRevOf(st)) return false;
       return !!revBusy && (revHold || performance.now() - revBusy.t0 <= REV_AWAIT_MS) && revViewIn(revBusy);
     })();
     if (on && !revAwait) {
@@ -234,9 +238,11 @@
     requestRender('L');
     return true;
   }
-  // (each frame of the steps view's, Inside regions: at rest with the glides made ready under another key, as after a view
-  // that leaves or enters a table's cover, they are made ready again, and their plans ask for a table)
+  // (each frame of the steps view's: a linked step's table that landed while something moved taken in once nothing does;
+  // Inside regions, at rest with the glides made ready under another key, as after a view that leaves or enters a
+  // table's cover, they are made ready again, and their plans ask for a table)
   function glideRevRest() {
+    if (revWarm && revLinked.has(revLinkKey(revWarm.step)) && !svGliding()) { const r = revWarm; revWarm = null; revTakeIn(r); }
     if (SV.scope !== 'in' || svMoving() || svInvJobs.length || svInvFlushing || svInvWarmKey === null || svInvWarmKey === svInvKey()) return;
     svPrestartInv();
   }
