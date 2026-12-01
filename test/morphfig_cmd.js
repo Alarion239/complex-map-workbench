@@ -1,5 +1,5 @@
 // The paths figure in the steps view (Export → Picture → Paths): the shown plane with the paths t -> H_t(z) of the step
-// that leads to it, over the previous plane's image of X (gray outline) and the plane's own image. For Strip to disk (planes
+// that leads to it, over the previous plane's image of X (gray outline) and the plane's own image. For Strip to disc (planes
 // 1 and 2) and the Joukowski map: the paths chosen for the step end on the planes' images (checked without typesetting); vectors present (a path set, a ring and an end dot per path, at most one arrowhead per
 // path), the caption names the shown plane and the paths, no inline \frac, single and double column, the same figure twice
 // is the same vectors, a dark theme leaves no dark-theme ink, and the option is off, with a reason, on plane 0 and on the

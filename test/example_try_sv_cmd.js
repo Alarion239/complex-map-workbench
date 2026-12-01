@@ -18,7 +18,7 @@ const next = () => ev(`(() => { const b = document.querySelector('#svStrip .sv-n
 let idx = null;
 for (const lang of ['en', 'ru']) {
   await open(lang);
-  const names = { strip: /Strip to disk|Полоса/, airfoil: /Airfoil, square root, Cayley|Профиль, корень, Кэли/, cayley: /Cayley, then cube|Кэли/, log: /Sheets of the logarithm|Листы логарифма/, gamma: /Poles of the Gamma|Полюсы гамма/, auto: /Disk automorphism|Автоморфизм диска/, deriv: /The derivative in the chain|Производная в цепочке/ };
+  const names = { strip: /Strip to disc|Полоса/, airfoil: /Airfoil, square root, Cayley|Профиль, корень, Кэли/, cayley: /Cayley, then cube|Кэли/, log: /Sheets of the logarithm|Листы логарифма/, gamma: /Poles of the Gamma|Полюсы гамма/, auto: /Disc automorphism|Автоморфизм диска/, deriv: /The derivative in the chain|Производная в цепочке/ };
   if (!idx) { idx = {}; for (const k of Object.keys(names)) idx[k] = await byName(names[k]); }
   ok(`${lang}: examples found`, Object.values(idx).every((i) => i >= 0), idx);
   // the line is the steps view's own (no word Deformation) and is there
