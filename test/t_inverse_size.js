@@ -3,8 +3,9 @@
 // with every call inlined, and the link time grows faster than that inlined size (about as its 1.7th power), so a program
 // that grows makes every user there wait longer for a glide's exact frames. Each program is built offline
 // (GLR._src.invSources) and sized as ci/fxc_size.js sizes the live ones (ci/glsl_inline.js: after the preprocessor, every
-// call expanded). A program over its budget fails; one that shrinks passes, and its budget is then lowered to its new
-// size plus the margin.
+// call expanded). Each program's recorded size is held within MARGIN either way: a program that grows past it fails, and
+// so does one that shrinks below it, until its row records the new size, so that a cut leaves no room for later growth
+// to use unseen.
 //   node test/t_inverse_size.js
 const vm = require('vm'), path = require('path');
 const { inline } = require('../ci/glsl_inline.js');
@@ -27,8 +28,8 @@ function glideProgram(steps, k, t, globe) {
   const inverse = GLChain.buildInverse(steps, bh);
   return { ops: inverse.ops.map((o) => o.kind).join(','), fs: GLR._src.invSources(GLR.inverseB(1), globe, [], { carry: true, pre: '', main: '' }, Object.assign({}, info, { inverse }))[1] };
 }
-// the programs, with the ops they invert and their sizes in KB when the budget was set (1 KB = 1024 characters inlined);
-// the budget is that size plus MARGIN of it. exp(sin z): the program its first exact frame waits for (t = 0.25: the
+// the programs, with the ops they invert and their recorded sizes in KB (1 KB = 1024 characters inlined), each held
+// within MARGIN of it. exp(sin z): the program its first exact frame waits for (t = 0.25: the
 // homotopy halfway through sin); the default example (Strip to disk) and the Mountain King: their first glide halfway
 const MARGIN = 0.01;
 const PROGRAMS = [
@@ -40,12 +41,13 @@ const rows = [];
 for (const p of PROGRAMS) {
   for (const view of ['plane', 'globe']) {
     const g = glideProgram(p.steps, 1, p.t, view === 'globe');
-    const kb = inline(g.fs).size / 1024, budget = p.kb[view] * (1 + MARGIN);
+    const kb = inline(g.fs).size / 1024, budget = p.kb[view] * (1 + MARGIN), floor = p.kb[view] * (1 - MARGIN);
     ok(`${p.name} (${view}): the program inverts ${p.ops}`, g.ops === p.ops, g.ops);
     ok(`${p.name} (${view}): ${kb.toFixed(2)} KB inlined, within its budget of ${budget.toFixed(2)} KB`, kb <= budget, { kb: +kb.toFixed(2), set: p.kb[view] });
+    ok(`${p.name} (${view}): ${kb.toFixed(2)} KB inlined, under its recorded ${p.kb[view]} KB by more than ${MARGIN * 100} %: lower its recorded size to ${kb.toFixed(2)}`, kb >= floor, { kb: +kb.toFixed(2), set: p.kb[view] });
     rows.push(`${p.name} (${view}) ${kb.toFixed(2)} KB`);
   }
 }
 console.log(rows.join('\n'));
-console.log(fails ? `${fails} checks FAILED` : `the standard inverse programs are within their budgets (${MARGIN * 100} % above their sizes when set)`);
+console.log(fails ? `${fails} checks FAILED` : `the standard inverse programs are within ${MARGIN * 100} % of their recorded sizes`);
 process.exit(fails ? 1 : 0);
