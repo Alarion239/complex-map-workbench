@@ -288,8 +288,8 @@
   // glide by Newton's method; o.hold: a build asked for is held, its message not sent, until o.hold is false
   function glideRevHook(o) {
     if (o && 'off' in o) { revOff = !!o.off; requestRender('L'); }
-    // (a held build let go starts then: the wait's bound counts from it)
-    if (o && 'hold' in o) { revHold = !!o.hold; if (!revHold && revHeld && revWorker) { if (revBusy) revBusy.t0 = performance.now(); revWorker.postMessage(revHeld); revHeld = null; } }
+    // (a held build let go starts then: the wait's bound and its cap count from it)
+    if (o && 'hold' in o) { revHold = !!o.hold; if (!revHold && revHeld && revWorker) { if (revBusy) revBusy.t0 = performance.now(); if (revAwait) revAwait.t0 = performance.now(); revWorker.postMessage(revHeld); revHeld = null; } }
     const sum = (r) => (r ? { id: r.id, step: r.step, ms: Math.round(r.ms), cells: r.cells, S: r.S } : null);
     return { key: glideRevKey(), cur: sum(revCur), warm: sum(revWarm), busy: !!revBusy, failed: [...revFailed], off: revOff, fading: !!revFade, fade: revFade ? { id: revFade.id, alphas: revFade.alphas } : revFadeLast, awaiting: !!revAwait, awaitN: revAwaitN, jobs: { warm: svInvWarmKey === svInvKey(), left: svInvJobs.length }, lands: revLands.slice(), takes: revTakes.slice(), awaitWhy: revAwaitWhy };
   }
