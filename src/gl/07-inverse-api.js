@@ -594,19 +594,23 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     return L;
   }
   // slot's picture drawn into the frame in place of what is there (invUp at the frame's own size: each pixel its texel),
-  // or with under, under what the frame holds (premultiplied destination-over, drawColorPlot's under) -> true; false
-  // when there is none of the frame's size or the program cannot draw
-  function layerDraw(slot, under) {
+  // or with under, under what the frame holds (premultiplied destination-over, drawColorPlot's under). With k, the layer
+  // of a frame k times smaller each way (ceil(fw / k) x ceil(fh / k): the steps view's half-resolution colour layer),
+  // scaled up bilinearly: its texel (x, y) covers the frame's pixels [k x, k x + k) x [k y, k y + k) -> true; false when
+  // there is none of that size or the program cannot draw
+  function layerDraw(slot, under, k = 1) {
     const L = layers.get(slot);
-    if (!ok || lost || preActive || !L || L.w !== fw || L.h !== fh) return false;
+    if (!ok || lost || preActive || !L || L.w !== Math.ceil(fw / k) || L.h !== Math.ceil(fh / k)) return false;
     const Q = program('invUp');
     if (!Q) return false;
     use(Q);
     gl.activeTexture(gl.TEXTURE5);
     gl.bindTexture(gl.TEXTURE_2D, L.tex);
+    const filter = (f) => { for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, f); };
+    if (k !== 1) filter(gl.LINEAR);
     u1i(Q, 'uHalf', 5);
     u4f(Q, 'uVp', vpX, vpY, fw, fh);
-    u2f(Q, 'uHalfSz', 1, 1);
+    u2f(Q, 'uHalfSz', fw / (k * L.w), fh / (k * L.h));
     if (under) gl.blendFunc(gl.ONE_MINUS_DST_ALPHA, gl.ONE);
     else gl.disable(gl.BLEND);
     gl.bindVertexArray(empty());
@@ -614,6 +618,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     gl.bindVertexArray(null);
     if (under) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     else gl.enable(gl.BLEND);
+    if (k !== 1) filter(gl.NEAREST);
     return true;
   }
   function layerDrop(slot) {
@@ -717,6 +722,37 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   }
   function nrBind(S, n) {
     for (let k = 0; k < n; k++) { gl.activeTexture(gl.TEXTURE6 + k); gl.bindTexture(gl.TEXTURE_2D, S ? S.tex[k] : null); }
+  }
+  // The table of the REV op of inverse program inv (GLSLRev.pack), in its two textures, made once per table and context,
+  // bound to their units (SAMPLER_UNITS' uRevCells, uRevIdx) -> whether inv has one. revFree(tab) deletes a table's
+  // textures (a table the caller has replaced)
+  const revTexs = new WeakMap();
+  function revTex(data, rows, unit) {
+    const t = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, GLSLRev.REV_W, rows, 0, gl.RGBA, gl.FLOAT, data);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    return t;
+  }
+  function revBind(inv) {
+    const tab = inv.rev;
+    if (!tab) return false;
+    let T = revTexs.get(tab);
+    if (!T || T.gen !== ctxGen) {
+      const pk = tab.gpu || GLSLRev.pack(tab);
+      T = { cells: revTex(pk.cells, pk.cellRows, SAMPLER_UNITS.uRevCells), idx: revTex(pk.idx, pk.idxRows, SAMPLER_UNITS.uRevIdx), gen: ctxGen };
+      revTexs.set(tab, T);
+    }
+    gl.activeTexture(gl.TEXTURE0 + SAMPLER_UNITS.uRevCells); gl.bindTexture(gl.TEXTURE_2D, T.cells);
+    gl.activeTexture(gl.TEXTURE0 + SAMPLER_UNITS.uRevIdx); gl.bindTexture(gl.TEXTURE_2D, T.idx);
+    return true;
+  }
+  function revFree(tab) {
+    const T = revTexs.get(tab);
+    if (T && T.gen === ctxGen) { gl.deleteTexture(T.cells); gl.deleteTexture(T.idx); }
+    revTexs.delete(tab);
   }
   // the roots program newtRoots draws the state st with (start: begin its compile when it is missing, as newtRoots does), or
   // null when st has no roots pass (its plan's first inverted op is no NEWT op, the globe, no float targets)
@@ -870,6 +906,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       u1i(P, 'uNrRead', R ? 1 : 0);
       if (R) nrBind(nrSets[R.set], R.n);
     }
+    if (P.loc.uRevCells) revBind(inv);
     if (P.loc.uIxRef) gl.uniform2fv(P.loc.uIxRef, d.ref);
     if (P.loc.uIxN) gl.uniform1iv(P.loc.uIxN, d.N);
     if (P.loc.uIxRK) gl.uniform1iv(P.loc.uIxRK, d.RK);
@@ -1550,7 +1587,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     const BUDGET = opts.budget ?? 8, EXIT = opts.exit ?? 5, STREAK = opts.streak ?? 3;
     // the frame-lag fallback: over 1.5 frames of 60 Hz is over budget, at most one frame is under EXIT
     const LAG_OVER = 1.5 * GUARD_FRAME_MS, LAG_EXIT = GUARD_FRAME_MS;
-    const PROBE_MS = opts.probeMs ?? 4000, PROBE_MAX = opts.probeMax ?? 32000, MAXLV = 2;
+    // (maxLevel: the coarsest level, 2 by default; 1 for a guard that only halves the resolution: the steps view's glides)
+    const PROBE_MS = opts.probeMs ?? 4000, PROBE_MAX = opts.probeMax ?? 32000, MAXLV = opts.maxLevel ?? 2;
     const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
     const panes = new Map();
     const fresh = (s) => Object.assign(s, { over: 0, level: 0, floor: 0, raised: false, probe: false, probeN: 0, gap: PROBE_MS, changed: 0, log: 0 });
@@ -1630,7 +1668,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     setReptTileSolves: (n) => { reptTileSolves = n > 0 ? n : 0; }, setReptFastNodes: (n) => { reptFastNodes = n > 0 ? n : 0; },
     holdReptB: (on) => { reptHoldB = !!on; },
     reptTiles: () => { const r = Object.assign({ kept: reptAccs.size }, reptStat); for (const k of Object.keys(reptStat)) reptStat[k] = 0; return r; },
-    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf,
+    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf,
     // a ready inverse program waits for warmInverse (call it at a quiet moment, then redraw)
     get inverseColdWaiting() { return inverseColdWaiting(); },
     inverseColdState,

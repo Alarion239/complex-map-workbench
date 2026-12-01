@@ -11,7 +11,7 @@ const settle = async (ms = 700) => { await sleep(ms); await ev('new Promise((r) 
 const open = async (w, h, lang = 'en', phone = false) => {
   await view(w, h, false, phone);
   await nav(`${U}/test.html?ns=l483-${w}-${Date.now()}&lang=${lang}`); await settle(2800);
-  await ev('__cmwExample(8); 1'); await settle(1500);
+  await ev(`__cmwExample(${exampleNames().indexOf('Cayley, then cube')}); 1`); await settle(1500);
 };
 // (the part of a box that two boxes share, [dx, dy], or null: touching is not overlapping)
 const OV = `(a, b) => { const A = a.getBoundingClientRect(), B = b.getBoundingClientRect(); const ox = Math.min(A.right, B.right) - Math.max(A.left, B.left), oy = Math.min(A.bottom, B.bottom) - Math.max(A.top, B.top); return ox > 0.5 && oy > 0.5 ? [+ox.toFixed(1), +oy.toFixed(1)] : null; }`;
