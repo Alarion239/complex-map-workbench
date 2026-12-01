@@ -5,16 +5,16 @@
    "clock": 50,
    "reps": 2,
    "places": 4,
-   "made": "c2503ff01a51ca8c92fefa1126ac76a1c6c11767",
+   "made": "dfcdeee3f6ac3c8be276648b0867d2411a621ce2",
    "scenes": {
     "poly": {
      "frames": 144,
-     "draws": 16.0972,
-     "draws50": 6,
-     "verts": 1892793.4167,
-     "mpx": 8.6777,
-     "full": 13.75,
-     "uni": 691.8194,
+     "draws": 15.7361,
+     "draws50": 5,
+     "verts": 1892792.3333,
+     "mpx": 8.4572,
+     "full": 13.3889,
+     "uni": 49.5417,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -24,10 +24,9 @@
       "drawColorPlot": 0.1389,
       "drawInverse.colour": 0.4722,
       "drawLines": 0.9722,
-      "layerDraw": 0.8889,
+      "layerDraw": 0.9167,
       "layerDrop": 0.1111,
       "layerKeep": 0.1111,
-      "layerMix": 0.3889,
       "packShapes": 0.9444,
       "reptPendingTake": 0.9722,
       "scissored": 0.9722
@@ -38,27 +37,25 @@
       "drawColorPlot": 0.1389,
       "drawInverse.colour": 0.4722,
       "drawLines": 2.9028,
-      "layerDraw": 0.8889,
-      "layerMix": 0.3889
+      "layerDraw": 0.9167
      }
     },
     "rat": {
      "frames": 72,
-     "draws": 5.1389,
+     "draws": 4.7778,
      "draws50": 5,
-     "verts": 36982,
-     "mpx": 2.5854,
-     "full": 4.2222,
-     "uni": 105.25,
+     "verts": 36980.9167,
+     "mpx": 2.3649,
+     "full": 3.8611,
+     "uni": 14.6389,
      "pass": {
       "begin": 0.9444,
       "blit": 0.9444,
       "drawColorPlot": 0.1111,
       "drawInverse.colour": 0.9444,
       "drawLines": 0.9444,
-      "layerDraw": 0.8889,
+      "layerDraw": 0.9167,
       "layerKeep": 0.1111,
-      "layerMix": 0.3889,
       "packShapes": 0.9444,
       "reptPendingTake": 0.9444,
       "scissored": 0.9444
@@ -67,18 +64,17 @@
       "drawColorPlot": 0.1111,
       "drawInverse.colour": 0.9444,
       "drawLines": 2.8056,
-      "layerDraw": 0.8889,
-      "layerMix": 0.3889
+      "layerDraw": 0.9167
      }
     },
     "def": {
      "frames": 144,
-     "draws": 8.1667,
+     "draws": 7.8056,
      "draws50": 8,
-     "verts": 771438.2083,
-     "mpx": 3.9338,
-     "full": 6.25,
-     "uni": 142.3056,
+     "verts": 771437.125,
+     "mpx": 3.7133,
+     "full": 5.8889,
+     "uni": 29.1389,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -86,10 +82,9 @@
       "drawColorPlot": 0.1389,
       "drawInverse.colour": 0.9444,
       "drawLines": 1.9444,
-      "layerDraw": 0.8889,
+      "layerDraw": 0.9167,
       "layerDrop": 0.1111,
       "layerKeep": 0.1111,
-      "layerMix": 0.3889,
       "packShapes": 0.9444,
       "reptPendingTake": 0.9722,
       "scissored": 0.9722
@@ -98,8 +93,7 @@
       "drawColorPlot": 0.1389,
       "drawInverse.colour": 0.9444,
       "drawLines": 5.8056,
-      "layerDraw": 0.8889,
-      "layerMix": 0.3889
+      "layerDraw": 0.9167
      }
     },
     "defin": {
@@ -109,7 +103,7 @@
      "verts": 771434.2083,
      "mpx": 3.1197,
      "full": 4.9167,
-     "uni": 137.8611,
+     "uni": 28.6528,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -137,12 +131,12 @@
     },
     "pull": {
      "frames": 144,
-     "draws": 28.7917,
+     "draws": 28.4444,
      "draws50": 11,
      "verts": 3997929.4028,
-     "mpx": 15.5555,
-     "full": 24.5,
-     "uni": 1341.8194,
+     "mpx": 15.3435,
+     "full": 24.1528,
+     "uni": 119.6667,
      "pass": {
       "begin": 0.9722,
       "blit": 0.9722,
@@ -152,9 +146,8 @@
       "drawInverse.colour": 0.5556,
       "drawInverse.edge": 2.0833,
       "drawLines": 1.9444,
-      "layerDraw": 0.8889,
+      "layerDraw": 0.9306,
       "layerKeep": 0.1667,
-      "layerMix": 0.3889,
       "packShapes": 0.9722,
       "reptPendingTake": 0.9722,
       "scissored": 0.9722
@@ -166,8 +159,7 @@
       "drawInverse.colour": 0.5556,
       "drawInverse.edge": 2.0833,
       "drawLines": 5.7917,
-      "layerDraw": 0.8889,
-      "layerMix": 0.3889
+      "layerDraw": 0.9306
      }
     },
     "land": {
@@ -177,7 +169,7 @@
      "verts": 1298037.9861,
      "mpx": 16.8236,
      "full": 26.2222,
-     "uni": 477.8472,
+     "uni": 58.8194,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -185,18 +177,18 @@
       "drawLandscape": 0.9722,
       "fitDist": 0.9722,
       "landGeom": 0.9722,
-      "onReady": 0.5486,
+      "onReady": 0.5208,
       "prestartLand": 0.0208,
       "prestartModes": 0.0139,
       "reptPendingTake": 0.9722,
-      "warmBarStep": 0.5278
+      "warmBarStep": 0.5069
      },
      "passDraws": {
       "drawLandscape": 28.0833
      }
     },
     "cpoly": {
-     "frames": 719,
+     "frames": 714,
      "draws": 0,
      "draws50": 0,
      "verts": 0,
@@ -204,7 +196,7 @@
      "full": 0,
      "uni": 0,
      "pass": {
-      "phaseRGB": 20.2503
+      "phaseRGB": 2.9132
      },
      "passDraws": {},
      "classic": true
@@ -251,6 +243,20 @@
      ],
      "why": "the DH hatch fade: GLR.layerMix, one full-buffer draw in 0.39 of frames (#2835, #2816)",
      "made": "c2503ff01a51ca8c92fefa1126ac76a1c6c11767"
+    },
+    {
+     "keys": [
+      "poly pass.layerDraw",
+      "poly passDraws.layerDraw",
+      "rat pass.layerDraw",
+      "rat passDraws.layerDraw",
+      "def pass.layerDraw",
+      "def passDraws.layerDraw",
+      "pull pass.layerDraw",
+      "pull passDraws.layerDraw"
+     ],
+     "why": "the hatch fade's mix in GLR.layerDraw (#2870): GLR.layerMix's rows gone; a backward glide's first frame, which starts inside the fade and draws the plots itself, draws them back mixed in one layerDraw (layerMix's draw before)",
+     "made": "dfcdeee3f6ac3c8be276648b0867d2411a621ce2"
     }
    ],
    "setup": [
