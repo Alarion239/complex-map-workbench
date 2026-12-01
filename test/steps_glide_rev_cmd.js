@@ -16,7 +16,11 @@
 //   holds the disc colours it); with REV off they are Newton's, as before (graded too, for the record: Newton's
 //   method misses most of those preimages);
 // - zoomed out four times, past the table's guard: the glide plans without the table again, and one for the new view is
-//   asked for;
+//   asked for, which fits the GPU (its S is the disc's box and the zoom's centre, not the window's), is taken into use
+//   with the thread held at u = 0.5, where Newton's frame fades out over the table's over at least two frames (no
+//   one-frame swap), and draws the frame at u = 0.5, matching the CPU reference within that tolerance;
+// - a disc of radius 0.05 at s 30: the table's S holds its box grown by at least a pixel's preimage spread (√(2/s) + 4/s),
+//   not a share of the disc, so its rim keeps its coverage, and the glide is REV's;
 // - z + 3 then Γ, with the disc, Inside regions: Γ is the second step, whose input plane is not z, where the regions'
 //   box is: its glide keeps Newton's method, and no table is asked for.
 // Each wait is for a condition: a frame drawn (its programs ready, none linking or pending), the plane at rest with its
@@ -113,8 +117,10 @@ await view(1440, 900, false, false);
   await ev(`__cmwSet('srcView', { cx: 0, cy: 0, s: 300 }), 1`);
   await park(0);
   await ev('window.__gi.pw = Object.assign(__giGrab(), { v: { cx: 0, cy: 0, s: 300 } }), 1');
-  // (the table before the zoom, read before the view moves: the park below waits for the glides made ready, which can
-  // include the new table landing, warming and being taken into use)
+  // (the table before the zoom, read before the view moves, once none is being built or warmed: the park below waits for
+  // the glides made ready, which can include the new table landing, warming and being taken into use, and one for this
+  // view still landing would end the wait for it)
+  await settled({ max: 180000, until: '(() => { const k = __cmwGlideRev(); return !k.busy && !k.warm; })()' });
   const kz = (await ev('__cmwGlideRev()')).key;
   await ev(`__cmwSet('srcView', { cx: 0, cy: 0.5, s: 900 }), 1`);
   await park(0);
@@ -151,6 +157,38 @@ await view(1440, 900, false, false);
   const k1 = await ev('__cmwGlideRev()');
   info.zoomOut = { k0, k1, g };
   ok('zoomed out past the guard: the glide plans without the table (NEWT), and a table for the new view is asked for', k0 > 0 && k1.key !== k0 && !!g && (g.ops || []).includes('NEWT') && (k1.busy || !!k1.warm || (!!k1.cur && k1.cur.id !== k0) || k1.failed.length > 0), info.zoomOut);
+  // (that table fits: its S is the disc's and p's, not the window's, whose far left crowds an index leaf. Its frame at
+  // u = 0.5 is REV's, graded against plane z parked at s 300 about 0, which holds the disc, every 6th pixel)
+  await settled({ max: 180000, until: `(() => { const k = __cmwGlideRev(); return k.key > 0 && k.key !== ${k0} || k.failed.length > 0; })()` });
+  // (the table was taken into use with the thread held at u = 0.5: the frame Newton's method drew fades out over the
+  // table's over a few frames, not replaced in one)
+  await settled({ max: 30000, until: '!__cmwGlideRev().fading' });
+  const kf = info.zoomOutFade = await ev('__cmwGlideRev()'), fz = kf.fade && kf.fade.alphas;
+  ok('zoomed out, held at u = 0.5: the frame drawn without the table fades out over the table\'s, over at least two frames', !!kf.cur && !!kf.fade && kf.fade.id === kf.cur.id && Array.isArray(fz) && fz.length >= 2 && fz[0] >= 0.9 && fz.every((a, i) => a > 0 && a <= 1 && (i === 0 || a < fz[i - 1])), kf);
+  await park(0);
+  const ko = info.zoomOutTable = await ev('__cmwGlideRev()');
+  ok('zoomed out four times: the table for the view is built, fits the GPU and is taken into use', ko.key > 0 && ko.key !== k0 && !ko.failed.length, ko);
+  const go = await at(0.5);
+  const ro = await ev(`window.__giSeeds = [16, 12], window.__giRecip = true, __giRef(window.__gi.pw, __giGrab(), 6, 6)`, 300000);
+  info['zoomed out, u 0.5'] = { g: go, r: ro };
+  ok('Γ with a disc, zoomed out four times, at u = 0.5: drawn by the inverse pass with Γ\'s REV op between its affine maps', !!go && go.path === 'inverse' && (go.ops || []).join(',') === REV_OPS, go);
+  ok('Γ with a disc, zoomed out four times, at u = 0.5: the CPU reference\'s colours away from the lines (> 6 on <= 0.2 %)', ro.n > 400 && ro.over <= 0.002, ro);
+  await ev('window.__giSeeds = null, window.__giRecip = false, 1');
+}
+// ---- a small disc zoomed out: the table's margin is at least a pixel's preimage spread, not a share of the disc ----
+{
+  const ns = 'grevE' + Date.now(), c = [0.5, 0.3], r = 0.05, s = 30, m = Math.sqrt(2 / s) + 4 / s;
+  await loadView('steps', ns, { shapes: [{ id: 's1', kind: 'disc', c, r, ci: 0, visible: true }], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s } });
+  await ready();
+  await ev(`__cmwSteps({ bare: true, scope: 'in' }), 1`);
+  await park(0);
+  await settled({ max: 180000, until: '(() => { const k = __cmwGlideRev(); return k.key > 0 || k.failed.length > 0; })()' });
+  await park(0);
+  const t = info.smallTable = await ev('__cmwGlideRev()');
+  const S = t.cur && t.cur.S;
+  ok(`a disc of radius ${r} at s ${s}: a table is built and taken into use, its S holding the disc's box grown by √(2/s) + 4/s`, t.key > 0 && !t.failed.length && !!S && S.x0 <= c[0] - r - m && S.x1 >= c[0] + r + m && S.y0 <= c[1] - r - m && S.y1 >= c[1] + r + m, { t, m });
+  const g = info['small disc u 0.5'] = await at(0.5);
+  ok(`a disc of radius ${r} at s ${s}, at u = 0.5: drawn by the inverse pass with Γ's REV op between its affine maps`, !!g && g.path === 'inverse' && (g.ops || []).join(',') === REV_OPS, g);
 }
 // ---- z + 3 then Γ, with the disc: Γ is the second step, whose input plane is not z: Newton's method, no table ----
 {
