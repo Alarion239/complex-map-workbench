@@ -816,6 +816,10 @@ section('(j) shape geometry');
   check('imageBox: the whole plane through z³ into an additive family (then cos) has far cover', fc([{ kind: 'IPOW', p: { n: 3 } }], ALL, addR).farCover === true);
   check('imageBox: the whole plane through exp into an additive family has far cover', fc([{ kind: 'EXP', p: {} }], ALL, addR).farCover === true);
   check('imageBox: the whole plane through 1/z has no far cover', fc([{ kind: 'IPOW', p: { n: -1 } }], ALL, addR).farCover === false);
+  // (a branch of u^s covers ℂ less 0 only when |s|² ≥ Re s: √u's image is the right half-plane, so √z then exp misses |w| < 1)
+  check('imageBox: the whole plane through √z (then exp) has no far cover', fc([{ kind: 'ROOTPOW', p: { s: C(0.5, 0) } }], ALL, addR).farCover === false);
+  check('imageBox: the whole plane through z^{2.5} (then exp) has far cover', fc([{ kind: 'ROOTPOW', p: { s: C(2.5, 0) } }], ALL, addR).farCover === true);
+  check('imageBox: the whole plane through e^{L0 z} with L0 = 0 (a constant) has no far cover', fc([{ kind: 'EXPC', p: { L0: C(0, 0) } }], ALL, addR).farCover === false);
   const logC = Object.assign((u) => Math.log(CX.abs(u)), { kind: 'log' });
   check('imageBox: the whole plane through z^{1+i} into a log family (a root) has no far cover', fc([{ kind: 'ROOTPOW', p: { s: C(1, 1) } }], ALL, logC).farCover === false);
   check('imageBox: a user complement disc through z² + 1 has no far cover', fc(SQ1, { kind: 'disc', c: [0, 0], r: 1, complement: true }, addR).farCover === false);

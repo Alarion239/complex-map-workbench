@@ -1043,10 +1043,12 @@ const Inverse = (() => {
     }
     return { e, r, x };
   }
-  // an entire step with no finite pole, which maps a neighbourhood of infinity onto one less at most a point (a polynomial,
-  // exp, sin, cos, sinh, cosh, a power u^s with Re s > 0); not a Möbius map with a pole, log, a negative power, tan or Joukowski
-  const ENTIRE = new Set(['EXP', 'EXPC', 'SIN', 'COS', 'SINH', 'COSH', 'QUAD']);
-  const entireOp = (o) => ENTIRE.has(o.kind) || (o.kind === 'AFF' && !isZero(o.p.a)) || (o.kind === 'IPOW' && o.p.n > 0) || (o.kind === 'ROOTPOW' && o.p.s.re > 0) || (o.kind === 'NEWT' && !!o.p.deg && !o.p.pole) || (/^RAT\d+$/.test(o.kind) && o.p.Q.slice(0, -1).every(isZero));
+  // a step that maps a neighbourhood of infinity onto one less finitely many points: a non-constant entire step (a polynomial,
+  // exp, e^{L0 u} with L0 ≠ 0, sin, cos, sinh, cosh), or a branch of u^s with |s|² ≥ Re s > 0, which sends log's 2π strip to
+  // one whose cut is 2π|s|²/Re s long, so onto ℂ less 0 (√u's image is a half-plane only); not a Möbius map with a pole, log,
+  // a negative power, tan or Joukowski
+  const ENTIRE = new Set(['EXP', 'SIN', 'COS', 'SINH', 'COSH', 'QUAD']);
+  const entireOp = (o) => ENTIRE.has(o.kind) || (o.kind === 'EXPC' && !isZero(o.p.L0)) || (o.kind === 'AFF' && !isZero(o.p.a)) || (o.kind === 'IPOW' && o.p.n > 0) || (o.kind === 'ROOTPOW' && o.p.s.re > 0 && o.p.s.re * o.p.s.re + o.p.s.im * o.p.s.im >= o.p.s.re) || (o.kind === 'NEWT' && !!o.p.deg && !o.p.pole) || (/^RAT\d+$/.test(o.kind) && o.p.Q.slice(0, -1).every(isZero));
   const IMAGEBOX_CAP = 4096;                                            // evaluations of the chain per shape (3.8)
   // Inverse.imageBox(G, shape, coord, unit, {poles, mob, cap, maxWidth}) -> {lo, hi, farCover, evals}: a conservative
   // float64 range of coord(G(z)) over the shape. G: the prefix as an op list (or a function carrying .ops); coord:
@@ -1083,7 +1085,7 @@ const Inverse = (() => {
     const bb = boundsOf(shape), ops = Array.isArray(G) ? G : G && G.ops;
     if (!bb) {
       // (the whole plane, the steps view's sentinel shape.whole (its speck far off is no hole: SV_ALL), through entire steps
-      // (entireOp) into an additive family: G(S) holds a neighbourhood of infinity less at most a point, and the family's
+      // (entireOp) into an additive family: G(S) holds a neighbourhood of infinity less finitely many points, and the family's
       // far members reach infinity both ways, so they cover on every side, as for a prefix pole in the shape's interior.
       // A user's complement keeps the refusal (its hole's image would have to fit every pixel's window), and so does a
       // log family (its far members reach one way only))
