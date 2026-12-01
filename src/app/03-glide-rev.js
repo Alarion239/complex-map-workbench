@@ -158,6 +158,9 @@
   // the warming table taken into use, once the steps view's warm jobs for it are done and no glide is under way; its
   // step's REV programs are then linked (revLinked)
   function glideRevWarmed() {
+    // (with none warming, the jobs just done ran under a key a table taken in since has moved: a frame, at rest, queues
+    // them again, glideRevRest)
+    if (!revWarm && SV.scope === 'in' && svInvWarmKey !== null && svInvWarmKey !== svInvKey()) requestRender('L');
     if (!revWarm || SV.anim || svInvWarmKey !== svInvKey() || svInvJobs.length || svInvFlushing) return;
     const r = revWarm;
     revWarm = null;
@@ -252,13 +255,14 @@
     return r && revCovers(r, q) ? r.tab : null;
   }
   // the test hook's view: {key (glideRevKey), cur and warm ({id, step, ms, cells, S}: the table in use and one being warmed),
-  // busy (a build under way), failed (the requests not asked for again), off, fading (a fade under way, glideRevFade) and
+  // busy (a build under way), failed (the requests not asked for again), off, fading (a fade under way, glideRevFade),
   // fade ({id: the table it led to, alphas: the opacities drawn}, the one under way or the last one's), awaiting (a parked
-  // frame drawn from the page's while its table is built, glideRevAwait) and awaitN (the frames so drawn)}; o.off: every
+  // frame drawn from the page's while its table is built, glideRevAwait), awaitN (the frames so drawn) and jobs (the
+  // steps view's warm jobs: warm, made ready under the key in force, and left, still queued)}; o.off: every
   // glide by Newton's method; o.hold: a build asked for is held, its message not sent, until o.hold is false
   function glideRevHook(o) {
     if (o && 'off' in o) { revOff = !!o.off; requestRender('L'); }
     if (o && 'hold' in o) { revHold = !!o.hold; if (!revHold && revHeld && revWorker) { revWorker.postMessage(revHeld); revHeld = null; } }
     const sum = (r) => (r ? { id: r.id, step: r.step, ms: Math.round(r.ms), cells: r.cells, S: r.S } : null);
-    return { key: glideRevKey(), cur: sum(revCur), warm: sum(revWarm), busy: !!revBusy, failed: [...revFailed], off: revOff, fading: !!revFade, fade: revFade ? { id: revFade.id, alphas: revFade.alphas } : revFadeLast, awaiting: !!revAwait, awaitN: revAwaitN };
+    return { key: glideRevKey(), cur: sum(revCur), warm: sum(revWarm), busy: !!revBusy, failed: [...revFailed], off: revOff, fading: !!revFade, fade: revFade ? { id: revFade.id, alphas: revFade.alphas } : revFadeLast, awaiting: !!revAwait, awaitN: revAwaitN, jobs: { warm: svInvWarmKey === svInvKey(), left: svInvJobs.length } };
   }
