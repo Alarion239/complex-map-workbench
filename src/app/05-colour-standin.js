@@ -241,19 +241,87 @@
     if (!lay.length || !lay.every((d) => d.pre)) return false;
     if (T === 0) return !!carry.cauchy && lay.every((d, i) => GLR.drawPreMapped(d.res, Object.assign({}, sts[i], { carry: null, pattern: 'phase', sphN: 16 })));
     if (carry.cauchy || !lay.every((d, i) => d.e && carriedW(d.e, T, sts[i].preZ, map))) return false;
-    const draw = () => lay.every((d, i) => GLR.drawPreMapped(d.res, Object.assign({}, sts[i], { carry: Object.assign({}, carry, { w: true }) })));
-    const r = ties ? GLR.carryResolve(svTieBand(), draw, ties) : null;
+    return carryResolved(() => lay.every((d, i) => GLR.drawPreMapped(d.res, Object.assign({}, sts[i], { carry: Object.assign({}, carry, { w: true }) }))), ties);
+  }
+  // draw(): the stand-in's draws, through the layers when the opacity is below 1 and their program is linked (each covering sheet
+  // composited, as the meshes' own programs are drawn; the stand-in starts no compile of its own) and the resolve of ties when the frame's sheets can tie (ties: their count at the frame's start)
+  function carryResolved(draw, ties) {
+    const a = svOpacity(), band = ties ? svTieBand() : null;
+    let r = a < 0.999 && GLR.carryLayers ? GLR.carryLayers(a, draw, band, ties || 0, true) : null;
+    if (r === null && ties) r = GLR.carryResolve(band, draw, ties);
     return r === null ? draw() : r;
   }
   // the source point of a pre-mapped mesh's polar coordinates (px, py) (PAT_PRE's, ln |z| clamped as PRE_SRC's)
   const preSrcOf = (px, py) => { const r = Math.exp(Math.max(-GLR.PRE_LN, Math.min(GLR.PRE_LN, px / PRE_ARG))); return C(r * Math.cos(py / PRE_ARG), r * Math.sin(py / PRE_ARG)); };
   // the source point z = 1/u of a triangle whose P is u (SphereMesh's cart 2: about z = infinity), as PRE_SRC's preInv does
   const preInvOf = (ux, uy) => { const q = ux * ux + uy * uy; return q > 1e-30 ? C(ux / q, -uy / q) : C(1e15, 0); };
+  // corner k of a pre-mapped mesh's data D (SphereMesh.publish's), in its triangle t at corner c: its form cm of P (0 the polar
+  // coordinates, 1 the source point itself: graph paper's mesh, preZ, and SphereMesh's cart 1 triangles, 2 its reciprocal u: cart 2),
+  // id, its source point's key among the mesh's points, and z(), that point
+  function preCorner(D, k, preZ) {
+    const c = k % 3, t = (k - c) / 3, a = t * 12 + 4 * c, px = D.attr[a + 2], py = D.attr[a + 3], cm = preZ ? 1 : D.cart ? D.cart[t] : 0;
+    return { c, t, cm, id: (cm === 2 ? 'u' : cm ? 'z' : 'p') + px + ',' + py, z: () => (cm === 2 ? preInvOf(px, py) : cm ? C(px, py) : preSrcOf(px, py)) };
+  }
+  // ---------------- the carried colour's stand-in on a glide frame past the colour plane ----------------
+  // A glide frame's points move with u, so its stand-in is a linking SphereMesh of a plane at an end of the glide with
+  // its source points mapped by the frame's map on the CPU, each once (the colour-plane points carriedW gives the mesh do
+  // not depend on u): carriedPos puts them beside the mesh (GLR.setPrePos), once per frame map. A triangle the map
+  // stretches past lim (the carried meshes' st.lim: a point the map sends far) is left out, as drawRegion leaves it out.
+  // While the frame moves (moving), a mesh whose positions took over CARRIED_POS_MS to map keeps the ones it has (held
+  // still until the frame rests). e.posMs: the time its last positions took; carriedPosLast: {n points, ms} of the last
+  // positions mapped (the test hook's)
+  const CARRIED_POS_MS = 12;
+  let carriedPosLast = null;
+  // the map F's value at z on the CPU, or NaN where F throws or gives no value (a corner the frame leaves out)
+  function cpuAt(F, z) {
+    try { return F(z) || C(NaN, NaN); } catch (err) { return C(NaN, NaN); }
+  }
+  function carriedPos(e, map, preZ, lim, moving) {
+    const key = `${mapKeyOf(map)}|${preZ ? 1 : 0}|${lim}`;
+    if (!e.res) return false;
+    if (e.res.posKey === key || (moving && e.res.posKey && e.posMs > CARRIED_POS_MS)) return true;
+    const D = e.data, n3 = 3 * D.n, F = cpuMap(map), pos = new Float32Array(2 * n3), seen = new Map(), o = e.res.org, t0 = performance.now();
+    for (let k = 0; k < n3; k++) {
+      const q = preCorner(D, k, preZ);
+      let w = seen.get(q.id);
+      if (!w) { w = cpuAt(F, q.z()); seen.set(q.id, w); }
+      pos[2 * k] = w.re - o[0]; pos[2 * k + 1] = w.im - o[1];
+      if (q.c !== 2) continue;
+      const i = 2 * (k - 2), x0 = pos[i], y0 = pos[i + 1], x1 = pos[i + 2], y1 = pos[i + 3], x2 = pos[i + 4], y2 = pos[i + 5];
+      const far = Math.max(Math.hypot(x1 - x0, y1 - y0), Math.hypot(x2 - x1, y2 - y1), Math.hypot(x0 - x2, y0 - y2));
+      if (!(far <= lim)) pos.fill(NaN, i, i + 6);
+    }
+    e.posMs = performance.now() - t0;
+    carriedPosLast = { n: seen.size, ms: +e.posMs.toFixed(1) };
+    return GLR.setPrePos(e.res, pos, key);
+  }
+  // the steps view's stand-in for a glide frame past the colour plane while its programs link (shapes: the frame's; map,
+  // still: its map and whether it rests at a plane; T: the colour plane; carry, key: svCarryStyle's and the sheet key's; pane;
+  // moving: whether the frame is moving; ties: carryStandIn's): the linking SphereMeshes of the end of the glide it is nearer to (the other end when
+  // that one is the identity), asked for while the frame's own programs link (smFor's linkOf), their source points mapped by
+  // the frame's map (carriedPos) and coloured as a plane at rest is (carriedW: the points of the colour plane, z itself at
+  // T = 0), with the program that carries no chain; false unless every shape has its mesh. The polar ring has no
+  // SphereMesh: the pane's far corners stay bare. None in the Cauchy style, whose carried colour has no chain-free program
+  function carryGlideStandIn(shapes, map, still, T, carry, key, pane, moving, ties) {
+    const ends = still || !map.mode || carry.cauchy ? null : homEnds(normalizeMap(map));
+    if (!ends) return false;
+    const near = (map.t ?? 0.5) < 0.5 ? 0 : 1, end = isIdentMap(ends[near]) ? ends[1 - near] : ends[near];
+    if (isIdentMap(end)) return false;
+    const preZ = GLR.PATTERNS[S.pattern] === GLR.PATTERNS.grid, lim = 0.35 * Math.max(pane.w, pane.h) / pane.view.s, pre = [];
+    for (const x of shapes) {
+      if (x.polar) continue;
+      const r = svCarryGPU(x), smd = r ? smFor(x, r, 'SV', 'flat', end, pane, 0, true, map) : null, res = smd && smd.e ? smRes(smd.e) : null;
+      if (!res) return false;
+      pre.push({ e: smd.e, res });
+    }
+    const m = pre.length;
+    return m > 0 && pre.every((d) => carriedW(d.e, T, preZ, map)) && pre.every((d) => carriedPos(d.e, map, preZ, lim, moving))
+      && carryResolved(() => pre.every((d, i) => GLR.drawPreMapped(d.res, { map, view: pane.view, dpr: pane.dpr, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry: Object.assign({}, carry, { w: true }), key, depth: m === 1 ? 'only' : i === 0 ? 'first' : i === m - 1 ? 'last' : 'mid', preZ, posed: true })), ties);
+  }
   // job j's G at source point z, an evaluation: [ln |G| * PRE_ARG, arg G * PRE_ARG, G's real and imaginary parts]; on a
   // pole, ln |G| at PRE_LN, arg 0 and the parts infinite
   function carriedG(j, z) {
-    let w;
-    try { w = j.F(z); } catch (err) { w = C(NaN, NaN); }
+    const w = cpuAt(j.F, z);
     j.n++;
     const r = Math.hypot(w.re, w.im);
     return Number.isNaN(r) ? [NaN, NaN, NaN, NaN] : !Number.isFinite(r) ? [GLR.PRE_LN * PRE_ARG, 0, Infinity, Infinity] : [Math.log(Math.max(r, 1e-300)) * PRE_ARG, Math.atan2(w.im, w.re) * PRE_ARG, w.re, w.im];
@@ -262,17 +330,14 @@
   // points), as (ln |G|, arg G) * PRE_ARG with arg continuous across each triangle, and at a triangle's last corner the
   // form it takes (carriedForm); -> why the job stops, or null to go on
   function carriedSlice(j, t0) {
-    const D = j.e.data, A = D.attr, n3 = 3 * D.n, turn = 2 * Math.PI * PRE_ARG;
+    const D = j.e.data, n3 = 3 * D.n, turn = 2 * Math.PI * PRE_ARG;
     let te = t0;
     while (j.k < n3) {
-      const k = j.k++, c = k % 3, t = (k - c) / 3, a = t * 12 + 4 * c, px = A[a + 2], py = A[a + 3];
-      // (a triangle whose P is its source points themselves, not their polar coordinates: graph paper's mesh, and
-      // SphereMesh's cart 1 triangles; cart 2: their reciprocals u)
-      const cm = j.preZ ? 1 : D.cart ? D.cart[t] : 0, id = (cm === 2 ? 'u' : cm ? 'z' : 'p') + px + ',' + py;
-      let g = j.seen.get(id), due;
+      const k = j.k++, q = preCorner(D, k, j.preZ), c = q.c, t = q.t, cm = q.cm;
+      let g = j.seen.get(q.id), due;
       if (!g) {
-        g = carriedG(j, cm === 2 ? preInvOf(px, py) : cm ? C(px, py) : preSrcOf(px, py));
-        j.seen.set(id, g);
+        g = carriedG(j, q.z());
+        j.seen.set(q.id, g);
         const tn = performance.now();
         // (the work left at the rate of new points per corner so far, highest at the mesh's start, where a triangle brings
         // up to 3 new points against about 1 in 6 corners over a whole mesh: a mesh near the budget may rest first)
