@@ -198,7 +198,26 @@ const InvPatterns = (() => {
     return { col, par, mo };
   }
 
-  return { PATTERNS, sqAA, hexRGB, patternColor };
+  // The early stop's power prefix (Inverse.prepare, 3.6; #2889). powPrefix(pre, affOf): the ops pre before an additive
+  // family all affine (affOf) but one IPOW n > 1, u = A2((A1 z)^n): {al, be, ia, inv, c0}, y = al u + be = (A1 z)^n,
+  // so a member's n points z lie on the circle about c0 = A1^-1(0) of radius |y|^inv ia (ia = 1 / |A1'|, inv = 1 / n);
+  // else null
+  function powPrefix(pre, affOf) {
+    const k = pre.findIndex((x) => x.kind === 'IPOW'), cmp = (xs) => xs.reduce((m, x) => { const f = affOf(x); return { a: mul(f.a, m.a), b: add(mul(f.a, m.b), f.b) }; }, { a: C(1, 0), b: C(0, 0) });
+    if (k < 0 || !(pre[k].p.n > 1) || pre.some((x, i) => i !== k && !affOf(x))) return null;
+    const A1 = cmp(pre.slice(0, k)), A2 = cmp(pre.slice(k + 1)), al = CX.inv(A2.a);
+    return { al, be: scale(mul(al, A2.b), -1), ia: 1 / abs(A1.a), inv: 1 / pre[k].p.n, c0: scale(div(A1.b, A1.a), -1) };
+  }
+  // powStopLB(sp, R, u, p, goUp) (the GPU's ixStopAdd, IX_POW): from member u on along +-p (goUp), every member's points
+  // have sheet keys at least this when |y| grows that way (|y|^2 is convex along the line, so it keeps growing): the
+  // next member's circle has radius r = |y +- al p|^inv ia, so its points z have |z - the window's centre| >= r - sp.F (F
+  // the most c0 is from that centre), and the key log2(1 + |z - centre| / R) + its singular terms (each at least 0) is
+  // at least log2(1 + max(0, r - F) / R); else -Infinity
+  function powStopLB(sp, R, u, p, goUp) {
+    const y = add(mul(sp.al, u), sp.be), ap = scale(mul(sp.al, p), goUp ? 1 : -1);
+    return y.re * ap.re + y.im * ap.im < 0 ? -Infinity : Math.log2(1 + Math.max(0, Math.pow(abs(add(y, ap)), sp.inv) * sp.ia - sp.F) / R);
+  }
+  return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, powStopLB };
 })();
 import { CX } from './cx.js';
 import { GLR } from './gl.js';

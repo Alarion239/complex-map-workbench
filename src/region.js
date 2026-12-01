@@ -598,41 +598,6 @@ const Region = (() => {
   }
 
   // ---------- shape API ----------
-  // (Inverse.imageBox's range boxes of a non-affine prefix, SPEC 3.8) the image of a generalised disc (disc, halfplane, complement of a disc, sector <= 180 deg via its bounding half-plane)
-  // under u = M(z) with the pole p = -d/c outside its closure: a bounded disc {c, r}; null when not applicable
-  function mobDiscImage(M, s) {
-    const { add, sub, mul, div, neg, conj, abs, scale, isFin, isZero } = CX;
-    const [a, b, c, d] = M;
-    if (isZero(c)) return null;
-    const p = neg(div(d, c)), kap = neg(div(sub(mul(a, d), mul(b, c)), mul(c, c))), A0 = div(a, c);
-    const circ = (c0, r) => {                                           // |z - c0| = r under 1/(z - p)
-      const q = sub(c0, p), den = q.re * q.re + q.im * q.im - r * r;
-      if (!(Math.abs(den) > 0)) return null;
-      return { c: scale(conj(q), 1 / den), r: r / Math.abs(den) };
-    };
-    const line = (a0, dir) => {                                         // the line a0 + t dir under 1/(z - p)
-      const del = sub(a0, p), dd = dir.re * dir.re + dir.im * dir.im;
-      const z0 = sub(del, scale(dir, (del.re * dir.re + del.im * dir.im) / dd));
-      if (!(abs(z0) > 0)) return null;
-      return { c: CX.inv(scale(z0, 2)), r: 1 / (2 * abs(z0)) };
-    };
-    let img = null;
-    if (s.kind === 'disc') img = circ(C(s.c[0], s.c[1]), s.r);
-    else if (s.kind === 'halfplane' && !s.complement) {
-      // the pole must lie strictly outside (checked by the caller with the full level); the line image bounds it
-      img = line(C(s.a[0], s.a[1]), sub(C(s.b[0], s.b[1]), C(s.a[0], s.a[1])));
-    } else if (s.kind === 'sector' && !s.complement && !(s.r > 0)) {
-      const span = (((s.t2 - s.t1) % 360) + 360) % 360 || 360;
-      if (span > 180) return null;
-      const hp = { kind: 'halfplane', a: s.c, b: [s.c[0] + Math.cos(s.t1 * DEG), s.c[1] + Math.sin(s.t1 * DEG)] };
-      if (levelOf(hp)(p) > -1e-9) return null;                     // the pole in the bounding half-plane
-      img = line(C(s.c[0], s.c[1]), C(Math.cos(s.t1 * DEG), Math.sin(s.t1 * DEG)));
-    } else return null;
-    if (!img) return null;
-    const cen = add(A0, mul(kap, img.c)), rad = abs(kap) * img.r;
-    if (!isFin(cen) || !Number.isFinite(rad)) return null;
-    return { c: cen, r: rad };
-  }
   function levelOf(s) {
     if (gArea(s)) return formLevel(s._g);
     const L = K[s.kind].level(s);
@@ -1648,7 +1613,7 @@ const Region = (() => {
   const Globe = { lift, unlift, finiteOf, capFamily, capOf, shapeOfCap, applyCap, rotationTo, rotAxis, rot3, rotateShape, capFrame, rimPoint, rimAngle,
     globeHandlesOf, setGlobeHandle, sphereCurvesOf, globeInside, CAP_INF_EPS, CAP_MIN, HANDLE_FAR, dot3, cross3, norm3 };
 
-  return { KINDS: K, FAR, Lines, mobDiscImage, meshInstances, isOpen, sampleCurve, formOf, formLevel, MR_RATIO, polyCurve: poly, levelOf, bboxOf, interiorPoint, curvesOf, segCurvesOf, handlesOf, setHandle, translate, hitTest, buildMesh, mapMesh, mapCurve, defaultsFor, expandBox, clipLine, arc3,
+  return { KINDS: K, FAR, Lines, meshInstances, isOpen, sampleCurve, formOf, formLevel, MR_RATIO, polyCurve: poly, levelOf, bboxOf, interiorPoint, curvesOf, segCurvesOf, handlesOf, setHandle, translate, hitTest, buildMesh, mapMesh, mapCurve, defaultsFor, expandBox, clipLine, arc3,
     supportOf, clipPrimitive, shapeClip, convexOf, formulaBox, Globe, curveDesc, traceWin, fcurveTrace,
     capOf, shapeOfCap, rotateShape, globeHandlesOf, setGlobeHandle, sphereCurvesOf, dhAngle, dhStamp, dhAsync: null };
 })();

@@ -656,8 +656,12 @@ float ixRayBoxDist(vec2 a, vec2 v, float smax) {
 // lower bound of the keys still to come on the ray z_m + s dir q)
 bool ixStopAdd(int j, vec2 p, bool goUp, vec2 umem, float dk) {
 #if IX_POW
-  // (a power prefix, uIxPAccInP < 0, Inverse's powStopLB: y = al u + be (uIxStopT[0]); 1 / |A1'|, 1 / n and F (uIxStopT[1]))
+  // (a power prefix, uIxPAccInP < 0, InvPatterns.powStopLB: y = al u + be (uIxStopT[0]); 1 / |A1'|, 1 / n and F
+  // (uIxStopT[1]). Not in a boundary pass: a band is every candidate's, not the K front ones')
   if (uIxStopMobOn && uIxPAccInP < 0.0) {
+#ifdef IX_STAGED
+    if (uEdgeOnly == 1) return false;
+#endif
     vec2 y = cmul(uIxStopT[0].xy, umem) + uIxStopT[0].zw, ap = cmul(uIxStopT[0].xy, p) * (goUp ? 1.0 : -1.0);
     if (dot(y, ap) < 0.0) return false;
     return log2(1.0 + max(0.0, pow(cx_abs(y + ap), uIxStopT[1].y) * uIxStopT[1].x - uIxStopT[1].z) / uWinR) > dk + ixStopBand(dk);
