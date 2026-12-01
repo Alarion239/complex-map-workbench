@@ -22,10 +22,10 @@
 // - held at u = 0.9 while the view's table is built (the build held by the hook), zoomed out to s 30 and zoomed in to s 300,
 //   each followed by a pan of 30 px, zoomed out 3 times by the wheel over the plane, and zoomed out and panned past the
 //   guard of the build under way (the wait goes on with the one asked for after it): the frame drawn meanwhile is the
-//   page's frame from before the zoom where the camera puts it, within its copy the same as the table's frame (away from
-//   the lines, at most 5 % more than 24 levels off, where that frame left unmoved reads at least 25 %); no NEWT roots
-//   pass is drawn from the zoom to the end of the hand-over, a fade over at least two falling frames; and a table that
-//   lands while a glide runs is taken into use once the glide has ended, not under it;
+//   page's frame from before the zoom where the camera puts it, its shapes within its copy where the table's frame draws
+//   them (paper or colour, within 2 px: at most 2 % otherwise, where that frame left unmoved reads at least 8 %);
+//   no NEWT roots pass is drawn from the zoom to the end of the hand-over, a fade over at least two falling frames; and
+//   a table that lands while a glide runs is taken into use once the glide has ended, not under it;
 // - a disc of radius 0.05 at s 30, held at u = 0.5 from the page's start: Newton's method draws the frame until the first
 //   table, warmed, is taken into use, and that frame fades out over the table's over at least two frames (no one-frame
 //   swap); the table's S holds the disc's box grown by at least a pixel's preimage spread (√(2/s) + 4/s), not a share of
@@ -198,20 +198,17 @@ await view(1440, 900, false, false);
   await park(0);
   await settled({ max: 180000, until: '__cmwGlideRev().key > 0' });
   await park(0);
-  // (within the copy's area of frame A (view a) in frame B (view b): the pixels more than 24 levels off in a channel, away
-  // from both frames' colour lines, as a share)
+  // (within the copy's area of frame A (view a) in frame B (view b), where the shapes lie: each pixel read as the paper
+  // (every channel above 236) or as colour, the share of pixels whose reading in one frame has no pixel within 2 px of it
+  // that reads the same in the other. The colours themselves are not compared: the carried colour is drawn from the
+  // colour plane's view, which follows the camera, so a copy keeps its shapes and not its shading)
   const COPYDIFF = `window.__giCopyDiff = (A, B, a, b) => { const g = __cmwSteps().glide, w = g.w, h = g.h, d = A.W / w, k = b.s / a.s;
     const dx = (w / 2 - (w / 2) * k + (a.cx - b.cx) * b.s) * d, dy = (h / 2 - (h / 2) * k - (a.cy - b.cy) * b.s) * d;
-    const x0 = Math.max(4, Math.ceil(dx)), y0 = Math.max(4, Math.ceil(dy)), x1 = Math.min(B.W - 4, Math.floor(dx + B.W * k)), y1 = Math.min(B.H - 4, Math.floor(dy + B.H * k));
+    const x0 = Math.max(4, Math.ceil(dx) + 4), y0 = Math.max(4, Math.ceil(dy) + 4), x1 = Math.min(B.W - 4, Math.floor(dx + B.W * k) - 4), y1 = Math.min(B.H - 4, Math.floor(dy + B.H * k) - 4);
+    const paper = (D, x, y) => { const i = 4 * (y * D.W + x); return D.d[i] > 236 && D.d[i + 1] > 236 && D.d[i + 2] > 236; };
+    const near = (D, x, y, v) => { for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (paper(D, x + i, y + j) === v) return true; return false; };
     let n = 0, over = 0;
-    const at = (D, x, y, c) => D.d[4 * (y * D.W + x) + c];
-    for (let y = y0; y < y1; y += 3) for (let x = x0; x < x1; x += 3) {
-      let flat = true;
-      for (const D of [A, B]) for (let c = 0; c < 3 && flat; c++) { let lo = 255, hi = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const v = at(D, x + i, y + j, c); lo = Math.min(lo, v); hi = Math.max(hi, v); } flat = hi - lo <= 12; }
-      if (!flat) continue;
-      n++;
-      if ([0, 1, 2].some((c) => Math.abs(at(A, x, y, c) - at(B, x, y, c)) > 24)) over++;
-    }
+    for (let y = y0; y < y1; y += 3) for (let x = x0; x < x1; x += 3) { n++; if (!near(B, x, y, paper(A, x, y)) || !near(A, x, y, paper(B, x, y))) over++; }
     return { n, over: +(over / Math.max(1, n)).toFixed(4) }; }; 1`;
   await ev(COPYDIFF);
   // (the camera moved by the app's view, then a pan; or by the wheel over the plane, a gesture, zooming out 3 times)
@@ -250,7 +247,7 @@ await view(1440, 900, false, false);
     const kf = await ev('__cmwGlideRev()'), g = await ev('(() => { const g = __cmwSteps().glide; return g ? { u: g.u, ops: g.ops, s: g.view.s } : null; })()'), newt = await ev('window.__newtN');
     const fa = kf.fade && kf.fade.alphas;
     info[`waiting, ${tag}`] = { v0, to: panned, waits: [w1.ok, w2.ok], r, still, newt, kf, g };
-    ok(`held at u = 0.9 and ${tag} while the view's table is built: the frame drawn meanwhile follows the camera, a pan too, and within the page's copy matches the table's frame (> 24 on <= 5 %), where the frame left unmoved does not (>= 25 %)`, w1.ok && w2.ok && (pan > 100 || (r.n > 400 && r.over <= 0.05 && still.over >= 0.25)), info[`waiting, ${tag}`]);
+    ok(`held at u = 0.9 and ${tag} while the view's table is built: the frame drawn meanwhile follows the camera, a pan too: within the page's copy its shapes lie where the table's frame draws them (<= 2 % read otherwise), where the frame left unmoved does not (>= 8 %)`, w1.ok && w2.ok && (pan > 100 || (r.n > 400 && r.over <= 0.02 && still.over >= 0.08)), info[`waiting, ${tag}`]);
     ok(`held at u = 0.9 and ${tag}: no NEWT roots pass is drawn from the zoom to the end of the hand-over, and the table's frame takes over through the fade, over at least two falling frames`, newt === 0 && !!g && (g.ops || []).join(',') === REV_OPS && !!kf.fade && kf.fade.id === kf.cur.id && Array.isArray(fa) && fa.length >= 2 && fa[0] >= 0.9 && fa.every((a, i) => a > 0 && a <= 1 && (i === 0 || a < fa[i - 1])), info[`waiting, ${tag}`]);
   }
   // (a table that lands while a glide runs waits until it has ended: the build held, a zoom at rest asks for one, a press
