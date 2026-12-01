@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 const KIT = path.join(__dirname, 'lib', 'sound_kit.js');
-const NAMES = ['W', 'snd', 'circle', 'spy', 'made', 'hearInject', 'start', 'harpLoop'];
+const NAMES = ['W', 'snd', 'circle', 'spy', 'made', 'hearInject', 'start', 'harpLoop', 'surface'];
 const A0_DEFAULT = 0.4, ARC_TOL = 1e-9, POINTS = (turns, n) => n * turns + 1;
 let bad = 0, n = 0;
 const ok = (name, cond, got) => { n++; if (!cond) { bad++; console.log('FAIL ' + name + (got === undefined ? '' : ': ' + JSON.stringify(got))); } };
@@ -36,6 +36,13 @@ const ok = (name, cond, got) => { n++; if (!cond) { bad++; console.log('FAIL ' +
   ok('hearInject installs __hearCount for every new document', log.length === 1 && log[0][1] === 'Page.addScriptToEvaluateOnNewDocument' && /window\.__hearCount = /.test(log[0][2].source), log);
   log.length = 0; await kit.start('z');
   ok('start loads the state, settles, clicks the page, turns sound on and spies', log[0][0] === 'loadHere' && log[0][1] === 'sndkit' && JSON.stringify(log[0][2]) === JSON.stringify({ expr: 'z' }) && log.some((l) => l[0] === 'click' && l[1] === 5 && l[2] === 300) && log.some((l) => l[0] === 'ev' && /Sound\.set\(\{ on: true/.test(l[1])) && log.some((l) => l[0] === 'ev' && /Sound\.CATALOG/.test(l[1])), log.map((l) => l[0]));
+  ok('start shows X\'s plane coloured everywhere (the steps view\'s control, not a classic hook)', log.some((l) => l[0] === 'ev' && l[1].includes("__cmwSteps({ surf: 'plane', scope: 'all' })")) && !log.some((l) => l[0] === 'ev' && /__cmwSetMain/.test(l[1])), log.filter((l) => l[0] === 'ev').map((l) => l[1].slice(0, 60)));
+  const SURF = { phase: "{ surf: 'plane', scope: 'all' }", xy: "{ surf: 'plane', scope: 'in' }", land: "{ surf: 'land' }" };
+  for (const [m, want] of Object.entries(SURF)) {
+    log.length = 0;
+    if (typeof kit.surface === 'function') await kit.surface(m);
+    ok(`surface('${m}') asks the steps view for ${want}`, log.length === 1 && log[0][0] === 'ev' && log[0][1].includes(`__cmwSteps(${want})`), log);
+  }
   const h = await kit.harpLoop([0, 0], 1, 1);
   ok('harpLoop returns the turn and the notes', 'dphi' in h && 'harp' in h && Number.isFinite(h.dphi), h);
   console.log(n - bad + '/' + n + ' passed');
