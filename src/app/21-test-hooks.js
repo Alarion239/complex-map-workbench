@@ -1216,14 +1216,16 @@
 
   // TEST-HOOK (dropped from the published page by build.py)
   // A probe of the members the steps view's NEWT roots pass computes (GLR.newtRoots). __cmwNewtProbe() puts it on: each
-  // pass of the shown frame then keeps its frame's st: not a prestart job's pass in its stand-in pane (st.warm), nor a
-  // frame drawn off-screen (SV.offscreen), since neither is the frame the page shows. __cmwNewtProbe(pts) draws a pass
-  // of that st again with a main that writes member 0 of the NEWT op as the op's _roots lists it (its k[0], r[0]: the
-  // program the page compiles, with the page's chain data), reads that target back and gives, for each [fx, fy]
-  // (fractions of the pass's width and height from the left and bottom), the pixel's w, the GPU's member 0 there and
-  // the CPU's, Inverse's op.pre(w) member 0 of the plan's NEWT op: [{w, gpu: [re, im] | null, cpu: [re, im] | null,
-  // t}]; null while its program compiles, [] before a pass was seen. The extra pass is keyed apart from the page's own,
-  // so a frame's pass never takes it for the previous frame's
+  // pass drawn on screen then keeps its frame's st: not a prestart job's pass in its stand-in pane (st.warm), nor a
+  // frame drawn off-screen (SV.offscreen: ahead of a glide, or for an export). A frame drawn ahead is shown later from
+  // its bitmap without a pass, so while a glide plays from frames drawn ahead the probe keeps the last pass drawn on
+  // screen; a suite that probes a playing glide pins the frame cost under which it plays live (__cmwSteps({ ahead: {
+  // cost } })). __cmwNewtProbe(pts) draws a pass of that st again with a main that writes member 0 of the NEWT op as
+  // the op's _roots lists it (its k[0], r[0]: the program the page compiles, with the page's chain data), reads that
+  // target back and gives, for each [fx, fy] (fractions of the pass's width and height from the left and bottom), the
+  // pixel's w, the GPU's member 0 there and the CPU's, Inverse's op.pre(w) member 0 of the plan's NEWT op: [{w, gpu:
+  // [re, im] | null, cpu: [re, im] | null, t}]; null while its program compiles, [] before a pass was seen. The extra
+  // pass is keyed apart from the page's own, so a frame's pass never takes it for the previous frame's
   {
     let last = null, on = false;
     const NONE_MIN = 1e37;
