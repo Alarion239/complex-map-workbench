@@ -716,6 +716,9 @@ const CX = (() => {
     const den = add(mul(m[2], z), m[3]);
     return div(num, den);
   }
+  // the Möbius matrices [a, b, c, d]: the product A B (the map A after B) and the inverse (up to a scale)
+  const mobMul = (A, B) => [add(mul(A[0], B[0]), mul(A[1], B[2])), add(mul(A[0], B[1]), mul(A[1], B[3])), add(mul(A[2], B[0]), mul(A[3], B[2])), add(mul(A[2], B[1]), mul(A[3], B[3]))];
+  const mobInv = (M) => [M[3], neg(M[1]), neg(M[2]), M[0]];
   function mobPath(m) {
     if (!(mobRel(m) >= MOB_EPS)) return null;
     let [a, b, c, d] = mobScaled(m);
@@ -894,7 +897,7 @@ const CX = (() => {
     TAU, C, ZERO, ONE, I, INF, add, sub, neg, mul, div, inv, scale, conj, abs, abs2, arg, isFin, eq, isZero,
     exp, log, argCut, pow, powReal, ipow, sqrt, sin, cos, tan, sinh, cosh, tanh, asin, acos, atan, asinh, acosh, atanh, ijouk, lgamma, gamma, fact, binom, digamma, zeta, zetaDeriv, ZETA_MAX, dirichletForm, dirichletEM, dirichletPartial, powTable, DIR_Q, DIR_HEAD,
     DH_R, bottcher, bottcherD, bottcherJ, dhCritRho, dhAngle, dhRay, dhRayGen, dhLanding, dhEquipotential, dhEquipotentialGen, dhFollow,
-    mobApply, mobPath, mobScaled, mobRel, mobDetZero, MOB_EPS, polyEval, polyTrim, polyRoots, fmtNum, fmt, fmtExact, numExact, texNum, tex,
+    mobApply, mobMul, mobInv, mobPath, mobScaled, mobRel, mobDetZero, MOB_EPS, polyEval, polyTrim, polyRoots, fmtNum, fmt, fmtExact, numExact, texNum, tex,
   };
 })();
 export { CX, CX as 'module.exports' };

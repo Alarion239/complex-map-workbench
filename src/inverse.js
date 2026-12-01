@@ -16,7 +16,7 @@
 // Pure JS: needs CX, InvOps and InvPatterns (globals) at load; Region only at run time (in node it is required on demand).
 const Inverse = (() => {
   const { C } = CX;
-  const { add, sub, mul, div, neg, conj, abs, exp, log, scale, isFin, isZero } = CX;
+  const { add, sub, mul, div, neg, conj, abs, exp, log, scale, isFin, isZero, mobMul, mobInv } = CX;
   const { taylorAt } = Derivs;
   const PI = Math.PI, HPI = PI / 2, TAU = 2 * PI, DEG = PI / 180, LN2 = Math.LN2;
   const ONE = C(1, 0), ZERO = C(0, 0);
@@ -1042,10 +1042,7 @@ const Inverse = (() => {
     return { e, r, x };
   }
   // whether the shape whose level is L holds a neighbourhood of infinity: inside it at 16 points of each of two far circles
-  function holdsInfinity(L) {
-    for (const R of [1e6, 1e9]) for (let i = 0; i < 16; i++) { const t = (i + 0.37) * Math.PI / 8; if (!(L(C(R * Math.cos(t), R * Math.sin(t))) > 0)) return false; }
-    return true;
-  }
+  const holdsInfinity = (L) => [1e6, 1e9].every((R) => Array.from({ length: 16 }, (_, i) => (i + 0.37) * Math.PI / 8).every((t) => L(C(R * Math.cos(t), R * Math.sin(t))) > 0));
   const IMAGEBOX_CAP = 4096;                                            // evaluations of the chain per shape (3.8)
   // Inverse.imageBox(G, shape, coord, unit, {poles, mob, cap, maxWidth}) -> {lo, hi, farCover, evals}: a conservative
   // float64 range of coord(G(z)) over the shape. G: the prefix as an op list (or a function carrying .ops); coord:
@@ -1079,13 +1076,12 @@ const Inverse = (() => {
     }
     // a prefix pole on the boundary: G is unbounded on the shape, without a full neighbourhood of infinity
     if (onBoundary) return Object.assign(UNB, { evals: 0 });
-    const bb = boundsOf(shape);
+    const bb = boundsOf(shape), ops = Array.isArray(G) ? G : G && G.ops;
     if (!bb) {
       // (a shape holding a neighbourhood of infinity, the whole plane or a disc's outside, through a prefix that keeps
       // infinity a pole, a polynomial: affine maps and positive integer powers. G(S) then holds a neighbourhood of
       // infinity too, so far members cover on every side, as for a prefix pole in the shape's interior)
-      const pre0 = Array.isArray(G) ? G : G && G.ops;
-      if (pre0 && pre0.length && pre0.every((o) => (o.kind === 'AFF' && !isZero(o.p.a)) || (o.kind === 'IPOW' && o.p.n >= 1)) && holdsInfinity(L)) return { lo: -Infinity, hi: Infinity, farCover: true, evals: 0 };
+      if (ops && ops.length && ops.every((o) => (o.kind === 'AFF' && !isZero(o.p.a)) || (o.kind === 'IPOW' && o.p.n >= 1)) && holdsInfinity(L)) return { lo: -Infinity, hi: Infinity, farCover: true, evals: 0 };
       if (!opts.mob) return UNB;
       const img = mobDiscImage(opts.mob, shape);
       if (!img) return UNB;
@@ -1100,7 +1096,6 @@ const Inverse = (() => {
       }
       return UNB;
     }
-    const ops = Array.isArray(G) ? G : G && G.ops;
     if (!ops) throw new Error('Inverse.imageBox: G must be the prefix op list (or carry it as G.ops)');
     const isLog = coord.kind === 'log', e = coord.e;
     const ivl = (d) => {                                                 // coord interval of the disc D(d.e, d.r)
@@ -1175,8 +1170,6 @@ const Inverse = (() => {
   // ranges are exact line clips, not range boxes: exp(2z + 1) of a half-plane is inverse-eligible, P2 review)
   const affOf = (o) => (o.kind === 'AFF' ? o.p : o.kind === 'MOB' && isZero(o.p.m[2]) && !isZero(o.p.m[3]) ? { a: div(o.p.m[0], o.p.m[3]), b: div(o.p.m[1], o.p.m[3]) } : null);
   const isAff = (o) => !!affOf(o);
-  const mobMul = (A, B) => [add(mul(A[0], B[0]), mul(A[1], B[2])), add(mul(A[0], B[1]), mul(A[1], B[3])), add(mul(A[2], B[0]), mul(A[3], B[2])), add(mul(A[2], B[1]), mul(A[3], B[3]))];
-  const mobInv = (M) => [M[3], neg(M[1]), neg(M[2]), M[0]];
   const isWindowFam = (F) => !!F && (F.type === 'add' || (F.type === 'log' && F.inf));
   // the member nearest the reference of a log family (3.2): round(Re((λ_ref - L0) conj S)/|S|^2)
   function logCentre(F, ref, l0) {
