@@ -27,6 +27,5 @@ ok('a point drawn on z, one map on, is w₁(z₀)', whole.z1 === 'w₁(z₀)', w
 ok('a point drawn on z, two maps on (the whole map), is F(z₀)', whole.z2 === 'F(z₀)', whole);
 ok('a point drawn on w₁, one map on (shown on w₂), is w₂(w₁,₁)', whole.w1 === 'w₂(w₁,₁)', whole);
 ok('a point on its own plane keeps its name, with no prime: w₁,₁', whole.w0 === 'w₁,₁', whole);
-// (standards-ok: the names with step 2 focused were the classic view's, which goes (#998): the steps view has no focused step, and its
-// four names are the rows above)
+// (standards-ok: the steps view only, #998: it has no focused step, and its four names are the rows above)
 return { pass: fails.length === 0, fails, info };

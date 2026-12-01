@@ -75,7 +75,7 @@ const quiet = async (tag) => {
   ok(`${tag}: toggling a class on the page re-inserts no key`, n === 0, n);
 };
 await quiet('568x320 example 1, tall bar');
-// (standards-ok: the classic view's phone leg goes with that view (#998); its keys were the plane's at 390 x 844, as the steps leg above)
+// (standards-ok: the steps view only, #998: the plane's keys at 390 x 844 are the steps leg above)
 await view(1280, 800, false, false);
 await settled({ max: 10000, floor: 400, until: `!document.documentElement.classList.contains('ph')` });
 const lap = await ev(`(() => { const s = document.querySelector('#plotL > .viewstack'); return [...s.querySelectorAll('.vbtn')].filter((e) => e.getClientRects().length > 0).map((e) => e.id); })()`);

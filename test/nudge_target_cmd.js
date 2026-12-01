@@ -53,7 +53,7 @@ const leg = async (lang = 'en') => {
 };
 await view(1280, 800, false, false);
 await leg();
-// (standards-ok: the classic view's leg, a target nudged in X's own view, goes with that view, #998)
+// (standards-ok: the steps view only, #998: a target is nudged on the plane the thread shows, as above)
 await leg('ru');
 await leg('it');
 // a touch phone: the selected row says nothing of arrow keys

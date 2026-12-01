@@ -226,7 +226,7 @@ ok('the plane\'s controls are in the header, which does not scroll sideways', he
 const leg = await ev(`(() => { const l = document.getElementById('leftLegend'); return { role: l.getAttribute('role'), name: l.getAttribute('aria-label') }; })()`);
 ok('the folded key on the phone has a name', leg.role !== 'img' || !!leg.name, leg);
 
-// (standards-ok: the classic view's leg goes with it (#998): ?view=classic opens the steps view, phone_classic_gone_cmd)
+// (standards-ok: the steps view only, #998: ?view=classic opens the steps view, phone_classic_gone_cmd)
 
 info.checks = 'steps view: desktop, parking, one GL copy (Everywhere, Inside regions), colour plane, Inside regions, reduced motion, phone swipe';
 return { pass: fails.length === 0, fails, info };

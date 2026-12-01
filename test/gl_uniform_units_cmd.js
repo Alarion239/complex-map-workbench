@@ -91,8 +91,7 @@ await scene('exp then log, Everywhere, parked between w1 and w2', async () => {
 });
 await scene('exp then log, the Sphere', () => ev(`__cmwSteps({ surf: 'sphere', go: 1, now: true }); 1`));
 await scene('exp then log, the Landscape', () => ev(`__cmwSteps({ surf: 'land', go: 1, now: true }); 1`));
-// (standards-ok: the classic view's scene goes with it (#998): ?view=classic opens the steps view's default example on plane z, the
-// first scene's)
+// (standards-ok: the steps view only, #998: ?view=classic opens the steps view's default example on plane z, the first scene's)
 info.static = { programs: staticNames.length, built: staticBuilt.size };
 ok('the static check read every program of GLR._src.DEFS', staticNames.length >= 20 && staticNames.every((n) => staticBuilt.has(n)), staticNames.filter((n) => !staticBuilt.has(n)));
 ok('no program declares a name that has a texture unit as other than a sampler, or a name with two types', staticBad.size === 0, [...staticBad].slice(0, 12));

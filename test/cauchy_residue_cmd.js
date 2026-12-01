@@ -95,7 +95,7 @@ ok('A2 clicking Inside sets the part shown; the caption data follows', inCap && 
 await ev(`(() => { const o = document.querySelector('#leftFoot .opts-btn:not(.pat-btn)'); if (document.querySelector('.opts-pop') && o) o.click(); return 1; })()`);
 await ev('__cmwCauchyOpt("both", false)'); await settle(400);
 await open(CIRCLE, custom('z^{2}'));
-// (standards-ok: the row that the run is in the view its label names went with the classic run; every run is the steps view)
+// (standards-ok: every run is the steps view, #998, so no row reads which view a run is in)
 const A3 = await optsText();
 ok('A2 with no pole inside no choice (the control is there, disabled) and the old note ("F inside, 0 outside")', A3.segId && A3.off && /inside, 0 outside/.test(A3.text), A3);
 ok('A2 (and the caption data says plain)', (await ev(`Export.figCapParts().cauchy`)).kind === 'plain', null);

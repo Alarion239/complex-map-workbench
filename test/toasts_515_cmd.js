@@ -13,8 +13,7 @@ const add = async (word) => { const n = await nSteps(); for (let i = 0; i < 3 &&
 // (the toast stays 5 s; the measure runs as soon as it shows, and the page is given a moment to place it)
 const shown = async () => { for (let i = 0; i < 20; i++) { if (await ev(`!!document.querySelector('#toastHost .toast')`)) return true; await sleep(100); } return false; };
 const CASES = [];
-// (standards-ok: the three 'classic' cases at 1024 x 768 never opened the classic view, the suite being pinned to the steps view: they
-// repeated the steps cases at that size, which stay)
+// (standards-ok: the suite runs the steps view, whose cases at 1024 x 768 are the ones that stay)
 for (const lang of ['en', 'ru', 'it']) CASES.push([lang, 1024, 768]);
 for (const [w, h] of [[1280, 800], [1440, 900]]) CASES.push(['en', w, h]);
 for (const [lang, w, h] of CASES) {

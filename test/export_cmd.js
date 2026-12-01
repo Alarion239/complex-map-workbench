@@ -119,8 +119,7 @@ for (const [p, o] of Object.entries(PRESETS)) {
 // the carried plane: example 1's last plane with the colour at z (T 0) draws the images of the shapes and names them;
 // the homework preset dashes the open boundaries and says so, names the points and keeps 1 in margins, the article's
 // boundaries are solid in one panel
-// (standards-ok: the Phase view's zeros and poles went with the classic view; the steps view's phase portrait names
-// none)
+// (standards-ok: the steps view only, #998: its phase portrait names no zeros or poles)
 await ev('__cmwExample(1); 1'); await settle(2200);
 await adopted();
 const T0 = await ev('__cmwSteps().T');

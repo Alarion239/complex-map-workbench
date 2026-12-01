@@ -72,6 +72,6 @@ await ev(`(__cmwSteps({ scope: 'all', surf: 'land', go: 0, now: true }), 1)`);
 await settled({ max: 30000, until: 'window.__cmwSteps && !__cmwSteps().moving' });
 ok('the page shows the steps view', await isSteps(), null);
 await scene('steps view', { 'Display options ⋯': 1, 'colour key': 1, 'Where colour shows': 1, Surface: 1 });
-// (standards-ok: the classic X → Y view's scene, its Regions button, goes with that view and the button (#998))
+// (standards-ok: the steps view only, #998: its pane head has no Regions button)
 await ev(`document.documentElement.removeAttribute('data-theme'), 1`);
 return { pass: fails.length === 0, fails, info };

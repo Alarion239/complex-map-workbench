@@ -65,6 +65,5 @@ const afterOff = await ev(`__cmwSteps().surf`);
 ok('a second press takes it back to the plane', afterOff === 'plane', afterOff);
 ok('Sphere shows released after it', (byLabel(await stack('L'), 'Sphere') || {}).pressed === 'false');
 
-// (standards-ok: the classic view's leg, X's stack and its Sphere, goes with that view (#998); the steps view's stack and Sphere above
-// are the same four and the same press)
+// (standards-ok: the steps view only, #998: its stack and Sphere above are the four and the press)
 return { pass: !fails.length, fails, info };

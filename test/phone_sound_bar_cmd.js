@@ -7,7 +7,8 @@
 //    (then the sound is turned on with Sound.set).
 // Below 768 px (controls: 360 × 640 portrait and 740 × 360 landscape): with the sound on the bar has no Sound
 // button; its control there is the ⋯ sheet's switch.
-// (standards-ok: the classic view's legs repeated the steps view's and go with it, #998. Sound.set turns the sound over with no audio.) A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
+// (standards-ok: the steps view only, #998: its rows are the ones that follow. Sound.set turns the sound over with no audio.) A
+// command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const U = `http://localhost:${PORT}/test.html`;
 const fails = [], info = {};

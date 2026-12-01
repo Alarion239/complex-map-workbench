@@ -83,8 +83,7 @@ const menu = await ev(`({ dev: localStorage.getItem('cmw-sv-speed'), st: (() => 
 info.menu = menu;
 ok('the speed menu writes both the state and the device', menu.dev === 'slower' && menu.st === 'slower', menu);
 await ev(`localStorage.removeItem('cmw-sv-speed')`);
-// (standards-ok: the classic view's leg, which ignored and kept sv, goes with the classic view (#998): ?view=classic opens the steps
-// view, phone_classic_gone_cmd)
+// (standards-ok: the steps view only, #998: ?view=classic opens the steps view, phone_classic_gone_cmd)
 // old states open on their equivalent
 for (const [name, o, want] of [['X → Y', { rightMode: 'image', shapes: [{ kind: 'disc', c: [0, 0], r: 1, id: 's1', ci: 0 }] }, { scope: 'in', surf: 'plane', main: 'xy' }], ['Phase', { rightMode: 'color' }, { scope: 'all', surf: 'plane', main: 'phase' }], ['Landscape', { rightMode: '3d' }, { scope: 'all', surf: 'land', main: 'land' }]]) {
   await load(ns, Object.assign({ steps }, o));
@@ -93,8 +92,8 @@ for (const [name, o, want] of [['X → Y', { rightMode: 'image', shapes: [{ kind
   info[name] = st;
   ok(`old ${name} opens on its equivalent`, st.on && st.T === 3 && st.scope === want.scope && st.surf === want.surf && st.x === 0, st);
 }
-// (standards-ok: old links opened unchanged in the classic view go with it (#998): they open in the steps view on their equivalent,
-// below, and steps_link_migrate_cmd)
+// (standards-ok: the steps view only, #998: an old link opens in the steps view on its equivalent, below, and in
+// steps_link_migrate_cmd)
 // old links opened under ?view=steps land on their equivalent: both link forms (1. compressed, 0. plain), a state with the old
 // rightMode field for each of X → Y (with an area: Inside regions), Phase and Landscape. No saved state at the
 // page's namespace, so the link opens at once; the page reloads on it

@@ -3,7 +3,7 @@
 // circle would land. The chain z → w₁ = z² → w₂ = w₁³; the circle |w₁ − 0.8i| = 0.3 of plane w₁. On plane w₁ a
 // right-click on its top point 1.1i offers the integral, one at −1.21 (1.1i squared) offers none, and the integral's
 // curve is the circle in plane w₁ (its box). And a right-click at the page's first moment, on plane w₁, opens the menu as any
-// other does. (standards-ok: the classic view's leg with step 2 focused goes with that view, #998)
+// other does. (standards-ok: the steps view only, #998: it has no focused step)
 // A command file for a CDP daemon.
 const fails = [];
 const ok = (name, pass, got) => { if (!pass) fails.push({ name, got }); };

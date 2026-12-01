@@ -71,8 +71,7 @@ await key('?'); await settled();
 const aks = await ev(`(() => { const m = document.querySelector('.modal'); return m ? /move the probe/.test(m.innerText) : null; })()`);
 ok('the steps view\'s Keys has the Alt+arrows row that moves the sound probe', aks === true, { aks, ak });
 await key('Escape'); await settled();
-// (standards-ok: the classic view's leg, the guide and palette without the deformation and the probe on plain arrows, goes with
-// that view (#998); the steps view's rows above stand alone)
+// (standards-ok: the steps view only, #998: the guide's and the palette's rows are the ones above)
 // the same in Russian: the section's bold names are the page's Russian names for the controls
 await go(`${await ev('location.origin')}/test.html?ns=guidenavru${Date.now()}&lang=ru`); await settled();
 await ev(`Tour.isActive() && Tour.stop && Tour.stop()`); await settled();

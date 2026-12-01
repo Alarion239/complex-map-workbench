@@ -302,8 +302,7 @@ ok('the Landscape, w₁ to w₂ under a still pointer: the tone re-seats on w₂
 await svDo({ surf: 'plane' });
 const exc1 = logs().filter((l) => l.t === 'EXC' || /Uncaught|TypeError|ReferenceError/.test(l.m || ''));
 
-// 10. (standards-ok: the classic view's leg, Listen along from X on z, goes with that view (#998); the steps view's row from z, above,
-// says the same)
+// 10. (standards-ok: the steps view only, #998: Listen along from z is the row above)
 const exc2 = logs().filter((l) => l.t === 'EXC' || /Uncaught|TypeError|ReferenceError/.test(l.m || ''));
 
 // 11. a phone: a finger's hold-and-slide on w₁ hears f₂, and its lift feeds one last step

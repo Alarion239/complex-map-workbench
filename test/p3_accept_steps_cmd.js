@@ -77,6 +77,8 @@ const DISC_OUT = `(w) => (Math.hypot(w[0], w[1]) > 1 ? 1 : -1)`;
 // looking at w = 1 (the image of infinity) from outside the equator: (1, 0, 0) under the conjugate lift
 await globe('p3accsc', [H, REF(LOWER)], [CAY], { cx: 0, cy: 1, s: 60 }, { pitch: 0.05, yaw: 0, dist: 3 });
 R.cay_w1 = await check('L', DISC_IN);
+R.pathsCay = await paths();
+ok('(f) Cayley(H) on the w-globe draws inverse (the globe carries its regions by the exact pass; no shape is forward)', R.pathsCay.carry.carried && R.pathsCay.carry.path === 'inverse' && R.pathsCay.paths.some((p) => p.role === 'L' && p.viewKind === 'globe') && !R.pathsCay.paths.some((p) => p.path === 'forward'), R.pathsCay);
 ok('(f) Cayley(H) at w = 1: no notch (fill inside |w| < 1 up to 3 px of the rim)', R.cay_w1.inN >= MIN_SAMPLES && R.cay_w1.inBad === 0 && R.cay_w1.outBad === 0, R.cay_w1);
 await shot('p3s_f_cayley_w1');
 await globe('p3accsd', [{ id: 's1', kind: 'halfplane', a: [1, 0], b: [0, 0] }, REF(UPPER)], [CAY], { cx: 0, cy: -1, s: 60 }, { pitch: 1.45, yaw: -0.6, dist: 3 });
@@ -206,8 +208,9 @@ for (const [at, cam, cls, tag, what] of [[1, { pitch: -0.9, yaw: -1.2, dist: 3.2
 // pass's and the disc's mesh together, and the frame matches the all-exact frame to within FRAME_DIFF of the pane's pixels
 // (the bound of the mixed-paths case)
 const FILL_ALPHA = 0.85, FRAME_DIFF = 0.005;
-// the share of pixels in the pane's last grab that differ from the grab kept in window[ref] (the pixel-diff of the frame comparisons)
-const frameDiff = (ref) => `(() => { const A = window.${ref}, B = window.__p3grab.L; let d = 0, n = 0; for (let k = 0; k < A.length; k += 4) { n++; if (Math.abs(A[k] - B[k]) + Math.abs(A[k + 1] - B[k + 1]) + Math.abs(A[k + 2] - B[k + 2]) > ${FILL_DIFF}) d++; } return { d, n, share: d / n }; })()`;
+// the share of pixels in the pane's last grab that differ from the grab kept in window[ref] (the pixel-diff of the frame comparisons);
+// also the share with a channel more than 3 apart (share3) and the count of pixels that differ at all (any)
+const frameDiff = (ref) => `(() => { const A = window.${ref}, B = window.__p3grab.L; let d = 0, d3 = 0, any = 0, n = 0; for (let k = 0; k < A.length; k += 4) { n++; const a = Math.abs(A[k] - B[k]), b = Math.abs(A[k + 1] - B[k + 1]), c = Math.abs(A[k + 2] - B[k + 2]); if (a + b + c > ${FILL_DIFF}) d++; if (Math.max(a, b, c) > 3) d3++; if (a + b + c > 0) any++; } return { d, n, share: d / n, share3: d3 / n, any }; })()`;
 const MIXED_DISC = { id: 's2', kind: 'disc', c: [0.5, 1.5], r: 0.4 };
 await globe('p3accm', [H, MIXED_DISC], [ZI], { cx: 0, cy: 1, s: 60 }, { pitch: -0.35, yaw: -0.9, dist: 8 });
 await ev(`__cmwSet("pattern", "checker"); __cmwSet("alpha", ${FILL_ALPHA}); 1`); await wait();
@@ -222,6 +225,7 @@ ok('mixed paths: the exact frame draws both shapes inverse', R.mixedExact.carry.
 // (a shape's status reads 'pending' on the steps globe, so H's path is read off the globe's: mixed, the exact pass and a mesh)
 ok('mixed paths: the disc reads forward and the globe carries by both paths (not all mesh)', pathOfShape(R.mixed, 's2') === 'forward' && R.mixed.carry.path === 'mixed', R.mixed);
 ok(`mixed paths: the frame is within ${100 * FRAME_DIFF} % of the all-exact frame`, R.mixedDiff.share <= FRAME_DIFF, R.mixedDiff);
+ok(`mixed paths: the frame differs from the all-exact frame (the disc is drawn forward), and by a channel over 3 at ${100 * FRAME_DIFF} % of the pixels at most`, R.mixedDiff.any > 0 && R.mixedDiff.share3 <= FRAME_DIFF, R.mixedDiff);
 await shot('p3s_mixed');
 await ev('__cmwForceForward([]); 1'); await wait();
 
@@ -355,5 +359,7 @@ R.dlg = await ev(`await (async () => {
 await key('Escape');
 ok('(h) the dialog: the last option wins', R.dlgFirst && R.dlg.last, R.dlg);
 ok(`(h) the dialog: no main-thread task over ${LONG_TASK_MS} ms while options change`, (R.dlg.long || [null]).every((d) => d !== null && d <= LONG_TASK_MS), R.dlg);
+R.logs = (await logs()).filter((l) => (l.t === 'EXC' || /error|exception/i.test(l.t)) && !/404/.test(l.m || '')).slice(0, 6);
+ok('no console errors', R.logs.length === 0, R.logs);
 
 return { pass: fails.length === 0, fails, results: R };

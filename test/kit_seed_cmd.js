@@ -22,7 +22,7 @@ ok('isSteps: the page is in the steps view under the steps pin', (await isSteps(
 await loadView(null, 'kitpin' + Date.now(), STATE); await settled({ until: ready });
 ok('loadView with no view: the pinned (steps) view, with the state', (await isSteps()) === true && (await types()) === 'sin,exp', { sv: await isSteps(), types: await types() });
 
-// (standards-ok: loadView with the classic view goes with that view (#998); the seeded state is read back in the row above)
+// (standards-ok: the steps view only, #998: loadView opens the steps view, and the seeded state is read back in the row above)
 
 await loadView('steps', 'kitsteps' + Date.now(), STATE); await settled({ until: ready });
 ok('loadView steps: the steps view', (await isSteps()) === true, await isSteps());

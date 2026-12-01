@@ -1,7 +1,7 @@
 // The guide's Keys list names the arrows that move the sound probe on a focused plane: Alt with ← → ↑ ↓ (the plain arrows go to the
 // thread), in en, ru and it; and it has the row for ← → (previous or next plane). A command file for a CDP daemon (test/cdp_kit
-// README); prints { pass, fails, info }. (standards-ok: the classic view's legs, the plain arrows and no plane-stepping row, go with
-// that view, #998)
+// README); prints { pass, fails, info }. (standards-ok: the steps view only, #998: the page has no view where the plain arrows
+// leave the planes alone)
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const U = `http://localhost:${PORT}/test.html`;
 const fails = [], info = {};

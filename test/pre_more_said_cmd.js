@@ -57,7 +57,7 @@ for (const lang of ['en', 'ru', 'it']) for (const cam of CAMS) {
     ok(`${tag}: the description says nothing of p`, !/\bp\b/.test(r.said), r.said);
   }
 }
-// (standards-ok: the classic view's leg goes with that view (#998); the steps view's en rows at the same camera above stand alone)
+// (standards-ok: the steps view only, #998: its en rows at the same camera are the ones above)
 const errs = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource|favicon/.test(x.m || ''));
 ok('no errors in the console', errs.length === 0, errs.slice(0, 5));
 return { pass: fails.length === 0, fails, info };

@@ -490,8 +490,7 @@ info['video with no step'] = bare;
 ok('no step: the chain has one plane and Video is listed in the Format row', bare && bare.n < 2 && bare.fmts && bare.fmts.includes('video'), bare);
 ok('no step: Video is aria-disabled with "Add a step to make a video" as its tip, a click does not choose it', bare && bare.aria === 'true' && bare.tip === 'Add a step to make a video' && bare.checked === 'false' && bare.still && !bare.vsum, bare);
 await ev(`(document.querySelector('.xf-x') && document.querySelector('.xf-x').click(), 1)`);
-// (standards-ok: the classic view's leg, Video disabled for want of a glide, goes with that view (#998); the steps view's no-step
-// leg above and its surfaces below stand alone)
+// (standards-ok: the steps view only, #998: Video without a glide is its no-step leg above, and its surfaces below)
 // the glide is recorded on the sphere and the Landscape, and the plane-only gate is gone
 for (const surf of ['sphere', 'land']) {
   await open(1, surf);

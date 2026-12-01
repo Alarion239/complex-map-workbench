@@ -323,7 +323,7 @@ const nw = await ev(`(() => { const x = document.querySelector('.sv-bandx'), r =
 ok('360 px: the × is 44×44, inside the screen, and hit-tests on itself, with the range ending on the last plane', nw.l >= 0 && nw.r <= nw.iw + 0.5 && nw.w >= 43.5 && nw.h >= 43.5 && nw.hit, nw);
 await ctl({ range: null });
 
-// (standards-ok: the classic view's leg, no ▶, goes with it (#998): ?view=classic opens the steps view, phone_classic_gone_cmd)
+// (standards-ok: the steps view only, #998: ?view=classic opens the steps view, phone_classic_gone_cmd)
 
 info.checks = 'play along the thread: ▶, the speed, loop, keys, range (Shift-drag, ring keys, clear), reduced motion, phone sheet';
 return { pass: fails.length === 0, fails, info };

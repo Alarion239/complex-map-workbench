@@ -64,6 +64,6 @@ for (const [lang, start, notPlane] of [['ru', 'Указатель в центр�
   ok(`${lang}, plane w₁: the probe's step announcement names w₁`, s2.ok, await heard());
   info[lang] = { label: l, said };
 }
-// (standards-ok: the classic view's legs go with it (#998): its canvas named for a focused step's w₁, and "domain of F" at rest; the
-// steps view's canvas names each plane above, at z, w₁ and w₂)
+// (standards-ok: the steps view only, #998: it has no focused step and no "domain of F" at rest; its canvas names each plane
+// above, at z, w₁ and w₂)
 return { pass: fails.length === 0, fails, info };

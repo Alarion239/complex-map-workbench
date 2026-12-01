@@ -1,7 +1,8 @@
 // The colour key in an exported figure (#1707), as the LaTeX export prints it: the Overleaf preset (Homework, "Overleaf
 // article · 11 pt") and the article preset at 11 pt, for a Phase still with zeros and poles (example 9, its pane's key:
 // the ring, the modulus strip and the words), the default example's plane z, its plane w₂ past the colour plane with the
-// colour carried from z (the carried key). (standards-ok: the classic Phase figure's ring goes with the classic view, #998)
+// colour carried from z (the carried key). (standards-ok: the steps view only, #998: its figure has no Phase ring of the classic
+// figure's)
 // - The ring is vector: the figure's only bitmap is its picture, in the SVG and in the PDF (one image XObject).
 // - The key stands clear of the picture: its nearest mark or word is at least KEY_CLEAR pt right of the picture's frame,
 //   so the ring's left mark (-1, ±π) does not read as a label of the frame's right side.
