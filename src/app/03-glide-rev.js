@@ -79,6 +79,8 @@
     return revCur && revViewIn(revCur) ? revCur : null;
   };
   const glideRevKey = () => { const r = revFor(); return r ? r.id : 0; };
+  // (whether a table for the view is being built: a frame drawn now would be drawn without it)
+  const glideRevPending = () => !revOff && !!revBusy && revViewIn(revBusy);
   // (the warming table's number, else the one in use's, marked where it does not cover the view)
   const glideRevWarmKey = () => { const r = revOff ? null : revWarm || revCur; return r ? `${r.id}${revViewIn(r) ? '' : '~'}` : 0; };
   // f() run as a warm job of the steps view's: its plans take the warming table
