@@ -34,6 +34,9 @@
 // - rough(o): the roughness of the frame on the pane now: over an o.nx x o.ny grid (20 x 14) o.step (0.09) apart in plane
 //   units about the view's centre, shifted by o.skew ([0.003, 0.002]) off the centre and the quadrant seams, the points whose
 //   3 x 3 pixels spread over o.spread (30 of 255) in some channel: { of: the grid's points, n: those read, rough, share }.
+// - specks(): the left pane's pixels whose hue stands apart from all four neighbours' (over SPECK_HUE degrees, each of the
+//   five coloured: chroma over SPECK_CHROMA of 255), the speckle of a front sheet that flips pixel by pixel; a frame of
+//   colour carried from z changes hue slowly, so its edges and the grid's lines do not count: { specks, coloured }.
 (() => {
   // (canvasL in the left pane's camera, __cmwCards().main: a plane point x + iy at device pixel (W/2 + (x - cx) s dpr,
   // H/2 - (y - cy) s dpr). pxIn(pts): that read as a page expression, for a suite's own page condition (settled's until);
@@ -271,5 +274,18 @@
     const n = sp.filter((x) => x > spread).length;
     return { of: nx * ny, n: sp.length, rough: n, share: n / sp.length };
   };
-  return { lpx, pxIn, paneOf, nearest, bare, tally, bareCount, grid, shown, fronts, joukPath, chainPoints, carryRead, DRAWN, openSteps, toPlane, rough };
+  const SPECK_HUE = 45, SPECK_CHROMA = 40;
+  const specks = () => ev(`(() => { const c = document.getElementById('canvasL'), W = c.width, H = c.height, b = c.getContext('2d').getImageData(0, 0, W, H).data;
+    const hue = (i) => { const r = b[i], g = b[i + 1], bl = b[i + 2], mx = Math.max(r, g, bl), mn = Math.min(r, g, bl); if (mx - mn <= ${SPECK_CHROMA}) return null;
+      const h = mx === r ? (g - bl) / (mx - mn) : mx === g ? 2 + (bl - r) / (mx - mn) : 4 + (r - g) / (mx - mn); return (h * 60 + 360) % 360; };
+    const apart = (a, q) => { const d = Math.abs(a - q) % 360; return Math.min(d, 360 - d) > ${SPECK_HUE}; };
+    let specks = 0, coloured = 0;
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+      const i = 4 * (y * W + x), h = hue(i);
+      if (h == null) continue;
+      coloured++;
+      if ([i - 4, i + 4, i - 4 * W, i + 4 * W].every((j) => { const q = hue(j); return q != null && apart(h, q); })) specks++;
+    }
+    return { specks, coloured }; })()`);
+  return { lpx, pxIn, paneOf, nearest, bare, tally, bareCount, grid, shown, fronts, joukPath, chainPoints, carryRead, DRAWN, openSteps, toPlane, rough, specks };
 })()
