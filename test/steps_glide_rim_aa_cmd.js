@@ -6,7 +6,9 @@
 // set's edge, where the carried colour covers a pixel by its member's level against the rim (src/newtray.js). Read as
 // the edge's steps: at each pixel of the hatch (its two greys, HATCH) and each of its four neighbours q not of the hatch,
 // with q2 the pixel past q, the pair is an edge step when the hatch and q2 differ by CONTRAST or more, and a blend when
-// q is a mix of the two, t of the hatch's grey and 1 - t of q2's colour with t in T_MIX, within MIX_TOL. Rows:
+// q is a mix of the two, t of the hatch's grey and 1 - t of q2's colour with t in T_MIX, within MIX_TOL. The hatch is
+// kept opaque to the glide's end (noValueFade 0, a test hook's), so the frames read its edge and not its fade near arrival
+// (svNoValueA). Rows:
 // - control: the frame is the inverse pass's, and its hatch has at least MIN_STEPS edge steps;
 // - at least BLEND_MIN of the edge steps are blends (a hatch drawn by the pixels' centres has none);
 // - at rest on plane z, whose colour is exact, the hatch's edge is drawn by the pixels' centres as before: at most
@@ -59,7 +61,7 @@ for (const [s, us] of FRAMES) {
     const tag = `s ${s}, u ${u}`;
     await ev(`__cmwSteps({ clock: 0, go: 0, now: true }); 1`);
     await settled({ max: 60000, until: '!__cmwSteps().moving' });
-    await ev(`__cmwSteps({ clock: ${GLIDE_MS} }); __cmwSteps({ go: 1 }); 1`);
+    await ev(`__cmwSteps({ clock: ${GLIDE_MS}, noValueFade: 0 }); __cmwSteps({ go: 1 }); 1`);
     await settled({ max: 120000, until: `__cmwSteps().x >= ${u}`, only: true });
     await ev(`__cmwSteps({ clock: ${FREEZE} }); 1`);
     await settled({ max: 60000 });
@@ -68,7 +70,7 @@ for (const [s, us] of FRAMES) {
     ok(`${tag}: control: the inverse pass draws the frame and its hatch has ${MIN_STEPS} edge steps or more`, !!r.glide && r.glide.path === 'inverse' && r.steps >= MIN_STEPS, r);
     ok(`${tag}: at least ${BLEND_MIN} of the hatch's edge steps are blends (the edge is drawn by each pixel's cover)`, r.share >= BLEND_MIN, r);
   }
-  await ev(`__cmwSteps({ clock: 0, go: 1, now: true }); 1`);
+  await ev(`__cmwSteps({ clock: 0, go: 1, now: true, noValueFade: 1 }); 1`);
   await settled({ max: 60000, until: '!__cmwSteps().moving' });
 }
 return { pass: fails.length === 0, fails, info };
