@@ -10,12 +10,19 @@ await view(1440, 900, false, false);
 const ns = 'svar' + Date.now();
 await seed(ns, st);
 await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
-const idle = `__cmwSteps().on && !__cmwSteps().moving && !!document.querySelector('#paneL canvas')`;
-await settled({ max: 30000, until: idle });
+// (a key's glide waits behind the Play gate until the page's programs, warm draw and jobs are ready, which on a software renderer's cold
+// start can take longer than a fixed wait: the page is prepared before the first key (test/lib/wait_kit.js' prepared(), whose failure
+// names the parts not done), and a step is given the time the gate may take, PREPARED_MS)
+const kit = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({ settled, ev, sleep, fails });
+const STEP_MS = kit.PREPARED_MS;
+await kit.prepared(`__cmwSteps().on && !__cmwSteps().moving && !!document.querySelector('#paneL canvas')`);
 ok('the page is the steps view', await ev('!!__cmwSteps().on'), null);
 const press = async (key, modifiers = 0) => { const p = { key, code: key, modifiers, windowsVirtualKeyCode: key === 'ArrowRight' ? 39 : 37 }; await send('Input.dispatchKeyEvent', { type: 'keyDown', ...p }); await send('Input.dispatchKeyEvent', { type: 'keyUp', ...p }); };
 const at = () => ev('__cmwSteps().i');
-const keyTo = async (key, i) => { await press(key); await settled({ max: 8000, only: true, until: `__cmwSteps().i === ${i} && !__cmwSteps().moving` }); return at(); };
+const keyTo = async (key, i) => { await press(key); await settled({ max: STEP_MS, only: true, until: `__cmwSteps().i === ${i} && !__cmwSteps().moving` }); return at(); };
+// a slow first draw: the carried colour's warm draw is not made for 9 s, so the Play gate holds the first arrow's glide that long
+// (a slow runner's cold start; the rows below must wait for it to be over, not give up)
+await ev(`__cmwSteps({ holdWarm: true }), setTimeout(() => __cmwSteps({ holdWarm: false }), 9000), 1`);
 // the plot has focus: its canvas
 await ev(`(() => { const c = document.querySelector('#paneL canvas'); c.tabIndex = 0; c.focus(); })()`);
 ok('a plane canvas has focus', await ev(`document.activeElement && document.activeElement.tagName === 'CANVAS'`), null);
@@ -48,6 +55,7 @@ const HELP = [
   ['steps', 'en', /Alt \+ the arrows move a probe/, /Alt ← → ↑ ↓ move a probe/], ['steps', 'ru', /Alt\u00a0\+\u00a0стрелки перемещают указатель/, /Alt ← → ↑ ↓ перемещают указатель/],
   ['steps', 'it', /Alt \+ le frecce spostano una sonda/, /Alt ← → ↑ ↓ muovono una sonda/],
   ['classic', 'en', /: the arrows move a probe/, /Tab to the left plane: the arrows move a probe/], ['classic', 'ru', /На активной плоскости: стрелки перемещают указатель/, /Tab на левую плоскость; стрелки перемещают указатель/],
+  ['classic', 'it', /Con il focus su un piano: le frecce spostano una sonda/, /raggiungi con Tab il piano sinistro: le frecce muovono una sonda/],
 ];
 for (const [vw, lang, keyLine, guide] of HELP) {
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=${lang}&view=${vw}`);
