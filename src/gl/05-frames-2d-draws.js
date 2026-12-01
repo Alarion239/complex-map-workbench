@@ -1074,7 +1074,11 @@
   }
   // which of the frame's channels what follows writes: its alpha alone (a mask of the regions, for drawColorPlot's
   // dstAlpha or keepInAlpha), its colour alone (drawn over that mask), or all of them again
-  function writeMask(rgb, a) { if (ok) { maskRGB = !!rgb; maskA = !!a; gl.colorMask(maskRGB, maskRGB, maskRGB, maskA); } }
+  function writeMask(rgb, a) {
+    const was = [maskRGB, maskA];
+    if (ok) { maskRGB = !!rgb; maskA = !!a; gl.colorMask(maskRGB, maskRGB, maskRGB, maskA); }
+    return was;
+  }
   function alphaOnly(on) { writeMask(!on, true); }
   // the frame's colour set to rgb (0-1), its alpha as it is: the paper under a colour layer drawn over a mask
   function clearRGB(rgb) {

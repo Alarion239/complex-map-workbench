@@ -24,9 +24,20 @@ const run = async (w, h, phone, tag) => {
   await settled({ until: `typeof __cmwExample === 'function' && I18N.lang === 'en'` });
   if (!(await isSteps())) { ok(`${tag}: the steps view`, false, null); return null; }
   const ns = await names();
-  const i0 = ns.findIndex((n) => /^Cauchy: a simple pole/.test(n)), ir = ns.findIndex((n) => /regular part/.test(n));
-  ok(`${tag}: the regular-part Cauchy example exists`, i0 > 0 && ir > 0, ns);
-  await ev(`__cmwExample(${ir})`); await settled();
+  const ir = ns.findIndex((n) => /^Cauchy: one circle, three functions/.test(n));
+  ok(`${tag}: the Cauchy example exists`, ir > 0, ns);
+  await ev(`__cmwExample(${ir})`); await settled({ max: 60000, until: `__cmwSteps().ready.ready && document.querySelectorAll('#svStrip .sv-step .sv-fchip').length >= 3` });
+  // (the regular part and a pole, z + 1/z: step 1 bypassed and step 2 turned on, through the chips' ⋯ menus)
+  for (const k of [1, 2]) {
+    await settled({ max: 8000, until: `!document.querySelector('.pop.menu') && !!document.querySelector('#svStrip .sv-step[data-k="${k}"] .sv-fchip')` });
+    // (a right click on the step's chip opens its ⋯ menu wherever the strip puts the ⋯ button: at 900 px it may not show it)
+    await ev(`(() => { const e = document.querySelector('#svStrip .sv-step[data-k="${k}"] .sv-fchip'), r = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 2 })); return 1; })()`);
+    await settled({ max: 8000, until: `[...document.querySelectorAll('.pop.menu [role=menuitem]')].some((x) => /Bypass this step|Turn this step back on/.test(x.textContent))` });
+    await ev(`(() => { const m = [...document.querySelectorAll('.pop.menu [role=menuitem]')].find((x) => /Bypass this step|Turn this step back on/.test(x.textContent)); if (m) m.click(); return !!m; })()`);
+    await settled({ max: 8000, until: `!document.querySelector('.pop.menu') && __cmwP().steps[${k - 1}].on === ${k === 2}` });
+  }
+  ok(`${tag}: z + 1/z is the step that is on`, JSON.stringify(await ev(`__cmwP().steps.map((x) => x.on !== false)`)) === '[false,true,false]', null);
+  await settled();
   const kind = await ev(`(() => { const c = __cmwCauchy(); return c && c.kind; })()`);
   const opened = await openPop();
   ok(`${tag}: the ⋯ pop-up opens`, opened, null);
