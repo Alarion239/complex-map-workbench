@@ -1722,6 +1722,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     carryKeepMs(ms) { const was = CARRY_TMP_MS; if (ms > 0) CARRY_TMP_MS = ms; return was; },
     // the scratch evaluations kept (all of them): their count; sweepHold(true) holds the timer's sweep of them (a fixed glide clock does)
     sweepHold, get tmpEntries() { return tmpAll.size; },
+    // true: the Play gate waits, and the keep time does not run; false: it opens (or ends), and the keep time counts from now
+    carryHold,
     // true: every compile is waited for (tests that compare frames drawn right after a chain change)
     set syncCompile(v) { syncDepth += v ? 1 : -1; },
     // (exports) every chain and static program a draw needs is linked before it draws: a deformation frame's map mode

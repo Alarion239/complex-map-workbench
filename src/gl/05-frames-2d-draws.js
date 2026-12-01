@@ -330,13 +330,19 @@
   // steps view's carried colour's (e.carry) once none of them has been drawn for CARRY_TMP_MS (carryTmpT), since its
   // next glide or scrub, after a rest, draws them again: freed in the rest, the scrub's first frame would allocate them
   // again, and a scrub or glide that lasts longer than the keep time draws each plane's only once, so each entry's own
-  // idle time is no measure of the rest. With need more bytes over the budget, each one's own go after a second too
-  let CARRY_TMP_MS = 30000, carryTmpT = 0;
+  // idle time is no measure of the rest. With need more bytes over the budget, each one's own go after a second too.
+  // carryHeld: the Play gate is waiting (carryHold): its wait is not a rest, so the keep time does not run, and counts from
+  // the moment the gate opens
+  let CARRY_TMP_MS = 30000, carryTmpT = 0, carryHeld = false;
   function freeStaleTmp(now, need = 0) {
     const pressed = cacheBytes + need > CACHE_BYTES;
     for (const e of [...tmpAll]) {
-      if (e.carry && !pressed ? now - carryTmpT > CARRY_TMP_MS : now - e.t > 1000) freeTmp(e);
+      if (e.carry && !pressed ? !carryHeld && now - carryTmpT > CARRY_TMP_MS : now - e.t > 1000) freeTmp(e);
     }
+  }
+  function carryHold(on) {
+    carryHeld = !!on;
+    if (!on) carryTmpT = performance.now();
   }
   // and once the drawing that used them has been idle that long, whatever the budget: a scratch evaluation is only
   // reused by the next draw of the same map (the next frame of a playing homotopy, a thumbnail drawn again at once),
