@@ -22,6 +22,8 @@ const loadHere = async (ns, st, extra) => {
   await send('Page.navigate', { url: `${BASE}?ns=${ns}` }); await sleep(2200);
   return ev(`({lamps: __qa.lamps()})`);
 };
+// a view of X as the classic views named it, shown in the steps view (test/lib/sound_kit.js)
+const { surface } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'sound_kit.js'), 'utf8'))({ ev });
 const OUT = path.join(DIR, 'rec');
 fs.mkdirSync(OUT, { recursive: true });
 const recSrc = fs.readFileSync(path.join(DIR, '..', 'sound_rec.js'), 'utf8');
@@ -30,7 +32,7 @@ const res = { runs: [], setup: {} };
 await view(1440, 900, false, false);
 const ns = 'sndclk' + Date.now();
 await loadHere(ns, { steps: [{ type: 'custom', params: { expr: 'z^2-1', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 120 } });
-await ev(`__cmwSetMain('phase')`);
+await surface('phase'); let shown = 'phase';
 await sleep(900);
 // a real click in the page (the activation the engine waits for), then sound on with the voice and nothing else
 await click(700, 24);
@@ -82,10 +84,10 @@ for (const [tag, worklet] of [['worklet', true], ['nodes', false]]) {
   res.setup[tag] = await ev(`Sound.prefer.worklet = ${worklet}; Sound.set({ sonify: false }); Sound.set({ sonify: true }); 1`);
   for (const name of ['slow', 'circleZero', 'heightWalk', 'landEdge']) {
     const want = CASES[name].main;
-    if ((await ev(`__cmwView().main`)) !== want) { await ev(`__cmwSetMain('${want}')`); await sleep(1500); }
+    if (shown !== want) { await surface(want); shown = want; await sleep(1500); }
     for (const rate of name === 'landEdge' ? [120] : [60, 240]) await run(tag, name, rate);
   }
-  await ev(`__cmwSetMain('phase')`); await sleep(1000);
+  await surface('phase'); shown = 'phase'; await sleep(1000);
   // the stop cases of §7.6, on a main thread slowed 6× (a low-end laptop)
   await send('Emulation.setCPUThrottlingRate', { rate: 6 });
   await run(tag, 'escMove', 120, { dur: 3, z: '(u) => [-1.6 + 3.2 * u, 0.5 + 0.3 * Math.sin(9 * u)]', act: `() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`, actAt: 0.45 });

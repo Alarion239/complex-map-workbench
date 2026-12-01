@@ -21,8 +21,8 @@ const loadHere = async (ns, st, extra) => {
   return ev(`({lamps: __qa.lamps()})`);
 };
 const fails = [], R = {};
-// the main view through its hook (the view keys are gone)
-const mainView = async (m) => { await ev(`__cmwSetMain(${JSON.stringify(m)}); 1`); await settled(); };
+// a view of X as the classic views named it, shown in the steps view (the sound kit's surface())
+const mainView = async (m) => { await surface(m); await settled(); };
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const settle = async (ms = 400) => { await sleep(ms); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); };
 // (Hear the function: the marimba notes replace the pointer harp, perfwin/sound/impl/SOUND-PLAN.md 5.1. The
@@ -41,11 +41,11 @@ const live = async () => (await snd()).live;
 const inj = await send('Page.addScriptToEvaluateOnNewDocument', { source: '(() => { window.__acN = 0; const A = window.AudioContext; if (!A) return; window.AudioContext = class extends A { constructor(...a) { super(...a); window.__acN++; } }; })();' });
 const ns = 'sndcmd' + Date.now();
 // (the pointer's screen point and the sound state: the kit's; the circle, spy, made and inj above and below are this file's own)
-const { W, snd } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'sound_kit.js'), 'utf8'))({ ev, send, move, click, settled, loadHere, settle, glide, ns, fn: null });
+const { W, snd, surface } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'sound_kit.js'), 'utf8'))({ ev, send, move, click, settled, loadHere, settle, glide, ns, fn: null });
 const SQ = { steps: [{ type: 'custom', params: { expr: 'z^2-1', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 120 } };
 await view(1440, 900, false);
 await loadHere(ns, SQ);
-await ev(`__cmwSetMain('phase')`); await settle(900);
+await surface('phase'); await settle(900);
 logs();
 await spy();
 
@@ -286,7 +286,7 @@ await ev(`Sound.set({ on: true }); 1`); await settle(300);
 // the cut ticks (≤ one per 120 ms)
 await ev(`Sound.set({ sonify: false }); 1`);
 await loadHere(ns, { steps: [{ type: 'custom', params: { expr: 'sqrt(z)', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 120 } });
-await ev(`__cmwSetMain('phase')`); await settle(900);
+await surface('phase'); await settle(900);
 await spy();
 const cutPass = async (n) => { for (let i = 0; i < n; i++) { const y = i % 2 ? 0.3 : -0.3; await move(...(await W(-1, y))); await sleep(40); } };
 await cutPass(10);
@@ -358,11 +358,11 @@ const cost = async (jumpy) => ev(`await (async () => {
     return { off, on, perEval: __cmwSound().perEval };
   } finally { Calc.argStep = A; Calc.orderAt = O; }
 })()`, 60000);
-await loadHere(ns, SQ); await ev(`__cmwSetMain('phase')`); await settle(900); await click(5, 300); await settle(200);
+await loadHere(ns, SQ); await surface('phase'); await settle(900); await click(5, 300); await settle(200);
 R.costSq = await cost();
 // (erf is a series: the costliest calls of F in the app; then the derivative of the whole chain)
 await loadHere(ns, { steps: [{ type: 'custom', params: { expr: 'erf(z^2)*erf(1/(z+0.3))', cut: 180 }, on: true }, { type: 'custom', params: { expr: 'erf(z)+erf(2z)+tan(z)*log(z+2)', cut: 180 }, on: true }, { type: 'custom', params: { expr: 'z^5-z', cut: 180 }, on: true }, { type: 'deriv', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 60 } });
-await ev(`__cmwSetMain('phase')`); await settle(1500); await click(5, 300); await settle(200);
+await surface('phase'); await settle(1500); await click(5, 300); await settle(200);
 R.costHeavy = await cost();
 if (R.costHeavy.on.trMax >= 4) {
   const a = [R.costHeavy, await cost(), await cost()].sort((x, y) => x.on.trMax - y.on.trMax);
@@ -382,7 +382,7 @@ R.framesOn = await sweep(true);
 ok('frames: Hear F keeps the hover sweep at ≥ 55 fps and adds ≤ 2 ms at p95', R.framesOn.fps >= 55 && R.framesOn.p95 <= R.framesOff.p95 + 2, { off: R.framesOff, on: R.framesOn });
 // sin(1/z) near 0 with jumps of up to 34 px an event: arg F turns wildly between events, so the budget is used up
 await loadHere(ns, { steps: [{ type: 'custom', params: { expr: 'sin(1/z)', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 120 } });
-await ev(`__cmwSetMain('phase')`); await settle(1200); await click(5, 300); await settle(200);
+await surface('phase'); await settle(1200); await click(5, 300); await settle(200);
 // (a pause of the page's thread, from GC or the machine, lands in one event from time to time, with Hear F off as well:
 // as the perf suite confirms a failing unit, a run over the limit is measured twice more and the median run counts)
 R.costJumpy = await cost(true);
