@@ -6,7 +6,8 @@
   // uStripSide side, |z| log-spaced over uStripR in uStripN segments, each placed by mapPoint; a segment with a place that is
   // not finite, or longer than uStripLim device px, is collapsed. vP is the lip point, interpolated along the segment.
   // Each fragment (CARRY_STRIP_FS) solves mapPoint(z) = w, w its pixel's point, by Newton's method from vP (the derivative
-  // a forward difference, the step held to half of |z|, the cut's ray being from 0), STRIP_ITERS steps at most (a bound no
+  // a forward difference along the cut's ray, so that it never straddles the cut, of a step relative to |z|, the distance
+  // to the ray's branch point at 0; Newton's step held to half that distance), STRIP_ITERS steps at most (a bound no
   // compiler can know: the unrolled chain calls fail to link), and is kept only where it converges within half a pixel:
   // there z is the sheet's own point over the pixel, and the fragment takes its colour as CARRY_FS does, its depth the
   // sheet key (PRE_KEY)
@@ -44,12 +45,14 @@ void main() {
   {
     vec2 w = uCenter + uCenterLo + (gl_FragCoord.xy - 0.5 * uPx) * (2.0 / (uScale * uPx));
     float pxw = 2.0 / (uScale.x * uPx.x);
+    vec2 ray = vec2(cos(uStripTh), sin(uStripTh));
     vec2 z = sa;
     bool ok = false;
     for (int i = 0; i < max(${STRIP_ITERS}, uNoUnroll); i++) {
       vec2 fz = mapPoint(z) - w;
-      float hh = 1e-3 * (1.0 + length(z));
-      vec2 dq = (mapPoint(z + vec2(hh, 0.0)) - w - fz) / hh;
+      vec2 e = 1e-3 * max(length(z), 1e-20) * ray;
+      vec2 df = mapPoint(z + e) - w - fz;
+      vec2 dq = vec2(dot(df, e), df.y * e.x - df.x * e.y) / dot(e, e);
       float dd = dot(dq, dq);
       if (!(dd > 0.0)) break;
       vec2 st = vec2(dot(fz, dq), fz.y * dq.x - fz.x * dq.y) / dd;
@@ -62,5 +65,5 @@ void main() {
     sa = z;
   }`;
     if (!fs.includes('vec2 sa = vP;')) throw new Error('CARRY_STRIP_FS: CARRY_FS reads its source point otherwise');
-    return 'uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uScale; uniform vec2 uPx;\n' + fs.replace('vec2 sa = vP;', solve);
+    return 'uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uScale; uniform vec2 uPx; uniform float uStripTh;\n' + fs.replace('vec2 sa = vP;', solve);
   };
