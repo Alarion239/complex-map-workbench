@@ -5,8 +5,8 @@
 // smoothness at every zoom). No timing is read; lavapipe is as good as a GPU for it.
 //
 // A frame's change: the mean absolute change of the pane's pixels (half size, r, g and b) from the frame before, 0..255. Its
-// place: the one the picture was drawn at (the glide record's b - 1 + u, __cmwSteps().glide, when the frame drew a new one), so
-// a picture is never paired with a place the app has moved on from; else (at rest, a plane's own frame) __cmwSteps().x. A frame is judged when it moved and changed by over JUDGE.
+// place: the one the picture was drawn at (placeOf(): the glide record's b - 1 + u when the frame drew a new one, the last place
+// when the app drew nothing new), so a picture is never paired with a place the app has moved on to. A frame is judged when it moved and changed by over JUDGE.
 // analyse(frames) -> { pops, still, strobe, half, specksMax, verdict, ... }:
 //   pop     a run of at most 3 judged frames whose change per unit of x moved is over POP times the median of the 6 judged
 //           frames about them (a spike of one to three frames; the glide's easing and a step boundary, where the rate changes
@@ -26,10 +26,20 @@ const path = require('path');
 
 const POP = 2, STILL = 0.25, JUDGE = 0.3, SPECK_HUE = 45, SPECK_CHROMA = 40;
 
+// a frame's place (the page side's): while moving, the glide record's b - 1 + u when the frame drew a new record (fresh); a frame
+// with no new record whose picture did not change (the app drew nothing since the last read) keeps the last place, so a repeated
+// picture is never paired with a place the app has moved on to; any other frame (a plane's own, at rest) the hook's x
+function placeOf(moving, fresh, rec, x, changed, last) {
+  if (moving && fresh) return rec.b - 1 + rec.u;
+  if (moving && !changed && last != null) return last;
+  return x;
+}
+
 // the page side: window.__gf, its frames read on the page's own animation frames after the app's draw
 const CAP = `(() => {
   if (window.__gf) return 1;
   const raf = window.__rafOrig || requestAnimationFrame.bind(window);
+  const placeOf = ${placeOf.toString()};
   const F = window.__gf = { on: false, fr: [], imgs: [], prev: null, sm: document.createElement('canvas') };
   const specks = (b, W, H) => {
     const hue = (i) => { const r = b[i], g = b[i + 1], bl = b[i + 2], mx = Math.max(r, g, bl), mn = Math.min(r, g, bl); if (mx - mn <= ${SPECK_CHROMA}) return null;
@@ -53,7 +63,7 @@ const CAP = `(() => {
     const s = __cmwSteps(), g = s.glide, hf = s.half;
     // (the record is a new object for each glide frame drawn; a frame drawn otherwise, on a plane, keeps the last one)
     const fresh = g && g !== F.rec && !g.all && g.b != null && g.u != null;
-    const x = s.moving && fresh ? g.b - 1 + g.u : s.x;
+    const x = placeOf(s.moving, fresh, g, s.x, sum > 0, F.fr.length ? F.fr[F.fr.length - 1].x : null);
     F.rec = g;
     F.fr.push({ x: +x.toFixed(4), d: F.prev ? +(sum / (3 * w * h)).toFixed(3) : null, box: x1 >= 0 ? [x0 * 2, y0 * 2, x1 * 2, y1 * 2] : null,
       specks: specks(full.data, c.width, c.height), path: g ? g.path : null, halfN: hf && hf.frames ? hf.frames.half : null });
@@ -151,4 +161,4 @@ async function check(B, base, key, scales, P, o = {}) {
   return res;
 }
 
-module.exports = { analyse, check, line, CAP, POP, STILL };
+module.exports = { analyse, placeOf, check, line, CAP, POP, STILL };

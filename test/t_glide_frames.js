@@ -9,9 +9,12 @@
 // (e) the half-resolution count rising from frame 3 to the last moving frame: two switches, to half and back to full;
 // (f) specks: the most on a frame, and where;
 // (g) a read a frame late: paired with its drawn place, smooth; paired with the app's newer place, a false break;
-// (h) a glide whose every change is under 0.3: 'too little change', not smooth.
+// (h) a glide whose every change is under 0.3: 'too little change', not smooth;
+// (i) a frame's place (placeOf): the fresh record's while moving; the last place for a repeated picture with no new record (the
+//     app drew nothing since the last read, while its place moved on); the hook's x otherwise; and a glide with such a
+//     repeated frame stays smooth with the last place kept, where the app's newer place would make a false break.
 // Run: node test/t_glide_frames.js
-const { analyse } = require('../tools/glide_frames.js');
+const { analyse, placeOf } = require('../tools/glide_frames.js');
 let checks = 0, failed = 0;
 const check = (name, cond, got) => { checks++; if (!cond) { failed++; console.log('FAIL', name, got === undefined ? '' : JSON.stringify(got)); } };
 
@@ -71,6 +74,20 @@ check('(g) pictures a frame behind the app\'s place read as a break (the pairing
 // (h) a glide that changes the picture too little to judge (every change under 0.3) is not called smooth
 const h = analyse(glide((fr) => { for (const f of fr) if (f.d != null) f.d = +(f.d / 100).toFixed(4); }));
 check('(h) too little change to judge', h.verdict === 'too little change' && h.judged === 0, { verdict: h.verdict, judged: h.judged });
+
+// (i)
+const rec = { b: 2, u: 0.25 };
+check('(i) moving, a new record: its place b - 1 + u', placeOf(true, true, rec, 1.4, true, 1.2) === 1.25);
+check('(i) moving, no new record, the picture unchanged: the last place', placeOf(true, false, rec, 1.4, false, 1.2) === 1.2);
+check('(i) moving, no new record, the picture changed (a plane\'s own frame): the hook\'s x', placeOf(true, false, rec, 1, true, 0.95) === 1);
+check('(i) at rest: the hook\'s x', placeOf(false, false, rec, 2, false, 1.99) === 2);
+// (the picture repeated at frames 30 and 31, then frame 32 catching up three frames' change: the places kept, then reached)
+const rep2 = (keep) => analyse(glide((fr) => {
+  const f29 = fr[29], f30 = fr[30], f31 = fr[31], f32 = fr[32];
+  fr.splice(30, 3, Object.assign({}, f30, { x: keep ? f29.x : f30.x, d: 0 }), Object.assign({}, f31, { x: keep ? f29.x : f31.x, d: 0 }), Object.assign({}, f32, { d: +(f30.d + f31.d + f32.d).toFixed(3) }));
+}));
+check('(i) a repeated picture with the last place kept: smooth', rep2(true).verdict === 'smooth', rep2(true));
+check('(i) the same picture paired with the app\'s newer place: a false break', rep2(false).verdict === 'breaks', rep2(false).verdict);
 
 // (e)
 const e = analyse(glide((fr) => { let n = 0; for (let i = 0; i < fr.length; i++) { if (i >= 3 && i <= fr.length - 3) n++; fr[i].halfN = n; } }));
