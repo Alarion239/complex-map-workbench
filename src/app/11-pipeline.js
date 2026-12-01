@@ -141,7 +141,7 @@
   function cardName(st, d) {
     if (st.type === 'mobius') return $tx('card', 'Möbius');
     if (st.type === 'ijouk') return $tx('card', 'Inverse Joukowski');
-    if (st.type === 'blaschke') return $tx('card', 'Disk automorphism');
+    if (st.type === 'blaschke') return $tx('card', 'Disc automorphism');
     // («Гиперболический» is long; the short name says «Гиперб.»)
     if (st.type === 'sinh') return $tx('card', 'Hyperbolic sine');
     if (st.type === 'cosh') return $tx('card', 'Hyperbolic cosine');

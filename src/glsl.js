@@ -1137,7 +1137,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
         return null;
       }
       case 'jouk': {
-        // inside the unit disk the branch arg Cz in (pi/2, 3pi/2): tanh((1 + t) artanh z - i pi t/2) (Funcs joukHom);
+        // inside the unit disc the branch arg Cz in (pi/2, 3pi/2): tanh((1 + t) artanh z - i pi t/2) (Funcs joukHom);
         // c J (nat.scaled): times c^t, lc = log c a uniform
         const J = (c) => `vec2 J = dot(${c}, ${c}) < 1.0 ? cx_tanhS(cx_atanhS(z) * (1.0 + t) - vec2(0.0, CX_HALF_PI * t))`
           + ' : cinv(cx_tanhS(cx_atanhS(cinv(z)) * (1.0 + t)));';

@@ -61,7 +61,7 @@
 // Control: each case read against the front point the larger Im z decides (of all the points landing at w that plane z
 // shows, the region's or not, so it can pick a copy of z outside the region) has over 1 % wrong: the check tells the
 // two rules apart.
-// - Strip to disk (exp, then (z - 1)/(z + 1); the strip |Im z| < pi/2): planes w1 and w2, Inside regions and Everywhere;
+// - Strip to disc (exp, then (z - 1)/(z + 1); the strip |Im z| < pi/2): planes w1 and w2, Inside regions and Everywhere;
 //   and w2 Everywhere over the whole pane against the copy nearest the centre (every point at w is a copy of one, all
 //   as near a pole: the key ranks them by their distance to the centre alone);
 // - exp, z^2, (z - i)/(z + i), z^3 with the disc |z - (0.3 + 0.2i)| < 1.2: planes w2, w3 and w4 Everywhere, w4 Inside regions;
@@ -585,10 +585,10 @@ async function chainsPart() {
   const MOB_STRIP = { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' } }, CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' } };
   const strip = (z) => Math.PI / 2 - Math.abs(z[1]);
 
-  // ---- Strip to disk, the example (its chain: exp, then (z - 1)/(z + 1)) ----
+  // ---- Strip to disc, the example (its chain: exp, then (z - 1)/(z + 1)) ----
   {
-    const names = exampleNames(), EX = names.indexOf('Strip to disk');
-    ok('the Strip to disk example is found', EX >= 0, names.length);
+    const names = exampleNames(), EX = names.indexOf('Strip to disc');
+    ok('the Strip to disc example is found', EX >= 0, names.length);
     await go(`http://localhost:${PORT}/test.html?view=steps&ns=ccc${Date.now()}`);
     await prime();
     await ev(`__cmwExample(${EX}); 1`);
@@ -603,7 +603,7 @@ async function chainsPart() {
     const disc = [-1.3, 1.3, -1, 1];
     // (w2 Everywhere over the whole pane: every point landing at w is a copy z + 2 pi i k of one, each beside a pole
     // i pi (2m + 1) of the Möbius step pulled back, as near as the others, so the front is the copy nearest the centre)
-    await chain('Strip to disk', [EXP, MOB_STRIP], [{ b: 1, scope: 'in' }, { b: 1, scope: 'all' }, { b: 2, scope: 'in', box: disc }, { b: 2, scope: 'all', box: disc }, { b: 2, scope: 'all', near: true }], strip, 300, { drawn });
+    await chain('Strip to disc', [EXP, MOB_STRIP], [{ b: 1, scope: 'in' }, { b: 1, scope: 'all' }, { b: 2, scope: 'in', box: disc }, { b: 2, scope: 'all', box: disc }, { b: 2, scope: 'all', near: true }], strip, 300, { drawn });
   }
   // ---- exp, z^2, Cayley, z^3 with a disc ----
   {
@@ -617,7 +617,7 @@ async function chainsPart() {
     await open('sin', [{ id: 1, kind: 'disc', c: [0, 0], r }], ch, { cx: 0, cy: 0, s: 90 });
     await chain('sin, Möbius, z^2, Cayley', ch, [{ b: 4, scope: 'all' }, { b: 4, scope: 'in' }], (z) => r - Math.hypot(z[0], z[1]), 300);
   }
-  // ---- Strip to disk, then z^3, Cayley, z^2 ----
+  // ---- Strip to disc, then z^3, Cayley, z^2 ----
   {
     const ch = [EXP, MOB_STRIP, POW(3), CAYLEY, POW(2)];
     await open('five', [{ id: 1, kind: 'formula', expr: '|\\Im z|<\\frac{\\pi}{2}' }], ch, { cx: 0, cy: 0, s: 52 });
