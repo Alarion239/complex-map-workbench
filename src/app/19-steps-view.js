@@ -151,7 +151,9 @@
   // the plane's title, name · role: "w₁ · phase of f₂" (the shown plane, then the map into the colour plane); past the
   // colour plane the colour is carried by the points, which the role says. A Landscape names its height (svHeightName),
   // then past T that the points carry it and their colour from T. Parked between two planes, the place is no plane: the
-  // title names the two, as the live label does (svLabel), "z → w₁ · coloured from w₁" (past T, carried from it).
+  // title names the two, as the live label does (svLabel), "z → w₁ · coloured from w₁" (past T, carried from it); a
+  // Landscape's, the span alone, "z → w₁" (#1754): the relief carried between them is neither plane's height, and its role
+  // is ''.
   // short: the role's short form for a narrow head, plain text, and shortP the plane's name that ends it, set as maths after
   // it (a carried Landscape's, where the language puts the name last); shortFirst: the head shows it in place of the role cut
   // to its first words, which would lose what the short form keeps (a carried Landscape's "carried from w₁": its height stays
@@ -161,8 +163,8 @@
     const k = svNear(), T = svT(), map = svMapName('html', k, T) || wHtml(k);
     let role, short = '', shortP = '', shortFirst = false;
     const park = svParkedPair();
-    if (park && !(SV.surf === 'land' && svMain(k) === 'land')) {
-      role = park[1] <= T ? $t('coloured from {p}', { p: wHtml(T) }) : $t('colour carried from {p}', { p: wHtml(T) });
+    if (park) {
+      role = SV.surf === 'land' && svMain(k) === 'land' ? landSheetsHtml().replace(/^,\s*/, '') : park[1] <= T ? $t('coloured from {p}', { p: wHtml(T) }) : $t('colour carried from {p}', { p: wHtml(T) });
       return { name: `${svNameHtml(park[0])} → ${svNameHtml(park[1])}`, role, short, shortP, shortFirst };
     }
     if (SV.surf === 'land' && svMain(k) === 'land') {
@@ -2750,9 +2752,10 @@
   // the role's words, each in a span that takes the space before it: the head's fit drops the last ones (sv-wx) when the role is
   // short of room. A space inside a tag ("<i class=…>") does not split
   const svRoleWords = (role) => role.split(/ (?![^<]*>)/).map((w, i) => `<span class="sv-w">${i ? ' ' : ''}${w}</span>`).join('');
+  // (a role of '' (a Landscape parked between two planes) leaves the name alone, with no separator)
   function svFormulaHtml() {
     const { name, role, short, shortP, shortFirst } = svTitleParts();
-    return `${name}<span class="sv-sep"> · </span><span class="sv-role"${short ? ` data-short="${short}"` : ''}${shortP ? ` data-short-p="${shortP}"` : ''}${shortFirst ? ' data-short-first=""' : ''}>${svRoleWords(role)}</span>`;
+    return `${name}${role ? '<span class="sv-sep"> · </span>' : ''}<span class="sv-role"${short ? ` data-short="${short}"` : ''}${shortP ? ` data-short-p="${shortP}"` : ''}${shortFirst ? ' data-short-first=""' : ''}>${svRoleWords(role)}</span>`;
   }
   // a choice of several as a button that names the current one and opens svChoiceMenu; `.value` reads and sets the choice (its
   // word and its accessible name, "Speed: Normal", follow); svDisableWhy greys it with its reason
