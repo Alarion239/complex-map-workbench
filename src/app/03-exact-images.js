@@ -623,15 +623,17 @@
   // A glide frame's bands, Everywhere (#2889): whole's shape s (the whole plane) through step k's homotopy alone, from
   // plane k - 1, whose points v a shape of plane j >= k - 1 tests as whole's points z (F_{0->j}(z) = F_{k-1->j}(v), v =
   // F_{0->k-1}(z)), with fewer candidates (a non-constant polynomial's preimages of one v test the same) and a shorter
-  // chain from the walk to the shape's plane. Only when the steps before are onto (Inverse.entireOp: a non-constant
-  // entire step misses at most one point), so every v the walk finds is some z's: whole with that path as edgeAlt, s its
-  // first plane, else whole itself
+  // chain from the walk to the shape's plane. Only when the steps before are onto but at finitely many points
+  // (Inverse.entireOp: a non-constant entire step misses at most one), so every v the walk finds but those is some z's,
+  // and when whole's band walk has no early stop by key (prepare's stopOp; the power prefix's, stopPow, is not taken in
+  // a band pass): its walk is every member, and so is this path's, its stop off (a band is every candidate's). whole
+  // with that path as edgeAlt, s its first plane, else whole itself
   function invEdgeAlt(whole, s, k, t, singAt) {
-    if (!(k > 1) || !whole || whole.path !== 'inverse' || !whole.plan || !whole.plan.ops) return whole;
+    if (!(k > 1) || !whole || whole.path !== 'inverse' || !whole.plan || !whole.plan.ops || (whole.prep.stopOp >= 0 && !whole.prep.stopPow)) return whole;
     const p = invHomPath(s, k - 1, k, t, singAt);
     if (p.path !== 'inverse' || !p.plan || !p.plan.ops) return whole;
     const pre = whole.plan.ops.slice(0, whole.plan.ops.length - p.plan.ops.length);
-    return pre.length && pre.every(Inverse.entireOp) ? Object.assign({}, whole, { edgeAlt: Object.assign({}, p, { s: k - 1 }) }) : whole;
+    return pre.length && pre.every(Inverse.entireOp) ? Object.assign({}, whole, { edgeAlt: Object.assign({}, p, { s: k - 1, prep: Object.assign({}, p.prep, { stopOp: -1, tail: false }) }) }) : whole;
   }
   // drawInverse's argument arg for a band (arg.edge) of a shape of plane k by path p: by p.edgeAlt (invEdgeAlt), from its
   // first plane (the carry's s), when the shape lies on that plane or after and its program is ready; else arg (and with a
