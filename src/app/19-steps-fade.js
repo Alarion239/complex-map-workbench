@@ -1,0 +1,61 @@
+  // The glide's ends, seen against the planes' pictures at rest (#2822). A frame of the glide is drawn by the carry core (the
+  // carried colour by the inverse pass, the pulled-back layer over it), a plane at rest by the classic core, and where the
+  // map varies faster than a pixel (zoomed out) the two estimate the colouring's pattern differently: the glide's first
+  // frame has another texture than the rest picture it follows, and its arrival another than the rest picture that follows
+  // it, whatever x they are at. So the glide's frames are drawn over by the rest pictures at the ends, at an alpha that
+  // moves while x does: the picture the pane showed at rest (one copy of the canvas, made before the glide's first frame
+  // draws) goes from 1 to 0 over the thread's first SV_FADE_X, and the picture of the plane the glide reaches (drawn once,
+  // when the thread comes within SV_FADE_X of it, svRestAt) from 0 to 1 over its last: the first frame is the rest
+  // picture it follows, the last the one that follows it, and the glide's own is between.
+  const SV_FADE_X = 0.1;
+  // from: the plane whose picture the pane showed at rest when this glide began (a canvas copy: fromShot), null once its
+  // fade is over; to: the plane whose rest picture toShot holds, null if none is drawn; rest: the key of the picture the
+  // pane shows when it is a plane at rest (its plane and what it was drawn for), null otherwise
+  const svFade = { from: null, to: null, rest: null, fromShot: null, toShot: null };
+  const svFadeKey = (pane) => [Math.round(SV.g.x), pane.pw, pane.ph, pane.dpr, S.srcView.cx, S.srcView.cy, S.srcView.s, chainSig[nSteps()], SV.surf].join('|');
+  // a copy of the pane's canvas in shot (made or reused)
+  function svFadeCopy(pane, shot) {
+    const cv = pane.ctx.canvas;
+    shot = shot || document.createElement('canvas');
+    shot.width = cv.width; shot.height = cv.height;
+    shot.getContext('2d').drawImage(cv, 0, 0);
+    return shot;
+  }
+  // shot over the pane at alpha a
+  function svFadeOver(pane, shot, a) {
+    const ctx = pane.ctx;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = a;
+    ctx.drawImage(shot, 0, 0);
+    ctx.restore();
+  }
+  // -> pane's frame by svDrawPlane (drawLeft: its classic core's draw), faded at the glide's ends
+  function svFadedPlane(pane, still) {
+    const plane = SV.surf === 'plane' && pane.ctx.canvas.width > 0;
+    if (!svMoving() || !plane) {
+      svDrawPlane(pane, still);
+      svFade.from = svFade.to = null;
+      svFade.rest = plane && !svMoving() ? svFadeKey(pane) : null;
+      return;
+    }
+    // (the first frame of motion from a plane at rest: the pane still holds that picture, as drawn last)
+    if (svFade.rest === svFadeKey(pane) && svFade.from === null && !svParked()) {
+      svFade.fromShot = svFadeCopy(pane, svFade.fromShot);
+      svFade.from = Math.round(SV.g.x);
+    }
+    svFade.rest = null;
+    // (a glide that is about to arrive: the rest picture of its plane, drawn once as svRestAt draws a waiting glide's)
+    const x = SV.g.x, tgt = SV.anim ? SV.anim.to : null;
+    if (tgt !== null && Number.isInteger(tgt) && tgt !== svFade.from && svFade.to !== tgt && Math.abs(tgt - x) < SV_FADE_X) {
+      SV.core = 'still'; svPlotsDrop();
+      svRestAt(tgt, pane, still);
+      svFade.toShot = svFadeCopy(pane, svFade.toShot);
+      svFade.to = tgt;
+    }
+    SV.core = 'carry';
+    svDrawPlane(pane, still);
+    const fa = svFade.from === null ? 0 : 1 - Math.abs(x - svFade.from) / SV_FADE_X;
+    if (fa > 0) svFadeOver(pane, svFade.fromShot, fa); else svFade.from = null;
+    if (svFade.to !== null) svFadeOver(pane, svFade.toShot, 1 - Math.abs(svFade.to - x) / SV_FADE_X);
+  }

@@ -93,7 +93,7 @@
   // the planes it draws that way; on the Stack, svDrawPlane draws its floor (stackDrawPlane)
   function renderLeft() {
     const pane = paneL;
-    if (SV.on) { mfDrawn = null; mfGlobeDrawn = null; if (!stackDrawPlane(pane, (p) => svDrawPlane(p, drawLeft))) svDrawPlane(pane, drawLeft); return; }
+    if (SV.on) { mfDrawn = null; mfGlobeDrawn = null; if (!stackDrawPlane(pane, (p) => svDrawPlane(p, drawLeft))) svFadedPlane(pane, drawLeft); return; }
     drawLeft(pane);
   }
   // the classic drawing of the left plane: a flat coloured plane, X Phase, X Landscape and X Sphere, the steps view's
