@@ -46,7 +46,7 @@ load = async (...a) => { const r = await load0(...a); await ev(RV); return r; };
 // The figure p3rv_stroke_dpr1 (shots/) shows the dpr-1 render 8x with both masks.
 const DZI = `(w) => { const a = Math.hypot(w[0], w[1]), L = -Math.log(a); if (!(L > -Math.PI && L <= Math.PI)) return -1; const m = Math.exp(Math.atan2(w[1], w[0])), zx = m * Math.cos(-Math.log(a)), zy = m * Math.sin(-Math.log(a)); return Math.hypot(zx - 0.3, zy - 0.8) < 0.3 ? 1 : -1; }`;
 await load('p3rvS' + Date.now(), { shapes: [H, { id: 's2', kind: 'disc', c: [0.3, 0.8], r: 0.3 }], steps: [ZI], srcView: { cx: 0, cy: 1, s: 60 }, pattern: 'sphere', alpha: 0.9, lines: true, unit: false });
-await ev('__cmwSteps({ surf: 'sphere' }); 1'); await settle(3000);
+await ev("__cmwSteps({ surf: 'sphere' }); 1"); await settle(3000);
 await ev('__cmwCam("L", { pitch: -0.9, yaw: -1.2 }); 1'); await settle(1200);
 R.stroke = await ev(`await (async () => {
   const cls = ${DZI}, look = __cmwLook('s2', 'L'), lookH = __cmwLook('s1', 'L'), edge = __rv.hex(look.edge), G = __rv.picks('L'), { P, Wd, Hd } = G;
