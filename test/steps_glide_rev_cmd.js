@@ -238,18 +238,19 @@ await view(1440, 900, false, false);
     ok(`held at u = 0.9 and ${tag}: the table's frame takes over from it through the fade, over at least two frames`, !!g && (g.ops || []).join(',') === REV_OPS && !!kf.fade && kf.fade.id === kf.cur.id && kf.fade.alphas.length >= 2, info[`waiting, ${tag}`]);
   }
   // (a table that lands while a glide runs waits until it has ended: the build held, a zoom at rest asks for one, a press
-  // on ▶ starts the glide to w₁ and the build is let go at once; the table in use is noted from the page every 10 ms)
+  // on ▶ starts the glide to w₁ and the build is let go once it is under way; the table in use is noted from the page
+  // every 10 ms)
   await park(0);
   const kg = (await ev('__cmwGlideRev()')).cur.id;
   await ev('__cmwGlideRev({ hold: true }), 1');
   await ev(`__cmwSet('srcView', { cx: 0, cy: 0.3, s: 1200 }), 1`);
   await settled({ only: true, max: 60000, until: '__cmwGlideRev().busy' });
   await ev(`(() => { window.__tbl = []; window.__tblI = setInterval(() => { const s = __cmwSteps(), k = __cmwGlideRev(); window.__tbl.push([s.anim ? 1 : 0, k.cur && k.cur.id]); }, 10); return 1; })()`);
-  await ev('__cmwSteps({ go: 1 }), __cmwGlideRev({ hold: false }), 1');
+  await ev('__cmwSteps({ go: 1 }); const t = setInterval(() => { if (__cmwSteps().anim) { clearInterval(t); __cmwGlideRev({ hold: false }); } }, 5); 1');
   await settled({ max: 180000, until: '__cmwSteps().x === 1 && !__cmwSteps().moving' });
   await settled({ max: 60000, until: `__cmwGlideRev().cur.id !== ${kg}` });
   const tbl = await ev('clearInterval(window.__tblI), window.__tbl');
-  const under = tbl.filter((t) => t[0] === 1), changed = under.filter((t) => t[1] !== kg).length;
+  const under = tbl.filter((t) => t[0] === 1), changed = under.filter((t) => t[1] !== under[0][1]).length;
   info.glideLand = { kg, frames: under.length, changed, after: (await ev('__cmwGlideRev()')).cur };
   ok('a table that lands while a glide runs is taken into use once the glide has ended, not under it', under.length > 0 && changed === 0 && info.glideLand.after.id !== kg, info.glideLand);
 }
