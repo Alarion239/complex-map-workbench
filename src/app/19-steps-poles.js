@@ -290,6 +290,26 @@
     }
     return null;
   }
+  // The inverse pass's ties on a frame of the glide into plane b at u (GLR.drawInverse's tieW and tieRot, #2883): where
+  // plane b's map has a rotation (svTies: its order n about the key's centre, the rest resolve's own test) that the steps
+  // before it lack, as cos(z³)'s order 6 over z³'s order 3, its sheets z and -z tie at rest and the tie order decides,
+  // while the glide's map, not yet symmetric, sets their keys c (1 - u) apart and the key decides: on arrival the front
+  // sheet would change at once over a region. The frame ties the rotation's partners instead (Inverse.order's orbit): keys
+  // within the keep band SV_TIE_GLIDE_W s(u) of each other, angles within SV_TIE_GLIDE_TAU s(u) of a multiple of 2 pi / n,
+  // s the smoothstep from u = 1/2 to 1 (0 up to 1/2: the frames from the departure are unchanged). Other sheets never tie
+  // however wide the band, and what stays untied lies where the steps before b have a small derivative (|z|³ below
+  // pi (1 - u) / (3 tau) about z³'s 0), whose image is as small: under a pixel from u = 0.98 at the default scale. Null
+  // elsewhere (TIE_D's band, no orbit)
+  // (svTieGlideOn: false for a test's frames with TIE_D's band throughout, __cmwSteps({ tieGlide: false }))
+  const SV_TIE_GLIDE_W = 0.05, SV_TIE_GLIDE_TAU = 0.1;
+  let svTieGlideOn = true;
+  function svGlideTie(b, u) {
+    if (!svTieGlideOn || !(u > 0.5 && u < 1)) return null;
+    const k = svSheetKey(b), n = svTies({ mode: 0 }, b, k);
+    if (!(n > svTies({ mode: 1 }, b, k))) return null;
+    const x = 2 * u - 1, s = x * x * (3 - 2 * x), w = k.win;
+    return { tieW: SV_TIE_GLIDE_W * s, tieRot: [(w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2, n, SV_TIE_GLIDE_TAU * s] };
+  }
   // Whether the glide into plane b moves through entire maps alone, so its map h_{b,t} after the steps before b has no
   // pole at any t: step b is a polynomial step, whose homotopy has none (Inverse.polyHom: a root power, a zoom, or a
   // polynomial in u inverted by every root, NEWT with deg), and each active step before b is entire. Its frames' key then takes no pole tracks (svSheetKeyAt),

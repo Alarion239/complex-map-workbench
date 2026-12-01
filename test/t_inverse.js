@@ -824,6 +824,34 @@ section('(j) shape geometry');
   check('imageBox: the whole plane through z^{1+i} into a log family (a root) has no far cover', fc([{ kind: 'ROOTPOW', p: { s: C(1, 1) } }], ALL, logC).farCover === false);
   check('imageBox: a user complement disc through z² + 1 has no far cover', fc(SQ1, { kind: 'disc', c: [0, 0], r: 1, complement: true }, addR).farCover === false);
   check('imageBox: a half-plane through z² + 1 has no far cover', fc(SQ1, { kind: 'halfplane', a: [0, 0], b: [1, 0] }, addR).farCover === false);
+  // A glide's ties toward a plane whose map has a rotation the glide's lacks (#2883): z³ then cos's glide from w₁ to w₂ at
+  // u, cos's homotopy e^{i pi u} / u sin(u (z³ - pi / 2)) + (1 - u) pi / 2, and its rest cos(z³). Over w = -2.95 - 0.82i
+  // the rest's front is the tie rule's winner of z³'s orbit of 6 (z and -z tie); at u = 0.999 its partners lie 1e-4
+  // octave apart and the next layer of preimages 0.015 behind. The glide's ties (keep band 0.05, order 6 about 0,
+  // tolerance 0.1) pick the rest's front, not the next layer's; a plain band as wide would; TIE_D's alone picks the key's
+  {
+    const R0 = 5.05686, key = (z) => Math.log2(1 + CX.abs(z) / R0), M = 6;
+    const roots = (u) => { const r = Math.cbrt(CX.abs(u)), a = Math.atan2(u.im, u.re) / 3; return [0, 1, 2].map((k) => C(r * Math.cos(a + 2 * Math.PI * k / 3), r * Math.sin(a + 2 * Math.PI * k / 3))); };
+    const asin = (x) => CX.mul(C(0, -1), CX.log(CX.add(CX.mul(C(0, 1), x), CX.sqrt(CX.sub(C(1, 0), CX.mul(x, x))))));
+    const cands = (w, t) => {
+      const us = [];
+      if (t >= 1) { const A = CX.mul(C(0, -1), CX.log(CX.add(w, CX.mul(C(0, 1), CX.sqrt(CX.sub(C(1, 0), CX.mul(w, w))))))); for (let m = -M; m <= M; m++) us.push(CX.add(A, C(2 * Math.PI * m, 0)), CX.sub(C(2 * Math.PI * m, 0), A)); }
+      else {
+        const et = CX.scale(C(Math.cos(Math.PI * t), Math.sin(Math.PI * t)), 1 / t), A = asin(CX.div(CX.sub(w, C((1 - t) * Math.PI / 2, 0)), et));
+        for (let m = -M; m <= M; m++) us.push(CX.add(C(Math.PI / 2, 0), CX.scale(CX.add(A, C(2 * Math.PI * m, 0)), 1 / t)), CX.add(C(Math.PI / 2, 0), CX.scale(CX.sub(C(Math.PI + 2 * Math.PI * m, 0), A), 1 / t)));
+      }
+      return us.flatMap(roots).map((z) => ({ z, D: key(z) }));
+    };
+    const W0 = C(-2.95, -0.82), rest = Inverse.order(cands(W0, 1))[0].z, gl = cands(W0, 0.999), rot = [0, 0, 6, 0.1];
+    const near = (a, b) => CX.abs(CX.sub(a, b)) < 1e-3;
+    const tied = Inverse.order(gl, 0.05, rot)[0].z, key0 = Inverse.order(gl)[0].z, d0 = Math.min(...gl.map((e) => e.D)), wide = gl.filter((e) => e.D - d0 <= 0.05 * (1 + d0)).reduce((p, q) => (q.z.im > p.z.im || (q.z.im === p.z.im && q.z.re > p.z.re) ? q : p)).z;
+    check('glide ties at u 0.999, w = -2.95 - 0.82i: the rotation\'s partners tie and the rest\'s front leads', near(tied, rest), { tied, rest });
+    check('glide ties at u 0.999, w = -2.95 - 0.82i: TIE_D\'s band alone leads with another sheet (the pop this answers)', !near(key0, rest), { key0, rest });
+    check('glide ties at u 0.999, w = -2.95 - 0.82i: a plain band 0.05 wide (the tie rule\'s winner of every key within it) leads with the next layer\'s', !near(wide, rest) && !near(wide, key0), { wide, rest });
+    // (near z = 0, where a pair's keys lie furthest apart: |z| 0.3 at u 0.999 is a partner within the keep band)
+    const z1 = C(0.3 * Math.cos(1.1), 0.3 * Math.sin(1.1)), u2 = CX.sub(CX.neg(CX.mul(z1, CX.mul(z1, z1))), C(Math.PI * 0.001 / 0.999, 0)), z2 = roots(u2).reduce((p, q) => (CX.abs(CX.add(q, z1)) < CX.abs(CX.add(p, z1)) ? q : p));
+    check('glide ties at u 0.999: z and its partner at |z| 0.3 are partners (Inverse.orbit) within the keep band', Inverse.orbit(z1, z2, rot) && Math.abs(key(z1) - key(z2)) <= Inverse.keepBand(Math.min(key(z1), key(z2)), 0.05) && !Inverse.dTie(key(z1), key(z2)), { d: key(z2) - key(z1) });
+  }
   check('imageBox Cayley(|z + i| > 0.5) is bounded', Number.isFinite(bC.lo) && Number.isFinite(bC.hi));
   // dense check of the Möbius boxes
   for (const sh of [H, { kind: 'halfplane', a: [0, 1], b: [1, 1] }, { kind: 'disc', c: [0, -1], r: 0.5, complement: true }, { kind: 'sector', c: [0, 0.5], r: 0, t1: 20, t2: 150 }]) {

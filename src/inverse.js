@@ -521,12 +521,17 @@ const Inverse = (() => {
   // at a seam, and its edge is a contour of the key difference, parallel to the seam: fixed steps of D staggered the
   // seam into teeth. Keys beyond the band never compete.
   const TIE_D = 2 ** -14;
-  const tieBand = (D) => TIE_D * (1 + D);
+  // tieBand: the band above. On a frame of a glide toward a plane whose map has a rotation the glide's map lacks (the
+  // steps view's svGlideTie): the keep band, w octaves wide (TIE_D's elsewhere), keeps the walk going and admits the
+  // rotation's partners, and Inverse.orbit(z1, z2, rot) tells them apart: z2 about the rotation's centre [rot[0], rot[1]]
+  // at an angle from z1 within rot[3] of a multiple of 2 pi / rot[2] (the order; below 2 none; a point at the centre is
+  // no other's partner). Inverse.order ties such partners within it
+  const tieBand = (D) => TIE_D * (1 + D), keepBand = (D, w = 0) => Math.max(TIE_D, w) * (1 + D), orbit = (z1, z2, rot) => { if (!rot || !(rot[2] >= 2) || (z1.re === rot[0] && z1.im === rot[1]) || (z2.re === rot[0] && z2.im === rot[1])) return false; const a = Math.atan2((z1.re - rot[0]) * (z2.im - rot[1]) - (z1.im - rot[1]) * (z2.re - rot[0]), (z1.re - rot[0]) * (z2.re - rot[0]) + (z1.im - rot[1]) * (z2.im - rot[1])) * rot[2] / TAU; return Math.abs(a - Math.floor(a + 0.5)) * TAU / rot[2] <= rot[3]; };
   // the early stops (a side stops when its members' keys provably exceed the front's by more than the margin): the
   // tie band, and 2^-8 octave more for the error of the lower bounds, which the GPU computes in float; a bound
   // short by more than the tie band would stop a side whose member comes in front
   const STOP_D = 2 ** -8;
-  const stopBand = (D) => STOP_D + tieBand(D);
+  const stopBand = (D, w = 0) => STOP_D + keepBand(D, w);
   const dTie = (a, b) => a === b || Math.abs(a - b) <= tieBand(Math.min(a, b));
   // tie point of a candidate (its z, or a far point in its direction when z overflowed)
   const tieZ = (a) => (isFin(a.z) ? a.z : (a.lam ? C(Math.cos(a.lam.im) * 1e300, Math.sin(a.lam.im) * 1e300) : C(0, 0)));
@@ -537,13 +542,14 @@ const Inverse = (() => {
   }
   // Inverse.front(a, b): candidate a is in front of b when the two are alone (a pair is its own smallest key)
   const front = (a, b) => (dTie(a.D, b.D) ? tieBefore(a, b) : a.D < b.D);
-  // Inverse.order(list): the candidates front to back. The front is chosen from the whole list, then the next from
-  // the rest, each by the rule above. A new array; list is not changed.
-  function order(list) {
+  // Inverse.order(list, w, rot): the candidates front to back. The front is chosen from the whole list, then the next from
+  // the rest, each by the rule above; with w and rot (a glide's frame), the smallest key's partners within the keep band
+  // tie too (the pass's ixTied). A new array; list is not changed.
+  function order(list, w = 0, rot = null) {
     const s = list.slice().sort((a, b) => a.D - b.D || (tieBefore(a, b) ? -1 : tieBefore(b, a) ? 1 : 0));
     for (let r = 0; r < s.length; r++) {
       let best = r;
-      for (let k = r + 1; k < s.length && dTie(s[r].D, s[k].D); k++) if (tieBefore(s[k], s[best])) best = k;
+      for (let k = r + 1; k < s.length && s[k].D - s[r].D <= keepBand(s[r].D, w); k++) if ((dTie(s[r].D, s[k].D) || (w > TIE_D && orbit(tieZ(s[r]), tieZ(s[k]), rot))) && tieBefore(s[k], s[best])) best = k;
       if (best > r) s.splice(r, 0, s.splice(best, 1)[0]);
     }
     return s;
@@ -1482,7 +1488,8 @@ const Inverse = (() => {
   //  ramp (range ramp in px, default 1), dwdX / dwdY (dw per image pixel step, default (pix, 0) / (0, pix)),
   //  leaves: false to skip the leaf list, paths: true to record each leaf's path ('j:b:m' per window or finite op,
   //  outermost first), reptNodes: a REPT search's node budget below REPEAT_NODES_MAX (GLR.setReptNodes' twin),
-  //  reptClosed: false to skip the closed form of a monomial step on a disc (the search alone).
+  //  reptClosed: false to skip the closed form of a monomial step on a disc (the search alone), tieW and tieRot: a glide's
+  //  frame's keep band and rotation (keepBand's w, orbit's rot; GLR.drawInverse's), 0 and none by default.
   //  leaves: every visited leaf in walk order: {z, J (dz/dw, real 2x2 row-major), JL (dΛ/dw) | null, lvl (px),
   //  lg: [x, y] | null, lam, dX, dY (dz per pixel step), s (region distance, px), cv (coverage), cov, D}.
   //  entries: the admitted compositing buffer, front to back ({lf, D, z, cv, ...}); restT: the product of
@@ -1490,7 +1497,7 @@ const Inverse = (() => {
   function enumerate(plan, prep, w, pix, opts = {}) {
     const ops = plan.ops;
     const B = opts.B || B_DEFAULT, Kt = Math.max(1, opts.K || 1), K = Math.min(Kt, B), full = opts.full || 0, keep = opts.leaves !== false;
-    const noStop = !!opts.all && Kt > B, alphaR = opts.alpha ?? 1;
+    const noStop = !!opts.all && Kt > B, alphaR = opts.alpha ?? 1, tw = opts.tieW || 0, trot = opts.tieRot || null;
     const ramp = opts.ramp ?? RAMP;
     const dwX = opts.dwdX || C(pix, 0), dwY = opts.dwdY || C(0, pix);
     const paths = !!opts.paths;
@@ -1514,7 +1521,7 @@ const Inverse = (() => {
       }
       // (past the admission limit only a candidate within the tie band above the K-th smallest kept key, which may still be
       // among the first K by Inverse.order, and only while the buffer has room)
-      if (pos >= admitLimit && !(pos < B && (kth => e.D - kth <= tieBand(kth))(ent.map((x) => x.D).sort((a, b) => a - b)[Math.min(K, ent.length) - 1]))) { rest(e.cv); return; }
+      if (pos >= admitLimit && !(pos < B && (kth => e.D - kth <= keepBand(kth, tw))(ent.map((x) => x.D).sort((a, b) => a - b)[Math.min(K, ent.length) - 1]))) { rest(e.cv); return; }
       ent.splice(pos, 0, e);
       if (ent.length > B) rest(ent.pop().cv);
     };
@@ -1742,16 +1749,16 @@ const Inverse = (() => {
             let stop = false;
             if (!prep.stopMob) {
               const dk = DK();
-              stop = dk < Infinity && affStopLB(prep, F, sp, lf, goUp) > dk + stopBand(dk);
+              stop = dk < Infinity && affStopLB(prep, F, sp, lf, goUp) > dk + stopBand(dk, tw);
               // the tail rule (prepare's tail flag; gl.js ixDKTail): K > B for the own alpha, the buffer full, U final, the
               // side still in range up to infinity without a hole, its last three members covering, and every member to
               // come behind the buffer's last key: the full walk would close the tail there anyway
               if (!stop && noStop && prep.tail && dk === Infinity && !(hlo <= hhi) && (goUp ? lp.cU >= 3 && hi === Infinity : lp.cD >= 3 && lo === -Infinity)
-                && ent.length >= B && U >= 1 && affStopLB(prep, F, sp, lf, goUp) > ent[B - 1].D + stopBand(ent[B - 1].D)) { stop = true; tailInf = true; }
+                && ent.length >= B && U >= 1 && affStopLB(prep, F, sp, lf, goUp) > ent[B - 1].D + stopBand(ent[B - 1].D, tw)) { stop = true; tailInf = true; }
             } else if (isFin(lf.z)) {
               const sm = prep.stopMob, du = sub(mem.u, sm.uPole), dir = goUp ? 1 : -1;
               if ((du.re * F.p.re + du.im * F.p.im) * dir >= 0) {
-                stop = mobStopLB(prep, sm, lf.z) > DK() + stopBand(DK());
+                stop = mobStopLB(prep, sm, lf.z) > DK() + stopBand(DK(), tw);
               }
             }
             if (stop) { if (goUp) aU = false; else aD = false; }
@@ -1766,7 +1773,7 @@ const Inverse = (() => {
       return null;
     };
     rec(ops.length - 1, { u: w, J: [1, 0, 0, 1], JL: null, lvl: Infinity, lg: null, lam: null, anc: null, path: '' });
-    const out = { leaves, visited, truncated, tailInf, entries: order(ent), nCov, U, restT };
+    const out = { leaves, visited, truncated, tailInf, entries: order(ent, tw, trot), nCov, U, restT };
     // a REPT plan's verdict for the pixel: 1 covered (a leaf covers), 0 empty (the search ran out, every leaf resolved),
     // -1 unresolved (a failed certificate, the node budget, or an unresolved leaf, and no cover)
     if (ops.some((o) => o.kind === 'REPT')) out.rept = Object.assign({ verdict: reptVerdict(nCov, rst) }, rst);
@@ -2233,7 +2240,7 @@ const Inverse = (() => {
   return {
     LEAF_CAP, WIN_MAX, MIN_WIN, IPOW_MAX, OPS_MAX, REV_MEMBERS, POLY_MAX, M_MAX, RAMP, LAM_CUT, PATTERNS, HOM_EXACT, IMAGEBOX_CAP,
     REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH, REPT_CF_TAYLOR, REPT_RIM,
-    stepOps, chainOpts, rangeOpts, REPT_RANGE, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, sheetKey, front, dTie, TIE_D, tieBand, keySing, keyPeriod, keyClasses, keyW, affStopLB, mobStopLB, singular, singularAfter, accumulation, polyHom, imageBox, renderCPU, rationalForm, frontByStep: byStep, order, zoomCert, setCertOn,
+    stepOps, chainOpts, rangeOpts, REPT_RANGE, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, sheetKey, front, dTie, TIE_D, tieBand, keepBand, orbit, keySing, keyPeriod, keyClasses, keyW, affStopLB, mobStopLB, singular, singularAfter, accumulation, polyHom, imageBox, renderCPU, rationalForm, frontByStep: byStep, order, zoomCert, setCertOn,
     shapePx, patternColor, Kof, Kraw, Bof, homExact, refsOf, homOps, homBuilt, shapeAnchor, fwdOps, singleRootW, NEWT_K, NEWT_RAY, newtRayStages, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, newtBackK, newtGridK, newtSeedCounts,
     // internals for the node tests (and the GLSL parity tests of P2): the cancellation-free family bases, the disc
     // enclosures of imageBox
