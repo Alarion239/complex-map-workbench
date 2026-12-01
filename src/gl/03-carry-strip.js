@@ -7,7 +7,8 @@
   // not finite, or longer than uStripLim device px, is collapsed. vP is the lip point, interpolated along the segment.
   // Each fragment (CARRY_STRIP_FS) solves mapPoint(z) = w, w its pixel's point, by Newton's method from vP (the derivative
   // a forward difference along the cut's ray, so that it never straddles the cut, of a step relative to |z|, the distance
-  // to the ray's branch point at 0; Newton's step held to half that distance), STRIP_ITERS steps at most (a bound no
+  // to the ray's branch point at 0; Newton's step held to half that distance, and an iterate past the ray put back on the
+  // lip's side, uStripSide's, where the sheet's map is continuous), STRIP_ITERS steps at most (a bound no
   // compiler can know: the unrolled chain calls fail to link), and is kept only where it converges within half a pixel:
   // there z is the sheet's own point over the pixel, and the fragment takes its colour as CARRY_FS does, its depth the
   // sheet key (PRE_KEY)
@@ -59,11 +60,14 @@ void main() {
       float sl = length(st), mx = 0.5 * length(z);
       if (sl > mx) st *= mx / sl;
       z -= st;
+      // (an iterate past the cut's ray, on the other lip, is put back on this lip's side of it)
+      float along = dot(z, ray), across = ray.x * z.y - ray.y * z.x;
+      if (along > 0.0 && across * uStripSide < 0.0) z = along * ray + uStripSide * 1e-6 * along * vec2(-ray.y, ray.x);
       if (sl < 1e-5 * (1.0 + length(z))) { ok = true; break; }
     }
     if (!(ok && length(mapPoint(z) - w) <= 0.5 * pxw)) discard;
     sa = z;
   }`;
     if (!fs.includes('vec2 sa = vP;')) throw new Error('CARRY_STRIP_FS: CARRY_FS reads its source point otherwise');
-    return 'uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uScale; uniform vec2 uPx; uniform float uStripTh;\n' + fs.replace('vec2 sa = vP;', solve);
+    return 'uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uScale; uniform vec2 uPx; uniform float uStripTh; uniform float uStripSide;\n' + fs.replace('vec2 sa = vP;', solve);
   };
