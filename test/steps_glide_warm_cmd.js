@@ -25,6 +25,19 @@
 //   rest, the first frame's longest task is 0.27-0.30 s here and 0.345 s on CI: the roots pass has no seed (later frames
 //   start from the frame before's roots, nrLast, and take about 0.13 s), and that GPU work shows where GLR.blit's canvas
 //   copy waits for it. A warm draw does not remove it: the warm pass is 16 px square, and nrLast's key holds the size.
+// A switch of scope at rest (z^2 on plane w1, past the colour plane: Everywhere and Inside regions draw it with programs
+// of their own, and Inside regions' mask with the tiling's inverse program): at rest in one scope until its jobs are
+// done, the scope not shown's included, then switched to the other (a page each way, opened in the first scope),
+// - ready (svReady, read every animation frame), once true at rest, stays true while the scope not shown links: the
+//   Play gate never waits for it;
+// - the plane is drawn by its own inverse pass (control: not the glide's end standing in, svRestRec's end);
+// - the switch makes no inverse program, from Everywhere to Inside regions and back.
+// A switch of colour style at rest (z^2 on plane w1, Everywhere: its programs are compiled for the style shown, and the
+// all-style twins of the scope shown's are linked and drawn once at rest), from Tiles to Phase:
+// - every frame at rest from the switch on is plane w1's own inverse pass (the twin draws it), never the glide's end
+//   standing in;
+// - ready stays true (the Phase programs link as no pane's yet);
+// - the Phase programs link at rest (control).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -32,8 +45,9 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { hold, wordsOff, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const goOk = async (url) => { if (!(await go(url))) throw new Error('no load event for ' + url); };
-// a page opened in the steps view on the one-step chain step, Everywhere, the colour plane first, its labels off
-const open = async (step, tag) => {
+// a page opened in the steps view on the one-step chain step, in scope (Everywhere by default), the colour plane first, its
+// labels off
+const open = async (step, tag, scope = 'all') => {
   const ns = `${tag}${Date.now()}`;
   const state = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 90 },
     shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8, ci: 0, visible: true }], steps: [Object.assign({ on: true }, step)] };
@@ -55,7 +69,7 @@ const open = async (step, tag) => {
     GLR.gpuDone = function () { const f = { t0: performance.now(), t1: null }; window.__fences.push(f); return done.apply(this, arguments).then((r) => { f.t1 = performance.now(); return r; }); };
     return 1;
   })()`);
-  await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: 'all', surf: 'plane', bare: false, T: 0 }), 1`);
+  await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: '${scope}', surf: 'plane', bare: false, T: 0 }), 1`);
 };
 const rest = async (i) => { await ev(`__cmwSteps({ go: ${i}, now: true }), 1`); await settled({ max: 120000, until: `!__cmwSteps().moving && __cmwSvX() === ${i} && ${UNHELD}` }); };
 const invProgs = () => ev("GLR.landProgs().filter((x) => /^invS?\\|/.test(x)).map((x) => x.split(' ')[0])");
@@ -110,6 +124,52 @@ const NEWT_TASK_MS = 500;
   ok('Douady–Hubbard u = 0.5: the first frame makes no inverse program, the NEWT roots pass\'s included', k.made.length === 0, k);
   ok(`Douady–Hubbard u = 0.5: no task from the press to the first frame holds the main thread over ${NEWT_TASK_MS} ms`, Array.isArray(long) && Math.max(0, ...long) <= NEWT_TASK_MS, k);
   await ev('window.__svScrubUp(), 1');
+}
+
+// an all-style twin's program id: a carried variant's key without a style (carry…:, not carry…s<n>:)
+const TWIN = /\|carry(staged|whole)?(cz)?:/;
+// ---- a switch of scope at rest: the scope not shown linked while the view rests (its jobs last), on z^2's plane w1
+// (past the colour plane: drawn by the inverse pass, with programs of its own per scope; Everywhere's tests no shape)
+for (const [from, to] of [['all', 'in'], ['in', 'all']]) {
+  await open({ type: 'pown', params: { n: 2 } }, `warmscope${from}`, from);
+  await rest(1);
+  // (ready, read every animation frame from the first time it reads true at rest until the jobs are done: what is left of
+  // them then is the scope not shown's, whose links are no part of it)
+  const r0 = await settled({ max: 120000, until: `__cmwSteps().scope === '${from}' && __cmwSteps().ready.ready` });
+  await ev(`(() => { const w = window.__rdWatch = { off: [], stop: false }; const tick = () => { if (!__cmwSteps().ready.ready) w.off.push(Math.round(performance.now())); if (!w.stop) requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 1; })()`);
+  const r = await settled({ max: 120000, until: `__cmwSteps().scope === '${from}' && __cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0` });
+  const off = await ev('(() => { const w = window.__rdWatch; w.stop = true; return w.off; })()');
+  ok(`scope ${from}: plane w1 rests with its jobs done`, r0.ok && r.ok, { r0, r });
+  ok(`scope ${from}: ready stays true while the scope not shown links at rest`, off.length === 0, { off: off.slice(0, 5), n: off.length });
+  const p0 = await invProgs();
+  await ev(`__cmwSteps({ scope: '${to}' }), 1`);
+  const s = await settled({ max: 120000, until: `__cmwSteps().scope === '${to}' && !!__cmwSteps().rest && GLR.pendingLinks === 0` });
+  const p1 = await invProgs(), rec = await ev('__cmwSteps().rest');
+  // (the scope now shown's all-style twins, linked at rest after the switch for a later switch of style, are no part of it)
+  const k = info[`scope ${from} -> ${to}`] = { made: p1.filter((x) => !p0.includes(x) && !TWIN.test(x)), rest: rec, settled: s.ok };
+  ok(`scope ${from} -> ${to}: plane w1 is drawn by its own inverse pass (control)`, s.ok && !!rec && rec.path === 'inverse' && !rec.end, k);
+  ok(`scope ${from} -> ${to}: the switch makes no inverse program`, k.made.length === 0, k);
+}
+
+// ---- a switch of colour style at rest: the carried programs are compiled for the style shown, and the all-style twins of
+// the scope shown's are linked and drawn once at rest; after a switch (Tiles to Phase) the frames draw with them while
+// the new style's own programs link at rest
+{
+  await open({ type: 'pown', params: { n: 2 } }, 'warmstyle');
+  await rest(1);
+  const r = await settled({ max: 120000, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0' });
+  const p0 = await invProgs();
+  ok('style: plane w1 rests with its jobs done, its programs of the style shown and their all-style twins linked', r.ok && p0.some((x) => /\|carrywholes0:/.test(x)) && p0.some((x) => /\|carrywhole:/.test(x)), { r, p0 });
+  // (every animation frame from the switch until the new style's jobs are done: ready, and the plane's record at rest)
+  await ev(`(() => { const w = window.__stWatch = { off: 0, frames: [], stop: false }; const tick = () => { const q = __cmwSteps(); if (!q.ready.ready) w.off++; const r = q.rest; w.frames.push(r ? r.path + (r.end ? '+end' : '') : 'none'); if (!w.stop) requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 1; })()`);
+  await ev("__cmwSet('dc', 'phase'), 1");
+  const s = await settled({ max: 120000, until: '__cmwSteps().invWarm && GLR.pendingLinks === 0 && !!__cmwSteps().rest' });
+  const w = await ev('(() => { const w = window.__stWatch; w.stop = true; return { off: w.off, frames: [...new Set(w.frames)] }; })()');
+  const p1 = await invProgs();
+  const k = info['style Tiles -> Phase'] = { settled: s.ok, off: w.off, frames: w.frames, made: p1.filter((x) => !p0.includes(x)) };
+  ok('style Tiles -> Phase: every frame at rest from the switch on is plane w1\'s own inverse pass (its twin standing in)', s.ok && w.frames.every((f) => f === 'inverse'), k);
+  ok('style Tiles -> Phase: ready stays true from the switch on (the new style\'s links are no pane\'s yet)', w.off === 0, k);
+  ok('style Tiles -> Phase: the Phase programs link at rest (control)', k.made.some((x) => /\|carrywholes2:/.test(x)), k);
 }
 
 return { pass: fails.length === 0, fails, info };

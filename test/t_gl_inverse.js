@@ -6,14 +6,9 @@
 // multivalued op; the inverse program's leaf reaches each of its heavy helpers from one call site; and every program's
 // two stages agree on their varyings' centroid qualifier (GLR._src.DEFS). The GPU side is test/glsl_inverse_test.js.
 // Run: node test/t_gl_inverse.js
-const fs = require('fs'), vm = require('vm'), path = require('path');
-const root = path.join(__dirname, '..');
-const ctx = { console, performance: { now: () => 0 }, setTimeout, clearTimeout };
-vm.createContext(ctx);
-const { source } = require('./src_text');   // (gl.js: src/gl/*.js joined, as build.py does)
-const { inline } = require('../ci/glsl_inline.js');
-const NAMES = { cx: 'CX', symbolic: 'Symbolic', parse: 'Expr', derivs: 'Derivs', natpaths: 'NatPaths', sheets: 'Sheets', formulasteps: 'FormulaSteps', funcs: 'Funcs', invops: 'InvOps', invpatterns: 'InvPatterns', inverse: 'Inverse', recognize: 'Recognize', calc: 'Calc', glslroots: 'GLSLRoots', glsl: 'GLChain', regionlines: 'RegionLines', region: 'Region', constrpoc: 'ConstrPoc', constrortho: 'ConstrOrtho', constr: 'Constr', curves: 'Curves', palette: 'Palette', gl: 'GLR' };
-for (const f of Object.keys(NAMES)) vm.runInContext(source(f + '.js', path.join(root, 'src'), { esm: 'strip' }) + `\n;globalThis.${NAMES[f]} = ${NAMES[f]};`, ctx, { filename: f + '.js' });
+const fs = require('fs'), path = require('path');
+const { preprocess, functions, inline } = require('../ci/glsl_inline.js');
+const ctx = require('./lib/gl_vm').loadGL();   // (gl.js: src/gl/*.js joined, as build.py does)
 const { Funcs, Inverse, GLChain, GLR } = ctx;
 let bad = 0, n = 0;
 const check = (name, ok, info = '') => { n++; if (!ok) { bad++; console.log('FAIL', name, info); } };
@@ -353,6 +348,24 @@ for (const t of TYPES) {
   const carried = [['plane', prog(5, false, CARRY)], ['globe', prog(5, true, CARRY)], ['staged', prog(5, false, STAGED)], ['Cauchy', prog(5, false, Object.assign({ cz: true }, CARRY))]];
   check('the carried programs hold no copy of ixPattern, the plain one one', carried.every(([, src]) => !copies(src).has('ixPattern')) && copies(prog(5, false)).get('ixPattern') === 1,
     carried.map(([k, src]) => `${k} ${copies(src).get('ixPattern') || 0}`).join(', ') + `; plain ${copies(prog(5, false)).get('ixPattern')}`);
+  // (the whole plane's carried variant, IX_WHOLE: ixShapePx is its finiteness test, so it holds none of the shapes'
+  // level code, on the plane, on the globe and in the Cauchy style's variant; the plain carried one holds it)
+  const WHOLE = { carry: true, whole: true, pre: '#define IX_WHOLE 1\n', main: '' };
+  const wholes = [['plane', prog(5, false, WHOLE)], ['globe', prog(5, true, WHOLE)], ['Cauchy', prog(5, false, Object.assign({ cz: true }, WHOLE))]];
+  const levelCode = (src) => ['ixKindLevel', 'ixFromGrad', 'ixDirHalf'].map((f) => copies(src).get(f) || 0);
+  check('the whole plane\'s carried programs hold no copy of the shapes\' level code, the plain carried one at least one of each',
+    wholes.every(([, src]) => levelCode(src).every((k) => k === 0)) && levelCode(prog(5, false, CARRY)).every((k) => k >= 1),
+    wholes.map(([k, src]) => `${k} ${levelCode(src)}`).join(', ') + `; plain ${levelCode(prog(5, false, CARRY))}`);
+  check('the whole plane\'s carried program is at least 8 KB smaller inlined than the plain carried one',
+    inline(prog(5, false, CARRY)).size - inline(prog(5, false, WHOLE)).size >= 8 * 1024, `${inline(prog(5, false, CARRY)).size} vs ${inline(prog(5, false, WHOLE)).size}`);
+  // (one colour style, DC_STYLE: dcolorAt reads no uStyle and holds only that style's code, at least 1.5 KB less inlined
+  // than every style's; without it, dcolorAt picks the style by uStyle)
+  const styled = (n) => prog(5, false, { carry: true, pre: `#define DC_STYLE ${n}\n`, main: '' });
+  const dcAt = (src) => functions(preprocess(src).text).get('dcolorAt').text;
+  const general = inline(prog(5, false, CARRY)).size;
+  const perStyle = [0, 1, 2, 3, 4].map((n) => ({ n, kb: +((general - inline(styled(n)).size) / 1024).toFixed(2), uStyle: /\buStyle\b/.test(dcAt(styled(n))) }));
+  check('a carried program of one colour style: its dcolorAt reads no uStyle and is at least 1.5 KB smaller inlined, every style\'s reads it',
+    perStyle.every((r) => !r.uStyle && r.kb >= 1.5) && /\buStyle\b/.test(dcAt(prog(5, false, CARRY))), JSON.stringify(perStyle));
   // (SwiftShader's programs, IX_CHAIN3_CALLS: ixChain3 is three calls, the chain three times, six with a staged shape)
   const sw = (src) => copies('#define IX_CHAIN3_CALLS 1\n' + src).get('chainRange');
   check('IX_CHAIN3_CALLS: the carried program holds 3 copies of chainRange', sw(prog(5, false, CARRY)) === 3, sw(prog(5, false, CARRY)));
@@ -360,6 +373,34 @@ for (const t of TYPES) {
   // (the count sees a second call site: ixCarryCol calling dcolorD twice)
   const one = prog(5, false, CARRY), two = one.replace('  return dcolorD(w, wx, wy);', '  if (uGt == 99) return dcolorD(w, wx, wy);\n  return dcolorD(w, wx, wy);');
   check('a second dcolorD call site counts as a second copy', two !== one && copies(two).get('dcolorD') === 2, copies(two).get('dcolorD'));
+  // the carried colour (dcolorAt): the styles share the call sites of their wheel colours (pwheel: the first, the
+  // second of Contours and Grid, Grid's third) and of the lines whose widths scale with uDpr (iso * dfade: two shared
+  // by Contours and Grid, Grid's two at g / 5; iso0: one shared, Grid's second), with the arguments chosen by the
+  // style; the lines of a constant width keep their own calls (Modulus's isolines at 1 px, the Tiles' |w| = 1 at 1.25)
+  const sites = (src, fn) => {
+    const calls = {};
+    for (const m of functions(preprocess(src).text).get(fn).body.matchAll(/\b([A-Za-z_]\w*)\s*\(/g)) calls[m[1]] = (calls[m[1]] || 0) + 1;
+    return calls;
+  };
+  const SITES = [['dcolorAt', { pwheel: 3, iso: 5, dfade: 5, iso0: 3 }]];
+  for (const [fn, want] of SITES) {
+    const got = sites(one, fn);
+    for (const [f, k] of Object.entries(want)) check(`${fn} calls ${f} from ${k} site${k > 1 ? 's' : ''}`, got[f] === k, `${got[f]} sites`);
+  }
+  // (the count sees a second call site)
+  const twoP = one.replace('  vec3 p0 = classic && uPal != 2 ? pb : pwheel(', '  vec3 p0 = uPal == 9 ? pwheel(th, 0.5, ref, pb) : classic && uPal != 2 ? pb : pwheel(');
+  check('a fourth pwheel call site counts as a fourth site', twoP !== one && sites(twoP, 'dcolorAt').pwheel === 4, sites(twoP, 'dcolorAt').pwheel);
+  // code that every draw of a program leaves unused is not compiled in: the formula shapes' path where the program's
+  // formula bundle is empty (programs are built per bundle); in the staged program, the tail rule (its shapes, of later
+  // planes, never have the tail flag: uIxTail 0) and the Lambda rule at the shape's own plane
+  const noForm = copies(prog(5, false)), withForm = copies(prog(5, false, undefined, [form.source]));
+  check('the formula path (ixCentral, ixFormLevel) only in a program with a formula bundle', !noForm.has('ixCentral') && !noForm.has('ixFormLevel') && withForm.get('ixCentral') === 1,
+    `without ${noForm.get('ixCentral') || 0}, with ${withForm.get('ixCentral') || 0}`);
+  const staged = prog(5, false, STAGED);
+  check('the tail rule (ixDKTail, uIxTail) in the carried program, not in the staged one', copies(one).has('ixDKTail') && !copies(staged).has('ixDKTail') && !/\buIxTail\b/.test(preprocess(staged).text));
+  const logSteps = [St('log')], logInfo = GLChain.build(logSteps, logSteps.map(Funcs.build));
+  const logProg = (extra) => GLR._src.invSources(5, false, [], extra, logInfo)[1];
+  check('a log chain\'s Lambda rule (ixDirHalf) in the carried program, not in the staged one', /#define IX_LAM 1/.test(logInfo.inverse.lib) && copies(logProg(CARRY)).has('ixDirHalf') && !copies(logProg(STAGED)).has('ixDirHalf'));
 }
 // ---- every program's stages agree on their varyings' centroid qualifier (GLSL ES 3.00 4.3.9: a mismatch fails the link) ----
 {

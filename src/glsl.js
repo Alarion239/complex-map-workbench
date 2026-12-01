@@ -3227,11 +3227,12 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
       fams.push(j);
       emit(j - 1, R, d + 2, true);
       fams.pop();
-      // the early stop (3.6) against the K-th key, or with K > B the tail rule (gl.js ixDKTail) against the buffer's
-      // last key, for a side still in range up to infinity, without a hole, whose last three members covered
+      // the early stop (3.6) against the K-th key, or with K > B the tail rule (gl.js ixDKTail, none in a staged
+      // program) against the buffer's last key, for a side still in range up to infinity, without a hole, whose last
+      // three members covered
       out.push(`${i4}if (${s('act')} && uIxStopOp == ${j} && ixLastOk) {`,
         `${i4}  float ${s('sk')} = ixDK(); bool ${s('tl')} = false;`,
-        `${i4}  if (!(${s('sk')} < 1e37) && !(${s('hl')} <= ${s('hh')}) && (${s('goUp')} ? ${s('cU')} >= 3 && ${s('hi')} >= IX_INF : ${s('cD')} >= 3 && ${s('lo')} <= -IX_INF)) { ${s('sk')} = ixDKTail(); ${s('tl')} = true; }`,
+        `#ifndef IX_STAGED\n${i4}  if (!(${s('sk')} < 1e37) && !(${s('hl')} <= ${s('hh')}) && (${s('goUp')} ? ${s('cU')} >= 3 && ${s('hi')} >= IX_INF : ${s('cD')} >= 3 && ${s('lo')} <= -IX_INF)) { ${s('sk')} = ixDKTail(); ${s('tl')} = true; }\n#endif`,
         `${i4}  if (${s('sk')} < 1e37 && ${isLog ? `ixStopLog(${j}, ${s('st')}, ${s('goUp')}, ${s('sk')})` : `ixStop${'Add'}(${j}, ${s('st')}, ${s('goUp')}, ${s('u0')} + ${s('m')} * ${s('st')}, ${s('sk')})`}) { if (${s('tl')}) ixTailInf = true; if (${s('goUp')}) ${s('aU')} = false; else ${s('aD')} = false; }`,
         `${i4}}`,
         `${i2}}`,
