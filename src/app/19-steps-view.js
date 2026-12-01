@@ -2194,7 +2194,7 @@
       // farthest opaque (svCarryLook at base 1))
       const hl = drew ? svHomPaths(b, u, span).h : null, look = hl ? svCarryLook(1, hl.list[0], { a: span ? span.a : b - 1, b, u }, T) : null;
       svGlideRec = { b, u, all: !!span, path: drew ? 'inverse' : why.r === SV_NO_AREA ? 'none' : 'mesh', reason: why.r, key: kp && kp.prep ? (z) => Inverse.sheetKey(kp.prep, z) : null, per: kp && kp.prep && kp.prep.per ? [kp.prep.per.re, kp.prep.per.im] : null, ops: kp && kp.plan ? kp.plan.ops.map((o) => o.kind) : null, H: F, Hb, view: Object.assign({}, pane.view), w: pane.w, h: pane.h, sheets: sheets.length + 1, sheetW: sheets.length ? svSheetMemo.W : null, sheetKs: sheets.length ? [sheets[0].offs.map(() => 0), ...sheets.map((v) => v.offs)] : null,
-        sat, ...(look && { alpha: look.alpha }) };
+        sat, tie: sheets.length ? svTieLast : null, ...(look && { alpha: look.alpha }) };
     };
     const colour = () => {
       // (the other sheets' copies, svGlideSheets, nearest the principal sheet first)
@@ -2204,9 +2204,9 @@
       // planes' plots under them (drawColorPlot's under), plane a's no-value colour first so that it stays over plane
       // b's. Two copies that meet along a cut's image each cover part of its pixels: saturate makes those parts the whole
       // pixel, where painter's order leaves the plots showing through as a line (#2069). Where copies overlap, the first
-      // drawn wins, as the last drawn does in painter's order, so each pixel's winner is painter's. A pass that cannot
-      // draw sends the frame back to painter's order below, from a fresh frame. SV.glideSat 0 (a test hook's) keeps
-      // painter's order; not with a repeat's plan (REPT), whose pass writes marks, not colours)
+      // drawn wins, as the last drawn does in painter's order, so each pixel's winner is painter's (sheets k and −k:
+      // svTieHalves, by the half of the pane). A pass that cannot draw sends the frame back to painter's order below,
+      // from a fresh frame. SV.glideSat 0: painter's order; not with a repeat's plan (REPT), whose pass writes marks)
       // (the plots under them as svPlotsUnder keeps them: drawn back from the kept layer under the copies (layerDraw's
       // under); with no layer of their key, drawn into the layer first (GLR.layerInto), not into the frame)
       if (sheets.length && !frame.open && SV.glideSat !== 0 && svExactGlide(b, u, null) && !svHomPaths(b, u, null).h.paths.some((p) => p.plan.ops.some((o) => o.kind === 'REPT'))) {
@@ -2222,7 +2222,7 @@
         }
         let drew = false;
         frame.sat = true;
-        try { drew = svCarryExactHom(pane, b, u, T, frame, { r: null }, null) && sheets.every((v) => svOnSheets(v, () => svCarryExactHom(pane, b, u, T, frame, { r: null }))); } finally { frame.sat = false; }
+        try { drew = svCarryExactHom(pane, b, u, T, frame, { r: null }, null) && svTieHalves(pane, sheets).every((h) => svTieDraw(pane, frame, h, (v) => svOnSheets(v, () => svCarryExactHom(pane, b, u, T, frame, { r: null })))); } finally { frame.sat = false; }
         if (drew) {
           if (kept && GLR.layerDraw(SV_PLOTS, true)) { if (!fresh) svPlotsUse.kept++; }
           else {
@@ -2246,7 +2246,7 @@
       // blended in; else the carried meshes below, with the planes' plots)
       // (painter's order: the copies first, the farthest from the principal sheet first: where they meet, a nearer sheet
       // is drawn over a farther one, and the principal one over them all)
-      for (const v of sheets.slice().reverse()) svOnSheets(v, () => svCarryExactHom(pane, b, u, T, frame, { r: null }) || svCarryRegions(pane, map, T, b, frame, null));
+      for (const h of svTieHalves(pane, sheets)) svTieDraw(pane, frame, h, (v) => (svOnSheets(v, () => svCarryExactHom(pane, b, u, T, frame, { r: null }) || svCarryRegions(pane, map, T, b, frame, null)), true), true);
       if (!still && (map.mode === 1 || map.mode === 3) && !isDeriv(b)) {
         const span = svSpanPaths(bt), why = { r: null }, drew = svCarryExactHom(pane, b, u, T, frame, why, span);
         record(drew, why, span, sheets, false);
