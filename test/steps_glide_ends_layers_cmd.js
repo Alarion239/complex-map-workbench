@@ -5,9 +5,10 @@
 // over the pane of each pixel's largest channel difference (0..255, held_frames.js's compare):
 // - the frame held at x = 1 + EPS against the rest frame on w₁, and the one held at 2 - EPS against the rest frame on
 //   w₂, each at most MAX_MEAN (a sheet drawn twice where the meshes overlap is about 22 levels off over that part);
-// - from PIN_FROM on, at most PIN_MAX pinholes in each of the two glide frames: pixels more than PIN_TOL apart (largest
+// - from PIN_FROM on, at most PIN_MAX pinholes in each of the four frames: pixels more than PIN_TOL apart (largest
 //   channel) from each of their four neighbours, as a pixel neither the whole plane's mesh nor the ring draws a sheet at
-//   shows (zoomed out, the frame's own outlines and band edges give hundreds; the rest frames' counts are in info);
+//   shows, or two sheets swapped where they tie (zoomed out, the frame's own outlines and band edges give hundreds, in
+//   the rest frames as in the glide's, so the counts there are in info);
 // - controls: both frames are the carried meshes' (path 'mesh'), drawn in layers (GLR.carryLayerFrames grows), and
 //   from ×4 on the steps view's outer ring is among them (__cmwSvRing: the whole plane's mesh covers the plane past the
 //   window's edge too, and so does the ring).
@@ -57,7 +58,7 @@ for (const k of SCALES) {
   ok(`×${k}: control: the glide's frames are drawn in layers`, o.layers > 0, o);
   if (k >= RING_FROM) ok(`×${k}: control: the outer ring is drawn`, o.ring.every(Boolean), o);
   ok(`×${k}: the frame at ${1 + EPS} is the rest frame on w₁ (mean ≤ ${MAX_MEAN})`, o.start != null && o.start <= MAX_MEAN, o);
-  if (k >= PIN_FROM) ok(`×${k}: at most ${PIN_MAX} pinholes in each glide frame (pixels over ${PIN_TOL} from all four neighbours)`, o.pins[1] <= PIN_MAX && o.pins[2] <= PIN_MAX, o);
+  if (k >= PIN_FROM) ok(`×${k}: at most ${PIN_MAX} pinholes in each frame, at rest and held (pixels over ${PIN_TOL} from all four neighbours)`, o.pins.every((n) => n <= PIN_MAX), o);
   ok(`×${k}: the frame at ${2 - EPS} is the rest frame on w₂ (mean ≤ ${MAX_MEAN})`, o.end != null && o.end <= MAX_MEAN, o);
 }
 return { pass: fails.length === 0, fails, info };
