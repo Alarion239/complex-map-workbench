@@ -404,6 +404,8 @@
   window.__cmwLandTicks = () => (render3D.ticks || []).slice();
   // the last Landscape frame's axis names (the plane's Re and Im, the height's), as boxes [x, y, w, h] in CSS px of the pane's canvas
   window.__cmwLandNames = () => (render3D.names || []).map((r) => r.slice());
+  // (the name the height ruler gives the height on the last frame, the F of |F|)
+  window.__cmwLandHeight = () => render3D.hName || null;
   // the left key's kind and the caption it draws now (the key is drawn here, so a read never waits for a frame): the
   // caption's ink box in the key's px (capBox) and how much it is narrowed (capK, 1 for not at all; both null when the
   // caption is not drawn), the ring's −i label's box (labelBox, null with no ring or none drawn), and the carried key's
