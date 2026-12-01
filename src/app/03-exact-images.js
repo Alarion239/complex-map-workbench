@@ -219,14 +219,14 @@
     }
     return v;
   }
-  function invPrep(plan, s, budget) {
+  function invPrep(plan, s, budget, a, b) {
     const key = `${plan._ck}|${winKey()}|${shapeKey(s)}`;
     let e = invPreps.get(key);
     if (e) { invPreps.delete(key); invPreps.set(key, e); return e; }
     if (budget && prepMs > 4 && shapeBounded(s)) { prepDeferred = true; return null; }
     const t0 = performance.now();
     let prep;
-    try { prep = Inverse.prepare(plan, { win: clipWin, shape: s, sing: invSing(plan) }); } catch (err) { prep = { ok: false, reason: 'prepare: ' + (err && err.message) }; }
+    try { prep = Inverse.prepare(plan, { win: keyWinFor(a, b), shape: s, sing: invSing(plan) }); } catch (err) { prep = { ok: false, reason: 'prepare: ' + (err && err.message) }; }
     prepMs += performance.now() - t0;
     e = { key, prep, box: undefined };
     invPreps.set(key, e);
@@ -481,7 +481,7 @@
     if (forceFwd.has(s.id)) return F('forced forward');
     const recs = o.recs || lastRecs, rec = recs && recs.get(s.id);
     if (rec && !rec.ok) return rec.pending ? { path: 'pending', reason: rec.reason } : F(rec.reason || 'shape record');
-    const e = invPrep(plan, s, !!o.budget);
+    const e = invPrep(plan, s, !!o.budget, m.a || 0, m.b || 0);
     if (!e) return F('preparation deferred a frame');
     if (!e.prep.ok) return F(e.prep.reason || 'shape not eligible');
     if (!offRender && viewKind === 'flat' && guardDemotes(role, s, plan, e)) return F('cost guard');
@@ -642,7 +642,7 @@
     if (!prep) {
       try {
         if (!own && (!h.sing || h.sing.k !== winKey())) h.sing = { k: winKey(), v: Inverse.keySing(h.plan, clipWin, h.per, h.wOf || null) };
-        prep = Inverse.prepare(h.plan, { win: clipWin, shape: s, sing: own || h.sing.v, per: h.per });
+        prep = Inverse.prepare(h.plan, { win: keyWinFor(a, b), shape: s, sing: own || h.sing.v, per: h.per });
       } catch (err) { prep = { ok: false, reason: 'prepare: ' + (err && err.message) }; }
       h.preps.set(wk, prep);
     }
