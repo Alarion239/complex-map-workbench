@@ -1074,8 +1074,8 @@
       ctx.globalAlpha = 1;
     }
     // a focused d/dz step plots its stage w_k (a function of z), any other step its own map f_k; the steps view names what
-    // the height reads on the shown plane (svHeightName)
-    const Fn = SV.on ? svHeightName('text') : S.focus === 0 ? 'F' : (typeof isDeriv === 'function' && isDeriv(S.focus) ? `w${sub(S.focus)}` : `f${sub(S.focus)}`);
+    // the height reads on the shown plane (svHeightName of leftStage: mid-glide the plane the floor's axis names name)
+    const Fn = SV.on ? svHeightName('text', leftStage()) : S.focus === 0 ? 'F' : (typeof isDeriv === 'function' && isDeriv(S.focus) ? `w${sub(S.focus)}` : `f${sub(S.focus)}`);
     render3D.hName = Fn;   // (tests: __cmwLandHeight)
     const tl = { log: [['|', false], [Fn, true], ['|', false]], abs: [['|', false], [Fn, true], ['|', false]], re: [['Re ', false], [Fn, true]], im: [['Im ', false], [Fn, true]] }[S.height || 'log'];
     // above the ruler; if a tick label is there, further up, then beside the top of the ruler
