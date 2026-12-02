@@ -213,11 +213,37 @@ const InvPatterns = (() => {
   // next member's circle has radius r = |y +- al p|^inv ia, so its points z have |z - the window's centre| >= r - sp.F (F
   // the most c0 is from that centre), and the key log2(1 + |z - centre| / R) + its singular terms (each at least 0) is
   // at least log2(1 + max(0, r - F) / R); else -Infinity
+  // (the bound less POW_EPS (r + F), the float32 rounding of r - F on the GPU, its twin: far from c0 at a deep zoom
+  // that rounding passes a step of the key)
+  const POW_EPS = 4.77e-7;
   function powStopLB(sp, R, u, p, goUp) {
-    const y = add(mul(sp.al, u), sp.be), ap = scale(mul(sp.al, p), goUp ? 1 : -1);
-    return y.re * ap.re + y.im * ap.im < 0 ? -Infinity : Math.log2(1 + Math.max(0, Math.pow(abs(add(y, ap)), sp.inv) * sp.ia - sp.F) / R);
+    const y = add(mul(sp.al, u), sp.be), ap = scale(mul(sp.al, p), goUp ? 1 : -1), r = Math.pow(abs(add(y, ap)), sp.inv) * sp.ia;
+    return y.re * ap.re + y.im * ap.im < 0 ? -Infinity : Math.log2(1 + Math.max(0, r - sp.F - POW_EPS * (r + sp.F)) / R);
   }
-  return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, powStopLB };
+  // powStopSet(prep, pre, affOf, win): prep's stop by the power prefix of the ops pre before its window family (prep.stopPow,
+  // its F the most its circles' centre is from win's centre) -> whether there is one
+  function powStopSet(prep, pre, affOf, win) {
+    prep.stopPow = powPrefix(pre, affOf);
+    if (prep.stopPow) prep.stopPow.F = abs(add(prep.stopPow.c0, CX.C(-0.5 * (win.x0 + win.x1), -0.5 * (win.y0 + win.y1))));
+    return !!prep.stopPow;
+  }
+  // opFeatures(ops, isAdd): an inverse program's compile-time features (GLChain.buildInverse's defines): lam, Lambda = log z
+  // can reach a leaf (op 0 is LOG or ROOTPOW); mob, the Mobius-prefix centre and stop can apply (an additive family, isAdd,
+  // behind AFF / MOB ops with at least one MOB); pow, the power prefix's stop can (one behind AFF / MOB ops and one IPOW: the
+  // program has the stop's code wherever that holds, and Inverse.prepare sets it where powPrefix finds the prefix, the IPOW
+  // of degree over 1 and the rest affine); anc, an ATANH / ATAN op can be the saturation anchor of a plan (SPEC 13.12);
+  // rept, a REPT op
+  function opFeatures(ops, isAdd) {
+    const before = (j, ok) => ops.slice(0, j).every((q) => ok.includes(q.kind));
+    return {
+      lam: ops.length > 0 && (ops[0].kind === 'LOG' || ops[0].kind === 'ROOTPOW'),
+      mob: ops.some((o, j) => isAdd(o) && before(j, ['AFF', 'MOB']) && ops.slice(0, j).some((q) => q.kind === 'MOB')),
+      pow: ops.some((o, j) => isAdd(o) && before(j, ['AFF', 'MOB', 'IPOW']) && ops.slice(0, j).filter((q) => q.kind === 'IPOW').length === 1),
+      anc: ops.some((o) => o.kind === 'ATANH' || o.kind === 'ATAN'),
+      rept: ops.some((o) => o.kind === 'REPT'),
+    };
+  }
+  return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, powStopLB, powStopSet, opFeatures };
 })();
 import { CX } from './cx.js';
 import { GLR } from './gl.js';

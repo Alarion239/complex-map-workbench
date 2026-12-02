@@ -3323,17 +3323,16 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
     let slots = 0;
     ops.forEach((o, j) => { o.j = j; o.cell = slots; slots += ixSlots(o); });
     const S = Math.max(1, slots), N = Math.max(1, ops.length);
-    // compile-time features of this op list (smaller programs): IX_LAM, Lambda = log z can reach a leaf (op 0 is LOG or
-    // ROOTPOW); IX_MOB, the Mobius-prefix centre and stop can apply (an additive family whose prefix is AFF / MOB with
-    // at least one MOB)
-    const lam = ops.length > 0 && (ops[0].kind === 'LOG' || ops[0].kind === 'ROOTPOW');
-    const mob = ops.some((o, j) => IX_ADD[o.kind] && ops.slice(0, j).every((q) => q.kind === 'AFF' || q.kind === 'MOB') && ops.slice(0, j).some((q) => q.kind === 'MOB')), pow = ops.some((o, j) => IX_ADD[o.kind] && ops.slice(0, j).filter((q) => q.kind === 'IPOW').length === 1 && ops.slice(0, j).every((q) => q.kind === 'AFF' || q.kind === 'MOB' || q.kind === 'IPOW'));
-    // IX_ANC: an ATANH / ATAN op can be the saturation anchor of a plan (SPEC 13.12; Inverse.prepare decides, uAncJ
-    // names the op): its member records the stable offset from +-1 (+-i) for the leaf (gl.js ixAnchorPx)
-    const anc = ops.some((o) => o.kind === 'ATANH' || o.kind === 'ATAN');
-    const rept = ops.some((o) => o.kind === 'REPT');
+    // compile-time features of this op list (smaller programs; Inverse.opFeatures): IX_LAM, Lambda = log z can reach a
+    // leaf; IX_MOB, the Mobius-prefix centre and stop can apply; IX_POW, the power prefix's stop can (compiled wherever
+    // an additive family has one IPOW and AFF / MOB ops before it, more broadly than Inverse.prepare sets the stop, which
+    // also wants the IPOW's degree over 1 and no MOB); IX_ANC, an ATANH / ATAN op can be the saturation anchor of a plan
+    // (SPEC 13.12; Inverse.prepare decides, uAncJ names the op): its member records the stable offset from +-1 (+-i) for
+    // the leaf (gl.js ixAnchorPx)
+    const { lam, mob, pow, anc, rept } = Inverse.opFeatures(ops, (o) => !!IX_ADD[o.kind]);
     const head = glsl`${rept ? reptGlobals() : ''}#define IX_LAM ${lam ? 1 : 0}
-#define IX_MOB ${mob ? 1 : 0}${'\n#define IX_POW ' + (pow ? 1 : 0)}
+#define IX_MOB ${mob ? 1 : 0}
+#define IX_POW ${pow ? 1 : 0}
 #define IX_ANC ${anc ? 1 : 0}
 ${anc ? INV_ANC : ''}
 uniform vec4 uInv[${S}];
