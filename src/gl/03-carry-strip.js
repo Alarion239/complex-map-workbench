@@ -50,7 +50,7 @@ void main() {
   // CARRY_FS (the key's, at the pixel centre) with the source point solved for at the pixel instead of read from vP
   const CARRY_STRIP_FS = () => {
     const fs = CARRY_FS(false, true, false, false, false);
-    const solve = glsl`vec2 sa = vP;
+    const solve = glsl`vec2 sa = vP; float stripCov = 1.0;
   {
     vec2 w = uCenter + uCenterLo + (gl_FragCoord.xy - 0.5 * uPx) * (2.0 / (uScale * uPx));
     float pxw = 2.0 / (uScale.x * uPx.x);
@@ -58,12 +58,13 @@ void main() {
     const float STRIP_OFF = ${STRIP_OFF.toExponential()};
     vec2 z = sa;
     bool ok = false;
+    float dd = 0.0;
     for (int i = 0; i < max(${STRIP_ITERS}, uNoUnroll); i++) {
       vec2 fz = mapPoint(z) - w;
       vec2 e = 1e-3 * max(length(z), 1e-20) * ray;
       vec2 df = mapPoint(z + e) - w - fz;
       vec2 dq = vec2(dot(df, e), df.y * e.x - df.x * e.y) / dot(e, e);
-      float dd = dot(dq, dq);
+      dd = dot(dq, dq);
       if (!(dd > 0.0)) break;
       vec2 st = vec2(dot(fz, dq), fz.y * dq.x - fz.x * dq.y) / dd;
       float sl = length(st), mx = 0.5 * length(z);
@@ -75,9 +76,30 @@ void main() {
       if (along > 0.0 && across * uStripSide < STRIP_OFF * along) z = along * ray + uStripSide * STRIP_OFF * along * vec2(-ray.y, ray.x);
       if (length(z - z0) < 1e-5 * (1.0 + length(z))) { ok = true; break; }
     }
-    if (!(ok && length(mapPoint(z) - w) <= 0.5 * pxw)) discard;
+    float res = length(mapPoint(z) - w);
+    if (!(ok && res <= 0.5 * pxw)) discard;
+    // (uStripAA: the fragment's cover of its pixel, by the signed distance of the pixel's centre to the lip's image in px:
+    // inside, |f'(z)| times z's distance from the ray; past it, where z stays on the lip, the residual)
+    if (uStripAA == 1) {
+      float al = dot(z, ray), ac = (ray.x * z.y - ray.y * z.x) * uStripSide;
+      float d = ac > 1.5 * STRIP_OFF * al ? sqrt(dd) * ac / pxw : -res / pxw;
+      stripCov = clamp(0.5 + d, 0.0, 1.0);
+    }
     sa = z;
   }`;
-    if (!fs.includes('vec2 sa = vP;')) throw new Error('CARRY_STRIP_FS: CARRY_FS reads its source point otherwise');
-    return 'uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uScale; uniform vec2 uPx; uniform float uStripTh; uniform float uStripSide;\n' + fs.replace('vec2 sa = vP;', solve);
+    const col = 'chainRange(sa, uGs, uGt)), 1.0);';
+    if (!fs.includes('vec2 sa = vP;') || fs.split(col).length !== 2) throw new Error('CARRY_STRIP_FS: CARRY_FS reads its source point or writes its colour otherwise');
+    return 'uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uScale; uniform vec2 uPx; uniform float uStripTh; uniform float uStripSide; uniform int uStripAA;\n' + fs.replace('vec2 sa = vP;', solve).replace(col, 'chainRange(sa, uGs, uGt)), stripCov);');
   };
+  // ---------------- the carried meshes' yield to their strips (#2916; CARRY_FS's hook) ----------------
+  // Where a sheet's strips blend its seam by cover (uStripAA), the sheet's meshes leave the strips the pixels within
+  // uLipYield.w device px of a lip's image they are drawn on: a mesh's fragment there would be the strip's next peel layer,
+  // behind it, and fill the part of the pixel the strip leaves to the other side. uLipYield: the cut's ray from 0 (its
+  // cosine and sine), the lips (1: uStripSide 1's, 2: -1's, as bits; 0: none) and the width; the distance in px is z's
+  // from the ray over z's own step a pixel (the map conformal)
+  const LIP_YIELD_DECL = ' uniform vec4 uLipYield;';
+  const LIP_YIELD_FS = `
+  { vec2 lzx = dFdx(sa), lzy = dFdy(sa); float lpz = max(length(lzx), length(lzy));
+    int lm = int(uLipYield.z + 0.5);
+    if (lm != 0) { float lal = dot(sa, uLipYield.xy), lac = uLipYield.x * sa.y - uLipYield.y * sa.x;
+      if (lal > 0.0 && (lm & (lac > 0.0 ? 1 : 2)) != 0 && abs(lac) < uLipYield.w * lpz) discard; } }`;

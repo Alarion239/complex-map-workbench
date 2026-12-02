@@ -4,7 +4,8 @@
   // key, as the meshes'), th (the source cut's angle, radians), r: [r0, r1] (the lip's |z|), n (segments a lip), lim (the
   // longest segment's place, device px), depth (carryDraw's: the strips share the meshes' depth, after them, so a strip's
   // fragment is kept only where its point is in front of what the sheet's meshes drew there), sides (the lips drawn, by
-  // uStripSide: both, [1, -1], when left out) }. False while the program links
+  // uStripSide: both, [1, -1], when left out), aa (the seam's pixels by the strip's cover: in a layer its alpha, which the
+  // layers' composite reads, CARRY_LAYERS_FS; drawn into the frame, blended over it) }. False while the program links
   function drawCarryStrip(st) {
     const P = program('carryStrip', st.map);
     if (!P) return false;
@@ -13,9 +14,18 @@
     view2D(P, st.view, st.dpr || 1, null);
     keyUniforms(P, k);
     u1i(P, 'uGs', st.carry.s); u1i(P, 'uGt', st.carry.T); dcUniforms(P, st.carry, st.dpr || 1);
-    u1f(P, 'uStripTh', st.th); u2f(P, 'uStripR', st.r[0], st.r[1]); u1i(P, 'uStripN', st.n); u1f(P, 'uStripLim', st.lim);
+    u1f(P, 'uStripTh', st.th); u2f(P, 'uStripR', st.r[0], st.r[1]); u1i(P, 'uStripN', st.n); u1f(P, 'uStripLim', st.lim); u1i(P, 'uStripAA', st.aa ? 1 : 0);
     gl.bindVertexArray(empty());
-    carryDraw(k, st.depth, () => { for (const side of st.sides || [1, -1]) { u1f(P, 'uStripSide', side); gl.drawArrays(gl.TRIANGLES, 0, 6 * st.n); } });
+    carryDraw(k, st.depth, () => {
+      if (st.aa && !peelOn) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
+      for (const side of st.sides || [1, -1]) { u1f(P, 'uStripSide', side); gl.drawArrays(gl.TRIANGLES, 0, 6 * st.n); }
+    });
     gl.bindVertexArray(null);
     return true;
+  }
+  // the meshes' yield to the strips (LIP_YIELD_FS) of program Q: lip { th (the cut's angle, radians), sides (uLipYield.z's
+  // bits), px (the width, device px) }, or none
+  function lipUniforms(Q, lip) {
+    if (lip && lip.sides) u4f(Q, 'uLipYield', Math.cos(lip.th), Math.sin(lip.th), lip.sides, lip.px);
+    else u4f(Q, 'uLipYield', 0, 0, 0, 0);
   }
