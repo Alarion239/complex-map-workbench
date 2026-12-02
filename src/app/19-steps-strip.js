@@ -18,12 +18,22 @@
   // whose other side is the chain as it is, the copy's side of the principal sheet's seam. A copy's other lips border
   // copies, under the principal sheet, which is drawn last: where it leaves a pixel (its cells too coarse past clipWin,
   // #2907) a strip there would show a copy in front of it. SV.strip 2 (a test hook's): every lip of every sheet
+  // (kept for the steps, built forms, chain and b it was found for: a sheet's draws ask it several times a frame)
+  let svStripMemo = null;
   function svStripSides(b) {
-    if (!svStripOwn || SV.strip === 2) return [1, -1];
-    const k = (st) => (st && st.params && st.params.k) || 0, j = b - 1;
-    if (S.steps.some((st, i) => i !== j && k(st) !== k(svStripOwn[i]))) return [];
-    const e = Funcs.sheetSteps(S.steps, built).find((x) => x.k === b), n = e ? e.n : 0, d = k(S.steps[j]) - k(svStripOwn[j]);
-    return [1, -1].filter((s) => { const o = d + s * SV_STRIP_TURN; return n > 0 ? ((o % n) + n) % n === 0 : o === 0; });
+    const m = svStripMemo;
+    if (m && m.steps === S.steps && m.built === built && m.own === svStripOwn && m.b === b && m.strip === SV.strip) return m.sides;
+    let sides = [1, -1];
+    if (svStripOwn && SV.strip !== 2) {
+      const k = (st) => (st && st.params && st.params.k) || 0, j = b - 1;
+      if (S.steps.some((st, i) => i !== j && k(st) !== k(svStripOwn[i]))) sides = [];
+      else {
+        const e = Funcs.sheetSteps(S.steps, built).find((x) => x.k === b), n = e ? e.n : 0, d = k(S.steps[j]) - k(svStripOwn[j]);
+        sides = sides.filter((s) => { const o = d + s * SV_STRIP_TURN; return n > 0 ? ((o % n) + n) % n === 0 : o === 0; });
+      }
+    }
+    svStripMemo = { steps: S.steps, built, own: svStripOwn, b, strip: SV.strip, sides };
+    return sides;
   }
   // whether a sheet's carried meshes on map, to plane b, have strips: svCarryRegions then leaves the last of the meshes'
   // shared depth to them (svCarryStrip's depth, carryDraw's)
