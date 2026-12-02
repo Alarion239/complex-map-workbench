@@ -414,6 +414,7 @@
   let resFrames = 0;   // the frames carryResolve drew (the tests read it: carryResolveFrames)
   function peelFree() {
     if (!peel) return;
+    if (peel.src) gl.deleteTexture(peel.src);
     gl.deleteFramebuffer(peel.fbo); gl.deleteTexture(peel.col); peel.dep.forEach((t) => gl.deleteTexture(t));
     if (peel.kmin) gl.deleteTexture(peel.kmin);
     if (peel.kpos) gl.deleteTexture(peel.kpos);
@@ -543,7 +544,7 @@
   // the order it resolves, the tied sheets by their tie order, so each layer is one sheet where they tie too. The band is
   // about the front group's key alone: a second group of tied sheets behind it (z³ + z⁶'s outer ring of three) peels by
   // the key's own order)
-  function carryLayers(alpha, draw, band = null, ord = 0, noCompile = false) {
+  function carryLayers(alpha, draw, band = null, ord = 0, noCompile = false, defer = null) {
     if (!ok || peelBad || peelOn || resOn) return null;
     let n = Math.min(PEEL_MAX, invK(alpha));
     if (n < 2) return null;
@@ -555,6 +556,7 @@
     const Q = noCompile ? programLinked('carryLayers') : program('carryLayers'), T = Q ? peelTarget(n) : null;
     if (!T) return null;
     let done = true, nq = null;
+    const S = band == null ? deferProgram(defer, T) : null;
     if (band != null) {
       peelRes = true;
       try { done = resMin(T, band, draw, ord); } finally { peelRes = false; }
@@ -565,14 +567,17 @@
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo);
     try {
       for (let j = 0; j < n && done; j++) {
-        gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T.col, 0, j);
+        if (S) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, T.src, 0);
+        else gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T.col, 0, j);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, T.dep[j & 1], 0);
         gl.activeTexture(gl.TEXTURE0 + PEEL_UNIT); gl.bindTexture(gl.TEXTURE_2D, T.dep[(j + 1) & 1]);
         gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         peelOn = j + 1;
         const q = !peelQ || peelQ.length <= j ? gl.createQuery() : null;
         if (q) gl.beginQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE, q);
-        done = draw();
+        deferNow = !!S;
+        try { done = draw(); } finally { deferNow = false; }
+        if (S && done) { deferShade(S, defer, T, j); if (j === 0) deferFrames++; }
         if (q) { gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE); (nq || (nq = [])).push(q); }
       }
     } finally { peelOn = 0; resOn = 0; gl.colorMask(maskRGB, maskRGB, maskRGB, maskA); }
@@ -773,7 +778,7 @@
   // the ring's), or null
   function keyUniforms(Q, k, own = null) {
     u1i(Q, 'uKeyOn', k ? 1 : 0);
-    u1i(Q, 'uPeelOn', k && peelOn ? (peelOn > 1 ? 1 : 2) : 0); u1i(Q, 'uPeelD', PEEL_UNIT);
+    u1i(Q, 'uPeelOn', k && peelOn ? (peelOn > 1 ? 1 : 2) : 0); u1i(Q, 'uPeelD', PEEL_UNIT); u1i(Q, 'uDefer', k && peelOn && deferNow ? 1 : 0);
     const o = k && (peelOn || peelRes) && own ? own : null;
     u1f(Q, 'uOwnR', o ? o.side * o.r : 0);
     // (uKRes: the pass, and the frame's rotation's order in pass 2; one vector, as the chain's uniform slots are counted)
