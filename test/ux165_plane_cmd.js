@@ -354,7 +354,6 @@ await section('L10', async () => {
   ok('UX10 laptop: one readout with z and F(z)', info.l10.length >= 4 && /^z 0\.5/.test(info.l10[0]) && /^F\(z\) /.test(info.l10[3]), info.l10);
   ok('UX10 laptop: no readout part is cut', await roWhole(), info.l10);
   ok('UX10 laptop: |z| and arg fit beside z at 1366', /^\|z\| /.test(info.l10[1]) && /^arg /.test(info.l10[2]), info.l10);
-  // (UX27's names of X and Y, UX37's Plane | Sphere in the heads of both panes, and the classic readout's two lines, with F(z) read in X, are the classic view's: ux165_plane_classic_cmd.js)
 });
 
 await section('P10', async () => {
@@ -366,7 +365,6 @@ await section('P10', async () => {
   const zRe = /^z /, wRe = /^F\(z\) /;   // (the steps view's readout has no "=")
   info.p10idle = await ev(`document.getElementById('leftReadout').textContent`);
   ok('UX10 phone: the scale chip teaches the hold-and-slide', /Hold and slide to read F\(z\)/.test(info.p10idle), info.p10idle);
-  // (UX27's "X" tag on the big plane's chip is the classic view's: ux165_plane_classic_cmd.js)
   const p = await W(0.5, -0.8);
   await tStart(p[0], p[1]); await sleep(800); await tMove([[p[0] + 14, p[1] + 4]]); await sleep(80); await tMove([[p[0] + 24, p[1] + 8]]); await sleep(200);
   info.p10probe = await ev(`[...document.querySelectorAll('#leftReadout > .rln')].map((e) => e.textContent.replace(/\\s+/g, ' ').trim())`);
@@ -617,7 +615,6 @@ await section('RU', async () => {
   ok('RU the Hyperbolic line chip in Russian', /^Выберите границу: прямую или окружность/.test(info.ruChip), info.ruChip);
   info.ruTile = await ev(`(document.querySelector('#constructTools .tool[data-tool="hyper"]') || {}).textContent`);
   ok('RU the tile «Гиперболическая»', /Гипербо/.test(info.ruTile || ''), info.ruTile);
-  // (X's title and the Shapes headings in Russian are the classic view's: ux165_plane_classic_cmd.js)
   await shot('ux-ru-hyper-chip');
   await key('Escape');
   await ev(`localStorage.setItem('cmw-lang', 'en'); 1`);
@@ -635,7 +632,6 @@ await section('D9', async () => {
   stage = 'first'; // the first press on a disc only selects it; a drag from it pans the plane
   await tdrag(o0[0], o0[1], o0[0] + 40, o0[1] + 30, 8);
   const o1 = await W(0, 0), d = await sh('d1');
-  // (a one-finger drag from the unselected disc selecting it and panning the plane is the classic view's: in the steps view a finger drag on a plane scrubs the thread; it is in ux165_plane_classic_cmd.js)
   ok('D9 touch: a drag from an unselected disc selects it (the disc stays)', (await ST()).selected === 'd1' && d.c[0] === 0 && d.c[1] === 0, [o0, o1, d]);
   stage = 'second';
   await tdrag(o1[0], o1[1], o1[0] + 30, o1[1], 8);

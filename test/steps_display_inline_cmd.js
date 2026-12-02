@@ -46,8 +46,8 @@ for (const [w, h, lang] of [[1440, 900, ''], [1280, 800, ''], [1100, 800, ''], [
   let sr = await styleRow();
   if (!sr) { ok(`${tag}: the style row shows`, false, hd); continue; }
   // (#247 option 1: the glyphs alone; each style's name is its tooltip and accessible name)
-  ok(`${tag}: the styles are a row of glyphs in X's head, each named, the chosen one marked, no word shown`,
-    sr.inHead && sr.n >= 5 && sr.btns.every((b) => b.glyph && b.name && b.tip && !b.word) && sr.btns.filter((b) => b.on).length === 1, sr);
+  ok(`${tag}: the six styles are a row of glyphs in X's head, each named, the chosen one marked, no word shown`,
+    sr.inHead && sr.n === 6 && sr.btns.every((b) => b.glyph && b.name && b.tip && !b.word) && sr.btns.filter((b) => b.on).length === 1, sr);
   ok(`${tag}: Pulled-back grid keeps its whole name for screen readers`, /Pulled-back grid|Обратн|сетк/i.test((sr.btns.find((b) => b.v === 'grid') || {}).name || ''), sr.btns.find((b) => b.v === 'grid'));
   // one click picks a style, and nothing opens
   await ev(`document.querySelector('#dcSeg button[data-v="modulus"]').click()`); await until(`__cmwState().dc === 'modulus'`);
@@ -86,10 +86,11 @@ for (const [w, h, lang] of [[1440, 900, ''], [1280, 800, ''], [1100, 800, ''], [
     await key('Escape'); await until(`document.querySelectorAll('#popHost .pop').length === 0`);
   }
   // keyboard: the style row takes the arrow keys
+  // (from Tiles, the first style, the next is Plain)
+  await ev(`document.querySelector('#dcSeg button[data-v="enhanced"]').click()`); await until(`__cmwState().dc === 'enhanced'`);
   await ev(`document.querySelector('#dcSeg button.on').focus()`);
-  const before = (await st()).dc;
-  await key('ArrowRight'); await until(`__cmwState().dc !== ${JSON.stringify(before)}`);
-  ok(`${tag}: ArrowRight in the style row picks the next style`, (await st()).dc !== before, [before, (await st()).dc]);
+  await key('ArrowRight'); await until(`__cmwState().dc !== 'enhanced'`);
+  ok(`${tag}: ArrowRight in the style row picks the next style`, (await st()).dc === 'phase', (await st()).dc);
   await ev(`document.querySelector('#dcSeg button[data-v="enhanced"]').click()`); await until(`__cmwState().dc === 'enhanced'`);
 }
 

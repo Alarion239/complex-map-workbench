@@ -815,27 +815,52 @@ ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPo
   // - D is capped at KEY_DMAX = 63 (a point that far behind is behind every point that matters), so s <= KEY_SMAX
   //   = 2^14 ln 64 (about 2^16.1) and the depth is linear in [0, 1): a step spans about 2^7.9 of the 24-bit depth buffer's levels,
   //   which keep the tie order apart.
-  // uPeelOn = 1 (the carried colour's layers, GLR.carryLayers): only the fragments behind the previous layer's key, which
-  // uPeelD holds (a 32-bit float depth); the 1e-7 lets the layer's own fragments, which compare equal, drop out
+  // uPeelOn (the carried colour's layers, GLR.carryLayers): 2, the first layer; 1, a later one, only the fragments behind
+  // the previous layer's depth, which uPeelD holds (a 32-bit float). In the layers a fragment's depth is half its key's,
+  // or 0.5 more for a copy sent behind (below); the step past the previous layer, 5e-8 below 0.5 and 1e-7 above (an ulp
+  // there is 3e-8 and 6e-8), lets the layer's own fragments drop out and keeps two keys 1e-7 apart. The resolve's
+  // smallest key (uKMin) is made outside the layers and compared as s, so the halves don't reach it
+  // uOwnR (the layers' shares, GLR.carryLayers' own): two meshes that cover the same points (the steps view's whole plane
+  // and its outer ring) would each give a layer of the same sheet, so each draws in front only its share of source
+  // points. The key's window uKWin (clipWin), and every point farther than |uOwnR| from its centre, is the whole plane's
+  // mesh's (uOwnR > 0); the rest is the ring's (uOwnR < 0); uOwnR 0: none. Past its share's edge the ring keeps OWN_BAND R,
+  // where the two meshes' interpolated source points disagree, and the whole plane's mesh all of the ring's share past
+  // that band, where the ring's cells, coarser than the whole plane's beside the window's axes, leave the front sheet out
+  // along a cut's image over about one of them (#2917). A copy is dropped where its key is within OWN_DUP of the layer
+  // before (the same point: 2e-3 of the depth is about 136 of the key's steps, which near the window's scale is about
+  // 0.006 R of source point, more than the two meshes' placements of one point differ by; a sheet the copy's mesh alone
+  // draws there is dropped too when its key is that near the layer before's). The ring's copy in the band is sent behind
+  // every sheet the whole plane's mesh draws, so a sheet alone at a pixel loses its copy and over k sheets a copy left
+  // weighs at most (1 - alpha)^k alpha. The whole plane's copy is sent OWN_DUP behind its own key, so it comes right
+  // after the ring's layer of the same sheet and is dropped, and where the ring leaves that sheet out it is that sheet's
+  // layer. A sheet that ties with it can only drop it, never keep it; near a pole of the key, where OWN_DUP is about
+  // 0.006 (1 + D) rho of source point (rho the distance to the pole), a copy may outlast the ring's layer as a faint
+  // second weight of the same sheet.
+  // (OWN_BAND R must keep the ring's share inside its full cells: with the split at 0.9 r2 and cells r2 / 20, at most
+  // 0.029 r2; R <= r2 / 1.5)
+  // The layers' resolve of ties (each pixel's smallest key and front point, made before them) takes the fragments in
+  // front alone, each share's own mesh's, so a partner is tested against the front point its own mesh draws (a pixel
+  // neither writes reads the cleared smallest key: its fragments all tie, in the tie order). A copy is not among them:
+  // where it alone draws a sheet on a pixel that ties, the tie order alone places it against the sheet behind (#2929)
+  // (uKR: the key's R and rs. The chain programs' other uniforms are counted a vector each, GLChain.OTHER_UNIFORM_VECS)
+  // (ownIn(sa): how far source point sa lies inside this draw's share, uOwnR's, < 0 outside, in units of the key's R)
   const PEEL_DECL = 'uniform int uPeelOn; uniform highp sampler2D uPeelD;\n';
-  const PRE_KEY_DECL = glsl`${PEEL_DECL}uniform int uKeyOn; uniform vec4 uKWin; uniform float uKR; uniform float uKRs; uniform vec2 uKSing[4]; uniform int uKSingN; uniform vec2 uKSingT;
-uniform ivec2 uKRes; uniform float uKBand;
-const float KEY_STEPS = 16384.0;
-const float KEY_DMAX = 63.0;
-const float KEY_SMAX = 68141.0;
+  const PRE_KEY_DECL = glsl`${PEEL_DECL}uniform int uKeyOn; uniform vec4 uKWin; uniform vec2 uKR; uniform vec2 uKSing[4]; uniform int uKSingN; uniform vec2 uKSingT;
+uniform ivec2 uKRes; uniform float uKBand; uniform float uOwnR; const float OWN_BAND = 0.02, OWN_DUP = 2e-3;
+const float KEY_STEPS = 16384.0, KEY_DMAX = 63.0, KEY_SMAX = 68141.0;
 // the key s = KEY_STEPS ln(1 + D) of source point sa, and its tie order in [0, 0.999) (smaller in front)
 float preKeyS(vec2 sa, out float tie) {
-  float D = log2(1.0 + length(sa - 0.5 * (uKWin.xy + uKWin.zw)) / uKR);
+  float D = log2(1.0 + length(sa - 0.5 * (uKWin.xy + uKWin.zw)) / uKR.x);
   // (the distance to a point's class modulo the key's period uKSingT, 0: none; Inverse.sheetKey's)
   float tt = dot(uKSingT, uKSingT);
   for (int i = 0; i < 4; i++) {
     if (i >= uKSingN) break;
     vec2 dd = sa - uKSing[i];
     if (tt > 0.0) dd -= uKSingT * floor(dot(dd, uKSingT) / tt + 0.5);
-    D += max(0.0, log2(uKRs / max(length(dd), 1e-30)));
+    D += max(0.0, log2(uKR.y / max(length(dd), 1e-30)));
   }
   // (the tie order: larger Im z in front, then larger Re z, over the whole plane, in [0, 1))
-  vec2 tk = atan((sa - 0.5 * (uKWin.xy + uKWin.zw)) / uKR) / 3.14159265 + 0.5;
+  vec2 tk = atan((sa - 0.5 * (uKWin.xy + uKWin.zw)) / uKR.x) / 3.14159265 + 0.5;
   tie = 0.999 * (1.0 - (tk.y + 1e-3 * tk.x) / 1.001);
   return log(1.0 + min(D, KEY_DMAX)) * KEY_STEPS;
 }
@@ -844,6 +869,7 @@ float preKeyDepth(vec2 sa, bool stepped, out float tie) {
   return ((stepped ? floor(d + 0.5) : d) + tie) / (KEY_SMAX + 1.0);
 }
 float preKeyDepth(vec2 sa, bool stepped) { float tie; return preKeyDepth(sa, stepped, tie); }
+float ownIn(vec2 sa) { vec2 c = 0.5 * (uKWin.xy + uKWin.zw), q = abs(sa - c) - 0.5 * (uKWin.zw - uKWin.xy); return sign(uOwnR) * max(-max(q.x, q.y), length(sa - c) - abs(uOwnR)) / uKR.x; }
 `;
   // The resolve of ties (GLR.carryResolve, uKRes.x 1 then 2; fragment stages only). Pass 1 writes s / (KEY_SMAX + 1) alone as
   // the depth, so each pixel keeps its smallest key smin (a 32-bit float depth, uKMin in pass 2), and its source point less
@@ -890,7 +916,7 @@ float preKeyRes(vec2 sa) {
   return tied ? 0.5 * tie : 0.5 + 0.5 * s / (KEY_SMAX + 1.0);
 }
 `;
-  const PRE_KEY = '  float kd = uKeyOn > 0 ? (uKRes.x > 0 ? preKeyRes(sa) : preKeyDepth(sa, true)) : gl_FragCoord.z;\n  if (uPeelOn > 0 && kd <= texelFetch(uPeelD, ivec2(gl_FragCoord.xy), 0).r + 1e-7) discard;\n  gl_FragDepth = kd;\n';
+  const PRE_KEY = '  float own = uOwnR == 0.0 ? 1.0 : ownIn(sa), kd = uKeyOn > 0 ? (uKRes.x > 0 ? preKeyRes(sa) : preKeyDepth(sa, true)) : gl_FragCoord.z, pd = uPeelOn == 1 ? texelFetch(uPeelD, ivec2(gl_FragCoord.xy), 0).r : -1.0;\n  bool behind = uOwnR < 0.0 && own < OWN_BAND, copy = uOwnR > 0.0 && own < -OWN_BAND;\n  if ((uOwnR < 0.0 && own < -OWN_BAND) || ((behind || copy) && (uKRes.x == 1 || (pd >= 0.0 && abs(kd - (pd < 0.5 ? 2.0 * pd : 2.0 * pd - 1.0)) < OWN_DUP)))) discard;\n  if (uPeelOn > 0) kd = behind ? 0.5 + 0.5 * kd : 0.5 * (copy ? min(kd + OWN_DUP, 0.9999) : kd);\n  if (uPeelOn == 1 && kd <= pd + (kd < 0.5 ? 5e-8 : 1e-7)) discard;\n  gl_FragDepth = kd;\n';
   // REGION_FS with the source point replaced by the interpolated pattern coordinates (and no stretched-mesh feather)
   const REGION_PRE_FS = (sphere) => {
     let t = REGION_FS(sphere);
@@ -1322,16 +1348,6 @@ void main() {
     }
   }
   o = col;
-}
-`;
-  // (uNoValue = 1: only where F has no finite value, its no-value colour, the NaN hatch or infinity's white; nothing elsewhere)
-  const COLORPLOT_FS = `
-uniform vec2 uCenter; uniform vec2 uInvScale; uniform vec4 uVp; uniform int uNoValue;
-out vec4 o;
-void main() {
-  vec2 z = uCenter + (gl_FragCoord.xy - uVp.xy - 0.5 * uVp.zw) * uInvScale, w = mapF(z);
-  if (uNoValue == 1 && abs(w.x) < 3e38 && abs(w.y) < 3e38) discard;
-  o = vec4(dcolor(w), 1.0);
 }
 `;
   // w at the grid coordinate q of the stand-in's node texture t (node (i, j) at q = (i, j); texel (i, j) holds its w = F(z)):

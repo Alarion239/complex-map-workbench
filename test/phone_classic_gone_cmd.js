@@ -1,6 +1,6 @@
 // The phone has one layout, the steps view's: no inset of a second plane, no swap, no Both, no chain bar and no chain
-// sheet, and Phone offers none of their calls. A phone opened with ?view=classic opens the steps view, and a classic page
-// keeps its desktop layout at a phone's width. Rows, at 390 x 844 touch in en unless named:
+// sheet, and Phone offers none of their calls. ?view=classic opens the steps view, on a phone and on a desktop: the app has
+// no other view. Rows, at 390 x 844 touch in en unless named:
 // - ?view=classic on a phone opens the steps view: the root is .sv, not .classic, and the phone layout is on;
 // - with ?view=classic and without, at the chain's planes: none of the classic layout's elements is in the page (.ph-swap,
 //   .ph-both-key, .ph-crow, .ph-nums, the chain sheet's body, a .ph-inset pane), and #panes has none of its classes
@@ -8,7 +8,8 @@
 // - Phone has none of the classic layout's calls (largeView, largeBox, hold, chain, swap, setBig) and keeps the ones the
 //   steps view and the tour use;
 // - each sheet the steps view's phone opens (the Editor, More tools, Display, More) opens and closes;
-// - a classic page opened at 1440 x 900 and narrowed to 390 x 844 keeps its desktop layout: the root never takes .ph.
+// - ?view=classic opened at 1440 x 900 opens the steps view: the root is .sv, not .classic; narrowed to 390 x 844 it takes the
+//   phone layout.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
@@ -55,11 +56,13 @@ for (const [tag, query] of [['c', '&view=classic'], ['s', '']]) {
     }
   }
 }
-// a classic page narrowed to a phone's width keeps the desktop layout
+// ?view=classic on a desktop opens the steps view, and narrowed to a phone's width it takes the phone layout
 await open(1440, 900, false, 'd', '&view=classic');
-await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && document.documentElement.classList.contains('classic')` });
+await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && (document.documentElement.classList.contains('sv') || document.documentElement.classList.contains('classic'))` });
+const dl = info.desktop = await layout();
+ok('?view=classic on a desktop opens the steps view', dl.steps && dl.root.includes('sv') && !dl.root.includes('classic') && !dl.root.includes('ph'), dl);
 await view(390, 844, false, true);
-await settled({ max: 20000 });
+await settled({ max: 20000, until: `document.documentElement.classList.contains('ph') || !document.documentElement.classList.contains('sv')` });
 const nl = info.narrowed = await layout();
-ok('a classic page narrowed to a phone\'s width keeps the desktop layout', nl.root.includes('classic') && !nl.root.includes('ph') && nl.classic.length === 0, nl);
+ok('?view=classic narrowed to a phone\'s width takes the phone layout', nl.root.includes('sv') && nl.root.includes('ph') && nl.classic.length === 0, nl);
 return { pass: fails.length === 0, fails, info };

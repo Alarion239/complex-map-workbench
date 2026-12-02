@@ -37,12 +37,10 @@ const fLamps = async () => {
 };
 // 1. (z^2 - 1)/z of a disc: handles, the card, exact at rest
 await view(1440, 900, false);
-// (Y, the image, is the classic view's right pane; the steps view shows it as its last plane, so the exactness is read
-// there and the view goes back to the plane with the handles)
-let inSteps = false;   // (read once the page is loaded)
+// (Y, the image, is the steps view's last plane: the exactness is read there and the view goes back to the plane with
+// the handles)
 const toPlane = async (i) => { await ev(`__cmwSteps({ go: ${i === 'last' ? '__cmwSteps().planes.length - 1' : i}, now: true })`); await settled({ until: '!__cmwSteps().moving' }); };
 const exact = async () => {
-  if (!inSteps) return ev(EXACT_SRC('R'), 60000);
   await toPlane('last');
   const r = await ev(EXACT_SRC('L'), 60000);
   await toPlane(0);
@@ -50,7 +48,6 @@ const exact = async () => {
 };
 await load('zpacc' + Date.now(), Object.assign({ shapes: [DISC], steps: [{ type: 'zp', params: { a: '1', zeros: '1, -1', poles: '0' }, on: true }], srcView: { cx: 0, cy: 0, s: 110 } }, PLAIN));
 await settle(1200); await grab();
-inSteps = await ev(`document.documentElement.classList.contains('sv')`);
 let z = await zp();
 ok('three handles in X (2 zeros, 1 pole)', z.k === 1 && z.handles.length === 3, z);
 const w2s = async (re, im) => ev(`__cmwW2S('L', ${re}, ${im})`);

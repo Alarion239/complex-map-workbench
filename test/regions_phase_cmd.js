@@ -1,4 +1,4 @@
-// The regions' one fill and its display in the steps view (the classic X → Y view's is regions_phase_classic_cmd.js).
+// The regions' one fill and its display in the steps view.
 // The region patterns (Checker, Log-polar, Tiles, Square grid, Polar grid, Arg z, Stretch, Sphere checker, Solid) are
 // gone and every region is filled by the phase of z carried by the map (#363). A saved state or a link with any old
 // pattern opens with the phase and keeps its grid step and grid lines; the steps head's ⋯ pop-up and the phone's Display
