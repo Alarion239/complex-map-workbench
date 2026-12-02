@@ -968,7 +968,7 @@
   // rest). At t = 1 the glide's poles are plane b's: the key meets plane b's own.
   // the key of the glide's frame at t in (0, 1) to plane b (svSheetKey(b) at rest)
   function svSheetKeyAt(b, t, src = 0) {
-    const k = svSheetKey(b, src);
+    const k = src ? svSrcKey(svSheetKey(b, src), b) : svSheetKey(b);
     if (!(t > 0 && t < 1)) return k;
     const plan = invPlan(src, b);
     let acc = [];
@@ -1788,7 +1788,7 @@
     svCheck(); svPolesWatch();
     // (a press waits behind the gate on plane z, the colour plane: the plane is drawn as the first frame of the glide it waits to start)
     if (svGateDraws() || (svPaint() === 'push' && svFlatSurf() && lFlat())) { SV.core = 'carry'; svRenderMoving(pane); return; }
-    svHeldOn = null; svGlidePlotsDrop();
+    svHeldOn = null; svGlidePlotsDrop(); svSrcKeyWin = null;
     SV.core = 'still'; still(pane);
   }
   // Sheets over a glide: a glide frame onto a plane b coloured by its own variable (at or before the colour plane) is

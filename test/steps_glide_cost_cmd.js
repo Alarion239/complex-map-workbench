@@ -366,14 +366,16 @@ const ready = async () => { await settled({ max: 30000, until: 'typeof __cmwExam
 // ---- a long-lived page: the far glide's ring meshes once the polar meshes kept are SV_POLAR_KEEP ----
 {
   // (the steps view's polar meshes kept at most, SV_POLAR_KEEP; c's edits, each a new pole of 1/z on plane 0 and new
-  // polar meshes, past what fills them; FAR: the zeta step's glide)
+  // polar meshes, past what fills them; FAR: the zeta step's glide. The colour plane is plane z, so every glide's
+  // frames are read on plane z (svCarrySrc): read on its own plane, 1/z's glide has its ring about 1/z's pole at 0
+  // whatever c is, and the chain's glides then need fewer polar meshes than fill the cache)
   const POLAR_KEEP = 12, EDITS = 4, FAR = 3;
   const ns = 'gf' + Date.now();
   await load(ns, { shapes: [], steps: [{ type: 'add', params: { c: '0.3' } }, { type: 'recip', params: {} }, { type: 'exp', params: {} }], srcView: { cx: 0, cy: 0, s: 60 } });
   await go(`http://localhost:${PORT}/test.html?view=steps&ns=${ns}`);
   await ready();
   await settled({ max: 30000, until: '!!window.GLR && GLR.ok && __cmwSteps().on' });
-  await ev(`__cmwSteps(${JSON.stringify({ scope: 'all', surf: 'plane', go: 0, now: true })}); 1`);
+  await ev(`__cmwSteps(${JSON.stringify({ scope: 'all', surf: 'plane', go: 0, now: true, T: 0 })}); 1`);
   await settled({ max: 30000, until: '!__cmwSvKey().busy' });
   for (let k = 1; k <= EDITS; k++) {
     await ev(`__cmwStepParam(0, 'c', '${(0.3 + 0.37 * k).toFixed(2)}+${(0.11 * k).toFixed(2)}i'), 1`);
