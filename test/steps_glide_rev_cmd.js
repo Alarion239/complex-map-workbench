@@ -300,23 +300,24 @@ await view(1440, 900, false, false);
       let n = 0, over = 0; for (let y = 24; y < H - 24; y++) for (let x = 24; x < W - 24; x++) { const a = A.m[y * W + x], b = B.m[y * W + x]; if (!a && !b) continue; n++; if ((a && !hit(B, x, y)) || (b && !hit(A, x, y))) over++; }
       return { n, over: +(over / Math.max(1, n)).toFixed(4) }; }; 1`);
   // (a frame's strokes, the frame on the page and the same frame drawn bare: wait, the condition a frame drawn after the
-  // switch meets)
+  // switch meets) -> whether both switches' frames were drawn
   const strokes = async (name, wait) => {
     await ev(`window.__gi[${JSON.stringify(name + '1')}] = __giGrab(), 1`);
     const n = (await ev('__cmwGlideRev()')).awaitN;
     await ev('__cmwSteps({ bare: true }), 1');
-    await settled({ max: 60000, until: wait(n) });
+    const a = await settled({ max: 60000, until: wait(n) });
     await ev(`window.__gi[${JSON.stringify(name + '0')}] = __giGrab(), 1`);
     const m = (await ev('__cmwGlideRev()')).awaitN;
     await ev('__cmwSteps({ bare: false }), 1');
-    await settled({ max: 60000, until: wait(m) });
-    return ev(`window.__gi[${JSON.stringify(name)}] = __giStrokes(window.__gi[${JSON.stringify(name + '1')}], window.__gi[${JSON.stringify(name + '0')}]), 1`);
+    const b = await settled({ max: 60000, until: wait(m) });
+    await ev(`window.__gi[${JSON.stringify(name)}] = __giStrokes(window.__gi[${JSON.stringify(name + '1')}], window.__gi[${JSON.stringify(name + '0')}]), 1`);
+    return a.ok && b.ok;
   };
   {
     await at(0.9);
     const v0 = await ev('(() => { const v = __cmwSteps().glide.view; return { cx: v.cx, cy: v.cy, s: v.s }; })()');
     const k0 = (await ev('__cmwGlideRev()')).key;
-    await strokes('sb', () => DRAWN);
+    const sb = await strokes('sb', () => DRAWN);
     await ev(NEWT_COUNT);
     await ev('__cmwGlideRev({ hold: true }), 1');
     const to = { cx: 0, cy: 0.5, s: 900 };
@@ -326,20 +327,22 @@ await view(1440, 900, false, false);
     const w1 = await settled({ only: true, max: 60000, until: `__cmwGlideRev().awaiting && __cmwGlideRev().awaitN > 0 && __cmwSteps().paths.chosen > ${c0}` });
     await settled({ only: true, floor: 400, max: 60000, until: '__cmwGlideRev().awaiting' });
     const waiting = (n) => `__cmwGlideRev().awaiting && __cmwGlideRev().awaitN > ${n}`;
-    await strokes('sw', waiting);
+    const sw = await strokes('sw', waiting);
     const kw = await ev('__cmwGlideRev()');
     await ev('__cmwGlideRev({ hold: false }), 1');
-    await settled({ max: 180000, until: `(() => { const k = __cmwGlideRev(); return k.key > 0 && k.key !== ${k0} && !k.fading && !k.awaiting; })() && ${DRAWN}` });
-    await strokes('sf', () => DRAWN);
+    const landed = await settled({ max: 180000, until: `(() => { const k = __cmwGlideRev(); return k.key > 0 && k.key !== ${k0} && !k.fading && !k.awaiting; })() && ${DRAWN}` });
+    const sf = await strokes('sf', () => DRAWN);
     const v1 = await ev('(() => { const v = __cmwSteps().glide.view; return { cx: v.cx, cy: v.cy, s: v.s }; })()');
     const g = await ev('(() => { const g = __cmwSteps().glide; return g ? { u: g.u, ops: g.ops, w: g.w, h: g.h } : null; })()');
     const live = await ev('__giStrokeDiff(window.__gi.sw, window.__gi.sf)');
     const copy = await ev(`(() => { const a = ${JSON.stringify(v0)}, b = ${JSON.stringify(v1)}, M = window.__gi.sb, d = M.W / ${g.w}, k = b.s / a.s, w = ${g.w}, h = ${g.h};
       return __giStrokeDiff(__giScaled(M, k, (w / 2 - (w / 2) * k + (a.cx - b.cx) * b.s) * d, (h / 2 - (h / 2) * k - (a.cy - b.cy) * b.s) * d), window.__gi.sf); })()`);
     const kf = await ev('__cmwGlideRev()'), newt = await ev('window.__newtN');
-    info['waiting with strokes, zoomed in'] = { v0, v1, w1: w1.ok, kw: { awaiting: kw.awaiting, awaitN: kw.awaitN, awaitWhy: kw.awaitWhy }, live, copy, newt, fade: kf.fade, g };
-    ok('held at u = 0.9 and zoomed in 10 times while the view\'s table is built, with the strokes: the frames drawn meanwhile wait, leave the page room to choose the paths of the points for the view, draw no NEWT roots pass, and hand over through the fade', w1.ok && kw.awaiting && newt === 0 && !!kf.fade && kf.fade.id === kf.cur.id && !!g && (g.ops || []).join(',') === REV_OPS, info['waiting with strokes, zoomed in']);
-    ok('held at u = 0.9 and zoomed in 10 times, with the strokes: the frame drawn meanwhile has its strokes where the table\'s frame has them (<= 2 % without one within 2 px), where the page\'s frame from before the zoom scaled to the camera reads at least 30 %', live.n > 2000 && live.over <= 0.02 && copy.over >= 0.3, info['waiting with strokes, zoomed in']);
+    // (every wait met: the frames each grab and the bare switches asked for, and the view's own table, not k0's, landed)
+    const waits = { w1: w1.ok, sb, sw, landed: landed.ok, sf, newKey: kf.key > 0 && kf.key !== k0 };
+    info['waiting with strokes, zoomed in'] = { v0, v1, waits, kw: { awaiting: kw.awaiting, awaitN: kw.awaitN, awaitWhy: kw.awaitWhy }, live, copy, newt, fade: kf.fade, g };
+    ok('held at u = 0.9 and zoomed in 10 times while the view\'s table is built, with the strokes: the frames drawn meanwhile wait, leave the page room to choose the paths of the points for the view, draw no NEWT roots pass, and hand over through the fade', Object.values(waits).every(Boolean) && kw.awaiting && newt === 0 && !!kf.fade && kf.fade.id === kf.cur.id && !!g && (g.ops || []).join(',') === REV_OPS, info['waiting with strokes, zoomed in']);
+    ok('held at u = 0.9 and zoomed in 10 times, with the strokes: the frame drawn meanwhile has its strokes where the table\'s frame has them (<= 2 % without one within 2 px), where the page\'s frame from before the zoom scaled to the camera reads at least 30 %', Object.values(waits).every(Boolean) && live.n > 2000 && live.over <= 0.02 && copy.over >= 0.3, info['waiting with strokes, zoomed in']);
   }
 }
 // ---- a small disc zoomed out: the table's margin is at least a pixel's preimage spread, not a share of the disc ----

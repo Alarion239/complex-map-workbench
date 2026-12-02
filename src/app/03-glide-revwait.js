@@ -33,7 +33,8 @@
     return st;
   }
   // the colour layer of the frame open on the GPU (drawn: it is there, alone, inside the regions) kept for a wait, when the
-  // frame is one that may wait (revWaitStep)
+  // frame is one that may wait (revWaitStep). Inside regions on the GPU it is kept after svMask's hatches, a repeat's and a
+  // refused chain's, which would be scaled with it; neither is drawn for a chain whose glide has a table
   function glideRevKeep(pane, drawn) {
     if (!drawn || revAwait || !revWaitStep(pane) || !GLR.layerKeep(REV_WAIT_SLOT)) return;
     revColV = { x: SV.g.x, cx: S.srcView.cx, cy: S.srcView.cy, s: S.srcView.s, pw: pane.pw, ph: pane.ph };
@@ -70,12 +71,22 @@
     const v0 = revAwait.v, v1 = S.srcView, k = v1.s / v0.s, w = pane.w, h = pane.h, d = pane.dpr;
     return { k, dx: (w / 2 - (w / 2) * k + (v0.cx - v1.cx) * v1.s) * d, dy: (h / 2 - (h / 2) * k - (v0.cy - v1.cy) * v1.s) * d };
   }
-  // a waiting frame's colour layer (glideRevAwait's at) drawn into a GPU frame of its own (gl: svRenderMoving's frame), then
-  // after() (its grid under it and its outlines over it), and the frame to the page -> true
-  function glideRevWaitDraw(pane, at, gl, after) {
+  // a waiting frame's colour layer (glideRevAwait's at) drawn into a GPU frame of its own (gl: svRenderMoving's frame), the
+  // grid under it (grid(true), svRenderMoving's), then after() (the outlines over it), and the frame to the page -> true;
+  // false, nothing drawn, when the layer cannot be drawn (a context lost and restored since it was kept): the frame is then
+  // drawn as any other, and the rest of the wait keeps the page, as with no layer. Where the layer does not reach (a zoom
+  // out, a pan), a frame drawn as a coloured plane is (no graph paper under its colour) gets the plane's graph paper there
+  // (grid(true, true)), so that the paper left there reads as the plane's, not as a hole in its colour
+  function glideRevWaitDraw(pane, at, gl, grid, after) {
     GLR.begin(pane.pw, pane.ph);
+    if (!GLR.layerDraw(REV_WAIT_SLOT, false, 1, at)) { if (revAwait) revAwait.v = null; return false; }
     gl.open = true;
-    GLR.layerAt(REV_WAIT_SLOT, at.k, at.dx, at.dy);
+    grid(true);
+    // (the frame's strips the layer leaves, in the GL frame's rows from its bottom)
+    const W = pane.pw, H = pane.ph, x0 = Math.max(0, Math.ceil(at.dx)), x1 = Math.min(W, Math.floor(at.dx + W * at.k));
+    const y0 = Math.max(0, Math.ceil(H - H * at.k - at.dy)), y1 = Math.min(H, Math.floor(H - at.dy));
+    const strips = x1 <= x0 || y1 <= y0 ? [[0, 0, W, H]] : [[0, 0, x0, H], [x1, 0, W - x1, H], [x0, 0, x1 - x0, y0], [x0, y1, x1 - x0, H - y1]].filter((r) => r[2] > 0 && r[3] > 0);
+    if (strips.length) GLR.scissored(strips, () => grid(true, true));
     after();
     GLR.blit(pane.ctx);
     gl.open = false;
