@@ -185,6 +185,12 @@ const InvOps = (() => {
     { critical: critLat(C(0, PI / 2), C(0, PI), PMI) });
   const opCosh = () => periodic('COSH', CX.cosh, C(0, TAU), 2, (w) => { const a = CX.acosh(w); return [a, neg(a)]; }, (u) => CX.inv(CX.sinh(u)),
     { critical: critLat(ZERO, C(0, PI), PM1) });
+  // u -> cosh(p + u) - √2, p = arsinh 1 (NatPaths.coshm): cosh's zoom path's op (Inverse.homOps), cosh shifted so that the
+  // path's first frames (u near 0) keep their digits in float32, as EXPM1 does exp's. Its critical points -p + iπk, with
+  // the values ±1 - √2, which are also ACOSHM's branch points
+  const COSHM_CV = [C(1 - Math.SQRT2, 0), C(-1 - Math.SQRT2, 0)];
+  const opCoshm = () => periodic('COSHM', NatPaths.coshm, C(0, TAU), 2, (w) => { const a = NatPaths.acoshm(w); return [a, sub(C(-2 * NatPaths.ASH1, 0), a)]; },
+    (u) => CX.inv(CX.sinh(add(u, C(NatPaths.ASH1, 0)))), { critical: critLat(C(-NatPaths.ASH1, 0), C(0, PI), COSHM_CV) });
   const opTanh = () => periodic('TANH', CX.tanh, C(0, PI), 1, (w) => (w.im === 0 && Math.abs(w.re) === 1 ? [] : [atanhS(w)]),
     (u, w) => CX.inv(sub(ONE, mul(w, w))), { infPre: false, lattice: { base: C(0, PI / 2), step: C(0, PI) }, critical: () => crit([], null, PM1) });
   // Saturation points (P2 review): u = tanh w tends to +-1 (tan w to +-i) far out in its strip, and float32 rounds u to the
@@ -212,7 +218,11 @@ const InvOps = (() => {
   const opAcos = () => opRange('ACOS', CX.acos, CX.cos, (w) => neg(CX.sin(w)), (w) => (w.re < PI - w.re ? [w.re, C(1, 0)] : [PI - w.re, C(-1, 0)]), { branch: P1.concat([null]) });
   const opAtan = () => opRange('ATAN', CX.atan, CX.tan, (w) => { const c = CX.cos(w); return CX.inv(mul(c, c)); }, (w) => [PI / 2 - Math.abs(w.re), C(-sgn(w.re), 0)], { branch: PI_.slice(), poles: PI_.slice(), infPre: false, ancOf: tanAnc, anchors: [C(0, -1), C(0, 1)] });
   const opAsinh = () => opRange('ASINH', CX.asinh, CX.sinh, CX.cosh, (w) => [PI / 2 - Math.abs(w.im), C(0, -sgn(w.im))], { branch: PI_.concat([null]) });
-  const opAcosh = () => opRange('ACOSH', CX.acosh, CX.cosh, CX.sinh, (w) => { const a = w.re, b = PI - Math.abs(w.im); return a < b ? [a, C(1, 0)] : [b, C(0, -sgn(w.im))]; }, { branch: P1.concat([null]) });
+  const acoshLvl = (w, a = w.re) => { const b = PI - Math.abs(w.im); return a < b ? [a, C(1, 0)] : [b, C(0, -sgn(w.im))]; };
+  const opAcosh = () => opRange('ACOSH', CX.acosh, CX.cosh, CX.sinh, (w) => acoshLvl(w), { branch: P1.concat([null]) });
+  // u -> arcosh(√2 + u) - arsinh 1 (NatPaths.acoshm): arcosh's zoom path's op, COSHM's inverse
+  const opAcoshm = () => opRange('ACOSHM', NatPaths.acoshm, NatPaths.coshm, (w) => CX.sinh(add(w, C(NatPaths.ASH1, 0))), (w) => acoshLvl(w, w.re + NatPaths.ASH1),
+    { branch: COSHM_CV.concat([null]) });
   const opAtanh = () => opRange('ATANH', CX.atanh, CX.tanh, (w) => { const c = CX.cosh(w); return CX.inv(mul(c, c)); }, (w) => [PI / 2 - Math.abs(w.im), C(0, -sgn(w.im))], { branch: P1.slice(), poles: P1.slice(), infPre: false, ancOf: tanhAnc, anchors: [C(1, 0), C(-1, 0)] });
   function opJouk(fwd) {
     return op('JOUK', {}, fwd || ((u) => scale(add(u, CX.inv(u)), 0.5)), {
@@ -1925,7 +1935,7 @@ const InvOps = (() => {
 
   return {
     IPOW_MAX, REV_MEMBERS, opRev, op, opAff, opMob, opIpow, opRootPow, opExp, opExpm1, opLog, asinS, acosS, asinhS, atanS, atanhS, opSin, opCos,
-    opTan, opSinh, opCosh, opTanh, tanhAnc, tanAnc, P1, PI_, opAsin, opAcos, opAtan, opAsinh, opAcosh, opAtanh,
+    opTan, opSinh, opCosh, opCoshm, opTanh, tanhAnc, tanAnc, P1, PI_, opAsin, opAcos, opAtan, opAsinh, opAcosh, opAcoshm, opAtanh,
     opJouk, opIjouk, opConj, opQuad, opRat2, opRatN, cubicRoots, quarticRoots, ratPoly, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, opNewt, zoomCert, zoomClosed, setCertOn, newtDH, newtStep, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns: NewtRay.rimFns, newtRimApply: NewtRay.rimApply, NEWT_POL, NEWT_FD, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, newtBackK, newtGridK, newtSeedCounts, newtPolyCoeffs, newtAberthStart, newtAberth, stepOps, rationalForm, ratCritical,
     REPT_DEG, REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH,
     REPT_ESC_GROW, reptSolve, reptCert, reptNode, reptEnclose, reptDisc, reptEscF, reptMono, reptForm, reptHead, opRept
@@ -1935,4 +1945,5 @@ import { CX } from './cx.js';
 import { Expr } from './parse.js';
 import { Derivs } from './derivs.js';
 import { NewtRay } from './newtray.js';
+import { NatPaths } from './natpaths.js';
 export { InvOps };
