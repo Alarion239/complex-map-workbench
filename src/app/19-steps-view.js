@@ -2258,14 +2258,14 @@
     const mask = svMaskOn() && !(exact && !svStagedOf());
     // (a waiting frame: its colour layer, glideRevWaitDraw, with the grid and the outlines; drawn as any other when that layer
     // cannot be)
-    if (wait ? glideRevWaitDraw(pane, wait, frame, grid, () => { if (!bare) svOutlines(pane, map, frame, col); }) : mask && svMask(pane, map, still ? a : undefined, {
+    if ((wait && glideRevWaitDraw(pane, wait, frame, grid, () => { if (!bare) svOutlines(pane, map, frame, col); })) || (mask && svMask(pane, map, still ? a : undefined, {
       exact,
       // (under the colour, the plane's paper and, past the colour plane, its grid, as the 2D path leaves the pane's
       // showing where none lands: a pixel of the regions the colour layer leaves empty (the inverse pass found no point
       // there) reads as the paper, never as the frame's cleared black; the colour layer stays in this frame)
       paint: () => { GLR.clearRGB(TH.planeRGB); grid(false); frame.open = true; colour(); },
       after: () => { pullLayer(true); glideRevKeep(pane, true); grid(true); if (!bare) svOutlines(pane, map, frame, col); frame.open = false; },
-    })) {
+    }))) {
       // (drawn: the frame is on the page)
     } else {
       // (a moving frame over its budget: the colour layer, and at a high device pixel ratio the regions pulled back over it, at half
