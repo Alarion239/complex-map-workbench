@@ -407,7 +407,7 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
     // (the band's distance is linear in the footprints' images: where a footprint's forward and backward images differ
     // by more than IX_BEND of the larger, as about a critical value of the frame's map, whose inverse's footprint
     // grows without bound, that distance is not the pixel's: the region's sign alone, and no band, invLeaf)
-    ixNonLin = bk && (!ixFin(gbx) || !ixFin(gby) || length(gx - gbx) > IX_BEND * max(length(gx), length(gbx)) || length(gy - gby) > IX_BEND * max(length(gy), length(gby)));
+    ixNonLin = bk && (!ixFin(gbx) || !ixFin(gby) || cx_abs(gx - gbx) > IX_BEND * max(cx_abs(gx), cx_abs(gbx)) || cx_abs(gy - gby) > IX_BEND * max(cx_abs(gy), cx_abs(gby)));
     if (ixNonLin) {
       // (unless a boundary crosses the footprint, as where a region's preimages meet at the critical value: its band
       // stays. The level at the footprint's five images changes sign among them, or for a curve one of them is within
@@ -422,7 +422,7 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
         lo = min(lo, l); hi = max(hi, l);
       }
       ixArcQ = aq;
-      float reach = max(max(length(gx), length(gbx)), max(length(gy), length(gby)));
+      float reach = max(max(cx_abs(gx), cx_abs(gbx)), max(cx_abs(gy), cx_abs(gby)));
       bool curve = (uShape.x >= 11 && uShape.x <= 18) || uShape.x == 20;
       if (!fin || (curve ? hi >= -reach : lo <= 0.0 && hi >= 0.0)) ixNonLin = false;
     }
