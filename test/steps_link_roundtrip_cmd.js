@@ -5,7 +5,8 @@
 // Covered, one case each: the steps' fields; every kind of shape and the targets' fields; the shared numbers; constructions with
 // references to a zeros-and-poles step; the view, the steps view's place (sv) and an older figure's view of Y and right pane's
 // camera, which the page drops; the display options; an older figure's deformation settings at the top level (homRange, homAll,
-// morphPaths), which the page moves into sv, and which then ride an undo entry through an edit and its Undo.
+// morphPaths), which the page moves into sv: the bracket rides an undo entry through an edit's Undo and Redo, and All at once
+// and the paths, which are settings, stay as set.
 // Controls: every named normalisation is used by a case; the comparison reports a changed expression and a key the page does not
 // carry; a normalised key is a real difference of the figure as set; the two-way comparison reports a key, or an array entry,
 // that only the second state has; and a clipWin that differs is no difference, while a display option that differs is.
@@ -142,7 +143,17 @@ for (const [name, figure, used] of CASES) {
     ok('undo: an older figure\'s deformation settings open in sv', r.a === 2 && r.b === 3 && r.ub === null && o.all === true && o.paths === false, opened);
     ok('undo: an edit at the chain\'s end moves the bracket\'s end with it, and keeps the rest', !!edited.range && edited.range.a === 2 && edited.range.b === 4 && edited.all === true && edited.paths === false, edited);
     ok('undo: the edit\'s Undo gives back the settings as they were opened', undone === opened, { opened, undone });
-    info.undo = { opened, edited, undone };
+    // All at once and the paths are settings, not history: toggled after an edit, an Undo and a Redo keep them as toggled,
+    // while the bracket goes back and forth with the chain it was set on
+    await ev(`(__cmwAddStep('exp', {}), 1)`); await calm();
+    await ev(`(__cmwSet('paths', true), __cmwSet('all', false), 1)`);
+    await ev(`document.getElementById('undoBtn').click()`); await calm();
+    const u2 = JSON.parse(await ev(DEFORM));
+    await ev(`document.getElementById('redoBtn').click()`); await calm();
+    const r2 = JSON.parse(await ev(DEFORM));
+    ok('undo: All at once and the paths toggled after an edit are kept by its Undo and its Redo', !('all' in u2) && !('paths' in u2) && !('all' in r2) && !('paths' in r2), { u2, r2 });
+    ok('undo: the bracket goes back with the Undo and comes again with the Redo', !!u2.range && u2.range.b === 3 && !!r2.range && r2.range.b === 4, { u2, r2 });
+    info.undo = { opened, edited, undone, u2, r2 };
   } catch (e) { ok('undo: the case runs to its end', false, String(e && e.message || e).slice(0, 300)); }
 }
 // controls: every named normalisation is used by a case; the comparison tells a changed key and a missing key from the same figure
