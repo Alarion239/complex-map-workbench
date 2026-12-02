@@ -231,15 +231,21 @@ vec3 dcolor(vec2 w) {
 }
 // the same colour with the footprints given: wx, wy, the change of w over one device pixel across and down
 // (a colour taken where the screen's derivatives mean nothing, as for each sheet inside the inverse pass's walk);
-// d ln w = dw / w gives the widths of ln |w| and arg w
+// d ln w = dw / w gives the widths of ln |w| and arg w; formed as dw u / |w| with u = w / |w|, so that |w|^2 is never formed:
+// it overflows float32 from |w| = 1.8e19 (a pulled-back strip's colour past e^45), where its footprints would be 0 and a
+// colouring finer than a pixel unfiltered
 vec3 dcolorD(vec2 w, vec2 wx, vec2 wy) {
   float r = wabs(w);
   float th = wang(w);
   float lr = log(clamp(r, 1e-37, 3e38));
-  float rr = max(r * r, 1e-37);
-  vec2 lx = vec2(dot(wx, w), wx.y * w.x - wx.x * w.y) / rr, ly = vec2(dot(wy, w), wy.y * w.x - wy.x * w.y) / rr;
+  float rd = max(r, 1e-37);
+  vec2 u = w / rd;
+  vec2 lx = vec2(dot(wx, u), wx.y * u.x - wx.x * u.y) / rd, ly = vec2(dot(wy, u), wy.y * u.x - wy.x * u.y) / rd;
   vec2 fw0 = abs(wx) + abs(wy);
-  return dcolorAt(w, r, th, lr, abs(lx.x) + abs(ly.x), abs(lx.y) + abs(ly.y), w / max(uGrid, 1e-30), fw0 / max(uGrid, 1e-30), fw0);
+  // (a footprint that is not finite, a difference of images near float32's top, is a colouring filtered away whole: 1e30 fades every
+  // line and saw out, where NaN would be a black pixel)
+  float flr = abs(lx.x) + abs(ly.x), faw = abs(lx.y) + abs(ly.y);
+  return dcolorAt(w, r, th, lr, flr < 1e30 ? flr : 1e30, faw < 1e30 ? faw : 1e30, w / max(uGrid, 1e-30), fw0 / max(uGrid, 1e-30), fw0);
 }
 // the colour itself, from w and its footprints (the change of a value over one device pixel, named with an f in front of the value's name):
 // r = |w|, th = arg w, lr = ln |w| and flr its footprint, faw arg w's footprint, g = w / uGrid and gw its footprint,
