@@ -1,0 +1,65 @@
+// The carried colour's footprints in a glide frame (#2822): where the colour plane's value w is past |w| = 1.8e19 (a pulled-back strip's
+// far band: e^(z² + 1) at ×1/4), dcolorD formed |w|² for d ln w = dw / w, which overflows float32, so its footprints were 0 and a
+// colouring finer than a pixel was left unfiltered in the glide while the plane at rest, with the screen's derivatives, filtered it.
+// The pull scene (shapes on planes 1-3 pulled back to z, Everywhere, 700 x 450) with the strokes hidden (__cmwHideStrokes: the carried
+// colour alone), a page each at srcView scale 27.5 (x1/4), 110 (x1) and 440 (x4), a glide 0 -> last at a fixed clock (1/60 s a frame),
+// the left pane read at the plane z's rest and at the glide's first frame (x 1e-5) and at x 0.1:
+// - the first glide frame is the rest picture: a mean absolute change of at most FIRST[scale] of 255 (8.1 before at x1/4, 2.1 after);
+// - the colouring's fine detail (mean |Laplacian| of the luminance, hf) in each glide frame is at most HF_K times the rest picture's:
+//   a colouring left unfiltered is far finer than the filtered one (3 times at x1/4 in a 1440 x 900 window: 26.8 at the first frame
+//   and 30.8 at x 0.1 against the rest's 10.0; 11.0 and 9.6 after).
+// Controls: the rest picture read twice is the same (0), and at x1/4 the rest's hf is over 5 (the colouring has detail to lose).
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, info}.
+const fails = [], info = {};
+const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
+const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+const { sceneState } = process.mainModule.require(path.join(DIR, '..', 'regress', 'perf', 'scenes.js'));
+const LOAD_MAX_MS = 60000, GLIDE_MAX_MS = 480000, CLOCK = 1000 / 60, XS = [0.00001, 0.1];
+const SCALES = [27.5, 110, 440], FIRST = { 27.5: 3.5, 110: 1, 440: 0.2 }, HF_K = 1.5;
+const quiet = async () => { await settled({ max: LOAD_MAX_MS }); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); };
+await view(700, 450, false, false);
+const open = async (s) => {
+  const ns = 'glcol' + Date.now();
+  await seed(ns, sceneState('stages3'));
+  await go(`http://localhost:${PORT}/test.html?view=steps&ns=${ns}`);
+  await settled({ max: LOAD_MAX_MS, until: 'typeof __cmwSteps === "function" && typeof __cmwSet === "function"' });
+  await ev(`(() => {
+    const raf = window.__rafOrig || requestAnimationFrame.bind(window);
+    const pix = () => { const c = document.getElementById('canvasL'); return c.getContext('2d').getImageData(0, 0, c.width, c.height); };
+    const lum = (d, i) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    // the mean |Laplacian| of the luminance
+    const hf = (im) => { const w = im.width, h = im.height, d = im.data; let s = 0, n = 0; for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = 4 * (y * w + x); s += Math.abs(4 * lum(d, i) - lum(d, i - 4) - lum(d, i + 4) - lum(d, i - 4 * w) - lum(d, i + 4 * w)); n++; } return s / n; };
+    const change = (a, b) => { let s = 0; for (let i = 0; i < a.data.length; i += 4) s += Math.max(Math.abs(a.data[i] - b.data[i]), Math.abs(a.data[i + 1] - b.data[i + 1]), Math.abs(a.data[i + 2] - b.data[i + 2])); return s / (a.data.length / 4); };
+    const R = window.__gc = { on: false, rest: null, got: {} };
+    R.keep = () => { R.rest = pix(); R.rest2 = pix(); R.restHf = hf(R.rest); R.restSame = change(R.rest, R.rest2); return 1; };
+    const tick = () => { if (!R.on) return; const x = __cmwSteps().x; for (const w of ${JSON.stringify(XS)}) if (R.got[w] === undefined && x >= w) { const im = pix(); R.got[w] = { x, hf: hf(im), change: change(R.rest, im) }; } if (${JSON.stringify(XS)}.every((w) => R.got[w] !== undefined)) R.on = false; else raf(tick); };
+    R.start = () => { R.on = true; raf(tick); return 1; };
+    return 1;
+  })()`);
+  await ev(`__cmwSteps({ surf: 'plane', scope: 'all', go: 0, now: true, ahead: { cost: 1 }, clock: ${CLOCK}, half: false }), 1`);
+  await settled({ only: true, max: LOAD_MAX_MS, until: '(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()' });
+  await ev('__cmwHideStrokes(true), 1');
+  await ev(`__cmwSet('srcView', { cx: 0, cy: 0, s: ${s} }), 1`);
+  await quiet();
+};
+for (const s of SCALES) {
+  await open(s);
+  const win = await ev('__cmwSteps().win');
+  ok(`x${s}: the left pane is at scale ${s}`, win[2] === s, win);
+  await ev('(__gc.keep(), 1)');
+  await ev('(__gc.start(), __cmwSteps({ go: __cmwSteps().planes.length - 1 }), 1)');
+  const g = await settled({ only: true, panes: false, max: GLIDE_MAX_MS, until: '!window.__gc.on' });
+  ok(`x${s}: the frames are read`, g.ok, g);
+  await ev('(__cmwSteps({ clock: 0, go: 0, now: true }), 1)');
+  const r = await ev('({ restHf: __gc.restHf, restSame: __gc.restSame, got: __gc.got })');
+  info[s] = r;
+  ok(`x${s}: control: the rest picture read twice is the same`, r.restSame === 0, r.restSame);
+  if (s === 27.5) ok('x1/4: control: the rest picture has detail to lose (hf over 5)', r.restHf > 5, r.restHf);
+  const f = r.got[XS[0]];
+  ok(`x${s}: the first glide frame is the rest picture (change at most ${FIRST[s]} of 255)`, !!f && f.change <= FIRST[s], f);
+  for (const x of XS) {
+    const q = r.got[x];
+    ok(`x${s}: the glide frame at x ${x} has no more fine detail than ${HF_K} times the rest's (hf ${r.restHf && r.restHf.toFixed(1)})`, !!q && q.hf <= HF_K * r.restHf, q);
+  }
+}
+return { pass: fails.length === 0, fails, info };
