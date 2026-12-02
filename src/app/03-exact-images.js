@@ -4,7 +4,7 @@
   // plane (flat), the globes (Y Sphere, role R; X Sphere, role L, also at stage 0) and the left plane at a focused
   // stage (role L, flat). Thumbnails (role null) draw like the right plane.
   const PHASE = { R: { flat: true, globe: true }, L: { flat: true, globe: true } };
-  const forceFwd = new Set();          // shape ids drawn forward whatever their eligibility (tests: mixed paths)
+  const forceFwd = new Set();          // shape ids drawn forward whatever their eligibility (tests: mixed paths); '__svGlide': the steps view's glides too
   let hideStrokes = false;             // tests (window.__cmwHideStrokes): the shapes' strokes left out, flat, on the globes, on the Landscape's floor and in the steps view, and the steps view's layer of later planes' regions over the colour (the crack test and sv_globe_mask read the fill under them, p3_review and steps_glide_outline the stroke's own pixels)
   // the figure export's art layer (figure.js, artRender): fills only (no grid, axes, strokes, points, cuts, rulers,
   // chevrons, roots, field of view, deformation tint or outline, landscape labels); printInk: the print tones of

@@ -1,6 +1,7 @@
 // Why the steps view's whole-plane meshes end (#2363, step 1: the measure, not a fix). z³ then cos about 0, Everywhere,
-// plane w₂ at rest at a phone's size, its colour plane the last plane: the pre-mapped meshes the plane's frame takes over
-// with are __svAll (the pane's) and __svRing (its outer ring). Each is a SphereMesh job with a deterministic budget (the
+// plane w₂ at rest at a phone's size, its colour plane the last plane, both shapes forced forward (__cmwForceForward:
+// Everywhere the inverse pass draws it, by the far cover of the whole plane through z³, #2823): the pre-mapped meshes the
+// plane's frame takes over with are __svAll (the pane's) and __svRing (its outer ring). Each is a SphereMesh job with a deterministic budget (the
 // evaluations and nodes: it ends on 'work' or 'nodes') and a safety stop in CPU milliseconds (cap, SM_MS_CAP: 'budgetMs'),
 // a stop whose mesh is partial and depends on how slow the machine is. The page reports each mesh's end reason in
 // __cmwSphere().entries (end). The same scene with the CPU slowed 1, 3, 4 and 6 times (CDP Emulation.setCPUThrottlingRate;
@@ -32,7 +33,7 @@ const run = async (rate) => {
   await send('Emulation.setCPUThrottlingRate', { rate });
   try {
     await K.openChain({ ns: 'sme' + rate + Date.now(), steps: CHAIN, w: 390, h: 844, mobile: true, shapes: [], max: BUILT_MAX_MS });
-    await ev(`__cmwSet('alpha', 1); document.querySelector('.sv-cp').click(); __cmwSteps({ scope: 'all', go: 2, now: true }); 1`);
+    await ev(`__cmwForceForward(['__svAll', '__svRing']); __cmwSet('alpha', 1); document.querySelector('.sv-cp').click(); __cmwSteps({ scope: 'all', go: 2, now: true }); 1`);
     const w = await settled({ max: BUILT_MAX_MS, until: BUILT, only: true });
     const q = await ev('(() => { const q = __cmwSphere(); return { cap: q.cap, entries: q.entries.map((e) => ({ slot: e.slot, key: e.key, end: e.end, ms: e.ms, work: e.work, nodes: e.nodes, partial: e.partial, n: e.n })) }; })()');
     const rec = { built: !!w.ok, cap: q.cap };
