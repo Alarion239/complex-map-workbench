@@ -1,18 +1,26 @@
-  // ---------------- the steps view's scope chosen while a loaded chain waits to be adopted ----------------
+  // ---------------- the steps view's choices made while a loaded chain waits to be adopted ----------------
   // An example, a link or a saved state brings its own view, and the steps view adopts it at its next sync (svAdopt):
-  // the scope is set then from Views.svOf. A scope chosen between the load and that sync (the Scope switch, a tour
-  // step's look, a test's hook) is the person's, and is kept: the sync can land later than the choice (#2892).
-  // svScopeHeld: the chain (svSigNow) the scope was chosen for while it waited to be adopted; null otherwise
-  let svScopeHeld = null;
-  // the scope v chosen now, held for the chain that waits to be adopted when one does
-  function svScopeChosen(v) {
-    SV.scope = v;
-    const sig = SV.sig != null ? svSigNow() : null;
-    svScopeHeld = sig != null && sig !== SV.sig ? sig : null;
+  // the colour plane T, the scope and the surface are set then from Views.svOf, and the thread goes back to plane 0. One
+  // of those chosen between the load and that sync, by the person (the colour plane's picker, the Scope switch, the
+  // Surface menu, a plane pressed) or by a tour step, is kept: the sync can land later than the choice (#2892, #2919).
+  // A choice made before the first sync is held the same way. svChoiceHeld: { sig, from, [key] }: the chain waiting to
+  // be adopted (svSigNow) the choices were made for, SV.sig then (a hold counts only while that is unchanged, so one
+  // made before another sync, an edit of the steps view's own or a step shown alone, ends there), and the values
+  // chosen (T, scope, surf, and i, the plane the thread goes to); null with none
+  let svChoiceHeld = null;
+  // a choice of key made now: SV[key] set to v (set false: the caller places it, as svGo the thread), and held for the
+  // chain that waits to be adopted when one does
+  function svChoose(key, v, set = true) {
+    if (set) SV[key] = v;
+    const sig = svSigNow();
+    if (sig === SV.sig) { svChoiceHeld = null; return; }
+    if (!svChoiceHeld || svChoiceHeld.sig !== sig || svChoiceHeld.from !== SV.sig) svChoiceHeld = { sig, from: SV.sig };
+    svChoiceHeld[key] = v;
   }
-  // the scope svAdopt sets: the one chosen for this chain while it waited, else the view's (o.scope); the hold ends
-  function svScopeAdopted(o) {
-    const kept = svScopeHeld != null && svScopeHeld === svSigNow();
-    svScopeHeld = null;
-    return kept ? SV.scope : o.scope;
+  // the value svAdopt sets for key: the one chosen for this chain while it waited, else the view's (v); the choice
+  // is used up
+  function svAdopted(key, v) {
+    const h = svChoiceHeld, kept = !!h && h.sig === svSigNow() && h.from === SV.sig && key in h, chosen = kept ? h[key] : v;
+    if (h) delete h[key];
+    return chosen;
   }

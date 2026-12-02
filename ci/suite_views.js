@@ -92,7 +92,7 @@ const VIEWS = {
   'steps_wait_say_cmd.js': steps(),
   'steps_wait_unknown_cmd.js': steps(),
   'steps_idle_forced_cmd.js': steps(),
-  'steps_scope_chosen_cmd.js': steps(),
+  'steps_choice_held_cmd.js': steps(),
   'steps_land_glide_cmd.js': steps(),
   'steps_negpow_glide_cmd.js': steps({ pin: true }),
   'steps_negpow_complex_cmd.js': steps({ pin: true }),
