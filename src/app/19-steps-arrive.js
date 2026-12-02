@@ -72,11 +72,15 @@
   // colour onto the outside of the rim, H_u of the domain's edge, which becomes plane b's |w| = 1 line at rest. Its colour's
   // |w| = 1 line is then the range's rim: drawn wholly outside it, at the rest line's width (iso0lr's rim 1), where the pixels
   // are covered, and plane b's picture under the glide's colour leaves its own |w| = 1 line out (rim -1), a second circle where
-  // no point has arrived yet. Where the rim may lie within about a pixel of that circle, the glide's last frames at any zoom,
-  // the colour's line moves onto the rim and plane b's comes back under it (svRimOut falls from 1 to 0), so the one line the
-  // glide draws becomes plane b's at rest with no step; those frames draw the plots anew (svPlotsUse.rim counts them). SV_RIM_D bounds the rim's distance from the circle over 1 - u, in units
-  // of w: |z - f(z)| on the domain's edge, at most 3 for the Mandelbrot set and for Julia sets of |c| <= 2 (|z| <= 2, |f| = 1)
-  const SV_RIM_D = 3;
+  // no point has arrived yet. Where the rim may lie within about a pixel of that circle (the glide's last frames, the later
+  // the more zoomed in), the colour's line moves onto the rim and plane b's comes back under it (svRimOut falls from 1 to 0),
+  // so the one line the glide draws becomes plane b's at rest; those frames draw the plots anew (svPlotsUse.rim counts them).
+  // SV_RIM_D bounds the rim's distance from the circle over 1 - u, in units of w: max |z - f(z)| on the domain's edge, 0.98 for
+  // the Douady–Hubbard map (N 24) and up to 1.21 for the Böttcher coordinate over c = -2, -1, -0.75, 0.25, 0.3, i and
+  // -0.12 + 0.75i, each with a margin. A glide's last frame (1 - u about 0.001 at the normal speed's 900 ms) then shows no
+  // step to rest up to about 400 device px a unit (×4 on a dpr 1 screen); more zoomed in, the frame's own last step,
+  // (1 - u) |z - f(z)| s, is a pixel or more as well
+  const SV_RIM_D = { dh: 1.05, ray: 1.3 };
   // the plan's ops end at the |w| = 1 rim: a ray-seeded NEWT op's, rim 1
   const svRimPlan = (plan) => !!plan && plan.ops.some((o) => o.kind === 'NEWT' && !!o.p && o.p.rim === 1);
   // the glide frame between planes b - 1 and b at u is drawn by such a plan, and coloured by plane b (the colour plane: its
@@ -87,17 +91,18 @@
     const h = svHomPaths(b, u, null).h;
     return !!h && h.paths.some((p) => svRimPlan(p.plan));
   }
-  // the colour's line's share of its way outside the rim in pane's frame at u: 1 where the rim may lie 1.5 device px or more
-  // from plane b's circle, 0 within 0.5 (smoothstep)
-  function svRimOut(pane, u) {
-    const t = Math.min(1, Math.max(0, (1 - u) * SV_RIM_D * pane.view.s * pane.dpr - 0.5));
+  // 1 where the rim of pane's frame at u between planes b - 1 and b may lie 1.5 device px or more from plane b's circle, 0
+  // within 0.5 (smoothstep)
+  function svRimOut(pane, b, u) {
+    const bs = built[b - 1], d = bs && bs.dh ? SV_RIM_D.dh : SV_RIM_D.ray;
+    const t = Math.min(1, Math.max(0, (1 - u) * d * pane.view.s * pane.dpr - 0.5));
     return t * t * (3 - 2 * t);
   }
   // plane b's |w| = 1 line under the frame's colour (the plots' rim: iso0lr's, -svRimOut in such a glide, else 0), for the
   // frame drawn now (svRimUnderAt sets it; the plots' kept layer's key reads it)
   let svRimUnder = 0;
   function svRimUnderAt(pane, b, u, still) {
-    svRimUnder = !still && svColoured(b) && svRimGlide(b, u) ? -svRimOut(pane, u) : 0;
+    svRimUnder = !still && svColoured(b) && svRimGlide(b, u) ? -svRimOut(pane, b, u) : 0;
     return svRimUnder;
   }
   // the plots' kept layers dropped (at rest): svPlotsDrop's and these
