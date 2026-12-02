@@ -346,13 +346,14 @@
     const btn = i > from ? SV.els.next : SV.els.prev;
     if (svGateSwitch(btn)) return;
     // (from rest, the motion's frames may be drawn ahead while it waits; a press during a motion retargets it live)
-    const ms = per * Math.min(2, Math.max(0.35, Math.abs(i - from))), M = moving ? null : { from, to: i, ms, eased: true, span: svSpanOf(from, i) };
+    const ms = per * Math.min(2, Math.max(0.35, Math.abs(i - from))), warp = moving ? null : svDepartWarp(from, i, ms);
+    const M = moving ? null : { from, to: i, ms, eased: true, span: svSpanOf(from, i), warp };
     if (svAhead && (!M || svAhead.key !== svAheadKey(paneL, M))) svAheadDrop();
     // (the Landscape steps a plane at a time, with no frames between planes: an arrow or a plane of the strip there waits
     // for nothing, and no wait holds back its at-rest refinement)
     if (SV.surf !== 'land' && svGateNeeded(M)) { svGated(btn, () => svGo(i), M); return; }
     SV.span = svSpanOf(from, i);
-    SV.anim = { from, to: i, t0: performance.now(), ms };
+    SV.anim = { from, to: i, t0: performance.now(), ms, warp };
     draft = null; probe = null;
     requestRender('L');
     svAheadStart(M);
@@ -433,7 +434,7 @@
       // (SV.clock, a test hook's, null in the app: the glide's time advances that many ms a frame instead of by the wall
       // clock, so a suite reads its frames mid-glide however long each one takes to draw)
       const A = SV.anim, el = SV.clock ? (A.el = (A.el || 0) + SV.clock) : performance.now() - A.t0;
-      const v = Math.min(1, el / A.ms), e0 = HomRange.ease3(v);
+      const v = Math.min(1, el / A.ms), e0 = HomRange.ease3(A.warp ? A.warp(v) : v);
       // (A.e0: the ease's value when a Split remapped the glide; it goes on from there, so the place has no jump)
       const e = A.e0 ? (e0 - A.e0) / Math.max(1e-9, 1 - A.e0) : e0;
       SV.g.set(A.from + (A.to - A.from) * e);

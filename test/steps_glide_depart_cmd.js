@@ -22,14 +22,14 @@
 //   where H_u's degree is more than 1: below about u = 3e-4 the op reads u⁴ v⁵ as nothing, and there are no far roots to
 //   leave out), holds at most FRONT_END by u = PACE_U, and falls by at most PACE_MAX a frame, so the born roots come in
 //   over several frames, not in one (the frames' own motion, the bands moving, is in both frames of a pair, so it does
-//   not count). Zoomed in (scale 480) the same bound holds, and zoomed out and in (the scenes with a scale s) the front takes
-//   at least PACE_STEPS frames from its last at FRONT_HIGH or more to its first at FRONT_LOW or less. Any region where keeping
-//   the continuing root alone is sound excludes H_u's critical values, which come in from infinity like 1/u, so it shrinks like 1/u
-//   too, and with the first frames about ×1.4 apart in u a disc about the pane's size loses up to 1 − 1/1.4² ≈ 0.49 of it in a
-//   frame, at every zoom, at the u where it crosses the pane's size. The disc is also capped by the screen pane's reach about
-//   p (InvOps.zoomCert's pane), falling with u at a pace of at most 1 − ZOOM_PANE_FALL a frame, so the front is the cap's, not the
-//   certificate's, wherever the pane is smaller than the disc (scale 120 and above). Zoomed out (below 120) the front is the
-//   certificate's own: at most PACE_OUT_MAX a frame (#2820: a pace that does not depend on the zoom);
+//   not count). At every zoom (scales 30, 120 and 480) the front also takes at least PACE_STEPS frames from its last at FRONT_HIGH or
+//   more to its first at FRONT_LOW or less. Any region where keeping the continuing root alone is sound excludes H_u's critical values,
+//   which come in from infinity like 1/u, so it shrinks like 1/u too, and with the first frames about ×1.4 apart in u a disc about the
+//   pane's size loses up to 1 − 1/1.4² ≈ 0.49 of it in a frame, at every zoom, at the u where it crosses the pane's size (#2820: a pace
+//   that does not depend on the zoom). The disc is capped by the screen pane's reach about p (InvOps.zoomCert's pane), falling with u
+//   at a pace of at most 1 − ZOOM_PANE_FALL a frame, so zoomed in (scale 480) the front is the cap's; zoomed out (30) it is the
+//   certificate's own, and the glide's time is warped through the departure (HomRange.paceWarp, svDepartWarp) so that its frames are
+//   finer in u there;
 // - timing: the pane drawn off screen about u = COST_U, COST_N times with the certificate and COST_N without, interleaved
 //   (each at a u of its own, COST_EPS apart, so each draw's plan is made with the certificate as it is set), takes a median
 //   time at most COST_MAX times the one without (the per-member test against the roots the op finds anyway).
@@ -45,9 +45,8 @@ const DEPART_MAX = 0.02, ARRIVE_MAX = 0.005, DEPART_POP = 0.5;
 // the pace: frames up to u = PACE_U, a frame each PACE_CLOCK ms; the least share of the left half the front reaches, the most
 // it holds at the last frame, and the most it may fall in a frame; the u step of the frame with the certificate off
 const PACE_U = 0.2, PACE_CLOCK = 16, FRONT_START = 0.5, FRONT_END = 0.05, PACE_MAX = 0.25, PACE_EPS = 1e-7;
-// zoomed: the most the front may fall in a frame zoomed out (below scale 120: the certificate's disc is smaller than the pane, so its
-// 1/t fall is the front's; the finer u steps it needs are #2820's other half), and the least number of frames from FRONT_HIGH to FRONT_LOW
-const PACE_OUT_MAX = 0.4, PACE_STEPS = 3, FRONT_HIGH = 0.8, FRONT_LOW = 0.1;
+// zoomed: the least number of frames from FRONT_HIGH to FRONT_LOW
+const PACE_STEPS = 3, FRONT_HIGH = 0.8, FRONT_LOW = 0.1;
 // the twin: the u it is read at, the margin round the disc's edge (px), the least share of the disc's left half that differs
 const TWIN_U = 0.05, TWIN_PX = 2, TWIN_FILL = 0.9;
 // the cost: COST_N draws each way, the median with the certificate at most COST_MAX times the one without
@@ -155,7 +154,7 @@ for (const sc of SCENES) {
     }
     const fr = r.pace.front.map((f) => f[1]), fall = Math.max(0, ...fr.slice(1).map((v, k) => fr[k] - v));
     r.pace.fall = +fall.toFixed(4);
-    const fmax = sc.s && sc.s < 120 ? PACE_OUT_MAX : PACE_MAX;
+    const fmax = PACE_MAX;
     ok(`${tag}: the pace: leaving w₂ at Normal speed, the front reaches at least ${FRONT_START} of the left half, holds at most ${FRONT_END} by u = ${PACE_U}, and falls by at most ${fmax} a frame`, xs.length >= 3 && Math.max(...fr) >= FRONT_START && fr[fr.length - 1] <= FRONT_END && fall <= fmax, r.pace);
     if (sc.s) {
       // (the front's last frame at FRONT_HIGH or more, and its first at FRONT_LOW or less after it)
