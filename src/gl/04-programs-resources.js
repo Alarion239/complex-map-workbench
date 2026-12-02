@@ -440,9 +440,11 @@ float wabs(vec2 w) {
   // -> the number started
   // (the Landscape's edge passes are started by landHeights alone, in the map mode it draws)
   const EDGE_PROGS = ['landEdgeS', 'landEdge2'];
-  // The steps view (setStepsView): it draws the Landscape's heights, surface and floor (LAND_MODE0) in map mode 0 only, at
-  // rest and under a glide's carry (whose own programs are landCarry*), so they are planned in no other map mode
-  const LAND_MODE0 = ['landTF', 'land', 'floor'];
+  // The steps view (setStepsView) draws these in map mode 0 only, at rest and under a glide, so they are planned in no
+  // other map mode: the colour plot, the pull-backs and the colour globe (color, pre, sphereP), each a plane's map into
+  // the colour plane or into a later one, and the Landscape's heights, surface and floor, which a glide moves by its carry
+  // (landCarry*). What a glide draws in its own map mode is the meshes', lines' and carried colour's (tfRegion, tfLine, regionK*)
+  const STEPS_MODE0 = ['color', 'pre', 'sphereP', 'landTF', 'land', 'floor'];
   let stepsView = false;
   function setStepsView(on) { stepsView = !!on; }
   // (the programs prestartModes starts, started or not: each chain program the views draw for the current chain, in
@@ -452,7 +454,7 @@ float wabs(vec2 w) {
     if (sideMode || !cur.info) return out;
     for (const e of [...progs.values()]) {
       if (!e.chain || e.inv || e.side || e.offView || e.key !== cur.key || e.mode !== 0 || EDGE_PROGS.includes(e.name)) continue;
-      if (stepsView && LAND_MODE0.includes(e.name)) continue;
+      if (stepsView && STEPS_MODE0.includes(e.name)) continue;
       for (const m of modes) {
         const mm = modeOf({ mode: m });
         if (mm) out.push({ name: e.name, mode: mm, id: progId(e.name, cur, { mode: mm }) });
@@ -472,7 +474,7 @@ float wabs(vec2 w) {
   }
   // (the steps view's glide: the current chain's programs by name and map mode, started in the
   // background (KHR_parallel_shader_compile) so the first glide finds them linked: the region meshes, the lines, their
-  // transform feedback, the colour plot and the pull-backs, in modes 0 (a plane) and 1 (a step's homotopy))
+  // transform feedback in modes 0 (a plane) and 1 (a step's homotopy), the colour plot and the pull-backs in mode 0)
   // (without the extension a link blocks: they are linked one at a time in idle time
   // instead, so the block lands before the first glide rather than in it)
   // the [name, mode] programs prestartNames was asked for, per chain key (progStatus counts them: a caller's list
