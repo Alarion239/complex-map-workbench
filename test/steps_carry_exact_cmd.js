@@ -61,12 +61,16 @@
 // Control: each case read against the front point the larger Im z decides (of all the points landing at w that plane z
 // shows, the region's or not, so it can pick a copy of z outside the region) has over 1 % wrong: the check tells the
 // two rules apart.
-// - Strip to disk (exp, then (z - 1)/(z + 1); the strip |Im z| < pi/2): planes w1 and w2, Inside regions and Everywhere;
+// - Strip to disc (exp, then (z - 1)/(z + 1); the strip |Im z| < pi/2): planes w1 and w2, Inside regions and Everywhere;
 //   and w2 Everywhere over the whole pane against the copy nearest the centre (every point at w is a copy of one, all
 //   as near a pole: the key ranks them by their distance to the centre alone);
 // - exp, z^2, (z - i)/(z + i), z^3 with the disc |z - (0.3 + 0.2i)| < 1.2: planes w2, w3 and w4 Everywhere, w4 Inside regions;
 // - sin, (z - 1)/(z + 1), z^2, (z - i)/(z + i) with the disc |z| < 1.4: plane w4 Everywhere and Inside regions;
 // - exp, (z - 1)/(z + 1), z^3, (z - i)/(z + i), z^2 with the strip: plane w5 Everywhere and Inside regions.
+// - z^3, then cos (#2841), no shape: plane w2 Everywhere at rest, at the scales 27, 80 and 240, is the inverse pass's
+//   (the whole plane through an entire prefix into cos's family; the carried meshes' facets and folds showed at every
+//   zoom), with no point of a 40 x 28 grid on the bare paper; at 240, the front point's colour as above, as the page draws
+//   it alone (zoomed out, the points z over a pixel run to tens of thousands, past what the read can list).
 //
 // ---- part planes ----
 // The steps view's carried colour where the region meshes carry the whole plane: parked mid-glide, at each point
@@ -541,7 +545,7 @@ async function chainsPart() {
   // One chain (the page's steps, chainSteps) at rest on its planes: cases [{ b, scope, box, near }] (box: the plane's points
   // read, 60 x 46 over [x0, x1, y0, y1]; 40 x 28 over the middle 90 % of the pane by default; near: the front point is the
   // copy nearest the centre, nearest(), in place of the page's key), inR(z) the region (a signed
-  // distance to its outline, > 0 inside). The points z are looked for over plane z's window and its size again on each side (a point the key
+  // distance to its outline, > 0 inside; o.meshes false: the page's own read alone). The points z are looked for over plane z's window and its size again on each side (a point the key
   // puts in front lies near the window's centre). min: the points a case compares at least. A point w is left out where
   // the page draws over the colour: where any of its points z is within EDGE of the region's outline (the outline's
   // image), near the axes of plane b at w or of plane z at any of its points z, near plane z's zero, and where
@@ -552,7 +556,7 @@ async function chainsPart() {
     const cands = chainPoints(chainSteps, { x0: P.v.cx - hw, x1: P.v.cx + hw, y0: P.v.cy - hh, y1: P.v.cy + hh });
     const axis = (p) => Math.min(Math.abs(p[0]), Math.abs(p[1])) < AXIS_PX / P.v.s, zero = (z) => Math.hypot(z[0], z[1]) < ZERO_PX / P.v.s;
     const drawn = (p, b) => axis(p) || (b === 0 && zero(p)) || (!!o.drawn && o.drawn(p, b));
-    for (const { b, scope, box, near } of cases) for (const mesh of [false, true]) {
+    for (const { b, scope, box, near } of cases) for (const mesh of o.meshes === false ? [false] : [false, true]) {
       const tag = `${name}: w${b} ${scope === 'in' ? 'Inside regions' : 'Everywhere'}${near ? ', the copy nearest the centre' : ''}${mesh ? ', meshes' : ''}`;
       const pts = box ? grid({ v: { cx: (box[0] + box[1]) / 2, cy: (box[2] + box[3]) / 2, s: 1 }, w: box[1] - box[0], h: box[3] - box[2] }, 60, 46, 1) : grid(P, 40, 28, 0.9);
       const all = (w) => {
@@ -581,14 +585,14 @@ async function chainsPart() {
     await openState(s, `ccc${tag}`);
     await prime();
   }
-  const EXP = { type: 'exp', params: {} }, SIN = { type: 'sin', params: {} }, POW = (n) => ({ type: 'pown', params: { n } });
+  const EXP = { type: 'exp', params: {} }, SIN = { type: 'sin', params: {} }, COS = { type: 'cos', params: {} }, POW = (n) => ({ type: 'pown', params: { n } });
   const MOB_STRIP = { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' } }, CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' } };
   const strip = (z) => Math.PI / 2 - Math.abs(z[1]);
 
-  // ---- Strip to disk, the example (its chain: exp, then (z - 1)/(z + 1)) ----
+  // ---- Strip to disc, the example (its chain: exp, then (z - 1)/(z + 1)) ----
   {
-    const names = exampleNames(), EX = names.indexOf('Strip to disk');
-    ok('the Strip to disk example is found', EX >= 0, names.length);
+    const names = exampleNames(), EX = names.indexOf('Strip to disc');
+    ok('the Strip to disc example is found', EX >= 0, names.length);
     await go(`http://localhost:${PORT}/test.html?view=steps&ns=ccc${Date.now()}`);
     await prime();
     await ev(`__cmwExample(${EX}); 1`);
@@ -603,7 +607,7 @@ async function chainsPart() {
     const disc = [-1.3, 1.3, -1, 1];
     // (w2 Everywhere over the whole pane: every point landing at w is a copy z + 2 pi i k of one, each beside a pole
     // i pi (2m + 1) of the Möbius step pulled back, as near as the others, so the front is the copy nearest the centre)
-    await chain('Strip to disk', [EXP, MOB_STRIP], [{ b: 1, scope: 'in' }, { b: 1, scope: 'all' }, { b: 2, scope: 'in', box: disc }, { b: 2, scope: 'all', box: disc }, { b: 2, scope: 'all', near: true }], strip, 300, { drawn });
+    await chain('Strip to disc', [EXP, MOB_STRIP], [{ b: 1, scope: 'in' }, { b: 1, scope: 'all' }, { b: 2, scope: 'in', box: disc }, { b: 2, scope: 'all', box: disc }, { b: 2, scope: 'all', near: true }], strip, 300, { drawn });
   }
   // ---- exp, z^2, Cayley, z^3 with a disc ----
   {
@@ -617,11 +621,24 @@ async function chainsPart() {
     await open('sin', [{ id: 1, kind: 'disc', c: [0, 0], r }], ch, { cx: 0, cy: 0, s: 90 });
     await chain('sin, Möbius, z^2, Cayley', ch, [{ b: 4, scope: 'all' }, { b: 4, scope: 'in' }], (z) => r - Math.hypot(z[0], z[1]), 300);
   }
-  // ---- Strip to disk, then z^3, Cayley, z^2 ----
+  // ---- Strip to disc, then z^3, Cayley, z^2 ----
   {
     const ch = [EXP, MOB_STRIP, POW(3), CAYLEY, POW(2)];
     await open('five', [{ id: 1, kind: 'formula', expr: '|\\Im z|<\\frac{\\pi}{2}' }], ch, { cx: 0, cy: 0, s: 52 });
     await chain('exp, Möbius, z^3, Cayley, z^2', ch, [{ b: 5, scope: 'all' }, { b: 5, scope: 'in' }], strip, 300);
+  }
+  // ---- z^3, then cos, at three zooms (#2841) ----
+  for (const s of [27, 80, 240]) {
+    const ch = [POW(3), COS], tag = `z^3, cos at scale ${s}: w2 Everywhere`;
+    await open(`cos${s}`, [], ch, { cx: 0, cy: 0, s });
+    await steps({ scope: 'all', surf: 'plane', go: 2, now: true });
+    const P = await paneOf(), rest = await ev('__cmwSteps().rest'), paper = bareCount((await lpx(grid(P, 40, 28, 0.9))).px);
+    info[tag] = { rest, paper };
+    ok(`${tag}: drawn by the inverse pass at rest`, !!rest && rest.a === 2 && rest.path === 'inverse', rest);
+    ok(`${tag}: no point on the bare paper`, paper.n > 0 && paper.paper === 0, paper);
+    // (at least 100 points: most of the grid lies within 1.5 px of a seam of the front point, where cos's and the cube's
+    // branches change, and is left out)
+    if (s === 240) await chain(`z^3, cos at scale ${s}`, ch, [{ b: 2, scope: 'all' }], () => Infinity, 100, { meshes: false });
   }
 }
 

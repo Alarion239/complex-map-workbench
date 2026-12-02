@@ -144,7 +144,8 @@ const b = probe(now, path.join(ROOT, 'src'), baseKinds).filter(([label]) => !isN
 let fails = 0;
 // (an intended difference in the English: a typed step is a "Formula", where the base says "Custom formula";
 // notes/ux-build/w1-chain-AS-BUILT.md)
-const intended = (s) => s.replace(/Custom formula/g, 'Formula');
+// (and the disc is spelled "disc", as everywhere else in the app: the base says "disk")
+const intended = (s) => s.replace(/Custom formula/g, 'Formula').replace(/\b([Dd])isk(s?)\b/g, '$1isc$2');
 // (another intended difference: a half-plane reads in words, "left of the line from a to b", where the base reads
 // Im((z − a)/(b − a)) > 0)
 const inWords = (k, s) => /^tex halfplane /.test(k) && /^\\text\{left of the line from \} \S+ \\text\{ to \} \S+$/.test(s);

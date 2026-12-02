@@ -41,10 +41,12 @@ ok('after a 5 s wait behind the gate, past the 3 s keep time: the carried scratc
 // (let go: the gate opens and the glide starts; its scratch is the one kept)
 await ev('(GLR.holdLinks(false), 1)');
 const started = await settled({ only: true, max: 120000, until: '__cmwSteps().play !== null || __cmwSteps().moving' });
+// (read as the glide starts: after its last draw the sweep may free the scratch, by the keep time, before a reading of the glide's end)
+const atStart = await ev('GLR.carryTmp');
 await settled({ only: true, max: 120000, until: '!__cmwSteps().moving && __cmwSteps().play === null' });
-info.glide = { started, tmp: await ev('GLR.carryTmp') };
+info.glide = { started, tmp: atStart };
 ok('the gate opens and the glide starts', started.ok, info.glide);
-ok('the glide starts with the carried scratch still kept', info.glide.tmp.n >= before.n, info.glide);
+ok('the glide starts with the carried scratch still kept', atStart.n >= before.n, info.glide);
 // (a rest of the user's, with no gate: the keep time still frees the scratch)
 const rested = await settled({ only: true, max: 30000, panes: false, until: 'GLR.carryTmp.n === 0' });
 info.rest = { wait: rested, tmp: await ev('GLR.carryTmp') };

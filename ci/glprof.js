@@ -72,7 +72,7 @@ function mountainKing(landscapeOnly) {
   if (!landscapeOnly) s.push([`${MOUNTAIN_KING}: glide`, SC.glide('last'), false, null], [`${MOUNTAIN_KING}: glide closed`, SC.glideBack(), false, null]);
   return s;
 }
-// --walk steps (#439): the steps view (?view=steps) on Strip to disk, the zeros of zeta and the Mountain King: a
+// --walk steps (#439): the steps view (?view=steps) on Strip to disc, the zeros of zeta and the Mountain King: a
 // glide over a step from z (the carried colour while gliding, map mode 1), a quarter-step scrub back, parked between two
 // planes (Shift+←: a two-plane chain is at its last plane after the glide; tiers' review of #456), and the colour plane set to z, then a glide to the plane after it (the carried colour at rest past the
 // colour plane): the carry, mesh, region and line programs a glide links. The keys are the view's own (svKeys).
@@ -85,7 +85,7 @@ const STEPS_GLIDE = "(() => { const q = __cmwSteps(), g = q.glide; return !!g &&
 const svKey = (key, shift) => `(document.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', shiftKey: ${!!shift}, bubbles: true })), true)`;
 function stepsWalk() {
   const s = [];
-  for (const nm of ['Strip to disk', 'Zeros of the zeta function', MOUNTAIN_KING]) {
+  for (const nm of ['Strip to disc', 'Zeros of the zeta function', MOUNTAIN_KING]) {
     const i = exampleIndex(nm);
     if (i < 0) { console.log(`[glprof] no example named ${nm}: skipped`); continue; }
     const tag = `${nm} (example ${i})`;
