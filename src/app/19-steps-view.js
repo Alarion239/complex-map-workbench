@@ -2116,8 +2116,9 @@
     // zoom there moves (leftView); V.left, the view of a plane past the first, follows it, so the plane the thread lands on
     // keeps it. Not while a Play runs: the camera is the Play's, which V.left takes where the Play lands)
     if (rest) Object.assign(V.left, { cx: S.srcView.cx, cy: S.srcView.cy, s: S.srcView.s });
-    // (a parked frame whose table is being built is drawn from the page's where the camera now puts it, glideRevAwait)
-    pane.setView(S.srcView); if (glideRevAwait(pane)) return;
+    // (a parked frame whose table is being built: its colour layer drawn from the one parked before it, where the camera
+    // now puts it, glideRevAwait, or with none the page kept)
+    pane.setView(S.srcView); const wait = glideRevAwait(pane); if (wait === true) return;
     svPolesWatch();
     pane.begin(TH.plane);
     if (!GLR.ok) { noGL(pane); return; }
@@ -2128,7 +2129,9 @@
     if (!col) paper(pane);
     // (SV.bare, a test hook's: the colour layer alone, without the grid, the outlines and the points)
     const bare = !!SV.bare;
-    const grid = (under) => !bare && !col && GLR.drawGrid && GLR.drawGrid({ view: pane.view, dpr: pane.dpr, plane: TH.planeRGB, minor: GLR.hexRGB(TH.gridMinor), medium: GLR.hexRGB(TH.gridMedium), major: GLR.hexRGB(TH.gridMajor), axis: TH.axisRGB, unit: S.unit, unitAlpha: 0.55, under });
+    // (the plane's graph paper, past the colour plane; strip: a coloured plane's, where a waiting frame's colour layer does
+    // not reach, glideRevWaitDraw)
+    const grid = (under, strip) => !bare && (strip ? col : !col) && GLR.drawGrid && GLR.drawGrid({ view: pane.view, dpr: pane.dpr, plane: TH.planeRGB, minor: GLR.hexRGB(TH.gridMinor), medium: GLR.hexRGB(TH.gridMedium), major: GLR.hexRGB(TH.gridMajor), axis: TH.axisRGB, unit: S.unit, unitAlpha: 0.55, under });
     svColCv = svCanvas(svColCv, pane);
     const cc = svColCv.getContext('2d');
     const T = svT(), still = u <= SV_REST_U || b === a;
@@ -2249,14 +2252,16 @@
     // (with a region of a later plane, the mask stays but is the inverse pass's too: svStagedMask draws every region)
     const exact = svMaskOn() && (!!end || (!still && (map.mode === 1 || map.mode === 3) && !isDeriv(b) && svExactGlide(b, u, svSpanPaths(bt))));
     const mask = svMaskOn() && !(exact && !svStagedOf());
-    if (mask && svMask(pane, map, still ? a : undefined, {
+    // (a waiting frame: its colour layer, glideRevWaitDraw, with the grid and the outlines; drawn as any other when that layer
+    // cannot be)
+    if ((wait && glideRevWaitDraw(pane, wait, frame, grid, () => { if (!bare) svOutlines(pane, map, frame, col); })) || (mask && svMask(pane, map, still ? a : undefined, {
       exact,
       // (under the colour, the plane's paper and, past the colour plane, its grid, as the 2D path leaves the pane's
       // showing where none lands: a pixel of the regions the colour layer leaves empty (the inverse pass found no point
       // there) reads as the paper, never as the frame's cleared black; the colour layer stays in this frame)
       paint: () => { GLR.clearRGB(TH.planeRGB); grid(false); frame.open = true; colour(); },
-      after: () => { grid(true); pullLayer(true); if (!bare) svOutlines(pane, map, frame, col); frame.open = false; },
-    })) {
+      after: () => { pullLayer(true); glideRevKeep(pane, true); grid(true); if (!bare) svOutlines(pane, map, frame, col); frame.open = false; },
+    }))) {
       // (drawn: the frame is on the page)
     } else {
       // (a moving frame over its budget: the colour layer, and at a high device pixel ratio the regions pulled back over it, at half
@@ -2268,8 +2273,9 @@
       // first
       if (!mask) {
         if (!frame.open) { GLR.begin(pane.pw, pane.ph); frame.open = true; }
-        grid(true);
         if (half !== 2) pullLayer(true);
+        glideRevKeep(pane, true);
+        grid(true);
         if (!bare) svOutlines(pane, map, frame, col);
         GLR.blit(pane.ctx);
         frame.open = false;
@@ -2673,11 +2679,6 @@
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, cv.width, cv.height);
     return cv;
-  }
-  // canvas cv (svCanvas's, the pane's size in device pixels) drawn over the pane at opacity alpha: plane b's picture
-  // faded over plane a's
-  function svFadeOver(pane, cv, alpha) {
-    pane.ctx.save(); pane.ctx.setTransform(1, 0, 0, 1, 0, 0); pane.ctx.globalAlpha = alpha; pane.ctx.drawImage(cv, 0, 0); pane.ctx.restore();
   }
   // (Inside regions: the colour shows only inside the areas drawn, so with none, a curve or a point alone, the plane is
   // neutral)
