@@ -10,7 +10,7 @@
   // the left pane alone (solo 'L'); leftStage() is the shown plane, focusMap() the map into the colour plane.
   const SV = {
     core: '',        // the core that drew the left plane last: 'carry' (svRenderMoving's) or 'still' (the classic one's)
-    bare: false,     // (a test hook's) the left pane's frames draw the colour layer alone
+    bare: false, strip: 1,   // (a test hook's) bare: the left pane's frames draw the colour layer alone; strip 0: no strips along a cut's lips (svCarryStrip), 2: on every lip of every sheet
     poleFrameMs: 0,  // (a test hook's) a frame's pole search budget in ms, instead of SV_POLE_BUDGET when above 0 (a slow machine's): a glide frame's seed search (svPolesNow) and a held frame's tracks (svLinkHold)
     clock: null,     // (a test hook's) ms of glide or play time a frame (svFrame), else the wall clock
     glideSheets: 0,  // (a test hook's) 1: a glide frame draws the chain as it is alone, without the other sheets' copies (svGlideSheets)
@@ -1121,7 +1121,7 @@
     for (let i = 0; i < list.length; i++) {
       let res = 'error';
       try {
-        res = GLR.drawInverse(svCoarseBand(coarse && !gl.sat, invEdgeArg(Object.assign({ viewKind: 'flat', view: pane.view }, svInvArg(pane, paths[i], list[i], carry, alphaOf, edgeOf, t != null ? { a, b, u: t } : null), { nr, saturate: !!gl.sat }), paths[i], shapeStage(list[i]))));
+        res = GLR.drawInverse(svCoarseBand(coarse && !gl.sat, invEdgeArg(Object.assign({ viewKind: 'flat', view: pane.view }, svInvArg(pane, paths[i], list[i], carry, alphaOf, edgeOf, t != null ? { a, b, u: t } : null), { nr, saturate: !!gl.sat }, t != null && a === b - 1 ? svGlideTie(b, t) : null), paths[i], shapeStage(list[i]))));
       } catch (e) {
         // (a throw answers 'error': the caller draws the frame by the carried mesh, and the glide's record names why)
         console.error('steps view carried colour', e);
@@ -1167,14 +1167,16 @@
   // the inverse program's state ('ready', 'pending', 'error') of path i of the paths h (svInvPaths, or svStagedOf's) of
   // the glide frame between planes a and b at u (a = b - 1 unless given), as the carried colour draws it there
   // (svCarryExactHom): with that frame's look, whose opacity picks the program's B class (svCarryAlpha: sheets off before
-  // the colour plane, opacity 1), and the style's Cauchy data, which picks the program's Cauchy variant (svCarryStyle);
-  // u null: at rest on plane b, as svCarryExact draws it. Asking begins the program's compile when it is missing, unless
+  // the colour plane, opacity 1), the frame's ties (svGlideTie, a === b - 1: a frame with them keeps INV_B_MAX whatever
+  // its opacity, so the holds, the gate and the warm jobs ask for the program its frames draw with), and the style's
+  // Cauchy data, which picks the program's Cauchy variant (svCarryStyle); u null: at rest on plane b, as svCarryExact
+  // draws it. Asking begins the program's compile when it is missing, unless
   // start is false ('none')
   const svInvState = (h, i, b, u, a, start) => GLR.inverseState(svInvStateArg(h, i, b, u, a, start));
   // (the state GLR.inverseState and GLR.inverseWarmup take for it)
   const svInvStateArg = (h, i, b, u, a, start) => {
     const p = h.paths[i];
-    return { map: p.m, plan: p.plan, prep: p.prep, inv: p.inv, viewKind: 'flat', look: svCarryLook(1, h.list[i], u == null ? null : { a: a ?? b - 1, b, u }, svT()), carry: { cauchy: svCauchyCarry() }, staged: shapeStage(h.list[i]) > 0, start };
+    return Object.assign({ map: p.m, plan: p.plan, prep: p.prep, inv: p.inv, viewKind: 'flat', look: svCarryLook(1, h.list[i], u == null ? null : { a: a ?? b - 1, b, u }, svT()), carry: { cauchy: svCauchyCarry() }, staged: shapeStage(h.list[i]) > 0, start }, (a ?? b - 1) === b - 1 ? svGlideTie(b, u) : null);
   };
   // A glide frame between planes whose step the inverse pass draws, while that pass's programs still link (the colour's,
   // and the staged one of the later planes' shapes, svStagedOf and svStagedCurves, which draws their mask and strokes),
@@ -1680,7 +1682,7 @@
     const n = lay.length, tail = n > 1 && lay[n - 1].scissor;
     if (SV.offscreen) svCarryPreOff = lay.filter((d) => d.pre).length; else svCarryPre = lay.filter((d) => d.pre).length;
     const sts = lay.map((d, i) => {
-      const depth = n === 1 ? 'only' : i === 0 ? 'first' : i === n - 1 && !tail ? 'last' : 'mid';
+      const depth = n === 1 && !svStripOn(map, b) ? 'only' : i === 0 ? 'first' : i === n - 1 && !tail && !svStripOn(map, b) ? 'last' : 'mid';
       // (preZ: under graph paper the SphereMesh keeps the source point itself as vP, not its polar coordinates)
       return { map, view: pane.view, dpr: pane.dpr, L: d.L, skip: d.skip, scissors: d.scissors, scissor: d.scissor, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry, key, depth, lim: 0.35 * Math.max(pane.w, pane.h) / pane.view.s, preZ: d.pre && GLR.PATTERNS[S.pattern] === GLR.PATTERNS.grid, prep: null, peel: false, behind: d.behind || 0, own: d.own || null };
     });
@@ -1715,7 +1717,7 @@
           return false;
         }
       }
-      if (tail) GLR.carryDepthEnd();
+      svCarryStrip(pane, map, b, key, carry, tail);
       return true;
     };
     const layered = layers ? GLR.carryLayers(a, drawAll, ties ? svTieBand() : null, ties || 0) : ties ? GLR.carryResolve(svTieBand(), drawAll, ties) : null;
@@ -1906,11 +1908,11 @@
   // draw() with the chain on sheet combo v (svGlideSheets): the steps, their built forms, their signature (the plans'
   // caches are keyed by it) and the GPU chain's data, then the chain as it is again; draw's answer
   function svOnSheets(v, draw) {
-    const s0 = S.steps, b0 = built, g0 = chainSig, m0 = svHomMemo;
-    setSteps(v.steps); built = v.built; chainSig = v.sig; svHomMemo = null;
+    const s0 = S.steps, b0 = built, g0 = chainSig, m0 = svHomMemo, o0 = svStripOwn;
+    svStripOwn = o0 || s0; setSteps(v.steps); built = v.built; chainSig = v.sig; svHomMemo = null;
     if (v.gl) GLR.setChain(v.gl);
     try { return draw(); } finally {
-      setSteps(s0); built = b0; chainSig = g0; svHomMemo = m0;
+      setSteps(s0); built = b0; chainSig = g0; svHomMemo = m0; svStripOwn = o0;
       if (svSheetMemo.own) GLR.setChain(svSheetMemo.own);
     }
   }
@@ -2447,7 +2449,7 @@
   // and the list holds the others (possibly none)
   function svGlobeCarryInv(pane, b, u, T, rest, span) {
     const h = svInvPaths(b, u, 'globe', { r: null, rest }, span), carry = svCarryStyle(T);
-    return h && h.list.map((x, i) => ({ inv: Object.assign(svInvArg(pane, h.paths[i], x, carry), { globeBox: u == null ? svGlobeBox(h.paths[i], x) : null }), onResult: (res) => { if (res === 'pending') requestRender('L'); } }));
+    return h && h.list.map((x, i) => ({ inv: Object.assign(svInvArg(pane, h.paths[i], x, carry), { globeBox: u == null ? svGlobeBox(h.paths[i], x) : null }, u != null && !span ? svGlideTie(b, u) : null), onResult: (res) => { if (res === 'pending') requestRender('L'); } }));
   }
   // the w-box of a bounded shape's image on plane b at rest (the carried colour is drawn only where the shape's points land),
   // which scissors its pass (gl.js globeScissorOf); null for an unbounded shape, a shape of a later plane or a box that cannot
@@ -3412,7 +3414,7 @@
     const h = svInvPaths(b, u, globe ? 'globe' : 'flat', { r: null });
     if (!h) return null;
     const carry = svCarryStyle(svT());
-    return { h, sts: h.paths.map((p, i) => (globe ? Object.assign({ viewKind: 'globe' }, svInvArg(paneL, p, h.list[i], carry)) : svInvStateArg(h, i, b, u))) };
+    return { h, sts: h.paths.map((p, i) => (globe ? Object.assign({ viewKind: 'globe' }, svInvArg(paneL, p, h.list[i], carry), svGlideTie(b, u)) : svInvStateArg(h, i, b, u))) };
   }
   // the inverse paths of plane b's carried colour at rest as svCarryExact draws it, and their programs' states (sts,
   // GLR.inverseState's arguments, with the rest's look: the slider's opacity, which picks the B class): {h, sts}; h null
