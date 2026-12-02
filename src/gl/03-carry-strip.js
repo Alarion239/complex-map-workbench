@@ -4,24 +4,28 @@
   // there and the plots under the meshes show through, a line a pixel wide or, where the meshes' cells are large, wedges
   // of several pixels. A strip of quads about that image, STRIP_HALF_PX device px to each side, draws there (wider than
   // the wedges: a fragment is kept only over its sheet's own point, so the width adds no other pixel). Its vertices are
-  // points of the lip: the ray from 0 at uStripTh, a hair to the uStripSide side, |z| log-spaced over uStripR in uStripN
-  // segments, each placed by mapPoint; a segment with a place that is not finite, or longer than uStripLim device px, is
-  // collapsed. vP is the lip point, interpolated along the segment.
+  // points of the lip: the ray from 0 at uStripTh, STRIP_OFF radians to the uStripSide side, |z| log-spaced over uStripR
+  // in uStripN segments, each placed by mapPoint; a segment with a place that is not finite, or longer than uStripLim
+  // device px, is collapsed. vP is the lip point, interpolated along the segment.
   // Each fragment (CARRY_STRIP_FS) solves mapPoint(z) = w, w its pixel's point, by Newton's method from vP (the derivative
   // a forward difference along the cut's ray, so that it never straddles the cut, of a step relative to |z|, the distance
   // to the ray's branch point at 0; Newton's step held to half that distance, and an iterate past the ray put back on the
-  // lip's side, uStripSide's, where the sheet's map is continuous), STRIP_ITERS steps at most (a bound no compiler can
+  // lip's side, uStripSide's, STRIP_OFF times |z| off it, where the sheet's map is continuous: where w is just past the lip's
+  // image the iterates stay on the lip and converge by how far z moves), STRIP_ITERS steps at most (a bound no compiler can
   // know: the unrolled chain calls fail to link), and is kept only where it converges within half a pixel: there z is the
   // sheet's own point over the pixel, and the fragment takes its colour as CARRY_FS does, its depth the sheet key (PRE_KEY).
-  // (STRIP_HALF_PX is written into the shader as a float literal: an integer there does not compile)
-  const STRIP_HALF_PX = 16, STRIP_ITERS = 8;
+  // (STRIP_HALF_PX is written into the shader as a float literal: an integer there does not compile. STRIP_OFF: a point
+  // nearer the ray than about 1e-6 of |z| is on either lip by rounding in the map's float32 trigonometry wherever the cut is
+  // not along an axis, so a lip's points there are on the other lip's sheet)
+  const STRIP_HALF_PX = 16, STRIP_ITERS = 8, STRIP_OFF = 1e-5;
   const CARRY_STRIP_VS = () => glsl`
 uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uScale; uniform vec2 uPx;
 uniform float uStripTh; uniform float uStripSide; uniform vec2 uStripR; uniform int uStripN; uniform float uStripLim;
+const float STRIP_OFF = ${STRIP_OFF.toExponential()};
 out vec2 vP;
 flat out float vKErr; flat out float vKDz;
 vec2 lipAt(int i) {
-  float r = uStripR.x * pow(uStripR.y / uStripR.x, float(i) / float(uStripN)), a = uStripTh + uStripSide * 1e-6;
+  float r = uStripR.x * pow(uStripR.y / uStripR.x, float(i) / float(uStripN)), a = uStripTh + uStripSide * STRIP_OFF;
   return r * vec2(cos(a), sin(a));
 }
 // a place in device px from the framebuffer's centre
@@ -49,6 +53,7 @@ void main() {
     vec2 w = uCenter + uCenterLo + (gl_FragCoord.xy - 0.5 * uPx) * (2.0 / (uScale * uPx));
     float pxw = 2.0 / (uScale.x * uPx.x);
     vec2 ray = vec2(cos(uStripTh), sin(uStripTh));
+    const float STRIP_OFF = ${STRIP_OFF.toExponential()};
     vec2 z = sa;
     bool ok = false;
     for (int i = 0; i < max(${STRIP_ITERS}, uNoUnroll); i++) {
@@ -61,11 +66,12 @@ void main() {
       vec2 st = vec2(dot(fz, dq), fz.y * dq.x - fz.x * dq.y) / dd;
       float sl = length(st), mx = 0.5 * length(z);
       if (sl > mx) st *= mx / sl;
+      vec2 z0 = z;
       z -= st;
-      // (an iterate past the cut's ray, on the other lip, is put back on this lip's side of it)
+      // (an iterate past the cut's ray, or within STRIP_OFF of it, is put back on this lip's side of it)
       float along = dot(z, ray), across = ray.x * z.y - ray.y * z.x;
-      if (along > 0.0 && across * uStripSide < 0.0) z = along * ray + uStripSide * 1e-6 * along * vec2(-ray.y, ray.x);
-      if (sl < 1e-5 * (1.0 + length(z))) { ok = true; break; }
+      if (along > 0.0 && across * uStripSide < STRIP_OFF * along) z = along * ray + uStripSide * STRIP_OFF * along * vec2(-ray.y, ray.x);
+      if (length(z - z0) < 1e-5 * (1.0 + length(z))) { ok = true; break; }
     }
     if (!(ok && length(mapPoint(z) - w) <= 0.5 * pxw)) discard;
     sa = z;

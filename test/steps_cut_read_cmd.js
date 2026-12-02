@@ -51,8 +51,8 @@ const READ_SHIFT_PX = 3;
 // (the reference's pixels and bounds: measured, none at 0 % on all three (1000 to 1200 pixels, 49 to 74 of them covered,
 // sampled across the pixel), the front on a copy at 26 to 36 %. Graded, the pixels whose front is the principal sheet's:
 // 614, 711 and 654, none over TOL (at most 3 levels); the mesh frame none over TOL off the seam (377, 427 and 403 pixels).
-// The seam, 295, 321 and 310 pixels graded: the mesh frame none, none and 2.3 % (7 pixels on the turned cut's lip, holes no
-// strip fills, #1108) not one side's colour; without the strips 8.8 %, 1.6 % and 8.7 %. The principal sheet alone finds
+// The seam, 295, 321 and 310 pixels graded: the mesh frame none not one side's colour (at most 2 levels off one); without
+// the strips 8.8 %, 1.6 % and 8.7 %. The principal sheet alone finds
 // none at 39 %, 29 % and 35 %, the wrong u puts 95 %, 52 % and 47 % over TOL, the other lip 47 %, 11 % and 34 %)
 const REF_PX = 1200, REF_NONE = 0.01, REF_COPY = 0.2, REF_MIN_N = 300, REF_APART = 0.8, CONTROL_NONE = 0.2, REF_SEAM_PX = 400, REF_SEAM_MIN = 200, REF_MESH_MIN = 200;
 // (the reference reads plane b's Phase colour at REF_PHASE_R of the frame's smaller half-side from its 0, at each value's
