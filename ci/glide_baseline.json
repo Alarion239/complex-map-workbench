@@ -181,18 +181,6 @@
      "passDraws": {
       "drawLandscape": 28.0833
      }
-    },
-    "cpoly": {
-     "frames": 0,
-     "draws": 0,
-     "draws50": 0,
-     "verts": 0,
-     "mpx": 0,
-     "full": 0,
-     "uni": 0,
-     "pass": {},
-     "passDraws": {},
-     "classic": true
     }
    },
    "raised": [

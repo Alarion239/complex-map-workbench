@@ -1,5 +1,4 @@
-// The steps view's plane z with the Sphere surface edits like the classic X Sphere (p3b_accept's three globe-editing
-// behaviours, at points that do not depend on the globe's size in pixels): a Point snaps to the polar net; the centre
+// The steps view's plane z with the Sphere surface edits a globe in three ways (p3b_accept's globe-editing behaviours, at points that do not depend on the globe's size in pixels): a Point snaps to the polar net; the centre
 // handle of the complement of a disc, dragged off ∞, makes it a disc; a half-plane slid along its meridian off ∞
 // becomes a disc. The Point's click lies about 2 px from a meridian, inside the 4 px reach of a net line.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, results}.
