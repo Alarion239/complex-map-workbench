@@ -319,8 +319,8 @@ for (const t of TYPES) {
 {
   const steps = [St('poly')], info = GLChain.build(steps, steps.map(Funcs.build));
   const STAGED_NAMES = /\b(uShStage|uEdgeOnly|uEdgeW|uEdgeA|uStageGrow|ixEdge)\b/;
-  const plain = GLR._src.invSources(GLR.inverseB(1), false, [], { carry: true, pre: '', main: '' }, info)[1];
-  const staged = GLR._src.invSources(GLR.inverseB(1), false, [], { carry: true, staged: true, pre: '#define IX_STAGED 1\n', main: '' }, info)[1];
+  const plain = GLR._src.invSources(GLR.inverseB(1), false, [], GLR._src.INV_CARRY, info)[1];
+  const staged = GLR._src.invSources(GLR.inverseB(1), false, [], GLR._src.INV_CARRY_STAGED, info)[1];
   const live = (src) => src.split('\n').reduce((o, l) => { if (/^#ifdef IX_STAGED/.test(l)) o.d++; else if (/^#(else|endif)/.test(l) && o.d) o.d--; else if (!o.d) o.t.push(l); return o; }, { d: 0, t: [] }).t.join('\n');
   check('carried program: staged names only under IX_STAGED', !STAGED_NAMES.test(live(plain)) && !STAGED_NAMES.test(plain.replace(/#ifdef IX_STAGED[\s\S]*?(?:#else|#endif)/g, '')));
   check('staged carried program declares the staged uniforms', /uniform int uShStage;/.test(staged) && /uniform float uStageGrow;/.test(staged));
@@ -333,7 +333,8 @@ for (const t of TYPES) {
   // a program)
   const copies = (src) => inline(src).copies;
   const steps = [St('exp'), St('mobius')], info = GLChain.build(steps, steps.map(Funcs.build));
-  const CARRY = { carry: true, pre: '', main: '' }, STAGED = { carry: true, staged: true, pre: '#define IX_STAGED 1\n', main: '' };
+  // (the carried variants as the renderer defines them: plain, staged, the whole plane's)
+  const { INV_CARRY: CARRY, INV_CARRY_STAGED: STAGED, INV_CARRY_WHOLE: WHOLE } = GLR._src;
   const form = GLChain.levelGLSL('|\\Im z|<1', 'ilev0');
   const prog = (B, globe, extra, forms = []) => GLR._src.invSources(B, globe, forms, extra, info)[1];
   check('a formula shape\'s level compiles', form.ok);
@@ -356,7 +357,6 @@ for (const t of TYPES) {
     carried.map(([k, src]) => `${k} ${copies(src).get('ixPattern') || 0}`).join(', ') + `; plain ${copies(prog(5, false)).get('ixPattern')}`);
   // (the whole plane's carried variant, IX_WHOLE: ixShapePx is its finiteness test, so it holds none of the shapes'
   // level code, on the plane, on the globe and in the Cauchy style's variant; the plain carried one holds it)
-  const WHOLE = { carry: true, whole: true, pre: '#define IX_WHOLE 1\n', main: '' };
   const wholes = [['plane', prog(5, false, WHOLE)], ['globe', prog(5, true, WHOLE)], ['Cauchy', prog(5, false, Object.assign({ cz: true }, WHOLE))]];
   const levelCode = (src) => ['ixKindLevel', 'ixFromGrad', 'ixDirHalf'].map((f) => copies(src).get(f) || 0);
   check('the whole plane\'s carried programs hold no copy of the shapes\' level code, the plain carried one at least one of each',
@@ -478,7 +478,7 @@ for (const [name, expr] of [['QUAD', 'z^2+z+1'], ['RAT2', '\\frac{z^2+2z+3}{z^2-
   // (the REV program's samplers, in each variant it is drawn in: at most 16, the fragment stage's least
   // MAX_TEXTURE_IMAGE_UNITS)
   const info = Object.assign({}, GLChain.build(s, built), { inverse: inv }), samplers = {};
-  const carry = { carry: true, pre: '', main: '' }, staged = { carry: true, staged: true, pre: '#define IX_STAGED 1\n', main: '' };
+  const { INV_CARRY: carry, INV_CARRY_STAGED: staged } = GLR._src;
   for (const [name, extra, globe] of [['plain', undefined, false], ['carry', carry, false], ['staged', staged, false], ['carry cz', Object.assign({ cz: true }, carry), false], ['globe', carry, true]]) {
     const fs = GLR._src.invSources(GLR.inverseB(1), globe, [], extra, info)[1];
     samplers[name] = new Set([...fs.matchAll(/uniform\s+(?:highp\s+|mediump\s+|lowp\s+)?\w*sampler\w*\s+(\w+)/g)].map((m) => m[1])).size;
