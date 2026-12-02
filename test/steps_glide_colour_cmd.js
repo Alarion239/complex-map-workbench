@@ -11,6 +11,9 @@
 // - with the strokes shown (the pulled-back regions' bands and outlines over it), the first glide frame is within STROKES[scale] of the
 //   rest picture (13.7 before at x1/4, 8.4 after; the band pass's footprints past 1e19 overflowed too: ixShapePx's bend test took
 //   length() of images up to 1e38, so a band was drawn along the far arcs where the rest has none).
+// - no black dots in the carried colour (strokes hidden): a footprint that is not finite (a difference of images near float32's top)
+//   makes the colour NaN and a black pixel, so the glide frames hold at most DARK of them (the rest and the base: 0; 992 and 1287 at
+//   x1/4's first frame and x 0.1 with a non-finite footprint left as it was).
 // Controls: the rest picture read twice is the same (0), and at x1/4 the rest's hf is over 5 (the colouring has detail to lose).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -18,7 +21,7 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { sceneState } = process.mainModule.require(path.join(DIR, '..', 'regress', 'perf', 'scenes.js'));
 const LOAD_MAX_MS = 60000, GLIDE_MAX_MS = 480000, CLOCK = 1000 / 60, XS = [0.00001, 0.1];
-const SCALES = [27.5, 110, 440], FIRST = { 27.5: 3.5, 110: 1, 440: 0.2 }, STROKES = { 27.5: 10, 110: 1, 440: 0.5 }, HF_K = 1.5;
+const SCALES = [27.5, 110, 440], FIRST = { 27.5: 3.5, 110: 1, 440: 0.2 }, STROKES = { 27.5: 10, 110: 1, 440: 0.5 }, HF_K = 1.5, DARK = 30;
 const quiet = async () => { await settled({ max: LOAD_MAX_MS }); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); };
 await view(700, 450, false, false);
 const open = async (s, strokes) => {
@@ -32,10 +35,11 @@ const open = async (s, strokes) => {
     const lum = (d, i) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
     // the mean |Laplacian| of the luminance
     const hf = (im) => { const w = im.width, h = im.height, d = im.data; let s = 0, n = 0; for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = 4 * (y * w + x); s += Math.abs(4 * lum(d, i) - lum(d, i - 4) - lum(d, i + 4) - lum(d, i - 4 * w) - lum(d, i + 4 * w)); n++; } return s / n; };
+    const dark = (im) => { let n = 0; for (let i = 0; i < im.data.length; i += 4) if (Math.max(im.data[i], im.data[i + 1], im.data[i + 2]) < 45) n++; return n; };
     const change = (a, b) => { let s = 0; for (let i = 0; i < a.data.length; i += 4) s += Math.max(Math.abs(a.data[i] - b.data[i]), Math.abs(a.data[i + 1] - b.data[i + 1]), Math.abs(a.data[i + 2] - b.data[i + 2])); return s / (a.data.length / 4); };
     const R = window.__gc = { on: false, rest: null, got: {} };
     R.keep = () => { R.rest = pix(); R.rest2 = pix(); R.restHf = hf(R.rest); R.restSame = change(R.rest, R.rest2); return 1; };
-    const tick = () => { if (!R.on) return; const x = __cmwSteps().x; for (const w of ${JSON.stringify(XS)}) if (R.got[w] === undefined && x >= w) { const im = pix(); R.got[w] = { x, hf: hf(im), change: change(R.rest, im) }; } if (${JSON.stringify(XS)}.every((w) => R.got[w] !== undefined)) R.on = false; else raf(tick); };
+    const tick = () => { if (!R.on) return; const x = __cmwSteps().x; for (const w of ${JSON.stringify(XS)}) if (R.got[w] === undefined && x >= w) { const im = pix(); R.got[w] = { x, hf: hf(im), change: change(R.rest, im), dark: dark(im) }; } if (${JSON.stringify(XS)}.every((w) => R.got[w] !== undefined)) R.on = false; else raf(tick); };
     R.start = () => { R.on = true; raf(tick); return 1; };
     return 1;
   })()`);
@@ -64,6 +68,7 @@ for (const s of SCALES) for (const strokes of [false, true]) {
   ok(`${tag}: the first glide frame is the rest picture (change at most ${lim} of 255)`, !!f && f.change <= lim, f);
   for (const x of strokes ? [] : XS) {
     const q = r.got[x];
+    ok(`${tag}: the glide frame at x ${x} has at most ${DARK} black pixels (a footprint that is not finite)`, !!q && q.dark <= DARK, q);
     ok(`${tag}: the glide frame at x ${x} has no more fine detail than ${HF_K} times the rest's (hf ${r.restHf && r.restHf.toFixed(1)})`, !!q && q.hf <= HF_K * r.restHf, q);
   }
 }
