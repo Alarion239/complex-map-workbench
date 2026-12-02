@@ -169,3 +169,40 @@
   }
   function svSrcKeyTake(b) { svSrcKeyWin = svSrcWin(b); }
   function svSrcKey(k, b) { const s = svSrcWin(b); return Object.assign({}, k, { win: s.win, R: s.R, rs: s.R * SV_KEY_RS }); }
+  // The outer grid of the frames read on plane a: past clipWin, where the step's homotopy shrinks plane a's points
+  // into the view (Hₜ⁻¹(view) grows like 1 / (1 - t) where the map is tame), a grid over the box of the plain ring's size
+  // m (its circle of radius m R about clipWin's centre, svRingSize's), its cells about twice the whole plane's across
+  // (SV_OUT_K, at most SV_OUT_MAX a side), its triangles wholly inside clipWin left out (the whole plane's mesh holds
+  // those): drawn behind the whole plane's mesh and in front of the polar ring where they overlap. None where no ring
+  // size is needed (clipWin's edge lands past the view). Its stretched cells past the box are left out too: the polar ring
+  // holds those points
+  const SV_OUT = { id: '__svOut', kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true, visible: true }, SV_OUT_K = 2, SV_OUT_MAX = 160;
+  function svOutFor(src) {
+    if (!src || !svRingMemo) return null;
+    const m = svRingMemo.m, size = m && m.polar ? m.ring : m;
+    if (!(size > 1)) return null;
+    const w = clipWin, cx = (w.x0 + w.x1) / 2, cy = (w.y0 + w.y1) / 2, ax = (w.x1 - w.x0) / 2, ay = (w.y1 - w.y0) / 2, k = size * Math.hypot(ax, ay) / Math.min(ax, ay);
+    const base = Math.min(SV_OUT_MAX, Math.ceil(80 * k / SV_OUT_K));
+    return Object.assign({}, SV_OUT, { id: SV_OUT.id + '|' + size, base, box: { x0: cx - k * ax, x1: cx + k * ax, y0: cy - k * ay, y1: cy + k * ay } });
+  }
+  const svOutGPU = (x) => shapeGPU(x, { base: x.base, lines: false, win: x.box });
+  // the outer grid's skip flags: its triangles with every corner inside clipWin, and those with a corner outside its own
+  // box (its stretched cells, far coarser than the polar ring's there, which hold those points). Kept per mesh (r.outSkip)
+  function svOutSkip(r, box) {
+    if (!r.mesh || !GLR.createSkip) return null;
+    const w = clipWin, key = [r.meshKey, w.x0, w.x1, w.y0, w.y1, box.x0, box.x1, box.y0, box.y1].join('|');
+    if (r.outSkip && r.outSkip.key === key && r.outSkip.res === r.meshRes) return r.outSkip.skip;
+    const T = r.mesh.tri, P0 = r.mesh.src, n = T.length / 3, flags = new Float32Array(n);
+    for (let t = 0; t < n; t++) {
+      let inside = true, past = false;
+      for (let k = 0; k < 3; k++) {
+        const x = P0[2 * T[3 * t + k]], y = P0[2 * T[3 * t + k] + 1];
+        inside = inside && x >= w.x0 && x <= w.x1 && y >= w.y0 && y <= w.y1;
+        past = past || x < box.x0 || x > box.x1 || y < box.y0 || y > box.y1;
+      }
+      if (inside || past) flags[t] = 1;
+    }
+    const skip = svSkipSet(r.outSkip && r.outSkip.res === r.meshRes ? r.outSkip.skip : null, r.meshRes, flags);
+    r.outSkip = { key, res: r.meshRes, skip };
+    return skip;
+  }
