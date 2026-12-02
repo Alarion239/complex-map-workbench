@@ -242,7 +242,7 @@
     // Views.svOf, concept §6)
     const areas = S.shapes.some((s) => s.visible !== false && kindType(s) === 'area');
     const o = Views.svOf(S.view, areas, S.steps.length === 0);
-    SV.T = o.T; SV.scope = o.scope; SV.surf = o.surf; SV.links = STACK_LINK_DEFAULT;
+    SV.T = o.T; SV.scope = svScopeAdopted(o); SV.surf = o.surf; SV.links = STACK_LINK_DEFAULT;
     if (SV.els) setSeg(SV.els.scope, SV.scope);   // (the head's switch shows what the view opened on)
     // (the thread on plane 0, which it has arrived at: the next arrival at another plane is a change, and starts that
     // plane's glides' warm-up, svArrive)
@@ -3171,7 +3171,7 @@
   function svSurfaceLabel(v) { return `${$t('Surface')}: ${{ plane: $t('Plane'), sphere: $t('Sphere'), land: $t('Landscape'), stack: $t('Stack') }[v]}`; }
   function svSetSurface(v) { SV.surf = v; if (v === 'sphere') prestartGlobe(); if (v === 'stack') stackChosen(); if (v !== 'plane') svPrestartSoon(300); svApply(); tourEmit('surface-changed', { s: v }); }
   function svSurfMenu() { svChoiceMenu(SV.els.surf1, SV.els.SURF, SV.surf, $t('Surface'), svSetSurface); }
-  function svSetScope(v) { SV.scope = v; svPrestartSoon(300); svSync(); requestRender('L'); tourEmit('scope-changed', { s: v }); }
+  function svSetScope(v) { svScopeChosen(v); svPrestartSoon(300); svSync(); requestRender('L'); tourEmit('scope-changed', { s: v }); }
   // the scope switch again, for the phone's Display sheet (the sheet shows it full width; svSync keeps it with the head's)
   function svSheetScope() {
     const el = seg(null, SV.scope, SV.els.SCOPES, svSetScope, $t('Where colour shows'), { cls: 'sv-seg sv-sheet-scope', loop: true });
@@ -3242,7 +3242,7 @@
     if (!SV.on || !SV.els || !o) return false;
     const P = svPlanes();
     if (o.T != null) SV.T = o.T < 0 || o.T >= P.length - 1 ? -1 : P[o.T];
-    if (o.scope) SV.scope = o.scope;
+    if (o.scope) svScopeChosen(o.scope);
     if (o.surf) SV.surf = o.surf;
     if (o.scope || o.surf) svPrestartSoon(300);
     if (o.i != null) svPause(false);
