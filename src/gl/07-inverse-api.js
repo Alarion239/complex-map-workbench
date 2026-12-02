@@ -626,6 +626,28 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (L && gl && !lost) { gl.deleteTexture(L.tex); gl.deleteFramebuffer(L.fbo); }
     layers.delete(slot);
   }
+  // slot's picture mixed into what the frame (or the layer layerInto draws into) holds, texel for texel: w of it and 1 - w of
+  // what is there, in every channel (premultiplied: a weighted mean of two pictures; w 1 copies it) -> true; false when there is
+  // none of the frame's size or the program cannot draw
+  function layerMix(slot, w) {
+    const L = layers.get(slot);
+    if (!ok || lost || preActive || !L || L.w !== fw || L.h !== fh) return false;
+    const Q = program('invUp');
+    if (!Q) return false;
+    use(Q);
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_2D, L.tex);
+    u1i(Q, 'uHalf', 5);
+    u4f(Q, 'uVp', vpX, vpY, fw, fh);
+    u2f(Q, 'uHalfSz', 1, 1);
+    gl.blendColor(0, 0, 0, w);
+    gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
+    gl.bindVertexArray(empty());
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindVertexArray(null);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    return true;
+  }
   // K (SPEC 4.2): the front count for the early stop and admission: 1 when alpha >= 0.999, else
   // ceil(ln(1/255) / ln(1 - alpha))
   const invK = (alpha) => (alpha >= 0.999 ? 1 : Math.max(1, Math.ceil(Math.log(1 / 255) / Math.log(1 - Math.min(alpha, 0.999999)))));
@@ -1636,7 +1658,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   }
 
   const api = {
-    init, begin, viewport, scissored, blit, layerKeep, layerInto, layerDraw, layerDrop, cauchyUsable, gpuDone, prestart, prestartModes, prestartNames, prestartCarry, carryNames, carryCauchyLinking, progStatus, discardChains, freeChain, chainStats, fillPointsStats, carryProbes, carryReserve, prestartLand, setStepsView, warmStatus, warmBarStep, GLOBE_PROGS, profile, setChain, drawGrid, drawRegion, carryPrep, carryLayers, carryLayersReserve, carryLayerFrames: () => layerFrames, carryResolve, carryResolveFrames: () => resFrames, carryResolveOrd: () => resOrd, carryDepthEnd, drawLines, drawColorPlot, drawLandscape, drawSphere, drawPreimage, carryState, refuseChain: (msg) => { if (!sideMode) { chainRefused = String(msg); lastError = chainRefused; } }, landLayerFrames: () => landLayerFrames,
+    init, begin, viewport, scissored, blit, layerKeep, layerInto, layerDraw, layerDrop, layerMix, cauchyUsable, gpuDone, prestart, prestartModes, prestartNames, prestartCarry, carryNames, carryCauchyLinking, progStatus, discardChains, freeChain, chainStats, fillPointsStats, carryProbes, carryReserve, prestartLand, setStepsView, warmStatus, warmBarStep, GLOBE_PROGS, profile, setChain, drawGrid, drawRegion, carryPrep, carryLayers, carryLayersReserve, carryLayerFrames: () => layerFrames, carryResolve, carryResolveFrames: () => resFrames, carryResolveOrd: () => resOrd, carryDepthEnd, drawLines, drawColorPlot, drawLandscape, drawSphere, drawPreimage, carryState, refuseChain: (msg) => { if (!sideMode) { chainRefused = String(msg); lastError = chainRefused; } }, landLayerFrames: () => landLayerFrames,
     // exact images (SPEC 4.5): see packShapes, drawInverse, inverseStatus, timer, CostGuard above
     // whether a REPT draw answered 'pending' since the last call: { prog } (its second pass's tiles { done, total }, or
     // null), else null; reset by it (the pane's status, glStatusNote)
@@ -1721,6 +1743,10 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     get carryTmp() { let n = 0, bytes = 0; for (const e of tmpAll) if (e.carry) { n++; bytes += e.bytes; } return { n, bytes }; },
     // the keep time of those entries (ms, answers the one before; the tests shorten it to see a scrub outlast it)
     carryKeepMs(ms) { const was = CARRY_TMP_MS; if (ms > 0) CARRY_TMP_MS = ms; return was; },
+    // the scratch evaluations kept (all of them): their count; sweepHold(true) holds the timer's sweep of them (a fixed glide clock does)
+    sweepHold, get tmpEntries() { return tmpAll.size; },
+    // true: the Play gate waits, and the keep time does not run; false: it opens (or ends), and the keep time counts from now
+    carryHold,
     // true: every compile is waited for (tests that compare frames drawn right after a chain change)
     set syncCompile(v) { syncDepth += v ? 1 : -1; },
     // (exports) every chain and static program a draw needs is linked before it draws: a deformation frame's map mode

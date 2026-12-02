@@ -16,7 +16,7 @@
 // 26th step (the last A down to the next B) is u^s's own branch cut: the crack, the drum, placed 82 ms of path time
 // before the downbeat so that the fixed cut figure (crack, the held note again at +12 ms, the new one at +82 ms)
 // puts the downbeat B on the beat.
-// u(z) = ((z − a)/(1 − a·z))², a = 0.0945: a disk automorphism, squared. It maps |z| = 1 onto |u| = 1 twice, so a lap
+// u(z) = ((z − a)/(1 − a·z))², a = 0.0945: a disc automorphism, squared. It maps |z| = 1 onto |u| = 1 twice, so a lap
 // of the circle plays the theme twice, and it turns fastest near z = a, so the statement through z = 1 is faster
 // (5.35 s, then 4.20 s at 250 px/s and view.s = 380): the accelerando is the Möbius map's.
 // The typed form groups the pairs by |D|: one principal log for a group's inner points, one for its outer points,

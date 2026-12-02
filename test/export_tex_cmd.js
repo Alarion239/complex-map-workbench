@@ -53,9 +53,9 @@ const SHAPES = [
   { id: 's3', kind: 'disc', c: [0.8, -0.8], r: 0.4, ci: 2, visible: true },
   { id: 's4', kind: 'point', p: [0.3, 0.4], ci: 3, visible: true },
 ];
-// Strip to disk (point labels), A formula in LaTeX, the Mountain King, the Gamma function's poles, the dilogarithm from
+// Strip to disc (point labels), A formula in LaTeX, the Mountain King, the Gamma function's poles, the dilogarithm from
 // its series, the Böttcher coordinate (its Douady-Hubbard rays), by name
-const EXAMPLES = ['Strip to disk', 'A formula in LaTeX', 'In the Hall of the Mountain King', 'Poles of the Gamma function', 'The dilogarithm from its series', 'Böttcher coordinates of a Julia set'].map((n) => exampleNames().indexOf(n));
+const EXAMPLES = ['Strip to disc', 'A formula in LaTeX', 'In the Hall of the Mountain King', 'Poles of the Gamma function', 'The dilogarithm from its series', 'Böttcher coordinates of a Julia set'].map((n) => exampleNames().indexOf(n));
 // (the checker itself, on every MathJax it runs on: what it must flag, and a Cyrillic \text it must not)
 const MIN_TOTAL = 600;
 const CONTROL_BAD = ['\\foo{x}', '\\text{\\frac{1}{2}}', '\\text{u_k}', '\\frac{1}{z'];

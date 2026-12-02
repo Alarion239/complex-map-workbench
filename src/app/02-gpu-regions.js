@@ -732,16 +732,70 @@
     return { view: pane.view, dpr: pane.dpr, color: GLR.hexRGB(ink.c0), color2: GLR.hexRGB(ink.alt), edge: GLR.hexRGB(ink.edge), ink: TH.inkRGB, alpha, pattern: S.pattern, cell: patternCell(), lines: S.lines, sphN: sphN(),
       stretch: { shrink: GLR.hexRGB(TH.stretchShrink), grow: GLR.hexRGB(TH.stretchGrow), mid: GLR.hexRGB(TH.stretchMid) }, key: map ? smKeyOf(map) : null };
   }
-  // SPEC 5 for a flat forward mesh (gl.js drawPreMapped): the inverse path's sheet key D (clipWin, its R and rs, the
-  // accumulation set P of the chain's plan) and its tie rule, per sample, so the front sheet is the one the exact image
-  // shows; null for a chain with no inverse plan (the mesh's own far-to-near leaf order, 8.6)
+  // The sheet key's window for the map from plane a to plane b (#2190): clipWin, or clipWin moved so that its centre is the
+  // point p the map F is rotation-symmetric about, F(p + ω (z − p)) = F(z) for ω a turn by 2π / n (n up to KEY_SNAP_N), where
+  // p lies within KEY_SNAP of R (half clipWin's diagonal) of clipWin's centre. The key orders sheets by their distance to its
+  // centre: a symmetric map's sheets are each other's turns about p, so with the centre a hair off p the hair decides which is
+  // in front, which the exact pass and the carried meshes decide apart (the meshes' error in the key is larger than it), and a
+  // pan by a hair turns the exact frame's front sheet over. With the centre at p the sheets tie exactly and both resolve the
+  // tie by the tie order. The inverse pass (invPrep, invOwnPath) and the meshes (smKeyOf, svSheetKey) all take this window.
+  // p: for each n, a point z₀ and the point z₁ with F(z₁) = F(z₀) that Newton's method reaches from z₀ turned about the
+  // centre, so p = (z₁ − ω z₀) / (1 − ω); kept when F is unchanged by the turn about p at KEY_SNAP_PTS points (to KEY_SNAP_REL)
+  // and p is not the centre itself (within 1e-12 of R: clipWin as it is). The test's floor, 1 + |F|, is svTies': zoomed in
+  // near a zero of F it is absolute, so a map symmetric to within it there (z³ + z⁴ at R = 1e-4) snaps, as svTies takes its
+  // sheets as tied. Memoized by the planes, the chain and clipWin
+  const KEY_SNAP = 1e-3, KEY_SNAP_N = 8, KEY_SNAP_PTS = 7, KEY_SNAP_REL = 1e-9, keySnapMemo = new Map();
+  function keyWinFor(a, b) {
+    const w = clipWin, key = [a, b, chainSig[b], w.x0, w.x1, w.y0, w.y1].join('|');
+    if (keySnapMemo.has(key)) return keySnapMemo.get(key);
+    const p = b > a ? keySnapPoint(rangeF(a, b), w) : null;
+    const out = p ? { x0: w.x0 + p.dx, x1: w.x1 + p.dx, y0: w.y0 + p.dy, y1: w.y1 + p.dy } : w;
+    if (keySnapMemo.size >= 32) keySnapMemo.clear();
+    keySnapMemo.set(key, out);
+    return out;
+  }
+  // (the move {dx, dy} of window w's centre to the point F is rotation-symmetric about, or null: keyWinFor)
+  function keySnapPoint(F, w) {
+    const c = C((w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2), R = Math.hypot(w.x1 - w.x0, w.y1 - w.y0) / 2, h = 1e-6 * R;
+    const fin = (v) => !!v && CX.isFin(v);
+    const z0 = CX.add(c, C(0.37 * R, 0.23 * R)), w0 = F(z0);
+    if (!fin(w0)) return null;
+    for (let n = KEY_SNAP_N; n >= 2; n--) {
+      const e = C(Math.cos(2 * Math.PI / n), Math.sin(2 * Math.PI / n));
+      let z = CX.add(c, CX.mul(e, CX.sub(z0, c)));
+      for (let i = 0; i < 16 && z; i++) {
+        const v = F(z), d = CX.div(CX.sub(F(CX.add(z, C(h, 0))), F(CX.sub(z, C(h, 0)))), C(2 * h, 0));
+        if (!fin(v) || !fin(d) || CX.isZero(d)) { z = null; break; }
+        const step = CX.div(CX.sub(v, w0), d);
+        z = CX.sub(z, step);
+        if (CX.abs(step) <= 1e-15 * (R + CX.abs(z))) break;
+      }
+      if (!z) continue;
+      const p = CX.div(CX.sub(z, CX.mul(e, z0)), CX.sub(C(1, 0), e)), off = fin(p) ? CX.abs(CX.sub(p, c)) : Infinity;
+      if (!(off <= KEY_SNAP * R)) continue;
+      // (the points spread in angle by the golden angle and in radius over 0.2 .. 1 of R / 2, none on an axis, as svTies')
+      let same = true;
+      for (let i = 0; i < KEY_SNAP_PTS && same; i++) {
+        const q = 0.2 + 0.8 * (i + 0.37) / KEY_SNAP_PTS, t = 2.399963 * i + 0.3, u = CX.add(p, C(0.5 * R * q * Math.cos(t), 0.5 * R * q * Math.sin(t)));
+        const fu = F(u), fr = F(CX.add(p, CX.mul(e, CX.sub(u, p))));
+        same = fin(fu) && fin(fr) && CX.abs(CX.sub(fr, fu)) <= KEY_SNAP_REL * (1 + CX.abs(fu));
+      }
+      if (!same) continue;
+      return off <= 1e-12 * R ? null : { dx: p.re - c.re, dy: p.im - c.im };
+    }
+    return null;
+  }
+  // SPEC 5 for a flat forward mesh (gl.js drawPreMapped): the inverse path's sheet key D (the key's window, keyWinFor: clipWin
+  // or its centre snapped to the map's centre of symmetry; its R and rs, the accumulation set P of the chain's plan) and its
+  // tie rule, per sample, so the front sheet is the one the exact image shows; null for a chain with no inverse plan (the
+  // mesh's own far-to-near leaf order, 8.6)
   function smKeyOf(map) {
     const m = normalizeMap(map);
     if ((m.mode || 0) !== 0 || isIdentMap(m)) return null;
     const plan = invPlan(m.a || 0, m.b || 0);
     if (!plan || !plan.ok) return null;
     const R = Math.hypot(clipWin.x1 - clipWin.x0, clipWin.y1 - clipWin.y0) / 2;
-    return { win: clipWin, R, rs: R / 8, sing: invSing(plan), per: Inverse.keyPeriod(plan) };
+    return { win: keyWinFor(m.a || 0, m.b || 0), R, rs: R / 8, sing: invSing(plan), per: Inverse.keyPeriod(plan) };
   }
   // SPEC 8.8: what to draw for forward shape s in a view -> null (the direct GPU path) | {e} (a published mesh valid for
   // the view: drawn alone) | {old} (the old mesh of the same content while its rebuild runs: inside its guard box, the
@@ -943,37 +997,47 @@
     if (fixBusy() || interacting()) return 60;
     return Math.max(0, LINE_QUIET - (now - Math.max(motionInT, scrubT, lastChangeT)));
   };
-  // the stage maps the lines are drawn under (the right plane's, the left plane's when it shows a stage); their plan
-  // gives the singular points (a chain's later stages list every earlier op's points too)
-  function lineSpec() {
-    const ks = [...new Set([rightStage(), leftStage()])].filter((k) => k > 0 && !isIdentMap(stageMap(k))).sort((a, b) => a - b);
+  // the maps the lines of a shape of plane a, sampled in win, are drawn under: from plane a to the right plane's stage and
+  // the left plane's when it shows one later than a (a > 0 where no d/dz lies between, shapeMap); {Fs, sing, key, win}, or null
+  // where they are drawn under none. Their plan gives the singular points (a chain's later stages list every earlier op's points
+  // too)
+  function lineSpec(a = 0, win = clipWin) {
+    const ks = [...new Set([rightStage(), leftStage()])].filter((k) => k > a && !(a && derivIn(a, k)) && !isIdentMap({ mode: 0, a, b: k })).sort((x, y) => x - y);
     if (!ks.length) return null;
     const top = ks[ks.length - 1];
-    const plan = invPlan(0, top);
-    const W = Math.max(clipWin.x1 - clipWin.x0, clipWin.y1 - clipWin.y0), q = 1e-9 * W;
+    const plan = invPlan(a, top);
+    const W = Math.max(win.x1 - win.x0, win.y1 - win.y0), q = 1e-9 * W;
     let sing = null, sk = 'scan|' + chainSig[top];
     if (plan.ok) {
-      try { sing = Inverse.singular(plan, clipWin, ['undef', 'branch', 'pole'], 16); } catch (e) { sing = []; }
+      try { sing = Inverse.singular(plan, win, ['undef', 'branch', 'pole'], 16); } catch (e) { sing = []; }
     } else {
       // (a last step with no plan that names all of its singular points (ζ), after injective steps with
       // one: those points pulled back, so the lines need no jump scan, which evaluated the chain up to 2048 times per
       // curve on every pan or zoom; anything else still scans)
       const b = built[top - 1], st = S.steps[top - 1];
       if (b && !b.error && st && st.on !== false && typeof b.sing === 'function') {
-        try { sing = Inverse.singularAfter(invPlan(0, top - 1), clipWin, b.sing, 16); } catch (e) { sing = null; }
+        try { sing = Inverse.singularAfter(invPlan(a, top - 1), win, b.sing, 16); } catch (e) { sing = null; }
       }
     }
     if (sing) sk = sing.map((e) => e.kind[0] + Math.round(e.z.re / q) + ',' + Math.round(e.z.im / q)).join(';');
-    const struct = ks.map((k) => k + ':' + S.steps.slice(0, k).map((st) => (st.on === false ? '-' : st.type)).join(',')).join('/');
-    return { Fs: ks.map((k) => stageF(k)), sing, key: struct + '|' + sk };
+    const struct = (a ? a + '>' : '') + ks.map((k) => k + ':' + S.steps.slice(a, k).map((st) => (st.on === false ? '-' : st.type)).join(',')).join('/');
+    return { Fs: ks.map((k) => rangeF(a, k)), sing, key: struct + '|' + sk, win };
   }
-  // lineSpec() for the current stages, chain and clipWin (Inverse.singular is not free: a shape drag rebuilds its
-  // lines every frame with the same spec)
-  let lineSpecC = { key: null, spec: null };
-  function lineSpecNow() {
-    const k = `${rightStage()}|${leftStage()}|${chainSig[nSteps()]}|${S.steps.map((st) => (st.on === false ? '-' : st.type)).join(',')}|${winKey()}`;
-    if (lineSpecC.key !== k) { let spec = null; try { spec = lineSpec(); } catch (e) { spec = null; } lineSpecC = { key: k, spec }; }
-    return lineSpecC.spec;
+  // lineSpec() of shape s (its plane and the window it is sampled in, winOf) for the current stages and chain, kept per plane and
+  // window (Inverse.singular is not free: a shape drag rebuilds its lines every frame with the same spec, and shapes of a plane
+  // not yet shown each have a window of their own); all dropped when the stages or the chain change, and past LINE_SPECS
+  const lineSpecC = new Map(), LINE_SPECS = 64;
+  let lineSpecCtx = '';
+  function lineSpecNow(s) {
+    const a = shapeStage(s), win = winOf(s);
+    const ctx = `${rightStage()}|${leftStage()}|${chainSig[nSteps()]}|${S.steps.map((st) => (st.on === false ? '-' : st.type)).join(',')}`;
+    if (ctx !== lineSpecCtx || lineSpecC.size >= LINE_SPECS) { lineSpecC.clear(); lineSpecCtx = ctx; }
+    const k = `${a}|${win.x0},${win.x1},${win.y0},${win.y1}`;
+    if (lineSpecC.has(k)) return lineSpecC.get(k);
+    let spec = null;
+    try { spec = lineSpec(a, win); } catch (e) { spec = null; }
+    lineSpecC.set(k, spec);
+    return spec;
   }
   // the refined polylines of shape s (every curve; the unrefined samples for a curve whose refinement throws)
   // (pc: a pacer, refineNow's frame budget: null when the refinement did not finish within it)
@@ -982,10 +1046,10 @@
     for (const c of sourceCurves(s, mesh, { reach: 'sphere' })) {
       let ps = [];
       try {
-        const st = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: clipWin, origin, maxInsert: 8192, maxEval: 2048, pc }).next();
+        const st = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: spec.win, origin, maxInsert: 8192, maxEval: 2048, pc }).next();
         if (!st.done) return null;
         ps = st.value;
-      } catch (e) { console.error('line refinement', e); ps = [Region.sampleCurve(c, clipWin)]; }
+      } catch (e) { console.error('line refinement', e); ps = [Region.sampleCurve(c, spec.win)]; }
       for (const p of ps) if (p.length >= 4) polys.push(p);
     }
     return polys;
@@ -997,7 +1061,7 @@
   const lineBudget = { t: -1e9, ms: 0 };
   function refineNow(s, r, lkey, origin, force) {
     if (!GLR.ok || !Region.Lines) return null;
-    const spec = lineSpecNow();
+    const spec = lineSpecNow(s);
     if (!spec) return null;
     const now = performance.now();
     if (now - lineBudget.t > 12) { lineBudget.t = now; lineBudget.ms = 0; }
@@ -1021,12 +1085,12 @@
     let t0 = performance.now();
     for (const s of S.shapes) {
       if (!alive()) return false;
-      const spec = lineSpecNow();
-      if (!spec) return true;
-      if (s.visible === false || kindType(s) === 'point' || shapeStage(s)) continue;
+      if (s.visible === false || kindType(s) === 'point') continue;
+      const spec = lineSpecNow(s);
+      if (!spec) continue;
       const r = gpu.get(s.id);
       if (!r || !r.lineKey || r.refKey === r.lineKey + '|' + spec.key) continue;
-      const origin = r.lorigin || [(clipWin.x0 + clipWin.x1) / 2, (clipWin.y0 + clipWin.y1) / 2];
+      const origin = r.lorigin || [(spec.win.x0 + spec.win.x1) / 2, (spec.win.y0 + spec.win.y1) / 2];
       swapLines(r, refinePolys(s, r.mesh, spec, origin), origin);
       r.refKey = r.lineKey + '|' + spec.key;
       if (performance.now() - t0 > 8) { await new Promise((res) => setTimeout(res, 0)); t0 = performance.now(); }
@@ -1049,14 +1113,14 @@
     const wait = lineWait();
     if (wait > 0) { lineJob.timer = setTimeout(runLines, Math.max(20, wait)); return; }
     const token = lineJob.token;
-    const spec = lineSpecNow();
-    if (!spec) return;
+    // (each shape under the maps from its own plane: a later plane's shape too, so that a refinement that missed shapeGPU's
+    // budget is made up here whatever its plane)
     const todo = [];
     for (const s of S.shapes) {
-      if (s.visible === false || kindType(s) === 'point' || shapeStage(s)) continue;
-      const r = gpu.get(s.id);
-      if (!r || !r.lineKey || r.refKey === r.lineKey + '|' + spec.key) continue;
-      todo.push([s, r]);
+      if (s.visible === false || kindType(s) === 'point') continue;
+      const spec = lineSpecNow(s), r = gpu.get(s.id);
+      if (!spec || !r || !r.lineKey || r.refKey === r.lineKey + '|' + spec.key) continue;
+      todo.push([s, r, spec]);
     }
     if (!todo.length) return;
     lineJob.running = token; updateLeds();
@@ -1073,8 +1137,8 @@
     // apart, each asking the clock); the same polylines as Lines.refine)
     const pc = { due: () => performance.now() - t0 > LINE_SLICE };
     try {
-      const origin = [(clipWin.x0 + clipWin.x1) / 2, (clipWin.y0 + clipWin.y1) / 2];
-      for (const [s, r] of todo) {
+      for (const [s, r, spec] of todo) {
+        const origin = [(spec.win.x0 + spec.win.x1) / 2, (spec.win.y0 + spec.win.y1) / 2];
         const lkey = r.lineKey, key = lkey + '|' + spec.key;
         const curves = sourceCurves(s, r.mesh, { reach: 'sphere' });
         const polys = [];
@@ -1083,9 +1147,9 @@
         for (const c of curves) {
           let ps = [];
           try {
-            const g = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: clipWin, origin, maxInsert: 8192, maxEval: 2048, pc });
+            const g = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: spec.win, origin, maxInsert: 8192, maxEval: 2048, pc });
             for (;;) { const t = performance.now(), st = g.next(); work += performance.now() - t; if (st.done) { ps = st.value; break; } if (await rest()) return; }
-          } catch (e) { console.error('line refinement', e); ps = [Region.sampleCurve(c, clipWin)]; }
+          } catch (e) { console.error('line refinement', e); ps = [Region.sampleCurve(c, spec.win)]; }
           for (const p of ps) if (p.length >= 4) polys.push(p);
           if (performance.now() - t0 > LINE_SLICE && await rest()) return;
         }
