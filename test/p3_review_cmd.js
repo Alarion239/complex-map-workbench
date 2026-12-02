@@ -1,6 +1,5 @@
 // P3 review checks that hold in the steps view (notes/sphere-design/SPEC.md 13.16): strokes on a globe are continuous (on
-// screen size and at 300 dpi), and a region's pattern is not drawn there (the carried phase colours it). The
-// pattern drawn exactly, the two-globe exports and the main thread during them are p3_review_classic_cmd.js's.
+// screen size and at 300 dpi), and a region's pattern is not drawn there (the carried phase colours it).
 // A command file for a CDP daemon (test/cdp_kit README):
 //   python3 build.py && test/<you>_cdp/q.sh test/p3_review_cmd.js
 // (the daemon's port, as its load() opens it)

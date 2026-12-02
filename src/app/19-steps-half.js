@@ -17,12 +17,13 @@
     return [a, b, pane.pw, pane.ph, pane.dpr, JSON.stringify(pane.view), chainSig[nSteps()], svT(), S.dc, S.sectors || 12, dcGridStep(),
       GLR.palette(), TH.planeRGB, TH.inkRGB, TH.dark, SV.restPaint, svColoured(a), svColoured(b), svRimUnder].join('|');
   }
-  function svPlotsUnder(pane, frame, a, b, draw) {
+  // (mix: GLR.layerDraw's, for the layer drawn back)
+  function svPlotsUnder(pane, frame, a, b, draw, mix = null) {
     const key = frame.open ? null : svPlotsKeyOf(pane, a, b);
     if (key === null) { draw(); return; }
     GLR.begin(pane.pw, pane.ph);
     frame.open = true;
-    if (key === svPlotsKey && GLR.layerDraw(SV_PLOTS)) { svPlotsUse.kept++; return; }
+    if (key === svPlotsKey && GLR.layerDraw(SV_PLOTS, false, 1, mix)) { svPlotsUse.kept++; return; }
     draw();
     svPlotsDrawn();
     // (a plot whose program still links drew a stand-in or nothing: not a picture to keep)
@@ -95,7 +96,7 @@
     const hw = Math.ceil(pane.pw / 2), hh = Math.ceil(pane.ph / 2), d = pane.dpr / 2, k = pane.view.s * pane.dpr, v = pane.view;
     const p = Object.create(pane);
     Object.defineProperties(p, { pw: { value: hw }, ph: { value: hh } });
-    Object.assign(p, { dpr: d, w: hw / d, h: hh / d, view: Object.assign({}, v, { cx: v.cx + (hw - pane.pw / 2) / k, cy: v.cy + (hh - pane.ph / 2) / k }) });
+    Object.assign(p, { half: true, dpr: d, w: hw / d, h: hh / d, view: Object.assign({}, v, { cx: v.cx + (hw - pane.pw / 2) / k, cy: v.cy + (hh - pane.ph / 2) / k }) });
     return p;
   }
   // svRenderMoving's colour layer of pane's moving frame (colour(), then pull(): the regions pulled back over it, at a device pixel

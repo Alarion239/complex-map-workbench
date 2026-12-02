@@ -46,18 +46,14 @@ const errs = [];
 const grab = async () => { errs.push(...(await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error' || x.t === 'warning') && !/Failed to load resource|favicon/.test(x.m || ''))); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const U = `http://localhost:${PORT}/test.html`;
-// (a world point on a pane: X is the classic left pane, Y the classic right pane; the steps view has one plane, X on
-// its first step and Y on its last)
+// (a world point on X or Y: the steps view has one plane, X on its first step and Y on its last)
 const W = async (re, im, side = 'L') => {
-  if (await ev(`document.documentElement.classList.contains('sv')`)) {
-    const to = side === 'R' ? await ev(`Math.max(...__cmwSteps().planes)`) : 0;
-    if ((await ev(`__cmwSteps().i`)) !== to) {
-      await ev(`__cmwSteps({ go: ${to}, now: true })`);
-      await must(`__cmwSteps().i === ${to} && !__cmwSteps().moving`, 5000);
-    }
-    side = 'L';
+  const to = side === 'R' ? await ev(`Math.max(...__cmwSteps().planes)`) : 0;
+  if ((await ev(`__cmwSteps().i`)) !== to) {
+    await ev(`__cmwSteps({ go: ${to}, now: true })`);
+    await must(`__cmwSteps().i === ${to} && !__cmwSteps().moving`, 5000);
   }
-  return ev(`__cmwW2S('${side}', ${re}, ${im})`);
+  return ev(`__cmwW2S('L', ${re}, ${im})`);
 };
 const CI = (o) => ev(`__cmwCI(${JSON.stringify(o || null)})`);
 const ST = () => CI({ shapes: true });
@@ -66,10 +62,7 @@ const byId = (st, id) => st.list.find((s) => s.id === id);
 const last = (st) => st.list[st.list.length - 1];
 // (the steps view's plane re-fits when a tool's chip row opens or closes: a point's screen place is read once it has
 // stopped moving)
-const planeRest = async () => {
-  if (!(await ev(`document.documentElement.classList.contains('sv')`))) return;
-  await must('!__cmwSteps().moving', 4000);
-};
+const planeRest = () => must('!__cmwSteps().moving', 4000);
 const tool = async (id) => {
   const r = await clickSel(`#tools .tool[data-tool="${id}"], #constructTools .tool[data-tool="${id}"]`);
   await settle(120); await planeRest();
@@ -82,22 +75,8 @@ const dragH = async (x0, y0, x1, y1, n, dt) => {
   return drag(x0, y0, x1, y1, n, dt);
 };
 const toastText = () => ev(`(document.querySelector('#toastHost .toast > span') || {}).textContent || ''`);
-// the X → Y figure's caption, read on the classic view's figure: X there is the plain picture, which names its shapes,
-// where the steps view's plane is coloured and its caption a phase portrait's. The same scene is reloaded with
-// view=classic (the page reads its view at its load), and the page it was is loaded again after
-const capClassic = async (o) => {
-  const back = await ev('location.href'), u = new URL(back);
-  u.searchParams.set('view', 'classic');
-  await nav(u.toString());
-  // (the page opens in the view the scene saved, which the steps view may have left as Phase or the Sphere: the caption
-  // is read in X → Y on the plane, and that view put back before the page it was is loaded again)
-  const was = await ev('(() => { const v = __cmwState().view; return { main: v.main, surf: v.L ? v.L.surf : null }; })()');
-  await ev(`__cmwSetMain('xy'); __cmwSetView('L', 'plane'); 1`); await settled({ floor: 400 });
-  const c = await ev(`await (async () => { const f = await __cmwFig.build(${JSON.stringify(Object.assign({ view: 'xyL' }, o || { for: 'article', cols: 1 }))}); return f ? f.captionTex : null; })()`, 60000);
-  await ev(`__cmwSetMain(${JSON.stringify(was.main)}); ${was.surf ? `__cmwSetView('L', ${JSON.stringify(was.surf)});` : ''} 1`);
-  await nav(back);
-  return c;
-};
+// the caption of the chain's last plane drawn carried, which names the images of the shapes
+const { carriedCap } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'fig_kit.js'), 'utf8'))({ ev });
 const toasts = () => ev(`[...document.querySelectorAll('#toastHost .toast')].map((t) => t.textContent.trim())`);
 // (the chip names its tool in full on the wide plane, X's, in both views; the full names become the tile labels, so each
 // suite states the label once)
@@ -515,8 +494,7 @@ await section('C', async () => {
     'C RU chip before the curve (one line without the tool\'s name, else without «Esc — отмена», when that fits; with the Whole | Inside icons the whole text on two lines, not cut)',
     !!ruChip &&
     !ruChip.cut &&
-    ((await ev(`document.documentElement.classList.contains('sv')`)) &&
-    ruChip.text === 'Выберите прямую или окружность · Ортогональная · Esc — отмена' &&
+    (ruChip.text === 'Выберите прямую или окружность · Ортогональная · Esc — отмена' &&
     ruChip.lines === 1 ||
     (ruChip.text === 'Выберите прямую или окружность · Esc — отмена' && ruChip.lines === 1) ||
     (ruChip.text === 'Выберите прямую или окружность · Ортогональная' && ruChip.lines === 1) ||
@@ -544,7 +522,6 @@ await section('C', async () => {
     'C RU chip after the curve',
     !!ruChip2 &&
     (ruChip2.text === ruBase2 + ' · ⌫\u00a0— отменить выбор · Esc' ||
-    (await ev(`document.documentElement.classList.contains('sv')`)) &&
     ruChip2.text === ruBase2.replace(' · Ортогональная', '') + ' · ⌫\u00a0— отменить выбор · Esc' ||
     (ruChip2.text === ruBase2 && ruChip2.lines <= 2)),
     ruChip2
@@ -567,7 +544,7 @@ await section('C', async () => {
   await shot('perp-d1440-ru-made');
   // the caption (the pencil circle removed first: an undefined shape has no phrase)
   await key('z', 4); await settle(250);
-  const capRu = await capClassic();
+  const capRu = await carriedCap();
   info.capRuC = capRu;
   ok('C RU caption: «окружность, проходящая через … и ортогональная окружности …»', /окружност[ьи], проходящ(ая|ей) через .* и[ ~]ортогональн(ая|ой) окружности/.test(capRu || ''), capRu);
   const ruText = String(capRu || '').replace(/\$[^$]*\$/g, ' ').replace(/\\[A-Za-z]+/g, ' ');
@@ -676,19 +653,19 @@ await section('E', async () => {
     ],
     steps: [{ type: 'recip', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 120 }, nextId: 50,
   };
-  const cap = () => capClassic();
+  const cap = () => carriedCap();
   await load(NS + 'e1', SE); await settle(900);
   info.capC = await cap();
   ok('E EN caption, circle C: "the circle through z₀ = … and z₁ = … perpendicular to the circle |z| = 1"', /the circle through .+ and .+ perpendicular to the circle/.test(info.capC || ''), info.capC);
   await nav(`${U}?ns=${NS}e1&lang=ru`);
   info.capCru = await cap();
-  ok('E RU caption, circle C', /окружность, проходящая через .+ и[ ~].+ и[ ~]ортогональная окружности/.test(info.capCru || '') && !/[A-Za-z]{3,}/.test(String(info.capCru).replace(/\$[^$]*\$/g, ' ').replace(/\\[A-Za-z]+/g, ' ')), info.capCru);
+  ok('E RU caption, circle C (the genitive of the images\' list)', /окружности, проходящей через .+ и[ ~].+ и[ ~]ортогональной окружности/.test(info.capCru || '') && !/[A-Za-z]{3,}/.test(String(info.capCru).replace(/\$[^$]*\$/g, ' ').replace(/\\[A-Za-z]+/g, ' ')), info.capCru);
   await load(NS + 'e2', SE2); await settle(900);
   info.capL = await cap();
   ok('E EN caption, a polygon side C: perpendicular to the line (its carrier)', /perpendicular to the line/.test(info.capL || ''), info.capL);
   await nav(`${U}?ns=${NS}e2&lang=ru`);
   info.capLru = await cap();
-  ok('E RU caption, a polygon side C: ортогональная прямой', /ортогональная прямой/.test(info.capLru || ''), info.capLru);
+  ok('E RU caption, a polygon side C: ортогональной прямой', /ортогональной прямой/.test(info.capLru || ''), info.capLru);
   await grab();
 });
 
@@ -746,10 +723,7 @@ await section('G', async () => {
     { shapes: [], steps: [{ type: 'recip', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 80 }, nextId: 50 }
   );
   await settle(600);
-  const SV = await ev(`document.documentElement.classList.contains('sv')`);
-  // (the steps view's last plane holds the circle; standards-ok: the classic view's case drew a target circle in Y's pane,
-  // not drawn since #994)
-  if (!SV) return;
+  // (the steps view's last plane holds the circle)
   const SG = {
     shapes: [
       { id: 'g0', kind: 'point', p: [-1, -1.5], ci: 0, visible: true },
@@ -1024,7 +998,7 @@ await section('I', async () => {
   info.yOpen = { n: ypts.length, drawn: yDiff, kind: kY.kind, ink };
   ok('I4 Y under 1/z: the image is the open arc only (nothing on the image of K outside the disc)', kY.kind === 'arc' && ypts.length > 20 && yDiff === 0, info.yOpen);
   // ---- I5 export captions, EN and RU (through z₀ and z₁; and on K when z₁ is outside the disc)
-  const capF = () => capClassic();
+  const capF = () => carriedCap();
   info.segCap = await capF();
   ok('I5 EN caption: "the hyperbolic line through z₀ … and z₁ … in the domain |z|<1"', /the hyperbolic line through .+ and .+ in the domain \$\|z\|<1\$/.test(info.segCap || ''), info.segCap);
   await ev(`__cmwC({ call: 'moved', args: [{ all: true }] }) && 1`);
@@ -1035,10 +1009,10 @@ await section('I', async () => {
   ok('I5 EN caption, z₁ outside: "the hyperbolic line in the domain |z|<1 on the circle through …"', /the hyperbolic line in the domain \$\|z\|<1\$ on the circle through .+ perpendicular to/.test(info.segCapOn || ''), info.segCapOn);
   await nav(`${U}?ns=${NS}i4&lang=ru`);
   info.segCapRu = await capF();
-  ok('I5 RU caption: «гиперболическая прямая в области |z|<1, проходящая через …»', /гиперболическая прямая в[ ~]области \$\|z\|<1\$, проходящая через .+ и[ ~]/.test(info.segCapRu || ''), info.segCapRu);
+  ok('I5 RU caption: «гиперболической прямой в области |z|<1, проходящей через …»', /гиперболической прямой в[ ~]области \$\|z\|<1\$, проходящей через .+ и[ ~]/.test(info.segCapRu || ''), info.segCapRu);
   await nav(`${U}?ns=${NS}i5&lang=ru`);
   info.segCapOnRu = await capF();
-  ok('I5 RU caption, z₁ outside: «… лежащая на окружности, проходящей через …»', /гиперболическая прямая в[ ~]области \$\|z\|<1\$, лежащая на[ ~]окружности, проходящей через/.test(info.segCapOnRu || ''), info.segCapOnRu);
+  ok('I5 RU caption, z₁ outside: «… лежащей на окружности, проходящей через …»', /гиперболической прямой в[ ~]области \$\|z\|<1\$, лежащей на[ ~]окружности, проходящей через/.test(info.segCapOnRu || ''), info.segCapOnRu);
   // the SVG: K's path from e_start to e_end, butt caps
   await nav(`${U}?ns=${NS}i4`);
   info.segSvg = await ev(`await (async () => { const f = await __cmwFig.build({ for: 'article', cols: 1, view: 'xyL' });
@@ -1142,7 +1116,7 @@ await section('J', async () => {
   // user-3), the outside's domain on the sphere (math-3), through only for points of the domain (math-7), the row off
   // the arc (user-6), the ⋯ item's words (math-6), the chip's words by its free width (user-4), the phone's hit area
   // (user-5)
-  const capF = (o) => capClassic(o);
+  const capF = (o) => carriedCap(o);
   const Kd = (id, a, b, seg, c = 'c') => ({ id, kind: 'arc', a: [1, 0], m: [0, 1], b: [-1, 0], visible: true, def: Object.assign({ op: 'perp', args: [{ s: c, part: 0 }, { s: a }, { s: b }], fill: 'none', nk: 'arc' }, seg ? { seg } : {}) });
   const pt = (id, p) => ({ id, kind: 'point', p, visible: true });
   const scene = (shapes) => ({ shapes, steps: [{ type: 'recip', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 150 }, nextId: 50 });
@@ -1156,11 +1130,11 @@ await section('J', async () => {
   info.jEn = await capF();
   info.jScreen = await ev(`__cmwCapText()`);
   info.jHw = await capF({ for: 'homework', cols: 1 });
-  ok('J1 EN caption (user-3): "…in the domain |z|<1, in the z-plane", no stray comma', /in the domain \$\|z\|<1\$, in the \$z\$-plane/.test(info.jEn || '') && !stray(info.jEn) && !stray(info.jScreen) && !stray(info.jHw), [info.jEn, info.jHw]);
+  ok('J1 EN caption (user-3): "…in the domain |z|<1, under F", no stray comma', /in the domain \$\|z\|<1\$, under \$F\$/.test(info.jEn || '') && !stray(info.jEn) && !stray(info.jScreen) && !stray(info.jHw), [info.jEn, info.jHw]);
   await nav(`${U}?ns=${NS}j1&lang=ru`);
   info.jRu = await capF();
   info.jRuHw = await capF({ for: 'homework', cols: 1 });
-  ok('J1 RU caption (user-2): the participial phrase closed before «и» and «в плоскости», no stray comma', /\$z_\{2\}\$, и[~ ]гиперболическая прямая/.test(info.jRu || '') && /\$z_\{0\}\$, в[~ ]плоскости/.test(info.jRu || '') && /\$z_\{1\}\$, гиперболическая/.test(info.jRu || '') && !stray(info.jRu) && !stray(info.jRuHw), [info.jRu, info.jRuHw]);
+  ok('J1 RU caption (user-2): the participial phrase closed before «и» and «при отображении», no stray comma', /\$z_\{2\}\$, и[~ ]гиперболической прямой/.test(info.jRu || '') && /\$z_\{0\}\$, при[~ ]отображении/.test(info.jRu || '') && /\$z_\{1\}\$, гиперболической/.test(info.jRu || '') && !stray(info.jRu) && !stray(info.jRuHw), [info.jRu, info.jRuHw]);
   await nav(`${U}?ns=${NS}j1`);
   // J2 the outside of the disc: its domain on the sphere (math-3)
   await load(NS + 'j2', scene([UC, pt('p0', [0.3, 0.2]), pt('p1', [-0.6, 0.5]), Kd('k1', 'p0', 'p1', -1)])); await settle(900);
@@ -1216,7 +1190,7 @@ await section('J', async () => {
   ok('J7 phone: the Orthogonal choices (in the context bar) take taps 18 px above and below their centre, 44 px tall; the 3-point chip keeps its 40 px buttons (user-5)', /cm-touch/.test(info.jPhone.cls || '') && info.jPhone.perp.length === 4 && info.jPhone.perp.every((b) => b.up && b.down && b.h >= 44) && /cm-touch/.test(info.jPhone.c3.cls || '') && info.jPhone.c3.hits.every((b) => b.up && b.down), info.jPhone);
   await view(1440, 900, false, false); await settle(300);
   // J8 (review-verify verify-1) a meet of two hyperbolic lines, English drops the closing comma before "and" (it read as a
-  // list break), keeps it before "in the z-plane"; Russian keeps it before «и». The shapes' list in the genitive (the
+  // list break), keeps it before "under F"; Russian keeps it before «и». The shapes' list in the genitive (the
   // images of …, which a plane past the colour plane names) has its one list-final ", and", before "the intersection"
   const mt = { id: 'm', kind: 'point', p: [-0.5, -0.3], visible: true, def: { op: 'meet', args: [{ s: 'k1', part: 0 }, { s: 'k2', part: 0 }], index: 0 } };
   await load(NS + 'j8', scene([UC, pt('p0', [0.1, 0.6]), pt('p1', [-0.5, -0.3]), pt('p2', [0.55, -0.25]), Kd('k1', 'p0', 'p1', 1), Kd('k2', 'p1', 'p2', 1), mt])); await settle(900);
@@ -1224,7 +1198,7 @@ await section('J', async () => {
   await nav(`${U}?ns=${NS}j8&lang=ru`);
   info.jMeetRu = await capF();
   await nav(`${U}?ns=${NS}j8`);
-  ok('J8 EN: no closing comma before "and" (a meet; one list-final ", and"), still before "in the z-plane"; RU keeps «…, и~…» (verify-1)',
+  ok('J8 EN: no closing comma before "and" (a meet; one list-final ", and"), still before "under F"; RU keeps «…, и~…» (verify-1)',
     !!info.jMeet &&
     /in the domain \$\|z\|<1\$ and the hyperbolic line through/.test(info.jMeet) &&
     (info.jMeet.match(/, and /g) || []).length === 1 &&
@@ -1232,7 +1206,7 @@ await section('J', async () => {
     !/, and the hyperbolic/.test(info.jMeetScreen || '') &&
     !stray(info.jMeet) &&
     !stray(info.jMeetScreen)
-    && /, in the \$z\$-plane/.test(info.jMeet) && /\$z_\{1\}\$, и[~ ]гиперболической прямой/.test(info.jMeetRu || ''), [info.jMeet, info.jMeetScreen, info.jMeetRu]);
+    && /, under \$F\$/.test(info.jMeet) && /\$z_\{1\}\$, и[~ ]гиперболической прямой/.test(info.jMeetRu || ''), [info.jMeet, info.jMeetScreen, info.jMeetRu]);
   await grab();
 });
 

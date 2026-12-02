@@ -326,12 +326,10 @@
   }
   // the focused map at t = end, on the left plane (a focused d/dz step's stage is a map of z)
   const endMap = () => (S.focus === 0 ? { mode: 0, a: 0, b: nSteps() } : focusDeriv() ? { mode: 0, a: 0, b: S.focus } : { mode: 0, a: S.focus - 1, b: S.focus });
-  // what the right plane plots over the left plane (Phase, Landscape, the phase sphere): the focused map, or, while
-  // the deformation transport is open, its homotopy at t
-  // (the steps view colours the shown plane from the colour plane: the map into it, 19)
-  const focusMap = () => (SV.on ? svMap() : endMap());
+  // the map the shown plane is coloured from: the map into the colour plane (19)
+  const focusMap = () => svMap();
   // the map the Cauchy style is drawn of: the whole chain, whichever plane the steps view's thread is parked at (cauchyF is the same map as a function)
-  const cauchyMap = () => (SV.on ? endMap() : focusMap());
+  const cauchyMap = () => endMap();
   // The deformation transport, for the renderer: null when closed. map/F: H_t as a map of the left plane (the plot
   // of Phase, Landscape and the phase sphere; map.base names that plane's stage when it is not the z-plane);
   // imageMap/imageF: H_t of the shapes' z-plane (Image, the regions sphere).
@@ -427,7 +425,7 @@
     const lk = leftStage();
     const needs = (map, role, kind) => (s) => pathOf(s, map, role, kind, { status: true }).path === 'forward';
     if (lk > 0) out.push({ role: 'L', F: stageF(lk), key: 'S' + chainSig[lk], need: needs(stageMap(lk), 'L', lGlobe() ? 'globe' : 'flat') });
-    if (svFixWant && SV.on) out.push(svFixWant);
+    if (svFixWant) out.push(svFixWant);
     return out;
   }
   const yieldNow = (ms = 0) => new Promise((r) => setTimeout(r, ms));
@@ -442,7 +440,7 @@
   // fix-ups never compete with motion: a homotopy, a view or camera tween, a drag, or the steps view's
   // glide, scrub or play (svGliding: the left pane's plane follows the thread, and a fix-up of the plane it passes
   // would run its slices between the scrub's frames)
-  const fixBusy = () => !!(tweens.length || camTweens.length || drag || (SV.on && svGliding()));
+  const fixBusy = () => !!(tweens.length || camTweens.length || drag || svGliding());
   const FIX_SLICE = 5; // ms of work between yields (spec 8.3: idle slices of at most 6 ms)
   // the idle job: the fix-up of one mesh in FIX_SLICE ms slices, waiting out any motion between them (fixBusy); null
   // when the job went stale (fixJob.token moved on)
@@ -563,7 +561,7 @@
   }
   // whether every shape of the steps view's target has its fix-up (true with none asked)
   function svFixDone() {
-    if (!svFixWant || !SV.on) return true;
+    if (!svFixWant) return true;
     return svFixWant.shapes.every((x) => { const r = gpu.get(x.id), f = r && r.fix.SV; return !r || !r.meshRes || (f && f.meshKey === r.meshKey && f.mapKey === svFixWant.key); });
   }
   // every role a hold was drawn for has its own fix-up of the current mesh (the steps view's role is not one a hold
