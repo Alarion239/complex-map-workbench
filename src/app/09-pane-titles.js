@@ -831,7 +831,7 @@
     if (lLand()) return '3d';
     if (svCarriedKey()) return 'color';
     // (the steps view: the colour plane's own key, by the plane shown, since the view's Phase is set only at rest)
-    if (SV.on && svColoured(leftStage())) return lGlobe() ? 'sphere' : 'color';
+    if (svColoured(leftStage())) return lGlobe() ? 'sphere' : 'color';
     if (!lPhase()) return null;
     return lGlobe() ? 'sphere' : 'color';
   }
@@ -884,7 +884,7 @@
   function drawLegend() {
     // (the view changed under a laptop: Phase's key goes to the plot, the others' back to the head)
     const L = $('leftLegend'), pl = $('plotL');
-    legendState.L.sig = SV.on ? legendKeySig() : '';
+    legendState.L.sig = legendKeySig();
     if (L && pl && !document.documentElement.classList.contains('ph') && (L.parentNode === pl) !== keyOnPlot()) placeKeys();
     drawLegendKey();
   }

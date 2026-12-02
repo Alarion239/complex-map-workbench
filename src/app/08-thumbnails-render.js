@@ -163,7 +163,7 @@
     const ov = dirty.L || dirty.R || dirty.OL || dirty.OR;
     // (the steps view's keys change with leftStage(), at x = n + ½ of a glide: the key is repainted on the frame where its words change)
     let leg = dirty.G || dirty.R; // the legend repaints only when its key or the needle changed
-    if (SV.on && !leg && legendKeySig() !== legendState.L.sig) leg = true;
+    if (!leg && legendKeySig() !== legendState.L.sig) leg = true;
     dirty.G = false;
     // (each plane drawn says, after it, what its canvas shows only in words: paneSays … paneSaid)
     if (dirty.L) { dirty.L = false; paneSays(paneL); try { renderLeft(); } catch (e) { console.error(e); } paneSaid(paneL); }
