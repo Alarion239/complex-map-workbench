@@ -16,8 +16,9 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 // the waits (ms): for a page and its warm-up, and for a glide or a play to its end
 const LOAD_MS = 60000, WARM_MS = 240000, GLIDE_MS = 180000;
-// the ms between two looks at the All-at-once glide
-const SAMPLE_MS = 10;
+// the ms between two looks at the All-at-once glide, and its time a frame (a fixed clock, so that a slow renderer draws its
+// frames between the planes too)
+const SAMPLE_MS = 10, GLIDE_CLOCK_MS = 20;
 const MODE0 = ['color', 'cauchyF', 'pre', 'sphereP'];
 await view(1440, 900, false, false);
 // (every link so far as name:mode, those of the three in another map mode, and the warm-up's end: its groups done, nothing
@@ -77,8 +78,9 @@ const open = async (st) => {
   ok('All at once: the order is All at once and the warm-up at rest ends (control)', w0.ok && await ev('__cmwSteps().homAll'), { wait: w0, warm: await ev('__cmwWarm()'), homAll: await ev('__cmwSteps().homAll') });
   ok('All at once, from the load to the end of the warm-up: no color, pre or sphereP in another map mode than 0', others(atRest).length === 0, others(atRest));
   // (the glide's place, its map mode and whether it goes all at once, every SAMPLE_MS until it ends)
-  await ev(`(() => { const s = window.__m0 = []; const tick = () => { const q = __cmwSteps(); s.push([+q.x.toFixed(3), q.between && q.between.mode, q.all]); if (q.moving || q.x !== 2) setTimeout(tick, ${SAMPLE_MS}); }; __cmwSteps({ go: 2 }); tick(); })(), 1`);
+  await ev(`(() => { const s = window.__m0 = []; const tick = () => { const q = __cmwSteps(); s.push([+q.x.toFixed(3), q.between && q.between.mode, q.all]); if (q.moving || q.x !== 2) setTimeout(tick, ${SAMPLE_MS}); }; __cmwSteps({ clock: ${GLIDE_CLOCK_MS} }); __cmwSteps({ go: 2 }); tick(); })(), 1`);
   const g = await settled({ max: GLIDE_MS, only: true, until: '!__cmwSteps().moving && __cmwSteps().x === 2' });
+  await ev('__cmwSteps({ clock: 0 }), 1');
   const seen = await ev('window.__m0.filter((s) => s[0] > 0.1 && s[0] < 1.9)');
   const drawn = await links();
   ok('All at once: the glide from plane z to the last is one homotopy (map mode 3) all the way, and ends there (control)', g.ok && seen.length > 0 && seen.every((s) => s[1] === 3 && s[2]), { g, seen: seen.slice(0, 20), inside: seen.length, samples: await ev('window.__m0.length'), first: await ev('window.__m0.slice(0, 5)'), drawn });
