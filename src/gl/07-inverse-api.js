@@ -597,55 +597,33 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // or with under, under what the frame holds (premultiplied destination-over, drawColorPlot's under). With k, the layer
   // of a frame k times smaller each way (ceil(fw / k) x ceil(fh / k): the steps view's half-resolution colour layer),
   // scaled up bilinearly: its texel (x, y) covers the frame's pixels [k x, k x + k) x [k y, k y + k) -> true; false when
-  // there is none of that size or the program cannot draw
-  function layerDraw(slot, under, k = 1) {
+  // there is none of that size or the program cannot draw. With at {k, dx, dy}: a layer of the frame's size, scaled by at.k
+  // and moved, its device pixel (x, y) from the top left drawn at (x k + dx, y k + dy), bilinearly, and nothing outside its
+  // rectangle (the steps view's wait for a table, glideRevWaitDraw)
+  function layerDraw(slot, under, k = 1, at = null) {
     const L = layers.get(slot);
-    if (!ok || lost || preActive || !L || L.w !== Math.ceil(fw / k) || L.h !== Math.ceil(fh / k)) return false;
+    if (!ok || lost || preActive || !L || L.w !== Math.ceil(fw / k) || L.h !== Math.ceil(fh / k) || (at && !(at.k > 0))) return false;
     const Q = program('invUp');
     if (!Q) return false;
     use(Q);
     gl.activeTexture(gl.TEXTURE5);
     gl.bindTexture(gl.TEXTURE_2D, L.tex);
     const filter = (f) => { for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, f); };
-    if (k !== 1) filter(gl.LINEAR);
-    u1i(Q, 'uHalf', 5);
-    u4f(Q, 'uVp', vpX, vpY, fw, fh);
-    u2f(Q, 'uHalfSz', fw / (k * L.w), fh / (k * L.h));
-    if (under) gl.blendFunc(gl.ONE_MINUS_DST_ALPHA, gl.ONE);
-    else gl.disable(gl.BLEND);
-    gl.bindVertexArray(empty());
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.bindVertexArray(null);
-    if (under) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    else gl.enable(gl.BLEND);
-    if (k !== 1) filter(gl.NEAREST);
-    return true;
-  }
-  // slot's picture of a frame the frame's size over what the frame holds (premultiplied source-over), scaled by k and moved:
-  // its device pixel (x, y) from the top left drawn at (x k + dx, y k + dy), bilinearly; nothing outside its rectangle ->
-  // true; false when there is none of the frame's size or the program cannot draw
-  function layerAt(slot, k, dx, dy) {
-    const L = layers.get(slot);
-    if (!ok || lost || preActive || !L || L.w !== fw || L.h !== fh || !(k > 0)) return false;
-    const Q = program('invUp');
-    if (!Q) return false;
-    use(Q);
-    gl.activeTexture(gl.TEXTURE5);
-    gl.bindTexture(gl.TEXTURE_2D, L.tex);
-    const filter = (f) => { for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, f); };
-    filter(gl.LINEAR);
-    // (the frame's rows go up from its bottom: the picture's bottom row lands at fh - (fh k + dy) from it)
-    const x0 = dx, y0 = fh - fh * k - dy;
+    const lin = k !== 1 || !!at;
+    if (lin) filter(gl.LINEAR);
+    // (at: the frame's rows go up from its bottom, so the picture's bottom row lands at fh - (fh k + dy) from it)
+    const x0 = at ? at.dx : 0, y0 = at ? fh - fh * at.k - at.dy : 0;
     u1i(Q, 'uHalf', 5);
     u4f(Q, 'uVp', vpX + x0, vpY + y0, fw, fh);
-    u2f(Q, 'uHalfSz', 1 / k, 1 / k);
-    const l = Math.floor(x0), b = Math.floor(y0);
-    scissored([[l, b, Math.ceil(x0 + fw * k) - l, Math.ceil(y0 + fh * k) - b]], () => {
-      gl.bindVertexArray(empty());
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.bindVertexArray(null);
-    });
-    filter(gl.NEAREST);
+    u2f(Q, 'uHalfSz', at ? 1 / at.k : fw / (k * L.w), at ? 1 / at.k : fh / (k * L.h));
+    if (under) gl.blendFunc(gl.ONE_MINUS_DST_ALPHA, gl.ONE);
+    else gl.disable(gl.BLEND);
+    const draw = () => { gl.bindVertexArray(empty()); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null); };
+    if (!at) draw();
+    else { const l = Math.floor(x0), b = Math.floor(y0); scissored([[l, b, Math.ceil(x0 + fw * at.k) - l, Math.ceil(y0 + fh * at.k) - b]], draw); }
+    if (under) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    else gl.enable(gl.BLEND);
+    if (lin) filter(gl.NEAREST);
     return true;
   }
   function layerDrop(slot) {
@@ -1685,7 +1663,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   }
 
   const api = {
-    init, begin, viewport, scissored, blit, layerKeep, layerInto, layerDraw, layerAt, layerDrop, layerMix, cauchyUsable, gpuDone, prestart, prestartModes, prestartNames, prestartCarry, carryNames, carryCauchyLinking, progStatus, discardChains, freeChain, chainStats, fillPointsStats, carryProbes, carryReserve, prestartLand, setStepsView, warmStatus, warmBarStep, GLOBE_PROGS, profile, setChain, drawGrid, drawRegion, carryPrep, carryLayers, carryLayersReserve, carryLayerFrames: () => layerFrames, carryResolve, carryResolveFrames: () => resFrames, carryResolveOrd: () => resOrd, carryDepthEnd, drawLines, drawColorPlot, drawLandscape, drawSphere, drawPreimage, carryState, refuseChain: (msg) => { if (!sideMode) { chainRefused = String(msg); lastError = chainRefused; } }, landLayerFrames: () => landLayerFrames,
+    init, begin, viewport, scissored, blit, layerKeep, layerInto, layerDraw, layerDrop, layerMix, cauchyUsable, gpuDone, prestart, prestartModes, prestartNames, prestartCarry, carryNames, carryCauchyLinking, progStatus, discardChains, freeChain, chainStats, fillPointsStats, carryProbes, carryReserve, prestartLand, setStepsView, warmStatus, warmBarStep, GLOBE_PROGS, profile, setChain, drawGrid, drawRegion, carryPrep, carryLayers, carryLayersReserve, carryLayerFrames: () => layerFrames, carryResolve, carryResolveFrames: () => resFrames, carryResolveOrd: () => resOrd, carryDepthEnd, drawLines, drawColorPlot, drawLandscape, drawSphere, drawPreimage, carryState, refuseChain: (msg) => { if (!sideMode) { chainRefused = String(msg); lastError = chainRefused; } }, landLayerFrames: () => landLayerFrames,
     // exact images (SPEC 4.5): see packShapes, drawInverse, inverseStatus, timer, CostGuard above
     // whether a REPT draw answered 'pending' since the last call: { prog } (its second pass's tiles { done, total }, or
     // null), else null; reset by it (the pane's status, glStatusNote)
