@@ -243,7 +243,7 @@ const InvPatterns = (() => {
       rept: ops.some((o) => o.kind === 'REPT'),
     };
   }
-  return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, powStopLB, powStopSet, opFeatures };
+  return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, powStopLB, powStopSet, opFeatures };
 })();
 import { CX } from './cx.js';
 import { GLR } from './gl.js';
