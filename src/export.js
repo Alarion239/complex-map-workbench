@@ -703,16 +703,23 @@ const Export = (() => {
         return t && t0 ? Object.assign({}, s, { p: [w.re, w.im], _imageTex: t, _ofTex: t0, _of: s.p }) : s;
       } finally { A.figMode = keep; }
     };
+    // a shape drawn on a plane after X's is not in its panel: the list leaves it out
+    const own = (s) => shapeStage(s) <= lk0;
+    // (the Homework figure's letters: A, B, C, … for the points it draws, in order, which are the lettered points of X's panel; one map,
+    // for the list and, as Construct.capLetters, for the constructions' phrases, so a point has one name in the caption)
+    const letters = {};
+    if (o.letters) { let lk = 0; for (const s of vis) if (Construct.isLettered(s) && own(s)) letters[s.id] = Construct.pointLetter(lk++); }
     // (on: the shapes the list keeps, all without it; a point keeps its place among all the points, which names it)
     const listOf = (gen, on = null) => {
       let pk = 0;
-      return joinList(vis.map((s) => { const k = s.kind === 'point' ? pk : 0; if (s.kind === 'point') pk++; return on && !on(s) ? null : shapePhrase(o.letters && s.kind === 'point' ? Object.assign({}, s, { label: String.fromCharCode(65 + (k % 26)) }) : asShown(s, k), k, gen); }).filter((r) => r != null));
+      return joinList(vis.map((s) => {
+        const k = s.kind === 'point' ? pk : 0;
+        if (s.kind === 'point') pk++;
+        // (the Homework figure draws a helper point with no letter, so its caption does not name it)
+        if (o.letters && s.kind === 'point' && s.helper) return null;
+        return on && !on(s) ? null : shapePhrase(letters[s.id] ? Object.assign({}, s, { label: letters[s.id] }) : asShown(s, k), k, gen);
+      }).filter((r) => r != null));
     };
-    // a shape drawn on a plane after X's is not in its panel: the list leaves it out
-    const own = (s) => shapeStage(s) <= lk0;
-    const shapeList = listOf(undefined, own);
-    // the same list in the genitive ("the images of ..."): Russian needs the case, English is the same
-    const shapeListGen = listOf('gen', own);
     // (the steps view's plane after the first: a curve or region of an earlier plane is drawn there as its image under the map,
     // so its caption says "the image of ... under it"; every other shape is named as the panel draws it, in the plane)
     // (a point of an earlier plane that has an image there is named by its value, w₁(z₀), which already says "image", so it is
@@ -720,8 +727,17 @@ const Export = (() => {
     // carried like a curve)
     const named = new Set();
     { let pk = 0; for (const s of vis) { if (s.kind !== 'point') continue; if (asShown(s, pk)._imageTex) named.add(s.id); pk++; } }
-    const imgOf = (s) => own(s) && shapeStage(s) < lk0 && !named.has(s.id);
-    const shapeListImg = listOf('gen', imgOf), shapeListIn = listOf(undefined, (s) => own(s) && !imgOf(s));
+    const imgOf = (s) => own(s) && shapeStage(s) < lk0 && !named.has(s.id) && !(o.letters && s.helper);
+    const keepLetters = Construct.capLetters;
+    Construct.capLetters = o.letters ? letters : null;
+    let shapeList, shapeListGen, shapeListImg, shapeListIn;
+    try {
+      shapeList = listOf(undefined, own);
+      // the same list in the genitive ("the images of ..."): Russian needs the case, English is the same
+      shapeListGen = listOf('gen', own);
+      shapeListImg = listOf('gen', imgOf);
+      shapeListIn = listOf(undefined, (s) => own(s) && !imgOf(s));
+    } finally { Construct.capLetters = keepLetters; }
     const lv = panelVar(), Fname = fNameTex();
     const Ftex = A.S.focus === 0 ? compositeTexShort(parkedAt()) : (A.built[A.S.focus - 1] && !A.built[A.S.focus - 1].error ? A.built[A.S.focus - 1].tex({ s: lv, p: 4 }).s : null);
     const formula = Ftex && Ftex.length < 240 ? inlineFrac(Ftex) : null;
