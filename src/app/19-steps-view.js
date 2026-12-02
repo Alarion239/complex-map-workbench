@@ -1804,7 +1804,7 @@
     const n = lay.length, tail = n > 1 && lay[n - 1].scissor;
     if (SV.offscreen) svCarryPreOff = lay.filter((d) => d.pre).length; else svCarryPre = lay.filter((d) => d.pre).length;
     const sts = lay.map((d, i) => {
-      const depth = n === 1 ? 'only' : i === 0 ? 'first' : i === n - 1 && !tail ? 'last' : 'mid';
+      const depth = n === 1 && !svStripOn(map, b) ? 'only' : i === 0 ? 'first' : i === n - 1 && !tail && !svStripOn(map, b) ? 'last' : 'mid';
       // (preZ: under graph paper the SphereMesh keeps the source point itself as vP, not its polar coordinates)
       return { map, view: pane.view, dpr: pane.dpr, L: d.L, skip: d.skip, scissors: d.scissors, scissor: d.scissor, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry, key, depth, lim: 0.35 * Math.max(pane.w, pane.h) / pane.view.s, preZ: d.pre && GLR.PATTERNS[S.pattern] === GLR.PATTERNS.grid, prep: null, peel: false, behind: d.behind || 0, own: d.own || null };
     });
@@ -1839,11 +1839,11 @@
           return false;
         }
       }
-      if (tail) GLR.carryDepthEnd();
+      svCarryStrip(pane, map, b, key, carry, tail ? 'mid' : 'last'); if (tail) GLR.carryDepthEnd();
       return true;
     };
     const layered = layers ? GLR.carryLayers(a, drawAll, ties ? svTieBand() : null, ties || 0) : ties ? GLR.carryResolve(svTieBand(), drawAll, ties) : null;
-    return ((layered === null ? drawAll() : layered) && (svCarryStrip(pane, map, b, key, carry), true)) || standIn();
+    return (layered === null ? drawAll() : layered) || standIn();
   }
   // A frame of the plane between two planes (or at rest on a plane past the colour plane, where it is u = 0): the
   // colour carried by the points along h_{b,u} (the inverse pass, svCarryExactHom, or the carried meshes, svCarryRegions);

@@ -14,7 +14,7 @@
   // know: the unrolled chain calls fail to link), and is kept only where it converges within half a pixel: there z is the
   // sheet's own point over the pixel, and the fragment takes its colour as CARRY_FS does, its depth the sheet key (PRE_KEY).
   // (STRIP_HALF_PX is written into the shader as a float literal: an integer there does not compile)
-  const STRIP_HALF_PX = 6, STRIP_ITERS = 8;
+  const STRIP_HALF_PX = 16, STRIP_ITERS = 8;
   const CARRY_STRIP_VS = () => glsl`
 uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uScale; uniform vec2 uPx;
 uniform float uStripTh; uniform float uStripSide; uniform vec2 uStripR; uniform int uStripN; uniform float uStripLim;

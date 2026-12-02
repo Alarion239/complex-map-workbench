@@ -8,10 +8,17 @@
   // after its own meshes, in their painter's order: a copy overlaps the chain as it is in a glide frame, so a copy's strip
   // drawn later would cover the chain's own points. SV.strip 0 (a test hook's) draws none
   const SV_STRIP_N = 2048, SV_STRIP_R = [1e-6, 1e3], SV_STRIP_LIM = 0.35;
-  function svCarryStrip(pane, map, b, key, carry) {
-    if (SV.strip === 0 || !GLR.carryStrip || map.mode !== 1) return;
+  // whether a sheet's carried meshes on map, to plane b, have strips: svCarryRegions then leaves the last of the meshes'
+  // shared depth to them (svCarryStrip's depth, carryDraw's)
+  function svStripOn(map, b) {
     const step = S.steps[b - 1];
-    if ((map.base || 0) !== b - 1 || !step || !SV_SHEET_STEPS.includes(step.type)) return;
-    const R = Math.hypot(pane.w, pane.h) / 2 / pane.view.s;
-    GLR.carryStrip({ map, view: pane.view, dpr: pane.dpr, carry, key, th: svCut(step) * Math.PI / 180, r: [SV_STRIP_R[0] * R, SV_STRIP_R[1] * R], n: SV_STRIP_N, lim: SV_STRIP_LIM * Math.max(pane.pw, pane.ph) });
+    return SV.strip !== 0 && !!GLR.carryStrip && map.mode === 1 && (map.base || 0) === b - 1 && !!step && SV_SHEET_STEPS.includes(step.type);
+  }
+  // the strips of one sheet's meshes, in their depth (depth: 'last' ends it, as the last mesh would have; 'mid' when the
+  // draw after them ends it). A frame whose strips' program still links ends the depth itself
+  function svCarryStrip(pane, map, b, key, carry, depth) {
+    if (!svStripOn(map, b)) return;
+    const step = S.steps[b - 1], R = Math.hypot(pane.w, pane.h) / 2 / pane.view.s;
+    const drew = GLR.carryStrip({ map, view: pane.view, dpr: pane.dpr, carry, key, depth, th: svCut(step) * Math.PI / 180, r: [SV_STRIP_R[0] * R, SV_STRIP_R[1] * R], n: SV_STRIP_N, lim: SV_STRIP_LIM * Math.max(pane.pw, pane.ph) });
+    if (!drew && depth === 'last') GLR.carryDepthEnd();
   }
