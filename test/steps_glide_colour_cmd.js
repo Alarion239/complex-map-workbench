@@ -8,6 +8,9 @@
 // - the colouring's fine detail (mean |Laplacian| of the luminance, hf) in each glide frame is at most HF_K times the rest picture's:
 //   a colouring left unfiltered is far finer than the filtered one (3 times at x1/4 in a 1440 x 900 window: 26.8 at the first frame
 //   and 30.8 at x 0.1 against the rest's 10.0; 11.0 and 9.6 after).
+// - with the strokes shown (the pulled-back regions' bands and outlines over it), the first glide frame is within STROKES[scale] of the
+//   rest picture (13.7 before at x1/4, 8.4 after; the band pass's footprints past 1e19 overflowed too: ixShapePx's bend test took
+//   length() of images up to 1e38, so a band was drawn along the far arcs where the rest has none).
 // Controls: the rest picture read twice is the same (0), and at x1/4 the rest's hf is over 5 (the colouring has detail to lose).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -15,10 +18,10 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { sceneState } = process.mainModule.require(path.join(DIR, '..', 'regress', 'perf', 'scenes.js'));
 const LOAD_MAX_MS = 60000, GLIDE_MAX_MS = 480000, CLOCK = 1000 / 60, XS = [0.00001, 0.1];
-const SCALES = [27.5, 110, 440], FIRST = { 27.5: 3.5, 110: 1, 440: 0.2 }, HF_K = 1.5;
+const SCALES = [27.5, 110, 440], FIRST = { 27.5: 3.5, 110: 1, 440: 0.2 }, STROKES = { 27.5: 10, 110: 1, 440: 0.5 }, HF_K = 1.5;
 const quiet = async () => { await settled({ max: LOAD_MAX_MS }); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); };
 await view(700, 450, false, false);
-const open = async (s) => {
+const open = async (s, strokes) => {
   const ns = 'glcol' + Date.now();
   await seed(ns, sceneState('stages3'));
   await go(`http://localhost:${PORT}/test.html?view=steps&ns=${ns}`);
@@ -38,28 +41,30 @@ const open = async (s) => {
   })()`);
   await ev(`__cmwSteps({ surf: 'plane', scope: 'all', go: 0, now: true, ahead: { cost: 1 }, clock: ${CLOCK}, half: false }), 1`);
   await settled({ only: true, max: LOAD_MAX_MS, until: '(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()' });
-  await ev('__cmwHideStrokes(true), 1');
+  await ev(`__cmwHideStrokes(${!strokes}), 1`);
   await ev(`__cmwSet('srcView', { cx: 0, cy: 0, s: ${s} }), 1`);
   await quiet();
 };
-for (const s of SCALES) {
-  await open(s);
+for (const s of SCALES) for (const strokes of [false, true]) {
+  const tag = strokes ? `x${s} (strokes shown)` : `x${s}`;
+  await open(s, strokes);
   const win = await ev('__cmwSteps().win');
-  ok(`x${s}: the left pane is at scale ${s}`, win[2] === s, win);
+  ok(`${tag}: the left pane is at scale ${s}`, win[2] === s, win);
   await ev('(__gc.keep(), 1)');
   await ev('(__gc.start(), __cmwSteps({ go: __cmwSteps().planes.length - 1 }), 1)');
   const g = await settled({ only: true, panes: false, max: GLIDE_MAX_MS, until: '!window.__gc.on' });
-  ok(`x${s}: the frames are read`, g.ok, g);
+  ok(`${tag}: the frames are read`, g.ok, g);
   await ev('(__cmwSteps({ clock: 0, go: 0, now: true }), 1)');
   const r = await ev('({ restHf: __gc.restHf, restSame: __gc.restSame, got: __gc.got })');
-  info[s] = r;
-  ok(`x${s}: control: the rest picture read twice is the same`, r.restSame === 0, r.restSame);
-  if (s === 27.5) ok('x1/4: control: the rest picture has detail to lose (hf over 5)', r.restHf > 5, r.restHf);
+  info[tag] = r;
+  ok(`${tag}: control: the rest picture read twice is the same`, r.restSame === 0, r.restSame);
+  if (s === 27.5 && !strokes) ok('x1/4: control: the rest picture has detail to lose (hf over 5)', r.restHf > 5, r.restHf);
   const f = r.got[XS[0]];
-  ok(`x${s}: the first glide frame is the rest picture (change at most ${FIRST[s]} of 255)`, !!f && f.change <= FIRST[s], f);
-  for (const x of XS) {
+  const lim = strokes ? STROKES[s] : FIRST[s];
+  ok(`${tag}: the first glide frame is the rest picture (change at most ${lim} of 255)`, !!f && f.change <= lim, f);
+  for (const x of strokes ? [] : XS) {
     const q = r.got[x];
-    ok(`x${s}: the glide frame at x ${x} has no more fine detail than ${HF_K} times the rest's (hf ${r.restHf && r.restHf.toFixed(1)})`, !!q && q.hf <= HF_K * r.restHf, q);
+    ok(`${tag}: the glide frame at x ${x} has no more fine detail than ${HF_K} times the rest's (hf ${r.restHf && r.restHf.toFixed(1)})`, !!q && q.hf <= HF_K * r.restHf, q);
   }
 }
 return { pass: fails.length === 0, fails, info };
