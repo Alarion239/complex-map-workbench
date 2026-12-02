@@ -35,7 +35,7 @@
     return d.inWin;
   }
   // whether the selected shape s gets the card: a disc of a later plane than the one shown
-  const readoutOn = (s) => !!(s && SV.on && s.kind === 'disc' && !s.complement && shapeStage(s) > leftStage());
+  const readoutOn = (s) => !!(s && s.kind === 'disc' && !s.complement && shapeStage(s) > leftStage());
   // whether s's card is built: in the Inspector, or under its editor in its row in Shapes (a phone, or the panel hidden;
   // the row's sheet may be closed)
   const readoutShown = (s) => readoutOn(s) && (inspEditsShapes() || !!(shapeRows.get(s.id) && shapeRows.get(s.id).ro));

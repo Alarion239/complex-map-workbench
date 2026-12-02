@@ -79,7 +79,7 @@
   // (grid(true, true)), so that the paper left there reads as the plane's, not as a hole in its colour
   function glideRevWaitDraw(pane, at, gl, grid, after) {
     GLR.begin(pane.pw, pane.ph);
-    if (!GLR.layerDraw(REV_WAIT_SLOT, false, 1, at)) { if (revAwait) revAwait.v = null; return false; }
+    if (!GLR.layerDraw(REV_WAIT_SLOT, false, 1, null, at)) { if (revAwait) revAwait.v = null; return false; }
     gl.open = true;
     grid(true);
     // (the frame's strips the layer leaves, in the GL frame's rows from its bottom)
