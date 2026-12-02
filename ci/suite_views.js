@@ -248,6 +248,7 @@ const VIEWS = {
   'steps_glide_far_members_cmd.js': steps(),
   'steps_glide_src_cmd.js': steps(),
   'steps_glide_tie_arrive_cmd.js': steps(),
+  'steps_glide_colour_cmd.js': steps(),
   'steps_glide_bands_walk_cmd.js': steps(),
   'steps_glide_rev_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_exterior_cmd.js': steps(),
@@ -261,6 +262,7 @@ const VIEWS = {
   'steps_rept_busy_cmd.js': steps(),
   'steps_glide_rim_aa_cmd.js': steps({ pin: true }),
   'steps_glide_rim_stroke_cmd.js': steps({ pin: true }),
+  'steps_glide_rim_speck_cmd.js': steps({ pin: true }),
   'steps_repeat_glide_cmd.js': steps(),
   'newt_member0_cmd.js': steps({ pin: true }),
   'newt_poly_order_cmd.js': steps({ pin: true }),
