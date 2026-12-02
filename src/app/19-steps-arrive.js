@@ -83,11 +83,12 @@
   const SV_RIM_D = { dh: 1.05, ray: 1.3 };
   // the plan's ops end at the |w| = 1 rim: a ray-seeded NEWT op's, rim 1
   const svRimPlan = (plan) => !!plan && plan.ops.some((o) => o.kind === 'NEWT' && !!o.p && o.p.rim === 1);
-  // the glide frame between planes b - 1 and b at u is drawn by such a plan, and coloured by plane b (the colour plane: its
-  // |w| = 1 line is then the rim's image at rest)
+  // step b is one-to-one onto |w| > 1 (its rim 1) and plane b colours the picture (the colour plane: its |w| = 1 line is
+  // then the rim's image at rest)
+  const svRimStep = (b) => { const bs = built[b - 1]; return b === svT() && !!bs && !!bs.identitySeed && !(bs.dh && bs.dh.rho > 1); };
+  // the glide frame between planes b - 1 and b at u is drawn by such a step's plan
   function svRimGlide(b, u) {
-    const bs = built[b - 1];
-    if (b !== svT() || !bs || !bs.identitySeed || (bs.dh && bs.dh.rho > 1)) return false;
+    if (!svRimStep(b)) return false;
     const h = svHomPaths(b, u, null).h;
     return !!h && h.paths.some((p) => svRimPlan(p.plan));
   }

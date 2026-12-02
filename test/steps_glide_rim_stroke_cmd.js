@@ -14,10 +14,13 @@
 // - the line: on every degree the line's opacity within BAND px of the rim along the ray, its whitest pixel over the colour
 //   BAND + 2 px outside it, is A_MIN or more (no gaps along it; a line's pixel nearest its middle has 0.43 of its 0.6 or more),
 //   but where the rim lies within AXIS px of one of the pane's axes, whose ink is drawn over the line;
-// - one line: on every degree where the circle of radius s lies GAP px or more inside the rim, with no part of the rim within GAP
-//   px of it (no point of the glide has arrived there), the whiteness within 1 px of the circle is under WHITE (plane b's own
-//   |w| = 1 line, under the glide's colour, is not a second line there), but for the ANTENNA degrees about 180, where the rim's
-//   hair along the real axis (the image of the set's antenna, thinner than a pixel) crosses the circle.
+// - one line, at u ONE and past it, in the frames with READ_MIN degrees to read: on every degree where the circle of radius s
+//   lies GAP px or more inside the rim, with no part of the rim within GAP px of it (no point of the glide has arrived there),
+//   the circle's opacity within 1 px, over the brighter of the colours 4 px either side, is under LINE_A (plane b's own |w| = 1
+//   line under the glide's colour is not a second line there: a whole line's pixel nearest its middle has 0.43 or more; a line
+//   is brighter than both sides, a step of plane b's tiles or the hatch's stripes than one; a fragment along a hair, fainter), but for the ANTENNA degrees about 180, where the rim's hair along the real axis (the image of
+//   the set's antenna, thinner than a pixel) crosses the circle; and control: each scale with such frames reads that many in
+//   one of them (the rim near arrival lies closer to the circle than GAP, where the row has nothing to read);
 // - arrival: placed at u END (a glide's last frame at the normal speed lies about there or nearer 1), also at s 440, the line's place, its whitest
 //   pixel's radius along each ray within BAND + 2 px of the circle, lies on the mean within ARRIVE_PX of the line's at rest
 //   (the step to rest; the rim itself is still (1 - u) |z - f(z)| s from the circle, under 0.5 px at s 440).
@@ -28,8 +31,8 @@ const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.j
 const READY = 'typeof __cmwSteps === "function" && typeof __cmwTime === "function" && !!window.GLR && !!window.Inverse && !!window.Funcs && !!window.CX';
 const DH = (s) => ({ shapes: [], steps: [{ type: 'dh', params: { N: 24 }, on: true }], sheets: false, srcView: { cx: 0, cy: 0, s } });
 // [s, the u its glide is frozen at]
-const SCALES = [[27.5, [0.5, 0.9, 0.99]], [110, [0.5, 0.9, 0.99, 0.999]], [440, [0.999]]], JUDGED = 0.9, END = 0.999;
-const GLIDE_MS = 8, FREEZE = 1e-9, BAND = 3, GAP = 4, RIM_TOL = 0.05, WHITE_TOL = 40, A_MIN = 0.25, ANTENNA = 2, AXIS = 2, ARRIVE_PX = 0.6;
+const SCALES = [[27.5, [0.5, 0.75, 0.9, 0.99]], [110, [0.5, 0.75, 0.9, 0.99, 0.999]], [440, [0.999]]], JUDGED = 0.9, ONE = 0.75, END = 0.999;
+const GLIDE_MS = 8, FREEZE = 1e-9, BAND = 3, GAP = 4, RIM_TOL = 0.05, WHITE_TOL = 40, A_MIN = 0.25, ANTENNA = 2, AXIS = 2, ARRIVE_PX = 0.6, READ_MIN = 12, LINE_A = 0.35;
 // (per degree: the whiteness within BAND px of the circle of radius s, and with u, of the rim, and the circle's whiteness
 // within 1 px and its place against the rim; the pane's centre is the camera's, the glide record's or at rest the scene's)
 const RING = (tag, u, s) => `(() => {
@@ -59,6 +62,12 @@ const RING = (tag, u, s) => `(() => {
   };
   // (a line's opacity from its whitest pixel w on th about radius r, over the colour BAND + 2 px outside it, off the ray by 3 px
   // either way, the darker (the pane's axes run along the rays at 0, 90, 180 and 270 degrees): w = bg + a (255 - bg))
+  // (the opacity of a line on the circle from its whitest pixel w on th about radius r, over the brighter of the colours 4 px in
+  // and out along th: w = bg + a (255 - bg))
+  const opaAt = (w, r, th) => {
+    const bg = Math.max(...[-4, 4].map((e) => whiteAt(Math.round(X0 + (r + e) * Math.cos(th)), Math.round(Y0 - (r + e) * Math.sin(th)))));
+    return +(bg >= 250 ? 1 : Math.max(0, (w - bg) / (255 - bg))).toFixed(3);
+  };
   const opa = (w, r, th) => {
     const R = r + ${BAND} + 2, bg = Math.min(...[-1, 1].map((e) => whiteAt(Math.round(X0 + R * Math.cos(th + e * 3 / R)), Math.round(Y0 - R * Math.sin(th + e * 3 / R)))));
     return +(bg >= 250 ? 1 : Math.max(0, (w - bg) / (255 - bg))).toFixed(3);
@@ -75,6 +84,7 @@ const RING = (tag, u, s) => `(() => {
   const out = [];
   for (let d = 0; d < 360; d++) {
     const th = d * Math.PI / 180, o = { circle: white(sc - ${BAND}, sc + ${BAND}, th), circle1: white(sc - 1, sc + 1, th) };
+    o.a1 = opaAt(o.circle1, sc, th);
     o.a = opa(o.circle, sc, th); o.peak = peak(sc - ${BAND} - 2, sc + ${BAND} + 2, th); o.axisC = Math.min(Math.abs(Math.cos(th)), Math.abs(Math.sin(th))) * sc <= ${AXIS};
     o.off = !onPane(sc + ${BAND} + 5, th);
     if (op) {
@@ -97,6 +107,7 @@ const RING = (tag, u, s) => `(() => {
 })()`;
 await view(1440, 900, false, false);
 for (const [s, US] of SCALES) {
+  let judgedOne = 0;
   await loadView('steps', 'svrimstroke' + Date.now(), DH(s));
   await settled({ max: 30000, until: READY });
   await ev(`__cmwSet('morphPaths', false); __cmwSteps({ scope: 'all', surf: 'plane', go: 1, now: true }); 1`);
@@ -131,15 +142,21 @@ for (const [s, US] of SCALES) {
     if (!g) continue;
     const r = await ev(RING(tag, g.u, s));
     const gaps = r.out.map((o, d) => [d, o.a, o.rim, o.axis || o.off]).filter(([, a, , skip]) => !skip && a < A_MIN);
-    const second = r.out.map((o, d) => [d, o.circle1, +o.inside.toFixed(1), o.near || o.off]).filter(([d, w, ins, near]) => ins >= GAP && !near && Math.abs(d - 180) > ANTENNA && w >= WHITE);
-    info[tag] = { u: +g.u.toFixed(4), gaps: gaps.length, gapAt: gaps.slice(0, 12), second: second.length, secondAt: second.slice(0, 12), inside: r.out.filter((o) => o.inside >= GAP).length };
+    // (the degrees the one-line row reads: the circle GAP px or more inside the rim, no part of the rim within GAP px of it)
+    const read = r.out.map((o, d) => [d, o.a1, +o.inside.toFixed(1)]).filter(([d, , ins], i) => ins >= GAP && !r.out[i].near && !r.out[i].off && Math.abs(d - 180) > ANTENNA);
+    const second = read.filter(([, a]) => a >= LINE_A);
+    info[tag] = { u: +g.u.toFixed(4), gaps: gaps.length, gapAt: gaps.slice(0, 12), read: read.length, second: second.length, secondAt: second.slice(0, 12) };
     if (u >= JUDGED) ok(`${tag}: the line: on every degree its opacity within ${BAND} px of the rim is ${A_MIN} or more (no gaps)`, gaps.length === 0, info[tag]);
-    if (u >= JUDGED) ok(`${tag}: one line: where the circle of radius s lies ${GAP} px or more inside the rim, it is not white`, second.length === 0, info[tag]);
+    if (u >= ONE && read.length >= READ_MIN) {
+      judgedOne++;
+      ok(`${tag}: one line: where the circle of radius s lies ${GAP} px or more inside the rim, it is not white`, second.length === 0, info[tag]);
+    }
     if (u < END) continue;
     const off = r.out.map((o, d) => (o.axisC || o.off || rest.out[d].off ? null : o.peak - rest.out[d].peak)).filter((x) => x !== null);
     info[tag].arrive = +(off.reduce((x, y) => x + y, 0) / off.length).toFixed(3);
     ok(`${tag}: arrival: the line lies within ${ARRIVE_PX} px of the line at rest, on the mean over the degrees (no step to rest)`, Math.abs(info[tag].arrive) <= ARRIVE_PX, info[tag]);
   }
+  if (US.some((u) => u >= ONE && u < END)) ok(`s ${s}: control: the one-line row reads ${READ_MIN} degrees or more in one of its frames`, judgedOne > 0, US);
   await ev(`__cmwSteps({ clock: 0, go: 1, now: true }); 1`);
   await settled({ max: 60000, until: '!__cmwSteps().moving' });
 }
