@@ -330,7 +330,8 @@
   function svGo(i, now) {
     svFollowRing();
     const P = svPlanes(), moving = !!(SV.anim || SV.play);
-    i = Math.max(0, Math.min(P.length - 1, i)); svChoose('i', i, false);
+    i = Math.max(0, Math.min(P.length - 1, i));
+    svChoose('i', i, false);
     svPause(false);
     svKeepView();
     SV.span = null;
