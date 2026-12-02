@@ -934,7 +934,7 @@
   // unbounded regions are). Each point z (on plane 0) is coloured with the colour plane's colour of it,
   // dcolor(f_T ∘ … ∘ f_1(z)), wherever the map takes it. Where several points land on one pixel, the one in front is
   // the tiling's own: the one nearest the window's centre, away from the map's poles (Inverse.sheetKey, svSheetKey)
-  const SV_ALL = { id: '__svAll', kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true, visible: true };
+  const SV_ALL = { id: '__svAll', kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true, visible: true, whole: true };
   // the reason svInvPaths gives when Inside regions has no area shape to draw (a curve, a point: strokes only): nothing
   // region-wise is drawn then, so a glide frame's path reads 'none'
   const SV_NO_AREA = 'no area region to draw';
@@ -1140,8 +1140,9 @@
   // the glide shows the exact picture of the map at u, which meets each plane's own at u = 0 and 1. Into the open GL
   // frame. False (nothing drawn) unless every shape takes that path; why: the first reason not
   function svCarryExactHom(pane, b, u, T, frame, why, span) {
-    const m = svHomPaths(b, u, span), h = m.h;
-    if (!h) { why.r = m.why.r; return false; }
+    // (a test's __cmwForceForward(['__svGlide']): the glide's frames drawn by the carried meshes, as with no inverse plan)
+    const m = svHomPaths(b, u, span), h = forceFwd.has('__svGlide') ? null : m.h;
+    if (!h) { why.r = m.why ? m.why.r : 'forced forward'; return false; }
     const res = svDrawInverse(pane, h.list, h.paths, T, frame, u, null, null, b, span ? span.a : b - 1);
     if (res !== 'drawn') { why.r = 'inverse pass ' + res; return false; }
     return true;
@@ -1639,22 +1640,26 @@
     const carry = Object.assign(svCarryStyle(T), { s: src });
     // (read on plane src, the whole plane's mesh keeps its stretched cells past clipWin in place of a plain ring, one mesh
     // fewer: there the map is the step's homotopy alone, near the window's own past it; a pole takes the polar ring)
-    const ring0 = list.includes(SV_ALL) ? svRingFor(pane, map, src) : null, ring = src && ring0 && !ring0.polar ? null : ring0, shapes = ring ? list.concat([ring]) : list;
+    // (share: below full opacity the whole plane's mesh and the plain ring each draw only their own share of the source
+    // points, so the layers hold each sheet once (PRE_KEY_DECL's uOwnR): the ring's is past clipWin's edge, out to two of
+    // its cells inside its outer radius, where its chords still cover the circle; the whole plane's mesh covers the plane.
+    // The polar ring and the whole plane's mesh leave each other's cells out instead, svPolarSkip)
+    const ring0 = list.includes(SV_ALL) ? svRingFor(pane, map, src) : null, ring = src && ring0 && !ring0.polar ? null : ring0, shapes = ring ? list.concat([ring]) : list, share = ring && !ring.polar && { r: ring.r2 * (1 - 4 / SV_RING_BASE) };
     const draws = [], fixed = [], still = F && !(map.mode || 0);
     for (const x of shapes) {
-      const r = x === ring ? svRingGPU(ring) : svCarryGPU(x);
+      const r = x === ring ? svRingGPU(ring) : svCarryGPU(x), own = share && (x === ring || x === SV_ALL) ? Object.assign({ side: x === ring ? -1 : 1 }, share) : null;
       if (!r || !r.meshRes) return false;
       // (the polar ring's cells are already the map's own: no fix-up, no pre-mapped mesh)
-      if (x.polar) { draws.push({ res: r.meshRes, L: SV_CARRY_L, skip: svPolarOwnSkip(r, x), stand: null, behind: SV_POLAR_BEHIND }); continue; }
+      if (x.polar) { draws.push({ res: r.meshRes, L: SV_CARRY_L, skip: svPolarOwnSkip(r, x), stand: null, behind: SV_POLAR_BEHIND, own }); continue; }
       const smd = still ? smFor(x, r, 'SV', 'flat', map, pane, 0, true) : null, pre = smd && smd.e ? smRes(smd.e) : null;
-      if (pre) { draws.push({ res: pre, pre: true, e: smd.e }); continue; }
+      if (pre) { draws.push({ res: pre, pre: true, e: smd.e, own }); continue; }
       // (while its rebuild runs, the old mesh of the same content stands in inside its guard box: stand)
       const oldRes = smd && smd.old ? smRes(smd.old) : null, stand = oldRes ? { box: smd.old.guardBox, res: oldRes } : null;
       fixed.push(x);
       const fx = F && !src ? carryFix(x, map) : null;
       const ps = !src && x === SV_ALL && ring && ring.polar ? svPolarSkip(r, ring, fx) : null;
-      draws.push({ res: r.meshRes, L: SV_CARRY_L, skip: src && x === SV_ALL && ring ? (svPolarSkip(r, ring, null) || {}).skip : ps ? ps.skip : fx ? fx.skip : null, stand });
-      if (fx && fx.extraRes) draws.push({ res: fx.extraRes, L: 1, skip: ps ? ps.extra : null, stand });
+      draws.push({ res: r.meshRes, L: SV_CARRY_L, skip: src && x === SV_ALL && ring ? (svPolarSkip(r, ring, null) || {}).skip : ps ? ps.skip : fx ? fx.skip : null, stand, own });
+      if (fx && fx.extraRes) draws.push({ res: fx.extraRes, L: 1, skip: ps ? ps.extra : null, stand, own });
     }
     if (F && fixed.length) svWantFix(F, map, fixed);
     if (!frame.open) { GLR.begin(pane.pw, pane.ph); frame.open = true; }
@@ -1666,9 +1671,9 @@
       const d = draws[i], o = d.stand, end = !o || i + 1 >= draws.length || draws[i + 1].stand !== o;
       if (o && o.so === undefined) o.so = GLR.standInOf(o.box, pane.view, pane.dpr);
       if (!o || !o.so) { lay.push(d); continue; }
-      if (o.so === 'whole') { if (end) lay.push({ res: o.res, pre: true }); continue; }
+      if (o.so === 'whole') { if (end) lay.push({ res: o.res, pre: true, own: d.own }); continue; }
       lay.push(Object.assign({}, d, { scissors: o.so.around }));
-      if (end) lay.push({ res: o.res, pre: true, scissor: o.so.sc });
+      if (end) lay.push({ res: o.res, pre: true, scissor: o.so.sc, own: d.own });
     }
     // (one depth over them all: the sheet key orders the points of every mesh against each other, the first draw
     // clears it, the last clears it after; lim, 0.35 of the pane's larger side: a longer mapped triangle is a point
@@ -1680,7 +1685,7 @@
     const sts = lay.map((d, i) => {
       const depth = n === 1 ? 'only' : i === 0 ? 'first' : i === n - 1 && !tail ? 'last' : 'mid';
       // (preZ: under graph paper the SphereMesh keeps the source point itself as vP, not its polar coordinates)
-      return { map, view: pane.view, dpr: pane.dpr, L: d.L, skip: d.skip, scissors: d.scissors, scissor: d.scissor, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry, key, depth, lim: 0.35 * Math.max(pane.w, pane.h) / pane.view.s, preZ: d.pre && GLR.PATTERNS[S.pattern] === GLR.PATTERNS.grid, prep: null, peel: false, behind: d.behind || 0 };
+      return { map, view: pane.view, dpr: pane.dpr, L: d.L, skip: d.skip, scissors: d.scissors, scissor: d.scissor, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry, key, depth, lim: 0.35 * Math.max(pane.w, pane.h) / pane.view.s, preZ: d.pre && GLR.PATTERNS[S.pattern] === GLR.PATTERNS.grid, prep: null, peel: false, behind: d.behind || 0, own: d.own || null };
     });
     // (every mesh's off-screen passes first, then the draws: the frame's framebuffer is left once, not once a mesh. Below full
     // opacity every covering layer shows, as the exact pass composites them: the meshes are drawn once per layer
@@ -2503,7 +2508,7 @@
     const rest = still && !svColoured(a) ? svGlobeRest(pane, a) : null;
     if (rest) { leftSphereInfo = rest; return; }
     // (all at once, the span's steps each at its own time: svSpanPaths)
-    const own = !still && (map.mode === 1 || map.mode === 3) && !isDeriv(b) && shows(a) && shows(b) ? svGlobeCarryInv(pane, b, u, T, undefined, svSpanPaths(bt)) : null;
+    const own = !still && (map.mode === 1 || map.mode === 3) && !isDeriv(b) && shows(a) && shows(b) && !forceFwd.has('__svGlide') ? svGlobeCarryInv(pane, b, u, T, undefined, svSpanPaths(bt)) : null;
     // (the other sheets' copies under it, svGlideSheets, as the plane draws them: each copy's regions made and drawn with
     // the chain on that copy's sheets (svOnSheets), the farthest from the principal sheet first, so that a nearer sheet is
     // drawn over a farther one and the principal one over them all)

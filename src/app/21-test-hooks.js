@@ -119,7 +119,7 @@
   // the level predictLevel would give X's pane's passes (13.14's estimate; not a floor)
   window.__cmwPredict = () => { const list = S.shapes.filter((x) => x.visible !== false); return predictLevel(list, stageMap(leftStage()), 'L', paneL, lastRecs); };
   // per shape: the line key, whether the settle-time refinement is in (SPEC 9.1), segments and pieces drawn
-  window.__cmwLines = () => [...gpu.entries()].map(([id, r]) => ({ id, refined: !!r.refKey && r.refKey.startsWith(r.lineKey + '|'), current: (() => { const sp = lineSpecNow(); return !sp || r.refKey === r.lineKey + '|' + sp.key; })(), segs: r.lineRes ? r.lineRes.n : 0, pieces: r.lpolys ? r.lpolys.length : 0, refMs: r.refMs, running: !!lineJob.running,
+  window.__cmwLines = () => [...gpu.entries()].map(([id, r]) => ({ id, refined: !!r.refKey && r.refKey.startsWith(r.lineKey + '|'), current: (() => { const sh = S.shapes.find((x) => x.id === id), sp = sh ? lineSpecNow(sh) : null; return !sp || r.refKey === r.lineKey + '|' + sp.key; })(), segs: r.lineRes ? r.lineRes.n : 0, pieces: r.lpolys ? r.lpolys.length : 0, refMs: r.refMs, running: !!lineJob.running,
     // (the drawn polylines' size and a weighted sum of their coordinates: a sliced refinement must give the same)
     pts: r.lpolys ? r.lpolys.reduce((n, p) => n + p.length, 0) : 0, sum: r.lpolys ? r.lpolys.reduce((a, p) => p.reduce((b, x, i) => b + x * ((i % 7) + 1), a), 0) : 0 }));
   // the cost guard per pane, the timer and the display interval estimate
@@ -1228,12 +1228,16 @@
 
   // TEST-HOOK (dropped from the published page by build.py)
   // A probe of the members the steps view's NEWT roots pass computes (GLR.newtRoots). __cmwNewtProbe() puts it on: each
-  // pass then keeps its frame's st. __cmwNewtProbe(pts) draws a pass of that st again with a main that writes member 0 of
-  // the NEWT op as the op's _roots lists it (its k[0], r[0]: the program the page compiles, with the page's chain data),
-  // reads that target back and gives, for each [fx, fy] (fractions of the pass's width and height from the left and
-  // bottom), the pixel's w, the GPU's member 0 there and the CPU's, Inverse's op.pre(w) member 0 of the plan's NEWT op:
-  // [{w, gpu: [re, im] | null, cpu: [re, im] | null, t}]; null while its program compiles, [] before a pass was seen. The
-  // extra pass is keyed apart from the page's own, so a frame's pass never takes it for the previous frame's
+  // pass drawn on screen then keeps its frame's st: not a prestart job's pass in its stand-in pane (st.warm), nor a
+  // frame drawn off-screen (SV.offscreen: ahead of a glide, or for an export). A frame drawn ahead is shown later from
+  // its bitmap without a pass, so while a glide plays from frames drawn ahead the probe keeps the last pass drawn on
+  // screen; a suite that probes a playing glide pins the frame cost under which it plays live (__cmwSteps({ ahead: {
+  // cost } })). __cmwNewtProbe(pts) draws a pass of that st again with a main that writes member 0 of the NEWT op as
+  // the op's _roots lists it (its k[0], r[0]: the program the page compiles, with the page's chain data), reads that
+  // target back and gives, for each [fx, fy] (fractions of the pass's width and height from the left and bottom), the
+  // pixel's w, the GPU's member 0 there and the CPU's, Inverse's op.pre(w) member 0 of the plan's NEWT op: [{w, gpu:
+  // [re, im] | null, cpu: [re, im] | null, t}]; null while its program compiles, [] before a pass was seen. The extra
+  // pass is keyed apart from the page's own, so a frame's pass never takes it for the previous frame's
   {
     let last = null, on = false;
     const NONE_MIN = 1e37;
@@ -1242,7 +1246,7 @@
       if (!on) {
         on = true;
         const orig = GLR.newtRoots;
-        GLR.newtRoots = function (st) { const r = orig.apply(this, arguments); if (r && r.state === 'drawn' && !st.probe) last = { st, orig }; return r; };
+        GLR.newtRoots = function (st) { const r = orig.apply(this, arguments); if (r && r.state === 'drawn' && !st.probe && !st.warm && !SV.offscreen) last = { st, orig }; return r; };
       }
       if (!pts) return null;
       if (!last) return [];
