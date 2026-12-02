@@ -27,7 +27,7 @@
     const val = (r) => { try { const res = Constr.resolve(S(), r, plane, env()); return res && res.z ? res.z : null; } catch (e) { return null; } };
     // (a point's letter in the Homework caption's list: its place among the visible points; null otherwise)
     const letterOf = (p) => {
-      if (!capLetters) return null;
+      if (!capLetters || !p || p.kind !== 'point') return null;
       let k = 0;
       for (const x of S().shapes) {
         if (x.visible === false) continue;
