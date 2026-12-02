@@ -3250,10 +3250,7 @@
   // the phone's Sphere key on the plane : in the steps view it toggles the view's surface between Plane and Sphere; null
   // outside it, where the key works the pane's own tabs
   function svSphereKey() {
-    SV.surf = SV.surf === 'sphere' ? 'plane' : 'sphere';
-    if (SV.surf === 'sphere') { prestartGlobe(); svPrestartSoon(300); }
-    svApply();
-    tourEmit('surface-changed', { s: SV.surf });
+    svSetSurface(SV.surf === 'sphere' ? 'plane' : 'sphere');
     return SV.surf;
   }
   let svToastWired = false;

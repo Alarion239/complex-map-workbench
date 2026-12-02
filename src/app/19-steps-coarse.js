@@ -15,6 +15,8 @@
   // mask as wide as the stroke's) and the stroke draws from it at its own place in the frame. An open region's dashed stroke, hidden
   // strokes and SV.oneWalk false (a test hook's) walk each band
   const svOneWalk = () => SV.oneWalk !== false && !hideStrokes;
+  // (the kept walk's target is the pane's size: a resize of the pane frees it, GLR.bandWalkFree, and the next kept walk makes it again)
+  if (typeof ResizeObserver === 'function' && $('canvasL')) new ResizeObserver(() => { if (GLR.bandWalkFree) GLR.bandWalkFree(); }).observe($('canvasL'));
   // band e (svStagedLayer's) of region x in pane: marked to keep its walk where the outline pass strokes x from it (x on the plane the
   // glide reaches, its stroke solid), and as wide in its mask as that stroke
   function svBandKeep(pane, x, e) {

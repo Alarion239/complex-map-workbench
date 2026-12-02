@@ -47,7 +47,7 @@
   }
   // ---- one walk for two looks of a shape's band (drawInverse's st.dist) ----
   // st.dist {keep}: the pass walks once into the float target distTex (uEdgeOnly 2: each pixel's nearest boundary and deepest fill),
-  // draws its own band from it (uCoarse 3) and keeps it with the walk it came from (distOf); st.dist {use}: a later draw of the same
+  // draws its own band from it (uCoarse 3) and keeps it with the walk it came from (distOf, until the frame's end); st.dist {use}: a later draw of the same
   // walk (the same shape, plane, view, size, plan objects and look's opacities) draws its band from that target alone, and any other
   // walks as before. A dashed band (its line on or off by each candidate's arc), a scissored, half-size, saturating, REPT or globe
   // draw, and a renderer that cannot draw into a float target (rtOK, the target's completeness; GLR.setBandWalkTarget(false) as if
@@ -70,6 +70,13 @@
       distOK = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     }
     return distOK && distOn ? distFbo : null;
+  }
+  // the target freed (GLR.bandWalkFree: the pane resized, the steps view off the plane), or forgotten with its context (del false); the
+  // next kept walk makes it again
+  function distFree(del = true) {
+    if (del && distTex) gl.deleteTexture(distTex);
+    if (del && distFbo) gl.deleteFramebuffer(distFbo);
+    distTex = distFbo = distOf = null; distW = distH = 0; distOK = true;
   }
   // the walk a band of draw st is drawn from, to compare a kept one with
   const distSig = (st, rec, fw, fh) => [st.shape, rec.stage, st.view.cx, st.view.cy, st.view.s, st.dpr, fw, fh, st.map, st.plan, st.prep, st.inv, st.carry && st.carry.s, st.nr, st.grow, st.look && st.look.alpha, st.look && st.look.alphaOwn];

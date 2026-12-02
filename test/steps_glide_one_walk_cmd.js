@@ -11,7 +11,7 @@
 // The scenes: the pull scene (z² → +1 → exp, shapes on planes 0-3: the annulus on plane 3 is the reached region), at ×¼,
 // ×1, ×2.3 and ×4; the same with a disc on plane 3 and a slanted half-plane on plane 2 (two reached regions: the one kept last is
 // drawn from, the other walks again); z³ then cos with a disc on plane 2; and the pull scene Inside regions.
-// The band passes' count and ms each way go in info, per frame drawn (the animation frames the band passes fell in; lavapipe,
+// And the target's life, at the end. The band passes' count and ms each way go in info, per frame drawn (the animation frames the band passes fell in; lavapipe,
 // a quiet machine).
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
@@ -72,6 +72,49 @@ for (const [name, steps, shapes, scope, scale, zooms, frames] of SCENES) for (co
   }
   await ev(`GLR.setBandWalkTarget(true); __cmwSteps({ oneWalk: true }); 1`);
 }
+// The target's life (GLR.bandWalks.bytes): a kept walk makes it, 8 bytes a pixel of the pane, and it stays while the steps view
+// draws the plane (at rest too); a resize of the pane, the surface off the plane (the globe) and a lost context free it; the next
+// kept walk makes it again. The pull scene at ×1: the glide held at x 2.3 (a nudge and back, drawn again), the rest at plane 3
+await openSteps(PORT, PULL, { shapes: PULL_SHAPES, srcView: { cx: 0, cy: 0, s: 110 } });
+await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: 'all', T: 0 }); 1`);
+const life = info.target = {};
+const target = () => ev('(() => { const c = document.getElementById("canvasL"); return { bytes: GLR.bandWalks.bytes, pane: [c.width, c.height] }; })()');
+const sized = (t) => t.bytes === 8 * t.pane[0] * t.pane[1];
+const drawAgain = async (what) => {
+  for (const x of [2.3 + 1e-4, 2.3]) {
+    await ev(`__cmwSteps({ x: ${x} }); 1`);
+    ok(`the target, ${what}: held at x ${x} and drawn`, (await settled({ max: WAIT, until: `GLR.ok && Math.abs(__cmwSteps().x - ${x}) < 1e-9 && !!__cmwSteps().glide && ${DRAWN}` })).ok, what);
+  }
+  return target();
+};
+const rest = async (what) => {
+  await ev(`__cmwSteps({ x: 3 }); 1`);
+  ok(`the target, ${what}: at rest on plane 3 and drawn`, (await settled({ max: WAIT, until: `GLR.ok && __cmwSteps().x === 3 && !__cmwSteps().moving && ${DRAWN}` })).ok, what);
+  return target();
+};
+const freed = async (what) => ok(`the target: ${what} frees it`, (await settled({ max: 10000, until: 'GLR.bandWalks.bytes === 0' })).ok, await ev('GLR.bandWalks'));
+life.kept = await drawAgain('kept');
+ok('the target: a kept walk makes it, 8 bytes a pixel of the pane', sized(life.kept), life);
+life.rest = await rest('kept');
+ok('the target: it stays at rest', life.rest.bytes === life.kept.bytes, life);
+await view(1200, 800, false, false);
+await freed('a resize of the pane');
+life.resized = await drawAgain('after the resize');
+ok('the target: the next kept walk makes it again, at the new size', sized(life.resized) && life.resized.bytes !== life.kept.bytes, life);
+await rest('before the globe');
+await ev(`__cmwSteps({ surf: 'sphere' }); 1`);
+await freed('the surface off the plane (the globe)');
+await ev(`__cmwSteps({ surf: 'plane' }); 1`);
+life.plane = await drawAgain('back on the plane');
+ok('the target: back on the plane the next kept walk makes it again', sized(life.plane), life);
+await ev('(window.__owLose = GLR.gl.getExtension("WEBGL_lose_context"), __owLose.loseContext(), 1)');
+ok('the target: the context lost', (await settled({ max: 10000, only: true, until: '!GLR.ok' })).ok, null);
+life.lost = await ev('GLR.bandWalks.bytes');
+ok('the target: a lost context frees it', life.lost === 0, life);
+await ev('(__owLose.restoreContext(), 1)');
+ok('the target: the context restored and the steps view ready', (await settled({ max: WAIT, only: true, until: 'GLR.ok && __cmwSteps().ready.ready === true' })).ok, null);
+life.restored = await drawAgain('after the restore');
+ok('the target: after the restore the next kept walk makes it again', sized(life.restored), life);
 const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
 ok('no console errors', exc.length === 0, exc.slice(0, 4));
 return { pass: fails.length === 0, fails, info };
