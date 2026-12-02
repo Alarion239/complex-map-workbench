@@ -23,13 +23,14 @@
 // the tolerance of the first, is dropped. So are two distinct preimages that close (next to a critical point), which a frame cannot tell apart. On the
 // GPU the same table is a texture.
 //
-// Reversion.build({ f, df, fInto, S, V, tol, K, minCell, critical, poles }) -> table
+// Reversion.build({ f, df, fInto, S, V, tol, K, minCell, critical, poles, prune }) -> table
 //   f, df: the step and its derivative (complex -> complex, CX numbers); fInto (optional): f at n points at once,
 //   fInto(re, im, outRe, outIm, n) on Float64Arrays (CX.gammaInto for Γ), which the table's samples are taken by;
 //   S, V: boxes {x0, x1, y0, y1};
 //   tol(z): the error allowed for the preimage z (a number or a function of z); K: the series' order (default 10);
 //   minCell: the smallest cell's half-size, a share of S's (default 1/2048); critical: f's critical points in S and
-//   within a quarter of its size of it (default: Newton on f′ from a grid); poles: f's poles (simple ones; default none)
+//   within a quarter of its size of it (default: Newton on f′ from a grid); poles: f's poles (simple ones; default none);
+//   prune: false keeps every index leaf's list as the cells' discs and image boxes give it (default: pruned, prune)
 // table: { cells, solve(v) -> z[], solveD(v) -> [{z, d}] (d = dz/dv), bytes, buckets (the index's references), index (per
 //   bucket, row by row, its cells' numbers), maxBucket (the most in one bucket), BUCKETS (a side), S, V, K, critical,
 //   stats: { cells, puiseux, pole, dropped, failed, evals, ms }, failedAt }; a cell: { vc, rho, box, a (K CX
@@ -49,6 +50,10 @@ const Reversion = (() => {
   // times, and not where a part would keep more than SPLIT_KEEP of them: Γ's values crowd about 0 (left of its poles Γ is
   // tiny), so one bucket there would list thousands
   const SPLIT = 256, SUB = 4, SPLIT_DEPTH = 5, SPLIT_KEEP = 0.9;
+  // (then each leaf lists only the cells whose series can put a preimage in their own box for a value in the leaf, prune; a
+  // leaf that still lists more than PRUNE_SPLIT is split SUB × SUB where its parts list at most PRUNE_GAIN of it on average:
+  // a few values crowd where the table is finest, as Γ's about f(p) near the start of a zoom, #2901)
+  const PRUNE_SPLIT = 20, PRUNE_GAIN = 0.9, EPS32 = 2 ** -23;
 
   // f(z) = v by Newton from z0, at most NEWT steps; null when it does not converge to within eps
   function newton(f, df, v, z0, eps, counter) {
@@ -97,6 +102,78 @@ const Reversion = (() => {
     return out;
   }
 
+  // the disc {cr, ci, r} that holds Σ a_k x^k for every x with |x − (xr, xi)| ≤ rx, mag, a bound of the shifted terms'
+  // moduli there, and sum, Σ |a_k| (|x₀| + rx)^k, a bound of the unshifted terms' moduli (the GPU's Horner sums those): the
+  // series shifted to the disc's centre (b_j = Σ_k C(k, j) a_k x₀^(k−j), by repeated synthetic division), its value within
+  // Σ_{j≥1} |b_j| rx^j of b_0
+  const ENC_R = new Float64Array(64), ENC_I = new Float64Array(64);
+  function enclose(a, xr, xi, rx) {
+    const K = a.length, br = ENC_R, bi = ENC_I;
+    for (let k = 0; k < K; k++) { br[k] = a[k].re; bi[k] = a[k].im; }
+    for (let i = 0; i < K; i++) for (let k = K - 2; k >= i; k--) {
+      const tr = br[k + 1] * xr - bi[k + 1] * xi, ti = br[k + 1] * xi + bi[k + 1] * xr;
+      br[k] += tr; bi[k] += ti;
+    }
+    let r = 0, p = 1;
+    for (let j = 1; j < K; j++) { p *= rx; r += Math.hypot(br[j], bi[j]) * p; }
+    const ax = Math.hypot(xr, xi) + rx;
+    let sum = 0;
+    for (let k = K - 1; k >= 0; k--) sum = sum * ax + Math.hypot(a[k].re, a[k].im);
+    return { cr: br[0], ci: bi[0], r, mag: Math.hypot(br[0], bi[0]) + r, sum };
+  }
+  // whether cell c's series can put a preimage in its box (widened by its tolerance, as solve's and the GPU's test) for a
+  // value v in box b: false only where it cannot, for all of them. b is held in a disc, its x (v − v_c, √(v − v_c) of
+  // either sign, 1/v) in a disc widened by the GPU's float32 rounding of v and of x, the series' values in enclose's disc,
+  // and the cell's box widened by the rounding of the series' sum (the GPU's Horner of K terms over the unshifted series,
+  // within 2Kε₃₂ of enclose's sum, taken twice) and of the box itself
+  function canHold(c, b) {
+    const qr = (b.x0 + b.x1) / 2, qi = (b.y0 + b.y1) / 2, rq = Math.hypot(b.x1 - b.x0, b.y1 - b.y0) / 2;
+    const vm = Math.hypot(qr, qi) + rq, dv = 4 * EPS32 * (vm + CX.abs(c.vc));
+    let E;
+    if (c.pole) {
+      const q2 = qr * qr + qi * qi - rq * rq;
+      if (!(q2 > 0)) return true;
+      const xr = qr / q2, xi = -qi / q2, rx = rq / q2;
+      E = enclose(c.a, xr, xi, rx + 8 * EPS32 * (Math.hypot(xr, xi) + rx));
+    } else if (c.crit) E = enclose(c.a, 0, 0, Math.sqrt(Math.hypot(qr - c.vc.re, qi - c.vc.im) + rq + dv) * (1 + 4 * EPS32));
+    else E = enclose(c.a, qr - c.vc.re, qi - c.vc.im, rq + dv);
+    if (!Number.isFinite(E.r) || !Number.isFinite(E.mag) || !Number.isFinite(E.sum)) return true;
+    const bx = c.box, m = c.e + EPS32 * Math.max(64 * E.mag, 4 * c.a.length * E.sum) + 4 * EPS32 * Math.max(Math.abs(bx.x0), Math.abs(bx.x1), Math.abs(bx.y0), Math.abs(bx.y1), 1);
+    const dx = Math.max(bx.x0 - m - E.cr, 0, E.cr - bx.x1 - m), dy = Math.max(bx.y0 - m - E.ci, 0, E.ci - bx.y1 - m);
+    return Math.hypot(dx, dy) <= E.r * (1 + 1e-9);
+  }
+  // the index's leaves pruned by canHold, top down (nodes: the BUCKETS² buckets over V, then their parts), each leaf that
+  // still lists more than PRUNE_SPLIT cells split where its parts list at most PRUNE_GAIN of it on average, at most to
+  // SPLIT_DEPTH; a leaf's cells keep their order, so the values a leaf still holds find the same preimages in the same
+  // order. A leaf is tested on its box grown by g, the reach of the GPU's float32 lookup past it (its bucket's (v − V₀) B /
+  // |V| and the parts' corners, summed over SPLIT_DEPTH levels: about ε₃₂ of V's largest corner a step): a value the GPU
+  // sends to a neighbour's leaf finds its preimages there
+  function prune(cells, nodes, B, V) {
+    const g = 4 * EPS32 * (SPLIT_DEPTH + 2) * Math.max(Math.abs(V.x0), Math.abs(V.x1), Math.abs(V.y0), Math.abs(V.y1));
+    const grown = (b) => ({ x0: b.x0 - g, x1: b.x1 + g, y0: b.y0 - g, y1: b.y1 + g });
+    const parts = (q) => {
+      const w = (q.box.x1 - q.box.x0) / SUB, h = (q.box.y1 - q.box.y0) / SUB, out = [];
+      for (let j = 0; j < SUB; j++) for (let i = 0; i < SUB; i++) out.push({ x0: q.box.x0 + i * w, x1: q.box.x0 + (i + 1) * w, y0: q.box.y0 + j * h, y1: q.box.y0 + (j + 1) * h });
+      return out;
+    };
+    let level = [];
+    for (let k = 0; k < B * B; k++) level.push(k);
+    for (let depth = 0; level.length; depth++) {
+      const next = [];
+      for (const k of level) {
+        const q = nodes[k];
+        if (q.kids >= 0) { for (let i = 0; i < SUB * SUB; i++) next.push(q.kids + i); continue; }
+        const qb = grown(q.box);
+        q.list = q.list.filter((n) => canHold(cells[n], qb));
+        if (q.list.length <= PRUNE_SPLIT || depth >= SPLIT_DEPTH) continue;
+        const kids = parts(q).map((box) => { const gb = grown(box); return { box, list: q.list.filter((n) => canHold(cells[n], gb)), kids: -1 }; });
+        if (kids.reduce((s, k2) => s + k2.list.length, 0) / kids.length > PRUNE_GAIN * q.list.length) continue;
+        q.kids = nodes.length; q.list = [];
+        for (const k2 of kids) { next.push(nodes.length); nodes.push(k2); }
+      }
+      level = next;
+    }
+  }
   function build(o) {
     const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const { f, df, S, V } = o, K = o.K || 10;
@@ -309,6 +386,7 @@ const Reversion = (() => {
       for (const k of kids) split(k, depth + 1);
     };
     for (let k = 0; k < BUCKETS * BUCKETS; k++) split(nodes[k], 0);
+    if (o.prune !== false) prune(cells, nodes, BUCKETS, V);
     const buckets = nodes.map((q) => q.list);
     stats.cells = cells.length; stats.evals = counter.n;
     stats.ms = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
