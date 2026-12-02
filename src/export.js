@@ -703,23 +703,25 @@ const Export = (() => {
         return t && t0 ? Object.assign({}, s, { p: [w.re, w.im], _imageTex: t, _ofTex: t0, _of: s.p }) : s;
       } finally { A.figMode = keep; }
     };
-    // (on: the shapes the list keeps, all without it; a point keeps its place among all the points, which names it)
-    const listOf = (gen, on = null) => {
-      let pk = 0, lk = 0;   // (pk: the place among the points; lk: among the ones the Homework figure letters, which skips a helper point)
-      return joinList(vis.map((s) => {
-        const k = s.kind === 'point' ? pk : 0, lettered = o.letters && Construct.isLettered(s);
-        if (s.kind === 'point') pk++;
-        const letter = lettered ? Construct.pointLetter(lk++) : null;
-        // (the Homework figure draws a helper point with no letter, so its caption does not name it)
-        if (o.letters && s.kind === 'point' && s.helper) return null;
-        return on && !on(s) ? null : shapePhrase(letter ? Object.assign({}, s, { label: letter }) : asShown(s, k), k, gen);
-      }).filter((r) => r != null));
-    };
     // a shape drawn on a plane after X's is not in its panel: the list leaves it out
     const own = (s) => shapeStage(s) <= lk0;
-    // (the list's constructions name their points as it does: Construct.capLetters has the phrases use the letters)
+    // (the Homework figure's letters: A, B, C, … for the points it draws, in order, which are the lettered points of X's panel; one map,
+    // for the list and, as Construct.capLetters, for the constructions' phrases, so a point has one name in the caption)
+    const letters = {};
+    if (o.letters) { let lk = 0; for (const s of vis) if (Construct.isLettered(s) && own(s)) letters[s.id] = Construct.pointLetter(lk++); }
+    // (on: the shapes the list keeps, all without it; a point keeps its place among all the points, which names it)
+    const listOf = (gen, on = null) => {
+      let pk = 0;
+      return joinList(vis.map((s) => {
+        const k = s.kind === 'point' ? pk : 0;
+        if (s.kind === 'point') pk++;
+        // (the Homework figure draws a helper point with no letter, so its caption does not name it)
+        if (o.letters && s.kind === 'point' && s.helper) return null;
+        return on && !on(s) ? null : shapePhrase(letters[s.id] ? Object.assign({}, s, { label: letters[s.id] }) : asShown(s, k), k, gen);
+      }).filter((r) => r != null));
+    };
     const keepLetters = Construct.capLetters;
-    Construct.capLetters = !!o.letters;
+    Construct.capLetters = o.letters ? letters : null;
     let shapeList, shapeListGen;
     try {
       shapeList = listOf(undefined, own);

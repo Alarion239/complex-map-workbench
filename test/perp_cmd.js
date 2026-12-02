@@ -1147,6 +1147,10 @@ await section('J', async () => {
   await load(NS + 'j1h', scene([UC, Object.assign(pt('h0', [0.3, 0.1]), { helper: true, owner: 'k1' }), pt('p0', [0.1, 0.6]), pt('p1', [-0.5, -0.3]), pt('p2', [0.55, -0.25]), Kd('k1', 'p0', 'p1', 1), Kd('k2', 'p1', 'p2', 1), Kd('k3', 'p2', 'p0', 1)])); await settle(900);
   info.jListH = await ev(`__cmwCapText('listLetters')`);
   ok('J1h homework list: the helper point takes no letter and is not named, the triangle is still A, B, C and its lines run through $A$ and $B$, $B$ and $C$, $C$ and $A$', /the point \$A=0\.1\+0\.6i\$/.test(info.jListH || '') && /the point \$B=-0\.5-0\.3i\$/.test(info.jListH || '') && /through \$A\$ and \$B\$/.test(info.jListH || '') && /through \$C\$ and \$A\$/.test(info.jListH || '') && !/through \$[D-Z]\$/.test(info.jListH || '') && !/z_\{[0-2]\}/.test(info.jListH || ''), info.jListH);
+  // J1s a point of a later plane before the triangle: the figure draws it on its own plane and gives it no letter in this panel, so the list and the phrases do not count it
+  await load(NS + 'j1s', scene([UC, Object.assign(pt('q0', [0.2, 0.3]), { stage: 1 }), pt('p0', [0.1, 0.6]), pt('p1', [-0.5, -0.3]), pt('p2', [0.55, -0.25]), Kd('k1', 'p0', 'p1', 1), Kd('k2', 'p1', 'p2', 1), Kd('k3', 'p2', 'p0', 1)])); await settle(900);
+  info.jListS = await ev(`__cmwCapText('listLetters')`);
+  ok('J1s homework list: a point of a later plane takes no letter, the triangle is still A, B, C and its lines run through $A$ and $B$, $B$ and $C$, $C$ and $A$', /the point \$A=0\.1\+0\.6i\$/.test(info.jListS || '') && /the point \$C=0\.55-0\.25i\$/.test(info.jListS || '') && /through \$A\$ and \$B\$/.test(info.jListS || '') && /through \$C\$ and \$A\$/.test(info.jListS || '') && !/through \$[D-Z]\$/.test(info.jListS || '') && !/z_\{[0-2]\}/.test(info.jListS || ''), info.jListS);
   // J2 the outside of the disc: its domain on the sphere (math-3)
   await load(NS + 'j2', scene([UC, pt('p0', [0.3, 0.2]), pt('p1', [-0.6, 0.5]), Kd('k1', 'p0', 'p1', -1)])); await settle(900);
   info.jOut = await capF();
