@@ -1,6 +1,6 @@
 // ci/glide_ratchet.js (#2785): the work of a glide frame, counted at a fixed clock, only goes down. On made-up results:
 // the frames' summary, its means kept to 4 decimals so that one count more in a glide of 144 frames shows; any rise
-// fails, with no tolerance but pull's vertices' allowance (#2846; a pass the entry lacks rises from 0); a frame count
+// fails, with no tolerance (a pass the entry lacks rises from 0); a frame count
 // that differs fails (the clock did not hold); a drop is reported, and update lowers the entry, storing each metric at
 // the lower of the entry and the result; a renderer with no entry, or one that could not be read, fails; update refuses
 // a rise unless each is named with --raise and a --why is given, and keeps them in the entry; --init holds a new
@@ -38,7 +38,7 @@ ok('the same work passes', (() => { const c = C(res({ pull: pull(), cpoly })); r
 ok('the smallest rise in the mean draws fails (one more draw in 100 frames)', C(res({ pull: pull({ draws: 10.01 }), cpoly })).rises.some((x) => x.key === 'draws'));
 ok('a higher median draw count fails', C(res({ pull: pull({ draws50: 11 }), cpoly })).rises.some((x) => x.key === 'draws50'));
 const polyBase = { renderers: { [R]: { clock: G.CLOCK, reps: G.REPS, scenes: { poly: pull() } } } };
-ok('more full-screen draws, vertices or megapixels, by any amount, fail (a scene with no allowance)', ['full', 'verts', 'mpx'].every((k) => G.compare(polyBase, res({ poly: pull({ [k]: pull()[k] + 0.01 }) })).rises.some((x) => x.key === k)));
+ok('more full-screen draws, vertices or megapixels, by any amount, fail', ['full', 'verts', 'mpx'].every((k) => G.compare(polyBase, res({ poly: pull({ [k]: pull()[k] + 0.01 }) })).rises.some((x) => x.key === k)));
 // (red first: a fake extra pass, a full-screen one each frame)
 const extra = pull({ draws: 11, full: 2, pass: { drawLines: 1, drawColorPlot: 1 }, passDraws: { drawLines: 10, drawColorPlot: 1 } });
 const ce = C(res({ pull: extra, cpoly }));
@@ -47,7 +47,7 @@ ok('a fake extra full-screen pass fails on draws, full-screen draws and the new 
 ok('a pass called more often fails', C(res({ pull: pull({ pass: { drawLines: 1.9 } }), cpoly })).rises.some((x) => x.key === 'pass.drawLines'));
 ok('a pass that makes no draw (a CPU step) is reported, not gated', !C(res({ pull: pull({ pass: { drawLines: 1, warmBarStep: 0.57 } }), cpoly })).rises.length && C(res({ pull: pull({ pass: { drawLines: 1, warmBarStep: 0.57 }, passDraws: { drawLines: 10, warmBarStep: 1 } }), cpoly })).rises.some((x) => x.key === 'pass.warmBarStep'));
 ok('a pass called once more in 100 frames fails, and one more draw in it', C(res({ pull: pull({ pass: { drawLines: 1.01 } }), cpoly })).rises.some((x) => x.key === 'pass.drawLines') && C(res({ pull: pull({ passDraws: { drawLines: 10.01 } }), cpoly })).rises.some((x) => x.key === 'passDraws.drawLines'));
-ok('pull verts alone has its allowance (#2846): a rise within 0.2 % passes, beyond fails', !C(res({ pull: pull({ verts: 60 * 1.0015 }), cpoly })).rises.length && C(res({ pull: pull({ verts: 60 * 1.003 }), cpoly })).rises.some((x) => x.key === 'verts') && Object.keys(G.ALLOW).join() === 'pull verts');
+ok('pull\'s vertices, a rise of 0.15 %, fail too (#2846)', C(res({ pull: pull({ verts: 60 * 1.0015 }), cpoly })).rises.some((x) => x.key === 'verts'));
 ok('the smallest rise in uniforms fails', C(res({ pull: pull({ uni: 100.01 }), cpoly })).rises.some((x) => x.key === 'uni'));
 ok('another frame count fails (the fixed clock did not hold), up or down', C(res({ pull: pull({ frames: 3 }), cpoly })).rises.some((x) => x.key === 'frames') && C(res({ pull: pull({ frames: 1 }), cpoly })).rises.some((x) => x.key === 'frames'));
 const cl = C(res({ pull: pull({ draws: 9, pass: {} , passDraws: {} }), cpoly }));
