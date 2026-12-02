@@ -235,10 +235,12 @@ await view(1440, 900, false, false);
       await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: b[0], y: b[1], deltaX: 0, deltaY: Math.log(3) / 0.0016 });
     }
     const w1 = await settled({ only: true, max: 60000, until: '__cmwGlideRev().awaiting && __cmwGlideRev().awaitN > 0' });
-    const n1 = (await ev('__cmwGlideRev()')).awaitN;
     let w2 = { ok: true };
     if (to) {
-      await ev(`__cmwSet('srcView', ${JSON.stringify({ cx: to.cx + pan / to.s, cy: to.cy, s: to.s })}), 1`);
+      // (the pan and the count of the waiting frames read in one evaluation: with the build held, the wait draws a frame every
+      // 250 ms of its own (revAwaitTimer), so a count read before the pan can be passed by a frame still at the zoom's camera;
+      // a frame counted after this one is drawn at the panned camera)
+      const n1 = await ev(`__cmwSet('srcView', ${JSON.stringify({ cx: to.cx + pan / to.s, cy: to.cy, s: to.s })}), __cmwGlideRev().awaitN`);
       w2 = await settled({ only: true, max: 60000, until: `__cmwGlideRev().awaiting && __cmwGlideRev().awaitN > ${n1}` });
     }
     await ev('window.__gi.wait = __giGrab(), 1');
