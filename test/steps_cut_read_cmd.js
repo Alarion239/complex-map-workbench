@@ -77,14 +77,14 @@ const names = exampleNames();
 const keep = async (what, tag) => { await settled({ max: 120000 }); return ok(what, await grab(tag), null); };
 // the exact frame at exactU, then the mesh frame at meshU, compared: {n, max, over, paths}. fault: the induced fault is in the
 // page's shaders from the start
-// (page code, after a glide frame at GLIDE_U: the band's mask, mask[y * W + x] = 1 within CUT_PX of the cut's image, and the
-// seam's, seam[y * W + x] = 1 within SEAM_PX of it, with cv, rc, k, W and H; mark sets the square of n px to each side of a
-// point's nearest pixel, so a pixel within n px of the image, and some up to n + 1/2 px off it, along its diagonals more. The image: each lip of the source cut (the ray at
-// c.cut, a hair to either side) mapped by the glide's CPU twin on each sheet the frame draws, the chain as it is and its
-// copies, while __cmwEval answers for one; the seam follows it along the segments between a lip's consecutive points, every
-// half pixel. A segment over SEAM_JOIN_PX is a stretch of the image when the image of its lip midpoint (the geometric mean of
-// its ends' |z|) lies within a quarter of its length of the segment's midpoint, and is followed through that point; else
-// the image is torn there and only its ends are marked)
+// (page code, after a glide frame at GLIDE_U: the band's mask, mask[y * W + x] = 1 within CUT_PX of the cut's image, and
+// the seam's, seam[y * W + x] = 1 within SEAM_PX of it, with cv, rc, k, W and H; mark sets the pixels within n px, in x
+// and in y, of a point's nearest pixel: those within n px of the image, and some up to about n + 1/2 px off it. The
+// image: each lip of the source cut (the ray at c.cut, a hair to either side) mapped by the glide's CPU twin on each
+// sheet the frame draws, the chain as it is and its copies, while __cmwEval answers for one; the seam follows it along
+// the segments between a lip's consecutive points, every half pixel. A segment over SEAM_JOIN_PX is a stretch of the
+// image when the image of its lip midpoint (the geometric mean of its ends' |z|) lies within a quarter of its length of
+// the segment's midpoint, and is followed through that point; else the image is torn there and only its ends are marked)
 const MASK = (c) => `const cv = document.getElementById('canvasL'), rc = cv.getBoundingClientRect(), k = cv.width / rc.width, W = cv.width, H = cv.height;
     const mask = new Uint8Array(W * H), seam = new Uint8Array(W * H), lips = [], th = ${c.cut} * Math.PI / 180, hi = __cmwSteps().glide.b;
     const lipAt = (e, r) => [r * Math.cos(th + e), r * Math.sin(th + e)];

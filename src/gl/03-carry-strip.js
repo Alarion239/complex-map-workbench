@@ -16,7 +16,9 @@
   // sheet's own point over the pixel, and the fragment takes its colour as CARRY_FS does, its depth the sheet key (PRE_KEY).
   // (STRIP_HALF_PX is written into the shader as a float literal: an integer there does not compile. STRIP_OFF: a point
   // nearer the ray than about 1e-6 of |z| is on either lip by rounding in the map's float32 trigonometry wherever the cut is
-  // not along an axis, so a lip's points there are on the other lip's sheet)
+  // not along an axis, so a lip's points there are on the other lip's sheet. Its floor: the points within STRIP_OFF |z| of
+  // the ray are out of the strips' reach, an image |f'| STRIP_OFF |z| wide: past half a pixel in a view zoomed about 500
+  // times, for |z| and |f'| near 1, a seam that wide comes back)
   const STRIP_HALF_PX = 16, STRIP_ITERS = 8, STRIP_OFF = 1e-5;
   const CARRY_STRIP_VS = () => glsl`
 uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uScale; uniform vec2 uPx;

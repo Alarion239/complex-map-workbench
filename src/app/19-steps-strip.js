@@ -16,11 +16,13 @@
     const step = S.steps[b - 1];
     return SV.strip !== 0 && !!GLR.carryStrip && map.mode === 1 && (map.base || 0) === b - 1 && !!step && SV_SHEET_STEPS.includes(step.type);
   }
-  // the strips of one sheet's meshes, in their depth (depth: 'last' ends it, as the last mesh would have; 'mid' when the
-  // draw after them ends it). A frame whose strips' program still links ends the depth itself
-  function svCarryStrip(pane, map, b, key, carry, depth) {
-    if (!svStripOn(map, b)) return;
+  // the strips of one sheet's meshes, in their depth, which ends after them, as the last mesh would have ended it (tail: an
+  // old mesh drawn inside its guard box is the last draw, whose scissored clear cannot end it, svCarryRegions' lay: the
+  // depth ends here all the same). A frame whose strips' program still links ends the depth too
+  function svCarryStrip(pane, map, b, key, carry, tail) {
+    if (!svStripOn(map, b)) { if (tail) GLR.carryDepthEnd(); return; }
+    const depth = tail ? 'mid' : 'last';
     const step = S.steps[b - 1], R = Math.hypot(pane.w, pane.h) / 2 / pane.view.s;
     const drew = GLR.carryStrip({ map, view: pane.view, dpr: pane.dpr, carry, key, depth, th: svCut(step) * Math.PI / 180, r: [SV_STRIP_R[0] * R, SV_STRIP_R[1] * R], n: SV_STRIP_N, lim: SV_STRIP_LIM * Math.max(pane.pw, pane.ph) });
-    if (!drew && depth === 'last') GLR.carryDepthEnd();
+    if (tail || !drew) GLR.carryDepthEnd();
   }

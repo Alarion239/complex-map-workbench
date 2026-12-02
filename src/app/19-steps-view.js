@@ -1835,7 +1835,7 @@
           return false;
         }
       }
-      svCarryStrip(pane, map, b, key, carry, tail ? 'mid' : 'last'); if (tail) GLR.carryDepthEnd();
+      svCarryStrip(pane, map, b, key, carry, tail);
       return true;
     };
     const layered = layers ? GLR.carryLayers(a, drawAll, ties ? svTieBand() : null, ties || 0) : ties ? GLR.carryResolve(svTieBand(), drawAll, ties) : null;
