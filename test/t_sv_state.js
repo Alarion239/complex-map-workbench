@@ -63,5 +63,26 @@ check('no view at all: X → Y', old({}, false).surf, 'plane');
 // a Phase view with no steps is coloured everywhere (the chain is empty, so there are no regions to colour it in)
 check('Phase with no steps: coloured everywhere, on the sphere', Views.svOf(Views.migrate({ view: { main: 'phase', P: { surf: 'sphere', eq: false }, D: { phase: true } } }).view, false, true), { at: 0, T: -1, scope: 'all', surf: 'sphere' });
 check('X → Y with no steps: Inside regions', Views.svOf(Views.migrate({ rightMode: 'image' }).view, false, true).scope, 'in');
+// the deformation's settings in S.sv: the bracket a…b (range), all at once (all: true) and the paths hidden (paths: false),
+// each absent at its default; kept through JSON (a save, a link and an undo entry)
+const rg = { a: 2, b: 3, ua: 'u2', ub: null };
+check('deformation: range, all and paths are kept', Views.cleanSv({ ...ok, range: rg, all: true, paths: false }, P), { ...ok, range: rg, all: true, paths: false });
+check('deformation: a JSON round trip keeps them', Views.cleanSv(JSON.parse(JSON.stringify({ sv: { ...ok, range: rg, all: true, paths: false } })).sv, P), { ...ok, range: rg, all: true, paths: false });
+check('deformation: the defaults (all false, paths true) are absent', ['all', 'paths'].map((k) => k in Views.cleanSv({ ...ok, all: false, paths: true }, P)), [false, false]);
+check('deformation: anything but true or false is the default', ['all', 'paths'].map((k) => k in Views.cleanSv({ ...ok, all: 1, paths: 0 }, P)), [false, false]);
+check('deformation: a range without whole a and b is dropped', [null, 'x', { a: 2 }, { a: 1.5, b: 2 }, { a: '1', b: 2 }].map((r) => 'range' in Views.cleanSv({ ...ok, range: r }, P)), [false, false, false, false, false]);
+check('deformation: a range keeps only a, b and string or null uids', Views.cleanSv({ ...ok, range: { a: 1, b: 2, ua: 7, ub: 'u', x: 1 } }, P).range, { a: 1, b: 2, ub: 'u' });
+check('deformation: an S.sv with only them holds no place (the view opens on Views.svOf)', Views.cleanSv({ all: true, range: rg }, P), { range: rg, all: true });
+check('deformation: an S.sv with only defaults is none', Views.cleanSv({ all: false, paths: true }, P), null);
+check('deformation: deformOf takes them alone', Views.deformOf({ ...ok, range: rg, all: true, paths: false }), { range: rg, all: true, paths: false });
+check('deformation: deformOf of none is empty', [Views.deformOf(null), Views.deformOf(ok)], [{}, {}]);
+// the old keys (S.homRange, S.homAll, S.morphPaths) of a save, a link or an example: liftSv moves them into S.sv
+const lifted = (o) => { const st = JSON.parse(JSON.stringify(o)); Views.liftSv(st); return st; };
+check('old keys: moved into sv', lifted({ homRange: { a: 2, b: 3 }, homAll: true, morphPaths: false }), { sv: { range: { a: 2, b: 3 }, all: true, paths: false } });
+check('old keys: beside a place', lifted({ sv: ok, homAll: true }), { sv: { ...ok, all: true } });
+check('old keys: at their defaults, no sv', lifted({ homAll: false, morphPaths: true }), {});
+check('old keys: S.sv\'s own setting wins', lifted({ sv: { all: false, range: rg }, homAll: true, homRange: { a: 1, b: 1 } }), { sv: { all: false, range: rg } });
+check('old keys: a damaged sv is replaced', lifted({ sv: 'x', morphPaths: false }), { sv: { paths: false } });
+check('old keys: none, nothing changes', lifted({ sv: ok }), { sv: ok });
 console.log(fails ? `${fails} of ${n} failed` : `all ${n} passed`);
 process.exit(fails ? 1 : 0);
