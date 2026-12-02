@@ -273,8 +273,10 @@ const ready = async () => { await settled({ max: 30000, until: 'typeof __cmwExam
     }
     return 1;
   })()`);
-  // (a scrub: pressed on one end plane, 40 moves 16 ms apart to the other, let go there; it answers once let go. The
-  // promise is awaited in the page: ev evaluates in REPL mode, which hands a returned promise back unresolved)
+  // (a scrub: pressed on one end plane, 40 moves to the other, let go there; it answers once let go. Each move waits for
+  // two animation frames, the frame the move asks for drawn, and then gap ms: a frame for each move at any machine's
+  // speed (by the clock alone, a slow or loaded renderer drew 5 of them in two scrubs). The promise is awaited in the
+  // page: ev evaluates in REPL mode, which hands a returned promise back unresolved)
   let scrubs = 0;
   const scrub = async (from, to, moves = 40, gap = 16) => ok(`scrub ${++scrubs} (plane ${from} to ${to}) is let go`, await ev(`await new Promise((done) => {
     const rail = document.querySelector('.sv-rail'), ns = [...document.querySelectorAll('.sv-track .sv-plane')].map((b) => { const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
@@ -282,7 +284,7 @@ const ready = async () => { await settled({ max: 30000, until: 'typeof __cmwExam
     const ev = (type, px) => rail.dispatchEvent(new PointerEvent(type, { pointerId: 74, pointerType: 'mouse', button: 0, buttons: 1, isPrimary: true, bubbles: true, clientX: px, clientY: cy }));
     ev('pointerdown', x0);
     let i = 0;
-    const step = () => { i++; ev('pointermove', x0 + (x1 - x0) * i / ${moves}); if (i < ${moves}) setTimeout(step, ${gap}); else { ev('pointerup', x1); done(1); } };
+    const step = () => { i++; ev('pointermove', x0 + (x1 - x0) * i / ${moves}); if (i < ${moves}) requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(step, ${gap}))); else { ev('pointerup', x1); done(1); } };
     setTimeout(step, ${gap});
   })`, 120000) === 1);
   // (at rest: 2 s, and the idle job's work for the plane the thread is at done)
@@ -337,7 +339,7 @@ const ready = async () => { await settled({ max: 30000, until: 'typeof __cmwExam
   ok('over the map cache\'s budget: the kept scratch entries are freed by the next sweep', kept0 && kept0.n > 0 && squeezed && squeezed.n === 0, info['over the budget']);
   await rest();
   // (a scrub that outlasts the keep time keeps the entries of the planes it passed: the keep time shortened to 3 s, a
-  // scrub of 6 s to the last plane, then a scrub back: the first planes' entries were last drawn 6 s before, and the
+  // scrub of 6 s or more to the last plane, then a scrub back: the first planes' entries were last drawn 6 s before, and the
   // scrub back allocates nothing while the carried colour has been drawn all along)
   const keepWas = await ev('GLR.carryKeepMs(3000)');
   await scrub(0, -1, 60, 100);
