@@ -2,25 +2,24 @@
 // An expression for eval in a suite, which supplies ev and settled: `const { grab, globeCheck, neutralFrame, handedness, countPicks, FILL_DIFF, EPI, ANNULUS } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'globe_fill_kit.js'), 'utf8'))`.
 // globeCheck(side, cls, step, mode, id) picks each pixel's point with the page's pick of X's pane (__cmwSphereWL: the
 // pane drawn, side 'L'). A sample is fill when its frame differs from a reference frame without the fill by more than FILL_DIFF
-// (the sum of the channels' differences); the frames are the page's D1 (as drawn), D0 and Db. mode 'alpha' (the classic
-// panes): the reference D0 is the same frame with the fill's alpha 0. mode 'scope' (the steps view's globe, scope Inside
-// regions, the region of shape id): D0 is the Everywhere frame, and the reference Db is the same frame with the shape hidden
+// (the sum of the channels' differences); the frames are the page's D1 (as drawn), D0 and Db. mode 'scope' (the steps
+// view's globe, scope Inside regions, the region of shape id): D0 is the Everywhere frame, and the reference Db is the same
+// frame with the shape hidden
 // (Inside regions with no area drawn is the neutral globe: its tint, shading and rims, no colour); a sample the truth puts
 // inside is left out where Everywhere shows nothing over Db (there is no colour to keep).
-// fillSrc(mode) is the page function fillAt(i, c) (c: the truth's class of the sample, 1 inside, -1 outside) for either;
+// fillSrc(mode) is the page function fillAt(i, c) (c: the truth's class of the sample, 1 inside, -1 outside) for mode 'scope';
 // mode 'over', for sampleCheck(side, cls, step, fill, at) on frames a suite made itself (an export of the pane at its own
 // scale): fill where D1 differs from the reference Db.
 (() => {
 // a globe pane's fill against the truth: every pixel's point w (the pane's own pick) is classified by cls(w) (page code:
-// 1 inside, -1 outside, 0 neither); a pixel is fill where the frame differs from the same frame drawn with the fill
-// transparent (alpha 0: the globe, its graticule, the boundary strokes and the shading are the same in both, so the
-// test sees the fill alone). Samples within 4 screen px of a class change (the rims, where the strokes are) and off the
+// 1 inside, -1 outside, 0 neither); a pixel is fill where the frame differs from the reference (mode 'scope', above:
+// the globe, its graticule, the boundary strokes and the shading are the same in both, so the test sees the fill
+// alone). Samples within 4 screen px of a class change (the rims, where the strokes are) and off the
 // globe are skipped; every STEP-th pixel is checked -> counts of inside / outside samples and the ones that disagree
 // a sample is fill when its frame differs from the reference by more than this (the sum of the channels' differences)
 const FILL_DIFF = 24;
 const DIFF = (P, Q) => `Math.abs(${P}[i] - ${Q}[i]) + Math.abs(${P}[i + 1] - ${Q}[i + 1]) + Math.abs(${P}[i + 2] - ${Q}[i + 2])`;
 const MODES = {
-  alpha: { off: '__cmwSet("alpha", 0)', on: '__cmwSet("alpha", 1)', fill: `(i, c) => (${DIFF('D1', 'D0')} > ${FILL_DIFF} ? 1 : 0)` },
   scope: { off: '__cmwSteps({ scope: "all" })', on: '__cmwSteps({ scope: "in" })', fill: `(i, c) => (c > 0 && ${DIFF('D0', 'Db')} <= ${FILL_DIFF} ? -1 : ${DIFF('D1', 'Db')} > ${FILL_DIFF} ? 1 : 0)` },
   // (frames a suite made itself, D1 and Db, read by sampleCheck: fill where D1 differs from the reference Db)
   over: { fill: `(i, c) => (${DIFF('D1', 'Db')} > ${FILL_DIFF} ? 1 : 0)` },
@@ -38,7 +37,7 @@ const neutralFrame = async (side, id = 's1') => {
   await ev('window.__p3Db = window.__p3grab[' + JSON.stringify(side) + ']; document.querySelector(' + eye + ').click(); 1');
   await quiet();
 };
-const globeCheck = async (side, cls, step = 2, mode = 'alpha', id = 's1') => {
+const globeCheck = async (side, cls, step = 2, mode = 'scope', id = 's1') => {
   await grab(side);
   await ev('window.__p3D1 = window.__p3grab[' + JSON.stringify(side) + ']; ' + MODES[mode].off + '; 1');
   await quiet();

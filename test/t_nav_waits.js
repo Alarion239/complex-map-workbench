@@ -70,8 +70,8 @@ check('a nav() with nothing after it is no site', sample('await nav(a);\nconst s
 check('a settle that is not a sleep is no site', waitSites('const settle = async (ms = 300) => { await settled({ floor: ms }); };\nawait nav(a); await settle(900);').length === 0);
 check('a commented nav() is no site', sample('// await nav(a); await sleep(900);') === 0);
 
-// the suites CI runs in the steps view: the classic and port ones go with the classic views, and the excluded files are
-// recorders and benchmarks
+// the suites CI runs in the steps view: the port ones wait on their owner's port, and the excluded files are recorders
+// and benchmarks
 const { VIEWS } = require('../ci/suite_views.js'), { EXCLUDED } = require('../ci/browser_suites.js');
 const suites = fs.readdirSync(dir).filter((f) => /_cmd\.js$/.test(f) && VIEWS[f] && VIEWS[f].view === 'steps' && !EXCLUDED[f]);
 const found = {};

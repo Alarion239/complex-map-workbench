@@ -818,9 +818,11 @@
   const keyCompact = (h, maxR = 20) => { const R = Math.max(KEY_MIN_R, Math.min(maxR, Math.floor((h - 4) / 2))); return { cx: LEG.cx - (LEG.R - R), cy: h / 2, R, r0: Math.round(R * LEG.r0 / LEG.R) }; };
   // X's legend chip (U-b): its colour key while Phase is on (wheel and modulus strip; the landscape's height).
   // legendKind(): 'color' | 'sphere' | '3d' | null
-  const legendState = { L: { key: '', drawn: '', cv: null, strip: false } };
+  const legendState = { L: { key: '', drawn: '', cv: null, strip: false, sig: '' } };
+  // what the steps view's key says and shows, as the frame loop reads it to repaint the key where it changes mid-glide (at x = n + ½)
+  const legendKeySig = () => svKeyName(leftStage()) + '|' + svCarriedFrom(leftStage()) + '|' + legendKind();
   // the steps view on a plane other than the colour plane: the colour wheel, with the plane its colour is carried from
-  const svCarriedKey = () => !!svCarriedFrom();
+  const svCarriedKey = () => !!svCarriedFrom(leftStage());
   // the Landscape's key under Plaster: the height and the contours, with no hue
   const plasterKey = (kind) => kind === '3d' && !lPhase();
   function legendKind() {
@@ -828,6 +830,8 @@
     // (the Landscape's key is its height, whichever Colouring it has: Plaster draws no phase colours, and no carried wheel)
     if (lLand()) return '3d';
     if (svCarriedKey()) return 'color';
+    // (the steps view: the colour plane's own key, by the plane shown, since the view's Phase is set only at rest)
+    if (svColoured(leftStage())) return lGlobe() ? 'sphere' : 'color';
     if (!lPhase()) return null;
     return lGlobe() ? 'sphere' : 'color';
   }
@@ -880,6 +884,7 @@
   function drawLegend() {
     // (the view changed under a laptop: Phase's key goes to the plot, the others' back to the head)
     const L = $('leftLegend'), pl = $('plotL');
+    legendState.L.sig = legendKeySig();
     if (L && pl && !document.documentElement.classList.contains('ph') && (L.parentNode === pl) !== keyOnPlot()) placeKeys();
     drawLegendKey();
   }
@@ -1031,11 +1036,11 @@
     if (!want) return;
     const st = legendState.L;
     // (the steps view's Cauchy style off plane z: the reason alone, in a box of one line)
-    const compact = kind === 'color' && keyDc() === 'cauchy' && svT() !== 0 && !svCarriedFrom();
+    const compact = kind === 'color' && keyDc() === 'cauchy' && svT() !== 0 && !svCarriedFrom(leftStage());
     const { dpr } = LEG, Hh = compact ? LEG.Hc : st.fitH && st.compactable ? st.fitH : LEG.H, W = kind === 'color' && svCarriedKey() ? LEG.Wk : LEG.W;
     if (cv.width !== W * dpr || cv.height !== Hh * dpr) { cv.width = W * dpr; cv.height = Hh * dpr; cv.style.height = Hh + 'px'; cv.closest('.legend-chip').parentElement.style.setProperty('--lg-w', W + 'px'); st.drawn = ''; }
     st.h = Hh; st.w = W;
-    const key = [kind, plasterKey(kind), keyDc(), compact, Hh, GLR.palette(), S.sectors, S.height, S.fov, lFlat(), fnText(), svKeyName() + '|' + svCarriedFrom(), TH.ink, TH.plane, TH.lineStrong, document.fonts ? document.fonts.status : ''].join('|');
+    const key = [kind, plasterKey(kind), keyDc(), compact, Hh, GLR.palette(), S.sectors, S.height, S.fov, lFlat(), fnText(), svKeyName(leftStage()) + '|' + svCarriedFrom(leftStage()), TH.ink, TH.plane, TH.lineStrong, document.fonts ? document.fonts.status : ''].join('|');
     if (st.key !== key || !st.cv) {
       if (!st.cv) st.cv = document.createElement('canvas');
       const off = st.cv;
@@ -1083,7 +1088,7 @@
     // (what the key draws, in words, in its order with the caption first: the key box's description, legendSaid)
     const say = st.say = [];
     // (the steps view's Cauchy style off plane z draws no picture: the key is its reason alone, with no ring to run over)
-    const cauchyOff = kind === 'color' && keyDc() === 'cauchy' && svT() !== 0 && !svCarriedFrom();
+    const cauchyOff = kind === 'color' && keyDc() === 'cauchy' && svT() !== 0 && !svCarriedFrom(leftStage());
     // (the Landscape under Plaster paints no hue: its key keeps the height and the contours, with no ring)
     const noRing = cauchyOff || plasterKey(kind);
     st.ring = !noRing;
@@ -1161,7 +1166,7 @@
       const KEY_TOP = 22;    // baseline of the first line
       const KEY_STEP = 13;   // line step (10.5 px text)
       const maxW = W - KEY_PAD - KEY_X,
-        words = (svT() === 0 && keyDc() === 'cauchy' && cauchyPlot() ? $tx('key line', 'Cauchy integral carried from {p}', { p: svCarriedFrom() }) : $tx('key line', 'colour carried from {p}', { p: svCarriedFrom() })).split(' '), lines = [];
+        words = (svT() === 0 && keyDc() === 'cauchy' && cauchyPlot() ? $tx('key line', 'Cauchy integral carried from {p}', { p: svCarriedFrom(leftStage()) }) : $tx('key line', 'colour carried from {p}', { p: svCarriedFrom(leftStage()) })).split(' '), lines = [];
       const ui = `600 10.5px ${TH.ui}`;
       let cur = '';
       for (const w of words) { const nx = cur ? `${cur} ${w}` : w; ctx.font = ui; if (cur && ctx.measureText(nx).width > maxW) { lines.push(cur); cur = w; } else cur = nx; }
@@ -1174,7 +1179,7 @@
       // card's description keeps the whole sentence)
       if (fit) {
         const x0 = oneEnd + KEY_GAP, room = W - KEY_PAD - x0;
-        const cw = (keyDc() === 'cauchy' && svT() === 0 && cauchyPlot() ? $tx('key line', 'Cauchy integral carried from {p}', { p: svCarriedFrom() }) : $tx('key line', 'from {p}', { p: svCarriedFrom() })).split(' '), cl = [];
+        const cw = (keyDc() === 'cauchy' && svT() === 0 && cauchyPlot() ? $tx('key line', 'Cauchy integral carried from {p}', { p: svCarriedFrom(leftStage()) }) : $tx('key line', 'from {p}', { p: svCarriedFrom(leftStage()) })).split(' '), cl = [];
         let cc = '';
         for (const w of cw) { const nx = cc ? `${cc} ${w}` : w; ctx.font = ui; if (cc && ctx.measureText(nx).width > room) { cl.push(cc); cc = w; } else cc = nx; }
         if (cc) cl.push(cc);
@@ -1187,7 +1192,7 @@
       return;
     }
     // the Phase style has no modulus bands: no strip
-    const Fl = svKeyName();
+    const Fl = svKeyName(leftStage());
     // the landscape paints Tiles unless the style is Plain (P10)
     const plainL = keyDc() === 'phase';
     if (kind !== '3d' && plainL) { caption(keyCaption(true, Fl)); return; }
@@ -1226,7 +1231,7 @@
       else { num(keyFactor(n), sy - 9); word($t('per band'), sy + 19); say.push(keyFactor(n) + ' ' + $t('per band')); }
     }
     // (the steps view's Height key names what the height reads on the shown plane, svHeightName)
-    const Fn = kind === '3d' ? svHeightName('text') : svKeyName();
+    const Fn = kind === '3d' ? svHeightName('text', leftStage()) : svKeyName(leftStage());
     if (kind === 'color' && keyDc() === 'cauchy') { caption($t('Cauchy integral')); return; }
     caption(kind === '3d' ? ({ abs: $t('height |{Fn}|', { Fn }), re: $t('height Re {Fn}', { Fn }), im: $t('height Im {Fn}', { Fn }) }[S.height] || $t('height log |{Fn}|', { Fn })) : keyCaption(false, Fn));
   }
