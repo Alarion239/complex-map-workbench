@@ -37,10 +37,10 @@ function glideProgram(steps, k, t, globe, whole) {
 // and the Mountain King: their first glide halfway, under Inside regions
 const MARGIN = 0.01;
 const PROGRAMS = [
-  { name: 'exp(sin z), glide 1 at t = 0.25', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, ops: 'AFF,SIN,AFF', kb: { plane: 56.60, globe: 59.77 } },
-  { name: 'exp(sin z), glide 1 at t = 0.25, Everywhere', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, whole: true, ops: 'AFF,SIN,AFF', kb: { plane: 51.56, globe: 54.74 } },
-  { name: 'the default example, glide 1', steps: [St('exp'), St('mobius', { a: '1', b: '-1', c: '1', d: '1' })], t: 0.5, ops: 'AFF,EXPM1,AFF,MOB', kb: { plane: 55.22, globe: 58.96 } },
-  { name: 'the Mountain King, glide 1', steps: ctx.SEASONG.steps.map((s) => St(s.type, s.params)), t: 0.5, ops: 'MOB,X', kb: { plane: 117.23, globe: 119.27 } },
+  { name: 'exp(sin z), glide 1 at t = 0.25', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, ops: 'AFF,SIN,AFF', kb: { plane: 56.96, globe: 60.13 } },
+  { name: 'exp(sin z), glide 1 at t = 0.25, Everywhere', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, whole: true, ops: 'AFF,SIN,AFF', kb: { plane: 51.92, globe: 55.10 } },
+  { name: 'the default example, glide 1', steps: [St('exp'), St('mobius', { a: '1', b: '-1', c: '1', d: '1' })], t: 0.5, ops: 'AFF,EXPM1,AFF,MOB', kb: { plane: 55.58, globe: 59.32 } },
+  { name: 'the Mountain King, glide 1', steps: ctx.SEASONG.steps.map((s) => St(s.type, s.params)), t: 0.5, ops: 'MOB,X', kb: { plane: 117.59, globe: 119.63 } },
 ];
 const rows = [];
 for (const p of PROGRAMS) {

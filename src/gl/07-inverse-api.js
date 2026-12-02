@@ -612,23 +612,30 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // of a frame k times smaller each way (ceil(fw / k) x ceil(fh / k): the steps view's half-resolution colour layer),
   // scaled up bilinearly: its texel (x, y) covers the frame's pixels [k x, k x + k) x [k y, k y + k). With mix ({ slot, w }, at k 1),
   // the picture drawn is 1 - w of slot's and w of mix.slot's, texel for texel, in every channel (premultiplied: a weighted mean
-  // of two pictures), in the same one draw -> true; false when there is none of that size or the program cannot draw
-  function layerDraw(slot, under, k = 1, mix = null) {
+  // of two pictures), in the same one draw. With at {k, dx, dy}: a layer of the frame's size, scaled by at.k and moved, its
+  // device pixel (x, y) from the top left drawn at (x k + dx, y k + dy), bilinearly, and nothing outside its rectangle (the
+  // steps view's wait for a table, glideRevWaitDraw) -> true; false when there is none of that size or the program cannot draw
+  function layerDraw(slot, under, k = 1, mix = null, at = null) {
     const L = layers.get(slot), M = mix && layers.get(mix.slot);
-    if (!ok || lost || preActive || !L || L.w !== Math.ceil(fw / k) || L.h !== Math.ceil(fh / k)) return false;
+    if (!ok || lost || preActive || !L || L.w !== Math.ceil(fw / k) || L.h !== Math.ceil(fh / k) || (at && !(at.k > 0))) return false;
     if (slot === layerTarget || (mix && (k !== 1 || !M || M.w !== L.w || M.h !== L.h || mix.slot === layerTarget))) return false;
     const Q = program('invUp');
     if (!Q) return false;
     gl.activeTexture(gl.TEXTURE5);
     gl.bindTexture(gl.TEXTURE_2D, L.tex);
     const filter = (f) => { for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, f); };
-    if (k !== 1) filter(gl.LINEAR);
+    const lin = k !== 1 || !!at;
+    if (lin) filter(gl.LINEAR);
     if (under) gl.blendFunc(gl.ONE_MINUS_DST_ALPHA, gl.ONE);
     else gl.disable(gl.BLEND);
-    upDraw(Q, L.tex, [vpX, vpY, fw, fh], [fw / (k * L.w), fh / (k * L.h)], M ? M.tex : null, M ? mix.w : 0);
+    // (at: the frame's rows go up from its bottom, so the picture's bottom row lands at fh - (fh k + dy) from it)
+    const x0 = at ? at.dx : 0, y0 = at ? fh - fh * at.k - at.dy : 0;
+    const draw = () => upDraw(Q, L.tex, [vpX + x0, vpY + y0, fw, fh], at ? [1 / at.k, 1 / at.k] : [fw / (k * L.w), fh / (k * L.h)], M ? M.tex : null, M ? mix.w : 0);
+    if (!at) draw();
+    else { const l = Math.floor(x0), b = Math.floor(y0); scissored([[l, b, Math.ceil(x0 + fw * at.k) - l, Math.ceil(y0 + fh * at.k) - b]], draw); }
     if (under) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     else gl.enable(gl.BLEND);
-    if (k !== 1) filter(gl.NEAREST);
+    if (lin) filter(gl.NEAREST);
     return true;
   }
   function layerDrop(slot) {

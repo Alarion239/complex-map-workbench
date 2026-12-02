@@ -125,7 +125,7 @@
   // the plane the shown plane's colour is carried from, "w₁", on every plane but the colour plane's own (the key says so); else ''.
   // A plane that draws no carried hue keeps its own key: before T the Cauchy style paints paper, not T's colour, and a plane
   // before a d/dz step shows shapes only
-  const svCarriedFrom = () => (svStage() > svT() || (svStage() < svT() && svColoured() && S.dc !== 'cauchy') ? svName(svT()) : '');
+  const svCarriedFrom = (k = svStage()) => (k > svT() || (k < svT() && svColoured(k) && S.dc !== 'cauchy') ? svName(svT()) : '');
   // what the key's caption calls the colouring, "arg and |f₂|": the map into the colour plane, or the plane's own variable
   const svKeyName = (k = svStage()) => svMapName('text', k) || svName(k);
   // past the colour plane the colour is carried, so the probe names where its point comes from in the colour plane T: a
@@ -239,11 +239,11 @@
     // Views.svOf, concept §6)
     const areas = S.shapes.some((s) => s.visible !== false && kindType(s) === 'area');
     const o = Views.svOf(S.view, areas, S.steps.length === 0);
-    SV.T = o.T; SV.scope = o.scope; SV.surf = o.surf; SV.links = STACK_LINK_DEFAULT;
+    SV.T = svAdopted('T', o.T); SV.scope = svAdopted('scope', o.scope); SV.surf = svAdopted('surf', o.surf); SV.links = STACK_LINK_DEFAULT;
     if (SV.els) setSeg(SV.els.scope, SV.scope);   // (the head's switch shows what the view opened on)
     // (the thread on plane 0, which it has arrived at: the next arrival at another plane is a change, and starts that
     // plane's glides' warm-up, svArrive)
-    SV.i = 0; SV.at = 0; SV.g.set(0);
+    { const i = svAdopted('i', 0); SV.i = i; SV.at = i; SV.g.set(i); }
   }
   // S.sv, the steps view's place, saved in the state, in links and kept by undo (Views.cleanSv; the speed is the state's, and
   // the device's setting for a state without one). svStore writes it before a save and an undo entry; a link and a scene
@@ -331,6 +331,7 @@
     svFollowRing();
     const P = svPlanes(), moving = !!(SV.anim || SV.play);
     i = Math.max(0, Math.min(P.length - 1, i));
+    svChoose('i', i, false);
     svPause(false);
     svKeepView();
     SV.span = null;
@@ -963,10 +964,10 @@
   // poles and the glide's poles at t, nearest the window first (at most 4 in all, as Inverse.keySing gives them at
   // rest). At t = 1 the glide's poles are plane b's: the key meets plane b's own.
   // the key of the glide's frame at t in (0, 1) to plane b (svSheetKey(b) at rest)
-  function svSheetKeyAt(b, t) {
-    const k = svSheetKey(b);
+  function svSheetKeyAt(b, t, src = 0) {
+    const k = src ? svSrcKey(svSheetKey(b, src), b) : svSheetKey(b);
     if (!(t > 0 && t < 1)) return k;
-    const plan = invPlan(0, b);
+    const plan = invPlan(src, b);
     let acc = [];
     try { acc = plan && plan.ok ? Inverse.accumulation(plan, k.win) : []; } catch (e) { acc = []; }
     // (this glide's tracks once they are whole; until then (a glide at once after an edit or a change of view, before
@@ -975,10 +976,10 @@
     // a cut. A glide's frames make no tracks; the frames that hold the glide for them do, svLinkHold. A glide through
     // entire maps alone has no poles: none, svGlideEntire)
     const s = t * SV_POLE_K, i = Math.min(SV_POLE_K - 1, Math.floor(s)), f = s - i;
-    let P = svGlideEntire(b) ? { tr: [] } : svPoleTracks(b, k.win), at = null;
+    let P = svGlideEntire(b) ? { tr: [] } : svPoleTracks(b, k.win, src), at = null;
     if (P.k <= SV_POLE_K) {
       svPolesWatch();
-      const L = svPoleLast.get(b);
+      const L = src ? null : svPoleLast.get(b);
       if (L && L.sig === chainSig[b]) P = L;
       else at = svPolesNow(P, t);
     }
@@ -994,7 +995,7 @@
     poles.sort((p, q) => CX.abs(CX.sub(p, cz)) - CX.abs(CX.sub(q, cz)));
     // (the period: the glide map's at t, invHomPer, which meets plane b's as t -> 1; one point of each class modulo it,
     // as at rest)
-    const per = invHomPer(0, b, t);
+    const per = invHomPer(src, b, t);
     return Object.assign({}, k, { sing: Inverse.keyClasses(acc.concat(poles), per).slice(0, 4), per });
   }
   // (an: the chain up to plane T analytic, as the F tile and the Inspector read it, so the colour's footprint across a
@@ -1109,7 +1110,7 @@
   // (alphaOf, edgeOf: svInvArg's; b, a: the frame's planes, a = b - 1 unless given: svCarryAlpha's glide; gl.offView: programs no pane shows yet, GLR's offView; gl.sat: each
   // draw blended front to back, drawInverse's saturate)
   function svDrawInverse(pane, list, paths, T, gl, t, alphaOf, edgeOf, b, a = b - 1, coarse = false) {
-    const carry = svCarryStyle(T), p0 = paths[0];
+    const carry = Object.assign(svCarryStyle(T), { rim: t != null && svRimStep(b) && paths.some((p) => svRimPlan(p.plan)) ? svRimOut(pane, b, t) : 0 }), p0 = paths[0];
     let nr = 0;
     if (t != null && p0 && p0.inv && p0.inv.nr && GLR.newtRoots) {
       try {
@@ -1267,151 +1268,12 @@
   // key's period ([re, im] or null), ops: the kinds of the ops the inverse pass inverted (InvOps' AFF, SIN, NEWT, ...), in
   // the chain's order, or null, H: the map of that frame (H_u o F_{b-1}), Hb: the glide's homotopy alone (H_u on the
   // glide's first plane), view, w, h (the pane's css size)}
-  // (read by the test hooks)
-  let svGlideRec = null;
+  // (read by the test hooks, as is svCarryRead: the plane svCarryRegions' last frame was read on, svCarrySrc's)
+  let svGlideRec = null, svCarryRead = 0;
   // (the last plane at rest that is not coloured: { a, path: 'inverse' | 'mesh', end }, how its colour was drawn; end:
   // by the glide into it at its end, svRestEnd)
   let svRestRec = null;
   const SV_CARRY_L = 2;
-  // Everywhere, the points the view needs from past the whole plane's mesh (it covers clipWin, about the camera's
-  // window): where the map pulls far points into the view (the edge of clipWin lands in it), a coarse annulus about
-  // clipWin's centre, from its inscribed circle out to m times its half-diagonal: the least m of SV_RING_M whose circle
-  // the map sends past the view (a tenth wider), the largest when none does, the least when the map cannot be sampled.
-  // Its cells are coarser than the whole plane's (SV_RING_BASE a side over its box): the map is near the camera's
-  // window's own there, and the cells beside a pole, where it is not, are the whole plane's. Where those do not hold the
-  // view's points (a circle a whole-plane cell across about the singular point c of plane b's key nearest the window
-  // lands in the view, as about a logarithm's branch point), or no ring does (the largest lands in it), a polar annulus
-  // in place of the ring (svPolarGPU): about c (else clipWin's centre), out to the least R 2^k about it that lands past
-  // the view and in to the least R 2^-k (without c, clipWin's inscribed circle). Drawn in the same depth
-  // under the same key, its corners over the whole plane's mesh are the same points in the same colour. m is the glide's
-  // at its nearest twentieth (svRingSize), kept while the planes, the window, the view and that twentieth stay
-  // (svRingSizes): made ahead in idle moments for the glides into and out of the plane the thread is at (svRingAhead),
-  // else in the frame. A number: the ring's size; null: none needed; {polar: true, c, k1, k2, ring}: the polar annulus
-  // while gliding, the ring of size ring
-  // (null: none) parked
-  const SV_RING_M = [1.5, 2, 3, 4], SV_RING_N = 128, SV_RING_BASE = 40;
-  const SV_RING = { id: '__svRing', kind: 'annulus', c: [0, 0], r1: 1, r2: 2, visible: true };
-  // (the sizes kept: SV_RING_Q + 1 a glide; the idle job makes those of every glide while the table is under half its
-  // limit, so 400 holds those of a few views or windows; each is a number, and a full table is dropped whole)
-  const SV_RING_SIZES_MAX = 400, SV_RING_Q = 20;
-  const svRingSizes = new Map();
-  let svRingMemo = null, svRingJob = null;
-  // the key of m at the twentieth q of the glide g (svBetween's) for the view v of a pw x ph pane
-  const svRingKey = (g, q, v, pw, ph) => { const w = clipWin; return [g.a, g.b, g.all ? 1 : 0, svStepTKey(g.stepT), q, w.x0, w.x1, w.y0, w.y1, v.cx, v.cy, v.s, pw, ph, chainSig[nSteps()]].join('|'); };
-  // m at the twentieth q of the glide g (null: no ring): a generator that pauses every 8 points
-  function* svRingSize(g, q, v, pw, ph) {
-    const gq = svBetween(g.x0 + q / 20 * (g.x1 - g.x0), g.all ? { x0: g.x0, x1: g.x1, stepT: g.stepT } : null), w = clipWin;
-    const hw = 0.55 * pw / v.s, hh = 0.55 * ph / v.s;
-    const past = (z) => { const p = gq.F(z); return !p || !CX.isFin(p) || Math.abs(p.re - v.cx) > hw || Math.abs(p.im - v.cy) > hh; };
-    const cx = (w.x0 + w.x1) / 2, cy = (w.y0 + w.y1) / 2, ax = (w.x1 - w.x0) / 2, ay = (w.y1 - w.y0) / 2, R = Math.hypot(ax, ay);
-    // (the edge of the box: 4 sides of SV_RING_N / 4 points; a circle of radius r: SV_RING_N points)
-    const side = (i) => { const f4 = 4 * i / SV_RING_N, k = Math.floor(f4), f = 2 * (f4 - k) - 1; return k === 0 ? C(cx + ax * f, cy - ay) : k === 1 ? C(cx + ax, cy + ay * f) : k === 2 ? C(cx - ax * f, cy + ay) : C(cx - ax, cy - ay * f); };
-    const about = (o, r) => (i) => C(o.re + r * Math.cos(2 * Math.PI * i / SV_RING_N), o.im + r * Math.sin(2 * Math.PI * i / SV_RING_N));
-    const all = function* (fn) {
-      for (let i = 0; i < SV_RING_N; i++) {
-        if (!past(fn(i))) return false;
-        if (i % 8 === 7) yield;
-      }
-      return true;
-    };
-    let m = null;
-    try {
-      // (the singular point of plane b's key nearest clipWin's centre, within R of its box: the polar mesh's centre)
-      let c = null;
-      for (const p of svSheetKey(g.b).sing || []) if (p && CX.isFin(p) && p.re > w.x0 - R && p.re < w.x1 + R && p.im > w.y0 - R && p.im < w.y1 + R) { c = p; break; }
-      // (the cells beside c are the whole plane's, a cell of its mesh across: they hold the view's points unless the
-      // circle of that radius about c lands past the view)
-      // (ring: the ring's size, which a parked map draws in place of the polar ring; fits: one of its sizes, or none,
-      // does)
-      let ring = null, fits = true;
-      if (!(yield* all(side))) {
-        ring = SV_RING_M[SV_RING_M.length - 1]; fits = false;
-        for (const x of SV_RING_M) if (yield* all(about(C(cx, cy), x * R))) { ring = x; fits = true; break; }
-      }
-      const deep = c && !(yield* all(about(c, (w.x1 - w.x0) / 80)));
-      if (!deep && fits) return ring;
-      const o = c || C(cx, cy);
-      // (outward: the least k with the circle of radius R 2^k about o past the view; inward from c: the least k with
-      // that of R 2^-k, down to where float32 places the points relative to c; without c, the inscribed circle)
-      // (each rounded out to a multiple of SV_POLAR_KQ, so a glide's twentieths share a few meshes)
-      const kq = (k, K) => Math.min(K, Math.ceil(k / SV_POLAR_KQ) * SV_POLAR_KQ);
-      const k2 = kq(yield* svLeastK((k) => all(about(o, R * Math.pow(2, k))), SV_POLAR_KOUT), SV_POLAR_KOUT);
-      let k1 = null;
-      if (c) {
-        // (or where the circle's points land within a pixel of each other: the disc inside it is one point of the view,
-        // as a power's about 0 is)
-        const floor = Math.max(1e-36, 1e-6 * CX.abs(c));
-        const inner = function* (k) {
-          const fn = about(c, R * Math.pow(2, -k));
-          let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, far = true;
-          for (let i = 0; i < SV_RING_N; i++) {
-            const p = gq.F(fn(i));
-            if (p && CX.isFin(p)) {
-              x0 = Math.min(x0, p.re); x1 = Math.max(x1, p.re); y0 = Math.min(y0, p.im); y1 = Math.max(y1, p.im);
-              if (Math.abs(p.re - v.cx) <= hw && Math.abs(p.im - v.cy) <= hh) far = false;
-            }
-            if (i % 8 === 7) yield;
-          }
-          return far || (x1 >= x0 && Math.max(x1 - x0, y1 - y0) * v.s < 1);
-        };
-        const K1 = Math.max(1, Math.floor(Math.log2(R / floor)));
-        k1 = kq(yield* svLeastK(inner, K1), K1);
-      }
-      m = { polar: true, c: [o.re, o.im], k1, k2, ring };
-    } catch (e) { m = SV_RING_M[0]; }
-    return m;
-  }
-  // the least k in [0, K] whose test passes (a generator of the test's own), the tests taken to pass from some k on: by
-  // doubling, then halving the last gap; K when none does
-  function* svLeastK(test, K) {
-    if (yield* test(0)) return 0;
-    let no = 0, yes = 1;
-    while (yes < K && !(yield* test(yes))) { no = yes; yes = Math.min(K, 2 * yes); }
-    if (yes >= K && !(yield* test(K))) return K;
-    while (yes - no > 1) { const mid = (no + yes) >> 1; if (yield* test(mid)) yes = mid; else no = mid; }
-    return yes;
-  }
-  // (a full table drops the sizes no glide of the chain draws at the view the frames between planes draw in: other
-  // chains', windows' and views'; whole when the chain's own fill it)
-  function svRingSet(key, m) {
-    if (svRingSizes.size >= SV_RING_SIZES_MAX) {
-      const keep = new Set();
-      for (const { j } of svGlidesNear()) for (const k of svGlideRingKeys(j)) keep.add(k.key);
-      for (const k of svRingSizes.keys()) if (!keep.has(k)) svRingSizes.delete(k);
-      if (svRingSizes.size >= SV_RING_SIZES_MAX) svRingSizes.clear();
-    }
-    svRingSizes.set(key, m);
-  }
-  function svRingFor(pane, map) {
-    const g = svBetween(), v = pane.view, q = Math.round(g.u * SV_RING_Q), sk = svRingKey(g, q, v, pane.w, pane.h), key = sk + '|' + (map.mode || 0);
-    if (svRingMemo && svRingMemo.key === key) return svRingMemo.ring;
-    let m = svRingSizes.get(sk);
-    if (m === undefined) {
-      const gen = svRingSize(g, q, { cx: v.cx, cy: v.cy, s: v.s }, pane.w, pane.h);
-      let r;
-      do r = gen.next(); while (!r.done);
-      m = r.value;
-      svRingSet(sk, m);
-      const ps = globalThis.__svPathStats;
-      if (ps) ps.ringFrame = (ps.ringFrame || 0) + 1;
-    }
-    // (a parked map draws the ring: its fix-ups and pre-mapped meshes refine the whole plane's mesh, not the polar ring's)
-    const ring = svRingShape(m && m.polar && !map.mode ? m.ring : m);
-    svRingMemo = { key, ring, m };
-    return ring;
-  }
-  // the outer ring of size m about clipWin, null for none (a shape of its own for each m: the rings of a glide's sizes
-  // keep their meshes, not one rebuilt at each change); a polar size {polar: true, c, k1, k2}: the polar annulus about c from
-  // R 2^-k1 (k1 null: clipWin's inscribed circle) to R 2^k2, R clipWin's half-diagonal (polar: true; sing: about a
-  // singular point, k1 not null)
-  function svRingShape(m) {
-    const w = clipWin, cx = (w.x0 + w.x1) / 2, cy = (w.y0 + w.y1) / 2, ax = (w.x1 - w.x0) / 2, ay = (w.y1 - w.y0) / 2, R = Math.hypot(ax, ay);
-    if (m && m.polar) {
-      const r1 = m.k1 === null ? Math.min(ax, ay) : R * Math.pow(2, -m.k1);
-      return Object.assign({}, SV_RING, { id: [SV_RING.id, 'polar', m.c[0], m.c[1], r1, m.k2, R].join('|'), polar: true, sing: m.k1 !== null, c: m.c.slice(), r1, r2: R * Math.pow(2, m.k2) });
-    }
-    return m ? Object.assign({}, SV_RING, { id: SV_RING.id + '|' + m, c: [cx, cy], r1: Math.min(ax, ay), r2: m * R }) : null;
-  }
   // the ring's mesh (shapeGPU at the ring's base, over its own box; no strokes: the ring has no edge drawn); a polar
   // ring's, svPolarGPU
   const svRingGPU = (ring) => (ring.polar ? svPolarGPU(ring) : shapeGPU(ring, { base: SV_RING_BASE, lines: false, win: { x0: ring.c[0] - ring.r2, x1: ring.c[0] + ring.r2, y0: ring.c[1] - ring.r2, y1: ring.c[1] + ring.r2 } }));
@@ -1605,17 +1467,17 @@
       keys += SV_RING_Q + 1;
       if (keys > SV_RING_SIZES_MAX) return null;
       const g = svBetween(j + 0.5, null);
-      for (const { q, key } of svRingKeys(g, v)) {
+      for (const { q, src, key } of svRingKeys(g, v)) {
         const m = svRingSizes.get(key);
         if (m !== undefined && !(m && m.polar && !svPolarRes.has(svPolarId(m)))) continue;
         if (m !== undefined && svPolarRes.size >= SV_POLAR_KEEP && !(svPolarFarthest(svPolarNeed()).d > d)) return null;
-        return { g, q, key, v: { cx: v.cx, cy: v.cy, s: v.s }, w: paneL.w, h: paneL.h, m };
+        return { g, q, src, key, v: { cx: v.cx, cy: v.cy, s: v.s }, w: paneL.w, h: paneL.h, m };
       }
     }
     return null;
   }
   // the keys of a glide g's ring sizes at view v in the left pane, a twentieth (q) each
-  function* svRingKeys(g, v) { for (let q = 0; q <= SV_RING_Q; q++) yield { q, key: svRingKey(g, q, v, paneL.w, paneL.h) }; }
+  function* svRingKeys(g, v) { const src = svGlideSrc(g); for (let q = 0; q <= SV_RING_Q; q++) yield { q, src, key: svRingKey(g, q, v, paneL.w, paneL.h, src) }; }
   const svRingLeft = () => !!svRingJob || !!svRingNext();
   // the idle job's share of the ring: an m made for at most ms, its mesh built (svRingWarm) in the slice that publishes
   // it, so no frame finds a size whose mesh is not built; that slice can run past ms by the build's time. false when
@@ -1626,7 +1488,7 @@
       const n = svRingNext();
       if (!n) return false;
       // (a size made whose polar mesh is not built: the job only builds it)
-      svRingJob = { key: n.key, gen: n.m !== undefined ? { next: () => ({ done: true, value: n.m }) } : svRingSize(n.g, n.q, n.v, n.w, n.h) };
+      svRingJob = { key: n.key, gen: n.m !== undefined ? { next: () => ({ done: true, value: n.m }) } : svRingSize(n.g, n.q, n.v, n.w, n.h, n.src) };
     }
     for (;;) {
       const r = svRingJob.gen.next();
@@ -1752,17 +1614,35 @@
     svTieMemo.set(key, tie);
     return tie;
   }
-  function svCarryRegions(pane, map, T, b, frame, F) {
+  // the plane a frame's carried meshes are read on (the map spec's base): Everywhere, a step's glide frame (map mode 1,
+  // between planes a and b) is read on plane a when the colour plane T is at or after plane b, unless a d/dz step lies
+  // from a to T: the whole plane's mesh and its outer ring hold a's points, carried by step b's homotopy alone and
+  // coloured by F_{a -> T}, so the steps before a never fold them (through one with an essential singularity, e^(1/z), a
+  // mesh of plane z folds into shards no mesh of it resolves, #2862). Both ends are then the planes' own pictures
+  // whichever sheet is in front: at t = 0 a point has the one preimage, itself, and at t = 1 every preimage has plane b's
+  // colour at it. 0 (plane z) otherwise: Inside regions (the regions are plane z's), All at once, the frames at rest
+  function svCarrySrc(map, T, list) {
+    if (map.mode !== 1 || list.length !== 1 || list[0] !== SV_ALL) return 0;
+    const a = (map.hi || 0) - 1;
+    return a > 0 && a + 1 <= T && !derivIn(a, T) ? a : 0;
+  }
+  function svCarryRegions(pane, map0, T, b, frame, F) {
     const list = svCarryShapes();
     if (!list || !list.length || !GLR.drawRegion) return false;
-    const key = map.mode === 1 ? svSheetKeyAt(b, map.t) : map.mode === 3 ? svSheetKey(map.b) : svSheetKey(b);
-    const carry = svCarryStyle(T);
+    // (read on plane src: its map spec from src, the sheet key of plane b's image of src's points, the outer ring sized by
+    // the step's homotopy from src)
+    const src = svCarryRead = svCarrySrc(map0, T, list), map = src ? Object.assign({}, map0, { base: src }) : map0;
+    const key = src ? (svSrcKeyTake(b), svSheetKeyAt(b, map.t, src)) : map.mode === 1 ? svSheetKeyAt(b, map.t) : map.mode === 3 ? svSheetKey(map.b) : svSheetKey(b);
+    // (the colour from src's points too: F_{src -> T}, the carried colour's source stage)
+    const carry = Object.assign(svCarryStyle(T), { s: src });
+    // (read on plane src, the whole plane's mesh keeps its stretched cells past clipWin in place of a plain ring, one mesh
+    // fewer: there the map is the step's homotopy alone, near the window's own past it; a pole takes the polar ring)
     // (share: below full opacity the whole plane's mesh and the plain ring each draw in front only their own share of the
     // source points, so the layers hold each sheet once (PRE_KEY_DECL's uOwnR): the ring's is past clipWin's edge, out to
     // two of its cells inside its outer radius, where its chords still cover the circle, with the whole plane's mesh's copy
     // behind it for a sheet the ring leaves out along a cut; the whole plane's mesh covers the plane.
     // The polar ring and the whole plane's mesh leave each other's cells out instead, svPolarSkip)
-    const ring = list.includes(SV_ALL) ? svRingFor(pane, map) : null, shapes = ring ? list.concat([ring]) : list, share = ring && !ring.polar && { r: ring.r2 * (1 - 4 / SV_RING_BASE) };
+    const ring0 = list.includes(SV_ALL) ? svRingFor(pane, map, src) : null, ring = src && ring0 && !ring0.polar ? null : ring0, shapes = ring ? list.concat([ring]) : list, share = ring && !ring.polar && { r: ring.r2 * (1 - 4 / SV_RING_BASE) };
     const draws = [], fixed = [], still = F && !(map.mode || 0);
     for (const x of shapes) {
       const r = x === ring ? svRingGPU(ring) : svCarryGPU(x), own = share && (x === ring || x === SV_ALL) ? Object.assign({ side: x === ring ? -1 : 1 }, share) : null;
@@ -1774,9 +1654,9 @@
       // (while its rebuild runs, the old mesh of the same content stands in inside its guard box: stand)
       const oldRes = smd && smd.old ? smRes(smd.old) : null, stand = oldRes ? { box: smd.old.guardBox, res: oldRes } : null;
       fixed.push(x);
-      const fx = F ? carryFix(x, map) : null;
-      const ps = x === SV_ALL && ring && ring.polar ? svPolarSkip(r, ring, fx) : null;
-      draws.push({ res: r.meshRes, L: SV_CARRY_L, skip: ps ? ps.skip : fx ? fx.skip : null, stand, own });
+      const fx = F && !src ? carryFix(x, map) : null;
+      const ps = !src && x === SV_ALL && ring && ring.polar ? svPolarSkip(r, ring, fx) : null;
+      draws.push({ res: r.meshRes, L: SV_CARRY_L, skip: src && x === SV_ALL && ring ? (svPolarSkip(r, ring, null) || {}).skip : ps ? ps.skip : fx ? fx.skip : null, stand, own });
       if (fx && fx.extraRes) draws.push({ res: fx.extraRes, L: 1, skip: ps ? ps.extra : null, stand, own });
     }
     if (F && fixed.length) svWantFix(F, map, fixed);
@@ -1814,7 +1694,7 @@
     // at its start, as the meshes' own programs are drawn)
     // (a frame whose sheets can tie draws its meshes through the resolve of ties, with the layers' programs: at full
     // opacity the front layer, below it every layer in the order it resolves)
-    let ties = GLR.carryResolve ? svTies(map, b, key) : 0;
+    let ties = GLR.carryResolve && !src ? svTies(map, b, key) : 0;
     const tiesAtStart = ties, standIn = () => carryStandIn(lay, sts, T, carry, map, tiesAtStart) || carryGlideStandIn(shapes, map, still, T, carry, key, pane, !F, tiesAtStart);
     const a = svOpacity();
     let layers = a < 0.999 && !!GLR.carryLayers;
@@ -1906,7 +1786,7 @@
     svCheck(); svPolesWatch();
     // (a press waits behind the gate on plane z, the colour plane: the plane is drawn as the first frame of the glide it waits to start)
     if (svGateDraws() || (svPaint() === 'push' && svFlatSurf() && lFlat())) { SV.core = 'carry'; svRenderMoving(pane); return; }
-    svHeldOn = null; svGlidePlotsDrop();
+    svHeldOn = null; svGlidePlotsDrop(); svSrcKeyWin = null;
     SV.core = 'still'; still(pane);
   }
   // Sheets over a glide: a glide frame onto a plane b coloured by its own variable (at or before the colour plane) is
@@ -2116,8 +1996,9 @@
     // zoom there moves (leftView); V.left, the view of a plane past the first, follows it, so the plane the thread lands on
     // keeps it. Not while a Play runs: the camera is the Play's, which V.left takes where the Play lands)
     if (rest) Object.assign(V.left, { cx: S.srcView.cx, cy: S.srcView.cy, s: S.srcView.s });
-    // (a parked frame whose table is being built is drawn from the page's where the camera now puts it, glideRevAwait)
-    pane.setView(S.srcView); if (glideRevAwait(pane)) return;
+    // (a parked frame whose table is being built: its colour layer drawn from the one parked before it, where the camera
+    // now puts it, glideRevAwait, or with none the page kept)
+    pane.setView(S.srcView); const wait = glideRevAwait(pane); if (wait === true) return;
     svPolesWatch();
     pane.begin(TH.plane);
     if (!GLR.ok) { noGL(pane); return; }
@@ -2128,10 +2009,12 @@
     if (!col) paper(pane);
     // (SV.bare, a test hook's: the colour layer alone, without the grid, the outlines and the points)
     const bare = !!SV.bare;
-    const grid = (under) => !bare && !col && GLR.drawGrid && GLR.drawGrid({ view: pane.view, dpr: pane.dpr, plane: TH.planeRGB, minor: GLR.hexRGB(TH.gridMinor), medium: GLR.hexRGB(TH.gridMedium), major: GLR.hexRGB(TH.gridMajor), axis: TH.axisRGB, unit: S.unit, unitAlpha: 0.55, under });
+    // (the plane's graph paper, past the colour plane; strip: a coloured plane's, where a waiting frame's colour layer does
+    // not reach, glideRevWaitDraw)
+    const grid = (under, strip) => !bare && (strip ? col : !col) && GLR.drawGrid && GLR.drawGrid({ view: pane.view, dpr: pane.dpr, plane: TH.planeRGB, minor: GLR.hexRGB(TH.gridMinor), medium: GLR.hexRGB(TH.gridMedium), major: GLR.hexRGB(TH.gridMajor), axis: TH.axisRGB, unit: S.unit, unitAlpha: 0.55, under });
     svColCv = svCanvas(svColCv, pane);
     const cc = svColCv.getContext('2d');
-    const T = svT(), still = u <= SV_REST_U || b === a;
+    const T = svT(), still = u <= SV_REST_U || b === a, rimB = svRimUnderAt(pane, b, u, still);
     // (at rest on a plane that is not coloured: the inverse paths of its own frame, and while their programs link, those
     // of the glide into it at its end, svRestEnd)
     const own = still && !svColoured(a) ? svInvPaths(a, null, 'flat', { r: null }) : null, end = own && svRestEnd(a, own);
@@ -2156,7 +2039,7 @@
       if (al <= 0.01 || !svColoured(k)) return;
       if (!frame.open) { GLR.begin(pane.pw, pane.ph); frame.open = true; }
       const m = svColourMap(k);
-      GLR.drawColorPlot({ map: m, view: pane.view, dpr: pane.dpr, style: S.dc, sectors: S.sectors || 12, grid: dcGridStep(), plane: TH.planeRGB, ink: TH.inkRGB, dark: TH.dark, cauchy: null, alpha: al, exact: true, noValue, under, standIn: stand ? colourStandIn(pane, m) : null });
+      GLR.drawColorPlot({ map: m, view: pane.view, dpr: pane.dpr, style: S.dc, sectors: S.sectors || 12, grid: dcGridStep(), plane: TH.planeRGB, ink: TH.inkRGB, dark: TH.dark, cauchy: null, alpha: al, exact: true, noValue, under, standIn: stand ? colourStandIn(pane, m) : null, rim: k === b && !noValue ? rimB : 0 });
     };
     // (the glide's record, svGlideRec, of a frame that drew (drew) or not, why not (why.r), its span and its sheet copies;
     // sat: drawn front to back, colour())
@@ -2189,7 +2072,7 @@
         GLR.begin(pane.pw, pane.ph); frame.open = true;
         let kept = key !== null && key === svPlotsKey && key === svPlotsKeyB, fresh = false;
         if (key !== null && !kept && svPlotsInto(plot, a, b, SV_PLOTS, SV_PLOTS_B)) {
-          svPlotsUse.drawn++;
+          svPlotsDrawn();
           // (a plot whose program still links drew a stand-in or nothing: not a picture to keep)
           svPlotsKey = svPlotsKeyB = !GLR.frameStatus().pending ? key : null;
           fresh = kept = svPlotsKey !== null;
@@ -2249,14 +2132,16 @@
     // (with a region of a later plane, the mask stays but is the inverse pass's too: svStagedMask draws every region)
     const exact = svMaskOn() && (!!end || (!still && (map.mode === 1 || map.mode === 3) && !isDeriv(b) && svExactGlide(b, u, svSpanPaths(bt))));
     const mask = svMaskOn() && !(exact && !svStagedOf());
-    if (mask && svMask(pane, map, still ? a : undefined, {
+    // (a waiting frame: its colour layer, glideRevWaitDraw, with the grid and the outlines; drawn as any other when that layer
+    // cannot be)
+    if ((wait && glideRevWaitDraw(pane, wait, frame, grid, () => { if (!bare) svOutlines(pane, map, frame, col); })) || (mask && svMask(pane, map, still ? a : undefined, {
       exact,
       // (under the colour, the plane's paper and, past the colour plane, its grid, as the 2D path leaves the pane's
       // showing where none lands: a pixel of the regions the colour layer leaves empty (the inverse pass found no point
       // there) reads as the paper, never as the frame's cleared black; the colour layer stays in this frame)
       paint: () => { GLR.clearRGB(TH.planeRGB); grid(false); frame.open = true; colour(); },
-      after: () => { grid(true); pullLayer(true); if (!bare) svOutlines(pane, map, frame, col); frame.open = false; },
-    })) {
+      after: () => { pullLayer(true); glideRevKeep(pane, true); grid(true); if (!bare) svOutlines(pane, map, frame, col); frame.open = false; },
+    }))) {
       // (drawn: the frame is on the page)
     } else {
       // (a moving frame over its budget: the colour layer, and at a high device pixel ratio the regions pulled back over it, at half
@@ -2268,8 +2153,9 @@
       // first
       if (!mask) {
         if (!frame.open) { GLR.begin(pane.pw, pane.ph); frame.open = true; }
-        grid(true);
         if (half !== 2) pullLayer(true);
+        glideRevKeep(pane, true);
+        grid(true);
         if (!bare) svOutlines(pane, map, frame, col);
         GLR.blit(pane.ctx);
         frame.open = false;
@@ -2673,11 +2559,6 @@
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, cv.width, cv.height);
     return cv;
-  }
-  // canvas cv (svCanvas's, the pane's size in device pixels) drawn over the pane at opacity alpha: plane b's picture
-  // faded over plane a's
-  function svFadeOver(pane, cv, alpha) {
-    pane.ctx.save(); pane.ctx.setTransform(1, 0, 0, 1, 0, 0); pane.ctx.globalAlpha = alpha; pane.ctx.drawImage(cv, 0, 0); pane.ctx.restore();
   }
   // (Inside regions: the colour shows only inside the areas drawn, so with none, a curve or a point alone, the plane is
   // neutral)
@@ -3164,9 +3045,9 @@
   }
   // a surface's name as the Surface control reads it: 'Surface: Plane'
   function svSurfaceLabel(v) { return `${$t('Surface')}: ${{ plane: $t('Plane'), sphere: $t('Sphere'), land: $t('Landscape'), stack: $t('Stack') }[v]}`; }
-  function svSetSurface(v) { SV.surf = v; if (v === 'sphere') prestartGlobe(); if (v === 'stack') stackChosen(); if (v !== 'plane') svPrestartSoon(300); svApply(); tourEmit('surface-changed', { s: v }); }
+  function svSetSurface(v) { svChoose('surf', v); if (v === 'sphere') prestartGlobe(); if (v === 'stack') stackChosen(); if (v !== 'plane') svPrestartSoon(300); svApply(); tourEmit('surface-changed', { s: v }); }
   function svSurfMenu() { svChoiceMenu(SV.els.surf1, SV.els.SURF, SV.surf, $t('Surface'), svSetSurface); }
-  function svSetScope(v) { SV.scope = v; svPrestartSoon(300); svSync(); requestRender('L'); tourEmit('scope-changed', { s: v }); }
+  function svSetScope(v) { svChoose('scope', v); svPrestartSoon(300); svSync(); requestRender('L'); tourEmit('scope-changed', { s: v }); }
   // the scope switch again, for the phone's Display sheet (the sheet shows it full width; svSync keeps it with the head's)
   function svSheetScope() {
     const el = seg(null, SV.scope, SV.els.SCOPES, svSetScope, $t('Where colour shows'), { cls: 'sv-seg sv-sheet-scope', loop: true });
@@ -3222,7 +3103,7 @@
   function svSetT(k) {
     // (a step shown alone is coloured from its own plane; the button says so, and so does the key)
     if (SV.alone) { svSay($t('The step shown alone is coloured from its own plane')); return; }
-    SV.T = k === svPlanes()[svPlanes().length - 1] ? -1 : k;
+    svChoose('T', k === svPlanes()[svPlanes().length - 1] ? -1 : k);
     svApply();
     save();
     tourEmit('colour-plane-set', { k });
@@ -3236,12 +3117,12 @@
   function svTourPlace(o) {
     if (!SV.els || !o) return false;
     const P = svPlanes();
-    if (o.T != null) SV.T = o.T < 0 || o.T >= P.length - 1 ? -1 : P[o.T];
-    if (o.scope) SV.scope = o.scope;
-    if (o.surf) SV.surf = o.surf;
+    if (o.T != null) svChoose('T', o.T < 0 || o.T >= P.length - 1 ? -1 : P[o.T]);
+    if (o.scope) svChoose('scope', o.scope);
+    if (o.surf) svChoose('surf', o.surf);
     if (o.scope || o.surf) svPrestartSoon(300);
     if (o.i != null) svPause(false);
-    if (o.i != null) { const i = Math.max(0, Math.min(P.length - 1, o.i | 0)); SV.anim = null; SV.g.max = P.length - 1; SV.g.set(i); SV.i = i; SV.at = i; }
+    if (o.i != null) { const i = Math.max(0, Math.min(P.length - 1, o.i | 0)); SV.anim = null; SV.g.max = P.length - 1; SV.g.set(i); SV.i = i; SV.at = i; svChoose('i', i, false); }
     svApply();
     save();
     return true;

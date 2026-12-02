@@ -32,7 +32,7 @@ const c3 = run('check', r3);
 ok('a key no longer seen passes and is reported as fixed', c3.status === 0 && /fixed, lower the baseline: covered c × d/.test(c3.stdout), c3.stdout);
 ok('update lowers the baseline', run('update', r3).status === 0 && Object.keys(entry('en', 'lavapipe').rows).join() === 'overlap a × b');
 ok('another matrix fails and asks for --init', /another matrix/.test(run('check', res('en', ['overlap a × b'], { matrix: 'M2' })).stdout));
-ok('a state that opened for the baseline and did not now fails', run('check', res('en', ['overlap a × b'], { skipped: ['en classic 390 sheet edit: did not open'] })).status === 1);
+ok('a state that opened for the baseline and did not now fails', run('check', res('en', ['overlap a × b'], { skipped: ['en 390 sheet edit: did not open'] })).status === 1);
 // a job's log: the LAYOUT-RESULT line ci/browser.js prints (timestamps before it, as GitHub's logs have them)
 const lg = path.join(dir, 'job.log');
 fs.writeFileSync(lg, '2026-10-31T05:47:26.6Z ##[group]pass layout_invariants_cmd.js (en)\n2026-10-31T05:47:26.6Z LAYOUT-RESULT ' + JSON.stringify({ label: 'en', info: { matrix: 'M1', renderer: 'lavapipe', skipped: [] }, report: [{ id: 'overlap a × b', n: 3 }] }) + '\n');
