@@ -364,8 +364,11 @@ await view(1440, 900, false, false);
       await ev(`__cmwSet('srcView', ${JSON.stringify(v)}), __cmwGlideRev({ prune: ${prune} }), 1`);
       const t = await settled({ max: 180000, until: `(() => { const k = __cmwGlideRev(); return k.key > 0 && !!k.cur && !k.busy && !k.warm; })() && __cmwSteps().invWarm && ${DRAWN}` });
       for (const u of [0.1, 0.9]) {
-        const g = await at(u);
-        got[`${tag} u ${u} ${prune ? 'pruned' : 'unpruned'}`] = { ok: t.ok, hash: await hash(), ops: g && (g.ops || []).join(',') };
+        // (the frame at u once nothing is fading in and it is drawn again where it is: a nudge of the thread and back)
+        await at(u);
+        await at(u + 1e-7);
+        const g = await at(u), f = await settled({ max: 60000, until: `!__cmwGlideRev().fading && ${DRAWN}` });
+        got[`${tag} u ${u} ${prune ? 'pruned' : 'unpruned'}`] = { ok: t.ok && f.ok, hash: await hash(), ops: g && (g.ops || []).join(',') };
       }
     }
   }
