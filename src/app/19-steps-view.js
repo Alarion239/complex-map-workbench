@@ -3578,8 +3578,9 @@
   }
   // the next job of svPrestartInv's in an idle moment: its programs asked for, or, once they are ready, its frame drawn.
   // The jobs wait for the rest of svReady (svReady's rest: all but their own part, which waits for them), and while a
-  // glide waits for svReady (SV.gate) they take no idle wait: that press asked for the glide they prepare. A job whose
-  // programs still link is looked at again every SV_INV_WARM_AGAIN_MS for as long as they take
+  // glide waits for svReady (SV.gate) they take no idle wait: that press asked for the glide they prepare. Where links are
+  // slow they wait while a formula is being typed, until the edit is committed (typingHold). A job whose programs still
+  // link is looked at again every SV_INV_WARM_AGAIN_MS for as long as they take
   const SV_INV_WARM_AGAIN_MS = 250;
   function svInvWarmNext() {
     if (!svInvJobs.length) { glideRevWarmed(); return; }
@@ -3587,7 +3588,7 @@
     svIdle(() => {
       if (key !== svInvWarmKey || !svInvJobs.length) return;
       if (key !== svInvKey()) { svInvJobs = []; requestRender('L'); return; }
-      if (interacting() || svGliding()) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
+      if (interacting() || svGliding() || typingHold() > 0) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
       const now = performance.now();
       if (!svReady().rest) { svInvReadyAt = 0; setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
       if (!svInvReadyAt) svInvReadyAt = now;
