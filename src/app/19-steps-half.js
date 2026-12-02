@@ -4,17 +4,18 @@
   // under the key of what the plots read, and drawn back from there while the key holds; at rest it is dropped. A frame
   // already open (the regions' mask under the colour) draws the plots itself, and so does a frame of another device
   // size than the left pane's (an export's: the layer serves the screen and the frames drawn ahead for it, through a
-  // proxy of the pane). svPlotsUse: the frames that drew them and
+  // proxy of the pane). svPlotsUse: the frames that drew them, of those the ones in a rim's handover (svRimOut), and
   // that drew them back (the tests read it); SV.plotsKeep 0 (a test hook's) draws them every frame
   const SV_PLOTS = 'svPlots';
   let svPlotsKey = null;
-  const svPlotsUse = { drawn: 0, kept: 0 };
+  const svPlotsUse = { drawn: 0, rim: 0, kept: 0 };
+  const svPlotsDrawn = () => { svPlotsUse.drawn++; if (svRimUnder > -1 && svRimUnder < 0) svPlotsUse.rim++; };
   // (the key of what the plots read, or null when this frame draws them itself: a frame of another size than the left
   // pane's, or SV.plotsKeep 0)
   function svPlotsKeyOf(pane, a, b) {
     if (SV.plotsKeep === 0 || pane.pw !== paneL.pw || pane.ph !== paneL.ph) return null;
     return [a, b, pane.pw, pane.ph, pane.dpr, JSON.stringify(pane.view), chainSig[nSteps()], svT(), S.dc, S.sectors || 12, dcGridStep(),
-      GLR.palette(), TH.planeRGB, TH.inkRGB, TH.dark, SV.restPaint, svColoured(a), svColoured(b)].join('|');
+      GLR.palette(), TH.planeRGB, TH.inkRGB, TH.dark, SV.restPaint, svColoured(a), svColoured(b), svRimUnder].join('|');
   }
   // (mix: GLR.layerDraw's, for the layer drawn back)
   function svPlotsUnder(pane, frame, a, b, draw, mix = null) {
@@ -24,7 +25,7 @@
     frame.open = true;
     if (key === svPlotsKey && GLR.layerDraw(SV_PLOTS, false, 1, mix)) { svPlotsUse.kept++; return; }
     draw();
-    svPlotsUse.drawn++;
+    svPlotsDrawn();
     // (a plot whose program still links drew a stand-in or nothing: not a picture to keep)
     svPlotsKey = !GLR.frameStatus().pending && GLR.layerKeep(SV_PLOTS) ? key : null;
   }
