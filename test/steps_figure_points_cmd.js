@@ -70,7 +70,7 @@ for (const lang of ['en', 'ru']) {
   ok(`points, ${lang}: the panel names the w₁ point by its own name, w_{1,\\,1}`, (near(L, W11)[0] || {}).label === 'w_{1,\\,1}', L);
   const want = lang === 'ru' ? '$w_{1}(z_{0})\\approx 1{,}425+0{,}441i$ ($z_{0}=0{,}4+0{,}3i$)' : '$w_{1}(z_{0})\\approx 1.425+0.441i$ ($z_{0}=0.4+0.3i$)';
   ok(`points, ${lang}: the caption gives z₀'s image rounded, with ≈, and z₀'s value: ${want}`, (f.cap || '').includes(want), f.cap);
-  // (a shape drawn on the shown plane is no image under f₁, and the image of z₀ is named once: the whole caption says the shapes as the panel draws them, in the plane; ru in the nominative, as the classic list was)
+  // (the caption lists each shape as the panel draws it, in the w₁-plane, and names z₀'s image once, as w₁(z₀); ru lists them in the nominative)
   const capPts = lang === 'ru' ? /^Точка \$w_\{1\}\(z_\{0\}\)\\approx 1\{,\}425\+0\{,\}441i\$ \(\$z_\{0\}=0\{,\}4\+0\{,\}3i\$\) и~точка \$w_\{1,\\,1\}=1\+0\{,\}5i\$ в~плоскости~\$w_\{1\}\$\./ : /^The point \$w_\{1\}\(z_\{0\}\)\\approx 1\.425\+0\.441i\$ \(\$z_\{0\}=0\.4\+0\.3i\$\) and the point \$w_\{1,\\,1\}=1\+0\.5i\$ in the \$w_\{1\}\$-plane\./;
   ok(`points, ${lang}: the caption lists both points in the w₁-plane, with no "image under f₁"`, capPts.test(f.cap || ''), f.cap);
   ok(`points, ${lang}: the panel's axes print different labels, each reading back to its tick`, ticksOk(f.ticks, lang), f.ticks);
@@ -132,6 +132,7 @@ for (const [tag, stage, want] of [['on w₁', 1, 'trailing edge $w_{1}=1+0.5i$']
   const f = await build('wd' + stage, [point('pw', W11, stage, 'trailing edge')]);
   info['word label ' + tag] = f.cap;
   ok(`a point named by a word, ${tag}: its value in its plane's variable, ${want}`, (f.cap || '').includes(want), f.cap);
+  if (!stage) ok('a point named by a word, drawn on z (control): the caption keeps "the image of ... under f₁" and its where-display', /^The image of the trailing edge \$z=1\+0\.5i\$ under \$f_\{1\}\$, where/.test(f.cap || ''), f.cap);
 }
 {
   const f = await build('wdru', [point('pw', W11, 1, 'задний край')], 'ru');
@@ -143,8 +144,8 @@ for (const [tag, stage, want] of [['on w₁', 1, 'trailing edge $w_{1}=1+0.5i$']
 for (const lang of ['en', 'ru']) {
   const f = await build('mix' + lang, [curves(0)[0], point('pw', W11, 1)], lang);
   info['mixed ' + lang] = f.cap;
-  const re = lang === 'ru' ? /^Образ окружности \$\|z-1\|=0\{,\}5\$ при отображении .*, а[~ ]также точка \$w_\{1,\\,0\}=1\+0\{,\}5i\$ в~плоскости~\$w_\{1\}\$, где/ : /^The image of the circle \$\|z-1\|=0\.5\$ under .*, and the point \$w_\{1,\\,0\}=1\+0\.5i\$ in the \$w_\{1\}\$-plane, where/;
-  ok(`a circle of z and a point of w₁, ${lang}: the circle is the image under f₁, the point is in the w₁-plane`, re.test(f.cap || ''), f.cap);
+  const re = lang === 'ru' ? /^Точка \$w_\{1,\\,0\}=1\+0\{,\}5i\$ в~плоскости~\$w_\{1\}\$, а[~ ]также образ окружности \$\|z-1\|=0\{,\}5\$ при отображении \$f_\{1\}\$, где/ : /^The point \$w_\{1,\\,0\}=1\+0\.5i\$ in the \$w_\{1\}\$-plane, and the image of the circle \$\|z-1\|=0\.5\$ under \$f_\{1\}\$, where/;
+  ok(`a circle of z and a point of w₁, ${lang}: the point is in the w₁-plane, the circle is the image under f₁ (f₁ is named last, where its display follows)`, re.test(f.cap || ''), f.cap);
 }
 // ---- the composer's panel over boxes of given spans (XD.panel)
 const BOXES = [

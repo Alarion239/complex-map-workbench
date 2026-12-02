@@ -189,11 +189,11 @@
     // the points and the shapes drawn on the plane itself are named as the panel draws them, "in the w-plane"
     const inList = A.segsTex(us(c.shapeListIn || '')), imgList = A.segsTex(us(c.shapeListImg || ''));
     const split = (m) => {
-      const lvar = c.plane || c.lvar;
+      const pv = c.plane || c.lvar;
       if (!c.carried || !c.shapeListIn || !inList) return null;
       const cap = inList.charAt(0).toUpperCase() + inList.slice(1);
-      if (!imgList) return $t('%{cap1} in the $%{lvar}$-plane.', { cap1: cap, lvar });
-      return (c.nImg > 1 ? $t('The images of %{list} under %{map}, and %{in} in the $%{lvar}$-plane.', { list: imgList, map: m, in: inList, lvar }) : $t('The image of %{list} under %{map}, and %{in} in the $%{lvar}$-plane.', { list: imgList, map: m, in: inList, lvar }));
+      if (!imgList) return $t('%{cap1} in the $%{lvar}$-plane.', { cap1: cap, lvar: pv });
+      return c.nImg > 1 ? $t('%{cap1} in the $%{lvar}$-plane, and the images of %{list} under %{map}.', { cap1: cap, lvar: pv, list: imgList, map: m }) : $t('%{cap1} in the $%{lvar}$-plane, and the image of %{list} under %{map}.', { cap1: cap, lvar: pv, list: imgList, map: m });
     };
     if (o.for === 'homework' || o.for === 'slides') {
       if (o.for === 'slides') return '';

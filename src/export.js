@@ -715,7 +715,12 @@ const Export = (() => {
     const shapeListGen = listOf('gen', own);
     // (the steps view's plane after the first: a curve or region of an earlier plane is drawn there as its image under the map,
     // so its caption says "the image of ... under it"; every other shape is named as the panel draws it, in the plane)
-    const imgOf = (s) => own(s) && shapeStage(s) < lk0 && (s.kind !== 'point' || !!o.letters);
+    // (a point of an earlier plane that has an image there is named by its value, w₁(z₀), which already says "image", so it is
+    // listed in the plane; a point with none (or in letters mode, the Homework list, where it is the letter A of z itself) is
+    // carried like a curve)
+    const named = new Set();
+    { let pk = 0; for (const s of vis) { if (s.kind !== 'point') continue; if (asShown(s, pk)._imageTex) named.add(s.id); pk++; } }
+    const imgOf = (s) => own(s) && shapeStage(s) < lk0 && !named.has(s.id);
     const shapeListImg = listOf('gen', imgOf), shapeListIn = listOf(undefined, (s) => own(s) && !imgOf(s));
     const lv = panelVar(), Fname = fNameTex();
     const Ftex = A.S.focus === 0 ? compositeTexShort(parkedAt()) : (A.built[A.S.focus - 1] && !A.built[A.S.focus - 1].error ? A.built[A.S.focus - 1].tex({ s: lv, p: 4 }).s : null);

@@ -939,6 +939,6 @@
  "The target 0 in the w-plane pulls back to the three cube roots of unity; the target circle to curves around them.": "Прообраз цели 0 в плоскости w\u00a0— три кубических корня из единицы. Прообраз целевой окружности\u00a0— кривые вокруг них.",
  "Right-click the circle: around the pole at i the running integral misses its start by 2πi · Res = π.": "При обходе полюса i интеграл с переменным пределом смещается на 2πi · Res = π. Щёлкните окружность правой кнопкой.",
  "A d/dz step differentiates the chain so far: the critical points ±1 of z³ − 3z are the zeros of its derivative.": "Шаг d/dz дифференцирует цепочку до этого места. Критические точки ±1 функции z³ − 3z\u00a0— нули её производной.",
- "The image of %{list} under %{map}, and %{in} in the $%{lvar}$-plane.": "Образ %{list} при отображении %{map}, а также %{in} в~плоскости~$%{lvar}$.",
- "The images of %{list} under %{map}, and %{in} in the $%{lvar}$-plane.": "Образы %{list} при отображении %{map}, а также %{in} в~плоскости~$%{lvar}$."
+ "%{cap1} in the $%{lvar}$-plane, and the image of %{list} under %{map}.": "%{cap1} в~плоскости~$%{lvar}$, а также образ %{list} при отображении %{map}.",
+ "%{cap1} in the $%{lvar}$-plane, and the images of %{list} under %{map}.": "%{cap1} в~плоскости~$%{lvar}$, а также образы %{list} при отображении %{map}."
 }
