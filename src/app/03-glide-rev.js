@@ -39,7 +39,7 @@
   const revLinkKey = (step) => [step, chainSig[nSteps()], SV.surf, SV.scope, svT(), S.dc].join('|');
   // (revOff: the test hook's switch, every glide by Newton's method as before; revLands, revTakes: the last tables landed
   // and taken into use, [id, whether a glide, a play or a scrub was under way], for the test hook)
-  let revOff = false;
+  let revOff = false, revNoPrune = false;
   const revLands = [], revTakes = [];
   const revLog = (a, id) => { a.push([id, svGliding()]); if (a.length > 8) a.shift(); };
   // (whether box a, or no box, lies inside box B; the box of boxes bs, null ones left out)
@@ -128,7 +128,7 @@
     const w = revWorkerOf();
     if (!w) return;
     revBusy = Object.assign({ id: ++revSeq, t0: performance.now() }, q);
-    const m = { id: revBusy.id, step: q.step, S: q.S, V: q.V, tol: q.tol, K: REV_K };
+    const m = { id: revBusy.id, step: q.step, S: q.S, V: q.V, tol: q.tol, K: REV_K, prune: !revNoPrune };
     if (revHold) revHeld = m;
     else w.postMessage(m);
   }
@@ -233,9 +233,11 @@
   // frame waiting while its table is built, glideRevAwait), awaitN (the frames so drawn) and jobs (the
   // steps view's warm jobs: warm, made ready under the key in force, and left, still queued), lands and takes (revLands,
   // revTakes)}; o.off: every
-  // glide by Newton's method; o.hold: a build asked for is held, its message not sent, until o.hold is false
+  // glide by Newton's method; o.hold: a build asked for is held, its message not sent, until o.hold is false; o.prune: false,
+  // the tables built from then on keep their index unpruned (Reversion's prune), the ones in use and warming let go
   function glideRevHook(o) {
     if (o && 'off' in o) { revOff = !!o.off; requestRender('L'); }
+    if (o && 'prune' in o) { revNoPrune = !o.prune; for (const r of [revCur, revWarm]) if (r) GLR.revFree(r.tab); revCur = revWarm = null; requestRender('L'); }
     // (a held build let go starts then: the wait's bound and its cap count from it)
     if (o && 'hold' in o) { revHold = !!o.hold; if (!revHold && revHeld && revWorker) { if (revBusy) revBusy.t0 = performance.now(); if (revAwait) revAwait.t0 = performance.now(); revWorker.postMessage(revHeld); revHeld = null; } }
     const sum = (r) => (r ? { id: r.id, step: r.step, ms: Math.round(r.ms), cells: r.cells, S: r.S } : null);
