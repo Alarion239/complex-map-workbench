@@ -24,7 +24,7 @@
 //     and in S is in the pruned table's;
 //   - its Horner sum of a cell's series at x (coefficients and every step rounded to float32) is within 4Kε₃₂ Σ|a_k||x|^k
 //     of the exact sum, at HORNER_X points of each cell's disc (the bound the prune's margin takes); the points where it
-//     is not within the series' own 64ε₃₂ |value| (the margin before #2926's review) are counted.
+//     is not within 64ε₃₂ of the sum's own modulus, those a margin of that alone would miss, are counted.
 // - Reversion.drift on the table at s 90, with the maps of Γ's zoom about p = 2 at its t0 (G = A2 ∘ Γ ∘ A1, 03-glide-rev.js's
 //   revBlend): its bounds of |G − id| and |G′ − 1| over the table's S hold at a DRIFT_GRID² grid of S (G by CX.gamma, G′
 //   by Γ′ = Γ ψ), and are within DRIFT_SLACK times the largest found there (#2901).
