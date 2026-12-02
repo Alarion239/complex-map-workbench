@@ -23,7 +23,7 @@ const St = (type, params = {}) => ({ type, params: Object.assign(Funcs.defaults(
 // its homotopy at t (GLChain.buildInverse), drawn opaque, on the plane or on the globe; under Inside regions (the shapes'
 // tests in), or with whole under Everywhere (IX_WHOLE: the whole plane, the steps view's default scope) -> the fragment
 // stage's source
-const CARRY = { carry: true, pre: '', main: '' }, CARRY_WHOLE = { carry: true, whole: true, pre: '#define IX_WHOLE 1\n', main: '' };
+const { INV_CARRY: CARRY, INV_CARRY_WHOLE: CARRY_WHOLE } = GLR._src;
 function glideProgram(steps, k, t, globe, whole) {
   const built = steps.map(Funcs.build), info = GLChain.build(steps, built, UNIFORM_VECS);
   const hom = Inverse.homOps(built[k - 1], t), bh = built.slice();
