@@ -23,6 +23,7 @@ const AREAS = ['interact', 'phone', 'words', 'export', 'geometry', 'render', 'so
 const VIEWS = {
   // already in the steps view
   'example_lane_cut_cmd.js': steps(),
+  'example_blurb_title_cmd.js': steps(),
   'sv_cut_curve_cmd.js': steps(),
   'sv_cut_drag_both_cmd.js': steps(),
   'sv_cut_keeps_view_cmd.js': steps(),
@@ -102,6 +103,8 @@ const VIEWS = {
   'steps_glide_morph_cmd.js': steps(),
   'steps_glide_cut_cmd.js': steps(),
   'steps_glide_plots_keep_cmd.js': steps({ pin: true }),
+  'steps_stage_lines_cmd.js': steps({ pin: true }),
+  'steps_glide_trig_first_cmd.js': steps({ pin: true }),
   'steps_glide_half_cmd.js': steps({ pin: true }),
   'steps_glide_arrive_cmd.js': steps({ pin: true }),
   'steps_glide_first_cmd.js': steps({ pin: true }),
@@ -224,6 +227,7 @@ const VIEWS = {
   'steps_sheet_grid_cmd.js': steps({ pin: true }),
   'steps_opacity_cmd.js': steps(),
   'steps_opacity_mesh_cmd.js': steps(),
+  'steps_glide_ends_layers_cmd.js': steps(),
   'steps_clip_window_cmd.js': steps(),
   'steps_mesh_end_cmd.js': steps(),
   'steps_mesh_tie_cmd.js': steps(),
@@ -240,6 +244,7 @@ const VIEWS = {
   'steps_land_footprint_fig_cmd.js': steps({ pin: true }),
   'steps_paths_caption_cmd.js': steps({ pin: true }),
   'steps_glide_inverse_cmd.js': steps(),
+  'steps_glide_far_cover_cmd.js': steps(),
   'steps_glide_rev_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_exterior_cmd.js': steps(),
   'steps_dh_stop_cmd.js': steps(),
@@ -250,6 +255,7 @@ const VIEWS = {
   'steps_parked_repeat_refusal_cmd.js': steps(),
   'steps_rept_rim_cmd.js': steps(),
   'steps_rept_busy_cmd.js': steps(),
+  'steps_glide_rim_aa_cmd.js': steps({ pin: true }),
   'steps_repeat_glide_cmd.js': steps(),
   'newt_member0_cmd.js': steps({ pin: true }),
   'newt_poly_order_cmd.js': steps({ pin: true }),

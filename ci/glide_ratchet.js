@@ -18,7 +18,7 @@
 // No metric may rise above its entry, by any amount: under the fixed clock every gated count is the same on every run of
 // a build (the scratch evaluations' sweep is held while the clock is set, #2799), so there is no tolerance; the means
 // are kept to PLACES decimals, which shows one count more in a scene of up to 10,000 frames; a frame count that differs
-// either way fails (the clock did not hold). One metric has an allowance until its cause is fixed (ALLOW).
+// either way fails (the clock did not hold).
 // A pass the entry lacks is a rise from 0. The entry is the renderer's (keyed by the WebGL renderer's name; a renderer
 // with no entry fails, and one that could not be read never gets one). The classic view's scene (cpoly) gates its draws
 // only: its glide is timed by the wall clock, and its plane is a 2D canvas (0 WebGL draws).
@@ -45,10 +45,6 @@ const ROOT = path.resolve(__dirname, '..');
 const BASELINE = process.env.CMW_GLIDE_BASELINE || path.join(__dirname, 'glide_baseline.json');   // (the env: test/t_glide_ratchet.js)
 const SCENES = ['poly', 'rat', 'def', 'defin', 'pull', 'land', 'cpoly'];
 const CLOCK = 50, REPS = 2, PLACES = 4;
-// the metrics allowed to rise by a share, each until its cause is fixed: '<scene> <metric>' -> [share, why]
-const ALLOW = {
-  'pull verts': [0.002, 'the halfplane of plane 2 draws its unrefined outline (1001 segments for 1103, -0.12 %) when its first refinement misses the frame\'s budget, which the line job never makes up (#2846)'],
-};
 // a steps-view scene's gated metrics besides uni and the passes
 const METRICS = ['frames', 'draws50', 'full', 'draws', 'verts', 'mpx'];
 const ABOUT = 'ci/glide_ratchet.js: per WebGL renderer, per glide scene, the work of a steps-view glide frame at a fixed clock (frames, draws, vertices, megapixels, full-screen draws, uniform calls, and each GLR pass\'s calls and draws per frame); it only goes down';
@@ -100,8 +96,7 @@ function compare(base, res) {
     for (const key of gatedKeys(was, now)) {
       const a = valueOf(was, key) || 0, b = valueOf(now, key) || 0;
       // (frames: the fixed clock's count, equal or the clock did not hold)
-      const allow = ALLOW[`${scene} ${key}`];
-      if (key === 'frames' ? b !== a : b > a * (1 + (allow ? allow[0] : 0)) + 1e-9) rises.push({ scene, key, was: a, now: b });
+      if (key === 'frames' ? b !== a : b > a + 1e-9) rises.push({ scene, key, was: a, now: b });
       else if (b < a && key !== 'frames') lowered.push({ scene, key, was: a, now: b });
     }
   }
@@ -277,5 +272,5 @@ async function main(argv) {
   return 2;
 }
 
-module.exports = { SCENES, CLOCK, REPS, PLACES, ALLOW, METRICS, ABOUT, summarize, compare, apply, report, knownRenderer };
+module.exports = { SCENES, CLOCK, REPS, PLACES, METRICS, ABOUT, summarize, compare, apply, report, knownRenderer };
 if (require.main === module) main(process.argv.slice(2)).then((c) => process.exit(c), (e) => { console.error(e); process.exit(2); });

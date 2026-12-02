@@ -148,13 +148,13 @@ s = await P();
 const cxn = s.params.find((x) => x.name !== 'a');
 ok('+ Number → ℂ adds a complex number 1 + i', !!cxn && cxn.value === 1 && cxn.im === 1, s.params);
 ok('and shows no point', s.shapes.filter((x) => x.kind === 'point').length === 0, s.shapes);
-// 6. the example "A Disk automorphism": a complex number with its point; Play circles it and the point follows
+// 6. the example "A Disc automorphism": a complex number with its point; Play circles it and the point follows
 await load(NS + 'e', { shapes: [], steps: [], srcView: { cx: 0, cy: 0, s: 110 }, v5: true, v6: true });
 await settle(800);
 let exLoaded = false;
 for (let i = 40; i >= 0 && !exLoaded; i--) {
   await ev(`__cmwExample(${i}), 1`);
-  exLoaded = /Disk automorphism/i.test(await ev(`document.querySelector('#examplesBtn .exlabel').textContent`));
+  exLoaded = /Disc automorphism/i.test(await ev(`document.querySelector('#examplesBtn .exlabel').textContent`));
 }
 await settle(1500);
 s = await P();
