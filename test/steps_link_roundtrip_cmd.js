@@ -137,7 +137,9 @@ for (const [name, figure, used] of CASES) {
     const edited = JSON.parse(await ev(DEFORM));
     await ev(`document.getElementById('undoBtn').click()`); await calm();
     const undone = await ev(DEFORM);
-    ok('undo: an older figure\'s deformation settings open in sv', opened === JSON.stringify({ range: NORMALISED['sv.range'][0], all: true, paths: false }), opened);
+    // (the bracket's ua is the uid the page gives f₂ once the bracket refers to it, so its ends and the rest are compared)
+    const o = JSON.parse(opened), r = o.range || {};
+    ok('undo: an older figure\'s deformation settings open in sv', r.a === 2 && r.b === 3 && r.ub === null && o.all === true && o.paths === false, opened);
     ok('undo: an edit at the chain\'s end moves the bracket\'s end with it, and keeps the rest', !!edited.range && edited.range.a === 2 && edited.range.b === 4 && edited.all === true && edited.paths === false, edited);
     ok('undo: the edit\'s Undo gives back the settings as they were opened', undone === opened, { opened, undone });
     info.undo = { opened, edited, undone };

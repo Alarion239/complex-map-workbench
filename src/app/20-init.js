@@ -280,7 +280,7 @@
           const fm = S.figMorph;
           deleteOpt('figMorph');
           // (in the steps view the time is its place along the chain, set once the view is set up)
-          if (fm && Number.isFinite(fm.T) && !S.sv) svMorphT = fm.T;
+          if (fm && Number.isFinite(fm.T) && !(S.sv && 'at' in S.sv)) svMorphT = fm.T;   // (an S.sv with a place takes it instead)
         }
         if (swUi) {
           if (swUi.sel && findShape(swUi.sel)) { selected = swUi.sel; buildShapeList(); }
