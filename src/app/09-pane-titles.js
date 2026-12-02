@@ -882,7 +882,7 @@
   const keyCompact = (h, maxR = 20) => { const R = Math.max(KEY_MIN_R, Math.min(maxR, Math.floor((h - 4) / 2))); return { cx: LEG.cx - (LEG.R - R), cy: h / 2, R, r0: Math.round(R * LEG.r0 / LEG.R) }; };
   // X's legend chip (U-b): its colour key while Phase is on (wheel and modulus strip; the landscape's height).
   // legendKind(): 'color' | 'sphere' | '3d' | null
-  const legendState = { L: { key: '', drawn: '', cv: null, strip: false } };
+  const legendState = { L: { key: '', drawn: '', cv: null, strip: false, sig: '' } };
   // what the steps view's key says and shows, as the frame loop reads it to repaint the key where it changes mid-glide (at x = n + ½)
   const legendKeySig = () => svKeyName(leftStage()) + '|' + svCarriedFrom(leftStage()) + '|' + legendKind();
   // the steps view on a plane other than the colour plane: the colour wheel, with the plane its colour is carried from
