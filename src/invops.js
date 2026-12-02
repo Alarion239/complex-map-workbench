@@ -650,6 +650,14 @@ const InvOps = (() => {
       pre: (w) => (isFin(w) ? tab.solveD(w).slice(0, REV_MEMBERS).map((q, m) => ONEM(q.z, q.d, { m })) : []),
     });
   }
+  // H_t = (1 − s) id + s G (a generic zoom's path below its t0, s = t / t0, G its ops at t0; Inverse.homOps), as the first
+  // op before G's, which the walk takes last: of G's preimage y of the walk's w (pre(y, w, J): J = dy/dw, a conformal one)
+  // in box, the member (1 − s) w + s y, within s (1 − s) |G′ − 1| |G − id| of H_t's; G's others lie on its other sheets
+  // and are not H_t's (#2901). Its forward map is the identity (G stands for H_t there); s = 1 leaves y as it is
+  function opBlend(s, box) {
+    const mem = (y, w, J) => (s === 1 || !w ? ONEM(y, ONE) : ONEM(add(scale(w, 1 - s), scale(y, s)), add(C(s, 0), div(C(1 - s, 0), C(J[0], J[2])))));
+    return op('BLEND', { s, box }, (u) => u, { pre: (y, w, J) => (isFin(y) && (s === 1 || !box || (y.re >= box.x0 && y.re <= box.x1 && y.im >= box.y0 && y.im <= box.y1)) ? [mem(y, w, J)] : []) });
+  }
   function opQuad(a, b, c, fwd) {
     const f = fwd || ((u) => add(mul(add(mul(a, u), b), u), c)), vx = div(b, scale(a, -2));
     return op('QUAD', { a, b, c }, f, {
@@ -1934,7 +1942,7 @@ const InvOps = (() => {
   }
 
   return {
-    IPOW_MAX, REV_MEMBERS, opRev, op, opAff, opMob, opIpow, opRootPow, opExp, opExpm1, opLog, asinS, acosS, asinhS, atanS, atanhS, opSin, opCos,
+    IPOW_MAX, REV_MEMBERS, opRev, opBlend, op, opAff, opMob, opIpow, opRootPow, opExp, opExpm1, opLog, asinS, acosS, asinhS, atanS, atanhS, opSin, opCos,
     opTan, opSinh, opCosh, opCoshm, opTanh, tanhAnc, tanAnc, P1, PI_, opAsin, opAcos, opAtan, opAsinh, opAcosh, opAcoshm, opAtanh,
     opJouk, opIjouk, opConj, opQuad, opRat2, opRatN, cubicRoots, quarticRoots, ratPoly, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, opNewt, zoomCert, zoomClosed, setCertOn, newtDH, newtStep, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns: NewtRay.rimFns, newtRimApply: NewtRay.rimApply, NEWT_POL, NEWT_FD, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, newtBackK, newtGridK, newtSeedCounts, newtPolyCoeffs, newtAberthStart, newtAberth, stepOps, rationalForm, ratCritical,
     REPT_DEG, REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH,

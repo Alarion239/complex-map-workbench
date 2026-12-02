@@ -225,7 +225,27 @@
       else if (!revCovers(revBusy, q)) revWant = q;
     }
     const r = revFor();
+    if (r && r.tab.blend === undefined) r.tab.blend = revBlend(r, b);
     return r && revCovers(r, q) ? r.tab : null;
+  }
+  // Whether table r draws the frames of step b's glide below its zoom's t0 (InvOps.opBlend, Inverse.homOps), {box: its S}
+  // or null (Newton's method draws them): there the path is H_t = (1 − s) id + s G, G the zoom at t0 and s = t / t0, and the
+  // blend's member is within s (1 − s) |d′| |d| ≤ ¼ |d′| |d| of H_t's, d = G − id. Reversion.drift bounds |d| and |d′| over
+  // the preimages in S (whose values lie within |d| of it: a bound D0 that the bound found keeps); with |d′| < 1 there is at
+  // most one there, H_t's own. The table blends where that is at most REV_BLEND_PX px at the most it is zoomed in (REV_ZOOM
+  // times its scale)
+  const REV_BLEND_PX = 0.25;
+  function revBlend(r, b) {
+    const { p, fp, ll, t0 } = b.natData, Y = r.tab.S, k = CX.scale(CX.exp(CX.scale(ll, t0 - 1)), 1 / t0), c0 = CX.sub(CX.add(CX.scale(p, 1 - t0), CX.scale(fp, t0)), CX.mul(k, fp));
+    const yc = CX.C((Y.x0 + Y.x1) / 2, (Y.y0 + Y.y1) / 2), hd = Math.hypot(Y.x1 - Y.x0, Y.y1 - Y.y0) / 2;
+    let D0 = hd / 16, dr = null;
+    for (let i = 0; i < 4 && !(dr && dr.d <= D0); i++) {
+      if (dr) D0 = 1.25 * dr.d;
+      dr = Reversion.drift(r.tab.packed, { alpha: k, beta: c0, gamma: 1 / t0, delta: CX.scale(p, 1 - 1 / t0), q: CX.div(CX.sub(yc, c0), k), rq: (hd + D0) / CX.abs(k), Y });
+      if (!dr) return null;
+    }
+    r.drift = dr;
+    return dr.d <= D0 && dr.dp < 1 && 0.25 * dr.dp * dr.d * r.scale * REV_ZOOM <= REV_BLEND_PX ? { box: Y } : null;
   }
   // the test hook's view: {key (glideRevKey), cur and warm ({id, step, ms, cells, S}: the table in use and one being warmed),
   // busy (a build under way), failed (the requests not asked for again), off, fading (a fade under way, glideRevFade),
@@ -240,6 +260,6 @@
     if (o && 'prune' in o) { revNoPrune = !o.prune; for (const r of [revCur, revWarm]) if (r) GLR.revFree(r.tab); revCur = revWarm = null; requestRender('L'); }
     // (a held build let go starts then: the wait's bound and its cap count from it)
     if (o && 'hold' in o) { revHold = !!o.hold; if (!revHold && revHeld && revWorker) { if (revBusy) revBusy.t0 = performance.now(); if (revAwait) revAwait.t0 = performance.now(); revWorker.postMessage(revHeld); revHeld = null; } }
-    const sum = (r) => (r ? { id: r.id, step: r.step, ms: Math.round(r.ms), cells: r.cells, refs: r.tab.packed.refs.length, S: r.S } : null);
+    const sum = (r) => (r ? { id: r.id, step: r.step, ms: Math.round(r.ms), cells: r.cells, refs: r.tab.packed.refs.length, S: r.S, blend: r.tab.blend === undefined ? null : !!r.tab.blend, drift: r.drift || null } : null);
     return { key: glideRevKey(), cur: sum(revCur), warm: sum(revWarm), busy: !!revBusy, failed: [...revFailed], off: revOff, fading: !!revFade, fade: revFade ? { id: revFade.id, alphas: revFade.alphas } : revFadeLast, awaiting: !!revAwait, awaitN: revAwaitN, jobs: { warm: svInvWarmKey === svInvKey(), left: svInvJobs.length }, lands: revLands.slice(), takes: revTakes.slice(), awaitWhy: revAwaitWhy };
   }
