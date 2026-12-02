@@ -1,10 +1,11 @@
 // The region's boundary in a Douady–Hubbard glide is one whole line, from the rim of the glide's range to plane b's
 // |w| = 1 line at rest. The map (N 24, Everywhere, the Plane) glides from plane z to w₁ onto the outside of the unit
 // disc: its frame at u carries the colour onto the outside of the rim H_u(∂M), and the colour's |w| = 1 line is that
-// rim (src/app/19-steps-arrive.js, svRimGlide). Zoomed out (s 27.5) and in (s 110, and s 440 at arrival), frozen at u in SCALES. The rim's
-// place on each degree around the centre is the CPU's: the outermost w along the ray from the centre with no member
-// (InvOps' NEWT op of Inverse.homOps at the frame's u, by bisection to RIM_TOL px), past any hair of the range thinner than
-// a pixel. A degree's whiteness is its whitest pixel's darkest channel within BAND px of a place, the hatch's greys left out. Rows:
+// rim (src/app/19-steps-arrive.js, svRimGlide). Zoomed out (s 27.5) and in (s 110, and s 440 at arrival), frozen at u
+// in SCALES. The rim's place on each degree around the centre is the CPU's: the outermost w along the ray from the centre
+// with no member (InvOps' NEWT op of Inverse.homOps at the frame's u, by bisection to RIM_TOL px), past any hair of the
+// range thinner than a pixel. A degree's whiteness is its whitest pixel's darkest channel within BAND px of a place, the
+// hatch's greys left out. Rows:
 // (every row reads only the degrees whose places lie on the pane)
 // - control: at rest on plane w₁ the |w| = 1 line is white on every degree within BAND px of the circle of radius s (which
 //   places the pane's centre and scale) at an opacity of A_MIN or more; WHITE is its whiteness's 10th percentile less WHITE_TOL;
@@ -18,12 +19,14 @@
 //   lies GAP px or more inside the rim, with no part of the rim within GAP px of it (no point of the glide has arrived there),
 //   the circle's opacity within 1 px, over the brighter of the colours 4 px either side, is under LINE_A (plane b's own |w| = 1
 //   line under the glide's colour is not a second line there: a whole line's pixel nearest its middle has 0.43 or more; a line
-//   is brighter than both sides, a step of plane b's tiles or the hatch's stripes than one; a fragment along a hair, fainter), but for the ANTENNA degrees about 180, where the rim's hair along the real axis (the image of
-//   the set's antenna, thinner than a pixel) crosses the circle; and control: each scale with such frames reads that many in
-//   one of them (the rim near arrival lies closer to the circle than GAP, where the row has nothing to read);
-// - arrival: placed at u END (a glide's last frame at the normal speed lies about there or nearer 1), also at s 440, the line's place, its whitest
-//   pixel's radius along each ray within BAND + 2 px of the circle, lies on the mean within ARRIVE_PX of the line's at rest
-//   (the step to rest; the rim itself is still (1 - u) |z - f(z)| s from the circle, under 0.5 px at s 440).
+//   is brighter than both sides, a step of plane b's tiles or the hatch's stripes than one; a fragment along a hair, fainter),
+//   but for the ANTENNA degrees about 180, where the rim's hair along the real axis (the image of the set's antenna, thinner
+//   than a pixel) crosses the circle; and control: each scale with such frames reads that many in one of them (the rim near
+//   arrival lies closer to the circle than GAP, where the row has nothing to read);
+// - arrival: placed at u END (a glide's last frame at the normal speed lies about there or nearer 1), also at s 440: the
+//   line's place, its whitest pixel's radius along each ray within BAND + 2 px of the circle, lies on the mean within
+//   ARRIVE_PX of the line's at rest (the step to rest; the rim itself is still (1 - u) |z - f(z)| s from the circle, under
+//   0.5 px at s 440).
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -60,17 +63,16 @@ const RING = (tag, u, s) => `(() => {
     for (let r = r0; r <= r1; r += 0.25) { const w = whiteAt(Math.round(X0 + r * Math.cos(th)), Math.round(Y0 - r * Math.sin(th))); if (w > best) { best = w; at = r; } }
     return at;
   };
-  // (a line's opacity from its whitest pixel w on th about radius r, over the colour BAND + 2 px outside it, off the ray by 3 px
-  // either way, the darker (the pane's axes run along the rays at 0, 90, 180 and 270 degrees): w = bg + a (255 - bg))
+  // (the opacity a of a line whose whitest pixel is w over a colour of whiteness bg: w = bg + a (255 - bg))
+  const over = (w, bg) => +(bg >= 250 ? 1 : Math.max(0, (w - bg) / (255 - bg))).toFixed(3);
   // (the opacity of a line on the circle from its whitest pixel w on th about radius r, over the brighter of the colours 4 px in
-  // and out along th: w = bg + a (255 - bg))
-  const opaAt = (w, r, th) => {
-    const bg = Math.max(...[-4, 4].map((e) => whiteAt(Math.round(X0 + (r + e) * Math.cos(th)), Math.round(Y0 - (r + e) * Math.sin(th)))));
-    return +(bg >= 250 ? 1 : Math.max(0, (w - bg) / (255 - bg))).toFixed(3);
-  };
+  // and out along th)
+  const opaAt = (w, r, th) => over(w, Math.max(...[-4, 4].map((e) => whiteAt(Math.round(X0 + (r + e) * Math.cos(th)), Math.round(Y0 - (r + e) * Math.sin(th))))));
+  // (a line's opacity from its whitest pixel w on th about radius r, over the colour BAND + 2 px outside it, off the ray by 3 px
+  // either way, the darker (the pane's axes run along the rays at 0, 90, 180 and 270 degrees))
   const opa = (w, r, th) => {
-    const R = r + ${BAND} + 2, bg = Math.min(...[-1, 1].map((e) => whiteAt(Math.round(X0 + R * Math.cos(th + e * 3 / R)), Math.round(Y0 - R * Math.sin(th + e * 3 / R)))));
-    return +(bg >= 250 ? 1 : Math.max(0, (w - bg) / (255 - bg))).toFixed(3);
+    const R = r + ${BAND} + 2;
+    return over(w, Math.min(...[-1, 1].map((e) => whiteAt(Math.round(X0 + R * Math.cos(th + e * 3 / R)), Math.round(Y0 - R * Math.sin(th + e * 3 / R))))));
   };
   // (whether some part of the rim lies within rad px of the place at radius r on th: members and none around it)
   const rimNear = (r, th, rad) => {
@@ -149,7 +151,7 @@ for (const [s, US] of SCALES) {
     if (u >= JUDGED) ok(`${tag}: the line: on every degree its opacity within ${BAND} px of the rim is ${A_MIN} or more (no gaps)`, gaps.length === 0, info[tag]);
     if (u >= ONE && read.length >= READ_MIN) {
       judgedOne++;
-      ok(`${tag}: one line: where the circle of radius s lies ${GAP} px or more inside the rim, it is not white`, second.length === 0, info[tag]);
+      ok(`${tag}: one line: where the circle of radius s lies ${GAP} px or more inside the rim, no line lies on it (its opacity under ${LINE_A})`, second.length === 0, info[tag]);
     }
     if (u < END) continue;
     const off = r.out.map((o, d) => (o.axisC || o.off || rest.out[d].off ? null : o.peak - rest.out[d].peak)).filter((x) => x !== null);
