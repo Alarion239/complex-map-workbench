@@ -9,8 +9,30 @@
   // in the points texture (unit 4) at uShOff holds the clip primitive (header, 2 texels per piece) and the polygon's
   // vertices, or the polylines' group boxes and vertices.
   // IX_RECORD(L, D, cov) is a hook for the parity test (test/glsl_inverse_test.js), empty here.
-  // The buffer's final order (the CPU twin is Inverse.order): ixTieOrder puts the walk's buffer front to back. Needs IX_B, IX_TIE_D, ixTieBand, nb and the buffer arrays bD, bZ, bC, bCol; a standalone shader of the
-  // test (test/glsl_tie_order_cmd.js) declares them and includes this text.
+  // The buffer's final order (the CPU twin is Inverse.order): ixTieOrder puts the walk's buffer front to back. Needs IX_B, IX_TIE_BAND's text, nb and the buffer arrays bD, bZ, bC, bCol; a standalone shader of the
+  // test (test/glsl_tie_order_cmd.js) declares them and includes both texts.
+  // The tie bands, which the order, the admission and the early stops use; the tie-order test compiles them too. ixTieBand:
+  // the sheet key's band (Inverse.tieBand), Inverse.front's TIE_D, 2^-14 octave and the same part of D (2^-14 =
+  // 0.00006103515625). On a frame of a glide toward a plane whose map has a rotation the glide's map lacks (the steps
+  // view's svGlideTie): ixKeepBand, the band uIxTieW wide (Inverse.keepBand; TIE_D's elsewhere), keeps the walk going and
+  // admits the rotation's partners, and ixOrbit tells partners apart: z2 about the rotation's centre uIxRot.xy at an angle
+  // from z1 within uIxRot.w of a multiple of 2 pi / uIxRot.z (the rotation's order; below 2 none; a point at the centre
+  // is no other's partner) and at a distance from it within the factor e^uIxRot.w of z1's, as a rotation keeps it (the
+  // next layer's preimages, at the same angles further out, are no partners; Inverse.orbit). In the order, ixTied: two entries tie when their keys do or, on such a frame,
+  // when they are the rotation's partners within the keep band (Inverse.order's); of equal smallest keys the tie rule's
+  // winner is the one whose partners count.
+  const IX_TIE_BAND = `const float IX_TIE_D = 0.00006103515625;
+uniform float uIxTieW; uniform vec4 uIxRot;
+float ixTieBand(float D) { return IX_TIE_D * (1.0 + D); }
+float ixKeepBand(float D) { return max(IX_TIE_D, uIxTieW) * (1.0 + D); }
+bool ixOrbit(vec2 z1, vec2 z2) {
+  if (uIxRot.z < 2.0) return false;
+  vec2 a = z1 - uIxRot.xy, b = z2 - uIxRot.xy;
+  if (a == vec2(0.0) || b == vec2(0.0)) return false;
+  float f = atan(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y) * uIxRot.z / 6.283185307179586;
+  return abs(f - floor(f + 0.5)) * 6.283185307179586 / uIxRot.z <= uIxRot.w && abs(log(length(b) / length(a))) <= uIxRot.w;
+}
+`;
   const IX_TIE_ORDER = `
 // the tie rule: a before b when its tie point has the larger Im z, then the larger Re z
 bool ixTieWins(vec2 t1, vec2 t2) {
@@ -19,6 +41,7 @@ bool ixTieWins(vec2 t1, vec2 t2) {
 }
 // two keys tie when equal or within the tie band of each other (Inverse.dTie)
 bool ixKeyTie(float D1, float D2) { return D1 == D2 || abs(D1 - D2) <= ixTieBand(min(D1, D2)); }
+bool ixTied(float D1, vec2 z1, float D2, vec2 z2) { return ixKeyTie(D1, D2) || (uIxTieW > IX_TIE_D && abs(D1 - D2) <= ixKeepBand(min(D1, D2)) && ixOrbit(z1, z2)); }
 // buffer entries i and j swap
 void ixSwap(int i, int j) {
   float d = 0.0; vec2 z = vec2(0.0); float c = 0.0; highp uint col = 0u;
@@ -33,20 +56,20 @@ void ixSwap(int i, int j) {
 void ixTieOrder() {
   bool tie = false;
   for (int i = 0; i < IX_B - 1; i++) if (i + 1 < nb && bD[i + 1] - bD[i] <= ixTieBand(bD[i])) tie = true;
-  if (!tie) return;
+  if (!tie && !(uIxTieW > IX_TIE_D)) return;
   for (int r = 0; r < IX_B - 1; r++) {
     if (r + 1 >= nb) break;
     float dmin = bD[r];
     int best = r;
     for (int j = 1; j < IX_B; j++) {
       if (j <= r || j >= nb) continue;
-      if (bD[j] < dmin) { dmin = bD[j]; best = j; }
+      if (bD[j] < dmin || (bD[j] == dmin && ixTieWins(bZ[j], bZ[best]))) { dmin = bD[j]; best = j; }
     }
-    vec2 bz = bZ[best];
+    vec2 bz = bZ[best], zmin = bz;
     float bd = bD[best];
     for (int j = 0; j < IX_B; j++) {
       if (j < r || j >= nb || j == best) continue;
-      if (ixKeyTie(dmin, bD[j]) && (ixTieWins(bZ[j], bz) || (bz == bZ[j] && bD[j] < bd))) { bz = bZ[j]; bd = bD[j]; best = j; }
+      if (ixTied(dmin, zmin, bD[j], bZ[j]) && (ixTieWins(bZ[j], bz) || (bz == bZ[j] && bD[j] < bd))) { bz = bZ[j]; bd = bD[j]; best = j; }
     }
     if (best != r) ixSwap(r, best);
   }
@@ -62,12 +85,9 @@ void ixTieOrder() {
 #endif
 const float IX_LN2 = 0.6931471805599453;
 const float IX_BIG = 1e9;
-// (the sheet key's tie band, Inverse.front's TIE_D: 2^-14 octave and the same part of D; 2^-14 = 0.00006103515625)
-const float IX_TIE_D = 0.00006103515625;
-float ixTieBand(float D) { return IX_TIE_D * (1.0 + D); }
-// (the early stops' margin: the tie band and 2^-8 octave more for the error of the lower bounds: Inverse's stopBand)
+${IX_TIE_BAND}// (the early stops' margin: the keep band and 2^-8 octave for the lower bounds' error: Inverse's stopBand)
 const float IX_STOP_D = 0.00390625;
-float ixStopBand(float D) { return IX_STOP_D + ixTieBand(D); }
+float ixStopBand(float D) { return IX_STOP_D + ixKeepBand(D); }
 #if IX_LAM
 #define IX_HASLAM(L) (L).hasLam
 #else
@@ -358,24 +378,28 @@ void ixDirHalf(vec2 d, float th, vec2 dLX, vec2 dLY, float sg, out float s, out 
 }
 #ifdef IX_CARRY
 // the chain's stages (a, b], G = chainRange(., a, b), at z, z + dX and, unless an, z + dY: g0 = G(z), gx = G(z + dX) - g0,
-// gy = G(z + dY) - g0 (0 with an); with bk also at z - dX and z - dY, the backward differences gbx = g0 - G(z - dX)
-// and gby = g0 - G(z - dY) (gx and gy without: no bend). One chainRange call site, in a loop whose trip count is a
-// uniform: a shader compiler inlines every call, so five calls would hold five copies of the chain (the carried
-// colour's and a later plane's shape's points, ixCarryCol and ixShapePx). IX_CHAIN3_CALLS (SwiftShader, invSources):
-// three calls, as SwiftShader's compiler (Subzero) links the loop some 20 times slower than the three copies; there
-// bk is not taken (no backward differences: two more copies of the chain would add their link time)
-void ixChain3(vec2 z, vec2 dX, vec2 dY, int a, int b, bool an, bool bk, out vec2 g0, out vec2 gx, out vec2 gy, out vec2 gbx, out vec2 gby) {
+// gy = G(z + dY) - g0 (0 with an); with bk 1 also at z - dX and z - dY, the backward differences gbx = g0 - G(z - dX)
+// and gby = g0 - G(z - dY) (gx and gy with bk 0: no bend); with bk 2 a backward difference only where the forward one
+// is not finite, and taken for it (gx, gy and gbx, gby alike): a pixel whose footprint ends where the chain has no value,
+// a point by the edge of a set with none (the Douady-Hubbard map's Mandelbrot set), keeps a footprint from its other
+// side, at no cost to the other pixels. One chainRange call site, in a loop whose trip count is a uniform: a shader
+// compiler inlines every call, so five calls would hold five copies of the chain (the carried colour's and a later
+// plane's shape's points, ixCarryCol and ixShapePx). IX_CHAIN3_CALLS (SwiftShader, invSources): three calls, as
+// SwiftShader's compiler (Subzero) links the loop some 20 times slower than the three copies; there no backward
+// difference is taken (two more copies of the chain would add their link time)
+void ixChain3(vec2 z, vec2 dX, vec2 dY, int a, int b, bool an, int bk, out vec2 g0, out vec2 gx, out vec2 gy, out vec2 gbx, out vec2 gby) {
 #ifdef IX_CHAIN3_CALLS
   g0 = chainRange(z, a, b); gx = chainRange(z + dX, a, b) - g0; gy = an ? vec2(0.0) : chainRange(z + dY, a, b) - g0;
   gbx = gx; gby = gy;
 #else
   g0 = vec2(0.0); gx = g0; gy = g0; gbx = g0; gby = g0;
   for (int k = 0; k < 5 * uIxOne; k++) {
-    if ((k == 2 && an) || (k >= 3 && !bk)) continue;
+    if ((k == 2 && an) || (k >= 3 && (bk == 0 || (bk == 2 && (k == 3 ? ixFin(gx) : an || ixFin(gy)))))) continue;
     vec2 g = chainRange(k == 0 ? z : k == 1 ? z + dX : k == 2 ? z + dY : k == 3 ? z - dX : z - dY, a, b);
     if (k == 0) g0 = g; else if (k == 1) gx = g - g0; else if (k == 2) gy = g - g0; else if (k == 3) gbx = g0 - g; else gby = g0 - g;
   }
-  if (!bk) { gbx = gx; gby = gy; }
+  if (bk == 2) { if (!ixFin(gx)) gx = gbx; if (!an && !ixFin(gy)) gy = gby; }
+  if (bk != 1) { gbx = gx; gby = gy; }
 #endif
 }
 #endif
@@ -392,12 +416,12 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
     if (!zf) return;
     vec2 g0, gx, gy, gbx, gby;
     bool bk = uEdgeOnly == 1;
-    ixChain3(z, dX, dY, uGs, uShStage, false, bk, g0, gx, gy, gbx, gby);
+    ixChain3(z, dX, dY, uGs, uShStage, false, bk ? 1 : 0, g0, gx, gy, gbx, gby);
     if (!ixFin(g0) || !ixFin(gx) || !ixFin(gy)) return;
     // (the band's distance is linear in the footprints' images: where a footprint's forward and backward images differ
     // by more than IX_BEND of the larger, as about a critical value of the frame's map, whose inverse's footprint
     // grows without bound, that distance is not the pixel's: the region's sign alone, and no band, invLeaf)
-    ixNonLin = bk && (!ixFin(gbx) || !ixFin(gby) || length(gx - gbx) > IX_BEND * max(length(gx), length(gbx)) || length(gy - gby) > IX_BEND * max(length(gy), length(gby)));
+    ixNonLin = bk && (!ixFin(gbx) || !ixFin(gby) || cx_abs(gx - gbx) > IX_BEND * max(cx_abs(gx), cx_abs(gbx)) || cx_abs(gy - gby) > IX_BEND * max(cx_abs(gy), cx_abs(gby)));
     if (ixNonLin) {
       // (unless a boundary crosses the footprint, as where a region's preimages meet at the critical value: its band
       // stays. The level at the footprint's five images changes sign among them, or for a curve one of them is within
@@ -412,7 +436,7 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
         lo = min(lo, l); hi = max(hi, l);
       }
       ixArcQ = aq;
-      float reach = max(max(length(gx), length(gbx)), max(length(gy), length(gby)));
+      float reach = max(max(cx_abs(gx), cx_abs(gbx)), max(cx_abs(gy), cx_abs(gby)));
       bool curve = (uShape.x >= 11 && uShape.x <= 18) || uShape.x == 20;
       if (!fin || (curve ? hi >= -reach : lo <= 0.0 && hi >= 0.0)) ixNonLin = false;
     }
@@ -824,7 +848,7 @@ ${B >= 8 ? '  if (!fast) {\n' : ''}  for (int i = 0; i < IX_B; i++) if (i < nb &
       for (int j = 0; j < IX_B; j++) if (j < nb && bD[j] < bD[i]) below++;
       if (below < min(ixK(), nb)) dK = dK == 1e38 ? bD[i] : max(dK, bD[i]);
     }
-    if (pos >= IX_B || !(D - dK <= ixTieBand(dK))) { ixRest(cv); return; }
+    if (pos >= IX_B || !(D - dK <= ixKeepBand(dK))) { ixRest(cv); return; }
   }
 ${B >= 8 ? '  }\n' : ''}  if (nb == IX_B) ixRest(bC[IX_B - 1]);
   highp uint col = ixShadeAdm(z, zf, dX, dY, L, pv, pq, pk, pg, phl, plam, dLX, dLY);
