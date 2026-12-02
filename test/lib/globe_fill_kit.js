@@ -1,4 +1,4 @@
-// The globe suites' shared pixel check (p3_accept_cmd.js, p3_accept_steps_cmd.js, steps_globe_export_cmd.js): a globe pane's fill against the truth.
+// The globe suites' shared pixel check (p3_accept_steps_cmd.js, steps_globe_export_cmd.js): a globe pane's fill against the truth.
 // An expression for eval in a suite, which supplies ev and settled: `const { grab, globeCheck, neutralFrame, handedness, countPicks, FILL_DIFF, EPI, ANNULUS } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'globe_fill_kit.js'), 'utf8'))`.
 // globeCheck(side, cls, step, mode, id) picks each pixel's point with the page's pick of X's pane (__cmwSphereWL: the
 // pane drawn, side 'L'). A sample is fill when its frame differs from a reference frame without the fill by more than FILL_DIFF
