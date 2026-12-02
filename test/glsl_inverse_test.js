@@ -15,8 +15,10 @@
 //  clip   ixShapeClip against Region.shapeClip on random lines per shape kind (complements included; a line float32
 //         cannot place, one whose crossings its inputs' float32 rounding moves past the tolerance, left out)
 //  fs     REGION_FS(false / true) byte-identical to the fixtures (SPEC 6.1; patterns 0-8 since P3)
-//  rev    Γ's glide frame by its series-reversion table (#1937: Inverse.homOps with revOf, a REV op between two AFFs; a plan
-//         of other ops fails) at u = 0.5, 0.75 and 0.999, over a rectangle that covers the table's box: the recording
+//  rev    Γ's glide frame by its series-reversion table (#1937: Inverse.homOps with revOf, a REV op between two AFFs after a
+//         BLEND; a plan of other ops fails) at u = 0.5, 0.75 and 0.999, and at u = 5e-4, below Γ's zoom's t0, where the
+//         BLEND mixes the table's preimage at t0 with the pixel (#2901; the table's blend box its S), over a rectangle
+//         that covers the table's box: the recording
 //         program's leaves against Inverse.enumerate's at random points of the window, as the walk compares them (z
 //         within 2e-3 (1 + |z|), the same visited count; a point whose CPU leaf paths change within 2e-4 (1 + |w|)
 //         skipped)
@@ -960,14 +962,15 @@ void main() {
     const steps = [St('gamma')], built = steps.map(Funcs.build), b = built[0];
     const S = { x0: -4, x1: 4, y0: -3, y1: 3 };
     const tab = Reversion.build({ f: b.f, df: (z) => CX.mul(CX.gamma(z), CX.digamma(z)), fInto: CX.gammaInto, S, V: S, tol: 0.005, K: 10, poles: b.poles });
+    tab.blend = { box: S };
     const shape = { id: 'rv', kind: 'rect', a: [-3.9, -2.9], b: [3.9, 2.9] }, win = { x0: -3, x1: 3, y0: -2, y1: 2 }, pix = 0.01, px32 = Math.fround(pix);
     GLR.setChain(GLChain.build(steps, built));
     GLR.packShapes([shape], { debounce: false });
-    for (const t of [0.5, 0.75, 0.999]) {
+    for (const t of [0.5, 0.75, 0.999, 5e-4]) {
       const planBuilt = [Inverse.homBuilt(b, Inverse.homOps(b, t, { revOf: (x) => (x === b ? tab : null) }))];
       const plan = Inverse.planChain(steps, planBuilt), prep = plan.ok && Inverse.prepare(plan, { win, shape });
       RV.ops.push(plan.ok ? plan.ops.map((o) => o.kind).join(',') : 'none: ' + plan.reason);
-      if (!prep || !prep.ok || RV.ops[RV.ops.length - 1] !== 'AFF,REV,AFF') { RV.failCount++; RV.fails.push({ t, bad: ['no REV plan: ' + RV.ops[RV.ops.length - 1]] }); continue; }
+      if (!prep || !prep.ok || RV.ops[RV.ops.length - 1] !== 'BLEND,AFF,REV,AFF') { RV.failCount++; RV.fails.push({ t, bad: ['no REV plan: ' + RV.ops[RV.ops.length - 1]] }); continue; }
       const pts = Array.from({ length: NP }, () => C(Math.fround(rf(win.x0, win.x1)), Math.fround(rf(win.y0, win.y1))));
       const data = new Float32Array(1024 * 2 * 4);
       pts.forEach((w, i) => { data[4 * i] = w.re; data[4 * i + 1] = w.im; data[4 * i + 2] = px32; });
