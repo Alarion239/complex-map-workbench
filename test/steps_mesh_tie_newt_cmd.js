@@ -1,7 +1,9 @@
 // The carried meshes' frames of a map whose sheets tie, where the inverse pass does not draw (#1054): z³ then cos, colour
 // from z, Everywhere. About the window's centre every w has three sheets of z³ at the same distance D, so the sheet key
-// alone decides which one is in front (larger Im z, the tie order). Its plane at rest (cos has no exact inverse) and its
-// glide a step at a time from plane 1 to 2 are both drawn by the carried meshes (the rest and glide records say 'mesh').
+// alone decides which one is in front (larger Im z, the tie order). Its plane at rest, forced forward (__cmwForceForward:
+// Everywhere the inverse pass draws it, by the far cover of the whole plane through z³, #2823), and its glide a step at a
+// time from plane 1 to 2, forced forward too (__cmwForceForward(['__svGlide'])), are both drawn by the carried meshes (the
+// rest and glide records say 'mesh').
 // The frame has to be as smooth as the same frame with the window moved off z = 0 by OFF_CX: there the three sheets are at
 // different distances, so none tie and the key orders them by D, through the same meshes, the same map and cos's same
 // detail. A front sheet that flips from one triangle of the mesh to the next (the tie decided by the mesh's own error in
@@ -68,6 +70,8 @@ const bandShift = async () => {
 // plane 2 at rest, the window's centre at cx
 const restFrame = async (cx, steps) => {
   await open(cx, steps);
+  // (z³ then cos forced forward: the carried meshes draw it, as this suite measures them; the control stays exact)
+  if (!steps) await ev(`__cmwForceForward(['__svAll']); 1`);
   await toPlane(2);
   await settled({ max: REST_WAIT, until: '!!__cmwSteps().rest && __cmwSteps().rest.a === 2' });
   const rest = await ev('(() => { const r = __cmwSteps().rest; return r && { a: r.a, path: r.path }; })()');
@@ -76,6 +80,8 @@ const restFrame = async (cx, steps) => {
 // the glide from plane 1 to 2, a step at a time, frozen past FREEZE_X, the window's centre at cx
 const glideFrame = async (cx) => {
   await open(cx);
+  // (the glide forced onto the carried meshes, which this suite measures: the inverse pass draws it, as at rest)
+  await ev(`__cmwForceForward(['__svGlide']); 1`);
   await toPlane(1);
   await ev(`__cmwSteps({ clock: ${GLIDE_CLOCK_MS} })`); await ev('__cmwSteps({ go: 2 })');
   await settled({ max: GLIDE_WAIT, until: `__cmwSteps().x > ${FREEZE_X}`, only: true });
@@ -124,6 +130,7 @@ const discRough = async () => {
   return { n: px.length, rough: n, share: n / px.length };
 };
 await open(0);
+await ev(`__cmwForceForward(['__svAll']); 1`);
 await toPlane(2);
 const preOk = await settled({ max: PRE_WAIT, until: `__cmwSteps().carryPre > 0 && ${DRAWN}` });
 await ev(LEFT_PAPER);

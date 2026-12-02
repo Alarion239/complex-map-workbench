@@ -217,8 +217,14 @@ for (const [steps, b, us] of [[[{ type: 'ijouk', repeat: { n: 3, len: 1 } }], 1,
     await ready();
     await ev(HELP);
     await ev(typeof example === 'object' ? `__cmwScene(${JSON.stringify(example)}), 1` : `__cmwExample(${example}), 1`);
+    // (the chain adopted before the scope is set: the steps view opens on the example's own scope when it takes the
+    // view (Views.svOf), which can land after a scope set at once and put it back, as on Chrome without its native
+    // Vulkan flags; #2683)
+    await adopted();
     await ev(`__cmwSteps({ bare: true, scope: '${scope}' }), 1`);
     await settled({ max: 120000, until: '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !__cmwSvKey().busy' });
+    const kept = await ev('__cmwSteps().scope');
+    ok(`a page loaded for a scrub keeps the scope it was set to (${scope})`, kept === scope, kept);
     if (hold) await holdIdle();
     await ev(`__cmwSteps({ poleFrameMs: ${FRAME_SEARCH_MS}, dropTracks: true, x: ${x} }), 1`);
   };
@@ -366,7 +372,11 @@ for (const [steps, b, us] of [[[{ type: 'ijouk', repeat: { n: 3, len: 1 } }], 1,
     await go(`${BASE}/test.html?ns=gf${Date.now()}&lang=en&view=steps`);
     await ready();
     await ev(`__cmwAddStep('custom', { expr: ${JSON.stringify(first)} }, 0), 1`);
+    // (adopted first, as load's page is: the scope set below is kept)
+    await adopted();
     await ev("__cmwSteps({ bare: true, scope: 'in' }), __cmwSteps({ T: 0 }), __cmwSteps({ x: 0.5 }), 1");
+    const kept = await ev('__cmwSteps().scope');
+    ok(`${first}'s page keeps the scope it was set to (in)`, kept === 'in', kept);
     let wait = await settled({ max: 60000, until: held });
     if (first !== SECOND) {
       await ev(`window.__gfG = __cmwSteps().glide, __cmwStepParam(0, 'expr', ${JSON.stringify(SECOND)}), 1`);
