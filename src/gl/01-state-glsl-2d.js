@@ -183,9 +183,9 @@ vec3 nanHatch(vec2 fc, float dpr) {
 float iso0(float x, float w, float px) { float d = abs(x) / max(w, 1e-30); return 1.0 - smoothstep(0.5 * px - 0.5, 0.5 * px + 0.6, d); }
 // the |w| = 1 line (ln |w| = 0) at lr = ln |w|, footprint flr, faded out as flr falls from 4e-6 to 1e-6, where w's own
 // rounding would place its pixels at random (w = (e^z - 1)/(e^z + 1) at |Re z| > 10). rim (uRim) in [0, 1]: that share of the way
-// outside it to its inner half-strength edge 0.5 px out, where a glide's colour whose range's rim it is covers its pixels wholly;
-// in [-1, 0): at opacity 1 + rim
-float iso0lr(float lr, float flr, float px, float rim) { return min(1.0 + rim, 1.0) * iso0(lr - max(rim, 0.0) * (0.5 * px + 0.55) * flr, flr, px) * smoothstep(1e-6, 4e-6, flr); }
+// outside it to its inner half-strength edge on it (a glide's colour whose range's rim it is, which no point inside the rim
+// draws: the rim's pixel, half covered, keeps the line's half); in [-1, 0): at opacity 1 + rim
+float iso0lr(float lr, float flr, float px, float rim) { return min(1.0 + rim, 1.0) * iso0(lr - max(rim, 0.0) * (0.5 * px + 0.05) * flr, flr, px) * smoothstep(1e-6, 4e-6, flr); }
 float moire(vec2 w) { return smoothstep(0.18, 0.45, max(w.x, w.y)); }
 // isolines fade out where they would be denser than 3 px
 float dfade(float w) { return 1.0 - smoothstep(0.15, 0.35, w); }
