@@ -40,6 +40,9 @@ const GLIDE_U = 0.4, WRONG_U = 0.75, CUT_PX = 10, WHITE = 250, MIN_PIXELS = 5000
 // seam is the map's (the CPU twin's image of the lips), not where the frames differ, and is at most SEAM_MAX of the band,
 // so a seam grown wide fails the row. SEAM_JOIN_PX: the longest segment it follows between two lip points)
 const SEAM_PX = 1, SEAM_MAX = 0.2, SEAM_JOIN_PX = 40;
+// (on the seam the CPU reference blends the two sides by 8 x 8 samples of the pixel, a box filter, and the exact pass by its
+// own cover: graded against the exact frame within SEAM_TOL there, TOL elsewhere; measured at most 7 levels apart)
+const SEAM_TOL = 2 * TOL;
 // (READ_SHIFT_PX: the induced fault's shift of the read, in pixels along x)
 const READ_SHIFT_PX = 3;
 // (the reference's pixels and bounds, at u = 0.4 over the whole band, every sheet's lips: measured, none at 0 % on both
@@ -158,7 +161,7 @@ const reference = async (c, ex, runs) => {
       // across the cut, are graded mesh against exact, measure's band, #2895)
       r.sheet.forEach((sh, p) => { if (sh === 0 && p < pa.length) apart0++; });
       const off = (col, F, i) => Math.max(...[0, 1, 2].map((ch) => Math.abs(col[ch] - F[i + ch])));
-      r.col.forEach((col, p) => { if (!col || r.sheet[p] !== 0) return; const i = 4 * (px[p][1] * W + px[p][0]), d = off(col, E, i); graded++; if (p < pa.length) gApart++; max = Math.max(max, d); if (d > ${TOL}) over++; if (!seam[px[p][1] * W + px[p][0]]) { meshN++; if (off(col, M, i) > ${TOL}) meshOver++; } });
+      r.col.forEach((col, p) => { if (!col || r.sheet[p] !== 0) return; const i = 4 * (px[p][1] * W + px[p][0]), d = off(col, E, i), onSeam = seam[px[p][1] * W + px[p][0]]; graded++; if (p < pa.length) gApart++; max = Math.max(max, d); if (d > (onSeam ? ${SEAM_TOL} : ${TOL})) over++; if (!onSeam) { meshN++; if (off(col, M, i) > ${TOL}) meshOver++; } });
       const share = (m) => +(m / Math.max(1, graded)).toFixed(4);
       return { n: r.n, sheets: r.sheets, none: +(r.none / r.n).toFixed(4), copy: +(Object.keys(r.front).filter((sh) => +sh > 0).reduce((t, sh) => t + r.front[sh], 0) / r.n).toFixed(4), flipped: r.flipped, cover: r.cover, alike: r.alike, off: r.off, line: r.line, graded, apart: +(gApart / Math.max(1, apart0)).toFixed(4), apart0, over: share(over), max: Math.round(max), meshOver: +(meshOver / Math.max(1, meshN)).toFixed(4), meshN, band: [apart.length, near.length] };
     });

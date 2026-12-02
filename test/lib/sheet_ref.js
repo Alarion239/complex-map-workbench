@@ -43,7 +43,7 @@
 // covered pixel's when all its samples share one, else -1) or null }.
 // The page needs pixel_diff.js's SCRIPT (window.__giRange) defined first.
 (() => {
-  const SPAN = 1.5, FLIP_ARG = 0.05, SING_MIN_PX = 1e-3, SING_ANGLES = 8, COVER_PX = 0.75, COVER_N = 4;
+  const SPAN = 1.5, FLIP_ARG = 0.05, SING_MIN_PX = 1e-3, SING_ANGLES = 8, COVER_PX = 0.75, COVER_N = 8;
   // (a root is kept when |H_u(z) - w| is within RES of 1 + |w|; two roots on a sheet within SAME of 1 + |z| are one)
   const RES = 1e-9, SAME = 1e-6, ITERS = 40;
   const SCRIPT = `window.__sheetRef = (o) => {
