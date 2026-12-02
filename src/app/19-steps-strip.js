@@ -1,13 +1,15 @@
   // ---------------- the carried colour's strips along a cut's lips (#1108; GLR.carryStrip, src/gl/03-carry-strip.js) ----------------
   // After a sheet's carried meshes (svCarryRegions, the chain as it is or a copy under svOnSheets), the strips along the
-  // two lips of the source cut's image fill the sliver a pixel wide that the meshes' chords leave there. Drawn where plane
-  // s, the glide's points, is step b's input plane and step b is a multivalued step whose sheet the GPU reads as data
-  // (SV_SHEET_STEPS), its cut a ray from 0 at its angle (svCut); the lip's |z| over SV_STRIP_R times the pane's
+  // two lips of the source cut's image fill the sliver a pixel wide that the meshes' chords leave there. Drawn where
+  // plane s, the glide's points, is step b's input plane and step b is a multivalued step whose sheet the GPU reads as
+  // data (SV_SHEET_STEPS), its cut a ray from 0 at its angle (svCut); the lip's |z| over SV_STRIP_R times the pane's
   // half-diagonal in plane units, SV_STRIP_N segments a lip; a segment's place longer than SV_STRIP_LIM of the pane's
   // larger side is left out, as the meshes leave out a triangle the map sends far. Each sheet's strips are drawn right
-  // after its own meshes, in their painter's order: a copy overlaps the chain as it is in a glide frame, so a copy's strip
-  // drawn later would cover the chain's own points. SV.strip 0 (a test hook's) draws none
-  const SV_STRIP_N = 2048, SV_STRIP_R = [1e-6, 1e3], SV_STRIP_LIM = 0.35;
+  // after its own meshes, in their painter's order: a copy overlaps the chain as it is in a glide frame, so a copy's
+  // strip drawn later would cover the chain's own points. SV.strip 0 (a test hook's) draws none. SV_STRIP_N: a segment
+  // spans 8 % of |z|, its chord within a pixel of the lip's image across the pane; each segment's quads are drawn and
+  // solved whole even where the map crowds many into a pixel, near a branch point, which is most of the strips' cost
+  const SV_STRIP_N = 256, SV_STRIP_R = [1e-6, 1e3], SV_STRIP_LIM = 0.35;
   // whether a sheet's carried meshes on map, to plane b, have strips: svCarryRegions then leaves the last of the meshes'
   // shared depth to them (svCarryStrip's depth, carryDraw's)
   function svStripOn(map, b) {
