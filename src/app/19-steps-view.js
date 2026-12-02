@@ -1109,7 +1109,7 @@
   // (alphaOf, edgeOf: svInvArg's; b, a: the frame's planes, a = b - 1 unless given: svCarryAlpha's glide; gl.sat: each
   // draw blended front to back, drawInverse's saturate)
   function svDrawInverse(pane, list, paths, T, gl, t, alphaOf, edgeOf, b, a = b - 1, coarse = false) {
-    const carry = svCarryStyle(T), p0 = paths[0];
+    const carry = Object.assign(svCarryStyle(T), { rim: t != null && svRimStep(b) && paths.some((p) => svRimPlan(p.plan)) ? svRimOut(pane, b, t) : 0 }), p0 = paths[0];
     let nr = 0;
     if (t != null && p0 && p0.inv && p0.inv.nr && GLR.newtRoots) {
       try {
@@ -2134,7 +2134,7 @@
     const grid = (under, strip) => !bare && (strip ? col : !col) && GLR.drawGrid && GLR.drawGrid({ view: pane.view, dpr: pane.dpr, plane: TH.planeRGB, minor: GLR.hexRGB(TH.gridMinor), medium: GLR.hexRGB(TH.gridMedium), major: GLR.hexRGB(TH.gridMajor), axis: TH.axisRGB, unit: S.unit, unitAlpha: 0.55, under });
     svColCv = svCanvas(svColCv, pane);
     const cc = svColCv.getContext('2d');
-    const T = svT(), still = u <= SV_REST_U || b === a;
+    const T = svT(), still = u <= SV_REST_U || b === a, rimB = svRimUnderAt(pane, b, u, still);
     // (at rest on a plane that is not coloured: the inverse paths of its own frame, and while their programs link, those
     // of the glide into it at its end, svRestEnd)
     const own = still && !svColoured(a) ? svInvPaths(a, null, 'flat', { r: null }) : null, end = own && svRestEnd(a, own);
@@ -2159,7 +2159,7 @@
       if (al <= 0.01 || !svColoured(k)) return;
       if (!frame.open) { GLR.begin(pane.pw, pane.ph); frame.open = true; }
       const m = svColourMap(k);
-      GLR.drawColorPlot({ map: m, view: pane.view, dpr: pane.dpr, style: S.dc, sectors: S.sectors || 12, grid: dcGridStep(), plane: TH.planeRGB, ink: TH.inkRGB, dark: TH.dark, cauchy: null, alpha: al, exact: true, noValue, under, standIn: stand ? colourStandIn(pane, m) : null });
+      GLR.drawColorPlot({ map: m, view: pane.view, dpr: pane.dpr, style: S.dc, sectors: S.sectors || 12, grid: dcGridStep(), plane: TH.planeRGB, ink: TH.inkRGB, dark: TH.dark, cauchy: null, alpha: al, exact: true, noValue, under, standIn: stand ? colourStandIn(pane, m) : null, rim: k === b && !noValue ? rimB : 0 });
     };
     // (the glide's record, svGlideRec, of a frame that drew (drew) or not, why not (why.r), its span and its sheet copies;
     // sat: drawn front to back, colour())
@@ -2192,7 +2192,7 @@
         GLR.begin(pane.pw, pane.ph); frame.open = true;
         let kept = key !== null && key === svPlotsKey && key === svPlotsKeyB, fresh = false;
         if (key !== null && !kept && svPlotsInto(plot, a, b, SV_PLOTS, SV_PLOTS_B)) {
-          svPlotsUse.drawn++;
+          svPlotsDrawn();
           // (a plot whose program still links drew a stand-in or nothing: not a picture to keep)
           svPlotsKey = svPlotsKeyB = !GLR.frameStatus().pending ? key : null;
           fresh = kept = svPlotsKey !== null;
