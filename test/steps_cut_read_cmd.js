@@ -37,11 +37,12 @@ const TOL = 6, FRAC = 0.002, CONTROL_FACTOR = 10, CONTROL_MIN_FRAC = CONTROL_FAC
 // mapped on every sheet the frame draws. GLIDE_U is no simple fraction: at u = 1/2 the logarithm's copies k and k + 2 lie
 // alike, the frame tells them apart by its draw order alone, and the square root's cut images lie on the pixels' diagonals)
 const GLIDE_U = 0.4, WRONG_U = 0.75, CUT_PX = 10, WHITE = 250, MIN_PIXELS = 5000, LIP_SAMPLES = 4000, LIP_LOG = [-6, 4];
-// (the seam: the pixels within SEAM_PX of the cut's image, which the band rows leave out and the seam's own row grades. The
-// cut is a discontinuity of the colour: the exact pass blends a pixel across it by each side's cover (sheet_ref.js's
-// samples), the carried meshes and their strips draw it as a hard edge, so there the band's measure does not apply. The
-// seam is the map's (the CPU twin's image of the lips), not where the frames differ, and is at most SEAM_MAX of the band
-// (measured 14 % on all three), so a seam grown wide fails the row. SEAM_JOIN_PX: MASK's longest segment followed outright)
+// (the seam: the pixels within SEAM_PX of the cut's image, as MASK marks them (to about SEAM_PX + 1/2 px), which the
+// band rows leave out and the seam's own row grades. The cut is a discontinuity of the colour: the exact pass blends a
+// pixel across it by each side's cover (sheet_ref.js's samples), the carried meshes and their strips draw it as a hard
+// edge, so there the band's measure does not apply. The seam is the map's (the CPU twin's image of the lips), not where
+// the frames differ, and is at most SEAM_MAX of the band (measured 14 % on all three), so a seam grown wide fails the
+// row. SEAM_JOIN_PX: MASK's longest segment followed outright)
 const SEAM_PX = 1, SEAM_MAX = 0.2, SEAM_JOIN_PX = 40;
 // (on the seam the CPU reference blends the two sides by 8 x 8 samples of the pixel, a box filter, and the exact pass by its
 // own cover: graded against the exact frame within SEAM_TOL there, TOL elsewhere; measured at most 7 levels apart)
@@ -59,8 +60,8 @@ const REF_PX = 1200, REF_NONE = 0.01, REF_COPY = 0.2, REF_MIN_N = 300, REF_APART
 // argument: the colour is arg w's alone, within 4 levels along a ray from 20 to 300 px, rvA measured)
 const REF_PHASE_R = 0.6;
 // (each chain: cut, its source cut's angle in degrees, where the reference leaves out a point on it and its control
-// flips one beside it; sing, its branch points in plane z, where the reference seeds and holds Newton's steps; points,
-// the cut's image sampled)
+// flips one beside it; sing, its branch points in plane z, where the reference seeds and holds Newton's steps; state, a
+// saved state the scene opens instead of an example)
 const CUTS = [
   { example: 'Square root and its sheets', cut: 180, sing: [[0, 0]] },
   { example: 'Logarithm of an annulus', cut: 180, sing: [[0, 0]] },
@@ -77,7 +78,8 @@ const keep = async (what, tag) => { await settled({ max: 120000 }); return ok(wh
 // the exact frame at exactU, then the mesh frame at meshU, compared: {n, max, over, paths}. fault: the induced fault is in the
 // page's shaders from the start
 // (page code, after a glide frame at GLIDE_U: the band's mask, mask[y * W + x] = 1 within CUT_PX of the cut's image, and the
-// seam's, seam[y * W + x] = 1 within SEAM_PX of it, with cv, rc, k, W and H. The image: each lip of the source cut (the ray at
+// seam's, seam[y * W + x] = 1 within SEAM_PX of it, with cv, rc, k, W and H; mark sets the square of n px to each side of a
+// point's nearest pixel, so a pixel within n px of the image, and some up to n + 1/2 px off it, along its diagonals more. The image: each lip of the source cut (the ray at
 // c.cut, a hair to either side) mapped by the glide's CPU twin on each sheet the frame draws, the chain as it is and its
 // copies, while __cmwEval answers for one; the seam follows it along the segments between a lip's consecutive points, every
 // half pixel. A segment over SEAM_JOIN_PX is a stretch of the image when the image of its lip midpoint (the geometric mean of
@@ -144,11 +146,13 @@ const measure = async (c, ex, { exactU = GLIDE_U, meshU = GLIDE_U, fault = false
   r.paths = [exact, mesh];
   return r;
 };
-// the CPU reference over the band: plane b parked, then the exact and the mesh frames at GLIDE_U, in the Phase style with
-// canvasL's strokes and words left out; REF_PX of the band's pixels (half where the frames are more than TOL apart) worked
-// out (o: __sheetRef's own options over these) and graded against the exact frame and the mesh frame: { n, none, graded,
-// over and max (against the exact frame), meshOver (against the mesh frame, off the seam: of meshN pixels), copy (the share whose front is on a copy), flipped, apart (the share
-// of the apart pixels graded) }
+// the CPU reference over the band: plane b parked, then the exact frame, the mesh frame and the mesh frame without its
+// strips (mesh0) at GLIDE_U, in the Phase style with canvasL's strokes and words left out; REF_PX of the band's pixels off
+// the seam (half where the frames are more than TOL apart) and REF_SEAM_PX of the seam's worked out (o: __sheetRef's own
+// options over these) and graded: { n, none, graded, over and max (against the exact frame), meshOver (against the mesh
+// frame, off the seam: of meshN pixels), copy (the share whose front is on a copy), flipped, apart (the share of the apart
+// pixels graded), seam: { px (the seam's pixels), n (those graded: the principal sheet among their fronts), over (the mesh
+// frame's share not one side's colour), over0 (mesh0's), max } }
 const reference = async (c, ex, runs) => {
   await open(c, ex, 'regref', `(() => { const p = CanvasRenderingContext2D.prototype; for (const k of ['stroke', 'strokeRect', 'fillText', 'strokeText']) { const g = p[k]; p[k] = function (...a) { if (this.canvas.id !== 'canvasL') return g.apply(this, a); }; } ${PD.SCRIPT} ${REF.SCRIPT} return 1; })()`);
   await ev(`__cmwSet('lines', false); __cmwSet('morphPaths', false); __cmwSet('dc', 'phase'); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); __cmwSteps({ scope: 'all', surf: 'plane', park: 1 }); 1`);
