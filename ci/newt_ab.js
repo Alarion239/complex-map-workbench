@@ -8,7 +8,9 @@
 // from the base in at least CONTROL_MIN of its targets, else the comparison cannot see a change and the run fails. A
 // dual op's step takes no h (its derivative is the one the step writes with H), so the control also moves the derivative
 // that step takes by two float32 steps (DUAL), and must change a target of a dual op's scene (DUAL_SCENE) when the
-// record has one.
+// record has one. A control target counts as changed only when both records hold it with different hashes (a scene the
+// control build failed to record changes nothing), and a control build whose recording suite failed fails the run.
+// verdict(A, B, C) is the rule, exported for test/t_newt_ab_verdict.js; the run is the module's main.
 // Needs the browser setup of ci/README.md (CHROME_BIN, CMW_ANGLE, CMW_CHROME_ARGS). CMW_NEWT_AB_ONLY narrows the scenes.
 const fs = require('fs');
 const os = require('os');
@@ -33,7 +35,7 @@ const sh = (cmd, args, cwd, env) => {
   const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, process.env, env), maxBuffer: 1 << 28 });
   return { ok: r.status === 0, out: (r.stdout || '') + (r.stderr || '') };
 };
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'newt_ab-'));
+const tmp = require.main === module ? fs.mkdtempSync(path.join(os.tmpdir(), 'newt_ab-')) : null;
 const trees = [];
 // A tree of `ref` (a worktree), or of the working tree's files when ref is null, the working tree's recording kit copied
 // in, optionally edited by `edit(src/glsl.js text)`.
@@ -69,7 +71,7 @@ const record = (name, dir) => {
   if (!r.ok) console.log(name + ': the recording suite failed its own checks:\n' + r.out.split('\n').filter((l) => /FAIL/.test(l)).slice(0, 5).join('\n'));
   return { rec: JSON.parse(fs.readFileSync(out, 'utf8')), ok: r.ok };
 };
-// Targets that differ between two records, 'scene target'.
+// Targets that differ between two records, 'scene target': a target only one record holds counts (base against head)
 const diff = (a, b) => {
   const d = []; let n = 0;
   for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
@@ -80,29 +82,56 @@ const diff = (a, b) => {
   }
   return { n, d };
 };
-
-let code = 0;
-try {
-  const A = record('base', tree('base', BASE));
-  const B = record('head', tree('head', null));
-  const C = argv.includes('--no-control') ? null : record('control', tree('control', null, (s) => {
-    if (!s.includes(FD) || !s.includes(DUAL)) throw new Error('the control edit finds no forward difference or no dual step');
-    return s.split(FD).join(FD_CONTROL).split(DUAL).join(DUAL_CONTROL);
-  }));
-  const ab = diff(A.rec, B.rec), ac = C ? diff(A.rec, C.rec) : null;
-  console.log(`A/B: ${ab.n} targets compared, ${ab.d.length} differ${ab.d.length ? ': ' + ab.d.slice(0, 20).join('; ') : ''}`);
-  const dual = Object.keys(A.rec).some((k) => k.startsWith(DUAL_SCENE)), dualSeen = !ac || !dual || ac.d.some((k) => k.startsWith(DUAL_SCENE));
-  const seen = ac && ac.d.length >= CONTROL_MIN * ac.n && dualSeen;
-  if (ac) console.log(`control: ${ac.d.length} of ${ac.n} targets differ from the base, ${ac.d.filter((k) => k.startsWith(DUAL_SCENE)).length} of them a dual op's${seen ? '' : ` (${dualSeen ? `fewer than ${CONTROL_MIN * 100} %` : 'none of a dual op\'s'}: the comparison cannot see a change)`}`);
-  if (ab.d.length || !ab.n || (ac && !seen) || !A.ok || !B.ok) code = 1;
-  console.log(code ? 'FAIL' : ac ? 'PASS: 0 differing bits, and the control is seen' : 'PASS: 0 differing bits (no control run)');
-} catch (e) {
-  console.log('FAIL ' + e.message);
-  code = 1;
-} finally {
-  if (!argv.includes('--keep')) {
-    for (const d of trees) sh('git', ['worktree', 'remove', '--force', d], ROOT);
-    fs.rmSync(tmp, { recursive: true, force: true });
+// Targets that both records hold, and those of them whose hashes differ (the control against the base)
+const changed = (a, b) => {
+  const d = []; let n = 0;
+  for (const k of Object.keys(a)) {
+    for (const t of Object.keys(a[k])) {
+      if (!b[k] || !b[k][t]) continue;
+      n++;
+      if (a[k][t].h !== b[k][t].h) d.push(`${k} ${t}`);
+    }
   }
+  return { n, d };
+};
+// The run's verdict on the records A (base), B (head) and C (control, or null), each { rec, ok } -> { code, lines }
+function verdict(A, B, C) {
+  const ab = diff(A.rec, B.rec), ac = C ? changed(A.rec, C.rec) : null, lines = [];
+  lines.push(`A/B: ${ab.n} targets compared, ${ab.d.length} differ${ab.d.length ? ': ' + ab.d.slice(0, 20).join('; ') : ''}`);
+  const dual = Object.keys(A.rec).some((k) => k.startsWith(DUAL_SCENE)), nDual = ac ? ac.d.filter((k) => k.startsWith(DUAL_SCENE)).length : 0;
+  const dualSeen = !ac || !dual || nDual > 0, seen = !!ac && C.ok && ac.d.length >= CONTROL_MIN * ac.n && dualSeen;
+  if (ac) {
+    const why = !C.ok ? 'its recording suite failed' : !dualSeen ? 'none of a dual op\'s' : `fewer than ${CONTROL_MIN * 100} %`;
+    lines.push(`control: ${ac.d.length} of ${ac.n} targets (those both records hold) differ from the base, ${nDual} of them a dual op's${seen ? '' : ` (${why}: the comparison cannot see a change)`}`);
+  }
+  const code = ab.d.length || !ab.n || (ac && !seen) || !A.ok || !B.ok ? 1 : 0;
+  lines.push(code ? 'FAIL' : ac ? 'PASS: 0 differing bits, and the control is seen' : 'PASS: 0 differing bits (no control run)');
+  return { code, lines };
 }
-process.exit(code);
+
+function main() {
+  let code = 0;
+  try {
+    const A = record('base', tree('base', BASE));
+    const B = record('head', tree('head', null));
+    const C = argv.includes('--no-control') ? null : record('control', tree('control', null, (s) => {
+      if (!s.includes(FD) || !s.includes(DUAL)) throw new Error('the control edit finds no forward difference or no dual step');
+      return s.split(FD).join(FD_CONTROL).split(DUAL).join(DUAL_CONTROL);
+    }));
+    const v = verdict(A, B, C);
+    console.log(v.lines.join('\n'));
+    code = v.code;
+  } catch (e) {
+    console.log('FAIL ' + e.message);
+    code = 1;
+  } finally {
+    if (!argv.includes('--keep')) {
+      for (const d of trees) sh('git', ['worktree', 'remove', '--force', d], ROOT);
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+  process.exit(code);
+}
+
+module.exports = { diff, changed, verdict, CONTROL_MIN, DUAL_SCENE };
+if (require.main === module) main();
