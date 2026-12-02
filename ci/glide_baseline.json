@@ -5,16 +5,16 @@
    "clock": 50,
    "reps": 2,
    "places": 4,
-   "made": "c2503ff01a51ca8c92fefa1126ac76a1c6c11767",
+   "made": "6ad94abcbc6b70dd1a0d16146ad80896806bf3ad",
    "scenes": {
     "poly": {
      "frames": 144,
-     "draws": 16.0972,
-     "draws50": 6,
-     "verts": 1892793.4167,
-     "mpx": 8.6777,
-     "full": 13.75,
-     "uni": 691.8194,
+     "draws": 15.7361,
+     "draws50": 5,
+     "verts": 1892792.3333,
+     "mpx": 8.4572,
+     "full": 13.3889,
+     "uni": 50.875,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -24,10 +24,9 @@
       "drawColorPlot": 0.1389,
       "drawInverse.colour": 0.4722,
       "drawLines": 0.9722,
-      "layerDraw": 0.8889,
+      "layerDraw": 0.9167,
       "layerDrop": 0.1111,
       "layerKeep": 0.1111,
-      "layerMix": 0.3889,
       "packShapes": 0.9444,
       "reptPendingTake": 0.9722,
       "scissored": 0.9722
@@ -38,27 +37,25 @@
       "drawColorPlot": 0.1389,
       "drawInverse.colour": 0.4722,
       "drawLines": 2.9028,
-      "layerDraw": 0.8889,
-      "layerMix": 0.3889
+      "layerDraw": 0.9167
      }
     },
     "rat": {
      "frames": 72,
-     "draws": 5.1389,
+     "draws": 4.7778,
      "draws50": 5,
-     "verts": 36982,
-     "mpx": 2.5854,
-     "full": 4.2222,
-     "uni": 105.25,
+     "verts": 36980.9167,
+     "mpx": 2.3649,
+     "full": 3.8611,
+     "uni": 14.5833,
      "pass": {
       "begin": 0.9444,
       "blit": 0.9444,
       "drawColorPlot": 0.1111,
       "drawInverse.colour": 0.9444,
       "drawLines": 0.9444,
-      "layerDraw": 0.8889,
+      "layerDraw": 0.9167,
       "layerKeep": 0.1111,
-      "layerMix": 0.3889,
       "packShapes": 0.9444,
       "reptPendingTake": 0.9444,
       "scissored": 0.9444
@@ -67,18 +64,17 @@
       "drawColorPlot": 0.1111,
       "drawInverse.colour": 0.9444,
       "drawLines": 2.8056,
-      "layerDraw": 0.8889,
-      "layerMix": 0.3889
+      "layerDraw": 0.9167
      }
     },
     "def": {
      "frames": 144,
-     "draws": 8.1667,
+     "draws": 7.8056,
      "draws50": 8,
-     "verts": 771438.2083,
-     "mpx": 3.9338,
-     "full": 6.25,
-     "uni": 142.3056,
+     "verts": 771437.125,
+     "mpx": 3.7133,
+     "full": 5.8889,
+     "uni": 29.0556,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -86,10 +82,9 @@
       "drawColorPlot": 0.1389,
       "drawInverse.colour": 0.9444,
       "drawLines": 1.9444,
-      "layerDraw": 0.8889,
+      "layerDraw": 0.9167,
       "layerDrop": 0.1111,
       "layerKeep": 0.1111,
-      "layerMix": 0.3889,
       "packShapes": 0.9444,
       "reptPendingTake": 0.9722,
       "scissored": 0.9722
@@ -98,8 +93,7 @@
       "drawColorPlot": 0.1389,
       "drawInverse.colour": 0.9444,
       "drawLines": 5.8056,
-      "layerDraw": 0.8889,
-      "layerMix": 0.3889
+      "layerDraw": 0.9167
      }
     },
     "defin": {
@@ -109,7 +103,7 @@
      "verts": 771434.2083,
      "mpx": 3.1197,
      "full": 4.9167,
-     "uni": 137.8611,
+     "uni": 28.6528,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -137,37 +131,31 @@
     },
     "pull": {
      "frames": 144,
-     "draws": 28.7917,
-     "draws50": 11,
-     "verts": 3997929.4028,
-     "mpx": 15.5555,
-     "full": 24.5,
-     "uni": 1341.8194,
+     "draws": 13.6944,
+     "draws50": 14,
+     "verts": 96716.5417,
+     "mpx": 5.5472,
+     "full": 8.875,
+     "uni": 158.9444,
      "pass": {
       "begin": 0.9722,
       "blit": 0.9722,
-      "carryLayers": 0.4167,
-      "carryPrep": 0.8056,
       "drawColorPlot": 0.1667,
-      "drawInverse.colour": 0.5556,
-      "drawInverse.edge": 2.0833,
+      "drawInverse.colour": 0.9722,
+      "drawInverse.edge": 5.8333,
       "drawLines": 1.9444,
-      "layerDraw": 0.8889,
+      "layerDraw": 0.9306,
       "layerKeep": 0.1667,
-      "layerMix": 0.3889,
       "packShapes": 0.9722,
       "reptPendingTake": 0.9722,
       "scissored": 0.9722
      },
      "passDraws": {
-      "carryLayers": 16.5278,
-      "carryPrep": 2.3889,
       "drawColorPlot": 0.1667,
-      "drawInverse.colour": 0.5556,
-      "drawInverse.edge": 2.0833,
+      "drawInverse.colour": 0.9722,
+      "drawInverse.edge": 5.8333,
       "drawLines": 5.7917,
-      "layerDraw": 0.8889,
-      "layerMix": 0.3889
+      "layerDraw": 0.9306
      }
     },
     "land": {
@@ -177,7 +165,7 @@
      "verts": 1298037.9861,
      "mpx": 16.8236,
      "full": 26.2222,
-     "uni": 477.8472,
+     "uni": 58.8194,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -185,27 +173,24 @@
       "drawLandscape": 0.9722,
       "fitDist": 0.9722,
       "landGeom": 0.9722,
-      "onReady": 0.5486,
+      "onReady": 0.4931,
       "prestartLand": 0.0208,
-      "prestartModes": 0.0139,
       "reptPendingTake": 0.9722,
-      "warmBarStep": 0.5278
+      "warmBarStep": 0.4861
      },
      "passDraws": {
       "drawLandscape": 28.0833
      }
     },
     "cpoly": {
-     "frames": 719,
+     "frames": 0,
      "draws": 0,
      "draws50": 0,
      "verts": 0,
      "mpx": 0,
      "full": 0,
      "uni": 0,
-     "pass": {
-      "phaseRGB": 20.2503
-     },
+     "pass": {},
      "passDraws": {},
      "classic": true
     }
@@ -251,6 +236,56 @@
      ],
      "why": "the DH hatch fade: GLR.layerMix, one full-buffer draw in 0.39 of frames (#2835, #2816)",
      "made": "c2503ff01a51ca8c92fefa1126ac76a1c6c11767"
+    },
+    {
+     "keys": [
+      "pull verts",
+      "pull mpx"
+     ],
+     "why": "#2846: the line job refines a later plane's shape at rest, so plane 2's halfplane always draws its refined outline (1103 segments, not 1001 when its first refinement missed the frame's budget); measured twice, the same counts",
+     "made": "ae158768b61a7b30211a3efc3f09cab118f4c2dc"
+    },
+    {
+     "keys": [
+      "pull pass.drawInverse.colour",
+      "pull pass.drawInverse.edge",
+      "pull passDraws.drawInverse.colour",
+      "pull passDraws.drawInverse.edge"
+     ],
+     "why": "#2847: inverse path replaces shattered/blank mesh frames",
+     "made": "c3857c9da9b9f2d1d8f0364a823ad8de7693b446"
+    },
+    {
+     "keys": [
+      "poly uni",
+      "pull verts",
+      "pull mpx"
+     ],
+     "why": "poly uni: uOwnR: in the carried colour's layers and their resolve pass, each draw's share of the source points: +r for the whole plane's mesh, −r for the outer ring, 0 outside them (#2854 for #2845). pull verts, pull mpx: #2858's refined outline on #2847's path, the same +3611 verts as #2858's own raise",
+     "made": "ebe5cd2f59c0855f2f2f5ca5c73b7b128beb8c50"
+    },
+    {
+     "keys": [
+      "poly uni",
+      "poly pass.layerDraw",
+      "poly passDraws.layerDraw",
+      "rat uni",
+      "rat pass.layerDraw",
+      "rat passDraws.layerDraw",
+      "def uni",
+      "def pass.layerDraw",
+      "def passDraws.layerDraw",
+      "pull draws50",
+      "pull draws",
+      "pull verts",
+      "pull uni",
+      "pull pass.drawInverse.edge",
+      "pull pass.layerDraw",
+      "pull passDraws.drawInverse.edge",
+      "pull passDraws.layerDraw"
+     ],
+     "why": "#2894, the hatch fade mixed in GLR.layerDraw (#2870): poly, rat, def and pull pass.layerDraw and passDraws.layerDraw +4/144 frames, and poly, rat and def uni +0.42. GLR.layerMix rows are gone; a backward glide first frame, which starts inside the fade and draws the plots itself, draws them back mixed in one layerDraw (layerMix draw before), and the invUp draws set uMix and uMixW. #2890, the coarse band mask: each band of a glide frame Everywhere (a pulled-back region, and the strokes of the plane the glide reaches) is drawn as a quarter-size mask pass (1/16 of the pixels) and then a full-size pass that walks the inverse chain only where the mask reaches, so the bands passes and draws double (pull drawInverse.edge passes and passDraws 2.9167 -> 5.8333; draws50 11 -> 14, draws 11.125 -> 13.69, uni +80 for the mask passes uniforms, verts +7.7 for their 3-vertex triangles) while their pixels and ms fall. #2896: pull uni +0.4, band passes from the walk plane (uGs) set one more uniform when a frame bands switch to the homotopy path; draws and passes unchanged.",
+     "made": "6ad94abcbc6b70dd1a0d16146ad80896806bf3ad"
     }
    ],
    "setup": [

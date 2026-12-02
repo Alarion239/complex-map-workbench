@@ -494,15 +494,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (x1 > x0 && y1 > y0) {
       const Q = program('invUp');
       if (Q) {
-        use(Q);
         gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, y0, x1 - x0, y1 - y0);
-        gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, halfTex);
-        u1i(Q, 'uHalf', 5);
-        u4f(Q, 'uVp', vpX, vpY, fw, fh);
-        u2f(Q, 'uHalfSz', hb.hw / halfW, hb.hh / halfH);
-        gl.bindVertexArray(empty());
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-        gl.bindVertexArray(null);
+        upDraw(Q, halfTex, [vpX, vpY, fw, fh], [hb.hw / halfW, hb.hh / halfH]);
       }
     }
     if (hb.scOn) { gl.enable(gl.SCISSOR_TEST); gl.scissor(...hb.prevSc); } else gl.disable(gl.SCISSOR_TEST);
@@ -555,6 +548,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // texel for texel (the steps view's plots under a glide's carried colour, which are the same in every frame of the
   // glide). slot -> { tex, fbo, w, h }; a lost context forgets them
   const layers = new Map();
+  // (the slot layerInto draws into, or null: a layer drawn back never reads it, which would be a feedback loop)
+  let layerTarget = null;
   // the frame drawn so far (its fw x fh pixels at the viewport) into slot's texture -> true; false when it cannot be kept
   function layerKeep(slot) {
     if (!ok || lost || preActive) return false;
@@ -573,8 +568,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // layer kept without a frame to copy it from (the steps view's front-to-back glide, whose frame starts empty) ->
   // true; false when it cannot be kept (a frame of a stage's viewport included)
   function layerInto(slot) {
-    if (slot === null) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); return true; }
+    if (slot === null) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); layerTarget = null; return true; }
     if (!ok || lost || preActive || vpX || vpY) return false;
+    layerTarget = slot;
     gl.bindFramebuffer(gl.FRAMEBUFFER, layerOf(slot).fbo);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
@@ -601,26 +597,22 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // slot's picture drawn into the frame in place of what is there (invUp at the frame's own size: each pixel its texel),
   // or with under, under what the frame holds (premultiplied destination-over, drawColorPlot's under). With k, the layer
   // of a frame k times smaller each way (ceil(fw / k) x ceil(fh / k): the steps view's half-resolution colour layer),
-  // scaled up bilinearly: its texel (x, y) covers the frame's pixels [k x, k x + k) x [k y, k y + k) -> true; false when
-  // there is none of that size or the program cannot draw
-  function layerDraw(slot, under, k = 1) {
-    const L = layers.get(slot);
+  // scaled up bilinearly: its texel (x, y) covers the frame's pixels [k x, k x + k) x [k y, k y + k). With mix ({ slot, w }, at k 1),
+  // the picture drawn is 1 - w of slot's and w of mix.slot's, texel for texel, in every channel (premultiplied: a weighted mean
+  // of two pictures), in the same one draw -> true; false when there is none of that size or the program cannot draw
+  function layerDraw(slot, under, k = 1, mix = null) {
+    const L = layers.get(slot), M = mix && layers.get(mix.slot);
     if (!ok || lost || preActive || !L || L.w !== Math.ceil(fw / k) || L.h !== Math.ceil(fh / k)) return false;
+    if (slot === layerTarget || (mix && (k !== 1 || !M || M.w !== L.w || M.h !== L.h || mix.slot === layerTarget))) return false;
     const Q = program('invUp');
     if (!Q) return false;
-    use(Q);
     gl.activeTexture(gl.TEXTURE5);
     gl.bindTexture(gl.TEXTURE_2D, L.tex);
     const filter = (f) => { for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, f); };
     if (k !== 1) filter(gl.LINEAR);
-    u1i(Q, 'uHalf', 5);
-    u4f(Q, 'uVp', vpX, vpY, fw, fh);
-    u2f(Q, 'uHalfSz', fw / (k * L.w), fh / (k * L.h));
     if (under) gl.blendFunc(gl.ONE_MINUS_DST_ALPHA, gl.ONE);
     else gl.disable(gl.BLEND);
-    gl.bindVertexArray(empty());
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.bindVertexArray(null);
+    upDraw(Q, L.tex, [vpX, vpY, fw, fh], [fw / (k * L.w), fh / (k * L.h)], M ? M.tex : null, M ? mix.w : 0);
     if (under) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     else gl.enable(gl.BLEND);
     if (k !== 1) filter(gl.NEAREST);
@@ -631,27 +623,23 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (L && gl && !lost) { gl.deleteTexture(L.tex); gl.deleteFramebuffer(L.fbo); }
     layers.delete(slot);
   }
-  // slot's picture mixed into what the frame (or the layer layerInto draws into) holds, texel for texel: w of it and 1 - w of
-  // what is there, in every channel (premultiplied: a weighted mean of two pictures; w 1 copies it) -> true; false when there is
-  // none of the frame's size or the program cannot draw
-  function layerMix(slot, w) {
-    const L = layers.get(slot);
-    if (!ok || lost || preActive || !L || L.w !== fw || L.h !== fh) return false;
-    const Q = program('invUp');
-    if (!Q) return false;
+  // one invUp draw over the viewport vp ([x, y, w, h]) of tex, its texel at sz ([sx, sy]) times the pixel's place in vp: with
+  // mixTex, 1 - w of tex and w of mixTex's texel there (uMix, unit 6, which holds no texture without it, so that no sampler of
+  // the draw can name a texture the target holds; the uniforms change only where a mix begins or ends)
+  function upDraw(Q, tex, vp, sz, mixTex = null, w = 0) {
     use(Q);
+    gl.activeTexture(gl.TEXTURE6);
+    gl.bindTexture(gl.TEXTURE_2D, mixTex);
     gl.activeTexture(gl.TEXTURE5);
-    gl.bindTexture(gl.TEXTURE_2D, L.tex);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
     u1i(Q, 'uHalf', 5);
-    u4f(Q, 'uVp', vpX, vpY, fw, fh);
-    u2f(Q, 'uHalfSz', 1, 1);
-    gl.blendColor(0, 0, 0, w);
-    gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
+    u1i(Q, 'uMix', 6);
+    u1f(Q, 'uMixW', mixTex ? w : 0);
+    u4f(Q, 'uVp', ...vp);
+    u2f(Q, 'uHalfSz', ...sz);
     gl.bindVertexArray(empty());
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    return true;
   }
   // K (SPEC 4.2): the front count for the early stop and admission: 1 when alpha >= 0.999, else
   // ceil(ln(1/255) / ln(1 - alpha))
@@ -1499,12 +1487,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     use(Q);
     resetState();
     gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 1, 1);
-    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, halfTarget(Math.max(1, halfW), Math.max(1, halfH)) && halfTex);
+    const tex = (halfTarget(Math.max(1, halfW), Math.max(1, halfH)) && halfTex) || null;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(vpX, vpY, fw, fh);
-    u1i(Q, 'uHalf', 5); u4f(Q, 'uVp', -1e6, -1e6, 1, 1); u2f(Q, 'uHalfSz', 0, 0);
-    gl.bindVertexArray(empty());
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.bindVertexArray(null);
+    upDraw(Q, tex, [-1e6, -1e6, 1, 1], [0, 0]);
     gl.disable(gl.SCISSOR_TEST);
     invUpWarm = true;
     return true;
@@ -1663,7 +1648,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   }
 
   const api = {
-    init, begin, viewport, scissored, blit, layerKeep, layerInto, layerDraw, layerDrop, layerMix, cauchyUsable, gpuDone, prestart, prestartModes, prestartNames, prestartCarry, carryNames, carryCauchyLinking, progStatus, discardChains, freeChain, chainStats, fillPointsStats, carryProbes, carryReserve, prestartLand, setStepsView, warmStatus, warmBarStep, GLOBE_PROGS, profile, setChain, drawGrid, drawRegion, carryPrep, carryLayers, carryLayersReserve, carryLayerFrames: () => layerFrames, carryResolve, carryResolveFrames: () => resFrames, carryResolveOrd: () => resOrd, carryDepthEnd, drawLines, drawColorPlot, drawLandscape, drawSphere, drawPreimage, carryState, refuseChain: (msg) => { if (!sideMode) { chainRefused = String(msg); lastError = chainRefused; } }, landLayerFrames: () => landLayerFrames,
+    init, begin, viewport, scissored, blit, layerKeep, layerInto, layerDraw, layerDrop, cauchyUsable, gpuDone, prestart, prestartModes, prestartNames, prestartCarry, carryNames, carryCauchyLinking, progStatus, discardChains, freeChain, chainStats, fillPointsStats, carryProbes, carryReserve, prestartLand, warmStatus, warmBarStep, GLOBE_PROGS, profile, setChain, drawGrid, drawRegion, carryPrep, carryLayers, carryLayersReserve, carryLayerFrames: () => layerFrames, carryResolve, carryResolveFrames: () => resFrames, carryResolveOrd: () => resOrd, carryDepthEnd, drawLines, drawColorPlot, drawLandscape, drawSphere, drawPreimage, carryState, refuseChain: (msg) => { if (!sideMode) { chainRefused = String(msg); lastError = chainRefused; } }, landLayerFrames: () => landLayerFrames,
     // exact images (SPEC 4.5): see packShapes, drawInverse, inverseStatus, timer, CostGuard above
     // whether a REPT draw answered 'pending' since the last call: { prog } (its second pass's tiles { done, total }, or
     // null), else null; reset by it (the pane's status, glStatusNote)

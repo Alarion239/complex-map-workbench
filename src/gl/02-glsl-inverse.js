@@ -1031,10 +1031,15 @@ void main() {
   o = vec4(C, 1.0 - T);
 }
 `;
-  // half-resolution passes (cost guard, motion frames): the half-size target, upscaled bilinearly over the pane
+  // half-resolution passes (cost guard, motion frames): the half-size target, upscaled bilinearly over the pane; and a
+  // kept layer drawn back, with uMixW > 0 mixed texel for texel with a second layer (uMix): 1 - uMixW of one, uMixW of the other
   const INV_UP_FS = `
-uniform sampler2D uHalf; uniform vec4 uVp; uniform vec2 uHalfSz;
+uniform sampler2D uHalf, uMix; uniform vec4 uVp; uniform vec2 uHalfSz; uniform float uMixW;
 out vec4 o;
-void main() { o = textureLod(uHalf, (gl_FragCoord.xy - uVp.xy) / uVp.zw * uHalfSz, 0.0); }
+void main() {
+  vec2 p = (gl_FragCoord.xy - uVp.xy) / uVp.zw * uHalfSz;
+  o = textureLod(uHalf, p, 0.0);
+  if (uMixW > 0.0) o = mix(o, textureLod(uMix, p, 0.0), uMixW);
+}
 `;
 

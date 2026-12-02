@@ -11,7 +11,7 @@
     // the saved state)
     // (the camera of the surface the steps view shows: the z-globe's camL when it shows the sphere, else the Landscape's cam;
     // `of` names it, and a figCam without it is the Landscape's)
-    const onGlobe = SV.on && SV.surf === 'sphere', c = onGlobe ? camL : cam, base = onGlobe ? CAML : CAM3;
+    const onGlobe = SV.surf === 'sphere', c = onGlobe ? camL : cam, base = onGlobe ? CAML : CAM3;
     o.figCam = { yaw: c.yaw, pitch: c.pitch, d: c.dist / base.dist, tx: c.tx, ty: c.ty };
     if (onGlobe) o.figCam.of = 'sphere';
     return o;
@@ -159,8 +159,6 @@
     // canvas text (rulers, legend, plot labels) is redrawn once the Cyrillic faces have loaded (review i18n-12)
     I18N.onFonts(() => { for (const k in rulerCache) rulerCache[k] = null; drawLegend(); requestRender('L', 'R'); });
     GLR.init();
-    // (the steps view draws the Landscape's chain programs in map mode 0 only: the warm-up plans no other mode of them)
-    GLR.setStepsView(SV.on);
     GLR.onRestore = () => { gpu.clear(); for (const e of sm.entries.values()) e.res = null; rebuild(); if (guard) guard.reset(); for (const g of Object.values(paneG)) { g.qs.length = 0; g.reads.length = 0; g.t = 0; } invWaiting.clear(); svContextRestored(); requestRender('L', 'R'); };
     // a lost context shows its "restoring" note at once; a background compile that lands redraws with it
     GLR.onLost = () => requestRender('L', 'R');
@@ -282,7 +280,7 @@
           const fm = S.figMorph;
           deleteOpt('figMorph');
           // (in the steps view the time is its place along the chain, set once the view is set up)
-          if (fm && Number.isFinite(fm.T) && SV.on && !S.sv) svMorphT = fm.T;
+          if (fm && Number.isFinite(fm.T) && !S.sv) svMorphT = fm.T;
         }
         if (swUi) {
           if (swUi.sel && findShape(swUi.sel)) { selected = swUi.sel; buildShapeList(); }
@@ -316,7 +314,7 @@
     Phone.init(phoneApi());
     // (a language switch on a phone reopens the sheet that was open, More where the switch is)
     if (swPhone && Phone.isOn()) { const sp = swPhone; swPhone = null; if (typeof sp.k === 'string') setTimeout(() => Phone.open(sp.k), 0); }
-    setupStepsView();   // (?view=steps)
+    setupStepsView();
     if (svMorphT != null) { svPlaceAt(svMorphT); svMorphT = null; }
     tourWire();
   }

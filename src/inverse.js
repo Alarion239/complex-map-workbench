@@ -37,8 +37,8 @@ const Inverse = (() => {
   // src/invpatterns.js
   const {
     IPOW_MAX, opAff, opMob, opIpow, opRootPow, opExp, opExpm1, opLog, asinS, acosS, asinhS, atanS, atanhS, opSin, opCos,
-    REV_MEMBERS, opRev, opTan, opSinh, opCosh, opTanh, tanhAnc, tanAnc, P1, PI_, opAsin, opAcos, opAtan, opAsinh, opAcosh, opAtanh,
-    opJouk, opIjouk, opConj, opQuad, opRat2, opRatN, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, opNewt, newtStep, NEWT_K, NEWT_RAY, newtRayStages, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT,
+    REV_MEMBERS, opRev, opTan, opSinh, opCosh, opCoshm, opTanh, tanhAnc, tanAnc, P1, PI_, opAsin, opAcos, opAtan, opAsinh, opAcosh, opAcoshm, opAtanh,
+    opJouk, opIjouk, opConj, opQuad, opRat2, opRatN, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, opNewt, newtStep, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns, newtRimApply, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT,
     newtBackK, newtGridK, newtSeedCounts, stepOps, rationalForm, zoomCert, zoomClosed, setCertOn,
     REPT_DEG, REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH,
     reptNode, reptEnclose, reptDisc, reptMono, reptForm, reptHead, opRept
@@ -913,12 +913,13 @@ const Inverse = (() => {
   // min over [a, b] of cos^2 x (0 when a zero pi/2 + k pi lies in it) and of sinh^2 y
   const minCos2 = (a, b) => (b - a >= PI || Math.ceil((a - PI / 2) / PI) * PI + PI / 2 <= b ? 0 : Math.min(Math.cos(a) ** 2, Math.cos(b) ** 2));
   const minSinh2 = (a, b) => (a <= 0 && b >= 0 ? 0 : Math.sinh(Math.min(Math.abs(a), Math.abs(b))) ** 2);
-  // the principal inverse trig ops and IJOUK: branch points, cut (real or imaginary axis set), |f'| over a disc
+  // the principal inverse trig ops and IJOUK: branch points, cut (real or imaginary axis set, of the argument plus sh), |f'|
+  // over a disc
   const RANGE_OPS = {
     ASIN: { bp: P1, axis: 're', cut: (t) => Math.abs(t) >= 1, pw: 0.5 }, ACOS: { bp: P1, axis: 're', cut: (t) => Math.abs(t) >= 1, pw: 0.5 },
     ATANH: { bp: P1, axis: 're', cut: (t) => Math.abs(t) >= 1, pw: 1 }, ACOSH: { bp: P1, axis: 're', cut: (t) => t <= 1, pw: 0.5 },
     ATAN: { bp: PI_, axis: 'im', cut: (t) => Math.abs(t) >= 1, pw: 1 }, ASINH: { bp: PI_, axis: 'im', cut: (t) => Math.abs(t) >= 1, pw: 0.5 },
-    IJOUK: { bp: P1, axis: 're', cut: (t) => Math.abs(t) <= 1, pw: 0.5, jouk: true },
+    IJOUK: { bp: P1, axis: 're', cut: (t) => Math.abs(t) <= 1, pw: 0.5, jouk: true }, ACOSHM: { bp: [C(1 - SQ2, 0), C(-1 - SQ2, 0)], axis: 're', cut: (t) => t <= 1, pw: 0.5, sh: SQ2 },
   };
   // does [a, b] meet the cut set (a union of intervals with end points among -1, 1)?
   const meetsCut = (cut, a, b) => cut(a) || cut(b) || (a < -1 && b > -1) || (a < 1 && b > 1);
@@ -950,7 +951,7 @@ const Inverse = (() => {
       case 'EXPM1': r = abs(add(fe, C(1, 0))) * Math.expm1(rho); break;
       case 'EXPC': r = abs(fe) * Math.expm1(rho * abs(o.p.L0)); break;
       case 'SIN': case 'COS': r = 2 * Math.cosh(Math.abs(c.im) + rho / 2) * Math.sinh(rho / 2); break;
-      case 'SINH': case 'COSH': r = 2 * Math.cosh(Math.abs(c.re) + rho / 2) * Math.sinh(rho / 2); break;
+      case 'SINH': case 'COSH': case 'COSHM': r = 2 * Math.cosh(Math.abs(c.re + (o.kind === 'COSHM' ? ASH1 : 0)) + rho / 2) * Math.sinh(rho / 2); break;
       case 'TAN': case 'TANH': {
         // tan u - tan c = sin(u - c) / (cos u cos c); |cos(x+iy)|^2 = cos^2 x + sinh^2 y (tanh: the rotated twin)
         const t = o.kind === 'TAN';
@@ -1017,7 +1018,7 @@ const Inverse = (() => {
           return g.jouk ? 1 + (ac + R) * base : base;
         };
         r = rho * msup(rho);
-        const along = g.axis === 're' ? c.re : c.im, across = g.axis === 're' ? c.im : c.re;
+        const along = (g.axis === 're' ? c.re : c.im) + (g.sh || 0), across = g.axis === 're' ? c.im : c.re;
         if (Math.abs(across) <= rho && meetsCut(g.cut, along - rho, along + rho)) {
           // values across the cut: f(u') = s(f(s(u'))) with s = conj (real cuts) or -conj (imaginary cuts), and s(u')
           // on c's side within 3 rho of c
@@ -2078,14 +2079,15 @@ const Inverse = (() => {
     }
     // the zooms whose centre is not 0 (NatPaths.ZOOM), each f between two affine maps. cos and arccos turn by e^{iπt}
     // about a point where f' = -1, and are inverted by sin's and arcsin's ops, whose small arguments at small t keep
-    // their digits (sin(t(z - π/2)) for cos, arcsin(tz) for arccos); cosh about arsinh 1 and arcosh about √2 by their own
+    // their digits (sin(t(z - π/2)) for cos, arcsin(tz) for arccos); cosh about arsinh 1 and arcosh about √2 by cosh and
+    // arcosh shifted to take and give the offsets from those centres (COSHM, ACOSHM), with no offset of order 1/t
     if (nat && nat.kind === 'zoom' && ['cos', 'arccos', 'cosh', 'arcosh'].includes(nat.fn)) {
       const e = C(Math.cos(PI * t), Math.sin(PI * t)), et = scale(e, 1 / t);
       switch (nat.fn) {
         case 'cos': return { ok: true, ops: [aff(T, C(-t * HPI, 0)), opSin(), aff(et, C((1 - t) * HPI, 0))] };
         case 'arccos': return { ok: true, ops: [aff(T, ZERO), opAsin(), aff(et, C(t * HPI, 0))] };
-        case 'cosh': return { ok: true, ops: [aff(T, C((1 - t) * ASH1, 0)), ...own.ops, aff(C(1 / t, 0), C((1 - t) * ASH1 + t * SQ2 - SQ2 / t, 0))] };
-        default: /* arcosh */ return { ok: true, ops: [aff(T, C((1 - t) * SQ2, 0)), ...own.ops, aff(C(1 / t, 0), C((1 - t) * SQ2 + t * ASH1 - ASH1 / t, 0))] };
+        case 'cosh': return { ok: true, ops: [aff(T, C(-t * ASH1, 0)), opCoshm(), aff(C(1 / t, 0), C((1 - t) * ASH1 + t * SQ2, 0))] };
+        default: /* arcosh */ return { ok: true, ops: [aff(T, C(-t * SQ2, 0)), opAcoshm(), aff(C(1 / t, 0), C((1 - t) * SQ2 + t * ASH1, 0))] };
       }
     }
     if (nat && nd && ((nat.kind === 'gzoom' && t >= nd.t0) || nat.kind === 'ratzoom')) {
@@ -2179,8 +2181,8 @@ const Inverse = (() => {
     if (isNewtPoly(P)) return { ok: true, ops: [opNewt(t, H, null, P.deg, undefined, undefined, zoomCert(b, t))] };
     // (a step with no exact ops that declares itself one-to-one onto the outside of a disc and tangent to the identity
     // at infinity is seeded by the identity when f is that close to the identity on a
-    // circle: then f(z) = w has exactly one root outside it, by Rouché, for w inside the circle's image)
-    const own = stepOps(b), back = own.ok && newtSeedCounts(own.ops) ? own.ops : b.identitySeed && tangentAtInfinity(b.f) ? [Object.assign(opAff(ONE, ZERO), { ray: true, single: !!b.degreeOne && singleRoot(b), dual: !!b.dualDerivative })] : null;
+    // circle: then f(z) = w has exactly one root outside it, by Rouché, for w inside the circle's image; rim: the disk's)
+    const own = stepOps(b), back = own.ok && newtSeedCounts(own.ops) ? own.ops : b.identitySeed && tangentAtInfinity(b.f) ? [Object.assign(opAff(ONE, ZERO), { ray: true, rim: Math.max(1, (b.dh && b.dh.rho) || 0), single: !!b.degreeOne && singleRoot(b), dual: !!b.dualDerivative })] : null;
     return { ok: true, ops: [opNewt(t, H, back, undefined, undefined, back ? null : simplePole(b, H))] };
   }
   // The pole member's data for a step whose f has one pole, simple, with the straight-line homotopy H_t = (1 - t) z + t f:
@@ -2235,7 +2237,7 @@ const Inverse = (() => {
     LEAF_CAP, WIN_MAX, MIN_WIN, IPOW_MAX, OPS_MAX, REV_MEMBERS, POLY_MAX, M_MAX, RAMP, LAM_CUT, PATTERNS, HOM_EXACT, IMAGEBOX_CAP,
     REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH, REPT_CF_TAYLOR, REPT_RIM,
     stepOps, chainOpts, rangeOpts, REPT_RANGE, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, sheetKey, front, dTie, TIE_D, tieBand, keySing, keyPeriod, keyClasses, keyW, affStopLB, mobStopLB, singular, singularAfter, accumulation, polyHom, imageBox, entireOp, renderCPU, rationalForm, frontByStep: byStep, order, zoomCert, setCertOn,
-    shapePx, patternColor, Kof, Kraw, Bof, homExact, refsOf, homOps, homBuilt, shapeAnchor, fwdOps, singleRootW, NEWT_K, NEWT_RAY, newtRayStages, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, newtBackK, newtGridK, newtSeedCounts,
+    shapePx, patternColor, Kof, Kraw, Bof, homExact, refsOf, homOps, homBuilt, shapeAnchor, fwdOps, singleRootW, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns, newtRimApply, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, newtBackK, newtGridK, newtSeedCounts,
     // internals for the node tests (and the GLSL parity tests of P2): the cancellation-free family bases, the disc
     // enclosures of imageBox
     _trig: { asin: asinS, acos: acosS, asinh: asinhS, atan: atanS, atanh: atanhS },
