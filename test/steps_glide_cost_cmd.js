@@ -339,8 +339,8 @@ const ready = async () => { await settled({ max: 30000, until: 'typeof __cmwExam
   ok('over the map cache\'s budget: the kept scratch entries are freed by the next sweep', kept0 && kept0.n > 0 && squeezed && squeezed.n === 0, info['over the budget']);
   await rest();
   // (a scrub that outlasts the keep time keeps the entries of the planes it passed: the keep time shortened to 3 s, a
-  // scrub of 6 s or more to the last plane, then a scrub back: the first planes' entries were last drawn 6 s before, and the
-  // scrub back allocates nothing while the carried colour has been drawn all along)
+  // scrub of 6 s or more to the last plane, then a scrub back: the first planes' entries were last drawn 6 s or more
+  // before, and the scrub back allocates nothing while the carried colour has been drawn all along)
   const keepWas = await ev('GLR.carryKeepMs(3000)');
   await scrub(0, -1, 60, 100);
   await ev('window.__svAlloc.length = 0, 1');
