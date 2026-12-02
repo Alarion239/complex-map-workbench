@@ -35,11 +35,11 @@
 // Where links are slow (GLR.slowLinks forced; Direct3D's FXC), on a page in Everywhere:
 // - no program of the scope not shown links at rest (control: slow links read forced, the plane rests with its jobs done);
 // - a switch to Inside regions then links its programs and draws plane w1 by its own inverse pass.
-// Inside regions, the first glide's landing (z^2 from plane z to w1; on the plane with the colour plane w1 and past it, z,
-// and on the globe), on pages whose links land MASK_LINK_MS late (test/lib/late_links.js, as a GPU's parallel compile):
-// at rest on plane z until its jobs are done,
-// - the regions' mask's program (the tiling's inverse program at opacity 1: plain, B3, of the surface shown) has linked
-//   before the press, though plane z's frame does not draw it;
+// Inside regions, the first glide's landing on the plane (z^2 from plane z to w1, with the colour plane w1 and with z), on
+// pages whose links land MASK_LINK_MS late (test/lib/late_links.js, as a GPU's parallel compile): at rest on plane z until
+// its jobs are done,
+// - the regions' mask's program (the tiling's inverse program at opacity 1: plain, B3) has linked before the press,
+//   though plane z's frame does not draw it (on the globe it does: the globe draws plane z's regions by its inverse pass);
 // - the landing on w1, whose frame draws the regions through it, makes no inverse program.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
 // Prints {pass, fails, info}.
@@ -178,12 +178,12 @@ const MASK_LINK_MS = 1500;
 {
   const late = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${MASK_LINK_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') });
   // (a plain inverse program of B class 3 (GLR's invB at opacity 1), not the carried colour's: landProgs' 'id state')
-  const mask = (x) => /^invS?\|/.test(x) && !/\|carry/.test(x) && /\|B3 /.test(x);
+  const mask = (x) => /^inv\|/.test(x) && !/\|carry/.test(x) && /\|B3 /.test(x);
   try {
-    for (const [surf, T] of [['plane', 1], ['plane', 0], ['sphere', 1]]) {
-      const name = `Inside regions, ${surf === 'sphere' ? 'the globe' : `the colour plane ${T ? 'w1' : 'z'}`}`;
-      await open({ type: 'pown', params: { n: 2 } }, `warmmask${surf}${T}`, 'in');
-      await ev(`__cmwSteps({ surf: '${surf}', T: ${T} }), 1`);
+    for (const T of [1, 0]) {
+      const name = `Inside regions, the colour plane ${T ? 'w1' : 'z'}`;
+      await open({ type: 'pown', params: { n: 2 } }, `warmmask${T}`, 'in');
+      await ev(`__cmwSteps({ T: ${T} }), 1`);
       await rest(0);
       const r = await settled({ max: 120000, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0' });
       const p0 = await invProgs(), m0 = (await ev('GLR.landProgs()')).filter(mask);
