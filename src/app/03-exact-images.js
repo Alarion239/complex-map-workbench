@@ -4,7 +4,7 @@
   // plane (flat), the globes (Y Sphere, role R; X Sphere, role L, also at stage 0) and the left plane at a focused
   // stage (role L, flat). Thumbnails (role null) draw like the right plane.
   const PHASE = { R: { flat: true, globe: true }, L: { flat: true, globe: true } };
-  const forceFwd = new Set();          // shape ids drawn forward whatever their eligibility (tests: mixed paths); '__svGlide': the steps view's glides too
+  const forceFwd = new Set();          // shape ids drawn forward whatever their eligibility (tests: mixed paths); '__svGlide': the steps view's glides too; '__svEdgeAlt': a glide's bands by the whole path's walk (invEdgeArg)
   let hideStrokes = false;             // tests (window.__cmwHideStrokes): the shapes' strokes left out, flat, on the globes, on the Landscape's floor and in the steps view, and the steps view's layer of later planes' regions over the colour (the crack test and sv_globe_mask read the fill under them, p3_review and steps_glide_outline the stroke's own pixels)
   // the figure export's art layer (figure.js, artRender): fills only (no grid, axes, strokes, points, cuts, rulers,
   // chevrons, roots, field of view, deformation tint or outline, landscape labels); printInk: the print tones of
@@ -619,6 +619,30 @@
     }
     const own = singAt && h.plan.ok && h.plan.ops.some((o) => o.kind === 'NEWT' || o.glideKey) ? singAt() : null;
     return invOwnPath(h, s, a, k, own);
+  }
+  // A glide frame's bands, Everywhere (#2889): whole's shape s (the whole plane) through step k's homotopy alone, from
+  // plane k - 1, whose points v a shape of plane j >= k - 1 tests as whole's points z (F_{0->j}(z) = F_{k-1->j}(v), v =
+  // F_{0->k-1}(z)), with fewer candidates (a non-constant polynomial's preimages of one v test the same) and a shorter
+  // chain from the walk to the shape's plane. Only when the steps before are onto but at finitely many points
+  // (Inverse.entireOp: a non-constant entire step misses at most one), so every v the walk finds but those is some z's,
+  // and when whole's band walk has no early stop by key (prepare's stopOp; the power prefix's, stopPow, is not taken in
+  // a band pass): its walk is every member, and so is this path's, its stop off (a band is every candidate's). whole
+  // with that path as edgeAlt, s its first plane, else whole itself
+  function invEdgeAlt(whole, s, k, t, singAt) {
+    if (!(k > 1) || !whole || whole.path !== 'inverse' || !whole.plan || !whole.plan.ops || (whole.prep.stopOp >= 0 && !whole.prep.stopPow)) return whole;
+    const p = invHomPath(s, k - 1, k, t, singAt);
+    if (p.path !== 'inverse' || !p.plan || !p.plan.ops) return whole;
+    const pre = whole.plan.ops.slice(0, whole.plan.ops.length - p.plan.ops.length);
+    return pre.length && pre.every(Inverse.entireOp) ? Object.assign({}, whole, { edgeAlt: Object.assign({}, p, { s: k - 1, prep: Object.assign({}, p.prep, { stopOp: -1, tail: false }) }) }) : whole;
+  }
+  // drawInverse's argument arg for a band (arg.edge) of a shape of plane k by path p: by p.edgeAlt (invEdgeAlt), from its
+  // first plane (the carry's s), when the shape lies on that plane or after and its program is ready; else arg (and with a
+  // test's __cmwForceForward(['__svEdgeAlt']))
+  function invEdgeArg(arg, p, k) {
+    const q = arg.edge && p && !forceFwd.has('__svEdgeAlt') && p.edgeAlt;
+    if (!q || k < q.s) return arg;
+    const alt = Object.assign({}, arg, { map: q.m, plan: q.plan, prep: q.prep, inv: q.inv, carry: Object.assign({}, arg.carry, { s: q.s }) });
+    return GLR.inverseState(alt) === 'ready' ? alt : arg;
   }
   // A chain that stands in for the chain itself from plane a to plane b (a glide's homotopy in its step's place,
   // invHomPath; a d/dz step's derivative formula, invDerivPath), planned with its own inverse program:
