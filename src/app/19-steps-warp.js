@@ -9,7 +9,7 @@
   // (HomRange.aheadPlaces) and the live ones are at the same places. The cap holds it to ln(1/ZOOM_PANE_FALL) / 2 = 0.131 of front time
   // a frame, under DEPART_CAP; the front time counts while the disc's radius is over DEPART_SHARE of the pane's reach (its area over
   // 0.05 of the pane's): past that the front has nearly gone and the glide is not held back
-  const DEPART_CAP = 0.18, DEPART_SHARE = 0.22;
+  const DEPART_CAP = 0.21, DEPART_SHARE = 0.22;
   const svDepartMemo = new Map();
   // the arrows' glide from plane `from` to plane `to` over ms as svGo's motion record (the render-ahead frames' schedule too), with its warp
   const svDepartMotion = (from, to, ms) => ({ from, to, ms, eased: true, span: svSpanOf(from, to), warp: svDepartWarp(from, to, ms) });
