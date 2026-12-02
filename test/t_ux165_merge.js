@@ -51,10 +51,8 @@ ok('integrateSelected: the touch toast (phone), the pick-a-curve guard and integ
 
 // ---- plane UX27 + learn UX103 in paneTitles
 const pt = fnBody(APP, 'paneTitles');
-ok('paneTitles: the X tag on the plane\'s title (plane)', pt.includes('T(XT + xName'));
-// ---- plane + learn: the tag gives way before the title
-const ft = fnBody(APP, 'fitTitle');
-ok('fitTitle: the Regions button\'s caret, then the X tag, give way before the title', ft.includes("t.classList.add('notag')") && ft.indexOf('fitTitle(side, true)') < ft.indexOf("add('notag')") && ft.indexOf("add('notag')") > ft.indexOf("querySelector('.ptag')") && PAGE.includes('.pane-title.notag .ptag { display: none; }'));
+ok('paneTitles: the plane\'s title is the steps view\'s (svTitleParts)', pt.includes('svTitleParts()'));
+// (standards-ok: the steps view only, #998: its pane title has no X tag and no Regions caret to give way before it)
 
 // ---- plane UX92/UX95 + learn UX72 in shapeEditor
 const se = fnBody(APP, 'shapeEditor');

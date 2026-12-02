@@ -375,9 +375,10 @@ for (const [steps, b, us] of [[[{ type: 'ijouk', repeat: { n: 3, len: 1 } }], 1,
     // (adopted first, as load's page is: the scope set below is kept)
     await adopted();
     await ev("__cmwSteps({ bare: true, scope: 'in' }), __cmwSteps({ T: 0 }), __cmwSteps({ x: 0.5 }), 1");
+    let wait = await settled({ max: 60000, until: held });
+    // (read once the frame is held: a scope put back later than the set would show here)
     const kept = await ev('__cmwSteps().scope');
     ok(`${first}'s page keeps the scope it was set to (in)`, kept === 'in', kept);
-    let wait = await settled({ max: 60000, until: held });
     if (first !== SECOND) {
       await ev(`window.__gfG = __cmwSteps().glide, __cmwStepParam(0, 'expr', ${JSON.stringify(SECOND)}), 1`);
       wait = await settled({ max: 60000, until: `__cmwSteps().glide !== window.__gfG && ${held}` });
