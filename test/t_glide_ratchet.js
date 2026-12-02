@@ -5,8 +5,8 @@
 // the lower of the entry and the result; a renderer with no entry, or one that could not be read, fails; update refuses
 // a rise unless each is named with --raise and a --why is given, and keeps them in the entry; --init holds a new
 // renderer to the other renderers' entries the same way, and with --why makes an entry over another clock, reps or
-// places again; a pass that makes no draw is not gated. (standards-ok: the classic scene's rows, its mark and its
-// draws-only gating, went with the scene, cpoly, retired with the classic view, #999)
+// places again; a pass that makes no draw is not gated. (standards-ok: no classic-scene rows: the ratchet's
+// scenes are the steps view's, with no draws-only gating, #999)
 // Run: node test/t_glide_ratchet.js
 const fs = require('fs');
 const os = require('os');

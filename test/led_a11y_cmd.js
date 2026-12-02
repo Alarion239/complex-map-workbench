@@ -68,8 +68,8 @@ const announced = async (leg, tipOf) => {
   await settled({ max: 4000, only: true, until: `performance.now() - window.__ledT0 > 1200` });
   ok(`${leg}: a flicker is not announced`, (await ev(`window.__ledMut`)) === 0, await ev(`window.__ledMut`));
 };
-// (standards-ok: the classic view's leg went with the view, #998: ?view=classic opens the steps view, so it read the steps
-// view's LED again; its stricter row, the failed tip naming the step (f₁: ...), is the steps leg's below)
+// (standards-ok: no classic leg: the page has one view, and ?view=classic opens the steps view (#998); the failed tip naming
+// the step (f₁: ...) is checked on the steps leg below)
 // ---- the steps view: the left LED
 await open('steps', 1280, 800, false);
 const sv = await states('steps', [['L', 'leftLed']]);

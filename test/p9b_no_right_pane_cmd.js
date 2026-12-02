@@ -8,8 +8,7 @@ const settle = async (ms = 400) => { await sleep(ms); await ev('new Promise((r) 
 const errs = (l) => l.filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
 const Y_IDS = ['paneR', 'gutterCol', 'rightTabs', 'rightTitle', 'rightLed', 'plotR', 'canvasR', 'overlayR', 'rightReadout', 'rightLegend', 'rightFoot', 'rightFit', 'rightSph', 'emptyRight'];
 const ST = { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 1, visible: true }], steps: [{ type: 'pown', params: { n: 2 }, on: true }], srcView: { cx: 0, cy: 0, s: 80 } };
-// (standards-ok: the classic view's two legs went with the view, #998: ?view=classic opens the steps view, so they were the
-// steps legs again)
+// (standards-ok: no classic legs: the page has one view, and ?view=classic opens the steps view, #998)
 const LEGS = [['steps', 1280, 800, false], ['steps', 390, 844, true]];
 for (const [vw, w, h, phone] of LEGS) {
   const at = `${vw} ${phone ? 'phone' : 'desktop'}`;
