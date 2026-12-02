@@ -1864,7 +1864,7 @@
     svHoldB = 0; svRedrawDue = false; SV.restHeld = -1;
     if (!SV.offscreen) svCarryPre = 0;
     if (svAhead && svAhead.state === 'fill') svAhead.live++;
-    cutMarksL = []; glideRevRest();
+    cutMarksL = []; glideRevRest(pane);
     if (svMoving()) {
       if (svParked()) svCheck();
       if (svMoving()) {
@@ -2114,7 +2114,8 @@
     // zoom there moves (leftView); V.left, the view of a plane past the first, follows it, so the plane the thread lands on
     // keeps it. Not while a Play runs: the camera is the Play's, which V.left takes where the Play lands)
     if (rest) Object.assign(V.left, { cx: S.srcView.cx, cy: S.srcView.cy, s: S.srcView.s });
-    pane.setView(S.srcView);
+    // (a parked frame whose table is being built is drawn from the page's where the camera now puts it, glideRevAwait)
+    pane.setView(S.srcView); if (glideRevAwait(pane)) return;
     svPolesWatch();
     pane.begin(TH.plane);
     if (!GLR.ok) { noGL(pane); return; }
@@ -3584,7 +3585,7 @@
     const key = svInvWarmKey;
     svIdle(() => {
       if (key !== svInvWarmKey || !svInvJobs.length) return;
-      if (key !== svInvKey()) { svInvJobs = []; return; }
+      if (key !== svInvKey()) { svInvJobs = []; requestRender('L'); return; }
       if (interacting() || svGliding()) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
       const now = performance.now();
       if (!svReady().rest) { svInvReadyAt = 0; setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
