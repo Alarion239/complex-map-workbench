@@ -275,7 +275,7 @@
       if (!fin(w) || s._atInf) return;
       if (mk === 'helper') { points.push({ z: [w.re, w.im], r: 1.1, kind: 'ring', label: null, at: 'auto', sw: 0.5 }); return; }
       let label = null;
-      if (P.named) label = String.fromCharCode(65 + (k % 26));
+      if (P.named) label = Construct.pointLetter(k);
       else {
         // (every point by the plane it is shown on, a label of its own too: A, w₁(A), F(A); a label in words, which has no name in
         // symbols, set as text after the panel's map, as before)
