@@ -21,7 +21,7 @@ const fresh = async (tag) => {
   await view(390, 844, false, true);
   await load('pl' + tag + Date.now(), { shapes: SHAPES, steps: CHAIN, srcView: { cx: 0, cy: 0, s: 60 } });
   await settled({ until: `typeof __cmwPlaneMenu === 'function' && !!__cmwPlaneMenu().view('L')`, only: true, max: 30000 });
-  await settle(300);
+  await settle(0);   // (two frames drawn)
   return paneRect();
 };
 // the pan: a press, the slide's moves apart by `gap` ms, the finger kept down 650 ms after them by this process's clock, then lifted.

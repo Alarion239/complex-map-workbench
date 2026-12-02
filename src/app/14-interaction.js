@@ -154,6 +154,7 @@
     const endHold = () => { if (hold) { clearTimeout(hold.t); hold = null; } if (PM()) PM().ringStop(); };
     // the ring's time by the finger's own clock, the events' timeStamp: a busy page runs its timer late and handles the slide after it
     const HOLD_MS = () => (PM() ? 450 : 500), holdSlop = () => (PM() ? 8 : 6);
+    // (what the timer did that cannot be taken back: the pressed point's click, when sound is on)
     const undoFiredHold = () => {
       const f = fired;
       fired = null;
