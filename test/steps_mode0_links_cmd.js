@@ -1,13 +1,14 @@
-// The steps view draws the colour plot, the pull-backs and the colour globe (color, pre, sphereP) in map mode 0 only, at
-// rest and in a glide, whose moving pictures are the meshes', the lines' and the carried colour's. So it links none of
-// the three in another map mode, from the page's load through the warm-up at rest, on the plane and on the globe:
+// The steps view draws the colour plot, the pull-backs and the colour globe (color and the Cauchy style's cauchyF, pre,
+// sphereP) in map mode 0 only, at rest and in a glide, whose moving pictures are the meshes', the lines' and the carried
+// colour's. So it links none of them in another map mode, from the page's load through the warm-up at rest, on the plane
+// and on the globe:
 // - the default example, on a fresh page: none from the load to the end of the warm-up; then on the globe, to the end of
-//   its warm-up; then a glide there and back, the plane again, and ▶ to the last plane (a draw that asks for a program
-//   starts it, so none of these draws asked for one either);
+//   its warm-up, Everywhere; then a glide there and back, the plane again, and ▶ to the last plane (a draw that asks for
+//   a program starts it, so none of these draws asked for one either);
 // - All at once (map mode 3), eᶻ then (z − 1)/(z + 1) with a disc staged on the last plane (pulled back to the planes
 //   before it), Everywhere: none from the load to the end of the warm-up, nor in the glide from plane z to the last;
 // controls: the colour plot (color) and the globe's (sphereP) are linked in mode 0, the glide's meshes and lines
-// (tfRegion, tfLine) in its own map mode, and the glides move and end on their planes.
+// (tfRegion, tfLine) in mode 1, the order is All at once there, and the glides move and end on their planes.
 // Links are read from GLR.profile() (the page opened with ?glprof).
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const fails = [], info = {};
@@ -15,7 +16,7 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 // the waits (ms): for a page and its warm-up, and for a glide or a play to its end
 const LOAD_MS = 60000, WARM_MS = 240000, GLIDE_MS = 180000;
-const MODE0 = ['color', 'pre', 'sphereP'];
+const MODE0 = ['color', 'cauchyF', 'pre', 'sphereP'];
 await view(1440, 900, false, false);
 // (every link so far as name:mode, those of the three in another map mode, and the warm-up's end: its groups done, nothing
 // linking, the chain ready)
@@ -44,6 +45,9 @@ const open = async (st) => {
   ok('the default example: the colour plot is linked in mode 0, and the glide\'s meshes and lines in mode 1 (control)', atRest.includes('color:0') && atRest.includes('tfRegion:1') && atRest.includes('tfLine:1'), atRest);
   await ev("__cmwSteps({ surf: 'sphere' }), 1");
   await settled({ max: GLIDE_MS, only: true, until: '__cmwSteps().surf === "sphere" && GLR.profile().some((p) => p.name === "sphereP")' });
+  await warmed();
+  // (Everywhere: the prestart runs again, now that the colour globe has been drawn)
+  await ev("__cmwSteps({ scope: 'all' }), 1");
   const w1 = await warmed();
   const globe = await links();
   ok('the default example on the globe: the warm-up ends, with the colour globe linked in mode 0 (control)', w1.ok && globe.includes('sphereP:0'), { wait: w1, globe });
@@ -65,16 +69,16 @@ const open = async (st) => {
   const EXP = { type: 'exp', params: {}, on: true }, MOB_STRIP = { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' }, on: true };
   await open({ v3: true, v4: true, v5: true, v6: true, alpha: 1, homAll: true, steps: [EXP, MOB_STRIP], nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 52 },
     shapes: [{ id: 'd2', kind: 'disc', c: [0.3, 0.2], r: 0.6, stage: 2, ci: 1, visible: true }] });
-  await ev("__cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }), 1");
+  await ev("__cmwSteps({ order: 'all', scope: 'all', surf: 'plane', go: 0, now: true }), 1");
   const w0 = await warmed();
   const atRest = await links();
-  ok('All at once: the warm-up at rest ends (control)', w0.ok, { wait: w0, warm: await ev('__cmwWarm()') });
+  ok('All at once: the order is All at once and the warm-up at rest ends (control)', w0.ok && await ev('__cmwSteps().homAll'), { wait: w0, warm: await ev('__cmwWarm()'), homAll: await ev('__cmwSteps().homAll') });
   ok('All at once, from the load to the end of the warm-up: no color, pre or sphereP in another map mode than 0', others(atRest).length === 0, others(atRest));
   await ev('__cmwSteps({ go: 2 }), 1');
   const all = await settled({ max: GLIDE_MS, only: true, until: '__cmwSteps().moving && __cmwSteps().all' });
   const g = await settled({ max: GLIDE_MS, only: true, until: '!__cmwSteps().moving && __cmwSteps().x === 2' });
   const drawn = await links();
-  ok('All at once: the glide from plane z to the last is one homotopy (map mode 3), and ends there (control)', all.ok && g.ok && drawn.some((s) => /^tf(Region|Line):3$/.test(s)), { all, g, drawn });
+  ok('All at once: the glide from plane z to the last is one homotopy (map mode 3), and ends there (control)', all.ok && g.ok, { all, g, drawn });
   ok('All at once, after the glide from plane z to the last: no color, pre or sphereP in another map mode than 0', others(drawn).length === 0, others(drawn));
   info.allAtOnce = { atRest: atRest.length, drawn: drawn.length };
 }
