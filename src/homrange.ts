@@ -252,24 +252,28 @@ const HomRange = (function <T>(factory: () => T): T {
   }
   // ---- a glide's pace warp (#2820): the glide's place is x = from + (to - from) ease3(h(v)), h: [0, 1] -> [0, 1] increasing, with h = v
   // when no warp is asked for. tau(x): the front's time, nondecreasing in the place x in [0, 1] past from, 0 where nothing is held back;
-  // a glide of `frames` frames moves it by at most cap a frame: h' = min(c, cap frames / (d tau / d h)), the same c everywhere,
-  // chosen so that h(1) = 1 (the time held back in the window is made up by the rest of the glide, at c times its pace). The speed is
-  // continuous, so the warp is C1. -> {h, c} or null where the glide cannot be paced so (c would be under 1)
-  function paceWarp(tau, frames, cap, n = 400) {
+  // a glide of `frames` frames moves it by at most cap a frame: h' = min(c, cap frames / (d tau / d h)) over n cells of h, the same c
+  // everywhere, chosen so that h(1) = 1 (the time held back in the window is made up by the rest of the glide, at c times its pace).
+  // That speed steps where the front starts and ends: it is smoothed, its minimum over 2 r cells either side and then two box
+  // blurs of r cells, so no cell's speed is above its own limit (a blurred cell reaches 2 r cells away, whose minimum over 2 r
+  // cells includes the cell) and the steps between cells are small. -> {h, c, speeds, L} (speeds: each cell's, L: its limit) or null
+  // where the glide cannot be paced so (c would be under 1)
+  function paceWarp(tau, frames, cap, n = 320) {
     const ts = [];
     for (let i = 0; i <= n; i++) ts.push(tau(ease3(i / n)));
     const L = [];
     for (let i = 0; i < n; i++) L.push((cap * frames) / Math.max(n * Math.abs(ts[i + 1] - ts[i]), 1e-12));
-    // (the speed is min(c, L), whose slope jumps where the front starts and ends: its minimum over the next r cells either side, then two box
-    // blurs of r cells, never above it, so that the speed is continuous)
-    const r = Math.round(n / 30);
+    const r = Math.max(1, Math.round(n / 30));
     const blur = (a) => a.map((_, i) => { const lo = Math.max(0, i - r), hi = Math.min(n - 1, i + r); let t = 0; for (let j = lo; j <= hi; j++) t += a[j]; return t / (hi - lo + 1); });
-    const speeds = (c) => { const m = L.map((l) => Math.min(c, l)); return blur(blur(m.map((_, i) => Math.min(...m.slice(Math.max(0, i - r), i + r + 1))))); };
+    const speeds = (c) => {
+      const m = L.map((l) => Math.min(c, l)), e = m.map((_, i) => { let v = Infinity; for (let j = Math.max(0, i - 2 * r); j <= Math.min(n - 1, i + 2 * r); j++) v = Math.min(v, m[j]); return v; });
+      return blur(blur(e));
+    };
     const total = (c) => { const sp = speeds(c); let t = 0; for (let i = 0; i < n; i++) t += 1 / (n * sp[i]); return t; };
     if (!(total(1e6) <= 1)) return null;
     let lo = 1e-6, hi = 1e6;
-    if (total(1) <= 1 + 1e-9) return { h: (v) => v, c: 1 };
-    for (let k = 0; k < 60; k++) { const mid = Math.sqrt(lo * hi); if (total(mid) > 1) lo = mid; else hi = mid; }
+    if (total(1) <= 1 + 1e-9) return { h: (v) => v, c: 1, speeds: L.map(() => 1), L };
+    for (let k = 0; k < 40; k++) { const mid = Math.sqrt(lo * hi); if (total(mid) > 1) lo = mid; else hi = mid; }
     const c = hi, sp = speeds(c), tv = [0];
     for (let i = 0; i < n; i++) tv.push(tv[i] + 1 / (n * sp[i]));
     const h = (v) => {
@@ -277,9 +281,9 @@ const HomRange = (function <T>(factory: () => T): T {
       if (!(v < 1)) return 1;
       let a = 0, b = n;
       while (b - a > 1) { const m = (a + b) >> 1; if (tv[m] <= v) a = m; else b = m; }
-      return (a + (v - tv[a]) / (tv[a + 1] - tv[a])) / n;
+      return Math.min(1, (a + (v - tv[a]) / (tv[a + 1] - tv[a])) / n);
     };
-    return { h, c };
+    return { h, c, speeds: sp, L };
   }
   const aheadIndex = (el, dt, N) => Math.max(0, Math.min(N, Math.floor(el / dt)));
   return { make, glider, ease3, aheadPlaces, aheadIndex, paceWarp };

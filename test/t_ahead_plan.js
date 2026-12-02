@@ -3,7 +3,7 @@
 // N = ceil(ms / dt); x_0 is the start and x_N the end exactly; the places never go back; the eased places are the live
 // glide's (svFrame: HomRange.ease3 of the share of the time gone) at k dt, and the linear ones are evenly spaced but the last;
 // aheadIndex is floor(el / dt), at least 0 and at most N. Control: a place one step later differs. A pace warp (HomRange.paceWarp, a
-// glide's time h(v), #2820): h(0) = 0, h(1) = 1, increasing, its speed continuous; the front's time (tau of the place) moves by at most cap
+// glide's time h(v), #2820): h(0) = 0, h(1) = 1, increasing, its speed with only small steps and no cell above its limit; the front's time (tau of the place) moves by at most cap
 // a frame at the nominal frame time, and the glide's length is the same (the places end at the end, N the same); aheadPlaces with it
 // are the live glide's with it. Run: node test/t_ahead_plan.js
 const HomRange = require('../src/homrange.ts');
@@ -39,7 +39,8 @@ for (const per of [450, 900, 2000, 4500]) for (const planes of [1, 2, 3]) for (c
       prev = sp;
     }
     check('the warp increases', up);
-    check('the warp has a continuous speed: no step of more than 2% between neighbouring samples', jump < 0.02 * w.c * 5, jump);
+    check('the warp has a speed with no step of more than 0.03 between neighbouring samples (the ease alone: speed 1)', jump <= 0.03, jump);
+    check('each cell\'s speed is at most its limit min(c, L), and the limit is kept where the front starts and ends', w.speeds.every((sp, i) => sp <= Math.min(w.c, w.L[i]) * (1 + 1e-9)), w.speeds.map((sp, i) => sp / Math.min(w.c, w.L[i])).filter((q) => q > 1 + 1e-9).slice(0, 3));
     const xs = HomRange.aheadPlaces(0, 1, ms, true, DT, h), live = (k) => HomRange.ease3(h(Math.min(1, (k * DT) / ms)));
     check('the warp: the places are the live glide\'s, from 0 to 1 in N = ceil(ms / dt) frames, the same as without it', xs.length === Math.ceil(ms / DT) + 1 && xs[0] === 0 && xs[xs.length - 1] === 1 && xs.every((x, k) => x === live(k)), xs.length);
     for (let k = 1; k < xs.length; k++) worst = Math.max(worst, tau(xs[k]) - tau(xs[k - 1]));

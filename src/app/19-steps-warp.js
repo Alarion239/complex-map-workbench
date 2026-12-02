@@ -6,9 +6,13 @@
   // warped there instead (HomRange.paceWarp): the place goes as the arrows' ease of h(v), v the share of the time gone, h slower
   // while the front falls (its time, the log of the pane's reach over the disc's radius, moving by at most DEPART_CAP a frame) and faster
   // elsewhere, so that the glide's length is the same. A function of the glide's chain, view and time alone: the frames drawn ahead
-  // (HomRange.aheadPlaces) and the live ones are at the same places
+  // (HomRange.aheadPlaces) and the live ones are at the same places. The cap holds it to ln(1/ZOOM_PANE_FALL) / 2 = 0.131 of front time
+  // a frame, under DEPART_CAP; the front time counts while the disc's radius is over DEPART_SHARE of the pane's reach (its area over
+  // 0.05 of the pane's): past that the front has nearly gone and the glide is not held back
   const DEPART_CAP = 0.18, DEPART_SHARE = 0.22;
   const svDepartMemo = new Map();
+  // the arrows' glide from plane `from` to plane `to` over ms as svGo's motion record (the render-ahead frames' schedule too), with its warp
+  const svDepartMotion = (from, to, ms) => ({ from, to, ms, eased: true, span: svSpanOf(from, to), warp: svDepartWarp(from, to, ms) });
   // the warp h of the glide from plane `from` to plane `to` over ms, or null where it holds to the ease (a glide of one plane through a
   // polynomial's zoom that has a certificate, at a pace the ease already keeps)
   function svDepartWarp(from, to, ms) {
