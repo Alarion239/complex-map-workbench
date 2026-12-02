@@ -1,7 +1,8 @@
 // The carried fill's source-point read on chains with a cut (issue #1108): a glide frame drawn by the carried meshes
 // (__cmwSteps({ mesh })) is the exact picture of the map at the same u (the inverse pass), the colour layer alone, at
 // most FRAC of the pixels more than TOL levels apart, away from the cut's image (the pixels within CUT_PX of it, the band, are
-// compared apart with the same bounds). Square root and its sheets, the Logarithm of an annulus, and a square root with its
+// compared apart with the same bounds, the seam left out: the pixels within SEAM_PX of the cut's image itself, where the
+// exact pass blends the two sides by their cover and the meshes draw the cut hard, at most SEAM_MAX of the band). Square root and its sheets, the Logarithm of an annulus, and a square root with its
 // cut turned to 60° (a saved state), at u = GLIDE_U. The measure is steps_region_centre_cmd.js's.
 // Controls, each of which must fail the same measure:
 // - the comparator: the mesh frame at GLIDE_U against the exact picture at WRONG_U;
@@ -33,6 +34,12 @@ const TOL = 6, FRAC = 0.002, CONTROL_FACTOR = 10, CONTROL_MIN_FRAC = CONTROL_FAC
 // mapped on every sheet the frame draws. GLIDE_U is no simple fraction: at u = 1/2 the logarithm's copies k and k + 2 lie
 // alike, the frame tells them apart by its draw order alone, and the square root's cut images lie on the pixels' diagonals)
 const GLIDE_U = 0.4, WRONG_U = 0.75, CUT_PX = 10, WHITE = 250, MIN_PIXELS = 5000, LIP_SAMPLES = 4000, LIP_LOG = [-6, 4];
+// (the seam: the pixels within SEAM_PX of the cut's image, which the band rows leave out. The cut is a discontinuity of the
+// colour: the exact pass blends a pixel across it by each side's cover (test/lib/sheet_ref.js's samples), the carried
+// meshes and their strips draw it as a hard edge, so on the cut's own pixels the two differ by design, not by a defect. The
+// seam is the map's (the CPU twin's image of the lips), not where the frames differ, and is at most SEAM_MAX of the band,
+// so a seam grown wide fails the row. SEAM_JOIN_PX: the longest segment it follows between two lip points)
+const SEAM_PX = 1, SEAM_MAX = 0.2, SEAM_JOIN_PX = 40;
 // (READ_SHIFT_PX: the induced fault's shift of the read, in pixels along x)
 const READ_SHIFT_PX = 3;
 // (the reference's pixels and bounds, at u = 0.4 over the whole band, every sheet's lips: measured, none at 0 % on both
@@ -62,16 +69,28 @@ const names = exampleNames();
 const keep = async (what, tag) => { await settled({ max: 20000 }); return ok(what, await grab(tag), null); };
 // the exact frame at exactU, then the mesh frame at meshU, compared: {n, max, over, paths}. fault: the induced fault is in the
 // page's shaders from the start
-// (page code, after a glide frame at GLIDE_U: the band's mask, mask[y * W + x] = 1 within CUT_PX of the cut's image, with
-// cv, rc, k, W and H. The image: each lip of the source cut (the ray at c.cut, a hair to either side) mapped by the glide's
-// CPU twin on each sheet the frame draws, the chain as it is and its copies, while __cmwEval answers for one)
+// (page code, after a glide frame at GLIDE_U: the band's mask, mask[y * W + x] = 1 within CUT_PX of the cut's image, and the
+// seam's, seam[y * W + x] = 1 within SEAM_PX of it, with cv, rc, k, W and H. The image: each lip of the source cut (the ray at
+// c.cut, a hair to either side) mapped by the glide's CPU twin on each sheet the frame draws, the chain as it is and its
+// copies, while __cmwEval answers for one; the seam follows it along the segments between a lip's consecutive points, every
+// half pixel, a segment over SEAM_JOIN_PX left out (the image torn there, not a stretch of it))
 const MASK = (c) => `const cv = document.getElementById('canvasL'), rc = cv.getBoundingClientRect(), k = cv.width / rc.width, W = cv.width, H = cv.height;
-    const mask = new Uint8Array(W * H), lips = [], th = ${c.cut} * Math.PI / 180, hi = __cmwSteps().glide.b;
+    const mask = new Uint8Array(W * H), seam = new Uint8Array(W * H), lips = [], th = ${c.cut} * Math.PI / 180, hi = __cmwSteps().glide.b;
     for (const e of [1e-9, -1e-9]) for (let q = 0; q < ${LIP_SAMPLES}; q++) { const r = Math.pow(10, ${LIP_LOG[0]} + ${LIP_LOG[1] - LIP_LOG[0]} * q / ${LIP_SAMPLES}); lips.push([r * Math.cos(th + e), r * Math.sin(th + e)]); }
-    const cutImage = [];
-    for (let sh = 0; sh < 8; sh++) { const ws = __cmwEval('cpuMap', Object.assign({ mode: 1, base: 0, hi, t: ${GLIDE_U} }, sh ? { sheet: sh } : {}), lips); if (!ws) break; for (const w of ws) if (w) cutImage.push(w); }
-    for (const [re, im] of cutImage) { const p = __cmwW2S('L', re, im), x = Math.round((p[0] - rc.left) * k), y = Math.round((p[1] - rc.top) * k);
-      for (let dy = -${CUT_PX}; dy <= ${CUT_PX}; dy++) for (let dx = -${CUT_PX}; dx <= ${CUT_PX}; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < W && Y < H) mask[Y * W + X] = 1; } }`;
+    const dev = (w) => { const p = __cmwW2S('L', w[0], w[1]); return [(p[0] - rc.left) * k, (p[1] - rc.top) * k]; };
+    const mark = (A, x, y, n) => { x = Math.round(x); y = Math.round(y); for (let dy = -n; dy <= n; dy++) for (let dx = -n; dx <= n; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < W && Y < H) A[Y * W + X] = 1; } };
+    for (let sh = 0; sh < 8; sh++) {
+      const ws = __cmwEval('cpuMap', Object.assign({ mode: 1, base: 0, hi, t: ${GLIDE_U} }, sh ? { sheet: sh } : {}), lips);
+      if (!ws) break;
+      const P = ws.map((w) => (w ? dev(w) : null));
+      P.forEach((p, q) => {
+        if (!p) return;
+        mark(mask, p[0], p[1], ${CUT_PX});
+        const nx = q + 1 < P.length && (q + 1) % ${LIP_SAMPLES} !== 0 ? P[q + 1] : null, L = nx ? Math.hypot(nx[0] - p[0], nx[1] - p[1]) : 0;
+        if (!nx || L > ${SEAM_JOIN_PX}) { mark(seam, p[0], p[1], ${SEAM_PX}); return; }
+        for (let t = 0; t <= L; t += 0.5) mark(seam, p[0] + (nx[0] - p[0]) * t / L, p[1] + (nx[1] - p[1]) * t / L, ${SEAM_PX});
+      });
+    }`;
 // the steps view opened on scene c: example ex, after the page code pre (run before the chain's programs compile); or c's
 // saved state (its programs compile as the page starts, before pre), with the colour plane T = 1
 const open = async (c, ex, tag, pre) => {
@@ -94,15 +113,15 @@ const measure = async (c, ex, { exactU = GLIDE_U, meshU = GLIDE_U, fault = false
   const r = await ev(`(() => {
     ${MASK(c)}
     const M = window.__heldPx.mesh, E = window.__heldPx.exact;
-    let n = 0, over = 0, max = 0, bn = 0, bover = 0, bmax = 0;
+    let n = 0, over = 0, max = 0, bn = 0, bover = 0, bmax = 0, sn = 0;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = 4 * (y * W + x);
       if (E[i] > ${WHITE} && E[i + 1] > ${WHITE} && E[i + 2] > ${WHITE} && M[i] > ${WHITE} && M[i + 1] > ${WHITE} && M[i + 2] > ${WHITE}) continue;
       const d = Math.max(Math.abs(E[i] - M[i]), Math.abs(E[i + 1] - M[i + 1]), Math.abs(E[i + 2] - M[i + 2]));
-      if (mask[y * W + x]) { bn++; bmax = Math.max(bmax, d); if (d > ${TOL}) bover++; continue; }
+      if (mask[y * W + x]) { if (seam[y * W + x]) { sn++; continue; } bn++; bmax = Math.max(bmax, d); if (d > ${TOL}) bover++; continue; }
       n++; max = Math.max(max, d); if (d > ${TOL}) over++;
     }
-    return { n, max, over: +(over / n).toFixed(4), band: { n: bn, max: bmax, over: +(bover / bn).toFixed(4) } };
+    return { n, max, over: +(over / n).toFixed(4), band: { n: bn, max: bmax, over: +(bover / bn).toFixed(4), seam: +(sn / Math.max(1, bn + sn)).toFixed(4) } };
   })()`);
   r.paths = [exact, mesh];
   return r;
@@ -110,7 +129,7 @@ const measure = async (c, ex, { exactU = GLIDE_U, meshU = GLIDE_U, fault = false
 // the CPU reference over the band: plane b parked, then the exact and the mesh frames at GLIDE_U, in the Phase style with
 // canvasL's strokes and words left out; REF_PX of the band's pixels (half where the frames are more than TOL apart) worked
 // out (o: __sheetRef's own options over these) and graded against the exact frame and the mesh frame: { n, none, graded,
-// over and max (against the exact frame), meshOver, copy (the share whose front is on a copy), flipped, apart (the share
+// over and max (against the exact frame), meshOver (against the mesh frame, off the seam: of meshN pixels), copy (the share whose front is on a copy), flipped, apart (the share
 // of the apart pixels graded) }
 const reference = async (c, ex, runs) => {
   await open(c, ex, 'regref', `(() => { const p = CanvasRenderingContext2D.prototype; for (const k of ['stroke', 'strokeRect', 'fillText', 'strokeText']) { const g = p[k]; p[k] = function (...a) { if (this.canvas.id !== 'canvasL') return g.apply(this, a); }; } ${PD.SCRIPT} ${REF.SCRIPT} return 1; })()`);
@@ -134,14 +153,14 @@ const reference = async (c, ex, runs) => {
     const g = __heldAt.exact.g;
     return ${JSON.stringify(runs)}.map((o) => {
       const r = __sheetRef(Object.assign({ frame: 'exact', base: 'base', px, cut: ${c.cut}, sing: ${JSON.stringify(c.sing)}, phase: ${REF_PHASE_R}, spec: { mode: 1, base: 0, hi: g.b, t: g.u } }, o, o.t != null ? { spec: { mode: 1, base: 0, hi: g.b, t: o.t } } : {}));
-      let graded = 0, over = 0, max = 0, meshOver = 0, gApart = 0, apart0 = 0;
+      let graded = 0, over = 0, max = 0, meshOver = 0, meshN = 0, gApart = 0, apart0 = 0;
       // (graded: the pixels whose front point is the chain's as it is, the principal sheet's; a copy's, or a blend of both
       // across the cut, are graded mesh against exact, measure's band, #2895)
       r.sheet.forEach((sh, p) => { if (sh === 0 && p < pa.length) apart0++; });
       const off = (col, F, i) => Math.max(...[0, 1, 2].map((ch) => Math.abs(col[ch] - F[i + ch])));
-      r.col.forEach((col, p) => { if (!col || r.sheet[p] !== 0) return; const i = 4 * (px[p][1] * W + px[p][0]), d = off(col, E, i); graded++; if (p < pa.length) gApart++; max = Math.max(max, d); if (d > ${TOL}) over++; if (off(col, M, i) > ${TOL}) meshOver++; });
+      r.col.forEach((col, p) => { if (!col || r.sheet[p] !== 0) return; const i = 4 * (px[p][1] * W + px[p][0]), d = off(col, E, i); graded++; if (p < pa.length) gApart++; max = Math.max(max, d); if (d > ${TOL}) over++; if (!seam[px[p][1] * W + px[p][0]]) { meshN++; if (off(col, M, i) > ${TOL}) meshOver++; } });
       const share = (m) => +(m / Math.max(1, graded)).toFixed(4);
-      return { n: r.n, sheets: r.sheets, none: +(r.none / r.n).toFixed(4), copy: +(Object.keys(r.front).filter((sh) => +sh > 0).reduce((t, sh) => t + r.front[sh], 0) / r.n).toFixed(4), flipped: r.flipped, cover: r.cover, alike: r.alike, off: r.off, line: r.line, graded, apart: +(gApart / Math.max(1, apart0)).toFixed(4), apart0, over: share(over), max: Math.round(max), meshOver: share(meshOver), band: [apart.length, near.length] };
+      return { n: r.n, sheets: r.sheets, none: +(r.none / r.n).toFixed(4), copy: +(Object.keys(r.front).filter((sh) => +sh > 0).reduce((t, sh) => t + r.front[sh], 0) / r.n).toFixed(4), flipped: r.flipped, cover: r.cover, alike: r.alike, off: r.off, line: r.line, graded, apart: +(gApart / Math.max(1, apart0)).toFixed(4), apart0, over: share(over), max: Math.round(max), meshOver: +(meshOver / Math.max(1, meshN)).toFixed(4), meshN, band: [apart.length, near.length] };
     });
   })()`, 600000);
 };
@@ -153,7 +172,7 @@ for (const c of CUTS) {
   info[c.example] = r;
   ok(`${c.example}: the two frames are the inverse pass's and the carried mesh's`, r.paths[0] === 'inverse' && r.paths[1] === 'mesh', r);
   ok(`${c.example}: the carried mesh's frame is the exact picture, at most ${FRAC * 100} % of the pixels more than ${TOL} levels off`, r.n > MIN_PIXELS && r.over <= FRAC, r);
-  ok(`${c.example}: the band of ${CUT_PX} px around the cut's image: the carried mesh's frame is the exact picture, at most ${FRAC * 100} % of its pixels more than ${TOL} levels off`, r.band.n > 0 && r.band.over <= FRAC, r.band);
+  ok(`${c.example}: the band of ${CUT_PX} px around the cut's image, its seam (${SEAM_PX} px, at most ${SEAM_MAX * 100} % of the band) left out: the carried mesh's frame is the exact picture, at most ${FRAC * 100} % of its pixels more than ${TOL} levels off`, r.band.n > 0 && r.band.seam <= SEAM_MAX && r.band.over <= FRAC, r.band);
   const wrongU = await measure(c, ex, { exactU: WRONG_U });
   info[`${c.example} (control: the exact picture at u = ${WRONG_U})`] = wrongU;
   ok(`${c.example} (control): the mesh frame against the exact picture at u = ${WRONG_U}: more than ${CONTROL_MIN_FRAC * 100} % of the pixels over ${TOL} levels`, wrongU.over > CONTROL_MIN_FRAC, wrongU);
@@ -168,7 +187,7 @@ for (const c of CUTS) {
   info[`${c.example} (the CPU reference)`] = { ref, alone, wrong, lip };
   ok(`${c.example}: the CPU reference finds the front point on some sheet at all but ${REF_NONE * 100} % of the band's pixels, on a copy at more than ${REF_COPY * 100} %`, ref.sheets > 1 && ref.none <= REF_NONE && ref.copy > REF_COPY, ref);
   ok(`${c.example}: the CPU reference's colour is the exact frame's on the band, at most ${FRAC * 100} % of the pixels graded more than ${TOL} levels off, with at least ${REF_APART * 100} % of the pixels where the two frames are apart graded`, ref.graded >= REF_MIN_N && ref.over <= FRAC && (ref.apart0 === 0 || ref.apart >= REF_APART), ref);
-  ok(`${c.example}: the band of ${CUT_PX} px around the cut's image: the carried mesh's frame is the CPU reference's, at most ${FRAC * 100} % of the pixels graded more than ${TOL} levels off`, ref.graded >= REF_MIN_N && ref.meshOver <= FRAC, ref);
+  ok(`${c.example}: the band of ${CUT_PX} px around the cut's image, its seam left out: the carried mesh's frame is the CPU reference's, at most ${FRAC * 100} % of the pixels graded more than ${TOL} levels off`, ref.graded >= REF_MIN_N && ref.meshOver <= FRAC, ref);
   ok(`${c.example} (control): the CPU reference on the principal sheet alone finds no point at more than ${CONTROL_NONE * 100} % of the band's pixels`, alone.none > CONTROL_NONE, alone);
   ok(`${c.example} (control): the CPU reference at u = ${WRONG_U} puts more than ${CONTROL_MIN_FRAC * 100} % of the band's pixels graded over ${TOL} levels`, wrong.over > CONTROL_MIN_FRAC, wrong);
   ok(`${c.example} (control): the CPU reference that reads each point next to the cut on its other lip puts more than ${CONTROL_MIN_FRAC * 100} % of the band's pixels graded over ${TOL} levels`, lip.flipped > 0 && lip.over > CONTROL_MIN_FRAC, lip);
