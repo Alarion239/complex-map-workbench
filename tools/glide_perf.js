@@ -106,6 +106,18 @@ async function openRun(B, base, run) {
   await B.removeInit(seed);
   await B.until('typeof __cmwSteps === "function" && __perf.draws > 0', 60000);
 }
+// the expression that is true while the steps view glides
+const MOVING = '__cmwSteps().moving';
+// opens run `run` on browser B, puts the steps view on its surface and scope at plane 0 and waits (at most 90 s) for the
+// Play gate's prepared chain -> go(to): starts the glide to plane `to` (0, or 'last': the chain's last plane)
+async function stepsScene(B, base, run) {
+  const [, surf, scope] = RUNS[run];
+  await openRun(B, base, run);
+  await settle(B);
+  await B.ev(`__cmwSteps({ scope: '${scope}', surf: '${surf}', go: 0, now: true }), 1`);
+  await B.until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', 90000, 250).catch(() => {});
+  return (to) => B.ev(`__cmwSteps({ go: ${to === 'last' ? '__cmwSteps().planes.length - 1' : to} }), 1`);
+}
 // waits (at most maxMs) for a page with no GL draw for 800 ms and no busy job
 async function settle(B, maxMs = 30000) {
   const t0 = Date.now();
@@ -141,16 +153,9 @@ async function main() {
         }
       }
     } else for (const key of scenes) {
-      const [, surf, scope] = RUNS[key];
       const t0 = Date.now();
       try {
-        await openRun(B, base, key);
-        await settle(B);
-        await B.ev(`__cmwSteps({ scope: '${scope}', surf: '${surf}', go: 0, now: true }), 1`);
-        const go = (to) => B.ev(`__cmwSteps({ go: ${to === 'last' ? '__cmwSteps().planes.length - 1' : to} }), 1`);
-        const moving = '__cmwSteps().moving';
-        // (the Play gate holds a glide until the chain is prepared: waited for here, at most 90 s)
-        await B.until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', 90000, 250).catch(() => {});
+        const go = await stepsScene(B, base, key);
         if (SETUP) await B.ev(SETUP);
         if (UNTIL) await B.until(UNTIL, 180000, 250);
         await settle(B);
@@ -161,7 +166,7 @@ async function main() {
           await B.ev('__sampStart(() => __cmwSteps().x)');
           const a = await B.ev(`(__perf.sync = ${SYNC}, performance.now())`);
           await go(to);
-          await B.until(`!(${moving})`, 60000, 16);
+          await B.until(`!(${MOVING})`, 60000, 16);
           const b = await B.ev('performance.now()');
           const smp = await B.ev('__sampStop()');
           const gl1 = await B.ev('Object.assign({}, __glc)');
@@ -179,14 +184,13 @@ async function main() {
           for (const k of Object.keys(gl1)) gl[k] = gl1[k] - gl0[k];
           return { wait: mv, vint, mdur: vis.length ? vis[vis.length - 1] - a - mv : 0, n: drawn.length, ints, cpu: drawn.map((f) => f[3]), gpu: drawn.map((f) => f[4]), gl };
         };
-        const [A, Bk] = [0, 'last'];
-        const first = await glide(Bk);
+        const first = await glide('last');
         await settle(B, 10000);
-        await glide(A);
+        await glide(0);
         await settle(B, 10000);
         if (PROF) await B.send('Profiler.enable'), await B.send('Profiler.setSamplingInterval', { interval: 200 }), await B.send('Profiler.start');
         const G = [];
-        for (let i = 0; i < REPS; i++) { G.push(await glide(Bk)); await settle(B, 8000); G.push(await glide(A)); await settle(B, 8000); }
+        for (let i = 0; i < REPS; i++) { G.push(await glide('last')); await settle(B, 8000); G.push(await glide(0)); await settle(B, 8000); }
         if (PROF) {
           const { profile } = await B.send('Profiler.stop');
           fs.writeFileSync(path.join(path.dirname(path.resolve(OUT || 'x')), `${LABEL}.${key}.cpuprofile`), JSON.stringify(profile));
@@ -218,5 +222,5 @@ async function main() {
   if (OUT) fs.writeFileSync(OUT, JSON.stringify(out, null, 1));
 }
 
-module.exports = { SC, RUNS, BASE, stateOf, serve, pageBase, openRun, settle };
+module.exports = { SC, RUNS, BASE, MOVING, stateOf, serve, pageBase, openRun, stepsScene, settle };
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });

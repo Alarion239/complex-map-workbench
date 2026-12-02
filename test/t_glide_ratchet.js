@@ -27,6 +27,10 @@ ok('summarize: a pass only some frames call is its mean over every frame', G.sum
 const glide = (T) => Array.from({ length: 144 }, (_, i) => fr(Math.floor(T / 144) + (i < T % 144 ? 1 : 0)));
 ok('summarize: one draw more in a glide of 144 frames changes the mean (T = 2001 -> 2002; at 2 decimals both are 13.90)', G.summarize(glide(2002)).draws > G.summarize(glide(2001)).draws, [G.summarize(glide(2001)).draws, G.summarize(glide(2002)).draws]);
 
+// the checked-in baseline: each renderer's entry has a scene for each of SCENES and no other, so a check never misses one
+const BASE_FILE = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'ci', 'glide_baseline.json'), 'utf8'));
+for (const [r, e] of Object.entries(BASE_FILE.renderers)) ok(`ci/glide_baseline.json: ${r}'s scenes are SCENES`, Object.keys(e.scenes).sort().join() === G.SCENES.slice().sort().join(), Object.keys(e.scenes));
+
 const R = 'ANGLE (Mesa, lavapipe)';
 const res = (scenes, o = {}) => Object.assign({ renderer: R, clock: G.CLOCK, reps: G.REPS, commit: 'c', scenes }, o);
 const pull = (o = {}) => Object.assign(G.summarize([fr(10), fr(10)]), o);

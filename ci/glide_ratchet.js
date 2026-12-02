@@ -183,26 +183,20 @@ async function measure(o) {
   try {
     for (const key of o.scenes) {
       try {
-        await P.openRun(B, base, key);
-        await P.settle(B);
-        await B.ev(`__cmwSteps({ scope: '${P.RUNS[key][2]}', surf: '${P.RUNS[key][1]}', go: 0, now: true }), 1`);
-        await B.until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', 90000, 250).catch(() => {});
+        const go = await P.stepsScene(B, base, key);
         // (the fixed clock, render-ahead held live and the colour layer at full resolution: options a build without them
         // ignores)
         await B.ev(`__cmwSteps({ ahead: { cost: 1 }, clock: ${CLOCK}, half: false }), 1`);
-        const go = (to) => B.ev(`__cmwSteps({ go: ${to === 'last' ? '__cmwSteps().planes.length - 1' : to} }), 1`);
-        const moving = '__cmwSteps().moving';
         await P.settle(B);
-        const [A, Z] = [0, 'last'];
-        const glide = async (to) => { await go(to); await B.until(`!(${moving})`, 120000, 16); await P.settle(B, 10000); };
-        await glide(Z); await glide(A);
+        const glide = async (to) => { await go(to); await B.until(`!(${P.MOVING})`, 120000, 16); await P.settle(B, 10000); };
+        await glide('last'); await glide(0);
         await B.until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', 90000, 250).catch(() => {});
         // (the jobs held for the measured glides; the Play gate, which would wait for them, off: the chain is ready)
         await B.ev('__cmwSteps({ holdJobs: true, warmInv: false, gate: false }), 1');
         await P.settle(B);
         await B.ev('__gw.passes()');
-        await B.ev(`__gw.start(() => ${moving})`);
-        for (let i = 0; i < REPS; i++) { await glide(Z); await glide(A); }
+        await B.ev(`__gw.start(() => ${P.MOVING})`);
+        for (let i = 0; i < REPS; i++) { await glide('last'); await glide(0); }
         const frames = await B.ev('__gw.stop()');
         await B.ev('__cmwSteps({ holdJobs: false, warmInv: true, gate: true }), 1');
         res.scenes[key] = summarize(frames);

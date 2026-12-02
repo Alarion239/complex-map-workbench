@@ -7,7 +7,7 @@
 // frame with the shape hidden
 // (Inside regions with no area drawn is the neutral globe: its tint, shading and rims, no colour); a sample the truth puts
 // inside is left out where Everywhere shows nothing over Db (there is no colour to keep).
-// fillSrc(mode) is the page function fillAt(i, c) (c: the truth's class of the sample, 1 inside, -1 outside) for it;
+// fillSrc(mode) is the page function fillAt(i, c) (c: the truth's class of the sample, 1 inside, -1 outside) for mode 'scope';
 // mode 'over', for sampleCheck(side, cls, step, fill, at) on frames a suite made itself (an export of the pane at its own
 // scale): fill where D1 differs from the reference Db.
 (() => {
