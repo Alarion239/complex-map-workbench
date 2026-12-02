@@ -1981,7 +1981,7 @@ const Inverse = (() => {
     if (t >= 1 && !opts.end) {
       // (a polynomial step with no exact ops is inverted at t = 1 by its roots, as at t < 1: the plane at rest and the glide's frames are one picture)
       const r = stepOps(b, opts), P = b.props;
-      return r.ok || !(P && P.analytic && isNewtPoly(P)) ? r : newtOps(b, 1, r.reason);
+      return r.ok || !(P && P.analytic && isNewtPoly(P)) ? r : newtOps(b, 1, r.reason, opts.zoomPane);
     }
     const id = b.def.id, nat = b.nat || null, nd = b.natData || null;
     const T = C(t, 0), aff = (a, c) => opAff(a, c);
@@ -2015,7 +2015,7 @@ const Inverse = (() => {
     // (f's own ops; for a generic zoom (t >= t0) of an f with none, its REV op where opts.revOf(b) gives a table of its
     // local inverses (Reversion's), which the zoom puts between its two affine maps below as f's own)
     const st = stepOps(b, opts), tab = !st.ok && opts.revOf && nat && nd && nat.kind === 'gzoom' && t >= nd.t0 ? opts.revOf(b) : null, own = tab ? { ok: true, ops: [opRev(tab, b.f)] } : st;
-    if (!own.ok) return newtOps(b, t, own.reason);
+    if (!own.ok) return newtOps(b, t, own.reason, opts.zoomPane);
     const one = own.ops.length === 1 ? own.ops[0] : null;
     // the Möbius one-parameter group (CX.mobPath), the affine and Möbius steps' path
     if (one && (one.kind === 'MOB' || one.kind === 'AFF') && (!nat || nat.kind === 'mob')) {
@@ -2091,7 +2091,7 @@ const Inverse = (() => {
     }
     if (nat && nd && ((nat.kind === 'gzoom' && t >= nd.t0) || nat.kind === 'ratzoom')) {
       const { p, fp, ll } = nd, k = scale(exp(scale(ll, t - 1)), 1 / t), c0 = sub(add(scale(p, 1 - t), scale(fp, t)), mul(k, fp));
-      return { ok: true, ops: [aff(T, scale(p, 1 - t)), ...zoomClosed(own.ops, b, t, k, c0), aff(k, c0)] };
+      return { ok: true, ops: [aff(T, scale(p, 1 - t)), ...zoomClosed(own.ops, b, t, k, c0, opts.zoomPane), aff(k, c0)] };
     }
     // Joukowski (Funcs joukHom): C^-1((Cz)^(1+t)), C(z) = (z - 1)/(z + 1), on the branch arg Cz in (-pi/2, 3pi/2]; as the
     // principal power of -i Cz, (Cz)^s = e^(i pi s / 2) (-i Cz)^s with s = 1 + t. Its ROOTPOW carries glideKey: the
@@ -2102,7 +2102,7 @@ const Inverse = (() => {
       const rp = Object.assign(opRootPow(sv, PI, 0, (z) => CX.pow(z, sv, PI, 0)), { glideKey: true });
       return { ok: true, ops: [opMob([mI, neg(mI), ONE, ONE]), rp, opMob([k, ONE, neg(k), ONE])] };
     }
-    return newtOps(b, t, `no inverse of this homotopy (${id}${nat ? ' ' + nat.kind : ''})`);
+    return newtOps(b, t, `no inverse of this homotopy (${id}${nat ? ' ' + nat.kind : ''})`, opts.zoomPane);
   }
   // f is within ID_TOL of the identity relatively, |f(z) / z - 1|, at ID_SAMPLES points of the circle |z| = NEWT_RAY.R,
   // where the external ray's landing starts
@@ -2173,11 +2173,11 @@ const Inverse = (() => {
   // Newton): {ok: false, reason}
   // step b's homotopy, s -> H_s: its own (b.hom), else the straight line from z to f(z) (newtOps, singleRoot)
   const stepHom = (b) => (s) => (b.hom ? b.hom(s) : (z) => { const w = b.f(z); return C((1 - s) * z.re + s * w.re, (1 - s) * z.im + s * w.im); });
-  function newtOps(b, t, reason) {
+  function newtOps(b, t, reason, pane) {
     const P = b.props;
     if (!(P && P.analytic)) return { ok: false, reason };
     const H = stepHom(b);
-    if (isNewtPoly(P)) return { ok: true, ops: [opNewt(t, H, null, P.deg, undefined, undefined, zoomCert(b, t))] };
+    if (isNewtPoly(P)) return { ok: true, ops: [opNewt(t, H, null, P.deg, undefined, undefined, zoomCert(b, t, pane))] };
     // (a step with no exact ops that declares itself one-to-one onto the outside of a disc and tangent to the identity
     // at infinity is seeded by the identity when f is that close to the identity on a
     // circle: then f(z) = w has exactly one root outside it, by Rouché, for w inside the circle's image; rim: the disk's)

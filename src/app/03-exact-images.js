@@ -581,6 +581,9 @@
     invHomPers.set(ck, per);
     return per;
   }
+  // the screen pane's box in the frames' coordinates: the one camera every plane shares (S.srcView) over the screen pane (paneL), so a
+  // frame's departure front (InvOps.zoomCert's disc, capped by it) is one for CPU, GPU, render-ahead and an export's proxy pane alike
+  const departPane = () => viewBox(S.srcView);
   function invHomPath(s, a, k, t, singAt, end) {
     const F = (reason) => ({ path: 'forward', reason });
     if (!GLR.ok || !GLR.drawInverse || !GLChain.buildInverse) return F('no inverse renderer');
@@ -593,10 +596,10 @@
     // left the table's guard asks for one of its own though its plans by Newton's method are kept)
     const rev = SV.scope === 'in' && a === 0 && k === 1, revOf = rev ? glideRevOf : null;
     if (rev) glideRevOf(skel[k - 1]);
-    const bk = `${a}|${k}|${t}${end ? '|end' : ''}|${chainSig[nSteps()]}${rev ? `|${glideRevKey()}` : ''}`;
+    const zp = departPane(), bk = `${a}|${k}|${t}${end ? '|end' : ''}|${chainSig[nSteps()]}${rev ? `|${glideRevKey()}` : ''}|${zp.x0},${zp.x1},${zp.y0},${zp.y1}`;
     let hk = null, byShape = invHomNewt.get(bk);
     if (byShape === undefined) {
-      try { hk = Inverse.homOps(skel[k - 1], t, { end, revOf }); } catch (e) { hk = null; }
+      try { hk = Inverse.homOps(skel[k - 1], t, { end, revOf, zoomPane: zp }); } catch (e) { hk = null; }
       byShape = !!(hk && hk.ok && hk.ops.some((o) => o.kind === 'NEWT'));
       if (invHomNewt.size >= 4096) invHomNewt.clear();
       invHomNewt.set(bk, byShape);
@@ -606,7 +609,7 @@
     if (!h) {
       const bs = skel, bh = bs.slice();
       // (ops of its own for each plan: the anchor is set on them)
-      if (!hk) try { hk = Inverse.homOps(bs[k - 1], t, { end, revOf }); } catch (e) { hk = null; }
+      if (!hk) try { hk = Inverse.homOps(bs[k - 1], t, { end, revOf, zoomPane: zp }); } catch (e) { hk = null; }
       let anchor = null;
       if (byShape && hk) try { anchor = Inverse.shapeAnchor(Inverse.planChain(base.steps, bs, a, k - 1), s, clipWin); } catch (e) { anchor = null; }
       if (anchor) for (const o of hk.ops) if (o.kind === 'NEWT') o.p.anchor = anchor;
@@ -730,7 +733,7 @@
     if (!GLR.ok || !GLR.drawInverse || !GLChain.buildInverse) return F('no inverse renderer');
     const ts = [];
     for (let k = lo + 1; k <= b; k++) if (S.steps[k - 1] && S.steps[k - 1].on !== false) ts.push([k, HR.stepTime(stepT, k, u)]);
-    const ck = `span|${a}|${lo}|${b}|${ts.map(([k, t]) => k + ':' + t).join(',')}|${chainSig[nSteps()]}`;
+    const zp = departPane(), ck = `span|${a}|${lo}|${b}|${ts.map(([k, t]) => k + ':' + t).join(',')}|${chainSig[nSteps()]}|${zp.x0},${zp.x1},${zp.y0},${zp.y1}`;
     let h = invHoms.get(ck);
     if (!h) {
       const bs = invHomSkeleton(a, b), bh = bs.slice();
@@ -738,7 +741,7 @@
       for (const [k, t] of ts) {
         if (t >= 1) continue;
         let hk = null;
-        try { hk = Inverse.homOps(bs[k - 1], t); } catch (e) { hk = null; }
+        try { hk = Inverse.homOps(bs[k - 1], t, { zoomPane: zp }); } catch (e) { hk = null; }
         if (!hk || !hk.ok) { plan = { ok: false, reason: `step ${k}'s homotopy: ${(hk && hk.reason) || 'no inverse'}` }; break; }
         if (hk.ops.some((o) => o.kind === 'NEWT')) { plan = { ok: false, reason: `step ${k}'s homotopy is inverted by Newton's method` }; break; }
         bh[k - 1] = Inverse.homBuilt(bs[k - 1], hk);
