@@ -31,8 +31,9 @@
 //   before the zoom scaled to the camera reads at least 30 %); and a table that lands while a glide runs is taken into
 //   use once the glide has ended, not under it;
 // - the table's index pruned (Reversion's prune, #2901): at s 90 and s 22.5, at u = 0.1 and 0.9, the frame drawn by the
-//   pruned table is the unpruned table's (__cmwGlideRev({ prune: false })), byte for byte, both by REV, and the pruned
-//   table's index lists fewer references than the unpruned one's (the switch reached the worker);
+//   pruned table is the unpruned table's (__cmwGlideRev({ prune: false })), byte for byte, both by REV, and the two
+//   tables' indexes list different numbers of references (the switch reached the worker: the prune drops cells from
+//   leaves and its splits copy lists into new ones, so the number goes either way);
 // - a disc of radius 0.05 at s 30, held at u = 0.5 from the page's start: Newton's method draws the frame until the first
 //   table, warmed, is taken into use, and that frame fades out over the table's over at least two frames (no one-frame
 //   swap); the table's S holds the disc's box grown by at least a pixel's preimage spread (√(2/s) + 4/s), not a share of
@@ -377,7 +378,7 @@ await view(1440, 900, false, false);
   info.pruned = got;
   for (const tag of ['s 90', 's 22.5']) for (const u of [0.1, 0.9]) {
     const a = got[`${tag} u ${u} pruned`], b = got[`${tag} u ${u} unpruned`];
-    ok(`Γ with a disc at ${tag}, u = ${u}: the frame drawn by the table with its index pruned (fewer references than the unpruned one: the switch reached the worker) is the unpruned table's, byte for byte, both by REV`, a.ok && b.ok && a.ops === REV_OPS && b.ops === REV_OPS && a.refs < b.refs && a.hash === b.hash, { a, b });
+    ok(`Γ with a disc at ${tag}, u = ${u}: the frame drawn by the table with its index pruned (its index's references are not the unpruned one's in number: the switch reached the worker) is the unpruned table's, byte for byte, both by REV`, a.ok && b.ok && a.ops === REV_OPS && b.ops === REV_OPS && a.refs !== b.refs && a.hash === b.hash, { a, b });
   }
 }
 // ---- a small disc zoomed out: the table's margin is at least a pixel's preimage spread, not a share of the disc ----
