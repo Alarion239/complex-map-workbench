@@ -297,7 +297,8 @@ vec2 cx_mobpathu(vec2 u, float t, bool inv, vec4 p0, vec4 p1, vec4 p2, vec4 p3, 
 
   // Natural paths (funcs.js): the small-argument series of the odd functions (a (1 + c3 a^2 + ... + c13 a^12) for
   // |a| < 0.1, as Funcs' serS) and log(1 + v) (8 terms for |v| < 0.1, float32 accurate), so the first frames of a
-  // zoom path (t ~ 1e-5) do not cancel
+  // zoom path (t ~ 1e-5) do not cancel; and on them cosh(p + e) - √2 and arcosh(√2 + d) - p, p = arsinh 1 (NatPaths'
+  // coshm and acoshm), cosh's and arcosh's zoom paths and the inverse pass's COSHM and ACOSHM
   function natLib() {
     const lit = (x) => { const v = String(Math.fround(x)); return /[.eE]/.test(v) ? v.replace(/e\+?/, 'e') : v + '.0'; };
     const SER = {
@@ -319,6 +320,10 @@ vec2 cx_mobpathu(vec2 u, float t, bool inv, vec4 p0, vec4 p1, vec4 p2, vec4 p3, 
     out += 'vec2 cx_log1p(vec2 v) {\n  if (dot(v, v) >= 0.01) return clog(vec2(1.0, 0.0) + v, CX_PI, 0.0);\n  vec2 s = vec2(-0.125, 0.0);\n';
     for (let k = 7; k >= 1; k--) out += `  s = vec2(${lit((k % 2 ? 1 : -1) / k)}, 0.0) + cmul(v, s);\n`;
     out += '  return cmul(v, s);\n}\n';
+    const P = `vec2(${lit(Math.asinh(1))}, 0.0)`, Q = `vec2(${lit(Math.SQRT2)}, 0.0)`, Q1 = lit(1 / (1 + Math.SQRT2));
+    out += `vec2 cx_coshm(vec2 e) {\n  vec2 h = 0.5 * e;\n  return 2.0 * cmul(csinh(${P} + h), cx_sinhS(h));\n}\n`;
+    out += `vec2 cx_acoshm(vec2 d) {\n  vec2 x = ${Q} + d, s = cmul(csqrtp(x - vec2(1.0, 0.0)), csqrtp(x + vec2(1.0, 0.0))), den = s + vec2(1.0, 0.0);
+  return cx_log1p(cx_abs(den) > 1e-3 ? cmul(d, vec2(1.0, 0.0) + cdiv(x + ${Q}, den)) * ${Q1} : (x + s) * ${Q1} - vec2(1.0, 0.0));\n}\n`;
     return out;
   }
 
@@ -1115,29 +1120,14 @@ vec2 cx_binom(vec2 a, vec2 b) {
     switch (nat.kind) {
       case 'zoom': {
         if (ZOOM_GL[nat.fn]) return { h: T0 + ZOOM_GL[nat.fn], write() {} };
-        if (nat.fn === 'cosh') {
-          return {
-            h: `${T0}const float P = ${flt(ASH1)}, Q = ${flt(SQ2)};
-  vec2 h = (z - vec2(P, 0.0)) * (0.5 * t);
-  return cmul(csinh(vec2(P, 0.0) + h), cx_sinhS(h)) * (2.0 / t) + vec2((1.0 - t) * P + t * Q, 0.0);`,
-            write() {},
-          };
-        }
-        if (nat.fn === 'arcosh') {
-          return {
-            h: `${T0}const float P = ${flt(ASH1)}, Q = ${flt(SQ2)};
-  vec2 d = (z - vec2(Q, 0.0)) * t, x = vec2(Q, 0.0) + d;
-  vec2 s = cmul(csqrtp(x - vec2(1.0, 0.0)), csqrtp(x + vec2(1.0, 0.0)));
-  vec2 den = s + vec2(1.0, 0.0);
-  vec2 v = cx_abs(den) > 1e-3 ? cmul(d, vec2(1.0, 0.0) + cdiv(x + vec2(Q, 0.0), den)) * (1.0 / (1.0 + Q)) : (x + s) * (1.0 / (1.0 + Q)) - vec2(1.0, 0.0);
-  return cx_log1p(v) / t + vec2((1.0 - t) * Q + t * P, 0.0);`,
-            write() {},
-          };
+        if (nat.fn === 'cosh' || nat.fn === 'arcosh') {
+          const [c, e, f] = nat.fn === 'cosh' ? [ASH1, SQ2, 'cx_coshm'] : [SQ2, ASH1, 'cx_acoshm'];
+          return { h: `${T0}return ${f}((z - vec2(${flt(c)}, 0.0)) * t) / t + vec2((1.0 - t) * ${flt(c)} + t * ${flt(e)}, 0.0);`, write() {} };
         }
         return null;
       }
       case 'jouk': {
-        // inside the unit disk the branch arg Cz in (pi/2, 3pi/2): tanh((1 + t) artanh z - i pi t/2) (Funcs joukHom);
+        // inside the unit disc the branch arg Cz in (pi/2, 3pi/2): tanh((1 + t) artanh z - i pi t/2) (Funcs joukHom);
         // c J (nat.scaled): times c^t, lc = log c a uniform
         const J = (c) => `vec2 J = dot(${c}, ${c}) < 1.0 ? cx_tanhS(cx_atanhS(z) * (1.0 + t) - vec2(0.0, CX_HALF_PI * t))`
           + ' : cinv(cx_tanhS(cx_atanhS(cinv(z)) * (1.0 + t)));';
@@ -2342,6 +2332,9 @@ vec2 ix_sqrt1m(vec2 w) {
   return csqrtp(vec2(1.0, 0.0) - cmul(w, w));
 }
 vec2 ix_asin(vec2 w) {
+  // (|w| < 0.1: the odd series, cx_asinS: log(iw + s) is log(1 + small) there, which in float32 keeps only the digits of
+  // 1 + iw, and a zoom path's first frames divide it by t ~ 1e-5, into cells of the pane (#2857))
+  if (dot(w, w) < 0.01) return cx_asinS(w);
   vec2 s = ix_sqrt1m(w), iw = vec2(-w.y, w.x);
   vec2 t1 = iw + s, t2 = s - iw;
   vec2 l = cx_abs(t1) >= cx_abs(t2) ? clog(t1, CX_PI, 0.0) : -clog(t2, CX_PI, 0.0);
@@ -2349,6 +2342,8 @@ vec2 ix_asin(vec2 w) {
 }
 vec2 ix_asinh(vec2 w) { vec2 s = ix_asin(vec2(-w.y, w.x)); return vec2(s.y, -s.x); }
 vec2 ix_atan0(vec2 v) {
+  // (|v| < 0.1: the odd series, cx_atanS, for the same reason as ix_asin's)
+  if (dot(v, v) < 0.01) return cx_atanS(v);
   vec2 iv = vec2(-v.y, v.x);
   vec2 d = clog(vec2(1.0, 0.0) - iv, CX_PI, 0.0) - clog(vec2(1.0, 0.0) + iv, CX_PI, 0.0);
   return vec2(-0.5 * d.y, 0.5 * d.x);
@@ -2408,13 +2403,16 @@ void ixAncTan(vec2 w) {
   // cells follow the op's t: (p, res), (reg)
   const newtPole = (o) => (o.kind === 'NEWT' && o.op && o.op.p && o.op.p.pole) || null;
   const IX_NEWT_POLE_CELLS = 2;
-  // uInv cells of op o: a NEWT op's t, then its seeding ops' cells in turn, or a polynomial one's coefficients two to a cell,
-  // or its pole's
+  // the cell of a polynomial NEWT op of degree D at cell c that holds its zoom certificate (InvOps.opNewt's cert, after
+  // its coefficients): (p, Rw, Rz), Rw -1 where it has none
+  const newtCertCell = (c, D) => c + IX_SLOTS.NEWT + Math.ceil((D + 1) / 2);
+  // uInv cells of op o: a NEWT op's t, then its seeding ops' cells in turn, or a polynomial one's coefficients two to a cell
+  // and its certificate, or its pole's
   const ixSlots = (o) => {
     const D = newtDeg(o);
-    if (D) return IX_SLOTS.NEWT + Math.ceil((D + 1) / 2);
+    if (D) return newtCertCell(0, D) + 1;
     const bk = o.kind === 'NEWT' && newtBack(o);
-    return (IX_SLOTS[o.kind] || 0) + (bk ? bk.ops.reduce((a, q) => a + (IX_SLOTS[q.kind] || 0), 0) : 0) + (newtPole(o) ? IX_NEWT_POLE_CELLS : 0);
+    return (IX_SLOTS[o.kind] || 0) + (bk ? bk.ops.reduce((a, q) => a + (IX_SLOTS[q.kind] || 0), 0) : 0) + (newtPole(o) ? IX_NEWT_POLE_CELLS : 0) + GLSLRoots.zcCells(o);
   };
   // the member loop's bound of a finite family op: a seeded NEWT op has 1 + seeds members, an unseeded one 2 + the ladder's, a polynomial one its degree
   const ixFinMax = (o) => {
@@ -2423,7 +2421,7 @@ void ixAncTan(vec2 w) {
     const bk = o.kind === 'NEWT' && newtBack(o);
     return bk ? 1 + bk.seeds : o.kind === 'NEWT' ? 2 + Inverse.NEWT_LADDER.length : IX_FIN[o.kind];
   };
-  const IX_ADD = { EXP: 1, EXPC: 1, SIN: 2, COS: 2, TAN: 1, SINH: 2, COSH: 2, TANH: 1 };
+  const IX_ADD = { EXP: 1, EXPM1: 1, EXPC: 1, SIN: 2, COS: 2, TAN: 1, SINH: 2, COSH: 2, COSHM: 2, TANH: 1 };
   // the NEWT roots pass's mark of a target entry with no root
   const IX_NR_NONE = '3.0e38';
   // (GLSL literals of the Newton passes: a coordinate below NEWT_FINITE is a root; NEWT_NO_LEVEL is the level of an op's
@@ -2602,18 +2600,19 @@ ${newtKeep(P, NB)}${bk.single ? `    got = got || okv;
 ` : ''}  }
 }
 int ${P}_nb(Lf L) { return ixFin(L.u) ? ${NB} : 0; }
-bool ${P}_one_b(inout Lf L, int b) {
+${bk.ray ? Inverse.newtRimFns(P, c) : ''}bool ${P}_one_b(inout Lf L, int b) {
   vec2 w = L.u;
   float t = uInv[${c}].x;
   ${P}_roots(w, t);
   if (!${P}_k[b]) return false;
   vec2 u = ${P}_r[b];
-  return ixApply(L, u, cinv(${P}_d(u, t)), ${NOR});
+${bk.ray ? Inverse.newtRimApply(P) : `  return ixApply(L, u, cinv(${P}_d(u, t)), ${NOR});`}
 }
 `;
   }
   // GLSL of a polynomial NEWT op of degree D (InvOps.opNewt with deg): uInv[c] = (t, de), H_t's degree at t; then its
-  // coefficients a_0 ... a_D, two to a cell from uInv[c + 1] (a_k: .xy for even k, .zw for odd). _a, a_k with w taken off
+  // coefficients a_0 ... a_D, two to a cell from uInv[c + 1] (a_k: .xy for even k, .zw for odd), and the zoom's
+  // certificate (newtCertCell: inside it _one_b takes the continuing root alone, InvOps.opNewt's cert). _a, a_k with w taken off
   // a_0; _ev, _start and _aberth, Aberth's iteration (GLSLRoots' evFns and sweepFns, the walks between them); _poly,
   // H_t(u) = a(u); _roots, every root for w, polished and checked by Newton
   // on H_t itself (newtCoreFns on _poly: the op's own polynomial, which is the homotopy of the step or of a recognised
@@ -2681,6 +2680,8 @@ bool ${P}_one_b(inout Lf L, int b) {
   ${P}_roots(w, t);
   if (!${P}_k[b]) return false;
   vec2 u = ${P}_r[b];
+  vec4 cz = uInv[${newtCertCell(c, D)}];
+  if (cz.z > 0.0 && length(w - cz.xy) < cz.z && !(length(u - cz.xy) < cz.w)) return false;
   return ixApply(L, u, cinv(${P}_d(u, t)), ${NOR});
 }
 `;
@@ -2842,7 +2843,9 @@ bool ${P}_one_b(inout Lf L, int b) {
       case 'ACOS': return one(`  bool lo = w.x < CX_PI - w.x;\n${rng('ccos(w)', '-csin(w)', 'lo ? w.x : CX_PI - w.x', 'vec2(lo ? 1.0 : -1.0, 0.0)')}`);
       case 'ATAN': return one(`  vec2 c = ccos(w);\n  if (uAncJ == ${j}) ixAncTan(w);\n${rng('ctan(w)', 'cinv(cmul(c, c))', 'CX_HALF_PI - abs(w.x)', `vec2(${sg('w.x')}, 0.0)`)}`);
       case 'ASINH': return one(rng('csinh(w)', 'ccosh(w)', 'CX_HALF_PI - abs(w.y)', `vec2(0.0, ${sg('w.y')})`));
-      case 'ACOSH': return one(`  float a = w.x, b = CX_PI - abs(w.y);\n${rng('ccosh(w)', 'csinh(w)', 'min(a, b)', `a < b ? vec2(1.0, 0.0) : vec2(0.0, ${sg('w.y')})`)}`);
+      // (ACOSHM: arcosh(√2 + u) - p, p = arsinh 1, whose output w is ACOSH's less p)
+      case 'ACOSH': case 'ACOSHM': { const m = o.kind === 'ACOSHM', p = m ? ` + ${flt(ASH1)}` : '';
+        return one(`  float a = w.x${p}, b = CX_PI - abs(w.y);\n${rng(m ? 'cx_coshm(w)' : 'ccosh(w)', `csinh(w${m ? ` + vec2(${flt(ASH1)}, 0.0)` : ''})`, 'min(a, b)', `a < b ? vec2(1.0, 0.0) : vec2(0.0, ${sg('w.y')})`)}`); }
       case 'ATANH': return one(`  vec2 c = ccosh(w);\n  if (uAncJ == ${j}) ixAncTanh(w);\n${rng('ctanh(w)', 'cinv(cmul(c, c))', 'CX_HALF_PI - abs(w.y)', `vec2(0.0, ${sg('w.y')})`)}`);
       case 'IJOUK': return one(`  float s = ${U(0)}.x;
   vec2 u = (w + cinv(w)) * 0.5;
@@ -2900,12 +2903,15 @@ bool ${P}_at(Lf L, float m, vec2 u0, vec2 st, vec2 d0, inout Lf R) {
       let nb, line;
       switch (o.kind) {
         case 'EXP': nb = `${nbFin} && (L.u.x != 0.0 || L.u.y != 0.0) ? 1 : 0`; line = 'u0 = clog(w, CX_PI, 0.0); st = vec2(0.0, CX_TAU); d0 = cinv(w);'; break;
+        case 'EXPM1': nb = `${nbFin} && (L.u.x != -1.0 || L.u.y != 0.0) ? 1 : 0`; line = 'u0 = cx_log1p(w); st = vec2(0.0, CX_TAU); d0 = cinv(w + vec2(1.0, 0.0));'; break;
         case 'EXPC': nb = `${nbFin} && (L.u.x != 0.0 || L.u.y != 0.0) ? 1 : 0`; line = `vec4 P = ${U(0)};\n  u0 = cmul(clog(w, CX_PI, 0.0), P.xy); st = P.zw; d0 = cdiv(P.xy, w);`; break;
         case 'SIN': nb = `${nbFin} ? 2 : 0`; line = 'vec2 a = ix_asin(w), s = ix_sqrt1m(w);   // cos(asin w) = sqrt(1 - w^2)\n  u0 = b == 0 ? a : vec2(CX_PI, 0.0) - a; st = vec2(CX_TAU, 0.0); d0 = cinv(b == 0 ? s : -s);'; break;
         case 'COS': nb = `${nbFin} ? 2 : 0`; line = 'vec2 a = vec2(CX_HALF_PI, 0.0) - ix_asin(w), s = ix_sqrt1m(w);   // sin(acos w) = sqrt(1 - w^2)\n  u0 = b == 0 ? a : -a; st = vec2(CX_TAU, 0.0); d0 = cinv(b == 0 ? -s : s);'; break;
         case 'TAN': nb = `${nbFin} && !(L.u.x == 0.0 && abs(L.u.y) == 1.0) ? 1 : 0`; line = 'u0 = ix_atan(w); st = vec2(CX_PI, 0.0); d0 = cinv(vec2(1.0, 0.0) + cmul(w, w));'; break;
         case 'SINH': nb = `${nbFin} ? 2 : 0`; line = 'vec2 a = ix_asinh(w), s = ix_sqrt1m(vec2(-w.y, w.x));   // cosh(asinh w) = sqrt(1 + w^2)\n  u0 = b == 0 ? a : vec2(0.0, CX_PI) - a; st = vec2(0.0, CX_TAU); d0 = cinv(b == 0 ? s : -s);'; break;
         case 'COSH': nb = `${nbFin} ? 2 : 0`; line = 'vec2 s = cmul(csqrtp(w - vec2(1.0, 0.0)), csqrtp(w + vec2(1.0, 0.0)));   // sinh(acosh w)\n  vec2 a = clog(w + s, CX_PI, 0.0);\n  u0 = b == 0 ? a : -a; st = vec2(0.0, CX_TAU); d0 = cinv(b == 0 ? s : -s);'; break;
+        // (COSHM: cosh(p + u) - √2, p = arsinh 1; its bases arcosh(√2 + w) - p and its negative less 2p)
+        case 'COSHM': nb = `${nbFin} ? 2 : 0`; line = `vec2 x = w + vec2(${flt(SQ2)}, 0.0), s = cmul(csqrtp(x - vec2(1.0, 0.0)), csqrtp(x + vec2(1.0, 0.0))), a = cx_acoshm(w);\n  u0 = b == 0 ? a : vec2(${flt(-2 * ASH1)}, 0.0) - a; st = vec2(0.0, CX_TAU); d0 = cinv(b == 0 ? s : -s);`; break;
         case 'TANH': nb = `${nbFin} && !(L.u.y == 0.0 && abs(L.u.x) == 1.0) ? 1 : 0`; line = 'u0 = ix_atanh(w); st = vec2(0.0, CX_PI); d0 = cinv(vec2(1.0, 0.0) - cmul(w, w));'; break;
       }
       return `int ${P}_nb(Lf L) { return ${nb}; }
@@ -3268,15 +3274,8 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
       case 'LOG': put(c, p.lo, p.hi, 0, 0); break;
       case 'IJOUK': put(c, p.sg, 0, 0, 0); break;
       case 'NEWT': {
-        if (p.deg) {
-          put(c, p.t, p.de, 0, 0);
-          for (let k = 0; k <= p.deg; k += 2) {
-            const a = p.a[k], b = k + 1 <= p.deg ? p.a[k + 1] : CX.C(0, 0);
-            put(c + IX_SLOTS.NEWT + k / 2, a.re, a.im, b.re, b.im);
-          }
-          break;
-        }
-        put(c, p.t, p.anchor ? p.anchor.y1 : -1, p.anchor ? p.anchor.re : 0, p.anchor ? p.anchor.y0 : 0);
+        if (p.deg) { GLSLRoots.newtPolyValues(p, put, c, c + IX_SLOTS.NEWT, newtCertCell(c, p.deg)); break; }
+        put(c, p.t, p.anchor ? p.anchor.y1 : -1, p.anchor ? p.anchor.re : p.rim || 0, p.anchor ? p.anchor.y0 : 0);
         let cell = c + IX_SLOTS.NEWT;
         for (const q of p.back || []) { invOpValues(q, put, cell); cell += IX_SLOTS[q.kind] || 0; }
         if (p.pole) { put(cell, p.pole.p.re, p.pole.p.im, p.pole.res.re, p.pole.res.im); put(cell + 1, p.pole.reg.re, p.pole.reg.im, 0, 0); }
@@ -3367,7 +3366,7 @@ uniform bool uIxStopMobOn; uniform float uIxPAccInP;
         if (!vals) {
           vals = new Float64Array(4 * S);
           const put = (c, a, b, cc, d) => { vals[4 * c] = a; vals[4 * c + 1] = b; vals[4 * c + 2] = cc; vals[4 * c + 3] = d; };
-          for (const o of ops) if (o.op) invOpValues(o.op, put, o.cell);
+          for (const o of ops) if (o.op) { invOpValues(o.op, put, o.cell); GLSLRoots.zcValues(o.op.p, put, o.cell + (IX_SLOTS[o.kind] || 0)); }
         }
         for (let i = 0; i < vals.length; i++) out[i] = vals[i];
         return out;

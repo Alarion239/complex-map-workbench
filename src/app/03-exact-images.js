@@ -4,7 +4,7 @@
   // plane (flat), the globes (Y Sphere, role R; X Sphere, role L, also at stage 0) and the left plane at a focused
   // stage (role L, flat). Thumbnails (role null) draw like the right plane.
   const PHASE = { R: { flat: true, globe: true }, L: { flat: true, globe: true } };
-  const forceFwd = new Set();          // shape ids drawn forward whatever their eligibility (tests: mixed paths)
+  const forceFwd = new Set();          // shape ids drawn forward whatever their eligibility (tests: mixed paths); '__svGlide': the steps view's glides too
   let hideStrokes = false;             // tests (window.__cmwHideStrokes): the shapes' strokes left out, flat, on the globes, on the Landscape's floor and in the steps view, and the steps view's layer of later planes' regions over the colour (the crack test and sv_globe_mask read the fill under them, p3_review and steps_glide_outline the stroke's own pixels)
   // the figure export's art layer (figure.js, artRender): fills only (no grid, axes, strokes, points, cuts, rulers,
   // chevrons, roots, field of view, deformation tint or outline, landscape labels); printInk: the print tones of
@@ -219,14 +219,14 @@
     }
     return v;
   }
-  function invPrep(plan, s, budget) {
+  function invPrep(plan, s, budget, a, b) {
     const key = `${plan._ck}|${winKey()}|${shapeKey(s)}`;
     let e = invPreps.get(key);
     if (e) { invPreps.delete(key); invPreps.set(key, e); return e; }
     if (budget && prepMs > 4 && shapeBounded(s)) { prepDeferred = true; return null; }
     const t0 = performance.now();
     let prep;
-    try { prep = Inverse.prepare(plan, { win: clipWin, shape: s, sing: invSing(plan) }); } catch (err) { prep = { ok: false, reason: 'prepare: ' + (err && err.message) }; }
+    try { prep = Inverse.prepare(plan, { win: keyWinFor(a, b), shape: s, sing: invSing(plan) }); } catch (err) { prep = { ok: false, reason: 'prepare: ' + (err && err.message) }; }
     prepMs += performance.now() - t0;
     e = { key, prep, box: undefined };
     invPreps.set(key, e);
@@ -481,7 +481,7 @@
     if (forceFwd.has(s.id)) return F('forced forward');
     const recs = o.recs || lastRecs, rec = recs && recs.get(s.id);
     if (rec && !rec.ok) return rec.pending ? { path: 'pending', reason: rec.reason } : F(rec.reason || 'shape record');
-    const e = invPrep(plan, s, !!o.budget);
+    const e = invPrep(plan, s, !!o.budget, m.a || 0, m.b || 0);
     if (!e) return F('preparation deferred a frame');
     if (!e.prep.ok) return F(e.prep.reason || 'shape not eligible');
     if (!offRender && viewKind === 'flat' && guardDemotes(role, s, plan, e)) return F('cost guard');
@@ -642,7 +642,7 @@
     if (!prep) {
       try {
         if (!own && (!h.sing || h.sing.k !== winKey())) h.sing = { k: winKey(), v: Inverse.keySing(h.plan, clipWin, h.per, h.wOf || null) };
-        prep = Inverse.prepare(h.plan, { win: clipWin, shape: s, sing: own || h.sing.v, per: h.per });
+        prep = Inverse.prepare(h.plan, { win: keyWinFor(a, b), shape: s, sing: own || h.sing.v, per: h.per });
       } catch (err) { prep = { ok: false, reason: 'prepare: ' + (err && err.message) }; }
       h.preps.set(wk, prep);
     }

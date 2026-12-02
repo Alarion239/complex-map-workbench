@@ -492,13 +492,13 @@ const Funcs = (() => {
     presets: [
       { label: $t('Cayley  (z−i)/(z+i)'), params: { a: '1', b: '-i', c: '1', d: 'i' } },
       { label: $t('Inverse Cayley  i(1+z)/(1−z)'), params: { a: 'i', b: 'i', c: '-1', d: '1' } },
-      { label: $t('Half-plane → disk  (z−1)/(z+1)'), params: { a: '1', b: '-1', c: '1', d: '1' } },
-      { label: $t('Disk → right half-plane  (1+z)/(1−z)'), params: { a: '1', b: '1', c: '-1', d: '1' } },
+      { label: $t('Half-plane → disc  (z−1)/(z+1)'), params: { a: '1', b: '-1', c: '1', d: '1' } },
+      { label: $t('Disc → right half-plane  (1+z)/(1−z)'), params: { a: '1', b: '1', c: '-1', d: '1' } },
     ],
     build({ a, b, c, d }) { return mobiusBuild(a, b, c, d); },
   });
   def({
-    id: 'blaschke', group: $t('Linear & Möbius'), label: $t('Disk automorphism'), menuTex: 'e^{i\\varphi}\\frac{z-a}{1-\\bar a z}',
+    id: 'blaschke', group: $t('Linear & Möbius'), label: $t('Disc automorphism'), menuTex: 'e^{i\\varphi}\\frac{z-a}{1-\\bar a z}',
     params: [{ key: 'a', label: 'a', type: 'cx', def: '0.5' }, { key: 'phi', label: 'φ', type: 'angle', def: 0 }],
     build({ a, phi }) {
       const e = C(Math.cos(phi * DEG), Math.sin(phi * DEG));
@@ -506,7 +506,7 @@ const Funcs = (() => {
       const r = mobiusBuild(e, CX.neg(CX.mul(e, a)), CX.neg(CX.conj(a)), C(1, 0));
       const rot = Math.abs(phi) % 360 < 1e-12;
       const ra = CX.abs(a);
-      if (ra >= 1) r.branchNote = ra === 1 ? $t('|a| = 1 makes this map degenerate') : $t('|a| > 1: this map swaps the disk with its exterior, so it is not an automorphism of the disk');
+      if (ra >= 1) r.branchNote = ra === 1 ? $t('|a| = 1 makes this map degenerate') : $t('|a| > 1: this map swaps the disc with its exterior, so it is not an automorphism of the disc');
       const at = ptexOf(a);
       r.tex = (x) => {
         const num = at ? subTex(x, a) : addTex(x, CX.neg(a));
@@ -516,7 +516,7 @@ const Funcs = (() => {
         const fr = !at && CX.isZero(ac) ? num : { s: `\\frac{${num.s}}{${den.s}}`, p: 4 };
         return rot ? fr : { s: `e^{${CX.texNum(phi * DEG, 4)}i}${fr.p >= 4 ? fr.s : paren(fr.s)}`, p: 1 };
       };
-      // the inverse is again a disk automorphism: a' = −e^{iφ} a, φ' = −φ
+      // the inverse is again a disc automorphism: a' = −e^{iφ} a, φ' = −φ
       if (r.inverse) r.inverse = { type: 'blaschke', params: { a: fmtC(CX.neg(CX.mul(e, a))), phi: phi === 0 ? 0 : -phi } };
       else if (ra === 1) r.inverseNote = $t('|a| = 1 makes this map constant, so it has no inverse');
       return r;
@@ -724,7 +724,7 @@ const Funcs = (() => {
         tex: (a) => ({ s: `${a.s}${sg > 0 ? '+' : '-'}\\sqrt{${a.s}-1}\\,\\sqrt{${a.s}+1}`, p: 0 }),
         props: props({ analytic: true, injective: true }),
         cuts: [{ kind: 'seg', a: C(-1, 0), b: C(1, 0) }],
-        domain: (v) => `${v}\\notin[-1,1]`, branchNote: branch === 'interior' ? $t('image in the unit disk') : $t('image outside the unit disk'),
+        domain: (v) => `${v}\\notin[-1,1]`, branchNote: branch === 'interior' ? $t('image in the unit disc') : $t('image outside the unit disc'),
         inverse: { type: 'joukowski', params: {} },
       };
     },
@@ -766,12 +766,12 @@ const Funcs = (() => {
     },
   });
   // the Douady–Hubbard map Φ_M(z) = φ_z(z), the conformal map of the outside of the Mandelbrot set M onto
-  // the outside of the closed unit disk (Φ_M(z) = z + O(1) at ∞), and the Böttcher coordinate φ_c of z ↦ z² + c, the
+  // the outside of the closed unit disc (Φ_M(z) = z + O(1) at ∞), and the Böttcher coordinate φ_c of z ↦ z² + c, the
   // conformal map of {G_c > G_c(0)} (the whole basin of ∞ when c ∈ M) onto |w| > e^{G_c(0)}: CX.bottcher, by the
   // orbit and the square roots nearest to it. NaN on M (on the filled Julia set), wherever the orbit needs more than N
   // steps to pass 10⁴, and for φ_c below the critical potential. The external rays and equipotentials of the Inspector
   // card are Region's dhray and dheq. Both deform along the straight line (no zoom path: they are not defined at 0)
-  // (identitySeed on a step's build: one-to-one onto the outside of a disk and f(z)/z -> 1 at infinity, so z = w is a
+  // (identitySeed on a step's build: one-to-one onto the outside of a disc and f(z)/z -> 1 at infinity, so z = w is a
   // seed of f(z) = w for large |w|; Inverse.newtOps verifies it; degreeOne: every H_t has at most one root over a w,
   // which Inverse.singleRoot checks over a grid of seeds, so the seed's walk is skipped where member 0 already hit;
   // dualDerivative: the shader computes H' with H in one walk, so the Newton kit takes its derivative from that, not

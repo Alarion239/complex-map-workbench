@@ -27,7 +27,7 @@ const fresh = async () => {
 await fresh();
 const names = await ev(`(() => { const out = []; for (let i = 0; i < 80; i++) { try { __cmwExample(i); } catch (e) { break; } const l = document.querySelector('#examplesBtn .exlabel'); out.push(l ? l.textContent : ''); } return out; })()`);
 const idx = (re) => names.findIndex((n) => re.test(n));
-const SCENES = [['the empty canvas', idx(/^Empty canvas/)], ['Strip to disk (a chain with a formula box)', idx(/^Strip to disk/)], ['Cauchy: one circle, three functions (a selected circle)', idx(/^Cauchy: one circle, three functions/)], ['Disk automorphism (the split offer)', idx(/^Disk automorphism/)]];
+const SCENES = [['the empty canvas', idx(/^Empty canvas/)], ['Strip to disc (a chain with a formula box)', idx(/^Strip to disc/)], ['Cauchy: one circle, three functions (a selected circle)', idx(/^Cauchy: one circle, three functions/)], ['Disc automorphism (the split offer)', idx(/^Disc automorphism/)]];
 ok('the scenes exist', SCENES.every(([, i]) => i >= 0), SCENES);
 for (const lang of ['en', 'ru']) {
   await ev(`I18N.setPref('${lang}'), 1`); await settle(1500);
@@ -41,7 +41,7 @@ for (const lang of ['en', 'ru']) {
 await ev(`I18N.setPref('en'), 1`); await settle(1500);
 
 // what the fixes keep: Clear sits in the Shapes header
-await ev(`__cmwExample(${idx(/^Strip to disk/)}); 1`); await settle(1500);
+await ev(`__cmwExample(${idx(/^Strip to disc/)}); 1`); await settle(1500);
 const g = await ev(`(() => { const s = document.querySelector('#secShapes > summary').getBoundingClientRect(), c = document.getElementById('clearShapes').getBoundingClientRect(), d = document.getElementById('secShapes').getBoundingClientRect(); return { sTop: s.top, cTop: c.top, cH: c.height, cRight: c.right, dRight: d.right, inSummary: !!document.querySelector('#secShapes > summary #clearShapes') }; })()`);
 ok('Clear is not in the summary, and sits at the header\'s top, inside the section', !g.inSummary && Math.abs(g.sTop - g.cTop) < 1 && g.cRight <= g.dRight, g);
 return { pass: fails.length === 0, fails };

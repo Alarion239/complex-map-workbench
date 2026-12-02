@@ -101,7 +101,7 @@ const STILL_FRAMES = 3, ENDS_MS = 5000;
 // the default example; ms a link reads not complete where the plane a glide lands on waits past the landing for its own
 // programs (Direct3D's compiler takes tens of seconds for them, #845); two pictures are one when every channel is within
 // LAND_LEVELS levels at all but LAND_SHARE of the pixels (ux's line on #845)
-const DEF_EX = 'Strip to disk', LAND_LINK_MS = 10000, LAND_LEVELS = 3, LAND_SHARE = 0.005;
+const DEF_EX = 'Strip to disc', LAND_LINK_MS = 10000, LAND_LEVELS = 3, LAND_SHARE = 0.005;
 const loaded = 'typeof __cmwExample === "function" && typeof __cmwSteps === "function" && !!window.GLR';
 // (a page whose frames leave no idle moment: each idle callback runs for its timeout, at once when it has none, with no
 // time left; the browser's own requestIdleCallback is kept as window.__browserIdle)

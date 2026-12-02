@@ -1,6 +1,6 @@
 // The steps view's glide looks like its planes: the frames of a glide from plane z to the next, held still on the rail
 // (a scrub not let go: the moving frames) and read from the left pane's canvas, against the frames at rest on those
-// planes. The cases: the default example (Strip to disk) Inside regions and Everywhere, the Joukowski airfoil (Inside
+// planes. The cases: the default example (Strip to disc) Inside regions and Everywhere, the Joukowski airfoil (Inside
 // regions, and Everywhere: a homotopy inverted by Newton, every point over w), the Mountain King Everywhere (the
 // whole plane carried forward), two polynomials: Roots as preimages (a cubic) Everywhere and the partial sum of the
 // exponential Inside regions and Everywhere, and the logarithm Everywhere, of an annulus and its sheets (its glide's
@@ -110,13 +110,13 @@ const overlays = async () => {
 };
 const letGo = async () => { await ev('window.__svScrubUp(), 1'); await rest(0); };
 const CASES = [
-  { tag: 'Strip to disk', example: null, scope: 'in' },
+  { tag: 'Strip to disc', example: null, scope: 'in' },
   { tag: 'Joukowski airfoil', example: 'Joukowski airfoil', scope: 'in' },
   // (the exact picture's Newton seeds a 24 x 16 grid: from 8 x 6, Newton misses the points of H_.25 in the disc by its
   // lower semicircle, the path's cut, at over half of the two-point w on the window)
   { tag: 'Joukowski airfoil, Everywhere', example: 'Joukowski airfoil', scope: 'all', seeds: [24, 16] },
   { tag: 'Mountain King, Everywhere', example: 'In the Hall of the Mountain King', scope: 'all' },
-  { tag: 'Strip to disk, Everywhere', example: null, scope: 'all', edges: true },
+  { tag: 'Strip to disc, Everywhere', example: null, scope: 'all', edges: true },
   // (a polynomial: a cubic Everywhere with its targets on w; its same look also at u = 0.002 and 0.998, a glide's first and last frames against the exact picture there;
   // the cubic's colour lines leave too few samples every 10 px away from them, so it samples every 5 px: step; its
   // chain's first half runs z^3's exponent at 1 + 4u, four times the speed of a step's own path, so its ends are a
