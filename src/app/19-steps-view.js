@@ -10,7 +10,7 @@
   // the left pane alone (solo 'L'); leftStage() is the shown plane, focusMap() the map into the colour plane.
   const SV = {
     core: '',        // the core that drew the left plane last: 'carry' (svRenderMoving's) or 'still' (the classic one's)
-    bare: false, strip: 1,   // (a test hook's) bare: the left pane's frames draw the colour layer alone; strip 0: no strips along a cut's lips (svCarryStrip)
+    bare: false, strip: 1,   // (a test hook's) bare: the left pane's frames draw the colour layer alone; strip 0: no strips along a cut's lips (svCarryStrip), 2: on every lip of every sheet
     poleFrameMs: 0,  // (a test hook's) a frame's pole search budget in ms, instead of SV_POLE_BUDGET when above 0 (a slow machine's): a glide frame's seed search (svPolesNow) and a held frame's tracks (svLinkHold)
     clock: null,     // (a test hook's) ms of glide or play time a frame (svFrame), else the wall clock
     glideSheets: 0,  // (a test hook's) 1: a glide frame draws the chain as it is alone, without the other sheets' copies (svGlideSheets)
@@ -2026,11 +2026,11 @@
   // draw() with the chain on sheet combo v (svGlideSheets): the steps, their built forms, their signature (the plans'
   // caches are keyed by it) and the GPU chain's data, then the chain as it is again; draw's answer
   function svOnSheets(v, draw) {
-    const s0 = S.steps, b0 = built, g0 = chainSig, m0 = svHomMemo;
-    setSteps(v.steps); built = v.built; chainSig = v.sig; svHomMemo = null;
+    const s0 = S.steps, b0 = built, g0 = chainSig, m0 = svHomMemo, o0 = svStripOwn;
+    svStripOwn = o0 || s0; setSteps(v.steps); built = v.built; chainSig = v.sig; svHomMemo = null;
     if (v.gl) GLR.setChain(v.gl);
     try { return draw(); } finally {
-      setSteps(s0); built = b0; chainSig = g0; svHomMemo = m0;
+      setSteps(s0); built = b0; chainSig = g0; svHomMemo = m0; svStripOwn = o0;
       if (svSheetMemo.own) GLR.setChain(svSheetMemo.own);
     }
   }

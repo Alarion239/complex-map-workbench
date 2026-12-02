@@ -10,11 +10,26 @@
   // spans 8 % of |z|, its chord within a pixel of the lip's image across the pane; each segment's quads are drawn and
   // solved whole even where the map crowds many into a pixel, near a branch point, which is most of the strips' cost
   const SV_STRIP_N = 256, SV_STRIP_R = [1e-6, 1e3], SV_STRIP_LIM = 0.35;
+  // (the chain as it is while svOnSheets draws a copy, null else; SV_STRIP_TURN: the sheet a lip's other side is on,
+  // the copy's own offset of step b plus SV_STRIP_TURN times the lip's side)
+  let svStripOwn = null;
+  const SV_STRIP_TURN = -1;
+  // the lips (1, -1: uStripSide) whose strips a sheet's meshes take: both for the chain as it is; for a copy only a lip
+  // whose other side is the chain as it is, the copy's side of the principal sheet's seam. A copy's other lips border
+  // copies, under the principal sheet, which is drawn last: where it leaves a pixel (its cells too coarse past clipWin,
+  // #2907) a strip there would show a copy in front of it. SV.strip 2 (a test hook's): every lip of every sheet
+  function svStripSides(b) {
+    if (!svStripOwn || SV.strip === 2) return [1, -1];
+    const k = (st) => (st && st.params && st.params.k) || 0, j = b - 1;
+    if (S.steps.some((st, i) => i !== j && k(st) !== k(svStripOwn[i]))) return [];
+    const e = Funcs.sheetSteps(S.steps, built).find((x) => x.k === b), n = e ? e.n : 0, d = k(S.steps[j]) - k(svStripOwn[j]);
+    return [1, -1].filter((s) => { const o = d + s * SV_STRIP_TURN; return n > 0 ? ((o % n) + n) % n === 0 : o === 0; });
+  }
   // whether a sheet's carried meshes on map, to plane b, have strips: svCarryRegions then leaves the last of the meshes'
   // shared depth to them (svCarryStrip's depth, carryDraw's)
   function svStripOn(map, b) {
     const step = S.steps[b - 1];
-    return SV.strip !== 0 && !!GLR.carryStrip && map.mode === 1 && (map.base || 0) === b - 1 && !!step && SV_SHEET_STEPS.includes(step.type);
+    return SV.strip !== 0 && !!GLR.carryStrip && map.mode === 1 && (map.base || 0) === b - 1 && !!step && SV_SHEET_STEPS.includes(step.type) && svStripSides(b).length > 0;
   }
   // the strips of one sheet's meshes, in their depth, which ends after them, as the last mesh would have ended it (tail: an
   // old mesh drawn inside its guard box is the last draw, whose scissored clear cannot end it, svCarryRegions' lay: the
@@ -23,6 +38,7 @@
     if (!svStripOn(map, b)) { if (tail) GLR.carryDepthEnd(); return; }
     const depth = tail ? 'mid' : 'last';
     const step = S.steps[b - 1], R = Math.hypot(pane.w, pane.h) / 2 / pane.view.s;
-    const drew = GLR.carryStrip({ map, view: pane.view, dpr: pane.dpr, carry, key, depth, th: svCut(step) * Math.PI / 180, r: [SV_STRIP_R[0] * R, SV_STRIP_R[1] * R], n: SV_STRIP_N, lim: SV_STRIP_LIM * Math.max(pane.pw, pane.ph) });
+    const sides = svStripSides(b);
+    const drew = sides.length ? GLR.carryStrip({ map, view: pane.view, dpr: pane.dpr, carry, key, depth, sides, th: svCut(step) * Math.PI / 180, r: [SV_STRIP_R[0] * R, SV_STRIP_R[1] * R], n: SV_STRIP_N, lim: SV_STRIP_LIM * Math.max(pane.pw, pane.ph) }) : false;
     if (tail || !drew) GLR.carryDepthEnd();
   }

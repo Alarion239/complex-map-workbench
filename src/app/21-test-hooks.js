@@ -1178,7 +1178,7 @@
     return { n: A.length === B.length ? A.length : 0, diff, first, rec: live.rec };
   };
   // the steps view: where it is, what it shows; o moves it (go, park, x: the thread's place without the snap to a plane, T,
-  // scope, surf, play, loop, order, span, range; bare: the colour layer alone; strip: 0 draws no strips along a cut's lips (svCarryStrip); clock: ms of glide time a frame, 0 the wall
+  // scope, surf, play, loop, order, span, range; bare: the colour layer alone; strip: 0 draws no strips along a cut's lips (svCarryStrip), 2 on every lip of every sheet (svStripSides); clock: ms of glide time a frame, 0 the wall
   // clock; holdJobs: true (the idle jobs of svReady) or a list of its part names count as unfinished; holdWarm: its warm draw does; warmInv: false stops the warm-up of the glides at rest
   // (svPrestartInv; true back on); gate: false switches the Play gate off (true back on); play: false
   // ends a wait of the gate too; moving counts a wait; poleFrameMs: a frame's pole search budget; dropTracks: every pole track forgotten; glideSheets: 1 draws a glide's chain as it is alone,

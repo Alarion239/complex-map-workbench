@@ -230,4 +230,47 @@ for (const c of CUTS) {
   ok(`${c.example} (control): the CPU reference at u = ${WRONG_U} puts more than ${CONTROL_MIN_FRAC * 100} % of the band's pixels graded over ${TOL} levels`, wrong.over > CONTROL_MIN_FRAC, wrong);
   ok(`${c.example} (control): the CPU reference that reads each point next to the cut on its other lip puts more than ${CONTROL_MIN_FRAC * 100} % of the band's pixels graded over ${TOL} levels`, lip.flipped > 0 && lip.over > CONTROL_MIN_FRAC, lip);
 }
+// The logarithm zoomed: LOG_ZOOM times about w = LOG_AT on the cut's image, where past clipWin the meshes' cells are too
+// coarse to cover the principal sheet (#2907) and a copy's strip on a lip that borders only copies would show the copy in
+// front: the strips make at most FRAC of the frame more than TOL further from the exact frame than the frame without
+// them (measured none of 563 072), and no more of it over TOL in all (464 378 against 485 960: the frame is that far off
+// for its coarse cells, #2907's); the control, the strips on every lip of every sheet (__cmwSteps({ strip: 2 })), more
+// than CONTROL_MIN_FRAC further off (measured 5.8 %, bands along the copies' lips) though no more over TOL in all
+const LOG_ZOOM = 20, LOG_AT = [-1, 0];
+{
+  const c = CUTS.find((x) => x.example === 'Logarithm of an annulus'), ex = names.indexOf(c.example);
+  await open(c, ex, 'regzoom');
+  await ev(`__cmwSet('lines', false); __cmwSet('morphPaths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); __cmwSteps({ scope: 'all', surf: 'plane', park: ${GLIDE_U} }); 1`);
+  await settled({ max: 120000 });
+  // (wheel turns at the screen point of LOG_AT, whose deltaY zooms by exp(-0.0016 deltaY), 14-interaction.js's wheel)
+  const s0 = (await evJson('JSON.stringify(__cmwSteps().win)'))[2];
+  for (let k = 0; k < 8; k++) {
+    const left = LOG_ZOOM * s0 / (await evJson('JSON.stringify(__cmwSteps().win)'))[2];
+    if (left < 1.01) break;
+    const p = await evJson(`JSON.stringify(__cmwW2S('L', ${LOG_AT[0]}, ${LOG_AT[1]}))`);
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p[0], y: p[1] });
+    await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: p[0], y: p[1], deltaX: 0, deltaY: -Math.log(Math.min(left, 4)) / 0.0016 });
+    await settled({ max: 20000 });
+  }
+  await settled({ max: 30000, until: '!__cmwClipWin().pending' });
+  await ev(`__cmwForceForward([]); __cmwSteps({ park: ${GLIDE_U} }); 1`);
+  await keep(`${c.example} ×${LOG_ZOOM}: the exact frame is drawn`, 'zexact');
+  await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${GLIDE_U} }); 1`);
+  await keep(`${c.example} ×${LOG_ZOOM}: the mesh frame is drawn`, 'zmesh');
+  for (const [tag, strip] of [['zmesh0', 0], ['zmeshAll', 2]]) {
+    await ev(`__cmwSteps({ strip: ${strip} }); 1`);
+    await keep(`${c.example} ×${LOG_ZOOM}: the mesh frame (strip: ${strip}) is drawn`, tag);
+  }
+  await ev('__cmwSteps({ strip: 1 }); 1');
+  const z = await evJson(`JSON.stringify((() => {
+    const E = window.__heldPx.zexact, N = window.__heldPx.zmesh0, off = (A, i) => Math.max(Math.abs(E[i] - A[i]), Math.abs(E[i + 1] - A[i + 1]), Math.abs(E[i + 2] - A[i + 2]));
+    const worse = (A) => { let n = 0; for (let i = 0; i < E.length; i += 4) if (off(A, i) > off(N, i) + ${TOL}) n++; return n; };
+    const over = (A) => { let n = 0; for (let i = 0; i < E.length; i += 4) if (off(A, i) > ${TOL}) n++; return n; };
+    const n = E.length / 4;
+    return { n, win: __cmwSteps().win, path: __cmwSteps().glide.path, worse: +(worse(window.__heldPx.zmesh) / n).toFixed(5), worseAll: +(worse(window.__heldPx.zmeshAll) / n).toFixed(5), over: over(window.__heldPx.zmesh), over0: over(N), overAll: over(window.__heldPx.zmeshAll) };
+  })())`);
+  info[`${c.example} ×${LOG_ZOOM}`] = z;
+  ok(`${c.example} ×${LOG_ZOOM} about w = ${LOG_AT[0]}: the strips make at most ${FRAC * 100} % of the mesh frame more than ${TOL} levels further from the exact frame than the frame without them, and no more of it over ${TOL} levels in all`, z.path === 'mesh' && z.win[2] >= LOG_ZOOM * s0 * 0.99 && z.worse <= FRAC && z.over <= z.over0, z);
+  ok(`${c.example} ×${LOG_ZOOM} (control): with strips on every lip of every sheet (__cmwSteps({ strip: 2 })), more than ${CONTROL_MIN_FRAC * 100} % of it`, z.worseAll > CONTROL_MIN_FRAC, z);
+}
 return { pass: fails.length === 0, fails, info };
