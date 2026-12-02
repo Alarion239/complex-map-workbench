@@ -402,7 +402,8 @@ const InvOps = (() => {
   // frame, whatever the zoom: the first frames of a glide are about x1.4 apart in t (its ease in is cubic, t ~ the time's cube:
   // evenly spaced in t^(1/3)), and an area share loses 1 - 1.4^-2 of itself. The cap's share of the pane falls by the factor
   // ZOOM_PANE_FALL for each ZOOM_PANE_STEP of t^(1/3) (a frame at Normal speed), so by 1 - ZOOM_PANE_FALL a frame at most, from the
-  // whole pane at ZOOM_PANE_T (where a glide leaving its plane still draws the plane's picture) to under 0.05 of it by t = 0.2.
+  // whole pane at ZOOM_PANE_T (where a glide leaving its plane still draws the plane's picture) to under 0.05 of it by t = 0.2, at Normal
+  // speed and with p inside the pane (the disc's share then falls by at most 1 - ZOOM_PANE_FALL a step; from outside it can fall faster).
   // Any subset of the certificate's disc is sound
   const ZOOM_PANE_T = 0.01, ZOOM_PANE_FALL = 0.77, ZOOM_PANE_STEP = 0.0294;
   const paneReach = (p, pane) => Math.max(Math.hypot(pane.x0 - p.re, pane.y0 - p.im), Math.hypot(pane.x1 - p.re, pane.y0 - p.im), Math.hypot(pane.x0 - p.re, pane.y1 - p.im), Math.hypot(pane.x1 - p.re, pane.y1 - p.im));

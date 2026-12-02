@@ -584,6 +584,9 @@
   // the screen pane's box in the frames' coordinates: the one camera every plane shares (S.srcView) over the screen pane (paneL), so a
   // frame's departure front (InvOps.zoomCert's disc, capped by it) is one for CPU, GPU, render-ahead and an export's proxy pane alike
   const departPane = () => viewBox(S.srcView);
+  // (the pane's box matters to a step whose glide is a polynomial's zoom with a certificate: its plans are keyed by it, the others' are not,
+  // so a pan with a glide held rebuilds no other step's plans)
+  const departKey = (b) => { if (!(b && b.nat && b.nat.kind === 'ratzoom' && b.nat.dq === 0)) return ''; const zp = departPane(); return `|${zp.x0},${zp.x1},${zp.y0},${zp.y1}`; };
   function invHomPath(s, a, k, t, singAt, end) {
     const F = (reason) => ({ path: 'forward', reason });
     if (!GLR.ok || !GLR.drawInverse || !GLChain.buildInverse) return F('no inverse renderer');
@@ -596,7 +599,7 @@
     // left the table's guard asks for one of its own though its plans by Newton's method are kept)
     const rev = SV.scope === 'in' && a === 0 && k === 1, revOf = rev ? glideRevOf : null;
     if (rev) glideRevOf(skel[k - 1]);
-    const zp = departPane(), bk = `${a}|${k}|${t}${end ? '|end' : ''}|${chainSig[nSteps()]}${rev ? `|${glideRevKey()}` : ''}|${zp.x0},${zp.x1},${zp.y0},${zp.y1}`;
+    const zp = departPane(), bk = `${a}|${k}|${t}${end ? '|end' : ''}|${chainSig[nSteps()]}${rev ? `|${glideRevKey()}` : ''}${departKey(skel[k - 1])}`;
     let hk = null, byShape = invHomNewt.get(bk);
     if (byShape === undefined) {
       try { hk = Inverse.homOps(skel[k - 1], t, { end, revOf, zoomPane: zp }); } catch (e) { hk = null; }
@@ -733,10 +736,10 @@
     if (!GLR.ok || !GLR.drawInverse || !GLChain.buildInverse) return F('no inverse renderer');
     const ts = [];
     for (let k = lo + 1; k <= b; k++) if (S.steps[k - 1] && S.steps[k - 1].on !== false) ts.push([k, HR.stepTime(stepT, k, u)]);
-    const zp = departPane(), ck = `span|${a}|${lo}|${b}|${ts.map(([k, t]) => k + ':' + t).join(',')}|${chainSig[nSteps()]}|${zp.x0},${zp.x1},${zp.y0},${zp.y1}`;
+    const zp = departPane(), bs0 = invHomSkeleton(a, b), ck = `span|${a}|${lo}|${b}|${ts.map(([k, t]) => k + ':' + t).join(',')}|${chainSig[nSteps()]}${ts.map(([k]) => departKey(bs0 && bs0[k - 1])).join('')}`;
     let h = invHoms.get(ck);
     if (!h) {
-      const bs = invHomSkeleton(a, b), bh = bs.slice();
+      const bs = bs0, bh = bs.slice();
       let plan = null;
       for (const [k, t] of ts) {
         if (t >= 1) continue;
