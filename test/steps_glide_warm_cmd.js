@@ -35,6 +35,12 @@
 // Where links are slow (GLR.slowLinks forced; Direct3D's FXC), on a page in Everywhere:
 // - no program of the scope not shown links at rest (control: slow links read forced, the plane rests with its jobs done);
 // - a switch to Inside regions then links its programs and draws plane w1 by its own inverse pass.
+// Inside regions, the first glide's landing (z^2 from plane z to w1; on the plane with the colour plane w1 and past it, z,
+// and on the globe), on pages whose links land MASK_LINK_MS late (test/lib/late_links.js, as a GPU's parallel compile):
+// at rest on plane z until its jobs are done,
+// - the regions' mask's program (the tiling's inverse program at opacity 1: plain, B3, of the surface shown) has linked
+//   before the press, though plane z's frame does not draw it;
+// - the landing on w1, whose frame draws the regions through it, makes no inverse program.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -165,6 +171,35 @@ for (const [from, to] of [['all', 'in'], ['in', 'all']]) {
   const p1 = await invProgs(), rec = await ev('__cmwSteps().rest');
   const k1 = info['slow links: switch to Inside regions'] = { settled: s.ok, rest: rec, made: p1.filter((x) => !p0.includes(x)) };
   ok('slow links: a switch to Inside regions links its programs and draws plane w1 by its own inverse pass', s.ok && !!rec && rec.path === 'inverse' && !rec.end && k1.made.some((x) => /\|carry:/.test(x)), k1);
+}
+
+// ---- Inside regions: the mask's program of the plane the first glide lands on, linked at rest
+const MASK_LINK_MS = 1500;
+{
+  const late = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${MASK_LINK_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') });
+  // (a plain inverse program of B class 3 (GLR's invB at opacity 1), not the carried colour's: landProgs' 'id state')
+  const mask = (x) => /^invS?\|/.test(x) && !/\|carry/.test(x) && /\|B3 /.test(x);
+  try {
+    for (const [surf, T] of [['plane', 1], ['plane', 0], ['sphere', 1]]) {
+      const name = `Inside regions, ${surf === 'sphere' ? 'the globe' : `the colour plane ${T ? 'w1' : 'z'}`}`;
+      await open({ type: 'pown', params: { n: 2 } }, `warmmask${surf}${T}`, 'in');
+      await ev(`__cmwSteps({ surf: '${surf}', T: ${T} }), 1`);
+      await rest(0);
+      const r = await settled({ max: 120000, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0' });
+      const p0 = await invProgs(), m0 = (await ev('GLR.landProgs()')).filter(mask);
+      // (the press, and the inverse programs three animation frames after the arrival on w1: the landing's frame has asked for
+      // its programs by then, and the jobs of w1 wait for an idle moment SV_WARM_IDLE_MS on)
+      await ev(`(() => { const w = window.__maskLand = { p: null }; let n = 0; __cmwSteps({ go: 1 });
+        const tick = () => { if (!__cmwSteps().moving && __cmwSvX() === 1 && ++n >= 3) { w.p = GLR.landProgs().filter((x) => /^invS?\\|/.test(x)).map((x) => x.split(' ')[0]); return; } requestAnimationFrame(tick); };
+        requestAnimationFrame(tick); return 1; })()`);
+      const a = await settled({ max: 60000, only: true, until: 'window.__maskLand.p !== null' });
+      const p1 = a.ok ? await ev('window.__maskLand.p') : [];
+      const k = info[name] = { settled: r.ok, landed: a.ok, mask: m0, made: p1.filter((x) => !p0.includes(x)) };
+      ok(`${name}: plane z rests with its jobs done`, r.ok, k);
+      ok(`${name}: the mask's program has linked at rest, before the press`, m0.length > 0 && m0.every((x) => / ready$/.test(x)), k);
+      ok(`${name}: the landing on w1 makes no inverse program`, a.ok && k.made.length === 0, k);
+    }
+  } finally { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: late.identifier }); }
 }
 
 return { pass: fails.length === 0, fails, info };

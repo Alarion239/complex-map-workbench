@@ -17,10 +17,12 @@
   // rest on the flat plane (past the colour plane, svRestWarmPlanes) is a job of its own, whose frame at rest
   // (svRestWarmDraw: its carried colour, by the inverse pass or by the carried meshes, and its outlines) is drawn once
   // into the GL canvas as a glide's is, so the first frame on that plane links none of its programs and builds none of
-  // its pipelines (where that frame links them, it takes 400-480 ms on lavapipe at 1200 x 800). Those jobs are no part of
-  // svReady: a press waits for its own glide's programs only, and while it waits behind the gate (SV.gate) they are put
-  // off. A job's links and draw that started just before a press are still ahead of that press's frame in the GPU's
-  // queue: they can delay its first frame, never what it shows.
+  // its pipelines (where that frame links them, it takes 400-480 ms on lavapipe at 1200 x 800). Before those, under Inside
+  // regions, the regions' mask's program of a plane a press lands on (svMaskJobs), which the landing's frame draws its
+  // regions with and the glide's frames do not. Those jobs are no part of svReady: a press waits for its own glide's
+  // programs only, and while it waits behind the gate (SV.gate) they are put off. A job's links and draw that started
+  // just before a press are still ahead of that press's frame in the GPU's queue: they can delay its first frame, never
+  // what it shows.
   // Last, the scope not shown (svOtherScopeJobs), whose carried colour has programs of its own (Everywhere's tests no
   // shape: GLR.packShapes' whole): the plane shown at rest, then each part of the first glide, so a switch of scope at
   // rest links none of the programs its first frames draw with. Those jobs are no part of svReady either
@@ -30,9 +32,9 @@
   // keeps to targets of its own, GLR.newtRoots' st.warm, and leaves the glide frames' roots as they were)
   const SV_WARM_NR_PX = 16;
   const svWarmPane = () => Object.create(paneL, { pw: { value: SV_WARM_NR_PX }, ph: { value: SV_WARM_NR_PX }, warm: { value: true } });
-  // (the jobs left [{b, u, asked, scope, mask}], u null for a plane's frame at rest (svRestWarmPlanes), scope set for the
-  // scope not shown and mask for its regions' mask's program (svOtherScopeJobs), for what svInvWarmKey names:
-  // the chain, the surface, the scope, the colour plane, the colour style and the plane shown; svInvFlushing: a job's
+  // (the jobs left [{b, u, asked, scope, mask}], u null for a plane's frame at rest (svRestWarmPlanes), mask for the
+  // regions' mask's program (svMaskJobs) and scope set for the scope not shown (svOtherScopeJobs), for what svInvWarmKey
+  // names: the chain, the surface, the scope, the colour plane, the colour style and the plane shown; svInvFlushing: a job's
   // frame is still running on the GPU; read by the test hooks; svInvQueuedAt, svInvReadyAt: when the jobs were queued,
   // and since when svReady has read ready, 0 while it does not)
   let svInvJobs = [], svInvWarmKey = null, svInvFlushing = false, svInvQueuedAt = 0, svInvReadyAt = 0;
@@ -62,6 +64,16 @@
     const P = svPlanes(), j = Math.max(0, Math.min(P.length - 1, Math.round(SV.g.x)));
     return near.map((d) => P[j + d]).filter((k) => k != null && !svColoured(k) && !isDeriv(k));
   }
+  // the regions' mask's program for the planes a press lands on from the one shown, a job of the scope shown: [{mask}]
+  // under Inside regions when a plane either side of the one shown has a visible region of an earlier plane, with no d/dz
+  // step between, whose image the mask's pass draws there by the tiling's inverse program at opacity 1
+  // (GLR.inverseRequest); else [], and [] where the jobs make no glide ready (svInvGlides)
+  function svMaskJobs() {
+    if (!svMaskOn() || !GLR.inverseRequest || !svInvGlides().length) return [];
+    const P = svPlanes(), j = Math.max(0, Math.min(P.length - 1, Math.round(SV.g.x))), areas = visibleAreas();
+    const drawn = (k) => k != null && areas.some((x) => shapeStage(x) < k && !derivIn(shapeStage(x), k));
+    return drawn(P[j + 1]) || drawn(P[j - 1]) ? [{ mask: true }] : [];
+  }
   // the scope not shown, and the jobs that link its programs at rest, as no pane's yet (GLR's offView): under Inside regions
   // the regions' mask's program (the tiling's inverse program at opacity 1, GLR.inverseRequest), then the plane shown's frame at rest (svRestWarmPlanes'
   // [0]), then each part of the first of the jobs' glides (the glide on, or on the last plane the glide into it); none when
@@ -81,7 +93,7 @@
   }
   function svPrestartInv() {
     svInvWarmKey = svInvKey();
-    svInvJobs = /** @type {any[]} */ (svInvGlides().map((g) => ({ b: g.b, u: g.u, asked: false }))).concat(svRestWarmPlanes().map((k) => ({ b: k, u: null, asked: false })), svOtherScopeJobs());
+    svInvJobs = /** @type {any[]} */ (svInvGlides().map((g) => ({ b: g.b, u: g.u, asked: false }))).concat(svMaskJobs(), svRestWarmPlanes().map((k) => ({ b: k, u: null, asked: false })), svOtherScopeJobs());
     svInvQueuedAt = performance.now();
     svInvReadyAt = 0;
     svInvWarmNext();
@@ -165,11 +177,13 @@
       const wait = SV.gate ? 0 : Math.max(svInvQueuedAt, svInvReadyAt, lastInputT) + SV_WARM_IDLE_MS - now;
       if (wait > 0) { setTimeout(svInvWarmNext, Math.max(wait, SV_INV_WARM_AGAIN_MS)); return; }
       const job = svInvJobs[0], globe = SV.surf === 'sphere', T = svT();
-      // (a plane's frame at rest and the scope not shown's jobs are put off while a press waits behind the gate)
+      // (a plane's frame at rest, the mask's program and the scope not shown's jobs are put off while a press waits behind
+      // the gate)
       if (SV.gate && (job.u == null || job.scope)) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
-      // (the mask's program: asked for until it has linked)
+      // (the mask's program, on the surface shown: asked for until it has linked, as no pane's yet, so a press does not wait
+      // for it)
       if (job.mask) {
-        if (GLR.inverseRequest(1, 'flat', true) === 'pending') { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
+        if (GLR.inverseRequest(1, globe ? 'globe' : 'flat', true) === 'pending') { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
         svInvJobs.shift();
         svInvWarmNext();
         return;
