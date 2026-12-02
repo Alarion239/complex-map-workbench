@@ -1,4 +1,4 @@
-  // ---------------- the steps view's glide frames near their ends: what the planes at rest do not show fades out ----------------
+  // ---------------- the steps view's glide frames near their ends, drawn to lead into the planes' pictures at rest ----------------
   // Between two planes a pixel no point of the glide reaches shows plane b's picture with the departure plane's no-value colour over
   // it (plane a's NaN hatch where its map has no value at the pixel's point), which shrinks as the points arrive. Where no point ever
   // arrives (the Douady–Hubbard map's unit disc: the map sends the outside of the set to the outside of the disc) the hatch would hold

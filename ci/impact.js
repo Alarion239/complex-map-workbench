@@ -88,7 +88,7 @@ const MAP = [
   ['src/app/19-steps-ring.js', ui('views', 'desktop', 'phone', 'layout')],                          // the outer ring's size about the whole plane's mesh, a part of the steps view
   ['src/app/19-steps-view.js', ui('views', 'desktop', 'phone', 'layout')],                         // the steps view (#366 prototype)
   ['src/app/19-thread-edit.js', ui('views', 'desktop', 'phone', 'layout')],                        // chain editing on the thread, a part of the steps view
-  ['src/app/19-steps-arrive.js', { core: true, areas: ['views'] }],                             // the steps view's glide frames near their ends: the departure plane's no-value colour and the carried meshes' layers behind fade out
+  ['src/app/19-steps-arrive.js', { core: true, areas: ['views'] }],                             // the steps view's glide frames near their ends, drawn to lead into the planes' pictures at rest (the no-value colour, the rim's line, the carried layers)
   ['src/app/19-steps-ahead.js', { core: true, areas: ['views'] }],                              // the steps view's render-ahead frames (#1339; its suite is in the exact shard)
   ['src/app/19-steps-half.js', { core: true, areas: ['views'] }],                               // the steps view's glide frames' kept layers: the plots, and the half-resolution colour layer
   ['src/app/19-steps-choice.js', { core: true, areas: ['views'] }],                             // the steps view's choices made while a loaded chain waits to be adopted (#2892, #2919)
