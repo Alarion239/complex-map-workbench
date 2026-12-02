@@ -1,9 +1,11 @@
 // Zeros and poles in the steps view: on the plane after the zp step (w₁ of [zp, z²]), maps of degree 2, 3 and 5 are drawn by the inverse
 // renderer and a degree-13 one forward, with its reason ("degree 13"), and back to degree 2 the inverse renderer again. The renderer path
-// is read through __cmwPaths on the plane shown. In the steps view (ci/suite_views.js; its page asks ?view=steps through loadView).
+// is read through __cmwPaths on the plane shown. No page throws or logs an error on the way. In the steps view (ci/suite_views.js; its page asks ?view=steps through loadView).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
+const exc = (l) => l.filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
+const errs = [];
 const DISC = { id: 's1', kind: 'disc', c: [0, 1.2], r: 0.8, stage: 0 };
 const POW2 = { type: 'pown', params: { n: 2 }, on: true };
 const ZP = { type: 'zp', params: { a: '1', zeros: '1, -1', poles: '0' }, on: true };
@@ -26,5 +28,7 @@ for (const [name, zeros, poles, want] of CASES) {
   info[name] = paths;
   ok(`${name}: the plane after the zp step is drawn by the ${want} renderer`, paths.length > 0 && paths.every((p) => p.path === want), paths);
   if (want === 'forward') ok(`${name}: forward, with its reason`, paths.length > 0 && paths.every((p) => /degree 13/.test(p.reason || '')), paths);
+  errs.push(...exc(await logs()));
 }
+ok('no exceptions', errs.length === 0, errs.slice(0, 5));
 return { pass: fails.length === 0, fails, info };

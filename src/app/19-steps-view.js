@@ -1,4 +1,4 @@
-  // ---------------- the steps view (behind ?view=steps) ----------------
+  // ---------------- the steps view ----------------
   // One plane of the chain z → w₁ → … → w fills the screen. ‹ ›, the arrow keys, the chain strip and (on a touch
   // screen) a swipe from the plane's edge glide from one plane to the next along the step's deformation h_{k,t}.
   // The colour plane (SV.T, a stage) holds the colour: a plane at or before it is coloured by the phase of the
@@ -9,9 +9,6 @@
   // The view reuses the app's views: a plane at or before the colour plane is Phase (or Landscape), one after it X → Y, always on
   // the left pane alone (solo 'L'); leftStage() is the shown plane, focusMap() the map into the colour plane.
   const SV = {
-    // (the steps view is the default; ?view=classic, or a host page that sets window.cmwView = 'classic' before the app starts, opens the classic views,
-    // except on a phone, which has the steps view's layout alone)
-    on: (() => { try { return (new URLSearchParams(location.search).get('view') || /** @type {any} */ (window).cmwView) !== 'classic' || Phone.fits(); } catch (e) { return true; } })(),
     core: '',        // the core that drew the left plane last: 'carry' (svRenderMoving's) or 'still' (the classic one's)
     bare: false,     // (a test hook's) the left pane's frames draw the colour layer alone
     poleFrameMs: 0,  // (a test hook's) a frame's pole search budget in ms, instead of SV_POLE_BUDGET when above 0 (a slow machine's): a glide frame's seed search (svPolesNow) and a held frame's tracks (svLinkHold)
@@ -128,7 +125,7 @@
   // the plane the shown plane's colour is carried from, "w₁", on every plane but the colour plane's own (the key says so); else ''.
   // A plane that draws no carried hue keeps its own key: before T the Cauchy style paints paper, not T's colour, and a plane
   // before a d/dz step shows shapes only
-  const svCarriedFrom = () => (SV.on && (svStage() > svT() || (svStage() < svT() && svColoured() && S.dc !== 'cauchy')) ? svName(svT()) : '');
+  const svCarriedFrom = () => (svStage() > svT() || (svStage() < svT() && svColoured() && S.dc !== 'cauchy') ? svName(svT()) : '');
   // what the key's caption calls the colouring, "arg and |f₂|": the map into the colour plane, or the plane's own variable
   const svKeyName = (k = svStage()) => svMapName('text', k) || svName(k);
   // past the colour plane the colour is carried, so the probe names where its point comes from in the colour plane T: a
@@ -201,7 +198,7 @@
   function svCheck() {
     // (only a glide or a drag under way holds it off: a view parked between planes still takes an example, a link or an
     // undo)
-    if (!SV.on || !SV.els) return;
+    if (!SV.els) return;
     const sig = svSigNow();
     // (another chain loaded under a Play, Loop on: it stops, or it never adopts the new view)
     if (SV.play && SV.sig != null && sig !== SV.sig) svPause(false);
@@ -258,7 +255,7 @@
   }
   // the steps view's place as svStore writes it, or null while the view is off or not set up
   function svPlace() {
-    if (!SV.on || !SV.ready) return null;
+    if (!SV.ready) return null;
     // (a step shown alone keeps the whole chain's place, which is what undo and a link restore)
     const b = SV.alone && SV.back ? SV.back : null;
     const o = { at: b ? b.i : SV.anim ? SV.anim.to : SV.g.x, T: b ? b.T : SV.T, scope: SV.scope, surf: SV.surf, links: SV.links, speed: SV.speed };
@@ -286,7 +283,7 @@
   }
   // the place x along the chain (a link's figMorph time: planes are the chain's stages), at once and without a glide
   function svPlaceAt(x) {
-    if (!SV.on || !SV.ready) return;
+    if (!SV.ready) return;
     const n = svPlanes().length - 1, p = Math.max(0, Math.min(n, x));
     SV.anim = null; SV.g.set(p); SV.i = Math.round(p);
     SV.at = Math.abs(p - SV.i) < SV_REST_U ? SV.i : null;
@@ -294,7 +291,7 @@
   }
   // another S.sv is under the view: an undo put it there, or the tour's end gave the user's work back
   function svRestored() {
-    if (!SV.on || !SV.ready) return;
+    if (!SV.ready) return;
     if (SV.alone) { SV.alone = 0; SV.back = null; }   // (an undo leaves a step shown alone)
     const ls = SV.lastSplit, lu = SV.lastUnsplit;
     SV.lastSplit = null; SV.lastUnsplit = null;
@@ -427,7 +424,6 @@
   }
   // one frame of the glide (frame() calls it); true while it moves
   function svFrame(ts) {
-    if (!SV.on) return false;
     if (SV.drag && SV.drag.moved) { dirty.L = true; svSync(); return false; }
     if (SV.play && !SV.play.slide) return svPlayFrame();
     if (SV.anim) {
@@ -487,7 +483,6 @@
   // when it is coloured from T; else plane k's points (k before T, plain) or T's (past it) carried to plane k, at their
   // heights and in their colour in T. Undefined for the rest frame
   function svLandRest(k = svStage()) {
-    if (!SV.on) return undefined;
     const T = svT(), to = (s) => ({ mode: 0, a: s, b: k });
     if (k <= T) return svPlain(k) ? svLandCarry(to, k, null, 0, k) : undefined;
     return svLandCarry(to, T, k, 1, k);
@@ -893,7 +888,7 @@
   // selection; H_T the picture at thread place lo + T, which starts at plane lo's image of z. Null on a plane at rest,
   // with Paths off, or with a d/dz step in the run (it has no path, as the classic).
   function svPathsSource() {
-    if (S.morphPaths === false || !SV.on) return null;
+    if (S.morphPaths === false) return null;
     const P = svPlanes(), x = SV.g.x, n = P.length - 1;
     let lo, hi;
     if (SV.play && !SV.play.slide) { lo = Math.floor(Math.min(SV.play.from, SV.play.to) + 1e-9); hi = Math.ceil(Math.max(SV.play.from, SV.play.to) - 1e-9); }
@@ -924,7 +919,7 @@
       Fat: (T) => svBetween(lo + T * len).F, T: Math.max(0, Math.min(hi - lo, x - lo)) / len, Tend: (hi - lo) / len, seq: !all && hi - lo > 1,
       startId: start === 0,
       key: JSON.stringify(['steps', chainSig[nSteps()], lo, hi, P, all, svStepTKey(all ? SV.span.stepT : null)]),
-      alive: () => SV.on && S.morphPaths !== false, side: 'L', win: (pane) => (start === 0 ? pane.box() : clipWin),
+      alive: () => S.morphPaths !== false, side: 'L', win: (pane) => (start === 0 ? pane.box() : clipWin),
     };
   }
   const svColourMap = (k) => (k === 0 ? stageMap(svT()) : { mode: 0, a: k, b: svT() });
@@ -1600,7 +1595,7 @@
   // sizes fit in svRingSizes, and a polar mesh only while svPolarRes has room or keeps one farther from the thread than
   // its glide (which it then drops), so that no mesh made for a far glide drops one of a nearer glide
   function svRingNext() {
-    if (!SV.on || !paneL) return null;
+    if (!paneL) return null;
     const L = svCarryShapes();
     if (!L || !L.includes(SV_ALL)) return null;
     const v = S.srcView;
@@ -1659,7 +1654,7 @@
   // the meshes left to make (the chain, clipWin and the carried shapes), or null
   let svMeshDone = null, svMeshFalls = null;
   function svMeshNext() {
-    if (!SV.on || !paneL || !GLR.ok || !GLR.carryReserve) return null;
+    if (!paneL || !GLR.ok || !GLR.carryReserve) return null;
     const sig = chainSig[nSteps()];
     if (!svMeshFalls || svMeshFalls.sig !== sig) {
       let falls = false;
@@ -2686,7 +2681,7 @@
   // neutral)
   // the scope in force: the Cauchy style is always drawn everywhere
   const svScope = () => (S.dc === 'cauchy' ? 'all' : SV.scope);
-  function svMaskOn() { return SV.on && svScope() === 'in'; }
+  function svMaskOn() { return svScope() === 'in'; }
   // why the Cauchy style draws no picture on this plane, or '': it is the integral over the curve on plane z, so it is drawn
   // there while z is the colour plane, and with no closed curve (cz, cauchyDraw's data) there is nothing to draw
   function svCauchyWhy(cz) {
@@ -3008,7 +3003,7 @@
   // the head, the strip's states and the names: written only when what they show changed (perf A1: a glide's frame
   // writes the ring's transform alone, from the nodes' centres measured once per layout, with no forced layout)
   function svSync() {
-    if (!SV.on || !SV.els || SV.offscreen) return;
+    if (!SV.els || SV.offscreen) return;
     svTileSync();
     const E = SV.els, k = svStage(), T = svT(), P = svPlanes();
     svBuildTrack();
@@ -3165,8 +3160,6 @@
   function svChoiceMenu(btn, pairs, cur, label, pick, opener) {
     openMenu(btn, Object.assign(pairs.map(([v, t]) => ({ label: t, radio: true, checked: cur === v, run: () => pick(v) })), { menuLabel: label, focusChecked: true, opener }));
   }
-  // the shown plane's surface, 'plane' | 'sphere' | 'land' | 'stack' (the Surface menu's choice and the command palette's), and null outside the steps view
-  const svSurface = () => (SV.on ? SV.surf : null);
   // a surface's name as the Surface control reads it: 'Surface: Plane'
   function svSurfaceLabel(v) { return `${$t('Surface')}: ${{ plane: $t('Plane'), sphere: $t('Sphere'), land: $t('Landscape'), stack: $t('Stack') }[v]}`; }
   function svSetSurface(v) { SV.surf = v; if (v === 'sphere') prestartGlobe(); if (v === 'stack') stackChosen(); if (v !== 'plane') svPrestartSoon(300); svApply(); tourEmit('surface-changed', { s: v }); }
@@ -3239,7 +3232,7 @@
   // the tour's own placing of the view : plane i at once, the colour plane T (an index among the planes; -1 the last), the
   // scope and the surface; sends none of the events the user's own moves send
   function svTourPlace(o) {
-    if (!SV.on || !SV.els || !o) return false;
+    if (!SV.els || !o) return false;
     const P = svPlanes();
     if (o.T != null) SV.T = o.T < 0 || o.T >= P.length - 1 ? -1 : P[o.T];
     if (o.scope) SV.scope = o.scope;
@@ -3254,7 +3247,6 @@
   // the phone's Sphere key on the plane : in the steps view it toggles the view's surface between Plane and Sphere; null
   // outside it, where the key works the pane's own tabs
   function svSphereKey() {
-    if (!SV.on) return null;
     SV.surf = SV.surf === 'sphere' ? 'plane' : 'sphere';
     if (SV.surf === 'sphere') { prestartGlobe(); svPrestartSoon(300); }
     svApply();
@@ -3275,7 +3267,7 @@
       svToastWired = true;
       th.addEventListener('click', (e) => {
         const t = e.target instanceof Element ? e.target.closest('.toast') : null;
-        if (t && SV.on && !(e.target instanceof Element && e.target.closest('button'))) t.remove();
+        if (t && !(e.target instanceof Element && e.target.closest('button'))) t.remove();
       });
     }
     // (the thread's position under the pointer: between the centres of the planes' nodes, in proportion)
@@ -3403,7 +3395,7 @@
   // the Shapes list focused), C makes the shown plane the colour plane (not while typing)
   function svKeys() {
     document.addEventListener('keydown', (e) => {
-      if (!SV.on || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const t = /** @type {HTMLElement} */ (e.target);
       // (Esc brings the whole thread back from a step shown alone, unless a layer is open: its own Esc)
       if (e.key === 'Escape' && SV.alone && !svLayerOpen() && !(t && t.closest && t.closest('input, select, textarea, [contenteditable]'))) { e.preventDefault(); e.stopImmediatePropagation(); svLeaveAlone(true); return; }
@@ -3446,7 +3438,7 @@
   }
   // the chain changed: the shown plane and the colour plane stay on their stages when they still exist
   function svChainChanged() {
-    if (!SV.on || !SV.els) return;
+    if (!SV.els) return;
     svKeepView();
     svShifted();
     if (SV.alone && !svAloneOk()) svLeaveAlone(false);
@@ -3716,7 +3708,7 @@
   const svWarmHoldSet = (on) => { svWarmHold = !!on; };
   function svReady(M, peek = false) {
     const parts = {};
-    if (!GLR.ok || !GLR.progStatus || !SV.on || nSteps() < 1) return { done: 0, total: 0, parts, ready: false };
+    if (!GLR.ok || !GLR.progStatus || nSteps() < 1) return { done: 0, total: 0, parts, ready: false };
     const held = (k) => svJobsHold === true ? k === 'poles' || k === 'ring' || k === 'meshes' : !!svJobsHold && svJobsHold.includes(k);
     let left = {};
     try { left = { poles: svPolesLeft(), ring: svRingLeft(), meshes: svMeshNext() }; } catch (e) { left = {}; }
@@ -3816,7 +3808,7 @@
   function svRange() {
     // (none while a step is shown alone: the range maps onto the whole chain's planes, and the thread has two; it is kept in the
     // state, and is back with the whole chain)
-    const r = SV.on && !SV.alone ? homRangeOk() : null;
+    const r = !SV.alone ? homRangeOk() : null;
     return r ? { a: r.a, b: r.b, lo: svIdxAt(r.a - 1), hi: svIdxAt(r.b) } : null;
   }
   const svRangeText = () => { const R = svRange(), P = svPlanes(); return R ? $t(', range {a} to {b}', { a: svName(P[R.lo]), b: svName(P[R.hi]) }) : ''; };
@@ -4128,8 +4120,6 @@
     b.addEventListener('contextmenu', (e) => { if (document.documentElement.classList.contains('ph')) e.preventDefault(); });
   }
   function setupStepsView() {
-    // (the root says it when the page opened the classic views: rules for them cannot reach the steps view while it starts)
-    if (!SV.on) { document.documentElement.classList.add('classic'); return; }
     document.documentElement.classList.add('sv');
     setFocusStep(0);
     svBuild();

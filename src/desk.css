@@ -3,11 +3,6 @@
    ====================================================================== */
 /* ---------- the chain's row: 188 px ---------- */
 .stage { grid-template-rows: var(--tour-h, 0px) minmax(0, 1fr) 8px var(--chain-h, 188px); }
-/* (the classic view's chain box: its cards are drawn by the Inspector, so while #pipeline holds none the box and its gutter
-   take no room, as in the steps view, except while a tour's strip is on the stage: the Inspector step lights the box as
-   its extra area (also: chain); the phone parks #pipeline in its sheet and keeps its box) */
-:root.classic:not(.ph) .stage:not(:has(.tour-strip)):has(> .pipe-wrap > #pipeline:empty) { grid-template-rows: var(--tour-h, 0px) minmax(0, 1fr) 0 0; }
-:root.classic:not(.ph) .stage:not(:has(.tour-strip)):has(> .pipe-wrap > #pipeline:empty) > :is(.pipe-wrap, #gutterRow) { display: none; }
 
 /* ---------- the Inspector (the right panel) ---------- */
 .panel.right { overflow: hidden; }
@@ -233,6 +228,7 @@ button.pal-ctx:hover { background: var(--hover, var(--well)); }
 .pane-head > .options .ic-tg > .tg-ic { display: grid; place-items: center; pointer-events: none; }
 .pane-head > .options .ic-tg > .tg-ic svg { width: 16px; height: 16px; }
 .pane-head > .options .ic-tg > .tg-ic .pcol-ic { width: 14px; height: 14px; }
+/* (:not(.pat-btn) now matches every button: kept for this rule's specificity, which the head's other button rules are weighed against) */
 .pane-head > .options > .opts-btn:not(.pat-btn) { width: 26px; height: 26px; }
 .pane.under-insp .pane-head > .legend-chip, .pane.under-insp .pane-head > .options { margin-right: 0; right: auto; }
 /* (the temporary Inspector over the plane's right part: the head's chips and button stay left of it) */
@@ -401,20 +397,10 @@ button.pal-ctx:hover { background: var(--hover, var(--well)); }
 .examples .ex-item.ex-new { border-bottom: 1px solid var(--line); }
 /* (app.js hdrFit: the example's name gives way, after the words of Export, Share, Theme and Sound, where the bar has no room for it) */
 :root:not(.ph) .top.ex-off #examplesBtn > .exlabel { display: none; }
-/* in the X → Y view each pane head's pattern button: the pattern's swatch, its pop-up the regions'
-   display (page.html #regionsHome) */
-.pane-head .pat-btn { height: 26px; padding: 0 3px 0 5px; gap: 2px; }
-.pane-head .pat-btn .disp-caret { display: inline-flex; width: 12px; height: 12px; }
-.pane-head .pat-btn .disp-caret svg { width: 12px; height: 12px; }
-.pane-head .pat-btn .disp-sw { width: 18px; height: 14px; border-radius: 3px; box-shadow: 0 0 0 1px var(--line); }
-.pane-head .pat-btn.tight { padding: 0 4px; }
-.pane-head .pat-btn.tight .disp-caret { display: none; }
 /* (a head trigger that holds its pop-up open, whatever menu or pop-up it is: the well fill, which is about 1.06:1 on the head, and a 1px --ink-2 ring inside it, 8:1 or more: the mark that is seen) */
 .pane-head button[aria-haspopup][aria-expanded="true"] { background: var(--well); color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink-2); }
 .disp-pop { max-height: calc(100vh - 120px); overflow-y: auto; }
-.disp-pop.pat-pop { width: 300px; }
 .cp-pop > .lbl { white-space: normal; text-wrap: pretty; }
-.disp-pop.pat-pop.cp-wide { width: max-content; min-width: 300px; max-width: calc(100vw - 24px); }
 /* the style row wraps: all six styles show, the thumb that slides along a one-line row is off and the checked one is filled */
 .cp-pop .seg { height: auto; flex-wrap: wrap; overflow: visible; row-gap: 2px; }
 .cp-pop .seg::before { display: none; }
@@ -447,7 +433,7 @@ button.pal-ctx:hover { background: var(--hover, var(--well)); }
 .sh-insp > .shape-edit .inp { height: 32px; padding: 0 8px; }
 .sh-acts { display: flex; gap: 8px; margin-top: 8px; }
 
-/* ---------- the steps view, ?view=steps: one plane, its head, the chain strip (src/app/19-steps-view.js) ---------- */
+/* ---------- the steps view: one plane, its head, the chain strip (src/app/19-steps-view.js) ---------- */
 :root.sv .pipe-wrap, :root.sv #gutterRow, :root.sv #leftTabs, :root.sv #leftTitle { display: none !important; }
 :root.sv:not(.ph) .stage { grid-template-rows: var(--tour-h, 0px) minmax(0, 1fr) 0 0; }
 :root.sv:not(.ph) #paneL { grid-template-rows: auto minmax(0, 1fr) auto auto; }
@@ -638,8 +624,6 @@ label.check[aria-disabled="true"] { opacity: .4; cursor: default; }
 .sv-sheet .sv-choice { height: 44px; min-width: 140px; font-size: 15px; }
 .sv-sheet .sv-loop, .sv-sheet .sv-paths { height: 44px; min-width: 96px; }
 .sv-sheet .btn { min-height: 44px; min-width: 44px; }
-/* the Phase head's empty ⋯ slot, for a style with no options: the ⋯'s own size, so the style row never moves */
-.pane-head .opts-slot { flex: 0 0 26px; width: 26px; height: 26px; }
 
 /* the colouring's picker in the phone's Display sheet: every row a 44 px target */
 html.ph .cp-pop .check, html.ph .cp-pop .cp-go, html.ph .cp-pop .seg button, html.ph .cp-pop select.sel { min-height: 44px; }

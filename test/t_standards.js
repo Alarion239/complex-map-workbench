@@ -124,6 +124,13 @@ ok('asserts: a deleted test file', (() => {
     ok('retired: a name with "+" and "(" is matched literally in views and shards', why([...del(N), ...ledger([R]), ...v, ...sh]).length === 0, why([...del(N), ...ledger([R]), ...v, ...sh]));
     ok('retired: a name with "+" and "(" still in a shard list is a finding', why([...del(N), ...ledger([R]), ...v]).length === 1);
   }
+  // (a deleted suite that git pairs with a new suite as a rename, in a diff that holds both: the old name is deleted, and the new
+  // suite's lines are its own)
+  const ren = (from, to) => [`diff --git a/test/${from} b/test/${to}`, 'similarity index 50%', `rename from test/${from}`, `rename to test/${to}`,
+    `--- a/test/${from}`, `+++ b/test/${to}`, '@@ -1,2 +1,1 @@', '-ok(0);', '-ok(1);', '+ok(9);'];
+  ok('retired: a ledger line for a suite git reads as renamed into a new one, dropped from views and shards: no finding',
+    why([...ren('x_cmd.js', 'steps_x_cmd.js'), ...ledger([REASON]), ...views, ...shards]).length === 0, why([...ren('x_cmd.js', 'steps_x_cmd.js'), ...ledger([REASON]), ...views, ...shards]));
+  ok('retired: a suite git reads as renamed, with no ledger line, is still counted', why([...ren('x_cmd.js', 'steps_x_cmd.js'), ...views, ...shards]).join() === 'asserts:2 assertions removed, 1 added');
 }
 // the ledger names no file that is still in test/
 {
