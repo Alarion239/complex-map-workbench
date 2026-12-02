@@ -218,10 +218,14 @@
     });
     cv.addEventListener('pointermove', (e) => {
       if (fired && e.pointerId === fired.id) {
-        // (a slide past the slop made inside the window, however late the page handles it, is a pan first: the long press never was)
-        const [fx, fy] = evXY(pane, e);
-        if (e.timeStamp - fired.t0 >= HOLD_MS()) fired = null;
-        else if (Math.hypot(fx - fired.x, fy - fired.y) > holdSlop()) undoFiredHold();
+        // (a slide past the slop made inside the window, however late the page handles it, is a pan first: the long press never was.
+        // A busy page coalesces the moves into one event stamped with the last sample, so the samples are read one by one)
+        const f0 = fired;
+        for (const c of e.getCoalescedEvents ? e.getCoalescedEvents().concat(e) : [e]) {
+          if (c.timeStamp - f0.t0 >= HOLD_MS()) { fired = null; break; }
+          const [fx, fy] = evXY(pane, c);
+          if (Math.hypot(fx - f0.x, fy - f0.y) > holdSlop()) { undoFiredHold(); break; }
+        }
       }
       if (hold && e.pointerId === hold.id) {
         const [x, y] = evXY(pane, e);
