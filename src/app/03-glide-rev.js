@@ -185,14 +185,12 @@
   // time), alphas (the opacities drawn, for the test hook)}; the copy (revFadeCv) is let go when it ends
   const REV_FADE_MS = 400;
   // (revPageKey: the thread's place, the view and the pane of the frame on the page when it is one parked between two
-  // planes, else null; revPageV the same as numbers {x, cx, cy, s, pw, ph}; revPageLast: the frame before's, as a frame is
-  // drawn)
-  let revFade = null, revFadeCv = null, revFadeLast = null, revPageKey = null, revPageV = null, revPageLast = null;
+  // planes, else null)
+  let revFade = null, revFadeCv = null, revFadeLast = null, revPageKey = null;
   const revFadeKey = (pane) => [SV.g.x, S.srcView.cx, S.srcView.cy, S.srcView.s, pane.pw, pane.ph].join('|');
   function glideRevFade(pane) {
     if (pane !== paneL) return;
     revPageKey = svParked() ? revFadeKey(pane) : null;
-    revPageV = revPageKey && { x: SV.g.x, cx: S.srcView.cx, cy: S.srcView.cy, s: S.srcView.s, pw: pane.pw, ph: pane.ph };
     const f = revFade;
     if (!f) return;
     const now = performance.now();
@@ -203,67 +201,17 @@
     f.alphas.push(+a.toFixed(3));
     requestRender('L');
   }
-  // A frame parked between plane z and the first step's plane, Inside regions, whose step's REV programs a table has
-  // linked (revLinked), while the table for the view is built (a build takes about 0.1 s), for at most REV_AWAIT_MS from
-  // the build's start: in place of a frame drawn by Newton's method, which can take seconds on a software renderer (Γ
-  // zoomed out: 4.5 s) and is then replaced by the table's, the frame the page showed parked at the thread's place
-  // (revPageV) is drawn again where the camera puts it, scaled and moved from its own view to the view (a zoom or a pan
-  // during the wait moves it too; what it does not cover is the plane's paper), and its labels and points with it. Once
-  // the table lands, its frame takes over through the fade of a table taken in (glideRevFade). With no such frame on the
-  // page (the thread moved to its place during the wait) the page is kept as it is. The table asked for here, before any plan (glideRevOf) -> whether the
-  // frame was drawn so (svRenderMoving draws nothing else). revAwait: {cv (the page's copy), v (its view)} while waiting;
-  // revAwaitN: the frames so drawn (the test hook's). revHold, revHeld: the test hook's held build, its message not sent
-  // and the wait unbounded until it is let go
-  const REV_AWAIT_MS = 1500, REV_AWAIT_CAP = 3;
-  let revAwait = null, revAwaitN = 0, revHold = false, revHeld = null, revAwaitWhy = null, revAwaitCapped = false;
-  function glideRevAwait(pane) {
-    // (revAwaitWhy, for the test hook: why the last parked frame on the page did not wait, or null)
-    const on = (() => {
-      if (pane !== paneL || SV.scope !== 'in' || !svParked() || revOff) return false;
-      const g = svBetween(SV.g.x);
-      if (g.a !== 0 || g.b !== 1) return false;
-      const sk = invHomSkeleton(0, 1), st = sk && sk[0];
-      if (!st || !st.def) return false;
-      if (!revLinked.has(revLinkKey(st.def.id))) { revAwaitWhy = 'not linked'; return false; }
-      if (glideRevOf(st)) { revAwaitWhy = null; return false; }
-      // (the build under way covers the view, or the one asked for after it does: a pan or a zoom during the wait)
-      revAwaitWhy = !revBusy ? 'no build' : !(revHold || performance.now() - revBusy.t0 <= REV_AWAIT_MS) ? 'bound' : !(revViewIn(revBusy) || (!!revWant && revViewIn(revWant))) ? 'view' : null;
-      return !revAwaitWhy;
-    })();
-    // (a wait that builds go on renewing, under a pan or a zoom that does not stop, ends REV_AWAIT_CAP times REV_AWAIT_MS
-    // after its first frame: the frames are then drawn as they are until the wait's conditions end, revAwaitCapped; not the
-    // test hook's held build, whose wait lasts until it is let go)
-    if (!on) { revAwait = null; revAwaitCapped = false; return false; }
-    if (!revHold && (revAwaitCapped || (revAwait && performance.now() - revAwait.t0 > REV_AWAIT_CAP * REV_AWAIT_MS))) { revAwaitWhy = 'cap'; revAwaitCapped = true; revAwait = null; return false; }
-    if (!revAwait) {
-      const P = revPageLast;
-      if (P && P.x === SV.g.x && P.pw === pane.pw && P.ph === pane.ph) {
-        const cv = svCanvas(null, pane);
-        cv.getContext('2d').drawImage(pane.ctx.canvas, 0, 0);
-        revAwait = { cv, v: { cx: P.cx, cy: P.cy, s: P.s }, t0: performance.now() };
-      } else revAwait = { cv: null, v: null, t0: performance.now() };
-    }
-    revAwaitN++;
-    requestRender('L');
-    // (no frame parked at the thread's place on the page, as after a scrub to it: the page is kept as it is, and the table's
-    // frame replaces it as a frame at a new place does)
-    if (!revAwait.cv) return true;
-    // (a point at device pixel (x, y) of the copy, whose view is v0, is at (x k + dx, y k + dy) in the view's)
-    const v0 = revAwait.v, v1 = S.srcView, k = v1.s / v0.s, w = pane.w, h = pane.h, d = pane.dpr;
-    const dx = (w / 2 - (w / 2) * k + (v0.cx - v1.cx) * v1.s) * d, dy = (h / 2 - (h / 2) * k - (v0.cy - v1.cy) * v1.s) * d;
-    pane.begin(TH.plane);
-    pane.ctx.save(); pane.ctx.setTransform(1, 0, 0, 1, 0, 0);
-    pane.ctx.drawImage(revAwait.cv, dx, dy, pane.pw * k, pane.ph * k);
-    pane.ctx.restore();
-    revPageKey = revFadeKey(pane);
-    return true;
+  // canvas cv (svCanvas's, the pane's size in device pixels) drawn over the pane at opacity alpha: the frame a table
+  // replaces faded over its (glideRevFade), and plane b's picture over plane a's in the steps view's jump (svJump)
+  function svFadeOver(pane, cv, alpha) {
+    pane.ctx.save(); pane.ctx.setTransform(1, 0, 0, 1, 0, 0); pane.ctx.globalAlpha = alpha; pane.ctx.drawImage(cv, 0, 0); pane.ctx.restore();
   }
-  // (each frame of the steps view's: on the page's pane, the last frame's record kept as revPageLast for glideRevAwait and
-  // made again by this frame; a linked step's table that landed while something moved taken in once nothing does;
-  // Inside regions, at rest with the glides made ready under another key, as after a view that leaves or enters a
-  // table's cover, they are made ready again, and their plans ask for a table)
+  // (each frame of the steps view's: on the page's pane, the last frame's colour layer's record kept as revColLast for
+  // glideRevAwait and made again by this frame (glideRevKeep); a linked step's table that landed while something moved
+  // taken in once nothing does; Inside regions, at rest with the glides made ready under another key, as after a view
+  // that leaves or enters a table's cover, they are made ready again, and their plans ask for a table)
   function glideRevRest(pane) {
-    if (pane === paneL) { revPageLast = revPageV; revPageV = null; revPageKey = null; }
+    if (pane === paneL) { revColLast = revColV; revColV = null; revPageKey = null; }
     if (revWarm && revLinked.has(revLinkKey(revWarm.step)) && !svGliding()) { const r = revWarm; revWarm = null; revTakeIn(r); }
     if (SV.scope !== 'in' || svMoving() || svInvJobs.length || svInvFlushing || svInvWarmKey === null || svInvWarmKey === svInvKey()) return;
     svPrestartInv();
@@ -282,7 +230,7 @@
   // the test hook's view: {key (glideRevKey), cur and warm ({id, step, ms, cells, S}: the table in use and one being warmed),
   // busy (a build under way), failed (the requests not asked for again), off, fading (a fade under way, glideRevFade),
   // fade ({id: the table it led to, alphas: the opacities drawn}, the one under way or the last one's), awaiting (a parked
-  // frame drawn from the page's while its table is built, glideRevAwait), awaitN (the frames so drawn) and jobs (the
+  // frame waiting while its table is built, glideRevAwait), awaitN (the frames so drawn) and jobs (the
   // steps view's warm jobs: warm, made ready under the key in force, and left, still queued), lands and takes (revLands,
   // revTakes)}; o.off: every
   // glide by Newton's method; o.hold: a build asked for is held, its message not sent, until o.hold is false

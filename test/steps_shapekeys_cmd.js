@@ -1,4 +1,4 @@
-// The steps view takes the shape keys the classic page has: ⌘D duplicates the selected shape, the arrows move it
+// The steps view's shape keys: ⌘D duplicates the selected shape, the arrows move it
 // (Shift: ten steps) instead of stepping the chain, ⌘[ and ⌘] send it back and bring it forward; and a right click on a
 // step's chip or a Shapes row opens its ⋯ menu at the pointer; and the toast a run of nudges ends with, the shape and its
 // centre, holds at dpr 2, in the dark theme and at 1024 and 768 px wide. A command file for a CDP daemon (test/cdp_kit
