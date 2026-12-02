@@ -228,8 +228,8 @@
     if (r && r.tab.blend === undefined) r.tab.blend = revBlend(r, b);
     return r && revCovers(r, q) ? r.tab : null;
   }
-  // Whether table r draws the frames of step b's glide below its zoom's t0 (InvOps.opBlend, Inverse.homOps), {box: its S}
-  // or null (Newton's method draws them): there the path is H_t = (1 − s) id + s G, G the zoom at t0 and s = t / t0, and the
+  // Whether table r draws the frames of step b's glide below its zoom's t0 (InvOps.opBlend, Inverse.homOps), {box: its S,
+  // d, dp: the bounds below} or null (Newton's method draws them): there the path is H_t = (1 − s) id + s G, G the zoom at t0 and s = t / t0, and the
   // blend's member is within s (1 − s) |d′| |d| ≤ ¼ |d′| |d| of H_t's, d = G − id. Reversion.drift bounds |d| and |d′| over
   // the preimages in S (whose values lie within |d| of it: a bound D0 that the bound found keeps); with |d′| < 1 there is at
   // most one there, H_t's own. The table blends where that is at most REV_BLEND_PX px at the most it is zoomed in (REV_ZOOM
@@ -245,7 +245,7 @@
       if (!dr) return null;
     }
     r.drift = dr;
-    return dr.d <= D0 && dr.dp < 1 && 0.25 * dr.dp * dr.d * r.scale * REV_ZOOM <= REV_BLEND_PX ? { box: Y } : null;
+    return dr.d <= D0 && dr.dp < 1 && 0.25 * dr.dp * dr.d * r.scale * REV_ZOOM <= REV_BLEND_PX ? { box: Y, d: dr.d, dp: dr.dp } : null;
   }
   // the test hook's view: {key (glideRevKey), cur and warm ({id, step, ms, cells, S}: the table in use and one being warmed),
   // busy (a build under way), failed (the requests not asked for again), off, fading (a fade under way, glideRevFade),

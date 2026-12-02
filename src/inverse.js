@@ -939,7 +939,7 @@ const Inverse = (() => {
     // (RAT3 ... RAT<NEWT_POLY_MAX>: one case, 'RATN')
     switch (ratDeg(o.kind) >= 3 ? 'RATN' : o.kind) {
       case 'AFF': r = abs(o.p.a) * rho; break;
-      case 'CONJ': case 'BLEND': r = rho; break;
+      case 'CONJ': case 'BLEND': r = rho + (o.p.reach || 0); break;
       case 'MOB': {
         const [a, b, cc, d] = o.p.m;
         if (isZero(cc)) { r = abs(div(a, d)) * rho; break; }
@@ -2101,7 +2101,7 @@ const Inverse = (() => {
     // (glideRevOf's tab.blend), t0's ops and s = t / t0, else s = 1, so that every frame of its glide is one program)
     if (nat && nd && ((nat.kind === 'gzoom' && (t >= nd.t0 || tab)) || nat.kind === 'ratzoom')) {
       const { p, fp, ll } = nd, tz = tab ? Math.max(t, nd.t0) : t, k = scale(exp(scale(ll, tz - 1)), 1 / tz), c0 = sub(add(scale(p, 1 - tz), scale(fp, tz)), mul(k, fp));
-      return { ok: true, ops: [...(tab ? [opBlend(Math.min(1, t / nd.t0), tab.blend && tab.blend.box)] : []), aff(C(tz, 0), scale(p, 1 - tz)), ...zoomClosed(own.ops, b, tz, k, c0), aff(k, c0)] };
+      return { ok: true, ops: [...(tab ? [opBlend(Math.min(1, t / nd.t0), tab.blend)] : []), aff(C(tz, 0), scale(p, 1 - tz)), ...zoomClosed(own.ops, b, tz, k, c0), aff(k, c0)] };
     }
     // Joukowski (Funcs joukHom): C^-1((Cz)^(1+t)), C(z) = (z - 1)/(z + 1), on the branch arg Cz in (-pi/2, 3pi/2]; as the
     // principal power of -i Cz, (Cz)^s = e^(i pi s / 2) (-i Cz)^s with s = 1 + t. Its ROOTPOW carries glideKey: the

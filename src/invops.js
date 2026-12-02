@@ -652,11 +652,16 @@ const InvOps = (() => {
   }
   // H_t = (1 − s) id + s G (a generic zoom's path below its t0, s = t / t0, G its ops at t0; Inverse.homOps), as the first
   // op before G's, which the walk takes last: of G's preimage y of the walk's w (pre(y, w, J): J = dy/dw, a conformal one)
-  // in box, the member (1 − s) w + s y, within s (1 − s) |G′ − 1| |G − id| of H_t's; G's others lie on its other sheets
-  // and are not H_t's (#2901). Its forward map is the identity (G stands for H_t there); s = 1 leaves y as it is
-  function opBlend(s, box) {
-    const mem = (y, w, J) => (s === 1 || !w ? ONEM(y, ONE) : ONEM(add(scale(w, 1 - s), scale(y, s)), add(C(s, 0), div(C(1 - s, 0), C(J[0], J[2])))));
-    return op('BLEND', { s, box }, (u) => u, { pre: (y, w, J) => (isFin(y) && (s === 1 || !box || (y.re >= box.x0 && y.re <= box.x1 && y.im >= box.y0 && y.im <= box.y1)) ? [mem(y, w, J)] : []) });
+  // in blend.box (the table's S), the member (1 − s) w + s y, within s (1 − s) |G′ − 1| |G − id| of H_t's; G's others lie
+  // on its other sheets and are not H_t's (#2901). s = 1 leaves y as it is. Its forward map is the identity, so a plan's
+  // through it is G, within (1 − s) d of H_t (blend: {box, d, dp}, the table's bounds of |G − id| and |G′ − 1|): its disc
+  // (Inverse's opDisc) grows by reach, (1 − s) d / (1 − dp), so that G's image of it holds H_t's. A pre(y) with no w (a
+  // point pulled back through the plan, not a pixel's walk) has no member below t0
+  function opBlend(s, blend) {
+    const box = blend && blend.box, reach = s < 1 && blend && blend.dp < 1 ? ((1 - s) * blend.d) / (1 - blend.dp) : 0;
+    const keep = (y, w) => s === 1 || (!!w && !!box && y.re >= box.x0 && y.re <= box.x1 && y.im >= box.y0 && y.im <= box.y1);
+    const mem = (y, w, J) => (s === 1 ? ONEM(y, ONE) : ONEM(add(scale(w, 1 - s), scale(y, s)), add(C(s, 0), div(C(1 - s, 0), C(J[0], J[2])))));
+    return op('BLEND', { s, box, reach }, (u) => u, { pre: (y, w, J) => (isFin(y) && keep(y, w) ? [mem(y, w, J)] : []) });
   }
   function opQuad(a, b, c, fwd) {
     const f = fwd || ((u) => add(mul(add(mul(a, u), b), u), c)), vx = div(b, scale(a, -2));
