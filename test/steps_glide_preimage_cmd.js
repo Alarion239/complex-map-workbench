@@ -1,0 +1,45 @@
+// The steps view's glide frames drawn by the carried meshes where the view's points come from far past clipWin (#2949,
+// #2907): √ with its cut at 60°, Everywhere, the colour plane at plane 1, parked at u 0.4 and u 0.15 and zoomed x100 about the
+// image of the cut's + lip at |z| = 1. There clipWin settles to the view's own box, a unit from the points the view shows
+// (z about e^(i 60°)), which only the whole plane's stretched cells reached, straddling the cut: whole triangles took the other
+// branch. The frame drawn by the carried meshes (__cmwForceForward(['__svGlide'])) against the exact pass's: at most
+// MAX_OVER of the pixels read (every 4th: x and y even) more than 6 levels apart in a channel.
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views shard (ci/browser_shards.js)
+// Prints {pass, fails, info}.
+const fails = [], info = {};
+const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
+const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what + ' failed: ' + r.__exc); return r; };
+const MAX_OVER = 0.005, ZOOM = 100, S0 = 60;
+await view(1200, 800, false, false);
+await loadView('steps', `gpre${Date.now()}`, { steps: [{ type: 'root', params: { n: 2, cut: 60 }, on: true }], srcView: { cx: 0, cy: 0, s: S0 } });
+const up = await settled({ max: 30000, until: 'typeof __cmwSteps === "function" && __cmwSteps().on && typeof __cmwForceForward === "function"' });
+if (!up.ok) throw new Error('the page hooks are not up: ' + JSON.stringify(up));
+need(await ev("(__cmwSteps({ T: 1 }), __cmwSet('lines', false), __cmwSet('morphPaths', false), __cmwHideStrokes(true), __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }), 1)"), 'the scene');
+await settled({ max: 60000, until: '(() => { const s = __cmwSteps(); return !s.moving && s.ready.ready; })()' });
+// (every 4th pixel of the left pane: x and y even)
+const grab = () => ev(`(() => { const c = document.getElementById('canvasL'), W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data, out = [];
+  for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) { const i = 4 * (y * W + x); out.push(d[i], d[i + 1], d[i + 2]); }
+  return out; })()`);
+const parked = async (u, path) => {
+  need(await ev(`(__cmwSteps({ park: ${u} }), 1)`), 'the park');
+  await settled({ max: 120000, until: `(() => { const s = __cmwSteps(), g = s.glide; return !s.moving && !__cmwClipWin().pending && !!g && g.path === ${JSON.stringify(path)} && Math.abs(g.u - ${u}) < 1e-9; })()` });
+  await settled({ max: 30000 });
+  return need(await ev('__cmwSteps().glide.path'), 'the path');
+};
+for (const u of [0.4, 0.15]) {
+  // (the + lip's image at u: z = e^(i (60° + 1e-9)) under the glide's map)
+  const th = Math.PI / 3 + 1e-9;
+  const w = need(await ev(`__cmwEval('cpuMap', { mode: 1, base: 0, hi: 1, t: ${u} }, [[${Math.cos(th)}, ${Math.sin(th)}]])[0]`), 'the lip');
+  need(await ev(`(__cmwForceForward([]), __cmwSteps({ go: 0, now: true }), __cmwSet('srcView', ${JSON.stringify({ cx: w[0], cy: w[1], s: S0 * ZOOM })}), 1)`), 'the view');
+  await settled({ max: 60000, until: '!__cmwClipWin().pending' });
+  const exactPath = await parked(u, 'inverse'), exact = await grab();
+  need(await ev("(__cmwForceForward(['__svGlide']), 1)"), 'the carried meshes');
+  const meshPath = await parked(u, 'mesh'), mesh = await grab();
+  need(await ev('(__cmwForceForward([]), 1)'), 'the exact pass back');
+  let over = 0;
+  for (let i = 0; i < exact.length; i += 3) if (Math.max(Math.abs(exact[i] - mesh[i]), Math.abs(exact[i + 1] - mesh[i + 1]), Math.abs(exact[i + 2] - mesh[i + 2])) > 6) over++;
+  const n = exact.length / 3, r = info[`u ${u}`] = { lip: w, exactPath, meshPath, over, n, share: +(over / n).toFixed(5), clip: await ev('__cmwClipWin().win') };
+  ok(`u ${u}, x${ZOOM} on the cut's lip: the exact frame, then the carried meshes' frame`, exactPath === 'inverse' && meshPath === 'mesh', r);
+  ok(`u ${u}, x${ZOOM} on the cut's lip: the carried meshes' frame within 6 levels of the exact one but for at most ${MAX_OVER} of its pixels`, over <= MAX_OVER * n, r);
+}
+return { pass: fails.length === 0, fails, info };
