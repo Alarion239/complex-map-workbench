@@ -12,8 +12,8 @@
   // the caption language (DESIGN.md 12, i18n-22): the dialog offers it only when the interface is not English, so an
   // English interface keeps its dialog and its captions in English
   const capLangOf = (s) => (uiLang() !== 'en' && (s.capLang === 'en' || s.capLang === 'ru' || s.capLang === 'it') ? s.capLang : uiLang());
-  // the steps view keeps its own crop, As on screen until changed there: its figure is the stage's picture
-  const cropOf = (s) => (A.svOn() ? s.svCrop || 'screen' : s.crop);
+  // the crop, As on screen until changed: the figure is the stage's picture
+  const cropOf = (s) => s.svCrop || 'screen';
   // the build options from the remembered settings
   function optsOf(s, extra) {
     const sk = sizeKey(s);
@@ -191,51 +191,47 @@
     const capLangRow = uiLang() !== 'en' ? row($t('Caption'), segB('xfCapLang', set.capLang === 'en' || set.capLang === 'ru' || set.capLang === 'it' ? set.capLang : 'ui', [['ui', $t('Interface language')], ['en', 'English'], ['ru', 'Русский'], ['it', 'Italiano']], (v) => { set.capLang = v; capEdited = null; regen.hidden = true; changed(); }, $t('Caption language'))) : null;
     if (capLangRow) capLangRow.classList.add('wide');
     // the steps view's glide along its thread: a video of it wherever it has a step, on the plane, the sphere and the Landscape
-    const glide = A.svOn() && A.svGlide ? A.svGlide() : null;
-    // the steps view without a glide to record: Video is not offered until the thread has a step
-    const noGlide = A.svOn() && !glide ? $t('Add a step to make a video') : null;
-    // the classic view: no motion to record, so Video is unavailable, with the reason as its tip
-    const noMotion = !A.svOn() ? $t('A video records a glide along the chain, which only the steps view has') : null;
+    const glide = A.svGlide ? A.svGlide() : null;
+    // without a glide to record: Video is not offered until the thread has a step
+    const noGlide = !glide ? $t('Add a step to make a video') : null;
     // the steps view's picture: the shown plane, or the filmstrip of the whole thread
     // (Two planes and Paths need the Plane or the Sphere: the Landscape's picture is 3D, and a 2D figure never stands in for it.
     // Paths: the plane with the paths of the step that leads to it; off, with its reason, on the Landscape or where there is no
     // such step)
     const svPics = [['plane', $t('Shown plane')], ['paths', $t('Paths')], ['two', $t('Two planes')], ['film', $t('Filmstrip')]];
     const svFlat = () => A.svSurf() !== 'land';
-    const svp = A.svOn() && A.svPathsFig ? A.svPathsFig() : null, svpOk = !!svp && svp.i != null;
+    const svp = A.svPathsFig ? A.svPathsFig() : null, svpOk = !!svp && svp.i != null;
     const svPicOf = () => (set.svPic === 'film' ? 'film' : set.svPic === 'two' && svFlat() ? 'two' : set.svPic === 'paths' && svpOk ? 'paths' : 'plane');
     // the planes of the thread to draw: the Play range's ends when one is marked, else z and the last plane
-    const svNames = A.svOn() ? A.svPlaneNames() : [], svEnds = A.svOn() ? A.svRangeEnds() : null;
-    if (A.svOn()) { set.svFrom = svEnds ? svEnds[0] : 0; set.svTo = svEnds ? svEnds[1] : svNames.length - 1; }
-    const svPicSeg = A.svOn() ? segB('xfSvPic', svPicOf(), svPics, (v) => { set.svPic = v; syncPlanes(); changed(); }, $t('Picture')) : null;
-    const svPicRow = svPicSeg ? row($t('Picture'), svPicSeg) : null;
-    if (svPicRow && !svpOk) {
+    const svNames = A.svPlaneNames(), svEnds = A.svRangeEnds();
+    set.svFrom = svEnds ? svEnds[0] : 0; set.svTo = svEnds ? svEnds[1] : svNames.length - 1;
+    const svPicSeg = segB('xfSvPic', svPicOf(), svPics, (v) => { set.svPic = v; syncPlanes(); changed(); }, $t('Picture'));
+    const svPicRow = row($t('Picture'), svPicSeg);
+    if (!svpOk) {
       const pb = svPicRow.querySelector('[data-v="paths"]');
       const why = !svFlat() ? $t('Paths is for the Plane and Sphere surfaces') : svp && svp.why === 'deriv' ? $t('d/dz is not a map, so there are no paths t ↦ Hₜ(z) to draw') : $t('No step leads to {p}, so there are no paths t ↦ Hₜ(z) to draw', { p: svp && svp.name ? svp.name : 'z' });
       if (pb) { pb.setAttribute('aria-disabled', 'true'); pb.dataset.tip = why; pb.setAttribute('aria-description', why); }
     }
-    if (svPicRow) svPicRow.classList.add('wide');
-    if (svPicSeg && !svFlat()) { const tb = svPicSeg.querySelector('[data-v="two"]'), why = $t('Two planes is for the Plane and Sphere surfaces'); tb.setAttribute('aria-disabled', 'true'); tb.dataset.tip = why; tb.setAttribute('aria-description', why); }
+    svPicRow.classList.add('wide');
+    if (!svFlat()) { const tb = svPicSeg.querySelector('[data-v="two"]'), why = $t('Two planes is for the Plane and Sphere surfaces'); tb.setAttribute('aria-disabled', 'true'); tb.dataset.tip = why; tb.setAttribute('aria-description', why); }
     const planeSel = (id, label, onchange) => { const el = h('select', { class: 'xf-select xf-plane', id, 'aria-label': label, onchange: () => onchange(+el.value) }); return el; };
     const fromSel = planeSel('xfSvFrom', $t('From plane'), (v) => { set.svFrom = v; if (set.svTo <= v) set.svTo = v + 1; fillTo(); changed(); });
     const toSel = planeSel('xfSvTo', $t('To plane'), (v) => { set.svTo = v; changed(); });
     // ("to" lists only the planes after "from")
     const fillTo = () => { toSel.innerHTML = ''; for (let i = set.svFrom + 1; i < svNames.length; i++) toSel.append(h('option', { value: String(i) }, svNames[i])); toSel.value = String(set.svTo); };
-    if (A.svOn()) {
-      for (let i = 0; i < svNames.length - 1; i++) fromSel.append(h('option', { value: String(i) }, svNames[i]));
-      fromSel.value = String(set.svFrom); fillTo();
-    }
-    const svPlanesRow = A.svOn() ? row($t('Planes'), h('div', { class: 'xf-fmtrow xf-planes' }, h('span', null, $t('from')), fromSel, h('span', null, $t('to')), toSel)) : null;
-    if (svPlanesRow) svPlanesRow.classList.add('wide');
+    for (let i = 0; i < svNames.length - 1; i++) fromSel.append(h('option', { value: String(i) }, svNames[i]));
+    fromSel.value = String(set.svFrom); fillTo();
+    const svPlanesRow = row($t('Planes'), h('div', { class: 'xf-fmtrow xf-planes' }, h('span', null, $t('from')), fromSel, h('span', null, $t('to')), toSel));
+    svPlanesRow.classList.add('wide');
     // a filmstrip's source: the planes of the thread, or a Number at evenly spaced values: the Number, its first and last
     // values (typed as its own field takes them, real or complex) and the frames. By default the Number's slider ends and
     // four frames; the values are remembered for the same Number only
-    const nums = A.svOn() && A.numbers ? A.numbers() : [];
+    const nums = A.numbers ? A.numbers() : [];
     const filmOf = () => (set.film === 'number' && nums.length ? 'number' : 'planes');
-    const filmSeg = A.svOn() ? segB('xfFilmSrc', filmOf(), [['planes', $t('The planes')], ['number', $t('A Number')]], (v) => { set.film = v; syncPlanes(); changed(); }, $t('Filmstrip of')) : null;
-    const filmRow = filmSeg ? row($t('Filmstrip of'), filmSeg) : null;
-    if (filmRow) filmRow.classList.add('wide');
-    if (filmSeg && !nums.length) {
+    const filmSeg = segB('xfFilmSrc', filmOf(), [['planes', $t('The planes')], ['number', $t('A Number')]], (v) => { set.film = v; syncPlanes(); changed(); }, $t('Filmstrip of'));
+    const filmRow = row($t('Filmstrip of'), filmSeg);
+    filmRow.classList.add('wide');
+    if (!nums.length) {
       const nb = filmSeg.querySelector('[data-v="number"]'), why = $t('Add a Number to the formula first');
       nb.setAttribute('aria-disabled', 'true'); nb.dataset.tip = why; nb.setAttribute('aria-description', why);
     }
@@ -272,7 +268,7 @@
     const canVideo = typeof VideoEncoder !== 'undefined';
     const fmtOf = () => (set.fmt === 'video' ? (glide && canVideo && !noGlide ? 'video' : 'pdf') : ['pdf', 'png', 'svg'].includes(set.fmt) ? set.fmt : 'pdf');
     const fOpts = [['pdf', 'PDF'], ['png', 'PNG'], ['svg', 'SVG']];
-    // (Video is always listed: aria-disabled with its reason as the tip where there is nothing to record, noGlide and noMotion)
+    // (Video is always listed: aria-disabled with its reason as the tip where there is nothing to record, noGlide)
     fOpts.push(['video', $t('Video')]);
     // (PNG: 600 dpi for an article, where journals ask for it; 300 dpi for homework and slides; remembered per For)
     const dpiOf = () => { const v = set.dpiFor && set.dpiFor[set.for]; return v === 300 || v === 600 ? v : set.for === 'article' ? 600 : 300; };
@@ -284,8 +280,7 @@
     const fmtRow = row($t('Format'), h('div', { class: 'xf-fmtrow' }, fmtSeg, dpiSel)); fmtRow.classList.add('wide');
     { const vb = fmtSeg.querySelector('[data-v="video"]');
       if (vb && !canVideo) { vb.disabled = true; vb.title = $t('This browser cannot encode video. Try a recent Chrome, Edge or Safari.'); }
-      else if (vb && noGlide) { vb.setAttribute('aria-disabled', 'true'); vb.dataset.tip = noGlide; vb.setAttribute('aria-description', noGlide); }
-      else if (vb && noMotion) { vb.setAttribute('aria-disabled', 'true'); vb.dataset.tip = noMotion; vb.setAttribute('aria-description', noMotion); } }
+      else if (vb && noGlide) { vb.setAttribute('aria-disabled', 'true'); vb.dataset.tip = noGlide; vb.setAttribute('aria-description', noGlide); } }
     // the LaTeX of the chosen format, in view and one click from the clipboard
     const texPre = h('pre', { class: 'xf-tex', id: 'xfTex', tabindex: '0', 'aria-label': $t('LaTeX snippet') });
     const texNote = h('div', { class: 'xf-texnote', id: 'xfTexNote' });
@@ -317,7 +312,7 @@
     const ftBtn = h('button', { type: 'button', class: 'xf-disc', 'aria-expanded': String(!!set.fine), onclick: () => { set.fine = !set.fine; ftBody.hidden = !set.fine; ftBtn.setAttribute('aria-expanded', String(set.fine)); ftBtn.querySelector('.xf-chev').innerHTML = set.fine ? ICON.down : ICON.right; saveSet(set); } });
     ftBtn.append(h('span', { class: 'xf-chev', html: set.fine ? ICON.down : ICON.right }), h('span', null, $t('Fine-tune')), h('small', null, view === 'land' ? $t('Crop') : $t('Crop · Axes')));
     const fr = (label, el) => h('div', { class: 'xf-fr' }, h('span', null, label), el);
-    ftBody.append(fr($t('Crop'), segB('xfCrop', cropOf(set), [['fit', $t('Fit content')], ['screen', $t('As on screen')]], (v) => { if (A.svOn()) set.svCrop = v; else set.crop = v; changed(); }, $t('Crop'))));
+    ftBody.append(fr($t('Crop'), segB('xfCrop', cropOf(set), [['fit', $t('Fit content')], ['screen', $t('As on screen')]], (v) => { set.svCrop = v; changed(); }, $t('Crop'))));
     const axesSeg = () => segB('xfAxes', set.axes[set.for] || PRESET[set.for].axes, [['box', $t('Box')], ['cross', $t('Cross')], ['none', $t('None')]], (v) => { set.axes[set.for] = v; changed(); }, $t('Axes'));
     let axesEl = axesSeg();
     const axesRow = fr($t('Axes'), axesEl);

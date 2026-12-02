@@ -1,5 +1,6 @@
 // The layout fixes of #483 in the steps view, each measured as the report found it: the mesh presets (Settings > Mesh quality) are 24 px
-// targets clear of the slider, in en and ru; on a phone a sheet's grab handle does not reach into its title (the Display and More sheets);
+// targets clear of the slider, in en and ru; on a phone a sheet's grab handle does not reach into its title (the Edit, Display and More sheets), and a press on an empty part
+// of the Editor's title row and a drag up open its sheet full;
 // at 740 × 360 the menu rows' focus rings are drawn inside their rows; and at 740 × 360, in en and ru, the sphere's hint is whole (wrapped,
 // not cut). In the steps view (ci/suite_views.js; its page asks ?view=steps through loadView). A command file for a CDP daemon
 // (test/cdp_kit README); prints { pass, fails, info }.
@@ -26,9 +27,24 @@ for (const lang of ['en', 'ru']) {
   const m = await ev(`(() => { const rg = document.getElementById('meshRange'); if (!rg || !rg.getClientRects().length) return null; const R = rg.getBoundingClientRect(); const bs = [...document.querySelectorAll('#meshPresets button')].map((b) => { const r = b.getBoundingClientRect(); return { w: +r.width.toFixed(1), h: +r.height.toFixed(1), top: +r.top.toFixed(1) }; }); return { rangeH: +R.height.toFixed(1), rangeBottom: +R.bottom.toFixed(1), bs }; })()`);
   ok(`${lang}: the mesh slider and its presets are 24 px targets, the presets below the slider`, !!m && m.bs.length === 5 && m.rangeH >= 23.9 && m.bs.every((b) => b.w >= 23.9 && b.h >= 23.9 && b.top >= m.rangeBottom - 0.5), m);
 }
+// 3b. the Editor's head is its 18 px bar, so its title row drags the sheet where nothing in it can be pressed: a press on an empty part of
+// the Inspector's .ihead and a drag up opens the sheet to its full height
+await open(360, 740, 'en', true);
+await ev(`Phone.open('edit'); 1`);
+// (the sheet slides up: measure once its title row is inside the window)
+await until(`(() => { const e = document.querySelector('.ph-sheet[data-k="edit"] #propsPanel .ihead'); return !!e && e.getBoundingClientRect().bottom <= innerHeight && getComputedStyle(e.closest('.ph-sheet')).transform === 'none'; })()`);
+const empty = await ev(`(() => { const ih = document.querySelector('.ph-sheet[data-k="edit"] #propsPanel .ihead'); if (!ih || !ih.getClientRects().length) return null; const r = ih.getBoundingClientRect(); const y = r.top + r.height / 2; for (let x = r.left + 4; x < r.right - 4; x += 3) if (document.elementFromPoint(x, y) === ih) return [x, y, r.height]; return null; })()`);
+const ihDiag = empty ? null : await ev(`(() => { const sh = document.querySelector('.ph-sheet[data-k="edit"]'); const ih = sh && sh.querySelector('#propsPanel .ihead'); const r = ih && ih.getBoundingClientRect(); const t = r && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { sheet: !!sh, hidden: sh && sh.hidden, cls: sh && sh.className, ihead: r && [r.left, r.top, r.right, r.bottom].map(Math.round), top: t && (t.className || t.tagName).toString().slice(0, 40) }; })()`);
+ok('360: the Editor has an empty part of its title row to press', !!empty, ihDiag);
+ok('360: before the drag the sheet is not full', !(await ev(`document.documentElement.classList.contains('ph-full')`)), null);
+if (empty) {
+  await drag(empty[0], empty[1], empty[0], empty[1] - 120, 8, 30);
+  await until(`document.documentElement.classList.contains('ph-full')`, 5000);
+}
+ok('360: a press and drag up on the .ihead\'s empty part opens the sheet full', !!empty && await ev(`document.documentElement.classList.contains('ph-full')`), empty);
 // 3. the phone's sheets: the grab handle lies in the strip above the title, not over it
 await open(360, 740, 'en', true);
-for (const k of ['display', 'more']) {
+for (const k of ['edit', 'display', 'more']) {
   await ev(`Phone.open('${k}'); 1`); await until(`(() => { const e = document.querySelector('.ph-sheet[data-k="${k}"]'); return !!e && getComputedStyle(e).transform === 'none' && !!e.querySelector('.ph-grab, .ph-st, .ttl'); })() && !!document.querySelector('.ph-grab') && document.querySelector('.ph-grab').getClientRects().length > 0`);
   const g = await ev(`(() => { const ov = ${OV}; const g = document.querySelector('.ph-grab'); if (!g || !g.getClientRects().length) return null; const sh = g.closest('.ph-sheet'); const hits = []; for (const e of sh.querySelectorAll('.ph-st, .ttl, .ttl-btn, .ph-x, .ph-hundo, .ph-pill')) { if (!e.getClientRects().length) continue; const o = ov(g, e); if (o) hits.push([e.className.toString().slice(0, 20), ...o]); } return { k: sh.dataset.k, h: g.getBoundingClientRect().height, hits }; })()`);
   ok(`360: the ${k} sheet's grab handle is clear of its title`, !!g && g.hits.length === 0, g);
