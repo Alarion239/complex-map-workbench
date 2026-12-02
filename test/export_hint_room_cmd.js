@@ -1,5 +1,5 @@
-// The export dialog's page label (the one it opens with: "amsart, 10 pt text · Fit column", «amsart, testo a 10 pt · Adatta alla colonna";
-// the longest: «Margini di 1 pollice · Letter, testo a 10 pt · Adatta alla colonna», «REVTeX во всю ширину, …») has room of
+// The export dialog's page label (the one it opens with: "amsart, 10 pt text · Fit column", «amsart, 10 pt · Adatta alla colonna";
+// the longest: «Margini di 1 pollice · Letter, 10 pt · Adatta alla colonna», «REVTeX во всю ширину, …») has room of
 // its own over the preview, at phone, tablet and desk widths, in English, Russian and Italian. Each leg opens its own page (a control
 // row says so: the page's namespace and language are the leg's) and, from the steps view (Ctrl+E), the dialog. It shows the label the
 // dialog opens with (Article, amsart) and the longest label of each language (Homework's default, REVTeX full width, an Overleaf
