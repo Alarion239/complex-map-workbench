@@ -130,15 +130,16 @@ for (const [from, x, at] of [[1, 1.4, 1], [1, 1.6, 2], [1, 1.999, 2], [1, 1.9999
 // The Height key on the Landscape and the colour key (the line saying where the colour is carried from, the colouring's name)
 // on the plane change with the ruler and the floor's axis names, at x = n + ½: a frame held at x = 1.4 reads w₁'s words at rest,
 // at 1.6 and at the glide's last frames w₂'s, and from w₂ back the same (#2831).
-const keyAt = async (surf, from, x) => {
-  await ev(`__cmwSteps({ scope: 'in', surf: '${surf}', go: ${from}, now: true }); 1`);
+const keyAt = async (surf, from, x, T) => {
+  await ev(`__cmwSteps({ scope: 'in', surf: '${surf}'${T ? `, T: ${T}` : ''}, go: ${from}, now: true }); 1`);
   ok(`the glide to w${'₀₁₂'[from]} came to rest before the keys were read`, (await settled({ max: 60000, until: `Math.abs(__cmwSteps().x - ${from}) < 1e-9 && !__cmwSteps().anim` })).ok, { surf, from });
   if (x !== from) {
     await ev(`__cmwSteps({ x: ${x} }); 1`);
     ok(`the frame held at x = ${x} settled before the keys were read`, (await settled({ max: 60000, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-9 && GLR.pendingLinks === 0` })).ok, { surf, from, x });
   }
   await ev(`await ${rAF2}; 1`);
-  return ev(`(() => { const l = __cmwLegend(); return l.caption; })()`);
+  // (the key as the frames drew it, no repaint forced: __cmwLegend({ asShown: true }))
+  return ev(`(() => { const l = __cmwLegend({ asShown: true }); return l.kind + ': ' + l.caption + ' | ' + l.said; })()`);
 };
 info.keyWords = {};
 for (const [surf, what] of [['land', 'the Height key'], ['plane', "the colour key's line"]]) {
@@ -149,6 +150,15 @@ for (const [surf, what] of [['land', 'the Height key'], ['plane', "the colour ke
     const n = await keyAt(surf, from, x);
     info.keyWords[surf].held[`${from}→${x}`] = n;
     ok(`${what} held at x = ${x} (from w${'₀₁₂'[from]}) reads the line it has at rest on w${'₀₁₂'[at]}`, n === rest[at], { n, rest: rest[at] });
+  }
+}
+// the colour plane's own key (T = w₁) while a glide comes back to it from w₂: the key stays shown, «carried from w₁» up to x = 1.5, then the plane's own words
+{
+  const rest1 = await keyAt('plane', 1, 1, 1);
+  ok('control: with T = w₁ the colour key shows on w₁ at rest', /^color: arg and \|w₁\|/.test(rest1), rest1);
+  for (const x of [1.6, 1.4, 1.001]) {
+    const n = await keyAt('plane', 2, x, 1);
+    ok(`with T = w₁ the colour key held at x = ${x} (from w₂) is ${x > 1.5 ? "w₂'s, «carried from w₁»," : "w₁'s own,"} and shown`, x > 1.5 ? /^color: colour carried from w₁/.test(n) : n === rest1, { n, rest1 });
   }
 }
 // the export's key on a frame held mid-glide (__cmwFig.svKey with no position: the frame as it is) names the same plane as the pane's keys

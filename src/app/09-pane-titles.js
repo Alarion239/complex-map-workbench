@@ -883,6 +883,8 @@
   // X's legend chip (U-b): its colour key while Phase is on (wheel and modulus strip; the landscape's height).
   // legendKind(): 'color' | 'sphere' | '3d' | null
   const legendState = { L: { key: '', drawn: '', cv: null, strip: false } };
+  // what the steps view's key says and shows, as the frame loop reads it to repaint the key where it changes mid-glide (at x = n + ½)
+  const legendKeySig = () => svKeyName(leftStage()) + '|' + svCarriedFrom(leftStage()) + '|' + legendKind();
   // the steps view on a plane other than the colour plane: the colour wheel, with the plane its colour is carried from
   const svCarriedKey = () => SV.on && !!svCarriedFrom(leftStage());
   // the Landscape's key under Plaster: the height and the contours, with no hue
@@ -892,6 +894,8 @@
     // (the Landscape's key is its height, whichever Colouring it has: Plaster draws no phase colours, and no carried wheel)
     if (lLand()) return '3d';
     if (svCarriedKey()) return 'color';
+    // (the steps view: the colour plane's own key, by the plane shown, since the view's Phase is set only at rest)
+    if (SV.on && svColoured(leftStage())) return lGlobe() ? 'sphere' : 'color';
     if (!lPhase()) return null;
     return lGlobe() ? 'sphere' : 'color';
   }
@@ -945,6 +949,7 @@
   function drawLegend() {
     // (the view changed under a laptop: Phase's key goes to the plot, the others' back to the head)
     const L = $('leftLegend'), pl = $('plotL');
+    legendState.L.sig = SV.on ? legendKeySig() : '';
     if (L && pl && !document.documentElement.classList.contains('ph') && (L.parentNode === pl) !== keyOnPlot()) placeKeys();
     drawLegendKey();
   }
