@@ -456,7 +456,7 @@ for (const [name, expr] of [['QUAD', 'z^2+z+1'], ['RAT2', '\\frac{z^2+2z+3}{z^2-
   const src = inv.ok ? inv.lib + inv.walker : '', data = new Float32Array(4 * (inv.slots || 1));
   if (inv.ok) inv.fill(data);
   const c = rev ? 4 * rev.cell : 0, B = tab.BUCKETS, f32 = (x) => Math.fround(x);
-  const want = [S.x0, S.y0, B / 8, B / 6, S.x0, S.y0, S.x1, S.y1, B, Math.ceil((B * B) / 2), 0, 0].map(f32);
+  const want = [S.x0, S.y0, B / 8, B / 6, S.x0, S.y0, S.x1, S.y1, B, Math.ceil(tab.packed.counts.length / 2), 0, 0].map(f32);
   check('the REV program: its functions, its table (inv.rev, which the GL part binds), and its uInv cells (V, the buckets\' scale; S; the buckets and refBase)', !!rev && inv.rev === tab && /void ix\d+_roots\(vec2 v\)/.test(src) && src.includes('uRevCells') && want.every((x, i) => data[c + i] === x), { ok: inv.ok, reason: inv.reason, got: rev ? Array.from(data.subarray(c, c + 12)) : null });
   const pk = GLSLRev.pack(tab), T = GLSLRev.CELL_TEXELS;
   const cellOk = tab.cells.every((q, i) => {
