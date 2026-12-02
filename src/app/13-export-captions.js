@@ -346,8 +346,10 @@
       const keep = { x: SV.g.x, span: SV.span, i: SV.i };
       if (x != null) { SV.span = null; SV.g.set(x); SV.i = Math.max(0, Math.min(svPlanes().length - 1, Math.round(x))); }
       try {
-        const plain = S.dc === 'phase', n = S.sectors || 12, name = svKeyName(), from = svCarriedFrom();
-        return { plain, n, name, title: svName(svStage()), stops: keyStops(false), factor: keyFactor(n), perBand: $t('per band'), caption: keyCaption(plain, name), carried: from ? { from, text: $tx('key line', 'colour carried from {p}', { p: from }) } : null };
+        // (at a thread position the plane is the one SV.i names there; where the pane is, the one it shows: the nearer plane of a glide in progress, as its keys read)
+        const k = x != null ? svStage() : leftStage();
+        const plain = S.dc === 'phase', n = S.sectors || 12, name = svKeyName(k), from = svCarriedFrom(k);
+        return { plain, n, name, title: svName(k), stops: keyStops(false), factor: keyFactor(n), perBand: $t('per band'), caption: keyCaption(plain, name), carried: from ? { from, text: $tx('key line', 'colour carried from {p}', { p: from }) } : null };
       } finally { if (x != null) { SV.g.set(keep.x); SV.span = keep.span; SV.i = keep.i; } }
     },
     svFrameF: (i) => rangeF(0, svPlanes()[i]),
