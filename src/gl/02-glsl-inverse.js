@@ -119,6 +119,16 @@ float ixEdge, ixEdgeC, ixFill;
 // forward and backward differences more than IX_BEND of the larger apart)
 bool ixNonLin;
 const float IX_BEND = 0.25;
+// (ixShapePx: a rough candidate, the band pass's, is one whose own float32 rounding, ixErrPx (two ulps of its point at the
+// walk's plane, in px of its footprint there), is over IX_ROUGH_PX and over IX_ROUGH_K times the frame's own, ixWErr (two
+// ulps of the pixel's point w, in px): as the far members of an exp step's zoom path, v + 2 pi i k / t at a small t, whose
+// points at plane 0 are some 1 / t away and whose chain to the shape's plane places its boundary tens of px off where the
+// front member's does. A deep zoom's candidates are as rough as the frame, and stay. A rough candidate's differences are
+// taken over its footprint widened to IX_DIFF_REL of its point (past its rounding, which would leave them 0), its band is
+// left out and its fill is counted only farther than its rounding and the band's reach from the boundary)
+bool ixRough;
+float ixErrPx, ixWErr;
+const float IX_ULP2 = 2.384e-7, IX_ROUGH_PX = 0.25, IX_ROUGH_K = 16.0, IX_DIFF_REL = 1.526e-5;
 #endif
 uniform vec4 uClipH; uniform vec4 uClipP[16]; uniform vec4 uShBox; uniform int uIxOne;   // the clip primitive: (nIn, nHole), 2 texels per piece (the first 8 here)
 ${PAT_UNIFORMS}layout(location = 0) out vec4 o;
@@ -372,13 +382,18 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
   float cs = uShape.y == 1 ? -1.0 : 1.0;
   s = -1e38; n = vec2(0.0);
 #ifdef IX_STAGED
-  ixNonLin = false;
+  ixNonLin = false; ixRough = false;
   if (uShStage > 0) {
     // (the shape's level at the point's image on its plane, along the image of the footprints)
     if (!zf) return;
     vec2 g0, gx, gy, gbx, gby;
     bool bk = uEdgeOnly == 1;
-    ixChain3(z, dX, dY, uGs, uShStage, false, bk, g0, gx, gy, gbx, gby);
+    float fp = max(max(length(dX), length(dY)), 1e-37);
+    ixErrPx = IX_ULP2 * length(z) / fp;
+    ixRough = ixErrPx > max(IX_ROUGH_PX, IX_ROUGH_K * ixWErr);
+    float m = ixRough ? max(1.0, IX_DIFF_REL * length(z) / fp) : 1.0;
+    ixChain3(z, m * dX, m * dY, uGs, uShStage, false, bk, g0, gx, gy, gbx, gby);
+    gx /= m; gy /= m; gbx /= m; gby /= m;
     if (!ixFin(g0) || !ixFin(gx) || !ixFin(gy)) return;
     // (the band's distance is linear in the footprints' images: where a footprint's forward and backward images differ
     // by more than IX_BEND of the larger, as about a critical value of the frame's map, whose inverse's footprint
@@ -871,6 +886,8 @@ float invLeaf(Lf L, out bool cov) {
 #ifdef IX_STAGED
   // (|s| >= 1e37 is the in / out answer ixFromGrad gives at +-1e38: those stay as they are, only a finite level is grown)
   if (uShStage > 0 && s > -1e37 && s < 1e37) s += uStageGrow;
+  // (a rough candidate, ixShapePx's: no band, and its fill only beyond its rounding and the band's reach)
+  if (!done && ixRough && s > -1e37 && s < 1e37) s = abs(s) <= ixErrPx + max(uEdgeW, uEdgeCW) + 0.5 ? -1e38 : (s > 0.0 ? 1e38 : -1e38);
   // (a footprint over which the chain bends, ixShapePx: in or out by its sign, no band; an anchor's answer, done, is
   // its own)
   if (!done && ixNonLin && s > -1e37 && s < 1e37) s = s > 0.0 ? 1e38 : -1e38;
@@ -948,7 +965,7 @@ ${globe ? glsl`  vec3 P = normalize(vP);
   ixPix = uInvScale.x;`}
   nb = 0; nCov = 0; U = 0.0; ixTailInf = false; ixTr = 1.0; ixLastOk = false; ixLastFin = false; ixLastD = 0.0; ixLastZ = vec2(0.0);
 #ifdef IX_STAGED
-  ixEdge = 0.0; ixEdgeC = 0.0; ixFill = 0.0; ixNearAll = false;
+  ixEdge = 0.0; ixEdgeC = 0.0; ixFill = 0.0; ixNearAll = false; ixWErr = IX_ULP2 * length(w) / ixPix;
 #endif
 #ifdef IX_REPT
   ixRepFail = false; ixRepCap = false; ixRepUnres = false; ixRepCont = false; ixRepRim = false; ixRepFull = 0; ixRepDel = -1.0; ixRepW = w; ixRepOwn = false;
