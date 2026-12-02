@@ -102,9 +102,10 @@ const Reversion = (() => {
     return out;
   }
 
-  // the disc {cr, ci, r} that holds Σ a_k x^k for every x with |x − (xr, xi)| ≤ rx, and mag, a bound of the terms' moduli
-  // there: the series shifted to the disc's centre (b_j = Σ_k C(k, j) a_k x₀^(k−j), by repeated synthetic division), its
-  // value within Σ_{j≥1} |b_j| rx^j of b_0
+  // the disc {cr, ci, r} that holds Σ a_k x^k for every x with |x − (xr, xi)| ≤ rx, mag, a bound of the shifted terms'
+  // moduli there, and sum, Σ |a_k| (|x₀| + rx)^k, a bound of the unshifted terms' moduli (the GPU's Horner sums those): the
+  // series shifted to the disc's centre (b_j = Σ_k C(k, j) a_k x₀^(k−j), by repeated synthetic division), its value within
+  // Σ_{j≥1} |b_j| rx^j of b_0
   const ENC_R = new Float64Array(64), ENC_I = new Float64Array(64);
   function enclose(a, xr, xi, rx) {
     const K = a.length, br = ENC_R, bi = ENC_I;
@@ -115,12 +116,16 @@ const Reversion = (() => {
     }
     let r = 0, p = 1;
     for (let j = 1; j < K; j++) { p *= rx; r += Math.hypot(br[j], bi[j]) * p; }
-    return { cr: br[0], ci: bi[0], r, mag: Math.hypot(br[0], bi[0]) + r };
+    const ax = Math.hypot(xr, xi) + rx;
+    let sum = 0;
+    for (let k = K - 1; k >= 0; k--) sum = sum * ax + Math.hypot(a[k].re, a[k].im);
+    return { cr: br[0], ci: bi[0], r, mag: Math.hypot(br[0], bi[0]) + r, sum };
   }
   // whether cell c's series can put a preimage in its box (widened by its tolerance, as solve's and the GPU's test) for a
   // value v in box b: false only where it cannot, for all of them. b is held in a disc, its x (v − v_c, √(v − v_c) of
   // either sign, 1/v) in a disc widened by the GPU's float32 rounding of v and of x, the series' values in enclose's disc,
-  // and the cell's box widened by the rounding of the series' sum and of the box itself
+  // and the cell's box widened by the rounding of the series' sum (the GPU's Horner of K terms over the unshifted series,
+  // within 2Kε₃₂ of enclose's sum, taken twice) and of the box itself
   function canHold(c, b) {
     const qr = (b.x0 + b.x1) / 2, qi = (b.y0 + b.y1) / 2, rq = Math.hypot(b.x1 - b.x0, b.y1 - b.y0) / 2;
     const vm = Math.hypot(qr, qi) + rq, dv = 4 * EPS32 * (vm + CX.abs(c.vc));
@@ -132,15 +137,20 @@ const Reversion = (() => {
       E = enclose(c.a, xr, xi, rx + 8 * EPS32 * (Math.hypot(xr, xi) + rx));
     } else if (c.crit) E = enclose(c.a, 0, 0, Math.sqrt(Math.hypot(qr - c.vc.re, qi - c.vc.im) + rq + dv) * (1 + 4 * EPS32));
     else E = enclose(c.a, qr - c.vc.re, qi - c.vc.im, rq + dv);
-    if (!Number.isFinite(E.r) || !Number.isFinite(E.mag)) return true;
-    const bx = c.box, m = c.e + 64 * EPS32 * E.mag + 4 * EPS32 * Math.max(Math.abs(bx.x0), Math.abs(bx.x1), Math.abs(bx.y0), Math.abs(bx.y1), 1);
+    if (!Number.isFinite(E.r) || !Number.isFinite(E.mag) || !Number.isFinite(E.sum)) return true;
+    const bx = c.box, m = c.e + EPS32 * Math.max(64 * E.mag, 4 * c.a.length * E.sum) + 4 * EPS32 * Math.max(Math.abs(bx.x0), Math.abs(bx.x1), Math.abs(bx.y0), Math.abs(bx.y1), 1);
     const dx = Math.max(bx.x0 - m - E.cr, 0, E.cr - bx.x1 - m), dy = Math.max(bx.y0 - m - E.ci, 0, E.ci - bx.y1 - m);
     return Math.hypot(dx, dy) <= E.r * (1 + 1e-9);
   }
-  // the index's leaves pruned by canHold, top down (nodes: the BUCKETS² buckets, then their parts), each leaf that still
-  // lists more than PRUNE_SPLIT cells split where its parts list at most PRUNE_GAIN of it on average, at most to
-  // SPLIT_DEPTH; a leaf's cells keep their order, so the values a leaf still holds find the same preimages in the same order
-  function prune(cells, nodes, B) {
+  // the index's leaves pruned by canHold, top down (nodes: the BUCKETS² buckets over V, then their parts), each leaf that
+  // still lists more than PRUNE_SPLIT cells split where its parts list at most PRUNE_GAIN of it on average, at most to
+  // SPLIT_DEPTH; a leaf's cells keep their order, so the values a leaf still holds find the same preimages in the same
+  // order. A leaf is tested on its box grown by g, the reach of the GPU's float32 lookup past it (its bucket's (v − V₀) B /
+  // |V| and the parts' corners, summed over SPLIT_DEPTH levels: about ε₃₂ of V's largest corner a step): a value the GPU
+  // sends to a neighbour's leaf finds its preimages there
+  function prune(cells, nodes, B, V) {
+    const g = 4 * EPS32 * (SPLIT_DEPTH + 2) * Math.max(Math.abs(V.x0), Math.abs(V.x1), Math.abs(V.y0), Math.abs(V.y1));
+    const grown = (b) => ({ x0: b.x0 - g, x1: b.x1 + g, y0: b.y0 - g, y1: b.y1 + g });
     const parts = (q) => {
       const w = (q.box.x1 - q.box.x0) / SUB, h = (q.box.y1 - q.box.y0) / SUB, out = [];
       for (let j = 0; j < SUB; j++) for (let i = 0; i < SUB; i++) out.push({ x0: q.box.x0 + i * w, x1: q.box.x0 + (i + 1) * w, y0: q.box.y0 + j * h, y1: q.box.y0 + (j + 1) * h });
@@ -153,9 +163,10 @@ const Reversion = (() => {
       for (const k of level) {
         const q = nodes[k];
         if (q.kids >= 0) { for (let i = 0; i < SUB * SUB; i++) next.push(q.kids + i); continue; }
-        q.list = q.list.filter((n) => canHold(cells[n], q.box));
+        const qb = grown(q.box);
+        q.list = q.list.filter((n) => canHold(cells[n], qb));
         if (q.list.length <= PRUNE_SPLIT || depth >= SPLIT_DEPTH) continue;
-        const kids = parts(q).map((box) => ({ box, list: q.list.filter((n) => canHold(cells[n], box)), kids: -1 }));
+        const kids = parts(q).map((box) => { const gb = grown(box); return { box, list: q.list.filter((n) => canHold(cells[n], gb)), kids: -1 }; });
         if (kids.reduce((s, k2) => s + k2.list.length, 0) / kids.length > PRUNE_GAIN * q.list.length) continue;
         q.kids = nodes.length; q.list = [];
         for (const k2 of kids) { next.push(nodes.length); nodes.push(k2); }
@@ -375,7 +386,7 @@ const Reversion = (() => {
       for (const k of kids) split(k, depth + 1);
     };
     for (let k = 0; k < BUCKETS * BUCKETS; k++) split(nodes[k], 0);
-    if (o.prune !== false) prune(cells, nodes, BUCKETS);
+    if (o.prune !== false) prune(cells, nodes, BUCKETS, V);
     const buckets = nodes.map((q) => q.list);
     stats.cells = cells.length; stats.evals = counter.n;
     stats.ms = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
