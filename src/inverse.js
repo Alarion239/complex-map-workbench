@@ -525,8 +525,9 @@ const Inverse = (() => {
   // steps view's svGlideTie): the keep band, w octaves wide (TIE_D's elsewhere), keeps the walk going and admits the
   // rotation's partners, and Inverse.orbit(z1, z2, rot) tells them apart: z2 about the rotation's centre [rot[0], rot[1]]
   // at an angle from z1 within rot[3] of a multiple of 2 pi / rot[2] (the order; below 2 none; a point at the centre is
-  // no other's partner). Inverse.order ties such partners within it
-  const tieBand = (D) => TIE_D * (1 + D), keepBand = (D, w = 0) => Math.max(TIE_D, w) * (1 + D), orbit = (z1, z2, rot) => { if (!rot || !(rot[2] >= 2) || (z1.re === rot[0] && z1.im === rot[1]) || (z2.re === rot[0] && z2.im === rot[1])) return false; const a = Math.atan2((z1.re - rot[0]) * (z2.im - rot[1]) - (z1.im - rot[1]) * (z2.re - rot[0]), (z1.re - rot[0]) * (z2.re - rot[0]) + (z1.im - rot[1]) * (z2.im - rot[1])) * rot[2] / TAU; return Math.abs(a - Math.floor(a + 0.5)) * TAU / rot[2] <= rot[3]; };
+  // no other's partner) and at a distance from it within the factor e^rot[3] of z1's, as a rotation keeps it (the next
+  // layer's preimages, at the same angles further out, are none). Inverse.order ties such partners within it
+  const tieBand = (D) => TIE_D * (1 + D), keepBand = (D, w = 0) => Math.max(TIE_D, w) * (1 + D), orbit = (z1, z2, rot) => { if (!rot || !(rot[2] >= 2) || (z1.re === rot[0] && z1.im === rot[1]) || (z2.re === rot[0] && z2.im === rot[1])) return false; const a = Math.atan2((z1.re - rot[0]) * (z2.im - rot[1]) - (z1.im - rot[1]) * (z2.re - rot[0]), (z1.re - rot[0]) * (z2.re - rot[0]) + (z1.im - rot[1]) * (z2.im - rot[1])) * rot[2] / TAU; return Math.abs(a - Math.floor(a + 0.5)) * TAU / rot[2] <= rot[3] && Math.abs(Math.log(Math.hypot(z2.re - rot[0], z2.im - rot[1]) / Math.hypot(z1.re - rot[0], z1.im - rot[1]))) <= rot[3]; };
   // the early stops (a side stops when its members' keys provably exceed the front's by more than the margin): the
   // tie band, and 2^-8 octave more for the error of the lower bounds, which the GPU computes in float; a bound
   // short by more than the tie band would stop a side whose member comes in front

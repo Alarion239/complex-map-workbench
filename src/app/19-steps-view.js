@@ -1171,14 +1171,16 @@
   // the inverse program's state ('ready', 'pending', 'error') of path i of the paths h (svInvPaths, or svStagedOf's) of
   // the glide frame between planes a and b at u (a = b - 1 unless given), as the carried colour draws it there
   // (svCarryExactHom): with that frame's look, whose opacity picks the program's B class (svCarryAlpha: sheets off before
-  // the colour plane, opacity 1), and the style's Cauchy data, which picks the program's Cauchy variant (svCarryStyle);
-  // u null: at rest on plane b, as svCarryExact draws it. Asking begins the program's compile when it is missing, unless
+  // the colour plane, opacity 1), the frame's ties (svGlideTie, a === b - 1: a frame with them keeps INV_B_MAX whatever
+  // its opacity, so the holds, the gate and the warm jobs ask for the program its frames draw with), and the style's
+  // Cauchy data, which picks the program's Cauchy variant (svCarryStyle); u null: at rest on plane b, as svCarryExact
+  // draws it. Asking begins the program's compile when it is missing, unless
   // start is false ('none')
   const svInvState = (h, i, b, u, a, start) => GLR.inverseState(svInvStateArg(h, i, b, u, a, start));
   // (the state GLR.inverseState and GLR.inverseWarmup take for it)
   const svInvStateArg = (h, i, b, u, a, start) => {
     const p = h.paths[i];
-    return { map: p.m, plan: p.plan, prep: p.prep, inv: p.inv, viewKind: 'flat', look: svCarryLook(1, h.list[i], u == null ? null : { a: a ?? b - 1, b, u }, svT()), carry: { cauchy: svCauchyCarry() }, staged: shapeStage(h.list[i]) > 0, start };
+    return Object.assign({ map: p.m, plan: p.plan, prep: p.prep, inv: p.inv, viewKind: 'flat', look: svCarryLook(1, h.list[i], u == null ? null : { a: a ?? b - 1, b, u }, svT()), carry: { cauchy: svCauchyCarry() }, staged: shapeStage(h.list[i]) > 0, start }, (a ?? b - 1) === b - 1 ? svGlideTie(b, u) : null);
   };
   // A glide frame between planes whose step the inverse pass draws, while that pass's programs still link (the colour's,
   // and the staged one of the later planes' shapes, svStagedOf and svStagedCurves, which draws their mask and strokes),
@@ -3538,7 +3540,7 @@
     const h = svInvPaths(b, u, globe ? 'globe' : 'flat', { r: null });
     if (!h) return null;
     const carry = svCarryStyle(svT());
-    return { h, sts: h.paths.map((p, i) => (globe ? Object.assign({ viewKind: 'globe' }, svInvArg(paneL, p, h.list[i], carry)) : svInvStateArg(h, i, b, u))) };
+    return { h, sts: h.paths.map((p, i) => (globe ? Object.assign({ viewKind: 'globe' }, svInvArg(paneL, p, h.list[i], carry), svGlideTie(b, u)) : svInvStateArg(h, i, b, u))) };
   }
   // the inverse paths of plane b's carried colour at rest as svCarryExact draws it, and their programs' states (sts,
   // GLR.inverseState's arguments, with the rest's look: the slider's opacity, which picks the B class): {h, sts}; h null

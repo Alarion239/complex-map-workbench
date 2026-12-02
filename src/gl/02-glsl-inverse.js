@@ -17,7 +17,8 @@
   // view's svGlideTie): ixKeepBand, the band uIxTieW wide (Inverse.keepBand; TIE_D's elsewhere), keeps the walk going and
   // admits the rotation's partners, and ixOrbit tells partners apart: z2 about the rotation's centre uIxRot.xy at an angle
   // from z1 within uIxRot.w of a multiple of 2 pi / uIxRot.z (the rotation's order; below 2 none; a point at the centre
-  // is no other's partner; Inverse.orbit). In the order, ixTied: two entries tie when their keys do or, on such a frame,
+  // is no other's partner) and at a distance from it within the factor e^uIxRot.w of z1's, as a rotation keeps it (the
+  // next layer's preimages, at the same angles further out, are no partners; Inverse.orbit). In the order, ixTied: two entries tie when their keys do or, on such a frame,
   // when they are the rotation's partners within the keep band (Inverse.order's); of equal smallest keys the tie rule's
   // winner is the one whose partners count.
   const IX_TIE_BAND = `const float IX_TIE_D = 0.00006103515625;
@@ -29,7 +30,7 @@ bool ixOrbit(vec2 z1, vec2 z2) {
   vec2 a = z1 - uIxRot.xy, b = z2 - uIxRot.xy;
   if (a == vec2(0.0) || b == vec2(0.0)) return false;
   float f = atan(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y) * uIxRot.z / 6.283185307179586;
-  return abs(f - floor(f + 0.5)) * 6.283185307179586 / uIxRot.z <= uIxRot.w;
+  return abs(f - floor(f + 0.5)) * 6.283185307179586 / uIxRot.z <= uIxRot.w && abs(log(length(b) / length(a))) <= uIxRot.w;
 }
 `;
   const IX_TIE_ORDER = `

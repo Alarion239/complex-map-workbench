@@ -828,7 +828,10 @@ section('(j) shape geometry');
   // u, cos's homotopy e^{i pi u} / u sin(u (z³ - pi / 2)) + (1 - u) pi / 2, and its rest cos(z³). Over w = -2.95 - 0.82i
   // the rest's front is the tie rule's winner of z³'s orbit of 6 (z and -z tie); at u = 0.999 its partners lie 1e-4
   // octave apart and the next layer of preimages 0.015 behind. The glide's ties (keep band 0.05, order 6 about 0,
-  // tolerance 0.1) pick the rest's front, not the next layer's; a plain band as wide would; TIE_D's alone picks the key's
+  // tolerance min(0.1, 0.5 sqrt(1 - u)), svGlideTie's) pick the rest's front, not the next layer's; a plain band as wide
+  // would; TIE_D's alone picks the key's. Over w = -0.85 and -0.97, near cos's critical value -1, the next layer lies at
+  // the partners' angles and within the keep band: the tolerance's bound on the distances' ratio keeps it out (at -0.97 by
+  // u = 0.999 only as the tolerance shrinks: a fixed 0.1 would not)
   {
     const R0 = 5.05686, key = (z) => Math.log2(1 + CX.abs(z) / R0), M = 6;
     const roots = (u) => { const r = Math.cbrt(CX.abs(u)), a = Math.atan2(u.im, u.re) / 3; return [0, 1, 2].map((k) => C(r * Math.cos(a + 2 * Math.PI * k / 3), r * Math.sin(a + 2 * Math.PI * k / 3))); };
@@ -842,15 +845,27 @@ section('(j) shape geometry');
       }
       return us.flatMap(roots).map((z) => ({ z, D: key(z) }));
     };
-    const W0 = C(-2.95, -0.82), rest = Inverse.order(cands(W0, 1))[0].z, gl = cands(W0, 0.999), rot = [0, 0, 6, 0.1];
+    const W0 = C(-2.95, -0.82), rest = Inverse.order(cands(W0, 1))[0].z, gl = cands(W0, 0.999), rot = [0, 0, 6, Math.min(0.1, 0.5 * Math.sqrt(0.001))];
     const near = (a, b) => CX.abs(CX.sub(a, b)) < 1e-3;
     const tied = Inverse.order(gl, 0.05, rot)[0].z, key0 = Inverse.order(gl)[0].z, d0 = Math.min(...gl.map((e) => e.D)), wide = gl.filter((e) => e.D - d0 <= 0.05 * (1 + d0)).reduce((p, q) => (q.z.im > p.z.im || (q.z.im === p.z.im && q.z.re > p.z.re) ? q : p)).z;
     check('glide ties at u 0.999, w = -2.95 - 0.82i: the rotation\'s partners tie and the rest\'s front leads', near(tied, rest), { tied, rest });
     check('glide ties at u 0.999, w = -2.95 - 0.82i: TIE_D\'s band alone leads with another sheet (the pop this answers)', !near(key0, rest), { key0, rest });
     check('glide ties at u 0.999, w = -2.95 - 0.82i: a plain band 0.05 wide (the tie rule\'s winner of every key within it) leads with the next layer\'s', !near(wide, rest) && !near(wide, key0), { wide, rest });
-    // (near z = 0, where a pair's keys lie furthest apart: |z| 0.3 at u 0.999 is a partner within the keep band)
-    const z1 = C(0.3 * Math.cos(1.1), 0.3 * Math.sin(1.1)), u2 = CX.sub(CX.neg(CX.mul(z1, CX.mul(z1, z1))), C(Math.PI * 0.001 / 0.999, 0)), z2 = roots(u2).reduce((p, q) => (CX.abs(CX.add(q, z1)) < CX.abs(CX.add(p, z1)) ? q : p));
-    check('glide ties at u 0.999: z and its partner at |z| 0.3 are partners (Inverse.orbit) within the keep band', Inverse.orbit(z1, z2, rot) && Math.abs(key(z1) - key(z2)) <= Inverse.keepBand(Math.min(key(z1), key(z2)), 0.05) && !Inverse.dTie(key(z1), key(z2)), { d: key(z2) - key(z1) });
+    // (nearer z = 0 a pair's keys lie further apart: at u 0.999 |z| 0.6 is a partner within the keep band; |z| 0.3 lies
+    // in what stays untied, |z|³ under pi (1 - u) / (3 tau))
+    const pair = (r) => { const z1 = C(r * Math.cos(1.1), r * Math.sin(1.1)), u2 = CX.sub(CX.neg(CX.mul(z1, CX.mul(z1, z1))), C(Math.PI * 0.001 / 0.999, 0)); return [z1, roots(u2).reduce((p, q) => (CX.abs(CX.add(q, z1)) < CX.abs(CX.add(p, z1)) ? q : p))]; };
+    const [z1, z2] = pair(0.6), [y1, y2] = pair(0.3);
+    check('glide ties at u 0.999: z and its partner at |z| 0.6 are partners (Inverse.orbit) within the keep band', Inverse.orbit(z1, z2, rot) && Math.abs(key(z1) - key(z2)) <= Inverse.keepBand(Math.min(key(z1), key(z2)), 0.05) && !Inverse.dTie(key(z1), key(z2)), { d: key(z2) - key(z1) });
+    check('glide ties at u 0.999: at |z| 0.3 they are not', !Inverse.orbit(y1, y2, rot), { y1, y2 });
+    // (the same sheet within 0.01: at u 0.999 the homotopy moves a preimage by about 1e-3, while the next layer lies 0.17
+    // further out)
+    const same = (a, b) => CX.abs(CX.sub(a, b)) < 0.01;
+    for (const w of [C(-0.85, 0), C(-0.97, 0.01)]) {
+      const r1 = Inverse.order(cands(w, 1))[0].z, g = cands(w, 0.999), lead = Inverse.order(g, 0.05, rot)[0].z, fixed = Inverse.order(g, 0.05, [0, 0, 6, 0.1])[0].z;
+      check(`glide ties at u 0.999, w = ${w.re} + ${w.im}i: the rest's front sheet leads, not the next layer's`, same(lead, r1), { lead, r1 });
+      // (at -0.85 the next layer's distance is 12.6 % further, a log ratio 0.119 over 0.1; at -0.97 it is 5 %)
+      if (w.re === -0.97) check(`glide ties at u 0.999, w = ${w.re} + ${w.im}i: with a fixed tolerance 0.1 another sheet leads (what stays of rvA's wedge near -1)`, !same(fixed, r1), { fixed, r1 });
+    }
   }
   check('imageBox Cayley(|z + i| > 0.5) is bounded', Number.isFinite(bC.lo) && Number.isFinite(bC.hi));
   // dense check of the Möbius boxes
