@@ -39,7 +39,7 @@
   // (test hook: no jobs queued while set, and those left dropped; svReady's inverse part, which counts the jobs' glides,
   // built again)
   let svInvWarmOff = false;
-  const svInvWarmOffSet = (on) => { svInvWarmOff = !!on; svInvStates = null; if (on) svInvJobs = []; };
+  const svInvWarmOffSet = (on) => { svInvWarmOff = !!on; svInvStates = null; if (on) { svInvJobs = []; svCarryRelease(); } };
   const svInvKey = () => `${chainSig[nSteps()]}|${SV.surf}|${SV.scope}|${svT()}|${S.dc}|${Math.round(SV.g.x)}|${glideRevWarmKey()}:${glideRevKey()}`;
   // the glides the jobs make ready, [{b, u}]: each part of the glide on and of the glide back, at most SV_INV_WARM_MAX;
   // [] where there are no jobs (the Landscape, which draws no frames between planes: a program linking there would
@@ -153,6 +153,8 @@
   // for as long as they take
   const SV_INV_WARM_AGAIN_MS = 250;
   function svInvWarmNext() {
+    // (the glides' jobs of the scope shown done: the carried meshes held back for them start)
+    if (!svInvJobs.some((j) => j.u != null && !j.scope)) svCarryRelease();
     if (!svInvJobs.length) { glideRevWarmed(); return; }
     const key = svInvWarmKey;
     svIdle(() => {
@@ -160,7 +162,7 @@
       if (key !== svInvKey()) { svInvJobs = []; return; }
       if (interacting() || svGliding() || typingHold() > 0) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
       const now = performance.now();
-      if (!svReady().rest) { svInvReadyAt = 0; setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
+      if (!svReady(null, false, svNextSteps()).rest) { svInvReadyAt = 0; setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
       if (!svInvReadyAt) svInvReadyAt = now;
       const wait = SV.gate ? 0 : Math.max(svInvQueuedAt, svInvReadyAt, lastInputT) + SV_WARM_IDLE_MS - now;
       if (wait > 0) { setTimeout(svInvWarmNext, Math.max(wait, SV_INV_WARM_AGAIN_MS)); return; }
@@ -208,4 +210,56 @@
       }
       if (next) setTimeout(svInvWarmNext, next); else svInvWarmNext();
     });
+  }
+  // ---------------- where links are slow: the glides' own programs before the carried meshes' ----------------
+  // Where links are slow (GLR.slowLinks: Direct3D's FXC links each program on the CPU, and links running at once slow each
+  // other), a glide whose every frame the inverse pass draws draws no carried mesh: neither the carried meshes' programs
+  // (GLR.prestartCarry's) nor their warm draw (svWarmCarry) is any part of what a press of it waits for (svReady's G), and
+  // the prestart holds both back while the glides on and back from the plane shown are such glides (svCarryHold), until
+  // those glides' jobs here are done (svCarryRelease, from svInvWarmNext), so the glides' own programs link first. They are
+  // counted as not started meanwhile (prestartNames' later), so a wait for every program (a Play's) still waits for them,
+  // and such a wait, or one for a glide that may draw them, starts them (svGated). On any other renderer nothing is held
+  // and every wait counts them
+  // the steps a glide from place x0 to x1 goes through: the stage b of each plane it reaches past its first one, so the
+  // glide from the plane before it into b (svBetween's), one step at a time
+  function svGlideSteps(x0, x1) {
+    const P = svPlanes(), out = [];
+    const k0 = Math.max(0, Math.floor(Math.min(x0, x1) + SV_REST_U)), k1 = Math.min(P.length - 1, Math.ceil(Math.max(x0, x1) - SV_REST_U));
+    for (let k = k0 + 1; k <= k1; k++) out.push(P[k]);
+    return out;
+  }
+  // the steps of the glides on and back from the plane the thread is at (the next press's either way)
+  const svNextSteps = () => { const j = Math.round(SV.g.x); return svGlideSteps(j - 1, j + 1); };
+  // whether the glides through steps G draw no carried mesh, where links are slow: on the flat plane, one step at a time
+  // (not All at once), each part of each step (svGlideParts) drawn by the inverse pass (svInvPaths, as svCarryExactHom
+  // draws a glide's frame), none of whose programs failed to link (a frame whose pass fails draws the carried meshes
+  // instead). False for no steps, elsewhere and on any other renderer. The paths are kept for what svInvListKey names
+  let svNoCarryMemo = { key: '', h: new Map() };
+  function svGlideNoCarry(G) {
+    if (!G || !G.length || !GLR.slowLinks || !GLR.slowLinks() || !GLR.inverseState || SV.surf !== 'plane' || !lFlat() || S.homAll) return false;
+    try {
+      const key = svInvListKey();
+      if (svNoCarryMemo.key !== key) svNoCarryMemo = { key, h: new Map() };
+      const memo = svNoCarryMemo.h;
+      return G.every((b) => b > 0 && !isDeriv(b) && svGlideParts(b).every((u) => {
+        if (!memo.has(b + '|' + u)) memo.set(b + '|' + u, svInvPaths(b, u, 'flat', { r: null }));
+        const h = memo.get(b + '|' + u);
+        return !!h && h.paths.every((p, i) => svInvState(h, i, b, u, undefined, false) !== 'error');
+      }));
+    } catch (e) { return false; }
+  }
+  // (the prestart has held the carried meshes back)
+  let svCarryHeld = false;
+  // whether the prestart holds them back now: the glides on and back from the plane shown draw no carried mesh, the jobs
+  // that link those glides' programs run (svInvWarmOff stops them), and no wait is on that may draw them
+  function svCarryHold() {
+    svCarryHeld = !svInvWarmOff && !(SV.gate && !svGlideNoCarry(SV.gate.G)) && svGlideNoCarry(svNextSteps());
+    return svCarryHeld;
+  }
+  // the carried meshes held back by the prestart started: their programs, then their warm draw
+  function svCarryRelease() {
+    if (!svCarryHeld) return;
+    svCarryHeld = false;
+    if (GLR.prestartCarry) GLR.prestartCarry(false);
+    svWarmCarry(0);
   }

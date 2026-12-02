@@ -481,6 +481,7 @@ const VIEWS = {
   'svplay_gate_parts_cmd.js': steps({ pin: true }),
   'chain_discard_cmd.js': steps({ pin: true }),
   'typed_links_cmd.js': steps(),
+  'svready_press_own_cmd.js': steps(),
   'overlay_ghost_cmd.js': steps({ pin: true }),
   'p3_accept_steps_cmd.js': steps({ pin: true }),
   'p3_accept_cmd.js': port('render', 'X\'s exact globe at stage 0 and at a focused stage, the spherical checker on the GPU, the globe\'s figure export and the globe orientation in the classic view: the steps view\'s are p3_accept_steps and its globe suites (sv_globe_*)'),

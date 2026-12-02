@@ -1,0 +1,110 @@
+// What a press of › waits for where links are slow. Every link lands LINK_MS after it began (test/lib/late_links.js,
+// installed before every page this suite opens, as KHR_parallel_shader_compile on a GPU machine). The default example
+// opens in the steps view on plane z: its first glide (› to plane 1) is drawn by the inverse pass, Inside regions, so it
+// draws none of the carried meshes' programs (GLR.carryNames, map mode 1, which the prestart starts for the glides that
+// draw with them). Those are held (GLR.holdLinks with their names) from the page's start (?glhold, released for every
+// other program once the chain is up), so they never land until the suite lets them.
+// - slow path (?slowlinks): the warm-up at rest begins the first glide's inverse programs before any carried mesh's
+//   program; › pressed while the carried meshes' programs are held glides to plane 1 within PRESS_MS; when its glide
+//   began, none of its own (inverse) programs was linking, and its frames were the inverse pass's; the carried meshes'
+//   programs were still not linked when it arrived;
+// - slow path, ▶ then pressed on plane 1, the carried meshes' programs still held: the play waits (a play may draw the
+//   carried meshes: later glides do), and once they are let go it starts;
+// - fast path (?slowlinks=0), the control: › pressed while the carried meshes' programs are held waits for them (no glide
+//   within HELD_MS), and glides to plane 1 once they are let go.
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
+// Prints {pass, fails, info}.
+const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+const BASE = `http://localhost:${PORT}`;
+const fails = [], info = {};
+const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
+// ms a link reads not complete; the bound on the press's glide reaching plane 1, and on each other wait; how long a
+// wait that must not end is watched
+const LINK_MS = 300, PRESS_MS = 90000, READY_MS = 60000, HELD_MS = 8000;
+const loaded = 'typeof __cmwSteps === "function" && !!window.GLR && GLR.ok && __cmwSteps().on && GLR.carryNames(false).length > 0';
+// the carried meshes' programs linked (none of them is started by asking)
+const CARRY_LINKED = 'GLR.linked(GLR.carryNames(false), { mode: 1 })';
+// in the page: each program that begins linking, in order (sampled every few ms; a link reads pending for LINK_MS), as
+// 'inv' for an inverse program, 'carry' for a carried mesh's, else its name; and the glide's start: when __cmwSteps().anim
+// is first set, the programs then linking, and the carried meshes' state
+const WATCH = `(() => {
+  const w = window.__poWatch = { seen: new Set(), order: [], start: null };
+  const carry = new Set(GLR.carryNames(false));
+  w.timer = setInterval(() => {
+    for (const p of GLR.pending()) if (!w.seen.has(p.id)) {
+      w.seen.add(p.id); const f = p.id.split('|');
+      w.order.push(/^invS?$/.test(f[0]) ? 'inv' : carry.has(f[0]) && f[2] === 'm1' ? 'carry' : f[0]);
+    }
+    const s = __cmwSteps();
+    if (s.anim && !w.start) w.start = { pending: GLR.pending().map((p) => p.id.split('|')[0]), carryLinked: ${CARRY_LINKED} };
+  }, 4);
+  return 1;
+})()`;
+const inj = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${LINK_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') });
+// a fresh page on the slow path (slow true) or the fast one, the carried meshes' programs held; -> whether the hook says
+// the path is on
+const open = async (slow) => {
+  await view(1440, 900, false);
+  await go(`${BASE}/test.html?ns=po${Date.now()}&lang=en&view=steps&glhold&slowlinks${slow ? '' : '=0'}`);
+  await settled({ max: READY_MS, panes: false, until: loaded });
+  await ev(`(GLR.holdLinks(true, GLR.carryNames(false)), ${WATCH})`);
+  return ev('typeof __cmwSlowLinks === "function" ? __cmwSlowLinks().on : null');
+};
+// › pressed once nothing but the carried meshes' programs links (or after READY_MS)
+const press = async () => {
+  await waitFor('(() => { const c = new Set(GLR.carryNames(false)); return GLR.pending().every((p) => c.has(p.id.split("|")[0])); })()', READY_MS);
+  await ev('(__cmwSteps({ go: 1 }), 1)');
+};
+const atPlane1 = '(() => { const s = __cmwSteps(); return !s.moving && Math.abs(s.x - 1) < 1e-6; })()';
+// a wait whose end is what a row checks (a wait that must not end, too): -> whether it ended (reading it marks the
+// kit's fault for a wait that did not end as read)
+const waitFor = async (until, max) => (await settled({ max, only: true, until })).ok === true;
+try {
+  // the slow path
+  {
+    const on = await open(true);
+    ok('control: the slow path is on (?slowlinks)', on === true, on);
+    await press();
+    const t0 = Date.now(), arrived = await waitFor(atPlane1, PRESS_MS);
+    const w = await ev(`(() => { const w = window.__poWatch, g = __cmwSteps().glide; return { order: w.order, start: w.start, glide: g ? { path: g.path, b: g.b } : null, carryLinked: ${CARRY_LINKED} }; })()`);
+    info.slow = Object.assign({ ms: Date.now() - t0, arrived }, w);
+    const inv = w.order.indexOf('inv'), carry = w.order.indexOf('carry');
+    ok('slow path: the warm-up at rest begins the first glide\'s inverse programs before any carried mesh\'s program', inv >= 0 && (carry < 0 || inv < carry), w.order);
+    ok(`slow path: › glides to plane 1 within ${PRESS_MS} ms while the carried meshes' programs are held`, arrived === true, info.slow);
+    ok('slow path: when the glide began, none of its own (inverse) programs was linking', !!w.start && !w.start.pending.some((n) => /^invS?$/.test(n)), w.start);
+    ok('slow path: the glide\'s frames were the inverse pass\'s', !!w.glide && w.glide.path === 'inverse' && w.glide.b === 1, w.glide);
+    ok('slow path: the carried meshes\' programs were not linked when the glide began, nor when it arrived', !!w.start && w.start.carryLinked === false && w.carryLinked === false, { start: w.start, end: w.carryLinked });
+    // ▶ on plane 1: the play waits for the carried meshes' programs, and starts once they land
+    await ev('(__cmwSteps({ play: true }), 1)');
+    await waitFor('!!__cmwSteps().play', HELD_MS);
+    const held = await ev('(() => { const s = __cmwSteps(); return { play: s.play, moving: s.moving }; })()');
+    info.playHeld = held;
+    ok(`slow path: ▶ with the carried meshes' programs held waits (no play within ${HELD_MS} ms)`, held.play === null && held.moving === true, held);
+    await ev('(GLR.holdLinks(false), 1)');
+    await waitFor('!!__cmwSteps().play', READY_MS);
+    const went = await ev(`(() => { const s = __cmwSteps(); return { play: s.play, carryLinked: ${CARRY_LINKED} }; })()`);
+    info.playWent = went;
+    ok('slow path: once they are let go, the play starts, with them linked', !!went.play && went.carryLinked === true, went);
+    await ev('(__cmwSteps({ play: false }), 1)');
+  }
+  // the fast path: the press waits for the carried meshes' programs
+  {
+    const on = await open(false);
+    ok('control: the fast path is on (?slowlinks=0)', on === false, on);
+    await press();
+    await waitFor(atPlane1, HELD_MS);
+    const held = await ev(`(() => { const s = __cmwSteps(); return { x: s.x, anim: !!s.anim, moving: s.moving, carryLinked: ${CARRY_LINKED} }; })()`);
+    info.fastHeld = held;
+    ok(`fast path (control): › with the carried meshes' programs held waits for them (no glide within ${HELD_MS} ms)`, held.x === 0 && !held.anim && held.moving === true, held);
+    await ev('(GLR.holdLinks(false), 1)');
+    const arrived = await waitFor(atPlane1, PRESS_MS);
+    info.fastArrived = arrived;
+    ok('fast path (control): once they are let go, › glides to plane 1', arrived === true, arrived);
+  }
+  const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
+  ok('no console errors', exc.length === 0, exc.slice(0, 4));
+} finally {
+  await ev('window.__poWatch && clearInterval(window.__poWatch.timer), 1').catch(() => 0);
+  await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: inj.identifier });
+}
+return { pass: fails.length === 0, fails, info };

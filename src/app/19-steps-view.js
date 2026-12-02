@@ -345,12 +345,13 @@
     // (a press while the wait runs cancels it: on the button that shows it, that is all; elsewhere the new glide waits instead)
     const btn = i > from ? SV.els.next : SV.els.prev;
     if (svGateSwitch(btn)) return;
-    // (from rest, the motion's frames may be drawn ahead while it waits; a press during a motion retargets it live)
-    const ms = per * Math.min(2, Math.max(0.35, Math.abs(i - from))), M = moving ? null : { from, to: i, ms, eased: true, span: svSpanOf(from, i) };
+    // (from rest, the motion's frames may be drawn ahead while it waits; a press during a motion retargets it live. G: the
+    // steps it glides, which the wait is for; none for an All-at-once glide, svReady's G)
+    const ms = per * Math.min(2, Math.max(0.35, Math.abs(i - from))), M = moving ? null : { from, to: i, ms, eased: true, span: svSpanOf(from, i) }, G = M && M.span ? null : svGlideSteps(from, i);
     if (svAhead && (!M || svAhead.key !== svAheadKey(paneL, M))) svAheadDrop();
     // (the Landscape steps a plane at a time, with no frames between planes: an arrow or a plane of the strip there waits
     // for nothing, and no wait holds back its at-rest refinement)
-    if (SV.surf !== 'land' && svGateNeeded(M)) { svGated(btn, () => svGo(i), M); return; }
+    if (SV.surf !== 'land' && svGateNeeded(M, G)) { svGated(btn, () => svGo(i), M, null, G); return; }
     SV.span = svSpanOf(from, i);
     SV.anim = { from, to: i, t0: performance.now(), ms };
     draft = null; probe = null;
@@ -3477,13 +3478,15 @@
         if (GLR.prestart) GLR.prestart(['landCarryNrm', 'lineFC']);
       }
       // (the region meshes' carried colour, the glide's own: the map cache's places and the cut fill, then drawn once:
-      // svWarmCarry; the programs at rest link at their first use, the glide's programs at its end drawn until then)
-      if (GLR.prestartCarry) GLR.prestartCarry();
+      // svWarmCarry; the programs at rest link at their first use, the glide's programs at its end drawn until then. Where
+      // links are slow and the glides on and back draw no carried mesh, both are held back until those glides' own
+      // programs have linked: svCarryHold)
+      if (GLR.prestartCarry) GLR.prestartCarry(false, svCarryHold());
       // (the Cauchy style's variants, CARRY_CAUCHY: the carried meshes' and the pre-mapped mesh's at rest and in the glide, so a
       // plane past z at rest has them when the thread arrives, while its inverse program links)
       if (S.dc === 'cauchy' && GLR.prestartNames && GLR.carryNames) GLR.prestartNames(GLR.carryNames(false, true).concat(['regionPKZ']), [0, 1]);
       svPrestartInv();
-      svWarmCarry(0);
+      if (!svCarryHeld) svWarmCarry(0);
       svPolesWatch();
     } catch (e) { /* (the first glide starts them) */ }
   }
@@ -3528,21 +3531,23 @@
   // part of it (GLR's offView). The warm draw, the REPT draw and the redraw are parts with nothing counted inside them,
   // one unit done or not, marked whole (the Play gate's ring shows them as unknown, svGateFill). total is 0 only while
   // the GPU layer or the chain is not up; ready is true only when done = total > 0; rest: the same without the inverse
-  // part. Programs counted that no job asks for any more (the jobs were dropped when what svInvKey names changed, or a
+  // part. G: the steps of the glides the wait is for (svGlideSteps), null for any (a Play's); where those draw no carried
+  // mesh (svGlideNoCarry: links are slow, and the inverse pass draws every frame), the carried meshes' programs and
+  // their warm draw are no part of it. Programs counted that no job asks for any more (the jobs were dropped when what svInvKey names changed, or a
   // program was evicted after its job) are queued again, unless peek (a read that starts no work: the test hook's)
   // (test hooks: svJobsHold names what counts as unfinished: true, the three idle jobs, or a list of this gauge's part names, as __cmwSteps's
   // holdJobs says; the warm draw also while svWarmHold is set; the Play gate's message names the first part not done, svGateMissing)
   let svJobsHold = null, svWarmHold = false;
   const svJobsHoldSet = (on) => { svJobsHold = Array.isArray(on) ? on : on ? true : null; };
   const svWarmHoldSet = (on) => { svWarmHold = !!on; };
-  function svReady(M, peek = false) {
+  function svReady(M, peek = false, G = null) {
     const parts = {};
     if (!GLR.ok || !GLR.progStatus || !SV.on || nSteps() < 1) return { done: 0, total: 0, parts, ready: false };
-    const held = (k) => svJobsHold === true ? k === 'poles' || k === 'ring' || k === 'meshes' : !!svJobsHold && svJobsHold.includes(k);
+    const held = (k) => svJobsHold === true ? k === 'poles' || k === 'ring' || k === 'meshes' : !!svJobsHold && svJobsHold.includes(k), noCarry = svGlideNoCarry(G);
     let left = {};
     try { left = { poles: svPolesLeft(), ring: svRingLeft(), meshes: svMeshNext() }; } catch (e) { left = {}; }
-    parts.programs = GLR.progStatus(S.homAll ? [3] : [1]);
-    parts.warm = { done: !svWarmHold && svWarmSig === chainSig[nSteps()] && !held('warm') ? 1 : 0, total: derivIn(0, 1) ? 0 : 1, whole: true };
+    parts.programs = GLR.progStatus(S.homAll ? [3] : [1], noCarry);
+    parts.warm = { done: !svWarmHold && svWarmSig === chainSig[nSteps()] && !held('warm') ? 1 : 0, total: derivIn(0, 1) || noCarry ? 0 : 1, whole: true };
     for (const k of ['poles', 'ring', 'meshes']) parts[k] = { done: left[k] || held(k) ? 0 : 1, total: 1 };
     if (['L', 'R'].some((r) => paneGl[r] && paneGl[r].rept)) parts.rept = { done: 0, total: 1, whole: true };
     if (svRedrawDue || held('redraw')) parts.redraw = { done: 0, total: 1, whole: true };
