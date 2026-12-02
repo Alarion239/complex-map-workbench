@@ -8,17 +8,29 @@
 // - so is the carried meshes' frame of the same plane, every shape forced forward (__cmwForceForward(['__svAll']),
 //   as for a step with no exact inverse), whose sheets' ties are resolved per pixel (GLR.carryResolve): at most
 //   ROUGH_MARGIN more of its points are rough than the exact pass's (#1647).
+// - a glide's frame drawn by the carried meshes, between two planes, whose sheets tie by the steps before it (#2783): the
+//   front sheet is the same from one pixel to the next, so the frame has at most SPECKS_MAX pixels whose hue stands apart
+//   from all four neighbours' (carry_kit's specks). Colour from z: z² then z + 0.2 conj z (no inverse plan, so its glide
+//   is drawn by the meshes), Inside regions with a disc of radius 1.5 about 0, z²'s pair of sheets tied, parked at GLIDE_X
+//   and near the glide's end (GLIDE_X_LATE), and at GLIDE_X zoomed out to ZOOMED_OUT (where the partners' keys lie further
+//   apart than the estimate's band reaches, and the relative test ties them); and z³ then cos, Everywhere, z³'s three, at
+//   GLIDE_X. Each glide is forced onto the carried meshes (__cmwForceForward(['__svGlide'])): z³ then cos's Everywhere is
+//   the inverse pass's otherwise (the far cover of the whole plane through z³, #2823).
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
-const { DRAWN, openSteps, toPlane, rough } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
+const { DRAWN, openSteps, toPlane, rough, specks } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
 // (the roughness: carry_kit's rough(), its 20 x 14 grid 0.09 apart about the window centre; a point is rough over a spread of 30)
 const SMOOTH_MAX = 0.1;            // the share of rough points the exact pass's frame may have
 const ROUGH_MARGIN = 0.05;         // the share of points more than the exact pass's rest frame's that the carried meshes'
                                    // frame and the All-at-once frame may each have rough
 const DRAWN_WAIT = 60000, GLIDE_WAIT = 120000;   // ms
+const GLIDE_X = 1.5;               // the thread's place of the glides drawn by the meshes, halfway from plane 1 to 2
+const SPECKS_MAX = 20;             // the pixels a glide's frame may have whose hue stands apart from all four neighbours'
+const GLIDE_X_LATE = 1.9;          // near the glide's end (u 0.9)
+const ZOOMED_OUT = 40;             // the view's scale (px a unit) of the zoomed-out row; the others at openSteps' 80
 const GLIDE_CLOCK_MS = 20, FREEZE_CLOCK_MS = 1e-9;   // the glide's time a frame while it runs, and once frozen
 const NEAR_END_X = 1.9;            // the All-at-once glide is frozen once the thread is past this, near its end on plane 2
 await view(1200, 800, false, false);
@@ -57,4 +69,25 @@ const allFrame = await rough();
 info.all = allFrame;
 ok('the page reads the All-at-once frame\'s grid', allFrame.n >= 0.9 * allFrame.of, allFrame);
 ok(`an All-at-once glide's frame of z³ is as smooth as the rest frame (within ${ROUGH_MARGIN * 100} % of the points)`, allFrame.share <= exactFrame.share + ROUGH_MARGIN, { all: allFrame, exact: exactFrame });
+// the glides drawn by the carried meshes whose sheets tie by the steps before them: parked at GLIDE_X, the frame drawn
+const glideSpecks = async (steps, extra, scope, x = GLIDE_X) => {
+  await openSteps(PORT, steps, extra);
+  await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ scope: '${scope}', T: 0 }); 1`);
+  // (park lets go of the thread, which near a plane snaps to it; x then holds it at x itself)
+  await ev(`__cmwSteps({ park: ${x} }); __cmwSteps({ x: ${x} }); 1`);
+  await settled({ max: DRAWN_WAIT, until: `(() => { const q = __cmwSteps(); return Math.abs(q.x - ${x}) < 1e-9 && !!q.glide && q.glide.path === 'mesh'; })() && ${DRAWN}` });
+  const q = await ev('(() => { const q = __cmwSteps(); return { x: q.x, path: q.glide && q.glide.path, ord: GLR.carryResolveOrd(), resolved: q.resolved }; })()');
+  return Object.assign(q, await specks());
+};
+const SQ = { type: 'pown', params: { n: 2 }, on: true }, CONJ = { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 }, on: true };
+const DISC = { shapes: [{ kind: 'disc', c: [0, 0], r: 1.5, id: 's1' }] };
+for (const [name, steps, extra, scope, ord, x] of [
+  ['z² then z + 0.2 conj z, Inside regions (a disc of radius 1.5 about 0)', [SQ, CONJ], DISC, 'in', 2],
+  [`the same near the glide's end`, [SQ, CONJ], DISC, 'in', 2, GLIDE_X_LATE],
+  [`the same zoomed out (scale ${ZOOMED_OUT})`, [SQ, CONJ], Object.assign({ srcView: { cx: 0, cy: 0, s: ZOOMED_OUT } }, DISC), 'in', 2],
+  ['z³ then cos, Everywhere', ZCUBE.concat([{ type: 'cos', params: {}, on: true }]), {}, 'all', 3]]) {
+  const at = x || GLIDE_X, g = info[name] = await glideSpecks(steps, extra, scope, at);
+  ok(`${name}, parked at ${at}: the glide is drawn by the carried meshes, its ties resolved (order ${ord})`, g.path === 'mesh' && g.ord === ord && g.resolved > 0, g);
+  ok(`${name}, parked at ${at}: at most ${SPECKS_MAX} pixels speckle (a hue apart from all four neighbours')`, g.specks <= SPECKS_MAX && g.coloured > 0, g);
+}
 return { pass: fails.length === 0, fails, info };

@@ -78,8 +78,9 @@
   // the zeros and poles of a 'zp' step in its input plane (drawZpHandles): screen positions, the hovered one and the
   // selected one (Delete removes it); {k, kind: 'zeros' | 'poles', i}
   let zpHandlesL = [], zpHover = null, zpSel = null;
-  // (k: the stage the left plane shows, default its own: z's view is S.srcView, a later stage's V.left)
-  function leftView(k = leftStage()) { return k === 0 || (SV.on && svGliding()) ? S.srcView : V.left; }
+  // (k: the stage the left plane shows, default its own: z's view is S.srcView, a later stage's V.left; off a plane (a glide
+  // under way or held between two planes) the one camera every plane shares, which its frames are drawn in)
+  function leftView(k = leftStage()) { return k === 0 || svMoving() ? S.srcView : V.left; }
   // a lost context (GPU reset) usually comes back: say so, and keep the unsupported message for a failed init
   function noGL(pane) {
     paneNote(pane, GLR.lost ? $t('The graphics card was reset. Restoring the view…') : $t('This view needs WebGL2, which this browser does not provide.'));
@@ -89,15 +90,14 @@
     pane.begin(TH.plane);
     if (!GLR.drawGrid || !GLR.ok) Axes.draw(pane, TH, { unitCircle: S.unit, labels: false });
   }
-  // the left plane: the steps view draws it through svDrawPlane, which keeps this function's classic drawing (drawLeft) for
-  // the planes it draws that way; on the Stack, svDrawPlane draws its floor (stackDrawPlane)
+  // the left plane: the steps view draws it through svDrawPlane, which draws the planes at rest with drawLeft; on the Stack,
+  // svDrawPlane draws its floor (stackDrawPlane)
   function renderLeft() {
     const pane = paneL;
-    if (SV.on) { mfDrawn = null; mfGlobeDrawn = null; if (!stackDrawPlane(pane, (p) => svDrawPlane(p, drawLeft))) svFadedPlane(pane, drawLeft); return; }
-    drawLeft(pane);
+    mfDrawn = null; mfGlobeDrawn = null;
+    if (!stackDrawPlane(pane, (p) => svDrawPlane(p, drawLeft))) svFadedPlane(pane, drawLeft);
   }
-  // the classic drawing of the left plane: a flat coloured plane, X Phase, X Landscape and X Sphere, the steps view's
-  // coloured planes and its globes and relief at rest among them
+  // a plane at rest: a flat coloured plane, Phase, the Landscape and the Sphere, its globes and relief among them
   function drawLeft(pane) {
     pane.setView(leftView());
     // (Landscape is not on this pane: its refinement's textures go)
@@ -107,7 +107,7 @@
     if (lColor()) { leftSphereInfo = null; cutHandlesL = renderColor(pane) || []; if (hasTargets()) { updateRoots(); drawRoots(pane); } return; }
     // X Landscape: the relief of the height over X
     if (lLand()) {
-      cutHandlesL = []; leftSphereInfo = null; render3D(pane, SV.on ? svLandRest() : undefined);
+      cutHandlesL = []; leftSphereInfo = null; render3D(pane, svLandRest());
       // the relief has no place for the target preimages (they show on the Plane and the Sphere): said, not dropped silently
       if (hasTargets() && GLR.ok) { const cap = $t('Target preimages show on the Plane and the Sphere'); paneCaption(pane, cap); paneSay(pane, 'land', cap); }
       return;
@@ -121,7 +121,7 @@
       else { paper(pane); paneNote(pane, $t('The sphere view of this plane is not available in this build.')); }
       leftSphereInfo = info;
       // (the steps view's cuts: their image curves in this plane, on the globe)
-      if (SV.on && info) { const k = leftStage(); drawCutCurvesAt(pane, (j0) => (j0 <= k && !derivIn(j0, k) ? rangeF(j0, k) : null), sphereProj(pane, info, 1), { k, jMin: 0, H: null }); }
+      if (info) { const k = leftStage(); drawCutCurvesAt(pane, (j0) => (j0 <= k && !derivIn(j0, k) ? rangeF(j0, k) : null), sphereProj(pane, info, 1), { k, jMin: 0, H: null }); }
       // the targets' roots (solved over the flat view's window) are lifted to the globe; renderSphereLeft paints
       // the pulled-back target regions on it
       if (hasTargets()) {
@@ -246,7 +246,7 @@
       // (not over a zero or pole under the pointer, or one being dragged, nor while the pointer lights Look down's square:
       // the handle is what the pointer holds)
       if (probe && !zpHover && !lookSquareCursor() && !(drag && drag.mode === 'zp')) { if (lColor()) drawProbe(paneL, probe, '#FFFFFF', TH.dcCasing); else drawProbe(paneL, probe, TH.probe); }
-      if (SV.on) drawFloorPick(paneL);
+      drawFloorPick(paneL);
     } else if (!stackDrawOverlay(paneL)) syncLookKey(false);
     // the curve of an open integral popover, with its direction (X: its plane or its globe)
     if (intPop && !lLand()) drawIntHighlight(paneL, projL);
@@ -311,7 +311,7 @@
     const corner = $('cornerL');
     // write the corner only when it changes: a write followed by a layout read forced a layout every frame
     // (the steps view's plane name with a real subscript: the corner is 18 px wide, which cut the Unicode one)
-    const cornerHtml = !show ? '' : SV.on ? svNameHtml(leftStage()) : wHtml(leftStage());
+    const cornerHtml = !show ? '' : svNameHtml(leftStage());
     if (corner && seen.corner !== cornerHtml) { corner.innerHTML = cornerHtml ? `<span>${cornerHtml}</span>` : ''; seen.corner = cornerHtml; }   // (one grid item: the letter and its subscript share a line, not a row each)
     if (!show) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -537,17 +537,16 @@
     // (the steps view's Inside regions: the colour only inside the regions of this plane, on the GPU, else in 2D; 19)
     // (the steps view draws the Cauchy style on plane z only, where its curve lies: with the colour plane elsewhere, or no
     // curve selected, the plane is paper with its reason)
-    const cauchyWhy = SV.on ? svCauchyWhy(cz) : '';
+    const cauchyWhy = svCauchyWhy(cz);
     if (cauchyWhy) { paper(pane); setColourWaiting(false); }   // (paper waits on no program)
     else {
       // (while the plot's program links with nothing to stand in for it: its values on a grid, colourStandIn)
       cst.standIn = colourStandIn(pane, cst.map, GLR.colorProgName(cst));
       if (svMaskOn()) svColourIn(pane, cst); else GLR.drawColorPlot(cst);
     }
-    const cauchyIdle = S.dc === 'cauchy' && !cz && !SV.on;
     // (the steps view, in both scopes: the regions of later planes pulled back here, a layer of their own over the colour,
     // under the outlines; left out with the strokes, hideStrokes)
-    if (SV.on && !artMode && !hideStrokes) stagePullbacks(pane, leftStage(), true, true);
+    if (!artMode && !hideStrokes) stagePullbacks(pane, leftStage(), true, true);
     // (with Outlines off the plane draws no curves but the selected shape's)
     if ((S.outline || selected) && !artMode && !hideStrokes) {
       const map0 = stageMap(leftStage());
@@ -558,7 +557,7 @@
         const o = outlineRes(map, shapeGPU(s), pane);
         if (!o) continue;
         const dash = openDash(o.rec, map);
-        GLR.drawLines(o.res, Object.assign({ map, view: pane.view, dpr: pane.dpr, M: OUTLINE_M, cpu: () => cpuMap(map) }, SV.on ? shapeStroke(s, pane.dpr, { domain: leftStage() === 0, plane: leftStage() }) : { width: 1.3 * pane.dpr, color: GLR.hexRGB(TH.dcCasing), alpha: 0.9, casing: { color: [1, 1, 1], alpha: 0.95, width: 3 * pane.dpr } }, { cacheKey: `${o.rec.lineKey}|${mapKeyOf(map)}` }, dash));
+        GLR.drawLines(o.res, Object.assign({ map, view: pane.view, dpr: pane.dpr, M: OUTLINE_M, cpu: () => cpuMap(map) }, shapeStroke(s, pane.dpr, { domain: leftStage() === 0, plane: leftStage() }), { cacheKey: `${o.rec.lineKey}|${mapKeyOf(map)}` }, dash));
       }
     }
     GLR.blit(pane.ctx);
@@ -583,7 +582,6 @@
     // (the points of later planes, by their preimages here, as in X Plane)
     if (pane === paneL) { updatePre('L', pane, k); drawPre(pane, 'L', k); }
     if (cauchyWhy) paneNote(pane, cauchyWhy);
-    else if (cauchyIdle) paneNote(pane, $t('Cauchy style: select a closed curve or a bounded region to see its Cauchy integral.'));
     else if (cz && cz.plan && cz.plan.why === 'onCurve') paneNote(pane, $t('Cauchy style: F is not finite on the curve (a pole on it), so its Cauchy integral is not defined.'));
     drawRulers(pane);
     return handles;
@@ -613,7 +611,7 @@
   // value cached per map
   const muCache = new Map();
   function medianAbs(box, map, Fm) {
-    const mk = map ? mapKeyOf(map) : SV.on ? mapKeyOf(svMap()) : '';
+    const mk = mapKeyOf(map || svMap());
     const key = `${chainSig[nSteps()]}|${S.focus}|${mk}|${box.x0},${box.x1},${box.y0},${box.y1}|${S.height}`;
     if (muCache.has(key)) return muCache.get(key);
     const F = map ? Fm : typeof plotF === 'function' ? plotF() : focusF(), vals = [];
@@ -749,7 +747,7 @@
     const polar = carry ? svLandPatches(carry.map, src, cells, cpuMap(carry.hmap), 'h' + carry.s + ':' + carry.hT) : null, far = carry ? svLandFar(src, carry) : null;
     // (the steps view's Inside regions: the carried region set of the surface's plane, over its box; drawn before the
     // landscape's frame begins, as it takes a GL frame of its own)
-    const mask = SV.on ? (carry ? (carry.plain ? svLandPlainMask() : svLandMask(carry.s, src)) : svLandMask(svStage(), box)) : null;
+    const mask = carry ? (carry.plain ? svLandPlainMask() : svLandMask(carry.s, src)) : svLandMask(svStage(), box);
     // (a hatched surface says why, as the plane does: glStatusNote)
     if (mask && mask.unres > 0) hatchNotes.set(pane, mask.refused ? refusedNote() : hatchedNote());
     GLR.begin(pane.pw, pane.ph);
@@ -763,7 +761,7 @@
     const floorPane = { view: { cx: (box.x0 + box.x1) / 2, cy: (box.y0 + box.y1) / 2, s: pane.w / (box.x1 - box.x0) }, w: pane.w, h: pane.h };
     for (const s of S.shapes) {
       if (s.visible === false || kindType(s) === 'point') continue;
-      const omap = SV.on ? svShapeMap(s, omap0) : shapeMap(s, omap0);
+      const omap = svShapeMap(s, omap0);
       if (!omap) continue;
       const o = outlineRes(omap, shapeGPU(s), floorPane, 'F');
       if (!o) continue;
@@ -775,7 +773,7 @@
     const info = GLR.drawLandscape({
       map: landMap, standIn: carry ? null : landStandIn(pane, landMap, box, !!si), carry: carry ? { map: carry.map, s: carry.s, T: carry.T, hT: carry.hT, u: carry.u, key: carry.key, lim: carry.lim, src, polar, far, copies: carry.copies || null, standIn: landCarryStandIn(pane, carry, src) } : null, box, cam: view, heightMode: render3D.linear ? `${S.height}Lin` : S.height, heightComp: hComp, scale: lscale, mu, material: landMaterial(), unitLevel: !!S.unitLevel && !artMode, sectors: S.sectors || 12, floorPrint: !artMode, seaLine: !artMode,
       // (the steps view's Opacity: each surface lets the ones behind it show through)
-      opacity: SV.on ? svLandOpacity() : 1,
+      opacity: svLandOpacity(),
       cells, sheets, mask, outlines: artMode || hideStrokes ? [] : outlines, probe: probe ? { x: probe.re, y: probe.im, flat: landOffRegion(mask, probe) } : null, bg: GLR.hexRGB(TH.landBottom),
       // (the refinement of steep walls: capped while something moves, in full at rest and in every figure or film)
       motion: !offRender && interacting(), full: offRender || figMode, reliefOnly: artMode && artRelief,
@@ -812,7 +810,7 @@
     if (info && !artMode && !figMode && pane === paneL) drawLandPicks(pane);
     glStatusNote(pane);
   }
-  render3D.linear = undefined; render3D.ticks = undefined; render3D.names = undefined; render3D.carried = undefined; render3D.box = undefined; render3D.mask = undefined; render3D.floor = undefined; render3D.muScales = undefined; render3D.sheetsInfo = undefined; render3D.standIn = undefined; render3D.pick = undefined; render3D.layers = undefined;
+  render3D.linear = undefined; render3D.ticks = undefined; render3D.names = undefined; render3D.carried = undefined; render3D.box = undefined; render3D.mask = undefined; render3D.floor = undefined; render3D.muScales = undefined; render3D.sheetsInfo = undefined; render3D.standIn = undefined; render3D.pick = undefined; render3D.layers = undefined; render3D.hName = undefined;
   // the Landscape's Inside-regions mask m (the frame's, null without) at the point (x, y) of its plane: its alpha 0 to 1,
   // null with no mask, and outside its box null, or with clamp the alpha of the nearest edge texel (the shader's);
   // px: the mask's pixels (RGBA, row by row) when the caller has read them for many points, else this point's is read
@@ -1073,9 +1071,10 @@
       ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(a[0] + dir * 5, a[1]); ctx.stroke();
       ctx.globalAlpha = 1;
     }
-    // a focused d/dz step plots its stage w_k (a function of z), any other step its own map f_k; the steps view names what
-    // the height reads on the shown plane (svHeightName)
-    const Fn = SV.on ? svHeightName('text') : S.focus === 0 ? 'F' : (typeof isDeriv === 'function' && isDeriv(S.focus) ? `w${sub(S.focus)}` : `f${sub(S.focus)}`);
+    // the name of what the height reads on the shown plane (svHeightName of leftStage: mid-glide the plane the floor's axis
+    // names name)
+    const Fn = svHeightName('text', leftStage());
+    render3D.hName = Fn;   // (tests: __cmwLandHeight)
     const tl = { log: [['|', false], [Fn, true], ['|', false]], abs: [['|', false], [Fn, true], ['|', false]], re: [['Re ', false], [Fn, true]], im: [['Im ', false], [Fn, true]] }[S.height || 'log'];
     // above the ruler; if a tick label is there, further up, then beside the top of the ruler
     // (from below the floor the relief hangs over the top of the ruler: beside it first, never over the surface)
@@ -1361,7 +1360,7 @@
   const leftGlobeOver = () => ({ net: leftNet(), pre: preAll(leftPre(), false), probeW: probe || null, post: [globeDraftPass('L')] });
   function renderSphereLeft(pane) {
     // the steps view at rest on a plane past the colour plane: the colour carried to it, as the plane shows it (19)
-    const carried = SV.on && !svColoured() ? svGlobeRest(pane, svStage()) : null;
+    const carried = !svColoured() ? svGlobeRest(pane, svStage()) : null;
     if (carried) return carried;
     const net = leftNet(), pre = leftPre();
     // X Sphere + Phase: the phase portrait of the map in focus on the globe, the shapes outlined

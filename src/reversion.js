@@ -17,10 +17,10 @@
 // fitted at the smallest size is dropped and counted.
 //
 // solve(v): the cells whose disc holds v (a grid of buckets over V), each series evaluated at v, kept where the point
-// lies in its own cell widened by the tolerance there, and once: a preimage on an edge two cells share (f real on the
-// real axis puts real values' real preimages on one) comes back from each cell's series a little apart, within the
-// tolerance of it either side, so each cell keeps it and the second, within twice the tolerance of the first, is
-// dropped. So are two distinct preimages that close (next to a critical point), which a frame cannot tell apart. On the
+// lies in its own cell widened by the cell's tolerance (the tolerance at its centre, cell.e), and once: a preimage on an
+// edge two cells share (f real on the real axis puts real values' real preimages on one) comes back from each cell's
+// series a little apart, within the tolerance of it either side, so each cell keeps it and the second, within twice
+// the tolerance of the first, is dropped. So are two distinct preimages that close (next to a critical point), which a frame cannot tell apart. On the
 // GPU the same table is a texture.
 //
 // Reversion.build({ f, df, fInto, S, V, tol, K, minCell, critical, poles }) -> table
@@ -30,7 +30,10 @@
 //   tol(z): the error allowed for the preimage z (a number or a function of z); K: the series' order (default 10);
 //   minCell: the smallest cell's half-size, a share of S's (default 1/2048); critical: f's critical points in S and
 //   within a quarter of its size of it (default: Newton on f′ from a grid); poles: f's poles (simple ones; default none)
-// table: { cells, solve(v), bytes, stats: { cells, puiseux, dropped, failed, evals, ms } }
+// table: { cells, solve(v) -> z[], solveD(v) -> [{z, d}] (d = dz/dv), bytes, buckets (the index's references), index (per
+//   bucket, row by row, its cells' numbers), maxBucket (the most in one bucket), BUCKETS (a side), S, V, K, critical,
+//   stats: { cells, puiseux, pole, dropped, failed, evals, ms }, failedAt }; a cell: { vc, rho, box, a (K CX
+//   coefficients), e (its tolerance), crit | pole }
 const Reversion = (() => {
   const { C } = CX;
   const COVER = 1.1;       // the disc's radius, a multiple of the farthest image of the cell's edge points from v_c
@@ -42,6 +45,10 @@ const Reversion = (() => {
   const ROUND = [0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15].map((e) => 5 + e);
   const NEWT = 12;         // Newton's steps at most per sample
   const BUCKETS = 64;      // the index's buckets a side over V
+  // a bucket that lists more than SPLIT cells is split SUB × SUB, again where a part still lists more, at most SPLIT_DEPTH
+  // times, and not where a part would keep more than SPLIT_KEEP of them: Γ's values crowd about 0 (left of its poles Γ is
+  // tiny), so one bucket there would list thousands
+  const SPLIT = 256, SUB = 4, SPLIT_DEPTH = 5, SPLIT_KEEP = 0.9;
 
   // f(z) = v by Newton from z0, at most NEWT steps; null when it does not converge to within eps
   function newton(f, df, v, z0, eps, counter) {
@@ -61,11 +68,6 @@ const Reversion = (() => {
     return r <= 1e3 * eps * (1 + CX.abs(v)) ? z : null;
   }
   // Σ a_k d^k by Horner
-  function horner(a, d) {
-    let s = a[a.length - 1];
-    for (let k = a.length - 2; k >= 0; k--) s = CX.add(CX.mul(s, d), a[k]);
-    return s;
-  }
   const inBox = (z, b, e = 0) => z.re >= b.x0 - e && z.re <= b.x1 + e && z.im >= b.y0 - e && z.im <= b.y1 + e;
   const meets = (a, b) => a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1;
 
@@ -206,15 +208,6 @@ const Reversion = (() => {
       if (a) a[0] = q;
       return a;
     };
-    // the cell's values (z) of its series at v: one, or a Puiseux cell's two (s and −s: both may lie in the cell, the
-    // two preimages either side of its critical point)
-    const evalCell = (c, v) => {
-      if (c.pole) return [horner(c.a, CX.div(C(1, 0), v))];
-      const d = CX.sub(v, c.vc);
-      if (!c.crit) return [horner(c.a, d)];
-      const s = CX.sqrt(d);
-      return [horner(c.a, s), horner(c.a, CX.neg(s))];
-    };
     // how far the cell's nearest value at p.v is from the check point p.z (Horner in plain numbers: d the series'
     // variable, v − v_c, 1/v or ±√(v − v_c))
     const dist = (a, dr, di, z) => {
@@ -236,6 +229,9 @@ const Reversion = (() => {
     const visit = (zc, h) => {
       const box = { x0: zc.re - h, x1: zc.re + h, y0: zc.im - h, y1: zc.im + h };
       const pts = image(zc, h);
+      // (ib: the box of the edge's image, widened as below; the cell's values lie inside it, since each is enclosed by the
+      // edge's image, so the index lists the cell only where ib meets its disc)
+      let ib = null;
       if (pts) {
         let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
         for (const { v } of pts) { x0 = Math.min(x0, v.re); x1 = Math.max(x1, v.re); y0 = Math.min(y0, v.im); y1 = Math.max(y1, v.im); }
@@ -244,7 +240,8 @@ const Reversion = (() => {
         let step = 0;
         ROUND.forEach((i, k) => { step = Math.max(step, CX.abs(CX.sub(pts[i].v, pts[ROUND[(k + 1) % ROUND.length]].v))); });
         const m = Math.max(0.25 * Math.max(x1 - x0, y1 - y0), step);
-        if (!meets({ x0: x0 - m, x1: x1 + m, y0: y0 - m, y1: y1 + m }, V)) { stats.dropped++; return; }
+        ib = { x0: x0 - m, x1: x1 + m, y0: y0 - m, y1: y1 + m };
+        if (!meets(ib, V)) { stats.dropped++; return; }
       }
       const split = () => { const q = h / 2; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) visit(C(zc.re + a * q, zc.im + b * q), q); };
       const pq = poles.find((q) => inBox(q, box, 4 * h));
@@ -257,7 +254,7 @@ const Reversion = (() => {
         const a = pp.length ? fitPole(pq, 1.15 * far + 0.2 * h) : null;
         const c = a && { vc: C(0, 0), rho, box, a, pole: true };
         const tl = tol(zc);
-        if (c && tail(a, rho) <= tl / 4 && pp.every((p) => off(c, p) <= tl)) { cells.push(c); stats.pole++; return; }
+        if (c && tail(a, rho) <= tl / 4 && pp.every((p) => off(c, p) <= tl)) { c.e = tl; cells.push(c); stats.pole++; return; }
         if (h > hmin) { split(); return; }
         stats.failed++; failedAt.push([zc.re, zc.im, h]); return;
       }
@@ -270,7 +267,7 @@ const Reversion = (() => {
         const far = Math.max(...CHECK.map(([u, w]) => CX.abs(CX.sub(C(zc.re + u * h, zc.im + w * h), cz))));
         const a = fitCrit(cz, v0, 1.15 * far + 0.2 * h);
         const c = a && { vc: v0, rho, box, a, crit: true };
-        if (c && tail(a, Math.sqrt(rho)) <= tl / 4 && pts.every((p) => off(c, p) <= tl)) { cells.push(c); stats.puiseux++; return; }
+        if (c && tail(a, Math.sqrt(rho)) <= tl / 4 && pts.every((p) => off(c, p) <= tl)) { c.e = tl; c.ib = ib; cells.push(c); stats.puiseux++; return; }
         if (h > hmin) { split(); return; }
         stats.failed++; failedAt.push([zc.re, zc.im, h]); return;
       }
@@ -278,7 +275,7 @@ const Reversion = (() => {
       const rho = COVER * Math.max(...pts.map((p) => CX.abs(CX.sub(p.v, vc))));
       const a = fit(zc, vc, h);
       const c = a && { vc, rho, box, a, crit: false };
-      if (c && tail(a, rho) <= tl / 4 && pts.every((p) => off(c, p) <= tl)) { cells.push(c); return; }
+      if (c && tail(a, rho) <= tl / 4 && pts.every((p) => off(c, p) <= tl)) { c.e = tl; c.ib = ib; cells.push(c); return; }
       if (h > hmin) { split(); return; }
       stats.failed++; failedAt.push([zc.re, zc.im, h]);
     };
@@ -286,43 +283,126 @@ const Reversion = (() => {
     // past S, whose points solve() leaves out)
     const side = Math.min(S.x1 - S.x0, S.y1 - S.y0) / 4, nx = Math.ceil((S.x1 - S.x0) / side - 1e-9), ny = Math.ceil((S.y1 - S.y0) / side - 1e-9);
     for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) visit(C(S.x0 + (i + 0.5) * side, S.y0 + (j + 0.5) * side), side / 2);
-    // the index: each cell's disc in the buckets over V it meets
-    const bw = (V.x1 - V.x0) / BUCKETS, bh = (V.y1 - V.y0) / BUCKETS, buckets = Array.from({ length: BUCKETS * BUCKETS }, () => []);
+    // the index: a grid of BUCKETS² buckets over V, each split as SPLIT says; a node {box, list, kids} lists the cells whose
+    // values can lie in its box: a pole cell's where some |v| in it reaches 1/rho, another's where its disc's box and the
+    // box of its edge's image (ib) meet it. kids: the first of its SUB² parts (row by row), or −1 (a leaf)
+    const bw = (V.x1 - V.x0) / BUCKETS, bh = (V.y1 - V.y0) / BUCKETS, nodes = [];
+    const vbox = cells.map((c) => (c.pole ? null : { x0: Math.max(c.vc.re - c.rho, c.ib.x0), x1: Math.min(c.vc.re + c.rho, c.ib.x1), y0: Math.max(c.vc.im - c.rho, c.ib.y0), y1: Math.min(c.vc.im + c.rho, c.ib.y1) }));
+    const holds = (n, b) => (cells[n].pole ? Math.hypot(Math.max(Math.abs(b.x0), Math.abs(b.x1)), Math.max(Math.abs(b.y0), Math.abs(b.y1))) * cells[n].rho >= 1 : meets(vbox[n], b));
+    for (let j = 0; j < BUCKETS; j++) for (let i = 0; i < BUCKETS; i++) nodes.push({ box: { x0: V.x0 + i * bw, x1: V.x0 + (i + 1) * bw, y0: V.y0 + j * bh, y1: V.y0 + (j + 1) * bh }, list: [], kids: -1 });
     cells.forEach((c, n) => {
-      if (c.pole) {
-        for (let j = 0; j < BUCKETS; j++) for (let i = 0; i < BUCKETS; i++) {
-          const x = Math.max(Math.abs(V.x0 + i * bw), Math.abs(V.x0 + (i + 1) * bw)), y = Math.max(Math.abs(V.y0 + j * bh), Math.abs(V.y0 + (j + 1) * bh));
-          if (Math.hypot(x, y) * c.rho >= 1) buckets[j * BUCKETS + i].push(n);
-        }
-        return;
-      }
-      const i0 = Math.max(0, Math.floor((c.vc.re - c.rho - V.x0) / bw)), i1 = Math.min(BUCKETS - 1, Math.floor((c.vc.re + c.rho - V.x0) / bw));
-      const j0 = Math.max(0, Math.floor((c.vc.im - c.rho - V.y0) / bh)), j1 = Math.min(BUCKETS - 1, Math.floor((c.vc.im + c.rho - V.y0) / bh));
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) buckets[j * BUCKETS + i].push(n);
+      if (c.pole) { nodes.forEach((q, k) => { if (k < BUCKETS * BUCKETS && holds(n, q.box)) q.list.push(n); }); return; }
+      const b = vbox[n], i0 = Math.max(0, Math.floor((b.x0 - V.x0) / bw)), i1 = Math.min(BUCKETS - 1, Math.floor((b.x1 - V.x0) / bw));
+      const j0 = Math.max(0, Math.floor((b.y0 - V.y0) / bh)), j1 = Math.min(BUCKETS - 1, Math.floor((b.y1 - V.y0) / bh));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) nodes[j * BUCKETS + i].list.push(n);
     });
-    const solve = (v) => {
-      const i = Math.floor((v.re - V.x0) / bw), j = Math.floor((v.im - V.y0) / bh);
-      if (i < 0 || j < 0 || i >= BUCKETS || j >= BUCKETS) return [];
-      const out = [];
-      for (const n of buckets[j * BUCKETS + i]) {
-        const c = cells[n];
-        if (c.pole ? CX.abs(v) * c.rho < 1 : CX.abs(CX.sub(v, c.vc)) > c.rho) continue;
-        for (const z of evalCell(c, v)) {
-          const e = tol(z);
-          if (CX.isFin(z) && inBox(z, c.box, e) && inBox(z, S) && !out.some((q) => CX.abs(CX.sub(q, z)) <= 2 * e)) out.push(z);
-        }
+    const split = (q, depth) => {
+      if (q.list.length <= SPLIT || depth >= SPLIT_DEPTH) return;
+      const w = (q.box.x1 - q.box.x0) / SUB, h = (q.box.y1 - q.box.y0) / SUB, first = nodes.length, kids = [];
+      for (let j = 0; j < SUB; j++) for (let i = 0; i < SUB; i++) {
+        const box = { x0: q.box.x0 + i * w, x1: q.box.x0 + (i + 1) * w, y0: q.box.y0 + j * h, y1: q.box.y0 + (j + 1) * h }, k = { box, list: q.list.filter((n) => holds(n, box)), kids: -1 };
+        nodes.push(k); kids.push(k);
       }
-      return out;
+      // (a split that leaves a part with more than SPLIT_KEEP of q's cells is undone: those cells' values spread over all of q)
+      if (kids.some((k) => k.list.length > SPLIT_KEEP * q.list.length)) { nodes.length = first; return; }
+      q.kids = first; q.list = [];
+      for (const k of kids) split(k, depth + 1);
     };
+    for (let k = 0; k < BUCKETS * BUCKETS; k++) split(nodes[k], 0);
+    const buckets = nodes.map((q) => q.list);
     stats.cells = cells.length; stats.evals = counter.n;
     stats.ms = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
     // (the table as a GPU texture would hold it: per cell v_c, rho, the box's corner and half-size, a flag, and K
     // complex coefficients, float32; and per bucket its cells' indices, uint32)
     const refs = buckets.reduce((s, b) => s + b.length, 0);
-    const bytes = cells.length * 4 * (2 + 1 + 3 + 1 + 2 * K) + 4 * (refs + BUCKETS * BUCKETS);
-    return { cells, solve, bytes, buckets: refs, stats, critical: crit, failedAt };
+    const bytes = cells.length * 4 * (2 + 1 + 3 + 1 + 2 * K) + 4 * (refs + 2 * nodes.length);
+    const tab = fromPacked(pack(cells, nodes, { BUCKETS, S, V, K, critical: crit.map((z) => [z.re, z.im]) }));
+    return Object.assign(tab, { cells, bytes, buckets: refs, index: buckets, stats, failedAt });
   }
-  return { build, newton };
+  // The table as plain arrays, which a worker posts without copying: {f64, starts, counts, refs, BUCKETS, S, V, K,
+  // maxBucket, critical}. f64, CELL64(K) numbers a cell: v_c (re, im), rho, kind (0 a Taylor cell, 1 a Puiseux one, 2 a
+  // pole's), its box (x0, y0, x1, y1), its tolerance e, then its K coefficients (re, im). Per index node (the BUCKETS²
+  // buckets row by row, then the parts of those split): a leaf's start and count of its cells' numbers in refs, a split
+  // node's first part and −1
+  const CELL64 = (K) => 9 + 2 * K;
+  function pack(cells, nodes, meta) {
+    const W = CELL64(meta.K), f64 = new Float64Array(cells.length * W);
+    cells.forEach((c, i) => {
+      const o = i * W, b = c.box;
+      f64.set([c.vc.re, c.vc.im, c.rho, c.pole ? 2 : c.crit ? 1 : 0, b.x0, b.y0, b.x1, b.y1, c.e], o);
+      c.a.forEach((a, k) => { f64[o + 9 + 2 * k] = a.re; f64[o + 10 + 2 * k] = a.im; });
+    });
+    const starts = new Int32Array(nodes.length), counts = new Int32Array(nodes.length);
+    const refs = new Int32Array(nodes.reduce((n, q) => n + q.list.length, 0));
+    let r = 0;
+    nodes.forEach((q, k) => {
+      if (q.kids >= 0) { starts[k] = q.kids; counts[k] = -1; return; }
+      starts[k] = r; counts[k] = q.list.length;
+      for (const n of q.list) refs[r++] = n;
+    });
+    return Object.assign({ f64, starts, counts, refs, maxBucket: counts.reduce((m, n) => Math.max(m, n), 0) }, meta);
+  }
+  // Reversion.fromPacked(p) -> table {solve, solveD, packed: p, cellCount, BUCKETS, S, V, K, maxBucket, critical}, from
+  // pack's arrays (a worker's table, or build's own). solveD(v) -> [{z, d}] (d = dz/dv): the cells of v's index leaf (its
+  // bucket, then down the parts that hold v) whose disc
+  // holds v, each series by Horner with its derivative at v (a Taylor cell's in v − v_c; a Puiseux cell's at both signs of
+  // s = √(v − v_c), d = g′/(2s); a pole cell's in w = 1/v, d = −g′ w²), a point kept where it lies in its cell's box
+  // widened by the cell's tolerance e, in S, and not within 2e of one kept (the owner rule of the header)
+  function fromPacked(p) {
+    const { f64, starts, counts, refs, BUCKETS: B, S, V, K } = p, W = CELL64(K);
+    const bw = (V.x1 - V.x0) / B, bh = (V.y1 - V.y0) / B;
+    // (the series of the cell at o at x: [zr, zi, gr, gi], value and derivative)
+    const series = (o, xr, xi) => {
+      let sr = 0, si = 0, gr = 0, gi = 0;
+      for (let k = K - 1; k >= 0; k--) {
+        const tr = gr * xr - gi * xi + sr; gi = gr * xi + gi * xr + si; gr = tr;
+        const ur = sr * xr - si * xi + f64[o + 9 + 2 * k]; si = sr * xi + si * xr + f64[o + 10 + 2 * k]; sr = ur;
+      }
+      return [sr, si, gr, gi];
+    };
+    const solveD = (v) => {
+      const i = Math.floor((v.re - V.x0) / bw), j = Math.floor((v.im - V.y0) / bh);
+      if (i < 0 || j < 0 || i >= B || j >= B) return [];
+      const out = [];
+      let bi = j * B + i, x0 = V.x0 + i * bw, y0 = V.y0 + j * bh, w = bw, h = bh;
+      while (counts[bi] < 0) {
+        w /= SUB; h /= SUB;
+        const ci = Math.min(SUB - 1, Math.max(0, Math.floor((v.re - x0) / w))), cj = Math.min(SUB - 1, Math.max(0, Math.floor((v.im - y0) / h)));
+        x0 += ci * w; y0 += cj * h; bi = starts[bi] + cj * SUB + ci;
+      }
+      for (let r = starts[bi], end = r + counts[bi]; r < end; r++) {
+        const o = refs[r] * W, kind = f64[o + 3], rho = f64[o + 2], e = f64[o + 8];
+        const cand = [];
+        if (kind === 2) {
+          if (Math.hypot(v.re, v.im) * rho < 1) continue;
+          const q = v.re * v.re + v.im * v.im, wr = v.re / q, wi = -v.im / q, [zr, zi, gr, gi] = series(o, wr, wi);
+          const w2r = wr * wr - wi * wi, w2i = 2 * wr * wi;
+          cand.push([zr, zi, -(gr * w2r - gi * w2i), -(gr * w2i + gi * w2r)]);
+        } else {
+          const dr = v.re - f64[o], di = v.im - f64[o + 1];
+          if (Math.hypot(dr, di) > rho) continue;
+          if (kind === 0) { const [zr, zi, gr, gi] = series(o, dr, di); cand.push([zr, zi, gr, gi]); }
+          else {
+            const s = CX.sqrt(C(dr, di));
+            for (const g of [1, -1]) {
+              const xr = g * s.re, xi = g * s.im, [zr, zi, gr, gi] = series(o, xr, xi), q = 4 * (xr * xr + xi * xi);
+              cand.push([zr, zi, (2 * (gr * xr + gi * xi)) / q, (2 * (gi * xr - gr * xi)) / q]);
+            }
+          }
+        }
+        for (const [zr, zi, dr, di] of cand) {
+          if (!(Number.isFinite(zr) && Number.isFinite(zi))) continue;
+          if (!(zr >= f64[o + 4] - e && zr <= f64[o + 6] + e && zi >= f64[o + 5] - e && zi <= f64[o + 7] + e)) continue;
+          if (!(zr >= S.x0 && zr <= S.x1 && zi >= S.y0 && zi <= S.y1)) continue;
+          if (out.some((m) => Math.hypot(m.z.re - zr, m.z.im - zi) <= 2 * e)) continue;
+          out.push({ z: C(zr, zi), d: C(dr, di) });
+        }
+      }
+      return out;
+    };
+    return { solve: (v) => solveD(v).map((m) => m.z), solveD, packed: p, cellCount: f64.length / W, BUCKETS: B, S, V, K, maxBucket: p.maxBucket, critical: p.critical.map(([re, im]) => C(re, im)) };
+  }
+  return { build, newton, pack, fromPacked, CELL64, SUB, SPLIT_DEPTH };
 })();
 import { CX } from './cx.js';
 export { Reversion, Reversion as 'module.exports' };

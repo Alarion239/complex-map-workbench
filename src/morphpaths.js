@@ -250,7 +250,7 @@ const MorphPaths = (() => {
       // and the turn there: a turn over PATHS.vee (120) degrees, or over 100 with a short leg, is a doubled-back V that
       // reads as two paths flowing into one point (rejected); a milder turn costs a little. On a small pane every step's
       // leg must reach the arrowhead limit (stubPx), as a whole path must: a shorter leg crowds its arrowhead and the bar
-      // onto a V (Strip to disk on a phone kept one 44 px path with two arrowheads and a bar)
+      // onto a V (Strip to disc on a phone kept one 44 px path with two arrowheads and a bar)
       const pk = [];
       let turn = 0, vee = false;
       if (mt.seq) {
@@ -568,18 +568,24 @@ const MorphPaths = (() => {
     if (flat && o.hook !== false) A.mfDrawn = { T, heads: drawnZ };
     else if (o.hook !== false) A.mfGlobeDrawn = { T, heads: heads.length };
   }
+  // the opacity of a run's paths at its time T of [0, Tend]: they come in over its first PATHS_END and go over its last,
+  // a smoothstep of the time to the nearer end, so they are off at both ends of a glide, as at rest, and the steps they
+  // would make there are spread over its frames (#2817)
+  const PATHS_END = 0.15;
+  const pathsEndFade = (T, Tend) => { const s = Math.max(0, Math.min(1, Math.min(T, Tend - T) / PATHS_END)); return s * s * (3 - 2 * s); };
   // the live paths with the cross-fade between two sets (a new choice after a pan, a zoom or an
   // orbit swapped the whole set in one frame): for PATHS.fade ms after a choice replaced a set under the same chain and
   // shapes, the old set fades out while the new one fades in
-  // o: { T, side } (the time drawn to and the pane to redraw, default morph.T and 'R')
+  // o: { T, side, ends } (the time drawn to and the pane to redraw, default morph.T and 'R'; ends: the run's Tend, whose
+  // ends fade the paths, pathsEndFade)
   function drawMorphPathsX(pane, sel, F, P = null, o = {}) {
-    const pv = mfCache.prev;
+    const pv = mfCache.prev, k = o.ends == null ? 1 : pathsEndFade(o.T, o.ends);
     let u = 1;
     if (pv && pv.next === sel) {
       u = Math.min(1, (performance.now() - pv.t0) / PATHS.fade);
-      if (u < 1) { drawMorphPaths(pane, pv.sel, F, P, { fade: 1 - u, hook: false, T: o.T }); requestRender(o.side || 'R'); } else mfCache.prev = null;
+      if (u < 1) { drawMorphPaths(pane, pv.sel, F, P, { fade: (1 - u) * k, hook: false, T: o.T }); requestRender(o.side || 'R'); } else mfCache.prev = null;
     }
-    drawMorphPaths(pane, sel, F, P, { fade: u, T: o.T });
+    drawMorphPaths(pane, sel, F, P, { fade: u * k, T: o.T });
   }
   // the paths as print vectors in figure units (u: units per pt): items [{ runs: [[[x, y], ...], ...], z, e (the
   // start ring and the end dot: [x, y] or null), arrows: [{ p, d: [ux, uy] }], nodes: [{ p, d }] (where steps meet),

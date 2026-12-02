@@ -4,7 +4,9 @@
     // set uPeelD for each draw)
     uPeelD: 16, uBehind: 17,
     // (the NEWT roots pass, 07-inverse-api.js: the main inverse program reads uNrTex*, the roots program uNrPrev*; never both)
-    uNrTex0: 6, uNrTex1: 7, uNrTex2: 8, uNrTex3: 9, uNrTex4: 10, uNrTex5: 11, uNrPrev0: 6, uNrPrev1: 7, uNrPrev2: 8, uNrPrev3: 9, uNrPrev4: 10, uNrPrev5: 11 };
+    uNrTex0: 6, uNrTex1: 7, uNrTex2: 8, uNrTex3: 9, uNrTex4: 10, uNrTex5: 11, uNrPrev0: 6, uNrPrev1: 7, uNrPrev2: 8, uNrPrev3: 9, uNrPrev4: 10, uNrPrev5: 11,
+    // (a REV op's series-reversion table, GLSLRev: its cells and its index, 07-inverse-api.js's revBind)
+    uRevCells: 18, uRevIdx: 19 };
   // ZETA_LIB's table uLogK of ln k (k = 0 .. 131, four to a uniform row; entry 0 is 1, the mark that it is filled). The GPU draws it once,
   // with the log the zeta loops call: a vertex shader's transform feedback, read back, so each entry is what log(float(k))
   // gives there. If that pass cannot run, the host's float32 logs stand in
@@ -438,11 +440,9 @@ float wabs(vec2 w) {
   // -> the number started
   // (the Landscape's edge passes are started by landHeights alone, in the map mode it draws)
   const EDGE_PROGS = ['landEdgeS', 'landEdge2'];
-  // The steps view (setStepsView): it draws the Landscape's heights, surface and floor (LAND_MODE0) in map mode 0 only, at
-  // rest and under a glide's carry (whose own programs are landCarry*), so they are planned in no other map mode
+  // The steps view draws the Landscape's heights, surface and floor (LAND_MODE0) in map mode 0 only, at rest and under a
+  // glide's carry (whose own programs are landCarry*), so they are planned in no other map mode
   const LAND_MODE0 = ['landTF', 'land', 'floor'];
-  let stepsView = false;
-  function setStepsView(on) { stepsView = !!on; }
   // (the programs prestartModes starts, started or not: each chain program the views draw for the current chain, in
   // each of these map modes; a view's no pane shows is none of them, e.offView)
   function modesPlan(modes) {
@@ -450,7 +450,7 @@ float wabs(vec2 w) {
     if (sideMode || !cur.info) return out;
     for (const e of [...progs.values()]) {
       if (!e.chain || e.inv || e.side || e.offView || e.key !== cur.key || e.mode !== 0 || EDGE_PROGS.includes(e.name)) continue;
-      if (stepsView && LAND_MODE0.includes(e.name)) continue;
+      if (LAND_MODE0.includes(e.name)) continue;
       for (const m of modes) {
         const mm = modeOf({ mode: m });
         if (mm) out.push({ name: e.name, mode: mm, id: progId(e.name, cur, { mode: mm }) });
@@ -856,15 +856,29 @@ float wabs(vec2 w) {
     return true;
   }
   // uniform helpers (missing uniforms are optimised away: location null is a no-op)
+  // A program keeps its uniforms, so a scalar set to the value it holds is skipped (each a call through the browser's
+  // command buffer). The values held are kept per link, under the program's table of locations: a program linked again has
+  // none. No other call sets a uniform that these helpers set.
+  const UHELD = new WeakMap();
+  // -> true: program P holds the k components a, b, c, d of its uniform n already; else they are kept as held, and false
+  function uHeld(P, n, k, a, b, c, d) {
+    let m = UHELD.get(P.loc);
+    if (!m) UHELD.set(P.loc, m = Object.create(null));
+    let h = m[n];
+    if (h && Object.is(h[0], +a) && (k < 2 || Object.is(h[1], +b)) && (k < 3 || Object.is(h[2], +c)) && (k < 4 || Object.is(h[3], +d))) return true;
+    if (!h) h = m[n] = new Float64Array(4);
+    h[0] = a; h[1] = b; h[2] = c; h[3] = d;
+    return false;
+  }
   const L_ = (P, n) => P.loc[n] ?? null;
-  const u1f = (P, n, v) => gl.uniform1f(L_(P, n), v);
-  const u1i = (P, n, v) => gl.uniform1i(L_(P, n), v);
+  const u1f = (P, n, v) => { const l = L_(P, n); if (l && !uHeld(P, n, 1, v)) gl.uniform1f(l, v); };
+  const u1i = (P, n, v) => { const l = L_(P, n); if (l && !uHeld(P, n, 1, v)) gl.uniform1i(l, v); };
   const u1iv = (P, n, v) => { const l = L_(P, n); if (l) gl.uniform1iv(l, v); };
   const u1fv = (P, n, v) => { const l = L_(P, n); if (l) gl.uniform1fv(l, v); };
-  const u2f = (P, n, a, b) => gl.uniform2f(L_(P, n), a, b);
-  const u3 = (P, n, v) => gl.uniform3f(L_(P, n), v[0], v[1], v[2]);
-  const u4f = (P, n, a, b, c, d) => gl.uniform4f(L_(P, n), a, b, c, d);
-  const u2i = (P, n, a, b) => gl.uniform2i(L_(P, n), a, b);
+  const u2f = (P, n, a, b) => { const l = L_(P, n); if (l && !uHeld(P, n, 2, a, b)) gl.uniform2f(l, a, b); };
+  const u3 = (P, n, v) => { const l = L_(P, n); if (l && !uHeld(P, n, 3, v[0], v[1], v[2])) gl.uniform3f(l, v[0], v[1], v[2]); };
+  const u4f = (P, n, a, b, c, d) => { const l = L_(P, n); if (l && !uHeld(P, n, 4, a, b, c, d)) gl.uniform4f(l, a, b, c, d); };
+  const u2i = (P, n, a, b) => { const l = L_(P, n); if (l && !uHeld(P, n, 2, a, b)) gl.uniform2i(l, a, b); };
   const uM4 = (P, n, m) => gl.uniformMatrix4fv(L_(P, n), false, m);
   function use(P, map) {
     gl.useProgram(P.p);
@@ -963,7 +977,7 @@ float wabs(vec2 w) {
   // bind the LUT (unit 0) and the palette's texels (unit 14), and set the program's uPal
   function bindLut(P) {
     if (P.loc.uLut) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, lut()); }
-    if (P.loc.uPal) gl.uniform1i(P.loc.uPal, palId);
+    u1i(P, 'uPal', palId);
     if (P.loc.uPalT && palData) {
       gl.activeTexture(gl.TEXTURE14);
       if (!palTex) {
@@ -1289,7 +1303,7 @@ float wabs(vec2 w) {
     }
     // (the default framebuffer has a depth buffer; any other target draws in the leaf order)
     const k = !sph && st.key && st.key.win && (peelOn || resOn || gl.getParameter(gl.FRAMEBUFFER_BINDING) === null) ? st.key : null;
-    keyUniforms(P, k);
+    keyUniforms(P, k, st.own);
     gl.bindVertexArray(st.posed ? res.gvao : res.vao);
     if (carry) carryDraw(k, st.depth, () => gl.drawArrays(gl.TRIANGLES, 0, res.count));
     else if (k) {
