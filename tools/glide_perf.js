@@ -71,12 +71,14 @@ const { serve } = require(path.join(ROOT, 'ci', 'lib.js'));
 const Frames = require('./glide_frames.js');
 
 // the saved pages: def and pull are the perf suite's scenes (default, stages3); poly and rat are this tool's own
+// (the zeta and zeta4 scenes' chain)
+const ZETA_STEPS = [{ type: 'add', params: { c: '0.3' }, on: true }, { type: 'recip', params: {}, on: true }, { type: 'exp', params: {}, on: true }, { type: 'zeta', params: {}, on: true }];
 const SC = {
   poly: { shapes: [{ id: 's1', kind: 'disc', c: [0.2, 0.1], r: 0.9 }], steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 110 } },
   rat: { shapes: [{ id: 's1', kind: 'disc', c: [0.3, 0.2], r: 0.8 }], steps: [{ type: 'custom', params: { expr: '\\frac{z^2-1}{z^2+1}', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 110 } },
   gamma: { shapes: [], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s: 90 } },
-  zeta: { shapes: [], steps: [{ type: 'add', params: { c: '0.3' }, on: true }, { type: 'recip', params: {}, on: true }, { type: 'exp', params: {}, on: true }, { type: 'zeta', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 60 } },
-  zeta4: { shapes: [], steps: [{ type: 'add', params: { c: '0.3' }, on: true }, { type: 'recip', params: {}, on: true }, { type: 'exp', params: {}, on: true }, { type: 'zeta', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 240 } },
+  zeta: { shapes: [], steps: ZETA_STEPS, srcView: { cx: 0, cy: 0, s: 60 } },
+  zeta4: { shapes: [], steps: ZETA_STEPS, srcView: { cx: 0, cy: 0, s: 240 } },
   gammad: { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9 }], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s: 90 } },
 };
 const PERF_SCENE = { def: 'default', pull: 'stages3' };
