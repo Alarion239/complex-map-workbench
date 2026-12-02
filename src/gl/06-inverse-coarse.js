@@ -50,8 +50,11 @@
   // draws its own band from it (uCoarse 3) and keeps it with the walk it came from (distOf); st.dist {use}: a later draw of the same
   // walk (the same shape, plane, view, size, plan objects and look's opacities) draws its band from that target alone, and any other
   // walks as before. A dashed band (its line on or off by each candidate's arc), a scissored, half-size, saturating, REPT or globe
-  // draw, and a renderer that cannot draw into a float target walk as before. distKeeps, distUses: the draws each way (tests)
-  let distTex = null, distFbo = null, distW = 0, distH = 0, distOf = null, distKeeps = 0, distUses = 0;
+  // draw, and a renderer that cannot draw into a float target (rtOK, the target's completeness; GLR.setBandWalkTarget(false) as if
+  // it could not, for tests) walk as before. The target is RG32F, 8 bytes a pixel of the frame: a half float would round a distance
+  // near the band by up to 1/256 px, a level of the band's coverage. distKeeps, distUses: the draws each way (tests)
+  let distTex = null, distFbo = null, distW = 0, distH = 0, distOf = null, distKeeps = 0, distUses = 0, distOK = true, distOn = true;
+  // -> the target's framebuffer at w x h, or null when it is not complete
   function distTarget(w, h) {
     if (!distFbo || distW !== w || distH !== h) {
       if (distTex) gl.deleteTexture(distTex);
@@ -59,13 +62,14 @@
       distW = w; distH = h; distOf = null;
       distTex = gl.createTexture();
       gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, distTex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, w, h, 0, gl.RGBA, gl.FLOAT, null);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG32F, w, h, 0, gl.RG, gl.FLOAT, null);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       distFbo = gl.createFramebuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, distFbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, distTex, 0);
+      distOK = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     }
-    return distFbo;
+    return distOK && distOn ? distFbo : null;
   }
   // the walk a band of draw st is drawn from, to compare a kept one with
   const distSig = (st, rec, fw, fh) => [st.shape, rec.stage, st.view.cx, st.view.cy, st.view.s, st.dpr, fw, fh, st.map, st.plan, st.prep, st.inv, st.carry && st.carry.s, st.nr, st.grow, st.look && st.look.alpha, st.look && st.look.alphaOwn];
@@ -77,7 +81,9 @@
     const sig = distSig(st, rec, fw, fh);
     if (st.dist.keep) {
       const fb = gl.getParameter(gl.FRAMEBUFFER_BINDING), view = gl.getParameter(gl.VIEWPORT), mask = gl.getParameter(gl.COLOR_WRITEMASK), blend = gl.isEnabled(gl.BLEND);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, distTarget(fw, fh));
+      const target = distTarget(fw, fh);
+      if (!target) { gl.bindFramebuffer(gl.FRAMEBUFFER, fb); distOf = null; return false; }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target);
       gl.viewport(0, 0, fw, fh); gl.colorMask(true, true, true, true); gl.disable(gl.BLEND);
       u4f(P, 'uVp', 0, 0, fw, fh); u1i(P, 'uEdgeOnly', 2);
       gl.drawArrays(gl.TRIANGLES, 0, 3);

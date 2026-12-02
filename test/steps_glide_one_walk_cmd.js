@@ -2,13 +2,14 @@
 // (svStagedLayer) keeps its walk, each pixel's nearest boundary and deepest fill (GLR.drawInverse's st.dist), and the
 // outline pass's stroke of the region (svOutlines) draws from it at its own place in the frame, instead of walking again.
 // The bands and outlines shown, colour from z, Paths off. SCENES, each at its scales and frames (a glide held at x), drawn
-// both ways, one walk and two (__cmwSteps({ oneWalk: false })):
-//   - the two are the same picture: at most MAX_APART of the pane's pixels more than DIFF_TOL apart (held_frames' compare;
-//     0: rounding alone);
+// three ways: one walk, two (__cmwSteps({ oneWalk: false })), and one walk asked of a renderer whose float target is refused
+// (GLR.setBandWalkTarget(false): the fallback, two walks):
+//   - one walk is the same picture as two and as the fallback: at most MAX_APART of the pane's pixels more than DIFF_TOL
+//     apart (held_frames' compare; 0: rounding alone);
 //   - controls: the glide's frames are the inverse pass's; one walk keeps a walk and draws a band from it
-//     (GLR.bandWalks: kept and used grow), and two walks neither; with one walk the frame draws fewer band passes.
-// The scenes: the pull scene (z² → +1 → exp, shapes on planes 0-3: the annulus on plane 3 is the reached region), at ×1
-// and ×4; the same with a disc on plane 3 and a slanted half-plane on plane 2 (two reached regions: the one kept last is
+//     (GLR.bandWalks: kept and used grow), two walks and the fallback neither; one walk draws fewer band passes.
+// The scenes: the pull scene (z² → +1 → exp, shapes on planes 0-3: the annulus on plane 3 is the reached region), at ×¼,
+// ×1, ×2.3 and ×4; the same with a disc on plane 3 and a slanted half-plane on plane 2 (two reached regions: the one kept last is
 // drawn from, the other walks again); z³ then cos with a disc on plane 2; and the pull scene Inside regions.
 // The band passes' ms each way go in info (lavapipe, a quiet machine).
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
@@ -26,7 +27,7 @@ const PULL = [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'add', param
 const SKEW = [{ id: 's5', kind: 'disc', c: [1.5, 1], r: 0.8, stage: 3 }, { id: 's6', kind: 'halfplane', a: [0, 0], b: [1, 1], stage: 2 }];
 // [name, steps, shapes, scope, scale, zooms, frames]
 const SCENES = [
-  ['pull', PULL, PULL_SHAPES, 'all', 110, [1, 4], [2.3, 2.7]],
+  ['pull', PULL, PULL_SHAPES, 'all', 110, [0.25, 1, 2.3, 4], [2.3, 2.7]],
   ['pull with slanted shapes', PULL, PULL_SHAPES.concat(SKEW), 'all', 110, [1], [2.3]],
   ['z³ then cos', [{ type: 'pown', params: { n: 3 }, on: true }, { type: 'cos', params: {}, on: true }], [{ id: 's1', kind: 'disc', c: [0.3, 0.4], r: 0.7, stage: 2 }], 'all', 110, [1], [1.3, 1.7]],
   ['pull Inside regions', PULL, PULL_SHAPES, 'in', 110, [1], [2.3]],
@@ -47,9 +48,9 @@ for (const [name, steps, shapes, scope, scale, zooms, frames] of SCENES) for (co
   await ev(WATCH);
   for (const x of frames) {
     const at = `${name} ×${k} at x ${x}`, r = info[at] = {};
-    for (const [way, one] of [['one', true], ['two', false]]) {
+    for (const [way, one, target] of [['one', true, true], ['two', false, true], ['fallback', true, false]]) {
       // (drawn under the watch: a nudge of the thread and back)
-      await ev(`__cmwSteps({ oneWalk: ${one}, x: ${x + 1e-4} }); 1`);
+      await ev(`GLR.setBandWalkTarget(${target}); __cmwSteps({ oneWalk: ${one}, x: ${x + 1e-4} }); 1`);
       ok(`${at}, ${way} walk: held at x ${x + 1e-4} and drawn`, (await settled({ max: WAIT, until: `Math.abs(__cmwSteps().x - ${x + 1e-4}) < 1e-9 && !!__cmwSteps().glide && ${DRAWN}` })).ok, way);
       const w0 = await ev('GLR.bandWalks');
       await ev(`__ow = []; __cmwSteps({ x: ${x} }); 1`);
@@ -59,12 +60,14 @@ for (const [name, steps, shapes, scope, scale, zooms, frames] of SCENES) for (co
       r[way] = { path: await ev('(__cmwSteps().glide || {}).path'), kept: w1.kept - w0.kept, used: w1.used - w0.used, bandPasses: ms.length, bandMs: +ms.reduce((a, b) => a + b, 0).toFixed(1) };
     }
     r.cmp = await compare(at + 'one', at + 'two');
+    r.cmpFallback = await compare(at + 'one', at + 'fallback');
     ok(`${at}: the frame is the same picture one walk and two (at most ${MAX_APART} pixels apart)`, !!r.cmp && Math.round(r.cmp.frac * r.cmp.px) <= MAX_APART, r);
-    ok(`${at}: control: the glide's frame is the inverse pass's`, r.one.path === 'inverse' && r.two.path === 'inverse', r);
-    ok(`${at}: control: one walk keeps a walk and draws a band from it, two walks neither`, r.one.kept > 0 && r.one.used > 0 && r.two.kept === 0 && r.two.used === 0, r);
-    ok(`${at}: control: one walk draws fewer band passes`, r.one.bandPasses < r.two.bandPasses, r);
+    ok(`${at}: the frame is the same picture one walk and in the fallback (at most ${MAX_APART} pixels apart)`, !!r.cmpFallback && Math.round(r.cmpFallback.frac * r.cmpFallback.px) <= MAX_APART, r);
+    ok(`${at}: control: the glide's frame is the inverse pass's`, r.one.path === 'inverse' && r.two.path === 'inverse' && r.fallback.path === 'inverse', r);
+    ok(`${at}: control: one walk keeps a walk and draws a band from it, two walks and the fallback neither`, r.one.kept > 0 && r.one.used > 0 && r.two.kept === 0 && r.two.used === 0 && r.fallback.kept === 0 && r.fallback.used === 0, r);
+    ok(`${at}: control: one walk draws fewer band passes`, r.one.bandPasses < r.two.bandPasses && r.one.bandPasses < r.fallback.bandPasses, r);
   }
-  await ev(`__cmwSteps({ oneWalk: true }); 1`);
+  await ev(`GLR.setBandWalkTarget(true); __cmwSteps({ oneWalk: true }); 1`);
 }
 const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
 ok('no console errors', exc.length === 0, exc.slice(0, 4));
