@@ -90,6 +90,7 @@ const MAP = [
   ['src/app/19-steps-arrive.js', { core: true, areas: ['views'] }],                             // the steps view's glide frames near arrival: the departure plane's no-value colour fades out
   ['src/app/19-steps-ahead.js', { core: true, areas: ['views'] }],                              // the steps view's render-ahead frames (#1339; its suite is in the exact shard)
   ['src/app/19-steps-half.js', { core: true, areas: ['views'] }],                               // the steps view's glide frames' kept layers: the plots, and the half-resolution colour layer
+  ['src/app/19-steps-choice.js', { core: true, areas: ['views'] }],                             // the steps view's choices made while a loaded chain waits to be adopted (#2892, #2919)
   ['src/app/19-steps-coarse.js', { core: true, areas: ['views'] }],                             // the pulled-back regions' bands by a coarse mask and a pass over the pixels it reaches
   ['src/app/19-floor-pick.js', ui('views', 'desktop', 'phone')],                                   // the steps view's floor picker, the Pick tool (#1982)
   ['src/app/19-readout.js', ui('views', 'desktop', 'phone')],                                      // a stage disc's readout card in the Inspector (#1983)
@@ -105,7 +106,7 @@ const MAP = [
   ['src/app/20-init.js', full('the app\'s start-up')],                                     // (its area wiring is in the areas' parts: #385)
   ['src/app/21-test-hooks.js', { hooks: true }],                                           // window.__cmw*: what calls them
   ['src/app/22-start.js', full('the app\'s start')],
-  ['src/app/{02-gpu-regions,03-exact-images,03-glide-rev,05-colour-standin,07-preimages-integrals}.js', { core: true }],   // regions, exact images, glides by series reversion, the colour plot's stand-in, preimages
+  ['src/app/{02-gpu-regions,03-exact-images,03-glide-rev,03-glide-revwait,05-colour-standin,07-preimages-integrals}.js', { core: true }],   // regions, exact images, glides by series reversion and their tables' wait, the colour plot's stand-in, preimages
   ['src/app/04-labels-zeros-poles.js', ui('views', 'constructions')],                     // labels, zeros and poles
   ['src/app/05-panes-rulers.js', chipLines(ui('views', 'desktop', 'phone'))],             // view fitting, panes, rulers (and the chip's lines)
   ['src/app/06-deformation.js', ui('deform')],                                             // the deformation
