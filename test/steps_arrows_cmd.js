@@ -49,13 +49,13 @@ await ev(`(() => { const f = document.createElement('input'); f.id = 'zzField'; 
 await press('ArrowRight');
 await settled({ max: 4000, until: '!__cmwSteps().moving' });
 ok('→ in a text field leaves the thread where it is', (await at()) === i0, await at());
-// the keyboard help says it, by view: in the steps view the probe's arrows are Alt + the arrows (the plain ones step the chain), in the
-// classic view the plain arrows move it; the Sound pop-up's key line (the paragraph its view shows) and the Guide's Sound paragraph, in each language
+// the keyboard help says it: the probe's arrows are Alt + the arrows (the plain ones step the chain), in the Sound pop-up's key line
+// (the paragraph shown) and the Guide's Sound paragraph, in each language
+// (standards-ok: the classic view's three rows went with the view in P12a, #2756: ?view=classic opens the steps view, which
+// shows the steps text, so they could only fail)
 const HELP = [
   ['steps', 'en', /Alt \+ the arrows move a probe/, /Alt ← → ↑ ↓ move a probe/], ['steps', 'ru', /Alt\u00a0\+\u00a0стрелки перемещают указатель/, /Alt ← → ↑ ↓ перемещают указатель/],
   ['steps', 'it', /Alt \+ le frecce spostano una sonda/, /Alt ← → ↑ ↓ muovono una sonda/],
-  ['classic', 'en', /: the arrows move a probe/, /Tab to the left plane: the arrows move a probe/], ['classic', 'ru', /На активной плоскости: стрелки перемещают указатель/, /Tab на левую плоскость; стрелки перемещают указатель/],
-  ['classic', 'it', /Con il focus su un piano: le frecce spostano una sonda/, /raggiungi con Tab il piano sinistro: le frecce muovono una sonda/],
 ];
 for (const [vw, lang, keyLine, guide] of HELP) {
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=${lang}&view=${vw}`);
