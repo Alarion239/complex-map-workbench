@@ -2642,8 +2642,9 @@ ${newtOneB(P, NB, c, NOR)}`;
   // H_t(u) = a(u); _find, every root for w, polished and checked by Newton
   // on H_t itself (newtCoreFns on _poly: the op's own polynomial, which is the homotopy of the step or of a recognised
   // formula's sub-step it inverts, where the formula's chainHom at the op's t is another map), in their order and kept
-  // when it differs from every earlier one (orderFns), once per w; _roots, _find's and, for b >= 0 where root b is kept,
-  // H_t' there by the kit's _d (the other kits' _roots, newtRootsHead, give it the same way). With the NEWT roots pass
+  // when it differs from every earlier one (orderFns), once per w; _roots, _find under the other kits' signature
+  // (newtRootsHead), which the probes' mains call with b = -1, returning vec2(0.0); _one_b, a root from _find, the
+  // certificate's test and H_t' there by the kit's _d. With the NEWT roots pass
   // (IX_NR_N, 07-inverse-api.js; nr of buildInverse): that pass (IX_NR_PASS) starts Aberth's sweeps from the previous
   // frame's roots of its pixel (uNrPrev*), from the circle when they do not all settle, and writes the kept roots, two
   // to a target (IX_NR_NONE where none); the inverse program reads them (uNrTex*) where the op's input is the pixel's
@@ -2699,7 +2700,7 @@ ${fetch('uNrPrev')}
   }
   ${P}_order();
 }
-vec2 ${P}_roots(vec2 w, float t, int b) { ${P}_find(w, t); return b >= 0 && ${P}_k[b] ? ${P}_d(${P}_r[b], t) : vec2(0.0); }
+vec2 ${P}_roots(vec2 w, float t, int b) { ${P}_find(w, t); return vec2(0.0); }
 int ${P}_nb(Lf L) { return ixFin(L.u) ? ${D} : 0; }
 bool ${P}_one_b(inout Lf L, int b) {
   vec2 w = L.u; float t = uInv[${c}].x;

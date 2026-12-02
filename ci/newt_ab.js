@@ -5,7 +5,10 @@
 // Builds REF and the working tree, records both, and requires equal records: exit 1 on any differing target.
 // Negative control: a third build of the working tree with the forward difference's step h (1e-3 (1 + |u|) in the Newton
 // kit's _run, which its central difference for the members' derivative shares) moved to the next float32 must differ
-// from the base in at least CONTROL_MIN of its targets, else the comparison cannot see a change and the run fails.
+// from the base in at least CONTROL_MIN of its targets, else the comparison cannot see a change and the run fails. A
+// dual op's step takes no h (its derivative is the one the step writes with H), so the control also moves the derivative
+// that step takes by two float32 steps (DUAL), and must change a target of a dual op's scene (DUAL_SCENE) when the
+// record has one.
 // Needs the browser setup of ci/README.md (CHROME_BIN, CMW_ANGLE, CMW_CHROME_ARGS). CMW_NEWT_AB_ONLY narrows the scenes.
 const fs = require('fs');
 const os = require('os');
@@ -20,6 +23,9 @@ const BASE = opt('--base', 'origin/claude/funny-darwin-l5uis3');
 const FD = 'if (e == 0) h = 1e-3 *', FD_CONTROL = 'if (e == 0) h = 1.0000002e-3 *';
 // the share of the targets the control must change: every Newton step but the dual op's takes h
 const CONTROL_MIN = 0.25;
+// The dual op's step in src/glsl.js and its control (the derivative times 1.0000002, 1 + 2^-22 in float32), and the
+// recording's scene of a dual op (test/newt_ab_cmd.js: the Douady-Hubbard map's)
+const DUAL = "${HD ? 'hx, d' :", DUAL_CONTROL = "${HD ? 'hx, d * 1.0000002' :", DUAL_SCENE = 'dh@';
 // Files the recording needs in a tree that predates them.
 const KIT = ['test/newt_ab_cmd.js', 'ci/suite_views.js', 'ci/browser_shards.js'];
 
@@ -79,11 +85,15 @@ let code = 0;
 try {
   const A = record('base', tree('base', BASE));
   const B = record('head', tree('head', null));
-  const C = argv.includes('--no-control') ? null : record('control', tree('control', null, (s) => s.split(FD).join(FD_CONTROL)));
+  const C = argv.includes('--no-control') ? null : record('control', tree('control', null, (s) => {
+    if (!s.includes(FD) || !s.includes(DUAL)) throw new Error('the control edit finds no forward difference or no dual step');
+    return s.split(FD).join(FD_CONTROL).split(DUAL).join(DUAL_CONTROL);
+  }));
   const ab = diff(A.rec, B.rec), ac = C ? diff(A.rec, C.rec) : null;
   console.log(`A/B: ${ab.n} targets compared, ${ab.d.length} differ${ab.d.length ? ': ' + ab.d.slice(0, 20).join('; ') : ''}`);
-  const seen = ac && ac.d.length >= CONTROL_MIN * ac.n;
-  if (ac) console.log(`control: ${ac.d.length} of ${ac.n} targets differ from the base${seen ? '' : ` (fewer than ${CONTROL_MIN * 100} %: the comparison cannot see a change)`}`);
+  const dual = Object.keys(A.rec).some((k) => k.startsWith(DUAL_SCENE)), dualSeen = !ac || !dual || ac.d.some((k) => k.startsWith(DUAL_SCENE));
+  const seen = ac && ac.d.length >= CONTROL_MIN * ac.n && dualSeen;
+  if (ac) console.log(`control: ${ac.d.length} of ${ac.n} targets differ from the base, ${ac.d.filter((k) => k.startsWith(DUAL_SCENE)).length} of them a dual op's${seen ? '' : ` (${dualSeen ? `fewer than ${CONTROL_MIN * 100} %` : 'none of a dual op\'s'}: the comparison cannot see a change)`}`);
   if (ab.d.length || !ab.n || (ac && !seen) || !A.ok || !B.ok) code = 1;
   console.log(code ? 'FAIL' : ac ? 'PASS: 0 differing bits, and the control is seen' : 'PASS: 0 differing bits (no control run)');
 } catch (e) {
