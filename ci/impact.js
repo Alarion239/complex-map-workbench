@@ -87,7 +87,7 @@ const MAP = [
   ['src/app/19-steps-poles.js', ui('views', 'desktop', 'phone', 'layout')],                         // the glide's pole tracks, a part of the steps view
   ['src/app/19-steps-view.js', ui('views', 'desktop', 'phone', 'layout')],                         // the steps view (#366 prototype)
   ['src/app/19-thread-edit.js', ui('views', 'desktop', 'phone', 'layout')],                        // chain editing on the thread, a part of the steps view
-  ['src/app/19-steps-arrive.js', { core: true, areas: ['views'] }],                             // the steps view's glide frames near arrival: the departure plane's no-value colour fades out
+  ['src/app/19-steps-arrive.js', { core: true, areas: ['views'] }],                             // the steps view's glide frames near their ends: the departure plane's no-value colour and the carried meshes' layers behind fade out
   ['src/app/19-steps-ahead.js', { core: true, areas: ['views'] }],                              // the steps view's render-ahead frames (#1339; its suite is in the exact shard)
   ['src/app/19-steps-half.js', { core: true, areas: ['views'] }],                               // the steps view's glide frames' kept layers: the plots, and the half-resolution colour layer
   ['src/app/19-steps-coarse.js', { core: true, areas: ['views'] }],                             // the pulled-back regions' bands by a coarse mask and a pass over the pixels it reaches

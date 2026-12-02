@@ -1,4 +1,4 @@
-  // ---------------- the steps view's glide frames near arrival: the departure plane's no-value colour fades out ----------------
+  // ---------------- the steps view's glide frames near their ends: what the planes at rest do not show fades out ----------------
   // Between two planes a pixel no point of the glide reaches shows plane b's picture with the departure plane's no-value colour over
   // it (plane a's NaN hatch where its map has no value at the pixel's point), which shrinks as the points arrive. Where no point ever
   // arrives (the Douady–Hubbard map's unit disc: the map sends the outside of the set to the outside of the disc) the hatch would hold
@@ -72,4 +72,22 @@
     if (svPlotsKeyB === null) return;
     svPlotsKeyB = null;
     for (const s of [SV_PLOTS_B, SV_PLOTS_NOW, SV_PLOTS_NOW_B]) GLR.layerDrop(s);
+  }
+  // The whole plane's carried meshes draw the front layer alone below full opacity (svCarryRegions), while a plane at rest that the
+  // exact pass draws composites every layer at the slider's opacity. A glide between the two would lose the layers behind, or gain
+  // them, in one frame over most of the pane. So over a glide's first and last SV_LAYERS_FADE of u, at an end whose plane at rest the
+  // exact pass draws (svRestLayered), the meshes draw their layers too, the front one's opacity rising from the slider's at that end to
+  // 1 (smoothstep), where the layers behind are gone. With two layers that is the cross-fade of the picture at rest into the front
+  // layer alone. An end whose plane at rest the meshes draw, or a coloured plane (its own plot), shows no layer behind, and neither do
+  // the glide's frames beside it.
+  const SV_LAYERS_FADE = 0.1;
+  // whether plane k at rest is drawn by the exact pass (svInvPaths at rest), with every layer at the slider's opacity
+  const svRestLayered = (k) => !svColoured(k) && !!svInvPaths(k, null, 'flat', { r: null });
+  // the opacity the whole plane's carried meshes draw their layers at in a frame of map (svBetween's) onto plane b: 1, the front
+  // layer alone, except in a glide's first and last SV_LAYERS_FADE of u at an end that svRestLayered holds for
+  function svAllLayersA(map, b) {
+    const a = svOpacity(), u = map.t;
+    if (a >= 0.999 || !(map.mode === 1 || map.mode === 3) || !(u > 0 && u < 1)) return 1;
+    const end = u < SV_LAYERS_FADE ? (map.mode === 3 ? map.a : b - 1) : u > 1 - SV_LAYERS_FADE ? b : -1;
+    return end >= 0 && svRestLayered(end) ? a + (1 - a) * smoothstep(0, SV_LAYERS_FADE, Math.min(u, 1 - u)) : 1;
   }

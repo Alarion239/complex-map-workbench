@@ -1,14 +1,14 @@
 // A glide's frame drawn by the carried meshes below full opacity, along a cut past the window's edge (#2917): the
-// example 'Square root and its sheets', Everywhere, colour from z, the strokes, paths and lines off, Opacity 85 %
-// (layers), the thread parked at u = 0.4. Past clipWin's edge the steps view's outer ring takes its share of the source
+// example 'Square root and its sheets', Everywhere, colour from z, the strokes, paths and lines off, Opacity 85 %, the
+// thread parked at u = 0.4. Past clipWin's edge the steps view's outer ring takes its share of the source
 // points (uOwnR), and along the cut's image there its cells, coarser than the whole plane's mesh's beside the real
 // axis, leave the front sheet out over about one of them. The frame by the carried meshes (__cmwForceForward
 // ['__svGlide']) against the exact frame (the inverse pass) at the same u:
 // - beyond R_FAR px from the pane's centre, at most FAR_MAX pixels more than TOL apart (largest channel): the one-pixel
 //   line along the cut's two images is about 640 of them, a band about 10 px wide along one image about 3500;
-// - controls: the exact frame is the inverse pass's and the forced one the carried meshes', drawn in layers
-//   (GLR.carryLayerFrames grows), with the outer ring among them (__cmwSvRing, not the polar one); the count beyond
-//   R_FAR is read (the cut's own line is in it, so it is not 0).
+// - controls: the exact frame is the inverse pass's and the forced one the carried meshes', which draw the whole
+//   plane's front layer alone mid-glide (GLR.carryLayerFrames does not grow), with the outer ring among them
+//   (__cmwSvRing, not the polar one); the count beyond R_FAR is read (the cut's own line is in it, so it is not 0).
 // Each page is opened in the steps view (test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -45,7 +45,7 @@ const apart = await ev(`(() => { const a = window.__heldPx.exact, b = window.__h
 Object.assign(info, { exact: g0, mesh: g1, layers, apart });
 ok('control: the exact frame is the inverse pass\'s', g0.path === 'inverse', info);
 ok('control: the forced frame is the carried meshes\'', g1.path === 'mesh', info);
-ok('control: the carried meshes\' frame is drawn in layers', layers > 0, info);
+ok('control: the carried meshes\' frame draws the front layer alone (no layered frame)', layers === 0, info);
 ok('control: the outer ring is among the carried meshes', g1.ring != null, info);
 ok(`control: the pixels apart beyond ${R_FAR} px are read (the cut's own line is among them)`, apart.far > 0, info);
 ok(`beyond ${R_FAR} px from the centre, at most ${FAR_MAX} pixels of the carried meshes' frame are more than ${TOL} levels from the exact frame`, apart.far <= FAR_MAX, info);
