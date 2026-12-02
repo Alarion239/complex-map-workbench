@@ -74,11 +74,12 @@ const open = async (st) => {
   const atRest = await links();
   ok('All at once: the order is All at once and the warm-up at rest ends (control)', w0.ok && await ev('__cmwSteps().homAll'), { wait: w0, warm: await ev('__cmwWarm()'), homAll: await ev('__cmwSteps().homAll') });
   ok('All at once, from the load to the end of the warm-up: no color, pre or sphereP in another map mode than 0', others(atRest).length === 0, others(atRest));
-  await ev('__cmwSteps({ go: 2 }), 1');
-  const all = await settled({ max: GLIDE_MS, only: true, until: '__cmwSteps().moving && __cmwSteps().all' });
+  // (the glide's place, its map mode and whether it goes all at once, each animation frame until it ends)
+  await ev(`(() => { const s = window.__m0 = []; const tick = () => { const q = __cmwSteps(); s.push([+q.x.toFixed(3), q.between && q.between.mode, q.all]); if (q.moving || q.x !== 2) requestAnimationFrame(tick); }; __cmwSteps({ go: 2 }); requestAnimationFrame(tick); })(), 1`);
   const g = await settled({ max: GLIDE_MS, only: true, until: '!__cmwSteps().moving && __cmwSteps().x === 2' });
+  const seen = await ev('window.__m0.filter((s) => s[0] > 0.1 && s[0] < 1.9)');
   const drawn = await links();
-  ok('All at once: the glide from plane z to the last is one homotopy (map mode 3), and ends there (control)', all.ok && g.ok, { all, g, drawn });
+  ok('All at once: the glide from plane z to the last is one homotopy (map mode 3) all the way, and ends there (control)', g.ok && seen.length > 0 && seen.every((s) => s[1] === 3 && s[2]), { g, seen: seen.slice(0, 20), frames: seen.length, drawn });
   ok('All at once, after the glide from plane z to the last: no color, pre or sphereP in another map mode than 0', others(drawn).length === 0, others(drawn));
   info.allAtOnce = { atRest: atRest.length, drawn: drawn.length };
 }
