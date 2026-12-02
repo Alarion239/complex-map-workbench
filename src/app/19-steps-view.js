@@ -239,11 +239,11 @@
     // Views.svOf, concept §6)
     const areas = S.shapes.some((s) => s.visible !== false && kindType(s) === 'area');
     const o = Views.svOf(S.view, areas, S.steps.length === 0);
-    SV.T = o.T; SV.scope = o.scope; SV.surf = o.surf; SV.links = STACK_LINK_DEFAULT;
+    SV.T = svAdopted('T', o.T); SV.scope = svAdopted('scope', o.scope); SV.surf = svAdopted('surf', o.surf); SV.links = STACK_LINK_DEFAULT;
     if (SV.els) setSeg(SV.els.scope, SV.scope);   // (the head's switch shows what the view opened on)
     // (the thread on plane 0, which it has arrived at: the next arrival at another plane is a change, and starts that
     // plane's glides' warm-up, svArrive)
-    SV.i = 0; SV.at = 0; SV.g.set(0);
+    { const i = svAdopted('i', 0); SV.i = i; SV.at = i; SV.g.set(i); }
   }
   // S.sv, the steps view's place, saved in the state, in links and kept by undo (Views.cleanSv; the speed is the state's, and
   // the device's setting for a state without one). svStore writes it before a save and an undo entry; a link and a scene
@@ -331,6 +331,7 @@
     svFollowRing();
     const P = svPlanes(), moving = !!(SV.anim || SV.play);
     i = Math.max(0, Math.min(P.length - 1, i));
+    svChoose('i', i, false);
     svPause(false);
     svKeepView();
     SV.span = null;
@@ -3163,9 +3164,9 @@
   }
   // a surface's name as the Surface control reads it: 'Surface: Plane'
   function svSurfaceLabel(v) { return `${$t('Surface')}: ${{ plane: $t('Plane'), sphere: $t('Sphere'), land: $t('Landscape'), stack: $t('Stack') }[v]}`; }
-  function svSetSurface(v) { SV.surf = v; if (v === 'sphere') prestartGlobe(); if (v === 'stack') stackChosen(); if (v !== 'plane') svPrestartSoon(300); svApply(); tourEmit('surface-changed', { s: v }); }
+  function svSetSurface(v) { svChoose('surf', v); if (v === 'sphere') prestartGlobe(); if (v === 'stack') stackChosen(); if (v !== 'plane') svPrestartSoon(300); svApply(); tourEmit('surface-changed', { s: v }); }
   function svSurfMenu() { svChoiceMenu(SV.els.surf1, SV.els.SURF, SV.surf, $t('Surface'), svSetSurface); }
-  function svSetScope(v) { SV.scope = v; svPrestartSoon(300); svSync(); requestRender('L'); tourEmit('scope-changed', { s: v }); }
+  function svSetScope(v) { svChoose('scope', v); svPrestartSoon(300); svSync(); requestRender('L'); tourEmit('scope-changed', { s: v }); }
   // the scope switch again, for the phone's Display sheet (the sheet shows it full width; svSync keeps it with the head's)
   function svSheetScope() {
     const el = seg(null, SV.scope, SV.els.SCOPES, svSetScope, $t('Where colour shows'), { cls: 'sv-seg sv-sheet-scope', loop: true });
@@ -3221,7 +3222,7 @@
   function svSetT(k) {
     // (a step shown alone is coloured from its own plane; the button says so, and so does the key)
     if (SV.alone) { svSay($t('The step shown alone is coloured from its own plane')); return; }
-    SV.T = k === svPlanes()[svPlanes().length - 1] ? -1 : k;
+    svChoose('T', k === svPlanes()[svPlanes().length - 1] ? -1 : k);
     svApply();
     save();
     tourEmit('colour-plane-set', { k });
@@ -3235,12 +3236,12 @@
   function svTourPlace(o) {
     if (!SV.els || !o) return false;
     const P = svPlanes();
-    if (o.T != null) SV.T = o.T < 0 || o.T >= P.length - 1 ? -1 : P[o.T];
-    if (o.scope) SV.scope = o.scope;
-    if (o.surf) SV.surf = o.surf;
+    if (o.T != null) svChoose('T', o.T < 0 || o.T >= P.length - 1 ? -1 : P[o.T]);
+    if (o.scope) svChoose('scope', o.scope);
+    if (o.surf) svChoose('surf', o.surf);
     if (o.scope || o.surf) svPrestartSoon(300);
     if (o.i != null) svPause(false);
-    if (o.i != null) { const i = Math.max(0, Math.min(P.length - 1, o.i | 0)); SV.anim = null; SV.g.max = P.length - 1; SV.g.set(i); SV.i = i; SV.at = i; }
+    if (o.i != null) { const i = Math.max(0, Math.min(P.length - 1, o.i | 0)); SV.anim = null; SV.g.max = P.length - 1; SV.g.set(i); SV.i = i; SV.at = i; svChoose('i', i, false); }
     svApply();
     save();
     return true;
