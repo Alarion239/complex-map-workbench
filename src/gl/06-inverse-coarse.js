@@ -48,12 +48,13 @@
   // ---- one walk for two looks of a shape's band (drawInverse's st.dist) ----
   // st.dist {keep}: the pass walks once into the float target distTex (uEdgeOnly 2: each pixel's nearest boundary and deepest fill),
   // draws its own band from it (uCoarse 3) and keeps it with the walk it came from (distOf, until the frame's end); st.dist {use}: a
-  // later draw of the same walk (the same shape, plane, view, size, plan objects and look's opacities) draws its band from that target
-  // alone, and any other walks its band itself. So do a dashed band (its line on or off by each candidate's arc), a scissored,
-  // half-size, saturating, REPT or globe draw, and a renderer that cannot draw into a float target (rtOK, the target's completeness;
-  // GLR.setBandWalkTarget(false) as if it could not, for tests). The target is on texture unit 6 only for its own draw (distDone
-  // unbinds it: a NEWT program samples unit 6 too). The target is RG32F, 8 bytes a pixel of the frame: a half float would round a distance
-  // near the band by up to 1/256 px, a level of the band's coverage. distKeeps, distUses: the draws each way (tests)
+  // later draw of the same walk (the same shape, plane, view, size, plan objects and look's opacities, and a glide's ties: tieW,
+  // tieRot) draws its band from that target alone, and any other walks its band itself. So do a dashed band (its line on or off by
+  // each candidate's arc), a scissored, half-size, saturating, REPT or globe draw, and a renderer that cannot draw into a float
+  // target (rtOK, the target's completeness; GLR.setBandWalkTarget(false) as if it could not, for tests). The target is on texture
+  // unit 6 only for its own draw (distDone unbinds it: a NEWT program samples unit 6 too). The target is RG32F, 8 bytes a pixel of
+  // the frame: a half float would round a distance near the band by up to 1/256 px, a level of the band's coverage. distKeeps,
+  // distUses: the draws each way (tests)
   let distTex = null, distFbo = null, distW = 0, distH = 0, distOf = null, distKeeps = 0, distUses = 0, distOK = true, distOn = true;
   // -> the target's framebuffer at w x h, or null when it is not complete
   function distTarget(w, h) {
@@ -81,7 +82,7 @@
     distTex = distFbo = distOf = null; distW = distH = 0; distOK = true;
   }
   // the walk a band of draw st is drawn from, to compare a kept one with
-  const distSig = (st, rec, fw, fh) => [st.shape, rec.stage, st.view.cx, st.view.cy, st.view.s, st.dpr, fw, fh, st.map, st.plan, st.prep, st.inv, st.carry && st.carry.s, st.nr, st.grow, st.look && st.look.alpha, st.look && st.look.alphaOwn];
+  const distSig = (st, rec, fw, fh) => [st.shape, rec.stage, st.view.cx, st.view.cy, st.view.s, st.dpr, fw, fh, st.map, st.plan, st.prep, st.inv, st.carry && st.carry.s, st.nr, st.grow, st.look && st.look.alpha, st.look && st.look.alphaOwn, st.tieW || 0, st.tieRot ? st.tieRot.join() : ''];
   // whether draw st (GLR.drawInverse's) would find the walk kept as its own: GLR.bandWalkHas, so a band that would not draws its mask first
   const distHas = (st) => { const rec = pack && pack.recs.get(st.shapeId ?? (st.shape && st.shape.id)); return !!(rec && distOf) && distSig(st, rec, fw, fh).every((x, i) => x === distOf[i]); };
   // before draw st's pass (program P, uniforms set, at uVp vp): its walk into distTex when it keeps one, and the band from distTex
