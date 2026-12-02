@@ -895,6 +895,8 @@ float invLeaf(Lf L, out bool cov) {
   if (uShStage > 0 && s > -1e37 && s < 1e37) s += uStageGrow;
   // (a footprint over which the chain bends, ixShapePx: in or out by its sign, no band; an anchor's answer, done, is
   // its own)
+  // (sLin: the level before the bend test takes its sign alone, from which a rough candidate's fill keeps away)
+  float sLin = s;
   if (!done && ixNonLin && s > -1e37 && s < 1e37) s = s > 0.0 ? 1e38 : -1e38;
   if (uEdgeOnly == 1 && s == s) {
     float on = 1.0;
@@ -906,7 +908,7 @@ float invLeaf(Lf L, out bool cov) {
     // (a rough candidate, ixShapePx's: its own bucket, and its fill alone beyond its rounding and the band's reach)
     if (!done && ixRough) {
       ixEdgeR = max(ixEdgeR, e); ixEdgeCR = max(ixEdgeCR, ec); ixFillR = max(ixFillR, f);
-      if (s > ixErrPx + max(uEdgeW, uEdgeCW) + 0.5) ixFill = 1.0;
+      if (sLin > ixErrPx + max(uEdgeW, uEdgeCW) + 0.5) ixFill = 1.0;
     } else {
       ixSmooth = true;
       ixEdge = max(ixEdge, e); ixEdgeC = max(ixEdgeC, ec); ixFill = max(ixFill, f);
