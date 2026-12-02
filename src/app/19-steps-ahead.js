@@ -331,7 +331,8 @@
       if (busy() || svAheadKey(paneL, null) !== key || !svAheadCan(M)) { stop(); return; }
       if (log.state === 'waiting') {
         log.waited = Math.round(performance.now() - t0);
-        if (!svReady().ready) { if (log.waited > AHEAD_PROBE_WAIT_MAX_MS) end('gave up', 'not ready'); else svAheadIdle(step); return; }
+        // (and while a series-reversion table for the view is built: its frames would be timed by Newton's method in its place)
+        if (!svReady().ready || glideRevPending()) { if (log.waited > AHEAD_PROBE_WAIT_MAX_MS) end('gave up', 'not ready'); else svAheadIdle(step); return; }
         log.state = 'drawing';
       }
       const t1 = performance.now(), f = svAheadDraw(R, ks[costs.length]);

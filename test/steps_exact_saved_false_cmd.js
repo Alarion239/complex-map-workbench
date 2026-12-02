@@ -1,9 +1,9 @@
-// A saved `exactImages: false` (a switch of old saves and links; exact images are always on, #1498) is read and ignored, in both
-// views: the page of a state that carries it is the page of the state without it.
+// A saved `exactImages: false` (a switch of old saves and links; exact images are always on, #1498) is read and ignored: the page of
+// a state that carries it is the page of the state without it.
 // - the steps view: at rest on a plane past the colour plane the frame is the frame without the key, and a glide frame is the same,
 //   drawn by the inverse pass ('inverse');
-// - the classic view: a region's image on X at a focused stage is drawn by the inverse pass ('inverse'), and the key is
-//   not kept in the figure's state.
+// - at rest on the last plane of [z², z²], past the colour plane (z), a region's image is drawn by the inverse pass ('inverse'), and
+//   the key is not kept in the figure's state.
 // A control: the measure tells two different frames apart (plane 0's rest frame against plane 1's).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -73,20 +73,21 @@ ok(`at rest the frame with a saved exactImages: false is the frame without it (a
 ok(`a glide frame with it is the one without it (at most ${SAME_SHARE * 100} % of the points differ)`, glideSame.share <= SAME_SHARE, glideSame);
 ok('a glide is drawn by the inverse pass with the saved key, as without it', base.glidePath === 'inverse' && saved.glidePath === 'inverse', info.glideRec);
 ok(`control: the measure tells plane 1's rest frame from plane 0's (over ${SAME_SHARE * 100} % of the points differ)`, ctl.share > SAME_SHARE, ctl);
-// the classic view: a region's path with the saved key
-const classicPath = async (extra) => {
-  // (X at stage 1 of [z², z²], focus 2: the plane w = z², where the region's image is drawn)
-  const st = state(Object.assign({ shapes: [{ id: 's1', kind: 'disc', c: [0.3, 0.1], r: 1, ci: 0, visible: true }], steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'pown', params: { n: 2 }, on: true }], focus: 2 }, extra));
-  await open(st, '&view=classic');
-  await settled({ max: START_WAIT, until: `typeof __cmwPaths === 'function'` });
+// a region's path at rest past the colour plane, with the saved key and without it
+const restPath = async (extra) => {
+  // (the last plane of [z², z²], the colour plane z: the region's image is carried there)
+  const st = state(Object.assign({ shapes: [{ id: 's1', kind: 'disc', c: [0.3, 0.1], r: 1, ci: 0, visible: true }], steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'pown', params: { n: 2 }, on: true }] }, extra));
+  await open(st, '&view=steps');
+  await settled({ max: START_WAIT, until: `typeof __cmwPaths === 'function' && typeof __cmwSteps === 'function'` });
+  await ev(`(__cmwSteps({ T: 0 }), __cmwSteps({ go: 2, now: true }), 1)`);
+  await settled({ max: START_WAIT, until: '__cmwSteps().i === 2 && !__cmwSteps().moving' });
   await drawn();
   return { paths: await evJson(`JSON.stringify(__cmwPaths())`), kept: await ev(`'exactImages' in (__cmwFigureState() || {})`) };
 };
-const cBase = await classicPath({}), cSaved = await classicPath({ exactImages: false });
-// (X at stage 0 draws the source plane, an identity map that is always forward: the image is X's at the focused stage)
+const rBase = await restPath({}), rSaved = await restPath({ exactImages: false });
 const pick = (r) => r.paths.filter((e) => e.id === 's1' && e.role === 'L').map((e) => ({ role: e.role, path: e.path, reason: e.reason }));
-info.classic = { base: pick(cBase), saved: pick(cSaved), kept: cSaved.kept };
-ok('classic: a region is drawn by the inverse pass (the control: no key)', pick(cBase).length > 0 && pick(cBase).every((e) => e.path === 'inverse'), info.classic.base);
-ok('classic: with a saved exactImages: false the same region is drawn by the inverse pass too', pick(cSaved).length > 0 && pick(cSaved).every((e) => e.path === 'inverse'), info.classic.saved);
-ok('classic: the saved key is not kept in the figure\'s state', cSaved.kept === false, info.classic.kept);
+info.restPath = { base: pick(rBase), saved: pick(rSaved), kept: rSaved.kept };
+ok('at rest past the colour plane: a region is drawn by the inverse pass (the control: no key)', pick(rBase).length > 0 && pick(rBase).every((e) => e.path === 'inverse'), info.restPath.base);
+ok('at rest past the colour plane: with a saved exactImages: false the same region is drawn by the inverse pass too', pick(rSaved).length > 0 && pick(rSaved).every((e) => e.path === 'inverse'), info.restPath.saved);
+ok('the saved key is not kept in the figure\'s state', rSaved.kept === false, info.restPath.kept);
 return { pass: fails.length === 0, fails, info };

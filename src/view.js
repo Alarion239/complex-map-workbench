@@ -281,7 +281,7 @@ const Views = (() => {
     if (mode === 'sphere') return sphereMode === 'color' ? 'L' : 'R';
     return 'R';
   }
-  // The steps view's state (behind ?view=steps): S.sv = {at, T, scope, surf, links, cam, speed, alone}. at: the shown position in
+  // The steps view's state: S.sv = {at, T, scope, surf, links, cam, speed, alone}. at: the shown position in
   // planes, fractional when the view is parked between two; T: the colour plane's stage (-1: the last plane); scope:
   // 'all' | 'in' (Inside regions); surf: 'plane' | 'sphere' | 'land' | 'stack'; links: the Stack's connectors, 'straight' |
   // 'curved'; speed: the glide's setting, one of the four, kept per state so a shared link plays at

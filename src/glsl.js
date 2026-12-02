@@ -3328,10 +3328,11 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
       sigs.push(r.ops.map(Inverse.opSig));
       r.ops.forEach((o, n) => ops.push({ kind: o.kind, step: i + 1, node: n, op: o }));
     });
-    const key = JSON.stringify(['inv2', sigs]);
     // (the limit and the count are Inverse's: Inverse.programOps counts the same ops, and its plans hold at most OPS_MAX)
-    // (a REV op reads its table from the program's two textures: one table a program, GLSLRoots.revTables)
-    if (ops.filter((o) => o.kind !== 'X').length > Inverse.OPS_MAX || GLSLRoots.revTables(ops).length > 1) return { ok: false, reason: GLSLRoots.revTables(ops).length > 1 ? 'two series-reversion tables' : 'chain too long', key };
+    // (a REV op reads its table from the program's two textures: one table a program, GLSLRoots.revTables; the reason the
+    // first limit the program exceeds)
+    const key = JSON.stringify(['inv2', sigs]), revs = GLSLRoots.revTables(ops), long = ops.filter((o) => o.kind !== 'X').length > Inverse.OPS_MAX;
+    if (long || revs.length > 1) return { ok: false, reason: long ? 'chain too long' : 'two series-reversion tables', key };
     let slots = 0;
     ops.forEach((o, j) => { o.j = j; o.cell = slots; slots += ixSlots(o); });
     const S = Math.max(1, slots), N = Math.max(1, ops.length);
@@ -3373,7 +3374,7 @@ uniform bool uIxStopMobOn; uniform float uIxPAccInP;
     const { lib, walker, nr } = txt;
     let vals = null;
     return {
-      ok: true, key, srcKey, lib, walker, nr, nOps: ops.length, slots: S, rev: GLSLRoots.revTables(ops)[0] || null,
+      ok: true, key, srcKey, lib, walker, nr, nOps: ops.length, slots: S, rev: revs[0] || null,
       ops: ops.map((o) => ({ kind: o.kind, step: o.step, node: o.node, j: o.j, cell: o.cell })),
       fill(out) {
         if (!vals) {

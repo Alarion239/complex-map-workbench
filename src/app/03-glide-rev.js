@@ -33,8 +33,15 @@
   // (revFailed: the requests whose build failed or whose table does not fit the GPU, not asked for again)
   let revWorker = null, revCur = null, revWarm = null, revBusy = null, revWant = null, revSeq = 0, revWarming = false;
   const revFailed = new Set();
-  // (revOff: the test hook's switch, every glide by Newton's method as before)
+  // (the steps whose REV programs a warmed table has linked, each with what its glide's programs depend on besides the
+  // table: the chain, the surface, the scope, the slider's T and the colour style, revLinkKey)
+  const revLinked = new Set();
+  const revLinkKey = (step) => [step, chainSig[nSteps()], SV.surf, SV.scope, svT(), S.dc].join('|');
+  // (revOff: the test hook's switch, every glide by Newton's method as before; revLands, revTakes: the last tables landed
+  // and taken into use, [id, whether a glide, a play or a scrub was under way], for the test hook)
   let revOff = false;
+  const revLands = [], revTakes = [];
+  const revLog = (a, id) => { a.push([id, svGliding()]); if (a.length > 8) a.shift(); };
   // (whether box a, or no box, lies inside box B; the box of boxes bs, null ones left out)
   const revIn = (a, B) => !a || (a.x0 >= B.x0 && a.x1 <= B.x1 && a.y0 >= B.y0 && a.y1 <= B.y1);
   const revHull = (bs) => bs.reduce((h, b) => (!b ? h : !h ? Object.assign({}, b) : { x0: Math.min(h.x0, b.x0), x1: Math.max(h.x1, b.x1), y0: Math.min(h.y0, b.y0), y1: Math.max(h.y1, b.y1) }), null);
@@ -72,6 +79,8 @@
     return revCur && revViewIn(revCur) ? revCur : null;
   };
   const glideRevKey = () => { const r = revFor(); return r ? r.id : 0; };
+  // (whether a table for the view is being built: a frame drawn now would be drawn without it)
+  const glideRevPending = () => !revOff && !!revBusy && revViewIn(revBusy);
   // (the warming table's number, else the one in use's, marked where it does not cover the view)
   const glideRevWarmKey = () => { const r = revOff ? null : revWarm || revCur; return r ? `${r.id}${revViewIn(r) ? '' : '~'}` : 0; };
   // f() run as a warm job of the steps view's: its plans take the warming table
@@ -118,8 +127,10 @@
   function revStart(q) {
     const w = revWorkerOf();
     if (!w) return;
-    revBusy = Object.assign({ id: ++revSeq }, q);
-    w.postMessage({ id: revBusy.id, step: q.step, S: q.S, V: q.V, tol: q.tol, K: REV_K });
+    revBusy = Object.assign({ id: ++revSeq, t0: performance.now() }, q);
+    const m = { id: revBusy.id, step: q.step, S: q.S, V: q.V, tol: q.tol, K: REV_K };
+    if (revHold) revHeld = m;
+    else w.postMessage(m);
   }
   function revLanded(e) {
     const d = e.data, q = revBusy;
@@ -127,29 +138,44 @@
     revBusy = null;
     if (d.error || d.failed) revFailed.add(q.key);
     else {
+      revLog(revLands, q.id);
       const tab = Reversion.fromPacked(d.packed);
       tab.gpu = d.gpu;
-      if (revWarm) GLR.revFree(revWarm.tab);
-      revWarm = Object.assign({ tab, ms: d.ms, cells: d.cells }, q);
-      // (the steps view's warm jobs queued again, svInvKey naming the warming table; with none to run it is taken at once)
-      svPrestartInv();
+      if (revWarm) { GLR.revFree(revWarm.tab); revWarm = null; }
+      const r = Object.assign({ tab, ms: d.ms, cells: d.cells }, q);
+      // (a step whose REV programs a table has linked, in this chain and look, takes the next at once: they read a table
+      // through their uniforms and its two textures alone, so the programs are the same. Else the steps view's warm jobs
+      // are queued again, svInvKey naming the warming table; with none to run it is taken at once)
+      // (under a glide, a play or a scrub it waits as the warming table, taken in at the next frame with nothing moving:
+      // glideRevRest)
+      if (revLinked.has(revLinkKey(q.step)) && !svGliding()) revTakeIn(r);
+      else { revWarm = r; if (!revLinked.has(revLinkKey(q.step))) svPrestartInv(); }
     }
     if (revWant) { const n = revWant; revWant = null; if (!revCovers(revWarm || revCur, n)) revStart(n); }
   }
-  // the warming table taken into use, once the steps view's warm jobs for it are done and no glide is under way
-  function glideRevWarmed() {
-    if (!revWarm || SV.anim || svInvWarmKey !== svInvKey() || svInvJobs.length || svInvFlushing) return;
+  // table r taken into use; parked between two planes, the frame on the page, drawn without it at the thread's place and
+  // the view (revPageKey), fades out over its (glideRevFade)
+  function revTakeIn(r) {
+    revLog(revTakes, r.id);
     if (revCur) GLR.revFree(revCur.tab);
-    revCur = revWarm; revWarm = null;
-    // (parked between two planes, the frame on the page, drawn without the table, fades out over the table's: glideRevFade)
-    if (svParked() && paneL && paneL.pw) {
+    revCur = r;
+    if (svParked() && paneL && paneL.pw && revPageKey === revFadeKey(paneL)) {
       revFadeCv = svCanvas(revFadeCv, paneL);
       revFadeCv.getContext('2d').drawImage(paneL.ctx.canvas, 0, 0);
-      revFade = { id: revCur.id, key: revFadeKey(paneL), t0: null, alphas: [] };
+      revFade = { id: r.id, key: revFadeKey(paneL), t0: null, alphas: [] };
     }
+    requestRender('L');
+  }
+  // the warming table taken into use, once the steps view's warm jobs for it are done and no glide, play or scrub is under
+  // way; its step's REV programs are then linked (revLinked)
+  function glideRevWarmed() {
+    if (!revWarm || svGliding() || svInvWarmKey !== svInvKey() || svInvJobs.length || svInvFlushing) return;
+    const r = revWarm;
+    revWarm = null;
+    revLinked.add(revLinkKey(r.step));
+    revTakeIn(r);
     // (the jobs just run planned with it: the glides the key now names are the ones made ready)
     svInvWarmKey = svInvKey();
-    requestRender('L');
   }
   // A table taken into use while the thread is parked between two planes changes the frame there at once (Newton's method
   // drew it, missing preimages where the table finds them): the frame it replaces fades out over REV_FADE_MS above the
@@ -158,11 +184,15 @@
   // frames and their probes, a d/dz glide's ends). revFade: {id (the table taken into use), key, t0 (its first frame's
   // time), alphas (the opacities drawn, for the test hook)}; the copy (revFadeCv) is let go when it ends
   const REV_FADE_MS = 400;
-  let revFade = null, revFadeCv = null, revFadeLast = null;
+  // (revPageKey: the thread's place, the view and the pane of the frame on the page when it is one parked between two
+  // planes, else null)
+  let revFade = null, revFadeCv = null, revFadeLast = null, revPageKey = null;
   const revFadeKey = (pane) => [SV.g.x, S.srcView.cx, S.srcView.cy, S.srcView.s, pane.pw, pane.ph].join('|');
   function glideRevFade(pane) {
+    if (pane !== paneL) return;
+    revPageKey = svParked() ? revFadeKey(pane) : null;
     const f = revFade;
-    if (!f || pane !== paneL) return;
+    if (!f) return;
     const now = performance.now();
     if (f.t0 === null) f.t0 = now;
     const a = 1 - (now - f.t0) / REV_FADE_MS;
@@ -171,9 +201,18 @@
     f.alphas.push(+a.toFixed(3));
     requestRender('L');
   }
-  // (each frame of the steps view's, Inside regions: at rest with the glides made ready under another key, as after a view
+  // canvas cv (svCanvas's, the pane's size in device pixels) drawn over the pane at opacity alpha: the frame a table
+  // replaces faded over its (glideRevFade), and plane b's picture over plane a's in the steps view's jump (svJump)
+  function svFadeOver(pane, cv, alpha) {
+    pane.ctx.save(); pane.ctx.setTransform(1, 0, 0, 1, 0, 0); pane.ctx.globalAlpha = alpha; pane.ctx.drawImage(cv, 0, 0); pane.ctx.restore();
+  }
+  // (each frame of the steps view's: on the page's pane, the last frame's colour layer's record kept as revColLast for
+  // glideRevAwait and made again by this frame (glideRevKeep); a linked step's table that landed while something moved
+  // taken in once nothing does; Inside regions, at rest with the glides made ready under another key, as after a view
   // that leaves or enters a table's cover, they are made ready again, and their plans ask for a table)
-  function glideRevRest() {
+  function glideRevRest(pane) {
+    if (pane === paneL) { revColLast = revColV; revColV = null; revPageKey = null; }
+    if (revWarm && revLinked.has(revLinkKey(revWarm.step)) && !svGliding()) { const r = revWarm; revWarm = null; revTakeIn(r); }
     if (SV.scope !== 'in' || svMoving() || svInvJobs.length || svInvFlushing || svInvWarmKey === null || svInvWarmKey === svInvKey()) return;
     svPrestartInv();
   }
@@ -189,11 +228,16 @@
     return r && revCovers(r, q) ? r.tab : null;
   }
   // the test hook's view: {key (glideRevKey), cur and warm ({id, step, ms, cells, S}: the table in use and one being warmed),
-  // busy (a build under way), failed (the requests not asked for again), off, fading (a fade under way, glideRevFade) and
-  // fade ({id: the table it led to, alphas: the opacities drawn}, the one under way or the last one's)}; o.off: every glide
-  // by Newton's method
+  // busy (a build under way), failed (the requests not asked for again), off, fading (a fade under way, glideRevFade),
+  // fade ({id: the table it led to, alphas: the opacities drawn}, the one under way or the last one's), awaiting (a parked
+  // frame waiting while its table is built, glideRevAwait), awaitN (the frames so drawn) and jobs (the
+  // steps view's warm jobs: warm, made ready under the key in force, and left, still queued), lands and takes (revLands,
+  // revTakes)}; o.off: every
+  // glide by Newton's method; o.hold: a build asked for is held, its message not sent, until o.hold is false
   function glideRevHook(o) {
     if (o && 'off' in o) { revOff = !!o.off; requestRender('L'); }
+    // (a held build let go starts then: the wait's bound and its cap count from it)
+    if (o && 'hold' in o) { revHold = !!o.hold; if (!revHold && revHeld && revWorker) { if (revBusy) revBusy.t0 = performance.now(); if (revAwait) revAwait.t0 = performance.now(); revWorker.postMessage(revHeld); revHeld = null; } }
     const sum = (r) => (r ? { id: r.id, step: r.step, ms: Math.round(r.ms), cells: r.cells, S: r.S } : null);
-    return { key: glideRevKey(), cur: sum(revCur), warm: sum(revWarm), busy: !!revBusy, failed: [...revFailed], off: revOff, fading: !!revFade, fade: revFade ? { id: revFade.id, alphas: revFade.alphas } : revFadeLast };
+    return { key: glideRevKey(), cur: sum(revCur), warm: sum(revWarm), busy: !!revBusy, failed: [...revFailed], off: revOff, fading: !!revFade, fade: revFade ? { id: revFade.id, alphas: revFade.alphas } : revFadeLast, awaiting: !!revAwait, awaitN: revAwaitN, jobs: { warm: svInvWarmKey === svInvKey(), left: svInvJobs.length }, lands: revLands.slice(), takes: revTakes.slice(), awaitWhy: revAwaitWhy };
   }
