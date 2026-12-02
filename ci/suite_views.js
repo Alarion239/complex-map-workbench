@@ -103,6 +103,7 @@ const VIEWS = {
   'steps_glide_morph_cmd.js': steps(),
   'steps_glide_cut_cmd.js': steps(),
   'steps_glide_plots_keep_cmd.js': steps({ pin: true }),
+  'steps_stage_lines_cmd.js': steps({ pin: true }),
   'steps_glide_half_cmd.js': steps({ pin: true }),
   'steps_glide_arrive_cmd.js': steps({ pin: true }),
   'steps_glide_first_cmd.js': steps({ pin: true }),

@@ -5,7 +5,7 @@
    "clock": 50,
    "reps": 2,
    "places": 4,
-   "made": "c2503ff01a51ca8c92fefa1126ac76a1c6c11767",
+   "made": "ae158768b61a7b30211a3efc3f09cab118f4c2dc",
    "scenes": {
     "poly": {
      "frames": 144,
@@ -14,7 +14,7 @@
      "verts": 1892793.4167,
      "mpx": 8.6777,
      "full": 13.75,
-     "uni": 691.8194,
+     "uni": 49.0417,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -49,7 +49,7 @@
      "verts": 36982,
      "mpx": 2.5854,
      "full": 4.2222,
-     "uni": 105.25,
+     "uni": 14.1944,
      "pass": {
       "begin": 0.9444,
       "blit": 0.9444,
@@ -78,7 +78,7 @@
      "verts": 771438.2083,
      "mpx": 3.9338,
      "full": 6.25,
-     "uni": 142.3056,
+     "uni": 28.6389,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -109,7 +109,7 @@
      "verts": 771434.2083,
      "mpx": 3.1197,
      "full": 4.9167,
-     "uni": 137.8611,
+     "uni": 28.6528,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -139,10 +139,10 @@
      "frames": 144,
      "draws": 28.7917,
      "draws50": 11,
-     "verts": 3997929.4028,
-     "mpx": 15.5555,
+     "verts": 4001541,
+     "mpx": 15.5561,
      "full": 24.5,
-     "uni": 1341.8194,
+     "uni": 119.0833,
      "pass": {
       "begin": 0.9722,
       "blit": 0.9722,
@@ -177,7 +177,7 @@
      "verts": 1298037.9861,
      "mpx": 16.8236,
      "full": 26.2222,
-     "uni": 477.8472,
+     "uni": 58.8194,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -185,18 +185,18 @@
       "drawLandscape": 0.9722,
       "fitDist": 0.9722,
       "landGeom": 0.9722,
-      "onReady": 0.5486,
+      "onReady": 0.5903,
       "prestartLand": 0.0208,
-      "prestartModes": 0.0139,
+      "prestartModes": 0.0208,
       "reptPendingTake": 0.9722,
-      "warmBarStep": 0.5278
+      "warmBarStep": 0.5556
      },
      "passDraws": {
       "drawLandscape": 28.0833
      }
     },
     "cpoly": {
-     "frames": 719,
+     "frames": 720,
      "draws": 0,
      "draws50": 0,
      "verts": 0,
@@ -204,7 +204,7 @@
      "full": 0,
      "uni": 0,
      "pass": {
-      "phaseRGB": 20.2503
+      "phaseRGB": 14.4444
      },
      "passDraws": {},
      "classic": true
@@ -251,6 +251,14 @@
      ],
      "why": "the DH hatch fade: GLR.layerMix, one full-buffer draw in 0.39 of frames (#2835, #2816)",
      "made": "c2503ff01a51ca8c92fefa1126ac76a1c6c11767"
+    },
+    {
+     "keys": [
+      "pull verts",
+      "pull mpx"
+     ],
+     "why": "#2846: the line job refines a later plane's shape at rest, so plane 2's halfplane always draws its refined outline (1103 segments, not 1001 when its first refinement missed the frame's budget); measured twice, the same counts",
+     "made": "ae158768b61a7b30211a3efc3f09cab118f4c2dc"
     }
    ],
    "setup": [
