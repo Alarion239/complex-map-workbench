@@ -805,6 +805,25 @@ section('(j) shape geometry');
   const bLow = Inverse.imageBox(G, { kind: 'halfplane', a: [1, 0], b: [0, 0] }, addI, TAU, { mob: cay, poles: [C(0, -1)] });
   check('imageBox: pole in the closure gives farCover', !Number.isFinite(bLow.lo) && bLow.farCover);
   const bC = Inverse.imageBox(G, { kind: 'disc', c: [0, -1], r: 0.5, complement: true }, addR, TAU, { mob: cay });
+  // the whole plane (the steps view's sentinel, whole: true) through entire steps into an additive family: far cover, as
+  // for a prefix pole in the shape's interior (#2823's z² + 1 then exp, #2841's z³ then cos); not through 1/z (a pole),
+  // not into a log family (z^{1+i} then a root: its far members reach one way), and not for a user's complement disc
+  const ALL = { kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true, whole: true };
+  const SQ1 = [{ kind: 'IPOW', p: { n: 2 } }, { kind: 'AFF', p: { a: C(1, 0), b: C(1, 0) } }];
+  const fc = (ops, shape, coord) => Inverse.imageBox(ops, shape, coord, 1);
+  const bAll = fc(SQ1, ALL, addR);
+  check('imageBox: the whole plane through z² + 1 into an additive family has far cover', !Number.isFinite(bAll.lo) && !Number.isFinite(bAll.hi) && bAll.farCover === true, JSON.stringify(bAll));
+  check('imageBox: the whole plane through z³ into an additive family (then cos) has far cover', fc([{ kind: 'IPOW', p: { n: 3 } }], ALL, addR).farCover === true);
+  check('imageBox: the whole plane through exp into an additive family has far cover', fc([{ kind: 'EXP', p: {} }], ALL, addR).farCover === true);
+  check('imageBox: the whole plane through 1/z has no far cover', fc([{ kind: 'IPOW', p: { n: -1 } }], ALL, addR).farCover === false);
+  // (a branch of u^s covers ℂ less 0 only when |s|² ≥ Re s: √u's image is the right half-plane, so √z then exp misses |w| < 1)
+  check('imageBox: the whole plane through √z (then exp) has no far cover', fc([{ kind: 'ROOTPOW', p: { s: C(0.5, 0) } }], ALL, addR).farCover === false);
+  check('imageBox: the whole plane through z^{2.5} (then exp) has far cover', fc([{ kind: 'ROOTPOW', p: { s: C(2.5, 0) } }], ALL, addR).farCover === true);
+  check('imageBox: the whole plane through e^{L0 z} with L0 = 0 (a constant) has no far cover', fc([{ kind: 'EXPC', p: { L0: C(0, 0) } }], ALL, addR).farCover === false);
+  const logC = Object.assign((u) => Math.log(CX.abs(u)), { kind: 'log' });
+  check('imageBox: the whole plane through z^{1+i} into a log family (a root) has no far cover', fc([{ kind: 'ROOTPOW', p: { s: C(1, 1) } }], ALL, logC).farCover === false);
+  check('imageBox: a user complement disc through z² + 1 has no far cover', fc(SQ1, { kind: 'disc', c: [0, 0], r: 1, complement: true }, addR).farCover === false);
+  check('imageBox: a half-plane through z² + 1 has no far cover', fc(SQ1, { kind: 'halfplane', a: [0, 0], b: [1, 0] }, addR).farCover === false);
   check('imageBox Cayley(|z + i| > 0.5) is bounded', Number.isFinite(bC.lo) && Number.isFinite(bC.hi));
   // dense check of the Möbius boxes
   for (const sh of [H, { kind: 'halfplane', a: [0, 1], b: [1, 1] }, { kind: 'disc', c: [0, -1], r: 0.5, complement: true }, { kind: 'sector', c: [0, 0.5], r: 0, t1: 20, t2: 150 }]) {
