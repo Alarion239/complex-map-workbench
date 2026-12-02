@@ -132,8 +132,11 @@ for (const [from, x, at] of [[1, 1.4, 1], [1, 1.6, 2], [1, 1.999, 2], [1, 1.9999
 // at 1.6 and at the glide's last frames w₂'s, and from w₂ back the same (#2831).
 const keyAt = async (surf, from, x) => {
   await ev(`__cmwSteps({ scope: 'in', surf: '${surf}', go: ${from}, now: true }); 1`);
-  await settled({ max: 60000 });
-  if (x !== from) { await ev(`__cmwSteps({ x: ${x} }); 1`); await settled({ max: 60000 }); }
+  ok(`the glide to w${'₀₁₂'[from]} came to rest before the keys were read`, (await settled({ max: 60000, until: `Math.abs(__cmwSteps().x - ${from}) < 1e-9 && !__cmwSteps().anim` })).ok, { surf, from });
+  if (x !== from) {
+    await ev(`__cmwSteps({ x: ${x} }); 1`);
+    ok(`the frame held at x = ${x} settled before the keys were read`, (await settled({ max: 60000, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-9 && GLR.pendingLinks === 0` })).ok, { surf, from, x });
+  }
   await ev(`await ${rAF2}; 1`);
   return ev(`(() => { const l = __cmwLegend(); return l.caption; })()`);
 };
@@ -147,5 +150,18 @@ for (const [surf, what] of [['land', 'the Height key'], ['plane', "the colour ke
     info.keyWords[surf].held[`${from}→${x}`] = n;
     ok(`${what} held at x = ${x} (from w${'₀₁₂'[from]}) reads the line it has at rest on w${'₀₁₂'[at]}`, n === rest[at], { n, rest: rest[at] });
   }
+}
+// the export's key on a frame held mid-glide (__cmwFig.svKey with no position: the frame as it is) names the same plane as the pane's keys
+const figKeyAt = async (from, x) => {
+  await keyAt('plane', from, x);
+  return ev(`(() => { const k = __cmwFig.svKey(); return JSON.stringify({ title: k.title, name: k.name, carried: k.carried && k.carried.from }); })()`);
+};
+const figRest = { 1: await figKeyAt(1, 1), 2: await figKeyAt(2, 2) };
+info.figKey = { rest: figRest, held: {} };
+ok('control: the export key differs at rest on w₁ and on w₂', figRest[1] !== figRest[2], figRest);
+for (const [from, x, at] of [[1, 1.4, 1], [1, 1.6, 2], [2, 1.4, 1]]) {
+  const n = await figKeyAt(from, x);
+  info.figKey.held[`${from}→${x}`] = n;
+  ok(`the export key held at x = ${x} (from w${'₀₁₂'[from]}) is the one it has at rest on w${'₀₁₂'[at]}`, n === figRest[at], { n, rest: figRest[at] });
 }
 return { pass: fails.length === 0, fails, info };
