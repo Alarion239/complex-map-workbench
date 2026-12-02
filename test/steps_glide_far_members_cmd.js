@@ -17,10 +17,13 @@
 // And a glide frame whose candidates are all rough keeps its band. The scene is the pull scene with a disc on plane 3,
 // |w| < R_DEEP, whose band in the glide's frame at x 2.3 crosses w = 0. It is held there at ×1e5 about 0 (DEEP), where
 // the points over w carry some 6 px of rounding at plane 0 (±1.14i) and about 0.8 px at plane 2, and the frame's own is
-// under 0.1 px. Both ways, in at least LINE_MIN of the rows of the pane's middle LINE_ROWS, a pixel within LINE_REACH of
-// the middle column differs from the pixels LINE_SIDE px to its left and right by more than LINE_TOL in a channel: a
-// line, where without the band the fill's edge is a step. (A frame at rest draws no band pass: its later planes' regions
-// are the colour pass's.)
+// under 0.1 px. By the walk (the whole path's candidates there, 6 px off, draw no band, as on the base), in at least
+// LINE_MIN of the rows of the pane's middle LINE_ROWS, a pixel within LINE_REACH of the middle column differs from the
+// pixels LINE_SIDE px to its left and right by more than LINE_TOL in a channel: a line, where without the band the
+// fill's edge is a step; and the line is the band's own width: in at most LINE_WIDE_MAX of those rows are more than
+// LINE_WIDE of the pixels within LINE_REACH of the middle column more than LINE_TOL from both pixels LINE_SIDE px from
+// it (a footprint widened past the chain's bend drew a band some px wide, with pale ticks beside it). (A frame at rest
+// draws no band pass: its later planes' regions are the colour pass's.)
 // The scenes: the pull scene (z² → +1 → exp, shapes on planes 0-3; the annulus on plane 3 is a strip of plane 2 whose
 // lines the far members carried) at ×1 and ×4, and (0.8 + 0.3i)z + 0.5 then exp with a disc on plane 2, whose glide has the whole
 // path alone (invEdgeAlt needs a step before the glide's). The bands and outlines shown, colour from z, Paths off.
@@ -33,7 +36,7 @@ const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }
 const { DRAWN, openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
 const { grab, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const MAX_APART = 0, WAIT = 60000, US = [5e-6, 5e-5], WAY_TOL = 16;
-const DEEP = 1.1e7, X_DEEP = 2.3, R_DEEP = Math.exp(Math.log(0.91) / 0.3), LINE_ROWS = [0.1, 0.9], LINE_REACH = 6, LINE_SIDE = 10, LINE_TOL = 32, LINE_MIN = 0.9;
+const DEEP = 1.1e7, X_DEEP = 2.3, R_DEEP = Math.exp(Math.log(0.91) / 0.3), LINE_ROWS = [0.1, 0.9], LINE_REACH = 6, LINE_SIDE = 10, LINE_TOL = 32, LINE_MIN = 0.9, LINE_WIDE = 2, LINE_WIDE_MAX = 0.1;
 await view(1440, 900, false, false);
 const PULL_SHAPES = [{ id: 's1', kind: 'disc', c: [0.2, 0.1], r: 0.5 }, { id: 's2', kind: 'disc', c: [1, 0.5], r: 0.6, stage: 1 },
   { id: 's3', kind: 'halfplane', a: [1.5, 0], b: [1.5, 1], stage: 2 }, { id: 's4', kind: 'annulus', c: [0, 0], r1: 2, r2: 5, stage: 3 }];
@@ -80,16 +83,20 @@ for (const [name, steps, shapes, a, ways, scale] of SCENES) {
   }
   await ev(`__cmwForceForward([]); 1`);
 }
-// (the share of the rows of the kept frame tag, within LINE_ROWS of the pane's height, with a line about its middle column)
+// (of the rows of the kept frame tag within LINE_ROWS of the pane's height: lines, the share with a line about its
+// middle column; wide, the share whose line is wider than LINE_WIDE)
 const lineRows = (tag) => ev(`(() => {
   const c = document.getElementById('canvasL'), W = c.width, H = c.height, P = window.__heldPx[${JSON.stringify(tag)}];
   if (!P) return null;
   const at = (x, y, k) => P[4 * (y * W + x) + k], mid = Math.round(W / 2), apart = (x0, x1, y) => [0, 1, 2].some((k) => Math.abs(at(x0, y, k) - at(x1, y, k)) > ${LINE_TOL});
-  let n = 0, lines = 0;
+  let n = 0, lines = 0, wide = 0;
   for (let y = Math.round(${LINE_ROWS[0]} * H); y < Math.round(${LINE_ROWS[1]} * H); y++, n++) {
     for (let x = mid - ${LINE_REACH}; x <= mid + ${LINE_REACH}; x++) if (apart(x, x - ${LINE_SIDE}, y) && apart(x, x + ${LINE_SIDE}, y)) { lines++; break; }
+    let w = 0;
+    for (let x = mid - ${LINE_REACH}; x <= mid + ${LINE_REACH}; x++) if (apart(x, mid - ${LINE_SIDE}, y) && apart(x, mid + ${LINE_SIDE}, y)) w++;
+    if (w > ${LINE_WIDE}) wide++;
   }
-  return +(lines / n).toFixed(4);
+  return { lines: +(lines / n).toFixed(4), wide: +(wide / n).toFixed(4) };
 })()`);
 {
   const name = `pull with |w| < ${R_DEEP.toFixed(4)} on plane 3 at ×${DEEP / 110}, held at x ${X_DEEP}`;
@@ -97,7 +104,7 @@ const lineRows = (tag) => ev(`(() => {
   await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: 'all', T: 0 }); 1`);
   await ev(`__cmwSteps({ go: 2, now: true }); 1`);
   ok(`${name}: at rest on plane 2 and drawn`, (await settled({ max: WAIT, until: `__cmwSteps().stage === 2 && !__cmwSteps().moving && ${DRAWN}` })).ok, null);
-  for (const [way, ids] of [WALK, WHOLE]) {
+  for (const [way, ids] of [WALK]) {
     const at = `${name}, ${way}`;
     await ev(`__cmwForceForward(${JSON.stringify(ids)}); 1`);
     await ev(`__cmwSteps({ x: ${X_DEEP + 1e-4} }); 1`);
@@ -105,9 +112,10 @@ const lineRows = (tag) => ev(`(() => {
     await ev(`__cmwSteps({ x: ${X_DEEP} }); 1`);
     ok(`${at}: held and drawn`, (await settled({ max: WAIT, until: `Math.abs(__cmwSteps().x - ${X_DEEP}) < 1e-9 && ${DRAWN}` })).ok, null);
     ok(`${at}: the frame is still`, await grab(at), null);
-    const r = info[at] = { g: await ev('(g => g && { u: g.u, path: g.path })(__cmwSteps().glide)'), lines: await lineRows(at) };
+    const r = info[at] = { g: await ev('(g => g && { u: g.u, path: g.path })(__cmwSteps().glide)'), ...(await lineRows(at)) };
     ok(`${at}: control: the held frame is the inverse pass's`, !!r.g && r.g.path === 'inverse', r);
     ok(`${at}: the disc's band is drawn (a line about the middle column in at least ${LINE_MIN} of the rows)`, r.lines != null && r.lines >= LINE_MIN, r);
+    ok(`${at}: the band is its own width (wider than ${LINE_WIDE} px in at most ${LINE_WIDE_MAX} of the rows)`, r.wide != null && r.wide <= LINE_WIDE_MAX, r);
   }
   await ev(`__cmwForceForward([]); 1`);
 }

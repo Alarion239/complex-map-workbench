@@ -144,16 +144,19 @@ const float IX_BEND = 0.25;
 // of its point at the walk's plane and of its image at the shape's plane, each two ulps in px of the footprint there; a
 // step between the two that rounds more than either is not bounded by it. Such are the far members of an exp step's
 // zoom path, v + 2 pi i k / t at a small t, whose points at plane 0 are some 1 / t away and whose chain to the shape's
-// plane places their boundary tens of px off where the front member's does. A rough candidate's differences are taken
-// over its footprint widened to IX_DIFF_REL of its point (past its rounding, which would leave them 0). Its band and
+// plane places their boundary tens of px off where the front member's does. A rough candidate whose point at the walk's
+// plane rounds by IX_WIDEN_PX or more (its footprint two ulps or less, over which its differences are 0 or one ulp's
+// step), ixWide, takes them over its footprint widened to IX_DIFF_REL of its point, for its fill's level alone: it draws
+// no band, as with differences of 0 it drew none, since a footprint so widened bends with the chain (a band some px
+// wide, with ticks beside it). Below IX_WIDEN_PX they are over the footprint itself. Its band and
 // fill go to their own bucket (ixEdgeR, ixEdgeCR, ixFillR), drawn only at a pixel where no smooth candidate is found
 // (ixSmooth): a deep zoom at a point whose candidates are all rough draws as without the rule. Where a smooth candidate
 // is found, the boundary is the one it draws, as the front member's for an exp step's far members, and the rough
 // candidate adds its fill alone, farther than its rounding and the band's reach from its boundary. The magnitudes are
 // cx_abs's: length() overflows past 1.8e19 and loses a footprint under 1e-18)
-bool ixRough, ixSmooth;
+bool ixRough, ixWide, ixSmooth;
 float ixErrPx, ixWErr, ixEdgeR, ixEdgeCR, ixFillR;
-const float IX_ULP2 = 2.384e-7, IX_ROUGH_PX = 0.25, IX_ROUGH_K = 16.0, IX_DIFF_REL = 1.526e-5;
+const float IX_ULP2 = 2.384e-7, IX_ROUGH_PX = 0.25, IX_ROUGH_K = 16.0, IX_DIFF_REL = 1.526e-5, IX_WIDEN_PX = 1.0;
 #endif
 uniform vec4 uClipH; uniform vec4 uClipP[16]; uniform vec4 uShBox; uniform int uIxOne;   // the clip primitive: (nIn, nHole), 2 texels per piece (the first 8 here)
 ${PAT_UNIFORMS}layout(location = 0) out vec4 o;
@@ -411,7 +414,7 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
   float cs = uShape.y == 1 ? -1.0 : 1.0;
   s = -1e38; n = vec2(0.0);
 #ifdef IX_STAGED
-  ixNonLin = false; ixRough = false;
+  ixNonLin = false; ixRough = false; ixWide = false;
   if (uShStage > 0) {
     // (the shape's level at the point's image on its plane, along the image of the footprints)
     if (!zf) return;
@@ -421,7 +424,8 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
     float rt = max(IX_ROUGH_PX, IX_ROUGH_K * ixWErr);
     ixErrPx = IX_ULP2 * cx_abs(z) / fp;
     ixRough = bk && ixErrPx > rt;
-    float m = ixRough ? max(1.0, IX_DIFF_REL * cx_abs(z) / fp) : 1.0;
+    ixWide = ixRough && ixErrPx >= IX_WIDEN_PX;
+    float m = ixWide ? max(1.0, IX_DIFF_REL * cx_abs(z) / fp) : 1.0;
     ixChain3(z, m * dX, m * dY, uGs, uShStage, false, bk ? 1 : 0, g0, gx, gy, gbx, gby);
     gx /= m; gy /= m; gbx /= m; gby /= m;
     if (!ixFin(g0) || !ixFin(gx) || !ixFin(gy)) return;
@@ -930,9 +934,11 @@ float invLeaf(Lf L, out bool cov) {
       on = clamp(max(min(du, uEdgeDash.x - du), du - dP) + 0.5, 0.0, 1.0);
     }
     float e = on * clamp(uEdgeW - abs(s) + 0.5, 0.0, 1.0), ec = clamp(uEdgeCW - abs(s) + 0.5, 0.0, 1.0), f = clamp(s + 0.5, 0.0, 1.0);
-    // (a rough candidate, ixShapePx's: its own bucket, and its fill alone beyond its rounding and the band's reach)
+    // (a rough candidate, ixShapePx's: its own bucket (a widened one's fill alone), and its fill alone beyond its rounding
+    // and the band's reach)
     if (!done && ixRough) {
-      ixEdgeR = max(ixEdgeR, e); ixEdgeCR = max(ixEdgeCR, ec); ixFillR = max(ixFillR, f);
+      if (!ixWide) { ixEdgeR = max(ixEdgeR, e); ixEdgeCR = max(ixEdgeCR, ec); }
+      ixFillR = max(ixFillR, f);
       if (sLin > ixErrPx + max(uEdgeW, uEdgeCW) + 0.5) ixFill = 1.0;
     } else {
       ixSmooth = true;
