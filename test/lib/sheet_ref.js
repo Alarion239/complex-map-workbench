@@ -40,7 +40,9 @@
 // so its colour is either's), cover (the pixels coloured by their samples), front: { sheet: count } (the centres'),
 // flipped (o.flip's: the front points moved to the other lip), col: per pixel [r, g, b] or null (a covered pixel's when
 // all its samples have one: else counted by the first sample's reason), sheet: per pixel the front point's sheet (a
-// covered pixel's when all its samples share one, else -1) or null }.
+// covered pixel's when all its samples share one, else -1) or null, sides: per pixel the colours of its samples (each one
+// side's of the cut where the pixel straddles it; a centre's own colour else) or null, on: per pixel the sheets its
+// samples' front points are on, or null }.
 // The page needs pixel_diff.js's SCRIPT (window.__giRange) defined first.
 (() => {
   const SPAN = 1.5, FLIP_ARG = 0.05, SING_MIN_PX = 1e-3, SING_ANGLES = 8, COVER_PX = 0.75, COVER_N = 8;
@@ -95,7 +97,7 @@
     }
     return R;
   };
-  const out = { n: ws.length, sheets: n, none: 0, off: 0, line: 0, alike: 0, cover: 0, front: {}, flipped: 0, col: ws.map(() => null), sheet: ws.map(() => null) };
+  const out = { n: ws.length, sheets: n, none: 0, off: 0, line: 0, alike: 0, cover: 0, front: {}, flipped: 0, col: ws.map(() => null), sides: ws.map(() => null), sheet: ws.map(() => null), on: ws.map(() => null) };
   // (the cut's ray th: the argument of z from it, the distance from it, and the mirror image across it, e^(2 i th) conj(z))
   const th = o.cut != null ? o.cut * Math.PI / 180 : null;
   const fromCut = (z) => { const d = Math.atan2(z[1], z[0]) - th; return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); };
@@ -164,7 +166,7 @@
   out.cover = cover.length;
   // (the centres' colours, then each covered pixel's mean, when all of its samples have one)
   const flat = centre.filter((p) => !covered.has(p)), cc = colours(flat.map((p) => flipped(fronts[p])));
-  flat.forEach((p, i) => { if (typeof cc[i] === 'string') out[cc[i]]++; else out.col[p] = cc[i]; });
+  flat.forEach((p, i) => { if (typeof cc[i] === 'string') out[cc[i]]++; else { out.col[p] = cc[i]; out.sides[p] = [cc[i]]; out.on[p] = [fronts[p].s]; } });
   const okSub = subFronts.map((f) => typeof f !== 'string'), sc = colours(subFronts.map((f) => (typeof f === 'string' ? { s: -1, z: [0, 0] } : flipped(f))));
   for (const p of cover) {
     const ks = owner.map((q, k) => (q === p ? k : -1)).filter((k) => k >= 0);
@@ -172,6 +174,8 @@
     if (bad !== undefined) { out[!okSub[bad] ? subFronts[bad] : sc[bad]]++; continue; }
     out.sheet[p] = ks.every((k) => subFronts[k].s === subFronts[ks[0]].s) ? subFronts[ks[0]].s : -1;
     out.col[p] = [0, 1, 2].map((c) => ks.reduce((t, k) => t + sc[k][c], 0) / ks.length);
+    out.sides[p] = ks.map((k) => sc[k]);
+    out.on[p] = [...new Set(ks.map((k) => subFronts[k].s))].sort();
   }
   return out;
 };`;
