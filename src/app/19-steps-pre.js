@@ -115,7 +115,7 @@
   // of the idle job (svPreWant), the frame drawn without it
   function svPreFor(pane, src) {
     const g = svBetween();
-    if (g.all || !paneL || pane.w !== paneL.w || pane.h !== paneL.h) return [];
+    if (g.all || !SV.preGrids || !paneL || pane.w !== paneL.w || pane.h !== paneL.h) return [];
     const v = pane.view, q = Math.round(g.u * SV_RING_Q), key = svPreKey(g, q, v, pane.w, pane.h, src), boxes = svPreMemo.get(key);
     if (!boxes) {
       if (svPreWant.has(key)) return [];
