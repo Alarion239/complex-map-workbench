@@ -24,7 +24,7 @@
 //     and in S is in the pruned table's;
 //   - its Horner sum of a cell's series at x (coefficients and every step rounded to float32) is within 4Kε₃₂ Σ|a_k||x|^k
 //     of the exact sum, at HORNER_X points of each cell's disc (the bound the prune's margin takes); the points where it
-//     is not within the series' own 64ε₃₂ |value| (the margin before #2926's review) are counted.
+//     is not within the series' own 64ε₃₂ |value| are counted (the points a margin of 64ε₃₂ |value| alone would miss).
 // The build's time is reported, not gated (its bar, 0.3 s in a worker, is measured on the PR).
 // Run: node test/t_reversion.js   (exit code 1 on any failure)
 global.CX = require('../src/cx.js');
