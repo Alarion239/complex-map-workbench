@@ -32,7 +32,7 @@
   const STACK_ROOM_GAP = 6, STACK_ROOM_LANE = 66, STACK_ROOM_PITCH = 60 * DEG;
   let stackRooms = null;                      // [[x0, y0, x1, y1], ...] in the pane's css px; null: the whole pane
   // the Stack is shown, and its camera draws: not while its floor is drawn flat, which the flat plane's own draw does
-  const stackOn = () => SV.on && SV.surf === 'stack' && !stackFlat;
+  const stackOn = () => SV.surf === 'stack' && !stackFlat;
   // the shown plane is drawn as the flat plane: the Plane surface, or the Stack's floor while it is drawn flat. floor:
   // the Stack's floor counts whenever the Stack is shown (the inverse jobs that warm its flat draw)
   const svFlatSurf = (floor = false) => SV.surf === 'plane' || (SV.surf === 'stack' && (floor || stackFlat));
@@ -165,7 +165,7 @@
   // the control shown where the Stack is, and set to the camera's view (v, else the camera's own, while no turn to a
   // preset is under way)
   function stackSyncControls(v = null) {
-    const on = SV.on && SV.surf === 'stack';
+    const on = SV.surf === 'stack';
     if (!v && typeof camTweens !== 'undefined' && camTweens.some((t) => t.c === stackCam)) return;
     const now = v || stackViewNow(), key = `${on}|${now}|${stackSegs.length}`;
     document.documentElement.classList.toggle('sv-stack', on);
@@ -246,7 +246,7 @@
   // plane's (the floor's own draw, and whether a glide's frames can be drawn ahead, svAheadCan); elsewhere as it is.
   // -> f's result
   function stackAsFlat(f) {
-    if (!SV.on || SV.surf !== 'stack' || stackFlat) return f();
+    if (SV.surf !== 'stack' || stackFlat) return f();
     stackFlat = true;
     try { return f(); } finally { stackFlat = false; }
   }

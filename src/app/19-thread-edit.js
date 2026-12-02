@@ -204,7 +204,7 @@
   // a message for an edit made on the thread (a toast would take the rail for it and hide the thread, with the focus on it): none on a
   // desktop. It is said in the live region; Undo stays in the top bar's Undo button and Ctrl+Z; the focus stays on its chip
   function svQuietToast(msg) {
-    if (!SV.on || !SV.els || document.documentElement.classList.contains('ph')) return false;
+    if (!SV.els || document.documentElement.classList.contains('ph')) return false;
     const a = document.activeElement, inRail = !!(a && a.closest && a.closest('#svStrip .sv-rail, #svStrip .sv-add'));
     if (!(SV.quiet || SV.want || inRail)) return false;
     SV.els.live.textContent = '';
@@ -331,13 +331,13 @@
     const alone = S.focus === k, only = S.steps.length === 1;
     // (the bracket by index: an end on the split step moves to the new steps' outer one, so all n stay bracketed)
     const hr = S.homRange ? HR.resolve(S, true) : null;
-    if (SV.on) svSplitEdit(k, n);
+    svSplitEdit(k, n);
     spliceSteps(k - 1, 1, ...news);
     if (hr) setOpt('homRange', { a: hr.a > k ? hr.a + n - 1 : hr.a, b: hr.b >= k ? hr.b + n - 1 : hr.b });
     if (S.focus > k) setFocusStep(S.focus + n - 1);
     else if (alone && only) setFocusStep(0);
     chainChanged(true);
-    if (!SV.on || S.focus) setFocus(S.focus);   // (the steps view's planes share one camera: with no focus, a split does not fit it again)
+    if (S.focus) setFocus(S.focus);   // (the steps view's planes share one camera: with no focus, a split does not fit it again)
     setSel(k);
     commit();
     soundCue('stepAdd');
@@ -449,7 +449,7 @@
   // the F chip says whether F is the selected step (S.sel); read by selectStep, so a selection by any route shows
   function svFSync() {
     svRevealSel();
-    const f = SV.on && SV.els && SV.els.wholeMap;
+    const f = SV.els && SV.els.wholeMap;
     if (!f) return;
     const on = String(S.sel === 'F');
     if (f.getAttribute('aria-pressed') !== on) f.setAttribute('aria-pressed', on);
