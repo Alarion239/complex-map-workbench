@@ -21,7 +21,10 @@ const fresh = async (tag) => {
   await view(390, 844, false, true);
   await load('pl' + tag + Date.now(), { shapes: SHAPES, steps: CHAIN, srcView: { cx: 0, cy: 0, s: 60 } });
   await settled({ until: `typeof __cmwPlaneMenu === 'function' && !!__cmwPlaneMenu().view('L')`, only: true, max: 30000 });
-  await settle(0);   // (two frames drawn)
+  await settled({ max: 30000 });
+  // (idle for 1.5 s as well, which is not a wait for a state: soon after a load the page's scheduler handles a queued press move before a due
+  // timer about half the time, and the bug shows in 5 of 10 trials on the unfixed page; after the idle second, in every one)
+  await sleep(1500);
   return paneRect();
 };
 // the pan: a press, the slide's moves apart by `gap` ms, the finger kept down 650 ms after them by this process's clock, then lifted.
