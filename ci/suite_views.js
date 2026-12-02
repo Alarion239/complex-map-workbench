@@ -18,6 +18,7 @@ const VIEWS = {
   // already in the steps view
   'example_lane_cut_cmd.js': steps(),
   'example_blurb_title_cmd.js': steps(),
+  'example_blurb_first_cmd.js': steps(),
   'sv_cut_curve_cmd.js': steps(),
   'sv_cut_drag_both_cmd.js': steps(),
   'sv_cut_keeps_view_cmd.js': steps(),
@@ -99,6 +100,7 @@ const VIEWS = {
   'steps_stage_lines_cmd.js': steps({ pin: true }),
   'steps_glide_trig_first_cmd.js': steps({ pin: true }),
   'steps_glide_half_cmd.js': steps({ pin: true }),
+  'steps_glide_cut_line_cmd.js': steps({ pin: true }),
   'steps_glide_arrive_cmd.js': steps({ pin: true }),
   'steps_glide_first_cmd.js': steps({ pin: true }),
   'steps_tiles_unit_line_cmd.js': steps({ pin: true }),
@@ -149,6 +151,7 @@ const VIEWS = {
   'steps_paused_cut_cmd.js': steps({ pin: true }),
   'steps_glide_look_cmd.js': steps({ pin: true }),
   'steps_glide_black_cmd.js': steps({ pin: true }),
+  'steps_glide_strip_cmd.js': steps(),
   'steps_glide_strokes_cmd.js': steps({ pin: true }),
   'steps_glide_later_cmd.js': steps({ pin: true }),
   'steps_glide_hatch_cmd.js': steps({ pin: true }),
@@ -238,6 +241,7 @@ const VIEWS = {
   'steps_paths_caption_cmd.js': steps({ pin: true }),
   'steps_glide_inverse_cmd.js': steps(),
   'steps_glide_far_cover_cmd.js': steps(),
+  'steps_glide_bands_walk_cmd.js': steps(),
   'steps_glide_rev_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_exterior_cmd.js': steps(),
   'steps_dh_stop_cmd.js': steps(),
