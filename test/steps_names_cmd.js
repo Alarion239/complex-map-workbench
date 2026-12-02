@@ -244,7 +244,7 @@ for (const [lang, pw] of [['en', 390], ['ru', 390], ['en', 360], ['ru', 360]]) {
     ok(`${lang} ${pw} phone: parked at 0.5, the long-press's release leaves the colour plane and the thread where they were`, st.T === 1 && Math.abs(st.x - 0.5) < 1e-9, st);
   }
 }
-// the Landscape's title carries the sheets clause when All sheets is on, as the classic title and the caption do
+// the Landscape's title carries the sheets clause when All sheets is on, as the caption does
 const SHEETS = [
   ['en', [{ type: 'root', params: { n: 2, cut: 180 } }], /, both sheets$/],
   ['en', [{ type: 'root', params: { n: 3, cut: 180 } }], /, all 3 sheets$/],

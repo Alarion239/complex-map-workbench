@@ -382,7 +382,7 @@ Details: `notes/export-design/AS-BUILT.md`, section "Review fixes on the merged 
   A paused backup is dropped, never restored, when a saved copy exists. The heartbeat is cleared on `pagehide`.
 - `toast()` returns the toast element, so the tour can remove its own "Your work is back" toast at the next start.
 - `busy()` also counts a playing Listen along and a keyboard loop.
-- Steps: Preimages and Targets anchor on `paneR` with `paneL`; Derivative on `paneL` with the chain; `views/key` is
+- Steps: Targets ("Shapes on a later plane") and Derivative anchor on `paneL` with `svStrip` (the chain); `views/key` is
   `wide` (left out below 640 px); `basics/shapes` is `tryWide`. `place()` has a near-miss mode `edge`.
 
 ## 7. v15: the tour and the guide for the new layout (work/xva, 2026-10-23)

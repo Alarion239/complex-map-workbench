@@ -486,17 +486,17 @@ section('(c) termination and cost');
 section('(d) early stop');
 {
   const sameFront = (a, b) => a.length === b.length && a.every((x, i) => CX.abs(CX.sub(x.z, b[i].z)) <= 1e-9 * (1 + CX.abs(x.z)));
-  function trial(plan, shape, win, view, K, stride, edit) {
+  function trial(plan, shape, win, view, K, stride, edit, eo = {}) {
     const prep = Inverse.prepare(plan, { win, shape });
     if (!prep.ok) return { forward: prep.reason };
     if (edit) edit(prep);
     let px = 0, wrong = 0, wrongTr = 0, gap = 0, vis = 0;
     for (let j = 0; j < 516; j += stride) for (let i = 0; i < 410; i += stride) {
       const w = C(view.cx + (i + 0.5 - 205) / view.s, view.cy - (j + 0.5 - 258) / view.s);
-      const tr = Inverse.enumerate(plan, prep, w, 1 / view.s, { K, full: 60, leaves: false }).entries.slice(0, K);
+      const tr = Inverse.enumerate(plan, prep, w, 1 / view.s, { K, full: 60, leaves: false, ...eo }).entries.slice(0, K);
       if (!tr.length) continue;
       px++;
-      const r = Inverse.enumerate(plan, prep, w, 1 / view.s, { K, leaves: false });
+      const r = Inverse.enumerate(plan, prep, w, 1 / view.s, { K, leaves: false, ...eo });
       vis += r.visited;
       const got = r.entries.slice(0, K);
       if (!sameFront(got, tr)) {
@@ -546,6 +546,25 @@ section('(d) early stop');
     console.log(`${nm.padEnd(28)} power prefix: leaves/px ${(on.vis / Math.max(1, on.px)).toFixed(1)} with the stop, ${(off.vis / Math.max(1, off.px)).toFixed(1)} without`);
     check(`power prefix ${nm}: control: the stop visits fewer leaves than no stop, the same front`, on.px > 0 && on.px === off.px && on.vis < off.vis && on.wrong === 0 && off.wrong === 0, { on, off });
   }
+  // a glide's ties (#2883's keep band, tieW 0.05, and the power's rotation about 0, tieRot): the front ranks every entry within the
+  // keep band of the K-th, so the power prefix's stop keeps a side open that far too (stopBand's w), as the other stops do. Views
+  // 30 to 30000 px a unit about +-1.5, the pixels over the window or over the plane at 40 px a unit (with w 0: 218 and 164 fronts
+  // wrong)
+  for (const [nm, steps, shape, ord] of [['sin(z³)', [{ type: 'pown', params: { n: 3 } }, { type: 'sin' }], { kind: 'disc', c: [0.2, 0.1], r: 2 }, 3],
+    ['exp(z²)', [{ type: 'pown', params: { n: 2 } }, { type: 'exp' }], { kind: 'disc', c: [0, 0], r: 3 }, 2]]) {
+    const { plan } = planOf(steps), eo = { tieW: 0.05, tieRot: [0, 0, ord, TAU] };
+    let px = 0, wrong = 0;
+    seed = 99;
+    for (let t = 0; t < (QUICK ? 30 : 120); t++) {
+      const sv = 30 * Math.pow(1000, rnd()), cxv = (rnd() * 2 - 1) * 1.5, cyv = (rnd() * 2 - 1) * 1.5, win = { x0: cxv - 205 / sv, x1: cxv + 205 / sv, y0: cyv - 258 / sv, y1: cyv + 258 / sv };
+      for (const K of [1, 3]) {
+        const r = trial(plan, shape, win, t % 2 ? { cx: 0, cy: 0, s: 40 } : { cx: cxv, cy: cyv, s: sv }, K, 24, null, eo);
+        if (!r.forward) { px += r.px; wrong += r.wrong; }
+      }
+    }
+    check(`power prefix ${nm}, a glide's ties (tieW 0.05, the power's rotation): the stopped walk's front is the full walk's`, px > 0 && wrong === 0, { px, wrong });
+  }
+
   for (const [name, steps, shape, cy0, views] of CASES) {
     const { plan } = planOf(steps);
     for (const K of [1, 3]) {
@@ -849,6 +868,49 @@ section('(j) shape geometry');
   check('imageBox: the whole plane through z^{1+i} into a log family (a root) has no far cover', fc([{ kind: 'ROOTPOW', p: { s: C(1, 1) } }], ALL, logC).farCover === false);
   check('imageBox: a user complement disc through z² + 1 has no far cover', fc(SQ1, { kind: 'disc', c: [0, 0], r: 1, complement: true }, addR).farCover === false);
   check('imageBox: a half-plane through z² + 1 has no far cover', fc(SQ1, { kind: 'halfplane', a: [0, 0], b: [1, 0] }, addR).farCover === false);
+  // A glide's ties toward a plane whose map has a rotation the glide's lacks (#2883): z³ then cos's glide from w₁ to w₂ at
+  // u, cos's homotopy e^{i pi u} / u sin(u (z³ - pi / 2)) + (1 - u) pi / 2, and its rest cos(z³). Over w = -2.95 - 0.82i
+  // the rest's front is the tie rule's winner of z³'s orbit of 6 (z and -z tie); at u = 0.999 its partners lie 1e-4
+  // octave apart and the next layer of preimages 0.015 behind. The glide's ties (keep band 0.05, order 6 about 0,
+  // tolerance min(0.1, 0.5 sqrt(1 - u)), svGlideTie's) pick the rest's front, not the next layer's; a plain band as wide
+  // would; TIE_D's alone picks the key's. Over w = -0.85 and -0.97, near cos's critical value -1, the next layer lies at
+  // the partners' angles and within the keep band: the tolerance's bound on the distances' ratio keeps it out (at -0.97 by
+  // u = 0.999 only as the tolerance shrinks: a fixed 0.1 would not)
+  {
+    const R0 = 5.05686, key = (z) => Math.log2(1 + CX.abs(z) / R0), M = 6;
+    const roots = (u) => { const r = Math.cbrt(CX.abs(u)), a = Math.atan2(u.im, u.re) / 3; return [0, 1, 2].map((k) => C(r * Math.cos(a + 2 * Math.PI * k / 3), r * Math.sin(a + 2 * Math.PI * k / 3))); };
+    const asin = (x) => CX.mul(C(0, -1), CX.log(CX.add(CX.mul(C(0, 1), x), CX.sqrt(CX.sub(C(1, 0), CX.mul(x, x))))));
+    const cands = (w, t) => {
+      const us = [];
+      if (t >= 1) { const A = CX.mul(C(0, -1), CX.log(CX.add(w, CX.mul(C(0, 1), CX.sqrt(CX.sub(C(1, 0), CX.mul(w, w))))))); for (let m = -M; m <= M; m++) us.push(CX.add(A, C(2 * Math.PI * m, 0)), CX.sub(C(2 * Math.PI * m, 0), A)); }
+      else {
+        const et = CX.scale(C(Math.cos(Math.PI * t), Math.sin(Math.PI * t)), 1 / t), A = asin(CX.div(CX.sub(w, C((1 - t) * Math.PI / 2, 0)), et));
+        for (let m = -M; m <= M; m++) us.push(CX.add(C(Math.PI / 2, 0), CX.scale(CX.add(A, C(2 * Math.PI * m, 0)), 1 / t)), CX.add(C(Math.PI / 2, 0), CX.scale(CX.sub(C(Math.PI + 2 * Math.PI * m, 0), A), 1 / t)));
+      }
+      return us.flatMap(roots).map((z) => ({ z, D: key(z) }));
+    };
+    const W0 = C(-2.95, -0.82), rest = Inverse.order(cands(W0, 1))[0].z, gl = cands(W0, 0.999), rot = [0, 0, 6, Math.min(0.1, 0.5 * Math.sqrt(0.001))];
+    const near = (a, b) => CX.abs(CX.sub(a, b)) < 1e-3;
+    const tied = Inverse.order(gl, 0.05, rot)[0].z, key0 = Inverse.order(gl)[0].z, d0 = Math.min(...gl.map((e) => e.D)), wide = gl.filter((e) => e.D - d0 <= 0.05 * (1 + d0)).reduce((p, q) => (q.z.im > p.z.im || (q.z.im === p.z.im && q.z.re > p.z.re) ? q : p)).z;
+    check('glide ties at u 0.999, w = -2.95 - 0.82i: the rotation\'s partners tie and the rest\'s front leads', near(tied, rest), { tied, rest });
+    check('glide ties at u 0.999, w = -2.95 - 0.82i: TIE_D\'s band alone leads with another sheet (the pop this answers)', !near(key0, rest), { key0, rest });
+    check('glide ties at u 0.999, w = -2.95 - 0.82i: a plain band 0.05 wide (the tie rule\'s winner of every key within it) leads with the next layer\'s', !near(wide, rest) && !near(wide, key0), { wide, rest });
+    // (nearer z = 0 a pair's keys lie further apart: at u 0.999 |z| 0.6 is a partner within the keep band; |z| 0.3 lies
+    // in what stays untied, |z|³ under pi (1 - u) / (3 tau))
+    const pair = (r) => { const z1 = C(r * Math.cos(1.1), r * Math.sin(1.1)), u2 = CX.sub(CX.neg(CX.mul(z1, CX.mul(z1, z1))), C(Math.PI * 0.001 / 0.999, 0)); return [z1, roots(u2).reduce((p, q) => (CX.abs(CX.add(q, z1)) < CX.abs(CX.add(p, z1)) ? q : p))]; };
+    const [z1, z2] = pair(0.6), [y1, y2] = pair(0.3);
+    check('glide ties at u 0.999: z and its partner at |z| 0.6 are partners (Inverse.orbit) within the keep band', Inverse.orbit(z1, z2, rot) && Math.abs(key(z1) - key(z2)) <= Inverse.keepBand(Math.min(key(z1), key(z2)), 0.05) && !Inverse.dTie(key(z1), key(z2)), { d: key(z2) - key(z1) });
+    check('glide ties at u 0.999: at |z| 0.3 they are not', !Inverse.orbit(y1, y2, rot), { y1, y2 });
+    // (the same sheet within 0.01: at u 0.999 the homotopy moves a preimage by about 1e-3, while the next layer lies 0.17
+    // further out)
+    const same = (a, b) => CX.abs(CX.sub(a, b)) < 0.01;
+    for (const w of [C(-0.85, 0), C(-0.97, 0.01)]) {
+      const r1 = Inverse.order(cands(w, 1))[0].z, g = cands(w, 0.999), lead = Inverse.order(g, 0.05, rot)[0].z, fixed = Inverse.order(g, 0.05, [0, 0, 6, 0.1])[0].z;
+      check(`glide ties at u 0.999, w = ${w.re} + ${w.im}i: the rest's front sheet leads, not the next layer's`, same(lead, r1), { lead, r1 });
+      // (at -0.85 the next layer's distance is 12.6 % further, a log ratio 0.119 over 0.1; at -0.97 it is 5 %)
+      if (w.re === -0.97) check(`glide ties at u 0.999, w = ${w.re} + ${w.im}i: with a fixed tolerance 0.1 another sheet leads (what stays of rvA's wedge near -1)`, !same(fixed, r1), { fixed, r1 });
+    }
+  }
   check('imageBox Cayley(|z + i| > 0.5) is bounded', Number.isFinite(bC.lo) && Number.isFinite(bC.hi));
   // dense check of the Möbius boxes
   for (const sh of [H, { kind: 'halfplane', a: [0, 1], b: [1, 1] }, { kind: 'disc', c: [0, -1], r: 0.5, complement: true }, { kind: 'sector', c: [0, 0.5], r: 0, t1: 20, t2: 150 }]) {
