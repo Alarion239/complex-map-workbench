@@ -51,8 +51,8 @@ await settled({ max: 4000, until: '!__cmwSteps().moving' });
 ok('→ in a text field leaves the thread where it is', (await at()) === i0, await at());
 // the keyboard help says it: the probe's arrows are Alt + the arrows (the plain ones step the chain), in the Sound pop-up's key line
 // (the paragraph shown) and the Guide's Sound paragraph, in each language
-// (standards-ok: the classic view's three rows went with the view in P12a, #2756: ?view=classic opens the steps view, which
-// shows the steps text, so they could only fail)
+// (standards-ok: no classic rows: the page has one view, so the classic key line can't show; ?view=classic opens the steps
+// view (#2756), whose text the steps rows read)
 const HELP = [
   ['steps', 'en', /Alt \+ the arrows move a probe/, /Alt ← → ↑ ↓ move a probe/], ['steps', 'ru', /Alt\u00a0\+\u00a0стрелки перемещают указатель/, /Alt ← → ↑ ↓ перемещают указатель/],
   ['steps', 'it', /Alt \+ le frecce spostano una sonda/, /Alt ← → ↑ ↓ muovono una sonda/],
