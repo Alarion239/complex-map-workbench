@@ -1143,6 +1143,10 @@ await section('J', async () => {
   ok('J1 RU homework list: the lines through $A$ and $B$ (no z₀, z₁, z₂)', /\$A\$ и[~ ]\$B\$/.test(info.jListARu || '') && !/z_\{[0-2]\}/.test(info.jListARu || ''), info.jListARu);
   ok('J1 RU caption (user-2): the participial phrase closed before «и» and «при отображении», no stray comma', /\$z_\{2\}\$, и[~ ]гиперболической прямой/.test(info.jRu || '') && /\$z_\{0\}\$, при[~ ]отображении/.test(info.jRu || '') && /\$z_\{1\}\$, гиперболической/.test(info.jRu || '') && !stray(info.jRu) && !stray(info.jRuHw), [info.jRu, info.jRuHw]);
   await nav(`${U}?ns=${NS}j1`);
+  // J1h a helper point (the snap's own) before the triangle: the figure gives it no letter, so the list and the phrases do not count it
+  await load(NS + 'j1h', scene([UC, Object.assign(pt('h0', [0.3, 0.1]), { helper: true, owner: 'k1' }), pt('p0', [0.1, 0.6]), pt('p1', [-0.5, -0.3]), pt('p2', [0.55, -0.25]), Kd('k1', 'p0', 'p1', 1), Kd('k2', 'p1', 'p2', 1), Kd('k3', 'p2', 'p0', 1)])); await settle(900);
+  info.jListH = await ev(`__cmwCapText('listLetters')`);
+  ok('J1h homework list: the helper point takes no letter and is not named, the triangle is still A, B, C and its lines run through $A$ and $B$, $B$ and $C$, $C$ and $A$', /the point \$A=0\.1\+0\.6i\$/.test(info.jListH || '') && /the point \$B=-0\.5-0\.3i\$/.test(info.jListH || '') && /through \$A\$ and \$B\$/.test(info.jListH || '') && /through \$C\$ and \$A\$/.test(info.jListH || '') && !/through \$[D-Z]\$/.test(info.jListH || '') && !/z_\{[0-2]\}/.test(info.jListH || ''), info.jListH);
   // J2 the outside of the disc: its domain on the sphere (math-3)
   await load(NS + 'j2', scene([UC, pt('p0', [0.3, 0.2]), pt('p1', [-0.6, 0.5]), Kd('k1', 'p0', 'p1', -1)])); await settle(900);
   info.jOut = await capF();

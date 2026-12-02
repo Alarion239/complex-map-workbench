@@ -705,8 +705,15 @@ const Export = (() => {
     };
     // (on: the shapes the list keeps, all without it; a point keeps its place among all the points, which names it)
     const listOf = (gen, on = null) => {
-      let pk = 0;
-      return joinList(vis.map((s) => { const k = s.kind === 'point' ? pk : 0; if (s.kind === 'point') pk++; return on && !on(s) ? null : shapePhrase(o.letters && s.kind === 'point' ? Object.assign({}, s, { label: Construct.pointLetter(k) }) : asShown(s, k), k, gen); }).filter((r) => r != null));
+      let pk = 0, lk = 0;   // (pk: the place among the points; lk: among the ones the Homework figure letters, which skips a helper point)
+      return joinList(vis.map((s) => {
+        const k = s.kind === 'point' ? pk : 0, lettered = o.letters && Construct.isLettered(s);
+        if (s.kind === 'point') pk++;
+        const letter = lettered ? Construct.pointLetter(lk++) : null;
+        // (the Homework figure draws a helper point with no letter, so its caption does not name it)
+        if (o.letters && s.kind === 'point' && s.helper) return null;
+        return on && !on(s) ? null : shapePhrase(letter ? Object.assign({}, s, { label: letter }) : asShown(s, k), k, gen);
+      }).filter((r) => r != null));
     };
     // a shape drawn on a plane after X's is not in its panel: the list leaves it out
     const own = (s) => shapeStage(s) <= lk0;
