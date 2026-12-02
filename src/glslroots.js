@@ -9,8 +9,8 @@
 // the rational ops RAT5 ... RAT<NEWT_POLY_MAX> (InvOps.opRatN by aberthRoots) share, and those ops' functions; the
 // polynomial NEWT op's uInv values (newtPolyValues).
 // And a series-reversion table's REV op (InvOps.opRev), whose GLSL and values are GLSLRev's, and revTables, the tables of a
-// program's REV ops. GLChain takes these names in its inverse section. Inverse is read only inside the functions, when GLChain builds a
-// program: a page may load this module without inverse.js.
+// program's REV ops. GLChain takes these names in its inverse section. Inverse is read only inside the functions, when
+// GLChain builds a program: a page may load this module without inverse.js.
 const GLSLRoots = (() => {
   // an Aberth sweep has converged when its step is within NEWT_STEP_TOL (1 + |z|) (also the Newton walks' stop)
   const NEWT_STEP_TOL = '1e-5';

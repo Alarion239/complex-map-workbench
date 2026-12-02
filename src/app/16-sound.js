@@ -33,7 +33,7 @@
     // svSaid, the plane where "no tone past the colour plane" was said last ('' off a past plane: once a visit)
     svk: /** @type {string | null} */ (null), svSaid: '',
   };
-  // the steps view's plane as the sound reads it, null in the classic view. The probe hears what the colours and the
+  // the steps view's plane as the sound reads it. The probe hears what the colours and the
   // readout show, the map from the plane into the colour plane, and while the view glides, plays, is scrubbed or swiped
   // or rests parked, the nearer plane's (the readout's). k and T, that plane's stage and the colour plane's; key, what
   // the probe's function is made of; past, the colour plane's name when k is past it (its colour is carried from there,
@@ -42,7 +42,6 @@
   // own, leftView); F, the map from plane k into the colour plane (svF); and name, its name ("F", "f₂", "f₃∘f₂", or the
   // plane's own variable where svF is the identity)
   const stepsView = () => {
-    if (!SV.on) return null;
     const k = leftStage(), T = svT();
     return { key: `${k}>${T}`, k, T, past: k > T ? svName(T) : '', get view() { return svMoving() ? S.srcView : leftView(); }, get F() { return svF(k); }, get name() { return svColoured(k) ? svKeyName(k) : svName(k); } };
   };
