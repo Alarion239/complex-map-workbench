@@ -185,16 +185,26 @@
     const list = A.segsTex(us(c.shapeList));
     const cap1 = list ? list.charAt(0).toUpperCase() + list.slice(1) : '';
     const many = c.nShapes > 1, lvar = c.lvar;
+    // a carried caption (past the colour plane): the curves and regions of earlier planes are "the image of ... under the map";
+    // the points and the shapes drawn on the plane itself are named as the panel draws them, "in the w-plane"
+    const inList = A.segsTex(us(c.shapeListIn || '')), imgList = A.segsTex(us(c.shapeListImg || ''));
+    const split = (m) => {
+      const lvar = c.plane || c.lvar;
+      if (!c.carried || !c.shapeListIn || !inList) return null;
+      const cap = inList.charAt(0).toUpperCase() + inList.slice(1);
+      if (!imgList) return $t('%{cap1} in the $%{lvar}$-plane.', { cap1: cap, lvar });
+      return (c.nImg > 1 ? $t('The images of %{list} under %{map}, and %{in} in the $%{lvar}$-plane.', { list: imgList, map: m, in: inList, lvar }) : $t('The image of %{list} under %{map}, and %{in} in the $%{lvar}$-plane.', { list: imgList, map: m, in: inList, lvar }));
+    };
     if (o.for === 'homework' || o.for === 'slides') {
       if (o.for === 'slides') return '';
       const wmap = c.raw ? MAPTOK : map;
-      let s = list ? (!c.carried ? $t('%{cap1} in the $%{lvar}$-plane.', { cap1, lvar }) : many ? $t('The images of %{list} under %{map}.%{pat}', { list: genOf(), map: wmap, pat: '' }) : $t('The image of %{list} under %{map}.%{pat}', { list: genOf(), map: wmap, pat: '' })) : $t('The map %{wmap}.', { wmap });
+      let s = list ? (split(wmap) || (!c.carried ? $t('%{cap1} in the $%{lvar}$-plane.', { cap1, lvar }) : many ? $t('The images of %{list} under %{map}.%{pat}', { list: genOf(), map: wmap, pat: '' }) : $t('The image of %{list} under %{map}.%{pat}', { list: genOf(), map: wmap, pat: '' }))) : $t('The map %{wmap}.', { wmap });
       if (i.open && PRESET[o.for].dashOpen) s += $t(' Dashed: boundary not included.');
       if (i.chevrons) s += $t(' Arrowheads: orientation.');
       return s;
     }
     if (!c.carried) return list ? $t('%{cap1} in the $%{lvar}$-plane.', { cap1, lvar }) : $t('The $%{lvar}$-plane.', { lvar });
-    return list ? (many ? $t('The images of %{list} under %{map}.%{pat}', { list: genOf(), map, pat: '' }) : $t('The image of %{list} under %{map}.%{pat}', { list: genOf(), map, pat: '' })) : $t('The image under %{map}.%{pat}', { map, pat: '' });
+    return list ? (split(map) || (many ? $t('The images of %{list} under %{map}.%{pat}', { list: genOf(), map, pat: '' }) : $t('The image of %{list} under %{map}.%{pat}', { list: genOf(), map, pat: '' }))) : $t('The image under %{map}.%{pat}', { map, pat: '' });
   }
   // a Russian caption as LaTeX: Russian notation (tg, sh, ln), no-break spaces (GLOSSARY 3.6) written as ~
   // (first the closing comma a shape list left open (U+2063, app.js pcTidy): a comma before more

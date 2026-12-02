@@ -713,10 +713,14 @@ const Export = (() => {
     const shapeList = listOf(undefined, own);
     // the same list in the genitive ("the images of ..."): Russian needs the case, English is the same
     const shapeListGen = listOf('gen', own);
+    // (the steps view's plane after the first: a curve or region of an earlier plane is drawn there as its image under the map,
+    // so its caption says "the image of ... under it"; every other shape is named as the panel draws it, in the plane)
+    const imgOf = (s) => own(s) && shapeStage(s) < lk0 && (s.kind !== 'point' || !!o.letters);
+    const shapeListImg = listOf('gen', imgOf), shapeListIn = listOf(undefined, (s) => own(s) && !imgOf(s));
     const lv = panelVar(), Fname = fNameTex();
     const Ftex = A.S.focus === 0 ? compositeTexShort(parkedAt()) : (A.built[A.S.focus - 1] && !A.built[A.S.focus - 1].error ? A.built[A.S.focus - 1].tex({ s: lv, p: 4 }).s : null);
     const formula = Ftex && Ftex.length < 240 ? inlineFrac(Ftex) : null;
-    return { shapeList, shapeListGen, nShapes: vis.filter(own).length, nPoints: vis.filter((s) => kindType(s) === 'point').length, Fname, lvar: lv, formula, raw: Ftex && Ftex.length < 240 ? Ftex : null, mapTex: formula ? `${Fname}(${lv})=${formula}` : null,
+    return { shapeList, shapeListGen, shapeListImg, shapeListIn, nShapes: vis.filter(own).length, nImg: vis.filter(imgOf).length, nPoints: vis.filter((s) => kindType(s) === 'point').length, Fname, lvar: lv, formula, raw: Ftex && Ftex.length < 240 ? Ftex : null, mapTex: formula ? `${Fname}(${lv})=${formula}` : null,
       height: A.S.height, phase: lPhase(), dc: A.S.dc, cauchy: A.S.dc === 'cauchy' ? cauchyKind() : null, sectors: A.S.sectors || 12, sheets: sheetsShown() };
   }
   // t in [0, 1] -> arg from -pi to pi, the colours of the legend wheel (as panelKey)

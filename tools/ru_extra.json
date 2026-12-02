@@ -938,5 +938,7 @@
  "The filled Julia set of z² + c for c ≈ −0.123 + 0.745i. The critical orbit has period 3: three ears meet at every pinch point, and the map turns them round, one to the next. The map keeps the set.": "Заполненное множество Жюлиа для z² + c при c ≈ −0,123 + 0,745i. Критическая орбита имеет период 3: в каждой точке перетяжки сходятся три уха, и отображение переводит их одно в другое по кругу. Отображение сохраняет множество.",
  "The target 0 in the w-plane pulls back to the three cube roots of unity; the target circle to curves around them.": "Прообраз цели 0 в плоскости w\u00a0— три кубических корня из единицы. Прообраз целевой окружности\u00a0— кривые вокруг них.",
  "Right-click the circle: around the pole at i the running integral misses its start by 2πi · Res = π.": "При обходе полюса i интеграл с переменным пределом смещается на 2πi · Res = π. Щёлкните окружность правой кнопкой.",
- "A d/dz step differentiates the chain so far: the critical points ±1 of z³ − 3z are the zeros of its derivative.": "Шаг d/dz дифференцирует цепочку до этого места. Критические точки ±1 функции z³ − 3z\u00a0— нули её производной."
+ "A d/dz step differentiates the chain so far: the critical points ±1 of z³ − 3z are the zeros of its derivative.": "Шаг d/dz дифференцирует цепочку до этого места. Критические точки ±1 функции z³ − 3z\u00a0— нули её производной.",
+ "The image of %{list} under %{map}, and %{in} in the $%{lvar}$-plane.": "Образ %{list} при отображении %{map}, а также %{in} в~плоскости~$%{lvar}$.",
+ "The images of %{list} under %{map}, and %{in} in the $%{lvar}$-plane.": "Образы %{list} при отображении %{map}, а также %{in} в~плоскости~$%{lvar}$."
 }

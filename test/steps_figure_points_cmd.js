@@ -70,6 +70,9 @@ for (const lang of ['en', 'ru']) {
   ok(`points, ${lang}: the panel names the w₁ point by its own name, w_{1,\\,1}`, (near(L, W11)[0] || {}).label === 'w_{1,\\,1}', L);
   const want = lang === 'ru' ? '$w_{1}(z_{0})\\approx 1{,}425+0{,}441i$ ($z_{0}=0{,}4+0{,}3i$)' : '$w_{1}(z_{0})\\approx 1.425+0.441i$ ($z_{0}=0.4+0.3i$)';
   ok(`points, ${lang}: the caption gives z₀'s image rounded, with ≈, and z₀'s value: ${want}`, (f.cap || '').includes(want), f.cap);
+  // (a shape drawn on the shown plane is no image under f₁, and the image of z₀ is named once: the whole caption says the shapes as the panel draws them, in the plane; ru in the nominative, as the classic list was)
+  const capPts = lang === 'ru' ? /^Точка \$w_\{1\}\(z_\{0\}\)\\approx 1\{,\}425\+0\{,\}441i\$ \(\$z_\{0\}=0\{,\}4\+0\{,\}3i\$\) и~точка \$w_\{1,\\,1\}=1\+0\{,\}5i\$ в~плоскости~\$w_\{1\}\$\./ : /^The point \$w_\{1\}\(z_\{0\}\)\\approx 1\.425\+0\.441i\$ \(\$z_\{0\}=0\.4\+0\.3i\$\) and the point \$w_\{1,\\,1\}=1\+0\.5i\$ in the \$w_\{1\}\$-plane\./;
+  ok(`points, ${lang}: the caption lists both points in the w₁-plane, with no "image under f₁"`, capPts.test(f.cap || ''), f.cap);
   ok(`points, ${lang}: the panel's axes print different labels, each reading back to its tick`, ticksOk(f.ticks, lang), f.ticks);
   // (the plane's panel prints whole numbers here; the decimal comma is read off the composer's panel over a box of span 0.1 on
   // the same ru page, whose labels have decimals)
@@ -92,6 +95,7 @@ for (const lang of ['en', 'ru']) {
   info.labelled = { points: L, cap: f.cap, box: f.box };
   ok('a labelled point A of z: the panel names its image w_{1}(A)', panel(f) && (near(L, F1_Z0)[0] || {}).label === 'w_{1}(A)', L);
   ok('a labelled point A of z: the caption gives it by that name, $w_{1}(A)\\approx 1.425+0.441i$ ($A=0.4+0.3i$)', (f.cap || '').includes('$w_{1}(A)\\approx 1.425+0.441i$ ($A=0.4+0.3i$)'), f.cap);
+  ok('a labelled point A of z: the caption names the point in the w₁-plane, with no "image under f₁"', /^The point \$w_\{1\}\(A\)\\approx 1\.425\+0\.441i\$ \(\$A=0\.4\+0\.3i\$\) in the \$w_\{1\}\$-plane\./.test(f.cap || ''), f.cap);
   const b = f.box;
   ok('a lone point: the panel\'s window is not a sliver', !!b && Math.min(b.x1 - b.x0, b.y1 - b.y0) >= LONE_MIN * Math.max(1, Math.abs(b.x0), Math.abs(b.y0)), b);
   ok('a lone point: the panel\'s axes print different labels, each reading back to its tick', ticksOk(f.ticks, 'en'), f.ticks);
@@ -108,11 +112,14 @@ for (const [tag, stage, pre] of [['on w₁', 1, (w) => w], ['control, on z', 0, 
   }
   if (stage) ok(`caption, ${tag}: the circle and the disc are written in w₁, $${W1_CIRCLE}$ and $${W1_DISC}$, not in z`, (f.cap || '').includes(W1_CIRCLE) && (f.cap || '').includes(W1_DISC) && !/\|z-1\|/.test(f.cap || ''), f.cap);
   else ok(`caption, ${tag}: the circle and the disc keep z, $${Z_CIRCLE}$ and $${Z_DISC}$`, (f.cap || '').includes(Z_CIRCLE) && (f.cap || '').includes(Z_DISC) && !/w_\{1\}-1/.test(f.cap || ''), f.cap);
+  if (stage) ok(`caption, ${tag}: the circle and the disc are listed in the w₁-plane, not as images under f₁`, /^The circle .*and the disc .* in the \$w_\{1\}\$-plane\./.test(f.cap || '') && !/under/.test((f.cap || '').split(', where')[0]), f.cap);
+  else ok(`caption, ${tag}: the circle and the disc of z are the images of them under f₁`, /^The images of the circle .* under /.test(f.cap || ''), f.cap);
 }
 {
   const f = await build('cvru', curves(1), 'ru');
   info['caption ru, on w₁'] = f.cap;
   ok('caption, ru, on w₁: the circle and the disc are written in w₁ with the decimal comma, |w_{1}-1|=0{,}5 and |w_{1}-1|\\le 0{,}3', (f.cap || '').includes('|w_{1}-1|=0{,}5') && (f.cap || '').includes('|w_{1}-1|\\le 0{,}3') && !/\|z-1\|/.test(f.cap || ''), f.cap);
+  ok('caption, ru, on w₁: the shapes in the nominative, «окружность … и~круг … в~плоскости»', /^Окружность .* и~круг .* в~плоскости~\$w_\{1\}\$\./.test(f.cap || ''), f.cap);
 }
 // ---- the Homework figure's orientation chevrons on a disc drawn on w₁, and (control) on z
 for (const [tag, stage] of [['on w₁', 1], ['control, on z', 0]]) {
@@ -130,6 +137,14 @@ for (const [tag, stage, want] of [['on w₁', 1, 'trailing edge $w_{1}=1+0.5i$']
   const f = await build('wdru', [point('pw', W11, 1, 'задний край')], 'ru');
   info['word label ru'] = f.cap;
   ok('a point named by a word, ru, on w₁: its name as typed, «задний край», with its value $w_{1}=1+0{,}5i$', (f.cap || '').includes('«задний край» $w_{1}=1+0{,}5i$'), f.cap);
+  ok('a point named by a word, ru, on w₁: the point in the nominative, not «образ точки …»', /^Точка «задний край» \$w_\{1\}=1\+0\{,\}5i\$ в~плоскости~\$w_\{1\}\$\./.test(f.cap || ''), f.cap);
+}
+// ---- a curve of z and a point drawn on w₁ together: the curve is the image under f₁, the point is in the w₁-plane
+for (const lang of ['en', 'ru']) {
+  const f = await build('mix' + lang, [curves(0)[0], point('pw', W11, 1)], lang);
+  info['mixed ' + lang] = f.cap;
+  const re = lang === 'ru' ? /^Образ окружности \$\|z-1\|=0\{,\}5\$ при отображении .*, а[~ ]также точка \$w_\{1,\\,0\}=1\+0\{,\}5i\$ в~плоскости~\$w_\{1\}\$, где/ : /^The image of the circle \$\|z-1\|=0\.5\$ under .*, and the point \$w_\{1,\\,0\}=1\+0\.5i\$ in the \$w_\{1\}\$-plane, where/;
+  ok(`a circle of z and a point of w₁, ${lang}: the circle is the image under f₁, the point is in the w₁-plane`, re.test(f.cap || ''), f.cap);
 }
 // ---- the composer's panel over boxes of given spans (XD.panel)
 const BOXES = [
