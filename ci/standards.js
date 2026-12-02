@@ -97,8 +97,8 @@ function assertionsOf(line, file) {
   return (code.match(ASSERT) || []).length;
 }
 
-// unified diff (-U0) -> [{ file, deleted, added: [{ n, text }], removed: [text] }]: a renamed file under its new name, a
-// deleted file under its old one with only removed lines
+// unified diff (-U0) -> [{ file, deleted, created, renamedFrom, added: [{ n, text }], removed: [text] }]: a renamed file under its
+// new name (renamedFrom its old one), a deleted file under its old one with only removed lines
 function parseDiff(text) {
   const out = [];
   let cur = null, n = 0, from = null;
@@ -107,7 +107,7 @@ function parseDiff(text) {
     if (raw.startsWith('--- ')) { from = raw === '--- /dev/null' ? null : raw.slice(4).replace(/^a\//, ''); continue; }
     if (raw.startsWith('+++ ')) {
       const to = raw === '+++ /dev/null' ? null : raw.slice(4).replace(/^b\//, '');
-      cur = { file: to || from, deleted: !to, created: !from, added: [], removed: [] };
+      cur = { file: to || from, deleted: !to, created: !from, renamedFrom: to && from && to !== from ? from : null, added: [], removed: [] };
       out.push(cur);
       continue;
     }
@@ -129,7 +129,9 @@ function retiredBy(files, baseOf = () => null) {
   const named = (b) => new RegExp(`'${reEscape(b)}[#']`);
   // dropped from a list: a removed line names it and no added line does
   const dropped = (name, re) => { const f = byFile(name); return f.removed.some((l) => re.test(l)) && !f.added.some((a) => re.test(a.text)); };
-  const deleted = new Set(files.filter((f) => f.deleted && TEST_FILE.test(f.file)).map((f) => f.file));
+  // (a rename takes its old name away too: a suite this change deletes may be read by git as renamed into a suite it adds)
+  const deleted = new Set([...files.filter((f) => f.deleted && TEST_FILE.test(f.file)).map((f) => f.file),
+    ...files.filter((f) => f.renamedFrom && TEST_FILE.test(f.renamedFrom)).map((f) => f.renamedFrom)]);
   const retired = new Set(), found = [];
   for (const a of byFile(LEDGER).added) {
     const m = /^\s*'([^']+_cmd\.js|t_[^']+\.js)':\s*(['`"])(.*)$/.exec(a.text);
@@ -169,7 +171,8 @@ function check(files, baseOf) {
         }
       }
     }
-    if (TEST_FILE.test(f.file) && !marked && !retired.has(f.file)) {
+    // (a file git reads as renamed from a retired suite is a new file: its old lines are the retired suite's)
+    if (TEST_FILE.test(f.file) && !marked && !retired.has(f.file) && !retired.has(f.renamedFrom)) {
       const count = (lines) => lines.reduce((s, l) => s + assertionsOf(l, f.file), 0);
       counted.push({ f, before: count(f.removed), after: count(f.added.map((a) => a.text)) });
     }

@@ -315,8 +315,8 @@
       cauchyShow: 'both', cauchyPlus: false,
       // the shared numbers (src/params.js; constructions/DESIGN.md 1.5)
       params: [],
-      // (S.sv, the steps view's {at, T, scope, surf, links, speed, alone}: absent until ?view=steps writes it, so the default
-      // view's saves are free of it; sanitizeState repairs it, Views.cleanSv)
+      // (S.sv, the steps view's {at, T, scope, surf, links, speed, alone}: absent until the steps view writes it; sanitizeState
+      // repairs it, Views.cleanSv)
     };
   }
   // target colors skip c4 (magenta), the palette ink nearest the pole color: roots must not read as poles
@@ -866,7 +866,7 @@
   // a focused d/dz step differentiates a function of z: its input plane is the z-plane
   const focusDeriv = () => S.focus > 0 && isDeriv(S.focus);
   // (the steps view shows one plane of the chain: its stage, 19; a glide that waits on a plane drawn as at rest, that plane's)
-  const leftStage = () => (SV.on ? svStage(SV.restHeld >= 0 ? SV.restHeld : Math.round(SV.g.x)) : S.focus === 0 || focusDeriv() ? 0 : S.focus - 1);
+  const leftStage = () => svStage(SV.restHeld >= 0 ? SV.restHeld : Math.round(SV.g.x));
   // (while ‹ › have Y on the plane after a step, that step's stage, which every reader of Y's stage then follows: its
   // exports, its variable's name, its overlays; trans.at is -1 except then, 08)
   const rightStage = () => (trans.at >= 0 ? trans.at : S.focus === 0 ? nSteps() : S.focus);
@@ -898,11 +898,11 @@
   // the landscape's material: Phase off is plaster; on, it paints Plain or Tiles (the styles the relief can paint, P10)
   const landMaterial = () => (!lPhase() ? 'plaster' : S.dc === 'phase' || S.landPlain ? 'phase' : 'tiles');
   // the function whose domain the left pane shows
-  const focusF = () => (SV.on ? svF() : S.focus === 0 ? stageF(parkedAt() >= 0 ? parkedAt() : nSteps()) : focusDeriv() ? stageF(S.focus) : (stepFn(S.focus) || ((z) => z)));
-  // the map the Cauchy integral is taken of: the whole chain (the steps view's colour plane T does not change it); the classic views take the focus's
-  const cauchyF = () => (SV.on ? stageF(nSteps()) : focusF());
-  // the plane the Cauchy integral's curve is taken in: z in the steps view, whichever plane the thread is parked at, else the left plane
-  const cauchyStage = () => (SV.on ? 0 : leftStage());
+  const focusF = () => svF();
+  // the map the Cauchy integral is taken of: the whole chain (the steps view's colour plane T does not change it)
+  const cauchyF = () => stageF(nSteps());
+  // the plane the Cauchy integral's curve is taken in: z, whichever plane the thread is parked at
+  const cauchyStage = () => 0;
   // its name: F, fₖ, or wₖ (a d/dz step's stage, a function of z)
   const fnText = () => (S.focus === 0 ? 'F' : focusDeriv() ? `w${sub(S.focus)}` : `f${sub(S.focus)}`);
   // Y's variable (P13): w at focus 0, w_k at focus k (the plane the map in focus lands in)
