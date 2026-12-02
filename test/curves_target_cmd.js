@@ -1,5 +1,5 @@
 // What the curves suite leaves for the steps view (#699): the preimages of five targets drawn on the source plane. The
-// target legend is curves_target_legend_cmd.js (the classic right pane's note) and the inverse renderer's formula areas are
+// target legend is curves_target_legend_cmd.js and the inverse renderer's formula areas are
 // curves_target_areas_cmd.js (waiting on #758).
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, results}.
 const fails = [], R = {};
