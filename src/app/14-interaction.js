@@ -1186,7 +1186,7 @@
     if (side === 'L') probeHover = { pane, e };
     // (while the steps view's thread moves, the probe and its readout idle; a parked plane's cut handle still lights under the
     // pointer, and Hear the function follows the pointer on the nearer plane's map, the point picked as a still pointer's re-pick is)
-    if (side === 'L' && SV.on && svMoving()) { probeMoving(); cutHover(pane, side, x, y); if (sndP.on && sndP.sonify) sndMove(x, y, sndPickAt('pointer', x, y), 'pointer'); return; }
+    if (side === 'L' && svMoving()) { probeMoving(); cutHover(pane, side, x, y); if (sndP.on && sndP.sonify) sndMove(x, y, sndPickAt('pointer', x, y), 'pointer'); return; }
     if (side === 'L' && lLand()) {
       // the landscape probes the point of X under the pointer on the relief (or its floor): the needle, the readout
       // and the image in Y follow it
@@ -1301,7 +1301,7 @@
     if (ptrTouch && !probeLearned()) { try { localStorage.setItem('cmw-probe-learned', '1'); } catch (e) { /* */ } probeLearnedV = true; }
     // (the steps view's own probe, for the tour and an example's Try line: the shown plane, the value of the map into the colour
     // plane at the point (undefined past it, where the plane carries shapes and no colour of its own), #442)
-    if (SV.on && tourL.probe) {
+    if (tourL.probe) {
       const wp = lPhase() ? focusF()(z) : null;
       tourEmit('probe', { pane: 'L', stage: leftStage(), past: svStage() > svT(), z: [z.re, z.im], w: wp && CX.isFin(wp) ? [wp.re, wp.im] : null, mod: wp ? (CX.isFin(wp) ? CX.abs(wp) : Infinity) : undefined });
     }
@@ -1318,14 +1318,14 @@
       // map into T, or past T the point of T the height is carried from), and the height it stands at; the image is not
       // repeated on T, where it is the plane's own variable, nor is its modulus where the form shows the point's own |w| row
       // (own): there a log or modulus height adds no row. The value is the probe's own, the one it picked on)
-      const land = SV.on && lLand(), pk = land ? render3D.pick : null, hF = pk && pk.F ? pk.F(z) : null, hn = land ? svHeightName('html', lk) : '';
+      const land = lLand(), pk = land ? render3D.pick : null, hF = pk && pk.F ? pk.F(z) : null, hn = land ? svHeightName('html', lk) : '';
       const hRow = (dp, own) => {
         if (!hF || (own && lk === svT() && S.height !== 're' && S.height !== 'im')) return '';
         const fin = CX.isFin(hF), hv = !fin ? NaN : landValue(hF);
         const hl = { re: `Re ${hn}`, im: `Im ${hn}` }[S.height] || `|${hn}|`;
         return (lk === svT() ? '' : rk(hn, fin ? fmtCxHtml(hF, dp) : '∞')) + rk(hl, Number.isFinite(hv) ? fmtR(hv, dp) : '∞');
       };
-      const fv = (dp, own = false) => land ? (landOffRegion(render3D.mask, z) ? '' : hRow(dp, own)) : SV.on && svMapName('text') === null ? '' : rk(SV.on ? svMapCall('html') : fnHtml(), ok ? `${sw}${fmtR(CX.abs(wl), dp)} ∠ ${degs(Math.atan2(wl.im, wl.re), dp)}` : '∞');
+      const fv = (dp, own = false) => land ? (landOffRegion(render3D.mask, z) ? '' : hRow(dp, own)) : svMapName('text') === null ? '' : rk(svMapCall('html'), ok ? `${sw}${fmtR(CX.abs(wl), dp)} ∠ ${degs(Math.atan2(wl.im, wl.re), dp)}` : '∞');
       const forms = [
         () => rk(vin, fmtCxHtml(z, 4, zTol)) + rk(`|${vin}|`, fmtR(CX.abs(zr))) + rk('arg', degs(Math.atan2(zr.im, zr.re))) + fv(4, true),
         () => rk(vin, fmtCxHtml(z, 4, zTol)) + fv(4),
@@ -1334,7 +1334,7 @@
       // (the steps view's readout on a phone is two lines: z on the first, the map into the colour plane on the
       // second, so neither is cut at 360–390 px; the first line alone when the second has nothing to read, as on T with a log or
       // modulus height beside the point's own |w| row)
-      const two = SV.on && document.documentElement.classList.contains('ph') && (land ? fv(2) !== '' : svMapName('text') !== null);
+      const two = document.documentElement.classList.contains('ph') && (land ? fv(2) !== '' : svMapName('text') !== null);
       if (two) {
         const z2 = [() => rk(vin, fmtCxHtml(z, 4, zTol)) + rk(`|${vin}|`, fmtR(CX.abs(zr))) + rk('arg', degs(Math.atan2(zr.im, zr.re))), () => rk(vin, fmtCxHtml(z, 4, zTol)), () => rk(vin, fmtCxHtml(z, 3, zTol))];
         const m2 = [() => fv(4, true), () => fv(4), () => fv(2)];
@@ -1350,19 +1350,16 @@
       }
       legendNeedle = ok ? Math.atan2(wl.im, wl.re) : null; legendMod = CX.abs(wl); requestRender('G'); // needle on the next frame
     } else {
-      // [v16.5 UX10] one readout: "z = …" (with |z| and arg when they fit) and, on a second line, "w = F(z) = …", so F(z)
-      // is read beside z (the phone, where Y is an inset; X expanded, where Y is hidden)
-      // (the key's "=" and parentheses in the maths face, as its letters: the old mono face's (B612 Mono) "(" read as "[" [UX105])
-      const wz = focusF()(z), wv = yHtml(), m = (t) => `<span class="rm">${t}</span>`;
-      // (the steps view's plane past the colour plane reads where the point comes from in the colour plane: its preimage, or
-      // "—"; at a plane where the colour is pulled back (a d/dz in the way) there is no second line, 19)
-      const src = SV.on ? svSource(z) : undefined, eqv = SV.on ? '' : ` ${m('=')}`;
-      const wl = SV.on ? (dp) => (src === undefined ? '' : `<span class="rln">${rk(`${$t('colour from {p}', { p: wHtml(svT()) })}`, src ? fmtCxHtml(src, dp) : '—')}</span>`) : (dp) => `<span class="rln">${rk(`${wv} ${m('=')} ${fnHtml()}${m('(')}${vin}${m(')')} ${m('=')}`, CX.isFin(wz) ? fmtCxHtml(wz, dp) : '∞')}</span>`;
+      // one readout: "z" (with |z| and arg when they fit) on the first line; past the colour plane, on a second line, where the
+      // point comes from in the colour plane: its preimage, or "—"; at a plane where the colour is pulled back (a d/dz in the
+      // way) there is no second line, 19
+      const src = svSource(z);
+      const wl = (dp) => (src === undefined ? '' : `<span class="rln">${rk(`${$t('colour from {p}', { p: wHtml(svT()) })}`, src ? fmtCxHtml(src, dp) : '—')}</span>`);
       const forms = [
-        () => `<span class="rln">${rk(`${vin}${eqv}`, fmtCxHtml(z, 4, zTol)) + rk(`|${vin}|`, fmtR(CX.abs(zr))) + rk('arg', degs(Math.atan2(zr.im, zr.re)))}</span>` + wl(4),
-        () => `<span class="rln">${rk(`${vin}${eqv}`, fmtCxHtml(z, 4, zTol)) + rk(`|${vin}|`, fmtR(CX.abs(zr), 3)) + rk('arg', degs(Math.atan2(zr.im, zr.re), 2))}</span>` + wl(4),
-        () => `<span class="rln">${rk(`${vin}${eqv}`, fmtCxHtml(z, 4, zTol))}</span>` + wl(4),
-        () => `<span class="rln">${rk(`${vin}${eqv}`, fmtCxHtml(z, 3, zTol))}</span>` + wl(3),
+        () => `<span class="rln">${rk(vin, fmtCxHtml(z, 4, zTol)) + rk(`|${vin}|`, fmtR(CX.abs(zr))) + rk('arg', degs(Math.atan2(zr.im, zr.re)))}</span>` + wl(4),
+        () => `<span class="rln">${rk(vin, fmtCxHtml(z, 4, zTol)) + rk(`|${vin}|`, fmtR(CX.abs(zr), 3)) + rk('arg', degs(Math.atan2(zr.im, zr.re), 2))}</span>` + wl(4),
+        () => `<span class="rln">${rk(vin, fmtCxHtml(z, 4, zTol))}</span>` + wl(4),
+        () => `<span class="rln">${rk(vin, fmtCxHtml(z, 3, zTol))}</span>` + wl(3),
       ];
       // (a line fits when its text, measured to the fraction of a pixel, does: scrollWidth rounds, and a line 0.4 px too
       // long was cut with an ellipsis at 1366 px)
@@ -1381,7 +1378,7 @@
   // preimage count while the right plane or the Stack's glass is hovered)
   function idleReadouts() {
     // the thread came to rest: the probe reads the pointer's point of this frame
-    if (probeHeld && SV.on && !svMoving()) {
+    if (probeHeld && !svMoving()) {
       probeHeld = false;
       if (probeHover && !drag) { onMove(probeHover.pane, 'L', probeHover.e); return; }
     }

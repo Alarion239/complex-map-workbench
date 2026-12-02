@@ -186,7 +186,7 @@ put while the step shows. The lit patch is the element's box cut by its scrollin
 | `panes` | both panes, or the one wide panel (Phase, Landscape, the merged deformation plane) | `#panes` |
 | `tools`, `tool:disc` | the Draw section, the Disc tool | `#secDraw`, `.tool[data-tool="disc"]` |
 | `formula`, `shapes` | Region from a formula, the shape list | `#secFormula`, `#secShapes` |
-| `display` | the regions' display (#363: their grid lines, chevrons and opacity; no pattern to choose) | `#regionsBox`, Y's Regions button |
+| `display` | the regions' display (#363: their grid lines, chevrons and opacity; no pattern to choose) | `#regionsBox` (the Display sheet on a phone, the head's ⋯ pop-up on a laptop) |
 | `chain` | the function chain | `.pipe-wrap` |
 | `zpCard` | the card of a zeros-and-poles step | the `.card` around `.params.zp` |
 | `invBtn` | the f⁻¹ button of the first card that has one | the `.card button` whose label is f<sup>−1</sup> |
