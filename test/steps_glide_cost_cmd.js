@@ -273,10 +273,10 @@ const ready = async () => { await settled({ max: 30000, until: 'typeof __cmwExam
     }
     return 1;
   })()`);
-  // (a scrub: pressed on one end plane, 40 moves to the other, let go there; it answers once let go. Each move waits for
-  // two animation frames, the frame the move asks for drawn, and then gap ms: a frame for each move at any machine's
-  // speed (by the clock alone, a slow or loaded renderer drew 5 of them in two scrubs). The promise is awaited in the
-  // page: ev evaluates in REPL mode, which hands a returned promise back unresolved)
+  // (a scrub: pressed on one end plane, 40 moves to the other, let go there; it answers once let go. Each move waits
+  // for two animation frames, the frame the move asks for drawn, and then gap ms: a frame for each move at any
+  // machine's speed (by the clock alone, a slow or loaded renderer drew 5 of them in two scrubs). The promise is
+  // awaited in the page: ev evaluates in REPL mode, which hands a returned promise back unresolved)
   let scrubs = 0;
   const scrub = async (from, to, moves = 40, gap = 16) => ok(`scrub ${++scrubs} (plane ${from} to ${to}) is let go`, await ev(`await new Promise((done) => {
     const rail = document.querySelector('.sv-rail'), ns = [...document.querySelectorAll('.sv-track .sv-plane')].map((b) => { const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
