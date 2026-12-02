@@ -836,7 +836,7 @@ ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPo
   // neither writes reads the cleared smallest key: its fragments all tie, in the tie order)
   // (uKR: the key's R and rs. The chain programs' other uniforms are counted a vector each, GLChain.OTHER_UNIFORM_VECS)
   // (ownIn(sa): how far source point sa lies inside this draw's share, uOwnR's, < 0 outside, in units of the key's R)
-  const PEEL_DECL = 'uniform int uPeelOn; uniform highp sampler2D uPeelD;\n';
+  const PEEL_DECL = 'uniform int uPeelOn; uniform highp sampler2D uPeelD; uniform int uDefer;\n';
   const PRE_KEY_DECL = glsl`${PEEL_DECL}uniform int uKeyOn; uniform vec4 uKWin; uniform vec2 uKR; uniform vec2 uKSing[4]; uniform int uKSingN; uniform vec2 uKSingT;
 uniform ivec2 uKRes; uniform float uKBand; uniform float uOwnR; const float OWN_BAND = 0.02, OWN_DUP = 2e-3;
 const float KEY_STEPS = 16384.0, KEY_DMAX = 63.0, KEY_SMAX = 68141.0;
@@ -1400,7 +1400,7 @@ ${key ? PRE_KEY_DECL + PRE_KEY_RES : ''}${centroid ? 'centroid in' : 'in'} vec2 
 ${cz ? CAUCHY_CORE('sw', 'uCEdges') + CARRY_W : ''}${pre ? 'uniform int uPreZ; flat in float vCart;\n' + PRE_SRC : ''}${w ? CINV : ''}${clip ? 'in float vSide;\nflat in float vSideTol;\n' : ''}out vec4 o;
 void main() {
 ${clip ? '  if (vSide < -vSideTol) discard;\n' : ''}  vec2 sa = ${pre ? 'uPreZ == 1 || (vCart > 0.5 && vCart < 1.5) ? vP : vCart > 1.5 ? preInv(vP) : preSrc(vP)' : 'vP'};
-${key ? PRE_KEY + '  if (uKRes.x == 1) { o = vec4(sa - 0.5 * (uKWin.xy + uKWin.zw), 0.0, 0.0); return; }\n' : ''}${cz ? `  bool cz = uCT >= 0;
+${key ? PRE_KEY + '  if (uKRes.x == 1) { o = vec4(sa - 0.5 * (uKWin.xy + uKWin.zw), 0.0, 0.0); return; }\n' + (cz || w || id || pre ? '' : '  if (uDefer == 1) { o = vec4(sa, 0.0, 0.0); return; }\n') : ''}${cz ? `  bool cz = uCT >= 0;
   vec2 sw = carryW(sa);
   o = vec4(cz ? cauchyCol(sa, sa - uEdgeO, sw) : dcolor(sw), 1.0);` : `  o = vec4(dcolor(${w ? 'vWm > 1.5 ? cinv(vW) : vWm > 0.5 ? vW : preSrc(vW)' : id ? 'sa' : 'chainRange(sa, uGs, uGt)'}), 1.0);`}
 }
