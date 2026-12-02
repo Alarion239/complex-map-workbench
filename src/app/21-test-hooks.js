@@ -27,6 +27,9 @@
     }
     if (k === 'view') { setOpt('view', Views.clean(v)); applyLayout(); viewChanged('L'); viewChanged('R'); return; }
     if (k === 'range' || k === 'all' || k === 'paths') { setDeform(k, v); requestRender('L', 'R'); return; }   // (the deformation's settings, in S.sv)
+    // (their old top-level names are read by no code: a suite that sets one would test nothing, so it fails here)
+    const NEW = { homRange: 'range', homAll: 'all', morphPaths: 'paths' };
+    if (k in NEW) throw new Error(`__cmwSet('${k}'): the deformation's setting is __cmwSet('${NEW[k]}') now`);
     S[k] = v; if (k === 'meshN') { dropAllGPU(); } requestRender('L', 'R');
     if (k === 'srcView' && !(o && o.keepClip)) { clearTimeout(sourceViewChanged.t); sourceViewChanged.pending = false; paneL.setView(leftView()); recentreClip(); }
   };
