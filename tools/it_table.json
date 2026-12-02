@@ -85,7 +85,7 @@
   "one": " {n} zero (punto).",
   "other": " {n} zeri (punti)."
  },
- " · labels {x}/{x2} pt, as in {tsz} pt text · {choice} · {choice2}": " · etichette {x}/{x2} pt, come in un testo a {tsz} pt · {choice} · {choice2}",
+ " · labels {x}/{x2} pt, as in {tsz} pt text · {choice} · {choice2}": " · etichette {x}/{x2}\u00a0pt, come in un testo\u00a0a\u00a0{tsz}\u00a0pt · {choice} · {choice2}",
  " · settings not saved here": " · impostazioni non salvate qui",
  " · {ms} ms": " · {ms} ms",
  "$C^{-1}\\bigl((C%{w})^{1+t}\\bigr)$ with $C(%{v})=\\frac{%{v}-1}{%{v}+1}$ and $\\arg C%{w}\\in(-\\pi/2,3\\pi/2)$: $\\coth\\bigl((1+t)\\operatorname{arcoth}%{w}\\bigr)$ outside the unit circle, $\\tanh\\bigl((1+t)\\operatorname{artanh}%{w}-\\pi i t/2\\bigr)$ inside (cut on the lower unit semicircle; the upper one closes onto $[-1,1]$)": "$C^{-1}\\bigl((C%{w})^{1+t}\\bigr)$, dove $C(%{v})=\\frac{%{v}-1}{%{v}+1}$ e $\\arg C%{w}\\in(-\\pi/2,3\\pi/2)$: $\\coth\\bigl((1+t)\\operatorname{arcoth}%{w}\\bigr)$ fuori dalla circonferenza unitaria, $\\tanh\\bigl((1+t)\\operatorname{artanh}%{w}-\\pi i t/2\\bigr)$ all'interno (taglio sulla semicirconferenza unitaria inferiore; quella superiore si schiaccia su $[-1,1]$)",
@@ -2439,7 +2439,7 @@
  "{label} is not a polynomial or a rational map": "{label} non è un polinomio né una funzione razionale",
  "{label} must be a number": "{label} deve essere un numero",
  "{label} must be an integer": "{label} deve essere un intero",
- "{label}, {pt} pt text · Fit column": "{label}, {pt} pt · Adatta alla colonna",
+ "{label}, {pt} pt text · Fit column": "{label}, {pt}\u00a0pt\u00a0· Adatta alla colonna",
  "{mark} is a pole of {f} now: only the zeros and poles of f₁ lie in the z-plane": "{mark} ora è un polo di {f}: solo gli zeri e i poli di f₁ stanno nel piano z",
  "{mark} is a zero of {f} now: only the zeros and poles of f₁ lie in the z-plane": "{mark} ora è uno zero di {f}: solo gli zeri e i poli di f₁ stanno nel piano z",
  "{mark} is now a pole of {f}.": "{mark} ora è un polo di {f}.",
