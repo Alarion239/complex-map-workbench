@@ -382,40 +382,8 @@ const InvOps = (() => {
   // opNewt's, and singleRoot's (inverse.js) checks
   const newtDH = (f, u) => { const h = 1e-6 * (1 + abs(u)); return scale(sub(f(add(u, C(h, 0))), f(sub(u, C(h, 0)))), 0.5 / h); };
   const newtStep = (u, w, f) => sub(u, div(sub(f(u), w), newtDH(f, u)));
-  // The region of a polynomial step's zoom path (NatPaths.ratPath's 'ratzoom', about p with λ = f′(p)) where, at t, a
-  // point w has one root of H_t = w that continues from the identity, and the others are born at infinity: {p, Rw, Rz},
-  // or null. H_t(z) = w is g(e) = T with e = t (z − p), g(e) = f(p + e) − f(p) = λ e N(e) and T = t λ^(1−t) (w − c_t),
-  // c_t = (1 − t) p + t f(p). On |e| = rN, |N(e) − 1| <= 1/3 (ratZoomData's rN), so |g| >= m = (2/3) |λ| rN there, and by
-  // Rouché |T| < m leaves one root inside |e| < rN: the one that is z = w at t = 0. The others start at infinity
-  // (z ≈ p + e_j / t, e_j the other zeros of g). Over every t′ <= t, |T(t′)| <= t max(|λ|, |λ|^(1−t)) (|w − p| + t |f(p) −
-  // p|), and the bound m (1 − t′) >= m (1 − t), so the test |w − p| < Rw = m (1 − t) / (t max(|λ|, |λ|^(1−t))) − t |f(p) − p|
-  // holds the certificate along the whole way from t = 0: there the root kept, |z − p| < Rz = rN / t, is the continuation.
-  // The factor 1 − t shrinks the region to nothing at t = 1, so the arrival is the step's own picture. (A glide leaving a
-  // plane then keeps each point's own root until the born roots arrive, a front closing in from outside, #2462)
-  // (certOn, a test hook's: false, setCertOn(false) (InvOps's, and Inverse's on the page), leaves every root a member, as
-  // a step with no certificate)
-  let certOn = true;
-  const setCertOn = (on) => { certOn = !!on; };
-  // The certificate's disc is also at most the pane's reach about p (pane: the screen pane's box in the frames' coordinates,
-  // {x0, x1, y0, y1}) times ZOOM_PANE_FALL^((t^(1/3) - ZOOM_PANE_T^(1/3)) / 2) once t is past ZOOM_PANE_T, a function of t alone.
-  // Rw falls like 1/t, so where it crosses the pane's size the front (the disc's share of the pane) falls by about half in a
-  // frame, whatever the zoom: the first frames of a glide are about x1.4 apart in t (its ease in is cubic, t ~ the time's cube:
-  // evenly spaced in t^(1/3)), and an area share loses 1 - 1.4^-2 of itself. The cap's share of the pane falls by the factor
-  // ZOOM_PANE_FALL for each ZOOM_PANE_STEP of t^(1/3) (a frame at Normal speed), so by 1 - ZOOM_PANE_FALL a frame at most, from the
-  // whole pane at ZOOM_PANE_T (where a glide leaving its plane still draws the plane's picture) to under 0.05 of it by t = 0.2, at Normal
-  // speed and with p inside the pane (the disc's share then falls by at most 1 - ZOOM_PANE_FALL a step; from outside it can fall faster).
-  // Any subset of the certificate's disc is sound
-  const ZOOM_PANE_T = 0.01, ZOOM_PANE_FALL = 0.77, ZOOM_PANE_STEP = 0.0294;
-  const paneReach = (p, pane) => Math.max(Math.hypot(pane.x0 - p.re, pane.y0 - p.im), Math.hypot(pane.x1 - p.re, pane.y0 - p.im), Math.hypot(pane.x0 - p.re, pane.y1 - p.im), Math.hypot(pane.x1 - p.re, pane.y1 - p.im));
-  const paneCap = (t) => (t > ZOOM_PANE_T ? Math.pow(ZOOM_PANE_FALL, (Math.cbrt(t) - Math.cbrt(ZOOM_PANE_T)) / (2 * ZOOM_PANE_STEP)) : 1);
-  function zoomCert(b, t, pane) {
-    const d = b.natData;
-    if (!(certOn && b.nat && b.nat.kind === 'ratzoom' && b.nat.dq === 0 && d && t > 0 && t < 1 && Number.isFinite(d.rN))) return null;
-    const la = abs(d.lam), m = (2 / 3) * la * d.rN;
-    let Rw = m * (1 - t) / (t * Math.max(la, Math.pow(la, 1 - t))) - t * abs(sub(d.fp, d.p));
-    if (pane && Rw > 0) Rw = Math.min(Rw, paneReach(d.p, pane) * paneCap(t));
-    return Rw > 0 && Number.isFinite(Rw) ? { p: d.p, Rw, Rz: d.rN / t } : null;
-  }
+  // (the region of a polynomial step's zoom path where the root that continues alone is kept, its certificate: ZoomPane.zoomCert)
+  const { zoomCert, setCertOn } = ZoomPane;
   // a polynomial zoom glide of degree 2 to 4, ops [AFF(t, (1 − t) p), op, AFF(k, c0)] (Inverse.homOps' own ops, op a
   // closed form: QUAD, RAT3, RAT4): op with zoomCert's certificate in its own coordinates, p.zc. Its input is y = (w −
   // c0) / k and its output x = p + t (z − p), so |w − p| < Rw is |y − y0| < Ry = Rw / |k| with y0 = (p − c0) / k, and the
@@ -1958,5 +1926,6 @@ import { CX } from './cx.js';
 import { Expr } from './parse.js';
 import { Derivs } from './derivs.js';
 import { NewtRay } from './newtray.js';
+import { ZoomPane } from './zoompane.js';
 import { NatPaths } from './natpaths.js';
 export { InvOps };
