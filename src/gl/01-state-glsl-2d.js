@@ -231,9 +231,9 @@ vec3 dcolor(vec2 w) {
 }
 // the same colour with the footprints given: wx, wy, the change of w over one device pixel across and down
 // (a colour taken where the screen's derivatives mean nothing, as for each sheet inside the inverse pass's walk);
-// d ln w = dw / w gives the widths of ln |w| and arg w; formed as dw u / |w| with u = w / |w|, since |w|^2 overflows float32
-// from |w| = 1.8e19 (a pulled-back strip's colour past e^45) and the footprints there were 0, a colouring finer than a pixel
-// left unfiltered
+// d ln w = dw / w gives the widths of ln |w| and arg w; formed as dw u / |w| with u = w / |w|, so that |w|^2 is never formed:
+// it overflows float32 from |w| = 1.8e19 (a pulled-back strip's colour past e^45), where its footprints would be 0 and a
+// colouring finer than a pixel unfiltered
 vec3 dcolorD(vec2 w, vec2 wx, vec2 wy) {
   float r = wabs(w);
   float th = wang(w);

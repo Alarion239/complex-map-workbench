@@ -1,19 +1,19 @@
-// The carried colour's footprints in a glide frame (#2822): where the colour plane's value w is past |w| = 1.8e19 (a pulled-back strip's
-// far band: e^(z² + 1) at ×1/4), dcolorD formed |w|² for d ln w = dw / w, which overflows float32, so its footprints were 0 and a
-// colouring finer than a pixel was left unfiltered in the glide while the plane at rest, with the screen's derivatives, filtered it.
+// The carried colour's footprints in a glide frame (#2822): the colour plane's value w reaches |w| = 1.8e19 and more in a pulled-back
+// strip's far band (e^(z² + 1) at ×1/4), so the footprints dcolorD forms must not need |w|², which float32 overflows, and must
+// never be NaN. A glide frame then filters a colouring finer than a pixel as the plane at rest does.
 // The pull scene (shapes on planes 1-3 pulled back to z, Everywhere, 700 x 450) with the strokes hidden (__cmwHideStrokes: the carried
 // colour alone), a page each at srcView scale 27.5 (x1/4), 110 (x1) and 440 (x4), a glide 0 -> last at a fixed clock (1/60 s a frame),
 // the left pane read at the plane z's rest and at the glide's first frame (x 1e-5) and at x 0.1:
-// - the first glide frame is the rest picture: a mean absolute change of at most FIRST[scale] of 255 (8.1 before at x1/4, 2.1 after);
+// - the first glide frame is the rest picture: a mean absolute change of at most FIRST[scale] of 255 (on 001f57836: 7.5 at x1/4);
 // - the colouring's fine detail (mean |Laplacian| of the luminance, hf) in each glide frame is at most HF_K times the rest picture's:
-//   a colouring left unfiltered is far finer than the filtered one (3 times at x1/4 in a 1440 x 900 window: 26.8 at the first frame
-//   and 30.8 at x 0.1 against the rest's 10.0; 11.0 and 9.6 after).
+//   a colouring left unfiltered is far finer than the filtered one (on 001f57836: 23.0 at the first frame and 28.9 at x 0.1 against
+//   the rest's 9 to 10; in a 1440 x 900 window 26.8 and 30.8 against 10.0, and 11.0 and 9.6 on this suite's code);
 // - with the strokes shown (the pulled-back regions' bands and outlines over it), the first glide frame is within STROKES[scale] of the
-//   rest picture (13.7 before at x1/4, 8.4 after; the band pass's footprints past 1e19 overflowed too: ixShapePx's bend test took
-//   length() of images up to 1e38, so a band was drawn along the far arcs where the rest has none).
+//   rest picture (on 001f57836: 18.6 at x1/4). The band pass's bend test takes cx_abs, not length(), of images up to 1e38: a
+//   length() of them overflows, reads as linear, and draws a band along the far arcs where the rest has none;
 // - no black dots in the carried colour (strokes hidden): a footprint that is not finite (a difference of images near float32's top)
-//   makes the colour NaN and a black pixel, so the glide frames hold at most DARK of them (the rest and the base: 0; 992 and 1287 at
-//   x1/4's first frame and x 0.1 with a non-finite footprint left as it was).
+//   makes the colour NaN and a black pixel, so the glide frames hold at most DARK of them (the rest and 001f57836: 0; on 7d8cc1c43,
+//   which left a non-finite footprint as it was, 442 and 507 at x1/4's first frame and x 0.1; 992 and 1287 in 1440 x 900).
 // Controls: the rest picture read twice is the same (0), and at x1/4 the rest's hf is over 5 (the colouring has detail to lose).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, info}.
 const fails = [], info = {};
