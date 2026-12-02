@@ -1324,16 +1324,6 @@ void main() {
   o = col;
 }
 `;
-  // (uNoValue = 1: only where F has no finite value, its no-value colour, the NaN hatch or infinity's white; nothing elsewhere)
-  const COLORPLOT_FS = `
-uniform vec2 uCenter; uniform vec2 uInvScale; uniform vec4 uVp; uniform int uNoValue;
-out vec4 o;
-void main() {
-  vec2 z = uCenter + (gl_FragCoord.xy - uVp.xy - 0.5 * uVp.zw) * uInvScale, w = mapF(z);
-  if (uNoValue == 1 && abs(w.x) < 3e38 && abs(w.y) < 3e38) discard;
-  o = vec4(dcolor(w), 1.0);
-}
-`;
   // w at the grid coordinate q of the stand-in's node texture t (node (i, j) at q = (i, j); texel (i, j) holds its w = F(z)):
   // bilinear in w, or in 1/w where the cell's four nodes all have |w| > 1 (about a pole, where 1/w is close to linear); a
   // cell with a node that is not finite takes its nearest node's value. Needs FIN
