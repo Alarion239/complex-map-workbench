@@ -5,13 +5,19 @@
 // bisection to EDGE_TOL; at the points FRACS of DEPTH outside it, every member has a finite level, which falls as w nears
 // the rim and lies within RATIO of w's distance to w_e along the ray (a first-order distance: Koebe's theorem bounds a
 // conformal map's distortion by 4, and the ray need not meet the rim square on). And a NEWT op of a step with no ray
-// seed (the inverse Joukowski map's seeded one, a formula's generic one) keeps no level (Infinity). Run: node test/t_newt_rim.js
+// seed (the inverse Joukowski map's seeded one, a formula's generic one) keeps no level (Infinity). And the GPU's copy: the
+// inverse program's uniform cell of each CASES op holds its rim (GLChain.buildInverse's fill, uInv[c].z, which the
+// walker's level divides by) with a shape anchor set on the op, as a glide plan Everywhere sets one on every NEWT op of
+// its homotopy (03-exact-images.js); the anchor is the ladder's, which a ray-seeded op does not walk. Run: node test/t_newt_rim.js
 global.CX = require('../src/cx.js');
 global.Expr = require('../src/parse.js');
 global.Funcs = require('../src/funcs.js');
 global.Region = require('../src/region.js');
+global.Curves = require('../src/curves.js');
 require('../src/recognize.js');
 const Inverse = require('../src/inverse.js');
+global.Inverse = Inverse;
+const GLChain = require('../src/glsl.js');
 const C = CX.C;
 let bad = 0, n = 0;
 const check = (name, ok, info = '') => { n++; if (!ok) { bad++; console.log('FAIL', name, info); } };
@@ -40,6 +46,15 @@ for (const [name, st, t] of CASES) {
     check(`${tag}: the level falls as w nears the rim`, lv.every((e, i) => i === 0 || e.lvl < lv[i - 1].lvl), JSON.stringify(lv));
     check(`${tag}: the level is w's distance to the rim to within a factor ${RATIO[1]}`, lv.every((e) => e.lvl / e.d >= RATIO[0] && e.lvl / e.d <= RATIO[1]), JSON.stringify(lv.map((e) => +(e.lvl / e.d).toFixed(3))));
   }
+}
+// (the GPU's copy, with an anchor on the op: the cell's z is the rim)
+for (const [name, st, t] of CASES) {
+  const b = Funcs.build(st), h = Inverse.homOps(b, t), op = h.ok && h.ops.find((o) => o.kind === 'NEWT');
+  if (!op) continue;
+  op.p.anchor = { re: 0, y0: -2, y1: 2 };
+  const inv = GLChain.buildInverse([st], [Inverse.homBuilt(b, h)]), cell = inv.ok && inv.ops.find((o) => o.kind === 'NEWT').cell;
+  const vals = inv.ok ? inv.fill(new Float64Array(4 * inv.slots)) : null;
+  check(`${name} at t = ${t}: with a shape anchor on the op, the GPU's cell holds the rim`, !!vals && vals[4 * cell + 2] === op.p.rim, vals && JSON.stringify([...vals.slice(4 * cell, 4 * cell + 4)]));
 }
 // (no ray seed: the levels are the op's own, none)
 for (const [name, st, w] of [['ijouk', St('ijouk'), C(0.3, 1.2)], ['z³ + z', St('custom', { expr: 'z^3+z', cut: 180 }), C(0.4, 0.7)]]) {
