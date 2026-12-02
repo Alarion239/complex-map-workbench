@@ -1635,7 +1635,7 @@
     // (read on plane src: its map spec from src, the sheet key of plane b's image of src's points, the outer ring sized by
     // the step's homotopy from src)
     const src = svCarryRead = svCarrySrc(map0, T, list), map = src ? Object.assign({}, map0, { base: src }) : map0;
-    const key = src ? svSheetKeyAt(b, map.t, src) : map.mode === 1 ? svSheetKeyAt(b, map.t) : map.mode === 3 ? svSheetKey(map.b) : svSheetKey(b);
+    const key = src ? (svSrcKeyTake(b), svSheetKeyAt(b, map.t, src)) : map.mode === 1 ? svSheetKeyAt(b, map.t) : map.mode === 3 ? svSheetKey(map.b) : svSheetKey(b);
     // (the colour from src's points too: F_{src -> T}, the carried colour's source stage)
     const carry = Object.assign(svCarryStyle(T), { s: src });
     // (read on plane src, the whole plane's mesh keeps its stretched cells past clipWin in place of a plain ring, one mesh

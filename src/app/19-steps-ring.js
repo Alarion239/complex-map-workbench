@@ -154,16 +154,18 @@
   // the plane the frames of glide g (svBetween's) are read on, svCarrySrc's at the colour plane shown: the idle job makes
   // the ring sizes those frames draw (svRingKeys)
   const svGlideSrc = (g) => { const L = svCarryShapes(); return L && L.length && !g.all ? svCarrySrc({ mode: 1, hi: g.b }, svT(), L) : 0; };
-  // The window of the key of the frames read on plane a (svSheetKeyAt with src): the view's box when glide b's first such
-  // frame is keyed, kept for the whole glide (a pan or zoom mid-glide would reorder its sheets in one frame), taken
-  // again after a frame at rest (the rest frame drops it) or for another glide. clipWin, plane z's key window, stays where
-  // a later plane was zoomed, so a key of it does not scale with the view: at x4 its distance term barely varies across
-  // the view, and the pole's term alone would order the sheets
+  // The window of the key of the frames read on plane a (svSheetKeyAt with src), the window of their pole tracks too
+  // (svPoleTracks: its memo is keyed by the window): the view's box when a frame of glide b keys first (svSrcKeyTake),
+  // kept for the glide while the view's scale stays within SV_SRC_KEY_ZOOM of it (a pan mid-glide would reorder its sheets
+  // in one frame; a zoom past that changes the picture anyway), taken again after a frame at rest (the rest frame drops it)
+  // or for another glide. svSrcWin reads it without keeping it (the idle job's ring sizes and pole searches, the hooks).
+  // clipWin, plane z's key window, stays where a later plane was zoomed, so a key of it does not scale with the view: at x4
+  // its distance term barely varies across the view, and the pole's term alone would order the sheets
+  const SV_SRC_KEY_ZOOM = 1.35;
   let svSrcKeyWin = null;
-  function svSrcKey(k, b) {
-    if (!svSrcKeyWin || svSrcKeyWin.b !== b) {
-      const vb = viewBox(S.srcView), R = Math.hypot(vb.x1 - vb.x0, vb.y1 - vb.y0) / 2;
-      svSrcKeyWin = { b, win: vb, R, rs: R * SV_KEY_RS };
-    }
-    return Object.assign({}, k, { win: svSrcKeyWin.win, R: svSrcKeyWin.R, rs: svSrcKeyWin.rs });
+  function svSrcWin(b) {
+    const vb = viewBox(S.srcView), R = Math.hypot(vb.x1 - vb.x0, vb.y1 - vb.y0) / 2, k = svSrcKeyWin;
+    return k && k.b === b && Math.max(k.R / R, R / k.R) <= SV_SRC_KEY_ZOOM ? k : { b, win: vb, R };
   }
+  function svSrcKeyTake(b) { svSrcKeyWin = svSrcWin(b); }
+  function svSrcKey(k, b) { const s = svSrcWin(b); return Object.assign({}, k, { win: s.win, R: s.R, rs: s.R * SV_KEY_RS }); }

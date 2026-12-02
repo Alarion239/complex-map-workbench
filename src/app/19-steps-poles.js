@@ -300,7 +300,7 @@
   // the poles svPolesNow(P, t) gives for the glide into plane b read on plane src (svCarrySrc's), its search run to its
   // end through its pauses: a ring size's search (svRingSize) makes them, so the frame's key finds them made
   function* svPolesSrc(b, t, src) {
-    const P = svPoleTracks(b, svSheetKey(b, src).win, src), j = Math.min(SV_POLE_K, Math.round(t * SV_POLE_K / SV_POLE_SEED) * SV_POLE_SEED);
+    const P = svPoleTracks(b, svSrcWin(b).win, src), j = Math.min(SV_POLE_K, Math.round(t * SV_POLE_K / SV_POLE_SEED) * SV_POLE_SEED);
     if (P.foundAt && P.foundAt.has(j)) return P.foundAt.get(j);
     let poles = [];
     try { poles = yield* svPolesNear(P.Ft(j / SV_POLE_K), P); } catch (e) { poles = []; }
@@ -310,7 +310,7 @@
   }
   // svPolesSrc's poles in a frame: those made, else svPolesNow's slice of the search (fr.partial set while it has not ended)
   function svPolesSrcNow(b, t, src, fr) {
-    const P = svPoleTracks(b, svSheetKey(b, src).win, src), j = Math.min(SV_POLE_K, Math.round(t * SV_POLE_K / SV_POLE_SEED) * SV_POLE_SEED);
+    const P = svPoleTracks(b, svSrcWin(b).win, src), j = Math.min(SV_POLE_K, Math.round(t * SV_POLE_K / SV_POLE_SEED) * SV_POLE_SEED);
     if (P.foundAt && P.foundAt.has(j)) return P.foundAt.get(j);
     const poles = svPolesNow(P, t);
     if (P.found && P.found.j === j) { (P.foundAt || (P.foundAt = new Map())).set(j, poles); return poles; }
