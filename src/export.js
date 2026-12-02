@@ -706,11 +706,11 @@ const Export = (() => {
     // (on: the shapes the list keeps, all without it; a point keeps its place among all the points, which names it)
     const listOf = (gen, on = null) => {
       let pk = 0;
-      return joinList(vis.map((s) => { const k = s.kind === 'point' ? pk : 0; if (s.kind === 'point') pk++; return on && !on(s) ? null : shapePhrase(o.letters && s.kind === 'point' ? Object.assign({}, s, { label: String.fromCharCode(65 + (k % 26)) }) : asShown(s, k), k, gen); }).filter((r) => r != null));
+      return joinList(vis.map((s) => { const k = s.kind === 'point' ? pk : 0; if (s.kind === 'point') pk++; return on && !on(s) ? null : shapePhrase(o.letters && s.kind === 'point' ? Object.assign({}, s, { label: Construct.pointLetter(k) }) : asShown(s, k), k, gen); }).filter((r) => r != null));
     };
     // a shape drawn on a plane after X's is not in its panel: the list leaves it out
     const own = (s) => shapeStage(s) <= lk0;
-    // (the constructions in the list name their points as the list does: Construct.capLetters tells the phrases to use the letters)
+    // (the list's constructions name their points as it does: Construct.capLetters has the phrases use the letters)
     const keepLetters = Construct.capLetters;
     Construct.capLetters = !!o.letters;
     let shapeList, shapeListGen;
