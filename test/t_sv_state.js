@@ -70,8 +70,8 @@ check('deformation: range, all and paths are kept', Views.cleanSv({ ...ok, range
 check('deformation: a JSON round trip keeps them', Views.cleanSv(JSON.parse(JSON.stringify({ sv: { ...ok, range: rg, all: true, paths: false } })).sv, P), { ...ok, range: rg, all: true, paths: false });
 check('deformation: the defaults (all false, paths true) are absent', ['all', 'paths'].map((k) => k in Views.cleanSv({ ...ok, all: false, paths: true }, P)), [false, false]);
 check('deformation: anything but true or false is the default', ['all', 'paths'].map((k) => k in Views.cleanSv({ ...ok, all: 1, paths: 0 }, P)), [false, false]);
-check('deformation: a range without whole a and b is dropped', [null, 'x', { a: 2 }, { a: 1.5, b: 2 }, { a: '1', b: 2 }].map((r) => 'range' in Views.cleanSv({ ...ok, range: r }, P)), [false, false, false, false, false]);
-check('deformation: a range keeps only a, b and string or null uids', Views.cleanSv({ ...ok, range: { a: 1, b: 2, ua: 7, ub: 'u', x: 1 } }, P).range, { a: 1, b: 2, ub: 'u' });
+check('deformation: a range without whole a and b, or with a uid not a string or null, is dropped', [null, 'x', { a: 2 }, { a: 1.5, b: 2 }, { a: '1', b: 2 }, { a: 1, b: 2, ua: 7 }].map((r) => 'range' in Views.cleanSv({ ...ok, range: r }, P)), [false, false, false, false, false, false]);
+check('deformation: a range keeps only a, b and its uids', Views.cleanSv({ ...ok, range: { a: 1, b: 2, ub: 'u', x: 1 } }, P).range, { a: 1, b: 2, ub: 'u' });
 check('deformation: an S.sv with only them holds no place (the view opens on Views.svOf)', Views.cleanSv({ all: true, range: rg }, P), { range: rg, all: true });
 check('deformation: an S.sv with only defaults is none', Views.cleanSv({ all: false, paths: true }, P), null);
 check('deformation: deformOf takes them alone', Views.deformOf({ ...ok, range: rg, all: true, paths: false }), { range: rg, all: true, paths: false });

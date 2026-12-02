@@ -52,7 +52,7 @@ const WATCH = `(() => {
 const sum = (rows, edge) => +rows.filter((r) => r.edge === edge).reduce((a, r) => a + r.ms, 0).toFixed(1);
 for (const [name, steps, shapes, scope, scale, zooms, frames, a, alt] of SCENES) for (const k of zooms) {
   await openSteps(PORT, steps, { shapes, srcView: { cx: 0, cy: 0, s: scale * k } });
-  await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: '${scope}', T: 0 }); 1`);
+  await ev(`__cmwSet('paths', false), __cmwSteps({ scope: '${scope}', T: 0 }); 1`);
   await ev(WATCH);
   for (const x of frames) {
     const at = `${name} ×${k} ${x == null ? `at rest on plane ${a}` : `at x ${x}`}`, r = info[at] = {};

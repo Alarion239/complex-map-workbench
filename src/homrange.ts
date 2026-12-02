@@ -1,6 +1,6 @@
 'use strict';
 // homrange.ts: the deformation's arithmetic (notes/deform-range/SPEC.md 3.1), pure (no DOM), so the node tests run the
-// shipped code. The chain is f_1 … f_n with f_1 acting first; a bracket a…b (S.homRange) deforms the steps a…b while
+// shipped code. The chain is f_1 … f_n with f_1 acting first; a bracket a…b (S.sv.range) deforms the steps a…b while
 // the pre P = f_{a−1} ∘ … ∘ f_1 acts first and the post Q = f_n ∘ … ∘ f_{b+1} last, both in full:
 // H_t = Q ∘ G_t ∘ P, from H_0 = Q ∘ P to H_end = F, both exact (every homotopy is the identity at t <= 0 and f at t >= 1).
 // HomRange.make(env): env = { n, stepFn(k), isDeriv(k), stepActive(k), stageF(k), rangeF(a, b), built, C, uidOf?(k) }
@@ -30,7 +30,8 @@ const HomRange = (function <T>(factory: () => T): T {
   // the bracket as the state saves it: its ends a and b, and the steps' uids ua and ub (null at the chain's ends)
   type HomRangeSetting = { a: number; b: number; ua?: string | null; ub?: string | null };
   // what the deformation reads of the app's state
-  type State = { homRange?: HomRangeSetting; focus: number; steps?: { uid?: string }[]; homAll?: boolean };
+  // (the deformation's settings are in S.sv: its bracket, range, and all, true when the steps deform all at once)
+  type State = { sv?: { range?: HomRangeSetting; all?: boolean }; focus: number; steps?: { uid?: string }[] };
   // a GPU map spec (SPEC 4.1): its mode, stages, step and time, the source stage (base) and the post's last stage
   type MapSpec = { mode?: number; a?: number; b?: number; hi?: number; t?: number; base?: number; post?: number; stepT?: number[][] };
   type Range = { lo: number; b: number; p1: number; steps: number[]; r: { a: number; b: number } | null };
@@ -72,12 +73,12 @@ const HomRange = (function <T>(factory: () => T): T {
       if (!inside || !outside) return null;
       return { a, b };
     }
-    // S.homRange -> {a, b} or null (SPEC 2.2), written back in its normal form: a and b, ua and ub (null at the
+    // S.sv.range -> {a, b} or null (SPEC 2.2), written back in its normal form: a and b, ua and ub (null at the
     // chain's ends). Absent at focus > 0 is not touched (kept, ignored). A setting with no active step inside, or with
     // every active step inside, is dropped.
     // (anyFocus: resolved and written back at focus k too: a save, an undo entry)
     function resolve(S: State | null, anyFocus?: boolean): { a: number; b: number } | null {
-      const hr = S && S.homRange;
+      const hr = S && S.sv && S.sv.range;
       if (!hr || typeof hr !== 'object') return null;
       if (S.focus > 0 && !anyFocus) return null;
       const n = N();
@@ -94,21 +95,27 @@ const HomRange = (function <T>(factory: () => T): T {
       if (sig != null && memo && memo.hr === hr && memo.steps === S.steps && memo.sig === sig && memo.n === n && memo.a === hr.a && memo.b === hr.b && memo.ua === hr.ua && memo.ub === hr.ub) return memo.r && { a: memo.r.a, b: memo.r.b };
       const a0 = find(hr.ua, hr.a, 1), b0 = find(hr.ub, hr.b, n);
       const r = normal(a0, b0);
-      if (!r) { delete S.homRange; memo = null; return null; }
-      write(S, r);
-      const h2 = S.homRange;
+      if (!r) { drop(S); memo = null; return null; }
+      const h2 = write(S, r);
       memo = { hr: h2, steps: S.steps, sig, n, a: h2.a, b: h2.b, ua: h2.ua, ub: h2.ub, r };
       return { a: r.a, b: r.b };
     }
     let memo: { hr: HomRangeSetting; steps: State['steps']; sig: unknown; n: number; a: number; b: number; ua?: string | null; ub?: string | null; r: { a: number; b: number } } | null = null;
-    function write(S: State, r: { a: number; b: number }): void {
-      const n = N(), ua = r.a === 1 ? null : uidOf(S, r.a), ub = r.b === n ? null : uidOf(S, r.b), h = S.homRange;
+    // (write: the bracket a…b into S.sv.range, and the setting it wrote; drop: none, and an S.sv left empty goes)
+    function write(S: State, r: { a: number; b: number }): HomRangeSetting {
+      const n = N(), ua = r.a === 1 ? null : uidOf(S, r.a), ub = r.b === n ? null : uidOf(S, r.b), h = S.sv && S.sv.range;
       // (the same setting keeps its object: no garbage on every read)
-      if (h && typeof h === 'object' && h.a === r.a && h.b === r.b && h.ua === ua && h.ub === ub && Object.keys(h).length === 2 + Number(ua !== undefined) + Number(ub !== undefined)) return;
+      if (h && typeof h === 'object' && h.a === r.a && h.b === r.b && h.ua === ua && h.ub === ub && Object.keys(h).length === 2 + Number(ua !== undefined) + Number(ub !== undefined)) return h;
       const o: HomRangeSetting = { a: r.a, b: r.b };
       if (ua !== undefined) o.ua = ua;
       if (ub !== undefined) o.ub = ub;
-      S.homRange = o;
+      (S.sv || (S.sv = {})).range = o;
+      return o;
+    }
+    function drop(S: State): void {
+      if (!S.sv) return;
+      delete S.sv.range;
+      if (!Object.keys(S.sv).length) delete S.sv;
     }
     // what the transport deforms: lo (the stage the bracket starts from), b (its last step), p1 (the stage the post
     // ends at) and the active bracketed steps
@@ -121,7 +128,7 @@ const HomRange = (function <T>(factory: () => T): T {
       return { lo, b, p1: n, steps, r };
     }
     const leftStage = (S: State): number => (S.focus === 0 || env.isDeriv(S.focus) ? 0 : S.focus - 1);
-    const allAtOnce = (S: State, R: Range): boolean => !!S.homAll && R.steps.length > 1 && !R.steps.some((k) => env.isDeriv(k));
+    const allAtOnce = (S: State, R: Range): boolean => !!(S.sv && S.sv.all) && R.steps.length > 1 && !R.steps.some((k) => env.isDeriv(k));
     // design-math 3's morphState: the GPU map spec, the CPU function, a key and the label's parts at time T; rel: the
     // source points live in the left plane (map.base = its stage); base: an explicit source stage (the merged probe)
     function state(S: State, T: number, rel?: boolean, base?: number | null) {

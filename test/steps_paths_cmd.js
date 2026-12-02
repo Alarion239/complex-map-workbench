@@ -1,6 +1,6 @@
 // The steps view's Paths: the paths t -> H_t(z) of the classic deformation, drawn in the steps view from its own
 // deformation source (the glide's run of planes), with no classic transport open.
-// - Paths is a toggle in the Playback popover (its button says On or Off), pressed as the saved S.morphPaths;
+// - Paths is a toggle in the Playback popover (its button says On or Off), pressed as the saved S.sv.paths;
 //   a click and key P switch it;
 // - parked between planes 0 and 1, and between 1 and 2, paths are drawn: T is the place in the run, the run starts at
 //   the identity on plane z and at z ↦ z² past it, and every moving point drawn is H_T(z) of its start (within 1.5 px);
@@ -94,7 +94,7 @@ const glideAll = await ev(`window.__svGlideAll || null`);
 info.glideAll = glideAll;
 ok('all at once: a glide from z to w₂ is one homotopy over [0, 1] (the dock\'s), not two steps in a sequence', !!glideAll && glideAll.src.Tend === 1 && glideAll.src.seq === false && glideAll.src.startId === true && glideAll.src.T > 0 && glideAll.src.T < 1, glideAll);
 await settled({ max: 20000, until: `!__cmwSteps().moving` });
-const savedAll = await ev(`JSON.parse(localStorage.getItem('complex-map-workbench-v1:${lastNs}') || '{}').homAll`);
+const savedAll = await ev(`(JSON.parse(localStorage.getItem('complex-map-workbench-v1:${lastNs}') || '{}').sv || {}).all`);
 ok('all at once is saved', savedAll === true, savedAll);
 // the run's ends: on a frame held just past a plane (x = END) and just short of the next (1 − END; held, not parked, which
 // would come to rest on the plane), the paths are faded
@@ -104,15 +104,15 @@ ok('all at once is saved', savedAll === true, savedAll);
 const END = 0.001, ZOOM = 4, rAF2 = 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))';
 const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'frame_compare.js'), 'utf8'));
 const inkAt = async (x) => {
-  await ev(`__cmwSet('morphPaths', true), __cmwSteps({ x: ${x} }), 1`);
+  await ev(`__cmwSet('paths', true), __cmwSteps({ x: ${x} }), 1`);
   await settled({ max: 20000, until: `(() => { const p = __cmwSteps().paths; return !!p.src && p.ready && Math.abs(p.src.T - ${x}) < 1e-9; })()` });
   await ev(`await ${rAF2}; 1`);
   await grab('on');
-  await ev(`__cmwSet('morphPaths', false), 1`);
+  await ev(`__cmwSet('paths', false), 1`);
   await settled({ max: 20000, until: `!__cmwSteps().paths.src` });
   await ev(`await ${rAF2}; 1`);
   await grab('off');
-  await ev(`__cmwSet('morphPaths', true), 1`);
+  await ev(`__cmwSet('paths', true), 1`);
   return ev(`(() => { const A = window.__fc.on, B = window.__fc.off; let s = 0; for (let i = 0; i < A.length; i += 4) s += Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]); return +(s / (3 * A.length / 4)).toFixed(4); })()`);
 };
 await open(chain());
