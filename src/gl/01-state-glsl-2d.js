@@ -833,11 +833,14 @@ ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPo
   // every sheet the whole plane's mesh draws, so a sheet alone at a pixel loses its copy and over k sheets a copy left
   // weighs at most (1 - alpha)^k alpha. The whole plane's copy is sent OWN_DUP behind its own key, so it comes right
   // after the ring's layer of the same sheet and is dropped, and where the ring leaves that sheet out it is that sheet's
-  // layer. (OWN_BAND R must keep the ring's share inside its full cells: with the split at 0.9 r2 and cells r2 / 20, at
-  // most 0.029 r2; R <= r2 / 1.5)
+  // layer. A sheet that ties with it can only drop it, never keep it; near a pole of the key, where OWN_DUP is about
+  // 0.006 (1 + D) R of source point, a copy may outlast the ring's layer as a faint second weight of the same sheet.
+  // (OWN_BAND R must keep the ring's share inside its full cells: with the split at 0.9 r2 and cells r2 / 20, at most
+  // 0.029 r2; R <= r2 / 1.5)
   // The layers' resolve of ties (each pixel's smallest key and front point, made before them) takes the fragments in
   // front alone, each share's own mesh's, so a partner is tested against the front point its own mesh draws (a pixel
-  // neither writes reads the cleared smallest key: its fragments all tie, in the tie order)
+  // neither writes reads the cleared smallest key: its fragments all tie, in the tie order). A copy is not among them:
+  // where it alone draws a sheet on a pixel that ties, the tie order alone places it against the sheet behind
   // (uKR: the key's R and rs. The chain programs' other uniforms are counted a vector each, GLChain.OTHER_UNIFORM_VECS)
   // (ownIn(sa): how far source point sa lies inside this draw's share, uOwnR's, < 0 outside, in units of the key's R)
   const PEEL_DECL = 'uniform int uPeelOn; uniform highp sampler2D uPeelD;\n';
