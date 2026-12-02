@@ -16,7 +16,7 @@
 // Pure JS: needs CX, InvOps and InvPatterns (globals) at load; Region only at run time (in node it is required on demand).
 const Inverse = (() => {
   const { C } = CX;
-  const { add, sub, mul, div, neg, conj, abs, exp, log, scale, isFin, isZero } = CX;
+  const { add, sub, mul, div, neg, conj, abs, exp, log, scale, isFin, isZero, mobMul, mobInv } = CX;
   const { taylorAt } = Derivs;
   const PI = Math.PI, HPI = PI / 2, TAU = 2 * PI, DEG = PI / 180, LN2 = Math.LN2;
   const ONE = C(1, 0), ZERO = C(0, 0);
@@ -1044,6 +1044,12 @@ const Inverse = (() => {
     }
     return { e, r, x };
   }
+  // a step that maps a neighbourhood of infinity onto one less finitely many points: a non-constant entire step (a polynomial,
+  // exp, e^{L0 u} with L0 ≠ 0, sin, cos, sinh, cosh), or a branch of u^s with |s|² ≥ Re s > 0, which sends log's 2π strip to
+  // one whose cut is 2π|s|²/Re s long, so onto ℂ less 0 (√u's image is a half-plane only); not a Möbius map with a pole, log,
+  // a negative power, tan or Joukowski
+  const ENTIRE = new Set(['EXP', 'SIN', 'COS', 'SINH', 'COSH', 'QUAD']);
+  const entireOp = (o) => ENTIRE.has(o.kind) || (o.kind === 'EXPC' && !isZero(o.p.L0)) || (o.kind === 'AFF' && !isZero(o.p.a)) || (o.kind === 'IPOW' && o.p.n > 0) || (o.kind === 'ROOTPOW' && o.p.s.re > 0 && o.p.s.re * o.p.s.re + o.p.s.im * o.p.s.im >= o.p.s.re) || (o.kind === 'NEWT' && !!o.p.deg && !o.p.pole) || (/^RAT\d+$/.test(o.kind) && o.p.Q.slice(0, -1).every(isZero));
   const IMAGEBOX_CAP = 4096;                                            // evaluations of the chain per shape (3.8)
   // Inverse.imageBox(G, shape, coord, unit, {poles, mob, cap, maxWidth}) -> {lo, hi, farCover, evals}: a conservative
   // float64 range of coord(G(z)) over the shape. G: the prefix as an op list (or a function carrying .ops); coord:
@@ -1077,8 +1083,14 @@ const Inverse = (() => {
     }
     // a prefix pole on the boundary: G is unbounded on the shape, without a full neighbourhood of infinity
     if (onBoundary) return Object.assign(UNB, { evals: 0 });
-    const bb = boundsOf(shape);
+    const bb = boundsOf(shape), ops = Array.isArray(G) ? G : G && G.ops;
     if (!bb) {
+      // (the whole plane, the steps view's sentinel shape.whole (its speck far off is no hole: SV_ALL), through entire steps
+      // (entireOp) into an additive family: G(S) holds a neighbourhood of infinity less finitely many points, and the family's
+      // far members reach infinity both ways, so they cover on every side, as for a prefix pole in the shape's interior.
+      // A user's complement keeps the refusal (its hole's image would have to fit every pixel's window), and so does a
+      // log family (its far members reach one way only))
+      if (shape.whole === true && coord.kind === 'add' && ops && ops.length && ops.every(entireOp)) return { lo: -Infinity, hi: Infinity, farCover: true, evals: 0 };
       if (!opts.mob) return UNB;
       const img = mobDiscImage(opts.mob, shape);
       if (!img) return UNB;
@@ -1093,7 +1105,6 @@ const Inverse = (() => {
       }
       return UNB;
     }
-    const ops = Array.isArray(G) ? G : G && G.ops;
     if (!ops) throw new Error('Inverse.imageBox: G must be the prefix op list (or carry it as G.ops)');
     const isLog = coord.kind === 'log', e = coord.e;
     const ivl = (d) => {                                                 // coord interval of the disc D(d.e, d.r)
@@ -1168,8 +1179,6 @@ const Inverse = (() => {
   // ranges are exact line clips, not range boxes: exp(2z + 1) of a half-plane is inverse-eligible, P2 review)
   const affOf = (o) => (o.kind === 'AFF' ? o.p : o.kind === 'MOB' && isZero(o.p.m[2]) && !isZero(o.p.m[3]) ? { a: div(o.p.m[0], o.p.m[3]), b: div(o.p.m[1], o.p.m[3]) } : null);
   const isAff = (o) => !!affOf(o);
-  const mobMul = (A, B) => [add(mul(A[0], B[0]), mul(A[1], B[2])), add(mul(A[0], B[1]), mul(A[1], B[3])), add(mul(A[2], B[0]), mul(A[3], B[2])), add(mul(A[2], B[1]), mul(A[3], B[3]))];
-  const mobInv = (M) => [M[3], neg(M[1]), neg(M[2]), M[0]];
   const isWindowFam = (F) => !!F && (F.type === 'add' || (F.type === 'log' && F.inf));
   // the member nearest the reference of a log family (3.2): round(Re((λ_ref - L0) conj S)/|S|^2)
   function logCentre(F, ref, l0) {

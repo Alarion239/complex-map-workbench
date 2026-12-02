@@ -6,7 +6,8 @@
 // - saved on plane w₂ (sv.at 2): the window is the source view's at the pane's size, the pane's own box, not the
 //   one the first, unsettled layout gave, and the same on every load;
 // - on plane z, the thread sent to plane w₂ as soon as the steps view is up (before the settled layout's re-centre ran):
-//   the same window, and the whole-plane meshes (__svAll, __svRing) built in it are the same on every load (the window
+//   the same window, and the whole-plane meshes (__svAll, __svRing, forced forward: Everywhere the inverse pass draws
+//   the plane, by the far cover of the whole plane through z³, #2823) built in it are the same on every load (the window
 //   they are meshed in, their evaluations, nodes and triangles).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views shard (ci/browser_shards.js).
 // Prints {pass, fails, info}.
@@ -42,7 +43,7 @@ ok('saved on plane w₂: the window is the source view\'s at the pane\'s size', 
 ok('saved on plane w₂: the same window on every load', info.saved.every((c) => near(c.win, first.win)), info.saved.map((c) => c.win));
 for (let i = 0; i < LOADS; i++) {
   await open('b');
-  await ev(`__cmwSet('alpha', 1); document.querySelector('.sv-cp').click(); __cmwSteps({ scope: 'all', go: 2, now: true }); 1`);
+  await ev(`__cmwForceForward(['__svAll', '__svRing']); __cmwSet('alpha', 1); document.querySelector('.sv-cp').click(); __cmwSteps({ scope: 'all', go: 2, now: true }); 1`);
   await settled({ max: BUILT_MAX_MS, until: BUILT, only: true });
   const c = await read();
   const meshes = await ev('(() => __cmwSphere().entries.map((e) => ({ slot: e.slot, key: e.key, work: e.work, nodes: e.nodes, n: e.n })))()');

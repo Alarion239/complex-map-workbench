@@ -934,7 +934,7 @@
   // unbounded regions are). Each point z (on plane 0) is coloured with the colour plane's colour of it,
   // dcolor(f_T ∘ … ∘ f_1(z)), wherever the map takes it. Where several points land on one pixel, the one in front is
   // the tiling's own: the one nearest the window's centre, away from the map's poles (Inverse.sheetKey, svSheetKey)
-  const SV_ALL = { id: '__svAll', kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true, visible: true };
+  const SV_ALL = { id: '__svAll', kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true, visible: true, whole: true };
   // the reason svInvPaths gives when Inside regions has no area shape to draw (a curve, a point: strokes only): nothing
   // region-wise is drawn then, so a glide frame's path reads 'none'
   const SV_NO_AREA = 'no area region to draw';
@@ -1140,8 +1140,9 @@
   // the glide shows the exact picture of the map at u, which meets each plane's own at u = 0 and 1. Into the open GL
   // frame. False (nothing drawn) unless every shape takes that path; why: the first reason not
   function svCarryExactHom(pane, b, u, T, frame, why, span) {
-    const m = svHomPaths(b, u, span), h = m.h;
-    if (!h) { why.r = m.why.r; return false; }
+    // (a test's __cmwForceForward(['__svGlide']): the glide's frames drawn by the carried meshes, as with no inverse plan)
+    const m = svHomPaths(b, u, span), h = forceFwd.has('__svGlide') ? null : m.h;
+    if (!h) { why.r = m.why ? m.why.r : 'forced forward'; return false; }
     const res = svDrawInverse(pane, h.list, h.paths, T, frame, u, null, null, b, span ? span.a : b - 1);
     if (res !== 'drawn') { why.r = 'inverse pass ' + res; return false; }
     return true;
@@ -2628,7 +2629,7 @@
     const rest = still && !svColoured(a) ? svGlobeRest(pane, a) : null;
     if (rest) { leftSphereInfo = rest; return; }
     // (all at once, the span's steps each at its own time: svSpanPaths)
-    const own = !still && (map.mode === 1 || map.mode === 3) && !isDeriv(b) && shows(a) && shows(b) ? svGlobeCarryInv(pane, b, u, T, undefined, svSpanPaths(bt)) : null;
+    const own = !still && (map.mode === 1 || map.mode === 3) && !isDeriv(b) && shows(a) && shows(b) && !forceFwd.has('__svGlide') ? svGlobeCarryInv(pane, b, u, T, undefined, svSpanPaths(bt)) : null;
     // (the other sheets' copies under it, svGlideSheets, as the plane draws them: each copy's regions made and drawn with
     // the chain on that copy's sheets (svOnSheets), the farthest from the principal sheet first, so that a nearer sheet is
     // drawn over a farther one and the principal one over them all)

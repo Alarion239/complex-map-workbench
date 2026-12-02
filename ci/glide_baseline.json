@@ -5,7 +5,7 @@
    "clock": 50,
    "reps": 2,
    "places": 4,
-   "made": "ae158768b61a7b30211a3efc3f09cab118f4c2dc",
+   "made": "c3857c9da9b9f2d1d8f0364a823ad8de7693b446",
    "scenes": {
     "poly": {
      "frames": 144,
@@ -137,20 +137,18 @@
     },
     "pull": {
      "frames": 144,
-     "draws": 28.7917,
+     "draws": 11.125,
      "draws50": 11,
-     "verts": 4001541,
-     "mpx": 15.5561,
-     "full": 24.5,
-     "uni": 119.0833,
+     "verts": 93098.4028,
+     "mpx": 5.6473,
+     "full": 9.2222,
+     "uni": 78.0972,
      "pass": {
       "begin": 0.9722,
       "blit": 0.9722,
-      "carryLayers": 0.4167,
-      "carryPrep": 0.8056,
       "drawColorPlot": 0.1667,
-      "drawInverse.colour": 0.5556,
-      "drawInverse.edge": 2.0833,
+      "drawInverse.colour": 0.9722,
+      "drawInverse.edge": 2.9167,
       "drawLines": 1.9444,
       "layerDraw": 0.8889,
       "layerKeep": 0.1667,
@@ -160,11 +158,9 @@
       "scissored": 0.9722
      },
      "passDraws": {
-      "carryLayers": 16.5278,
-      "carryPrep": 2.3889,
       "drawColorPlot": 0.1667,
-      "drawInverse.colour": 0.5556,
-      "drawInverse.edge": 2.0833,
+      "drawInverse.colour": 0.9722,
+      "drawInverse.edge": 2.9167,
       "drawLines": 5.7917,
       "layerDraw": 0.8889,
       "layerMix": 0.3889
@@ -185,11 +181,11 @@
       "drawLandscape": 0.9722,
       "fitDist": 0.9722,
       "landGeom": 0.9722,
-      "onReady": 0.5903,
+      "onReady": 0.5278,
       "prestartLand": 0.0208,
       "prestartModes": 0.0208,
       "reptPendingTake": 0.9722,
-      "warmBarStep": 0.5556
+      "warmBarStep": 0.5139
      },
      "passDraws": {
       "drawLandscape": 28.0833
@@ -259,6 +255,16 @@
      ],
      "why": "#2846: the line job refines a later plane's shape at rest, so plane 2's halfplane always draws its refined outline (1103 segments, not 1001 when its first refinement missed the frame's budget); measured twice, the same counts",
      "made": "ae158768b61a7b30211a3efc3f09cab118f4c2dc"
+    },
+    {
+     "keys": [
+      "pull pass.drawInverse.colour",
+      "pull pass.drawInverse.edge",
+      "pull passDraws.drawInverse.colour",
+      "pull passDraws.drawInverse.edge"
+     ],
+     "why": "#2847: inverse path replaces shattered/blank mesh frames",
+     "made": "c3857c9da9b9f2d1d8f0364a823ad8de7693b446"
     }
    ],
    "setup": [
