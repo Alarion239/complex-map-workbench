@@ -1,5 +1,5 @@
 // The carried fill's source-point read on chains with a cut (issue #1108): a glide frame drawn by the carried meshes
-// (__cmwSteps({ mesh })) is the exact picture of the map at the same u (the inverse pass), the colour layer alone, at
+// (__cmwForceForward(['__svGlide'])) is the exact picture of the map at the same u (the inverse pass), the colour layer alone, at
 // most FRAC of the pixels more than TOL levels apart, away from the cut's image (the pixels within CUT_PX of it, the band, are
 // compared apart with the same bounds, the seam left out: the pixels within SEAM_PX of the cut's image itself, where the
 // exact pass blends the two sides by their cover and the meshes draw the cut hard, at most SEAM_MAX of the band). Square root and its sheets, the Logarithm of an annulus, and a square root with its
@@ -107,7 +107,7 @@ const measure = async (c, ex, { exactU = GLIDE_U, meshU = GLIDE_U, fault = false
   await ev(`__cmwSet('lines', false); __cmwSet('morphPaths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); __cmwSteps({ scope: 'all', surf: 'plane', park: ${exactU} }); 1`);
   await keep(`${c.example}: the exact frame is drawn`, 'exact');
   const exact = await ev('__cmwSteps().glide.path');
-  await ev(`__cmwSteps({ mesh: true, park: ${meshU} }); 1`);
+  await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${meshU} }); 1`);
   await keep(`${c.example}: the mesh frame is drawn`, 'mesh');
   const mesh = await ev('__cmwSteps().glide.path');
   const r = await ev(`(() => {
@@ -137,7 +137,7 @@ const reference = async (c, ex, runs) => {
   await keep(`${c.example}: plane b's parked frame is drawn`, 'base');
   await ev(`__cmwSteps({ park: ${GLIDE_U} }); 1`);
   await keep(`${c.example}: the exact frame is drawn (the reference's)`, 'exact');
-  await ev(`__cmwSteps({ mesh: true, park: ${GLIDE_U} }); 1`);
+  await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${GLIDE_U} }); 1`);
   await keep(`${c.example}: the mesh frame is drawn (the reference's)`, 'mesh');
   return ev(`(() => {
     ${MASK(c)}
