@@ -85,7 +85,7 @@
   "one": " {n} zero (punto).",
   "other": " {n} zeri (punti)."
  },
- " · labels {x}/{x2} pt, as in {tsz} pt text · {choice} · {choice2}": " · etichette {x}/{x2}\u00a0pt, come in un testo\u00a0a\u00a0{tsz}\u00a0pt · {choice} · {choice2}",
+ " · labels {x}/{x2} pt, as in {tsz} pt text · {choice} · {choice2}": "\u00a0· etichette {x}/{x2}\u00a0pt, come in un testo\u00a0a\u00a0{tsz}\u00a0pt\u00a0· {choice}\u00a0· {choice2}",
  " · settings not saved here": " · impostazioni non salvate qui",
  " · {ms} ms": " · {ms} ms",
  "$C^{-1}\\bigl((C%{w})^{1+t}\\bigr)$ with $C(%{v})=\\frac{%{v}-1}{%{v}+1}$ and $\\arg C%{w}\\in(-\\pi/2,3\\pi/2)$: $\\coth\\bigl((1+t)\\operatorname{arcoth}%{w}\\bigr)$ outside the unit circle, $\\tanh\\bigl((1+t)\\operatorname{artanh}%{w}-\\pi i t/2\\bigr)$ inside (cut on the lower unit semicircle; the upper one closes onto $[-1,1]$)": "$C^{-1}\\bigl((C%{w})^{1+t}\\bigr)$, dove $C(%{v})=\\frac{%{v}-1}{%{v}+1}$ e $\\arg C%{w}\\in(-\\pi/2,3\\pi/2)$: $\\coth\\bigl((1+t)\\operatorname{arcoth}%{w}\\bigr)$ fuori dalla circonferenza unitaria, $\\tanh\\bigl((1+t)\\operatorname{artanh}%{w}-\\pi i t/2\\bigr)$ all'interno (taglio sulla semicirconferenza unitaria inferiore; quella superiore si schiaccia su $[-1,1]$)",
