@@ -1131,9 +1131,16 @@ await section('J', async () => {
   info.jScreen = await ev(`__cmwCapText()`);
   info.jHw = await capF({ for: 'homework', cols: 1 });
   ok('J1 EN caption (user-3): "…in the domain |z|<1, under F", no stray comma', /in the domain \$\|z\|<1\$, under \$F\$/.test(info.jEn || '') && !stray(info.jEn) && !stray(info.jScreen) && !stray(info.jHw), [info.jEn, info.jHw]);
+  // (the Homework figure names its points A, B, C, and the constructions on them say so: one naming in the caption's list, which is read without typesetting; the article's z₀, z₁, z₂ is unchanged)
+  info.jListA = await ev(`__cmwCapText('listLetters')`);
+  info.jListZ = await ev(`__cmwCapText('listGen')`);
+  ok('J1 homework list: the points are A, B, C and the lines run through $A$ and $B$, $B$ and $C$, $C$ and $A$, with no z₀, z₁, z₂', /the point \$A=/.test(info.jListA || '') && /through \$A\$ and \$B\$/.test(info.jListA || '') && /through \$B\$ and \$C\$/.test(info.jListA || '') && /through \$C\$ and \$A\$/.test(info.jListA || '') && !/z_\{[0-2]\}/.test(info.jListA || ''), info.jListA);
+  ok('J1 article list: the lines still run through z₀, z₁, z₂', /through \$z_\{0\}\$ and \$z_\{1\}\$/.test(info.jListZ || '') && !/through \$A\$/.test(info.jListZ || ''), info.jListZ);
   await nav(`${U}?ns=${NS}j1&lang=ru`);
   info.jRu = await capF();
   info.jRuHw = await capF({ for: 'homework', cols: 1 });
+  info.jListARu = await ev(`__cmwCapText('listLetters')`);
+  ok('J1 RU homework list: the lines through $A$ and $B$ (no z₀, z₁, z₂)', /\$A\$ и[~ ]\$B\$/.test(info.jListARu || '') && !/z_\{[0-2]\}/.test(info.jListARu || ''), info.jListARu);
   ok('J1 RU caption (user-2): the participial phrase closed before «и» and «при отображении», no stray comma', /\$z_\{2\}\$, и[~ ]гиперболической прямой/.test(info.jRu || '') && /\$z_\{0\}\$, при[~ ]отображении/.test(info.jRu || '') && /\$z_\{1\}\$, гиперболической/.test(info.jRu || '') && !stray(info.jRu) && !stray(info.jRuHw), [info.jRu, info.jRuHw]);
   await nav(`${U}?ns=${NS}j1`);
   // J2 the outside of the disc: its domain on the sphere (math-3)

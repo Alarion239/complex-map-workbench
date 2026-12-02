@@ -710,9 +710,15 @@ const Export = (() => {
     };
     // a shape drawn on a plane after X's is not in its panel: the list leaves it out
     const own = (s) => shapeStage(s) <= lk0;
-    const shapeList = listOf(undefined, own);
-    // the same list in the genitive ("the images of ..."): Russian needs the case, English is the same
-    const shapeListGen = listOf('gen', own);
+    // (the constructions in the list name their points as the list does: Construct.capLetters tells the phrases to use the letters)
+    const keepLetters = Construct.capLetters;
+    Construct.capLetters = !!o.letters;
+    let shapeList, shapeListGen;
+    try {
+      shapeList = listOf(undefined, own);
+      // the same list in the genitive ("the images of ..."): Russian needs the case, English is the same
+      shapeListGen = listOf('gen', own);
+    } finally { Construct.capLetters = keepLetters; }
     const lv = panelVar(), Fname = fNameTex();
     const Ftex = A.S.focus === 0 ? compositeTexShort(parkedAt()) : (A.built[A.S.focus - 1] && !A.built[A.S.focus - 1].error ? A.built[A.S.focus - 1].tex({ s: lv, p: 4 }).s : null);
     const formula = Ftex && Ftex.length < 240 ? inlineFrac(Ftex) : null;
