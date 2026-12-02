@@ -10,7 +10,7 @@
     { id: '568x320', w: 568, h: 320, dev: 'phone', only: true }, { id: '600x320', w: 600, h: 320, dev: 'phone', only: true }, { id: '640x360', w: 640, h: 360, dev: 'phone', only: true }, { id: '667x375', w: 667, h: 375, dev: 'phone', only: true },
     { id: '1024', w: 1024, h: 768, dev: 'desktop' }, { id: '1280', w: 1280, h: 800, dev: 'desktop' }, { id: '1440', w: 1440, h: 900, dev: 'desktop' },
   ];
-  // the states: name, dev (phone or desktop only), views (the views it is in), page (a suffix of the page's URL: the state has its own page load), seed (the scene that page load starts from, as the page's saved state), checks (the checks that count in it; all when absent), why (a page expression that tells what the page is at when the state does not open), go (a page script), click (a button's id),
+  // the states: name, dev (phone or desktop only), page (a suffix of the page's URL: the state has its own page load), seed (the scene that page load starts from, as the page's saved state), checks (the checks that count in it; all when absent), why (a page expression that tells what the page is at when the state does not open), go (a page script), click (a button's id),
   // key, run (an async function with the daemon's helpers), sizes (the sizes it is measured at; all when absent), after (a page script that puts the page back), wait (ms), ready (a page expression that is true once the state is drawn, polled up to 15 s). A menu's ready is
   // that a layer (test/lib/layout.js INTENT.layers) is open
   const LAYER = `__layout.openLayers().length > 0`;
@@ -35,8 +35,7 @@
   const SHRINK = `(() => { for (let i = 0; i < 2; i++) { const u = document.getElementById('undoBtn'); u.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); u.click(); } })()`;
   const STATES = [
     { name: 'start' },
-    { name: 'phase', go: `__cmwSetMain('phase'), 1`, wait: 1200, views: ['classic'] },
-    { name: 'landscape', go: `__cmwSetMain('land'), 1`, wait: 1500, views: ['classic'] },
+    { name: 'landscape', go: `__cmwSteps({ surf: 'land' }), 1`, wait: 1500, after: `__cmwSteps({ surf: 'plane' })` },
     // (ready once the Inspector is in place: floated over the stage at 1024 (.temp), it is first drawn off the right edge and
     // moves in a render later, about a second on software GL, and the chain head's buttons reflow only then; measured
     // before, Clear chain read as cut, one run in two)
@@ -44,7 +43,7 @@
       ready: `(() => { const p = document.getElementById('propsPanel'); return !!p && p.checkVisibility() && p.getBoundingClientRect().right <= innerWidth + 1; })()` },
     { name: 'tour strip', go: `Tour.start({ chapter: 'basics' }), 1`, wait: 1500, ready: `!!Tour.current()` },
     // (#565: the strip at its fullest: for each chapter, the step with the longest lead, text and task in the language
-    // shown, opened on a phone at 360 px, where the strip is narrowest; 'na' where this view has no such chapter)
+    // shown, opened on a phone at 360 px, where the strip is narrowest; 'na' where the page has no such chapter)
     ...['basics', 'views', 'edit', 'construct', 'deform', 'analysis', 'branches', 'sound', 'export', 'keys', 'planes'].map((ch) => ({
       name: 'tour longest ' + ch, dev: 'phone', sizes: ['360'], wait: 1500,
       go: `(() => { try { Tour.dismissSuggestion(); Tour.auto(false); } catch (e) { /* */ }
@@ -77,10 +76,10 @@
         await ev(`__cmwIntegrate('lay-disc'), 1`);
       },
       after: `__cmwSet('shapes', __cmwShapes().shapes.filter((x) => x.id !== 'lay-disc'))` },
-    { name: 'sphere', go: `__cmwSetView('R', 'sphere'), 1`, wait: 1500, views: ['classic'], after: `__cmwSetView('R', 'plane')` },
+    { name: 'sphere', go: `__cmwSteps({ surf: 'sphere' }), 1`, wait: 1500, after: `__cmwSteps({ surf: 'plane' })` },
     // (#2418: the open key of Look down and the Stack on a short landscape phone: M3 z³ − 1.2z + 0.3 with a disc on w₁ (the scene's own page load, `seed`), the disc selected, the
     // Stack, the key unfolded. The one check that counts is that the key shows all it holds, its marks and the connector switch, where its room is 130 px at 320 tall)
-    { name: 'stack key open', dev: 'phone', views: ['steps'], page: '&seed=stack-key', sizes: ['360', '568x320', '600x320', '740x360'], checks: ['scroll-cut'], wait: 900,
+    { name: 'stack key open', dev: 'phone', page: '&seed=stack-key', sizes: ['360', '568x320', '600x320', '740x360'], checks: ['scroll-cut'], wait: 900,
       seed: { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 70 }, steps: [{ type: 'custom', params: { expr: 'z^3-1.2z+0.3' }, on: true }],
         shapes: [{ id: 'd', kind: 'disc', c: [1.1, 0], r: 0.25, stage: 1 }] },
       run: async () => {
@@ -94,24 +93,16 @@
       ready: `(() => { const k = document.querySelector('#plotL .ld-key'); return !!k && !k.classList.contains('folded') && !!k.querySelector('.ld-links'); })()`,
       why: `(() => { const k = document.querySelector('#plotL .ld-key'); return { key: k ? k.className : null, surf: __cmwSteps().surf, tubes: !!(__cmwStack().drawn && __cmwStack().drawn.tubes) }; })()`,
       after: `(() => { __cmwSteps({ surf: 'plane' }); __cmwSelect(null); return 1; })()` },
-    // (a pane head's open pop-ups, in the desk sizes: placed from the head's right edge, under the head, against the Inspector's column: the Regions pop-up of the classic X → Y head,
-    // and the ⋯ Display options pop-up of the head that has one. Each is ready once the pop-up is connected, laid out and its button pressed; the state is closed with its button)
-    { name: 'head regions pop-up', dev: 'desktop', views: ['classic'], page: '&view=classic', sizes: ['1024', '1280', '1440'], wait: 600,
-      run: async () => {
-        await settled({ only: true, max: 20000, until: `!!document.querySelector('#paneL .pane-head .pat-btn')` });
-        await ev(`document.querySelector('#paneL .pane-head .pat-btn').click(), 1`);
-      },
-      ready: `(() => { const b = document.querySelector('#paneL .pane-head .pat-btn'), p = document.querySelector('.pat-pop'); return !!b && b.getAttribute('aria-expanded') === 'true' && !!p && p.getClientRects().length > 0 && document.getAnimations().length === 0; })()`,
-      why: `(() => { const b = document.querySelector('#paneL .pane-head .pat-btn'); return { btn: !!b, pressed: !!b && b.getAttribute('aria-expanded'), pop: !!document.querySelector('.pat-pop') }; })()`,
-      after: `(() => { const b = document.querySelector('#paneL .pane-head .pat-btn'); if (b && b.getAttribute('aria-expanded') === 'true') b.click(); return 1; })()` },
+    // (the head's ⋯ Display options pop-up, in the desk sizes: placed from the head's right edge, under the head, against the Inspector's column. It is
+    // ready once the pop-up is connected, laid out and its button pressed; the state is closed with its button)
     { name: 'head display options pop-up', dev: 'desktop', sizes: ['1024', '1280', '1440'], wait: 600,
       run: async () => {
-        await settled({ only: true, max: 20000, until: `!![...document.querySelectorAll('.pane-head .opts-btn:not(.pat-btn)')].find((e) => e.getClientRects().length)` });
-        await ev(`[...document.querySelectorAll('.pane-head .opts-btn:not(.pat-btn)')].find((e) => e.getClientRects().length).click(), 1`);
+        await settled({ only: true, max: 20000, until: `!![...document.querySelectorAll('.pane-head .opts-btn')].find((e) => e.getClientRects().length)` });
+        await ev(`[...document.querySelectorAll('.pane-head .opts-btn')].find((e) => e.getClientRects().length).click(), 1`);
       },
-      ready: `(() => { const p = document.querySelector('.disp-pop'), b = [...document.querySelectorAll('.pane-head .opts-btn:not(.pat-btn)')].find((e) => e.getAttribute('aria-expanded') === 'true'); return !!b && !!p && p.getClientRects().length > 0 && document.getAnimations().length === 0; })()`,
-      why: `(() => ({ btns: [...document.querySelectorAll('.pane-head .opts-btn:not(.pat-btn)')].map((e) => e.getClientRects().length > 0), pop: !!document.querySelector('.disp-pop') }))()`,
-      after: `(() => { const b = [...document.querySelectorAll('.pane-head .opts-btn:not(.pat-btn)')].find((e) => e.getAttribute('aria-expanded') === 'true'); if (b) b.click(); return 1; })()` },
+      ready: `(() => { const p = document.querySelector('.disp-pop'), b = [...document.querySelectorAll('.pane-head .opts-btn')].find((e) => e.getAttribute('aria-expanded') === 'true'); return !!b && !!p && p.getClientRects().length > 0 && document.getAnimations().length === 0; })()`,
+      why: `(() => ({ btns: [...document.querySelectorAll('.pane-head .opts-btn')].map((e) => e.getClientRects().length > 0), pop: !!document.querySelector('.disp-pop') }))()`,
+      after: `(() => { const b = [...document.querySelectorAll('.pane-head .opts-btn')].find((e) => e.getAttribute('aria-expanded') === 'true'); if (b) b.click(); return 1; })()` },
     // (a longer chain than the default's two steps: the steps view's thread and the chain bar at their widest, #497)
     { name: 'chain of 4', run: grow, wait: 1500, ready: GROWN, after: SHRINK },
     // (the palette and the phone's sheets are also checked over a four-step chain, the longer chain they must fit)
@@ -129,13 +120,12 @@
     await send('Emulation.setTouchEmulationEnabled', { enabled: ph, maxTouchPoints: ph ? 5 : 1 });
   };
   const clickId = (id) => ev(`(() => { const b = document.getElementById(${JSON.stringify(id)}); if (!b || !b.checkVisibility()) return false; b.click(); return true; })()`);
-  // back to the start: menus, dialogs, sheets, the tour, the deformation and the view closed or reset
+  // back to the start: menus, dialogs, sheets and the tour closed, the surface put back
   let undo = null;   // what puts back the last state that changed the page's own settings (the sphere)
   async function reset() {
     if (undo) { await ev(`(() => { try { ${undo}; } catch (e) { /* */ } return 1; })()`); undo = null; }
     for (let i = 0; i < 2; i++) { await key('Escape'); await sleep(120); }
     await ev(`(() => { try { Tour.stop(); } catch (e) { /* */ } try { if (window.Phone && Phone.isOn()) Phone.close(true); } catch (e) { /* */ }
-      try { if (__cmwLayout().main !== 'xy') __cmwSetMain('xy'); } catch (e) { /* */ }
       try { document.activeElement && document.activeElement !== document.body && document.activeElement.blur(); } catch (e) { /* */ }
       // (a toast a state left, "Your work is back" after the tour, would sit over the next state)
       try { for (const t of document.querySelectorAll('#toastHost > *')) t.remove(); } catch (e) { /* */ }
@@ -159,29 +149,28 @@
     return false;
   }
 
-  // visits every point of the matrix of cfg ({ langs, views, devices, themes, sizes, states }) on the page at url (the
-  // test page, test.html): one page load per language, view and kind of device. visit({ lang, view, size, state, theme })
+  // visits every point of the matrix of cfg ({ langs, devices, themes, sizes, states }) on the page at url (the
+  // test page, test.html): one page load per language and kind of device. visit({ lang, size, state, theme })
   // runs with the state open, the theme set and test/lib/layout.js loaded. -> the points skipped, with the reason
   async function walk(cfg, url, visit) {
     const skipped = [];
     const sizes = SIZES.filter((s) => !cfg.sizes || cfg.sizes.includes(s.id));
     const states = STATES.filter((s) => !cfg.states || cfg.states.includes(s.name));
-    // (a state with a `page` has its own page load: the real classic view, which the default page is not since the steps view is the default)
+    // (a state with a `page` has its own page load)
     const pages = [...new Set(states.map((s) => s.page || ''))];
-    for (const lang of cfg.langs) for (const view of cfg.views) for (const dev of cfg.devices) for (const page of pages) {
+    for (const lang of cfg.langs) for (const dev of cfg.devices) for (const page of pages) {
       const mine = sizes.filter((s) => s.dev === dev);
-      if (!mine.length || !states.some((s) => (s.page || '') === page && (!s.dev || s.dev === dev) && (!s.views || s.views.includes(view)))) continue;
+      if (!mine.length || !states.some((s) => (s.page || '') === page && (!s.dev || s.dev === dev))) continue;
       await size(mine[0]);
       await theme(false);
-      const ns = `lay-${lang}-${view}-${dev}-${Date.now() % 1e6}`;
+      const ns = `lay-${lang}-${dev}-${Date.now() % 1e6}`;
       // (a state that names a `seed` has its page load seeded with that scene: the page's storage written from the helpers page, on the same origin)
       const seeded = states.find((s) => (s.page || '') === page && s.seed);
       if (seeded) { await go(url.replace(/[^/]*$/, 'gl-helpers.html')); await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(seeded.seed))}); 1`); }
-      await go(`${url}?ns=${ns}${lang === 'en' ? '' : '&lang=' + lang}${view === 'steps' ? '&view=steps' : ''}${page}`);
+      await go(`${url}?ns=${ns}${lang === 'en' ? '' : '&lang=' + lang}${page}`);
       await sleep(4500);
-      if (view === 'steps' && !(await ev(`document.documentElement.classList.contains('sv')`))) { skipped.push(`${lang} steps ${dev}: this build has no ?view=steps`); continue; }
-      // (whether a state is measured at a size, on this page, in this view, on this kind of device)
-      const applies = (st, sz) => (st.page || '') === page && !(st.dev && st.dev !== dev) && !(st.views && !st.views.includes(view)) && !(st.sizes && !st.sizes.includes(sz.id)) && !(sz.only && !(st.sizes && st.sizes.includes(sz.id)));
+      // (whether a state is measured at a size, on this page, on this kind of device)
+      const applies = (st, sz) => (st.page || '') === page && !(st.dev && st.dev !== dev) && !(st.sizes && !st.sizes.includes(sz.id)) && !(sz.only && !(st.sizes && st.sizes.includes(sz.id)));
       for (const sz of mine) {
         if (!states.some((st) => applies(st, sz))) continue;
         await size(sz);
@@ -189,18 +178,18 @@
         await settle(900);
         // (phone's lesson, #474: a size listed is a size measured)
         const got = await ev(`[innerWidth, innerHeight]`);
-        if (!Array.isArray(got) || got[0] !== sz.w || got[1] !== sz.h) { skipped.push(`${lang} ${view} ${sz.id}: NOT RENDERED (the page is ${JSON.stringify(got)})`); continue; }
+        if (!Array.isArray(got) || got[0] !== sz.w || got[1] !== sz.h) { skipped.push(`${lang} ${sz.id}: NOT RENDERED (the page is ${JSON.stringify(got)})`); continue; }
         for (const st of states) {
           if (!applies(st, sz)) continue;
           await reset();
           const opened = await enter(st);
-          if (opened === 'na') continue;   // (the state has nothing to open here: no such chapter in this view)
-          if (!opened) { skipped.push(`${lang} ${view} ${sz.id} ${st.name}: did not open` + (st.why ? ' ' + JSON.stringify(await ev(st.why)) : '')); continue; }
+          if (opened === 'na') continue;   // (the state has nothing to open here: no such chapter)
+          if (!opened) { skipped.push(`${lang} ${sz.id} ${st.name}: did not open` + (st.why ? ' ' + JSON.stringify(await ev(st.why)) : '')); continue; }
           for (const th of cfg.themes) {
             await theme(th === 'dark');
             await settle(150);
             await ev(LIB);
-            await visit({ lang, view, dev, size: sz, state: st.name, theme: th, last: th === cfg.themes[cfg.themes.length - 1] });
+            await visit({ lang, dev, size: sz, state: st.name, theme: th, last: th === cfg.themes[cfg.themes.length - 1] });
           }
         }
       }
