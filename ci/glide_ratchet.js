@@ -20,8 +20,7 @@
 // are kept to PLACES decimals, which shows one count more in a scene of up to 10,000 frames; a frame count that differs
 // either way fails (the clock did not hold).
 // A pass the entry lacks is a rise from 0. The entry is the renderer's (keyed by the WebGL renderer's name; a renderer
-// with no entry fails, and one that could not be read never gets one). The classic view's scene (cpoly) gates its draws
-// only: its glide is timed by the wall clock, and its plane is a 2D canvas (0 WebGL draws).
+// with no entry fails, and one that could not be read never gets one).
 //   node ci/glide_ratchet.js run [--dist DIR | --url URL] [--scenes a,b] [--out FILE] [--check]
 //                                 measure (a built dist/: python3 build.py; the default is this checkout's) and write
 //                                 the result (default .ci/glide/result.json); --check: then check it (exit 1 on a rise)
@@ -43,7 +42,7 @@ const { execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const BASELINE = process.env.CMW_GLIDE_BASELINE || path.join(__dirname, 'glide_baseline.json');   // (the env: test/t_glide_ratchet.js)
-const SCENES = ['poly', 'rat', 'def', 'defin', 'pull', 'land', 'cpoly'];
+const SCENES = ['poly', 'rat', 'def', 'defin', 'pull', 'land'];
 const CLOCK = 50, REPS = 2, PLACES = 4;
 // a steps-view scene's gated metrics besides uni and the passes
 const METRICS = ['frames', 'draws50', 'full', 'draws', 'verts', 'mpx'];
@@ -59,26 +58,23 @@ const median = (a) => { if (!a.length) return 0; const s = a.slice().sort((x, y)
 const knownRenderer = (r) => typeof r === 'string' && r.trim() !== '' && r.trim() !== 'unknown';
 
 // the frames of a scene (WORK's records) -> its metrics
-function summarize(frames, classic = false) {
+function summarize(frames) {
   const n = frames.length, mean = (f) => (n ? round(frames.reduce((s, x) => s + f(x), 0) / n) : 0);
   const names = (k) => [...new Set(frames.flatMap((x) => Object.keys(x[k])))].sort();
   const m = { frames: n, draws: mean((x) => x.draws), draws50: median(frames.map((x) => x.draws)), verts: mean((x) => x.verts), mpx: mean((x) => x.px / 1e6), full: mean((x) => x.full), uni: mean((x) => x.uni), pass: {}, passDraws: {} };
   for (const k of names('pass')) m.pass[k] = mean((x) => x.pass[k] || 0);
   for (const k of names('passDraws')) m.passDraws[k] = mean((x) => x.passDraws[k] || 0);
-  if (classic) m.classic = true;
   return m;
 }
 
-// a scene's gated metrics (the classic scene: its draws only; a pass: when it makes a draw)
+// a scene's gated metrics (a pass: when it makes a draw)
 function keysOf(m) {
-  if (m.classic) return ['draws', 'draws50'];
   return [...METRICS, 'uni', ...Object.keys(m.pass).filter((k) => m.passDraws[k] > 0).map((k) => `pass.${k}`), ...Object.keys(m.passDraws).map((k) => `passDraws.${k}`)];
 }
 const valueOf = (m, key) => { if (!m) return undefined; const [a, b] = key.split(/\.(.*)/s); return b !== undefined ? (m[a] || {})[b] : m[a]; };
 const setValue = (m, key, v) => { const [a, b] = key.split(/\.(.*)/s); if (b === undefined) m[a] = v; else { m[a] = m[a] || {}; if (v) m[a][b] = v; else delete m[a][b]; } };
-// the gated metrics of a scene's entry (was) and a result's (now): the keys of either (the classic scene: its draws only)
-const gatedKeys = (was, now) => [...new Set([...keysOf(was), ...keysOf(now)])]
-  .filter((key) => !was.classic || ['draws', 'draws50'].includes(key));
+// the gated metrics of a scene's entry (was) and a result's (now): the keys of either
+const gatedKeys = (was, now) => [...new Set([...keysOf(was), ...keysOf(now)])];
 const own = (o, k) => !!o && Object.hasOwn(o, k);
 
 // a result against the baseline -> { kind: 'bad-renderer' | 'no-entry' | 'setup' | 'same', rises: [{ scene, key, was, now }],
@@ -105,7 +101,7 @@ function compare(base, res) {
 
 // the scene update stores: each gated metric at the lower of the entry's and the result's, unless it is a raise named with
 // --raise (named: a set of '<scene> <metric>');
-// what is not gated (the classic scene's frames and uniforms, a pass that makes no draw) as measured
+// what is not gated (a pass that makes no draw) as measured
 function keep(scene, was, now, named) {
   if (!was || !now || now.error) return now;
   const out = JSON.parse(JSON.stringify(now));
@@ -187,38 +183,29 @@ async function measure(o) {
   try {
     for (const key of o.scenes) {
       try {
-        const classic = P.RUNS[key][1] === 'classic', n = P.stateOf(key).steps.length;
         await P.openRun(B, base, key);
         await P.settle(B);
-        let go, moving;
-        if (classic) {
-          go = async (to) => { for (let i = 0; i < n; i++) { await B.ev(`__cmwGlide(${to === 0 ? -1 : 1}), 1`); await B.until('!__cmwGlide().moving', 30000, 16); } };
-          moving = '__cmwGlide().moving';
-        } else {
-          await B.ev(`__cmwSteps({ scope: '${P.RUNS[key][2]}', surf: '${P.RUNS[key][1]}', go: 0, now: true }), 1`);
-          await B.until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', 90000, 250).catch(() => {});
-          // (the fixed clock, render-ahead held live and the colour layer at full resolution: options a build without them
-          // ignores)
-          await B.ev(`__cmwSteps({ ahead: { cost: 1 }, clock: ${CLOCK}, half: false }), 1`);
-          go = (to) => B.ev(`__cmwSteps({ go: ${to === 'last' ? '__cmwSteps().planes.length - 1' : to} }), 1`);
-          moving = '__cmwSteps().moving';
-        }
+        await B.ev(`__cmwSteps({ scope: '${P.RUNS[key][2]}', surf: '${P.RUNS[key][1]}', go: 0, now: true }), 1`);
+        await B.until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', 90000, 250).catch(() => {});
+        // (the fixed clock, render-ahead held live and the colour layer at full resolution: options a build without them
+        // ignores)
+        await B.ev(`__cmwSteps({ ahead: { cost: 1 }, clock: ${CLOCK}, half: false }), 1`);
+        const go = (to) => B.ev(`__cmwSteps({ go: ${to === 'last' ? '__cmwSteps().planes.length - 1' : to} }), 1`);
+        const moving = '__cmwSteps().moving';
         await P.settle(B);
-        const [A, Z] = classic ? ['last', 0] : [0, 'last'];
+        const [A, Z] = [0, 'last'];
         const glide = async (to) => { await go(to); await B.until(`!(${moving})`, 120000, 16); await P.settle(B, 10000); };
         await glide(Z); await glide(A);
-        if (!classic) {
-          await B.until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', 90000, 250).catch(() => {});
-          // (the jobs held for the measured glides; the Play gate, which would wait for them, off: the chain is ready)
-          await B.ev('__cmwSteps({ holdJobs: true, warmInv: false, gate: false }), 1');
-          await P.settle(B);
-        }
+        await B.until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', 90000, 250).catch(() => {});
+        // (the jobs held for the measured glides; the Play gate, which would wait for them, off: the chain is ready)
+        await B.ev('__cmwSteps({ holdJobs: true, warmInv: false, gate: false }), 1');
+        await P.settle(B);
         await B.ev('__gw.passes()');
         await B.ev(`__gw.start(() => ${moving})`);
         for (let i = 0; i < REPS; i++) { await glide(Z); await glide(A); }
         const frames = await B.ev('__gw.stop()');
-        if (!classic) await B.ev('__cmwSteps({ holdJobs: false, warmInv: true, gate: true }), 1');
-        res.scenes[key] = summarize(frames, classic);
+        await B.ev('__cmwSteps({ holdJobs: false, warmInv: true, gate: true }), 1');
+        res.scenes[key] = summarize(frames);
         const m = res.scenes[key];
         console.log(`${key}: ${m.frames} frames; draws ${m.draws} (median ${m.draws50}), verts ${m.verts}, ${m.mpx} Mpx, full ${m.full}, uniforms ${m.uni}; passes ${Object.entries(m.pass).map(([k, v]) => `${k} ${v}`).join(', ')}`);
       } catch (e) {

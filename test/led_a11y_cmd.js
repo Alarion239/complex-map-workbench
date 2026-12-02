@@ -1,7 +1,7 @@
 // The pane heads' LEDs, in every state they have (ok, busy, err): a keyboard user reaches each one by Tab and reads its state
 // in the tip; a screen-reader user is told, politely, when its state has held for a moment; busy, up to date and failed
 // differ in shape, not only in hue, and a busy LED keeps 3:1 against the bar at the pulse's lowest opacity, light and
-// dark. Both views show X's LED, the left one; a phone shows none, and its pane's states are said all the same.
+// dark. The steps view shows X's LED, the left one; a phone shows none, and its pane's states are said all the same.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -51,7 +51,7 @@ const announced = async (leg, tipOf) => {
   const want = tipOf.busy;
   const s1 = await settled({ max: 4000, only: true, until: `(document.getElementById('ledLive').textContent || '').includes(${JSON.stringify(want)})` });
   ok(`${leg}: a busy state that holds is announced politely (#ledLive says "${want}")`, s1.ok, await live());
-  // (the shown LED's words come once, with its pane's title when the pane shows one: "X · z-plane: ..." in the classic view)
+  // (the shown LED's words come once, with its pane's title when the pane shows one)
   const shown = await ev(`['L'].map(() => { const led = document.getElementById('leftLed'), t = document.querySelector('#leftTitle .ptitle'); return { led: led.getClientRects().length > 0, title: t && t.getClientRects().length ? t.textContent.trim() : '' }; })`);
   const said = await live();
   const lines = shown.filter((x) => x.led).map((x) => (x.title ? x.title + ': ' : '') + tipOf.busy);
@@ -68,22 +68,8 @@ const announced = async (leg, tipOf) => {
   await settled({ max: 4000, only: true, until: `performance.now() - window.__ledT0 > 1200` });
   ok(`${leg}: a flicker is not announced`, (await ev(`window.__ledMut`)) === 0, await ev(`window.__ledMut`));
 };
-// ---- the classic view: X's LED, the one its view draws
-// (standards-ok: Y's LED, its pane's title or letter beside X's, and the Russian leg's hidden right title go with Y's
-// pane, which the classic view does not draw, #994; the failed state and the Russian tips and announcements are read on
-// X's LED in the steps view below)
-await open('classic', 1280, 800, false);
-const cl = await states('classic', [['L', 'leftLed']]);
-info.classic = cl;
-await announced('classic', { busy: cl.leftLed.busy.tip, ok: cl.leftLed.ok.tip });
-// the failed state in the classic view: X's LED, the one shown, says a step that does not parse
-await open('classic', 1280, 800, false, BAD);
-await settled({ max: 20000, only: true, until: `document.getElementById('leftLed').classList.contains('err')` });
-const clErr = await led('leftLed');
-info.classicErr = clErr;
-ok('classic: a failed step makes X\'s LED err, with the step named in its tip', clErr.cls.includes('err') && /^f₁: /.test(clErr.tip || ''), clErr);
-const clErrLive = await settled({ max: 4000, only: true, until: `(document.getElementById('ledLive').textContent || '').includes(${JSON.stringify(String(clErr.tip))})` });
-ok('classic: a failed step is announced', clErrLive.ok, await live());
+// (standards-ok: the classic view's leg went with the view, #998: ?view=classic opens the steps view, so it read the steps
+// view's LED again; its stricter row, the failed tip naming the step (f₁: ...), is the steps leg's below)
 // ---- the steps view: the left LED
 await open('steps', 1280, 800, false);
 const sv = await states('steps', [['L', 'leftLed']]);
@@ -94,7 +80,7 @@ await open('steps', 1280, 800, false, BAD);
 await settled({ max: 20000, only: true, until: `document.getElementById('leftLed').classList.contains('err')` });
 const err = await led('leftLed');
 info.err = err;
-ok('steps: a failed step makes X\'s LED err, with the step named in its tip', err.cls.includes('err') && !!err.tip, err);
+ok('steps: a failed step makes X\'s LED err, with the step named in its tip', err.cls.includes('err') && /^f₁: /.test(err.tip || ''), err);
 ok('steps: the failed LED is focusable and named by its tip', err.role === 'img' && err.tab === 0 && err.label === err.tip, err);
 const sizes = (a, b, c) => new Set([shape(a), shape(b), shape(c)]).size;
 ok('ok, busy and err are three different shapes (a viewer without hue tells them apart)', sizes(sv.leftLed.ok, sv.leftLed.busy, err) === 3, { ok: shape(sv.leftLed.ok), busy: shape(sv.leftLed.busy), err: shape(err) });

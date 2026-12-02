@@ -127,7 +127,6 @@ const line = (g) => `${g.verdict}: pops ${g.pops.length ? g.pops.slice(0, 3).map
 // -> { [scale]: { last, 0: analyse()'s, with its frames } }
 async function check(B, base, key, scales, P, o = {}) {
   const [, surf, scope] = P.RUNS[key];
-  if (surf === 'classic') throw new Error(`--frames: ${key} is a classic-view scene`);
   await P.openRun(B, base, key);
   await B.ev(`(window.__perf && (__perf.sync = false), __cmwSteps({ surf: '${surf}', scope: '${scope}', go: 0, now: true }), 1)`);
   const v0 = P.stateOf(key).srcView, res = {};

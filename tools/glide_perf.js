@@ -47,8 +47,6 @@
 //   motion                   ms from that frame to the last place shown (the median glide)
 //   shown int p50 / p95 / max  ms between frames whose place moved: what the eye sees
 //   fr                       frames drawn over the measured glides; int: rAF intervals of those frames
-//                            (classic scenes: every frame of the glide; their plane Y is a 2D canvas, so gpu and gl/frame read
-//                            about 0)
 //   cpu / gpu p50 / p95      the main thread's ms in rAF callbacks, and the 1-px sync's ms (--sync 1), per frame that drew; a wait
 //                            for the GPU inside the frame (a readback, a synchronous query; which calls wait depends on the browser)
 //                            counts in cpu, so read their sum as the frame's cost and gpu as what was left at its end
@@ -59,7 +57,7 @@
 //   def    the default example (strip -> exp -> Möbius), Everywhere            defin  the same, Inside regions
 //   pull   shapes on planes 1-3 pulled back to z (the perf suite's stages3)     land   the default example on the Landscape
 //   gamma  Γ alone, Everywhere                                                  gammad Γ with a disc, Inside regions
-//   polyland  poly on the Landscape;  cpoly, crat, cdef, cpull: the scene in the classic view, its › / ‹ glide (one step a press)
+//   polyland  poly on the Landscape
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
@@ -76,12 +74,11 @@ const SC = {
   gammad: { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9 }], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s: 90 } },
 };
 const PERF_SCENE = { def: 'default', pull: 'stages3' };
-// a run: [the saved page, the surface ('plane', 'land' or 'classic'), the scope]
+// a run: [the saved page, the surface ('plane' or 'land'), the scope]
 const RUNS = {
   poly: ['poly', 'plane', 'all'], rat: ['rat', 'plane', 'all'], def: ['def', 'plane', 'all'], pull: ['pull', 'plane', 'all'],
   defin: ['def', 'plane', 'in'], land: ['def', 'land', 'all'], polyland: ['poly', 'land', 'all'],
   gamma: ['gamma', 'plane', 'all'], gammad: ['gammad', 'plane', 'in'],
-  cpoly: ['poly', 'classic'], crat: ['rat', 'classic'], cdef: ['def', 'classic'], cpull: ['pull', 'classic'],
 };
 const stateOf = (run) => { const k = RUNS[run][0]; return PERF_SCENE[k] ? sceneState(PERF_SCENE[k]) : Object.assign({}, BASE, SC[k]); };
 
@@ -101,15 +98,13 @@ async function pageBase(o) {
   return { base, close: () => server.close() };
 }
 let nsN = 0;
-// opens run `run` on browser B (its saved page under a fresh namespace) and waits for its hooks and a quiet page; classic: the
-// classic view. -> nothing
+// opens run `run` on browser B (its saved page under a fresh namespace) and waits for its hooks and a quiet page -> nothing
 async function openRun(B, base, run) {
-  const classic = RUNS[run][1] === 'classic';
   const ns = `glideperf${process.pid}_${++nsN}`;
   const seed = await B.addInit(`if (new URLSearchParams(location.search).get('ns') === ${JSON.stringify(ns)}) { try { localStorage.setItem(${JSON.stringify('complex-map-workbench-v1:' + ns)}, ${JSON.stringify(JSON.stringify(stateOf(run)))}); } catch (e) {} }`);
-  await B.nav(`${base}test.html?ns=${ns}&view=${classic ? 'classic' : 'steps'}`);
+  await B.nav(`${base}test.html?ns=${ns}`);
   await B.removeInit(seed);
-  await B.until(classic ? 'typeof __cmwGlide === "function" && __perf.draws > 0' : 'typeof __cmwSteps === "function" && __perf.draws > 0', 60000);
+  await B.until('typeof __cmwSteps === "function" && __perf.draws > 0', 60000);
 }
 // waits (at most maxMs) for a page with no GL draw for 800 ms and no busy job
 async function settle(B, maxMs = 30000) {
@@ -146,23 +141,16 @@ async function main() {
         }
       }
     } else for (const key of scenes) {
-      const [, surf, scope] = RUNS[key], classic = surf === 'classic', n = stateOf(key).steps.length;
+      const [, surf, scope] = RUNS[key];
       const t0 = Date.now();
       try {
         await openRun(B, base, key);
         await settle(B);
-        let go, moving;
-        if (classic) {
-          // (the classic view: the plane Y's glide through the steps, one step a press of › or ‹, to its landing each)
-          go = async (to) => { for (let i = 0; i < n; i++) { await B.ev(`__cmwGlide(${to === 0 ? -1 : 1}), 1`); await B.until('!__cmwGlide().moving', 30000, 16); } };
-          moving = '__cmwGlide().moving';
-        } else {
-          await B.ev(`__cmwSteps({ scope: '${scope}', surf: '${surf}', go: 0, now: true }), 1`);
-          go = (to) => B.ev(`__cmwSteps({ go: ${to === 'last' ? '__cmwSteps().planes.length - 1' : to} }), 1`);
-          moving = '__cmwSteps().moving';
-          // (the Play gate holds a glide until the chain is prepared: waited for here, at most 90 s)
-          await B.until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', 90000, 250).catch(() => {});
-        }
+        await B.ev(`__cmwSteps({ scope: '${scope}', surf: '${surf}', go: 0, now: true }), 1`);
+        const go = (to) => B.ev(`__cmwSteps({ go: ${to === 'last' ? '__cmwSteps().planes.length - 1' : to} }), 1`);
+        const moving = '__cmwSteps().moving';
+        // (the Play gate holds a glide until the chain is prepared: waited for here, at most 90 s)
+        await B.until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', 90000, 250).catch(() => {});
         if (SETUP) await B.ev(SETUP);
         if (UNTIL) await B.until(UNTIL, 180000, 250);
         await settle(B);
@@ -170,7 +158,7 @@ async function main() {
         // one glide to plane `to`: its frames (inject.js's), its sampled places and its GL calls
         const glide = async (to) => {
           const gl0 = await B.ev('Object.assign({}, __glc)');
-          await B.ev(classic ? '__sampStart(() => __cmwGlide().x)' : '__sampStart(() => __cmwSteps().x)');
+          await B.ev('__sampStart(() => __cmwSteps().x)');
           const a = await B.ev(`(__perf.sync = ${SYNC}, performance.now())`);
           await go(to);
           await B.until(`!(${moving})`, 60000, 16);
@@ -178,9 +166,8 @@ async function main() {
           const smp = await B.ev('__sampStop()');
           const gl1 = await B.ev('Object.assign({}, __glc)');
           const fr = await B.ev(`__perf.frames.filter((f) => f.ts >= ${a} - 1 && f.t0 <= ${b}).map((f) => [f.ts, f.t0, f.t1, f.cpu, f.gpu, f.draws])`);
-          // (the frames that drew: in the classic view every frame of the glide, whose plane Y is drawn on a 2D canvas with no
-          // WebGL draw)
-          const drawn = classic ? fr : fr.filter((f) => f[5] > 0 || f[3] > 1.5);
+          // (the frames that drew)
+          const drawn = fr.filter((f) => f[5] > 0 || f[3] > 1.5);
           const ints = [];
           for (let i = 1; i < drawn.length; i++) ints.push(drawn[i][0] - drawn[i - 1][0]);
           let mv = -1;
@@ -192,7 +179,7 @@ async function main() {
           for (const k of Object.keys(gl1)) gl[k] = gl1[k] - gl0[k];
           return { wait: mv, vint, mdur: vis.length ? vis[vis.length - 1] - a - mv : 0, n: drawn.length, ints, cpu: drawn.map((f) => f[3]), gpu: drawn.map((f) => f[4]), gl };
         };
-        const [A, Bk] = classic ? ['last', 0] : [0, 'last'];
+        const [A, Bk] = [0, 'last'];
         const first = await glide(Bk);
         await settle(B, 10000);
         await glide(A);
@@ -214,7 +201,7 @@ async function main() {
           frames: nfr, int50: r1(q(all('ints'), 0.5)), int95: r1(q(all('ints'), 0.95)),
           cpu50: r1(q(all('cpu'), 0.5)), cpu95: r1(q(all('cpu'), 0.95)), gpu50: r1(q(all('gpu'), 0.5)), gpu95: r1(q(all('gpu'), 0.95)),
           gl: glPer, seq: G.map((g) => g.gpu.map((x, i) => r1(x + g.cpu[i]))),
-          probe: classic ? null : await B.ev('(() => { const s = __cmwSteps(); return { cost: s.aheadCost, plan: s.aheadPlan, ahead: s.ahead, probe: s.aheadProbe, half: s.half }; })()').catch(() => null),
+          probe: await B.ev('(() => { const s = __cmwSteps(); return { cost: s.aheadCost, plan: s.aheadPlan, ahead: s.ahead, probe: s.aheadProbe, half: s.half }; })()').catch(() => null),
           exceptions: B.logs().filter((l) => l.t === 'EXC').map((l) => l.m).slice(0, 3),
         };
         out[key] = res;

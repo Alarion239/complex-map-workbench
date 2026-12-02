@@ -1,7 +1,7 @@
 // The sound piece of the learn piece, on a laptop (1366 x 768): the Sound settings (UX87 the caret, UX70
 // Hear the function, UX88 Diagnostics and keyboard help), the wave on the Sound button, Listen along (UX72 the Shapes
 // row's ⋯ and the selected curve's editor, UX71 the chip with its Stop, UX73), and the sound example's Try line (UX74).
-// The same in the steps view and the classic view; the phone's sound checks stay in ux165_learn_cmd.js. A command file
+// In the steps view; the phone's sound checks stay in ux165_learn_cmd.js. A command file
 // for a CDP daemon (test/cdp_kit README): python3 build.py && test/<you>_cdp/q.sh test/ux165_learn_sound_cmd.js
 // Prints { pass, of, fails: [[name, false, detail]], exc }.
 const { R, check, settle, exc, grab, UA0, laptop, fresh } = await eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'ux165_kit.js'), 'utf8'));
