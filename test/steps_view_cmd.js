@@ -5,8 +5,7 @@
 // - C makes the shown plane the colour plane;
 // - Inside regions keeps the colour to the regions;
 // - reduced motion jumps;
-// - on a phone, a swipe from the plane's edge moves on a plane;
-// - without the flag, the app is the classic view.
+// - on a phone, a swipe from the plane's edge moves on a plane.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
@@ -18,7 +17,7 @@ const fnv = (b) => { let h = 0x811c9dc5; for (let i = 0; i < b.length; i++) { h 
 const ns = 'sv' + Date.now();
 const { MOB, CUBE, openChain } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'steps_chain_kit.js'), 'utf8'))({ ev, go, view, settled, PORT });
 // Cayley, then cube's chain with the upper half-plane: z → w₁ (Möbius) → w₂ (cube)
-const open = (w, h, mobile, flag) => openChain({ ns, steps: [MOB, CUBE], w, h, mobile, view: flag ? 'steps' : 'classic', until: `typeof __cmwSteps === 'function'`, max: 30000 });
+const open = (w, h, mobile) => openChain({ ns, steps: [MOB, CUBE], w, h, mobile, view: 'steps', until: `typeof __cmwSteps === 'function'`, max: 30000 });
 const S = () => ev('__cmwSteps()');
 // (a glide: until it lands, at most 15 s on a software renderer)
 const rest = async () => { for (let i = 0; i < 150; i++) { const s = await S(); if (!s.moving) return s; await sleep(100); } return S(); };
@@ -45,7 +44,7 @@ const grey = (c) => Math.abs(c[0] - c[1]) + Math.abs(c[1] - c[2]) < 24;
 const press = (k) => ev(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', bubbles: true, cancelable: true })); 1`);
 
 // ---- the desktop ----
-await open(1280, 800, false, true);
+await open(1280, 800, false);
 const s0 = await S();
 ok('the steps view is on, on the z-plane, coloured from the last plane', s0.on && s0.i === 0 && s0.T === 2 && s0.planes.join() === '0,1,2' && s0.solo === 'L', s0);
 const dom = await ev(`({ sv: document.documentElement.classList.contains('sv'), strip: !!document.getElementById('svStrip'), steps: document.querySelectorAll('#svStrip .sv-fchip').length,
@@ -195,7 +194,7 @@ const ex = await S();
 ok('parked at 1.5, an example still opens: on its first plane, at rest', Math.abs(before2.x - 1.5) < 1e-9 && ex.x === 0 && ex.i === 0 && ex.moving === false, { before2, ex });
 
 // ---- the phone: a swipe from the right edge of the plane moves on a plane ----
-await open(390, 844, true, true);
+await open(390, 844, true);
 const ph = await S();
 ok('on a phone: the steps view, on z', ph.on && ph.i === 0, ph);
 await ev(`(() => { const p = document.getElementById('plotL'), r = p.getBoundingClientRect(), y = r.top + r.height / 2;
@@ -227,10 +226,7 @@ ok('the plane\'s controls are in the header, which does not scroll sideways', he
 const leg = await ev(`(() => { const l = document.getElementById('leftLegend'); return { role: l.getAttribute('role'), name: l.getAttribute('aria-label') }; })()`);
 ok('the folded key on the phone has a name', leg.role !== 'img' || !!leg.name, leg);
 
-// ---- with ?view=classic: the classic view ----
-await open(1280, 800, false, false);
-const cl = await ev(`({ sv: document.documentElement.classList.contains('sv'), strip: !!document.getElementById('svStrip'), on: __cmwSteps().on, X: document.getElementById('paneL').getBoundingClientRect().width > 0 })`);
-ok('with ?view=classic the app is the classic view, X\'s plane shown', !cl.sv && !cl.strip && !cl.on && cl.X, cl);
+// (standards-ok: the steps view only, #998: ?view=classic opens the steps view, phone_classic_gone_cmd)
 
-info.checks = 'steps view: desktop, parking, one GL copy (Everywhere, Inside regions), colour plane, Inside regions, reduced motion, phone swipe, classic';
+info.checks = 'steps view: desktop, parking, one GL copy (Everywhere, Inside regions), colour plane, Inside regions, reduced motion, phone swipe';
 return { pass: fails.length === 0, fails, info };

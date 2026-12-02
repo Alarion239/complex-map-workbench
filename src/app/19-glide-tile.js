@@ -165,11 +165,11 @@
   const SV_TILE_IDLE_MS = 120;
   function svTileLater() {
     if (svTile.idle) return;
-    const run = () => { svTile.idle = false; if (SV.on && SV.els && !SV.offscreen && svTile.el) svTileSync(true, true); };
+    const run = () => { svTile.idle = false; if (SV.els && !SV.offscreen && svTile.el) svTileSync(true, true); };
     svTile.idle = true;
     if (window.requestIdleCallback) window.requestIdleCallback(run, { timeout: SV_TILE_IDLE_MS }); else setTimeout(run, 0);
   }
-  const svTileRefresh = () => { if (SV.on && SV.els && !SV.offscreen && svTile.el) { if (svGliding()) svTileLater(); else svTileSync(true, true); } };
+  const svTileRefresh = () => { if (SV.els && !SV.offscreen && svTile.el) { if (svGliding()) svTileLater(); else svTileSync(true, true); } };
   const svTileVis = (e) => {
     if (!e || !e.isConnected || e === svTile.el || e.hidden) return null;
     if (e.checkVisibility && !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
@@ -246,7 +246,7 @@
     }
     // (synced again a frame on while the glide moves, so the tile is still once the thread comes to rest)
     const moving = svGliding();
-    if (moving && !svTile.q2) svTile.q2 = requestAnimationFrame(() => { svTile.q2 = 0; if (SV.on && SV.els && !SV.offscreen) svTileSync(); });
+    if (moving && !svTile.q2) svTile.q2 = requestAnimationFrame(() => { svTile.q2 = 0; if (SV.els && !SV.offscreen) svTileSync(); });
     // (the morph, where both formulas fit and are typeset as SVG and motion is not reduced: measured with full, as the
     // formulas are typeset again; built once for the pair)
     if (full) { svTileLay(plot, 0, true); svTile.morph = undefined; }
