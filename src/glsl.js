@@ -2342,6 +2342,9 @@ vec2 ix_sqrt1m(vec2 w) {
   return csqrtp(vec2(1.0, 0.0) - cmul(w, w));
 }
 vec2 ix_asin(vec2 w) {
+  // (|w| < 0.1: the odd series, cx_asinS: log(iw + s) is log(1 + small) there, which in float32 keeps only the digits of
+  // 1 + iw, and a zoom path's first frames divide it by t ~ 1e-5, into cells of the pane (#2857))
+  if (dot(w, w) < 0.01) return cx_asinS(w);
   vec2 s = ix_sqrt1m(w), iw = vec2(-w.y, w.x);
   vec2 t1 = iw + s, t2 = s - iw;
   vec2 l = cx_abs(t1) >= cx_abs(t2) ? clog(t1, CX_PI, 0.0) : -clog(t2, CX_PI, 0.0);
@@ -2349,6 +2352,8 @@ vec2 ix_asin(vec2 w) {
 }
 vec2 ix_asinh(vec2 w) { vec2 s = ix_asin(vec2(-w.y, w.x)); return vec2(s.y, -s.x); }
 vec2 ix_atan0(vec2 v) {
+  // (|v| < 0.1: the odd series, cx_atanS, for the same reason as ix_asin's)
+  if (dot(v, v) < 0.01) return cx_atanS(v);
   vec2 iv = vec2(-v.y, v.x);
   vec2 d = clog(vec2(1.0, 0.0) - iv, CX_PI, 0.0) - clog(vec2(1.0, 0.0) + iv, CX_PI, 0.0);
   return vec2(-0.5 * d.y, 0.5 * d.x);
