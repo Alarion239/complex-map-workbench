@@ -47,11 +47,12 @@
   }
   // ---- one walk for two looks of a shape's band (drawInverse's st.dist) ----
   // st.dist {keep}: the pass walks once into the float target distTex (uEdgeOnly 2: each pixel's nearest boundary and deepest fill),
-  // draws its own band from it (uCoarse 3) and keeps it with the walk it came from (distOf, until the frame's end); st.dist {use}: a later draw of the same
-  // walk (the same shape, plane, view, size, plan objects and look's opacities) draws its band from that target alone, and any other
-  // walks as before. A dashed band (its line on or off by each candidate's arc), a scissored, half-size, saturating, REPT or globe
-  // draw, and a renderer that cannot draw into a float target (rtOK, the target's completeness; GLR.setBandWalkTarget(false) as if
-  // it could not, for tests) walk as before. The target is RG32F, 8 bytes a pixel of the frame: a half float would round a distance
+  // draws its own band from it (uCoarse 3) and keeps it with the walk it came from (distOf, until the frame's end); st.dist {use}: a
+  // later draw of the same walk (the same shape, plane, view, size, plan objects and look's opacities) draws its band from that target
+  // alone, and any other walks its band itself. So do a dashed band (its line on or off by each candidate's arc), a scissored,
+  // half-size, saturating, REPT or globe draw, and a renderer that cannot draw into a float target (rtOK, the target's completeness;
+  // GLR.setBandWalkTarget(false) as if it could not, for tests). The target is on texture unit 6 only for its own draw (distDone
+  // unbinds it: a NEWT program samples unit 6 too). The target is RG32F, 8 bytes a pixel of the frame: a half float would round a distance
   // near the band by up to 1/256 px, a level of the band's coverage. distKeeps, distUses: the draws each way (tests)
   let distTex = null, distFbo = null, distW = 0, distH = 0, distOf = null, distKeeps = 0, distUses = 0, distOK = true, distOn = true;
   // -> the target's framebuffer at w x h, or null when it is not complete
@@ -68,6 +69,7 @@
       gl.bindFramebuffer(gl.FRAMEBUFFER, distFbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, distTex, 0);
       distOK = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, null);
     }
     return distOK && distOn ? distFbo : null;
   }
@@ -103,3 +105,5 @@
     gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, distTex);
     return true;
   }
+  // after a pass that drew from the target (distPass true): unit 6 free again
+  function distDone() { gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, null); }
