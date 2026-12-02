@@ -1724,8 +1724,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // view's no pane shows, e.offView)
     pending() { const out = []; for (const e of progs.values()) if (e.state === 'pending') out.push({ id: e.id, key: e.key, offView: !!e.offView }); return out; },
     // bareMs(map, names): ms the current chain's draws of programs names (default its area draws) for map have had
-    // nothing to draw (0: they draw), and the tests' hold on its links
-    bareMs, holdLinks, colourHeld: () => plotHeld, chainProgs, colorProgName,
+    // nothing to draw (0: they draw), and the tests' hold on its links; slowLinks: whether links are slow on this renderer
+    // (ANGLE's Direct3D 11), and forceSlowLinks the tests' override of that (null: the renderer decides)
+    bareMs, holdLinks, colourHeld: () => plotHeld, chainProgs, colorProgName, slowLinks, forceSlowLinks,
     // the app drew a stand-in for programs still linking (a SphereMesh for bareMs): the frame stays pending, so what
     // waits for the final picture (the quality harness's settle, onReady's redraw) still waits
     markPending() { framePending = true; },

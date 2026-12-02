@@ -18,7 +18,46 @@
     const t = performance.now();
     lastInputT = t;
     if (ev === 'wheel' || (ev === 'pointermove' && e.buttons) || (ev === 'input' && e.target && e.target.type === 'range') || (ev === 'keydown' && e.repeat)) motionInT = t;
+    if (ev === 'input' && typedField(e.target)) { typedEl = e.target; typedT = t; }
   }, { passive: true, capture: true });
+  // A formula typed into a field (a step's, a parameter's) is applied at each keystroke, and the plane drawn follows it.
+  // Where links are slow (GLR.slowLinks), the programs started ahead of their use wait until the edit is committed:
+  // Enter or leaving the field (its change or focusout, typedCommit), or TYPED_COMMIT_MS without a keystroke. Those are
+  // the steps view's prestart (svPrestartSoon), its idle job's meshes (svMeshHeld) and the warm-up's groups (the init
+  // part's warmNext). Each would otherwise link programs for every prefix of the formula, which on FXC queues seconds of
+  // links for formulas no one draws. TYPED_COMMIT_MS is shorter than the 2 s after which a glide must find its programs
+  // linked, and longer than a pause between two keystrokes. A commit starts what waited at once (svTypedCommit); the
+  // time-out has no event of its own, so what waited starts when it next looks: the prestart's timer, armed again for the
+  // time left, warmNext's poll, and the idle job, which the prestart starts again (svPolesWatch).
+  // Any text field counts (typedField): the fields whose typing changes the chain or its shapes (a step's parameters, the
+  // thread's own editor, a shape's fields) share no mark, and one left out would link for every prefix again. Typing in
+  // another field (a name, a search) holds only the warm-up's groups, which wait a second after any input anyway
+  // (lastInputT), and the idle job's meshes, for at most TYPED_COMMIT_MS.
+  // The steps view's warm-up at rest (svInvWarmNext: the glides' inverse programs, the planes either side) needs no hold of
+  // its own: it waits for the rest of svReady, which the held prestart keeps from being ready, and then SV_WARM_IDLE_MS
+  // after the last input, longer than TYPED_COMMIT_MS.
+  // typedEl: the field typed in, until the edit is committed; typedT: its last keystroke; typingHold() -> the ms left to
+  // wait (0: nothing held)
+  const TYPED_COMMIT_MS = 1000;
+  let typedEl = null, typedT = 0;
+  const typedField = (t) => !!t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && /^(text|search|number)$/.test(t.type)) || !!t.isContentEditable);
+  const slowNow = () => !!(GLR.slowLinks && GLR.slowLinks());
+  function typingHold() {
+    if (!typedEl) return 0;
+    const left = TYPED_COMMIT_MS - (performance.now() - typedT);
+    if (left <= 0 || document.activeElement !== typedEl || !slowNow()) { typedEl = null; return 0; }
+    return left;
+  }
+  // (committed: what waited starts now. Whether anything waited is read from the time since the last keystroke, not from
+  // typingHold: when focus leaves the field, the page's focus has already moved by its change and focusout)
+  const typedCommit = (/** @type {any} */ e) => {
+    if (!typedEl || e.target !== typedEl) return;
+    const held = performance.now() - typedT < TYPED_COMMIT_MS && slowNow();
+    typedEl = null;
+    if (held) svTypedCommit();
+  };
+  window.addEventListener('change', typedCommit, true);
+  window.addEventListener('focusout', typedCommit, true);
   // ---------------- the start-up bar ----------------
   // A thin bar at the top of the page while the programs of the first frames and of the background warm-up (WARM, in
   // the init part) are still linking: counted from the GPU layer's own program lists (GLR.warmStatus), never from
