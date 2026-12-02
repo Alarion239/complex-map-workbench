@@ -1756,9 +1756,10 @@
     if (!list || !list.length || !GLR.drawRegion) return false;
     const key = map.mode === 1 ? svSheetKeyAt(b, map.t) : map.mode === 3 ? svSheetKey(map.b) : svSheetKey(b);
     const carry = svCarryStyle(T);
-    // (share: below full opacity the whole plane's mesh and the plain ring each draw only their own share of the source
-    // points, so the layers hold each sheet once (PRE_KEY_DECL's uOwnR): the ring's is past clipWin's edge, out to two of
-    // its cells inside its outer radius, where its chords still cover the circle; the whole plane's mesh covers the plane.
+    // (share: below full opacity the whole plane's mesh and the plain ring each draw in front only their own share of the
+    // source points, so the layers hold each sheet once (PRE_KEY_DECL's uOwnR): the ring's is past clipWin's edge, out to
+    // two of its cells inside its outer radius, where its chords still cover the circle, with the whole plane's mesh's copy
+    // behind it for a sheet the ring leaves out along a cut; the whole plane's mesh covers the plane.
     // The polar ring and the whole plane's mesh leave each other's cells out instead, svPolarSkip)
     const ring = list.includes(SV_ALL) ? svRingFor(pane, map) : null, shapes = ring ? list.concat([ring]) : list, share = ring && !ring.polar && { r: ring.r2 * (1 - 4 / SV_RING_BASE) };
     const draws = [], fixed = [], still = F && !(map.mode || 0);
