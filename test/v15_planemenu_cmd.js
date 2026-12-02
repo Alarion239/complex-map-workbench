@@ -320,6 +320,28 @@ ok('Shift+F10 over empty plane opens nothing and says so', !(await anyMenu()) &&
 await closeAll();
 await grab();
 
+// A pan first: a finger that slides 40 px before the page's ring is full pans the view and opens nothing. That holds when the page
+// has processed the slide inside the ring's 450 ms window. A page too loaded to do so (the slide's second move, the one past the
+// 8 px slop, reaches it after the window, its timer having already fired) reads the finger as a long press, which undoes the small
+// pan, so the row tries the gesture again; it fails when the page was in time and did not pan, or when no try was in time.
+// <<panfirst
+const PAN_WINDOW_MS = 400, PAN_TRIES = 5;
+const panFirst = async (L) => {
+  await ev(`(() => { if (window.__panLog) return 1; window.__panLog = []; const el = document.getElementById('overlayL'); for (const t of ['pointerdown', 'pointermove']) el.addEventListener(t, (e) => window.__panLog.push([t, performance.now()]), true); return 1; })()`);
+  let tries = 0, last = null;
+  for (; tries < PAN_TRIES; tries++) {
+    await ev('window.__panLog.length = 0');
+    const a = await H(`view('L')`);
+    await touchHold(L.l + L.w / 2 - 60, L.t + L.h * 0.25, 650, { before: [40, 0] });   // (clear of the phone's inset, bottom-left)
+    const b = await H(`view('L')`), log = await ev('window.__panLog'), down = log.find((x) => x[0] === 'pointerdown'), moves = log.filter((x) => x[0] === 'pointermove');
+    const inTime = !!down && moves.length > 1 && moves[1][1] - down[1] < PAN_WINDOW_MS;
+    last = { a, b, inTime, late: moves[1] && down ? Math.round(moves[1][1] - down[1]) : null };
+    if (inTime) return { tries: tries + 1, panned: Math.abs(b.cx - a.cx) > 0.2, menu: await anyMenu(), v0: a, v1: b };
+    await sleep(700);   // (gestures apart: no double tap)
+  }
+  return { tries, inTime: false, last };
+};
+// panfirst>>
 // ---------------------------------------------------------------------------------------------------------------
 // 7. touch (390 px phone): a long press on a shape opens the menu on release; on empty plane, a move first, a slide
 // after the ring: nothing
@@ -329,10 +351,9 @@ await settle(1500); await grab();
 L = await paneRect('L');
 info.phonePane = L;
 const gap = () => sleep(700);   // (gestures apart: no double tap)
-v0 = await H(`view('L')`);
-await touchHold(L.l + L.w / 2 - 60, L.t + L.h * 0.25, 650, { before: [40, 0] });   // (review regress-2: clear of the phone's inset, bottom-left)
-v1 = await H(`view('L')`);
-ok('touch: a pan first (40 px) pans and opens nothing', !(await anyMenu()) && Math.abs(v1.cx - v0.cx) > 0.2, { v0, v1 });
+const pf = await panFirst(L);
+info.panFirst = pf;
+ok('touch: a pan first (40 px) pans and opens nothing', pf.inTime !== false && pf.panned && !pf.menu, pf);
 await gap();
 // (a point of the circle away from its handles: a tap selects it, and its radius handle is at angle 0)
 p = await w2s('L', 0.8 * Math.cos(2), 0.8 * Math.sin(2));
