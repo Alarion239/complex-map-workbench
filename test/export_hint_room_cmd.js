@@ -1,5 +1,5 @@
-// The export dialog's page label (the one it opens with: "amsart, 10 pt text · Fit column", «amsart, testo a 10 pt · Adatta alla colonna";
-// the longest: «Margini di 1 pollice · Letter, testo a 10 pt · Adatta alla colonna», «REVTeX во всю ширину, …») has room of
+// The export dialog's page label (the one it opens with: "amsart, 10 pt text · Fit column", «amsart, 10 pt · Adatta alla colonna";
+// the longest: «Margini di 1 pollice · Letter, 10 pt · Adatta alla colonna», «REVTeX во всю ширину, …») has room of
 // its own over the preview, at phone, tablet and desk widths, in English, Russian and Italian. Each leg opens its own page (a control
 // row says so: the page's namespace and language are the leg's) and, from the steps view (Ctrl+E), the dialog. It shows the label the
 // dialog opens with (Article, amsart) and the longest label of each language (Homework's default, REVTeX full width, an Overleaf
@@ -11,9 +11,9 @@
 // - the label is shown whole: its text is not cut by an ellipsis or a clamp (scrollWidth and scrollHeight within its box);
 // - in a preview 560 px wide or wider, where the bar lies over its top padding: the label takes at most two lines, the bar ends inside that
 //   padding (a label that wraps uses the room above the page, it does not push the page down), and the label ends 8 px above the page at least;
-// - in Russian, the size stays with its word and its unit, and the label's next « · » with them: «текст 10 пт ·» in the label and «в тексте
-//   10 пт» in the facts line under the page are joined by no-break spaces (U+00A0), and the label's «текст 10 пт ·» stands on one line of its
-//   balanced wrap (a line does not start with the dot); and in the facts line every « · » has a no-break space before it, so no line of it
+// - in Russian and Italian, the size stays with its word and its unit, and the label's next « · » with them: «текст 10 пт ·» («10 pt ·») in
+//   the label and «в тексте 10 пт» («testo a 10 pt») in the facts line under the page are joined by no-break spaces (U+00A0), and the label's
+//   phrase stands on one line of its balanced wrap (a line does not start with the dot); and in the facts line every « · » has a no-break space before it, so no line of it
 //   starts with the dot (a dot whose box is on another line than the character before it). The no-break space is what that rests on: at
 //   these legs no line of the facts line happens to wrap at a dot, so the line row guards the effect where a wrap would fall there.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
@@ -31,8 +31,11 @@ const ROOM_ABOVE_PAGE = 8;   // px: beside the buttons, the label ends at least 
 // opened, then the longest of each language (Homework's default in it, REVTeX full width in ru, an Overleaf article size in en)
 const LABELS = [['article', '1', 0], ['homework', null, 0], ['article', '2', 2], ['homework', null, 2]];
 // (the phrases a line must not break inside, by language: the label's, and the facts line's; [ \u00a0] matches either space, to find
-// the phrase whichever space it has)
-const PHRASES = { ru: { label: /текст[ \u00a0]\d+(?:[,.]\d+)?[ \u00a0]пт[ \u00a0]·/, facts: /в[ \u00a0]тексте[ \u00a0]\d+(?:[,.]\d+)?[ \u00a0]пт/ } };
+// the phrase whichever space it has; factsDots: the languages whose facts line has a no-break space before each « · »)
+const PHRASES = {
+  ru: { label: /текст[ \u00a0]\d+(?:[,.]\d+)?[ \u00a0]пт[ \u00a0]·/, facts: /в[ \u00a0]тексте[ \u00a0]\d+(?:[,.]\d+)?[ \u00a0]пт/, factsDots: true },
+  it: { label: /\d+(?:[,.]\d+)?[ \u00a0]pt[ \u00a0]·/, facts: /testo[ \u00a0]a[ \u00a0]\d+(?:[,.]\d+)?[ \u00a0]pt/, factsDots: true },
+};
 const MENU_UP = `document.querySelectorAll('.pop.menu .mi').length > 0`;
 const hintText = () => ev(`document.querySelector('.modal.xf .xf-hint').textContent`);
 // (a press that changes the label: wait for its text to change; a choice already made is not pressed again)
@@ -127,9 +130,11 @@ for (const [W, H, touch] of LEGS) for (const lang of LANGS) {
       ok(`${ltag}: the label's «${lm ? lm[0] : '?'}» is joined by no-break spaces`, !!lm && !/ /.test(lm[0]), r.text);
       ok(`${ltag}: the facts line's «${fm ? fm[0] : '?'}» is joined by no-break spaces`, !!fm && !/ /.test(fm[0]), r.facts);
       ok(`${ltag}: the label's «${lm ? lm[0] : '?'}» stands on one line`, r.phraseLines === 1, { text: r.text, lines: r.phraseLines });
-      ok(`${ltag}: the facts line has its « · » separators (control)`, /·/.test(r.facts), r.facts);
-      ok(`${ltag}: in the facts line every « · » has a no-break space before it`, /·/.test(r.facts) && !/ ·/.test(r.facts), r.facts);
-      ok(`${ltag}: no line of the facts line starts with « · »`, r.factsDotLeads === 0, { facts: r.facts, leads: r.factsDotLeads });
+      if (PHRASES[lang].factsDots) {
+        ok(`${ltag}: the facts line has its « · » separators (control)`, /·/.test(r.facts), r.facts);
+        ok(`${ltag}: in the facts line every « · » has a no-break space before it`, /·/.test(r.facts) && !/ ·/.test(r.facts), r.facts);
+        ok(`${ltag}: no line of the facts line starts with « · »`, r.factsDotLeads === 0, { facts: r.facts, leads: r.factsDotLeads });
+      }
     }
     if (r.stage >= BESIDE_MIN_STAGE) {
       ok(`${ltag}: beside the buttons the label takes at most ${MAX_LINES_BESIDE} lines`, r.lines <= MAX_LINES_BESIDE, r.lines);

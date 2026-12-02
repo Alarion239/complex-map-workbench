@@ -440,14 +440,12 @@ float wabs(vec2 w) {
   // -> the number started
   // (the Landscape's edge passes are started by landHeights alone, in the map mode it draws)
   const EDGE_PROGS = ['landEdgeS', 'landEdge2'];
-  // The steps view (setStepsView) draws these in map mode 0 only, at rest and under a glide, so they are planned in no
-  // other map mode: the colour plot (color, and cauchyF in the Cauchy style), the pull-backs and the colour globe (pre,
-  // sphereP), each a plane's map into the colour plane or into a later one, and the Landscape's heights, surface and
-  // floor, which a glide moves by its carry (landCarry*). What a glide draws in its own map mode is the meshes', lines' and
-  // carried colour's (tfRegion, tfLine, regionK*, carryG*)
-  const STEPS_MODE0 = ['color', 'cauchyF', 'pre', 'sphereP', 'landTF', 'land', 'floor'];
-  let stepsView = false;
-  function setStepsView(on) { stepsView = !!on; }
+  // The steps view draws these in map mode 0 only, at rest and under a glide, so they are planned in no other map mode:
+  // the colour plot (color, and cauchyF in the Cauchy style), the pull-backs and the colour globe (pre, sphereP), each a
+  // plane's map into the colour plane or into a later one, and the Landscape's heights, surface and floor, which a glide
+  // moves by its carry (landCarry*). What a glide draws in its own map mode is the meshes', lines' and carried colour's
+  // (tfRegion, tfLine, regionK*, carryG*)
+  const MODE0_ONLY = ['color', 'cauchyF', 'pre', 'sphereP', 'landTF', 'land', 'floor'];
   // (the programs prestartModes starts, started or not: each chain program the views draw for the current chain, in
   // each of these map modes; a view's no pane shows is none of them, e.offView)
   function modesPlan(modes) {
@@ -455,7 +453,7 @@ float wabs(vec2 w) {
     if (sideMode || !cur.info) return out;
     for (const e of [...progs.values()]) {
       if (!e.chain || e.inv || e.side || e.offView || e.key !== cur.key || e.mode !== 0 || EDGE_PROGS.includes(e.name)) continue;
-      if (stepsView && STEPS_MODE0.includes(e.name)) continue;
+      if (MODE0_ONLY.includes(e.name)) continue;
       for (const m of modes) {
         const mm = modeOf({ mode: m });
         if (mm) out.push({ name: e.name, mode: mm, id: progId(e.name, cur, { mode: mm }) });

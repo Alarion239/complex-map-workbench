@@ -1,6 +1,5 @@
 // The figure export (notes/export-design/AS-BUILT.md), in the steps view: the shown plane on each surface and the
-// filmstrip of the thread x preset x ink x format built by the app itself, the classic X -> Y figure's own checks on a
-// page that asks for the classic view, the Export figure dialog at 360, 760 and 1440 px in light and dark, the
+// filmstrip of the thread x preset x ink x format built by the app itself, the carried plane's figure, the Export figure dialog at 360, 760 and 1440 px in light and dark, the
 // remembered settings, the export menu (Export figure..., Copy figure again, Save figure again, Cmd/Ctrl+E) and the copy
 // and save paths as far as headless Chrome allows; section 6, the user's requests 4 and 5. The deformation's export is
 // export_deform_cmd.js. A command file for a CDP daemon (test/cdp_kit README):
@@ -8,8 +7,6 @@
 // Writes every file to test/regress/export/out/ (<name>.pdf|.svg|.png|.tex and <name>-boxes.json for the preflight)
 // and the dialog screenshots to <daemon>/shots/export-dlg-*.png. Prints {pass, fails, ...}.
 // CMW_ONLY=1-3 runs sections 1 to 3 alone and CMW_ONLY=user5 section 6 (the CI runs these parts: ci/browser_suites.js).
-// CMW_ONLY=user5-classic is the part of section 6 that only the classic views have: the Landscape's pane title naming the
-// sheets; the CI runs it on the classic views (CMW_VIEW empty).
 // CMW_ONLY=user5-deform-steps is the film over the Landscape's sheets: the thread's play (K, M or the ▶).
 // (standards-ok: the classic Deformation's film on the sheets went with the classic transport, #994; user5-deform-steps is
 // the steps view's)
@@ -20,10 +17,9 @@ for (const f of fs.readdirSync(OUT)) fs.rmSync(path.join(OUT, f), { recursive: t
 const fails = [], R = { files: 0, figs: {} };
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const settle = async (ms = 500) => { await sleep(ms); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); };
-// (view: 'classic' asks the page for the classic view; the suite's pin opens every other page in the steps view)
-const open = async (ns, w = 1440, h = 900, dark = false, view0 = null) => {
+const open = async (ns, w = 1440, h = 900, dark = false) => {
   await view(w, h, dark, w < 500);
-  await nav(`${BASE}test.html?ns=${ns}${Date.now()}${view0 ? '&view=' + view0 : ''}`);
+  await nav(`${BASE}test.html?ns=${ns}${Date.now()}`);
   await move(5, 5);
   // saved files: test.html saves through a plain download link; record them instead
   await ev(`(() => { window.__saved = []; const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) { window.__saved.push({ name: this.download, href: this.href }); return; } return click.call(this); };
@@ -31,8 +27,8 @@ const open = async (ns, w = 1440, h = 900, dark = false, view0 = null) => {
 };
 const b64of = (expr) => `await (async () => { const b = await (${expr}); const u8 = new Uint8Array(await b.arrayBuffer()); let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); })()`;
 
-const USER5_CLASSIC = process.env.CMW_ONLY === 'user5-classic', USER5_PLAY = process.env.CMW_ONLY === 'user5-deform-steps';
-if (!/^user5/.test(process.env.CMW_ONLY || '')) { // (CMW_ONLY=user5, user5-classic, user5-deform-steps: section 6 only)
+const USER5_PLAY = process.env.CMW_ONLY === 'user5-deform-steps';
+if (!/^user5/.test(process.env.CMW_ONLY || '')) { // (CMW_ONLY=user5, user5-deform-steps: section 6 only)
 // 1. every view x preset x ink, in every format
 const PRESETS = {
   article1: { for: 'article', cols: 1 },
@@ -94,7 +90,8 @@ for (const [ex, nm] of [[1, 'strip'], [8, 'cayleycube'], [2, 'quarter']]) {
   for (const [p, o] of Object.entries(PRESETS)) {
     const r = await build(`plane-${nm}-${p}`, o);
     if (r && p === 'article1') ok(`plane ${nm}: the phase portrait of F in the z-plane, one panel`, r.view === 'xyL' || r.view === 'phase' ? /Phase portrait of \$F\$/.test(r.cap) && !/^\(a\) /.test(r.cap) : false, { view: r.view, cap: r.cap.slice(0, 160) });
-    if (p === 'article1' || p === 'homework') await build(`plane-${nm}-${p}-bw`, Object.assign({ ink: 'bw' }, o), nm === 'strip' ? ['pdf', 'svg', 'png', 'tex'] : ['pdf', 'tex']);
+    const bw = p === 'article1' || p === 'homework' ? await build(`plane-${nm}-${p}-bw`, Object.assign({ ink: 'bw' }, o), nm === 'strip' ? ['pdf', 'svg', 'png', 'tex'] : ['pdf', 'tex']) : null;
+    if (bw && nm === 'strip' && p === 'article1') ok('plane B/W: a contour portrait', /drawn as level sets/.test(bw.cap) && /dashed: \$\\arg F=\\pi\$/.test(bw.cap), bw.cap);
   }
 }
 // the strip map on the sphere and as a landscape
@@ -119,15 +116,16 @@ for (const [p, o] of Object.entries(PRESETS)) {
   const r = await build(`svfilm-strip-${p}`, Object.assign({ svPic: 'film' }, o));
   if (r && p === 'article2W') ok('filmstrip: a frame per plane, each titled', r.boxes.filter((b) => b.kind === 'title').length === nPlanes && /The planes along/.test(r.cap), { titles: r.boxes.filter((b) => b.kind === 'title').map((b) => b.tex), planes: nPlanes, cap: r.cap });
 }
-// the classic X -> Y figure: X's panel, the one the view draws (#994), the open boundaries dashed and the points named A,
-// and the Phase view's zeros and poles, which the steps view's one plane does not draw; on a page that asks for the
-// classic view
-// (standards-ok: panel (b), Y's, with its images named A' and its "(a) … (b)" caption, goes with Y's pane, which the
-// classic view does not draw; the one panel's points, boundaries and caption are read here)
-await open('xrexportc', 1440, 900, false, 'classic');
+// the carried plane: example 1's last plane with the colour at z (T 0) draws the images of the shapes and names them;
+// the homework preset dashes the open boundaries and says so, names the points and keeps 1 in margins, the article's
+// boundaries are solid in one panel
+// (standards-ok: the steps view only, #998: its phase portrait names no zeros or poles)
 await ev('__cmwExample(1); 1'); await settle(2200);
+await adopted();
+const T0 = await ev('__cmwSteps().T');
+await svSet({ surf: 'plane', T: 0, go: (await ev('__cmwSteps().planes')).length - 1, now: true });
 for (const p of ['article1', 'homework']) {
-  const r = await build(`xy-strip-${p}`, PRESETS[p]);
+  const r = await build(`carried-strip-${p}`, PRESETS[p]);
   if (r && p === 'homework') {
     ok('homework: open boundaries dashed and said so', /stroke-dasharray="3 2"/.test(await ev('window.__f.svg')) && /Dashed: boundary not included\./.test(r.cap), r.cap);
     ok('homework: points named A', /\$A=0\$/.test(r.cap), r.cap);
@@ -135,22 +133,7 @@ for (const p of ['article1', 'homework']) {
   }
   if (r && p === 'article1') ok('article: solid boundaries, one panel (no (a) or (b))', !/stroke-dasharray="3 2"/.test(await ev('window.__f.svg')) && !/^\(a\) /.test(r.cap) && !/ \(b\) /.test(r.cap), r.cap);
 }
-await ev(`__cmwSetMain('phase'); 1`); await settled({ until: `__cmwView().main === 'phase'` });
-for (const p of ['article1', 'article2']) {
-  const r = await build(`phase-strip-${p}`, PRESETS[p]);
-  // (example 1's F = (e^z − 1)/(e^z + 1) = tanh(z/2) has its zeros at 2πik, and the caption names those in the figure's window,
-  // the plane's: in the classic view at 1440 × 900, where the empty chain box takes no room, [−9, 9] × [−8, 8], so k = −1, 0, 1,
-  // top to bottom as Calc.zerosPoles sorts the roots on one vertical line)
-  if (r && p === 'article1') {
-    const win = /on \$\[(-?[\d.]+),(-?[\d.]+)\]\\times\[(-?[\d.]+),(-?[\d.]+)\]\$/.exec(r.cap);
-    const zs = ((/Zeros \(dots\) at (.*?)\. Poles/.exec(r.cap) || [])[1] || '').match(/\$[^$]*\$/g) || [];
-    const want = [];
-    if (win) for (let k = Math.floor(+win[4] / (2 * Math.PI)); k >= Math.ceil(+win[3] / (2 * Math.PI)); k--) want.push(k === 0 ? '$0$' : `$${k < 0 ? '-' : ''}${(2 * Math.PI * Math.abs(k)).toFixed(3)}i$`);
-    ok('phase: zeros and poles named, level lines', !!win && want.includes('$0$') && JSON.stringify(zs) === JSON.stringify(want) && /Poles/.test(r.cap) && /level sets/.test(r.cap), { cap: r.cap, zs, want });
-  }
-  const b = await build(`phase-strip-${p}-bw`, Object.assign({ ink: 'bw' }, PRESETS[p]));
-  if (b) ok('phase B/W: a contour portrait', /drawn as level sets/.test(b.cap) && /dashed: \$\\arg F=\\pi\$/.test(b.cap), b.cap);
-}
+await svSet({ T: T0 });
 R.timing = Object.values(R.figs).map((f) => f.ms).sort((a, b) => a - b);
 R.timing = { median: R.timing[R.timing.length >> 1], max: R.timing[R.timing.length - 1] };
 ok('a figure builds in under 2.5 s', R.timing.max < 2500, R.timing);
@@ -253,7 +236,7 @@ ok('the dialog opens with storage blocked', await dlgReady(), null);
 await key('Escape'); await settle(300);
 await ev(`(() => { const p = Storage.prototype; [p.getItem, p.setItem] = window.__ls; return 1; })()`);
 
-} // (CMW_ONLY=user5, user5-classic and user5-deform-steps skip sections 1 to 3)
+} // (CMW_ONLY=user5 and user5-deform-steps skip sections 1 to 3)
 // 6. (the user's requests 4 and 5, notes/v16-user5/AS-BUILT-export.md; CMW_ONLY=user5 runs it alone)
 // (a) the Landscape with All sheets says exactly which sheets it draws, in the LaTeX caption (English and Russian),
 // the figure's own caption and the pane title: both / all n sheets for a finite covering, the window of infinitely
@@ -272,7 +255,7 @@ if (process.env.CMW_ONLY !== '1-3') {
   const loadSt = async (ns, st) => {
     await go(`${BASE}gl-helpers.html`);
     await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(Object.assign({ v3: true, v4: true, nextId: 50, focus: 0 }, st)))}); 1`);
-    await go(`${BASE}test.html?ns=${ns}${USER5_CLASSIC ? '&view=classic' : ''}`); await settled();
+    await go(`${BASE}test.html?ns=${ns}`); await settled();
   };
   // (sections 1 to 4 keep their helpers in their own block: this section's own, the same files for the preflight)
   const dlgReady = async () => { for (let i = 0; i < 120; i++) { await sleep(150); const r = await ev(`(() => { const d = __cmwFig.dialog(); return !!(d && d.fig && !d.building); })()`); if (r === true) return true; } return false; };
@@ -308,13 +291,11 @@ if (process.env.CMW_ONLY !== '1-3') {
   const OLD = /all sheets of the Riemann surface|все листы римановой поверхности/;
   for (const [nm, steps, en, ru, title] of USER5_PLAY ? [] : CASES) {
     await loadSt(`u5s${nm}${Date.now()}`, { steps, rightMode: '3d', sheets: true, height: 'im', shapes: disc });
-    const t = await ev(`(() => { const e = document.querySelector('.prole .rf') || document.querySelector('.prole'); return e ? e.textContent : null; })()`);
-    if (USER5_CLASSIC) {
-      let tt = t;   // (the title is set after the page settles: the builds below gave the steps part that time)
-      for (let i = 0; i < 20 && !title.test(tt || ''); i++) { await settle(300); tt = await ev(`(() => { const e = document.querySelector('.prole .rf') || document.querySelector('.prole'); return e ? e.textContent : null; })()`); }
-      ok(`sheets ${nm}: the Landscape title says which sheets`, title.test(tt || ''), tt);
-      continue;
-    }
+    // (the steps head's role names the sheets; it is set after the page settles)
+    const roleText = () => ev(`(document.querySelector('#svHead .sv-role') || {}).textContent || null`);
+    let t = await roleText();
+    for (let i = 0; i < 20 && !title.test(t || ''); i++) { await settle(300); t = await roleText(); }
+    ok(`sheets ${nm}: the Landscape title says which sheets`, title.test(t || ''), t);
     const fmts = nm === 'log' || nm === 'capped' || nm === 'logsqrt' ? ['pdf', 'tex'] : [];
     const e = await build(`u5-sheets-${nm}-article1`, { for: 'article' }, fmts);
     const r = await build(`u5-sheets-ru-${nm}-article1`, { for: 'article', lang: 'ru' }, fmts);
@@ -365,7 +346,7 @@ if (process.env.CMW_ONLY !== '1-3') {
   for (let i = 0; i < 300 && !(sx > 1.15 && sx < 1.9 && sm && sm.drawn); i++) { await sleep(150); sx = await ev('__cmwSvX()'); sm = await ev('__cmwLandSheets()'); if (sx >= 1.9) break; }
   ok('sheets, steps play across sin: a frame of the glide draws both sheets', !!(sx > 1.15 && sx < 1.9 && sm && sm.drawn && sm.drawn.K === 2), { x: sx, drawn: sm && sm.drawn });
   await ev(`__cmwSteps({ play: false, clock: null }); 1`);
-  } else if (!USER5_CLASSIC) {
+  } else {
   // √ then z²: F = z is single-valued, so All sheets draws one surface and says nothing of sheets
   await loadSt(`u5ssv${Date.now()}`, { steps: [RT(2), { type: 'powa', params: { alpha: '2', cut: 180, k: 0 } }], rightMode: '3d', sheets: true, height: 'im', shapes: disc });
   const sv = await ev('__cmwLandSheets()'), se = await build('u5-sheets-single-article1', { for: 'article' }, []);
