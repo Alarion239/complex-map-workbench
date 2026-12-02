@@ -403,6 +403,7 @@
   // frame draws one layer more, which shows a layer that has appeared, and no more
   let peelSeen = 0, peelQ = null;
   let peelOn = 0;   // the 1-based layer being drawn, 0 outside carryLayers
+  let peelRes = false;   // carryLayers' own resolve pass is being drawn (resMin): the draws' shares apply to it as to the layers
   let layerFrames = 0;   // the frames carryLayers composited (the tests read it: carryLayerFrames)
   let resOn = 0, resBand = 0, resOrd = 0;   // carryResolve's pass (1, 2; 0 outside it), its band in units of the key's s, and the rotation's order its last frame tested the orbit of (0: none; the tests read it: carryResolveOrd)
   let kposBad = false;   // the source points' float target cannot be drawn into here: the resolve ties by the band alone
@@ -555,7 +556,8 @@
     if (!T) return null;
     let done = true, nq = null;
     if (band != null) {
-      done = resMin(T, band, draw, ord);
+      peelRes = true;
+      try { done = resMin(T, band, draw, ord); } finally { peelRes = false; }
       if (done) { resOn = 2; resBind(T); }
     }
     // (the layers hold alpha: the frame's write mask does not apply to them)
@@ -721,7 +723,7 @@
       regionUniforms(Q, st, res.org);
       u1f(Q, 'uKPx', 4 / ((st.view.s || 1) * (st.dpr || 1)));   // (4 device px, in plane units)
       u1f(Q, 'uKLim', st.lim || 1e30);
-      keyUniforms(Q, k);
+      keyUniforms(Q, k, st.own);
       u1i(Q, 'uGs', st.carry.s); u1i(Q, 'uGt', st.carry.T); dcUniforms(Q, st.carry, st.dpr || 1);
       if (Q !== mask) carryCauchy(Q, st.carry);
       if (Q === sheet || Q === mask) u1i(Q, 'uKPass', 0);
@@ -766,17 +768,21 @@
     gl.bindVertexArray(null);
     return true;
   }
-  // the sheet key's uniforms (PRE_KEY_DECL) of program Q: k {win, R, rs, sing, per}, or null (uKeyOn 0)
-  function keyUniforms(Q, k) {
+  // the sheet key's uniforms (PRE_KEY_DECL) of program Q: k {win, R, rs, sing, per}, or null (uKeyOn 0); own, the
+  // draw's share of the plane in the layers (uOwnR, its window the key's): {r, side} (side 1 the whole plane's mesh, -1
+  // the ring's), or null
+  function keyUniforms(Q, k, own = null) {
     u1i(Q, 'uKeyOn', k ? 1 : 0);
-    u1i(Q, 'uPeelOn', k && peelOn > 1 ? 1 : 0); u1i(Q, 'uPeelD', PEEL_UNIT);
+    u1i(Q, 'uPeelOn', k && peelOn ? (peelOn > 1 ? 1 : 2) : 0); u1i(Q, 'uPeelD', PEEL_UNIT);
+    const o = k && (peelOn || peelRes) && own ? own : null;
+    u1f(Q, 'uOwnR', o ? o.side * o.r : 0);
     // (uKRes: the pass, and the frame's rotation's order in pass 2; one vector, as the chain's uniform slots are counted)
     u2i(Q, 'uKRes', k ? resOn : 0, k && resOn === 2 ? resOrd : 0); u1f(Q, 'uKBand', resBand); u1i(Q, 'uKMin', KMIN_UNIT);
     u1i(Q, 'uKPos', KPOS_UNIT);
     if (!k) return;
     const w = k.win, sing = (k.sing || []).slice(0, 4), sv = new Float32Array(8);
     sing.forEach((p, i) => { sv[2 * i] = p.re; sv[2 * i + 1] = p.im; });
-    u4f(Q, 'uKWin', w.x0, w.y0, w.x1, w.y1); u1f(Q, 'uKR', k.R); u1f(Q, 'uKRs', k.rs);
+    u4f(Q, 'uKWin', w.x0, w.y0, w.x1, w.y1); u2f(Q, 'uKR', k.R, k.rs);
     if (Q.loc.uKSing) gl.uniform2fv(Q.loc.uKSing, sv);
     u1i(Q, 'uKSingN', sing.length);
     u2f(Q, 'uKSingT', k.per ? k.per.re : 0, k.per ? k.per.im : 0);
@@ -1074,6 +1080,8 @@
     if (st.dstAlpha) gl.blendFuncSeparate(gl.DST_ALPHA, gl.ZERO, gl.ZERO, gl.ONE);
     else if (fade) { gl.blendColor(0, 0, 0, st.alpha); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA); }
     else if (under) gl.blendFunc(gl.ONE_MINUS_DST_ALPHA, gl.ONE);
+    // (st.noValue: its edge pixels premultiplied by their share with no value, source-over what the frame holds)
+    else if (st.noValue) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     else gl.disable(gl.BLEND);
     gl.bindVertexArray(empty());
     gl.drawArrays(gl.TRIANGLES, 0, 3);
