@@ -43,9 +43,9 @@
 // - Γ with the disc of radius 0.9, Inside regions, on a page of its own: the first glide after the page's load (its
 //   table in use) and the first after a zoom in 10 times about 0.5i (pressed as the view changes: the press waits for
 //   the view's table) each draw at least two frames strictly between the planes, none taking more than FIRST_FRAME_MS
-//   (its GLR.blit, which waits for the GPU's frame), and no NEWT roots pass: below the zoom's t0 its frames are the
-//   table's, through the BLEND, so the press compiles no program of Newton's method (#2901; before, the first frame's
-//   compile held the page for 1.5 to 1.8 s on lavapipe, and the glide's time ran out: z, then w₁).
+//   (its GLR.blit, which waits for the GPU's frame), and no NEWT roots pass, the table in use blending below the zoom's
+//   t0 (its hook's blend): below t0 its frames are the table's, through the BLEND, so the press compiles no program of
+//   Newton's method, whose compile in a frame would hold the page past the glide's time: z, then w₁ (#2901).
 // Each wait is for a condition: a frame drawn (its programs ready, none linking or pending), the plane at rest with its
 // glides made ready (invWarm), a table landed or asked for.
 // The thread is set directly (__cmwSteps({ x })). A command file for a CDP daemon (test/cdp_kit README); CI runs it in
@@ -437,8 +437,8 @@ await view(1440, 900, false, false);
   const glide = async (tag, before) => {
     await ev(`(window.__fb = [], window.__newtN = 0, ${before}, __cmwSteps({ go: 1 }), 1)`);
     await settled({ max: 120000, until: '__cmwSteps().x === 1 && !__cmwSteps().moving' });
-    const r = info[`first glide, ${tag}`] = await ev(`(() => { const f = __fb, mid = f.filter((q) => q[1] > 0 && q[1] < 1), i0 = f.findIndex((q) => q[1] > 0), gaps = []; for (let i = Math.max(1, i0); i < f.length; i++) gaps.push(f[i][0] - f[i - 1][0]); window.__fb = null; return { frames: f.length, at: f.map((q) => [Math.round(q[0] - f[0][0]), +q[1].toExponential(2), Math.round(q[2])]), mid: mid.length, xs: mid.map((q) => +q[1].toFixed(3)), gap: Math.round(Math.max(0, ...gaps)), long: Math.round(Math.max(0, ...f.map((q) => q[2]))), newt: window.__newtN, ops: (__cmwSteps().glide || {}).ops }; })()`);
-    ok(`Γ with a disc, the first glide ${tag}: at least two frames strictly between the planes, none taking more than ${FIRST_FRAME_MS} ms, and no NEWT roots pass`, r.mid >= 2 && r.long <= FIRST_FRAME_MS && r.newt === 0, r);
+    const r = info[`first glide, ${tag}`] = await ev(`(() => { const f = __fb, mid = f.filter((q) => q[1] > 0 && q[1] < 1), i0 = f.findIndex((q) => q[1] > 0), gaps = []; for (let i = Math.max(1, i0); i < f.length; i++) gaps.push(f[i][0] - f[i - 1][0]); window.__fb = null; return { frames: f.length, at: f.map((q) => [Math.round(q[0] - f[0][0]), +q[1].toExponential(2), Math.round(q[2])]), mid: mid.length, xs: mid.map((q) => +q[1].toFixed(3)), gap: Math.round(Math.max(0, ...gaps)), long: Math.round(Math.max(0, ...f.map((q) => q[2]))), newt: window.__newtN, ops: (__cmwSteps().glide || {}).ops, blend: (__cmwGlideRev().cur || {}).blend }; })()`);
+    ok(`Γ with a disc, the first glide ${tag}: at least two frames strictly between the planes, none taking more than ${FIRST_FRAME_MS} ms, and no NEWT roots pass, the table blending below t0`, r.blend === true && r.mid >= 2 && r.long <= FIRST_FRAME_MS && r.newt === 0, r);
     await park(0);
   };
   await glide('after the page\'s load', '1');

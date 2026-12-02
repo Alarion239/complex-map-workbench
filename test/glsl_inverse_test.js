@@ -20,8 +20,8 @@
 //         BLEND mixes the table's preimage at t0 with the pixel (#2901; the table's blend box its S), over a rectangle
 //         that covers the table's box: the recording
 //         program's leaves against Inverse.enumerate's at random points of the window, as the walk compares them (z
-//         within 2e-3 (1 + |z|), the same visited count; a point whose CPU leaf paths change within 2e-4 (1 + |w|)
-//         skipped)
+//         and |dz/dw| (ixScale's √|det J|) within 2e-3 (1 + |·|), the same visited count; a point whose CPU leaf paths
+//         change within 2e-4 (1 + |w|) skipped)
 //  flip   12.1 (l): poly 1,0,0,0,-1,0 <-> 1,0,0,0,0,5, rational q 1,0 <-> 0,1, a Mobius map through degeneracy, at a constant
 //         forward key: the inverse key changes, the program drawn is the one of the current inverse key (its source
 //         is the current info's lib + walker), the forward uChain layout is unchanged, every frame draws (inverse when
@@ -992,6 +992,9 @@ void main() {
           RV.leaves++;
           const q = at(r);
           if (isF(c.z) && !(Math.hypot(q[0] - c.z.re, q[1] - c.z.im) <= 2e-3 * (1 + cabs(c.z)))) bad.push(`leaf ${r} z gpu ${q[0]},${q[1]} cpu ${c.z.re},${c.z.im} (${c.path})`);
+          // (its |dz/dw|, ixScale's √|det J|: a BLEND's (1 − s) I + s J below t0)
+          const sc = Math.sqrt(Math.abs(c.J[0] * c.J[3] - c.J[1] * c.J[2]));
+          if (isF(c.z) && Number.isFinite(sc) && !(Math.abs(q[3] - sc) <= 2e-3 * (1 + sc))) bad.push(`leaf ${r} |dz/dw| gpu ${q[3]} cpu ${sc} (${c.path})`);
         });
         if (bad.length) { RV.failCount++; if (RV.fails.length < 12) RV.fails.push({ t, w: [w.re, w.im], bad: bad.slice(0, 4) }); }
       }
