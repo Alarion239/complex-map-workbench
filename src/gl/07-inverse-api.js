@@ -384,7 +384,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // a REPT search's node budget (uIxRepNodes, min'd with REPEAT_NODES_MAX in the walker): the walker's own unless a test
   // starves it (setReptNodes, the unresolved hatch's control)
   let reptNodes = 1 << 30;
-  // the power prefix's stop (Inverse.prepare's stopPow) on (tests: setPowStop(false), the full walk), and the passes it was set for (powStops)
+  // the power prefix's stop (Inverse.prepare's stopPow) on (tests: setPowStop(false), the full walk), and the pass data built with it set
+  // (powStops: passData's builds, each a pass's uniforms for a plan, view and prep, not its draws)
   let powStopOn = true, powStops = 0;
   // a test's non-finite root at every level-0 node (setReptPoison 'nan' | 'inf'; null: none): the pixel must read unresolved
   let reptPoison = null;

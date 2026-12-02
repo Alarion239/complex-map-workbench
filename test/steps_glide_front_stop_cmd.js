@@ -40,10 +40,10 @@ for (const [k, c] of WINDOWS) for (const alpha of [1, ALPHA]) {
       await ev(`GLR.setPowStop(${on}); 1`);
       // (drawn again under the watch: a nudge of the thread and back)
       await ev(`__cmwSteps({ x: ${x + 1e-4} }); 1`);
-      await settled({ max: 60000, until: `Math.abs(__cmwSteps().x - ${x + 1e-4}) < 1e-9 && !!__cmwSteps().glide && ${DRAWN}` });
+      ok(`${at}, ${way}: held at x ${x + 1e-4} and drawn`, (await settled({ max: 60000, until: `Math.abs(__cmwSteps().x - ${x + 1e-4}) < 1e-9 && !!__cmwSteps().glide && ${DRAWN}` })).ok, way);
       const n0 = await ev('GLR.powStops');
       await ev(`__fs = 0; __cmwSteps({ x: ${x} }); 1`);
-      await settled({ max: 60000, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-9 && ${DRAWN}` });
+      ok(`${at}, ${way}: held at x ${x} and drawn`, (await settled({ max: 60000, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-9 && ${DRAWN}` })).ok, way);
       ok(`${at}, ${way}: the frame is still`, await grab(at + way), way);
       r[way] = { path: await ev('(__cmwSteps().glide || {}).path'), stops: (await ev('GLR.powStops')) - n0, ms: +(await ev('__fs')).toFixed(1) };
     }

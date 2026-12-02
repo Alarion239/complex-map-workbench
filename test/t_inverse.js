@@ -486,9 +486,10 @@ section('(c) termination and cost');
 section('(d) early stop');
 {
   const sameFront = (a, b) => a.length === b.length && a.every((x, i) => CX.abs(CX.sub(x.z, b[i].z)) <= 1e-9 * (1 + CX.abs(x.z)));
-  function trial(plan, shape, win, view, K, stride) {
+  function trial(plan, shape, win, view, K, stride, edit) {
     const prep = Inverse.prepare(plan, { win, shape });
     if (!prep.ok) return { forward: prep.reason };
+    if (edit) edit(prep);
     let px = 0, wrong = 0, wrongTr = 0, gap = 0, vis = 0;
     for (let j = 0; j < 516; j += stride) for (let i = 0; i < 410; i += stride) {
       const w = C(view.cx + (i + 0.5 - 205) / view.s, view.cy - (j + 0.5 - 258) / view.s);
@@ -529,6 +530,21 @@ section('(d) early stop');
     const { plan } = planOf(steps), win = { x0: -2, x1: 2, y0: -1.5, y1: 1.5 }, prep = Inverse.prepare(plan, { win, shape });
     check(`power prefix ${nm}: the stop is on (stopPow)`, prep.ok && !!prep.stopPow && prep.stopOp >= 0, prep.reason || prep.stopOp);
     CASES.push([`${nm} (power prefix)`, steps, shape, 0, 40]);
+    // a view 10^4 times the trials' finest, about the image of the shape's centre (window and pixels alike); and the
+    // leaf count with the stop on and off (stopOp -1) at the trials' first view: the stop must fire
+    let w0 = C(shape.c ? shape.c[0] : 0.5 * (shape.a[0] + shape.b[0]), shape.c ? shape.c[1] : 0.5 * (shape.a[1] + shape.b[1]));
+    for (const o of plan.ops) w0 = o.fwd(w0);
+    const sd = 3000 * 1e4, wd = { x0: w0.re - 205 / sd, x1: w0.re + 205 / sd, y0: w0.im - 258 / sd, y1: w0.im + 258 / sd };
+    for (const K of [1, 3]) {
+      const r = trial(plan, shape, wd, { cx: w0.re, cy: w0.im, s: sd }, K, 14);
+      check(`early stop ${nm} (power prefix) K=${K}, a view ×10^4 (${sd.toExponential(0)} px per unit)`, !r.forward && r.px > 0 && r.wrong === 0 && r.gap <= 0.01, r);
+    }
+    seed = 99;
+    const sv = 60 * Math.pow(50, rnd()), cxv = (rnd() * 2 - 1) * 0.8, cyv = (rnd() * 2 - 1) * 0.8;
+    const wv = { x0: cxv - 205 / sv, x1: cxv + 205 / sv, y0: cyv - 258 / sv, y1: cyv + 258 / sv };
+    const on = trial(plan, shape, wv, { cx: 0, cy: 0, s: 40 }, 1, 14), off = trial(plan, shape, wv, { cx: 0, cy: 0, s: 40 }, 1, 14, (q) => { q.stopOp = -1; });
+    console.log(`${nm.padEnd(28)} power prefix: leaves/px ${(on.vis / Math.max(1, on.px)).toFixed(1)} with the stop, ${(off.vis / Math.max(1, off.px)).toFixed(1)} without`);
+    check(`power prefix ${nm}: control: the stop visits fewer leaves than no stop, the same front`, on.px > 0 && on.px === off.px && on.vis < off.vis && on.wrong === 0 && off.wrong === 0, { on, off });
   }
   for (const [name, steps, shape, cy0, views] of CASES) {
     const { plan } = planOf(steps);
