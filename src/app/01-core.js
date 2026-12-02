@@ -384,7 +384,10 @@
     zpSel = null; zpHover = null;
     const f = Math.max(0, Math.min(S.steps.length, e.focus | 0)), refocus = f !== S.focus;
     setFocusStep(f);
+    // (the entry's place and bracket; All at once and the paths are settings, not history, and stay as they are)
+    const all = homAll(), paths = pathsOn();
     if (e.sv && typeof e.sv === 'object') setOpt('sv', Views.cleanSv(e.sv, svPlanesOf(S.steps))); else if (e.sv === null) deleteOpt('sv');
+    setDeform('all', all); setDeform('paths', paths);
     if (typeof svRestored === 'function') svRestored();
     dismissUndoToast();
     chainChanged(true); shapesChanged(true);
