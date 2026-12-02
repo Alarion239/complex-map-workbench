@@ -677,8 +677,8 @@ float ixRayBoxDist(vec2 a, vec2 v, float smax) {
 bool ixStopAdd(int j, vec2 p, bool goUp, vec2 umem, float dk) {
 #if IX_POW
   // (a power prefix, uIxPAccInP < 0, InvPatterns.powStopLB: y = al u + be (uIxStopT[0]); 1 / |A1'|, 1 / n and F
-  // (uIxStopT[1]); r - F less its float32 rounding, InvPatterns.POW_EPS (r + F), as the CPU's twin. Not in a boundary pass: a band is
-  // every candidate's, not the K front ones')
+  // (uIxStopT[1]); r - F less its float32 rounding, IX_POW_EPS (r + F), glsl.js's define of the CPU twin's POW_EPS. Not
+  // in a boundary pass: a band is every candidate's, not the K front ones')
   if (uIxStopMobOn && uIxPAccInP < 0.0) {
 #ifdef IX_STAGED
     if (uEdgeOnly == 1) return false;
@@ -686,7 +686,7 @@ bool ixStopAdd(int j, vec2 p, bool goUp, vec2 umem, float dk) {
     vec2 y = cmul(uIxStopT[0].xy, umem) + uIxStopT[0].zw, ap = cmul(uIxStopT[0].xy, p) * (goUp ? 1.0 : -1.0);
     if (dot(y, ap) < 0.0) return false;
     float r = pow(cx_abs(y + ap), uIxStopT[1].y) * uIxStopT[1].x, F = uIxStopT[1].z;
-    return log2(1.0 + max(0.0, r - F - ${InvPatterns.POW_EPS} * (r + F)) / uWinR) > dk + ixStopBand(dk);
+    return log2(1.0 + max(0.0, r - F - IX_POW_EPS * (r + F)) / uWinR) > dk + ixStopBand(dk);
   }
 #endif
 #if IX_MOB
