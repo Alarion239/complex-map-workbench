@@ -1,5 +1,5 @@
-// The steps view's Paths: the paths t -> H_t(z) of the classic deformation, drawn in the steps view from its own
-// deformation source (the glide's run of planes), with no classic transport open.
+// The steps view's Paths: the paths t -> H_t(z) of the deformation, drawn from the steps view's own deformation source
+// (the glide's run of planes).
 // - Paths is a toggle in the Playback popover (its button says On or Off), pressed as the saved S.sv.paths;
 //   a click and key P switch it;
 // - parked between planes 0 and 1, and between 1 and 2, paths are drawn: T is the place in the run, the run starts at
@@ -82,7 +82,7 @@ ok('a glide from z to w₂ is one run of two steps, with paths drawn as it goes'
 await settled({ max: 20000, until: `!__cmwSteps().moving` });
 const atRest = await S();
 ok('on a plane at rest: no run, no paths', !atRest.paths.src && atRest.paths.heads === 0, atRest.paths);
-// all at once (the order the classic dock has too): the glide from z to w₂ is one homotopy over [0, 1], not two steps in a
+// all at once: the glide from z to w₂ is one homotopy over [0, 1], not two steps in a
 // sequence; the order is saved
 await open(Object.assign(chain(), { homAll: true }));
 await ev(`__cmwSteps({ go: 0, now: true }), 1`);

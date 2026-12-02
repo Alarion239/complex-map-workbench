@@ -480,7 +480,7 @@ for (const [lang, unit] of [['ru', 'с'], ['it', 's']]) {
   ok(`${lang}: the summary line gives the length in seconds in ${lang} (${unit})`, new RegExp(`→ .+ · [0-9]+,[0-9]\\s${unit}$`).test(sum || ''), sum);
   await ev(`(document.querySelector('.xf-x') && document.querySelector('.xf-x').click(), 1)`);
 }
-// UX60 (classic's check, ported to the steps view): Video is listed with no step to record too; it is aria-disabled with
+// UX60: Video is listed with no step to record too; it is aria-disabled with
 // the reason "Add a step to make a video", and a click neither chooses it nor opens the dialog on it
 // (a chain of one plane: an empty steps chain saved as the page's state, as steps_empty_cmd.js does)
 await loadView('steps', 'xgl0' + Date.now() % 1e7, { v6: true, shapes: [{ id: 'd1', kind: 'disc', c: [0, 0], r: 1, ci: 0, visible: true }], steps: [], srcView: { cx: 0, cy: 0, s: 90 } }, { lang: 'en' });
