@@ -5,7 +5,7 @@
    "clock": 50,
    "reps": 2,
    "places": 4,
-   "made": "ebe5cd2f59c0855f2f2f5ca5c73b7b128beb8c50",
+   "made": "9adb068033da8fb7928fddc96a15bf446a6b0ae6",
    "scenes": {
     "poly": {
      "frames": 144,
@@ -14,7 +14,7 @@
      "verts": 1892793.4167,
      "mpx": 8.6777,
      "full": 13.75,
-     "uni": 50.4583,
+     "uni": 50.625,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -49,7 +49,7 @@
      "verts": 36982,
      "mpx": 2.5854,
      "full": 4.2222,
-     "uni": 14.1944,
+     "uni": 15.0278,
      "pass": {
       "begin": 0.9444,
       "blit": 0.9444,
@@ -142,7 +142,7 @@
      "verts": 96708.8333,
      "mpx": 5.6479,
      "full": 9.2222,
-     "uni": 78.0972,
+     "uni": 78.2639,
      "pass": {
       "begin": 0.9722,
       "blit": 0.9722,
@@ -181,11 +181,11 @@
       "drawLandscape": 0.9722,
       "fitDist": 0.9722,
       "landGeom": 0.9722,
-      "onReady": 0.5625,
+      "onReady": 0.5417,
       "prestartLand": 0.0208,
-      "prestartModes": 0.0278,
+      "prestartModes": 0.0139,
       "reptPendingTake": 0.9722,
-      "warmBarStep": 0.5417
+      "warmBarStep": 0.5208
      },
      "passDraws": {
       "drawLandscape": 28.0833
@@ -274,6 +274,15 @@
      ],
      "why": "poly uni: uOwnR: in the carried colour's layers and their resolve pass, each draw's share of the source points: +r for the whole plane's mesh, −r for the outer ring, 0 outside them (#2854 for #2845). pull verts, pull mpx: #2858's refined outline on #2847's path, the same +3611 verts as #2858's own raise",
      "made": "ebe5cd2f59c0855f2f2f5ca5c73b7b128beb8c50"
+    },
+    {
+     "keys": [
+      "poly uni",
+      "rat uni",
+      "pull uni"
+     ],
+     "why": "#2883: each inverse draw sets the tie uniforms uIxTieW and uIxRot; rat's glide ties its map's rotation on arrival, so they change from frame to frame there",
+     "made": "9adb068033da8fb7928fddc96a15bf446a6b0ae6"
     }
    ],
    "setup": [
