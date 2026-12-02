@@ -22,7 +22,10 @@ const grab = () => ev(`(() => { const c = document.getElementById('canvasL'), W 
   return out; })()`);
 const parked = async (u, path) => {
   need(await ev(`(__cmwSteps({ park: ${u} }), 1)`), 'the park');
-  await settled({ max: 120000, until: `(() => { const s = __cmwSteps(), g = s.glide; return !s.moving && !__cmwClipWin().pending && !!g && g.path === ${JSON.stringify(path)} && Math.abs(g.u - ${u}) < 1e-9; })()` });
+  // (parked mid-glide the thread counts as moving: the frame's record and the settled window instead)
+  await settled({ max: 120000, until: `(() => { const g = __cmwSteps().glide; return !__cmwClipWin().pending && !!g && g.path === ${JSON.stringify(path)} && Math.abs(g.u - ${u}) < 1e-6; })()` });
+  // (the preimage grids made and built by the idle job, and on a parked frame the tiling's fix-up landed)
+  await settled({ max: 120000, until: '__cmwSteps().ready.ready && __cmwSvFixed()' });
   await settled({ max: 30000 });
   return need(await ev('__cmwSteps().glide.path'), 'the path');
 };

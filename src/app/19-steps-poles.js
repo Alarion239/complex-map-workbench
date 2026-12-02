@@ -392,9 +392,9 @@
         while (left() > 0) {
           const P = svPolesLeft();
           if (P) { svPoleMake(P, left(), 'idle'); if (P.k > SV_POLE_K && svHoldB === P.b) { svHoldB = 0; requestRender('L'); } }
-          else if (!svRingAhead(left()) && !svMeshAhead(left())) break;
+          else if (!svRingAhead(left()) && !svMeshAhead(left()) && !svPreAhead(left())) break;
         }
-        if (svPolesLeft() || svRingLeft() || svMeshNext()) { idle(next); return; }
+        if (svPolesLeft() || svRingLeft() || svMeshNext() || svPreLeft()) { idle(next); return; }
       } catch (e) { /* (a map that cannot be evaluated: nothing more to make) */ }
       svPoleBusy = false;
     };
@@ -402,5 +402,5 @@
   }
   // the idle job started again where its inputs changed since it ended (a frame of the view calls it)
   function svPolesWatch() {
-    if (!svPoleBusy && (svPolesLeft() || svRingLeft() || svMeshNext())) svPolesAhead();
+    if (!svPoleBusy && (svPolesLeft() || svRingLeft() || svMeshNext() || svPreLeft())) svPolesAhead();
   }

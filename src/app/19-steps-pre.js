@@ -1,0 +1,173 @@
+  // ---------------- the preimage grids (a part of the steps view: the frames between planes, svCarryRegions, draw them) ----------------
+  // Everywhere, a glide frame drawn from the carried meshes shows the points of its source plane that the frame's map sends
+  // into the view. Where those lie past clipWin (zoomed in on a far image: √'s cut lip at x100, #2949; a homotopy that shrinks
+  // far points into the view, #2907), only the whole plane's stretched cells and the outer ring reach them, cells that can
+  // span many of the view's pixels, and a cell across a cut takes one branch whole. A preimage grid holds them finely:
+  // - the frame's map at the glide's twentieth q, sampled on a log-polar grid about clipWin's centre (SV_PRE_NT angles a
+  //   turn, SV_PRE_PER rings an octave, from clipWin's inscribed circle out SV_PRE_OCT octaves);
+  // - the samples that land in the view (a quarter wider each way), joined into clusters by their grid neighbours;
+  // - for each cluster outside clipWin whose point nearest the cluster's middle the whole plane's mesh carries in a cell
+  //   that lands SV_PRE_PX or more across in the view, the box of its samples, a sample cell wider: at most SV_PRE_MAX, the
+  //   largest;
+  // - each box meshed as the whole plane is (SV_PRE_BASE cells a side), its triangles past the box and wholly inside
+  //   clipWin left out, drawn behind the whole plane's mesh and in front of the outer ring (svCarryRegions).
+  // The boxes of a glide's twentieths (svPreMemo, as the ring sizes are kept) and their meshes are made by the idle job
+  // (svPreAhead): first those a frame asked for (svPreWant, each under the chain it was drawn under, a sheet's copy's own),
+  // then those of the glides near the thread that the carried meshes draw (no inverse plan). A frame draws only the grids
+  // made and built: it makes and allocates nothing
+  const SV_PRE_NT = 96, SV_PRE_PER = 8, SV_PRE_OCT = 10, SV_PRE_BASE = 80, SV_PRE_MAX = 4, SV_PRE_PX = 12, SV_PRE_KEEP = 256;
+  const SV_PRE = { id: '__svPre', kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true, visible: true };
+  const svPreMemo = new Map();
+  // (svPreWant: the twentieths frames asked for, by key, each with the chain it was drawn under: a sheet's copy is drawn
+  // under its own, svOnSheets, and its points come from elsewhere)
+  const svPreWant = new Map();
+  let svPreJob = null;
+  // the key of glide g's twentieth q (its frames read on plane src) at view v in a pw x ph pane
+  const svPreKey = (g, q, v, pw, ph, src) => { const w = clipWin; return [src, g.b, q, w.x0, w.x1, w.y0, w.y1, v.cx, v.cy, v.s, pw, ph, chainSig[nSteps()]].join('|'); };
+  // the boxes of glide g's twentieth q: a generator that pauses every 64 evaluations of the map
+  function* svPreBoxes(g, q, v, pw, ph, src) {
+    const w = clipWin, t = Math.min(1 - 1e-6, Math.max(1e-6, q / SV_RING_Q)), F = cpuMap({ mode: 1, base: src, hi: g.b, t });
+    const cx = (w.x0 + w.x1) / 2, cy = (w.y0 + w.y1) / 2, r0 = Math.min(w.x1 - w.x0, w.y1 - w.y0) / 2;
+    const hw = 0.625 * pw / v.s, hh = 0.625 * ph / v.s, NR = SV_PRE_PER * SV_PRE_OCT, NT = SV_PRE_NT, dl = Math.LN2 / SV_PRE_PER;
+    const at = (i, j) => { const r = r0 * Math.exp(i * dl), a = 2 * Math.PI * j / NT; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
+    const f = (x, y) => { try { const p = F(C(x, y)); return p && CX.isFin(p) ? p : null; } catch (e) { return null; } };
+    const hit = new Uint8Array((NR + 1) * NT);
+    for (let i = 0, n = 0; i <= NR; i++) for (let j = 0; j < NT; j++, n++) {
+      const [x, y] = at(i, j), p = f(x, y);
+      if (p && Math.abs(p.re - v.cx) <= hw && Math.abs(p.im - v.cy) <= hh) hit[i * NT + j] = 1;
+      if (n % 64 === 63) yield;
+    }
+    // (clusters by flood fill over the grid's neighbours, the angle wrapping)
+    const seen = new Uint8Array(hit.length), boxes = [];
+    for (let k = 0; k < hit.length; k++) {
+      if (!hit[k] || seen[k]) continue;
+      const stack = [k];
+      seen[k] = 1;
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, n = 0, sx = 0, sy = 0;
+      while (stack.length) {
+        const m = stack.pop(), i = Math.floor(m / NT), j = m % NT, [px, py] = at(i, j);
+        n++; sx += px; sy += py;
+        // (the cell about the sample, a step of the grid each way, so the box holds the cluster's edge)
+        for (const [di, dj] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+          const [x, y] = at(Math.max(0, i + di), j + dj);
+          x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+        }
+        for (const [di, dj] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+          const ii = i + di, jj = (j + dj + NT) % NT, mm = ii * NT + jj;
+          if (ii < 0 || ii > NR || !hit[mm] || seen[mm]) continue;
+          seen[mm] = 1;
+          stack.push(mm);
+        }
+      }
+      // (a cluster wholly inside clipWin: the whole plane's mesh holds it)
+      if (x0 >= w.x0 && x1 <= w.x1 && y0 >= w.y0 && y1 <= w.y1) continue;
+      boxes.push({ x0, x1, y0, y1, n, mid: [sx / n, sy / n] });
+    }
+    boxes.sort((p, q2) => q2.n - p.n);
+    const out = [];
+    for (const b of boxes.slice(0, SV_PRE_MAX)) {
+      yield;
+      if (svPreCoarse(b.mid, f, v.s)) out.push({ x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1 });
+    }
+    return out;
+  }
+  // whether the whole plane's mesh carries the point p (on its source plane) in a cell that the map f lands SV_PRE_PX or
+  // more across in a view of scale s: its triangle about p, its corners mapped; true where it has no mesh or none about p
+  function svPreCoarse(p, f, s) {
+    const r = gpu.get(SV_ALL.id), m = r && r.mesh;
+    if (!m) return true;
+    const T = m.tri, P0 = m.src, side = (ax, ay, bx, by) => (bx - ax) * (p[1] - ay) - (by - ay) * (p[0] - ax);
+    for (let t = 0; t < T.length; t += 3) {
+      const a = 2 * T[t], b = 2 * T[t + 1], c = 2 * T[t + 2];
+      const d1 = side(P0[a], P0[a + 1], P0[b], P0[b + 1]), d2 = side(P0[b], P0[b + 1], P0[c], P0[c + 1]), d3 = side(P0[c], P0[c + 1], P0[a], P0[a + 1]);
+      if ((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0)) continue;
+      const W = [a, b, c].map((k) => f(P0[k], P0[k + 1]));
+      if (W.some((q) => !q)) return true;
+      const L = Math.max(CX.abs(CX.sub(W[0], W[1])), CX.abs(CX.sub(W[1], W[2])), CX.abs(CX.sub(W[2], W[0])));
+      return L * s >= SV_PRE_PX;
+    }
+    return true;
+  }
+  const svPreShape = (b) => Object.assign({}, SV_PRE, { id: [SV_PRE.id, b.x0, b.x1, b.y0, b.y1].join('|'), pre: true, box: b });
+  const svPreGPU = (x) => shapeGPU(x, { base: SV_PRE_BASE, lines: false, win: x.box });
+  // the preimage grids a frame draws (svCarryRegions'): those of the glide's twentieth made and built. One not made is asked
+  // of the idle job (svPreWant), the frame drawn without it
+  function svPreFor(pane, src) {
+    const g = svBetween();
+    if (g.all || !paneL || pane.w !== paneL.w || pane.h !== paneL.h) return [];
+    const q = Math.round(g.u * SV_RING_Q), key = svPreKey(g, q, pane.view, pane.w, pane.h, src), boxes = svPreMemo.get(key);
+    if (!boxes) { if (!svPreWant.has(key)) { svPreWant.set(key, { key, g, q, v: Object.assign({}, pane.view), pw: pane.w, ph: pane.h, src, on: { steps: S.steps, built, sig: chainSig } }); svPolesWatch(); } return []; }
+    return boxes.map(svPreShape).filter((x) => { const r = gpu.get(x.id); return !!(r && r.meshRes); });
+  }
+  // the next job of the idle job's: {key, g, q, v, pw, ph, src} (boxes to make) or {build: shape}, or null
+  function svPreNext() {
+    if (!paneL) return null;
+    const L = svCarryShapes();
+    if (!L || !L.includes(SV_ALL)) return null;
+    const unbuilt = (boxes) => { for (const b of boxes || []) { const x = svPreShape(b), r = gpu.get(x.id); if (!r || !r.meshRes) return { build: x }; } return null; };
+    for (const [k, n] of svPreWant) { const m = svPreMemo.get(k); if (!m) return n; const u = unbuilt(m); if (u) return u; svPreWant.delete(k); }
+    const v = S.srcView;
+    for (const { j } of svGlidesNear()) {
+      const g = svBetween(j + 0.5, null);
+      if (g.all || svHomPaths(g.b, 0.5, null).h) continue;
+      const src = svGlideSrc(g);
+      for (let q = 0; q <= SV_RING_Q; q++) {
+        const key = svPreKey(g, q, v, paneL.w, paneL.h, src), m = svPreMemo.get(key);
+        if (!m) return { key, g, q, v: { cx: v.cx, cy: v.cy, s: v.s }, pw: paneL.w, ph: paneL.h, src };
+        const u = unbuilt(m);
+        if (u) return u;
+      }
+    }
+    return null;
+  }
+  const svPreLeft = () => !!svPreJob || !!svPreNext();
+  // the idle job's share of the preimage grids for at most ms: a twentieth's boxes made, or a grid's mesh built with its
+  // skip flags and the carried colour's scratch reserved. false when none is left
+  function svPreAhead(ms) {
+    const t0 = performance.now();
+    if (!svPreJob) {
+      const n = svPreNext();
+      if (!n) return false;
+      if (n.build) {
+        const r = svPreGPU(n.build);
+        if (r && r.meshRes && GLR.carryReserve) GLR.carryReserve(r.meshRes, SV_CARRY_L, svPreSkip(r, n.build.box, null));
+        // (the frame drawn without it, a parked one too, is drawn again with it)
+        requestRender('L');
+        return true;
+      }
+      svPreJob = { key: n.key, on: n.on || null, gen: svPreBoxes(n.g, n.q, n.v, n.pw, n.ph, n.src) };
+    }
+    for (;;) {
+      // (under the chain the frame was drawn under: a sheet's copy's own)
+      const job = svPreJob, r = job.on ? svOnSheets(job.on, () => job.gen.next()) : job.gen.next();
+      if (r.done) {
+        if (svPreMemo.size >= SV_PRE_KEEP) svPreMemo.clear();
+        svPreMemo.set(svPreJob.key, r.value || []);
+        svPreJob = null;
+        requestRender('L');
+        return true;
+      }
+      if (performance.now() - t0 >= ms) return true;
+    }
+  }
+  // a preimage grid's skip flags: its triangles with a corner past its box (its stretched cells), and those wholly inside
+  // clipWin, with the tiling's fix-up's (fx, carryFix's: the triangles its refined pieces replace). Kept per mesh (r.preSkip)
+  function svPreSkip(r, box, fx) {
+    if (!r.mesh || !GLR.createSkip) return null;
+    const base = fx && fx.res && fx.res.flags && fx.res.flags.length === r.mesh.tri.length / 3 ? fx.res.flags : null;
+    const w = clipWin, key = [r.meshKey, w.x0, w.x1, w.y0, w.y1, base ? fx.mapKey : ''].join('|');
+    if (r.preSkip && r.preSkip.key === key && r.preSkip.res === r.meshRes) return r.preSkip.skip;
+    const T = r.mesh.tri, P0 = r.mesh.src, n = T.length / 3, flags = base ? Float32Array.from(base) : new Float32Array(n);
+    for (let t = 0; t < n; t++) {
+      let inside = true, past = false;
+      for (let k = 0; k < 3; k++) {
+        const x = P0[2 * T[3 * t + k]], y = P0[2 * T[3 * t + k] + 1];
+        inside = inside && x >= w.x0 && x <= w.x1 && y >= w.y0 && y <= w.y1;
+        past = past || x < box.x0 || x > box.x1 || y < box.y0 || y > box.y1;
+      }
+      if (inside || past) flags[t] = 1;
+    }
+    const skip = svSkipSet(r.preSkip && r.preSkip.res === r.meshRes ? r.preSkip.skip : null, r.meshRes, flags);
+    r.preSkip = { key, res: r.meshRes, skip };
+    return skip;
+  }
