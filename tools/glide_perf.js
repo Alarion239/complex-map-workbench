@@ -59,6 +59,8 @@
 //   def    the default example (strip -> exp -> Möbius), Everywhere            defin  the same, Inside regions
 //   pull   shapes on planes 1-3 pulled back to z (the perf suite's stages3)     land   the default example on the Landscape
 //   gamma  Γ alone, Everywhere                                                  gammad Γ with a disc, Inside regions
+//   zeta   z + 0.3 -> 1/z -> e^z -> ζ, Everywhere (ζ has no inverse plan: its glide draws the carried meshes, read on
+//          plane 3, #2862), at x1;  zeta4  the same at x4
 //   polyland  poly on the Landscape;  cpoly, crat, cdef, cpull: the scene in the classic view, its › / ‹ glide (one step a press)
 const fs = require('fs');
 const path = require('path');
@@ -73,6 +75,8 @@ const SC = {
   poly: { shapes: [{ id: 's1', kind: 'disc', c: [0.2, 0.1], r: 0.9 }], steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 110 } },
   rat: { shapes: [{ id: 's1', kind: 'disc', c: [0.3, 0.2], r: 0.8 }], steps: [{ type: 'custom', params: { expr: '\\frac{z^2-1}{z^2+1}', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 110 } },
   gamma: { shapes: [], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s: 90 } },
+  zeta: { shapes: [], steps: [{ type: 'add', params: { c: '0.3' }, on: true }, { type: 'recip', params: {}, on: true }, { type: 'exp', params: {}, on: true }, { type: 'zeta', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 60 } },
+  zeta4: { shapes: [], steps: [{ type: 'add', params: { c: '0.3' }, on: true }, { type: 'recip', params: {}, on: true }, { type: 'exp', params: {}, on: true }, { type: 'zeta', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 240 } },
   gammad: { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9 }], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s: 90 } },
 };
 const PERF_SCENE = { def: 'default', pull: 'stages3' };
@@ -80,7 +84,7 @@ const PERF_SCENE = { def: 'default', pull: 'stages3' };
 const RUNS = {
   poly: ['poly', 'plane', 'all'], rat: ['rat', 'plane', 'all'], def: ['def', 'plane', 'all'], pull: ['pull', 'plane', 'all'],
   defin: ['def', 'plane', 'in'], land: ['def', 'land', 'all'], polyland: ['poly', 'land', 'all'],
-  gamma: ['gamma', 'plane', 'all'], gammad: ['gammad', 'plane', 'in'],
+  gamma: ['gamma', 'plane', 'all'], gammad: ['gammad', 'plane', 'in'], zeta: ['zeta', 'plane', 'all'], zeta4: ['zeta4', 'plane', 'all'],
   cpoly: ['poly', 'classic'], crat: ['rat', 'classic'], cdef: ['def', 'classic'], cpull: ['pull', 'classic'],
 };
 const stateOf = (run) => { const k = RUNS[run][0]; return PERF_SCENE[k] ? sceneState(PERF_SCENE[k]) : Object.assign({}, BASE, SC[k]); };
