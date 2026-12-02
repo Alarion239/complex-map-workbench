@@ -320,8 +320,11 @@ await view(1440, 900, false, false);
     await ev(NEWT_COUNT);
     await ev('__cmwGlideRev({ hold: true }), 1');
     const to = { cx: 0, cy: 0.5, s: 900 };
+    const c0 = (await ev('__cmwSteps().paths')).chosen;
     await ev(`__cmwSet('srcView', ${JSON.stringify(to)}), 1`);
-    const w1 = await settled({ only: true, max: 60000, until: '__cmwGlideRev().awaiting && __cmwGlideRev().awaitN > 0' });
+    // (and the points' paths chosen again for the view, which the wait leaves the page room for, and cross-faded in)
+    const w1 = await settled({ only: true, max: 60000, until: `__cmwGlideRev().awaiting && __cmwGlideRev().awaitN > 0 && __cmwSteps().paths.chosen > ${c0}` });
+    await settled({ only: true, floor: 400, max: 60000, until: '__cmwGlideRev().awaiting' });
     const waiting = (n) => `__cmwGlideRev().awaiting && __cmwGlideRev().awaitN > ${n}`;
     await strokes('sw', waiting);
     const kw = await ev('__cmwGlideRev()');
@@ -335,7 +338,7 @@ await view(1440, 900, false, false);
       return __giStrokeDiff(__giScaled(M, k, (w / 2 - (w / 2) * k + (a.cx - b.cx) * b.s) * d, (h / 2 - (h / 2) * k - (a.cy - b.cy) * b.s) * d), window.__gi.sf); })()`);
     const kf = await ev('__cmwGlideRev()'), newt = await ev('window.__newtN');
     info['waiting with strokes, zoomed in'] = { v0, v1, w1: w1.ok, kw: { awaiting: kw.awaiting, awaitN: kw.awaitN, awaitWhy: kw.awaitWhy }, live, copy, newt, fade: kf.fade, g };
-    ok('held at u = 0.9 and zoomed in 10 times while the view\'s table is built, with the strokes: the frames drawn meanwhile wait, draw no NEWT roots pass, and hand over through the fade', w1.ok && kw.awaiting && newt === 0 && !!kf.fade && kf.fade.id === kf.cur.id && !!g && (g.ops || []).join(',') === REV_OPS, info['waiting with strokes, zoomed in']);
+    ok('held at u = 0.9 and zoomed in 10 times while the view\'s table is built, with the strokes: the frames drawn meanwhile wait, leave the page room to choose the paths of the points for the view, draw no NEWT roots pass, and hand over through the fade', w1.ok && kw.awaiting && newt === 0 && !!kf.fade && kf.fade.id === kf.cur.id && !!g && (g.ops || []).join(',') === REV_OPS, info['waiting with strokes, zoomed in']);
     ok('held at u = 0.9 and zoomed in 10 times, with the strokes: the frame drawn meanwhile has its strokes where the table\'s frame has them (<= 2 % without one within 2 px), where the page\'s frame from before the zoom scaled to the camera reads at least 30 %', live.n > 2000 && live.over <= 0.02 && copy.over >= 0.3, info['waiting with strokes, zoomed in']);
   }
 }

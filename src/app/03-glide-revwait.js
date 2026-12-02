@@ -13,6 +13,11 @@
   // the test hook's held build, its message not sent and the wait unbounded until it is let go
   const REV_AWAIT_MS = 1500, REV_AWAIT_CAP = 3, REV_WAIT_SLOT = 'revWait';
   let revAwait = null, revAwaitN = 0, revHold = false, revHeld = null, revAwaitWhy = null, revAwaitCapped = false;
+  // (a waiting frame asks for no next frame: the table taken in (revTakeIn), a move of the camera and the idle work the
+  // wait leaves room for (the paths' choice for a new view) ask for theirs; revAwaitTimer asks for one when the wait's
+  // bound or cap passes, and at least every REV_AWAIT_POLL_MS, for a build that ends without a table to take in)
+  const REV_AWAIT_POLL_MS = 250;
+  let revAwaitTimer = 0;
   // (revColV: the record {x (the thread's place), cx, cy, s (the view), pw, ph (the pane's size)} of this frame's colour
   // layer kept under REV_WAIT_SLOT, else null; revColLast: the frame before's, glideRevRest)
   let revColV = null, revColLast = null;
@@ -55,7 +60,9 @@
       revAwait = { v: P && P.x === SV.g.x && P.pw === pane.pw && P.ph === pane.ph ? { cx: P.cx, cy: P.cy, s: P.s } : null, t0: performance.now() };
     }
     revAwaitN++;
-    requestRender('L');
+    clearTimeout(revAwaitTimer);
+    const end = revHold ? Infinity : Math.min(revBusy.t0 + REV_AWAIT_MS, revAwait.t0 + REV_AWAIT_CAP * REV_AWAIT_MS);
+    revAwaitTimer = setTimeout(() => { revAwaitTimer = 0; requestRender('L'); }, Math.max(0, Math.min(REV_AWAIT_POLL_MS, end - performance.now() + 1)));
     // (no layer kept at the thread's place, as after a scrub to it: the page is kept as it is, and the table's frame
     // replaces it as a frame at a new place does)
     if (!revAwait.v) return true;
