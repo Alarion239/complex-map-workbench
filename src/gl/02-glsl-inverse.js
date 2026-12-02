@@ -149,7 +149,8 @@ const float IX_BEND = 0.25;
 // fill go to their own bucket (ixEdgeR, ixEdgeCR, ixFillR), drawn only at a pixel where no smooth candidate is found
 // (ixSmooth): a deep zoom at a point whose candidates are all rough draws as without the rule. Where a smooth candidate
 // is found, the boundary is the one it draws, as the front member's for an exp step's far members, and the rough
-// candidate adds its fill alone, farther than its rounding and the band's reach from its boundary)
+// candidate adds its fill alone, farther than its rounding and the band's reach from its boundary. The magnitudes are
+// cx_abs's: length() overflows past 1.8e19 and loses a footprint under 1e-18)
 bool ixRough, ixSmooth;
 float ixErrPx, ixWErr, ixEdgeR, ixEdgeCR, ixFillR;
 const float IX_ULP2 = 2.384e-7, IX_ROUGH_PX = 0.25, IX_ROUGH_K = 16.0, IX_DIFF_REL = 1.526e-5;
@@ -416,15 +417,15 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
     if (!zf) return;
     vec2 g0, gx, gy, gbx, gby;
     bool bk = uEdgeOnly == 1;
-    float fp = max(max(length(dX), length(dY)), 1e-37);
+    float fp = max(max(cx_abs(dX), cx_abs(dY)), 1e-37);
     float rt = max(IX_ROUGH_PX, IX_ROUGH_K * ixWErr);
-    ixErrPx = IX_ULP2 * length(z) / fp;
+    ixErrPx = IX_ULP2 * cx_abs(z) / fp;
     ixRough = bk && ixErrPx > rt;
-    float m = ixRough ? max(1.0, IX_DIFF_REL * length(z) / fp) : 1.0;
+    float m = ixRough ? max(1.0, IX_DIFF_REL * cx_abs(z) / fp) : 1.0;
     ixChain3(z, m * dX, m * dY, uGs, uShStage, false, bk ? 1 : 0, g0, gx, gy, gbx, gby);
     gx /= m; gy /= m; gbx /= m; gby /= m;
     if (!ixFin(g0) || !ixFin(gx) || !ixFin(gy)) return;
-    ixErrPx = max(ixErrPx, IX_ULP2 * length(g0) / max(max(length(gx), length(gy)), 1e-37));
+    ixErrPx = max(ixErrPx, IX_ULP2 * cx_abs(g0) / max(max(cx_abs(gx), cx_abs(gy)), 1e-37));
     ixRough = bk && ixErrPx > rt;
     // (the band's distance is linear in the footprints' images: where a footprint's forward and backward images differ
     // by more than IX_BEND of the larger, as about a critical value of the frame's map, whose inverse's footprint
@@ -1004,7 +1005,7 @@ ${globe ? glsl`  vec3 P = normalize(vP);
   ixPix = uInvScale.x;`}
   nb = 0; nCov = 0; U = 0.0; ixTailInf = false; ixTr = 1.0; ixLastOk = false; ixLastFin = false; ixLastD = 0.0; ixLastZ = vec2(0.0);
 #ifdef IX_STAGED
-  ixEdge = 0.0; ixEdgeC = 0.0; ixFill = 0.0; ixNearAll = false; ixWErr = IX_ULP2 * length(w) / ixPix; ixSmooth = false; ixEdgeR = 0.0; ixEdgeCR = 0.0; ixFillR = 0.0;
+  ixEdge = 0.0; ixEdgeC = 0.0; ixFill = 0.0; ixNearAll = false; ixWErr = IX_ULP2 * cx_abs(w) / ixPix; ixSmooth = false; ixEdgeR = 0.0; ixEdgeCR = 0.0; ixFillR = 0.0;
 #endif
 #ifdef IX_REPT
   ixRepFail = false; ixRepCap = false; ixRepUnres = false; ixRepCont = false; ixRepRim = false; ixRepFull = 0; ixRepDel = -1.0; ixRepW = w; ixRepOwn = false;
