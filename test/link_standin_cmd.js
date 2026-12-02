@@ -271,6 +271,13 @@ for (const [T, inf, tie, inside] of [[0, false, false], [1, false, false], [1, t
     : { steps: [{ type: 'pown', params: { n: 2 } }, { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 } }], ...view, ...(inside ? { shapes: [{ kind: 'disc', c: [0, 0], r: 1.5, id: 's1' }] } : {}), sv: { at: 1, T, scope: inside ? 'in' : 'all', surf: 'plane' } });
   await go(`${base}/test.html?ns=${nsg}&glhold`);
   await settled({ max: 20000, panes: false, until: loaded });
+  // (the layers' gates, for the first tie scene's info: the idle job's GLR.carryLayersReserve calls (time, opacity) and each
+  // GLR.carryLayers call (opacity, noCompile) with whether it drew (null: the layers could not be drawn: the program not
+  // linked, one layer, or no peel target))
+  if (tie === 1) await ev(`(() => { const R = GLR.carryLayersReserve, L = GLR.carryLayers, g = window.__layerGates = { reserve: [], layers: { n: 0, nul: 0, last: null } };
+    GLR.carryLayersReserve = function (a) { if (g.reserve.length < 5) g.reserve.push({ at: Math.round(performance.now()), alpha: a }); return R.apply(this, arguments); };
+    GLR.carryLayers = function (a, draw, band, ord, noCompile) { const r = L.apply(this, arguments); g.layers.n++; if (r === null) g.layers.nul++; g.layers.last = { alpha: a, noCompile: !!noCompile, drew: r }; return r; };
+    return 1; })()`);
   // (the first tie scene keeps the default opacity, below 1, where the linked frame composites every covering sheet: the two of z²;
   // the second is at opacity 1, where the stand-in resolves the tie alone)
   // (the layers' program is made ahead by the page's idle job, as the stand-in starts no compile of its own: the wait ends on a
@@ -287,6 +294,9 @@ for (const [T, inf, tie, inside] of [[0, false, false], [1, false, false], [1, t
   const ringG = inf ? [4, 8, 12].flatMap((r) => Array.from({ length: 12 }, (_, i) => [r / Pg.v.s * Math.cos(2 * Math.PI * (i + 0.5) / 12), r / Pg.v.s * Math.sin(2 * Math.PI * (i + 0.5) / 12)])) : null;
   const ringHeldG = ringG && (await K.lpx(ringG)).px;
   const gi = info[tag] = { parked, wait: gWait, job: await carried(), hue: await hue(), pending: await ev('GLR.frameStatus().pending'), sv: await ev('(() => { const s = __cmwSteps(), g = s.glide; return { x: s.x, T: s.T, core: s.core, glide: g && { b: g.b, u: g.u, path: g.path, reason: g.reason } }; })()') };
+  // (the first tie scene: which of the layers' gates held, read once the wait has ended: the calls above, the carryLayers
+  // program's state (GLR.landProgs: absent when no reserve or layered frame asked for it), the opacity and the layered frames)
+  if (tie === 1) gi.gates = await ev("Object.assign({}, window.__layerGates, { prog: GLR.landProgs().filter((x) => /^carryLayers\\|/.test(x)), alpha: __cmwKeys().alpha, frames: GLR.carryLayerFrames(), now: Math.round(performance.now()) })");
   const shortG = !!gi.job && gi.job.end === 'budget';
   ok(`timing: the glide frame past colour plane ${what}: its carried job finished, within CARRIED_MAX`, !shortG, gi.job);
   if (T === 0 && !inf) {

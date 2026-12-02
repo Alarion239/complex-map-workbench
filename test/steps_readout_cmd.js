@@ -1,4 +1,4 @@
-// The steps view's scrubber speaks the thread's place (behind ?view=steps), in the classic Deformation readout's words:
+// The steps view's scrubber speaks the thread's place:
 // - held at 0.42 between z and w₁ its aria-valuetext reads "Step 1 of 2 · f₁ · 42 %" (ru, it too), and "Plane w₁, 2 of 3" at rest
 //   on a plane;
 // - a glide that goes all at once reads "All steps at once · 50 %" half way along its span;

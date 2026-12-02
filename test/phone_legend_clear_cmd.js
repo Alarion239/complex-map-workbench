@@ -78,7 +78,7 @@ for (const lang of ['en', 'ru']) for (const [w, h] of VIEWPORTS) {
 // up for each legend at load, whatever the view and the state, which calls placeKeyPop as the readout grows)
 // the folded key is a button for keyboard and screen reader: a role, a place in the focus order, a name, and
 // aria-expanded that follows the key as a tap, Enter and Space fold and unfold it. The steps view at 360 × 640, the
-// plane's key, in English and Russian (the classic view draws X alone, with no key in X → Y).
+// plane's key, in English and Russian.
 {
   const axOf = async (id) => {
     const { root } = await send('DOM.getDocument', { depth: 0 });

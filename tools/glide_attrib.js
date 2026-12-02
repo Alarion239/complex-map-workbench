@@ -6,7 +6,7 @@
 //
 //   node tools/glide_attrib.js [--dist DIR | --url URL] [--scenes a,b,...] [--dpr N] [--surf plane|land] [--setup EXPR] [--out FILE]
 //
-// --dist, --url, --scenes, --dpr, --setup: as tools/glide_perf.js (its scenes; the classic ones are not read here). --surf: the
+// --dist, --url, --scenes, --dpr, --setup: as tools/glide_perf.js (its scenes). --surf: the
 // steps view's surface (default plane). Per scene, after a warm glide there and back, one glide 0 -> last -> 0 is read: for each
 // GLR call, its ms and its calls per frame on the move, largest first; drawInverse is split by pass: .colour (the carried
 // colour), .edge (a region's band or boundary: outlines, regions of later planes pulled back), .fill (a region's fill).
@@ -45,7 +45,7 @@ async function main() {
   const argv = process.argv.slice(2);
   const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : d; };
   const scenes = opt('scenes', 'poly,def,pull').split(',');
-  for (const s of scenes) if (!P.RUNS[s] || P.RUNS[s][1] === 'classic') throw new Error(`no steps-view scene ${s}`);
+  for (const s of scenes) if (!P.RUNS[s]) throw new Error(`no scene ${s}`);
   const DPR = +opt('dpr', '1'), SURF = opt('surf', 'plane'), SETUP = opt('setup', ''), OUT = opt('out', null);
   const { base, close } = await P.pageBase({ dist: opt('dist', null), url: opt('url', null) });
   // (inject.js keeps the page's GL contexts, __perf.gls; its sync is turned off, so only the wrapper waits)
