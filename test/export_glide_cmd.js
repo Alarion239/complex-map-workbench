@@ -509,7 +509,7 @@ for (const surf of ['sphere', 'land']) {
   const heads = (await parked(PATHS_PARK)).heads;
   const pr = await ev(`await (async () => {
     const frame = async (on) => {
-      __cmwSet('morphPaths', on);
+      __cmwSet('paths', on);
       __cmwSteps({ park: ${PATHS_PARK} });
       for (let i = 0; i < 6; i++) await new Promise((r) => requestAnimationFrame(r));
       if (GLR.gpuDone) await GLR.gpuDone();
