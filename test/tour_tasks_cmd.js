@@ -24,7 +24,6 @@ const startAt = async (chapter, step) => {
 };
 const until = async (expr, max = 8000, poll = 40) => { const r = await settled({ until: expr, max, only: true, poll }); return r.at >= 0 ? r.at : null; };
 const mdrag = async (x0, y0, x1, y1) => { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0, y: y0 }); await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: x0, y: y0, button: 'left', clickCount: 1 }); for (let i = 1; i <= 10; i++) { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0 + (x1 - x0) * i / 10, y: y0 + (y1 - y0) * i / 10, button: 'left', buttons: 1 }); await sleep(16); } await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x1, y: y1, button: 'left', clickCount: 1 }); };
-const center = (sel) => ev(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})].find((x) => x.getClientRects().length && x.offsetParent !== null); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
 const plane = async () => { for (let i = 0; i < 40; i++) { const L = await lit(); if (L && L.anchor) return L.anchor; await sleep(100); } throw new Error('no anchor at ' + (await cur()) + ' active ' + (await ev('Tour.isActive()'))); };
 
 const where = (id) => ev(`(() => { for (const c of Tour._t.CHAPTERS) { const i = c.steps.findIndex((s) => s.id === ${JSON.stringify(id)}); if (i >= 0) return [c.id, i]; } return null; })()`);
@@ -71,13 +70,13 @@ const task = async (id, text, fn, ready, glides = false) => {
 {
   // targets: a disc drawn on w₁, then ‹ to z. A disc drawn on z, then › and ‹, does not tick it
   const drawDisc = async () => {
-    const d = await center('#tools > .tool[data-tool="disc"], #railTools > .tool[data-tool="disc"]');
+    const d = await center('#tools > .tool[data-tool="disc"], #railTools > .tool[data-tool="disc"]', { shown: true });
     await mdrag(d[0], d[1], d[0], d[1]);
     check('targets: the disc tool is on before the drag', (await until(`!!document.querySelector('.tool[data-tool="disc"].on')`, 3000)) != null);
     const b = await ev(`(() => { const b = document.getElementById('plotL').getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; })()`);
     await mdrag(b[0] + 200, b[1] + 200, b[0] + 280, b[1] + 260);
   };
-  const press = async (sel) => { const c = await center(sel); await mdrag(c[0], c[1], c[0], c[1]); await quiet(`the page quiet after a press on ${sel}`, { max: 15000 }); };
+  const press = async (sel) => { const c = await center(sel, { shown: true }); await mdrag(c[0], c[1], c[0], c[1]); await quiet(`the page quiet after a press on ${sel}`, { max: 15000 }); };
   await task('targets', 'On w₁, draw a disc, then click ‹ (or press ←).', async () => {
     await drawDisc();
     check('targets: a disc alone does not tick it', !(await l2()).done, await l2());
@@ -92,12 +91,12 @@ const task = async (id, text, fn, ready, glides = false) => {
 // domain: click the whole map's chip; deriv: click the chip d/dz (the second step of its scene)
 {
   await task('domain', 'Click the F tile.', async () => {
-    const f = await center('#svStrip .sv-wholemap');
+    const f = await center('#svStrip .sv-wholemap', { shown: true });
     await mdrag(f[0], f[1], f[0], f[1]);
   });
   check('domain: the result line names the Inspector', /Inspector lists where every step is defined/.test(then), then);
   await task('deriv', 'Click the chip d/dz.', async () => {
-    const c = await center('#svStrip .sv-step[data-k="2"] .sv-fchip');
+    const c = await center('#svStrip .sv-step[data-k="2"] .sv-fchip', { shown: true });
     await mdrag(c[0], c[1], c[0], c[1]);
   });
   check('deriv: the result line says what the step is', /Inspector shows the step that differentiates/.test(then), then);
@@ -106,12 +105,12 @@ const task = async (id, text, fn, ready, glides = false) => {
 // Add function and Reorder steps
 {
   await task('add', 'Click Add function.', async () => {
-    const c = await center('#svStrip .sv-add');
+    const c = await center('#svStrip .sv-add', { shown: true });
     await mdrag(c[0], c[1], c[0], c[1]);
   });
   await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   await task('reorder', 'In the ⋯ menu of f₂, choose Move left.', async () => {
-    const m = await center('#svStrip .sv-step[data-k="2"] .sv-more');
+    const m = await center('#svStrip .sv-step[data-k="2"] .sv-more', { shown: true });
     await mdrag(m[0], m[1], m[0], m[1]);
     await until(`[...document.querySelectorAll('#popHost [role="menuitem"], #popHost button, .menu button')].some((x) => /^Move left/.test(x.textContent.trim()))`, 5000, 25);
     const it = await ev(`(() => { const e = [...document.querySelectorAll('#popHost [role="menuitem"], #popHost button, .menu button')].find((x) => /^Move left/.test(x.textContent.trim())); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
@@ -153,7 +152,7 @@ const taskT = async (id, text, fn, ready) => {
 {
   await open('tt5', 390, 844, false, true);
   await taskT('deriv', 'Tap the chip d/dz.', async () => {
-    const c = await center('#svStrip .sv-step[data-k="2"] .sv-fchip');
+    const c = await center('#svStrip .sv-step[data-k="2"] .sv-fchip', { shown: true });
     await tap(c[0], c[1]);
   });
 }
