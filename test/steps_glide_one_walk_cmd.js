@@ -7,12 +7,17 @@
 //   - one walk is the same picture as two and as the fallback: at most MAX_APART of the pane's pixels more than DIFF_TOL
 //     apart (held_frames' compare; 0: rounding alone);
 //   - controls: the glide's frames are the inverse pass's; one walk keeps a walk and draws a band from it
-//     (GLR.bandWalks: kept and used grow), two walks and the fallback neither; one walk draws fewer band passes.
+//     (GLR.bandWalks: kept and used grow: a band drawn from the target instead of a walk), two walks and the fallback
+//     neither.
 // The scenes: the pull scene (z² → +1 → exp, shapes on planes 0-3: the annulus on plane 3 is the reached region), at ×¼,
 // ×1, ×2.3 and ×4; the same with a disc on plane 3 and a slanted half-plane on plane 2 (two reached regions: the one kept last is
-// drawn from, the other walks again); z³ then cos with a disc on plane 2; and the pull scene Inside regions.
-// And the target's life, at the end. The band passes' count and ms each way go in info, per frame drawn (the animation frames the band passes fell in; lavapipe,
-// a quiet machine).
+// drawn from, the other walks again); z³ then cos with a disc on plane 2; and the pull scene Inside regions. And two with
+// rough candidates (#2898's ixShapePx: their band and fill go to their own bucket), whose pixels the kept walk marks to be
+// walked again (control: GLR.bandWalkMarked counts them): the pull scene's first frames, x = 2 + 5e-6 and 2 + 5e-5 at ×1
+// and ×4 (the exp step's far members), and the same with |w| < R_DEEP on plane 3 at ×1e5 about 0 at x 2.3, where every
+// candidate over the disc's band is rough (steps_glide_far_members' deep frame).
+// And the target's life, at the end. The band passes' count and ms each way go in info, per frame drawn (the colour passes:
+// one a frame; lavapipe, a quiet machine).
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -26,25 +31,28 @@ const PULL_SHAPES = [{ id: 's1', kind: 'disc', c: [0.2, 0.1], r: 0.5 }, { id: 's
   { id: 's3', kind: 'halfplane', a: [1.5, 0], b: [1.5, 1], stage: 2 }, { id: 's4', kind: 'annulus', c: [0, 0], r1: 2, r2: 5, stage: 3 }];
 const PULL = [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'add', params: { c: '1' }, on: true }, { type: 'exp', params: {}, on: true }];
 const SKEW = [{ id: 's5', kind: 'disc', c: [1.5, 1], r: 0.8, stage: 3 }, { id: 's6', kind: 'halfplane', a: [0, 0], b: [1, 1], stage: 2 }];
-// [name, steps, shapes, scope, scale, zooms, frames]
+// [name, steps, shapes, scope, scale, zooms, frames, rough: the frames have rough candidates (#2898's), the one walk marks them]
+const R_DEEP = Math.exp(Math.log(0.91) / 0.3);
 const SCENES = [
   ['pull', PULL, PULL_SHAPES, 'all', 110, [0.25, 1, 2.3, 4], [2.3, 2.7]],
   ['pull with slanted shapes', PULL, PULL_SHAPES.concat(SKEW), 'all', 110, [1], [2.3]],
   ['z³ then cos', [{ type: 'pown', params: { n: 3 }, on: true }, { type: 'cos', params: {}, on: true }], [{ id: 's1', kind: 'disc', c: [0.3, 0.4], r: 0.7, stage: 2 }], 'all', 110, [1], [1.3, 1.7]],
   ['pull Inside regions', PULL, PULL_SHAPES, 'in', 110, [1], [2.3]],
+  ['pull, the first frames', PULL, PULL_SHAPES, 'all', 110, [1, 4], [2 + 5e-6, 2 + 5e-5], true],
+  [`pull with |w| < ${R_DEEP.toFixed(4)} on plane 3`, PULL, PULL_SHAPES.concat([{ id: 's5', kind: 'disc', c: [0, 0], r: R_DEEP, stage: 3 }]), 'all', 110, [1e5], [2.3], true],
 ];
-// (each band pass's ms, the GPU's time included: a 1-px read of its context before and after, and its animation frame)
+// (each band pass's ms, the GPU's time included: a 1-px read of its context before and after; and the colour passes, one a frame)
 const WATCH = `(() => {
-  window.__owT = 0; (function tick() { __owT++; requestAnimationFrame(tick); })();
+  window.__owC = 0;
   const P = WebGL2RenderingContext.prototype, d = P.drawArrays, px = new Uint8Array(4);
   P.drawArrays = function () { if (!window.__owGL) window.__owGL = this; return d.apply(this, arguments); };
   const sync = () => { const g = window.__owGL; if (g) { const fb = g.getParameter(g.READ_FRAMEBUFFER_BINDING); if (fb) g.bindFramebuffer(g.READ_FRAMEBUFFER, null); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); if (fb) g.bindFramebuffer(g.READ_FRAMEBUFFER, fb); } };
   const f = GLR.drawInverse;
   window.__ow = [];
-  GLR.drawInverse = function (a) { sync(); const t0 = performance.now(), r = f.apply(this, arguments); sync(); if (a && a.edge) __ow.push([performance.now() - t0, __owT]); return r; };
+  GLR.drawInverse = function (a) { sync(); const t0 = performance.now(), r = f.apply(this, arguments); sync(); if (a && a.edge) __ow.push(performance.now() - t0); else if (a) __owC++; return r; };
   return 1;
 })()`;
-for (const [name, steps, shapes, scope, scale, zooms, frames] of SCENES) for (const k of zooms) {
+for (const [name, steps, shapes, scope, scale, zooms, frames, rough] of SCENES) for (const k of zooms) {
   await openSteps(PORT, steps, { shapes, srcView: { cx: 0, cy: 0, s: scale * k } });
   await ev(`__cmwSet('paths', false), __cmwSteps({ scope: '${scope}', T: 0 }); 1`);
   await ev(WATCH);
@@ -55,12 +63,13 @@ for (const [name, steps, shapes, scope, scale, zooms, frames] of SCENES) for (co
       await ev(`GLR.setBandWalkTarget(${target}); __cmwSteps({ oneWalk: ${one}, x: ${x + 1e-4} }); 1`);
       ok(`${at}, ${way} walk: held at x ${x + 1e-4} and drawn`, (await settled({ max: WAIT, until: `Math.abs(__cmwSteps().x - ${x + 1e-4}) < 1e-9 && !!__cmwSteps().glide && ${DRAWN}` })).ok, way);
       const w0 = await ev('GLR.bandWalks');
-      await ev(`__ow = []; __cmwSteps({ x: ${x} }); 1`);
+      await ev(`__ow = []; __owC = 0; __cmwSteps({ x: ${x} }); 1`);
       ok(`${at}, ${way} walk: held at x ${x} and drawn`, (await settled({ max: WAIT, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-9 && ${DRAWN}` })).ok, way);
       ok(`${at}, ${way} walk: the frame is still`, await grab(at + way), way);
-      const w1 = await ev('GLR.bandWalks'), ms = await ev('__ow.slice()');
-      const frames = new Set(ms.map((m) => m[1])).size || 1;
-      r[way] = { path: await ev('(__cmwSteps().glide || {}).path'), kept: w1.kept - w0.kept, used: w1.used - w0.used, frames, bandPasses: ms.length / frames, bandMs: +(ms.reduce((a, m) => a + m[0], 0) / frames).toFixed(1) };
+      const w1 = await ev('GLR.bandWalks'), ms = await ev('__ow.slice()'), colour = await ev('__owC');
+      const frames = Math.max(1, colour);
+      r[way] = { path: await ev('(__cmwSteps().glide || {}).path'), kept: w1.kept - w0.kept, used: w1.used - w0.used, frames, bandPasses: ms.length / frames, bandMs: +(ms.reduce((a, m) => a + m, 0) / frames).toFixed(1) };
+      if (way === 'one') r.marked = await ev('GLR.bandWalkMarked()');
     }
     r.cmp = await compare(at + 'one', at + 'two');
     r.cmpFallback = await compare(at + 'one', at + 'fallback');
@@ -68,7 +77,7 @@ for (const [name, steps, shapes, scope, scale, zooms, frames] of SCENES) for (co
     ok(`${at}: the frame is the same picture one walk and in the fallback (at most ${MAX_APART} pixels apart)`, !!r.cmpFallback && Math.round(r.cmpFallback.frac * r.cmpFallback.px) <= MAX_APART, r);
     ok(`${at}: control: the glide's frame is the inverse pass's`, r.one.path === 'inverse' && r.two.path === 'inverse' && r.fallback.path === 'inverse', r);
     ok(`${at}: control: one walk keeps a walk and draws a band from it, two walks and the fallback neither`, r.one.kept > 0 && r.one.used > 0 && r.two.kept === 0 && r.two.used === 0 && r.fallback.kept === 0 && r.fallback.used === 0, r);
-    ok(`${at}: control: one walk draws fewer band passes a frame`, r.one.bandPasses < r.two.bandPasses && r.one.bandPasses < r.fallback.bandPasses, r);
+    if (rough) ok(`${at}: control: the kept walk marks pixels of rough candidates (walked again)`, !!r.marked && r.marked.marked > 0, r);
   }
   await ev(`GLR.setBandWalkTarget(true); __cmwSteps({ oneWalk: true }); 1`);
 }

@@ -852,7 +852,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     return { done, total };
   }
   function drawInverse(st) {
-    if (!ok || !st || !st.plan || !st.prep || !st.prep.ok) return 'error';
+    if (!ok || gl.isContextLost() || !st || !st.plan || !st.prep || !st.prep.ok) return 'error';   // (lost before its event: no draw)
     const rec = pack && pack.recs.get(st.shapeId ?? (st.shape && st.shape.id));
     if (!rec || !rec.ok) return 'error';
     // (st.carry: {s, T, style, sectors, grid, plane, ink, dark}: the carried colour's variant, on the plane and the
@@ -1700,7 +1700,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     get inverseInfo() { const v = cur.info && cur.info.inverse; return v ? { ok: !!v.ok, key: v.key, reason: v.reason || null, nOps: v.nOps || 0 } : null; },
     // draws made with an inverse program since load (tests, perf counters)
     get inverseDraws() { return invDraws; },
-    get inverseHalfDraws() { return invHalfDraws; }, get inverseCoarseDraws() { return invCoarse; }, get bandWalks() { return { kept: distKeeps, used: distUses, bytes: distTex ? distW * distH * 8 : 0 }; }, bandWalkHas: distHas, bandWalkFree: () => distFree(), setBandWalkTarget: (on) => { distOn = !!on; distOf = null; }, coarseCold,
+    get inverseHalfDraws() { return invHalfDraws; }, get inverseCoarseDraws() { return invCoarse; }, get bandWalks() { return { kept: distKeeps, used: distUses, bytes: distTex ? distW * distH * 8 : 0 }; }, bandWalkHas: distHas, bandWalkFree: () => distFree(), bandWalkMarked: distMarked, setBandWalkTarget: (on) => { distOn = !!on; distOf = null; }, coarseCold,
     // globe passes drawn with a scissor (globeScissorOf) and their scissored device px (tests)
     get carriedGlobeGraticule() { return carriedGlobeGraticule; },
     get inverseGlobeScissors() { return { n: invGlobeSc, px: invGlobeScPx }; },

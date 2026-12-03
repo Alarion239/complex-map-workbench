@@ -53,8 +53,9 @@
   // each candidate's arc), a scissored, half-size, saturating, REPT or globe draw, and a renderer that cannot draw into a float
   // target (rtOK, the target's completeness; GLR.setBandWalkTarget(false) as if it could not, for tests). The target is on texture
   // unit 6 only for its own draw (distDone unbinds it: a NEWT program samples unit 6 too). The target is RG32F, 8 bytes a pixel of
-  // the frame: a half float would round a distance near the band by up to 1/256 px, a level of the band's coverage. distKeeps,
-  // distUses: the draws each way (tests)
+  // the frame: a half float would round a distance near the band by up to 1/256 px, a level of the band's coverage. A pixel with
+  // a rough candidate (#2898: its band and fill in their own bucket) holds the kept walk's own look instead, marked by the sign bit
+  // (02-glsl-inverse.js, uEdgeOnly 2); a use walks it (uCoarse 4). distKeeps, distUses: the draws each way (tests)
   let distTex = null, distFbo = null, distW = 0, distH = 0, distOf = null, distKeeps = 0, distUses = 0, distOK = true, distOn = true;
   // -> the target's framebuffer at w x h, or null when it is not complete
   function distTarget(w, h) {
@@ -86,7 +87,8 @@
   // whether draw st (GLR.drawInverse's) would find the walk kept as its own: GLR.bandWalkHas, so a band that would not draws its mask first
   const distHas = (st) => { const rec = pack && pack.recs.get(st.shapeId ?? (st.shape && st.shape.id)); return !!(rec && distOf) && distSig(st, rec, fw, fh).every((x, i) => x === distOf[i]); };
   // before draw st's pass (program P, uniforms set, at uVp vp): its walk into distTex when it keeps one, and the band from distTex
-  // (uCoarse 3) when it has one of its walk -> whether the pass draws from distTex
+  // (uCoarse 3 for its own band, 4 for another look, which walks the pixels the keep marked) when it has one of its walk
+  // -> whether the pass draws from distTex
   function distPass(P, st, rec, fw, fh, vp) {
     const sig = distSig(st, rec, fw, fh);
     if (st.dist.keep) {
@@ -102,9 +104,18 @@
       distOf = sig; distKeeps++;
     } else if (!distOf || sig.some((x, i) => x !== distOf[i])) return false;
     else distUses++;
-    u1i(P, 'uCoarse', 3); u1i(P, 'uCoarseM', 6);
+    u1i(P, 'uCoarse', st.dist.keep ? 3 : 4); u1i(P, 'uCoarseM', 6);
     gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, distTex);
     return true;
+  }
+  // the kept walk's target read back (tests): its pixels marked (a rough candidate's: the sign bit set) and all of them
+  function distMarked() {
+    if (!distTex || !distOK) return null;
+    const px = new Float32Array(distW * distH * 4), fb = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, distFbo); gl.readPixels(0, 0, distW, distH, gl.RGBA, gl.FLOAT, px); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    let n = 0;
+    for (let i = 0; i < px.length; i += 4) if (px[i] < 0 || Object.is(px[i], -0)) n++;
+    return { marked: n, px: distW * distH };
   }
   // after a pass that drew from the target (distPass true): unit 6 free again
   function distDone() { gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, null); }
