@@ -11,7 +11,9 @@
 //   boundary flips the difference's sign from pixel to pixel), and never more than twice 6. Beside the picture's own
 //   steps they reach about 11: at Γ's poles, where the colour wheel turns within a pixel or two, and along its sheets'
 //   folds;
-// - the switch: with the fade held at its start (peelFade), the first frames at rest are the moving frame's picture.
+// - the switch: with the fade held at its start (peelFade), the first frames at rest are the moving frame's picture;
+// - at opacity 0.98, where a moving frame's layers to 6 levels are 1 and it peels the fewest, 2, as at rest: the frames
+//   the same, and nothing faded in at the switch.
 // Every pixel of the left pane is read. A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views
 // shard (ci/browser_shards.js). Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -99,7 +101,7 @@ const pair = async (name, u, sv) => {
   await settled({ max: 30000 }); await settled({ max: 30000 });
   await keep('switch');
   need(await ev('(__cmwSteps({ peelFade: null }), 1)'), 'the fade let go');
-  await settled({ max: 30000 }); await settled({ max: 30000 });
+  await settled({ max: 30000, until: '!__cmwSteps().layerFading' }); await settled({ max: 30000 });
   await keep('after');
   const r = info[name] = Object.assign({ rest, moving }, await diff('moving', 'rest'), { switch: await diff('switch', 'moving'), after: await diff('after', 'rest') });
   return r;
@@ -116,5 +118,14 @@ const grade = (name, r) => {
 for (const [zn, z] of zooms) grade(`z³, u 0.5, ${zn}`, await pair(`z³, u 0.5, ${zn}`, 0.5, { cx: 0, cy: 0, s: 60 * z }));
 await scene({ type: 'gamma', params: {} }, { cx: -0.5, cy: 0, s: 90 });
 for (const [zn, z] of zooms) grade(`Γ, u 0.5, ${zn}`, await pair(`Γ, u 0.5, ${zn}`, 0.5, { cx: -0.5, cy: 0, s: 90 * z }));
+// (at opacity 0.98 a moving frame's layers to 6 levels are 1, and it peels 2, the fewest: it cuts none, and the frame at
+// rest after it fades nothing in from a picture not shown)
+need(await ev("(__cmwSet('alpha', 0.98), 1)"), 'opacity 0.98');
+{
+  const name = 'Γ, u 0.5, x1, opacity 0.98', r = await pair(name, 0.5, { cx: -0.5, cy: 0, s: 90 });
+  ok(`${name}: the moving frame peels 2 layers, as the frame at rest does`, r.moving === 2 && r.rest === 2, r);
+  ok(`${name}: the frames the same`, r.max <= 1, r);
+  ok(`${name}: the first frames at rest after the switch are the moving frame's picture (within a level's rounding)`, r.switch.max <= 1, r.switch);
+}
 need(await ev('(__cmwForceForward([]), 1)'), 'the exact pass back');
 return { pass: fails.length === 0, fails, info };

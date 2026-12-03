@@ -565,8 +565,9 @@
     if (!ok || peelBad || peelOn || resOn) return null;
     let n = Math.min(PEEL_MAX, invK(alpha));
     if (n < 2) return null;
-    // (m: the layers a moving frame peels, the rest faded in after one: weight w, 0 to 1)
-    const m = Math.min(n, invK(alpha, PEEL_STEP)), t = performance.now();
+    // (m: the layers a moving frame peels, at least 2, as the frame at rest's peelSeen clamp has it, so that m < n cuts
+    // a layer a moving frame does peel; the rest faded in after one: weight w, 0 to 1)
+    const m = Math.max(2, Math.min(n, invK(alpha, PEEL_STEP))), t = performance.now();
     let w = 1;
     if (moving !== null) {
       const mov = peelMoving ?? moving;
@@ -611,7 +612,7 @@
     use(Q);
     gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.activeTexture(gl.TEXTURE0 + PEEL_UNIT); gl.bindTexture(gl.TEXTURE_2D_ARRAY, T.col);
-    u1i(Q, 'uL', PEEL_UNIT); u1i(Q, 'uN', n); u1f(Q, 'uA', alpha); u1i(Q, 'uM', Math.min(n, invK(alpha, PEEL_STEP))); u1f(Q, 'uW', w);
+    u1i(Q, 'uL', PEEL_UNIT); u1i(Q, 'uN', n); u1f(Q, 'uA', alpha); u1i(Q, 'uM', Math.min(n, m)); u1f(Q, 'uW', w);
     gl.bindVertexArray(empty());
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
