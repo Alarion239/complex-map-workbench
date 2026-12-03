@@ -11,7 +11,21 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 const U = `http://localhost:${PORT}/test.html`;
 const R = [];
 const check = (name, pass, detail) => R.push([name, !!pass, detail]);
-const settle = async (ms = 900) => { await sleep(ms); await ev('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))'); };
+// (the steps wait on the page's state, never a time, apart from the controls marked "a control": a wait that has not come true by its limit
+// records a failure that names its condition, and the closing row 'no wait timed out' reports them)
+const waitFails = [];
+const { until, still } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({ settled, ev, sleep, fails: waitFails, only: true, max: 20000 });
+// (the tour is not moving: no strip busy, no glide or fade of the lit patch running; or no tour)
+const IDLE = `!Tour.isActive() || (!document.querySelector('.tour-strip[aria-busy]') && !!Tour.lit() && !Tour.lit().moving)`;
+// (cond: what the page reports once the action has taken effect, and then the tour is not moving)
+const settle = (cond) => until(cond ? `(${cond}) && (${IDLE})` : IDLE);
+// (the tour has ended: no tour on, no strip or shade left)
+const ENDED = `!Tour.isActive() && !document.querySelector('.tour-root')`;
+// (a frame drawn after the input: its handlers have run and the page has painted what they changed)
+const frames = () => ev('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))');
+// (the tour is on a chapter, at a step when given: a Tour.start has taken effect)
+const onChapter = (a) => `!!Tour.current() && Tour.current().chapter === ${JSON.stringify(a.chapter)}${a.step == null ? '' : ` && Tour.current().step === ${a.step}`}`;
+const LANE = `(() => { const s = document.querySelector('.tour-lane'); if (!s) return null; const b = s.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].join(); })()`;
 const cur = () => ev('Tour.current()');
 // (the shade's path is set by the strip's first paint, which a slow machine can reach after the settle: wait for it, up to 8 s)
 const shaded = async () => { for (let i = 0; i < 320; i++) { if (await ev(`(() => { const s = document.querySelector('.tour-shade'); return !!(s && s.getAttribute('d')); })()`)) return true; await sleep(25); } return false; };
@@ -30,7 +44,7 @@ const startAndWait = async (a) => { await ev(`Tour.start(${JSON.stringify(a)})`)
 const open = async (ns, at, w = 1440, h = 900, dark = false, mobile = false) => {
   await view(w, h, dark, mobile); await nav(U + '?ns=' + ns);
   await ev('Tour.auto(false)');   // (tour_cmd checks the walk without the auto-advance; tour_auto_cmd.js checks it)
-  if (at) { await ev(`Tour.start(${JSON.stringify(at)})`); await settle(1600); await shaded(); }
+  if (at) { await ev(`Tour.start(${JSON.stringify(at)})`); await settle(onChapter(at)); await shaded(); }
 };
 // the first-run card without ?ns= (the app's own rule), on this kit's own profile and origin
 const fresh = async (keep) => { await nav(U + '?ns=t0'); await ev(`(() => { for (const k of Object.keys(localStorage)) if (!/:/.test(k)${keep ? " && !/^(complex-map-workbench-v1|cmw-tour)$/.test(k)" : ''}) localStorage.removeItem(k); })()`); };
@@ -75,7 +89,7 @@ check('the strip does not take the focus', await ev(`!document.querySelector('.t
   await clickSel('.ts-back'); await waitFor(async () => (await cur()).id === first);
   check('the strip\'s Back button: back', (await cur()).id === first, await cur());
 }
-await click(120, 820); await settle(300);
+await click(120, 820); await sleep(300);   // (a control: a click on the shade must not end the tour, however late it would)
 check('a click on the shade keeps the tour', await ev('Tour.isActive()'));
 const stash1 = await st('cmw-tour-stash:t1');
 check('the user\'s work is stashed while the tour runs (its persisted state, this page\'s id)', stash1 && /"page"/.test(stash1) && /"state"/.test(stash1) && !/"mem"/.test(stash1), stash1 && stash1.slice(0, 60));
@@ -87,7 +101,7 @@ check('Tour.init during a tour: no restore, the stash stays', g.restore === 0 &&
 // a chapter started from inside the tour keeps the first snapshot (not the tour's scene)
 await startAndWait({ chapter: SECOND.id });
 check('restart inside the tour: the stash is still the user\'s work', (await st('cmw-tour-stash:t1')) === stash1);
-await key('Escape'); await settle(400);
+await key('Escape'); await settle(ENDED);
 check('Escape ends the tour', !(await ev('Tour.isActive()')) && !(await ev(`!!document.querySelector('.tour-root')`)));
 check('progress remembered', ((await recOf('t1')).last || {}).ch === SECOND.id, await recOf('t1'));
 check('the stash is cleared', (await st('cmw-tour-stash:t1')) === null);
@@ -105,40 +119,40 @@ check('Try it: Tab reaches the lit tools (v16.4: the strip is a region, not a fo
 
 // 3. Draw a disc, then the shapes step: the tour switches to Select, so dragging the line Im z = 0.8 moves it (no second disc)
 await open('t3s', at('basics/draw'));
-await clickSel('#secDraw .tool[data-tool="disc"]'); await settle(200);
-await drag(380, 500, 420, 530, 10, 16); await settle(700);
+await clickSel('#secDraw .tool[data-tool="disc"]'); await settle(`document.querySelector('.tool.on[data-tool]').dataset.tool === 'disc'`);
+await drag(380, 500, 420, 530, 10, 16); await settle(`document.querySelector('.ts-l2').classList.contains('done')`);
 check('Draw: a disc drawn in X ticks the Try it', await ev(`document.querySelector('.ts-l2').classList.contains('done')`));
 const n0 = await ev(`__cmwShapes().shapes.length`);
-await ev('Tour.next()'); await settle(1200);
+await ev('Tour.next()'); await settle(`Tour.current().id === 'shapes'`);
 g = await ev(`({ id: Tour.current().id, tool: document.querySelector('.tool.on[data-tool]').dataset.tool, tryText: document.querySelector('#tourLead').textContent })`);
 check('Your shapes: Select is on, and the Try it says to press V', g.id === 'shapes' && g.tool === 'select' && /Press V/.test(g.tryText), g);
 const [lx, ly] = await ev(`__cmwW2S('L', 1.5, 0.8)`);
-await drag(lx, ly, lx, ly - 40, 14, 16); await settle(700);
+await drag(lx, ly, lx, ly - 40, 14, 16); await settle(`document.querySelector('.ts-l2').classList.contains('done')`);
 g = await ev(`({ done: document.querySelector('.ts-l2').classList.contains('done'), ready: document.querySelector('.ts-next').classList.contains('ready'), n: __cmwShapes().shapes.length, sel: __cmwShapes().selected })`);
 check('Your shapes: dragging the line ticks the Try it and draws nothing new', g.done && g.ready && g.n === n0, g);
 await snap('tour-shapes-light');
 // Escape with a shape selected: the app deselects, the tour stays; the next Escape (nothing left to cancel) ends it
 await ev(`document.activeElement && document.activeElement.blur()`);
-await key('Escape'); await settle(300);
+await key('Escape'); await settle(`__cmwShapes().selected == null`);
 g = await ev(`({ active: Tour.isActive(), sel: __cmwShapes().selected })`);
 check('Escape with a shape selected: the selection goes, the tour stays', g.active && g.sel == null, g);
-await key('Escape'); await settle(300);
+await key('Escape'); await settle(ENDED);
 check('a second Escape ends the tour', !(await ev('Tour.isActive()')));
 // Escape while a polygon is being drawn cancels the polygon, not the tour
 await open('t3p', at('basics/draw'));
 // (the step lights the Disc tool alone, so the shade covers the other tools: Polygon by its key, G)
-await ev(`document.activeElement && document.activeElement.blur()`); await key('g'); await settle(200);
+await ev(`document.activeElement && document.activeElement.blur()`); await key('g'); await settle(`document.querySelector('#tools .tool.on').dataset.tool === 'polygon'`);
 check('Polygon picked by its key during the Draw step', await ev(`document.querySelector('#tools .tool.on').dataset.tool === 'polygon'`));
-await click(380, 480); await sleep(150); await click(460, 500); await settle(300);
-await key('Escape'); await settle(300);
+await click(380, 480); await sleep(150); await click(460, 500); await frames();   // (a control: the two clicks are two gestures, not a double click)
+await key('Escape'); await sleep(300);   // (a control: Escape while a polygon is drawn must not end the tour, however late it would)
 check('Escape during a polygon: the tour stays', await ev('Tour.isActive()'));
-await key('Escape'); await settle(300);
+await key('Escape'); await settle(ENDED);
 check('then Escape ends the tour', !(await ev('Tour.isActive()')));
 // Escape in the callout always ends it
 await open('t3q', at('basics/draw'));
 await ev(`window.__cmwSelect && __cmwSelect(__cmwShapes().shapes[0].id)`);
 await ev(`document.querySelector('.ts-next').focus()`);
-await key('Escape'); await settle(300);
+await key('Escape'); await settle(ENDED);
 check('Escape with the focus in the callout ends the tour, busy or not', !(await ev('Tour.isActive()')));
 
 // 4. Try it completes and advances: the end of a chapter with a task, Edit a step
@@ -185,12 +199,12 @@ check('Targets: the copy names where the preimages show', /later plane/.test(g) 
 // the Cauchy phase style: Phase view, the style control lit whole (#247: on a desktop it is a row in X's pane head; its
 // note, a sentence, is behind the head's ⋯ button, read in its popover), the integral over the scene's unit circle
 // (Analysis opens on Targets)
-if (((await cur()) || {}).id !== 'cauchy') { await ev(`Tour.next()`); await settle(1800); }
+if (((await cur()) || {}).id !== 'cauchy') { await ev(`Tour.next()`); await settle(`Tour.current().id === 'cauchy'`); }
 const litOpts = await ev(`(() => { const L = Tour.lit(), a = L && L.anchor, b = document.querySelector('#dcSeg'), r = b && b.getBoundingClientRect(); return !!(a && r && b.closest('.pane-head') && Math.abs(a.l - r.left) < 1 && Math.abs(a.r - r.right) < 1); })()`);
-await ev(`document.querySelector('#leftFoot .opts-btn:not(.pat-btn)').click()`); await settle(500);
+await ev(`document.querySelector('#leftFoot .opts-btn:not(.pat-btn)').click()`); await settle(`!!document.querySelector('.opts-pop')`);
 g = await ev(`(() => { const c = Tour.current(), L = Tour.lit(), sg = document.querySelector('#dcSeg'), a = L && L.anchor, r = sg && sg.getBoundingClientRect(), st = __cmwState(), note = document.querySelector('.opts-pop .foot-note'); return { c, scene: L && L.scene, main: st.view && st.view.main, dc: st.dc, lit: ${litOpts}, on: sg && (sg.querySelector('[aria-checked="true"]') || {}).textContent, note: note && note.textContent }; })()`);
 check('Cauchy: the roots scene in Phase, the style control lit, Cauchy chosen, the integral over the unit circle', g.c && g.c.id === 'cauchy' && g.scene === 'roots' && g.main === 'phase' && g.dc === 'cauchy' && g.lit && g.on === 'Cauchy' && /inside, 0 outside/.test(g.note || '') && !/Select a closed curve/.test(g.note || ''), g);
-await ev(`(() => { const b = document.querySelector('#leftFoot .opts-btn:not(.pat-btn)'); if (b && b.getAttribute('aria-expanded') === 'true') b.click(); return 1; })()`); await settle(300);
+await ev(`(() => { const b = document.querySelector('#leftFoot .opts-btn:not(.pat-btn)'); if (b && b.getAttribute('aria-expanded') === 'true') b.click(); return 1; })()`); await settle(`!document.querySelector('.opts-pop')`);
 await snap('tour-cauchy-light');
 // (Zeros and poles are in the chapter Editing the chain, after A formula in steps)
 await startAndWait(at('edit/zp'));
@@ -201,28 +215,28 @@ check('Zeros and poles: its scene and the zp card lit', g.c && g.c.id === 'zp' &
 await snap('tour-zp-light');
 // a real drag of a zero ticks the Try it
 const zh = await ev(`(__cmwZp().handles || []).find((q) => q.kind === 'zeros' || q.kind === 'zero')`);
-if (zh) { await drag(zh.x, zh.y, zh.x + 12, zh.y - 18, 10, 16); await settle(700); }
+if (zh) { await drag(zh.x, zh.y, zh.x + 12, zh.y - 18, 10, 16); await settle(`document.querySelector('.ts-l2').classList.contains('done')`); }
 check('Zeros and poles: dragging a zero ticks the Try it', !!zh && (await ev(`document.querySelector('.ts-l2').classList.contains('done')`)), zh);
 // (Shared numbers: dragging the slider of a ticks the Try it, and the circle's radius follows a)
-await ev('Tour.next()'); await settle(1800);
+await ev('Tour.next()'); await settle(`Tour.current().id === 'numbers'`);
 const sl = await ev(`(() => { const r = document.querySelector('#propsPanel .prm input[type=range]'); if (!r) return null; const b = r.getBoundingClientRect(); return { x: Math.round(b.left + b.width * 0.5), y: Math.round(b.top + b.height / 2), r: b.right }; })()`);
-if (sl) { await drag(sl.x, sl.y, sl.x + 40, sl.y, 8, 16); await settle(700); }
+if (sl) { await drag(sl.x, sl.y, sl.x + 40, sl.y, 8, 16); await settle(`document.querySelector('.ts-l2').classList.contains('done')`); }
 g = await ev(`({ id: Tour.current().id, done: document.querySelector('.ts-l2').classList.contains('done'), a: (__cmwP().params || [])[0], r: (__cmwP().shapes.find((s) => s.kind === 'circle') || {}).r })`);
 check('Shared numbers: the slider ticks the Try it, and the circle follows a', g.id === 'numbers' && g.done && g.a && Math.abs(g.a.value - g.r) < 1e-9 && g.a.value !== 1, g);
 await snap('tour-numbers-light');
 await startAndWait(at('analysis/cauchy'));   // (Cauchy; Next is Integrals)
-await ev(`Tour.next()`); await settle(1800);
+await ev(`Tour.next()`); await settle(`Tour.current().id === 'integral'`);
 g = await ev(`({ c: Tour.current(), scene: Tour.lit() && Tour.lit().scene })`);
 check('Integrals: the zp form of the residue scene', g.c && g.c.id === 'integral' && g.scene === 'residueZp', g);
 await snap('tour-integral-light');
 g = await ev(`(Tour.lit() || {}).body + ' | ' + document.querySelector('#tourLead').textContent`);
 check('Integrals: right-click the circle itself and choose ∮', /Right-click the circle itself/.test(g) && /∮/.test(g) && !/Integrate/.test(g), g);
-await ev('Tour.next()'); await settle(1500);
+await ev('Tour.next()'); await settle(`Tour.current().id === 'domain'`);
 g = await ev(`({ id: Tour.current().id, body: (Tour.lit() || {}).body, panel: (document.querySelector('#propsPanel > section:nth-of-type(3)') || {}).textContent, tex: [...document.querySelectorAll('#propsPanel > section:nth-of-type(3) [data-tex], #propsPanel > section:nth-of-type(3) mjx-container')].map((e) => e.dataset.tex || e.getAttribute('aria-label') || '').join(' ') })`);
 g.panel = await ev(`(document.querySelector('#propsPanel .insp-F .idom') || {}).textContent || ''`);
 check('Natural domain comes next, and its copy matches the F Inspector of the zp scene (z ∉ {i, −i})', g.id === 'domain' && /written/.test(g.body) && /F tile/.test(g.body) && g.panel && !/formula is defined/.test(g.panel), { id: g.id, body: g.body, panel: (g.panel || '').slice(0, 120) });
 await snap('tour-domain-light');
-await ev('Tour.next()'); await settle(1500);
+await ev('Tour.next()'); await settle(`Tour.current().id === 'guarantees'`);
 check('then Guarantees', (await cur()).id === 'guarantees');
 // (the chapter left by the last Next of the Playing the chain walk above)
 const LEFT = chOf('playing');
@@ -239,49 +253,49 @@ check(`last step of Basics: "Next: ${SECOND.title}"`, g.next === 'Next: ' + SECO
 await snap('tour-examples-light');
 g = await ev(`(() => { const a = Tour.lit().anchor, h = Tour.lit().holes[0]; return { a, h, ok: h.l <= a.l && h.t <= a.t && h.r >= a.r && h.b >= a.b }; })()`);
 check('Examples: the lit patch holds the whole button (not a dot at its corner)', g.ok, g);
-await clickSel('.ts-x'); await settle(500);
+await clickSel('.ts-x'); await settle(ENDED);
 g = await recOf('t5b');
 check(`× on a chapter's last step ends the tour, Basics is done and Continue points at ${SECOND.title}`, !(await ev('Tour.isActive()')) && g.done.basics === 3 && g.last && g.last.ch === SECOND.id && g.last.i === 0, g);
 
 // 7. Escape belongs to the app while its palette is open
 await open('t6p', { chapter: 'keys', step: 0 });
-await key('k', 4); await settle(600);
+await key('k', 4); await settle(`!!document.querySelector('#popHost > .pop') && document.querySelector('.ts-l2').classList.contains('done')`);
 g = await ev(`({ pal: !!document.querySelector('#popHost > .pop'), tick: document.querySelector('.ts-l2').classList.contains('done') })`);
 check('Command palette: Cmd-K opens it and ticks the Try it', g.pal && g.tick, g);
-await key('Escape'); await settle(400);
+await key('Escape'); await settle(`!document.querySelector('#popHost > .pop')`);
 g = await ev(`({ pal: !!document.querySelector('#popHost > .pop'), active: Tour.isActive() })`);
 check('Escape closes the palette, not the tour', !g.pal && g.active, g);
 await snap('tour-palette-light');
 g = await ev(`(() => { const a = Tour.lit().anchor, h = Tour.lit().holes[0], c = document.querySelector('.tour-strip').getBoundingClientRect(); return { lit: h.l <= a.l && h.r >= a.r && h.t <= a.t && h.b >= a.b, covered: c.left < a.r && c.right > a.l && c.top < a.b && c.bottom > a.t }; })()`);
 check('Command palette: the field is lit whole and the callout does not cover it', g.lit && !g.covered, g);
-await ev('Tour.next()'); await settle(1000);
+await nextStep();
 // (the Sound settings step moved to the Sound chapter, its last step)
 if (await ev(`typeof Sound !== 'undefined'`)) {
-  await ev(`Tour.start({ chapter: 'sound', step: 3 })`); await settle(1500);
+  await ev(`Tour.start({ chapter: 'sound', step: 3 })`); await settle(onChapter({ chapter: 'sound', step: 3 }));
   check('Sound settings: the Sound button is lit whole', await ev(`(() => { const a = Tour.lit().anchor, h = Tour.lit().holes[0]; return Tour.current().id === 'settings' && h.l <= a.l && h.r >= a.r && h.t <= a.t && h.b >= a.b; })()`));
-  await ev(`Tour.start({ chapter: 'keys', step: 1 })`); await settle(1000);
+  await ev(`Tour.start({ chapter: 'keys', step: 1 })`); await settle(onChapter({ chapter: 'keys', step: 1 }));
 }
 check('Help is here: the help button is lit whole', await ev(`(() => { const a = Tour.lit().anchor, h = Tour.lit().holes[0]; return Tour.current().id === 'help' && h.l <= a.l && h.r >= a.r && h.t <= a.t && h.b >= a.b; })()`));
 await snap('tour-help-light');
-await ev(`Tour.start({ chapter: 'export' })`); await settle(1400);
+await ev(`Tour.start({ chapter: 'export' })`); await settle(onChapter({ chapter: 'export' }));
 check('Figures for articles: the export button is lit whole', await ev(`(() => { const a = Tour.lit().anchor, h = Tour.lit().holes[0]; return Tour.current().id === 'figure' && h.l <= a.l && h.r >= a.r && h.t <= a.t && h.b >= a.b; })()`));
 await snap('tour-export-light');
-await ev(`Tour.start({ chapter: 'keys' })`); await settle(1200);
-await key('Escape'); await settle(400);
+await ev(`Tour.start({ chapter: 'keys' })`); await settle(onChapter({ chapter: 'keys' }));
+await key('Escape'); await settle(ENDED);
 check('a second Escape ends the tour', !(await ev('Tour.isActive()')));
 
 // 8. the suggestion (one line in the tour's docked slot, never a card over the planes); Not now dismisses
 // it for good
 await open('t6');
-await ev('Tour.reset(); Tour.suggest({ delay: 0, force: true })'); await settle(1200);
+await ev('Tour.reset(); Tour.suggest({ delay: 0, force: true })'); await laneUp(); await still(() => ev(LANE), 60);
 g = await ev(`(() => { const s = document.querySelector('.tour-lane[data-tour="suggest"]'); if (!s) return null; const b = s.getBoundingClientRect(), ps = ['#paneL'].map((q) => document.querySelector(q)).filter((e) => e && e.getClientRects().length).map((e) => e.getBoundingClientRect()); return { docked: s.parentNode.id === 'tourSlot', above: ps.length > 0 && ps.every((p) => b.bottom <= p.top + 0.5), panes: ps.map((p) => [p.top, p.width]), h: Math.round(b.height), focusKept: !s.contains(document.activeElement), noShade: !document.querySelector('.tour-root') }; })()`);
 check('suggestion: a line in the docked slot above the planes, focus not taken, no shade', g && g.docked && g.above && g.h <= 56 && g.focusKept && g.noShade, g);
 g = await ev(`({ title: document.querySelector('.tour-sg-title').textContent, body: document.querySelector('.tour-sg-body').textContent })`);
 check('suggestion: the copy promises what Basics shows, and nothing about keeping the practice (UX90)', /chain of functions/.test(g.body) && !/work is kept/.test(g.body) && !/guarantee/.test(g.body), g);
 await snap('tour-suggest-light');
-await view(1440, 900, true); await settle(400);
+await view(1440, 900, true); await still(() => ev(LANE + `+ getComputedStyle(document.body).backgroundColor`), 60);
 await snap('tour-suggest-dark');
-await clickSel('.tour-lane .btn.ghost'); await settle(300);
+await clickSel('.tour-lane .btn.ghost'); await until(`!document.querySelector('.tour-lane')`);
 check('Not now: dismissed', (await recOf('t6')).outcome === 'dismissed');
 check('dismissed: not suggested again', (await ev('Tour.suggest({ delay: 0 })')) === false);
 await view(1440, 900, false);
@@ -295,7 +309,7 @@ check('first open: the suggestion shows', (await ev(`!!document.querySelector('.
 check('first open: counted', JSON.parse((await st('cmw-tour')) || '{}').shown === 1);
 check('a first visit says "New here?"', /New here/.test(await ev(`document.querySelector('.tour-sg-title').textContent`)));
 // (working in a pane leaves the line where it is: it covers nothing
-await click(500, 400); await settle(300);
+await click(500, 400); await sleep(300);   // (a control: a click in a pane must not move the line off its slot, however late it would)
 check('working in a pane: the line stays docked', await ev(`(() => { const s = document.querySelector('.tour-lane'); return !!s && s.parentNode.id === 'tourSlot'; })()`));
 await nav(U);
 await laneUp();
@@ -308,26 +322,26 @@ check('ignored: shown on three openings, then no more', g.shown === 3 && !(await
 await fresh(); await nav(U);
 await laneUp();
 const w0 = await ev(`JSON.stringify(__cmwShapes())`);
-await clickSel('.tour-lane .btn.primary'); await settle(1500);
+await clickSel('.tour-lane .btn.primary'); await settle(`Tour.isActive() && JSON.parse(localStorage.getItem('cmw-tour') || '{}').outcome === 'taken'`);
 check('Start: the tour runs from Basics and the outcome is taken', (await ev('Tour.isActive()')) && JSON.parse((await st('cmw-tour')) || '{}').outcome === 'taken');
-await ev(`document.querySelector('.ts-next').focus()`); await key('Escape'); await settle(600);
+await ev(`document.querySelector('.ts-next').focus()`); await key('Escape'); await settle(`${ENDED} && JSON.stringify(__cmwShapes()) === ${JSON.stringify(w0)}`);
 check('Escape: the user\'s shapes are back', (await ev(`JSON.stringify(__cmwShapes())`)) === w0);
 await fresh();
 
 // 9. the help menu: chapters, done marks, continue, keys
 await open('t7');
 await ev(`localStorage.setItem('cmw-tour:t7', ${JSON.stringify(JSON.stringify({ v: 2, shown: 1, outcome: 'taken', done: { basics: 3 }, last: { ch: SECOND.id, i: 1 } }))})`);
-await clickSel('#helpBtn'); await settle(500);
+await clickSel('#helpBtn'); await settle(`!!document.querySelector('.tour-menu')`);
 g = await ev(`(() => { const m = document.querySelector('.tour-menu'); return m && { items: [...m.querySelectorAll('.mi')].map(x => x.textContent.trim()), focus: m.contains(document.activeElement), role: m.getAttribute('role'), done: m.querySelectorAll('.tour-done').length }; })()`);
 check('menu: continue, the chapters, guide, shortcuts', g && g.items.length === 13 && /Continue/.test(g.items[0]) && g.role === 'menu' && g.done === 1 && /Branches and inverses/.test(g.items.join('|')), g);
 check('menu: focus inside', g && g.focus);
 await snap('tour-menu-light');
-await view(1440, 900, true); await settle(300);
+await view(1440, 900, true); await still(() => ev(`(() => { const m = document.querySelector('.tour-menu'); if (!m) return null; const b = m.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].join() + getComputedStyle(document.body).backgroundColor; })()`), 60);
 await snap('tour-menu-dark');
-await key('ArrowDown'); await key('ArrowDown'); await key('Enter'); await settle(1800);
+await key('ArrowDown'); await key('ArrowDown'); await key('Enter'); await settle(onChapter({ chapter: SECOND.id, step: 0 }));
 g = await cur();
 check('menu: arrow keys and Enter start a chapter', g && g.chapter === SECOND.id && g.step === 0, g);
-await key('Escape'); await settle(300);
+await key('Escape'); await settle(ENDED);
 await view(1440, 900, false);
 
 // 10. reduced motion: no transitions, the shade jumps
@@ -346,21 +360,21 @@ g = await ev(`await new Promise((res) => { const sh = () => document.querySelect
     if ((last !== d0 && same >= 2) || performance.now() - t0 > 3000) res({ tr: getComputedStyle(document.querySelector('.tour-strip')).transitionDuration, d: last, paths: seen.length, ms: Math.round(performance.now() - t0) });
     else requestAnimationFrame(tick); };
   requestAnimationFrame(tick); })`, 10000);
-const d1 = g.d; await sleep(300);
+const d1 = g.d; await sleep(300);   // (a control: the path must still be the same 300 ms after the jump, which a tween would not leave)
 check('reduced motion: the cut-out jumps', d1 !== d0 && g.paths <= 3 && d1 === (await ev(`document.querySelector('.tour-shade').getAttribute('d')`)), g);
 await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
 
 // 11. the palette lists the chapters ("Tour: …"); one starts its chapter, and the app gets the tour's calls
 await nav(U + '?ns=t10');
 await ev(`window.__calls = []; window.__tourTap((k, n, a) => window.__calls.push(n))`);
-await key('k', 4); await settle(500); await type('tour'); await settle(500);
+await key('k', 4); await settle(`!!document.querySelector('#palList [role=option]')`); await type('tour'); await settle(`[...document.querySelectorAll('#palList [role=option]')].some((x) => /^Tour:/.test(x.textContent.trim()))`);
 g = await ev(`[...document.querySelectorAll('#palList [role=option]')].map((x) => x.textContent.trim()).filter((t) => /^Tour:/.test(t))`);
 check('palette: a "Tour: …" entry per chapter (ten)', g.length === 10 && g.some((t) => /Tour: Analysis/.test(t)), g);
-await ev(`(() => { const o = [...document.querySelectorAll('#palList [role=option]')].find((x) => /Tour: Analysis/.test(x.textContent)); o && o.click(); })()`); await settle(2000);
+await ev(`(() => { const o = [...document.querySelectorAll('#palList [role=option]')].find((x) => /Tour: Analysis/.test(x.textContent)); o && o.click(); })()`); await settle(onChapter({ chapter: 'analysis' }));
 g = await ev(`({ cur: Tour.current(), calls: window.__calls })`);
 check('palette: Tour: Analysis starts it; the tour loads its scene through the app', g.cur && g.cur.chapter === 'analysis' && g.calls.includes('loadScene') && g.calls.includes('svPlace') && g.calls.includes('sandbox'), g);
 await snap('tour-analysis-light');
-await ev(`document.querySelector('.ts-next').focus()`); await key('Escape'); await settle(400);
+await ev(`document.querySelector('.ts-next').focus()`); await key('Escape'); await settle(ENDED);
 
 // 12. phone: the strip is a 68 px row under the header; X is 608 px (600 before #246's 56 px chain bar); nothing scrolls sideways
 await open('t8', at(PAN), 390, 844, false, true);
@@ -384,9 +398,8 @@ for (const p of PHONE_STEPS) {
 check('phone: no left, right or hover in what the steps say', phoneText.length === 6 && phoneText.every((t) => !/\bhover|\b(left|right)\b(?!\s+angles?)/i.test(t)), phoneText);
 // (the probe's step is Past the colour plane)
 check('phone: the probe step says hold, then slide', phoneText.some((t) => /^carried: .*hold a point and slide/.test(t)), phoneText[2]);
-await key('Escape'); await ev('Tour.stop()'); await settle(300);
-await open('t8c', null, 390, 844, false, true); await ev('Tour.reset(); Tour.suggest({ delay: 0, force: true })'); await settle(900);
-await sleep(400);
+await key('Escape'); await ev('Tour.stop()'); await settle(ENDED);
+await open('t8c', null, 390, 844, false, true); await ev('Tour.reset(); Tour.suggest({ delay: 0, force: true })'); await laneUp(); await still(() => ev(LANE), 60);
 g = await ev(`(() => { const s = document.querySelector('.tour-lane').getBoundingClientRect(), h = document.querySelector('header').getBoundingClientRect(), p = document.querySelector('.panes').getBoundingClientRect(), bs = [...document.querySelectorAll('.tour-lane button')].map((b) => b.getBoundingClientRect().height); return { top: s.top, hdr: h.bottom, panes: p.top, bot: s.bottom, w: Math.round(s.width), minB: Math.min(...bs) }; })()`);
 check('phone: the suggestion is the docked row under the top bar (v16.5 UX21), the planes start under it, 44 px buttons', Math.abs(g.top - g.hdr) <= 1 && g.panes >= g.bot - 0.5 && g.w >= 390 - 2 && g.minB >= 44, g);
 g = await ev(`document.querySelector('.tour-sg-body').textContent + document.querySelector('#tourSay').textContent`);   // (the live region says where it is)
@@ -395,8 +408,8 @@ await snap('tour-phone-suggest');
 // the help menu from the ⋯ menu: the help button closes with ⋯, the menu hangs under ⋯
 await nav(U + '?ns=t8d');
 // (⋯ opens the More sheet, whose Guided tour row opens the tour menu)
-await clickSel('#hdrMoreBtn'); await settle(500);
-await ev(`(() => { const b = [...document.querySelectorAll('.ph-row')].find((x) => /Guided tour/.test(x.textContent)); b && b.click(); })()`); await settle(600);
+await clickSel('#hdrMoreBtn'); await settle(`[...document.querySelectorAll('.ph-row')].some((x) => /Guided tour/.test(x.textContent))`);
+await ev(`(() => { const b = [...document.querySelectorAll('.ph-row')].find((x) => /Guided tour/.test(x.textContent)); b && b.click(); })()`); await settle(`!!document.querySelector('.tour-menu')`);
 g = await ev(`(() => { const m = document.querySelector('.tour-menu'); if (!m) return null; const b = m.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, inView: b.left >= 0 && b.right <= innerWidth && b.top >= 0 }; })()`);
 check('phone: Guided tour in ⋯ opens the tour menu on screen', g && g.inView && g.t > 20, g);
 g = await ev(`[...document.querySelectorAll('.tour-menu .mi')].map((x) => x.textContent.trim())`);
@@ -415,7 +428,7 @@ await ev(`Tour.start(${JSON.stringify(at(PAN))}); Tour.start({ chapter: 'keys' }
 g = await cur();
 check('two starts in a row with a missing anchor: the tour ends on the second chapter', g && g.chapter === 'keys' && g.id === 'palette', g);
 await ev(`__tourApi.anchor = __anchor0`);
-await key('Escape'); await ev('Tour.stop()'); await settle(400);
+await key('Escape'); await ev('Tour.stop()'); await settle(ENDED);
 
 // 13b. the snapshot keeps X's orbit cameras, the Landscape's and the z-globe's (the page has no Y globe to keep), and a
 // restore puts them back
@@ -427,21 +440,21 @@ check('a restore puts X\'s two cameras back', g && g.ok && Math.abs(g.back[0] - 
 // 14. an adapter whose snapshot throws: no scene is loaded, Basics is refused, the tour says nothing about work coming back
 await open('t12');
 await ev(`Tour.dismissSuggestion(); window.__calls = []; window.__tourTap((k, n, a) => window.__calls.push([k, n, a])); __tourApi.snapshot = () => { throw new Error('no snapshot'); }`);
-await ev(`window.__started = 'pending'; Tour.start({ chapter: 'basics', step: 1 }).then((v) => { window.__started = v; })`); await settle(600);
+await ev(`window.__started = 'pending'; Tour.start({ chapter: 'basics', step: 1 }).then((v) => { window.__started = v; })`); await settle(`window.__started !== 'pending'`);
 g = await ev('window.__started');
 let calls = await ev(`__calls.filter((c) => c[0] === 'call').map((c) => c[1] + (c[1] === 'toast' ? ': ' + c[2][0] : ''))`);
 check('snapshot throws: Basics is refused and no scene is loaded', g === false && !(await ev('Tour.isActive()')) && !calls.some((c) => /^loadScene|^setView|^restore/.test(c)) && calls.some((c) => /not available/.test(c)), calls);
 await ev(`window.__calls.length = 0`);
-await ev(`Tour.start({ chapter: 'keys' })`); await settle(1200);
+await ev(`Tour.start({ chapter: 'keys' })`); await settle(onChapter({ chapter: 'keys' }));
 check('snapshot throws: a chapter that borrows nothing still runs', (await cur() || {}).id === 'palette' && (await ev('Tour.lit().scenes')) === false);
-await ev(`document.querySelector('.ts-next').focus()`); await key('Escape'); await settle(400);
+await ev(`document.querySelector('.ts-next').focus()`); await key('Escape'); await settle(ENDED);
 calls = await ev(`__calls.filter((c) => c[0] === 'call').map((c) => c[1] + (c[1] === 'toast' ? ': ' + c[2][0] : ''))`);
 check('snapshot throws: no restore, and the toast does not say "Your work is back"', !calls.some((c) => /^restore|^loadScene/.test(c)) && calls.some((c) => /^toast: The tour stays under/.test(c)) && !calls.some((c) => /work is back/.test(c)), calls);
 // a restore that fails: the backup stays and the toast says how to get the work back
 await open('t13');
 await ev(`Tour.dismissSuggestion(); window.__calls = []; window.__tourTap((k, n, a) => window.__calls.push([k, n, a])); __tourApi.restore = () => false`);
-await ev(`Tour.start({ chapter: 'basics', step: 1 })`); await settle(1500);
-await ev(`document.querySelector('.ts-next').focus()`); await key('Escape'); await settle(400);
+await ev(`Tour.start({ chapter: 'basics', step: 1 })`); await settle(onChapter({ chapter: 'basics', step: 1 }));
+await ev(`document.querySelector('.ts-next').focus()`); await key('Escape'); await settle(ENDED);
 calls = await ev(`__calls.filter((c) => c[0] === 'call').map((c) => c[1] + (c[1] === 'toast' ? ': ' + c[2][0] : ''))`);
 const resumed = await ev(`__calls.some((c) => c[0] === 'call' && c[1] === 'sandbox' && c[2][0] === false)`);
 check('a failed restore: the stash is kept, the autosave stays paused, the toast says to reload', !!(await st('cmw-tour-stash:t13')) && !resumed && calls.some((c) => /reload the page/.test(c)) && !calls.some((c) => /work is back/.test(c)), { calls, resumed });
@@ -449,4 +462,5 @@ check('a failed restore: the stash is kept, the autosave stays paused, the toast
 const L = logs().filter((l) => /EXC|error|\[tour\]/i.test(l.t + l.m)).slice(0, 12);
 // (section 14 warns on purpose: a snapshot that throws, a restore that fails)
 check('no exceptions in the console (sections 13 and 14)', !L.some((l) => l.t === 'EXC'), L);
+check('no wait timed out', waitFails.length === 0, waitFails);
 return { pass: R.filter((r) => r[1]).length, of: R.length, fails: R.filter((r) => !r[1]), shots: SHOTS, logs: L };
