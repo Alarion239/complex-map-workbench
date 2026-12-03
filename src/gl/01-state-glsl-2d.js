@@ -994,7 +994,7 @@ ${ON_CENTRE}${FILL_DRAWN}void main() {
   gl_Position = vec4((vec2(float(i % uRtW), float(i / uRtW)) + 0.5) / uRtSz * 2.0 - 1.0, 0.0, 1.0);
   gl_PointSize = 1.0;
   vec4 I = uSubI[t];
-  if (aSkip > 0.5 || fillDrawn(WC(I.x), WC(I.y), WC(I.z), WC(I.w))) { tfOut4 = vec4(0.0); gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  if (aSkip > 0.5 || fillDrawn(WC(I.x), WC(I.y), WC(I.z), WC(I.w))) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec2 s0 = bary(uSub[3 * t]), s1 = bary(uSub[3 * t + 1]), s2 = bary(uSub[3 * t + 2]);
   vec2 zc = srcOf((s0 + s1 + s2) / 3.0);
   if (uFPass == 1) {
@@ -1004,7 +1004,7 @@ ${ON_CENTRE}${FILL_DRAWN}void main() {
     vec4 a0 = FA(b), a1 = FA(b + 1), a2 = FA(b + 2);
     float te = uKPx + 0.25 * longest(a0.xy, a1.xy, a2.xy);
     bool o0 = !(len2(a0.xy - WC(I.x)) <= te), o1 = !(len2(a1.xy - WC(I.y)) <= te), o2 = !(len2(a2.xy - WC(I.z)) <= te);
-    if (a0.w < 0.5 || !(o0 || o1 || o2)) { tfOut4 = vec4(0.0); gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    if (a0.w < 0.5 || !(o0 || o1 || o2)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
     zc = srcOf(o0 ? s0 : (o1 ? s1 : s2));
   }
   float side;
