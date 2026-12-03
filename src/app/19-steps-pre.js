@@ -10,8 +10,8 @@
   //   view itself, the one nearest the cluster's middle or either of the two farthest apart along the box's longer side
   //   in a cell that lands SV_PRE_PX or more across in the view and spans SV_PRE_RATIO of the grid's own cells, the box of
   //   its samples, a sample cell wider: at most SV_PRE_MAX, the largest;
-  // - each box meshed as the whole plane is (SV_PRE_BASE cells a side), its triangles past the box and wholly inside
-  //   clipWin left out, drawn behind the whole plane's mesh and in front of the outer ring (svCarryRegions). Below full
+  // - each box meshed as the whole plane is (SV_PRE_BASE cells a side), or beside a singular point of the frame's map
+  //   log-polar about it (svPreLp), its triangles past the box and wholly inside clipWin left out, drawn behind the whole plane's mesh and in front of the outer ring (svCarryRegions). Below full
   //   opacity its share of the layers is clipWin's alone (SV_PRE_OWN): past clipWin its fragments are copies, dropped
   //   where the layer before holds the same point, so a sheet both draw composites once, the whole plane's in front as
   //   at full opacity, and the grid's where the whole plane's leaves it out.
@@ -102,11 +102,12 @@
       boxes.push({ x0, x1, y0, y1, n, gate: [near, first, last] });
     }
     boxes.sort((p, q2) => q2.n - p.n);
-    const out = [];
+    // (a box beside a singular point of the frame's map, a point of its sheet key, is meshed log-polar about it: svPreLp)
+    const out = [], sing = svSheetKeyAt(g.b, t, src).sing;
     for (const b of boxes.slice(0, SV_PRE_MAX)) {
       yield;
       const h = Math.max(b.x1 - b.x0, b.y1 - b.y0) / SV_PRE_BASE;
-      if (b.gate.some((p) => svPreCoarse(p, f, v.s, h))) out.push({ x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1 });
+      if (b.gate.some((p) => svPreCoarse(p, f, v.s, h))) out.push({ x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1, lp: yield* svPreLp(b, f, v, pw, ph, sing) });
     }
     return out;
   }
@@ -130,8 +131,8 @@
     }
     return true;
   }
-  const svPreShape = (b) => Object.assign({}, SV_PRE, { id: [SV_PRE.id, b.x0, b.x1, b.y0, b.y1].join('|'), pre: true, box: b });
-  const svPreGPU = (x) => shapeGPU(x, { base: SV_PRE_BASE, lines: false, win: x.box });
+  const svPreShape = (b) => Object.assign({}, SV_PRE, { id: [SV_PRE.id, b.x0, b.x1, b.y0, b.y1, b.lp ? svPreLpId(b.lp) : ''].join('|'), pre: true, box: b, lp: b.lp || null });
+  const svPreGPU = (x) => (x.lp ? svPreLpGPU(x) : shapeGPU(x, { base: SV_PRE_BASE, lines: false, win: x.box }));
   // the preimage grids a frame draws (svCarryRegions'): those of the glide's twentieth made and built. One not made is asked
   // of the idle job (svPreWant), the frame drawn without it
   function svPreFor(pane, src, frame = {}) {
@@ -211,7 +212,7 @@
         for (const o of svPreRes) { if (svPreRes.size < svPreGpu) break; dropShapeGPU(o); svPreRes.delete(o); }
         const r = svPreGPU(n.build);
         if (r && r.meshRes) { svPreRes.add(id); svPreFail.delete(id); } else svPreFailSet(id, (svPreFail.get(id) || 0) + 1);
-        if (r && r.meshRes && GLR.carryReserve) GLR.carryReserve(r.meshRes, SV_CARRY_L, svPreSkip(r, n.build.box, null));
+        if (r && r.meshRes && GLR.carryReserve) GLR.carryReserve(r.meshRes, SV_CARRY_L, n.build.lp ? svPreLpSkip(r) : svPreSkip(r, n.build.box, null));
         // (the frame drawn without it, a parked one too, is drawn again with it)
         requestRender('L');
         return true;
