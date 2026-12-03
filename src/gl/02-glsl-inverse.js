@@ -109,10 +109,12 @@ uniform int uLastOpaque;
 // and the twin merge (ixAdmit) compares the leaf's own point, not the shifted one
 uniform int uCutIn;
 // uIxTail = 1: the shape's coverage is monotone along the stop op's member lines (Inverse.prepare's tail flag): with
-// uKall and K > IX_B, a side whose members provably all cover and all lie behind the buffer ends in the tail closure
+// uKall and K > IX_B, a side whose members provably all cover and all lie behind the buffer ends in the tail closure.
+// Not in a staged program: the shapes it draws, of later planes, never have the flag (drawInverse)
+#ifndef IX_STAGED
 uniform int uIxTail;
+#endif
 uniform highp sampler2D uPts; uniform int uShOff; uniform ivec4 uShape; uniform vec4 uShA; uniform vec4 uShB; uniform vec4 uShC;
-uniform int uFormSlot;
 #ifdef IX_STAGED
 // uShStage > 0 (programs with IX_STAGED: the carried one for the shapes of later planes): the shape lies on plane uShStage and holds the walk's points z of plane uGs (the carry's s: 0, or a glide's first plane for its bands, svDrawInverse) whose F_{uGs->uShStage}(z) it holds
 uniform int uShStage;
@@ -173,7 +175,7 @@ const float IX_ULP2 = 2.384e-7, IX_ROUGH_PX = 0.25, IX_ROUGH_K = 16.0, IX_DIFF_R
 #endif
 uniform vec4 uClipH; uniform vec4 uClipP[16]; uniform vec4 uShBox; uniform int uIxOne;   // the clip primitive: (nIn, nHole), 2 texels per piece (the first 8 here)
 ${PAT_UNIFORMS}layout(location = 0) out vec4 o;
-${PAT_FNS}${forms || 'float formulaLevel(int f, vec2 z) { return -1.0; }\n'}
+${PAT_FNS}${forms ? '#define IX_FORMS 1\n' + forms : ''}
 vec2 ixDwX, ixDwY;
 const int IX_B = ${B};
 float bD[IX_B]; float bQ[IX_B]; vec2 bZ[IX_B]; float bC[IX_B]; float bG[IX_B]; highp uint bCol[IX_B];   // colour: 8 bits per channel
@@ -357,11 +359,21 @@ vec3 ixKindLevel(vec2 z) {
   }
   return vec3(-1.0, 0.0, 0.0);
 }
+// IX_FORMS (a program whose formula bundle is not empty: programs are built per bundle, and a formula shape, kind 7,
+// is drawn only by one whose bundle holds its level): the formula shapes' path, ixFormLevel and ixCentral
+#ifdef IX_FORMS
+uniform int uFormSlot;
 // a formula shape's level with its complement (formulas only: their gradient is taken by central differences)
 float ixFormLevel(vec2 z) { float L = formulaLevel(uFormSlot, z); return uShape.y == 1 ? -L : L; }
+#endif
 #ifdef IX_STAGED
 // (the shape's level at w on its plane, whose sign is the side of the boundary; a curve's is minus its distance)
-float ixLevelAt(vec2 w) { return uShape.x == 7 ? ixFormLevel(w) : ixKindLevel(w).x; }
+float ixLevelAt(vec2 w) {
+#ifdef IX_FORMS
+  if (uShape.x == 7) return ixFormLevel(w);
+#endif
+  return ixKindLevel(w).x;
+}
 #endif
 void ixFromGrad(float L, float gx, float gy, out float s, out vec2 n) {
   vec2 g = vec2(gx, gy);
@@ -371,6 +383,7 @@ void ixFromGrad(float L, float gx, float gy, out float s, out vec2 n) {
   float gl = length(g / m) * m;
   s = L / gl; n = g / gl;
 }
+#ifdef IX_FORMS
 // formulas: central differences of the full level along the footprints. The level at z, z + dX, z - dX, z + dY and
 // z - dY comes from one ixFormLevel call site, in a loop whose trip count is a uniform: a shader compiler inlines
 // every call, so five calls would hold five copies of every formula's level
@@ -387,6 +400,7 @@ void ixCentral(vec2 z, vec2 dX, vec2 dY, out float s, out vec2 n) {
   if (!ixFin(dl)) { s = L0 > 0.0 ? 1e38 : -1e38; return; }
   ixFromGrad(L0, dl.x, dl.y, s, n);
 }
+#endif
 // direction tests in log space (the Lambda rule): level e^{Re L} cross(d, e^{i th}), gradient in (Re L, th)
 void ixDirHalf(vec2 d, float th, vec2 dLX, vec2 dLY, float sg, out float s, out vec2 n) {
   vec2 e = vec2(cos(th), sin(th));
@@ -475,11 +489,10 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
     if (ixNonLin) ixNearAll = true;
     z = g0; dX = gx; dY = gy;
   }
-  bool ixOwn = uShStage == 0;
-#else
-  const bool ixOwn = true;
-#endif
-  if (ixOwn && IX_HASLAM(L) && abs(L.lam.x) > 60.0) {
+#elif IX_LAM
+  // (the Lambda rule, at the shape's own plane: a staged program draws only the shapes of later planes, and without
+  // IX_LAM no leaf has a Lambda, IX_HASLAM is false)
+  if (IX_HASLAM(L) && abs(L.lam.x) > 60.0) {
     bool big = L.lam.x > 0.0, at0 = uShC.x > 0.5;
     float th = L.lam.y;
     if (kind == 4) { if (big || uShC.y > 0.5) ixDirHalf(uShA.zw, th, dLX, dLY, cs, s, n); else s = at0 ? IX_BIG : -IX_BIG; return; }
@@ -496,16 +509,22 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
       return;
     }
     if (kind != 7) { s = big ? (cs < 0.0 ? IX_BIG : -IX_BIG) : (at0 ? IX_BIG : -IX_BIG); return; }      // bounded kinds
+#ifdef IX_FORMS
     // formulas: evaluated at e^{+-60 + i Im Lambda} (below, with the plain ones)
     z = cexp(vec2(big ? 60.0 : -60.0, th)); dX = cmul(z, dLX); dY = cmul(z, dLY); zf = true;
-  } else if (!zf || abs(z.x) > 1e30 || abs(z.y) > 1e30) return;
+#endif
+  } else
+#endif
+  if (!zf || abs(z.x) > 1e30 || abs(z.y) > 1e30) return;
   if (uShBox.x <= uShBox.z) {
     // polygons and bounded formulas lie in the box uShBox: a point outside it by more than 2 footprints is outside
     // the shape by more than 2 px (|grad L| = 1 for polygons; formulas: their level is a distance in z units, too)
     float db = ixBoxDistTo(z, uShBox), fpx = cx_abs(dX) + cx_abs(dY);
     if (db > 2.0 * fpx) { s = uShape.y == 1 ? IX_BIG : -max(db / max(fpx, 1e-30), 2.0); return; }
   }
+#ifdef IX_FORMS
   if (kind == 7) { ixCentral(z, dX, dY, s, n); return; }
+#endif
   vec3 r = ixKindLevel(z);
   if (cx_isnan(r.x)) return;
   vec2 g = cs * r.yz;
@@ -687,11 +706,13 @@ float ixDK() {
 // buffer's last key (the stop's lower bound against bD[IX_B - 1]): the full walk would admit none of them, would keep
 // the side running to the end of its budget and would close the tail. The composite is the same; the members it
 // skipped would only have scaled ixTr. (An unbounded side of a monotone family: exp(H), z^i(H) at alpha <= 0.5 walk
-// B + 2 members instead of the whole window.)
+// B + 2 members instead of the whole window.) Not in a staged program (uIxTail), nor its check in the walker
+#ifndef IX_STAGED
 float ixDKTail() {
   if (uIxTail == 0 || !(uKall > 0 && uKsat > IX_B) || nb < IX_B || !(U >= 1.0)) return 1e38;
   return bD[IX_B - 1];
 }
+#endif
 // a covering candidate the buffer does not keep (not admitted, or dropped off its end): its transmittance, with the
 // drawn alpha and the coverage relative to the running union U, enters the composite behind the buffer
 void ixRest(float cv) { ixTr *= 1.0 - uAlpha * min(1.0, cv / max(U, 1e-6)); }
