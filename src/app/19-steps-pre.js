@@ -103,7 +103,7 @@
     }
     boxes.sort((p, q2) => q2.n - p.n);
     // (a box beside a singular point of the frame's map, a point of its sheet key, is meshed log-polar about it: svPreLp)
-    const out = [], sing = svSheetKeyAt(g.b, t, src).sing;
+    const out = [], sing = svPreLpSing(g.b, t, src);
     for (const b of boxes.slice(0, SV_PRE_MAX)) {
       yield;
       const h = Math.max(b.x1 - b.x0, b.y1 - b.y0) / SV_PRE_BASE;

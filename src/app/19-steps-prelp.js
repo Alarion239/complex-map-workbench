@@ -24,6 +24,21 @@
   const SV_LP_NT = 128, SV_LP_PER = 8, SV_LP_OCT = 12, SV_LP_PX = 3, SV_LP_Q = 0.95, SV_LP_CELLS = 65536, SV_LP_MIN = 8, SV_LP_EPS = 1e-6, SV_LP_JUMP = 8, SV_LP_BISECT = 24;
   // the distance from the point p to the box b (0 inside it)
   const svLpDist = (p, b) => Math.hypot(Math.max(b.x0 - p.re, 0, p.re - b.x1), Math.max(b.y0 - p.im, 0, p.im - b.y1));
+  // the singular points of plane b's glide map at t from source plane src that the grids are meshed about: its sheet key's
+  // and the accumulation points in its window, and, once plane b's pole tracks are whole (svPoleLast), their poles at t.
+  // Unlike svSheetKeyAt it starts no step of the tracks and no seed search: the idle job's slices stay its own
+  function svPreLpSing(b, t, src) {
+    const k = src ? svSrcKey(svSheetKey(b, src), b) : svSheetKey(b), out = (k.sing || []).slice();
+    if (!(t > 0 && t < 1)) return out;
+    const plan = invPlan(src, b);
+    try { if (plan && plan.ok) out.push(...Inverse.accumulation(plan, k.win)); } catch (e) { /* no accumulation points */ }
+    const L = src ? null : svPoleLast.get(b);
+    if (L && L.sig === chainSig[b]) {
+      const s = t * SV_POLE_K, i = Math.min(SV_POLE_K - 1, Math.floor(s)), f = s - i;
+      for (const r of L.tr) { const p = r[i] && r[i + 1] ? CX.add(r[i], CX.mul(C(f, 0), CX.sub(r[i + 1], r[i]))) : r[i] || r[i + 1]; if (p) out.push(p); }
+    }
+    return out;
+  }
   // box b's log-polar grid, its map f (source point -> image, or null) at view v in a pw x ph pane, about the point of
   // sing nearest the box within its diagonal: {c, r1, r2, t0, t1, NR, NT}, or null (no such point, or no sample lands
   // in the view): a generator that pauses every 64 evaluations of the map
@@ -168,11 +183,10 @@
     if (P && P.key === key && P.extraRes === (ex ? fx.extraRes : null)) return P;
     const out = (x, y) => x < w.x0 || x > w.x1 || y < w.y0 || y > w.y1;
     // (the triangle a, b, d within r2 of a grid's centre: the centre inside it, or within r2 of an edge)
-    const seg = (cx, cy, ax, ay, bx, by) => { const ux = bx - ax, uy = by - ay, l = ux * ux + uy * uy, s = l > 0 ? Math.max(0, Math.min(1, ((cx - ax) * ux + (cy - ay) * uy) / l)) : 0; return Math.hypot(ax + s * ux - cx, ay + s * uy - cy); };
     const near = (ax, ay, bx, by, dx, dy) => lps.some(({ lp: L }) => {
       const [cx, cy] = L.c, s1 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax), s2 = (dx - bx) * (cy - by) - (dy - by) * (cx - bx), s3 = (ax - dx) * (cy - dy) - (ay - dy) * (cx - dx);
       if ((s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0)) return true;
-      return Math.min(seg(cx, cy, ax, ay, bx, by), seg(cx, cy, bx, by, dx, dy), seg(cx, cy, dx, dy, ax, ay)) < L.r2;
+      return Math.min(segDist(L.c, [ax, ay], [bx, by]), segDist(L.c, [bx, by], [dx, dy]), segDist(L.c, [dx, dy], [ax, ay])) < L.r2;
     });
     const left = (ax, ay, bx, by, dx, dy) => (out(ax, ay) || out(bx, by) || out(dx, dy)) && near(ax, ay, bx, by, dx, dy);
     const T = r.mesh.tri, P0 = r.mesh.src, n = T.length / 3, flags = base ? Float32Array.from(base) : new Float32Array(n);
