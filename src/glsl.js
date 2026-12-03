@@ -1866,11 +1866,11 @@ vec2 cx_binom(vec2 a, vec2 b) {
 
   // vecs: the GPU's smaller uniform-vector limit, by default the one setUniformVecs gave
   // A chain over the cap with the generic zooms' series at p (GLSLRev.gzoomPlan) is built with them for as many of its
-  // gzoom steps as fit, in chain order (gzMax), the others taking the quotient as with no series; over the cap with none
-  // given, it is refused
+  // gzoom steps as fit, in chain order (gzMax), the others taking the quotient as with no series: each retry drops the
+  // series the slots over the cap need (GZ_NEAR / 2 slots each), and checks; over the cap with none given, it is refused
   let gzGiven = 0, gzMax = Infinity;
   function build(steps, built, vecs = uniformVecs) {
-    for (let m = Infinity; ; m = Math.min(m, gzGiven) - 1) try { return buildWith(steps, built, vecs, m); } catch (e) { if (!e.gzCap) throw e; }
+    for (let m = Infinity, d = 1; ; m = Math.max(0, Math.min(m, gzGiven) - d)) try { return buildWith(steps, built, vecs, m); } catch (e) { if (!e.gzCap) throw e; d = Math.max(1, Math.ceil(e.over / (Funcs.GZ_NEAR / 2))); }
   }
   function buildWith(steps, built, vecs, gzNear) {
     const A = makeAlloc();
@@ -1922,7 +1922,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
 
     const slots = A.slots;
     const cap = maxChainSlots(vecs);
-    if (slots > cap) throw Object.assign(new Error(`GLChain: ${slots} uniform slots exceed the cap of ${cap}`), { gzCap: gzGiven > 0 });
+    if (slots > cap) throw Object.assign(new Error(`GLChain: ${slots} uniform slots exceed the cap of ${cap}`), { gzCap: gzGiven > 0, over: slots - cap });
     let src = `uniform vec4 uChain[${slots}];\nuniform highp int uSheetW;\n`;
     for (const { P, plan } of maps) {
       if (plan.pre) src += plan.pre;

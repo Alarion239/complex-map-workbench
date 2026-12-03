@@ -11,8 +11,9 @@
 //   within SEAM_PX px. Red at 9c889905e (the quotient alone): 4.5 px at t = 0.001, 0.43 px at t = 0.01.
 // - Over the cap (#2991): a chain of LONG Γ steps built at the spec minimum's cap (MIN_VECS vectors) has the series for as
 //   many steps as fit (GLChain.build), links and runs on the GPU: its first step (with the series) is within SEAM_PX px
-//   near t₀, its last (the quotient, as with no series) is finite and within QUOT_PX px. The steps view opens the chain
-//   and draws it with no refusal (the page's own cap).
+//   near t₀, its last (the quotient, as with no series) is finite and within QUOT_PX px. Control: the steps view opens the
+//   chain and draws it with no refusal (at the page's own cap, which on most GPUs holds the chain with every series; its
+//   programs linked and its frame drawn: the poles of an 18-fold Γ composite, a CPU job, are not waited for).
 // Control: Γ's step has the series (rN > 0) and its points' e are on the sides claimed (in double).
 // The GPU evaluates GLChain's chainHom(k, z, t) of step k, as the line and colour programs do, into a float texture.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
@@ -102,9 +103,9 @@ if (ok("the GPU ran Γ's path", one && !one.err && Array.isArray(one.gpu), one &
   await seed(ns, { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, rightMode: 'image', shapes: [], steps: Array.from({ length: LONG }, () => ({ type: 'gamma', params: {}, on: true })) });
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
   await settled({ max: 60000, until: "typeof __cmwSteps === 'function' && !!window.GLR" });
-  await settled({ max: 120000, until: '__cmwSteps().ready.ready' });
+  await settled({ max: 120000, until: '(() => { const p = __cmwSteps().ready.parts.programs; return p.done === p.total; })() && GLR.pendingLinks === 0 && !GLR.frameStatus().pending' });
   const st = await ev('JSON.stringify({ frame: GLR.frameStatus().error, steps: __cmwSteps().planes })');
   info.longPane = st;
-  ok(`${LONG} Γ steps: the steps view draws the chain with no refusal`, JSON.parse(st).frame === '', st);
+  ok(`${LONG} Γ steps: control: the steps view draws the chain with no refusal`, JSON.parse(st).frame === '', st);
 }
 return { pass: fails.length === 0, fails, info };
