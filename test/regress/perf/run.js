@@ -30,7 +30,7 @@ const { pickTool, pointerHoverUnit, pointerSnapDragUnit, pointerGliderUnit, poin
 const { PHONE, PHONE_CPU, PHONE_EXAMPLES, phoneOpenUnit, phonePanUnit, phoneLandUnit, phoneExamplesUnit } = require('./units_phone');
 
 // ---------------- state (ctx.js: the modules read it there) ----------------
-let BASE = O.BASE;
+let BASE = O.BASE_OPT;
 let RES = { meta: {}, metrics: {}, details: {}, errors: [] };
 let CURRENT_UNIT = null; // the unit whose scenarios are running (stored on every metric: run.sh re-runs failing units)
 let B = null;           // the browser (cdp.launch)
