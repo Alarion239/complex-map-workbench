@@ -166,7 +166,8 @@
     if (!leg && legendKeySig() !== legendState.L.sig) leg = true;
     dirty.G = false;
     // (each plane drawn says, after it, what its canvas shows only in words: paneSays … paneSaid)
-    if (dirty.L) { dirty.L = false; paneSays(paneL); try { renderLeft(); } catch (e) { console.error(e); } paneSaid(paneL); }
+    // (the carried colour's layers count the frames that draw the left pane: a moving frame's cut fades in on the next)
+    if (dirty.L) { dirty.L = false; if (GLR.carryPeelFrames) GLR.carryPeelFrames(); paneSays(paneL); try { renderLeft(); } catch (e) { console.error(e); } paneSaid(paneL); }
     ledFirstFrame();
     dirty.R = false;
     dirty.OL = dirty.OR = false;

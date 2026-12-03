@@ -163,6 +163,8 @@ const VIEWS = {
   'steps_glide_outline_cmd.js': steps({ pin: true }),
   'steps_glide_open_dash_cmd.js': steps({ pin: true }),
   'steps_glide_blend_cmd.js': steps({ pin: true }),
+  'steps_glide_speck_cmd.js': steps({ pin: true }),
+  'glsl_gzoom_seam_cmd.js': steps({ pin: true }),
   'steps_chain_cmd.js': steps(),
   'steps_inspector_cmd.js': steps({ pin: true }),
   'steps_orthogonal_listen_cmd.js': steps(),
@@ -249,9 +251,12 @@ const VIEWS = {
   'steps_glide_far_cover_cmd.js': steps(),
   'steps_glide_far_members_cmd.js': steps(),
   'steps_glide_src_cmd.js': steps(),
+  'steps_glide_preimage_cmd.js': steps({ pin: true }),   // (loadView('steps', …) asks for the view)
   'steps_glide_tie_arrive_cmd.js': steps(),
+  'steps_glide_peel_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_colour_cmd.js': steps(),
   'steps_glide_bands_walk_cmd.js': steps(),
+  'steps_glide_one_walk_cmd.js': steps(),
   'steps_glide_front_stop_cmd.js': steps(),
   'steps_glide_rev_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_exterior_cmd.js': steps(),
@@ -341,6 +346,7 @@ const VIEWS = {
   'steps_sphere_cayley_cmd.js': steps(),
   'steps_sphere_cut_cmd.js': steps(),
   'glsl_tie_order_cmd.js': steps(),
+  'glsl_carry_layers_cmd.js': steps(),
   'sv_globe_edit_cmd.js': steps({ pin: true }),
   'sv_globe_stage_shape_cmd.js': steps({ pin: true }),
   'shape_stroke_cmd.js': steps({ pin: true }),

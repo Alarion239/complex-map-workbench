@@ -5,7 +5,7 @@
    "clock": 50,
    "reps": 2,
    "places": 4,
-   "made": "084049bcf3fffcd66ff0bbab355335a2362a60d8",
+   "made": "332cdddc70e3dd5f8a40fb70f5ce788fd271cce1",
    "scenes": {
     "poly": {
      "frames": 144,
@@ -27,7 +27,7 @@
       "layerDraw": 0.9167,
       "layerDrop": 0.1111,
       "layerKeep": 0.1111,
-      "packShapes": 0.9444,
+      "packShapes": 5.25,
       "reptPendingTake": 0.9722,
       "scissored": 0.9722
      },
@@ -56,7 +56,7 @@
       "drawLines": 0.9444,
       "layerDraw": 0.9167,
       "layerKeep": 0.1111,
-      "packShapes": 0.9444,
+      "packShapes": 2.7222,
       "reptPendingTake": 0.9444,
       "scissored": 0.9444
      },
@@ -85,7 +85,7 @@
       "layerDraw": 0.9167,
       "layerDrop": 0.1111,
       "layerKeep": 0.1111,
-      "packShapes": 0.9444,
+      "packShapes": 3.8333,
       "reptPendingTake": 0.9722,
       "scissored": 0.9722
      },
@@ -134,19 +134,20 @@
      "draws": 13.6111,
      "draws50": 14,
      "verts": 62862.2778,
-     "mpx": 5.5422,
-     "full": 8.875,
-     "uni": 164.3333,
+     "mpx": 6.0987,
+     "full": 9.8472,
+     "uni": 144.75,
      "pass": {
+      "bandWalkHas": 0.9722,
       "begin": 0.9722,
       "blit": 0.9722,
       "drawColorPlot": 0.1667,
       "drawInverse.colour": 0.9722,
-      "drawInverse.edge": 5.8333,
+      "drawInverse.edge": 4.8611,
       "drawLines": 1.9444,
       "layerDraw": 0.9306,
       "layerKeep": 0.1667,
-      "packShapes": 0.9722,
+      "packShapes": 4.8333,
       "reptPendingTake": 0.9722,
       "scissored": 0.9722
      },
@@ -174,10 +175,10 @@
       "fitDist": 0.9722,
       "landGeom": 0.9722,
       "onReady": 0.5,
-      "prestartLand": 0.0208,
-      "prestartModes": 0.0139,
+      "prestartLand": 0.0139,
+      "prestartModes": 0.0069,
       "reptPendingTake": 0.9722,
-      "warmBarStep": 0.4861
+      "warmBarStep": 0.4931
      },
      "passDraws": {
       "drawLandscape": 28.0833
@@ -302,6 +303,14 @@
      ],
      "why": "a glide frame's outline drawn in the pieces its image needs (outlineM): a frame whose M differs from the last sends uP and uRtSz again (#2972, #2901 cut 3)",
      "made": "084049bcf3fffcd66ff0bbab355335a2362a60d8"
+    },
+    {
+     "keys": [
+      "pull full",
+      "pull mpx"
+     ],
+     "why": "#2953: a kept walk is one full-frame pass into the target, then the band drawn from it by a full-frame composite (texelFetch and three clamps); the stroke that walked twice now walks once",
+     "made": "566fe218514b87648da20f4921b5d625d57758fb"
     }
    ],
    "setup": [
