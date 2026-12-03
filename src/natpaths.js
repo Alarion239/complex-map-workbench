@@ -42,16 +42,17 @@ const NatPaths = (() => {
     const s = CX.add(C(1, 0), CX.scale(CX.sub(alpha, C(1, 0)), t));
     return (z) => CX.pow(z, s, theta, k);
   };
-  // A real exponent a < 0 glides in two phases: z^{1 + (|a| - 1) 2t} on the step's branch for t <= 1/2 (the exponent
-  // runs from 1 to |a|, never 0), then the elliptic Möbius arc from the identity to w -> 1/w applied to z^|a|; at t = 1
-  // that is 1/z^|a| = z^a on the same branch. The test hook's powOnePhase restores the one-phase exponent
-  // 1 + (a - 1) t, which is the constant map z^0 at t = 1/(1 - a).
+  // An exponent a with Re a < 0 glides in two phases: z^{1 + (-a - 1) 2t} on the step's branch for t <= 1/2 (the exponent
+  // runs from 1 to -a, whose real part is positive, so it is never 0), then the elliptic Möbius arc from the identity to
+  // w -> 1/w applied to z^-a; at t = 1 that is 1/z^-a = z^a on the same branch. For a real a, -a is |a|. The test hook's
+  // powOnePhase restores the one-phase exponent 1 + (a - 1) t, whose real part is 0 at t = 1/(1 - Re a): there a real a's
+  // map is the constant z^0, and a complex one's z^(i y) folds the plane onto a ring (|w| = e^(-y arg z))
   let onePhase = false;
   const setOnePhase = (on) => { onePhase = !!on; };
-  const twoPhaseNeg = (alpha) => !onePhase && alpha.im === 0 && alpha.re < 0;
+  const twoPhaseNeg = (alpha) => !onePhase && alpha.re < 0;
   const NEG_INV = [C(0, 0), C(1, 0), C(1, 0), C(0, 0)];
   const powaHom = (alpha, theta, k) => {
-    const one = powHom(alpha, theta, k), e = C(-alpha.re, 0), h1 = powHom(e, theta, k), inv = mobHom(NEG_INV);
+    const one = powHom(alpha, theta, k), e = CX.neg(alpha), h1 = powHom(e, theta, k), inv = mobHom(NEG_INV);
     return (t) => {
       if (!twoPhaseNeg(alpha)) return one(t);
       if (t < 0.5) return h1(2 * t);
@@ -111,8 +112,13 @@ const NatPaths = (() => {
   // a root's, power's or log's path while the Landscape draws it on every sheet (homTex's
   // o.sheets): no branch is named, since each surface takes its own
   const branchOr = (o, cut, k) => (o && o.sheets ? $t('on every sheet') : branchWords(cut, k));
-  // z^{1 + (alpha - 1) t} with a real exponent: 1 + (n - 1) t written out
+  // the exponent of z^{1 + (al - 1) t} as TeX, 1 + (n - 1) t written out: al a number, or with an imaginary part a complex
+  // value, written 1+(c)t with c = al - 1
   function expoTex(al) {
+    if (typeof al === 'object') {
+      if (al.im !== 0) return `1+(${CX.tex(CX.sub(al, C(1, 0)), 3)})t`;
+      al = al.re;
+    }
     const s = al - 1;
     if (Math.abs(s) < 1e-12) return '1';
     const a = Math.abs(s), num = Math.abs(a - Math.round(a)) < 1e-12 ? (Math.round(a) === 1 ? '' : String(Math.round(a))) : CX.texNum(a, 4);
@@ -156,6 +162,15 @@ const NatPaths = (() => {
     return CX.mul(v, s);
   }
   const sc = CX.scale;
+  // cosh(p + e) − √2 and arcosh(√2 + d) − p about p = arsinh 1 (cosh p = √2), without the cancellation near e = 0 and
+  // d = 0: the zoom paths' (ZOOM) and InvOps' COSHM and ACOSHM. cosh(p + e) − cosh p = 2 sinh(p + e/2) sinh(e/2), and
+  // arcosh(√2 + d) − p = log(1 + v), v = d (1 + (x + √2)/(s + 1)) / (1 + √2), s = √(x − 1) √(x + 1), x = √2 + d (s = 1
+  // at d = 0, no cancellation; near s = −1, v = (x + s)/(1 + √2) − 1)
+  const coshm = (e) => { const h = sc(e, 0.5); return sc(CX.mul(CX.sinh(CX.add(C(ASH1, 0), h)), serS('sinh', h)), 2); };
+  function acoshm(d) {
+    const x = CX.add(C(SQ2, 0), d), s = CX.mul(CX.sqrt(CX.sub(x, C(1, 0))), CX.sqrt(CX.add(x, C(1, 0)))), den = CX.add(s, C(1, 0));
+    return log1pS(CX.abs(den) > 1e-3 ? sc(CX.mul(d, CX.add(C(1, 0), CX.div(CX.add(x, C(SQ2, 0)), den))), 1 / (1 + SQ2)) : CX.sub(sc(CX.add(x, s), 1 / (1 + SQ2)), C(1, 0)));
+  }
   // the zoom paths of the trigonometric functions and their inverses (p = 0 unless noted; f′(p) = 1 except arccos)
   const ZOOM = {
     sin: (t) => (z) => sc(serS('sin', sc(z, t)), 1 / t),
@@ -166,26 +181,16 @@ const NatPaths = (() => {
     // H_t = (1 − t)π/2 + e^{iπt} sin(t(z − π/2))/t. Its critical points π/2 ± π/(2t), … stay outside the strip
     // 0 < Re z < π (the strip arccos maps onto) for every t < 1, so that strip never folds
     cos: (t) => (z) => CX.add(C((1 - t) * HPI, 0), CX.mul(C(Math.cos(PI * t), Math.sin(PI * t)), sc(serS('sin', sc(CX.sub(z, C(HPI, 0)), t)), 1 / t))),
-    // cosh about p = arsinh 1 (cosh′ p = 1, cosh p = √2): cosh(p + e) − cosh p = 2 sinh(p + e/2) sinh(e/2)
-    cosh: (t) => (z) => {
-      const h = sc(CX.sub(z, C(ASH1, 0)), t / 2);
-      return CX.add(sc(CX.mul(CX.sinh(CX.add(C(ASH1, 0), h)), serS('sinh', h)), 2 / t), C((1 - t) * ASH1 + t * SQ2, 0));
-    },
+    // cosh about p = arsinh 1 (cosh′ p = 1, cosh p = √2)
+    cosh: (t) => (z) => CX.add(sc(coshm(sc(CX.sub(z, C(ASH1, 0)), t)), 1 / t), C((1 - t) * ASH1 + t * SQ2, 0)),
     arcsin: (t) => (z) => sc(serS('asin', sc(z, t)), 1 / t),
     arsinh: (t) => (z) => sc(serS('asinh', sc(z, t)), 1 / t),
     arctan: (t) => (z) => sc(serS('atan', sc(z, t)), 1 / t),
     artanh: (t) => (z) => sc(serS('atanh', sc(z, t)), 1 / t),
     // arccos about 0, where arccos′ = −1: H_t = tπ/2 + e^{iπt} arcsin(tz)/t (the principal (−1)^{t−1} = e^{iπ(t−1)})
     arccos: (t) => (z) => CX.add(C(t * HPI, 0), CX.mul(C(Math.cos(PI * t), Math.sin(PI * t)), sc(serS('asin', sc(z, t)), 1 / t))),
-    // arcosh about q = √2 (arcosh′ √2 = 1, arcosh √2 = p): arcosh(q + d) − p = log(1 + v),
-    // v = d (1 + (x + √2)/(s(x) + 1)) / (1 + √2), s(x) = √(x − 1) √(x + 1), x = q + d (s(√2) = 1, no cancellation)
-    arcosh: (t) => (z) => {
-      const d = sc(CX.sub(z, C(SQ2, 0)), t), x = CX.add(C(SQ2, 0), d);
-      const s = CX.mul(CX.sqrt(CX.sub(x, C(1, 0))), CX.sqrt(CX.add(x, C(1, 0))));
-      const den = CX.add(s, C(1, 0));
-      const v = CX.abs(den) > 1e-3 ? sc(CX.mul(d, CX.add(C(1, 0), CX.div(CX.add(x, C(SQ2, 0)), den))), 1 / (1 + SQ2)) : CX.sub(sc(CX.add(x, s), 1 / (1 + SQ2)), C(1, 0));
-      return CX.add(sc(log1pS(v), 1 / t), C((1 - t) * SQ2 + t * ASH1, 0));
-    },
+    // arcosh about √2 (arcosh′ √2 = 1, arcosh √2 = p)
+    arcosh: (t) => (z) => CX.add(sc(acoshm(sc(CX.sub(z, C(SQ2, 0)), t)), 1 / t), C((1 - t) * SQ2 + t * ASH1, 0)),
   };
   const ZOOM_TEX = {
     sin: (v) => $t('the zoom homotopy $H_t(%{v})=\\sin(t%{v})/t$', { v }),
@@ -208,11 +213,11 @@ const NatPaths = (() => {
   // elliptic rotation u → −u of the Cayley plane, which is z → 1/z) so that H_1 = 1/(exterior) = tanh(arcoth(z)/2).
   const arcothS = (z) => serS('atanh', CX.inv(z));
   const cothX = (w) => CX.inv(serS('tanh', w));
-  // Inside the unit disk (Cz in the left half-plane) the branch arg Cz ∈ (π/2, 3π/2), not the principal one, so
-  // the path is continuous and injective on the disk too (J is): with arcoth z = artanh z − iπ/2 there and
+  // Inside the unit disc (Cz in the left half-plane) the branch arg Cz ∈ (π/2, 3π/2), not the principal one, so
+  // the path is continuous and injective on the disc too (J is): with arcoth z = artanh z − iπ/2 there and
   // coth(x − iπ/2) = tanh x, H_t(z) = tanh((1 + t) artanh z − iπt/2) for |z| < 1. One branch arg Cz ∈ (−π/2, 3π/2)
-  // in all: its cut is the lower unit semicircle (between the disk and the exterior); the upper one closes onto [−1, 1].
-  // joukAt(t, inside): the disk's formula (inside) or the exterior's, for every z (the landscape continues the branch
+  // in all: its cut is the lower unit semicircle (between the disc and the exterior); the upper one closes onto [−1, 1].
+  // joukAt(t, inside): the disc's formula (inside) or the exterior's, for every z (the landscape continues the branch
   // of a cell's centre across the circle: Sheets localCutHom)
   const joukAt = (t, inside) => (z) => (inside
     ? serS('tanh', CX.sub(sc(serS('atanh', z), 1 + t), C(0, HPI * t)))
@@ -528,7 +533,7 @@ const NatPaths = (() => {
   function natData(b) { return b && b.natData ? b.natData : null; }
 
 
-  return { mobHom, mobHomTex, linHom, memoAt, powHom, powaHom, twoPhaseNeg, setOnePhase, NEG_INV, expHom, expHomTex, logHom, logHomTex, joukAt, joukHom, ijoukHom, joukTex, vTex, expoTex, branchOr, ends, sc, ZOOM, ZOOM_TEX, natData, genericZoomNat, customNat, polyNat, ratPath, ratZoomAt, ratZoomData, rationalNat, monomialOf, zerosPolesNat };
+  return { ASH1, SQ2, coshm, acoshm, mobHom, mobHomTex, linHom, memoAt, powHom, powaHom, twoPhaseNeg, setOnePhase, NEG_INV, expHom, expHomTex, logHom, logHomTex, joukAt, joukHom, ijoukHom, joukTex, vTex, expoTex, branchOr, ends, sc, ZOOM, ZOOM_TEX, natData, genericZoomNat, customNat, polyNat, ratPath, ratZoomAt, ratZoomData, rationalNat, monomialOf, zerosPolesNat };
 })();
 import { CX } from './cx.js';
 import { Expr } from './parse.js';

@@ -1,5 +1,9 @@
-// Steps view Landscape past T across a d/dz (z², d/dz, exp; T = w₁) at rest on w₃: exp(2z) takes many points of plane z to
-// one spot, each at its height in T, and the carried landscape's depth order must leave no 1–3 px specks along w₃'s far edge.
+// The carried Landscape's depth order leaves no isolated specks where it takes several points of plane z to one spot:
+// - past T across a d/dz (z², d/dz, exp; T = w₁) at rest on w₃: exp(2z) takes many points of plane z to one spot, each at
+//   its height in T: no 1–3 px specks along w₃'s far edge, at five yaws;
+// - z^-2's glide at u = 0.25 (#2384), z^1.5 on the principal branch: it covers the sector about the negative real axis twice,
+//   by two points of one |z|, at one height and with one sheet key, told apart by the key's tie order alone: no specks, at
+//   the default camera and two yaws.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views shard (ci/browser_shards.js)
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -18,21 +22,40 @@ await ev(`__cmwSteps({ scope: 'all', surf: 'land', T: 1, go: 3, now: true }); 1`
 await settled({ max: 60000 });
 await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
 const yaw0 = (await evJson(`JSON.stringify(__cmwCam('L'))`)).yaw;
-info.n = {};
-for (const dy of [0, 0.35, -0.35, 0.7, -0.7]) {
-  await ev(`__cmwCam('L', { yaw: ${yaw0} + ${dy} }); 1`);
-  await settled({ max: 60000 });
-  await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
-  ok(`yaw ${dy}: the frame is still`, await grab('w3'), null);
-  // a speck: a coloured pixel (chroma > 48/255) that differs by more than 48/255 from all four neighbours, whose opposite
-  // pairs agree within 24/255: a run of one pixel in a smooth surface
-  info.n[dy] = await ev(`(() => { const P = window.__heldPx.w3, cv = document.getElementById('canvasL'), W = cv.width, H = cv.height;
+// a speck: a coloured pixel (chroma > 48/255) that differs by more than 48/255 from all four neighbours, whose opposite
+// pairs agree within 24/255: a run of one pixel in a smooth surface
+const specks = (tag) => ev(`(() => { const P = window.__heldPx[${JSON.stringify(tag)}], cv = document.getElementById('canvasL'), W = cv.width, H = cv.height;
     const df = (i, j) => Math.max(Math.abs(P[i] - P[j]), Math.abs(P[i + 1] - P[j + 1]), Math.abs(P[i + 2] - P[j + 2]));
     const ch = (i) => Math.max(P[i], P[i + 1], P[i + 2]) - Math.min(P[i], P[i + 1], P[i + 2]);
     let n = 0; const at = [];
     for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = 4 * (y * W + x), l = i - 4, r = i + 4, u = i - 4 * W, d = i + 4 * W;
       if (ch(i) > 48 && df(i, l) > 48 && df(i, r) > 48 && df(i, u) > 48 && df(i, d) > 48 && df(l, r) <= 24 && df(u, d) <= 24) { n++; if (at.length < 6) at.push([x, y]); } }
     return { n, at }; })()`);
+info.n = {};
+for (const dy of [0, 0.35, -0.35, 0.7, -0.7]) {
+  await ev(`__cmwCam('L', { yaw: ${yaw0} + ${dy} }); 1`);
+  await settled({ max: 60000 });
+  await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
+  ok(`yaw ${dy}: the frame is still`, await grab('w3'), null);
+  info.n[dy] = await specks('w3');
   ok(`yaw ${dy}: no isolated specks on w₃`, info.n[dy].n === 0, info.n[dy]);
+}
+// z^-2's glide at u = 0.25: the folded sector's two points, one key, ordered by its tie order
+await loadView('steps', `landspecks2${Date.now()}`, { v3: true, v4: true, v5: true, v6: true, shapes: [], steps: [step('pown', { n: -2 })], nextId: 50, focus: 0 });
+await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR && __cmwSteps().ready.ready' });
+await wordsOff();
+await ev(`__cmwSteps({ scope: 'all', surf: 'land', go: 0, now: true, clock: 0 }); 1`);
+await settled({ max: 60000 });
+await ev(`__cmwSteps({ x: 0.25 }); 1`);
+await settled({ max: 60000 });
+const yaw2 = (await evJson(`JSON.stringify(__cmwCam('L'))`)).yaw;
+info.glide = {};
+for (const dy of [0, 0.35, -0.35]) {
+  await ev(`__cmwCam('L', { yaw: ${yaw2} + ${dy} }); 1`);
+  await settled({ max: 60000 });
+  await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
+  ok(`z^-2 glide u = 0.25, yaw ${dy}: the frame is still`, await grab('g'), null);
+  info.glide[dy] = await specks('g');
+  ok(`z^-2 glide u = 0.25, yaw ${dy}: no isolated specks where the surface folds with one sheet key`, info.glide[dy].n === 0, info.glide[dy]);
 }
 return { pass: fails.length === 0, fails, info };

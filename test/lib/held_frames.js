@@ -22,7 +22,8 @@
 // - compare(a, b): two kept frames' difference (test/lib/pixel_diff.js's pixelDiff, as sameAway's and compareKept's), each pixel's largest channel difference (RGB, 0..255): the share of the
 //   pixels more than DIFF_TOL apart (frac), the largest (max) and the mean (mean); and each frame's mean luminance
 //   (lum, Rec. 601 weights) and mean alpha (alpha); win { x: [x0, x1], y: [y0, y1] } (fractions of the pane): only
-//   the pixels in that window;
+//   the pixels in that window; skip: [x0, y0, x1, y1] rectangles in canvasL's device px whose pixels are not compared
+//   (out of frac's count and its whole);
 // - wordsOff(): canvasL draws no words from here on (fillText and strokeText do nothing on it; every other canvas draws
 //   as before), for a suite that reads the picture under them: the floor's and the ruler's labels name things that two
 //   frames compared may name differently, and over a surface a glyph reads as a speck;
@@ -229,11 +230,12 @@
     const shown = [0, 1].map((k) => Math.max(...[0, 1, 2].map((c) => hi[k][c] - lo[k][c])) > DIFF_TOL);
     return { apart: q.apart, frac: +q.frac.toFixed(5), max: q.max, shown };
   };
-  const compare = (a, b, win = null) => ev(`(() => {
+  const compare = (a, b, win = null, skip = null) => ev(`(() => {
     ${RANGE}
     const A = window.__heldPx[${JSON.stringify(a)}], B = window.__heldPx[${JSON.stringify(b)}];
     if (!A || !B || A.length !== B.length) return null;
-    const cv = document.getElementById('canvasL'), q = __pxDiff(A, B, { W: cv.width, H: cv.height, tol: ${DIFF_TOL}, win: ${JSON.stringify(win)} });
+    const skip = ${JSON.stringify(skip || [])}, keep = skip.length ? (x, y) => !skip.some((r) => x >= r[0] && x < r[2] && y >= r[1] && y < r[3]) : null;
+    const cv = document.getElementById('canvasL'), q = __pxDiff(A, B, { W: cv.width, H: cv.height, tol: ${DIFF_TOL}, win: ${JSON.stringify(win)}, keep });
     const r = (v) => +v.toFixed(4);
     return { frac: r(q.frac), max: q.max, mean: r(q.mean), lum: q.lum.map(r), alpha: q.alpha.map(r), px: q.n };
   })()`);

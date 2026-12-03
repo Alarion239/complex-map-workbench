@@ -14,7 +14,9 @@
 //   pixel wide;
 // - R4 (those lines are painter's seams, gone): at the same u, at most SEAM_MAX of the pixels that differ from painter's
 //   frame are more than DIFF off the median of their 8 neighbours, leaving out the picture's own edges, where the colour
-//   two pixels either side is more than EDGE apart, and those edges are at most EDGE_SHARE of the pixels that differ
+//   two pixels either side is more than EDGE apart, and the rows where the copies of sheets k and −k meet at the real
+//   axis (the halves' split, svTieHalves: front to back blends its row, painter's order steps it); those edges are at
+//   most EDGE_SHARE of the pixels that differ
 //   (painter's frame on the same pixels: about 240 to 2,950 off, up to about 130 levels). Painter's order draws a seam at u = .5 too, where the copies meet with the whole pixel covered: a
 //   leaf on its cut takes its colour past the cut there, invLeaf's uCutIn;
 // - R5: the frames that do not draw copies by the inverse pass are painter's, byte for byte: z⁵ − 5z then √ (the carried
@@ -49,7 +51,7 @@ const open = async (steps, s) => {
   await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
 };
 const plane = async (go) => {
-  await ev(`__cmwSet('lines', false); __cmwSet('morphPaths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: ${go}, now: true, bare: true }); 1`);
+  await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: ${go}, now: true, bare: true }); 1`);
   await settled({ max: 60000 });
 };
 // (the frame at x, in the order and with the plots under it or not, kept as tag; the glide's record)
@@ -57,7 +59,7 @@ const frame = async (x, order, rest, tag) => {
   await ev(`__cmwSteps({ glideOrder: '${order}', restPaint: ${rest}, x: ${x} }); 1`);
   await settled({ max: 60000 });
   ok(`${tag}: the frame is still`, await grab(tag), null);
-  return ev('(() => { const g = __cmwSteps().glide || {}; return { path: g.path, sat: g.sat, sheets: g.sheets }; })()');
+  return ev('(() => { const g = __cmwSteps().glide || {}; return { path: g.path, sat: g.sat, sheets: g.sheets, tie: g.tie || null }; })()');
 };
 // (the pixels where kept frames a and b differ by more than DIFF levels in a channel: how many, the largest difference,
 // and how many of them have CLUMP or more differing neighbours of their 8; outside: a third frame pair's differing pixels
@@ -99,14 +101,18 @@ ok(`R1: at u = .7 the plots show through at most ${SEAM_MAX} pixels between the 
 // (on the pixels where kept frames seamA and seamB differ by more than DIFF, frame tag's pixels more than DIFF off the
 // median of their 8 neighbours (off, the largest max), and tag's pixels whose alpha is under 255 (thin). With smooth,
 // a pixel on the picture's own edge in tag, two pixels either side of it more than EDGE apart in a channel along a row,
-// a column or a diagonal, is counted as edge, not checked: an anti-aliased edge between two colours is off any median)
-const dots = (tag, seamA, seamB, smooth) => ev(`(() => {
+// a column or a diagonal, is counted as edge, not checked: an anti-aliased edge between two colours is off any median.
+// row: the rows of the split between the copies' halves (the glide's record's tie.row, device px from the bottom), a
+// pixel either side, left out: there the copies of sheets k and −k meet by the half of the pane (svTieHalves), an edge
+// of the picture that front to back blends over its row and painter's order steps)
+const dots = (tag, seamA, seamB, smooth, row = null) => ev(`(() => {
   const F = window.__heldPx[${JSON.stringify(tag)}], A = window.__heldPx[${JSON.stringify(seamA)}], B = window.__heldPx[${JSON.stringify(seamB)}], W = document.getElementById('canvasL').width, H = F.length / 4 / W;
   const med = (v) => v.sort((x, y) => x - y)[4];
   const far = (i, o) => Math.max(Math.abs(F[i + o] - F[i - o]), Math.abs(F[i + o + 1] - F[i - o + 1]), Math.abs(F[i + o + 2] - F[i - o + 2]));
   let seam = 0, off = 0, thin = 0, max = 0, edge = 0;
   for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
     const i = 4 * (y * W + x);
+    if (${row == null ? 'false' : `Math.abs(y - (H - ${row})) <= 1`}) continue;
     if (F[i + 3] < 255) thin++;
     if (!(Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2])) > ${DIFF})) continue;
     seam++;
@@ -126,8 +132,8 @@ for (const u of [0.9, 0.97]) ok(`R2: at u = ${u} the plots show through at least
 for (const u of [0.3, 0.5, 0.7, 0.9, 0.97]) {
   const d = info[`u ${u}`].vsPainter = await diff(`f${u}`, `p${u}`);
   ok(`R3: at u = ${u} no area changes against painter's order (no differing pixel with ${CLUMP} or more differing neighbours)`, d.clumps === 0, d);
-  const e = info[`u ${u}`].changed = await dots(`f${u}`, `f${u}`, `p${u}`, true);
-  info[`u ${u}`].changedPainter = await dots(`p${u}`, `f${u}`, `p${u}`, true);
+  const tie = info[`u ${u}`].front.tie, e = info[`u ${u}`].changed = await dots(`f${u}`, `f${u}`, `p${u}`, true, tie && tie.row);
+  info[`u ${u}`].changedPainter = await dots(`p${u}`, `f${u}`, `p${u}`, true, tie && tie.row);
   ok(`R4: at u = ${u} the pixels that differ from painter's order leave no line: at most ${SEAM_MAX} more than ${DIFF} levels off their neighbours' median, and at most a third of them left out as the picture's own edges`, e.off <= SEAM_MAX && e.edge <= EDGE_SHARE * e.seam, e);
 }
 // ---- R6: the plots drawn back from the kept layer under the copies ----

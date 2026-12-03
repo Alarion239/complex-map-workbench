@@ -44,18 +44,14 @@ const errs = [];
 const grab = async () => { errs.push(...(await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error' || x.t === 'warning') && !/Failed to load resource|favicon/.test(x.m || ''))); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const U = `http://localhost:${PORT}/test.html`;
-// (a world point on a pane: X is the classic left pane, Y the classic right pane; the steps view has one plane, X on
-// its first step and Y on its last)
+// (a world point on X or Y: the steps view has one plane, X on its first step and Y on its last)
 const W = async (re, im, side = 'L') => {
-  if (await ev(`document.documentElement.classList.contains('sv')`)) {
-    const to = side === 'R' ? await ev(`Math.max(...__cmwSteps().planes)`) : 0;
-    if ((await ev(`__cmwSteps().i`)) !== to) {
-      await ev(`__cmwSteps({ go: ${to}, now: true })`);
-      await must(`__cmwSteps().i === ${to} && !__cmwSteps().moving`, 5000);
-    }
-    side = 'L';
+  const to = side === 'R' ? await ev(`Math.max(...__cmwSteps().planes)`) : 0;
+  if ((await ev(`__cmwSteps().i`)) !== to) {
+    await ev(`__cmwSteps({ go: ${to}, now: true })`);
+    await must(`__cmwSteps().i === ${to} && !__cmwSteps().moving`, 5000);
   }
-  return ev(`__cmwW2S('${side}', ${re}, ${im})`);
+  return ev(`__cmwW2S('L', ${re}, ${im})`);
 };
 const CI = (o) => ev(`__cmwCI(${JSON.stringify(o || null)})`);
 const ST = () => CI({ shapes: true });
@@ -64,10 +60,7 @@ const byId = (st, id) => st.list.find((s) => s.id === id);
 const last = (st) => st.list[st.list.length - 1];
 // (the steps view's plane re-fits when a tool's chip row opens or closes: a point's screen place is read once it has
 // stopped moving)
-const planeRest = async () => {
-  if (!(await ev(`document.documentElement.classList.contains('sv')`))) return;
-  await must('!__cmwSteps().moving', 4000);
-};
+const planeRest = () => must('!__cmwSteps().moving', 4000);
 const tool = async (id) => {
   const r = await clickSel(`#tools .tool[data-tool="${id}"], #constructTools .tool[data-tool="${id}"]`);
   await settle(120); await planeRest();
@@ -80,24 +73,10 @@ const dragH = async (x0, y0, x1, y1, n, dt) => {
   return drag(x0, y0, x1, y1, n, dt);
 };
 const toastText = () => ev(`(document.querySelector('#toastHost .toast > span') || {}).textContent || ''`);
-// the X → Y figure's caption, read on the classic view's figure: X there is the plain picture, which names its shapes,
-// where the steps view's plane is coloured and its caption a phase portrait's. The same scene is reloaded with
-// view=classic (the page reads its view at its load), and the page it was is loaded again after
-const capClassic = async (o) => {
-  const back = await ev('location.href'), u = new URL(back);
-  u.searchParams.set('view', 'classic');
-  await nav(u.toString());
-  // (the page opens in the view the scene saved, which the steps view may have left as Phase or the Sphere: the caption
-  // is read in X → Y on the plane, and that view put back before the page it was is loaded again)
-  const was = await ev('(() => { const v = __cmwState().view; return { main: v.main, surf: v.L ? v.L.surf : null }; })()');
-  await ev(`__cmwSetMain('xy'); __cmwSetView('L', 'plane'); 1`); await settled({ floor: 400 });
-  const c = await ev(`await (async () => { const f = await __cmwFig.build(${JSON.stringify(Object.assign({ view: 'xyL' }, o || { for: 'article', cols: 1 }))}); return f ? f.captionTex : null; })()`, 60000);
-  await ev(`__cmwSetMain(${JSON.stringify(was.main)}); ${was.surf ? `__cmwSetView('L', ${JSON.stringify(was.surf)});` : ''} 1`);
-  await nav(back);
-  return c;
-};
+// the caption of the chain's last plane drawn carried, which names the images of the shapes
+const { carriedCap } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'fig_kit.js'), 'utf8'))({ ev });
 const toasts = () => ev(`[...document.querySelectorAll('#toastHost .toast')].map((t) => t.textContent.trim())`);
-// (the chip names its tool in full on the wide plane, X's, in both views; the full names become the tile labels, so each
+// (the chip names its tool in full on the wide plane, X's; the full names become the tile labels, so each
 // suite states the label once)
 const CHIP_NAMES = [
   ['Circle through 3 points', '3-pt circle'],
@@ -504,7 +483,7 @@ const SB = {
   steps: [{ type: 'recip', params: {}, on: true }], srcView: { cx: 0.5, cy: 0.3, s: 75 }, snap: true, nextId: 60,
 };
 
-// (a page opened by a link is read once its shapes are in: the steps view takes longer to open than the classic one)
+// (a page opened by a link is read once its shapes are in: the steps view takes a while to open)
 const shapesIn = (n, ms = 20000) => must(
   `typeof __cmwCI === 'function' && __cmwCI({ shapes: true }).list.length >= ${n}`, ms, true);
 
@@ -590,9 +569,9 @@ await section('C', async () => {
   info.ruReason = await rowD(L.id);
   ok('C RU reason (inside)', info.ruReason === 'Точка внутри окружности, поэтому ни одна прямая через неё не касается окружности', info.ruReason);
   await key('z', 4); await settle(300);
-  const capRu = await capClassic();
+  const capRu = await carriedCap();
   info.capRu = capRu;
-  ok('C RU caption: «окружность, проходящая через … и касающаяся окружности … в точке …»', /окружность, проходящая через .+ и[ ~]касающаяся окружности .+ в[ ~]точке/.test(capRu || ''), capRu);
+  ok('C RU caption: «окружности, проходящей через … и касающейся окружности … в точке …»', /окружности, проходящей через .+ и[ ~]касающейся окружности .+ в[ ~]точке/.test(capRu || ''), capRu);
   const ruText = String(capRu || '').replace(/\$[^$]*\$/g, ' ').replace(/\\[A-Za-z]+/g, ' ');
   ok('C RU caption has no English words', !!capRu && !/[A-Za-z]{3,}/.test(ruText), ruText.match(/.{0,30}[A-Za-z]{3,}.{0,30}/g));
   await grab();
@@ -702,7 +681,7 @@ await section('D', async () => {
 await section('E', async () => {
   // the six captions, EN and RU (SB: K, the line case, the disc, the outside, the tangent at T, the tangent from P)
   await view(1440, 900, false, false);
-  const cap = () => capClassic();
+  const cap = () => carriedCap();
   await load(NS + 'e1', SB); await settle(900);
   info.capEn = await cap();
   const en = info.capEn || '';
@@ -714,7 +693,7 @@ await section('E', async () => {
   await nav(`${U}?ns=${NS}e1&lang=ru`);
   info.capRu = await cap();
   const ru = info.capRu || '';
-  ok('E RU: окружность, проходящая через … и касающаяся окружности … в точке …', /окружност[ьи], проходящ(ая|ей) через .+ и[ ~]касающ(аяся|ейся) окружности .+ в[ ~]точке/.test(ru), ru);
+  ok('E RU: окружности, проходящей через … и касающейся окружности … в точке …', /окружности, проходящей через .+ и[ ~]касающейся окружности .+ в[ ~]точке/.test(ru), ru);
   ok('E RU: прямая …, круг, ограниченный окружностью …, внешность окружности …', /прям(ая|ой), проходящ(ая|ей) через .+ и[ ~]касающ(аяся|ейся)/.test(ru) && /круг(а)?, ограниченн(ый|ого) окружностью, проходящей через/.test(ru) && /внешност[ьи] окружности, проходящей через/.test(ru), ru);
   ok('E RU: касательная к … в точке …; касательная к …, проходящая через …', /касательн(ая|ой) к[ ~]окружности .+ в[ ~]точке/.test(ru) && /касательн(ая|ой) к[ ~]окружности .+, проходящ(ая|ей) через/.test(ru), ru);
   ok('E RU caption has no English words', !!ru && !/[A-Za-z]{3,}/.test(ru.replace(/\$[^$]*\$/g, ' ').replace(/\\[A-Za-z]+/g, ' ')), ru.replace(/\$[^$]*\$/g, ' ').match(/.{0,30}[A-Za-z]{3,}.{0,30}/g));
@@ -826,10 +805,7 @@ await section('G', async () => {
     { shapes: [], steps: [{ type: 'recip', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 80 }, nextId: 50 }
   );
   await settle(600);
-  const SV = await ev(`document.documentElement.classList.contains('sv')`);
-  // (the steps view's last plane holds the circle; standards-ok: the classic view's case drew a target circle in Y's pane,
-  // not drawn since #994)
-  if (!SV) return;
+  // (the steps view's last plane holds the circle)
   const SG = {
     shapes: [
       { id: 'g0', kind: 'point', p: [-1, -1.5], ci: 0, visible: true },

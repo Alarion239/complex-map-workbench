@@ -21,14 +21,14 @@ const GREY_SPREAD = 3, GREY_LO = 100, GREY_HI = 130, INSET = 0.9;
 const SETTLE_MS = 60000;
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const names = exampleNames();
-const EXAMPLE = names.indexOf('The Douady–Hubbard map');
-ok('the example The Douady–Hubbard map is in the guide', EXAMPLE >= 0, names.length);
+// (the Douady–Hubbard map's scene, one Φ_M step with six rays and three equipotentials, loaded as a tour scene is; standards-ok: it is no gallery example, so there is none to find in the guide)
+const DH_SCENE = { shapes: [...['0', '1/3', '2/3', '1/7', '2/7', '1/2'].map((t, i) => ({ kind: 'dhray', theta: t, c: null, ci: i })), ...[1.02, 1.1, 1.5].map((r, i) => ({ kind: 'dheq', r, c: null, ci: 6 + (i % 2) }))], steps: [{ type: 'dh', params: { N: 64 } }], rightMode: 'color', view: { cx: -0.6, cy: 0, s: 150 } };
 await view(1200, 800, false, false);
 await go(`http://localhost:${PORT}/test.html?ns=svhatch${Date.now()}&view=steps`);
 await settled({ max: SETTLE_MS, until: 'typeof __cmwExample === "function" && typeof __cmwSteps === "function" && !!window.GLR' });
-await ev(`__cmwExample(${EXAMPLE}); 1`);
+await ev(`__cmwScene(${JSON.stringify(DH_SCENE)}); 1`);
 await settled({ max: SETTLE_MS, until: '__cmwSteps().ready.ready' });
-await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: 'all', surf: 'plane' }), 1`);
+await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'all', surf: 'plane' }), 1`);
 const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const park = async (x) => {
   await ev(`__cmwSteps({ x: ${x} }), 1`);
@@ -73,7 +73,7 @@ if (EXAMPLE_MESH >= 0) {
   await settled({ max: SETTLE_MS, until: 'typeof __cmwExample === "function" && typeof __cmwSteps === "function" && !!window.GLR' });
   await ev(`__cmwExample(${EXAMPLE_MESH}); 1`);
   await settled({ max: SETTLE_MS, until: '__cmwSteps().ready.ready' });
-  await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: 'all', surf: 'plane' }), 1`);
+  await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'all', surf: 'plane' }), 1`);
   ok('mesh: plane 0 settles', await park(0), null);
   ok(`mesh: the glide frame at u = ${DEPART_U} settles`, await park(DEPART_U), null);
   const m = await ev('(() => { const g = __cmwSteps().glide; return g && { path: g.path, u: g.u, view: g.view, w: g.w, h: g.h }; })()');

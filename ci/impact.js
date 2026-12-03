@@ -82,11 +82,19 @@ const MAP = [
   ['src/app/19-phone.js', ui('phone')],                                                     // the phone layout's adapter (#385)
   ['src/app/19-shell.js', ui('desktop', 'phone', 'layout')],                                       // the header, its menus, the panels and drawers (#385)
   ['src/app/19-steps-fit.js', ui('views', 'desktop', 'phone', 'layout')],                           // the thread's and the head's fit, a part of the steps view
+  ['src/app/19-glide-ties.js', ui('views', 'desktop', 'phone')],                                   // a glide's sheet copies where sheets k and −k overlap, a part of the steps view
   ['src/app/19-steps-gate.js', ui('views', 'desktop', 'phone', 'layout')],                          // the Play gate, a part of the steps view
   ['src/app/19-steps-poles.js', ui('views', 'desktop', 'phone', 'layout')],                         // the glide's pole tracks, a part of the steps view
+  ['src/app/19-steps-ring.js', ui('views', 'desktop', 'phone', 'layout')],                          // the outer ring's size about the whole plane's mesh, a part of the steps view
   ['src/app/19-steps-view.js', ui('views', 'desktop', 'phone', 'layout')],                         // the steps view (#366 prototype)
+  ['src/app/19-steps-strip.js', ui('views')],                                                   // the steps view's strips along a cut's lips (#1108)
   ['src/app/19-thread-edit.js', ui('views', 'desktop', 'phone', 'layout')],                        // chain editing on the thread, a part of the steps view
+  ['src/app/19-steps-arrive.js', { core: true, areas: ['views'] }],                             // the steps view's glide frames near arrival: the departure plane's no-value colour fades out
+  ['src/app/19-steps-warp.js', { core: true, areas: ['views'] }],                               // the steps view's glide departure: a pace that does not depend on the zoom
   ['src/app/19-steps-ahead.js', { core: true, areas: ['views'] }],                              // the steps view's render-ahead frames (#1339; its suite is in the exact shard)
+  ['src/app/19-steps-half.js', { core: true, areas: ['views'] }],                               // the steps view's glide frames' kept layers: the plots, and the half-resolution colour layer
+  ['src/app/19-steps-choice.js', { core: true, areas: ['views'] }],                             // the steps view's choices made while a loaded chain waits to be adopted (#2892, #2919)
+  ['src/app/19-steps-coarse.js', { core: true, areas: ['views'] }],                             // the pulled-back regions' bands by a coarse mask and a pass over the pixels it reaches
   ['src/app/19-floor-pick.js', ui('views', 'desktop', 'phone')],                                   // the steps view's floor picker, the Pick tool (#1982)
   ['src/app/19-readout.js', ui('views', 'desktop', 'phone')],                                      // a stage disc's readout card in the Inspector (#1983)
   ['src/app/19-glide-tile.js', ui('views', 'desktop', 'phone', 'layout')],                         // the glide's formula tile over the left plane (#1533)
@@ -101,7 +109,7 @@ const MAP = [
   ['src/app/20-init.js', full('the app\'s start-up')],                                     // (its area wiring is in the areas' parts: #385)
   ['src/app/21-test-hooks.js', { hooks: true }],                                           // window.__cmw*: what calls them
   ['src/app/22-start.js', full('the app\'s start')],
-  ['src/app/{02-gpu-regions,03-exact-images,05-colour-standin,07-preimages-integrals}.js', { core: true }],   // regions, exact images, the colour plot's stand-in, preimages
+  ['src/app/{02-gpu-regions,03-exact-images,03-glide-rev,03-glide-revwait,05-colour-standin,07-preimages-integrals}.js', { core: true }],   // regions, exact images, glides by series reversion and their tables' wait, the colour plot's stand-in, preimages
   ['src/app/04-labels-zeros-poles.js', ui('views', 'constructions')],                     // labels, zeros and poles
   ['src/app/05-panes-rulers.js', chipLines(ui('views', 'desktop', 'phone'))],             // view fitting, panes, rulers (and the chip's lines)
   ['src/app/06-deformation.js', ui('deform')],                                             // the deformation
@@ -117,7 +125,7 @@ const MAP = [
   ['src/app/17-tour.js', ui('tour')],
   // the WebGL renderer (src/gl/: gl.js in parts): T2, and the views shards where it draws the 3D scenes
   // (and a line that declares, numbers or sets a uniform, the suites that read the programs' sources: glsrc)
-  ['src/gl/{01-state-glsl-2d,02-glsl-inverse,04-programs-resources,05-frames-2d-draws,07-inverse-api}.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']] }],
+  ['src/gl/{01-colorplot,01-state-glsl-2d,02-glsl-inverse,03-carry-strip,04-programs-resources,05-frames-2d-draws,06-carry-strip,06-inverse-coarse,07-inverse-api}.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']] }],
   ['src/gl/{03-carry-far,03-glsl-3d,03-glsl-carry,03-carry-refine,06-draws-3d,06-carry-copies,06-carry-far,06-carry-refine,06-carry-sheets,06-carry-walls,06-land-carry-hooks,06-land-gap-hooks,06-land-refine,06-land-stand-ins}.js', { core: true, areas: ['views'], lines: [[GL_UNIFORM, 'glsrc']] }],   // the Landscape, the sphere; the carried surface's refinement, far ring and copies, the carried sheets' far ring (and its test hooks)
   ['src/view.js', full('the planes\' view transform, under every area')],
   ['build.py', full('the build itself')],
@@ -150,7 +158,7 @@ const MAP = [
   ['src/page.html', chipLines(Object.assign(ui('desktop', 'phone', 'layout'), { lines: [[EXPORT_DIALOG, 'export']] }))],
   ['src/desk.css', chipLines(ui('desktop', 'phone', 'layout'))],             // the desktop styles, and the Inspector's in the phone's sheet (#385); the chip's lines
   // the maths and the renderer: T2, and the shards that draw or compute exactly
-  ['src/{cx,symbolic,parse,funcs,natpaths,sheets,formulasteps,derivs,invops,invpatterns,inverse,critical,pieces,recognize,calc,regionlines,region,curves,sphere,glslroots,glsl}.js', { core: true }],
+  ['src/{cx,symbolic,parse,funcs,natpaths,sheets,formulasteps,derivs,newtray,zoompane,invops,invpatterns,inverse,critical,pieces,recognize,calc,regionlines,region,curves,sphere,glslroots,glslrev,reversion,revworker,glsl}.js', { core: true }],
   ['src/{palette,homrange}.ts', { core: true }],
   // the generators of the tables in src/ and their inputs
   ['tools/{it_table,ru_extra}.json', ui('i18n')],

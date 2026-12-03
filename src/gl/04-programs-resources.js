@@ -4,7 +4,9 @@
     // set uPeelD for each draw)
     uPeelD: 16, uBehind: 17,
     // (the NEWT roots pass, 07-inverse-api.js: the main inverse program reads uNrTex*, the roots program uNrPrev*; never both)
-    uNrTex0: 6, uNrTex1: 7, uNrTex2: 8, uNrTex3: 9, uNrTex4: 10, uNrTex5: 11, uNrPrev0: 6, uNrPrev1: 7, uNrPrev2: 8, uNrPrev3: 9, uNrPrev4: 10, uNrPrev5: 11 };
+    uNrTex0: 6, uNrTex1: 7, uNrTex2: 8, uNrTex3: 9, uNrTex4: 10, uNrTex5: 11, uNrPrev0: 6, uNrPrev1: 7, uNrPrev2: 8, uNrPrev3: 9, uNrPrev4: 10, uNrPrev5: 11,
+    // (a REV op's series-reversion table, GLSLRev: its cells and its index, 07-inverse-api.js's revBind)
+    uRevCells: 18, uRevIdx: 19 };
   // ZETA_LIB's table uLogK of ln k (k = 0 .. 131, four to a uniform row; entry 0 is 1, the mark that it is filled). The GPU draws it once,
   // with the log the zeta loops call: a vertex shader's transform feedback, read back, so each entry is what log(float(k))
   // gives there. If that pass cannot run, the host's float32 logs stand in
@@ -438,11 +440,9 @@ float wabs(vec2 w) {
   // -> the number started
   // (the Landscape's edge passes are started by landHeights alone, in the map mode it draws)
   const EDGE_PROGS = ['landEdgeS', 'landEdge2'];
-  // The steps view (setStepsView): it draws the Landscape's heights, surface and floor (LAND_MODE0) in map mode 0 only, at
-  // rest and under a glide's carry (whose own programs are landCarry*), so they are planned in no other map mode
+  // The steps view draws the Landscape's heights, surface and floor (LAND_MODE0) in map mode 0 only, at rest and under a
+  // glide's carry (whose own programs are landCarry*), so they are planned in no other map mode
   const LAND_MODE0 = ['landTF', 'land', 'floor'];
-  let stepsView = false;
-  function setStepsView(on) { stepsView = !!on; }
   // (the programs prestartModes starts, started or not: each chain program the views draw for the current chain, in
   // each of these map modes; a view's no pane shows is none of them, e.offView)
   function modesPlan(modes) {
@@ -450,7 +450,7 @@ float wabs(vec2 w) {
     if (sideMode || !cur.info) return out;
     for (const e of [...progs.values()]) {
       if (!e.chain || e.inv || e.side || e.offView || e.key !== cur.key || e.mode !== 0 || EDGE_PROGS.includes(e.name)) continue;
-      if (stepsView && LAND_MODE0.includes(e.name)) continue;
+      if (LAND_MODE0.includes(e.name)) continue;
       for (const m of modes) {
         const mm = modeOf({ mode: m });
         if (mm) out.push({ name: e.name, mode: mm, id: progId(e.name, cur, { mode: mm }) });
@@ -856,15 +856,29 @@ float wabs(vec2 w) {
     return true;
   }
   // uniform helpers (missing uniforms are optimised away: location null is a no-op)
+  // A program keeps its uniforms, so a scalar set to the value it holds is skipped (each a call through the browser's
+  // command buffer). The values held are kept per link, under the program's table of locations: a program linked again has
+  // none. No other call sets a uniform that these helpers set.
+  const UHELD = new WeakMap();
+  // -> true: program P holds the k components a, b, c, d of its uniform n already; else they are kept as held, and false
+  function uHeld(P, n, k, a, b, c, d) {
+    let m = UHELD.get(P.loc);
+    if (!m) UHELD.set(P.loc, m = Object.create(null));
+    let h = m[n];
+    if (h && Object.is(h[0], +a) && (k < 2 || Object.is(h[1], +b)) && (k < 3 || Object.is(h[2], +c)) && (k < 4 || Object.is(h[3], +d))) return true;
+    if (!h) h = m[n] = new Float64Array(4);
+    h[0] = a; h[1] = b; h[2] = c; h[3] = d;
+    return false;
+  }
   const L_ = (P, n) => P.loc[n] ?? null;
-  const u1f = (P, n, v) => gl.uniform1f(L_(P, n), v);
-  const u1i = (P, n, v) => gl.uniform1i(L_(P, n), v);
+  const u1f = (P, n, v) => { const l = L_(P, n); if (l && !uHeld(P, n, 1, v)) gl.uniform1f(l, v); };
+  const u1i = (P, n, v) => { const l = L_(P, n); if (l && !uHeld(P, n, 1, v)) gl.uniform1i(l, v); };
   const u1iv = (P, n, v) => { const l = L_(P, n); if (l) gl.uniform1iv(l, v); };
   const u1fv = (P, n, v) => { const l = L_(P, n); if (l) gl.uniform1fv(l, v); };
-  const u2f = (P, n, a, b) => gl.uniform2f(L_(P, n), a, b);
-  const u3 = (P, n, v) => gl.uniform3f(L_(P, n), v[0], v[1], v[2]);
-  const u4f = (P, n, a, b, c, d) => gl.uniform4f(L_(P, n), a, b, c, d);
-  const u2i = (P, n, a, b) => gl.uniform2i(L_(P, n), a, b);
+  const u2f = (P, n, a, b) => { const l = L_(P, n); if (l && !uHeld(P, n, 2, a, b)) gl.uniform2f(l, a, b); };
+  const u3 = (P, n, v) => { const l = L_(P, n); if (l && !uHeld(P, n, 3, v[0], v[1], v[2])) gl.uniform3f(l, v[0], v[1], v[2]); };
+  const u4f = (P, n, a, b, c, d) => { const l = L_(P, n); if (l && !uHeld(P, n, 4, a, b, c, d)) gl.uniform4f(l, a, b, c, d); };
+  const u2i = (P, n, a, b) => { const l = L_(P, n); if (l && !uHeld(P, n, 2, a, b)) gl.uniform2i(l, a, b); };
   const uM4 = (P, n, m) => gl.uniformMatrix4fv(L_(P, n), false, m);
   function use(P, map) {
     gl.useProgram(P.p);
@@ -963,7 +977,7 @@ float wabs(vec2 w) {
   // bind the LUT (unit 0) and the palette's texels (unit 14), and set the program's uPal
   function bindLut(P) {
     if (P.loc.uLut) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, lut()); }
-    if (P.loc.uPal) gl.uniform1i(P.loc.uPal, palId);
+    u1i(P, 'uPal', palId);
     if (P.loc.uPalT && palData) {
       gl.activeTexture(gl.TEXTURE14);
       if (!palTex) {
@@ -1212,6 +1226,12 @@ float wabs(vec2 w) {
   const PRE_BYTES = 32 * 1024 * 1024;
   let preBytes = 0;
   const preAll = new Map();   // res -> true, least recently drawn first
+  // a pre-mapped mesh's attributes besides its position, from the buffer bound now in its layout (createPreMesh's: pc
+  // position floats, then the four attributes, the triangle and its cart flag): locations 1, 2 and 4
+  function preAttribs(pc) {
+    const stride = (pc + 6) * 4;
+    attrib(1, 4, stride, pc * 4, 0); attrib(2, 1, stride, (pc + 4) * 4, 0); attrib(4, 1, stride, (pc + 5) * 4, 0);
+  }
   // d: SphereMesh.publish() -> res {kind: 'pre', n (triangles), count (vertices), sph, org}
   function createPreMesh(d) {
     if (!ok || !d || !d.n) return null;
@@ -1229,7 +1249,7 @@ float wabs(vec2 w) {
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    attrib(0, pc, stride * 4, 0, 0); attrib(1, 4, stride * 4, pc * 4, 0); attrib(2, 1, stride * 4, (pc + 4) * 4, 0); attrib(4, 1, stride * 4, (pc + 5) * 4, 0);
+    attrib(0, pc, stride * 4, 0, 0); preAttribs(pc);
     gl.bindVertexArray(null);
     const res = { kind: 'pre', buf, vao, n, count: 3 * n, sph, org: (d.origin || [0, 0]).slice(), bytes: data.byteLength, vaos: new Map(), skips: [] };
     preAll.set(res, true); preBytes += res.bytes;
@@ -1249,12 +1269,13 @@ float wabs(vec2 w) {
   // st.carry.s = T), its depth the sheet key, st.depth shared as drawRegionCarry's; st.preZ: the mesh's vP is the
   // source point itself (graph paper's mesh), not its polar coordinates; st.carry.w: each vertex's colour-plane point
   // comes with the mesh (setPreW), a program without the chain (regionPW), the stand-in while regionPK links, not in the
-  // Cauchy style (it has the plot's colour, not the Cauchy integral's); -> true when drawn, false while its program
-  // compiles
+  // Cauchy style (it has the plot's colour, not the Cauchy integral's); st.posed (flat): the vertices at the positions
+  // setPrePos gave the mesh, not the ones it was built with; -> true when drawn, false while its program compiles (and
+  // with st.posed, before setPrePos)
   function drawPreMapped(res, st) {
     if (!ok || !res || !res.n) return false;
     const sph = !!st.sphere, carry = !!st.carry && !sph;
-    if (carry && st.carry.w && (!res.wBuf || carryCauchyOn(st.carry))) return false;
+    if ((carry && st.carry.w && (!res.wBuf || carryCauchyOn(st.carry))) || (st.posed && (sph || !res.gvao))) return false;
     const P = carry ? (st.carry.w ? program('regionPW') : program(carryCauchyOn(st.carry) ? 'regionPKZ' : st.carry.s === st.carry.T ? 'regionPKid' : 'regionPK', st.map)) : program(sph ? 'regionSP' : 'regionP');
     if (!P) return false;
     // (moved to the end: preAll is kept least recently drawn first, the order its byte cap drops meshes in)
@@ -1282,8 +1303,8 @@ float wabs(vec2 w) {
     }
     // (the default framebuffer has a depth buffer; any other target draws in the leaf order)
     const k = !sph && st.key && st.key.win && (peelOn || resOn || gl.getParameter(gl.FRAMEBUFFER_BINDING) === null) ? st.key : null;
-    keyUniforms(P, k);
-    gl.bindVertexArray(res.vao);
+    keyUniforms(P, k, st.own);
+    gl.bindVertexArray(st.posed ? res.gvao : res.vao);
     if (carry) carryDraw(k, st.depth, () => gl.drawArrays(gl.TRIANGLES, 0, res.count));
     else if (k) {
       const dt = gl.isEnabled(gl.DEPTH_TEST);
@@ -1305,10 +1326,36 @@ float wabs(vec2 w) {
     if (!res.wBuf) { res.wBuf = gl.createBuffer(); res.bytes += w.byteLength; if (preAll.has(res)) preBytes += w.byteLength; }
     gl.bindBuffer(gl.ARRAY_BUFFER, res.wBuf);
     gl.bufferData(gl.ARRAY_BUFFER, w, gl.STATIC_DRAW);
-    gl.bindVertexArray(res.vao);
-    attrib(3, 3, 12, 0, 0);
+    for (const vao of [res.vao, res.gvao]) {
+      if (!vao) continue;
+      gl.bindVertexArray(vao);
+      attrib(3, 3, 12, 0, 0);
+    }
     gl.bindVertexArray(null);
     res.wKey = key;
+    return true;
+  }
+  // flat pre-mapped mesh res at other positions than it was built with (a glide frame's stand-in: its source points
+  // mapped by the frame's map on the CPU): pos, 2 floats a vertex in the mesh's order, less its origin (res.org), in a
+  // buffer of their own with a vertex array of its own (res.gvao: the mesh's other attributes, its colour-plane points
+  // once setPreW gave them), drawn with st.posed; key: what pos was computed for (res.posKey). -> false when res has no
+  // buffers (evicted, or a lost context: upload the mesh first) or is the globe's
+  function setPrePos(res, pos, key) {
+    if (!ok || !res || !res.vao || res.sph || !pos || pos.length < 2 * res.count) return false;
+    if (!res.posBuf) {
+      res.posBuf = gl.createBuffer(); res.bytes += pos.byteLength; if (preAll.has(res)) preBytes += pos.byteLength;
+      res.gvao = gl.createVertexArray();
+      gl.bindVertexArray(res.gvao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, res.buf);
+      preAttribs(2);
+      if (res.wBuf) { gl.bindBuffer(gl.ARRAY_BUFFER, res.wBuf); attrib(3, 3, 12, 0, 0); }
+      gl.bindBuffer(gl.ARRAY_BUFFER, res.posBuf);
+      attrib(0, 2, 8, 0, 0);
+      gl.bindVertexArray(null);
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, res.posBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, pos, gl.DYNAMIC_DRAW);
+    res.posKey = key;
     return true;
   }
   function destroy(res) {
@@ -1318,7 +1365,9 @@ float wabs(vec2 w) {
       if (res.vao) gl.deleteVertexArray(res.vao);
       if (res.buf) gl.deleteBuffer(res.buf);
       if (res.wBuf) gl.deleteBuffer(res.wBuf);
-      res.vao = res.buf = res.wBuf = res.wKey = null; res.n = 0; res.count = 0;
+      if (res.gvao) gl.deleteVertexArray(res.gvao);
+      if (res.posBuf) gl.deleteBuffer(res.posBuf);
+      res.vao = res.buf = res.wBuf = res.wKey = res.gvao = res.posBuf = res.posKey = null; res.n = 0; res.count = 0;
       return;
     }
     freeCache(res);

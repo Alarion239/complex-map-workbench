@@ -4,7 +4,7 @@
   // plane (flat), the globes (Y Sphere, role R; X Sphere, role L, also at stage 0) and the left plane at a focused
   // stage (role L, flat). Thumbnails (role null) draw like the right plane.
   const PHASE = { R: { flat: true, globe: true }, L: { flat: true, globe: true } };
-  const forceFwd = new Set();          // shape ids drawn forward whatever their eligibility (tests: mixed paths)
+  const forceFwd = new Set();          // shape ids drawn forward whatever their eligibility (tests: mixed paths); '__svGlide': the steps view's glides too; '__svEdgeAlt': a glide's bands by the whole path's walk (invEdgeArg)
   let hideStrokes = false;             // tests (window.__cmwHideStrokes): the shapes' strokes left out, flat, on the globes, on the Landscape's floor and in the steps view, and the steps view's layer of later planes' regions over the colour (the crack test and sv_globe_mask read the fill under them, p3_review and steps_glide_outline the stroke's own pixels)
   // the figure export's art layer (figure.js, artRender): fills only (no grid, axes, strokes, points, cuts, rulers,
   // chevrons, roots, field of view, deformation tint or outline, landscape labels); printInk: the print tones of
@@ -219,14 +219,14 @@
     }
     return v;
   }
-  function invPrep(plan, s, budget) {
+  function invPrep(plan, s, budget, a, b) {
     const key = `${plan._ck}|${winKey()}|${shapeKey(s)}`;
     let e = invPreps.get(key);
     if (e) { invPreps.delete(key); invPreps.set(key, e); return e; }
     if (budget && prepMs > 4 && shapeBounded(s)) { prepDeferred = true; return null; }
     const t0 = performance.now();
     let prep;
-    try { prep = Inverse.prepare(plan, { win: clipWin, shape: s, sing: invSing(plan) }); } catch (err) { prep = { ok: false, reason: 'prepare: ' + (err && err.message) }; }
+    try { prep = Inverse.prepare(plan, { win: keyWinFor(a, b), shape: s, sing: invSing(plan) }); } catch (err) { prep = { ok: false, reason: 'prepare: ' + (err && err.message) }; }
     prepMs += performance.now() - t0;
     e = { key, prep, box: undefined };
     invPreps.set(key, e);
@@ -481,7 +481,7 @@
     if (forceFwd.has(s.id)) return F('forced forward');
     const recs = o.recs || lastRecs, rec = recs && recs.get(s.id);
     if (rec && !rec.ok) return rec.pending ? { path: 'pending', reason: rec.reason } : F(rec.reason || 'shape record');
-    const e = invPrep(plan, s, !!o.budget);
+    const e = invPrep(plan, s, !!o.budget, m.a || 0, m.b || 0);
     if (!e) return F('preparation deferred a frame');
     if (!e.prep.ok) return F(e.prep.reason || 'shape not eligible');
     if (!offRender && viewKind === 'flat' && guardDemotes(role, s, plan, e)) return F('cost guard');
@@ -581,6 +581,12 @@
     invHomPers.set(ck, per);
     return per;
   }
+  // the screen pane's box in the frames' coordinates: the one camera every plane shares (S.srcView) over the screen pane (paneL), so a
+  // frame's departure front (InvOps.zoomCert's disc, capped by it) is one for CPU, GPU, render-ahead and an export's proxy pane alike
+  const departPane = () => viewBox(S.srcView);
+  // (the pane's box matters to a step whose glide is a polynomial's zoom with a certificate: its plans are keyed by it, the others' are not,
+  // so a pan with a glide held rebuilds no other step's plans)
+  const departKey = (b) => { if (!(b && b.nat && b.nat.kind === 'ratzoom' && b.nat.dq === 0)) return ''; const zp = departPane(); return `|${zp.x0},${zp.x1},${zp.y0},${zp.y1}`; };
   function invHomPath(s, a, k, t, singAt, end) {
     const F = (reason) => ({ path: 'forward', reason });
     if (!GLR.ok || !GLR.drawInverse || !GLChain.buildInverse) return F('no inverse renderer');
@@ -588,10 +594,15 @@
     // step has a NEWT op at t is remembered, as finding out decomposes the step)
     const base = invHomBase(a, k), skel = invHomSkeleton(a, k);
     if (!base.steps || !skel) return F(base.reason || 'no chain to plan');
-    const bk = `${a}|${k}|${t}${end ? '|end' : ''}|${chainSig[nSteps()]}`;
+    // (a glide Inside regions, not Everywhere, of the chain's first step, whose input plane holds the regions, by a series-
+    // reversion table where one covers the view, 03-glide-rev.js: asked for here, before the plans' caches, so a view that
+    // left the table's guard asks for one of its own though its plans by Newton's method are kept)
+    const rev = SV.scope === 'in' && a === 0 && k === 1, revOf = rev ? glideRevOf : null;
+    if (rev) glideRevOf(skel[k - 1]);
+    const zp = departPane(), bk = `${a}|${k}|${t}${end ? '|end' : ''}|${chainSig[nSteps()]}${rev ? `|${glideRevKey()}` : ''}${departKey(skel[k - 1])}`;
     let hk = null, byShape = invHomNewt.get(bk);
     if (byShape === undefined) {
-      try { hk = Inverse.homOps(skel[k - 1], t, { end }); } catch (e) { hk = null; }
+      try { hk = Inverse.homOps(skel[k - 1], t, { end, revOf, zoomPane: zp }); } catch (e) { hk = null; }
       byShape = !!(hk && hk.ok && hk.ops.some((o) => o.kind === 'NEWT'));
       if (invHomNewt.size >= 4096) invHomNewt.clear();
       invHomNewt.set(bk, byShape);
@@ -601,7 +612,7 @@
     if (!h) {
       const bs = skel, bh = bs.slice();
       // (ops of its own for each plan: the anchor is set on them)
-      if (!hk) try { hk = Inverse.homOps(bs[k - 1], t, { end }); } catch (e) { hk = null; }
+      if (!hk) try { hk = Inverse.homOps(bs[k - 1], t, { end, revOf, zoomPane: zp }); } catch (e) { hk = null; }
       let anchor = null;
       if (byShape && hk) try { anchor = Inverse.shapeAnchor(Inverse.planChain(base.steps, bs, a, k - 1), s, clipWin); } catch (e) { anchor = null; }
       if (anchor) for (const o of hk.ops) if (o.kind === 'NEWT') o.p.anchor = anchor;
@@ -614,6 +625,30 @@
     }
     const own = singAt && h.plan.ok && h.plan.ops.some((o) => o.kind === 'NEWT' || o.glideKey) ? singAt() : null;
     return invOwnPath(h, s, a, k, own);
+  }
+  // A glide frame's bands, Everywhere (#2889): whole's shape s (the whole plane) through step k's homotopy alone, from
+  // plane k - 1, whose points v a shape of plane j >= k - 1 tests as whole's points z (F_{0->j}(z) = F_{k-1->j}(v), v =
+  // F_{0->k-1}(z)), with fewer candidates (a non-constant polynomial's preimages of one v test the same) and a shorter
+  // chain from the walk to the shape's plane. Only when the steps before are onto but at finitely many points
+  // (Inverse.entireOp: a non-constant entire step misses at most one), so every v the walk finds but those is some z's,
+  // and when whole's band walk has no early stop by key (prepare's stopOp; the power prefix's, stopPow, is not taken in
+  // a band pass): its walk is every member, and so is this path's, its stop off (a band is every candidate's). whole
+  // with that path as edgeAlt, s its first plane, else whole itself
+  function invEdgeAlt(whole, s, k, t, singAt) {
+    if (!(k > 1) || !whole || whole.path !== 'inverse' || !whole.plan || !whole.plan.ops || (whole.prep.stopOp >= 0 && !whole.prep.stopPow)) return whole;
+    const p = invHomPath(s, k - 1, k, t, singAt);
+    if (p.path !== 'inverse' || !p.plan || !p.plan.ops) return whole;
+    const pre = whole.plan.ops.slice(0, whole.plan.ops.length - p.plan.ops.length);
+    return pre.length && pre.every(Inverse.entireOp) ? Object.assign({}, whole, { edgeAlt: Object.assign({}, p, { s: k - 1, prep: Object.assign({}, p.prep, { stopOp: -1, tail: false }) }) }) : whole;
+  }
+  // drawInverse's argument arg for a band (arg.edge) of a shape of plane k by path p: by p.edgeAlt (invEdgeAlt), from its
+  // first plane (the carry's s), when the shape lies on that plane or after and its program is ready; else arg (and with a
+  // test's __cmwForceForward(['__svEdgeAlt']))
+  function invEdgeArg(arg, p, k) {
+    const q = arg.edge && p && !forceFwd.has('__svEdgeAlt') && p.edgeAlt;
+    if (!q || k < q.s) return arg;
+    const alt = Object.assign({}, arg, { map: q.m, plan: q.plan, prep: q.prep, inv: q.inv, carry: Object.assign({}, arg.carry, { s: q.s }) });
+    return GLR.inverseState(alt) === 'ready' ? alt : arg;
   }
   // A chain that stands in for the chain itself from plane a to plane b (a glide's homotopy in its step's place,
   // invHomPath; a d/dz step's derivative formula, invDerivPath), planned with its own inverse program:
@@ -637,7 +672,7 @@
     if (!prep) {
       try {
         if (!own && (!h.sing || h.sing.k !== winKey())) h.sing = { k: winKey(), v: Inverse.keySing(h.plan, clipWin, h.per, h.wOf || null) };
-        prep = Inverse.prepare(h.plan, { win: clipWin, shape: s, sing: own || h.sing.v, per: h.per });
+        prep = Inverse.prepare(h.plan, { win: keyWinFor(a, b), shape: s, sing: own || h.sing.v, per: h.per });
       } catch (err) { prep = { ok: false, reason: 'prepare: ' + (err && err.message) }; }
       h.preps.set(wk, prep);
     }
@@ -701,15 +736,15 @@
     if (!GLR.ok || !GLR.drawInverse || !GLChain.buildInverse) return F('no inverse renderer');
     const ts = [];
     for (let k = lo + 1; k <= b; k++) if (S.steps[k - 1] && S.steps[k - 1].on !== false) ts.push([k, HR.stepTime(stepT, k, u)]);
-    const ck = `span|${a}|${lo}|${b}|${ts.map(([k, t]) => k + ':' + t).join(',')}|${chainSig[nSteps()]}`;
+    const zp = departPane(), bs0 = invHomSkeleton(a, b), ck = `span|${a}|${lo}|${b}|${ts.map(([k, t]) => k + ':' + t).join(',')}|${chainSig[nSteps()]}${ts.map(([k]) => departKey(bs0 && bs0[k - 1])).join('')}`;
     let h = invHoms.get(ck);
     if (!h) {
-      const bs = invHomSkeleton(a, b), bh = bs.slice();
+      const bs = bs0, bh = bs.slice();
       let plan = null;
       for (const [k, t] of ts) {
         if (t >= 1) continue;
         let hk = null;
-        try { hk = Inverse.homOps(bs[k - 1], t); } catch (e) { hk = null; }
+        try { hk = Inverse.homOps(bs[k - 1], t, { zoomPane: zp }); } catch (e) { hk = null; }
         if (!hk || !hk.ok) { plan = { ok: false, reason: `step ${k}'s homotopy: ${(hk && hk.reason) || 'no inverse'}` }; break; }
         if (hk.ops.some((o) => o.kind === 'NEWT')) { plan = { ok: false, reason: `step ${k}'s homotopy is inverted by Newton's method` }; break; }
         bh[k - 1] = Inverse.homBuilt(bs[k - 1], hk);
@@ -925,7 +960,10 @@
     // (the corner holds one note: the cue gives way to the "Compiling…" note on the frames that draw it, and only those;
     // and to the Play gate's message while that is up, which lies over the corner on a phone, as "Compiling…" does in
     // waitNotes)
-    if (!waitNotes(pane, role, st, now) && cornerCue && now - reptT >= CUE_DELAY_MS && !svGateMessageUp()) { const text = reptTip(reptProg), box = cornerNote(pane, text); if (box) { paneGl[role].cueBox = box; paneGl[role].cue = text; } }
+    const drew = waitNotes(pane, role, st, now);
+    // (a frame of the plane itself that draws no "Compiling…" note: none is on the canvas now; a side draw leaves the canvas's alone)
+    if (!drew && !offRender && !artMode && !sideDraw) compileUp = false;
+    if (!drew && cornerCue && now - reptT >= CUE_DELAY_MS && !svGateMessageUp()) { const text = reptTip(reptProg), box = cornerNote(pane, text); if (box) { paneGl[role].cueBox = box; paneGl[role].cue = text; } }
   }
   // the notes of a frame that waits for programs: "Preparing the GPU…" once they have waited 1.5 s, else the "Compiling…"
   // corner note once the frame has stood in for a compiling program for 300 ms; true when the "Compiling…" note was drawn
@@ -956,7 +994,12 @@
   // the compiling note: small and quiet, in the pane's lower left corner (compileBox: where it was last drawn, in the pane's CSS px,
   // with t, the time of the frame that drew it; null when the last frame that would draw it gave it no room)
   let compileBox = null;
-  function compileNote(pane, t) { const box = cornerNote(pane, $t('Compiling…')); compileBox = box && Object.assign(box, { t }); }
+  // (compileUp: the note is on the plane's canvas now, drawn by its last frame of its own, not a side draw's)
+  let compileUp = false;
+  function compileNote(pane, t) { const box = cornerNote(pane, $t('Compiling…')); compileBox = box && Object.assign(box, { t }); compileUp = !!box; }
+  // a corner note on the left plane's canvas now ("Compiling…", or the REPT cue): what stands over the corner later (the glide's
+  // formula tile, svTileSync) has the plane drawn again, so the note stands clear of it
+  const cornerNoteUp = () => compileUp || !!(paneGl.L && paneGl.L.cueBox);
   // the boxes that float over a phone plane's foot while they show, in the pane's CSS px: the context bar (bar: true), the steps view's
   // message and the landscape construction chip. The bar is where it comes to rest: while it slides in, its box less the slide's
   // translation (a frame drawn then may be the last one for a while, and its note must hold where the bar stops)
@@ -966,6 +1009,14 @@
     return [bar, document.querySelector('#toastHost .toast'), document.querySelector('#plotL > .draft-chip.cm-on')]
       .filter((el) => el && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden')
       .map((el) => { const r = el.getBoundingClientRect(), dy = slide(el); return { left: r.left - pr.left, right: r.right - pr.left, top: r.top - dy - pr.top, bottom: r.bottom - dy - pr.top, bar: el === bar }; });
+  }
+  // the steps view's glide formula tile (#svTile, "w₁ = z²") while it shows, in the pane's CSS px: it stands over the plane's lower left
+  // corner on a glide frame, on the desk as on a phone (null: not shown)
+  function tileBox(pane) {
+    const el = document.getElementById('svTile');
+    if (!el || el.hidden || !el.getClientRects().length) return null;
+    const r = el.getBoundingClientRect(), pr = pane.canvas.getBoundingClientRect();
+    return { left: r.left - pr.left, right: r.right - pr.left, top: r.top - pr.top, bottom: r.bottom - pr.top, bar: false };
   }
   const CORNER_GAP = 8;   // the corner note's gap above the plane's foot and from a box over it, px: the plane's keys' (.viewstack in phone.css)
   // a small quiet note of text in the pane's lower left corner: its box, in the pane's CSS px (null: not drawn, for want of room)
@@ -979,11 +1030,13 @@
     let top = pane.h - bh - CORNER_GAP;
     // (on a phone's plane the note's place is where it rises to with the context bar, by the bar's height while it shows, its foot level
     // with the plane's keys' (--ph-lift's bar); or, where that is not clear, the nearest place to it above or below a box floating over
-    // the plane's foot that is. Clear: whole inside the plane, CORNER_GAP from the message and the chip, and meeting neither the bar nor
-    // the plane's readout and colour key. With no such place it gives way: drawn whole or not at all, and drawn again on the first frame
-    // with room; the LED's label and #ledLive say it all the while)
-    if (Phone.isOn()) {
-      const boxes = footBoxes(pane), chips = chipBoxes(pane), bar = Phone.shownCtxBar();
+    // the plane's foot that is. Clear: whole inside the plane, CORNER_GAP from the message, the chip and the glide's formula tile, and
+    // meeting neither the bar nor the plane's readout and colour key. On the desk the tile is the one box it stands clear of. With no
+    // such place it gives way: drawn whole or not at all, and drawn again on the first frame with room; the LED's label and #ledLive
+    // say it all the while)
+    const phone = Phone.isOn(), tile = tileBox(pane);
+    if (phone || tile) {
+      const boxes = (phone ? footBoxes(pane) : []).concat(tile ? [tile] : []), chips = phone ? chipBoxes(pane) : [], bar = phone ? Phone.shownCtxBar() : null;
       const near = (o, y, g) => x0 < o.right && x0 + bw > o.left && y < o.bottom + g && y + bh > o.top - g;
       const clear = (y) => y >= 0 && y + bh <= pane.h && !boxes.some((o) => near(o, y, o.bar ? 0 : CORNER_GAP)) && !chips.some((o) => near(o, y, 0));
       const rise = top - (bar ? bar.offsetHeight : 0);

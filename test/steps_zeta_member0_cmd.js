@@ -8,6 +8,9 @@
 // It reads the pass's own target through __cmwNewtProbe (a test
 // hook: the published page has none), so it is the page's frame that is measured, not a separate program.
 // Control: the GPU's member 0 at u = 0.002 is not the CPU's at u = 0.5, and the same comparison reports it.
+// (#2864) A NEWT roots pass that is not the shown frame's leaves the probe on the shown frame: the prestart jobs, run again after
+// the frame at u = 0.002 is in, draw their glide frames (each part's middle, 0.25 and 0.75 here) in a stand-in pane of their
+// own, and the probe still reads t = 0.002.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views shard (ci/browser_shards.js).
 // Prints {pass, fails, info}.
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -68,5 +71,18 @@ info.tookMs = { ready: readyMs, frames: took };
   const r = compare(rows[U_NEAR], rows[U_FAR]);
   info.control = r;
   ok(`control: the GPU's member 0 at u = ${U_NEAR} is not the CPU's at u = ${U_FAR}, and the comparison reports it`, r.mismatch > 0, r);
+}
+// (#2864) the prestart jobs' passes after the shown frame: their NEWT roots passes in the warm stand-in pane counted, so the row
+// knows one ran after the probe was taken
+{
+  const T_OF = `(() => { const p = __cmwNewtProbe(${JSON.stringify(PTS)}); return p && p[0] ? p[0].t : null; })()`;
+  await ev(`__cmwSteps({ x: ${U_NEAR} }), 1`);
+  const shown = await settled({ only: true, max: FRAME_MS, until: `Math.abs(__cmwSteps().glide.u - ${U_NEAR}) < 1e-9 && Math.abs(${T_OF} - ${U_NEAR}) < 1e-9` });
+  await ev(`(() => { const o = GLR.newtRoots; window.__zmWarm = 0; GLR.newtRoots = function (st) { const r = o.apply(this, arguments); if (st && st.warm && r && r.state === 'drawn') window.__zmWarm++; return r; }; return 1; })()`);
+  await ev("__cmwSteps({ warmInv: false }), __cmwSteps({ warmInv: true }), __cmwSteps({ scope: 'in' }), 1");
+  const warmed = await settled({ only: true, max: FRAME_MS, until: 'window.__zmWarm > 0 && __cmwSteps().invWarm === true' });
+  const after = { shown, warmed, warmPasses: await ev('window.__zmWarm'), t: await ev(T_OF) };
+  info.warmAfterShown = after;
+  ok(`(#2864) a prestart job's NEWT roots pass after the shown frame at u = ${U_NEAR} leaves the probe on that frame (t = ${U_NEAR})`, shown.ok && warmed.ok && after.warmPasses > 0 && after.t != null && Math.abs(after.t - U_NEAR) < 1e-9, after);
 }
 return { pass: fails.length === 0, fails, info };

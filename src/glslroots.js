@@ -6,9 +6,11 @@
 // values (closedValues), and the solvers they call: ixQuad, the stable quadratic of QUAD and RAT2 (put into a program that
 // has an op of QUAD_N), and ixRoots, RAT3's and RAT4's (one that has an op of RAT_N).
 // Aberth's iteration (InvOps.newtAberth's, in float32): the sweeps that the polynomial NEWT op (GLChain's newtPolyFns) and
-// the rational ops RAT5 ... RAT<NEWT_POLY_MAX> (InvOps.opRatN by aberthRoots) share, and those ops' functions.
-// GLChain takes these names in its inverse section. Inverse is read only inside the functions, when GLChain builds a
-// program: a page may load this module without inverse.js.
+// the rational ops RAT5 ... RAT<NEWT_POLY_MAX> (InvOps.opRatN by aberthRoots) share, and those ops' functions; the
+// polynomial NEWT op's uInv values (newtPolyValues).
+// And a series-reversion table's REV op (InvOps.opRev), whose GLSL and values are GLSLRev's, and revTables, the tables of a
+// program's REV ops. GLChain takes these names in its inverse section. Inverse is read only inside the functions, when
+// GLChain builds a program: a page may load this module without inverse.js.
 const GLSLRoots = (() => {
   // an Aberth sweep has converged when its step is within NEWT_STEP_TOL (1 + |z|) (also the Newton walks' stop)
   const NEWT_STEP_TOL = '1e-5';
@@ -260,11 +262,25 @@ vec2 ixQuartic(vec2 a, vec2 b, vec2 c, vec2 d, vec2 e, int n, int k) {
   return u;
 }
 `;
+  // a polynomial zoom glide's closed form (InvOps.zoomClosed: its op o.op holds zc) has two cells more after its own, from
+  // cell k: (y0, Ry, rN), (p); inside |w − y0| < Ry its _one_b keeps only the root u with |u − p| < rN (Ry −1: none)
+  const zcCells = (o) => (o.op && o.op.p && 'zc' in o.op.p ? 2 : 0);
+  const zcTest = (o, U, k) => (zcCells(o) ? `  vec4 zc = ${U(k)};
+  if (zc.z > 0.0 && length(L.u - zc.xy) < zc.z && !(length(u - ${U(k + 1)}.xy) < zc.w)) return false;
+` : '');
+  // their values (op p: an op's parameters) from cell c
+  function zcValues(p, put, c) {
+    if (!p || !('zc' in p)) return;
+    const z = p.zc;
+    if (z) { put(c, z.y0.re, z.y0.im, z.Ry, z.rN); put(c + 1, z.p.re, z.p.im, 0, 0); } else { put(c, 0, 0, -1, 0); put(c + 1, 0, 0, 0, 0); }
+  }
   // GLSL of the functions of a closed-form op o (JOUK, QUAD, RAT2, RAT3 or RAT4), prefix P: ${P}_nb(L), the number of
   // members over L.u, and ${P}_one_b(L, b), which applies member b; U(i): the GLSL of the op's i-th uInv cell; NOR:
   // ixApply's arguments after the derivative for a member with no level (GLChain's invOpFns)
   function closedFns(o, P, U, NOR) {
     switch (o.kind) {
+      // (f⁻¹ by a series-reversion table in two textures, InvOps.opRev: GLSLRev's)
+      case 'REV': return GLSLRev.fns(P, U, NOR, Inverse.REV_MEMBERS);
       case 'JOUK': return `int ${P}_nb(Lf L) { return ixFin(L.u) ? 2 : 0; }
 bool ${P}_one_b(inout Lf L, int b) {
   vec2 w = L.u;
@@ -280,7 +296,7 @@ bool ${P}_one_b(inout Lf L, int b) {
   vec2 r0, r1;
   ixQuadratic(a, bb, cc, r0, r1);
   vec2 u = b == 0 ? r0 : r1;
-  return ixApply(L, u, cinv(2.0 * cmul(a, u) + bb), ${NOR});
+${zcTest(o, U, 2)}  return ixApply(L, u, cinv(2.0 * cmul(a, u) + bb), ${NOR});
 }
 `;
       case 'RAT2': return `int ${P}_roots(vec2 w, out vec2 r0, out vec2 r1) {
@@ -343,7 +359,7 @@ bool ${P}_one_b(inout Lf L, int b) {
       for (int c = 0; c < ${n - 1}; c++) if (c < b && cx_abs(u - ${F}(${A}, n, c)) <= r) return false;
     }
   }
-  return ixApply(L, u, cinv(cdiv(g, cmul(qu, qu))), ${NOR});
+${zcTest(o, U, 2 * half)}  return ixApply(L, u, cinv(cdiv(g, cmul(qu, qu))), ${NOR});
 }
 `;
       }
@@ -357,6 +373,7 @@ bool ${P}_one_b(inout Lf L, int b) {
     const p = o.p || {};
     const z = (v) => v || CX.C(0, 0);
     switch (o.kind) {
+      case 'REV': GLSLRev.values(p.tab, put, c); break;
       case 'QUAD': put(c, p.a.re, p.a.im, p.b.re, p.b.im); put(c + 1, p.c.re, p.c.im, 0, 0); break;
       case 'RAT2': {
         const [P0, P1, P2] = p.P.map(z), [Q0, Q1, Q2] = p.Q.map(z);
@@ -365,8 +382,23 @@ bool ${P}_one_b(inout Lf L, int b) {
       }
     }
   }
-  return { NEWT_STEP_TOL, aberthFns, evFns, sweepFns, orderFns, ratAberthFns, RAT_N, QUAD_N, ixRoots, ixQuad, closedFns, closedValues };
+  // the series-reversion tables of an inverse program's REV ops (GLChain.buildInverse's op records), each once
+  const revTables = (ops) => [...new Set(ops.filter((o) => o.kind === 'REV').map((o) => o.op.p.tab))];
+  // the uInv values of a polynomial NEWT op (InvOps.opNewt with deg; its parameters p): (t, de) at cell c, its
+  // coefficients a_0 ... a_deg two to a cell from cell a, and its zoom certificate (p, Rw, Rz) at cell z, Rw -1 where it
+  // has none: the layout glsl.js's newtPolyFns reads (its cells: GLChain's ixSlots and newtCertCell)
+  function newtPolyValues(p, put, c, a, z) {
+    put(c, p.t, p.de, 0, 0);
+    for (let k = 0; k <= p.deg; k += 2) {
+      const u = p.a[k], v = k + 1 <= p.deg ? p.a[k + 1] : CX.C(0, 0);
+      put(a + k / 2, u.re, u.im, v.re, v.im);
+    }
+    if (p.cert) put(z, p.cert.p.re, p.cert.p.im, p.cert.Rw, p.cert.Rz);
+    else put(z, 0, 0, -1, 0);
+  }
+  return { NEWT_STEP_TOL, aberthFns, evFns, sweepFns, orderFns, ratAberthFns, RAT_N, QUAD_N, ixRoots, ixQuad, closedFns, closedValues, revTables, newtPolyValues, zcCells, zcValues };
 })();
 import { CX } from './cx.js';
 import { Inverse } from './inverse.js';
+import { GLSLRev } from './glslrev.js';
 export { GLSLRoots };

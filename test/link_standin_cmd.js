@@ -17,6 +17,14 @@
 //   carried job rests until its work fits its budget, then finishes, and the rings are in colour. A carried job that
 //   stops short of its points (past CARRIED_MAX on a slow machine) is a timing row alone: the colour rows after it pass
 //   without comparing anything (their `short` guards), so a budget stop shows only as that row;
+// - a glide frame past the colour plane drawn by the carried meshes (z² then z + 0.2 conj(z), parked at x = 1.5,
+//   colour plane z and w₁): the pane is coloured from the linking SphereMeshes, their vertices mapped by the frame's map
+//   on the CPU, the frame still pending; on release no frame is pending with nothing drawn, and the held points had the
+//   carried colour's colours; the stand-in's positions come from the map on the CPU (cpuAt): a corner where the map
+//   throws or gives no value (null) is no value, its triangle left out, not an error mid-frame; and 1/z then z +
+//   0.2 conj(z), colour plane w₁, whose mesh holds z = ∞ in its cart 2 triangles;
+//   and, under Inside regions (a disc), the same frame at colour planes z and w₁: the stand-in writes the frame's alpha too, as the regions'
+//   mask is drawn by programs that link as the colour's do, so the colour is kept where the stand-in's mesh is;
 // - the carried colour from the SphereMeshes while their chain's programs link (colour plane z, T = 0): the default
 //   example's w₁, the colour layer alone (bare). Held, it is the carried colour itself: against the exact pass's frame
 //   once linked, at least 99 % of the points it colours within 3 levels, and every point of rings about the colour's
@@ -58,7 +66,7 @@ const releaseFrames = async (fn, verdict) => {
 await view(1440, 900, false);
 const ns = 'lsi' + Date.now();
 await load(ns, {});
-await ev('(__cmwExample(15), 1)');
+await ev(`(__cmwExample(${exampleNames().indexOf('The derivative in the chain')}), 1)`);
 await adopted();
 await ev('(__cmwSteps({ T: 0, go: 99, now: true }), 1)');
 await sleep(3000);
@@ -245,6 +253,68 @@ for (const [name, scene, slow] of [['zero', 'zero', 1], ['pole', 'pole', 1], ['s
   const linkedW = await settled({ max: 20000 });
   const rw = info['carried' + name] = Object.assign(K.tally(heldPx, (await K.lpx(ring)).px, { tol: 16, note: (k) => ({ px: [4, 8, 12][Math.floor(k / 12)], i: k % 12 }) }), { held: hw, job, pending, linked: linkedW, after: await ev('GLR.frameStatus().pending') });
   ok(`the carried colour past colour plane w₁ about its ${name} (w₂ = 0), the links held: every point within 16 levels of the linked frame`, short || (hw.ok && pending === true && linkedW.ok && rw.after === false && rw.n >= 30 && rw.wrong === 0), rw);
+}
+// a glide frame past the colour plane, drawn by the carried meshes (no inverse plan): z² then z + 0.2 conj(z), parked at
+// x = 1.5 (between w₁ and w₂), Everywhere, cold with every link held, colour plane z (T = 0) and w₁ (T = 1): while the
+// links are held the pane is coloured from the linking SphereMeshes, their vertices mapped by the frame's map on the
+// CPU, the frame pending; on release no frame draws nothing; once linked, the held points had the carried colour's
+// colours (at least 90 % of them within 24 levels). (The camera off z = 0: z² takes z and -z to one point, and about the
+// window's centre their sheet keys tie, which the linked meshes' key, unstepped, breaks by the mesh's placement; off it
+// the key tells them apart and both draws show the same sheet)
+// (the last two scenes: Inside regions, a disc, colour planes z and w₁. The third: 1/z, whose SphereMesh holds z = ∞ in cart 2 triangles, P = 1/z. The fourth: z² at T = 0 with the camera at
+// z = 0, where z and -z reach one point and their sheet keys tie: the stand-in draws through the resolve of ties, as the linked
+// frame does, and through the layers at the default opacity, below 1, as it does: a dense grid of the whole pane is the
+// linked frame's colours (within 12 levels), not the other sheet's or the front sheet's alone)
+for (const [T, inf, tie, inside] of [[0, false, false], [1, false, false], [1, true, false], [0, false, 1], [0, false, 2], [0, false, false, true], [1, false, false, true]]) {
+  const tag = `glideT${T}${inf ? 'inf' : ''}${tie ? 'tie' + tie : ''}${inside ? 'in' : ''}`, nsg = 'lsg' + T + (inf ? 'i' : '') + (tie ? 't' + tie : '') + (inside ? 'n' : '') + Date.now(), what = `${T ? 'w₁' : 'z'}${inf ? ' (1/z: the mesh holds z = ∞)' : ''}${tie ? ` (the camera at z = 0: the sheet keys tie, opacity ${tie === 2 ? '1' : 'below 1'})` : ''}${inside ? ' (Inside regions: a disc)' : ''}`, view = tie ? {} : { srcView: { cx: 0.5, cy: 0.25, s: 90 } }, nG = tie || inside ? [48, 30] : [16, 10], share = inside ? 0.1 : 0.6;
+  await seed(nsg, inf ? { steps: [{ type: 'custom', params: { expr: '\\frac{1}{z}' } }, { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 } }], ...view, sv: { at: 1, T, scope: 'all', surf: 'plane' } }
+    : { steps: [{ type: 'pown', params: { n: 2 } }, { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 } }], ...view, ...(inside ? { shapes: [{ kind: 'disc', c: [0, 0], r: 1.5, id: 's1' }] } : {}), sv: { at: 1, T, scope: inside ? 'in' : 'all', surf: 'plane' } });
+  await go(`${base}/test.html?ns=${nsg}&glhold`);
+  await settled({ max: 20000, panes: false, until: loaded });
+  // (the layers' gates, for the first tie scene's info: the idle job's GLR.carryLayersReserve calls (time, opacity) and each
+  // GLR.carryLayers call (opacity, noCompile) with whether it drew (null: the layers could not be drawn: the program not
+  // linked, one layer, or no peel target))
+  if (tie === 1) await ev(`(() => { const R = GLR.carryLayersReserve, L = GLR.carryLayers, g = window.__layerGates = { reserve: [], layers: { n: 0, nul: 0, last: null } };
+    GLR.carryLayersReserve = function (a) { if (g.reserve.length < 5) g.reserve.push({ at: Math.round(performance.now()), alpha: a }); return R.apply(this, arguments); };
+    GLR.carryLayers = function (a, draw, band, ord, noCompile) { const r = L.apply(this, arguments); g.layers.n++; if (r === null) g.layers.nul++; g.layers.last = { alpha: a, noCompile: !!noCompile, drew: r }; return r; };
+    return 1; })()`);
+  // (the first tie scene keeps the default opacity, below 1, where the linked frame composites every covering sheet: the two of z²;
+  // the second is at opacity 1, where the stand-in resolves the tie alone)
+  // (the layers' program is made ahead by the page's idle job, as the stand-in starts no compile of its own: the wait ends on a
+  // frame drawn through the layers)
+  await ev(`${tie === 1 ? '' : "__cmwSet('alpha', 1), "}__cmwSteps({ park: 1.5 }), 1`);
+  const parked = await settled({ only: true, max: 30000, until: `(() => { const s = __cmwSteps(); return Math.abs(s.x - 1.5) < 1e-9 && s.T === ${T} && s.moving; })()` });
+  const Pg = await K.paneOf(), ptsG = K.grid(Pg, 16, 10);
+  // (in colour: at least 60 % of a 16 x 10 grid of the pane's points, once at least 100 of them are read, in a frame of
+  // the parked place: the stand-in's positions mapped by its map (__cmwCarried().pos), not the plane drawn before the park)
+  const gWait = await settled({ only: true, max: 60000, until: `(() => { if (${carriedShort}) return true; if (!(__cmwCarried() && __cmwCarried().pos)) return false; if (${tie === 1} && !GLR.carryLayerFrames()) return false; const q = ${K.pxIn(ptsG)}.px.filter(Boolean).map((p) => p[4]); return q.length >= 100 && q.filter((p) => Math.max(p[0], p[1], p[2]) - Math.min(p[0], p[1], p[2]) > 40).length >= ${share} * q.length; })()` });
+  const gPx = (await K.lpx(K.grid(Pg, nG[0], nG[1]))).px;
+  // (1/z: the image of z = ∞ is w₁ = 0, which the frame's map keeps at 0, so rings of 12 points about the plane's origin, 4, 8 and
+  // 12 px out, are the cart 2 triangles' points, and are held against the linked frame too)
+  const ringG = inf ? [4, 8, 12].flatMap((r) => Array.from({ length: 12 }, (_, i) => [r / Pg.v.s * Math.cos(2 * Math.PI * (i + 0.5) / 12), r / Pg.v.s * Math.sin(2 * Math.PI * (i + 0.5) / 12)])) : null;
+  const ringHeldG = ringG && (await K.lpx(ringG)).px;
+  const gi = info[tag] = { parked, wait: gWait, job: await carried(), hue: await hue(), pending: await ev('GLR.frameStatus().pending'), sv: await ev('(() => { const s = __cmwSteps(), g = s.glide; return { x: s.x, T: s.T, core: s.core, glide: g && { b: g.b, u: g.u, path: g.path, reason: g.reason } }; })()') };
+  // (the first tie scene: which of the layers' gates held, read once the wait has ended: the calls above, the carryLayers
+  // program's state (GLR.landProgs: absent when no reserve or layered frame asked for it), the opacity and the layered frames)
+  if (tie === 1) gi.gates = await ev("Object.assign({}, window.__layerGates, { prog: GLR.landProgs().filter((x) => /^carryLayers\\|/.test(x)), alpha: __cmwKeys().alpha, frames: GLR.carryLayerFrames(), now: Math.round(performance.now()) })");
+  const shortG = !!gi.job && gi.job.end === 'budget';
+  ok(`timing: the glide frame past colour plane ${what}: its carried job finished, within CARRIED_MAX`, !shortG, gi.job);
+  if (T === 0 && !inf) {
+    const at = { none: await ev("__cmwCpuAt('null')"), thrown: await ev("__cmwCpuAt('throw')"), id: await ev("__cmwCpuAt('id')") };
+    info.cpuAt = at;
+    ok('the stand-in\'s CPU map (cpuAt): no value where the map gives none or throws, its value otherwise', at.none.nan && at.thrown.nan && at.id.re === 0.5 && at.id.im === 0.25, at);
+  }
+  ok(`the glide frame at x = 1.5, colour plane ${what}, its programs held: the pane is in colour (the frame pending)`, shortG || (parked.ok && gWait.ok && gi.hue > share && gi.pending === true), gi);
+  const gAfter = await releaseFrames('drawPreMapped', "(f) => (f.pending && !f.drew ? 'blank' : f.pending ? 'stand-in' : 'gpu')");
+  info[tag + 'After'] = gAfter.list ? gAfter.runs : null;
+  ok(`the glide frame, colour plane ${what}, after the release: no frame pending with nothing drawn`, shortG || (!!gAfter.list && !gAfter.list.includes('blank')), info[tag + 'After']);
+  const gLinked = await settled({ max: 20000 });
+  info[tag + 'Match'] = K.tally(gPx, (await K.lpx(K.grid(Pg, nG[0], nG[1]))).px, { tol: tie ? 12 : 24, skip: (k) => !gPx[k] || K.bare(gPx[k][4]) });
+  ok(`the glide frame, colour plane ${what}, once linked: the stand-in had its colours (at least ${tie ? '98 % of the points within 12' : '90 % within 24'} levels)`, shortG || (gLinked.ok && info[tag + 'Match'].n >= 96 && info[tag + 'Match'].wrong <= (tie ? 0.02 : 0.1) * info[tag + 'Match'].n), info[tag + 'Match']);
+  if (inf) {
+    info[tag + 'Ring'] = K.tally(ringHeldG, (await K.lpx(ringG)).px, { tol: 24, note: (k) => ({ k }) });
+    ok('the glide frame, colour plane w₁ (1/z: the mesh holds z = ∞), once linked: every point of rings about the image of z = ∞ within 24 levels', shortG || (gLinked.ok && info[tag + 'Ring'].n >= 30 && info[tag + 'Ring'].paper === 0 && info[tag + 'Ring'].wrong === 0), info[tag + 'Ring']);
+  }
 }
 // the carried colour from the SphereMeshes at T = 0: the default example, colour plane z, w₁ at rest, bare
 const nsz = 'lsz' + Date.now();

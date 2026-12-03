@@ -178,7 +178,7 @@
     // Phase in one panel, in the plane or on the Riemann sphere
     const g = A.state();
     // (the steps view's plane surface draws the phase portrait in the plane, not on the sphere)
-    if (view === 'xyL' && g.main === 'phase' && A.svOn() && !g.lGlobe) return $t('Phase portrait of %{choice}: the color shows $\\arg %{choice2}$.', { choice: map, choice2: c.Fname });
+    if (view === 'xyL' && g.main === 'phase' && !g.lGlobe) return $t('Phase portrait of %{choice}: the color shows $\\arg %{choice2}$.', { choice: map, choice2: c.Fname });
     if (view === 'xyL' && g.main === 'phase') return $t('Phase portrait of %{choice} on the Riemann sphere, with $\\infty$ at the north pole: the color shows $\\arg %{choice2}$.', { choice: map, choice2: c.Fname });
     // X's plane: the shapes in it, or past the steps view's colour plane the images of the shapes carried there
     const i = body.info;
@@ -228,9 +228,9 @@
   const plainOf = (tex, lang) => segsOf(tex, lang).map((s) => (s.d != null ? ` ${plainMath(s.d.replace(/\\displaystyle\s*/g, ''))} ` : s.m != null ? plainMath(s.m) : s.b != null ? s.b : s.i != null ? s.i : s.t)).join('').replace(/ {2,}/g, ' ');
   const plainMath = XD.plain;
   // (the steps view: the stage's window, As on screen, unless a crop is asked for)
-  const defaults = () => ({ for: 'article', cols: 1, sizeId: null, text: null, ink: 'colour', crop: A && A.svOn && A.svOn() ? 'screen' : 'fit', axes: null });
+  const defaults = () => ({ for: 'article', cols: 1, sizeId: null, text: null, ink: 'colour', crop: 'screen', axes: null });
   // the default file name and \label: the scene, the view and the kind of figure, so two
-  // different figures never share a file or a label (strip-to-disk-filmstrip, strip-to-disk-paths, ...); the
+  // different figures never share a file or a label (strip-to-disc-filmstrip, strip-to-disc-paths, ...); the
   // name stays the same for the same figure, so a new export overwrites only its own file
   function defaultName(view, fmt) {
     // (the app's scene name ends with the tag of the view on screen: the base is the scene alone)
@@ -286,7 +286,7 @@
     // a slide's figure fits under the frame title (16:9: about half its width tall)
     P.maxH = o.for === 'slides' ? 0.5 * W : Infinity;
     // (Two planes needs two: on a chain of one plane the picture is the shown plane)
-    const view = o.view || (A.svOn() && o.svPic === 'film' ? (o.film === 'number' ? 'svNumFilm' : 'svFilm') : A.svOn() && o.svPic === 'two' && A.svFrames().length > 1 ? 'svTwo' : o.svPic === 'paths' && A.svOn() && A.svPathsFig && A.svPathsFig() && A.svPathsFig().i != null ? 'svPaths' : A.viewKind());
+    const view = o.view || (o.svPic === 'film' ? (o.film === 'number' ? 'svNumFilm' : 'svFilm') : o.svPic === 'two' && A.svFrames().length > 1 ? 'svTwo' : o.svPic === 'paths' && A.svPathsFig && A.svPathsFig() && A.svPathsFig().i != null ? 'svPaths' : A.viewKind());
     const name = (o.name || defaultName(view) || 'figure').replace(/[^A-Za-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'figure';
     // the caption language: o.lang ('en' | 'ru' | 'it'), else the interface's
     const lang = o.lang === 'en' || o.lang === 'ru' || o.lang === 'it' ? o.lang : uiLang();

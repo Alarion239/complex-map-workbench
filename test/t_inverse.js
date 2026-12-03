@@ -805,6 +805,68 @@ section('(j) shape geometry');
   const bLow = Inverse.imageBox(G, { kind: 'halfplane', a: [1, 0], b: [0, 0] }, addI, TAU, { mob: cay, poles: [C(0, -1)] });
   check('imageBox: pole in the closure gives farCover', !Number.isFinite(bLow.lo) && bLow.farCover);
   const bC = Inverse.imageBox(G, { kind: 'disc', c: [0, -1], r: 0.5, complement: true }, addR, TAU, { mob: cay });
+  // the whole plane (the steps view's sentinel, whole: true) through entire steps into an additive family: far cover, as
+  // for a prefix pole in the shape's interior (#2823's z² + 1 then exp, #2841's z³ then cos); not through 1/z (a pole),
+  // not into a log family (z^{1+i} then a root: its far members reach one way), and not for a user's complement disc
+  const ALL = { kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true, whole: true };
+  const SQ1 = [{ kind: 'IPOW', p: { n: 2 } }, { kind: 'AFF', p: { a: C(1, 0), b: C(1, 0) } }];
+  const fc = (ops, shape, coord) => Inverse.imageBox(ops, shape, coord, 1);
+  const bAll = fc(SQ1, ALL, addR);
+  check('imageBox: the whole plane through z² + 1 into an additive family has far cover', !Number.isFinite(bAll.lo) && !Number.isFinite(bAll.hi) && bAll.farCover === true, JSON.stringify(bAll));
+  check('imageBox: the whole plane through z³ into an additive family (then cos) has far cover', fc([{ kind: 'IPOW', p: { n: 3 } }], ALL, addR).farCover === true);
+  check('imageBox: the whole plane through exp into an additive family has far cover', fc([{ kind: 'EXP', p: {} }], ALL, addR).farCover === true);
+  check('imageBox: the whole plane through 1/z has no far cover', fc([{ kind: 'IPOW', p: { n: -1 } }], ALL, addR).farCover === false);
+  // (a branch of u^s covers ℂ less 0 only when |s|² ≥ Re s: √u's image is the right half-plane, so √z then exp misses |w| < 1)
+  check('imageBox: the whole plane through √z (then exp) has no far cover', fc([{ kind: 'ROOTPOW', p: { s: C(0.5, 0) } }], ALL, addR).farCover === false);
+  check('imageBox: the whole plane through z^{2.5} (then exp) has far cover', fc([{ kind: 'ROOTPOW', p: { s: C(2.5, 0) } }], ALL, addR).farCover === true);
+  check('imageBox: the whole plane through e^{L0 z} with L0 = 0 (a constant) has no far cover', fc([{ kind: 'EXPC', p: { L0: C(0, 0) } }], ALL, addR).farCover === false);
+  const logC = Object.assign((u) => Math.log(CX.abs(u)), { kind: 'log' });
+  check('imageBox: the whole plane through z^{1+i} into a log family (a root) has no far cover', fc([{ kind: 'ROOTPOW', p: { s: C(1, 1) } }], ALL, logC).farCover === false);
+  check('imageBox: a user complement disc through z² + 1 has no far cover', fc(SQ1, { kind: 'disc', c: [0, 0], r: 1, complement: true }, addR).farCover === false);
+  check('imageBox: a half-plane through z² + 1 has no far cover', fc(SQ1, { kind: 'halfplane', a: [0, 0], b: [1, 0] }, addR).farCover === false);
+  // A glide's ties toward a plane whose map has a rotation the glide's lacks (#2883): z³ then cos's glide from w₁ to w₂ at
+  // u, cos's homotopy e^{i pi u} / u sin(u (z³ - pi / 2)) + (1 - u) pi / 2, and its rest cos(z³). Over w = -2.95 - 0.82i
+  // the rest's front is the tie rule's winner of z³'s orbit of 6 (z and -z tie); at u = 0.999 its partners lie 1e-4
+  // octave apart and the next layer of preimages 0.015 behind. The glide's ties (keep band 0.05, order 6 about 0,
+  // tolerance min(0.1, 0.5 sqrt(1 - u)), svGlideTie's) pick the rest's front, not the next layer's; a plain band as wide
+  // would; TIE_D's alone picks the key's. Over w = -0.85 and -0.97, near cos's critical value -1, the next layer lies at
+  // the partners' angles and within the keep band: the tolerance's bound on the distances' ratio keeps it out (at -0.97 by
+  // u = 0.999 only as the tolerance shrinks: a fixed 0.1 would not)
+  {
+    const R0 = 5.05686, key = (z) => Math.log2(1 + CX.abs(z) / R0), M = 6;
+    const roots = (u) => { const r = Math.cbrt(CX.abs(u)), a = Math.atan2(u.im, u.re) / 3; return [0, 1, 2].map((k) => C(r * Math.cos(a + 2 * Math.PI * k / 3), r * Math.sin(a + 2 * Math.PI * k / 3))); };
+    const asin = (x) => CX.mul(C(0, -1), CX.log(CX.add(CX.mul(C(0, 1), x), CX.sqrt(CX.sub(C(1, 0), CX.mul(x, x))))));
+    const cands = (w, t) => {
+      const us = [];
+      if (t >= 1) { const A = CX.mul(C(0, -1), CX.log(CX.add(w, CX.mul(C(0, 1), CX.sqrt(CX.sub(C(1, 0), CX.mul(w, w))))))); for (let m = -M; m <= M; m++) us.push(CX.add(A, C(2 * Math.PI * m, 0)), CX.sub(C(2 * Math.PI * m, 0), A)); }
+      else {
+        const et = CX.scale(C(Math.cos(Math.PI * t), Math.sin(Math.PI * t)), 1 / t), A = asin(CX.div(CX.sub(w, C((1 - t) * Math.PI / 2, 0)), et));
+        for (let m = -M; m <= M; m++) us.push(CX.add(C(Math.PI / 2, 0), CX.scale(CX.add(A, C(2 * Math.PI * m, 0)), 1 / t)), CX.add(C(Math.PI / 2, 0), CX.scale(CX.sub(C(Math.PI + 2 * Math.PI * m, 0), A), 1 / t)));
+      }
+      return us.flatMap(roots).map((z) => ({ z, D: key(z) }));
+    };
+    const W0 = C(-2.95, -0.82), rest = Inverse.order(cands(W0, 1))[0].z, gl = cands(W0, 0.999), rot = [0, 0, 6, Math.min(0.1, 0.5 * Math.sqrt(0.001))];
+    const near = (a, b) => CX.abs(CX.sub(a, b)) < 1e-3;
+    const tied = Inverse.order(gl, 0.05, rot)[0].z, key0 = Inverse.order(gl)[0].z, d0 = Math.min(...gl.map((e) => e.D)), wide = gl.filter((e) => e.D - d0 <= 0.05 * (1 + d0)).reduce((p, q) => (q.z.im > p.z.im || (q.z.im === p.z.im && q.z.re > p.z.re) ? q : p)).z;
+    check('glide ties at u 0.999, w = -2.95 - 0.82i: the rotation\'s partners tie and the rest\'s front leads', near(tied, rest), { tied, rest });
+    check('glide ties at u 0.999, w = -2.95 - 0.82i: TIE_D\'s band alone leads with another sheet (the pop this answers)', !near(key0, rest), { key0, rest });
+    check('glide ties at u 0.999, w = -2.95 - 0.82i: a plain band 0.05 wide (the tie rule\'s winner of every key within it) leads with the next layer\'s', !near(wide, rest) && !near(wide, key0), { wide, rest });
+    // (nearer z = 0 a pair's keys lie further apart: at u 0.999 |z| 0.6 is a partner within the keep band; |z| 0.3 lies
+    // in what stays untied, |z|³ under pi (1 - u) / (3 tau))
+    const pair = (r) => { const z1 = C(r * Math.cos(1.1), r * Math.sin(1.1)), u2 = CX.sub(CX.neg(CX.mul(z1, CX.mul(z1, z1))), C(Math.PI * 0.001 / 0.999, 0)); return [z1, roots(u2).reduce((p, q) => (CX.abs(CX.add(q, z1)) < CX.abs(CX.add(p, z1)) ? q : p))]; };
+    const [z1, z2] = pair(0.6), [y1, y2] = pair(0.3);
+    check('glide ties at u 0.999: z and its partner at |z| 0.6 are partners (Inverse.orbit) within the keep band', Inverse.orbit(z1, z2, rot) && Math.abs(key(z1) - key(z2)) <= Inverse.keepBand(Math.min(key(z1), key(z2)), 0.05) && !Inverse.dTie(key(z1), key(z2)), { d: key(z2) - key(z1) });
+    check('glide ties at u 0.999: at |z| 0.3 they are not', !Inverse.orbit(y1, y2, rot), { y1, y2 });
+    // (the same sheet within 0.01: at u 0.999 the homotopy moves a preimage by about 1e-3, while the next layer lies 0.17
+    // further out)
+    const same = (a, b) => CX.abs(CX.sub(a, b)) < 0.01;
+    for (const w of [C(-0.85, 0), C(-0.97, 0.01)]) {
+      const r1 = Inverse.order(cands(w, 1))[0].z, g = cands(w, 0.999), lead = Inverse.order(g, 0.05, rot)[0].z, fixed = Inverse.order(g, 0.05, [0, 0, 6, 0.1])[0].z;
+      check(`glide ties at u 0.999, w = ${w.re} + ${w.im}i: the rest's front sheet leads, not the next layer's`, same(lead, r1), { lead, r1 });
+      // (at -0.85 the next layer's distance is 12.6 % further, a log ratio 0.119 over 0.1; at -0.97 it is 5 %)
+      if (w.re === -0.97) check(`glide ties at u 0.999, w = ${w.re} + ${w.im}i: with a fixed tolerance 0.1 another sheet leads (what stays of rvA's wedge near -1)`, !same(fixed, r1), { fixed, r1 });
+    }
+  }
   check('imageBox Cayley(|z + i| > 0.5) is bounded', Number.isFinite(bC.lo) && Number.isFinite(bC.hi));
   // dense check of the Möbius boxes
   for (const sh of [H, { kind: 'halfplane', a: [0, 1], b: [1, 1] }, { kind: 'disc', c: [0, -1], r: 0.5, complement: true }, { kind: 'sector', c: [0, 0.5], r: 0, t1: 20, t2: 150 }]) {
@@ -1170,11 +1232,12 @@ section('singularAfter (ζ after an injective plan)');
   }
   // A plan's ops are its own: two plans of one glide whose ops share the step's decomposition (as the app's glide
   // skeleton shares it, each step's ops made once and the same op objects in the homotopy's ops at every t) each keep
-  // their own step, node and j. z^3 - 2z + 1 is recognised as two sub-steps: at t = 0.25 its ops are AFF, RAT3, AFF (RAT3
-  // node 1), at t = 0.75 the same RAT3 comes first (node 0); the plan at 0.25, made first, still has RAT3 at node 1
+  // their own step, node and j. (z^3 + 1)/(z^2 - 4) + 1 is recognised as two sub-steps: at t = 0.25 its ops are AFF, RAT3,
+  // AFF (RAT3 node 1), at t = 0.75 the same RAT3 comes first (node 0); the plan at 0.25, made first, still has RAT3 at node
+  // 1. (A polynomial's closed form is not shared there: a zoom glide's copy holds its certificate, InvOps.zoomClosed)
   {
     const once = (b) => { const r = Inverse.stepOps(b), o = Object.assign({}, b, { __homOps: () => r }); if (b.rec && b.rec.built) o.rec = Object.assign({}, b.rec, { built: b.rec.built.map(once) }); return o; };
-    const st = St('custom', { expr: 'z^3-2z+1', cut: 180 }), sk = once(Funcs.build(st));
+    const st = St('custom', { expr: '(z^3+1)/(z^2-4)+1', cut: 180 }), sk = once(Funcs.build(st));
     const plan = (t) => { const h = Inverse.homOps(sk, t); return { h, p: Inverse.planChain([st], [Inverse.homBuilt(sk, h)], 0, 1) }; };
     const at = (q) => q.p.ops.map((o) => `${o.kind}${o.node}`).join();
     const a = plan(0.25), b = plan(0.75), shared = a.h.ops.some((o) => b.h.ops.includes(o));
@@ -1361,7 +1424,8 @@ const FLOOR_ZETA = { 0.25: 1, 0.5: 0.95, 0.75: 0.95, 0.9: 1, 0.99: 0.95 };
 }
 // degree (the straight line for a formula, the zoom for the catalog's polynomial), so the NEWT op's members are every
 // root of H_t(u) = w: the partial sum of the exponential to z^8 / 8! and z^5 - z have 8 and 5 distinct points over each
-// w of a 20 x 20 grid over [-6, 6]^2 at t = .002 to .998, each where H_t is w
+// w of a 20 x 20 grid over [-6, 6]^2 at t = .002 to .998, each where H_t is w (the zoom's certificate off, InvOps.setCertOn:
+// inside it the op keeps the continuing root alone, which the certificate's own rows below check)
 {
   // (two roots closer than DISTINCT (1 + |root|) count as one; a root is off when H_t of it is further than ON_W
   // (1 + |w|) from w)
@@ -1369,7 +1433,9 @@ const FLOOR_ZETA = { 0.25: 1, 0.5: 0.95, 0.75: 0.95, 0.9: 1, 0.99: 0.95 };
   for (const [name, st, deg] of [['sum z^n / n!, n <= 8', St('custom', { expr: '\\sum_{n=0}^{8} \\frac{z^n}{n!}', cut: 180 }), 8], ['z^5 - z', St('poly', { co: '1, 0, 0, 0, -1, 0' }), 5]]) {
     const b = Funcs.build(st);
     for (const t of [0.002, 0.25, 0.5, 0.75, 0.998]) {
+      InvOps.setCertOn(false);
       const o = Inverse.homOps(b, t).ops[0], Hh = b.hom ? b.hom(t) : null;
+      InvOps.setCertOn(true);
       let short = 0, off = 0;
       for (let i = 0; i < 20; i++) {
         for (let j = 0; j < 20; j++) {
@@ -1387,9 +1453,11 @@ const FLOOR_ZETA = { 0.25: 1, 0.5: 0.95, 0.75: 0.95, 0.9: 1, 0.99: 0.95 };
 // glide's ops have no NEWT, and walking them back from each w of a 20 x 20 grid over [-6, 6]^2 finds n distinct points
 // (fewer where the degree drops: none of the grid's w), each where H_t is w, at t = .002 to .998 and at t = 1. The cubic
 // z^3 - z, z^3 - 2z + 1 as a formula, the rational maps 1/(z^3 - 2z) and (z^3 + 1)/(z^2 - 4); the quartic
-// z^4 + z^3 - 2z + 1, z^3 + 1/z and (z^4 + 1)/(z^2 - 2z)
+// z^4 + z^3 - 2z + 1, z^3 + 1/z and (z^4 + 1)/(z^2 - 2z). (The zoom's certificate off, InvOps.setCertOn: a polynomial's
+// glide otherwise keeps the continuing root alone inside it; these rows check the roots the closed forms find)
 {
   const DISTINCT = 1e-6, ON_W = 1e-9;
+  InvOps.setCertOn(false);
   const steps = [['z^3 - z', St('poly', { co: '1, 0, -1, 0' }), 3], ['z^3 - 2z + 1', St('custom', { expr: 'z^3-2z+1', cut: 180 }), 3],
     ['1/(z^3 - 2z)', St('custom', { expr: '1/(z^3-2z)', cut: 180 }), 3], ['(z^3 + 1)/(z^2 - 4)', St('custom', { expr: '(z^3+1)/(z^2-4)', cut: 180 }), 3],
     ['z^4 + z^3 - 2z + 1', St('poly', { co: '1, 1, 0, -2, 1' }), 4], ['z^3 + 1/z', St('custom', { expr: 'z^3+1/z', cut: 180 }), 4],
@@ -1411,6 +1479,7 @@ const FLOOR_ZETA = { 0.25: 1, 0.5: 0.95, 0.75: 0.95, 0.9: 1, 0.99: 0.95 };
       check(`homOps ${name} at t = ${t}: closed-form ops (RAT${deg}, no NEWT) find every point over w`, h.ok && kinds.includes(`RAT${deg}`) && !/NEWT/.test(kinds) && short === 0 && off === 0, { kinds, short, off });
     }
   }
+  InvOps.setCertOn(true);
 }
 // InvOps.cubicRoots and quarticRoots on p - w q (InvOps.ratPoly's, as the ops give it) for random p and q (coefficients
 // of modulus 0.1 to 10) and w far out, near the value at infinity (the leading coefficient vanishes, one root runs off) or
@@ -1537,6 +1606,92 @@ section('sheet key weights');
   const mW = Inverse.mobStopLB(prepOf([accPt]), { pAcc, pInP: 0.3 }, zr), m1 = Inverse.mobStopLB(prepOf([accPt]), { pAcc, pInP: 1 }, zr);
   check("mobStopLB with the accumulation point at weight 0.3: at most the key over the disk the members still to come lie in", mW <= minDisk + 1e-12 && mW > 0, { mW, minDisk });
   check('control: the bound with pInP 1 passes the weight-0.3 key', m1 > minDisk + 0.1, { m1, minDisk });
+}
+
+// ---- a polynomial zoom path's certificate (InvOps.zoomCert, #2462, #2797): inside |w − p| < Rw the glide's one member is
+// the root that continues from z = w at t = 0, by Rouché the only root of H_t = w with |t (z − p)| < rN; outside it every
+// root is a member, and at t = 1 there is no certificate. Degree 5 and up glide by one polynomial NEWT op, which holds the
+// certificate (cert); degrees 2 to 4 by AFF, a closed-form op (QUAD, RAT3, RAT4) and AFF, the closed form holding it in its
+// own coordinates (zc: input |y − y0| < Ry, output |x − p| < rN). z⁵ + z, z³ + z and z² + z (p = 0, λ = 1), z⁵ − 3z + 1 and
+// z³ − 3z + 1 (+ i, a sub-step of its own; p a zero of f', λ 12 and 6, f(p) ≠ p), z⁵ + (2 + i) z and z⁴ + (2 + i) z (− 1;
+// p = 0, λ = 2 + i)
+{
+  const NS = 24, TS = [0.02, 0.1, 0.3, 0.6, 0.9];
+  // the root of H_t = w continued from z = w at t = T0 along t (Newton at each of CONT_STEPS stations)
+  const T0 = 1e-4, CONT_STEPS = 400;
+  const cont = (b, w, t) => {
+    let z = w;
+    for (let s = 1; s <= CONT_STEPS; s++) {
+      const H = b.hom(T0 + (t - T0) * s / CONT_STEPS);
+      for (let it = 0; it < 12; it++) {
+        const h = 1e-7 * (1 + CX.abs(z)), d = CX.scale(CX.sub(H(CX.add(z, C(h, 0))), H(CX.sub(z, C(h, 0)))), 0.5 / h);
+        z = CX.sub(z, CX.div(CX.sub(H(z), w), d));
+      }
+    }
+    return z;
+  };
+  // the glide's ops at t, the certificate on or off; the op that holds it; the members' z of w through every op
+  const opsAt = (b, t, on) => { InvOps.setCertOn(on); const r = Inverse.homOps(b, t); InvOps.setCertOn(true); return r.ok ? r.ops : null; };
+  const holder = (ops) => (ops.length === 1 ? ops[0] : ops[1]);
+  const zsOf = (ops, w) => ops.reduceRight((us, o) => us.flatMap((u) => o.pre(u).map((m) => m.u)), [w]);
+  for (const e of ['z^5+z', 'z^5-3z+1+i', 'z^5+(2+i)*z-1', 'z^3+z', 'z^2+z', 'z^3-3z+1+i', 'z^4+(2+i)*z-1']) {
+    // (the polynomial itself: the step, or the recognised formula's sub-step that is it, whose homotopy the op walks)
+    const whole = Funcs.build(St('custom', { expr: e, cut: 180 }));
+    const b = whole.nat && whole.nat.kind === 'chain' && whole.rec ? whole.rec.built.find((q) => q.nat && q.nat.kind === 'ratzoom') : whole, d = b && b.natData;
+    check(`${e}: the polynomial glides by its zoom path (control)`, !!b && !!b.nat && b.nat.kind === 'ratzoom' && b.nat.dq === 0 && !!d, b && b.nat);
+    if (!d) continue;
+    const deg = b.nat.dp;
+    check(`${e}: no certificate at t = 1`, InvOps.zoomCert(b, 1) === null);
+    // (the pane's cap: the disc is at most the certificate's and the pane's reach about p, the whole pane's reach to t = 0.01, falls with t,
+    // and is under a quarter of the reach by t = 0.2; no pane, no cap)
+    {
+      const pane = { x0: -1, x1: 1, y0: -1, y1: 1 }, reach = (q) => Math.max(...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, y]) => Math.hypot(x - q.re, y - q.im)));
+      const ts = [0.001, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2], cs = ts.map((t) => ({ full: InvOps.zoomCert(b, t), cap: InvOps.zoomCert(b, t, pane) }));
+      const ok = cs.every((q, k) => (!q.full ? !q.cap : !!q.cap && q.cap.Rw <= q.full.Rw && q.cap.Rw <= reach(d.p) && q.cap.p === q.full.p && q.cap.Rz === q.full.Rz && (ts[k] > 0.01 || q.cap.Rw === Math.min(q.full.Rw, reach(d.p)))));
+      const down = cs.every((q, k) => k === 0 || !q.cap || !cs[k - 1].cap || q.cap.Rw <= cs[k - 1].cap.Rw);
+      const late = cs[cs.length - 1].cap;
+      check(`${e}: the pane's cap: at most the bound's Rw, the pane's reach to t = 0.01, falling with t, under a quarter of the reach by t = 0.2`, ok && down && (!late || late.Rw < 0.25 * reach(d.p)), cs);
+    }
+    const stats = { inOne: 0, inCont: 0, inRouche: 0, inN: 0, outAll: 0, outN: 0, worst: 0 };
+    for (const t of TS) {
+      const c = InvOps.zoomCert(b, t), on = opsAt(b, t, true), all = opsAt(b, t, false), h = on && holder(on);
+      // (Rw from the bound: the region empty, null, where m (1 − t) / (t max(|λ|, |λ|^(1−t))) is t |f(p) − p| or less)
+      const la = CX.abs(d.lam), rw = (2 / 3) * la * d.rN * (1 - t) / (t * Math.max(la, Math.pow(la, 1 - t))) - t * CX.abs(CX.sub(d.fp, d.p));
+      // the holder's certificate: cert (p, Rw, Rz) on NEWT^deg; zc in its own coordinates on a closed form, its input disc
+      // the image of |w − p| < Rw under the last op's inverse (AFF(k, c0): y = (w − c0)/k)
+      const k = on && on.length === 3 ? on[2].p.a : null;
+      const cOf = (o) => (o.kind === 'NEWT' ? o.p.cert : o.p.zc);
+      if (!(rw > 0)) {
+        check(`${e}, t ${t}: no certificate where its region is empty, and every root a member`, c === null && !!h && !cOf(h) && zsOf(on, CX.add(d.p, C(0.1, 0.05))).length === deg, { c, rw });
+        continue;
+      }
+      const same = !!c && !!h && (h.kind === 'NEWT' ? deg >= 5 && !!h.p.deg && !!h.p.cert && h.p.cert.Rw === c.Rw
+        : deg < 5 && ['QUAD', 'RAT3', 'RAT4'].includes(h.kind) && !!h.p.zc && Math.abs(h.p.zc.Ry - c.Rw / CX.abs(k)) <= 1e-12 * c.Rw / CX.abs(k)
+          && CX.abs(CX.sub(h.p.zc.y0, on[2].pre(c.p)[0].u)) <= 1e-12 * (1 + CX.abs(h.p.zc.y0)) && Math.abs(h.p.zc.rN - d.rN) <= 1e-12 * d.rN);
+      check(`${e}, t ${t}: the certificate on the op that holds it (${deg >= 5 ? 'NEWT^deg' : 'the closed form, in its own coordinates'}), Rw as the bound gives it`, same && Math.abs(c.Rw - rw) <= 1e-12 * (1 + rw), { c, rw, kind: h && h.kind });
+      if (!c || !on || !all) continue;
+      for (let j = 0; j < NS; j++) {
+        const a = TAU * rnd(), wIn = CX.add(c.p, C(Math.cos(a) * c.Rw * (0.05 + 0.9 * rnd()), Math.sin(a) * c.Rw * (0.05 + 0.9 * rnd())));
+        const mem = zsOf(on, wIn), every = zsOf(all, wIn), z = cont(b, wIn, t);
+        stats.inN++;
+        if (mem.length === 1) stats.inOne++;
+        const off = mem.length === 1 ? CX.abs(CX.sub(mem[0], z)) / (1 + CX.abs(z)) : Infinity;
+        stats.worst = Math.max(stats.worst, off);
+        if (off < 1e-6) stats.inCont++;
+        if (every.filter((u) => CX.abs(CX.scale(CX.sub(u, d.p), t)) < d.rN).length === 1) stats.inRouche++;
+        const wOut = CX.add(c.p, C(Math.cos(a) * c.Rw * (1.2 + 3 * rnd()), Math.sin(a) * c.Rw * (1.2 + 3 * rnd())));
+        stats.outN++;
+        if (zsOf(on, wOut).length === zsOf(all, wOut).length) stats.outAll++;
+      }
+    }
+    check(`${e}: inside the certificate the glide has one member`, stats.inOne === stats.inN && stats.inN > 0, stats);
+    check(`${e}: that member is the root continued from z = w at t = 0 (within 1e-6)`, stats.inCont === stats.inN, stats);
+    check(`${e}: inside the certificate one root of H_t = w has |t (z − p)| < rN (Rouché)`, stats.inRouche === stats.inN, stats);
+    check(`${e}: outside it every root is a member`, stats.outAll === stats.outN && stats.outN > 0, stats);
+    // control: with the certificate off, inside it the glide has every root
+    const t = 0.1, c = InvOps.zoomCert(b, t), all = opsAt(b, t, false), wc = CX.add(c.p, C(c.Rw / 2, 0));
+    check(`${e}: control, the certificate off, the glide has every root inside it`, zsOf(all, wc).length === deg, { n: zsOf(all, wc).length, deg });
+  }
 }
 
 console.log(`\n${n} checks, ${bad} failed (${((Date.now() - t0All) / 1000).toFixed(1)} s)`);
