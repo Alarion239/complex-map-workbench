@@ -43,7 +43,7 @@ const SUM10 = 'sin(z)+cos(2z)+exp(z/3)+log(z+2)+z^5+1/(z-1)+sqrt(z)+tan(z/2)+sin
 const FORMULAS = [{ label: 'z^3-2z+1', expr: 'z^3-2z+1', short: true }, { label: 'exp(sin z)', expr: 'exp(sin(z))', short: true }, { label: 'a 10-term sum', expr: SUM10 }];
 const state = { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9, ci: 0, visible: true }], steps: [{ type: 'custom', params: { expr: START, cut: 180 }, on: true }] };
 const FIELD = `document.querySelector('input[data-pkey="expr"]')`;
-const setField = (text, change) => `(() => { const i = ${FIELD}; if (!i) return false; i.focus(); i.value = ${JSON.stringify(text)}; i.dispatchEvent(new Event('input', { bubbles: true }));${change ? " i.dispatchEvent(new Event('change', { bubbles: true })); i.blur();" : ''} return true; })()`;
+const setField = (text, change) => `(() => { const i = ${FIELD}; if (!i) return false; i.focus(); i.value = ${JSON.stringify(text)}; i.dispatchEvent(new Event('input', { bubbles: true })); window.__tlKeyAt = performance.now();${change ? " i.dispatchEvent(new Event('change', { bubbles: true })); i.blur();" : ''} return true; })()`;
 // (nothing links, the warm-up has gone through its groups, and a glide of the chain is ready)
 const QUIET = '__cmwWarm().phase === "done" && GLR.pendingLinks === 0 && !GLR.compiling && __cmwSteps().ready.ready';
 // the Landscape's programs started for the current chain (landTF, land, floor in any map mode) and its static one
@@ -122,19 +122,30 @@ try {
   // the slow path: the field left by a focus change alone (blur(): no change event while it has focus, as a click
   // elsewhere or Tab leaves it) BLUR_AFTER_MS after the last keystroke commits the edit: the prestart starts within
   // BLUR_START_MS of it (the warm-up's groups, which poll, may begin the same mode-1 programs, so the signal is the
-  // prestart's own call). The detail carries the typing's longest pause (gap) and commitMs, which ci/browser_suites.js
-  // SOFTWARE reads
+  // prestart's own call). The moment is on the page's clock (after: ms from the last keystroke's input event to the blur),
+  // and the same task reads the control: the prestart had not started yet (before: progStatus's total, 1 while no
+  // prestartNames call has been made for the chain), so a page late enough that the commit's wait or the chain's own
+  // timer had already started it fails the row instead of passing it. The detail carries the typing's longest pause
+  // (gap) and commitMs, which ci/browser_suites.js SOFTWARE reads
   // (the page is given focus as a window with focus has it: without that, blur() moves focus but fires no blur or focusout)
   {
     await open(true);
     await send('Emulation.setFocusEmulationEnabled', { enabled: true });
     const { gap } = await typeIn('z^3-2z+1');
-    await sleep(BLUR_AFTER_MS);
-    await ev(`(() => { const w = window.__tlBlur = { t0: performance.now(), first: 0 }; w.timer = setInterval(() => { if (!w.first && GLR.progStatus([1]).total > 1) w.first = performance.now(); }, 4); ${FIELD}.blur(); return 1; })()`);
+    await ev(`new Promise((done) => {
+      const go = () => {
+        const w = window.__tlBlur = { t0: performance.now(), first: 0 };
+        w.after = Math.round(w.t0 - window.__tlKeyAt); w.before = GLR.progStatus([1]).total;
+        w.timer = setInterval(() => { if (!w.first && GLR.progStatus([1]).total > 1) w.first = performance.now(); }, 4);
+        ${FIELD}.blur();
+        done(1);
+      };
+      setTimeout(go, Math.max(0, window.__tlKeyAt + ${BLUR_AFTER_MS} - performance.now()));
+    })`);
     const w = await settled({ max: 10 * COMMIT_MS, only: true, until: '!!window.__tlBlur.first' });
-    const r = await ev('(() => { const w = window.__tlBlur; clearInterval(w.timer); return { ms: w.first ? Math.round(w.first - w.t0) : null, focused: document.activeElement === ' + FIELD + ' }; })()');
+    const r = await ev('(() => { const w = window.__tlBlur; clearInterval(w.timer); return { ms: w.first ? Math.round(w.first - w.t0) : null, after: w.after, before: w.before, focused: document.activeElement === ' + FIELD + ' }; })()');
     info.blur = Object.assign({ gap, commitMs: COMMIT_MS }, r);
-    ok(`slow path, z^3-2z+1 typed: leaving the field by a focus change alone starts the prestart within ${BLUR_START_MS} ms`, w.ok && !r.focused && r.ms != null && r.ms <= BLUR_START_MS, info.blur);
+    ok(`slow path, z^3-2z+1 typed: leaving the field by a focus change alone starts the prestart within ${BLUR_START_MS} ms`, r.before <= 1 && w.ok && !r.focused && r.ms != null && r.ms <= BLUR_START_MS, info.blur);
     await send('Emulation.setFocusEmulationEnabled', { enabled: false });
     await settled({ max: QUIET_MS, only: true, until: QUIET });
   }
