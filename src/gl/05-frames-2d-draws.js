@@ -29,6 +29,7 @@
         // budget counts only the meshes re-uploaded after the restore
         for (const [r] of preAll) { r.vao = r.buf = r.wBuf = r.wKey = r.gvao = r.posBuf = r.posKey = null; r.n = 0; r.count = 0; }
         preAll.clear(); preBytes = 0;
+        distFree(false);
         clearTimeout(pollT); pollT = 0;
         if (api.onLost) api.onLost();
       });
@@ -58,6 +59,7 @@
   // a new frame of pw x ph device px, cleared to clear (rgba 0-1; transparent by default). keep: it goes on with the
   // status of the frame before it (frameStatus), for a pane drawn in several frames: it reports what each waited for
   function begin(pw, ph, clear, keep) {
+    distOf = null;   // (a band's kept walk is its own frame's: drawInverse's st.dist)
     if (canvas.width < pw || canvas.height < ph) {
       canvas.width = Math.max(canvas.width, Math.ceil(pw));
       canvas.height = Math.max(canvas.height, Math.ceil(ph));
