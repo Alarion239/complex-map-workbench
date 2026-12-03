@@ -17,8 +17,10 @@
     u1f(P, 'uStripTh', st.th); u2f(P, 'uStripR', st.r[0], st.r[1]); u1i(P, 'uStripN', st.n); u1f(P, 'uStripLim', st.lim);
     gl.bindVertexArray(empty());
     carryDraw(k, st.depth, () => {
-      if (st.aa && !peelOn) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
-      for (const side of st.sides || [1, -1]) { u1f(P, 'uStripSide', st.aa ? 2 * side : side); gl.drawArrays(gl.TRIANGLES, 0, 6 * st.n); }
+      const blend = st.aa && !peelOn;
+      if (blend) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
+      // (the frame's blend is premultiplied over, which the draws after the strip find again; carryDraw re-enables it)
+      try { for (const side of st.sides || [1, -1]) { u1f(P, 'uStripSide', st.aa ? 2 * side : side); gl.drawArrays(gl.TRIANGLES, 0, 6 * st.n); } } finally { if (blend) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
     });
     gl.bindVertexArray(null);
     return true;

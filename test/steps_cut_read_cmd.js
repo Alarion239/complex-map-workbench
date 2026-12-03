@@ -17,6 +17,8 @@
 //   blend, within SEAM_TOL of the mean of the reference's samples of the pixel (each side by its cover, #2916), where the
 //   exact frame is that mean too, at all but FRAC of REF_SEAM_MIN pixels or more; not one side's colour across the
 //   pixel, nor the colour under the meshes.
+// - At opacity 1 (the strips blended into the frame itself), the blend after each run of strips is the frame's
+//   premultiplied over again (Square root and its sheets).
 // Controls, each of which must fail: the mesh frame against the exact picture at WRONG_U; the fill's fragment stage reading
 // the source point READ_SHIFT_PX pixels off (the shader rewritten before the chain's programs compile; the examples only);
 // the reference on the principal sheet alone (no point at more than CONTROL_NONE of its pixels), at WRONG_U, and reading
@@ -277,5 +279,35 @@ const LOG_ZOOM = 20, LOG_AT = [-1, 0];
   info[`${c.example} ×${LOG_ZOOM}`] = z;
   ok(`${c.example} ×${LOG_ZOOM} about w = ${LOG_AT[0]}: the strips make at most ${FRAC * 100} % of the mesh frame more than ${TOL} levels further from the exact frame than the frame without them, and no more of it over ${TOL} levels in all`, z.path === 'mesh' && z.win[2] >= LOG_ZOOM * s0 * 0.99 && z.worse <= FRAC && z.over <= z.over0, z);
   ok(`${c.example} ×${LOG_ZOOM} (control): with strips on every lip of every sheet (__cmwSteps({ strip: 2 })), more than ${CONTROL_MIN_FRAC * 100} % of it`, z.worseAll > CONTROL_MIN_FRAC, z);
+}
+// At opacity 1 the strips blend into the frame itself (__cmwSet('alpha', 1): no layers), by their cover, and leave the
+// blend as they found it, the frame's premultiplied over (ONE, ONE_MINUS_SRC_ALPHA), for the draws after them (#2916).
+// The frame's calls are watched on GLR.gl: at the first draw or blendFunc of another program after a strip's draws, the
+// blend is that over (read before the call, whether blending is on or not).
+{
+  const c = CUTS[0], ex = names.indexOf(c.example);
+  await open(c, ex, 'regblend');
+  await ev(`__cmwSet('alpha', 1); __cmwSet('lines', false); __cmwSet('morphPaths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); __cmwSteps({ scope: 'all', surf: 'plane', park: ${GLIDE_U} }); 1`);
+  await settled({ max: 120000 });
+  await ev(`(() => {
+    const gl = GLR.gl, isStrip = new WeakMap(), w = window.__blendWatch = { strips: 0, aa: 0, after: 0, left: [] };
+    let since = false;
+    const strip = () => { const p = gl.getParameter(gl.CURRENT_PROGRAM); if (!p) return false; if (!isStrip.has(p)) isStrip.set(p, gl.getUniformLocation(p, 'uStripSide') !== null); return isStrip.get(p); };
+    const next = () => {
+      if (!since) return;
+      since = false; w.after++;
+      const b = [gl.BLEND_SRC_RGB, gl.BLEND_DST_RGB, gl.BLEND_SRC_ALPHA, gl.BLEND_DST_ALPHA].map((e) => gl.getParameter(e));
+      if (b[0] !== gl.ONE || b[1] !== gl.ONE_MINUS_SRC_ALPHA || b[2] !== gl.ONE || b[3] !== gl.ONE_MINUS_SRC_ALPHA) w.left.push(b);
+    };
+    const drawn = () => { if (!strip()) return next(); w.strips++; if (gl.isEnabled(gl.BLEND)) w.aa++; since = true; };
+    for (const f of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) { const g = gl[f]; if (g) gl[f] = function (...a) { drawn(); return g.apply(this, a); }; }
+    for (const f of ['blendFunc', 'blendFuncSeparate']) { const g = gl[f]; gl[f] = function (...a) { if (!strip()) next(); return g.apply(this, a); }; }
+    return 1;
+  })()`);
+  await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${GLIDE_U} }); 1`);
+  await keep(`${c.example} at opacity 1: the mesh frame is drawn`, 'ablend');
+  const g = await evJson(`JSON.stringify(Object.assign({ path: __cmwSteps().glide.path }, window.__blendWatch))`);
+  info[`${c.example} at opacity 1 (the blend after the strips)`] = g;
+  ok(`${c.example} at opacity 1: the carried meshes' frame draws strips blended by their cover, and after each run of them the blend is the frame's premultiplied over (ONE, ONE_MINUS_SRC_ALPHA)`, g.path === 'mesh' && g.aa > 0 && g.after > 0 && g.left.length === 0, g);
 }
 return { pass: fails.length === 0, fails, info };

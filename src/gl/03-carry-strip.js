@@ -80,10 +80,11 @@ void main() {
     float res = length(mapPoint(z) - w);
     if (!(ok && res <= 0.5 * pxw)) discard;
     // (|uStripSide| 2: the fragment's cover of its pixel, by the signed distance of the pixel's centre to the lip's image in px:
-    // inside, |f'(z)| times z's distance from the ray; past it, where z stays on the lip, the residual)
+    // inside, |f'(z)| times z's distance from the lip, the ray put STRIP_OFF to this side; past it, where z stays on the
+    // lip, the residual)
     if (abs(uStripSide) > 1.5) {
       float al = dot(z, ray), ac = (ray.x * z.y - ray.y * z.x) * side;
-      float d = ac > 1.5 * STRIP_OFF * al ? sqrt(dd) * ac / pxw : -res / pxw;
+      float d = ac > 1.5 * STRIP_OFF * al ? sqrt(dd) * (ac - STRIP_OFF * al) / pxw : -res / pxw;
       stripCov = clamp(0.5 + d, 0.0, 1.0);
     }
     sa = z;
