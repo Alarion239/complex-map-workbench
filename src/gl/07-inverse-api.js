@@ -387,6 +387,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // the power prefix's stop (Inverse.prepare's stopPow) on (tests: setPowStop(false), the full walk), and the pass data built with it set
   // (powStops: passData's builds, each a pass's uniforms for a plan, view and prep, not its draws)
   let powStopOn = true, powStops = 0;
+  // the AFF stop's bound with the key's centre and periodic singular terms (Inverse.prepare's stopPer, uIxStopPer; #2987) on
+  // (tests: setPerStop(false), the bound before it, uIxStopPer.x -2), and the pass data built with its singular terms (perStops)
+  let perStopOn = true, perStops = 0;
   // a test's non-finite root at every level-0 node (setReptPoison 'nan' | 'inf'; null: none): the pixel must read unresolved
   let reptPoison = null;
   // ---- per-pass data from Inverse.prepare (cached per prep object and program op list) ----
@@ -394,10 +397,10 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   const isFinC = (z) => !!z && Number.isFinite(z.re) && Number.isFinite(z.im);
   function passData(inv, plan, prep) {
     const c = passCache.get(prep);
-    if (c && c.inv === inv && c.plan === plan && c.pow === powStopOn) return c.d;
+    if (c && c.inv === inv && c.plan === plan && c.pow === powStopOn && c.per === perStopOn) return c.d;
     const N = Math.max(1, inv.nOps), ops = inv.ops;
     const d = { ref: new Float32Array(2 * N), N: new Int32Array(N).fill(1), RK: new Int32Array(N), AB: new Float32Array(4 * N), box: new Float32Array(4 * N),
-      stopOp: -1, stopMob: [0, 0, 0, 0], stopT: new Float32Array(8), mobOn: false, pInP: 0, sing: new Float32Array(12), singN: 0, ok: true, reason: null,
+      stopOp: -1, stopMob: [0, 0, 0, 0], stopT: new Float32Array(8), stopPer: new Float32Array([-2, 0, 0, 0]), mobOn: false, pInP: 0, sing: new Float32Array(12), singN: 0, ok: true, reason: null,
       tail: prep.tail ? 1 : 0 };
     const TAU = 2 * Math.PI;
     for (let j = 0; j < plan.ops.length; j++) {
@@ -427,6 +430,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       if (prep.stopOp === j) d.stopOp = g;
     }
     // (a power prefix's stop, Inverse.prepare's stopPow: the Mobius stop's slots, uIxPAccInP -1 its mark)
+    if (prep.stopPer && d.stopOp >= 0 && perStopOn) { const sp = prep.stopPer; d.stopPer.set([sp.d, sp.n, sp.o, sp.eps]); if (sp.d >= 0) perStops++; }
     if (prep.stopPow && d.stopOp >= 0 && powStopOn) { const sp = prep.stopPow; powStops++; d.mobOn = true; d.pInP = -1; d.stopT.set([sp.al.re, sp.al.im, sp.be.re, sp.be.im, sp.ia, sp.inv, sp.F, 0]); }
     if (prep.stopMob && d.stopOp >= 0) {
       const sm = prep.stopMob, T = CX.mobScaled(sm.T);
@@ -472,7 +476,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
         });
       }
     }
-    passCache.set(prep, { inv, plan, d, pow: powStopOn });
+    passCache.set(prep, { inv, plan, d, pow: powStopOn, per: perStopOn });
     return d;
   }
   // ---- half-resolution target (cost guard) ----
@@ -929,6 +933,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     u1i(P, 'uIxStopOp', d.stopOp);
     u4f(P, 'uIxStopMob', ...d.stopMob);
     if (P.loc.uIxStopT) gl.uniform4fv(P.loc.uIxStopT, d.stopT);
+    if (P.loc.uIxStopPer) gl.uniform4fv(P.loc.uIxStopPer, d.stopPer);
     u1i(P, 'uIxStopMobOn', d.mobOn ? 1 : 0); u1f(P, 'uIxPAccInP', d.pInP);
     u1i(P, 'uIxTail', rec.stage ? 0 : d.tail);
     u1i(P, 'uShStage', rec.stage);
@@ -1670,7 +1675,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     setReptTileSolves: (n) => { reptTileSolves = n > 0 ? n : 0; }, setReptFastNodes: (n) => { reptFastNodes = n > 0 ? n : 0; },
     holdReptB: (on) => { reptHoldB = !!on; },
     reptTiles: () => { const r = Object.assign({ kept: reptAccs.size }, reptStat); for (const k of Object.keys(reptStat)) reptStat[k] = 0; return r; },
-    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf,
+    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf,
     // a ready inverse program waits for warmInverse (call it at a quiet moment, then redraw)
     get inverseColdWaiting() { return inverseColdWaiting(); },
     inverseColdState,

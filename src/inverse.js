@@ -43,7 +43,7 @@ const Inverse = (() => {
     REPT_DEG, REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH,
     reptNode, reptEnclose, reptDisc, reptMono, reptForm, reptHead, opRept
   } = InvOps;
-  const { PATTERNS, sqAA, hexRGB, patternColor, POW_EPS, powStopLB, powStopSet, opFeatures } = InvPatterns;
+  const { PATTERNS, sqAA, hexRGB, patternColor, POW_EPS, powStopLB, powStopSet, PER_EPS, addStopSet, addStopLB, opFeatures } = InvPatterns;
 
   // =====================================================================================================
   // 3. Plans (SPEC 3.4) and the program key (4.4)
@@ -1210,7 +1210,7 @@ const Inverse = (() => {
     const R_ = RG();
     const win = o.win, shape = o.shape;
     const { R, rs } = keyParts(win);
-    const prep = { ok: false, reason: null, refs: [], rspec: [], need: [], N: [], inner: -1, stopOp: -1, stopMob: null, stopPow: null, win, R, rs, sing: [], per: null, convex: false,
+    const prep = { ok: false, reason: null, refs: [], rspec: [], need: [], N: [], inner: -1, stopOp: -1, stopMob: null, stopPow: null, stopPer: null, win, R, rs, sing: [], per: null, convex: false,
       shape, prim: null, fam: [], cRef: null, ev: null };
     if (!plan || !plan.ok) { prep.reason = plan ? plan.reason : 'no plan'; return prep; }
     const ops = plan.ops, N = ops.length;
@@ -1353,7 +1353,7 @@ const Inverse = (() => {
     if (!reason && inner >= 0 && isWindowFam(fam[inner])) {
       const pre = ops.slice(0, inner);
       const okA = pre.every(isAff), okM = pre.every((x) => x.kind === 'AFF' || x.kind === 'MOB');
-      if (okA) prep.stopOp = inner;
+      if (okA) addStopSet(prep, inner, LEAF_CAP);
       else if (okM && fam[inner].type === 'add') {
         let M = [ONE, ZERO, ZERO, ONE];
         for (const x of pre) M = mobMul(mobOf(x), M);                   // u = M(z)
@@ -1837,7 +1837,7 @@ const Inverse = (() => {
     if (!isFin(zm)) return F.type === 'add' || dir * F.S.re > 0 ? lf.D : -Infinity;   // far out: only outward
     if (F.type === 'add') {
       const q = div(F.p, sp.A), qd = C(dir * q.re, dir * q.im);
-      return Math.log2(1 + rayBoxDist(add(zm, qd), qd, Infinity, W) / prep.R);
+      return addStopLB(prep, zm, qd, keyW, perReduce);
     }
     const za = neg(div(sp.B, sp.A));
     let z = add(za, scale(sub(zm, za), Math.exp(dir * F.S.re)));

@@ -703,6 +703,22 @@ float ixRayBoxDist(vec2 a, vec2 v, float smax) {
   }
   return d;
 }
+// The AFF rule's bound (Inverse's addStopLB, InvPatterns, its twin: the argument is there): the keys of the members
+// after zm on the side of step v are at least log2(1 + (the ray zm + v + s v's distance to W's centre, less e) / R), plus,
+// where the step is a whole multiple of the key's period, the singular terms of zm with each distance |zm - P|_T grown by
+// the drift and the rounding. uIxStopPer (Inverse's prep.stopPer): .x the drift d (-1: no singular terms; -2: the bound
+// before #2987, the distance to W's box alone, GLR.setPerStop(false)), .y the members n, .z |B / A|, .w PER_EPS
+uniform vec4 uIxStopPer;
+float ixAddStopLB(vec2 zm, vec2 v) {
+  vec2 c = 0.5 * (uWin.xy + uWin.zw), ac = zm + v - c, u = v / cx_abs(v);
+  float e = uIxStopPer.w * (cx_abs(zm) + uIxStopPer.y * cx_abs(v) + uIxStopPer.z + cx_abs(c));
+  float lb = log2(1.0 + max(0.0, cx_abs(ac + max(0.0, -dot(ac, u)) * u) - e) / uWinR);
+  for (int i = 0; i < 4; i++) {
+    if (i >= uSingN || uIxStopPer.x < 0.0) break;
+    lb += uSing[i].z * max(0.0, log2(uWinRs / (cx_abs(ixSingD(zm, uSing[i].xy)) + uIxStopPer.x + e + uIxStopPer.w * cx_abs(uSing[i].xy))));
+  }
+  return lb;
+}
 // additive family at the stop op: the Mobius rule (members on an arc converging to pAcc) or the AFF rule (a proven
 // lower bound of the keys still to come on the ray z_m + s dir q)
 bool ixStopAdd(int j, vec2 p, bool goUp, vec2 umem, float dk) {
@@ -733,7 +749,10 @@ bool ixStopAdd(int j, vec2 p, bool goUp, vec2 umem, float dk) {
   if (!(dk < 1e37) || uIxRK[j] != 1) return false;
   float lb = ixLastD;
   // (the members still to come start at the next one, z_m + q: a member past the front need not be walked to stop)
-  if (ixLastFin) { vec2 q = cdiv(p, uIxAB[j].xy), qd = goUp ? q : -q; lb = log2(1.0 + ixRayBoxDist(ixLastZ + qd, qd, IX_INF) / uWinR); }
+  if (ixLastFin) {
+    vec2 q = cdiv(p, uIxAB[j].xy), qd = goUp ? q : -q;
+    lb = uIxStopPer.x < -1.5 ? log2(1.0 + ixRayBoxDist(ixLastZ + qd, qd, IX_INF) / uWinR) : ixAddStopLB(ixLastZ, qd);
+  }
   return lb > dk + ixStopBand(dk);
 }
 bool ixStopLog(int j, vec2 S, bool goUp, float dk) {

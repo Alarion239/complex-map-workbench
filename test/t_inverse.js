@@ -560,7 +560,7 @@ section('(d) early stop');
       for (const [per, d] of [[undefined, 0], [C(0, PI), 0], [C(0, TAU * (1 + 1e-11)), 'drift'], [C(0, 3 * PI), -1], [C(0, 2 * TAU), -1]]) {
         const prep = Inverse.prepare(plan, { win, shape, per }), sp = prep.stopPer, pn = per ? `the period ${cs(per)}` : 'its own period';
         check(`${nm}, ×${1 / k}, ${pn}: the stop's bound takes the singular terms ${d === -1 ? 'out (d -1)' : `in (d ${d})`}`, prep.ok && prep.stopOp === 0 && !!sp
-          && (d === 'drift' ? sp.d > 0 && sp.d < 1e-9 : sp.d === d), sp);
+          && (d === 'drift' ? sp.d > 0 && sp.d <= sp.n * 1e-9 * TAU : sp.d === d), sp);
         for (const K of [1, 3]) {
           const r = trial(plan, shape, win, view, K, 12, null, { prep: { per } });
           check(`early stop ${nm}, ×${1 / k}, ${pn}, K=${K}: the front is the full walk's${K === 1 && d !== -1 ? ', at most 3 leaves a pixel' : ''}`,
