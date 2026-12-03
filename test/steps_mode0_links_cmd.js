@@ -5,7 +5,8 @@
 // - the default example, on a fresh page: none from the load to the end of the warm-up; then on the globe, to the end of
 //   its warm-up, Everywhere; then a glide there and back, the plane again, and ▶ to the last plane (a draw that asks for
 //   a program starts it, so none of these draws asked for one either);
-// - the Cauchy style (z + 1/z): none from the load to the end of the warm-up, nor after a glide to plane w and back;
+// - the Cauchy style (z + 1/z, the unit circle its curve, the colour plane at z): none from the load to the end of the
+//   warm-up, nor after a glide to plane w and back;
 // - z², then z + sin z on the globe, Everywhere, the colour plane at z: the colour globe's program in mode 1 is linked
 //   before the glide from plane w₁ to w₂ (which the carried mesh draws, its colour the globe's in that glide's map mode)
 //   asks for it, and none of the three in a map mode other than 0 after it;
@@ -79,8 +80,9 @@ try {
 
   // the Cauchy style
   {
-    await open({ v3: true, v4: true, v5: true, v6: true, shapes: [], steps: [custom('z+\\frac{1}{z}')], srcView: { cx: 0, cy: 0, s: 110 }, nextId: 50, focus: 0, pattern: 'checker', dc: 'cauchy' });
-    await ev("__cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }), 1");
+    const CIRCLE = [{ id: 's1', kind: 'circle', c: [0, 0], r: 1, ci: 0, visible: true }];
+    await open({ v3: true, v4: true, v5: true, v6: true, shapes: CIRCLE, steps: [custom('z+\\frac{1}{z}')], srcView: { cx: 0, cy: 0, s: 110 }, nextId: 50, focus: 0, pattern: 'checker', dc: 'cauchy' });
+    await ev("__cmwSelect('s1'), __cmwSteps({ scope: 'all', surf: 'plane', T: 0, go: 0, now: true }), 1");
     const w0 = await warmed();
     const atRest = await links();
     ok('the Cauchy style: the warm-up at rest ends, with the style\'s colour plot linked in mode 0 (control)', w0.ok && await ev('__cmwState().dc === "cauchy"') && atRest.includes('cauchyF:0'), { wait: w0, atRest });
@@ -95,7 +97,7 @@ try {
   // z², then z + sin z on the globe, Everywhere, the colour plane at z, and the glide from plane w₁ to w₂
   {
     await open({ v3: true, v4: true, v5: true, v6: true, shapes: [], steps: [custom('z^2'), custom('z+\\sin z')], srcView: { cx: 0, cy: 0, s: 52 }, nextId: 50, focus: 0 });
-    await ev("__cmwSet('morphPaths', false), __cmwSteps({ scope: 'all', surf: 'sphere', go: 1, now: true }), 1");
+    await ev("__cmwSet('paths', false), __cmwSteps({ scope: 'all', surf: 'sphere', go: 1, now: true }), 1");
     await settled({ max: GLIDE_MS, only: true, until: '__cmwSteps().surf === "sphere" && GLR.profile().some((p) => p.name === "sphereP" && p.mode === 0)' });
     // (the prestart again, now that the colour globe has been drawn, then the colour plane at z)
     await ev("__cmwSteps({ scope: 'in' }), __cmwSteps({ scope: 'all' }), __cmwSteps({ T: 0 }), 1");
