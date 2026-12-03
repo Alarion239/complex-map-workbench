@@ -837,14 +837,16 @@ ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPo
   // draws there is dropped too when its key is that near the layer before's). The ring's copy in the band is sent behind
   // every sheet the whole plane's mesh draws, so a sheet alone at a pixel loses its copy and over k sheets a copy left
   // weighs at most (1 - alpha)^k alpha. One whose key ties with the front (the resolve's tie order, below) is sent
-  // OWN_DUP behind that order instead, as the whole plane's copy is, so it comes right after its own sheet's layer and is
-  // dropped: behind every sheet it would meet only the last one's layer, and over a front pair and a tied pair behind it
-  // (z^2, Joukowski and the root, #3027) it would draw the front sheets again in arcs along the band. The whole
-  // plane's copy is sent OWN_DUP behind its own key, so it comes right
-  // after the ring's layer of the same sheet and is dropped, and where the ring leaves that sheet out it is that sheet's
-  // layer. A sheet that ties with it can only drop it, never keep it; near a pole of the key, where OWN_DUP is about
-  // 0.006 (1 + D) rho of source point (rho the distance to the pole), a copy may outlast the ring's layer as a faint
-  // second weight of the same sheet.
+  // OWN_DUP behind that order instead, as the whole plane's copy is, so it comes right after its own sheet's layer and
+  // is dropped: behind every sheet it would meet only the last one's layer, and over a front pair and a tied pair
+  // behind it (z^2, Joukowski and the root, #3027) it would draw the front sheets again in arcs along the band. Where
+  // its own sheet's layer is missing it is that sheet's layer, in its own order; where another tied sheet's order lies
+  // within OWN_DUP of it (along the horizontal through the key's centre, |Im(z - c)| up to about 0.006 R) it is dropped
+  // all the same, and with its own sheet's layer missing there that sheet is lost, as the whole plane's copy is. The
+  // whole plane's copy is sent OWN_DUP behind its own key, so it comes right after the ring's layer of the same sheet
+  // and is dropped, and where the ring leaves that sheet out it is that sheet's layer. A sheet that ties with it can
+  // only drop it, never keep it; near a pole of the key, where OWN_DUP is about 0.006 (1 + D) rho of source point (rho
+  // the distance to the pole), a copy may outlast the ring's layer as a faint second weight of the same sheet.
   // (OWN_BAND R must keep the ring's share inside its full cells: with the split at 0.9 r2 and cells r2 / 20, at most
   // 0.029 r2; R <= r2 / 1.5)
   // The layers' resolve of ties (each pixel's smallest key and front point, made before them) takes the fragments in
@@ -904,7 +906,10 @@ float ownIn(vec2 sa) { vec2 c = 0.5 * (uKWin.xy + uKWin.zw), q = abs(sa - c) - 0
   // square, sin also has F(-z + 2 pi i) = F(z), a rotation about i pi). Past it, two sheets the rotation does not carry
   // into each other are kept in the key's order. The others go behind them, by s rounded to its step and then the tie
   // order, as preKeyDepth's stepped key orders them, so that sheets behind the front which tie with each other (z^2 then
-  // Joukowski: z and -z outside the unit circle, whose keys are equal) are a layer each, not one layer for them all.
+  // Joukowski: z and -z outside the unit circle, whose keys are equal) are a layer each, not one layer for them all. A
+  // step is 3.7e-6 of the layers' depth and the peel's step past the layer before 1e-7, so two of them peel apart when
+  // their tie orders differ by more than about 0.027: z and -z do except within about 0.042 R of the horizontal through
+  // the key's centre, where Re z alone (weighted 1e-3) tells them apart and they peel as one layer, as with preKeyDepth.
   const PRE_KEY_RES = glsl`flat in float vKErr; flat in float vKDz;
 uniform highp sampler2D uKMin; uniform highp sampler2D uKPos;
 const float KEY_ERR_K = 4.0, KEY_BAND_WIDE = 1024.0, KEY_ORBIT_TOL = 0.01;
