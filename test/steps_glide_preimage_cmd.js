@@ -18,7 +18,7 @@ const scene = async (step) => {
   await loadView('steps', `gpre${Date.now()}`, { steps: [Object.assign({ on: true }, step)], srcView: { cx: 0, cy: 0, s: S0 } });
   const up = await settled({ max: 30000, until: 'typeof __cmwSteps === "function" && __cmwSteps().on && typeof __cmwForceForward === "function"' });
   if (!up.ok) throw new Error('the page hooks are not up: ' + JSON.stringify(up));
-  need(await ev("(__cmwSteps({ T: 1 }), __cmwSet('lines', false), __cmwSet('morphPaths', false), __cmwHideStrokes(true), __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }), 1)"), 'the scene');
+  need(await ev("(__cmwSteps({ T: 1 }), __cmwSet('lines', false), __cmwSet('paths', false), __cmwHideStrokes(true), __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }), 1)"), 'the scene');
   await settled({ max: 60000, until: '(() => { const s = __cmwSteps(); return !s.moving && s.ready.ready; })()' });
 };
 // (every 4th pixel of the left pane: x and y even)

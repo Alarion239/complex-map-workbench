@@ -42,7 +42,7 @@ const sceneFrames = async (ns, shapes) => {
   await load(ns + Date.now(), Object.assign({}, ST, { shapes }));
   await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR && GLR.pendingLinks === 0' });
   ok('the page shows the steps view', await isSteps(), null);
-  await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: 'in', surf: 'plane' }), 1`);
+  await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'in', surf: 'plane' }), 1`);
 };
 const { grab, refOf, compare, DIFF_TOL } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 // (the left canvas's still pixels kept in __heldPx[tag])
@@ -160,7 +160,7 @@ for (const L of LAYER) {
   const open = async (shapes) => {
     await load('svlayer' + Date.now(), Object.assign({}, ST, { srcView: L.view, steps: L.steps, shapes }));
     await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR && GLR.pendingLinks === 0' });
-    await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: '${L.scope}', surf: 'plane', go: 0, now: true }), 1`);
+    await ev(`__cmwSet('paths', false), __cmwSteps({ scope: '${L.scope}', surf: 'plane', go: 0, now: true }), 1`);
     await settled({ max: 60000, until: `!__cmwSteps().moving && __cmwSteps().x === 0 && __cmwSteps().scope === '${L.scope}' && GLR.pendingLinks === 0` });
   };
   await open(L.own); await still('Q0');

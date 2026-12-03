@@ -42,7 +42,7 @@ const held = async (x, f) => {
   return need(await ev(`(() => { const s = __cmwSteps(), g = s.glide, k = __cmwSvKey(4, ${x - 3}, false, 3); const ps = globalThis.__svPathStats || {}; globalThis.__svPathStats = null; return { T: s.T, path: g && g.path, b: g && g.b, u: g && g.u, read: k.read, sing: k.sing, ring: __cmwSvRing(), poleSync: ps.poleSync || 0 }; })()`), 'the frame');
 };
 const near = (p, q) => !!p && Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-6;
-need(await ev('(__cmwSet("morphPaths", false), __cmwSteps({ scope: "all", surf: "plane", go: 3, now: true }), 1)'), 'the steps view');
+need(await ev('(__cmwSet("paths", false), __cmwSteps({ scope: "all", surf: "plane", go: 3, now: true }), 1)'), 'the steps view');
 await quiet();
 // ---- the colour plane at plane 4, the glide's end ----
 for (const f of [0.25, 1, 4]) {

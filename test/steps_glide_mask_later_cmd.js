@@ -48,7 +48,7 @@ for (const c of CASES) {
     const alpha = await ev('__cmwKeys().alpha');
     r.alpha = alpha;
     ok(`${c.tag}: the page draws at the case's sheet opacity ${c.alpha}`, alpha === c.alpha, alpha);
-    await ev(`__cmwSet('morphPaths', false), __cmwSteps(${JSON.stringify({ scope: 'in', surf: 'plane' })}), 1`);
+    await ev(`__cmwSet('paths', false), __cmwSteps(${JSON.stringify({ scope: 'in', surf: 'plane' })}), 1`);
     await rest(0);
     for (const u of c.us) {
       const held = (await hold(u)).ok, still = await grab('H' + u);

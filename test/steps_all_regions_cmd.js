@@ -39,7 +39,7 @@ const open = async (steps, s, homAll, shapes = [], scope = 'all') => {
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
   await settled({ max: START_WAIT, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
   await adopted();
-  await ev(`__cmwSet('alpha', 1), __cmwSet('morphPaths', false), 1`);
+  await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), 1`);
   await ev(`__cmwSteps({ scope: '${scope}', surf: 'plane', go: 0, now: true })`); await settled({});
   await ev('__cmwSteps({ T: 0 })'); await settled({});
   return ev('__cmwSteps().planes.length - 1');

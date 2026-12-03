@@ -128,7 +128,7 @@ async function glidePart() {
   const HELD_U = [0.25, 0.5, 0.75];
   await go(`http://localhost:${PORT}/test.html?ns=cex${Date.now()}&view=steps`);
   await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && typeof __cmwSvX === "function" && !!window.GLR' });
-  await ev(`__cmwSet('morphPaths', false), __cmwSet('alpha', 1), __cmwSteps({ scope: 'all', surf: 'plane', bare: false }), 1`);
+  await ev(`__cmwSet('paths', false), __cmwSet('alpha', 1), __cmwSteps({ scope: 'all', surf: 'plane', bare: false }), 1`);
   // (at rest on plane i, its frame drawn)
   const rest = async (i) => { await ev(`__cmwSteps({ go: ${i}, now: true }), 1`); await settled({ max: 60000, until: `!__cmwSteps().moving && __cmwSvX() === ${i}` }); };
   await rest(1);
@@ -206,7 +206,7 @@ async function inregionPart() {
   ok('the Joukowski example is found', EX >= 0, names.length);
   await go(`http://localhost:${PORT}/test.html?view=steps&ns=cex${Date.now()}`);
   await ready();
-  await ev("__cmwSet('morphPaths', false), __cmwSet('alpha', 1), 1");
+  await ev("__cmwSet('paths', false), __cmwSet('alpha', 1), 1");
   await ev(`__cmwExample(${EX}); 1`);
   await adopted();
   await wait();
@@ -260,7 +260,7 @@ async function inregionPart() {
     const st = { v3: true, v4: true, nextId: 50, focus: 0, rightMode: 'image', srcView: { cx: 0, cy: 0, s: 90 }, shapes: [{ id: 1, kind: 'annulus', c: [0, 0], r1: 0.6, r2: 1.6 }], steps: [{ type: 'pown', params: { n } }] };
     await openState(st, `cexz${n}`);
     await ready();
-    await ev("__cmwSet('morphPaths', false), __cmwSet('alpha', 1), 1");
+    await ev("__cmwSet('paths', false), __cmwSet('alpha', 1), 1");
     await steps({ scope: 'all', surf: 'plane', go: 0, now: true });
     const P = await paneOf(), pts = grid(P, 44, 30);
     const inA = (z) => { const m = Math.hypot(z[0], z[1]); return m > 0.6 && m < 1.6; };
@@ -311,7 +311,7 @@ async function inregionPart() {
     const st = { v3: true, v4: true, nextId: 50, focus: 0, rightMode: 'image', srcView: { cx: 0, cy: 0, s: 90 }, shapes: [], steps: [{ type: 'exp', params: {} }, { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' } }, { type: 'pown', params: { n: 2 } }, { type: 'sin', params: {} }] };
     await openState(st, 'cexms');
     await ready();
-    await ev("__cmwSet('morphPaths', false), __cmwSet('alpha', 1), 1");
+    await ev("__cmwSet('paths', false), __cmwSet('alpha', 1), 1");
     await steps({ scope: 'all', surf: 'plane', go: 0, now: true });
     const P = await paneOf(), pts = grid(P, 36, 24);
     const mul = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]], add = (a, b) => [a[0] + b[0], a[1] + b[1]], sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
@@ -456,7 +456,7 @@ async function farPart() {
   ok('the Joukowski example is found', EX >= 0, names.length);
   await goOk(`http://localhost:${PORT}/test.html?view=steps&ns=cfar${Date.now()}`);
   await ready();
-  await setup("__cmwSet('morphPaths', false), __cmwSet('alpha', 1), 1");
+  await setup("__cmwSet('paths', false), __cmwSet('alpha', 1), 1");
   await setup(`__cmwExample(${EX}); 1`);
   await wait();
   await adopted();
@@ -479,7 +479,7 @@ async function farPart() {
     const st = { v3: true, v4: true, nextId: 50, focus: 0, rightMode: 'image', srcView: { cx: 0, cy: 0, s: 60 }, shapes: [], steps: [{ type: 'tan', params: {} }] };
     await openState(st, 'cextan');
     await ready();
-    await setup("__cmwSet('morphPaths', false), __cmwSet('alpha', 1), 1");
+    await setup("__cmwSet('paths', false), __cmwSet('alpha', 1), 1");
     await steps({ scope: 'all', surf: 'plane', go: 0, now: true });
     const P = await paneOf(), pts = grid(P, 44, 30, 0.9);
     await steps({ scope: 'all', surf: 'plane', park: 0.5 });
@@ -518,7 +518,7 @@ async function farPart() {
 // ---- part chains ----
 async function chainsPart() {
   // (every page, once it has adopted its chain's view: paths off, full opacity)
-  const prime = async () => { await ready(); await adopted(); await ev("__cmwSet('morphPaths', false), __cmwSet('alpha', 1), 1"); await wait(); };
+  const prime = async () => { await ready(); await adopted(); await ev("__cmwSet('paths', false), __cmwSet('alpha', 1), 1"); await wait(); };
   // the share of wrong points a case may have, and the share its control must exceed
   const MAX_WRONG = 0.01;
   // (near the region's outline in z, 5 and 9 px at these views' 52 and 90 px per unit: the outline's antialiased edge and
@@ -653,7 +653,7 @@ async function planesPart() {
   const open = async (state, tag) => {
     await openState(state, `cpl${tag}`);
     await settled({ max: 30000, until: 'typeof __cmwSteps === "function" && typeof __cmwSvFixed === "function" && !!window.GLR' });
-    await ev("__cmwSet('morphPaths', false), __cmwSet('alpha', 1), 1");
+    await ev("__cmwSet('paths', false), __cmwSet('alpha', 1), 1");
   };
   const step = (type, params) => ({ type, params: params || {}, on: true });
   const base = (steps, shapes) => ({ v3: true, v4: true, v5: true, v6: true, shapes, steps, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 90 } });
