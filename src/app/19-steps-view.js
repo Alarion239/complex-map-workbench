@@ -3519,7 +3519,8 @@
     try {
       if (!GLR.ok) return;
       if (GLR.prestartModes) GLR.prestartModes([1]);
-      // (the meshes' and lines' places at rest and in a glide; the colour plot and the pull-backs, drawn in mode 0 only)
+      // (the meshes' and lines' places at rest and in a glide; the static meshes and lines, region0 … lineC, one link for
+      // every map mode; the colour plot and the pull-backs, drawn in mode 0 only)
       if (GLR.prestartNames) { GLR.prestartNames(['tfRegion', 'tfLine'], [0, 1]); GLR.prestartNames(['region0', 'regionC', 'regionP', 'line0', 'lineC', 'color', 'pre'], [0]); }
       if (GLR.prestart) GLR.prestart(['regionP', 'keepA', 'regionPKid']);
       // (the Landscape shown: its glide's carry, the moved grid (landCarryTF), its normals and surface, the sheets'
