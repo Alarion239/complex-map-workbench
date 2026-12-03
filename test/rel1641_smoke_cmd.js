@@ -26,8 +26,7 @@ const ok = (k, v, got) => { R.checks[k] = !!v; if (got !== undefined) R.info[k] 
 const settle = async (ms = 400) => { await sleep(ms); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); };
 const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p) => ({ x: p[0], y: p[1], id: 1, radiusX: 4, radiusY: 4, force: 1 })) });
 const touch = async (x, y, ms = 60) => { await T('touchStart', [[x, y]]); await sleep(ms); await T('touchEnd', []); };
-const center = (sel) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); if (b.width < 1 || b.height < 1) return null; return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
-const press = async (sel) => { const c = await center(sel); if (!c) return false; if (phone) await touch(c[0], c[1]); else await click(c[0], c[1]); return true; };
+const press = async (sel) => { const c = await center(sel, { min: 1 }); if (!c) return false; if (phone) await touch(c[0], c[1]); else await click(c[0], c[1]); return true; };
 const tap = async (x, y) => { if (phone) await touch(x, y); else await click(x, y); };
 const rect = (sel) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, width: b.width, height: b.height }; })()`);
 const errs = (l) => l.filter((x) => /EXC|error|warn/i.test(x.t) && !/favicon|Failed to load resource: the server responded with a status of 404/i.test(x.m));
@@ -237,7 +236,7 @@ ok('section 2b: no console errors or warnings', lB2.length === 0, lB2.slice(0, 6
   ok('Mountain King: opens; its hint (with Listen) is in X\'s title row on desktop, over no plane; no toast', opened && !!hint.text && hint.btn && hint.toast.length === 0 && (phone || (hint.where === 'title row' && !hint.overPlane)), { opened, hint });
   if (!phone) ok('fix smoke-ru-hint: the title-row hint is not cut and squeezes nothing' + (CFG.lang === 'ru' ? ' (the new, shorter Russian string)' : ''), !!hint.cut && !hint.cut.cut && hint.cut.squeezed.length === 0 && (CFG.lang !== 'ru' || hint.cut.t === 'Правой кнопкой по спирали: «Слушать вдоль кривой».'), hint.cut);
   await ev(`(() => { const o = Sound.harpAlong; window.__smkHA = null; Sound.harpAlong = function (...a) { const r = o.apply(this, a); window.__smkHA = r; return r; }; return 1; })()`);
-  const bc = (await center('#paneHintL .toast-act')) || (await center('#sphereChipL .chip-act'));
+  const bc = (await center('#paneHintL .toast-act', { min: 1 })) || (await center('#sphereChipL .chip-act', { min: 1 }));
   if (bc) await tap(bc[0], bc[1]);
   const tPlay = (await settled({ until: '!!window.__smkHA', max: 6000, only: true })).at;
   await sleep(1500);
