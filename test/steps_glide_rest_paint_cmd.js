@@ -31,7 +31,7 @@ await go(`http://localhost:${PORT}/test.html?ns=svrestpaint${Date.now()}&view=st
 await settled({ max: SETTLE_MS, until: 'typeof __cmwExample === "function" && typeof __cmwSteps === "function" && !!window.GLR' });
 await ev(`__cmwScene(${JSON.stringify(DH_SCENE)}); 1`);
 await settled({ max: SETTLE_MS, until: '__cmwSteps().ready.ready' });
-await ev(`__cmwSet('morphPaths', false), __cmwHideStrokes(true), __cmwSteps({ scope: 'all', surf: 'plane', bare: false }), 1`);
+await ev(`__cmwSet('paths', false), __cmwHideStrokes(true), __cmwSteps({ scope: 'all', surf: 'plane', bare: false }), 1`);
 const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const park = async (x) => {
   await ev(`__cmwSteps({ x: ${x} }), 1`);

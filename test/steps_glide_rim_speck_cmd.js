@@ -48,7 +48,7 @@ await view(1440, 900, false, false);
 for (const [s, US] of SCALES) {
   await loadView('steps', 'svrimspeck' + Date.now(), DH(s));
   await settled({ max: 30000, until: READY });
-  await ev(`__cmwSet('morphPaths', false); __cmwSteps({ scope: 'all', surf: 'plane', go: 1, now: true }); 1`);
+  await ev(`__cmwSet('paths', false); __cmwSteps({ scope: 'all', surf: 'plane', go: 1, now: true }); 1`);
   await settled({ max: 60000, until: '!__cmwSteps().moving' });
   await ev('__cmwTime(1), 1');
   await settled({ max: 60000 });
