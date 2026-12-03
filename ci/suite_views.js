@@ -253,6 +253,7 @@ const VIEWS = {
   'steps_glide_src_cmd.js': steps(),
   'steps_glide_preimage_cmd.js': steps({ pin: true }),   // (loadView('steps', …) asks for the view)
   'steps_glide_tie_arrive_cmd.js': steps(),
+  'steps_glide_peel_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_colour_cmd.js': steps(),
   'steps_glide_bands_walk_cmd.js': steps(),
   'steps_glide_one_walk_cmd.js': steps(),
@@ -345,6 +346,7 @@ const VIEWS = {
   'steps_sphere_cayley_cmd.js': steps(),
   'steps_sphere_cut_cmd.js': steps(),
   'glsl_tie_order_cmd.js': steps(),
+  'glsl_carry_layers_cmd.js': steps(),
   'sv_globe_edit_cmd.js': steps({ pin: true }),
   'sv_globe_stage_shape_cmd.js': steps({ pin: true }),
   'shape_stroke_cmd.js': steps({ pin: true }),

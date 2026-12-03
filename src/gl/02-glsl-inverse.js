@@ -1093,24 +1093,29 @@ ${globe ? `  float a = U * (1.0 - T);
 `;
   // the carried colour's layers (GLR.carryLayers): uL's layers 0 .. uN-1 front to back, alpha a layer's cover of the pixel
   // (1 where it covers it, a strip's share across a cut's image, #2916), composited as the exact pass does: each layer at
-  // uA, the farthest opaque, each by its cover
+  // uA, the farthest opaque, each by its cover (comp(n): the first n layers so). A frame at rest after a moving one, which
+  // composited uM of them, fades from that composite to all uN's by uW (0: the moving frame's, colour and alpha)
   const CARRY_LAYERS_FS = `
-uniform highp sampler2DArray uL; uniform int uN; uniform float uA;
+uniform highp sampler2DArray uL; uniform int uN, uM; uniform float uA, uW;
 out vec4 o;
-void main() {
-  ivec2 p = ivec2(gl_FragCoord.xy);
+vec4 comp(ivec2 p, int n) {
   vec3 C = vec3(0.0);
   float T = 1.0;
   vec4 cur = texelFetch(uL, ivec3(p, 0), 0);
   for (int j = 0; j < 8; j++) {
-    if (j >= uN || !(cur.a > 0.0)) break;
-    vec4 nxt = j + 1 < uN ? texelFetch(uL, ivec3(p, j + 1), 0) : vec4(0.0);
+    if (j >= n || !(cur.a > 0.0)) break;
+    vec4 nxt = j + 1 < n ? texelFetch(uL, ivec3(p, j + 1), 0) : vec4(0.0);
     float a = (nxt.a > 0.0 ? uA : 1.0) * cur.a;
     C += T * a * cur.rgb;
     T *= 1.0 - a;
     cur = nxt;
   }
-  o = vec4(C, 1.0 - T);
+  return vec4(C, 1.0 - T);
+}
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec4 r = comp(p, uN);
+  o = uM < uN && uW < 1.0 ? mix(comp(p, uM), r, uW) : r;
 }
 `;
   // half-resolution passes (cost guard, motion frames): the half-size target, upscaled bilinearly over the pane; and a
