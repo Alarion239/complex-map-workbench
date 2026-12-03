@@ -96,14 +96,15 @@
   // null (no region, or one with no box); the last one is kept for the same step, view and regions (revAskLast)
   let revAskLast = null;
   function revAsk(b) {
-    const A = revAreas();
-    if (!A) return null;
+    const A = revAreas(), all = SV.scope === 'all';
+    if (!A && !all) return null;
+    if (A === false) return null;
     const W = viewBox(S.srcView), s = S.srcView.s, nd = b.natData, p = nd.p, fp = nd.fp;
-    const memo = [W.x0, W.x1, W.y0, W.y1, s, A.x0, A.x1, A.y0, A.y1].join('|');
+    const memo = [W.x0, W.x1, W.y0, W.y1, s, ...(A ? [A.x0, A.x1, A.y0, A.y1] : ['all'])].join('|');
     if (revAskLast && revAskLast.b === b && revAskLast.memo === memo) return revAskLast.q;
     const cx = (W.x0 + W.x1) / 2, cy = (W.y0 + W.y1) / 2, hw = ((W.x1 - W.x0) / 2) * REV_GUARD, hh = ((W.y1 - W.y0) / 2) * REV_GUARD;
     const Wg = { x0: cx - hw, x1: cx + hw, y0: cy - hh, y1: cy + hh };
-    const Ae = revGrow(A, s), Sb = revHull([Ae, { x0: p.re, x1: p.re, y0: p.im, y1: p.im }]);
+    const Ae = A ? revGrow(A, s) : null, Sb = revHull([Ae, { x0: p.re, x1: p.re, y0: p.im, y1: p.im }, all ? Wg : null]);
     const V = Object.assign({}, Wg), corners = [[Wg.x0, Wg.y0], [Wg.x1, Wg.y0], [Wg.x0, Wg.y1], [Wg.x1, Wg.y1]], last = [];
     let stride = 0;
     for (let i = 0; i < REV_TS; i++) {
@@ -118,7 +119,7 @@
     }
     V.x0 -= stride; V.x1 += stride; V.y0 -= stride; V.y1 += stride;
     const tol = { px: REV_TOL / s, p: [p.re, p.im], D: Math.hypot(Sb.x1 - Sb.x0, Sb.y1 - Sb.y0), t0: REV_T0 };
-    const key = [b.def.id, Wg.x0, Wg.x1, Wg.y0, Wg.y1, s, A.x0, A.x1, A.y0, A.y1].join('|');
+    const key = [b.def.id, Wg.x0, Wg.x1, Wg.y0, Wg.y1, s, ...(A ? [A.x0, A.x1, A.y0, A.y1] : ['all'])].join('|');
     const q = { step: b.def.id, W, Wg, A, Ae, scale: s, S: Sb, V, tol, key };
     revAskLast = { b, memo, q };
     return q;
@@ -213,7 +214,7 @@
   function glideRevRest(pane) {
     if (pane === paneL) { revColLast = revColV; revColV = null; revPageKey = null; }
     if (revWarm && revLinked.has(revLinkKey(revWarm.step)) && !svGliding()) { const r = revWarm; revWarm = null; revTakeIn(r); }
-    if (SV.scope !== 'in' || svMoving() || svInvJobs.length || svInvFlushing || svInvWarmKey === null || svInvWarmKey === svInvKey()) return;
+    if ((SV.scope !== 'in' && SV.scope !== 'all') || svMoving() || svInvJobs.length || svInvFlushing || svInvWarmKey === null || svInvWarmKey === svInvKey()) return;
     svPrestartInv();
   }
   function glideRevOf(b) {
@@ -261,5 +262,5 @@
     // (a held build let go starts then: the wait's bound and its cap count from it)
     if (o && 'hold' in o) { revHold = !!o.hold; if (!revHold && revHeld && revWorker) { if (revBusy) revBusy.t0 = performance.now(); if (revAwait) revAwait.t0 = performance.now(); revWorker.postMessage(revHeld); revHeld = null; } }
     const sum = (r) => (r ? { id: r.id, step: r.step, ms: Math.round(r.ms), cells: r.cells, refs: r.tab.packed.refs.length, S: r.S, blend: r.tab.blend === undefined ? null : !!r.tab.blend, drift: r.drift || null } : null);
-    return { key: glideRevKey(), cur: sum(revCur), warm: sum(revWarm), busy: !!revBusy, failed: [...revFailed], off: revOff, fading: !!revFade, fade: revFade ? { id: revFade.id, alphas: revFade.alphas } : revFadeLast, awaiting: !!revAwait, awaitN: revAwaitN, jobs: { warm: svInvWarmKey === svInvKey(), left: svInvJobs.length }, lands: revLands.slice(), takes: revTakes.slice(), awaitWhy: revAwaitWhy };
+    return { key: glideRevKey(), cur: sum(revCur), warm: sum(revWarm), busy: !!revBusy, failed: [...revFailed], off: revOff, fading: !!revFade, fade: revFade ? { id: revFade.id, alphas: revFade.alphas } : revFadeLast, awaiting: !!revAwait, awaitN: revAwaitN, jobs: { warm: svInvWarmKey === svInvKey(), left: svInvJobs.length }, lands: revLands.slice(), takes: revTakes.slice(), awaitWhy: revAwaitWhy, ask: revAskLast && revAskLast.q, nd: revAskLast && revAskLast.b && { p: revAskLast.b.natData.p, fp: revAskLast.b.natData.fp, ll: revAskLast.b.natData.ll, t0: revAskLast.b.natData.t0 } };
   }
