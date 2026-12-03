@@ -849,7 +849,10 @@
     if (st.sync) syncDepth++;
     try {
       const ident = !sph && isIdent(st.map);
+      const __px = new Uint8Array(4), __sy = () => { if (globalThis.__dlT) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, __px); return performance.now(); }, __T = globalThis.__dlT;
+      let __t = __T ? __sy() : 0;
       let e = (st.cacheKey || rtOK) && !ident ? cached(res, false, M, st.map, st.cacheKey || null) : null;
+      if (__T) { const t = __sy(); __T['cache@' + res.n] = (__T['cache@' + res.n] || 0) + t - __t; __t = t; __T.n = (__T.n || 0) + 1; __T.segs = (__T.segs || 0) + res.n; }
       const pend = e === PENDING;
       if (pend) e = null;
       const nameOf = () => (flo ? (ident ? 'lineF' : e ? 'lineFC' : 'lineFM') : sph ? (e ? 'lineSC' : 'lineS') : (ident ? 'line0' : e ? 'lineC' : 'line'));
@@ -888,16 +891,26 @@
         u1f(P, 'uArcPx', st.view.s * dpr);
       } else { gl.disableVertexAttribArray(12); gl.vertexAttrib2f(12, 0, 0); }
       const count = lineTemplate(Me).count;
-      const pass = (width, color, alpha, d) => {
+      const pass = (width, color, alpha, d, one) => {
         u1f(P, 'uWidth', width);
         u3(P, 'uColor', col3(color, [0, 0, 0]));
         u1f(P, 'uAlpha', alpha ?? 1);
         u2f(P, 'uDash', d ? d[0] * dpr : 0, d ? d[1] * dpr : 0);
+        const sc = one ? col3(st.color, [0, 0, 0]) : [0, 0, 0];
+        u4f(P, 'uStroke', sc[0], sc[1], sc[2], one ? 0.5 * st.width : 0); u1f(P, 'uStrokeA', st.alpha ?? 1);
+        if (__T) __t = __sy();
         gl.drawArraysInstanced(gl.TRIANGLES, 0, count, res.n);
+        if (__T) { const t = __sy(); const k = (one ? 'one' : width === st.width ? 'stroke' : 'casing') + '@' + res.n + (dash ? 'd' : ''); __T[k] = (__T[k] || 0) + t - __t; }
       };
       const cs = st.casing;
-      if (cs && cs.width > 0 && (cs.alpha ?? 1) > 0) pass(cs.width, cs.color || [1, 1, 1], cs.alpha ?? 1, null);
-      pass(st.width, st.color, st.alpha, dash);
+      if (globalThis.__onePass && !sph && !flo && cs && cs.width >= st.width && (cs.alpha ?? 1) > 0) {
+        gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.depthFunc(globalThis.__dfNever ? gl.NEVER : gl.LEQUAL);
+        try { pass(cs.width, cs.color || [1, 1, 1], cs.alpha ?? 1, dash, true); } finally { gl.disable(gl.DEPTH_TEST); gl.clear(gl.DEPTH_BUFFER_BIT); }
+      }
+      else {
+        if (cs && cs.width > 0 && (cs.alpha ?? 1) > 0) pass(cs.width, cs.color || [1, 1, 1], cs.alpha ?? 1, null);
+        pass(st.width, st.color, st.alpha, dash);
+      }
       gl.bindVertexArray(null);
     } finally { if (st.sync) syncDepth--; }
   }

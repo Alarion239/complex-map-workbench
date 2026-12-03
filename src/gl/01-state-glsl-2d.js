@@ -1205,17 +1205,26 @@ flat in vec2 vCap;
 flat in float vArcA;
 uniform vec3 uColor; uniform float uAlpha;
 uniform vec2 uDash;   // on, off (device px); on = 0: solid
+uniform vec4 uStroke; uniform float uStrokeA;   // PROTO one pass: the stroke's colour and half width over the casing (uStroke.w 0: off)
 out vec4 o;
 void main() {
   // distance to the piece: a capsule at capped ends, the infinite centre line across mitred joins
   float x = clamp(vLocal.x, vCap.x > 0.5 ? 0.0 : -1e30, vCap.y > 0.5 ? vLen : 1e30);
   float dist = length(vec2(vLocal.x - x, vLocal.y));
-  float a = clamp(vHalf - dist + 0.5, 0.0, 1.0) * uAlpha * fadeOf(vSrc);
+  float a = clamp(vHalf - dist + 0.5, 0.0, 1.0) * uAlpha * fadeOf(vSrc), on = 1.0;
   if (uDash.x > 0.0) {
     // on-interval [0, on) of each period along the arc, anti-aliased over 1 px at both ends
     float u = mod(vArcA + vLocal.x, uDash.x + uDash.y);
-    a *= clamp(max(min(u, uDash.x - u), u - uDash.x - uDash.y) + 0.5, 0.0, 1.0);
+    on = clamp(max(min(u, uDash.x - u), u - uDash.x - uDash.y) + 0.5, 0.0, 1.0);
   }
+  if (uStroke.w > 0.0) {
+    float aS = clamp(uStroke.w - dist + 0.5, 0.0, 1.0) * uStrokeA * fadeOf(vSrc) * on, aT = aS + a * (1.0 - aS);
+    if (aT <= 0.003) discard;
+    o = vec4(uStroke.rgb * aS + uColor * a * (1.0 - aS), aT);
+    gl_FragDepth = aS > 0.003 ? 0.25 : 0.75;
+    return;
+  }
+  a *= on;
   if (a <= 0.003) discard;
   o = vec4(uColor * a, a);
 }
