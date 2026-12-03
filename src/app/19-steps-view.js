@@ -10,7 +10,7 @@
   // the left pane alone (solo 'L'); leftStage() is the shown plane, focusMap() the map into the colour plane.
   const SV = {
     core: '',        // the core that drew the left plane last: 'carry' (svRenderMoving's) or 'still' (the classic one's)
-    bare: false,     // (a test hook's) the left pane's frames draw the colour layer alone
+    bare: false, strip: 1,   // (a test hook's) bare: the left pane's frames draw the colour layer alone; strip 0: no strips along a cut's lips (svCarryStrip), 2: on every lip of every sheet
     poleFrameMs: 0,  // (a test hook's) a frame's pole search budget in ms, instead of SV_POLE_BUDGET when above 0 (a slow machine's): a glide frame's seed search (svPolesNow) and a held frame's tracks (svLinkHold)
     clock: null,     // (a test hook's) ms of glide or play time a frame (svFrame), else the wall clock
     glideSheets: 0,  // (a test hook's) 1: a glide frame draws the chain as it is alone, without the other sheets' copies (svGlideSheets)
@@ -346,13 +346,13 @@
     const btn = i > from ? SV.els.next : SV.els.prev;
     if (svGateSwitch(btn)) return;
     // (from rest, the motion's frames may be drawn ahead while it waits; a press during a motion retargets it live)
-    const ms = per * Math.min(2, Math.max(0.35, Math.abs(i - from))), M = moving ? null : { from, to: i, ms, eased: true, span: svSpanOf(from, i) };
+    const ms = per * Math.min(2, Math.max(0.35, Math.abs(i - from))), M = moving ? null : svDepartMotion(from, i, ms);
     if (svAhead && (!M || svAhead.key !== svAheadKey(paneL, M))) svAheadDrop();
     // (the Landscape steps a plane at a time, with no frames between planes: an arrow or a plane of the strip there waits
     // for nothing, and no wait holds back its at-rest refinement)
     if (SV.surf !== 'land' && svGateNeeded(M)) { svGated(btn, () => svGo(i), M); return; }
     SV.span = svSpanOf(from, i);
-    SV.anim = { from, to: i, t0: performance.now(), ms };
+    SV.anim = { from, to: i, t0: performance.now(), ms, warp: M && M.warp };
     draft = null; probe = null;
     requestRender('L');
     svAheadStart(M);
@@ -433,7 +433,7 @@
       // (SV.clock, a test hook's, null in the app: the glide's time advances that many ms a frame instead of by the wall
       // clock, so a suite reads its frames mid-glide however long each one takes to draw)
       const A = SV.anim, el = SV.clock ? (A.el = (A.el || 0) + SV.clock) : performance.now() - A.t0;
-      const v = Math.min(1, el / A.ms), e0 = HomRange.ease3(v);
+      const v = Math.min(1, el / A.ms), e0 = HomRange.ease3(A.warp ? A.warp(v) : v);
       // (A.e0: the ease's value when a Split remapped the glide; it goes on from there, so the place has no jump)
       const e = A.e0 ? (e0 - A.e0) / Math.max(1e-9, 1 - A.e0) : e0;
       SV.g.set(A.from + (A.to - A.from) * e);
@@ -1682,7 +1682,7 @@
     const n = lay.length, tail = n > 1 && lay[n - 1].scissor;
     if (SV.offscreen) svCarryPreOff = lay.filter((d) => d.pre).length; else svCarryPre = lay.filter((d) => d.pre).length;
     const sts = lay.map((d, i) => {
-      const depth = n === 1 ? 'only' : i === 0 ? 'first' : i === n - 1 && !tail ? 'last' : 'mid';
+      const depth = n === 1 && !svStripOn(map, b) ? 'only' : i === 0 ? 'first' : i === n - 1 && !tail && !svStripOn(map, b) ? 'last' : 'mid';
       // (preZ: under graph paper the SphereMesh keeps the source point itself as vP, not its polar coordinates)
       return { map, view: pane.view, dpr: pane.dpr, L: d.L, skip: d.skip, scissors: d.scissors, scissor: d.scissor, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry, key, depth, lim: 0.35 * Math.max(pane.w, pane.h) / pane.view.s, preZ: d.pre && GLR.PATTERNS[S.pattern] === GLR.PATTERNS.grid, prep: null, peel: false, behind: d.behind || 0, own: d.own || null };
     });
@@ -1717,7 +1717,7 @@
           return false;
         }
       }
-      if (tail) GLR.carryDepthEnd();
+      svCarryStrip(pane, map, b, key, carry, tail);
       return true;
     };
     const layered = layers ? GLR.carryLayers(a, drawAll, ties ? svTieBand() : null, ties || 0) : ties ? GLR.carryResolve(svTieBand(), drawAll, ties) : null;
@@ -1908,11 +1908,11 @@
   // draw() with the chain on sheet combo v (svGlideSheets): the steps, their built forms, their signature (the plans'
   // caches are keyed by it) and the GPU chain's data, then the chain as it is again; draw's answer
   function svOnSheets(v, draw) {
-    const s0 = S.steps, b0 = built, g0 = chainSig, m0 = svHomMemo;
-    setSteps(v.steps); built = v.built; chainSig = v.sig; svHomMemo = null;
+    const s0 = S.steps, b0 = built, g0 = chainSig, m0 = svHomMemo, o0 = svStripOwn;
+    svStripOwn = o0 || s0; setSteps(v.steps); built = v.built; chainSig = v.sig; svHomMemo = null;
     if (v.gl) GLR.setChain(v.gl);
     try { return draw(); } finally {
-      setSteps(s0); built = b0; chainSig = g0; svHomMemo = m0;
+      setSteps(s0); built = b0; chainSig = g0; svHomMemo = m0; svStripOwn = o0;
       if (svSheetMemo.own) GLR.setChain(svSheetMemo.own);
     }
   }

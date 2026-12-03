@@ -88,7 +88,7 @@
     if (svAheadInexact.has(gkey)) return false;
     const key = svAheadKey(paneL, M);
     if (svAheadExactMemo === key) return true;
-    const xs = HomRange.aheadPlaces(M.from, M.to, M.ms, M.eased, AHEAD_DT);
+    const xs = HomRange.aheadPlaces(M.from, M.to, M.ms, M.eased, AHEAD_DT, M.warp);
     const ks = [];
     for (let k = 0; k < xs.length; k += AHEAD_EXACT_STRIDE) ks.push(k);
     if (ks[ks.length - 1] !== xs.length - 1) ks.push(xs.length - 1);
@@ -119,7 +119,7 @@
     const key = svAheadKey(paneL, M);
     if (!svAhead || svAhead.key !== key) {
       svAheadDrop();
-      const xs = HomRange.aheadPlaces(M.from, M.to, M.ms, M.eased, AHEAD_DT);
+      const xs = HomRange.aheadPlaces(M.from, M.to, M.ms, M.eased, AHEAD_DT, M.warp);
       svAhead = { M, key, ckey: svAheadKey(paneL, null), xs, N: xs.length - 1, slots: [], kept: [], ends: [], t1: null, n: 0, tries: 0, state: 'fill', why: null, t0: performance.now(), cv: null, busy: false, A: null, paused: null, shown: 0, rejects: 0, live: 0 };
     }
     const R = svAhead;
@@ -191,7 +191,7 @@
   // visit asks for no live frame. -> draw(the copy)'s result
   function svAheadVisit(M, k, x, draw) {
     const keep = { x: SV.g.x, span: SV.span, anim: SV.anim, play: SV.play, mf: mfDrawn, cm: cutMarksL, ch: cutHandlesL, rec: svGlideRec, rest: svRestRec, held: svHeldOn, hb: svHoldB, dirty: dirty.L, asks: renderAsks };
-    const A = { from: M.from, to: M.to, ms: M.ms, t0: 0, el: 0, held: null, drawn: null };
+    const A = { from: M.from, to: M.to, ms: M.ms, warp: M.warp, t0: 0, el: 0, held: null, drawn: null };
     svSetElapsed(A, k * AHEAD_DT);
     SV.offscreen++;
     try {
@@ -313,7 +313,7 @@
     const M = svAheadProbeM;
     if (!M || svAheadProbing || !svAheadCan(M) || svAheadPlan(M) != null) { svAheadProbeM = null; return; }
     svAheadProbeM = null; svAheadProbing = true;
-    const key = svAheadKey(paneL, null), gkey = svAheadGlideKey(M), xs = HomRange.aheadPlaces(M.from, M.to, M.ms, M.eased, AHEAD_DT), N = xs.length - 1;
+    const key = svAheadKey(paneL, null), gkey = svAheadGlideKey(M), xs = HomRange.aheadPlaces(M.from, M.to, M.ms, M.eased, AHEAD_DT, M.warp), N = xs.length - 1;
     const R = { M, xs, N, cv: null, reject: null }, ks = [N >> 2, N >> 1, (3 * N) >> 2].map((k) => Math.max(1, Math.min(N - 1, k)));
     // (the frames a stopped probe of this chain timed: this one goes on from them)
     const costs = svAheadTimed && svAheadTimed.key === key ? svAheadTimed.costs : [];

@@ -9,8 +9,8 @@ const vm = require('vm'), path = require('path');
 const { source } = require('./src_text');   // (gl.js: src/gl/*.js joined, as build.py does; a snapshot holds it whole)
 const ROOT = path.join(__dirname, '..');
 const BASE = require('../ci/snapshots').snapshotDir('notes/gate-morph-zp-r1');   // (missing: says to run ci/snapshots.js)
-const MODS = ['cx', 'symbolic', 'parse', 'derivs', 'natpaths', 'sheets', 'formulasteps', 'funcs', 'newtray', 'invops', 'invpatterns', 'inverse', 'calc', 'glslroots', 'glsl', 'regionlines', 'region', 'curves'];
-const NAMES = { cx: 'CX', symbolic: 'Symbolic', parse: 'Expr', derivs: 'Derivs', natpaths: 'NatPaths', sheets: 'Sheets', formulasteps: 'FormulaSteps', funcs: 'Funcs', newtray: 'NewtRay', invops: 'InvOps', invpatterns: 'InvPatterns', inverse: 'Inverse', calc: 'Calc', glslroots: 'GLSLRoots', glsl: 'GLChain', regionlines: 'RegionLines', region: 'Region', curves: 'Curves' };
+const MODS = ['cx', 'symbolic', 'parse', 'derivs', 'natpaths', 'sheets', 'formulasteps', 'funcs', 'newtray', 'zoompane', 'invops', 'invpatterns', 'inverse', 'calc', 'glslroots', 'glsl', 'regionlines', 'region', 'curves'];
+const NAMES = { cx: 'CX', symbolic: 'Symbolic', parse: 'Expr', derivs: 'Derivs', natpaths: 'NatPaths', sheets: 'Sheets', formulasteps: 'FormulaSteps', funcs: 'Funcs', newtray: 'NewtRay', zoompane: 'ZoomPane', invops: 'InvOps', invpatterns: 'InvPatterns', inverse: 'Inverse', calc: 'Calc', glslroots: 'GLSLRoots', glsl: 'GLChain', regionlines: 'RegionLines', region: 'Region', curves: 'Curves' };
 // (src/ does not check whether a module is there: src/'s contexts get the stand-ins of
 // test/module_stubs.js for the modules not loaded, a recognizer that reads nothing, as the base, which has none, so both
 // sides offer the same)
@@ -21,7 +21,7 @@ function load(dir, files) {
   if (dir !== BASE) vm.runInContext(NO_RECOGNIZER, ctx);
   // (the base's funcs.js, inverse.js, region.js and parse.js still hold derivs.js, natpaths.js, sheets.js, formulasteps.js,
   // invops.js, invpatterns.js, regionlines.js and symbolic.js, issue #20, and its glsl.js glslroots.js; newtray.js is new)
-  for (const f of files.filter((m) => dir !== BASE || !['derivs', 'natpaths', 'newtray', 'invops', 'invpatterns', 'regionlines', 'sheets', 'formulasteps', 'symbolic', 'glslroots'].includes(m))) vm.runInContext(source(f + '.js', dir, { esm: 'strip' }) + (NAMES[f] ? `\n;globalThis.${NAMES[f]} = ${NAMES[f]};` : ''), ctx, { filename: f + '.js' });
+  for (const f of files.filter((m) => dir !== BASE || !['derivs', 'natpaths', 'newtray', 'zoompane', 'invops', 'invpatterns', 'regionlines', 'sheets', 'formulasteps', 'symbolic', 'glslroots'].includes(m))) vm.runInContext(source(f + '.js', dir, { esm: 'strip' }) + (NAMES[f] ? `\n;globalThis.${NAMES[f]} = ${NAMES[f]};` : ''), ctx, { filename: f + '.js' });
   return ctx;
 }
 // gl.js's friendly() is not exported: its body is taken from the source and run in each context

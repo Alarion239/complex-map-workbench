@@ -70,6 +70,7 @@ const VIEWS = {
   'gl_scratch_sweep_cmd.js': steps(),
   'steps_refused_seam_cmd.js': steps(),   // (a refused chain's status card, the seam's handle and θ chip clear of it, #2330)
   'steps_region_centre_cmd.js': steps(),
+  'steps_cut_read_cmd.js': steps(),
   'steps_glide_cost_cmd.js': steps(),
   'steps_keeptime_cmd.js': steps(),
   'steps_glide_negpow_cmd.js': steps(),
