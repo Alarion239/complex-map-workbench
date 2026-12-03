@@ -161,7 +161,7 @@
   // or for another glide. svSrcWin reads it without keeping it (the idle job's ring sizes and pole searches, the hooks).
   // clipWin, plane z's key window, stays where a later plane was zoomed, so a key of it does not scale with the view: at x4
   // its distance term barely varies across the view, and the pole's term alone would order the sheets
-  const SV_SRC_KEY_ZOOM = 1.35;
+  const SV_SRC_KEY_ZOOM = WIN_RETAKE_ZOOM;
   let svSrcKeyWin = null;
   function svSrcWin(b) {
     const vb = viewBox(S.srcView), R = Math.hypot(vb.x1 - vb.x0, vb.y1 - vb.y0) / 2, k = svSrcKeyWin;

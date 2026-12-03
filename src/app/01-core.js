@@ -286,6 +286,9 @@
   const regionLook = () => solidKeep || { pattern: S.pattern, alpha: S.alpha, lines: S.lines };
   // the steps view's Opacity sliders' least, the plane's (svOpacity) and the Landscape's (svLandOpacity, a saved landAlpha)
   const SV_OPACITY_MIN = 0.3;
+  // the zoom (a window's size against its previous one, either way) past which a view's window is taken again: the clip window of the
+  // planes (recentreClip, stageWins) and the steps view's key and mesh window (SV_SRC_KEY_ZOOM) change together
+  const WIN_RETAKE_ZOOM = 1.35;
   // the sheets drawn on each side of an infinitely sheeted step's principal one (S.sheetW, the Landscape's "sheets ±"):
   // smoothstep(a, b, x): 0 below a, 1 above b, and between them the cubic with no slope at either end
   const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

@@ -320,7 +320,7 @@
     if (o && goodWin(o)) {
       const ow = o.x1 - o.x0, nw = nb.x1 - nb.x0;
       const shift = Math.max(Math.abs((nb.x0 + nb.x1 - o.x0 - o.x1) / 2), Math.abs((nb.y0 + nb.y1 - o.y0 - o.y1) / 2));
-      if (!(nw / ow > 1.35 || ow / nw > 1.35 || shift > 0.3 * Math.min(ow, nw))) return;
+      if (!(nw / ow > WIN_RETAKE_ZOOM || ow / nw > WIN_RETAKE_ZOOM || shift > 0.3 * Math.min(ow, nw))) return;
     }
     stageWins.set(k, nb);
   }
