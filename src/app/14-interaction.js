@@ -348,7 +348,7 @@
     const aspect = Math.abs((nb.y1 - nb.y0) / nw - (clipWin.y1 - clipWin.y0) / ow);
     // (the first re-centre replaces init's window whatever its size: the layout settles a little taller or narrower than
     // the box init read, by less than the thresholds below)
-    if (first || !goodWin(clipWin) || nw / ow > 1.35 || ow / nw > 1.35 || shift > 0.3 * Math.min(ow, nw) || aspect > 0.15) {
+    if (first || !goodWin(clipWin) || nw / ow > WIN_RETAKE_ZOOM || ow / nw > WIN_RETAKE_ZOOM || shift > WIN_RETAKE_SHIFT * Math.min(ow, nw) || aspect > 0.15) {
       clipWin = nb;
       setOpt('clipWin', clipWin);
       requestRender('L', 'R');

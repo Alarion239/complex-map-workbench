@@ -579,7 +579,6 @@ await section('D', async () => {
   }
   // the phone
   const touch = async (x, y, ms = 60) => { await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] }); await sleep(ms); await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
-  const center = (sel) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
   const ua0 = await ev('navigator.userAgent');
   await send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Mobile Safari/537.36' });
   await view(390, 844, false, true);
@@ -1206,7 +1205,8 @@ await section('J', async () => {
   await view(1440, 900, false, false); await settle(300);
   // J8 (review-verify verify-1) a meet of two hyperbolic lines, English drops the closing comma before "and" (it read as a
   // list break), keeps it before "under F"; Russian keeps it before «и». The shapes' list in the genitive (the
-  // images of …, which a plane past the colour plane names) has its one list-final ", and", before "the intersection"
+  // images of …, which a plane past the colour plane names) has its one list-final ", and", before "the intersection";
+  // the plane's caption lists its points in the plane (one ", and" before the intersection) and the curves as images (one before the last line), joined by a third
   const mt = { id: 'm', kind: 'point', p: [-0.5, -0.3], visible: true, def: { op: 'meet', args: [{ s: 'k1', part: 0 }, { s: 'k2', part: 0 }], index: 0 } };
   await load(NS + 'j8', scene([UC, pt('p0', [0.1, 0.6]), pt('p1', [-0.5, -0.3]), pt('p2', [0.55, -0.25]), Kd('k1', 'p0', 'p1', 1), Kd('k2', 'p1', 'p2', 1), mt])); await settle(900);
   info.jMeet = await capF(); info.jMeetScreen = await ev(`__cmwCapText('listGen')`);
@@ -1216,12 +1216,18 @@ await section('J', async () => {
   ok('J8 EN: no closing comma before "and" (a meet; one list-final ", and"), still before "under F"; RU keeps «…, и~…» (verify-1)',
     !!info.jMeet &&
     /in the domain \$\|z\|<1\$ and the hyperbolic line through/.test(info.jMeet) &&
-    (info.jMeet.match(/, and /g) || []).length === 1 &&
+    (info.jMeet.match(/, and /g) || []).length === 3 &&   // (one list-final ", and" for each of the two lists, and the one joining them)
+    /\) in the \$w_\{1\}\$-plane, and the images of /.test(info.jMeet) &&
+    /-plane, and the images of .*, and the intersection \$z_\{3\}=[^$]*\$ of the hyperbolic line .*, under \$F\$/.test(info.jMeet) &&   // (a construction keeps its own name and is carried with the lines it is built on)
     ((info.jMeetScreen || '').match(/, and the intersection /g) || []).length === 1 &&
     !/, and the hyperbolic/.test(info.jMeetScreen || '') &&
     !stray(info.jMeet) &&
     !stray(info.jMeetScreen)
     && /, under \$F\$/.test(info.jMeet) && /\$z_\{1\}\$, и[~ ]гиперболической прямой/.test(info.jMeetRu || ''), [info.jMeet, info.jMeetScreen, info.jMeetRu]);
+  // J9 a constructed point of an earlier plane keeps its own value, the one it has in z, in the caption of a carried plane: the two
+  // lines of J8 meet at z₁ = -0.5-0.3i, so z₃ prints that, not F(z₁) = -1.471+0.882i (en and ru)
+  ok('J9 EN: the intersection z₃ prints its z value, -0.5-0.3i, not the image\'s', /the intersection \$z_\{3\}=-0\.5-0\.3i\$/.test(info.jMeet || '') && !/z_\{3\}=-1\.471/.test(info.jMeet || ''), info.jMeet);
+  ok('J9 RU: the intersection z₃ prints its z value, -0,5-0,3i', /z_\{3\}=-0\{,\}5-0\{,\}3i/.test(info.jMeetRu || '') && !/z_\{3\}=-1\{,\}471/.test(info.jMeetRu || ''), info.jMeetRu);
   await grab();
 });
 

@@ -13,9 +13,12 @@
 //   (decision (a): a copy's pixels are graded by the band, the mesh frame against the exact one, #2895) its colour is the
 //   exact frame's at all but FRAC (within SEAM_TOL on the seam), holding at least REF_APART of such pixels apart, and the
 //   mesh frame is its colour off the seam at all but FRAC of REF_MESH_MIN pixels or more.
-// - The seam: where the principal sheet's point is among a seam pixel's samples' fronts, the mesh frame is one side's
-//   colour, within TOL of a colour the reference's samples of the pixel show, at all but FRAC of REF_SEAM_MIN pixels or
-//   more; not the colour under the meshes.
+// - The seam: where the principal sheet's point is among a seam pixel's samples' fronts, the mesh frame is the exact
+//   blend, within SEAM_TOL of the mean of the reference's samples of the pixel (each side by its cover, #2916), where the
+//   exact frame is that mean too, at all but FRAC of REF_SEAM_MIN pixels or more; not one side's colour across the
+//   pixel, nor the colour under the meshes.
+// - At opacity 1 (the strips blended into the frame itself), the blend after each run of strips is the frame's
+//   premultiplied over again (Square root and its sheets).
 // Controls, each of which must fail: the mesh frame against the exact picture at WRONG_U; the fill's fragment stage reading
 // the source point READ_SHIFT_PX pixels off (the shader rewritten before the chain's programs compile; the examples only);
 // the reference on the principal sheet alone (no point at more than CONTROL_NONE of its pixels), at WRONG_U, and reading
@@ -187,16 +190,20 @@ const reference = async (c, ex, runs) => {
       r.col.forEach((col, p) => { if (!col || r.sheet[p] !== 0) return; const i = 4 * (px[p][1] * W + px[p][0]), d = off(col, E, i), onSeam = seam[px[p][1] * W + px[p][0]]; graded++; if (p < pa.length) gApart++; max = Math.max(max, d); if (d > (onSeam ? ${SEAM_TOL} : ${TOL})) over++; if (!onSeam) { meshN++; if (off(col, M, i) > ${TOL}) meshOver++; } });
       const share = (m) => +(m / Math.max(1, graded)).toFixed(4);
       // (the seam's pixels with the principal sheet's points among their samples' fronts (decision (a): where only copies
-      // are, the reference follows the meshes' order of copies, not the exact pass's, #2895): the mesh frame, and the one
-      // without its strips, against the nearest colour the pixel's samples show, each one side's of the cut)
-      let seamN = 0, seamOver = 0, seamOver0 = 0, seamMax = 0;
+      // are, the reference follows the meshes' order of copies, not the exact pass's, #2895) and a front at every sample:
+      // the mesh frame and the one without its strips against the mean of the pixel's samples, each side by its cover,
+      // where the exact frame is that mean too (unverified: where it is not, the copies' order, #2895))
+      let seamN = 0, seamOver = 0, seamOver0 = 0, seamMax = 0, seamOverE = 0, seamMaxE = 0;
       for (let p = s0; p < px.length; p++) {
-        const sides = r.sides[p];
-        if (!sides || !r.on[p].includes(0)) continue;
-        const i = 4 * (px[p][1] * W + px[p][0]), near1 = (F) => Math.min(...sides.map((cl) => off(cl, F, i))), d = near1(M);
-        seamN++; seamMax = Math.max(seamMax, d); if (d > ${TOL}) seamOver++; if (near1(M0) > ${TOL}) seamOver0++;
+        const col = r.col[p];
+        if (!col || !r.sides[p] || !r.on[p].includes(0)) continue;
+        const i = 4 * (px[p][1] * W + px[p][0]), d = off(col, M, i), dE = off(col, E, i);
+        seamMaxE = Math.max(seamMaxE, dE);
+        if (dE > ${SEAM_TOL}) { seamOverE++; continue; }
+        seamN++; seamMax = Math.max(seamMax, d);
+        if (d > ${SEAM_TOL}) seamOver++; if (off(col, M0, i) > ${SEAM_TOL}) seamOver0++;
       }
-      return { n: r.n, sheets: r.sheets, none: +(r.none / r.n).toFixed(4), copy: +(Object.keys(r.front).filter((sh) => +sh > 0).reduce((t, sh) => t + r.front[sh], 0) / r.n).toFixed(4), flipped: r.flipped, cover: r.cover, alike: r.alike, off: r.off, line: r.line, graded, apart: +(gApart / Math.max(1, apart0)).toFixed(4), apart0, over: share(over), max: Math.round(max), meshOver: +(meshOver / Math.max(1, meshN)).toFixed(4), meshN, band: [apart.length, near.length], seam: { px: onSeam.length, n: seamN, over: +(seamOver / Math.max(1, seamN)).toFixed(4), max: Math.round(seamMax), over0: +(seamOver0 / Math.max(1, seamN)).toFixed(4) } };
+      return { n: r.n, sheets: r.sheets, none: +(r.none / r.n).toFixed(4), copy: +(Object.keys(r.front).filter((sh) => +sh > 0).reduce((t, sh) => t + r.front[sh], 0) / r.n).toFixed(4), flipped: r.flipped, cover: r.cover, alike: r.alike, off: r.off, line: r.line, graded, apart: +(gApart / Math.max(1, apart0)).toFixed(4), apart0, over: share(over), max: Math.round(max), meshOver: +(meshOver / Math.max(1, meshN)).toFixed(4), meshN, band: [apart.length, near.length], seam: { px: onSeam.length, n: seamN, over: +(seamOver / Math.max(1, seamN)).toFixed(4), max: Math.round(seamMax), over0: +(seamOver0 / Math.max(1, seamN)).toFixed(4), unverified: seamOverE, maxE: Math.round(seamMaxE) } };
     });
   })()`, 600000);
 };
@@ -224,8 +231,8 @@ for (const c of CUTS) {
   ok(`${c.example}: the CPU reference finds the front point on some sheet at all but ${REF_NONE * 100} % of the band's pixels, on a copy at more than ${REF_COPY * 100} %`, ref.sheets > 1 && ref.none <= REF_NONE && ref.copy > REF_COPY, ref);
   ok(`${c.example}: the CPU reference's colour is the exact frame's on the band, at most ${FRAC * 100} % of the pixels graded more than ${TOL} levels off, with at least ${REF_APART * 100} % of the pixels where the two frames are apart graded`, ref.graded >= REF_MIN_N && ref.over <= FRAC && (ref.apart0 === 0 || ref.apart >= REF_APART), ref);
   ok(`${c.example}: the band of ${CUT_PX} px around the cut's image, its seam left out: the carried mesh's frame is the CPU reference's, at most ${FRAC * 100} % of the pixels graded more than ${TOL} levels off`, ref.meshN >= REF_MESH_MIN && ref.meshOver <= FRAC, ref);
-  ok(`${c.example}: the seam (${SEAM_PX} px about the cut's image): the carried mesh's frame is one side's colour there, within ${TOL} levels of a colour the CPU reference's samples of the pixel show, at all but ${FRAC * 100} % of the seam's pixels graded`, ref.seam.n >= REF_SEAM_MIN && ref.seam.over <= FRAC, ref.seam);
-  ok(`${c.example} (control): without the strips (__cmwSteps({ strip: 0 })) the seam fails that grade, more than ${FRAC * 100} % of its pixels graded not one side's colour`, ref.seam.over0 > FRAC, ref.seam);
+  ok(`${c.example}: the seam (${SEAM_PX} px about the cut's image): the carried mesh's frame is the exact blend there, within ${SEAM_TOL} levels of the mean of the CPU reference's samples of the pixel (each side by its cover), at all but ${FRAC * 100} % of the seam's pixels graded`, ref.seam.n >= REF_SEAM_MIN && ref.seam.over <= FRAC, ref.seam);
+  ok(`${c.example} (control): without the strips (__cmwSteps({ strip: 0 })) the seam fails that grade, more than ${FRAC * 100} % of its pixels graded off the blend`, ref.seam.over0 > FRAC, ref.seam);
   ok(`${c.example} (control): the CPU reference on the principal sheet alone finds no point at more than ${CONTROL_NONE * 100} % of the band's pixels`, alone.none > CONTROL_NONE, alone);
   ok(`${c.example} (control): the CPU reference at u = ${WRONG_U} puts more than ${CONTROL_MIN_FRAC * 100} % of the band's pixels graded over ${TOL} levels`, wrong.over > CONTROL_MIN_FRAC, wrong);
   ok(`${c.example} (control): the CPU reference that reads each point next to the cut on its other lip puts more than ${CONTROL_MIN_FRAC * 100} % of the band's pixels graded over ${TOL} levels`, lip.flipped > 0 && lip.over > CONTROL_MIN_FRAC, lip);
@@ -272,5 +279,35 @@ const LOG_ZOOM = 20, LOG_AT = [-1, 0];
   info[`${c.example} ×${LOG_ZOOM}`] = z;
   ok(`${c.example} ×${LOG_ZOOM} about w = ${LOG_AT[0]}: the strips make at most ${FRAC * 100} % of the mesh frame more than ${TOL} levels further from the exact frame than the frame without them, and no more of it over ${TOL} levels in all`, z.path === 'mesh' && z.win[2] >= LOG_ZOOM * s0 * 0.99 && z.worse <= FRAC && z.over <= z.over0, z);
   ok(`${c.example} ×${LOG_ZOOM} (control): with strips on every lip of every sheet (__cmwSteps({ strip: 2 })), more than ${CONTROL_MIN_FRAC * 100} % of it`, z.worseAll > CONTROL_MIN_FRAC, z);
+}
+// At opacity 1 the strips blend into the frame itself (__cmwSet('alpha', 1): no layers), by their cover, and leave the
+// blend as they found it, the frame's premultiplied over (ONE, ONE_MINUS_SRC_ALPHA), for the draws after them (#2916).
+// The frame's calls are watched on GLR.gl: at the first draw or blendFunc of another program after a strip's draws, the
+// blend is that over (read before the call, whether blending is on or not).
+{
+  const c = CUTS[0], ex = names.indexOf(c.example);
+  await open(c, ex, 'regblend');
+  await ev(`__cmwSet('alpha', 1); __cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); __cmwSteps({ scope: 'all', surf: 'plane', park: ${GLIDE_U} }); 1`);
+  await settled({ max: 120000 });
+  await ev(`(() => {
+    const gl = GLR.gl, isStrip = new WeakMap(), w = window.__blendWatch = { strips: 0, aa: 0, after: 0, left: [] };
+    let since = false;
+    const strip = () => { const p = gl.getParameter(gl.CURRENT_PROGRAM); if (!p) return false; if (!isStrip.has(p)) isStrip.set(p, gl.getUniformLocation(p, 'uStripSide') !== null); return isStrip.get(p); };
+    const next = () => {
+      if (!since) return;
+      since = false; w.after++;
+      const b = [gl.BLEND_SRC_RGB, gl.BLEND_DST_RGB, gl.BLEND_SRC_ALPHA, gl.BLEND_DST_ALPHA].map((e) => gl.getParameter(e));
+      if (b[0] !== gl.ONE || b[1] !== gl.ONE_MINUS_SRC_ALPHA || b[2] !== gl.ONE || b[3] !== gl.ONE_MINUS_SRC_ALPHA) w.left.push(b);
+    };
+    const drawn = () => { if (!strip()) return next(); w.strips++; if (gl.isEnabled(gl.BLEND)) w.aa++; since = true; };
+    for (const f of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) { const g = gl[f]; if (g) gl[f] = function (...a) { drawn(); return g.apply(this, a); }; }
+    for (const f of ['blendFunc', 'blendFuncSeparate']) { const g = gl[f]; gl[f] = function (...a) { if (!strip()) next(); return g.apply(this, a); }; }
+    return 1;
+  })()`);
+  await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${GLIDE_U} }); 1`);
+  await keep(`${c.example} at opacity 1: the mesh frame is drawn`, 'ablend');
+  const g = await evJson(`JSON.stringify(Object.assign({ path: __cmwSteps().glide.path }, window.__blendWatch))`);
+  info[`${c.example} at opacity 1 (the blend after the strips)`] = g;
+  ok(`${c.example} at opacity 1: the carried meshes' frame draws strips blended by their cover, and after each run of them the blend is the frame's premultiplied over (ONE, ONE_MINUS_SRC_ALPHA)`, g.path === 'mesh' && g.aa > 0 && g.after > 0 && g.left.length === 0, g);
 }
 return { pass: fails.length === 0, fails, info };
