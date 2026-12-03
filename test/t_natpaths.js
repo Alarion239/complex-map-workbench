@@ -288,5 +288,24 @@ for (const cut of [0, 360, 180, 90]) {
   }
 }
 
+// gzNear's fail path: where no circle about p gives a series that matches f, there is none, and the GPU's path takes the
+// quotient everywhere (its rN cell 0), not wrong values: a pole closer to p than the smallest circle tried, and an f
+// with no finite value off p
+{
+  const { NatPaths } = require('../src/natpaths.js'), { GLSLRev } = require('../src/glslrev.js');
+  const a = C(2e-4, 1e-4), pole = (z) => CX.div(C(1, 0), CX.sub(z, a)), p0 = C(0, 0);
+  const lamPole = CX.neg(CX.div(C(1, 0), CX.mul(a, a)));
+  check('gzNear: a pole nearer p than every circle tried gives no series', NatPaths.gzNear(pole, p0, pole(p0), lamPole, false) === null);
+  const lone = (z) => (z.re === 0 && z.im === 0 ? C(1, 0) : C(NaN, NaN));
+  check('gzNear: an f with no finite value off p gives no series', NatPaths.gzNear(lone, p0, C(1, 0), C(1, 0), false) === null);
+  let cells = 0;
+  const A = { cell: () => { const c = cells++; return { c, v: `c${c}`, x: `c${c}.x`, y: `c${c}.y` }; } }, put = [];
+  const plan = GLSLRev.gzoomPlan('F', A, '', F.GZ_NEAR, () => ({ p: C(2, 0), fp: C(1, 0), ll: C(-0.86, 0), t0: 1e-3, N: null, rN: 0 }));
+  plan.write((c, re, im) => put.push([c, re, im]), null);
+  const g = put.find((x) => x[0] === 3);
+  check("gzoomPlan: with no series its rN cell is 0, so the GPU's near test |e| < rN is never taken", !!g && g[2] === 0 && put.length === 4 + F.GZ_NEAR, put.slice(0, 5));
+  check('gzoomPlan: the near form sits behind that test', /cx_abs\(e\) < c3\.y/.test(plan.h), plan.h.slice(0, 200));
+}
+
 console.log(`\n${checks} checks, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -571,7 +571,7 @@ const NatPaths = (() => {
   function natData(b) { return b && b.natData ? b.natData : null; }
 
 
-  return { ASH1, SQ2, coshm, acoshm, mobHom, mobHomTex, linHom, memoAt, powHom, powaHom, twoPhaseNeg, setOnePhase, NEG_INV, expHom, expHomTex, logHom, logHomTex, joukAt, joukHom, ijoukHom, joukTex, vTex, expoTex, branchOr, ends, sc, ZOOM, ZOOM_TEX, natData, genericZoomNat, GZ_NEAR, customNat, polyNat, ratPath, ratZoomAt, ratZoomData, rationalNat, monomialOf, zerosPolesNat };
+  return { ASH1, SQ2, coshm, acoshm, mobHom, mobHomTex, linHom, memoAt, powHom, powaHom, twoPhaseNeg, setOnePhase, NEG_INV, expHom, expHomTex, logHom, logHomTex, joukAt, joukHom, ijoukHom, joukTex, vTex, expoTex, branchOr, ends, sc, ZOOM, ZOOM_TEX, natData, genericZoomNat, gzNear, GZ_NEAR, customNat, polyNat, ratPath, ratZoomAt, ratZoomData, rationalNat, monomialOf, zerosPolesNat };
 })();
 import { CX } from './cx.js';
 import { Expr } from './parse.js';

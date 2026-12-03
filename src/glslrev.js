@@ -182,10 +182,10 @@ ${near}
   }
   return t < t0 ? z + (h - z) * (t / t0) : h;`,
       write(put, b) {
-        const d = natData(b), o = { re: 0, im: 0 }, near = !!(d && d.N);
+        const d = natData(b), o = { re: 0, im: 0 }, has = !!(d && d.N);
         for (const [cell, k] of [[p, 'p'], [fp, 'fp'], [ll, 'll']]) { const v = d ? d[k] : o; put(cell.c, v.re, v.im); }
-        put(g.c, d && d.t0 ? d.t0 : 1e-3, near ? d.rN : 0);
-        N.forEach((c, j) => { const v = near ? d.N[j] : o; put(c.c, v.re, v.im); });
+        put(g.c, d && d.t0 ? d.t0 : 1e-3, has ? d.rN : 0);
+        N.forEach((c, j) => { const v = has ? d.N[j] : o; put(c.c, v.re, v.im); });
       },
     };
   }
