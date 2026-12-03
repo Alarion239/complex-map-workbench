@@ -158,6 +158,26 @@ void carryRefine() {
   // not finite, an edge over uLim or a height step over uStep left out as a base one is; its occlusion the base
   // corners', bilinear across the cell, so two cells agree along their side
   function carryRefinedVS() {
+    if ((api._lw || {}).cheapVS) return glsl`
+uniform int uRef; uniform int uRefOn; uniform highp sampler2D uRf; uniform ivec2 uL; uniform int uRefE; uniform int uRefT;
+vec4 rfAt(int t) { return texelFetch(uRf, ivec2(t & 2047, t >> 11), 0); }
+void refined() {
+  ivec2 n = ivec2(1 << uL.x, 1 << uL.y);
+  int per = 2 * n.x * n.y;
+  int e = gl_InstanceID / per, r = gl_InstanceID - e * per;
+  int tri = r & 1, sub = r >> 1, k = gl_VertexID;
+  ivec2 s0 = ivec2(sub % n.x, sub / n.x);
+  ivec2 sv = k == 0 ? s0 : (k == 1 ? (tri == 0 ? s0 + ivec2(1, 0) : s0 + ivec2(1, 1)) : (tri == 0 ? s0 + ivec2(1, 1) : s0 + ivec2(0, 1)));
+  int iv = uRefT + 2 * e * (n.x + 1) * (n.y + 1) + 2 * (sv.y * (n.x + 1) + sv.x);
+  vec4 tv = rfAt(iv), t2 = rfAt(iv + 1);
+  vec2 G = vec2(tv.w - 1.0, t2.w) / 16.0;
+  vZ = carryZ(G); vDrawn = drawnD(vZ);
+  vPos = carryWorld(tv.xy, tv.z);
+  vNor = t2.xyz; vAO = 1.0;
+  vBary = k == 0 ? vec3(1.0, 0.0, 0.0) : (k == 1 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
+  gl_Position = uMVP * vec4(vPos, 1.0);
+}
+`;
     return glsl`
 uniform int uRef; uniform int uRefOn; uniform highp sampler2D uRf; uniform ivec2 uL; uniform int uRefE; uniform int uRefT;
 vec4 rfAt(int t) { return texelFetch(uRf, ivec2(t & 2047, t >> 11), 0); }

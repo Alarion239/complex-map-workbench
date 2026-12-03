@@ -99,8 +99,9 @@
       u2i(P, 'uL', g.L[0], g.L[1]); u1i(P, 'uGE', g.E); u1i(P, 'uTot', nvg);
       gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, o.lvTex);
       gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, o.lstTex);
-      runTFRows(P, 2 * nvg, o.rfTex, RF_W, g.y0);
+      if (!((api._lw || {}).rfNoTF && o.rfTFdone)) runTFRows(P, 2 * nvg, o.rfTex, RF_W, g.y0);
     }
+    o.rfTFdone = true;
     o.rf = r; o.rkey = key; o.rfLv = plan.lv; o.rfCur = true; o.rfOn = r.groups.length > 0;
     return r.evals;
   }
@@ -165,7 +166,7 @@
     };
     const drawRefined = (o) => {
       if (!o.rfOn) return;
-      drawGroups(Pc, o.rf.groups);
+      if (!(api._lw || {}).rfNoDraw) drawGroups(Pc, o.rf.groups);
       u1i(Pc, 'uRef', 0); u1i(Pc, 'uRefOn', 0);
     };
     return { refOn, drawRefined };
