@@ -164,7 +164,8 @@ bool ${P}_one_b(inout Lf L, int b) {
   // |e| < rN, e = t(z − p), the path is (1 − t) p + t f(p) + λ^t (z − p) Σ N_j e^j, with no f(x) − f(p) to cancel in
   // float32; elsewhere (1 − t) p + t f(p) + λ^{t−1} (f(p + e) − f(p)) / t, f called once (FXC inlines every call, and a
   // formula's f can be tens of KB), at the point, and at t = 1, where the path is f(z) itself. Below t₀ the values are
-  // H(t₀)'s, blended to z. natData(b): built step b's data
+  // H(t₀)'s, blended to z. K 0: no series, the quotient everywhere (GLChain's build over its cap). natData(b): built step
+  // b's data
   function gzoomPlan(P, A, T0, K, natData) {
     const p = A.cell(), fp = A.cell(), ll = A.cell(), g = A.cell(), N = Array.from({ length: K }, () => A.cell());
     const near = N.map((c, j) => `${j ? '    n = cmul(n, e) + ' : '    vec2 n = '}${c.v};`).join('\n');
@@ -172,10 +173,10 @@ bool ${P}_one_b(inout Lf L, int b) {
       own1: true,
       h: `${T0}float t0 = ${g.x}, tt = t == 1.0 ? 1.0 : max(t, t0);
   vec2 u = z - ${p.v}, e = u * tt, h;
-  if (t < 1.0 && cx_abs(e) < ${g.y}) {
+  ${K ? `if (t < 1.0 && cx_abs(e) < ${g.y}) {
 ${near}
     h = ${p.v} * (1.0 - tt) + ${fp.v} * tt + cmul(cexp(${ll.v} * tt), cmul(u, n));
-  } else {
+  } else ` : ''}{
     vec2 fa = ${P}_f(t == 1.0 ? z : ${p.v} + e);
     if (t == 1.0) return fa;
     h = ${p.v} * (1.0 - tt) + ${fp.v} * tt + cmul(cexp(${ll.v} * (tt - 1.0)), fa - ${fp.v}) / tt;

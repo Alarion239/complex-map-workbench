@@ -1154,7 +1154,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
         };
       }
       // any other analytic formula: f inlined at p + t(z - p), near p its series (GLSLRev.gzoomPlan)
-      case 'gzoom': return GLSLRev.gzoomPlan(P, A, T0, Funcs.GZ_NEAR, Funcs.natData);
+      case 'gzoom': return GLSLRev.gzoomPlan(P, A, T0, gzGiven < gzMax ? (gzGiven++, Funcs.GZ_NEAR) : 0, Funcs.natData);
       case 'ijouk': {
         const sg = extra.sg;
         return { h: `${T0}return cinv(cx_tanhS(cx_atanhS(cinv(z)) * (1.0 - 0.5 * t) - vec2(0.0, ${sg.x} < 0.0 ? CX_HALF_PI * t : 0.0)));`, write() {} };
@@ -1865,8 +1865,16 @@ vec2 cx_binom(vec2 a, vec2 b) {
   const flt = (x) => { const s = String(Math.fround(x)); return /[.eE]/.test(s) ? s.replace(/e\+?/, 'e') : s + '.0'; };
 
   // vecs: the GPU's smaller uniform-vector limit, by default the one setUniformVecs gave
+  // A chain over the cap with the generic zooms' series at p (GLSLRev.gzoomPlan) is built with them for as many of its
+  // gzoom steps as fit, in chain order (gzMax), the others taking the quotient as with no series; over the cap with none
+  // given, it is refused
+  let gzGiven = 0, gzMax = Infinity;
   function build(steps, built, vecs = uniformVecs) {
+    for (let m = Infinity; ; m = Math.min(m, gzGiven) - 1) try { return buildWith(steps, built, vecs, m); } catch (e) { if (!e.gzCap) throw e; }
+  }
+  function buildWith(steps, built, vecs, gzNear) {
     const A = makeAlloc();
+    gzGiven = 0; gzMax = gzNear;
     const sigs = [], plans = [];
     steps.forEach((st, k) => {
       const b = built[k];
@@ -1914,7 +1922,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
 
     const slots = A.slots;
     const cap = maxChainSlots(vecs);
-    if (slots > cap) throw new Error(`GLChain: ${slots} uniform slots exceed the cap of ${cap}`);
+    if (slots > cap) throw Object.assign(new Error(`GLChain: ${slots} uniform slots exceed the cap of ${cap}`), { gzCap: gzGiven > 0 });
     let src = `uniform vec4 uChain[${slots}];\nuniform highp int uSheetW;\n`;
     for (const { P, plan } of maps) {
       if (plan.pre) src += plan.pre;
@@ -2140,7 +2148,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
     const onOff = steps.map((st) => (st ? { on: st.on !== false } : null));
     let inverse, terms;
     return {
-      key: JSON.stringify(['glc1', sigs]),
+      key: JSON.stringify(gzNear === Infinity ? ['glc1', sigs] : ['glc1', sigs, gzNear]),
       // step k's finite sums: the most terms one takes past SER_GPU_FINITE, at [k − 1] (0 within it, or no such sum),
       // counted at these values once, as values() writes them: a draw through such a step has no value there
       get stepTerms() { return terms || (terms = plans.map((p) => (p && p.plan.terms ? p.plan.terms() : 0))); },
