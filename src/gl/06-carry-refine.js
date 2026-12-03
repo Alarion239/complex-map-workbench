@@ -65,22 +65,29 @@
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, o.tex1);
       gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, o.tex2);
     };
-    // (the levels: of this key once read, else a pass, unless this key's is in flight)
+    // (the levels: of this key once read, else a pass, unless this key's is in flight. probe #2985: _lw.rfMove refines
+    // every frame; with _lw.rfMoveSync the levels are read at once, else they are a frame or two late: the last ones read,
+    // whatever place they were made at, while this frame's are in flight)
+    const mvO = (api._lw || {}).rfMove, late = !!mvO && !(api._lw || {}).rfMoveSync;
     lvTake(o);
     if (o.lvKey !== key) {
-      const got = lvReady(o, key);
-      if (got && got.length === Mq * M * 4) { o.lvRaw = got; o.lvKey = key; }
-      else {
-        if (o.rbFor === key && o.rbFence) { rfPoll(); return 0; }
+      const got = lvReady(o, late ? null : key);
+      if (got && got.length === Mq * M * 4) { o.lvRaw = got; o.lvKey = o.rbGot; }
+    }
+    if (o.lvKey !== key) {
+      const inFlight = !!o.rbFence && (late || o.rbFor === key);
+      if (inFlight && !late) { rfPoll(); return 0; }
+      if (!inFlight) {
         if (!o.lvTmp) { gl.activeTexture(gl.TEXTURE15); o.lvTmp = floatTex(); }
         setUp(1);
         gl.activeTexture(gl.TEXTURE15);
         runTF(P, empty(), gl.POINTS, Mq * M, 0, Mq * M * 16, o.lvTmp, Mq, M, gl.RGBA32F, gl.RGBA);
-        lvFetch(o, key, Mq * M * 4, false, [P]);
+        const now = lvFetch(o, key, Mq * M * 4, !!mvO && !late, [P]);
         carryRfStats.passes++;
         if (carryRfStats.trace) carryRfStats.trace.push({ u: c.u, N, polar: !!polar });
-        return 0;
+        if (now) { o.lvRaw = now; o.lvKey = key; }
       }
+      if (o.lvKey !== key && !(late && o.lvRaw && o.lvRaw.length === Mq * M * 4)) return 0;
     }
     // (a vertex record is two texels; its normal takes 4 evaluations besides its own)
     const nv = (lx, ly) => ((1 << lx) + 1) * ((1 << ly) + 1);
@@ -128,13 +135,15 @@
     // (the carried state held, without the scale, which an orbit or a zoom changes; the still wait's, with it)
     const held = rf && !rf.full && !st.card && !g.off ? JSON.stringify([cur.key, cur.hash, mapKeyOf(c.map), c.s, c.T, c.hT, c.u, c.lim, c.src || null, g.box, c.polar || [], c.far || [], g.N, g.mode, g.H, g.mu, landHComp]) : null;
     const stillKey = held != null ? held + '|' + rf.pxW : null;
-    const run = stillKey != null && carryStill(stillKey, rf);
-    let cap = RF_REST;
+    const mv = (api._lw || {}).rfMove;
+    const run = stillKey != null && (mv ? true : carryStill(stillKey, rf));
+    let cap = mv ? mv : RF_REST;
     for (const [o, n, polar] of grids) {
       // (a grid's refinement is held while its carried state stands and freed in the first screen frame of another:
       // up to ~40 MB with twelve pole patches, sv.land_bytes; an export's frame keeps it)
-      if (held != null && o.rfStill != null && o.rfStill !== held) { rfFree(o); o.rfStill = null; }
-      cap -= carryRefine(st, o, n, g.mode, g.H, g.mu, g.aspect, polar, rf, run, cap, held);
+      if (!mv && held != null && o.rfStill != null && o.rfStill !== held) { rfFree(o); o.rfStill = null; }
+      const skip = mv && (api._lw || {}).rfMoveNoBox && o === hd;
+      cap -= carryRefine(st, o, n, g.mode, g.H, g.mu, g.aspect, polar, rf, run && !skip, cap, skip ? null : held);
       if (o.rfCur) o.rfStill = held;
     }
     // (pending: a still frame whose refinement is not all built yet)
