@@ -50,7 +50,7 @@ const HASH = `(() => {
 const QUIET = `__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !GLR.frameStatus().pending
   && (typeof __cmwGlideRev !== 'function' || (() => { const k = __cmwGlideRev(); return !k.busy && !k.warm && !k.fading; })())`;
 
-const median = (l) => { const s = l.slice().sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : NaN; };
+const median = (l) => { const s = l.slice().sort((a, b) => a - b), h = s.length >> 1; return s.length ? (s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2) : NaN; };
 
 // one round of a side: every scene, view and place -> { 'scene view u': { h, inked, path, ms } }
 async function readSide(dist, o) {
