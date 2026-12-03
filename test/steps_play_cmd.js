@@ -219,7 +219,7 @@ ok('Shift-drag from z to w₁ marks the range: steps 1…1, planes 0…1', r1.ra
 ok('… and it did not move the view', r1.i === 0 && r1.x === 0, r1);
 const bd = await ev(`(() => { const b = document.querySelector('.sv-band'); return { hidden: b.hidden, label: b.getAttribute('aria-label'), x: document.querySelector('.sv-bandx').getAttribute('aria-label'), vt: document.querySelector('.sv-thumb').getAttribute('aria-valuetext') }; })()`);
 ok('the band shows, the clear button and the ring name it', !bd.hidden && /w₁/.test(bd.label) && bd.x === 'Clear the range' && /range z to w₁/.test(bd.vt), bd);
-ok('the range is saved as S.homRange', JSON.stringify((await S()).homRange) === '[1,1]', (await S()).homRange);
+ok('the range is saved as S.sv.range', JSON.stringify((await S()).homRange) === '[1,1]', (await S()).homRange);
 await ctl({ play: true });
 // (until it has played: a play of a chain whose frames are slow waits first while they are drawn ahead, #1339, and moving counts the wait)
 const e3 = await until('!__cmwSteps().moving');

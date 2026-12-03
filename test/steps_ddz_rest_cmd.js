@@ -42,7 +42,7 @@ info.example = await ev(`(() => { for (let i = 0; i < 80; i++) { try { __cmwExam
 ok('gallery example 15, The derivative in the chain, opens', info.example >= 0, info.example);
 await quiet();
 // (opacity 1: the carried colour at the slider's opacity is the colour plot's only at full opacity)
-await ev(`__cmwSet('morphPaths', false); __cmwSet('alpha', 1); __cmwSteps({ bare: true }); 1`);
+await ev(`__cmwSet('paths', false); __cmwSet('alpha', 1); __cmwSteps({ bare: true }); 1`);
 ok('its planes are z, w1 and the d/dz plane w2', JSON.stringify((await ev('__cmwSteps()')).planes) === '[0,1,2]', null);
 
 // the points w of a grid over w₂'s pane, with their front preimage z (D(z) = w) where plane z's reference shows it
@@ -132,7 +132,7 @@ ok("the globe at rest on w2 carries its colour by the exact pass (path 'inverse'
   await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(state))}); 1`);
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
   await settled({ max: 60000, until: "typeof __cmwSteps === 'function' && !!window.GLR && !!document.querySelector('.sv-rail')" });
-  await ev(`__cmwSet('morphPaths', false); __cmwSet('alpha', 1); __cmwSteps({ bare: true }); 1`);
+  await ev(`__cmwSet('paths', false); __cmwSet('alpha', 1); __cmwSteps({ bare: true }); 1`);
   ok(`${tag}: its planes are z, w1, w2 and the d/dz plane w3`, JSON.stringify((await at({ go: 0, now: true, T: 0, scope: 'all', surf: 'plane' })).planes) === '[0,1,2,3]', null);
   const P = await paneOf(), W = [], Z = [];
   for (const w of grid(P, 70, 70, 0.9)) { const z = [w[0] / 2, w[1] / 2]; if (shown(P, z)) { W.push(w); Z.push(z); } }

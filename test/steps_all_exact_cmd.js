@@ -1,4 +1,4 @@
-// The steps view's All-at-once glide (S.homAll, map mode 3) drawn per pixel by the inverse pass (#1742): each step of the
+// The steps view's All-at-once glide (S.sv.all, map mode 3) drawn per pixel by the inverse pass (#1742): each step of the
 // span stands for its homotopy at its own time (invSpanPath), as a step-at-a-time glide's frame stands for its one step's
 // (invHomPath), so a frame between the planes is the inverse pass's picture of the span's map at u.
 //  - the span composes as one step does: on [f, 1 z] (the second step the identity at every t) the All-at-once frame at u
@@ -52,7 +52,7 @@ const open = async (steps, s, homAll, alpha = 1) => {
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
   await settled({ max: START_WAIT, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
   await adopted();
-  await ev(`__cmwSet('alpha', ${alpha}), __cmwSet('morphPaths', false), 1`);
+  await ev(`__cmwSet('alpha', ${alpha}), __cmwSet('paths', false), 1`);
   await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true })`); await settled({});
   await ev('__cmwSteps({ T: 0 })'); await settled({});
   return ev('__cmwSteps().planes.length - 1');
