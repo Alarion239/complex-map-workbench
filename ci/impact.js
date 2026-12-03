@@ -90,6 +90,7 @@ const MAP = [
   ['src/app/19-steps-strip.js', ui('views')],                                                   // the steps view's strips along a cut's lips (#1108)
   ['src/app/19-thread-edit.js', ui('views', 'desktop', 'phone', 'layout')],                        // chain editing on the thread, a part of the steps view
   ['src/app/19-steps-arrive.js', { core: true, areas: ['views'] }],                             // the steps view's glide frames near arrival: the departure plane's no-value colour fades out
+  ['src/app/19-steps-warp.js', { core: true, areas: ['views'] }],                               // the steps view's glide departure: a pace that does not depend on the zoom
   ['src/app/19-steps-ahead.js', { core: true, areas: ['views'] }],                              // the steps view's render-ahead frames (#1339; its suite is in the exact shard)
   ['src/app/19-steps-half.js', { core: true, areas: ['views'] }],                               // the steps view's glide frames' kept layers: the plots, and the half-resolution colour layer
   ['src/app/19-steps-choice.js', { core: true, areas: ['views'] }],                             // the steps view's choices made while a loaded chain waits to be adopted (#2892, #2919)
@@ -157,7 +158,7 @@ const MAP = [
   ['src/page.html', chipLines(Object.assign(ui('desktop', 'phone', 'layout'), { lines: [[EXPORT_DIALOG, 'export']] }))],
   ['src/desk.css', chipLines(ui('desktop', 'phone', 'layout'))],             // the desktop styles, and the Inspector's in the phone's sheet (#385); the chip's lines
   // the maths and the renderer: T2, and the shards that draw or compute exactly
-  ['src/{cx,symbolic,parse,funcs,natpaths,sheets,formulasteps,derivs,newtray,invops,invpatterns,inverse,critical,pieces,recognize,calc,regionlines,region,curves,sphere,glslroots,glslrev,reversion,revworker,glsl}.js', { core: true }],
+  ['src/{cx,symbolic,parse,funcs,natpaths,sheets,formulasteps,derivs,newtray,zoompane,invops,invpatterns,inverse,critical,pieces,recognize,calc,regionlines,region,curves,sphere,glslroots,glslrev,reversion,revworker,glsl}.js', { core: true }],
   ['src/{palette,homrange}.ts', { core: true }],
   // the generators of the tables in src/ and their inputs
   ['tools/{it_table,ru_extra}.json', ui('i18n')],
