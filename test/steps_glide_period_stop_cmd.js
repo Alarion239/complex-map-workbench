@@ -3,9 +3,9 @@
 // the Möbius map and then exp's log, whose members z + 2 pi i m run on through the window. The key's singular point (the
 // Möbius pole pulled back, -pi i) has the period 2 pi i, the members' own step, so every member of a pixel carries the
 // same singular term; the AFF stop's bound counts it, and the distance to the window's centre, as the key does
-// (Inverse.prepare's stopPer, InvPatterns.addStopLB). With them the walk stops a side after a member or two, where the
-// bound before (the distance to the window's box alone: GLR.setPerStop(false)) walked to the budget wherever the front lay
-// near the pole's class. The steps, no shapes, colour from z, the colour alone (bare), on the glide into the Möbius plane
+// (Inverse.prepare's stopPer, InvPatterns.addStopLB). With them the walk stops a side after a member or two; with the
+// distance to the window's box alone (GLR.setPerStop(false)) it runs to the budget wherever the front lies near the pole's
+// class. The steps, no shapes, colour from z, the colour alone (bare), on the glide into the Möbius plane
 // held at each x of XS, at each window of WINDOWS (×1, ×1/4 and ×4 about 0, ×1 about OFF), at full Opacity and at ALPHA
 // (K above 1):
 //   - the two are the same picture: at most MAX_APART of the pane's pixels more than DIFF_TOL apart (held_frames'

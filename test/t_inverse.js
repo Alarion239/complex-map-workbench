@@ -549,8 +549,8 @@ section('(d) early stop');
   // a key whose singular point repeats along the members (#2987, prepare's stopPer, InvPatterns.addStopLB): the default
   // page's glide into its Möbius step pulls each pixel back through exp's log, whose members z + 2 pi i m each carry the
   // Möbius pole pulled back (-pi i), of period 2 pi i, the members' own step. The stop's bound counts that term, and the
-  // distance to the window's centre, as the key does: K = 1 stops a side after a member or two (the bound before, the
-  // distance to the window's box alone, walked 7.7 and 28 leaves a pixel at the two windows). The step is a whole multiple
+  // distance to the window's centre, as the key does: K = 1 stops a side after a member or two (with the distance to
+  // the window's box alone the walk takes 7.7 and 28 leaves a pixel at the two windows). The step is a whole multiple
   // of the period, exactly (d 0) or within 1e-9 (d its drift over the members), or not (d -1: the centre term alone)
   {
     const { plan } = planOf([{ type: 'exp' }, { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' } }]), nm = 'exp then (z - 1) / (z + 1)';

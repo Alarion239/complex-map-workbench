@@ -388,7 +388,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // (powStops: passData's builds, each a pass's uniforms for a plan, view and prep, not its draws)
   let powStopOn = true, powStops = 0;
   // the AFF stop's bound with the key's centre and periodic singular terms (Inverse.prepare's stopPer, uIxStopPer; #2987) on
-  // (tests: setPerStop(false), the bound before it, uIxStopPer.x -2), and the pass data built with its singular terms (perStops)
+  // (tests: setPerStop(false), the distance to the window's box alone, uIxStopPer.x -2), and the pass data built with its singular terms (perStops)
   let perStopOn = true, perStops = 0;
   // a test's non-finite root at every level-0 node (setReptPoison 'nan' | 'inf'; null: none): the pixel must read unresolved
   let reptPoison = null;

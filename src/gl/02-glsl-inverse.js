@@ -706,8 +706,8 @@ float ixRayBoxDist(vec2 a, vec2 v, float smax) {
 // The AFF rule's bound (Inverse's addStopLB, InvPatterns, its twin: the argument is there): the keys of the members
 // after zm on the side of step v are at least log2(1 + (the ray zm + v + s v's distance to W's centre, less e) / R), plus,
 // where the step is a whole multiple of the key's period, the singular terms of zm with each distance |zm - P|_T grown by
-// the drift and the rounding. uIxStopPer (Inverse's prep.stopPer): .x the drift d (-1: no singular terms; -2: the bound
-// before #2987, the distance to W's box alone, GLR.setPerStop(false)), .y the members n, .z |B / A|, .w PER_EPS
+// the drift and the rounding. uIxStopPer (Inverse's prep.stopPer): .x the drift d (-1: no singular terms; -2: the distance to
+// W's box alone, a test's control, GLR.setPerStop(false)), .y the members n, .z |B / A|, .w PER_EPS
 uniform vec4 uIxStopPer;
 float ixAddStopLB(vec2 zm, vec2 v) {
   vec2 c = 0.5 * (uWin.xy + uWin.zw), ac = zm + v - c, u = v / cx_abs(v);
