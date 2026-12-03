@@ -46,6 +46,11 @@ const SCENES = [
   { name: 'dh', step: { type: 'dh', params: {}, on: true }, shapes: [], scope: 'all', view: { cx: 0, cy: 0, s: 60 }, xs: U },
   // (the same zoomed onto the rim of its range at t = 1/4, H_t(-2) = -2 + t: the pixels its members' rim level covers in part)
   { name: 'dhrim', step: { type: 'dh', params: {}, on: true }, shapes: [], scope: 'all', view: { cx: -1.75, cy: 0, s: 480 }, xs: [0.25] },
+  // (the trigonometric glides: one step of a custom map through the inverse walk's series, parked views, as steps_glide_trig_first_cmd.js builds them)
+  { name: 'cos', step: { type: 'custom', params: { expr: '\\cos z', cut: 180 }, on: true }, shapes: [], scope: 'all', sheets: false, view: { cx: 0, cy: 0, s: 60 }, xs: [0.25] },
+  { name: 'tan', step: { type: 'custom', params: { expr: '\\tan z', cut: 180 }, on: true }, shapes: [], scope: 'all', sheets: false, view: { cx: 0, cy: 0, s: 60 }, xs: [0.25] },
+  { name: 'sinh', step: { type: 'custom', params: { expr: '\\sinh z', cut: 180 }, on: true }, shapes: [], scope: 'all', sheets: false, view: { cx: 0, cy: 0, s: 60 }, xs: [0.25] },
+  { name: 'cosx200', step: { type: 'custom', params: { expr: '\\cos z', cut: 180 }, on: true }, shapes: [], scope: 'all', sheets: false, view: { cx: 0, cy: 0, s: 10400 }, xs: [0.25] },
 ];
 // (the record's sizes; the waits below say how they are used)
 const PASSES = 3, STABLE_FRAMES = 6, DETOUR_W = 1280, FRAME_MIN = 64;
@@ -92,7 +97,7 @@ const HOOK = `(() => {
   window.__ab = { rec, seq, st, raw };
   return 1;
 })()`;
-const stateOf = (sc) => ({ shapes: sc.shapes, steps: [sc.step], rightMode: 'image', srcView: sc.view });
+const stateOf = (sc) => Object.assign({ shapes: sc.shapes, steps: [sc.step], rightMode: 'image', srcView: sc.view }, sc.sheets === false ? { sheets: false } : {});
 // (waits: the page's load, the scope's prestart, the page quiet once the hook is installed (no pane frame pending), the
 // glide's frame at its place (u within GLIDE_U_TOL) with its programs warm (__cmwSteps().ready.ready, the wait for a held
 // frame), the glide drawn at DETOUR_W and back, then each pass asked for, until every frame-sized target has PASSES;
