@@ -344,6 +344,32 @@
   /** @type {any} */ (window).__cmwDropTargets = () => { for (const t of S.targets.slice()) deleteShape(t.id); return S.targets.length === 0; };   // the w-plane targets deleted, as a user would
   // the Repeat of step k (1-based) set to N passes of its block (len steps, the block it has, else 1), as the Inspector's Repeat row does; N 0 ends it
   /** @type {any} */ (window).__cmwRepeat = (k, n) => { const st = S.steps[k - 1]; if (!st) return false; const len = st.repeat ? st.repeat.len : 1; setRepeat(k, n > 0 ? { n, len } : null); return true; };
+  // (outlineM's call {F, ps, pane, M} against the dense pass o.outlineM reads)
+  const outlineCheck = ({ F, ps, pane, M }) => {
+    const v = pane.view, k = v.s * pane.dpr, hw = pane.w / 2 / v.s, hh = pane.h / 2 / v.s;
+    const at = (p, i, f) => F(CX.C(p[i - 2] + (p[i] - p[i - 2]) * f, p[i - 1] + (p[i + 1] - p[i - 1]) * f));
+    // (the farthest a point of segment i's image is from the chord of its piece, the segment in m pieces, device px)
+    const stray = (p, i, m) => {
+      let worst = 0;
+      for (let j = 0; j < m; j++) {
+        const a = at(p, i, j / m), b = at(p, i, (j + 1) / m), dx = b.re - a.re, dy = b.im - a.im, d2 = dx * dx + dy * dy;
+        if (!Number.isFinite(a.re + a.im + b.re + b.im)) return Infinity;
+        for (let q = 1; q < 16; q++) {
+          const z = at(p, i, (j + q / 16) / m), u = d2 > 0 ? Math.max(0, Math.min(1, ((z.re - a.re) * dx + (z.im - a.im) * dy) / d2)) : 0;
+          worst = Math.max(worst, Math.hypot(z.re - a.re - u * dx, z.im - a.im - u * dy) * k);
+        }
+      }
+      return worst;
+    };
+    let atM = 0, at8 = 0, onPane = false;
+    for (const p of ps) {
+      for (let i = 2; i < p.length; i += 2) {
+        if (M) { atM = Math.max(atM, stray(p, i, M)); at8 = Math.max(at8, stray(p, i, OUTLINE_M)); continue; }
+        for (let q = 0; q <= 16 && !onPane; q++) { const z = at(p, i, q / 16); onPane = Math.abs(z.re - v.cx) <= hw && Math.abs(z.im - v.cy) <= hh; }
+      }
+    }
+    return { M, atM: +atM.toFixed(3), at8: +at8.toFixed(3), onPane };
+  };
   window.__cmwRept = (o) => {
     if (o && o.tileStats) return GLR.reptTiles();
     if (o && o.lose) {
@@ -362,6 +388,19 @@
       svLandMaskC = null; requestRender('L', 'R');
     }
     if (o && o.outline) return { runs: reptOutlineRuns, verts: reptOutlineVerts };
+    // o.outlineM: outlineM's calls since the last read, each against a dense pass on the same CPU twin (every piece
+    // walked at 16 points): the M it gave, the farthest the image strays from the pieces drawn at that M and at OUTLINE_M
+    // (device px), and, for an outline it left out (M 0), whether a point of its image is on the pane. With
+    // o.outlineM.pole {rho, p: [re, im], r, n, view: {cx, cy, s}, w, h}: the same for a Möbius rho / (z − p) with a weak
+    // pole, on a circle of radius r about 0 in n segments that p lies off the middle of, on a pane w × h px at view
+    const q = o && o.outlineM && o.outlineM.pole;
+    if (q) {
+      const P = CX.C(q.p[0], q.p[1]), F = (z) => CX.div(CX.C(q.rho, 0), CX.sub(z, P)), ps = [[]], at = Math.atan2(q.p[1], q.p[0]);
+      for (let j = 0; j <= q.n; j++) ps[0].push(q.r * Math.cos(at + (2 * Math.PI * (j + 0.5)) / q.n), q.r * Math.sin(at + (2 * Math.PI * (j + 0.5)) / q.n));
+      const pane = { view: q.view, w: q.w, h: q.h, dpr: 1 };
+      return outlineCheck({ F, ps, pane, M: outlineMOf(F, ps, pane) });
+    }
+    if (o && o.outlineM) { const c = outlineCalls; outlineCalls = []; return c.map(outlineCheck); }
     if (o && o.land) {
       if (!svLandMaskC) return { unresolved: null, marked: null };
       const cv = svLandMaskC.cv, d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
