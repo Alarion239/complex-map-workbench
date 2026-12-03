@@ -435,8 +435,14 @@ void ixChain3(vec2 z, vec2 dX, vec2 dY, int a, int b, bool an, int bk, out vec2 
 }
 #endif
 // signed distance (image px, positive inside) of a candidate to the region boundary and its unit image-space normal
-// (SPEC 4.3), with the Lambda rule for |Re Lambda| > 60
+// (SPEC 4.3), with the Lambda rule for |Re Lambda| > 60. IX_WHOLE (the carried program of the whole plane, the steps
+// view's Everywhere): every point is inside, IX_BIG px from any boundary, but a point at infinity or past 1e30, which
+// is outside as for any shape; a point the Lambda rule takes (|Re Lambda| > 60) is inside
 void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out float s, out vec2 n) {
+#ifdef IX_WHOLE
+  n = vec2(0.0);
+  s = (IX_HASLAM(L) && abs(L.lam.x) > 60.0) || (zf && abs(z.x) <= 1e30 && abs(z.y) <= 1e30) ? IX_BIG : -1e38;
+#else
   int kind = uShape.x;
   float cs = uShape.y == 1 ? -1.0 : 1.0;
   s = -1e38; n = vec2(0.0);
@@ -522,6 +528,7 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
   if (cx_isnan(r.x)) return;
   vec2 g = cs * r.yz;
   ixFromGrad(cs * r.x, dot(g, dX), dot(g, dY), s, n);
+#endif
 }
 // ---- sheet order (SPEC 5): D = log2(1 + |z - c| / R) + sum over P of w_p max(0, log2(rs / |z - p|_T)), c W's centre;
 // uSing[i]: the point p (xy) and its weight w_p (z), Inverse.keyW ----
