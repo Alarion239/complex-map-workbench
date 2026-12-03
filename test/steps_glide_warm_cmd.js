@@ -48,7 +48,9 @@
 // its jobs are done,
 // - the regions' mask's program (the tiling's inverse program at opacity 1: plain, B3) has linked before the press,
 //   though plane z's frame does not draw it (on the globe it does: the globe draws plane z's regions by its inverse pass);
-// - the landing on w1, whose frame draws the regions through it, makes no inverse program.
+// - the landing on w1, whose frame draws the regions through it, makes no inverse program, and makes no first draw of one
+//   (GLR.warmInverse warms none from the arrival to the third frame after it: a cold program is not drawn by a live frame,
+//   which draws a stand-in until the app has warmed it at a quiet moment).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -210,16 +212,21 @@ const MASK_LINK_MS = 1500;
       const r = await settled({ max: 120000, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0' });
       const p0 = await invProgs(), m0 = (await ev('GLR.landProgs()')).filter(mask);
       // (the press, and the inverse programs three animation frames after the arrival on w1: the landing's frame has asked for
-      // its programs by then, and the jobs of w1 wait for an idle moment SV_WARM_IDLE_MS on)
-      await ev(`(() => { const w = window.__maskLand = { p: null }; let n = 0; __cmwSteps({ go: 1 });
-        const tick = () => { if (!__cmwSteps().moving && __cmwSvX() === 1 && ++n >= 3) { w.p = GLR.landProgs().filter((x) => /^invS?\\|/.test(x)).map((x) => x.split(' ')[0]); return; } requestAnimationFrame(tick); };
+      // its programs by then, and the jobs of w1 wait for an idle moment SV_WARM_IDLE_MS on; and the programs GLR.warmInverse
+      // warmed from the arrival on, counted until then)
+      await ev(`(() => { const w = window.__maskLand = { p: null, warmed: 0 }; let n = 0;
+        const warm = GLR.warmInverse;
+        GLR.warmInverse = function () { const k = warm.apply(this, arguments); if (w.p === null && !__cmwSteps().moving && __cmwSvX() === 1) w.warmed += k; return k; };
+        __cmwSteps({ go: 1 });
+        const tick = () => { if (!__cmwSteps().moving && __cmwSvX() === 1 && ++n >= 3) { w.p = GLR.landProgs().filter((x) => /^invS?\\|/.test(x)).map((x) => x.split(' ')[0]); GLR.warmInverse = warm; return; } requestAnimationFrame(tick); };
         requestAnimationFrame(tick); return 1; })()`);
       const a = await settled({ max: 60000, only: true, until: 'window.__maskLand.p !== null' });
       const p1 = a.ok ? await ev('window.__maskLand.p') : [];
-      const k = info[name] = { settled: r.ok, landed: a.ok, mask: m0, made: p1.filter((x) => !p0.includes(x)) };
+      const k = info[name] = { settled: r.ok, landed: a.ok, mask: m0, made: p1.filter((x) => !p0.includes(x)), warmed: await ev('window.__maskLand.warmed') };
       ok(`${name}: plane z rests with its jobs done`, r.ok, k);
       ok(`${name}: the mask's program has linked at rest, before the press`, m0.length > 0 && m0.every((x) => / ready$/.test(x)), k);
       ok(`${name}: the landing on w1 makes no inverse program`, a.ok && k.made.length === 0, k);
+      ok(`${name}: the landing on w1 makes no first draw of an inverse program`, a.ok && k.warmed === 0, k);
     }
   } finally { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: late.identifier }); }
 }

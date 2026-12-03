@@ -181,9 +181,12 @@
       // the gate)
       if (SV.gate && (job.u == null || job.scope)) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
       // (the mask's program, on the surface shown: asked for until it has linked, as no pane's yet, so a press does not wait
-      // for it)
+      // for it; then, the scope shown's, asked for as a pane's, so its first draw is made at this quiet moment (scheduleWarm)
+      // and not in the landing's frame, which would draw a stand-in until it was)
       if (job.mask) {
-        if (GLR.inverseRequest(1, globe ? 'globe' : 'flat', true) === 'pending') { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
+        const kind = globe ? 'globe' : 'flat';
+        if (GLR.inverseRequest(1, kind, true) === 'pending') { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
+        if (!job.scope && GLR.inverseRequest(1, kind) === 'ready' && GLR.inverseColdWaiting) scheduleWarm(0);
         svInvJobs.shift();
         svInvWarmNext();
         return;
