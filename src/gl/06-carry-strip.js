@@ -14,11 +14,11 @@
     view2D(P, st.view, st.dpr || 1, null);
     keyUniforms(P, k);
     u1i(P, 'uGs', st.carry.s); u1i(P, 'uGt', st.carry.T); dcUniforms(P, st.carry, st.dpr || 1);
-    u1f(P, 'uStripTh', st.th); u2f(P, 'uStripR', st.r[0], st.r[1]); u1i(P, 'uStripN', st.n); u1f(P, 'uStripLim', st.lim); u1i(P, 'uStripAA', st.aa ? 1 : 0);
+    u1f(P, 'uStripTh', st.th); u2f(P, 'uStripR', st.r[0], st.r[1]); u1i(P, 'uStripN', st.n); u1f(P, 'uStripLim', st.lim);
     gl.bindVertexArray(empty());
     carryDraw(k, st.depth, () => {
       if (st.aa && !peelOn) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
-      for (const side of st.sides || [1, -1]) { u1f(P, 'uStripSide', side); gl.drawArrays(gl.TRIANGLES, 0, 6 * st.n); }
+      for (const side of st.sides || [1, -1]) { u1f(P, 'uStripSide', st.aa ? 2 * side : side); gl.drawArrays(gl.TRIANGLES, 0, 6 * st.n); }
     });
     gl.bindVertexArray(null);
     return true;
