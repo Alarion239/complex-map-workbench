@@ -10,7 +10,7 @@
 // - the inner ring reaches LAND_FAR_COPIES half-periods (2|P|), at more points a side than CARRY_FAR_N's (its rings as
 //   close as at its usual reach, svLandCoverRing), and covers the outer ring (svLandFar's cover);
 // - at rest (refined) and not refined, the frame is the same frame drawn with each far ring at twice its own points a
-//   side (GLR._lw.farX 2: 486 and 360 for the covering inner ring at u 0.5 and 0.999, past its cap) but for a mean of at
+//   side (GLR._lw.farX 2: 488 and 362 for the covering inner ring at u 0.5 and 0.999, past its cap) but for a mean of at
 //   most MEAN_MAX: what the rings draw there is resolved, not a wedge as wide as their cells;
 // - the control: the same pair of frames with the rings by the box alone and drawn together (__cmwSteps({ farCover:
 //   false })) are off by more than CONTROL_MIN at each place, so the measure sees the spikes;
