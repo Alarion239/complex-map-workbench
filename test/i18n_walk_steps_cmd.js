@@ -39,8 +39,6 @@ const S = async (label, until = 'true', max = 15000) => {
 // Escape, and wait for what it closes
 const esc = async (until = NO_POP) => { await key('Escape'); await settled({ max: 5000, until }); };
 // (a header button behind More is clicked as it is: its listener opens the same menu)
-const clickId = async (id) => ev(`(() => { const b = document.getElementById(${JSON.stringify(id)}); if (!b) return false; b.click(); return true; })()`);
-const center = async (sel) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return r.width ? [r.left + r.width / 2, r.top + r.height / 2] : null; })()`);
 // the header's More, where the bar folds: open it (its menu is a pop), or say it is not there
 // (the bar's More: a popover, #hdrMenu, or on a phone its More sheet)
 const more = async () => {
@@ -105,7 +103,7 @@ for (let i = 0; i < NAMES.length; i++) {
   const ok = await ev(`(() => { try { __cmwExample(${i}); return true; } catch (e) { return String(e); } })()`);
   if (ok !== true) { errs.push({ t: 'walk', m: `example ${i} (${NAMES[i]}) did not open: ${ok}` }); continue; }
   if (!(await S('example ' + i, READY, EX_MAX))) continue;
-  const c = await center('#overlayL');
+  const c = await center('#overlayL', { min: 1 });
   if (c) { await move(c[0], c[1]); await S(`example ${i} hover`); }
   await ev(`__cmwSteps({ surf: 'land' }), 1`);
   if (await S(`example ${i} land`, `__cmwSteps().surf === 'land' && ${READY}`, EX_MAX)) count('examples');
@@ -126,7 +124,7 @@ await key('Escape');
 await ev(`__cmwExample(0), 1`); await S('example 0 again', READY, 30000);
 const NSH = `__cmwShapes().shapes.length`;
 {
-  const L = await center('#overlayL');
+  const L = await center('#overlayL', { min: 1 });
   if (!L) errs.push({ t: 'walk', m: 'the plane (#overlayL) is not on the page' });
   else {
     await ev(`(() => { const b = document.querySelector('.tool[data-tool=circle]'); b && b.click(); })()`);
@@ -143,7 +141,7 @@ const NSH = `__cmwShapes().shapes.length`;
 // ---- one shape of each kind drawn by drag, with its editor open (on a phone the kinds behind More are drawn from its sheet)
 const KINDS = ['segment', 'line', 'ray', 'arc', 'disc', 'rect', 'halfplane', 'annulus', 'sector', 'cgrid', 'pgrid', 'curve', 'point'];
 {
-  const L = await center('#overlayL');
+  const L = await center('#overlayL', { min: 1 });
   if (L) {
     for (const t of KINDS) {
       // (each kind on an empty plane: a press on a shape already drawn, a half-plane or a grid covering the spot, picks that
