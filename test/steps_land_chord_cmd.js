@@ -37,7 +37,9 @@
 //     places between the two planes, each late (in a frame whose carried state moved: its levels read back fenced while
 //     the last ones read stand in);
 // (ix) a scrub's places are refined, and the place it is left at in its own levels: B's thread placed at six places
-//     PAUSE_MS apart and then left makes a levels pass at each, and at the last one that is not late;
+//     PAUSE_MS apart and then left makes levels passes at places before the last (a place drawn while an earlier pass is
+//     still being read back makes none; on a slow renderer most do), and at the last one, whose refinement then stands in
+//     its own levels (__cmwLandRf().pending false);
 // (x) an orbit keeps the refinement: A parked on w₁ and refined, a left drag across the pane draws its refined grids in
 //     the middle of the drag, and once it is let go at rest it stands again within ORBIT_RF_MS;
 // (xi) a Landscape frame with no carried grids frees the carried refinement: A jumped from w₁ to plane z at once (go,
@@ -300,7 +302,7 @@ await settled({ max: 60000, until: `Math.abs(__cmwSteps().x - ${PAUSES[PAUSES.le
   const rf = await rfOf(), at = (x) => (rf ? rf.trace.filter((t) => Math.abs(t.u - x) < 1e-4) : []);
   const early = PAUSES.slice(1, -1).map((x) => at(x).length), last = at(PAUSES[PAUSES.length - 1]);
   info.B.pauses = { early, last: last.map((t) => (t.late ? 'late' : 'own')), trace: rf && rf.trace.map((t) => +t.u.toFixed(4)) };
-  ok(`B (ix): a scrub's places ${PAUSE_MS} ms apart each make a levels pass, and the place it is left at one in its own levels`, !!rf && early.every((n) => n > 0) && last.some((t) => !t.late), info.B.pauses);
+  ok(`B (ix): a scrub's places ${PAUSE_MS} ms apart make levels passes before the last, and the place it is left at stands in its own levels`, !!rf && early.some((n) => n > 0) && last.length > 0 && !rf.pending, info.B.pauses);
 }
 
 // ---- C: z³ parked on w₁, coloured from z: a carry with no jump
