@@ -1,0 +1,6 @@
+$ cd /Users/alarion239/Desktop/g-tools
+$ node tools/glide_perf.js --dist ../g-strip/dist --dpr 1 --scenes pull --reps 3 --setup '__cmwSteps({ ahead: { cost: 1 }, coarse: false })' --label mac-strip-false-d1 --out mac-strip-false-d1.json
+# start 2026-12-02 16:53:46 battery 86%; discharging
+[glide_perf] Chrome/158.0.8127.107; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+mac-strip-false-d1 pull: WAIT first 18.4 med 24.4 max 29 | motion 1799.9 ms, shown int 16.7/16.8 max 16.8 || fr 654 | int 16.7/16.8 | cpu 1.5/2.4 gpu 9.5/12.2 | gl/frame draw 31.6 uni 128.2 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 16.6 prog 28.8 wait 0
+# end 2026-12-02 16:54:20 rc 0 battery 86%; discharging

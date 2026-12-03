@@ -1,0 +1,7 @@
+$ cd /Users/alarion239/Desktop/g-tools
+$ node tools/glide_perf.js --dist ../g-e6d/dist --dpr 1 --scenes pull,def --reps 3 --setup '__cmwSteps({ ahead: { cost: 1 } })' --label mac-e6d-pull-d1 --out mac-e6d-pull-d1.json
+# start 2026-12-02 16:57:22 battery 85%; discharging
+[glide_perf] Chrome/158.0.8127.107; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+mac-e6d-pull-d1 pull: WAIT first 714.3 med 31.5 max 45.1 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 652 | int 16.7/16.7 | cpu 1.6/2.4 gpu 9.5/12.2 | gl/frame draw 31.3 uni 1422 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 13.6 prog 28.4 wait 0
+mac-e6d-pull-d1 def: WAIT first 25.8 med 26 max 224.4 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 655 | int 16.7/16.8 | cpu 2.1/3.4 gpu 8.3/10.7 | gl/frame draw 8 uni 144.4 buf 1+0 46KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 4 prog 6 wait 0
+# end 2026-12-02 16:58:25 rc 0 battery 85%; discharging

@@ -1,0 +1,7 @@
+$ cd /Users/alarion239/Desktop/g-tools
+$ node tools/glide_perf.js --dist ../g-2847/dist --dpr 2 --scenes pull,def --reps 3 --setup '__cmwSteps({ ahead: { cost: 1 } })' --label mac-2847-pull-d2 --out mac-2847-pull-d2.json
+# start 2026-12-02 17:00:26 battery 84%; discharging
+[glide_perf] Chrome/158.0.8127.107; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+mac-2847-pull-d2 pull: WAIT first 107.9 med 139.3 max 145.7 | motion 1833.2 ms, shown int 16.7/133.2 max 166.6 || fr 366 | int 16.7/133.3 | cpu 1.7/3.1 gpu 12.9/125.4 | gl/frame draw 11.7 uni 465 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 5.7 prog 10.3 wait 0
+mac-2847-pull-d2 def: WAIT first 18.4 med 25.4 max 92 | motion 1783.3 ms, shown int 16.7/16.8 max 33.4 || fr 634 | int 16.7/16.8 | cpu 1.7/3.2 gpu 8.3/15.8 | gl/frame draw 8 uni 144.3 buf 1+0 46KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 4 prog 6 wait 0
+# end 2026-12-02 17:01:27 rc 0 battery 84%; discharging

@@ -1,0 +1,9 @@
+$ cd /Users/alarion239/Desktop/m2286-c
+$ node test/regress/perf/run.js --only '^sv\.(tie_mesh|glide\.(tie|default))$' --reps 3 --out ../m2286-perf-c.json
+# start 2026-12-02 17:32:45 battery 75%; discharging
+[perf] http://localhost:8793/test.html is not reachable: serving dist/ myself
+[perf] sv.glide.default
+[perf] sv.glide.tie
+[perf] sv.tie_mesh
+[perf] wrote /Users/alarion239/Desktop/m2286-perf-c.json: 128 metrics in 206.7 s, 0 errors
+# end 2026-12-02 17:36:30 rc 0 battery 74%; discharging

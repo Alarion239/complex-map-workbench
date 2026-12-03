@@ -1,0 +1,8 @@
+$ cd /Users/alarion239/Desktop/g-tools
+$ node tools/glide_perf.js --dist ../g-2808/dist --dpr 2 --scenes pull,poly,def --reps 3 --setup '__cmwSteps({ ahead: { cost: 1 } })' --label mac-2808-gl --out mac-2808-gl.json
+# start 2026-12-02 17:19:43 battery 79%; discharging
+[glide_perf] Chrome/158.0.8127.107; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+mac-2808-gl pull: WAIT first 109.2 med 43.3 max 46.4 | motion 1783.3 ms, shown int 33.3/33.4 max 50.1 || fr 400 | int 33.3/33.4 | cpu 1/2.8 gpu 24.7/32.7 | gl/frame draw 30.3 uni 122.5 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 11.3 prog 27.3 wait 0
+mac-2808-gl poly: WAIT first 23.5 med 27.1 max 43.2 | motion 1799.9 ms, shown int 16.7/16.7 max 33.3 || fr 652 | int 16.7/16.7 | cpu 1.5/2.2 gpu 8.9/11.7 | gl/frame draw 16.4 uni 51.1 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 7 prog 14.9 wait 0
+mac-2808-gl def: WAIT first 108 med 33.1 max 57.7 | motion 1783.2 ms, shown int 16.7/16.8 max 33.4 || fr 628 | int 16.7/16.8 | cpu 1.7/3 gpu 9.7/16.5 | gl/frame draw 8 uni 29.5 buf 1+0 46KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 4 prog 6 wait 0
+# end 2026-12-02 17:21:13 rc 0 battery 78%; discharging

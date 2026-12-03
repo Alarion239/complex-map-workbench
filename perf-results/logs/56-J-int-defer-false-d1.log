@@ -1,0 +1,7 @@
+$ cd /Users/alarion239/Desktop/g-src
+$ node tools/glide_perf.js --dist ../g-defer/dist --dpr 1 --scenes poly,pull --reps 3 --setup '__cmwForceForward(['\'__svGlide\'']), __cmwSteps({ deferredColour: false })' --label defer-false-d1 --out rowJ.int.defer-false.d1.json
+# start 2026-12-02 19:06:39 battery 73%; charging
+[glide_perf] Chrome/158.0.8127.107; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+defer-false-d1 poly: WAIT first 259.4 med 25.7 max 26.1 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 1.4/2.2 gpu 7.7/11.5 | gl/frame draw 31.5 uni 100.8 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 13.3 prog 29.1 wait 0
+defer-false-d1 pull: WAIT first 758.6 med 26.9 max 32.1 | motion 1799.9 ms, shown int 16.7/16.8 max 33.4 || fr 636 | int 16.7/16.8 | cpu 2.7/5 gpu 8.3/14.7 | gl/frame draw 51.1 uni 275.9 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 30.3 prog 47.4 wait 0
+# end 2026-12-02 19:07:42 rc 0 battery 74%; charging

@@ -1,0 +1,9 @@
+$ cd /Users/alarion239/Desktop/g-tools
+$ node tools/glide_perf.js --dist ../g-head/dist --dpr 2 --scenes def,poly,rat,pull --reps 3 --label mac-head-ahead --out mac-head-ahead.json
+# start 2026-12-02 16:51:48 battery 87%; discharging
+[glide_perf] Chrome/158.0.8127.107; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+mac-head-ahead def: WAIT first 90.5 med 27.8 max 31.6 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 2.2/3.2 gpu 8.1/11 | gl/frame draw 10.3 uni 36.9 buf 1+0 46KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 11 prog 8.3 wait 0
+mac-head-ahead poly: WAIT first 23.1 med 27.5 max 28.9 | motion 1799.9 ms, shown int 16.7/16.8 max 16.8 || fr 654 | int 16.7/16.8 | cpu 1.6/2.3 gpu 6.9/10 | gl/frame draw 11.4 uni 34.9 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 6.1 prog 9.9 wait 0
+mac-head-ahead rat: WAIT first 20.3 med 28.2 max 31.7 | motion 899.9 ms, shown int 16.7/16.7 max 16.8 || fr 330 | int 16.7/16.7 | cpu 1.6/2.5 gpu 8.9/11.2 | gl/frame draw 5 uni 16.3 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 2.1 prog 4 wait 0
+mac-head-ahead pull: WAIT first 146.6 med 36.1 max 47.7 | motion 1799.9 ms, shown int 16.7/33.4 max 50.1 || fr 511 | int 16.7/33.4 | cpu 2/4.2 gpu 10.4/28.9 | gl/frame draw 13.6 uni 119.3 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 12.1 prog 11.9 wait 0
+# end 2026-12-02 16:53:46 rc 0 battery 86%; discharging

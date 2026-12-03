@@ -1,0 +1,58 @@
+$ cd /Users/alarion239/Desktop/m2286-a
+$ node ci/browser.js --no-build --only '^steps_mesh_arc_cmd'
+# start 2026-12-02 17:45:09 battery 71%; discharging
+dist/ at http://127.0.0.1:63521/; 1 run(s)
+renderer: ANGLE metal, chosen by the platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+{
+ "software": false,
+ "machine": "darwin arm64 · Apple M4 · 10 cores",
+ "webgl2": true,
+ "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
+ "vendor": "Google Inc. (Apple)",
+ "parallelCompile": true,
+ "floatTargets": true,
+ "maxTexture": 16384,
+ "flags": "--use-angle=metal"
+}
+
+**WebGL2:** ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version) · parallel compile yes  
+darwin arm64 · Apple M4 · 10 cores · `--use-angle=metal`
+
+== FAIL steps_mesh_arc_cmd.js (30 s)
+  FAIL desk@2: z³ then cos at rest, plane 2: no frame drawn by the pre-mapped meshes, from the first until both are built, leaves a point of the pane bare paper: {"region":0,"pre":{"frames":113,"most":104,"snapPre":1}}
+  FAIL desk@2: z³ then cos at rest, plane 2, the first frame the pre-mapped meshes draw once both are built: the arc's points show the front sheet at 99 % or more of 1748: {"wait":{"ok":true,"ms":1858,"busy":[],"at":1858},"carryPre":2,"mesh":[{"partial":true,"nodes":300004,"work":483765,"why":"nodes"},{"partial":true,"nodes":166792,"work":257782,"why":"work"}],"tally":{"n":1748,"rank":[802,54,78,1],"none":813,"ex":[{"w":[-3.4,-3.75],"got":[252,253,253],"rank":null},{"w":[-3.4,-3.65],"got":[252,253,253],"rank":null},{"w":[-3.4,-3.55],"got":[252,253,253],"rank":null},{"w":[-3.4,-3.45],"got":[252,253,253],"rank":null}],"front":0.4588},"axisPaper":557,"axisEx":[[-5.25,-0.03],[-5.25,-0.01],[-5.25,0.03],[-5.23,-0.03]]}
+  FAIL desk@2: z³ then cos at rest, plane 2, the first frame the pre-mapped meshes draw once both are built: no point of the arc's strip along the real axis (812) is bare paper: {"wait":{"ok":true,"ms":1858,"busy":[],"at":1858},"carryPre":2,"mesh":[{"partial":true,"nodes":300004,"work":483765,"why":"nodes"},{"partial":true,"nodes":166792,"work":257782,"why":"work"}],"tally":{"n":1748,"rank":[802,54,78,1],"none":813,"ex":[{"w":[-3.4,-3.75],"got":[252,253,253],"rank":null},{"w":[-3.4,-3.65],"got":[252,253,253],"rank":null},{"w":[-3.4,-3.55],"got":[252,253,253],"rank":null},{"w":[-3.4,-3.45],"got":[252,253,253],"rank":null}],"front":0.4588},"axisPaper":557,"axisEx":[[-5.25,-0.03],[-5.25,-0.01],[-5.25,0.03],[-5.23,-0.03]]}
+  FAIL phone@2: z³ then cos at rest, plane 2, the first frame the pre-mapped meshes draw once both are built: the arc's points show the front sheet at 99 % or more of 912: {"wait":{"ok":true,"ms":1955,"busy":[],"at":1955},"carryPre":2,"mesh":[{"partial":true,"nodes":300016,"work":484985,"why":"nodes"},{"partial":true,"nodes":163896,"work":256256,"why":"work"}],"tally":{"n":912,"rank":[889,2,16,0],"none":5,"ex":[{"w":[-2.3,-0.35],"got":[135,142,100],"rank":null},{"w":[-2.3,-0.25],"got":[174,129,93],"rank":2},{"w":[-2.3,-0.15],"got":[213,115,86],"rank":2},{"w":[-2.3,-0.05],"got":[99,125,208],"rank":null}],"front":0.9748},"axisPaper":0,"axisEx":[]}
+
+### Browser suites: 0 of 1 passed, 31 s
+
+darwin. Timing checks are reported, not gated (speed is gated on the GPU machines).
+
+| | suite | time | result | timing | software | known |
+|---|---|---|---|---|---|---|
+| ❌ | `steps_mesh_arc_cmd.js` | 30 s | desk@2: z³ then cos at rest, plane 2: no frame drawn by the pre-mapped meshes, from the first until both are built, leaves a point of the pane bare paper; desk@2: z³ then cos at rest, plane 2, the first frame the pre-mapped meshes draw once… |  |  |  |
+
+<details><summary>Not run here (18 files: ci/browser_suites.js EXCLUDED)</summary>
+
+- `glsl_inverse_cmd.js`: the GLSL jobs run this page (ci/glsl.js --only inverse), paired against the reference on each platform
+- `i18n_shots_cmd.js`: a screenshot writer: the Russian interface, no verdict
+- `inv_bench_cmd.js`: a benchmark of the inverse renderer: writes test/inv_bench_results/, no verdict
+- `landscape_walls_cmd.js`: needs a GPU: the Landscape mesh read back from float textures against a CPU oracle, speckles and contours counted in pixels, meshes up to 1920 (about 25 min on a Mac GPU), and r1/ and base/ builds served beside it
+- `rel161_smoke_cmd.js`: the release smoke of v16.1; rel1641_smoke_cmd.js carries its sections forward on the current page
+- `rel162_smoke_cmd.js`: the release smoke of v16.2; rel1641_smoke_cmd.js carries its sections forward on the current page
+- `rel1631_smoke_cmd.js`: the release smoke of v16.3.1; rel1641_smoke_cmd.js carries its sections forward (its section 14, the tour card on a landscape phone, went with the card in v16.4)
+- `rel163_smoke_cmd.js`: the release smoke of v16.3; rel1641_smoke_cmd.js carries its sections forward on the current page
+- `rel1641_smoke_cmd.js`: the release smoke of v16.4.1: it checks that release's strings by design (v16.5 changed the readout, the first-run card, the shapes' names); a release smoke is written for each release
+- `rel164_smoke_cmd.js`: the release smoke of v16.4; rel1641_smoke_cmd.js is it with v16.3.1's fixed items
+- `rel16_smoke_cmd.js`: the release smoke of v16; rel1641_smoke_cmd.js carries its sections forward on the current page
+- `seasong_rec_cmd.js`: a recorder: the Mountain King as audio (then test/seasong_wav.js and macOS afconvert), no verdict
+- `sound_clicks_cmd.js`: a recorder: real-time audio for test/sound_clicks.py, which gives the verdict (an underrun on a shared machine would be a click)
+- `sound_still_probe_cmd.js`: runs inside sound_cmd.js (its failures prefixed "still probe: ")
+- `ub_views_cmd.js`: superseded by the merged-views suite; it says it fails on the current app by design (#phaseBtn is gone)
+- `ubfix_cmd.js`: superseded in part by the merged-views suite; it presses the old Phase key 4 and #phaseBtn, which are gone
+- `ux165_merge_shots_cmd.js`: a screenshot writer: v16.5 wave 1 merge, before and after (its "before" page was built for the pictures and deleted), no verdict
+- `ux165_plane_shots_cmd.js`: a screenshot writer: v16.5 wave 1 plane, before (a build of a local snapshot) and after, no verdict
+
+</details>
+
+# end 2026-12-02 17:45:39 rc 1 battery 71%; discharging

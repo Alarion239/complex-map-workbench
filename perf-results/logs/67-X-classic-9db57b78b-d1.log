@@ -1,0 +1,8 @@
+$ cd /Users/alarion239/Desktop/g-tools
+$ node tools/glide_perf.js --dist ../g-src-base/dist --dpr 1 --scenes cpoly,cdef,cpull --reps 2 --label mac-classic-9db57b78b-d1 --out mac-classic-9db57b78b-d1.json
+# start 2026-12-02 19:19:25 battery 84%; charging
+[glide_perf] Chrome/158.0.8127.107; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+mac-classic-9db57b78b-d1 cpoly: WAIT first 26 med 31.4 max 31.8 | motion 2999.9 ms, shown int 16.7/16.8 max 100.1 || fr 718 | int 16.7/16.7 | cpu 0.2/0.4 gpu 0/0 | gl/frame draw 0 uni 0 buf 0+0 0KB tex 0+0 0KB rp 0 err 0 fbs 0 fb 0 prog 0 wait 0
+mac-classic-9db57b78b-d1 cdef: WAIT first 29.7 med 28.6 max 29.5 | motion 2983.1 ms, shown int 16.7/16.7 max 16.8 || fr 722 | int 16.7/16.7 | cpu 0.3/0.5 gpu 0/0 | gl/frame draw 0 uni 0.1 buf 0+0 0KB tex 0+0 0KB rp 0 err 0 fbs 0 fb 0 prog 0 wait 0
+mac-classic-9db57b78b-d1 cpull: WAIT first 26.1 med 2.7 max 3 | motion 4483.1 ms, shown int 16.7/16.8 max 16.8 || fr 1081 | int 16.7/16.8 | cpu 0.2/0.4 gpu 0/0 | gl/frame draw 0 uni 0 buf 0+0 0KB tex 0+0 0KB rp 0 err 0 fbs 0 fb 0 prog 0 wait 0
+# end 2026-12-02 19:20:38 rc 0 battery 85%; charging

@@ -1,0 +1,15 @@
+$ cd /Users/alarion239/Desktop/g-tools
+$ node tools/glide_attrib.js --dist ../g-strip/dist --dpr 2 --scenes pull --setup '__cmwSteps({ coarse: false }), 1' --out mac-attrib-strip-false-d2.json
+# start 2026-12-02 16:56:07 battery 86%; discharging
+pull (plane, dpr 2): 133 frames on the move; GPU ms per frame and calls per frame:
+      7.3 ms    2.1x  drawInverse.edge
+      5.1 ms    0.4x  carryLayers
+        3 ms      2x  begin
+      2.4 ms      2x  drawColorPlot
+      2.3 ms      2x  drawLines
+      1.4 ms      1x  layerDraw
+      1.2 ms    0.6x  drawInverse.colour
+      0.7 ms      1x  blit
+      0.4 ms      1x  packShapes
+      0.4 ms    0.3x  layerMix
+# end 2026-12-02 16:56:28 rc 0 battery 86%; discharging

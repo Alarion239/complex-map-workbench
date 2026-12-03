@@ -1,0 +1,148 @@
+{
+ "meta": {
+  "dpr": 2,
+  "surf": "plane",
+  "setup": "__cmwSteps({ coarse: false }), 1",
+  "chrome": "Chrome/158.0.8127.107"
+ },
+ "pull": {
+  "frames": 133,
+  "rows": [
+   {
+    "call": "drawInverse.edge",
+    "ms": 7.3,
+    "calls": 2.1
+   },
+   {
+    "call": "carryLayers",
+    "ms": 5.1,
+    "calls": 0.4
+   },
+   {
+    "call": "begin",
+    "ms": 3,
+    "calls": 2
+   },
+   {
+    "call": "drawColorPlot",
+    "ms": 2.4,
+    "calls": 2
+   },
+   {
+    "call": "drawLines",
+    "ms": 2.3,
+    "calls": 2
+   },
+   {
+    "call": "layerDraw",
+    "ms": 1.4,
+    "calls": 1
+   },
+   {
+    "call": "drawInverse.colour",
+    "ms": 1.2,
+    "calls": 0.6
+   },
+   {
+    "call": "blit",
+    "ms": 0.7,
+    "calls": 1
+   },
+   {
+    "call": "packShapes",
+    "ms": 0.4,
+    "calls": 1
+   },
+   {
+    "call": "layerMix",
+    "ms": 0.4,
+    "calls": 0.3
+   },
+   {
+    "call": "drawPreimage",
+    "ms": 0.1,
+    "calls": 0
+   },
+   {
+    "call": "layerKeep",
+    "ms": 0.1,
+    "calls": 2
+   },
+   {
+    "call": "carryPrep",
+    "ms": 0.1,
+    "calls": 0.8
+   },
+   {
+    "call": "inverseWarmup",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "layerDrop",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "scissored",
+    "ms": 0,
+    "calls": 1
+   },
+   {
+    "call": "bareMs",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "setFormAnchor",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "reptPendingTake",
+    "ms": 0,
+    "calls": 1
+   },
+   {
+    "call": "releaseLandscape",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "colorProgName",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "colourHeld",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "stepsOf",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartModes",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartNames",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestart",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartCarry",
+    "ms": 0,
+    "calls": 0
+   }
+  ]
+ }
+}

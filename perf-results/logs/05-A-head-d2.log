@@ -1,0 +1,11 @@
+$ cd /Users/alarion239/Desktop/g-tools
+$ node tools/glide_perf.js --dist ../g-head/dist --dpr 2 --scenes poly,rat,def,defin,pull,land --reps 3 --setup '__cmwSteps({ ahead: { cost: 1 } })' --label mac-head-d2 --out mac-head-d2.json
+# start 2026-12-02 16:37:42 battery 91%; discharging
+[glide_perf] Chrome/158.0.8127.107; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+mac-head-d2 poly: WAIT first 76.2 med 22.1 max 22.7 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 1.7/2.2 gpu 8.2/10.2 | gl/frame draw 11.4 uni 34.9 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 6.1 prog 9.9 wait 0
+mac-head-d2 rat: WAIT first 77.6 med 29.5 max 32.4 | motion 899.8 ms, shown int 16.7/16.8 max 16.8 || fr 330 | int 16.7/16.8 | cpu 1.6/2.3 gpu 8.7/10.9 | gl/frame draw 5 uni 16.3 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 2.1 prog 4 wait 0
+mac-head-d2 def: WAIT first 327.4 med 35.6 max 42.6 | motion 1783.4 ms, shown int 16.7/33.3 max 33.4 || fr 610 | int 16.7/33.3 | cpu 1.8/3.3 gpu 10.2/18.3 | gl/frame draw 8 uni 29.8 buf 1+0 46KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 4.1 prog 6 wait 0
+mac-head-d2 defin: WAIT first 22.7 med 23.7 max 30.6 | motion 1799.9 ms, shown int 16.7/16.8 max 16.8 || fr 654 | int 16.7/16.8 | cpu 2.1/3.4 gpu 8.6/10.7 | gl/frame draw 7 uni 29.4 buf 1+0 46KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 4 prog 5 wait 0
+mac-head-d2 pull: WAIT first 793.4 med 37.1 max 57.7 | motion 1783.3 ms, shown int 16.7/33.4 max 200 || fr 497 | int 16.7/33.4 | cpu 1.9/4.2 gpu 11.3/31.3 | gl/frame draw 13.6 uni 119.3 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 12.1 prog 11.9 wait 0
+mac-head-d2 land: WAIT first 893.7 med 19.4 max 22.8 | motion 1800 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 1.8/3 gpu 7.6/8.6 | gl/frame draw 28.7 uni 58.5 buf 1+0 2KB tex 16.8+0 0KB rp 1 err 0 fbs 0 fb 4 prog 21.8 wait 0
+# end 2026-12-02 16:40:40 rc 0 battery 90%; discharging

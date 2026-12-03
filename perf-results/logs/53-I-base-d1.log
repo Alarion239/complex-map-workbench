@@ -1,0 +1,8 @@
+$ cd /Users/alarion239/Desktop/g-src
+$ node tools/glide_perf.js --dist ../g-src-base/dist --scenes zeta,zeta4,poly --reps 3 --dpr 1 --label base --out rowI.base.dpr1.json
+# start 2026-12-02 19:02:10 battery 70%; charging
+[glide_perf] Chrome/158.0.8127.107; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+base zeta: WAIT first 48.2 med 26.4 max 29.3 | motion 1783.3 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 1.6/2.5 gpu 5.8/10.5 | gl/frame draw 5.6 uni 20.5 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 2.6 prog 5.6 wait 0
+base zeta4: WAIT first 39.4 med 30.2 max 32.3 | motion 1783.4 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 1.7/2.6 gpu 6.3/10.2 | gl/frame draw 5.5 uni 20 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 2.6 prog 5.5 wait 0
+base poly: WAIT first 28.4 med 24.3 max 27.1 | motion 1799.9 ms, shown int 16.7/16.8 max 16.8 || fr 654 | int 16.7/16.8 | cpu 1.7/2.4 gpu 5.9/10.7 | gl/frame draw 16.8 uni 52.7 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 7.1 prog 15.3 wait 0
+# end 2026-12-02 19:03:40 rc 0 battery 70%; charging

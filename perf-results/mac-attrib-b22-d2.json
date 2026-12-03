@@ -1,0 +1,168 @@
+{
+ "meta": {
+  "dpr": 2,
+  "surf": "plane",
+  "setup": "",
+  "chrome": "Chrome/158.0.8127.107"
+ },
+ "poly": {
+  "frames": 217,
+  "rows": [
+   {
+    "call": "carryLayers",
+    "ms": 3.7,
+    "calls": 0.5
+   },
+   {
+    "call": "drawInverse.colour",
+    "ms": 2.6,
+    "calls": 0.5
+   },
+   {
+    "call": "begin",
+    "ms": 1.7,
+    "calls": 1
+   },
+   {
+    "call": "drawLines",
+    "ms": 1.4,
+    "calls": 1
+   },
+   {
+    "call": "blit",
+    "ms": 0.8,
+    "calls": 1
+   },
+   {
+    "call": "packShapes",
+    "ms": 0.4,
+    "calls": 1
+   },
+   {
+    "call": "carryPrep",
+    "ms": 0.1,
+    "calls": 0.5
+   },
+   {
+    "call": "releaseLandscape",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "bareMs",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "drawColorPlot",
+    "ms": 0,
+    "calls": 0
+   }
+  ]
+ },
+ "def": {
+  "frames": 207,
+  "rows": [
+   {
+    "call": "drawInverse.colour",
+    "ms": 7.6,
+    "calls": 1
+   },
+   {
+    "call": "drawLines",
+    "ms": 3.2,
+    "calls": 2
+   },
+   {
+    "call": "begin",
+    "ms": 1.6,
+    "calls": 1
+   },
+   {
+    "call": "blit",
+    "ms": 0.8,
+    "calls": 1
+   },
+   {
+    "call": "packShapes",
+    "ms": 0.3,
+    "calls": 1
+   },
+   {
+    "call": "releaseLandscape",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "bareMs",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "drawColorPlot",
+    "ms": 0,
+    "calls": 0
+   }
+  ]
+ },
+ "pull": {
+  "frames": 180,
+  "rows": [
+   {
+    "call": "carryLayers",
+    "ms": 5.4,
+    "calls": 0.3
+   },
+   {
+    "call": "drawInverse.colour",
+    "ms": 3.8,
+    "calls": 0.7
+   },
+   {
+    "call": "drawLines",
+    "ms": 2.3,
+    "calls": 1.8
+   },
+   {
+    "call": "begin",
+    "ms": 1.6,
+    "calls": 1
+   },
+   {
+    "call": "drawInverse.edge",
+    "ms": 0.9,
+    "calls": 0.2
+   },
+   {
+    "call": "blit",
+    "ms": 0.8,
+    "calls": 1
+   },
+   {
+    "call": "packShapes",
+    "ms": 0.4,
+    "calls": 1
+   },
+   {
+    "call": "carryPrep",
+    "ms": 0.1,
+    "calls": 0.6
+   },
+   {
+    "call": "drawColorPlot",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "releaseLandscape",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "bareMs",
+    "ms": 0,
+    "calls": 0
+   }
+  ]
+ }
+}

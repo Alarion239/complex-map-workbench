@@ -1,0 +1,28 @@
+$ cd /Users/alarion239/Desktop/g-tools
+$ node tools/glide_attrib.js --dist ../g-b24/dist --dpr 2 --scenes poly,def,pull --out mac-attrib-b24-d2.json
+# start 2026-12-02 16:48:59 battery 88%; discharging
+poly (plane, dpr 2): 212 frames on the move; GPU ms per frame and calls per frame:
+      3.4 ms    0.5x  carryLayers
+      3.2 ms      2x  drawColorPlot
+      2.5 ms    0.5x  drawInverse.colour
+      1.6 ms      1x  begin
+      1.3 ms      1x  drawLines
+      0.7 ms      1x  blit
+      0.3 ms      1x  packShapes
+def (plane, dpr 2): 186 frames on the move; GPU ms per frame and calls per frame:
+      7.3 ms      1x  drawInverse.colour
+      3.3 ms      2x  drawColorPlot
+      3.2 ms      2x  drawLines
+      1.5 ms      1x  begin
+      0.7 ms      1x  blit
+      0.4 ms      1x  packShapes
+pull (plane, dpr 2): 167 frames on the move; GPU ms per frame and calls per frame:
+      5.6 ms    0.3x  carryLayers
+      3.2 ms    0.7x  drawInverse.colour
+      3.1 ms      2x  drawColorPlot
+        3 ms    0.7x  drawInverse.edge
+      2.1 ms    1.8x  drawLines
+      1.6 ms      1x  begin
+      0.7 ms      1x  blit
+      0.3 ms      1x  packShapes
+# end 2026-12-02 16:49:50 rc 0 battery 88%; discharging

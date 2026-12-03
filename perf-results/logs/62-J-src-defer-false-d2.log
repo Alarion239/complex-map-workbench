@@ -1,0 +1,8 @@
+$ cd /Users/alarion239/Desktop/g-src
+$ node tools/glide_perf.js --dist ../g-defer-src/dist --dpr 2 --scenes zeta,zeta4,poly --reps 3 --setup '__cmwSteps({ deferredColour: false })' --label src-defer-false-d2 --out rowJ.src.defer-false.d2.json
+# start 2026-12-02 19:13:45 battery 80%; charging
+[glide_perf] Chrome/158.0.8127.107; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+src-defer-false-d2 zeta: WAIT first 20.3 med 27.7 max 31.1 | motion 1799.9 ms, shown int 16.7/16.8 max 49.9 || fr 646 | int 16.7/16.8 | cpu 1.4/2.4 gpu 9.7/13.8 | gl/frame draw 7 uni 23.5 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 8 prog 7 wait 0
+src-defer-false-d2 zeta4: WAIT first 31 med 28 max 45.6 | motion 1799.9 ms, shown int 16.7/16.8 max 16.8 || fr 653 | int 16.7/16.8 | cpu 1.5/2.4 gpu 7.8/11.7 | gl/frame draw 7 uni 23.4 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 8 prog 7 wait 0
+src-defer-false-d2 poly: WAIT first 28.2 med 31.1 max 33.1 | motion 1783.4 ms, shown int 16.7/16.8 max 16.8 || fr 653 | int 16.7/16.8 | cpu 1.6/2.4 gpu 7.7/10.7 | gl/frame draw 11.8 uni 34.4 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 6.1 prog 10.3 wait 0
+# end 2026-12-02 19:15:15 rc 0 battery 81%; charging

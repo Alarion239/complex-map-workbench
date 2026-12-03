@@ -1,0 +1,6 @@
+$ cd /Users/alarion239/Desktop/g-src
+$ node tools/glide_perf.js --dist ../g-src/dist --scenes zeta --reps 3 --dpr 1 --label pr-rerun --out rowI.pr.dpr1.zeta-rerun.json
+# start 2026-12-02 19:20:38 battery 85%; charging
+[glide_perf] Chrome/158.0.8127.107; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+pr-rerun zeta: WAIT first 17.8 med 26.4 max 30.1 | motion 1799.9 ms, shown int 16.7/16.8 max 16.8 || fr 654 | int 16.7/16.8 | cpu 1.6/2.4 gpu 6.7/11.2 | gl/frame draw 5.1 uni 17.1 buf 0+0 1KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 2.4 prog 5.1 wait 0
+# end 2026-12-02 19:21:11 rc 0 battery 85%; charging

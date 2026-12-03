@@ -1,0 +1,11 @@
+$ cd /Users/alarion239/Desktop/g-tools
+$ node tools/glide_perf.js --dist ../g-b25/dist --dpr 2 --scenes poly,rat,def,defin,pull,land --reps 3 --setup '__cmwSteps({ ahead: { cost: 1 } })' --label mac-b25-d2 --out mac-b25-d2.json
+# start 2026-12-02 16:32:31 battery 92%; discharging
+[glide_perf] Chrome/158.0.8127.107; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+mac-b25-d2 poly: WAIT first 22.1 med 26.9 max 27.6 | motion 1799.9 ms, shown int 16.7/16.8 max 16.8 || fr 654 | int 16.7/16.8 | cpu 1.4/1.7 gpu 8/9 | gl/frame draw 14.9 uni 569.8 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 5.9 prog 13.4 wait 0
+mac-b25-d2 rat: WAIT first 526.7 med 23 max 26.8 | motion 899.9 ms, shown int 16.7/16.8 max 16.8 || fr 330 | int 16.7/16.8 | cpu 1.5/2.2 gpu 8.1/9.3 | gl/frame draw 5.9 uni 138.7 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 2 prog 4.9 wait 0
+mac-b25-d2 def: WAIT first 260.9 med 37.9 max 45.9 | motion 1783.3 ms, shown int 16.7/16.8 max 33.4 || fr 630 | int 16.7/16.8 | cpu 1.6/2.9 gpu 8.9/16 | gl/frame draw 8.9 uni 175.3 buf 1+0 46KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 3.9 prog 6.9 wait 0
+mac-b25-d2 defin: WAIT first 259.5 med 32.4 max 38.3 | motion 1799.9 ms, shown int 16.7/16.8 max 16.8 || fr 653 | int 16.7/16.8 | cpu 1.9/3.2 gpu 9/10.6 | gl/frame draw 7 uni 134.3 buf 1+0 46KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 3.9 prog 5 wait 0
+mac-b25-d2 pull: WAIT first 18.1 med 41 max 48.2 | motion 1766.6 ms, shown int 16.8/33.4 max 50.1 || fr 438 | int 16.8/33.4 | cpu 0.9/2.5 gpu 21/29.7 | gl/frame draw 27.9 uni 1152.2 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 10.7 prog 24.9 wait 0
+mac-b25-d2 land: WAIT first 74.4 med 27.1 max 29.8 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 1.6/2.5 gpu 7.9/8.9 | gl/frame draw 28.2 uni 366.3 buf 1+0 2KB tex 16.8+0 0KB rp 1 err 0 fbs 0 fb 4 prog 21.8 wait 0
+# end 2026-12-02 16:35:07 rc 0 battery 92%; discharging

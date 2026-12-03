@@ -1,0 +1,7 @@
+$ cd /Users/alarion239/Desktop/g-tools
+$ node tools/glide_perf.js --dist ../m2286-b/dist --dpr 1 --scenes def,pull --reps 3 --setup '__cmwSteps({ ahead: { cost: 1 } })' --label m2286-b-d1 --out ../m2286-glide-b-d1.json
+# start 2026-12-02 17:40:36 battery 72%; discharging
+[glide_perf] Chrome/158.0.8127.107; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+m2286-b-d1 def: WAIT first 20.5 med 19.8 max 27.9 | motion 1800 ms, shown int 16.7/16.7 max 66.7 || fr 656 | int 16.7/16.7 | cpu 2/3.2 gpu 7.2/10.3 | gl/frame draw 8 uni 144.5 buf 1+0 46KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 4 prog 6 wait 0
+m2286-b-d1 pull: WAIT first 19.3 med 19.9 max 35.4 | motion 1783.3 ms, shown int 16.7/16.8 max 33.4 || fr 649 | int 16.7/16.8 | cpu 1.7/3.4 gpu 8.3/13.4 | gl/frame draw 29.2 uni 1373.6 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0.4 fb 10.7 prog 26.3 wait 0
+# end 2026-12-02 17:41:36 rc 0 battery 72%; discharging

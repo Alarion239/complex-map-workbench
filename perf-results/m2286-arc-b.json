@@ -1,0 +1,302 @@
+{
+ "file": "steps_mesh_arc_cmd.js",
+ "ms": 31378,
+ "out": {
+  "pass": true,
+  "fails": [],
+  "info": {
+   "desk": {
+    "dpr": 1,
+    "points": 1748,
+    "axis": 812,
+    "paper": {
+     "region": 0,
+     "pre": {
+      "frames": 101,
+      "most": 0,
+      "snapPre": 1
+     }
+    },
+    "region": {
+     "wait": {
+      "ok": true,
+      "ms": 28,
+      "busy": [],
+      "at": 28
+     },
+     "carryPre": 0,
+     "tally": {
+      "n": 1748,
+      "rank": [
+       1748,
+       0,
+       0,
+       0
+      ],
+      "none": 0,
+      "ex": [],
+      "front": 1
+     },
+     "axisPaper": 0,
+     "axisEx": []
+    },
+    "pre": {
+     "wait": {
+      "ok": true,
+      "ms": 1698,
+      "busy": [],
+      "at": 1698
+     },
+     "carryPre": 2,
+     "mesh": [
+      {
+       "partial": true,
+       "nodes": 300024,
+       "work": 487535,
+       "why": "nodes"
+      },
+      {
+       "partial": true,
+       "nodes": 163824,
+       "work": 255276,
+       "why": "work"
+      }
+     ],
+     "tally": {
+      "n": 1748,
+      "rank": [
+       1748,
+       0,
+       0,
+       0
+      ],
+      "none": 0,
+      "ex": [],
+      "front": 1
+     },
+     "axisPaper": 0,
+     "axisEx": []
+    }
+   },
+   "desk@2": {
+    "dpr": 2,
+    "points": 1748,
+    "axis": 812,
+    "paper": {
+     "region": 0,
+     "pre": {
+      "frames": 72,
+      "most": 0,
+      "snapPre": 1
+     }
+    },
+    "region": {
+     "wait": {
+      "ok": true,
+      "ms": 31,
+      "busy": [],
+      "at": 31
+     },
+     "carryPre": 0,
+     "tally": {
+      "n": 1748,
+      "rank": [
+       1748,
+       0,
+       0,
+       0
+      ],
+      "none": 0,
+      "ex": [],
+      "front": 1
+     },
+     "axisPaper": 0,
+     "axisEx": []
+    },
+    "pre": {
+     "wait": {
+      "ok": true,
+      "ms": 2628,
+      "busy": [],
+      "at": 2628
+     },
+     "carryPre": 0,
+     "mesh": [
+      {
+       "partial": true,
+       "nodes": 597600,
+       "work": 972818,
+       "why": "nodes"
+      },
+      {
+       "partial": true,
+       "nodes": 166792,
+       "work": 257782,
+       "why": "work"
+      }
+     ],
+     "tally": {
+      "n": 1748,
+      "rank": [
+       1748,
+       0,
+       0,
+       0
+      ],
+      "none": 0,
+      "ex": [],
+      "front": 1
+     },
+     "axisPaper": 0,
+     "axisEx": []
+    }
+   },
+   "phone@2": {
+    "dpr": 2,
+    "points": 912,
+    "axis": 224,
+    "paper": {
+     "region": 0,
+     "pre": {
+      "frames": 90,
+      "most": 0,
+      "snapPre": 1
+     }
+    },
+    "region": {
+     "wait": {
+      "ok": true,
+      "ms": 24,
+      "busy": [],
+      "at": 24
+     },
+     "carryPre": 0,
+     "tally": {
+      "n": 912,
+      "rank": [
+       912,
+       0,
+       0,
+       0
+      ],
+      "none": 0,
+      "ex": [],
+      "front": 1
+     },
+     "axisPaper": 0,
+     "axisEx": []
+    },
+    "pre": {
+     "wait": {
+      "ok": true,
+      "ms": 2154,
+      "busy": [],
+      "at": 2154
+     },
+     "carryPre": 2,
+     "mesh": [
+      {
+       "partial": true,
+       "nodes": 409320,
+       "work": 666749,
+       "why": "nodes"
+      },
+      {
+       "partial": true,
+       "nodes": 163896,
+       "work": 256256,
+       "why": "work"
+      }
+     ],
+     "tally": {
+      "n": 912,
+      "rank": [
+       912,
+       0,
+       0,
+       0
+      ],
+      "none": 0,
+      "ex": [],
+      "front": 1
+     },
+     "axisPaper": 0,
+     "axisEx": []
+    }
+   },
+   "phone360@2": {
+    "dpr": 2,
+    "points": 740,
+    "axis": 184,
+    "paper": {
+     "region": 0,
+     "pre": {
+      "frames": 85,
+      "most": 0,
+      "snapPre": 1
+     }
+    },
+    "region": {
+     "wait": {
+      "ok": true,
+      "ms": 33,
+      "busy": [],
+      "at": 33
+     },
+     "carryPre": 0,
+     "tally": {
+      "n": 740,
+      "rank": [
+       740,
+       0,
+       0,
+       0
+      ],
+      "none": 0,
+      "ex": [],
+      "front": 1
+     },
+     "axisPaper": 0,
+     "axisEx": []
+    },
+    "pre": {
+     "wait": {
+      "ok": true,
+      "ms": 2109,
+      "busy": [],
+      "at": 2109
+     },
+     "carryPre": 2,
+     "mesh": [
+      {
+       "partial": true,
+       "nodes": 373008,
+       "work": 607494,
+       "why": "nodes"
+      },
+      {
+       "partial": true,
+       "nodes": 163616,
+       "work": 256277,
+       "why": "work"
+      }
+     ],
+     "tally": {
+      "n": 740,
+      "rank": [
+       740,
+       0,
+       0,
+       0
+      ],
+      "none": 0,
+      "ex": [],
+      "front": 1
+     },
+     "axisPaper": 0,
+     "axisEx": []
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,1488 @@
+{
+ "meta": {
+  "suite": "cmw-perf",
+  "version": 1,
+  "date": "2026-12-02T22:28:50.530Z",
+  "reps": 3,
+  "quick": false,
+  "only": "/^sv\\.(tie_mesh|glide\\.(tie|default))$/",
+  "skip": null,
+  "machine": {
+   "platform": "darwin 27.2.0",
+   "arch": "arm64",
+   "cpu": "Apple M4",
+   "cores": 10,
+   "memGB": 16,
+   "loadavgStart": [
+    2.56,
+    2.52,
+    2.72
+   ],
+   "node": "v26.13.1",
+   "host": "(redacted)",
+   "loadavgEnd": [
+    3.42,
+    2.9,
+    2.83
+   ]
+  },
+  "browser": {
+   "product": "Chrome/158.0.8127.107",
+   "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+   "path": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+   "flags": [
+    "--headless=new",
+    "--use-angle=metal",
+    "--remote-debugging-pipe",
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--ignore-gpu-blocklist",
+    "--enable-gpu",
+    "--disable-gpu-program-cache",
+    "--disable-gpu-shader-disk-cache",
+    "--disable-background-timer-throttling",
+    "--disable-renderer-backgrounding",
+    "--disable-backgrounding-occluded-windows",
+    "--disable-extensions",
+    "--disable-component-update",
+    "--disable-sync",
+    "--metrics-recording-only",
+    "--mute-audio",
+    "--hide-scrollbars=false"
+   ],
+   "viewport": [
+    1440,
+    900
+   ],
+   "dpr": 1,
+   "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+  },
+  "app": {
+   "base": "http://127.0.0.1:63338/",
+   "distTestHtml": "10128127620dcdff",
+   "src": null
+  },
+  "protocol": {
+   "quietMs": 600,
+   "settleTimeoutMs": 20000,
+   "meshes": [
+    240,
+    480,
+    1920
+   ],
+   "gpuSync": "1-px gl.readPixels after every rAF callback that issued draws",
+   "drag": "40 moves x 16 ms, there and back (middle button pans, left button orbits)",
+   "wheel": "24 wheel events of deltaY 50, 16 ms apart, in then out"
+  },
+  "units": {
+   "sv.glide.default": 62.1,
+   "sv.glide.tie": 62.2,
+   "sv.tie_mesh": 85.6
+  },
+  "loadMax": 4.5,
+  "busyUnits": [],
+  "optInSkipped": [],
+  "raf": {
+   "before sv.glide.default": 16.7,
+   "before sv.glide.tie": 16.7,
+   "before sv.tie_mesh": 16.7,
+   "after the last unit": 16.7
+  },
+  "seconds": 216.3
+ },
+ "metrics": {
+  "sv.glide.default.dpr_ok": {
+   "value": true,
+   "unit": "",
+   "kind": "check",
+   "reps": [
+    true,
+    true,
+    true
+   ],
+   "unit_id": "sv.glide.default"
+  },
+  "sv.glide.default.reps": {
+   "value": 3,
+   "unit": "",
+   "kind": "info",
+   "reps": [
+    3
+   ],
+   "unit_id": "sv.glide.default"
+  },
+  "sv.glide.default.frame_p95_ms": {
+   "value": 13.13,
+   "unit": "ms",
+   "kind": "frame_ms",
+   "reps": [
+    13.945,
+    11.7,
+    13.58
+   ],
+   "unit_id": "sv.glide.default",
+   "pooled": true
+  },
+  "sv.glide.default.cpu_p95_ms": {
+   "value": 3.8,
+   "unit": "ms",
+   "kind": "frame_ms",
+   "reps": [
+    3.8,
+    3.6,
+    4
+   ],
+   "unit_id": "sv.glide.default",
+   "pooled": true
+  },
+  "sv.glide.default.fps": {
+   "value": 61.157,
+   "unit": "frames/s",
+   "kind": "throughput",
+   "reps": [
+    60.577,
+    61.462,
+    61.157
+   ],
+   "unit_id": "sv.glide.default"
+  },
+  "sv.glide.default.jank_ms": {
+   "value": 14.6,
+   "unit": "ms",
+   "kind": "jank_ms",
+   "reps": [
+    15.6,
+    12.8,
+    14.6
+   ],
+   "unit_id": "sv.glide.default"
+  },
+  "sv.glide.default.long_intervals": {
+   "value": 0,
+   "unit": "intervals > 25 ms",
+   "kind": "info",
+   "reps": [
+    0,
+    0,
+    0
+   ],
+   "unit_id": "sv.glide.default"
+  },
+  "sv.glide.default.gl_copies": {
+   "value": 1,
+   "unit": "copies/frame",
+   "kind": "limit",
+   "reps": [
+    1
+   ],
+   "unit_id": "sv.glide.default",
+   "limit": 1.25,
+   "samples": [
+    1,
+    0.982,
+    0.991
+   ]
+  },
+  "sv.glide.default.links": {
+   "value": 0,
+   "unit": "programs",
+   "kind": "limit",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.glide.default",
+   "limit": 0,
+   "samples": [
+    0,
+    0,
+    0
+   ]
+  },
+  "sv.glide.default.label_ms": {
+   "value": 0.319,
+   "unit": "ms/frame",
+   "kind": "limit",
+   "reps": [
+    0.319
+   ],
+   "unit_id": "sv.glide.default",
+   "limit": 2,
+   "samples": [
+    0.292,
+    0.307,
+    0.319
+   ]
+  },
+  "sv.glide.default.dpr2.dpr_ok": {
+   "value": true,
+   "unit": "",
+   "kind": "check",
+   "reps": [
+    true,
+    true,
+    true
+   ],
+   "unit_id": "sv.glide.default"
+  },
+  "sv.glide.default.dpr2.reps": {
+   "value": 3,
+   "unit": "",
+   "kind": "info",
+   "reps": [
+    3
+   ],
+   "unit_id": "sv.glide.default"
+  },
+  "sv.glide.default.dpr2.frame_p95_ms": {
+   "value": 12.35,
+   "unit": "ms",
+   "kind": "frame_ms",
+   "reps": [
+    12.605,
+    12.8,
+    11.75
+   ],
+   "unit_id": "sv.glide.default",
+   "pooled": true
+  },
+  "sv.glide.default.dpr2.cpu_p95_ms": {
+   "value": 3.4,
+   "unit": "ms",
+   "kind": "frame_ms",
+   "reps": [
+    3.2,
+    3.35,
+    3.4
+   ],
+   "unit_id": "sv.glide.default",
+   "pooled": true
+  },
+  "sv.glide.default.dpr2.fps": {
+   "value": 59.987,
+   "unit": "frames/s",
+   "kind": "throughput",
+   "reps": [
+    61.231,
+    59.987,
+    59.809
+   ],
+   "unit_id": "sv.glide.default"
+  },
+  "sv.glide.default.dpr2.jank_ms": {
+   "value": 25.2,
+   "unit": "ms",
+   "kind": "jank_ms",
+   "reps": [
+    15.6,
+    25.2,
+    28.5
+   ],
+   "unit_id": "sv.glide.default"
+  },
+  "sv.glide.default.dpr2.long_intervals": {
+   "value": 2,
+   "unit": "intervals > 25 ms",
+   "kind": "info",
+   "reps": [
+    0,
+    2,
+    2
+   ],
+   "unit_id": "sv.glide.default"
+  },
+  "sv.glide.default.dpr2.gl_copies": {
+   "value": 0.991,
+   "unit": "copies/frame",
+   "kind": "limit",
+   "reps": [
+    0.991
+   ],
+   "unit_id": "sv.glide.default",
+   "limit": 1.25,
+   "samples": [
+    0.982,
+    0.991,
+    0.982
+   ]
+  },
+  "sv.glide.default.dpr2.links": {
+   "value": 0,
+   "unit": "programs",
+   "kind": "limit",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.glide.default",
+   "limit": 0,
+   "samples": [
+    0,
+    0,
+    0
+   ]
+  },
+  "sv.glide.default.dpr2.label_ms": {
+   "value": 0.294,
+   "unit": "ms/frame",
+   "kind": "limit",
+   "reps": [
+    0.294
+   ],
+   "unit_id": "sv.glide.default",
+   "limit": 2,
+   "samples": [
+    0.288,
+    0.294,
+    0.242
+   ]
+  },
+  "sv.glide.tie.dpr_ok": {
+   "value": true,
+   "unit": "",
+   "kind": "check",
+   "reps": [
+    true,
+    true,
+    true
+   ],
+   "unit_id": "sv.glide.tie"
+  },
+  "sv.glide.tie.reps": {
+   "value": 3,
+   "unit": "",
+   "kind": "info",
+   "reps": [
+    3
+   ],
+   "unit_id": "sv.glide.tie"
+  },
+  "sv.glide.tie.frame_p95_ms": {
+   "value": 21.975,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    23.06,
+    21.7,
+    18.9
+   ],
+   "unit_id": "sv.glide.tie",
+   "pooled": true
+  },
+  "sv.glide.tie.cpu_p95_ms": {
+   "value": 4,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    3.8,
+    4.51,
+    3.31
+   ],
+   "unit_id": "sv.glide.tie",
+   "pooled": true
+  },
+  "sv.glide.tie.fps": {
+   "value": 53.618,
+   "unit": "frames/s",
+   "kind": "info",
+   "reps": [
+    51.844,
+    53.618,
+    59.569
+   ],
+   "unit_id": "sv.glide.tie"
+  },
+  "sv.glide.tie.jank_ms": {
+   "value": 28,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    32.6,
+    28,
+    26.7
+   ],
+   "unit_id": "sv.glide.tie"
+  },
+  "sv.glide.tie.long_intervals": {
+   "value": 14,
+   "unit": "intervals > 25 ms",
+   "kind": "info",
+   "reps": [
+    17,
+    14,
+    3
+   ],
+   "unit_id": "sv.glide.tie"
+  },
+  "sv.glide.tie.gl_copies": {
+   "value": 1.01,
+   "unit": "copies/frame",
+   "kind": "info",
+   "reps": [
+    1.01
+   ],
+   "unit_id": "sv.glide.tie",
+   "limit": 1.25,
+   "samples": [
+    1.01,
+    1,
+    0.991
+   ]
+  },
+  "sv.glide.tie.links": {
+   "value": 0,
+   "unit": "programs",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.glide.tie",
+   "limit": 0,
+   "samples": [
+    0,
+    0,
+    0
+   ]
+  },
+  "sv.glide.tie.label_ms": {
+   "value": 0,
+   "unit": "ms/frame",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.glide.tie",
+   "limit": 2,
+   "samples": [
+    0,
+    0,
+    0
+   ]
+  },
+  "sv.glide.tie.dpr2.dpr_ok": {
+   "value": true,
+   "unit": "",
+   "kind": "check",
+   "reps": [
+    true,
+    true,
+    true
+   ],
+   "unit_id": "sv.glide.tie"
+  },
+  "sv.glide.tie.dpr2.reps": {
+   "value": 3,
+   "unit": "",
+   "kind": "info",
+   "reps": [
+    3
+   ],
+   "unit_id": "sv.glide.tie"
+  },
+  "sv.glide.tie.dpr2.frame_p95_ms": {
+   "value": 43.975,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    45.62,
+    40.47,
+    46.35
+   ],
+   "unit_id": "sv.glide.tie",
+   "pooled": true
+  },
+  "sv.glide.tie.dpr2.cpu_p95_ms": {
+   "value": 3.995,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    3.62,
+    4.27,
+    4.175
+   ],
+   "unit_id": "sv.glide.tie",
+   "pooled": true
+  },
+  "sv.glide.tie.dpr2.fps": {
+   "value": 36.086,
+   "unit": "frames/s",
+   "kind": "info",
+   "reps": [
+    36.308,
+    36.086,
+    35.549
+   ],
+   "unit_id": "sv.glide.tie"
+  },
+  "sv.glide.tie.dpr2.jank_ms": {
+   "value": 54,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    54,
+    54,
+    57
+   ],
+   "unit_id": "sv.glide.tie"
+  },
+  "sv.glide.tie.dpr2.long_intervals": {
+   "value": 32,
+   "unit": "intervals > 25 ms",
+   "kind": "info",
+   "reps": [
+    31,
+    32,
+    32
+   ],
+   "unit_id": "sv.glide.tie"
+  },
+  "sv.glide.tie.dpr2.gl_copies": {
+   "value": 1.015,
+   "unit": "copies/frame",
+   "kind": "info",
+   "reps": [
+    1.015
+   ],
+   "unit_id": "sv.glide.tie",
+   "limit": 1.25,
+   "samples": [
+    1.014,
+    1.015,
+    1.015
+   ]
+  },
+  "sv.glide.tie.dpr2.links": {
+   "value": 0,
+   "unit": "programs",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.glide.tie",
+   "limit": 0,
+   "samples": [
+    0,
+    0,
+    0
+   ]
+  },
+  "sv.glide.tie.dpr2.label_ms": {
+   "value": 0,
+   "unit": "ms/frame",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.glide.tie",
+   "limit": 2,
+   "samples": [
+    0,
+    0,
+    0
+   ]
+  },
+  "sv.tie_mesh.built_ms": {
+   "value": 2211.5,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    2211.5
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.cpu_ms": {
+   "value": 1909.6,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    1909.6
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.all_cpu_ms": {
+   "value": 838.9,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    838.9
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.ring_cpu_ms": {
+   "value": 1070.7,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    1070.7
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.nodes": {
+   "value": 487528,
+   "unit": "",
+   "kind": "info",
+   "reps": [
+    487528
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.long_max_ms": {
+   "value": 0,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.long_over_50": {
+   "value": 0,
+   "unit": "",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.gpu_live_bytes": {
+   "value": 70372492,
+   "unit": "B",
+   "kind": "info",
+   "reps": [
+    70372492
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.gpu_peak_bytes": {
+   "value": 70372492,
+   "unit": "B",
+   "kind": "info",
+   "reps": [
+    70372492
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.pan.frame_p50_ms": {
+   "value": 10.6,
+   "unit": "ms",
+   "kind": "frame_ms",
+   "reps": [
+    10.15,
+    11,
+    10.6
+   ],
+   "unit_id": "sv.tie_mesh",
+   "pooled": true
+  },
+  "sv.tie_mesh.pan.frame_p95_ms": {
+   "value": 12,
+   "unit": "ms",
+   "kind": "frame_ms",
+   "reps": [
+    11.9,
+    11.99,
+    11.995
+   ],
+   "unit_id": "sv.tie_mesh",
+   "pooled": true
+  },
+  "sv.tie_mesh.pan.cpu_p95_ms": {
+   "value": 2.1,
+   "unit": "ms",
+   "kind": "frame_ms",
+   "reps": [
+    2.095,
+    2.1,
+    2
+   ],
+   "unit_id": "sv.tie_mesh",
+   "pooled": true
+  },
+  "sv.tie_mesh.pan.fps": {
+   "value": 57.351,
+   "unit": "frames/s",
+   "kind": "throughput",
+   "reps": [
+    56.988,
+    57.351,
+    58.004
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.pan.latency_p95_ms": {
+   "value": 28.5,
+   "unit": "ms",
+   "kind": "latency_ms",
+   "reps": [
+    28.395,
+    28.395,
+    28.79
+   ],
+   "unit_id": "sv.tie_mesh",
+   "pooled": true
+  },
+  "sv.tie_mesh.pan.raf_p95_ms": {
+   "value": 16.673,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    16.673,
+    16.691,
+    16.67
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.pan.input_p95_ms": {
+   "value": 0.2,
+   "unit": "ms",
+   "kind": "cpu_ms",
+   "reps": [
+    0.2,
+    0.2,
+    0.2
+   ],
+   "unit_id": "sv.tie_mesh",
+   "input": "pointermove",
+   "pooled": true
+  },
+  "sv.tie_mesh.pan.settle_jank_ms": {
+   "value": 0,
+   "unit": "ms",
+   "kind": "jank_ms",
+   "reps": [
+    0,
+    0,
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.pan.settle_ms": {
+   "value": 0,
+   "unit": "ms",
+   "kind": "settle_ms",
+   "reps": [
+    0,
+    0,
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.pan.settled": {
+   "value": true,
+   "unit": "",
+   "kind": "check",
+   "reps": [
+    true,
+    true,
+    true
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.pan.view_moved": {
+   "value": true,
+   "unit": "",
+   "kind": "check",
+   "reps": [
+    true
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.building_leg1.long_max_ms": {
+   "value": 0,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.building_leg1.long_over_50": {
+   "value": 0,
+   "unit": "",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.building_leg2.long_max_ms": {
+   "value": 0,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.building_leg2.long_over_50": {
+   "value": 0,
+   "unit": "",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.building_leg3.long_max_ms": {
+   "value": 0,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.building_leg3.long_over_50": {
+   "value": 0,
+   "unit": "",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.building_leg4.long_max_ms": {
+   "value": 0,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.building_leg4.long_over_50": {
+   "value": 0,
+   "unit": "",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.building_leg5.long_max_ms": {
+   "value": 0,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.building_leg5.long_over_50": {
+   "value": 0,
+   "unit": "",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.building_leg6.long_max_ms": {
+   "value": 0,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.building_leg6.long_over_50": {
+   "value": 0,
+   "unit": "",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.building_leg7.long_max_ms": {
+   "value": 0,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.building_leg7.long_over_50": {
+   "value": 0,
+   "unit": "",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.building_leg8.long_max_ms": {
+   "value": 0,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.building_leg8.long_over_50": {
+   "value": 0,
+   "unit": "",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.building_leg9.long_max_ms": {
+   "value": 0,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.building_leg9.long_over_50": {
+   "value": 0,
+   "unit": "",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.building_leg10.long_max_ms": {
+   "value": 0,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.building_leg10.long_over_50": {
+   "value": 0,
+   "unit": "",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.building_leg11.long_max_ms": {
+   "value": 0,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.building_leg11.long_over_50": {
+   "value": 0,
+   "unit": "",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.building_leg12.long_max_ms": {
+   "value": 0,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.building_leg12.long_over_50": {
+   "value": 0,
+   "unit": "",
+   "kind": "info",
+   "reps": [
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.glide_building.first_ms": {
+   "value": 74.5,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    72.2,
+    78.6,
+    74.5
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.glide_built.first_ms": {
+   "value": 94.5,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    94.5,
+    82.2,
+    101.2
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.dpr2.built_ms": {
+   "value": 3487.3,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    3487.3
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.dpr2.cpu_ms": {
+   "value": 2975,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    2975
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.dpr2.all_cpu_ms": {
+   "value": 1731.3,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    1731.3
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.dpr2.ring_cpu_ms": {
+   "value": 1243.7,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    1243.7
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.dpr2.nodes": {
+   "value": 767092,
+   "unit": "",
+   "kind": "info",
+   "reps": [
+    767092
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.dpr2.long_max_ms": {
+   "value": 51,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    51
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.dpr2.long_over_50": {
+   "value": 1,
+   "unit": "",
+   "kind": "info",
+   "reps": [
+    1
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.dpr2.gpu_live_bytes": {
+   "value": 112822284,
+   "unit": "B",
+   "kind": "info",
+   "reps": [
+    112822284
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.dpr2.gpu_peak_bytes": {
+   "value": 140345676,
+   "unit": "B",
+   "kind": "info",
+   "reps": [
+    140345676
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.dpr2.pan.frame_p50_ms": {
+   "value": 23.8,
+   "unit": "ms",
+   "kind": "frame_ms",
+   "reps": [
+    24.05,
+    23.7,
+    23.55
+   ],
+   "unit_id": "sv.tie_mesh",
+   "pooled": true
+  },
+  "sv.tie_mesh.dpr2.pan.frame_p95_ms": {
+   "value": 30.35,
+   "unit": "ms",
+   "kind": "frame_ms",
+   "reps": [
+    31.87,
+    26.885,
+    26.89
+   ],
+   "unit_id": "sv.tie_mesh",
+   "pooled": true
+  },
+  "sv.tie_mesh.dpr2.pan.cpu_p95_ms": {
+   "value": 15.1,
+   "unit": "ms",
+   "kind": "frame_ms",
+   "reps": [
+    18.48,
+    13.485,
+    13.8
+   ],
+   "unit_id": "sv.tie_mesh",
+   "pooled": true
+  },
+  "sv.tie_mesh.dpr2.pan.fps": {
+   "value": 38.747,
+   "unit": "frames/s",
+   "kind": "throughput",
+   "reps": [
+    36.615,
+    38.747,
+    38.914
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.dpr2.pan.latency_p95_ms": {
+   "value": 56.875,
+   "unit": "ms",
+   "kind": "latency_ms",
+   "reps": [
+    63.28,
+    51.765,
+    52.885
+   ],
+   "unit_id": "sv.tie_mesh",
+   "pooled": true
+  },
+  "sv.tie_mesh.dpr2.pan.raf_p95_ms": {
+   "value": 33.34,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    33.34,
+    33.34,
+    33.34
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.dpr2.pan.input_p95_ms": {
+   "value": 0.1,
+   "unit": "ms",
+   "kind": "cpu_ms",
+   "reps": [
+    0.1,
+    0.1,
+    0.1
+   ],
+   "unit_id": "sv.tie_mesh",
+   "input": "pointermove",
+   "pooled": true
+  },
+  "sv.tie_mesh.dpr2.pan.settle_jank_ms": {
+   "value": 0,
+   "unit": "ms",
+   "kind": "jank_ms",
+   "reps": [
+    0,
+    0,
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.dpr2.pan.settle_ms": {
+   "value": 0,
+   "unit": "ms",
+   "kind": "settle_ms",
+   "reps": [
+    0,
+    0,
+    0
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.dpr2.pan.settled": {
+   "value": true,
+   "unit": "",
+   "kind": "check",
+   "reps": [
+    true,
+    true,
+    true
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.dpr2.pan.view_moved": {
+   "value": true,
+   "unit": "",
+   "kind": "check",
+   "reps": [
+    true
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.pan_building.frame_p50_ms": {
+   "value": 9,
+   "unit": "ms",
+   "kind": "frame_ms",
+   "reps": [
+    10.15,
+    9.25,
+    8.5
+   ],
+   "unit_id": "sv.tie_mesh",
+   "pooled": true
+  },
+  "sv.tie_mesh.pan_building.frame_p95_ms": {
+   "value": 11.9,
+   "unit": "ms",
+   "kind": "frame_ms",
+   "reps": [
+    12,
+    11.89,
+    10.195
+   ],
+   "unit_id": "sv.tie_mesh",
+   "pooled": true
+  },
+  "sv.tie_mesh.pan_building.cpu_p95_ms": {
+   "value": 2.1,
+   "unit": "ms",
+   "kind": "frame_ms",
+   "reps": [
+    2,
+    1.8,
+    2.2
+   ],
+   "unit_id": "sv.tie_mesh",
+   "pooled": true
+  },
+  "sv.tie_mesh.pan_building.fps": {
+   "value": 58.421,
+   "unit": "frames/s",
+   "kind": "throughput",
+   "reps": [
+    58.177,
+    58.421,
+    58.48
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.pan_building.latency_p95_ms": {
+   "value": 27.7,
+   "unit": "ms",
+   "kind": "latency_ms",
+   "reps": [
+    28.875,
+    27.6,
+    26.395
+   ],
+   "unit_id": "sv.tie_mesh",
+   "pooled": true
+  },
+  "sv.tie_mesh.pan_building.raf_p95_ms": {
+   "value": 16.7,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    16.7,
+    16.7,
+    16.7
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.pan_building.input_p95_ms": {
+   "value": 0.4,
+   "unit": "ms",
+   "kind": "cpu_ms",
+   "reps": [
+    0.4,
+    0.3,
+    0.4
+   ],
+   "unit_id": "sv.tie_mesh",
+   "input": "pointermove",
+   "pooled": true
+  },
+  "sv.tie_mesh.pan_building.settle_jank_ms": {
+   "value": 19.4,
+   "unit": "ms",
+   "kind": "jank_ms",
+   "reps": [
+    50.3,
+    19.4,
+    16.9
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.pan_building.settle_ms": {
+   "value": 2181.9,
+   "unit": "ms",
+   "kind": "settle_ms",
+   "reps": [
+    2126.5,
+    2181.9,
+    2211.2
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.pan_building.settled": {
+   "value": true,
+   "unit": "",
+   "kind": "check",
+   "reps": [
+    true,
+    true,
+    true
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.scrub_building.frame_p50_ms": {
+   "value": 9.7,
+   "unit": "ms",
+   "kind": "frame_ms",
+   "reps": [
+    9.65,
+    9.95,
+    9.6
+   ],
+   "unit_id": "sv.tie_mesh",
+   "pooled": true
+  },
+  "sv.tie_mesh.scrub_building.frame_p95_ms": {
+   "value": 13.095,
+   "unit": "ms",
+   "kind": "frame_ms",
+   "reps": [
+    13.8,
+    12.71,
+    13
+   ],
+   "unit_id": "sv.tie_mesh",
+   "pooled": true
+  },
+  "sv.tie_mesh.scrub_building.cpu_p95_ms": {
+   "value": 2.4,
+   "unit": "ms",
+   "kind": "frame_ms",
+   "reps": [
+    2.4,
+    2.4,
+    2.21
+   ],
+   "unit_id": "sv.tie_mesh",
+   "pooled": true
+  },
+  "sv.tie_mesh.scrub_building.fps": {
+   "value": 57.537,
+   "unit": "frames/s",
+   "kind": "throughput",
+   "reps": [
+    58.297,
+    57.18,
+    57.537
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.scrub_building.latency_p95_ms": {
+   "value": 33.75,
+   "unit": "ms",
+   "kind": "latency_ms",
+   "reps": [
+    32.67,
+    33.895,
+    34.875
+   ],
+   "unit_id": "sv.tie_mesh",
+   "pooled": true
+  },
+  "sv.tie_mesh.scrub_building.raf_p95_ms": {
+   "value": 16.8,
+   "unit": "ms",
+   "kind": "info",
+   "reps": [
+    16.8,
+    16.8,
+    16.7
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.scrub_building.input_p95_ms": {
+   "value": 0.2,
+   "unit": "ms",
+   "kind": "cpu_ms",
+   "reps": [
+    0.2,
+    0.2,
+    0.2
+   ],
+   "unit_id": "sv.tie_mesh",
+   "input": "pointermove",
+   "pooled": true
+  },
+  "sv.tie_mesh.scrub_building.settle_jank_ms": {
+   "value": 7.9,
+   "unit": "ms",
+   "kind": "jank_ms",
+   "reps": [
+    10.8,
+    7.1,
+    7.9
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.scrub_building.settle_ms": {
+   "value": 2100.85,
+   "unit": "ms",
+   "kind": "settle_ms",
+   "reps": [
+    2020.25,
+    2100.85,
+    2217.55
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.scrub_building.settled": {
+   "value": true,
+   "unit": "",
+   "kind": "check",
+   "reps": [
+    true,
+    true,
+    true
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "sv.tie_mesh.building_after": {
+   "value": 1,
+   "unit": "",
+   "kind": "info",
+   "reps": [
+    1
+   ],
+   "unit_id": "sv.tie_mesh"
+  },
+  "suite.no_errors": {
+   "value": true,
+   "unit": "",
+   "kind": "check",
+   "reps": [
+    true
+   ],
+   "unit_id": null
+  }
+ },
+ "details": {
+  "sv.tie_mesh.meshes": "{\"ms\":1909.5999995470047,\"entries\":[{\"slot\":\"__svAll|SV|flat\",\"nodes\":322008,\"work\":523475,\"ms\":838.9,\"partial\":true},{\"slot\":\"__svRing|4|SV|flat\",\"nodes\":165520,\"work\":256723,\"ms\":1070.7,\"partial\":true}]}",
+  "sv.tie_mesh.dpr2.meshes": "{\"ms\":2975.000000357628,\"entries\":[{\"slot\":\"__svAll|SV|flat\",\"nodes\":600004,\"work\":977123,\"ms\":1731.3,\"partial\":true},{\"slot\":\"__svRing|4|SV|flat\",\"nodes\":167088,\"work\":257793,\"ms\":1243.7,\"partial\":true}]}"
+ },
+ "errors": []
+}

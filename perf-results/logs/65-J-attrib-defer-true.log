@@ -1,0 +1,22 @@
+$ cd /Users/alarion239/Desktop/g-src
+$ node tools/glide_attrib.js --dist ../g-defer-src/dist --dpr 2 --scenes zeta,zeta4 --setup '__cmwSteps({ deferredColour: true })' --out rowJ.attrib.defer-true.d2.json
+# start 2026-12-02 19:17:23 battery 82%; charging
+zeta (plane, dpr 2): 195 frames on the move; GPU ms per frame and calls per frame:
+      4.4 ms    0.6x  drawInverse.colour
+      4.2 ms    0.4x  carryLayers
+      1.6 ms      1x  begin
+      1.4 ms    0.9x  layerDraw
+      0.7 ms      1x  blit
+      0.6 ms    0.1x  drawColorPlot
+      0.6 ms    0.3x  layerMix
+      0.3 ms      1x  packShapes
+zeta4 (plane, dpr 2): 199 frames on the move; GPU ms per frame and calls per frame:
+      4.2 ms    0.6x  drawInverse.colour
+      3.8 ms    0.4x  carryLayers
+      1.7 ms      1x  begin
+      1.5 ms    0.9x  layerDraw
+      0.8 ms      1x  blit
+      0.6 ms    0.3x  layerMix
+      0.5 ms    0.1x  drawColorPlot
+      0.3 ms      1x  packShapes
+# end 2026-12-02 19:18:00 rc 0 battery 83%; charging

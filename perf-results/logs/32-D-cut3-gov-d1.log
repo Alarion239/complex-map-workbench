@@ -1,0 +1,11 @@
+$ cd /Users/alarion239/Desktop/g-tools
+$ node tools/glide_perf.js --dist ../g-cut3/dist --dpr 1 --scenes poly,rat,def,defin,pull,land --reps 3 --setup '__cmwSteps({ ahead: { cost: 1 }, half: null })' --label mac-cut3-gov-d1 --out mac-cut3-gov-d1.json
+# start 2026-12-02 17:12:37 battery 81%; discharging
+[glide_perf] Chrome/158.0.8127.107; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+mac-cut3-gov-d1 poly: WAIT first 26 med 27.3 max 42.3 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 653 | int 16.7/16.7 | cpu 1.5/2.8 gpu 7.2/8.7 | gl/frame draw 16.3 uni 719.1 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0.5 fb 7 prog 14.8 wait 0
+mac-cut3-gov-d1 rat: WAIT first 18.3 med 26.6 max 28.2 | motion 900 ms, shown int 16.7/16.7 max 16.8 || fr 330 | int 16.7/16.7 | cpu 1.8/3 gpu 5.2/7.7 | gl/frame draw 5 uni 107.9 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 2.1 prog 4 wait 0
+mac-cut3-gov-d1 def: WAIT first 18.2 med 26.6 max 90.5 | motion 1799.8 ms, shown int 16.7/16.7 max 16.8 || fr 655 | int 16.7/16.7 | cpu 2.2/3.3 gpu 7.7/10.1 | gl/frame draw 8 uni 144.4 buf 1+0 46KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 4 prog 6 wait 0
+mac-cut3-gov-d1 defin: WAIT first 19.4 med 26.6 max 73.5 | motion 1799.9 ms, shown int 16.7/16.8 max 16.8 || fr 656 | int 16.7/16.8 | cpu 2/3.3 gpu 6.7/8.4 | gl/frame draw 7 uni 141.4 buf 1+0 46KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 4 prog 5 wait 0
+mac-cut3-gov-d1 pull: WAIT first 108.4 med 27.3 max 32.8 | motion 1799.9 ms, shown int 16.7/16.8 max 33.4 || fr 649 | int 16.7/16.8 | cpu 1.7/3.1 gpu 9.5/13 | gl/frame draw 29.1 uni 1369.6 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0.4 fb 10.7 prog 26.3 wait 0
+mac-cut3-gov-d1 land: WAIT first 16.9 med 21.6 max 33.4 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 653 | int 16.7/16.7 | cpu 1.7/2.9 gpu 8.5/10 | gl/frame draw 28.7 uni 487.1 buf 1+0 2KB tex 16.7+0 0KB rp 1 err 0 fbs 0 fb 4 prog 21.7 wait 0
+# end 2026-12-02 17:15:26 rc 0 battery 80%; discharging

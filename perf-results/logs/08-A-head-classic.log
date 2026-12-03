@@ -1,0 +1,8 @@
+$ cd /Users/alarion239/Desktop/g-tools
+$ node tools/glide_perf.js --dist ../g-head/dist --dpr 2 --scenes cpoly,cdef,cpull --reps 2 --label mac-head-classic --out mac-head-classic.json
+# start 2026-12-02 16:46:05 battery 89%; discharging
+[glide_perf] Chrome/158.0.8127.107; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+mac-head-classic cpoly: WAIT first -1 med -1 max -1 | motion 0 ms, shown int NaN/NaN max 0 || fr 0 | int NaN/NaN | cpu NaN/NaN gpu NaN/NaN | gl/frame draw 0 uni 0 buf 0+0 0KB tex 0+0 0KB rp 0 err 0 fbs 0 fb 0 prog 0 wait 0
+mac-head-classic cdef: WAIT first -1 med -1 max -1 | motion 0 ms, shown int NaN/NaN max 0 || fr 0 | int NaN/NaN | cpu NaN/NaN gpu NaN/NaN | gl/frame draw 0 uni 0 buf 0+0 0KB tex 0+0 0KB rp 0 err 0 fbs 0 fb 0 prog 0 wait 0
+mac-head-classic cpull: WAIT first -1 med -1 max -1 | motion 0 ms, shown int NaN/NaN max 0 || fr 0 | int NaN/NaN | cpu NaN/NaN gpu NaN/NaN | gl/frame draw 0 uni 0 buf 0+0 0KB tex 0+0 0KB rp 0 err 0 fbs 0 fb 0 prog 0 wait 0
+# end 2026-12-02 16:46:30 rc 0 battery 89%; discharging

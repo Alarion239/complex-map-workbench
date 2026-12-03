@@ -1,0 +1,373 @@
+{
+ "meta": {
+  "dpr": 2,
+  "surf": "plane",
+  "setup": "",
+  "chrome": "Chrome/158.0.8127.107"
+ },
+ "poly": {
+  "frames": 211,
+  "rows": [
+   {
+    "call": "drawInverse.colour",
+    "ms": 3.3,
+    "calls": 0.5
+   },
+   {
+    "call": "carryLayers",
+    "ms": 2.8,
+    "calls": 0.5
+   },
+   {
+    "call": "begin",
+    "ms": 1.8,
+    "calls": 1
+   },
+   {
+    "call": "layerDraw",
+    "ms": 1.5,
+    "calls": 1
+   },
+   {
+    "call": "drawLines",
+    "ms": 1.3,
+    "calls": 1
+   },
+   {
+    "call": "blit",
+    "ms": 0.7,
+    "calls": 1
+   },
+   {
+    "call": "packShapes",
+    "ms": 0.4,
+    "calls": 1
+   },
+   {
+    "call": "drawColorPlot",
+    "ms": 0.2,
+    "calls": 0.1
+   },
+   {
+    "call": "scissored",
+    "ms": 0.1,
+    "calls": 1
+   },
+   {
+    "call": "carryPrep",
+    "ms": 0.1,
+    "calls": 0.5
+   },
+   {
+    "call": "inverseWarmup",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "layerKeep",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "reptPendingTake",
+    "ms": 0,
+    "calls": 1
+   },
+   {
+    "call": "layerDrop",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "releaseLandscape",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "colorProgName",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "bareMs",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "colourHeld",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "stepsOf",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartModes",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartNames",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestart",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartCarry",
+    "ms": 0,
+    "calls": 0
+   }
+  ]
+ },
+ "def": {
+  "frames": 195,
+  "rows": [
+   {
+    "call": "drawInverse.colour",
+    "ms": 3.3,
+    "calls": 1
+   },
+   {
+    "call": "drawLines",
+    "ms": 3.2,
+    "calls": 2
+   },
+   {
+    "call": "begin",
+    "ms": 3,
+    "calls": 2
+   },
+   {
+    "call": "drawColorPlot",
+    "ms": 2.5,
+    "calls": 2
+   },
+   {
+    "call": "layerDraw",
+    "ms": 1.8,
+    "calls": 1.3
+   },
+   {
+    "call": "blit",
+    "ms": 0.7,
+    "calls": 1
+   },
+   {
+    "call": "packShapes",
+    "ms": 0.3,
+    "calls": 1
+   },
+   {
+    "call": "layerKeep",
+    "ms": 0.1,
+    "calls": 2.3
+   },
+   {
+    "call": "inverseWarmup",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "scissored",
+    "ms": 0,
+    "calls": 1
+   },
+   {
+    "call": "reptPendingTake",
+    "ms": 0,
+    "calls": 1
+   },
+   {
+    "call": "prestartLand",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "warmBarStep",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "releaseLandscape",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "colorProgName",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "bareMs",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "colourHeld",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "stepsOf",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartModes",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartNames",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestart",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartCarry",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "layerDrop",
+    "ms": 0,
+    "calls": 0
+   }
+  ]
+ },
+ "pull": {
+  "frames": 105,
+  "rows": [
+   {
+    "call": "drawInverse.edge",
+    "ms": 13.1,
+    "calls": 4.1
+   },
+   {
+    "call": "drawInverse.colour",
+    "ms": 4.5,
+    "calls": 1
+   },
+   {
+    "call": "begin",
+    "ms": 3.4,
+    "calls": 2
+   },
+   {
+    "call": "drawColorPlot",
+    "ms": 2.8,
+    "calls": 2
+   },
+   {
+    "call": "drawLines",
+    "ms": 2.5,
+    "calls": 1.8
+   },
+   {
+    "call": "layerDraw",
+    "ms": 2,
+    "calls": 1.3
+   },
+   {
+    "call": "blit",
+    "ms": 0.9,
+    "calls": 1
+   },
+   {
+    "call": "packShapes",
+    "ms": 0.5,
+    "calls": 1
+   },
+   {
+    "call": "layerKeep",
+    "ms": 0.2,
+    "calls": 2.2
+   },
+   {
+    "call": "scissored",
+    "ms": 0.1,
+    "calls": 1
+   },
+   {
+    "call": "reptPendingTake",
+    "ms": 0.1,
+    "calls": 1
+   },
+   {
+    "call": "drawPreimage",
+    "ms": 0.1,
+    "calls": 0.1
+   },
+   {
+    "call": "inverseWarmup",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "releaseLandscape",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "colorProgName",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "bareMs",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "colourHeld",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "stepsOf",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartModes",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartNames",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestart",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartCarry",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "layerDrop",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "setFormAnchor",
+    "ms": 0,
+    "calls": 0
+   }
+  ]
+ }
+}

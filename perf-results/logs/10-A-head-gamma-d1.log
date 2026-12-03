@@ -1,0 +1,7 @@
+$ cd /Users/alarion239/Desktop/g-tools
+$ node tools/glide_perf.js --dist ../g-head/dist --dpr 1 --scenes gamma,gammad --reps 3 --setup '__cmwSteps({ ahead: { cost: 1 } })' --label mac-head-gamma-d1 --out mac-head-gamma-d1.json
+# start 2026-12-02 16:47:19 battery 88%; discharging
+[glide_perf] Chrome/158.0.8127.107; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+mac-head-gamma-d1 gamma: WAIT first 45.3 med 32.7 max 33.3 | motion 883.3 ms, shown int 16.7/16.8 max 33.3 || fr 328 | int 16.7/16.8 | cpu 1.5/2.2 gpu 7.4/9.6 | gl/frame draw 9.6 uni 20.6 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 6 prog 9.6 wait 0
+mac-head-gamma-d1 gammad: WAIT first 126.6 med 38.5 max 46.8 | motion 899.9 ms, shown int 16.7/16.8 max 66.7 || fr 312 | int 16.7/16.8 | cpu 1/2.3 gpu 5.9/10.2 | gl/frame draw 4 uni 11 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 2 prog 3 wait 0
+# end 2026-12-02 16:48:07 rc 0 battery 88%; discharging

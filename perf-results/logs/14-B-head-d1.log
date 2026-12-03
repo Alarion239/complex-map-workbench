@@ -1,0 +1,29 @@
+$ cd /Users/alarion239/Desktop/g-tools
+$ node tools/glide_attrib.js --dist ../g-head/dist --dpr 1 --scenes poly,def,pull --out mac-attrib-head-d1.json
+# start 2026-12-02 16:50:54 battery 87%; discharging
+poly (plane, dpr 1): 214 frames on the move; GPU ms per frame and calls per frame:
+      3.1 ms    0.5x  carryLayers
+      2.2 ms    0.5x  drawInverse.colour
+      1.4 ms      1x  drawLines
+      1.3 ms      1x  begin
+      1.1 ms      1x  layerDraw
+      0.8 ms      1x  blit
+      0.4 ms      1x  packShapes
+def (plane, dpr 1): 204 frames on the move; GPU ms per frame and calls per frame:
+      3.8 ms      2x  drawLines
+      2.1 ms      2x  begin
+        2 ms      1x  drawInverse.colour
+      1.8 ms      2x  drawColorPlot
+      1.2 ms    1.4x  layerDraw
+      0.6 ms      1x  blit
+      0.4 ms      1x  packShapes
+pull (plane, dpr 1): 179 frames on the move; GPU ms per frame and calls per frame:
+      6.9 ms    5.9x  drawInverse.edge
+        2 ms      1x  drawInverse.colour
+      1.8 ms      2x  begin
+      1.6 ms      2x  drawLines
+      1.4 ms      2x  drawColorPlot
+        1 ms    1.3x  layerDraw
+      0.6 ms      1x  blit
+      0.3 ms      1x  packShapes
+# end 2026-12-02 16:51:48 rc 0 battery 87%; discharging
