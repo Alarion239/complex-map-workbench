@@ -104,7 +104,7 @@ const Reversion = (() => {
 
   // |(x, y)| as √(x² + y²): Math.hypot's scaling against overflow costs several times more, and a prune takes millions of
   // moduli (#2794). A modulus past 1e154 squares to Infinity, and a bound of enclose's that takes it is Infinity or NaN,
-  // which canHold answers true. One under 1.5e-154 squares to 0: r and sum are then short by under 1.5e-154 times rx^j or
+  // which canHold answers true. One under 1.5e-154 squares to a subnormal or 0: r and sum are then short by under 1.5e-154 times rx^j or
   // ax^k, which a nonzero coefficient's term (Γ's tables hold none under 8e-29 but a cancellation's residue) outweighs
   // by far, as canHold's 4ε₃₂ margins do. Γ's tables, the worker's one map, keep their moduli between 1e-29 and 1e108.
   // drift's few bounds keep Math.hypot (enclose's md)
