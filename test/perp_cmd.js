@@ -682,6 +682,7 @@ await section('F', async () => {
     }
     await load(NS + 'pf' + n + '_' + (perfOf.k = (perfOf.k || 0) + 1), { shapes, steps: [{ type: 'recip', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 110 }, nextId: 500 });
     await quiet();
+    await sleep(1500);   // (idle before the measured window, not a wait for an event: the budgets are read on a page that has been left alone)
     await tool('select');
     await ev(`(()=>{ window.__frw = []; window.__frd = []; window.__pm = []; let lastT = 0;
       if (!window.__rafWrapped) { window.__rafWrapped = true; const raf = window.requestAnimationFrame.bind(window);
@@ -1092,6 +1093,7 @@ await section('I', async () => {
     }
     await load(NS + 'ps' + seg + '_' + (perfSeg.k = (perfSeg.k || 0) + 1), { shapes, steps: [{ type: 'recip', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 110 }, nextId: 500 });
     await quiet();
+    await sleep(1500);   // (idle before the measured window, not a wait for an event: the budgets are read on a page that has been left alone)
     await tool('select');
     await ev(`(()=>{ window.__frw = []; window.__frd = []; let lastT = 0;
       if (!window.__rafWrapped) { window.__rafWrapped = true; const raf = window.requestAnimationFrame.bind(window);
