@@ -67,11 +67,11 @@ const REF_PX = 1200, REF_NONE = 0.01, REF_COPY = 0.2, REF_MIN_N = 300, REF_APART
 const REF_PHASE_R = 0.6;
 // (at opacity 1 the meshes draw into the canvas's samples, and a pixel across a base triangle's edge keeps the centroid
 // read (CARRY_CENTRE_FS): measured off the seam 1 of 378 pixels on the square root; on the seam none of 295, 307 and
-// 309 off the blend. A pixel count, not FRAC, which allows none of about 300; without the strips the seam has 15 %,
-// 2.9 % and 11 % off the blend, and with the read 3 px off (sa += 3 dFdx(vP)) the square root's band 107 pixels and its
-// seam 5. The band on the square root alone, the seam's REF_SEAM_PX pixels alone on the others: the reference takes
-// about 24 s for a scene's band and seam and 9 s for a seam, and the band rows against the exact frame grade the read
-// on all three)
+// 309 off the blend. A pixel count, not FRAC, which allows none of about 300; without the strips the seam has 44, 9 and
+// 33 pixels off the blend (15 %, 2.9 % and 11 %), the controls' count, and with the read 3 px off (sa += 3 dFdx(vP))
+// the square root's band 107 pixels and its seam 5. The band on the square root alone, the seam's REF_SEAM_PX pixels
+// alone on the others: the reference takes about 24 s for a scene's band and seam and 9 s for a seam, and the band rows
+// against the exact frame grade the read on all three)
 const REF_A1_PX = 2;
 // (a pixel of the mesh frame brighter than every pixel about it in the exact frame (its 3 x 3), by more than BRIGHT_SUM
 // levels summed over the channels: a line the exact picture has not, as the colouring's footprints washed out along a
@@ -282,7 +282,7 @@ for (const c of CUTS) {
   info[`${c.example} (the CPU reference, opacity 1)`] = ref1;
   if (whole) ok(`${c.example} at opacity 1: the band, its seam left out: the carried mesh's frame is the CPU reference's, at most ${REF_A1_PX} of the pixels graded more than ${TOL} levels off`, ref1.meshN >= REF_MESH_MIN && Math.round(ref1.meshOver * ref1.meshN) <= REF_A1_PX, ref1);
   ok(`${c.example} at opacity 1: the seam: the carried mesh's frame is the exact blend there, at all but ${REF_A1_PX} of the seam's pixels graded`, ref1.seam.n >= REF_SEAM_MIN && Math.round(ref1.seam.over * ref1.seam.n) <= REF_A1_PX, ref1.seam);
-  ok(`${c.example} at opacity 1 (control): without the strips the seam fails that grade, more than ${FRAC * 100} % of its pixels graded off the blend`, ref1.seam.over0 > FRAC, ref1.seam);
+  ok(`${c.example} at opacity 1 (control): without the strips the seam fails that grade, more than ${REF_A1_PX} of its pixels graded off the blend`, Math.round(ref1.seam.over0 * ref1.seam.n) > REF_A1_PX, ref1.seam);
   ok(`${c.example} (control): the CPU reference on the principal sheet alone finds no point at more than ${CONTROL_NONE * 100} % of the band's pixels`, alone.none > CONTROL_NONE, alone);
   ok(`${c.example} (control): the CPU reference at u = ${WRONG_U} puts more than ${CONTROL_MIN_FRAC * 100} % of the band's pixels graded over ${TOL} levels`, wrong.over > CONTROL_MIN_FRAC, wrong);
   ok(`${c.example} (control): the CPU reference that reads each point next to the cut on its other lip puts more than ${CONTROL_MIN_FRAC * 100} % of the band's pixels graded over ${TOL} levels`, lip.flipped > 0 && lip.over > CONTROL_MIN_FRAC, lip);
