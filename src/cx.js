@@ -222,12 +222,11 @@ const CX = (() => {
     const xr = zr - 1, xi = zi - 0;
     let Ar = LZ[0], Ai = 0;
     for (let k = 1; k < LZ.length; k++) {
+      // (br is Re z − 1 + k ≥ ½, or NaN: never the zero divisor div sets apart)
       const br = xr + k, bi = xi + 0, a = LZ[k];
-      let qr = Infinity, qi = Infinity;   // (a / 0, a ≠ 0: div's ∞)
-      if (br !== 0 || bi !== 0) {
-        if (Math.abs(br) >= Math.abs(bi)) { const r = bi / br, d = br + bi * r; qr = (a + 0 * r) / d; qi = (0 - a * r) / d; }
-        else { const r = br / bi, d = br * r + bi; qr = (a * r + 0) / d; qi = (0 * r - a) / d; }
-      }
+      let qr, qi;
+      if (Math.abs(br) >= Math.abs(bi)) { const r = bi / br, d = br + bi * r; qr = (a + 0 * r) / d; qi = (0 - a * r) / d; }
+      else { const r = br / bi, d = br * r + bi; qr = (a * r + 0) / d; qi = (0 * r - a) / d; }
       Ar = Ar + qr; Ai = Ai + qi;
     }
     const tr = xr + (LZ_G + 0.5), ti = xi + 0, hr = xr + 0.5, hi = xi + 0;
@@ -239,7 +238,9 @@ const CX = (() => {
   const LG_OUT = new Float64Array(2);
   function lgamma(z) { lgammaInto(z.re, z.im, LG_OUT); return C(LG_OUT[0], LG_OUT[1]); }
   // Γ at n points (re[i] + i im[i]) into outRe, outIm, in plain numbers: lgamma's Lanczos sum and reflection, without a
-  // complex object a point (for a table built from many evaluations, Reversion's); a pole gives NaN
+  // complex object a point (for a table built from many evaluations, Reversion's); a pole gives NaN. Its own algebra (the
+  // reflection on Γ, not on log Γ; the sum's terms combined), so not lgamma's bits: within GAMMA_REL of CX.gamma
+  // (t_reversion), which is all a table's samples need
   function gammaInto(re, im, outRe, outIm, n) {
     for (let i = 0; i < n; i++) {
       let x = re[i], y = im[i], refl = false;
