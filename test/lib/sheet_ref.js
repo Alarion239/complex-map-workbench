@@ -69,6 +69,11 @@
     for (let s = 0; s < n; s++) {
       const Z = [];
       Wp.forEach((w, p) => seedsOf(p).forEach((z) => Z.push({ p, z: z.slice(), live: true })));
+      // (o.memo: a Map a suite keeps for runs over the same map, whose solves are the same where their points, seeds, branch points and
+      // sheet are: the roots found on this sheet are kept by those, and a later run over the same takes them, not worked out again)
+      const key = o.memo ? JSON.stringify([spec(s), o.sing || null, Wp, Z.map((q) => q.z)]) : null;
+      if (key && o.memo.has(key)) { for (const [p, e] of o.memo.get(key)) R[p].push({ s: e.s, z: e.z.slice() }); continue; }
+      const found = [];
       for (let it = 0; it < ${ITERS}; it++) {
         const L = Z.filter((q) => q.live);
         if (!L.length) break;
@@ -92,8 +97,9 @@
         const f = F[i], w = Wp[q.p], Rp = R[q.p];
         if (!f || !(Math.hypot(f[0] - w[0], f[1] - w[1]) <= ${RES} * (1 + Math.hypot(w[0], w[1])))) return;
         if (Rp.some((e) => e.s === s && Math.hypot(e.z[0] - q.z[0], e.z[1] - q.z[1]) <= ${SAME} * (1 + Math.hypot(q.z[0], q.z[1])))) return;
-        Rp.push({ s, z: q.z });
+        Rp.push({ s, z: q.z }); found.push([q.p, { s, z: q.z.slice() }]);
       });
+      if (key) o.memo.set(key, found);
     }
     return R;
   };

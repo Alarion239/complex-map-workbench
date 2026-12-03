@@ -176,9 +176,9 @@ const reference = async (c, ex, runs) => {
     }
     const pick = (L, m) => (L.length <= m ? L : Array.from({ length: m }, (_, k) => L[Math.floor(k * L.length / m)]));
     const pa = pick(apart, ${REF_PX / 2}), pn = pick(near, ${REF_PX / 2}), ps = pick(onSeam, ${REF_SEAM_PX}), s0 = pa.length + pn.length, px = pa.concat(pn, ps);
-    const g = __heldAt.exact.g;
+    const g = __heldAt.exact.g, memo = new Map();   // (the runs share the roots they solve for alike: sheet_ref.js, o.memo)
     return ${JSON.stringify(runs)}.map((o) => {
-      const r = __sheetRef(Object.assign({ frame: 'exact', base: 'base', px, cut: ${c.cut}, sing: ${JSON.stringify(c.sing)}, phase: ${REF_PHASE_R}, spec: { mode: 1, base: 0, hi: g.b, t: g.u } }, o, o.t != null ? { spec: { mode: 1, base: 0, hi: g.b, t: o.t } } : {}));
+      const r = __sheetRef(Object.assign({ frame: 'exact', base: 'base', memo, px, cut: ${c.cut}, sing: ${JSON.stringify(c.sing)}, phase: ${REF_PHASE_R}, spec: { mode: 1, base: 0, hi: g.b, t: g.u } }, o, o.t != null ? { spec: { mode: 1, base: 0, hi: g.b, t: o.t } } : {}));
       let graded = 0, over = 0, max = 0, meshOver = 0, meshN = 0, gApart = 0, apart0 = 0;
       // (graded: the pixels whose front point is the chain's as it is, the principal sheet's; a copy's, or a blend of both
       // across the cut, are graded mesh against exact, measure's band, #2895)
