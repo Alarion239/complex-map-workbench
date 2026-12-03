@@ -404,19 +404,24 @@
   let peelSeen = 0, peelQ = null;
   let peelOn = 0;   // the 1-based layer being drawn, 0 outside carryLayers
   let peelRes = false;   // carryLayers' own resolve pass is being drawn (resMin): the draws' shares apply to it as to the layers
-  let layerFrames = 0, layerN = 0;   // the frames carryLayers composited and the last one's layers (the tests read them: carryLayerFrames, carryLayerState)
+  // (the frames carryLayers composited and the last one's layers; the tests read them: carryLayerFrames, carryLayerState)
+  let layerFrames = 0, layerN = 0;
   // a moving frame's layers (carryLayers' moving): those whose weight can reach PEEL_STEP levels rather than 1, the
   // fronts past them left to the farthest drawn (at opacity 0.85, 2 layers, not 3: the third's at most 0.15² of the pixel,
   // 5.7 levels). The frames at rest after one fade the layers it left out in over PEEL_FADE_MS from 0, so the first is
   // the moving frame's picture (peelCut: the last layered frame left some out; peelFadeT: when the fade began, 0 none).
   // Only the caller that says whether its frame moves (the steps view's) keeps this state, by the app's frames
-  // (carryPeelFrames, once at the start of each that draws the left pane): a frame after one that drew no such layers
-  // ends the cut and the fade (peelFrame: the frames counted; peelKeptAt: the last that drew them), so neither outlives
-  // the glide's frames, while a frame's own later begins (its half-resolution layer, outlines) leave them be. peelMoving and peelFadeMs, a test hook's (carryPeelMoving; undefined keeps either): true peels every frame as a moving
-  // one, false none, null as it moves; the fade's ms (null: PEEL_FADE_MS)
+  // (carryPeelFrames, once before each draw of the left pane): a frame after one that drew no such layers ends the cut
+  // and the fade (peelFrame: the frames counted; peelKeptAt: the last that drew them), so neither outlives the glide's
+  // frames, while a frame's own later begins (its half-resolution layer, outlines) leave them be.
+  // peelMoving and peelFadeMs, a test hook's (carryPeelMoving; undefined keeps either): true peels every frame as a
+  // moving one, false none, null as it moves; the fade's ms (null: PEEL_FADE_MS)
   const PEEL_STEP = 6, PEEL_FADE_MS = 200;
   let peelMoving = null, peelFadeMs = PEEL_FADE_MS, peelCut = false, peelFadeT = 0, peelFrame = 0, peelKeptAt = -1;
-  function carryPeelMoving(on, fadeMs) { if (on !== undefined) peelMoving = on == null ? null : !!on; if (fadeMs !== undefined) peelFadeMs = fadeMs == null ? PEEL_FADE_MS : fadeMs; }
+  function carryPeelMoving(on, fadeMs) {
+    if (on !== undefined) peelMoving = on == null ? null : !!on;
+    if (fadeMs !== undefined) peelFadeMs = fadeMs == null ? PEEL_FADE_MS : fadeMs;
+  }
   // the last layered frame's layers (n) and whether those a moving frame left out are still fading in (fading: the caller
   // asks for another frame)
   const carryLayerState = () => ({ n: layerN, fading: peelFadeT > 0 });
