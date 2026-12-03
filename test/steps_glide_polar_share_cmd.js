@@ -9,7 +9,7 @@
 // frame, the pixels more than TOL levels apart in BOX at most FRAC of it, and in the whole frame no more than with the
 // ring's share by clipWin. The control: the ring's share by clipWin (__cmwSteps({ polarKept: 0 })), more than
 // CONTROL_FRAC of BOX apart.
-// (measured: 0 of BOX's 11 011 pixels apart, 1787 in the frame (the cut's band, #1108's); the control 163 and 1950)
+// (measured: 0 of BOX's 11 011 pixels apart, 183 in the frame; the control 166 and 349)
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
