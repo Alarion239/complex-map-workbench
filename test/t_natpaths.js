@@ -260,5 +260,33 @@ for (const cut of [0, 360, 180, 90]) {
   }
 }
 
+// the generic zoom's series at p (gzNear), which the GPU sums near p in place of f(x) - f(p) (#2981): Γ's at p = 2 is
+// Γ's Taylor series there (mpmath's, divided by Γ'(2)) and reaches |e| 0.5; each one matches f to float32 rounding
+// over |e| < rN, and rN stays inside the disc where f is analytic (Γ's pole at 0, the branch point 1 of √(z-1)√(z+1))
+{
+  const GAMMA2 = [1, 0.974114450883147, 0.192951612618492, 0.175619114970807, -0.000631485243375524, 0.0263823533469687, -0.00674728362509211, 0.00497637487019801, -0.00217504236199238, 0.00115990213002656, -0.000569892060375724, 0.000287791662157139];
+  const g = F.natData(S('gamma'));
+  check('gzNear: Γ has the series about p = 2', !!g.N && g.N.length === F.GZ_NEAR, g.N && g.N.length);
+  const off = g.N ? Math.max(...GAMMA2.map((c, j) => CX.abs(CX.sub(g.N[g.N.length - 1 - j], C(c, 0))))) : Infinity;
+  check("gzNear: Γ's coefficients are its Taylor series' at 2 (to 1e-8)", off < 1e-8, off);
+  check('gzNear: Γ series reaches |e| 0.5, inside its pole at 0 (distance 2)', g.rN >= 0.5 && g.rN < 2, g.rN);
+  const steps = [['gamma', S('gamma'), 2], ['sqrt(z-1)sqrt(z+1)', noRec(() => S('custom', { expr: '\\sqrt{z-1}\\sqrt{z+1}' })), 1]];
+  for (const [name, b, R] of steps) {
+    const d = F.natData(b), f = (z) => b.f(z);
+    if (!check(`gzNear: ${name} has a series`, b.nat && b.nat.kind === 'gzoom' && !!d.N, b.nat)) continue;
+    check(`gzNear: ${name}'s rN is inside the distance ${R} to its nearest singularity`, d.rN > 0 && d.rN < R, d.rN);
+    const lam = CX.exp(d.ll), fp = d.fp;
+    let worst = 0;
+    for (const q of [0.25, 0.6, 0.95]) {
+      for (let k = 0; k < 24; k++) {
+        const e = C(q * d.rN * Math.cos((k * Math.PI) / 12 + 0.1), q * d.rN * Math.sin((k * Math.PI) / 12 + 0.1));
+        const sum = CX.mul(lam, CX.mul(e, d.N.reduce((a, c) => CX.add(CX.mul(a, e), c), C(0, 0))));
+        worst = Math.max(worst, CX.abs(CX.sub(sum, CX.sub(f(CX.add(d.p, e)), fp))) / (CX.abs(lam) * CX.abs(e)));
+      }
+    }
+    check(`gzNear: ${name}'s series matches f to 4e-7 of |λ e| over |e| < rN`, worst < 4e-7, worst);
+  }
+}
+
 console.log(`\n${checks} checks, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -1153,17 +1153,8 @@ vec2 cx_binom(vec2 a, vec2 b) {
           write(put, b) { const d = Funcs.natData(b); putC(put, c, d ? d.c : C(0, 0)); putC(put, la, d ? d.la : C(0, 0)); put(n.c, d ? d.n : 1, 0); },
         };
       }
-      // any other analytic formula: f inlined at p + t(z - p) (Funcs genericZoomNat); below t0 (>= 1e-3) the blend
-      // z + (t/t0)(H_t0(z) - z), as the CPU
-      case 'gzoom': {
-        const p = A.cell(), fp = A.cell(), ll = A.cell(), g = A.cell();
-        // (one call of f, at the point below t0 too and at t = 1, where the path is f(z) itself: FXC
-        // inlines every call, and a formula's f can be tens of KB; the values are H(max(t, t0)))
-        return {
-          own1: true, h: `${T0}float t0 = ${g.x}, tt = t == 1.0 ? 1.0 : max(t, t0);\n  vec2 fa = ${P}_f(t == 1.0 ? z : ${p.v} + (z - ${p.v}) * tt);\n  if (t == 1.0) return fa;\n  vec2 h = ${p.v} * (1.0 - tt) + ${fp.v} * tt + cmul(cexp(${ll.v} * (tt - 1.0)), fa - ${fp.v}) / tt;\n  return t < t0 ? z + (h - z) * (t / t0) : h;`,
-          write(put, b) { const d = Funcs.natData(b); for (const [cell, k] of [[p, 'p'], [fp, 'fp'], [ll, 'll']]) putC(put, cell, d ? d[k] : C(0, 0)); put(g.c, d && d.t0 ? d.t0 : 1e-3, 0); },
-        };
-      }
+      // any other analytic formula: f inlined at p + t(z - p), near p its series (GLSLRev.gzoomPlan)
+      case 'gzoom': return GLSLRev.gzoomPlan(P, A, T0, Funcs.GZ_NEAR, Funcs.natData);
       case 'ijouk': {
         const sg = extra.sg;
         return { h: `${T0}return cinv(cx_tanhS(cx_atanhS(cinv(z)) * (1.0 - 0.5 * t) - vec2(0.0, ${sg.x} < 0.0 ? CX_HALF_PI * t : 0.0)));`, write() {} };
@@ -3391,4 +3382,5 @@ import { Expr } from './parse.js';
 import { Funcs } from './funcs.js';
 import { Inverse } from './inverse.js';
 import { GLSLRoots } from './glslroots.js';
+import { GLSLRev } from './glslrev.js';
 export { GLChain, glsl, GLChain as 'module.exports' };

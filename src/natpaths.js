@@ -405,6 +405,44 @@ const NatPaths = (() => {
   // still analytic in z. p: the first of 0, 1, −1, 2, … with no cut through it; a real map (f(z̄) = conj f(z) at
   // probes) gets a real centre, f′(p) > 0 first, so that the path commutes with conjugation. GLChain inlines f there.
   const GZ_T0 = 1e-3;
+  // Near p the GPU sums f's Taylor series there (GLSLRev.gzoomPlan) in place of f(x) − f(p), whose float32 rounding the
+  // path divides by t (a frame's points then stray by pixels near t₀ when zoomed in, #2981): f(p + e) − f(p) =
+  // λ e Σ_{j<GZ_NEAR} N_j e^j, N_0 = 1, λ = f′(p), for |e| < rN. gzNear's coefficients: the Cauchy sums of f over GZ_PTS
+  // points on a circle about p, its radius halved from ½(1 + |p|) down to GZ_RMIN(1 + |p|) until the series matches f
+  // within GZ_CHECK GZ_TOL |λ e| on circles of radius rN and rN/2, GZ_PTS / 4 points each. rN: at most half the circle's
+  // radius, and where the first term left out, |N_GZ_NEAR| rN^GZ_NEAR, is GZ_TOL. -> {N (highest first), rN}, or null
+  // (no radius gave one: the GPU takes f(x) − f(p) everywhere)
+  const GZ_NEAR = 12, GZ_PTS = 64, GZ_TOL = 1e-7, GZ_CHECK = 4, GZ_RMIN = 1e-3;
+  function gzNear(f, p, fp, lam, real) {
+    const at = (r, k, j) => C(r * Math.cos((2 * PI * j * k) / GZ_PTS), r * Math.sin((2 * PI * j * k) / GZ_PTS));
+    const series = (N, e) => N.reduce((s, c) => CX.add(CX.mul(s, e), c), C(0, 0));
+    for (let r = 0.5 * (1 + CX.abs(p)); r >= GZ_RMIN * (1 + CX.abs(p)); r /= 2) {
+      const w = [];
+      for (let j = 0; j < GZ_PTS; j++) w.push(CX.sub(f(CX.add(p, at(r, 1, j))), fp));
+      if (!w.every(CX.isFin)) continue;
+      // (N_k = a_{k+1} / λ for k <= GZ_NEAR, a_k the Cauchy sum's k-th coefficient)
+      const N = [];
+      for (let k = 1; k <= GZ_NEAR + 1; k++) {
+        let s = C(0, 0);
+        for (let j = 0; j < GZ_PTS; j++) s = CX.add(s, CX.mul(w[j], at(1, -k, j)));
+        const c = CX.div(sc(s, 1 / (GZ_PTS * Math.pow(r, k))), lam);
+        N.push(real && p.im === 0 ? C(c.re, 0) : c);
+      }
+      const next = CX.abs(N.pop());
+      N[0] = C(1, 0);
+      N.reverse();
+      const rN = next > 0 ? Math.min(r / 2, Math.pow(GZ_TOL / next, 1 / GZ_NEAR)) : r / 2;
+      let ok = true;
+      for (const q of [rN, rN / 2]) {
+        for (let j = 0; j < GZ_PTS && ok; j += 4) {
+          const e = at(q, 1, j), d = CX.sub(CX.mul(lam, CX.mul(e, series(N, e))), CX.sub(f(CX.add(p, e)), fp));
+          ok = CX.abs(d) <= GZ_CHECK * GZ_TOL * CX.abs(lam) * q;
+        }
+      }
+      if (ok) return { N, rN };
+    }
+    return null;
+  }
   // The multivalued pieces of a formula, as {kind, w} with w its operand compiled: the logarithm, roots and non-integer
   // powers on the formula's cut θ ('theta'), the inverse trigonometric and hyperbolic functions on their principal cuts.
   // A zoom centre must lie off every one of these cuts, not only where f is analytic: where two cuts cancel
@@ -494,7 +532,7 @@ const NatPaths = (() => {
       return (z) => CX.add(z, sc(CX.sub(h0(z), z), s));
     };
     return {
-      hom: ends(f, H), nat: { kind: 'gzoom' }, natData: { p, fp, ll, t0 },
+      hom: ends(f, H), nat: { kind: 'gzoom' }, natData: Object.assign({ p, fp, ll, t0 }, gzNear(f, p, fp, d.lam, real) || { N: null, rN: 0 }),
       homTex: (v = 'z', o) => {
         const { f: F, p: q } = nmOf(o);
         return { tex: $t("the zoom homotopy $H_t(%{v})=(1-t)%{q}+t%{F}(%{q})+%{F}'(%{q})^{t-1}\\bigl(%{F}(%{q}+t(%{v}-%{q}))-%{F}(%{q})\\bigr)/t$ about $%{q}=%{p}$ (principal power; below $t=%{t0}$, linear in $t$): the singularities and cuts of $%{F}$ fly in from infinity along the rays from $%{q}$", { v, q, F, p: CX.tex(p, 3), t0: CX.texNum(t0, 2) }) };
@@ -533,7 +571,7 @@ const NatPaths = (() => {
   function natData(b) { return b && b.natData ? b.natData : null; }
 
 
-  return { ASH1, SQ2, coshm, acoshm, mobHom, mobHomTex, linHom, memoAt, powHom, powaHom, twoPhaseNeg, setOnePhase, NEG_INV, expHom, expHomTex, logHom, logHomTex, joukAt, joukHom, ijoukHom, joukTex, vTex, expoTex, branchOr, ends, sc, ZOOM, ZOOM_TEX, natData, genericZoomNat, customNat, polyNat, ratPath, ratZoomAt, ratZoomData, rationalNat, monomialOf, zerosPolesNat };
+  return { ASH1, SQ2, coshm, acoshm, mobHom, mobHomTex, linHom, memoAt, powHom, powaHom, twoPhaseNeg, setOnePhase, NEG_INV, expHom, expHomTex, logHom, logHomTex, joukAt, joukHom, ijoukHom, joukTex, vTex, expoTex, branchOr, ends, sc, ZOOM, ZOOM_TEX, natData, genericZoomNat, GZ_NEAR, customNat, polyNat, ratPath, ratZoomAt, ratZoomData, rationalNat, monomialOf, zerosPolesNat };
 })();
 import { CX } from './cx.js';
 import { Expr } from './parse.js';
