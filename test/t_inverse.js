@@ -569,6 +569,35 @@ section('(d) early stop');
       }
     }
   }
+  // the AFF stop's bound is at most the key of every member it lets a side skip (#2987): InvPatterns.addStopLB(prep, zm, v)
+  // <= min over 1 <= j <= n of sheetKey(zm + j v), the key of exp then (z - 1) / (z + 1) (P = -pi i, of period T = 2 pi i),
+  // zm near P and near P + k T (1e-3 and 1e-6 away, in four directions), far out (|zm| 1e3) and over the window, both
+  // directions v = +-q, n = LEAF_CAP, and the step q = k T (1 + rho) for k 1 and 2, rho 0, +-5e-10 and +-9e-10 (the flag on,
+  // d >= 0) and +-2e-9 and 0.3 (off, d -1); the members also at float32 positions (Math.fround), the rounding PER_EPS takes off
+  {
+    const { InvPatterns } = require('../src/invpatterns.js');
+    const { plan } = planOf([{ type: 'exp' }, { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' } }]);
+    const win = { x0: -8.15, x1: 8.15, y0: -6.92, y1: 6.92 }, base = Inverse.prepare(plan, { win, shape: { kind: 'rect', a: [-25, -21], b: [25, 21] } });
+    const P = base.sing[0], T = base.per, n = Inverse.LEAF_CAP, f32 = (z) => C(Math.fround(z.re), Math.fround(z.im));
+    const near = [];
+    for (const c of [P, CX.add(P, T), CX.add(P, CX.scale(T, 2))]) for (const r of [1e-3, 1e-6]) for (const a of [0, 1, 2, 3]) near.push(CX.add(c, C(r * Math.cos(a * PI / 2 + 0.3), r * Math.sin(a * PI / 2 + 0.3))));
+    for (let a = 0; a < 8; a++) near.push(C(1e3 * Math.cos(a * PI / 4 + 0.1), 1e3 * Math.sin(a * PI / 4 + 0.1)));
+    for (let i = 0; i < 24; i++) near.push(C((rnd() * 2 - 1) * 8, (rnd() * 2 - 1) * 7));
+    let cases = 0, bad = 0, worst = Infinity, flagged = 0;
+    for (const k of [1, 2]) for (const rho of [0, 5e-10, -5e-10, 9e-10, -9e-10, 2e-9, -2e-9, 0.3]) {
+      const q = CX.scale(T, k * (1 + rho)), A = C(0.7, 0.2), prep = Object.assign({}, base, { fam: [{ type: 'add', p: CX.mul(q, A) }], rspec: [{ kind: 'clip', A, B: C(0.4, -1.1) }], N: [n] });
+      InvPatterns.addStopSet(prep, 0, n);
+      if (prep.stopPer.d >= 0) flagged++;
+      for (const zm of near) for (const v of [q, CX.scale(q, -1)]) for (const round of [(z) => z, f32]) {
+        const lb = InvPatterns.addStopLB(prep, zm, v, Inverse.keyW, Inverse.perReduce);
+        let lo = Infinity;
+        for (let j = 1; j <= n; j++) lo = Math.min(lo, Inverse.sheetKey(prep, round(CX.add(zm, CX.scale(v, j)))));
+        cases++; worst = Math.min(worst, lo - lb);
+        if (!(lb <= lo)) bad++;
+      }
+    }
+    check(`the AFF stop's bound is at most every skipped member's key (${cases} cases, the flag on in ${flagged} of 16 steps)`, cases > 0 && bad === 0 && flagged === 10, { bad, worst });
+  }
   // a glide's ties (#2883's keep band, tieW 0.05, and the power's rotation about 0, tieRot): the front ranks every entry within the
   // keep band of the K-th, so the power prefix's stop keeps a side open that far too (stopBand's w), as the other stops do. Views
   // 30 to 30000 px a unit about +-1.5, the pixels over the window or over the plane at 40 px a unit (with w 0: 218 and 164 fronts
