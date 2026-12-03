@@ -133,7 +133,7 @@ check('Your shapes: dragging the line ticks the Try it and draws nothing new', g
 await snap('tour-shapes-light');
 // Escape with a shape selected: the app deselects, the tour stays; the next Escape (nothing left to cancel) ends it
 await ev(`document.activeElement && document.activeElement.blur()`);
-await key('Escape'); await settle(`__cmwShapes().selected == null`);
+await key('Escape'); await settle(`__cmwShapes().selected == null`); await settled();   // (the page's own quiet too: an end that lands after an exit animation shows in isActive)
 g = await ev(`({ active: Tour.isActive(), sel: __cmwShapes().selected })`);
 check('Escape with a shape selected: the selection goes, the tour stays', g.active && g.sel == null, g);
 await key('Escape'); await settle(ENDED);
@@ -143,7 +143,7 @@ await open('t3p', at('basics/draw'));
 // (the step lights the Disc tool alone, so the shade covers the other tools: Polygon by its key, G)
 await ev(`document.activeElement && document.activeElement.blur()`); await key('g'); await settle(`document.querySelector('#tools .tool.on').dataset.tool === 'polygon'`);
 check('Polygon picked by its key during the Draw step', await ev(`document.querySelector('#tools .tool.on').dataset.tool === 'polygon'`));
-await click(380, 480); await sleep(150); await click(460, 500); await frames();   // (a control: the two clicks are two gestures, not a double click)
+await click(380, 480); await frames(); await click(460, 500); await frames();
 await key('Escape'); await sleep(300);   // (a control: Escape while a polygon is drawn must not end the tour, however late it would)
 check('Escape during a polygon: the tour stays', await ev('Tour.isActive()'));
 await key('Escape'); await settle(ENDED);
@@ -360,7 +360,8 @@ g = await ev(`await new Promise((res) => { const sh = () => document.querySelect
     if ((last !== d0 && same >= 2) || performance.now() - t0 > 3000) res({ tr: getComputedStyle(document.querySelector('.tour-strip')).transitionDuration, d: last, paths: seen.length, ms: Math.round(performance.now() - t0) });
     else requestAnimationFrame(tick); };
   requestAnimationFrame(tick); })`, 10000);
-const d1 = g.d; await sleep(300);   // (a control: the path must still be the same 300 ms after the jump, which a tween would not leave)
+const tween = await ev(`Tour._t.ms(getComputedStyle(document.documentElement).getPropertyValue('--t-slow'), 240)`);   // (the shade's tween: the page's slow transition time)
+const d1 = g.d; await sleep(tween);   // (a control: the path must still be the same once a tween would have run its length after the jump)
 check('reduced motion: the cut-out jumps', d1 !== d0 && g.paths <= 3 && d1 === (await ev(`document.querySelector('.tour-shade').getAttribute('d')`)), g);
 await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
 
