@@ -57,13 +57,29 @@ const buildOn = async (tag, shapes, lang = 'en', forWhat = 'article') => {
   return ev(`await (async () => { try { const f = await __cmwFig.build({ for: '${forWhat}', cols: 2, capInImage: false }); if (!f) return { none: true };
     return { view: f.view, points: f.info && f.info.points, curves: f.info && f.info.curves, chevrons: !!(f.info && f.info.chevrons), cap: String(f.captionTex || ''), box: f.info && f.info.box, ticks: f.info && f.info.ticks }; } catch (e) { return { err: String(e && e.stack || e).slice(0, 600) }; } })()`, 180000);
 };
+// ---- the composer's panel over boxes of given spans (XD.panel)
+const BOXES = [
+  ['span 1 around 0', { x0: -0.5, x1: 0.5, y0: -0.5, y1: 0.5 }],
+  ['span 1 off 0', { x0: 2.3, x1: 3.3, y0: 1.1, y1: 2.1 }],
+  ['span 0.1', { x0: 1.83, x1: 1.93, y0: 1.2, y1: 1.3 }],
+  ['span 0.01', { x0: 1.832, x1: 1.842, y0: 1.252, y1: 1.262 }],
+  ['a sliver 1.5e-10 wide', { x0: 1.8368181906499998, x1: 1.8368181907999999, y0: 1.2566349344499999, y1: 1.2566349345749999 }],
+];
+const composerLabels = () => ev(`(() => { const XD = __cmwFig.XD, out = {};
+  for (const [tag, box] of ${JSON.stringify(BOXES)}) {
+    const step = XD.niceStep(Math.max(box.x1 - box.x0, box.y1 - box.y0), 4);
+    const p = XD.panel({ x: 0, y: 0, w: 160, h: 160, box, step, art: [], curves: [], points: [], axes: 'box', ylab: 'left', tickPt: 7, labelPt: 8, ink: '#000000', lw: { frame: 0.5, tick: 0.5 } });
+    out[tag] = { x: { ticks: p.xt, labels: p.labels ? p.labels.x : [] }, y: { ticks: p.yt, labels: p.labels ? p.labels.y : [] } };
+  }
+  return out; })()`);
 const AHEAD = new Map();
 const build = async (tag, ...rest) => (AHEAD.has(tag) ? AHEAD.get(tag) : buildOn(tag, ...rest));
 const RU_WORD = [point('pw', W11, 1, 'задний край')], MIXED = [curves(0)[0], point('pw', W11, 1)];
 // (the composer's labels are read off the ru page, where the figure of the points row has just been built)
-let COMPOSER_RU = null;
+let COMPOSER_RU = null, COMPOSER_RU_LABELS = null;
 for (const [tag, shapes] of [['ptsru', POINTS], ['cvru', curves(1)], ['wdru', RU_WORD], ['mixru', MIXED]]) {
   AHEAD.set(tag, await buildOn(tag, shapes, 'ru'));
+  if (tag === 'ptsru') COMPOSER_RU_LABELS = await composerLabels();
   if (tag === 'ptsru') COMPOSER_RU = await ev(`(() => { const XD = __cmwFig.XD, box = { x0: 1.83, x1: 1.93, y0: 1.2, y1: 1.3 }; const p = XD.panel({ x: 0, y: 0, w: 160, h: 160, box, step: XD.niceStep(0.1, 4), art: [], curves: [], points: [], axes: 'box', ylab: 'left', tickPt: 7, labelPt: 8, ink: '#000000', lw: { frame: 0.5, tick: 0.5 } }); return p.labels ? [...p.labels.x, ...p.labels.y] : []; })()`);
 }
 const panel = (f) => !!f && !f.err && !f.none && f.view === 'xyL' && Array.isArray(f.points);
@@ -167,23 +183,11 @@ for (const lang of ['en', 'ru']) {
   const re = lang === 'ru' ? /^Точка \$w_\{1,\\,0\}=1\+0\{,\}5i\$ в~плоскости~\$w_\{1\}\$, а[~ ]также образ окружности \$\|z-1\|=0\{,\}5\$ при отображении \$f_\{1\}\$, где/ : /^The point \$w_\{1,\\,0\}=1\+0\.5i\$ in the \$w_\{1\}\$-plane, and the image of the circle \$\|z-1\|=0\.5\$ under \$f_\{1\}\$, where/;
   ok(`a circle of z and a point of w₁, ${lang}: the point is in the w₁-plane, the circle is the image under f₁ (f₁ is named last, where its display follows)`, re.test(f.cap || ''), f.cap);
 }
-// ---- the composer's panel over boxes of given spans (XD.panel)
-const BOXES = [
-  ['span 1 around 0', { x0: -0.5, x1: 0.5, y0: -0.5, y1: 0.5 }],
-  ['span 1 off 0', { x0: 2.3, x1: 3.3, y0: 1.1, y1: 2.1 }],
-  ['span 0.1', { x0: 1.83, x1: 1.93, y0: 1.2, y1: 1.3 }],
-  ['span 0.01', { x0: 1.832, x1: 1.842, y0: 1.252, y1: 1.262 }],
-  ['a sliver 1.5e-10 wide', { x0: 1.8368181906499998, x1: 1.8368181907999999, y0: 1.2566349344499999, y1: 1.2566349345749999 }],
-];
-const comp = await ev(`(() => { const XD = __cmwFig.XD, out = {};
-  for (const [tag, box] of ${JSON.stringify(BOXES)}) {
-    const step = XD.niceStep(Math.max(box.x1 - box.x0, box.y1 - box.y0), 4);
-    const p = XD.panel({ x: 0, y: 0, w: 160, h: 160, box, step, art: [], curves: [], points: [], axes: 'box', ylab: 'left', tickPt: 7, labelPt: 8, ink: '#000000', lw: { frame: 0.5, tick: 0.5 } });
-    out[tag] = { x: { ticks: p.xt, labels: p.labels ? p.labels.x : [] }, y: { ticks: p.yt, labels: p.labels ? p.labels.y : [] } };
-  }
-  return out; })()`);
-info.composer = comp;
+// (read on the en page here, and on the ru page, ahead, where the labels have the decimal comma)
+const comp = await composerLabels();
+info.composer = comp; info.composerRu = COMPOSER_RU_LABELS;
 for (const [tag] of BOXES) ok(`the composer's panel over ${tag}: on each axis the labels differ and read back to their ticks`, axisOk(comp[tag] && comp[tag].x) && axisOk(comp[tag] && comp[tag].y), comp[tag]);
+for (const [tag] of BOXES) ok(`the composer's panel over ${tag}, ru: on each axis the labels differ and read back to their ticks`, axisOk(COMPOSER_RU_LABELS[tag] && COMPOSER_RU_LABELS[tag].x) && axisOk(COMPOSER_RU_LABELS[tag] && COMPOSER_RU_LABELS[tag].y), COMPOSER_RU_LABELS[tag]);
 const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
 ok('no console errors', exc.length === 0, exc.slice(0, 4));
 return { pass: fails.length === 0, fails, info };
