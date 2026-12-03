@@ -3,8 +3,10 @@
 // step (the series), a seeded one (the inverse Joukowski map), a polynomial one (of degree 5: degrees 3 and 4 are the
 // closed forms' RAT3 and RAT4 ops, with no NEWT op), and the Douady-Hubbard map's under Everywhere (seeded, landed down
 // the external ray, with the dual derivative), also zoomed onto the rim of its range, each at several places of its
-// thread (and parked on plane 1), once per fresh page load. Every draw into a framebuffer is read back as it is drawn (the float target
-// as float32; a one-row target, a table upload, is left out) and hashed over its raw bits.
+// thread (and parked on plane 1), once per fresh page load. Every draw into a framebuffer is read back as it is drawn
+// (the float target as float32; a one-row target, a table upload, is left out), and so is the inverse pass's draw into
+// the canvas (where the members are applied and cover their pixels by their levels, the rim's among them), and each is
+// hashed over its raw bits.
 // The roots pass seeds each pass from the last one of the same size and view, at whatever t that was, and each pass moves
 // its targets on (a held place never stops changing), so what a place shows depends on how many passes ran before, which
 // timing decides. The record of a place inside the thread is therefore taken from a cold start: after a frame at another
@@ -59,11 +61,20 @@ const HOOK = `(() => {
   const raw = {}, invOf = new WeakMap();
   // (a program that holds the inverse ops: its uInv is active)
   const isInv = (p) => { if (!p) return false; if (!invOf.has(p)) invOf.set(p, gl.getUniformLocation(p, 'uInv') !== null || gl.getUniformLocation(p, 'uInv[0]') !== null); return invOf.get(p); };
-  const grab = (k, w, h, float) => { if ((w < ${FRAME_MIN} || h < ${FRAME_MIN}) && !isInv(gl.getParameter(gl.CURRENT_PROGRAM))) return; const buf = float ? new Float32Array(4 * w * h) : new Uint8Array(4 * w * h); gl.readPixels(0, 0, w, h, gl.RGBA, float ? gl.FLOAT : gl.UNSIGNED_BYTE, buf); const u = new Uint32Array(buf.buffer); let blank = true; for (let i = 0; i < u.length; i++) if (u[i] !== u[0]) { blank = false; break; } const key = k + '|' + w + 'x' + h, hu = hash(u), was = rec[key]; if (!was || was.h !== hu) st.changed = st.frames; rec[key] = { h: hu, blank }; if (w >= ${FRAME_MIN} && h >= ${FRAME_MIN}) { if (st.size !== w + 'x' + h) { st.size = w + 'x' + h; for (const q of Object.keys(seq)) delete seq[q]; } (seq[key] = seq[key] || []).push({ h: hu, blank }); if (float && seq[key].length === ${PASSES}) raw[key] = buf; } else if (float) raw[key] = buf; };
+  const grab = (k, w, h, float, x0 = 0, y0 = 0) => { if ((w < ${FRAME_MIN} || h < ${FRAME_MIN}) && !isInv(gl.getParameter(gl.CURRENT_PROGRAM))) return; const buf = float ? new Float32Array(4 * w * h) : new Uint8Array(4 * w * h); gl.readPixels(x0, y0, w, h, gl.RGBA, float ? gl.FLOAT : gl.UNSIGNED_BYTE, buf); const u = new Uint32Array(buf.buffer); let blank = true; for (let i = 0; i < u.length; i++) if (u[i] !== u[0]) { blank = false; break; } const key = k + '|' + w + 'x' + h, hu = hash(u), was = rec[key]; if (!was || was.h !== hu) st.changed = st.frames; rec[key] = { h: hu, blank }; if (w >= ${FRAME_MIN} && h >= ${FRAME_MIN}) { if (st.size !== w + 'x' + h) { st.size = w + 'x' + h; for (const q of Object.keys(seq)) delete seq[q]; } (seq[key] = seq[key] || []).push({ h: hu, blank }); if (float && seq[key].length === ${PASSES}) raw[key] = buf; } else if (float) raw[key] = buf; };
   const capture = () => {
     const vp = gl.getParameter(gl.VIEWPORT), fb = gl.getParameter(gl.FRAMEBUFFER_BINDING), w = vp[2], h = vp[3];
-    if (!(w > 0 && h > 0)) return;
-    if (!fb || h < 2) return;
+    if (!(w > 0 && h > 0) || h < 2) return;
+    // (the inverse pass's own draw into the canvas, where it applies the members and covers by their levels: the pane's
+    // frame-sized viewport read back from the canvas, 8 bits a channel)
+    if (!fb) {
+      if (w < ${FRAME_MIN} || h < ${FRAME_MIN} || !isInv(gl.getParameter(gl.CURRENT_PROGRAM))) return;
+      const rf = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+      grab('canvas', w, h, false, vp[0], vp[1]);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, rf);
+      return;
+    }
     const rb = gl.getParameter(gl.READ_BUFFER);
     for (let i = 0; i < 8; i++) {
       if (gl.getParameter(gl.DRAW_BUFFER0 + i) === gl.NONE) continue;
