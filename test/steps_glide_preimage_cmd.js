@@ -8,7 +8,9 @@
 // every grid dropped from GPU memory first (__cmwSteps({ preDrop: true })): its frame makes them again; then with the
 // grids bounded at exactly the frame's own (__cmwSteps({ preGpu })): u 0.4, u 0.15, u 0.4, and u 0.4 after quick parks;
 // and bounded at one, u 0.4 with the principal sheet alone after both sheets (__cmwSteps({ glideSheets: 1 })); then the
-// log, its cut at 180°, a ± pair of sheets drawn in the pane's two halves about the axis, bounded at twice its grids.
+// log, its cut at 180°, a ± pair of sheets drawn in the pane's two halves about the axis, bounded at twice its grids; and
+// the log at u 0.4 zoomed x20 about w = -1, whose points lie beside log's branch point at 0 (#2958), where the map's
+// derivative is about 13 and a box's uniform cells land tens of pixels across.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views shard (ci/browser_shards.js)
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -113,4 +115,5 @@ await scene({ type: 'log', params: { cut: 180, k: 0 } });
   const r = info['log, u 0.4, the axis in the pane, bounded at twice the frame\'s grids'] = { w, path0, path1, n, over, of: free.length / 3 };
   ok(`log, u 0.4, between the cut's lip and the axis: the carried meshes' frame bounded at twice its grids is the unbounded one's`, path0 === 'mesh' && path1 === 'mesh' && over === 0, r);
 }
+await pair('log, u 0.4, x20 about -1', 0.4, [-1, 0], 20, 1);
 return { pass: fails.length === 0, fails, info };
