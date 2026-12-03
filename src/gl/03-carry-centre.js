@@ -3,14 +3,15 @@
   // covers takes its colour inside the triangle: past a cut's lip a read at the centre lands on the other sheet. Beside
   // it REGION_VS's carry option writes vPk, vP at the pixel centre (the key's read); vB, the corners' weights there
   // (all at least 0: the centre inside the triangle); and vE, flat, the edges on their base triangle's edge
-  // (baseEdgeBits), where a lip or a region's edge may be. The colour is read at vPk where the centre is inside; past edges
-  // inside the base triangle alone (ext), at the centroid moved to the centre by the map's Jacobian (dcolorK); past a
-  // base triangle's edge, at the centroid.
+  // (baseEdgeBits), where a lip or a region's edge may be. The colour is read at vPk where the centre is inside; past
+  // edges inside the base triangle alone (ext), at the centroid moved to the centre by the map's Jacobian (dcolorK);
+  // past a base triangle's edge, at the centroid.
   // The base-edge bits of a template triangle t, its corners (i, j) (i + j <= L) in regionTemplate's order: bit k set
   // when the edge opposite corner k lies on the base triangle's edge, both its ends on j = 0, on i = 0 or on i + j = L.
   // regionTemplate writes them in each record's aTpl1.w: from the integers, so no compare of the places i / L is needed
   function baseEdgeBits(t, L) {
-    const on = (a, b) => (a[1] === 0 && b[1] === 0) || (a[0] === 0 && b[0] === 0) || (a[0] + a[1] === L && b[0] + b[1] === L);
+    const on = (a, b) => (a[1] === 0 && b[1] === 0) || (a[0] === 0 && b[0] === 0)
+      || (a[0] + a[1] === L && b[0] + b[1] === L);
     return [0, 1, 2].reduce((m, k) => m | (on(t[(k + 1) % 3], t[(k + 2) % 3]) ? 1 << k : 0), 0);
   }
   // REGION_VS's part, after vPk = vP: vB one-hot at each corner (the corners' weights, interpolated), vE the three

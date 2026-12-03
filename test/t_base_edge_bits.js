@@ -3,8 +3,7 @@
 // base triangle's edge, both ends on j = 0, on i = 0 or on i + j = L, the template's integer points (i, j). Checked:
 // every sub-triangle of every L to MAX_L against that rule, as regionTemplate orders its corners; the template's record
 // carries the bits in its eighth float (regionTemplate's text); REGION_VS's part reads them from aTpl1.w, with no float
-// compare on the corners' places; and, for the same L, the rule is what float32 compares on the places i / L would give
-// (the shader's earlier test, which rests on that rounding).
+// compare on the corners' places; and, for the same L, the bits are those a float32 compare of the places i / L gives.
 // Run: node test/t_base_edge_bits.js
 const fs = require('fs'), path = require('path');
 const { glText, fnText } = require('./src_text');
@@ -18,13 +17,13 @@ check('GLR._src.baseEdgeBits is a function', typeof bits === 'function');
 if (typeof bits === 'function') {
   const f = Math.fround, onRule = (a, b, L) => (a[1] === 0 && b[1] === 0) || (a[0] === 0 && b[0] === 0) || (a[0] + a[1] === L && b[0] + b[1] === L);
   const onFloat = (a, b, L) => { const p = (q) => [f(q[0] / L), f(q[1] / L)]; const A = p(a), B = p(b); return (A[1] === 0 && B[1] === 0) || (A[0] === 0 && B[0] === 0) || (f(A[0] + A[1]) === 1 && f(B[0] + B[1]) === 1); };
-  let wrong = null, floatOff = null, onCount = 0, tris = 0;
+  let wrong = null, floatOff = null, countOff = null;
   for (let L = 1; L <= MAX_L && !wrong; L++) {
+    let onCount = 0;
     for (let i = 0; i < L; i++) for (let j = 0; i + j < L; j++) {
       const ts = [[[i, j], [i + 1, j], [i, j + 1]]];
       if (i + j < L - 1) ts.push([[i + 1, j], [i + 1, j + 1], [i, j + 1]]);
       for (const t of ts) {
-        tris++;
         const m = bits(t, L);
         for (let k = 0; k < 3; k++) {
           const a = t[(k + 1) % 3], b = t[(k + 2) % 3], want = onRule(a, b, L), got = ((m >> k) & 1) === 1;
@@ -34,9 +33,10 @@ if (typeof bits === 'function') {
         }
       }
     }
+    if (onCount !== 3 * L && !countOff) countOff = { L, onCount };
   }
   check(`every sub-triangle's bits, L 1 to ${MAX_L}: bit k is the edge opposite corner k on the base triangle's edge`, !wrong, JSON.stringify(wrong));
-  check('the base triangle\'s edges are 3 L sub-triangle edges for each L', onCount === 3 * MAX_L * (MAX_L + 1) / 2, `${onCount} of ${tris} triangles`);
+  check(`the base triangle's edges are 3 L sub-triangle edges, for each L to ${MAX_L}`, !countOff, JSON.stringify(countOff));
   check(`the rule agrees with float32 compares on the places i / L, L 1 to ${MAX_L}`, !floatOff, JSON.stringify(floatOff));
   check('L = 1: the one sub-triangle is the base triangle, all three bits', bits([[0, 0], [1, 0], [0, 1]], 1) === 7);
 }

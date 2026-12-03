@@ -282,7 +282,7 @@ for (const c of CUTS) {
   info[`${c.example} (the CPU reference, opacity 1)`] = ref1;
   if (whole) ok(`${c.example} at opacity 1: the band, its seam left out: the carried mesh's frame is the CPU reference's, at most ${REF_A1_PX} of the pixels graded more than ${TOL} levels off`, ref1.meshN >= REF_MESH_MIN && Math.round(ref1.meshOver * ref1.meshN) <= REF_A1_PX, ref1);
   ok(`${c.example} at opacity 1: the seam: the carried mesh's frame is the exact blend there, at all but ${REF_A1_PX} of the seam's pixels graded`, ref1.seam.n >= REF_SEAM_MIN && Math.round(ref1.seam.over * ref1.seam.n) <= REF_A1_PX, ref1.seam);
-  ok(`${c.example} at opacity 1 (control): without the strips the seam fails that grade, more than ${CONTROL_MIN_FRAC * 100} % of its pixels graded off the blend`, ref1.seam.over0 > CONTROL_MIN_FRAC, ref1.seam);
+  ok(`${c.example} at opacity 1 (control): without the strips the seam fails that grade, more than ${FRAC * 100} % of its pixels graded off the blend`, ref1.seam.over0 > FRAC, ref1.seam);
   ok(`${c.example} (control): the CPU reference on the principal sheet alone finds no point at more than ${CONTROL_NONE * 100} % of the band's pixels`, alone.none > CONTROL_NONE, alone);
   ok(`${c.example} (control): the CPU reference at u = ${WRONG_U} puts more than ${CONTROL_MIN_FRAC * 100} % of the band's pixels graded over ${TOL} levels`, wrong.over > CONTROL_MIN_FRAC, wrong);
   ok(`${c.example} (control): the CPU reference that reads each point next to the cut on its other lip puts more than ${CONTROL_MIN_FRAC * 100} % of the band's pixels graded over ${TOL} levels`, lip.flipped > 0 && lip.over > CONTROL_MIN_FRAC, lip);
