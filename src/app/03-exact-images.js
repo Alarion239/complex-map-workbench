@@ -126,6 +126,34 @@
   // The pieces GLR.drawLines draws each segment of an outline in (its st.M); the most CSS px a piece may span on a
   // pane under a Repeat; the halvings a segment may take to get there; the vertices a refined outline may have
   const OUTLINE_M = 8, REPT_PIECE_PX = 4, REPT_DEPTH = 10, REPT_VERTS = 65536;
+  // The pieces GLR.drawLines splits each segment of outline record rec into under map on pane (its st.M), or 0 when no
+  // part of the outline's image reaches the pane (#2901): the fewest, at most OUTLINE_M, that keep a mapped piece under
+  // OUTLINE_PIECE_PX device px, judged on the CPU twin of map (cpuMap) at every OUTLINE_RUN-th vertex of rec's polylines,
+  // each run's segments OUTLINE_RUN_K times its chord's share (a run's curve no more than that much longer than its
+  // chord), over the runs whose chord, grown by that and OUTLINE_REACH_PX, meets the pane; OUTLINE_M where rec has no
+  // polylines, the map no CPU twin, or a run's ends no finite image
+  const OUTLINE_PIECE_PX = 2, OUTLINE_RUN = 8, OUTLINE_RUN_K = 1.5, OUTLINE_REACH_PX = 8;
+  function outlineM(map, rec, pane) {
+    const F = rec && rec.lpolys ? cpuMap(map) : null;
+    if (!F) return OUTLINE_M;
+    const v = pane.view, k = v.s * pane.dpr, hw = pane.w / 2 / v.s, hh = pane.h / 2 / v.s;
+    let worst = 0, seen = false;
+    for (const p of rec.lpolys) {
+      const n = p.length / 2;
+      let i = 0, a = F(CX.C(p[0], p[1]));
+      while (i < n - 1) {
+        const j = Math.min(i + OUTLINE_RUN, n - 1), b = F(CX.C(p[2 * j], p[2 * j + 1]));
+        if (!(Number.isFinite(a.re + a.im + b.re + b.im))) return OUTLINE_M;
+        const c = Math.hypot(b.re - a.re, b.im - a.im), m = OUTLINE_RUN_K * c + OUTLINE_REACH_PX / k;
+        if (Math.max(a.re, b.re) + m >= v.cx - hw && Math.min(a.re, b.re) - m <= v.cx + hw && Math.max(a.im, b.im) + m >= v.cy - hh && Math.min(a.im, b.im) - m <= v.cy + hh) {
+          seen = true;
+          worst = Math.max(worst, (OUTLINE_RUN_K * c * k) / (j - i));
+        }
+        i = j; a = b;
+      }
+    }
+    return !seen ? 0 : Math.max(1, Math.min(OUTLINE_M, Math.ceil(worst / OUTLINE_PIECE_PX)));
+  }
   // (for the test hook: the refinements outlineRes has run, a pan within a cell runs none, and the last one's
   // vertices)
   let reptOutlineRuns = 0, reptOutlineVerts = 0;
