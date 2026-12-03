@@ -159,12 +159,12 @@ function stage(src) {
   return { src: src.length, size: r.size, top, loops: r.loops };
 }
 // what an inverse program's key holds past GLR.profile()'s 40 characters, read from its fragment stage: the carried,
-// staged and NR-pass variants and the B class (src/gl/07-inverse-api.js, invProgKey); '' for any other program
+// staged, whole-plane and NR-pass variants and the B class (src/gl/07-inverse-api.js, invProgKey); '' for any other program
 function variantOf(fsSrc) {
   const b = /\bconst int IX_B = (\d+);/.exec(fsSrc);
   if (!b) return '';
   const on = (d) => new RegExp(`^#define ${d}\\b`, 'm').test(fsSrc);
-  return [on('IX_CARRY') && 'carry', on('IX_STAGED') && 'staged', on('IX_NR_PASS') && 'nr', `B${b[1]}`].filter(Boolean).join(',');
+  return [on('IX_CARRY') && 'carry', on('IX_STAGED') && 'staged', on('IX_WHOLE') && 'whole', on('IX_NR_PASS') && 'nr', `B${b[1]}`].filter(Boolean).join(',');
 }
 // the scene a step belongs to: a formula or an example (its label before the first ': ')
 const sceneOf = (step) => step.split(': ')[0];
