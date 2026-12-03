@@ -13,7 +13,8 @@
 // - All at once (map mode 3), eᶻ then (z − 1)/(z + 1) with a disc staged on the last plane (pulled back to the planes
 //   before it), Everywhere: none from the load to the end of the warm-up, nor in the glide from plane z to the last;
 // controls: the colour plot (color, cauchyF) and the globe's (sphereP) are linked in mode 0, the glide's meshes and lines
-// (tfRegion, tfLine) in mode 1, the order is All at once there, and the glides move and end on their planes.
+// (tfRegion, tfLine) in mode 1, the carried mesh draws the globe glide's frames, the order is All at once there, and the
+// glides move and end on their planes.
 // Every page runs with test/lib/late_links.js installed before it loads: its parallel-compile extension is what lets the
 // warm-up's modes group and the steps view's prestart plan map modes on a back end that links at once (lavapipe), as on a
 // GPU machine. Links are read from GLR.profile() (the page opened with ?glprof).
@@ -104,6 +105,11 @@ try {
     const planned = await settled({ max: WARM_MS, only: true, until: 'GLR.profile().some((p) => p.name === "sphereP" && p.mode === 1) && GLR.pendingLinks === 0' });
     const before = await links();
     ok('z², then z + sin z on the globe, the colour plane at z: the colour globe\'s program in map mode 1 is linked before the glide from plane w₁ to w₂ asks for it', planned.ok && before.includes('sphereP:1'), { wait: planned, before });
+    // (a frame of that glide held halfway: the carried mesh draws it, so its colour globe takes the glide's map)
+    await ev('__cmwSteps({ x: 1.5 }), 1');
+    const held = await settled({ max: GLIDE_MS, only: true, until: '__cmwSteps().x === 1.5 && (__cmwSvGlobe() || {}).path === "mesh"' });
+    ok('z², then z + sin z on the globe: a frame held halfway from plane w₁ to w₂ is drawn by the carried mesh (control)', held.ok, { held, globe: await ev('(({ carried, path, a, b, u }) => ({ carried, path, a, b, u }))(__cmwSvGlobe() || {})') });
+    await ev('__cmwSteps({ go: 1, now: true }), 1');
     const g = await glideTo(2);
     ok('z², then z + sin z on the globe: the glide from plane w₁ to w₂ ends there (control)', g.ok, { g, x: await ev('__cmwSteps().x'), T: await ev('__cmwSteps().T') });
     const drawn = await links();
