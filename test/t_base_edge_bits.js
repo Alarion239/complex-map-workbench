@@ -10,8 +10,9 @@ const { glText, fnText } = require('./src_text');
 const { GLR } = require('./lib/gl_vm').loadGL();
 let bad = 0, n = 0;
 const check = (name, ok, info = '') => { n++; if (!ok) { bad++; console.log('FAIL', name, info); } };
-// (L to MAX_L: the template's sizes reach 2^9; float32's places checked to the same)
-const MAX_L = 1024;
+// (L to MAX_L: the template is drawn at L 1, 2 and 4 (MESH_L, SV_CARRY_L, the stand-ins' levels); MAX_L bounds the
+// sizes checked, the rule and float32's places alike, far past those, in a few seconds)
+const MAX_L = 512;
 const bits = GLR._src.baseEdgeBits;
 check('GLR._src.baseEdgeBits is a function', typeof bits === 'function');
 if (typeof bits === 'function') {
