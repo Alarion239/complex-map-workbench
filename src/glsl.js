@@ -2353,9 +2353,9 @@ vec2 ix_atan0(vec2 v) {
   return vec2(-0.5 * d.y, 0.5 * d.x);
 }
 vec2 ix_atan(vec2 w) {
-  if (!(cx_abs(w) > 1.0)) return ix_atan0(w);
-  vec2 t = ix_atan0(cinv(w));
-  return vec2((w.x < 0.0 ? -CX_HALF_PI : CX_HALF_PI) - t.x, -t.y);
+  bool far = cx_abs(w) > 1.0;
+  vec2 t = ix_atan0(far ? cinv(w) : w);   // (one call, on w or on 1/w, so that ix_atan0 is inlined once)
+  return far ? vec2((w.x < 0.0 ? -CX_HALF_PI : CX_HALF_PI) - t.x, -t.y) : t;
 }
 vec2 ix_atanh(vec2 w) { vec2 t = ix_atan(vec2(-w.y, w.x)); return vec2(t.y, -t.x); }
 const vec2 IX_NOLG = vec2(0.0);
