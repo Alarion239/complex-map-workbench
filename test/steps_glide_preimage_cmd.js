@@ -7,7 +7,8 @@
 // (the layers: a sheet the whole plane's mesh and a preimage grid both draw is composited once); then u 0.4 again with
 // every grid dropped from GPU memory first (__cmwSteps({ preDrop: true })): its frame makes them again; then with the
 // grids bounded at exactly the frame's own (__cmwSteps({ preGpu })): u 0.4, u 0.15, u 0.4, and u 0.4 after quick parks;
-// and bounded at one, u 0.4 with the principal sheet alone after both sheets (__cmwSteps({ glideSheets: 1 })).
+// and bounded at one, u 0.4 with the principal sheet alone after both sheets (__cmwSteps({ glideSheets: 1 })); then the
+// log, its cut at 180°, a ± pair of sheets drawn in the pane's two halves about the axis, bounded at twice its grids.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views shard (ci/browser_shards.js)
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -89,5 +90,27 @@ for (const alpha of [1, 0.85]) {
   need(await ev('(__cmwSteps({ glideSheets: 1 }), 1)'), 'the principal sheet alone');
   await pair(`√, u 0.4, x${ZOOM} on the cut's lip, the grids bounded at one, the principal sheet alone`, 0.4, w, ZOOM, 1);
   need(await ev('(__cmwSteps({ glideSheets: 0, preGpu: null }), 1)'), 'the bound and sheets back');
+}
+// (a ± pair of sheets with the real axis in the pane: the log with its cut at 180°, sheets k and −k, about the + lip's
+// image at u 0.4. Each copy is drawn once in each half of the pane (svTieHalves) and takes the same grids in both,
+// counted once: bounded at twice the grids the frame takes, the carried meshes' frame is the unbounded one's, below the
+// axis as above it)
+await scene({ type: 'log', params: { cut: 180, k: 0 } });
+{
+  const th = Math.PI + 1e-9, u = 0.4, LOG_S = globalThis.__LOG_S || 360;
+  const w = need(await ev(`__cmwEval('cpuMap', { mode: 1, base: 0, hi: 1, t: ${u} }, [[${Math.cos(th)}, ${Math.sin(th)}]])[0]`), 'the lip');
+  need(await ev(`(__cmwForceForward(['__svGlide']), __cmwSet('alpha', 1), __cmwSteps({ go: 0, now: true }), __cmwSet('srcView', ${JSON.stringify({ cx: w[0], cy: w[1] / 2, s: LOG_S })}), 1)`), 'the view');
+  await settled({ max: 60000, until: '!__cmwClipWin().pending' });
+  const path0 = await parked(u, 'mesh'), free = await grab();
+  const tie = info.tieLog = need(await ev('__cmwSteps().glide.tie'), 'the halves');
+  ok('log, u 0.4: a ± pair of sheets, the axis in the pane', !!tie && tie.pairs >= 1 && tie.row != null, tie);
+  const n = info.preTakenLog = need(await ev('__cmwSteps().pre.last'), 'the grids log u 0.4 takes');
+  need(await ev(`(__cmwSteps({ go: 0, now: true, preGpu: ${2 * n} }), 1)`), 'the bound');
+  const path1 = await parked(u, 'mesh'), bound = await grab();
+  need(await ev('(__cmwSteps({ preGpu: null }), __cmwForceForward([]), 1)'), 'the bound and the exact pass back');
+  let over = 0;
+  for (let i = 0; i < free.length; i += 3) if (Math.max(Math.abs(free[i] - bound[i]), Math.abs(free[i + 1] - bound[i + 1]), Math.abs(free[i + 2] - bound[i + 2])) > 6) over++;
+  const r = info['log, u 0.4, the axis in the pane, bounded at twice the frame\'s grids'] = { w, path0, path1, n, over, of: free.length / 3 };
+  ok(`log, u 0.4, between the cut's lip and the axis: the carried meshes' frame bounded at twice its grids is the unbounded one's`, path0 === 'mesh' && path1 === 'mesh' && over === 0, r);
 }
 return { pass: fails.length === 0, fails, info };

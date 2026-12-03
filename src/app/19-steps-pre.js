@@ -138,9 +138,13 @@
     const g = svBetween();
     if (g.all || !SV.preGrids || !paneL || pane.w !== paneL.w || pane.h !== paneL.h) return [];
     const v = pane.view, q = Math.round(g.u * SV_RING_Q), key = svPreKey(g, q, v, pane.w, pane.h, src), boxes = svPreMemo.get(key);
-    // (the frame's room, frame.preN the grids its sheets took so far: a sheet's copy's at most half the bound, the
-    // principal's, drawn last, the rest)
-    const used = frame.preN || 0, room = Math.max(0, (svStripOwn ? Math.floor(svPreGpu / 2) : svPreGpu) - used);
+    // (the frame's room, frame.pre the grids each of its sheets took by key: a sheet's copy's at most half the bound, the
+    // principal's, drawn last, the rest. A sheet drawn again in the frame, once per half of svTieHalves, takes the same)
+    const took = frame.pre || (frame.pre = new Map()), again = took.get(key);
+    if (again) return again.drawn;
+    let used = 0;
+    for (const t of took.values()) used += t.n;
+    const room = Math.max(0, (svStripOwn ? Math.floor(svPreGpu / 2) : svPreGpu) - used);
     // (the grids drawn, last in svPreRes; with boxes not made, or a grid not built or dropped from svPreRes, the twentieth
     // is asked for, for the frame's room, the wants of another view or pane, a moving view's earlier frames, dropped)
     const shapes = svPreTake(boxes, room).map(svPreShape), drawn = shapes.filter((x) => {
@@ -149,7 +153,8 @@
       svPreRes.delete(x.id); svPreRes.add(x.id);
       return true;
     });
-    frame.preN = svPreLast = used + shapes.length;
+    took.set(key, { n: shapes.length, drawn });
+    svPreLast = used + shapes.length;
     const n0 = svPreWant.get(key);
     if (n0) n0.room = room;
     else if (!boxes || drawn.length < shapes.length) {
