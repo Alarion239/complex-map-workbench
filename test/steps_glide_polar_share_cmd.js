@@ -23,7 +23,7 @@ await settled({ max: 30000, until: 'typeof __cmwExample === "function" && typeof
 await ev(`__cmwExample(${ex}); 1`);
 await settled({ max: 20000 });
 await ev(`(() => { try { Tour.dismissSuggestion(); } catch (e) { /* no suggestion up */ } document.querySelectorAll('.toast-x, .tl-x').forEach((x) => x.click()); return 1; })()`);
-await ev(`__cmwSet('lines', false); __cmwSet('morphPaths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); __cmwSteps({ scope: 'all', surf: 'plane', park: ${GLIDE_U} }); 1`);
+await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); __cmwSteps({ scope: 'all', surf: 'plane', park: ${GLIDE_U} }); 1`);
 await settled({ max: 120000 });
 const pane = await evJson(`JSON.stringify((() => { const c = document.getElementById('canvasL'); return [c.width, c.height]; })())`);
 ok('the pane is 848 x 720 (the slit depends on clipWin, which the pane sets)', pane[0] === 848 && pane[1] === 720, pane);

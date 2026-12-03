@@ -1,4 +1,4 @@
-// A Split while the steps view's glide is in flight with All at once (S.homAll): the formula's unit [j, j+1) becomes [j, j+n), and
+// A Split while the steps view's glide is in flight with All at once (S.sv.all): the formula's unit [j, j+1) becomes [j, j+n), and
 // the span, which keeps its progress u, gives those n steps times of their own (stepT) that run them as the formula's own
 // homotopy does. The left pane at the same u is pixel-equal across the Split (the exact plot), and the times last to the end
 // of that glide. Two Splits in one glide, and an Undo and a Redo of the second, each leave the picture of before the first.
