@@ -7,7 +7,7 @@ const vm = require('vm'), path = require('path');
 const { source } = require('../src_text');
 const SRC = path.join(__dirname, '..', '..', 'src');
 // the files in load order (each reads those before it) -> the name each one defines
-const NAMES = { cx: 'CX', symbolic: 'Symbolic', parse: 'Expr', derivs: 'Derivs', natpaths: 'NatPaths', sheets: 'Sheets', formulasteps: 'FormulaSteps', funcs: 'Funcs', newtray: 'NewtRay', invops: 'InvOps', invpatterns: 'InvPatterns', inverse: 'Inverse', recognize: 'Recognize', calc: 'Calc', reversion: 'Reversion', glslroots: 'GLSLRoots', glslrev: 'GLSLRev', glsl: 'GLChain', regionlines: 'RegionLines', region: 'Region', constrpoc: 'ConstrPoc', constrortho: 'ConstrOrtho', constr: 'Constr', curves: 'Curves', palette: 'Palette', gl: 'GLR' };
+const NAMES = { cx: 'CX', symbolic: 'Symbolic', parse: 'Expr', derivs: 'Derivs', natpaths: 'NatPaths', sheets: 'Sheets', formulasteps: 'FormulaSteps', funcs: 'Funcs', newtray: 'NewtRay', zoompane: 'ZoomPane', invops: 'InvOps', invpatterns: 'InvPatterns', inverse: 'Inverse', recognize: 'Recognize', calc: 'Calc', reversion: 'Reversion', glslroots: 'GLSLRoots', glslrev: 'GLSLRev', glsl: 'GLChain', regionlines: 'RegionLines', region: 'Region', constrpoc: 'ConstrPoc', constrortho: 'ConstrOrtho', constr: 'Constr', curves: 'Curves', palette: 'Palette', gl: 'GLR' };
 function loadGL() {
   const ctx = { console, performance: { now: () => 0 }, setTimeout, clearTimeout };
   vm.createContext(ctx);

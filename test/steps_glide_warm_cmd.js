@@ -74,7 +74,7 @@ const open = async (step, tag, scope = 'all') => {
     GLR.gpuDone = function () { const f = { t0: performance.now(), t1: null }; window.__fences.push(f); return done.apply(this, arguments).then((r) => { f.t1 = performance.now(); return r; }); };
     return 1;
   })()`);
-  await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: '${scope}', surf: 'plane', bare: false, T: 0 }), 1`);
+  await ev(`__cmwSet('paths', false), __cmwSteps({ scope: '${scope}', surf: 'plane', bare: false, T: 0 }), 1`);
 };
 const rest = async (i) => { await ev(`__cmwSteps({ go: ${i}, now: true }), 1`); await settled({ max: 120000, until: `!__cmwSteps().moving && __cmwSvX() === ${i} && ${UNHELD}` }); };
 const invProgs = () => ev("GLR.landProgs().filter((x) => /^invS?\\|/.test(x)).map((x) => x.split(' ')[0])");
