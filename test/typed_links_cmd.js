@@ -16,8 +16,11 @@
 //   has been drawn (the steps view's Landscape, and back to the plane), the next edit warms the Landscape again;
 // - a glide started GLIDE_AFTER_MS after the last keystroke, the field still focused (no commit: the idle wait commits
 //   it): at its start the glide's programs of the typed formula are all started and linked (but for the last links
-//   landing), as on the fast path, and the glide runs to its plane. The fast path's glide is the control: on a machine
-//   too loaded for it to be ready, a failure of those rows is a software-renderer one (SOFTWARE);
+//   landing), as on the fast path, and the glide runs to its plane. The glide's programs are those svReady counts for a
+//   press from the plane shown (__cmwSteps().readyNext): where the inverse pass draws its every frame on the slow path,
+//   the carried meshes' programs are not among them, and start once the glide's have linked. The fast path's glide is
+//   the control: on a machine too loaded for it to be ready, a failure of those rows is a software-renderer one
+//   (SOFTWARE);
 // - on the fast path (?slowlinks=0) the prestart and the warm-up run in the pauses of the typing (more links than on the
 //   slow path), and the Landscape is warmed for the typed formula without being drawn.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
@@ -170,7 +173,7 @@ try {
     await open(slow);
     const { gap } = await typeIn('z^3-2z+1');
     await sleep(GLIDE_AFTER_MS);
-    const at = await ev('(() => { const p = __cmwSteps().ready.parts.programs || { done: 0, total: 0, pending: 0 }; return { done: p.done, total: p.total, pending: p.pending, left: p.total - p.done - (p.pending || 0), focused: document.activeElement === ' + FIELD + ' }; })()');
+    const at = await ev('(() => { const p = __cmwSteps().readyNext.parts.programs || { done: 0, total: 0, pending: 0 }; return { done: p.done, total: p.total, pending: p.pending, left: p.total - p.done - (p.pending || 0), focused: document.activeElement === ' + FIELD + ' }; })()');
     await ev('window.__tlRec0 = __cmwSteps().glide; __cmwSteps({ go: 1 }), 1');
     const g = await settled({ max: QUIET_MS, only: true, until: '!__cmwSteps().moving && __cmwSteps().x === 1 && __cmwSteps().glide !== window.__tlRec0' });
     const rec = await ev('(() => { const g = __cmwSteps().glide; return g ? { path: g.path, b: g.b, reason: g.reason || null } : null; })()');
