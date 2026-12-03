@@ -298,7 +298,11 @@ vec2 cx_mobpathu(vec2 u, float t, bool inv, vec4 p0, vec4 p1, vec4 p2, vec4 p3, 
   // Natural paths (funcs.js): the small-argument series of the odd functions (a (1 + c3 a^2 + ... + c13 a^12) for
   // |a| < 0.1, as Funcs' serS) and log(1 + v) (8 terms for |v| < 0.1, float32 accurate), so the first frames of a
   // zoom path (t ~ 1e-5) do not cancel; and on them cosh(p + e) - √2 and arcosh(√2 + d) - p, p = arsinh 1 (NatPaths'
-  // coshm and acoshm), cosh's and arcosh's zoom paths and the inverse pass's COSHM and ACOSHM
+  // coshm and acoshm), cosh's and arcosh's zoom paths and the inverse pass's COSHM and ACOSHM.
+  // cx_<name>S(a) is the series below |a| = 0.1 and the built-in function from there. The series of BARE are also
+  // functions of their own, cx_<name>P(a), for the inverse walk's ix_asin and ix_atan0: those test |a| < 0.1 themselves
+  // and have their own forms above it, and a call of cx_<name>S there would inline the built-in function too, dead code
+  // that Direct3D's compiler still compiles
   function natLib() {
     const lit = (x) => { const v = String(Math.fround(x)); return /[.eE]/.test(v) ? v.replace(/e\+?/, 'e') : v + '.0'; };
     const SER = {
@@ -311,11 +315,12 @@ vec2 cx_mobpathu(vec2 u, float t, bool inv, vec4 p0, vec4 p1, vec4 p2, vec4 p3, 
       atan: ['catan', [-1 / 3, 1 / 5, -1 / 7, 1 / 9, -1 / 11, 1 / 13]],
       atanh: ['catanh', [1 / 3, 1 / 5, 1 / 7, 1 / 9, 1 / 11, 1 / 13]],
     };
+    const BARE = ['asin', 'atan'];
     let out = '';
     for (const [nm, [bi, c]] of Object.entries(SER)) {
-      out += `vec2 cx_${nm}S(vec2 a) {\n  if (dot(a, a) >= 0.01) return ${bi}(a);\n  vec2 a2 = cmul(a, a);\n  vec2 s = vec2(${lit(c[5])}, 0.0);\n`;
-      for (let i = 4; i >= 0; i--) out += `  s = vec2(${lit(c[i])}, 0.0) + cmul(a2, s);\n`;
-      out += '  return a + cmul(a, cmul(a2, s));\n}\n';
+      const series = `  vec2 a2 = cmul(a, a);\n  vec2 s = vec2(${lit(c[5])}, 0.0);\n${c.slice(0, 5).reverse().map((x) => `  s = vec2(${lit(x)}, 0.0) + cmul(a2, s);\n`).join('')}  return a + cmul(a, cmul(a2, s));\n`;
+      const guarded = `vec2 cx_${nm}S(vec2 a) {\n  if (dot(a, a) >= 0.01) return ${bi}(a);\n`;
+      out += BARE.includes(nm) ? `vec2 cx_${nm}P(vec2 a) {\n${series}}\n${guarded}  return cx_${nm}P(a);\n}\n` : `${guarded}${series}}\n`;
     }
     out += 'vec2 cx_log1p(vec2 v) {\n  if (dot(v, v) >= 0.01) return clog(vec2(1.0, 0.0) + v, CX_PI, 0.0);\n  vec2 s = vec2(-0.125, 0.0);\n';
     for (let k = 7; k >= 1; k--) out += `  s = vec2(${lit((k % 2 ? 1 : -1) / k)}, 0.0) + cmul(v, s);\n`;
@@ -2332,9 +2337,9 @@ vec2 ix_sqrt1m(vec2 w) {
   return csqrtp(vec2(1.0, 0.0) - cmul(w, w));
 }
 vec2 ix_asin(vec2 w) {
-  // (|w| < 0.1: the odd series, cx_asinS: log(iw + s) is log(1 + small) there, which in float32 keeps only the digits of
+  // (|w| < 0.1: the odd series, cx_asinP: log(iw + s) is log(1 + small) there, which in float32 keeps only the digits of
   // 1 + iw, and a zoom path's first frames divide it by t ~ 1e-5, into cells of the pane (#2857))
-  if (dot(w, w) < 0.01) return cx_asinS(w);
+  if (dot(w, w) < 0.01) return cx_asinP(w);
   vec2 s = ix_sqrt1m(w), iw = vec2(-w.y, w.x);
   vec2 t1 = iw + s, t2 = s - iw;
   vec2 l = cx_abs(t1) >= cx_abs(t2) ? clog(t1, CX_PI, 0.0) : -clog(t2, CX_PI, 0.0);
@@ -2342,8 +2347,7 @@ vec2 ix_asin(vec2 w) {
 }
 vec2 ix_asinh(vec2 w) { vec2 s = ix_asin(vec2(-w.y, w.x)); return vec2(s.y, -s.x); }
 vec2 ix_atan0(vec2 v) {
-  // (|v| < 0.1: the odd series, cx_atanS, for the same reason as ix_asin's)
-  if (dot(v, v) < 0.01) return cx_atanS(v);
+  if (dot(v, v) < 0.01) return cx_atanP(v);   // (|v| < 0.1: the odd series, for the same reason as ix_asin's)
   vec2 iv = vec2(-v.y, v.x);
   vec2 d = clog(vec2(1.0, 0.0) - iv, CX_PI, 0.0) - clog(vec2(1.0, 0.0) + iv, CX_PI, 0.0);
   return vec2(-0.5 * d.y, 0.5 * d.x);
