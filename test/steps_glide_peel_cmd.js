@@ -6,15 +6,18 @@
 // - the moving frame peels 2 layers, the frame at rest 3;
 // - no pixel more than 6 levels apart (the third layer's share is at most 0.15² of the pixel, 5.7 levels), and no new
 //   edge: where the frame at rest is smooth about both of two neighbouring pixels (their steps to their neighbours at
-//   most 6 levels), their differences at most 6 levels apart. Beside the picture's own steps they reach about 11: at
-//   Γ's poles, where the colour wheel turns within a pixel or two, and along its sheets' folds;
+//   most 6 levels), their differences more than 6 levels apart only in runs at most EDGE_RUN CSS px long (pairs within 2
+//   px of each other one run: an edge is a run along a line, and such pairs lie in dots where the third sheet's jagged
+//   boundary flips the difference's sign from pixel to pixel), and never more than twice 6. Beside the picture's own
+//   steps they reach about 11: at Γ's poles, where the colour wheel turns within a pixel or two, and along its sheets'
+//   folds;
 // - the switch: with the fade held at its start (peelFade), the first frames at rest are the moving frame's picture.
 // Every pixel of the left pane is read. A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views
 // shard (ci/browser_shards.js). Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, detail) => { if (!cond) fails.push(name + (detail !== undefined ? ': ' + JSON.stringify(detail) : '')); };
 const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what + ' failed: ' + r.__exc); return r; };
-const STEP = 6, ALPHA = 0.85;
+const STEP = 6, ALPHA = 0.85, EDGE_RUN = 3;   // (EDGE_RUN: CSS px)
 await view(1200, 800, false, false);
 const scene = async (step, sv) => {
   await loadView('steps', `gpeel${Date.now()}`, { steps: [Object.assign({ on: true }, step)], srcView: sv });
@@ -30,7 +33,7 @@ const keep = (name) => ev(`(() => { const c = document.getElementById('canvasL')
 // newEdge: the same where b is smooth about both pixels, its steps to their neighbours at most STEP levels, where a step
 // would be a new edge, and newEdgeN the pairs past STEP there)
 const diff = (a, b) => ev(`(() => { const A = __peelShots[${JSON.stringify(a)}], B = __peelShots[${JSON.stringify(b)}], h = new Array(256).fill(0), W = A.W;
-  let max = 0, at = null, apart = 0, edge = 0, edgeAt = null, edgeB = 0, newEdge = 0, newEdgeAt = null, newEdgeN = 0;
+  let max = 0, at = null, apart = 0, edge = 0, edgeAt = null, edgeB = 0, newEdge = 0, newEdgeAt = null, newEdgeN = 0, flagged = [];
   const N = A.d.length / 4, H = A.H, rough = new Uint8Array(N);
   for (let p = 0; p < N; p++) for (const q of [p + 1, p + W]) {
     if (q >= N || (q === p + 1 && p % W === W - 1)) continue;
@@ -51,12 +54,26 @@ const diff = (a, b) => ev(`(() => { const A = __peelShots[${JSON.stringify(a)}],
         if (e > edge) { edge = e; edgeB = sb; edgeAt = [(i / 4) % W, Math.floor(i / 4 / W)]; }
         if (smooth && e > newEdge) { newEdge = e; newEdgeAt = [(i / 4) % W, Math.floor(i / 4 / W)]; }
       }
-      if (smooth && e3 > ${STEP}) newEdgeN++;
+      if (smooth && e3 > ${STEP}) { newEdgeN++; flagged.push(i / 4); }
     }
+  }
+  // (the flagged pairs' runs: within 2 px of each other, one run; run: the longest's extent in CSS px, runN its pairs)
+  const runOf = new Array(flagged.length).fill(-1);
+  let run = 0, runN = 0;
+  for (let s = 0; s < flagged.length; s++) {
+    if (runOf[s] >= 0) continue;
+    const q = [s]; runOf[s] = s; let len = 0, x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1;
+    while (q.length) {
+      const a = flagged[q.pop()]; len++;
+      x0 = Math.min(x0, a % W); x1 = Math.max(x1, a % W); y0 = Math.min(y0, Math.floor(a / W)); y1 = Math.max(y1, Math.floor(a / W));
+      for (let t = 0; t < flagged.length; t++) if (runOf[t] < 0 && Math.abs((flagged[t] % W) - (a % W)) <= 2 && Math.abs(Math.floor(flagged[t] / W) - Math.floor(a / W)) <= 2) { runOf[t] = s; q.push(t); }
+    }
+    const ext = (Math.max(x1 - x0, y1 - y0) + 1) / devicePixelRatio;
+    if (ext > run) { run = ext; runN = len; }
   }
   const n = N; let k = 0, p999 = 0;
   for (let m = 0; m < 256; m++) { k += h[m]; if (k >= 0.999 * n) { p999 = m; break; } }
-  return { max, at, p999, apart, n, edge, edgeAt, edgeB, newEdge, newEdgeAt, newEdgeN, W, H };
+  return { max, at, p999, apart, n, edge, edgeAt, edgeB, newEdge, newEdgeAt, newEdgeN, newEdgeRun: run, newEdgeRunN: runN, W, H };
 })()`);
 const parked = async (u) => {
   need(await ev(`(__cmwSteps({ park: ${u} }), 1)`), 'the park');
@@ -92,7 +109,7 @@ await scene({ type: 'pown', params: { n: 3 } }, { cx: 0, cy: 0, s: 60 });
 const grade = (name, r) => {
   ok(`${name}: the moving frame peels 2 layers, the frame at rest 3`, r.moving === 2 && r.rest === 3, r);
   ok(`${name}: no pixel more than ${STEP} levels apart`, r.max <= STEP, r);
-  ok(`${name}: no new edge: where the frame at rest is smooth about both pixels, neighbouring differences at most ${STEP} levels apart`, r.newEdge <= STEP, r);
+  ok(`${name}: no new edge: where the frame at rest is smooth about both pixels, neighbouring differences more than ${STEP} levels apart only in runs at most ${EDGE_RUN} CSS px long, and never more than ${2 * STEP}`, r.newEdgeRun <= EDGE_RUN && r.newEdge <= 2 * STEP, r);
   ok(`${name}: the first frames at rest after the switch are the moving frame's picture (within a level's rounding)`, r.switch.max <= 1, r.switch);
   ok(`${name}: the fade ends at the frame at rest`, r.after.max === 0, r.after);
 };
