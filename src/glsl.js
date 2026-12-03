@@ -2336,16 +2336,16 @@ vec2 ix_sqrt1m(vec2 w) {
   if (m > 1e3) { vec2 v = w / m; return m * csqrtp(vec2(1.0 / (m * m), 0.0) - cmul(v, v)); }   // sqrt(c x) = sqrt(c) sqrt(x), c > 0
   return csqrtp(vec2(1.0, 0.0) - cmul(w, w));
 }
-vec2 ix_asin(vec2 w) {
+vec2 ix_asin(vec2 w, vec2 s) {   // (s = ix_sqrt1m(w), which the caller computes for the derivative too)
   // (|w| < 0.1: the odd series, cx_asinP: log(iw + s) is log(1 + small) there, which in float32 keeps only the digits of
   // 1 + iw, and a zoom path's first frames divide it by t ~ 1e-5, into cells of the pane (#2857))
   if (dot(w, w) < 0.01) return cx_asinP(w);
-  vec2 s = ix_sqrt1m(w), iw = vec2(-w.y, w.x);
+  vec2 iw = vec2(-w.y, w.x);
   vec2 t1 = iw + s, t2 = s - iw;
   vec2 l = cx_abs(t1) >= cx_abs(t2) ? clog(t1, CX_PI, 0.0) : -clog(t2, CX_PI, 0.0);
   return vec2(l.y, -l.x);
 }
-vec2 ix_asinh(vec2 w) { vec2 s = ix_asin(vec2(-w.y, w.x)); return vec2(s.y, -s.x); }
+vec2 ix_asinh(vec2 w, vec2 s) { vec2 a = ix_asin(vec2(-w.y, w.x), s); return vec2(a.y, -a.x); }   // (s = ix_sqrt1m(iw))
 vec2 ix_atan0(vec2 v) {
   if (dot(v, v) < 0.01) return cx_atanP(v);   // (|v| < 0.1: the odd series, for the same reason as ix_asin's)
   vec2 iv = vec2(-v.y, v.x);
@@ -2909,10 +2909,10 @@ bool ${P}_at(Lf L, float m, vec2 u0, vec2 st, vec2 d0, inout Lf R) {
         case 'EXP': nb = `${nbFin} && (L.u.x != 0.0 || L.u.y != 0.0) ? 1 : 0`; line = 'u0 = clog(w, CX_PI, 0.0); st = vec2(0.0, CX_TAU); d0 = cinv(w);'; break;
         case 'EXPM1': nb = `${nbFin} && (L.u.x != -1.0 || L.u.y != 0.0) ? 1 : 0`; line = 'u0 = cx_log1p(w); st = vec2(0.0, CX_TAU); d0 = cinv(w + vec2(1.0, 0.0));'; break;
         case 'EXPC': nb = `${nbFin} && (L.u.x != 0.0 || L.u.y != 0.0) ? 1 : 0`; line = `vec4 P = ${U(0)};\n  u0 = cmul(clog(w, CX_PI, 0.0), P.xy); st = P.zw; d0 = cdiv(P.xy, w);`; break;
-        case 'SIN': nb = `${nbFin} ? 2 : 0`; line = 'vec2 a = ix_asin(w), s = ix_sqrt1m(w);   // cos(asin w) = sqrt(1 - w^2)\n  u0 = b == 0 ? a : vec2(CX_PI, 0.0) - a; st = vec2(CX_TAU, 0.0); d0 = cinv(b == 0 ? s : -s);'; break;
-        case 'COS': nb = `${nbFin} ? 2 : 0`; line = 'vec2 a = vec2(CX_HALF_PI, 0.0) - ix_asin(w), s = ix_sqrt1m(w);   // sin(acos w) = sqrt(1 - w^2)\n  u0 = b == 0 ? a : -a; st = vec2(CX_TAU, 0.0); d0 = cinv(b == 0 ? -s : s);'; break;
+        case 'SIN': nb = `${nbFin} ? 2 : 0`; line = 'vec2 s = ix_sqrt1m(w), a = ix_asin(w, s);   // cos(asin w) = sqrt(1 - w^2)\n  u0 = b == 0 ? a : vec2(CX_PI, 0.0) - a; st = vec2(CX_TAU, 0.0); d0 = cinv(b == 0 ? s : -s);'; break;
+        case 'COS': nb = `${nbFin} ? 2 : 0`; line = 'vec2 s = ix_sqrt1m(w), a = vec2(CX_HALF_PI, 0.0) - ix_asin(w, s);   // sin(acos w) = sqrt(1 - w^2)\n  u0 = b == 0 ? a : -a; st = vec2(CX_TAU, 0.0); d0 = cinv(b == 0 ? -s : s);'; break;
         case 'TAN': nb = `${nbFin} && !(L.u.x == 0.0 && abs(L.u.y) == 1.0) ? 1 : 0`; line = 'u0 = ix_atan(w); st = vec2(CX_PI, 0.0); d0 = cinv(vec2(1.0, 0.0) + cmul(w, w));'; break;
-        case 'SINH': nb = `${nbFin} ? 2 : 0`; line = 'vec2 a = ix_asinh(w), s = ix_sqrt1m(vec2(-w.y, w.x));   // cosh(asinh w) = sqrt(1 + w^2)\n  u0 = b == 0 ? a : vec2(0.0, CX_PI) - a; st = vec2(0.0, CX_TAU); d0 = cinv(b == 0 ? s : -s);'; break;
+        case 'SINH': nb = `${nbFin} ? 2 : 0`; line = 'vec2 s = ix_sqrt1m(vec2(-w.y, w.x)), a = ix_asinh(w, s);   // cosh(asinh w) = sqrt(1 + w^2)\n  u0 = b == 0 ? a : vec2(0.0, CX_PI) - a; st = vec2(0.0, CX_TAU); d0 = cinv(b == 0 ? s : -s);'; break;
         case 'COSH': nb = `${nbFin} ? 2 : 0`; line = 'vec2 s = cmul(csqrtp(w - vec2(1.0, 0.0)), csqrtp(w + vec2(1.0, 0.0)));   // sinh(acosh w)\n  vec2 a = clog(w + s, CX_PI, 0.0);\n  u0 = b == 0 ? a : -a; st = vec2(0.0, CX_TAU); d0 = cinv(b == 0 ? s : -s);'; break;
         // (COSHM: cosh(p + u) - √2, p = arsinh 1; its bases arcosh(√2 + w) - p and its negative less 2p)
         case 'COSHM': nb = `${nbFin} ? 2 : 0`; line = `vec2 x = w + vec2(${flt(SQ2)}, 0.0), s = cmul(csqrtp(x - vec2(1.0, 0.0)), csqrtp(x + vec2(1.0, 0.0))), a = cx_acoshm(w);\n  u0 = b == 0 ? a : vec2(${flt(-2 * ASH1)}, 0.0) - a; st = vec2(0.0, CX_TAU); d0 = cinv(b == 0 ? s : -s);`; break;
