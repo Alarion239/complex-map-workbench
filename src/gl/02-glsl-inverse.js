@@ -1075,9 +1075,10 @@ ${globe ? `  float a = U * (1.0 - T);
   o = uStraight == 1 ? (a > 0.0 ? vec4(C / (1.0 - T), a) : vec4(0.0)) : vec4(U * C, a);`}
 }
 `;
-  // the carried colour's layers (GLR.carryLayers): uL's layers 0 .. uN-1 front to back, alpha 1 where a layer covers the pixel,
-  // composited as the exact pass does: each layer at uA, the farthest opaque; those past uM (a moving frame's) weighted by
-  // uW, layer uM-1 at mix(1, uA, uW), so at uW 0 the frame is the moving frame's
+  // the carried colour's layers (GLR.carryLayers): uL's layers 0 .. uN-1 front to back, alpha a layer's cover of the pixel
+  // (1 where it covers it, a strip's share across a cut's image, #2916), composited as the exact pass does: each layer at
+  // uA, the farthest opaque, each by its cover; those past uM (a moving frame's) faded in by uW: layer uM-1 at
+  // mix(1, uA, uW), the later ones' alphas times uW, so at uW 0 the frame (its colour and its alpha) is the moving frame's
   const CARRY_LAYERS_FS = `
 uniform highp sampler2DArray uL; uniform int uN, uM; uniform float uA, uW;
 out vec4 o;
@@ -1087,9 +1088,9 @@ void main() {
   float T = 1.0;
   vec4 cur = texelFetch(uL, ivec3(p, 0), 0);
   for (int j = 0; j < 8; j++) {
-    if (j >= uN || cur.a < 0.5) break;
+    if (j >= uN || !(cur.a > 0.0)) break;
     vec4 nxt = j + 1 < uN ? texelFetch(uL, ivec3(p, j + 1), 0) : vec4(0.0);
-    float a = nxt.a < 0.5 ? 1.0 : j == uM - 1 ? mix(1.0, uA, uW) : uA;
+    float a = (nxt.a > 0.0 ? (j == uM - 1 ? mix(1.0, uA, uW) : uA) : 1.0) * cur.a * (j < uM ? 1.0 : uW);
     C += T * a * cur.rgb;
     T *= 1.0 - a;
     cur = nxt;
