@@ -65,7 +65,10 @@ const GLSLRev = (() => {
   // _roots(v) lists the table's preimages of v in S (at most NB, InvOps.REV_MEMBERS) with their derivatives dz/dv, as
   // Reversion's solveD: the cells of v's bucket whose disc holds v, each series evaluated at v (a Puiseux cell's at both
   // signs of s), a point kept where it lies in its cell's box widened by the cell's tolerance e, and in S, and not
-  // within 2e of one kept; _nb (the members _roots found) and _one_b, the finite family's members in that order
+  // within 2e of one kept; _nb (the members _roots found) and _one_b, the finite family's members in that order. Its reads
+  // of a pixel are few (#2901: a software renderer's texel read costs more than the arithmetic): a texel of the leaf's list
+  // holds four cells' numbers, read once for them; a cell's box texel only once v is in its disc; a Puiseux cell's two
+  // signs of s share one read of its coefficients, each sign's Horner as the other's
   function fns(P, U, NOR, NB) {
     return `#ifndef IX_REV_LIB
 #define IX_REV_LIB 1
@@ -105,8 +108,6 @@ void ${P}_roots(vec2 v) {
     o += vec2(c) * wh;
     bi = int(sc.x) + c.y * ${SUB} + c.x;
   }
-  // (a texel of the leaf's list holds four cells' numbers, read once for them; a cell's box texel, h1, only once v is in its
-  // disc; a Puiseux cell's two signs of s share one read of its coefficients, each sign's Horner as the other's)
   int st = int(sc.x), cnt = int(sc.y), rq = -1;
   vec4 rv = vec4(0.0);
   for (int i = 0; i < ${REV_SCAN}; i++) {
