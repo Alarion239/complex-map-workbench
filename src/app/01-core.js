@@ -263,10 +263,24 @@
   function spliceSteps(at, n, ...items) { return S.steps.splice(at, n, ...items); }
   function setStepAt(i, st) { S.steps[i] = st; }
   // the rest of S: the display and view options (pattern, dc, landPlain, height, sheets, view, srcView, clipWin,
-  // homRange, ...) set or removed by name, a part of the view (pane null: the view's own key, as main), and the next
+  // sv, ...) set or removed by name, a part of the view (pane null: the view's own key, as main), and the next
   // shape's id taken
   function setOpt(key, v) { S[key] = v; }
   function deleteOpt(key) { delete S[key]; }
+  // the deformation's settings, kept in S.sv beside the steps view's place (Views.deformOf): the bracket a…b as saved
+  // (homRange; homRangeOk is its normal form), all at once (homAll) and the paths shown (pathsOn). setDeform(key, v)
+  // writes one ('range', 'all' or 'paths'), removed at its default, and an S.sv left empty goes. svDeform(): the ones
+  // S.sv has, as they are (svPlace carries them with the place)
+  const homRange = () => (S.sv && S.sv.range) || null;
+  const homAll = () => !!(S.sv && S.sv.all);
+  const pathsOn = () => !(S.sv && S.sv.paths === false);
+  function setDeform(key, v) {
+    const d = Views.deformOf({ [key]: v });
+    if (key in d) { if (!S.sv) setOpt('sv', {}); S.sv[key] = d[key]; }
+    else if (S.sv) { delete S.sv[key]; if (!Object.keys(S.sv).length) deleteOpt('sv'); }
+  }
+  /** @returns {{ range?: any, all?: boolean, paths?: boolean }} */
+  function svDeform() { const o = {}; if (S.sv) for (const k of ['range', 'all', 'paths']) if (k in S.sv) o[k] = S.sv[k]; return o; }
   function setViewOpt(pane, key, v) { if (pane) S.view[pane][key] = v; else S.view[key] = v; }
   function takeId() { return S.nextId++; }
   // the regions drawn as a mask (the steps view's masks, sphereView's inRegions): fn with the regions' look set to
@@ -298,7 +312,7 @@
     return {
       shapes: [], steps: [], focus: 0, pattern: 'phase', lines: true, unit: true, snap: true,
       alpha: 0.85, meshN: 240, v3: true, v4: true, hideLeft: false, hideRight: false, dc: 'enhanced',
-      patternScale: 1, dcGrid: 0.5, morphSecs: 1.6, homAll: false, height: 'log', outline: true,
+      patternScale: 1, dcGrid: 0.5, morphSecs: 1.6, height: 'log', outline: true,
       srcView: { cx: 0, cy: 0, s: 60 }, nextId: 1,
       // w-plane targets, drawn in the right plane in Image mode; their preimages show in the left plane in every
       // mode (none by default); the optional Riemann sphere view of the left plane; Landscape: all sheets of a
@@ -315,8 +329,8 @@
       cauchyShow: 'both', cauchyPlus: false,
       // the shared numbers (src/params.js; constructions/DESIGN.md 1.5)
       params: [],
-      // (S.sv, the steps view's {at, T, scope, surf, links, speed, alone}: absent until ?view=steps writes it, so the default
-      // view's saves are free of it; sanitizeState repairs it, Views.cleanSv)
+      // (S.sv, the steps view's {at, T, scope, surf, links, speed, alone} and the deformation's settings {range, all, paths}:
+      // absent until the steps view or a setting writes it; sanitizeState repairs it, Views.cleanSv)
     };
   }
   // target colors skip c4 (magenta), the palette ink nearest the pole color: roots must not read as poles
@@ -338,15 +352,14 @@
   // the chains Undo left that Redo can still return to: freed once an edit drops the redo entries
   const redoChains = new Set();
   let exAt = -1;   // (the history entry an example opened at; the Examples button names it until an edit)
-  // (and the deformation's bracket, S.homRange, normalised first; moving it is not an undo step)
-  const rangeCopy = () => { if (S.homRange) HR.resolve(S, true); return S.homRange ? JSON.parse(JSON.stringify(S.homRange)) : null; };
-  // (the steps view's place rides the entry like the focus: moving between planes is not an undo step, undo returns to the place it left)
-  const svCopy = () => { if (typeof svStore === 'function') svStore(); return S.sv ? JSON.parse(JSON.stringify(S.sv)) : null; };
-  const snap = () => ({ s: JSON.stringify({ shapes: S.shapes, steps: S.steps, nextId: S.nextId, targets: S.targets, params: S.params || [] }), focus: S.focus, range: rangeCopy(), sv: svCopy() });
-  function noteFocus() { if (S && hist[hi]) { hist[hi].focus = S.focus; hist[hi].range = rangeCopy(); hist[hi].sv = svCopy(); } }
+  // (the steps view's place rides the entry like the focus: moving between planes is not an undo step, undo returns to the place it left;
+  // so does the deformation's bracket in it, normalised first: moving it is not an undo step either)
+  const svCopy = () => { if (homRange()) HR.resolve(S, true); if (typeof svStore === 'function') svStore(); return S.sv ? JSON.parse(JSON.stringify(S.sv)) : null; };
+  const snap = () => ({ s: JSON.stringify({ shapes: S.shapes, steps: S.steps, nextId: S.nextId, targets: S.targets, params: S.params || [] }), focus: S.focus, sv: svCopy() });
+  function noteFocus() { if (S && hist[hi]) { hist[hi].focus = S.focus; hist[hi].sv = svCopy(); } }
   function commit() {
     const e = snap();
-    if (hist[hi] && hist[hi].s === e.s) { hist[hi].focus = e.focus; hist[hi].range = e.range; hist[hi].sv = e.sv; return; }
+    if (hist[hi] && hist[hi].s === e.s) { hist[hi].focus = e.focus; hist[hi].sv = e.sv; return; }
     if (hist.length > hi + 1) { if (GLR.ok) for (const k of redoChains) GLR.freeChain(k); redoChains.clear(); }
     hist = hist.slice(0, hi + 1);
     hist.push(e);
@@ -371,8 +384,10 @@
     zpSel = null; zpHover = null;
     const f = Math.max(0, Math.min(S.steps.length, e.focus | 0)), refocus = f !== S.focus;
     setFocusStep(f);
-    if (e.range && typeof e.range === 'object') setOpt('homRange', JSON.parse(JSON.stringify(e.range))); else deleteOpt('homRange');
+    // (the entry's place and bracket; All at once and the paths are settings, not history, and stay as they are)
+    const all = homAll(), paths = pathsOn();
     if (e.sv && typeof e.sv === 'object') setOpt('sv', Views.cleanSv(e.sv, svPlanesOf(S.steps))); else if (e.sv === null) deleteOpt('sv');
+    setDeform('all', all); setDeform('paths', paths);
     if (typeof svRestored === 'function') svRestored();
     dismissUndoToast();
     chainChanged(true); shapesChanged(true);
@@ -564,7 +579,7 @@
   function writeState() {
     clearTimeout(saveT); saveT = 0;
     if (!S || tourHold || figureSwap) return null;
-    if (S.homRange) HR.resolve(S, true);   // (the bracket's indices current, SPEC 7)
+    if (homRange()) HR.resolve(S, true);   // (the bracket's indices current, SPEC 7)
     if (typeof svStore === 'function') svStore();   // (the steps view's place)
     // the points carry their numbers in every save (a first-run scene has none yet; a load would give them the same
     // numbers, so the saved work comes back as it was written)
@@ -681,18 +696,20 @@
     const st = Object.assign(b, o);
     const d0 = blankState();
     st.focus = Number.isInteger(st.focus) ? Math.max(0, Math.min(steps.length, st.focus)) : 0;
-    // {a, b, ua, ub}: integers 1 <= a <= b <= steps, ua and ub strings or null. The saved
+    // the deformation's settings a save keeps at the top level (homRange, homAll, morphPaths) move into S.sv. Its
+    // bracket {a, b, ua, ub}: integers 1 <= a <= b <= steps, ua and ub strings or null. The saved
     // indices are current (writeState resolves first) and a save leaves out the uids of steps no shape refers to, so the
     // ends are taken by index and given the loaded steps' uids; the normal form follows at the first read
-    if ('homRange' in st) {
-      const r = st.homRange, okU = (u) => u === undefined || u === null || typeof u === 'string';
+    Views.liftSv(st);
+    if (st.sv && typeof st.sv === 'object' && 'range' in st.sv) {
+      const r = st.sv.range, okU = (u) => u === undefined || u === null || typeof u === 'string';
       if (r && typeof r === 'object' && Number.isInteger(r.a) && Number.isInteger(r.b) && r.a >= 1 && r.a <= r.b && r.b <= steps.length && okU(r.ua) && okU(r.ub)) {
         const uid = (k) => (steps[k - 1] && typeof steps[k - 1].uid === 'string' ? steps[k - 1].uid : undefined);
         const o2 = { a: r.a, b: r.b }, ua = r.a === 1 ? null : uid(r.a), ub = r.b === steps.length ? null : uid(r.b);
         if (ua !== undefined) o2.ua = ua;
         if (ub !== undefined) o2.ub = ub;
-        st.homRange = o2;
-      } else delete st.homRange;
+        st.sv.range = o2;
+      } else { delete st.sv.range; if (!Object.keys(st.sv).length) delete st.sv; }
     }
     // a saved Morph, Preimage or Integral view is a part of every view: it opens as Image
     // (F′ is a d/dz step of the chain, so a saved F | F′ switch is dropped)
@@ -714,11 +731,8 @@
     st.pattern = 'phase';
     if (!DC_STYLES.some((p) => p[0] === st.dc)) st.dc = d0.dc;
     // enumerated settings: an unknown value (another build, a damaged save) falls back to the default
-    // the straight-line homotopy is gone (2026-10-22): every save deforms along the natural paths; homAll: the steps
-    // deform all at once (one t for every step) instead of one after another
+    // (a save's straight-line homotopy, hom, is not read: every state deforms along the natural paths)
     delete st.hom;
-    st.homAll = st.homAll === true;
-    if ('morphPaths' in st) st.morphPaths = st.morphPaths !== false;
     if (!['log', 'abs', 're', 'im'].includes(st.height)) st.height = d0.height;
     if ('sectors' in st && ![8, 12, 16, 24].includes(st.sectors)) delete st.sectors;
     if ('lscale' in st) { if (isNum(st.lscale)) st.lscale = Math.max(0.25, Math.min(2, st.lscale)); else delete st.lscale; }
@@ -866,7 +880,7 @@
   // a focused d/dz step differentiates a function of z: its input plane is the z-plane
   const focusDeriv = () => S.focus > 0 && isDeriv(S.focus);
   // (the steps view shows one plane of the chain: its stage, 19; a glide that waits on a plane drawn as at rest, that plane's)
-  const leftStage = () => (SV.on ? svStage(SV.restHeld >= 0 ? SV.restHeld : Math.round(SV.g.x)) : S.focus === 0 || focusDeriv() ? 0 : S.focus - 1);
+  const leftStage = () => svStage(SV.restHeld >= 0 ? SV.restHeld : Math.round(SV.g.x));
   // (while ‹ › have Y on the plane after a step, that step's stage, which every reader of Y's stage then follows: its
   // exports, its variable's name, its overlays; trans.at is -1 except then, 08)
   const rightStage = () => (trans.at >= 0 ? trans.at : S.focus === 0 ? nSteps() : S.focus);
@@ -898,11 +912,11 @@
   // the landscape's material: Phase off is plaster; on, it paints Plain or Tiles (the styles the relief can paint, P10)
   const landMaterial = () => (!lPhase() ? 'plaster' : S.dc === 'phase' || S.landPlain ? 'phase' : 'tiles');
   // the function whose domain the left pane shows
-  const focusF = () => (SV.on ? svF() : S.focus === 0 ? stageF(parkedAt() >= 0 ? parkedAt() : nSteps()) : focusDeriv() ? stageF(S.focus) : (stepFn(S.focus) || ((z) => z)));
-  // the map the Cauchy integral is taken of: the whole chain (the steps view's colour plane T does not change it); the classic views take the focus's
-  const cauchyF = () => (SV.on ? stageF(nSteps()) : focusF());
-  // the plane the Cauchy integral's curve is taken in: z in the steps view, whichever plane the thread is parked at, else the left plane
-  const cauchyStage = () => (SV.on ? 0 : leftStage());
+  const focusF = () => svF();
+  // the map the Cauchy integral is taken of: the whole chain (the steps view's colour plane T does not change it)
+  const cauchyF = () => stageF(nSteps());
+  // the plane the Cauchy integral's curve is taken in: z, whichever plane the thread is parked at
+  const cauchyStage = () => 0;
   // its name: F, fₖ, or wₖ (a d/dz step's stage, a function of z)
   const fnText = () => (S.focus === 0 ? 'F' : focusDeriv() ? `w${sub(S.focus)}` : `f${sub(S.focus)}`);
   // Y's variable (P13): w at focus 0, w_k at focus k (the plane the map in focus lands in)

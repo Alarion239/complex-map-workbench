@@ -480,8 +480,7 @@ const Recognize = (() => {
   }
 
   // ---- merging the Möbius-type steps, and naming them ----
-  const mobMul = (A, B) => [CX.add(CX.mul(A[0], B[0]), CX.mul(A[1], B[2])), CX.add(CX.mul(A[0], B[1]), CX.mul(A[1], B[3])),
-    CX.add(CX.mul(A[2], B[0]), CX.mul(A[3], B[2])), CX.add(CX.mul(A[2], B[1]), CX.mul(A[3], B[3]))];
+  const mobMul = (A, B) => CX.mobMul(A, B);
   // the generic name a value may specialise (a recorded 'affine' at a value where the scale is 1 stays 'affine')
   const WIDER = { affine: [null, 'mul', 'add'], mobius: [null, 'mul', 'add', 'affine', 'recip'], mul: [null], add: [null] };
   function nameMob(m) {

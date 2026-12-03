@@ -11,7 +11,7 @@ const Examples = (() => {
     drawScene, dropAllGPU, dropShapeGPU, exLabelSync, exThumbs, exWait, fitPane, focusBack, focusKey, markOpener, morph,
     nSteps, newShape, onPaneResize, placePop, popOpenedFrom, rebuild, setFocus, setSel,
     setState, snd, sndIsSong, sndPieceHint, sndPlayPiece, sndPtsKey, sndStopPlay, stageMap, touchUI, undoToast, viewBox, viewMem,
-    pushShape, pushStep, pushTarget, setShapes, setSteps, setTargets, setParams, setOpt, deleteOpt;
+    pushShape, pushStep, pushTarget, setShapes, setSteps, setTargets, setParams, setOpt, setDeform;
   // the user's numbers that an example's own of the same name replaced, by name (until that example goes)
   function exFitBarPx() {
     if (document.documentElement.classList.contains('ph')) return 0;   // (:root.ph hides the bar on the plane)
@@ -30,8 +30,6 @@ const Examples = (() => {
   }
   // an example whose steps this build cannot make is left out of the menus
   const exOk = (ex) => ex.steps.every((st) => Funcs.DEFS[st.type]);
-  // whether the steps view is on: the guide's Deformation section and its Keys rows for play and paths are its only
-  const exSv = () => !!(A.svOn && A.svOn());
   // a first visit opens a worked example, not the empty canvas listed first
   const firstExample = () => Math.max(0, EX.findIndex((e) => e.shapes.length && e.steps.length));
   // An example's Try line closes when the user does what it asks: ex.tryDone lists the actions, each a group of
@@ -136,7 +134,7 @@ const Examples = (() => {
     for (const st of ex.steps) pushStep(Object.assign({ type: st.type, params: Object.assign(Funcs.defaults(st.type), st.params), on: st.on !== false }, st.handleR > 0 ? { handleR: st.handleR } : {}, st.repeat ? { repeat: Object.assign({}, st.repeat) } : {}));
     // (the Numbers panel with the example's own numbers, drawn once its steps, which use them, are in)
     if (!spec) Params.render();
-    if (ex.range && Number.isInteger(ex.range.a) && Number.isInteger(ex.range.b)) setOpt('homRange', { a: ex.range.a, b: ex.range.b }); else deleteOpt('homRange');
+    if (ex.range && Number.isInteger(ex.range.a) && Number.isInteger(ex.range.b)) setDeform('range', { a: ex.range.a, b: ex.range.b }); else setDeform('range', null);
     // (an example that is played: the Phase key's n it is made for, one colour line a note)
     if (ex.sectors) setOpt('sectors', ex.sectors);
     // the L key (the keyboard probe) replays the example's melody; another example forgets it
@@ -239,8 +237,8 @@ const Examples = (() => {
     A.popEl = pop;
     markOpener(pop, anchor);
     placePop(pop, anchor);
-    // (ex.tip: the whole description as a tooltip, where its line is cut; the melody says how to hear it there)
-    for (const { b, i } of items) { const bl = EX[i].tip && b.querySelector('.ex-blurb'); if (bl && bl.scrollWidth > bl.clientWidth + 1) b.title = EX[i].blurb; }
+    // (a blurb is clamped to two lines: where its text is cut, the blurb's own title is the whole description. Not the item's: its name already holds the blurb, and a title on the item would be read again as its description)
+    for (const { i, b } of items) { const bl = b.querySelector('.ex-blurb'); if (bl && (bl.scrollWidth > bl.clientWidth + 1 || bl.scrollHeight > bl.clientHeight + 1)) bl.title = EX[i].blurb; }
     items[0].b.focus();
     pop.addEventListener('keydown', (e) => {
       const its = items.map((x) => x.b).filter((b) => !b.hidden), i = its.indexOf(document.activeElement);
@@ -372,13 +370,13 @@ const Examples = (() => {
       [`${k('H')} ${k('N')} ${k('K')}`, $t('Half-plane, annulus, sector')], [k('T'), $t('Type a region formula')],
       [`${k('E')} ${k('I')} ${k('U')} ${k('Q')} ${k('W')} ${k('J')} ${k('Y')}`, $t('Construct: circle through 3 points, intersect, midpoint, bisector, perpendicular, touching, hyperbolic')], [k('Tab'), $t('On a focused plane: the next shape (⇧ Tab: the previous)')],
       [`${k(mod.trim() + ' K')}`, $t('Command palette')], [`${k(mod.trim() + ' E')}`, $t('Export figure')], [k('+'), $t('Add a function')],
-      // (K or M plays the chain and P shows its paths: the steps view's rows; the classic view has no deformation, and its P is the Point tool)
-      ...(exSv() ? [[`${k('K')} ${k('M')}`, $t('Play the chain, or pause it')], [k('P'), $t('Paths t ↦ Hₜ(z) on or off')]] : []), [k('⇧ M'), $t('Sound on or off')],
+      // (K or M plays the chain and P shows its paths)
+      [`${k('K')} ${k('M')}`, $t('Play the chain, or pause it')], [k('P'), $t('Paths t ↦ Hₜ(z) on or off')], [k('⇧ M'), $t('Sound on or off')],
       [k('Z'), $t('Fit view')],
       [`${k('[')} ${k(']')}`, $t('Hide or show the side panels')], [k('?'), $t('This guide')],
       [`${k('F6')} ${k('⇧ F6')}`, ph ? $t('Next or previous area: top bar, plane, chain, tools, Inspector') : $t('Next or previous area: top bar, tools, plane, chain, Inspector')], [`${k('←')} ${k('→')} ${k('↑')} ${k('↓')}`, $t('Move between the tools and the chain\'s chips')],
-      // (the steps view's plain arrows step the planes, so the probe takes Alt with them there; in the classic view the probe moves with the plain arrows)
-      ...(exSv() ? [[`${k('←')} ${k('→')}`, $t('Previous or next plane')]] : []), [`${k('←')} ${k('→')} ${k('↑')} ${k('↓')}`, $t('With a shape selected: nudge it by one grid step, ⇧ for ten')], [exSv() ? `${k('Alt')} ${k('←')} ${k('→')} ${k('↑')} ${k('↓')}` : `${k('←')} ${k('→')} ${k('↑')} ${k('↓')}`, $t('On a plane with the sound probe: move the probe')],
+      // (the plain arrows step the planes, so the probe takes Alt with them)
+      [`${k('←')} ${k('→')}`, $t('Previous or next plane')], [`${k('←')} ${k('→')} ${k('↑')} ${k('↓')}`, $t('With a shape selected: nudge it by one grid step, ⇧ for ten')], [`${k('Alt')} ${k('←')} ${k('→')} ${k('↑')} ${k('↓')}`, $t('On a plane with the sound probe: move the probe')],
       [k('Delete'), $t('Remove the selected shape')], [k('Esc'), $t('Cancel a drawing or close a popover')],
       [k('Enter'), $t('Close a polygon')], [`${k(mod.trim() + ' Z')} ${k('⇧ ' + mod.trim() + ' Z')}`, $t('Undo, redo')],
     ];
@@ -412,7 +410,7 @@ const Examples = (() => {
       <h3>${$t(`Integrals`)}</h3>
       <p>${$t(`Right-click a curve or a region's boundary (hold it on touch) and choose its integral item, <b>Integrate F along Line 1</b> (<b>∮ F dz around Disc 1</b> for a closed curve), with the curve's own name: a popover gives ∫<sub><i>γ</i></sub> <i>F</i> d<i>z</i> with a plot of the running integral from 0; region boundaries go around with the region on their left. For a closed curve it adds (1/2π<i>i</i>) ∮ <i>F</i> d<i>z</i>, the winding number of <i>F</i>∘<i>γ</i> about 0 and the zeros and poles found inside: by the argument principle the winding number is zeros minus poles. The curve is highlighted with its direction while the popover is open. The <b>Cauchy</b> phase style paints the Cauchy integral over the selected closed curve: <i>F</i> inside, 0 outside.`)}</p>
       <h3>${$t(`Sound`)}</h3>
-      <p>${$t(`<b>Sound</b> in the top bar ({x}) is on by default and starts with your first click or key; your choice stays on this device. Its caret sets the volume and what you hear: the interface and mathematical events (the deformation, a closed loop's winding number), both on by default, and <b>Hear the function under the pointer</b>, off until you turn it on. It is silent while you rest. In <b>Notes</b>, a marimba note sounds each time arg <i>F</i> crosses one of the picture's colour lines: red is D and each line is the next step of a circular scale, so a loop around a zero of order <i>m</i> climbs <i>m</i> times round the scale and around a pole falls. It is louder where |<i>F</i>| is larger (about −8 dB at zeros to +4 dB at poles, levelling off beyond about 10<sup>±3</sup>), and while the colour holds the note sounds again each time |<i>F</i>| crosses a band edge. A branch cut is a crack and then the colours on either side; glass pings mark a zero and felt thumps a pole, one per order. In <b>Glide</b>, one voice sings the colour itself while <i>F</i> changes. Click a still point, hold it on touch, or press {x8} on the keyboard probe, to hear it. A closed loop then sings its winding number as one note (D for 0, F♯ for 1, A for 2, the A below for −1), and while the deformation plays, the last loop's note changes the moment a zero or pole crosses it. {x2} stops anything playing. With the keyboard, Tab to {x10}: {x9}, {x8} plays the point, {x3} goes to the next zero or pole, {x4} gives the order there, {x5} describes the view, {x6} draws a loop and {x7} listens along it. With a screen reader in browse mode, use the button: {x} may not reach the page.`, { x: k('⇧ M'), x2: k('Esc'), x3: k('Z'), x4: k('O'), x5: k('D'), x6: k('Enter'), x7: k('L'), x8: k('Q'), x9: exSv() ? $t('{x} move a probe', { x: k('Alt ← → ↑ ↓') }) : $t('the arrows move a probe'), x10: exSv() ? $t('the plane') : $tx('acc', 'the left plane') })}</p>
+      <p>${$t(`<b>Sound</b> in the top bar ({x}) is on by default and starts with your first click or key; your choice stays on this device. Its caret sets the volume and what you hear: the interface and mathematical events (the deformation, a closed loop's winding number), both on by default, and <b>Hear the function under the pointer</b>, off until you turn it on. It is silent while you rest. In <b>Notes</b>, a marimba note sounds each time arg <i>F</i> crosses one of the picture's colour lines: red is D and each line is the next step of a circular scale, so a loop around a zero of order <i>m</i> climbs <i>m</i> times round the scale and around a pole falls. It is louder where |<i>F</i>| is larger (about −8 dB at zeros to +4 dB at poles, levelling off beyond about 10<sup>±3</sup>), and while the colour holds the note sounds again each time |<i>F</i>| crosses a band edge. A branch cut is a crack and then the colours on either side; glass pings mark a zero and felt thumps a pole, one per order. In <b>Glide</b>, one voice sings the colour itself while <i>F</i> changes. Click a still point, hold it on touch, or press {x8} on the keyboard probe, to hear it. A closed loop then sings its winding number as one note (D for 0, F♯ for 1, A for 2, the A below for −1), and while the deformation plays, the last loop's note changes the moment a zero or pole crosses it. {x2} stops anything playing. With the keyboard, Tab to {x10}: {x9}, {x8} plays the point, {x3} goes to the next zero or pole, {x4} gives the order there, {x5} describes the view, {x6} draws a loop and {x7} listens along it. With a screen reader in browse mode, use the button: {x} may not reach the page.`, { x: k('⇧ M'), x2: k('Esc'), x3: k('Z'), x4: k('O'), x5: k('D'), x6: k('Enter'), x7: k('L'), x8: k('Q'), x9: $t('{x} move a probe', { x: k('Alt ← → ↑ ↓') }), x10: $t('the plane') })}</p>
       <p>${$t(`<b>Reading the sound.</b> Silence means nothing is changing under the probe. More notes a second means arg <i>F</i> is turning faster; a faster run is never louder, and the note repeated while the colour holds comes at most 8 times a second. The lines heard are the colour key's sectors, which <b>Tiles</b> and <b>Contours</b> draw. Left and right are only where the probe is on the screen: they say nothing about <i>F</i>. In Glide the voice is louder where |<i>F</i>| is larger. <b>Listen along</b> walks a curve at 250 screen pixels a second at the current zoom. Everything you hear is caused by <i>F</i> through this fixed map; the instruments, the room and a safety limiter are the only choices added.`)} ${$t(`A known limit: within a few pixels of a zero, arg <i>F</i> turns so fast that a trembling finger can cross a colour line and play a note.`)}</p>
       ${EX.some((ex) => exOk(ex) && ex.song) ? `<p>${$t(`<b>A curve as a melody.</b> <b>Listen along</b>, in a curve's menu, walks the curve at an even pace and plays what the pointer would play there: a note for each colour line arg <i>F</i> crosses, louder where |<i>F</i>| is larger, and a crack at each branch cut. A closed loop's last note is its winding number. The example “In the Hall of the Mountain King” (after Edvard Grieg) is a function: along the unit circle its arg <i>F</i> rises in steps, one for each note of the theme, so the colour lines it crosses are the melody, and nothing else is added. Each step is a pair of branch points, one just inside the circle and one just outside, so |<i>F</i>| stays constant along it. Each lap of the circle plays the theme twice, the second time faster, and the branch cut just before each downbeat is the drum.`)}</p>
       <p style="display:flex;align-items:center;gap:12px"><img class="guide-piece" alt="" width="96" height="64" style="flex:none;border-radius:6px;border:1px solid var(--line);background:var(--well)"><button class="btn" type="button" data-play="piece">${$t('Open and play “In the Hall of the Mountain King”')}</button></p>` : ''}
@@ -427,8 +425,6 @@ const Examples = (() => {
       <h3>${$t(`Keys`)}</h3>
       <table class="keys">${keys.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table>${I18N.lang === 'en' ? '' : `<p>${$t('Letter keys work in any keyboard layout: what counts is the key, not the letter it types.')}</p>`}`;
     if (touchUI()) guideTouch(m);
-    // (the classic view has no deformation: its guide leaves out the Deformation section)
-    if (!exSv()) { const dh = [...m.querySelectorAll('h3')].find((x) => x.textContent.trim() === $t('Deformation')); if (dh) { for (let e = dh.nextElementSibling; e && e.tagName !== 'H3';) { const nx = e.nextElementSibling; e.remove(); e = nx; } dh.remove(); } }
     guideNav(m, close);
     for (const el of m.querySelectorAll('[data-tex]')) TeX.set(el, el.dataset.tex);
     const pb = m.querySelector('[data-play="piece"]');
@@ -446,7 +442,7 @@ const Examples = (() => {
 
   function init(api) {
     A = api;
-    ({ EX, TeX, applyLayout, armOutside, blankState, chainRebuilt, buildShapeList, cauchyCache, closePalette, commit, drawScene, dropAllGPU, dropShapeGPU, exLabelSync, exThumbs, exWait, fitPane, focusBack, focusKey, markOpener, morph, nSteps, newShape, onPaneResize, placePop, popOpenedFrom, rebuild, setFocus, setSel, setState, snd, sndIsSong, sndPieceHint, sndPlayPiece, sndPtsKey, sndStopPlay, stageMap, touchUI, undoToast, viewBox, viewMem, pushShape, pushStep, pushTarget, setShapes, setSteps, setTargets, setParams, setOpt, deleteOpt } = api);
+    ({ EX, TeX, applyLayout, armOutside, blankState, chainRebuilt, buildShapeList, cauchyCache, closePalette, commit, drawScene, dropAllGPU, dropShapeGPU, exLabelSync, exThumbs, exWait, fitPane, focusBack, focusKey, markOpener, morph, nSteps, newShape, onPaneResize, placePop, popOpenedFrom, rebuild, setFocus, setSel, setState, snd, sndIsSong, sndPieceHint, sndPlayPiece, sndPtsKey, sndStopPlay, stageMap, touchUI, undoToast, viewBox, viewMem, pushShape, pushStep, pushTarget, setShapes, setSteps, setTargets, setParams, setOpt, setDeform } = api);
   }
   return { init, exFitTo, exOk, firstExample, loadExample, retryExampleThumbs, openGallery, openGuide };
 })();

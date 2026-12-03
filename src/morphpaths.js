@@ -250,7 +250,7 @@ const MorphPaths = (() => {
       // and the turn there: a turn over PATHS.vee (120) degrees, or over 100 with a short leg, is a doubled-back V that
       // reads as two paths flowing into one point (rejected); a milder turn costs a little. On a small pane every step's
       // leg must reach the arrowhead limit (stubPx), as a whole path must: a shorter leg crowds its arrowhead and the bar
-      // onto a V (Strip to disk on a phone kept one 44 px path with two arrowheads and a bar)
+      // onto a V (Strip to disc on a phone kept one 44 px path with two arrowheads and a bar)
       const pk = [];
       let turn = 0, vee = false;
       if (mt.seq) {

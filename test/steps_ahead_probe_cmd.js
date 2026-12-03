@@ -1,10 +1,12 @@
 // The render-ahead cost probe (#2738): after a glide of a chain whose frame cost is not known, svAheadProbe draws AHEAD_PROBE
 // of its frames off-screen in idle moments and times them. Each frame is a whole frame waited on to the GPU's finish, so a probe
 // that starts again after every glide puts that work between the user's glides. Two cases:
-// - inexact: regions of planes 1-3 pulled back to z, one of them unbounded (the perf suite's stages3), whose frames between two
-//   planes are not the inverse pass's ('mesh: unbounded shape …'): the first probe draws at most AHEAD_PROBE − 1 frames it
+// - inexact: regions of planes 1-3 pulled back to z (the perf suite's stages3), its glides forced onto the carried meshes
+//   (__cmwForceForward(['__svGlide']): Everywhere the inverse pass draws them, by the far cover of the whole plane through
+//   z², #2823), so its frames between two planes are not the inverse pass's ('mesh: forced forward'): the first probe draws at most AHEAD_PROBE − 1 frames it
 //   times and AHEAD_TRIES it rejects, gives up as not exact and marks its glide (the chain and the steps it crosses); the glides after it draw no probe frame (the probes' frame count stays put, and no
-//   motion is held for frames ahead: it starts in the press's own task). Control: the first probe drew frames;
+//   motion is held for frames ahead: it starts in the press's own task), and with no cost pinned the view says why they play
+//   live ("… a frame could not be prepared exactly."), once. Control: the first probe drew frames;
 // - by glide: a chain with a d/dz step (z^-2, then d/dz), whose glides into the d/dz plane are never the inverse pass's while
 //   its other glides are: a probe after 1 -> 2 gives up and marks that glide; 2 -> 1, across the same step, is not probed
 //   again; 1 -> 0 is, and its probe ends with the chain's cost;
@@ -33,7 +35,7 @@ const openState = async (tag, state) => {
   await goOk(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
   const r = await settled({ only: true, max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
   if (!r.ok) throw new Error('the page hooks are not up after the navigation: ' + JSON.stringify(r));
-  await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }), 1`);
+  await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }), 1`);
   await settled({ only: true, max: WAIT_MS, until: '!__cmwSteps().moving && __cmwSteps().ready.ready' });
 };
 const probe = () => ev('__cmwSteps().aheadProbe');
@@ -51,6 +53,7 @@ await view(1200, 800, false, false);
 // ---- inexact: the chain's frames are not exact; its probe gives up once, and later glides draw no probe frame ----
 {
   await openState('probeinx', INEXACT);
+  await ev(`__cmwForceForward(['__svGlide']); 1`);
   const last = await ev('__cmwSteps().planes.length - 1');
   await glide(last);
   await probeEnds();
@@ -59,6 +62,8 @@ await view(1200, 800, false, false);
   ok('inexact (control): the first probe drew frames', !!p1 && p1.drawn > 0, p1);
   ok('inexact: the first probe gives up as not exact, and marks its glide', !!p1 && p1.state === 'gave up' && p1.why === 'not exact' && p1.inexact === true, p1);
   ok(`inexact: it drew at most AHEAD_PROBE − 1 + AHEAD_TRIES (${AHEAD_PROBE - 1 + AHEAD_TRIES}) frames`, !!p1 && p1.drawn <= AHEAD_PROBE - 1 + AHEAD_TRIES, p1 && p1.drawn);
+  // (every text the steps view's live region says from here on, in window.__live)
+  await ev(`(() => { window.__live = []; const el = document.querySelector('#stage > .sr-only[aria-live]'); new MutationObserver(() => __live.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true }); return 1; })()`);
   const starts = [];
   for (const to of [0, last, 0]) {
     starts.push(await glide(to));
@@ -71,6 +76,11 @@ await view(1200, 800, false, false);
   ok('inexact: three more glides draw no probe frame', !!p2 && !!p1 && p2.drawn === p1.drawn, { before: p1 && p1.drawn, after: p2 && p2.drawn });
   ok('inexact: each of them starts in the press\'s own task (no wait for frames ahead)', starts.every((s) => s.anim), starts);
   ok('inexact: the chain\'s cost stays unknown', (await ev('__cmwSteps().aheadCost')) === null, await ev('__cmwSteps().aheadCost'));
+  // (no cost pinned: the glide marked by the probe says why it plays live, once for the chain's steps, after its arrival words)
+  const said = await ev('__live.slice()'), NOTE = 'The glide draws as it goes: a frame could not be prepared exactly.';
+  info.inexact.said = said;
+  ok('inexact: with its cost unknown, the marked glide says why it plays live, after the words it says on arrival', said.some((x) => x.endsWith('. ' + NOTE) && x !== NOTE), said);
+  ok('inexact: it says so once over the three glides', said.filter((x) => x.includes(NOTE)).length === 1, said);
 }
 
 // ---- by glide: the mark is the glide's, so a chain's exact glides are still probed ----

@@ -128,7 +128,7 @@
   // sing, a start Newton's method does not settle on is refined to its singular point: where |F| there is past
   // SV_SING_BIG, by its nearest peak of |F|; else (and where that finds none) by svSingNewton, which finds a root's
   // point (√ of a Möbius step at its pole) from a grid whose |F| next to it is small
-  function* svPolesIn(F, box, n, lim, E, sing = false) {
+  function* svPolesIn(F, box, n, lim, E, sing = false, lap = false) {
     const dx = (box.x1 - box.x0) / n, dy = (box.y1 - box.y0) / n, M = [];
     yield* svPoleTick(E);
     for (let j = 0; j <= n; j++) {
@@ -153,6 +153,18 @@
     }
     ratio.sort((u, v) => v[0] - u[0]);
     for (const [, i, j] of ratio.slice(0, SV_POLE_TOP)) if (!starts.some(([a, b]) => a === i && b === j)) starts.push([i, j]);
+    // (lap: and the SV_POLE_TOP points where log |F| is most below its four neighbours' mean, its discrete Laplacian: log |F|
+    // is harmonic away from F's zeros and poles, so a pole stands out there even where |F| grows faster beside it, as
+    // zeta's does towards Re z -> -infinity, which no maximum of |F| or of its ratio shows)
+    if (lap) {
+      const L = (i, j) => Math.log(M[j * (n + 1) + i]), dips = [];
+      for (let j = 1; j < n; j++) for (let i = 1; i < n; i++) {
+        const d = L(i - 1, j) + L(i + 1, j) + L(i, j - 1) + L(i, j + 1) - 4 * L(i, j);
+        if (Number.isFinite(d)) dips.push([d, i, j]);
+      }
+      dips.sort((u, v) => u[0] - v[0]);
+      for (const [d, i, j] of dips.slice(0, SV_POLE_TOP)) if (d < 0 && !starts.some(([a, b]) => a === i && b === j)) starts.push([i, j]);
+    }
     const out = [];
     for (const [i, j] of starts) {
       let p = yield* svPoleAt(F, at(i, j), lim, E);
@@ -160,29 +172,61 @@
       // (svSingNewton starts SV_SING_OFF of a cell off the grid's point: a root's cut through a Möbius step's pole runs
       // along a grid line where the pole is on an axis (the dipole's), and a start on it reads differences across it)
       if (!p && sing) p = yield* svSingNewton(F, C(box.x0 + (i + SV_SING_OFF[0]) * dx, box.y0 + (j + SV_SING_OFF[1]) * dy), lim, SV_SING_BIG, E);
+      if (p && lap && !(yield* svPoleGrows(F, p, E))) continue;
       if (p && !out.some((q) => CX.abs(CX.sub(p, q)) < 1e-6 * (1 + CX.abs(p)))) out.push(p);
     }
     return out;
   }
+  // whether |F| grows towards p as a pole's does, at least 3 times from 10 d to d off it (a simple pole's 10 times): where
+  // |F| is huge and smooth (zeta's towards Re z -> -infinity), 1 / F is under Newton's tolerance with no pole there
+  function* svPoleGrows(F, p, E) {
+    yield* svPoleTick(E);
+    const d = 1e-4 * (1 + CX.abs(p)), at = (r) => { try { const w = F(CX.add(p, C(r, 0))); return w && CX.isFin(w) ? CX.abs(w) : Infinity; } catch (e) { return NaN; } };
+    const a = at(d), b = at(10 * d);
+    return a === Infinity || a > 3 * b;
+  }
   // a seed step's search for P's map F: svPolesIn over the camera's window and the coarse box, the SV_POLE_MAX nearest
   // the key's window's centre
   function* svPolesNear(F, P) {
-    const fine = yield* svPolesIn(F, P.win, SV_POLE_GRID, P.box, P.E), coarse = yield* svPolesIn(F, P.box, SV_POLE_GRID / 2, P.box, P.E);
-    return fine.concat(coarse).sort((p, q) => CX.abs(CX.sub(p, P.cz)) - CX.abs(CX.sub(q, P.cz))).slice(0, SV_POLE_MAX);
+    const fine = yield* svPolesIn(F, P.win, SV_POLE_GRID, P.box, P.E, false, !!P.src), coarse = yield* svPolesIn(F, P.box, SV_POLE_GRID / 2, P.box, P.E, false, !!P.src);
+    // (read on the plane before the step (P.src = b - 1): and Newton's method from beside each pole the step declares (its
+    // map's own, on that plane), so a pole next to a zero is found whatever the grid: a straight line's poles are its
+    // map's at every t > 0, a zoom path's start there and move. Wherever it is, not only in the grids' box: the frame
+    // reads the whole plane's stretched cells out to infinity, so a pole's term in the key never comes in with a jump as
+    // the box moves past it)
+    // (a zoom path's pole moves with t: it is followed from where a seed step found it last, P.ownAt, then from the declared
+    // place; each start's Newton stays within a tenth of 1 + |start| of it)
+    const own = [], bk = P.src && P.src >= P.b - 1 ? built[P.b - 1] : null, at = P.ownAt || (P.ownAt = new Map());
+    for (const q of (bk && bk.poles) || []) {
+      if (!q || !CX.isFin(q)) continue;
+      const k = q.re + ',' + q.im;
+      let p = null;
+      for (const z of at.has(k) ? [at.get(k), q] : [q]) {
+        const e = 1e-3 * (1 + CX.abs(z)), B = { x0: z.re - 100 * e, x1: z.re + 100 * e, y0: z.im - 100 * e, y1: z.im + 100 * e };
+        if ((p = yield* svPoleAt(F, CX.add(z, C(e, e)), B, P.E))) break;
+      }
+      if (!p) continue;
+      // (where it is the declared pole, that pole itself: Newton's few ulps from it change with t, and with them the
+      // polar ring's id, so each seed step would build its own polar mesh)
+      p = CX.abs(CX.sub(p, q)) < 1e-6 * (1 + CX.abs(q)) ? q : p;
+      at.set(k, p);
+      own.push(p);
+    }
+    return own.concat(fine, coarse).filter((p, i, a) => a.findIndex((q) => CX.abs(CX.sub(p, q)) < 1e-6 * (1 + CX.abs(p))) === i).sort((p, q) => CX.abs(CX.sub(p, P.cz)) - CX.abs(CX.sub(q, P.cz))).slice(0, SV_POLE_MAX);
   }
   // the tracks of the glide's poles to plane b for the window w: {tr: [[z or null] x (SV_POLE_K + 1)], k: the next
   // step of t to make}, made by svPoleGen. Keyed by the chain up to plane b (the glide's map is h_{b,t} after the steps
   // before b): an edit after plane b keeps them
-  function svPoleTracks(b, w) {
+  function svPoleTracks(b, w, src = 0) {
     // (the fine grid over the camera's window, what the view shows, a quarter wider each side: clipWin, kept while the
     // view stays inside it, can be many times larger after a zoom out and back, and its grid's cells too coarse to have
     // a point by a pole that has just come out of a cut)
     const v = S.srcView, hw = 0.75 * paneL.w / v.s, hh = 0.75 * paneL.h / v.s, cam = { x0: v.cx - hw, x1: v.cx + hw, y0: v.cy - hh, y1: v.cy + hh };
-    const key = [b, chainSig[b], w.x0, w.x1, w.y0, w.y1, cam.x0, cam.x1, cam.y0, cam.y1].join('|');
+    const key = [src, b, chainSig[b], w.x0, w.x1, w.y0, w.y1, cam.x0, cam.x1, cam.y0, cam.y1].join('|');
     if (svPoleMemo.has(key)) return svPoleMemo.get(key);
     const ex = (f) => ({ x0: w.x0 - f * (w.x1 - w.x0), x1: w.x1 + f * (w.x1 - w.x0), y0: w.y0 - f * (w.y1 - w.y0), y1: w.y1 + f * (w.y1 - w.y0) });
-    const Fp = stageF(b - 1), E = { n: 0, at: 0 };
-    const P = { key, b, sig: chainSig[b], tr: [], k: 0, gen: null, found: null, seek: null, E, box: ex(3), win: cam, big: 4 * Math.hypot(w.x1 - w.x0, w.y1 - w.y0) / 2, cz: C((w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2),
+    const Fp = !src ? stageF(b - 1) : src >= b - 1 ? (z) => z : rangeF(src, b - 1), E = { n: 0, at: 0 };
+    const P = { key, b, src, sig: chainSig[b], tr: [], k: 0, gen: null, found: null, seek: null, E, box: ex(3), win: cam, big: 4 * Math.hypot(w.x1 - w.x0, w.y1 - w.y0) / 2, cz: C((w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2),
       Ft: (t) => { const H = homF(b, t); return (z) => { E.n++; return H(Fp(z)); }; } };
     if (svPoleMemo.size >= 16) svPoleMemo.clear();
     svPoleMemo.set(key, P);
@@ -251,7 +295,27 @@
     if (P.k > SV_POLE_K) return;
     if (!P.gen) P.gen = svPoleGen(P);
     svPoleRun(P.gen, P.E, ms, kind, P);
-    if (P.k > SV_POLE_K) svPoleLast.set(P.b, P);
+    if (P.k > SV_POLE_K && !P.src) svPoleLast.set(P.b, P);
+  }
+  // the poles svPolesNow(P, t) gives for the glide into plane b read on plane src (svCarrySrc's), its search run to its
+  // end through its pauses: a ring size's search (svRingSize) makes them, so the frame's key finds them made
+  function* svPolesSrc(b, t, src) {
+    const P = svPoleTracks(b, svSrcWin(b).win, src), j = Math.min(SV_POLE_K, Math.round(t * SV_POLE_K / SV_POLE_SEED) * SV_POLE_SEED);
+    if (P.foundAt && P.foundAt.has(j)) return P.foundAt.get(j);
+    let poles = [];
+    try { poles = yield* svPolesNear(P.Ft(j / SV_POLE_K), P); } catch (e) { poles = []; }
+    P.found = { j, poles }; P.seek = null;
+    (P.foundAt || (P.foundAt = new Map())).set(j, poles);
+    return poles;
+  }
+  // svPolesSrc's poles in a frame: those made, else svPolesNow's slice of the search (fr.partial set while it has not ended)
+  function svPolesSrcNow(b, t, src, fr) {
+    const P = svPoleTracks(b, svSrcWin(b).win, src), j = Math.min(SV_POLE_K, Math.round(t * SV_POLE_K / SV_POLE_SEED) * SV_POLE_SEED);
+    if (P.foundAt && P.foundAt.has(j)) return P.foundAt.get(j);
+    const poles = svPolesNow(P, t);
+    if (P.found && P.found.j === j) { (P.foundAt || (P.foundAt = new Map())).set(j, poles); return poles; }
+    fr.partial = true;
+    return poles;
   }
   // the poles near t of P's map while its tracks are not whole: a seed step's search at the tracks' seed step nearest t
   // (at most SV_POLE_K / SV_POLE_SEED + 1 searches a glide, those the whole tracks make anyway), SV_POLE_BUDGET ms of it
@@ -260,6 +324,8 @@
   function svPolesNow(P, t) {
     const j = Math.min(SV_POLE_K, Math.round(t * SV_POLE_K / SV_POLE_SEED) * SV_POLE_SEED);
     if (P.found && P.found.j === j) return P.found.poles;
+    // (the seed steps svPolesSrc made, each kept: a glide's ring sizes make them a twentieth after another)
+    if (P.foundAt && P.foundAt.has(j)) return P.foundAt.get(j);
     const ps = globalThis.__svPathStats, t0 = performance.now();
     if (!P.seek || P.seek.j !== j) {
       P.seek = { j, gen: (function* () { try { return yield* svPolesNear(P.Ft(j / SV_POLE_K), P); } catch (e) { return []; } })() };
@@ -289,6 +355,29 @@
       if (P.k <= SV_POLE_K) return P;
     }
     return null;
+  }
+  // The inverse pass's ties on a frame of the glide into plane b at u (GLR.drawInverse's tieW and tieRot, #2883): where
+  // plane b's map has a rotation (svTies: its order n about the key's centre, the rest resolve's own test) that the steps
+  // before it lack, as cos(z³)'s order 6 over z³'s order 3, its sheets z and -z tie at rest and the tie order decides,
+  // while the glide's map, not yet symmetric, sets their keys c (1 - u) apart and the key decides: on arrival the front
+  // sheet would change at once over a region. The frame ties the rotation's partners instead (Inverse.order's orbit): keys
+  // within the keep band SV_TIE_GLIDE_W s(u) of each other, angles within tau of a multiple of 2 pi / n and distances from
+  // the centre within the factor e^tau of each other, tau = min(SV_TIE_GLIDE_TAU s(u), SV_TIE_GLIDE_K sqrt(1 - u)), s the
+  // smoothstep from u = 1/2 to 1 (0 up to 1/2: the frames from the departure are unchanged). Two errors are left, both
+  // shrinking as 1 - u, so none snaps on arrival: what stays untied, where the steps before b have a small derivative
+  // (|z|³ below pi (1 - u) / (3 tau) about z³'s 0, its image as small), and the next layer tied as partners near a
+  // critical value of the map, where its preimages meet the front's at the partners' angles (cos's -1: z³ = a and
+  // -(2 pi - a), distances within e^tau where |pi - a| is under about 3 pi tau / 2). The tolerance's sqrt(1 - u) keeps
+  // both under a pixel at u = 0.999 at the default scale. Null elsewhere (TIE_D's band, no orbit)
+  // (svTieGlideOn: false for a test's frames with TIE_D's band throughout, __cmwSteps({ tieGlide: false }))
+  const SV_TIE_GLIDE_W = 0.05, SV_TIE_GLIDE_TAU = 0.1, SV_TIE_GLIDE_K = 0.5;
+  let svTieGlideOn = true;
+  function svGlideTie(b, u) {
+    if (!svTieGlideOn || !(u > 0.5 && u < 1)) return null;
+    const k = svSheetKey(b), n = svTies({ mode: 0 }, b, k);
+    if (!(n > svTies({ mode: 1 }, b, k))) return null;
+    const x = 2 * u - 1, s = x * x * (3 - 2 * x), w = k.win;
+    return { tieW: SV_TIE_GLIDE_W * s, tieRot: [(w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2, n, Math.min(SV_TIE_GLIDE_TAU * s, SV_TIE_GLIDE_K * Math.sqrt(1 - u))] };
   }
   // Whether the glide into plane b moves through entire maps alone, so its map h_{b,t} after the steps before b has no
   // pole at any t: step b is a polynomial step, whose homotopy has none (Inverse.polyHom: a root power, a zoom, or a

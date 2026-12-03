@@ -100,7 +100,7 @@
     const h = svInvPaths(b, u, globe ? 'globe' : 'flat', { r: null }, null, false, scope);
     if (!h) return null;
     const carry = svCarryStyle(svT()), offView = !!scope && scope !== SV.scope;
-    return { h, sts: h.paths.map((p, i) => Object.assign(globe ? Object.assign({ viewKind: 'globe' }, svInvArg(paneL, p, h.list[i], carry)) : svInvStateArg(h, i, b, u), { offView })) };
+    return { h, sts: h.paths.map((p, i) => Object.assign(globe ? Object.assign({ viewKind: 'globe' }, svInvArg(paneL, p, h.list[i], carry), svGlideTie(b, u)) : svInvStateArg(h, i, b, u), { offView })) };
   }
   // the inverse paths of plane b's carried colour at rest as svCarryExact draws it, and their programs' states (sts,
   // GLR.inverseState's arguments, with the rest's look: the slider's opacity, which picks the B class): {h, sts}; h null
@@ -159,7 +159,7 @@
     const key = svInvWarmKey;
     svIdle(() => {
       if (key !== svInvWarmKey || !svInvJobs.length) return;
-      if (key !== svInvKey()) { svInvJobs = []; return; }
+      if (key !== svInvKey()) { svInvJobs = []; requestRender('L'); return; }
       if (interacting() || svGliding() || typingHold() > 0) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
       const now = performance.now();
       if (!svReady(null, false, svNextSteps()).rest) { svInvReadyAt = 0; setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
@@ -236,7 +236,7 @@
   // instead). False for no steps, elsewhere and on any other renderer. The paths are kept for what svInvListKey names
   let svNoCarryMemo = { key: '', h: new Map() };
   function svGlideNoCarry(G) {
-    if (!G || !G.length || !GLR.slowLinks || !GLR.slowLinks() || !GLR.inverseState || SV.surf !== 'plane' || !lFlat() || S.homAll) return false;
+    if (!G || !G.length || !GLR.slowLinks || !GLR.slowLinks() || !GLR.inverseState || SV.surf !== 'plane' || !lFlat() || homAll()) return false;
     try {
       const key = svInvListKey();
       if (svNoCarryMemo.key !== key) svNoCarryMemo = { key, h: new Map() };

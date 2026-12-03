@@ -19,7 +19,7 @@
   const look = (o) => Object.assign({}, LOOK, o || {});
   const SCENES = {
     strip: {
-      name: 'Strip to disk', view: { cx: 0, cy: 0, s: 52 }, look: look(),
+      name: 'Strip to disc', view: { cx: 0, cy: 0, s: 52 }, look: look(),
       shapes: [{ kind: 'formula', expr: '|\\Im z|<\\frac{\\pi}{2}' }, { kind: 'line', a: [0, 0.8], b: [1, 0.8] }, { kind: 'point', p: [0, 0], label: 'z₀' }],
       steps: [{ type: 'exp', params: {} }, { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' } }],
     },
@@ -421,9 +421,9 @@
     formula: '#secFormula', shapes: '#secShapes',
     // (D3: the phone's context bar, while a construction tool is in hand: its Undo pick)
     ctxUndo: () => vis1('.ph-ctx[data-k="construct"] .ph-cb'),
-    // (on the laptop the regions' display is behind X's Regions button in the pane head: the open
-    // popover, or the button; on a phone the Display sheet's section)
-    display: () => (document.documentElement.classList.contains('ph') ? document.querySelector('#regionsBox') : document.querySelector('.pat-pop') || document.querySelector('#leftFoot .pat-btn')),
+    // (the regions' display: on a phone the Display sheet's section, on a laptop the section in the head's ⋯ pop-up
+    // while it is open)
+    display: () => (document.documentElement.classList.contains('ph') ? document.querySelector('#regionsBox') : vis1('#regionsBox')),
     // (on a phone the chain, its Add tile and F are rows of the chain sheet; while it is closed, its "N steps ▾"
     // button in the chain bar, which opens it)
     chain: '.pipe-wrap', panes: '#panes', paneL: '#paneL',
@@ -444,7 +444,7 @@
     phaseStyle: '#dcSeg',
     // X's Display options button (the head's ⋯, when the Phase style or Landscape's options do not fit
     // the head); INTEGRATION.md: the fallback of phaseStyle
-    leftOpts: '#leftFoot .opts-btn:not(.pat-btn)',
+    leftOpts: '#leftFoot .opts-btn',
     // the Inspector's Selection (the selected step's editor), its Parameters (shared numbers), the F tile that
     // closes the chain
     inspector: '#propsPanel .insp-sel', params: () => document.querySelector('#propsPanel .prm') || document.querySelector('#propsPanel .insp-params'),

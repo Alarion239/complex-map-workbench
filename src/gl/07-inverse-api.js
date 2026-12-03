@@ -210,14 +210,15 @@
   // (the carried variants compile the current chain in, invCarrySrc: their key names it, as a forward program's does,
   // so a chain with the same inverse ops never draws with another chain's code)
   const carryKey = (extra) => (extra && extra.carry ? (extra.staged ? 'carrystaged' : extra.whole ? 'carrywhole' : 'carry') + (extra.cz ? 'cz' : '') + ':' + cur.key : '');
-  // (two parts: the chain and the declaration before INV_HEAD, which calls it; dcolor after it, which declares uDpr)
+  // (two parts: the chain, the walk's plane uGs (read by INV_HEAD's staged test too) and the declaration before INV_HEAD,
+  // which calls it; dcolor after it, which declares uDpr)
   function invCarrySrc(info) {
-    return '#define IX_CARRY 1\n' + info.source + 'vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY);\n';
+    return '#define IX_CARRY 1\nuniform int uGs;\n' + info.source + 'vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY);\n';
   }
   // (cz: the Cauchy style's variant, CARRY_CAUCHY; without it the function has none of CAUCHY_CORE)
   function invCarryFns(cz) {
     if (!cz) return DCOLOR.replace('uniform float uDpr;', '') + glsl`
-uniform int uGs; uniform int uGt; uniform bool uGan;
+uniform int uGt; uniform bool uGan;
 vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
 #ifdef IX_REPT
   // a REPT plan whose map is its step's own (ixRepOwn): its member maps to the pixel's own w through its stages (uIxA,
@@ -235,14 +236,14 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   if (uGs < uGt) {
     bool an = uGan && dot(dX, dX) > 0.0;
     vec2 wbx, wby;
-    ixChain3(z, dX, dY, uGs, uGt, an, false, w, wx, wy, wbx, wby);
+    ixChain3(z, dX, dY, uGs, uGt, an, 2, w, wx, wy, wbx, wby);
     if (an) wy = cmul(cdiv(wx, dX), dY);
   }
   return dcolorD(w, wx, wy);
 }
 `;
     return DCOLOR.replace('uniform float uDpr;', '') + CAUCHY_CORE('sw', 'uCEdges') + `
-uniform int uGs; uniform int uGt; uniform bool uGan; uniform int uCT; uniform vec2 uEdgeO;
+uniform int uGt; uniform bool uGan; uniform int uCT; uniform vec2 uEdgeO;
 ` + CARRY_W + glsl`
 vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   if (!zf) return vec3(0.96078);   // a point at infinity: dcolor's +-infinity
@@ -506,15 +507,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (x1 > x0 && y1 > y0) {
       const Q = program('invUp');
       if (Q) {
-        use(Q);
         gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, y0, x1 - x0, y1 - y0);
-        gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, halfTex);
-        u1i(Q, 'uHalf', 5);
-        u4f(Q, 'uVp', vpX, vpY, fw, fh);
-        u2f(Q, 'uHalfSz', hb.hw / halfW, hb.hh / halfH);
-        gl.bindVertexArray(empty());
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-        gl.bindVertexArray(null);
+        upDraw(Q, halfTex, [vpX, vpY, fw, fh], [hb.hw / halfW, hb.hh / halfH]);
       }
     }
     if (hb.scOn) { gl.enable(gl.SCISSOR_TEST); gl.scissor(...hb.prevSc); } else gl.disable(gl.SCISSOR_TEST);
@@ -567,6 +561,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // texel for texel (the steps view's plots under a glide's carried colour, which are the same in every frame of the
   // glide). slot -> { tex, fbo, w, h }; a lost context forgets them
   const layers = new Map();
+  // (the slot layerInto draws into, or null: a layer drawn back never reads it, which would be a feedback loop)
+  let layerTarget = null;
   // the frame drawn so far (its fw x fh pixels at the viewport) into slot's texture -> true; false when it cannot be kept
   function layerKeep(slot) {
     if (!ok || lost || preActive) return false;
@@ -585,8 +581,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // layer kept without a frame to copy it from (the steps view's front-to-back glide, whose frame starts empty) ->
   // true; false when it cannot be kept (a frame of a stage's viewport included)
   function layerInto(slot) {
-    if (slot === null) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); return true; }
+    if (slot === null) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); layerTarget = null; return true; }
     if (!ok || lost || preActive || vpX || vpY) return false;
+    layerTarget = slot;
     gl.bindFramebuffer(gl.FRAMEBUFFER, layerOf(slot).fbo);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
@@ -613,35 +610,56 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // slot's picture drawn into the frame in place of what is there (invUp at the frame's own size: each pixel its texel),
   // or with under, under what the frame holds (premultiplied destination-over, drawColorPlot's under). With k, the layer
   // of a frame k times smaller each way (ceil(fw / k) x ceil(fh / k): the steps view's half-resolution colour layer),
-  // scaled up bilinearly: its texel (x, y) covers the frame's pixels [k x, k x + k) x [k y, k y + k) -> true; false when
-  // there is none of that size or the program cannot draw
-  function layerDraw(slot, under, k = 1) {
-    const L = layers.get(slot);
-    if (!ok || lost || preActive || !L || L.w !== Math.ceil(fw / k) || L.h !== Math.ceil(fh / k)) return false;
+  // scaled up bilinearly: its texel (x, y) covers the frame's pixels [k x, k x + k) x [k y, k y + k). With mix ({ slot, w }, at k 1),
+  // the picture drawn is 1 - w of slot's and w of mix.slot's, texel for texel, in every channel (premultiplied: a weighted mean
+  // of two pictures), in the same one draw. With at {k, dx, dy}: a layer of the frame's size, scaled by at.k and moved, its
+  // device pixel (x, y) from the top left drawn at (x k + dx, y k + dy), bilinearly, and nothing outside its rectangle (the
+  // steps view's wait for a table, glideRevWaitDraw) -> true; false when there is none of that size or the program cannot draw
+  function layerDraw(slot, under, k = 1, mix = null, at = null) {
+    const L = layers.get(slot), M = mix && layers.get(mix.slot);
+    if (!ok || lost || preActive || !L || L.w !== Math.ceil(fw / k) || L.h !== Math.ceil(fh / k) || (at && !(at.k > 0))) return false;
+    if (slot === layerTarget || (mix && (k !== 1 || !M || M.w !== L.w || M.h !== L.h || mix.slot === layerTarget))) return false;
     const Q = program('invUp');
     if (!Q) return false;
-    use(Q);
     gl.activeTexture(gl.TEXTURE5);
     gl.bindTexture(gl.TEXTURE_2D, L.tex);
     const filter = (f) => { for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, f); };
-    if (k !== 1) filter(gl.LINEAR);
-    u1i(Q, 'uHalf', 5);
-    u4f(Q, 'uVp', vpX, vpY, fw, fh);
-    u2f(Q, 'uHalfSz', fw / (k * L.w), fh / (k * L.h));
+    const lin = k !== 1 || !!at;
+    if (lin) filter(gl.LINEAR);
     if (under) gl.blendFunc(gl.ONE_MINUS_DST_ALPHA, gl.ONE);
     else gl.disable(gl.BLEND);
-    gl.bindVertexArray(empty());
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.bindVertexArray(null);
+    // (at: the frame's rows go up from its bottom, so the picture's bottom row lands at fh - (fh k + dy) from it)
+    const x0 = at ? at.dx : 0, y0 = at ? fh - fh * at.k - at.dy : 0;
+    const draw = () => upDraw(Q, L.tex, [vpX + x0, vpY + y0, fw, fh], at ? [1 / at.k, 1 / at.k] : [fw / (k * L.w), fh / (k * L.h)], M ? M.tex : null, M ? mix.w : 0);
+    if (!at) draw();
+    else { const l = Math.floor(x0), b = Math.floor(y0); scissored([[l, b, Math.ceil(x0 + fw * at.k) - l, Math.ceil(y0 + fh * at.k) - b]], draw); }
     if (under) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     else gl.enable(gl.BLEND);
-    if (k !== 1) filter(gl.NEAREST);
+    if (lin) filter(gl.NEAREST);
     return true;
   }
   function layerDrop(slot) {
     const L = layers.get(slot);
     if (L && gl && !lost) { gl.deleteTexture(L.tex); gl.deleteFramebuffer(L.fbo); }
     layers.delete(slot);
+  }
+  // one invUp draw over the viewport vp ([x, y, w, h]) of tex, its texel at sz ([sx, sy]) times the pixel's place in vp: with
+  // mixTex, 1 - w of tex and w of mixTex's texel there (uMix, unit 6, which holds no texture without it, so that no sampler of
+  // the draw can name a texture the target holds; the uniforms change only where a mix begins or ends)
+  function upDraw(Q, tex, vp, sz, mixTex = null, w = 0) {
+    use(Q);
+    gl.activeTexture(gl.TEXTURE6);
+    gl.bindTexture(gl.TEXTURE_2D, mixTex);
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    u1i(Q, 'uHalf', 5);
+    u1i(Q, 'uMix', 6);
+    u1f(Q, 'uMixW', mixTex ? w : 0);
+    u4f(Q, 'uVp', ...vp);
+    u2f(Q, 'uHalfSz', ...sz);
+    gl.bindVertexArray(empty());
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindVertexArray(null);
   }
   // K (SPEC 4.2): the front count for the early stop and admission: 1 when alpha >= 0.999, else
   // ceil(ln(1/255) / ln(1 - alpha))
@@ -812,7 +830,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // on the plane, whole for the whole plane (wholeOf); else st.extra)
   function invArgs(st, rec) {
     const globe = st.viewKind === 'globe', look = st.look || {};
-    return { B: invB(look.alphaOwn ?? look.alpha ?? 1), globe, extra: st.carry ? carryExtra(st, !globe && stagedOf(st, rec), wholeOf(st, rec)) : st.extra };
+    // (a glide's frame with a keep band, st.tieW, keeps INV_B_MAX entries whatever its opacity: the rotation's partners, an
+    // orbit of up to 8 points (the steps view's svTies), all reach ixTieOrder)
+    return { B: st.tieW > 0 ? INV_B_MAX : invB(look.alphaOwn ?? look.alpha ?? 1), globe, extra: st.carry ? carryExtra(st, !globe && stagedOf(st, rec), wholeOf(st, rec)) : st.extra };
   }
   // the state of the program drawInverse(st) would draw with (st.staged: for a shape of a later plane; st.offView: invProgram's offView), nothing drawn: 'ready' (it or a ready B class of it
   // draws), 'pending' (still linking: drawInverse answers 'pending'), 'error' or 'none' (drawInverse cannot draw st);
@@ -875,21 +895,23 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // (a REPT plan draws in tiles through its accumulation target, reptDraw: never at half resolution. A plan with no REPT
     // op draws as any other, by a program that may hold one for another range, Inverse.rangeOpts: its walker leaves
     // that op inactive)
-    const isRept = !!P.loc.uIxRepHatch && st.plan.ops.some((o) => o.kind === 'REPT');
-    let half = !!st.half && !globe && !isRept;
+    const isRept = !!P.loc.uIxRepHatch && st.plan.ops.some((o) => o.kind === 'REPT'), cmake = st.coarse === 'make';
+    let half = (!!st.half || cmake) && !globe && !isRept;
     // (st.saturate: a flat draw at full resolution, not REPT, blended by SRC_ALPHA_SATURATE, in front of what the frame
     // holds: it adds its straight colour times min(its alpha, 1 - the frame's alpha), so passes drawn front to back into
     // a transparent frame sum disjoint coverage exactly (two halves of a pixel make it whole) and the first opaque one
     // wins. The 8-bit target clamps the alpha's sum at 1. A half-resolution draw is refused: its upsample composites
     // premultiplied). A saturate draw reads a cut edge's colour inside the cut (uCutIn)
-    if (st.saturate && st.half && !globe && !isRept) return 'nohalf';
+    // (st.tieW, st.tieRot: a glide's frame's keep band and rotation, uIxTieW and uIxRot, Inverse.keepBand's w and orbit's
+    // rot; absent elsewhere)
+    if ((st.saturate && st.half && !globe && !isRept) || (cmake && coarseRefused(P, st))) return 'nohalf';
     const sat = !!st.saturate && !globe && !isRept && !half;
-    if (half && (!P.warmHalf || !invUpWarm)) { half = false; P.warmHalfWanted = true; P.warmHalf = P.warmHalf && invUpWarm; }
+    if (half && !cmake && (!P.warmHalf || !invUpWarm)) { half = false; P.warmHalfWanted = true; P.warmHalf = P.warmHalf && invUpWarm; }
     // a pre-pass draw (beginHalfPre) is a half-resolution draw or none
     const pre = !!st.halfPre && preActive;
     if (st.halfPre && (!pre || !half)) return 'nohalf';
-    if (globe || !half) flushHalf();
-    const hw = half ? Math.max(1, Math.ceil(fw / 2)) : fw, hh = half ? Math.max(1, Math.ceil(fh / 2)) : fh;
+    if (globe || !half || cmake) flushHalf();
+    const hw = half ? Math.max(1, Math.ceil(fw / (st.coarseK || 2))) : fw, hh = half ? Math.max(1, Math.ceil(fh / (st.coarseK || 2))) : fh;
     gl.useProgram(P.p);
     if (!cur.invData || cur.invData.length !== 4 * inv.slots) { cur.invData = new Float32Array(4 * inv.slots); inv.fill(cur.invData); cur.invFill = inv; }
     else if (cur.invFill !== inv) { inv.fill(cur.invData); cur.invFill = inv; }
@@ -936,7 +958,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       const tn = e.tint || [0, 0, 0, 0];
       u4f(P, 'uTint', tn[0], tn[1], tn[2], tn[3]);
     }
-    u1f(P, 'uStageGrow', staged ? st.grow || 0 : 0);
+    u1f(P, 'uStageGrow', staged ? st.grow || 0 : 0); u1f(P, 'uIxTieW', st.tieW || 0); { const r = st.tieRot || [0, 0, 0, 0]; u4f(P, 'uIxRot', r[0], r[1], r[2], r[3]); } coarseUniforms(P, st, staged && !!st.edge, cmake);
     const win = st.prep.win;
     u4f(P, 'uWin', win.x0, win.y0, win.x1, win.y1);
     u1f(P, 'uWinR', st.prep.R); u1f(P, 'uWinRs', st.prep.rs);
@@ -1047,7 +1069,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // (a pre-pass precedes begin(), which leaves the pane unscissored)
     const scOn = pre ? false : half && halfOpen ? halfOpen.scOn : gl.isEnabled(gl.SCISSOR_TEST);
     const prevSc = pre ? null : half && halfOpen ? halfOpen.prevSc : (scOn ? gl.getParameter(gl.SCISSOR_BOX) : null);
-    if (half) {
+    if (cmake) coarseBind(hw, hh, P); else if (half) {
       if (!halfOpen || halfOpen.hw !== hw || halfOpen.hh !== hh || !!halfOpen.pre !== pre) {
         if (halfOpen) { flushHalf(true); gl.useProgram(P.p); }     // (the upsample bound its own program)
         gl.bindFramebuffer(gl.FRAMEBUFFER, halfTarget(hw, hh));
@@ -1082,7 +1104,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (sat) gl.blendFuncSeparate(gl.SRC_ALPHA_SATURATE, gl.ONE, gl.ONE, gl.ONE);
     try { gl.drawArrays(gl.TRIANGLES, 0, 3); } finally { if (sat) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
     invDraws++;
-    if (half) invHalfDraws++;   // the batch stays open: flushHalf upsamples it
+    if (cmake) coarseDone(fw, fh, hw, hh, scOn, prevSc); else if (half) invHalfDraws++;   // the batch stays open: flushHalf upsamples it
     else if (sc) {
       if (scOn) gl.scissor(...prevSc); else gl.disable(gl.SCISSOR_TEST);
     }
@@ -1472,8 +1494,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     flushHalf();
     let nFull = 0;
     for (const e of progs.values()) {
-      if (!invWarmable(e) || !e.p) continue;
-      if (!e.warm) { warmDraw(e, false); e.warm = true; nFull++; }
+      if (!e.p || !(invWarmable(e) || coarseHalfWanted(e))) continue;
+      if (!e.warm && invWarmable(e)) { warmDraw(e, false); e.warm = true; nFull++; }
       if (half && e.warmHalfWanted && !e.warmHalf && warmUpsample()) { warmDraw(e, true); e.warmHalf = true; e.warmHalfWanted = false; }
     }
     return nFull;
@@ -1489,12 +1511,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     use(Q);
     resetState();
     gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 1, 1);
-    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, halfTarget(Math.max(1, halfW), Math.max(1, halfH)) && halfTex);
+    const tex = (halfTarget(Math.max(1, halfW), Math.max(1, halfH)) && halfTex) || null;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(vpX, vpY, fw, fh);
-    u1i(Q, 'uHalf', 5); u4f(Q, 'uVp', -1e6, -1e6, 1, 1); u2f(Q, 'uHalfSz', 0, 0);
-    gl.bindVertexArray(empty());
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.bindVertexArray(null);
+    upDraw(Q, tex, [-1e6, -1e6, 1, 1], [0, 0]);
     gl.disable(gl.SCISSOR_TEST);
     invUpWarm = true;
     return true;
@@ -1507,7 +1526,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // 2: a program waits for its first (full-resolution) draw; 1: only half-resolution pipelines are wanted; 0: none
   const inverseColdState = () => {
     let s = 0;
-    for (const e of progs.values()) if (invWarmable(e)) { if (!e.warm) return 2; if (e.warmHalfWanted && !e.warmHalf) s = 1; }
+    for (const e of progs.values()) { if (invWarmable(e)) { if (!e.warm) return 2; if (e.warmHalfWanted && !e.warmHalf) s = 1; } else if (coarseHalfWanted(e)) s = 1; }
     return s;
   };
   const inverseColdWaiting = () => inverseColdState() > 0;
@@ -1653,7 +1672,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   }
 
   const api = {
-    init, begin, viewport, scissored, blit, layerKeep, layerInto, layerDraw, layerDrop, cauchyUsable, gpuDone, prestart, prestartModes, prestartNames, prestartCarry, carryNames, carryCauchyLinking, progStatus, discardChains, freeChain, chainStats, fillPointsStats, carryProbes, carryReserve, prestartLand, setStepsView, warmStatus, warmBarStep, GLOBE_PROGS, profile, setChain, drawGrid, drawRegion, carryPrep, carryLayers, carryLayersReserve, carryLayerFrames: () => layerFrames, carryResolve, carryResolveFrames: () => resFrames, carryResolveOrd: () => resOrd, carryDepthEnd, drawLines, drawColorPlot, drawLandscape, drawSphere, drawPreimage, carryState, refuseChain: (msg) => { if (!sideMode) { chainRefused = String(msg); lastError = chainRefused; } }, landLayerFrames: () => landLayerFrames,
+    init, begin, viewport, scissored, blit, layerKeep, layerInto, layerDraw, layerDrop, cauchyUsable, gpuDone, prestart, prestartModes, prestartNames, prestartCarry, carryNames, carryCauchyLinking, progStatus, discardChains, freeChain, chainStats, fillPointsStats, carryProbes, carryReserve, prestartLand, warmStatus, warmBarStep, GLOBE_PROGS, profile, setChain, drawGrid, drawRegion, carryPrep, carryLayers, carryLayersReserve, carryLayerFrames: () => layerFrames, carryResolve, carryResolveFrames: () => resFrames, carryResolveOrd: () => resOrd, carryDepthEnd, drawLines, drawColorPlot, drawLandscape, drawSphere, drawPreimage, carryState, refuseChain: (msg) => { if (!sideMode) { chainRefused = String(msg); lastError = chainRefused; } }, landLayerFrames: () => landLayerFrames,
     // exact images (SPEC 4.5): see packShapes, drawInverse, inverseStatus, timer, CostGuard above
     // whether a REPT draw answered 'pending' since the last call: { prog } (its second pass's tiles { done, total }, or
     // null), else null; reset by it (the pane's status, glStatusNote)
@@ -1692,13 +1711,13 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     get inverseInfo() { const v = cur.info && cur.info.inverse; return v ? { ok: !!v.ok, key: v.key, reason: v.reason || null, nOps: v.nOps || 0 } : null; },
     // draws made with an inverse program since load (tests, perf counters)
     get inverseDraws() { return invDraws; },
-    get inverseHalfDraws() { return invHalfDraws; },
+    get inverseHalfDraws() { return invHalfDraws; }, get inverseCoarseDraws() { return invCoarse; }, coarseCold,
     // globe passes drawn with a scissor (globeScissorOf) and their scissored device px (tests)
     get carriedGlobeGraticule() { return carriedGlobeGraticule; },
     get inverseGlobeScissors() { return { n: invGlobeSc, px: invGlobeScPx }; },
     // internals for tests: shader sources (REGION_FS byte identity, the parity page's recording program, every program's uniforms against
     // the texture units finishLink sets, SAMPLER_UNITS)
-    _src: { logK, DEFS, SAMPLER_UNITS, program: (name) => program(name), programSources: (name, mode) => sources(name, cur, mode || 0), warmCount, warmBarStep, REGION_FS: (s) => REGION_FS(!!s), PATTERN_SRC, INV_HEAD, INV_MAIN, IX_TIE_ORDER, LINE_VS, invB, invK, invSources: (B, globe, forms, extra, info) => invSources(info || cur.info, B, !!globe, forms || [], extra), invProgram, passData, invAltProgram,
+    _src: { logK, DEFS, SAMPLER_UNITS, program: (name) => program(name), programSources: (name, mode) => sources(name, cur, mode || 0), warmCount, warmBarStep, REGION_FS: (s) => REGION_FS(!!s), PATTERN_SRC, INV_HEAD, INV_MAIN, INV_CARRY, INV_CARRY_STAGED, INV_CARRY_WHOLE, IX_TIE_ORDER, IX_TIE_BAND, LINE_VS, invB, invK, invSources: (B, globe, forms, extra, info) => invSources(info || cur.info, B, !!globe, forms || [], extra), invProgram, passData, invAltProgram,
       // tests: every new inverse program gets a unique uniform (a cold compile and first draw, SPEC 13.12)
       set coldCompiles(v) { coldNonce = v ? Math.max(1, coldNonce) : 0; }, get coldCompiles() { return coldNonce > 0; } },
     createMesh, createSkip, setSkip, createLines, destroy, alphaOnly, writeMask, clearRGB, keepInAlpha, dropCached, releaseLandscape: landRelease, createPreMesh, setPreW, setPrePos, PRE_LN, drawPreMapped, get preBytes() { return preBytes; }, M4, camera, globeLimb, clearOfLimb, landGeom, fitDist, hexRGB, phaseRGB, paletteRGB, palRGB, setPalette, palette, PATTERNS, STYLES, SEAM_EPS, SEAM_RINGS, CARRY_DISCS, CARRY_DISC_IN, wallTheta, WALL_SLOTS, CARRY_FAR_N, CARRY_POLE_N, dupGap, CARRY_JUMP_J, CARRY_JUMP_PX, carryRfStats, carryRfBytes,
@@ -1739,6 +1758,10 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     get carryTmp() { let n = 0, bytes = 0; for (const e of tmpAll) if (e.carry) { n++; bytes += e.bytes; } return { n, bytes }; },
     // the keep time of those entries (ms, answers the one before; the tests shorten it to see a scrub outlast it)
     carryKeepMs(ms) { const was = CARRY_TMP_MS; if (ms > 0) CARRY_TMP_MS = ms; return was; },
+    // the scratch evaluations kept (all of them): their count; sweepHold(true) holds the timer's sweep of them (a fixed glide clock does)
+    sweepHold, get tmpEntries() { return tmpAll.size; },
+    // true: the Play gate waits, and the keep time does not run; false: it opens (or ends), and the keep time counts from now
+    carryHold,
     // true: every compile is waited for (tests that compare frames drawn right after a chain change)
     set syncCompile(v) { syncDepth += v ? 1 : -1; },
     // (exports) every chain and static program a draw needs is linked before it draws: a deformation frame's map mode
@@ -1798,7 +1821,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     carryStandGap: () => { const P = program('landCarryNrm'); return carryStand && P ? gl.getUniform(P.p, L_(P, 'uGap')) : null; },
     // (walls tests) the landscape's grid and refinement read back; the far ring's uGap per draw (gapWatch); the carried
     // normals pass's jump bits (landCarryBits, landNrmBits)
-    landMesh: lwMesh, landRefine: lwRefine, landHeld: lwHeld, _gapWatch: gapWatch, landCarryBits: lwCarryBits, landNrmBits: lwNrmBits,
+    landMesh: lwMesh, landRefine: lwRefine, landHeld: lwHeld, _gapWatch: gapWatch, landCarryBits: lwCarryBits, carryStrip: drawCarryStrip, landNrmBits: lwNrmBits,
     // (test/steps_land_rf_edge_cmd.js) the carried grids' refined normals along their first and last columns
     landRfEdge: carryRfEdge,
     // (the programs compiled so far, name|chain|mode and state)

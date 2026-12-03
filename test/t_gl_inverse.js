@@ -13,7 +13,7 @@ const ctx = { console, performance: { now: () => 0 }, setTimeout, clearTimeout }
 vm.createContext(ctx);
 const { source } = require('./src_text');   // (gl.js: src/gl/*.js joined, as build.py does)
 const { inline } = require('../ci/glsl_inline.js');
-const NAMES = { cx: 'CX', symbolic: 'Symbolic', parse: 'Expr', derivs: 'Derivs', natpaths: 'NatPaths', sheets: 'Sheets', formulasteps: 'FormulaSteps', funcs: 'Funcs', invops: 'InvOps', invpatterns: 'InvPatterns', inverse: 'Inverse', recognize: 'Recognize', calc: 'Calc', reversion: 'Reversion', glslroots: 'GLSLRoots', glslrev: 'GLSLRev', glsl: 'GLChain', regionlines: 'RegionLines', region: 'Region', constrpoc: 'ConstrPoc', constrortho: 'ConstrOrtho', constr: 'Constr', curves: 'Curves', palette: 'Palette', gl: 'GLR' };
+const NAMES = { cx: 'CX', symbolic: 'Symbolic', parse: 'Expr', derivs: 'Derivs', natpaths: 'NatPaths', sheets: 'Sheets', formulasteps: 'FormulaSteps', funcs: 'Funcs', newtray: 'NewtRay', zoompane: 'ZoomPane', invops: 'InvOps', invpatterns: 'InvPatterns', inverse: 'Inverse', recognize: 'Recognize', calc: 'Calc', reversion: 'Reversion', glslroots: 'GLSLRoots', glslrev: 'GLSLRev', glsl: 'GLChain', regionlines: 'RegionLines', region: 'Region', constrpoc: 'ConstrPoc', constrortho: 'ConstrOrtho', constr: 'Constr', curves: 'Curves', palette: 'Palette', gl: 'GLR' };
 for (const f of Object.keys(NAMES)) vm.runInContext(source(f + '.js', path.join(root, 'src'), { esm: 'strip' }) + `\n;globalThis.${NAMES[f]} = ${NAMES[f]};`, ctx, { filename: f + '.js' });
 const { Funcs, Inverse, GLChain, GLR, Reversion, GLSLRev, CX } = ctx;
 let bad = 0, n = 0;
@@ -154,7 +154,7 @@ for (const t of TYPES) {
   // the compositing past the buffer (INV_HEAD / INV_MAIN): rejected and dropped candidates enter through ixTr; the stop
   // is off when K > B for the own alpha (uKall)
   const head = GLR._src.INV_HEAD(8, ''), main = GLR._src.INV_MAIN(false);
-  check('INV_HEAD: ixRest on rejection and on a full buffer', /pos >= min\(IX_B, ixK\(\) \+ 2\)\) \{[^]*?if \(pos >= IX_B \|\| !\(D - dK <= ixTieBand\(dK\)\)\) \{ ixRest\(cv\); return; \}\n {2}\}/.test(head) && /if \(nb == IX_B\) ixRest\(bC\[IX_B - 1\]\);/.test(head));
+  check('INV_HEAD: ixRest on rejection and on a full buffer', /pos >= min\(IX_B, ixK\(\) \+ 2\)\) \{[^]*?if \(pos >= IX_B \|\| !\(D - dK <= ixKeepBand\(dK\)\)\) \{ ixRest\(cv\); return; \}\n {2}\}/.test(head) && /if \(nb == IX_B\) ixRest\(bC\[IX_B - 1\]\);/.test(head));
   check('INV_HEAD: no early stop when K > B and uKall', /if \(uKall > 0 && uKsat > IX_B\) return 1e38;/.test(head));
   check('INV_MAIN: the rest composites through ixTr, then the tail closure', /C \+= T \* \(1\.0 - ixTr\) \* mc; T \*= ixTr;/.test(main) && /if \(ixTailInf \|\| uLastOpaque == 1\) \{ C \+= T \* mc; T = 0\.0; \}/.test(main) && !/nCov > IX_B/.test(main));
   check('INV_MAIN: with uLastOpaque the farthest buffered layer composites at alpha 1', /farthest = uLastOpaque == 1 && i == nb - 1 && ixTr >= 1\.0 && !ixTailInf;/.test(main) && /\(farthest \? 1\.0 : uAlpha\) \* bC\[i\] \/ U/.test(main));
@@ -319,8 +319,8 @@ for (const t of TYPES) {
 {
   const steps = [St('poly')], info = GLChain.build(steps, steps.map(Funcs.build));
   const STAGED_NAMES = /\b(uShStage|uEdgeOnly|uEdgeW|uEdgeA|uStageGrow|ixEdge)\b/;
-  const plain = GLR._src.invSources(GLR.inverseB(1), false, [], { carry: true, pre: '', main: '' }, info)[1];
-  const staged = GLR._src.invSources(GLR.inverseB(1), false, [], { carry: true, staged: true, pre: '#define IX_STAGED 1\n', main: '' }, info)[1];
+  const plain = GLR._src.invSources(GLR.inverseB(1), false, [], GLR._src.INV_CARRY, info)[1];
+  const staged = GLR._src.invSources(GLR.inverseB(1), false, [], GLR._src.INV_CARRY_STAGED, info)[1];
   const live = (src) => src.split('\n').reduce((o, l) => { if (/^#ifdef IX_STAGED/.test(l)) o.d++; else if (/^#(else|endif)/.test(l) && o.d) o.d--; else if (!o.d) o.t.push(l); return o; }, { d: 0, t: [] }).t.join('\n');
   check('carried program: staged names only under IX_STAGED', !STAGED_NAMES.test(live(plain)) && !STAGED_NAMES.test(plain.replace(/#ifdef IX_STAGED[\s\S]*?(?:#else|#endif)/g, '')));
   check('staged carried program declares the staged uniforms', /uniform int uShStage;/.test(staged) && /uniform float uStageGrow;/.test(staged));
@@ -333,7 +333,8 @@ for (const t of TYPES) {
   // a program)
   const copies = (src) => inline(src).copies;
   const steps = [St('exp'), St('mobius')], info = GLChain.build(steps, steps.map(Funcs.build));
-  const CARRY = { carry: true, pre: '', main: '' }, STAGED = { carry: true, staged: true, pre: '#define IX_STAGED 1\n', main: '' };
+  // (the carried variants as the renderer defines them: plain, staged, the whole plane's)
+  const { INV_CARRY: CARRY, INV_CARRY_STAGED: STAGED, INV_CARRY_WHOLE: WHOLE } = GLR._src;
   const form = GLChain.levelGLSL('|\\Im z|<1', 'ilev0');
   const prog = (B, globe, extra, forms = []) => GLR._src.invSources(B, globe, forms, extra, info)[1];
   check('a formula shape\'s level compiles', form.ok);
@@ -356,7 +357,6 @@ for (const t of TYPES) {
     carried.map(([k, src]) => `${k} ${copies(src).get('ixPattern') || 0}`).join(', ') + `; plain ${copies(prog(5, false)).get('ixPattern')}`);
   // (the whole plane's carried variant, IX_WHOLE: ixShapePx is its finiteness test, so it holds none of the shapes'
   // level code, on the plane, on the globe and in the Cauchy style's variant; the plain carried one holds it)
-  const WHOLE = { carry: true, whole: true, pre: '#define IX_WHOLE 1\n', main: '' };
   const wholes = [['plane', prog(5, false, WHOLE)], ['globe', prog(5, true, WHOLE)], ['Cauchy', prog(5, false, Object.assign({ cz: true }, WHOLE))]];
   const levelCode = (src) => ['ixKindLevel', 'ixFromGrad', 'ixDirHalf'].map((f) => copies(src).get(f) || 0);
   check('the whole plane\'s carried programs hold no copy of the shapes\' level code, the plain carried one at least one of each',
@@ -466,7 +466,7 @@ for (const [name, expr] of [['QUAD', 'z^2+z+1'], ['RAT2', '\\frac{z^2+2z+3}{z^2-
   const src = inv.ok ? inv.lib + inv.walker : '', data = new Float32Array(4 * (inv.slots || 1));
   if (inv.ok) inv.fill(data);
   const c = rev ? 4 * rev.cell : 0, B = tab.BUCKETS, f32 = (x) => Math.fround(x);
-  const want = [S.x0, S.y0, B / 8, B / 6, S.x0, S.y0, S.x1, S.y1, B, Math.ceil((B * B) / 2), 0, 0].map(f32);
+  const want = [S.x0, S.y0, B / 8, B / 6, S.x0, S.y0, S.x1, S.y1, B, Math.ceil(tab.packed.counts.length / 2), 0, 0].map(f32);
   check('the REV program: its functions, its table (inv.rev, which the GL part binds), and its uInv cells (V, the buckets\' scale; S; the buckets and refBase)', !!rev && inv.rev === tab && /void ix\d+_roots\(vec2 v\)/.test(src) && src.includes('uRevCells') && want.every((x, i) => data[c + i] === x), { ok: inv.ok, reason: inv.reason, got: rev ? Array.from(data.subarray(c, c + 12)) : null });
   const pk = GLSLRev.pack(tab), T = GLSLRev.CELL_TEXELS;
   const cellOk = tab.cells.every((q, i) => {
@@ -478,7 +478,7 @@ for (const [name, expr] of [['QUAD', 'z^2+z+1'], ['RAT2', '\\frac{z^2+2z+3}{z^2-
   // (the REV program's samplers, in each variant it is drawn in: at most 16, the fragment stage's least
   // MAX_TEXTURE_IMAGE_UNITS)
   const info = Object.assign({}, GLChain.build(s, built), { inverse: inv }), samplers = {};
-  const carry = { carry: true, pre: '', main: '' }, staged = { carry: true, staged: true, pre: '#define IX_STAGED 1\n', main: '' };
+  const { INV_CARRY: carry, INV_CARRY_STAGED: staged } = GLR._src;
   for (const [name, extra, globe] of [['plain', undefined, false], ['carry', carry, false], ['staged', staged, false], ['carry cz', Object.assign({ cz: true }, carry), false], ['globe', carry, true]]) {
     const fs = GLR._src.invSources(GLR.inverseB(1), globe, [], extra, info)[1];
     samplers[name] = new Set([...fs.matchAll(/uniform\s+(?:highp\s+|mediump\s+|lowp\s+)?\w*sampler\w*\s+(\w+)/g)].map((m) => m[1])).size;

@@ -2,7 +2,8 @@
 // (the regions, their outlines, the preimages) are tested against the globe's depth, drawn again with the colour writes
 // off. It is drawn by the depth-only program sphereDepth (SPHERE_VS's geometry, no colour), not by the colour globe's
 // program P. z² then exp on the Sphere surface, Everywhere, a disc region, the glide from w₁ to w₂ held at x = 1.5,
-// which the carried meshes draw (exp's homotopy after z² has no inverse plan there):
+// which the carried meshes draw, forced forward (__cmwForceForward(['__svGlide']): Everywhere the inverse pass draws it, by
+// the far cover of the whole plane through z², #2823):
 // - the frame's carried colour is drawn by the mesh path;
 // - the depth again is drawn by sphereDepth (GLR._depthAgain counts the passes each program drew), once linked;
 // - the frame is the frame with the depth again drawn by P, not a pixel more than SAME_TOL apart (both drawn as the
@@ -27,7 +28,7 @@ await seed(ns, {
 await go(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
 await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && typeof __cmwSvGlobe === 'function' && !!window.GLR` });
 // (the moving paths off: their traces on the globe are drawn again after the view is quiet, which these rows do not read)
-await ev(`__cmwSet('morphPaths', false); __cmwSteps({ go: 1, now: true, surf: 'sphere', scope: 'all' }); 1`);
+await ev(`__cmwForceForward(['__svGlide']); __cmwSet('paths', false); __cmwSteps({ go: 1, now: true, surf: 'sphere', scope: 'all' }); 1`);
 await settled({ max: 90000 });
 await ev(`GLR._depthAgain = { P: false, skip: false, depth: 0, colour: 0, skipped: 0 }; __cmwSteps({ x: ${X} }); 1`);
 await settled({ max: 90000 });

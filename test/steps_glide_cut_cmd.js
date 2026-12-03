@@ -37,7 +37,7 @@ const grab = async (tag) => {
 };
 const frameAt = async (state) => {
   await ev('if (window.__svScrubUp) { window.__svScrubUp(); window.__svScrubUp = null; } 1');
-  await ev(`__cmwSet('lines', false); __cmwSet('morphPaths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: false }); ${state}; 1`);
+  await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: false }); ${state}; 1`);
   await settled({ max: 20000 });
 };
 await go(`http://localhost:${PORT}/test.html?view=steps&ns=glidecut${Date.now()}`);

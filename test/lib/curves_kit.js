@@ -40,12 +40,10 @@ const isHalo = (on, off, j) => {
 // (the steps view has one plane: the source plane is step 0, the right pane's plane is the chain's last step)
 // (a later plane takes the shared view of the steps view, so the scene's image-plane view `rv` is set as that view first)
 const inkOf = async (side, id, isTarget, nSteps, rv, skipHalo) => {
-  if (await ev(`document.documentElement.classList.contains('sv')`)) {
-    if (side === 'R') await ev(`__cmwSet('srcView', ${JSON.stringify(rv)}); 1`);
-    await ev(`__cmwSteps({ go: ${side === 'R' ? nSteps : 0}, now: true })`);
-    await settle();
-    side = 'L';
-  }
+  if (side === 'R') await ev(`__cmwSet('srcView', ${JSON.stringify(rv)}); 1`);
+  await ev(`__cmwSteps({ go: ${side === 'R' ? nSteps : 0}, now: true })`);
+  await settle();
+  side = 'L';
   const snap = `(() => { const c = document.getElementById('canvas${side}'); const s = document.createElement('canvas'); s.width = c.width; s.height = c.height; const x = s.getContext('2d', { willReadFrequently: true }); x.drawImage(c, 0, 0); return Array.from(x.getImageData(0, 0, s.width, s.height).data); })()`;
   const geo = await ev(`(() => { const c = document.getElementById('canvas${side}'), r = c.getBoundingClientRect(); return { w: c.width, h: c.height, r: [r.left, r.top], o: __cmwW2S('${side}', 0, 0), x1: __cmwW2S('${side}', 1, 0), y1: __cmwW2S('${side}', 0, 1) }; })()`);
   const on = await ev(snap);
@@ -155,9 +153,6 @@ const SC = [
     } })),
 ];
 const runScene = async (sc) => {
-  // (a scene on the image plane, side 'R', is read on the chain's last plane in the steps view; the classic view draws X
-  // alone, so it has none to read there. standards-ok: the classic pass of an image-plane scene went with Y's pane, #994)
-  if ((sc.side || 'R') === 'R' && !(await ev(`document.documentElement.classList.contains('sv')`))) return;
   const st = Object.assign({}, BASE, { steps: sc.steps.map((s) => Object.assign({ on: true }, s)), srcView: sc.srcView || { cx: 0, cy: 0, s: 60 }, targets: [], shapes: [] });
   // the shapes come from the formula box as a user adds them (exact shapes or a curve formula)
   await load('curves-' + sc.name, st);
@@ -178,8 +173,8 @@ const runScene = async (sc) => {
   await settle();
   // (#363: the reload opens the saved pattern as the phase; the scoring reads the solid fill, the renderer's own)
   await ev(`__cmwSet('pattern', ${JSON.stringify(BASE.pattern)}); 1`); await settle();
-  // (the steps view draws a shape's curve on its colour plane only while Outlines is on; the classic right pane's image always does)
-  if (await ev(`document.documentElement.classList.contains('sv')`)) { await ev(`__cmwSet('outline', true); 1`); await settle(); }
+  // (the steps view draws a shape's curve on its colour plane only while Outlines is on)
+  await ev(`__cmwSet('outline', true); 1`); await settle();
   const I = await inkOf(sc.side || 'R', id, !!sc.target, sc.steps.length, sc.rv, !!sc.target);
   score(sc.name, I, sc.truth(), 8, sc.maxFar || 0);
   await shot('curves-' + sc.name, sc.side === 'L' ? { x: 268, y: 44, width: 432, height: 570 } : { x: 706, y: 44, width: 432, height: 570 });
