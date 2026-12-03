@@ -34,7 +34,7 @@ const WRAP = `(() => {
       try { r = f.apply(this, a); return r; } finally {
         depth.d--; sync(); const d = performance.now() - t0;
         if (key) { const e = __ip.rows[key] || (__ip.rows[key] = { n: 0, ms: 0, res: {} }); e.n++; e.ms += d; e.res[r] = (e.res[r] || 0) + 1; __ip.cur += d;
-          if (window.__ipSnap && e.n % 4 === 1) { for (const g of ctxs) { if (g.isContextLost()) continue; const vpv = g.getParameter(g.VIEWPORT), fb = g.getParameter(g.DRAW_FRAMEBUFFER_BINDING), rb = g.getParameter(g.READ_FRAMEBUFFER_BINDING);
+          if (window.__ipSnap && e.n % window.__ipSnap === 1 % window.__ipSnap) { for (const g of ctxs) { if (g.isContextLost()) continue; const vpv = g.getParameter(g.VIEWPORT), fb = g.getParameter(g.DRAW_FRAMEBUFFER_BINDING), rb = g.getParameter(g.READ_FRAMEBUFFER_BINDING);
             g.bindFramebuffer(g.READ_FRAMEBUFFER, fb); const buf = new Uint8Array(vpv[2] * vpv[3] * 4); g.readPixels(vpv[0], vpv[1], vpv[2], vpv[3], g.RGBA, g.UNSIGNED_BYTE, buf); g.bindFramebuffer(g.READ_FRAMEBUFFER, rb);
             let any = 0; for (let i = 0; i < buf.length; i += 4) any += buf[i] + buf[i + 1] + buf[i + 2]; if (!any) continue;
             let bin = ''; for (let i = 0; i < buf.length; i += 8192) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 8192));
@@ -68,8 +68,9 @@ const WRAP = `(() => {
     await B.until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', 90000, 250).catch(() => {});
     if (SETUP) await B.ev(SETUP);
     if (opt('hist', null)) await B.ev('window.__ipHist = true');
-    if (opt('snap', null)) await B.ev('window.__ipSnap = true');
+    if (opt('snap', null)) await B.ev(`window.__ipSnap = ${+opt('snapEvery', '4')}`);
     await P.settle(B);
+    console.log('srcView after the setup:', JSON.stringify(await B.ev('__cmwFigureState().srcView')));
     const glide = async (to) => { await B.ev(`__cmwSteps({ go: ${to === 'last' ? '__cmwSteps().planes.length - 1' : to} }), 1`); await B.until('!__cmwSteps().moving', 300000, 50); await P.settle(B); };
     await glide('last'); await glide(0);
     await B.ev(WRAP);
