@@ -12,6 +12,8 @@
 //   steps they reach about 11: at Γ's poles, where the colour wheel turns within a pixel or two, and along its sheets'
 //   folds;
 // - the switch: with the fade held at its start (peelFade), the first frames at rest are the moving frame's picture;
+// - a glide under way at half resolution (half: true), each frame begun on again after its layers, parked: the frame
+//   at rest fades the cut layer in;
 // - at opacity 0.98, where a moving frame's layers to 6 levels are 1 and it peels the fewest, 2, as at rest: the frames
 //   the same, and nothing faded in at the switch.
 // Every pixel of the left pane is read. A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views
@@ -100,10 +102,11 @@ const pair = async (name, u, sv) => {
   need(await ev('(__cmwSteps({ peelMoving: null, peelFade: 1e9 }), 1)'), 'the layers back, the fade held');
   await settled({ max: 30000 }); await settled({ max: 30000 });
   await keep('switch');
+  const switchFading = need(await ev('__cmwSteps().layerFading'), 'the fade at the switch');
   need(await ev('(__cmwSteps({ peelFade: null }), 1)'), 'the fade let go');
   await settled({ max: 30000, until: '!__cmwSteps().layerFading' }); await settled({ max: 30000 });
   await keep('after');
-  const r = info[name] = Object.assign({ rest, moving }, await diff('moving', 'rest'), { switch: await diff('switch', 'moving'), after: await diff('after', 'rest') });
+  const r = info[name] = Object.assign({ rest, moving }, await diff('moving', 'rest'), { switchFading, switch: await diff('switch', 'moving'), after: await diff('after', 'rest') });
   return r;
 };
 const zooms = [['x1', 1], ['x4', 4], ['x1/4', 0.25]];
@@ -118,6 +121,30 @@ const grade = (name, r) => {
 for (const [zn, z] of zooms) grade(`z³, u 0.5, ${zn}`, await pair(`z³, u 0.5, ${zn}`, 0.5, { cx: 0, cy: 0, s: 60 * z }));
 await scene({ type: 'gamma', params: {} }, { cx: -0.5, cy: 0, s: 90 });
 for (const [zn, z] of zooms) grade(`Γ, u 0.5, ${zn}`, await pair(`Γ, u 0.5, ${zn}`, 0.5, { cx: -0.5, cy: 0, s: 90 * z }));
+// (a glide under way at half resolution, __cmwSteps({ half: true }): its clock frozen mid-way (FREEZE ms of glide time
+// a frame: the motion under way, its frames still), each frame's half layer drawn and then begun on again at full
+// resolution; parked where it is, the frame at rest fades the cut layer in: the cut kept across the frames' own begins)
+const FREEZE = 1e-9;
+need(await ev('(__cmwSteps({ go: 0, now: true, peelMoving: null }), __cmwSet(\'srcView\', { cx: -0.5, cy: 0, s: 90 }), __cmwSteps({ half: true, clock: 0, peelFade: 1e9 }), 1)'), 'half resolution');
+await settled({ max: 60000, until: '!__cmwSteps().moving' });
+need(await ev('(__cmwSteps({ clock: 20 }), __cmwSteps({ go: 1 }), 1)'), 'the glide');
+await settled({ max: 120000, until: '__cmwSteps().x >= 0.5', only: true });
+need(await ev(`(__cmwSteps({ clock: ${FREEZE} }), 1)`), 'the glide frozen');
+await settled({ max: 60000 });
+{
+  const name = 'Γ, a glide under way at half resolution, parked', x = need(await ev('__cmwSteps().x'), 'the glide\'s place');
+  const m = need(await ev('(s => ({ layerN: s.layerN, half: !!(s.glide && s.glide.half), gliding: !!s.anim || !!s.play }))(__cmwSteps())'), 'the moving frame');
+  need(await ev(`(__cmwSteps({ clock: 0, park: ${x} }), 1)`), 'the park');
+  await settled({ max: 60000 });
+  const p = need(await ev('(s => ({ layerN: s.layerN, fading: s.layerFading, half: !!(s.glide && s.glide.half), anim: !!s.anim }))(__cmwSteps())'), 'the frame at rest');
+  need(await ev('(__cmwSteps({ peelFade: null }), 1)'), 'the fade let go');
+  await settled({ max: 30000, until: '!__cmwSteps().layerFading' });
+  const r = info[name] = { x, m, p, after: need(await ev('__cmwSteps().layerFading'), 'the fade') };
+  ok(`${name}: the moving frame, at half resolution, peels 2 layers`, m.gliding && m.half && m.layerN === 2, r);
+  ok(`${name}: the frame at rest peels 3 and fades the third in`, !p.anim && p.layerN === 3 && p.fading === true, r);
+  ok(`${name}: the fade ends`, r.after === false, r);
+}
+need(await ev('(__cmwSteps({ half: null }), 1)'), 'half resolution back');
 // (at opacity 0.98 a moving frame's layers to 6 levels are 1, and it peels 2, the fewest: it cuts none, and the frame at
 // rest after it fades nothing in from a picture not shown)
 need(await ev("(__cmwSet('alpha', 0.98), 1)"), 'opacity 0.98');

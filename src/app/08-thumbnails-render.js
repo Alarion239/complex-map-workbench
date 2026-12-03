@@ -136,6 +136,8 @@
     // request)
     frameLag = Math.max(0, performance.now() - rafReqT);
     prepMs = 0;
+    // (the carried colour's layers count the frames that draw the left pane: a moving frame's cut fades in on the next)
+    if (dirty.L && GLR.carryPeelFrames) GLR.carryPeelFrames();
     // camera tweens and inertia in 3D views
     for (let i = camTweens.length - 1; i >= 0; i--) {
       const tw = camTweens[i];

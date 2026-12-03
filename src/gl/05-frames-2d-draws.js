@@ -71,8 +71,6 @@
       if (halfOpen && halfOpen.pre) halfOpen = null;
       if (!keep) { frameErr = ''; framePending = false; frameRefining = false; frameCompiling = false; invAltUsed = false; frameOver = 0; plotHeld = null; }
       invFrame++;
-      if (!peelKept) { peelCut = false; peelFadeT = 0; }
-      peelKept = false;
     }
     fw = pw; fh = ph; vpX = 0; vpY = 0;
     gl.viewport(0, 0, pw, ph);
@@ -411,16 +409,18 @@
   // fronts past them left to the farthest drawn (at opacity 0.85, 2 layers, not 3: the third's at most 0.15² of the pixel,
   // 5.7 levels). The frames at rest after one fade the layers it left out in over PEEL_FADE_MS from 0, so the first is
   // the moving frame's picture (peelCut: the last layered frame left some out; peelFadeT: when the fade began, 0 none).
-  // Only the caller that says whether its frame moves (the steps view's) keeps this state: a frame begun after one that
-  // drew no such layers ends the cut and the fade (peelKept: since the last begin), so neither outlives the glide's
-  // frames. peelMoving and peelFadeMs, a test hook's (carryPeelMoving; undefined keeps either): true peels every frame as a moving
+  // Only the caller that says whether its frame moves (the steps view's) keeps this state, by the app's frames
+  // (carryPeelFrames, once at the start of each that draws the left pane): a frame after one that drew no such layers
+  // ends the cut and the fade (peelFrame: the frames counted; peelKeptAt: the last that drew them), so neither outlives
+  // the glide's frames, while a frame's own later begins (its half-resolution layer, outlines) leave them be. peelMoving and peelFadeMs, a test hook's (carryPeelMoving; undefined keeps either): true peels every frame as a moving
   // one, false none, null as it moves; the fade's ms (null: PEEL_FADE_MS)
   const PEEL_STEP = 6, PEEL_FADE_MS = 200;
-  let peelMoving = null, peelFadeMs = PEEL_FADE_MS, peelCut = false, peelFadeT = 0, peelKept = false;
+  let peelMoving = null, peelFadeMs = PEEL_FADE_MS, peelCut = false, peelFadeT = 0, peelFrame = 0, peelKeptAt = -1;
   function carryPeelMoving(on, fadeMs) { if (on !== undefined) peelMoving = on == null ? null : !!on; if (fadeMs !== undefined) peelFadeMs = fadeMs == null ? PEEL_FADE_MS : fadeMs; }
   // the last layered frame's layers (n) and whether those a moving frame left out are still fading in (fading: the caller
   // asks for another frame)
   const carryLayerState = () => ({ n: layerN, fading: peelFadeT > 0 });
+  function carryPeelFrames() { peelFrame++; if (peelKeptAt < peelFrame - 1) { peelCut = false; peelFadeT = 0; } }
   let resOn = 0, resBand = 0, resOrd = 0;   // carryResolve's pass (1, 2; 0 outside it), its band in units of the key's s, and the rotation's order its last frame tested the orbit of (0: none; the tests read it: carryResolveOrd)
   let kposBad = false;   // the source points' float target cannot be drawn into here: the resolve ties by the band alone
   // EXT_color_buffer_half_float: the source points' target is RG16F where RG32F cannot be drawn into. Asked for there
@@ -571,7 +571,7 @@
     let w = 1;
     if (moving !== null) {
       const mov = peelMoving ?? moving;
-      peelKept = true;
+      peelKeptAt = peelFrame;
       if (mov) { peelCut = m < n; n = m; peelFadeT = 0; } else if (peelCut) { peelCut = false; peelFadeT = t; }
       w = mov || !peelFadeT ? 1 : Math.min(1, (t - peelFadeT) / peelFadeMs);
       if (w >= 1) peelFadeT = 0;
