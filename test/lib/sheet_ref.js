@@ -22,6 +22,8 @@
 //   to 0, where the wheel turns within a few pixels, is read as well as any other (a value at 0 itself is a line);
 // - o.flip (a control's, with o.cut): a front point within FLIP_ARG of the cut in argument is coloured as its mirror
 //   image across the ray, the point on the cut's other lip.
+// - o.memo: a Map a suite keeps for runs over the same map and chain, whose solves are the same where their points, seeds,
+//   branch points and sheet are (the roots found on a sheet are kept by those and not worked out again); no memo, no keeping.
 // At each pixel w: the points z with H_u(z) = w on each sheet (H_u that sheet's CPU twin, __cmwEval's spec.sheet), by
 // Newton's method from every seed (a step held to 2 + |z| / 2, and to o.sing's half distance), all pixels and seeds in
 // step, one twin call per step. The front point is the first sheet's with any (the exact pass draws the chain as it is
@@ -70,7 +72,8 @@
       const Z = [];
       Wp.forEach((w, p) => seedsOf(p).forEach((z) => Z.push({ p, z: z.slice(), live: true })));
       // (o.memo: a Map a suite keeps for runs over the same map, whose solves are the same where their points, seeds, branch points and
-      // sheet are: the roots found on this sheet are kept by those, and a later run over the same takes them, not worked out again)
+      // sheet are: the roots found on this sheet are kept by those, and a later run over the same takes them, not worked out again;
+      // the chain is not in the key, so a memo is good only while the chain is unchanged: a suite keeps one per reference() call)
       const key = o.memo ? JSON.stringify([spec(s), o.sing || null, Wp, Z.map((q) => q.z)]) : null;
       if (key && o.memo.has(key)) { for (const [p, e] of o.memo.get(key)) R[p].push({ s: e.s, z: e.z.slice() }); continue; }
       const found = [];
