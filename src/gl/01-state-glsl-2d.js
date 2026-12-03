@@ -964,11 +964,14 @@ void main() { emit(mapPoint(srcOf(bary(aT)))); }
   // The fill's point pass (drawRegionCarry, fillPoints): for every sub-triangle t of every instance (uSub: its three
   // template corners, regionTemplate's order; uSubI: their places in the map cache and its centroid's), REGION_VS's
   // fill cull on the same cache texture (unit 1, uCW, uCStride) and uniforms (uKPx, uKLim, aSkip); a sub-triangle the fill
-  // draws from the cache is not evaluated and its four points are written as 0, one it fills as point k = 0..3, its
+  // draws from the cache is not evaluated and its four points are not drawn (placed outside the clip volume, so the
+  // rasterizer drops them before any fragment) and keep the texture's clear, 0; one it fills as point k = 0..3, its
   // onCentreSheet(zc, s_k) with zc its centroid's source point (s_3 the centroid), written as (w, side, 1) into texel
   // instance * uP + 4 t + k of an RGBA32F texture. The fill culls by that .w, so the two never disagree; the chain runs
   // once per point of a torn sub-triangle, not once per point of each of its three vertices. A second run (uFPass 1,
-  // the first run's texture as uFA) writes the places of the fill's pass 1 the same way, from another centre
+  // the first run's texture as uFA) writes the places of the fill's pass 1 the same way, from another centre, and draws
+  // no point of a sub-triangle not torn. (Most points write nothing: on a renderer that rasterizes on the CPU, each
+  // point drawn costs more than its shader)
   const FILL_PTS_VS = glsl`
 layout(location = 2) in vec4 aAB;
 layout(location = 3) in vec2 aC;
@@ -991,7 +994,7 @@ ${ON_CENTRE}${FILL_DRAWN}void main() {
   gl_Position = vec4((vec2(float(i % uRtW), float(i / uRtW)) + 0.5) / uRtSz * 2.0 - 1.0, 0.0, 1.0);
   gl_PointSize = 1.0;
   vec4 I = uSubI[t];
-  if (aSkip > 0.5 || fillDrawn(WC(I.x), WC(I.y), WC(I.z), WC(I.w))) { tfOut4 = vec4(0.0); return; }
+  if (aSkip > 0.5 || fillDrawn(WC(I.x), WC(I.y), WC(I.z), WC(I.w))) { tfOut4 = vec4(0.0); gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec2 s0 = bary(uSub[3 * t]), s1 = bary(uSub[3 * t + 1]), s2 = bary(uSub[3 * t + 2]);
   vec2 zc = srcOf((s0 + s1 + s2) / 3.0);
   if (uFPass == 1) {
@@ -1001,7 +1004,7 @@ ${ON_CENTRE}${FILL_DRAWN}void main() {
     vec4 a0 = FA(b), a1 = FA(b + 1), a2 = FA(b + 2);
     float te = uKPx + 0.25 * longest(a0.xy, a1.xy, a2.xy);
     bool o0 = !(len2(a0.xy - WC(I.x)) <= te), o1 = !(len2(a1.xy - WC(I.y)) <= te), o2 = !(len2(a2.xy - WC(I.z)) <= te);
-    if (a0.w < 0.5 || !(o0 || o1 || o2)) { tfOut4 = vec4(0.0); return; }
+    if (a0.w < 0.5 || !(o0 || o1 || o2)) { tfOut4 = vec4(0.0); gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
     zc = srcOf(o0 ? s0 : (o1 ? s1 : s2));
   }
   float side;
