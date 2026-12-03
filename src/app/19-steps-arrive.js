@@ -119,8 +119,19 @@
   // layer alone. An end whose plane at rest the meshes draw, or a coloured plane (its own plot), shows no layer behind, and neither do
   // the glide's frames beside it.
   const SV_LAYERS_FADE = 0.1;
-  // whether plane k at rest is drawn by the exact pass (svInvPaths at rest), with every layer at the slider's opacity
-  const svRestLayered = (k) => !svColoured(k) && !!svInvPaths(k, null, 'flat', { r: null });
+  // whether plane k at rest is drawn by the exact pass (svInvPaths at rest), with every layer at the slider's opacity. Each
+  // plane's answer is kept in svRestLayeredMemo { key, on } while the chain, the shapes (lastChangeT, noteChange's), the
+  // colour plane, the scope, the clip window, the camera and the shapes drawn forward (forceFwd) stay as they are, so a
+  // glide's frames ask svInvPaths once an end
+  const svRestLayeredMemo = { key: '', on: new Map() };
+  function svRestLayered(k) {
+    const v = V.left, w = clipWin;
+    const key = `${lastChangeT}|${chainSig[nSteps()]}|${svT()}|${svScope()}|${w.x0},${w.x1},${w.y0},${w.y1}|${v.cx},${v.cy},${v.s}|${[...forceFwd]}`;
+    if (svRestLayeredMemo.key !== key) Object.assign(svRestLayeredMemo, { key, on: new Map() });
+    const on = svRestLayeredMemo.on;
+    if (!on.has(k)) on.set(k, !svColoured(k) && !!svInvPaths(k, null, 'flat', { r: null }));
+    return on.get(k);
+  }
   // the opacity the whole plane's carried meshes draw their layers at in a frame of map (svBetween's) onto plane b: 1, the front
   // layer alone, except in a glide's first and last SV_LAYERS_FADE of u at an end that svRestLayered holds for
   function svAllLayersA(map, b) {

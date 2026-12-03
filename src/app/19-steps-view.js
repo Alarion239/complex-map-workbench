@@ -1539,11 +1539,11 @@
     const key = svMeshNext();
     if (!key || ms < SV_POLE_BUDGET / 2) return false;
     svMeshDone = key;
-    // (the layers' targets and their programs only where the meshes draw layers: a region's meshes, and the whole plane's,
-    // SV_ALL, only near a glide's end whose plane at rest the exact pass draws, svAllLayersA)
-    const list = svCarryShapes() || [];
-    if (svOpacity() < 0.999 && GLR.carryLayersReserve && (!list.includes(SV_ALL) || svPlanes().some(svRestLayered))) GLR.carryLayersReserve(svOpacity());
-    for (const r of list.map(svCarryGPU)) if (r && r.meshRes) GLR.carryReserve(r.meshRes, SV_CARRY_L);
+    if (svOpacity() < 0.999 && GLR.carryLayersReserve) GLR.carryLayersReserve(svOpacity());
+    for (const x of svCarryShapes() || []) {
+      const r = svCarryGPU(x);
+      if (r && r.meshRes) GLR.carryReserve(r.meshRes, SV_CARRY_L);
+    }
     svPolarWarmAll();
     return true;
   }
@@ -1706,17 +1706,20 @@
     // pass links), Opacity shows no layer behind and All sheets shows the front sheet alone. The one exception is a
     // glide's first and last stretch beside a plane at rest that the exact pass draws in layers: there the layers fade
     // out of it (svAllLayersA). A region's own meshes cover all of the region, so its layers are whole and are drawn.
+    // That front layer alone is peeled as a layered frame's first layer (GLR.carryLayers' front), one sample a pixel: in
+    // the canvas's own draw, a gap between the front sheet's triangles narrower than a pixel would show the sheet behind
+    // in part, as specks about a branch point
     const a = list.includes(SV_ALL) ? svAllLayersA(map, b) : svOpacity();
-    let layers = a < 0.999 && !!GLR.carryLayers;
+    let layers = a < 0.999 && !!GLR.carryLayers, front = !layers && svOpacity() < 0.999 && !!GLR.carryLayers;
     for (let pass = 0; pass < 2; pass++) {
       let ready = true;
       for (let i = 0; i < n; i++) {
-        sts[i].peel = layers || !!ties; sts[i].prep = null;
+        sts[i].peel = layers || front || !!ties; sts[i].prep = null;
         if (!lay[i].pre && (sts[i].prep = GLR.carryPrep(lay[i].res, sts[i])) === false) { ready = false; break; }
       }
       if (ready) break;
-      if (!layers && !ties) return standIn();
-      layers = false; ties = 0;
+      if (!layers && !front && !ties) return standIn();
+      layers = front = false; ties = 0;
     }
     const drawAll = () => {
       for (let i = 0; i < n; i++) {
@@ -1729,7 +1732,7 @@
       svCarryStrip(pane, map, b, key, carry, tail);
       return true;
     };
-    const layered = layers ? GLR.carryLayers(a, drawAll, ties ? svTieBand() : null, ties || 0) : ties ? GLR.carryResolve(svTieBand(), drawAll, ties) : null;
+    const layered = layers || front ? GLR.carryLayers(a, drawAll, ties ? svTieBand() : null, ties || 0, false, front) : ties ? GLR.carryResolve(svTieBand(), drawAll, ties) : null;
     return (layered === null ? drawAll() : layered) || standIn();
   }
   // A frame of the plane between two planes (or at rest on a plane past the colour plane, where it is u = 0): the
