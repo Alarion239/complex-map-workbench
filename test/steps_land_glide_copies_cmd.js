@@ -126,7 +126,7 @@ const open = async (steps, sheets, k, scale = SCALE) => {
   await loadView('steps', 'landcopies' + Date.now(), { shapes: [], steps, sheets, srcView: { cx: 0, cy: 0, s: scale } });
   await settled({ max: 30000, until: READY });
   await wordsOff();
-  await ev(`__cmwSet('lines', false); __cmwSet('morphPaths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'land', go: ${k}, now: true }); 1`);
+  await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'land', go: ${k}, now: true }); 1`);
   await settled({ max: 60000 });
   await ev(`(document.querySelector('#heightSeg button[data-v="im"]') || {}).click?.(), 1`);
   await ev(`__cmwSteps({ go: ${k}, now: true }); 1`);
@@ -272,7 +272,7 @@ const setOpacity = async (a) => {
   await loadView('steps', 'landcopiesabs' + Date.now(), { shapes: [], steps: [ROOT], sheets: false });
   await settled({ max: 30000, until: READY });
   await wordsOff();
-  await ev(`__cmwSet('lines', false); __cmwSet('morphPaths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'land', go: 0, now: true }); 1`);
+  await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'land', go: 0, now: true }); 1`);
   await settled({ max: 60000 });
   r.height = await ev('(document.querySelector("#heightSeg button[aria-pressed=true], #heightSeg button.on") || {}).dataset?.v || null');
   for (const u of [NEAR, 0.02, 0.05, 0.15]) {

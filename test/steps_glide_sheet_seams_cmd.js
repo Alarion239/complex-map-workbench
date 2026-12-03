@@ -51,7 +51,7 @@ const open = async (steps, s) => {
   await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
 };
 const plane = async (go) => {
-  await ev(`__cmwSet('lines', false); __cmwSet('morphPaths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: ${go}, now: true, bare: true }); 1`);
+  await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: ${go}, now: true, bare: true }); 1`);
   await settled({ max: 60000 });
 };
 // (the frame at x, in the order and with the plots under it or not, kept as tag; the glide's record)

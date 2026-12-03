@@ -37,7 +37,7 @@ const Inverse = (() => {
   // src/invpatterns.js
   const {
     IPOW_MAX, opAff, opMob, opIpow, opRootPow, opExp, opExpm1, opLog, asinS, acosS, asinhS, atanS, atanhS, opSin, opCos,
-    REV_MEMBERS, opRev, opTan, opSinh, opCosh, opCoshm, opTanh, tanhAnc, tanAnc, P1, PI_, opAsin, opAcos, opAtan, opAsinh, opAcosh, opAcoshm, opAtanh,
+    REV_MEMBERS, opRev, opBlend, opTan, opSinh, opCosh, opCoshm, opTanh, tanhAnc, tanAnc, P1, PI_, opAsin, opAcos, opAtan, opAsinh, opAcosh, opAcoshm, opAtanh,
     opJouk, opIjouk, opConj, opQuad, opRat2, opRatN, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, opNewt, newtStep, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns, newtRimApply, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT,
     newtBackK, newtGridK, newtSeedCounts, stepOps, rationalForm, zoomCert, paneReach, zoomClosed, setCertOn,
     REPT_DEG, REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH,
@@ -939,7 +939,7 @@ const Inverse = (() => {
     // (RAT3 ... RAT<NEWT_POLY_MAX>: one case, 'RATN')
     switch (ratDeg(o.kind) >= 3 ? 'RATN' : o.kind) {
       case 'AFF': r = abs(o.p.a) * rho; break;
-      case 'CONJ': r = rho; break;
+      case 'CONJ': case 'BLEND': r = rho + (o.p.reach || 0); break;
       case 'MOB': {
         const [a, b, cc, d] = o.p.m;
         if (isZero(cc)) { r = abs(div(a, d)) * rho; break; }
@@ -1647,7 +1647,7 @@ const Inverse = (() => {
       if (o.kind === 'REPT') return reptRec(j, Lf);
       if (!F || F.type === 'fin') {
         let last = null;
-        for (const mem of o.pre(u)) { const n = apply(Lf, mem, F && paths ? `${j}:0:${mem.m}` : null, j); if (n) last = rec(j - 1, n); }
+        for (const mem of o.pre(u, w, Lf.J)) { const n = apply(Lf, mem, F && paths ? `${j}:0:${mem.m}` : null, j); if (n) last = rec(j - 1, n); }
         return last;
       }
       const isAdd = F.type === 'add';
@@ -2022,7 +2022,7 @@ const Inverse = (() => {
     }
     // (f's own ops; for a generic zoom (t >= t0) of an f with none, its REV op where opts.revOf(b) gives a table of its
     // local inverses (Reversion's), which the zoom puts between its two affine maps below as f's own)
-    const st = stepOps(b, opts), tab = !st.ok && opts.revOf && nat && nd && nat.kind === 'gzoom' && t >= nd.t0 ? opts.revOf(b) : null, own = tab ? { ok: true, ops: [opRev(tab, b.f)] } : st;
+    const st = stepOps(b, opts), rv = !st.ok && opts.revOf && nat && nd && nat.kind === 'gzoom' ? opts.revOf(b) : null, tab = rv && (t >= nd.t0 || rv.blend) ? rv : null, own = tab ? { ok: true, ops: [opRev(tab, b.f)] } : st;
     if (!own.ok) return newtOps(b, t, own.reason, opts.zoomPane);
     const one = own.ops.length === 1 ? own.ops[0] : null;
     // the Möbius one-parameter group (CX.mobPath), the affine and Möbius steps' path
@@ -2097,9 +2097,11 @@ const Inverse = (() => {
         default: /* arcosh */ return { ok: true, ops: [aff(T, C(-t * SQ2, 0)), opAcoshm(), aff(C(1 / t, 0), C((1 - t) * SQ2 + t * ASH1, 0))] };
       }
     }
-    if (nat && nd && ((nat.kind === 'gzoom' && t >= nd.t0) || nat.kind === 'ratzoom')) {
-      const { p, fp, ll } = nd, k = scale(exp(scale(ll, t - 1)), 1 / t), c0 = sub(add(scale(p, 1 - t), scale(fp, t)), mul(k, fp));
-      return { ok: true, ops: [aff(T, scale(p, 1 - t)), ...zoomClosed(own.ops, b, t, k, c0, opts.zoomPane), aff(k, c0)] };
+    // (with a table, its REV op after a BLEND (InvOps.opBlend): below t0, where the table passed its blend's bound
+    // (glideRevOf's tab.blend), t0's ops and s = t / t0, else s = 1, so that every frame of its glide is one program)
+    if (nat && nd && ((nat.kind === 'gzoom' && (t >= nd.t0 || tab)) || nat.kind === 'ratzoom')) {
+      const { p, fp, ll } = nd, tz = tab ? Math.max(t, nd.t0) : t, k = scale(exp(scale(ll, tz - 1)), 1 / tz), c0 = sub(add(scale(p, 1 - tz), scale(fp, tz)), mul(k, fp));
+      return { ok: true, ops: [...(tab ? [opBlend(Math.min(1, t / nd.t0), tab.blend)] : []), aff(C(tz, 0), scale(p, 1 - tz)), ...zoomClosed(own.ops, b, tz, k, c0, opts.zoomPane), aff(k, c0)] };
     }
     // Joukowski (Funcs joukHom): C^-1((Cz)^(1+t)), C(z) = (z - 1)/(z + 1), on the branch arg Cz in (-pi/2, 3pi/2]; as the
     // principal power of -i Cz, (Cz)^s = e^(i pi s / 2) (-i Cz)^s with s = 1 + t. Its ROOTPOW carries glideKey: the

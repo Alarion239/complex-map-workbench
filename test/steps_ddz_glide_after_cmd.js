@@ -17,7 +17,7 @@
 // And a chain with two d/dz steps, [z³ - 3z, d/dz, d/dz, M], Everywhere: no chain stands in for them (invDerivChain), so
 // the glide from w₃ to w₄ held at x = 3.5 keeps the carried mesh, its record 'mesh' with the reason 'more than one d/dz
 // step'.
-// And All at once (S.homAll), on [z³ - 3z, d/dz, M, 1.2z]: a span with the d/dz in it goes a step at a time (svAllOk),
+// And All at once (S.sv.all), on [z³ - 3z, d/dz, M, 1.2z]: a span with the d/dz in it goes a step at a time (svAllOk),
 // but the glide from the d/dz plane w₂ to w₄ is one span (map mode 3), which invSpanPath would plan over the chain
 // itself, not the one that stands in for the d/dz; a frame of it, the glide frozen past x = 3.25, keeps the carried
 // mesh, its record (all) 'mesh' with the reason 'an All-at-once glide past a d/dz step'.
@@ -42,7 +42,7 @@ const open = async (shapes, scope, steps = state.steps, homAll = false) => {
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
   await settled({ max: 60000, until: "typeof __cmwSteps === 'function' && !!window.GLR && !!document.querySelector('.sv-rail')" });
   // (opacity 1: the carried colour at the slider's opacity is the colour plot's only at full opacity)
-  await ev(`__cmwSet('morphPaths', false); __cmwSet('alpha', 1); __cmwSteps({ T: 0, scope: '${scope}', surf: 'plane', bare: true, go: 0, now: true }); 1`);
+  await ev(`__cmwSet('paths', false); __cmwSet('alpha', 1); __cmwSteps({ T: 0, scope: '${scope}', surf: 'plane', bare: true, go: 0, now: true }); 1`);
   await settled({ max: 60000, until: QUIET_UNTIL });
 };
 // the glide's record where the scrub is held

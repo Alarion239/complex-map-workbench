@@ -330,10 +330,10 @@
     // no other step, F is the formula: show F, so the planes stay the same; otherwise the toast says what is shown
     const alone = S.focus === k, only = S.steps.length === 1;
     // (the bracket by index: an end on the split step moves to the new steps' outer one, so all n stay bracketed)
-    const hr = S.homRange ? HR.resolve(S, true) : null;
+    const hr = homRange() ? HR.resolve(S, true) : null;
     svSplitEdit(k, n);
     spliceSteps(k - 1, 1, ...news);
-    if (hr) setOpt('homRange', { a: hr.a > k ? hr.a + n - 1 : hr.a, b: hr.b >= k ? hr.b + n - 1 : hr.b });
+    if (hr) setDeform('range', { a: hr.a > k ? hr.a + n - 1 : hr.a, b: hr.b >= k ? hr.b + n - 1 : hr.b });
     if (S.focus > k) setFocusStep(S.focus + n - 1);
     else if (alone && only) setFocusStep(0);
     chainChanged(true);
@@ -350,15 +350,15 @@
     return true;
   }
   function setMorphPaths(on) {
-    if (sndP.on && !!on !== (S.morphPaths !== false)) sndToggleCue(!!on);
-    setOpt('morphPaths', !!on);
+    if (sndP.on && !!on !== pathsOn()) sndToggleCue(!!on);
+    setDeform('paths', !!on);
     const b = $('pathsBtn');
     if (b) syncPathsBtn(b, !!on, b.disabled);
     requestRender('R'); drawLegend(); save();
   }
   // one after another <-> all at once; morph.T goes to the end of the new range of t
   function setHomAll(all) {
-    setOpt('homAll', !!all);
+    setDeform('all', !!all);
     morph.T = morphLen();
     scheduleFix(); requestRender('R', lPaintsF() ? 'L' : null); save();
   }

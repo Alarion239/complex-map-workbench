@@ -89,7 +89,7 @@ const open = async (surf, steps, T = 0) => {
     return 1; })()`);
   // (the Play gate off: a glide pressed waits for nothing before it starts, so the frames read are those of the hold
   // under it, svLinkHold's, while the links are held)
-  await ev(`__cmwSet('morphPaths', false); __cmwSteps({ T: ${T}, scope: 'all', surf: '${surf}', gate: false }); 1`);
+  await ev(`__cmwSet('paths', false); __cmwSteps({ T: ${T}, scope: 'all', surf: '${surf}', gate: false }); 1`);
 };
 // the frames drawn with the thread at x, read: the opacities of their colour plots, the globes drawn, the thread, the
 // frame against the rest frame

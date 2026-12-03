@@ -73,7 +73,7 @@ const ARRIVE_EPS = 1e-4, ARRIVE_MAX = 0.01, ARRIVE_CONTROL = 0.05;
 await ev(`__cmwExample(${exampleNames().indexOf('Square root and its sheets')}); 1`); await settled({ max: 20000 });
 const frameAt = async (state) => {
   await ev('if (window.__svScrubUp) { window.__svScrubUp(); window.__svScrubUp = null; } 1');
-  await ev(`__cmwSet('lines', false); __cmwSet('morphPaths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'sphere', go: 0, now: true }); __cmwSteps({ restPaint: 0 }); ${state}; 1`);
+  await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'sphere', go: 0, now: true }); __cmwSteps({ restPaint: 0 }); ${state}; 1`);
   await quiet();
 };
 const heldAt = async (u) => { await frameAt('__cmwSteps({ park: 0 })'); await hold(u); await ev(`__cmwSteps({ x: ${u} }); 1`); await settled({ max: 20000 }); };
@@ -137,7 +137,7 @@ ok(`the control: the copies cut still show, ${CUT_COPIES * 100} % or more apart 
   await settled({ max: 60000, until: `typeof __cmwSteps === 'function'` });
   const frameAt5 = async (state) => {
     await ev('if (window.__svScrubUp) { window.__svScrubUp(); window.__svScrubUp = null; } 1');
-    await ev(`__cmwSet('lines', false); __cmwSet('morphPaths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'sphere', go: 1, now: true }); ${state}; 1`);
+    await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'sphere', go: 1, now: true }); ${state}; 1`);
     await quiet();
   };
   const heldAt5 = async (u) => { await frameAt5('__cmwSteps({ park: 1 })'); await hold(1 + u); await ev(`__cmwSteps({ x: ${1 + u} }); 1`); await settled({ max: 20000 }); };
