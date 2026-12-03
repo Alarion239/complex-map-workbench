@@ -54,6 +54,8 @@ const SCENES = [
 ];
 // (the record's sizes; the waits below say how they are used)
 const PASSES = 3, STABLE_FRAMES = 6, DETOUR_W = 1280, FRAME_MIN = 64;
+// (the hash of a target's raw bits, in the hook and in the float record of the trigonometric series below)
+const HASH = `const hash = (u) => { let a = 0x811c9dc5 | 0, b = 0x01000193 | 0; for (let i = 0; i < u.length; i++) { a = Math.imul(a ^ u[i], 0x01000193); b = Math.imul(b + u[i] | 0, 0x85ebca6b) ^ (b >>> 13); } return (a >>> 0).toString(16) + (b >>> 0).toString(16); };`;
 // Installed once per page: the hook of the draw calls; rec, the last hash of each target; seq, the hashes of each
 // frame-sized target since the last draw of a frame-sized target at another size (so from a cold roots pass).
 const HOOK = `(() => {
@@ -62,7 +64,7 @@ const HOOK = `(() => {
   // (st.frames counts animation frames, st.changed is the frame at which a target's hash last changed)
   const tick = () => { st.frames++; requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
-  const hash = (u) => { let a = 0x811c9dc5 | 0, b = 0x01000193 | 0; for (let i = 0; i < u.length; i++) { a = Math.imul(a ^ u[i], 0x01000193); b = Math.imul(b + u[i] | 0, 0x85ebca6b) ^ (b >>> 13); } return (a >>> 0).toString(16) + (b >>> 0).toString(16); };
+  ${HASH}
   const raw = {}, invOf = new WeakMap();
   // (a program that holds the inverse ops: its uInv is active)
   const isInv = (p) => { if (!p) return false; if (!invOf.has(p)) invOf.set(p, gl.getUniformLocation(p, 'uInv') !== null || gl.getUniformLocation(p, 'uInv[0]') !== null); return invOf.get(p); };
@@ -189,10 +191,61 @@ for (const sc of SCENES) {
     info[key] = targets.map((k) => k + (a[k].blank ? ' (blank)' : '')).join(' ');
   }
 }
+// The inverse walk's arcsin and arctan, as the library has them (GLChain.LIB + GLChain.INV_LIB), drawn in a WebGL2 context of their own (the
+// page's is not touched) at a fixed set of inputs, |w| from 1e-6 to 0.3 (the series' threshold 0.1 inside) at 16 arguments (both axes
+// among them), into an RGBA32F target: each function's float32 output hashed over its raw bits, '<function>' the target of the record
+// 'trigbits@0' (the scenes' trigonometric glides draw to the canvas, 8 bits a channel, which hides a change of a few float bits)
+const TRIG_FNS = ['ix_asin', 'ix_asinh', 'ix_atan0', 'ix_atan', 'ix_atanh', 'cx_asinS', 'cx_atanS'];
+const TRIGBITS = `(() => {
+  ${HASH}
+  const M = 40, A = 16, n = M * A, c = new OffscreenCanvas(n, 1), gl = c.getContext('webgl2');
+  if (!gl || !gl.getExtension('EXT_color_buffer_float')) return { error: 'no float32 render target' };
+  const fns = ${JSON.stringify(TRIG_FNS)}, inp = new Float32Array(4 * n);
+  for (let i = 0; i < M; i++) for (let k = 0; k < A; k++) { const m = 1e-6 * Math.pow(0.3 / 1e-6, i / (M - 1)), a = k * Math.PI / 8; inp.set([m * Math.cos(a), m * Math.sin(a), 0, 0], 4 * (i * A + k)); }
+  const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x).slice(0, 400)); return x; };
+  const pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, '#version 300 es\\nvoid main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }'));
+  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, '#version 300 es\\nprecision highp float; precision highp int;\\n' + GLChain.LIB + GLChain.INV_LIB + '\\nuniform sampler2D uIn; uniform int uF; out vec4 o;\\nvoid main() { vec2 w = texelFetch(uIn, ivec2(gl_FragCoord.xy), 0).xy, r = vec2(0.0);\\n' + fns.map((f, j) => (j ? 'else ' : '') + 'if (uF == ' + j + ') r = ' + f + '(w);').join('\\n') + '\\no = vec4(r, 0.0, 0.0); }'));
+  gl.linkProgram(pr);
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr).slice(0, 400));
+  const tex = (data) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, n, 1, 0, gl.RGBA, gl.FLOAT, data); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); return t; };
+  const fb = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex(null), 0);
+  gl.activeTexture(gl.TEXTURE0);
+  tex(inp);
+  gl.useProgram(pr);
+  gl.uniform1i(gl.getUniformLocation(pr, 'uIn'), 0);
+  gl.viewport(0, 0, n, 1);
+  const out = {};
+  fns.forEach((f, j) => {
+    gl.uniform1i(gl.getUniformLocation(pr, 'uF'), j);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const buf = new Float32Array(4 * n);
+    gl.readPixels(0, 0, n, 1, gl.RGBA, gl.FLOAT, buf);
+    out[f] = { h: hash(new Uint32Array(buf.buffer)) };
+  });
+  return out;
+})()`;
+const trigBits = async () => {
+  // (the page of any chain: GLChain is a global of the test build; the record is the library's, not a scene's)
+  await view(1440, 900, false);
+  await loadView('steps', `ab${Date.now()}`, stateOf(SCENES[0]));
+  await ready();
+  const r = await ev(TRIGBITS);
+  return typeof r === 'string' ? JSON.parse(r) : r;
+};
+if (!(ONLY && !ONLY.test('trigbits@0')) && !(PART && !PART.test('trigbits@0'))) {
+  const a = await trigBits(), b = await trigBits();
+  records['trigbits@0'] = a;
+  ok('trigbits@0: the functions\' float32 outputs were read back', !a.error && TRIG_FNS.every((f) => a[f] && a[f].h), a.error || Object.keys(a));
+  ok('trigbits@0: a second draw gives the same bits', JSON.stringify(a) === JSON.stringify(b), Object.keys(a).filter((k) => !b[k] || a[k].h !== b[k].h));
+  info['trigbits@0'] = Object.keys(a).join(' ');
+}
 // (a run takes the places its narrowings name, and ci/browser_suites.js has two of them: the records of both end in the one file. A
 // narrowing that names none of the suite's places has run nothing, which is a failure, not a pass; the caller's together with a run's
 // may take none, as when it asks for a scene the other run has)
-const PLACES = SCENES.flatMap((sc) => sc.xs.map((x) => `${sc.name}@${x}`));
+const PLACES = SCENES.flatMap((sc) => sc.xs.map((x) => `${sc.name}@${x}`)).concat('trigbits@0');
 for (const [name, re] of [['CMW_NEWT_AB_ONLY', ONLY], ['CMW_NEWT_AB_PART', PART]]) if (re) ok(`${name} ${re} matches a place of the suite`, PLACES.some((k) => re.test(k)), PLACES);
 if (OUT) fs.writeFileSync(OUT, JSON.stringify(Object.assign(fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : {}, records), null, 1));
 return { pass: fails.length === 0, fails: fails.slice(0, 10), info };
