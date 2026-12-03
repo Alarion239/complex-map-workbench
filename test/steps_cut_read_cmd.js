@@ -6,7 +6,8 @@
 //   the pixels within TOL levels (steps_region_centre_cmd.js's measure). The band leaves out the seam, the pixels within
 //   SEAM_PX of the cut's image itself (the map's, at most SEAM_MAX of the band): there the exact pass blends the two sides
 //   by their cover and the meshes draw the cut hard. The seam is graded apart, below. The same at opacity 1, where the
-//   frame draws the meshes into the canvas's samples, not into the layers (carryLayers) as at the examples' opacity.
+//   frame draws the meshes into the canvas's samples, not into the layers (carryLayers) as at the examples' opacity;
+//   there the mesh frame draws no line the exact one has not (at most BRIGHT_MAX pixels brighter than all about them).
 // - The CPU reference (test/lib/sheet_ref.js), in the Phase style with canvasL's strokes and words left out (the grid, the
 //   axes and the cuts' marks lie on the values the band carries), on REF_PX of the band's pixels off the seam (half of them
 //   where the two frames are more than TOL apart) and REF_SEAM_PX of the seam's: it finds the front point on some sheet at
@@ -65,6 +66,11 @@ const REF_PHASE_R = 0.6;
 // of 321 and 1 of 310 (14 and 41 levels off one side). A pixel count, not FRAC, which allows none of about 300; without
 // the strips the seam has 15 %, 5.3 % and 15 % not one side's colour)
 const REF_A1_PX = 2;
+// (a pixel of the mesh frame brighter than every pixel about it in the exact frame (its 3 x 3), by more than BRIGHT_SUM
+// levels summed over the channels: a line the exact picture has not, as the colouring's footprints washed out along a
+// lip draw. At opacity 1, measured 43, 69 and 11 such pixels (the reads at the centroid 37 and 61 on the first two);
+// with footprints from dw / w across a lip, where a quad's w lies on two sheets, 450 and 264)
+const BRIGHT_SUM = 48, BRIGHT_MAX = 150;
 // (each chain: cut, its source cut's angle in degrees, where the reference leaves out a point on it and its control
 // flips one beside it; sing, its branch points in plane z, where the reference seeds and holds Newton's steps; state, a
 // saved state the scene opens instead of an example)
@@ -147,7 +153,14 @@ const measure = async (c, ex, { exactU = GLIDE_U, meshU = GLIDE_U, fault = false
       if (mask[y * W + x]) { if (seam[y * W + x]) { sn++; continue; } bn++; bmax = Math.max(bmax, d); if (d > ${TOL}) bover++; continue; }
       n++; max = Math.max(max, d); if (d > ${TOL}) over++;
     }
-    return { n, max, over: +(over / n).toFixed(4), band: { n: bn, max: bmax, over: +(bover / bn).toFixed(4), seam: +(sn / Math.max(1, bn + sn)).toFixed(4) } };
+    const sum = (A, x, y) => { const i = 4 * (y * W + x); return A[i] + A[i + 1] + A[i + 2]; };
+    let bright = 0;
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+      let e = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) e = Math.max(e, sum(E, x + dx, y + dy));
+      if (sum(M, x, y) > e + ${BRIGHT_SUM}) bright++;
+    }
+    return { n, max, over: +(over / n).toFixed(4), bright, band: { n: bn, max: bmax, over: +(bover / bn).toFixed(4), seam: +(sn / Math.max(1, bn + sn)).toFixed(4) } };
   })()`);
   r.paths = [exact, mesh];
   return r;
@@ -219,6 +232,7 @@ for (const c of CUTS) {
   info[`${c.example} (opacity 1)`] = r1;
   ok(`${c.example} at opacity 1: the carried mesh's frame is the exact picture, at most ${FRAC * 100} % of the pixels more than ${TOL} levels off`, r1.paths[1] === 'mesh' && r1.n > MIN_PIXELS && r1.over <= FRAC, r1);
   ok(`${c.example} at opacity 1: the band of ${CUT_PX} px around the cut's image, its seam left out: the carried mesh's frame is the exact picture, at most ${FRAC * 100} % of its pixels more than ${TOL} levels off`, r1.band.seam <= SEAM_MAX && r1.band.over <= FRAC, r1);
+  ok(`${c.example} at opacity 1: at most ${BRIGHT_MAX} pixels of the mesh frame brighter than every pixel about them in the exact frame, by more than ${BRIGHT_SUM} levels`, r1.bright <= BRIGHT_MAX, r1);
   const wrongU = await measure(c, ex, { exactU: WRONG_U });
   info[`${c.example} (control: the exact picture at u = ${WRONG_U})`] = wrongU;
   ok(`${c.example} (control): the mesh frame against the exact picture at u = ${WRONG_U}: more than ${CONTROL_MIN_FRAC * 100} % of the pixels over ${TOL} levels`, wrongU.over > CONTROL_MIN_FRAC, wrongU);
