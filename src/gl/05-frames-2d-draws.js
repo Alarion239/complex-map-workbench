@@ -29,6 +29,7 @@
         // budget counts only the meshes re-uploaded after the restore
         for (const [r] of preAll) { r.vao = r.buf = r.wBuf = r.wKey = r.gvao = r.posBuf = r.posKey = null; r.n = 0; r.count = 0; }
         preAll.clear(); preBytes = 0;
+        distFree(false);
         clearTimeout(pollT); pollT = 0;
         if (api.onLost) api.onLost();
       });
@@ -58,6 +59,7 @@
   // a new frame of pw x ph device px, cleared to clear (rgba 0-1; transparent by default). keep: it goes on with the
   // status of the frame before it (frameStatus), for a pane drawn in several frames: it reports what each waited for
   function begin(pw, ph, clear, keep) {
+    distOf = null;   // (a band's kept walk is its own frame's: drawInverse's st.dist)
     if (canvas.width < pw || canvas.height < ph) {
       canvas.width = Math.max(canvas.width, Math.ceil(pw));
       canvas.height = Math.max(canvas.height, Math.ceil(ph));
@@ -404,7 +406,28 @@
   let peelSeen = 0, peelQ = null;
   let peelOn = 0;   // the 1-based layer being drawn, 0 outside carryLayers
   let peelRes = false;   // carryLayers' own resolve pass is being drawn (resMin): the draws' shares apply to it as to the layers
-  let layerFrames = 0;   // the frames carryLayers composited (the tests read it: carryLayerFrames)
+  // (the frames carryLayers composited and the last one's layers; the tests read them: carryLayerFrames, carryLayerState)
+  let layerFrames = 0, layerN = 0;
+  // a moving frame's layers (carryLayers' moving): those whose weight can reach PEEL_STEP levels rather than 1, the
+  // fronts past them left to the farthest drawn (at opacity 0.85, 2 layers, not 3: the third's at most 0.15² of the pixel,
+  // 5.7 levels). The frames at rest after one fade the layers it left out in over PEEL_FADE_MS from 0, so the first is
+  // the moving frame's picture (peelCut: the last layered frame left some out; peelFadeT: when the fade began, 0 none).
+  // Only the caller that says whether its frame moves (the steps view's) keeps this state, by the app's frames
+  // (carryPeelFrames, once before each draw of the left pane): a frame after one that drew no such layers ends the cut
+  // and the fade (peelFrame: the frames counted; peelKeptAt: the last that drew them), so neither outlives the glide's
+  // frames, while a frame's own later begins (its half-resolution layer, outlines) leave them be.
+  // peelMoving and peelFadeMs, a test hook's (carryPeelMoving; undefined keeps either): true peels every frame as a
+  // moving one, false none, null as it moves; the fade's ms (null: PEEL_FADE_MS)
+  const PEEL_STEP = 6, PEEL_FADE_MS = 200;
+  let peelMoving = null, peelFadeMs = PEEL_FADE_MS, peelCut = false, peelFadeT = 0, peelFrame = 0, peelKeptAt = -1;
+  function carryPeelMoving(on, fadeMs) {
+    if (on !== undefined) peelMoving = on == null ? null : !!on;
+    if (fadeMs !== undefined) peelFadeMs = fadeMs == null ? PEEL_FADE_MS : fadeMs;
+  }
+  // the last layered frame's layers (n) and whether those a moving frame left out are still fading in (fading: the caller
+  // asks for another frame)
+  const carryLayerState = () => ({ n: layerN, fading: peelFadeT > 0 });
+  function carryPeelFrames() { peelFrame++; if (peelKeptAt < peelFrame - 1) { peelCut = false; peelFadeT = 0; } }
   let resOn = 0, resBand = 0, resOrd = 0;   // carryResolve's pass (1, 2; 0 outside it), its band in units of the key's s, and the rotation's order its last frame tested the orbit of (0: none; the tests read it: carryResolveOrd)
   let kposBad = false;   // the source points' float target cannot be drawn into here: the resolve ties by the band alone
   // EXT_color_buffer_half_float: the source points' target is RG16F where RG32F cannot be drawn into. Asked for there
@@ -543,14 +566,27 @@
   // the order it resolves, the tied sheets by their tie order, so each layer is one sheet where they tie too. The band is
   // about the front group's key alone: a second group of tied sheets behind it (z³ + z⁶'s outer ring of three) peels by
   // the key's own order)
+  // moving: whether the frame moves (the steps view's), null for a caller that keeps no peel state (the colour stand-in's,
+  // drawn as at rest)
   // front: the front layer alone, whatever alpha: the first layer, peeled as a layered frame peels it (one sample a pixel,
   // each draw's share as in the layers), drawn opaque. The canvas's own draw samples a pixel more than once, so where the
-  // front sheet's triangles leave a gap narrower than a pixel the sheet behind would show in part. It is not counted among
-  // the layered frames (carryLayerFrames)
-  function carryLayers(alpha, draw, band = null, ord = 0, noCompile = false, front = false) {
+  // front sheet's triangles leave a gap narrower than a pixel the sheet behind would show in part. It keeps no peel state
+  // and is not counted among the layered frames (carryLayerFrames)
+  function carryLayers(alpha, draw, band = null, ord = 0, noCompile = false, moving = null, front = false) {
     if (!ok || peelBad || peelOn || resOn) return null;
     let n = front ? 1 : Math.min(PEEL_MAX, invK(alpha));
     if (n < 2 && !front) return null;
+    // (m: the layers a moving frame peels, at least 2, as the frame at rest's peelSeen clamp has it, so that m < n cuts
+    // a layer a moving frame does peel; the rest faded in after one: weight w, 0 to 1)
+    const m = front ? 1 : Math.max(2, Math.min(n, invK(alpha, PEEL_STEP))), t = performance.now();
+    let w = 1;
+    if (moving !== null && !front) {
+      const mov = peelMoving ?? moving;
+      peelKeptAt = peelFrame;
+      if (mov) { peelCut = m < n; n = m; peelFadeT = 0; } else if (peelCut) { peelCut = false; peelFadeT = t; }
+      w = mov || !peelFadeT ? 1 : Math.min(1, (t - peelFadeT) / peelFadeMs);
+      if (w >= 1) peelFadeT = 0;
+    }
     if (!front && peelQ && peelQ.every((q) => gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE))) {
       peelSeen = peelQ.reduce((m, q, j) => (gl.getQueryParameter(q, gl.QUERY_RESULT) ? j + 1 : m), 0);
       peelQ.forEach((q) => gl.deleteQuery(q)); peelQ = null;
@@ -583,11 +619,11 @@
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (nq && !peelQ) peelQ = nq; else if (nq) nq.forEach((q) => gl.deleteQuery(q));
     if (!done) return false;
-    if (!front) layerFrames++;
+    if (!front) { layerFrames++; layerN = n; }
     use(Q);
     gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.activeTexture(gl.TEXTURE0 + PEEL_UNIT); gl.bindTexture(gl.TEXTURE_2D_ARRAY, T.col);
-    u1i(Q, 'uL', PEEL_UNIT); u1i(Q, 'uN', n); u1f(Q, 'uA', front ? 1 : alpha);
+    u1i(Q, 'uL', PEEL_UNIT); u1i(Q, 'uN', n); u1f(Q, 'uA', front ? 1 : alpha); u1i(Q, 'uM', Math.min(n, m)); u1f(Q, 'uW', w);
     gl.bindVertexArray(empty());
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
@@ -917,10 +953,9 @@
     u3(P, 'uInk', col3(st.ink, st.dark ? '#E3EAEE' : '#121A20'));
     u1f(P, 'uDark', st.dark ? 1 : 0);
     u1f(P, 'uDpr', dpr || 1);
-    u1f(P, 'uPhaseLines', st.phaseLines ? 1 : 0);
     u1f(P, 'uRim', st.rim || 0);
   }
-  // st: {map, view, dpr, style, sectors, grid, plane, ink, dark, phaseLines, rim (the |w| = 1 line's: iso0lr's),
+  // st: {map, view, dpr, style, sectors, grid, plane, ink, dark, rim (the |w| = 1 line's: iso0lr's),
   //      cauchy: {nodes: Float32Array [x, y, wre, wim] * n (Calc.cauchyNodes), n} (the Cauchy integral of the nodes
   //      instead of F; the map is not used, style 'cauchy' colours like 'enhanced')}
   let nodeTex = null, nodeKey = null, nodeO = [0, 0], nodeW = 1;

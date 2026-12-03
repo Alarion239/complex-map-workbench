@@ -2,14 +2,7 @@
 // of Φ_M and φ_c): the value is CX.bottcher's bit for bit, and the derivative agrees with a central difference of CX.bottcher
 // over the plane and the neighbourhood of the Mandelbrot set. Controls: for Φ_M (c = z) the derivative without the term dc/dz
 // = 1 must fail, and so must one with a wrong sign choice of the root. Run: node test/t_dh_deriv.js
-const fs = require('fs'), vm = require('vm'), path = require('path');
-const root = path.join(__dirname, '..');
-const ctx = { console, performance: { now: () => 0 }, setTimeout, clearTimeout };
-vm.createContext(ctx);
-const { source } = require('./src_text');
-const names = (fs.readFileSync(path.join(__dirname, 't_gl_inverse.js'), 'utf8').match(/const NAMES = (\{.*\});/) || [])[1];
-const MAP = eval('(' + names + ')');
-for (const f of Object.keys(MAP)) vm.runInContext(source(f + '.js', path.join(root, 'src'), { esm: 'strip' }) + `\n;globalThis.${MAP[f]} = ${MAP[f]};`, ctx, { filename: f + '.js' });
+const ctx = require('./lib/gl_vm').loadGL();
 const { CX } = ctx;
 let bad = 0;
 const check = (name, ok, info = '') => { if (!ok) { bad++; console.log('FAIL', name, info); } else console.log('ok  ', name, info); };
