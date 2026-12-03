@@ -10,10 +10,12 @@
   //   inside the box alone;
   // - its seam: a cut from c, where an anticlockwise step between samples lands SV_LP_JUMP times as far as the outward
   //   step there or more (a conformal map stretches both alike), at the column boundary most samples find, its angle
-  //   bisected (SV_LP_BISECT halvings) on a ring that finds it; with none, the ray at angle pi, as the polar ring's. No
-  //   cell straddles it;
+  //   bisected (SV_LP_BISECT halvings) on a ring that finds it; with none, the middle of the widest run of angles with
+  //   no sample in the view (the ray at angle pi when there is none). No cell straddles it;
   // - its rings and angles: those of the samples that land in the view (a quarter wider each way), a sample's step wider
-  //   each way, the angles within the turn from the seam, a hair inside it (SV_LP_EPS);
+  //   each way, the angles within the turn from the seam, a hair inside it (SV_LP_EPS); with the innermost ring in the
+  //   view, on in to c (an octave a ring, at most SV_LP_IN) to a ring the map lands within a pixel, the disc inside it
+  //   held by the grid;
   // - its cells from the zoom: a step of log r and of angle that the map lands SV_LP_PX of the view's pixels long, at the
   //   SV_LP_Q quantile of the samples' rates (the lesser of the outward and the anticlockwise step's, over the step), at
   //   most SV_LP_CELLS cells (both steps grown alike past it), at least SV_LP_MIN a side.
@@ -21,7 +23,7 @@
   // so float32 keeps its points near c, and drawn as the uniform grids are: behind the whole plane's mesh, its cells
   // wholly inside clipWin left out, and below full opacity those within the key window's band (svPreLpSkip). Its cells
   // are the map's own: no tiling fix-up
-  const SV_LP_NT = 128, SV_LP_PER = 8, SV_LP_OCT = 12, SV_LP_PX = 3, SV_LP_Q = 0.95, SV_LP_CELLS = 65536, SV_LP_MIN = 8, SV_LP_EPS = 1e-6, SV_LP_JUMP = 8, SV_LP_BISECT = 24;
+  const SV_LP_NT = 128, SV_LP_PER = 8, SV_LP_OCT = 12, SV_LP_PX = 3, SV_LP_Q = 0.95, SV_LP_CELLS = 65536, SV_LP_MIN = 8, SV_LP_EPS = 1e-6, SV_LP_JUMP = 8, SV_LP_BISECT = 24, SV_LP_IN = 24;
   // the distance from the point p to the box b (0 inside it)
   const svLpDist = (p, b) => Math.hypot(Math.max(b.x0 - p.re, 0, p.re - b.x1), Math.max(b.y0 - p.im, 0, p.im - b.y1));
   // the singular points of plane b's glide map at t from source plane src that the grids are meshed about: its sheet key's
@@ -33,10 +35,7 @@
     const plan = invPlan(src, b);
     try { if (plan && plan.ok) out.push(...Inverse.accumulation(plan, k.win)); } catch (e) { /* no accumulation points */ }
     const L = src ? null : svPoleLast.get(b);
-    if (L && L.sig === chainSig[b]) {
-      const s = t * SV_POLE_K, i = Math.min(SV_POLE_K - 1, Math.floor(s)), f = s - i;
-      for (const r of L.tr) { const p = r[i] && r[i + 1] ? CX.add(r[i], CX.mul(C(f, 0), CX.sub(r[i + 1], r[i]))) : r[i] || r[i + 1]; if (p) out.push(p); }
-    }
+    if (L && L.sig === chainSig[b]) out.push(...svTracksAt(L.tr, t));
     return out;
   }
   // box b's log-polar grid, its map f (source point -> image, or null) at view v in a pw x ph pane, about the point of
@@ -82,9 +81,20 @@
     }
     if (i1 < 0) return null;
     // (the seam: the cut most voted for, its angle bisected between the two samples beside it on the first ring that
-    // voted for it; none: the ray at angle pi)
+    // voted for it; none: the middle of the widest run of columns with no hit, the ray at angle pi when every column
+    // has one)
     let J = -1, seam = Math.PI;
     for (let j = 0, best = 0; j < NJ; j++) if (votes[j] > best) { best = votes[j]; J = j; }
+    if (J < 0) {
+      const col = new Uint8Array(NJ);
+      for (let k = 0; k < W.length; k++) if (hit[k]) col[k % NJ] = 1;
+      for (let j = 0, best = 0; j < NJ; j++) {
+        if (col[j] || !col[(j + NJ - 1) % NJ]) continue;
+        let n = 0;
+        while (n < NJ && !col[(j + n) % NJ]) n++;
+        if (n > best) { best = n; seam = -Math.PI + (j + n / 2) * dt; }
+      }
+    }
     if (J >= 0) {
       const i = ringOf[J], r = lo * Math.exp(i * dl);
       let a = -Math.PI + (J - 0.5) * dt, e = a + dt, fa = W[i * NJ + (J + NJ - 1) % NJ], fe = W[i * NJ + J];
@@ -104,7 +114,24 @@
       p0 = Math.min(p0, ph0); p1 = Math.max(p1, ph0);
     }
     const t0 = seam + Math.max(SV_LP_EPS, p0 - dt), t1 = seam + Math.min(2 * Math.PI - SV_LP_EPS, p1 + dt);
-    const r1 = lo * Math.exp(Math.max(0, i0 - 1) * dl), r2 = lo * Math.exp((i1 + 1) * dl);
+    let r1 = lo * Math.exp(Math.max(0, i0 - 1) * dl), inner = false;
+    const r2 = lo * Math.exp((i1 + 1) * dl);
+    // (the innermost ring in the view: the grid goes on in to c, an octave a ring (at most SV_LP_IN), to a ring whose
+    // samples land within a pixel of each other, the disc inside it the map's picture of about a point, and so held by
+    // the grid (inner); a ring with a sample the map has no image for stops it short)
+    for (let m = 1; i0 === 0 && m <= SV_LP_IN && !inner; m++) {
+      const r = lo * Math.pow(2, -m);
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, fin = true;
+      for (let j = 0; j < NJ && fin; j++) {
+        const a = -Math.PI + (j + 0.5) * dt, p = f(c.re + r * Math.cos(a), c.im + r * Math.sin(a));
+        if (!p) fin = false;
+        else { x0 = Math.min(x0, p.re); x1 = Math.max(x1, p.re); y0 = Math.min(y0, p.im); y1 = Math.max(y1, p.im); }
+      }
+      if (!fin) break;
+      r1 = r;
+      inner = Math.hypot(x1 - x0, y1 - y0) * v.s < 1;
+      yield;
+    }
     // (the steps from the zoom: the rates' SV_LP_Q quantile)
     rate.sort((x, y) => x - y);
     const R = rate.length ? rate[Math.min(rate.length - 1, Math.floor(SV_LP_Q * rate.length))] : 0;
@@ -112,10 +139,10 @@
     let NR = Math.ceil(Math.log(r2 / r1) * v.s * R / SV_LP_PX), NT = Math.ceil((t1 - t0) * v.s * R / SV_LP_PX);
     if (NR * NT > SV_LP_CELLS) { const g = Math.sqrt(NR * NT / SV_LP_CELLS); NR = Math.floor(NR / g); NT = Math.floor(NT / g); }
     NR = Math.max(SV_LP_MIN, NR); NT = Math.max(SV_LP_MIN, NT);
-    return { c: [c.re, c.im], r1, r2, t0, t1, NR, NT };
+    return { c: [c.re, c.im], r1, r2, t0, t1, NR, NT, inner };
   }
   // a log-polar grid's id part (svPreShape's)
-  const svPreLpId = (L) => ['lp', L.c[0], L.c[1], L.r1, L.r2, L.t0, L.t1, L.NR, L.NT].join(',');
+  const svPreLpId = (L) => ['lp', L.c[0], L.c[1], L.r1, L.r2, L.t0, L.t1, L.NR, L.NT, L.inner ? 1 : 0].join(',');
   // the log-polar grid x.lp's mesh, kept by x's id in gpu as a shape's (dropShapeGPU frees it): {meshRes, lp}
   function svPreLpGPU(x) {
     let r = gpu.get(x.id);
@@ -166,11 +193,43 @@
   }
   // the log-polar grid's draw in svCarryRegions (its mesh r, the frame's sheet key): as the uniform grids', without a fix-up
   const svPreLpDraw = (r, key) => ({ res: r.meshRes, L: SV_CARRY_L, skip: svPreLpSkip(r, svOpacity() < 1 ? key : null), stand: null, behind: SV_POLAR_BEHIND / 2, own: SV_PRE_OWN });
+  // (svPreLpLast: the log-polar grids the last sheet drawn took (svPreFor), those of them held in to c (inner), and
+  // the whole plane's triangles it left out for them (svPreLpAll), a test hook's)
+  let svPreLpLast = { grids: 0, inner: 0, left: 0 };
+  const svPreLpCount = (drawn) => ({ grids: drawn.filter((x) => x.lp).length, inner: drawn.filter((x) => x.lp && x.lp.inner).length, left: 0 });
+  // the convex polygon q (points [x, y]) cut to the side sg of the line where coordinate ax is at: sg -1 below it, +1 above
+  function svLpClip(q, ax, at, sg) {
+    const out = [], inn = (p) => sg * (p[ax] - at) >= 0;
+    for (let k = 0; k < q.length; k++) {
+      const p = q[k], n = q[(k + 1) % q.length];
+      if (inn(p)) out.push(p);
+      if (inn(p) !== inn(n)) { const s = (at - p[ax]) / (n[ax] - p[ax]); out.push([p[0] + s * (n[0] - p[0]), p[1] + s * (n[1] - p[1])]); }
+    }
+    return out;
+  }
+  // whether the log-polar grid L holds the convex polygon q: its distances from c within [r1, r2] (from 0 with the disc
+  // inside r1 held, L.inner) and its angles within [t0, t1] (any, for a grid round the whole turn but a hair at the
+  // seam); a polygon about c is held only by a grid that holds the disc and the whole turn
+  function svLpHolds(L, q) {
+    const [cx, cy] = L.c, turn = L.t1 - L.t0 > 2 * Math.PI - 1e-3;
+    let sgn = 0, about = true, dMin = Infinity, dMax = 0;
+    for (let k = 0; k < q.length; k++) {
+      const p = q[k], n = q[(k + 1) % q.length], cr = Math.sign((n[0] - p[0]) * (cy - p[1]) - (n[1] - p[1]) * (cx - p[0]));
+      if (cr) { if (sgn && cr !== sgn) about = false; sgn = cr; }
+      dMin = Math.min(dMin, segDist(L.c, p, n)); dMax = Math.max(dMax, Math.hypot(p[0] - cx, p[1] - cy));
+    }
+    if (about) return L.inner && turn;
+    if (dMax > L.r2 || (dMin < L.r1 && !L.inner)) return false;
+    if (turn) return true;
+    const ph = q.map((p) => (((Math.atan2(p[1] - cy, p[0] - cx) - L.t0) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI));
+    return Math.max(...ph) - Math.min(...ph) < Math.PI && Math.max(...ph) <= L.t1 - L.t0;
+  }
   // The whole plane's mesh beside a log-polar grid: its triangles past clipWin are stretched cells that span from the
   // window out to c, and a fragment of one takes a source point between its corners, nearer the key's centre than the
   // grid's true one, so its sheet key puts it in front of the grid's (thin shards across the picture of c's
-  // neighbourhood). Where a frame draws log-polar grids, the whole plane's mesh r leaves out its triangles with a corner
-  // past clipWin that reach within r2 of a grid's centre (the grid holds those points), with its fix-up fx's (the
+  // neighbourhood). Where a frame draws log-polar grids, the whole plane's mesh r leaves out each triangle with a corner
+  // past clipWin whose parts past clipWin (one a side of it) a grid holds each (svLpHolds: the grid draws those points;
+  // the rest of the triangle lies inside clipWin, which the window's own mesh draws), with its fix-up fx's (the
   // triangles it leaves out, and its refined pieces the same way): {skip, extra} as svPolarSkip's, extra null without
   // the pieces; null with no log-polar grid among the frame's grids pres. Kept per mesh (r.lpAll)
   function svPreLpAll(r, pres, fx) {
@@ -180,21 +239,22 @@
     const ex = fx && fx.extraRes && fx.res && fx.res.extra ? fx.res.extra : null;
     const key = [r.meshKey, w.x0, w.x1, w.y0, w.y1, lps.map((x) => x.id).join(';'), base || ex ? fx.mapKey : ''].join('|');
     let P = r.lpAll;
-    if (P && P.key === key && P.extraRes === (ex ? fx.extraRes : null)) return P;
-    const out = (x, y) => x < w.x0 || x > w.x1 || y < w.y0 || y > w.y1;
-    // (the triangle a, b, d within r2 of a grid's centre: the centre inside it, or within r2 of an edge)
-    const near = (ax, ay, bx, by, dx, dy) => lps.some(({ lp: L }) => {
-      const [cx, cy] = L.c, s1 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax), s2 = (dx - bx) * (cy - by) - (dy - by) * (cx - bx), s3 = (ax - dx) * (cy - dy) - (ay - dy) * (cx - dx);
-      if ((s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0)) return true;
-      return Math.min(segDist(L.c, [ax, ay], [bx, by]), segDist(L.c, [bx, by], [dx, dy]), segDist(L.c, [dx, dy], [ax, ay])) < L.r2;
-    });
-    const left = (ax, ay, bx, by, dx, dy) => (out(ax, ay) || out(bx, by) || out(dx, dy)) && near(ax, ay, bx, by, dx, dy);
+    if (P && P.key === key && P.extraRes === (ex ? fx.extraRes : null)) { svPreLpLast.left = P.left; return P; }
+    // (the triangle's parts past clipWin, one a side of it, each held by a grid: svLpHolds)
+    const sides = [[0, w.x0, -1], [0, w.x1, 1], [1, w.y0, -1], [1, w.y1, 1]];
+    const left = (ax, ay, bx, by, dx, dy) => {
+      if (ax >= w.x0 && ax <= w.x1 && ay >= w.y0 && ay <= w.y1 && bx >= w.x0 && bx <= w.x1 && by >= w.y0 && by <= w.y1 && dx >= w.x0 && dx <= w.x1 && dy >= w.y0 && dy <= w.y1) return false;
+      const tri = [[ax, ay], [bx, by], [dx, dy]];
+      return sides.every(([ax2, at, sg]) => { const part = svLpClip(tri, ax2, at, sg); return part.length < 3 || lps.some((x) => svLpHolds(x.lp, part)); });
+    };
     const T = r.mesh.tri, P0 = r.mesh.src, n = T.length / 3, flags = base ? Float32Array.from(base) : new Float32Array(n);
+    let nl = 0;
     for (let t = 0; t < n; t++) {
       const a = 2 * T[3 * t], b = 2 * T[3 * t + 1], d = 2 * T[3 * t + 2];
-      if (!flags[t] && left(P0[a], P0[a + 1], P0[b], P0[b + 1], P0[d], P0[d + 1])) flags[t] = 1;
+      if (!flags[t] && left(P0[a], P0[a + 1], P0[b], P0[b + 1], P0[d], P0[d + 1])) { flags[t] = 1; nl++; }
     }
     if (!P || P.res !== r.meshRes) P = r.lpAll = { res: r.meshRes, skip: null };
+    P.left = nl;
     P.skip = svSkipSet(P.skip, r.meshRes, flags);
     // (the fix-up's pieces: [ax, ay, bx, by, cx, cy] a piece, on the plane)
     P.extraRes = ex ? fx.extraRes : null;
@@ -205,5 +265,6 @@
       P.extra = GLR.createSkip(fx.extraRes, fe);
     }
     P.key = key;
+    svPreLpLast.left = P.left;
     return P;
   }
