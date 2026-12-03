@@ -4,8 +4,7 @@
 // Möbius pole pulled back, -pi i) has the period 2 pi i, the members' own step, so every member of a pixel carries the
 // same singular term; the AFF stop's bound counts it, and the distance to the window's centre, as the key does
 // (Inverse.prepare's stopPer, InvPatterns.addStopLB). With them the walk stops a side after a member or two; with the
-// distance to the window's box alone (GLR.setPerStop(false)) it runs to the budget wherever the front lies near the pole's
-// class. The steps, no shapes, colour from z, the colour alone (bare), on the glide into the Möbius plane
+// centre term alone (GLR.setPerStop(false)) it runs on wherever the front lies near the pole's class. The steps, no shapes, colour from z, the colour alone (bare), on the glide into the Möbius plane
 // held at each x of XS, at each window of WINDOWS (×1, ×1/4 and ×4 about 0, ×1 about OFF), at full Opacity and at ALPHA
 // (K above 1):
 //   - the two are the same picture: at most MAX_APART of the pane's pixels more than DIFF_TOL apart (held_frames'
@@ -32,7 +31,7 @@ for (const [k, c] of WINDOWS) for (const alpha of [1, ALPHA]) {
   await ev(WATCH);
   for (const x of XS) {
     const at = `×${k}${c[0] || c[1] ? ` about ${c[0]} + ${c[1]}i` : ''}, Opacity ${alpha * 100} %, x ${x}`, r = info[at] = {};
-    for (const [way, on] of [['terms', true], ['box', false]]) {
+    for (const [way, on] of [['terms', true], ['centre', false]]) {
       await ev(`GLR.setPerStop(${on}); 1`);
       // (drawn again under the watch: a nudge of the thread and back)
       await ev(`__cmwSteps({ x: ${x + 1e-4} }); 1`);
@@ -43,9 +42,9 @@ for (const [k, c] of WINDOWS) for (const alpha of [1, ALPHA]) {
       ok(`${at}, ${way}: the frame is still`, await grab(at + way), way);
       r[way] = { path: await ev('(__cmwSteps().glide || {}).path'), stops: (await ev('GLR.perStops')) - n0, ms: +(await ev('__fs')).toFixed(1) };
     }
-    r.cmp = await compare(at + 'terms', at + 'box');
-    ok(`${at}: the frame is the same picture with the bound's centre and singular terms and without them (at most ${MAX_APART} pixels apart)`, !!r.cmp && Math.round(r.cmp.frac * r.cmp.px) <= MAX_APART, r);
-    ok(`${at}: control: the frames are the inverse pass's, the first drawn with the singular terms and the second without them`, r.terms.path === 'inverse' && r.box.path === 'inverse' && r.terms.stops > 0 && r.box.stops === 0, r);
+    r.cmp = await compare(at + 'terms', at + 'centre');
+    ok(`${at}: the frame is the same picture with the bound's singular terms and without them (at most ${MAX_APART} pixels apart)`, !!r.cmp && Math.round(r.cmp.frac * r.cmp.px) <= MAX_APART, r);
+    ok(`${at}: control: the frames are the inverse pass's, the first drawn with the singular terms and the second without them`, r.terms.path === 'inverse' && r.centre.path === 'inverse' && r.terms.stops > 0 && r.centre.stops === 0, r);
   }
   await ev('GLR.setPerStop(true); 1');
 }

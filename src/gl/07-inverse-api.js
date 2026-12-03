@@ -387,8 +387,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // the power prefix's stop (Inverse.prepare's stopPow) on (tests: setPowStop(false), the full walk), and the pass data built with it set
   // (powStops: passData's builds, each a pass's uniforms for a plan, view and prep, not its draws)
   let powStopOn = true, powStops = 0;
-  // the AFF stop's bound with the key's centre and periodic singular terms (Inverse.prepare's stopPer, uIxStopPer; #2987) on
-  // (tests: setPerStop(false), the distance to the window's box alone, uIxStopPer.x -2), and the pass data built with its singular terms (perStops)
+  // the AFF stop's bound with the key's periodic singular terms (Inverse.prepare's stopPer, uIxStopPer; #2987) on (tests:
+  // setPerStop(false), its centre term alone, uIxStopPer.x -1), and the pass data built with its singular terms (perStops)
   let perStopOn = true, perStops = 0;
   // a test's non-finite root at every level-0 node (setReptPoison 'nan' | 'inf'; null: none): the pixel must read unresolved
   let reptPoison = null;
@@ -430,7 +430,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       if (prep.stopOp === j) d.stopOp = g;
     }
     // (a power prefix's stop, Inverse.prepare's stopPow: the Mobius stop's slots, uIxPAccInP -1 its mark)
-    if (prep.stopPer && d.stopOp >= 0 && perStopOn) { const sp = prep.stopPer; d.stopPer.set([sp.d, sp.n, sp.o, sp.eps]); if (sp.d >= 0) perStops++; }
+    // (no prep.stopPer: uIxStopPer.x -2, no AFF stop, as only a test's setPowStop(false) leaves a stop op without one)
+    if (prep.stopPer && d.stopOp >= 0) { const sp = prep.stopPer, on = perStopOn && sp.d >= 0; d.stopPer.set([on ? sp.d : -1, sp.n, sp.o, sp.eps]); if (on) perStops++; }
     if (prep.stopPow && d.stopOp >= 0 && powStopOn) { const sp = prep.stopPow; powStops++; d.mobOn = true; d.pInP = -1; d.stopT.set([sp.al.re, sp.al.im, sp.be.re, sp.be.im, sp.ia, sp.inv, sp.F, 0]); }
     if (prep.stopMob && d.stopOp >= 0) {
       const sm = prep.stopMob, T = CX.mobScaled(sm.T);

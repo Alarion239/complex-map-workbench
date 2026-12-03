@@ -551,7 +551,8 @@ section('(d) early stop');
   // Möbius pole pulled back (-pi i), of period 2 pi i, the members' own step. The stop's bound counts that term, and the
   // distance to the window's centre, as the key does: K = 1 stops a side after a member or two (with the distance to
   // the window's box alone the walk takes 7.7 and 28 leaves a pixel at the two windows). The step is a whole multiple
-  // of the period, exactly (d 0) or within 1e-9 (d its drift over the members), or not (d -1: the centre term alone)
+  // of the period, exactly (d the singular point's rounding, PER_EPS |P|) or within 1e-9 (d that plus the drift over the
+  // members), or not (d -1: the centre term alone)
   {
     const { plan } = planOf([{ type: 'exp' }, { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' } }]), nm = 'exp then (z - 1) / (z + 1)';
     for (const k of [1, 4]) {
@@ -559,8 +560,9 @@ section('(d) early stop');
       const view = { cx: 0, cy: 0, s: 410 / (win.x1 - win.x0) };
       for (const [per, d] of [[undefined, 0], [C(0, PI), 0], [C(0, TAU * (1 + 1e-11)), 'drift'], [C(0, 3 * PI), -1], [C(0, 2 * TAU), -1]]) {
         const prep = Inverse.prepare(plan, { win, shape, per }), sp = prep.stopPer, pn = per ? `the period ${cs(per)}` : 'its own period';
-        check(`${nm}, ×${1 / k}, ${pn}: the stop's bound takes the singular terms ${d === -1 ? 'out (d -1)' : `in (d ${d})`}`, prep.ok && prep.stopOp === 0 && !!sp
-          && (d === 'drift' ? sp.d > 0 && sp.d <= sp.n * 1e-9 * TAU : sp.d === d), sp);
+        const pe = sp && prep.sing.length ? sp.eps * Math.max(...prep.sing.map((p) => CX.abs(p))) : NaN;
+        check(`${nm}, ×${1 / k}, ${pn}: the stop's bound takes the singular terms ${d === -1 ? 'out (d -1)' : d === 0 ? 'in (d PER_EPS |P|)' : 'in (d PER_EPS |P| and the drift)'}`,
+          prep.ok && prep.stopOp === 0 && !!sp && (d === 'drift' ? sp.d > pe && sp.d <= pe + sp.n * 1e-9 * TAU : d === 0 ? sp.d === pe : sp.d === -1), sp);
         for (const K of [1, 3]) {
           const r = trial(plan, shape, win, view, K, 12, null, { prep: { per } });
           check(`early stop ${nm}, ×${1 / k}, ${pn}, K=${K}: the front is the full walk's${K === 1 && d !== -1 ? ', at most 3 leaves a pixel' : ''}`,
