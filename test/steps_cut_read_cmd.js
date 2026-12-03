@@ -5,7 +5,8 @@
 // - Away from the cut's image, and in the band about it (within CUT_PX), the mesh frame is the exact one at all but FRAC of
 //   the pixels within TOL levels (steps_region_centre_cmd.js's measure). The band leaves out the seam, the pixels within
 //   SEAM_PX of the cut's image itself (the map's, at most SEAM_MAX of the band): there the exact pass blends the two sides
-//   by their cover and the meshes draw the cut hard. The seam is graded apart, below.
+//   by their cover and the meshes draw the cut hard. The seam is graded apart, below. The same at opacity 1, where the
+//   frame draws the meshes into the canvas's samples, not into the layers (carryLayers) as at the examples' opacity.
 // - The CPU reference (test/lib/sheet_ref.js), in the Phase style with canvasL's strokes and words left out (the grid, the
 //   axes and the cuts' marks lie on the values the band carries), on REF_PX of the band's pixels off the seam (half of them
 //   where the two frames are more than TOL apart) and REF_SEAM_PX of the seam's: it finds the front point on some sheet at
@@ -122,9 +123,9 @@ const open = async (c, ex, tag, pre) => {
   else await ev(`__cmwExample(${ex}); 1`);
   await settled({ max: 20000 });
 };
-const measure = async (c, ex, { exactU = GLIDE_U, meshU = GLIDE_U, fault = false } = {}) => {
+const measure = async (c, ex, { exactU = GLIDE_U, meshU = GLIDE_U, fault = false, alpha1 = false } = {}) => {
   await open(c, ex, 'regcut', fault ? `(() => { const P = WebGL2RenderingContext.prototype, f = P.shaderSource; P.shaderSource = function (s, src) { return f.call(this, s, src.replace('vec2 sa = vP;', 'vec2 sa = vP + ${READ_SHIFT_PX}.0 * dFdx(vP);')); }; return 1; })()` : '');
-  await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); __cmwSteps({ scope: 'all', surf: 'plane', park: ${exactU} }); 1`);
+  await ev(`${alpha1 ? "__cmwSet('alpha', 1); " : ''}__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); __cmwSteps({ scope: 'all', surf: 'plane', park: ${exactU} }); 1`);
   await keep(`${c.example}: the exact frame is drawn`, 'exact');
   const exact = await ev('__cmwSteps().glide.path');
   await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${meshU} }); 1`);
@@ -209,6 +210,10 @@ for (const c of CUTS) {
   ok(`${c.example}: the two frames are the inverse pass's and the carried mesh's`, r.paths[0] === 'inverse' && r.paths[1] === 'mesh', r);
   ok(`${c.example}: the carried mesh's frame is the exact picture, at most ${FRAC * 100} % of the pixels more than ${TOL} levels off`, r.n > MIN_PIXELS && r.over <= FRAC, r);
   ok(`${c.example}: the band of ${CUT_PX} px around the cut's image, its seam (${SEAM_PX} px, at most ${SEAM_MAX * 100} % of the band) left out: the carried mesh's frame is the exact picture, at most ${FRAC * 100} % of its pixels more than ${TOL} levels off`, r.band.n > 0 && r.band.seam <= SEAM_MAX && r.band.over <= FRAC, r.band);
+  const r1 = await measure(c, ex, { alpha1: true });
+  info[`${c.example} (opacity 1)`] = r1;
+  ok(`${c.example} at opacity 1: the carried mesh's frame is the exact picture, at most ${FRAC * 100} % of the pixels more than ${TOL} levels off`, r1.paths[1] === 'mesh' && r1.n > MIN_PIXELS && r1.over <= FRAC, r1);
+  ok(`${c.example} at opacity 1: the band of ${CUT_PX} px around the cut's image, its seam left out: the carried mesh's frame is the exact picture, at most ${FRAC * 100} % of its pixels more than ${TOL} levels off`, r1.band.seam <= SEAM_MAX && r1.band.over <= FRAC, r1);
   const wrongU = await measure(c, ex, { exactU: WRONG_U });
   info[`${c.example} (control: the exact picture at u = ${WRONG_U})`] = wrongU;
   ok(`${c.example} (control): the mesh frame against the exact picture at u = ${WRONG_U}: more than ${CONTROL_MIN_FRAC * 100} % of the pixels over ${TOL} levels`, wrongU.over > CONTROL_MIN_FRAC, wrongU);

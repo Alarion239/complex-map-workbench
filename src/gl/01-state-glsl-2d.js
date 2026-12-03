@@ -373,7 +373,7 @@ vec2 W(float k, vec2 s) { return mapL(s); }
   // A lattice point on an edge shared by two base triangles is computed by the same expression from both sides
   // (endpoints in a canonical order), so neighbouring sub-triangles meet without cracks at any zoom.
   const BARY = `
-vec2 edgePt(vec2 P, vec2 Q, float t) {
+float onBase(vec2 a, vec2 b) { return (a.y == 0.0 && b.y == 0.0) || (a.x == 0.0 && b.x == 0.0) || (a.x + a.y == 1.0 && b.x + b.y == 1.0) ? 1.0 : 0.0; } vec2 edgePt(vec2 P, vec2 Q, float t) {
   bool sw = Q.x < P.x || (Q.x == P.x && Q.y < P.y);
   vec2 a = sw ? Q : P, b = sw ? P : Q;
   float u = sw ? 1.0 - t : t;
@@ -447,7 +447,7 @@ layout(location = 3) in vec2 aC;
 layout(location = 4) in float aSkip;
 out vec2 vSrc;
 flat out float vJac;
-${o.carry ? `${o.centre ? '' : 'centroid '}out vec2 vP;\n${o.centre ? '' : 'out vec2 vPk;\n'}flat out float vKErr; flat out float vKDz;\nuniform float uKPx; uniform float uKLim;\n${PRE_KEY_DECL}` : ''}${o.sheet && o.clip ? 'out float vSide;\nflat out float vSideTol;\nuniform int uKPass;\n' : ''}${o.sheet && o.own ? 'invariant gl_Position;\nout vec2 vW;\nflat out float vWTol;\nflat out float vTorn;\nuniform int uKPass;\n' : ''}${sphere ? 'out vec3 vNor; out vec3 vPos;' : ''}
+${o.carry ? `${o.centre ? '' : 'centroid '}out vec2 vP;\n${o.centre ? '' : 'out vec2 vPk; out vec3 vB; flat out vec3 vE;\n'}flat out float vKErr; flat out float vKDz;\nuniform float uKPx; uniform float uKLim;\n${PRE_KEY_DECL}` : ''}${o.sheet && o.clip ? 'out float vSide;\nflat out float vSideTol;\nuniform int uKPass;\n' : ''}${o.sheet && o.own ? 'invariant gl_Position;\nout vec2 vW;\nflat out float vWTol;\nflat out float vTorn;\nuniform int uKPass;\n' : ''}${sphere ? 'out vec3 vNor; out vec3 vPos;' : ''}
 uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uScale; uniform vec2 uRel; uniform vec2 uSrcOff;
 uniform mat4 uMVP;
 ${SRC}
@@ -505,7 +505,7 @@ ${o.points ? `  vec2 w0 = FT(0, d0), w1 = FT(1, d1), w2 = FT(2, d2);
 ` : ''}  int c = int(aTpl1.z + 0.5);
   // pattern coordinates: the source point relative to a pattern-aligned origin near O (uSrcOff = O - Q)
   vSrc = (c == 0 ? s0 : (c == 1 ? s1 : s2)) + uSrcOff;
-${o.carry ? glsl`  vP = srcOf(c == 0 ? s0 : (c == 1 ? s1 : s2));${o.centre ? '' : ' vPk = vP;'}
+${o.carry ? glsl`  vP = srcOf(c == 0 ? s0 : (c == 1 ? s1 : s2));${o.centre ? '' : ' vPk = vP; vB = vec3(c == 0 ? 1.0 : 0.0, c == 1 ? 1.0 : 0.0, c == 2 ? 1.0 : 0.0); vE = vec3(onBase(aTpl0.zw, aTpl1.xy), onBase(aTpl1.xy, aTpl0.xy), onBase(aTpl0.xy, aTpl0.zw));'}
   // (the sheet key's error across the triangle, for the resolve of ties (uKRes.x 2, PRE_KEY_RES): the fragment stage
   // interpolates the source point linearly across the triangle's places, that is it interpolates g = f^-1, whose error is
   // up to |g''| hw^2 / 8 = |f''| h^2 / (8 |f'|), h the longest source edge, at an edge's middle. f' is fitted to the edges;
@@ -513,11 +513,8 @@ ${o.carry ? glsl`  vP = srcOf(c == 0 ? s0 : (c == 1 ? s1 : s2));${o.centre ? '' 
   // -f'' m2 / 2, m2 the mean of the corners' squared offsets from their mean (h^2 / 9 for the grid's right isosceles
   // triangles; kept to at least a twentieth of h^2, where a triangle near equilateral in z averages the term out). Near a
   // pole or a critical point of f the estimate grows. The error in units of s: the key's gradient (by differences, so
-  // the key's own poles count) times that distance. vPk: vP at the pixel centre where vP is read at the centroid of
-  // the covered samples, the point the key is read at (CARRY_FS, CARRY_MASK_FS): the resolve's pass 1 draws into a
-  // target of one sample, pass 2 into the frame's, whose centroid lies up to half a pixel off the centre on a
-  // triangle's edge, so a key read there is not the one pass 1 kept, and a partner, or the front sheet itself, falls
-  // out of the bound)
+  // the key's own poles count) times that distance. vPk, vB, vE: the reads at the pixel centre of CARRY_FS's centroid
+  // programs; the key reads vPk (CARRY_FS, CARRY_MASK_FS), as the resolve's pass 1, which draws one sample a pixel)
   vKErr = 0.0; vKDz = 0.0;
   if (uKRes.x == 2) {
     vec2 z0 = srcOf(s0), z1 = srcOf(s1), z2 = srcOf(s2), zb = (z0 + z1 + z2) / 3.0;
@@ -1398,12 +1395,14 @@ void main() {
   // mesh) or vCart is 1 (a triangle about z = 0), or u = 1/z where vCart is 2 (about z = infinity), turned back into the
   // source point; clip: REGION_VS's sheet option's vSide, a fragment past a cut its triangle's branch was continued
   // across left out)
-  // (centroid: vP read at the centroid of the pixel's covered samples, as REGION_VS's carry option writes it unless its centre option is set, so a
-  // pixel a region's triangle only partly covers takes its colour inside the triangle: past its edge on a cut, vP
-  // extrapolated lands on the other sheet; the key reads vPk, the pixel centre's, in every pass of the resolve alike.
-  // Otherwise at the pixel centre, as PRE_VS and CARRY_GLOBE_VS write it (the two
-  // stages' qualifiers must match for the program to link): exact where the places are linear across a triangle's
-  // edge, the grid's identity)
+  // (centroid: vP read at the centroid of the pixel's covered samples, as REGION_VS's carry option writes it unless its
+  // centre option is set, so a pixel a triangle partly covers can take its colour inside the triangle: past a cut's
+  // lip a read at the centre lands on the other sheet. vPk is vP read at the centre and vB the corners' weights there
+  // (all at least 0: the centre inside the triangle); vE marks the edges on their base triangle's edge, where a lip or
+  // a region's edge may be. The colour is read at vPk where the centre is inside; past an edge inside the base one,
+  // at the centroid moved to the centre by the map's Jacobian (dcolorK: from the differences of w and sa over the same
+  // samples; the footprints over vPk's, a pixel each); past a base triangle's edge, at the centroid. The key reads vPk
+  // in every pass of the resolve. Otherwise at the pixel centre, as PRE_VS and CARRY_GLOBE_VS write it)
   // The carried colour of a point sa of plane s: dcolor of the stages (uGs, uGt] at sa. cz: the Cauchy style's variant (the
   // flat plane's carried colour while the style is Cauchy, CARRY_CAUCHY): with uCT >= 0 it is the Cauchy integral's colour at
   // sa instead, F the stages (0, uCT] (the whole chain, uCT its length): the one chain call serves both, the range chosen
@@ -1412,13 +1411,14 @@ void main() {
   // the CPU: a stage without the chain, the stand-in while its programs link)
   const CARRY_FS = (id, key = true, pre = false, clip = false, centroid = false, cz = false, w = false) => `
 uniform int uGs; uniform int uGt;${cz ? ' uniform int uCT; uniform vec2 uEdgeO;' : ''}
-${key ? PRE_KEY_DECL + PRE_KEY_RES : ''}${centroid ? 'centroid in vec2 vP; in vec2 vPk;' : 'in vec2 vP;'}${w ? ' in vec2 vW; flat in float vWm;' : ''}
+${key ? PRE_KEY_DECL + PRE_KEY_RES : ''}${centroid ? 'centroid in vec2 vP; in vec2 vPk; in vec3 vB; flat in vec3 vE;\nvec3 dcolorK(vec2 w, vec2 s, bool ext) { vec2 zx = dFdx(s), zy = dFdy(s), wx = dFdx(w), wy = dFdy(w), kx = dFdx(vPk), ky = dFdy(vPk), dk = vPk - s; float det = zx.x * zy.y - zx.y * zy.x; if (!(abs(det) > 1e-6 * (dot(zx, zx) + dot(zy, zy)))) return dcolorD(w, wx, wy); vec2 ax = vec2(kx.x * zy.y - kx.y * zy.x, zx.x * kx.y - zx.y * kx.x) / det, ay = vec2(ky.x * zy.y - ky.y * zy.x, zx.x * ky.y - zx.y * ky.x) / det, ad = ext ? vec2(dk.x * zy.y - dk.y * zy.x, zx.x * dk.y - zx.y * dk.x) / det : vec2(0.0); return dcolorD(w + ad.x * wx + ad.y * wy, ax.x * wx + ax.y * wy, ay.x * wx + ay.y * wy); }' : 'in vec2 vP;'}${w ? ' in vec2 vW; flat in float vWm;' : ''}
 ${cz ? CAUCHY_CORE('sw', 'uCEdges') + CARRY_W : ''}${pre ? 'uniform int uPreZ; flat in float vCart;\n' + PRE_SRC : ''}${w ? CINV : ''}${clip ? 'in float vSide;\nflat in float vSideTol;\n' : ''}out vec4 o;
 void main() {
-${clip ? '  if (vSide < -vSideTol) discard;\n' : ''}  vec2 sa = ${pre ? 'uPreZ == 1 || (vCart > 0.5 && vCart < 1.5) ? vP : vCart > 1.5 ? preInv(vP) : preSrc(vP)' : 'vP'};
+${clip ? '  if (vSide < -vSideTol) discard;\n' : ''}  vec2 sa = ${pre ? 'uPreZ == 1 || (vCart > 0.5 && vCart < 1.5) ? vP : vCart > 1.5 ? preInv(vP) : preSrc(vP)' : 'vP'};${centroid ? `
+  float bm = min(min(vB.x, vB.y), vB.z); bool ext = bm < 0.0 && (vB.x == bm ? vE.x : vB.y == bm ? vE.y : vE.z) < 0.5; if (bm >= 0.0) sa += vPk - vP;` : ''}
 ${key ? (centroid ? '  {\n  vec2 sa = vPk;\n' : '') + PRE_KEY + '  if (uKRes.x == 1) { o = vec4(sa - 0.5 * (uKWin.xy + uKWin.zw), 0.0, 0.0); return; }\n' + (centroid ? '  }\n' : '') : ''}${cz ? `  bool cz = uCT >= 0;
   vec2 sw = carryW(sa);
-  o = vec4(cz ? cauchyCol(sa, sa - uEdgeO, sw) : dcolor(sw), 1.0);` : `  o = vec4(dcolor(${w ? 'vWm > 1.5 ? cinv(vW) : vWm > 0.5 ? vW : preSrc(vW)' : id ? 'sa' : 'chainRange(sa, uGs, uGt)'}), 1.0);`}
+  o = vec4(cz ? cauchyCol(sa, sa - uEdgeO, sw) : dcolor(sw), 1.0);` : `  o = vec4(${centroid ? `dcolorK(${id ? 'sa' : 'chainRange(sa, uGs, uGt)'}, sa, ext)` : `dcolor(${w ? 'vWm > 1.5 ? cinv(vW) : vWm > 0.5 ? vW : preSrc(vW)' : id ? 'sa' : 'chainRange(sa, uGs, uGt)'})`}, 1.0);`}
 }
 `;
   // the carried colour on the globe: the whole sphere of plane s as a grid of uN cells in (phi, theta), z =
