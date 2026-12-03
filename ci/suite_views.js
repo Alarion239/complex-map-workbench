@@ -229,6 +229,7 @@ const VIEWS = {
   'steps_opacity_mesh_cmd.js': steps(),
   'steps_glide_ends_layers_cmd.js': steps(),
   'steps_glide_ring_cut_cmd.js': steps(),
+  'steps_glide_ring_tie_cmd.js': steps(),
   'steps_glide_polar_share_cmd.js': steps(),
   'steps_clip_window_cmd.js': steps(),
   'steps_mesh_end_cmd.js': steps(),
