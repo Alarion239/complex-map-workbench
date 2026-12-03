@@ -6,7 +6,8 @@
 // MAX_OVER of the pixels read (every 4th: x and y even) more than 6 levels apart in a channel. At opacity 1, then 0.85
 // (the layers: a sheet the whole plane's mesh and a preimage grid both draw is composited once); then u 0.4 again with
 // every grid dropped from GPU memory first (__cmwSteps({ preDrop: true })): its frame makes them again; then with the
-// grids bounded at one (__cmwSteps({ preGpu: 1 })) and the bound back: the grids that did not fit are made again.
+// grids bounded at exactly the frame's own (__cmwSteps({ preGpu })): u 0.4, u 0.15, u 0.4, and u 0.4 after quick parks;
+// and bounded at one, u 0.4 with the principal sheet alone after both sheets (__cmwSteps({ glideSheets: 1 })).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views shard (ci/browser_shards.js)
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -69,11 +70,24 @@ for (const alpha of [1, 0.85]) {
   const w = need(await ev(`__cmwEval('cpuMap', { mode: 1, base: 0, hi: 1, t: 0.4 }, [[${Math.cos(th)}, ${Math.sin(th)}]])[0]`), 'the lip');
   need(await ev('(__cmwSteps({ preDrop: true }), 1)'), 'the grids dropped');
   await pair(`√, u 0.4, x${ZOOM} on the cut's lip, its grids dropped from GPU memory first`, 0.4, w, ZOOM, 1);
-  // (the grids bounded at one in GPU memory, fewer than the frame draws: it draws what fits (not graded); then the bound
-  // back, and the grids it went without are made again)
+  // (the grids bounded at exactly those u 0.4's frame takes: u 0.4, then u 0.15, whose grids drop u 0.4's, then u 0.4
+  // again, its grids made again; then quick parks across u 0.2 to 0.6, as a scrub or a play leaves the frames' wants
+  // behind, and u 0.4 once more)
+  const n4 = info.preTaken = need(await ev('__cmwSteps().pre.last'), 'the grids u 0.4 takes');
+  ok('u 0.4 takes at least one preimage grid', n4 >= 1, n4);
+  need(await ev(`(__cmwSteps({ preGpu: ${n4} }), 1)`), 'the bound');
+  const lip = async (u) => need(await ev(`__cmwEval('cpuMap', { mode: 1, base: 0, hi: 1, t: ${u} }, [[${Math.cos(th)}, ${Math.sin(th)}]])[0]`), 'the lip');
+  await pair(`√, u 0.4, x${ZOOM} on the cut's lip, the grids bounded at the frame's own`, 0.4, w, ZOOM, 1);
+  await pair(`√, u 0.15, x${ZOOM} on the cut's lip, the grids bounded at u 0.4's`, 0.15, await lip(0.15), ZOOM, 1);
+  await pair(`√, u 0.4, x${ZOOM} on the cut's lip, the bound as it was, after u 0.15`, 0.4, w, ZOOM, 1);
+  for (const u of [0.2, 0.3, 0.5, 0.6]) { need(await ev(`(__cmwSteps({ park: ${u} }), 1)`), 'a quick park'); await settled({ max: 400 }); }
+  await pair(`√, u 0.4, x${ZOOM} on the cut's lip, the bound as it was, after quick parks across 0.2 to 0.6`, 0.4, w, ZOOM, 1);
+  // (the grids bounded at one: u 0.4 with both sheets, then the principal sheet alone, which draws fewer grids: its
+  // own made, whichever sheet's the room went to before)
   need(await ev('(__cmwSteps({ preDrop: true, preGpu: 1 }), 1)'), 'the bound at one');
-  await pair(`√, u 0.4, x${ZOOM} on the cut's lip, the grids bounded at one`, 0.4, w, ZOOM, 1, false);
-  need(await ev('(__cmwSteps({ preGpu: null }), 1)'), 'the bound back');
-  await pair(`√, u 0.4, x${ZOOM} on the cut's lip, the bound back after one`, 0.4, w, ZOOM, 1);
+  await pair(`√, u 0.4, x${ZOOM} on the cut's lip, the grids bounded at one, both sheets`, 0.4, w, ZOOM, 1, false);
+  need(await ev('(__cmwSteps({ glideSheets: 1 }), 1)'), 'the principal sheet alone');
+  await pair(`√, u 0.4, x${ZOOM} on the cut's lip, the grids bounded at one, the principal sheet alone`, 0.4, w, ZOOM, 1);
+  need(await ev('(__cmwSteps({ glideSheets: 0, preGpu: null }), 1)'), 'the bound and sheets back');
 }
 return { pass: fails.length === 0, fails, info };
