@@ -5,7 +5,8 @@
 // glide place u: the frame is held (__cmwSteps({ x: u }), its programs linked and drawn, no glide table being built or
 // warmed), the left pane's pixels are hashed (FNV-1a over canvasL's RGBA), and the frame is redrawn REDRAWS times at places
 // 1e-7 apart with each GLR.drawInverse colour call (drawInverse.colour, as tools/glide_attrib.js splits the passes)
-// bracketed by a 1-px readPixels; its median ms is kept.
+// bracketed by a 1-px readPixels; its median ms is kept (a redraw that draws no colour pass adds none). The pixels are read
+// until two reads STABLE_MS apart agree (a held frame may still refine after it is drawn).
 //
 //   node tools/glide_held.js [--dist DIR] [--ref COMMIT | --ref-dist DIR] [--scenes a,b] [--views V] [--us u,u,...]
 //                            [--rounds N] [--dpr N] [--out FILE]
@@ -28,7 +29,7 @@ const { launch } = require(path.join(ROOT, 'test', 'regress', 'perf', 'cdp.js'))
 const { buildReference } = require(path.join(ROOT, 'ci', 'reference.js'));
 const P = require('./glide_perf.js');
 
-const REDRAWS = 5;
+const REDRAWS = 5, STABLE_MS = 500, STABLE_READS = 20;
 // the colour pass's timer, installed once the scene is open: the GL contexts are inject.js's (__perf.gls)
 const WRAP = `(() => {
   const T = window.__held = { list: [] }, px = new Uint8Array(4);
@@ -71,10 +72,19 @@ async function readSide(dist, o) {
         for (const u of o.us) {
           await B.ev(`__cmwSteps({ x: ${u} }), 1`);
           await B.until(`(() => { const g = __cmwSteps().glide; return !!g && Math.abs(g.u - ${u}) < 1e-9; })() && ${QUIET}`, 180000, 100);
-          const px = await B.ev(HASH);
+          // (the frame is read until two reads STABLE_MS apart agree: a held frame may still refine after it is drawn)
+          let px = await B.ev(HASH), reads = 1;
+          for (; reads < STABLE_READS; reads++) {
+            await new Promise((res) => setTimeout(res, STABLE_MS));
+            await B.until(QUIET, 60000, 100);
+            const again = await B.ev(HASH);
+            if (again.h === px.h) break;
+            px = again;
+          }
           await B.ev('__held.list = [], 1');
           for (let i = 1; i <= REDRAWS; i++) await B.ev(`new Promise((res) => { __cmwSteps({ x: ${u} + ${i * 1e-7} }); requestAnimationFrame(() => requestAnimationFrame(() => res(1))); })`);
-          got[`${key} ${tag} u${u}`] = Object.assign(px, { ms: median(await B.ev('__held.list')) });
+          const l = await B.ev('__held.list');
+          got[`${key} ${tag} u${u}`] = Object.assign(px, { reads, ms: median(l), n: l.length });
         }
       }
     }
@@ -106,7 +116,8 @@ async function main() {
     const row = {};
     for (const [s] of sides) {
       const l = reads[s].map((g) => g[k]);
-      row[s] = { hashes: [...new Set(l.map((x) => x.h))], inked: l[0].inked, path: l[0].path, ms: +median(l.map((x) => x.ms)).toFixed(1) };
+      const ms = l.map((x) => x.ms).filter((x) => x === x);
+      row[s] = { hashes: [...new Set(l.map((x) => x.h))], inked: l[0].inked, path: l[0].path, ms: ms.length ? +median(ms).toFixed(1) : null, rounds: l };
     }
     const all = [...new Set(sides.flatMap(([s]) => row[s].hashes))];
     row.same = all.length === 1;
