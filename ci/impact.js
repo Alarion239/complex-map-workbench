@@ -88,6 +88,7 @@ const MAP = [
   ['src/app/19-steps-ring.js', ui('views', 'desktop', 'phone', 'layout')],                          // the outer ring's size about the whole plane's mesh, a part of the steps view
   ['src/app/19-steps-view.js', ui('views', 'desktop', 'phone', 'layout')],                         // the steps view (#366 prototype)
   ['src/app/19-steps-warm.js', ui('views', 'desktop', 'phone', 'layout')],                         // the warm-up at rest, a part of the steps view
+  ['src/app/19-steps-polar.js', ui('views', 'desktop', 'phone', 'layout')],                        // the whole plane's share under the steps view's polar ring
   ['src/app/19-steps-strip.js', ui('views')],                                                   // the steps view's strips along a cut's lips (#1108)
   ['src/app/19-thread-edit.js', ui('views', 'desktop', 'phone', 'layout')],                        // chain editing on the thread, a part of the steps view
   ['src/app/19-steps-arrive.js', { core: true, areas: ['views'] }],                             // the steps view's glide frames near arrival: the departure plane's no-value colour fades out
