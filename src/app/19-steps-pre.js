@@ -22,11 +22,20 @@
   // frames); svReady waits for the frames' alone. A frame draws only the grids made and built: it makes and builds none.
   // A frame's wants for another view or
   // pane are dropped when it asks (only the view on the screen is served). The built grids are kept by id in svPreRes,
-  // most recently drawn last, at most SV_PRE_GPU (the bound on the grids in GPU memory): past it the first is dropped
+  // most recently drawn last, at most SV_PRE_GPU (the bound on the grids in GPU memory): past it the first is dropped,
+  // unless it was drawn since the want that needs room (a frame's own grids are never dropped for each other)
   const SV_PRE_NT = 96, SV_PRE_PER = 8, SV_PRE_OCT = 10, SV_PRE_BASE = 80, SV_PRE_MAX = 4, SV_PRE_PX = 12, SV_PRE_RATIO = 8, SV_PRE_KEEP = 256, SV_PRE_GPU = 48;
   // (the grid's share of the layers, keyUniforms' own: clipWin alone, every point past it farther than r from its centre)
   const SV_PRE_OWN = { side: 1, r: 1e30 }, SV_PRE_BAND = 0.03;
   const svPreRes = new Map(), svPreSlow = new Set(), SV_PRE_AHEAD_MS = 200;
+  // (svPreFail: the builds of a grid that came to no mesh, by id; after SV_PRE_TRIES it is asked for no more)
+  const svPreFail = new Map(), SV_PRE_TRIES = 3, svPreFailed = (id) => (svPreFail.get(id) || 0) >= SV_PRE_TRIES;
+  const svPreFailSet = (id, n) => { if (svPreFail.size >= SV_PRE_KEEP) svPreFail.clear(); svPreFail.set(id, n); };
+  // (svPreRoomless: the grids not built for want of room, the bound full of the frames' own; asked for again once the
+  // bound has room, svPreFor. svPreGpu: the bound, SV_PRE_GPU unless a test hook set another, svPreGpuSet)
+  const svPreRoomless = new Set();
+  let svPreGpu = SV_PRE_GPU;
+  function svPreGpuSet(n) { svPreGpu = n > 0 ? n : SV_PRE_GPU; svPreRoomless.clear(); requestRender('L'); }
   // (the glide g read on plane src under the chain as it is: svPreSlow's key)
   const svPreSlowKey = (g, src) => [src, g.b, chainSig[nSteps()]].join('|');
   const SV_PRE = { id: '__svPre', kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true, visible: true };
@@ -85,13 +94,13 @@
       // farthest apart along the box's longer side, for a cluster coarse at one end)
       if (!pts.length) continue;
       const mx = sx / n, my = sy / n, ax = x1 - x0 >= y1 - y0 ? 0 : 1;
-      let near = pts[0], lo = pts[0], hi = pts[0];
+      let near = pts[0], first = pts[0], last = pts[0];
       for (const p of pts) {
         if (Math.hypot(p[0] - mx, p[1] - my) < Math.hypot(near[0] - mx, near[1] - my)) near = p;
-        if (p[ax] < lo[ax]) lo = p;
-        if (p[ax] > hi[ax]) hi = p;
+        if (p[ax] < first[ax]) first = p;
+        if (p[ax] > last[ax]) last = p;
       }
-      boxes.push({ x0, x1, y0, y1, n, gate: [near, lo, hi] });
+      boxes.push({ x0, x1, y0, y1, n, gate: [near, first, last] });
     }
     boxes.sort((p, q2) => q2.n - p.n);
     const out = [];
@@ -132,15 +141,16 @@
     const v = pane.view, q = Math.round(g.u * SV_RING_Q), key = svPreKey(g, q, v, pane.w, pane.h, src), boxes = svPreMemo.get(key);
     // (the grids drawn, last in svPreRes; with boxes not made, or a grid not built or dropped from svPreRes, the twentieth
     // is asked for, the wants of another view or pane, a moving view's earlier frames, dropped)
-    const drawn = (boxes || []).map(svPreShape).filter((x) => {
+    if (svPreRoomless.size && svPreRes.size < svPreGpu) svPreRoomless.clear();
+    const shapes = (boxes || []).map(svPreShape).filter((x) => !svPreFailed(x.id) && !svPreRoomless.has(x.id)), drawn = shapes.filter((x) => {
       const r = gpu.get(x.id);
       if (!(r && r.meshRes && svPreRes.has(x.id))) return false;
-      svPreRes.delete(x.id); svPreRes.set(x.id, 1);
+      svPreRes.delete(x.id); svPreRes.set(x.id, performance.now());
       return true;
     });
-    if ((!boxes || drawn.length < boxes.length) && !svPreWant.has(key)) {
+    if ((!boxes || drawn.length < shapes.length) && !svPreWant.has(key)) {
       for (const [k, n] of svPreWant) if (n.v.cx !== v.cx || n.v.cy !== v.cy || n.v.s !== v.s || n.pw !== pane.w || n.ph !== pane.h) svPreWant.delete(k);
-      svPreWant.set(key, { key, g, q, v: Object.assign({}, v), pw: pane.w, ph: pane.h, src, on: { steps: S.steps, built, sig: chainSig } });
+      svPreWant.set(key, { key, g, q, v: Object.assign({}, v), pw: pane.w, ph: pane.h, src, on: { steps: S.steps, built, sig: chainSig }, at: performance.now() });
       svPolesWatch();
     }
     return drawn;
@@ -152,11 +162,15 @@
     if (!paneL) return null;
     const L = svCarryShapes();
     if (!L || !L.includes(SV_ALL)) return null;
-    const unbuilt = (boxes) => {
-      for (const b of boxes || []) { const x = svPreShape(b), r = gpu.get(x.id); if (!r || !r.meshRes || !svPreRes.has(x.id)) return { build: x }; }
+    // (at: when the want was made; a build for it drops no grid drawn since, svPreAhead)
+    const unbuilt = (boxes, at = Infinity) => {
+      for (const b of boxes || []) {
+        const x = svPreShape(b), r = gpu.get(x.id);
+        if (!svPreFailed(x.id) && !svPreRoomless.has(x.id) && (!r || !r.meshRes || !svPreRes.has(x.id))) return { build: x, at };
+      }
       return null;
     };
-    for (const [k, n] of svPreWant) { const m = svPreMemo.get(k); if (!m) return n; const u = unbuilt(m); if (u) return u; svPreWant.delete(k); }
+    for (const [k, n] of svPreWant) { const m = svPreMemo.get(k); if (!m) return n; const u = unbuilt(m, n.at); if (u) return u; svPreWant.delete(k); }
     if (wantsOnly) return null;
     const v = S.srcView;
     for (const { j } of svGlidesNear()) {
@@ -167,7 +181,7 @@
       for (let q = 0; q <= SV_RING_Q; q++) {
         const key = svPreKey(g, q, v, paneL.w, paneL.h, src), m = svPreMemo.get(key);
         if (!m) return { key, g, q, v: { cx: v.cx, cy: v.cy, s: v.s }, pw: paneL.w, ph: paneL.h, src, slow };
-        const u = svPreRes.size < SV_PRE_GPU ? unbuilt(m) : null;
+        const u = svPreRes.size < svPreGpu ? unbuilt(m) : null;
         if (u) return u;
       }
     }
@@ -184,10 +198,16 @@
       const n = svPreNext();
       if (!n) return false;
       if (n.build) {
-        // (room for it: the grid drawn longest ago dropped)
-        for (const id of svPreRes.keys()) { if (svPreRes.size < SV_PRE_GPU) break; dropShapeGPU(id); svPreRes.delete(id); }
+        // (room for it: the grids drawn longest ago dropped, but none drawn since its want was made, the frames' own: with
+        // the bound full of those it is not built, svPreRoomless, and those frames draw without it until there is room)
+        const id = n.build.id;
+        for (const [o, t] of svPreRes) {
+          if (svPreRes.size < svPreGpu) break;
+          if (t >= n.at) { svPreRoomless.add(id); return true; }
+          dropShapeGPU(o); svPreRes.delete(o);
+        }
         const r = svPreGPU(n.build);
-        if (r && r.meshRes) svPreRes.set(n.build.id, 1);
+        if (r && r.meshRes) { svPreRes.set(id, performance.now()); svPreFail.delete(id); } else svPreFailSet(id, (svPreFail.get(id) || 0) + 1);
         if (r && r.meshRes && GLR.carryReserve) GLR.carryReserve(r.meshRes, SV_CARRY_L, svPreSkip(r, n.build.box, null));
         // (the frame drawn without it, a parked one too, is drawn again with it)
         requestRender('L');

@@ -5,7 +5,8 @@
 // branch. The frame drawn by the carried meshes (__cmwForceForward(['__svGlide'])) against the exact pass's: at most
 // MAX_OVER of the pixels read (every 4th: x and y even) more than 6 levels apart in a channel. At opacity 1, then 0.85
 // (the layers: a sheet the whole plane's mesh and a preimage grid both draw is composited once); then u 0.4 again with
-// every grid dropped from GPU memory first (__cmwSteps({ preDrop: true })): its frame makes them again.
+// every grid dropped from GPU memory first (__cmwSteps({ preDrop: true })): its frame makes them again; then with the
+// grids bounded at one (__cmwSteps({ preGpu: 1 })) and the bound back: the grids that did not fit are made again.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views shard (ci/browser_shards.js)
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -39,7 +40,7 @@ const parked = async (u, path) => {
   return need(await ev('__cmwSteps().glide.path'), 'the path');
 };
 // the frame parked at u at opacity alpha, the view zoomed x zoom about w: the exact pass's frame, then the carried meshes'
-const pair = async (name, u, w, zoom, alpha) => {
+const pair = async (name, u, w, zoom, alpha, graded = true) => {
   need(await ev(`(__cmwForceForward([]), __cmwSet('alpha', ${alpha}), __cmwSteps({ go: 0, now: true }), __cmwSet('srcView', ${JSON.stringify({ cx: w[0], cy: w[1], s: S0 * zoom })}), 1)`), 'the view');
   await settled({ max: 60000, until: '!__cmwClipWin().pending' });
   const exactPath = await parked(u, 'inverse'), exact = await grab();
@@ -50,7 +51,7 @@ const pair = async (name, u, w, zoom, alpha) => {
   for (let i = 0; i < exact.length; i += 3) if (Math.max(Math.abs(exact[i] - mesh[i]), Math.abs(exact[i + 1] - mesh[i + 1]), Math.abs(exact[i + 2] - mesh[i + 2])) > 6) over++;
   const n = exact.length / 3, r = info[name] = { w, exactPath, meshPath, over, n, share: +(over / n).toFixed(5), clip: await ev('__cmwClipWin().win') };
   ok(`${name}: the exact frame, then the carried meshes' frame`, exactPath === 'inverse' && meshPath === 'mesh', r);
-  ok(`${name}: the carried meshes' frame within 6 levels of the exact one but for at most ${MAX_OVER} of its pixels`, over <= MAX_OVER * n, r);
+  if (graded) ok(`${name}: the carried meshes' frame within 6 levels of the exact one but for at most ${MAX_OVER} of its pixels`, over <= MAX_OVER * n, r);
 };
 await scene({ type: 'root', params: { n: 2, cut: 60 } });
 for (const alpha of [1, 0.85]) {
@@ -68,5 +69,11 @@ for (const alpha of [1, 0.85]) {
   const w = need(await ev(`__cmwEval('cpuMap', { mode: 1, base: 0, hi: 1, t: 0.4 }, [[${Math.cos(th)}, ${Math.sin(th)}]])[0]`), 'the lip');
   need(await ev('(__cmwSteps({ preDrop: true }), 1)'), 'the grids dropped');
   await pair(`√, u 0.4, x${ZOOM} on the cut's lip, its grids dropped from GPU memory first`, 0.4, w, ZOOM, 1);
+  // (the grids bounded at one in GPU memory, fewer than the frame draws: it draws what fits (not graded); then the bound
+  // back, and the grids it went without are made again)
+  need(await ev('(__cmwSteps({ preDrop: true, preGpu: 1 }), 1)'), 'the bound at one');
+  await pair(`√, u 0.4, x${ZOOM} on the cut's lip, the grids bounded at one`, 0.4, w, ZOOM, 1, false);
+  need(await ev('(__cmwSteps({ preGpu: null }), 1)'), 'the bound back');
+  await pair(`√, u 0.4, x${ZOOM} on the cut's lip, the bound back after one`, 0.4, w, ZOOM, 1);
 }
 return { pass: fails.length === 0, fails, info };
