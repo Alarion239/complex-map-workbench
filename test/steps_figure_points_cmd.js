@@ -36,16 +36,52 @@ const STEPS = [{ type: 'custom', params: { expr: 'e^z', cut: 180 }, on: true }, 
 const point = (id, p, stage, label) => Object.assign({ id, kind: 'point', p, visible: true }, stage ? { stage } : {}, label ? { label } : {});
 const curves = (stage) => [Object.assign({ id: 'c1', kind: 'circle', c: [1, 0], r: 0.5, visible: true }, stage ? { stage } : {}), Object.assign({ id: 'd1', kind: 'disc', c: [1, 0], r: 0.3, visible: true }, stage ? { stage } : {})];
 const POINTS = [point('p0', Z0), point('p1', W11, 1)];
-// the figure of plane 1, coloured from z, built for forWhat: its view, points, curves, chevrons, caption, window and ticks
-const build = async (tag, shapes, lang = 'en', forWhat = 'article') => {
-  const ns = 'sfp' + tag + Date.now();
-  await view(1440, 900, false);
-  await seed(ns, { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, steps: STEPS, sv: { at: 1, T: 0 }, shapes });
-  await go(`${base}/test.html?ns=${ns}&lang=${lang}&view=steps`);
-  await settled({ until: 'window.MathJax && typeof MathJax.tex2svg === "function" && !!window.__cmwFig && typeof __cmwSteps === "function" && __cmwSteps().ready.ready', max: 60000 });
+// the figure of plane 1, coloured from z, built for forWhat: its view, points, curves, chevrons, caption, window and ticks.
+// A page per language: the first figure of a language loads its page cold, as a user's first figure does (MathJax and its font ranges
+// still loading), and is that language's cold-load row; every other figure of the language loads its scene into the open page, as the
+// saved state a reload reads (the tour's restore), and is the figure a cold page builds (the same view, points, curves, caption, window
+// and ticks for all 14 scenes of this suite, compared). The ru figures are built first, ahead of their rows, so that the page changes
+// language once.
+const STATE = (shapes) => ({ v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, steps: STEPS, sv: { at: 1, T: 0 }, shapes });
+const READY = 'window.MathJax && typeof MathJax.tex2svg === "function" && !!window.__cmwFig && typeof __cmwSteps === "function" && __cmwSteps().ready.ready';
+let page = null;   // the language of the page now open
+const buildOn = async (tag, shapes, lang = 'en', forWhat = 'article') => {
+  if (page !== lang) {
+    const ns = 'sfp' + tag + Date.now();
+    await view(1440, 900, false);
+    await seed(ns, STATE(shapes));
+    await go(`${base}/test.html?ns=${ns}&lang=${lang}&view=steps`);
+    page = lang;
+  } else await ev(`(() => __tourApi.restore({ state: ${JSON.stringify(STATE(shapes))} }, { fromStash: true }))()`);
+  await settled({ until: READY, max: 60000 });
   return ev(`await (async () => { try { const f = await __cmwFig.build({ for: '${forWhat}', cols: 2, capInImage: false }); if (!f) return { none: true };
     return { view: f.view, points: f.info && f.info.points, curves: f.info && f.info.curves, chevrons: !!(f.info && f.info.chevrons), cap: String(f.captionTex || ''), box: f.info && f.info.box, ticks: f.info && f.info.ticks }; } catch (e) { return { err: String(e && e.stack || e).slice(0, 600) }; } })()`, 180000);
 };
+// ---- the composer's panel over boxes of given spans (XD.panel)
+const BOXES = [
+  ['span 1 around 0', { x0: -0.5, x1: 0.5, y0: -0.5, y1: 0.5 }],
+  ['span 1 off 0', { x0: 2.3, x1: 3.3, y0: 1.1, y1: 2.1 }],
+  ['span 0.1', { x0: 1.83, x1: 1.93, y0: 1.2, y1: 1.3 }],
+  ['span 0.01', { x0: 1.832, x1: 1.842, y0: 1.252, y1: 1.262 }],
+  ['a sliver 1.5e-10 wide', { x0: 1.8368181906499998, x1: 1.8368181907999999, y0: 1.2566349344499999, y1: 1.2566349345749999 }],
+];
+const composerLabels = () => ev(`(() => { const XD = __cmwFig.XD, out = {};
+  for (const [tag, box] of ${JSON.stringify(BOXES)}) {
+    const step = XD.niceStep(Math.max(box.x1 - box.x0, box.y1 - box.y0), 4);
+    const p = XD.panel({ x: 0, y: 0, w: 160, h: 160, box, step, art: [], curves: [], points: [], axes: 'box', ylab: 'left', tickPt: 7, labelPt: 8, ink: '#000000', lw: { frame: 0.5, tick: 0.5 } });
+    out[tag] = { x: { ticks: p.xt, labels: p.labels ? p.labels.x : [] }, y: { ticks: p.yt, labels: p.labels ? p.labels.y : [] } };
+  }
+  return out; })()`);
+const AHEAD = new Map();
+const build = async (tag, ...rest) => (AHEAD.has(tag) ? AHEAD.get(tag) : buildOn(tag, ...rest));
+const RU_WORD = [point('pw', W11, 1, 'задний край')], MIXED = [curves(0)[0], point('pw', W11, 1)];
+// (the composer's labels are read off the ru page, where the figure of the points row has just been built)
+let COMPOSER_RU = null, COMPOSER_RU_LABELS = null;
+for (const [tag, shapes] of [['ptsru', POINTS], ['cvru', curves(1)], ['wdru', RU_WORD], ['mixru', MIXED]]) {
+  AHEAD.set(tag, await buildOn(tag, shapes, 'ru'));
+  if (tag === 'ptsru') COMPOSER_RU_LABELS = await composerLabels();
+  if (tag === 'ptsru') COMPOSER_RU = await ev(`(() => { const XD = __cmwFig.XD, box = { x0: 1.83, x1: 1.93, y0: 1.2, y1: 1.3 }; const p = XD.panel({ x: 0, y: 0, w: 160, h: 160, box, step: XD.niceStep(0.1, 4), art: [], curves: [], points: [], axes: 'box', ylab: 'left', tickPt: 7, labelPt: 8, ink: '#000000', lw: { frame: 0.5, tick: 0.5 } }); return p.labels ? [...p.labels.x, ...p.labels.y] : []; })()`);
+}
 const panel = (f) => !!f && !f.err && !f.none && f.view === 'xyL' && Array.isArray(f.points);
 // the panel's points near p, and whether a panel has one point near p
 const near = (pts, p) => (pts || []).filter((q) => Math.hypot(q.z[0] - p[0], q.z[1] - p[1]) < NEAR);
@@ -77,7 +113,7 @@ for (const lang of ['en', 'ru']) {
   // (the plane's panel prints whole numbers here; the decimal comma is read off the composer's panel over a box of span 0.1 on
   // the same ru page, whose labels have decimals)
   if (lang === 'ru') {
-    const c = info['composer ru'] = await ev(`(() => { const XD = __cmwFig.XD, box = { x0: 1.83, x1: 1.93, y0: 1.2, y1: 1.3 }; const p = XD.panel({ x: 0, y: 0, w: 160, h: 160, box, step: XD.niceStep(0.1, 4), art: [], curves: [], points: [], axes: 'box', ylab: 'left', tickPt: 7, labelPt: 8, ink: '#000000', lw: { frame: 0.5, tick: 0.5 } }); return p.labels ? [...p.labels.x, ...p.labels.y] : []; })()`);
+    const c = info['composer ru'] = COMPOSER_RU;
     ok('ru: the composer\'s labels over a box of span 0.1 have the decimal comma, and no point', c.length > 0 && c.some((l) => l.includes('{,}')) && c.every((l) => !/\./.test(l)), c);
   }
 }
@@ -135,35 +171,23 @@ for (const [tag, stage, want] of [['on w₁', 1, 'trailing edge $w_{1}=1+0.5i$']
   if (!stage) ok('a point named by a word, drawn on z (control): the caption keeps "the image of ... under f₁" and its where-display', /^The image of the trailing edge \$z=1\+0\.5i\$ under \$f_\{1\}\$, where/.test(f.cap || ''), f.cap);
 }
 {
-  const f = await build('wdru', [point('pw', W11, 1, 'задний край')], 'ru');
+  const f = await build('wdru', RU_WORD, 'ru');
   info['word label ru'] = f.cap;
   ok('a point named by a word, ru, on w₁: its name as typed, «задний край», with its value $w_{1}=1+0{,}5i$', (f.cap || '').includes('«задний край» $w_{1}=1+0{,}5i$'), f.cap);
   ok('a point named by a word, ru, on w₁: the point in the nominative, not «образ точки …»', /^Точка «задний край» \$w_\{1\}=1\+0\{,\}5i\$ в~плоскости~\$w_\{1\}\$\./.test(f.cap || ''), f.cap);
 }
 // ---- a curve of z and a point drawn on w₁ together: the curve is the image under f₁, the point is in the w₁-plane
 for (const lang of ['en', 'ru']) {
-  const f = await build('mix' + lang, [curves(0)[0], point('pw', W11, 1)], lang);
+  const f = await build('mix' + lang, MIXED, lang);
   info['mixed ' + lang] = f.cap;
   const re = lang === 'ru' ? /^Точка \$w_\{1,\\,0\}=1\+0\{,\}5i\$ в~плоскости~\$w_\{1\}\$, а[~ ]также образ окружности \$\|z-1\|=0\{,\}5\$ при отображении \$f_\{1\}\$, где/ : /^The point \$w_\{1,\\,0\}=1\+0\.5i\$ in the \$w_\{1\}\$-plane, and the image of the circle \$\|z-1\|=0\.5\$ under \$f_\{1\}\$, where/;
   ok(`a circle of z and a point of w₁, ${lang}: the point is in the w₁-plane, the circle is the image under f₁ (f₁ is named last, where its display follows)`, re.test(f.cap || ''), f.cap);
 }
-// ---- the composer's panel over boxes of given spans (XD.panel)
-const BOXES = [
-  ['span 1 around 0', { x0: -0.5, x1: 0.5, y0: -0.5, y1: 0.5 }],
-  ['span 1 off 0', { x0: 2.3, x1: 3.3, y0: 1.1, y1: 2.1 }],
-  ['span 0.1', { x0: 1.83, x1: 1.93, y0: 1.2, y1: 1.3 }],
-  ['span 0.01', { x0: 1.832, x1: 1.842, y0: 1.252, y1: 1.262 }],
-  ['a sliver 1.5e-10 wide', { x0: 1.8368181906499998, x1: 1.8368181907999999, y0: 1.2566349344499999, y1: 1.2566349345749999 }],
-];
-const comp = await ev(`(() => { const XD = __cmwFig.XD, out = {};
-  for (const [tag, box] of ${JSON.stringify(BOXES)}) {
-    const step = XD.niceStep(Math.max(box.x1 - box.x0, box.y1 - box.y0), 4);
-    const p = XD.panel({ x: 0, y: 0, w: 160, h: 160, box, step, art: [], curves: [], points: [], axes: 'box', ylab: 'left', tickPt: 7, labelPt: 8, ink: '#000000', lw: { frame: 0.5, tick: 0.5 } });
-    out[tag] = { x: { ticks: p.xt, labels: p.labels ? p.labels.x : [] }, y: { ticks: p.yt, labels: p.labels ? p.labels.y : [] } };
-  }
-  return out; })()`);
-info.composer = comp;
+// (read on the en page here, and on the ru page, ahead, where the labels have the decimal comma)
+const comp = await composerLabels();
+info.composer = comp; info.composerRu = COMPOSER_RU_LABELS;
 for (const [tag] of BOXES) ok(`the composer's panel over ${tag}: on each axis the labels differ and read back to their ticks`, axisOk(comp[tag] && comp[tag].x) && axisOk(comp[tag] && comp[tag].y), comp[tag]);
+for (const [tag] of BOXES) ok(`the composer's panel over ${tag}, ru: on each axis the labels differ and read back to their ticks`, axisOk(COMPOSER_RU_LABELS[tag] && COMPOSER_RU_LABELS[tag].x) && axisOk(COMPOSER_RU_LABELS[tag] && COMPOSER_RU_LABELS[tag].y), COMPOSER_RU_LABELS[tag]);
 const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
 ok('no console errors', exc.length === 0, exc.slice(0, 4));
 return { pass: fails.length === 0, fails, info };
