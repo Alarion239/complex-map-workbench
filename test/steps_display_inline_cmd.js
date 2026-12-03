@@ -78,9 +78,9 @@ for (const [w, h, lang] of [[1440, 900, ''], [1280, 800, ''], [1100, 800, ''], [
     info[`${tag} ${id}`] = c && { inHead: c.inHead, inPop: c.inPop, w: c.w };
     if (c) {
       const was = c.checked;
-      await clickId(id, { checked: true }); await until(`document.getElementById('${id}').checked === ${!was}`);
+      await toggleId(id); await until(`document.getElementById('${id}').checked === ${!was}`);
       ok(`${tag}: one click on ${id} toggles it`, ((await ctl(id)) || {}).checked === !was, [(await ctl(id) || {}).checked, was]);
-      await clickId(id, { checked: true }); await until(`document.getElementById('${id}').checked === ${was}`);
+      await toggleId(id); await until(`document.getElementById('${id}').checked === ${was}`);
     }
     await key('Escape'); await until(`document.querySelectorAll('#popHost .pop').length === 0`);
   }
