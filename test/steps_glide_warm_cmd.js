@@ -173,7 +173,7 @@ for (const [from, to] of [['all', 'in'], ['in', 'all']]) {
   await open({ type: 'pown', params: { n: 2 } }, 'warmslow', 'all');
   // (forced as the app's own hook forces it where there is one, __cmwSlowLinks; else GLR's answer replaced)
   const forced = await ev('(window.__cmwSlowLinks ? __cmwSlowLinks(true).on : (GLR.slowLinks = () => true)(), GLR.slowLinks())');
-  // (the programs the page has made or begun by now, before the links were forced: what the page's own idle warm-up links
+  // (the programs the page has made or begun by the time the links are forced: what the page's own idle warm-up links
   // while a loaded runner is still on its way here is no part of the row, and a link that has begun is listed)
   const before = await invProgs();
   await rest(1);
@@ -182,7 +182,7 @@ for (const [from, to] of [['all', 'in'], ['in', 'all']]) {
   // (the scope not shown's: Inside regions' carried programs, carry… without the whole plane's, and its mask's, an
   // inverse program with no carried colour)
   const other = (x) => /\|carry(cz)?:/.test(x) || !/\|carry/.test(x);
-  const k0 = info['slow links: at rest'] = { forced, settled: r.ok, other: p0.filter((x) => other(x) && !before.includes(x)) };
+  const k0 = info['slow links: at rest'] = { forced, settled: r.ok, other: p0.filter((x) => other(x) && !before.includes(x)), preLinked: p0.filter((x) => other(x) && before.includes(x)) };   // (preLinked: what the row does not count, so a long list reads as a row that checked less)
   ok('slow links: plane w1 rests with its jobs done (control: slow links forced)', forced === true && r.ok, k0);
   ok('slow links: no program of the scope not shown links at rest', k0.other.length === 0, k0);
   ok('slow links: the page is in Everywhere at rest (control: the row above counts the scope not shown)', (await ev('__cmwSteps().scope')) === 'all', k0);
