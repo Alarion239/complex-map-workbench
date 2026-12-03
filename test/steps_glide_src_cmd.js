@@ -42,7 +42,7 @@ const held = async (x, f) => {
   return need(await ev(`(() => { const s = __cmwSteps(), g = s.glide, k = __cmwSvKey(4, ${x - 3}, false, 3); const ps = globalThis.__svPathStats || {}; globalThis.__svPathStats = null; return { T: s.T, path: g && g.path, b: g && g.b, u: g && g.u, read: k.read, sing: k.sing, ring: __cmwSvRing(), poleSync: ps.poleSync || 0 }; })()`), 'the frame');
 };
 const near = (p, q) => !!p && Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-6;
-need(await ev('(__cmwSet("morphPaths", false), __cmwSteps({ scope: "all", surf: "plane", go: 3, now: true }), 1)'), 'the steps view');
+need(await ev('(__cmwSet("paths", false), __cmwSteps({ scope: "all", surf: "plane", go: 3, now: true }), 1)'), 'the steps view');
 await quiet();
 // ---- the colour plane at plane 4, the glide's end ----
 for (const f of [0.25, 1, 4]) {
@@ -79,7 +79,7 @@ for (const f of [0.25, 1, 4]) {
   await settled({ max: 30000 });
   const after = r0.after = await win();
   ok('x4: after a rest on plane 3, the key takes the panned view\'s window', after.read === 3 && after.win.x0 > w0.x0 + 0.3 * span, after);
-  // (a zoom mid-glide: within SV_SRC_KEY_ZOOM, 1.35, the window is kept; past it, taken again at the new scale)
+  // (a zoom mid-glide: within WIN_RETAKE_ZOOM, 1.35, the window is kept; past it, taken again at the new scale)
   const cx = (after.win.x0 + after.win.x1) / 2;
   need(await ev(`(__cmwSet('srcView', { cx: ${cx}, cy: 0, s: 240 * 1.2 }), 1)`), 'a small zoom');
   await settled({ max: 30000 });

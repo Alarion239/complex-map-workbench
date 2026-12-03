@@ -1,7 +1,7 @@
   // ---- links and scene files ----
   // the figure: the saved state without the panels the viewer chose
   function figureState() {
-    if (S.homRange) HR.resolve(S, true);
+    if (homRange()) HR.resolve(S, true);
     const o = JSON.parse(JSON.stringify(S, cmSaveReplacer(S)));
     delete o.hideLeft; delete o.hideRight;
     // (the steps view's place on screen, as a save writes it: S.sv is written only by a save and an undo entry)
@@ -170,7 +170,7 @@
     // the globes' and the Landscape's: a cold link on Direct3D 11 takes seconds, and the browser keeps the programs for
     // later visits. Each group starts only the programs not started yet.
     let modesT = 0, warmI = 0;
-    const WARM = [() => GLR.prestartModes(S.homAll ? [3] : [1]), () => prestartGlobe(), () => GLR.prestartLand()];
+    const WARM = [() => GLR.prestartModes(homAll() ? [3] : [1]), () => prestartGlobe(), () => GLR.prestartLand()];
     const warmNext = () => {
       try {
         if (!GLR.ok || !GLR.prestartModes || warmI >= WARM.length) return;
@@ -281,7 +281,7 @@
           const fm = S.figMorph;
           deleteOpt('figMorph');
           // (in the steps view the time is its place along the chain, set once the view is set up)
-          if (fm && Number.isFinite(fm.T) && !S.sv) svMorphT = fm.T;
+          if (fm && Number.isFinite(fm.T) && !(S.sv && 'at' in S.sv)) svMorphT = fm.T;   // (an S.sv with a place takes it instead)
         }
         if (swUi) {
           if (swUi.sel && findShape(swUi.sel)) { selected = swUi.sel; buildShapeList(); }

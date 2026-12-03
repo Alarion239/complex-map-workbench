@@ -66,7 +66,7 @@
   // shows nothing, and it never takes input. warmDriver: set by the init part, {finished(), phase()}.
   let warmDriver = null, warmS = null, warmBarT = 0, warmLast = '';
   function warmCounts() {
-    const st = GLR.warmStatus(S.homAll ? [3] : [1]);
+    const st = GLR.warmStatus(homAll() ? [3] : [1]);
     // (every warm-up group started and nothing compiling: a program that is still not linked never will be, e.g. one
     // the chain cannot have; the bar must not wait for it)
     const fin = !!(warmDriver && warmDriver.finished()) && !st.pending;
