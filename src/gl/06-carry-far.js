@@ -16,7 +16,7 @@
   // stencil's bit 2 where it draws, as the box marks bit 0 (marked: its base cells first for the stencil alone in the
   // layers' marking pass, then its draw), and the outer ring draws where none of them did: its coarse copies stay behind
   // the inner ring's finer ones
-  function drawFarRings(P, st, farPatches, drawPatch, dbg, marked = (P, f, g) => g()) {
+  function drawFarRings(P, st, farPatches, drawPatch, dbg, marked = (q, f, g) => g()) {
     gl.stencilMask(0xff); gl.stencilFunc(dbg.farDepth ? gl.ALWAYS : gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
     const [inner, ...rest] = farPatches;
     if (!dbg.farDepth && inner && inner.polar.cover) {

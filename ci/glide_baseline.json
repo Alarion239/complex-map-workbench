@@ -5,7 +5,7 @@
    "clock": 50,
    "reps": 2,
    "places": 4,
-   "made": "332cdddc70e3dd5f8a40fb70f5ce788fd271cce1",
+   "made": "df3ac8f89786d10406f26f1a4c4c8f4afde693eb",
    "scenes": {
     "poly": {
      "frames": 144,
@@ -161,12 +161,12 @@
     },
     "land": {
      "frames": 144,
-     "draws": 28.0833,
+     "draws": 28.0903,
      "draws50": 20,
-     "verts": 1298037.9861,
-     "mpx": 16.8236,
-     "full": 26.2222,
-     "uni": 58.8194,
+     "verts": 1355760.4306,
+     "mpx": 16.8281,
+     "full": 26.2292,
+     "uni": 58.8611,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -174,14 +174,14 @@
       "drawLandscape": 0.9722,
       "fitDist": 0.9722,
       "landGeom": 0.9722,
-      "onReady": 0.5,
+      "onReady": 0.5208,
       "prestartLand": 0.0139,
-      "prestartModes": 0.0069,
+      "prestartModes": 0.0278,
       "reptPendingTake": 0.9722,
       "warmBarStep": 0.4931
      },
      "passDraws": {
-      "drawLandscape": 28.0833
+      "drawLandscape": 28.0903
      }
     }
    },
@@ -311,6 +311,18 @@
      ],
      "why": "#2953: a kept walk is one full-frame pass into the target, then the band drawn from it by a full-frame composite (texelFetch and three clamps); the stroke that walked twice now walks once",
      "made": "566fe218514b87648da20f4921b5d625d57758fb"
+    },
+    {
+     "keys": [
+      "land full",
+      "land draws",
+      "land verts",
+      "land mpx",
+      "land uni",
+      "land passDraws.drawLandscape"
+     ],
+     "why": "#3001: a glide whose places repeat and whose heights do not has its first period copies in the inner far ring (reach 2|P|, its points a side growing with its log radius, at most 256), which covers the outer ring by the stencil; on the land scene's glide that is the frames at u under 0.44 (one marking draw in all)",
+     "made": "df3ac8f89786d10406f26f1a4c4c8f4afde693eb"
     }
    ],
    "setup": [
