@@ -33,7 +33,6 @@ const styleRow = () => ev(`(() => {
   return { inHead: !!s.closest('.pane-head'), n: s.children.length, btns: [...s.children].map((b) => { const nm = b.querySelector('.sty-n'), r = b.getBoundingClientRect(); return { v: b.dataset.v, on: b.getAttribute('aria-checked') === 'true', name: b.getAttribute('aria-label'), word: !!nm && nm.getClientRects().length > 0, glyph: !!b.querySelector('.sty-g svg'), tip: b.dataset.tip, w: r.width, h: r.height }; }) };
 })()`);
 const ctl = (id) => ev(`(() => { const i = document.getElementById('${id}'); if (!i) return null; const l = i.closest('label') || i, r = l.getBoundingClientRect(); const lab = l.querySelector(':scope > .tg-l') || l.querySelector(':scope > span:not(.tg-ic)'); return { vis: r.width > 0 && l.getClientRects().length > 0, inHead: !!l.closest('.pane-head'), inPop: !!l.closest('.pop'), w: r.width, h: r.height, name: (lab ? lab.textContent : '').trim(), checked: i.checked, tip: l.dataset ? l.dataset.tip : null }; })()`);
-const clickId = (id) => ev(`(() => { const i = document.getElementById('${id}'); if (!i) return null; i.click(); return i.checked; })()`);
 
 // ---- laptop, the Phase style row and the options
 for (const [w, h, lang] of [[1440, 900, ''], [1280, 800, ''], [1100, 800, ''], [1366, 800, 'ru']]) {
@@ -79,9 +78,9 @@ for (const [w, h, lang] of [[1440, 900, ''], [1280, 800, ''], [1100, 800, ''], [
     info[`${tag} ${id}`] = c && { inHead: c.inHead, inPop: c.inPop, w: c.w };
     if (c) {
       const was = c.checked;
-      await clickId(id); await until(`document.getElementById('${id}').checked === ${!was}`);
+      await toggleId(id); await until(`document.getElementById('${id}').checked === ${!was}`);
       ok(`${tag}: one click on ${id} toggles it`, ((await ctl(id)) || {}).checked === !was, [(await ctl(id) || {}).checked, was]);
-      await clickId(id); await until(`document.getElementById('${id}').checked === ${was}`);
+      await toggleId(id); await until(`document.getElementById('${id}').checked === ${was}`);
     }
     await key('Escape'); await until(`document.querySelectorAll('#popHost .pop').length === 0`);
   }

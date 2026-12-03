@@ -7,14 +7,9 @@
 // two stages agree on their varyings' centroid qualifier (GLR._src.DEFS); and Γ's glide by its series-reversion table
 // (the REV op: its members, its program's cells, GLSLRev.pack's layout). The GPU side is test/glsl_inverse_test.js.
 // Run: node test/t_gl_inverse.js
-const fs = require('fs'), vm = require('vm'), path = require('path');
-const root = path.join(__dirname, '..');
-const ctx = { console, performance: { now: () => 0 }, setTimeout, clearTimeout };
-vm.createContext(ctx);
-const { source } = require('./src_text');   // (gl.js: src/gl/*.js joined, as build.py does)
-const { inline } = require('../ci/glsl_inline.js');
-const NAMES = { cx: 'CX', symbolic: 'Symbolic', parse: 'Expr', derivs: 'Derivs', natpaths: 'NatPaths', sheets: 'Sheets', formulasteps: 'FormulaSteps', funcs: 'Funcs', newtray: 'NewtRay', zoompane: 'ZoomPane', invops: 'InvOps', invpatterns: 'InvPatterns', inverse: 'Inverse', recognize: 'Recognize', calc: 'Calc', reversion: 'Reversion', glslroots: 'GLSLRoots', glslrev: 'GLSLRev', glsl: 'GLChain', regionlines: 'RegionLines', region: 'Region', constrpoc: 'ConstrPoc', constrortho: 'ConstrOrtho', constr: 'Constr', curves: 'Curves', palette: 'Palette', gl: 'GLR' };
-for (const f of Object.keys(NAMES)) vm.runInContext(source(f + '.js', path.join(root, 'src'), { esm: 'strip' }) + `\n;globalThis.${NAMES[f]} = ${NAMES[f]};`, ctx, { filename: f + '.js' });
+const fs = require('fs'), path = require('path');
+const { preprocess, functions, inline } = require('../ci/glsl_inline.js');
+const ctx = require('./lib/gl_vm').loadGL();   // (gl.js: src/gl/*.js joined, as build.py does)
 const { Funcs, Inverse, GLChain, GLR, Reversion, GLSLRev, CX } = ctx;
 let bad = 0, n = 0;
 const check = (name, ok, info = '') => { n++; if (!ok) { bad++; console.log('FAIL', name, info); } };
@@ -319,8 +314,8 @@ for (const t of TYPES) {
 {
   const steps = [St('poly')], info = GLChain.build(steps, steps.map(Funcs.build));
   const STAGED_NAMES = /\b(uShStage|uEdgeOnly|uEdgeW|uEdgeA|uStageGrow|ixEdge)\b/;
-  const plain = GLR._src.invSources(GLR.inverseB(1), false, [], { carry: true, pre: '', main: '' }, info)[1];
-  const staged = GLR._src.invSources(GLR.inverseB(1), false, [], { carry: true, staged: true, pre: '#define IX_STAGED 1\n', main: '' }, info)[1];
+  const plain = GLR._src.invSources(GLR.inverseB(1), false, [], GLR._src.INV_CARRY, info)[1];
+  const staged = GLR._src.invSources(GLR.inverseB(1), false, [], GLR._src.INV_CARRY_STAGED, info)[1];
   const live = (src) => src.split('\n').reduce((o, l) => { if (/^#ifdef IX_STAGED/.test(l)) o.d++; else if (/^#(else|endif)/.test(l) && o.d) o.d--; else if (!o.d) o.t.push(l); return o; }, { d: 0, t: [] }).t.join('\n');
   check('carried program: staged names only under IX_STAGED', !STAGED_NAMES.test(live(plain)) && !STAGED_NAMES.test(plain.replace(/#ifdef IX_STAGED[\s\S]*?(?:#else|#endif)/g, '')));
   check('staged carried program declares the staged uniforms', /uniform int uShStage;/.test(staged) && /uniform float uStageGrow;/.test(staged));
@@ -333,7 +328,8 @@ for (const t of TYPES) {
   // a program)
   const copies = (src) => inline(src).copies;
   const steps = [St('exp'), St('mobius')], info = GLChain.build(steps, steps.map(Funcs.build));
-  const CARRY = { carry: true, pre: '', main: '' }, STAGED = { carry: true, staged: true, pre: '#define IX_STAGED 1\n', main: '' };
+  // (the carried variants as the renderer defines them: plain, staged, the whole plane's)
+  const { INV_CARRY: CARRY, INV_CARRY_STAGED: STAGED, INV_CARRY_WHOLE: WHOLE } = GLR._src;
   const form = GLChain.levelGLSL('|\\Im z|<1', 'ilev0');
   const prog = (B, globe, extra, forms = []) => GLR._src.invSources(B, globe, forms, extra, info)[1];
   check('a formula shape\'s level compiles', form.ok);
@@ -362,6 +358,19 @@ for (const t of TYPES) {
   const carried = [['plane', prog(5, false, CARRY)], ['globe', prog(5, true, CARRY)], ['staged', prog(5, false, STAGED)], ['Cauchy', prog(5, false, Object.assign({ cz: true }, CARRY))]];
   check('the carried programs hold no copy of ixPattern, the plain one one', carried.every(([, src]) => !copies(src).has('ixPattern')) && copies(prog(5, false)).get('ixPattern') === 1,
     carried.map(([k, src]) => `${k} ${copies(src).get('ixPattern') || 0}`).join(', ') + `; plain ${copies(prog(5, false)).get('ixPattern')}`);
+  // (the whole plane's carried variant, IX_WHOLE: ixShapePx is its finiteness test, so it holds none of the shapes'
+  // level code, on the plane, on the globe and in the Cauchy style's variant (of exp then Mobius, the default example's
+  // chain); the plain carried one holds it, measured on a chain whose leaf can reach Lambda = log z (IX_LAM, a log chain
+  // here), whose plain carried program holds the Lambda rule too)
+  const lamSteps = [St('log')], lamInfo = GLChain.build(lamSteps, lamSteps.map(Funcs.build));
+  const lamProg = (B, globe, extra) => GLR._src.invSources(B, globe, [], extra, lamInfo)[1];
+  const wholes = [['plane', prog(5, false, WHOLE)], ['globe', prog(5, true, WHOLE)], ['Cauchy', prog(5, false, Object.assign({ cz: true }, WHOLE))]];
+  const levelCode = (src) => ['ixKindLevel', 'ixFromGrad', 'ixDirHalf'].map((f) => copies(src).get(f) || 0);
+  check('the whole plane\'s carried programs hold no copy of the shapes\' level code, the plain carried one at least one of each',
+    /#define IX_LAM 1/.test(lamInfo.inverse.lib) && wholes.every(([, src]) => levelCode(src).every((k) => k === 0)) && levelCode(lamProg(5, false, CARRY)).every((k) => k >= 1),
+    wholes.map(([k, src]) => `${k} ${levelCode(src)}`).join(', ') + `; plain ${levelCode(lamProg(5, false, CARRY))}`);
+  check('the whole plane\'s carried program is at least 8 KB smaller inlined than the plain carried one',
+    inline(lamProg(5, false, CARRY)).size - inline(lamProg(5, false, WHOLE)).size >= 8 * 1024, `${inline(lamProg(5, false, CARRY)).size} vs ${inline(lamProg(5, false, WHOLE)).size}`);
   // (SwiftShader's programs, IX_CHAIN3_CALLS: ixChain3 is three calls, the chain three times, six with a staged shape)
   const sw = (src) => copies('#define IX_CHAIN3_CALLS 1\n' + src).get('chainRange');
   check('IX_CHAIN3_CALLS: the carried program holds 3 copies of chainRange', sw(prog(5, false, CARRY)) === 3, sw(prog(5, false, CARRY)));
@@ -369,6 +378,36 @@ for (const t of TYPES) {
   // (the count sees a second call site: ixCarryCol calling dcolorD twice)
   const one = prog(5, false, CARRY), two = one.replace('  return dcolorD(w, wx, wy);', '  if (uGt == 99) return dcolorD(w, wx, wy);\n  return dcolorD(w, wx, wy);');
   check('a second dcolorD call site counts as a second copy', two !== one && copies(two).get('dcolorD') === 2, copies(two).get('dcolorD'));
+  // the carried colour (dcolorAt): the styles share the call sites of their wheel colours (pwheel: the first, the
+  // second of Contours and Grid, Grid's third) and of the isolines whose widths scale with uDpr (iso * dfade: two shared
+  // by Contours and Grid, Grid's two at g / 5), with the arguments chosen by the style; Modulus's isolines at 1 px keep
+  // their own call, and the zero lines theirs: iso0 for Grid's axes, the real one's site shared with Contours' |w| = 1
+  // (iso0lr's terms), and iso0lr for the Tiles' |w| = 1
+  const sites = (src, fn) => {
+    const calls = {};
+    for (const m of functions(preprocess(src).text).get(fn).body.matchAll(/\b([A-Za-z_]\w*)\s*\(/g)) calls[m[1]] = (calls[m[1]] || 0) + 1;
+    return calls;
+  };
+  const SITES = [['dcolorAt', { pwheel: 3, iso: 5, dfade: 5, iso0: 2, iso0lr: 1 }]];
+  for (const [fn, want] of SITES) {
+    const got = sites(one, fn);
+    for (const [f, k] of Object.entries(want)) check(`${fn} calls ${f} from ${k} site${k > 1 ? 's' : ''}`, got[f] === k, `${got[f]} sites`);
+  }
+  // (the count sees a second call site)
+  const twoP = one.replace('  vec3 p0 = classic && uPal != 2 ? pb : pwheel(', '  vec3 p0 = uPal == 9 ? pwheel(th, 0.5, ref, pb) : classic && uPal != 2 ? pb : pwheel(');
+  check('a fourth pwheel call site counts as a fourth site', twoP !== one && sites(twoP, 'dcolorAt').pwheel === 4, sites(twoP, 'dcolorAt').pwheel);
+  // code that every draw of a program leaves unused is not compiled in: the formula shapes' path where the program's
+  // formula bundle is empty (programs are built per bundle); in the staged program, the tail rule (its shapes, of later
+  // planes, never have the tail flag: uIxTail 0) and the Lambda rule at the shape's own plane
+  const noForm = copies(prog(5, false)), withForm = copies(prog(5, false, undefined, [form.source]));
+  check('the formula path (ixCentral, ixFormLevel) only in a program with a formula bundle', !noForm.has('ixCentral') && !noForm.has('ixFormLevel') && withForm.get('ixCentral') === 1,
+    `without ${noForm.get('ixCentral') || 0}, with ${withForm.get('ixCentral') || 0}`);
+  const staged = prog(5, false, STAGED);
+  check('the tail rule (ixDKTail, uIxTail) in the carried program, not in the staged one', copies(one).has('ixDKTail') && !copies(staged).has('ixDKTail') && !/\buIxTail\b/.test(preprocess(staged).text));
+  check('a log chain\'s Lambda rule (ixDirHalf) in the carried program, not in the staged one', copies(lamProg(5, false, CARRY)).has('ixDirHalf') && !copies(lamProg(5, false, STAGED)).has('ixDirHalf'));
+  // (and the Lambda rule only where a leaf can reach Lambda: not in the programs of exp then Mobius, IX_LAM 0, whose
+  // IX_HASLAM is false)
+  check('the Lambda rule (ixDirHalf) only in the programs of a chain with IX_LAM', /#define IX_LAM 0/.test(info.inverse.lib) && [prog(5, false), prog(5, false, CARRY), prog(5, true, CARRY), prog(8, false)].every((src) => !copies(src).has('ixDirHalf')) && copies(lamProg(5, false)).has('ixDirHalf'));
 }
 // ---- every program's stages agree on their varyings' centroid qualifier (GLSL ES 3.00 4.3.9: a mismatch fails the link) ----
 {
@@ -491,7 +530,7 @@ for (const [name, expr] of [['QUAD', 'z^2+z+1'], ['RAT2', '\\frac{z^2+2z+3}{z^2-
   // (the REV program's samplers, in each variant it is drawn in: at most 16, the fragment stage's least
   // MAX_TEXTURE_IMAGE_UNITS)
   const info = Object.assign({}, GLChain.build(s, built), { inverse: inv }), samplers = {};
-  const carry = { carry: true, pre: '', main: '' }, staged = { carry: true, staged: true, pre: '#define IX_STAGED 1\n', main: '' };
+  const { INV_CARRY: carry, INV_CARRY_STAGED: staged } = GLR._src;
   for (const [name, extra, globe] of [['plain', undefined, false], ['carry', carry, false], ['staged', staged, false], ['carry cz', Object.assign({ cz: true }, carry), false], ['globe', carry, true]]) {
     const fs = GLR._src.invSources(GLR.inverseB(1), globe, [], extra, info)[1];
     samplers[name] = new Set([...fs.matchAll(/uniform\s+(?:highp\s+|mediump\s+|lowp\s+)?\w*sampler\w*\s+(\w+)/g)].map((m) => m[1])).size;

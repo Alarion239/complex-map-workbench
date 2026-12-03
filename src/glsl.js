@@ -1158,17 +1158,8 @@ vec2 cx_binom(vec2 a, vec2 b) {
           write(put, b) { const d = Funcs.natData(b); putC(put, c, d ? d.c : C(0, 0)); putC(put, la, d ? d.la : C(0, 0)); put(n.c, d ? d.n : 1, 0); },
         };
       }
-      // any other analytic formula: f inlined at p + t(z - p) (Funcs genericZoomNat); below t0 (>= 1e-3) the blend
-      // z + (t/t0)(H_t0(z) - z), as the CPU
-      case 'gzoom': {
-        const p = A.cell(), fp = A.cell(), ll = A.cell(), g = A.cell();
-        // (one call of f, at the point below t0 too and at t = 1, where the path is f(z) itself: FXC
-        // inlines every call, and a formula's f can be tens of KB; the values are H(max(t, t0)))
-        return {
-          own1: true, h: `${T0}float t0 = ${g.x}, tt = t == 1.0 ? 1.0 : max(t, t0);\n  vec2 fa = ${P}_f(t == 1.0 ? z : ${p.v} + (z - ${p.v}) * tt);\n  if (t == 1.0) return fa;\n  vec2 h = ${p.v} * (1.0 - tt) + ${fp.v} * tt + cmul(cexp(${ll.v} * (tt - 1.0)), fa - ${fp.v}) / tt;\n  return t < t0 ? z + (h - z) * (t / t0) : h;`,
-          write(put, b) { const d = Funcs.natData(b); for (const [cell, k] of [[p, 'p'], [fp, 'fp'], [ll, 'll']]) putC(put, cell, d ? d[k] : C(0, 0)); put(g.c, d && d.t0 ? d.t0 : 1e-3, 0); },
-        };
-      }
+      // any other analytic formula: f inlined at p + t(z - p), near p its series (GLSLRev.gzoomPlan)
+      case 'gzoom': return GLSLRev.gzoomPlan(P, A, T0, gzGiven < gzMax ? (gzGiven++, Funcs.GZ_NEAR) : 0, Funcs.natData);
       case 'ijouk': {
         const sg = extra.sg;
         return { h: `${T0}return cinv(cx_tanhS(cx_atanhS(cinv(z)) * (1.0 - 0.5 * t) - vec2(0.0, ${sg.x} < 0.0 ? CX_HALF_PI * t : 0.0)));`, write() {} };
@@ -1879,8 +1870,16 @@ vec2 cx_binom(vec2 a, vec2 b) {
   const flt = (x) => { const s = String(Math.fround(x)); return /[.eE]/.test(s) ? s.replace(/e\+?/, 'e') : s + '.0'; };
 
   // vecs: the GPU's smaller uniform-vector limit, by default the one setUniformVecs gave
+  // A chain over the cap with the generic zooms' series at p (GLSLRev.gzoomPlan) is built with them for as many of its
+  // gzoom steps as fit, in chain order (gzMax), the others taking the quotient as with no series: each retry drops the
+  // series the slots over the cap need (GZ_NEAR / 2 slots each), and checks; over the cap with none given, it is refused
+  let gzGiven = 0, gzMax = Infinity;
   function build(steps, built, vecs = uniformVecs) {
+    for (let m = Infinity, d = 1; ; m = Math.max(0, Math.min(m, gzGiven) - d)) try { return buildWith(steps, built, vecs, m); } catch (e) { if (!e.gzCap) throw e; d = Math.max(1, Math.ceil(e.over / (Funcs.GZ_NEAR / 2))); }
+  }
+  function buildWith(steps, built, vecs, gzNear) {
     const A = makeAlloc();
+    gzGiven = 0; gzMax = gzNear;
     const sigs = [], plans = [];
     steps.forEach((st, k) => {
       const b = built[k];
@@ -1928,7 +1927,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
 
     const slots = A.slots;
     const cap = maxChainSlots(vecs);
-    if (slots > cap) throw new Error(`GLChain: ${slots} uniform slots exceed the cap of ${cap}`);
+    if (slots > cap) throw Object.assign(new Error(`GLChain: ${slots} uniform slots exceed the cap of ${cap}`), { gzCap: gzGiven > 0, over: slots - cap });
     let src = `uniform vec4 uChain[${slots}];\nuniform highp int uSheetW;\n`;
     for (const { P, plan } of maps) {
       if (plan.pre) src += plan.pre;
@@ -2154,7 +2153,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
     const onOff = steps.map((st) => (st ? { on: st.on !== false } : null));
     let inverse, terms;
     return {
-      key: JSON.stringify(['glc1', sigs]),
+      key: JSON.stringify(gzNear === Infinity ? ['glc1', sigs] : ['glc1', sigs, gzNear]),
       // step k's finite sums: the most terms one takes past SER_GPU_FINITE, at [k − 1] (0 within it, or no such sum),
       // counted at these values once, as values() writes them: a draw through such a step has no value there
       get stepTerms() { return terms || (terms = plans.map((p) => (p && p.plan.terms ? p.plan.terms() : 0))); },
@@ -3241,11 +3240,12 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
       fams.push(j);
       emit(j - 1, R, d + 2, true);
       fams.pop();
-      // the early stop (3.6) against the K-th key, or with K > B the tail rule (gl.js ixDKTail) against the buffer's
-      // last key, for a side still in range up to infinity, without a hole, whose last three members covered
+      // the early stop (3.6) against the K-th key, or with K > B the tail rule (gl.js ixDKTail, none in a staged
+      // program) against the buffer's last key, for a side still in range up to infinity, without a hole, whose last
+      // three members covered
       out.push(`${i4}if (${s('act')} && uIxStopOp == ${j} && ixLastOk) {`,
         `${i4}  float ${s('sk')} = ixDK(); bool ${s('tl')} = false;`,
-        `${i4}  if (!(${s('sk')} < 1e37) && !(${s('hl')} <= ${s('hh')}) && (${s('goUp')} ? ${s('cU')} >= 3 && ${s('hi')} >= IX_INF : ${s('cD')} >= 3 && ${s('lo')} <= -IX_INF)) { ${s('sk')} = ixDKTail(); ${s('tl')} = true; }`,
+        `#ifndef IX_STAGED\n${i4}  if (!(${s('sk')} < 1e37) && !(${s('hl')} <= ${s('hh')}) && (${s('goUp')} ? ${s('cU')} >= 3 && ${s('hi')} >= IX_INF : ${s('cD')} >= 3 && ${s('lo')} <= -IX_INF)) { ${s('sk')} = ixDKTail(); ${s('tl')} = true; }\n#endif`,
         `${i4}  if (${s('sk')} < 1e37 && ${isLog ? `ixStopLog(${j}, ${s('st')}, ${s('goUp')}, ${s('sk')})` : `ixStop${'Add'}(${j}, ${s('st')}, ${s('goUp')}, ${s('u0')} + ${s('m')} * ${s('st')}, ${s('sk')})`}) { if (${s('tl')}) ixTailInf = true; if (${s('goUp')}) ${s('aU')} = false; else ${s('aD')} = false; }`,
         `${i4}}`,
         `${i2}}`,
@@ -3395,4 +3395,5 @@ import { Expr } from './parse.js';
 import { Funcs } from './funcs.js';
 import { Inverse } from './inverse.js';
 import { GLSLRoots } from './glslroots.js';
+import { GLSLRev } from './glslrev.js';
 export { GLChain, glsl, GLChain as 'module.exports' };

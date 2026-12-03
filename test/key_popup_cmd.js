@@ -33,7 +33,6 @@ const probePhone = () => ev(`(() => {
   const a = chip.getBoundingClientRect(), b = ro.getBoundingClientRect();
   return { folded: chip.classList.contains('collapsed'), hidden: chip.hidden, chip: [a.left, a.top, a.right, a.bottom].map(Math.round), readout: [b.left, b.top, b.right, b.bottom].map(Math.round), hit: !!b.width && b.left < a.right && a.left < b.right && b.top < a.bottom && a.top < b.bottom };
 })()`);
-const center = (id) => ev(`(() => { const b = document.getElementById('${id}').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
 for (const [lang, w] of [['', 1440], ['ru', 1440], ['it', 1440], ['ru', 1100]]) {
   await openApp(lang, w);
   for (const main of ['land', 'phase']) {
@@ -43,7 +42,7 @@ for (const [lang, w] of [['', 1440], ['ru', 1440], ['it', 1440], ['ru', 1100]]) 
       const pr = await ev(`(() => { const b = document.getElementById('plotL').getBoundingClientRect(); return [b.left + b.width * 0.4, b.top + b.height * 0.6]; })()`);
       await move(pr[0], pr[1]); await settle(300);
       if (mode === 'idle') { await move(5, 5); await settle(300); }   // (off the plane: the idle hint)
-      const c = await center('leftLegend');
+      const c = await center('#leftLegend');
       await move(c[0], c[1]); await settle(500);
       const r = await probe();
       const tag = `${lang || 'en'} ${w} ${main} ${mode}`;
@@ -83,7 +82,7 @@ for (const lang of ['', 'ru', 'it']) {
   await openApp(lang, 1440, false, 900, true);
   await ev(`__cmwSetMain('land')`);
   await settled({ max: 8000, until: "document.getElementById('leftLegend').parentNode.classList.contains('pane-head')" });
-  const c = await center('leftLegend');
+  const c = await center('#leftLegend');
   await move(c[0], c[1]);
   await settled({ max: 8000, until: "getComputedStyle(document.getElementById('legendCanvasL')).display !== 'none'" });
   const r = await inPane();
