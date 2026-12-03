@@ -60,7 +60,6 @@ const touch = async (x, y, ms = 60) => {
   await sleep(ms);
   await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: t0 + ms / 1000 });
 };
-const center = (sel) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
 const tapSel = async (sel) => { const c = await center(sel); if (!c) { fails.push({ name: 'tap target missing', got: sel }); return false; } await touch(c[0], c[1]); return true; };
 // rounds: run the steps, read the window after each; the last read of a round equals the start, every read equals the
 // same read of the first round (no drift)
