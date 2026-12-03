@@ -727,7 +727,8 @@ const Export = (() => {
     // carried like a curve)
     const named = new Set();
     { let pk = 0; for (const s of vis) { if (s.kind !== 'point') continue; if (asShown(s, pk)._imageTex) named.add(s.id); pk++; } }
-    const imgOf = (s) => own(s) && shapeStage(s) < lk0 && !named.has(s.id) && !(o.letters && s.helper);
+    // (a constructed point, "the intersection of ...", keeps its own name in its phrase, which never uses the image name: it is carried like a curve)
+    const imgOf = (s) => own(s) && shapeStage(s) < lk0 && (!named.has(s.id) || !!(s.def || s.at)) && !(o.letters && s.helper);
     const keepLetters = Construct.capLetters;
     Construct.capLetters = o.letters ? letters : null;
     let shapeList, shapeListGen, shapeListImg, shapeListIn;

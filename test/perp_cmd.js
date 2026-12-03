@@ -1218,7 +1218,8 @@ await section('J', async () => {
     !!info.jMeet &&
     /in the domain \$\|z\|<1\$ and the hyperbolic line through/.test(info.jMeet) &&
     (info.jMeet.match(/, and /g) || []).length === 3 &&   // (one list-final ", and" for each of the two lists, and the one joining them)
-    /, in the \$w_\{1\}\$-plane, and the images of /.test(info.jMeet) &&
+    /\) in the \$w_\{1\}\$-plane, and the images of /.test(info.jMeet) &&
+    /-plane, and the images of .*, and the intersection \$z_\{3\}=[^$]*\$ of the hyperbolic line .*, under \$F\$/.test(info.jMeet) &&   // (a construction keeps its own name and is carried with the lines it is built on)
     ((info.jMeetScreen || '').match(/, and the intersection /g) || []).length === 1 &&
     !/, and the hyperbolic/.test(info.jMeetScreen || '') &&
     !stray(info.jMeet) &&
