@@ -21,7 +21,7 @@
 //   pixel, nor the colour under the meshes.
 // - At opacity 1 (the strips blended into the frame itself), the blend after each run of strips is the frame's
 //   premultiplied over again (Square root and its sheets).
-//   At opacity 1, on the square root, the reference's band and seam rows allow REF_A1_PX pixels each.
+//   At opacity 1 the reference's seam rows, and its band row on the square root, allow REF_A1_PX pixels each.
 // Controls, each of which must fail: the mesh frame against the exact picture at WRONG_U; the fill's fragment stage reading
 // the source point READ_SHIFT_PX pixels off (the shader rewritten before the chain's programs compile; the examples only);
 // the reference on the principal sheet alone (no point at more than CONTROL_NONE of its pixels), at WRONG_U, and reading
@@ -66,11 +66,12 @@ const REF_PX = 1200, REF_NONE = 0.01, REF_COPY = 0.2, REF_MIN_N = 300, REF_APART
 // argument: the colour is arg w's alone, within 4 levels along a ray from 20 to 300 px, rvA measured)
 const REF_PHASE_R = 0.6;
 // (at opacity 1 the meshes draw into the canvas's samples, and a pixel across a base triangle's edge keeps the centroid
-// read (CARRY_CENTRE_FS): measured on the square root, off the seam 1 of 378 pixels, on the seam none of 295 off the
-// blend (the logarithm and the cut turned to 60° none and none). A pixel count, not FRAC, which allows none of about
-// 300; without the strips the seam has 15 % off the blend, and with the read 3 px off (sa += 3 dFdx(vP)) the band 107
-// pixels and the seam 5. The square root alone: the reference takes about 24 s a scene, and the band rows against the
-// exact frame grade the read on all three)
+// read (CARRY_CENTRE_FS): measured off the seam 1 of 378 pixels on the square root; on the seam none of 295, 307 and
+// 309 off the blend. A pixel count, not FRAC, which allows none of about 300; without the strips the seam has 15 %,
+// 2.9 % and 11 % off the blend, and with the read 3 px off (sa += 3 dFdx(vP)) the square root's band 107 pixels and its
+// seam 5. The band on the square root alone, the seam's REF_SEAM_PX pixels alone on the others: the reference takes
+// about 24 s for a scene's band and seam and 9 s for a seam, and the band rows against the exact frame grade the read
+// on all three)
 const REF_A1_PX = 2;
 // (a pixel of the mesh frame brighter than every pixel about it in the exact frame (its 3 x 3), by more than BRIGHT_SUM
 // levels summed over the channels: a line the exact picture has not, as the colouring's footprints washed out along a
@@ -185,7 +186,7 @@ const measure = async (c, ex, { exactU = GLIDE_U, meshU = GLIDE_U, fault = false
 // frame, off the seam: of meshN pixels), copy (the share whose front is on a copy), flipped, apart (the share of the apart
 // pixels graded), seam: { px (the seam's pixels), n (those graded: the principal sheet among their fronts), over (the mesh
 // frame's share not one side's colour), over0 (mesh0's), max } }
-const reference = async (c, ex, runs, { alpha1 = false } = {}) => {
+const reference = async (c, ex, runs, { alpha1 = false, seamOnly = false } = {}) => {
   await open(c, ex, 'regref', `(() => { const p = CanvasRenderingContext2D.prototype; for (const k of ['stroke', 'strokeRect', 'fillText', 'strokeText']) { const g = p[k]; p[k] = function (...a) { if (this.canvas.id !== 'canvasL') return g.apply(this, a); }; } ${PD.SCRIPT} ${REF.SCRIPT} return 1; })()`);
   await ev(`${alpha1 ? "__cmwSet('alpha', 1); " : ''}__cmwSet('lines', false); __cmwSet('paths', false); __cmwSet('dc', 'phase'); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); __cmwSteps({ scope: 'all', surf: 'plane', park: 1 }); 1`);
   await keep(`${c.example}: plane b's parked frame is drawn`, 'base');
@@ -207,7 +208,7 @@ const reference = async (c, ex, runs, { alpha1 = false } = {}) => {
       (Math.max(Math.abs(E[i] - M[i]), Math.abs(E[i + 1] - M[i + 1]), Math.abs(E[i + 2] - M[i + 2])) > ${TOL} ? apart : near).push([x, y]);
     }
     const pick = (L, m) => (L.length <= m ? L : Array.from({ length: m }, (_, k) => L[Math.floor(k * L.length / m)]));
-    const pa = pick(apart, ${REF_PX / 2}), pn = pick(near, ${REF_PX / 2}), ps = pick(onSeam, ${REF_SEAM_PX}), s0 = pa.length + pn.length, px = pa.concat(pn, ps);
+    const pa = ${seamOnly ? '[]' : `pick(apart, ${REF_PX / 2})`}, pn = ${seamOnly ? '[]' : `pick(near, ${REF_PX / 2})`}, ps = pick(onSeam, ${REF_SEAM_PX}), s0 = pa.length + pn.length, px = pa.concat(pn, ps);
     const g = __heldAt.exact.g, memo = new Map();   // (the runs share the roots they solve for alike: sheet_ref.js, o.memo)
     return ${JSON.stringify(runs)}.map((o) => {
       const r = __sheetRef(Object.assign({ frame: 'exact', base: 'base', memo, px, cut: ${c.cut}, sing: ${JSON.stringify(c.sing)}, phase: ${REF_PHASE_R}, spec: { mode: 1, base: 0, hi: g.b, t: g.u } }, o, o.t != null ? { spec: { mode: 1, base: 0, hi: g.b, t: o.t } } : {}));
@@ -276,14 +277,12 @@ for (const c of CUTS) {
   ok(`${c.example}: the band of ${CUT_PX} px around the cut's image, its seam left out: the carried mesh's frame is the CPU reference's, at most ${FRAC * 100} % of the pixels graded more than ${TOL} levels off`, ref.meshN >= REF_MESH_MIN && ref.meshOver <= FRAC, ref);
   ok(`${c.example}: the seam (${SEAM_PX} px about the cut's image): the carried mesh's frame is the exact blend there, within ${SEAM_TOL} levels of the mean of the CPU reference's samples of the pixel (each side by its cover), at all but ${FRAC * 100} % of the seam's pixels graded`, ref.seam.n >= REF_SEAM_MIN && ref.seam.over <= FRAC, ref.seam);
   ok(`${c.example} (control): without the strips (__cmwSteps({ strip: 0 })) the seam fails that grade, more than ${FRAC * 100} % of its pixels graded off the blend`, ref.seam.over0 > FRAC, ref.seam);
-  // (at opacity 1 on the square root alone, REF_A1_PX's)
-  if (c === CUTS[0]) {
-    const [ref1] = await reference(c, ex, [{}], { alpha1: true });
-    info[`${c.example} (the CPU reference, opacity 1)`] = ref1;
-    ok(`${c.example} at opacity 1: the band, its seam left out: the carried mesh's frame is the CPU reference's, at most ${REF_A1_PX} of the pixels graded more than ${TOL} levels off`, ref1.meshN >= REF_MESH_MIN && Math.round(ref1.meshOver * ref1.meshN) <= REF_A1_PX, ref1);
-    ok(`${c.example} at opacity 1: the seam: the carried mesh's frame is the exact blend there, at all but ${REF_A1_PX} of the seam's pixels graded`, ref1.seam.n >= REF_SEAM_MIN && Math.round(ref1.seam.over * ref1.seam.n) <= REF_A1_PX, ref1.seam);
-    ok(`${c.example} at opacity 1 (control): without the strips the seam fails that grade, more than ${CONTROL_MIN_FRAC * 100} % of its pixels graded off the blend`, ref1.seam.over0 > CONTROL_MIN_FRAC, ref1.seam);
-  }
+  // (at opacity 1 the reference's seam on all three, REF_SEAM_PX pixels; its band on the square root alone: REF_A1_PX's)
+  const whole = c === CUTS[0], [ref1] = await reference(c, ex, [{}], { alpha1: true, seamOnly: !whole });
+  info[`${c.example} (the CPU reference, opacity 1)`] = ref1;
+  if (whole) ok(`${c.example} at opacity 1: the band, its seam left out: the carried mesh's frame is the CPU reference's, at most ${REF_A1_PX} of the pixels graded more than ${TOL} levels off`, ref1.meshN >= REF_MESH_MIN && Math.round(ref1.meshOver * ref1.meshN) <= REF_A1_PX, ref1);
+  ok(`${c.example} at opacity 1: the seam: the carried mesh's frame is the exact blend there, at all but ${REF_A1_PX} of the seam's pixels graded`, ref1.seam.n >= REF_SEAM_MIN && Math.round(ref1.seam.over * ref1.seam.n) <= REF_A1_PX, ref1.seam);
+  ok(`${c.example} at opacity 1 (control): without the strips the seam fails that grade, more than ${CONTROL_MIN_FRAC * 100} % of its pixels graded off the blend`, ref1.seam.over0 > CONTROL_MIN_FRAC, ref1.seam);
   ok(`${c.example} (control): the CPU reference on the principal sheet alone finds no point at more than ${CONTROL_NONE * 100} % of the band's pixels`, alone.none > CONTROL_NONE, alone);
   ok(`${c.example} (control): the CPU reference at u = ${WRONG_U} puts more than ${CONTROL_MIN_FRAC * 100} % of the band's pixels graded over ${TOL} levels`, wrong.over > CONTROL_MIN_FRAC, wrong);
   ok(`${c.example} (control): the CPU reference that reads each point next to the cut on its other lip puts more than ${CONTROL_MIN_FRAC * 100} % of the band's pixels graded over ${TOL} levels`, lip.flipped > 0 && lip.over > CONTROL_MIN_FRAC, lip);
