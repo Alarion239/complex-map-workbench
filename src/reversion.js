@@ -480,7 +480,36 @@ const Reversion = (() => {
     };
     return { solve: (v) => solveD(v).map((m) => m.z), solveD, packed: p, cellCount: f64.length / W, BUCKETS: B, S, V, K, maxBucket: p.maxBucket, critical: p.critical.map(([re, im]) => C(re, im)) };
   }
-  return { build, newton, pack, fromPacked, CELL64, SUB, SPLIT_DEPTH };
+  // Reversion.drift(p, A) -> {d, dp}, or null: for the map G whose inverse is y = γ x + δ of the table's preimage x of
+  // v = (w − β) / α (A: {alpha, beta, delta} complex, gamma > 0 real), at the values v in the disc of centre A.q and radius
+  // A.rq, the bounds d of |w − y| and dp of |G′(y) − 1| = |α / (γ x′(v)) − 1| over the cells that can put a preimage y in
+  // the box A.Y: those whose disc meets the values' and whose box (± e) mapped by γ x + δ meets A.Y (enclose, over a Taylor
+  // cell's series in v − v_c and its derivative's). null: such a cell is a pole's or a Puiseux cell, or x′ may vanish
+  // there (a generic zoom's blend below t0, Inverse.homOps, is then not taken; #2901)
+  function drift(p, A) {
+    const { f64, K } = p, W = CELL64(K), out = { d: 0, dp: 0 }, g = CX.div(A.alpha, C(A.gamma, 0)), ag = CX.abs(g), Y = A.Y;
+    for (let o = 0; o < f64.length; o += W) {
+      const kind = f64[o + 3], rho = f64[o + 2], e = f64[o + 8], xr = A.q.re - f64[o], xi = A.q.im - f64[o + 1];
+      const at = (x, d) => A.gamma * x + d;
+      if (at(f64[o + 4] - e, A.delta.re) > Y.x1 || at(f64[o + 6] + e, A.delta.re) < Y.x0 || at(f64[o + 5] - e, A.delta.im) > Y.y1 || at(f64[o + 7] + e, A.delta.im) < Y.y0) continue;
+      if (kind === 2 ? (CX.abs(A.q) + A.rq) * rho < 1 : Math.hypot(xr, xi) > rho + A.rq) continue;
+      if (kind !== 0) return null;
+      const a = [], vc = C(f64[o], f64[o + 1]);
+      for (let k = 0; k < K; k++) a.push(C(f64[o + 9 + 2 * k], f64[o + 10 + 2 * k]));
+      // (w − y in v − v_c: α v_c + β − γ a_0 − δ, α − γ a_1, then −γ a_j; x′: (j + 1) a_{j+1})
+      const b = a.map((c) => CX.scale(c, -A.gamma)), a1 = a.slice(1).map((c, j) => CX.scale(c, j + 1));
+      b[0] = CX.add(b[0], CX.sub(CX.add(CX.mul(A.alpha, vc), A.beta), A.delta));
+      b[1] = CX.add(b[1], A.alpha);
+      const D = enclose(b, xr, xi, A.rq), X = enclose(a1, xr, xi, A.rq), m = Math.hypot(X.cr, X.ci), q2 = m * m - X.r * X.r;
+      if (!(m > X.r) || !Number.isFinite(D.r)) return null;
+      // (1 / x′ over its disc: the disc of centre conj(c) / (|c|² − r²) and radius r / (|c|² − r²))
+      const gc = CX.sub(CX.mul(g, C(X.cr / q2, -X.ci / q2)), C(1, 0));
+      out.d = Math.max(out.d, Math.hypot(D.cr, D.ci) + D.r);
+      out.dp = Math.max(out.dp, CX.abs(gc) + (ag * X.r) / q2);
+    }
+    return out;
+  }
+  return { build, newton, pack, fromPacked, drift, CELL64, SUB, SPLIT_DEPTH };
 })();
 import { CX } from './cx.js';
 export { Reversion, Reversion as 'module.exports' };
