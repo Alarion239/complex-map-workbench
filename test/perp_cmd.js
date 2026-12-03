@@ -1222,6 +1222,10 @@ await section('J', async () => {
     !stray(info.jMeet) &&
     !stray(info.jMeetScreen)
     && /, under \$F\$/.test(info.jMeet) && /\$z_\{1\}\$, и[~ ]гиперболической прямой/.test(info.jMeetRu || ''), [info.jMeet, info.jMeetScreen, info.jMeetRu]);
+  // J9 (#2969) a constructed point of an earlier plane keeps its own value, the one it has in z, in the caption of a carried plane: the two
+  // lines of J8 meet at z₁ = -0.5-0.3i, so z₃ prints that, not F(z₁) = -1.471+0.882i (en and ru)
+  ok('J9 EN: the intersection z₃ prints its z value, -0.5-0.3i, not the image\'s', /the intersection \$z_\{3\}=-0\.5-0\.3i\$/.test(info.jMeet || '') && !/z_\{3\}=-1\.471/.test(info.jMeet || ''), info.jMeet);
+  ok('J9 RU: the intersection z₃ prints its z value, -0,5-0,3i', /z_\{3\}=-0\{,\}5-0\{,\}3i/.test(info.jMeetRu || '') && !/z_\{3\}=-1\{,\}471/.test(info.jMeetRu || ''), info.jMeetRu);
   await grab();
 });
 
