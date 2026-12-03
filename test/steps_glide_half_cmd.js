@@ -18,6 +18,9 @@
 //   under the budget within the same glide keep it at half (no flicker between sizes); the frame at rest after it, the guard still at
 //   its half level (control), is the frame at rest; the guard's log (__cmwSteps({ halfLog })) holds those readings as the guard took
 //   them: each the ms pinned, over or under the budget, at the level it was read at and the one it left (half from the STREAKth over);
+// - the guard's log on a live glide (the clock real, the app's readings): a chain's cost over the render-ahead line puts the floor
+//   at half resolution from the first frame, and the line raised mid-glide drops it; each reading is read at the level the one
+//   before left, so the level the floor dropped is in the reading of the frame it dropped on;
 // - the regions pulled back over the colour (a disc on plane w₁ of z², then + 1), forced on: at dpr 1 their edges are drawn at full
 //   resolution over the scaled-up fill (no edge pass at half the ratio), at dpr 2 at half resolution with it (GLR.drawInverse's passes
 //   tapped: the dpr each drew at; the outlines' edge passes are at the full ratio either way).
@@ -174,6 +177,21 @@ for (const [name, { held: MID, path: PATH, state }] of Object.entries(CHAINS)) {
   const ra = info[name + ' rest after'] = { cmp: await compare(name + 'rest0', name + 'restAfter'), half: await half() };
   ok(`${name}: control: at rest after the glide drawn at half resolution, the guard is at its half level`, !!ra.half.guard && ra.half.guard.level === 1, ra.half);
   ok(`${name}: at rest after glides drawn at half resolution, the frame at rest is the same (pixel for pixel)`, !!ra.cmp && ra.cmp.max === 0, ra);
+  // ---- the guard's log on a live glide whose floor drops mid-way: each reading's level is the one its frame is drawn at ----
+  // (the app's readings, the clock real: a chain's cost of 1 ms over the render-ahead line of 0.5 ms, with no wait for frames ahead
+  // so the glide plays live: the floor is half resolution from its first frame; once two readings are in, the line goes to 1e9
+  // and the floor drops the level on a reading's frame; the next reading is read at the level the one before left)
+  await ev('__cmwSteps({ half: null, halfMs: null, clock: 0, go: 0, now: true }); 1');
+  await settled({ max: 60000, until: '!__cmwSteps().moving' });
+  await ev('__cmwSteps({ ahead: { cost: 1, ms: 0.5, waitMs: 0 }, halfLog: true }); __cmwSteps({ go: 1 }); 1');
+  await settled({ max: 60000, until: '(h => !!h && !!h.log && h.log.length >= 2)(__cmwSteps().half)' });
+  await ev('__cmwSteps({ ahead: { ms: 1e9 } }); 1');
+  await settled({ max: 60000, until: '!__cmwSteps().moving' });
+  const fl = info[name + ' floor log'] = (await half()).log || [];
+  await ev('__cmwSteps({ ahead: { ms: null, waitMs: null }, halfLog: false, go: 0, now: true }); 1');
+  await settled({ max: 60000, until: '!__cmwSteps().moving' });
+  const chained = fl.every((r, i) => i === 0 || r.lv === fl[i - 1].level), dropped = fl.some((r) => r.lv === 1 && r.level === 0);
+  ok(`${name}: the guard's log on a live glide: the level the floor dropped is in the reading of the frame it dropped on (each reading read at the level the one before left)`, fl.length >= 3 && fl[0].lv === 1 && dropped && chained, fl);
 }
 // ---- the regions pulled back over the colour: drawn at full resolution under SV_HALF_EDGES_DPR (2), in the half frame from it on ----
 // (z², then + 1, a disc on plane w₁ pulled back over the glide's colour; GLR.drawInverse's passes tapped: the dpr each pass drew

@@ -98,7 +98,8 @@ const q = (a, p) => { if (!a.length) return NaN; const s = a.slice().sort((x, y)
 const r1 = (x) => Math.round(x * 10) / 10;
 // each glide's frames one by one: vint, the shown intervals; ints, the intervals of the frames that drew; reads, the half-resolution
 // governor's own readings (__cmwSteps().half.log: t from the glide's first reading, int and gpu the ms it read, over and under its
-// verdict, lv the level it was read at, level the level after it), null on a build without the log
+// verdict, lv the level it was read at, level the level the frame was drawn at, after the reading and the floor), null on a build
+// without the log
 const perFrame = (G) => G.map((g) => ({ vint: g.vint.map(r1), ints: g.ints.map(r1),
   reads: g.reads && g.reads.map((x, i, a) => ({ t: r1(x.t - a[0].t), int: x.int == null ? null : r1(x.int), gpu: x.gpu == null ? null : r1(x.gpu), over: x.over, under: x.under, lv: x.lv, level: x.level })) }));
 

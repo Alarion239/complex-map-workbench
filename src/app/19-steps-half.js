@@ -52,7 +52,8 @@
   // motion the readings are of), n (its frames drawn), t (the last one's time), x and xt (the thread's place and when it last
   // changed), settle (the timer of a scrub's frame at full resolution), kept (the half layer is kept), size (the last half frame's
   // device px), frames: { half, full } (the moving frames drawn at each, for the tests), log (a test hook's: null, or the guard's
-  // own record of each reading it took, { t, int, gpu, over, under, lv: the level it was read at, level: the level after it },
+  // own record of each reading it took, { t, int, gpu, over, under, lv: the level it was read at, level: the level the frame is
+  // drawn at, after the reading and the floor },
   // at most SV_HALF_LOG of them) }
   const SV_HALF = 'svHalf', SV_HALF_GRACE = 1, SV_HALF_SETTLE = 45, SV_HALF_LOG = 4096;
   // (the regions pulled back over the colour are thin strokes: at half resolution a pane drawn at a device pixel ratio under
@@ -85,11 +86,13 @@
     if (A !== st.A) { st.A = A; st.n = 0; if (A) svHalfGuard.burst(SV_HALF, now); }
     // (a frame drawn while a program linked, its stand-in's or nothing, says nothing of the cost: GL's status of the frame before)
     const r = A && st.n >= SV_HALF_GRACE && !GLR.frameStatus().pending ? svHalfGuard.frame(SV_HALF, st.pin !== null ? { key, motion: true, inverse: true, gpuMs: st.pin, t: now } : { key, motion: true, inverse: true, gpuMs: null, intervalMs: now - st.t, t: now }) : svHalfGuard.frame(SV_HALF, { key });
-    if (st.log && r.over !== null && st.log.length < SV_HALF_LOG) { const l = svHalfGuard.state(SV_HALF).last; st.log.push({ t: now, int: l.intervalMs, gpu: l.gpuMs, over: l.over, under: l.under, lv: l.level, level: r.level }); }
+    const l = st.log && r.over !== null && st.log.length < SV_HALF_LOG ? svHalfGuard.state(SV_HALF).last : null;
     st.n++; st.t = now;
     const c = svAheadCost.get(svAheadKey(pane, null));
     svHalfGuard.setFloor(SV_HALF, st.pin === null && c != null && c > aheadMs() ? 1 : 0, now);
-    return svHalfGuard.state(SV_HALF).half;
+    const s = svHalfGuard.state(SV_HALF);
+    if (l) st.log.push({ t: now, int: l.intervalMs, gpu: l.gpuMs, over: l.over, under: l.under, lv: l.level, level: s.level });
+    return s.half;
   }
   // the half-resolution pane of pane: half its device px (rounded up) at half its dpr, its view's centre moved by half a device px
   // of the pane where its size is odd, so that the half frame's texel (x, y) lies over the pane's pixels [2x, 2x + 2) x [2y, 2y + 2)
