@@ -41,7 +41,8 @@ const must = async (cond, ms, only = false) => {
   ok('waited: ' + cond, r, { ms });
   return r;
 };
-const settle = async (ms = 300) => { await sleep(ms); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); };
+// (a wait for the page to be quiet, in place of a fixed sleep: the page loaded, no frame pending or compiling, no animation running)
+const quiet = () => settled({ max: 15000 });
 const errs = [];
 const grab = async () => { errs.push(...(await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error' || x.t === 'warning') && !/Failed to load resource|favicon/.test(x.m || ''))); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -65,13 +66,13 @@ const last = (st) => st.list[st.list.length - 1];
 const planeRest = () => must('!__cmwSteps().moving', 4000);
 const tool = async (id) => {
   const r = await clickSel(`#tools .tool[data-tool="${id}"], #constructTools .tool[data-tool="${id}"]`);
-  await settle(120); await planeRest();
+  await quiet(); await planeRest();
   return r;
 };
 // (a drag starts from a hover: the press needs the pointer to have been there a frame before, as a hand gives it)
 const dragH = async (x0, y0, x1, y1, n, dt) => {
   await move(x0, y0);
-  await settle(150);
+  await quiet();
   return drag(x0, y0, x1, y1, n, dt);
 };
 const toastText = () => ev(`(document.querySelector('#toastHost .toast > span') || {}).textContent || ''`);
@@ -162,7 +163,7 @@ const oldReady = (id, ms = 20000) => must(
 await section('A', async () => {
   await view(1440, 900, false, false);
   await load(NS, SA);
-  await settle(900);
+  await quiet();
   await grab();
   // 1. the fifth tile, its tooltip, its label on two lines at most (52 px)
   const tiles = await ev(`[...document.querySelectorAll('#constructTools .tool')].map((b) => b.dataset.tool).join()`);
@@ -177,11 +178,11 @@ await section('A', async () => {
   // refusals before any curve is picked: empty space and a freehand curve give the toast, the draft stays; Esc
   const nA = (await ST()).list.length;
   const em = await W(-0.5, -1.2);
-  await click(em[0], em[1]); await settle(150);
+  await click(em[0], em[1]); await quiet();
   const chipWarn = () => ev(`(document.querySelector('#draftChipL .cm-warn') || {}).textContent || ''`);   // (a refusal is said in the chip)
   const t1s = await chipWarn();
   const fz = await W(-0.5, -1.9);
-  await click(fz[0], fz[1] + 1); await settle(150);
+  await click(fz[0], fz[1] + 1); await quiet();
   const t2s = await chipWarn();
   let d0 = (await CI()).draft;
   ok('A11 empty space and a freehand curve: the refusal in the chip (v16.5 UX52), the draft stays, nothing made', t1s === 'Click a line or a circle.' && t2s === 'Click a line or a circle.' && d0 && d0.tool === 'perp' && d0.curve1 === null && (await ST()).list.length === nA && (await ev('__cmwCI({shapes:true}).tool')) === 'perp', [t1s, t2s, d0]);
@@ -189,10 +190,10 @@ await section('A', async () => {
   let st = await ST();
   const n0 = st.list.length, hi0 = st.hi;
   const u = await W(Math.cos(0.9), Math.sin(0.9));
-  await move(u[0] + 3, u[1] - 2); await settle(120);
+  await move(u[0] + 3, u[1] - 2); await quiet();
   const ring = (await CI()).ring;
   ok('A2 hover: the ring on the unit circle, "on the unit circle"', ring && ring.chip === 'on the unit circle' && Math.abs(Math.hypot(ring.z[0], ring.z[1]) - 1) < 1e-15, ring);
-  await click(u[0] + 3, u[1] - 2); await settle(150);
+  await click(u[0] + 3, u[1] - 2); await quiet();
   let d = (await CI()).draft;
   st = await ST();
   // (after the curve the chip says a point on it will do, "Pick a point (on {c} or anywhere)")
@@ -200,10 +201,10 @@ await section('A', async () => {
   ok('A2 the unit circle is picked; no shape yet', d && d.tool === 'perp' && d.curve1 === null && st.list.length === n0 && chipA2.startsWith('Pick a point (on the unit circle or anywhere) · 1 of 2'), { d, n: st.list.length, chip: chipA2 });
   // 3. z₀ (snapped 0.3 + 0.2i), then an empty spot: K
   const a = await W(0.3, 0.2), b = await W(-0.6, 0.5);
-  await click(a[0] + 2, a[1] + 1); await settle(100);
-  await move(b[0], b[1]); await settle(150);
+  await click(a[0] + 2, a[1] + 1); await quiet();
+  await move(b[0], b[1]); await quiet();
   await shot('perp-d1440-light-preview');
-  await click(b[0], b[1]); await settle(400);
+  await click(b[0], b[1]); await quiet();
   st = await ST();
   const K1 = last(st), C1 = st.list.find((s) => s.id === K1.def.args[0].s);
   const P1 = byId(st, K1.def.args[1].s), Q1 = byId(st, K1.def.args[2].s);
@@ -228,29 +229,29 @@ await section('A', async () => {
   d = (await CI()).draft;
   ok('A4 the curve stays picked (Circle 1)', d && d.curve1 && d.curve1.s === C1.id && d.picks.length === 0, d);
   const e1 = await W(-0.3, -0.9), e2 = await W(0.8, -0.3);
-  await click(e1[0], e1[1]); await settle(80); await click(e2[0], e2[1]); await settle(350);
+  await click(e1[0], e1[1]); await quiet(); await click(e2[0], e2[1]); await quiet();
   st = await ST();
   const K2 = last(st);
   forms = await FORMS();
   ok('A4 two clicks: K2 perpendicular to Circle 1', K2.def && K2.def.op === 'perp' && K2.def.args[0].s === C1.id && Math.abs(cosAngle(forms[K2.id], formOfShape(C1))) <= 1e-12 && st.list.length === n0 + 7, K2.def);
-  await key('Backspace'); await settle(150);
+  await key('Backspace'); await quiet();
   ok('A4 Backspace with no points drops the curve', (await CI()).draft && (await CI()).draft.curve1 === null && (await chipT()).startsWith('Pick a line or a circle'), [await CI(), await chipT()]);
   // undo: K2 and its points in one step; then K1, its points and Circle 1 in one step; redo both
   const hiK2 = st.hi;
-  await key('z', 4); await settle(250);
+  await key('z', 4); await quiet();
   st = await ST();
   ok('A4 undo: K2 and its two points go in one step', st.list.length === n0 + 4 && st.hi === hiK2 - 1, [st.list.length, st.hi]);
-  await key('z', 4); await settle(250);
+  await key('z', 4); await quiet();
   st = await ST();
   ok('A3 undo: K1, its two points and Circle 1 go in one step', st.list.length === n0 && !byId(st, C1.id), st.list.map((s) => s.id));
-  await key('z', 12); await settle(250); await key('z', 12); await settle(300);
+  await key('z', 12); await quiet(); await key('z', 12); await quiet();
   st = await ST();
   ok('redo brings both back', st.list.length === n0 + 7 && !!byId(st, K1.id) && !!byId(st, K2.id), st.list.length);
   // 5. drag z₀ across Circle 1: 20 frames, never undefined, |cos| ≤ 1e-12, no flip
   await tool('select');
   const p0 = await W(0.3, 0.2), p1 = await W(1.6, 0.3);
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p0[0], y: p0[1] });
-  await settle(150);
+  await quiet();
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: p0[0], y: p0[1], button: 'left', buttons: 1, clickCount: 1 });
   let worst = 0, und = 0, flips = 0, crossed = false;
   const flip0 = byId(await ST(), K1.id).def.flip;
@@ -265,78 +266,78 @@ await section('A', async () => {
     worst = Math.max(worst, Math.abs(cosAngle(fm, formOfShape(C1))));
   }
   await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p1[0], y: p1[1], button: 'left', buttons: 0, clickCount: 1 });
-  await settle(250);
+  await quiet();
   info.drag = { worst: f1(worst), und, flips, crossed };
   ok('A5 z₀ dragged across Circle 1 (20 frames): defined, |cos| ≤ 1e-12, no flip', und === 0 && flips === 0 && crossed && worst <= 1e-12, info.drag);
-  await key('z', 4); await settle(250);   // (z₀ back at 0.3 + 0.2i)
+  await key('z', 4); await quiet();   // (z₀ back at 0.3 + 0.2i)
   // 6. a pick on C's stroke makes a point on C: K crosses C there at right angles
   await tool('perp');
   const onC1 = () => W(Math.cos(2.3), Math.sin(2.3));
   let cs = await onC1();
-  await click(cs[0] + 2, cs[1]); await settle(100);
+  await click(cs[0] + 2, cs[1]); await quiet();
   const gp = await W(Math.cos(-2.6), Math.sin(-2.6)), e3 = await W(-0.1, -0.35);
-  await click(gp[0] + 2, gp[1] - 1); await settle(100);
-  await click(e3[0], e3[1]); await settle(350);
+  await click(gp[0] + 2, gp[1] - 1); await quiet();
+  await click(e3[0], e3[1]); await quiet();
   st = await ST();
   const K3 = last(st), G3 = byId(st, K3.def.args[1].s);
   forms = await FORMS();
   ok('A6 a pick on C\'s stroke: a point on Circle 1; K crosses C there at right angles', K3.def.args[0].s === C1.id && G3.def && G3.def.op === 'glider' && G3.def.args[0].s === C1.id && Math.abs(Math.hypot(G3.p[0], G3.p[1]) - 1) < 1e-15 && offCurve(forms[K3.id], G3.p) < 1e-14 && Math.abs(cosAngle(forms[K3.id], formOfShape(C1))) <= 1e-12, { def: K3.def, g: G3 });
   // 7. the real axis: Line 1 through 0 and 1 (the half-plane model)
-  await key('Escape'); await settle(100);
+  await key('Escape'); await quiet();
   const ra = await W(1.3, 0);
-  await move(ra[0], ra[1] + 3); await settle(120);
+  await move(ra[0], ra[1] + 3); await quiet();
   info.axisChip = ((await CI()).ring || {}).chip;
-  await click(ra[0], ra[1] + 3); await settle(100);
+  await click(ra[0], ra[1] + 3); await quiet();
   const h1 = await W(0.5, 1.2), h2 = await W(1.2, 0.6);
-  await click(h1[0], h1[1]); await settle(80); await click(h2[0], h2[1]); await settle(350);
+  await click(h1[0], h1[1]); await quiet(); await click(h2[0], h2[1]); await quiet();
   st = await ST();
   const K4 = last(st), L1 = byId(st, K4.def.args[0].s);
   forms = await FORMS();
   info.L1 = L1;
   ok('A7 the real axis: "on the real axis", Line 1 through 0 and 1, K perpendicular to it', info.axisChip === 'on the real axis' && L1 && L1.kind === 'line' && L1.a[0] === 0 && L1.a[1] === 0 && L1.b[0] === 1 && L1.b[1] === 0 && Math.abs(cosAngle(forms[K4.id], formOfShape(L1))) <= 1e-12 && K4.kind === 'circle' && Math.abs(K4.c[1]) < 1e-15, { axisChip: info.axisChip, L1, K4: [K4.kind, K4.c] });
   // 8. P on a disc's centre handle: a line
-  await key('Escape'); await settle(100);
+  await key('Escape'); await quiet();
   const ds = await W(-1.0 + 0.3 * Math.cos(0.4), -1.35 + 0.3 * Math.sin(0.4)), dc = await W(-1.0, -1.35), dq = await W(-0.4, -1.45);
-  await click(ds[0] + 1, ds[1]); await settle(100);
-  await click(dc[0] + 2, dc[1] + 2); await settle(100);
-  await click(dq[0], dq[1]); await settle(350);
+  await click(ds[0] + 1, ds[1]); await quiet();
+  await click(dc[0] + 2, dc[1] + 2); await quiet();
+  await click(dq[0], dq[1]); await quiet();
   st = await ST();
   const K5 = last(st);
   ok('A8 P on the disc\'s centre handle: K is a line', K5.def && K5.def.args[0].s === 'd1' && K5.def.args[1].s === 'd1' && K5.def.args[1].h === 'c' && K5.kind === 'line', K5);
   // 9. the pencil: 0.5 + 0.5i and its mirror image 1 + i in the unit circle; the reason, the eye; back when Q moves
-  await key('Escape'); await settle(100);
+  await key('Escape'); await quiet();
   cs = await onC1();
-  await click(cs[0] + 2, cs[1]); await settle(100);
+  await click(cs[0] + 2, cs[1]); await quiet();
   ok('A9 Circle 2 picked', (((await CI()).draft || {}).curve1 || {}).s === C1.id, (await CI()).draft);
   const m1 = await W(0.5, 0.5), m2 = await W(1, 1);
-  await click(m1[0], m1[1]); await settle(80);
-  await move(m2[0], m2[1]); await settle(100);
-  await click(m2[0], m2[1]); await settle(350);
+  await click(m1[0], m1[1]); await quiet();
+  await move(m2[0], m2[1]); await quiet();
+  await click(m2[0], m2[1]); await quiet();
   st = await ST();
   const K6 = last(st), Q6 = byId(st, K6.def.args[2].s);
   info.pencil = { undef: K6.cundef, row: await rowD(K6.id), eye: await ev(`(document.querySelector('.shape[data-id="${K6.id}"] .eye') || {}).disabled`), P: byId(st, K6.def.args[1].s).p, Q: Q6.p };
   ok('A9 the pencil: undefined, the reason in the row, the eye disabled', K6.cundef && K6.cundef.code === 'pencil' && info.pencil.row === 'The points are symmetric in the curve: every circle through both is perpendicular to it' && info.pencil.eye === true, info.pencil);
   await shot('perp-d1440-light-pencil');
   await tool('select');
-  await dragH(m2[0], m2[1], m2[0] + 24, m2[1] - 12, 8, 16); await settle(300);
+  await dragH(m2[0], m2[1], m2[0] + 24, m2[1] - 12, 8, 16); await quiet();
   st = await ST();
   ok('A9 K comes back when Q moves', !byId(st, K6.id).cundef && (await FORMS())[K6.id], byId(st, K6.id).cundef);
   // 10. C a polygon side, and a 3-point circle (in a fresh copy of the scene: no K near the side)
-  await load(NS + 'k', SA); await settle(900);
+  await load(NS + 'k', SA); await quiet();
   await tool('perp');
   ok('A10 a fresh draft', !((await CI()).draft || {}).curve1, (await CI()).draft);
   const sd = await W(0.9, -1.5);
-  await click(sd[0], sd[1] + 1); await settle(100);
+  await click(sd[0], sd[1] + 1); await quiet();
   ok('A10 the polygon side picked', JSON.stringify((((await CI()).draft || {}).curve1)) === JSON.stringify({ s: 'pg', part: 0 }), (await CI()).draft);
   const s1 = await W(0.3, -1.2), s2 = await W(0.1, -1.6);   // (clear of the zoom buttons at the pane's bottom right)
-  await click(s1[0], s1[1]); await settle(80); await click(s2[0], s2[1]); await settle(350);
+  await click(s1[0], s1[1]); await quiet(); await click(s2[0], s2[1]); await quiet();
   st = await ST();
   const K7 = last(st);
   forms = await FORMS();
   ok('A10 C a polygon side: K perpendicular to its line', K7.def.args[0].s === 'pg' && K7.def.args[0].part === 0 && Math.abs(cosAngle(forms[K7.id], formOfShape(byId(st, 'pg'), null, 0))) <= 1e-12, [K7.def, f1(Math.abs(cosAngle(forms[K7.id], formOfShape(byId(st, 'pg'), null, 0))))]);
   ok('A10 its row names the side', /^perpendicular to side 1 of Polygon 1, through /.test(await rowD(K7.id) || ''), await rowD(K7.id));
   info.rowK7 = await rowD(K7.id);
-  await key('Escape'); await settle(100);
+  await key('Escape'); await quiet();
   // (every click clear of the construction chip, which takes two lines with Whole | Inside | Outside [UX51, UX55]:
   // a click on its buttons is the chip's, not the plane's)
   const chipBox = () => ev(`(() => { const c = document.getElementById('draftChipL'); if (c.hidden) return null; const r = c.getBoundingClientRect(); return [r.left - 8, r.top - 8, r.right + 8, r.bottom + 8]; })()`);
@@ -344,57 +345,57 @@ await section('A', async () => {
   const c3 = byId(st, 'c3');
   let cb = await chipBox(), c3s = null;
   for (const a of [-0.5, -1, -1.5, -2, -2.5, 0, 3]) { const q = await W(c3.c[0] + c3.r * Math.cos(a), c3.c[1] + c3.r * Math.sin(a)); if (clear(q, cb)) { c3s = q; break; } }
-  await click(c3s[0] + 1, c3s[1]); await settle(100);
+  await click(c3s[0] + 1, c3s[1]); await quiet();
   cb = await chipBox();
   // (and inside the plane, 16 px clear of its edges: at 1440 with the Inspector open, -1.5 lies left of X)
   const pb = await ev(`(() => { const r = document.getElementById('overlayL').getBoundingClientRect(); return [r.left + 16, r.top + 16, r.right - 16, r.bottom - 16]; })()`);
   const tq = [];
   for (const [a, b] of [[-1.3, 0.9], [-0.4, 1.3], [-1.5, -0.4], [-0.9, -1.1], [-1.9, 0.3], [-1.1, -0.2]]) { const q = await W(a, b); if (clear(q, cb) && q[0] >= pb[0] && q[0] <= pb[2] && q[1] >= pb[1] && q[1] <= pb[3]) tq.push(q); }
   const [t1, t2] = tq;
-  await click(t1[0], t1[1]); await settle(80); await click(t2[0], t2[1]); await settle(350);
+  await click(t1[0], t1[1]); await quiet(); await click(t2[0], t2[1]); await quiet();
   st = await ST();
   const K8 = last(st);
   forms = await FORMS();
   ok('A10 C a 3-point circle: K perpendicular to it', K8.def.args[0].s === 'c3' && Math.abs(cosAngle(forms[K8.id], forms.c3)) <= 1e-12, K8.def);
   await shot('perp-d1440-light-kinds');
   // 11. Esc; the plane menu (on the 3-point circle of this scene)
-  await key('Escape'); await settle(100);
+  await key('Escape'); await quiet();
   // (a point of c3's stroke far from its three defining points: the plane menu takes a point first)
   const onC3 = async () => { const st3 = await ST(), c = byId(st3, 'c3'), qs = ['q1', 'q2', 'q3'].map((id) => byId(st3, id).p); let best = null, bd = -1;
     for (let k = 0; k < 24; k++) { const t = k / 24 * 2 * Math.PI, z = [c.c[0] + c.r * Math.cos(t), c.c[1] + c.r * Math.sin(t)], dd = Math.min(...qs.map((q) => Math.hypot(q[0] - z[0], q[1] - z[1]))); if (dd > bd && Math.abs(z[0]) < 1.3 && Math.abs(z[1]) < 1.9) { bd = dd; best = z; } }
     return W(best[0], best[1]); };
   cs = await onC3();
-  await click(cs[0] + 1, cs[1]); await settle(100);
+  await click(cs[0] + 1, cs[1]); await quiet();
   ok('A11 a curve picked', (((await CI()).draft || {}).curve1 || {}).s === 'c3', (await CI()).draft);
-  await key('Escape'); await settle(100);
+  await key('Escape'); await quiet();
   ok('A11 Esc cancels the draft, curve included', !(await CI()).draft || !(await CI()).draft.curve1, (await CI()).draft);
   // (issue #13) a right-click cancels the draft as Esc does, and opens no menu
-  await click(cs[0] + 1, cs[1]); await settle(100);
+  await click(cs[0] + 1, cs[1]); await quiet();
   ok('A11 a curve picked again', (((await CI()).draft || {}).curve1 || {}).s === 'c3', (await CI()).draft);
   const emptyP = await ev(`(() => { const r = document.getElementById('overlayL').getBoundingClientRect(); return [r.left + r.width * 0.85, r.top + r.height * 0.15]; })()`);
-  await clickR(emptyP[0], emptyP[1]); await settle(250);
+  await clickR(emptyP[0], emptyP[1]); await quiet();
   ok('A11 a right-click cancels the draft, curve included, and opens no menu', (!(await CI()).draft || !(await CI()).draft.curve1) && !(await menuItems()).length, [(await CI()).draft, await menuItems()]);
   await tool('select');
   cs = await onC3();
-  await clickR(cs[0] + 1, cs[1]); await settle(250);
+  await clickR(cs[0] + 1, cs[1]); await quiet();
   info.planeMenu = await menuItems();
   ok('A11 the plane menu on a circle: Point on this curve, and no tool launchers (issue #13)', info.planeMenu.includes('Point on this curve') && !info.planeMenu.some((t) => /^(Perpendicular circle|Touching circle|Circle through this point|Midpoint with)…/.test(t)), info.planeMenu);
-  await key('Escape'); await settle(100);
+  await key('Escape'); await quiet();
   await grab();
   // 12. ⋯ Region; Use complement; the family as C's centre crosses PQ (K on a free circle C, P and Q on ℝ)
-  await load(NS + 'f', SF); await settle(900);
-  await clickSel('.shape[data-id="fk"] .icon-btn.more'); await settle(250);
+  await load(NS + 'f', SF); await quiet();
+  await clickSel('.shape[data-id="fk"] .icon-btn.more'); await quiet();
   info.rowMenu = await menuItems();
-  await menuClick('Region'); await settle(300);
+  await menuClick('Region'); await quiet();
   st = await ST();
   ok('A12 ⋯ Region: the disc', byId(st, 'fk').kind === 'disc' && byId(st, 'fk').def.fill === 'in' && !byId(st, 'fk').complement, [info.rowMenu, byId(st, 'fk')]);
   ok('A12 its row: the disc through …', /^disc perpendicular to Circle 1, through z₀ and z₁$/.test(await rowD('fk') || ''), await rowD('fk'));
-  await clickSel('.shape[data-id="fk"] .icon-btn.more'); await settle(250);
-  await menuClick('Use complement'); await settle(300);
+  await clickSel('.shape[data-id="fk"] .icon-btn.more'); await quiet();
+  await menuClick('Use complement'); await quiet();
   st = await ST();
   ok('A12 Use complement: the outside', byId(st, 'fk').kind === 'disc' && byId(st, 'fk').complement === true && /^outside a circle perpendicular to Circle 1, through/.test(await rowD('fk') || ''), [byId(st, 'fk'), await rowD('fk')]);
   // C's centre dragged from -0.5i up to 0.5i (its handle snaps to the grid): outside → half-plane → disc
-  await clickSel('.shape[data-id="fc"] .shape-row'); await settle(200);
+  await clickSel('.shape[data-id="fc"] .shape-row'); await quiet();
   const c0 = await W(0, -0.5), c1 = await W(0, 0.5);
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: c0[0], y: c0[1] });
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: c0[0], y: c0[1], button: 'left', buttons: 1, clickCount: 1 });
@@ -406,21 +407,21 @@ await section('A', async () => {
     if (fam[fam.length - 1] !== f) fam.push(f);
   }
   await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: c1[0], y: c1[1], button: 'left', buttons: 0, clickCount: 1 });
-  await settle(300);
+  await quiet();
   st = await ST();
   info.family = { fam, c: byId(st, 'fc').c };
   ok('A12 the family as C\'s centre crosses PQ: outside → half-plane → disc', fam.join() === 'outside,halfplane,disc', info.family);
   await shot('perp-d1440-light-family');
   // 13. Delete C: the cascade toast, then Undo (C selected by a click on its stroke)
-  await key('Escape'); await settle(100);
+  await key('Escape'); await quiet();
   const fcc = byId(st, 'fc'), fs1 = await W(fcc.c[0] + fcc.r * Math.cos(-2.6), fcc.c[1] + fcc.r * Math.sin(-2.6));
-  await click(fs1[0], fs1[1]); await settle(200);
+  await click(fs1[0], fs1[1]); await quiet();
   info.selBeforeDelete = (await ST()).selected;
-  await key('Delete'); await settle(300);
+  await key('Delete'); await quiet();
   info.delToast = await toastText();
   st = await ST();
   ok('A13 Delete C: "Deleted Circle 1 and 1 shape built on it."', info.delToast === 'Deleted Circle 1 and 1 shape built on it.' && !byId(st, 'fc') && !byId(st, 'fk'), info.delToast);
-  await clickSel('#toastHost .toast-act'); await settle(300);
+  await clickSel('#toastHost .toast-act'); await quiet();
   st = await ST();
   ok('A13 Undo brings C and K back', !!byId(st, 'fc') && !!byId(st, 'fk') && !byId(st, 'fk').cundef, st.list.map((s) => s.id));
   await grab();
@@ -429,7 +430,7 @@ await section('A', async () => {
 await section('B', async () => {
   // reload: bitwise; a link in a fresh namespace; the v16.2 page on the same link
   await view(1440, 900, false, false);
-  await load(NS + 'b', SF); await settle(800);
+  await load(NS + 'b', SF); await quiet();
   const snap = (st) => st.list.map((s) => JSON.stringify([s.id, s.kind, s.def, s.c, s.r, s.a, s.b, s.p, s.complement]));
   let st = await ST();
   const before = snap(st), fb = JSON.stringify((await FORMS()).fk);
@@ -446,7 +447,7 @@ await section('B', async () => {
   if (has162) {
     await nav(`http://localhost:${PORT}/v162-test.html?ns=${NS}old#cmw=${payload}`);
     await oldReady('fk');
-    await settle(500);
+    await quiet();
     const old = await ev(`__cmwCI({shapes:true}).list.find((s) => s.id === 'fk')`);
     info.v162 = { old, linkToasts: await toasts() };
     ok('B the v16.2 page opens the link: K is the cached circle (no definition)', old && !old.def && old.kind === 'circle' && Math.abs(old.r - byId(st, 'fk').r) < 1e-12 && Math.abs(old.c[1] - byId(st, 'fk').c[1]) < 1e-12, info.v162);
@@ -504,9 +505,9 @@ await section('C', async () => {
     ruChip
   );
   const u = await W(Math.cos(0.9), Math.sin(0.9));
-  await move(u[0] + 3, u[1] - 2); await settle(120);
+  await move(u[0] + 3, u[1] - 2); await quiet();
   ok('C RU ring chip: привязка: единичная окружность', ((await CI()).ring || {}).chip === 'привязка: единичная окружность', (await CI()).ring);
-  await click(u[0] + 3, u[1] - 2); await settle(100);
+  await click(u[0] + 3, u[1] - 2); await quiet();
   // (the chip says «Выберите точку (на кривой: … или в любом месте)»; a chip that would wrap with its
   // keyboard tail drops it when it then fits one line, as touch_cmd A5 accepts)
   const ruChip2 = await chipLabel(await ev(`(() => { const t = document.querySelector('#draftChipL .cm-t');
@@ -527,9 +528,9 @@ await section('C', async () => {
     ruChip2
   );
   const a = await W(0.3, 0.2), b = await W(-0.6, 0.5);
-  await click(a[0], a[1]); await settle(80); await move(b[0], b[1]); await settle(100);
+  await click(a[0], a[1]); await quiet(); await move(b[0], b[1]); await quiet();
   await shot('perp-d1440-ru-preview');
-  await click(b[0], b[1]); await settle(400);
+  await click(b[0], b[1]); await quiet();
   let st = await ST();
   const K = last(st);
   info.ruRow = await rowD(K.id);
@@ -537,13 +538,13 @@ await section('C', async () => {
   ok('C RU row: через z₃ и z₄, ортогонально кривой: единичная окружность', info.ruRow === 'ортогональна кривой: единичная окружность; через z₃ и z₄', info.ruRow);
   // the pencil's reason
   const m1 = await W(0.5, 0.5), m2 = await W(1, 1);
-  await click(m1[0], m1[1]); await settle(80); await click(m2[0], m2[1]); await settle(350);
+  await click(m1[0], m1[1]); await quiet(); await click(m2[0], m2[1]); await quiet();
   st = await ST();
   info.ruReason = await rowD(last(st).id);
   ok('C RU reason (pencil)', info.ruReason === 'Точки симметричны относительно кривой: любая окружность через них ей ортогональна', info.ruReason);
   await shot('perp-d1440-ru-made');
   // the caption (the pencil circle removed first: an undefined shape has no phrase)
-  await key('z', 4); await settle(250);
+  await key('z', 4); await quiet();
   const capRu = await carriedCap();
   info.capRuC = capRu;
   ok('C RU caption: «окружность, проходящая через … и ортогональная окружности …»', /окружност[ьи], проходящ(ая|ей) через .* и[ ~]ортогональн(ая|ой) окружности/.test(capRu || ''), capRu);
@@ -555,18 +556,18 @@ await section('C', async () => {
 await section('D', async () => {
   // dark at 1440; 1024 and 768; the phone
   await view(1440, 900, true, false);
-  await load(NS + 'dk', SA); await settle(900);
+  await load(NS + 'dk', SA); await quiet();
   await tool('perp');
   const u = await W(Math.cos(0.9), Math.sin(0.9));
-  await click(u[0] + 3, u[1] - 2); await settle(100);
+  await click(u[0] + 3, u[1] - 2); await quiet();
   const a = await W(0.3, 0.2), b = await W(-0.6, 0.5);
-  await click(a[0], a[1]); await settle(80); await move(b[0], b[1]); await settle(120);
+  await click(a[0], a[1]); await quiet(); await move(b[0], b[1]); await quiet();
   await shot('perp-d1440-dark-preview');
-  await click(b[0], b[1]); await settle(400);
+  await click(b[0], b[1]); await quiet();
   await shot('perp-d1440-dark-made');
   info.darkBg = await ev(`getComputedStyle(document.body).backgroundColor`);
   for (const [w, h] of [[1024, 768], [768, 1024]]) {
-    await view(w, h, false, false); await settle(900);
+    await view(w, h, false, false); await quiet();
     const r = await ev(`(() => { const rail = document.querySelector('#railTools'); const grid = document.querySelector('#constructTools'); const vis = (e) => !!e && !!e.offsetParent;
       const out = { rail: vis(rail), grid: vis(grid) };
       if (vis(rail)) { const box = rail.closest('.panel') || rail.parentElement; out.over = box.scrollHeight > box.clientHeight + 1; out.tight1 = rail.classList.contains('cm-tight1'); out.tight2 = rail.classList.contains('cm-tight2'); out.tight3 = rail.parentElement.classList.contains('cm-tight3'); out.toolsBottom = Math.round(rail.getBoundingClientRect().bottom); out.panelBottom = Math.round(box.getBoundingClientRect().bottom); out.perp = vis(rail.querySelector('[data-tool="perp"]')); out.gridHidden = !vis(rail.querySelector('[data-tool="cgrid"]')) && !vis(rail.querySelector('[data-tool="pgrid"]')); out.lassoShown = vis(rail.querySelector('[data-tool="lasso"]')); }
@@ -583,53 +584,53 @@ await section('D', async () => {
   await send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Mobile Safari/537.36' });
   await view(390, 844, false, true);
   const SP = { shapes: [{ id: 'pc', kind: 'circle', c: [0, 0], r: 1, ci: 0, visible: true }, { id: 'pp', kind: 'point', p: [0.4, 0.3], ci: 1, visible: true }], steps: [{ type: 'recip', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 70 }, snap: true, nextId: 50 };
-  await load(NS + 'ph', SP); await settle(1200);
+  await load(NS + 'ph', SP); await quiet();
   const more = await center('#toolMore > summary');
-  await touch(more[0], more[1]); await settle(500);
-  await ev(`Phone.tab('construct')`); await settle(200);   // (the Construct tools are on their own tab of the Tools sheet)
+  await touch(more[0], more[1]); await quiet();
+  await ev(`Phone.tab('construct')`); await quiet();   // (the Construct tools are on their own tab of the Tools sheet)
   info.phTiles = await ev(`[...document.querySelectorAll('.ph-tiles[data-tab="construct"] > .ph-tile')].map((e) => e.dataset.tool)`);
   ok('D phone: More has the Construct tab with its six tiles', (info.phTiles || []).join().includes('circle3,meet,midpoint,bisector,perp,touch'), info.phTiles);
   info.phTile = await ev(`(() => { const t = document.querySelector('.ph-tiles .ph-tile[data-tool="perp"]'); const s = t && (t.querySelector('.ph-tl') || t.querySelector('span')); if (!s) return null; const lh = parseFloat(getComputedStyle(s).lineHeight) || 12; return { text: s.textContent.replace(/\\u00ad/g, '-'), sw: s.scrollWidth, w: s.clientWidth, h: s.getBoundingClientRect().height, lh, tw: t.getBoundingClientRect().width }; })()`);
   ok('D phone: the tile label fits on two lines at most', info.phTile && info.phTile.sw <= info.phTile.w + 1 && info.phTile.h <= 2 * info.phTile.lh + 1, info.phTile);
   await shot('perp-p390-more');
   const tp = await center('.ph-tiles .ph-tile[data-tool="perp"]');
-  await touch(tp[0], tp[1]); await settle(600);
+  await touch(tp[0], tp[1]); await quiet();
   ok('D phone: the tile closes the sheet and selects the tool', (await ev('__cmwCI({shapes:true}).tool')) === 'perp' && (await ev(`!document.querySelector('.ph-sheet') || document.querySelector('.ph-sheet').hidden || !document.querySelector('.ph-sb[data-k="tools"]:not([hidden])')`)), await ev('__cmwCI({shapes:true}).tool'));
   // a curve pick 8 px off the circle (10 px on touch), then a point 15 px off pp (22 px), then an empty spot
   const cp = await W(Math.cos(2.2), Math.sin(2.2));
-  await touch(cp[0] - 8 * Math.cos(2.2), cp[1] + 8 * Math.sin(2.2)); await settle(250);
+  await touch(cp[0] - 8 * Math.cos(2.2), cp[1] + 8 * Math.sin(2.2)); await quiet();
   let d = (await CI()).draft;
   ok('D phone: a tap 8 px off the circle picks it', d && d.curve1 && d.curve1.s === 'pc', d);
   info.phChip = await ev(`(document.querySelector('#draftChipL .cm-chip') || {}).textContent`);
   // (the chip says "Pick a point (on Circle 1 or anywhere)"; pc is the scene's only circle)
   ok('D phone chip: the tile text, no Esc, a ×', /^Pick a point \(on Circle 1 or anywhere\) · 1 of 2 · Perpendicular/.test(info.phChip || '') && !/Esc/.test(info.phChip) && !!(await ev(`document.querySelector('#draftChipL .cm-x')`)), info.phChip);
   const pp = await W(0.4, 0.3);
-  await touch(pp[0] + 12, pp[1] - 9); await settle(200);
+  await touch(pp[0] + 12, pp[1] - 9); await quiet();
   d = (await CI()).draft;
   ok('D phone: a tap 15 px off a point picks it', d && d.picks.length === 1 && d.picks[0].ref && d.picks[0].ref.s === 'pp', d);
   await shot('perp-p390-pick');
   const pe = await W(-0.5, -0.6);
-  await touch(pe[0], pe[1]); await settle(400);
+  await touch(pe[0], pe[1]); await quiet();
   let st = await ST();
   ok('D phone: K made', last(st).def && last(st).def.op === 'perp' && last(st).def.args[1].s === 'pp', last(st).def);
   await shot('perp-p390-made');
-  await touch(cp[0], cp[1]); await settle(150);
+  await touch(cp[0], cp[1]); await quiet();
   const x = await center('#draftChipL .cm-x');
-  if (x) { await touch(x[0], x[1]); await settle(250); }
+  if (x) { await touch(x[0], x[1]); await quiet(); }
   ok('D phone: the chip\'s × cancels and leaves the tool', !!x && !((await CI()).draft || {}).curve1 && (await ev('__cmwCI({shapes:true}).tool')) === 'select', [x, (await CI()).draft]);
   // Russian sheet
   await nav(`${U}?ns=${NS}ph&lang=ru`);
   const more2 = await center('#toolMore > summary');
-  await touch(more2[0], more2[1]); await settle(500);
-  await ev(`Phone.tab('construct')`); await settle(200);
+  await touch(more2[0], more2[1]); await quiet();
+  await ev(`Phone.tab('construct')`); await quiet();
   info.phTileRu = await ev(`(() => { const t = document.querySelector('.ph-tiles .ph-tile[data-tool="perp"]'); const s = t && (t.querySelector('.ph-tl') || t.querySelector('span')); if (!s) return null; const lh = parseFloat(getComputedStyle(s).lineHeight) || 12; return { text: s.textContent.replace(/\\u00ad/g, '-'), sw: s.scrollWidth, w: s.clientWidth, h: s.getBoundingClientRect().height, lh }; })()`);
   // (v16.5 UX93: a phone tile shows a whole short form on one line, never a hyphenated word)
   ok('D phone RU: the tile reads «Ортогон.», whole, on one line', info.phTileRu && info.phTileRu.text === 'Ортогон.' && info.phTileRu.sw <= info.phTileRu.w + 1 && info.phTileRu.h <= info.phTileRu.lh + 1, info.phTileRu);
   await shot('perp-p390-more-ru');
-  await view(390, 844, true, true); await settle(600);
+  await view(390, 844, true, true); await quiet();
   await shot('perp-p390-more-ru-dark');
   await send('Emulation.setUserAgentOverride', { userAgent: ua0 });
-  await view(1440, 900, false, false); await settle(300);
+  await view(1440, 900, false, false); await quiet();
   await grab();
 });
 
@@ -653,13 +654,13 @@ await section('E', async () => {
     steps: [{ type: 'recip', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 120 }, nextId: 50,
   };
   const cap = () => carriedCap();
-  await load(NS + 'e1', SE); await settle(900);
+  await load(NS + 'e1', SE); await quiet();
   info.capC = await cap();
   ok('E EN caption, circle C: "the circle through z₀ = … and z₁ = … perpendicular to the circle |z| = 1"', /the circle through .+ and .+ perpendicular to the circle/.test(info.capC || ''), info.capC);
   await nav(`${U}?ns=${NS}e1&lang=ru`);
   info.capCru = await cap();
   ok('E RU caption, circle C (the genitive of the images\' list)', /окружности, проходящей через .+ и[ ~].+ и[ ~]ортогональной окружности/.test(info.capCru || '') && !/[A-Za-z]{3,}/.test(String(info.capCru).replace(/\$[^$]*\$/g, ' ').replace(/\\[A-Za-z]+/g, ' ')), info.capCru);
-  await load(NS + 'e2', SE2); await settle(900);
+  await load(NS + 'e2', SE2); await quiet();
   info.capL = await cap();
   ok('E EN caption, a polygon side C: perpendicular to the line (its carrier)', /perpendicular to the line/.test(info.capL || ''), info.capL);
   await nav(`${U}?ns=${NS}e2&lang=ru`);
@@ -679,7 +680,8 @@ await section('F', async () => {
       shapes.push({ id: 'k' + k, kind: k % 2 ? 'circle' : 'disc', c: [0, 0], r: 1, ci: k % 8, visible: true, def: { op: 'perp', args: [{ s: 'C', part: 0 }, { s: 'p0' }, { s: 'q' + k }], fill: k % 2 ? 'none' : 'in' } });
     }
     await load(NS + 'pf' + n + '_' + (perfOf.k = (perfOf.k || 0) + 1), { shapes, steps: [{ type: 'recip', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 110 }, nextId: 500 });
-    await settle(1500);
+    await quiet();
+    await sleep(1500);   // (idle before the measured window, not a wait for an event: the budgets are read on a page that has been left alone)
     await tool('select');
     await ev(`(()=>{ window.__frw = []; window.__frd = []; window.__pm = []; let lastT = 0;
       if (!window.__rafWrapped) { window.__rafWrapped = true; const raf = window.requestAnimationFrame.bind(window);
@@ -689,7 +691,7 @@ await section('F', async () => {
       return 1; })()`);
     const p = await W(0.3, 0.2);
     await dragH(p[0], p[1], p[0] + 120, p[1] - 40, 45, 16);
-    await settle(200);
+    await quiet();
     const r = await ev(`(()=>{ const q = (a, p) => { const b = (a || []).slice().sort((x, y) => x - y); return b.length ? +b[Math.min(b.length - 1, Math.floor(p * b.length))].toFixed(2) : null; };
       const r = { work_p95: q(__frw, 0.95), work_max: q(__frw, 1), delta_p50: q(__frd, 0.5), delta_p95: q(__frd, 0.95), move_p95: q(__pm, 0.95), n: (__frd || []).length };
       window.__frw = null; window.__frd = null; window.__pm = null; return r; })()`);
@@ -721,7 +723,7 @@ await section('G', async () => {
     NS + 'g0',
     { shapes: [], steps: [{ type: 'recip', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 80 }, nextId: 50 }
   );
-  await settle(600);
+  await quiet();
   // (the steps view's last plane holds the circle)
   const SG = {
     shapes: [
@@ -731,12 +733,12 @@ await section('G', async () => {
     steps: [{ type: 'zp', params: { a: '1', zeros: '1.5-1i', poles: '' }, on: true }],
     srcView: { cx: 0, cy: 0, s: 80 }, nextId: 50,
   };
-  await load(NS + 'g', SG); await settle(900);
+  await load(NS + 'g', SG); await quiet();
   await W(0, 0, 'R');
   // (the steps view goes to Y's plane before the tool opens: moving to it afterwards would drop the pick)
   await tool('perp');
   const tcs = await W(1.1 * Math.cos(3.6), 0.3 + 1.1 * Math.sin(3.6), 'R');   // (clear of the pane's legend notes)
-  await click(tcs[0] + 1, tcs[1]); await settle(120);
+  await click(tcs[0] + 1, tcs[1]); await quiet();
   let d = (await CI()).draft;
   ok(
     'G Y: the target circle is picked as the curve',
@@ -745,9 +747,9 @@ await section('G', async () => {
   );
   const w0 = [-1 - 1.5, -1.5 + 1];   // f₁(z) = z − 1.5 + i
   const y0 = await W(w0[0], w0[1], 'R'), y1 = await W(0.8, -0.9, 'R');
-  await move(y0[0] + 2, y0[1] + 2); await settle(100);
+  await move(y0[0] + 2, y0[1] + 2); await quiet();
   info.yRing = (await CI()).ring;
-  await click(y0[0] + 2, y0[1] + 2); await settle(80); await click(y1[0], y1[1]); await settle(350);
+  await click(y0[0] + 2, y0[1] + 2); await quiet(); await click(y1[0], y1[1]); await quiet();
   const st = await ST(), fm = await FORMS();
   const K = last(st);
   ok('G Y: K in Y through z₀″, perpendicular to the target circle', K.def && K.def.op === 'perp' && K.def.args[0].s === 'tc' && K.def.args[1].img === 'g0' && !K.cundef && Math.abs(cosAngle(fm[K.id], formOfShape(byId(st, 'tc')))) <= 1e-12 && offCurve(fm[K.id], w0) < 1e-13, [K.def, info.yRing]);
@@ -767,19 +769,19 @@ await section('I', async () => {
   const near3 = (a, b, t = 18) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) <= t;
   const hist = async () => (await ST()).hi;
   const ends = (k) => [k.a, k.b];
-  const segOn = async (v) => { await ev(`(() => { const b = [...document.querySelectorAll('#draftChipL .cm-sb')].find((x) => x.getAttribute('aria-label') === ${JSON.stringify(v)}); b && b.click(); return !!b; })()`); await settle(150); };
+  const segOn = async (v) => { await ev(`(() => { const b = [...document.querySelectorAll('#draftChipL .cm-sb')].find((x) => x.getAttribute('aria-label') === ${JSON.stringify(v)}); b && b.click(); return !!b; })()`); await quiet(); };
   const inspBtn = (lab) => ev(`(() => { const b = [...document.querySelectorAll('.cm-iside button')].find((x) => x.textContent.trim() === ${JSON.stringify(lab)}); if (b) b.click(); return !!b; })()`);
-  const rowMenuOf = async (id) => { const r = await ev(`(() => { const b = document.querySelector('.shape[data-id="${id}"] .more'); if (!b) return null; b.scrollIntoView({ block: 'nearest' }); const q = b.getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height / 2]; })()`); if (r) { await click(r[0], r[1]); await settle(200); } return r; };
+  const rowMenuOf = async (id) => { const r = await ev(`(() => { const b = document.querySelector('.shape[data-id="${id}"] .more'); if (!b) return null; b.scrollIntoView({ block: 'nearest' }); const q = b.getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height / 2]; })()`); if (r) { await click(r[0], r[1]); await quiet(); } return r; };
   const SD = { shapes: [], steps: [{ type: 'recip', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 170 }, unit: true, snap: true, nextId: 50 };
   // ---- I1 the disc scene (desktop 1440, light, English)
   await view(1440, 900, false, false);
-  await load(NS + 'i1', SD); await settle(900);
+  await load(NS + 'i1', SD); await quiet();
   await tool('perp');
   info.segChip = await ev(`[...document.querySelectorAll('#draftChipL .cm-sb')].map((b) => [b.getAttribute('aria-label'), b.title, b.getAttribute('aria-pressed')])`);
   ok('I1 the chip has Whole | Inside | Outside | Between (Whole on; v16.5 UX55: the Inspector\'s three), with its tooltip', JSON.stringify(info.segChip.map((x) => x[0])) === '["Whole","Inside","Outside","Between"]' && info.segChip[0][2] === 'true' && /^Inside: only the arc inside the curve/.test(info.segChip[1][1]), info.segChip);
   await segOn('Inside');
   const u = await W(Math.cos(0.9), Math.sin(0.9));
-  await click(u[0] + 2, u[1] - 1); await settle(150);
+  await click(u[0] + 2, u[1] - 1); await quiet();
   const PQ = [[[0.3, 0.2], [-0.6, 0.5]], [[-0.3, -0.6], [0.6, -0.1]], [[0.1, 0.7], [-0.2, -0.3]]];
   // (the dashed preview: the arc the click will make, read on the overlay canvas: ink on K's carrier inside the disc only)
   // (the steps view draws the pointer's guide lines across the plane: a sample on one of them is not the preview's ink)
@@ -810,15 +812,15 @@ await section('I', async () => {
   for (const [a, b] of PQ) {
     const A = await W(a[0], a[1]), B = await W(b[0], b[1]);
     await click(A[0] + 1, A[1]);
-    await settle(100);
+    await quiet();
     await move(B[0], B[1]);
-    await settle(500);
+    await quiet();
     if (a[0] === 0.3) { await shot('seg-d1440-preview'); info.segPreview = await prevPix(b, B); }
     await click(B[0], B[1]);
-    await settle(350);
+    await quiet();
   }
   ok('I1 the dashed preview draws the arc inside the disc only', info.segPreview && info.segPreview.inN > 20 && info.segPreview.inI > 0.4 * info.segPreview.inN && info.segPreview.outI === 0, info.segPreview);
-  await key('Escape'); await tool('select'); await settle(200);
+  await key('Escape'); await tool('select'); await quiet();
   let st = await ST();
   const Ks = st.list.filter((s) => s.def && s.def.op === 'perp'), C1 = byId(st, Ks[0].def.args[0].s);
   const names = await CI({ names: true }), nm = (id) => (names.find((x) => x.id === id) || {}).name;
@@ -830,7 +832,7 @@ await section('I', async () => {
   ok('I1 rows: "hyperbolic line inside the unit circle, through z₀ and z₁" (v16.5 rail-4)', rows[0] === 'hyperbolic line inside the unit circle, through z₀ and z₁' && rows.every((r) => /^hyperbolic line inside the unit circle, through z. and z.$/.test(r)), rows);
   // Intersect(K, C) in both orders: the hooks' ends, bitwise
   const mk = Ks.flatMap((k, i) => [[k.id, C1.id, 0], [k.id, C1.id, 1], [C1.id, k.id, 0], [C1.id, k.id, 1]].map(([a, b, x], j) => ({ id: `im${i}${j}`, kind: 'point', p: [0, 0], visible: true, helper: false, def: { op: 'meet', args: [{ s: a, part: 0 }, { s: b, part: 0 }], index: x } })));
-  await ev(`__cmwC({ call: 'create', args: [${JSON.stringify(mk)}] })`); await settle(300);
+  await ev(`__cmwC({ call: 'create', args: [${JSON.stringify(mk)}] })`); await quiet();
   st = await ST();
   let bitsOk = true;
   const fm = await FORMS();
@@ -840,7 +842,7 @@ await section('I', async () => {
     if (!(be(m(0), e[0]) && be(m(1), e[1]) && be(m(2), e[1]) && be(m(3), e[0]) && [k.a, k.b].every((x) => be(x, e[0]) || be(x, e[1])))) bitsOk = false;
   });
   ok('I1 Intersect(K, C) gives the drawn ends bitwise, in both orders (i ↔ 1 − i)', bitsOk, Ks.map((k) => [byId(st, k.id).a, byId(st, k.id).b]));
-  await ev(`__cmwC({ call: 'remove', args: [${JSON.stringify(mk.map((x) => x.id))}] })`); await settle(300);
+  await ev(`__cmwC({ call: 'remove', args: [${JSON.stringify(mk.map((x) => x.id))}] })`); await quiet();
   await shot('seg-d1440-light-disc');
   // no K pixel outside the disc: the carriers sampled outside |z| > 1 + (half a stroke + 3 px), with and without the K's
   const pts = [];
@@ -854,10 +856,10 @@ await section('I', async () => {
   await ev(`(() => { for (const id of ${JSON.stringify(Ks.map((k) => k.id))}) { const s = __cmwP ? null : null; } return 1; })()`);
   await ev(`(() => { const S = __cmwCI({shapes:true}); return 1; })()`);
   for (const k of Ks) await ev(`(() => { const e = document.querySelector('.shape[data-id="${k.id}"] .eye'); if (e) e.click(); return !!e; })()`);
-  await settle(400);
+  await quiet();
   const im0 = await img('seg-i1-without');
   for (const k of Ks) await ev(`(() => { const e = document.querySelector('.shape[data-id="${k.id}"] .eye'); if (e) e.click(); return !!e; })()`);
-  await settle(300);
+  await quiet();
   const diff = pts.filter((p) => !near3(im1.at(p[0], p[1]), im0.at(p[0], p[1])));
   info.outsideSamples = { n: pts.length, differ: diff.length };
   ok('I1 no K pixel outside |z| = 1 by more than half a stroke (carriers sampled outside, with and without the K\'s)', pts.length > 100 && diff.length === 0, info.outsideSamples);
@@ -876,10 +878,10 @@ await section('I', async () => {
     if (!(Math.hypot(...k.m) < 1) || Math.abs(Math.hypot(...k.a) - 1) > 1e-14 || Math.abs(Math.hypot(...k.b) - 1) > 1e-14) outside++;
   }
   await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: d1[0], y: d1[1], button: 'left', buttons: 0, clickCount: 1 });
-  await settle(250);
+  await quiet();
   info.segDrag = { und, outside, lineSeen, p: byId(await ST(), P1.id).p };
   ok('I1 z₀ dragged 20 frames through the diameter: no undefined frame, the arc stays inside, its ends on |z| = 1', und === 0 && outside === 0 && byId(await ST(), P1.id).p[1] < 0, info.segDrag);
-  await key('z', 4); await settle(300);
+  await key('z', 4); await quiet();
   // ---- I2 the Inspector and ⋯
   const K1 = Ks[0].id;
   await ev(`__cmwCI({}) && 1`);
@@ -897,7 +899,7 @@ await section('I', async () => {
   const steps = [];
   for (const [lab, want] of [['Outside', -1], ['Whole', 0], ['Inside', 1]]) {
     const h0 = await hist();
-    await inspBtn(lab); await settle(300);
+    await inspBtn(lab); await quiet();
     const k = byId(await ST(), K1);
     steps.push([lab, k.def.seg || 0, k.kind, (await hist()) - h0]);
   }
@@ -906,24 +908,24 @@ await section('I', async () => {
   const h0 = await hist();
   await rowMenuOf(K1);
   info.segMenu = await menuItems();
-  const okOther = await menuClick('Other side'); await settle(300);
+  const okOther = await menuClick('Other side'); await quiet();
   const kO = byId(await ST(), K1);
   ok('I2 ⋯: Other side and Whole circle while on; Other side flips the side in one undo step', info.segMenu.includes('Other side') && info.segMenu.includes('Whole circle') && okOther && kO.def.seg === -1 && (await hist()) - h0 === 1, [info.segMenu, kO.def.seg]);
-  await key('z', 4); await settle(300);
+  await key('z', 4); await quiet();
   await rowMenuOf(K1);
-  await menuClick('Region'); await settle(300);
+  await menuClick('Region'); await quiet();
   const kR = byId(await ST(), K1);
   ok('I2 Region turns the switch off', kR.def.fill === 'in' && !('seg' in kR.def) && kR.kind === 'disc', kR.def);
-  await key('z', 4); await settle(300);
+  await key('z', 4); await quiet();
   ok('I2 undo brings Inside back', byId(await ST(), K1).def.seg === 1, byId(await ST(), K1).def);
   // a glider on the arc stops at the ends
-  await ev(`__cmwC({ call: 'create', args: [[{ id: 'ig', kind: 'point', p: [0, 0], t: 0.5, visible: true, def: { op: 'glider', args: [{ s: '${K1}', part: 0 }] } }]] })`); await settle(300);
+  await ev(`__cmwC({ call: 'create', args: [[{ id: 'ig', kind: 'point', p: [0, 0], t: 0.5, visible: true, def: { op: 'glider', args: [{ s: '${K1}', part: 0 }] } }]] })`); await quiet();
   st = await ST();
   // (the rail's SPEC 2.3: 30 px past the end: the stretch zone, so it stays on its arc; a pull of 40 px held frees it)
   const sI = (await W(1, 0))[0] - (await W(0, 0))[0];
   const kk = byId(st, K1), g0 = byId(st, 'ig').p, kEnd = 1 + 30 / (sI * Math.hypot(kk.a[0], kk.a[1])), gEnd = await W(kk.a[0] * kEnd, kk.a[1] * kEnd);
   const gs = await W(g0[0], g0[1]);
-  await dragH(gs[0], gs[1], gEnd[0], gEnd[1], 20, 16); await settle(300);
+  await dragH(gs[0], gs[1], gEnd[0], gEnd[1], 20, 16); await quiet();
   st = await ST();
   const gl = byId(st, 'ig');
   info.glider = { t: gl.t, p: gl.p, a: byId(st, K1).a };
@@ -937,27 +939,27 @@ await section('I', async () => {
   { const f = (G, z) => fAt(G, z), G1 = fm2[Ks[0].id], G3 = fm2[Ks[2].id]; let z = byId(st, Ks[0].id).m.slice(); for (let it = 0; it < 60; it++) { const h = 1e-7, J = [[(f(G1, [z[0] + h, z[1]]) - f(G1, z)) / h, (f(G1, [z[0], z[1] + h]) - f(G1, z)) / h], [(f(G3, [z[0] + h, z[1]]) - f(G3, z)) / h, (f(G3, [z[0], z[1] + h]) - f(G3, z)) / h]], F = [f(G1, z), f(G3, z)], det = J[0][0] * J[1][1] - J[0][1] * J[1][0]; z = [z[0] - (J[1][1] * F[0] - J[0][1] * F[1]) / det, z[1] - (-J[1][0] * F[0] + J[0][0] * F[1]) / det]; } X = z; }
   const xs = await W(X[0], X[1]);
   const nBefore = (await ST()).list.length;
-  await move(xs[0], xs[1]); await settle(150); await click(xs[0], xs[1]); await settle(400);
+  await move(xs[0], xs[1]); await quiet(); await click(xs[0], xs[1]); await quiet();
   st = await ST();
   const M = st.list.length > nBefore ? last(st) : null;
   ok('I2 Intersect on two crossing geodesics makes a point inside the disc', M && M.def && M.def.op === 'meet' && !M.cundef && Math.hypot(...M.p) < 1, M && M.def);
   await tool('select');
   const z4 = byId(st, Ks[2].def.args[1].s), z4s = await W(z4.p[0], z4.p[1]), z4t = await W(0.2, -0.7);
-  await dragH(z4s[0], z4s[1], z4t[0], z4t[1], 16, 16); await settle(400);
+  await dragH(z4s[0], z4s[1], z4t[0], z4t[1], 16, 16); await quiet();
   st = await ST();
   const M2 = M && byId(st, M.id);
   info.meetUndef = M2 && { undef: M2.cundef, row: await rowD(M.id), k3: byId(st, Ks[2].id).cundef };
   ok('I2 moving one geodesic so they no longer cross: the point is undefined, with its reason', M2 && M2.cundef && M2.cundef.code === 'nomeet' && info.meetUndef.row && info.meetUndef.row.length > 3 && !byId(st, Ks[2].id).cundef, info.meetUndef);
-  await key('z', 4); await settle(300);
+  await key('z', 4); await quiet();
   await shot('seg-d1440-light-made');
   // ---- I3 the half-plane: the real axis; a semicircle, then the vertical ray 1+i, 1+2i
   await load(NS + 'i3', { shapes: [], steps: [{ type: 'recip', params: {}, on: true }], srcView: { cx: 1, cy: 1, s: 150 }, unit: false, snap: true, nextId: 50 });
-  await settle(900);
+  await quiet();
   await tool('perp'); await segOn('Inside');
   const ax = await W(2.3, 0);
-  await click(ax[0], ax[1] + 1); await settle(150);
-  for (const [a, b] of [[[0.5, 1], [2, 0.5]], [[1, 1], [1, 2]]]) { const A = await W(a[0], a[1]), B = await W(b[0], b[1]); await click(A[0], A[1]); await settle(100); await click(B[0], B[1]); await settle(350); }
-  await key('Escape'); await tool('select'); await settle(200);
+  await click(ax[0], ax[1] + 1); await quiet();
+  for (const [a, b] of [[[0.5, 1], [2, 0.5]], [[1, 1], [1, 2]]]) { const A = await W(a[0], a[1]), B = await W(b[0], b[1]); await click(A[0], A[1]); await quiet(); await click(B[0], B[1]); await quiet(); }
+  await key('Escape'); await tool('select'); await quiet();
   st = await ST();
   const H = st.list.filter((s) => s.def && s.def.op === 'perp');
   info.half = H.map((k) => ({ kind: k.kind, a: k.a, b: k.b, m: k.m, seg: k.def.seg, row: null }));
@@ -967,10 +969,10 @@ await section('I', async () => {
   // the ray drawn above the axis up to the pane's edge, nothing below
   const imH1 = await img('seg-i3-with');
   for (const k of H) await ev(`(() => { const e = document.querySelector('.shape[data-id="${k.id}"] .eye'); if (e) e.click(); return 1; })()`);
-  await settle(400);
+  await quiet();
   const imH0 = await img('seg-i3-without');
   for (const k of H) await ev(`(() => { const e = document.querySelector('.shape[data-id="${k.id}"] .eye'); if (e) e.click(); return 1; })()`);
-  await settle(300);
+  await quiet();
   const top = await ev(`(() => { const r = document.querySelector('#plotL canvas, .plot canvas') ; return r ? r.getBoundingClientRect().top : 0; })()`);
   const above = [], below = [];
   for (let y = 1.3; y < 7; y += 0.1) { const p = await W(1, y); if (p[1] > top + 12 && Math.abs(y - 2) > 0.15) above.push(p); }
@@ -983,7 +985,7 @@ await section('I', async () => {
   await load(NS + 'i4', { shapes: [{ id: 'c', kind: 'circle', c: [0, 0], r: 1, ci: 0, visible: true }, { id: 'p', kind: 'point', p: [0.3, 0.2], ci: 1, visible: true }, { id: 'q', kind: 'point', p: [-0.6, 0.5], ci: 1, visible: true },
     { id: 'k', kind: 'arc', a: [1, 0], m: [0, 0.5], b: [-1, 0], ci: 2, visible: true, def: { op: 'perp', args: [{ s: 'c', part: 0 }, { s: 'p' }, { s: 'q' }], fill: 'none', nk: 'arc', seg: 1 } }],
     steps: [{ type: 'recip', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 150 }, nextId: 50 });
-  await settle(1000);
+  await quiet();
   const fk = (await FORMS()).k, ck = [fk.o[0] - fk.B[0] / fk.A, fk.o[1] - fk.B[1] / fk.A], rk = 1 / Math.abs(fk.A);
   const ypts = [];
   for (let j = 0; j < 720; j++) { const z = [ck[0] + rk * Math.cos(j * Math.PI / 360), ck[1] + rk * Math.sin(j * Math.PI / 360)]; if (Math.hypot(...z) < 1 + 6 / 150) continue; const d = z[0] * z[0] + z[1] * z[1], w = [z[0] / d, -z[1] / d]; if (Math.hypot(...w) > 1 - 6 / 60) continue; ypts.push(await W(w[0], w[1], 'R')); }
@@ -1003,7 +1005,7 @@ await section('I', async () => {
   await ev(`__cmwC({ call: 'moved', args: [{ all: true }] }) && 1`);
   const SE = JSON.parse(JSON.stringify(await ev(`JSON.parse(JSON.stringify(__cmwCI({shapes:true}).list))`)));
   await load(NS + 'i5', { shapes: SE.map((s) => (s.id === 'q' ? Object.assign(s, { p: [-1.2, 1] }) : s)), steps: [{ type: 'recip', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 150 }, nextId: 50 });
-  await settle(900);
+  await quiet();
   info.segCapOn = await capF();
   ok('I5 EN caption, z₁ outside: "the hyperbolic line in the domain |z|<1 on the circle through …"', /the hyperbolic line in the domain \$\|z\|<1\$ on the circle through .+ perpendicular to/.test(info.segCapOn || ''), info.segCapOn);
   await nav(`${U}?ns=${NS}i4&lang=ru`);
@@ -1032,7 +1034,7 @@ await section('I', async () => {
     await logs();
     await nav(`http://localhost:${PORT}/v${v}-test.html?ns=${NS}o${v}#cmw=${payload}`);
     await oldReady('k');
-    await settle(500);
+    await quiet();
     const old = await ev(`__cmwCI({shapes:true}).list.find((s) => s.id === 'k')`);
     const lg = (await logs()).filter((x) => x.t === 'EXC' || x.t === 'error');
     info['v' + v] = { kind: old && old.kind, seg: old && old.def && old.def.seg, def: !!(old && old.def), errs: lg.slice(0, 3) };
@@ -1041,17 +1043,17 @@ await section('I', async () => {
   await nav(`${U}?ns=${NS}i1`);
   await logs();
   // ---- I7 layouts: dark; Russian (chip, Inspector, rows, ⋯); tablet 768; phone 390 × 844
-  await view(1440, 900, true, false); await settle(500);
+  await view(1440, 900, true, false); await quiet();
   await shot('seg-d1440-dark-disc');
   await view(1440, 900, false, false);
   await nav(`${U}?ns=${NS}i1&lang=ru`);
-  await tool('perp'); await settle(200);
+  await tool('perp'); await quiet();
   info.ruChip = await ev(`[...document.querySelectorAll('#draftChipL .cm-sb')].map((b) => [b.getAttribute('aria-label'), b.title])`);
   await key('Escape'); await tool('select');
   st = await ST();
   const KR = st.list.filter((s) => s.def && s.def.op === 'perp');
   info.ruRow = await rowD(KR[0].id);
-  await ev(`(() => { const r = document.querySelector('.shape[data-id="${KR[0].id}"] .shape-name') || document.querySelector('.shape[data-id="${KR[0].id}"]'); r && r.click(); return 1; })()`); await settle(300);
+  await ev(`(() => { const r = document.querySelector('.shape[data-id="${KR[0].id}"] .shape-name') || document.querySelector('.shape[data-id="${KR[0].id}"]'); r && r.click(); return 1; })()`); await quiet();
   info.ruInsp = await ev(`(() => { const g = document.querySelector('.cm-iside'); if (!g) return null; const r = g.getBoundingClientRect(), p = g.parentElement.getBoundingClientRect(); return { labels: [...g.querySelectorAll('button')].map((b) => b.textContent.trim()), w: r.width, right: r.right, pr: p.right }; })()`);
   await rowMenuOf(KR[0].id);
   info.ruMenu = await menuItems();
@@ -1059,7 +1061,7 @@ await section('I', async () => {
   // (v16.5 fix rail-4: C, the shown unit circle made a shape, is «единичная окружность» in the row, no number)
   ok('I7 Russian: the chip (Целиком | Внутри), the row, the Inspector control and the ⋯ items', JSON.stringify(info.ruChip.map((x) => x[0])) === '["Целиком","Внутри","Снаружи","Между"]' && /^гиперболическая прямая внутри кривой: единичная окружность; через z₀ и z₁$/.test(info.ruRow || '') && info.ruInsp && JSON.stringify(info.ruInsp.labels) === '["Целиком","Внутри","Снаружи","Между"]' && info.ruInsp.right <= info.ruInsp.pr + 0.5 && info.ruMenu.includes('Другая сторона') && info.ruMenu.includes('Окружность целиком'), { chip: info.ruChip, row: info.ruRow, insp: info.ruInsp, menu: info.ruMenu });
   await shot('seg-d1440-light-ru');
-  await view(1440, 900, true, false); await settle(500);
+  await view(1440, 900, true, false); await quiet();
   await shot('seg-d1440-dark-ru');
   await view(768, 1024, false, false);
   await nav(`${U}?ns=${NS}i1`);
@@ -1067,16 +1069,16 @@ await section('I', async () => {
   await view(390, 844, false, true);
   await nav(`${U}?ns=${NS}i1`);
   await shot('seg-p390-light');
-  await view(390, 844, true, true); await settle(500);
+  await view(390, 844, true, true); await quiet();
   await shot('seg-p390-dark');
   await nav(`${U}?ns=${NS}i1&lang=ru`);
-  await view(390, 844, false, true); await settle(400);
+  await view(390, 844, false, true); await quiet();
   await shot('seg-p390-light-ru');
   await view(1440, 900, false, false);
   // (the Inspector control at 360 px: the phone's sheet holds the Inspector; measured in a 360 px box)
   await nav(`${U}?ns=${NS}i1&lang=ru`);
   st = await ST();
-  await ev(`(() => { const r = document.querySelector('.shape[data-id="${st.list.find((s) => s.def && s.def.op === 'perp').id}"] .shape-name'); r && r.click(); return 1; })()`); await settle(300);
+  await ev(`(() => { const r = document.querySelector('.shape[data-id="${st.list.find((s) => s.def && s.def.op === 'perp').id}"] .shape-name'); r && r.click(); return 1; })()`); await quiet();
   info.fit360 = await ev(`(() => { const g = document.querySelector('.cm-iside'); if (!g) return null; const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:0;top:0;width:360px;padding:0 16px;box-sizing:border-box'; const c = g.cloneNode(true); box.append(c); document.body.append(box); const w = c.getBoundingClientRect().width, sw = c.scrollWidth; box.remove(); return { w, sw }; })()`);
   ok('I7 the Inspector control fits a 360 px Inspector in Russian', info.fit360 && info.fit360.w <= 328 && info.fit360.sw <= 328, info.fit360);
   await grab();
@@ -1089,7 +1091,8 @@ await section('I', async () => {
       shapes.push({ id: 'k' + k, kind: 'circle', c: [0, 0], r: 1, ci: k % 8, visible: true, def: Object.assign({ op: 'perp', args: [{ s: 'C', part: 0 }, { s: 'p0' }, { s: 'q' + k }], fill: 'none', nk: 'circle' }, seg ? { seg: 1 } : {}) });
     }
     await load(NS + 'ps' + seg + '_' + (perfSeg.k = (perfSeg.k || 0) + 1), { shapes, steps: [{ type: 'recip', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 110 }, nextId: 500 });
-    await settle(1500);
+    await quiet();
+    await sleep(1500);   // (idle before the measured window, not a wait for an event: the budgets are read on a page that has been left alone)
     await tool('select');
     await ev(`(()=>{ window.__frw = []; window.__frd = []; let lastT = 0;
       if (!window.__rafWrapped) { window.__rafWrapped = true; const raf = window.requestAnimationFrame.bind(window);
@@ -1097,7 +1100,7 @@ await section('I', async () => {
       const tick = (ts) => { if (!window.__frd) return; if (lastT) window.__frd.push(ts - lastT); lastT = ts; requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 1; })()`);
     const p = await W(0.3, 0.2);
     await dragH(p[0], p[1], p[0] + 60, p[1] - 30, 45, 16);
-    await settle(200);
+    await quiet();
     return ev(`(()=>{ const q = (a, p) => { const b = (a || []).slice().sort((x, y) => x - y); return b.length ? +b[Math.min(b.length - 1, Math.floor(p * b.length))].toFixed(2) : null; };
       const r = { work_p95: q(__frw, 0.95), delta_p95: q(__frd, 0.95), n: (__frd || []).length }; window.__frw = null; window.__frd = null; return r; })()`);
   };
@@ -1125,7 +1128,7 @@ await section('J', async () => {
   await view(1440, 900, false, false);
   // J1 a hyperbolic triangle: EN and RU captions, the on-screen caption and the homework caption
   const tri = scene([UC, pt('p0', [0.1, 0.6]), pt('p1', [-0.5, -0.3]), pt('p2', [0.55, -0.25]), Kd('k1', 'p0', 'p1', 1), Kd('k2', 'p1', 'p2', 1), Kd('k3', 'p2', 'p0', 1)]);
-  await load(NS + 'j1', tri); await settle(900);
+  await load(NS + 'j1', tri); await quiet();
   info.jEn = await capF();
   info.jScreen = await ev(`__cmwCapText()`);
   info.jHw = await capF({ for: 'homework', cols: 1 });
@@ -1143,72 +1146,72 @@ await section('J', async () => {
   ok('J1 RU caption (user-2): the participial phrase closed before «и» and «при отображении», no stray comma', /\$z_\{2\}\$, и[~ ]гиперболической прямой/.test(info.jRu || '') && /\$z_\{0\}\$, при[~ ]отображении/.test(info.jRu || '') && /\$z_\{1\}\$, гиперболической/.test(info.jRu || '') && !stray(info.jRu) && !stray(info.jRuHw), [info.jRu, info.jRuHw]);
   await nav(`${U}?ns=${NS}j1`);
   // J1h a helper point (the snap's own) before the triangle: the figure gives it no letter, so the list and the phrases do not count it
-  await load(NS + 'j1h', scene([UC, Object.assign(pt('h0', [0.3, 0.1]), { helper: true, owner: 'k1' }), pt('p0', [0.1, 0.6]), pt('p1', [-0.5, -0.3]), pt('p2', [0.55, -0.25]), Kd('k1', 'p0', 'p1', 1), Kd('k2', 'p1', 'p2', 1), Kd('k3', 'p2', 'p0', 1)])); await settle(900);
+  await load(NS + 'j1h', scene([UC, Object.assign(pt('h0', [0.3, 0.1]), { helper: true, owner: 'k1' }), pt('p0', [0.1, 0.6]), pt('p1', [-0.5, -0.3]), pt('p2', [0.55, -0.25]), Kd('k1', 'p0', 'p1', 1), Kd('k2', 'p1', 'p2', 1), Kd('k3', 'p2', 'p0', 1)])); await quiet();
   info.jListH = await ev(`__cmwCapText('listLetters')`);
   ok('J1h homework list: the helper point takes no letter and is not named, the triangle is still A, B, C and its lines run through $A$ and $B$, $B$ and $C$, $C$ and $A$', /the point \$A=0\.1\+0\.6i\$/.test(info.jListH || '') && /the point \$B=-0\.5-0\.3i\$/.test(info.jListH || '') && /through \$A\$ and \$B\$/.test(info.jListH || '') && /through \$C\$ and \$A\$/.test(info.jListH || '') && !/through \$[D-Z]\$/.test(info.jListH || '') && !/z_\{[0-2]\}/.test(info.jListH || ''), info.jListH);
   // J1s a point of a later plane before the triangle: the figure draws it on its own plane and gives it no letter in this panel, so the list and the phrases do not count it
-  await load(NS + 'j1s', scene([UC, Object.assign(pt('q0', [0.2, 0.3]), { stage: 1 }), pt('p0', [0.1, 0.6]), pt('p1', [-0.5, -0.3]), pt('p2', [0.55, -0.25]), Kd('k1', 'p0', 'p1', 1), Kd('k2', 'p1', 'p2', 1), Kd('k3', 'p2', 'p0', 1)])); await settle(900);
+  await load(NS + 'j1s', scene([UC, Object.assign(pt('q0', [0.2, 0.3]), { stage: 1 }), pt('p0', [0.1, 0.6]), pt('p1', [-0.5, -0.3]), pt('p2', [0.55, -0.25]), Kd('k1', 'p0', 'p1', 1), Kd('k2', 'p1', 'p2', 1), Kd('k3', 'p2', 'p0', 1)])); await quiet();
   info.jListS = await ev(`__cmwCapText('listLetters')`);
   ok('J1s homework list: a point of a later plane takes no letter, the triangle is still A, B, C and its lines run through $A$ and $B$, $B$ and $C$, $C$ and $A$', /the point \$A=0\.1\+0\.6i\$/.test(info.jListS || '') && /the point \$C=0\.55-0\.25i\$/.test(info.jListS || '') && /through \$A\$ and \$B\$/.test(info.jListS || '') && /through \$C\$ and \$A\$/.test(info.jListS || '') && !/through \$[D-Z]\$/.test(info.jListS || '') && !/z_\{[0-2]\}/.test(info.jListS || ''), info.jListS);
   // J2 the outside of the disc: its domain on the sphere (math-3)
-  await load(NS + 'j2', scene([UC, pt('p0', [0.3, 0.2]), pt('p1', [-0.6, 0.5]), Kd('k1', 'p0', 'p1', -1)])); await settle(900);
+  await load(NS + 'j2', scene([UC, pt('p0', [0.3, 0.2]), pt('p1', [-0.6, 0.5]), Kd('k1', 'p0', 'p1', -1)])); await quiet();
   info.jOut = await capF();
   ok('J2 the outside: "in the domain {|z|>1} ∪ {∞}" (math-3)', /the hyperbolic line in the domain \$\\\{\|z\|>1\\\}\\cup\\\{\\infty\\\}\$/.test(info.jOut || ''), info.jOut);
   // J3 P on C (an ideal point): not "through" (math-7)
-  await load(NS + 'j3', scene([UC, pt('p0', [Math.cos(0.7), Math.sin(0.7)]), pt('p1', [-0.3, 0.2]), Kd('k1', 'p0', 'p1', 1)])); await settle(900);
+  await load(NS + 'j3', scene([UC, pt('p0', [Math.cos(0.7), Math.sin(0.7)]), pt('p1', [-0.3, 0.2]), Kd('k1', 'p0', 'p1', 1)])); await quiet();
   info.jOnC = await capF();
   info.jOnCRow = await rowD('k1');
   ok('J3 z₀ on C: the caption names K ("in the domain |z|<1 on the circle through …"), the row too (math-7, user-6)', /the hyperbolic line in the domain \$\|z\|<1\$ on the circle through/.test(info.jOnC || '') && info.jOnCRow === 'hyperbolic line inside Circle 1, on the circle through z₀ and z₁', [info.jOnC, info.jOnCRow]);
   // J4 a vertex dragged outside the disc: the row (user-6), EN and RU
-  await load(NS + 'j4', scene([UC, pt('p0', [0.35, 1.15]), pt('p1', [-0.5, -0.3]), pt('p2', [0.55, -0.25]), Kd('k1', 'p0', 'p1', 1), Kd('k2', 'p1', 'p2', 1)])); await settle(900);
+  await load(NS + 'j4', scene([UC, pt('p0', [0.35, 1.15]), pt('p1', [-0.5, -0.3]), pt('p2', [0.55, -0.25]), Kd('k1', 'p0', 'p1', 1), Kd('k2', 'p1', 'p2', 1)])); await quiet();
   info.jRows = [await rowD('k1'), await rowD('k2')];
   await nav(`${U}?ns=${NS}j4&lang=ru`);
   info.jRowsRu = [await rowD('k1'), await rowD('k2')];
   ok('J4 z₀ outside: "hyperbolic line inside Circle 1, on the circle through z₀ and z₁"; the side through z₁, z₂ unchanged (user-6)', info.jRows[0] === 'hyperbolic line inside Circle 1, on the circle through z₀ and z₁' && info.jRows[1] === 'hyperbolic line inside Circle 1, through z₁ and z₂' && info.jRowsRu[0] === 'гиперболическая прямая внутри кривой: Окружность 1; на окружности через z₀ и z₁', [info.jRows, info.jRowsRu]);
   await nav(`${U}?ns=${NS}j4`);
   // J5 the ⋯ item for a disc C drawn as its complement: "Outside Disc 1 only" (math-6)
-  await load(NS + 'j5', scene([{ id: 'c', kind: 'disc', c: [0, 0], r: 1, complement: true, visible: true }, pt('p0', [0.3, 0.2]), pt('p1', [-0.6, 0.5]), Object.assign(Kd('k1', 'p0', 'p1', 0), { kind: 'circle', c: [0, 0], r: 1, def: { op: 'perp', args: [{ s: 'c', part: 0 }, { s: 'p0' }, { s: 'p1' }], fill: 'none', nk: 'circle' } })])); await settle(900);
+  await load(NS + 'j5', scene([{ id: 'c', kind: 'disc', c: [0, 0], r: 1, complement: true, visible: true }, pt('p0', [0.3, 0.2]), pt('p1', [-0.6, 0.5]), Object.assign(Kd('k1', 'p0', 'p1', 0), { kind: 'circle', c: [0, 0], r: 1, def: { op: 'perp', args: [{ s: 'c', part: 0 }, { s: 'p0' }, { s: 'p1' }], fill: 'none', nk: 'circle' } })])); await quiet();
   const mb = await ev(`(() => { const b = document.querySelector('.shape[data-id="k1"] .more'); if (!b) return null; b.scrollIntoView({ block: 'nearest' }); const q = b.getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height / 2]; })()`);
-  if (mb) { await click(mb[0], mb[1]); await settle(250); }
+  if (mb) { await click(mb[0], mb[1]); await quiet(); }
   info.jMenu = await menuItems();
   const it = (info.jMenu || []).find((x) => /only$/.test(x));
-  if (it) { await menuClick(it); await settle(300); }
+  if (it) { await menuClick(it); await quiet(); }
   info.jMenuRow = await rowD('k1');
   ok('J5 C a complement disc: the ⋯ item reads "Outside the circle of Disc 1 only", and the row then says outside (math-6)', it === 'Outside the circle of Disc 1 only' && /^hyperbolic line outside the circle of Disc 1, /.test(info.jMenuRow || ''), [info.jMenu, info.jMenuRow]);
   await key('Escape');
   // J6 the chip at 1440: words once C is picked (they fit), and Whole's tooltip (user-4)
-  await load(NS + 'j6', scene([UC, pt('p0', [0.3, 0.2])])); await settle(900);
+  await load(NS + 'j6', scene([UC, pt('p0', [0.3, 0.2])])); await quiet();
   await tool('perp');
   info.jChip0 = await ev(`(() => { const s = document.querySelector('#draftChipL .cm-seg'); return s && { cls: s.className, txt: [...s.querySelectorAll('.cm-sb')].map((b) => [b.textContent, b.title]) }; })()`);
   const u = await W(Math.cos(2.2), Math.sin(2.2));
-  await click(u[0] + 1, u[1]); await settle(250);
+  await click(u[0] + 1, u[1]); await quiet();
   info.jChip1 = await ev(`(() => { const s = document.querySelector('#draftChipL .cm-seg'), el = document.querySelector('#draftChipL'), pl = el && el.parentElement; return s && { cls: s.className, txt: [...s.querySelectorAll('.cm-sb')].map((b) => b.textContent), chip: document.querySelector('#draftChipL .cm-t').textContent, right: el.getBoundingClientRect().right, plot: pl.getBoundingClientRect().right }; })()`);
   await shot('seg-fix-d1440-chip', { x: 0, y: 0, width: 760, height: 160, scale: 1 });
   ok('J6 1440: once C is picked the chip reads "Whole | Inside" in words, inside its plane; Whole\'s tooltip says what it does (user-4)', info.jChip1 && !/cm-icons/.test(info.jChip1.cls) && JSON.stringify(info.jChip1.txt) === '["Whole","Inside","Outside","Between"]' && info.jChip1.right <= info.jChip1.plot && info.jChip0 && info.jChip0.txt[0][1] === 'Whole: the whole circle', [info.jChip0, info.jChip1]);
   await key('Escape'); await tool('select');
   // J7 the phone: the chips' segment buttons take taps 40 px tall (user-5), the 3-point chip too
   await view(390, 844, false, true);
-  await load(NS + 'j7', scene([UC, pt('p0', [0.3, 0.2])])); await settle(1200);
+  await load(NS + 'j7', scene([UC, pt('p0', [0.3, 0.2])])); await quiet();
   const hits = (sel) => ev(`(() => { return [...document.querySelectorAll(${JSON.stringify(sel)})].map((b) => { const q = b.getBoundingClientRect(), x = q.left + q.width / 2, y = q.top + q.height / 2; const at = (dy) => { const e = document.elementFromPoint(x, y + dy); return !!e && e.closest('.cm-sb') === b; }; return { h: Math.round(q.height), up: at(-18), down: at(18) }; }); })()`);
   const ctr = (sel) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
   const tch = async (x, y) => { await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] }); await sleep(60); await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
-  const tile = async (t) => { const mo = await ctr('#toolMore > summary'); if (mo) { await tch(mo[0], mo[1]); await settle(500); await ev(`Phone.tab(Phone.tabOf('${t}'))`); await settle(200); } const tp = await ctr(`.ph-tiles .ph-tile[data-tool="${t}"]`); if (tp) { await tch(tp[0], tp[1]); await settle(600); } };
+  const tile = async (t) => { const mo = await ctr('#toolMore > summary'); if (mo) { await tch(mo[0], mo[1]); await quiet(); await ev(`Phone.tab(Phone.tabOf('${t}'))`); await quiet(); } const tp = await ctr(`.ph-tiles .ph-tile[data-tool="${t}"]`); if (tp) { await tch(tp[0], tp[1]); await quiet(); } };
   await tile('perp');
   const cp = await W(Math.cos(2.2), Math.sin(2.2));
-  await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cp[0], y: cp[1], id: 1 }] }); await sleep(60); await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await settle(300);
+  await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cp[0], y: cp[1], id: 1 }] }); await sleep(60); await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await quiet();
   info.jPhone = { tool: await ev('__cmwCI({shapes:true}).tool'), cls: await ev(`(document.querySelector('#draftChipL .cm-seg') || {}).className`), perp: await ev(`[...document.querySelectorAll('.ph-ctseg > .ph-cb')].map((b) => { const q = b.getBoundingClientRect(), x = q.left + q.width / 2, y = q.top + q.height / 2; const at = (dy) => { const e = document.elementFromPoint(x, y + dy); return !!e && e.closest('.ph-cb') === b; }; return { h: Math.round(q.height), up: at(-18), down: at(18) }; })`) };   // (D3: on a phone the three choices are in the context bar's second row; the chip drops its copy)
   await shot('seg-fix-p390-chip');
-  await key('Escape'); await settle(200);
+  await key('Escape'); await quiet();
   await tile('circle3');
   info.jPhone.c3 = { tool: await ev('__cmwCI({shapes:true}).tool'), cls: await ev(`(document.querySelector('#draftChipL .cm-seg') || {}).className`), hits: await hits('#draftChipL .cm-sb') };
   ok('J7 phone: the Orthogonal choices (in the context bar) take taps 18 px above and below their centre, 44 px tall; the 3-point chip keeps its 40 px buttons (user-5)', /cm-touch/.test(info.jPhone.cls || '') && info.jPhone.perp.length === 4 && info.jPhone.perp.every((b) => b.up && b.down && b.h >= 44) && /cm-touch/.test(info.jPhone.c3.cls || '') && info.jPhone.c3.hits.every((b) => b.up && b.down), info.jPhone);
-  await view(1440, 900, false, false); await settle(300);
+  await view(1440, 900, false, false); await quiet();
   // J8 (review-verify verify-1) a meet of two hyperbolic lines, English drops the closing comma before "and" (it read as a
   // list break), keeps it before "under F"; Russian keeps it before «и». The shapes' list in the genitive (the
   // images of …, which a plane past the colour plane names) has its one list-final ", and", before "the intersection";
   // the plane's caption lists its points in the plane (one ", and" before the intersection) and the curves as images (one before the last line), joined by a third
   const mt = { id: 'm', kind: 'point', p: [-0.5, -0.3], visible: true, def: { op: 'meet', args: [{ s: 'k1', part: 0 }, { s: 'k2', part: 0 }], index: 0 } };
-  await load(NS + 'j8', scene([UC, pt('p0', [0.1, 0.6]), pt('p1', [-0.5, -0.3]), pt('p2', [0.55, -0.25]), Kd('k1', 'p0', 'p1', 1), Kd('k2', 'p1', 'p2', 1), mt])); await settle(900);
+  await load(NS + 'j8', scene([UC, pt('p0', [0.1, 0.6]), pt('p1', [-0.5, -0.3]), pt('p2', [0.55, -0.25]), Kd('k1', 'p0', 'p1', 1), Kd('k2', 'p1', 'p2', 1), mt])); await quiet();
   info.jMeet = await capF(); info.jMeetScreen = await ev(`__cmwCapText('listGen')`);
   await nav(`${U}?ns=${NS}j8&lang=ru`);
   info.jMeetRu = await capF();
