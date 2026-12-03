@@ -1639,7 +1639,7 @@
     // (read on plane src, the whole plane's mesh keeps its stretched cells past clipWin in place of a plain ring, one mesh
     // fewer: there the map is the step's homotopy alone, near the window's own past it; a pole takes the polar ring)
     // (share: below full opacity the whole plane's mesh and the plain ring each draw in front only their own share of the
-    // source points, so the layers hold each sheet once (PRE_KEY_DECL's uOwnR): the ring's is past clipWin's edge, out to
+    // source points, so the layers hold each sheet once (PRE_KEY_DECL's uKBandOwn.y): the ring's is past clipWin's edge, out to
     // two of its cells inside its outer radius, where its chords still cover the circle, with the whole plane's mesh's copy
     // behind it for a sheet the ring leaves out along a cut; the whole plane's mesh covers the plane.
     // The polar ring and the whole plane's mesh leave each other's cells out instead, svPolarSkip)
