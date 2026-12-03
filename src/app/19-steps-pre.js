@@ -6,9 +6,10 @@
   // - the frame's map at the glide's twentieth q, sampled on a log-polar grid about clipWin's centre (SV_PRE_NT angles a
   //   turn, SV_PRE_PER rings an octave, from clipWin's inscribed circle out SV_PRE_OCT octaves);
   // - the samples that land in the view (a quarter wider each way), joined into clusters by their grid neighbours;
-  // - for each cluster outside clipWin where the whole plane's mesh carries its sample nearest the cluster's middle, or
-  //   either of its two samples farthest apart along the box's longer side, in a cell that lands SV_PRE_PX or more across
-  //   in the view, the box of its samples, a sample cell wider: at most SV_PRE_MAX, the largest;
+  // - for each cluster outside clipWin where the whole plane's mesh carries, of its samples past clipWin that land in the
+  //   view itself, the one nearest the cluster's middle or either of the two farthest apart along the box's longer side
+  //   in a cell that lands SV_PRE_PX or more across in the view and spans SV_PRE_RATIO of the grid's own cells, the box of
+  //   its samples, a sample cell wider: at most SV_PRE_MAX, the largest;
   // - each box meshed as the whole plane is (SV_PRE_BASE cells a side), its triangles past the box and wholly inside
   //   clipWin left out, drawn behind the whole plane's mesh and in front of the outer ring (svCarryRegions). Below full
   //   opacity its share of the layers is clipWin's alone (SV_PRE_OWN): past clipWin its fragments are copies, dropped
@@ -20,7 +21,7 @@
   // has room. A frame draws only the grids made and built: it makes and builds none. A frame's wants for another view or
   // pane are dropped when it asks (only the view on the screen is served). The built grids are kept by id in svPreRes,
   // most recently drawn last, at most SV_PRE_GPU (the bound on the grids in GPU memory): past it the first is dropped
-  const SV_PRE_NT = 96, SV_PRE_PER = 8, SV_PRE_OCT = 10, SV_PRE_BASE = 80, SV_PRE_MAX = 4, SV_PRE_PX = 12, SV_PRE_KEEP = 256, SV_PRE_GPU = 48;
+  const SV_PRE_NT = 96, SV_PRE_PER = 8, SV_PRE_OCT = 10, SV_PRE_BASE = 80, SV_PRE_MAX = 4, SV_PRE_PX = 12, SV_PRE_RATIO = 8, SV_PRE_KEEP = 256, SV_PRE_GPU = 48;
   // (the grid's share of the layers, keyUniforms' own: clipWin alone, every point past it farther than r from its centre)
   const SV_PRE_OWN = { side: 1, r: 1e30 }, SV_PRE_BAND = 0.03;
   const svPreRes = new Map();
@@ -45,7 +46,8 @@
     const hit = new Uint8Array((NR + 1) * NT);
     for (let i = 0, n = 0; i <= NR; i++) for (let j = 0; j < NT; j++, n++) {
       const [x, y] = at(i, j), p = f(x, y);
-      if (p && Math.abs(p.re - v.cx) <= hw && Math.abs(p.im - v.cy) <= hh) hit[i * NT + j] = 1;
+      // (1: in the view a quarter wider each way, which joins the clusters; 2: in the view itself)
+      if (p && Math.abs(p.re - v.cx) <= hw && Math.abs(p.im - v.cy) <= hh) hit[i * NT + j] = Math.abs(p.re - v.cx) <= 0.8 * hw && Math.abs(p.im - v.cy) <= 0.8 * hh ? 2 : 1;
       if (n % 64 === 63) yield;
     }
     // (clusters by flood fill over the grid's neighbours, the angle wrapping)
@@ -58,7 +60,8 @@
       const pts = [];
       while (stack.length) {
         const m = stack.pop(), i = Math.floor(m / NT), j = m % NT, [px, py] = at(i, j);
-        n++; sx += px; sy += py; pts.push([px, py]);
+        n++; sx += px; sy += py;
+        if (hit[m] === 2 && !(px >= w.x0 && px <= w.x1 && py >= w.y0 && py <= w.y1)) pts.push([px, py]);
         // (the cell about the sample, a step of the grid each way, so the box holds the cluster's edge)
         for (const [di, dj] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
           const [x, y] = at(Math.max(0, i + di), j + dj);
@@ -73,8 +76,10 @@
       }
       // (a cluster wholly inside clipWin: the whole plane's mesh holds it)
       if (x0 >= w.x0 && x1 <= w.x1 && y0 >= w.y0 && y1 <= w.y1) continue;
-      // (the samples the gate reads: the one nearest the middle, which a bent or wrapped cluster's middle may lie off, and
-      // the two farthest apart along the box's longer side, for a cluster coarse at one end)
+      // (the samples the gate reads, of those past clipWin that land in the view itself (a cluster with none is the
+      // margin's alone): the one nearest the middle, which a bent or wrapped cluster's middle may lie off, and the two
+      // farthest apart along the box's longer side, for a cluster coarse at one end)
+      if (!pts.length) continue;
       const mx = sx / n, my = sy / n, ax = x1 - x0 >= y1 - y0 ? 0 : 1;
       let near = pts[0], lo = pts[0], hi = pts[0];
       for (const p of pts) {
@@ -88,13 +93,16 @@
     const out = [];
     for (const b of boxes.slice(0, SV_PRE_MAX)) {
       yield;
-      if (b.gate.some((p) => svPreCoarse(p, f, v.s))) out.push({ x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1 });
+      const h = Math.max(b.x1 - b.x0, b.y1 - b.y0) / SV_PRE_BASE;
+      if (b.gate.some((p) => svPreCoarse(p, f, v.s, h))) out.push({ x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1 });
     }
     return out;
   }
   // whether the whole plane's mesh carries the point p (on its source plane) in a cell that the map f lands SV_PRE_PX or
-  // more across in a view of scale s: its triangle about p, its corners mapped; true where it has no mesh or none about p
-  function svPreCoarse(p, f, s) {
+  // more across in a view of scale s and that spans SV_PRE_RATIO or more of a grid's cells of side h (on the source plane,
+  // so the map's stretch is the same for both: a grid no finer than the whole plane's own cells there adds nothing): its
+  // triangle about p, its corners mapped; true where it has no mesh or none about p
+  function svPreCoarse(p, f, s, h) {
     const r = gpu.get(SV_ALL.id), m = r && r.mesh;
     if (!m) return true;
     const T = m.tri, P0 = m.src, side = (ax, ay, bx, by) => (bx - ax) * (p[1] - ay) - (by - ay) * (p[0] - ax);
@@ -105,7 +113,8 @@
       const W = [a, b, c].map((k) => f(P0[k], P0[k + 1]));
       if (W.some((q) => !q)) return true;
       const L = Math.max(CX.abs(CX.sub(W[0], W[1])), CX.abs(CX.sub(W[1], W[2])), CX.abs(CX.sub(W[2], W[0])));
-      return L * s >= SV_PRE_PX;
+      const D = Math.max(Math.hypot(P0[a] - P0[b], P0[a + 1] - P0[b + 1]), Math.hypot(P0[b] - P0[c], P0[b + 1] - P0[c + 1]), Math.hypot(P0[c] - P0[a], P0[c + 1] - P0[a + 1]));
+      return L * s >= SV_PRE_PX && D >= SV_PRE_RATIO * h;
     }
     return true;
   }
