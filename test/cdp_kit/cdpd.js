@@ -335,6 +335,14 @@ H.clickSel = async (sel) => {
   if (!r || r.__exc) return 'nosel ' + sel;
   await H.click(r[0], r[1]); return r;
 };
+// center(css, o): the centre [x, y] of the first element css matches, in viewport pixels; null where it is absent or has no client
+// rects (not laid out). o.min: also null where it is narrower or shorter than that many pixels; o.shown: the first match that is laid
+// out and has an offsetParent (a selector that matches hidden copies as well, the tour's).
+H.center = (sel, o = {}) => H.ev(`(() => { const q = ${JSON.stringify(sel)}, m = ${JSON.stringify(o.min || 0)}; const e = ${o.shown ? '[...document.querySelectorAll(q)].find((x) => x.getClientRects().length && x.offsetParent !== null)' : 'document.querySelector(q)'}; if (!e${o.shown ? '' : ' || !e.getClientRects().length'}) return null; const b = e.getBoundingClientRect(); if (m && (b.width < m || b.height < m)) return null; return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
+// clickId(id): clicks the element with that id; false where there is none, true after the click.
+H.clickId = (id) => H.ev(`(() => { const b = document.getElementById(${JSON.stringify(id)}); if (!b) return false; b.click(); return true; })()`);
+// toggleId(id): clicks the checkbox or switch with that id; null where there is none, else its checked state after the click.
+H.toggleId = (id) => H.ev(`(() => { const b = document.getElementById(${JSON.stringify(id)}); if (!b) return null; b.click(); return b.checked; })()`);
 // choose(css, value): the steps view's choice button (Speed, Order) set the way a user sets it: its menu opened, the item for
 // value picked (a menu a touch raised is deaf to a click for a moment, so the pick is tried again until the button holds value).
 // Returns whether it does.
