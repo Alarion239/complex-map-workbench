@@ -181,11 +181,11 @@ vec3 nanHatch(vec2 fc, float dpr) {
 }
 // the single line x = 0
 float iso0(float x, float w, float px) { float d = abs(x) / max(w, 1e-30); return 1.0 - smoothstep(0.5 * px - 0.5, 0.5 * px + 0.6, d); }
-// the |w| = 1 line (ln |w| = 0) at lr = ln |w| with footprint flr, where float32 can place it: lr is off by w's own rounding
-// (a few ulps of 1), which moves the line by that over flr pixels, so it fades out as its footprint falls from about 34 ulps
-// (4e-6: a jitter of a fraction of a pixel) to about 8 (1e-6), under which its pixels would fall on it at random, different in
-// every frame (the default example's w = (e^z - 1)/(e^z + 1) at |Re z| > 10, within float32's rounding of +-1: flr about 1e-8)
-float iso0lr(float lr, float flr, float px) { return iso0(lr, flr, px) * smoothstep(1e-6, 4e-6, flr); }
+// the |w| = 1 line (ln |w| = 0) at lr = ln |w|, footprint flr, faded out as flr falls from 4e-6 to 1e-6, where w's own
+// rounding would place its pixels at random (w = (e^z - 1)/(e^z + 1) at |Re z| > 10). rim (uRim) in [0, 1]: that share of the way
+// outside it to its inner half-strength edge on it (a glide's colour whose range's rim it is, which no point inside the rim
+// draws: the rim's pixel, half covered, keeps the line's half); in [-1, 0): at opacity 1 + rim
+float iso0lr(float lr, float flr, float px, float rim) { return min(1.0 + rim, 1.0) * iso0(lr - max(rim, 0.0) * (0.5 * px + 0.05) * flr, flr, px) * smoothstep(1e-6, 4e-6, flr); }
 float moire(vec2 w) { return smoothstep(0.18, 0.45, max(w.x, w.y)); }
 // isolines fade out where they would be denser than 3 px
 float dfade(float w) { return 1.0 - smoothstep(0.15, 0.35, w); }
@@ -207,7 +207,7 @@ float wang(vec2 w) { return w.y == 0.0 ? (w.x < 0.0 ? PI : 0.0) : atan(w.y, w.x)
   // palette's index in Palette.LIST, 0 the wheel; an Arb palette is baked in uPalT (Palette.bake): column i is
   // arg 2pi i / W, row j is 1 - 1/(1 + |w|^0.2) = j / (H - 1)
   const DCOLOR = glsl`
-uniform int uStyle; uniform float uSectors; uniform float uGrid; uniform vec3 uPlane; uniform vec3 uInk; uniform float uDark; uniform float uDpr; uniform float uPhaseLines;
+uniform int uStyle; uniform float uSectors; uniform float uGrid; uniform vec3 uPlane; uniform vec3 uInk; uniform float uDark; uniform float uDpr; uniform float uPhaseLines; uniform float uRim;
 uniform int uPal; uniform sampler2D uPalT;
 // the Arb palette's color of w with arg th and ln|w| = lr
 vec3 arbc(float th, float lr) {
@@ -231,15 +231,21 @@ vec3 dcolor(vec2 w) {
 }
 // the same colour with the footprints given: wx, wy, the change of w over one device pixel across and down
 // (a colour taken where the screen's derivatives mean nothing, as for each sheet inside the inverse pass's walk);
-// d ln w = dw / w gives the widths of ln |w| and arg w
+// d ln w = dw / w gives the widths of ln |w| and arg w; formed as dw u / |w| with u = w / |w|, so that |w|^2 is never formed:
+// it overflows float32 from |w| = 1.8e19 (a pulled-back strip's colour past e^45), where its footprints would be 0 and a
+// colouring finer than a pixel unfiltered
 vec3 dcolorD(vec2 w, vec2 wx, vec2 wy) {
   float r = wabs(w);
   float th = wang(w);
   float lr = log(clamp(r, 1e-37, 3e38));
-  float rr = max(r * r, 1e-37);
-  vec2 lx = vec2(dot(wx, w), wx.y * w.x - wx.x * w.y) / rr, ly = vec2(dot(wy, w), wy.y * w.x - wy.x * w.y) / rr;
+  float rd = max(r, 1e-37);
+  vec2 u = w / rd;
+  vec2 lx = vec2(dot(wx, u), wx.y * u.x - wx.x * u.y) / rd, ly = vec2(dot(wy, u), wy.y * u.x - wy.x * u.y) / rd;
   vec2 fw0 = abs(wx) + abs(wy);
-  return dcolorAt(w, r, th, lr, abs(lx.x) + abs(ly.x), abs(lx.y) + abs(ly.y), w / max(uGrid, 1e-30), fw0 / max(uGrid, 1e-30), fw0);
+  // (a footprint that is not finite, a difference of images near float32's top, is a colouring filtered away whole: 1e30 fades every
+  // line and saw out, where NaN would be a black pixel)
+  float flr = abs(lx.x) + abs(ly.x), faw = abs(lx.y) + abs(ly.y);
+  return dcolorAt(w, r, th, lr, flr < 1e30 ? flr : 1e30, faw < 1e30 ? faw : 1e30, w / max(uGrid, 1e-30), fw0 / max(uGrid, 1e-30), fw0);
 }
 // the colour itself, from w and its footprints (the change of a value over one device pixel, named with an f in front of the value's name):
 // r = |w|, th = arg w, lr = ln |w| and flr its footprint, faw arg w's footprint, g = w / uGrid and gw its footprint,
@@ -271,7 +277,7 @@ vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g,
     vec3 c = mix(uPlane, pwheel(th, 0.75, 0.75, pb), 0.12);
     c = mix(c, uInk, 0.5 * iso(xm, fm, uDpr) * dfade(fm));
     c = mix(c, pwheel(th, uDark > 0.5 ? 0.80 : 0.55, 0.75, pb), iso(xp, fp, 1.25 * uDpr) * dfade(fp));
-    return mix(c, uInk, iso0lr(lr, flr, 1.75 * uDpr));
+    return mix(c, uInk, iso0lr(lr, flr, 1.75 * uDpr, uRim));
   }
   if (uStyle == 3) {        // Grid: pullback of the image's coordinate net
     vec3 c = mix(pwheel(th, 0.90, 0.75, pb), uPlane, 0.35);
@@ -285,7 +291,7 @@ vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g,
   float sm = sawAA(xm, fm), sp = sawAA(xp, fp);
   float d = 1.0 - smoothstep(0.25, 0.6, max(fm, fp));
   float L = 0.62 + d * (0.20 * (sm - 0.5) + 0.07 * (sp - 0.5));
-  return mix(pwheel(th, L, 0.62, pb), vec3(1.0), 0.6 * iso0lr(lr, flr, 1.25));
+  return mix(pwheel(th, L, 0.62, pb), vec3(1.0), 0.6 * iso0lr(lr, flr, 1.25, uRim));
 }
 `;
   // fixed-in-world light rig (spec 6.9), all in linear light
@@ -821,19 +827,27 @@ ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPo
   // there is 3e-8 and 6e-8), lets the layer's own fragments drop out and keeps two keys 1e-7 apart. The resolve's
   // smallest key (uKMin) is made outside the layers and compared as s, so the halves don't reach it
   // uOwnR (the layers' shares, GLR.carryLayers' own): two meshes that cover the same points (the steps view's whole plane
-  // and its outer ring) would each give a layer of the same sheet, so each keeps only its share of source points. The
-  // key's window uKWin (clipWin), and every point farther than |uOwnR| from its centre, is the whole plane's mesh's
-  // (uOwnR > 0); the rest is the ring's (uOwnR < 0); uOwnR 0: none. Each keeps OWN_BAND R past its share's edge too, where
-  // the two meshes' interpolated source points disagree: there the ring's copy is sent behind every sheet the whole
-  // plane's mesh draws, and dropped where its key is within OWN_DUP of the layer before (the same point: 2e-3 of the depth
-  // is about 136 of the key's steps, which near the window's scale is about 0.006 R of source point, more than the two
-  // meshes' placements of one point differ by; a sheet the ring alone draws there, where the whole plane's mesh is torn
-  // inside the band, is dropped too when its key is that near the layer before's). So a sheet
-  // alone at a pixel loses its copy, and over k sheets a copy left weighs at most (1 - alpha)^k alpha. (OWN_BAND R must
-  // keep the ring's share inside its full cells: with the split at 0.9 r2 and cells r2 / 20, at most 0.029 r2; R <= r2 / 1.5)
-  // The layers' resolve of ties (each pixel's smallest key and front point, made before them) takes the same shares, and
-  // in the band the whole plane's mesh's alone, so a partner is tested against the front point its own mesh draws (a pixel
-  // neither writes reads the cleared smallest key: its fragments all tie, in the tie order)
+  // and its outer ring) would each give a layer of the same sheet, so each draws in front only its share of source
+  // points. The key's window uKWin (clipWin), and every point farther than |uOwnR| from its centre, is the whole plane's
+  // mesh's (uOwnR > 0); the rest is the ring's (uOwnR < 0); uOwnR 0: none. Past its share's edge the ring keeps OWN_BAND R,
+  // where the two meshes' interpolated source points disagree, and the whole plane's mesh all of the ring's share past
+  // that band, where the ring's cells, coarser than the whole plane's beside the window's axes, leave the front sheet out
+  // along a cut's image over about one of them (#2917). A copy is dropped where its key is within OWN_DUP of the layer
+  // before (the same point: 2e-3 of the depth is about 136 of the key's steps, which near the window's scale is about
+  // 0.006 R of source point, more than the two meshes' placements of one point differ by; a sheet the copy's mesh alone
+  // draws there is dropped too when its key is that near the layer before's). The ring's copy in the band is sent behind
+  // every sheet the whole plane's mesh draws, so a sheet alone at a pixel loses its copy and over k sheets a copy left
+  // weighs at most (1 - alpha)^k alpha. The whole plane's copy is sent OWN_DUP behind its own key, so it comes right
+  // after the ring's layer of the same sheet and is dropped, and where the ring leaves that sheet out it is that sheet's
+  // layer. A sheet that ties with it can only drop it, never keep it; near a pole of the key, where OWN_DUP is about
+  // 0.006 (1 + D) rho of source point (rho the distance to the pole), a copy may outlast the ring's layer as a faint
+  // second weight of the same sheet.
+  // (OWN_BAND R must keep the ring's share inside its full cells: with the split at 0.9 r2 and cells r2 / 20, at most
+  // 0.029 r2; R <= r2 / 1.5)
+  // The layers' resolve of ties (each pixel's smallest key and front point, made before them) takes the fragments in
+  // front alone, each share's own mesh's, so a partner is tested against the front point its own mesh draws (a pixel
+  // neither writes reads the cleared smallest key: its fragments all tie, in the tie order). A copy is not among them:
+  // where it alone draws a sheet on a pixel that ties, the tie order alone places it against the sheet behind (#2929)
   // (uKR: the key's R and rs. The chain programs' other uniforms are counted a vector each, GLChain.OTHER_UNIFORM_VECS)
   // (ownIn(sa): how far source point sa lies inside this draw's share, uOwnR's, < 0 outside, in units of the key's R)
   const PEEL_DECL = 'uniform int uPeelOn; uniform highp sampler2D uPeelD;\n';
@@ -908,7 +922,7 @@ float preKeyRes(vec2 sa) {
   return tied ? 0.5 * tie : 0.5 + 0.5 * s / (KEY_SMAX + 1.0);
 }
 `;
-  const PRE_KEY = '  float own = uOwnR == 0.0 ? 1.0 : ownIn(sa), kd = uKeyOn > 0 ? (uKRes.x > 0 ? preKeyRes(sa) : preKeyDepth(sa, true)) : gl_FragCoord.z, pd = uPeelOn == 1 ? texelFetch(uPeelD, ivec2(gl_FragCoord.xy), 0).r : -1.0;\n  bool back = uOwnR < 0.0 && own < OWN_BAND;\n  if (own < -OWN_BAND || (back && (uKRes.x == 1 || (pd >= 0.0 && abs(kd - (pd < 0.5 ? 2.0 * pd : 2.0 * pd - 1.0)) < OWN_DUP)))) discard;\n  if (uPeelOn > 0) kd = back ? 0.5 + 0.5 * kd : 0.5 * kd;\n  if (uPeelOn == 1 && kd <= pd + (kd < 0.5 ? 5e-8 : 1e-7)) discard;\n  gl_FragDepth = kd;\n';
+  const PRE_KEY = '  float own = uOwnR == 0.0 ? 1.0 : ownIn(sa), kd = uKeyOn > 0 ? (uKRes.x > 0 ? preKeyRes(sa) : preKeyDepth(sa, true)) : gl_FragCoord.z, pd = uPeelOn == 1 ? texelFetch(uPeelD, ivec2(gl_FragCoord.xy), 0).r : -1.0;\n  bool behind = uOwnR < 0.0 && own < OWN_BAND, copy = uOwnR > 0.0 && own < -OWN_BAND;\n  if ((uOwnR < 0.0 && own < -OWN_BAND) || ((behind || copy) && (uKRes.x == 1 || (pd >= 0.0 && abs(kd - (pd < 0.5 ? 2.0 * pd : 2.0 * pd - 1.0)) < OWN_DUP)))) discard;\n  if (uPeelOn > 0) kd = behind ? 0.5 + 0.5 * kd : 0.5 * (copy ? min(kd + OWN_DUP, 0.9999) : kd);\n  if (uPeelOn == 1 && kd <= pd + (kd < 0.5 ? 5e-8 : 1e-7)) discard;\n  gl_FragDepth = kd;\n';
   // REGION_FS with the source point replaced by the interpolated pattern coordinates (and no stretched-mesh feather)
   const REGION_PRE_FS = (sphere) => {
     let t = REGION_FS(sphere);

@@ -28,7 +28,7 @@ await go(`http://localhost:${PORT}/test.html?ns=svhatch${Date.now()}&view=steps`
 await settled({ max: SETTLE_MS, until: 'typeof __cmwExample === "function" && typeof __cmwSteps === "function" && !!window.GLR' });
 await ev(`__cmwScene(${JSON.stringify(DH_SCENE)}); 1`);
 await settled({ max: SETTLE_MS, until: '__cmwSteps().ready.ready' });
-await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: 'all', surf: 'plane' }), 1`);
+await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'all', surf: 'plane' }), 1`);
 const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const park = async (x) => {
   await ev(`__cmwSteps({ x: ${x} }), 1`);
@@ -73,7 +73,7 @@ if (EXAMPLE_MESH >= 0) {
   await settled({ max: SETTLE_MS, until: 'typeof __cmwExample === "function" && typeof __cmwSteps === "function" && !!window.GLR' });
   await ev(`__cmwExample(${EXAMPLE_MESH}); 1`);
   await settled({ max: SETTLE_MS, until: '__cmwSteps().ready.ready' });
-  await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: 'all', surf: 'plane' }), 1`);
+  await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'all', surf: 'plane' }), 1`);
   ok('mesh: plane 0 settles', await park(0), null);
   ok(`mesh: the glide frame at u = ${DEPART_U} settles`, await park(DEPART_U), null);
   const m = await ev('(() => { const g = __cmwSteps().glide; return g && { path: g.path, u: g.u, view: g.view, w: g.w, h: g.h }; })()');

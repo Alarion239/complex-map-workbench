@@ -345,9 +345,8 @@ artifact.
 It runs over the matrix of `test/lib/layout_matrix.js`:
 - **sizes:** phones 360, 390 and 412 portrait, 740×360 and 915×412 landscape; desktops 1024, 1280 and 1440;
 - **themes:** light and dark;
-- **views:** the classic view, and `?view=steps` where the build has it;
-- **states:** each view, the deformation, the menus, the Inspector, the tour strip, the export dialog and the phone's
-  sheets; the Line integral popover on an open and on a closed curve (phone, #2191); the open Look down / Stack key on its own page load, seeded with M3 and a disc on w₁, at 360, 568×320, 600×320 and 740×360 (phone, steps view, #2418); and, on a phone at 360 px, each tour chapter's longest step (its lead, text and task, in the language shown;
+- **states:** the start, the Landscape and the Sphere, the menus, the Inspector, the tour strip, the export dialog and the
+  phone's sheets; the Line integral popover on an open and on a closed curve (phone, #2191); the open Look down / Stack key on its own page load, seeded with M3 and a disc on w₁, at 360, 568×320, 600×320 and 740×360 (phone, steps view, #2418); and, on a phone at 360 px, each tour chapter's longest step (its lead, text and task, in the language shown;
   `tour longest <chapter>`, #565).
 
 There is one run per language (`en`, `ru` and `it`). Its result's `report` lists each violation once, keyed by its
@@ -403,7 +402,7 @@ its first point (`shots/`, kept in the job's artifact although the suite passes:
   `data-center="x|y|both"`, `data-ellipsis`.
 - **The violations that are meant** are declared in the suite's `DECLARED`, each with its reason.
 - **One state by hand:** `LAYOUT_CFG` in a preamble narrows the matrix, e.g.
-  `const LAYOUT_CFG = { langs: ['en'], views: ['classic'], sizes: ['390'], states: ['sheet edit'] };`.
+  `const LAYOUT_CFG = { langs: ['en'], sizes: ['390'], states: ['sheet edit'] };`.
 
 **`tools/inspect.js`** renders two builds over the same matrix and writes an HTML gallery. Each point shows the base and
 the head side by side with their difference, the share of pixels that changed, and the checks' results: new at the
@@ -460,8 +459,8 @@ A glide's frame times on software GL swing by more than any tolerance, so the pe
 glide frame does is the same on every run of a build, so `ci/glide_ratchet.js` counts it and gates it, as the
 lint and layout ratchets do: it may not grow beyond `ci/glide_baseline.json`, and the baseline only goes down.
 
-- **How it measures:** over the glide scenes of `tools/glide_perf.js` (`poly`, `rat`, `def`, `defin`, `pull`,
-  `land`, and the classic view's `cpoly`), with the glide's clock fixed (`__cmwSteps({ clock: 50 })`: the same frames at
+- **How it measures:** over the glide scenes of `tools/glide_perf.js` (`poly`, `rat`, `def`, `defin`, `pull` and
+  `land`), with the glide's clock fixed (`__cmwSteps({ clock: 50 })`: the same frames at
   the same places on any machine), render-ahead held live, the colour layer at full resolution and the background jobs
   held during the measured glides. `tools/glide_kit.js`'s `WORK` counts each frame on the move: WebGL draws, vertices,
   the pixels the draws' viewports cover, draws that cover the whole drawing buffer, uniform calls, and per GPU-layer pass
@@ -470,8 +469,7 @@ lint and layout ratchets do: it may not grow beyond `ci/glide_baseline.json`, an
   and mean draws, the full-buffer draws, vertices, pixels, uniforms, and each drawing pass's calls and draws. While
   the clock is fixed, the scratch evaluations' sweep is held (#2799), so these counts repeat exactly from run to run;
   the means are kept to 4 decimals, so one count more in a glide shows. A pass the entry lacks is a rise from 0, and a
-  pass that makes no draw (a CPU step) is reported, not gated. The classic scene gates only its draws (0: its plane is
-  a 2D canvas). A renderer with no entry fails, and so does one whose name could not be read.
+  pass that makes no draw (a CPU step) is reported, not gated. A renderer with no entry fails, and so does one whose name could not be read.
 - **Run it** with the layout shards' lavapipe environment (Layout invariants, above), after `python3 build.py`:
 
   ```sh
