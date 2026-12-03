@@ -192,16 +192,29 @@ for (const sc of SCENES) {
   }
 }
 // The inverse walk's arcsin and arctan, as the library has them (GLChain.LIB + GLChain.INV_LIB), drawn in a WebGL2 context of their own (the
-// page's is not touched) at a fixed set of inputs, |w| from 1e-6 to 0.3 (the series' threshold 0.1 inside) at 16 arguments (both axes
-// among them), into an RGBA32F target: each function's float32 output hashed over its raw bits, '<function>' the target of the record
+// page's is not touched) at a fixed set of inputs (below), into an RGBA32F target: each function's float32 output hashed over its raw bits, '<function>' the target of the record
 // 'trigbits@0' (the scenes' trigonometric glides draw to the canvas, 8 bits a channel, which shows a change of a few float bits only where a scene's pixels reach it)
 const TRIG_FNS = ['ix_asin', 'ix_asinh', 'ix_atan0', 'ix_atan', 'ix_atanh', 'cx_asinS', 'cx_atanS'];
 const TRIGBITS = `(() => {
   ${HASH}
-  const M = 40, A = 16, n = M * A, c = new OffscreenCanvas(n, 1), gl = c.getContext('webgl2');
+  // (the inputs: |w| log-spaced from 1e-6 to 0.3 at 16 arguments; the axes with exact +-0 components; the series' switch, |w| = 0.1,
+  // at 0.1 (1 +- 2^-20) and the float32 neighbours of 0.1; a ring of |w| from 0.3 to 3 at the same arguments, the branch points
+  // +-1 and +-i, and the cuts' two sides, +0 and -0 across the real axis beyond +-1 and across the imaginary axis beyond +-i)
+  const pts = [], M = 40, A = 16, f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
+  for (let i = 0; i < M; i++) for (let k = 0; k < A; k++) { const m = 1e-6 * Math.pow(0.3 / 1e-6, i / (M - 1)), a = k * Math.PI / 8; pts.push([m * Math.cos(a), m * Math.sin(a)]); }
+  for (const m of [1e-6, 1e-3, 0.05, 0.1, 0.5, 2]) for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) pts.push([x * m, y * m]);
+  for (const [x, y] of [[0, 0], [-0, 0], [0, -0], [-0, -0]]) pts.push([x, y]);
+  f32[0] = 0.1; const t0 = u32[0], near = [0.1 * (1 - Math.pow(2, -20)), 0.1, 0.1 * (1 + Math.pow(2, -20))];
+  for (const d of [-2, -1, 1, 2]) { u32[0] = t0 + d; near.push(f32[0]); }
+  for (const m of near) for (let k = 0; k < A; k++) { const a = k * Math.PI / 8; pts.push([m * Math.cos(a), m * Math.sin(a)]); }
+  for (let i = 0; i < 12; i++) for (let k = 0; k < A; k++) { const m = 0.3 * Math.pow(10, i / 11), a = k * Math.PI / 8; pts.push([m * Math.cos(a), m * Math.sin(a)]); }
+  for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (const e of [0, 1e-6, -1e-6, 1e-3]) pts.push([x + (y ? e : 0), y + (x ? e : 0)]);
+  for (const x of [-3, -1.5, 1.5, 3]) for (const z of [0, -0]) pts.push([x, z]);
+  for (const y of [-3, -1.5, 1.5, 3]) for (const z of [0, -0]) pts.push([z, y]);
+  const n = pts.length, c = new OffscreenCanvas(n, 1), gl = c.getContext('webgl2');
   if (!gl || !gl.getExtension('EXT_color_buffer_float')) return { error: 'no float32 render target' };
   const fns = ${JSON.stringify(TRIG_FNS)}, inp = new Float32Array(4 * n);
-  for (let i = 0; i < M; i++) for (let k = 0; k < A; k++) { const m = 1e-6 * Math.pow(0.3 / 1e-6, i / (M - 1)), a = k * Math.PI / 8; inp.set([m * Math.cos(a), m * Math.sin(a), 0, 0], 4 * (i * A + k)); }
+  pts.forEach((q, j) => inp.set([q[0], q[1], 0, 0], 4 * j));
   const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x).slice(0, 400)); return x; };
   const pr = gl.createProgram();
   gl.attachShader(pr, sh(gl.VERTEX_SHADER, '#version 300 es\\nvoid main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }'));
