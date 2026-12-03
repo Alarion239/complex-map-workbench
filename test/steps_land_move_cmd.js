@@ -12,8 +12,9 @@
 //   (__cmwSteps({ landMoveForce })) 257 at stride 2, and the two differ by a mean of at most MEAN_MAX of the view
 //   (held_frames' compare: each pixel's largest channel difference, 0..255, over the pane). A facet of the surface, its
 //   rim or a white curve on it moves its pixels by one or two: the mean counts each such pixel, where the share past
-//   DIFF_TOL misses most of them. Zoomed out, a cell of the far plane's stretched copies spans tens of pixels and a
-//   coarse cell leaves out the four of them a tear leaves out one of, hence its larger bound; zoomed in forty times
+//   DIFF_TOL misses most of them. Zoomed out, partway through the Möbius step, the box's cells about its pole stretch
+//   over tens of pixels (shards in the unrefined frame, at stride 1 too) and a coarse cell keeps or leaves out four of
+//   them at once, hence its larger bound; zoomed in forty times
 //   about 0 the surface is all but flat and the zero of F at 0 is drawn by its patch, as at rest;
 // - the control: the same frames drawn at a stride of CONTROL (a 16 x 16 grid, faceted to the eye: polygonal rings in
 //   the funnel, a polygonal rim) at the scene's scale and zoomed in four times differ from the parked ones by more than

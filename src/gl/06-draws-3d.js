@@ -256,8 +256,8 @@
   // (LAND_CARRY_TF_VS), then the normals of the moved points (LAND_CARRY_NRM_VS). Both passes run every frame (the
   // places change with the glide, and the scale with them); no edge passes and no refinement: those are the rest
   // frame's, when the glide arrives
-  // landCs: the box's grid of each size drawn lately (N points a side: a glide's frames on the move draw fewer than
-  // its frames at rest, svLandMoveCells), the last two kept, so a glide's start and stop reuse their textures; landC
+  // landCs: the box's grid of each size drawn lately (N points a side: a glide's frames on the move have one more than
+  // its frames at rest, svLandOnMove), the last two kept, so a glide's start and stop reuse their textures; landC
   // the one drawn last
   let landC = null;
   // (the point count a side of the grid LAND_CARRY_VS's uStride draws at a stride above 1, else 0: drawLandscape's
