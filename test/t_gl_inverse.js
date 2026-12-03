@@ -349,6 +349,14 @@ for (const t of TYPES) {
     const c = copies(src);
     for (const [f, k] of Object.entries(want)) check(`${name} holds ${k} cop${k > 1 ? 'ies' : 'y'} of ${f}`, c.get(f) === k, `${c.get(f)} copies`);
   }
+  // (the inverse walk's trigonometric lines: SIN, COS and SINH hand ix_asin the line's own square root, TAN and TANH reach
+  // ix_atan0 from one call site, and below |w| = 0.1 both walks take the bare series, without the zoom paths' casin or catan)
+  const ASIN = { ix_sqrt1m: 1, casin: 0 }, ATAN = { ix_atan0: 1, catan: 0 };
+  for (const [type, want] of [['sin', ASIN], ['cos', ASIN], ['sinh', ASIN], ['tan', ATAN], ['tanh', ATAN]]) {
+    const st = [St(type)], c = copies(GLR._src.invSources(5, false, [], CARRY, GLChain.build(st, st.map(Funcs.build)))[1]);
+    const got = Object.keys(want).map((f) => `${f} ${c.get(f) || 0}`).join(', ');
+    check(`the carried program of ${type} z holds ${Object.entries(want).map(([f, k]) => `${k ? `${k} copy` : 'no copy'} of ${f}`).join(' and ')}`, Object.entries(want).every(([f, k]) => (c.get(f) || 0) === k), got);
+  }
   // (the carried variant holds no pattern code: every draw of it sets uPattern 9, the carried colour; on the plane, on the
   // globe, staged, and the Cauchy style's variant)
   const carried = [['plane', prog(5, false, CARRY)], ['globe', prog(5, true, CARRY)], ['staged', prog(5, false, STAGED)], ['Cauchy', prog(5, false, Object.assign({ cz: true }, CARRY))]];
