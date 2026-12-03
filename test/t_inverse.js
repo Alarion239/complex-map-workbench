@@ -487,7 +487,7 @@ section('(d) early stop');
 {
   const sameFront = (a, b) => a.length === b.length && a.every((x, i) => CX.abs(CX.sub(x.z, b[i].z)) <= 1e-9 * (1 + CX.abs(x.z)));
   function trial(plan, shape, win, view, K, stride, edit, eo = {}) {
-    const prep = Inverse.prepare(plan, { win, shape });
+    const prep = Inverse.prepare(plan, { win, shape, ...eo.prep });
     if (!prep.ok) return { forward: prep.reason };
     if (edit) edit(prep);
     let px = 0, wrong = 0, wrongTr = 0, gap = 0, vis = 0;
@@ -545,6 +545,29 @@ section('(d) early stop');
     const on = trial(plan, shape, wv, { cx: 0, cy: 0, s: 40 }, 1, 14), off = trial(plan, shape, wv, { cx: 0, cy: 0, s: 40 }, 1, 14, (q) => { q.stopOp = -1; });
     console.log(`${nm.padEnd(28)} power prefix: leaves/px ${(on.vis / Math.max(1, on.px)).toFixed(1)} with the stop, ${(off.vis / Math.max(1, off.px)).toFixed(1)} without`);
     check(`power prefix ${nm}: control: the stop visits fewer leaves than no stop, the same front`, on.px > 0 && on.px === off.px && on.vis < off.vis && on.wrong === 0 && off.wrong === 0, { on, off });
+  }
+  // a key whose singular point repeats along the members (#2987, prepare's stopPer, InvPatterns.addStopLB): the default
+  // page's glide into its Möbius step pulls each pixel back through exp's log, whose members z + 2 pi i m each carry the
+  // Möbius pole pulled back (-pi i), of period 2 pi i, the members' own step. The stop's bound counts that term, and the
+  // distance to the window's centre, as the key does: K = 1 stops a side after a member or two (the bound before, the
+  // distance to the window's box alone, walked 7.7 and 28 leaves a pixel at the two windows). The step is a whole multiple
+  // of the period, exactly (d 0) or within 1e-9 (d its drift over the members), or not (d -1: the centre term alone)
+  {
+    const { plan } = planOf([{ type: 'exp' }, { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' } }]), nm = 'exp then (z - 1) / (z + 1)';
+    for (const k of [1, 4]) {
+      const win = { x0: -8.15 * k, x1: 8.15 * k, y0: -6.92 * k, y1: 6.92 * k }, shape = { kind: 'rect', a: [3 * win.x0, 3 * win.y0], b: [3 * win.x1, 3 * win.y1] };
+      const view = { cx: 0, cy: 0, s: 410 / (win.x1 - win.x0) };
+      for (const [per, d] of [[undefined, 0], [C(0, PI), 0], [C(0, TAU * (1 + 1e-11)), 'drift'], [C(0, 3 * PI), -1], [C(0, 2 * TAU), -1]]) {
+        const prep = Inverse.prepare(plan, { win, shape, per }), sp = prep.stopPer, pn = per ? `the period ${cs(per)}` : 'its own period';
+        check(`${nm}, ×${1 / k}, ${pn}: the stop's bound takes the singular terms ${d === -1 ? 'out (d -1)' : `in (d ${d})`}`, prep.ok && prep.stopOp === 0 && !!sp
+          && (d === 'drift' ? sp.d > 0 && sp.d < 1e-9 : sp.d === d), sp);
+        for (const K of [1, 3]) {
+          const r = trial(plan, shape, win, view, K, 12, null, { prep: { per } });
+          check(`early stop ${nm}, ×${1 / k}, ${pn}, K=${K}: the front is the full walk's${K === 1 && d !== -1 ? ', at most 3 leaves a pixel' : ''}`,
+            !r.forward && r.px > 0 && r.wrong === 0 && r.gap <= 0.01 && (K > 1 || d === -1 || r.vis / r.px <= 3), { ...r, leaves: r.vis / Math.max(1, r.px) });
+        }
+      }
+    }
   }
   // a glide's ties (#2883's keep band, tieW 0.05, and the power's rotation about 0, tieRot): the front ranks every entry within the
   // keep band of the K-th, so the power prefix's stop keeps a side open that far too (stopBand's w), as the other stops do. Views
