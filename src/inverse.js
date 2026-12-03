@@ -1814,9 +1814,10 @@ const Inverse = (() => {
   // "stop when D(z_m) > D_K" assumed D unimodal along the member line and a scan starting on its minimum side; neither
   // holds (P points off the line add bumps; with a rotated prefix and a non-square window the centre member lies off
   // the minimum, and D_K may come from another base or outer member). The members still to come lie on
-  //  - additive families: the ray z_m + s dir q, s >= 0 (q = p / A): LB = log2(1 + dist(ray, W) / R); the P terms
-  //    contribute 0 (the ray reaches infinity);
-  //  - ROOTPOW (members on the ray from the apex za = -B / A): outward, the ray z_m + s (z_m - za), s >= 0, as above;
+  //  - additive families: the ray z_m + s dir q, s >= 0 (q = p / A): InvPatterns.addStopLB, log2(1 + the ray's distance
+  //    to W's centre / R), plus the P terms of z_m where q is a whole multiple of the key's period (prep.stopPer);
+  //  - ROOTPOW (members on the ray from the apex za = -B / A): outward, the ray z_m + s (z_m - za), s >= 0:
+  //    LB = log2(1 + dist(ray, W) / R), the P terms 0 (the ray reaches infinity);
   //    inward, the segment [z_m, za): LB = log2(1 + dist(segment, W) / R) + sum over P of
   //    max(0, log2(rs / max(|z_m - p|, |za - p|))) (|z - p| is convex along the segment, so its max is at an end).
   // Each term is minimised separately (the min of a sum is at least the sum of the mins). The GPU's ixStop implements
