@@ -24,7 +24,7 @@ const SV = require('../../../ci/steps_scenes');
 const O = require('./options');
 const { HERE, ROOT, DIST, opt, flag, QUICK, WITH_OPT_IN, REPS, QUICK_UNITS, LOAD_MAX, LOAD_WAIT_S, REQUIRE_QUIET, UNIT_TIMEOUT_S, RAF_MAX, AB_DIST, refFirst, abOut, OUT, ONLY, SKIP, QUIET_MS, SETTLE_TIMEOUT, MESHES, VIEW_W, VIEW_H, log } = O;
 const { quant, r3, put, detail, sampleLines, legSummary, pooled, putPooled, putInteraction } = require('./report');
-const { settle, jankIn, pageNow, AT, openApp, sceneHealth, refCannot, paneRect, paneShot, windowStats, dragLeg, wheelLeg, sceneStatics } = require('./page');
+const { settle, jankIn, pageNow, AT, openFresh, openSteps, openApp, sceneHealth, refCannot, paneRect, paneShot, windowStats, dragLeg, wheelLeg, sceneStatics } = require('./page');
 const { sha, srcHash, reachable, serveDist, rafMedian } = require('./meta');
 const { pickTool, pointerHoverUnit, pointerSnapDragUnit, pointerGliderUnit, pointerProbeXUnit } = require('./units_pointer');
 const { PHONE, PHONE_CPU, PHONE_EXAMPLES, phoneOpenUnit, phonePanUnit, phoneLandUnit, phoneExamplesUnit } = require('./units_phone');
@@ -34,9 +34,8 @@ let BASE = O.BASE;
 let RES = { meta: {}, metrics: {}, details: {}, errors: [] };
 let CURRENT_UNIT = null; // the unit whose scenarios are running (stored on every metric: run.sh re-runs failing units)
 let B = null;           // the browser (cdp.launch)
-let nsCounter = 0;
 let OPENED = null;   // the scenes the running unit opened on the running side
-Object.defineProperties(require('./ctx'), { B: { get: () => B }, RES: { get: () => RES }, BASE: { get: () => BASE }, CURRENT_UNIT: { get: () => CURRENT_UNIT }, OPENED: { get: () => OPENED }, nsCounter: { get: () => nsCounter, set: (v) => { nsCounter = v; } } });
+Object.defineProperties(require('./ctx'), { B: { get: () => B }, RES: { get: () => RES }, BASE: { get: () => BASE }, CURRENT_UNIT: { get: () => CURRENT_UNIT }, OPENED: { get: () => OPENED } });
 
 // ---------------- units ----------------
 // A unit is one page load with its scenarios; --only / --skip select units by id (see --list).
@@ -367,9 +366,7 @@ async function svFirstGlideUnit() {
   for (const scene of ['default', 'zeta']) {
     const longest = [], waits = [], waitMs = [], first95 = [], warm95 = [];
     for (let i = 0; i < REPS; i++) {
-      await B.nav(`${BASE}test.html?ns=perfsv${process.pid}_${++nsCounter}&view=steps`);
-      await B.until('typeof __cmwSteps === "function" && typeof __perf === "object" && __perf.draws > 0', 20000);
-      await B.until('(window.MathJax && MathJax.tex2svg && MathJax.startup && MathJax.startup.document) ? "yes" : (performance.now() > 12000 ? "no" : "")', 15000).catch(() => 'no');
+      await openFresh({ tag: 'sv', steps: true });
       if (scene === 'zeta') await B.ev(`__cmwExample(${exampleIndex('Zeros of the zeta function')}), 1`);
       await settle(await pageNow());
       if (OPENED) OPENED.push(Object.assign({ exc: [], settled: true }, await sceneHealth()));
@@ -407,9 +404,7 @@ async function svFirstGlideUnit() {
 async function svPrestartEditUnit() {
   const frame = [], longest = [], left = [], tframe = [], tlongest = [];
   for (let i = 0; i < REPS; i++) {
-    await B.nav(`${BASE}test.html?ns=perfspe${process.pid}_${++nsCounter}&view=steps`);
-    await B.until('typeof __cmwSteps === "function" && typeof __perf === "object" && __perf.draws > 0', 20000);
-    await B.until('(window.MathJax && MathJax.tex2svg && MathJax.startup && MathJax.startup.document) ? "yes" : (performance.now() > 12000 ? "no" : "")', 15000).catch(() => 'no');
+    await openFresh({ tag: 'spe', steps: true });
     await settle(await pageNow());
     await B.until('__cmwSteps().ready.ready === true', SETTLE_TIMEOUT, 50);
     await B.ev(`__cmwAddStep('joukowski', {}), 1`);
@@ -448,9 +443,7 @@ async function svColdGlideUnit() {
   for (const scene of ['default', 'king']) {
     const R = { first: [], edit: [] }, ring = { over: [], build: [] };
     for (let i = 0; i < REPS; i++) {
-      await B.nav(`${BASE}test.html?ns=perfsvc${process.pid}_${++nsCounter}&view=steps`);
-      await B.until('typeof __cmwSteps === "function" && typeof __perf === "object" && __perf.draws > 0', 20000);
-      await B.until('(window.MathJax && MathJax.tex2svg && MathJax.startup && MathJax.startup.document) ? "yes" : (performance.now() > 12000 ? "no" : "")', 15000).catch(() => 'no');
+      await openFresh({ tag: 'svc', steps: true });
       await B.ev('globalThis.__svPathStats = {}, 1');
       if (scene === 'king') await B.ev(`__cmwExample(${exampleIndex('In the Hall of the Mountain King')}), 1`);
       await settle(await pageNow());
@@ -500,14 +493,10 @@ async function svColdGlideUnit() {
 // Info rows: the first and last five scrubs' median p95, and the counts after the first and the last scrub
 const SV_LONG_N = 20;
 async function svLongSessionUnit() {
-  const init = await B.addInit(`(() => { const P = window.WebGL2RenderingContext && WebGL2RenderingContext.prototype; if (!P || P.__counted) return; P.__counted = 1; const live = window.__glLive = {};
+  await openFresh({ tag: 'svl', steps: true, prelude: `(() => { const P = window.WebGL2RenderingContext && WebGL2RenderingContext.prototype; if (!P || P.__counted) return; P.__counted = 1; const live = window.__glLive = {};
     for (const k of ['Texture', 'Buffer', 'Program', 'VertexArray', 'Framebuffer']) { const c = P['create' + k], d = P['delete' + k]; live[k] = 0;
       P['create' + k] = function () { const o = c.apply(this, arguments); if (o) live[k]++; return o; };
-      P['delete' + k] = function (o) { if (o) live[k]--; return d.apply(this, arguments); }; } })();`);
-  await B.nav(`${BASE}test.html?ns=perfsvl${process.pid}_${++nsCounter}&view=steps`);
-  await B.removeInit(init);
-  await B.until('typeof __cmwSteps === "function" && typeof __perf === "object" && __perf.draws > 0', 20000);
-  await B.until('(window.MathJax && MathJax.tex2svg && MathJax.startup && MathJax.startup.document) ? "yes" : (performance.now() > 12000 ? "no" : "")', 15000).catch(() => 'no');
+      P['delete' + k] = function (o) { if (o) live[k]--; return d.apply(this, arguments); }; } })();` });
   await B.ev(`__cmwExample(${exampleIndex('In the Hall of the Mountain King')}), 1`);
   await settle(await pageNow());
   await sleep(SV_IDLE_MS);
@@ -630,9 +619,7 @@ async function svInteractUnit(scene) {
     const t0 = Date.now(), budget = 0.75 * unitLimitS(UNITS.find((u) => u.id === `sv.interact.${scene}`)) * 1000;
     for (let i = 0; i < REPS; i++) {
       if (i > 0 && (Date.now() - t0) / i * (i + 1) > budget) { detail(`sv.interact.${scene}.reps`, `${i} of ${REPS} (the next rep would pass 75% of the unit's time limit)`); break; }
-      await B.nav(`${BASE}test.html?ns=perfsvi${process.pid}_${++nsCounter}&view=steps`);
-      await B.until('typeof __cmwSteps === "function" && typeof __perf === "object" && __perf.draws > 0', 20000);
-      await B.until('(window.MathJax && MathJax.tex2svg && MathJax.startup && MathJax.startup.document) ? "yes" : (performance.now() > 12000 ? "no" : "")', 15000).catch(() => 'no');
+      await openFresh({ tag: 'svi', steps: true });
       if (EX[scene]) await B.ev(`__cmwExample(${exampleIndex(EX[scene])}), 1`);
       await settle(await pageNow());
       if (OPENED) OPENED.push(Object.assign({ exc: [], settled: true }, await sceneHealth()));
@@ -713,16 +700,6 @@ async function svInteractUnit(scene) {
 // are info, state: the saved page to open instead of the default one, setup: a page expression evaluated once the view
 // is on plane a, before the glides}. On a build whose Landscape changes plane at once, with no frames between (surf 'land'), the unit fails, so a
 // reference without the Landscape's glide makes it NEW (refCannot)
-// Opens the steps view on a fresh page (state: the saved page to start from, else the default one) and waits for its first frame
-// and the typesetter.
-async function openSteps(state) {
-  const gns = `perfsvg${process.pid}_${++nsCounter}`;
-  const seed = state ? await B.addInit(`if (location.pathname.endsWith('/test.html') && new URLSearchParams(location.search).get('ns') === ${JSON.stringify(gns)}) { try { localStorage.setItem(${JSON.stringify('complex-map-workbench-v1:' + gns)}, ${JSON.stringify(JSON.stringify(state))}); } catch (e) {} }`) : null;
-  await B.nav(`${BASE}test.html?ns=${gns}&view=steps`);
-  if (seed) await B.removeInit(seed);
-  await B.until('typeof __cmwSteps === "function" && typeof __perf === "object" && __perf.draws > 0', 20000);
-  await B.until('(window.MathJax && MathJax.tex2svg && MathJax.startup && MathJax.startup.document) ? "yes" : (performance.now() > 12000 ? "no" : "")', 15000).catch(() => 'no');
-}
 const SV_GLIDE_JANK_MS = 25;
 // A glide unit with o.ready waits for its chain to be prepared (__cmwSteps().ready: the Play gate holds a glide until it
 // reads ready): at most SV_READY_TIMEOUT_MS, and it stops sooner once no part's count has moved for SV_READY_STALL_MS. A
