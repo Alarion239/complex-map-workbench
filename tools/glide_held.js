@@ -6,7 +6,8 @@
 // warmed), the left pane's pixels are hashed (FNV-1a over canvasL's RGBA), and the frame is redrawn REDRAWS times at places
 // 1e-7 apart with each GLR.drawInverse colour call (drawInverse.colour, as tools/glide_attrib.js splits the passes)
 // bracketed by a 1-px readPixels; its median ms is kept (a redraw that draws no colour pass adds none). The pixels are read
-// until two reads STABLE_MS apart agree (a held frame may still refine after it is drawn).
+// until two reads STABLE_MS apart agree (a held frame may still refine after it is drawn); one that never does in STABLE_READS
+// reads is unsettled.
 //
 //   node tools/glide_held.js [--dist DIR] [--ref COMMIT | --ref-dist DIR] [--scenes a,b] [--views V] [--us u,u,...]
 //                            [--rounds N] [--dpr N] [--out FILE]
@@ -21,7 +22,8 @@
 //               alike, and its time is the median over its rounds
 // --dpr, --out  as tools/glide_perf.js
 // One line per held frame: the hashes (one when the sides agree), the share of the pane inked, the frame's glide path and
-// the colour pass's ms on each side. Exit 1 when a held frame's pixels differ between the sides or between a side's rounds.
+// the colour pass's ms on each side. Exit 1 when a held frame's pixels differ between the sides or between a side's rounds,
+// or when one is unsettled on a side (its hashes are not a settled frame's).
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
@@ -73,18 +75,18 @@ async function readSide(dist, o) {
           await B.ev(`__cmwSteps({ x: ${u} }), 1`);
           await B.until(`(() => { const g = __cmwSteps().glide; return !!g && Math.abs(g.u - ${u}) < 1e-9; })() && ${QUIET}`, 180000, 100);
           // (the frame is read until two reads STABLE_MS apart agree: a held frame may still refine after it is drawn)
-          let px = await B.ev(HASH), reads = 1;
+          let px = await B.ev(HASH), reads = 1, settled = false;
           for (; reads < STABLE_READS; reads++) {
             await new Promise((res) => setTimeout(res, STABLE_MS));
             await B.until(QUIET, 60000, 100);
             const again = await B.ev(HASH);
-            if (again.h === px.h) break;
+            if (again.h === px.h) { settled = true; break; }
             px = again;
           }
           await B.ev('__held.list = [], 1');
           for (let i = 1; i <= REDRAWS; i++) await B.ev(`new Promise((res) => { __cmwSteps({ x: ${u} + ${i * 1e-7} }); requestAnimationFrame(() => requestAnimationFrame(() => res(1))); })`);
           const l = await B.ev('__held.list');
-          got[`${key} ${tag} u${u}`] = Object.assign(px, { reads, ms: median(l), n: l.length });
+          got[`${key} ${tag} u${u}`] = Object.assign(px, { reads, settled, ms: median(l), n: l.length });
         }
       }
     }
@@ -117,17 +119,18 @@ async function main() {
     for (const [s] of sides) {
       const l = reads[s].map((g) => g[k]);
       const ms = l.map((x) => x.ms).filter((x) => x === x);
-      row[s] = { hashes: [...new Set(l.map((x) => x.h))], inked: l[0].inked, path: l[0].path, ms: ms.length ? +median(ms).toFixed(1) : null, rounds: l };
+      row[s] = { hashes: [...new Set(l.map((x) => x.h))], settled: l.every((x) => x.settled), inked: l[0].inked, path: l[0].path, ms: ms.length ? +median(ms).toFixed(1) : null, rounds: l };
     }
     const all = [...new Set(sides.flatMap(([s]) => row[s].hashes))];
     row.same = all.length === 1;
-    if (!row.same) bad++;
+    row.settled = sides.every(([s]) => row[s].settled);
+    if (!row.same || !row.settled) bad++;
     out.frames[k] = row;
     const ms = sides.map(([s]) => `${s} ${row[s].ms} ms`).join(', ');
-    console.log(`${row.same ? 'same' : 'DIFF'}  ${k.padEnd(22)} ${sides.map(([s]) => `${s} ${row[s].hashes.join('/')}`).join('  ')}  inked ${row.this.inked}  ${row.this.path}  colour ${ms}`);
+    console.log(`${!row.settled ? 'UNSETTLED' : row.same ? 'same' : 'DIFF'}  ${k.padEnd(22)} ${sides.map(([s]) => `${s} ${row[s].hashes.join('/')}`).join('  ')}  inked ${row.this.inked}  ${row.this.path}  colour ${ms}`);
   }
   if (opt('out', null)) fs.writeFileSync(opt('out'), JSON.stringify(out, null, 1));
-  console.log(bad ? `${bad} held frame(s) differ` : 'every held frame is the same on both sides');
+  console.log(bad ? `${bad} held frame(s) differ or never settled` : 'every held frame is the same on both sides');
   process.exit(bad ? 1 : 0);
 }
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(2); });
