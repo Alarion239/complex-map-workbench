@@ -382,36 +382,17 @@ const InvOps = (() => {
   // opNewt's, and singleRoot's (inverse.js) checks
   const newtDH = (f, u) => { const h = 1e-6 * (1 + abs(u)); return scale(sub(f(add(u, C(h, 0))), f(sub(u, C(h, 0)))), 0.5 / h); };
   const newtStep = (u, w, f) => sub(u, div(sub(f(u), w), newtDH(f, u)));
-  // The region of a polynomial step's zoom path (NatPaths.ratPath's 'ratzoom', about p with λ = f′(p)) where, at t, a
-  // point w has one root of H_t = w that continues from the identity, and the others are born at infinity: {p, Rw, Rz},
-  // or null. H_t(z) = w is g(e) = T with e = t (z − p), g(e) = f(p + e) − f(p) = λ e N(e) and T = t λ^(1−t) (w − c_t),
-  // c_t = (1 − t) p + t f(p). On |e| = rN, |N(e) − 1| <= 1/3 (ratZoomData's rN), so |g| >= m = (2/3) |λ| rN there, and by
-  // Rouché |T| < m leaves one root inside |e| < rN: the one that is z = w at t = 0. The others start at infinity
-  // (z ≈ p + e_j / t, e_j the other zeros of g). Over every t′ <= t, |T(t′)| <= t max(|λ|, |λ|^(1−t)) (|w − p| + t |f(p) −
-  // p|), and the bound m (1 − t′) >= m (1 − t), so the test |w − p| < Rw = m (1 − t) / (t max(|λ|, |λ|^(1−t))) − t |f(p) − p|
-  // holds the certificate along the whole way from t = 0: there the root kept, |z − p| < Rz = rN / t, is the continuation.
-  // The factor 1 − t shrinks the region to nothing at t = 1, so the arrival is the step's own picture. (A glide leaving a
-  // plane then keeps each point's own root until the born roots arrive, a front closing in from outside, #2462)
-  // (certOn, a test hook's: false, setCertOn(false) (InvOps's, and Inverse's on the page), leaves every root a member, as
-  // a step with no certificate)
-  let certOn = true;
-  const setCertOn = (on) => { certOn = !!on; };
-  function zoomCert(b, t) {
-    const d = b.natData;
-    if (!(certOn && b.nat && b.nat.kind === 'ratzoom' && b.nat.dq === 0 && d && t > 0 && t < 1 && Number.isFinite(d.rN))) return null;
-    const la = abs(d.lam), m = (2 / 3) * la * d.rN;
-    const Rw = m * (1 - t) / (t * Math.max(la, Math.pow(la, 1 - t))) - t * abs(sub(d.fp, d.p));
-    return Rw > 0 && Number.isFinite(Rw) ? { p: d.p, Rw, Rz: d.rN / t } : null;
-  }
+  // (the region of a polynomial step's zoom path where the root that continues alone is kept, its certificate: ZoomPane.zoomCert)
+  const { zoomCert, setCertOn } = ZoomPane;
   // a polynomial zoom glide of degree 2 to 4, ops [AFF(t, (1 − t) p), op, AFF(k, c0)] (Inverse.homOps' own ops, op a
   // closed form: QUAD, RAT3, RAT4): op with zoomCert's certificate in its own coordinates, p.zc. Its input is y = (w −
   // c0) / k and its output x = p + t (z − p), so |w − p| < Rw is |y − y0| < Ry = Rw / |k| with y0 = (p − c0) / k, and the
   // root kept |x − p| < rN; zc null where there is none (the program the same: zc's cells hold Ry −1). Inside it pre()
   // keeps that root alone, each member its place m. Any other ops are as they are
-  function zoomClosed(ops, b, t, k, c0) {
+  function zoomClosed(ops, b, t, k, c0, pane) {
     const o = ops.length === 1 && b.nat && b.nat.kind === 'ratzoom' && b.nat.dq === 0 && ['QUAD', 'RAT3', 'RAT4'].includes(ops[0].kind) ? ops[0] : null;
     if (!o) return ops;
-    const c = zoomCert(b, t), zc = c && { y0: div(sub(c.p, c0), k), Ry: c.Rw / abs(k), p: c.p, rN: b.natData.rN };
+    const c = zoomCert(b, t, pane), zc = c && { y0: div(sub(c.p, c0), k), Ry: c.Rw / abs(k), p: c.p, rN: b.natData.rN };
     const kept = (y) => (m) => !zc || !(abs(sub(y, zc.y0)) < zc.Ry) || abs(sub(m.u, zc.p)) < zc.rN;
     return [Object.assign({}, o, { p: Object.assign({}, o.p, { zc }), pre: (y) => o.pre(y).filter(kept(y)) })];
   }
@@ -1945,5 +1926,6 @@ import { CX } from './cx.js';
 import { Expr } from './parse.js';
 import { Derivs } from './derivs.js';
 import { NewtRay } from './newtray.js';
+import { ZoomPane } from './zoompane.js';
 import { NatPaths } from './natpaths.js';
 export { InvOps };
