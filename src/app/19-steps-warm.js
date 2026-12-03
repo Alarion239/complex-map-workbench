@@ -34,9 +34,9 @@
   const svWarmPane = () => Object.create(paneL, { pw: { value: SV_WARM_NR_PX }, ph: { value: SV_WARM_NR_PX }, warm: { value: true } });
   // (the jobs left [{b, u, asked, scope, mask}], u null for a plane's frame at rest (svRestWarmPlanes), mask for the
   // regions' mask's program (svMaskJobs) and scope set for the scope not shown (svOtherScopeJobs), for what svInvWarmKey
-  // names: the chain, the surface, the scope, the colour plane, the colour style and the plane shown; svInvFlushing: a job's
-  // frame is still running on the GPU; read by the test hooks; svInvQueuedAt, svInvReadyAt: when the jobs were queued,
-  // and since when svReady has read ready, 0 while it does not)
+  // names: the chain, the surface, the scope, the colour plane, the colour style and the plane shown; svInvFlushing: a
+  // job's frame is still running on the GPU; read by the test hooks; svInvQueuedAt, svInvReadyAt: when the jobs were
+  // queued, and since when svReady has read ready, 0 while it does not)
   let svInvJobs = [], svInvWarmKey = null, svInvFlushing = false, svInvQueuedAt = 0, svInvReadyAt = 0;
   // (test hook: no jobs queued while set, and those left dropped; svReady's inverse part, which counts the jobs' glides,
   // built again)
