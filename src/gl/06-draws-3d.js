@@ -256,14 +256,54 @@
   // (LAND_CARRY_TF_VS), then the normals of the moved points (LAND_CARRY_NRM_VS). Both passes run every frame (the
   // places change with the glide, and the scale with them); no edge passes and no refinement: those are the rest
   // frame's, when the glide arrives
-  // landCs: the box's grid of each size drawn lately (N points a side: a glide's frames on the move have one more than
-  // its frames at rest, svLandOnMove), the last two kept, so a glide's start and stop reuse their textures; landC
-  // the one drawn last
   let landC = null;
-  // (the point count a side of the grid LAND_CARRY_VS's uStride draws at a stride above 1, else 0: drawLandscape's
-  // strideTo)
-  let strideN = 0;
-  const landCs = new Map();
+  // the carried box's adaptive grid on the move (drawLandscape's st.adapt, CARRY_ADAPT): its blocks' flags, n a side, a
+  // block's two halves in a texel's r and g, drawn into tex through fbo; landAdapt draws them and answers the grid's draw
+  const landAd = { n: 0, tex: /** @type {WebGLTexture | null} */ (null), fbo: /** @type {WebGLFramebuffer | null} */ (null) };
+  function landAdapt(P, N, eps) {
+    const n = (N - 1) >> 1, vp = gl.getParameter(gl.VIEWPORT), at = gl.getParameter(gl.ACTIVE_TEXTURE);
+    const fd = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING), fr = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), cm = gl.getParameter(gl.COLOR_WRITEMASK);
+    gl.activeTexture(gl.TEXTURE0 + SAMPLER_UNITS.uAd);
+    if (landAd.n !== n) {
+      if (!landAd.tex) { landAd.tex = gl.createTexture(); landAd.fbo = gl.createFramebuffer(); }
+      gl.bindTexture(gl.TEXTURE_2D, landAd.tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, landAd.fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, landAd.tex, 0);
+      landAd.n = n;
+    }
+    // (the flags: a point a block, into the texture unbound from its unit, with the depth, stencil, blending and the
+    // layer's colour mask off; then the frame's target and state back)
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    const caps = [gl.BLEND, gl.DEPTH_TEST, gl.STENCIL_TEST, gl.CULL_FACE, gl.SCISSOR_TEST, gl.POLYGON_OFFSET_FILL].filter((c) => gl.isEnabled(c));
+    gl.bindFramebuffer(gl.FRAMEBUFFER, landAd.fbo);
+    for (const c of caps) gl.disable(c);
+    gl.colorMask(true, true, true, true); gl.viewport(0, 0, n, n);
+    u2f(P, 'uVP', vp[2], vp[3]); u1f(P, 'uEps', eps); u1i(P, 'uAdapt', 1);
+    gl.drawArrays(gl.POINTS, 0, n * n);
+    u1i(P, 'uAdapt', 0);
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (steps_land_move tests) api._lw.adShare: the share of the blocks' halves drawn as one triangle, api._adShare
+    if (api._lw && api._lw.adShare) {
+      const px = new Uint8Array(4 * n * n);
+      gl.readPixels(0, 0, n, n, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      let k = 0;
+      for (let i = 0; i < px.length; i += 4) k += (px[i] > 127 ? 1 : 0) + (px[i + 1] > 127 ? 1 : 0);
+      api._adShare = k / (2 * n * n);
+    }
+    // TEST-HOOK
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fd); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fr);
+    for (const c of caps) gl.enable(c);
+    gl.colorMask(cm[0], cm[1], cm[2], cm[3]); gl.viewport(vp[0], vp[1], vp[2], vp[3]);
+    gl.bindTexture(gl.TEXTURE_2D, landAd.tex);
+    gl.activeTexture(at);
+    // (the grid's cells, its blocks' flagged halves one triangle each)
+    return () => {
+      u1i(P, 'uAdapt', 2); gl.drawArrays(gl.TRIANGLES, 0, 6 * (N - 1) * (N - 1));
+      u1i(P, 'uAdapt', 0);
+    };
+  }
   // the height step over which a carried triangle is left out (LAND_CARRY_VS): 0.3 H for Re F and Im F (modes 2 to 7) when
   // the carry c's height can cut (cutModeOf over its stages (s, hT] in the chain info of the program drawing it), where Re F
   // and Im F step; none otherwise, as at rest: a height without a cut is continuous, and its steep walls are drawn
@@ -276,10 +316,8 @@
     const c = st.carry, b = st.box, sb = c.src || b, bytes = N * N * 16;
     const P1 = program('landCarryTF', c.map), P2 = program('landCarryNrm');
     if (!o && (!landC || landC.N !== N)) {
-      if (landC) { rfFree(landC); freeScratch(landC); }
-      landC = landCs.get(N) || { N, tex1: floatTex(), tex2: floatTex() };
-      landCs.delete(N); landCs.set(N, landC);
-      for (const [n, g] of landCs) if (landCs.size > 2) { for (const t of [g.tex1, g.tex2]) gl.deleteTexture(t); landCs.delete(n); }
+      if (landC) { for (const t of [landC.tex1, landC.tex2]) gl.deleteTexture(t); rfFree(landC); freeScratch(landC); }
+      landC = { N, tex1: floatTex(), tex2: floatTex() };
     }
     const out = o || landC;
     if (o && out.N !== N) { if (out.tex1) { for (const t of [out.tex1, out.tex2]) gl.deleteTexture(t); rfFree(out); freeScratch(out); } Object.assign(out, { N, tex1: floatTex(), tex2: floatTex() }); }
@@ -864,7 +902,7 @@
     const mu = st.mu > 0 ? st.mu : 1;
     landHComp = mode === 4 || mode === 5 ? clamp(+st.heightComp || 0, 0, 1) : 0;
     const hComp = landHComp;
-    const N = clamp(Math.round(st.cells || 256), 32, 513);
+    const N = clamp(Math.round(st.cells || 256), 32, 512);
     const dpr = st.dpr || Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
     const C = landColors(st);
     const material = MATERIALS[st.material] ?? (st.style === 'classic' ? 0 : 0);
@@ -1095,16 +1133,10 @@
         };
         // (a grid's refined cells, drawn with its base cells: carryRefDraw)
         const { refOn, drawRefined } = carryRefDraw(Pc);
-        // (a box grid's stride: st.stride (2 to 16) in a glide's frame on the move, over a grid whose count of cells it
-        // divides, its heights and normals at every point (LAND_CARRY_VS's uStride); its refinement is a still frame's,
-        // so none)
-        const strideOf = (o) => (st.stride > 1 && st.stride <= 16 && !o.standIn && (o.N - 1) % st.stride === 0 ? st.stride : 1);
-        // (uStride set to a grid of n points at stride S; a patch of as many points sets it back to every point)
-        const strideTo = (S, n) => { strideN = S > 1 ? n : 0; u2i(Pc, 'uStride', S, n); };
         // (a patch about a pole or branch point of the glide's map (CARRY_Z), or a far patch; base: its base cells alone,
         // unrefined)
         const drawPatch = (p, base = false) => {
-          polarUniforms(Pc, p.polar, true); wallUniforms(Pc, p.polar, p.N); u1i(Pc, 'uN', p.N); if (p.N === strideN) strideTo(1, 0); u4f(Pc, 'uDup', ...(p.polar.dup || [0, 0, 0, 0])); u1i(Pc, 'uGap', gapOf(p.polar, p.N));
+          polarUniforms(Pc, p.polar, true); wallUniforms(Pc, p.polar, p.N); u1i(Pc, 'uN', p.N); u4f(Pc, 'uDup', ...(p.polar.dup || [0, 0, 0, 0])); u1i(Pc, 'uGap', gapOf(p.polar, p.N));
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, p.o.tex1);
           gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, p.o.tex2);
           refOn(base ? {} : p.o, p.N);
@@ -1151,7 +1183,7 @@
           gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, h.o.tex2);
           u1i(Pc, 'uN', h.o.N);
           const k = band ? 2 : 1, of = k * COPY_OFF[0], ou = k * COPY_OFF[1], pf = of + 2 * po + 2 * lay.s, pu = ou + 8 * po;
-          const cS = band ? 1 : strideOf(h.o), cells = () => { strideTo(cS, h.o.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * ((h.o.N - 1) / cS) ** 2); };
+          const cells = () => gl.drawArrays(gl.TRIANGLES, 0, 6 * (h.o.N - 1) * (h.o.N - 1));
           const surface = () => copySurface(pass, patched, drawPatch, cells, h, pf, pu);
           gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(of, ou);
           if (pass === 'depth') {
@@ -1171,9 +1203,11 @@
         copies.forEach((cp, i) => { if (alphaOf(cp) >= 1) drawCopy(cp, i, 'opaque'); });
         setUp(sb);
         u1i(Pc, 'uN', hd.N);
+        // (a glide's frame on the move, st.adapt (device px) over 0: the principal surface's box grid drawn adaptively,
+        // landAdapt; its refinement is a still frame's, so none)
+        const adapt = info.adapt = st.adapt > 0 && !hd.standIn && hd.N >= 5 ? st.adapt : 0, adapted = adapt ? landAdapt(Pc, hd.N, adapt) : null;
         // (the principal surface's patches a little behind its box's cells, so a patch shows only where they leave a hole)
-        const bS = info.stride = strideOf(hd), bR = bS > 1 ? {} : hd;
-        patched(() => { strideTo(bS, hd.N); refOn(bR, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * ((hd.N - 1) / bS) ** 2); drawRefined(bR); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg));
+        patched(() => { if (adapted) { refOn({}, hd.N); adapted(); return; } refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg));
         // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests)
         const fading = copies.map((cp, i) => [cp, i]).filter(([cp]) => alphaOf(cp) > 0 && alphaOf(cp) < 1);
         if (fading.length) {

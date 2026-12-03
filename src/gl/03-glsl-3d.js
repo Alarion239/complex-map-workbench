@@ -1122,7 +1122,7 @@ float frontA() { return uFront > 0 && texelFetch(uBehind, ivec3(ivec2(gl_FragCoo
   const LAND_FS = (sheet, plain, lite, carry = /** @type {boolean | 'stand'} */ (false)) => glsl`
 in vec2 vZ; in vec2 vW; in vec3 vPos; in vec3 vNor; in float vAO; in vec3 vBary;
 flat in vec3 vEdge; flat in vec3 vBoxE;
-uniform vec3 uCut; uniform vec4 uBox;${lite ? '' : ' uniform int uVW;'}${carry === true ? ` uniform float uKeyEps; uniform float uKeyTie; uniform float uFade;\n${PRE_KEY_DECL}` : `\n${PEEL_DECL}`}${LAND_PEEL_DECL}${sheet ? ' uniform int uCarry; uniform vec2 uClipA; uniform int uCarryCol;' : ''}${carry === true || sheet ? ' in float vDrawn;' : ''}
+uniform vec3 uCut; uniform vec4 uBox;${lite ? '' : ' uniform int uVW;'}${carry === true ? ` uniform int uAdapt; uniform float uKeyEps; uniform float uKeyTie; uniform float uFade;\n${PRE_KEY_DECL}` : `\n${PEEL_DECL}`}${LAND_PEEL_DECL}${sheet ? ' uniform int uCarry; uniform vec2 uClipA; uniform int uCarryCol;' : ''}${carry === true || sheet ? ' in float vDrawn;' : ''}
 out vec4 o;
 ${carry === true ? 'uniform int uGs; uniform int uGt; uniform vec2 uClipA; uniform vec4 uSrc;\nvec2 landW(vec2 z) { return chainRange(z, uGs, uGt); }' : plain ? `${carry ? 'uniform vec2 uClipA;\n' : ''}vec2 landW(vec2 z) { return vW; }` : sheet ? glsl`flat in vec2 vZc; flat in int vCombo; uniform float uCue; uniform int uCueK;${SHEET_MAP}
 vec2 landW(vec2 z) { return mapSheet(vZc, z, vCombo); }
@@ -1178,7 +1178,7 @@ vec2 facetW(vec2 w) {
   return w * exp(clamp(lr, -85.0, 85.0) - log(r));
 }`}
 void main() {
-${carry === true ? '  float tieK = 0.0, keyK = uKeyOn > 0 ? preKeyDepth(vZ, true, tieK) : 0.0;\n  float fdep = uKeyOn > 0 ? min(gl_FragCoord.z + (1.0 - gl_FragCoord.z) * (uKeyEps * keyK + uKeyTie * tieK), 1.0) : gl_FragCoord.z;\n' : '  float fdep = gl_FragCoord.z;\n'}${LAND_PEEL}${carry ? `  if (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y${carry === true ? ' || vDrawn > 0.0' : ''}) discard;\n` : sheet ? '  if (uCarry == 1 && (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y || vDrawn > 0.0)) discard;\n' : ''}  // colour from F at the interpolated z: contours stay crisp. (Sub-cells under about a pixel: F at their corners,
+${carry === true ? '  if (uAdapt == 1) { o = vec4(vW, 0.0, 1.0); return; }   // (the adaptive grid\'s flags pass: CARRY_ADAPT)\n' : ''}${carry === true ? '  float tieK = 0.0, keyK = uKeyOn > 0 ? preKeyDepth(vZ, true, tieK) : 0.0;\n  float fdep = uKeyOn > 0 ? min(gl_FragCoord.z + (1.0 - gl_FragCoord.z) * (uKeyEps * keyK + uKeyTie * tieK), 1.0) : gl_FragCoord.z;\n' : '  float fdep = gl_FragCoord.z;\n'}${LAND_PEEL}${carry ? `  if (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y${carry === true ? ' || vDrawn > 0.0' : ''}) discard;\n` : sheet ? '  if (uCarry == 1 && (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y || vDrawn > 0.0)) discard;\n' : ''}  // colour from F at the interpolated z: contours stay crisp. (Sub-cells under about a pixel: F at their corners,
   // interpolated, which at that size is the same picture without the chain in every fragment of every tiny triangle)
 ${lite ? `  vec2 w0 = landW(vZ), w = w0;
   const float la = 1.0;` : `  vec2 w0 = uVW == 1${sheet ? ' && uCarryCol == 0' : ''} ? vW : landW(vZ), w = ${sheet ? 'uCarryCol == 1 ? w0 : ' : ''}facetW(w0);

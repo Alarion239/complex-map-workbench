@@ -146,6 +146,82 @@ void main() {
   tfOut = vec4(n, ao + 2.0 * float((jX ? 1 : 0) + (jY ? 2 : 0) + (jD ? 4 : 0)));
 }
 `;
+  // The carried box's grid on the move, drawn adaptively (uAdapt, svLandOnMove; drawLandscape's adapt). A block is the
+  // 2 x 2 cells from an even grid point C, in two halves as a cell's (half 0 below its diagonal: the grid's triangles
+  // hf 0 of its cells (0, 0), (1, 0), (1, 1) and hf 1 of (1, 0); half 1 the other four). A half is drawn as one triangle
+  // (adaptOn) when the four triangles it covers are all kept (keptTri, the discs' rule with it, and inside the block) and
+  // each of its edges is straight to within uEps device px on screen (uVP: the viewport's size), its middle point's normal
+  // within ADAPT_NRM (a cosine) of its ends' mean and its occlusion within ADAPT_AO of theirs: then the triangle draws
+  // the same picture to within that, as the colour and the height's lines are the fragment's own (LAND_FS from vZ) and
+  // only the place, the normal and the occlusion come from the corners. The light (SHADE: the key, fill, sky, ground and
+  // rim terms and the highlight, uSpecK 0.16 at uSpecE 48) changes the lit colour by at most about 2.2 a radian of the
+  // normal and 0.8 a unit of occlusion, so ADAPT_NRM (0.0018 rad) and ADAPT_AO keep it within a level (1/255) in linear
+  // light. Pass 1 (adaptFlags) writes each block's two answers to a texel of uAd, one point a
+  // block. Pass 2 draws the grid's cells as at rest, but a flagged half (adaptHalf): its triangle at the block's corner
+  // C draws the whole half, its other three nothing; and a point of a cell in the middle of a flagged half's edge
+  // (adaptSnap) is drawn on that edge, with its ends' mean normal and occlusion, so the cells meet the halves without a
+  // crack. The grid's last row and column of cells when its count of cells is odd, and the blocks with a cell left out,
+  // are drawn as at rest
+  const CARRY_ADAPT = glsl`
+uniform int uAdapt; uniform vec2 uVP; uniform float uEps; uniform highp sampler2D uAd;
+const float ADAPT_NRM = 0.9999984, ADAPT_AO = 0.005;
+vec2 adaptPx(ivec2 V) { vec4 t = texelFetch(uT1, V, 0), p = uMVP * vec4(carryWorld(t.xy, t.z), 1.0); return p.xy / p.w * 0.5 * uVP; }
+vec4 adaptN(ivec2 V) { vec4 n = texelFetch(uT2, V, 0); return vec4(normalize(n.xyz), n.w - 2.0 * floor(0.5 * n.w)); }
+bool adaptEdge(ivec2 a, ivec2 b) {
+  ivec2 m = (a + b) / 2;
+  if (length(adaptPx(m) - 0.5 * (adaptPx(a) + adaptPx(b))) > uEps) return false;
+  vec4 na = adaptN(a), nb = adaptN(b), nm = adaptN(m);
+  return dot(nm.xyz, normalize(na.xyz + nb.xyz)) > ADAPT_NRM && abs(nm.w - 0.5 * (na.w + nb.w)) < ADAPT_AO;
+}
+bool adaptOn(ivec2 C, int chf) {
+  if (C.x < 0 || C.y < 0 || C.x + 2 > uN - 1 || C.y + 2 > uN - 1) return false;
+  vec4 a, b, d;
+  for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
+    ivec2 f = C + ivec2(i, j);
+    if ((chf == 0 ? j <= i : j > i) && (!keptTri(f, 0, a, b, d) || pastBlock(a, b, d))) return false;
+    if ((chf == 0 ? j < i : j >= i) && (!keptTri(f, 1, a, b, d) || pastBlock(a, b, d))) return false;
+  }
+  ivec2 V1 = chf == 0 ? C + ivec2(2, 0) : C + ivec2(2), V2 = chf == 0 ? C + ivec2(2) : C + ivec2(0, 2);
+  return adaptEdge(C, V1) && adaptEdge(V1, V2) && adaptEdge(C, V2);
+}
+void adaptFlags() {
+  int n = (uN - 1) / 2;
+  ivec2 q = ivec2(gl_VertexID % n, gl_VertexID / n);
+  vW = vec2(adaptOn(2 * q, 0) ? 1.0 : 0.0, adaptOn(2 * q, 1) ? 1.0 : 0.0);
+  gl_Position = vec4((vec2(q) + 0.5) / float(n) * 2.0 - 1.0, 0.0, 1.0);
+  gl_PointSize = 1.0;
+}
+bool adaptFlag(ivec2 C, int chf) {
+  if (C.x < 0 || C.y < 0 || C.x + 2 > uN - 1 || C.y + 2 > uN - 1) return false;
+  vec4 f = texelFetch(uAd, C / 2, 0);
+  return (chf == 0 ? f.x : f.y) > 0.5;
+}
+// (pass 2's cell of vertex v, k its corner and hf its triangle: block by block, its cells (0, 0), (1, 0), (0, 1), (1, 1)
+// in turn, then the last column and row of cells when their count is odd; a block's halves are drawn by its first cell,
+// so a flagged block's other 18 vertices are left out together)
+ivec2 adaptCell(int v, out int k, out int hf) {
+  int M = uN - 1, n = M / 2, b = v / 24, r = v - 24 * b;
+  k = r % 3; hf = (r / 3) % 2;
+  if (b < n * n) { int q = r / 6; return 2 * ivec2(b % n, b / n) + ivec2(q % 2, q / 2); }
+  int t = (v - 24 * n * n) / 6;
+  k = v % 3; hf = (v / 3) % 2;
+  return t < M ? ivec2(M - 1, t) : ivec2(t - M, M - 1);
+}
+int adaptHalf(ivec2 c, int hf) {
+  ivec2 C = (c / 2) * 2, l = c - C;
+  int h = hf == 0 ? (l.y <= l.x ? 0 : 1) : (l.y < l.x ? 0 : 1);
+  return adaptFlag(C, h) ? h : -1;
+}
+// (a point in the middle of a drawn half's edge: a block's centre, on its diagonal, or the middle of a side, which the
+// block on each side of it may draw; A and B the edge's ends)
+bool adaptSnap(ivec2 V, out ivec2 A, out ivec2 B) {
+  bool ox = (V.x & 1) == 1, oy = (V.y & 1) == 1;
+  if (ox && oy) { A = V - ivec2(1); B = V + ivec2(1); return adaptFlag(A, 0) || adaptFlag(A, 1); }
+  if (ox) { A = V - ivec2(1, 0); B = V + ivec2(1, 0); return adaptFlag(A, 0) || adaptFlag(V - ivec2(1, 2), 1); }
+  if (oy) { A = V - ivec2(0, 1); B = V + ivec2(0, 1); return adaptFlag(A, 1) || adaptFlag(V - ivec2(2, 1), 0); }
+  return false;
+}
+`;
   // its draw: two triangles a cell (gl_VertexID), each corner at its moved place in the block over uBox; a triangle
   // with a corner not finite, an edge over uLim on the plane (torn across a cut or a pole of the glide's map) or a
   // height step over uStep (a cut of G, which the edge passes split at rest) is left out. uStep is 0.3 H for the
@@ -164,34 +240,51 @@ void main() {
   // is left out: the slit along a cut whose banks land within uLim, which a kept triangle would bridge. (jumpsAt: a grid
   // point's bits; a triangle's edges are V0 -> V1, +x of V0 (hf 0) or its diagonal, V1 -> V2, +y of V1 (hf 0) or +x of V2,
   // and V0 -> V2, the diagonal of V0 (hf 0) or its +y). These rules are keptTri's (carryKeep), which the refinement's
-  // levels pass reads too, and a still frame's refined cells are drawn by carryRefinedVS (carryRf, carryRefine). uStride
-  // (S, n), S above 1 (a glide's frame on the move, svLandOnMove: 2; a test's control, up to 16; n - 1 a multiple of it):
-  // a grid of n points a side, as uN, drawn by cells S of its own a side, 1 / S² of the vertices, each of its triangles
-  // kept when the grid's it covers are (keptCoarse), so it tears where they do; a grid of other than n points draws
-  // every point. stand: the stand-in's
+  // levels pass reads too, and a still frame's refined cells are drawn by carryRefinedVS (carryRf, carryRefine). uAdapt,
+  // a glide's frame on the move (svLandOnMove; CARRY_ADAPT): 1 its blocks' flags, 2 its cells with the flagged halves of
+  // its blocks drawn as one triangle each (adaptHalf) and the points on their edges on those edges. stand: the stand-in's
   // draw (the CPU's grid in the textures, no chain): vW is the node's value in the height plane (uStandW), which LAND_FS's stand form
   // colours from
   const LAND_CARRY_VS = (stand = false) => REFINE + `
-uniform int uN; uniform ivec2 uStride; uniform vec4 uSrc; uniform float uH; uniform mat4 uMVP;${stand ? ' uniform highp sampler2D uStandW;' : ''}
+uniform int uN; uniform vec4 uSrc; uniform float uH; uniform mat4 uMVP;${stand ? ' uniform highp sampler2D uStandW;' : ''}
 out vec2 vZ; out vec2 vW; out vec3 vPos; out vec3 vNor; out float vAO; out vec3 vBary; out float vDrawn;
 flat out vec3 vEdge; flat out vec3 vBoxE;
-` + CARRY_Z + carryKeep() + carryRefinedVS() + glsl`
+` + CARRY_Z + carryKeep() + carryRefinedVS() + CARRY_ADAPT + glsl`
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   vEdge = vec3(0.0); vBoxE = vec3(0.0); vW = vec2(0.0);
   if (uRef == 1) { refined(); return; }
-  int S = uStride.x > 1 && uStride.y == uN ? uStride.x : 1, M = (uN - 1) / S;
+  if (uAdapt == 1) { adaptFlags(); return; }
+  int M = uN - 1;
   int tri = gl_VertexID / 3, k = gl_VertexID - 3 * tri, cell = tri / 2, hf = tri - 2 * cell;
-  ivec2 c = S * ivec2(cell % M, cell / M);
+  ivec2 c = ivec2(cell % M, cell / M);
+  if (uAdapt == 2) c = adaptCell(gl_VertexID, k, hf);
   if (uRefOn == 1 && lvRaw(c) != 0) return;
+  ivec2 V0 = c, V1 = hf == 0 ? c + ivec2(1, 0) : c + ivec2(1, 1), V2 = hf == 0 ? c + ivec2(1, 1) : c + ivec2(0, 1);
   vec4 t0, t1, t2;
-  if (!(S > 1 ? keptCoarse(c, S, hf, t0, t1, t2) : keptTri(c, hf, t0, t1, t2)) || pastBlock(t0, t1, t2)) return;
-  ivec2 V0 = c, V1 = hf == 0 ? c + ivec2(S, 0) : c + ivec2(S), V2 = hf == 0 ? c + ivec2(S) : c + ivec2(0, S);
+  int ah = -1;
+  if (uAdapt == 2) {
+    ah = adaptHalf(c, hf);
+    if (ah >= 0) {
+      if (c.x % 2 != 0 || c.y % 2 != 0 || hf != ah) return;
+      V1 = ah == 0 ? c + ivec2(2, 0) : c + ivec2(2); V2 = ah == 0 ? c + ivec2(2) : c + ivec2(0, 2);
+      t0 = texelFetch(uT1, V0, 0); t1 = texelFetch(uT1, V1, 0); t2 = texelFetch(uT1, V2, 0);
+    }
+  }
+  if (ah < 0 && (!keptTri(c, hf, t0, t1, t2) || pastBlock(t0, t1, t2))) return;
   ivec2 V = k == 0 ? V0 : (k == 1 ? V1 : V2);
   vec4 t = k == 0 ? t0 : (k == 1 ? t1 : t2), nv = texelFetch(uT2, V, 0);
   vZ = carryZ(vec2(V)); vDrawn = drawnD(vZ);${stand ? '\n  vW = texelFetch(uStandW, V, 0).xy;' : ''}
   vPos = carryWorld(t.xy, t.z);
   vNor = nv.xyz; vAO = nv.w - 2.0 * floor(0.5 * nv.w);
+  if (uAdapt == 2) {
+    ivec2 eA, eB;
+    if (ah < 0 && adaptSnap(V, eA, eB)) {
+      vec4 ta = texelFetch(uT1, eA, 0), tb = texelFetch(uT1, eB, 0), na = adaptN(eA), nb = adaptN(eB);
+      vPos = 0.5 * (carryWorld(ta.xy, ta.z) + carryWorld(tb.xy, tb.z));
+      vNor = normalize(na.xyz + nb.xyz); vAO = 0.5 * (na.w + nb.w);
+    }
+  }
   vBary = k == 0 ? vec3(1.0, 0.0, 0.0) : (k == 1 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
   gl_Position = uMVP * vec4(vPos, 1.0);
 }
