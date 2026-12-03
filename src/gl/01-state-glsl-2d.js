@@ -1399,7 +1399,7 @@ void main() {
   // centre option is set, so a pixel a triangle partly covers can take its colour inside the triangle: past a cut's
   // lip a read at the centre lands on the other sheet. vPk is vP read at the centre and vB the corners' weights there
   // (all at least 0: the centre inside the triangle); vE marks the edges on their base triangle's edge, where a lip or
-  // a region's edge may be. The colour is read at vPk where the centre is inside; past an edge inside the base one,
+  // a region's edge may be. The colour is read at vPk where the centre is inside; past edges inside the base one alone,
   // at the centroid moved to the centre by the map's Jacobian (dcolorK: from the differences of w and sa over the same
   // samples; the footprints over vPk's, a pixel each); past a base triangle's edge, at the centroid. The key reads vPk
   // in every pass of the resolve. Otherwise at the pixel centre, as PRE_VS and CARRY_GLOBE_VS write it)
@@ -1415,7 +1415,7 @@ ${key ? PRE_KEY_DECL + PRE_KEY_RES : ''}${centroid ? 'centroid in vec2 vP; in ve
 ${cz ? CAUCHY_CORE('sw', 'uCEdges') + CARRY_W : ''}${pre ? 'uniform int uPreZ; flat in float vCart;\n' + PRE_SRC : ''}${w ? CINV : ''}${clip ? 'in float vSide;\nflat in float vSideTol;\n' : ''}out vec4 o;
 void main() {
 ${clip ? '  if (vSide < -vSideTol) discard;\n' : ''}  vec2 sa = ${pre ? 'uPreZ == 1 || (vCart > 0.5 && vCart < 1.5) ? vP : vCart > 1.5 ? preInv(vP) : preSrc(vP)' : 'vP'};${centroid ? `
-  float bm = min(min(vB.x, vB.y), vB.z); bool ext = bm < 0.0 && (vB.x == bm ? vE.x : vB.y == bm ? vE.y : vE.z) < 0.5; if (bm >= 0.0) sa += vPk - vP;` : ''}
+  float bm = min(min(vB.x, vB.y), vB.z); bool ext = bm < 0.0 && (vB.x >= 0.0 || vE.x < 0.5) && (vB.y >= 0.0 || vE.y < 0.5) && (vB.z >= 0.0 || vE.z < 0.5); if (bm >= 0.0) sa += vPk - vP;` : ''}
 ${key ? (centroid ? '  {\n  vec2 sa = vPk;\n' : '') + PRE_KEY + '  if (uKRes.x == 1) { o = vec4(sa - 0.5 * (uKWin.xy + uKWin.zw), 0.0, 0.0); return; }\n' + (centroid ? '  }\n' : '') : ''}${cz ? `  bool cz = uCT >= 0;
   vec2 sw = carryW(sa);
   o = vec4(cz ? cauchyCol(sa, sa - uEdgeO, sw) : dcolor(sw), 1.0);` : `  o = vec4(${centroid ? `dcolorK(${id ? 'sa' : 'chainRange(sa, uGs, uGt)'}, sa, ext)` : `dcolor(${w ? 'vWm > 1.5 ? cinv(vW) : vWm > 0.5 ? vW : preSrc(vW)' : id ? 'sa' : 'chainRange(sa, uGs, uGt)'})`}, 1.0);`}
