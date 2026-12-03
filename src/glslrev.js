@@ -65,7 +65,7 @@ const GLSLRev = (() => {
   // _roots(v) lists the table's preimages of v in S (at most NB, InvOps.REV_MEMBERS) with their derivatives dz/dv, as
   // Reversion's solveD: the cells of v's bucket whose disc holds v, each series evaluated at v (a Puiseux cell's at both
   // signs of s), a point kept where it lies in its cell's box widened by the cell's tolerance e, and in S, and not
-  // within 2e of one kept; _nb and _one_b, the finite family's members in that order
+  // within 2e of one kept; _nb (the members _roots found) and _one_b, the finite family's members in that order
   function fns(P, U, NOR, NB) {
     return `#ifndef IX_REV_LIB
 #define IX_REV_LIB 1
@@ -105,31 +105,38 @@ void ${P}_roots(vec2 v) {
     o += vec2(c) * wh;
     bi = int(sc.x) + c.y * ${SUB} + c.x;
   }
-  int st = int(sc.x), cnt = int(sc.y);
+  // (a texel of the leaf's list holds four cells' numbers, read once for them; a cell's box texel, h1, only once v is in its
+  // disc; a Puiseux cell's two signs of s share one read of its coefficients, each sign's Horner as the other's)
+  int st = int(sc.x), cnt = int(sc.y), rq = -1;
+  vec4 rv = vec4(0.0);
   for (int i = 0; i < ${REV_SCAN}; i++) {
     if (i >= cnt) break;
     int r = st + i, ri = r % 4;
-    vec4 rv = ixRevT(uRevIdx, base + r / 4);
+    if (r / 4 != rq) { rq = r / 4; rv = ixRevT(uRevIdx, base + rq); }
     int c0 = ${CELL_TEXELS} * int(ri == 0 ? rv.x : ri == 1 ? rv.y : ri == 2 ? rv.z : rv.w);
-    vec4 h0 = ixRevT(uRevCells, c0), h1 = ixRevT(uRevCells, c0 + 1);
+    vec4 h0 = ixRevT(uRevCells, c0);
     int kind = int(h0.w);
     vec2 x;
     if (kind == ${KIND.pole}) { if (cx_abs(v) * h0.z < 1.0) continue; x = cinv(v); }
     else { x = v - h0.xy; if (cx_abs(x) > h0.z) continue; if (kind == ${KIND.puiseux}) x = csqrtp(x); }
-    for (int sg = 0; sg < 2; sg++) {
-      if (sg == 1 && kind != ${KIND.puiseux}) break;
-      vec2 xs = sg == 0 ? x : -x, s = vec2(0.0), ds = vec2(0.0);
-      for (int k = ${REV_K / 2 - 1}; k >= 0; k--) {
-        vec4 a = ixRevT(uRevCells, c0 + 2 + k);
-        ds = cmul(ds, xs) + s; s = cmul(s, xs) + a.zw;
-        ds = cmul(ds, xs) + s; s = cmul(s, xs) + a.xy;
+    vec4 h1 = ixRevT(uRevCells, c0 + 1);
+    bool two = kind == ${KIND.puiseux};
+    vec2 y = -x, s = vec2(0.0), ds = vec2(0.0), s2 = vec2(0.0), ds2 = vec2(0.0);
+    for (int k = ${REV_K / 2 - 1}; k >= 0; k--) {
+      vec4 a = ixRevT(uRevCells, c0 + 2 + k);
+      ds = cmul(ds, x) + s; s = cmul(s, x) + a.zw;
+      ds = cmul(ds, x) + s; s = cmul(s, x) + a.xy;
+      if (two) {
+        ds2 = cmul(ds2, y) + s2; s2 = cmul(s2, y) + a.zw;
+        ds2 = cmul(ds2, y) + s2; s2 = cmul(s2, y) + a.xy;
       }
-      vec2 d = kind == ${KIND.pole} ? -cmul(ds, cmul(x, x)) : kind == ${KIND.puiseux} ? cdiv(ds, 2.0 * xs) : ds;
-      ${P}_add(s, d, h1, S);
     }
+    vec2 d = kind == ${KIND.pole} ? -cmul(ds, cmul(x, x)) : two ? cdiv(ds, 2.0 * x) : ds;
+    ${P}_add(s, d, h1, S);
+    if (two) ${P}_add(s2, cdiv(ds2, 2.0 * y), h1, S);
   }
 }
-int ${P}_nb(Lf L) { return ixFin(L.u) ? ${NB} : 0; }
+int ${P}_nb(Lf L) { if (!ixFin(L.u)) return 0; ${P}_roots(L.u); return ${P}_n; }
 bool ${P}_one_b(inout Lf L, int b) {
   ${P}_roots(L.u);
   if (b >= ${P}_n) return false;

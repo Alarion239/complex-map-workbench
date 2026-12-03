@@ -473,6 +473,17 @@ for (const [name, expr] of [['QUAD', 'z^2+z+1'], ['RAT2', '\\frac{z^2+2z+3}{z^2-
   const c = rev ? 4 * rev.cell : 0, B = tab.BUCKETS, f32 = (x) => Math.fround(x);
   const want = [S.x0, S.y0, B / 8, B / 6, S.x0, S.y0, S.x1, S.y1, B, Math.ceil(tab.packed.counts.length / 2), 0, 0].map(f32);
   check('the REV program: its functions, its table (inv.rev, which the GL part binds), and its uInv cells (V, the buckets\' scale; S; the buckets and refBase)', !!rev && inv.rev === tab && /void ix\d+_roots\(vec2 v\)/.test(src) && src.includes('uRevCells') && want.every((x, i) => data[c + i] === x), { ok: inv.ok, reason: inv.reason, got: rev ? Array.from(data.subarray(c, c + 12)) : null });
+  // (the REV op's reads of a pixel, #2901: llvmpipe's texelFetch is software, so _roots' cost follows its count. A Puiseux
+  // cell's coefficients are read once for both signs of s, its box texel once v is in its disc, a texel of the leaf's list
+  // once for its four cells; _nb is the count of members _roots found)
+  const rP = rev ? `ix${inv.ops.indexOf(rev)}` : 'ix?', rAt = src.indexOf(`void ${rP}_roots(vec2 v) {`), rBody = rAt >= 0 ? src.slice(rAt, src.indexOf('\n}\n', rAt)) : '';
+  const reads = {
+    coefficients: rBody.split('ixRevT(uRevCells, c0 + 2 + k)').length - 1, signLoop: /for \(int sg\b/.test(rBody),
+    boxAfterDisc: rBody.indexOf('ixRevT(uRevCells, c0 + 1)') > rBody.lastIndexOf('continue;'),
+    listOnce: /if \(r \/ 4 != rq\) \{ rq = r \/ 4; rv = ixRevT\(uRevIdx, base \+ rq\); \}/.test(rBody),
+    nb: src.includes(`int ${rP}_nb(Lf L) { if (!ixFin(L.u)) return 0; ${rP}_roots(L.u); return ${rP}_n; }`),
+  };
+  check('the REV op\'s reads: one read of a cell\'s coefficients for both signs of s, its box texel after the disc test, a list texel once for four cells; _nb the members found', reads.coefficients === 1 && !reads.signLoop && reads.boxAfterDisc && reads.listOnce && reads.nb, reads);
   const pk = GLSLRev.pack(tab), T = GLSLRev.CELL_TEXELS;
   const cellOk = tab.cells.every((q, i) => {
     const o = 4 * i * T, kind = q.pole ? 2 : q.crit ? 1 : 0;
