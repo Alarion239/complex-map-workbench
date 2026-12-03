@@ -5,7 +5,7 @@
    "clock": 50,
    "reps": 2,
    "places": 4,
-   "made": "5140bbbcb81f7f9b3b7f0c4d2f64863c36321455",
+   "made": "7fea7464fc0691e11b97c3dd913f44de353dbb4c",
    "scenes": {
     "poly": {
      "frames": 144,
@@ -136,7 +136,7 @@
      "verts": 96716.5417,
      "mpx": 5.5472,
      "full": 8.875,
-     "uni": 159.1111,
+     "uni": 162.1667,
      "pass": {
       "begin": 0.9722,
       "blit": 0.9722,
@@ -174,10 +174,10 @@
       "fitDist": 0.9722,
       "landGeom": 0.9722,
       "onReady": 0.5,
-      "prestartLand": 0.0139,
-      "prestartModes": 0.0069,
+      "prestartLand": 0.0208,
+      "prestartModes": 0.0208,
       "reptPendingTake": 0.9722,
-      "warmBarStep": 0.4861
+      "warmBarStep": 0.4931
      },
      "passDraws": {
       "drawLandscape": 28.0833
@@ -284,6 +284,13 @@
      ],
      "why": "#2899: each inverse draw sets two more uniforms, uIxTieW and uIxRot",
      "made": "5140bbbcb81f7f9b3b7f0c4d2f64863c36321455"
+    },
+    {
+     "keys": [
+      "pull uni"
+     ],
+     "why": "#2942: the exp glide colour pass behind z² + 1 sets the power prefix's stop (uIxStopT, uIxStopMobOn, uIxPAccInP), which ends each side of the walk once no later member can be in front",
+     "made": "7fea7464fc0691e11b97c3dd913f44de353dbb4c"
     }
    ],
    "setup": [
