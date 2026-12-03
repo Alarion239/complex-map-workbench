@@ -1720,7 +1720,7 @@
       svCarryStrip(pane, map, b, key, carry, tail);
       return true;
     };
-    const layered = layers ? GLR.carryLayers(a, drawAll, ties ? svTieBand() : null, ties || 0) : ties ? GLR.carryResolve(svTieBand(), drawAll, ties) : null;
+    const layered = layers ? GLR.carryLayers(a, drawAll, ties ? svTieBand() : null, ties || 0, false, svGliding()) : ties ? GLR.carryResolve(svTieBand(), drawAll, ties) : null; if (layers && GLR.carryLayerState().fading) requestRender('L');
     return (layered === null ? drawAll() : layered) || standIn();
   }
   // A frame of the plane between two planes (or at rest on a plane past the colour plane, where it is u = 0): the

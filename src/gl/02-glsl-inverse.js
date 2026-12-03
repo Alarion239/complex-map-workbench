@@ -1023,9 +1023,10 @@ ${globe ? `  float a = U * (1.0 - T);
 }
 `;
   // the carried colour's layers (GLR.carryLayers): uL's layers 0 .. uN-1 front to back, alpha 1 where a layer covers the pixel,
-  // composited as the exact pass does: each layer at uA, the farthest opaque
+  // composited as the exact pass does: each layer at uA, the farthest opaque; those past uM (a moving frame's) weighted by
+  // uW, layer uM-1 at mix(1, uA, uW), so at uW 0 the frame is the moving frame's
   const CARRY_LAYERS_FS = `
-uniform highp sampler2DArray uL; uniform int uN; uniform float uA;
+uniform highp sampler2DArray uL; uniform int uN, uM; uniform float uA, uW;
 out vec4 o;
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
@@ -1035,7 +1036,7 @@ void main() {
   for (int j = 0; j < 8; j++) {
     if (j >= uN || cur.a < 0.5) break;
     vec4 nxt = j + 1 < uN ? texelFetch(uL, ivec3(p, j + 1), 0) : vec4(0.0);
-    float a = nxt.a < 0.5 ? 1.0 : uA;
+    float a = nxt.a < 0.5 ? 1.0 : j == uM - 1 ? mix(1.0, uA, uW) : uA;
     C += T * a * cur.rgb;
     T *= 1.0 - a;
     cur = nxt;
