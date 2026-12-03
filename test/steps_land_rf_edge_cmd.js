@@ -18,7 +18,7 @@ const SING = [0, -0.1];
 // (EDGE_DEG: a one-sided normal at the refined spacing against the base's one-sided one at the grid's spacing, apart by
 // the surface's curvature over a cell: at most 1.6 degrees on this patch, 2.0 on the branch point's, on lavapipe. A
 // central difference with its sample past the seam, on the other bank, is up to 5.5 degrees off here. RF_WAIT: the
-// refinement's still wait, its levels read back and its groups built, on lavapipe)
+// refinement's levels read back and its groups built, on lavapipe)
 const EDGE_DEG = 3.5, RF_WAIT = 30000;
 await view(1440, 900, false, false);
 const ns = 'landrfedge' + Date.now();

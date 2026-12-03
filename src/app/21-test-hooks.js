@@ -1112,9 +1112,9 @@
 
   // TEST-HOOK (dropped from the published page by build.py)
   // (the test hooks go on: a block of their own, as t_publish caps a block's length)
-  // The still carried frame's refinement (GLR.carryRfStats, carryRefine): {passes: the levels passes made since the page
-  // opened, pending: the last carried frame is still and its refinement is not all built, trace: with a reset, the
-  // passes since, each {u: the glide's place, N: its grid's points a side, polar: a patch's}, grids: the last frame's
+  // The carried frames' refinement (GLR.carryRfStats, carryRefine): {passes: the levels passes made since the page
+  // opened, pending: the last carried frame's refinement is not all built or not from its own levels, trace: with a reset, the
+  // passes since, each {u: the glide's place, N: its grid's points a side, polar: a patch's, late: in a frame whose state moved}, grids: the last frame's
   // refined grids, {name: {cells: refined, maxL: the largest level along x or y, drop: the levels the budget took off every
   // cell (rfPlan), want: the levels asked for, with their counts}}, held: the GL bytes the carried grids' refinement
   // holds (GLR.carryRfBytes)}. reset: a new trace

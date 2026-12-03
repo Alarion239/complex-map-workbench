@@ -33,10 +33,11 @@
 // (vi') with the carried refinement off (GLR._lw.noCarryRf), B's inner far ring held at u = .5 keeps triangles off by
 //     more than TOL px: (vi) reads the refinement;
 // (vii) a still frame is refined once: a redraw of B held at u = .5 makes no new levels pass;
-// (viii) a frame that moves is never refined: a glide of A played live (clock) from w₁ back to z makes no levels pass at a
-//     place between the two planes;
-// (ix) a pause shorter than the still wait (CARRY_STILL_MS, 350 ms) is not refined: B's thread placed at six places
-//     PAUSE_MS apart and then left makes no levels pass at the first five, and does at the last;
+// (viii) a frame that moves is refined (#2985): a glide of A played live (clock) from w₁ back to z makes levels passes at
+//     places between the two planes, each late (in a frame whose carried state moved: its levels read back fenced while
+//     the last ones read stand in);
+// (ix) a scrub's places are refined, and the place it is left at in its own levels: B's thread placed at six places
+//     PAUSE_MS apart and then left makes a levels pass at each, and at the last one that is not late;
 // (x) an orbit keeps the refinement: A parked on w₁ and refined, a left drag across the pane draws its refined grids in
 //     the middle of the drag, and once it is let go at rest it stands again within ORBIT_RF_MS;
 // (xi) a Landscape frame with no carried grids frees the carried refinement: A jumped from w₁ to plane z at once (go,
@@ -102,20 +103,20 @@ const JUMP_MISSED_MAX = 55;            // B's outer far ring at u = .5: the jump
 const chord = (o = '') => evJson(`JSON.stringify(__cmwLandChordPx(${o}))`, LIM);
 // the carried refinement's record (__cmwLandRf: {passes, pending, trace, grids}), null without the hook; reset: a new trace
 const rfOf = (reset = false) => evJson(`JSON.stringify(window.__cmwLandRf ? __cmwLandRf(${reset}) : null)`);
-// (a still frame's refinement lands a frame or two after the still wait, 350 ms: its levels are read back fenced. A
+// (a frame's refinement at rest is built at once once its programs have run, else a frame or two later: its levels read back fenced. A
 // frame's first refinement over every grid, paced by the renderer, takes 28 to 31 s on lavapipe on 4 cores (#2691), and a
 // carry whose places have no period draws its inner far ring twice (drawFarRings), so the wait is 60 s, as the suite's
 // other waits for that kind of work)
 const RF_WAIT = 60000;
 const RF_SHARE = 0.05;                 // (vi): the share of the unrefined frame's off triangles a refined frame may keep
 const ORBIT_PX = 48, ORBIT_STEPS = 8;  // (x): a left drag across the pane, in moves
-// (x): once the button is up, A's refinement stands within ORBIT_RF_MS: it makes no levels pass (the scale stays the fitted one) and is drawn again once
-// the camera has stood still carryStill's 350 ms. A drag let go while it still moves leaves the camera turning on its momentum (0.9 a frame until it is
+// (x): once the button is up, A's refinement stands within ORBIT_RF_MS: built at the fitted scale as the orbit starts, which stands while the camera
+// moves, and again at the new scale once the camera stands still. A drag let go while it still moves leaves the camera turning on its momentum (0.9 a frame until it is
 // under 1e-4, about 50 frames, camSpin); on a machine whose frames take 0.6 s (lavapipe) that is 30 s, so the drag is let go at rest
 const ORBIT_RF_MS = 10000;
 const frames = () => ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
 const mouse = (type, x, y, o = {}) => send('Input.dispatchMouseEvent', Object.assign({ type, x, y, button: 'none', pointerType: 'mouse' }, o));
-const PAUSE_MS = 250, PAUSES = [0.3, 0.32, 0.34, 0.36, 0.38, 0.4];   // (ix): a scrub's pauses, shorter than the still wait
+const PAUSE_MS = 250, PAUSES = [0.3, 0.32, 0.34, 0.36, 0.38, 0.4];   // (ix): a scrub's places, PAUSE_MS apart
 const refined = (max = RF_WAIT) => settled({ max, until: '!!window.__cmwLandRf && !__cmwLandRf().pending && __cmwLandRf().passes > 0' });
 // the grids with triangles off by more than TOL px: {name: {off, offL, worst, at, atL}}; and the triangles off in all
 const offGrids = (rows) => Object.fromEntries(Object.entries(rows || {}).filter(([, r]) => r.off > 0).map(([k, r]) => [k, { off: r.off, offL: r.offL, worst: r.worst, at: r.at, atL: r.atL }]));
@@ -238,7 +239,7 @@ await ev(`__cmwSteps({ clock: 0 }); 1`);
 {
   const rf = await rfOf(), mid = rf ? rf.trace.filter((t) => t.u > 1e-6 && t.u < 1 - 1e-6) : null;
   info.A.played = { ok: playedA.ok, rf };
-  ok('A, a glide played live from w₁ to z (viii): no levels pass at a place between the planes', playedA.ok && !!rf && mid.length === 0, { played: playedA, mid });
+  ok('A, a glide played live from w₁ to z (viii): levels passes at places between the planes, each late', playedA.ok && !!rf && mid.length > 0 && mid.every((t) => t.late), { played: playedA, mid: mid && mid.slice(0, 8), n: mid && mid.length });
 }
 
 // ---- B: the default page, Everywhere, T = w₂
@@ -296,10 +297,10 @@ await rfOf(true);
 await ev(`(${JSON.stringify(PAUSES.slice(1))}).forEach((x, k) => setTimeout(() => __cmwSteps({ x }), ${PAUSE_MS} * (k + 1))), 1`);
 await settled({ max: 60000, until: `Math.abs(__cmwSteps().x - ${PAUSES[PAUSES.length - 1]}) < 1e-6 && !__cmwLandRf().pending && __cmwLandRf().passes > 0` });
 {
-  const rf = await rfOf(), at = (x) => (rf ? rf.trace.filter((t) => Math.abs(t.u - x) < 1e-4).length : null);
-  const early = PAUSES.slice(1, -1).map(at), last = at(PAUSES[PAUSES.length - 1]);
-  info.B.pauses = { early, last, trace: rf && rf.trace.map((t) => +t.u.toFixed(4)) };
-  ok(`B (ix): a scrub's pauses of ${PAUSE_MS} ms make no levels pass, and the place it is left at does`, !!rf && early.every((n) => n === 0) && last > 0, info.B.pauses);
+  const rf = await rfOf(), at = (x) => (rf ? rf.trace.filter((t) => Math.abs(t.u - x) < 1e-4) : []);
+  const early = PAUSES.slice(1, -1).map((x) => at(x).length), last = at(PAUSES[PAUSES.length - 1]);
+  info.B.pauses = { early, last: last.map((t) => (t.late ? 'late' : 'own')), trace: rf && rf.trace.map((t) => +t.u.toFixed(4)) };
+  ok(`B (ix): a scrub's places ${PAUSE_MS} ms apart each make a levels pass, and the place it is left at one in its own levels`, !!rf && early.every((n) => n > 0) && last.some((t) => !t.late), info.B.pauses);
 }
 
 // ---- C: z³ parked on w₁, coloured from z: a carry with no jump

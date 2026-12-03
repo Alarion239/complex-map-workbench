@@ -904,7 +904,7 @@
     // TEST-HOOK (dropped from the published page by build.py)
     // (walls tests) api._lw: { noRef: the refinement off, minPx: its smallest triangle in px; farN: the carry's far rings
     // at these points a side, [inner, outer], for a reference frame (test/steps_land_chord_cmd.js); noJump: no jump rule
-    // (J 0): the carried grids keep their triangles across a jump; noCarryRf: a still carried frame is not refined; farDepth:
+    // (J 0): the carried grids keep their triangles across a jump; noCarryRf: the carried frames are not refined; farDepth:
     // the far rings by depth alone, without the stencil, and noAlone: without their second pass (steps_land_chord_cmd) }
     Object.assign(dbg, api._lw || {});
     // TEST-HOOK
@@ -945,7 +945,7 @@
     }
     // (the far patches, the last: their own textures)
     if (st.carry && !hs && hd) for (const [k, polar] of (st.carry.far || []).slice(0, CARRY_FAR_N.length).entries()) farPatches.push({ polar, N: farN(k), o: carryHeights(st, farN(k), mode, H, mu, aspect, polar, landPP[CARRY_POLES + k] || (landPP[CARRY_POLES + k] = {}), carryJump) });
-    // (a still carried frame's grids refined, carryRefineFrame; else on the screen the carried refinement goes)
+    // (a carried frame's grids refined, carryRefineFrame; else on the screen the carried refinement goes)
     if (st.carry && !hs && hd) info.carriedRf = carryRefineFrame(st, rf, hd, farPatches, pp, { N, mode, H, mu, aspect, box, off: !!dbg.noCarryRf });
     else if (!st.full && !st.card) carryRfDrop();
     if (!hd) return info;
