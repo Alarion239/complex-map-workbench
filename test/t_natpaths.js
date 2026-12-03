@@ -298,6 +298,11 @@ for (const cut of [0, 360, 180, 90]) {
   check('gzNear: a pole nearer p than every circle tried gives no series', NatPaths.gzNear(pole, p0, pole(p0), lamPole, false) === null);
   const lone = (z) => (z.re === 0 && z.im === 0 ? C(1, 0) : C(NaN, NaN));
   check('gzNear: an f with no finite value off p gives no series', NatPaths.gzNear(lone, p0, C(1, 0), C(1, 0), false) === null);
+  // (the float32 guard: z + 1000 z³ about 0 would reach rN 0.25 by its tail, where Σ |N_j| rN^j is 63.5 and the GPU's
+  // Horner sum would cancel; its rN is halved until the sum is GZ_SUM or less. Γ's is far inside it)
+  const mag = (d) => d.N.reduce((s, c) => s * d.rN + CX.abs(c), 0), cub = NatPaths.gzNear((z) => CX.add(z, CX.scale(CX.mul(z, CX.mul(z, z)), 1000)), p0, p0, C(1, 0), true);
+  check('gzNear: the float32 guard keeps Σ |N_j| rN^j at most GZ_SUM (z + 1000 z³)', !!cub && mag(cub) <= NatPaths.GZ_SUM && cub.rN < 0.25, cub && { rN: cub.rN, sum: mag(cub) });
+  check("gzNear: Γ's series is inside the guard", mag(F.natData(S('gamma'))) <= NatPaths.GZ_SUM, mag(F.natData(S('gamma'))));
   let cells = 0;
   const A = { cell: () => { const c = cells++; return { c, v: `c${c}`, x: `c${c}.x`, y: `c${c}.y` }; } }, put = [];
   const plan = GLSLRev.gzoomPlan('F', A, '', F.GZ_NEAR, () => ({ p: C(2, 0), fp: C(1, 0), ll: C(-0.86, 0), t0: 1e-3, N: null, rN: 0 }));

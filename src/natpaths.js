@@ -410,9 +410,10 @@ const NatPaths = (() => {
   // λ e Σ_{j<GZ_NEAR} N_j e^j, N_0 = 1, λ = f′(p), for |e| < rN. gzNear's coefficients: the Cauchy sums of f over GZ_PTS
   // points on a circle about p, its radius halved from ½(1 + |p|) down to GZ_RMIN(1 + |p|) until the series matches f
   // within GZ_CHECK GZ_TOL |λ e| on circles of radius rN and rN/2, GZ_PTS / 4 points each. rN: at most half the circle's
-  // radius, and where the first term left out, |N_GZ_NEAR| rN^GZ_NEAR, is GZ_TOL. -> {N (highest first), rN}, or null
-  // (no radius gave one: the GPU takes f(x) − f(p) everywhere)
-  const GZ_NEAR = 12, GZ_PTS = 64, GZ_TOL = 1e-7, GZ_CHECK = 4, GZ_RMIN = 1e-3;
+  // radius, and where the first term left out, |N_GZ_NEAR| rN^GZ_NEAR, is GZ_TOL; then halved while Σ |N_j| rN^j is over
+  // GZ_SUM, so that the GPU's float32 Horner sum, which the check in double does not see, cancels by a few ulps at most.
+  // -> {N (highest first), rN}, or null (no radius gave one: the GPU takes f(x) − f(p) everywhere)
+  const GZ_NEAR = 12, GZ_PTS = 64, GZ_TOL = 1e-7, GZ_CHECK = 4, GZ_RMIN = 1e-3, GZ_SUM = 4;
   function gzNear(f, p, fp, lam, real) {
     const at = (r, k, j) => C(r * Math.cos((2 * PI * j * k) / GZ_PTS), r * Math.sin((2 * PI * j * k) / GZ_PTS));
     const series = (N, e) => N.reduce((s, c) => CX.add(CX.mul(s, e), c), C(0, 0));
@@ -431,7 +432,8 @@ const NatPaths = (() => {
       const next = CX.abs(N.pop());
       N[0] = C(1, 0);
       N.reverse();
-      const rN = next > 0 ? Math.min(r / 2, Math.pow(GZ_TOL / next, 1 / GZ_NEAR)) : r / 2;
+      let rN = next > 0 ? Math.min(r / 2, Math.pow(GZ_TOL / next, 1 / GZ_NEAR)) : r / 2;
+      while (N.reduce((s, c) => s * rN + CX.abs(c), 0) > GZ_SUM) rN /= 2;
       let ok = true;
       for (const q of [rN, rN / 2]) {
         for (let j = 0; j < GZ_PTS && ok; j += 4) {
@@ -571,7 +573,7 @@ const NatPaths = (() => {
   function natData(b) { return b && b.natData ? b.natData : null; }
 
 
-  return { ASH1, SQ2, coshm, acoshm, mobHom, mobHomTex, linHom, memoAt, powHom, powaHom, twoPhaseNeg, setOnePhase, NEG_INV, expHom, expHomTex, logHom, logHomTex, joukAt, joukHom, ijoukHom, joukTex, vTex, expoTex, branchOr, ends, sc, ZOOM, ZOOM_TEX, natData, genericZoomNat, gzNear, GZ_NEAR, customNat, polyNat, ratPath, ratZoomAt, ratZoomData, rationalNat, monomialOf, zerosPolesNat };
+  return { ASH1, SQ2, coshm, acoshm, mobHom, mobHomTex, linHom, memoAt, powHom, powaHom, twoPhaseNeg, setOnePhase, NEG_INV, expHom, expHomTex, logHom, logHomTex, joukAt, joukHom, ijoukHom, joukTex, vTex, expoTex, branchOr, ends, sc, ZOOM, ZOOM_TEX, natData, genericZoomNat, gzNear, GZ_NEAR, GZ_SUM, customNat, polyNat, ratPath, ratZoomAt, ratZoomData, rationalNat, monomialOf, zerosPolesNat };
 })();
 import { CX } from './cx.js';
 import { Expr } from './parse.js';
