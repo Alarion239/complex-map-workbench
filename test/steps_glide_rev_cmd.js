@@ -39,7 +39,13 @@
 //   swap); the table's S holds the disc's box grown by at least a pixel's preimage spread (√(2/s) + 4/s), not a share of
 //   the disc, so its rim keeps its coverage, and the glide is REV's;
 // - z + 3 then Γ, with the disc, Inside regions: Γ is the second step, whose input plane is not z, where the regions'
-//   box is: its glide keeps Newton's method, and no table is asked for.
+//   box is: its glide keeps Newton's method, and no table is asked for;
+// - Γ with the disc of radius 0.9, Inside regions, on a page of its own: the first glide after the page's load (its
+//   table in use) and the first after a zoom in 10 times about 0.5i (pressed as the view changes: the press waits for
+//   the view's table) each draw at least two frames strictly between the planes, none taking more than FIRST_FRAME_MS
+//   (its GLR.blit, which waits for the GPU's frame), and no NEWT roots pass, the table in use blending below the zoom's
+//   t0 (its hook's blend): below t0 its frames are the table's, through the BLEND, so the press compiles no program of
+//   Newton's method, whose compile in a frame would hold the page past the glide's time: z, then w₁ (#2901).
 // Each wait is for a condition: a frame drawn (its programs ready, none linking or pending), the plane at rest with its
 // glides made ready (invWarm), a table landed or asked for.
 // The thread is set directly (__cmwSteps({ x })). A command file for a CDP daemon (test/cdp_kit README); CI runs it in
@@ -88,7 +94,9 @@ const revNewt = async (tag, us) => {
   await ev('__cmwGlideRev({ off: false }), 1');
   await park(0);
 };
-const REV_OPS = 'AFF,REV,AFF';
+// (Γ's REV op between its affine maps, after the BLEND that mixes its preimage with the pixel below the zoom's t0: the
+// identity from t0 on, #2901)
+const REV_OPS = 'BLEND,AFF,REV,AFF';
 // (the NEWT roots passes drawn for a frame on the page or ahead of it, not a warm job's: window.__newtN, counted from
 // GLR.newtRoots once per page)
 const NEWT_COUNT = `(() => { if (!GLR.__newtWrapped) { const o = GLR.newtRoots; GLR.newtRoots = function (st) { const r = o.apply(this, arguments); if (r && r.state === 'drawn' && !(st && st.warm)) window.__newtN = (window.__newtN || 0) + 1; return r; }; GLR.__newtWrapped = true; } window.__newtN = 0; return 1; })()`;
@@ -239,10 +247,12 @@ await view(1440, 900, false, false);
       await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: b[0], y: b[1], deltaX: 0, deltaY: Math.log(3) / 0.0016 });
     }
     const w1 = await settled({ only: true, max: 60000, until: '__cmwGlideRev().awaiting && __cmwGlideRev().awaitN > 0' });
-    const n1 = (await ev('__cmwGlideRev()')).awaitN;
     let w2 = { ok: true };
     if (to) {
-      await ev(`__cmwSet('srcView', ${JSON.stringify({ cx: to.cx + pan / to.s, cy: to.cy, s: to.s })}), 1`);
+      // (the pan and the count of the waiting frames read in one evaluation: with the build held, the wait draws a frame every
+      // 250 ms of its own (revAwaitTimer), so a count read before the pan can be passed by a frame still at the zoom's camera;
+      // a frame counted after this one is drawn at the panned camera)
+      const n1 = await ev(`__cmwSet('srcView', ${JSON.stringify({ cx: to.cx + pan / to.s, cy: to.cy, s: to.s })}), __cmwGlideRev().awaitN`);
       w2 = await settled({ only: true, max: 60000, until: `__cmwGlideRev().awaiting && __cmwGlideRev().awaitN > ${n1}` });
     }
     await ev('window.__gi.wait = __giGrab(), 1');
@@ -258,7 +268,7 @@ await view(1440, 900, false, false);
     const kf = await ev('__cmwGlideRev()'), g = await ev('(() => { const g = __cmwSteps().glide; return g ? { u: g.u, ops: g.ops, s: g.view.s } : null; })()'), newt = await ev('window.__newtN');
     const fa = kf.fade && kf.fade.alphas;
     info[`waiting, ${tag}`] = { v0, to: panned, waits: [w1.ok, w2.ok], r, still, bound, newt, kf, g };
-    ok(`held at u = 0.9 and ${tag} while the view's table is built: the frame drawn meanwhile follows the camera, a pan too: within the kept layer its shapes lie where the table's frame draws them, where the frame left unmoved's do not${bound ? ` (<= ${bound[0] * 100} % and >= ${bound[1] * 100} % read otherwise)` : ''}`, w1.ok && w2.ok && (!bound || (r.n > 400 && r.over <= bound[0] && still.over >= bound[1])), info[`waiting, ${tag}`]);
+    ok(`held at u = 0.9 and ${tag} while the view's table is built: the frame drawn meanwhile (the first counted after the last camera move) follows the camera, a pan too: within the kept layer its shapes lie where the table's frame draws them, where the frame left unmoved's do not${bound ? ` (<= ${bound[0] * 100} % and >= ${bound[1] * 100} % read otherwise)` : ''}`, w1.ok && w2.ok && (!bound || (r.n > 400 && r.over <= bound[0] && still.over >= bound[1])), info[`waiting, ${tag}`]);
     ok(`held at u = 0.9 and ${tag}: no NEWT roots pass is drawn from the zoom to the end of the hand-over, and the table's frame takes over through the fade, over at least two falling frames`, newt === 0 && !!g && (g.ops || []).join(',') === REV_OPS && !!kf.fade && kf.fade.id === kf.cur.id && Array.isArray(fa) && fa.length >= 2 && fa[0] >= 0.9 && fa.every((a, i) => a > 0 && a <= 1 && (i === 0 || a < fa[i - 1])), info[`waiting, ${tag}`]);
   }
   // (a table that lands while a glide runs waits until it has ended: the build held, a zoom at rest asks for one, a press
@@ -414,5 +424,26 @@ await view(1440, 900, false, false);
   await park(1);
   const t = info.secondTable = await ev('__cmwGlideRev()');
   ok('z + 3 then Γ: no table is asked for, warmed or in use', !t.cur && !t.warm && !t.busy && !t.failed.length, t);
+}
+// ---- the first glide after the page's load and after a zoom in 10 times: frames between the planes, none held long ----
+{
+  const FIRST_FRAME_MS = 600, ns = 'grevG' + Date.now();
+  await loadView('steps', ns, { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9, ci: 0, visible: true }], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s: 90 } });
+  await ready();
+  await ev(`__cmwSteps({ scope: 'in' }), 1`);
+  await park(0);
+  await settled({ max: 180000, until: `(() => { const k = __cmwGlideRev(); return k.key > 0 && !k.busy && !k.warm; })() && __cmwSteps().invWarm && ${DRAWN}` });
+  await ev(NEWT_COUNT);
+  // (the frames drawn from the press to the glide's end: each GLR.blit's end, the thread's place and the blit's own time)
+  await ev(`(() => { const o = GLR.blit; window.__fb = null; GLR.blit = function () { const t0 = performance.now(), r = o.apply(this, arguments); if (window.__fb) __fb.push([performance.now(), __cmwSteps().x, performance.now() - t0]); return r; }; return 1; })()`);
+  const glide = async (tag, before) => {
+    await ev(`(window.__fb = [], window.__newtN = 0, ${before}, __cmwSteps({ go: 1 }), 1)`);
+    await settled({ max: 120000, until: '__cmwSteps().x === 1 && !__cmwSteps().moving' });
+    const r = info[`first glide, ${tag}`] = await ev(`(() => { const f = __fb, mid = f.filter((q) => q[1] > 0 && q[1] < 1), i0 = f.findIndex((q) => q[1] > 0), gaps = []; for (let i = Math.max(1, i0); i < f.length; i++) gaps.push(f[i][0] - f[i - 1][0]); window.__fb = null; return { frames: f.length, at: f.map((q) => [Math.round(q[0] - f[0][0]), +q[1].toExponential(2), Math.round(q[2])]), mid: mid.length, xs: mid.map((q) => +q[1].toFixed(3)), gap: Math.round(Math.max(0, ...gaps)), long: Math.round(Math.max(0, ...f.map((q) => q[2]))), newt: window.__newtN, ops: (__cmwSteps().glide || {}).ops, blend: (__cmwGlideRev().cur || {}).blend }; })()`);
+    ok(`Γ with a disc, the first glide ${tag}: at least two frames strictly between the planes, none taking more than ${FIRST_FRAME_MS} ms, and no NEWT roots pass, the table blending below t0`, r.blend === true && r.mid >= 2 && r.long <= FIRST_FRAME_MS && r.newt === 0, r);
+    await park(0);
+  };
+  await glide('after the page\'s load', '1');
+  await glide('after a zoom in 10 times about 0.5i', `__cmwSet('srcView', { cx: 0, cy: 0.5, s: 900 })`);
 }
 return { pass: !fails.length, fails, info };

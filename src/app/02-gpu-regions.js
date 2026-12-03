@@ -320,7 +320,7 @@
     if (o && goodWin(o)) {
       const ow = o.x1 - o.x0, nw = nb.x1 - nb.x0;
       const shift = Math.max(Math.abs((nb.x0 + nb.x1 - o.x0 - o.x1) / 2), Math.abs((nb.y0 + nb.y1 - o.y0 - o.y1) / 2));
-      if (!(nw / ow > 1.35 || ow / nw > 1.35 || shift > 0.3 * Math.min(ow, nw))) return;
+      if (!(nw / ow > WIN_RETAKE_ZOOM || ow / nw > WIN_RETAKE_ZOOM || shift > WIN_RETAKE_SHIFT * Math.min(ow, nw))) return;
     }
     stageWins.set(k, nb);
   }
@@ -335,7 +335,7 @@
   // imageMap/imageF: H_t of the shapes' z-plane (Image, the regions sphere).
   // (the arithmetic is src/homrange.ts; these keep their names)
   const HR = HomRange.make({ n: () => S.steps.length, stepFn, isDeriv, stepActive, stageF, rangeF, built: () => built, C, sig: () => chainSig[nSteps()] + '|' + S.steps.map((st) => st.uid || '').join(',') });
-  // the bracket a…b (S.homRange) in its normal form, or null (absent, focus k, or no step outside it)
+  // the bracket a…b (S.sv.range) in its normal form, or null (absent, focus k, or no step outside it)
   const homRangeOk = () => HR.resolve(S);
   const rangeKey = () => { const r = homRangeOk(); return r ? `${r.a}-${r.b}` : ''; };
   // the bracket's pre and post: the active steps before a and after b (at focus 0 with a bracket)
@@ -351,7 +351,7 @@
   const morphOn = () => morph.open && morphRange().steps.length > 0;
   // the step glide's chain position, which the frame loop copies into morph.T while it owns T (glideStep, 09)
   const glide = HomRange.glider();
-  // All at once (S.homAll): H_t = h_{n,t} o ... o h_{1,t} with one t in [0, 1] for every step (map mode 3); offered
+  // All at once (S.sv.all): H_t = h_{n,t} o ... o h_{1,t} with one t in [0, 1] for every step (map mode 3); offered
   // for two or more steps without a d/dz (a d/dz is an operator on the chain, not a map with a homotopy of its own).
   // morphLen: the end of the transport's time, m steps one after another, or 1.
   const allAtOnce = () => { const R = morphRange(); return HR.allAtOnce(S, R); };
@@ -388,7 +388,7 @@
   // at t = 0 as for a new focus (the play state is kept); saved unless a preview (a drag's snaps); not an undo step
   function setHomRange(r, opt = {}) {
     const before = rangeKey();
-    if (r && Number.isInteger(r.a) && Number.isInteger(r.b)) { const nr = HR.normal(r.a, r.b); if (nr) HR.write(S, nr); else deleteOpt('homRange'); } else deleteOpt('homRange');
+    if (r && Number.isInteger(r.a) && Number.isInteger(r.b)) { const nr = HR.normal(r.a, r.b); if (nr) HR.write(S, nr); else setDeform('range', null); } else setDeform('range', null);
     const after = rangeKey();
     if (before !== after || opt.force) {
       morph.T = 0; morph.seg = null; morph.u = 0;

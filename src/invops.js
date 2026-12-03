@@ -382,36 +382,17 @@ const InvOps = (() => {
   // opNewt's, and singleRoot's (inverse.js) checks
   const newtDH = (f, u) => { const h = 1e-6 * (1 + abs(u)); return scale(sub(f(add(u, C(h, 0))), f(sub(u, C(h, 0)))), 0.5 / h); };
   const newtStep = (u, w, f) => sub(u, div(sub(f(u), w), newtDH(f, u)));
-  // The region of a polynomial step's zoom path (NatPaths.ratPath's 'ratzoom', about p with λ = f′(p)) where, at t, a
-  // point w has one root of H_t = w that continues from the identity, and the others are born at infinity: {p, Rw, Rz},
-  // or null. H_t(z) = w is g(e) = T with e = t (z − p), g(e) = f(p + e) − f(p) = λ e N(e) and T = t λ^(1−t) (w − c_t),
-  // c_t = (1 − t) p + t f(p). On |e| = rN, |N(e) − 1| <= 1/3 (ratZoomData's rN), so |g| >= m = (2/3) |λ| rN there, and by
-  // Rouché |T| < m leaves one root inside |e| < rN: the one that is z = w at t = 0. The others start at infinity
-  // (z ≈ p + e_j / t, e_j the other zeros of g). Over every t′ <= t, |T(t′)| <= t max(|λ|, |λ|^(1−t)) (|w − p| + t |f(p) −
-  // p|), and the bound m (1 − t′) >= m (1 − t), so the test |w − p| < Rw = m (1 − t) / (t max(|λ|, |λ|^(1−t))) − t |f(p) − p|
-  // holds the certificate along the whole way from t = 0: there the root kept, |z − p| < Rz = rN / t, is the continuation.
-  // The factor 1 − t shrinks the region to nothing at t = 1, so the arrival is the step's own picture. (A glide leaving a
-  // plane then keeps each point's own root until the born roots arrive, a front closing in from outside, #2462)
-  // (certOn, a test hook's: false, setCertOn(false) (InvOps's, and Inverse's on the page), leaves every root a member, as
-  // a step with no certificate)
-  let certOn = true;
-  const setCertOn = (on) => { certOn = !!on; };
-  function zoomCert(b, t) {
-    const d = b.natData;
-    if (!(certOn && b.nat && b.nat.kind === 'ratzoom' && b.nat.dq === 0 && d && t > 0 && t < 1 && Number.isFinite(d.rN))) return null;
-    const la = abs(d.lam), m = (2 / 3) * la * d.rN;
-    const Rw = m * (1 - t) / (t * Math.max(la, Math.pow(la, 1 - t))) - t * abs(sub(d.fp, d.p));
-    return Rw > 0 && Number.isFinite(Rw) ? { p: d.p, Rw, Rz: d.rN / t } : null;
-  }
+  // (the region of a polynomial step's zoom path where the root that continues alone is kept, its certificate: ZoomPane.zoomCert)
+  const { zoomCert, setCertOn } = ZoomPane;
   // a polynomial zoom glide of degree 2 to 4, ops [AFF(t, (1 − t) p), op, AFF(k, c0)] (Inverse.homOps' own ops, op a
   // closed form: QUAD, RAT3, RAT4): op with zoomCert's certificate in its own coordinates, p.zc. Its input is y = (w −
   // c0) / k and its output x = p + t (z − p), so |w − p| < Rw is |y − y0| < Ry = Rw / |k| with y0 = (p − c0) / k, and the
   // root kept |x − p| < rN; zc null where there is none (the program the same: zc's cells hold Ry −1). Inside it pre()
   // keeps that root alone, each member its place m. Any other ops are as they are
-  function zoomClosed(ops, b, t, k, c0) {
+  function zoomClosed(ops, b, t, k, c0, pane) {
     const o = ops.length === 1 && b.nat && b.nat.kind === 'ratzoom' && b.nat.dq === 0 && ['QUAD', 'RAT3', 'RAT4'].includes(ops[0].kind) ? ops[0] : null;
     if (!o) return ops;
-    const c = zoomCert(b, t), zc = c && { y0: div(sub(c.p, c0), k), Ry: c.Rw / abs(k), p: c.p, rN: b.natData.rN };
+    const c = zoomCert(b, t, pane), zc = c && { y0: div(sub(c.p, c0), k), Ry: c.Rw / abs(k), p: c.p, rN: b.natData.rN };
     const kept = (y) => (m) => !zc || !(abs(sub(y, zc.y0)) < zc.Ry) || abs(sub(m.u, zc.p)) < zc.rN;
     return [Object.assign({}, o, { p: Object.assign({}, o.p, { zc }), pre: (y) => o.pre(y).filter(kept(y)) })];
   }
@@ -649,6 +630,19 @@ const InvOps = (() => {
       fam: { type: 'fin', count: REV_MEMBERS }, critical: () => null,
       pre: (w) => (isFin(w) ? tab.solveD(w).slice(0, REV_MEMBERS).map((q, m) => ONEM(q.z, q.d, { m })) : []),
     });
+  }
+  // H_t = (1 − s) id + s G (a generic zoom's path below its t0, s = t / t0, G its ops at t0; Inverse.homOps), as the first
+  // op before G's, which the walk takes last: of G's preimage y of the walk's w (pre(y, w, J): J = dy/dw, a conformal one)
+  // in blend.box (the table's S), the member (1 − s) w + s y, within s (1 − s) |G′ − 1| |G − id| of H_t's; G's others lie
+  // on its other sheets and are not H_t's (#2901). s = 1 leaves y as it is. Its forward map is the identity, so a plan's
+  // through it is G, within (1 − s) d of H_t (blend: {box, d, dp}, the table's bounds of |G − id| and |G′ − 1|): its disc
+  // (Inverse's opDisc) grows by reach, (1 − s) d / (1 − dp), so that G's image of it holds H_t's. A pre(y) with no w (a
+  // point pulled back through the plan, not a pixel's walk) has no member below t0
+  function opBlend(s, blend) {
+    const box = blend && blend.box, reach = s < 1 && blend && blend.dp < 1 ? ((1 - s) * blend.d) / (1 - blend.dp) : 0;
+    const keep = (y, w) => s === 1 || (!!w && !!box && y.re >= box.x0 && y.re <= box.x1 && y.im >= box.y0 && y.im <= box.y1);
+    const mem = (y, w, J) => (s === 1 ? ONEM(y, ONE) : ONEM(add(scale(w, 1 - s), scale(y, s)), add(C(s, 0), div(C(1 - s, 0), C(J[0], J[2])))));
+    return op('BLEND', { s, box, reach }, (u) => u, { pre: (y, w, J) => (isFin(y) && keep(y, w) ? [mem(y, w, J)] : []) });
   }
   function opQuad(a, b, c, fwd) {
     const f = fwd || ((u) => add(mul(add(mul(a, u), b), u), c)), vx = div(b, scale(a, -2));
@@ -1934,9 +1928,9 @@ const InvOps = (() => {
   }
 
   return {
-    IPOW_MAX, REV_MEMBERS, opRev, op, opAff, opMob, opIpow, opRootPow, opExp, opExpm1, opLog, asinS, acosS, asinhS, atanS, atanhS, opSin, opCos,
+    IPOW_MAX, REV_MEMBERS, opRev, opBlend, op, opAff, opMob, opIpow, opRootPow, opExp, opExpm1, opLog, asinS, acosS, asinhS, atanS, atanhS, opSin, opCos,
     opTan, opSinh, opCosh, opCoshm, opTanh, tanhAnc, tanAnc, P1, PI_, opAsin, opAcos, opAtan, opAsinh, opAcosh, opAcoshm, opAtanh,
-    opJouk, opIjouk, opConj, opQuad, opRat2, opRatN, cubicRoots, quarticRoots, ratPoly, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, opNewt, zoomCert, zoomClosed, setCertOn, newtDH, newtStep, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns: NewtRay.rimFns, newtRimApply: NewtRay.rimApply, NEWT_POL, NEWT_FD, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, newtBackK, newtGridK, newtSeedCounts, newtPolyCoeffs, newtAberthStart, newtAberth, stepOps, rationalForm, ratCritical,
+    opJouk, opIjouk, opConj, opQuad, opRat2, opRatN, cubicRoots, quarticRoots, ratPoly, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, opNewt, zoomCert, paneReach: ZoomPane.reach, zoomClosed, setCertOn, newtDH, newtStep, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns: NewtRay.rimFns, newtRimApply: NewtRay.rimApply, NEWT_POL, NEWT_FD, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, newtBackK, newtGridK, newtSeedCounts, newtPolyCoeffs, newtAberthStart, newtAberth, stepOps, rationalForm, ratCritical,
     REPT_DEG, REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH,
     REPT_ESC_GROW, reptSolve, reptCert, reptNode, reptEnclose, reptDisc, reptEscF, reptMono, reptForm, reptHead, opRept
   };
@@ -1945,5 +1939,6 @@ import { CX } from './cx.js';
 import { Expr } from './parse.js';
 import { Derivs } from './derivs.js';
 import { NewtRay } from './newtray.js';
+import { ZoomPane } from './zoompane.js';
 import { NatPaths } from './natpaths.js';
 export { InvOps };

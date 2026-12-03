@@ -106,7 +106,7 @@ const leg = async (tag) => {
 await view(1440, 900, false, false);
 await go(`http://localhost:${PORT}/test.html?ns=svmk${Date.now()}&view=steps`);
 await settled({ max: 60000, until: "typeof __cmwSteps === 'function' && !!window.GLR && !!document.getElementById('canvasL')" });
-await ev(`__cmwSet('morphPaths', false); 1`);
+await ev(`__cmwSet('paths', false); 1`);
 await ev(WRAP);
 for (const scope of ['all', 'in']) {
   await ev(`__cmwSteps({ go: 0, now: true, surf: 'sphere', scope: '${scope}' }); 1`);
@@ -127,7 +127,7 @@ for (const scope of ['all', 'in']) {
   await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(state))}); 1`);
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
   await settled({ max: 60000, until: "typeof __cmwSteps === 'function' && typeof __cmwSvGlobe === 'function' && typeof __cmwForceForward === 'function' && !!window.GLR && !!document.getElementById('canvasL')" });
-  await ev(`__cmwSet('morphPaths', false); 1`);
+  await ev(`__cmwSet('paths', false); 1`);
   await ev(WRAP);
   await ev(`__cmwForceForward(['${FWD.id}']); __cmwSteps({ go: 1, now: true, surf: 'sphere', scope: 'in', T: 0 }); 1`);
   await quiet();

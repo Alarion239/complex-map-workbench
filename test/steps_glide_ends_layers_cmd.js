@@ -38,7 +38,7 @@ for (const k of SCALES) {
   });
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
   await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR && __cmwSteps().ready.ready' });
-  await ev(`__cmwSet('morphPaths', false), __cmwSteps({ T: 0, scope: 'all', surf: 'plane' }), 1`);
+  await ev(`__cmwSet('paths', false), __cmwSteps({ T: 0, scope: 'all', surf: 'plane' }), 1`);
   const t = `×${k}`;
   ok(`×${k}: at rest on w₁`, (await rest(1)).ok, t);
   ok(`×${k}: the rest frame on w₁ is still`, await grab(t + 'r1'), t);

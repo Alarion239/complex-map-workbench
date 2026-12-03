@@ -14,7 +14,7 @@
 // For the scenes marked full (one of each op; the pace on the zoomed scenes too):
 // - the GPU's region is the CPU's: at u = TWIN_U, the pixels where the frame differs from the same frame with the
 //   certificate off (u moved by PACE_EPS) lie within TWIN_PX px of the disc |w − p| < Rw that Inverse.zoomCert gives for the
-//   step at that u (mapped by the pane's view), and at least TWIN_FILL of the disc's left-half pixels farther than TWIN_PX
+//   step at that u, with the pane's box (mapped by the pane's view), and at least TWIN_FILL of the disc's left-half pixels farther than TWIN_PX
 //   inside it differ (where √'s other sheet's copy holds the root that continues, and the far roots' colour does not);
 // - the pace: at the places a glide at Normal speed draws its frames with a 16 ms clock (SV.clock), from parked w₂ to
 //   u = PACE_U, the front is the share of the left half where the frame differs from the same frame with the certificate
@@ -22,12 +22,14 @@
 //   where H_u's degree is more than 1: below about u = 3e-4 the op reads u⁴ v⁵ as nothing, and there are no far roots to
 //   leave out), holds at most FRONT_END by u = PACE_U, and falls by at most PACE_MAX a frame, so the born roots come in
 //   over several frames, not in one (the frames' own motion, the bands moving, is in both frames of a pair, so it does
-//   not count). Zoomed out and in (the scenes with a scale s), the front falls by at most PACE_ZOOM_MAX a frame and takes
-//   at least PACE_STEPS frames from its last at FRONT_HIGH or more to its first at FRONT_LOW or less: any region where
-//   keeping the continuing root alone is sound excludes H_u's critical values, which come in from infinity like 1/u, so it
-//   shrinks like 1/u too, and with the first frames about ×1.4 apart in u a disc about the pane's size loses up to
-//   1 − 1/1.4² ≈ 0.49 of it in a frame; every zoom passes through that size, at 120 later in the glide (#2820: a
-//   pace that does not depend on the zoom);
+//   not count). At every zoom (scales 30, 120 and 480) the front also takes at least PACE_STEPS frames from its last at FRONT_HIGH or
+//   more to its first at FRONT_LOW or less. Any region where keeping the continuing root alone is sound excludes H_u's critical values,
+//   which come in from infinity like 1/u, so it shrinks like 1/u too, and with the first frames about ×1.4 apart in u a disc about the
+//   pane's size loses up to 1 − 1/1.4² ≈ 0.49 of it in a frame, at every zoom, at the u where it crosses the pane's size (#2820: a pace
+//   that does not depend on the zoom). The disc is capped by the screen pane's reach about p (InvOps.zoomCert's pane), falling with u
+//   at a pace of at most 1 − ZOOM_PANE_FALL a frame, so zoomed in (scale 480) the front is the cap's; zoomed out (30) it is the
+//   certificate's own, and the glide's time is warped through the departure (HomRange.paceWarp, svDepartWarp) so that its frames are
+//   finer in u there;
 // - timing: the pane drawn off screen about u = COST_U, COST_N times with the certificate and COST_N without, interleaved
 //   (each at a u of its own, COST_EPS apart, so each draw's plan is made with the certificate as it is set), takes a median
 //   time at most COST_MAX times the one without (the per-member test against the roots the op finds anyway).
@@ -43,8 +45,8 @@ const DEPART_MAX = 0.02, ARRIVE_MAX = 0.005, DEPART_POP = 0.5;
 // the pace: frames up to u = PACE_U, a frame each PACE_CLOCK ms; the least share of the left half the front reaches, the most
 // it holds at the last frame, and the most it may fall in a frame; the u step of the frame with the certificate off
 const PACE_U = 0.2, PACE_CLOCK = 16, FRONT_START = 0.5, FRONT_END = 0.05, PACE_MAX = 0.25, PACE_EPS = 1e-7;
-// zoomed: the most the front may fall in a frame, and the least number of frames from FRONT_HIGH to FRONT_LOW
-const PACE_ZOOM_MAX = 0.4, PACE_STEPS = 3, FRONT_HIGH = 0.8, FRONT_LOW = 0.1;
+// zoomed: the least number of frames from FRONT_HIGH to FRONT_LOW
+const PACE_STEPS = 3, FRONT_HIGH = 0.8, FRONT_LOW = 0.1;
 // the twin: the u it is read at, the margin round the disc's edge (px), the least share of the disc's left half that differs
 const TWIN_U = 0.05, TWIN_PX = 2, TWIN_FILL = 0.9;
 // the cost: COST_N draws each way, the median with the certificate at most COST_MAX times the one without
@@ -117,9 +119,9 @@ for (const sc of SCENES) {
     r.twin = await ev(`(() => {
       const St = (type, params) => ({ type, params: Object.assign(Funcs.defaults(type), params), on: true });
       const whole = Funcs.build(St('custom', { expr: ${JSON.stringify(sc.expr)}, cut: 180 })), b = whole.rec ? whole.rec.built.find((q) => q.nat && q.nat.kind === 'ratzoom') : whole;
-      const c = Inverse.zoomCert(b, ${TWIN_U});
-      if (!c) return null;
       const g = __cmwSteps().glide, v = g.view, cv = document.getElementById('canvasL'), W = cv.width, H = cv.height, dpr = W / g.w;
+      const c = Inverse.zoomCert(b, ${TWIN_U}, { x0: v.cx - g.w / 2 / v.s, x1: v.cx + g.w / 2 / v.s, y0: v.cy - g.h / 2 / v.s, y1: v.cy + g.h / 2 / v.s });
+      if (!c) return null;
       const A = window.__fc.on, B = window.__fc.off, m = ${TWIN_PX} / v.s;
       let outside = 0, inside = 0, inDiffer = 0, differ = 0;
       for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
@@ -152,7 +154,7 @@ for (const sc of SCENES) {
     }
     const fr = r.pace.front.map((f) => f[1]), fall = Math.max(0, ...fr.slice(1).map((v, k) => fr[k] - v));
     r.pace.fall = +fall.toFixed(4);
-    const fmax = sc.s ? PACE_ZOOM_MAX : PACE_MAX;
+    const fmax = PACE_MAX;
     ok(`${tag}: the pace: leaving w₂ at Normal speed, the front reaches at least ${FRONT_START} of the left half, holds at most ${FRONT_END} by u = ${PACE_U}, and falls by at most ${fmax} a frame`, xs.length >= 3 && Math.max(...fr) >= FRONT_START && fr[fr.length - 1] <= FRONT_END && fall <= fmax, r.pace);
     if (sc.s) {
       // (the front's last frame at FRONT_HIGH or more, and its first at FRONT_LOW or less after it)

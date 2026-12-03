@@ -147,8 +147,24 @@
     // 450 ms; then its gesture is undone and becomes a probe (readouts, gauge). Sliding on probes; a release without
     // sliding opens the plane menu at the ring's point. A second finger, or a move before the ring is full, cancels it.
     let hold = null, ring = null;
+    // the long press that fired (its ring is full and its gesture became a probe), kept until its input window ends: a slide that
+    // the finger made inside the window, which the page handled late, was a pan first and turns it back (HOLD_MS, undoFiredHold)
+    let fired = null;
     const PM = () => PlaneMenu;
     const endHold = () => { if (hold) { clearTimeout(hold.t); hold = null; } if (PM()) PM().ringStop(); };
+    // the ring's time by the finger's own clock, the events' timeStamp: a busy page runs its timer late and handles the slide after it
+    const HOLD_MS = () => (PM() ? 450 : 500), holdSlop = () => (PM() ? 8 : 6);
+    // (what the timer did that cannot be taken back: the pressed point's click, when sound is on)
+    const undoFiredHold = () => {
+      const f = fired;
+      fired = null;
+      if (!f || f.cancelled || !drag || drag.mode !== 'probe' || touches.size !== 1) return;
+      ring = null;
+      if (PM()) PM().ringStop();
+      sndLift(); sndHoverOff(); probe = null; probeHover = null; probeHeld = false; setHoverW(null); setReadouts(null);
+      drag = f.d0;
+      requestRender('OL', 'OR');
+    };
     cv.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'touch') {
         touches.set(e.pointerId, evXY(pane, e));
@@ -174,9 +190,10 @@
       // space the long press still opens the menu)
       const cPick = e.pointerType === 'touch' && Construct.isTool(tool) && (() => { const [px, py] = evXY(pane, e); return !!Construct.snapAt(side, px, py, { points: true, cross: true, curves: true }); })();
       if (e.pointerType === 'touch' && drag && probeable && !cPick && drag.mode !== 'cut' && drag.mode !== 'handle' && drag.mode !== 'ghandle' && drag.mode !== 'stackPress' && (drag.mode !== 'zp' || (PM() && !drag.added))) {
-        const d0 = drag, [x0, y0] = evXY(pane, e);
+        const d0 = drag, [x0, y0] = evXY(pane, e), t00 = e.timeStamp;
         endHold();
         ring = null;
+        fired = null;
         if (PM()) PM().ringStart(e.clientX, e.clientY);
         hold = { id: e.pointerId, x: x0, y: y0, ev: e, t: setTimeout(() => {
           const ev = hold && hold.ev;
@@ -192,17 +209,28 @@
           if (!PM() && !cancelled && openIntegralMenu(pane, side, x0, y0, r.left + x0, r.top + y0)) { drag = null; holdMenuT = performance.now(); setCursor(pane, side); return; }
           // the ring is full: a release without sliding opens the plane menu (up, below); sliding probes
           if (PM()) { ring = { id: ev.pointerId, x: x0, y: y0, slid: false, cancelled }; PM().ringFull(); }
+          fired = { id: ev.pointerId, x: x0, y: y0, t0: t00, d0, cancelled };
           drag = { mode: 'probe' };
           onMove(pane, side, ev);
           // (Hear the function: the long press that engages the probe plays the pressed point, spec 3.9)
           sndQueryClick(pane, side, x0, y0);
-        }, PM() ? 450 : 500) };
+        }, HOLD_MS()) };
       }
     });
     cv.addEventListener('pointermove', (e) => {
+      if (fired && e.pointerId === fired.id) {
+        // (a slide past the slop made inside the window, however late the page handles it, is a pan first: the long press never was.
+        // A busy page coalesces the moves into one event stamped with the last sample, so the samples are read one by one)
+        const f0 = fired;
+        for (const c of e.getCoalescedEvents ? e.getCoalescedEvents().concat(e) : [e]) {
+          if (c.timeStamp - f0.t0 >= HOLD_MS()) { fired = null; break; }
+          const [fx, fy] = evXY(pane, c);
+          if (Math.hypot(fx - f0.x, fy - f0.y) > holdSlop()) { undoFiredHold(); break; }
+        }
+      }
       if (hold && e.pointerId === hold.id) {
         const [x, y] = evXY(pane, e);
-        if (Math.hypot(x - hold.x, y - hold.y) > (PM() ? 8 : 6)) endHold(); else hold.ev = e;
+        if (Math.hypot(x - hold.x, y - hold.y) > holdSlop()) endHold(); else hold.ev = e;
       }
       if (ring && e.pointerId === ring.id && !ring.slid) {
         const [x, y] = evXY(pane, e);
@@ -230,6 +258,7 @@
       onMove(pane, side, e);
     });
     const up = (e) => {
+      if (fired && e.pointerId === fired.id) fired = null;
       if (hold && e.pointerId === hold.id) endHold();
       const rg = ring && e.pointerId === ring.id ? ring : null;
       if (rg) { ring = null; if (PM()) PM().ringStop(); }
@@ -319,7 +348,7 @@
     const aspect = Math.abs((nb.y1 - nb.y0) / nw - (clipWin.y1 - clipWin.y0) / ow);
     // (the first re-centre replaces init's window whatever its size: the layout settles a little taller or narrower than
     // the box init read, by less than the thresholds below)
-    if (first || !goodWin(clipWin) || nw / ow > 1.35 || ow / nw > 1.35 || shift > 0.3 * Math.min(ow, nw) || aspect > 0.15) {
+    if (first || !goodWin(clipWin) || nw / ow > WIN_RETAKE_ZOOM || ow / nw > WIN_RETAKE_ZOOM || shift > WIN_RETAKE_SHIFT * Math.min(ow, nw) || aspect > 0.15) {
       clipWin = nb;
       setOpt('clipWin', clipWin);
       requestRender('L', 'R');

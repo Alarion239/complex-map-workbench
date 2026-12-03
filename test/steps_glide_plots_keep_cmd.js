@@ -27,7 +27,7 @@ const READY = 'typeof __cmwSteps === "function" && typeof __cmwTime === "functio
 await view(1440, 900, false, false);
 await loadView('steps', 'plotskeep' + Date.now(), { shapes: [], steps: [{ type: 'dh', params: { N: 24 }, on: true }], sheets: false });
 await settled({ max: 30000, until: READY });
-await ev(`__cmwSet('morphPaths', false); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); 1`);
+await ev(`__cmwSet('paths', false); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); 1`);
 await settled({ max: 60000 });
 const plots = () => ev('__cmwSteps().plots');
 // the frame held at u with the kept layer on (keep 1) or the plots drawn fresh (keep 0), kept as tag; the plots' counts
@@ -122,7 +122,7 @@ info.cost = { kept: await ev(`(__cmwSteps({ plotsKeep: 1, x: ${MID} }), __cmwTim
 {
   await loadView('steps', 'plotskeepsig' + Date.now(), { shapes: [], steps: [{ type: 'dh', params: { N: 24 }, on: true }, { type: 'mobius', params: { a: '1', b: '0', c: '0', d: '1' }, on: true }], sheets: false });
   await settled({ max: 30000, until: READY });
-  await ev(`__cmwSet('morphPaths', false); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); 1`);
+  await ev(`__cmwSet('paths', false); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); 1`);
   await settled({ max: 60000 });
   const X = MID;
   await ev('__cmwSteps({ restPaint: 0 }); 1');
