@@ -725,7 +725,7 @@
       regionUniforms(Q, st, res.org);
       u1f(Q, 'uKPx', 4 / ((st.view.s || 1) * (st.dpr || 1)));   // (4 device px, in plane units)
       u1f(Q, 'uKLim', st.lim || 1e30);
-      keyUniforms(Q, k, st.own);
+      keyUniforms(Q, k, st.own); lipUniforms(Q, st.lip);
       u1i(Q, 'uGs', st.carry.s); u1i(Q, 'uGt', st.carry.T); dcUniforms(Q, st.carry, st.dpr || 1);
       if (Q !== mask) carryCauchy(Q, st.carry);
       if (Q === sheet || Q === mask) u1i(Q, 'uKPass', 0);
@@ -771,15 +771,16 @@
     return true;
   }
   // the sheet key's uniforms (PRE_KEY_DECL) of program Q: k {win, R, rs, sing, per}, or null (uKeyOn 0); own, the
-  // draw's share of the plane in the layers (uOwnR, its window the key's): {r, side} (side 1 the whole plane's mesh, -1
+  // draw's share of the plane in the layers (uKBandOwn.y, its window the key's): {r, side} (side 1 the whole plane's mesh, -1
   // the ring's), or null
   function keyUniforms(Q, k, own = null) {
     u1i(Q, 'uKeyOn', k ? 1 : 0);
     u1i(Q, 'uPeelOn', k && peelOn ? (peelOn > 1 ? 1 : 2) : 0); u1i(Q, 'uPeelD', PEEL_UNIT);
     const o = k && (peelOn || peelRes) && own ? own : null;
-    u1f(Q, 'uOwnR', o ? o.side * o.r : 0);
+    // (uKBandOwn: the key's band and the draw's share, one vector, as the chain's uniform slots are counted)
+    u2f(Q, 'uKBandOwn', resBand, o ? o.side * o.r : 0);
     // (uKRes: the pass, and the frame's rotation's order in pass 2; one vector, as the chain's uniform slots are counted)
-    u2i(Q, 'uKRes', k ? resOn : 0, k && resOn === 2 ? resOrd : 0); u1f(Q, 'uKBand', resBand); u1i(Q, 'uKMin', KMIN_UNIT);
+    u2i(Q, 'uKRes', k ? resOn : 0, k && resOn === 2 ? resOrd : 0); u1i(Q, 'uKMin', KMIN_UNIT);
     u1i(Q, 'uKPos', KPOS_UNIT);
     if (!k) return;
     const w = k.win, sing = (k.sing || []).slice(0, 4), sv = new Float32Array(8);

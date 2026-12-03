@@ -1639,7 +1639,7 @@
     // (read on plane src, the whole plane's mesh keeps its stretched cells past clipWin in place of a plain ring, one mesh
     // fewer: there the map is the step's homotopy alone, near the window's own past it; a pole takes the polar ring)
     // (share: below full opacity the whole plane's mesh and the plain ring each draw in front only their own share of the
-    // source points, so the layers hold each sheet once (PRE_KEY_DECL's uOwnR): the ring's is past clipWin's edge, out to
+    // source points, so the layers hold each sheet once (PRE_KEY_DECL's uKBandOwn.y): the ring's is past clipWin's edge, out to
     // two of its cells inside its outer radius, where its chords still cover the circle, with the whole plane's mesh's copy
     // behind it for a sheet the ring leaves out along a cut; the whole plane's mesh covers the plane.
     // The polar ring and the whole plane's mesh leave each other's cells out instead, svPolarSkip)
@@ -1684,7 +1684,7 @@
     const sts = lay.map((d, i) => {
       const depth = n === 1 && !svStripOn(map, b) ? 'only' : i === 0 ? 'first' : i === n - 1 && !tail && !svStripOn(map, b) ? 'last' : 'mid';
       // (preZ: under graph paper the SphereMesh keeps the source point itself as vP, not its polar coordinates)
-      return { map, view: pane.view, dpr: pane.dpr, L: d.L, skip: d.skip, scissors: d.scissors, scissor: d.scissor, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry, key, depth, lim: 0.35 * Math.max(pane.w, pane.h) / pane.view.s, preZ: d.pre && GLR.PATTERNS[S.pattern] === GLR.PATTERNS.grid, prep: null, peel: false, behind: d.behind || 0, own: d.own || null };
+      return { map, view: pane.view, dpr: pane.dpr, L: d.L, skip: d.skip, scissors: d.scissors, scissor: d.scissor, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry, key, depth, lim: 0.35 * Math.max(pane.w, pane.h) / pane.view.s, preZ: d.pre && GLR.PATTERNS[S.pattern] === GLR.PATTERNS.grid, prep: null, peel: false, behind: d.behind || 0, own: d.own || null, lip: svStripLip(map, b) };
     });
     // (every mesh's off-screen passes first, then the draws: the frame's framebuffer is left once, not once a mesh. Below full
     // opacity every covering layer shows, as the exact pass composites them: the meshes are drawn once per layer
@@ -2336,7 +2336,8 @@
   }
   // the shapes' outlines in S.shapes order: under map, open sets dashed (spec 6.5), along the curve under map; the plane
   // a glide reaches, in every frame of the glide, by the inverse pass per pixel (svReached) at opacity u (svStrokeAt);
-  // col: as the colour plot draws them (renderColor: with Outlines off, the selected shape's alone). Into the open GL
+  // col: as the colour plot draws them (renderColor: with Outlines off, the selected shape's alone). Each one's segments
+  // in the fewest pieces its image needs (outlineM), and none drawn whose image misses the pane. Into the open GL
   // frame frame, if given (the caller copies it), else a frame of their own
   function svOutlines(pane, map0, frame, col) {
     if (!frame) GLR.begin(pane.pw, pane.ph);
@@ -2346,10 +2347,10 @@
       const p = reached && reached.get(s);
       // (an open region's outline dashed as at rest, OPEN_DASH along its arc at rest: GLR.drawInverse's st.edge.dash)
       if (p) { svDrawInverse(pane, [s], [p.path], svT(), { open: true }, null, null, (x) => Object.assign(svStrokeAt(shapeStroke(x, pane.dpr, { plane: shapeStage(x) }), p.k), kindType(x) === 'area' && Region.isOpen(x) ? { dash: OPEN_DASH } : svOneWalk() ? { walk: 'use' } : {}), undefined, undefined, svCoarseOn(pane)); continue; }
-      const map = svShapeMap(s, map0), r = map && shapeGPU(s), o = r && outlineRes(map, r, pane);
-      if (!o) continue;
+      const map = svShapeMap(s, map0), r = map && shapeGPU(s), o = r && outlineRes(map, r, pane), M = o ? outlineM(map, o.rec, pane) : 0;
+      if (!M) continue;
       const dash = openDash(o.rec, map);
-      GLR.drawLines(o.res, Object.assign({ map, view: pane.view, dpr: pane.dpr, M: OUTLINE_M, cpu: () => cpuMap(map) }, shapeStroke(s, pane.dpr, { domain: svStage() === 0, plane: svStage() }), dash));
+      GLR.drawLines(o.res, Object.assign({ map, view: pane.view, dpr: pane.dpr, M, cpu: () => cpuMap(map) }, shapeStroke(s, pane.dpr, { domain: svStage() === 0, plane: svStage() }), dash));
     }
     if (!frame) GLR.blit(pane.ctx);
   }
