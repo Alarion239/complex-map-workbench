@@ -486,16 +486,17 @@ section('(c) termination and cost');
 section('(d) early stop');
 {
   const sameFront = (a, b) => a.length === b.length && a.every((x, i) => CX.abs(CX.sub(x.z, b[i].z)) <= 1e-9 * (1 + CX.abs(x.z)));
-  function trial(plan, shape, win, view, K, stride) {
+  function trial(plan, shape, win, view, K, stride, edit, eo = {}) {
     const prep = Inverse.prepare(plan, { win, shape });
     if (!prep.ok) return { forward: prep.reason };
+    if (edit) edit(prep);
     let px = 0, wrong = 0, wrongTr = 0, gap = 0, vis = 0;
     for (let j = 0; j < 516; j += stride) for (let i = 0; i < 410; i += stride) {
       const w = C(view.cx + (i + 0.5 - 205) / view.s, view.cy - (j + 0.5 - 258) / view.s);
-      const tr = Inverse.enumerate(plan, prep, w, 1 / view.s, { K, full: 60, leaves: false }).entries.slice(0, K);
+      const tr = Inverse.enumerate(plan, prep, w, 1 / view.s, { K, full: 60, leaves: false, ...eo }).entries.slice(0, K);
       if (!tr.length) continue;
       px++;
-      const r = Inverse.enumerate(plan, prep, w, 1 / view.s, { K, leaves: false });
+      const r = Inverse.enumerate(plan, prep, w, 1 / view.s, { K, leaves: false, ...eo });
       vis += r.visited;
       const got = r.entries.slice(0, K);
       if (!sameFront(got, tr)) {
@@ -521,6 +522,49 @@ section('(d) early stop');
     CASES.push([`${nm} then MOB`, [st, { type: 'mobius', params: { a: '1', b: '2', c: '0.3', d: '1+i' } }], shape, 0.5, 8]);
     if (nm !== 'ROOTPOW inf') CASES.push([`${nm} after MOB`, [{ type: 'mobius', params: { a: '1', b: '0.5', c: '0.4', d: '1-0.8i' } }, st], shape, 0.5, 8]);
   }
+  // a power prefix (#2889, prepare's stopPow): z^n between affine ops, then a window family; its stop must be on
+  const POW = [['EXP after z^2 + 1', [{ type: 'pown', params: { n: 2 } }, { type: 'add', params: { c: '1' } }, { type: 'exp' }], { kind: 'disc', c: [0.3, 0.2], r: 1.5 }],
+    ['SIN after (0.8z + 0.3i)^3', [{ type: 'affine', params: { a: '0.8', b: '0.3i' } }, { type: 'pown', params: { n: 3 } }, { type: 'sin' }], { kind: 'disc', c: [0.5, 0.2], r: 2 }],
+    ['COSH after 2z^2 - i', [{ type: 'pown', params: { n: 2 } }, { type: 'affine', params: { a: '2', b: '-i' } }, { type: 'cosh' }], { kind: 'rect', a: [-1, -1], b: [2, 1.5] }]];
+  for (const [nm, steps, shape] of POW) {
+    const { plan } = planOf(steps), win = { x0: -2, x1: 2, y0: -1.5, y1: 1.5 }, prep = Inverse.prepare(plan, { win, shape });
+    check(`power prefix ${nm}: the stop is on (stopPow)`, prep.ok && !!prep.stopPow && prep.stopOp >= 0, prep.reason || prep.stopOp);
+    CASES.push([`${nm} (power prefix)`, steps, shape, 0, 40]);
+    // a view 10^4 times the trials' finest, about the image of the shape's centre (window and pixels alike); and the
+    // leaf count with the stop on and off (stopOp -1) at the trials' first view: the stop must fire
+    let w0 = C(shape.c ? shape.c[0] : 0.5 * (shape.a[0] + shape.b[0]), shape.c ? shape.c[1] : 0.5 * (shape.a[1] + shape.b[1]));
+    for (const o of plan.ops) w0 = o.fwd(w0);
+    const sd = 3000 * 1e4, wd = { x0: w0.re - 205 / sd, x1: w0.re + 205 / sd, y0: w0.im - 258 / sd, y1: w0.im + 258 / sd };
+    for (const K of [1, 3]) {
+      const r = trial(plan, shape, wd, { cx: w0.re, cy: w0.im, s: sd }, K, 14);
+      check(`early stop ${nm} (power prefix) K=${K}, a view ×10^4 (${sd.toExponential(0)} px per unit)`, !r.forward && r.px > 0 && r.wrong === 0 && r.gap <= 0.01, r);
+    }
+    seed = 99;
+    const sv = 60 * Math.pow(50, rnd()), cxv = (rnd() * 2 - 1) * 0.8, cyv = (rnd() * 2 - 1) * 0.8;
+    const wv = { x0: cxv - 205 / sv, x1: cxv + 205 / sv, y0: cyv - 258 / sv, y1: cyv + 258 / sv };
+    const on = trial(plan, shape, wv, { cx: 0, cy: 0, s: 40 }, 1, 14), off = trial(plan, shape, wv, { cx: 0, cy: 0, s: 40 }, 1, 14, (q) => { q.stopOp = -1; });
+    console.log(`${nm.padEnd(28)} power prefix: leaves/px ${(on.vis / Math.max(1, on.px)).toFixed(1)} with the stop, ${(off.vis / Math.max(1, off.px)).toFixed(1)} without`);
+    check(`power prefix ${nm}: control: the stop visits fewer leaves than no stop, the same front`, on.px > 0 && on.px === off.px && on.vis < off.vis && on.wrong === 0 && off.wrong === 0, { on, off });
+  }
+  // a glide's ties (#2883's keep band, tieW 0.05, and the power's rotation about 0, tieRot): the front ranks every entry within the
+  // keep band of the K-th, so the power prefix's stop keeps a side open that far too (stopBand's w), as the other stops do. Views
+  // 30 to 30000 px a unit about +-1.5, the pixels over the window or over the plane at 40 px a unit (with w 0: 218 and 164 fronts
+  // wrong)
+  for (const [nm, steps, shape, ord] of [['sin(z³)', [{ type: 'pown', params: { n: 3 } }, { type: 'sin' }], { kind: 'disc', c: [0.2, 0.1], r: 2 }, 3],
+    ['exp(z²)', [{ type: 'pown', params: { n: 2 } }, { type: 'exp' }], { kind: 'disc', c: [0, 0], r: 3 }, 2]]) {
+    const { plan } = planOf(steps), eo = { tieW: 0.05, tieRot: [0, 0, ord, TAU] };
+    let px = 0, wrong = 0;
+    seed = 99;
+    for (let t = 0; t < (QUICK ? 30 : 120); t++) {
+      const sv = 30 * Math.pow(1000, rnd()), cxv = (rnd() * 2 - 1) * 1.5, cyv = (rnd() * 2 - 1) * 1.5, win = { x0: cxv - 205 / sv, x1: cxv + 205 / sv, y0: cyv - 258 / sv, y1: cyv + 258 / sv };
+      for (const K of [1, 3]) {
+        const r = trial(plan, shape, win, t % 2 ? { cx: 0, cy: 0, s: 40 } : { cx: cxv, cy: cyv, s: sv }, K, 24, null, eo);
+        if (!r.forward) { px += r.px; wrong += r.wrong; }
+      }
+    }
+    check(`power prefix ${nm}, a glide's ties (tieW 0.05, the power's rotation): the stopped walk's front is the full walk's`, px > 0 && wrong === 0, { px, wrong });
+  }
+
   for (const [name, steps, shape, cy0, views] of CASES) {
     const { plan } = planOf(steps);
     for (const K of [1, 3]) {
