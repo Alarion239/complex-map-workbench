@@ -11,10 +11,11 @@
   //   in a cell that lands SV_PRE_PX or more across in the view and spans SV_PRE_RATIO of the grid's own cells, the box of
   //   its samples, a sample cell wider: at most SV_PRE_MAX, the largest;
   // - each box meshed as the whole plane is (SV_PRE_BASE cells a side), or beside a singular point of the frame's map
-  //   log-polar about it (svPreLp), its triangles past the box and wholly inside clipWin left out, drawn behind the whole plane's mesh and in front of the outer ring (svCarryRegions). Below full
-  //   opacity its share of the layers is clipWin's alone (SV_PRE_OWN): past clipWin its fragments are copies, dropped
-  //   where the layer before holds the same point, so a sheet both draw composites once, the whole plane's in front as
-  //   at full opacity, and the grid's where the whole plane's leaves it out.
+  //   log-polar about it (svPreLp), its triangles past the box and wholly inside clipWin left out, drawn behind the
+  //   whole plane's mesh and in front of the outer ring (svCarryRegions). Below full opacity its share of the layers is
+  //   clipWin's alone (SV_PRE_OWN): past clipWin its fragments are copies, dropped where the layer before holds the same
+  //   point, so a sheet both draw composites once, the whole plane's in front as at full opacity, and the grid's where
+  //   the whole plane's leaves it out.
   // The boxes of a glide's twentieths (svPreMemo, as the ring sizes are kept) and their meshes are made by the idle job
   // (svPreAhead): first those a frame asked for (svPreWant, each under the chain it was drawn under, a sheet's copy's own),
   // then those of the glides near the thread that the carried meshes draw (no inverse plan), these only while svPreRes
