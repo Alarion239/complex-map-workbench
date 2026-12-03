@@ -34,9 +34,10 @@ const CONTROL_MIN = 0.25;
 // recording's scene of a dual op (test/newt_ab_cmd.js: the Douady-Hubbard map's)
 const DUAL = "${HD ? 'hx, d' :", DUAL_CONTROL = "${HD ? 'hx, d * 1.0000002' :", DUAL_SCENE = 'dh@';
 // The trigonometric glides' scenes (test/newt_ab_cmd.js: cos, tan, sinh and cos at ×200, through the inverse walk's arcsin and
-// arctan series), whose canvas is the target (the inverse pass draws to the canvas, 8 bits a channel: a change of a few float
-// bits hides there, a series taken out does not), and the control's edit of them: the series' threshold, |w| < 0.1 and |v| < 0.1
-// in ix_asin and ix_atan0, moved to 0, which brings the log form back for all of them.
+// arctan series). Their target is the canvas (the inverse pass draws to the canvas, 8 bits a channel): the scenes are recorded, and
+// the series' removal is seen, but a change of a few float bits is not, so this is not a bit-for-bit check of those functions. The
+// control's edit of them moves the series' threshold, |w| < 0.1 and |v| < 0.1 in ix_asin and ix_atan0, to 0, which brings the
+// log form back for all of them.
 const TRIG_SCENES = ['cos@', 'tan@', 'sinh@', 'cosx200@'];
 const TRIG = ' < 0.01) return cx_', TRIG_CONTROL = ' < 0.0) return cx_';
 // Files the recording needs in a tree that predates them.
