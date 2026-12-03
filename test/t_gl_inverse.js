@@ -351,14 +351,18 @@ for (const t of TYPES) {
   check('the carried programs hold no copy of ixPattern, the plain one one', carried.every(([, src]) => !copies(src).has('ixPattern')) && copies(prog(5, false)).get('ixPattern') === 1,
     carried.map(([k, src]) => `${k} ${copies(src).get('ixPattern') || 0}`).join(', ') + `; plain ${copies(prog(5, false)).get('ixPattern')}`);
   // (the whole plane's carried variant, IX_WHOLE: ixShapePx is its finiteness test, so it holds none of the shapes'
-  // level code, on the plane, on the globe and in the Cauchy style's variant; the plain carried one holds it)
+  // level code, on the plane, on the globe and in the Cauchy style's variant (of exp then Mobius, the default example's
+  // chain); the plain carried one holds it, measured on a chain whose leaf can reach Lambda = log z (IX_LAM, a log chain
+  // here), whose plain carried program holds the Lambda rule too)
+  const lamSteps = [St('log')], lamInfo = GLChain.build(lamSteps, lamSteps.map(Funcs.build));
+  const lamProg = (B, globe, extra) => GLR._src.invSources(B, globe, [], extra, lamInfo)[1];
   const wholes = [['plane', prog(5, false, WHOLE)], ['globe', prog(5, true, WHOLE)], ['Cauchy', prog(5, false, Object.assign({ cz: true }, WHOLE))]];
   const levelCode = (src) => ['ixKindLevel', 'ixFromGrad', 'ixDirHalf'].map((f) => copies(src).get(f) || 0);
   check('the whole plane\'s carried programs hold no copy of the shapes\' level code, the plain carried one at least one of each',
-    wholes.every(([, src]) => levelCode(src).every((k) => k === 0)) && levelCode(prog(5, false, CARRY)).every((k) => k >= 1),
-    wholes.map(([k, src]) => `${k} ${levelCode(src)}`).join(', ') + `; plain ${levelCode(prog(5, false, CARRY))}`);
+    /#define IX_LAM 1/.test(lamInfo.inverse.lib) && wholes.every(([, src]) => levelCode(src).every((k) => k === 0)) && levelCode(lamProg(5, false, CARRY)).every((k) => k >= 1),
+    wholes.map(([k, src]) => `${k} ${levelCode(src)}`).join(', ') + `; plain ${levelCode(lamProg(5, false, CARRY))}`);
   check('the whole plane\'s carried program is at least 8 KB smaller inlined than the plain carried one',
-    inline(prog(5, false, CARRY)).size - inline(prog(5, false, WHOLE)).size >= 8 * 1024, `${inline(prog(5, false, CARRY)).size} vs ${inline(prog(5, false, WHOLE)).size}`);
+    inline(lamProg(5, false, CARRY)).size - inline(lamProg(5, false, WHOLE)).size >= 8 * 1024, `${inline(lamProg(5, false, CARRY)).size} vs ${inline(lamProg(5, false, WHOLE)).size}`);
   // (SwiftShader's programs, IX_CHAIN3_CALLS: ixChain3 is three calls, the chain three times, six with a staged shape)
   const sw = (src) => copies('#define IX_CHAIN3_CALLS 1\n' + src).get('chainRange');
   check('IX_CHAIN3_CALLS: the carried program holds 3 copies of chainRange', sw(prog(5, false, CARRY)) === 3, sw(prog(5, false, CARRY)));
@@ -369,13 +373,14 @@ for (const t of TYPES) {
   // the carried colour (dcolorAt): the styles share the call sites of their wheel colours (pwheel: the first, the
   // second of Contours and Grid, Grid's third) and of the isolines whose widths scale with uDpr (iso * dfade: two shared
   // by Contours and Grid, Grid's two at g / 5), with the arguments chosen by the style; Modulus's isolines at 1 px keep
-  // their own call, and the zero lines theirs (Grid's axes, iso0; Contours' and the Tiles' |w| = 1, iso0lr)
+  // their own call, and the zero lines theirs: iso0 for Grid's axes, the real one's site shared with Contours' |w| = 1
+  // (iso0lr's terms), and iso0lr for the Tiles' |w| = 1
   const sites = (src, fn) => {
     const calls = {};
     for (const m of functions(preprocess(src).text).get(fn).body.matchAll(/\b([A-Za-z_]\w*)\s*\(/g)) calls[m[1]] = (calls[m[1]] || 0) + 1;
     return calls;
   };
-  const SITES = [['dcolorAt', { pwheel: 3, iso: 5, dfade: 5, iso0: 2, iso0lr: 2 }]];
+  const SITES = [['dcolorAt', { pwheel: 3, iso: 5, dfade: 5, iso0: 2, iso0lr: 1 }]];
   for (const [fn, want] of SITES) {
     const got = sites(one, fn);
     for (const [f, k] of Object.entries(want)) check(`${fn} calls ${f} from ${k} site${k > 1 ? 's' : ''}`, got[f] === k, `${got[f]} sites`);
@@ -391,9 +396,10 @@ for (const t of TYPES) {
     `without ${noForm.get('ixCentral') || 0}, with ${withForm.get('ixCentral') || 0}`);
   const staged = prog(5, false, STAGED);
   check('the tail rule (ixDKTail, uIxTail) in the carried program, not in the staged one', copies(one).has('ixDKTail') && !copies(staged).has('ixDKTail') && !/\buIxTail\b/.test(preprocess(staged).text));
-  const logSteps = [St('log')], logInfo = GLChain.build(logSteps, logSteps.map(Funcs.build));
-  const logProg = (extra) => GLR._src.invSources(5, false, [], extra, logInfo)[1];
-  check('a log chain\'s Lambda rule (ixDirHalf) in the carried program, not in the staged one', /#define IX_LAM 1/.test(logInfo.inverse.lib) && copies(logProg(CARRY)).has('ixDirHalf') && !copies(logProg(STAGED)).has('ixDirHalf'));
+  check('a log chain\'s Lambda rule (ixDirHalf) in the carried program, not in the staged one', copies(lamProg(5, false, CARRY)).has('ixDirHalf') && !copies(lamProg(5, false, STAGED)).has('ixDirHalf'));
+  // (and the Lambda rule only where a leaf can reach Lambda: not in the programs of exp then Mobius, IX_LAM 0, whose
+  // IX_HASLAM is false)
+  check('the Lambda rule (ixDirHalf) only in the programs of a chain with IX_LAM', /#define IX_LAM 0/.test(info.inverse.lib) && [prog(5, false), prog(5, false, CARRY), prog(5, true, CARRY), prog(8, false)].every((src) => !copies(src).has('ixDirHalf')) && copies(lamProg(5, false)).has('ixDirHalf'));
 }
 // ---- every program's stages agree on their varyings' centroid qualifier (GLSL ES 3.00 4.3.9: a mismatch fails the link) ----
 {

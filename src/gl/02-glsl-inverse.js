@@ -489,8 +489,9 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
     if (ixNonLin) ixNearAll = true;
     z = g0; dX = gx; dY = gy;
   }
-#else
-  // (the Lambda rule, at the shape's own plane: a staged program draws only the shapes of later planes)
+#elif IX_LAM
+  // (the Lambda rule, at the shape's own plane: a staged program draws only the shapes of later planes, and without
+  // IX_LAM no leaf has a Lambda, IX_HASLAM is false)
   if (IX_HASLAM(L) && abs(L.lam.x) > 60.0) {
     bool big = L.lam.x > 0.0, at0 = uShC.x > 0.5;
     float th = L.lam.y;
