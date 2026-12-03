@@ -21,7 +21,7 @@ const open = async (step, tag) => {
   const r = await K.openChain({ ns: `${tag}${Date.now()}`, steps: [Object.assign({ on: true }, step)], w: 1200, h: 800, shapes: [D1], max: 60000,
     until: 'typeof __cmwSteps === "function" && typeof __cmwSvX === "function" && typeof __cmwCutCurves === "function" && !!window.GLR' });
   if (!r.ok) throw new Error('the page hooks are not up after the navigation: ' + JSON.stringify(r));
-  await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: 'all', surf: 'plane', bare: false }), 1`);
+  await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'all', surf: 'plane', bare: false }), 1`);
 };
 const rest = async (i) => { await ev(`__cmwSteps({ go: ${i}, now: true }), 1`); return settled({ max: 120000, until: `!__cmwSteps().moving && __cmwSvX() === ${i}` }); };
 const place = async (x) => {

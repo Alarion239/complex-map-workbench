@@ -61,7 +61,7 @@ await view(1440, 900, false, false);
 for (const [name, { held: MID, path: PATH, state }] of Object.entries(CHAINS)) {
   await loadView('steps', 'svhalf' + name + Date.now(), state);
   await settled({ max: 30000, until: READY });
-  await ev(`__cmwSet('morphPaths', false); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }); 1`);
+  await ev(`__cmwSet('paths', false); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }); 1`);
   await settled({ max: 60000 });
   // ---- rest: full resolution whatever the governor says ----
   await restAt(1, name + 'rest0');
@@ -177,7 +177,7 @@ for (const [name, { held: MID, path: PATH, state }] of Object.entries(CHAINS)) {
   await view(1440, 900, false, false);
   await loadView('steps', 'svhalfedges' + Date.now(), { shapes: [{ id: 's1', kind: 'disc', c: [0.2, 0.1], r: 0.5 }, { id: 's2', kind: 'disc', c: [1, 0.5], r: 0.6, stage: 1 }], steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'add', params: { c: '1' }, on: true }], sheets: false });
   await settled({ max: 30000, until: READY });
-  await ev(`__cmwSet('morphPaths', false); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }); 1`);
+  await ev(`__cmwSet('paths', false); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }); 1`);
   await settled({ max: 60000 });
   await ev(`(() => { const o = GLR.drawInverse; window.__invDpr = { edge: [], fill: [] }; GLR.drawInverse = (st) => { (st && st.edge ? window.__invDpr.edge : window.__invDpr.fill).push(st && st.dpr); return o(st); }; return 1; })()`);
   for (const dpr of [1, 2]) {

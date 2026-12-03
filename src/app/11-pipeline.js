@@ -333,9 +333,9 @@
   function removeStep(k) {
     const name = defOf(S.steps[k - 1]).label;
     // (the deformation's range by index: a removed step leaves it, so it shrinks; a range of that step alone is dropped)
-    const hr = S.homRange ? HR.resolve(S, true) : null;
+    const hr = homRange() ? HR.resolve(S, true) : null;
     spliceSteps(k - 1, 1);
-    if (hr) { if (hr.a === k && hr.b === k) deleteOpt('homRange'); else setOpt('homRange', { a: hr.a > k ? hr.a - 1 : hr.a, b: hr.b >= k ? hr.b - 1 : hr.b }); }
+    if (hr) { if (hr.a === k && hr.b === k) setDeform('range', null); else setDeform('range', { a: hr.a > k ? hr.a - 1 : hr.a, b: hr.b >= k ? hr.b - 1 : hr.b }); }
     if (S.focus >= k) setFocusStep(Math.max(0, S.focus === k ? 0 : S.focus - 1));
     if (Number.isInteger(S.sel) && S.sel >= k) setSel(S.sel === k ? null : S.sel - 1);
     chainChanged(true);

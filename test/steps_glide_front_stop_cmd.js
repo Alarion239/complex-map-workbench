@@ -32,7 +32,7 @@ const WATCH = `(() => {
 })()`;
 for (const [k, c] of WINDOWS) for (const alpha of [1, ALPHA]) {
   await openSteps(PORT, STEPS, { shapes: [], srcView: { cx: c[0], cy: c[1], s: SCALE * k }, alpha });
-  await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: 'all', T: 0, bare: true }); 1`);
+  await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'all', T: 0, bare: true }); 1`);
   await ev(WATCH);
   for (const x of XS) {
     const at = `×${k}${c[0] || c[1] ? ` about ${c[0]} + ${c[1]}i` : ''}, Opacity ${alpha * 100} %, x ${x}`, r = info[at] = {};
