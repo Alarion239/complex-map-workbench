@@ -3333,6 +3333,7 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
     const head = glsl`${rept ? reptGlobals() : ''}#define IX_LAM ${lam ? 1 : 0}
 #define IX_MOB ${mob ? 1 : 0}
 #define IX_POW ${pow ? 1 : 0}
+#define IX_POW_EPS ${Inverse.POW_EPS}
 #define IX_ANC ${anc ? 1 : 0}
 ${anc ? INV_ANC : ''}
 uniform vec4 uInv[${S}];
