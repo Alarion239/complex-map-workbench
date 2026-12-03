@@ -1520,8 +1520,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   }
   // a ready inverse program waits for warmInverse (a variant drawn in its place, or half resolution refused)
   // (only the current chain's programs: its own, and a parked plane's own (a plan's inv marked rest, the app's invPlan);
-  // an older structure's program that was never drawn is not worth a stall)
-  const invWarmable = (e) => e.inv && (e.name === 'inv' || e.name === 'invS') && e.state === 'ready' && !sideMode && !!cur.info && !!cur.info.inverse
+  // an older structure's program that was never drawn is not worth a stall; nor is a view's no pane shows, e.offView,
+  // until a draw asks for it)
+  const invWarmable = (e) => e.inv && (e.name === 'inv' || e.name === 'invS') && e.state === 'ready' && !e.offView && !sideMode && !!cur.info && !!cur.info.inverse
     && (e.ikey === cur.info.inverse.key || (e.rest && e.chainKey === cur.key));
   // 2: a program waits for its first (full-resolution) draw; 1: only half-resolution pipelines are wanted; 0: none
   const inverseColdState = () => {
