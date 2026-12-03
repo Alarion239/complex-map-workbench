@@ -141,6 +141,24 @@ float ixEdge, ixEdgeC, ixFill;
 // forward and backward differences more than IX_BEND of the larger apart)
 bool ixNonLin;
 const float IX_BEND = 0.25;
+// (ixShapePx: a rough candidate of the band pass is one whose own float32 rounding, ixErrPx, is over IX_ROUGH_PX and over
+// IX_ROUGH_K times the frame's own, ixWErr (two ulps of the pixel's point w, in px). ixErrPx is the larger of the rounding
+// of its point at the walk's plane and of its image at the shape's plane, each two ulps in px of the footprint there; a
+// step between the two that rounds more than either is not bounded by it. Such are the far members of an exp step's
+// zoom path, v + 2 pi i k / t at a small t, whose points at plane 0 are some 1 / t away and whose chain to the shape's
+// plane places their boundary tens of px off where the front member's does. A rough candidate whose point at the walk's
+// plane rounds by IX_WIDEN_PX or more (its footprint two ulps or less, over which its differences are 0 or one ulp's
+// step), ixWide, takes them over its footprint widened to IX_DIFF_REL of its point, for its fill's level alone: it draws
+// no band, as with differences of 0 it drew none, since a footprint so widened bends with the chain (a band some px
+// wide, with ticks beside it). Below IX_WIDEN_PX they are over the footprint itself. Its band and
+// fill go to their own bucket (ixEdgeR, ixEdgeCR, ixFillR), drawn only at a pixel where no smooth candidate is found
+// (ixSmooth): a deep zoom at a point whose candidates are all rough draws as without the rule. Where a smooth candidate
+// is found, the boundary is the one it draws, as the front member's for an exp step's far members, and the rough
+// candidate adds its fill alone, farther than its rounding and the band's reach from its boundary. The magnitudes are
+// cx_abs's: length() overflows past 1.8e19 and loses a footprint under 1e-18)
+bool ixRough, ixWide, ixSmooth;
+float ixErrPx, ixWErr, ixEdgeR, ixEdgeCR, ixFillR;
+const float IX_ULP2 = 2.384e-7, IX_ROUGH_PX = 0.25, IX_ROUGH_K = 16.0, IX_DIFF_REL = 1.526e-5, IX_WIDEN_PX = 1.0;
 #endif
 uniform vec4 uClipH; uniform vec4 uClipP[16]; uniform vec4 uShBox; uniform int uIxOne;   // the clip primitive: (nIn, nHole), 2 texels per piece (the first 8 here)
 ${PAT_UNIFORMS}layout(location = 0) out vec4 o;
@@ -416,14 +434,23 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
   float cs = uShape.y == 1 ? -1.0 : 1.0;
   s = -1e38; n = vec2(0.0);
 #ifdef IX_STAGED
-  ixNonLin = false;
+  ixNonLin = false; ixRough = false; ixWide = false;
   if (uShStage > 0) {
     // (the shape's level at the point's image on its plane, along the image of the footprints)
     if (!zf) return;
     vec2 g0, gx, gy, gbx, gby;
     bool bk = uEdgeOnly == 1;
-    ixChain3(z, dX, dY, uGs, uShStage, false, bk ? 1 : 0, g0, gx, gy, gbx, gby);
+    float fp = max(max(cx_abs(dX), cx_abs(dY)), 1e-37);
+    float rt = max(IX_ROUGH_PX, IX_ROUGH_K * ixWErr);
+    ixErrPx = IX_ULP2 * cx_abs(z) / fp;
+    ixRough = bk && ixErrPx > rt;
+    ixWide = ixRough && ixErrPx >= IX_WIDEN_PX;
+    float m = ixWide ? max(1.0, IX_DIFF_REL * cx_abs(z) / fp) : 1.0;
+    ixChain3(z, m * dX, m * dY, uGs, uShStage, false, bk ? 1 : 0, g0, gx, gy, gbx, gby);
+    gx /= m; gy /= m; gbx /= m; gby /= m;
     if (!ixFin(g0) || !ixFin(gx) || !ixFin(gy)) return;
+    ixErrPx = max(ixErrPx, IX_ULP2 * cx_abs(g0) / max(max(cx_abs(gx), cx_abs(gy)), 1e-37));
+    ixRough = bk && ixErrPx > rt;
     // (the band's distance is linear in the footprints' images: where a footprint's forward and backward images differ
     // by more than IX_BEND of the larger, as about a critical value of the frame's map, whose inverse's footprint
     // grows without bound, that distance is not the pixel's: the region's sign alone, and no band, invLeaf)
@@ -578,7 +605,7 @@ void ixRangeAdd(int j, Lf L, vec2 base, vec2 p, vec2 d0, out float lo, out float
   ms = ixFin(ref) ? floor(cdiv(ref - base, p).x + 0.5) : 0.0;
   if (!(abs(ms) < 1e30)) ms = 0.0;
 #if IX_MOB
-  if (j == uIxStopOp && uIxStopMobOn) ms = ixMobCentre(base, p, ref, ms);
+  if (j == uIxStopOp && uIxStopMobOn && uIxPAccInP >= 0.0) ms = ixMobCentre(base, p, ref, ms);
 #endif
   int rk = uIxRK[j];
   if (rk == 1) {
@@ -707,6 +734,20 @@ float ixRayBoxDist(vec2 a, vec2 v, float smax) {
 // additive family at the stop op: the Mobius rule (members on an arc converging to pAcc) or the AFF rule (a proven
 // lower bound of the keys still to come on the ray z_m + s dir q)
 bool ixStopAdd(int j, vec2 p, bool goUp, vec2 umem, float dk) {
+#if IX_POW
+  // (a power prefix, uIxPAccInP < 0, InvPatterns.powStopLB: y = al u + be (uIxStopT[0]); 1 / |A1'|, 1 / n and F
+  // (uIxStopT[1]); r - F less its float32 rounding, IX_POW_EPS (r + F), glsl.js's define of the CPU twin's POW_EPS. Not
+  // in a boundary pass: a band is every candidate's, not the K front ones')
+  if (uIxStopMobOn && uIxPAccInP < 0.0) {
+#ifdef IX_STAGED
+    if (uEdgeOnly == 1) return false;
+#endif
+    vec2 y = cmul(uIxStopT[0].xy, umem) + uIxStopT[0].zw, ap = cmul(uIxStopT[0].xy, p) * (goUp ? 1.0 : -1.0);
+    if (dot(y, ap) < 0.0) return false;
+    float r = pow(cx_abs(y + ap), uIxStopT[1].y) * uIxStopT[1].x, F = uIxStopT[1].z;
+    return log2(1.0 + max(0.0, r - F - IX_POW_EPS * (r + F)) / uWinR) > dk + ixStopBand(dk);
+  }
+#endif
 #if IX_MOB
   if (uIxStopMobOn) {
     if (!ixLastFin) return false;
@@ -925,6 +966,8 @@ float invLeaf(Lf L, out bool cov) {
   if (uShStage > 0 && s > -1e37 && s < 1e37) s += uStageGrow;
   // (a footprint over which the chain bends, ixShapePx: in or out by its sign, no band; an anchor's answer, done, is
   // its own)
+  // (sLin: the level before the bend test takes its sign alone, from which a rough candidate's fill keeps away)
+  float sLin = s;
   if (!done && ixNonLin && s > -1e37 && s < 1e37) s = s > 0.0 ? 1e38 : -1e38;
   if (uEdgeOnly == 1 && s == s) {
     float on = 1.0;
@@ -932,7 +975,17 @@ float invLeaf(Lf L, out bool cov) {
       float dP = uEdgeDash.x + uEdgeDash.y, du = mod(ixArcQ * uEdgeDash.z, dP);
       on = clamp(max(min(du, uEdgeDash.x - du), du - dP) + 0.5, 0.0, 1.0);
     }
-    ixEdge = max(ixEdge, on * clamp(uEdgeW - abs(s) + 0.5, 0.0, 1.0)); ixEdgeC = max(ixEdgeC, clamp(uEdgeCW - abs(s) + 0.5, 0.0, 1.0)); ixFill = max(ixFill, clamp(s + 0.5, 0.0, 1.0));
+    float e = on * clamp(uEdgeW - abs(s) + 0.5, 0.0, 1.0), ec = clamp(uEdgeCW - abs(s) + 0.5, 0.0, 1.0), f = clamp(s + 0.5, 0.0, 1.0);
+    // (a rough candidate, ixShapePx's: its own bucket (a widened one's fill alone), and its fill alone beyond its rounding
+    // and the band's reach)
+    if (!done && ixRough) {
+      if (!ixWide) { ixEdgeR = max(ixEdgeR, e); ixEdgeCR = max(ixEdgeCR, ec); }
+      ixFillR = max(ixFillR, f);
+      if (sLin > ixErrPx + max(uEdgeW, uEdgeCW) + 0.5) ixFill = 1.0;
+    } else {
+      ixSmooth = true;
+      ixEdge = max(ixEdge, e); ixEdgeC = max(ixEdgeC, ec); ixFill = max(ixFill, f);
+    }
   }
 #endif
   bool bound = L.lvl < 1e30 && (L.lg.x != 0.0 || L.lg.y != 0.0);
@@ -1000,14 +1053,14 @@ ${globe ? glsl`  vec3 P = normalize(vP);
   ixPix = uInvScale.x;`}
   nb = 0; nCov = 0; U = 0.0; ixTailInf = false; ixTr = 1.0; ixLastOk = false; ixLastFin = false; ixLastD = 0.0; ixLastZ = vec2(0.0);
 #ifdef IX_STAGED
-  ixEdge = 0.0; ixEdgeC = 0.0; ixFill = 0.0; ixNearAll = false;
+  ixEdge = 0.0; ixEdgeC = 0.0; ixFill = 0.0; ixNearAll = false; ixWErr = IX_ULP2 * cx_abs(w) / ixPix; ixSmooth = false; ixEdgeR = 0.0; ixEdgeCR = 0.0; ixFillR = 0.0;
 #endif
 #ifdef IX_REPT
   ixRepFail = false; ixRepCap = false; ixRepUnres = false; ixRepCont = false; ixRepRim = false; ixRepFull = 0; ixRepDel = -1.0; ixRepW = w; ixRepOwn = false;
   if (ixRepKeep()) discard;
 #endif
 ${globe ? '' : '#ifdef IX_STAGED\n  if (uCoarse == 2) {\n    vec2 cu = (gl_FragCoord.xy - uVp.xy) / uVp.zw * uCoarseSz, ct = 1.0 / vec2(textureSize(uCoarseM, 0));\n    vec4 m0 = textureLod(uCoarseM, cu + ct * vec2(-1.0, -1.0), 0.0), m1 = textureLod(uCoarseM, cu + ct * vec2(1.0, -1.0), 0.0);\n    vec4 m2 = textureLod(uCoarseM, cu + ct * vec2(-1.0, 1.0), 0.0), m3 = textureLod(uCoarseM, cu + ct * vec2(1.0, 1.0), 0.0);\n    float gmin = min(min(m0.g, m1.g), min(m2.g, m3.g)), gmax = max(max(m0.g, m1.g), max(m2.g, m3.g)), rmax = max(max(m0.r, m1.r), max(m2.r, m3.r));\n    if (rmax <= 0.0 && (gmax <= 0.0 || gmin >= 1.0)) { float f = gmin * uTint.a; o = vec4(uTint.rgb * f, f); return; }\n  }\n#endif\n'}  invWalk(w);
-${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 1) { float cc = ixEdgeC * uEdgeCA, l = uCoarse == 1 && ixNearAll ? 1.0 : ixEdge * uEdgeA, f = ixFill * uTint.a; o = vec4(uEdgeC * l, l) + (vec4(uEdgeCC * cc, cc) + vec4(uTint.rgb * f, f) * (1.0 - cc)) * (1.0 - l); return; }\n#endif\n'}#ifdef IX_REPT
+${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 1) { if (!ixSmooth) { ixEdge = ixEdgeR; ixEdgeC = ixEdgeCR; ixFill = max(ixFill, ixFillR); } float cc = ixEdgeC * uEdgeCA, l = uCoarse == 1 && ixNearAll ? 1.0 : ixEdge * uEdgeA, f = ixFill * uTint.a; o = vec4(uEdgeC * l, l) + (vec4(uEdgeCC * cc, cc) + vec4(uTint.rgb * f, f) * (1.0 - cc)) * (1.0 - l); return; }\n#endif\n'}#ifdef IX_REPT
   // a pixel of a REPT search with no cover and no certified answer (a failed certificate, the node budget, a leaf
   // unresolved by its chain error): the grey no-value hatch of the plane's colouring (dcolorAt's NaN), opaque, in the
   // pane's own pixel phase (uIxRepFc: this target's origin in the pane's framebuffer); in a region mask's pass
