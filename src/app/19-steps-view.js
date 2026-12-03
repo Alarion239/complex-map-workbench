@@ -13,7 +13,7 @@
     bare: false, strip: 1,   // (a test hook's) bare: the left pane's frames draw the colour layer alone; strip 0: no strips along a cut's lips (svCarryStrip), 2: on every lip of every sheet
     poleFrameMs: 0,  // (a test hook's) a frame's pole search budget in ms, instead of SV_POLE_BUDGET when above 0 (a slow machine's): a glide frame's seed search (svPolesNow) and a held frame's tracks (svLinkHold)
     clock: null,     // (a test hook's) ms of glide or play time a frame (svFrame), else the wall clock
-    glideSheets: 0,  // (a test hook's) 1: a glide frame draws the chain as it is alone, without the other sheets' copies (svGlideSheets)
+    glideSheets: 0, polarKept: 1,  // (a test hook's) glideSheets 1: a glide frame draws the chain as it is alone, without the other sheets' copies (svGlideSheets); polarKept 0: the polar ring leaves the whole plane clipWin, not the box its mesh keeps (svPolarKeptBox)
     glideSat: 1,     // (a test hook's) 0: a glide frame with the other sheets' copies draws them in painter's order, not front to back (colour())
     glideStencil: 0, // (a test hook's) 1: the sphere draws a glide's sheet copies only where the principal sheet is not opaque (drawSphere's sheetCut)
     restPaint: 1,    // (a test hook's) 0: a glide frame leaves out the arrival plane's picture under its carried colour; any other value draws it
@@ -931,7 +931,8 @@
   // unbounded regions are). Each point z (on plane 0) is coloured with the colour plane's colour of it,
   // dcolor(f_T ∘ … ∘ f_1(z)), wherever the map takes it. Where several points land on one pixel, the one in front is
   // the tiling's own: the one nearest the window's centre, away from the map's poles (Inverse.sheetKey, svSheetKey).
-  // whole: the inverse pass draws it with the whole plane's program (GLR.packShapes), which tests no shape
+  // whole: the inverse pass draws it with the whole plane's program (GLR.packShapes), which tests no shape, and
+  // Inverse's far cover takes its speck for no hole (an entire chain's additive family covers on every side)
   const SV_ALL = { id: '__svAll', kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true, visible: true, whole: true };
   // the reason svInvPaths gives when Inside regions has no area shape to draw (a curve, a point: strokes only): nothing
   // region-wise is drawn then, so a glide frame's path reads 'none'
@@ -1298,14 +1299,14 @@
   let svPolarBuilds = 0;
   // Under a polar ring the whole plane's mesh and the ring's share the plane, each where its cells are the finer, so
   // no point is drawn twice by two meshes that place it differently (in the same depth, the worse one's straight edges
-  // would cut into the other's picture): the whole plane's inside clipWin, where its cells are uniform, h across
-  // (clipWin's larger side / 80), and, about a singular point c the ring reaches in to past rho - h, outside the disc
-  // of radius rho = h (SV_POLAR_NT / 2 pi - 1) about it, a cell inside the radius within which the ring's cells are the
-  // finer (beside a logarithm's branch point a whole-plane cell spans radii the map sends far apart); the ring's
+  // would cut into the other's picture): the whole plane's inside clipWin (its cells h across, clipWin's larger side /
+  // 80, stretching towards the edge), and, about a singular point c the ring reaches in to past rho - h, outside the
+  // disc of radius rho = h (SV_POLAR_NT / 2 pi - 1) about it, a cell inside the radius within which the ring's cells are
+  // the finer (beside a logarithm's branch point a whole-plane cell spans radii the map sends far apart); the ring's
   // everywhere else. The whole plane's keeps the triangles wholly in its share (one that reaches past clipWin is a
   // stretched outer cell, placed worse than the ring's), the ring every cell that reaches within 2h of the ring's share
-  // (a corner outside clipWin shrunk by 2h, or within rho + 2h of c), so the two overlap along the edge, the ring's
-  // drawn behind there (SV_POLAR_BEHIND).
+  // (a corner outside the box the whole plane's mesh keeps, svPolarKeptBox, shrunk by 2h, or within rho + 2h of c), so
+  // the two overlap along the edge, the ring's drawn behind there (SV_POLAR_BEHIND).
   // svPolarShare: the radius rho about the ring's centre (0: none)
   function svPolarShare(ring) {
     const w = clipWin, h = Math.max(w.x1 - w.x0, w.y1 - w.y0) / 80, rho = h * SV_POLAR_NT / (2 * Math.PI) - h;
@@ -1315,7 +1316,7 @@
   // pieces (null without them; the triangles fx leaves out are left out too). Kept per mesh (r.polarSkip)
   function svPolarSkip(r, ring, fx) {
     if (!r.mesh || !GLR.createSkip) return null;
-    const w = clipWin, { rho } = svPolarShare(ring);
+    const w = clipWin, { rho } = svPolarShare(ring); svPolarKeptOf(r, w);
     const base = fx && fx.res && fx.res.flags && fx.res.flags.length === r.mesh.tri.length / 3 ? fx.res.flags : null;
     const ex = fx && fx.extraRes && fx.res && fx.res.extra ? fx.res.extra : null;
     const key = [r.meshKey, ring.c[0], ring.c[1], rho, w.x0, w.x1, w.y0, w.y1, base || ex ? fx.mapKey : ''].join('|');
@@ -1351,7 +1352,7 @@
   // Kept per mesh (r.share: {key, skip})
   function svPolarOwnSkip(r, ring) {
     if (!GLR.createSkip) return null;
-    const w = clipWin, { h, rho } = svPolarShare(ring), key = [w.x0, w.x1, w.y0, w.y1, rho].join('|');
+    const w = svPolarKeptBox(clipWin), { h, rho } = svPolarShare(ring), key = [w.x0, w.x1, w.y0, w.y1, rho].join('|');
     if (r.share && r.share.key === key) return r.share.skip;
     const { NR, NT, dl } = r, [cx, cy] = ring.c, flags = new Float32Array(2 * NR * NT);
     const inWin = (rr, th) => { const x = cx + rr * Math.cos(th), y = cy + rr * Math.sin(th); return x > w.x0 + 2 * h && x < w.x1 - 2 * h && y > w.y0 + 2 * h && y < w.y1 - 2 * h; };

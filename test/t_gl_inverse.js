@@ -443,15 +443,21 @@ for (const [name, expr] of [['QUAD', 'z^2+z+1'], ['RAT2', '\\frac{z^2+2z+3}{z^2-
   check(`${name}: its roots come from ixQuadratic, the program's one quadratic, without ixRoots`, ops.includes(name) && info.disc === 1 && info.calls >= 2 && !info.cardano, JSON.stringify(info));
 }
 // Γ's glide by its series-reversion table (#1937): with revOf, Inverse.homOps gives its generic zoom as f's REV op between
-// two AFFs (NEWT without); the members through those ops are preimages, H_u(z) = w; the program holds the REV op's
+// two AFFs after a BLEND (NEWT without); the members through those ops are preimages, H_u(z) = w, at u = 0.5, 0.75 and
+// 0.999; below the zoom's t0 (u = 5e-4, s = u / t0, the table's blend box its S, #2901) they are (1 − s) w + s y of the
+// members y at t0 in the box, in order (the others lie on G's other sheets, thousands of units out), and their dz/dw,
+// each op's member derivative composed along the walk (a holomorphic chain: J conformal, its complex number passed to the
+// BLEND), the central difference of their places; the program holds the REV op's
 // functions and its three uInv cells (V's corner and the buckets' scale, S, the buckets and refBase); and GLSLRev.pack
 // lays the table out as its header says (each cell's disc, box, tolerance and coefficients; each bucket's cells)
 {
   const s = [St('gamma')], built = s.map(Funcs.build), b = built[0], S = { x0: -4, x1: 4, y0: -3, y1: 3 };
   const tab = Reversion.build({ f: b.f, df: (z) => CX.mul(CX.gamma(z), CX.digamma(z)), fInto: CX.gammaInto, S, V: S, tol: 0.005, K: 10, poles: b.poles });
+  tab.blend = { box: S };
   const revOf = (x) => (x === b ? tab : null), kinds = (r) => (r.ok ? r.ops.map((o) => o.kind).join(',') : 'none');
-  check('Γ\'s homotopy with a table is f\'s REV op between two AFFs; without one, NEWT', kinds(Inverse.homOps(b, 0.5, { revOf })) === 'AFF,REV,AFF' && kinds(Inverse.homOps(b, 0.5)) === 'NEWT', kinds(Inverse.homOps(b, 0.5, { revOf })));
+  check('Γ\'s homotopy with a table is a BLEND, then f\'s REV op between two AFFs; without one, NEWT', kinds(Inverse.homOps(b, 0.5, { revOf })) === 'BLEND,AFF,REV,AFF' && kinds(Inverse.homOps(b, 0.5)) === 'NEWT', kinds(Inverse.homOps(b, 0.5, { revOf })));
   let worst = 0, members = 0;
+  const walk = (t, w) => Inverse.homOps(b, t, { revOf }).ops.slice().reverse().reduce((ms, o) => ms.flatMap((m) => o.pre(m.u, w, [1, 0, 0, 1])), [{ u: w }]);
   for (const t of [0.5, 0.75, 0.999]) {
     const r = Inverse.homOps(b, t, { revOf }), H = b.hom(t);
     for (const w of [CX.C(0.7, 0.4), CX.C(-1.3, 0.2), CX.C(2.1, -1.4)]) {
@@ -462,6 +468,15 @@ for (const [name, expr] of [['QUAD', 'z^2+z+1'], ['RAT2', '\\frac{z^2+2z+3}{z^2-
     }
   }
   check('Γ\'s glide by its table: every member is a preimage (|H_u(z) − w| <= 1e-3 (1 + |w|))', members > 20 && worst <= 1e-3, { members, worst });
+  const t0 = b.natData.t0, s5 = 5e-4 / t0, low = [CX.C(0.7, 0.4), CX.C(-1.3, 0.2), CX.C(2.1, -1.4)].map((w) => ({ w, a: walk(5e-4, w), y: walk(t0, w).filter((m) => m.u.re >= S.x0 && m.u.re <= S.x1 && m.u.im >= S.y0 && m.u.im <= S.y1) }));
+  // (the walk with each member's dz/dw composed, g, passed to the BLEND as its conformal J)
+  const walkD = (t, w) => Inverse.homOps(b, t, { revOf }).ops.slice().reverse().reduce((ms, o) => ms.flatMap((m) => o.pre(m.u, w, [m.g.re, -m.g.im, m.g.im, m.g.re]).map((q) => ({ u: q.u, g: CX.mul(q.d, m.g) }))), [{ u: w, g: CX.C(1, 0) }]);
+  const dzdw = [CX.C(0.7, 0.4), CX.C(-1.3, 0.2), CX.C(2.1, -1.4)].map((w) => {
+    const h = 1e-6, a = walkD(5e-4, w), p = walk(5e-4, CX.add(w, CX.C(h, 0))), m = walk(5e-4, CX.sub(w, CX.C(h, 0)));
+    return a.map((q, i) => (p[i] && m[i] ? CX.abs(CX.sub(q.g, CX.scale(CX.sub(p[i].u, m[i].u), 1 / (2 * h)))) / CX.abs(q.g) : Infinity));
+  }).flat();
+  check('Γ\'s glide by its table below t0: its members\' dz/dw, composed through the BLEND, is the central difference of their places (within 1e-4)', dzdw.length > 0 && dzdw.every((e) => e <= 1e-4), dzdw);
+  check('Γ\'s glide by its table below t0: its members are (1 − s) w + s y of the members y at t0 in the box, in order', low.every((q) => q.a.length > 0 && q.a.length === q.y.length && q.a.every((m, i) => CX.abs(CX.sub(m.u, CX.add(CX.scale(q.w, 1 - s5), CX.scale(q.y[i].u, s5)))) <= 1e-12 * (1 + CX.abs(m.u)))), low.map((q) => [q.a.length, q.y.length]));
   const pb = [Inverse.homBuilt(b, Inverse.homOps(b, 0.5, { revOf }))], inv = GLChain.buildInverse(s, pb), rev = inv.ok && inv.ops.find((o) => o.kind === 'REV');
   const src = inv.ok ? inv.lib + inv.walker : '', data = new Float32Array(4 * (inv.slots || 1));
   if (inv.ok) inv.fill(data);

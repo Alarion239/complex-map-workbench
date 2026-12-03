@@ -1482,8 +1482,10 @@ float wabs(vec2 w) {
   // alloc false: tex already has W x H RG32F storage (a reused scratch texture)
   // (maskRGB, maskA: the frame's write mask (writeMask); the pass writes its texel's RG whatever it is)
   let rtFbo = null, maskRGB = true, maskA = true;
-  // (rgba: RGBA32F storage)
-  function runRT(P, vao, count, instances, tex, W, H, alloc = true, rgba = false) {
+  const RT_ZERO = new Float32Array(4);
+  // (rgba: RGBA32F storage; clear: tex is cleared to 0 first, for a pass whose points with nothing to write are not
+  // drawn, the fill's point pass)
+  function runRT(P, vao, count, instances, tex, W, H, alloc = true, rgba = false, clear = false) {
     gl.bindTexture(gl.TEXTURE_2D, tex);
     if (alloc) gl.texImage2D(gl.TEXTURE_2D, 0, rgba ? gl.RGBA32F : gl.RG32F, W, H, 0, rgba ? gl.RGBA : gl.RG, gl.FLOAT, null);
     if (!rtFbo) rtFbo = gl.createFramebuffer();
@@ -1495,6 +1497,7 @@ float wabs(vec2 w) {
     if (masked) gl.colorMask(true, true, true, true);
     gl.viewport(0, 0, W, H);
     u1i(P, 'uP', count); u1i(P, 'uRtW', W); u2f(P, 'uRtSz', W, H);
+    if (clear) gl.clearBufferfv(gl.COLOR, 0, RT_ZERO);
     gl.bindVertexArray(vao);
     if (instances > 0) gl.drawArraysInstanced(gl.POINTS, 0, count, instances);
     else gl.drawArrays(gl.POINTS, 0, count);
@@ -1698,12 +1701,12 @@ float wabs(vec2 w) {
     u1i(P, 'uFA', 13); u1i(P, 'uFPass', 0);
     gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, null);
     gl.activeTexture(gl.TEXTURE12);
-    runRT(P, vao, per, res.n, f.tex, W, H, alloc, true);
+    runRT(P, vao, per, res.n, f.tex, W, H, alloc, true, true);
     if (gate.two) {
       u1i(P, 'uFPass', 1);
       gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, f.tex);
       gl.activeTexture(gl.TEXTURE12);
-      runRT(P, vao, per, res.n, f.tex1, W, H, alloc1, true);
+      runRT(P, vao, per, res.n, f.tex1, W, H, alloc1, true, true);
       gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, null);
     }
     gl.activeTexture(unit);

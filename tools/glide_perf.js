@@ -4,7 +4,7 @@
 // frames it shows, the main thread's time in each frame and the GPU's, and the GL calls a frame makes.
 //
 //   node tools/glide_perf.js [--dist DIR | --url URL] [--scenes a,b,...] [--reps N] [--dpr N] [--sync 0|1] [--setup EXPR]
-//                            [--until EXPR] [--prof] [--label L] [--out FILE]
+//                            [--until EXPR] [--read EXPR] [--prof] [--label L] [--out FILE]
 //   node tools/glide_perf.js --frames [--scales f,f,...] [--centre x,y] [--half MS] [--shots DIR] [--dist DIR | --url URL]
 //                            [--scenes ...] [--dpr N] [--setup EXPR] [--label L] [--out FILE]
 //
@@ -21,12 +21,14 @@
 //              no probe runs), "__cmwHideStrokes(true)" (no outlines or pulled-back regions)
 // --until EXPR a page expression waited for (at most 180 s) after --setup, before the glides: e.g. a table or program the
 //              glides should find ready ("__cmwSteps().ready.ready")
+// --read EXPR  a page expression read after each scene's glides, kept as probe.read (e.g. "GLR.bandWalks")
 // --prof       a V8 CPU profile over the glides, <label>.<scene>.cpuprofile beside --out (open it in Chrome's DevTools)
 // --label L    the name of this run in the output lines (default: the name of the folder that holds dist/, e.g. a worktree's;
 //              'url' with --url)
 // --out FILE   the results as JSON (per scene: the rows below, gl: calls per frame, seq: each glide's frame ms, probe: the
 //              render-ahead state at the end: the chain's cost, its plan, the last motion's frames drawn ahead and the probe's log,
-//              and half: the half-resolution governor's frames at each size, __cmwSteps().half, where the build has it)
+//              and half: the half-resolution governor's frames at each size, __cmwSteps().half, where the build has it; perFrame:
+//              each glide's shown intervals, drawn-frame intervals and the governor's readings, frame by frame: perFrame below)
 // --frames     the smoothness check instead of the timings (tools/glide_frames.js, #2826): per scene and srcView scale, a glide
 //              0 -> last plane and back at a fixed glide clock (1/60 s a frame), every frame of the left pane read, and its breaks
 //              reported: pops (a one-frame spike of the change per unit of x), still changes (the picture changes while x does
@@ -94,6 +96,12 @@ const INJECT = fs.readFileSync(path.join(ROOT, 'test', 'regress', 'perf', 'injec
 
 const q = (a, p) => { if (!a.length) return NaN; const s = a.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * (s.length - 1) + 0.5))]; };
 const r1 = (x) => Math.round(x * 10) / 10;
+// each glide's frames one by one: vint, the shown intervals; ints, the intervals of the frames that drew; reads, the half-resolution
+// governor's own readings (__cmwSteps().half.log: t from the glide's first reading, int and gpu the ms it read, over and under its
+// verdict, lv the level it was read at, level the level the frame was drawn at, after the reading and the floor), null on a build
+// without the log
+const perFrame = (G) => G.map((g) => ({ vint: g.vint.map(r1), ints: g.ints.map(r1),
+  reads: g.reads && g.reads.map((x, i, a) => ({ t: r1(x.t - a[0].t), int: x.int == null ? null : r1(x.int), gpu: x.gpu == null ? null : r1(x.gpu), over: x.over, under: x.under, lv: x.lv, level: x.level })) }));
 
 // the page base (a served dist or --url) for the options o -> { base, close }
 async function pageBase(o) {
@@ -141,7 +149,7 @@ async function main() {
   const scenes = opt('scenes', 'poly,rat,def,pull,land,defin').split(',');
   for (const s of scenes) if (!RUNS[s]) throw new Error(`no scene ${s}: ${Object.keys(RUNS).join(', ')}`);
   const FRAMES = argv.includes('--frames'), SCALES = opt('scales', '0.25,1,4,20,40,200').split(',').map(Number), CENTRE = opt('centre', null), SHOTS = opt('shots', null), HALF = opt('half', null);
-  const REPS = +opt('reps', '3'), DPR = +opt('dpr', '1'), SYNC = opt('sync', '1') === '1', SETUP = opt('setup', ''), UNTIL = opt('until', ''), PROF = argv.includes('--prof');
+  const REPS = +opt('reps', '3'), DPR = +opt('dpr', '1'), SYNC = opt('sync', '1') === '1', SETUP = opt('setup', ''), UNTIL = opt('until', ''), READ = opt('read', ''), PROF = argv.includes('--prof');
   const OUT = opt('out', null), LABEL = opt('label', o.url ? 'url' : path.basename(path.dirname(path.resolve(o.dist || path.join(ROOT, 'dist')))));
   const { base, close } = await pageBase(o);
   const B = await launch({ inject: COUNT + '\n' + INJECT, dpr: DPR });
@@ -170,12 +178,15 @@ async function main() {
         const glide = async (to) => {
           const gl0 = await B.ev('Object.assign({}, __glc)');
           await B.ev('__sampStart(() => __cmwSteps().x)');
+          // (the half-resolution governor's readings of this glide: its log emptied; a build without the hook ignores it)
+          await B.ev('(__cmwSteps({ halfLog: true }), 1)');
           const a = await B.ev(`(__perf.sync = ${SYNC}, performance.now())`);
           await go(to);
           await B.until(`!(${MOVING})`, 60000, 16);
           const b = await B.ev('performance.now()');
           const smp = await B.ev('__sampStop()');
           const gl1 = await B.ev('Object.assign({}, __glc)');
+          const reads = await B.ev('(h => (h && h.log) || null)(__cmwSteps().half)').catch(() => null);
           const fr = await B.ev(`__perf.frames.filter((f) => f.ts >= ${a} - 1 && f.t0 <= ${b}).map((f) => [f.ts, f.t0, f.t1, f.cpu, f.gpu, f.draws])`);
           // (the frames that drew)
           const drawn = fr.filter((f) => f[5] > 0 || f[3] > 1.5);
@@ -188,7 +199,7 @@ async function main() {
           for (let i = 1; i < vis.length; i++) vint.push(vis[i] - vis[i - 1]);
           const gl = {};
           for (const k of Object.keys(gl1)) gl[k] = gl1[k] - gl0[k];
-          return { wait: mv, vint, mdur: vis.length ? vis[vis.length - 1] - a - mv : 0, n: drawn.length, ints, cpu: drawn.map((f) => f[3]), gpu: drawn.map((f) => f[4]), gl };
+          return { wait: mv, vint, mdur: vis.length ? vis[vis.length - 1] - a - mv : 0, n: drawn.length, ints, cpu: drawn.map((f) => f[3]), gpu: drawn.map((f) => f[4]), gl, reads };
         };
         const first = await glide('last');
         await settle(B, 10000);
@@ -210,8 +221,8 @@ async function main() {
           vint50: r1(q(all('vint'), 0.5)), vint95: r1(q(all('vint'), 0.95)), vintMax: r1(Math.max(0, ...all('vint'))),
           frames: nfr, int50: r1(q(all('ints'), 0.5)), int95: r1(q(all('ints'), 0.95)),
           cpu50: r1(q(all('cpu'), 0.5)), cpu95: r1(q(all('cpu'), 0.95)), gpu50: r1(q(all('gpu'), 0.5)), gpu95: r1(q(all('gpu'), 0.95)),
-          gl: glPer, seq: G.map((g) => g.gpu.map((x, i) => r1(x + g.cpu[i]))),
-          probe: await B.ev('(() => { const s = __cmwSteps(); return { cost: s.aheadCost, plan: s.aheadPlan, ahead: s.ahead, probe: s.aheadProbe, half: s.half }; })()').catch(() => null),
+          gl: glPer, seq: G.map((g) => g.gpu.map((x, i) => r1(x + g.cpu[i]))), perFrame: perFrame(G),
+          probe: await B.ev(`(() => { const s = __cmwSteps(); return { cost: s.aheadCost, plan: s.aheadPlan, ahead: s.ahead, probe: s.aheadProbe, half: s.half${READ ? `, read: (${READ})` : ''} }; })()`).catch(() => null),
           exceptions: B.logs().filter((l) => l.t === 'EXC').map((l) => l.m).slice(0, 3),
         };
         out[key] = res;
@@ -228,5 +239,5 @@ async function main() {
   if (OUT) fs.writeFileSync(OUT, JSON.stringify(out, null, 1));
 }
 
-module.exports = { SC, RUNS, BASE, MOVING, stateOf, serve, pageBase, openRun, stepsScene, settle };
+module.exports = { SC, RUNS, BASE, MOVING, stateOf, serve, pageBase, openRun, stepsScene, settle, perFrame };
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });
