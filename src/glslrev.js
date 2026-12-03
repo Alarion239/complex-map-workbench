@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 // GLSL text of the inverse pass's REV op (InvOps.opRev, #1937): f⁻¹ by a series-reversion table (Reversion.build's),
-// read from two textures, and the packing of a table into them.
+// read from two textures, and the packing of a table into them; and the forward path it inverts (gzoomPlan).
 // The table's cells: uRevCells (RGBA32F, REV_W texels a row), CELL_TEXELS texels a cell:
 //   0: (v_c.re, v_c.im, rho, kind), kind 0 a Taylor cell (its disc |v − v_c| <= rho), 1 a Puiseux one (the same disc,
 //      the series in s = √(v − v_c), both signs), 2 a pole's (its disc |v| >= 1/rho, the series in 1/v);
@@ -166,6 +166,38 @@ bool ${P}_one_b(inout Lf L, int b) {
     put(c, p.s, 0, 0, 0);
     put(c + 1, b ? b.x0 : -1e30, b ? b.y0 : -1e30, b ? b.x1 : 1e30, b ? b.y1 : 1e30);
   }
-  return { REV_W, REV_K, CELL_TEXELS, REV_SCAN, KIND, SUB, SPLIT_DEPTH, SLOTS, revFits, pack, values, fns, blendFns, blendValues };
+  // The forward path the REV op inverts, Funcs' generic zoom (NatPaths.genericZoomNat), as GLChain's natPlan of it:
+  // {own1, h (the body of h(z, t)), write (the cells' values)}. Its cells (A.cell()): p, f(p), log λ (λ = f′(p)), (t₀, rN),
+  // then the K coefficients N of f's series at p (highest first, NatPaths.gzNear; rN 0 without them). Within
+  // |e| < rN, e = t(z − p), the path is (1 − t) p + t f(p) + λ^t (z − p) Σ N_j e^j, with no f(x) − f(p) to cancel in
+  // float32; elsewhere (1 − t) p + t f(p) + λ^{t−1} (f(p + e) − f(p)) / t, f called once (FXC inlines every call, and a
+  // formula's f can be tens of KB), at the point, and at t = 1, where the path is f(z) itself. Below t₀ the values are
+  // H(t₀)'s, blended to z. K 0: no series, the quotient everywhere (GLChain's build over its cap). natData(b): built step
+  // b's data
+  function gzoomPlan(P, A, T0, K, natData) {
+    const p = A.cell(), fp = A.cell(), ll = A.cell(), g = A.cell(), N = Array.from({ length: K }, () => A.cell());
+    const near = N.map((c, j) => `${j ? '    n = cmul(n, e) + ' : '    vec2 n = '}${c.v};`).join('\n');
+    return {
+      own1: true,
+      h: `${T0}float t0 = ${g.x}, tt = t == 1.0 ? 1.0 : max(t, t0);
+  vec2 u = z - ${p.v}, e = u * tt, h;
+  ${K ? `if (t < 1.0 && cx_abs(e) < ${g.y}) {
+${near}
+    h = ${p.v} * (1.0 - tt) + ${fp.v} * tt + cmul(cexp(${ll.v} * tt), cmul(u, n));
+  } else ` : ''}{
+    vec2 fa = ${P}_f(t == 1.0 ? z : ${p.v} + e);
+    if (t == 1.0) return fa;
+    h = ${p.v} * (1.0 - tt) + ${fp.v} * tt + cmul(cexp(${ll.v} * (tt - 1.0)), fa - ${fp.v}) / tt;
+  }
+  return t < t0 ? z + (h - z) * (t / t0) : h;`,
+      write(put, b) {
+        const d = natData(b), o = { re: 0, im: 0 }, has = !!(d && d.N);
+        for (const [cell, k] of [[p, 'p'], [fp, 'fp'], [ll, 'll']]) { const v = d ? d[k] : o; put(cell.c, v.re, v.im); }
+        put(g.c, d && d.t0 ? d.t0 : 1e-3, has ? d.rN : 0);
+        N.forEach((c, j) => { const v = has ? d.N[j] : o; put(c.c, v.re, v.im); });
+      },
+    };
+  }
+  return { REV_W, REV_K, CELL_TEXELS, REV_SCAN, KIND, SUB, SPLIT_DEPTH, SLOTS, revFits, pack, values, fns, blendFns, blendValues, gzoomPlan };
 })();
 export { GLSLRev };
