@@ -693,7 +693,8 @@ const Export = (() => {
     const lk0 = leftStage();
     const asShown = (s, k) => {
       const j = shapeStage(s);
-      // (a constructed point, "the intersection of ...", is described in the plane of the lines it is built on, with their value there: its phrase never uses the image's name or value)
+      // (a constructed point, "the intersection of ...", is described in the plane of the lines it is built on, with their value there:
+      // its phrase keeps its own name and never uses the image's name or value)
       if (s.kind !== 'point' || !s.p || j >= lk0 || o.letters || s.def || s.at) return s;
       const F = shapeF(s, stageF(lk0), lk0), w = F && F(C(s.p[0], s.p[1]));
       if (!w || !CX.isFin(w)) return s;
