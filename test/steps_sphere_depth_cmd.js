@@ -28,7 +28,7 @@ await seed(ns, {
 await go(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
 await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && typeof __cmwSvGlobe === 'function' && !!window.GLR` });
 // (the moving paths off: their traces on the globe are drawn again after the view is quiet, which these rows do not read)
-await ev(`__cmwForceForward(['__svGlide']); __cmwSet('morphPaths', false); __cmwSteps({ go: 1, now: true, surf: 'sphere', scope: 'all' }); 1`);
+await ev(`__cmwForceForward(['__svGlide']); __cmwSet('paths', false); __cmwSteps({ go: 1, now: true, surf: 'sphere', scope: 'all' }); 1`);
 await settled({ max: 90000 });
 await ev(`GLR._depthAgain = { P: false, skip: false, depth: 0, colour: 0, skipped: 0 }; __cmwSteps({ x: ${X} }); 1`);
 await settled({ max: 90000 });

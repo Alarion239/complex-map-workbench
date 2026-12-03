@@ -26,7 +26,7 @@ const open = async (step, tag) => {
   const r = await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && typeof __cmwSvX === "function" && !!window.GLR' });
   if (!r.ok) throw new Error('the page hooks are not up after the navigation: ' + JSON.stringify(r));
   await wordsOff();
-  await ev(`__cmwSet('morphPaths', false), __cmwSet('sheets', false), __cmwSteps({ scope: 'all', surf: 'plane', bare: true, T: 0 }), 1`);
+  await ev(`__cmwSet('paths', false), __cmwSet('sheets', false), __cmwSteps({ scope: 'all', surf: 'plane', bare: true, T: 0 }), 1`);
 };
 const READY = '__cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0';
 const progs = () => ev("GLR.landProgs().map((x) => x.split(' ')[0])");

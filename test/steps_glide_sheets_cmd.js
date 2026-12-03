@@ -81,7 +81,7 @@ for (const [name, steps, path] of [['square root', [ROOT], 'inverse'], ['z‚Åµ ‚à
   const r = info[name] = {};
   await loadView('steps', 'glidesheets' + Date.now(), { shapes: [], steps, srcView: { cx: 0, cy: 0, s: 90 } });
   await settled({ max: 30000, until: READY });
-  await ev(`__cmwSet('lines', false); __cmwSet('morphPaths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true, restPaint: 0 }); 1`);
+  await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true, restPaint: 0 }); 1`);
   await settled({ max: 60000 });
   const b = steps.length, a = b - 1;
   // the planes at the glide's ends, parked
@@ -117,7 +117,7 @@ for (const [name, steps, path] of [['square root', [ROOT], 'inverse'], ['z‚Åµ ‚à
   const r = info.log = {};
   await loadView('steps', 'glidesheetslog' + Date.now(), { shapes: [], steps: [step('log', { cut: 180 })], srcView: { cx: 0, cy: 0, s: LOG_SCALE } });
   await settled({ max: 30000, until: READY });
-  await ev(`__cmwSet('lines', false); __cmwSet('morphPaths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true, restPaint: 0 }); 1`);
+  await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true, restPaint: 0 }); 1`);
   await settled({ max: 60000 });
   const f = r.arrival = await at(1 - SHORT, 'log');
   const ks = (f.glide.sheetKs || []).map((o) => o[0]).sort((x, y) => x - y);
@@ -130,7 +130,7 @@ for (const [name, steps, path] of [['square root', [ROOT], 'inverse'], ['z‚Åµ ‚à
   const r = info.tie = {};
   await loadView('steps', 'glidesheetstie' + Date.now(), { shapes: [], steps: [step('log', { cut: 180 })], srcView: { cx: 0, cy: 0, s: TIE_SCALE } });
   await settled({ max: 30000, until: READY });
-  await ev(`__cmwSet('lines', false); __cmwSet('morphPaths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 1, now: true, bare: true, restPaint: 0 }); 1`);
+  await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 1, now: true, bare: true, restPaint: 0 }); 1`);
   await settled({ max: 60000 });
   ok('logarithm: plane w parked is still', await grab('tieP'), null);
   r.parked = await mirror('tieP');
@@ -145,7 +145,7 @@ for (const [name, steps, path] of [['square root', [ROOT], 'inverse'], ['z‚Åµ ‚à
   // (the carried mesh's copies: z‚Åµ ‚àí 5z then the logarithm, the glide onto the logarithm's plane)
   await loadView('steps', 'glidesheetstiemesh' + Date.now(), { shapes: [], steps: [QUINTIC, step('log', { cut: 180 })], srcView: { cx: 0, cy: 0, s: TIE_SCALE } });
   await settled({ max: 30000, until: READY });
-  await ev(`__cmwSet('lines', false); __cmwSet('morphPaths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 2, now: true, bare: true, restPaint: 0 }); 1`);
+  await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 2, now: true, bare: true, restPaint: 0 }); 1`);
   await settled({ max: 60000 });
   ok('z‚Åµ ‚àí 5z then logarithm: plane w‚ÇÇ parked is still', await grab('tieMP'), null);
   r.meshParked = await mirror('tieMP');
@@ -169,7 +169,7 @@ for (const [name, steps, path] of [['square root', [ROOT], 'inverse'], ['z‚Åµ ‚à
     const r = info[c.name] = {};
     await loadView('steps', 'glidesheetsco' + Date.now(), { shapes: [], steps: c.steps, srcView: { cx: 0, cy: 0, s: 90 } });
     await settled({ max: 30000, until: READY });
-    await ev(`__cmwSet('lines', false); __cmwSet('morphPaths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: ${c.b - 1}, now: true, bare: true, restPaint: 0 }); 1`);
+    await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: ${c.b - 1}, now: true, bare: true, restPaint: 0 }); 1`);
     await settled({ max: 60000 });
     const f = r.mid = await at(c.b - 0.5, 'co' + c.b);
     ok(`${c.name}, u = 0.5: the glide draws ${c.what}`, f.glide.sheets === c.sheets && (!c.ks || c.ks(f.glide)), f.glide);
@@ -183,7 +183,7 @@ for (const [name, steps, path] of [['square root', [ROOT], 'inverse'], ['z‚Åµ ‚à
   await loadView('steps', ns, { shapes: [{ id: 'a1', kind: 'annulus', c: [0, 0], r1: 0.5, r2: 2, ci: 0, visible: true }], steps: [ROOT], srcView: { cx: 0, cy: 0, s: 90 } });
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
   await settled({ max: 30000, until: READY });
-  await ev(`__cmwSet('lines', false); __cmwSet('morphPaths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'in', surf: 'plane', go: 0, now: true, bare: true, restPaint: 0 }); 1`);
+  await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'in', surf: 'plane', go: 0, now: true, bare: true, restPaint: 0 }); 1`);
   await settled({ max: 60000 });
   for (const k of [0, 1]) {
     await ev(`__cmwSteps({ go: ${k}, now: true }); 1`);
