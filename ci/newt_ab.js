@@ -42,7 +42,8 @@ const TRIG_SCENES = ['cos@', 'tan@', 'sinh@', 'cosx200@'];
 const TRIG = ' < 0.01) return cx_', TRIG_CONTROL = ' < 0.0) return cx_';
 // The trigonometric series' float record (test/newt_ab_cmd.js: the library's ix_asin, ix_asinh, ix_atan0, ix_atan, ix_atanh and the
 // series cx_asinS and cx_atanS drawn into a float target, at |w| from 1e-6 to 0.3, each function's raw float32 bits hashed): it is
-// compared bit for bit like any target, so a change of a few float bits in any one of them is seen, where the scenes' 8-bit canvas shows it only where a scene's pixels reach it.
+// compared bit for bit like any target, so a change of a few float bits in any one of them is seen, where the scenes' 8-bit canvas
+// shows it only where a scene's pixels reach it.
 const TRIGBITS_SCENE = 'trigbits@';
 // Files the recording needs in a tree that predates them.
 const KIT = ['test/newt_ab_cmd.js', 'ci/suite_views.js', 'ci/browser_shards.js'];
