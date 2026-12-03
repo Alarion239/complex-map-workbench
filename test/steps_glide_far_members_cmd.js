@@ -58,7 +58,7 @@ const apartPx = (a, b) => ev(`(() => {
 })()`);
 for (const [name, steps, shapes, a, ways, scale] of SCENES) {
   await openSteps(PORT, steps, { shapes, srcView: { cx: 0, cy: 0, s: scale } });
-  await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: 'all', T: 0 }); 1`);
+  await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'all', T: 0 }); 1`);
   await ev(`__cmwSteps({ go: ${a}, now: true }); 1`);
   ok(`${name}: at rest on plane ${a} and drawn`, (await settled({ max: WAIT, until: `__cmwSteps().stage === ${a} && !__cmwSteps().moving && ${DRAWN}` })).ok, a);
   ok(`${name}: the frame at rest is still`, await grab(name + 'rest'), null);
@@ -101,7 +101,7 @@ const lineRows = (tag) => ev(`(() => {
 {
   const name = `pull with |w| < ${R_DEEP.toFixed(4)} on plane 3 at ×${DEEP / 110}, held at x ${X_DEEP}`;
   await openSteps(PORT, PULL, { shapes: PULL_SHAPES.concat([{ id: 's5', kind: 'disc', c: [0, 0], r: R_DEEP, stage: 3 }]), srcView: { cx: 0, cy: 0, s: DEEP } });
-  await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: 'all', T: 0 }); 1`);
+  await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'all', T: 0 }); 1`);
   await ev(`__cmwSteps({ go: 2, now: true }); 1`);
   ok(`${name}: at rest on plane 2 and drawn`, (await settled({ max: WAIT, until: `__cmwSteps().stage === 2 && !__cmwSteps().moving && ${DRAWN}` })).ok, null);
   for (const [way, ids] of [WALK]) {
