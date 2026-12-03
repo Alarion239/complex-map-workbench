@@ -156,16 +156,15 @@
   const svGlideSrc = (g) => { const L = svCarryShapes(); return L && L.length && !g.all ? svCarrySrc({ mode: 1, hi: g.b }, svT(), L) : 0; };
   // The window of the key of the frames read on plane a (svSheetKeyAt with src), the window of their pole tracks too
   // (svPoleTracks: its memo is keyed by the window): the view's box when a frame of glide b keys first (svSrcKeyTake),
-  // kept for the glide while the view's scale stays within SV_SRC_KEY_ZOOM of it (a pan mid-glide would reorder its sheets
+  // kept for the glide while the view's scale stays within WIN_RETAKE_ZOOM of it (a pan mid-glide would reorder its sheets
   // in one frame; a zoom past that changes the picture anyway), taken again after a frame at rest (the rest frame drops it)
   // or for another glide. svSrcWin reads it without keeping it (the idle job's ring sizes and pole searches, the hooks).
   // clipWin, plane z's key window, stays where a later plane was zoomed, so a key of it does not scale with the view: at x4
   // its distance term barely varies across the view, and the pole's term alone would order the sheets
-  const SV_SRC_KEY_ZOOM = WIN_RETAKE_ZOOM;
   let svSrcKeyWin = null;
   function svSrcWin(b) {
     const vb = viewBox(S.srcView), R = Math.hypot(vb.x1 - vb.x0, vb.y1 - vb.y0) / 2, k = svSrcKeyWin;
-    return k && k.b === b && Math.max(k.R / R, R / k.R) <= SV_SRC_KEY_ZOOM ? k : { b, win: vb, R };
+    return k && k.b === b && Math.max(k.R / R, R / k.R) <= WIN_RETAKE_ZOOM ? k : { b, win: vb, R };
   }
   function svSrcKeyTake(b) { svSrcKeyWin = svSrcWin(b); }
   function svSrcKey(k, b) { const s = svSrcWin(b); return Object.assign({}, k, { win: s.win, R: s.R, rs: s.R * SV_KEY_RS }); }
