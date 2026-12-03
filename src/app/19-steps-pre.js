@@ -18,13 +18,17 @@
   // The boxes of a glide's twentieths (svPreMemo, as the ring sizes are kept) and their meshes are made by the idle job
   // (svPreAhead): first those a frame asked for (svPreWant, each under the chain it was drawn under, a sheet's copy's own),
   // then those of the glides near the thread that the carried meshes draw (no inverse plan), these only while svPreRes
-  // has room. A frame draws only the grids made and built: it makes and builds none. A frame's wants for another view or
+  // has room and a twentieth's boxes cost at most SV_PRE_AHEAD_MS (svPreSlow: past it, that glide's are left to its
+  // frames); svReady waits for the frames' alone. A frame draws only the grids made and built: it makes and builds none.
+  // A frame's wants for another view or
   // pane are dropped when it asks (only the view on the screen is served). The built grids are kept by id in svPreRes,
   // most recently drawn last, at most SV_PRE_GPU (the bound on the grids in GPU memory): past it the first is dropped
   const SV_PRE_NT = 96, SV_PRE_PER = 8, SV_PRE_OCT = 10, SV_PRE_BASE = 80, SV_PRE_MAX = 4, SV_PRE_PX = 12, SV_PRE_RATIO = 8, SV_PRE_KEEP = 256, SV_PRE_GPU = 48;
   // (the grid's share of the layers, keyUniforms' own: clipWin alone, every point past it farther than r from its centre)
   const SV_PRE_OWN = { side: 1, r: 1e30 }, SV_PRE_BAND = 0.03;
-  const svPreRes = new Map();
+  const svPreRes = new Map(), svPreSlow = new Set(), SV_PRE_AHEAD_MS = 200;
+  // (the glide g read on plane src under the chain as it is: svPreSlow's key)
+  const svPreSlowKey = (g, src) => [src, g.b, chainSig[nSteps()]].join('|');
   const SV_PRE = { id: '__svPre', kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true, visible: true };
   const svPreMemo = new Map();
   // (svPreWant: the twentieths frames asked for, by key, each with the chain it was drawn under: a sheet's copy is drawn
@@ -40,14 +44,14 @@
   function* svPreBoxes(g, q, v, pw, ph, src) {
     const w = clipWin, t = Math.min(1 - 1e-6, Math.max(1e-6, q / SV_RING_Q)), F = cpuMap({ mode: 1, base: src, hi: g.b, t });
     const cx = (w.x0 + w.x1) / 2, cy = (w.y0 + w.y1) / 2, r0 = Math.min(w.x1 - w.x0, w.y1 - w.y0) / 2;
-    const hw = 0.625 * pw / v.s, hh = 0.625 * ph / v.s, NR = SV_PRE_PER * SV_PRE_OCT, NT = SV_PRE_NT, dl = Math.LN2 / SV_PRE_PER;
+    const vw = 0.5 * pw / v.s, vh = 0.5 * ph / v.s, hw = 1.25 * vw, hh = 1.25 * vh, NR = SV_PRE_PER * SV_PRE_OCT, NT = SV_PRE_NT, dl = Math.LN2 / SV_PRE_PER;
     const at = (i, j) => { const r = r0 * Math.exp(i * dl), a = 2 * Math.PI * j / NT; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
     const f = (x, y) => { try { const p = F(C(x, y)); return p && CX.isFin(p) ? p : null; } catch (e) { return null; } };
     const hit = new Uint8Array((NR + 1) * NT);
     for (let i = 0, n = 0; i <= NR; i++) for (let j = 0; j < NT; j++, n++) {
       const [x, y] = at(i, j), p = f(x, y);
       // (1: in the view a quarter wider each way, which joins the clusters; 2: in the view itself)
-      if (p && Math.abs(p.re - v.cx) <= hw && Math.abs(p.im - v.cy) <= hh) hit[i * NT + j] = Math.abs(p.re - v.cx) <= 0.8 * hw && Math.abs(p.im - v.cy) <= 0.8 * hh ? 2 : 1;
+      if (p && Math.abs(p.re - v.cx) <= hw && Math.abs(p.im - v.cy) <= hh) hit[i * NT + j] = Math.abs(p.re - v.cx) <= vw && Math.abs(p.im - v.cy) <= vh ? 2 : 1;
       if (n % 64 === 63) yield;
     }
     // (clusters by flood fill over the grid's neighbours, the angle wrapping)
@@ -126,24 +130,25 @@
     const g = svBetween();
     if (g.all || !SV.preGrids || !paneL || pane.w !== paneL.w || pane.h !== paneL.h) return [];
     const v = pane.view, q = Math.round(g.u * SV_RING_Q), key = svPreKey(g, q, v, pane.w, pane.h, src), boxes = svPreMemo.get(key);
-    if (!boxes) {
-      if (svPreWant.has(key)) return [];
-      // (the wants of another view or pane: a moving view's earlier frames)
-      for (const [k, n] of svPreWant) if (n.v.cx !== v.cx || n.v.cy !== v.cy || n.v.s !== v.s || n.pw !== pane.w || n.ph !== pane.h) svPreWant.delete(k);
-      svPreWant.set(key, { key, g, q, v: Object.assign({}, v), pw: pane.w, ph: pane.h, src, on: { steps: S.steps, built, sig: chainSig } });
-      svPolesWatch();
-      return [];
-    }
-    // (the grids drawn, last in svPreRes)
-    return boxes.map(svPreShape).filter((x) => {
+    // (the grids drawn, last in svPreRes; with boxes not made, or a grid not built or dropped from svPreRes, the twentieth
+    // is asked for, the wants of another view or pane, a moving view's earlier frames, dropped)
+    const drawn = (boxes || []).map(svPreShape).filter((x) => {
       const r = gpu.get(x.id);
       if (!(r && r.meshRes && svPreRes.has(x.id))) return false;
       svPreRes.delete(x.id); svPreRes.set(x.id, 1);
       return true;
     });
+    if ((!boxes || drawn.length < boxes.length) && !svPreWant.has(key)) {
+      for (const [k, n] of svPreWant) if (n.v.cx !== v.cx || n.v.cy !== v.cy || n.v.s !== v.s || n.pw !== pane.w || n.ph !== pane.h) svPreWant.delete(k);
+      svPreWant.set(key, { key, g, q, v: Object.assign({}, v), pw: pane.w, ph: pane.h, src, on: { steps: S.steps, built, sig: chainSig } });
+      svPolesWatch();
+    }
+    return drawn;
   }
+  // (a test hook's: every built grid dropped from GPU memory, as svPreRes's bound drops the oldest)
+  function svPreDropAll() { for (const id of svPreRes.keys()) dropShapeGPU(id); svPreRes.clear(); requestRender('L'); }
   // the next job of the idle job's: {key, g, q, v, pw, ph, src} (boxes to make) or {build: shape}, or null
-  function svPreNext() {
+  function svPreNext(wantsOnly = false) {
     if (!paneL) return null;
     const L = svCarryShapes();
     if (!L || !L.includes(SV_ALL)) return null;
@@ -152,21 +157,25 @@
       return null;
     };
     for (const [k, n] of svPreWant) { const m = svPreMemo.get(k); if (!m) return n; const u = unbuilt(m); if (u) return u; svPreWant.delete(k); }
+    if (wantsOnly) return null;
     const v = S.srcView;
     for (const { j } of svGlidesNear()) {
       const g = svBetween(j + 0.5, null);
       if (g.all || svHomPaths(g.b, 0.5, null).h) continue;
-      const src = svGlideSrc(g);
+      const src = svGlideSrc(g), slow = svPreSlowKey(g, src);
+      if (svPreSlow.has(slow)) continue;
       for (let q = 0; q <= SV_RING_Q; q++) {
         const key = svPreKey(g, q, v, paneL.w, paneL.h, src), m = svPreMemo.get(key);
-        if (!m) return { key, g, q, v: { cx: v.cx, cy: v.cy, s: v.s }, pw: paneL.w, ph: paneL.h, src };
+        if (!m) return { key, g, q, v: { cx: v.cx, cy: v.cy, s: v.s }, pw: paneL.w, ph: paneL.h, src, slow };
         const u = svPreRes.size < SV_PRE_GPU ? unbuilt(m) : null;
         if (u) return u;
       }
     }
     return null;
   }
-  const svPreLeft = () => !!svPreJob || !!svPreNext();
+  // (wantsOnly: the work frames asked for alone, what svReady waits for; the glides near the thread are made ahead when
+  // the idle job has time, not waited for)
+  const svPreLeft = (wantsOnly = false) => !!(svPreJob && (!wantsOnly || !svPreJob.slow)) || !!svPreNext(wantsOnly);
   // the idle job's share of the preimage grids for at most ms: a twentieth's boxes made, or a grid's mesh built with its
   // skip flags and the carried colour's scratch reserved. false when none is left
   function svPreAhead(ms) {
@@ -184,11 +193,20 @@
         requestRender('L');
         return true;
       }
-      svPreJob = { key: n.key, on: n.on || null, gen: svPreBoxes(n.g, n.q, n.v, n.pw, n.ph, n.src) };
+      svPreJob = { key: n.key, on: n.on || null, slow: n.slow || null, ms: 0, gen: svPreBoxes(n.g, n.q, n.v, n.pw, n.ph, n.src) };
     }
     for (;;) {
       // (under the chain the frame was drawn under: a sheet's copy's own)
-      const job = svPreJob, r = job.on ? svOnSheets(job.on, () => job.gen.next()) : job.gen.next();
+      const job = svPreJob, t1 = performance.now(), r = job.on ? svOnSheets(job.on, () => job.gen.next()) : job.gen.next();
+      job.ms += performance.now() - t1;
+      // (a twentieth made ahead that costs more than SV_PRE_AHEAD_MS: that glide's map is made ahead no more, under this
+      // chain; its frames ask for theirs)
+      if (job.slow && job.ms > SV_PRE_AHEAD_MS) {
+        if (svPreSlow.size >= SV_PRE_KEEP) svPreSlow.clear();
+        svPreSlow.add(job.slow);
+        svPreJob = null;
+        return true;
+      }
       if (r.done) {
         if (svPreMemo.size >= SV_PRE_KEEP) svPreMemo.clear();
         svPreMemo.set(svPreJob.key, r.value || []);
@@ -214,8 +232,8 @@
     const T = r.mesh.tri, P0 = r.mesh.src, n = T.length / 3, flags = base ? Float32Array.from(base) : new Float32Array(n);
     for (let t = 0; t < n; t++) {
       let inside = true, past = false;
-      for (let k = 0; k < 3; k++) {
-        const x = P0[2 * T[3 * t + k]], y = P0[2 * T[3 * t + k] + 1];
+      for (let c = 0; c < 3; c++) {
+        const x = P0[2 * T[3 * t + c]], y = P0[2 * T[3 * t + c] + 1];
         inside = inside && x >= w.x0 && x <= w.x1 && y >= w.y0 && y <= w.y1;
         past = past || x < box.x0 || x > box.x1 || y < box.y0 || y > box.y1 || (!!kw && x >= kw.x0 - m && x <= kw.x1 + m && y >= kw.y0 - m && y <= kw.y1 + m);
       }

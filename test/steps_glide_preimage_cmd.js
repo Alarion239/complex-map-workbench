@@ -4,7 +4,8 @@
 // (z about e^(i 60°)), which only the whole plane's stretched cells reached, straddling the cut: whole triangles took the other
 // branch. The frame drawn by the carried meshes (__cmwForceForward(['__svGlide'])) against the exact pass's: at most
 // MAX_OVER of the pixels read (every 4th: x and y even) more than 6 levels apart in a channel. At opacity 1, then 0.85
-// (the layers: a sheet the whole plane's mesh and a preimage grid both draw is composited once).
+// (the layers: a sheet the whole plane's mesh and a preimage grid both draw is composited once); then u 0.4 again with
+// every grid dropped from GPU memory first (__cmwSteps({ preDrop: true })): its frame makes them again.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views shard (ci/browser_shards.js)
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -55,5 +56,13 @@ for (const alpha of [1, 0.85]) {
     const w = need(await ev(`__cmwEval('cpuMap', { mode: 1, base: 0, hi: 1, t: ${u} }, [[${Math.cos(th)}, ${Math.sin(th)}]])[0]`), 'the lip');
     await pair(`√, u ${u}, x${ZOOM} on the cut's lip, opacity ${alpha}`, u, w, ZOOM, alpha);
   }
+}
+// (every grid dropped from GPU memory, as the grids' bound drops those drawn longest ago, then u 0.4's frame drawn
+// again, its boxes kept: its grids made again)
+{
+  const th = Math.PI / 3 + 1e-9;
+  const w = need(await ev(`__cmwEval('cpuMap', { mode: 1, base: 0, hi: 1, t: 0.4 }, [[${Math.cos(th)}, ${Math.sin(th)}]])[0]`), 'the lip');
+  need(await ev('(__cmwSteps({ preDrop: true }), 1)'), 'the grids dropped');
+  await pair(`√, u 0.4, x${ZOOM} on the cut's lip, its grids dropped from GPU memory first`, 0.4, w, ZOOM, 1);
 }
 return { pass: fails.length === 0, fails, info };
