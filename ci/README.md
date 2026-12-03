@@ -1,12 +1,20 @@
-# CI: the gate on GitHub
+# CI: the gate
 
 The gate that every version passes (unit tests, GLSL tests, the image-quality suite, the perf suite with its 60 fps
-budgets: [test/regress/README.md](../test/regress/README.md)) runs on GitHub Actions, in two workflows:
+budgets: [test/regress/README.md](../test/regress/README.md)) runs **on our own machines**, in one command:
+`node ci/gate.js` ([The gate on this machine](#the-gate-on-this-machine)). A pull request's gate is its tier run there
+(`node ci/gate.js --tier`), and a wave's full gate is the whole gate run on Alexander's orchestrator's machine
+(CLAUDE.md, sections 3 and 4).
+
+The workflows below run **only by hand**, and only Alexander starts one (#2379: the Gate used about 1.03M of GitHub's
+shared hosted runner-minutes in a month). Their files keep the tiers and the jobs, so that `ci/gate.js` and a run by
+hand do the same work:
 
 | workflow | where | when | what it can tell |
 |---|---|---|---|
-| **Gate** (`.github/workflows/gate.yml`) | GitHub's machines: Linux, Windows, macOS | every pull request (in its [tier](#ci-tiers)), every push to `main`, by hand | correctness everywhere: unit tests, shader conformance on Direct3D 11 and Metal, image quality; until the GPU machines are registered, also the perf suite's checks (its timings only reported) |
-| **GPU gate** (`.github/workflows/gpu-gate.yml`) | our Mac, and on request our Windows desktop ([RUNNERS.md](RUNNERS.md), #169) | every push to `main`, nightly, by hand, pull requests labelled `gpu-gate` (the Mac alone; the desktop only by hand, with *machines* `windows` or `both`); each run after an approval | speed with the suite's own tolerances on real GPUs (desktop and the emulated phone), and the same correctness checks there; by hand with mode `suites` and the input `suites` (a regex as `ci/browser.js --only`): only those browser suites, at the dispatched ref |
+| **Gate** (`.github/workflows/gate.yml`) | GitHub's machines: Linux, Windows, macOS | by hand (Alexander) | correctness everywhere: unit tests, shader conformance on Direct3D 11 and Metal, image quality; until the GPU machines are registered, also the perf suite's checks (its timings only reported) |
+| **Lint** (`.github/workflows/lint.yml`) | GitHub's machines: Linux | by hand (Alexander) | ESLint, tsc and ruff (`ci/gate.js`'s lint step) |
+| **GPU gate** (`.github/workflows/gpu-gate.yml`) | our Mac, and on request our Windows desktop ([RUNNERS.md](RUNNERS.md), #169) | by hand (Alexander; the desktop with *machines* `windows` or `both`); each run after an approval | speed with the suite's own tolerances on real GPUs (desktop and the emulated phone), and the same correctness checks there; by hand with mode `suites` and the input `suites` (a regex as `ci/browser.js --only`): only those browser suites, at the dispatched ref |
 
 Both are split into many jobs (a GitHub job may run for 6 hours; the GPU machines' jobs for 5 days, but short jobs
 show results sooner and can be re-run alone).
@@ -35,15 +43,17 @@ by two 34-minute jobs on Windows: the `inverse` page (one seeded sequence, not s
 ## CI tiers
 
 Agents' pull requests merge in **waves**: each goes into an integration branch, and one wave pull request from that
-branch into `main` runs the whole gate once it is marked ready for review (or carries the label `full-gate`). So a
-pull request runs only what it can affect. The plan job's **Tier** step (`ci/impact.js`) reads the files changed since the reference and picks the jobs:
+branch into `main` gets the whole gate. So a pull request runs only what it can affect: `node ci/gate.js --tier`
+diffs it against the integration branch, and `ci/impact.js` reads the files changed since that reference and picks
+the jobs. A run of the Gate workflow by hand runs them all (T3, a run by hand); its plan job's **Tier** step is the
+same `ci/impact.js`:
 
 | tier | for | what runs |
 |---|---|---|
 | **T0** | every change (docs, unit tests, dev tooling alone) | the plan and the unit tests (lint: `.github/workflows/lint.yml`) |
 | **T1 UI** | layout, CSS, strings, menus, the tour, the phone, a browser suite, the CI scripts | T0, the browser shards of the areas touched, and the `smoke` shard (`test/smoke_cmd.js`: English and Russian, 1440 and 390 px, the chain, the planes, the view switch; under a minute) |
 | **T2 core** | the renderer or the maths (`cx`, `parse`, `funcs`, `homrange`, `inverse`, `critical`, `pieces`, `recognize`, `calc`, `region`, `curves`, `sphere`, `glsl` and `glslroots`, `palette`, the parts of `src/gl/`, and the app's regions, exact images, preimages and render parts), a GLSL, quality or perf test | T0, the GLSL pages whose inputs changed, quality (Linux only), the perf suite's checks, the `images`, `exact`, `deform` and `formulas` shards, and `smoke` |
-| **T3** | a push to `main`, the nightly run (02:37 UTC), a run by hand, the label **`full-gate`**, a pull request into `main` that is not a draft (a wave PR marked ready for review), `src/app/wrap.js`, `src/gl/wrap.js`, the app's core and start-up parts (`src/app/01-core.js`, `18-params.js`, `20-init.js`, `22-start.js`), `build.py`, `tools/src_parts.py`, or **any path the map does not know** | everything; quality on Linux, Windows and macOS |
+| **T3** | the whole gate (`node ci/gate.js`, a wave's gate; a run of the Gate workflow by hand), `src/app/wrap.js`, `src/gl/wrap.js`, the app's core and start-up parts (`src/app/01-core.js`, `18-params.js`, `20-init.js`, `22-start.js`), `build.py`, `tools/src_parts.py`, or **any path the map does not know** | everything; quality on Linux, Windows and macOS |
 
 - **The map** is one table in `ci/impact.js` (`MAP`, a comment per row; the shards of each area are `AREAS`): the
   first row whose pattern matches a path decides what it selects. A test helper or fixture selects the suites and
@@ -54,7 +64,14 @@ pull request runs only what it can affect. The plan job's **Tier** step (`ci/imp
   (`20-init.js`) keeps only the start-up: an area's wiring is in that area's part (`19-shell.js` the header, menus and
   panels; `19-phone.js` the phone layout's adapter), so a change to it runs that area's shards (#385). A row can also
   select by the diff's lines: `src/page.html`'s export dialog CSS (`.xf-…`, `.modal.xf`, `#xf…`) runs the export shards
-  too (`lines`; with no diff to read, they run). A suite file runs the shard it is in, a new one the catch-all `new`. `ci/suite_views.js` runs the shards of the suites whose entry differs from the reference's (a pin flip, a note; `suites`; with no diff to read, every suite's). Every GLSL page whose inputs
+  too (`lines`; with no diff to read, they run). The draft chip runs the suites that read it, wherever they are (the
+  area `chip`: the shards of the suites whose source names one of its classes, `CHIP`, its box's, its forms' and its
+  parts'): its overlay (`src/construct/04-chip-overlay.js`) always, and a line that names one in its CSS, markup or
+  layout (`src/page.html`, `src/phone.css`, `src/desk.css`, `src/construct/05-rows-inspector.js`, `06-export-keys.js`,
+  `src/app/05-panes-rulers.js`, `09-pane-titles.js`, `10-tools-menus.js`). A line of a `src/gl/` part that declares,
+  numbers or sets a uniform (`GL_UNIFORM`: a GLSL `uniform`, `SAMPLER_UNITS`, a setter such as `u1i(` or `gl.uniform4fv(`) runs the suites
+  that read the programs' sources (the area `glsrc`: the shards of the suites whose source names `GLR._src`, such as
+  `gl_uniform_units`). A suite file runs the shard it is in, a new one the catch-all `new`. `ci/suite_views.js` runs the shards of the suites whose entry differs from the reference's (a pin flip, a note; `suites`; with no diff to read, every suite's). Every GLSL page whose inputs
   (`ci/glsl.js`: its builder, its test file, the sources it reads) include a changed path runs, on both platforms.
 - **The same build:** when a change touches the app (`src/`, `build.py`, `tools/src_parts.py`), the plan builds the reference and this
   change; when both `dist/` files are byte for byte the same (a move, a refactor that keeps the concatenated sources),
@@ -74,39 +91,19 @@ pull request runs only what it can affect. The plan job's **Tier** step (`ci/imp
 - **The summary** of the plan job shows the tier, each changed path with the row that matched and what it selected,
   the jobs that run, and what was skipped. The **Gate** job passes when every job the plan chose passed and the rest
   were skipped.
-- **A wave PR** (the integration branch into `main`) can stay open as a **draft**: a draft runs its tier like any
-  other pull request; marking it *ready for review* (the workflow listens to `ready_for_review`) runs the whole gate,
-  and so does every later push while it is not a draft.
-- **Ready for review into another branch** (an agent's PR into the integration branch) re-runs nothing when its
-  push's run on that commit has passed or is still queued or running: the job *ready* finds the newest other Gate run
-  of this PR on the same commit; if it passed, or is queued, waiting or in progress, the plan selects no job (tier
-  `none`), the unit job skips, and the **Gate** job waits for that run to finish (polling once a minute, up to 330
-  minutes) and carries its verdict. It waits rather than skipping because a job's check exists only once the job
-  starts: a ready run that passed at once would be the only Gate check on the commit while the push's run still went.
-  Failed, cancelled or none: the run is the usual one, so a green Gate never stands on a commit before a gate passed
-  there. Either way it has a concurrency group of its own and never cancels the push's run (#379,
-  `test/t_gate_ready.js`).
-- **A stack** (#787): PRs into the integration branch are often stacked, each head holding the lower PRs, so every
-  push to a lower one re-runs the whole stack's tier on every PR above it. The job *ready* also asks, on every pull
-  request into a branch other than `main`, which open PRs into the same branch contain this head (the compare API) and
-  takes the one furthest ahead, the top (`ci/gate_run_of.sh` looks up its run, as for a ready-for-review mirror). When the newest Gate run of that PR on its head passed, this PR gets tier `none`
-  like a ready-for-review mirror: nothing runs, and its Gate check carries the verdict of the attempt that passed (it
-  reads that attempt, so a later re-run of the top's run does not change it). A run of the top still
-  queued or running is not carried: a push to the top cancels it, and the PR carrying it would end red with
-  nothing run. A run still going, failed, cancelled or missing means this PR runs its own tier. **Report only until the repository variable `GATE_STACK_SKIP` is `on`:** the plan's
-  summary says which run would have gated this head, and every PR still runs its tier.
+- **No run reuses or waits for another** (#2379, `test/t_gate_workflow.js`): the **Gate** job is a verdict over its
+  own run's jobs, it reads no other run, and no step polls or sleeps. A second run on the same branch waits for the
+  first (the concurrency group) and does not cancel it.
 - **The plan's outputs** `tier`, `why` (one line: the reason of the whole gate, or what each path selected) and
   `browser` (the shards) are also in the **Gate** job's summary.
-- **The label `full-gate`** on a pull request forces T3 (the workflow listens to `labeled`, so adding it starts the
-  whole gate at once; adding another label restarts the run in its tier).
 
 Before pushing, see the tier and run it locally (the browser shards need the environment of the browser jobs: Locally,
 below):
 
 ```sh
-node ci/impact.js --base origin/main --print       # what would run for this branch
+node ci/impact.js --base origin/claude/funny-darwin-l5uis3 --print   # what would run for this branch
 node ci/impact.js --files src/tour.js,README.md    # ... for a hypothetical change
-node ci/impact.js --base origin/main --run         # the unit tests and the selected browser shards, here
+node ci/gate.js --tier                             # all of it, here (ci/gate.js: The gate on this machine)
 ```
 
 ## What runs
@@ -151,9 +148,8 @@ The Gate (`gate.yml`, GitHub's machines):
 
 | run | Windows | macOS | Linux (SwiftShader) |
 |---|---|---|---|
-| a pull request (also a wave PR into `main`, and the whole gate) | core | all | core |
-| a push to `main`, the nightly run, a run by hand | all (by hand: the *glsl* input, `all` or `core`) | all | core |
-| a pull request with the label `glsl-deep` | all | all | core |
+| a run by hand (the only one: #2379), *glsl* input `all` (the default) | all | all | core |
+| a run by hand, *glsl* input `core` | core | all | core |
 
 On Linux the `glsl` page runs in halves (`--part 1/2`, `2/2`), `adv`, `inverse` and `dh` whole: five jobs, about 20 minutes
 of machine time together. `GLSLTiers.SWIFTSHADER_HANG` (`test/glsl_tiers.js`) names chains whose program SwiftShader does not
@@ -180,19 +176,19 @@ runs there in ten jobs, the glsl page in eighths (`--part i/8`) and adv and inve
 
 | run | Windows | macOS |
 |---|---|---|
-| a pull request (the label `gpu-gate`), a push to `main`, the nightly run | not run | all |
 | a run by hand, *machines* `mac` (the default) | not run | all |
 | a run by hand, *machines* `windows` | all, ten jobs | not run |
 | a run by hand, *machines* `both` | all, ten jobs | all |
 
-A page whose shader code and tests are the same as the reference's is not run unless forced: the nightly run always
-is, a run by hand only with its *force* input, so a by-hand run covers every chain only with *force*. The cold cost
+A page whose shader code and tests are the same as the reference's is not run unless forced (the *force* input), so
+a run covers every chain only with *force*. The cold cost
 of adv and inverse on the laptop is not measured yet (inverse cannot be split): a red inverse job on the first by-hand
 run with *machines* `windows` or `both` is that cost first, not a regression.
 
-**A release tag** needs a green run of every chain (`all`) on the commit's `main`, on both systems: the GPU gate's
-nightly run or a run by hand with *force*, and the Gate's push to `main` or nightly run. The GPU gate's nightly run
-gives no Windows result: that one comes from a run by hand with *machines* `both` and *force*.
+**A release tag** needs its wave's full gate green: Alexander's orchestrator runs it on its own machine on the wave
+PR's head (`node ci/gate.js`, [The gate on this machine](#the-gate-on-this-machine)) and puts its summary table in the
+wave PR; the wave merges into `main` when the gate is green, and Alexander then pushes the tag (CLAUDE.md, section 4). A GPU gate run (every chain with *force*; *machines*
+`both` for a Windows result) is by hand, when Alexander asks for one.
 
 `ci/glsl.js --tier core|deep|all` runs one tier locally. A page whose browser uses no CPU for `CMW_GLSL_STALL_MIN`
 minutes (the GPU gate: 20) is stuck (a lost GPU, a hung driver): it fails as *stalled* then, not at the job's
@@ -241,7 +237,7 @@ phone, not a phone.
 ## Browser suites
 
 The functional suites in `test/*_cmd.js` (command files for the headless-Chrome daemon of `test/cdp_kit`) run in the
-**Browser** jobs on GitHub's Linux machines: the shards a pull request can affect ([CI tiers](#ci-tiers)), and all of them on every push to `main`. `ci/browser.js` builds
+**Browser** jobs on GitHub's Linux machines (every shard, in a run by hand) and in `ci/gate.js` here (the shards a change can affect with `--tier`: [CI tiers](#ci-tiers)). `ci/browser.js` builds
 the app, serves `dist/` on a free port, and runs each suite in a fresh copy of the daemon (its own Chrome and profile)
 pointed at that server (the kit's port in the copy's `cdpd.js`, and `CMW_PORT` / `CMW_BASE` for the suites that read
 them). It reads each suite's verdict from its result (`{ pass, fails }`, `{ pass, of }`), writes one summary row per
@@ -276,7 +272,7 @@ artifact.
   package seldom). When the key has no entry, the restore takes the newest entry of the release (`restore-keys`, the key
   up to the version). A job that installed from a mirror saves the files when the key had no entry and the version
   installed is the key's (`dpkg-query`, the step outputs `version`); a pull request's run restores what it saved
-  itself or what main's runs saved (each wave's push, the nightly run). GitHub evicts an entry after 7 days unused.
+  itself or what main's runs saved. GitHub evicts an entry after 7 days unused.
   - **When Ubuntu's mirrors cannot be reached**, cached files of the key's version are installed after that first
     download fails. With
     none, or when they do not install, the same version comes from a fallback mirror on another domain:
@@ -306,10 +302,10 @@ artifact.
     lists that ended without an error (apt exits 0 even when it could not fetch, e.g. in a fast DNS failure: its
     "Failed to fetch" warnings are in the log); and whether the cache had a copy for the release. Without
     lavapipe Chrome has no Vulkan driver and no WebGL2. Each part's time is in the step's log.
-- **The image:** the browser jobs run on `ubuntu-26.04`, by name, not `ubuntu-latest`. The layout gate compares the
-  renderer's name with its baseline's (26.04's lavapipe: `ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 21.1.8 256 bits) …`),
-  so a job on another image, with another Mesa or LLVM, fails the layout shards until a new baseline is made from a run
-  there ([Layout invariants](#layout-invariants-and-visual-inspection-470)); and while `ubuntu-latest` moves from one
+- **The image:** the browser jobs run on `ubuntu-26.04`, by name, not `ubuntu-latest`. The layout gate takes the
+  baseline entry of the renderer it runs on (26.04's lavapipe: `ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 21.1.8 256 bits) …`),
+  so a job on another image, with another Mesa or LLVM, fails the layout shards until that renderer has an entry
+  ([Layout invariants](#layout-invariants-and-visual-inspection-470)); and while `ubuntu-latest` moves from one
   image to the next, the jobs of one run land on either. The other Linux jobs draw nothing with lavapipe and run on
   `ubuntu-latest` (Quality's Linux row and the Linux GLSL jobs draw with SwiftShader, and pair both sides on one
   machine).
@@ -349,23 +345,54 @@ artifact.
 It runs over the matrix of `test/lib/layout_matrix.js`:
 - **sizes:** phones 360, 390 and 412 portrait, 740×360 and 915×412 landscape; desktops 1024, 1280 and 1440;
 - **themes:** light and dark;
-- **views:** the classic view, and `?view=steps` where the build has it;
-- **states:** each view, the deformation, the menus, the Inspector, the tour strip, the export dialog and the phone's
-  sheets; the Line integral popover on an open and on a closed curve (phone, #2191); the open Look down / Stack key on its own page load, seeded with M3 and a disc on w₁, at 360, 568×320, 600×320 and 740×360 (phone, steps view, #2418); and, on a phone at 360 px, each tour chapter's longest step (its lead, text and task, in the language shown;
+- **states:** the start, the Landscape and the Sphere, the menus, the Inspector, the tour strip, the export dialog and the
+  phone's sheets; the Line integral popover on an open and on a closed curve (phone, #2191); the open Look down / Stack key on its own page load, seeded with M3 and a disc on w₁, at 360, 568×320, 600×320 and 740×360 (phone, steps view, #2418); and, on a phone at 360 px, each tour chapter's longest step (its lead, text and task, in the language shown;
   `tour longest <chapter>`, #565).
 
 There is one run per language (`en`, `ru` and `it`). Its result's `report` lists each violation once, keyed by its
 boxes' structure rather than their words, with the number of points it was seen at, where, and a marked screenshot of
 its first point (`shots/`, kept in the job's artifact although the suite passes: `keepShots` in `ci/browser_suites.js`).
-- **The gate** (on, `mode: 'gate'` in `ci/browser_suites.js`): a row whose key `ci/layout_baseline.json` lacks for its
-  run fails the job, and so does a state that opened for the baseline and doesn't now. The baseline was made from CI's
-  own runs (lavapipe). Another matrix or another renderer (a runner image's new Mesa or LLVM) fails too, and asks for a
-  new baseline from a CI run (`update --init`).
+- **The gate** (on, `mode: 'gate'` in `ci/browser_suites.js`): `ci/layout_baseline.json` holds, per run, one entry per
+  renderer (`test/lib/layout_baseline.js`), and a run is gated against the entry of the renderer it runs on. A row
+  whose key that entry lacks fails the job, and so does a state that opened for the entry and doesn't now. The
+  entries: CI's lavapipe (`ubuntu-26.04`: Vulkan 1.4.335, LLVM 21.1.8), made from CI's own runs, and our machines'
+  lavapipe (Ubuntu 24.04's `mesa-vulkan-drivers` 25.2.8: Vulkan 1.4.318, LLVM 20.1.2), made locally. Another matrix,
+  a renderer with no entry (a machine's new Mesa or LLVM), or one that could not be read (no WebGL2) fails too.
+- **Which lavapipe the local gate uses:** Ubuntu 24.04's `mesa-vulkan-drivers` 25.2.8, through its ICD file. The
+  first line of `ci/browser.js`'s output names what drew; it must read `Vulkan 1.4.318 (llvmpipe (LLVM 20.1.2 256 bits)`.
+  Any other lavapipe has no entry and fails, by design. For example, a container whose `VK_ICD_FILENAMES` points at
+  `/opt/lavapipe` draws with `Vulkan 1.4.335 (llvmpipe (LLVM 20.1.2 …`. Set the variable to the package's file, as
+  below.
+
+  ```sh
+  sudo apt-get install mesa-vulkan-drivers        # 25.2.8-0ubuntu0.24.04.5 on Ubuntu 24.04
+  python3 build.py
+  export GALLIUM_OVERRIDE_CPU_CAPS=avx CMW_ANGLE=vulkan VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json CMW_VENDOR=1 \
+    CMW_CHROME_ARGS='--no-sandbox --enable-features=Vulkan --use-vulkan=native --disable-vulkan-surface'
+  node ci/browser.js --no-build --shard layout-1   # en, and the rows and ground suites
+  node ci/browser.js --no-build --shard layout-2   # ru and it
+  ```
+- **A new renderer's entry** is made at a head whose matrix is the other entries' (a head the gate passed on), never
+  on whatever head is at hand. Each run's result is `.ci/browser/layout_invariants_cmd.js_<label>_.json`; copy the
+  three out between shards, since each `ci/browser.js` run clears `.ci/browser/`.
+  1. `node ci/layout_ratchet.js check <the three results>` names, per run, the renderers that have entries and every
+     difference from them: `NEW <key>` (the run has it, they don't), `GONE <key>`, `skipped: <state>`, `opened: <state>`.
+  2. Look at each difference on the row's screenshot (`shots/`). Only one that is the renderer's own (a font's
+     metrics, a pixel's rounding) may go in; a layout change is fixed.
+  3. Write the entry: `node ci/layout_ratchet.js update --init [--own '<difference>'… --why '<reason>'] <the three results>`.
+     It refuses a run over another matrix than the other entries', and any difference not named with `--own`; the
+     named ones and the reason are kept in the entry (`own`). It adds or replaces only that renderer's entry; the
+     others stay as they are.
+  4. A renderer that could not be read (none, or `unknown`: Chrome with no WebGL2) never gets an entry, and its runs
+     always fail.
+
+  The local entry was made this way at b3b0b5e0d: each run's keys, states and point counts were CI's, with no
+  difference to name.
 - **The baseline only goes down**, as with the lint ratchet. When a PR fixes rows, the job's summary lists them, and
-  `node ci/layout_ratchet.js update <the saved job logs, or .ci/browser/layout_invariants_cmd.js_<run>.json>` lowers
+  `node ci/layout_ratchet.js update <the saved job logs, or .ci/browser/layout_invariants_cmd.js_<run>_.json>` lowers
   it. It reads the `LAYOUT-RESULT` line of a job's log, so no artifact download is needed.
 - **New rows:** a new violation is fixed, or, when it is meant, declared in the suite's `DECLARED` with its reason (ux
-  reviews it). `update --init` takes in only a run with no baseline, or one over another matrix or renderer. A PR that
+  reviews it). `update --init` takes in only a run with no entry for its renderer, or one over another matrix. A PR that
   changes the checks themselves (`test/lib/layout.js`, `DECLARED`) takes their new keys in with `update --rules`; its
   diff shows why. The baseline holds only real, known violations, each one meant to be fixed, most with an issue.
 - The points a row is seen at are reported, not gated.
@@ -375,7 +402,7 @@ its first point (`shots/`, kept in the job's artifact although the suite passes:
   `data-center="x|y|both"`, `data-ellipsis`.
 - **The violations that are meant** are declared in the suite's `DECLARED`, each with its reason.
 - **One state by hand:** `LAYOUT_CFG` in a preamble narrows the matrix, e.g.
-  `const LAYOUT_CFG = { langs: ['en'], views: ['classic'], sizes: ['390'], states: ['sheet edit'] };`.
+  `const LAYOUT_CFG = { langs: ['en'], sizes: ['390'], states: ['sheet edit'] };`.
 
 **`tools/inspect.js`** renders two builds over the same matrix and writes an HTML gallery. Each point shows the base and
 the head side by side with their difference, the share of pixels that changed, and the checks' results: new at the
@@ -426,6 +453,44 @@ machines (`ci/perf_shard.js` without `--advisory`; GitHub's machines are never i
 `test/t_perf_busy.js` (the wait, with a fake load source) and `test/regress/test_compare.py` (BUSY, the two clean
 passes, exit 3) test it.
 
+### The glide-work ratchet (#2785)
+
+A glide's frame times on software GL swing by more than any tolerance, so the perf suite only reports them. The work a
+glide frame does is the same on every run of a build, so `ci/glide_ratchet.js` counts it and gates it, as the
+lint and layout ratchets do: it may not grow beyond `ci/glide_baseline.json`, and the baseline only goes down.
+
+- **How it measures:** over the glide scenes of `tools/glide_perf.js` (`poly`, `rat`, `def`, `defin`, `pull` and
+  `land`), with the glide's clock fixed (`__cmwSteps({ clock: 50 })`: the same frames at
+  the same places on any machine), render-ahead held live, the colour layer at full resolution and the background jobs
+  held during the measured glides. `tools/glide_kit.js`'s `WORK` counts each frame on the move: WebGL draws, vertices,
+  the pixels the draws' viewports cover, draws that cover the whole drawing buffer, uniform calls, and per GPU-layer pass
+  (`GLR.*`) its calls and the draws inside it.
+- **What fails:** any rise above the renderer's entry, with no tolerance: the frames per run (either way), the median
+  and mean draws, the full-buffer draws, vertices, pixels, uniforms, and each drawing pass's calls and draws. While
+  the clock is fixed, the scratch evaluations' sweep is held (#2799), so these counts repeat exactly from run to run;
+  the means are kept to 4 decimals, so one count more in a glide shows. A pass the entry lacks is a rise from 0, and a
+  pass that makes no draw (a CPU step) is reported, not gated. A renderer with no entry fails, and so does one whose name could not be read.
+- **Run it** with the layout shards' lavapipe environment (Layout invariants, above), after `python3 build.py`:
+
+  ```sh
+  node ci/glide_ratchet.js run --check          # measure this checkout's dist/ and check it (about 6 minutes on lavapipe)
+  node ci/glide_ratchet.js run --scenes pull,def --out .ci/glide/r.json && node ci/glide_ratchet.js check .ci/glide/r.json
+  ```
+- **When a PR makes a glide lighter**, the check lists `lower the baseline: …`, and
+  `node ci/glide_ratchet.js update .ci/glide/result.json` writes the lower numbers in the same PR. `update` stores each
+  metric at the lower of the entry and the result.
+- **When more work is meant** (a new pass a feature needs), the check fails and the PR says why:
+  `node ci/glide_ratchet.js update <result> --raise '<scene> <metric>'… --why '<reason>'` names each rise, stored as
+  measured, and the entry keeps them (`raised`), for review. A rise not named is refused.
+- **A new renderer** gets its entry with `update --init`. The work is the app's, the same on any renderer, so the result
+  is held to the lowest of the other renderers' entries over the same clock and reps, as `update` holds a result to its
+  own entry: a rise needs `--raise` and `--why`. Every other entry stays as it was.
+- **When the measurement's setup changes** (`CLOCK`, `REPS`, or `PLACES`, the decimals the means are kept to), every
+  entry is out of date and `check` fails. Make each entry again on its own renderer with
+  `update <result> --init --why '<reason>'`; the entry keeps the reason and the old setup (`setup`).
+- **Red first:** checked against a baseline made on beta.22 (9df8dbac0), beta.24 (ca68253c4) fails on the pull-back and
+  poly glides: `drawColorPlot` 0 → 1.94 calls per frame, median draws 7 → 10, full-buffer draws 17.11 → 19.44.
+
 ## Reading the results
 
 Open the run (*Actions*, or the checks of a pull request), then a job: its **summary** lists every metric that got
@@ -460,11 +525,41 @@ so that the perf shards start at once: by hand the Windows GLSL tier is ten jobs
 measurement then, not the full gate). The Gate's *perf* box runs the perf suite on GitHub's machines (Windows,
 and macOS advisory) even when the GPU machines gate speed, e.g. while one of them is away.
 
+## The gate on this machine
+
+`ci/gate.js` runs the Gate's jobs and the Lint workflow's checks here, one after another, from the same plan as the
+Gate's plan job (`ci/impact.js`):
+
+```sh
+node ci/gate.js                         # the whole gate against the merge base with origin/main (a wave's gate)
+node ci/gate.js --tier                  # what this branch's change can affect, against the merge base with the
+                                        #   integration branch (a pull request's gate; --base REF for another)
+node ci/gate.js --print                 # the steps and their commands, nothing run
+node ci/gate.js --ref <sha> --perf      # another reference; also the paired perf shards (--perf-args "--reps 3")
+node ci/gate.js --only '^(unit|glsl:)'  # some steps only (ids: lint, standards, shards, unit, build, browser:<shard>,
+                                        #   glsl:<page>, glsl:lavapipe-chain, quality, perf:<shard>)
+```
+
+- **The steps:** lint (ESLint and tsc against `ci/lint_baseline.json`, ruff), the standards check (`--block`), the
+  perf and browser shard checks, the unit tests (with the snapshots and `test/regress/test_compare.py`), one build,
+  each browser shard the plan chose, each GLSL page it chose once (paired with the reference), quality (every shard in
+  one run), and perf only with `--perf` (speed is gated on the GPU machines). The smoke shard's GLSL chain that crashed
+  Mesa 25's lavapipe runs where lavapipe is installed (Linux).
+- **The GLSL tier** (`--glsl core|deep|all`): every chain on macOS, as the Gate's macOS jobs; the core tier elsewhere,
+  as its Windows and Linux jobs on a pull request; on Windows the whole gate runs the deep tier.
+- **The result:** every step runs (`--bail` stops at the first failure); the table of steps, pass or fail and minutes,
+  ends the output and is in `.ci/gate/summary.md`. Exit 0 when every step passed, 1 when one failed, 2 when no plan
+  could be made. A wave's Ready message gives the head, the reference and that table.
+- **The renderer** is the machine's: lavapipe or SwiftShader on Linux (Locally, below), Metal on a Mac, Direct3D 11
+  on Windows. A Linux machine with no sandbox for Chrome needs `CMW_CHROME_ARGS=--no-sandbox`, as the Gate's Linux
+  jobs set it.
+
 ## Locally
 
 The same scripts run on a developer machine (Chrome, Node 22, Python 3):
 
 ```sh
+node ci/gate.js                                    # the whole gate here, every step below that it needs (above)
 node ci/snapshots.js && node ci/unit.js            # unit tests (snapshots: old versions some tests compare with)
 node ci/glsl.js                                    # GLSL conformance in headless Chrome
 node ci/quality.js --ref origin/main               # image quality, paired against main (--shard 1/3 for a part)
@@ -473,6 +568,7 @@ node ci/glprof.js                                  # shader link times, cold and
 node ci/glprof.js --ref origin/main --rounds 2    # the same, this build and main's in turn (on a Mac add --clear-metal-cache)
 node ci/fxc_size.js --ref origin/main --json f.json   # each linked program's size with every call inlined, as Windows' FXC compiles it (#1545): fails on a new program over 100 KB, or +20 % on one over 40 KB
 node ci/newt_ab.js --base origin/claude/funny-darwin-l5uis3   # the NEWT ops' GPU output against the base's, bit for bit, with a negative control (#1365)
+CMW_PROF_FILE=/tmp/prof.jsonl node ci/browser.js --only '^perp_cmd'   # where a browser suite's time goes: each kit call (go, ev, settled, sleep, ...) by name, in seconds and calls, a line of JSON per command file
 node ci/browser.js --only '^steps_glide_look_cmd' # browser suites by file name; on the Mac's GPU: GPU gate by hand, mode suites, input suites (run it on two refs to compare)
 node ci/perf_shards.js matrix                      # the shards; check: every perf unit is in exactly one
 node ci/browser.js --only '^tour_cmd' --port 9950   # browser suites (--shard ID for a shard; a free port by default)
@@ -481,7 +577,7 @@ CMW_VIEW=steps node ci/browser.js --only '^warm_bar_cmd'   # ... with every page
 node ci/browser.js --wait --only '^smoke_cmd'     # one run per worktree (a lock, .ci/browser.lock: a run rewrites test/ci_cdp, .ci/browser and dist/): a second refuses and names the holder, --wait waits; a killed run's lock and daemon are swept by the next (ci/run_lock.js, #2163)
 node ci/standards.js --ref origin/main            # the standards check on this branch's added lines (add --block to fail on a finding, as the Gate does)
 node ci/browser_shards.js check                    # every browser suite in exactly one shard, with its view (ci/suite_views.js, #620)
-node ci/impact.js --base origin/main --print       # the tier of this branch (CI tiers)
+node ci/impact.js --base origin/claude/funny-darwin-l5uis3 --print   # the tier of this branch (CI tiers)
 node ci/gpu_probe.js                               # the renderer headless Chrome gets here
 ```
 
@@ -560,10 +656,10 @@ Settings (environment variables):
 | file | |
 |---|---|
 | `ci/lavapipe.sh` | Mesa's Vulkan drivers for the browser jobs, with the Actions cache of their package files and a fallback mirror (Browser suites); `test/t_lavapipe.js` tests it |
-| `ci/gate_run_of.sh` | the newest Gate run of a PR on a commit, for the job ready's two mirrors (CI tiers); `test/t_gate_ready.js` tests it |
 | `ci/standards.js` | the standards check on a change's added lines (Standards check); `test/t_standards.js` tests it |
 | `ci/retired_suites.js` | the ledger of test files deleted on purpose, each with its reason (Standards check) |
 | `ci/impact.js` | the tier and the jobs a change can affect (CI tiers); `test/t_impact.js` tests it |
+| `ci/gate.js` | the gate on this machine in one command: every job of a plan of `ci/impact.js`, the Lint workflow's checks, a table of the steps (The gate on this machine); `test/t_gate_local.js` tests it |
 | `ci/unit.js` | all unit tests, one summary row each |
 | `ci/browser.js`, `ci/browser_shards.js`, `ci/browser_suites.js` | the browser suites, one summary row each; the shards; what the runner knows about some suites (excluded files, runs, extra pages, timing checks, software-renderer failures, known failures) |
 | `ci/snapshots.js` | the old source snapshots some unit tests compare with (v13, v16.2, v16.3), from the git history (a shallow clone: it fetches each commit by itself, #427); a test whose snapshot is missing fails with what to run |
@@ -574,13 +670,14 @@ Settings (environment variables):
 | `ci/glprof.js` | the app's shader link times (`?glprof`) through a walk of the app, cold then warm (issue #72) |
 | `ci/fxc_size.js` | every program the app links over a walk of it (the default example, each example's first frame, typed formulas; glides, the globe, Landscape), sized with every call inlined, as Windows' FXC compiles it (#1545): the largest, their top functions and flagged loops; `--ref` fails on a new program over 100 KB or +20 % on one over 40 KB; `test/t_fxc_size.js` tests it |
 | `ci/glsl_inline.js` | a GLSL stage as FXC sees it: its own `#if`s resolved, the inlined size of `main`, each function's copies, the constant-bound loops that call into the chain; for `ci/fxc_size.js` and unit tests; `test/t_fxc_size.js` tests it |
-| `ci/newt_ab.js` | the NEWT ops' GPU output, this build's against a base's bit for bit (#1365): both built in worktrees, `test/newt_ab_cmd.js` records every float target of its scenes (zeta, the series, the inverse Joukowski map, a polynomial, the Douady-Hubbard map under Everywhere) and the settled canvas as hashes; a third build with the Newton kit's forward-difference step moved to the next float32 must differ in at least a quarter of the targets |
+| `ci/newt_ab.js` | the NEWT ops' GPU output, this build's against a base's bit for bit (#1365): both built in worktrees, `test/newt_ab_cmd.js` records every float target of its scenes (zeta, the series, the inverse Joukowski map, a polynomial, the Douady-Hubbard map under Everywhere) and the settled canvas as hashes (two runs of its places in the Gate, the series' and the others', each in a shard of its own, newt-ab and newt-ab-2 (#2678); here both run in one go, the file gets both runs' records); a third build with the Newton kit's forward-difference step moved to the next float32 must differ in at least a quarter of the targets |
 | `ci/reference.js` | builds the reference app in a worktree under `.ci/` |
 | `ci/equiv.js` | is the app the reference's? (#20 phase 4: the ES-module bundle against the concatenation) The page outside the app script and i18n.js at its head byte for byte; in one Chrome (the test page in the steps view, its scenes from `ci/steps_scenes.js`, as `ci/glprof.js`'s walks), every shader source, the audio worklet's source, each scene's picture (pixel for pixel, `--limit`, 0.01 % by default), exceptions and the globals; the published page runs scenes of its own (the default, two examples, sound on) and keeps every global it set on window. `node ci/equiv.js --ref <commit>` |
 | `ci/gpu_probe.js` | the renderer; `--require-hardware` on our GPU machines; `--fallback` on GitHub's |
 | `ci/lib.js` | a static server, the job summary, running commands |
 | `test/lib/layout.js`, `test/lib/layout_matrix.js` | the layout checks and their matrix (#470): `test/layout_invariants_cmd.js` and `tools/inspect.js` |
-| `ci/layout_ratchet.js`, `ci/layout_baseline.json` | the layout suite's ratchet: its violation keys per run only go down (#470); `test/t_layout_ratchet.js` tests it |
+| `ci/glide_ratchet.js`, `ci/glide_baseline.json`, `tools/glide_kit.js` | the glide-work ratchet: a steps-view glide frame's draws, pixels and passes per scene, at a fixed clock, only go down (#2785); `test/t_glide_ratchet.js` tests it |
+| `ci/layout_ratchet.js`, `ci/layout_baseline.json`, `test/lib/layout_baseline.js` | the layout suite's ratchet: its violation keys per run and renderer only go down (#470); one entry per renderer, chosen by the renderer a run draws with; `test/t_layout_ratchet.js` tests it |
 | `tools/part_move.js` | is a split of a file into parts a pure move? the joined file at two commits, tokenised: one run moved, the rest the same token for token, and the lines that differ as a multiset, and no top-level statement runs before a const, let, class or var it reads (`node tools/part_move.js <old> <new>`; Review checklist in `CONTRIBUTING.md`); `tools/part_move_order.js` reads that order; `test/t_part_move.js` tests both |
 | `tools/inspect.js` | the visual inspection of a design change: two builds over the layout matrix, an HTML gallery side by side (#470) |
 | `ci/RUNNERS.md` | setting up our Mac and, for runs on request, a Windows desktop (#169) as runners |

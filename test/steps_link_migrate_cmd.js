@@ -1,10 +1,9 @@
-// Classic-era saves and links open in the steps view: a state written by the classic view (its legacy fields
+// Classic-era saves and links open in the steps view: a state the classic views saved (its legacy fields
 // rightMode, sphereMode, leftSphere, material and solo; the U-b `view`; a deformation range and the Deformation's time
 // figMorph; a right pane's camera rightView) opens in the steps view on its equivalent (Views.svOf through svAdopt), and
 // the links that carry such a state open the same way: #cmw=0. (plain JSON), #cmw=1. (deflate-raw), and a hash with cmw
 // after another part, and links that name the right pane, the Morph view or the Deformation open. The steps view also honours the query flags ?ns= (a page's own storage) and ?i18n-debug (the recorded lookup
 // misses). A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info, errs }.
-// (the classic view's own picture is not tested here: this suite proves that the steps view shows the same thing)
 const { BASE, linkOf, reloadedFigure } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'link_kit.js'), 'utf8'));
 const fails = [], info = {}, errs = [];
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -55,7 +54,8 @@ const CASES = [
   ['z-sphere under X → Y (leftSphere)', { ...XY, rightMode: 'image', leftSphere: true }, { on: true, x: 0, T: 3, scope: 'in', surf: 'sphere' }],
   ['U-b view without main (landscape)', { ...XY, rightMode: undefined, view: { L: { surf: 'land', phase: true } } }, { on: true, surf: 'land' }],
   ['view with main phase', { ...XY, rightMode: undefined, view: { main: 'phase', P: { surf: 'plane', eq: false }, D: { phase: true } } }, { on: true, x: 0, scope: 'all', surf: 'plane' }],
-  ['deformation range and figMorph (Deformation open)', { ...XY, homRange: { a: 2, b: 3 }, figMorph: { T: 1.5 } }, { on: true, homRange: [2, 3], morphOpen: false }],
+  // (the Deformation's moment is where the steps view opens: parked between planes 1 and 2)
+  ['deformation range and figMorph (Deformation open)', { ...XY, homRange: { a: 2, b: 3 }, figMorph: { T: 1.5 } }, { on: true, x: 1.5, homRange: [2, 3], morphOpen: false }],
   // (solo() is 'L' while the steps view is on: it has one pane, so a saved solo R does not expand a pane)
   ['solo R (the right pane expanded)', { ...XY, rightMode: 'image', solo: 'R' }, { on: true, x: 0, T: 3, scope: 'in', surf: 'plane', solo: 'L' }],
   ['right pane camera (rightView)', { ...XY, rightMode: 'image', rightView: { cx: 0.5, cy: -0.25, s: 120 } }, { on: true, x: 0, scope: 'in' }],
@@ -67,15 +67,15 @@ let n = 0;
 for (const [name, st, want] of CASES) {
   n++;
   const ns = 'lmig' + n + Date.now();
-  // the classic-era state is saved for ns, then the steps view opens on it
-  // the save is written by the classic view (a classic-era save), then the steps view opens it: the view the classic page reads is the
-  // state's own, and the steps view adopts its equivalent (Views.svOf)
+  // the classic-era state is saved for ns and opened, then opened again from the state the page saved: the page reads the save's
+  // view as its own, and the steps view adopts its equivalent (Views.svOf); a save with the Deformation open (figMorph) opens
+  // parked at its moment
   await loadView('classic', ns, st);
   await settled({ max: 15000, only: true, until: "typeof __cmwState === 'function'" });   // (the hook alone: a pane still refining does not hold it)
-  const asLoaded = await ev('__cmwState().view');   // (the classic view's picture of the save)
+  const asLoaded = await ev('__cmwState().view');   // (the page's picture of the save)
   info[name + ' (as loaded)'] = asLoaded;
   if (name in LOADED_MAIN) { const L = LOADED_MAIN[name]; ok(name + ': the saved view is loaded as ' + L.main, asLoaded && asLoaded.main === L.main && (!L.side || asLoaded[L.side].surf === L.surf), asLoaded); }
-  await openAt(`${BASE}/test.html?ns=${ns}&view=steps`);
+  await openAt(`${BASE}/test.html?ns=${ns}&view=steps`, !!st.figMorph);
   const got = await ev(READ);
   info[name] = got;
   for (const k of Object.keys(want)) ok(`${name}: ${k}`, eq(got[k], want[k]), { k, want: want[k], got });
@@ -127,6 +127,15 @@ for (const [name, st, want] of OLD_LINKS) {
   const got = await ev(READ);
   info[name] = got;
   for (const k of Object.keys(want)) ok(`${name}: ${k}`, eq(got[k], want[k]), { k, want: want[k], got });
+  // (the classic view's expanded pane, solo: the page has one pane, so its save keeps no solo, as Views.migrate drops it)
+  if ('solo' in st) {
+    const key = JSON.stringify(storeKey(ns));
+    await ev('window.dispatchEvent(new Event("pagehide")); 1');
+    await settled({ max: 15000, panes: false, until: `!!localStorage.getItem(${key})` });
+    const kept = await ev(`(() => { const o = JSON.parse(localStorage.getItem(${key})); return o ? 'solo' in o : null; })()`);
+    info[name + ', after a save'] = { solo: kept };
+    ok(`${name}: the save keeps no solo`, kept === false, { solo: kept });
+  }
   await grab(name);
 }
 

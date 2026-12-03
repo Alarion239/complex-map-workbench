@@ -57,6 +57,10 @@
   const howTo = (tool) => { const r = toolRows().find((x) => x[0] === tool); return r ? r[3] : ''; };
   // the plane whose draft chip a construction tool uses (updateDraftChips shows it)
   let hoverSide = 'L';
+  // (the compact chip's how-to message: it goes with the compact form, as the chip returns whole or goes)
+  let tinyToast = null;
+  const CHIP_TINY_W = 120;   // (the chip's room in px under which it takes its compact form, cm-tiny; phone.css names it in its comment)
+  const closeTinyToast = () => { const x = tinyToast && tinyToast.isConnected ? tinyToast.querySelector('.toast-x') : null; tinyToast = null; if (x) /** @type {HTMLElement} */ (x).click(); };
   const chipNarrow = { L: false, R: false }, chipBot = { L: 0, R: 0 }, chipH = { L: 0, R: 0 };
   function chipSide() {
     if (!A || !isCTool(A.tool())) return null;
@@ -74,7 +78,7 @@
       const tool = A.tool();
       const on = cs === side;
       let box = /** @type {HTMLElement | null} */ (el.querySelector('.cm-chip'));
-      if (!on) { if (box) { box.remove(); el.classList.remove('cm-on'); el.firstElementChild && (/** @type {HTMLElement} */ (el.firstElementChild).hidden = false); } continue; }
+      if (!on) { closeTinyToast(); el.classList.remove('cm-under'); if (box) { box.remove(); el.classList.remove('cm-on'); el.firstElementChild && (/** @type {HTMLElement} */ (el.firstElementChild).hidden = false); } continue; }
       if (!box) {
         box = document.createElement('span');
         box.className = 'cm-chip';
@@ -125,7 +129,7 @@
         if (kept) box.append(A.h('span', { class: 'cm-tok' }, A.h('span', null, $t('on {c}', { c: kept })), A.h('button', { type: 'button', class: 'cm-tokx', 'aria-label': $t('Pick another curve'), title: $t('Pick another curve'), html: '×', onclick: (e) => { e.stopPropagation(); if (draftC) { draftC.curve1 = null; draftC.picks = []; draftC.carried = false; draftC.doneK = null; } A.requestRender('OL', 'OR'); } })));
         // a small ? unfolds the tool's how-to inside the chip
         const how = howTo(tool);
-        if (how) box.append(A.h('button', { type: 'button', class: 'cm-q' + (howOpen ? ' on' : ''), 'aria-expanded': String(howOpen), 'aria-label': $t('How to use {x}', { x: toolName(tool) }), title: $t('How to use {x}', { x: toolName(tool) }), html: '?', onclick: (e) => { e.stopPropagation(); howOpen = !howOpen; A.requestRender('OL', 'OR'); } }));
+        if (how) box.append(A.h('button', { type: 'button', class: 'cm-q' + (howOpen ? ' on' : ''), 'aria-expanded': String(howOpen), 'aria-label': $t('How to use {x}', { x: toolName(tool) }), title: $t('How to use {x}', { x: toolName(tool) }), html: '?', onclick: (e) => { e.stopPropagation(); if (el.classList.contains('cm-tiny')) { tinyToast = A.toast(how, undefined, undefined, false, { whole: true }); return; } howOpen = !howOpen; A.requestRender('OL', 'OR'); } }));
         if (tool === 'circle3') {
           // (a narrow pane: two icons, a circle and a filled disc, with their names as labels; a finger: the words)
           const icons = narrow && !chipTouch();
@@ -186,6 +190,31 @@
         if (!el.classList.contains('cm-low')) chipBot[side] = el.offsetTop + el.offsetHeight;
         chipH[side] = el.offsetHeight;
       }
+      // (a landscape phone under the tall construction bar: a chip that the bar would cut, one of its parts (its words, ?, × or token)
+      // reaching under the bar's top, steps aside (cm-under, phone.css), as it does for a message; the bar's title says its sentence and
+      // the bar holds its ⌫ and ×. Measured against the bar's place once it is in: its offsetTop, which its slide's transform does not move.
+      // Only a bar that shows counts (shownCtxBar): under a side sheet it is out of sight (.under), and the chip says the sentence)
+      const rc = document.documentElement.classList, bar = /** @type {HTMLElement | null} */ (A.shownCtxBar(true));
+      const barTop = rc.contains('ph-land') && rc.contains('ph-ctx-tall') && bar ? bar.offsetTop : Infinity;
+      // (on a landscape phone (a phone has the steps view's layout alone): a plane beside a side sheet leaves the chip under CHIP_TINY_W, too little for its words: it takes its compact form, cm-tiny (phone.css): only
+      // its ? and ×, 44 px each. Its words stay in the chip for a screen reader, and the ? tips the sentence; a press on it shows the how-to in a message,
+      // as the chip has no room to unfold it. Measured with the form off, so the room it leaves is the chip's own)
+      // (the room follows the plane's width, its key arrangement, the colour key's state, the stack, the language and the tool: it is measured when one of them changes, not at every render)
+      let tiny = el.classList.contains('cm-tiny');
+      if (!(rc.contains('ph') && rc.contains('ph-land') && rc.contains('sv'))) { tiny = false; delete el.dataset.roomKey; }
+      else {
+        const lg = document.getElementById('leftLegend'), roomKey = `${pw}|${plot ? plot.dataset.keys : ''}|${lg ? lg.hidden + '' + lg.classList.contains('collapsed') : ''}|${rc.contains('sv-stack')}|${I18N.lang}|${tool}`;
+        if (el.dataset.roomKey !== roomKey) { el.dataset.roomKey = roomKey; el.classList.remove('cm-tiny'); tiny = el.offsetWidth < CHIP_TINY_W; }
+      }
+      if (el.classList.contains('cm-tiny') !== tiny) el.classList.toggle('cm-tiny', tiny);
+      if (!tiny) closeTinyToast();
+      const qb = /** @type {HTMLElement | null} */ (box.querySelector('.cm-q'));
+      if (qb) {
+        qb.title = tiny ? txt : $t('How to use {x}', { x: toolName(tool) });
+        // (the compact ? shows a message; nothing unfolds, so it is no expander for a screen reader)
+        if (tiny) qb.removeAttribute('aria-expanded'); else qb.setAttribute('aria-expanded', String(howOpen));
+      }
+      el.classList.toggle('cm-under', [...box.children].some((c) => { const r = c.getBoundingClientRect(); return r.height > 0 && r.bottom > barTop; }));
     }
   }
 

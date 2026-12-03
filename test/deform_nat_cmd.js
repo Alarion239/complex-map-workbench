@@ -27,7 +27,7 @@ await open(base({ hom: 'linear', shapes: [{ id: 's1', kind: 'disc', c: [-0.12, 0
   steps: [{ type: 'joukowski', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 70 } }), NS + 'old');
 const p0 = await parked(0.5);
 ok('old linear save: the paths of the natural run are drawn', !!p0.src && p0.on && p0.heads > 0 && !p0.src.seq, p0);
-const old = await ev(`(() => { const p = __cmwP(); const s = document.querySelector('#svStrip .sv-order'); return { hom: 'hom' in p, homAll: p.homAll, order: s ? { dis: s.getAttribute('aria-disabled') === 'true', tip: s.dataset.tip } : null, homSel: !!document.getElementById('homSel') }; })()`);
+const old = await ev(`(() => { const p = __cmwP(); const s = document.querySelector('#svStrip .sv-order'); return { hom: 'hom' in p, homAll: __cmwSteps().homAll, order: s ? { dis: s.getAttribute('aria-disabled') === 'true', tip: s.dataset.tip } : null, homSel: !!document.getElementById('homSel') }; })()`);
 ok('old linear save: no straight-line option, no all at once, the order select off for one step', !old.hom && !old.homAll && !old.homSel && old.order && old.order.dis && /two steps or more/.test(old.order.tip), old);
 
 // 2. the paths: evenly spaced, smooth, split at cuts, the same points at every t and while a glide plays
@@ -42,7 +42,6 @@ const paRes = {};
 for (const [id, sc] of Object.entries(PA)) {
   await open(base({ shapes: sc.shapes.map((s) => Object.assign({ visible: true }, s)), steps: sc.steps, srcView: sc.srcView, homAll: !!sc.homAll }), NS + id);
   const p = await parked(sc.x);
-  await ev('await __cmwMorphSel()', 60000);
   const c = await ev('__cmwPathsCheck()');
   if (!c) { ok(`paths ${id}: a selection`, false, c); continue; }
   const zs0 = await zsAt();
@@ -83,7 +82,6 @@ await view(390, 844, false, true);
 const R = PA.rational;
 await open(base({ shapes: R.shapes.map((s) => Object.assign({ visible: true }, s)), steps: R.steps, srcView: R.srcView }), NS + 'phone');
 await parked(0.5);
-await ev('await __cmwMorphSel()', 60000);
 const cph = await ev('__cmwPathsCheck()');
 ok('paths on a phone: a few, separated', cph && cph.n >= 3 && cph.n <= 12 && cph.sep <= 0.1, cph && { n: cph.n, sep: cph.sep });
 paRes.phone = cph && { n: cph.n, sep: +cph.sep.toFixed(3) };

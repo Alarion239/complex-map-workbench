@@ -1,10 +1,8 @@
 // The learn checks the steps view has: the tour line on a phone and a landscape phone, an example's fit with the tour's
 // Sound chapter, a tap that closes a layer doing nothing else, the Russian strings (tour, tool row, tiles), and the
 // sound settings' keyboard help and the Shapes editor's Listen along on a phone (412 x 860, Android Chrome emulation,
-// real touch events through Input.dispatchTouchEvent). The classic views' own checks (the pane head's key, options and note,
-// the deformation, the Shapes keys and menus) are ux165_learn_classic_cmd.js and the classic phone's (the target note, the
-// message row) ux165_learn_phone_classic_cmd.js; the laptop's sound checks are ux165_learn_sound_cmd.js, the first-run line
-// is ux165_learn_first_run_cmd.js and the Undo message is ux165_learn_msg_classic_cmd.js. A command file for a CDP daemon
+// real touch events through Input.dispatchTouchEvent). The laptop's sound checks are
+// ux165_learn_sound_cmd.js and the first-run line is ux165_learn_first_run_cmd.js. A command file for a CDP daemon
 // (test/cdp_kit README): python3 build.py && test/<you>_cdp/q.sh test/ux165_learn_cmd.js
 // Prints { pass, of, fails: [[name, false, detail]], exc }.
 const { U, R, check, settle, exc, grab, UA0, laptop, fresh, ready, firstVisit } = await eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'ux165_kit.js'), 'utf8'));

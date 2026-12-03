@@ -32,7 +32,7 @@
   const STACK_ROOM_GAP = 6, STACK_ROOM_LANE = 66, STACK_ROOM_PITCH = 60 * DEG;
   let stackRooms = null;                      // [[x0, y0, x1, y1], ...] in the pane's css px; null: the whole pane
   // the Stack is shown, and its camera draws: not while its floor is drawn flat, which the flat plane's own draw does
-  const stackOn = () => SV.on && SV.surf === 'stack' && !stackFlat;
+  const stackOn = () => SV.surf === 'stack' && !stackFlat;
   // the shown plane is drawn as the flat plane: the Plane surface, or the Stack's floor while it is drawn flat. floor:
   // the Stack's floor counts whenever the Stack is shown (the inverse jobs that warm its flat draw)
   const svFlatSurf = (floor = false) => SV.surf === 'plane' || (SV.surf === 'stack' && (floor || stackFlat));
@@ -67,6 +67,12 @@
     if (u === 0) return whole;
     const best = stackRooms.reduce((a, b) => (stackFit(pane, camera, b) > stackFit(pane, camera, a) ? b : a));
     return whole.map((v, i) => v + u * (best[i] - v));
+  }
+  // the room the labels lie in: the box's (stackRoom), on a phone short of the plane's button column by its lane
+  // (STACK_ROOM_LANE), where the Tilt key and the column's keys stand
+  function stackLabelRoom(pane, camera) {
+    const R = stackRoom(pane, camera);
+    return document.documentElement.classList.contains('ph') ? [R[0], R[1], Math.min(R[2], pane.w - STACK_ROOM_LANE), R[3]] : R;
   }
   // The rooms the box may fit on a phone (stackRooms), measured again when Look down's key or the plane changes size, the
   // key is folded or unfolded, or the root's classes change (fitLookKey); the Stack is drawn again when they move
@@ -159,7 +165,7 @@
   // the control shown where the Stack is, and set to the camera's view (v, else the camera's own, while no turn to a
   // preset is under way)
   function stackSyncControls(v = null) {
-    const on = SV.on && SV.surf === 'stack';
+    const on = SV.surf === 'stack';
     if (!v && typeof camTweens !== 'undefined' && camTweens.some((t) => t.c === stackCam)) return;
     const now = v || stackViewNow(), key = `${on}|${now}|${stackSegs.length}`;
     document.documentElement.classList.toggle('sv-stack', on);
@@ -240,7 +246,7 @@
   // plane's (the floor's own draw, and whether a glide's frames can be drawn ahead, svAheadCan); elsewhere as it is.
   // -> f's result
   function stackAsFlat(f) {
-    if (!SV.on || SV.surf !== 'stack' || stackFlat) return f();
+    if (SV.surf !== 'stack' || stackFlat) return f();
     stackFlat = true;
     try { return f(); } finally { stackFlat = false; }
   }
@@ -311,7 +317,7 @@
         const all = (tubes ? tubes.labels : []).concat(off);
         if (!all.length) return;
         const t0 = performance.now();
-        drawStackLabels(ctx, all, tubes ? tubes.fade : 1, stackRoom(pane, camera), (tubes ? tubes.marks : []).concat(lookPts(), stackLevelPts(mids)), stackKeyPts(pane));
+        drawStackLabels(ctx, all, tubes ? tubes.fade : 1, stackLabelRoom(pane, camera), (tubes ? tubes.marks : []).concat(lookPts(), stackLevelPts(mids)), stackKeyPts(pane));
         if (tubes) tubes.labelMs = performance.now() - t0;
       },
     };
@@ -322,10 +328,11 @@
     const levels = chain ? chain.levels.map((L) => ({ stage: L.stage, up: L.up, pieces: L.pieces.map((P) => ({ parent: P.parent, covers: P.covers, ink: P.ink, roots: P.roots.map(xy) })) })) : null;
     return { order, camera: { yaw: camera.yaw, pitch: camera.pitch }, floor: F, glass: G, marks: !!mk, tubes, off: off.map((L) => ({ text: L.text, n: L.n, at: L.at, box: L.box, hits: L.hits, lines: L.lines })), levels, mids, why: chain ? chain.why : null, links: ln ? ln.mode : null, picks, plane: TH.plane };
   }
-  // the open key card's box as points TUBE_CELL apart in the overlay's css px, for the labels to keep clear of: on a desk the labels'
-  // room is the whole pane and the card a DOM chip over it; a phone's rooms leave the key out (stackMeasureRooms)
+  // the key card's box as points TUBE_CELL apart in the overlay's css px, for the labels to keep clear of: the card is a DOM chip
+  // over the labels' room, the whole pane on a desk; on a phone the room the box fits leaves the card out (stackMeasureRooms),
+  // but the labels' room reaches past the box, eased to the whole pane toward straight down (stackRoom)
   function stackKeyPts(pane) {
-    if (document.documentElement.classList.contains('ph') || !lookKey || lookKey.hidden) return [];
+    if (!lookKey || lookKey.hidden) return [];
     const b = lookKey.getBoundingClientRect(), o = pane.ocanvas.getBoundingClientRect(), out = [];
     for (let y = b.top - o.top; y <= b.bottom - o.top + 1e-9; y += TUBE_CELL) for (let x = b.left - o.left; x <= b.right - o.left + 1e-9; x += TUBE_CELL) out.push([x, y]);
     return out;

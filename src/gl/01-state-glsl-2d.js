@@ -181,6 +181,11 @@ vec3 nanHatch(vec2 fc, float dpr) {
 }
 // the single line x = 0
 float iso0(float x, float w, float px) { float d = abs(x) / max(w, 1e-30); return 1.0 - smoothstep(0.5 * px - 0.5, 0.5 * px + 0.6, d); }
+// the |w| = 1 line (ln |w| = 0) at lr = ln |w|, footprint flr, faded out as flr falls from 4e-6 to 1e-6, where w's own
+// rounding would place its pixels at random (w = (e^z - 1)/(e^z + 1) at |Re z| > 10). rim (uRim) in [0, 1]: that share of the way
+// outside it to its inner half-strength edge on it (a glide's colour whose range's rim it is, which no point inside the rim
+// draws: the rim's pixel, half covered, keeps the line's half); in [-1, 0): at opacity 1 + rim
+float iso0lr(float lr, float flr, float px, float rim) { return min(1.0 + rim, 1.0) * iso0(lr - max(rim, 0.0) * (0.5 * px + 0.05) * flr, flr, px) * smoothstep(1e-6, 4e-6, flr); }
 float moire(vec2 w) { return smoothstep(0.18, 0.45, max(w.x, w.y)); }
 // isolines fade out where they would be denser than 3 px
 float dfade(float w) { return 1.0 - smoothstep(0.15, 0.35, w); }
@@ -202,7 +207,7 @@ float wang(vec2 w) { return w.y == 0.0 ? (w.x < 0.0 ? PI : 0.0) : atan(w.y, w.x)
   // palette's index in Palette.LIST, 0 the wheel; an Arb palette is baked in uPalT (Palette.bake): column i is
   // arg 2pi i / W, row j is 1 - 1/(1 + |w|^0.2) = j / (H - 1)
   const DCOLOR = glsl`
-uniform int uStyle; uniform float uSectors; uniform float uGrid; uniform vec3 uPlane; uniform vec3 uInk; uniform float uDark; uniform float uDpr; uniform float uPhaseLines;
+uniform int uStyle; uniform float uSectors; uniform float uGrid; uniform vec3 uPlane; uniform vec3 uInk; uniform float uDark; uniform float uDpr; uniform float uPhaseLines; uniform float uRim;
 uniform int uPal; uniform sampler2D uPalT;
 // the Arb palette's color of w with arg th and ln|w| = lr
 vec3 arbc(float th, float lr) {
@@ -226,15 +231,21 @@ vec3 dcolor(vec2 w) {
 }
 // the same colour with the footprints given: wx, wy, the change of w over one device pixel across and down
 // (a colour taken where the screen's derivatives mean nothing, as for each sheet inside the inverse pass's walk);
-// d ln w = dw / w gives the widths of ln |w| and arg w
+// d ln w = dw / w gives the widths of ln |w| and arg w; formed as dw u / |w| with u = w / |w|, so that |w|^2 is never formed:
+// it overflows float32 from |w| = 1.8e19 (a pulled-back strip's colour past e^45), where its footprints would be 0 and a
+// colouring finer than a pixel unfiltered
 vec3 dcolorD(vec2 w, vec2 wx, vec2 wy) {
   float r = wabs(w);
   float th = wang(w);
   float lr = log(clamp(r, 1e-37, 3e38));
-  float rr = max(r * r, 1e-37);
-  vec2 lx = vec2(dot(wx, w), wx.y * w.x - wx.x * w.y) / rr, ly = vec2(dot(wy, w), wy.y * w.x - wy.x * w.y) / rr;
+  float rd = max(r, 1e-37);
+  vec2 u = w / rd;
+  vec2 lx = vec2(dot(wx, u), wx.y * u.x - wx.x * u.y) / rd, ly = vec2(dot(wy, u), wy.y * u.x - wy.x * u.y) / rd;
   vec2 fw0 = abs(wx) + abs(wy);
-  return dcolorAt(w, r, th, lr, abs(lx.x) + abs(ly.x), abs(lx.y) + abs(ly.y), w / max(uGrid, 1e-30), fw0 / max(uGrid, 1e-30), fw0);
+  // (a footprint that is not finite, a difference of images near float32's top, is a colouring filtered away whole: 1e30 fades every
+  // line and saw out, where NaN would be a black pixel)
+  float flr = abs(lx.x) + abs(ly.x), faw = abs(lx.y) + abs(ly.y);
+  return dcolorAt(w, r, th, lr, flr < 1e30 ? flr : 1e30, faw < 1e30 ? faw : 1e30, w / max(uGrid, 1e-30), fw0 / max(uGrid, 1e-30), fw0);
 }
 // the colour itself, from w and its footprints (the change of a value over one device pixel, named with an f in front of the value's name):
 // r = |w|, th = arg w, lr = ln |w| and flr its footprint, faw arg w's footprint, g = w / uGrid and gw its footprint,
@@ -266,7 +277,7 @@ vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g,
     vec3 c = mix(uPlane, pwheel(th, 0.75, 0.75, pb), 0.12);
     c = mix(c, uInk, 0.5 * iso(xm, fm, uDpr) * dfade(fm));
     c = mix(c, pwheel(th, uDark > 0.5 ? 0.80 : 0.55, 0.75, pb), iso(xp, fp, 1.25 * uDpr) * dfade(fp));
-    return mix(c, uInk, iso0(lr, flr, 1.75 * uDpr));
+    return mix(c, uInk, iso0lr(lr, flr, 1.75 * uDpr, uRim));
   }
   if (uStyle == 3) {        // Grid: pullback of the image's coordinate net
     vec3 c = mix(pwheel(th, 0.90, 0.75, pb), uPlane, 0.35);
@@ -280,7 +291,7 @@ vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g,
   float sm = sawAA(xm, fm), sp = sawAA(xp, fp);
   float d = 1.0 - smoothstep(0.25, 0.6, max(fm, fp));
   float L = 0.62 + d * (0.20 * (sm - 0.5) + 0.07 * (sp - 0.5));
-  return mix(pwheel(th, L, 0.62, pb), vec3(1.0), 0.6 * iso0(lr, flr, 1.25));
+  return mix(pwheel(th, L, 0.62, pb), vec3(1.0), 0.6 * iso0lr(lr, flr, 1.25, uRim));
 }
 `;
   // fixed-in-world light rig (spec 6.9), all in linear light
@@ -436,7 +447,7 @@ layout(location = 3) in vec2 aC;
 layout(location = 4) in float aSkip;
 out vec2 vSrc;
 flat out float vJac;
-${o.carry ? `${o.centre ? '' : 'centroid '}out vec2 vP;\nflat out float vKErr; flat out float vKDz;\nuniform float uKPx; uniform float uKLim;\n${PRE_KEY_DECL}` : ''}${o.sheet && o.clip ? 'out float vSide;\nflat out float vSideTol;\nuniform int uKPass;\n' : ''}${o.sheet && o.own ? 'invariant gl_Position;\nout vec2 vW;\nflat out float vWTol;\nflat out float vTorn;\nuniform int uKPass;\n' : ''}${sphere ? 'out vec3 vNor; out vec3 vPos;' : ''}
+${o.carry ? `${o.centre ? '' : 'centroid '}out vec2 vP;\n${o.centre ? '' : 'out vec2 vPk;\n'}flat out float vKErr; flat out float vKDz;\nuniform float uKPx; uniform float uKLim;\n${PRE_KEY_DECL}` : ''}${o.sheet && o.clip ? 'out float vSide;\nflat out float vSideTol;\nuniform int uKPass;\n' : ''}${o.sheet && o.own ? 'invariant gl_Position;\nout vec2 vW;\nflat out float vWTol;\nflat out float vTorn;\nuniform int uKPass;\n' : ''}${sphere ? 'out vec3 vNor; out vec3 vPos;' : ''}
 uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uScale; uniform vec2 uRel; uniform vec2 uSrcOff;
 uniform mat4 uMVP;
 ${SRC}
@@ -494,7 +505,7 @@ ${o.points ? `  vec2 w0 = FT(0, d0), w1 = FT(1, d1), w2 = FT(2, d2);
 ` : ''}  int c = int(aTpl1.z + 0.5);
   // pattern coordinates: the source point relative to a pattern-aligned origin near O (uSrcOff = O - Q)
   vSrc = (c == 0 ? s0 : (c == 1 ? s1 : s2)) + uSrcOff;
-${o.carry ? glsl`  vP = srcOf(c == 0 ? s0 : (c == 1 ? s1 : s2));
+${o.carry ? glsl`  vP = srcOf(c == 0 ? s0 : (c == 1 ? s1 : s2));${o.centre ? '' : ' vPk = vP;'}
   // (the sheet key's error across the triangle, for the resolve of ties (uKRes.x 2, PRE_KEY_RES): the fragment stage
   // interpolates the source point linearly across the triangle's places, that is it interpolates g = f^-1, whose error is
   // up to |g''| hw^2 / 8 = |f''| h^2 / (8 |f'|), h the longest source edge, at an edge's middle. f' is fitted to the edges;
@@ -502,7 +513,11 @@ ${o.carry ? glsl`  vP = srcOf(c == 0 ? s0 : (c == 1 ? s1 : s2));
   // -f'' m2 / 2, m2 the mean of the corners' squared offsets from their mean (h^2 / 9 for the grid's right isosceles
   // triangles; kept to at least a twentieth of h^2, where a triangle near equilateral in z averages the term out). Near a
   // pole or a critical point of f the estimate grows. The error in units of s: the key's gradient (by differences, so
-  // the key's own poles count) times that distance)
+  // the key's own poles count) times that distance. vPk: vP at the pixel centre where vP is read at the centroid of
+  // the covered samples, the point the key is read at (CARRY_FS, CARRY_MASK_FS): the resolve's pass 1 draws into a
+  // target of one sample, pass 2 into the frame's, whose centroid lies up to half a pixel off the centre on a
+  // triangle's edge, so a key read there is not the one pass 1 kept, and a partner, or the front sheet itself, falls
+  // out of the bound)
   vKErr = 0.0; vKDz = 0.0;
   if (uKRes.x == 2) {
     vec2 z0 = srcOf(s0), z1 = srcOf(s1), z2 = srcOf(s2), zb = (z0 + z1 + z2) / 3.0;
@@ -513,7 +528,8 @@ ${o.carry ? glsl`  vP = srcOf(c == 0 ? s0 : (c == 1 ? s1 : s2));
     float h = longest(z0, z1, z2);
     float f2 = 2.0 * len2(wm - (w0 + w1 + w2) / 3.0) / max(len2(m2), 0.05 * h * h + 1e-30);
     float dz = 0.125 * f2 * h * h / max(len2(fp), 1e-30);
-    vKDz = dz;
+    // (a glide's frame, uMode past 0, marked by a negative vKDz: PRE_KEY_RES gives its partners the relative test too)
+    vKDz = uMode != 0 ? -dz : dz;
     float t0, t1, t2, sb = preKeyS(zb, t0);
     vKErr = length(vec2(preKeyS(zb + vec2(dz, 0.0), t1) - sb, preKeyS(zb + vec2(0.0, dz), t2) - sb));
   }
@@ -641,14 +657,20 @@ float net(vec2 g, vec2 gw) { return max(iso(g.x, gw.x, 1.0), iso(g.y, gw.y, 1.0)
   };
   // pre-mapped triangles (SphereMesh, SPEC 8.7, P5): the pattern coordinates arrive interpolated from the CPU mesh:
   // vG = (z - Q_t) / cell (reduced per triangle by multiples of 10 cells), vP = (ln |z|, arg z) * 16 / tau (arg
-  // unwrapped per triangle; the mesh keeps both within 0.5 px of the true ones) or, for graph paper (4), the source
-  // point itself. Footprints by fwidth, as the 'fwidth' mode. The pattern formulas (PAT_CHAIN) are the shared text.
-  PAT_PRE.pre = `  vec2 g = vG;
+  // unwrapped per triangle; the mesh keeps both within 0.5 px of the true ones) or, for graph paper (4) and for the
+  // triangles about z = 0 whose polar coordinates cannot stand for z (vCart, SphereMesh's cart), the source point
+  // itself. Footprints by fwidth, as the 'fwidth' mode. The pattern formulas (PAT_CHAIN) are the shared text.
+  PAT_PRE.pre = glsl`  vec2 g = vG;
   vec2 gw = fwidth(g);
-  vec2 gp = vP, gpw = fwidth(vP);
+  // (a triangle that carries its source point itself, vCart 1, or u = 1/z about infinity, vCart 2: its polar
+  // coordinates from it here, as the 'fwidth' mode's: (ln |z|, arg z) = -(ln |u|, arg u))
+  bool cart = vCart > 0.5, inf = vCart > 1.5;
+  vec2 gc = (inf ? -1.0 : 1.0) * vec2(log(max(length(vP), 1e-30)), atan(vP.y, vP.x)) * (16.0 / TAU);
+  vec2 gcw = vec2(fwidth(gc.x), argWidth(vP) * (16.0 / TAU)), gvw = fwidth(vP);
+  vec2 gp = cart ? gc : vP, gpw = cart ? gcw : gvw;
   vec2 rt = preRT(gp);
   float rr = rt.x, th = rt.y;
-  vec2 sa = uPattern == 4 ? vP : preSrc(gp);
+  vec2 sa = uPattern == 4 ? vP : inf ? preInv(vP) : cart ? vP : preSrc(gp);
   vec2 fs = uPattern == 4 ? fwidth(vP) : gw * uCell;
   float gr = rr / uCell, fgr = fwidth(gr);
   float ra = th * (12.0 / PI), fra = gpw.y * 1.5;
@@ -658,11 +680,18 @@ float net(vec2 g, vec2 gw) { return max(iso(g.x, gw.x, 1.0), iso(g.y, gw.y, 1.0)
   vec3 col = c0;
 `;
   // a pre-mapped mesh's polar pattern coordinates gp = (ln |z|, arg z) * 16 / tau back to (|z|, arg z) (preRT) and to the
-  // source point z (preSrc): PAT_PRE.pre's and CARRY_FS's pre option's one conversion (ln |z| clamped to [-80, 80], so
-  // its exp stays a finite float32: e^88.7 is past the largest)
-  const PRE_SRC = `vec2 preRT(vec2 gp) { return vec2(exp(clamp(gp.x * (TAU / 16.0), -80.0, 80.0)), gp.y * (TAU / 16.0)); }
+  // source point z (preSrc): PAT_PRE.pre's and CARRY_FS's pre option's one conversion (ln |z| clamped to [-PRE_LN, PRE_LN], so
+  // its exp stays a finite float32: e^88.7 is past the largest); preInv: the source point z = 1/u of a triangle that
+  // carries u about infinity (vCart 2), |u|^2 under 1e-30 sent to z = 1e15, the largest |z| it gives above that (finite
+  // for cfin, which takes |z| from 1e30 on as no value)
+  const PRE_LN = 80;
+  const PRE_SRC = `vec2 preRT(vec2 gp) { return vec2(exp(clamp(gp.x * (TAU / 16.0), -${PRE_LN}.0, ${PRE_LN}.0)), gp.y * (TAU / 16.0)); }
 vec2 preSrc(vec2 gp) { vec2 rt = preRT(gp); return rt.x * vec2(cos(rt.y), sin(rt.y)); }
+vec2 preInv(vec2 u) { float q = dot(u, u); return q > 1e-30 ? vec2(u.x, -u.y) / q : vec2(1e15, 0.0); }
 `;
+  // 1/v, a finite stand-in for infinity at v = 0: the stand-ins' (STANDIN_W, CARRY_FS's w option), programs without the
+  // chain (whose GLSL has a cinv of its own)
+  const CINV = 'vec2 cinv(vec2 v) { float q = dot(v, v); return q > 0.0 ? vec2(v.x, -v.y) / q : vec2(1e38); }\n';
   const PAT_CHAIN = glsl`  if (uPattern == 1) {              // Checker
     col = mix(mix(c0, c1, checker(g, gw)), 0.5 * (c0 + c1), m);
     if (uLines > 0.5) col = mix(col, k, 0.35 * net(g, gw));
@@ -754,16 +783,21 @@ ${sphere ? glsl`
 `;
   // ---- pre-mapped triangles (SPEC 8.7, P5): SphereMesh's leaves, mapped on the CPU, drawn far to near ----
   // aPos = w - w0 (flat; uRel = view centre - w0, a float64 difference) or the conjugate lift of w (globe); aAttr the
-  // pattern coordinates (PAT_PRE.pre); aTri the triangle's area scale (vJac, the Area scale pattern)
-  const PRE_VS = (sphere) => `
+  // pattern coordinates (PAT_PRE.pre); aTri the triangle's area scale (vJac, the Area scale pattern); aCart 1 where the
+  // triangle's vP is its source point itself, not its polar coordinates (SphereMesh's cart: about z = 0), 2 where it is
+  // u = 1/z (about z = infinity); w: aW the colour plane's point G of the vertex's source point, in the form aW.z gives, the
+  // same at a triangle's three corners: 0, (ln |G|, arg G) * 16 / tau as vP's; 1, G itself; 2, 1/G (vW and vWm, CARRY_FS's
+  // w option)
+  const PRE_VS = (sphere, w = false) => `
 layout(location = 0) in ${sphere ? 'vec3' : 'vec2'} aPos;
 layout(location = 1) in vec4 aAttr;
 layout(location = 2) in float aTri;
-out vec2 vG; out vec2 vP;
-flat out float vJac; flat out float vKErr; flat out float vKDz;
+layout(location = 4) in float aCart;
+${w ? 'layout(location = 3) in vec3 aW;\nout vec2 vW; flat out float vWm;\n' : ''}out vec2 vG; out vec2 vP;
+flat out float vJac; flat out float vKErr; flat out float vKDz; flat out float vCart;
 ${sphere ? 'out vec3 vNor; out vec3 vPos;\nuniform mat4 uMVP;' : 'uniform vec2 uRel; uniform vec2 uScale;'}
 void main() {
-  vG = aAttr.xy; vP = aAttr.zw; vJac = aTri; vKErr = -1.0; vKDz = 0.0;
+  vG = aAttr.xy; vP = aAttr.zw; vJac = aTri; vKErr = -1.0; vKDz = 0.0; vCart = aCart;${w ? ' vW = aW.xy; vWm = aW.z;' : ''}
 ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPos * 1.002, 1.0);' : '  gl_Position = vec4((aPos - uRel) * uScale, 0.0, 1.0);'}
 }
 `;
@@ -786,41 +820,68 @@ ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPo
   // - D is capped at KEY_DMAX = 63 (a point that far behind is behind every point that matters), so s <= KEY_SMAX
   //   = 2^14 ln 64 (about 2^16.1) and the depth is linear in [0, 1): a step spans about 2^7.9 of the 24-bit depth buffer's levels,
   //   which keep the tie order apart.
-  // uPeelOn = 1 (the carried colour's layers, GLR.carryLayers): only the fragments behind the previous layer's key, which
-  // uPeelD holds (a 32-bit float depth); the 1e-7 lets the layer's own fragments, which compare equal, drop out
+  // uPeelOn (the carried colour's layers, GLR.carryLayers): 2, the first layer; 1, a later one, only the fragments behind
+  // the previous layer's depth, which uPeelD holds (a 32-bit float). In the layers a fragment's depth is half its key's,
+  // or 0.5 more for a copy sent behind (below); the step past the previous layer, 5e-8 below 0.5 and 1e-7 above (an ulp
+  // there is 3e-8 and 6e-8), lets the layer's own fragments drop out and keeps two keys 1e-7 apart. The resolve's
+  // smallest key (uKMin) is made outside the layers and compared as s, so the halves don't reach it
+  // uKBandOwn.y (the layers' shares, GLR.carryLayers' own): two meshes that cover the same points (the steps view's whole plane
+  // and its outer ring) would each give a layer of the same sheet, so each draws in front only its share of source
+  // points. The key's window uKWin (clipWin), and every point farther than |uKBandOwn.y| from its centre, is the whole plane's
+  // mesh's (uKBandOwn.y > 0); the rest is the ring's (< 0); 0: none. Past its share's edge the ring keeps OWN_BAND R,
+  // where the two meshes' interpolated source points disagree, and the whole plane's mesh all of the ring's share past
+  // that band, where the ring's cells, coarser than the whole plane's beside the window's axes, leave the front sheet out
+  // along a cut's image over about one of them (#2917). A copy is dropped where its key is within OWN_DUP of the layer
+  // before (the same point: 2e-3 of the depth is about 136 of the key's steps, which near the window's scale is about
+  // 0.006 R of source point, more than the two meshes' placements of one point differ by; a sheet the copy's mesh alone
+  // draws there is dropped too when its key is that near the layer before's). The ring's copy in the band is sent behind
+  // every sheet the whole plane's mesh draws, so a sheet alone at a pixel loses its copy and over k sheets a copy left
+  // weighs at most (1 - alpha)^k alpha. The whole plane's copy is sent OWN_DUP behind its own key, so it comes right
+  // after the ring's layer of the same sheet and is dropped, and where the ring leaves that sheet out it is that sheet's
+  // layer. A sheet that ties with it can only drop it, never keep it; near a pole of the key, where OWN_DUP is about
+  // 0.006 (1 + D) rho of source point (rho the distance to the pole), a copy may outlast the ring's layer as a faint
+  // second weight of the same sheet.
+  // (OWN_BAND R must keep the ring's share inside its full cells: with the split at 0.9 r2 and cells r2 / 20, at most
+  // 0.029 r2; R <= r2 / 1.5)
+  // The layers' resolve of ties (each pixel's smallest key and front point, made before them) takes the fragments in
+  // front alone, each share's own mesh's, so a partner is tested against the front point its own mesh draws (a pixel
+  // neither writes reads the cleared smallest key: its fragments all tie, in the tie order). A copy is not among them:
+  // where it alone draws a sheet on a pixel that ties, the tie order alone places it against the sheet behind (#2929)
+  // (uKR: the key's R and rs. The chain programs' other uniforms are counted a vector each, GLChain.OTHER_UNIFORM_VECS)
+  // (ownIn(sa): how far source point sa lies inside this draw's share, uKBandOwn.y's, < 0 outside, in units of the key's R)
   const PEEL_DECL = 'uniform int uPeelOn; uniform highp sampler2D uPeelD;\n';
-  const PRE_KEY_DECL = glsl`${PEEL_DECL}uniform int uKeyOn; uniform vec4 uKWin; uniform float uKR; uniform float uKRs; uniform vec2 uKSing[4]; uniform int uKSingN; uniform vec2 uKSingT;
-uniform ivec2 uKRes; uniform float uKBand;
-const float KEY_STEPS = 16384.0;
-const float KEY_DMAX = 63.0;
-const float KEY_SMAX = 68141.0;
+  const PRE_KEY_DECL = glsl`${PEEL_DECL}uniform int uKeyOn; uniform vec4 uKWin; uniform vec2 uKR; uniform vec2 uKSing[4]; uniform int uKSingN; uniform vec2 uKSingT;
+uniform ivec2 uKRes; uniform vec2 uKBandOwn; const float OWN_BAND = 0.02, OWN_DUP = 2e-3;
+const float KEY_STEPS = 16384.0, KEY_DMAX = 63.0, KEY_SMAX = 68141.0;
 // the key s = KEY_STEPS ln(1 + D) of source point sa, and its tie order in [0, 0.999) (smaller in front)
 float preKeyS(vec2 sa, out float tie) {
-  float D = log2(1.0 + length(sa - 0.5 * (uKWin.xy + uKWin.zw)) / uKR);
+  float D = log2(1.0 + length(sa - 0.5 * (uKWin.xy + uKWin.zw)) / uKR.x);
   // (the distance to a point's class modulo the key's period uKSingT, 0: none; Inverse.sheetKey's)
   float tt = dot(uKSingT, uKSingT);
   for (int i = 0; i < 4; i++) {
     if (i >= uKSingN) break;
     vec2 dd = sa - uKSing[i];
     if (tt > 0.0) dd -= uKSingT * floor(dot(dd, uKSingT) / tt + 0.5);
-    D += max(0.0, log2(uKRs / max(length(dd), 1e-30)));
+    D += max(0.0, log2(uKR.y / max(length(dd), 1e-30)));
   }
   // (the tie order: larger Im z in front, then larger Re z, over the whole plane, in [0, 1))
-  vec2 tk = atan((sa - 0.5 * (uKWin.xy + uKWin.zw)) / uKR) / 3.14159265 + 0.5;
+  vec2 tk = atan((sa - 0.5 * (uKWin.xy + uKWin.zw)) / uKR.x) / 3.14159265 + 0.5;
   tie = 0.999 * (1.0 - (tk.y + 1e-3 * tk.x) / 1.001);
   return log(1.0 + min(D, KEY_DMAX)) * KEY_STEPS;
 }
-float preKeyDepth(vec2 sa, bool stepped) {
-  float tie, d = preKeyS(sa, tie);
+float preKeyDepth(vec2 sa, bool stepped, out float tie) {
+  float d = preKeyS(sa, tie);
   return ((stepped ? floor(d + 0.5) : d) + tie) / (KEY_SMAX + 1.0);
 }
+float preKeyDepth(vec2 sa, bool stepped) { float tie; return preKeyDepth(sa, stepped, tie); }
+float ownIn(vec2 sa) { vec2 c = 0.5 * (uKWin.xy + uKWin.zw), q = abs(sa - c) - 0.5 * (uKWin.zw - uKWin.xy); return sign(uKBandOwn.y) * max(-max(q.x, q.y), length(sa - c) - abs(uKBandOwn.y)) / uKR.x; }
 `;
   // The resolve of ties (GLR.carryResolve, uKRes.x 1 then 2; fragment stages only). Pass 1 writes s / (KEY_SMAX + 1) alone as
   // the depth, so each pixel keeps its smallest key smin (a 32-bit float depth, uKMin in pass 2), and its source point less
   // the key window's centre as the colour, so the pixel keeps the front fragment's (uKPos). Pass 2 puts in front, ordered
   // by their tie order alone, as the inverse pass orders the keys within its band (Inverse.order), the fragments that tie
   // with that one: a key within the band of smin (KEY_ERR_K times the key's error across the fragment's triangle, vKErr,
-  // at least uKBand; units of s) and, where the frame's rotation has an order uKRes.y (svTies: n > 1), a source point in the
+  // at least uKBandOwn.x; units of s) and, where the frame's rotation has an order uKRes.y (svTies: n > 1), a source point in the
   // front one's orbit under it, by the rotation R_k (k = 0, ..., n - 1) its angle about the key's centre is nearest:
   // - with an estimate of the error: by a rotation other than the identity, n times their angles equal mod 2 pi within
   //   KEY_ERR_K times the source point's own error, vKDz, over its distance from the centre; by the identity, the same
@@ -830,7 +891,11 @@ float preKeyDepth(vec2 sa, bool stepped) {
   //   keys whatever the mesh's error, and R_k of the front point within KEY_ORBIT_TOL of its distance from the centre, the
   //   radius as well as the angle (cos(z^3) has sheets of equal angle and radii a few % apart, z^3 = a and a + 2 pi, which
   //   an angle alone would tie). For z^3 then cos at rest 0.0075 to 0.01 read clean; 0.005 speckles the disc about w = 1,
-  //   and from 0.015 a wedge behind the arc's tip about w = -1 shows the second sheet; without a rotation, uKBand alone.
+  //   and from 0.015 a wedge behind the arc's tip about w = -1 shows the second sheet; without a rotation, uKBandOwn.x alone.
+  // - a glide's frame (a negative vKDz, REGION_VS's mark; the pre-mapped meshes' fragment stages have no uMode) with
+  //   an estimate and a rotation: either test ties, the estimate's in its band or the pre-mapped mesh's (wide band).
+  //   On some large triangles of a glide's mesh the estimate falls short of the partners' keys: z³ then cos at s 320,
+  //   held at x 1.24 to 1.5, draws whole triangles of another sheet in front by the estimate's test alone.
   // Within one unit of s, the inverse pass's own tie step, a fragment ties whatever the symmetry, as there (exp, Möbius,
   // square, sin also has F(-z + 2 pi i) = F(z), a rotation about i pi). Past it, two sheets the rotation does not carry
   // into each other are kept in the key's order. The others go behind them, by s.
@@ -841,24 +906,26 @@ float preKeyRes(vec2 sa) {
   float tie, s = preKeyS(sa, tie);
   if (uKRes.x == 1) return s / (KEY_SMAX + 1.0);
   float smin = texelFetch(uKMin, ivec2(gl_FragCoord.xy), 0).r * (KEY_SMAX + 1.0);
-  bool est = vKErr >= 0.0, orb = uKRes.y > 1;
-  float d = s - smin;
-  bool tied = d <= 1.0 || d <= (est ? max(uKBand, KEY_ERR_K * vKErr) : orb ? KEY_BAND_WIDE : uKBand);
+  bool est = vKErr >= 0.0, orb = uKRes.y > 1, gl = vKDz < 0.0 && est && orb;
+  float kdz = abs(vKDz);
+  float d = s - smin, be = max(uKBandOwn.x, KEY_ERR_K * vKErr);
+  bool tied = d <= 1.0 || d <= (gl ? KEY_BAND_WIDE : est ? be : orb ? KEY_BAND_WIDE : uKBandOwn.x);
   if (tied && d > 1.0 && orb) {
     vec2 c = 0.5 * (uKWin.xy + uKWin.zw), u = sa - c, v = texelFetch(uKPos, ivec2(gl_FragCoord.xy), 0).xy;
-    float n = float(uKRes.y), ph = n * (atan(u.y, u.x) - atan(v.y, v.x)), k = mod(floor(ph / TAU + 0.5), n);
-    if (est) tied = k > 0.5 ? abs(sin(0.5 * ph)) <= 0.5 * n * KEY_ERR_K * vKDz / max(length(u), 1e-30) + 1e-3 : length(u - v) <= KEY_ERR_K * vKDz;
-    else { float a = k * TAU / n; tied = length(u - mat2(cos(a), sin(a), -sin(a), cos(a)) * v) <= KEY_ORBIT_TOL * length(u); }
+    float n = float(uKRes.y), ph = n * (atan(u.y, u.x) - atan(v.y, v.x)), k = mod(floor(ph / TAU + 0.5), n), a = k * TAU / n;
+    bool rel = length(u - mat2(cos(a), sin(a), -sin(a), cos(a)) * v) <= KEY_ORBIT_TOL * length(u);
+    if (est) tied = (d <= be && (k > 0.5 ? abs(sin(0.5 * ph)) <= 0.5 * n * KEY_ERR_K * kdz / max(length(u), 1e-30) + 1e-3 : length(u - v) <= KEY_ERR_K * kdz)) || (gl && rel);
+    else tied = rel;
   }
   return tied ? 0.5 * tie : 0.5 + 0.5 * s / (KEY_SMAX + 1.0);
 }
 `;
-  const PRE_KEY = '  float kd = uKeyOn > 0 ? (uKRes.x > 0 ? preKeyRes(sa) : preKeyDepth(sa, true)) : gl_FragCoord.z;\n  if (uPeelOn > 0 && kd <= texelFetch(uPeelD, ivec2(gl_FragCoord.xy), 0).r + 1e-7) discard;\n  gl_FragDepth = kd;\n';
+  const PRE_KEY = '  float own = uKBandOwn.y == 0.0 ? 1.0 : ownIn(sa), kd = uKeyOn > 0 ? (uKRes.x > 0 ? preKeyRes(sa) : preKeyDepth(sa, true)) : gl_FragCoord.z, pd = uPeelOn == 1 ? texelFetch(uPeelD, ivec2(gl_FragCoord.xy), 0).r : -1.0;\n  bool behind = uKBandOwn.y < 0.0 && own < OWN_BAND, copy = uKBandOwn.y > 0.0 && own < -OWN_BAND;\n  if ((uKBandOwn.y < 0.0 && own < -OWN_BAND) || ((behind || copy) && (uKRes.x == 1 || (pd >= 0.0 && abs(kd - (pd < 0.5 ? 2.0 * pd : 2.0 * pd - 1.0)) < OWN_DUP)))) discard;\n  if (uPeelOn > 0) kd = behind ? 0.5 + 0.5 * kd : 0.5 * (copy ? min(kd + OWN_DUP, 0.9999) : kd);\n  if (uPeelOn == 1 && kd <= pd + (kd < 0.5 ? 5e-8 : 1e-7)) discard;\n  gl_FragDepth = kd;\n';
   // REGION_FS with the source point replaced by the interpolated pattern coordinates (and no stretched-mesh feather)
   const REGION_PRE_FS = (sphere) => {
     let t = REGION_FS(sphere);
     const key = sphere ? [] : [['out vec4 o;\n', 'out vec4 o;\n' + PRE_KEY_DECL + PRE_KEY_RES], ['  o = vec4(col * a, a);\n}', PRE_KEY + '  o = vec4(col * a, a);\n}']];
-    for (const [a, b] of [['in vec2 vSrc;\n', 'in vec2 vG; in vec2 vP;\n' + PRE_SRC], [PATTERN_SRC('fwidth'), PAT_PRE.pre + PAT_CHAIN], ['float a = uAlpha * fadeOf(sa);', 'float a = uAlpha;'], ...key]) {
+    for (const [a, b] of [['in vec2 vSrc;\n', 'in vec2 vG; in vec2 vP; flat in float vCart;\n' + PRE_SRC], [PATTERN_SRC('fwidth'), PAT_PRE.pre + PAT_CHAIN], ['float a = uAlpha * fadeOf(sa);', 'float a = uAlpha;'], ...key]) {
       if (!t.includes(a)) throw new Error('REGION_PRE_FS: ' + a.slice(0, 40));
       t = t.split(a).join(b);
     }
@@ -895,11 +962,14 @@ void main() { emit(mapPoint(srcOf(bary(aT)))); }
   // The fill's point pass (drawRegionCarry, fillPoints): for every sub-triangle t of every instance (uSub: its three
   // template corners, regionTemplate's order; uSubI: their places in the map cache and its centroid's), REGION_VS's
   // fill cull on the same cache texture (unit 1, uCW, uCStride) and uniforms (uKPx, uKLim, aSkip); a sub-triangle the fill
-  // draws from the cache is not evaluated and its four points are written as 0, one it fills as point k = 0..3, its
+  // draws from the cache is not evaluated and its four points are not drawn (placed outside the clip volume, so the
+  // rasterizer drops them before any fragment) and keep the texture's clear, 0; one it fills as point k = 0..3, its
   // onCentreSheet(zc, s_k) with zc its centroid's source point (s_3 the centroid), written as (w, side, 1) into texel
   // instance * uP + 4 t + k of an RGBA32F texture. The fill culls by that .w, so the two never disagree; the chain runs
   // once per point of a torn sub-triangle, not once per point of each of its three vertices. A second run (uFPass 1,
-  // the first run's texture as uFA) writes the places of the fill's pass 1 the same way, from another centre
+  // the first run's texture as uFA) writes the places of the fill's pass 1 the same way, from another centre, and draws
+  // no point of a sub-triangle not torn. (Most points write nothing: on a renderer that rasterizes on the CPU, each
+  // point drawn costs more than its shader)
   const FILL_PTS_VS = glsl`
 layout(location = 2) in vec4 aAB;
 layout(location = 3) in vec2 aC;
@@ -922,7 +992,7 @@ ${ON_CENTRE}${FILL_DRAWN}void main() {
   gl_Position = vec4((vec2(float(i % uRtW), float(i / uRtW)) + 0.5) / uRtSz * 2.0 - 1.0, 0.0, 1.0);
   gl_PointSize = 1.0;
   vec4 I = uSubI[t];
-  if (aSkip > 0.5 || fillDrawn(WC(I.x), WC(I.y), WC(I.z), WC(I.w))) { tfOut4 = vec4(0.0); return; }
+  if (aSkip > 0.5 || fillDrawn(WC(I.x), WC(I.y), WC(I.z), WC(I.w))) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec2 s0 = bary(uSub[3 * t]), s1 = bary(uSub[3 * t + 1]), s2 = bary(uSub[3 * t + 2]);
   vec2 zc = srcOf((s0 + s1 + s2) / 3.0);
   if (uFPass == 1) {
@@ -932,7 +1002,7 @@ ${ON_CENTRE}${FILL_DRAWN}void main() {
     vec4 a0 = FA(b), a1 = FA(b + 1), a2 = FA(b + 2);
     float te = uKPx + 0.25 * longest(a0.xy, a1.xy, a2.xy);
     bool o0 = !(len2(a0.xy - WC(I.x)) <= te), o1 = !(len2(a1.xy - WC(I.y)) <= te), o2 = !(len2(a2.xy - WC(I.z)) <= te);
-    if (a0.w < 0.5 || !(o0 || o1 || o2)) { tfOut4 = vec4(0.0); return; }
+    if (a0.w < 0.5 || !(o0 || o1 || o2)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
     zc = srcOf(o0 ? s0 : (o1 ? s1 : s2));
   }
   float side;
@@ -1287,22 +1357,11 @@ void main() {
   o = col;
 }
 `;
-  // (uNoValue = 1: only where F has no finite value, its no-value colour, the NaN hatch or infinity's white; nothing elsewhere)
-  const COLORPLOT_FS = `
-uniform vec2 uCenter; uniform vec2 uInvScale; uniform vec4 uVp; uniform int uNoValue;
-out vec4 o;
-void main() {
-  vec2 z = uCenter + (gl_FragCoord.xy - uVp.xy - 0.5 * uVp.zw) * uInvScale, w = mapF(z);
-  if (uNoValue == 1 && abs(w.x) < 3e38 && abs(w.y) < 3e38) discard;
-  o = vec4(dcolor(w), 1.0);
-}
-`;
   // w at the grid coordinate q of the stand-in's node texture t (node (i, j) at q = (i, j); texel (i, j) holds its w = F(z)):
   // bilinear in w, or in 1/w where the cell's four nodes all have |w| > 1 (about a pole, where 1/w is close to linear); a
   // cell with a node that is not finite takes its nearest node's value. Needs FIN
   const STANDIN_W = `
-vec2 cinv(vec2 v) { float q = dot(v, v); return q > 0.0 ? vec2(v.x, -v.y) / q : vec2(1e38); }
-vec2 standInW(sampler2D t, vec2 q) {
+${CINV}vec2 standInW(sampler2D t, vec2 q) {
   ivec2 n = textureSize(t, 0);
   ivec2 i = clamp(ivec2(floor(q)), ivec2(0), n - 2);
   vec2 f = clamp(q - vec2(i), 0.0, 1.0);
@@ -1336,26 +1395,30 @@ void main() {
   // exact image shows, not the mesh's order
   // (key false: no key here, the vertex stage's depth orders the sheets: REGION_VS's carry option)
   // (pre: a pre-mapped mesh's vP, PAT_PRE's (ln |z|, arg z) * 16 / tau, or z itself where uPreZ is 1 (graph paper's
-  // mesh), turned back into the source point; clip: REGION_VS's sheet option's vSide, a fragment past a cut its
-  // triangle's branch was continued across left out)
+  // mesh) or vCart is 1 (a triangle about z = 0), or u = 1/z where vCart is 2 (about z = infinity), turned back into the
+  // source point; clip: REGION_VS's sheet option's vSide, a fragment past a cut its triangle's branch was continued
+  // across left out)
   // (centroid: vP read at the centroid of the pixel's covered samples, as REGION_VS's carry option writes it unless its centre option is set, so a
   // pixel a region's triangle only partly covers takes its colour inside the triangle: past its edge on a cut, vP
-  // extrapolated lands on the other sheet. Otherwise at the pixel centre, as PRE_VS and CARRY_GLOBE_VS write it (the two
+  // extrapolated lands on the other sheet; the key reads vPk, the pixel centre's, in every pass of the resolve alike.
+  // Otherwise at the pixel centre, as PRE_VS and CARRY_GLOBE_VS write it (the two
   // stages' qualifiers must match for the program to link): exact where the places are linear across a triangle's
   // edge, the grid's identity)
   // The carried colour of a point sa of plane s: dcolor of the stages (uGs, uGt] at sa. cz: the Cauchy style's variant (the
   // flat plane's carried colour while the style is Cauchy, CARRY_CAUCHY): with uCT >= 0 it is the Cauchy integral's colour at
   // sa instead, F the stages (0, uCT] (the whole chain, uCT its length): the one chain call serves both, the range chosen
   // by uCT, and the curve's edges and poles are those of the plot on plane z. Without cz the program has none of it
-  const CARRY_FS = (id, key = true, pre = false, clip = false, centroid = false, cz = false) => `
-uniform int uGs; uniform int uGt;${cz ? ' uniform int uCT; uniform vec2 uEdgeO;' : ''}
-${key ? PRE_KEY_DECL + PRE_KEY_RES : ''}${centroid ? 'centroid in' : 'in'} vec2 vP;
-${cz ? CAUCHY_CORE('sw', 'uCEdges') + CARRY_W : ''}${pre ? 'uniform int uPreZ;\n' + PRE_SRC : ''}${clip ? 'in float vSide;\nflat in float vSideTol;\n' : ''}out vec4 o;
+  // (w, with pre: the colour plane's point comes with the mesh, vW in the form vWm gives (PRE_VS's w option), mapped on
+  // the CPU: a stage without the chain, the stand-in while its programs link)
+  const CARRY_FS = (id, key = true, pre = false, clip = false, centroid = false, cz = false, w = false) => `
+uniform int uGs; uniform int uGt;${cz ? ' uniform int uCT; uniform vec2 uEdgeO;' : ''}${LIP_YIELD_DECL}
+${key ? PRE_KEY_DECL + PRE_KEY_RES : ''}${centroid ? 'centroid in vec2 vP; in vec2 vPk;' : 'in vec2 vP;'}${w ? ' in vec2 vW; flat in float vWm;' : ''}
+${cz ? CAUCHY_CORE('sw', 'uCEdges') + CARRY_W : ''}${pre ? 'uniform int uPreZ; flat in float vCart;\n' + PRE_SRC : ''}${w ? CINV : ''}${clip ? 'in float vSide;\nflat in float vSideTol;\n' : ''}out vec4 o;
 void main() {
-${clip ? '  if (vSide < -vSideTol) discard;\n' : ''}  vec2 sa = ${pre ? 'uPreZ == 1 ? vP : preSrc(vP)' : 'vP'};
-${key ? PRE_KEY + '  if (uKRes.x == 1) { o = vec4(sa - 0.5 * (uKWin.xy + uKWin.zw), 0.0, 0.0); return; }\n' : ''}${cz ? `  bool cz = uCT >= 0;
+${clip ? '  if (vSide < -vSideTol) discard;\n' : ''}  vec2 sa = ${pre ? 'uPreZ == 1 || (vCart > 0.5 && vCart < 1.5) ? vP : vCart > 1.5 ? preInv(vP) : preSrc(vP)' : 'vP'};${LIP_YIELD_FS}
+${key ? (centroid ? '  {\n  vec2 sa = vPk;\n' : '') + PRE_KEY + '  if (uKRes.x == 1) { o = vec4(sa - 0.5 * (uKWin.xy + uKWin.zw), 0.0, 0.0); return; }\n' + (centroid ? '  }\n' : '') : ''}${cz ? `  bool cz = uCT >= 0;
   vec2 sw = carryW(sa);
-  o = vec4(cz ? cauchyCol(sa, sa - uEdgeO, sw) : dcolor(sw), 1.0);` : `  o = vec4(dcolor(${id ? 'sa' : 'chainRange(sa, uGs, uGt)'}), 1.0);`}
+  o = vec4(cz ? cauchyCol(sa, sa - uEdgeO, sw) : dcolor(sw), 1.0);` : `  o = vec4(dcolor(${w ? 'vWm > 1.5 ? cinv(vW) : vWm > 0.5 ? vW : preSrc(vW)' : id ? 'sa' : 'chainRange(sa, uGs, uGt)'}), 1.0);`}
 }
 `;
   // the carried colour on the globe: the whole sphere of plane s as a grid of uN cells in (phi, theta), z =
@@ -1422,7 +1485,7 @@ void main() {
   // (key: the depth is the sheet key of the fragment's source point, as CARRY_FS's with a key, for the carried colour's
   // layers: GLR.carryLayers)
   const CARRY_MASK_FS = (key) => `
-${key ? PRE_KEY_DECL + PRE_KEY_RES : ''}centroid in vec2 vP; in vec2 vW;
+${key ? PRE_KEY_DECL + PRE_KEY_RES : ''}centroid in vec2 vP; in vec2 vPk; in vec2 vW;
 flat in float vWTol; flat in float vTorn;
 out vec4 o;
 void main() {
@@ -1430,7 +1493,7 @@ void main() {
     vec2 dw = mapPoint(vP) - vW;
     if (!(abs(dw.x) <= vWTol && abs(dw.y) <= vWTol)) discard;
   }
-${key ? '  vec2 sa = vP;\n' + PRE_KEY : ''}  o = vec4(0.0);
+${key ? '  vec2 sa = vPk;\n' + PRE_KEY : ''}  o = vec4(0.0);
 }
 `;
   // the Cauchy integral of the nodes (zeta_j, w_j = F(zeta_j) dzeta_j / 2 pi i): sum_j w_j / (zeta_j - z). Inside the

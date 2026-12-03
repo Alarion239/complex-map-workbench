@@ -4,7 +4,8 @@
 // every live step in order, the uInv allocator covers every op's parameters, a parameter change keeps the key, an
 // eligibility flip changes it without touching the forward key or layout, and the walker nests one loop per
 // multivalued op; the inverse program's leaf reaches each of its heavy helpers from one call site; and every program's
-// two stages agree on their varyings' centroid qualifier (GLR._src.DEFS). The GPU side is test/glsl_inverse_test.js.
+// two stages agree on their varyings' centroid qualifier (GLR._src.DEFS); and Γ's glide by its series-reversion table
+// (the REV op: its members, its program's cells, GLSLRev.pack's layout). The GPU side is test/glsl_inverse_test.js.
 // Run: node test/t_gl_inverse.js
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..');
@@ -12,9 +13,9 @@ const ctx = { console, performance: { now: () => 0 }, setTimeout, clearTimeout }
 vm.createContext(ctx);
 const { source } = require('./src_text');   // (gl.js: src/gl/*.js joined, as build.py does)
 const { inline } = require('../ci/glsl_inline.js');
-const NAMES = { cx: 'CX', symbolic: 'Symbolic', parse: 'Expr', derivs: 'Derivs', natpaths: 'NatPaths', sheets: 'Sheets', formulasteps: 'FormulaSteps', funcs: 'Funcs', invops: 'InvOps', invpatterns: 'InvPatterns', inverse: 'Inverse', recognize: 'Recognize', calc: 'Calc', glslroots: 'GLSLRoots', glsl: 'GLChain', regionlines: 'RegionLines', region: 'Region', constrpoc: 'ConstrPoc', constrortho: 'ConstrOrtho', constr: 'Constr', curves: 'Curves', palette: 'Palette', gl: 'GLR' };
+const NAMES = { cx: 'CX', symbolic: 'Symbolic', parse: 'Expr', derivs: 'Derivs', natpaths: 'NatPaths', sheets: 'Sheets', formulasteps: 'FormulaSteps', funcs: 'Funcs', newtray: 'NewtRay', zoompane: 'ZoomPane', invops: 'InvOps', invpatterns: 'InvPatterns', inverse: 'Inverse', recognize: 'Recognize', calc: 'Calc', reversion: 'Reversion', glslroots: 'GLSLRoots', glslrev: 'GLSLRev', glsl: 'GLChain', regionlines: 'RegionLines', region: 'Region', constrpoc: 'ConstrPoc', constrortho: 'ConstrOrtho', constr: 'Constr', curves: 'Curves', palette: 'Palette', gl: 'GLR' };
 for (const f of Object.keys(NAMES)) vm.runInContext(source(f + '.js', path.join(root, 'src'), { esm: 'strip' }) + `\n;globalThis.${NAMES[f]} = ${NAMES[f]};`, ctx, { filename: f + '.js' });
-const { Funcs, Inverse, GLChain, GLR } = ctx;
+const { Funcs, Inverse, GLChain, GLR, Reversion, GLSLRev, CX } = ctx;
 let bad = 0, n = 0;
 const check = (name, ok, info = '') => { n++; if (!ok) { bad++; console.log('FAIL', name, info); } };
 // ---- REGION_FS byte identity (patterns 0-8 since P3) ----
@@ -153,7 +154,7 @@ for (const t of TYPES) {
   // the compositing past the buffer (INV_HEAD / INV_MAIN): rejected and dropped candidates enter through ixTr; the stop
   // is off when K > B for the own alpha (uKall)
   const head = GLR._src.INV_HEAD(8, ''), main = GLR._src.INV_MAIN(false);
-  check('INV_HEAD: ixRest on rejection and on a full buffer', /pos >= min\(IX_B, ixK\(\) \+ 2\)\) \{[^]*?if \(pos >= IX_B \|\| !\(D - dK <= ixTieBand\(dK\)\)\) \{ ixRest\(cv\); return; \}\n {2}\}/.test(head) && /if \(nb == IX_B\) ixRest\(bC\[IX_B - 1\]\);/.test(head));
+  check('INV_HEAD: ixRest on rejection and on a full buffer', /pos >= min\(IX_B, ixK\(\) \+ 2\)\) \{[^]*?if \(pos >= IX_B \|\| !\(D - dK <= ixKeepBand\(dK\)\)\) \{ ixRest\(cv\); return; \}\n {2}\}/.test(head) && /if \(nb == IX_B\) ixRest\(bC\[IX_B - 1\]\);/.test(head));
   check('INV_HEAD: no early stop when K > B and uKall', /if \(uKall > 0 && uKsat > IX_B\) return 1e38;/.test(head));
   check('INV_MAIN: the rest composites through ixTr, then the tail closure', /C \+= T \* \(1\.0 - ixTr\) \* mc; T \*= ixTr;/.test(main) && /if \(ixTailInf \|\| uLastOpaque == 1\) \{ C \+= T \* mc; T = 0\.0; \}/.test(main) && !/nCov > IX_B/.test(main));
   check('INV_MAIN: with uLastOpaque the farthest buffered layer composites at alpha 1', /farthest = uLastOpaque == 1 && i == nb - 1 && ixTr >= 1\.0 && !ixTailInf;/.test(main) && /\(farthest \? 1\.0 : uAlpha\) \* bC\[i\] \/ U/.test(main));
@@ -430,6 +431,65 @@ for (const [name, expr] of [['QUAD', 'z^2+z+1'], ['RAT2', '\\frac{z^2+2z+3}{z^2-
   const src = inv && inv.ok ? inv.lib + inv.walker : '', ops = inv && inv.ops ? inv.ops.map((o) => o.kind) : [];
   const info = { ops, disc: (src.match(/disc = csqrtp/g) || []).length, calls: (src.match(/ixQuadratic\(/g) || []).length, cardano: src.includes('ixCardano') };
   check(`${name}: its roots come from ixQuadratic, the program's one quadratic, without ixRoots`, ops.includes(name) && info.disc === 1 && info.calls >= 2 && !info.cardano, JSON.stringify(info));
+}
+// Γ's glide by its series-reversion table (#1937): with revOf, Inverse.homOps gives its generic zoom as f's REV op between
+// two AFFs after a BLEND (NEWT without); the members through those ops are preimages, H_u(z) = w, at u = 0.5, 0.75 and
+// 0.999; below the zoom's t0 (u = 5e-4, s = u / t0, the table's blend box its S, #2901) they are (1 − s) w + s y of the
+// members y at t0 in the box, in order (the others lie on G's other sheets, thousands of units out), and their dz/dw,
+// each op's member derivative composed along the walk (a holomorphic chain: J conformal, its complex number passed to the
+// BLEND), the central difference of their places; the program holds the REV op's
+// functions and its three uInv cells (V's corner and the buckets' scale, S, the buckets and refBase); and GLSLRev.pack
+// lays the table out as its header says (each cell's disc, box, tolerance and coefficients; each bucket's cells)
+{
+  const s = [St('gamma')], built = s.map(Funcs.build), b = built[0], S = { x0: -4, x1: 4, y0: -3, y1: 3 };
+  const tab = Reversion.build({ f: b.f, df: (z) => CX.mul(CX.gamma(z), CX.digamma(z)), fInto: CX.gammaInto, S, V: S, tol: 0.005, K: 10, poles: b.poles });
+  tab.blend = { box: S };
+  const revOf = (x) => (x === b ? tab : null), kinds = (r) => (r.ok ? r.ops.map((o) => o.kind).join(',') : 'none');
+  check('Γ\'s homotopy with a table is a BLEND, then f\'s REV op between two AFFs; without one, NEWT', kinds(Inverse.homOps(b, 0.5, { revOf })) === 'BLEND,AFF,REV,AFF' && kinds(Inverse.homOps(b, 0.5)) === 'NEWT', kinds(Inverse.homOps(b, 0.5, { revOf })));
+  let worst = 0, members = 0;
+  const walk = (t, w) => Inverse.homOps(b, t, { revOf }).ops.slice().reverse().reduce((ms, o) => ms.flatMap((m) => o.pre(m.u, w, [1, 0, 0, 1])), [{ u: w }]);
+  for (const t of [0.5, 0.75, 0.999]) {
+    const r = Inverse.homOps(b, t, { revOf }), H = b.hom(t);
+    for (const w of [CX.C(0.7, 0.4), CX.C(-1.3, 0.2), CX.C(2.1, -1.4)]) {
+      let ms = [{ u: w }];
+      for (const o of r.ops.slice().reverse()) ms = ms.flatMap((m) => o.pre(m.u));
+      members += ms.length;
+      for (const m of ms) worst = Math.max(worst, CX.abs(CX.sub(H(m.u), w)) / (1 + CX.abs(w)));
+    }
+  }
+  check('Γ\'s glide by its table: every member is a preimage (|H_u(z) − w| <= 1e-3 (1 + |w|))', members > 20 && worst <= 1e-3, { members, worst });
+  const t0 = b.natData.t0, s5 = 5e-4 / t0, low = [CX.C(0.7, 0.4), CX.C(-1.3, 0.2), CX.C(2.1, -1.4)].map((w) => ({ w, a: walk(5e-4, w), y: walk(t0, w).filter((m) => m.u.re >= S.x0 && m.u.re <= S.x1 && m.u.im >= S.y0 && m.u.im <= S.y1) }));
+  // (the walk with each member's dz/dw composed, g, passed to the BLEND as its conformal J)
+  const walkD = (t, w) => Inverse.homOps(b, t, { revOf }).ops.slice().reverse().reduce((ms, o) => ms.flatMap((m) => o.pre(m.u, w, [m.g.re, -m.g.im, m.g.im, m.g.re]).map((q) => ({ u: q.u, g: CX.mul(q.d, m.g) }))), [{ u: w, g: CX.C(1, 0) }]);
+  const dzdw = [CX.C(0.7, 0.4), CX.C(-1.3, 0.2), CX.C(2.1, -1.4)].map((w) => {
+    const h = 1e-6, a = walkD(5e-4, w), p = walk(5e-4, CX.add(w, CX.C(h, 0))), m = walk(5e-4, CX.sub(w, CX.C(h, 0)));
+    return a.map((q, i) => (p[i] && m[i] ? CX.abs(CX.sub(q.g, CX.scale(CX.sub(p[i].u, m[i].u), 1 / (2 * h)))) / CX.abs(q.g) : Infinity));
+  }).flat();
+  check('Γ\'s glide by its table below t0: its members\' dz/dw, composed through the BLEND, is the central difference of their places (within 1e-4)', dzdw.length > 0 && dzdw.every((e) => e <= 1e-4), dzdw);
+  check('Γ\'s glide by its table below t0: its members are (1 − s) w + s y of the members y at t0 in the box, in order', low.every((q) => q.a.length > 0 && q.a.length === q.y.length && q.a.every((m, i) => CX.abs(CX.sub(m.u, CX.add(CX.scale(q.w, 1 - s5), CX.scale(q.y[i].u, s5)))) <= 1e-12 * (1 + CX.abs(m.u)))), low.map((q) => [q.a.length, q.y.length]));
+  const pb = [Inverse.homBuilt(b, Inverse.homOps(b, 0.5, { revOf }))], inv = GLChain.buildInverse(s, pb), rev = inv.ok && inv.ops.find((o) => o.kind === 'REV');
+  const src = inv.ok ? inv.lib + inv.walker : '', data = new Float32Array(4 * (inv.slots || 1));
+  if (inv.ok) inv.fill(data);
+  const c = rev ? 4 * rev.cell : 0, B = tab.BUCKETS, f32 = (x) => Math.fround(x);
+  const want = [S.x0, S.y0, B / 8, B / 6, S.x0, S.y0, S.x1, S.y1, B, Math.ceil(tab.packed.counts.length / 2), 0, 0].map(f32);
+  check('the REV program: its functions, its table (inv.rev, which the GL part binds), and its uInv cells (V, the buckets\' scale; S; the buckets and refBase)', !!rev && inv.rev === tab && /void ix\d+_roots\(vec2 v\)/.test(src) && src.includes('uRevCells') && want.every((x, i) => data[c + i] === x), { ok: inv.ok, reason: inv.reason, got: rev ? Array.from(data.subarray(c, c + 12)) : null });
+  const pk = GLSLRev.pack(tab), T = GLSLRev.CELL_TEXELS;
+  const cellOk = tab.cells.every((q, i) => {
+    const o = 4 * i * T, kind = q.pole ? 2 : q.crit ? 1 : 0;
+    return pk.cells[o] === f32(q.vc.re) && pk.cells[o + 2] === f32(q.rho) && pk.cells[o + 3] === kind && pk.cells[o + 6] === f32((q.box.x1 - q.box.x0) / 2) && pk.cells[o + 7] === f32(q.e)
+      && q.a.every((a, k) => pk.cells[o + 8 + 2 * k] === f32(a.re) && pk.cells[o + 9 + 2 * k] === f32(a.im));
+  });
+  const P = tab.packed, idxOk = Array.from(P.counts).every((cnt, k) => pk.idx[2 * k] === P.starts[k] && pk.idx[2 * k + 1] === cnt && (cnt < 0 || tab.index[k].every((cn, j) => pk.idx[4 * pk.refBase + P.starts[k] + j] === cn)));
+  // (the REV program's samplers, in each variant it is drawn in: at most 16, the fragment stage's least
+  // MAX_TEXTURE_IMAGE_UNITS)
+  const info = Object.assign({}, GLChain.build(s, built), { inverse: inv }), samplers = {};
+  const carry = { carry: true, pre: '', main: '' }, staged = { carry: true, staged: true, pre: '#define IX_STAGED 1\n', main: '' };
+  for (const [name, extra, globe] of [['plain', undefined, false], ['carry', carry, false], ['staged', staged, false], ['carry cz', Object.assign({ cz: true }, carry), false], ['globe', carry, true]]) {
+    const fs = GLR._src.invSources(GLR.inverseB(1), globe, [], extra, info)[1];
+    samplers[name] = new Set([...fs.matchAll(/uniform\s+(?:highp\s+|mediump\s+|lowp\s+)?\w*sampler\w*\s+(\w+)/g)].map((m) => m[1])).size;
+  }
+  check('the REV program declares at most 16 samplers in each variant (the fragment stage\'s least MAX_TEXTURE_IMAGE_UNITS)', Object.values(samplers).every((n) => n > 0 && n <= 16), samplers);
+  check('GLSLRev.pack: every cell\'s disc, box, tolerance and coefficients, and every index node and its cells, where its header says; its splits are Reversion\'s', cellOk && idxOk && GLSLRev.revFits(tab) && GLSLRev.SUB === Reversion.SUB && GLSLRev.SPLIT_DEPTH === Reversion.SPLIT_DEPTH, { cellOk, idxOk, maxBucket: tab.maxBucket });
 }
 console.log(`${n - bad}/${n} passed`);
 process.exit(bad ? 1 : 0);

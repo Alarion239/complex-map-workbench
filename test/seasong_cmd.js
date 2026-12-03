@@ -35,10 +35,16 @@ const rclick = async (x, y) => {
   await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'right', buttons: 0, clickCount: 1 });
   await settle(250);
 };
-const hold = async (x, y, ms = 700) => {
+// a long press: the finger stays down until the page's ring is full (its 450 ms timer runs late on a slow page, and a
+// release before it fires is a tap), then lifts; the menu the release opens is waited for
+const HOLD_MAX_MS = 30000;
+const RING_FULL = `!!document.querySelector('.pm-ring.full')`;
+const MENU_OPEN = `!!document.querySelector('#popHost .pop.menu.pm')`;
+const hold = async (x, y) => {
   await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
-  await sleep(ms);
+  await settled({ until: RING_FULL, only: true, max: HOLD_MAX_MS });
   await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await settled({ until: MENU_OPEN, only: true, max: HOLD_MAX_MS });
   await settle(300);
 };
 const touch = async (x, y) => { await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] }); await sleep(60); await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await settle(300); };
@@ -108,11 +114,11 @@ async function open(lang, dark, phone, ns) {
 // the example's index (the gallery's order) and opening it as a user does
 async function openExample(lang) {
   await clickSel('#examplesBtn'); await settle(500);
-  const it = await ev(`(() => { const its = [...document.querySelectorAll('#popHost .examples .ex-item')]; const i = its.findIndex((b) => b.querySelector('.ex-name').textContent === ${JSON.stringify(NAME[lang])}); if (i < 0) return null; its[i].scrollIntoView({ block: 'nearest' }); const q = its[i].getBoundingClientRect(); const bl = its[i].querySelector('.ex-blurb'); return { i, xy: [q.left + q.width / 2, q.top + q.height / 2], title: its[i].title, blurb: bl.textContent, cut: bl.scrollWidth > bl.clientWidth + 1 }; })()`);
+  const it = await ev(`(() => { const its = [...document.querySelectorAll('#popHost .examples .ex-item')]; const i = its.findIndex((b) => b.querySelector('.ex-name').textContent === ${JSON.stringify(NAME[lang])}); if (i < 0) return null; its[i].scrollIntoView({ block: 'nearest' }); const q = its[i].getBoundingClientRect(); const bl = its[i].querySelector('.ex-blurb'); return { i, xy: [q.left + q.width / 2, q.top + q.height / 2], title: bl.title, itemTitle: its[i].title, blurb: bl.textContent, cut: bl.scrollWidth > bl.clientWidth + 1 || bl.scrollHeight > bl.clientHeight + 1 }; })()`);
   ok(`${lang}: the gallery lists the example`, !!it, it);
   if (!it) return -1;
   R[lang + 'Blurb'] = it.blurb;
-  ok(`${lang}: its tooltip is the whole description where the line is cut, none otherwise`, (it.cut ? it.title === it.blurb : !it.title) && it.blurb.length > 60, it);
+  ok(`${lang}: the blurb's tooltip is the whole description where it is cut, none otherwise, and the item has none`, (it.cut ? it.title === it.blurb : !it.title) && !it.itemTitle && it.blurb.length > 60, it);
   ok(`${lang}: the description says it is played by a function`, lang === 'en' ? /^Edvard Grieg, Peer Gynt \(1875\), played by a function\./.test(it.blurb) : /^Эдвард Григ/.test(it.blurb) && it.blurb !== it.blurb.replace(/[а-я]/g, ''), it.blurb);
   // (the gallery draws its thumbnails one at a time: up to 30 s for this one where frames are slow)
   await sleep(1200);
@@ -129,7 +135,7 @@ async function openExample(lang) {
 // Listen along from the circle's menu (desktop: right-click; phone: a long press)
 async function listenMenu(phone) {
   const c = await curveXY(300);
-  if (phone) await hold(c[0], c[1], 700); else await rclick(c[0], c[1]);
+  if (phone) await hold(c[0], c[1]); else await rclick(c[0], c[1]);
   const items = await menuItems();
   const b = await pickXY('listen');
   if (b) { if (phone) await touch(b[0], b[1]); else await click(b[0], b[1]); }

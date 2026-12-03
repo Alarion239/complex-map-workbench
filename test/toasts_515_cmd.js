@@ -1,4 +1,4 @@
-// Toasts: at 1024×768, en, ru and it, in the classic view and in ?view=steps (and in the steps view at 1280 and 1440), after adding two steps from the palette
+// Toasts: at 1024×768, en, ru and it, and at 1280 and 1440 in en, after adding two steps from the palette
 // (Ctrl+K "sine", "exponential"), a desktop toast covers no control and is never cut: no violation of __layout.toasts()
 // (test/lib/layout.js) and no cut text in the toast host. In the steps view it lies over the left plot's bottom edge, above the
 // thread's strip, which keeps every plane and chip in place and clickable; a press on its body dismisses it. A command file for a CDP daemon (test/cdp_kit README).
@@ -13,12 +13,13 @@ const add = async (word) => { const n = await nSteps(); for (let i = 0; i < 3 &&
 // (the toast stays 5 s; the measure runs as soon as it shows, and the page is given a moment to place it)
 const shown = async () => { for (let i = 0; i < 20; i++) { if (await ev(`!!document.querySelector('#toastHost .toast')`)) return true; await sleep(100); } return false; };
 const CASES = [];
-for (const lang of ['en', 'ru', 'it']) for (const vw of ['classic', 'steps']) CASES.push([lang, vw, 1024, 768]);
-for (const [w, h] of [[1280, 800], [1440, 900]]) CASES.push(['en', 'steps', w, h]);
-for (const [lang, vw, w, h] of CASES) {
-  const at = `${lang} ${vw} ${w}`;
+// (standards-ok: the suite runs the steps view, whose cases at 1024 x 768 are the ones that stay)
+for (const lang of ['en', 'ru', 'it']) CASES.push([lang, 1024, 768]);
+for (const [w, h] of [[1280, 800], [1440, 900]]) CASES.push(['en', w, h]);
+for (const [lang, w, h] of CASES) {
+  const at = `${lang} ${w}`;
   await view(w, h, false);
-  await nav(`${U}?ns=toast515-${lang}-${vw}-${w}-${Date.now()}${vw === 'steps' ? '&view=steps' : ''}&lang=${lang}`);
+  await nav(`${U}?ns=toast515-${lang}-${w}-${Date.now()}&view=steps&lang=${lang}`);
   await ev(LIB);
   await add('sine'); await add('exponential');
   // (a slow page can show the toast and drop it before the measure: another step brings a fresh one)
@@ -29,7 +30,7 @@ for (const [lang, vw, w, h] of CASES) {
     const b = t && t.getBoundingClientRect();
     const vs = __layout.toasts().concat(__layout.noClippedText(host)).map((v) => ({ check: v.check, key: v.key, okey: v.okey, detail: v.detail }));
     // (the same from the boxes, not the library: the toast clear of every shown plot (the steps view's thread strip is inside the pane), and inside the window)
-    const over = t ? [...document.querySelectorAll('#plotL, #plotR')].filter((p) => p.getClientRects().length).map((p) => { const q = p.getBoundingClientRect(); return [p.id, Math.round(Math.min(b.right, q.right) - Math.max(b.left, q.left)), Math.round(Math.min(b.bottom, q.bottom) - Math.max(b.top, q.top))]; }).filter((o) => o[1] > 2 && o[2] > 2) : [];
+    const over = t ? [...document.querySelectorAll('#plotL')].filter((p) => p.getClientRects().length).map((p) => { const q = p.getBoundingClientRect(); return [p.id, Math.round(Math.min(b.right, q.right) - Math.max(b.left, q.left)), Math.round(Math.min(b.bottom, q.bottom) - Math.max(b.top, q.top))]; }).filter((o) => o[1] > 2 && o[2] > 2) : [];
     return { over, win: b ? b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight : null, shown: !!t, text: sp && sp.textContent, placed: host && host.getAttribute('data-placed'), box: b && [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)], cut: sp && sp.scrollWidth - sp.clientWidth, vs };
   })()`);
   info[at] = r;
@@ -37,7 +38,7 @@ for (const [lang, vw, w, h] of CASES) {
   else if (r.vs.length) fails.push(`${at}: ${JSON.stringify(r.vs)}`);
   else if (r.win === false) fails.push(`${at}: the toast leaves the window: ${JSON.stringify(r.box)}`);
   else if (r.cut > 0) fails.push(`${at}: the message is cut by ${r.cut} px`);
-  if (vw === 'steps' && r.shown) {
+  if (r.shown) {
     // a message over the plot's bottom edge displaces nothing: the strip's rail keeps its planes, chips and place, the toast lies
     // inside the left plot above the strip and clear of every control of the pane, and a press on its body dismisses it
     const g = await ev(`(() => {

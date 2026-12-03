@@ -98,7 +98,6 @@
   // the persisted state, as writeState saves it
   const tourState = () => JSON.parse(JSON.stringify(Object.assign({}, S, { hideLeft: dockPref.L, hideRight: dockPref.R }), noRuntime));
   function tourSnapshot() {
-    phHold();
     if (typeof svStore === 'function') svStore();   // (S.sv holds the steps view's place: the tour moves it, and the restore puts it back)
     const xl = document.querySelector('#examplesBtn .exlabel');
     return {
@@ -106,21 +105,19 @@
       // what lives in memory only: the undo history, the panels as shown, the tool and selection, the
       // planes' views and cameras, the views' memories and the Examples label
       mem: {
-        hist: hist.map((e) => ({ s: e.s, focus: e.focus, range: e.range || null, sv: e.sv || null })), hi, hideLeft: S.hideLeft, hideRight: S.hideRight,
+        hist: hist.map((e) => ({ s: e.s, focus: e.focus, sv: e.sv || null })), hi, hideLeft: S.hideLeft, hideRight: S.hideRight,
         tool, selected, currentExample, exLabel: xl ? xl.textContent : null,
         V: JSON.parse(JSON.stringify(V)), leftAuto, clipWin: Object.assign({}, clipWin),
-        viewMem: JSON.parse(JSON.stringify(viewMem)), cams: [cam, camL, camS].map(camKeys), cell: [cellBase, cellKey],
-        phBig: tourPhone() ? Phone.big() : null,
+        viewMem: JSON.parse(JSON.stringify(viewMem)), cams: [cam, camL].map(camKeys), cell: [cellBase, cellKey],
       },
     };
   }
-  // the phone layout (src/phone.js) is on: its sheets and its large plane
+  // the phone layout (src/phone.js) is on: its sheets
   const tourPhone = () => Phone.isOn && Phone.isOn();
   // put the user's work back in place (opt.fromStash: after a reload or a crash, from the persisted state only)
   function tourRestore(sn, opt) {
     if (!sn || !sn.state || typeof sn.state !== 'object') return false;
     if (tourPhone()) Phone.close(true);
-    phHold();
     const m = opt && opt.fromStash ? null : sn.mem;
     // this session's own state needs no migration; a stash is read as a reload reads the saved state
     const st = m ? Object.assign(blankState(), JSON.parse(JSON.stringify(sn.state))) : sanitizeState(JSON.parse(JSON.stringify(sn.state)));
@@ -128,7 +125,7 @@
     cancelTweens(); closePad(); closePalette();
     draft = null; drag = null; probe = null; zpSel = null; zpHover = null; selected = null; hoverShape = null;
     setHoverW(null);
-    morph.open = false; morph.playing = false; morph.seg = null; morph.T = 0;
+    morph.playing = false; morph.seg = null; morph.T = 0;
     for (const k of Object.keys(viewMem)) delete viewMem[k];
     setState(st);
     if (typeof svRestored === 'function') svRestored();   // (the steps view takes its place, scope, surface, connectors and speed from S.sv again; a step shown alone goes back into the chain)
@@ -148,19 +145,18 @@
     if (m) {
       setTool(TOOLS.some((t) => t[0] === m.tool) ? m.tool : 'select');
       Object.assign(V.left, m.V.left); Object.assign(V.right, m.V.right); leftAuto = m.leftAuto;
-      [cam, camL, camS].forEach((c, i) => { if (m.cams && m.cams[i]) Object.assign(c, m.cams[i], { vyaw: 0, vpitch: 0 }); });
-      hist = m.hist.map((e) => ({ s: e.s, focus: e.focus, range: e.range || null, sv: e.sv || null })); hi = Math.max(0, Math.min(hist.length - 1, m.hi));
+      [cam, camL].forEach((c, i) => { if (m.cams && m.cams[i]) Object.assign(c, m.cams[i], { vyaw: 0, vpitch: 0 }); });
+      hist = m.hist.map((e) => ({ s: e.s, focus: e.focus, sv: e.sv || null })); hi = Math.max(0, Math.min(hist.length - 1, m.hi));
       currentExample = m.currentExample;
       if (xl && m.exLabel != null) { xl.textContent = m.exLabel; xl.title = m.exLabel; }
       if (m.selected && (S.shapes.some((s) => s.id === m.selected) || S.targets.some((s) => s.id === m.selected))) selected = m.selected;
       if (m.cell) [cellBase, cellKey] = m.cell;
-      if (m.phBig && tourPhone() && Phone.big() !== m.phBig) Phone.setBig(m.phBig);
     } else {
       setTool('select');
       hist = [snap()]; hi = 0;
     }
     updateUndo();
-    buildShapeList(); buildRightFoot(); updateFocusUI(); drawLegend();
+    buildShapeList(); rebuildFoot(); updateFocusUI(); drawLegend();
     scheduleFix(); requestRender('L', 'R', 'OL', 'OR', 'P');
     save();
     return true;
@@ -182,11 +178,11 @@
     if ('height' in lk) setOpt('height', ['log', 'abs', 're', 'im'].includes(lk.height) ? lk.height : d0.height);
     if ('sheets' in lk) setOpt('sheets', !!lk.sheets);
     if ('phaseStyle' in lk) { setOpt('dc', DC_STYLES.some((p) => p[0] === lk.phaseStyle) ? lk.phaseStyle : d0.dc); setOpt('landPlain', false); cauchyCache.key = ''; }
-    if ('paths' in lk) { setOpt('morphPaths', lk.paths !== false); const b = $('pathsBtn'); if (b && !b.disabled) b.setAttribute('aria-pressed', String(S.morphPaths)); }
-    if ('allAtOnce' in lk && !!lk.allAtOnce !== !!S.homAll) setHomAll(!!lk.allAtOnce);
+    if ('paths' in lk) { setDeform('paths', lk.paths !== false); const b = $('pathsBtn'); if (b && !b.disabled) b.setAttribute('aria-pressed', String(pathsOn())); }
+    if ('allAtOnce' in lk && !!lk.allAtOnce !== homAll()) setHomAll(!!lk.allAtOnce);
     // the phase sectors (Tiles' 30° lines)
     if ('sectors' in lk) setOpt('sectors', [8, 12, 16, 24].includes(lk.sectors) ? lk.sectors : 12);
-    buildDisplay(); buildRightFoot(); updateFocusUI(); drawLegend();
+    buildDisplay(); rebuildFoot(); updateFocusUI(); drawLegend();
     requestRender('L', 'R');
     save();
   }
@@ -256,25 +252,15 @@
         return;
       }
       if (side === 'sheet') return;
-      // (the regions' display is behind Y's Regions button on the laptop: its step opens that popover, which
-      // is the step's own layer, as a phone's sheet is: it carries the step's id (data-tour-layer), and the next step that
-      // does not ask for it closes it, closeSheet)
-      if (side === 'left' && sheet === 'display') {
-        if (early) return;
-        if (!document.querySelector('.pat-pop')) { const b = /** @type {HTMLElement | null} */ (document.querySelector('#rightFoot .pat-btn')); if (b) b.click(); }
-        const p = /** @type {HTMLElement | null} */ (document.querySelector('.pat-pop')), c = Tour.current();
-        if (p && c) p.dataset.tourLayer = c.chapter + '/' + c.id;
-        return;
-      }
       if (early && side !== 'right' && isDrawer('L')) return;
       if (side === 'right' ? S.hideRight : S.hideLeft) {
         if (side !== 'right' && isDrawer('L')) tourDrawer = true;
         setPanels(side === 'right' ? S.hideLeft : false, side === 'right' ? false : S.hideRight);
       }
     },
-    // select a step (or 'F') for the Inspector; on a phone, which plane is the large one; close a phone's sheet
+    // select a step (or 'F') for the Inspector; the large plane on a phone (it has one plane: nothing to do); close a phone's sheet
     selectStep: (k) => { if (!S.steps.length) return false; k = k === 'F' ? 'F' : Math.max(1, Math.min(S.steps.length, k | 0)); selectStep(k); renderProps(); return true; },
-    showPlane: (pane) => { if (tourPhone() && (pane === 'L' || pane === 'R') && Phone.big() !== pane) Phone.swap(); },
+    showPlane: () => {},
     closeSheet: () => {
       if (tourPhone()) { const p = $('stepsPick'), b = $('stepsBtn'); if (p && b && !p.hidden) b.click(); if (Phone.sheet()) Phone.close(true); return; }
       if (document.querySelector('.disp-pop')) closePalette();

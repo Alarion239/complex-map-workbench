@@ -88,8 +88,6 @@
     Construct.toolChanged();
     for (const b of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.tool[data-tool]'))) { const on = b.dataset.tool === id; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
     updateToolHint();
-    // the right readout's idle hint names the tool (drawing a target, or the scale)
-    if (!probe) { const ro = $('rightReadout'); if (ro && !ro.classList.contains('copied') && tool !== 'select') ro.innerHTML = idleRight(); }
     // the left readout's idle hint names the tool on a globe and on the landscape (panels.md 3, 9.1)
     if (!probe && !hov.w && (lGlobe() || lLand())) { const lr = $('leftReadout'); if (lr && !lr.classList.contains('copied')) lr.innerHTML = idleLeft(); }
     // an editable globe's graticule is the snap net of the tool (P3b): it is redrawn
@@ -117,7 +115,7 @@
     if (!target && !cellSaid && kindType(s) === 'area') cellSay = true;
     (target ? S.targets : S.shapes).push(s);
     // (a shape added here is an edit of the chain shown, not another chain: the steps view stays on its plane)
-    if (SV.on && SV.sig != null) SV.sig = svSigNow();
+    if (SV.sig != null) SV.sig = svSigNow();
     selected = s.id; zpSel = null;
     if (target) targetsChanged(true); else shapesChanged(true);
     commit();
@@ -371,8 +369,8 @@
   function nudgeShape(s, dx, dy, big) {
     if (s.def) return false;
     // (the step of the grid of the plane on screen, halves included, Constr.gridStep, as snapping uses: the steps view
-    // has one camera for every plane, S.srcView; else X's view, the one plane on screen)
-    const sc = (SV.on ? S.srcView : leftView()).s, d0 = Math.pow(10, Math.ceil(Math.log10(8 / sc)));
+    // has one camera for every plane, S.srcView)
+    const sc = S.srcView.s, d0 = Math.pow(10, Math.ceil(Math.log10(8 / sc)));
     const step = (Constr.gridStep ? Constr.gridStep(sc) : [1, 5, 10, 50, 100].map((m) => d0 * m).find((st) => st * sc >= 14) || d0 * 100) * (big ? 10 : 1);
     try { Region.translate(s, C(dx * step, dy * step)); } catch (e) { return false; }
     if (isTarget(s)) targetsChanged(true); else shapesChanged(true);
@@ -435,24 +433,21 @@
       cb.setAttribute('aria-disabled', String(none));
       cb.title = none ? $t('Nothing to clear') : $t('Remove all shapes and targets');
     }
-    // the shapes of the z-plane, with their rows (no shapes: no rows), and the targets of the w-plane (wₖ with step k
-    // focused) when there are any (a saved scene's: Y's pane, where targets are drawn, is not drawn)
-    // (the planes by their one name: "In X (z-plane)", "Targets in Y (w-plane)")
-    // (the steps view has no X or Y: the shapes are grouped by the plane they are in, "In z", "In w₁", …)
-    host.append(h('div', { class: 'shapes-sub', role: 'heading', 'aria-level': '3', html: SV.on ? $t('<span>In {w}</span>', { w: wHtml(0) }) : $t('<span>In <i>X</i> (<i>z</i>-plane)</span>') }));
+    // the shapes of the z-plane, with their rows (no shapes: no rows), and the targets when there are any (a saved scene's)
+    // (the shapes are grouped by the plane they are in, "In z", "In w₁", …)
+    host.append(h('div', { class: 'shapes-sub', role: 'heading', 'aria-level': '3', html: $t('<span>In {w}</span>', { w: wHtml(0) }) }));
     const counts = {}, pv = { n: 0 };
-    // (then the shapes of each plane of the chain they were drawn in, by its name: "In the plane w₁")
+    // (then the shapes of each plane of the chain they were drawn in, by its name: "In w₁")
     const rows = [];
     S.shapes.forEach((s) => { const nk = nameKind(s); if (!fixedNm(s)) counts[nk] = (counts[nk] || 0) + 1; rows.push([s, shapeRow(s, rowName(s, counts, pv), false)]); });
     for (const k of [...new Set([0, ...S.shapes.map(shapeStage)])].sort((x, y) => x - y)) {
-      if (k) host.append(h('div', { class: 'shapes-sub', role: 'heading', 'aria-level': '3', html: SV.on ? $t('<span>In {w}</span>', { w: wHtml(k) }) : $t('<span>In the plane {w}</span>', { w: wHtml(k) }) }));
+      if (k) host.append(h('div', { class: 'shapes-sub', role: 'heading', 'aria-level': '3', html: $t('<span>In {w}</span>', { w: wHtml(k) }) }));
       for (const [s, row] of rows) if (shapeStage(s) === k) host.append(row);
     }
-    // the targets drawn in the w-plane, listed (and edited) like shapes; their preimages show in every view
-    // (the steps view lists them under the last plane)
+    // the targets drawn in the w-plane, listed (and edited) like shapes, under the last plane; their preimages show on every plane
     if (S.targets.length) {
-      const out = SV.on ? svNameHtml(svPlanes()[svPlanes().length - 1]) : yAtF() ? '<i>w</i>' : wHtml(rightStage());
-      host.append(h('div', { class: 'shapes-sub', role: 'heading', 'aria-level': '3', html: SV.on ? $t('<span>Targets in {out}</span>', { out }) : $t('<span>Targets in <i>Y</i> ({out}-plane)</span>', { out }) }));
+      const out = svNameHtml(svPlanes()[svPlanes().length - 1]);
+      host.append(h('div', { class: 'shapes-sub', role: 'heading', 'aria-level': '3', html: $t('<span>Targets in {out}</span>', { out }) }));
       const tl = targetRowNames();
       S.targets.forEach((s) => host.append(shapeRow(s, tl.get(s.id), true)));
     }
@@ -671,7 +666,7 @@
     // glyph) and offers Make free, which unbinds that handle only (one undo step)
     const boundField = (key, label) => {
       if (!(s.at && s.at[key])) return null;
-      const nm = Construct.refName(s.at[key]);
+      const nm = Construct.refName(s.at[key], undefined, Constr.planeOf(S, s));   // (counted from the shape's own plane, as its "follows" text is)
       const inp = h('input', { class: 'inp mono cm-bound', value: '= ' + nm, readonly: '', 'aria-readonly': 'true', title: $t('follows {x}', { x: nm }), tabindex: -1 });
       const free = h('button', { type: 'button', class: 'btn cm-free', onclick: () => cmApi().unbind(s.id, key) }, $t('Make free'));
       return h('div', { class: 'field cm-boundf' }, lab(label), inp, free);
@@ -863,7 +858,7 @@
       html: '‹ ' + (back === 'F' ? $t('Back to {f}', { f: '<i>F</i>' }) : $t('Back to {f}', { f: fsub(back) })) }) : null;
     const crumbs = h('div', { class: 'sh-crumbs' }, h('span', { class: 'sh-path' }, isTarget(s) ? $t('Targets') : $t('Shapes'), ' › ', label), backBtn);
     const head = h('div', { class: 'ihead sh-ihead' }, h('span', { class: 'swatch', 'data-kind': kindType(s), style: swatchStyle(s) }), h('span', { class: 'ttl' }, label),
-      h('span', { class: 'sh-in' }, SV.on ? $t('in {w}', { w: isTarget(s) ? svName(svPlanes()[svPlanes().length - 1]) : svName(shapeStage(s)) }) : isTarget(s) ? $t('in Y') : $t('in X')));
+      h('span', { class: 'sh-in' }, $t('in {w}', { w: isTarget(s) ? svName(svPlanes()[svPlanes().length - 1]) : svName(shapeStage(s)) })));
     const ed = shapeEditor(s), ro = readoutBuild(s);
     const used = h('div', { class: 'cm-ichips sh-used' });
     const acts = h('div', { class: 'sh-acts' },

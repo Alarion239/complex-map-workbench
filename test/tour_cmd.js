@@ -274,7 +274,7 @@ check('a second Escape ends the tour', !(await ev('Tour.isActive()')));
 // it for good
 await open('t6');
 await ev('Tour.reset(); Tour.suggest({ delay: 0, force: true })'); await settle(1200);
-g = await ev(`(() => { const s = document.querySelector('.tour-lane[data-tour="suggest"]'); if (!s) return null; const b = s.getBoundingClientRect(), ps = ['#paneL', '#paneR'].map((q) => document.querySelector(q)).filter((e) => e && e.getClientRects().length).map((e) => e.getBoundingClientRect()); return { docked: s.parentNode.id === 'tourSlot', above: ps.length > 0 && ps.every((p) => b.bottom <= p.top + 0.5), panes: ps.map((p) => [p.top, p.width]), h: Math.round(b.height), focusKept: !s.contains(document.activeElement), noShade: !document.querySelector('.tour-root') }; })()`);
+g = await ev(`(() => { const s = document.querySelector('.tour-lane[data-tour="suggest"]'); if (!s) return null; const b = s.getBoundingClientRect(), ps = ['#paneL'].map((q) => document.querySelector(q)).filter((e) => e && e.getClientRects().length).map((e) => e.getBoundingClientRect()); return { docked: s.parentNode.id === 'tourSlot', above: ps.length > 0 && ps.every((p) => b.bottom <= p.top + 0.5), panes: ps.map((p) => [p.top, p.width]), h: Math.round(b.height), focusKept: !s.contains(document.activeElement), noShade: !document.querySelector('.tour-root') }; })()`);
 check('suggestion: a line in the docked slot above the planes, focus not taken, no shade', g && g.docked && g.above && g.h <= 56 && g.focusKept && g.noShade, g);
 g = await ev(`({ title: document.querySelector('.tour-sg-title').textContent, body: document.querySelector('.tour-sg-body').textContent })`);
 check('suggestion: the copy promises what Basics shows, and nothing about keeping the practice (UX90)', /chain of functions/.test(g.body) && !/work is kept/.test(g.body) && !/guarantee/.test(g.body), g);
@@ -416,6 +416,13 @@ g = await cur();
 check('two starts in a row with a missing anchor: the tour ends on the second chapter', g && g.chapter === 'keys' && g.id === 'palette', g);
 await ev(`__tourApi.anchor = __anchor0`);
 await key('Escape'); await ev('Tour.stop()'); await settle(400);
+
+// 13b. the snapshot keeps X's orbit cameras, the Landscape's and the z-globe's (the page has no Y globe to keep), and a
+// restore puts them back
+g = await ev(`(() => { const s = __tourApi.snapshot(); return { n: s.mem.cams.length, keys: s.mem.cams.map((c) => Object.keys(c).sort().join(',')) }; })()`);
+check('the snapshot keeps two cameras, X\'s Landscape and z-globe ones', g && g.n === 2 && g.keys.every((k) => k === 'dist,fov,pitch,tx,ty,tz,yaw'), g);
+g = await ev(`(() => { const s = __tourApi.snapshot(), was = s.mem.cams.map((c) => c.yaw); s.mem.cams[0].yaw = 1.25; s.mem.cams[1].yaw = -0.75; const ok = __tourApi.restore(s); const back = __tourApi.snapshot().mem.cams.map((c) => c.yaw); s.mem.cams[0].yaw = was[0]; s.mem.cams[1].yaw = was[1]; __tourApi.restore(s); return { ok, back }; })()`);
+check('a restore puts X\'s two cameras back', g && g.ok && Math.abs(g.back[0] - 1.25) < 1e-9 && Math.abs(g.back[1] + 0.75) < 1e-9, g);
 
 // 14. an adapter whose snapshot throws: no scene is loaded, Basics is refused, the tour says nothing about work coming back
 await open('t12');

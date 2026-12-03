@@ -1,5 +1,11 @@
   // ---------------------------------------------------------------- export phrases (SPEC 12)
   // a caption phrase for capT: {src, params}; values are text or {m: TeX} (the app sets the maths: z₂ = −1 − 1.5i)
+  // the Homework figure's letter for the k-th point (0-based), A, B, C, …: shared by its labels and its caption
+  const pointLetter = (k) => String.fromCharCode(65 + (k % 26));
+  // a point the Homework figure letters: a helper point (the snap's own) has none
+  const isLettered = (s) => s.kind === 'point' && !s.helper;
+  // (capLetters: set while the Homework caption's list is built, a map of point ids to letters, so the phrases name the points by them too)
+  let capLetters = null;
   const SUBR = { '₀': 0, '₁': 1, '₂': 2, '₃': 3, '₄': 4, '₅': 5, '₆': 6, '₇': 7, '₈': 8, '₉': 9 };
   // a point's name as TeX (z₂ -> z_{2}, ζ₁ -> \zeta_{1}, z₀″ -> z_{0}'', a plane's point w₁,₁ -> w_{1,\,1}), an image's too
   // (F(z₀) -> F(z_{0}), w₂(z₁) -> w_{2}(z_{1}), Hₜ(z₀) -> H_{t}(z_{0})), or null for a name in words
@@ -21,12 +27,14 @@
     if (!s || !(s.def || s.at)) return null;
     const d = s.def, plane = isT(s) || s._capT ? 'T' : planeOf(s);
     const val = (r) => { try { const res = Constr.resolve(S(), r, plane, env()); return res && res.z ? res.z : null; } catch (e) { return null; } };
+    // (a point's letter in the Homework caption's list: capLetters maps the lettered points' ids to their letters; null otherwise)
+    const letterOf = (p) => (capLetters && p && capLetters[p.id]) || null;
     const R = (r) => {
       if (!r) return '?';
       if (r.inf) return { m: '\\infty' };
       const z = val(r);
       if (r.s && !r.h && r.part == null) {
-        const p = find(r.s), t = p ? nameTex(pointName(p)) : null;
+        const p = find(r.s), t = p ? nameTex(letterOf(p) || pointName(p)) : null;
         if (t && p.visible !== false && !p.helper) return { m: t };
         return z ? { m: texOf(z) } : refName(r);
       }
@@ -34,7 +42,7 @@
       if (t) return { m: z ? `${t}=${texOf(z)}` : t };
       return z ? { m: texOf(z) } : refName(r);
     };
-    const self = () => { const t = nameTex(pointName(s)); return t ? { m: isXY(s.p) ? `${t}=${texOf(s.p)}` : t } : pointName(s); };
+    const self = () => { const t = nameTex(letterOf(s) || pointName(s)); return t ? { m: isXY(s.p) ? `${t}=${texOf(s.p)}` : t } : pointName(s); };
     const CM = (ref) => {
       const c = find(ref.s);
       if (!c) return '?';
@@ -349,6 +357,8 @@
     get events() { return events.slice(); },
     get fill() { return fillMode; }, set fill(v) { fillMode = v === 'none' ? 'none' : 'in'; },
     get hyper() { return hyperMode; }, set hyper(v) { hyperMode = v === 'between' ? 'between' : 'in'; },
+    pointLetter, isLettered,
+    get capLetters() { return capLetters; }, set capLetters(v) { capLetters = v || null; },
     get seg() { return segMode; }, set seg(v) { segMode = v === 'in' || v === 'out' || v === 'between' ? v : 'whole'; },
     setSeg: g(setSeg), setBetween: g(setBetween),
   };

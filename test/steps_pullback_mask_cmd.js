@@ -128,7 +128,7 @@ for (const theme of ['light', 'dark']) {
   await load(`svpbm${theme}${Date.now()}`, ST);
   await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR && GLR.pendingLinks === 0' });
   ok(`${theme}: the page shows the steps view`, await isSteps(), null);
-  await ev(`document.documentElement.setAttribute('data-theme', '${theme}'), __cmwSet('morphPaths', false), __cmwSteps({ T: 0, surf: 'plane', go: 0, now: true }), 1`);
+  await ev(`document.documentElement.setAttribute('data-theme', '${theme}'), __cmwSet('paths', false), __cmwSteps({ T: 0, surf: 'plane', go: 0, now: true }), 1`);
   await settled({ max: 60000, until: '!__cmwSteps().moving && __cmwSteps().x === 0 && GLR.pendingLinks === 0' });
   info[`${theme} rest`] = await measure(`${theme}, at rest on plane 0`, SHIFT);
   if (theme === 'light') {
@@ -155,7 +155,7 @@ for (const theme of ['light', 'dark']) {
 {
   await load(`svpbmglobe${Date.now()}`, ST);
   await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR && GLR.pendingLinks === 0' });
-  await ev(`document.documentElement.setAttribute('data-theme', 'light'), __cmwSet('morphPaths', false), __cmwSteps({ T: 0, surf: 'sphere', go: 0, now: true }), 1`);
+  await ev(`document.documentElement.setAttribute('data-theme', 'light'), __cmwSet('paths', false), __cmwSteps({ T: 0, surf: 'sphere', go: 0, now: true }), 1`);
   await settled({ max: 60000, until: '!__cmwSteps().moving && __cmwSteps().x === 0 && GLR.pendingLinks === 0' });
   const sets = DISCS.map((d, k) => inside(d, SHIFT[k])), rims = DISCS.map((d, k) => rim(d, SHIFT[k]));
   // (each disc read with a camera it faces, GLOBE_CAMS: plane 0's points of modulus near 1 lie about the globe's equator)

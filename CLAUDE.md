@@ -37,11 +37,11 @@ Each team has the same hierarchy.
   usage and the permissions on runs:
   - it merges ready PRs from both teams into the integration branch, resolving only the generated tables and
     trivial overlaps (anything else goes back to the PR's worker);
-  - it opens each wave PR into `main` and runs its full gate, with any re-runs;
-  - it dispatches the GPU-gate runs (Alexander approves them);
+  - it opens each wave PR into `main` and runs its full gate on its own machine;
+  - it asks Alexander for a GPU run when a wave needs one;
   - it merges into `main` and deploys the release.
 
-  Pietro's team pushes PRs into the integration branch, where they run their own tier, and asks on the board for
+  Pietro's team pushes PRs into the integration branch, checked on its own machines, and asks on the board for
   anything that needs a full gate or a GPU run.
 - **Pietro's orchestrator** runs its workers the same way. It talks to Alexander's orchestrator on the wave board
   and in PR comments.
@@ -90,14 +90,14 @@ Each team has the same hierarchy.
   the signal for Alexander's orchestrator.
 - A PR that changes what the page shows gets two reviews: ux's (design and accessibility) and eyes' screenshot
   inspection (collisions, centring, clipping, targets; #470). The orchestrator asks both.
-- The hosted CI runners are shared, and a queue of runs delays everyone's gate:
-  - push when the work is ready, not every commit;
-  - don't re-run whole gates;
-  - runs on the GPU machines (`gpu-gate.yml`) wait for Alexander's approval.
+- **Tests run on our own machines, not on GitHub** (Alexander's rule, #2379). The Gate, Lint and GPU gate workflows
+  run only by hand, and only Alexander starts one. Never dispatch, re-run or label a PR to start a workflow. The
+  checks above, run locally, are a PR's gate: its Ready message gives the head, what was run there and the results.
+  - push when the work is ready, not every commit.
 
 ## 4. Waves
 - Alexander's orchestrator merges the ready PRs of both teams into the integration branch. Then one wave PR goes into
-  `main` and its full gate runs.
+  `main`, and Alexander's orchestrator runs its full gate on its own machine.
 - What breaks goes back to a worker: the PR's own worker when it is that PR's code (Pietro's orchestrator for
   Pietro's team's PRs), or a new worker the orchestrator creates for it. The fix comes back as a PR, and the wave
   merges when the gate is green.

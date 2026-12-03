@@ -1,7 +1,7 @@
   // ---- links and scene files ----
   // the figure: the saved state without the panels the viewer chose
   function figureState() {
-    if (S.homRange) HR.resolve(S, true);
+    if (homRange()) HR.resolve(S, true);
     const o = JSON.parse(JSON.stringify(S, cmSaveReplacer(S)));
     delete o.hideLeft; delete o.hideRight;
     // (the steps view's place on screen, as a save writes it: S.sv is written only by a save and an undo entry)
@@ -11,7 +11,7 @@
     // the saved state)
     // (the camera of the surface the steps view shows: the z-globe's camL when it shows the sphere, else the Landscape's cam;
     // `of` names it, and a figCam without it is the Landscape's)
-    const onGlobe = SV.on && SV.surf === 'sphere', c = onGlobe ? camL : cam, base = onGlobe ? CAML : CAM3;
+    const onGlobe = SV.surf === 'sphere', c = onGlobe ? camL : cam, base = onGlobe ? CAML : CAM3;
     o.figCam = { yaw: c.yaw, pitch: c.pitch, d: c.dist / base.dist, tx: c.tx, ty: c.ty };
     if (onGlobe) o.figCam.of = 'sphere';
     return o;
@@ -153,14 +153,12 @@
       try { ok = !S || (held ? localStorage.getItem(LS_KEY) != null : wrote !== false && localStorage.getItem(LS_KEY) === wrote); } catch (e) { ok = false; }
       if (!ok) return false;
       // the open panels come back too: the open lamp, the selected shape
-      if (!held) { try { sessionStorage.setItem(lsk('cmw-switch'), JSON.stringify({ hist, hi, at: Date.now(), ui: { lamp: openLamp, sel: selected, focus: 1, phone: Phone.isOn() ? { k: Phone.sheet(), nums: !!(Phone.nums && Phone.nums()), big: Phone.big() } : null } })); } catch (e) { /* undo starts afresh */ try { localStorage.setItem(lsk('cmw-switch-lost'), String(hist.length > 1 ? Date.now() : 0)); } catch (e2) { /* nothing to say */ } } }
+      if (!held) { try { sessionStorage.setItem(lsk('cmw-switch'), JSON.stringify({ hist, hi, at: Date.now(), ui: { lamp: openLamp, sel: selected, focus: 1, phone: Phone.isOn() ? { k: Phone.sheet() } : null } })); } catch (e) { /* undo starts afresh */ try { localStorage.setItem(lsk('cmw-switch-lost'), String(hist.length > 1 ? Date.now() : 0)); } catch (e2) { /* nothing to say */ } } }
       return true;
     }, () => toast($t('The language cannot change: this browser blocks site storage, and a reload would lose your work.')));
     // canvas text (rulers, legend, plot labels) is redrawn once the Cyrillic faces have loaded (review i18n-12)
     I18N.onFonts(() => { for (const k in rulerCache) rulerCache[k] = null; drawLegend(); requestRender('L', 'R'); });
     GLR.init();
-    // (the steps view draws the Landscape's chain programs in map mode 0 only: the warm-up plans no other mode of them)
-    GLR.setStepsView(SV.on);
     GLR.onRestore = () => { gpu.clear(); for (const e of sm.entries.values()) e.res = null; rebuild(); if (guard) guard.reset(); for (const g of Object.values(paneG)) { g.qs.length = 0; g.reads.length = 0; g.t = 0; } invWaiting.clear(); svContextRestored(); requestRender('L', 'R'); };
     // a lost context shows its "restoring" note at once; a background compile that lands redraws with it
     GLR.onLost = () => requestRender('L', 'R');
@@ -172,7 +170,7 @@
     // the globes' and the Landscape's: a cold link on Direct3D 11 takes seconds, and the browser keeps the programs for
     // later visits. Each group starts only the programs not started yet.
     let modesT = 0, warmI = 0;
-    const WARM = [() => GLR.prestartModes(S.homAll ? [3] : [1]), () => prestartGlobe(), () => GLR.prestartLand()];
+    const WARM = [() => GLR.prestartModes(homAll() ? [3] : [1]), () => prestartGlobe(), () => GLR.prestartLand()];
     const warmNext = () => {
       try {
         if (!GLR.ok || !GLR.prestartModes || warmI >= WARM.length) return;
@@ -199,7 +197,6 @@
     GLR.setPalette(palPref());
     readTheme();
     paneL = new Pane($('canvasL'), $('overlayL'));
-    paneR = new Pane($('canvasR'), $('overlayR'));
     warmKick();
     const loaded = load();
     let svMorphT = null;   // a link's figMorph time, for the steps view to take as its place
@@ -214,7 +211,7 @@
     // (1024 to 1279: one panel docks; the Inspector when the chain has steps, the tools on an empty canvas)
     if (oneDock()) { if (S.steps.length) { setHidden('L', true); setHidden('R', false); } else { setHidden('L', false); setHidden('R', true); } }
     if (S.clipWin) clipWin = S.clipWin;
-    paneL.resize(); paneR.resize();
+    paneL.resize();
     paneL.setView(S.srcView);
     // a saved state without its window (older saves, hand-made states) meshes and samples in
     // the window of its view, as a scene opened from a file does, never in a fixed -4…4 that a deep view lies inside
@@ -248,7 +245,7 @@
     setupEscSound();
     setupKeys();
     const ro = new ResizeObserver(() => onPaneResize());
-    ro.observe(paneL.canvas); ro.observe(paneR.canvas);
+    ro.observe(paneL.canvas);
     // (a notice whose theme is the one already read is skipped: the export's one-off read of the light tokens)
     const themeKey = () => `${document.documentElement.getAttribute('data-theme')}|${document.documentElement.className}|${matchMedia('(prefers-color-scheme: dark)').matches}`;
     let themeSeen = themeKey();
@@ -283,7 +280,7 @@
           const fm = S.figMorph;
           deleteOpt('figMorph');
           // (in the steps view the time is its place along the chain, set once the view is set up)
-          if (fm && Number.isFinite(fm.T) && SV.on && !S.sv) svMorphT = fm.T;
+          if (fm && Number.isFinite(fm.T) && !(S.sv && 'at' in S.sv)) svMorphT = fm.T;   // (an S.sv with a place takes it instead)
         }
         if (swUi) {
           if (swUi.sel && findShape(swUi.sel)) { selected = swUi.sel; buildShapeList(); }
@@ -316,10 +313,8 @@
     { const rl = document.querySelector('#leftRail .rail-label'); if (rl) rl.textContent = $tx('rail', 'Draw'); }
     Phone.init(phoneApi());
     // (a language switch on a phone reopens the sheet that was open, More where the switch is)
-    // (and the plane that was large stays large, so each plane's saved view is drawn at the size it was saved at;
-    // build/phone-swap.md)
-    if (swPhone && Phone.isOn()) { const sp = swPhone; swPhone = null; if (Phone.setBig && (sp.big === 'L' || sp.big === 'R')) Phone.setBig(sp.big); if (typeof sp.k === 'string') setTimeout(() => Phone.open(sp.k, sp.nums ? { params: true } : {}), 0); }
-    setupStepsView();   // (?view=steps)
+    if (swPhone && Phone.isOn()) { const sp = swPhone; swPhone = null; if (typeof sp.k === 'string') setTimeout(() => Phone.open(sp.k), 0); }
+    setupStepsView();
     if (svMorphT != null) { svPlaceAt(svMorphT); svMorphT = null; }
     tourWire();
   }

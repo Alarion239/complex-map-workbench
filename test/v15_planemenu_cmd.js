@@ -1,7 +1,7 @@
 // The planes' context menu (src/planemenu.js; notes/ui-redesign-2/desktop/DESIGN.md 2.5, INTERFACE.md "Long-press"
 // and "Keyboard and screen readers"), as issue #13 left it: a menu of objects only. Checks: a right-click (and a touch
 // long-press) on a shape opens it with the head (the point and F there), one line integral, Hide and Delete (no
-// Select); on empty plane, on X, Y, the deformation and the landscape, nothing opens (no Add zero / pole here, Add
+// Select); on empty plane, on X, the deformation and the landscape, nothing opens (no Add zero / pole here, Add
 // point here, Copy coordinates or Center view here); a zero mark keeps Remove, Turn into a pole, Edit; a right-click
 // while drawing (a polygon's vertices, a left-button drag that draws) cancels the drawing and opens nothing; a
 // double-click on empty plane centres the view there (X and Y), one on a shape does not; no menu after a pan, a pinch,
@@ -42,18 +42,28 @@ const pick = async (id, mods = 0) => {
 const zpParams = async (k) => (await H('steps()'))[k - 1].params;
 const hist = () => H('hist()');
 const undo = async () => { await ev(`document.getElementById('undoBtn').click()`); await settle(300); };
-const touchHold = async (x, y, ms, moveTo) => {
+// a touch press at (x, y). A number `ms` holds that long by this process's clock: for presses that open nothing however
+// the page's timer falls (a tap, empty plane, a pan first). HOLD_RING keeps the finger down until the page's ring is
+// full (its 450 ms timer runs late on a slow page, and a release before it fires is a tap); `opens` then says what the
+// release does: a menu to wait for, or nothing (the ring is gone).
+const HOLD_RING = 'ring', HOLD_MAX_MS = 30000;
+const RING_FULL = `!!document.querySelector('.pm-ring.full')`;
+const NO_RING = `!document.querySelector('.pm-ring')`;
+const MENU_OPEN = `!!document.querySelector('#popHost .pop.menu.pm')`;
+const touchHold = async (x, y, ms, moveTo, opens) => {
   await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
   if (moveTo && moveTo.before) {
     for (let i = 1; i <= 6; i++) { await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (moveTo.before[0] * i) / 6, y: y + (moveTo.before[1] * i) / 6, id: 1 }] }); await sleep(16); }
   }
-  await sleep(ms);
+  if (ms === HOLD_RING) await settled({ until: RING_FULL, only: true, max: HOLD_MAX_MS });
+  else await sleep(ms);
   let ex = x, ey = y;
   if (moveTo && moveTo.after) {
     for (let i = 1; i <= 6; i++) { ex = x + (moveTo.after[0] * i) / 6; ey = y + (moveTo.after[1] * i) / 6; await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: ex, y: ey, id: 1 }] }); await sleep(16); }
   }
   if (moveTo && moveTo.before) { ex = x + moveTo.before[0]; ey = y + moveTo.before[1]; }
   await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  if (ms === HOLD_RING) await settled({ until: opens ? MENU_OPEN : NO_RING, only: true, max: HOLD_MAX_MS });
   await settle(300);
 };
 const SHAPES = [{ id: 's1', kind: 'rect', a: [-1.5, -1], b: [-0.9, -0.4] }, { id: 's2', kind: 'circle', c: [0, 0], r: 0.5 }];
@@ -116,12 +126,7 @@ await pick('shape-delete');
 ok('Delete removes the circle', !(await H('shapes()')).some((s) => s.id === 's2'));
 await undo();
 ok('undo brings it back', (await H('shapes()')).some((s) => s.id === 's2'));
-// Y: empty: nothing (standards-ok: the deformation plane's row went with the classic transport, #994)
-let R = await paneRect('R');
-await rclick(R.l + 30, R.t + 30);
-ok('Y: a right-click on empty plane opens nothing', !(await anyMenu()), await menu());
-await closeAll();
-// the landscape and Phase over empty X: nothing
+// the landscape and Phase over empty X: nothing (standards-ok: the page has no Y pane; a right-click on it has no plane to land on)
 await ev(`__cmwSetMain('land'), 1`); await settle(1500);
 let L = await paneRect('L');
 await rclick(L.cx, L.cy + 40);
@@ -186,16 +191,15 @@ await dbl(p[0], p[1]);
 v1 = await H(`view('L')`);
 ok('a double-click on empty X centres the view there', Math.abs(v1.cx - z0[0]) < 1e-9 && Math.abs(v1.cy - z0[1]) < 1e-9 && v1.s === v0.s, { v0, v1, z0 });
 ok('a double-click opens no menu', !(await anyMenu()));
-// (Y is the classic view's right pane, the image of the chain; the steps view's equivalent is its last plane, in the one pane)
-const yPane = (await ev(`document.documentElement.classList.contains('sv')`)) ? 'L' : 'R';
-if (yPane === 'L') { await ev(`__cmwSteps({ go: __cmwSteps().planes.length - 1, now: true })`); await settled({ until: '!__cmwSteps().moving' }); }
-R = await paneRect(yPane);
-const vr0 = await H(`view('${yPane}')`);
-const zr = await H(`s2w('${yPane}', ${R.l + 60}, ${R.t + 60})`);
+// (Y, the image of the chain, is the steps view's last plane, in the one pane)
+await ev(`__cmwSteps({ go: __cmwSteps().planes.length - 1, now: true })`); await settled({ until: '!__cmwSteps().moving' });
+const R = await paneRect('L');
+const vr0 = await H(`view('L')`);
+const zr = await H(`s2w('L', ${R.l + 60}, ${R.t + 60})`);
 await dbl(R.l + 60, R.t + 60);
-const vr1 = await H(`view('${yPane}')`);
+const vr1 = await H(`view('L')`);
 ok('a double-click on empty Y centres Y there', Math.abs(vr1.cx - zr[0]) < 1e-9 && Math.abs(vr1.cy - zr[1]) < 1e-9, { vr0, vr1, zr });
-if (yPane === 'L') { await ev(`__cmwSteps({ go: 0, now: true })`); await settled({ until: '!__cmwSteps().moving' }); }
+await ev(`__cmwSteps({ go: 0, now: true })`); await settled({ until: '!__cmwSteps().moving' });
 await tool('point');
 const nS0 = (await H('shapes()')).length;
 v0 = await H(`view('L')`);
@@ -335,7 +339,7 @@ p = await w2s('L', 0.8 * Math.cos(2), 0.8 * Math.sin(2));
 await touchHold(p[0], p[1], 250);
 ok('touch: a short press opens nothing', !(await anyMenu()));
 await gap();
-await touchHold(p[0], p[1], 650);
+await touchHold(p[0], p[1], HOLD_RING, null, true);
 m = await menu();
 info.touch = m;
 ok('touch: a long press on the circle opens its menu on release (44 px rows)', !!m && m.touch && ids(m).includes('shape-hide') && m.items.every((i) => i.h >= 43.5), m);
@@ -343,10 +347,10 @@ shots.push(await shot('pm-phone-light'));
 await closeAll();
 await gap();
 const pe = await w2s('L', 0.2, 0.3);
-await touchHold(pe[0], pe[1], 650);
+await touchHold(pe[0], pe[1], 650);   // (empty plane starts no ring: no long press to wait for)
 ok('touch: a long press on empty plane opens nothing', !(await anyMenu()), await menu());
 await gap();
-await touchHold(L.cx, L.cy + 40, 650, { after: [50, 30] });
+await touchHold(L.cx, L.cy + 40, HOLD_RING, { after: [50, 30] });
 ok('touch: a slide after the ring probes and opens nothing', !(await anyMenu()));
 const ringLeft = await ev(`document.querySelectorAll('.pm-ring').length`);
 ok('touch: no ring left behind', ringLeft === 0, ringLeft);

@@ -203,7 +203,7 @@ const Axes = (() => {
 const Views = (() => {
   const MAIN = ['xy', 'phase', 'land'], SURF = ['plane', 'sphere'];
   const SURF_L = SURF;
-  const LEGACY = ['rightMode', 'sphereMode', 'leftSphere', 'material', 'spherePlane'];
+  const LEGACY = ['rightMode', 'sphereMode', 'leftSphere', 'material', 'spherePlane', 'solo'];
   const blank = () => ({ main: 'xy', L: { surf: 'plane', eq: false }, P: { surf: 'plane', eq: false }, D: { phase: true } });
   const obj = (x) => (x && typeof x === 'object' ? x : {});
   const sv = (x) => ({ surf: SURF.includes(obj(x).surf) ? x.surf : 'plane', eq: !!obj(x).eq });
@@ -233,8 +233,6 @@ const Views = (() => {
   // the view an old state names (panels.md 10), as a U-b view (cleaned to a merged view by clean). dc: the state's
   // phase style, changed only as the table says (material tiles with the Plain style: Tiles). The old default material
   // 'phase' painted the relief Plain: that look is kept by landPlain (a landscape-only paint, never by rewriting dc).
-  // solo: the expanded pane follows the picture to the pane it moved to; the Phase and Landscape views are one wide
-  // panel, so an expanded X plot needs no solo there.
   function fromLegacy(o, dc) {
     const L6 = { surf: 'plane', phase: false, eq: false };
     const m = o.rightMode, eq = !!o.spherePlane;
@@ -252,12 +250,10 @@ const Views = (() => {
     // X → Y keeps the old left plane's surface when the picture moved to a wide panel
     if (Lx !== L6) view.L = sv(L6);
     // 'image', and the Morph, Preimage and Integral views of older builds, open in X → Y
-    let solo = o.solo;
-    if (('rightMode' in o) && paneOf(m, o.sphereMode) === 'L') solo = solo === 'R' || solo === 'L' ? null : solo;
-    return { view, dc, landPlain, solo };
+    return { view, dc, landPlain };
   }
   // in place: o.view from o's legacy fields when it still carries rightMode (or has no view at all); the legacy
-  // fields are removed. Returns o.
+  // fields are removed, the classic view's expanded pane (solo) among them: the page has one pane. Returns o.
   function migrate(o) {
     if (!o || typeof o !== 'object') return o;
     if ('rightMode' in o || !o.view) {
@@ -265,7 +261,6 @@ const Views = (() => {
       o.view = r.view;
       if (r.dc !== undefined) o.dc = r.dc;
       o.landPlain = r.landPlain;
-      if (r.solo !== undefined) o.solo = r.solo;
     } else { o.view = clean(o.view); o.landPlain = !!o.landPlain; }
     for (const k of LEGACY) delete o[k];
     return o;
@@ -286,7 +281,7 @@ const Views = (() => {
     if (mode === 'sphere') return sphereMode === 'color' ? 'L' : 'R';
     return 'R';
   }
-  // The steps view's state (behind ?view=steps): S.sv = {at, T, scope, surf, links, cam, speed, alone}. at: the shown position in
+  // The steps view's state: S.sv = {at, T, scope, surf, links, cam, speed, alone}. at: the shown position in
   // planes, fractional when the view is parked between two; T: the colour plane's stage (-1: the last plane); scope:
   // 'all' | 'in' (Inside regions); surf: 'plane' | 'sphere' | 'land' | 'stack'; links: the Stack's connectors, 'straight' |
   // 'curved'; speed: the glide's setting, one of the four, kept per state so a shared link plays at
@@ -296,10 +291,15 @@ const Views = (() => {
   // no steps view): a fractional or far `at` is clamped to the planes, a T the chain does not have
   // is -1, an unknown scope or surface is the default, an unknown kind of connector or speed is dropped. cam: the Stack's
   // camera, [yaw, pitch] in degrees, yaw taken into [−180, 180) and pitch into [10, 90] (STACK_PITCH_MIN up to straight
-  // down); anything else is dropped (the Stack then opens on its own camera, 19-stack.js).
+  // down); anything else is dropped (the Stack then opens on its own camera, 19-stack.js). The deformation's settings
+  // (deformOf) are kept beside the place; an S.sv that holds only them holds no place, and the view opens on svOf.
   const SV_SCOPES = ['all', 'in'], SV_SURFS = ['plane', 'sphere', 'land', 'stack'], SV_LINKS = ['straight', 'curved'], SV_SPEEDS = ['fast', 'normal', 'slow', 'slower'];
+  /** @typedef {{ range?: { a: number, b: number, ua?: string | null, ub?: string | null }, all?: boolean, paths?: boolean }} SvDeform */
+  /** @returns {{ at?: number, T?: number, scope?: string, surf?: string, links?: string, speed?: string, cam?: number[], alone?: number } & SvDeform | null} */
   function cleanSv(v, planes) {
     if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+    const d = deformOf(v), keys = Object.keys(v);
+    if (keys.length && keys.every((k) => DEFORM.includes(k))) return Object.keys(d).length ? d : null;
     const n = Math.max(1, planes ? planes.length : 1), num = (x) => typeof x === 'number' && Number.isFinite(x);
     const o = {
       at: num(v.at) ? Math.max(0, Math.min(n - 1, v.at)) : 0,
@@ -311,7 +311,36 @@ const Views = (() => {
     if (SV_SPEEDS.includes(v.speed)) o.speed = v.speed;
     if (Array.isArray(v.cam) && v.cam.length === 2 && v.cam.every(num)) o.cam = [((v.cam[0] % 360) + 540) % 360 - 180, Math.max(10, Math.min(90, v.cam[1]))];
     if (Number.isInteger(v.alone) && v.alone > 0 && planes && planes.includes(v.alone)) o.alone = v.alone;   // (a step the chain lacks or bypasses is not shown alone)
+    return Object.assign(o, d);
+  }
+  // the deformation's settings in S.sv, each absent at its default: range, the bracket a…b {a, b, ua, ub} (homrange.ts;
+  // whole a and b, the steps' uids ua and ub a string or null when present), all: true (the steps deform all at once;
+  // absent, one after another) and paths: false (the paths t ↦ H_t(z) hidden; absent, shown). deformOf(v): those of v
+  const DEFORM = ['range', 'all', 'paths'];
+  /** @returns {SvDeform} */
+  function deformOf(v) {
+    const o = {};
+    if (!v || typeof v !== 'object') return o;
+    const r = v.range, okU = (u) => u === undefined || u === null || typeof u === 'string';
+    if (r && typeof r === 'object' && Number.isInteger(r.a) && Number.isInteger(r.b) && okU(r.ua) && okU(r.ub)) {
+      o.range = { a: r.a, b: r.b };
+      if (r.ua !== undefined) o.range.ua = r.ua;
+      if (r.ub !== undefined) o.range.ub = r.ub;
+    }
+    if (v.all === true) o.all = true;
+    if (v.paths === false) o.paths = false;
     return o;
+  }
+  // the old top-level keys of a save, a link or an example's state (homRange, homAll, morphPaths) moved into st.sv as
+  // range, all and paths, where st.sv has none of its own; at their defaults they are dropped
+  const OLD_DEFORM = [['homRange', 'range'], ['homAll', 'all'], ['morphPaths', 'paths']];
+  function liftSv(st) {
+    const old = {};
+    for (const [k, n] of OLD_DEFORM) if (k in st) { old[n] = st[k]; delete st[k]; }
+    const d = deformOf(old);
+    if (!Object.keys(d).length) return;
+    if (!st.sv || typeof st.sv !== 'object' || Array.isArray(st.sv)) st.sv = {};
+    for (const k of Object.keys(d)) if (!(k in st.sv)) st.sv[k] = d[k];
   }
   // the steps view's picture of a state that has no S.sv (concept §6): X → Y opens at the z-plane with T = the last
   // plane, on Inside regions when it has areas; Phase the same, coloured everywhere; Landscape on the relief. An X → Y
@@ -322,7 +351,7 @@ const Views = (() => {
     const surf = x.surf === 'land' ? 'land' : x.surf === 'sphere' ? 'sphere' : 'plane';
     return { at: 0, T: -1, scope: v.main === 'xy' && (hasAreas || empty) ? 'in' : 'all', surf };
   }
-  return { blank, clean, xOf, merged, migrate, fromLegacy, toLegacy, paneOf, cleanSv, svOf, LEGACY, MAIN, SURF_L, SV_SPEEDS };
+  return { blank, clean, xOf, merged, migrate, fromLegacy, toLegacy, paneOf, cleanSv, deformOf, liftSv, svOf, LEGACY, MAIN, SURF_L, SV_SPEEDS };
 })();
 import { CX } from './cx.js';
 export { Axes, Pane, Views };

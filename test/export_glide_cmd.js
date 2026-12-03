@@ -1,5 +1,5 @@
 // The steps view's Export → Video: the glide along the thread rendered off-screen frame by frame (Figure.makeVideo on the
-// steps view's glide plan). For Strip to disk and the zeta function: the video has the frames videoTimes() gives for the
+// steps view's glide plan). For Strip to disc and the zeta function: the video has the frames videoTimes() gives for the
 // thread's steps, the size, fps and an H.264 or VP9 codec; a decoded frame matches the exact render at its time; a
 // parked frame of the glide matches the pane the screen draws at the same thread position; the thread's place, Play range
 // and the pane are as they were afterwards; the dialog lists Video and says where it goes and how long it is. The same on the
@@ -290,7 +290,7 @@ for (const [exN, surf] of [[1, 'plane'], [18, 'plane'], [1, 'sphere'], [1, 'land
   const paperShare = await ev(`(() => { const w = 96, h = 54, c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); const d = x.getImageData(0, 0, w, h).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - d[0]) + Math.abs(d[i + 1] - d[1]) + Math.abs(d[i + 2] - d[2]) > ${DRAWN}) n++; return n / (w * h); })()`);
   ok('a frame of paper alone is not a drawn picture (its drawn share is under DRAWN_MIN)', paperShare <= DRAWN_MIN, paperShare);
 }
-// the glide video's Play range, Loop, Bounce and hidden page: the video spans the Play range, Loop and Bounce take the classic
+// the glide video's Play range, Loop, Bounce and hidden page: the video spans the Play range, Loop and Bounce take the
 // export's times (videoTimes), and a page that is hidden makes it at a pace close to a visible one. The range is one step, so
 // each video is a few dozen moving frames
 {
@@ -480,7 +480,7 @@ for (const [lang, unit] of [['ru', 'с'], ['it', 's']]) {
   ok(`${lang}: the summary line gives the length in seconds in ${lang} (${unit})`, new RegExp(`→ .+ · [0-9]+,[0-9]\\s${unit}$`).test(sum || ''), sum);
   await ev(`(document.querySelector('.xf-x') && document.querySelector('.xf-x').click(), 1)`);
 }
-// UX60 (classic's check, ported to the steps view): Video is listed with no step to record too; it is aria-disabled with
+// UX60: Video is listed with no step to record too; it is aria-disabled with
 // the reason "Add a step to make a video", and a click neither chooses it nor opens the dialog on it
 // (a chain of one plane: an empty steps chain saved as the page's state, as steps_empty_cmd.js does)
 await loadView('steps', 'xgl0' + Date.now() % 1e7, { v6: true, shapes: [{ id: 'd1', kind: 'disc', c: [0, 0], r: 1, ci: 0, visible: true }], steps: [], srcView: { cx: 0, cy: 0, s: 90 } }, { lang: 'en' });
@@ -490,20 +490,7 @@ info['video with no step'] = bare;
 ok('no step: the chain has one plane and Video is listed in the Format row', bare && bare.n < 2 && bare.fmts && bare.fmts.includes('video'), bare);
 ok('no step: Video is aria-disabled with "Add a step to make a video" as its tip, a click does not choose it', bare && bare.aria === 'true' && bare.tip === 'Add a step to make a video' && bare.checked === 'false' && bare.still && !bare.vsum, bare);
 await ev(`(document.querySelector('.xf-x') && document.querySelector('.xf-x').click(), 1)`);
-// the classic view (?view=classic) has no motion to record: Video is listed, aria-disabled with the reason as its tip (and
-// its description), and a click neither chooses it nor shows a summary line (the steps view's Video, above and below, is unchanged)
-await loadView('classic', 'xglc' + Date.now() % 1e7, { v6: true, shapes: [{ id: 'd1', kind: 'disc', c: [0, 0], r: 1, ci: 0, visible: true }], steps: [{ type: 'pown', params: { n: 2 }, on: true }], srcView: { cx: 0, cy: 0, s: 90 } }, { lang: 'en' });
-await settled({ until: 'window.MathJax && typeof MathJax.tex2svg === "function" && !!window.Figure && typeof __cmwState === "function"', max: 30000 });
-const cls = await ev(`await (async () => { const until = async (f) => { for (let i = 0; i < 600 && !f(); i++) await new Promise((r) => requestAnimationFrame(r)); return f(); };
-  Figure.open(); await until(() => document.querySelector('#xfFmt [data-v="video"]'));
-  const b = document.querySelector('#xfFmt [data-v="video"]'); if (!b) return null;
-  const fmts = [...document.querySelectorAll('#xfFmt > button')].map((x) => x.dataset.v); b.click();
-  await new Promise((r) => setTimeout(r, 300));
-  return { fmts, aria: b.getAttribute('aria-disabled'), tip: b.dataset.tip, desc: b.getAttribute('aria-description'), checked: b.getAttribute('aria-checked'), still: !!document.querySelector('#xfFmt'), vsum: !!document.getElementById('xfVSum') }; })()`, 60000);
-info['video in the classic view'] = cls;
-ok('classic: Video is listed in the Format row', cls && cls.fmts && cls.fmts.includes('video'), cls);
-ok('classic: Video is aria-disabled, its tip and description say only the steps view has a glide to record, a click does not choose it', cls && cls.aria === 'true' && /^A video records a glide along the chain, which only the steps view has$/.test(cls.tip) && cls.desc === cls.tip && cls.checked !== 'true' && cls.still && !cls.vsum, cls);
-await ev(`(document.querySelector('.xf-x') && document.querySelector('.xf-x').click(), 1)`);
+// (standards-ok: the steps view only, #998: Video without a glide is its no-step leg above, and its surfaces below)
 // the glide is recorded on the sphere and the Landscape, and the plane-only gate is gone
 for (const surf of ['sphere', 'land']) {
   await open(1, surf);
@@ -522,7 +509,7 @@ for (const surf of ['sphere', 'land']) {
   const heads = (await parked(PATHS_PARK)).heads;
   const pr = await ev(`await (async () => {
     const frame = async (on) => {
-      __cmwSet('morphPaths', on);
+      __cmwSet('paths', on);
       __cmwSteps({ park: ${PATHS_PARK} });
       for (let i = 0; i < 6; i++) await new Promise((r) => requestAnimationFrame(r));
       if (GLR.gpuDone) await GLR.gpuDone();

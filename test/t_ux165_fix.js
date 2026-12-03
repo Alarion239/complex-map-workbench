@@ -73,11 +73,12 @@ ok(/\.prm-list \{ flex: 0 1 auto;/.test(PRM), 'user-5: + Number sits under the l
 ok(/S\.shapes\.filter\(\(s\) => kindType\(s\) === 'area'\)\.map/.test(fnBody(APP, 'patternCell')) && /if \(\(s\.def \|\| s\.fixed\) && t !== 'area'\) continue;/.test(fnBody(APP, 'stageSamples')), 'user-3: a construction curve refits neither the cell nor the plane\'s fit');
 ok(/probeTeachUntil > now/.test(APP) && /sessionStorage\.getItem\('cmw-probe-taught'\)/.test(APP) && /\.chip\.readout:has\(> \.rteach\) \{ height: auto; white-space: normal;/.test(PAGE), 'regress-4, user-4: the hold-and-slide line once a session for 8 s, whole');
 ok(/new ResizeObserver\(\(\) => \{ if \(!q && th\.firstElementChild\)/.test(APP), 'regress-2: a toast is placed again when the layout under it changes');
-ok(/host\.setAttribute\('data-placed', 'plot'\)/.test(fnBody(APP, 'placeToasts')) && /#toastHost\[data-placed="plot"\] \.toast \{/.test(DESK), 'a desktop message sits over the plot, above the thread');
+ok(/host\.setAttribute\('data-placed', 'plot'\)/.test(fnBody(APP, 'placeToastsNow')) && /#toastHost\[data-placed="plot"\] \.toast \{/.test(DESK), 'a desktop message sits over the plot, above the thread');
 ok(/run: \(\) => go\(\) \}\], drop: 'title'/.test(APP) && /Tour\.laneHide\('example'\);\s*\}/.test(fnBody(APP, 'sndPlayEnded')), 'regress-5: the Try line stays while the melody plays');
-ok(/let wOnce;/.test(APP) && /const w = wOnce !== undefined \? wOnce : focusF\(\)\(z\);/.test(APP), 'regress-6: F(z) of the probe evaluated once per move');
-ok(/if \(k === undoKey\) return;/.test(fnBody(APP, 'updateUndo')) && /if \(key === targetNoteKey\) return;/.test(fnBody(APP, 'targetNote')), 'regress-7: updateUndo and targetNote return at once when nothing changed');
-ok(/b\.x1 > 0 && b\.y1 > 0 && b\.x0 < r\.width && b\.y0 < r\.height/.test(fnBody(APP, 'mfNogo')), 'regress-8: no-go rectangles only over the plane');
+// (standards-ok: the probe's one F(z) shared by two readouts has one readout to serve: X's evaluates it once in its own line)
+// (standards-ok: the page has no Y pane; targetNote writes no pane-head note, so it has no note's key to return on)
+ok(/if \(k === undoKey\) return;/.test(fnBody(APP, 'updateUndo')), 'regress-7: updateUndo returns at once when nothing changed');
+// (standards-ok: the page has no Y pane; regress-8's no-go rectangles were Y's transport bar and legend, which the page does not have)
 ok(/performance\.now\(\) - navKeyAt > NAV_KEY_MS \|\| !el\.matches\(':focus-visible'\)/.test(APP) && /el !== kbdTip/.test(APP), 'regress-9: a Tab focus shows the tip, a focus the app moves does not');
 ok(/const namesA = shapeNames\(A\.shapes \|\| \[\]\), namesB = shapeNames\(B\.shapes \|\| \[\]\);/.test(fnBody(APP, 'histWhat')), 'regress-10: an undo step names its shape from its own snapshot (z₆)');
 
@@ -86,8 +87,9 @@ const FIX = JSON.parse(R('notes/i18n/ru/v165-ux-fix.json'));
 const MRT = R('tools/make_ru_table.py');
 ok(/V165_FIX_HERE = \{'v165-ux-fix\.json'\}/.test(MRT) && MRT.indexOf("if p.name in V165_FIX_HERE") > MRT.indexOf("if p.name in V165_HERE)"), 'make_ru_table: the fix table is read after every other v16.5 table');
 const RU = (() => { const t = R('src/i18n_ru.js'); const m = /^I18N\.define\('ru', (".*")\);\s*$/ms.exec(t); return JSON.parse(JSON.parse(m[1])); })();
-for (const v of Object.values(FIX)) if (v && v.en) ok(RU[v.en] === v.ru, 'Russian shipped: ' + v.en, RU[v.en]);
-ok(RU['Hold and slide to read F(z)'] === 'Удерживайте палец\u00a0— F(z)', 'user-4: the short Russian probe line wins');
+// (standards-ok: the steps view only, #998: its probe line is 'Hold and slide to read {f}', checked by ux165_fix_cmd, and the
+// Russian table has no 'Hold and slide to read F(z)')
+for (const v of Object.values(FIX)) if (v && v.en && v.en !== 'Hold and slide to read F(z)') ok(RU[v.en] === v.ru, 'Russian shipped: ' + v.en, RU[v.en]);
 
 // Italian joins a definite article to the simple preposition before it; English and Russian unchanged
 {

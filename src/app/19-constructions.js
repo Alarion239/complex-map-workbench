@@ -113,7 +113,7 @@
     const isT = (id) => S.targets.some((x) => x.id === id);
     const done = (ids, live, structural) => {
       // (a construction is an edit of the chain shown, not another chain: the steps view stays on its plane)
-      if (SV.on && SV.sig != null) SV.sig = svSigNow();
+      if (SV.sig != null) SV.sig = svSigNow();
       // (a live frame recomputes once, in shapesChanged / targetsChanged, as a free point's drag)
       const r = live && !structural ? null : cmSync({ all: true });
       const st = structural || !!(r && (r.kindChanged.length || r.undefChanged.length));
@@ -178,9 +178,10 @@
     // (X's pane: Y takes no constructions)
     return {
       S: () => S, h, TH: () => TH, sub,
+      shownCtxBar: (tall) => Phone.shownCtxBar(tall),   // (the phone's context bar as it shows, phone.js)
       setView: () => { paneL.setView(leftView()); return paneL; },
       win: () => clipWin,
-      globeEdit, globePick: (side, x, y) => { const gc = globeCam(side); const g = gc ? pickGlobe(paneL, camOf(side), x, y) : null; return gc && g ? { gc, g, hit: (s, tol) => globeCurveHit(gc, s, x, y, tol) } : null; }, gScreen,
+      globeEdit, globePick: (side, x, y) => { const gc = globeCam(side); const g = gc ? pickGlobe(paneL, camOf(), x, y) : null; return gc && g ? { gc, g, hit: (s, tol) => globeCurveHit(gc, s, x, y, tol) } : null; }, gScreen,
       tool: () => tool, setTool, selected: () => selected, dragging: () => !!drag && /^(move|handle|zp)$/.test(drag.mode) && !!drag.moved,
       select: (id) => { selected = id; zpSel = null; buildShapeList(); requestRender('L', 'R', 'OL', 'OR', 'P'); },
       hoverShape: (id) => { hoverShape = id; requestRender('L', 'R'); },

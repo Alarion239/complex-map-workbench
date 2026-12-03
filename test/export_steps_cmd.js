@@ -1,4 +1,4 @@
-// The steps view's Export → Image is the shown plane: for Strip to disk and the zeta function, a coloured plane
+// The steps view's Export → Image is the shown plane: for Strip to disc and the zeta function, a coloured plane
 // in Plane, Sphere and Landscape and a plane past the colour plane, the figure's picture is the stage's. A grid of cells
 // over the stage, each the median of 3 x 3 samples (so a thin line or label does not decide it), is compared with the
 // same points of the figure's raster: by world coordinate on a plane (the figure's window, Figure.build's box), by
@@ -186,7 +186,7 @@ for (const ex of [1, 18]) {
 // and the caption says so. ζ's w₁ frame lies round ζ's values near 0, far from the camera's window [-10,10]x[12.5,27.5]
 await go(`${base}/test.html?view=steps&ns=xsvfit${Date.now() % 1e7}`);
 await settled({ until: 'window.MathJax && typeof MathJax.tex2svg === "function" && !!window.__cmwSteps && !!window.Figure', max: 30000 });
-await ev(`(__cmwExample(18), __cmwSet('wKey', false), 1)`);
+await ev(`(__cmwExample(${exampleNames().indexOf('Zeros of the zeta function')}), __cmwSet('wKey', false), 1)`);
 await settled({ until: '__cmwSteps().planes.length === 2', max: 15000, floor: 300 });
 const cam = await ev('__cmwStageBox()');
 for (const crop of ['fit', 'screen']) {
@@ -210,7 +210,7 @@ for (const crop of ['fit', 'screen']) {
 const AXIS_JUMP = 60, AXIS_PTS = [351, 352, 353, 354, 355, 356, 357, 358], AXIS_ODD = 2, AXIS_ROW = 0.15;
 await go(`${base}/test.html?view=steps&ns=xsvax${Date.now() % 1e7}`);
 await settled({ until: 'window.MathJax && typeof MathJax.tex2svg === "function" && !!window.__cmwSteps && !!window.Figure', max: 30000 });
-await ev(`(__cmwExample(9), 1)`);
+await ev(`(__cmwExample(${exampleNames().indexOf('A formula in LaTeX')}), 1)`);
 await settled({ until: '__cmwSteps().planes.length > 0 && !__cmwSteps().moving', max: 15000, floor: 300 });
 const axis = [];
 const widths = [];

@@ -3,7 +3,7 @@
 // ("Moved Point p to 0.500 + 0.000i."; in Russian «Объект «Точка p» перемещён в 0,500 + 0,000i.», in Italian «Oggetto «Punto p» spostato in …»: the decimal comma,
 // never two numbers apart), not another shape's name ("Moved z₀."). The selected row says "Arrow keys move it; Shift for ten steps" where a keyboard is
 // the input (a laptop), and says nothing of it on a touch phone, which has no arrow keys. In the steps view the plane on screen is the one camera every plane shares
-// (S.srcView); in the classic view a target is in Y's pane, with its own view. The step is read as what the plane's own scale says
+// (S.srcView). The step is read as what the plane's own scale says
 // (the page's Constr.gridStep of the pixels a unit takes there), so it holds wherever the view is set.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
@@ -23,14 +23,14 @@ const target = () => ev(`(() => { const t = __cmwShapes().targets.find((x) => x.
 // the grid step of the plane the target is on: the pixels a unit takes there (the plane menu's w2s on the side) through the page's own gridStep
 const stepOf = (side) => ev(`(() => { const m = __cmwPlaneMenu(), a = m.w2s('${side}', 0, 0), b = m.w2s('${side}', 1, 0); return Constr.gridStep(Math.hypot(b[0] - a[0], b[1] - a[1])); })()`);
 const said = (want) => ev(`new Promise((res) => { const t0 = performance.now(); let last = null; const f = () => { for (const x of document.querySelectorAll('#toastHost .toast')) { const t = x.textContent; last = t; if (t.indexOf(${JSON.stringify(want)}) >= 0) return res(t); } if (performance.now() - t0 > ${SAID_MS}) res(last); else setTimeout(f, 50); }; f(); })`);
-const leg = async (view, lang = 'en') => {
-  const tag = lang === 'en' ? view : `${view} ${lang}`;
-  await seed(`ntg${view}${lang}`, STATE);
-  await nav(`http://localhost:${PORT}/test.html?ns=ntg${view}${lang}&view=${view}&lang=${lang}`);
+const leg = async (lang = 'en') => {
+  const tag = lang === 'en' ? 'steps' : `steps ${lang}`;
+  await seed(`ntg${lang}`, STATE);
+  await nav(`http://localhost:${PORT}/test.html?ns=ntg${lang}&view=steps&lang=${lang}`);
   await settled({ max: WARM_MS, only: true, until: `typeof __cmwShapes === 'function' && __cmwShapes().targets.length === 1` });
-  if (view === 'steps') { await ev(`(__cmwSteps({ go: 1, now: true }), 1)`); await settled({ max: WARM_MS, until: '__cmwSteps().i === 1 && !__cmwSteps().moving' }); }
+  await ev(`(__cmwSteps({ go: 1, now: true }), 1)`); await settled({ max: WARM_MS, until: '__cmwSteps().i === 1 && !__cmwSteps().moving' });
   await settled({ only: true, floor: 300, max: WARM_MS });
-  const side = view === 'steps' ? 'L' : 'R', step = await stepOf(side), name = await ev(`(() => { const r = ${ROW}, k = r && r.querySelector('.k'); return k ? k.textContent.trim() : null; })()`);
+  const step = await stepOf('L'), name = await ev(`(() => { const r = ${ROW}, k = r && r.querySelector('.k'); return k ? k.textContent.trim() : null; })()`);
   info[tag] = { step, name };
   if (lang === 'en') ok(`${view}: the target's row is "Point p"`, name === 'Point p', name);
   const p0 = await target();
@@ -52,10 +52,10 @@ const leg = async (view, lang = 'en') => {
   ok(`${tag}: the toast names the target as its row does and gives its place as one complex number`, w === want, { w, want, p2 });
 };
 await view(1280, 800, false, false);
-await leg('steps');
-await leg('classic');
-await leg('steps', 'ru');
-await leg('steps', 'it');
+await leg();
+// (standards-ok: the steps view only, #998: a target is nudged on the plane the thread shows, as above)
+await leg('ru');
+await leg('it');
 // a touch phone: the selected row says nothing of arrow keys
 await view(360, 640, false, true);
 await seed('ntgphone', STATE);

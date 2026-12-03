@@ -66,7 +66,6 @@ const mchip = async () => ev(`(()=>{const e=[...document.querySelectorAll('.cm-c
 const rect = (sel) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); })()`);
 const tstxt = () => ev(`[...document.querySelectorAll('#toastHost .toast')].map((t) => t.textContent.trim()).join(' | ')`);
 const deg = (p) => +(Math.atan2(p[1], p[0]) * 180 / Math.PI).toFixed(2);
-const svClassOn = () => ev(`document.documentElement.classList.contains('sv')`);
 const openEx = async (i) => { await ev(`document.getElementById('examplesBtn').click(), 1`); await settle(500); await ev(`[...document.querySelectorAll('#popHost .examples .ex-item')][${i}].click(), 1`); await settle(2500); };
 const pick = async (d) => { const p = await A(d); await move(p[0], p[1]); await settle(60); await click(p[0], p[1]); await settle(180); };
 
@@ -129,8 +128,8 @@ await tool('perp');
 // rail-5: 3 points on a drawn circle on the sphere are gliders; Orthogonal there says where its curve is picked
 await view(1366, 768, false, false);
 await load(NS + 'sp', U0({ unit: false, shapes: [{ id: 'C', kind: 'circle', c: [0, 0], r: 0.8, ci: 0, visible: true }], nextId: 30 })); await settle(900);
-// (the globe: the classic left pane's Sphere view, or the steps view's surface switch)
-if (await svClassOn()) await ev(`__cmwSteps({ surf: 'sphere' })`); else await ev(`__cmwSetView('L', 'sphere'), 1`);
+// (the globe: the steps view's surface switch)
+await ev(`__cmwSteps({ surf: 'sphere' })`);
 await settle(1200);
 { const GS = (re, im) => ev(`(() => { const P = Region.Globe.lift(${re}, ${im}); return __cmwCI({ gs: ['L', P] }); })()`);
   const pt = (d) => GS(0.8 * Math.cos(d * Math.PI / 180), 0.8 * Math.sin(d * Math.PI / 180));
@@ -187,19 +186,12 @@ await ev(`sessionStorage.clear(), localStorage.removeItem('cmw-probe-learned'), 
 await nav(`${BASE}/test.html?ns=${NS}ph&lang=ru`);
 { const c = await ev(`(() => { const e = document.getElementById('leftReadout'); return [e.textContent, e.scrollWidth <= e.clientWidth + 1]; })()`);
   // (the same line, worded for the steps view's one plane)
-  ok('user-4: the Russian line is whole', (await svClassOn() ? /Удерживайте и ведите, чтобы прочитать F\(z\)/ : /Удерживайте палец\s— F\(z\)/).test(c[0]) && c[1], c);
+  ok('user-4: the Russian line is whole', /Удерживайте и ведите, чтобы прочитать F\(z\)/.test(c[0]) && c[1], c);
   await sleep(8500);
   ok('regress-4: the line is gone after 8 s', !/Удерживайте/.test(await ev(`document.getElementById('leftReadout').textContent`)));
   await nav(`${BASE}/test.html?ns=${NS}ph&lang=ru`);
   ok('regress-4: not again in the same session', !/Удерживайте/.test(await ev(`document.getElementById('leftReadout').textContent`))); }
-// user-3: Orthogonal on the phone: Y's view stays
-await view(412, 860, false, true);
-await nav(`${BASE}/test.html?ns=${NS}u3`);
-{ const yv = () => ev(`(() => { const a = __cmwW2S('R', 0, 0), b = __cmwW2S('R', 1, 0); return Math.round((b[0] - a[0]) * 100) / 100; })()`);
-  const y0 = await yv(); await tool('perp');
-  for (const d of [200, 250, 300]) { const p = await A(d); await tap(p[0], p[1]); await settle(300); }
-  await settle(600);
-  ok('user-3: Y keeps its view after an orthogonal circle', Math.abs((await yv()) - y0) < 0.5, [y0, await yv()]); }
+// (standards-ok: the page has no Y pane; user-3, Y keeping its view after an orthogonal circle on the phone, has no view left to check)
 const lg = (await logs()).filter((x) => /EXC|error/.test(x.t) && !/Failed to load/.test(x.m));
 ok('no exception or console error', !lg.length, lg.slice(0, 5));
 return { checks, failed: fails.length, fails };

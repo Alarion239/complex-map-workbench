@@ -182,11 +182,11 @@ put while the step shows. The lit patch is the element's box cut by its scrollin
 
 | name | what | default |
 |---|---|---|
-| `paneL`, `paneR` | the X pane, the Y pane | `#paneL`, `#paneR` |
+| `paneL` | the X pane | `#paneL` |
 | `panes` | both panes, or the one wide panel (Phase, Landscape, the merged deformation plane) | `#panes` |
 | `tools`, `tool:disc` | the Draw section, the Disc tool | `#secDraw`, `.tool[data-tool="disc"]` |
 | `formula`, `shapes` | Region from a formula, the shape list | `#secFormula`, `#secShapes` |
-| `display` | the regions' display (#363: their grid lines, chevrons and opacity; no pattern to choose) | `#regionsBox`, Y's Regions button |
+| `display` | the regions' display (#363: their grid lines, chevrons and opacity; no pattern to choose) | `#regionsBox` (the Display sheet on a phone, the head's ⋯ pop-up on a laptop) |
 | `chain` | the function chain | `.pipe-wrap` |
 | `zpCard` | the card of a zeros-and-poles step | the `.card` around `.params.zp` |
 | `invBtn` | the f⁻¹ button of the first card that has one | the `.card button` whose label is f<sup>−1</sup> |
@@ -382,7 +382,7 @@ Details: `notes/export-design/AS-BUILT.md`, section "Review fixes on the merged 
   A paused backup is dropped, never restored, when a saved copy exists. The heartbeat is cleared on `pagehide`.
 - `toast()` returns the toast element, so the tour can remove its own "Your work is back" toast at the next start.
 - `busy()` also counts a playing Listen along and a keyboard loop.
-- Steps: Preimages and Targets anchor on `paneR` with `paneL`; Derivative on `paneL` with the chain; `views/key` is
+- Steps: Targets ("Shapes on a later plane") and Derivative anchor on `paneL` with `svStrip` (the chain); `views/key` is
   `wide` (left out below 640 px); `basics/shapes` is `tryWide`. `place()` has a near-miss mode `edge`.
 
 ## 7. v15: the tour and the guide for the new layout (work/xva, 2026-10-23)

@@ -355,7 +355,7 @@
   // chains are refused at the first step count over the live cap and built one step short of it; at the WebGL2 minimum the
   // cap is SPEC_MIN_SLOTS and a chain of 60 Möbius steps is refused
   {
-    const SPEC_MIN = 224, LIMIT_BIG = 1024, SPEC_MIN_SLOTS = 138, FEW_STEPS = 60;
+    const SPEC_MIN = 224, LIMIT_BIG = 1024, SPEC_MIN_SLOTS = 137, FEW_STEPS = 60;
     const tryBuild = (steps, vecs) => { try { return { slots: GLChain.build(steps, steps.map((st) => Funcs.build(st)), vecs).slots }; } catch (e) { return { err: String(e && e.message) }; } };
     const mob = (n) => Array.from({ length: n }, () => S('mobius'));
     const refused = (r) => !!(r && r.err && /exceed the cap of/.test(r.err));
@@ -386,7 +386,7 @@
     }
     if (!refused(rows.fewMin) || !refused(rows.fewNoGl)) R.errors.push(`slot cap: ${FEW_STEPS} Möbius steps were not refused at the spec minimum (${JSON.stringify([rows.fewMin, rows.fewNoGl])})`);
   }
-  // 14. the two-phase glide of a real negative exponent (last, so every chain above keeps its place and its --part):
+  // 14. the two-phase glide of an exponent with Re a < 0, real and complex (last, so every chain above keeps its place and its --part):
   // the rows at the times of NEGPOW_TS, the phase switch (1/2) and the one-phase path's zero (2/3, 1/3) among them
   const NEGPOW_TS = [0.25, 0.5, 0.6, 2 / 3, 0.75, 1];
   const addNeg = (name, steps) => chains.push({ name, steps, ts: NEGPOW_TS });
@@ -394,6 +394,7 @@
   addNeg('negpow formula z^(-1/2)', [S('custom', { expr: 'z^{-1/2}' })]);
   addNeg('negpow powa -3/2', [S('powa', { alpha: '-1.5' })]);
   addNeg('negpow formula (z-0.5)^(-2)', [S('custom', { expr: '(z-0.5)^{-2}' })]);
+  addNeg('negpow powa -1/2+1/2i', [S('powa', { alpha: '-0.5+0.5i' })]);
   const selected = chains.filter((c, i) => GLSLTiers.keep('glsl', c.name, i) && (!FILTER || c.name.includes(FILTER)));
   Object.assign(R, { partition: GLSLTiers.LEGACY ? 'index' : 'hash', tier: GLSLTiers.TIER, chainMs: {} });
 

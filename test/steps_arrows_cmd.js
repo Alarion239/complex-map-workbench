@@ -11,10 +11,11 @@ const ns = 'svar' + Date.now();
 await seed(ns, st);
 await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
 // (a key's glide waits behind the Play gate until the page's programs, warm draw and jobs are ready, which on a software renderer's cold
-// start can take longer than a fixed wait: the page is ready before the first key, and a step is given the time the gate may take)
-const READY_MS = 60000, STEP_MS = 60000;
-const idle = `__cmwSteps().on && !__cmwSteps().moving && !!document.querySelector('#paneL canvas') && __cmwSteps().ready.ready`;
-await settled({ max: READY_MS, until: idle });
+// start can take longer than a fixed wait: the page is prepared before the first key (test/lib/wait_kit.js' prepared(), whose failure
+// names the parts not done), and a step is given the time the gate may take, PREPARED_MS)
+const kit = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({ settled, ev, sleep, fails });
+const STEP_MS = kit.PREPARED_MS;
+await kit.prepared(`__cmwSteps().on && !__cmwSteps().moving && !!document.querySelector('#paneL canvas')`);
 ok('the page is the steps view', await ev('!!__cmwSteps().on'), null);
 const press = async (key, modifiers = 0) => { const p = { key, code: key, modifiers, windowsVirtualKeyCode: key === 'ArrowRight' ? 39 : 37 }; await send('Input.dispatchKeyEvent', { type: 'keyDown', ...p }); await send('Input.dispatchKeyEvent', { type: 'keyUp', ...p }); };
 const at = () => ev('__cmwSteps().i');
@@ -48,13 +49,13 @@ await ev(`(() => { const f = document.createElement('input'); f.id = 'zzField'; 
 await press('ArrowRight');
 await settled({ max: 4000, until: '!__cmwSteps().moving' });
 ok('→ in a text field leaves the thread where it is', (await at()) === i0, await at());
-// the keyboard help says it, by view: in the steps view the probe's arrows are Alt + the arrows (the plain ones step the chain), in the
-// classic view the plain arrows move it; the Sound pop-up's key line (the paragraph its view shows) and the Guide's Sound paragraph, in each language
+// the keyboard help says it: the probe's arrows are Alt + the arrows (the plain ones step the chain), in the Sound pop-up's key line
+// (the paragraph shown) and the Guide's Sound paragraph, in each language
+// (standards-ok: no classic rows: the page has one view, so the classic key line can't show; ?view=classic opens the steps
+// view (#2756), whose text the steps rows read)
 const HELP = [
   ['steps', 'en', /Alt \+ the arrows move a probe/, /Alt ← → ↑ ↓ move a probe/], ['steps', 'ru', /Alt\u00a0\+\u00a0стрелки перемещают указатель/, /Alt ← → ↑ ↓ перемещают указатель/],
   ['steps', 'it', /Alt \+ le frecce spostano una sonda/, /Alt ← → ↑ ↓ muovono una sonda/],
-  ['classic', 'en', /: the arrows move a probe/, /Tab to the left plane: the arrows move a probe/], ['classic', 'ru', /На активной плоскости: стрелки перемещают указатель/, /Tab на левую плоскость; стрелки перемещают указатель/],
-  ['classic', 'it', /Con il focus su un piano: le frecce spostano una sonda/, /raggiungi con Tab il piano sinistro: le frecce muovono una sonda/],
 ];
 for (const [vw, lang, keyLine, guide] of HELP) {
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=${lang}&view=${vw}`);

@@ -7,13 +7,13 @@
 const MorphPaths = (() => {
   let A = null;
   let C, PATHS, SegGrid, allAtOnce, capT,
-    kindType, classicSource, lenPx, mDist, mfCache, morph, morphOutline, morphRange, morphState, morphX,
+    kindType, lenPx, mDist, mfCache, morph, morphOutline, morphRange, morphX,
     requestRender, resamplePx, segD;
   // the times of a path's marks: one step (or all at once) has its arrowhead at m/2 (and, in the figure only, where the
   // caption explains them, dots at m/4 and 3m/4); steps one after another have an arrowhead in the middle of each step
   // (t = k - 1/2: never on the corner where the steps meet) and a bar across the path at each step's end inside the
-  // range (t = k), so a corner reads as "the step changes here". seq: steps one after another (default: the classic
-  // transport's, classicSeq)
+  // range (t = k), so a corner reads as "the step changes here". seq: steps one after another (default: the chain's
+  // range, classicSeq: two or more steps, not all at once)
   const classicSeq = () => !allAtOnce() && morphRange().steps.length >= 2;
   function pathMarkTimes(Tend, seq = classicSeq()) {
     if (!seq) return { arrows: [0.5 * Tend], dots: [0.25 * Tend, 0.75 * Tend], nodes: [], seq: false };
@@ -26,7 +26,7 @@ const MorphPaths = (() => {
   // a path's start in the plane: z -> H_0(z), the point where t -> H_t(z) begins (z itself when the source's H_0 is the
   // identity, src.startId), or null where H_0(z) is not finite. The choice spaces its seeds at their starts (pathsGen),
   // and a kept choice is tested where its starts are (the flat pane's view check mfViewOk, the globe's epoch
-  // morphSelGlobe), all by this one rule. (src: a deformation source, classicSource or svPathsSource; Fat: its H_T,
+  // morphSelGlobe), all by this one rule. (src: a deformation source, svPathsSource; Fat: its H_T,
   // pathsGen's cached one)
   function startOf(src, Fat = src.Fat) {
     const H0 = src.startId ? null : Fat(0);
@@ -70,10 +70,9 @@ const MorphPaths = (() => {
   }
   // the selection (a generator: it yields between candidates, so it runs in slices off the frame;
   // runGenSliced). P maps the plane to px (null where a point is not shown: the globe's far side and limb), box is the
-  // panel (px), win its world window. opt: scale (the spacings' factor), footPx, nogo (px rectangles to keep clear),
+  // panel (px), win its world window. opt: scale (the spacings' factor), footPx,
   // maxN, globe, fig (the exported figure: stricter about the frame and the picture's lines), src (the deformation
-  // source, classicSource or svPathsSource: H_T as Fat(T), whether H_0 is the identity, the marks' order; default
-  // classicSource()).
+  // source, svPathsSource: H_T as Fat(T), whether H_0 is the identity, the marks' order).
   // Every path is traced whole
   // (the same points at every t: no popping while scrubbing or playing). A path may leave the panel (it is clipped
   // there, with a cue) when most of it is inside, but never leaves and comes back.
@@ -91,16 +90,14 @@ const MorphPaths = (() => {
     const X = morphX(), outline = morphOutline(X, win);
     yield;
     const Fc = new Map();
-    const src = opt.src || classicSource();
+    const src = opt.src;
     const Fat = (T) => { let f = Fc.get(T); if (!f) { f = src.Fat(T); Fc.set(T, f); } return f; };
     const m0 = 2 * k, foot = opt.footPx || 0;
     const inner = { x0: box.x + m0, x1: box.x + box.w - m0, y0: box.y + m0, y1: box.y + box.h - foot - m0 };
-    const nogo = opt.nogo || [];
-    const inNogo = (p) => nogo.some((R) => p[0] >= R.x0 && p[0] <= R.x1 && p[1] >= R.y0 && p[1] <= R.y1);
-    const inPanel = (p) => p[0] >= inner.x0 && p[0] <= inner.x1 && p[1] >= inner.y0 && p[1] <= inner.y1 && !inNogo(p);
+    const inPanel = (p) => p[0] >= inner.x0 && p[0] <= inner.x1 && p[1] >= inner.y0 && p[1] <= inner.y1;
     // (a start stands dS/2 inside the panel: a ring on the frame with a chevron beside it says nothing)
     const mS = 0.5 * dS;
-    const inStart = (p) => p[0] >= inner.x0 + mS && p[0] <= inner.x1 - mS && p[1] >= inner.y0 + mS && p[1] <= inner.y1 - mS && !inNogo(p);
+    const inStart = (p) => p[0] >= inner.x0 + mS && p[0] <= inner.x1 - mS && p[1] >= inner.y0 + mS && p[1] <= inner.y1 - mS;
     const toW = (px, py) => C(win.x0 + (px - box.x) / box.w * (win.x1 - win.x0), win.y1 - (py - box.y) / box.h * (win.y1 - win.y0));
     // seeds: the point shapes, X's boundary every sep/3 px (its areas' outline; the curves when there is no area; a
     // formula area's boundary found on a grid, where X's inside test changes), and a square grid of step sep inside X
@@ -108,10 +105,10 @@ const MorphPaths = (() => {
     for (const s of X.vis) if (kindType(s) === 'point' && s.p) seeds.push({ z: C(s.p[0], s.p[1]), kind: 'point' });
     const eg = sep / 3;
     let nEdge = 0, nNode = 0;
-    // (notes/deform-range/SPEC.md 5.2, D6: when the source's H_0 is not the identity (src.startId false: in the classic
-    // transport a bracket's pre or post or a focused step k > 1, in the steps view a run that starts past plane z), the
-    // seeds are spaced at their starts H_0(z) in the plane, not at z: the boundary mapped through H_0, and a z-grid
-    // binned by the screen point of H_0(z). With H_0 = id, the seeds are spaced at z, below)
+    // (notes/deform-range/SPEC.md 5.2, D6: when the source's H_0 is not the identity (src.startId false: in the steps view
+    // a run that starts past plane z), the seeds are spaced at their starts H_0(z) in the plane, not at z: the boundary
+    // mapped through H_0, and a z-grid binned by the screen point of H_0(z). With H_0 = id, the seeds are spaced at z,
+    // below)
     const startId = src.startId;
     if (!startId) {
       const start = startOf(src, Fat);
@@ -174,9 +171,9 @@ const MorphPaths = (() => {
     if (X.areas.length && !nEdge && !opt.globe) {
       const st = 4 * k, ins = (px, py) => X.inside(toW(px, py));
       let n = 0;
-      for (let py = inner.y0; py < inner.y1; py += st) for (let px = inner.x0; px < inner.x1; px += st) if (ins(px, py) && (!ins(px + st, py) || !ins(px - st, py) || !ins(px, py + st) || !ins(px, py - st)) && !inNogo([px, py]) && n++ % 2 === 0) seeds.push({ z: toW(px, py), kind: 'edge' });
+      for (let py = inner.y0; py < inner.y1; py += st) for (let px = inner.x0; px < inner.x1; px += st) if (ins(px, py) && (!ins(px + st, py) || !ins(px - st, py) || !ins(px, py + st) || !ins(px, py - st)) && n++ % 2 === 0) seeds.push({ z: toW(px, py), kind: 'edge' });
     }
-    if (X.areas.length) for (let py = inner.y0 + 0.75 * sep; py < inner.y1 - 0.5 * sep; py += sep) for (let px = inner.x0 + 0.75 * sep; px < inner.x1 - 0.5 * sep; px += sep) { const z = toW(px, py); if (X.inside(z) && !inNogo([px, py])) { seeds.push({ z, kind: 'node' }); nNode++; } }
+    if (X.areas.length) for (let py = inner.y0 + 0.75 * sep; py < inner.y1 - 0.5 * sep; py += sep) for (let px = inner.x0 + 0.75 * sep; px < inner.x1 - 0.5 * sep; px += sep) { const z = toW(px, py); if (X.inside(z)) { seeds.push({ z, kind: 'node' }); nNode++; } }
     }
     // (a small X in a wide figure frame: its starts would be packed at print size while the paths run out of the frame)
     if (opt.fig && X.areas.length && nNode * sep * sep < 0.05 * box.w * box.h) cap = Math.min(cap, 5);
@@ -253,7 +250,7 @@ const MorphPaths = (() => {
       // and the turn there: a turn over PATHS.vee (120) degrees, or over 100 with a short leg, is a doubled-back V that
       // reads as two paths flowing into one point (rejected); a milder turn costs a little. On a small pane every step's
       // leg must reach the arrowhead limit (stubPx), as a whole path must: a shorter leg crowds its arrowhead and the bar
-      // onto a V (Strip to disk on a phone kept one 44 px path with two arrowheads and a bar)
+      // onto a V (Strip to disc on a phone kept one 44 px path with two arrowheads and a bar)
       const pk = [];
       let turn = 0, vee = false;
       if (mt.seq) {
@@ -460,7 +457,7 @@ const MorphPaths = (() => {
   // globe's limb. Nothing ahead of the moving point: rest and motion look alike. A path whose start has left the view
   // (a pan or a scrub's auto-fit) stays, clipped, with the chevron where it comes in, until the next choice (verify fix
   // path-3: it vanished at once). o.fade scales the opacity (the cross-fade between two sets, drawMorphPathsX); o.hook
-  // false leaves the test hook's record alone; o.T the time drawn to (default the classic transport's).
+  // false leaves the test hook's record alone; o.T the time drawn to (default morph.T).
   function drawMorphPaths(pane, sel, F, P = null, o = {}) {
     if (!sel || !sel.kept.length) return;
     const fade = o.fade == null ? 1 : o.fade;
@@ -571,18 +568,24 @@ const MorphPaths = (() => {
     if (flat && o.hook !== false) A.mfDrawn = { T, heads: drawnZ };
     else if (o.hook !== false) A.mfGlobeDrawn = { T, heads: heads.length };
   }
+  // the opacity of a run's paths at its time T of [0, Tend]: they come in over its first PATHS_END and go over its last,
+  // a smoothstep of the time to the nearer end, so they are off at both ends of a glide, as at rest, and the steps they
+  // would make there are spread over its frames (#2817)
+  const PATHS_END = 0.15;
+  const pathsEndFade = (T, Tend) => { const s = Math.max(0, Math.min(1, Math.min(T, Tend - T) / PATHS_END)); return s * s * (3 - 2 * s); };
   // the live paths with the cross-fade between two sets (a new choice after a pan, a zoom or an
   // orbit swapped the whole set in one frame): for PATHS.fade ms after a choice replaced a set under the same chain and
   // shapes, the old set fades out while the new one fades in
-  // o: { T, side } (the time drawn to and the pane to redraw, default the classic transport's and 'R')
+  // o: { T, side, ends } (the time drawn to and the pane to redraw, default morph.T and 'R'; ends: the run's Tend, whose
+  // ends fade the paths, pathsEndFade)
   function drawMorphPathsX(pane, sel, F, P = null, o = {}) {
-    const pv = mfCache.prev;
+    const pv = mfCache.prev, k = o.ends == null ? 1 : pathsEndFade(o.T, o.ends);
     let u = 1;
     if (pv && pv.next === sel) {
       u = Math.min(1, (performance.now() - pv.t0) / PATHS.fade);
-      if (u < 1) { drawMorphPaths(pane, pv.sel, F, P, { fade: 1 - u, hook: false, T: o.T }); requestRender(o.side || 'R'); } else mfCache.prev = null;
+      if (u < 1) { drawMorphPaths(pane, pv.sel, F, P, { fade: (1 - u) * k, hook: false, T: o.T }); requestRender(o.side || 'R'); } else mfCache.prev = null;
     }
-    drawMorphPaths(pane, sel, F, P, { fade: u, T: o.T });
+    drawMorphPaths(pane, sel, F, P, { fade: u * k, T: o.T });
   }
   // the paths as print vectors in figure units (u: units per pt): items [{ runs: [[[x, y], ...], ...], z, e (the
   // start ring and the end dot: [x, y] or null), arrows: [{ p, d: [ux, uy] }], nodes: [{ p, d }] (where steps meet),
@@ -717,19 +720,11 @@ const MorphPaths = (() => {
     const q = pathTimesTex(Tend).map((x) => ({ m: `t=${x}` }));
     return capT(' Curves are the paths %{p} of %{parts}, from %{z} (circle) to %{end} (dot), with small dots at %{q1} and %{q3} and an arrowhead at %{q2}.', { p: { m: 't\\mapsto H_t(z)' }, parts: keptParts(sel), z: { m: z }, end: { m: end }, q1: q[0], q2: q[1], q3: q[2] });
   }
-  // CPU homotopy at any time T (for trails)
-  function morphAt(T) {
-    const saved = morph.T;
-    morph.T = T;
-    const ms = morphState(false);
-    morph.T = saved;
-    return ms.F;
-  }
   function init(api) {
     A = api;
-    ({ C, PATHS, SegGrid, allAtOnce, capT, kindType, classicSource, lenPx, mDist, mfCache, morph, morphOutline, morphRange, morphState, morphX, requestRender, resamplePx, segD } = api);
+    ({ C, PATHS, SegGrid, allAtOnce, capT, kindType, lenPx, mDist, mfCache, morph, morphOutline, morphRange, morphX, requestRender, resamplePx, segD } = api);
   }
-  return { init, pathMarkTimes, pathsGen, startOf, retraceShare, pathRetrace, drawMorphPathsX, pathsSvg, texSegs, inlineFrac, pathsSentence, morphAt };
+  return { init, pathMarkTimes, pathsGen, startOf, retraceShare, pathRetrace, drawMorphPathsX, pathsSvg, texSegs, inlineFrac, pathsSentence };
 })();
 import { DEG, TAU } from './util.js';
 import { CX } from './cx.js';

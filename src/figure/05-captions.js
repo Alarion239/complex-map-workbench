@@ -178,23 +178,33 @@
     // Phase in one panel, in the plane or on the Riemann sphere
     const g = A.state();
     // (the steps view's plane surface draws the phase portrait in the plane, not on the sphere)
-    if (view === 'xyL' && g.main === 'phase' && A.svOn() && !g.lGlobe) return $t('Phase portrait of %{choice}: the color shows $\\arg %{choice2}$.', { choice: map, choice2: c.Fname });
+    if (view === 'xyL' && g.main === 'phase' && !g.lGlobe) return $t('Phase portrait of %{choice}: the color shows $\\arg %{choice2}$.', { choice: map, choice2: c.Fname });
     if (view === 'xyL' && g.main === 'phase') return $t('Phase portrait of %{choice} on the Riemann sphere, with $\\infty$ at the north pole: the color shows $\\arg %{choice2}$.', { choice: map, choice2: c.Fname });
     // X's plane: the shapes in it, or past the steps view's colour plane the images of the shapes carried there
     const i = body.info;
     const list = A.segsTex(us(c.shapeList));
     const cap1 = list ? list.charAt(0).toUpperCase() + list.slice(1) : '';
     const many = c.nShapes > 1, lvar = c.lvar;
+    // a carried caption (past the colour plane): the curves and regions of earlier planes are "the image of ... under the map";
+    // the points and the shapes drawn on the plane itself are named as the panel draws them, "in the w-plane"
+    const inList = A.segsTex(us(c.shapeListIn || '')), imgList = A.segsTex(us(c.shapeListImg || ''));
+    const split = (m) => {
+      const pv = c.plane || c.lvar;
+      if (!c.carried || !c.shapeListIn || !inList) return null;
+      const cap = inList.charAt(0).toUpperCase() + inList.slice(1);
+      if (!imgList) return $t('%{cap1} in the $%{lvar}$-plane.', { cap1: cap, lvar: pv });
+      return c.nImg > 1 ? $t('%{cap1} in the $%{lvar}$-plane, and the images of %{list} under %{map}.', { cap1: cap, lvar: pv, list: imgList, map: m }) : $t('%{cap1} in the $%{lvar}$-plane, and the image of %{list} under %{map}.', { cap1: cap, lvar: pv, list: imgList, map: m });
+    };
     if (o.for === 'homework' || o.for === 'slides') {
       if (o.for === 'slides') return '';
       const wmap = c.raw ? MAPTOK : map;
-      let s = list ? (!c.carried ? $t('%{cap1} in the $%{lvar}$-plane.', { cap1, lvar }) : many ? $t('The images of %{list} under %{map}.%{pat}', { list: genOf(), map: wmap, pat: '' }) : $t('The image of %{list} under %{map}.%{pat}', { list: genOf(), map: wmap, pat: '' })) : $t('The map %{wmap}.', { wmap });
+      let s = list ? (split(wmap) || (!c.carried ? $t('%{cap1} in the $%{lvar}$-plane.', { cap1, lvar }) : many ? $t('The images of %{list} under %{map}.%{pat}', { list: genOf(), map: wmap, pat: '' }) : $t('The image of %{list} under %{map}.%{pat}', { list: genOf(), map: wmap, pat: '' }))) : $t('The map %{wmap}.', { wmap });
       if (i.open && PRESET[o.for].dashOpen) s += $t(' Dashed: boundary not included.');
       if (i.chevrons) s += $t(' Arrowheads: orientation.');
       return s;
     }
     if (!c.carried) return list ? $t('%{cap1} in the $%{lvar}$-plane.', { cap1, lvar }) : $t('The $%{lvar}$-plane.', { lvar });
-    return list ? (many ? $t('The images of %{list} under %{map}.%{pat}', { list: genOf(), map, pat: '' }) : $t('The image of %{list} under %{map}.%{pat}', { list: genOf(), map, pat: '' })) : $t('The image under %{map}.%{pat}', { map, pat: '' });
+    return list ? (split(map) || (many ? $t('The images of %{list} under %{map}.%{pat}', { list: genOf(), map, pat: '' }) : $t('The image of %{list} under %{map}.%{pat}', { list: genOf(), map, pat: '' }))) : $t('The image under %{map}.%{pat}', { map, pat: '' });
   }
   // a Russian caption as LaTeX: Russian notation (tg, sh, ln), no-break spaces (GLOSSARY 3.6) written as ~
   // (first the closing comma a shape list left open (U+2063, app.js pcTidy): a comma before more
@@ -228,9 +238,9 @@
   const plainOf = (tex, lang) => segsOf(tex, lang).map((s) => (s.d != null ? ` ${plainMath(s.d.replace(/\\displaystyle\s*/g, ''))} ` : s.m != null ? plainMath(s.m) : s.b != null ? s.b : s.i != null ? s.i : s.t)).join('').replace(/ {2,}/g, ' ');
   const plainMath = XD.plain;
   // (the steps view: the stage's window, As on screen, unless a crop is asked for)
-  const defaults = () => ({ for: 'article', cols: 1, sizeId: null, text: null, ink: 'colour', crop: A && A.svOn && A.svOn() ? 'screen' : 'fit', axes: null });
+  const defaults = () => ({ for: 'article', cols: 1, sizeId: null, text: null, ink: 'colour', crop: 'screen', axes: null });
   // the default file name and \label: the scene, the view and the kind of figure, so two
-  // different figures never share a file or a label (strip-to-disk-filmstrip, strip-to-disk-paths, ...); the
+  // different figures never share a file or a label (strip-to-disc-filmstrip, strip-to-disc-paths, ...); the
   // name stays the same for the same figure, so a new export overwrites only its own file
   function defaultName(view, fmt) {
     // (the app's scene name ends with the tag of the view on screen: the base is the scene alone)
@@ -285,7 +295,8 @@
     if (o.axes) P.axes = o.axes;
     // a slide's figure fits under the frame title (16:9: about half its width tall)
     P.maxH = o.for === 'slides' ? 0.5 * W : Infinity;
-    const view = o.view || (A.svOn() && o.svPic === 'film' ? (o.film === 'number' ? 'svNumFilm' : 'svFilm') : A.svOn() && o.svPic === 'two' ? 'svTwo' : o.svPic === 'paths' && A.svOn() && A.svPathsFig && A.svPathsFig() && A.svPathsFig().i != null ? 'svPaths' : A.viewKind());
+    // (Two planes needs two: on a chain of one plane the picture is the shown plane)
+    const view = o.view || (o.svPic === 'film' ? (o.film === 'number' ? 'svNumFilm' : 'svFilm') : o.svPic === 'two' && A.svFrames().length > 1 ? 'svTwo' : o.svPic === 'paths' && A.svPathsFig && A.svPathsFig() && A.svPathsFig().i != null ? 'svPaths' : A.viewKind());
     const name = (o.name || defaultName(view) || 'figure').replace(/[^A-Za-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'figure';
     // the caption language: o.lang ('en' | 'ru' | 'it'), else the interface's
     const lang = o.lang === 'en' || o.lang === 'ru' || o.lang === 'it' ? o.lang : uiLang();

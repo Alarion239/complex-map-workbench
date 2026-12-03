@@ -17,11 +17,11 @@
   let drag = null;
   const touches = new Map(); // pointerId -> [x, y] for pinch zoom
   let pinched = null;         // a pinch in progress zoomed ('zoom') or turned a globe ('orbit')
-  // a pane that orbits a camera: X Landscape (cam), X Sphere (camL), Y Sphere (camS)
+  // X's pane orbits a camera in the Landscape (cam), the Stack (stackCam) and the Sphere (camL)
   const is3DSide = (side) => side === 'L' && (lLand() || lGlobe());
-  const camOf = (side) => (side === 'R' ? camS : lLand() ? cam : stackOn() ? stackCam : leftCam());
-  const camBaseOf = (c) => (c === camS ? CAMS : c === cam ? CAM3 : c === stackCam ? STACK_CAM : leftCamBase());
-  // the orbit camera of the left plane's sphere view (renderSphereLeft keeps it fitted, like camS)
+  const camOf = () => (lLand() ? cam : stackOn() ? stackCam : leftCam());
+  const camBaseOf = (c) => (c === cam ? CAM3 : c === stackCam ? STACK_CAM : leftCamBase());
+  // the orbit camera of the left plane's sphere view (renderSphereLeft keeps it fitted)
   const leftCam = () => camL;
   const leftCamBase = () => CAML;
   // the landscape may be seen from the side and from below; the spheres from any latitude
@@ -48,7 +48,7 @@
     return true;
   }
   function zoomPane(pane, side, x, y, f) {
-    if (is3DSide(side)) { const c = camOf(side); if (c) { const fit = camBaseOf(c).dist; c.dist = Math.min(4 * fit, Math.max(0.4 * fit, c.dist / f)); requestRender(side); } return; }
+    if (is3DSide(side)) { const c = camOf(); if (c) { const fit = camBaseOf(c).dist; c.dist = Math.min(4 * fit, Math.max(0.4 * fit, c.dist / f)); requestRender(side); } return; }
     // (on the Stack the zoom is about the floor's point under the pointer, or the floor's centre off the floor)
     if (stackOn()) { const h = stackPick(pane, x, y).floor; [x, y] = h && h.on ? h.p : [pane.w / 2, pane.h / 2]; }
     pane.setView(leftView()); pane.zoomAt(x, y, f);
@@ -147,8 +147,24 @@
     // 450 ms; then its gesture is undone and becomes a probe (readouts, gauge). Sliding on probes; a release without
     // sliding opens the plane menu at the ring's point. A second finger, or a move before the ring is full, cancels it.
     let hold = null, ring = null;
+    // the long press that fired (its ring is full and its gesture became a probe), kept until its input window ends: a slide that
+    // the finger made inside the window, which the page handled late, was a pan first and turns it back (HOLD_MS, undoFiredHold)
+    let fired = null;
     const PM = () => PlaneMenu;
     const endHold = () => { if (hold) { clearTimeout(hold.t); hold = null; } if (PM()) PM().ringStop(); };
+    // the ring's time by the finger's own clock, the events' timeStamp: a busy page runs its timer late and handles the slide after it
+    const HOLD_MS = () => (PM() ? 450 : 500), holdSlop = () => (PM() ? 8 : 6);
+    // (what the timer did that cannot be taken back: the pressed point's click, when sound is on)
+    const undoFiredHold = () => {
+      const f = fired;
+      fired = null;
+      if (!f || f.cancelled || !drag || drag.mode !== 'probe' || touches.size !== 1) return;
+      ring = null;
+      if (PM()) PM().ringStop();
+      sndLift(); sndHoverOff(); probe = null; probeHover = null; probeHeld = false; setHoverW(null); setReadouts(null);
+      drag = f.d0;
+      requestRender('OL', 'OR');
+    };
     cv.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'touch') {
         touches.set(e.pointerId, evXY(pane, e));
@@ -174,9 +190,10 @@
       // space the long press still opens the menu)
       const cPick = e.pointerType === 'touch' && Construct.isTool(tool) && (() => { const [px, py] = evXY(pane, e); return !!Construct.snapAt(side, px, py, { points: true, cross: true, curves: true }); })();
       if (e.pointerType === 'touch' && drag && probeable && !cPick && drag.mode !== 'cut' && drag.mode !== 'handle' && drag.mode !== 'ghandle' && drag.mode !== 'stackPress' && (drag.mode !== 'zp' || (PM() && !drag.added))) {
-        const d0 = drag, [x0, y0] = evXY(pane, e);
+        const d0 = drag, [x0, y0] = evXY(pane, e), t00 = e.timeStamp;
         endHold();
         ring = null;
+        fired = null;
         if (PM()) PM().ringStart(e.clientX, e.clientY);
         hold = { id: e.pointerId, x: x0, y: y0, ev: e, t: setTimeout(() => {
           const ev = hold && hold.ev;
@@ -187,22 +204,33 @@
           // cancelled, and the release opens no menu
           const cancelled = cancelDrawing();
           if (d0.mode === 'panL') { const v = leftView(); v.cx = d0.cx; v.cy = d0.cy; requestRender('L', 'R'); }
-          if (d0.mode === 'orbit') { const c = d0.cam || camOf(side); c.yaw = d0.yaw; c.pitch = d0.pitch; c.vyaw = c.vpitch = 0; requestRender(side); }
+          if (d0.mode === 'orbit') { const c = d0.cam || camOf(); c.yaw = d0.yaw; c.pitch = d0.pitch; c.vyaw = c.vpitch = 0; requestRender(side); }
           const r = cv.getBoundingClientRect();
           if (!PM() && !cancelled && openIntegralMenu(pane, side, x0, y0, r.left + x0, r.top + y0)) { drag = null; holdMenuT = performance.now(); setCursor(pane, side); return; }
           // the ring is full: a release without sliding opens the plane menu (up, below); sliding probes
           if (PM()) { ring = { id: ev.pointerId, x: x0, y: y0, slid: false, cancelled }; PM().ringFull(); }
+          fired = { id: ev.pointerId, x: x0, y: y0, t0: t00, d0, cancelled };
           drag = { mode: 'probe' };
           onMove(pane, side, ev);
           // (Hear the function: the long press that engages the probe plays the pressed point, spec 3.9)
           sndQueryClick(pane, side, x0, y0);
-        }, PM() ? 450 : 500) };
+        }, HOLD_MS()) };
       }
     });
     cv.addEventListener('pointermove', (e) => {
+      if (fired && e.pointerId === fired.id) {
+        // (a slide past the slop made inside the window, however late the page handles it, is a pan first: the long press never was.
+        // A busy page coalesces the moves into one event stamped with the last sample, so the samples are read one by one)
+        const f0 = fired;
+        for (const c of e.getCoalescedEvents ? e.getCoalescedEvents().concat(e) : [e]) {
+          if (c.timeStamp - f0.t0 >= HOLD_MS()) { fired = null; break; }
+          const [fx, fy] = evXY(pane, c);
+          if (Math.hypot(fx - f0.x, fy - f0.y) > holdSlop()) { undoFiredHold(); break; }
+        }
+      }
       if (hold && e.pointerId === hold.id) {
         const [x, y] = evXY(pane, e);
-        if (Math.hypot(x - hold.x, y - hold.y) > (PM() ? 8 : 6)) endHold(); else hold.ev = e;
+        if (Math.hypot(x - hold.x, y - hold.y) > holdSlop()) endHold(); else hold.ev = e;
       }
       if (ring && e.pointerId === ring.id && !ring.slid) {
         const [x, y] = evXY(pane, e);
@@ -220,7 +248,7 @@
           { const pmx = (now[0][0] + now[1][0] - prev[0][0] - prev[1][0]) / 2, pmy = (now[0][1] + now[1][1] - prev[0][1] - prev[1][1]) / 2; if (pmx || pmy) { panPane(pane, side, pmx, pmy); pinched = pinched || 'pan'; } }
           // a two-finger drag turns a globe (one finger draws there) and the Stack (one finger picks there)
           if (lGlobe() || stackOn()) {
-            const c = camOf(side);
+            const c = camOf();
             const mx = (now[0][0] + now[1][0] - prev[0][0] - prev[1][0]) / 2, my = (now[0][1] + now[1][1] - prev[0][1] - prev[1][1]) / 2;
             if (c && (mx || my)) { pinched = 'orbit'; c.yaw -= mx * 0.35 * DEG; c.pitch = Math.max(pitchMin(c), Math.min(88 * DEG, c.pitch + my * 0.35 * DEG)); c.vyaw = c.vpitch = 0; requestRender(side); }
           }
@@ -230,6 +258,7 @@
       onMove(pane, side, e);
     });
     const up = (e) => {
+      if (fired && e.pointerId === fired.id) fired = null;
       if (hold && e.pointerId === hold.id) endHold();
       const rg = ring && e.pointerId === ring.id ? ring : null;
       if (rg) { ring = null; if (PM()) PM().ringStop(); }
@@ -258,7 +287,7 @@
       }
       // a double-click that turned the globe (or the landscape) brings the camera home; one that drew, picked or moved a
       // shape on an editable globe keeps the user's view
-      if (is3DSide(side)) { const c = camOf(side); if (c && (!globeEdit(side) || gTurnPress[side])) tweenCam(c, camBaseOf(c)); return; }
+      if (is3DSide(side)) { const c = camOf(); if (c && (!globeEdit(side) || gTurnPress[side])) tweenCam(c, camBaseOf(c)); return; }
       // a flat plane: centre the view at the point, when the press pressed empty plane (a left pan that
       // did not move); one that drew, picked, or moved a shape, a mark or a cut handle leaves the view where it is (this
       // is the plane's double-click zoom; the branch cut still moves by its red handle only)
@@ -305,9 +334,9 @@
   function recentreClip() {
     const staged = leftStage() !== 0;
     if (staged && !clipDefault) return;
+    const first = clipDefault;
     clipDefault = false;
-    // (while X is a phone's inset, its window at its large size)
-    const b = staged ? viewBox(S.srcView) : (Phone.largeBox && Phone.largeBox()) || paneL.box();
+    const b = staged ? viewBox(S.srcView) : paneL.box();
     // rounded outward to 1e-4 of the window's own size (rounding to significant digits of the coordinates
     // collapsed deep views far from 0 to zero width)
     const q = Math.max(b.x1 - b.x0, b.y1 - b.y0) * 1e-4;
@@ -317,7 +346,9 @@
     const ow = clipWin.x1 - clipWin.x0, nw = nb.x1 - nb.x0;
     const shift = Math.max(Math.abs((nb.x0 + nb.x1 - clipWin.x0 - clipWin.x1) / 2), Math.abs((nb.y0 + nb.y1 - clipWin.y0 - clipWin.y1) / 2));
     const aspect = Math.abs((nb.y1 - nb.y0) / nw - (clipWin.y1 - clipWin.y0) / ow);
-    if (!goodWin(clipWin) || nw / ow > 1.35 || ow / nw > 1.35 || shift > 0.3 * Math.min(ow, nw) || aspect > 0.15) {
+    // (the first re-centre replaces init's window whatever its size: the layout settles a little taller or narrower than
+    // the box init read, by less than the thresholds below)
+    if (first || !goodWin(clipWin) || nw / ow > WIN_RETAKE_ZOOM || ow / nw > WIN_RETAKE_ZOOM || shift > WIN_RETAKE_SHIFT * Math.min(ow, nw) || aspect > 0.15) {
       clipWin = nb;
       setOpt('clipWin', clipWin);
       requestRender('L', 'R');
@@ -386,9 +417,9 @@
     // camera, as any other tool's drag does: the Stack's camera has no pan)
     if (stackOn() && !panBtn && !e.shiftKey && stackPickDown(pane, x, y, ptrTouch)) { setCursor(pane, side); return; }
     if (!lFlat()) {
-      const c = camOf('L');
+      const c = camOf();
       if (c && stackOn()) stackMarkOff();
-      if (c) { c.vyaw = 0; c.vpitch = 0; drag = { mode: (panBtn || e.shiftKey) && !stackOn() ? 'pan3' : 'orbit', cam: c, side: 'L', x, y, lx: x, ly: y, yaw: c.yaw, pitch: c.pitch, tx: c.tx, ty: c.ty }; }
+      if (c) { c.vyaw = 0; c.vpitch = 0; drag = { mode: (panBtn || e.shiftKey) && !stackOn() ? 'pan3' : 'orbit', cam: c, side: 'L', x, y, lx: x, ly: y, lt: e.timeStamp, yaw: c.yaw, pitch: c.pitch, tx: c.tx, ty: c.ty }; }
       // (the Landscape's sheets: a click or a held press of the Pick tool picks on them, 19-land-pick.js)
       if (drag && drag.mode === 'orbit') landPickArm(drag, pane, x, y, ptrTouch);
       setCursor(pane, side);
@@ -557,7 +588,7 @@
   const rimPhi = new Map();      // shape id -> the angle of its rim handle about the cap centre (panels.md 9.4)
   // the camera of a globe pane as the last frame drew it: {pane, c, MVP, eye, R (silhouette radius, CSS px)}
   function globeCam(side) {
-    const pane = side === 'L' ? paneL : paneR, c = camOf(side);
+    const pane = side === 'L' ? paneL : null, c = camOf();
     if (!pane || !c || !GLR.camera || !(pane.w > 0 && pane.h > 0)) return null;
     const pc = GLR.camera(c, pane.w, pane.h), D = Math.hypot(...pc.eye);
     const R = D > 1 ? Math.tan(Math.asin(1 / D)) / Math.tan((c.fov || 28 * DEG) / 2) * pane.h / 2 : pane.h / 2;
@@ -695,8 +726,8 @@
     }
     return '';
   }
-  function globeChip(side, s) {
-    const el = $(side === 'L' ? 'leftReadout' : 'rightReadout');
+  function globeChip(s) {
+    const el = $('leftReadout');
     if (!el || el.classList.contains('copied')) return;
     let t = s ? capSetHtml(s) : '';
     if (s && !t) {
@@ -734,11 +765,11 @@
   }
   // a press on an editable globe: a draft, a point, a handle or a shape to move; otherwise the globe turns
   function globeDown(pane, side, e, x, y) {
-    const c = camOf(side), gc = globeCam(side);
+    const c = camOf(), gc = globeCam(side);
     const list = planeShapes(), ov = side;
     altHeld = !!e.altKey; gSnapMark = null;
     gTurnPress[side] = false;
-    const turn = () => { gTurnPress[side] = true; c.vyaw = 0; c.vpitch = 0; drag = { mode: e.button === 2 || e.shiftKey ? 'pan3' : 'orbit', cam: c, side, x, y, lx: x, ly: y, yaw: c.yaw, pitch: c.pitch, tx: c.tx, ty: c.ty }; };
+    const turn = () => { gTurnPress[side] = true; c.vyaw = 0; c.vpitch = 0; drag = { mode: e.button === 2 || e.shiftKey ? 'pan3' : 'orbit', cam: c, side, x, y, lx: x, ly: y, lt: e.timeStamp, yaw: c.yaw, pitch: c.pitch, tx: c.tx, ty: c.ty }; };
     // the middle button, Space held or the right button turn (or pan) the globe in every tool (panels.md 9.5)
     const g = pickGlobe(pane, c, x, y);
     if (!gc || !g || e.button === 1 || e.button === 2 || spaceHeld || (e.shiftKey && e.altKey) || edgeTouch(pane, x, y)) { turn(); return; }
@@ -859,7 +890,7 @@
   }
   // a pointer move of a globe gesture (draw, handle, move)
   function globeMove(pane, side, e, x, y) {
-    const d = drag, c = camOf(side), gc = globeCam(side);
+    const d = drag, c = camOf(), gc = globeCam(side);
     altHeld = !!e.altKey; gSnapMark = null;
     const g = pickGlobe(pane, c, x, y, true);
     if (!g || !gc) return;
@@ -867,7 +898,7 @@
     // its overlay); a stored shape that changes updates the lists and both panes
     const changed = (s) => {
       if (d.mode !== 'gdraw') shapesChanged(false);
-      globeChip(side, s);
+      globeChip(s);
       requestRender(side, 'O' + side);
     };
     if (d.mode === 'gdraw' && draft) {
@@ -1056,7 +1087,7 @@
     }
     if (!s || kindType(s) === 'point') return null;
     const ink = shapeInk(s), area = kindType(s) === 'area';
-    const t = Object.assign({}, s, { color: GLR.hexRGB(area ? ink.c0 : ink.edge), edge: GLR.hexRGB(ink.edge), alpha: area ? 0.35 : 1, width: 1.5 * (side === 'L' ? paneL : paneR).dpr });
+    const t = Object.assign({}, s, { color: GLR.hexRGB(area ? ink.c0 : ink.edge), edge: GLR.hexRGB(ink.edge), alpha: area ? 0.35 : 1, width: 1.5 * paneL.dpr });
     return { map: IDENT, targets: [t], halo: GLR.hexRGB(TH.halo) };
   }
   // (while a point of X is dragged, the readout reads the point, not the place it was pressed at; in
@@ -1083,8 +1114,10 @@
         const dyaw = -(x - drag.lx) * 0.35 * DEG, dpitch = (y - drag.ly) * 0.35 * DEG;
         c.yaw += dyaw;
         c.pitch = Math.max(pitchMin(c), Math.min(88 * DEG, c.pitch + dpitch));
-        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { c.vyaw = dyaw * 0.6; c.vpitch = dpitch * 0.6; }
-        drag.lx = x; drag.ly = y;
+        // (the release speed is the last move's turn per 1/60 s: spinMoveScale)
+        const k = spinMoveScale(drag.lt != null ? e.timeStamp - drag.lt : 0);
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { c.vyaw = dyaw * 0.6 * k; c.vpitch = dpitch * 0.6 * k; }
+        drag.lx = x; drag.ly = y; drag.lt = e.timeStamp;
         requestRender(drag.side === 'L' ? 'L' : 'R');
         return;
       }
@@ -1182,7 +1215,7 @@
     if (side === 'L') probeHover = { pane, e };
     // (while the steps view's thread moves, the probe and its readout idle; a parked plane's cut handle still lights under the
     // pointer, and Hear the function follows the pointer on the nearer plane's map, the point picked as a still pointer's re-pick is)
-    if (side === 'L' && SV.on && svMoving()) { probeMoving(); cutHover(pane, side, x, y); if (sndP.on && sndP.sonify) sndMove(x, y, sndPickAt('pointer', x, y), 'pointer'); return; }
+    if (side === 'L' && svMoving()) { probeMoving(); cutHover(pane, side, x, y); if (sndP.on && sndP.sonify) sndMove(x, y, sndPickAt('pointer', x, y), 'pointer'); return; }
     if (side === 'L' && lLand()) {
       // the landscape probes the point of X under the pointer on the relief (or its floor): the needle, the readout
       // and the image in Y follow it
@@ -1203,7 +1236,7 @@
     if (draft && draft.pending && !drag) pendingHover(pane, side, e, x, y);
     // a polygon draft on a globe follows the pointer (snapped as its vertices are)
     if (draft && draft.kind === 'polygon' && draft.globe === side && is3DSide(side)) {
-      const gc = globeCam(side), g = pickGlobe(pane, camOf(side), x, y);
+      const gc = globeCam(side), g = pickGlobe(pane, camOf(), x, y);
       altHeld = !!e.altKey; gSnapMark = null;
       const gs = g && gc ? globeSnap(gc, side, g, 'cart') : null;
       draft.hover = gs && gs.z ? gs.z : null;
@@ -1262,7 +1295,7 @@
     return `${fmtR(re, dp)} ${im < 0 ? '−' : '+'} ${fmtR(Math.abs(im), dp)}${unit}`;
   }
   const rk = (k, v) => `<span class="rp">${k ? `<span class="rk">${k}</span> ` : ''}<span class="rv">${v}</span></span>`;
-  const copyValue = { L: '', R: '' };
+  const copyValue = { L: '' };
   // While the steps view's thread moves (a glide, a scrub, a play, held between two planes), the left probe shows
   // nothing: it is cleared, its readout idles with its box kept, and its markers hide. The pointer's last hover on the
   // left pane is kept, so the probe reads again at once in the first parked frame (idleReadouts), without a pointer move.
@@ -1278,13 +1311,12 @@
     probeHeld = !!probeHover;
   }
   function setReadouts(z) {
-    const lr = $('leftReadout'), ro = $('rightReadout');
-    if (!lr || !ro) return;
+    const lr = $('leftReadout');
+    if (!lr) return;
     const lk = leftStage();
     const vin = lk === 0 ? '<i>z</i>' : `<i>w</i>${sub(lk)}`;
     if (!z) {
       if (!lr.classList.contains('copied') && !hov.w && !stackKeeps()) lr.innerHTML = idleLeft();
-      if (!ro.classList.contains('copied')) ro.innerHTML = idleRight();
       legendNeedle = null; legendMod = null; requestRender('G');
       return;
     }
@@ -1298,16 +1330,14 @@
     if (ptrTouch && !probeLearned()) { try { localStorage.setItem('cmw-probe-learned', '1'); } catch (e) { /* */ } probeLearnedV = true; }
     // (the steps view's own probe, for the tour and an example's Try line: the shown plane, the value of the map into the colour
     // plane at the point (undefined past it, where the plane carries shapes and no colour of its own), #442)
-    if (SV.on && tourL.probe) {
+    if (tourL.probe) {
       const wp = lPhase() ? focusF()(z) : null;
       tourEmit('probe', { pane: 'L', stage: leftStage(), past: svStage() > svT(), z: [z.re, z.im], w: wp && CX.isFin(wp) ? [wp.re, wp.im] : null, mod: wp ? (CX.isFin(wp) ? CX.abs(wp) : Infinity) : undefined });
     }
-    // X Phase: the painted function (F, or its homotopy at t while the deformation transport is open) as modulus and
-    // angle, with a swatch of its colour; the legend's needle and modulus tick follow it
-    let wOnce;   // ([v16.5 fix regress-6] F(z) of the probe, evaluated once per move for both readouts)
+    // X Phase: the painted function F as modulus and angle, with a swatch of its colour; the legend's needle and
+    // modulus tick follow it
     if (lPhase()) {
-      const hv = homView();
-      const wl = (hv ? hv.F : focusF())(z);
+      const wl = focusF()(z);
       const ok = CX.isFin(wl);
       const sw = ok ? `<span class="sw" style="background:${phaseCss(wl)}"></span> ` : '';
       // panels.md 2: z, |z|, arg, then F as modulus and angle with its swatch (first, so it is never cut); where the
@@ -1317,23 +1347,23 @@
       // map into T, or past T the point of T the height is carried from), and the height it stands at; the image is not
       // repeated on T, where it is the plane's own variable, nor is its modulus where the form shows the point's own |w| row
       // (own): there a log or modulus height adds no row. The value is the probe's own, the one it picked on)
-      const land = SV.on && lLand(), pk = land ? render3D.pick : null, hF = pk && pk.F ? pk.F(z) : null, hn = land ? svHeightName('html', lk) : '';
+      const land = lLand(), pk = land ? render3D.pick : null, hF = pk && pk.F ? pk.F(z) : null, hn = land ? svHeightName('html', lk) : '';
       const hRow = (dp, own) => {
         if (!hF || (own && lk === svT() && S.height !== 're' && S.height !== 'im')) return '';
         const fin = CX.isFin(hF), hv = !fin ? NaN : landValue(hF);
         const hl = { re: `Re ${hn}`, im: `Im ${hn}` }[S.height] || `|${hn}|`;
         return (lk === svT() ? '' : rk(hn, fin ? fmtCxHtml(hF, dp) : '∞')) + rk(hl, Number.isFinite(hv) ? fmtR(hv, dp) : '∞');
       };
-      const fv = (dp, own = false) => land ? (landOffRegion(render3D.mask, z) ? '' : hRow(dp, own)) : SV.on && svMapName('text') === null ? '' : rk(SV.on ? svMapCall('html') : fnHtml(), ok ? `${sw}${fmtR(CX.abs(wl), dp)} ∠ ${degs(Math.atan2(wl.im, wl.re), dp)}` : '∞');
+      const fv = (dp, own = false) => land ? (landOffRegion(render3D.mask, z) ? '' : hRow(dp, own)) : svMapName('text') === null ? '' : rk(svMapCall('html'), ok ? `${sw}${fmtR(CX.abs(wl), dp)} ∠ ${degs(Math.atan2(wl.im, wl.re), dp)}` : '∞');
       const forms = [
         () => rk(vin, fmtCxHtml(z, 4, zTol)) + rk(`|${vin}|`, fmtR(CX.abs(zr))) + rk('arg', degs(Math.atan2(zr.im, zr.re))) + fv(4, true),
         () => rk(vin, fmtCxHtml(z, 4, zTol)) + fv(4),
         () => rk(vin, fmtCxHtml(z, 3, zTol)) + fv(2),
       ];
-      // (the steps view's readout on a phone is two lines, as the classic one: z on the first, the map into the colour plane on the
+      // (the steps view's readout on a phone is two lines: z on the first, the map into the colour plane on the
       // second, so neither is cut at 360–390 px; the first line alone when the second has nothing to read, as on T with a log or
       // modulus height beside the point's own |w| row)
-      const two = SV.on && document.documentElement.classList.contains('ph') && (land ? fv(2) !== '' : svMapName('text') !== null);
+      const two = document.documentElement.classList.contains('ph') && (land ? fv(2) !== '' : svMapName('text') !== null);
       if (two) {
         const z2 = [() => rk(vin, fmtCxHtml(z, 4, zTol)) + rk(`|${vin}|`, fmtR(CX.abs(zr))) + rk('arg', degs(Math.atan2(zr.im, zr.re))), () => rk(vin, fmtCxHtml(z, 4, zTol)), () => rk(vin, fmtCxHtml(z, 3, zTol))];
         const m2 = [() => fv(4, true), () => fv(4), () => fv(2)];
@@ -1349,19 +1379,16 @@
       }
       legendNeedle = ok ? Math.atan2(wl.im, wl.re) : null; legendMod = CX.abs(wl); requestRender('G'); // needle on the next frame
     } else {
-      // [v16.5 UX10] one readout: "z = …" (with |z| and arg when they fit) and, on a second line, "w = F(z) = …", so F(z)
-      // is read beside z (the phone, where Y is an inset; X expanded, where Y is hidden)
-      // (the key's "=" and parentheses in the maths face, as its letters: the old mono face's (B612 Mono) "(" read as "[" [UX105])
-      const wz = wOnce = focusF()(z), wv = yHtml(), m = (t) => `<span class="rm">${t}</span>`;
-      // (the steps view's plane past the colour plane reads where the point comes from in the colour plane: its preimage, or
-      // "—"; at a plane where the colour is pulled back (a d/dz in the way) there is no second line, 19)
-      const src = SV.on ? svSource(z) : undefined, eqv = SV.on ? '' : ` ${m('=')}`;
-      const wl = SV.on ? (dp) => (src === undefined ? '' : `<span class="rln">${rk(`${$t('colour from {p}', { p: wHtml(svT()) })}`, src ? fmtCxHtml(src, dp) : '—')}</span>`) : (dp) => `<span class="rln">${rk(`${wv} ${m('=')} ${fnHtml()}${m('(')}${vin}${m(')')} ${m('=')}`, CX.isFin(wz) ? fmtCxHtml(wz, dp) : '∞')}</span>`;
+      // one readout: "z" (with |z| and arg when they fit) on the first line; past the colour plane, on a second line, where the
+      // point comes from in the colour plane: its preimage, or "—"; at a plane where the colour is pulled back (a d/dz in the
+      // way) there is no second line, 19
+      const src = svSource(z);
+      const wl = (dp) => (src === undefined ? '' : `<span class="rln">${rk(`${$t('colour from {p}', { p: wHtml(svT()) })}`, src ? fmtCxHtml(src, dp) : '—')}</span>`);
       const forms = [
-        () => `<span class="rln">${rk(`${vin}${eqv}`, fmtCxHtml(z, 4, zTol)) + rk(`|${vin}|`, fmtR(CX.abs(zr))) + rk('arg', degs(Math.atan2(zr.im, zr.re)))}</span>` + wl(4),
-        () => `<span class="rln">${rk(`${vin}${eqv}`, fmtCxHtml(z, 4, zTol)) + rk(`|${vin}|`, fmtR(CX.abs(zr), 3)) + rk('arg', degs(Math.atan2(zr.im, zr.re), 2))}</span>` + wl(4),
-        () => `<span class="rln">${rk(`${vin}${eqv}`, fmtCxHtml(z, 4, zTol))}</span>` + wl(4),
-        () => `<span class="rln">${rk(`${vin}${eqv}`, fmtCxHtml(z, 3, zTol))}</span>` + wl(3),
+        () => `<span class="rln">${rk(vin, fmtCxHtml(z, 4, zTol)) + rk(`|${vin}|`, fmtR(CX.abs(zr))) + rk('arg', degs(Math.atan2(zr.im, zr.re)))}</span>` + wl(4),
+        () => `<span class="rln">${rk(vin, fmtCxHtml(z, 4, zTol)) + rk(`|${vin}|`, fmtR(CX.abs(zr), 3)) + rk('arg', degs(Math.atan2(zr.im, zr.re), 2))}</span>` + wl(4),
+        () => `<span class="rln">${rk(vin, fmtCxHtml(z, 4, zTol))}</span>` + wl(4),
+        () => `<span class="rln">${rk(vin, fmtCxHtml(z, 3, zTol))}</span>` + wl(3),
       ];
       // (a line fits when its text, measured to the fraction of a pixel, does: scrollWidth rounds, and a line 0.4 px too
       // long was cut with an ellipsis at 1366 px)
@@ -1371,21 +1398,6 @@
         if (i === forms.length - 1 || [...lr.children].every(fits)) break;
       }
     }
-    // Y: the image of the probe (F at t = end)
-    const w = wOnce !== undefined ? wOnce : focusF()(z);
-    copyValue.R = CX.isFin(w) ? CX.fmt(w, 6).replace(/\s/g, '') : '';
-    const vout = yHtml();
-    // F' at the current probe (never a cached value from an earlier pointer position)
-    const F = focusF(), hh = 1e-6 * Math.max(1, CX.abs(z));
-    const d = CX.scale(CX.sub(F(C(z.re + hh, z.im)), F(C(z.re - hh, z.im))), 1 / (2 * hh));
-    const fd = CX.isFin(d) ? (CX.abs(d) < 1e-9 ? $t('critical point') : `${fmtR(CX.abs(d))} ∠ ${fmtR(Math.atan2(d.im, d.re) / DEG).replace(/0+$/, '').replace(/[.,]$/, '')}°`) : '—';
-    let clamp = '';
-    if (tool === 'select' && CX.isFin(d) && paneL && paneR) {
-      const rimg = CX.abs(d) * (10 / paneL.view.s) * V.right.s;
-      const factor = rimg > 120 ? 120 / rimg : rimg < 3 && rimg > 0 ? 3 / rimg : 1;
-      if (factor !== 1) clamp = rk($t('gauge'), '×' + I18N.num(CX.fmtNum(factor, 3)));
-    }
-    ro.innerHTML = rk(vout, fmtCxHtml(w)) + rk(`${fnHtml()}′`, fd) + clamp;
   }
   // the phase colour of w as a CSS colour (the legend wheel's, arg 0 = red at 1)
   function phaseCss(w) {
@@ -1395,20 +1407,19 @@
   // preimage count while the right plane or the Stack's glass is hovered)
   function idleReadouts() {
     // the thread came to rest: the probe reads the pointer's point of this frame
-    if (probeHeld && SV.on && !svMoving()) {
+    if (probeHeld && !svMoving()) {
       probeHeld = false;
       if (probeHover && !drag) { onMove(probeHover.pane, 'L', probeHover.e); return; }
     }
     // (a globe gesture's chip shows the set being drawn or edited until release)
     if (probe || (drag && /^g(draw|handle|move)$/.test(drag.mode))) return;
-    const lr = $('leftReadout'), ro = $('rightReadout');
-    const a = idleLeft(), b = idleRight();
+    const lr = $('leftReadout');
+    const a = idleLeft();
     if (!hov.w && !stackKeeps() && !lr.classList.contains('copied') && lr.innerHTML !== a) lr.innerHTML = a;
-    if (!ro.classList.contains('copied') && ro.innerHTML !== b) ro.innerHTML = b;
   }
-  function copyReadout(side) {
-    const el = $(side === 'L' ? 'leftReadout' : 'rightReadout');
-    const v = copyValue[side];
+  function copyReadout() {
+    const el = $('leftReadout');
+    const v = copyValue.L;
     if (!v) return;
     const done = () => { el.classList.add('copied'); el.innerHTML = rk('', $t('Copied')); setTimeout(() => { el.classList.remove('copied'); setReadouts(probe); }, 900); };
     try { navigator.clipboard.writeText(v).then(done, done); } catch (e) { done(); }

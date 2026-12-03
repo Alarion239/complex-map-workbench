@@ -88,7 +88,7 @@
     }
     if (box.parentNode !== head) head.insertBefore(box, $('leftLed'));
     box.hidden = !want.length;
-    if (SV.on) svFitHead();   // (the chips take room in the plane's head: its bar is fitted to what is left)
+    svFitHead();   // (the chips take room in the plane's head: its bar is fitted to what is left)
     const ac = $('aloneChip');
     if (ac) {
       let k = ac.querySelector('.kbd');
@@ -132,11 +132,6 @@
     tempInsp = true;
     host.classList.add('temp');
     host.setAttribute('role', 'dialog'); host.setAttribute('aria-label', $t('Inspector'));
-    // (with X and Y side by side, an overlay would cover Y's centre; the stage gives the Inspector
-    // its width for the time it is open instead. A merged view is wide enough to keep its centre clear.)
-    const L = $('paneL').getBoundingClientRect(), R = $('paneR').getBoundingClientRect();
-    const lay = document.querySelector('.layout');
-    if (L.width > 0 && R.width > 0 && lay && !lay.classList.contains('temp-dock')) { lay.classList.add('temp-dock'); onPaneResize(); }
     requestRender('P');
   }
   function closeTemp() {
@@ -144,31 +139,20 @@
     if (!tempInsp && !(host && host.classList.contains('temp'))) return false;
     tempInsp = false;
     if (host) { host.classList.remove('temp'); host.setAttribute('role', 'region'); host.setAttribute('aria-label', $t('Inspector')); host.style.top = host.style.right = host.style.height = ''; }
-    for (const id of ['paneL', 'paneR']) $(id).classList.remove('under-insp');
-    const lay = document.querySelector('.layout');
-    if (lay && lay.classList.contains('temp-dock')) { lay.classList.remove('temp-dock'); if (paneL && paneR) onPaneResize(); }
+    $('paneL').classList.remove('under-insp');
     return true;
   }
-  // over the stage's right edge, from the planes' top to above the chain; the plane under it keeps its controls clear
+  // over the stage's right edge, from the plane's top to above the chain; the plane under it keeps its controls clear
   function placeTemp() {
     const host = $('propsPanel');
     if (!tempInsp || !host) return;
     if (!S.hideRight || window.innerWidth < 1024) { closeTemp(); return; }
     const r = $('panes').getBoundingClientRect();
-    const lay = document.querySelector('.layout');
-    if (lay && lay.classList.contains('temp-dock')) {
-      // (docked for the time it is open: the stage's freed right column, the planes' top to the chain's bottom)
-      const st = document.querySelector('.layout > .stage').getBoundingClientRect();
-      host.style.top = Math.round(st.top) + 'px';
-      host.style.height = Math.round(st.height) + 'px';
-      host.style.right = Math.round(window.innerWidth - st.right - 8 - 288) + 'px';
-      for (const id of ['paneL', 'paneR']) $(id).classList.remove('under-insp');
-      return;
-    }
     host.style.top = Math.round(r.top) + 'px';
     host.style.height = Math.round(r.height) + 'px';
     host.style.right = Math.round(window.innerWidth - r.right) + 'px';
-    for (const id of ['paneL', 'paneR']) { const b = $(id).getBoundingClientRect(); $(id).classList.toggle('under-insp', b.width > 0 && b.right >= r.right - 2); }
+    const p = $('paneL'), b = p.getBoundingClientRect();
+    p.classList.toggle('under-insp', b.width > 0 && b.right >= r.right - 2);
   }
   let insp = null;
   let swPhone = null;   // the phone sheet open before a language switch
@@ -179,7 +163,7 @@
       host: () => $('propsPanel'), S: () => S, built: () => built, sel: selOf,
       defOf, isDerivStep, isDeriv, activeSteps, stepMenu, inverseAction, replacePalette: (el, k) => openPalette(el, null, { fnOnly: true, replace: k }), toggleAlone, toggleBypass, closeTemp: () => { closeTemp(); requestRender('P'); },
       moveStep: (k, d) => moveStep(k, d), numbersOf: (k) => stepNumbers(k),
-      repeatOf, setRepeat, repeatField, repeatStep, Params, stepsView: () => SV.on, focusStep: focusStepChip,   // (the steps view's Repeat row)
+      repeatOf, setRepeat, repeatField, repeatStep, Params, focusStep: focusStepChip,   // (the Repeat row)
       paramField, dhAdd: dhAddShape, zpFields, zpCounts: (st) => ZP_KINDS.map((kind) => zpItems(st, kind).length).join(','), branchTag, exactTexF, copyText, hiStep, tourEmit,
       regionSummary, swatchStyle, kindType, requestRender, shapeInspSig, shapeInspBuild, shapeInspFill, splitStep, lsk, splitInfo: (k) => Funcs.splitSteps(S.steps[k - 1], built[k - 1]), splitHidden: () => tourHold && !tourSplit, splitTour: () => tourHold && tourSplit, fmt: (v) => ((t) => (I18N.lang === 'en' ? t : t.replace(/(\d)\.(\d)/g, '$1,$2')))(CX.fmt(v, 4)),
     });
@@ -233,13 +217,12 @@
   // the shapes to it from z (carried: the caption says "the images of ... under it")
   function svCapParts(o) {
     const c = figCapParts(o);
-    if (!SV.on) return c;
     // (hName: what the Landscape's height reads, svHeightName; past the colour plane, the point of T it is carried from)
     const q = svFigParts(), carried = !q.coloured && q.k > 0, hName = svHeightName('tex', q.k);
-    // (F, the map from z into the last plane: the composite's formula in z, as the classic caption has it)
-    if (q.name === 'F') return Object.assign(c, { Fname: 'F', lvar: 'z', mapTex: c.formula ? `F(z)=${c.formula}` : null, carried, hName });
+    // (F, the map from z into the last plane: the composite's formula in z, as figCapParts has it)
+    if (q.name === 'F') return Object.assign(c, { Fname: 'F', lvar: 'z', mapTex: c.formula ? `F(z)=${c.formula}` : null, carried, plane: q.lvar, hName });
     const Fname = q.name || q.lvar, formula = q.raw ? inlineFrac(q.raw) : null;
-    return Object.assign(c, { Fname, lvar: q.arg, raw: q.raw, formula, mapTex: formula ? `${Fname}(${q.arg})=${formula}` : null, carried, hName });
+    return Object.assign(c, { Fname, lvar: q.arg, raw: q.raw, formula, mapTex: formula ? `${Fname}(${q.arg})=${formula}` : null, carried, plane: q.lvar, hName });
   }
   // the window of the camera every plane shares (S.srcView) at X's pane's size: the figure's source window, and where a path's start is chosen on the sphere
   function srcWindowBox() { const v = S.srcView, w = effW(), hh = paneL.h; return { x0: v.cx - w / 2 / v.s, x1: v.cx + w / 2 / v.s, y0: v.cy - hh / 2 / v.s, y1: v.cy + hh / 2 / v.s }; }
@@ -248,7 +231,7 @@
   // step), null on the Landscape
   function svPathsFig() {
     const P = svPlanes(), i = Math.round(SV.g.x);
-    if (!SV.on || (SV.surf !== 'plane' && SV.surf !== 'sphere') || P.length < 2) return null;
+    if ((SV.surf !== 'plane' && SV.surf !== 'sphere') || P.length < 2) return null;
     if (i < 1) return { why: 'first', name: svName(P[i]) };
     if (derivIn(P[i - 1], P[i])) return { why: 'deriv' };
     const src = svPathsSeg(P, i - 1, i, i);
@@ -313,7 +296,6 @@
     art: artRender,
     state: () => ({ alpha: S.alpha, focus: S.focus, lFlat: lFlat(), lGlobe: lGlobe(), lLand: lLand(), main: S.view.main }),
     viewKind: svFigView,
-    svOn: () => SV.on,
     // the filmstrip: the thread's planes by name, and plane i's picture as the stage shows it, in o.box when one is
     // given (the stage is moved to it for the one render and back)
     svFrames: () => svPlanes().map((k, i, P) => {
@@ -331,7 +313,7 @@
     // svGlideText is the screen's own words for that place
     svGlide: () => {
       const P = svPlanes();
-      if (!SV.on || P.length < 2 || (SV.surf === 'sphere' ? !lGlobe() : SV.surf === 'land' ? !lLand() : SV.surf !== 'plane')) return null;
+      if (P.length < 2 || (SV.surf === 'sphere' ? !lGlobe() : SV.surf === 'land' ? !lLand() : SV.surf !== 'plane')) return null;
       // (stops: the planes inside the range a video holds at, counted from lo: each one a step at a time; under All at
       // once those the span does not cross, as the screen's Play runs the span straight through)
       const vr = svVideoRange(), sp = vr.span, stops = [];
@@ -360,13 +342,14 @@
     // plain Phase style) with its band ends, factor and words, the caption around the plane's variable, or on every plane but the colour
     // plane's own the line saying where the colour is carried from; and the plane's name for the axis title
     svKey: (x) => {
-      if (!SV.on) return null;
       // (the plane the key and the title name is the thread's nearest one: they change at the midpoint between two)
       const keep = { x: SV.g.x, span: SV.span, i: SV.i };
       if (x != null) { SV.span = null; SV.g.set(x); SV.i = Math.max(0, Math.min(svPlanes().length - 1, Math.round(x))); }
       try {
-        const plain = S.dc === 'phase', n = S.sectors || 12, name = svKeyName(), from = svCarriedFrom();
-        return { plain, n, name, title: svName(svStage()), stops: keyStops(false), factor: keyFactor(n), perBand: $t('per band'), caption: keyCaption(plain, name), carried: from ? { from, text: $tx('key line', 'colour carried from {p}', { p: from }) } : null };
+        // (at a thread position the plane is the one SV.i names there; where the pane is, the one it shows: the nearer plane of a glide in progress, as its keys read)
+        const k = x != null ? svStage() : leftStage();
+        const plain = S.dc === 'phase', n = S.sectors || 12, name = svKeyName(k), from = svCarriedFrom(k);
+        return { plain, n, name, title: svName(k), stops: keyStops(false), factor: keyFactor(n), perBand: $t('per band'), caption: keyCaption(plain, name), carried: from ? { from, text: $tx('key line', 'colour carried from {p}', { p: from }) } : null };
       } finally { if (x != null) { SV.g.set(keep.x); SV.span = keep.span; SV.i = keep.i; } }
     },
     svFrameF: (i) => rangeF(0, svPlanes()[i]),
@@ -391,7 +374,7 @@
       try { return pointLabel(s, idx, primesOf(s, leftStage())); } finally { figMode = keep; }
     },
     F: () => stageF(leftStage()),
-    plotF: () => { const hv = homView(); return hv ? hv.F : focusF(); },
+    plotF: () => focusF(),
     // X's window ('L'), or the z-plane's ('L0': the shapes' own plane, also at a focused step)
     screenBox: (side) => side === 'L0' ? srcWindowBox() : viewBoxOf(),
     // X's view ('L') or the z-plane's ('L0'): centre, px per unit, for the export window of an unbounded set (independent
@@ -400,7 +383,7 @@
     landBox: () => landBox(),
     paneAspect: () => paneL.h / effW(),
     panelVar,
-    fname: () => (SV.on ? svCapParts().Fname : fNameTex()),
+    fname: () => svCapParts().Fname,
     // (the map Y shows while ‹ › rest it on a step's plane: F_j, the composite of the first j steps; -1 otherwise)
     fTex: () => fNameTex(), parkedAt: () => parkedAt(),
     formulaTex: () => svCapParts().formula,

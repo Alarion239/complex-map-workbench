@@ -4,7 +4,7 @@
   // plane (flat), the globes (Y Sphere, role R; X Sphere, role L, also at stage 0) and the left plane at a focused
   // stage (role L, flat). Thumbnails (role null) draw like the right plane.
   const PHASE = { R: { flat: true, globe: true }, L: { flat: true, globe: true } };
-  const forceFwd = new Set();          // shape ids drawn forward whatever their eligibility (tests: mixed paths)
+  const forceFwd = new Set();          // shape ids drawn forward whatever their eligibility (tests: mixed paths); '__svGlide': the steps view's glides too; '__svEdgeAlt': a glide's bands by the whole path's walk (invEdgeArg)
   let hideStrokes = false;             // tests (window.__cmwHideStrokes): the shapes' strokes left out, flat, on the globes, on the Landscape's floor and in the steps view, and the steps view's layer of later planes' regions over the colour (the crack test and sv_globe_mask read the fill under them, p3_review and steps_glide_outline the stroke's own pixels)
   // the figure export's art layer (figure.js, artRender): fills only (no grid, axes, strokes, points, cuts, rulers,
   // chevrons, roots, field of view, deformation tint or outline, landscape labels); printInk: the print tones of
@@ -126,6 +126,45 @@
   // The pieces GLR.drawLines draws each segment of an outline in (its st.M); the most CSS px a piece may span on a
   // pane under a Repeat; the halvings a segment may take to get there; the vertices a refined outline may have
   const OUTLINE_M = 8, REPT_PIECE_PX = 4, REPT_DEPTH = 10, REPT_VERTS = 65536;
+  // The pieces GLR.drawLines splits each segment of outline record rec into under map on pane (its st.M), or 0 when no
+  // part of the outline's image reaches the pane (#2901): the fewest, at most OUTLINE_M, that keep a mapped piece under
+  // OUTLINE_PIECE_PX device px, judged on map's CPU twin (cpuMap, at the frame's own t) at every vertex of rec's
+  // polylines and every segment's midpoint: a segment whose image through its midpoint is at most OUTLINE_BENT times its
+  // chord is taken as no more than OUTLINE_SEG_K times its chord (the map's stretch changes little along it, which the
+  // curve's sampling keeps short); one bent more (a pole of the map near it, its image a wide arc over a short chord)
+  // needs OUTLINE_M, and reaches as far as its image through the midpoint from its ends and midpoint. Judged over the
+  // segments whose ends and midpoint, grown by that reach and by OUTLINE_REACH_CSS (the widest stroke's half, its
+  // casing's, and its anti-aliasing), meet the pane. A frame judges its own map, so a segment that comes onto the pane
+  // mid-glide is drawn in the frame it does. OUTLINE_M where rec has no polylines, the map no CPU twin, or a point no
+  // finite image
+  const OUTLINE_PIECE_PX = 2, OUTLINE_SEG_K = 1.25, OUTLINE_BENT = 1.1, OUTLINE_REACH_CSS = 4;
+  // (for the test hook: outlineM's calls since it last read them, at most 16: the CPU twin F, rec, pane and the M given)
+  let outlineCalls = [];
+  function outlineM(map, rec, pane) {
+    const F = rec && rec.lpolys ? cpuMap(map) : null, M = F ? outlineMOf(F, rec.lpolys, pane) : OUTLINE_M;
+    if (F && outlineCalls.length < 16) outlineCalls.push({ F, ps: rec.lpolys, pane: { view: pane.view, w: pane.w, h: pane.h, dpr: pane.dpr }, M });
+    return M;
+  }
+  // (outlineM's pieces for polylines ps under the map's CPU twin F)
+  function outlineMOf(F, ps, pane) {
+    const v = pane.view, k = v.s * pane.dpr, hw = pane.w / 2 / v.s, hh = pane.h / 2 / v.s, reach = OUTLINE_REACH_CSS / v.s;
+    let worst = 0, seen = false;
+    for (const p of ps) {
+      let a = F(CX.C(p[0], p[1]));
+      for (let i = 2; i < p.length; i += 2) {
+        const b = F(CX.C(p[i], p[i + 1])), q = F(CX.C((p[i - 2] + p[i]) / 2, (p[i - 1] + p[i + 1]) / 2));
+        if (!(Number.isFinite(a.re + a.im + b.re + b.im + q.re + q.im))) return OUTLINE_M;
+        const c = Math.hypot(b.re - a.re, b.im - a.im), l = Math.hypot(q.re - a.re, q.im - a.im) + Math.hypot(b.re - q.re, b.im - q.im);
+        const bent = l > OUTLINE_BENT * c, m = (bent ? l : OUTLINE_SEG_K * c) + reach;
+        if (Math.max(a.re, b.re, q.re) + m >= v.cx - hw && Math.min(a.re, b.re, q.re) - m <= v.cx + hw && Math.max(a.im, b.im, q.im) + m >= v.cy - hh && Math.min(a.im, b.im, q.im) - m <= v.cy + hh) {
+          seen = true;
+          worst = bent ? Infinity : Math.max(worst, OUTLINE_SEG_K * c * k);
+        }
+        a = b;
+      }
+    }
+    return !seen ? 0 : Math.max(1, Math.min(OUTLINE_M, Math.ceil(worst / OUTLINE_PIECE_PX)));
+  }
   // (for the test hook: the refinements outlineRes has run, a pan within a cell runs none, and the last one's
   // vertices)
   let reptOutlineRuns = 0, reptOutlineVerts = 0;
@@ -143,9 +182,9 @@
   // largest scale, so the pieces stay within REPT_PIECE_PX at every scale of it) and the pane's size and place to a
   // pane: the box is the view at the half octave's smallest scale about that place, widened by a pane on each side, so
   // a pan refines again only once it crosses a pane
-  function outlineRes(map, r, pane, slot = pane === paneR ? 'R' : 'L') {
-    // (one refined outline per pane, so the two panes do not take each other's; given back when the map leaves the
-    // Repeat, or the Repeat is refused)
+  function outlineRes(map, r, pane, slot = 'L') {
+    // (one refined outline per slot, X's pane's (L) and the floor's (F), so the two do not take each other's; given back
+    // when the map leaves the Repeat, or the Repeat is refused)
     const had = r.rept && r.rept[slot], inRep = repeatIn(map), refused = inRep && repeatRefused(map);
     if (!inRep || refused) {
       if (had) { GLR.destroy(had.res); r.rept[slot] = null; }
@@ -219,14 +258,14 @@
     }
     return v;
   }
-  function invPrep(plan, s, budget) {
+  function invPrep(plan, s, budget, a, b) {
     const key = `${plan._ck}|${winKey()}|${shapeKey(s)}`;
     let e = invPreps.get(key);
     if (e) { invPreps.delete(key); invPreps.set(key, e); return e; }
     if (budget && prepMs > 4 && shapeBounded(s)) { prepDeferred = true; return null; }
     const t0 = performance.now();
     let prep;
-    try { prep = Inverse.prepare(plan, { win: clipWin, shape: s, sing: invSing(plan) }); } catch (err) { prep = { ok: false, reason: 'prepare: ' + (err && err.message) }; }
+    try { prep = Inverse.prepare(plan, { win: keyWinFor(a, b), shape: s, sing: invSing(plan) }); } catch (err) { prep = { ok: false, reason: 'prepare: ' + (err && err.message) }; }
     prepMs += performance.now() - t0;
     e = { key, prep, box: undefined };
     invPreps.set(key, e);
@@ -372,7 +411,7 @@
     if (!st.demote && g.demoted) { g.demoted = false; requestRender(side); }   // recovered: the shapes return to inverse
     return { motion: counts, half: st.half && motion && contiguous, demoted: st.demote, timed };
   }
-  // the view is in continuous motion (a drag, a tween, a playing morph, a wheel, a slider or a scrub of
+  // the view is in continuous motion (a drag, a tween, a wheel, a slider or a scrub of
   // changes): an inverse program never drawn yet is not drawn now (its first draw stalls the GPU process), another
   // ready B class or the forward stand-in takes its place (gl.js drawInverse) and it is warmed at the next quiet
   // moment. A single discrete change (an example, a toggle) or a hover is not motion: its program draws as soon as it
@@ -380,12 +419,12 @@
   function interacting() {
     const now = performance.now();
     // (a number's slider held: its frames come further apart than 150 ms when the chain is costly)
-    return !!(drag || tweens.length || camTweens.length || (morph.playing && morph.open) || now - motionInT < 150 || now - scrubT < 150 || camSpin() || (Params.sliding && Params.sliding()));
+    return !!(drag || tweens.length || camTweens.length || now - motionInT < 150 || now - scrubT < 150 || camSpin() || (Params.sliding && Params.sliding()));
   }
   // a camera still turning after its drag is let go (its momentum) moves too: its frames would otherwise be drawn as rest frames,
   // each at a new distance, and All sheets at the Max mesh would rebuild their refinement in every one
   function camSpin() {
-    try { for (const c of [cam, camL, camS]) if (c && (Math.abs(c.vyaw) > 1e-4 || Math.abs(c.vpitch) > 1e-4)) return true; } catch (e) { /* (before the cameras exist) */ }
+    try { for (const c of [cam, camL]) if (c && (Math.abs(c.vyaw) > SPIN_END || Math.abs(c.vpitch) > SPIN_END)) return true; } catch (e) { /* (before the cameras exist) */ }
     return false;
   }
   // An inverse program that landed is warmed (GLR.warmInverse: a one-pixel draw with a real pass's state builds its
@@ -481,7 +520,7 @@
     if (forceFwd.has(s.id)) return F('forced forward');
     const recs = o.recs || lastRecs, rec = recs && recs.get(s.id);
     if (rec && !rec.ok) return rec.pending ? { path: 'pending', reason: rec.reason } : F(rec.reason || 'shape record');
-    const e = invPrep(plan, s, !!o.budget);
+    const e = invPrep(plan, s, !!o.budget, m.a || 0, m.b || 0);
     if (!e) return F('preparation deferred a frame');
     if (!e.prep.ok) return F(e.prep.reason || 'shape not eligible');
     if (!offRender && viewKind === 'flat' && guardDemotes(role, s, plan, e)) return F('cost guard');
@@ -502,7 +541,8 @@
   // pathOf's: {path: 'inverse' | 'forward', reason, m, plan, prep, inv}. singAt(): the key's points for a plan whose
   // ops' poles are not the homotopy's, a NEWT op (none for keySing to pull back) or an op marked glideKey (Joukowski's
   // exact chain, whose poles are its Cayley map's): the glide's, as the carried mesh keys its sheets (svSheetKeyAt), so
-  // both draw the same point in front
+  // both draw the same point in front. end (t = 1): step k at the end of its homotopy's own form (Inverse.homOps' end),
+  // the ops of the glide's frames, so their program
   // (its plans, preparations and keySing in invHoms, apart from invPrep's: a glide makes a plan for each u, which in
   // invPreps would push out the parked planes' preparations and run under invPrep's per-frame budget)
   const invHoms = new Map(), invHomNewt = new Map();
@@ -580,17 +620,28 @@
     invHomPers.set(ck, per);
     return per;
   }
-  function invHomPath(s, a, k, t, singAt) {
+  // the screen pane's box in the frames' coordinates: the one camera every plane shares (S.srcView) over the screen pane (paneL), so a
+  // frame's departure front (InvOps.zoomCert's disc, capped by it) is one for CPU, GPU, render-ahead and an export's proxy pane alike
+  const departPane = () => viewBox(S.srcView);
+  // (the pane's box matters to a step whose glide is a polynomial's zoom with a certificate: its plans are keyed by it, the others' are not,
+  // so a pan with a glide held rebuilds no other step's plans)
+  const departKey = (b) => { if (!(b && b.nat && b.nat.kind === 'ratzoom' && b.nat.dq === 0)) return ''; const zp = departPane(); return `|${zp.x0},${zp.x1},${zp.y0},${zp.y1}`; };
+  function invHomPath(s, a, k, t, singAt, end) {
     const F = (reason) => ({ path: 'forward', reason });
     if (!GLR.ok || !GLR.drawInverse || !GLChain.buildInverse) return F('no inverse renderer');
     // (a NEWT op's seeds sit about the shape's anchor: its plan is the shape's, the other plans are shared; whether the
     // step has a NEWT op at t is remembered, as finding out decomposes the step)
     const base = invHomBase(a, k), skel = invHomSkeleton(a, k);
     if (!base.steps || !skel) return F(base.reason || 'no chain to plan');
-    const bk = `${a}|${k}|${t}|${chainSig[nSteps()]}`;
+    // (a glide Inside regions, not Everywhere, of the chain's first step, whose input plane holds the regions, by a series-
+    // reversion table where one covers the view, 03-glide-rev.js: asked for here, before the plans' caches, so a view that
+    // left the table's guard asks for one of its own though its plans by Newton's method are kept)
+    const rev = SV.scope === 'in' && a === 0 && k === 1, revOf = rev ? glideRevOf : null;
+    if (rev) glideRevOf(skel[k - 1]);
+    const zp = departPane(), bk = `${a}|${k}|${t}${end ? '|end' : ''}|${chainSig[nSteps()]}${rev ? `|${glideRevKey()}` : ''}${departKey(skel[k - 1])}`;
     let hk = null, byShape = invHomNewt.get(bk);
     if (byShape === undefined) {
-      try { hk = Inverse.homOps(skel[k - 1], t); } catch (e) { hk = null; }
+      try { hk = Inverse.homOps(skel[k - 1], t, { end, revOf, zoomPane: zp }); } catch (e) { hk = null; }
       byShape = !!(hk && hk.ok && hk.ops.some((o) => o.kind === 'NEWT'));
       if (invHomNewt.size >= 4096) invHomNewt.clear();
       invHomNewt.set(bk, byShape);
@@ -600,7 +651,7 @@
     if (!h) {
       const bs = skel, bh = bs.slice();
       // (ops of its own for each plan: the anchor is set on them)
-      if (!hk) try { hk = Inverse.homOps(bs[k - 1], t); } catch (e) { hk = null; }
+      if (!hk) try { hk = Inverse.homOps(bs[k - 1], t, { end, revOf, zoomPane: zp }); } catch (e) { hk = null; }
       let anchor = null;
       if (byShape && hk) try { anchor = Inverse.shapeAnchor(Inverse.planChain(base.steps, bs, a, k - 1), s, clipWin); } catch (e) { anchor = null; }
       if (anchor) for (const o of hk.ops) if (o.kind === 'NEWT') o.p.anchor = anchor;
@@ -613,6 +664,30 @@
     }
     const own = singAt && h.plan.ok && h.plan.ops.some((o) => o.kind === 'NEWT' || o.glideKey) ? singAt() : null;
     return invOwnPath(h, s, a, k, own);
+  }
+  // A glide frame's bands, Everywhere (#2889): whole's shape s (the whole plane) through step k's homotopy alone, from
+  // plane k - 1, whose points v a shape of plane j >= k - 1 tests as whole's points z (F_{0->j}(z) = F_{k-1->j}(v), v =
+  // F_{0->k-1}(z)), with fewer candidates (a non-constant polynomial's preimages of one v test the same) and a shorter
+  // chain from the walk to the shape's plane. Only when the steps before are onto but at finitely many points
+  // (Inverse.entireOp: a non-constant entire step misses at most one), so every v the walk finds but those is some z's,
+  // and when whole's band walk has no early stop by key (prepare's stopOp; the power prefix's, stopPow, is not taken in
+  // a band pass): its walk is every member, and so is this path's, its stop off (a band is every candidate's). whole
+  // with that path as edgeAlt, s its first plane, else whole itself
+  function invEdgeAlt(whole, s, k, t, singAt) {
+    if (!(k > 1) || !whole || whole.path !== 'inverse' || !whole.plan || !whole.plan.ops || (whole.prep.stopOp >= 0 && !whole.prep.stopPow)) return whole;
+    const p = invHomPath(s, k - 1, k, t, singAt);
+    if (p.path !== 'inverse' || !p.plan || !p.plan.ops) return whole;
+    const pre = whole.plan.ops.slice(0, whole.plan.ops.length - p.plan.ops.length);
+    return pre.length && pre.every(Inverse.entireOp) ? Object.assign({}, whole, { edgeAlt: Object.assign({}, p, { s: k - 1, prep: Object.assign({}, p.prep, { stopOp: -1, tail: false }) }) }) : whole;
+  }
+  // drawInverse's argument arg for a band (arg.edge) of a shape of plane k by path p: by p.edgeAlt (invEdgeAlt), from its
+  // first plane (the carry's s), when the shape lies on that plane or after and its program is ready; else arg (and with a
+  // test's __cmwForceForward(['__svEdgeAlt']))
+  function invEdgeArg(arg, p, k) {
+    const q = arg.edge && p && !forceFwd.has('__svEdgeAlt') && p.edgeAlt;
+    if (!q || k < q.s) return arg;
+    const alt = Object.assign({}, arg, { map: q.m, plan: q.plan, prep: q.prep, inv: q.inv, carry: Object.assign({}, arg.carry, { s: q.s }) });
+    return GLR.inverseState(alt) === 'ready' ? alt : arg;
   }
   // A chain that stands in for the chain itself from plane a to plane b (a glide's homotopy in its step's place,
   // invHomPath; a d/dz step's derivative formula, invDerivPath), planned with its own inverse program:
@@ -636,7 +711,7 @@
     if (!prep) {
       try {
         if (!own && (!h.sing || h.sing.k !== winKey())) h.sing = { k: winKey(), v: Inverse.keySing(h.plan, clipWin, h.per, h.wOf || null) };
-        prep = Inverse.prepare(h.plan, { win: clipWin, shape: s, sing: own || h.sing.v, per: h.per });
+        prep = Inverse.prepare(h.plan, { win: keyWinFor(a, b), shape: s, sing: own || h.sing.v, per: h.per });
       } catch (err) { prep = { ok: false, reason: 'prepare: ' + (err && err.message) }; }
       h.preps.set(wk, prep);
     }
@@ -700,15 +775,15 @@
     if (!GLR.ok || !GLR.drawInverse || !GLChain.buildInverse) return F('no inverse renderer');
     const ts = [];
     for (let k = lo + 1; k <= b; k++) if (S.steps[k - 1] && S.steps[k - 1].on !== false) ts.push([k, HR.stepTime(stepT, k, u)]);
-    const ck = `span|${a}|${lo}|${b}|${ts.map(([k, t]) => k + ':' + t).join(',')}|${chainSig[nSteps()]}`;
+    const zp = departPane(), bs0 = invHomSkeleton(a, b), ck = `span|${a}|${lo}|${b}|${ts.map(([k, t]) => k + ':' + t).join(',')}|${chainSig[nSteps()]}${ts.map(([k]) => departKey(bs0 && bs0[k - 1])).join('')}`;
     let h = invHoms.get(ck);
     if (!h) {
-      const bs = invHomSkeleton(a, b), bh = bs.slice();
+      const bs = bs0, bh = bs.slice();
       let plan = null;
       for (const [k, t] of ts) {
         if (t >= 1) continue;
         let hk = null;
-        try { hk = Inverse.homOps(bs[k - 1], t); } catch (e) { hk = null; }
+        try { hk = Inverse.homOps(bs[k - 1], t, { zoomPane: zp }); } catch (e) { hk = null; }
         if (!hk || !hk.ok) { plan = { ok: false, reason: `step ${k}'s homotopy: ${(hk && hk.reason) || 'no inverse'}` }; break; }
         if (hk.ops.some((o) => o.kind === 'NEWT')) { plan = { ok: false, reason: `step ${k}'s homotopy is inverted by Newton's method` }; break; }
         bh[k - 1] = Inverse.homBuilt(bs[k - 1], hk);
@@ -775,7 +850,7 @@
     ctx.globalAlpha = 1;
     ctx.font = `13px ${TH.ui}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     // (a phone's note is centred in the room left of the key column and wraps to that width)
-    const free = pane.w - (document.documentElement.classList.contains('ph') && !pane.canvas.closest('.ph-inset') ? PH_RAIL : 0);
+    const free = pane.w - (document.documentElement.classList.contains('ph') ? PH_RAIL : 0);
     // the note's box centred in the room from left to right: below the centre, clear of a point at the view's middle, and clear of a message
     // standing over the plane (the note moves up only when it has to, and stays inside the pane); the 1 px below: the box is drawn on the
     // half pixel and its stroke is a pixel wide
@@ -888,7 +963,7 @@
     compileBusy[role] = on;
     updateLeds();
   }
-  const gpuWait = new Map();   // screen pane (paneL, paneR) -> when its frames began waiting for programs
+  const gpuWait = new Map();   // screen pane (paneL) -> when its frames began waiting for programs
   // (quiet: the status is recorded and no note is drawn or timed: a frame that is the colour layer alone, the steps view's bare glide)
   function glStatusNote(pane, quiet) {
     const st = GLR.frameStatus ? GLR.frameStatus() : null;
@@ -896,20 +971,21 @@
     if (!quiet) hatchNotes.delete(pane);
     // (a Cauchy plot that cannot be built says what to do: the plane has no other picture to show)
     const error = st && st.error && pane === paneL && lColor() && S.dc === 'cauchy' ? `${st.error} ${$t('Choose another colour style.')}` : st && st.error;
-    if (!quiet && error) { paneNote(pane, error); setLed(pane === paneL ? 'L' : 'R', 'err', error); }
+    if (!quiet && error) { paneNote(pane, error); if (pane === paneL) setLed('err', error); }
     // (a finite sum with more terms than the GPU takes, GLChain.FINITE_CAP, leaves the plot with no value: the pane, its
     // LED and the plane's description say why; the description where the LED is hidden too, on a phone)
     const note = st && !st.error ? (st.over ? overNote(st.over) : sumNote(pane) || hatched) : '';
-    if (!quiet && note) { paneNote(pane, note); setLed(pane === paneL ? 'L' : 'R', 'err', note); paneSay(pane, 'note', note); }
-    // (the screen's panes only: an export's off-screen pane is drawn once and dropped)
-    if (pane !== paneL && pane !== paneR) return;
-    const now = performance.now(), role = pane === paneL ? 'L' : 'R';
+    if (!quiet && note) { paneNote(pane, note); if (pane === paneL) setLed('err', note); paneSay(pane, 'note', note); }
+    // (the screen's pane only: an export's off-screen pane is drawn once and dropped)
+    if (pane !== paneL) return;
+    const now = performance.now(), role = 'L';
     // (a REPT draw still drawing its tiles in any of the pane's GL frames: pending too)
     const rp = GLR.reptPendingTake ? GLR.reptPendingTake() : null, rept = !!rp;
     const was = paneGl[role], reptProg = rp && rp.prog ? rp.prog : null;
-    // (reptT: when the pane's REPT cue started; cue: the cue's words, when they were drawn as the pane's corner note)
+    // (reptT: when the pane's REPT cue started; cue and cueBox: the cue's words and their box in the pane's CSS px, when
+    // they were drawn as the pane's corner note)
     const reptT = rept ? (was && was.rept ? was.reptT : now) : null;
-    paneGl[role] = { pending: !!(st && st.pending) || rept, rept, reptProg, reptT, cue: null, refining: !!(st && st.refining), compiling: !!(st && st.compiling), error: (st && st.error) || '', note, exact: invPendN, t: now };
+    paneGl[role] = { pending: !!(st && st.pending) || rept, rept, reptProg, reptT, cue: null, cueBox: null, refining: !!(st && st.refining), compiling: !!(st && st.compiling), error: (st && st.error) || '', note, exact: invPendN, t: now };
     invPendN = 0;
     // (the LEDs, the plots' aria-busy and the hairline follow a note that comes or goes, and a REPT draw's cue: updateLeds,
     // when it starts, moves on a tile or ends)
@@ -917,11 +993,16 @@
     if (quiet) return;
     // (where the pane's LED is not laid out, a phone's head: the cue's words as the pane's corner note, CUE_DELAY_MS after
     // it starts, so a sighted user sees the picture is still drawing; a frame is asked for then)
-    const led = rept ? $(role === 'L' ? 'leftLed' : 'rightLed') : null, cornerCue = !!led && !led.offsetWidth;
+    const led = rept ? $('leftLed') : null, cornerCue = !!led && !led.offsetWidth;
     if (cornerCue && reptT === now) setTimeout(() => requestRender(role), CUE_DELAY_MS + 20);
     if (st && st.pending) warmKick();   // (the start-up bar counts the same programs)
-    // (the corner holds one note: the cue gives way to the "Compiling…" note on the frames that draw it, and only those)
-    if (!waitNotes(pane, role, st, now) && cornerCue && now - reptT >= CUE_DELAY_MS) { const text = reptTip(reptProg); cornerNote(pane, text); paneGl[role].cue = text; }
+    // (the corner holds one note: the cue gives way to the "Compiling…" note on the frames that draw it, and only those;
+    // and to the Play gate's message while that is up, which lies over the corner on a phone, as "Compiling…" does in
+    // waitNotes)
+    const drew = waitNotes(pane, role, st, now);
+    // (a frame of the plane itself that draws no "Compiling…" note: none is on the canvas now; a side draw leaves the canvas's alone)
+    if (!drew && !offRender && !artMode && !sideDraw) compileUp = false;
+    if (!drew && cornerCue && now - reptT >= CUE_DELAY_MS && !svGateMessageUp()) { const text = reptTip(reptProg), box = cornerNote(pane, text); if (box) { paneGl[role].cueBox = box; paneGl[role].cue = text; } }
   }
   // the notes of a frame that waits for programs: "Preparing the GPU…" once they have waited 1.5 s, else the "Compiling…"
   // corner note once the frame has stood in for a compiling program for 300 ms; true when the "Compiling…" note was drawn
@@ -950,17 +1031,59 @@
     return true;
   }
   // the compiling note: small and quiet, in the pane's lower left corner (compileBox: where it was last drawn, in the pane's CSS px,
-  // with t, the time of the frame that drew it)
+  // with t, the time of the frame that drew it; null when the last frame that would draw it gave it no room)
   let compileBox = null;
-  function compileNote(pane, t) { compileBox = Object.assign(cornerNote(pane, $t('Compiling…')), { t }); }
-  // a small quiet note of text in the pane's lower left corner: its box, in the pane's CSS px
+  // (compileUp: the note is on the plane's canvas now, drawn by its last frame of its own, not a side draw's)
+  let compileUp = false;
+  function compileNote(pane, t) { const box = cornerNote(pane, $t('Compiling…')); compileBox = box && Object.assign(box, { t }); compileUp = !!box; }
+  // a corner note on the left plane's canvas now ("Compiling…", or the REPT cue): what stands over the corner later (the glide's
+  // formula tile, svTileSync) has the plane drawn again, so the note stands clear of it
+  const cornerNoteUp = () => compileUp || !!(paneGl.L && paneGl.L.cueBox);
+  // the boxes that float over a phone plane's foot while they show, in the pane's CSS px: the context bar (bar: true), the steps view's
+  // message and the landscape construction chip. The bar is where it comes to rest: while it slides in, its box less the slide's
+  // translation (a frame drawn then may be the last one for a while, and its note must hold where the bar stops)
+  function footBoxes(pane) {
+    const pr = pane.canvas.getBoundingClientRect(), bar = Phone.shownCtxBar();
+    const slide = (el) => { const t = el === bar ? getComputedStyle(el).transform : 'none'; return t === 'none' ? 0 : new DOMMatrixReadOnly(t).m42; };
+    return [bar, document.querySelector('#toastHost .toast'), document.querySelector('#plotL > .draft-chip.cm-on')]
+      .filter((el) => el && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden')
+      .map((el) => { const r = el.getBoundingClientRect(), dy = slide(el); return { left: r.left - pr.left, right: r.right - pr.left, top: r.top - dy - pr.top, bottom: r.bottom - dy - pr.top, bar: el === bar }; });
+  }
+  // the steps view's glide formula tile (#svTile, "w₁ = z²") while it shows, in the pane's CSS px: it stands over the plane's lower left
+  // corner on a glide frame, on the desk as on a phone (null: not shown)
+  function tileBox(pane) {
+    const el = document.getElementById('svTile');
+    if (!el || el.hidden || !el.getClientRects().length) return null;
+    const r = el.getBoundingClientRect(), pr = pane.canvas.getBoundingClientRect();
+    return { left: r.left - pr.left, right: r.right - pr.left, top: r.top - pr.top, bottom: r.bottom - pr.top, bar: false };
+  }
+  const CORNER_GAP = 8;   // the corner note's gap above the plane's foot and from a box over it, px: the plane's keys' (.viewstack in phone.css)
+  // a small quiet note of text in the pane's lower left corner: its box, in the pane's CSS px (null: not drawn, for want of room)
   function cornerNote(pane, text) {
     const ctx = pane.ctx;
     ctx.save();
     ctx.setTransform(pane.dpr, 0, 0, pane.dpr, 0, 0);
     ctx.globalAlpha = 1;
     ctx.font = `11px ${TH.ui}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    const bw = Math.ceil(ctx.measureText(text).width) + 14, bh = 18, x0 = 8.5, y0 = Math.round(pane.h - bh - 8) + 0.5;
+    const bw = Math.ceil(ctx.measureText(text).width) + 14, bh = 18, x0 = 8.5;
+    let top = pane.h - bh - CORNER_GAP;
+    // (on a phone's plane the note's place is where it rises to with the context bar, by the bar's height while it shows, its foot level
+    // with the plane's keys' (--ph-lift's bar); or, where that is not clear, the nearest place to it above or below a box floating over
+    // the plane's foot that is. Clear: whole inside the plane, CORNER_GAP from the message, the chip and the glide's formula tile, and
+    // meeting neither the bar nor the plane's readout and colour key. On the desk the tile is the one box it stands clear of. With no
+    // such place it gives way: drawn whole or not at all, and drawn again on the first frame with room; the LED's label and #ledLive
+    // say it all the while)
+    const phone = Phone.isOn(), tile = tileBox(pane);
+    if (phone || tile) {
+      const boxes = (phone ? footBoxes(pane) : []).concat(tile ? [tile] : []), chips = phone ? chipBoxes(pane) : [], bar = phone ? Phone.shownCtxBar() : null;
+      const near = (o, y, g) => x0 < o.right && x0 + bw > o.left && y < o.bottom + g && y + bh > o.top - g;
+      const clear = (y) => y >= 0 && y + bh <= pane.h && !boxes.some((o) => near(o, y, o.bar ? 0 : CORNER_GAP)) && !chips.some((o) => near(o, y, 0));
+      const rise = top - (bar ? bar.offsetHeight : 0);
+      const places = [rise, ...boxes.flatMap((o) => [o.top - CORNER_GAP - bh, o.bottom + CORNER_GAP])].filter(clear);
+      if (!places.length) { ctx.restore(); return null; }
+      top = places.reduce((a, b) => (Math.abs(b - rise) < Math.abs(a - rise) ? b : a));
+    }
+    const y0 = Math.round(top) + 0.5;
     const box = { x: x0, y: y0, w: bw, h: bh };
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(x0, y0, bw, bh, 9); else ctx.rect(x0, y0, bw, bh);
@@ -1309,8 +1432,6 @@
     // the number's apart, as w₁₁ would read as one)
     const st = shapeStage(s), num = sub(Number.isInteger(s.num) ? s.num : idx);
     const base = exLabel(s.label) || (bn ? Params.display(bn) : (st > 0 ? `w${sub(st)},` : 'z') + num);
-    // (a one-panel figure of the deformation draws H_t at the current t: its moving points read H_t(z₀))
-    if (figMode && primes > 0 && morphOn()) return `Hₜ(${base})`;
     if (primes < 0) return `Hₜ(${base})`;   // (a bracket's moving point with a live post: morphPrimes)
     // (a figure's carried point reads as the image on the plane it is shown on: primes counts the maps from the point's own plane, so
     // that plane is stage + primes; F is the whole map from z)

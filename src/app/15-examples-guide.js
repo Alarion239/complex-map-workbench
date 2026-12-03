@@ -2,18 +2,13 @@
   const EX = [
     { name: $t('Empty canvas'), tex: '', blurb: $t('No shapes and no functions: start from scratch.'), view: { cx: 0, cy: 0, s: 90 }, shapes: [], steps: [] },
     {
-      name: $t('Strip to disk'), try: $t('Try: drag a corner of the strip, then press › twice to follow it to w₂.'), tryDone: [[{ on: 'shape-moved', test: (e) => e.plane === 'z' }, { on: 'shape-added', test: (e) => e.plane === 'z' }], [{ on: 'plane-changed', test: (e) => !!e.last }]], tour: 'planes', tex: 'w=\\frac{e^{z}-1}{e^{z}+1}', blurb: $t('exp opens the strip |Im z| < π/2 onto a half-plane; a Möbius map folds it into the disk.'), view: { cx: 0, cy: 0, s: 52 },
+      name: $t('Strip to disc'), try: $t('Try: drag a corner of the strip, then press › twice to follow it to w₂.'), tryDone: [[{ on: 'shape-moved', test: (e) => e.plane === 'z' }, { on: 'shape-added', test: (e) => e.plane === 'z' }], [{ on: 'plane-changed', test: (e) => !!e.last }]], tour: 'planes', tex: 'w=\\frac{e^{z}-1}{e^{z}+1}', blurb: $t('exp opens the strip |Im z| < π/2 onto a half-plane; a Möbius map folds it into the disc.'), view: { cx: 0, cy: 0, s: 52 },
       shapes: [
         { kind: 'formula', expr: '|\\Im z|<\\frac{\\pi}{2}' },
         { kind: 'line', a: [0, 0.8], b: [1, 0.8] },
         { kind: 'point', p: [0, 0], label: 'z₀' },
       ],
       steps: [{ type: 'exp', params: {} }, { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' } }],
-    },
-    {
-      name: $t('Quarter plane squared'), try: $t('Try: press › and watch the quadrant open onto the half-plane.'), tryDone: [[{ on: 'plane-changed', test: (e) => e.i === 1 }]], tour: 'planes', tex: 'w=z^{2}', blurb: $t('The first quadrant opens onto the upper half-plane; angles at 0 double.'), view: { cx: 0.6, cy: 0.6, s: 70 },
-      shapes: [{ kind: 'sector', c: [0, 0], r: 0, t1: 0, t2: 90 }, { kind: 'pgrid', c: [0, 0], r: 2, nc: 4, nr: 16 }],
-      steps: [{ type: 'pown', params: { n: 2 } }],
     },
     {
       name: $t('Joukowski airfoil'), try: $t('Try: drag the circle through 1, then press ›.'), tryDone: [[{ on: 'shape-moved', test: (e) => e.plane === 'z' }], [{ on: 'plane-changed' }]], tour: 'planes', tex: 'w=\\tfrac12\\left(z+\\tfrac1z\\right)', blurb: $t('A circle through 1 becomes a wing with a sharp trailing edge.'), view: { cx: 0, cy: 0, s: 70 },
@@ -30,27 +25,42 @@
       steps: [{ type: 'log', params: { cut: 180, k: 0 } }], focus: 1,
     },
     {
-      name: $t('Disk automorphism'), try: $t('Try: press ›: the disk turns into itself.'), tryDone: [[{ on: 'plane-changed', test: (e) => e.i === 1 }]], tour: 'planes', tex: 'w=\\frac{z-a}{1-\\bar a z}', blurb: $t('A Möbius self-map of the disk, played as a deformation.'), view: { cx: 0, cy: 0, s: 110 },
-      shapes: [{ kind: 'disc', c: [0, 0], r: 1 }, { kind: 'pgrid', c: [0, 0], r: 1, nc: 5, nr: 16 }],
-      steps: [{ type: 'blaschke', params: { a: '0.5+0.3i', phi: 0 } }],
+      name: $t('Disc automorphism'), tryDone: [[{ on: 'number-changed', test: (e) => (e.names || []).includes('a') }]], try: $t('Try: drag the point a, or press Play beside a under Numbers: it circles the origin.'), tour: 'planes', tex: 'w=\\frac{z-a}{1-\\bar{a}z}', blurb: $t('The map (z − a)/(1 − āz) takes |z| < 1 onto itself and moves a to 0; the point a is the number.'), view: { cx: 0, cy: 0, s: 150 },
+      params: [{ name: 'a', value: 0.5, im: 0.3, min: -1, max: 1, step: 0.01 }],
+      shapes: [{ kind: 'disc', c: [0, 0], r: 0.85 }, { kind: 'point', p: [0.5, 0.3], bind: { p: 'a' } }],
+      steps: [{ type: 'custom', params: { expr: '\\frac{z-a}{1-\\overline{a}\\,z}', cut: 180 } }], rightMode: 'color',
     },
     {
-      name: $t('Sine of a half-strip'), try: $t('Try: on z, find the points where every colour meets: the zeros of sin z.'), tryDone: [[{ on: 'probe', test: (e) => e.stage === 0 && e.mod < 0.05 }]], tour: 'planes', tex: 'w=\\sin z', blurb: $t('The half-strip |Re z| < π/2, Im z > 0 maps onto the upper half-plane.'), view: { cx: 0, cy: 1.25, s: 105 },
+      name: $t('From a half-strip to the disc'), try: $t('Try: on z, find the points where every colour meets: the zeros of sin z. Then press › twice.'), tryDone: [[{ on: 'probe', test: (e) => e.stage === 0 && e.mod < 0.05 }], [{ on: 'plane-changed', test: (e) => e.i === 2 }]], tour: 'planes', tex: 'w=\\frac{\\sin z-i}{\\sin z+i}', blurb: $t('sin maps the half-strip |Re z| < π/2, Im z > 0 onto the upper half-plane; Cayley takes that onto the disc.'), view: { cx: 0, cy: 1.25, s: 105 },
       shapes: [{ kind: 'formula', expr: '|\\Re z|<\\frac{\\pi}{2}, \\Im z>0' }, { kind: 'cgrid', a: [-1.5, 0], b: [1.5, 2.4], n: 6 }],
-      steps: [{ type: 'sin', params: {} }],
+      steps: [{ type: 'sin', params: {} }, { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' } }],
     },
     {
-      name: $t('Square root and its sheets'), tryDone: [[{ on: 'sheet-changed' }]], try: $t('Try: click the chip f₁ and flip the sheet in the Inspector.'), tour: 'branches', tex: 'w=\\sqrt{z}', blurb: $t('The slit plane maps onto a half-plane. On the step card, ‹ › flips the sheet and Show all sheets draws both.'), view: { cx: 0, cy: 0, s: 70 },
+      name: $t('Square root and its sheets'), tryDone: [[{ on: 'sheet-changed' }]], try: $t('Try: open the chip f₁ and flip its sheet with ‹ ›.'), tour: 'branches', tex: 'w=\\sqrt{z}', blurb: $t('The slit plane maps onto a half-plane. On the step card, ‹ › flips the sheet and Show all sheets draws both.'), view: { cx: 0, cy: 0, s: 70 },
       shapes: [{ kind: 'disc', c: [0, 0], r: 2 }, { kind: 'circle', c: [0.5, 0.3], r: 0.9 }],
       steps: [{ type: 'root', params: { n: 2, cut: 180, k: 0 } }], focus: 1,
     },
     {
-      name: $t('Cayley, then cube'), try: $t('Try: press › twice: the half-plane becomes the disk, then wraps.'), tryDone: [[{ on: 'plane-changed', test: (e) => e.i === 2 }]], tour: 'planes', tex: 'w=\\left(\\frac{z-i}{z+i}\\right)^{3}', blurb: $t('Half-plane to disk, then the disk wraps around itself three times.'), view: { cx: 0, cy: 1, s: 60 },
+      name: $t('Sheets of the logarithm'), try: $t('Try: open the chip f₁, then Show all sheets.'), tryDone: [[{ on: 'sheets-shown' }, { on: 'surface-changed', test: (e) => e.s === 'land' }]], tour: 'planes', tex: 'w=\\log z', blurb: $t('Landscape with All sheets: Im log z climbs a helicoid around 0 instead of jumping at the cut.'), view: { cx: 0, cy: 0, s: 60 },
+      shapes: [{ kind: 'annulus', c: [0, 0], r1: 0.5, r2: 2 }],
+      steps: [{ type: 'log', params: { cut: 180, k: 0 } }], rightMode: '3d', sheets: true, height: 'im',
+    },
+    {
+      name: $t('Airfoil, square root, Cayley'), try: $t('Try: press › three times: the wing, its square root with a cut, then the disc.'), tryDone: [[{ on: 'plane-changed', test: (e) => e.i === 3 }]], tour: 'branches', tex: 'w=\\frac{\\sqrt{J(z)}-1}{\\sqrt{J(z)}+1},\\ J(z)=\\tfrac12\\left(z+\\tfrac1z\\right)', blurb: $t('The Joukowski wing, its square root (two sheets on a cut) and a Cayley map to the disc, in one chain.'), view: { cx: 0, cy: 0, s: 70 },
+      shapes: [
+        { kind: 'disc', c: [-0.12, 0.1], r: 1.1244998888, complement: true },
+        { kind: 'circle', c: [-0.12, 0.1], r: 1.1244998888 },
+        { kind: 'point', p: [1, 0], label: 'trailing edge' },
+      ],
+      steps: [{ type: 'joukowski', params: {} }, { type: 'root', params: { n: 2, cut: 180, k: 0 } }, { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' } }],
+    },
+    {
+      name: $t('Cayley, then cube'), try: $t('Try: press › twice: the half-plane becomes the disc, then wraps.'), tryDone: [[{ on: 'plane-changed', test: (e) => e.i === 2 }]], tour: 'planes', tex: 'w=\\left(\\frac{z-i}{z+i}\\right)^{3}', blurb: $t('Half-plane to disc, then the disc wraps around itself three times.'), view: { cx: 0, cy: 1, s: 60 },
       shapes: [{ kind: 'halfplane', a: [0, 0], b: [1, 0] }, { kind: 'cgrid', a: [-2, 0], b: [2, 2.5], n: 8 }],
       steps: [{ type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' } }, { type: 'pown', params: { n: 3 } }],
     },
     {
-      name: $t('A formula in LaTeX'), tryDone: [[{ on: 'formula-edited' }]], try: $t('Try: edit the formula in the Inspector and watch the plot follow.'), tour: 'edit', tex: 'w=\\frac{z^2-1}{z^2+1}', blurb: $t('A custom step shown as a colour plot: zeros at ±1, poles at ±i.'), view: { cx: 0, cy: 0, s: 80 },
+      name: $t('A formula in LaTeX'), tryDone: [[{ on: 'formula-edited' }]], try: $t('Try: open the chip f₁, edit its formula and watch the plot follow.'), tour: 'edit', tex: 'w=\\frac{z^2-1}{z^2+1}', blurb: $t('A custom step shown as a colour plot: zeros at ±1, poles at ±i.'), view: { cx: 0, cy: 0, s: 80 },
       shapes: [{ kind: 'rect', a: [-1.5, -1.5], b: [1.5, 1.5] }],
       steps: [{ type: 'custom', params: { expr: '\\frac{z^2-1}{z^2+1}', cut: 180 } }], rightMode: 'color',
     },
@@ -68,19 +78,9 @@
       steps: [{ type: 'custom', params: { expr: '\\frac{1}{z^2+1}', cut: 180 } }], rightMode: 'color',
     },
     {
-      name: $t('Cauchy: a simple pole'), tryDone: [[{ on: 'shape-moved', test: (e) => e.plane === 'z' }]], try: $t('Try: drag the circle until the pole at 0 is outside it: the inside becomes F, the outside 0.'), tour: 'analysis', tex: 'F(z)=\\frac{1}{z}', blurb: $t('F = 1/z has one pole, at 0, inside the circle. Inside, the Cauchy integral is F minus its principal part, here 0; outside it is the principal part, 1/z.'), view: { cx: 0, cy: 0, s: 90 },
+      name: $t('Cauchy: one circle, three functions'), tryDone: [[{ on: 'shape-moved', test: (e) => e.plane === 'z' }]], try: $t('Try: drag the circle off the pole at 0, then, in each chip\'s ⋯, bypass f₁ and turn f₂ back on.'), tour: 'analysis', tex: 'F(z)=\\frac{1}{z},\\ z+\\frac{1}{z},\\ e^{1/z}', blurb: $t('Three functions with a singularity at 0, in one chain; the first is on. For 1/z the Cauchy integral inside the circle is F minus its principal part, 0, and outside it is 1/z. For z + 1/z, inside it is z. For e^{1/z}, an essential singularity, the picture draws the integral itself, point by point.'), view: { cx: 0, cy: 0, s: 90 },
       shapes: [{ kind: 'circle', c: [0.3, 0.2], r: 1 }],
-      steps: [{ type: 'custom', params: { expr: '\\frac{1}{z}', cut: 180 } }], rightMode: 'color', dc: 'cauchy', selected: 0,
-    },
-    {
-      name: $t('Cauchy: a regular part and a pole'), tryDone: [[{ on: 'shape-moved', test: (e) => e.plane === 'z' }]], try: $t('Try: drag the circle until the pole at 0 is outside it: the inside becomes F, the outside 0.'), tour: 'analysis', tex: 'F(z)=z+\\frac{1}{z}', blurb: $t('F = z + 1/z: inside the circle the Cauchy integral is z, the part of F that is regular at the pole; outside it is the principal part, 1/z.'), view: { cx: 0, cy: 0, s: 90 },
-      shapes: [{ kind: 'circle', c: [0.3, 0.2], r: 1 }],
-      steps: [{ type: 'custom', params: { expr: 'z+\\frac{1}{z}', cut: 180 } }], rightMode: 'color', dc: 'cauchy', selected: 0,
-    },
-    {
-      name: $t('Cauchy: an essential singularity'), tryDone: [[{ on: 'shape-moved', test: (e) => e.plane === 'z' }]], try: $t('Try: drag the circle until the singularity at 0 is outside it: the inside becomes F, the outside 0.'), tour: 'analysis', tex: 'F(z)=e^{1/z}', blurb: $t('e^{1/z} has an essential singularity at 0: its principal part has infinitely many terms. The picture then draws the integral itself, point by point, instead of F minus a finite principal part.'), view: { cx: 0, cy: 0, s: 90 },
-      shapes: [{ kind: 'circle', c: [0.3, 0.2], r: 1 }],
-      steps: [{ type: 'custom', params: { expr: 'e^{\\frac{1}{z}}', cut: 180 } }], rightMode: 'color', dc: 'cauchy', selected: 0,
+      steps: [{ type: 'custom', params: { expr: '\\frac{1}{z}', cut: 180 }, on: true }, { type: 'custom', params: { expr: 'z+\\frac{1}{z}', cut: 180 }, on: false }, { type: 'custom', params: { expr: 'e^{\\frac{1}{z}}', cut: 180 }, on: false }], rightMode: 'color', dc: 'cauchy', selected: 0,
     },
     {
       name: $t('The derivative in the chain'), try: $t('Try: on the d/dz chip, ⋯ → Move left (Alt+←), and watch the picture change.'), tryDone: [[{ on: 'step-moved' }]], tour: 'branches', tex: 'w=\\frac{d}{dz}\\left(z^{3}-3z\\right)', blurb: $t('A d/dz step differentiates the chain so far: the critical points ±1 of z³ − 3z are the zeros of its derivative.'), view: { cx: 0, cy: 0, s: 80 },
@@ -88,26 +88,21 @@
       targets: [{ kind: 'point', p: [0, 0] }],
       steps: [{ type: 'custom', params: { expr: 'z^3-3z', cut: 180 } }, { type: 'deriv', params: {} }], rightMode: 'color',
     },
-    {
-      name: $t('Sheets of the logarithm'), try: $t('Try: click the chip f₁, then Show all sheets in the Inspector.'), tryDone: [[{ on: 'sheets-shown' }, { on: 'surface-changed', test: (e) => e.s === 'land' }]], tour: 'planes', tex: 'w=\\log z', blurb: $t('Landscape with All sheets: Im log z climbs a helicoid around 0 instead of jumping at the cut.'), view: { cx: 0, cy: 0, s: 60 },
-      shapes: [{ kind: 'annulus', c: [0, 0], r1: 0.5, r2: 2 }],
-      steps: [{ type: 'log', params: { cut: 180, k: 0 } }], rightMode: '3d', sheets: true, height: 'im',
-    },
     // a melody played by a function (notes/sea-song/FUNCTION.md): F = H(u(z)), src/seasong.js made by
     // tools/mk_function.js. H is a theme wheel: 25 Apollonius pairs of branch points, one just inside |u| = 1 and one
     // just outside, one pair a melodic step; on |u| = 1, |H| is constant and arg H a staircase on Grieg's theme (the
     // downbeat is u^s's branch cut, 82 ms ahead), so the sound's fixed map plays it: each colour line crossed is a
-    // note, the cut is the crack. u = ((z - a)/(1 - az))^2, a disk automorphism squared: twice round a lap, faster
+    // note, the cut is the crack. u = ((z - a)/(1 - az))^2, a disc automorphism squared: twice round a lap, faster
     // near z = a. No score and no special rule: the curve is two laps of the unit circle (song: the example's curve,
     // sndIsSong), played by Listen along at 250 px/s (19.1 s at view.s 380: four statements, 5.35 then 4.20 s a lap).
     // sectors: the Phase key's n (12, a line a semitone); fit: the box kept in view
     {
       name: $t('In the Hall of the Mountain King'), tex: SEASONG.tex, blurb: $t('Edvard Grieg, Peer Gynt (1875), played by a function. Along the unit circle arg F climbs in steps, one for each note of the theme, and the sound plays each colour line it crosses. Choose Listen along in the circle\'s menu (right-click, or hold on touch): each lap is the theme twice, faster the second time, and the branch cut just before every downbeat is the drum.'),
-      view: SEASONG.view, fit: SEASONG.fit, shapes: [{ kind: 'curve', pts: SEASONG.pts, song: true, nameKey: 'circle' }], steps: SEASONG.steps, sectors: SEASONG.sectors, song: true, rightMode: 'color', dc: 'phase', thumbX: true, tip: true,
+      view: SEASONG.view, fit: SEASONG.fit, shapes: [{ kind: 'curve', pts: SEASONG.pts, song: true, nameKey: 'circle' }], steps: SEASONG.steps, sectors: SEASONG.sectors, song: true, rightMode: 'color', dc: 'phase', thumbX: true,
     },
     // the phase portraits of ζ (its first zeros on the critical line) and of Γ (its row of poles)
     {
-      name: $t('Zeros of the zeta function'), try: $t('Try: choose Landscape and look for the zeros on the line Re z = 1/2.'), tryDone: [[{ on: 'surface-changed', test: (e) => e.s === 'land' }]], tour: 'planes', tex: 'w=\\zeta(z)', blurb: $t('The phase portrait of ζ over the critical strip 0 < Re z < 1: its first zeros ½ + 14.13i, ½ + 21.02i and ½ + 25.01i lie on the line Re z = ½, where every colour meets.'), view: { cx: 0.5, cy: 19.5, s: 40 },
+      name: $t('Zeros of the zeta function'), try: $t('Try: choose Landscape and look for the zeros on the line Re z = 1/2.'), tryDone: [[{ on: 'surface-changed', test: (e) => e.s === 'land' }]], tour: 'planes', tex: 'w=\\zeta(z)', blurb: $t('The phase portrait of ζ over the critical strip 0 < Re z < 1. Its first zeros, ½ + 14.13i, ½ + 21.02i and ½ + 25.01i, lie on the line Re z = ½, where every colour meets.'), view: { cx: 0.5, cy: 19.5, s: 40 },
       shapes: [
         { kind: 'formula', expr: '0<\\Re z<1' },
         { kind: 'line', a: [0.5, 0], b: [0.5, 1] },
@@ -116,12 +111,16 @@
       steps: [{ type: 'zeta', params: {} }], rightMode: 'color',
     },
     {
+      name: $t('A circle around a zeta zero'), try: $t('Try: press ›, then drag the circle off the zero: the image no longer goes round 0.'), tryDone: [[{ on: 'plane-changed', test: (e) => e.i === 1 }], [{ on: 'shape-moved', test: (e) => e.plane === 'z' }]], tour: 'analysis', tex: 'w=\\zeta(z)', blurb: $t('A circle around the first zero of ζ, ½ + 14.13i. Its image goes once round 0: the number of times the image circles 0 is the number of zeros inside the circle (the argument principle).'), view: { cx: 0.5, cy: 14.134725, s: 90 },
+      shapes: [{ kind: 'circle', c: [0.5, 14.134725], r: 0.8 }, { kind: 'point', p: [0.5, 14.134725] }],
+      steps: [{ type: 'zeta', params: {} }], rightMode: 'color',
+    },
+    {
       name: $t('Poles of the Gamma function'), try: $t('Try: hover near a pole: |Γ| grows without bound.'), tryDone: [[{ on: 'probe', test: (e) => e.mod > 20 }]], tour: 'planes', tex: 'w=\\Gamma(z)', blurb: $t('The phase portrait of Γ: its poles at 0, −1, −2, … sit in a row on the negative real axis, and Γ(n + 1) = n! grows fast to the right.'), view: { cx: -1.5, cy: 0, s: 60 },
       shapes: [{ kind: 'rect', a: [-4.5, -1.5], b: [2.5, 1.5] }],
       steps: [{ type: 'gamma', params: {} }], rightMode: 'color',
     },
-    // series: the partial sums of e^z (N on a slider), a natural boundary, Li₂ from the Series step, ζ as a
-    // Dirichlet series
+    // series: the partial sums of e^z (N on a slider), a natural boundary, Li₂ from the Series step
     {
       name: $t('Partial sums of the exponential'), tryDone: [[{ on: 'number-changed' }]], try: $t('Try: drag N under Numbers: the zeros of the partial sum move out as N grows.'), tex: 'w=\\sum_{n=0}^{N}\\frac{z^n}{n!}', blurb: $t('The phase portrait of the partial sum 1 + z + z²/2! + … + zᴺ/N! of the series of eᶻ. Its N zeros lie near a curve that grows with N (Szegő’s curve), and inside it the colours are those of eᶻ.'), view: { cx: 0, cy: 0, s: 60 },
       params: [{ name: 'N', value: 8, min: 1, max: 30, step: 1 }],
@@ -129,7 +128,7 @@
       steps: [{ type: 'custom', params: { expr: '\\sum_{n=0}^{N} \\frac{z^n}{n!}', cut: 180 } }], rightMode: 'color',
     },
     {
-      name: $t('A natural boundary'), tryDone: [[{ on: 'view-moved', test: (e) => e.how === 'zoom' }]], try: $t('Try: zoom in on the unit circle: the colours turn faster and faster towards it, all along it.'), tex: 'w=\\sum_{n=0}^{\\infty} z^{2^n}', blurb: $t('Σ z^(2ⁿ) converges in the unit disc and has no analytic continuation anywhere across the circle |z| = 1: every arc of it is a natural boundary. Outside the disc the series has no value and the plane is blank.'), view: { cx: 0, cy: 0, s: 250 },
+      name: $t('A natural boundary'), tryDone: [[{ on: 'view-moved', test: (e) => e.how === 'zoom' }]], try: $t('Try: zoom in on the unit circle: the colours turn faster and faster towards it, all along it.'), tex: 'w=\\sum_{n=0}^{\\infty} z^{2^n}', blurb: $t('Every arc of the circle |z| = 1 is a natural boundary of Σ z^(2ⁿ). The series converges in the unit disc and has no analytic continuation anywhere across the circle. Outside the disc the series has no value and the plane is blank.'), view: { cx: 0, cy: 0, s: 250 },
       shapes: [{ kind: 'circle', c: [0, 0], r: 1 }],
       steps: [{ type: 'custom', params: { expr: '\\sum_{n=0}^{\\infty} z^{2^n}', cut: 180 } }], rightMode: 'color',
     },
@@ -138,53 +137,25 @@
       shapes: [{ kind: 'disc', c: [0, 0], r: 0.9 }],
       steps: [{ type: 'series', params: { kind: 'power', an: '\\frac{1}{n^2}', c: '0' } }],
     },
+    // iteration: the Mandelbrot set (a region of X by its escape test as a Recurrence step), Douady's rabbit, and
+    // Newton's method for z³ − 1 (a custom step with a Repeat)
     {
-      name: $t('Zeta as a Dirichlet series'), try: $t('Try: open Zeros of the zeta function and compare the colours to the right of Re z = 1.'), tex: 'w=\\sum_{n=1}^{\\infty} n^{-z}', blurb: $t('Σ n^(−z), a Series step of the Dirichlet kind with aₙ = 1, is ζ(z) where it converges, to the right of the dashed line Re z = 1. To its left the series diverges and the plane is blank, while ζ itself continues.'), view: { cx: 3, cy: 0, s: 60 },
-      shapes: [{ kind: 'rect', a: [1.5, -6], b: [5, 6] }],
-      steps: [{ type: 'series', params: { kind: 'dirichlet', an: '1', c: '0' } }], rightMode: 'color',
-    },
-    // a complex number as a point: a Möbius map of the disc that moves a to 0
-    {
-      name: $t('A disc map moved by a point'), tryDone: [[{ on: 'number-changed', test: (e) => (e.names || []).includes('a') }]], try: $t('Try: drag the point a, or press Play beside a under Numbers: it circles the origin.'), tex: 'w=\\frac{z-a}{1-\\bar{a}z}', blurb: $t('The map (z − a)/(1 − āz) takes the unit disc onto itself and moves the point a to 0. The number a is complex: its point on the plane is the number, so dragging the point changes the map.'), view: { cx: 0, cy: 0, s: 150 },
-      params: [{ name: 'a', value: 0.5, im: 0.3, min: -1, max: 1, step: 0.01 }],
-      shapes: [{ kind: 'disc', c: [0, 0], r: 0.85 }, { kind: 'point', p: [0.5, 0.3], bind: { p: 'a' } }],
-      steps: [{ type: 'custom', params: { expr: '\\frac{z-a}{1-\\overline{a}\\,z}', cut: 180 } }], rightMode: 'color',
-    },
-    // iteration: the Mandelbrot set (a region of X by its escape test), filled Julia sets that their map keeps,
-    // and Newton's method for z³ − 1 as a Recurrence step
-    {
-      name: $t('The Mandelbrot set'), tryDone: [[{ on: 'view-moved', test: (e) => e.how === 'zoom' }]], try: $t('Try: zoom in on the boundary of the region: past about 10⁻⁵ the GPU’s float32 blurs it.'), tex: 'w=u_{12},\\ u_0=0,\\ u_{k+1}=u_k^2+z', blurb: $t('The region is the Mandelbrot set M: the c for which the orbit 0, c, c² + c, … stays bounded, drawn by its escape test |iter(u² + z, u, 0, 64)| ≤ 2. The map is the twelfth term of that orbit, a Recurrence step: it takes M into the disc |w| ≤ 2, and outside M its colours turn ever faster towards the boundary.'), view: { cx: -0.6, cy: 0, s: 150 },
+      name: $t('The Mandelbrot set'), tryDone: [[{ on: 'view-moved', test: (e) => e.how === 'zoom' }]], try: $t('Try: zoom in on the boundary of the region: past about 10⁻⁵ the GPU’s float32 blurs it.'), tex: 'w=u_{12},\\ u_0=0,\\ u_{k+1}=u_k^2+z', blurb: $t('The region is the Mandelbrot set M, the c whose orbit 0, c, c² + c, … stays bounded. It is drawn by its escape test |iter(u² + z, u, 0, 64)| ≤ 2. The map is the twelfth term of that orbit, a Recurrence step: it takes M into the disc |w| ≤ 2, and outside M its colours turn ever faster towards the boundary.'), view: { cx: -0.6, cy: 0, s: 150 },
       shapes: [{ kind: 'formula', expr: '|\\operatorname{iter}(u^2+z, u, 0, 64)|\\le 2' }],
       steps: [{ type: 'recurrence', params: { u0: '0', g: 'u^2+z', N: 12, cut: 180 } }], rightMode: 'color',
     },
     {
-      name: $t('A Julia set that its map keeps'), tryDone: [[{ on: 'repeat-changed', test: (e) => e.n >= 2 }], [{ on: 'repeat-changed', test: (e) => e.n > 2 }]], try: $t('Try: on the chip f₁, ⋯ → Repeat…, then raise N in the Inspector: the image stays the same set.'), tex: 'w=z^2-0.75', blurb: $t('The filled Julia set K of z² − 0.75: the points whose orbits under z ↦ z² − 0.75 stay bounded. The map takes K onto itself, two to one, so the image in Y is K again.'), view: { cx: 0, cy: 0, s: 150 },
-      shapes: [{ kind: 'formula', expr: '|\\operatorname{iter}(u^2-0.75, u, z, 64)|\\le 2' }],
-      steps: [{ type: 'pown', params: { n: 2 } }, { type: 'add', params: { c: '-0.75' } }],
-    },
-    {
-      name: $t('Douady’s rabbit'), tryDone: [[{ on: 'repeat-changed', test: (e) => e.n === 3 }]], try: $t('Try: on the chip f₁, ⋯ → Repeat…, N = 3 in the Inspector: each ear goes round the three and comes back to itself.'), tex: 'w=z^2+c,\\ c\\approx-0.123+0.745i', blurb: $t('The filled Julia set of z² + c for c ≈ −0.123 + 0.745i, where the critical orbit has period 3: three ears meet at every pinch point, and the map turns them round, one to the next. The map keeps the set.'), view: { cx: 0, cy: 0, s: 150 },
+      name: $t('Douady’s rabbit'), tryDone: [[{ on: 'repeat-changed', test: (e) => e.n === 3 }]], try: $t('Try: on the chip f₁, ⋯ → Repeat…, N = 3 in its Repeat row: each ear goes round the three and comes back to itself.'), tex: 'w=z^2+c,\\ c\\approx-0.123+0.745i', blurb: $t('The filled Julia set of z² + c for c ≈ −0.123 + 0.745i. The critical orbit has period 3: three ears meet at every pinch point, and the map turns them round, one to the next. The map keeps the set.'), view: { cx: 0, cy: 0, s: 150 },
       shapes: [{ kind: 'formula', expr: '|\\operatorname{iter}(u^2-0.1226+0.7449i, u, z, 96)|\\le 2' }],
       steps: [{ type: 'pown', params: { n: 2 } }, { type: 'add', params: { c: '-0.1226+0.7449i' } }],
     },
     {
-      name: $t('Newton’s method for z³ − 1'), tryDone: [[{ on: 'repeat-changed', test: (e) => e.n >= 1 && e.n <= 3 }]], try: $t('Try: lower N in the Inspector\'s Repeat row of f₁ to 1, 2, 3 and watch the basins form.'), tex: 'w=N_f^{\\circ 20}(z),\\ N_f(z)=z-\\frac{z^3-1}{3z^2}', blurb: $t('Newton’s map for z³ − 1, repeated twenty times (Repeat × N): Newton’s method from each starting point z. Almost every z ends at one of the three cube roots of 1, and the phase portrait colours the plane by where it ends: three basins, whose common boundary is a fractal (a Julia set).'), view: { cx: 0, cy: 0, s: 140 },
+      name: $t('Newton’s method for z³ − 1'), tryDone: [[{ on: 'repeat-changed', test: (e) => e.n >= 5 }]], try: $t('Try: open the chip f₁ and raise N in its Repeat row to 5: the preimages of 1 crowd onto the boundary of the basins.'), tex: 'w=N_f^{\\circ 3}(z),\\ N_f(z)=z-\\frac{z^3-1}{3z^2}', blurb: $t('Newton’s map for z³ − 1, repeated three times (Repeat × N): Newton’s method from each starting point z, three steps. The root 1 is the target, and its preimages on z, the points that land on it exactly, are marked. Raise N and the plane forms three basins, one for each cube root of 1, whose common boundary is a fractal (a Julia set); the preimages crowd onto it.'), view: { cx: 0, cy: 0, s: 140 },
       shapes: [{ kind: 'rect', a: [-2, -2], b: [2, 2] }],
-      steps: [{ type: 'custom', params: { expr: 'z-\\frac{z^3-1}{3z^2}', cut: 180 }, repeat: { n: 20, len: 1 } }], rightMode: 'color',
+      targets: [{ kind: 'point', p: [1, 0] }],
+      steps: [{ type: 'custom', params: { expr: 'z-\\frac{z^3-1}{3z^2}', cut: 180 }, repeat: { n: 3, len: 1 } }], rightMode: 'color',
     },
-    {
-      name: $t('The Julia set of z² + i'), tryDone: [[{ on: 'repeat-changed', test: (e) => e.n === 3 && e.len === 2 }]], try: $t('Try: on the chip f₂, ⋯ → Repeat → f₁–f₂, twice, then N = 3 in the Inspector: the image is the curve |u₅| = 2, three levels out.'), tex: 'w=z^2+i', blurb: $t('The filled Julia set of z² + i is a dendrite: a tree with no interior, so it cannot be drawn as a region. It is drawn by the escape-time curve |u₈| = 2 (u₀ = z, uₖ₊₁ = uₖ² + i), which encloses it. The map takes this curve to the next level out, |u₇| = 2.'), view: { cx: 0, cy: 0, s: 150 },
-      shapes: [{ kind: 'fcurve', expr: '|\\operatorname{iter}(u^2+i, u, z, 8)|=2' }],
-      steps: [{ type: 'pown', params: { n: 2 } }, { type: 'add', params: { c: 'i' } }],
-    },
-    // the Douady–Hubbard map with external rays and equipotentials of M, and the Böttcher coordinate of a
-    // Julia set whose c is a slider (at the end of the list: the examples before keep their places)
-    {
-      name: $t('The Douady–Hubbard map'), tryDone: [[{ on: 'view-moved', test: (e) => e.how === 'zoom' }, { on: 'dh-added' }]], try: $t('Try: zoom in where a ray meets M, or click f₁ and add a ray of your own (θ = 1/7, 2/7, …); past about 10⁻⁵ the GPU’s float32 blurs the picture.'), tex: 'w=\\Phi_M(z)', blurb: $t('Φ_M maps the outside of the Mandelbrot set M one to one onto the outside of the unit disc. The rays it sends to the radii arg w = 2πθ are the external rays of M, and the curves it sends to the circles |w| = r are its equipotentials. The rays of angle 1/3 and 2/3 land together at −3/4, the root of the disc of period 2; 1/7 and 2/7 at the root of the bulb of period 3; 1/2 at the tip −2.'), view: { cx: -0.6, cy: 0, s: 150 },
-      shapes: [...['0', '1/3', '2/3', '1/7', '2/7', '1/2'].map((t, i) => ({ kind: 'dhray', theta: t, c: null, ci: i })),
-        ...[1.02, 1.1, 1.5].map((r, i) => ({ kind: 'dheq', r, c: null, ci: 6 + (i % 2) }))],
-      steps: [{ type: 'dh', params: { N: 64 } }], rightMode: 'color',
-    },
+    // the Böttcher coordinate of a Julia set whose c is a slider, with the external rays and equipotentials of that Julia set
     {
       name: $t('Böttcher coordinates of a Julia set'), tryDone: [[{ on: 'number-changed', test: (e) => (e.names || []).includes('c') }]], try: $t('Try: press Play beside c under Numbers: the rays follow c; once c leaves M, φ_c is defined only outside the critical level.'), tex: 'w=\\varphi_c(z)', blurb: $t('φ_c maps the basin of ∞ of z ↦ z² + c onto the outside of a disc, z ↦ z² + c to w ↦ w². For c = −1 (the basilica) the rays of angle 1/3 and 2/3 land at the fixed point (1 − √5)/2, and the ray 0 at (1 + √5)/2.'), view: { cx: 0, cy: 0, s: 120 },
       params: [{ name: 'c', value: -1, min: -2, max: 0.5, step: 0.01 }],
@@ -295,7 +266,7 @@
   const styleName = () => (DC_STYLES.find((p) => p[0] === S.dc) || DC_STYLES[0])[1];
   // the style picked, from the plane head's row or the phone's chip (the other follows)
   function pickPhaseStyle(v) {
-    setOpt('dc', v); setOpt('landPlain', false); buildRightFoot(); updateFocusUI(); paintChanged(); save();
+    setOpt('dc', v); setOpt('landPlain', false); rebuildFoot(); updateFocusUI(); paintChanged(); save();
     const sg = $('dcSeg'); if (sg) setSeg(sg, S.dc);
   }
   // {show: the plane is coloured or is the Landscape, land: the Landscape (the styles are not its own), name, id}
@@ -315,33 +286,17 @@
 
   // ---------------- left-panel display controls ----------------
   // regions are filled by the phase of z carried by F (the renderer's pattern 'phase'), with the grid lines of
-  // z on them: the head's Regions button shows that fill as its swatch. The renderer's other patterns (solid, ...) stay
-  // for the app's own draws (the steps view's masks), not offered to the user.
-  // the swatch: wheel(arg s, L) with L = 0.62 + 0.14·saw(ln|s| / (π/6)), as the shader does
-  function drawPhaseSwatch(cv) {
-    const x = cv.getContext('2d');
-    const sc = cv.width / 52; // 104×80 device px for a 52×40 swatch
-    x.setTransform(1, 0, 0, 1, 0, 0);
-    const PW = cv.width, PH = cv.height, img = x.createImageData(PW, PH), u = 14 * sc; // 14 CSS px per unit
-    for (let j = 0; j < PH; j++) for (let i = 0; i < PW; i++) {
-      const re = (i + 0.5 - PW / 2) / u, im = (PH / 2 - j - 0.5) / u;
-      const lr = Math.log(Math.hypot(re, im) || 1e-9) / (Math.PI / 6);
-      const rgb = GLR.phaseRGB(Math.atan2(im, re), 0.62 + 0.14 * (lr - Math.floor(lr)));
-      const o = 4 * (j * PW + i); img.data[o] = rgb[0] * 255; img.data[o + 1] = rgb[1] * 255; img.data[o + 2] = rgb[2] * 255; img.data[o + 3] = 255;
-    }
-    x.putImageData(img, 0, 0);
-  }
-  // the regions' note names the plane whose phase colours them: the colour plane of the steps view, else z. The Landscape under
+  // z on them. The renderer's other patterns (solid, ...) stay for the app's own draws (the steps view's masks), not offered
+  // to the user.
+  // the regions' note names the plane whose phase colours them: the colour plane of the steps view. The Landscape under
   // Plaster draws the relief with no phase colours, so there is no colouring to name and the note is hidden
   function regionsNote() {
     const note = /** @type {HTMLElement | null} */ (document.querySelector('#regionsBox > .lbl'));
     if (!note) return;
     note.hidden = S.view.main === 'land' && !lPhase();
-    note.textContent = $t('Regions are coloured by the phase of {p}, carried by the map', { p: SV.on ? svName(svT()) : 'z' });
+    note.textContent = $t('Regions are coloured by the phase of {p}, carried by the map', { p: svName(svT()) });
   }
   function buildDisplay() {
-    // (the pane heads' Regions buttons: their swatch in the phase colours of the moment)
-    for (const sw of document.querySelectorAll('.pat-btn .disp-sw')) drawPhaseSwatch(sw);
     const ps = Math.round(Math.log2(S.patternScale || 1));
     $('patScale').value = ps;
     $('patScaleVal').textContent = ps === 0 ? '×1' : ps > 0 ? `×${2 ** ps}` : `×1/${2 ** -ps}`;
@@ -403,25 +358,21 @@
     $('toggleLeft').setAttribute('aria-pressed', String(!S.hideLeft));
     $('toggleRight').setAttribute('aria-pressed', String(!S.hideRight));
     const panes = document.querySelector('.panes');
-    // X's pane alone, one wide panel (on a phone too)
     const mg = Views.merged(S.view);
-    panes.classList.add('solo-L');
     panes.classList.toggle('merged-L', mg === 'L');
-    panes.classList.toggle('merged-R', mg === 'R');
     syncModeChips();
-    if (mg !== layoutMg) { layoutMg = mg; if (paneL && paneR) onPaneResize(); requestRender('L', 'R', 'OL', 'OR'); }
+    if (mg !== layoutMg) { layoutMg = mg; if (paneL) onPaneResize(); requestRender('L', 'R', 'OL', 'OR'); }
   }
   let layoutMg;   // (undefined until the first layout, which always resizes the panes)
   // the panes' canvases follow their boxes (the ResizeObserver, and a layout change at once: a merge or a split
   // must not leave a frame, a fit or a mesh to be made at the old width)
   function onPaneResize() {
-    const a = paneL.resize(), b = paneR.resize();
-    $('paneR').classList.toggle('narrow', $('paneR').getBoundingClientRect().width < 520);
+    const a = paneL.resize();
     $('paneL').classList.toggle('narrow', $('paneL').getBoundingClientRect().width < 520);
     syncViewControls();
-    fitRightTitle();
+    fitHead();
     if (a && leftStage() > 0 && leftAuto) { paneL.setView(V.left); fitPane(paneL, leftStage()); }
-    if (a || b) {
+    if (a) {
       // (the options strip re-flows at the pane's new width)
       layoutFoot();
       sourceViewChanged();
@@ -462,7 +413,7 @@
   }
 
   // the views (merged-views.md): the top bar's switch X → Y · Phase · Landscape (keys 1-3 by e.code), the panes'
-  // Plane | Sphere switches in their heads (Shift 1, 2: the left or only panel, X or the portrait; Shift 3, 4: Y),
+  // Plane | Sphere switch in X's head (Shift 1, 2: X or the portrait),
   // and the Deformation toggle (M), which modifies the active view. The preimages and the integrals are parts of every
   // view.
   const SURF = [['plane', $t('Plane'), '⇧1'], ['sphere', $t('Sphere'), '⇧2']];
@@ -484,13 +435,12 @@
   }
   // Each view keeps its own plane view and cameras (merged-views.md): X → Y and Phase both show X's plane and globe,
   // so the plane view (S.srcView, and V.left at a focused stage) and the z-globe's camera are swapped on a switch; the
-  // landscape (cam) and the w-globe (camS) belong to one view each already. A view seen for the first time starts from
+  // landscape's camera (cam) belongs to one view already. A view seen for the first time starts from
   // the one it was switched from.
   const viewMem = {};
   const camKeys = (c) => ({ yaw: c.yaw, pitch: c.pitch, dist: c.dist, tx: c.tx || 0, ty: c.ty || 0, tz: c.tz || 0, fov: c.fov });
   function setMain(main) {
     if (!Views.MAIN.includes(main) || S.view.main === main) return;
-    phHold();
     const from = S.view.main;
     soundCue('view', { k: Views.MAIN.indexOf(main) });
     if (main !== 'land' && (main === 'phase' ? S.view.P.surf : S.view.L.surf) === 'sphere') prestartGlobe();
@@ -542,18 +492,18 @@
   function syncStackKeys() {
     const sph = $('leftSph');
     if (!sph) return;
-    sph.setAttribute('aria-pressed', String(SV.on ? SV.surf === 'sphere' : xView().surf === 'sphere'));
+    sph.setAttribute('aria-pressed', String(SV.surf === 'sphere'));
     sph.innerHTML = MODE_ICONS.sphere;
-    setStackKey(sph, $('leftSphWhy'), SV.on ? SV.surf === 'land' : lLand(), $t('The Landscape has no sphere: choose Plane or Sphere in the surface menu'), $t('Sphere'));
+    setStackKey(sph, $('leftSphWhy'), SV.surf === 'land', $t('The Landscape has no sphere: choose Plane or Sphere in the surface menu'), $t('Sphere'));
     setStackKey($('leftFit'), $('leftFitWhy'), false, '', $t('Fit view') + '  Z');
   }
-  // Sphere on a plane's stack, the laptop's and the phone's: the steps view's own surface switches Plane | Sphere; elsewhere the pane's own
+  // Sphere on X's stack, the laptop's and the phone's: the steps view's own surface switches Plane | Sphere; elsewhere the pane's own
   // tabs do. A key the surface cannot use says why in a message and changes nothing
-  function stackSphere(side) {
-    const key = $(side === 'L' ? 'leftSph' : 'rightSph');
-    if (key.getAttribute('aria-disabled') === 'true') { toast($(side === 'L' ? 'leftSphWhy' : 'rightSphWhy').textContent); return; }
+  function stackSphere() {
+    const key = $('leftSph');
+    if (key.getAttribute('aria-disabled') === 'true') { toast($('leftSphWhy').textContent); return; }
     if (svSphereKey() != null) return;
-    const tabs = $(side === 'L' ? 'leftTabs' : 'rightTabs');
+    const tabs = $('leftTabs');
     const sb = tabs && tabs.querySelector('button[data-mode="sphere"]'), pb = tabs && tabs.querySelector('button[data-mode="plane"]');
     const t = /** @type {HTMLElement | null} */ (sb && sb.classList.contains('on') ? pb : sb);
     if (t) t.click();
@@ -565,7 +515,7 @@
     // the landscape is its own surface: no Plane | Sphere in its head
     const lt = $('leftTabs'); if (lt && lt.parentElement.hidden !== lLand()) lt.parentElement.hidden = lLand();
     if (lt) { const al = main === 'phase' ? $t('Phase portrait surface') : $t('Left pane surface'); if (lt.getAttribute('aria-label') !== al) lt.setAttribute('aria-label', al); }
-    // X's switch (X → Y's left pane, the phase panel) takes Shift 1, 2; Y's takes Shift 3, 4
+    // X's switch (X → Y's pane, the phase panel) takes Shift 1, 2
     for (const b of /** @type {Iterable<HTMLElement>} */ (lt ? lt.children : [])) { const k = b.dataset.mode === 'plane' ? '⇧1' : '⇧2'; const tip = `${b.getAttribute('aria-label')}${k ? '  ' + k : ''}`; if (b.dataset.tip !== tip) b.dataset.tip = tip; }
     syncStackKeys();
   }
@@ -577,7 +527,7 @@
   }
   // resizable gutters between the planes and above the chain (sizes are per viewer)
   function setupGutters() {
-    const stage = $('stage'), panes = $('panes');
+    const stage = $('stage');
     const store = (k, v) => { try { localStorage.setItem(lsk(k), String(v)); } catch (e) { /* ignore */ } };
     const read = (k) => { try { return localStorage.getItem(lsk(k)); } catch (e) { return null; } };
     // (the chain is 188 px with pictures, 96 with names; a height saved for 272 px cards is not reused)
@@ -587,7 +537,6 @@
     // the quality and perf suites render their scenes at the pane geometry of a 272 px chain, so their golden images
     // and baselines stay valid (test/regress/quality/run_quality.js, test/regress/perf/run.js set window.__cmwChainH)
     if (window.__cmwChainH > 0) document.documentElement.style.setProperty('--chain-h', window.__cmwChainH + 'px'); // TEST-HOOK
-    const sp = +read('cmw-split'); if (sp) panes.style.setProperty('--split', String(sp));
     const drag1 = (el, onMove, onEnd) => el.addEventListener('pointerdown', (e) => {
       e.preventDefault(); el.setPointerCapture(e.pointerId); el.classList.add('active');
       const mv = (ev) => onMove(ev);
@@ -603,15 +552,6 @@
       document.documentElement.style.setProperty('--chain-h', Math.round(hgt) + 'px');
       setOpt('compact', hgt < 140);
     }, () => store('cmw-chain-h2', parseInt(getComputedStyle(stage).getPropertyValue('--chain-h')) || 188));
-    const col = $('gutterCol');
-    if (col) {
-      drag1(col, (e) => {
-        const r = panes.getBoundingClientRect();
-        const f = Math.max(0.2, Math.min(0.8, (e.clientX - r.left) / r.width));
-        panes.style.setProperty('--split', f.toFixed(4));
-      }, () => store('cmw-split', panes.style.getPropertyValue('--split') || 0.5));
-      col.addEventListener('dblclick', () => { panes.style.setProperty('--split', '0.5'); store('cmw-split', 0.5); });
-    }
   }
   // tooltips: elements with data-tip (or title) show a styled tip after a short delay
   function setupTooltips() {
@@ -729,7 +669,7 @@
     // shows the same tip; moving the finger cancels it, and the release after a tip does not also press the button
     // (also the pane heads' icon toggles, style glyphs, Regions and ⋯ buttons, named only by their tips, and the steps
     // view's colour button, whose tip says why it does nothing while the thread is parked between two planes)
-    const LP_SEL = '.tool[data-tip], #leftTabs [data-tip], #rightTabs [data-tip], .phbtn[data-tip], '
+    const LP_SEL = '.tool[data-tip], #leftTabs [data-tip], .phbtn[data-tip], '
       + '.pane-head .ic-tg[data-tip], .pane-head .sty-seg > button[data-tip], .pane-head .opts-btn[data-tip], .shortmark[data-tip], .sv-add[data-tip], .sv-wholemap[data-tip], .sv-cp[data-tip]';
     // (lpDown, the press by its event's own time. The timer measures 450 ms on the page's clock, which a busy
     // page (one still settling) runs late: a quick tap whose release waited behind a long task looked like a long-press,
@@ -870,19 +810,32 @@
     e.preventDefault(); e.stopPropagation();
     if (j !== i) items[j].focus({ preventScroll: true });
   }
-  // F6 and Shift+F6: the next and the previous area. Each area takes the focus where it last had it
+  // F6 and Shift+F6: the next and the previous area, of those shown, in the order the eye meets them: on a laptop the top
+  // bar, the tools, the planes, the thread, the Inspector; on a phone (ph) the top bar, the plane, the thread, then the tools
+  // at the foot, and the Inspector's sheet when it is open. Each area takes the focus where it last had it
   function areaKeys(e) {
-    if (e.key !== 'F6' || e.altKey || e.ctrlKey || e.metaKey || !onLaptop() || document.querySelector('.modal-bg')) return;
+    if (e.key !== 'F6' || e.altKey || e.ctrlKey || e.metaKey || document.querySelector('.modal-bg')) return;
     const act = (gs) => { const g = document.querySelector(gs); return g ? /** @type {HTMLElement[]} */ ([...g.querySelectorAll(ROVE.find((r) => r[0] === gs)[1])]).find((el) => el.tabIndex === 0 && shown(el)) : null; };
+    // (the tools: on a phone every tool in the grid is a stop, and the area is the tool that is on; elsewhere the grid's one
+    // stop, else the tablet rail's active tool, else its first shown)
+    const tools = () => {
+      const g = document.querySelector('#tools'), on = g && /** @type {HTMLElement} */ (g.querySelector('.tool.on'));
+      if (!onLaptop() && shown(on)) return on;
+      const r = act('#tools');
+      if (r) return r;
+      const rail = /** @type {HTMLElement[]} */ ([...document.querySelectorAll('#railTools > .tool')]).filter(shown);
+      return rail.find((el) => el.classList.contains('on')) || rail[0] || null;
+    };
     const plane = (p) => { const cv = p && p.ocanvas; if (cv && !cv.hasAttribute('tabindex')) cv.tabIndex = -1; return shown(cv) ? cv : null; };
     const first = (gs) => { const g = document.querySelector(gs); return g ? [...g.querySelectorAll('button:not([disabled]), input:not([disabled]), [tabindex="0"]')].find(shown) || null : null; };
+    const toolsArea = { id: 'tools', el: tools, has: (el) => !!el.closest('#secDraw, #railTools') };
     const areas = [
       { id: 'top', el: () => first('#top'), has: (el) => !!el.closest('#top') },
-      { id: 'tools', el: () => act('#tools'), has: (el) => !!el.closest('#secDraw, #railTools') },
+      ...(onLaptop() ? [toolsArea] : []),
       { id: 'x', el: () => plane(paneL), has: (el) => paneL && el === paneL.ocanvas },
-      { id: 'y', el: () => plane(paneR), has: (el) => paneR && el === paneR.ocanvas },
       // (the steps view's thread, between the plane and the Inspector: F6 lands on its ring, and any control of the thread is in it)
       { id: 'thread', el: () => { const t = document.querySelector('#svStrip .sv-thumb'); return shown(t) ? t : null; }, has: (el) => !!el.closest('#svStrip') },
+      ...(onLaptop() ? [] : [toolsArea]),
       { id: 'inspector', el: () => (S.hideRight ? null : first('#propsPanel')), has: (el) => !!el.closest('#propsPanel') },
     ].filter((a) => a.el());
     if (!areas.length) return;
@@ -910,7 +863,7 @@
       const el = findByKey(lastFocus.key);
       if (el && el.getClientRects().length) el.focus({ preventScroll: true });
     });
-    for (const id of ['shapeList', 'leftFoot', 'rightFoot', 'leftTabs', 'rightTabs', 'propsPanel', 'tools']) {
+    for (const id of ['shapeList', 'leftFoot', 'leftTabs', 'propsPanel', 'tools']) {
       const el = $(id);
       if (el) mo.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-checked'] });
     }
@@ -930,11 +883,9 @@
     const host = $('toastHost');
     if (host) for (const t of host.querySelectorAll('.toast[data-undo]')) t.remove();
   }
-  // (a message never lands on a control) A desktop's messages sit
-  // above the chain, centred between X's and Y's button columns, as wide as
-  // the room between them, wrapping to a second line; a phone's sit above the chain bar, right of the inset and left of
-  // the plane's key column, or above the inset where that room is too narrow. Placed whenever one shows (an observer
-  // on the host) and when the layout changes.
+  // (a message never lands on a control) In the steps view, on a phone as on a desktop, a message sits over the plane,
+  // above its strip; in the classic view above the chain, from X's left edge to its button column, wrapping to a second
+  // line. Placed whenever one shows (an observer on the host) and when the layout changes.
   // (the bar's height for the plane's keys lives in a stylesheet of its own, so that the root never carries a style attribute)
   let liftSheet = null;
   function toastLift(px) {
@@ -942,7 +893,23 @@
     if (!liftSheet) { liftSheet = new CSSStyleSheet(); document.adoptedStyleSheets = [...document.adoptedStyleSheets, liftSheet]; }
     liftSheet.replaceSync(px == null ? '' : ':root { --ph-toast-h: ' + px + 'px; }');
   }
+  // A message kept out of sight (data-no-room, placeToasts) is out of the accessibility tree as well: its role="status" and the host's
+  // aria-live say nothing. Its words are said once in the steps view's live region instead, and again only when they change. Words
+  // a message has shown, placed in sight once its rows are picked, were heard by its own role="status" and are not said again
+  const toastSaid = new WeakMap();   // (the words a message has had heard: shown, or said in the live region)
+  const toastWords = (t) => (t.firstElementChild && t.firstElementChild.textContent) || '';
+  function toastSayHidden(t) {
+    const words = toastWords(t);
+    if (!words || !(SV.els && SV.els.live) || toastSaid.get(t) === words) return;
+    toastSaid.set(t, words);
+    svSay(words);
+  }
   function placeToasts() {
+    placeToastsNow();
+    const host = $('toastHost'), mt = host && /** @type {HTMLElement | null} */ (host.firstElementChild);
+    if (mt && !host.hasAttribute('data-no-room') && (toastFitW.has(mt) || !document.documentElement.classList.contains('ph'))) toastSaid.set(mt, toastWords(mt));
+  }
+  function placeToastsNow() {
     const host = $('toastHost');
     if (!host) return;
     const st = host.style;
@@ -955,7 +922,7 @@
     const box = (e) => (e && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' ? e.getBoundingClientRect() : null);
     const H0 = () => window.innerHeight;
     // (a phone's message in the steps view lies over the plot's bottom edge, 8 px above the thread's strip (and above the context bar's row when one is open), as wide as the plot
-    // less 16 px a side (CSS), so the strip and the tool row stay in view; with a sheet open, and in the classic phone, it takes its own row over
+    // less 16 px a side (CSS), so the strip and the tool row stay in view; with a sheet open it takes its own row over
     // the tool row, which the planes and the sheet give up; in landscape, with a sheet open that splits the layout, that row is the foot of the sheet's
     // column (CSS), so the planes, the thread's strip and the plane's keys stay in view)
     if (phone) {
@@ -973,7 +940,7 @@
       if (!sb || !pl || sb.top <= pl.top) { clear(); return; }
       host.setAttribute('data-placed', 'phone-plot');
       // (above the context bar's row while one is open: the bar stands on the strip, so its height is the room it takes)
-      const bar = /** @type {HTMLElement | null} */ (document.querySelector('.ph-ctx')), barH = document.documentElement.classList.contains('ph-ctx-on') && bar ? bar.offsetHeight : 0;
+      const bar = Phone.shownCtxBar(false, true), barH = bar ? bar.offsetHeight : 0;
       st.bottom = Math.round(H0() - sb.top + barH + 8) + 'px';
       // (a landscape plane is too short to hold the message above a construction chip: it stands right of the chip, left of the keys' column)
       const land = document.documentElement.classList.contains('ph-land'), chip = land ? box(document.querySelector('#plotL > .draft-chip.cm-on')) : null;
@@ -981,7 +948,7 @@
       // (and left of any control of the plane that its box would reach, the colour key and the plane's keys: a message is never over a control. Its place is
       // the one it has once its eased move ends: its foot at bottom, its height as it stands)
       st.removeProperty('right');
-      const keys = land ? [$('leftLegend'), ...document.querySelectorAll('.pane:not(.ph-inset) .viewstack .vbtn')].map(box) : [];
+      const keys = land ? [$('leftLegend'), ...document.querySelectorAll('.pane .viewstack .vbtn')].map(box) : [];
       const tb = keys.length ? mt.getBoundingClientRect() : null, foot = sb.top - barH - 8;
       const reached = keys.filter((k) => k && tb && tb.right > k.left && tb.left < k.right && foot > k.top && foot - tb.height < k.bottom);
       if (reached.length) st.right = Math.round(window.innerWidth - Math.min(...reached.map((k) => k.left)) + 8) + 'px';
@@ -995,8 +962,9 @@
       // its rows at this width (toastFitW; fitToastRows places it again): before that it can stand taller than it will)
       const noRoom = land && toastFitW.has(mt) && document.documentElement.classList.contains('ph-ctx-tall') && foot - mt.getBoundingClientRect().height < pl.top;
       if (noRoom && !mt.hasAttribute('data-sticky') && !mt.hasAttribute('data-under-bar')) { dropToasts(); clear(); return; }
-      const hide = noRoom && mt.hasAttribute('data-sticky');
+      const hide = noRoom && mt.hasAttribute('data-sticky') && !mt.hasAttribute('data-whole');
       host.toggleAttribute('data-no-room', hide);
+      if (hide) toastSayHidden(mt);
       toastLift(hide ? null : Math.round(mt.getBoundingClientRect().height));   // (the plane's keys ride up above it)
       return;
     }
@@ -1019,24 +987,9 @@
     let lo = 8, hi = W - 8, top = chain ? chain.top : base.bottom - 4;
     const dock = [...document.querySelectorAll('.tdock:not([hidden])')].map(box).filter(Boolean);
     for (const d of dock) top = Math.min(top, d.top);
-    const inset = box(document.querySelector('.panes > .pane.ph-inset'));
-    if (inset) {
-      // a phone with the inset: right of it, left of the large plane's keys at the bottom
-      const big = document.querySelector('.panes > .pane:not(.ph-inset):not([hidden])');
-      const keys = big ? [...big.querySelectorAll('.viewstack .vbtn')].map(box).filter((r) => r && r.width > 0 && r.bottom > inset.top) : [];
-      lo = inset.right + 8;
-      for (const r of keys) hi = Math.min(hi, r.left - 8);
-      if (hi - lo < 200) {
-        lo = 8; hi = W - 8; top = inset.top;
-        for (const r of keys) if (r.bottom > top - 80) hi = Math.min(hi, r.left - 8);
-      }
-    } else {
-      // the planes side by side: between X's and Y's button columns; one plane: left of its own
-      const stacks = ['paneL', 'paneR'].map((id) => { const p = $(id); return p && p.getClientRects().length ? box(p.querySelector('.viewstack')) : null; });
-      const plots = ['plotL', 'plotR'].map((id) => box($(id)));
-      if (stacks[0] && stacks[1] && stacks[1].left > stacks[0].right) { lo = stacks[0].right + 8; hi = stacks[1].left - 8; }
-      else { const k = stacks[1] ? 1 : 0, st2 = stacks[k], pl = plots[k]; if (st2 && pl && pl.width > 0) { lo = pl.left + 8; hi = st2.left - 8; } }
-    }
+    // X's plane: from its left edge to its own button column
+    { const p = $('paneL'), stack = p && p.getClientRects().length ? box(p.querySelector('.viewstack')) : null, pl = box($('plotL'));
+      if (stack && pl && pl.width > 0) { lo = pl.left + 8; hi = stack.left - 8; } }
     if (!(hi - lo >= 160)) { clear(); return; }
     host.setAttribute('data-placed', '');
     st.left = Math.round((lo + hi) / 2) + 'px';
@@ -1082,6 +1035,7 @@
   });
   // (o.fit: off the phone, the message keeps its buttons together, beside the words or on a row under them (fitToastButtons);
   // o.sticky: it stays until its action or its close button is used, or another toast takes its place;
+  // o.whole: sticky too, its words whole with no line clamp, and shown even where the plane has little room (a how-to that has no other place);
   // o.ms: how long an ordinary one stays, 4 s, or 6 s when it has an action; the time stops while the pointer is over the
   // message or the focus is in it)
   const TOAST_DRAG_DISMISS_PX = 32, TOAST_DRAG_NO_PRESS_PX = 8, TOAST_CLICK_EAT_MS = 100;   // (a drag of 32 px dismisses; one of 8 px is no press, and the click after it is eaten for 100 ms)
@@ -1123,13 +1077,14 @@
     const host = $('toastHost');
     if (!host) return;
     host.innerHTML = '';
-    // (data-under-bar: raised while the tall construction bar is open, placeToasts)
-    const underBar = !!document.querySelector('.ph-ctx.tall:not([hidden])');
-    const t = h('div', { class: 'toast', role: 'status', 'data-undo': isUndo ? '' : null, 'data-sticky': o && o.sticky ? '' : null, 'data-under-bar': underBar ? '' : null }, h('span', null, msg));
+    const sticky = !!(o && (o.sticky || o.whole));   // (a whole message is sticky too)
+    // (data-under-bar: raised while the tall construction bar shows, placeToasts)
+    const underBar = !!Phone.shownCtxBar(true);
+    const t = h('div', { class: 'toast', role: 'status', 'data-undo': isUndo ? '' : null, 'data-sticky': sticky ? '' : null, 'data-whole': o && o.whole ? '' : null, 'data-under-bar': underBar ? '' : null }, h('span', null, msg));
     if (actionLabel) t.append(h('button', { class: 'toast-act', onclick: () => { closeToast(t); action(); } }, actionLabel));
-    // (the classic phone's timed message keeps its bar's room for the words and goes by itself; a press on the words closes any)
+    // (a press on the words closes any message, as its × does)
     const rt = document.documentElement.classList;
-    if ((o && o.sticky) || !rt.contains('ph') || rt.contains('sv')) t.append(h('button', { class: 'icon-btn toast-x', 'aria-label': $t('Close'), html: ICONS.close, onclick: () => closeToast(t) }));
+    t.append(h('button', { class: 'icon-btn toast-x', 'aria-label': $t('Close'), html: ICONS.close, onclick: () => closeToast(t) }));
     t.addEventListener('click', (e) => { if (!(/** @type {Element} */ (e.target)).closest('button')) closeToast(t); });
     host.append(t);
     // (a phone's message picks its rows on the next frame: its caller may still add a button, as undoToast's Show alone)
@@ -1144,7 +1099,7 @@
       requestAnimationFrame(() => fitToastButtons(t));
       try { new ResizeObserver(() => { if (t.clientWidth && t.clientWidth !== toastFitW.get(t)) requestAnimationFrame(() => fitToastButtons(t)); }).observe(t); } catch (e) { /* no ResizeObserver */ }
     }
-    if (o && o.sticky) return t;
+    if (sticky) return t;
     let left = (o && o.ms) || (actionLabel ? 6000 : 4000), t0 = performance.now(), timer = 0, held = 0;
     const run = (ms) => { t0 = performance.now(); timer = setTimeout(() => closeToast(t), ms); };
     const hold = (d) => { held += d; if (held === 1 && d > 0) { clearTimeout(timer); left -= performance.now() - t0; } else if (held === 0) run(Math.max(800, left)); };
@@ -1179,12 +1134,11 @@
     return {
       EX, TeX, applyLayout, armOutside, blankState, chainRebuilt, buildShapeList, cauchyCache, closePalette,
       commit, drawScene, dropAllGPU, dropShapeGPU, exLabelSync, exThumbs, exWait, fitPane, focusBack,
-      focusKey, markOpener, morph, nSteps, newShape, onPaneResize, phHold, placePop, popOpenedFrom, rebuild,
+      focusKey, markOpener, morph, nSteps, newShape, onPaneResize, placePop, popOpenedFrom, rebuild,
       setFocus, setSel, setState, snd, sndIsSong, sndPieceHint, sndPlayPiece, sndPtsKey, sndStopPlay, stageMap, touchUI,
       undoToast, viewBox, viewMem, pushShape, pushStep, pushTarget, setShapes, setSteps, setTargets, setParams,
-      setOpt, deleteOpt,
+      setOpt, setDeform,
       tourOn: (ev, f) => tourApi.on(ev, f),
-      svOn: () => SV.on,
       get S() { return S; },
       get TH() { return TH; },
       get clipWin() { return clipWin; }, set clipWin(v) { clipWin = v; },
@@ -1194,7 +1148,6 @@
       get hi() { return hi; },
       get hoverShape() { return hoverShape; }, set hoverShape(v) { hoverShape = v; },
       get paneL() { return paneL; },
-      get paneR() { return paneR; },
       get popEl() { return popEl; }, set popEl(v) { popEl = v; },
       get selected() { return selected; }, set selected(v) { selected = v; },
       get sideDraw() { return sideDraw; }, set sideDraw(v) { sideDraw = v; },

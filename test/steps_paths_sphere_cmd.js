@@ -1,4 +1,4 @@
-// The steps view's paths figure on the Sphere: the shown plane's step has paths too, as on the plane. For Strip to disk
+// The steps view's paths figure on the Sphere: the shown plane's step has paths too, as on the plane. For Strip to disc
 // (planes 1 and 2) shown on the sphere, the paths chosen for the figure (no typesetting) are MIN_PATHS to MAX_PATHS (3 to 18) whose starts are the
 // previous plane's image of z and whose ends the shown plane's, to 1e-9, and the sentence names them; the figure is offered
 // (svPathsFig has a step and the sphere as its surface). Plane 0 has no step before it.

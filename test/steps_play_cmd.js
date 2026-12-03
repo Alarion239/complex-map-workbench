@@ -3,8 +3,7 @@
 // - Loop starts over; K / M play and pause, Esc pauses; ‹ › pause it;
 // - the range: Shift-drag on the thread, Shift+← → on the ring, its × and Esc clear it; play keeps to it;
 // - reduced motion plays a plane every 2 s;
-// - a phone: ▶ ‹ thread ›, a long press on ▶ opens Playback;
-// - without the flag there is no ▶.
+// - a phone: ▶ ‹ thread ›, a long press on ▶ opens Playback.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
@@ -17,7 +16,7 @@ const fnv = (b) => { let h = 0x811c9dc5; for (let i = 0; i < b.length; i++) { h 
 const ns = 'sv' + Date.now();
 const { MOB, CUBE, openChain } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'steps_chain_kit.js'), 'utf8'))({ ev, go, view, settled, PORT });
 // Cayley, then cube's chain with the upper half-plane: z → w₁ (Möbius) → w₂ (cube)
-const open = (w, h, mobile, flag) => openChain({ ns, steps: [MOB, CUBE], w, h, mobile, view: flag ? 'steps' : 'classic', until: `typeof __cmwSteps === 'function'`, max: 30000 });
+const open = (w, h, mobile) => openChain({ ns, steps: [MOB, CUBE], w, h, mobile, view: 'steps', until: `typeof __cmwSteps === 'function'`, max: 30000 });
 const S = () => ev('__cmwSteps()');
 // (a glide: until it lands, at most 15 s on a software renderer)
 const rest = async () => { for (let i = 0; i < 150; i++) { const s = await S(); if (!s.moving) return s; await sleep(100); } return S(); };
@@ -63,7 +62,7 @@ const rateAt = async (speed) => {
   return { rate: steps.length ? +(steps[steps.length >> 1] * 1000 / CLOCK).toFixed(3) : null, n: steps.length };
 };
 // ---- the desktop ----
-await open(1280, 800, false, true);
+await open(1280, 800, false);
 await ctl({ scope: 'all' });
 const d0 = await ev(`(() => { const s = document.getElementById('svStrip'), p = s.querySelector('.sv-play'), n = s.querySelector('.sv-prev'); const rp = p.getBoundingClientRect(); return { play: !!p, before: !!(p.compareDocumentPosition(n) & 4), w: rp.width, h: rp.height, label: p.getAttribute('aria-label'), loop: s.querySelector('.sv-loop').getAttribute('aria-pressed') }; })()`);
 ok('▶ is 44 px, before ‹, labelled Play; Loop is a toggle, off', d0.play && d0.before && d0.w >= 44 && d0.h >= 44 && d0.label === 'Play' && d0.loop === 'false', d0);
@@ -176,7 +175,7 @@ for (let attempt = 0; attempt < 3; attempt++) {
 }
 const mid = { timeout: !(midR && midR.ok), midR };
 ok('pausing mid-glide parks between two planes, nothing plays on', !mid.timeout && pk.play === null && pk.x > 0.2 && pk.x < 0.8, { mid, pk: { play: pk.play, x: pk.x, moving: pk.moving } });
-await ev(`(__cmwExample(3), 1)`); await sleep(2500); await settle(500);
+await ev(`(__cmwExample(${exampleNames().indexOf('Joukowski airfoil')}), 1)`); await sleep(2500); await settle(500);
 const ad = await S();
 ok('… and a state loaded after that is adopted (back on its first plane, not left parked)', Math.abs(ad.x - Math.round(ad.x)) < 1e-9 && ad.i === 0 && !ad.moving, ad);
 // an example loaded under a Play, Loop on: Play stops and the new example's view is adopted (rework on #460)
@@ -185,13 +184,13 @@ await ctl({ go: 0, now: true });
 await ev(`document.querySelector('.sv-loop').getAttribute('aria-pressed') === 'true' || document.querySelector('.sv-loop').click(); 1`);
 await ctl({ play: true });
 await sleep(600);
-await ev(`(__cmwExample(5), 1)`); await sleep(2500); await settle(500);
+await ev(`(__cmwExample(${exampleNames().indexOf('Disc automorphism')}), 1)`); await sleep(2500); await settle(500);
 await adopted();
 const xl = await S();
 ok('an example loaded while playing (Loop on) stops Play and shows its view from the first plane', xl.play === null && xl.i === 0 && Math.abs(xl.x - Math.round(xl.x)) < 1e-9 && !xl.moving, xl);
 await ev(`document.querySelector('.sv-loop').getAttribute('aria-pressed') === 'false' || document.querySelector('.sv-loop').click(); 1`);
 await choose('.sv-speed', 'fast');
-await open(1280, 800, false, true);
+await open(1280, 800, false);
 await ctl({ scope: 'all' });
 
 // loop: it starts over at the end, and stays on
@@ -220,7 +219,7 @@ ok('Shift-drag from z to w₁ marks the range: steps 1…1, planes 0…1', r1.ra
 ok('… and it did not move the view', r1.i === 0 && r1.x === 0, r1);
 const bd = await ev(`(() => { const b = document.querySelector('.sv-band'); return { hidden: b.hidden, label: b.getAttribute('aria-label'), x: document.querySelector('.sv-bandx').getAttribute('aria-label'), vt: document.querySelector('.sv-thumb').getAttribute('aria-valuetext') }; })()`);
 ok('the band shows, the clear button and the ring name it', !bd.hidden && /w₁/.test(bd.label) && bd.x === 'Clear the range' && /range z to w₁/.test(bd.vt), bd);
-ok('the range is saved as S.homRange', JSON.stringify((await S()).homRange) === '[1,1]', (await S()).homRange);
+ok('the range is saved as S.sv.range', JSON.stringify((await S()).homRange) === '[1,1]', (await S()).homRange);
 await ctl({ play: true });
 // (until it has played: a play of a chain whose frames are slow waits first while they are drawn ahead, #1339, and moving counts the wait)
 const e3 = await until('!__cmwSteps().moving');
@@ -276,7 +275,7 @@ await ctl({ play: false });
 await send('Emulation.setEmulatedMedia', { features: [] });
 
 // ---- a phone: ▶ ‹ thread ›; a long press on ▶ opens Playback ----
-await open(390, 844, true, true);
+await open(390, 844, true);
 const ph = await ev(`(() => { const s = document.getElementById('svStrip'), v = (q) => { const e = s.querySelector(q), r = e.getBoundingClientRect(); return { show: getComputedStyle(e).display !== 'none', w: r.width, h: r.height, l: r.left }; }; return { play: v('.sv-play'), prev: v('.sv-prev'), next: v('.sv-next'), speed: v('.sv-speed'), loop: v('.sv-loop'), sw: s.scrollWidth, cw: s.clientWidth }; })()`);
 ok('phone: ▶ ‹ thread › at 44 px, the speed and Loop not on the strip, no sideways scroll', ph.play.show && ph.play.w >= 44 && ph.play.h >= 44 && ph.play.l < ph.prev.l && !ph.speed.show && !ph.loop.show && ph.sw <= ph.cw + 1, ph);
 await ev(`(() => { const b = document.querySelector('.sv-play'); const o = { pointerType: 'touch', pointerId: 7, bubbles: true, isPrimary: true }; b.dispatchEvent(new PointerEvent('pointerdown', o)); })(); 1`);
@@ -313,7 +312,7 @@ ok('phone: the band\'s × is 44 px and a tap at its centre lands on it', hp.hit 
 await ctl({ range: null });
 
 // ---- a narrow phone (360): the range's × stays inside the screen, even at the last plane ----
-await open(360, 740, true, true);
+await open(360, 740, true);
 await ctl({ range: [0, 1] }); await settle(400);
 { const cd = await chipHit(); ok('360 px: the × (a 44 px box, its 24 px circle) touches no step chip', cd.size[0] >= 43.5 && cd.over.length === 0, cd); }
 // a tap 3 px inside the top edge of the chip or the node under the ×'s box is the chip's or the node's, not the ×'s
@@ -324,9 +323,7 @@ const nw = await ev(`(() => { const x = document.querySelector('.sv-bandx'), r =
 ok('360 px: the × is 44×44, inside the screen, and hit-tests on itself, with the range ending on the last plane', nw.l >= 0 && nw.r <= nw.iw + 0.5 && nw.w >= 43.5 && nw.h >= 43.5 && nw.hit, nw);
 await ctl({ range: null });
 
-// ---- with ?view=classic: no ▶ ----
-await open(1280, 800, false, false);
-ok('with ?view=classic there is no ▶ and no band', await ev(`!document.querySelector('.sv-play') && !document.querySelector('.sv-band')`), 'classic');
+// (standards-ok: the steps view only, #998: ?view=classic opens the steps view, phone_classic_gone_cmd)
 
-info.checks = 'play along the thread: ▶, the speed, loop, keys, range (Shift-drag, ring keys, clear), reduced motion, phone sheet, classic';
+info.checks = 'play along the thread: ▶, the speed, loop, keys, range (Shift-drag, ring keys, clear), reduced motion, phone sheet';
 return { pass: fails.length === 0, fails, info };
