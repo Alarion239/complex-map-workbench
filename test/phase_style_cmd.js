@@ -15,7 +15,7 @@ const fresh = async (w, h, mobile, lang, state) => {
   const ns = 'pstyle' + w + (lang || '') + (Date.now() % 1000000);
   await load(ns, state || ST);
   if (lang) { await go(`${U}?ns=${ns}&lang=${lang}`); await sleep(2500); }
-  await ev(`__cmwSetMain('phase'); 1`); await settle(800);
+  await ev(`__cmwSteps({ surf: 'plane', scope: 'all' }); 1`); await settle(800);
 };
 const btn = () => ev(`(() => { const b = document.getElementById('styleBtn'); if (!b) return null; const r = b.getBoundingClientRect(); return { vis: !b.hidden && r.width > 0, label: (b.querySelector('.hw') || {}).textContent, disabled: b.getAttribute('aria-disabled'), tip: b.getAttribute('data-tip'), r: [r.left, r.right], top: document.querySelector('.top').getBoundingClientRect().right, over: document.querySelector('.top').scrollWidth > document.querySelector('.top').clientWidth + 1 }; })()`);
 
@@ -32,14 +32,14 @@ await ev(`document.querySelector('#dcSeg button[data-v="modulus"]').click()`); a
 ok('a click on a style there sets it (one click, no pop-up)', (await dc()) === 'modulus' && !(await ev(`!!document.querySelector('.disp-btn')`)), await dc());
 await ev(`document.querySelector('#dcSeg button[data-v="grid"]').click()`); await settle(500);
 ok('and again', (await dc()) === 'grid', await dc());
-await ev(`__cmwSetMain('land'); 1`); await settle(700);
+await ev(`__cmwSteps({ surf: 'land' }); 1`); await settle(700);
 ok('Landscape: still no style control in the top bar', !(await hdrStyle()).id, await hdrStyle());
 
 // ---- phone: the Display sheet's first row (#247: the styles' own row of glyphs in the flat Phase view, one tap each; the
 // chip, with its menu, in the Landscape, where it says where the styles live)
 for (const [w, lang] of [[360, ''], [390, ''], [360, 'ru'], [390, 'ru']]) {
   await fresh(w, 780, true, lang);
-  await ev(`__cmwSetMain('phase'); 1`); await settle(600);
+  await ev(`__cmwSteps({ surf: 'plane', scope: 'all' }); 1`); await settle(600);
   await ev(`Phone.open('display')`); await settle(900);
   const c = await ev(`(() => { const e = document.getElementById('dcSeg'); if (!e || !e.getClientRects().length) return null; const v = e.closest('.ph-vopts'), r = e.getBoundingClientRect(), s = e.closest('.ph-sheet, .ph-sb').getBoundingClientRect(), ch = document.querySelector('.ph-style'); return { first: !!v && e.closest('.ph-grp').querySelector(':scope > :not(h3)') === e && (!v.querySelector('.sv-sheet-scope') || v.firstElementChild.contains(v.querySelector('.sv-sheet-scope'))) && [...v.parentElement.children].filter((x) => x.getClientRects().length)[0] === v, l: r.left, rr: r.right, sl: s.left, sr: s.right, minH: Math.min(...[...e.children].map((b) => b.getBoundingClientRect().height)), chip: !!ch && ch.getClientRects().length > 0 }; })()`);
   ok(`phone ${w} ${lang || 'en'}: the Display sheet's style row leads its group (the scope switch above it in the steps view), whole and inside the sheet, no chip beside it`, c && c.first && c.l >= c.sl - 1 && c.rr <= c.sr + 1 && c.minH >= 44 && !c.chip, c);

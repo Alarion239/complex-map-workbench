@@ -1,15 +1,14 @@
 'use strict';
 // Which view each browser suite tests. The page has one view, the steps view, and opens it whatever ?view= says (#998).
 // Every runnable suite (ci/browser_shards.js) has exactly one entry; `node ci/browser_shards.js check` fails without
-// one. ci/browser.js runs a suite tagged port with CMW_VIEW=classic, and the kit's pin (test/cdp_kit/pin_view.js) then
-// adds ?view=classic to its URLs, which the page ignores.
+// one.
 //   steps()               runs in the steps view, and its source asks for it (?view=steps, or the chain kit)
 //   steps({ pin: true })  runs in the steps view, and its URLs name no view
 //   port(area, note)      a suite written for the classic views whose rows still wait on their owner's port (the note
 //                         says what it waits on): area is the worker group that ports it (#620's breakdown)
 // Areas: interact (the plane, the thread, editing, the keyboard), phone, words (the tour, the examples' lines, the
 // languages), export, geometry (constructions, sheets), render (the GPU pictures, regions, globes), sound, engine (no
-// view of its own: dropping the pin is the port).
+// view of its own).
 //   node ci/suite_views.js            the steps suites, and the port list grouped by area
 const steps = (o = {}) => ({ view: 'steps', pin: !!o.pin });
 const port = (area, note) => ({ view: 'port', area, note: note || '' });
@@ -25,7 +24,6 @@ const VIEWS = {
   'sv_cut_keeps_view_cmd.js': steps(),
   'sv_cut_curve_sphere_cmd.js': steps(),
   'sv_cut_ring_dash_cmd.js': steps(),
-  'pin_view_cmd.js': steps({ pin: true }),   // (the pin itself: it opens no URL that names the steps view)
   'canvas_plane_names_cmd.js': steps(),
   'led_a11y_cmd.js': steps({ pin: true }),
   'tooltip_place_cmd.js': steps({ pin: true }),

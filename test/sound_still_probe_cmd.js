@@ -16,6 +16,8 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const settle = async (ms = 400) => { await sleep(ms); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); };
 const W = (side, re, im) => ev(`__cmwW2S('${side}', ${re}, ${im})`);
 const snd = () => ev('__cmwSound()');
+// a view of X as the classic views named it, shown in the steps view (test/lib/sound_kit.js)
+const { surface } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'sound_kit.js'), 'utf8'))({ ev });
 const count = (list, name) => list.filter((x) => x === name).length;
 // cues made (names) and the voice's update calls ([time, arg in turns, ln|F|, morph.T then]); both cleared on read
 const spy = () => ev(`(() => {
@@ -33,7 +35,7 @@ const ns = 'sndstill' + Date.now();
 const POW5 = { steps: [{ type: 'custom', params: { expr: 'z^5', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 120 } };
 await view(1440, 900, false);
 await loadHere(ns, POW5);
-await ev(`__cmwSetMain('phase')`); await settle(900);
+await surface('phase'); await settle(900);
 logs();
 // a real click away from the controls (the activation the engine waits for), then sound on with Hear F
 await click(5, 300); await settle(200);
@@ -47,7 +49,7 @@ const th = 170 * Math.PI / 180, Z = [1.2 * Math.cos(th), 1.2 * Math.sin(th)];
 // pointer or the step's fields would): the tone follows each frame; the zero circling the probe once rings one bell;
 // the zero passing under the probe pings once
 await loadHere(ns, { steps: [{ type: 'zp', params: { a: '1', zeros: '0.5, -1', poles: '' }, on: true }], srcView: { cx: 0, cy: 0, s: 120 } });
-await ev(`__cmwSetMain('phase')`); await settle(900);
+await surface('phase'); await settle(900);
 await click(5, 300); await settle(200);
 await spy();
 {
@@ -90,7 +92,7 @@ await spy();
 // same place gives (Phase → Landscape → Phase; X → Y) (review snddef-2/8); then Esc, and a layout change brings no tone
 // back while the pointer stays still (review snddef-1)
 await loadHere(ns, POW5);
-await ev(`__cmwSetMain('phase')`); await settle(900);
+await surface('phase'); await settle(900);
 await click(5, 300); await settle(200);
 await ev(`Sound.set({ on: true, vol: 0.7, ui: true, events: true, sonify: true }, { quiet: true }); await new Promise((r) => setTimeout(r, 500)); __cmwSet('loop', false); 1`);
 await spy();
@@ -98,10 +100,10 @@ await spy();
   const p = await W('L', ...Z);
   await move(p[0] + 3, p[1]); await sleep(40); await move(p[0], p[1]); await settle(1900);
   const same = async () => { const a = (await snd()).rest; await move(p[0], p[1]); await settle(300); const b = (await snd()).rest; return { a, b, px: a && b && a.src === b.src ? +(Math.hypot(a.z[0] - b.z[0], a.z[1] - b.z[1]) * 120).toFixed(2) : null }; };
-  const steps = [['land', `__cmwSetMain('land')`, 1200], ['phase', `__cmwSetMain('phase')`, 1200], ['xy', `__cmwSetMain('xy')`, 1200]];
+  const steps = [['land', 1200], ['phase', 1200], ['xy', 1200]];
   R.repick = {};
-  for (const [name, act, ms] of steps) {
-    await ev(act);
+  for (const [name, ms] of steps) {
+    await surface(name);
     // (the first Landscape takes its programs' link: the re-pick is read once the page is quiet)
     await sleep(ms); await settled();
     R.repick[name] = await same();
@@ -109,18 +111,18 @@ await spy();
   // (px: the distance in X at 120 px per unit, the scale of srcView)
   for (const [name, o] of Object.entries(R.repick)) ok(`H re-pick after ${name}: the point under the pointer`, o.a && o.b && o.px != null && o.px < 0.5, o);
   // Esc at rest, then another view: no voice update, no rest
-  await ev(`__cmwSetMain('phase')`); await settle(900);
+  await surface('phase'); await settle(900);
   const q = await W('L', ...Z);
   await move(q[0] + 3, q[1]); await sleep(40); await move(q[0], q[1]); await settle(600);
   await key('Escape'); await settle(100); await take();
-  await ev(`__cmwSetMain('land')`); await sleep(1200);
+  await surface('land'); await sleep(1200);
   const e2 = await take(), s2 = await snd();
   R.escLayout = { viewSets: e2.vset.length, viewRest: s2.rest };
   ok('H Esc, then another view: no tone while the pointer stays still', e2.vset.length === 0 && !s2.rest, R.escLayout);
   await move(q[0] + 20, q[1]); await settle(400);
   const e3 = await take();
   ok('H after Esc, the pointer moves: the tone is back', e3.vset.length >= 1 && !!(await snd()).rest, { sets: e3.vset.length });
-  await ev(`__cmwSetMain('phase')`); await settle(600);
+  await surface('phase'); await settle(600);
 }
 
 const exc = logs().filter((l) => l.t === 'EXC' || /Uncaught|TypeError|ReferenceError/.test(l.m || ''));

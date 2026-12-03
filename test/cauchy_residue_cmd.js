@@ -27,7 +27,7 @@ const open = async (shapes, steps) => {
   await settle(1200);
   // (the steps view offers Cauchy while z is the colour plane: the curve lies on z)
   await ev(`typeof __cmwSteps === 'function' && __cmwSteps().on ? (__cmwSteps({ T: 0 }), 1) : 0`);
-  await ev(`__cmwSetMain('phase'); __cmwSelect('s1'); document.querySelector('[id="dcSeg"] [data-v="cauchy"]').click(); 1`);
+  await ev(`__cmwSteps({ surf: 'plane', scope: 'all' }); __cmwSelect('s1'); document.querySelector('[id="dcSeg"] [data-v="cauchy"]').click(); 1`);
   await settle(1500);
 };
 // the plane's pixels (the left pane's canvas box), as PNG data

@@ -16,15 +16,9 @@
   window.__cmwFigureState = () => figureState();   // what a link or a scene file carries
   // o.keepClip (srcView): leave clipWin where it was; otherwise it follows the new view as after a pan or zoom
   window.__cmwSet = (k, v, o) => {
-    // the saved view fields (the suites set rightMode in many scenes): applied through the migration table,
-    // on top of the old fields that name the current view (panels.md 10)
-    if (Views.LEGACY.includes(k)) {
-      const o = Object.assign(Views.toLegacy(S.view, S.dc, S.landPlain), { [k]: v, dc: S.dc });
-      Views.migrate(o);
-      setOpt('view', o.view); setOpt('dc', o.dc); setOpt('landPlain', !!o.landPlain);
-      applyLayout(); viewChanged('L'); viewChanged('R');
-      return;
-    }
+    // (a classic view field, rightMode and the like, names no view of the page and sets nothing: a saved state's are
+    // read through the migration table when it loads, and the steps view's own are set through __cmwSteps)
+    if (Views.LEGACY.includes(k)) return;
     if (k === 'view') { setOpt('view', Views.clean(v)); applyLayout(); viewChanged('L'); viewChanged('R'); return; }
     if (k === 'range' || k === 'all' || k === 'paths') { setDeform(k, v); requestRender('L', 'R'); return; }   // (the deformation's settings, in S.sv)
     // (their old top-level names are read by no code: a suite that sets one would test nothing, so it fails here)
@@ -37,13 +31,9 @@
   // zoom's sourceViewChanged, 200 ms after the last change, or at pointer-up), or a plane's or a globe camera's tween
   // running; a suite waits for it to be false instead of sleeping (test/lib/wait_kit.js viewsQuiet)
   window.__cmwViewsBusy = () => !!(sourceViewChanged.pending || tweens.length || camTweens.length);
-  // the panes' views; setView(side, surf) and setPhase(on) as the controls and keys call them
+  // the view the page's state holds; setPhase(on) as the Phase key calls it
   window.__cmwView = () => Views.clean(S.view);
-  // (X's surface 'land' is the Landscape view; Plane or Sphere on X from the Landscape opens X → Y)
-  window.__cmwSetView = (side, surf) => { if (side === 'L' && surf === 'land') return setMain('land'); if (side === 'L' && lLand()) setMain('xy'); return setView(side, surf); };
   window.__cmwSetPhase = (on) => setPhase(on);
-  // merged views (merged-views.md): the top bar's view ('xy' | 'phase' | 'land') and the layout the panes are in
-  window.__cmwSetMain = (m) => setMain(m);
   // a shape's own colour as its curve is drawn (its ink's edge), as a hex string
   /** @type {any} */ (window).__cmwInk = (id) => { const s = S.shapes.find((x) => x.id === id); return s ? shapeInk(s).edge : null; };
   /** @type {any} */ (window).__cmwToast = (msg, label, o) => toast(msg, label, () => {}, false, o);   // (a message with an optional action that does nothing)
@@ -210,8 +200,7 @@
   // (SPEC 10.6, 12.4 (h)) the figure export of X's panel (opt: {widthIn, caption, alive}), and X drawn off-screen at
   // print size (a PNG data URL)
   window.__cmwBuildFigure = (opt) => buildFigure(Object.assign({ widthIn: 7, caption: false }, opt || {}));
-  // the deformation's range (__cmwMorph) and the screen's path selection
-  // kind 'H' (the image side at T), 'H0', 'F' (the chain), 'cpuMap' (a map spec's
+  // the maps at points: kind 'H' (the image side at T), 'H0', 'F' (the chain), 'cpuMap' (a map spec's
   // CPU twin; spec.sheet n > 0: on the nth of the other sheets' copies of the last glide frame, svGlideSheets, its steps
   // and its stage maps): pts [[x, y]] -> [[re, im]] (null for a non-finite value), or null for a copy the frame did not draw
   window.__cmwEval = (kind, specOrT, pts) => {
@@ -229,8 +218,6 @@
     return at(F);
   };
   window.__cmwRange = () => ({ stored: homRange() ? JSON.parse(JSON.stringify(homRange())) : null, ok: homRangeOk(), stops: HR.stops(S), start: rangeStart('text'), parts: rangeParts() });
-  // the deformation's bracket (range: null is every step) and the time the steps view keeps in morph.T
-  window.__cmwMorph = (o) => { if (o && 'range' in o) setHomRange(o.range, { preview: !!o.preview }); return { T: morph.T }; };
   // the step glide: press ‹ (d -1) or › (+1) as the phone's chain row does; read where it is
   /** @type {any} */ (window).__cmwGlide = (d) => { if (d) glideStep(d); return { open: morph.open, T: trans.glide ? glide.x : morph.T, x: glide.x, v: glide.v, target: glide.target, moving: glide.moving(), since: glide.since, max: morphLen(), playing: morph.playing, peek: trans.glide, at: trans.at, stage: rightStage(), yHtml: yHtml() }; };
   // paths-aesthetics (test/deform_nat_cmd.js): the screen's kept paths measured in its px. seg: the longest drawn

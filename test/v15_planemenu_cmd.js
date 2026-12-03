@@ -127,17 +127,17 @@ ok('Delete removes the circle', !(await H('shapes()')).some((s) => s.id === 's2'
 await undo();
 ok('undo brings it back', (await H('shapes()')).some((s) => s.id === 's2'));
 // the landscape and Phase over empty X: nothing (standards-ok: the page has no Y pane; a right-click on it has no plane to land on)
-await ev(`__cmwSetMain('land'), 1`); await settle(1500);
+await ev(`__cmwSteps({ surf: 'land' }), 1`); await settle(1500);
 let L = await paneRect('L');
 await rclick(L.cx, L.cy + 40);
 ok('Landscape: nothing', !(await anyMenu()), await menu());
 await closeAll();
-await ev(`__cmwSetMain('phase'), 1`); await settle(1200);
+await ev(`__cmwSteps({ surf: 'plane', scope: 'all' }), 1`); await settle(1200);
 p = await w2s('L', 1.3, 0.9);
 await rclick(p[0], p[1]);
 ok('Phase, empty: nothing', !(await anyMenu()), await menu());
 await closeAll();
-await ev(`__cmwSetMain('xy'), 1`); await settle(800);
+await ev(`__cmwSteps({ surf: 'plane', scope: 'in' }), 1`); await settle(800);
 await grab();
 
 // ---------------------------------------------------------------------------------------------------------------

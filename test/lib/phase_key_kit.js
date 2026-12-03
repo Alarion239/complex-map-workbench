@@ -1,5 +1,7 @@
-// What the two Phase-key suites share: opening the app with a recurrence at a width and language, and the probe of the
-// colour key's place. An expression for eval in a suite: `const { openApp, probe } = eval(fs.readFileSync(...))({ ev, go, view, sleep, DIR })`.
+// What the two Phase-key suites share: opening the app with a recurrence at a width and language, the probe of the
+// colour key's place, and surface(m), which shows what the classic views called m in the steps view (test/lib/sound_kit.js's,
+// re-exported). An expression for eval in a suite:
+// `const { openApp, probe, surface } = eval(fs.readFileSync(...))({ ev, go, view, sleep, DIR })`.
 ({ ev, go, view, sleep, DIR }) => {
 const settle = async (ms = 400) => { await sleep(ms); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -22,5 +24,6 @@ const probe = () => ev(`(() => {
   return { onPlot: leg.parentNode === plot, inHead: !!leg.parentNode.classList && leg.parentNode.classList.contains('pane-head'), hidden: leg.hidden, shown: getComputedStyle(cv).display !== 'none' && c.w > 0,
     top: Math.round(c.t - p.t), right: Math.round(p.r - c.r), inside: c.l >= p.l && c.r <= p.r && c.t >= p.t, hits, cls: leg.className, aria: leg.getAttribute('aria-label') || '' };
 })()`);
-  return { openApp, probe, settle };
+const { surface } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'sound_kit.js'), 'utf8'))({ ev });
+  return { openApp, probe, settle, surface };
 }
