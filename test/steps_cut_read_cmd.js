@@ -72,8 +72,9 @@ const REF_PHASE_R = 0.6;
 const REF_A1_PX = 2;
 // (a pixel of the mesh frame brighter than every pixel about it in the exact frame (its 3 x 3), by more than BRIGHT_SUM
 // levels summed over the channels: a line the exact picture has not, as the colouring's footprints washed out along a
-// lip draw (from dw / w, where a quad's w lies on two sheets: measured 450 and 264 on the square root and the logarithm
-// without the lip's yield to the strips). At opacity 1, measured 11, 18 and 0 such pixels)
+// lip draw. At opacity 1, measured 11, 18 and 0 such pixels; with the lip's yield to the strips left out, so that the
+// pixels by the lip are the meshes' own, 34 and 24 (footprints from dw / w, where a quad's w lies on two sheets: 438
+// and 269))
 const BRIGHT_SUM = 48, BRIGHT_MAX = 150;
 // (each chain: cut, its source cut's angle in degrees, where the reference leaves out a point on it and its control
 // flips one beside it; sing, its branch points in plane z, where the reference seeds and holds Newton's steps; state, a
@@ -139,10 +140,12 @@ const open = async (c, ex, tag, pre) => {
   await settled({ max: 20000 });
 };
 // (page code, before the chain's programs compile: keeps the fragment stages of the carried programs that read at the
-// centroid (dcolorK's) in __carrySrc)
-const SRC_WATCH = `(() => { const P = WebGL2RenderingContext.prototype, f = P.shaderSource, keep = window.__carrySrc = []; P.shaderSource = function (s, src) { if (src.includes('dcolorK(')) keep.push(src); return f.call(this, s, src); }; return 1; })()`;
-const measure = async (c, ex, { exactU = GLIDE_U, meshU = GLIDE_U, fault = false, alpha1 = false } = {}) => {
-  await open(c, ex, 'regcut', alpha1 ? SRC_WATCH : fault ? `(() => { const P = WebGL2RenderingContext.prototype, f = P.shaderSource; P.shaderSource = function (s, src) { return f.call(this, s, src.replace('vec2 sa = vP;', 'vec2 sa = vP + ${READ_SHIFT_PX}.0 * dFdx(vP);')); }; return 1; })()` : '');
+// centroid (dcolorK's) in __carrySrc; with noYield the lip's yield to the strips (LIP_YIELD_FS) left out of every
+// program, counted in __yieldOff)
+const YIELD_DISCARD = 'abs(lac) < uLipYield.w * lpz) discard;';
+const srcWatch = (noYield) => `(() => { const P = WebGL2RenderingContext.prototype, f = P.shaderSource, keep = window.__carrySrc = []; window.__yieldOff = 0; P.shaderSource = function (s, src) { if (${noYield} && src.includes(${JSON.stringify(YIELD_DISCARD)})) { src = src.replace(${JSON.stringify(YIELD_DISCARD)}, 'false) discard;'); window.__yieldOff++; } if (src.includes('dcolorK(')) keep.push(src); return f.call(this, s, src); }; return 1; })()`;
+const measure = async (c, ex, { exactU = GLIDE_U, meshU = GLIDE_U, fault = false, alpha1 = false, noYield = false } = {}) => {
+  await open(c, ex, 'regcut', alpha1 ? srcWatch(noYield) : fault ? `(() => { const P = WebGL2RenderingContext.prototype, f = P.shaderSource; P.shaderSource = function (s, src) { return f.call(this, s, src.replace('vec2 sa = vP;', 'vec2 sa = vP + ${READ_SHIFT_PX}.0 * dFdx(vP);')); }; return 1; })()` : '');
   await ev(`${alpha1 ? "__cmwSet('alpha', 1); " : ''}__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); __cmwSteps({ scope: 'all', surf: 'plane', park: ${exactU} }); 1`);
   await keep(`${c.example}: the exact frame is drawn`, 'exact');
   const exact = await ev('__cmwSteps().glide.path');
@@ -168,7 +171,7 @@ const measure = async (c, ex, { exactU = GLIDE_U, meshU = GLIDE_U, fault = false
       if (sum(M, x, y) > e + ${BRIGHT_SUM}) bright++;
     }
     const src = window.__carrySrc || [], at = (t, k) => t.indexOf(k), order = src.filter((t) => at(t, 'sa += vPk - vP;') >= 0 && at(t, 'uLipYield.z') > at(t, 'sa += vPk - vP;')).length;
-    return { n, max, over: +(over / n).toFixed(4), bright, order: [order, src.length], band: { n: bn, max: bmax, over: +(bover / bn).toFixed(4), seam: +(sn / Math.max(1, bn + sn)).toFixed(4) } };
+    return { n, max, over: +(over / n).toFixed(4), bright, order: [order, src.length], yieldOff: window.__yieldOff || 0, band: { n: bn, max: bmax, over: +(bover / bn).toFixed(4), seam: +(sn / Math.max(1, bn + sn)).toFixed(4) } };
   })()`);
   r.paths = [exact, mesh];
   return r;
@@ -248,6 +251,12 @@ for (const c of CUTS) {
   // yields by its centre, as the strips' cover; a saved state's programs compile before the watch)
   if (!c.state) ok(`${c.example} at opacity 1: every carried program that reads at the centroid moves sa to the centre (sa += vPk - vP) before the lip's yield reads it`, r1.order[1] > 0 && r1.order[0] === r1.order[1], r1.order);
   ok(`${c.example} at opacity 1: at most ${BRIGHT_MAX} pixels of the mesh frame brighter than every pixel about them in the exact frame, by more than ${BRIGHT_SUM} levels`, r1.bright <= BRIGHT_MAX, r1);
+  // (and with the lip's yield left out, so that the pixels by the lip are the meshes' own: the footprints' guard)
+  if (!c.state) {
+    const rY = await measure(c, ex, { alpha1: true, noYield: true });
+    info[`${c.example} (opacity 1, the lip's yield left out)`] = { over: rY.over, bright: rY.bright, yieldOff: rY.yieldOff };
+    ok(`${c.example} at opacity 1, the lip's yield to the strips left out: at most ${BRIGHT_MAX} pixels of the mesh frame brighter than every pixel about them in the exact frame, by more than ${BRIGHT_SUM} levels`, rY.yieldOff > 0 && rY.bright <= BRIGHT_MAX, rY);
+  }
   const wrongU = await measure(c, ex, { exactU: WRONG_U });
   info[`${c.example} (control: the exact picture at u = ${WRONG_U})`] = wrongU;
   ok(`${c.example} (control): the mesh frame against the exact picture at u = ${WRONG_U}: more than ${CONTROL_MIN_FRAC * 100} % of the pixels over ${TOL} levels`, wrongU.over > CONTROL_MIN_FRAC, wrongU);
