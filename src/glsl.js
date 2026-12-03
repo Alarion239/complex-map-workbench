@@ -318,7 +318,7 @@ vec2 cx_mobpathu(vec2 u, float t, bool inv, vec4 p0, vec4 p1, vec4 p2, vec4 p3, 
     const BARE = ['asin', 'atan'];
     let out = '';
     for (const [nm, [bi, c]] of Object.entries(SER)) {
-      const series = `  vec2 a2 = cmul(a, a);\n  vec2 s = vec2(${lit(c[5])}, 0.0);\n${c.slice(0, 5).reverse().map((x) => `  s = vec2(${lit(x)}, 0.0) + cmul(a2, s);\n`).join('')}  return a + cmul(a, cmul(a2, s));\n`;
+      const series = `  vec2 a2 = cmul(a, a);\n  vec2 s = vec2(${lit(c[5])}, 0.0);\n${[4, 3, 2, 1, 0].map((i) => `  s = vec2(${lit(c[i])}, 0.0) + cmul(a2, s);\n`).join('')}  return a + cmul(a, cmul(a2, s));\n`;
       const guarded = `vec2 cx_${nm}S(vec2 a) {\n  if (dot(a, a) >= 0.01) return ${bi}(a);\n`;
       out += BARE.includes(nm) ? `vec2 cx_${nm}P(vec2 a) {\n${series}}\n${guarded}  return cx_${nm}P(a);\n}\n` : `${guarded}${series}}\n`;
     }
