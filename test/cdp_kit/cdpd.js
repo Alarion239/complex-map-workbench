@@ -445,8 +445,26 @@ H.exampleNames = () => require(path.join(DIR, '..', '..', 'ci', 'steps_scenes.js
       let out;
       FAULTS.length = 0; FAULT.gone = 0;
       try {
+        let HW = H, prof = null, t0 = 0;
+        if (process.env.CMW_PROF_FILE) {
+          // (CMW_PROF_FILE: where a suite's time goes. Each kit call is timed by name, the outermost only, so a call a call makes is not counted
+          // twice; a line of JSON per command file is appended to that file: the wall time, {name: [calls, ms]} and __slow, the calls over 1.5 s)
+          prof = {}; let depth = 0; t0 = Date.now(); HW = {};
+          for (const [k, v] of Object.entries(H)) {
+            if (typeof v !== 'function') { HW[k] = v; continue; }
+            HW[k] = (...a) => {
+              const outer = depth === 0, t = Date.now(); depth++;
+              const done = () => { depth--; if (outer) { const ms = Date.now() - t, r = prof[k] || (prof[k] = [0, 0]); r[0]++; r[1] += ms; if (ms > 1500) (prof.__slow || (prof.__slow = [])).push([ms, k, JSON.stringify(a).slice(0, 110)]); } };
+              let res;
+              try { res = v(...a); } catch (e) { done(); throw e; }
+              if (res && typeof res.then === 'function') return res.then((x) => { done(); return x; }, (e) => { done(); throw e; });
+              done(); return res;
+            };
+          }
+        }
         const fn = new (Object.getPrototypeOf(async function () {}).constructor)(...Object.keys(H), body);
-        out = await fn(...Object.values(H));
+        out = await fn(...Object.values(HW));
+        if (prof) fs.appendFileSync(process.env.CMW_PROF_FILE, JSON.stringify({ file: f, wall: Date.now() - t0, prof }) + '\n');
       } catch (e) { out = { __daemonError: String(e && e.stack || e) }; }
       const unread = FAULTS.filter((x) => !x.handled).map((x) => x.what);
       if (unread.length && out && typeof out === 'object' && !Array.isArray(out)) out.kitFaults = unread;
