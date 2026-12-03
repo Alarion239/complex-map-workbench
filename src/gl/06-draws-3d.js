@@ -256,7 +256,11 @@
   // (LAND_CARRY_TF_VS), then the normals of the moved points (LAND_CARRY_NRM_VS). Both passes run every frame (the
   // places change with the glide, and the scale with them); no edge passes and no refinement: those are the rest
   // frame's, when the glide arrives
+  // landCs: the box's grid of each size drawn lately (N points a side: a glide's frames on the move draw fewer than
+  // its frames at rest, svLandMoveCells), the last two kept, so a glide's start and stop reuse their textures; landC
+  // the one drawn last
   let landC = null;
+  const landCs = new Map();
   // the height step over which a carried triangle is left out (LAND_CARRY_VS): 0.3 H for Re F and Im F (modes 2 to 7) when
   // the carry c's height can cut (cutModeOf over its stages (s, hT] in the chain info of the program drawing it), where Re F
   // and Im F step; none otherwise, as at rest: a height without a cut is continuous, and its steep walls are drawn
@@ -269,8 +273,10 @@
     const c = st.carry, b = st.box, sb = c.src || b, bytes = N * N * 16;
     const P1 = program('landCarryTF', c.map), P2 = program('landCarryNrm');
     if (!o && (!landC || landC.N !== N)) {
-      if (landC) { for (const t of [landC.tex1, landC.tex2]) gl.deleteTexture(t); rfFree(landC); freeScratch(landC); }
-      landC = { N, tex1: floatTex(), tex2: floatTex() };
+      if (landC) { rfFree(landC); freeScratch(landC); }
+      landC = landCs.get(N) || { N, tex1: floatTex(), tex2: floatTex() };
+      landCs.delete(N); landCs.set(N, landC);
+      for (const [n, g] of landCs) if (landCs.size > 2) { for (const t of [g.tex1, g.tex2]) gl.deleteTexture(t); landCs.delete(n); }
     }
     const out = o || landC;
     if (o && out.N !== N) { if (out.tex1) { for (const t of [out.tex1, out.tex2]) gl.deleteTexture(t); rfFree(out); freeScratch(out); } Object.assign(out, { N, tex1: floatTex(), tex2: floatTex() }); }
@@ -855,7 +861,7 @@
     const mu = st.mu > 0 ? st.mu : 1;
     landHComp = mode === 4 || mode === 5 ? clamp(+st.heightComp || 0, 0, 1) : 0;
     const hComp = landHComp;
-    const N = clamp(Math.round(st.cells || 256), 32, 512);
+    const N = clamp(Math.round(st.cells || 256), 32, 513);
     const dpr = st.dpr || Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
     const C = landColors(st);
     const material = MATERIALS[st.material] ?? (st.style === 'classic' ? 0 : 0);
@@ -1086,10 +1092,14 @@
         };
         // (a grid's refined cells, drawn with its base cells: carryRefDraw)
         const { refOn, drawRefined } = carryRefDraw(Pc);
+        // (a box grid's stride: st.stride (2 to 16) in a glide's frame on the move, over a grid whose count of cells it
+        // divides, its heights and normals at every point (LAND_CARRY_VS's uStride); its refinement is a still frame's,
+        // so none)
+        const strideOf = (o) => (st.stride > 1 && st.stride <= 16 && !o.standIn && (o.N - 1) % st.stride === 0 ? st.stride : 1);
         // (a patch about a pole or branch point of the glide's map (CARRY_Z), or a far patch; base: its base cells alone,
         // unrefined)
         const drawPatch = (p, base = false) => {
-          polarUniforms(Pc, p.polar, true); wallUniforms(Pc, p.polar, p.N); u1i(Pc, 'uN', p.N); u4f(Pc, 'uDup', ...(p.polar.dup || [0, 0, 0, 0])); u1i(Pc, 'uGap', gapOf(p.polar, p.N));
+          polarUniforms(Pc, p.polar, true); wallUniforms(Pc, p.polar, p.N); u1i(Pc, 'uN', p.N); u1i(Pc, 'uStride', 1); u4f(Pc, 'uDup', ...(p.polar.dup || [0, 0, 0, 0])); u1i(Pc, 'uGap', gapOf(p.polar, p.N));
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, p.o.tex1);
           gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, p.o.tex2);
           refOn(base ? {} : p.o, p.N);
@@ -1136,7 +1146,7 @@
           gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, h.o.tex2);
           u1i(Pc, 'uN', h.o.N);
           const k = band ? 2 : 1, of = k * COPY_OFF[0], ou = k * COPY_OFF[1], pf = of + 2 * po + 2 * lay.s, pu = ou + 8 * po;
-          const cells = () => gl.drawArrays(gl.TRIANGLES, 0, 6 * (h.o.N - 1) * (h.o.N - 1));
+          const cS = band ? 1 : strideOf(h.o), cells = () => { u1i(Pc, 'uStride', cS); gl.drawArrays(gl.TRIANGLES, 0, 6 * ((h.o.N - 1) / cS) ** 2); };
           const surface = () => copySurface(pass, patched, drawPatch, cells, h, pf, pu);
           gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(of, ou);
           if (pass === 'depth') {
@@ -1157,7 +1167,8 @@
         setUp(sb);
         u1i(Pc, 'uN', hd.N);
         // (the principal surface's patches a little behind its box's cells, so a patch shows only where they leave a hole)
-        patched(() => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg));
+        const bS = info.stride = strideOf(hd), bR = bS > 1 ? {} : hd;
+        patched(() => { u1i(Pc, 'uStride', bS); refOn(bR, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * ((hd.N - 1) / bS) ** 2); drawRefined(bR); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg));
         // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests)
         const fading = copies.map((cp, i) => [cp, i]).filter(([cp]) => alphaOf(cp) > 0 && alphaOf(cp) < 1);
         if (fading.length) {

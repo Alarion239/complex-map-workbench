@@ -13,7 +13,11 @@
   // height, in the block's world units, as the draw places them. uColOn 1 keeps only the cells of columns uCol0 to uCol1
   // (a seam's far patch about the cut's ray, seamCols; uCol0 > uCol1 wraps round through column 0). pastBlock: a
   // triangle wholly past one of the block's sides (its half extent uAspect), every fragment of which LAND_FS would
-  // discard: the draw leaves it out (LAND_CARRY_VS), the refinement keeps it, as its normals and levels read it
+  // discard: the draw leaves it out (LAND_CARRY_VS), the refinement keeps it, as its normals and levels read it.
+  // keptAt: keptTri with the disc rule only when disc. keptCoarse: triangle hf of the cell S of the grid's cells a side at
+  // c (S 2 to 16; its corners c, c + (S, 0) or (S, S), and c + (S, S) or (0, S)), which covers S² of the grid's triangles
+  // (of a cell on its diagonal, the half on its side): kept when those are, the disc rule tested on its own corners (one
+  // partly in a disc would leave a hole past the patch); t0, t1, t2 its corners' texels
   function carryKeep() {
     return glsl`
 uniform highp sampler2D uT1; uniform highp sampler2D uT2;
@@ -29,17 +33,33 @@ bool inDisc(vec2 a, vec2 b, vec2 c) {
   return false;
 }
 int jumpsAt(ivec2 v) { return int(floor(0.5 * texelFetch(uT2, v, 0).w)); }
-${CARRY_ALONE}bool keptTri(ivec2 c, int hf, out vec4 t0, out vec4 t1, out vec4 t2) {
+${CARRY_ALONE}bool keptAt(ivec2 c, int hf, bool disc, out vec4 t0, out vec4 t1, out vec4 t2) {
   ivec2 V0 = c, V1 = hf == 0 ? c + ivec2(1, 0) : c + ivec2(1, 1), V2 = hf == 0 ? c + ivec2(1, 1) : c + ivec2(0, 1);
   if (uColOn == 1 && (uCol0 <= uCol1 ? (c.x < uCol0 || c.x > uCol1) : (c.x < uCol0 && c.x > uCol1))) return false;
   t0 = texelFetch(uT1, V0, 0); t1 = texelFetch(uT1, V1, 0); t2 = texelFetch(uT1, V2, 0);
   if (t0.w < 0.5 || t1.w < 0.5 || t2.w < 0.5) return false;
   if (length(t0.xy - t1.xy) > uLim || length(t1.xy - t2.xy) > uLim || length(t2.xy - t0.xy) > uLim) return false;
   if (max(max(t0.z, t1.z), t2.z) - min(min(t0.z, t1.z), t2.z) > uStep) return false;
-  if ((uPolar.w <= 0.0 && uDiscN > 0 && inDisc(carryZ(vec2(V0)), carryZ(vec2(V1)), carryZ(vec2(V2)))) || aloneDrawn(V0, V1, V2)) return false;
+  if ((disc && uPolar.w <= 0.0 && uDiscN > 0 && inDisc(carryZ(vec2(V0)), carryZ(vec2(V1)), carryZ(vec2(V2)))) || aloneDrawn(V0, V1, V2)) return false;
   if (uPolar.w > 0.0 && uDup.w > 0.0 && c.x == uGap) return false;
   int j0 = jumpsAt(V0), jE = hf == 0 ? (j0 & 5) | (jumpsAt(V1) & 2) : (j0 & 6) | (jumpsAt(V2) & 1);
   return jE == 0;
+}
+bool keptTri(ivec2 c, int hf, out vec4 t0, out vec4 t1, out vec4 t2) { return keptAt(c, hf, true, t0, t1, t2); }
+bool keptCoarse(ivec2 c, int S, int hf, out vec4 t0, out vec4 t1, out vec4 t2) {
+  vec4 a, b, d;
+  for (int j = 0; j < 16; j++) {
+    if (j >= S) break;
+    for (int i = 0; i < 16; i++) {
+      if (i >= S) break;
+      ivec2 f = c + ivec2(i, j);
+      if ((hf == 0 ? j <= i : j > i) && !keptAt(f, 0, false, a, b, d)) return false;
+      if ((hf == 0 ? j < i : j >= i) && !keptAt(f, 1, false, a, b, d)) return false;
+    }
+  }
+  ivec2 V1 = c + (hf == 0 ? ivec2(S, 0) : ivec2(S)), V2 = c + (hf == 0 ? ivec2(S) : ivec2(0, S));
+  t0 = texelFetch(uT1, c, 0); t1 = texelFetch(uT1, V1, 0); t2 = texelFetch(uT1, V2, 0);
+  return !(uPolar.w <= 0.0 && uDiscN > 0 && inDisc(carryZ(vec2(c)), carryZ(vec2(V1)), carryZ(vec2(V2))));
 }
 bool pastBlock(vec4 t0, vec4 t1, vec4 t2) {
   vec2 p0 = ((t0.xy - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect, p1 = ((t1.xy - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect;

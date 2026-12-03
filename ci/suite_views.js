@@ -91,6 +91,7 @@ const VIEWS = {
   'steps_idle_forced_cmd.js': steps(),
   'steps_choice_held_cmd.js': steps(),
   'steps_land_glide_cmd.js': steps(),
+  'steps_land_move_cmd.js': steps(),
   'steps_negpow_glide_cmd.js': steps({ pin: true }),
   'steps_negpow_complex_cmd.js': steps({ pin: true }),
   'steps_land_glide_sheets_cmd.js': steps(),

@@ -164,11 +164,14 @@ void main() {
   // is left out: the slit along a cut whose banks land within uLim, which a kept triangle would bridge. (jumpsAt: a grid
   // point's bits; a triangle's edges are V0 -> V1, +x of V0 (hf 0) or its diagonal, V1 -> V2, +y of V1 (hf 0) or +x of V2,
   // and V0 -> V2, the diagonal of V0 (hf 0) or its +y). These rules are keptTri's (carryKeep), which the refinement's
-  // levels pass reads too, and a still frame's refined cells are drawn by carryRefinedVS (carryRf, carryRefine). stand: the stand-in's
+  // levels pass reads too, and a still frame's refined cells are drawn by carryRefinedVS (carryRf, carryRefine). uStride
+  // S above 1 (a glide's frame on the move, svLandOnMove: 2; a test's control, up to 16; uN - 1 a multiple of it): a cell
+  // S of the grid's a side, 1 / S² of the vertices, each of its triangles kept when the grid's it covers are
+  // (keptCoarse), so it tears where they do. stand: the stand-in's
   // draw (the CPU's grid in the textures, no chain): vW is the node's value in the height plane (uStandW), which LAND_FS's stand form
   // colours from
   const LAND_CARRY_VS = (stand = false) => REFINE + `
-uniform int uN; uniform vec4 uSrc; uniform float uH; uniform mat4 uMVP;${stand ? ' uniform highp sampler2D uStandW;' : ''}
+uniform int uN; uniform int uStride; uniform vec4 uSrc; uniform float uH; uniform mat4 uMVP;${stand ? ' uniform highp sampler2D uStandW;' : ''}
 out vec2 vZ; out vec2 vW; out vec3 vPos; out vec3 vNor; out float vAO; out vec3 vBary; out float vDrawn;
 flat out vec3 vEdge; flat out vec3 vBoxE;
 ` + CARRY_Z + carryKeep() + carryRefinedVS() + glsl`
@@ -176,13 +179,13 @@ void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   vEdge = vec3(0.0); vBoxE = vec3(0.0); vW = vec2(0.0);
   if (uRef == 1) { refined(); return; }
-  int M = uN - 1;
+  int S = uStride > 1 ? uStride : 1, M = (uN - 1) / S;
   int tri = gl_VertexID / 3, k = gl_VertexID - 3 * tri, cell = tri / 2, hf = tri - 2 * cell;
-  ivec2 c = ivec2(cell % M, cell / M);
+  ivec2 c = S * ivec2(cell % M, cell / M);
   if (uRefOn == 1 && lvRaw(c) != 0) return;
   vec4 t0, t1, t2;
-  if (!keptTri(c, hf, t0, t1, t2) || pastBlock(t0, t1, t2)) return;
-  ivec2 V0 = c, V1 = hf == 0 ? c + ivec2(1, 0) : c + ivec2(1, 1), V2 = hf == 0 ? c + ivec2(1, 1) : c + ivec2(0, 1);
+  if (!(S > 1 ? keptCoarse(c, S, hf, t0, t1, t2) : keptTri(c, hf, t0, t1, t2)) || pastBlock(t0, t1, t2)) return;
+  ivec2 V0 = c, V1 = hf == 0 ? c + ivec2(S, 0) : c + ivec2(S), V2 = hf == 0 ? c + ivec2(S) : c + ivec2(0, S);
   ivec2 V = k == 0 ? V0 : (k == 1 ? V1 : V2);
   vec4 t = k == 0 ? t0 : (k == 1 ? t1 : t2), nv = texelFetch(uT2, V, 0);
   vZ = carryZ(vec2(V)); vDrawn = drawnD(vZ);${stand ? '\n  vW = texelFetch(uStandW, V, 0).xy;' : ''}

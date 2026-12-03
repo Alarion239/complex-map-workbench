@@ -96,3 +96,19 @@
     }
     return null;
   }
+  // ---------------- the carried Landscape's grid on the move ----------------
+  // A glide's frame on the move (its tween, a play, the thread's coast, or a scrub or swipe within 150 ms of its last
+  // move) draws the carried box's grid at a stride of LAND_MOVE_STRIDE of its points (GLR.drawLandscape's stride,
+  // LAND_CARRY_VS's uStride), over one more point a side than at rest, so its cells come out even: 257 points, 128 cells
+  // of two a side. The surface's draw is bound by its vertices, six a cell (two triangles of three corners, each corner
+  // testing its own triangle), and the box's 256 points a side cost most of a moving frame on a CPU renderer: the
+  // stride draws a quarter of them. Its heights and normals are made at every point, and a triangle is kept when the
+  // grid's four triangles it covers are (keptCoarse), so it tears where the grid does and is shaded from the same
+  // normals; its colour is the fragment's own, as at every stride. The pole and branch point patches and the far rings
+  // draw every point: their cells stretch over the far plane, where a coarser one shows. So does a seam's band, and a
+  // frame at rest, an orbit or zoom of it, a figure's and an export's (render3D). svLandMove (a test hook's): stride, 1
+  // to draw every point on the move too, up to 16 a coarser grid (a test's control); force, every carried frame of the steps
+  // view drawn as on the move (a parked one too)
+  const LAND_MOVE_STRIDE = 2, svLandMove = { stride: LAND_MOVE_STRIDE, force: false };
+  // whether the steps view's carried Landscape frame is drawn as on the move
+  const svLandOnMove = () => svLandMove.stride > 1 && !!(svLandMove.force || SV.anim || SV.play || SV.g.moving() || (SV.drag && SV.drag.moved && interacting()));
