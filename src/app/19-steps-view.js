@@ -253,7 +253,7 @@
     const o = svPlace();
     if (o) setOpt('sv', o);
   }
-  // the steps view's place as svStore writes it, or null while the view is off or not set up
+  // the steps view's place as svStore writes it, with the deformation's settings S.sv holds, or null while the view is off or not set up
   function svPlace() {
     if (!SV.ready) return null;
     // (a step shown alone keeps the whole chain's place, which is what undo and a link restore)
@@ -261,12 +261,12 @@
     const o = { at: b ? b.i : SV.anim ? SV.anim.to : SV.g.x, T: b ? b.T : SV.T, scope: SV.scope, surf: SV.surf, links: SV.links, speed: SV.speed };
     if (SV.surf === 'stack') o.cam = stackCamSaved();   // (the Stack's camera: a link opens in the view it was saved in)
     if (SV.alone) o.alone = SV.alone;   // (the step shown alone is part of the state: a reload, a language switch and a link keep it)
-    return o;
+    return Object.assign(o, svDeform());
   }
   function svLoad(onPageOpen) {
     // (by the chain's own steps: after an undo the active steps (svPlanes) still read the chain before it, which would clamp the place)
     const o = Views.cleanSv(S.sv, svAloneOk() ? svPlanes() : svPlanesOf(S.steps));
-    if (!o) return false;
+    if (!o || !('at' in o)) return false;   // (an S.sv with only the deformation's settings holds no place)
     SV.T = o.T; SV.scope = o.scope; SV.surf = o.surf; SV.links = o.links || STACK_LINK_DEFAULT;
     if (o.surf === 'stack' && (o.cam || onPageOpen)) stackCamOpen(o.cam || null);
     if (o.speed) { SV.speed = o.speed; svPlayRebase(); if (SV.els) { if (SV.els.speed) SV.els.speed.value = o.speed; if (SV.els.sheetSpeed) SV.els.sheetSpeed.value = o.speed; } }   // (a state without one keeps the device's)
@@ -346,13 +346,13 @@
     const btn = i > from ? SV.els.next : SV.els.prev;
     if (svGateSwitch(btn)) return;
     // (from rest, the motion's frames may be drawn ahead while it waits; a press during a motion retargets it live)
-    const ms = per * Math.min(2, Math.max(0.35, Math.abs(i - from))), M = moving ? null : { from, to: i, ms, eased: true, span: svSpanOf(from, i) };
+    const ms = per * Math.min(2, Math.max(0.35, Math.abs(i - from))), M = moving ? null : svDepartMotion(from, i, ms);
     if (svAhead && (!M || svAhead.key !== svAheadKey(paneL, M))) svAheadDrop();
     // (the Landscape steps a plane at a time, with no frames between planes: an arrow or a plane of the strip there waits
     // for nothing, and no wait holds back its at-rest refinement)
     if (SV.surf !== 'land' && svGateNeeded(M)) { svGated(btn, () => svGo(i), M); return; }
     SV.span = svSpanOf(from, i);
-    SV.anim = { from, to: i, t0: performance.now(), ms };
+    SV.anim = { from, to: i, t0: performance.now(), ms, warp: M && M.warp };
     draft = null; probe = null;
     requestRender('L');
     svAheadStart(M);
@@ -433,7 +433,7 @@
       // (SV.clock, a test hook's, null in the app: the glide's time advances that many ms a frame instead of by the wall
       // clock, so a suite reads its frames mid-glide however long each one takes to draw)
       const A = SV.anim, el = SV.clock ? (A.el = (A.el || 0) + SV.clock) : performance.now() - A.t0;
-      const v = Math.min(1, el / A.ms), e0 = HomRange.ease3(v);
+      const v = Math.min(1, el / A.ms), e0 = HomRange.ease3(A.warp ? A.warp(v) : v);
       // (A.e0: the ease's value when a Split remapped the glide; it goes on from there, so the place has no jump)
       const e = A.e0 ? (e0 - A.e0) / Math.max(1e-9, 1 - A.e0) : e0;
       SV.g.set(A.from + (A.to - A.from) * e);
@@ -797,12 +797,12 @@
   // the glide between planes a and b at x: (a, b, u, the map of the z-plane's shapes along h_{b,u}, and near, the nearer
   // plane, whose title and key the pane shows). The regions' fill and stroke do not switch at near: each blends its own
   // look in by its share own(x) (svStagedOf), outlined over colour and filled past the colour plane as each plane at rest
-  // All at once (S.homAll, as the classic Deformation's order): a glide that crosses two planes or more is one homotopy, every step
+  // All at once (S.sv.all, as the classic Deformation's order): a glide that crosses two planes or more is one homotopy, every step
   // of it at the same time t (the map spec of mode 3 and its CPU twin), the planes between left out; not across a d/dz, whose
   // step is no map
   function svAllOk(x0, x1) {
     const ks = svPlanes().slice(x0 + 1, x1 + 1);
-    return !!S.homAll && ks.length > 1 && !ks.some((k) => isDeriv(k));
+    return homAll() && ks.length > 1 && !ks.some((k) => isDeriv(k));
   }
   // the span of a glide from plane index `from` to `to` (a plane's index, an integer) when it goes all at once, else none
   function svSpanOf(from, to) {
@@ -889,7 +889,7 @@
   // selection; H_T the picture at thread place lo + T, which starts at plane lo's image of z. Null on a plane at rest,
   // with Paths off, or with a d/dz step in the run (it has no path, as the classic).
   function svPathsSource() {
-    if (S.morphPaths === false) return null;
+    if (!pathsOn()) return null;
     const P = svPlanes(), x = SV.g.x, n = P.length - 1;
     let lo, hi;
     if (SV.play && !SV.play.slide) { lo = Math.floor(Math.min(SV.play.from, SV.play.to) + 1e-9); hi = Math.ceil(Math.max(SV.play.from, SV.play.to) - 1e-9); }
@@ -920,7 +920,7 @@
       Fat: (T) => svBetween(lo + T * len).F, T: Math.max(0, Math.min(hi - lo, x - lo)) / len, Tend: (hi - lo) / len, seq: !all && hi - lo > 1,
       startId: start === 0,
       key: JSON.stringify(['steps', chainSig[nSteps()], lo, hi, P, all, svStepTKey(all ? SV.span.stepT : null)]),
-      alive: () => S.morphPaths !== false, side: 'L', win: (pane) => (start === 0 ? pane.box() : clipWin),
+      alive: () => pathsOn(), side: 'L', win: (pane) => (start === 0 ? pane.box() : clipWin),
     };
   }
   const svColourMap = (k) => (k === 0 ? stageMap(svT()) : { mode: 0, a: k, b: svT() });
@@ -2646,24 +2646,24 @@
   function svLoopBtn(cls, tip) {
     return h('button', { type: 'button', class: cls, 'aria-pressed': String(SV.loop), 'data-tip': tip || null, onclick: () => svSetLoop(!SV.loop) }, $t('Loop'));
   }
-  // the Paths toggle (the classic deformation's S.morphPaths, setMorphPaths): the paths t -> H_t(z) of a glide and of a
+  // the Paths toggle (S.sv.paths, setMorphPaths): the paths t -> H_t(z) of a glide and of a
   // parked view (svPathsSource); key P. Off, with its reason, when a d/dz step is in the chain (svPlaySync)
   // (inPop: the button of the Playback popover, whose row is labelled Paths, says On or Off; the phone sheet's, a toggle
   // like its Loop, is labelled Paths itself)
   function svPathsBtn(cls, inPop) {
-    const label = inPop ? (S.morphPaths !== false ? $t('On') : $t('Off')) : $t('Paths');
+    const label = inPop ? (pathsOn() ? $t('On') : $t('Off')) : $t('Paths');
     return h('button', {
-      type: 'button', class: cls, 'aria-pressed': String(S.morphPaths !== false),
-      onclick: () => { setMorphPaths(S.morphPaths === false); svSync(); requestRender('L'); },
+      type: 'button', class: cls, 'aria-pressed': String(pathsOn()),
+      onclick: () => { setMorphPaths(!pathsOn()); svSync(); requestRender('L'); },
     }, label);
   }
-  // the order of a glide across several planes (S.homAll): plane by plane, or all at once as one homotopy of the whole range
+  // the order of a glide across several planes (S.sv.all): plane by plane, or all at once as one homotopy of the whole range
   function svOrderSel(title) {
-    return svChoiceBtn(S.homAll ? 'all' : 'steps', [['steps', $t('Step by step')], ['all', $t('All at once')]], svSetOrder, title, 'sv-order');
+    return svChoiceBtn(homAll() ? 'all' : 'steps', [['steps', $t('Step by step')], ['all', $t('All at once')]], svSetOrder, title, 'sv-order');
   }
   function svSetOrder(v) {
     const all = v === 'all';
-    if (!!S.homAll === all) return;
+    if (homAll() === all) return;
     // (the classic Deformation's setter: the order is shared, so its moment, dock and fix-ups follow too)
     setHomAll(all);
     svSync(); requestRender('L');
@@ -2672,13 +2672,13 @@
   function svOrderSync() {
     const E = SV.els, P = svPlanes(), deriv = P.some((k, i) => i > 0 && isDeriv(k)), ok = P.length > 2 && !deriv;
     // (read and written only when what it says changes)
-    const key = `${ok ? 1 : 0}|${deriv ? 1 : 0}|${S.homAll ? 1 : 0}|${I18N.lang}|${E.sheetOrder ? 1 : 0}`;
+    const key = `${ok ? 1 : 0}|${deriv ? 1 : 0}|${homAll() ? 1 : 0}|${I18N.lang}|${E.sheetOrder ? 1 : 0}`;
     if (key === E.orderKey) return;
     E.orderKey = key;
     const tip = deriv ? $t('d/dz is not a map: its step deforms on its own, so the steps run one after another') : !ok ? $t('All at once needs two steps or more') : $t('Glide order');
     for (const sel of [E.order, E.sheetOrder]) {
       if (!sel) continue;
-      sel.value = S.homAll && ok ? 'all' : 'steps';
+      sel.value = homAll() && ok ? 'all' : 'steps';
       svDisableWhy(sel, ok ? '' : tip, tip);
     }
     for (const why of [E.orderWhy, E.sheetOrderWhy]) {
@@ -2686,7 +2686,7 @@
       why.textContent = ok ? '' : tip;
       why.hidden = ok;
     }
-    if (E.play) E.play.setAttribute('aria-description', ok ? `${$t('Hold for speed and loop')}. ${$t('Glide order')}: ${S.homAll ? $t('All at once') : $t('Step by step')}` : $t('Hold for speed and loop'));
+    if (E.play) E.play.setAttribute('aria-description', ok ? `${$t('Hold for speed and loop')}. ${$t('Glide order')}: ${homAll() ? $t('All at once') : $t('Step by step')}` : $t('Hold for speed and loop'));
   }
   // the Playback dialog: the glide order, with its reason when it is off (muted); focus goes in, Esc returns it to the ⋯, a press
   // outside or Tab out closes it
@@ -2907,7 +2907,7 @@
     const x = SV.g.x, at = Math.round(x), parked = svParked();
     const ph = document.documentElement.classList.contains('ph');
     const sig = [k, T, SV.scope, svNoRegions() ? 1 : 0, SV.surf, at, parked ? x.toFixed(3) : '', svMoving() ? 1 : 0,
-      SV.play ? 1 : 0, SV.loop ? 1 : 0, S.morphPaths !== false ? 1 : 0, S.homAll ? 1 : 0, rangeKey(), ph ? 1 : 0, E.sig,
+      SV.play ? 1 : 0, SV.loop ? 1 : 0, pathsOn() ? 1 : 0, homAll() ? 1 : 0, rangeKey(), ph ? 1 : 0, E.sig,
       // (the relief's title names its height and the sheets drawn: not the sheets while the stand-in draws the principal branch)
       SV.surf === 'land' ? `${S.height}${S.sheets ? '+' + S.sheetW : ''}${render3D.standIn ? '~' : ''}` : ''].join('|');
     // (the folded key on a phone, a button (legendKeyButton), is named for its kind, set again when the surface changes
@@ -3605,7 +3605,7 @@
     const held = (k) => svJobsHold === true ? k === 'poles' || k === 'ring' || k === 'meshes' : !!svJobsHold && svJobsHold.includes(k);
     let left = {};
     try { left = { poles: svPolesLeft(), ring: svRingLeft(), meshes: svMeshNext() }; } catch (e) { left = {}; }
-    parts.programs = GLR.progStatus(S.homAll ? [3] : [1]);
+    parts.programs = GLR.progStatus(homAll() ? [3] : [1]);
     parts.warm = { done: !svWarmHold && svWarmSig === chainSig[nSteps()] && !held('warm') ? 1 : 0, total: derivIn(0, 1) ? 0 : 1, whole: true };
     for (const k of ['poles', 'ring', 'meshes']) parts[k] = { done: left[k] || held(k) ? 0 : 1, total: 1 };
     if (['L', 'R'].some((r) => paneGl[r] && paneGl[r].rept)) parts.rept = { done: 0, total: 1, whole: true };
@@ -3695,7 +3695,7 @@
   // (or z), on the Landscape too (its sheets glide, svLandMoving). Reduced motion steps a plane at a time instead (2 s,
   // with the live region saying each plane).
   const svPerPlane = () => SV_SPEEDS[SV.speed] || 900;
-  // the range a…b (S.homRange: steps a…b are the band from w_{a−1} to w_b) as planes {lo, hi}, or null; the plane at or
+  // the range a…b (S.sv.range: steps a…b are the band from w_{a−1} to w_b) as planes {lo, hi}, or null; the plane at or
   // before a stage
   const svIdxAt = (s) => { let r = 0; svPlanes().forEach((k, i) => { if (k <= s) r = i; }); return r; };
   function svRange() {
@@ -3809,9 +3809,9 @@
     if (waits) E.play.removeAttribute('aria-pressed'); else E.play.setAttribute('aria-pressed', String(on));
     E.loop.setAttribute('aria-pressed', String(SV.loop));
     E.loop.classList.toggle('on', SV.loop);
-    // (Paths: pressed as S.morphPaths; off with a d/dz in the chain, which has no paths, as the classic toggle)
+    // (Paths: pressed as S.sv.paths; off with a d/dz in the chain, which has no paths, as the classic toggle)
     const P = svPlanes(), noPaths = P.length > 1 && derivIn(P[0], P[P.length - 1]);
-    for (const b of [E.paths, E.sheetPaths]) { if (!b) continue; syncPathsBtn(b, S.morphPaths !== false, noPaths); b.classList.toggle('on', S.morphPaths !== false && !noPaths); if (b === E.paths) b.textContent = S.morphPaths !== false && !noPaths ? $t('On') : $t('Off');
+    for (const b of [E.paths, E.sheetPaths]) { if (!b) continue; syncPathsBtn(b, pathsOn(), noPaths); b.classList.toggle('on', pathsOn() && !noPaths); if (b === E.paths) b.textContent = pathsOn() && !noPaths ? $t('On') : $t('Off');
     }
     for (const [b, why] of [[E.paths, E.pathsWhy], [E.sheetPaths, E.sheetPathsWhy]]) {
       if (!b || !why) continue;

@@ -53,7 +53,7 @@
     return {
       C, EX, SND, SND_ICON_OFF, SND_ICON_ON, V, camOf, curvePieces, derivIn, drawProbe, exOk, fnText,
       focusDeriv, focusF, hov, lGlobe, lLand, leftStage, leftView, loadExample, morph, morphLen, morphOn,
-      morphState, nSteps, pickLand, pickSphereLeft, rangeF, rangeKey, rangeParts,
+      morphState, homAll, nSteps, pickLand, pickSphereLeft, rangeF, rangeKey, rangeParts,
       render3D, requestRender, setReadouts, shapeNames, shapeStage, snd, solo, stepsView, sub, svName, toast, touchUI, tourEmit,
       tourL, tourSndMine, updateDraftChips, zerosPolesTimed,
       get S() { return S; },
