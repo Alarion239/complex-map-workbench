@@ -137,6 +137,27 @@ bool ${P}_one_b(inout Lf L, int b) {
 }
 `;
   }
-  return { REV_W, REV_K, CELL_TEXELS, REV_SCAN, KIND, SUB, SPLIT_DEPTH, SLOTS, revFits, pack, values, fns };
+  // a BLEND op's (InvOps.opBlend): _one(L, w), of the member y of the ops walked before it (L) and the walk's w, (1 − s) w +
+  // s y with its J (1 − s) + s J; with s < 1 only a member in the box is kept. Its cells (blendValues): (s), the box
+  // (x0, y0, x1, y1)
+  function blendFns(P, U) {
+    return `bool ${P}_one(inout Lf L, vec2 w) {
+  float s = ${U(0)}.x;
+  if (!ixFin(L.u)) return false;
+  if (s >= 1.0) return true;
+  vec4 B = ${U(1)};
+  if (!(L.u.x >= B.x && L.u.y >= B.y && L.u.x <= B.z && L.u.y <= B.w)) return false;
+  L.u = mix(w, L.u, s);
+  L.J = (1.0 - s) * vec4(1.0, 0.0, 0.0, 1.0) + s * L.J;
+  return true;
+}
+`;
+  }
+  function blendValues(p, put, c) {
+    const b = p.box;
+    put(c, p.s, 0, 0, 0);
+    put(c + 1, b ? b.x0 : -1e30, b ? b.y0 : -1e30, b ? b.x1 : 1e30, b ? b.y1 : 1e30);
+  }
+  return { REV_W, REV_K, CELL_TEXELS, REV_SCAN, KIND, SUB, SPLIT_DEPTH, SLOTS, revFits, pack, values, fns, blendFns, blendValues };
 })();
 export { GLSLRev };

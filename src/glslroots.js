@@ -281,6 +281,7 @@ vec2 ixQuartic(vec2 a, vec2 b, vec2 c, vec2 d, vec2 e, int n, int k) {
     switch (o.kind) {
       // (f⁻¹ by a series-reversion table in two textures, InvOps.opRev: GLSLRev's)
       case 'REV': return GLSLRev.fns(P, U, NOR, Inverse.REV_MEMBERS);
+      case 'BLEND': return GLSLRev.blendFns(P, U);
       case 'JOUK': return `int ${P}_nb(Lf L) { return ixFin(L.u) ? 2 : 0; }
 bool ${P}_one_b(inout Lf L, int b) {
   vec2 w = L.u;
@@ -374,6 +375,7 @@ ${zcTest(o, U, 2 * half)}  return ixApply(L, u, cinv(cdiv(g, cmul(qu, qu))), ${N
     const z = (v) => v || CX.C(0, 0);
     switch (o.kind) {
       case 'REV': GLSLRev.values(p.tab, put, c); break;
+      case 'BLEND': GLSLRev.blendValues(p, put, c); break;
       case 'QUAD': put(c, p.a.re, p.a.im, p.b.re, p.b.im); put(c + 1, p.c.re, p.c.im, 0, 0); break;
       case 'RAT2': {
         const [P0, P1, P2] = p.P.map(z), [Q0, Q1, Q2] = p.Q.map(z);
