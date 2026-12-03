@@ -51,8 +51,11 @@
   // read as each frame's GPU time against the budget, AHEAD_MS, in place of the interval and the floor; null in the app), A (the
   // motion the readings are of), n (its frames drawn), t (the last one's time), x and xt (the thread's place and when it last
   // changed), settle (the timer of a scrub's frame at full resolution), kept (the half layer is kept), size (the last half frame's
-  // device px), frames: { half, full } (the moving frames drawn at each, for the tests) }
-  const SV_HALF = 'svHalf', SV_HALF_GRACE = 1, SV_HALF_SETTLE = 45;
+  // device px), frames: { half, full } (the moving frames drawn at each, for the tests), log (a test hook's: null, or the guard's
+  // own record of each reading it took, { t, int, gpu, over, under, lv: the level it was read at, level: the level the frame is
+  // drawn at, after the reading and the floor },
+  // at most SV_HALF_LOG of them) }
+  const SV_HALF = 'svHalf', SV_HALF_GRACE = 1, SV_HALF_SETTLE = 45, SV_HALF_LOG = 4096;
   // (the regions pulled back over the colour are thin strokes: at half resolution a pane drawn at a device pixel ratio under
   // SV_HALF_EDGES_DPR shows them 2 CSS px wide and soft, so there they are drawn after the scale-up, at full resolution; from it
   // on, half resolution softens them by under one CSS px and they stay in the half frame)
@@ -62,7 +65,7 @@
   // glide may be a few frames long)
   const SV_HALF_PROBE_MS = 16000, SV_HALF_PROBE_MAX = 128000;
   const svHalfGuard = GLR.CostGuard ? GLR.CostGuard({ budget: AHEAD_MS, exit: 8, maxLevel: 1, probeMs: SV_HALF_PROBE_MS, probeMax: SV_HALF_PROBE_MAX }) : null;
-  const svHalf = { force: null, pin: null, A: null, n: 0, t: 0, x: null, xt: 0, settle: 0, kept: false, size: null, frames: { half: 0, full: 0 } };
+  const svHalf = { force: null, pin: null, A: null, n: 0, t: 0, x: null, xt: 0, settle: 0, kept: false, size: null, frames: { half: 0, full: 0 }, log: null };
   // whether the frame of pane draws its colour layer at half resolution (still: the frame is at rest, on a plane or parked between
   // two: never); feeds the guard the reading of the frame before
   function svHalfOn(pane, still) {
@@ -82,12 +85,14 @@
     const key = [chainSig[nSteps()], pane.pw, pane.ph, pane.dpr, SV.scope, svOpacity()].join('|');
     if (A !== st.A) { st.A = A; st.n = 0; if (A) svHalfGuard.burst(SV_HALF, now); }
     // (a frame drawn while a program linked, its stand-in's or nothing, says nothing of the cost: GL's status of the frame before)
-    if (A && st.n >= SV_HALF_GRACE && !GLR.frameStatus().pending) svHalfGuard.frame(SV_HALF, st.pin !== null ? { key, motion: true, inverse: true, gpuMs: st.pin, t: now } : { key, motion: true, inverse: true, gpuMs: null, intervalMs: now - st.t, t: now });
-    else svHalfGuard.frame(SV_HALF, { key });
+    const r = A && st.n >= SV_HALF_GRACE && !GLR.frameStatus().pending ? svHalfGuard.frame(SV_HALF, st.pin !== null ? { key, motion: true, inverse: true, gpuMs: st.pin, t: now } : { key, motion: true, inverse: true, gpuMs: null, intervalMs: now - st.t, t: now }) : svHalfGuard.frame(SV_HALF, { key });
+    const l = st.log && r.over !== null && st.log.length < SV_HALF_LOG ? svHalfGuard.state(SV_HALF).last : null;
     st.n++; st.t = now;
     const c = svAheadCost.get(svAheadKey(pane, null));
     svHalfGuard.setFloor(SV_HALF, st.pin === null && c != null && c > aheadMs() ? 1 : 0, now);
-    return svHalfGuard.state(SV_HALF).half;
+    const s = svHalfGuard.state(SV_HALF);
+    if (l) st.log.push({ t: now, int: l.intervalMs, gpu: l.gpuMs, over: l.over, under: l.under, lv: l.level, level: s.level });
+    return s.half;
   }
   // the half-resolution pane of pane: half its device px (rounded up) at half its dpr, its view's centre moved by half a device px
   // of the pane where its size is odd, so that the half frame's texel (x, y) lies over the pane's pixels [2x, 2x + 2) x [2y, 2y + 2)
@@ -136,8 +141,9 @@
   // (a test hook's: { half: true | false | null (forced at half or full resolution, or the guard's), halfMs: ms | null (svHalf.pin) })
   function svHalfSet(o) {
     if ('half' in o) svHalf.force = o.half == null ? null : !!o.half;
+    if ('halfLog' in o) svHalf.log = o.halfLog ? [] : null;
     if ('halfMs' in o) svHalf.pin = o.halfMs == null ? null : +o.halfMs;
     if (o.half === null && svHalfGuard) svHalfGuard.reset(SV_HALF);
     requestRender('L');
   }
-  const svHalfHook = () => ({ force: svHalf.force, pin: svHalf.pin, frames: Object.assign({}, svHalf.frames), kept: svHalf.kept, size: svHalf.size, guard: svHalfGuard ? svHalfGuard.state(SV_HALF) : null });
+  const svHalfHook = () => ({ force: svHalf.force, pin: svHalf.pin, frames: Object.assign({}, svHalf.frames), kept: svHalf.kept, size: svHalf.size, guard: svHalfGuard ? svHalfGuard.state(SV_HALF) : null, log: svHalf.log && svHalf.log.slice() });

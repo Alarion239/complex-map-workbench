@@ -1,7 +1,7 @@
 // A glide's frame drawn by the carried meshes below full opacity, along a cut past the window's edge (#2917): the
 // example 'Square root and its sheets', Everywhere, colour from z, the strokes, paths and lines off, Opacity 85 %
 // (layers), the thread parked at u = 0.4. Past clipWin's edge the steps view's outer ring takes its share of the source
-// points (uOwnR), and along the cut's image there its cells, coarser than the whole plane's mesh's beside the real
+// points (uKBandOwn.y), and along the cut's image there its cells, coarser than the whole plane's mesh's beside the real
 // axis, leave the front sheet out over about one of them. The frame by the carried meshes (__cmwForceForward
 // ['__svGlide']) against the exact frame (the inverse pass) at the same u:
 // - beyond R_FAR px from the pane's centre, at most FAR_MAX pixels more than TOL apart (largest channel): the one-pixel
