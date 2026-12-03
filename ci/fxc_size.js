@@ -84,7 +84,7 @@ const fourScenes = (tag) => [[`${tag}: glide`, PARK], [`${tag}: plane 1`, PLANE_
   [`${tag}: globe glide`, PARK], [`${tag}: Landscape`, `(${SC.glideBack()}, ${SC.surface('plane')}, ${SC.main('land')})`], [`${tag}: back`, SC.main('xy')]];
 // the default example's All-at-once glide (its two steps, map mode 3) parked halfway on the plane: the span's programs
 // (the inverse pass of each step's homotopy at its own time, #1742)
-const ALL_AT_ONCE = (tag) => [`${tag}: All at once`, `(${SC.surface('plane')}, ${SC.main('xy')}, __cmwSet('homAll', true), __cmwSteps({ go: 0, now: true, T: 0 }), __cmwSteps({ span: [0, 2] }), __cmwSteps({ x: 1 }), true)`];
+const ALL_AT_ONCE = (tag) => [`${tag}: All at once`, `(${SC.surface('plane')}, ${SC.main('xy')}, __cmwSet('all', true), __cmwSteps({ go: 0, now: true, T: 0 }), __cmwSteps({ span: [0, 2] }), __cmwSteps({ x: 1 }), true)`];
 // the pages, each walked in a browser of its own (some at a time: walk): { formula (the step the page opens with;
 // none: the default example), steps: [label, statement] (the first: the page as it opens) }
 function pages(names) {

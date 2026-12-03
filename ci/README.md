@@ -345,9 +345,8 @@ artifact.
 It runs over the matrix of `test/lib/layout_matrix.js`:
 - **sizes:** phones 360, 390 and 412 portrait, 740×360 and 915×412 landscape; desktops 1024, 1280 and 1440;
 - **themes:** light and dark;
-- **views:** the classic view, and `?view=steps` where the build has it;
-- **states:** each view, the deformation, the menus, the Inspector, the tour strip, the export dialog and the phone's
-  sheets; the Line integral popover on an open and on a closed curve (phone, #2191); the open Look down / Stack key on its own page load, seeded with M3 and a disc on w₁, at 360, 568×320, 600×320 and 740×360 (phone, steps view, #2418); and, on a phone at 360 px, each tour chapter's longest step (its lead, text and task, in the language shown;
+- **states:** the start, the Landscape and the Sphere, the menus, the Inspector, the tour strip, the export dialog and the
+  phone's sheets; the Line integral popover on an open and on a closed curve (phone, #2191); the open Look down / Stack key on its own page load, seeded with M3 and a disc on w₁, at 360, 568×320, 600×320 and 740×360 (phone, steps view, #2418); and, on a phone at 360 px, each tour chapter's longest step (its lead, text and task, in the language shown;
   `tour longest <chapter>`, #565).
 
 There is one run per language (`en`, `ru` and `it`). Its result's `report` lists each violation once, keyed by its
@@ -403,7 +402,7 @@ its first point (`shots/`, kept in the job's artifact although the suite passes:
   `data-center="x|y|both"`, `data-ellipsis`.
 - **The violations that are meant** are declared in the suite's `DECLARED`, each with its reason.
 - **One state by hand:** `LAYOUT_CFG` in a preamble narrows the matrix, e.g.
-  `const LAYOUT_CFG = { langs: ['en'], views: ['classic'], sizes: ['390'], states: ['sheet edit'] };`.
+  `const LAYOUT_CFG = { langs: ['en'], sizes: ['390'], states: ['sheet edit'] };`.
 
 **`tools/inspect.js`** renders two builds over the same matrix and writes an HTML gallery. Each point shows the base and
 the head side by side with their difference, the share of pixels that changed, and the checks' results: new at the
@@ -453,6 +452,44 @@ machines (`ci/perf_shard.js` without `--advisory`; GitHub's machines are never i
 
 `test/t_perf_busy.js` (the wait, with a fake load source) and `test/regress/test_compare.py` (BUSY, the two clean
 passes, exit 3) test it.
+
+### The glide-work ratchet (#2785)
+
+A glide's frame times on software GL swing by more than any tolerance, so the perf suite only reports them. The work a
+glide frame does is the same on every run of a build, so `ci/glide_ratchet.js` counts it and gates it, as the
+lint and layout ratchets do: it may not grow beyond `ci/glide_baseline.json`, and the baseline only goes down.
+
+- **How it measures:** over the glide scenes of `tools/glide_perf.js` (`poly`, `rat`, `def`, `defin`, `pull` and
+  `land`), with the glide's clock fixed (`__cmwSteps({ clock: 50 })`: the same frames at
+  the same places on any machine), render-ahead held live, the colour layer at full resolution and the background jobs
+  held during the measured glides. `tools/glide_kit.js`'s `WORK` counts each frame on the move: WebGL draws, vertices,
+  the pixels the draws' viewports cover, draws that cover the whole drawing buffer, uniform calls, and per GPU-layer pass
+  (`GLR.*`) its calls and the draws inside it.
+- **What fails:** any rise above the renderer's entry, with no tolerance: the frames per run (either way), the median
+  and mean draws, the full-buffer draws, vertices, pixels, uniforms, and each drawing pass's calls and draws. While
+  the clock is fixed, the scratch evaluations' sweep is held (#2799), so these counts repeat exactly from run to run;
+  the means are kept to 4 decimals, so one count more in a glide shows. A pass the entry lacks is a rise from 0, and a
+  pass that makes no draw (a CPU step) is reported, not gated. A renderer with no entry fails, and so does one whose name could not be read.
+- **Run it** with the layout shards' lavapipe environment (Layout invariants, above), after `python3 build.py`:
+
+  ```sh
+  node ci/glide_ratchet.js run --check          # measure this checkout's dist/ and check it (about 6 minutes on lavapipe)
+  node ci/glide_ratchet.js run --scenes pull,def --out .ci/glide/r.json && node ci/glide_ratchet.js check .ci/glide/r.json
+  ```
+- **When a PR makes a glide lighter**, the check lists `lower the baseline: …`, and
+  `node ci/glide_ratchet.js update .ci/glide/result.json` writes the lower numbers in the same PR. `update` stores each
+  metric at the lower of the entry and the result.
+- **When more work is meant** (a new pass a feature needs), the check fails and the PR says why:
+  `node ci/glide_ratchet.js update <result> --raise '<scene> <metric>'… --why '<reason>'` names each rise, stored as
+  measured, and the entry keeps them (`raised`), for review. A rise not named is refused.
+- **A new renderer** gets its entry with `update --init`. The work is the app's, the same on any renderer, so the result
+  is held to the lowest of the other renderers' entries over the same clock and reps, as `update` holds a result to its
+  own entry: a rise needs `--raise` and `--why`. Every other entry stays as it was.
+- **When the measurement's setup changes** (`CLOCK`, `REPS`, or `PLACES`, the decimals the means are kept to), every
+  entry is out of date and `check` fails. Make each entry again on its own renderer with
+  `update <result> --init --why '<reason>'`; the entry keeps the reason and the old setup (`setup`).
+- **Red first:** checked against a baseline made on beta.22 (9df8dbac0), beta.24 (ca68253c4) fails on the pull-back and
+  poly glides: `drawColorPlot` 0 → 1.94 calls per frame, median draws 7 → 10, full-buffer draws 17.11 → 19.44.
 
 ## Reading the results
 
@@ -638,6 +675,7 @@ Settings (environment variables):
 | `ci/gpu_probe.js` | the renderer; `--require-hardware` on our GPU machines; `--fallback` on GitHub's |
 | `ci/lib.js` | a static server, the job summary, running commands |
 | `test/lib/layout.js`, `test/lib/layout_matrix.js` | the layout checks and their matrix (#470): `test/layout_invariants_cmd.js` and `tools/inspect.js` |
+| `ci/glide_ratchet.js`, `ci/glide_baseline.json`, `tools/glide_kit.js` | the glide-work ratchet: a steps-view glide frame's draws, pixels and passes per scene, at a fixed clock, only go down (#2785); `test/t_glide_ratchet.js` tests it |
 | `ci/layout_ratchet.js`, `ci/layout_baseline.json`, `test/lib/layout_baseline.js` | the layout suite's ratchet: its violation keys per run and renderer only go down (#470); one entry per renderer, chosen by the renderer a run draws with; `test/t_layout_ratchet.js` tests it |
 | `tools/part_move.js` | is a split of a file into parts a pure move? the joined file at two commits, tokenised: one run moved, the rest the same token for token, and the lines that differ as a multiset, and no top-level statement runs before a const, let, class or var it reads (`node tools/part_move.js <old> <new>`; Review checklist in `CONTRIBUTING.md`); `tools/part_move_order.js` reads that order; `test/t_part_move.js` tests both |
 | `tools/inspect.js` | the visual inspection of a design change: two builds over the layout matrix, an HTML gallery side by side (#470) |

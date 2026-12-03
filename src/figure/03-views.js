@@ -275,7 +275,7 @@
       if (!fin(w) || s._atInf) return;
       if (mk === 'helper') { points.push({ z: [w.re, w.im], r: 1.1, kind: 'ring', label: null, at: 'auto', sw: 0.5 }); return; }
       let label = null;
-      if (P.named) label = String.fromCharCode(65 + (k % 26));
+      if (P.named) label = Construct.pointLetter(k);
       else {
         // (every point by the plane it is shown on, a label of its own too: A, w₁(A), F(A); a label in words, which has no name in
         // symbols, set as text after the panel's map, as before)
@@ -467,7 +467,7 @@
     const asp = bx ? aspect(bx) : 1 / A.paneAspect();
     // the steps view's plain still of a plane past the colour plane carries the pane's key: the hue ring and the line
     // saying where the colour is carried from, in a column right of the picture
-    const sk = view0 === 'xyL' && A.svOn() && A.svKey ? A.svKey() : null;
+    const sk = view0 === 'xyL' && A.svKey ? A.svKey() : null;
     const keyW = sk && sk.carried ? Math.min(KEY_COL_MAX, W * KEY_COL_FRAC) : 0;
     let mL, mR, top, bottom;
     if (axes === 'box') {
@@ -686,7 +686,7 @@
     // Fit: the zeros and poles with a margin of their spread (at least one unit), inside the screen window
     // the steps view's still draws what its pane draws (the art as the stage paints it, in the pane's window), and the
     // pane's own key: no level curves or zero and pole marks of its own
-    const sv = A.svOn() && A.svKey ? A.svKey() : null;
+    const sv = A.svKey ? A.svKey() : null;
     let zp = sv ? [] : zerosPoles(F, scr), box = scr;
     if (o.crop !== 'screen' && zp.length) {
       let b = null; for (const r of zp) b = unionBox(b, { x0: r.z.re, x1: r.z.re, y0: r.z.im, y1: r.z.im });
@@ -724,7 +724,8 @@
     // the steps view's stage draws the shapes on its plane, so its figure does too. The shapes are traced in the z-plane's
     // window on screen grown 3 times each way, as the other views trace them, so a shape running off the screen keeps
     // its part in the figure; its labels take no prime (null), since the figure has one panel and no image beside it
-    if (A.svOn()) { const srcWin = expandBox(A.screenBox('L0'), 3), lay = planeLayers(o, P, A.F(), box, w, A.shapes(), srcWin); curves.push(...lay.curves); points.push(...lay.points); }
+    const srcWin = expandBox(A.screenBox('L0'), 3), lay = planeLayers(o, P, A.F(), box, w, A.shapes(), srcWin);
+    curves.push(...lay.curves); points.push(...lay.points);
     const p = XD.panel({ x, y: top, w, h, box, step, art: [art], curves, points, axes: o.axes === 'cross' ? 'cross' : 'box', ylab: 'left', tickPt: tp, labelPt: lp, ink: '#000000', lw: P.lw, axisTitles: [`\\operatorname{Re} ${A.panelVar()}`, `\\operatorname{Im} ${A.panelVar()}`] });
     const items = [p.markup, head(x + w, top - 3, A.panelVar(), lp)];
     let kdefs = '', keyBottom = 0;
@@ -841,7 +842,7 @@
     items.push(`<rect x="${f2(x)}" y="${f2(top)}" width="${f2(iw)}" height="${f2(ih)}" fill="none" stroke="#000000" stroke-width="0.5"/>`);
     const lines = [{ x0: x, y0: top, x1: x + iw, y1: top + ih, kind: 'frame' }];
     // the relief's coverage, at the art layer's pixels, for the Inside regions' footprint (rendered only when it is drawn)
-    const cov = A.svOn() && A.svMaskOn() ? await A.art({ wpt, hpt, dpi, alive: o.alive, landBox, reliefOnly: true }) : null;
+    const cov = A.svMaskOn() ? await A.art({ wpt, hpt, dpi, alive: o.alive, landBox, reliefOnly: true }) : null;
     // floor labels: Re along the front edge, Im along the side edge, projected from the camera of the render
     const L = r.land;
     if (L && L.MVP && GLR.M4) {
@@ -881,7 +882,7 @@
       edge(tks(bx.y0, bx.y1), (t) => [sx * ax, Yw(t), z0], [sx, 0], `\\operatorname{Im} ${v}`);
       if (tk) items.push(`<path d="${tk}" stroke="#000000" stroke-width="0.5" fill="none" stroke-linecap="round"/>`);
       // the steps view's Inside regions: the outline of each region on the floor, thin and grey, where the surface is cut
-      if (A.svOn() && A.svMaskOn()) {
+      if (A.svMaskOn()) {
         const F = A.F(), srcWin = expandBox(A.screenBox('L0'), 3), inBox = (p) => p[0] >= bx.x0 && p[0] <= bx.x1 && p[1] >= bx.y0 && p[1] <= bx.y1;
         // a floor point is hidden where the rendered relief covers its pixel (the coverage render: the relief alone; its alpha is
         // 255 on the relief and 0 elsewhere, so a pixel counts as covered above half)

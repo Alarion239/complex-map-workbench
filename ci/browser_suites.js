@@ -50,14 +50,6 @@ const part = (p) => ({ label: p, preamble: `const PART = '${p}';` });
 // (the pages and the runs of both raw-TeX suites: one language per run, MathJax's page where the language has it)
 const RAW_TEX = { pages: ['mj', 'test-mj.html', 'test-nomj.html'], runs: ['en', 'ru', 'it'].map((l) => ({ label: l, preamble: `globalThis.LANG = '${l}'; globalThis.MJ = ${l !== 'it'};` })) };
 const SUITES = {
-  // (pinned to the steps view in ci/suite_views.js; the second run drops the pin, so the classic view's legs of the same
-  // suite run too)
-  'fix163_cmd.js': { runs: [{ label: 'steps' }, { label: 'classic', env: { CMW_VIEW: 'classic' } }] },
-  'ux165_rail_cmd.js': { runs: [{ label: 'steps' }, { label: 'classic', env: { CMW_VIEW: 'classic' } }] },
-  'curves_cmd.js': { runs: [{ label: 'steps' }, { label: 'classic', env: { CMW_VIEW: 'classic' } }] },
-  'curves_target_areas_cmd.js': { runs: [{ label: 'steps' }, { label: 'classic', env: { CMW_VIEW: 'classic' } }] },
-  'sphere_light_cmd.js': { runs: [{ label: 'steps' }, { label: 'classic', env: { CMW_VIEW: 'classic' } }] },
-  'cauchy_residue_cmd.js': { runs: [{ label: 'steps' }, { label: 'classic', env: { CMW_VIEW: 'classic' } }] },
   // (the seams at the device pixel ratio 1 and at the Mac screen's 2, the kit's CMW_DPR: the teeth along a seam, a staircase in the
   // fill's edge, show at the ratio 2 on software GL when the fill reads its source point off the pixel centre.
   // keepShots: the settled seam frame and the worst frame of the 2 s window; logLine: each teeth reading with its rows, so a
@@ -71,14 +63,14 @@ const SUITES = {
   // default example Inside regions and Everywhere at the Mac screen's 2: the kit's CMW_DPR; the steps inverted by a closed form and a
   // polynomial of degree 5, Everywhere, in a run of their own)
   'steps_glide_look_cmd.js': { runs: [
-    { label: 'dpr1', preamble: "globalThis.LOOK_CASES = ['Strip to disk', 'Joukowski airfoil', 'Joukowski airfoil, Everywhere', 'Mountain King, Everywhere', 'Roots as preimages, Everywhere', 'Partial sum of the exponential', 'Logarithm, Everywhere', 'Sheets of the logarithm, Everywhere', 'Zeros of the zeta function'];" },
-    { label: 'dpr2', env: { CMW_DPR: '2' }, preamble: "globalThis.LOOK_CASES = ['Strip to disk', 'Strip to disk, Everywhere'];" },
+    { label: 'dpr1', preamble: "globalThis.LOOK_CASES = ['Strip to disc', 'Joukowski airfoil', 'Joukowski airfoil, Everywhere', 'Mountain King, Everywhere', 'Roots as preimages, Everywhere', 'Partial sum of the exponential', 'Logarithm, Everywhere', 'Sheets of the logarithm, Everywhere', 'Zeros of the zeta function'];" },
+    { label: 'dpr2', env: { CMW_DPR: '2' }, preamble: "globalThis.LOOK_CASES = ['Strip to disc', 'Strip to disc, Everywhere'];" },
     { label: 'exact', preamble: "globalThis.LOOK_CASES = ['n-th root, Everywhere', 'complex power, Everywhere', 'cos, Everywhere', 'cosh, Everywhere', 'arccos, Everywhere', 'arcosh, Everywhere', 'polynomial of degree 5, Everywhere', 'rational of degree 5, Everywhere', 'recurrence of degree 8, Everywhere', 'Partial sum of the exponential, Everywhere'];" },
   ] },
   'perp_cmd.js': { pages: ['v162-test.html', 'v163-test.html'] },
-  'touch_cmd.js': { pages: ['v162-test.html'], runs: [{ label: 'steps' }, { label: 'classic', env: { CMW_VIEW: 'classic' } }] },
+  'touch_cmd.js': { pages: ['v162-test.html'] },
   // (in parts, by its own CMW_ONLY: whole, the figure export did not finish in 30 min on SwiftShader)
-  'export_cmd.js': { timeoutMin: 40, runs: ['1-3', 'user5', 'user5-deform-steps'].map((only) => ({ label: only, env: { CMW_ONLY: only } })).concat(['user5-classic'].map((only) => ({ label: only, env: { CMW_ONLY: only, CMW_VIEW: '' } }))) },
+  'export_cmd.js': { timeoutMin: 40, runs: ['1-3', 'user5', 'user5-deform-steps'].map((only) => ({ label: only, env: { CMW_ONLY: only } })) },
   // (the one carry-vs-exact suite, its parts in the shards they balance: views-1 and formulas)
   'steps_carry_exact_cmd.js': { runs: ['glide', 'inregion', 'far', 'chains', 'planes'].map((only) => ({ label: only, env: { CMW_ONLY: only } })) },
   'export_deform_cmd.js': { timeoutMin: 30, runs: ['video', 'dialog', 'preview'].map((only) => ({ label: only, env: { CMW_ONLY: only } })) },
@@ -88,16 +80,12 @@ const SUITES = {
   // (its default is 7 sizes × 2 themes × 2 languages × 2 inputs, about 2 hours on a Mac GPU: here a phone and a desktop,
   // both themes and languages, each with its own input)
   'tour_audit_cmd.js': { runs: [audit('phone', [[390, 844]], ['touch'], [390]), audit('desktop', [[1440, 900]], ['mouse'], [1440])] },
-  'i18n_walk_cmd.js': {
-    runs: [{ label: '1440' }, { label: '390-dark', preamble: 'globalThis.WALK = { w: 390, dark: true };' }],
-    verdict: (out) => (out && Array.isArray(out.left) ? [...out.left.map((l) => ({ name: `English left: ${l.text}`, detail: l })), ...(out.errors || []).map((e) => ({ name: 'a console error', detail: e }))] : null),
-  },
   'i18n_walk_steps_cmd.js': {
-    verdict: (out) => (out && Array.isArray(out.left) ? [...out.left.map((l) => ({ name: `English left: ${l.text}`, detail: l })), ...(out.errors || []).map((e) => ({ name: 'a console error', detail: e }))] : null),
+    runs: [{ label: '1440' }, { label: '390-dark', preamble: 'globalThis.WALK = { w: 390, dark: true };' }],
+    verdict: (out) => (out && Array.isArray(out.left) ? [...out.left.map((l) => ({ name: `English left: ${l.text}`, detail: l })), ...(out.errors || []).map((e) => ({ name: e.t === 'walk' ? `walk: ${e.m}` : 'a console error', detail: e }))] : null),
   },
   // (one language a run; its pages: the test page without MathJax and with the vendored one)
   'raw_tex_cmd.js': RAW_TEX,
-  'raw_tex_classic_cmd.js': RAW_TEX,
   // (the NEWT ops' bit-for-bit readback, two runs of its places so that each shard is about 10 minutes of the daemon's 30 (#2678): the series' own
   // four places cost as much as the other 17; CMW_NEWT_AB_PART is a regex of the 'scene@x' records a run takes (the run's env overwrites the
   // caller's, so CMW_NEWT_AB_ONLY, the caller's narrowing, stays theirs and applies on top), the second the complement of the first so that a
@@ -106,6 +94,7 @@ const SUITES = {
   'newt_ab_cmd.js': { runs: [{ label: 'plain', env: { CMW_NEWT_AB_PART: '^plain@' } }, { label: 'others', env: { CMW_NEWT_AB_PART: '^(?!plain@)' } }] },
   'newt_member0_cmd.js': { pages: ['glsl-inverse-test.html'] },
   'newt_poly_order_cmd.js': { pages: ['glsl-inverse-test.html'] },
+  'glsl_zoom_closed_cmd.js': { pages: ['glsl-inverse-test.html'] },
   'series_limit_cmd.js': { pages: ['glsl-inverse-test.html'] },
   'export_tex_cmd.js': { pages: ['mj', 'test-mj.html'] },   // (#529: the figure's own text)
   'steps_land_footprint_fig_cmd.js': { pages: ['mj', 'test-mj.html'] },
@@ -113,7 +102,7 @@ const SUITES = {
   // (the phone's sheet, rotate, urlbar, lang and tablet legs)
   'phone_plane_cmd.js': { runs: ['sheet', 'rotate', 'urlbar', 'lang', 'tablet'].map(part) },
   // (#470: English on every size, Russian and Italian (the longest words) on the narrowest phone, the small landscape
-  // phone and the smallest desktop; each the classic view and ?view=steps, both themes, every state. In gate mode a
+  // phone and the smallest desktop; both themes, every state. In gate mode a
   // violation whose key ci/layout_baseline.json lacks for its run on its renderer fails the job, and so does a state that opened for the
   // baseline and does not; the rest go to its result's report)
   'layout_invariants_cmd.js': {
@@ -160,13 +149,13 @@ const TIMING = {
     t(/ticked? within 300 ms/, (d) => typeof d === 'number'), t(/^Grieg: captions change at/, griegCaptionsAll)],
   'split_cmd.js': [t(/^typing into the palette: the slowest input handler/), t(/^shared: sweep frames p95/)],
   'split_deform_cmd.js': [t(/^12 sines, the deformation playing: p95/)],
-  'p3_accept_cmd.js': [t(/^\(h\) no main-thread task over 50 ms/), t(/^\(h\) the dialog: no main-thread task over 50 ms/),
-    t(/^\(h\) a cancelled export returns null soon after the cancel/, (d) => d && d.cancelled === true)],
   'p3_accept_steps_cmd.js': [t(/^\(h\) no main-thread task over 50 ms/), t(/^\(h\) the dialog: no main-thread task over 50 ms/),
     t(/^\(h\) a cancelled export returns null soon after the cancel/, (d) => d && d.cancelled === true)],
-  // (the export completed with X's globe inverse; only its long tasks missed)
-  'p3_review_classic_cmd.js': [t(/^first switch to X Sphere at dpr 2: no main-thread task/),
-    t(/^the globe's 300 dpi export at dpr 2: completes, no main-thread task over 50 ms/, (d) => Array.isArray(d) && d.length > 0 && d.every((r) => r.ok && r.paths.includes('Lglobe:inverse')))],
+  // (the two draws differ, so the certificate was on in one and off in the other; only their time missed)
+  'steps_glide_depart_cmd.js': [t(/^[^:]+: timing: the frame with the certificate costs/, (d) => d && d.differ === true)],
+  // (the export completed on the globe with no shape drawn forward; only its long tasks missed)
+  'steps_globe_export_cmd.js': [t(/^the first switch to the Sphere surface at dpr 2: no main-thread task/, (d) => Array.isArray(d) && d.length > 0 && d.every((r) => r.surf === 'sphere')),
+    t(/^the globe's export at dpr 2: completes, no shape drawn forward, no main-thread task/, (d) => Array.isArray(d) && d.length > 0 && d.every((r) => r.ok && r.globe && r.paths.every((q) => !/:forward$/.test(q))))],
   'zp_cmd.js': [t(/^drag at 60 fps/)],
   'v15_params_cmd.js': [t(/^slider drag: (rAF work|input handler) p95/)],
   'p5_accept_cmd.js': [t(/: no slice over 6 ms$/), t(/^8\.8: the slices of the rebuild stay within 6 ms/)],
@@ -188,12 +177,6 @@ const SOFTWARE = {
     (d) => d && d.id === 'sphere' && d.holes === 2 && d.mark === false)],
   'tour_auto_cmd.js': [s(/^done: the spotlight steps aside/, 'a 200-ms fade looked at 400 ms after the task, before its frames: quiet, and presses reach the app',
     (d) => d && d.quiet === true && d.hit === true)],
-  'p3_accept_cmd.js': [
-    s(/^(X Sphere at stage 0|\(f\) Cayley\(H\) on the globe at stage 1) draws inverse$/, 'sampled 2.5 s after the switch, the left globe\'s inverse program is still compiling (no parallel compile here: seconds a program)',
-      (d) => Array.isArray(d) && d.some((p) => p.role === 'L' && p.viewKind === 'globe' && p.path === 'pending' && p.reason === 'compiling')),
-    s(/^\(h\) the dialog: the last option wins$/, 'the last option is the one checked, but the figure is still being rebuilt when the suite\'s 10 s wait ends (a figure takes 25-40 s to build here); a finished figure with other columns still fails',
-      (d) => d && d.checked === '1' && (d.cols === null || d.building === true)),
-  ],
 };
 
 const KNOWN = {

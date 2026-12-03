@@ -5,7 +5,7 @@
 //  - at u = 0.998 of the glide w1 -> w2 (the thread at x = 1.998) it is the resting globe of w2 within END_MEAN levels
 //    on the whole frame (the colour lines move by a fraction of a pixel); the glide's start, u = 0.002, is the resting
 //    globe of w1 within START_MEAN levels (there the mesh's triangles are compared with the exact picture, per pixel),
-//    with its graticule and highlight (the mean luminance within LUM_TOL levels). The paths are off (morphPaths), so
+//    with its graticule and highlight (the mean luminance within LUM_TOL levels). The paths are off (S.sv.paths), so
 //    that the frames differ only by the globe.
 // (the limits: END_MEAN and START_MEAN, the mean over a frame's pixels of the largest channel difference (levels of 255,
 // held_frames' compare) that the moving globe may be from the resting one; LUM_TOL, the levels its mean luminance may
@@ -49,7 +49,7 @@ await seed(ns, {
 });
 await go(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
 await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && typeof __cmwSvGlobe === 'function'` });
-await ev(`__cmwSet('morphPaths', false); 1`);
+await ev(`__cmwSet('paths', false); 1`);
 await ev(`__cmwSteps({ go: 1, now: true, surf: 'sphere', scope: 'all', T: 1 }); 1`); await quiet();
 ok('the frame rest1 settles', await grab('rest1'), null);
 await ev(`__cmwSteps({ go: 2, now: true }); 1`); await quiet();

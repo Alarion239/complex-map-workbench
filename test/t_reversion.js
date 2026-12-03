@@ -11,6 +11,20 @@
 // - Γ's table built from CX.gammaInto (f at many points at once, in plain numbers) solves as the one built from CX.gamma
 //   (the same preimages within TOL px), and CX.gammaInto is CX.gamma within GAMMA_REL at points across the window and
 //   about its poles.
+// - the index pruned (Reversion's prune, #2901), on the tables a glide of Γ's zoom about p = 2 asks for (the window at s 90
+//   and at s 22.5, with a disc of radius 0.9 Inside regions: steps_glide_rev's scene): every value's preimages and their
+//   derivatives are the unpruned index's, in the same order, at a grid of PRUNE_GRID² values over V and PRUNE_NEAR values
+//   within 0.05 of Γ(2) = 1 (where a zoom's early frames put every pixel's value); the leaves there list at most
+//   PRUNE_LEAF cells (unpruned, 42 and 78), and the index's references are at most PRUNE_REFS times the unpruned's. The
+//   two requests' S, V and tolerance are fixtures: what steps_glide_rev's scene asks for at this head (03-glide-rev.js's
+//   revAsk). As the GPU computes in float32:
+//   - its lookup (GLSLRev's _roots, emulated with Math.fround) of values within EDGE_ULPS units in the last place of V's
+//     largest corner either side of a leaf's edge (the leaves near Γ(2) and EDGE_LEAVES more), which can send a value to
+//     the next leaf: every cell of the unpruned table's leaf so found that puts a preimage of the value in its box (± e)
+//     and in S is in the pruned table's;
+//   - its Horner sum of a cell's series at x (coefficients and every step rounded to float32) is within 4Kε₃₂ Σ|a_k||x|^k
+//     of the exact sum, at HORNER_X points of each cell's disc (the bound the prune's margin takes); the points where it
+//     is not within 64ε₃₂ of the sum's own modulus, those a margin of that alone would miss, are counted.
 // The build's time is reported, not gated (its bar, 0.3 s in a worker, is measured on the PR).
 // Run: node test/t_reversion.js   (exit code 1 on any failure)
 global.CX = require('../src/cx.js');
@@ -94,6 +108,98 @@ for (const cs of cases) {
   }
   console.log(`Γ by CX.gammaInto: built in ${B.stats.ms.toFixed(0)} ms (by CX.gamma ${A.stats.ms.toFixed(0)} ms)`);
   check(`Γ's table from CX.gammaInto solves as the one from CX.gamma (the same preimages within ${TOL} px)`, differ === 0, { differ });
+}
+// (the pruned index against the unpruned one)
+{
+  const PRUNE_GRID = 300, PRUNE_NEAR = 20000, PRUNE_LEAF = 24, PRUNE_REFS = 1.2;
+  const g = cases[0], p = C(2, 0), fp = CX.gamma(p);
+  const asks = [
+    { tag: 's 90', S: { x0: -1.35, x1: 2, y0: -1.35, y1: 1.35 }, V: { x0: -7.691678574363462, x1: 6.691678574363462, y0: -6.125011907696796, y1: 6.125011907696796 }, tol: { px: 1 / 180, D: 4.302615483633182 } },
+    { tag: 's 22.5', S: { x0: -1.3759201747777499, x1: 2, y0: -1.3759201747777499, y1: 1.3759201747777499 }, V: { x0: -29.238234019722153, x1: 28.238234019722153, y0: -24.471567353055487, y1: 24.471567353055487 }, tol: { px: 1 / 45, D: 4.355394624590654 } },
+  ];
+  for (const q of asks) {
+    const o = { f: g.f, df: g.df, fInto: CX.gammaInto, poles: g.poles, S: q.S, V: q.V, K: 10, tol: (z) => q.tol.px * Math.max(0.05, CX.abs(CX.sub(z, p)) / q.tol.D) };
+    const A = Reversion.build(Object.assign({ prune: false }, o)), B = Reversion.build(o);
+    const same = (v) => { const a = A.solveD(v), b = B.solveD(v); return a.length === b.length && a.every((m, i) => m.z.re === b[i].z.re && m.z.im === b[i].z.im && m.d.re === b[i].d.re && m.d.im === b[i].d.im); };
+    let differ = 0, total = 0, near = 0;
+    for (let j = 0; j < PRUNE_GRID; j++) for (let i = 0; i < PRUNE_GRID; i++) { total++; if (!same(C(q.V.x0 + (i + rnd()) * (q.V.x1 - q.V.x0) / PRUNE_GRID, q.V.y0 + (j + rnd()) * (q.V.y1 - q.V.y0) / PRUNE_GRID))) differ++; }
+    for (let k = 0; k < PRUNE_NEAR; k++) { total++; const a = rnd() * 2 * Math.PI, d = 0.05 * Math.sqrt(rnd()), v = C(fp.re + d * Math.cos(a), fp.im + d * Math.sin(a)); if (!same(v)) differ++; }
+    // (the most cells a value within 0.05 of Γ(2) scans: its leaf's)
+    const leafOf = (T, v) => { const { starts, counts, BUCKETS: NB, V } = T.packed, bw = (V.x1 - V.x0) / NB, bh = (V.y1 - V.y0) / NB; const i = Math.floor((v.re - V.x0) / bw), j = Math.floor((v.im - V.y0) / bh); let bi = j * NB + i, x0 = V.x0 + i * bw, y0 = V.y0 + j * bh, w = bw, h = bh; while (counts[bi] < 0) { w /= 4; h /= 4; const ci = Math.min(3, Math.max(0, Math.floor((v.re - x0) / w))), cj = Math.min(3, Math.max(0, Math.floor((v.im - y0) / h))); x0 += ci * w; y0 += cj * h; bi = starts[bi] + cj * 4 + ci; } return counts[bi]; };
+    for (let k = 0; k < 2000; k++) { const a = rnd() * 2 * Math.PI, d = 0.05 * Math.sqrt(rnd()); near = Math.max(near, leafOf(B, C(fp.re + d * Math.cos(a), fp.im + d * Math.sin(a)))); }
+    const refs = [A.packed.refs.length, B.packed.refs.length];
+    console.log(`Γ's zoom table at ${q.tag}: built in ${A.stats.ms.toFixed(0)} ms unpruned; references ${refs[0]} -> ${refs[1]}, leaves near Γ(2) at most ${near} cells`);
+    check(`Γ's zoom table at ${q.tag}: pruned, every value's preimages and derivatives are the unpruned table's, in order (${total} values)`, differ === 0, { differ, total });
+    check(`Γ's zoom table at ${q.tag}: pruned, a value within 0.05 of Γ(2) scans at most ${PRUNE_LEAF} cells, and the references are at most ${PRUNE_REFS} times the unpruned's`, near <= PRUNE_LEAF && refs[1] <= PRUNE_REFS * refs[0], { near, refs });
+    gpuRows(q.tag, A, B, fp);
+  }
+}
+// (the GPU's float32 lookup and Horner sum against the pruned index, gpuRows)
+function gpuRows(tag, A, B, fp) {
+  const EDGE_ULPS = [1, 4, 16, 64], EDGE_LEAVES = 400, HORNER_X = 40, EPS32 = 2 ** -23, f = Math.fround, exact = (x) => x;
+  const { V, BUCKETS: NB, K } = B.packed;
+  // (_roots' lookup: the bucket by (v − A.xy) A.zw, then down the parts by floor((v − o) / wh), o summed, all float32)
+  const leafGpu = (T, vr, vi, r32 = Math.fround) => {
+    const { starts, counts } = T.packed, ax = r32(V.x0), ay = r32(V.y0), az = r32(NB / (V.x1 - V.x0)), aw = r32(NB / (V.y1 - V.y0));
+    const qx = r32(r32(vr - ax) * az), qy = r32(r32(vi - ay) * aw);
+    if (!(qx >= 0 && qy >= 0 && qx < NB && qy < NB)) return -1;
+    const gx = Math.floor(qx), gy = Math.floor(qy);
+    let bi = gy * NB + gx, wx = r32(1 / az), wy = r32(1 / aw), ox = r32(ax + r32(gx * wx)), oy = r32(ay + r32(gy * wy));
+    while (counts[bi] < 0) {
+      wx = r32(wx / 4); wy = r32(wy / 4);
+      const cx = Math.min(3, Math.max(0, Math.floor(r32(r32(vr - ox) / wx)))), cy = Math.min(3, Math.max(0, Math.floor(r32(r32(vi - oy) / wy))));
+      ox = r32(ox + r32(cx * wx)); oy = r32(oy + r32(cy * wy));
+      bi = starts[bi] + cy * 4 + cx;
+    }
+    return bi;
+  };
+  const listOf = (T, bi) => { const { starts, counts, refs } = T.packed; return bi < 0 ? [] : Array.from(refs.subarray(starts[bi], starts[bi] + counts[bi])); };
+  // (whether cell c puts a preimage of v in its box ± e and in S, in double precision: solveD's test, any sign)
+  const keeps = (c, v) => {
+    const SB = B.packed.S, xs = [];
+    if (c.pole) { if (CX.abs(v) * c.rho < 1) return false; xs.push(CX.div(C(1, 0), v)); }
+    else { const x = CX.sub(v, c.vc); if (CX.abs(x) > c.rho) return false; if (c.crit) { const r = CX.sqrt(x); xs.push(r, CX.neg(r)); } else xs.push(x); }
+    return xs.some((x) => { let z = C(0, 0); for (let k = K - 1; k >= 0; k--) z = CX.add(CX.mul(z, x), c.a[k]); const b = c.box; return z.re >= b.x0 - c.e && z.re <= b.x1 + c.e && z.im >= b.y0 - c.e && z.im <= b.y1 + c.e && z.re >= SB.x0 && z.re <= SB.x1 && z.im >= SB.y0 && z.im <= SB.y1; });
+  };
+  // the pruned index's leaves with their boxes
+  const leaves = [], { starts, counts } = B.packed, bw = (V.x1 - V.x0) / NB, bh = (V.y1 - V.y0) / NB;
+  const walk = (bi, x0, y0, w, h) => { if (counts[bi] >= 0) { leaves.push({ x0, y0, x1: x0 + w, y1: y0 + h }); return; } for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) walk(starts[bi] + j * 4 + i, x0 + (i * w) / 4, y0 + (j * h) / 4, w / 4, h / 4); };
+  for (let j = 0; j < NB; j++) for (let i = 0; i < NB; i++) walk(j * NB + i, V.x0 + i * bw, V.y0 + j * bh, bw, bh);
+  const pick = leaves.filter((b) => Math.max(b.x0 - fp.re, 0, fp.re - b.x1) ** 2 + Math.max(b.y0 - fp.im, 0, fp.im - b.y1) ** 2 <= 0.25);
+  for (let k = 0; k < EDGE_LEAVES; k++) pick.push(leaves[Math.floor(rnd() * leaves.length)]);
+  const u = 2 ** (Math.floor(Math.log2(Math.max(Math.abs(V.x0), Math.abs(V.x1), Math.abs(V.y0), Math.abs(V.y1)))) - 23);
+  let lost = 0, tried = 0, moved = 0;
+  for (const b of pick) for (let e = 0; e < 4; e++) for (let s = 0; s < 4; s++) for (const d of EDGE_ULPS) for (const sg of [-1, 1]) {
+    const a = (s + rnd()) / 4, ex = e < 2 ? b.x0 + a * (b.x1 - b.x0) : e === 2 ? b.x0 : b.x1, ey = e < 2 ? (e === 0 ? b.y0 : b.y1) : b.y0 + a * (b.y1 - b.y0);
+    const vr = f(e < 2 ? ex : ex + sg * d * u), vi = f(e < 2 ? ey + sg * d * u : ey), v = C(vr, vi);
+    const la = leafGpu(A, vr, vi), lb = leafGpu(B, vr, vi), want = listOf(A, la).filter((cn) => keeps(B.cells[cn], v)), have = new Set(listOf(B, lb));
+    tried++;
+    if (lb !== leafGpu(B, vr, vi, exact)) moved++;
+    if (want.some((cn) => !have.has(cn))) lost++;
+  }
+  console.log(`Γ's zoom table at ${tag}: ${tried} values at leaf edges looked up as the GPU does, ${moved} of them in another leaf than in exact arithmetic`);
+  check(`Γ's zoom table at ${tag}: pruned, a value at a leaf's edge, looked up in float32 as the GPU does, finds in its leaf every cell that holds one of its preimages (${tried} values)`, lost === 0, { lost, tried });
+  // (the GPU's Horner sum in float32 against the exact sum, at points of each cell's disc)
+  let over = 0, past = 0, pts = 0;
+  for (const c of B.cells) {
+    const af = c.a.map((a) => [f(a.re), f(a.im)]);
+    for (let k = 0; k < HORNER_X; k++) {
+      const r = (c.pole ? 1 / c.rho : c.crit ? Math.sqrt(c.rho) : c.rho) * Math.sqrt(rnd()), t = rnd() * 2 * Math.PI, xr = f(r * Math.cos(t)), xi = f(r * Math.sin(t));
+      let sr = 0, si = 0, er = 0, ei = 0, sum = 0;
+      const ax = Math.hypot(xr, xi);
+      for (let j = K - 1; j >= 0; j--) {
+        const tr = f(f(f(sr * xr) - f(si * xi)) + af[j][0]), ti = f(f(f(sr * xi) + f(si * xr)) + af[j][1]); sr = tr; si = ti;
+        const ur = er * xr - ei * xi + c.a[j].re; ei = er * xi + ei * xr + c.a[j].im; er = ur;
+        sum = sum * ax + Math.hypot(c.a[j].re, c.a[j].im);
+      }
+      const err = Math.hypot(sr - er, si - ei);
+      pts++;
+      if (err > 4 * K * EPS32 * sum) over++;
+      if (err > 64 * EPS32 * Math.hypot(er, ei)) past++;
+    }
+  }
+  console.log(`Γ's zoom table at ${tag}: the float32 Horner sum at ${pts} points: ${past} beyond 64ε₃₂ of its value, ${over} beyond 4Kε₃₂ Σ|a_k||x|^k`);
+  check(`Γ's zoom table at ${tag}: the GPU's float32 Horner sum of a cell's series is within 4Kε₃₂ Σ|a_k||x|^k of the exact sum (${pts} points)`, over === 0, { over, pts });
 }
 console.log(`${n - bad}/${n} passed`);
 process.exit(bad ? 1 : 0);

@@ -3,7 +3,7 @@
 //   1. Overflow, Russian and Italian against English, at 360, 390, 768, 900, 1024 and 1440 px, light and dark: the page never
 //      scrolls sideways, the top bar fits, and no element is clipped in Russian that is not clipped in English.
 //   2. No English left in the first screen and the header's menus at every width (test/i18n_scan.js). The full walk of
-//      every view, dialog and tour step is test/i18n_walk_cmd.js.
+//      every plane, dialog and tour step is test/i18n_walk_steps_cmd.js.
 //   3. Language: no globe in the bar; a four-way switch (Auto, English, Русский, Italiano) in ⚙ Settings and in the
 //      phone's More sheet; the same rows in the palette ("язык", "language"). From 768 px the bar has no More button
 //      and holds the secondary buttons, as at 1024 (frame f6, notes/ui-redesign-2/README.md).
@@ -196,8 +196,7 @@ for (const w of [1024, 1440]) {
   await ev(`I18N.setPref('auto'), 1`); await sleep(4000);
 }
 // ---- 5: ЙЦУКЕН shortcuts ----
-// (the classic views' part, in i18n_classic_cmd.js: С is the Circle tool there, here it is the colour plane; Ь opens the
-// deformation and З its Paths; digits 1 and 2 pick X → Y and Phase, and the steps view picks its plane by stage)
+// (С is the colour plane, and the steps view picks its plane by stage)
 {
   await view(1440, 900, false, false);
   await go(`${U}?ns=i18n-keys-${Date.now()}&lang=ru`); await loaded(3500);

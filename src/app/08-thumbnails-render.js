@@ -26,7 +26,7 @@
   // shows nothing, and it never takes input. warmDriver: set by the init part, {finished(), phase()}.
   let warmDriver = null, warmS = null, warmBarT = 0, warmLast = '';
   function warmCounts() {
-    const st = GLR.warmStatus(S.homAll ? [3] : [1]);
+    const st = GLR.warmStatus(homAll() ? [3] : [1]);
     // (every warm-up group started and nothing compiling: a program that is still not linked never will be, e.g. one
     // the chain cannot have; the bar must not wait for it)
     const fin = !!(warmDriver && warmDriver.finished()) && !st.pending;
@@ -161,7 +161,9 @@
     if (trans.glide && stepPeek(ts)) again = true;
     // overlays and marker rulers once per frame, after whichever planes were redrawn
     const ov = dirty.L || dirty.R || dirty.OL || dirty.OR;
-    const leg = dirty.G || dirty.R; // the legend repaints only when its key or the needle changed
+    // (the steps view's keys change with leftStage(), at x = n + ½ of a glide: the key is repainted on the frame where its words change)
+    let leg = dirty.G || dirty.R; // the legend repaints only when its key or the needle changed
+    if (!leg && legendKeySig() !== legendState.L.sig) leg = true;
     dirty.G = false;
     // (each plane drawn says, after it, what its canvas shows only in words: paneSays … paneSaid)
     if (dirty.L) { dirty.L = false; paneSays(paneL); try { renderLeft(); } catch (e) { console.error(e); } paneSaid(paneL); }
