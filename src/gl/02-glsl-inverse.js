@@ -109,17 +109,27 @@ uniform int uLastOpaque;
 // and the twin merge (ixAdmit) compares the leaf's own point, not the shifted one
 uniform int uCutIn;
 // uIxTail = 1: the shape's coverage is monotone along the stop op's member lines (Inverse.prepare's tail flag): with
-// uKall and K > IX_B, a side whose members provably all cover and all lie behind the buffer ends in the tail closure
+// uKall and K > IX_B, a side whose members provably all cover and all lie behind the buffer ends in the tail closure.
+// Not in a staged program: the shapes it draws, of later planes, never have the flag (drawInverse)
+#ifndef IX_STAGED
 uniform int uIxTail;
+#endif
 uniform highp sampler2D uPts; uniform int uShOff; uniform ivec4 uShape; uniform vec4 uShA; uniform vec4 uShB; uniform vec4 uShC;
-uniform int uFormSlot;
 #ifdef IX_STAGED
 // uShStage > 0 (programs with IX_STAGED: the carried one for the shapes of later planes): the shape lies on plane uShStage and holds the walk's points z of plane uGs (the carry's s: 0, or a glide's first plane for its bands, svDrawInverse) whose F_{uGs->uShStage}(z) it holds
 uniform int uShStage;
 // uEdgeOnly = 1: the pass draws the shape's boundary alone, not its fill: a line of colour uEdgeC at alpha uEdgeA within
 // uEdgeW device px of the boundary of any candidate, over a casing of colour uEdgeCC at alpha uEdgeCA within uEdgeCW (none
 // at 0). With the colours zero it is a band of alpha alone, for a mask. uTint: under them the shape's fill in colour
-// uTint.rgb at alpha uTint.a (none at 0), the steps view's layer of a later plane's region over the colour
+// uTint.rgb at alpha uTint.a (none at 0), the steps view's layer of a later plane's region over the colour.
+// uEdgeOnly = 2: the same walk, its colour left for later: the pixel's nearest boundary (the least |s| of its
+// candidates) and its deepest fill (the largest s), (ixDMin, ixDMax, 0, 0), into a float target that a pass with uCoarse
+// 3 composites in any band's look (with no dash: each of the band's terms is a candidate's s through a monotone
+// function, so its largest over the candidates is the same function of that least or largest s). A pixel with a rough
+// candidate (ixShapePx's ixRough: its band and fill go to their own bucket, and a fill past its reach depends on the
+// band's width) holds this pass's own look instead, marked negative: (-d, fill), d of 0 as IX_D0, d the least |s| of the
+// bucket its band is drawn from (the smooth one where it has a candidate, else the rough candidates' not widened), fill
+// its fill
 uniform int uEdgeOnly; uniform float uEdgeW; uniform float uEdgeA; uniform vec3 uEdgeC; uniform float uEdgeCW; uniform float uEdgeCA; uniform vec3 uEdgeCC;
 // uEdgeDash (on, off, px): an open region's dashed boundary, stroked as a kind-16 curve whose vertices carry their arc at
 // rest (.w): the line is on along [0, on) of each period of the arc at the nearest point (ixArcQ) times px, in device px,
@@ -128,13 +138,18 @@ uniform vec3 uEdgeDash;
 // uCoarse = 1 (an edge-only pass into a smaller target, with the band widened and the colours red and green): its red is the
 // band's reach, a pixel with a non-linear candidate included, its green the fill. uCoarse = 2: the pass reads that draw and walks only
 // the pixels it reaches; the others, where the draw's fill is flat (the 4 x 4 texels about it all inside or all outside), are the fill alone, from the draw
+// uCoarse = 3, 4: no walk where uCoarseM, an earlier uEdgeOnly 2 pass of this shape, has this pixel's nearest boundary
+// and deepest fill, which this pass draws in its band's look. A pixel that pass marked (a rough candidate) holds its own
+// look: 3 (that pass's own band) draws it, 4 (another look of the same walk) walks the pixel
 uniform int uCoarse; uniform highp sampler2D uCoarseM; uniform vec2 uCoarseSz;
 bool ixNearAll;   // (a candidate whose band is left out as non-linear, ixNonLin: a coarse draw marks its pixel as reached)
 float ixArcQ;
 uniform vec4 uTint;
 // uStageGrow: device px a later plane's shape is grown by where it is drawn (its colour reaches as far as its band does)
 uniform float uStageGrow;
-float ixEdge, ixEdgeC, ixFill;
+float ixEdge, ixEdgeC, ixFill, ixDMin, ixDMax, ixDMinR;
+const float IX_D0 = -3e38;   // (a marked pixel's d of 0: no d reaches it, |s| <= 1e38)
+bool ixRoughAny;   // (a rough candidate at this pixel, ixShapePx's: a uEdgeOnly 2 pass writes its own look there, marked)
 // (ixShapePx: the band pass's candidate is where the chain to the shape's plane is not linear over the footprints, its
 // forward and backward differences more than IX_BEND of the larger apart)
 bool ixNonLin;
@@ -160,7 +175,7 @@ const float IX_ULP2 = 2.384e-7, IX_ROUGH_PX = 0.25, IX_ROUGH_K = 16.0, IX_DIFF_R
 #endif
 uniform vec4 uClipH; uniform vec4 uClipP[16]; uniform vec4 uShBox; uniform int uIxOne;   // the clip primitive: (nIn, nHole), 2 texels per piece (the first 8 here)
 ${PAT_UNIFORMS}layout(location = 0) out vec4 o;
-${PAT_FNS}${forms || 'float formulaLevel(int f, vec2 z) { return -1.0; }\n'}
+${PAT_FNS}${forms ? '#define IX_FORMS 1\n' + forms : ''}
 vec2 ixDwX, ixDwY;
 const int IX_B = ${B};
 float bD[IX_B]; float bQ[IX_B]; vec2 bZ[IX_B]; float bC[IX_B]; float bG[IX_B]; highp uint bCol[IX_B];   // colour: 8 bits per channel
@@ -344,11 +359,21 @@ vec3 ixKindLevel(vec2 z) {
   }
   return vec3(-1.0, 0.0, 0.0);
 }
+// IX_FORMS (a program whose formula bundle is not empty: programs are built per bundle, and a formula shape, kind 7,
+// is drawn only by one whose bundle holds its level): the formula shapes' path, ixFormLevel and ixCentral
+#ifdef IX_FORMS
+uniform int uFormSlot;
 // a formula shape's level with its complement (formulas only: their gradient is taken by central differences)
 float ixFormLevel(vec2 z) { float L = formulaLevel(uFormSlot, z); return uShape.y == 1 ? -L : L; }
+#endif
 #ifdef IX_STAGED
 // (the shape's level at w on its plane, whose sign is the side of the boundary; a curve's is minus its distance)
-float ixLevelAt(vec2 w) { return uShape.x == 7 ? ixFormLevel(w) : ixKindLevel(w).x; }
+float ixLevelAt(vec2 w) {
+#ifdef IX_FORMS
+  if (uShape.x == 7) return ixFormLevel(w);
+#endif
+  return ixKindLevel(w).x;
+}
 #endif
 void ixFromGrad(float L, float gx, float gy, out float s, out vec2 n) {
   vec2 g = vec2(gx, gy);
@@ -358,6 +383,7 @@ void ixFromGrad(float L, float gx, float gy, out float s, out vec2 n) {
   float gl = length(g / m) * m;
   s = L / gl; n = g / gl;
 }
+#ifdef IX_FORMS
 // formulas: central differences of the full level along the footprints. The level at z, z + dX, z - dX, z + dY and
 // z - dY comes from one ixFormLevel call site, in a loop whose trip count is a uniform: a shader compiler inlines
 // every call, so five calls would hold five copies of every formula's level
@@ -374,6 +400,7 @@ void ixCentral(vec2 z, vec2 dX, vec2 dY, out float s, out vec2 n) {
   if (!ixFin(dl)) { s = L0 > 0.0 ? 1e38 : -1e38; return; }
   ixFromGrad(L0, dl.x, dl.y, s, n);
 }
+#endif
 // direction tests in log space (the Lambda rule): level e^{Re L} cross(d, e^{i th}), gradient in (Re L, th)
 void ixDirHalf(vec2 d, float th, vec2 dLX, vec2 dLY, float sg, out float s, out vec2 n) {
   vec2 e = vec2(cos(th), sin(th));
@@ -425,7 +452,7 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
     // (the shape's level at the point's image on its plane, along the image of the footprints)
     if (!zf) return;
     vec2 g0, gx, gy, gbx, gby;
-    bool bk = uEdgeOnly == 1;
+    bool bk = uEdgeOnly >= 1;
     float fp = max(max(cx_abs(dX), cx_abs(dY)), 1e-37);
     float rt = max(IX_ROUGH_PX, IX_ROUGH_K * ixWErr);
     ixErrPx = IX_ULP2 * cx_abs(z) / fp;
@@ -462,11 +489,10 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
     if (ixNonLin) ixNearAll = true;
     z = g0; dX = gx; dY = gy;
   }
-  bool ixOwn = uShStage == 0;
-#else
-  const bool ixOwn = true;
-#endif
-  if (ixOwn && IX_HASLAM(L) && abs(L.lam.x) > 60.0) {
+#elif IX_LAM
+  // (the Lambda rule, at the shape's own plane: a staged program draws only the shapes of later planes, and without
+  // IX_LAM no leaf has a Lambda, IX_HASLAM is false)
+  if (IX_HASLAM(L) && abs(L.lam.x) > 60.0) {
     bool big = L.lam.x > 0.0, at0 = uShC.x > 0.5;
     float th = L.lam.y;
     if (kind == 4) { if (big || uShC.y > 0.5) ixDirHalf(uShA.zw, th, dLX, dLY, cs, s, n); else s = at0 ? IX_BIG : -IX_BIG; return; }
@@ -483,16 +509,22 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
       return;
     }
     if (kind != 7) { s = big ? (cs < 0.0 ? IX_BIG : -IX_BIG) : (at0 ? IX_BIG : -IX_BIG); return; }      // bounded kinds
+#ifdef IX_FORMS
     // formulas: evaluated at e^{+-60 + i Im Lambda} (below, with the plain ones)
     z = cexp(vec2(big ? 60.0 : -60.0, th)); dX = cmul(z, dLX); dY = cmul(z, dLY); zf = true;
-  } else if (!zf || abs(z.x) > 1e30 || abs(z.y) > 1e30) return;
+#endif
+  } else
+#endif
+  if (!zf || abs(z.x) > 1e30 || abs(z.y) > 1e30) return;
   if (uShBox.x <= uShBox.z) {
     // polygons and bounded formulas lie in the box uShBox: a point outside it by more than 2 footprints is outside
     // the shape by more than 2 px (|grad L| = 1 for polygons; formulas: their level is a distance in z units, too)
     float db = ixBoxDistTo(z, uShBox), fpx = cx_abs(dX) + cx_abs(dY);
     if (db > 2.0 * fpx) { s = uShape.y == 1 ? IX_BIG : -max(db / max(fpx, 1e-30), 2.0); return; }
   }
+#ifdef IX_FORMS
   if (kind == 7) { ixCentral(z, dX, dY, s, n); return; }
+#endif
   vec3 r = ixKindLevel(z);
   if (cx_isnan(r.x)) return;
   vec2 g = cs * r.yz;
@@ -674,11 +706,13 @@ float ixDK() {
 // buffer's last key (the stop's lower bound against bD[IX_B - 1]): the full walk would admit none of them, would keep
 // the side running to the end of its budget and would close the tail. The composite is the same; the members it
 // skipped would only have scaled ixTr. (An unbounded side of a monotone family: exp(H), z^i(H) at alpha <= 0.5 walk
-// B + 2 members instead of the whole window.)
+// B + 2 members instead of the whole window.) Not in a staged program (uIxTail), nor its check in the walker
+#ifndef IX_STAGED
 float ixDKTail() {
   if (uIxTail == 0 || !(uKall > 0 && uKsat > IX_B) || nb < IX_B || !(U >= 1.0)) return 1e38;
   return bD[IX_B - 1];
 }
+#endif
 // a covering candidate the buffer does not keep (not admitted, or dropped off its end): its transmittance, with the
 // drawn alpha and the coverage relative to the running union U, enters the composite behind the buffer
 void ixRest(float cv) { ixTr *= 1.0 - uAlpha * min(1.0, cv / max(U, 1e-6)); }
@@ -719,7 +753,7 @@ bool ixStopAdd(int j, vec2 p, bool goUp, vec2 umem, float dk) {
   // in a boundary pass: a band is every candidate's, not the K front ones')
   if (uIxStopMobOn && uIxPAccInP < 0.0) {
 #ifdef IX_STAGED
-    if (uEdgeOnly == 1) return false;
+    if (uEdgeOnly >= 1) return false;
 #endif
     vec2 y = cmul(uIxStopT[0].xy, umem) + uIxStopT[0].zw, ap = cmul(uIxStopT[0].xy, p) * (goUp ? 1.0 : -1.0);
     if (dot(y, ap) < 0.0) return false;
@@ -948,7 +982,8 @@ float invLeaf(Lf L, out bool cov) {
   // (sLin: the level before the bend test takes its sign alone, from which a rough candidate's fill keeps away)
   float sLin = s;
   if (!done && ixNonLin && s > -1e37 && s < 1e37) s = s > 0.0 ? 1e38 : -1e38;
-  if (uEdgeOnly == 1 && s == s) {
+  if (uEdgeOnly >= 1 && s == s) {
+    ixDMax = max(ixDMax, s);
     float on = 1.0;
     if (uEdgeDash.x > 0.0) {
       float dP = uEdgeDash.x + uEdgeDash.y, du = mod(ixArcQ * uEdgeDash.z, dP);
@@ -958,12 +993,13 @@ float invLeaf(Lf L, out bool cov) {
     // (a rough candidate, ixShapePx's: its own bucket (a widened one's fill alone), and its fill alone beyond its rounding
     // and the band's reach)
     if (!done && ixRough) {
-      if (!ixWide) { ixEdgeR = max(ixEdgeR, e); ixEdgeCR = max(ixEdgeCR, ec); }
+      ixRoughAny = true;
+      if (!ixWide) { ixEdgeR = max(ixEdgeR, e); ixEdgeCR = max(ixEdgeCR, ec); ixDMinR = min(ixDMinR, abs(s)); }
       ixFillR = max(ixFillR, f);
       if (sLin > ixErrPx + max(uEdgeW, uEdgeCW) + 0.5) ixFill = 1.0;
     } else {
       ixSmooth = true;
-      ixEdge = max(ixEdge, e); ixEdgeC = max(ixEdgeC, ec); ixFill = max(ixFill, f);
+      ixEdge = max(ixEdge, e); ixEdgeC = max(ixEdgeC, ec); ixFill = max(ixFill, f); ixDMin = min(ixDMin, abs(s));
     }
   }
 #endif
@@ -1033,13 +1069,14 @@ ${globe ? glsl`  vec3 P = normalize(vP);
   nb = 0; nCov = 0; U = 0.0; ixTailInf = false; ixTr = 1.0; ixLastOk = false; ixLastFin = false; ixLastD = 0.0; ixLastZ = vec2(0.0);
 #ifdef IX_STAGED
   ixEdge = 0.0; ixEdgeC = 0.0; ixFill = 0.0; ixNearAll = false; ixWErr = IX_ULP2 * cx_abs(w) / ixPix; ixSmooth = false; ixEdgeR = 0.0; ixEdgeCR = 0.0; ixFillR = 0.0;
+  ixDMin = 1e38; ixDMax = -1e38; ixDMinR = 1e38; ixRoughAny = false;
 #endif
 #ifdef IX_REPT
   ixRepFail = false; ixRepCap = false; ixRepUnres = false; ixRepCont = false; ixRepRim = false; ixRepFull = 0; ixRepDel = -1.0; ixRepW = w; ixRepOwn = false;
   if (ixRepKeep()) discard;
 #endif
-${globe ? '' : '#ifdef IX_STAGED\n  if (uCoarse == 2) {\n    vec2 cu = (gl_FragCoord.xy - uVp.xy) / uVp.zw * uCoarseSz, ct = 1.0 / vec2(textureSize(uCoarseM, 0));\n    vec4 m0 = textureLod(uCoarseM, cu + ct * vec2(-1.0, -1.0), 0.0), m1 = textureLod(uCoarseM, cu + ct * vec2(1.0, -1.0), 0.0);\n    vec4 m2 = textureLod(uCoarseM, cu + ct * vec2(-1.0, 1.0), 0.0), m3 = textureLod(uCoarseM, cu + ct * vec2(1.0, 1.0), 0.0);\n    float gmin = min(min(m0.g, m1.g), min(m2.g, m3.g)), gmax = max(max(m0.g, m1.g), max(m2.g, m3.g)), rmax = max(max(m0.r, m1.r), max(m2.r, m3.r));\n    if (rmax <= 0.0 && (gmax <= 0.0 || gmin >= 1.0)) { float f = gmin * uTint.a; o = vec4(uTint.rgb * f, f); return; }\n  }\n#endif\n'}  invWalk(w);
-${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 1) { if (!ixSmooth) { ixEdge = ixEdgeR; ixEdgeC = ixEdgeCR; ixFill = max(ixFill, ixFillR); } float cc = ixEdgeC * uEdgeCA, l = uCoarse == 1 && ixNearAll ? 1.0 : ixEdge * uEdgeA, f = ixFill * uTint.a; o = vec4(uEdgeC * l, l) + (vec4(uEdgeCC * cc, cc) + vec4(uTint.rgb * f, f) * (1.0 - cc)) * (1.0 - l); return; }\n#endif\n'}#ifdef IX_REPT
+${globe ? '' : '#ifdef IX_STAGED\n  if (uCoarse == 2) {\n    vec2 cu = (gl_FragCoord.xy - uVp.xy) / uVp.zw * uCoarseSz, ct = 1.0 / vec2(textureSize(uCoarseM, 0));\n    vec4 m0 = textureLod(uCoarseM, cu + ct * vec2(-1.0, -1.0), 0.0), m1 = textureLod(uCoarseM, cu + ct * vec2(1.0, -1.0), 0.0);\n    vec4 m2 = textureLod(uCoarseM, cu + ct * vec2(-1.0, 1.0), 0.0), m3 = textureLod(uCoarseM, cu + ct * vec2(1.0, 1.0), 0.0);\n    float gmin = min(min(m0.g, m1.g), min(m2.g, m3.g)), gmax = max(max(m0.g, m1.g), max(m2.g, m3.g)), rmax = max(max(m0.r, m1.r), max(m2.r, m3.r));\n    if (rmax <= 0.0 && (gmax <= 0.0 || gmin >= 1.0)) { float f = gmin * uTint.a; o = uEdgeOnly == 2 ? vec4(1e38, gmin >= 1.0 ? 1e38 : -1e38, 0.0, 0.0) : vec4(uTint.rgb * f, f); return; }\n  }\n  vec4 dd = uCoarse >= 3 ? texelFetch(uCoarseM, ivec2(gl_FragCoord.xy - uVp.xy), 0) : vec4(0.0);\n  bool mk = dd.x < 0.0;\n  if (uCoarse >= 3 && (!mk || uCoarse == 3)) { ixSmooth = true; float d = !mk ? dd.x : dd.x == IX_D0 ? 0.0 : -dd.x; ixEdge = clamp(uEdgeW - d + 0.5, 0.0, 1.0); ixEdgeC = clamp(uEdgeCW - d + 0.5, 0.0, 1.0); ixFill = mk ? dd.y : clamp(dd.y + 0.5, 0.0, 1.0); }\n  else\n#endif\n'}  invWalk(w);
+${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 2) { if (ixRoughAny) { if (!ixSmooth) ixFill = max(ixFill, ixFillR); float d = ixSmooth ? ixDMin : ixDMinR; o = vec4(d > 0.0 ? -d : IX_D0, ixFill, 0.0, 0.0); } else o = vec4(ixDMin, ixDMax, 0.0, 0.0); return; }\n  if (uEdgeOnly == 1) { if (!ixSmooth) { ixEdge = ixEdgeR; ixEdgeC = ixEdgeCR; ixFill = max(ixFill, ixFillR); } float cc = ixEdgeC * uEdgeCA, l = uCoarse == 1 && ixNearAll ? 1.0 : ixEdge * uEdgeA, f = ixFill * uTint.a; o = vec4(uEdgeC * l, l) + (vec4(uEdgeCC * cc, cc) + vec4(uTint.rgb * f, f) * (1.0 - cc)) * (1.0 - l); return; }\n#endif\n'}#ifdef IX_REPT
   // a pixel of a REPT search with no cover and no certified answer (a failed certificate, the node budget, a leaf
   // unresolved by its chain error): the grey no-value hatch of the plane's colouring (dcolorAt's NaN), opaque, in the
   // pane's own pixel phase (uIxRepFc: this target's origin in the pane's framebuffer); in a region mask's pass
@@ -1084,24 +1121,29 @@ ${globe ? `  float a = U * (1.0 - T);
 `;
   // the carried colour's layers (GLR.carryLayers): uL's layers 0 .. uN-1 front to back, alpha a layer's cover of the pixel
   // (1 where it covers it, a strip's share across a cut's image, #2916), composited as the exact pass does: each layer at
-  // uA, the farthest opaque, each by its cover
+  // uA, the farthest opaque, each by its cover (comp(n): the first n layers so). A frame at rest after a moving one, which
+  // composited uM of them, fades from that composite to all uN's by uW (0: the moving frame's, colour and alpha)
   const CARRY_LAYERS_FS = `
-uniform highp sampler2DArray uL; uniform int uN; uniform float uA;
+uniform highp sampler2DArray uL; uniform int uN, uM; uniform float uA, uW;
 out vec4 o;
-void main() {
-  ivec2 p = ivec2(gl_FragCoord.xy);
+vec4 comp(ivec2 p, int n) {
   vec3 C = vec3(0.0);
   float T = 1.0;
   vec4 cur = texelFetch(uL, ivec3(p, 0), 0);
   for (int j = 0; j < 8; j++) {
-    if (j >= uN || !(cur.a > 0.0)) break;
-    vec4 nxt = j + 1 < uN ? texelFetch(uL, ivec3(p, j + 1), 0) : vec4(0.0);
+    if (j >= n || !(cur.a > 0.0)) break;
+    vec4 nxt = j + 1 < n ? texelFetch(uL, ivec3(p, j + 1), 0) : vec4(0.0);
     float a = (nxt.a > 0.0 ? uA : 1.0) * cur.a;
     C += T * a * cur.rgb;
     T *= 1.0 - a;
     cur = nxt;
   }
-  o = vec4(C, 1.0 - T);
+  return vec4(C, 1.0 - T);
+}
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec4 r = comp(p, uN);
+  o = uM < uN && uW < 1.0 ? mix(comp(p, uM), r, uW) : r;
 }
 `;
   // half-resolution passes (cost guard, motion frames): the half-size target, upscaled bilinearly over the pane; and a
