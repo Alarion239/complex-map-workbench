@@ -1137,7 +1137,7 @@
       focusKey, markOpener, morph, nSteps, newShape, onPaneResize, placePop, popOpenedFrom, rebuild,
       setFocus, setSel, setState, snd, sndIsSong, sndPieceHint, sndPlayPiece, sndPtsKey, sndStopPlay, stageMap, touchUI,
       undoToast, viewBox, viewMem, pushShape, pushStep, pushTarget, setShapes, setSteps, setTargets, setParams,
-      setOpt, deleteOpt,
+      setOpt, setDeform,
       tourOn: (ev, f) => tourApi.on(ev, f),
       get S() { return S; },
       get TH() { return TH; },
