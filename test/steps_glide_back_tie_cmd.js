@@ -45,15 +45,12 @@ for (const u of US) {
   ok(`${at}: parked, the carried meshes forced`, (await park()).ok, null);
   ok(`${at}: the carried meshes' frame is still`, await grab(at + ' mesh'), null);
   const g1 = await ev(rec), layers = (await ev('GLR.carryLayerFrames()')) - layers0, ord = await ev('GLR.carryResolveOrd()');
-  // (the next layered frame's draws, each counted as it is drawn: its pixels of nonzero alpha in its target. The first is
-  // the resolve's pass 1, which writes no alpha, then the layers. The renderer's canvas is not in the page: its context
-  // is the one the prototype's draws are called on)
-  await ev(`(() => { window.__backLay = []; const P = WebGL2RenderingContext.prototype;
-    if (!P.__backTie) { P.__backTie = true; const f = P.drawArrays; P.drawArrays = function (...a) { window.__backGl = this; return f.apply(this, a); }; }
-    const L = GLR.carryLayers;
+  // (the next layered frame's draws, each counted as it is drawn: its pixels of nonzero alpha in its target, read from
+  // the renderer's context, GLR.gl. The first is the resolve's pass 1, which writes no alpha, then the layers)
+  await ev(`(() => { window.__backLay = []; const L = GLR.carryLayers;
     GLR.carryLayers = function (alpha, draw, ...rest) {
       GLR.carryLayers = L;
-      return L.call(this, alpha, () => { const r = draw(), g = window.__backGl; if (g) { const vp = g.getParameter(g.VIEWPORT), b = new Uint8Array(vp[2] * vp[3] * 4); g.readPixels(0, 0, vp[2], vp[3], g.RGBA, g.UNSIGNED_BYTE, b); let n = 0; for (let i = 3; i < b.length; i += 4) if (b[i]) n++; window.__backLay.push(n); } return r; }, ...rest);
+      return L.call(this, alpha, () => { const r = draw(), g = GLR.gl; if (g) { const vp = g.getParameter(g.VIEWPORT), b = new Uint8Array(vp[2] * vp[3] * 4); g.readPixels(0, 0, vp[2], vp[3], g.RGBA, g.UNSIGNED_BYTE, b); let n = 0; for (let i = 3; i < b.length; i += 4) if (b[i]) n++; window.__backLay.push(n); } return r; }, ...rest);
     }; return 1; })()`);
   await ev(`__cmwSteps({ park: ${u} }); 1`);
   await settled({ max: 30000, until: 'window.__backLay.length > 0' });
