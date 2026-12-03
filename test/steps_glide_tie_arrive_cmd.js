@@ -39,7 +39,7 @@ const COS = [CUBE, { type: 'cos', params: {}, on: true }], EXP = [CUBE, { type: 
 const DISC = { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 1.2 }] };
 const open = async (steps, view) => {
   await openSteps(PORT, steps, Object.assign({ srcView: view }, DISC));
-  await ev(`__cmwSet('morphPaths', false); __cmwSteps({ scope: 'all', T: 0 }); 1`);
+  await ev(`__cmwSet('paths', false); __cmwSteps({ scope: 'all', T: 0 }); 1`);
 };
 const held = async (x) => {
   await ev(`__cmwSteps({ x: ${x} }); 1`);

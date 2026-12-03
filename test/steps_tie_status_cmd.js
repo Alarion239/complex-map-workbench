@@ -27,7 +27,7 @@ await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringif
 await goOk(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
 const up = await settled({ only: true, max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
 if (!up.ok) throw new Error('the page hooks are not up after the navigation: ' + JSON.stringify(up));
-await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }), __cmwSteps({ T: 1 }), 1`);
+await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }), __cmwSteps({ T: 1 }), 1`);
 await settled({ only: true, max: WAIT_MS, until: '!__cmwSteps().moving && __cmwSteps().ready.ready' });
 const last = await ev('__cmwSteps().planes.length - 1');
 const glide = async (to) => {

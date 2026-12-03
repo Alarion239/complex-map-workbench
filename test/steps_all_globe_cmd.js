@@ -42,7 +42,7 @@ const open = async (steps, s, homAll, query = '') => {
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps${query}`);
   await settled({ max: START_WAIT, panes: !query, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
   await adopted();
-  await ev(`__cmwSet('alpha', 1), __cmwSet('morphPaths', false), 1`);
+  await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), 1`);
   // (with the links held (query: ?glhold) the panes stay compiling: the waits are for the page's quiet without them)
   await ev(`__cmwSteps({ scope: 'all', surf: 'sphere', go: 0, now: true })`); await settled({ panes: !query });
   await ev('__cmwSteps({ T: 0 })'); await settled({ panes: !query });

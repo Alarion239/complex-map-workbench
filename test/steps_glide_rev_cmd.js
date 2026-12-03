@@ -239,10 +239,12 @@ await view(1440, 900, false, false);
       await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: b[0], y: b[1], deltaX: 0, deltaY: Math.log(3) / 0.0016 });
     }
     const w1 = await settled({ only: true, max: 60000, until: '__cmwGlideRev().awaiting && __cmwGlideRev().awaitN > 0' });
-    const n1 = (await ev('__cmwGlideRev()')).awaitN;
     let w2 = { ok: true };
     if (to) {
-      await ev(`__cmwSet('srcView', ${JSON.stringify({ cx: to.cx + pan / to.s, cy: to.cy, s: to.s })}), 1`);
+      // (the pan and the count of the waiting frames read in one evaluation: with the build held, the wait draws a frame every
+      // 250 ms of its own (revAwaitTimer), so a count read before the pan can be passed by a frame still at the zoom's camera;
+      // a frame counted after this one is drawn at the panned camera)
+      const n1 = await ev(`__cmwSet('srcView', ${JSON.stringify({ cx: to.cx + pan / to.s, cy: to.cy, s: to.s })}), __cmwGlideRev().awaitN`);
       w2 = await settled({ only: true, max: 60000, until: `__cmwGlideRev().awaiting && __cmwGlideRev().awaitN > ${n1}` });
     }
     await ev('window.__gi.wait = __giGrab(), 1');
@@ -258,7 +260,7 @@ await view(1440, 900, false, false);
     const kf = await ev('__cmwGlideRev()'), g = await ev('(() => { const g = __cmwSteps().glide; return g ? { u: g.u, ops: g.ops, s: g.view.s } : null; })()'), newt = await ev('window.__newtN');
     const fa = kf.fade && kf.fade.alphas;
     info[`waiting, ${tag}`] = { v0, to: panned, waits: [w1.ok, w2.ok], r, still, bound, newt, kf, g };
-    ok(`held at u = 0.9 and ${tag} while the view's table is built: the frame drawn meanwhile follows the camera, a pan too: within the kept layer its shapes lie where the table's frame draws them, where the frame left unmoved's do not${bound ? ` (<= ${bound[0] * 100} % and >= ${bound[1] * 100} % read otherwise)` : ''}`, w1.ok && w2.ok && (!bound || (r.n > 400 && r.over <= bound[0] && still.over >= bound[1])), info[`waiting, ${tag}`]);
+    ok(`held at u = 0.9 and ${tag} while the view's table is built: the frame drawn meanwhile (the first counted after the last camera move) follows the camera, a pan too: within the kept layer its shapes lie where the table's frame draws them, where the frame left unmoved's do not${bound ? ` (<= ${bound[0] * 100} % and >= ${bound[1] * 100} % read otherwise)` : ''}`, w1.ok && w2.ok && (!bound || (r.n > 400 && r.over <= bound[0] && still.over >= bound[1])), info[`waiting, ${tag}`]);
     ok(`held at u = 0.9 and ${tag}: no NEWT roots pass is drawn from the zoom to the end of the hand-over, and the table's frame takes over through the fade, over at least two falling frames`, newt === 0 && !!g && (g.ops || []).join(',') === REV_OPS && !!kf.fade && kf.fade.id === kf.cur.id && Array.isArray(fa) && fa.length >= 2 && fa[0] >= 0.9 && fa.every((a, i) => a > 0 && a <= 1 && (i === 0 || a < fa[i - 1])), info[`waiting, ${tag}`]);
   }
   // (a table that lands while a glide runs waits until it has ended: the build held, a zoom at rest asks for one, a press

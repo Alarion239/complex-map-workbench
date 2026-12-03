@@ -30,7 +30,7 @@ const open = async (tag, state) => {
   await goOk(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
   const up = await settled({ only: true, max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
   if (!up.ok) throw new Error('the page hooks are not up after the navigation: ' + JSON.stringify(up));
-  await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }), 1`);
+  await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }), 1`);
   await settled({ only: true, max: WAIT_MS, until: '!__cmwSteps().moving && __cmwSteps().ready.ready' });
   for (const to of [2, 0]) {
     await ev(`__cmwSteps({ ahead: { cost: 1 }, go: ${to} }), 1`);

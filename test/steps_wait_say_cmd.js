@@ -63,7 +63,7 @@ for (const lang of Object.keys(WORDS)) {
   const thenSmall = await ev('__cmwWaitSay([null, 0.05])');
   info[`${lang} unknown then 0.05`] = thenSmall;
   ok(`${lang} measured after unknown: a gauge of 0.05 after an unknown one is described with 0 %, the ring kept at 0.25`, !!thenSmall && thenSmall.desc === W.say.replace('{p}', '0') && thenSmall.fill === 0.25 && thenSmall.wait === 'busy', thenSmall);
-  await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: 'all', surf: 'plane', ahead: { ms: 0, waitMs: ${WAIT_MS} } }), 1`);
+  await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'all', surf: 'plane', ahead: { ms: 0, waitMs: ${WAIT_MS} } }), 1`);
   await rest(0);
   // (the chain's first glide plays live; its frame cost is measured after it ends)
   await ev('__cmwSteps({ clock: 1000 / 60, go: 1 }), 1');
