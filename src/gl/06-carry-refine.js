@@ -82,7 +82,8 @@
         return 0;
       }
     }
-    // (a vertex record is two texels; its normal takes 4 evaluations besides its own)
+    // (a vertex record is two texels; its normal takes 4 evaluations besides its own, as the budget counts it, though
+    // the records' two passes evaluate only the neighbours the places pass did not reach)
     const nv = (lx, ly) => ((1 << lx) + 1) * ((1 << ly) + 1);
     const plan = rfPlan(o.lvRaw, M, (lx, ly) => 6 * nv(lx, ly), (lx, ly, n) => Math.ceil(2 * n * nv(lx, ly) / RF_W), Math.max(cap, 0), true, 0);
     const r = rfApply(o, plan);
@@ -92,6 +93,20 @@
       u2i(P, 'uL', g.L[0], g.L[1]); u1i(P, 'uGE', g.E); u1i(P, 'uTot', nvg);
       gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, o.lvTex);
       gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, o.lstTex);
+      // TEST-HOOK (dropped from the published page by build.py)
+      // (steps_land_rf_nrm tests) api._lw.rfExactNrm: the records in one pass, uPass 2, every normal's neighbours evaluated
+      if (api._lw && api._lw.rfExactNrm) { runTFRows(P, 2 * nvg, o.rfTex, RF_W, g.y0); continue; }
+      // TEST-HOOK
+      // (the places, then the records from them: carryRf's uPass 4 and 5)
+      const rows = Math.ceil(nvg / RF_W);
+      gl.activeTexture(gl.TEXTURE0 + SAMPLER_UNITS.uPl);
+      if (!o.rfPl) o.rfPl = floatTex();
+      gl.bindTexture(gl.TEXTURE_2D, o.rfPl);
+      if ((o.rfPlRows || 0) < rows) { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, RF_W, rows, 0, gl.RGBA, gl.FLOAT, null); o.rfPlRows = rows; }
+      u1i(P, 'uPass', 4);
+      runTFRows(P, nvg, o.rfPl, RF_W, 0);
+      u1i(P, 'uPass', 5);
+      gl.activeTexture(gl.TEXTURE0 + SAMPLER_UNITS.uPl); gl.bindTexture(gl.TEXTURE_2D, o.rfPl);
       runTFRows(P, 2 * nvg, o.rfTex, RF_W, g.y0);
     }
     o.rf = r; o.rkey = key; o.rfLv = plan.lv; o.rfCur = true; o.rfOn = r.groups.length > 0;
@@ -194,6 +209,22 @@
         }
       }
       out[i === 0 ? 'box' : i <= CARRY_POLES ? 'pole' + (i - 1) : 'far' + (i - 1 - CARRY_POLES)] = { n, max };
+    });
+    return out;
+  }
+  // (test/steps_land_rf_nrm_cmd.js) each refined carried grid's vertex records as drawn, its groups' in order, two texels
+  // a vertex: {box | pole k | far k: Float32Array}
+  function carryRfRecs() {
+    const out = {};
+    [landC, ...landPP].forEach((o, i) => {
+      if (!o || !o.rfOn || !o.rf || !o.rfTex) return;
+      const rec = lwRead(o.rfTex, RF_W, o.rfRows);
+      if (!rec) return;
+      const parts = o.rf.groups.map((g) => rec.subarray(4 * g.y0 * RF_W, 4 * (g.y0 * RF_W + 2 * g.n * ((1 << g.L[0]) + 1) * ((1 << g.L[1]) + 1))));
+      const all = new Float32Array(parts.reduce((n, a) => n + a.length, 0));
+      let at = 0;
+      for (const a of parts) { all.set(a, at); at += a.length; }
+      out[i === 0 ? 'box' : i <= CARRY_POLES ? 'pole' + (i - 1) : 'far' + (i - 1 - CARRY_POLES)] = all;
     });
     return out;
   }

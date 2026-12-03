@@ -21,11 +21,11 @@
   // mesh would leave them to the garbage collector, ~100 MB at Max)
   function rfFree(o) {
     if (!o) return;
-    for (const k of ['lvTex', 'lstTex', 'rfTex', 'latTex', 'ptsTex', 'evTex', 'lvTmp']) if (o[k]) { gl.deleteTexture(o[k]); o[k] = null; }
+    for (const k of ['lvTex', 'lstTex', 'rfTex', 'rfPl', 'latTex', 'ptsTex', 'evTex', 'lvTmp']) if (o[k]) { gl.deleteTexture(o[k]); o[k] = null; }
     if (o.nb) { rfFree(o.nb); o.nb = null; }
     if (o.rbBuf) { gl.deleteBuffer(o.rbBuf); o.rbBuf = null; }
     if (o.rbFence) { gl.deleteSync(o.rbFence); o.rbFence = null; }
-    o.rf = null; o.lvKey = o.rkey = o.rbFor = null; o.lvRaw = o.rfLv = null; o.rfRows = 0; o.rfRaw = o.rbData = null; o.lvDim = o.lstRows = 0;
+    o.rf = null; o.lvKey = o.rkey = o.rbFor = null; o.lvRaw = o.rfLv = null; o.rfRows = o.rfPlRows = 0; o.rfRaw = o.rbData = null; o.lvDim = o.lstRows = 0;
   }
   function rfLater() {
     frameRefining = true;

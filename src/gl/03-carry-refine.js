@@ -62,13 +62,19 @@ vec3 carryWorld(vec2 q, float h) { return vec3(((q - uBox.xy) / uBox.zw - 0.5) *
   // 16ths); the normal from central differences at its spacing (one-sided where a neighbour is not finite or off the
   // grid, as LAND_CARRY_NRM_VS: past a seamed patch's first or last column lies the cut's other bank), or a base
   // corner's next to a base cell (snapV's -1), from uT2, so the refined cells meet the base ones with the same shading.
-  // A cell with either direction at the cap (4) takes the cap in both, as far as its sub-cells' size allows: it holds
+  // The same records in two passes (carryRefine's default): uPass 4, the places alone, one texel a vertex (the first
+  // record texel) into uPl; uPass 5, the two records, the first copied from uPl, the normal's neighbours read from uPl
+  // where the neighbour at the normal's spacing is a vertex of the same entry at that very point (in 16ths: snapV's), and
+  // evaluated as in uPass 2 where it is not (past the entry's side, or a side vertex moved to its neighbour's grid). A
+  // place read is the place the evaluation gives, the same point through the same chain, so the normals are uPass 2's,
+  // with about one evaluation a vertex in place of six. A cell with either direction at the cap (4) takes the cap in both, as far as its sub-cells' size allows: it holds
   // curvature 16 sub-cells do not resolve, about a zero or a pole of F under log |F|, where the lattice's points miss its
   // peak along the other direction too. The chain is called from one site, in a loop whose trip count is not a constant
   // (a constant one is unrolled)
   function carryRf() {
     return glsl`
-uniform int uPass; uniform ivec2 uL; uniform int uGE; uniform int uTot;
+uniform int uPass; uniform ivec2 uL; uniform int uGE; uniform int uTot; uniform highp sampler2D uPl;
+vec4 plAt(int v) { return texelFetch(uPl, ivec2(v & 2047, v >> 11), 0); }
 float carryLevels(vec3 lat[25]) {
   float dx = 0.0, dy = 0.0, dd = 0.0;
   for (int b = 0; b < 5; b++) for (int a = 1; a < 4; a++) {
@@ -93,26 +99,43 @@ void carryRefine() {
   vec3 lat[25];
   for (int i = 0; i < 25; i++) lat[i] = vec3(0.0);
   bool bad = false, skip = false;
+  vec3 P[5]; bool okP[5], have[5];
+  for (int k = 0; k < 5; k++) { P[k] = vec3(0.0); okP[k] = false; have[k] = false; }
   if (uPass == 1) {
     q = gl_VertexID % Mq; j = gl_VertexID / Mq; n = 4 * 21;
   } else {
-    int v = gl_VertexID >> 1;
-    part = gl_VertexID & 1;
+    int v = uPass == 4 ? gl_VertexID : gl_VertexID >> 1;
+    part = uPass == 4 ? 0 : gl_VertexID & 1;
     if (v >= uTot) return;
-    ivec2 nn = ivec2(1 << uL.x, 1 << uL.y);
+    ivec2 nn = ivec2(1 << uL.x, 1 << uL.y), c0 = ivec2(0);
     int per = (nn.x + 1) * (nn.y + 1), en = v / per, l = v - en * per;
-    sv = snapV(lstCell(uGE + en), uL, ivec2(l % (nn.x + 1), l / (nn.x + 1)));
+    ivec2 s = ivec2(l % (nn.x + 1), l / (nn.x + 1));
+    c0 = lstCell(uGE + en);
+    sv = snapV(c0, uL, s);
+    if (uPass == 5 && part == 0) { tfOut = plAt(v); return; }
     if (part == 1 && (sv.z < 0 || sv.w < 0)) { tfOut = vec4(texelFetch(uT2, sv.xy / 16, 0).xyz, float(sv.y)); return; }
     e = vec2(1.0 / float(1 << max(sv.z, 0)), 1.0 / float(1 << max(sv.w, 0)));
     n = part == 0 ? 1 : 5;
+    if (uPass == 5) {
+      // (this vertex's place, and each neighbour's at the normal's spacing that is a vertex of this entry at that point)
+      vec4 r = plAt(v);
+      P[0] = carryWorld(r.xy, r.z); okP[0] = r.w > 0.5; have[0] = true;
+      ivec2 st = ivec2(16 >> uL.x, 16 >> uL.y), o = ivec2(16 >> max(sv.z, 0), 16 >> max(sv.w, 0));
+      for (int k = 1; k < 5; k++) {
+        ivec2 d = k == 1 ? ivec2(o.x, 0) : (k == 2 ? ivec2(-o.x, 0) : (k == 3 ? ivec2(0, o.y) : ivec2(0, -o.y)));
+        ivec2 s2 = s + d / st;
+        if (any(lessThan(s2, ivec2(0))) || any(greaterThan(s2, nn)) || snapV(c0, uL, s2).xy != sv.xy + d) continue;
+        r = plAt(v - l + s2.y * (nn.x + 1) + s2.x);
+        P[k] = carryWorld(r.xy, r.z); okP[k] = r.w > 0.5; have[k] = true;
+      }
+    }
   }
-  vec3 P[5]; bool okP[5];
   vec2 w0 = vec2(0.0);
   float h0 = 0.0;
-  for (int k = 0; k < 5; k++) { P[k] = vec3(0.0); okP[k] = false; }
   for (int it = 0; it < n; it++) {
     int p = it, kc = 0, li = 0;
     vec2 g;
+    if (uPass != 1 && it < 5 && have[it]) continue;
     if (uPass == 1) {
       kc = it / 21; p = it - 21 * kc;
       ivec2 c = ivec2(4 * q + kc, j);

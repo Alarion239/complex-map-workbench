@@ -134,6 +134,7 @@ const VIEWS = {
   'steps_land_chord_cmd.js': steps(),
   'steps_land_sheets_far_cmd.js': steps({ pin: true }),
   'steps_land_rf_edge_cmd.js': steps(),
+  'steps_land_rf_nrm_cmd.js': steps(),
   'steps_land_box_cmd.js': steps({ pin: true }),
   'steps_land_cover_cmd.js': steps(),
   'steps_land_sheets_h_cmd.js': steps(),
