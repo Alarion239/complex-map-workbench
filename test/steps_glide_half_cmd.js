@@ -16,7 +16,8 @@
 // - the guard (the fixed glide clock, the readings pinned with halfMs): a glide whose frames read over the budget draws its frames at
 //   half resolution once STREAK of them did, and one whose frames read under it draws every frame at full resolution; readings back
 //   under the budget within the same glide keep it at half (no flicker between sizes); the frame at rest after it, the guard still at
-//   its half level (control), is the frame at rest;
+//   its half level (control), is the frame at rest; the guard's log (__cmwSteps({ halfLog })) holds those readings as the guard took
+//   them: each the ms pinned, over or under the budget, at the level it was read at and the one it left (half from the STREAKth over);
 // - the regions pulled back over the colour (a disc on plane w₁ of z², then + 1), forced on: at dpr 1 their edges are drawn at full
 //   resolution over the scaled-up fill (no edge pass at half the ratio), at dpr 2 at half resolution with it (GLR.drawInverse's passes
 //   tapped: the dpr each drew at; the outlines' edge passes are at the full ratio either way).
@@ -144,12 +145,12 @@ for (const [name, { held: MID, path: PATH, state }] of Object.entries(CHAINS)) {
   for (const [k, ms] of [['under', UNDER], ['over', OVER]]) {
     await ev(`__cmwSteps({ half: null, halfMs: null, clock: 0, go: 0, now: true }); 1`);
     await settled({ max: 60000, until: '!__cmwSteps().moving' });
-    await ev(`__cmwSteps({ halfMs: ${ms}, clock: 2 }); __cmwSteps({ go: 1 }); 1`);
+    await ev(`__cmwSteps({ halfMs: ${ms}, halfLog: true, clock: 2 }); __cmwSteps({ go: 1 }); 1`);
     const h0 = await half();
     // (GRACE frames unread, then STREAK readings, then the frames that follow)
     await settled({ max: 120000, until: `(h => !h || h.frames.half + h.frames.full >= ${h0.frames.half + h0.frames.full + GRACE + STREAK + 4})(__cmwSteps().half)` });
     const h1 = await half();
-    g[k] = { h0, h1, half: h1.frames.half - h0.frames.half, full: h1.frames.full - h0.frames.full, level: h1.guard && h1.guard.level };
+    g[k] = { h0, h1, half: h1.frames.half - h0.frames.half, full: h1.frames.full - h0.frames.full, level: h1.guard && h1.guard.level, log: h1.log };
     if (k === 'over') {
       // (back under the budget within the same glide: no probe until a later motion)
       await ev(`__cmwSteps({ halfMs: ${UNDER} }); 1`);
@@ -164,6 +165,10 @@ for (const [name, { held: MID, path: PATH, state }] of Object.entries(CHAINS)) {
   ok(`${name}: frames over the budget: the glide goes to half resolution once ${STREAK} of them read over it`, g.over.level === 1 && g.over.half >= 4 && g.over.full <= GRACE + STREAK, g.over);
   ok(`${name}: frames under the budget: every frame of the glide at full resolution`, g.under.half === 0 && g.under.full >= GRACE + STREAK + 4, g.under);
   ok(`${name}: back under the budget within the glide, it stays at half resolution (no flicker)`, g.back.full === 0 && g.back.half >= STREAK + 2, g.back);
+  // (the guard's log, __cmwSteps({ halfLog }): its own readings, the ms pinned, each one's verdict and the level it left)
+  const logOk = (log, ms, over) => Array.isArray(log) && log.length >= STREAK && log.every((r, i) => r.gpu === ms && r.int === null && r.over === over && r.under === !over && r.lv === (over && i >= STREAK ? 1 : 0) && r.level === (over && i >= STREAK - 1 ? 1 : 0));
+  ok(`${name}: the guard's log: under the budget, every reading the ms pinned, under it, at full resolution`, logOk(g.under.log, UNDER, false), g.under.log);
+  ok(`${name}: the guard's log: over the budget, every reading over it, the level raised at the ${STREAK}th`, logOk(g.over.log, OVER, true), g.over.log);
   // ---- rest after half-resolution glides: full resolution, the frame at rest as before ----
   await restAt(1, name + 'restAfter');
   const ra = info[name + ' rest after'] = { cmp: await compare(name + 'rest0', name + 'restAfter'), half: await half() };
