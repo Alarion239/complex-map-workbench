@@ -46,7 +46,7 @@ const WATCH = `(() => {
 })()`;
 for (const [name, steps, shapes, scope, scale, zooms, frames] of SCENES) for (const k of zooms) {
   await openSteps(PORT, steps, { shapes, srcView: { cx: 0, cy: 0, s: scale * k } });
-  await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: '${scope}', T: 0 }); 1`);
+  await ev(`__cmwSet('paths', false), __cmwSteps({ scope: '${scope}', T: 0 }); 1`);
   await ev(WATCH);
   for (const x of frames) {
     const at = `${name} ×${k} at x ${x}`, r = info[at] = {};
@@ -76,7 +76,7 @@ for (const [name, steps, shapes, scope, scale, zooms, frames] of SCENES) for (co
 // draws the plane (at rest too); a resize of the pane, the surface off the plane (the globe) and a lost context free it; the next
 // kept walk makes it again. The pull scene at ×1: the glide held at x 2.3 (a nudge and back, drawn again), the rest at plane 3
 await openSteps(PORT, PULL, { shapes: PULL_SHAPES, srcView: { cx: 0, cy: 0, s: 110 } });
-await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: 'all', T: 0 }); 1`);
+await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'all', T: 0 }); 1`);
 const life = info.target = {};
 const target = () => ev('(() => { const c = document.getElementById("canvasL"); return { bytes: GLR.bandWalks.bytes, pane: [c.width, c.height] }; })()');
 const sized = (t) => t.bytes === 8 * t.pane[0] * t.pane[1];

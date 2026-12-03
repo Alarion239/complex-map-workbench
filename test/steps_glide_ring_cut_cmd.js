@@ -23,7 +23,7 @@ await go(`http://localhost:${PORT}/test.html?view=steps&ns=svringcut${Date.now()
 await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && typeof __cmwExample === "function" && !!window.GLR' });
 await ev(`__cmwExample(${ex}); 1`);
 await settled({ max: 60000, until: '__cmwSteps().ready.ready' });
-await ev(`__cmwSet('lines', false); __cmwSet('morphPaths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); 1`);
+await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); 1`);
 const park = async () => {
   await ev(`__cmwSet('alpha', ${ALPHA}); __cmwSteps({ park: ${U} }); 1`);
   return settled({ max: 60000, until: `GLR.pendingLinks === 0 && Math.abs(__cmwSvX() - ${U}) < 1e-9 && ${UNHELD} && !!__cmwSteps().glide && Math.abs(__cmwSteps().glide.u - ${U}) < 1e-6` });

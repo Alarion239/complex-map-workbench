@@ -31,7 +31,7 @@ const same = (M, R) => M.length === R.length && M.every((m) => R.some((r) => r.s
 
 await K.openChain({ ns: `svddzc${Date.now()}`, steps: STEPS, w: 1200, h: 800, shapes: [D1], max: 60000,
   until: "typeof __cmwSteps === 'function' && !!window.GLR && !!document.querySelector('.sv-rail')" });
-await ev(`__cmwSet('morphPaths', false); __cmwSteps({ T: 0, scope: 'all', surf: 'plane', bare: false }); 1`);
+await ev(`__cmwSet('paths', false); __cmwSteps({ T: 0, scope: 'all', surf: 'plane', bare: false }); 1`);
 ok('its planes are z, w1, the d/dz plane w2 and w3', JSON.stringify((await ev('__cmwSteps()')).planes) === '[0,1,2,3]', null);
 
 for (const T of [0, 2]) {

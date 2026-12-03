@@ -561,7 +561,7 @@
       peelRes = true;
       try { done = resMin(T, band, draw, ord); } finally { peelRes = false; }
       if (done) { resOn = 2; resBind(T); }
-    }
+    } else resOrd = 0;
     // (the layers hold alpha: the frame's write mask does not apply to them)
     gl.colorMask(true, true, true, true);
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo);

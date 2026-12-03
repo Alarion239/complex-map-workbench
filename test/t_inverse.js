@@ -1686,6 +1686,16 @@ section('sheet key weights');
     if (!d) continue;
     const deg = b.nat.dp;
     check(`${e}: no certificate at t = 1`, InvOps.zoomCert(b, 1) === null);
+    // (the pane's cap: the disc is at most the certificate's and the pane's reach about p, the whole pane's reach to t = 0.01, falls with t,
+    // and is under a quarter of the reach by t = 0.2; no pane, no cap)
+    {
+      const pane = { x0: -1, x1: 1, y0: -1, y1: 1 }, reach = (q) => Math.max(...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, y]) => Math.hypot(x - q.re, y - q.im)));
+      const ts = [0.001, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2], cs = ts.map((t) => ({ full: InvOps.zoomCert(b, t), cap: InvOps.zoomCert(b, t, pane) }));
+      const ok = cs.every((q, k) => (!q.full ? !q.cap : !!q.cap && q.cap.Rw <= q.full.Rw && q.cap.Rw <= reach(d.p) && q.cap.p === q.full.p && q.cap.Rz === q.full.Rz && (ts[k] > 0.01 || q.cap.Rw === Math.min(q.full.Rw, reach(d.p)))));
+      const down = cs.every((q, k) => k === 0 || !q.cap || !cs[k - 1].cap || q.cap.Rw <= cs[k - 1].cap.Rw);
+      const late = cs[cs.length - 1].cap;
+      check(`${e}: the pane's cap: at most the bound's Rw, the pane's reach to t = 0.01, falling with t, under a quarter of the reach by t = 0.2`, ok && down && (!late || late.Rw < 0.25 * reach(d.p)), cs);
+    }
     const stats = { inOne: 0, inCont: 0, inRouche: 0, inN: 0, outAll: 0, outN: 0, worst: 0 };
     for (const t of TS) {
       const c = InvOps.zoomCert(b, t), on = opsAt(b, t, true), all = opsAt(b, t, false), h = on && holder(on);
