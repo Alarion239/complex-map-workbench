@@ -191,9 +191,10 @@ for (const sc of SCENES) {
     info[key] = targets.map((k) => k + (a[k].blank ? ' (blank)' : '')).join(' ');
   }
 }
-// The inverse walk's arcsin and arctan, as the library has them (GLChain.LIB + GLChain.INV_LIB), drawn in a WebGL2 context of their own (the
-// page's is not touched) at a fixed set of inputs (below), into an RGBA32F target: each function's float32 output hashed over its raw bits, '<function>' the target of the record
-// 'trigbits@0' (the scenes' trigonometric glides draw to the canvas, 8 bits a channel, which shows a change of a few float bits only where a scene's pixels reach it)
+// The inverse walk's arcsin and arctan, as the library has them (GLChain.LIB + GLChain.INV_LIB), drawn in a WebGL2 context of their
+// own (the page's is not touched) at a fixed set of inputs (below), into an RGBA32F target: each function's float32 output hashed over
+// its raw bits, '<function>' the target of the record 'trigbits@0' (the scenes' trigonometric glides draw to the canvas, 8 bits a
+// channel, which shows a change of a few float bits only where a scene's pixels reach it)
 const TRIG_FNS = ['ix_asin', 'ix_asinh', 'ix_atan0', 'ix_atan', 'ix_atanh', 'cx_asinS', 'cx_atanS'];
 const TRIGBITS = `(() => {
   ${HASH}

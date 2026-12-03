@@ -41,7 +41,8 @@ const DUAL = "${HD ? 'hx, d' :", DUAL_CONTROL = "${HD ? 'hx, d * 1.0000002' :", 
 const TRIG_SCENES = ['cos@', 'tan@', 'sinh@', 'cosx200@'];
 const TRIG = ' < 0.01) return cx_', TRIG_CONTROL = ' < 0.0) return cx_';
 // The trigonometric series' float record (test/newt_ab_cmd.js: the library's ix_asin, ix_asinh, ix_atan0, ix_atan, ix_atanh and the
-// series cx_asinS and cx_atanS drawn into a float target, at |w| from 1e-6 to 0.3, each function's raw float32 bits hashed): it is
+// series cx_asinS and cx_atanS drawn into a float target at fixed inputs (|w| from 1e-6 to 3, the signed zeros, the series' switch at
+// |w| = 0.1, the branch points and the cuts' sides), each function's raw float32 bits hashed): it is
 // compared bit for bit like any target, so a change of a few float bits in any one of them is seen, where the scenes' 8-bit canvas
 // shows it only where a scene's pixels reach it.
 const TRIGBITS_SCENE = 'trigbits@';
