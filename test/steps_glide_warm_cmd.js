@@ -41,16 +41,19 @@
 // - the plane is drawn by its own inverse pass (control: not the glide's end standing in, svRestRec's end);
 // - the switch makes no inverse program, from Everywhere to Inside regions and back.
 // Where links are slow (GLR.slowLinks forced; Direct3D's FXC), on a page in Everywhere:
-// - no program of the scope not shown links at rest (control: slow links read forced, the plane rests with its jobs done);
+// - no program of the scope not shown links at rest (control: slow links read forced, the plane rests in Everywhere with its
+//   jobs done). The page opens in Inside regions (its disc), and a slow load can start that scope's warm-up before open()
+//   switches it: only the programs made after slow links are forced are counted;
 // - a switch to Inside regions then links its programs and draws plane w1 by its own inverse pass.
 // Inside regions, the first glide's landing on the plane (z^2 from plane z to w1, with the colour plane w1 and with z), on
 // pages whose links land MASK_LINK_MS late (test/lib/late_links.js, as a GPU's parallel compile): at rest on plane z until
 // its jobs are done,
 // - the regions' mask's program (the tiling's inverse program at opacity 1: plain, B3) has linked before the press,
 //   though plane z's frame does not draw it (on the globe it does: the globe draws plane z's regions by its inverse pass);
-// - the landing on w1, whose frame draws the regions through it, makes no inverse program, and makes no first draw of one
-//   (GLR.warmInverse warms none from the arrival to the third frame after it: a cold program is not drawn by a live frame,
-//   which draws a stand-in until the app has warmed it at a quiet moment).
+// - and has had its first draw at rest: asked for as a pane's frame asks for it (GLR.inverseRequest, which makes it one a
+//   pane draws), no inverse program is cold (GLR.inverseColdState() 0, read in the same task, before any warm-up could run:
+//   a cold program is not drawn by a live frame, which draws a stand-in until the app has warmed it at a quiet moment);
+// - the landing on w1, whose frame draws the regions through it, makes no inverse program.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -181,14 +184,16 @@ for (const [from, to] of [['all', 'in'], ['in', 'all']]) {
   await open({ type: 'pown', params: { n: 2 } }, 'warmslow', 'all');
   // (forced as the app's own hook forces it where there is one, __cmwSlowLinks; else GLR's answer replaced)
   const forced = await ev('(window.__cmwSlowLinks ? __cmwSlowLinks(true).on : (GLR.slowLinks = () => true)(), GLR.slowLinks())');
+  // (the programs made so far, a link still pending included: those of the scope the page opened in are among them)
+  const before = await invProgs();
   await rest(1);
   const r = await settled({ max: 120000, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0' });
   const p0 = await invProgs();
   // (the scope not shown's: Inside regions' carried programs, carry… without the whole plane's, and its mask's, an
   // inverse program with no carried colour)
   const other = (x) => /\|carry(cz)?:/.test(x) || !/\|carry/.test(x);
-  const k0 = info['slow links: at rest'] = { forced, settled: r.ok, other: p0.filter(other) };
-  ok('slow links: plane w1 rests with its jobs done (control: slow links forced)', forced === true && r.ok, k0);
+  const k0 = info['slow links: at rest'] = { forced, settled: r.ok, scope: await ev('__cmwSteps().scope'), other: p0.filter((x) => !before.includes(x) && other(x)) };
+  ok('slow links: plane w1 rests in Everywhere with its jobs done (control: slow links forced)', forced === true && r.ok && k0.scope === 'all', k0);
   ok('slow links: no program of the scope not shown links at rest', k0.other.length === 0, k0);
   await ev("__cmwSteps({ scope: 'in' }), 1");
   const s = await settled({ max: 120000, until: "__cmwSteps().scope === 'in' && !!__cmwSteps().rest && !__cmwSteps().rest.end && GLR.pendingLinks === 0" });
@@ -211,22 +216,19 @@ const MASK_LINK_MS = 1500;
       await rest(0);
       const r = await settled({ max: 120000, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0' });
       const p0 = await invProgs(), m0 = (await ev('GLR.landProgs()')).filter(mask);
+      const cold = await ev("(() => { const st = GLR.inverseRequest(1, 'flat'); return { st, cold: GLR.inverseColdState() }; })()");
       // (the press, and the inverse programs three animation frames after the arrival on w1: the landing's frame has asked for
-      // its programs by then, and the jobs of w1 wait for an idle moment SV_WARM_IDLE_MS on; and the programs GLR.warmInverse
-      // warmed from the arrival on, counted until then)
-      await ev(`(() => { const w = window.__maskLand = { p: null, warmed: 0 }; let n = 0;
-        const warm = GLR.warmInverse;
-        GLR.warmInverse = function () { const k = warm.apply(this, arguments); if (w.p === null && !__cmwSteps().moving && __cmwSvX() === 1) w.warmed += k; return k; };
-        __cmwSteps({ go: 1 });
-        const tick = () => { if (!__cmwSteps().moving && __cmwSvX() === 1 && ++n >= 3) { w.p = GLR.landProgs().filter((x) => /^invS?\\|/.test(x)).map((x) => x.split(' ')[0]); GLR.warmInverse = warm; return; } requestAnimationFrame(tick); };
+      // its programs by then, and the jobs of w1 wait for an idle moment SV_WARM_IDLE_MS on)
+      await ev(`(() => { const w = window.__maskLand = { p: null }; let n = 0; __cmwSteps({ go: 1 });
+        const tick = () => { if (!__cmwSteps().moving && __cmwSvX() === 1 && ++n >= 3) { w.p = GLR.landProgs().filter((x) => /^invS?\\|/.test(x)).map((x) => x.split(' ')[0]); return; } requestAnimationFrame(tick); };
         requestAnimationFrame(tick); return 1; })()`);
       const a = await settled({ max: 60000, only: true, until: 'window.__maskLand.p !== null' });
       const p1 = a.ok ? await ev('window.__maskLand.p') : [];
-      const k = info[name] = { settled: r.ok, landed: a.ok, mask: m0, made: p1.filter((x) => !p0.includes(x)), warmed: await ev('window.__maskLand.warmed') };
+      const k = info[name] = { settled: r.ok, landed: a.ok, mask: m0, made: p1.filter((x) => !p0.includes(x)), cold };
       ok(`${name}: plane z rests with its jobs done`, r.ok, k);
       ok(`${name}: the mask's program has linked at rest, before the press`, m0.length > 0 && m0.every((x) => / ready$/.test(x)), k);
+      ok(`${name}: the mask's program has had its first draw at rest: asked for as a pane's, no inverse program is cold`, cold.st === 'ready' && cold.cold === 0, k);
       ok(`${name}: the landing on w1 makes no inverse program`, a.ok && k.made.length === 0, k);
-      ok(`${name}: the landing on w1 makes no first draw of an inverse program`, a.ok && k.warmed === 0, k);
     }
   } finally { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: late.identifier }); }
 }
