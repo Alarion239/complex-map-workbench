@@ -905,12 +905,13 @@
     // (walls tests) api._lw: { noRef: the refinement off, minPx: its smallest triangle in px; farN: the carry's far rings
     // at these points a side, [inner, outer], for a reference frame (test/steps_land_chord_cmd.js); noJump: no jump rule
     // (J 0): the carried grids keep their triangles across a jump; noCarryRf: a still carried frame is not refined; farDepth:
-    // the far rings by depth alone, without the stencil, and noAlone: without their second pass (steps_land_chord_cmd) }
+    // the far rings by depth alone, without the stencil, and noAlone: without their second pass (steps_land_chord_cmd);
+    // farX: each far ring at this many times its own points a side (steps_land_far_copies_cmd) }
     Object.assign(dbg, api._lw || {});
     // TEST-HOOK
-    // (the carry's far ring k's points a side: CARRY_FAR_N, its own (polar p's fifth entry: svLandCoverRing), or a test's
-    // reference counts)
-    const farN = (k, p) => (dbg.farN && dbg.farN[k]) || (p && p[4]) || CARRY_FAR_N[k];
+    // (the carry's far ring k's points a side: CARRY_FAR_N, or its own (polar p's fifth entry: svLandCoverRing); a test's
+    // reference counts, or a multiple of those)
+    const farN = (k, p) => (dbg.farN && dbg.farN[k]) || (dbg.farX || 1) * ((p && p[4]) || CARRY_FAR_N[k]);
     // (the jump rule's floor: CARRY_JUMP_PX css px at the fitted scale, in plane units of the block; a test's noJump: none)
     carryJump = { J: dbg.noJump ? 0 : CARRY_JUMP_J, w: (CARRY_JUMP_PX / pxW0) * (BW / (2 * aspect[0])) };
     // At rest (and in figures, films and exports) the scale is the camera's at the block's nearest point, when that is
@@ -1062,14 +1063,14 @@
       const po = lay.far ? -1 : 1;
       // (the far patches draw where the box's cells and the pole patches cover nothing, which the stencil marks. In a pass
       // of the layers those drop the fragments the pass does not keep, so f, their draw, runs first for the stencil alone:
-      // every pixel they cover is marked, kept or not, as at opacity 1; then g, their draw for the pass, f unless given)
-      const marked = (P, f, g = f) => {
+      // every pixel they cover is marked, kept or not, as at opacity 1)
+      const marked = (P, f) => {
         if (lay.mark) {
           u1i(P, 'uPeelOn', 0); gl.colorMask(false, false, false, false); gl.depthMask(false); gl.depthFunc(gl.ALWAYS);
           f();
           u1i(P, 'uPeelOn', lay.on); gl.colorMask(...lay.cm); gl.depthMask(true); gl.depthFunc(lay.df);
         }
-        g();
+        f();
       };
       if (st.carry && !hs) {
         const Pc = program('landCarry', st.carry.map), sb = st.carry.src || box;

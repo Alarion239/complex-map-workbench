@@ -785,13 +785,13 @@
   // A carry whose places have no period and not plain has both rings alone: a point of plane s outside the box and the
   // pole patches is drawn by the rings and nothing else, so the draw puts their cells there in front of the box where
   // they are nearer (uAlone). Places with a period keep the stencil, which shows the box's points where others share them.
-  // Places with a period Q whose heights have none (ln |z| carried from z: each copy z + kQ of the box is a sheet of its
-  // own, over the same places) have their inner ring reach LAND_FAR_COPIES half-periods at least, so the first copies on
-  // each side of the box lie in its cells (at more points a side, svLandCoverRing), and it covers the outer ring (cover:
-  // drawFarRings). The outer ring's cells
-  // span up to a period across it there, and a glide's exponential turns each into a wedge about its asymptotic value; with
-  // the box's half-width under the half-period (zoomed in), every copy would be the outer ring's. (svLandFarCover false, a
-  // test hook's: the rings by the box alone, drawn together)
+  // Places with a period Q whose heights have none (ln |z| carried from z: each copy z + kQ of the box is a sheet of
+  // its own, over the same places) have their inner ring reach LAND_FAR_COPIES half-periods at least, so the first
+  // copies on each side of the box lie in its cells (at more points a side, svLandCoverRing), and it covers the outer
+  // ring (cover: drawFarRings). The outer ring's cells span up to a period across it there, and a glide's exponential
+  // turns each into a wedge about its asymptotic value; with the box's half-width under the half-period (zoomed in, or
+  // early in a glide, whose period is long), every copy past the usual reach would be the outer ring's.
+  // (svLandFarCover false, a test hook's: the rings by the box alone, drawn together)
   const LAND_FAR_NEAR = 4, LAND_FAR_REACH = 1000, LAND_FAR_LAP = 1.002, LAND_FAR_COPIES = 4;
   const svLandFar = (src, carry = null) => {
     const w = src.x1 - src.x0, h = src.y1 - src.y0, x = (src.x0 + src.x1) / 2, y = (src.y0 + src.y1) / 2, r = Math.min(w, h) / 2;

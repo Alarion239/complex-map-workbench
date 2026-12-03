@@ -9,14 +9,15 @@
 // difference, 0..255, over the pane):
 // - the inner ring reaches LAND_FAR_COPIES half-periods (2|P|), at more points a side than CARRY_FAR_N's (its rings as
 //   close as at its usual reach, svLandCoverRing), and covers the outer ring (svLandFar's cover);
-// - at rest (refined) and not refined, the frame is the same frame drawn with the far rings at twice their points a side
-//   (GLR._lw.farN) but for a mean of at most MEAN_MAX: what the rings draw there is resolved, not a wedge as wide as
-//   their cells;
-// - the control: the same frames with the rings by the box alone and drawn together (__cmwSteps({ farCover: false }))
-//   are off by more than CONTROL_MIN at each place, so the measure sees the spikes;
+// - at rest (refined) and not refined, the frame is the same frame drawn with each far ring at twice its own points a
+//   side (GLR._lw.farX 2: 486 and 360 for the covering inner ring at u 0.5 and 0.999, past its cap) but for a mean of at
+//   most MEAN_MAX: what the rings draw there is resolved, not a wedge as wide as their cells;
+// - the control: the same pair of frames with the rings by the box alone and drawn together (__cmwSteps({ farCover:
+//   false })) are off by more than CONTROL_MIN at each place, so the measure sees the spikes;
 // - at the scene's scale and zoomed out four times (srcView s 52 and 13) the rings already reach past the first copies,
 //   and the frame is the control's, not a pixel apart.
-// A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
+// openSteps (carry_kit) opens the steps view, ?view=steps. A command file for a CDP daemon (test/cdp_kit README); prints
+// { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -51,13 +52,13 @@ for (const x of XS) {
   const u = x, P = (2 * Math.PI) / u;
   for (const [name, lw] of [['rest', {}], ['norf', { noCarryRf: true }]]) {
     const far = await at(x, true, lw, 'a');
-    await at(x, true, Object.assign({ farN: FAR_N.map((n) => 2 * n) }, lw), 'b');
+    await at(x, true, Object.assign({ farX: 2 }, lw), 'b');
     await at(x, false, lw, 'c');
-    await at(x, false, Object.assign({ farN: FAR_N.map((n) => 2 * n) }, lw), 'd');
+    await at(x, false, Object.assign({ farX: 2 }, lw), 'd');
     const m = { now: await mean('a', 'b'), control: await mean('c', 'd') };
     info[`x4 u ${u} ${name}`] = Object.assign({ inner: far && far[0] }, m);
     if (name === 'rest') ok(`x4 u ${u}: the inner ring reaches 2|P| (${(2 * P).toFixed(2)}), at more than ${FAR_N[0]} points a side, and covers the outer ring`, !!far && far[0].cover && far[0].ring[3] >= 2 * P && far[0].ring[4] > FAR_N[0], far);
-    ok(`x4 u ${u} ${name}: the frame is the frame with twice the far rings' points but for a mean of ${MEAN_MAX}`, m.now !== null && m.now <= MEAN_MAX, m);
+    ok(`x4 u ${u} ${name}: the frame is the frame with each far ring at twice its points but for a mean of ${MEAN_MAX}`, m.now !== null && m.now <= MEAN_MAX, m);
     ok(`x4 u ${u} ${name}: the control (rings by the box alone) is off by more than ${CONTROL_MIN}`, m.control !== null && m.control > CONTROL_MIN, m);
   }
 }
