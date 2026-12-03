@@ -122,7 +122,6 @@ const c3Done = taskDone('construct/follow');
 const INPUT_ROOM_MS = 600, INPUT_TRIES = 3;   // an input 1 s into the countdown needs the poll that shows done to come 600 ms or more before it is due; a row is made again that often
 const SPIKE_ROOM_MS = 300;   // the countdown's time left, at the poll that shows done, that a block across its due moment needs
 const HELD_TRIES = 3;   // the formula field's hold: the sequence is run again when the countdown ran out before the text arrived (below)
-const center = (sel) => ev(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})].find((x) => x.getClientRects().length && x.offsetParent !== null); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
 const mdrag = async (x0, y0, x1, y1) => { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0, y: y0 }); await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: x0, y: y0, button: 'left', clickCount: 1 }); for (let i = 1; i <= 10; i++) { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0 + (x1 - x0) * i / 10, y: y0 + (y1 - y0) * i / 10, button: 'left', buttons: 1 }); await sleep(16); } await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x1, y: y1, button: 'left', clickCount: 1 }); };
 const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p) => ({ x: p[0], y: p[1], id: 1, radiusX: 4, radiusY: 4, force: 1 })) });
 const tdrag = async (x0, y0, x1, y1, holdMs = 0) => { await T('touchStart', [[x0, y0]]); if (holdMs) await sleep(holdMs); for (let i = 1; i <= 10; i++) { await T('touchMove', [[x0 + (x1 - x0) * i / 10, y0 + (y1 - y0) * i / 10]]); await sleep(16); } await T('touchEnd', []); };
@@ -157,8 +156,8 @@ check('x: moves on 1500 ± 150 ms after the release', aX.ok, [aX, dX]);
 if (!spikesX) noCheck.push('x: the 400 ms block (the poll saw done with less than ' + SPIKE_ROOM_MS + ' ms left)');
 check('x: the long-task record sees the 400 ms block and the advance followed it', !spikesX || (aX.blocked >= 350 && aX.at >= dX.left + 200), [spikesX, aX]);
 // Draw: the disc; an input at +1 s changes nothing: the advance stays at CD_MS after the event
-const disc = await center('#tools > .tool[data-tool="disc"]');
-const hd = await center('header .mark');
+const disc = await center('#tools > .tool[data-tool="disc"]', { shown: true });
+const hd = await center('header .mark', { shown: true });
 const drawAttempt = async () => {
   await goStep('basics/draw');
   await click(disc[0], disc[1]); await settle(200);
@@ -185,7 +184,7 @@ await advancedAt('basics/draw', Date.now());
 await goStep(KEYSTEP);
 // (the step opens the Inspector, which slides in: the chip is read once the tour's strip has stopped moving)
 await until('!(Tour.lit() || {}).moving', 3000);
-const kc = await center(KEYCHIP);
+const kc = await center(KEYCHIP, { shown: true });
 check('key: the chip f₁ is there', !!kc, kc);
 if (kc) {
   await ltInstall();
@@ -230,7 +229,7 @@ try {
 // (r3 review regress-1) a set added with Enter: the app empties the field, which keeps the focus; an empty field holds
 // nothing, so it moves on CD_MS after Enter. A field with text not yet sent holds it
 await goStep('basics/formula');
-const fi = await center('#secFormula input, #secFormula textarea, #secFormula [contenteditable]');
+const fi = await center('#secFormula input, #secFormula textarea, #secFormula [contenteditable]', { shown: true });
 if (fi) {
   await click(fi[0], fi[1]); await settle(100);
   await ev(`(() => { const e = document.activeElement; e.value = ''; })()`);
@@ -312,11 +311,11 @@ await goStep(PAN);
 a = await plane(); await mdrag(a.l + 150, a.b - 90, a.l + 200, a.b - 120);
 const dT = await doneAt(Date.now());
 await until(`(() => { const l = Tour.lit(); return !!l && l.done && !l.moving; })()`, 3000, 20);
-const txt = await center('.ts-l1');
+const txt = await center('.ts-l1', { shown: true });
 await click(txt[0], txt[1]);
 const aT = await advanceFrom(PAN, dT, 700);
 check('a laptop\'s strip text is plain: a press on it neither opens anything nor stops the advance', aT.ok && !(await ev(`!!document.querySelector('#tourWhy') && document.querySelector('#tourWhy').isConnected`)));
-const bk = await center('.ts-back');
+const bk = await center('.ts-back', { shown: true });
 await click(bk[0], bk[1]); await settle(1200);
 a = await plane(); await mdrag(a.l + 150, a.b - 90, a.l + 200, a.b - 120);
 check('a step reached with Back: tick, no advance in 6 s', await stays(PAN, 6000) && (await lit()).done);
@@ -366,13 +365,13 @@ try {
 // half-plane or its outside, and the outside is only a complement flip (issue #34, T4)
 await goStep('construct/c3');
 const w2s = (x, y) => ev(`__cmwPlaneMenu().w2s('L', ${x}, ${y})`);
-const c3b = await center('#constructTools .tool[data-tool="circle3"], #tools .tool[data-tool="circle3"]');
+const c3b = await center('#constructTools .tool[data-tool="circle3"], #tools .tool[data-tool="circle3"]', { shown: true });
 if (c3b) await click(c3b[0], c3b[1]);
 await settle(300);
 for (const p of [[-1.5, -0.5], [1, -1], [0.25, 1.25]]) { const q = await w2s(p[0], p[1]); await click(q[0], q[1]); await settle(250); }
 check('construct: the circle task is done', (await until(c3Done, 2500)) != null, [await cur(), await lit()]);
 check('construct: the tour moves on to the family step', (await advancedAt('construct/c3', Date.now() - 200, 6000)) != null && (await cur()) === 'construct/follow', await cur());
-const sel = await center('#tools .tool[data-tool="select"]');
+const sel = await center('#tools .tool[data-tool="select"]', { shown: true });
 if (sel) { await click(sel[0], sel[1]); await settle(200); }
 // (one drag from above the line to well below it: the disc turns into its outside in a step, never being a half-plane)
 const z2a = await w2s(0.25, 1.25), z2c = await w2s(0.25, -2.2);
@@ -392,7 +391,7 @@ await settled({ max: 15000 });   // (the song scene's frames and shader compiles
 // a parallel compile the programs link one at a time in idle time; a link, and the warm draw, takes a second or more on a software
 // renderer, which during the playback holds back the captions' timers until two fire in one task)
 await settled({ max: 60000, until: `!(window.__cmwSteps && __cmwSteps().on) || __cmwSteps().ready.ready` });
-const ab = await center('.ts-act');
+const ab = await center('.ts-act', { shown: true });
 await ltInstall();
 // (the captions are logged in the page, with the page's clock, as they change: the tour's own timers set them, and a CDP
 // poll over a loaded machine sees them seconds late or skips one)
@@ -448,7 +447,7 @@ check('Strings: moves on about CD_MS after the last lap', aS.ok, aS);
 check('A loop: Hear the function back to the user\'s (off)', await ev(`Sound.prefs().sonify === false`));
 if ((await cur()) === 'sound/strings') await ev('Tour.next()');
 await until(`(() => { const c = Tour.current(), l = Tour.lit(), e = document.querySelector('.ts-act'); return !!c && c.chapter + '/' + c.id === 'sound/loop' && !!l && !l.moving && !!e && e.getClientRects().length > 0; })()`, 8000, 40);
-const lb = await center('.ts-act');
+const lb = await center('.ts-act', { shown: true });
 await click(lb[0], lb[1]); t0 = Date.now();
 const lp = await until(`document.querySelector('.ts-l2').classList.contains('done')`, 12000, 50);
 check('A loop: Listen ends with W = 1, full: ticked', lp != null, lp);
@@ -461,13 +460,13 @@ await ev('Tour.next()'); await settle(1500);
 check('after the chapter: sound and Hear the function off again (as the user had them)', await ev(`Sound.prefs().on === false && Sound.prefs().sonify === false`), await ev('Sound.prefs()'));
 // Esc mid-chapter, and a reload mid-chapter, give them back too
 await goStep('sound/strings');
-const sb = await center('.ts-act');
+const sb = await center('.ts-act', { shown: true });
 if (sb) { await click(sb[0], sb[1]); await settle(400); }
 check('Turn on sound: sound and Hear the function on', await ev(`Sound.prefs().on === true && Sound.prefs().sonify === true`));
 await ev(`document.querySelector('.ts-next').focus()`); await key('Escape'); await settle(500);
 check('after Esc: both off again', await ev(`!Tour.isActive() && Sound.prefs().on === false && Sound.prefs().sonify === false`), await ev('Sound.prefs()'));
 await goStep('sound/strings');
-const sb2 = await center('.ts-act');
+const sb2 = await center('.ts-act', { shown: true });
 if (sb2) { await click(sb2[0], sb2[1]); await settle(400); }
 await nav(U + '?ns=au1');
 check('after a reload mid-chapter: both off again', await ev(`Sound.prefs().on === false && Sound.prefs().sonify === false`), await ev('Sound.prefs()'));
@@ -483,7 +482,7 @@ await tdrag(a.r - 60, a.t + 120, a.r - 140, a.t + 170); t0 = Date.now();
 const aPX = await advanceAfter(PAN, t0, 600);
 check('phone x: a touch pan, then 1500 ± 600 ms', aPX.ok, aPX);
 await goStep('basics/draw');
-const pd = await center('.ph-tile[data-tool="disc"], #tools > .tool[data-tool="disc"]');
+const pd = await center('.ph-tile[data-tool="disc"], #tools > .tool[data-tool="disc"]', { shown: true });
 await tap(pd[0], pd[1]); await settle(300);
 a = await paneBox('#paneL');
 await tdrag(a.r - 160, a.t + 100, a.r - 100, a.t + 160); t0 = Date.now();
@@ -499,7 +498,7 @@ check('phone: a finger held down: CD_MS after the event all the same', aPH.ok, a
 await T('touchEnd', []);
 // the Why panel holds it, and a touch in X folds it (and reaches the app)
 await goStep(PAN);
-const pt = await center('.ts-text');
+const pt = await center('.ts-text', { shown: true });
 await tap(pt[0], pt[1]); await settle(300);
 const why = await ev(`(() => { const w = document.querySelector('#tourWhy'), b = w.getBoundingClientRect(); return { open: !w.hidden, h: b.height, max: innerHeight / 2 }; })()`);
 check('phone: Why opens a panel at most half the screen', why.open && why.h > 40 && why.h <= why.max + 1, why);
@@ -508,15 +507,15 @@ await tdrag(a.r - 160, a.b - 160, a.r - 240, a.b - 110);
 check('phone: a touch in X folds Why and reaches the app (the pan ticks the task)', await ev(`document.querySelector('#tourWhy').hidden && document.querySelector('.ts-l2').classList.contains('done')`));
 // the Constructions chapter by finger: "Drag z2 across the line" is done by a touch drag too (issue #34, T4)
 await goStep('construct/c3');
-const moreK = await center('#toolMore > summary');
+const moreK = await center('#toolMore > summary', { shown: true });
 if (moreK) { await tap(moreK[0], moreK[1]); await settle(500); }
-const c3t = await center('.ph-tiles .ph-tile[data-tool="circle3"]');
+const c3t = await center('.ph-tiles .ph-tile[data-tool="circle3"]', { shown: true });
 if (c3t) { await tap(c3t[0], c3t[1]); await settle(600); }
 const pb = await paneBox('#paneL'), cx = (pb.l + pb.r) / 2, cy = (pb.t + Math.min(pb.b, 560)) / 2;
 for (const p of [[cx - 70, cy + 40], [cx + 70, cy + 40], [cx, cy - 70]]) { await tap(p[0], p[1]); await settle(300); }
 check('phone construct: the circle task is done', (await until(c3Done, 2500)) != null, [await cur(), await lit()]);
 check('phone construct: the tour moves on to the family step', (await advancedAt('construct/c3', Date.now() - 200, 6000)) != null && (await cur()) === 'construct/follow', await cur());
-const selK = await center('#secDraw .tool[data-tool="select"], #tools > .tool[data-tool="select"]');
+const selK = await center('#secDraw .tool[data-tool="select"], #tools > .tool[data-tool="select"]', { shown: true });
 if (selK) { await tap(selK[0], selK[1]); await settle(200); }
 await tdrag(cx, cy - 70, cx, cy + 130);
 check('phone construct: a finger dragging z2 across the line ticks the step', (await until(taskDone('construct/meet'), 2500)) != null, [await cur(), await lit()]);
@@ -529,7 +528,7 @@ await open('au3', 390, 844, true, true, 'ru');
 await ev(`Sound.set({ on: false, sonify: false }, { quiet: true }); 1`);
 await goStep('sound/song');
 await until(`[...document.querySelectorAll('.ts-act')].some((e) => e.getClientRects().length && e.offsetParent !== null)`, 6000);
-const ra = await center('.ts-act');
+const ra = await center('.ts-act', { shown: true });
 check('RU Grieg: the strip shows its Listen button', !!ra, await lit());
 if (!ra) throw new Error('no Listen button on the phone strip');
 await tap(ra[0], ra[1]);
@@ -551,7 +550,7 @@ check('RU Grieg: the caption fits the strip', fit);
 // then +CD_MS. The function's duration is the circle's length at the zoom, 250 px/s: 7.5 s on this phone
 const stopAt = Math.min(10000, 600 * (ruDur || 10));
 await sleep(Math.max(0, stopAt - (Date.now() - t0)));
-const sa = await center('.ts-act');
+const sa = await center('.ts-act', { shown: true });
 check('RU Grieg: the strip shows Stop while it plays', !!sa, await lit());
 if (!sa) throw new Error('no Stop button on the phone strip');
 await tap(sa[0], sa[1]); t0 = Date.now();
@@ -560,7 +559,7 @@ const aG = await advanceFrom('sound/song', dG, 600);
 check(`RU Grieg: stopped at ${(stopAt / 1000).toFixed(1)} s counts: +CD_MS (late only as far as the page was blocked)`, aG.ok, [aG, dG, await lit(), await ev('document.activeElement && document.activeElement.outerHTML.slice(0, 80)')]);
 await until(`(() => { const c = Tour.current(), l = Tour.lit(), e = document.querySelector('.ts-act'); return !!c && c.chapter + '/' + c.id === 'sound/strings' && !!l && !l.moving && !!e && e.getClientRects().length > 0 && /Удерживайте палец/.test(document.querySelector('#tourLead').textContent); })()`, 8000, 40);
 check('RU strings: on the strings step, with its Russian task', (await cur()) === 'sound/strings' && /Удерживайте палец/.test(await ev(`document.querySelector('#tourLead').textContent`)), await ev(`document.querySelector('#tourLead').textContent`));
-const rs = await center('.ts-act');
+const rs = await center('.ts-act', { shown: true });
 if (rs) { await tap(rs[0], rs[1]); await settle(400); }
 // a hold near 1, then a slide round it, then round -1
 const tlap = async (cx) => { const pts = []; for (let i = 0; i <= 40; i++) { const th = -Math.PI / 2 + 2 * Math.PI * i / 40; pts.push(await ev(`__cmwPlaneMenu().w2s('L', ${cx + 0.4 * Math.cos(th)}, ${0.4 * Math.sin(th)})`)); } await T('touchStart', [pts[0]]); await sleep(600); for (const p of pts) { await T('touchMove', [p]); await sleep(25); } await T('touchEnd', []); };
@@ -573,7 +572,7 @@ check('RU: the sound back off after the tour', await ev(`Sound.prefs().on === fa
 // (r3 review user-6: a change the user makes during the chapter is theirs: Hear the function turned on in the strings
 // step stays on after the chapter)
 await goStep('sound/strings');
-const rs2 = await center('.ts-act');
+const rs2 = await center('.ts-act', { shown: true });
 if (rs2) { await tap(rs2[0], rs2[1]); await settle(400); }
 await ev(`(() => { const c = document.querySelector('#sndSo'); c.checked = false; c.dispatchEvent(new Event('change')); c.checked = true; c.dispatchEvent(new Event('change')); return 1; })()`);
 await ev('Tour.stop()'); await settle(300);
@@ -592,7 +591,7 @@ check('phone: × End in the portrait row (44 px), a chevron after the count, Nex
 await goStep('basics/formula');
 const fl = await ev(`document.querySelector('#tourLead').textContent`);
 check('phone formula: the task shows (a ring), not a lead', /Type/.test(fl) && !(await ev(`document.querySelector('.ts-ring').hidden`)), fl);
-const pf = await center('#formulaInput');
+const pf = await center('#formulaInput', { shown: true });
 if (pf) {
   await tap(pf[0], pf[1]); await settle(200);
   await type('|z+1|<1');
@@ -612,7 +611,7 @@ await ev(`Sound.set({ on: false, sonify: false }, { quiet: true }); 1`);
 await goStep('sound/song');
 const need = await ev('Tour._t.needLines()');
 check('RU 360: the Sound chapter needs at most 3 lines, and the strip has them', need <= 3 && (await lit()).lines === Math.max(2, need), [need, (await lit()).lines]);
-const pa = await center('.ts-act');
+const pa = await center('.ts-act', { shown: true });
 // (the strip's captions are recorded in the page as they change, each with whether it is cut and whether the title sits above it: a poll from here would miss one that a loaded runner stretches the round trip over)
 await ev(`(() => {
   const s = document.querySelector('.tour-strip'), rec = window.__capRec = { seen: [], cut: [] };
@@ -641,7 +640,7 @@ try {
 await open('au7', 1366, 657, false, false);
 await goStep('analysis/integral');
 const p0 = await paneBox('#panes');
-const wt = await center('.ts-l1');
+const wt = await center('.ts-l1', { shown: true });
 await click(wt[0], wt[1]); await settle(400);
 const p1 = await paneBox('#panes');
 const wl = await lit();
