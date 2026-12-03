@@ -380,8 +380,8 @@ vec2 cx_mobpathu(vec2 u, float t, bool inv, vec4 p0, vec4 p1, vec4 p2, vec4 p3, 
 
   // The uniform vectors the programs that embed uChain take besides it: the most over every chain program's vertex and
   // fragment source, one vector per scalar or vecN, mat3 three, mat4 four, an array its length times that, samplers none
-  // (glchain_slot_cap_cmd.js counts them from the sources and asserts this value).
-  const OTHER_UNIFORM_VECS = 86;
+  // (glchain_slot_cap_cmd.js counts them from the sources and asserts this value: the most is regionPKZ's fragment stage).
+  const OTHER_UNIFORM_VECS = 87;
   // WebGL2's guaranteed minimum of the fragment and the vertex uniform vectors (224, 256): the limit when the page has no GL
   const SPEC_UNIFORM_VECS = 224;
   // The most vec4 slots a chain's uChain may take when the smaller of the GPU's fragment and vertex uniform-vector limits
@@ -2380,7 +2380,7 @@ void ixAncTan(vec2 w) {
   // ops of the op table (SPEC 3.2) by structure: single-valued, finite families (with the static base bound) and
   // additive families (bases per point); ROOTPOW is a log family (its int mode scans one member)
   // (REV: GLSLRev.SLOTS, a series-reversion table's three cells)
-  const IX_SLOTS = { AFF: 1, MOB: 3, NEWT: 1, IPOW: 1, ROOTPOW: 2, EXPC: 1, LOG: 1, IJOUK: 1, QUAD: 2, RAT2: 3, RAT3: 4, RAT4: 6, REPT: 9, REV: 3 };
+  const IX_SLOTS = { AFF: 1, MOB: 3, NEWT: 1, IPOW: 1, ROOTPOW: 2, EXPC: 1, LOG: 1, IJOUK: 1, QUAD: 2, RAT2: 3, RAT3: 4, RAT4: 6, REPT: 9, REV: 3, BLEND: 2 };
   // a NEWT op's member hits w within NEWT_HIT_F (1 + |w|)
   const NEWT_HIT_F = '1e-3';
   // the bound the DH / Böttcher orbit's early stop certifies on H, relative to 1 + |H|; a NEWT op whose step stops
@@ -2890,7 +2890,7 @@ bool ${P}_one_b(inout Lf L, int b) {
 }
 `;
       // (the closed forms, JOUK, QUAD, RAT2, RAT3 and RAT4, and f⁻¹ by a series-reversion table, REV: GLSLRoots.closedFns)
-      case 'JOUK': case 'QUAD': case 'RAT2': case 'RAT3': case 'RAT4': case 'REV': return GLSLRoots.closedFns(o, P, U, NOR);
+      case 'JOUK': case 'QUAD': case 'RAT2': case 'RAT3': case 'RAT4': case 'REV': case 'BLEND': return GLSLRoots.closedFns(o, P, U, NOR);
       // ---- log family (ROOTPOW): L_m = u0 + m st with u0 = beta Log w, st = S = 2 pi i beta, d0 = beta / w ----
       case 'ROOTPOW': return `int ${P}_nb(Lf L) { return ixFin(L.u) && (L.u.x != 0.0 || L.u.y != 0.0) ? 1 : 0; }
 bool ${P}_line(Lf L, int b, out vec2 u0, out vec2 st, out vec2 d0) {
@@ -3197,7 +3197,7 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
       const o = ops[j], k = o.step, R = `L${j}`, P = `ix${j}`;
       if (o.kind === 'REPT') { reptWalk(out, emit, j, o, cur, d); return; }
       if (!IX_FIN[o.kind] && !IX_ADD[o.kind] && o.kind !== 'ROOTPOW') {
-        out.push(`${ind}Lf ${R} = ${cur};`, `${ind}if (ixAct(${k}) && !${P}_one(${R})) ${exit}`);
+        out.push(`${ind}Lf ${R} = ${cur};`, `${ind}if (ixAct(${k}) && !${P}_one(${R}${o.kind === 'BLEND' ? ', w' : ''})) ${exit}`);
         emit(j - 1, R, d, inLoop);
         return;
       }
@@ -3294,7 +3294,7 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
         if (p.pole) { put(cell, p.pole.p.re, p.pole.p.im, p.pole.res.re, p.pole.res.im); put(cell + 1, p.pole.reg.re, p.pole.reg.im, 0, 0); }
         break;
       }
-      case 'QUAD': case 'RAT2': case 'REV': GLSLRoots.closedValues(o, put, c); break;
+      case 'QUAD': case 'RAT2': case 'REV': case 'BLEND': GLSLRoots.closedValues(o, put, c); break;
       case 'REPT': {
         put(c, p.n, p.own ? 1 : 0, 0, 0);
         const hd = p.head || p;
@@ -3336,17 +3336,17 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
     let slots = 0;
     ops.forEach((o, j) => { o.j = j; o.cell = slots; slots += ixSlots(o); });
     const S = Math.max(1, slots), N = Math.max(1, ops.length);
-    // compile-time features of this op list (smaller programs): IX_LAM, Lambda = log z can reach a leaf (op 0 is LOG or
-    // ROOTPOW); IX_MOB, the Mobius-prefix centre and stop can apply (an additive family whose prefix is AFF / MOB with
-    // at least one MOB)
-    const lam = ops.length > 0 && (ops[0].kind === 'LOG' || ops[0].kind === 'ROOTPOW');
-    const mob = ops.some((o, j) => IX_ADD[o.kind] && ops.slice(0, j).every((q) => q.kind === 'AFF' || q.kind === 'MOB') && ops.slice(0, j).some((q) => q.kind === 'MOB'));
-    // IX_ANC: an ATANH / ATAN op can be the saturation anchor of a plan (SPEC 13.12; Inverse.prepare decides, uAncJ
-    // names the op): its member records the stable offset from +-1 (+-i) for the leaf (gl.js ixAnchorPx)
-    const anc = ops.some((o) => o.kind === 'ATANH' || o.kind === 'ATAN');
-    const rept = ops.some((o) => o.kind === 'REPT');
+    // compile-time features of this op list (smaller programs; Inverse.opFeatures): IX_LAM, Lambda = log z can reach a
+    // leaf; IX_MOB, the Mobius-prefix centre and stop can apply; IX_POW, the power prefix's stop can (compiled wherever
+    // an additive family has one IPOW and AFF / MOB ops before it, more broadly than Inverse.prepare sets the stop, which
+    // also wants the IPOW's degree over 1 and no MOB); IX_ANC, an ATANH / ATAN op can be the saturation anchor of a plan
+    // (SPEC 13.12; Inverse.prepare decides, uAncJ names the op): its member records the stable offset from +-1 (+-i) for
+    // the leaf (gl.js ixAnchorPx)
+    const { lam, mob, pow, anc, rept } = Inverse.opFeatures(ops, (o) => !!IX_ADD[o.kind]);
     const head = glsl`${rept ? reptGlobals() : ''}#define IX_LAM ${lam ? 1 : 0}
 #define IX_MOB ${mob ? 1 : 0}
+#define IX_POW ${pow ? 1 : 0}
+#define IX_POW_EPS ${Inverse.POW_EPS}
 #define IX_ANC ${anc ? 1 : 0}
 ${anc ? INV_ANC : ''}
 uniform vec4 uInv[${S}];
