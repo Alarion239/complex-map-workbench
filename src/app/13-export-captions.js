@@ -220,9 +220,9 @@
     // (hName: what the Landscape's height reads, svHeightName; past the colour plane, the point of T it is carried from)
     const q = svFigParts(), carried = !q.coloured && q.k > 0, hName = svHeightName('tex', q.k);
     // (F, the map from z into the last plane: the composite's formula in z, as figCapParts has it)
-    if (q.name === 'F') return Object.assign(c, { Fname: 'F', lvar: 'z', mapTex: c.formula ? `F(z)=${c.formula}` : null, carried, hName });
+    if (q.name === 'F') return Object.assign(c, { Fname: 'F', lvar: 'z', mapTex: c.formula ? `F(z)=${c.formula}` : null, carried, plane: q.lvar, hName });
     const Fname = q.name || q.lvar, formula = q.raw ? inlineFrac(q.raw) : null;
-    return Object.assign(c, { Fname, lvar: q.arg, raw: q.raw, formula, mapTex: formula ? `${Fname}(${q.arg})=${formula}` : null, carried, hName });
+    return Object.assign(c, { Fname, lvar: q.arg, raw: q.raw, formula, mapTex: formula ? `${Fname}(${q.arg})=${formula}` : null, carried, plane: q.lvar, hName });
   }
   // the window of the camera every plane shares (S.srcView) at X's pane's size: the figure's source window, and where a path's start is chosen on the sphere
   function srcWindowBox() { const v = S.srcView, w = effW(), hh = paneL.h; return { x0: v.cx - w / 2 / v.s, x1: v.cx + w / 2 / v.s, y0: v.cy - hh / 2 / v.s, y1: v.cy + hh / 2 / v.s }; }
