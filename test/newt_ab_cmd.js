@@ -46,7 +46,7 @@ const SCENES = [
   { name: 'dh', step: { type: 'dh', params: {}, on: true }, shapes: [], scope: 'all', view: { cx: 0, cy: 0, s: 60 }, xs: U },
   // (the same zoomed onto the rim of its range at t = 1/4, H_t(-2) = -2 + t: the pixels its members' rim level covers in part)
   { name: 'dhrim', step: { type: 'dh', params: {}, on: true }, shapes: [], scope: 'all', view: { cx: -1.75, cy: 0, s: 480 }, xs: [0.25] },
-  // (the trigonometric glides: one step of a custom map through the inverse walk's series, as steps_glide_trig_first_cmd.js builds them; cos ×200 is centred on π/2, where cos z is near 0 and its arcsin's argument is inside the series' |w| < 0.1 (about 0 it stays near 1)
+  // (the trigonometric glides: one step of a custom map through the inverse walk's series, as steps_glide_trig_first_cmd.js builds them; cos ×200 is centred on π/2, where cos z is near 0 and its arcsin's argument is inside the series' |w| < 0.1 (about 0 it stays near 1))
   { name: 'cos', step: { type: 'custom', params: { expr: '\\cos z', cut: 180 }, on: true }, shapes: [], scope: 'all', sheets: false, view: { cx: 0, cy: 0, s: 60 }, xs: [0.25] },
   { name: 'tan', step: { type: 'custom', params: { expr: '\\tan z', cut: 180 }, on: true }, shapes: [], scope: 'all', sheets: false, view: { cx: 0, cy: 0, s: 60 }, xs: [0.25] },
   { name: 'sinh', step: { type: 'custom', params: { expr: '\\sinh z', cut: 180 }, on: true }, shapes: [], scope: 'all', sheets: false, view: { cx: 0, cy: 0, s: 60 }, xs: [0.25] },
