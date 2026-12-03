@@ -2,7 +2,8 @@
 // ci/newt_ab.js's verdict on synthetic records (no browser): base against head fails on any target that differs or that
 // only one record holds; the control is seen only when its own recording suite passed, at least CONTROL_MIN of the
 // targets both records hold differ, and, when the base records a dual op's scene, one of those is that scene's. A control
-// build that recorded no dual scene (a timeout, a crash) changes nothing there, so it is not seen.
+// build that recorded no dual scene (a timeout, a crash) changes nothing there, so it is not seen, and a control that
+// holds none of the base's targets compares none, so it is not seen either.
 //   node test/t_newt_ab_verdict.js
 const { changed, verdict, DUAL_SCENE } = require('../ci/newt_ab.js');
 
@@ -30,6 +31,7 @@ check('a control that moves one target of four, the dual scene\'s: pass (a quart
 const plainOnly = { 'plain@0.5': { t1: 'a', t2: 'b', t5: 'e', t6: 'f', t7: 'g' } };
 check('a record with no dual scene: the dual rule does not apply', code(R(plainOnly), R(plainOnly), R({ 'plain@0.5': { t1: 'x', t2: 'y', t5: 'e', t6: 'f', t7: 'g' } })) === 0);
 check('a control under a quarter of the targets: fail', code(R(plainOnly), R(plainOnly), R({ 'plain@0.5': { t1: 'x', t2: 'b', t5: 'e', t6: 'f', t7: 'g' } })) === 1);
+check('no dual scene and a control record that holds none of the base\'s targets: fail (nothing compared, nothing seen)', code(R(plainOnly), R(plainOnly), R({})) === 1);
 
 console.log(`t_newt_ab_verdict: ${n - bad} passed, ${bad} failed`);
 process.exit(bad ? 1 : 0);

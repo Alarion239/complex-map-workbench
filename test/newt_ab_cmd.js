@@ -2,8 +2,8 @@
 // and on a branch build and compares what it records). Scenes: the glide of the zeta step (a pole member), a plain NEWT
 // step (the series), a seeded one (the inverse Joukowski map), a polynomial one (of degree 5: degrees 3 and 4 are the
 // closed forms' RAT3 and RAT4 ops, with no NEWT op), and the Douady-Hubbard map's under Everywhere (seeded, landed down
-// the external ray, with the dual derivative), each at several places of its thread (and
-// parked on plane 1), once per fresh page load. Every draw into a framebuffer is read back as it is drawn (the float target
+// the external ray, with the dual derivative), also zoomed onto the rim of its range, each at several places of its
+// thread (and parked on plane 1), once per fresh page load. Every draw into a framebuffer is read back as it is drawn (the float target
 // as float32; a one-row target, a table upload, is left out) and hashed over its raw bits.
 // The roots pass seeds each pass from the last one of the same size and view, at whatever t that was, and each pass moves
 // its targets on (a held place never stops changing), so what a place shows depends on how many passes ran before, which
@@ -42,6 +42,8 @@ const SCENES = [
   { name: 'seeded', step: { type: 'ijouk', params: {}, on: true }, shapes: [RECT], view: { cx: 0, cy: 0, s: 60 }, xs: U },
   { name: 'polynomial', step: { type: 'poly', params: { co: '1, 0, 0, 0, -2, 1' }, on: true }, shapes: [RECT], view: { cx: 0, cy: 0, s: 60 }, xs: U },
   { name: 'dh', step: { type: 'dh', params: {}, on: true }, shapes: [], scope: 'all', view: { cx: 0, cy: 0, s: 60 }, xs: U },
+  // (the same zoomed onto the rim of its range at t = 1/4, H_t(-2) = -2 + t: the pixels its members' rim level covers in part)
+  { name: 'dhrim', step: { type: 'dh', params: {}, on: true }, shapes: [], scope: 'all', view: { cx: -1.75, cy: 0, s: 480 }, xs: [0.25] },
 ];
 // (the record's sizes; the waits below say how they are used)
 const PASSES = 3, STABLE_FRAMES = 6, DETOUR_W = 1280, FRAME_MIN = 64;

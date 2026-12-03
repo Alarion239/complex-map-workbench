@@ -9,7 +9,8 @@
 // dual op's step takes no h (its derivative is the one the step writes with H), so the control also moves the derivative
 // that step takes by two float32 steps (DUAL), and must change a target of a dual op's scene (DUAL_SCENE) when the
 // record has one. A control target counts as changed only when both records hold it with different hashes (a scene the
-// control build failed to record changes nothing), and a control build whose recording suite failed fails the run.
+// control build failed to record changes nothing; a control that holds none of the base's targets is not seen), and a
+// control build whose recording suite failed fails the run.
 // verdict(A, B, C) is the rule, exported for test/t_newt_ab_verdict.js; the run is the module's main.
 // Needs the browser setup of ci/README.md (CHROME_BIN, CMW_ANGLE, CMW_CHROME_ARGS). CMW_NEWT_AB_ONLY narrows the scenes.
 const fs = require('fs');
@@ -67,6 +68,9 @@ const record = (name, dir) => {
   console.log(`${name}: building and recording in ${dir}`);
   if (!sh('python3', ['build.py'], dir).ok) throw new Error(name + ': build failed');
   const r = sh('node', ['ci/browser.js', '--no-build', '--only', '^newt_ab_cmd'], dir, { CMW_NEWT_AB_OUT: out });
+  // (the renderer that drew the record: a run counts only on the one CI draws with)
+  const drawn = r.out.split('\n').find((l) => /drawn by:/.test(l));
+  if (drawn) console.log(`${name}: ${drawn}`);
   if (!fs.existsSync(out)) throw new Error(name + ': no record\n' + r.out.slice(-2000));
   if (!r.ok) console.log(name + ': the recording suite failed its own checks:\n' + r.out.split('\n').filter((l) => /FAIL/.test(l)).slice(0, 5).join('\n'));
   return { rec: JSON.parse(fs.readFileSync(out, 'utf8')), ok: r.ok };
@@ -99,9 +103,9 @@ function verdict(A, B, C) {
   const ab = diff(A.rec, B.rec), ac = C ? changed(A.rec, C.rec) : null, lines = [];
   lines.push(`A/B: ${ab.n} targets compared, ${ab.d.length} differ${ab.d.length ? ': ' + ab.d.slice(0, 20).join('; ') : ''}`);
   const dual = Object.keys(A.rec).some((k) => k.startsWith(DUAL_SCENE)), nDual = ac ? ac.d.filter((k) => k.startsWith(DUAL_SCENE)).length : 0;
-  const dualSeen = !ac || !dual || nDual > 0, seen = !!ac && C.ok && ac.d.length >= CONTROL_MIN * ac.n && dualSeen;
+  const dualSeen = !ac || !dual || nDual > 0, seen = !!ac && C.ok && ac.n > 0 && ac.d.length >= CONTROL_MIN * ac.n && dualSeen;
   if (ac) {
-    const why = !C.ok ? 'its recording suite failed' : !dualSeen ? 'none of a dual op\'s' : `fewer than ${CONTROL_MIN * 100} %`;
+    const why = !C.ok ? 'its recording suite failed' : !ac.n ? 'no target both records hold' : !dualSeen ? 'none of a dual op\'s' : `fewer than ${CONTROL_MIN * 100} %`;
     lines.push(`control: ${ac.d.length} of ${ac.n} targets (those both records hold) differ from the base, ${nDual} of them a dual op's${seen ? '' : ` (${why}: the comparison cannot see a change)`}`);
   }
   const code = ab.d.length || !ab.n || (ac && !seen) || !A.ok || !B.ok ? 1 : 0;
