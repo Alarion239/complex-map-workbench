@@ -54,7 +54,7 @@
   // target (rtOK, the target's completeness; GLR.setBandWalkTarget(false) as if it could not, for tests). The target is on texture
   // unit 6 only for its own draw (distDone unbinds it: a NEWT program samples unit 6 too). The target is RG32F, 8 bytes a pixel of
   // the frame: a half float would round a distance near the band by up to 1/256 px, a level of the band's coverage. A pixel with
-  // a rough candidate (#2898: its band and fill in their own bucket) holds the kept walk's own look instead, marked by the sign bit
+  // a rough candidate (#2898: its band and fill in their own bucket) holds the kept walk's own look instead, marked negative
   // (02-glsl-inverse.js, uEdgeOnly 2); a use walks it (uCoarse 4). distKeeps, distUses: the draws each way (tests)
   let distTex = null, distFbo = null, distW = 0, distH = 0, distOf = null, distKeeps = 0, distUses = 0, distOK = true, distOn = true;
   // -> the target's framebuffer at w x h, or null when it is not complete
@@ -108,13 +108,13 @@
     gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, distTex);
     return true;
   }
-  // the kept walk's target read back (tests): its pixels marked (a rough candidate's: the sign bit set) and all of them
+  // the kept walk's target read back (tests): its pixels marked (a rough candidate's: negative) and all of them
   function distMarked() {
     if (!distTex || !distOK) return null;
     const px = new Float32Array(distW * distH * 4), fb = gl.getParameter(gl.FRAMEBUFFER_BINDING);
     gl.bindFramebuffer(gl.FRAMEBUFFER, distFbo); gl.readPixels(0, 0, distW, distH, gl.RGBA, gl.FLOAT, px); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     let n = 0;
-    for (let i = 0; i < px.length; i += 4) if (px[i] < 0 || Object.is(px[i], -0)) n++;
+    for (let i = 0; i < px.length; i += 4) if (px[i] < 0) n++;
     return { marked: n, px: distW * distH };
   }
   // after a pass that drew from the target (distPass true): unit 6 free again
