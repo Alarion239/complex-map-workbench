@@ -14,8 +14,12 @@
 //   rim or a white curve on it moves its pixels by one or two: the mean counts each such pixel, where the share past
 //   DIFF_TOL misses most of them. Zoomed out, partway through the Möbius step, the box's cells about its pole stretch
 //   over tens of pixels (shards in the unrefined frame, at stride 1 too) and a coarse cell keeps or leaves out four of
-//   them at once, hence its larger bound; zoomed in forty times
+//   them at once, hence its larger bound, a no-regression row: the controls at x1 and x4 are what show the measure
+//   sees facets; zoomed in forty times
 //   about 0 the surface is all but flat and the zero of F at 0 is drawn by its patch, as at rest;
+// - at every view and place, the frame as on the move shows the page's ground (the colour of the pane's corner) at most
+//   HOLES_MAX pixels where the parked one shows the surface: a coarse triangle across the edge of a pole patch's disc,
+//   left out for a fine one inside it that tears, leaves no ring past the patch;
 // - the control: the same frames drawn at a stride of CONTROL (a 16 x 16 grid, faceted to the eye: polygonal rings in
 //   the funnel, a polygonal rim) at the scene's scale and zoomed in four times differ from the parked ones by more than
 //   MEAN_MAX at some place each, so the measure sees facets;
@@ -31,6 +35,7 @@ const XS = [0.5, 0.85, 1.3, 1.7];                                   // the parke
 const VIEWS = [['x1', 1], ['x4', 4], ['x40', 40], ['x1/4', 0.25]];  // the views: the scene's scale times f
 const MEAN_MAX = { 'x1': 0.3, 'x4': 0.05, 'x40': 0.05, 'x1/4': 2 };  // the mean difference allowed (0..255)
 const CONTROL = 16;                                                 // the control's stride
+const HOLES_MAX = 40;                                               // px of ground on the move over the surface at rest
 const WAIT = 90000;                                                 // ms
 const rAF2 = 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))';
 await view(1440, 900, false, false);
@@ -43,6 +48,15 @@ const open = async (f) => {
   await wordsOff();
 };
 const carry = () => ev('(() => { const c = __cmwLandCarry(); return c ? { cells: c.cells, stride: c.stride, u: c.u } : null; })()');
+// the pixels of kept frame b that show the pane's ground (within 8 of its corner pixel's channels) where kept frame a does not
+const holes = (a, b) => ev(`(() => {
+  const A = window.__heldPx[${JSON.stringify(a)}], B = window.__heldPx[${JSON.stringify(b)}];
+  if (!A || !B || A.length !== B.length) return null;
+  const g = (P, i) => Math.abs(P[i] - A[0]) <= 8 && Math.abs(P[i + 1] - A[1]) <= 8 && Math.abs(P[i + 2] - A[2]) <= 8;
+  let n = 0;
+  for (let i = 0; i < A.length; i += 4) if (g(B, i) && !g(A, i)) n++;
+  return n;
+})()`);
 // the frame parked at x, as on the move (force) or not, kept as tag -> its carry
 const at = async (x, force, tag) => {
   await ev(`__cmwSteps({ landMoveForce: ${force}, x: ${x} }); 1`);
@@ -88,15 +102,17 @@ for (const [tag, f] of VIEWS) {
     const d = info[`${tag} x ${x}`] = Object.assign(await compare('R', 'M'), { rest, move });
     ok(`${tag} x ${x}: parked, 256 points at stride 1; as on the move, 257 at stride 2`, !!rest && rest.cells === 256 && rest.stride === 1 && !!move && move.cells === 257 && move.stride === 2, { rest, move });
     ok(`${tag} x ${x}: the frame on the move is the parked one but for a mean of at most ${MEAN_MAX[tag]}`, !!d && d.mean <= MEAN_MAX[tag], d);
+    const h = d.holes = await holes('R', 'M');
+    ok(`${tag} x ${x}: the frame on the move shows the ground over at most ${HOLES_MAX} px of the parked surface`, h != null && h <= HOLES_MAX, h);
     if (control) {
       await ev(`__cmwSteps({ landMove: ${CONTROL} }); 1`);
       await at(x, true, 'C');
-      control.push(Object.assign(await compare('R', 'C'), { x }));
+      control.push(Object.assign(await compare('R', 'C'), { x, holes: await holes('R', 'C') }));
       await ev(`__cmwSteps({ landMove: null }); 1`);
     }
   }
   if (control) {
-    info[`${tag} control`] = control.map((c) => [c.x, c.mean]);
+    info[`${tag} control`] = control.map((c) => [c.x, c.mean, c.holes]);
     ok(`${tag}: the control (stride ${CONTROL}) is apart by a mean over ${MEAN_MAX[tag]} somewhere`, control.some((c) => c.mean > MEAN_MAX[tag]), info[`${tag} control`]);
   }
   await ev(`__cmwSteps({ landMoveForce: false }); 1`);
