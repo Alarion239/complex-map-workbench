@@ -12,10 +12,11 @@
 //   front sheet is the same from one pixel to the next, so the frame has at most SPECKS_MAX pixels whose hue stands
 //   apart from all four neighbours' (carry_kit's specks; the resolve reads each fragment's key at the pixel centre in
 //   both its passes, so a partner, and the front sheet itself, keeps within the key's error bound on a triangle's
-//   edge, where the frame's samples move a centroid read). Colour from z: z² then z + 0.2 conj z (no inverse plan, so
-//   its glide is drawn by the meshes), Inside regions with a disc of radius 1.5 about 0, z²'s pair of sheets tied,
-//   parked at GLIDE_X and near the glide's end (GLIDE_X_LATE), and at GLIDE_X zoomed out to ZOOMED_OUT; z³ then cos,
-//   Everywhere, z³'s three, at GLIDE_X and zoomed in to ZOOMED_IN; and z³ then 1.2 z, Everywhere, at GLIDE_X. Each
+//   edge, where the frame's samples move a centroid read; a glide's partners also tie by the relative test,
+//   PRE_KEY_RES). Colour from z: z² then z + 0.2 conj z (no inverse plan, so its glide is drawn by the meshes), Inside
+//   regions with a disc of radius 1.5 about 0, z²'s pair of sheets tied, parked at GLIDE_X and near the glide's end
+//   (GLIDE_X_LATE), and at GLIDE_X zoomed out to ZOOMED_OUT; z³ then cos, Everywhere, z³'s three, at GLIDE_X, zoomed
+//   in to ZOOMED_IN and to ZOOMED_IN2 (there also at GLIDE_X_EARLY); and z³ then 1.2 z, Everywhere, at GLIDE_X. Each
 //   glide is forced onto the carried meshes (__cmwForceForward(['__svGlide'])): z³'s Everywhere is the inverse pass's
 //   otherwise (the far cover of the whole plane through z³, #2823).
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
@@ -33,7 +34,8 @@ const GLIDE_X = 1.5;               // the thread's place of the glides drawn by 
 const SPECKS_MAX = 4;              // the pixels a glide's frame may have whose hue stands apart from all four
 const GLIDE_X_LATE = 1.9;          // near the glide's end (u 0.9)
 const ZOOMED_OUT = 40;             // the view's scale (px a unit) of the zoomed-out row; the others at openSteps' 80
-const ZOOMED_IN = 160;             // the view's scale of the zoomed-in row
+const ZOOMED_IN = 160, ZOOMED_IN2 = 320;   // the view's scales of the zoomed-in rows
+const GLIDE_X_EARLY = 1.24;        // a place early in the glide, where z³ then cos zoomed in draws large triangles
 const GLIDE_CLOCK_MS = 20, FREEZE_CLOCK_MS = 1e-9;   // the glide's time a frame while it runs, and once frozen
 const NEAR_END_X = 1.9;            // the All-at-once glide is frozen once the thread is past this, near its end on plane 2
 await view(1200, 800, false, false);
@@ -90,6 +92,8 @@ for (const [name, steps, extra, scope, ord, x] of [
   [`the same zoomed out (scale ${ZOOMED_OUT})`, [SQ, CONJ], Object.assign({ srcView: { cx: 0, cy: 0, s: ZOOMED_OUT } }, DISC), 'in', 2],
   ['z³ then cos, Everywhere', ZCUBE.concat([{ type: 'cos', params: {}, on: true }]), {}, 'all', 3],
   [`the same zoomed in (scale ${ZOOMED_IN})`, ZCUBE.concat([{ type: 'cos', params: {}, on: true }]), { srcView: { cx: 0, cy: 0, s: ZOOMED_IN } }, 'all', 3],
+  [`the same at scale ${ZOOMED_IN2}`, ZCUBE.concat([{ type: 'cos', params: {}, on: true }]), { srcView: { cx: 0, cy: 0, s: ZOOMED_IN2 } }, 'all', 3],
+  [`the same at scale ${ZOOMED_IN2}, early`, ZCUBE.concat([{ type: 'cos', params: {}, on: true }]), { srcView: { cx: 0, cy: 0, s: ZOOMED_IN2 } }, 'all', 3, GLIDE_X_EARLY],
   ['z³ then 1.2 z, Everywhere', ZCUBE.concat([{ type: 'mul', params: { c: '1.2' }, on: true }]), {}, 'all', 3]]) {
   const at = x || GLIDE_X, g = info[name] = await glideSpecks(steps, extra, scope, at);
   ok(`${name}, parked at ${at}: the glide is drawn by the carried meshes, its ties resolved (order ${ord})`, g.path === 'mesh' && g.ord === ord && g.resolved > 0, g);
