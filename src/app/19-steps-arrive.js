@@ -1,4 +1,4 @@
-  // ---------------- the steps view's glide frames near arrival: the departure plane's no-value colour fades out ----------------
+  // ---------------- the steps view's carried frames near and at rest: a glide's ends led into the planes' pictures at rest, and the whole plane's front layer sealed ----------------
   // Between two planes a pixel no point of the glide reaches shows plane b's picture with the departure plane's no-value colour over
   // it (plane a's NaN hatch where its map has no value at the pixel's point), which shrinks as the points arrive. Where no point ever
   // arrives (the Douady–Hubbard map's unit disc: the map sends the outside of the set to the outside of the disc) the hatch would hold
@@ -110,4 +110,48 @@
     if (svPlotsKeyB === null) return;
     svPlotsKeyB = null;
     for (const s of [SV_PLOTS_B, SV_PLOTS_NOW, SV_PLOTS_NOW_B]) GLR.layerDrop(s);
+  }
+  // The whole plane's carried meshes draw the front layer alone below full opacity (svCarryRegions), while a plane at rest that the
+  // exact pass draws composites every layer at the slider's opacity. A glide between the two would lose the layers behind, or gain
+  // them, in one frame over most of the pane. So over a glide's first and last SV_LAYERS_FADE of u, at an end whose plane at rest the
+  // exact pass draws (svRestLayered), the meshes draw their layers too, the front one's opacity rising from the slider's at that end to
+  // 1 (smoothstep), where the layers behind are gone. With two layers that is the cross-fade of the picture at rest into the front
+  // layer alone. An end whose plane at rest the meshes draw, or a coloured plane (its own plot), shows no layer behind, and neither do
+  // the glide's frames beside it.
+  const SV_LAYERS_FADE = 0.1;
+  // whether plane k at rest is drawn by the exact pass (svInvPaths at rest), with every layer at the slider's opacity. Each
+  // plane's answer is kept in svRestLayeredMemo { key, on } while the chain, the shapes (lastChangeT, noteChange's), the
+  // colour plane, the scope, the clip window, the camera and the shapes drawn forward (forceFwd) stay as they are, so a
+  // glide's frames ask svInvPaths once an end
+  const svRestLayeredMemo = { key: '', on: new Map() };
+  function svRestLayered(k) {
+    const v = V.left, w = clipWin;
+    const key = `${lastChangeT}|${chainSig[nSteps()]}|${svT()}|${svScope()}|${w.x0},${w.x1},${w.y0},${w.y1}|${v.cx},${v.cy},${v.s}|${[...forceFwd]}`;
+    if (svRestLayeredMemo.key !== key) Object.assign(svRestLayeredMemo, { key, on: new Map() });
+    const on = svRestLayeredMemo.on;
+    if (!on.has(k)) on.set(k, !svColoured(k) && !!svInvPaths(k, null, 'flat', { r: null }));
+    return on.get(k);
+  }
+  // the opacity the whole plane's carried meshes draw their layers at in a frame of map (svBetween's) onto plane b: 1, the front
+  // layer alone, except in a glide's first and last SV_LAYERS_FADE of u at an end that svRestLayered holds for
+  function svAllLayersA(map, b) {
+    const a = svOpacity(), u = map.t;
+    if (a >= 0.999 || !(map.mode === 1 || map.mode === 3) || !(u > 0 && u < 1)) return 1;
+    const end = u < SV_LAYERS_FADE ? (map.mode === 3 ? map.a : b - 1) : u > 1 - SV_LAYERS_FADE ? b : -1;
+    return end >= 0 && svRestLayered(end) ? a + (1 - a) * smoothstep(0, SV_LAYERS_FADE, Math.min(u, 1 - u)) : 1;
+  }
+  // The whole plane's front layer below full opacity (svCarryRegions' frame, done its draw's result; on: a frame that draws
+  // no layers), drawn over again inside the sheet: peeled one sample a pixel (GLR.carryLayers' front) and drawn opaque
+  // where it and its four neighbours are covered whole. The canvas's own draw samples a pixel more than once, so a gap
+  // between the front sheet's triangles narrower than a pixel shows the sheet behind in part, as specks about a branch
+  // point (z² then z + 0.2 z̄ at ×20, at rest and gliding); along the sheet's edges and a cut's partly covered pixels
+  // that draw stays, smoothed. -> done
+  function svSealFront(done, on, lay, sts, draw, ties) {
+    if (!done || !on || svOpacity() >= 0.999 || !GLR.carryLayers) return done;
+    for (let i = 0; i < sts.length; i++) {
+      sts[i].peel = true;
+      if (!lay[i].pre && (sts[i].prep = GLR.carryPrep(lay[i].res, sts[i])) === false) return done;
+    }
+    GLR.carryLayers(1, draw, ties ? svTieBand() : null, ties || 0, false, null, true);
+    return done;
   }

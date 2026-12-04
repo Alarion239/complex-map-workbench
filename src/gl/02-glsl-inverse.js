@@ -1122,9 +1122,10 @@ ${globe ? `  float a = U * (1.0 - T);
   // the carried colour's layers (GLR.carryLayers): uL's layers 0 .. uN-1 front to back, alpha a layer's cover of the pixel
   // (1 where it covers it, a strip's share across a cut's image, #2916), composited as the exact pass does: each layer at
   // uA, the farthest opaque, each by its cover (comp(n): the first n layers so). A frame at rest after a moving one, which
-  // composited uM of them, fades from that composite to all uN's by uW (0: the moving frame's, colour and alpha)
+  // composited uM of them, fades from that composite to all uN's by uW (0: the moving frame's, colour and alpha). uI 1:
+  // the first layer alone, opaque where it and its four neighbours are covered whole, else nothing (carryLayers' front)
   const CARRY_LAYERS_FS = `
-uniform highp sampler2DArray uL; uniform int uN, uM; uniform float uA, uW;
+uniform highp sampler2DArray uL; uniform int uN, uM, uI; uniform float uA, uW;
 out vec4 o;
 vec4 comp(ivec2 p, int n) {
   vec3 C = vec3(0.0);
@@ -1140,8 +1141,16 @@ vec4 comp(ivec2 p, int n) {
   }
   return vec4(C, 1.0 - T);
 }
+// (the first layer's cover at p, p clamped to the layers)
+float cov(ivec2 p) { return texelFetch(uL, ivec3(clamp(p, ivec2(0), textureSize(uL, 0).xy - 1), 0), 0).a; }
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
+  if (uI == 1) {
+    vec4 f = texelFetch(uL, ivec3(p, 0), 0);
+    float m = min(min(cov(p + ivec2(1, 0)), cov(p - ivec2(1, 0))), min(cov(p + ivec2(0, 1)), cov(p - ivec2(0, 1))));
+    o = f.a >= 1.0 && m >= 1.0 ? vec4(f.rgb, 1.0) : vec4(0.0);
+    return;
+  }
   vec4 r = comp(p, uN);
   o = uM < uN && uW < 1.0 ? mix(comp(p, uM), r, uW) : r;
 }

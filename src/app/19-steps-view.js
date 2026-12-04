@@ -1708,7 +1708,17 @@
     // opacity the front layer, below it every layer in the order it resolves)
     let ties = GLR.carryResolve && !src ? svCarryTies(map, b, key) : 0;
     const tiesAtStart = ties, standIn = () => carryStandIn(lay, sts, T, carry, map, tiesAtStart) || carryGlideStandIn(shapes, map, still, T, carry, key, pane, !F, tiesAtStart);
-    const a = svOpacity();
+    // The whole plane, SV_ALL, draws the front layer alone, as at opacity 1 (through the resolve of ties when its
+    // sheets can tie). That covers Everywhere, and Inside regions with a region of a later plane, which these meshes
+    // take as the whole plane (svCarryShapes). They cover clipWin and the ring, not every point behind the front one,
+    // so a layer behind ends where they end, along their triangles' edges. Through the front layer at the slider's
+    // opacity, those ends would show as sawtooth bands of whole triangles (exp(sin z) on w1 at 85 %). So in the frames
+    // these meshes draw (a plane at rest the exact pass refuses, a glide the meshes draw, the stand-in while the exact
+    // pass links), Opacity shows no layer behind and All sheets shows the front sheet alone. The one exception is a
+    // glide's first and last stretch beside a plane at rest that the exact pass draws in layers: there the layers fade
+    // out of it (svAllLayersA). A region's own meshes cover all of the region, so its layers are whole and are drawn.
+    // That front layer is drawn over again inside the sheet (svSealFront)
+    const a = list.includes(SV_ALL) ? svAllLayersA(map, b) : svOpacity();
     let layers = a < 0.999 && !!GLR.carryLayers;
     for (let pass = 0; pass < 2; pass++) {
       let ready = true;
@@ -1732,7 +1742,7 @@
       return true;
     };
     const layered = layers ? GLR.carryLayers(a, drawAll, ties ? svTieBand() : null, ties || 0, false, svGliding()) : ties ? GLR.carryResolve(svTieBand(), drawAll, ties) : null; if (layered !== null && GLR.carryLayerState().fading) requestRender('L');
-    return (layered === null ? drawAll() : layered) || standIn();
+    return svSealFront(layered === null ? drawAll() : layered, !layers, lay, sts, drawAll, ties) || standIn();
   }
   // A frame of the plane between two planes (or at rest on a plane past the colour plane, where it is u = 0): the
   // colour carried by the points along h_{b,u} (the inverse pass, svCarryExactHom, or the carried meshes, svCarryRegions);

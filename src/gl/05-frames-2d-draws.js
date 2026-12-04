@@ -574,27 +574,33 @@
   // the key's own order)
   // moving: whether the frame moves (the steps view's), null for a caller that keeps no peel state (the colour stand-in's,
   // drawn as at rest)
+  // front: the front layer alone, whatever alpha, over the frame's own draw of it: the first layer, peeled as a layered
+  // frame peels it (one sample a pixel, each draw's share as in the layers), drawn opaque where it and its four
+  // neighbours are covered whole, so inside the sheet alone. The canvas's own draw samples a pixel more than once, so
+  // where the front sheet's triangles leave a gap narrower than a pixel the sheet behind shows in part; along the
+  // sheet's edges and a cut's partly covered pixels that draw stays, smoothed. It keeps no peel state and is not
+  // counted among the layered frames (carryLayerFrames)
   /** @param {number | { n: number, w: number, tau: number }} [ord] */
-  function carryLayers(alpha, draw, band = null, ord = 0, noCompile = false, moving = null) {
+  function carryLayers(alpha, draw, band = null, ord = 0, noCompile = false, moving = null, front = false) {
     if (!ok || peelBad || peelOn || resOn) return null;
-    let n = Math.min(PEEL_MAX, invK(alpha));
-    if (n < 2) return null;
+    let n = front ? 1 : Math.min(PEEL_MAX, invK(alpha));
+    if (n < 2 && !front) return null;
     // (m: the layers a moving frame peels, at least 2, as the frame at rest's peelSeen clamp has it, so that m < n cuts
     // a layer a moving frame does peel; the rest faded in after one: weight w, 0 to 1)
-    const m = Math.max(2, Math.min(n, invK(alpha, PEEL_STEP))), t = performance.now();
+    const m = front ? 1 : Math.max(2, Math.min(n, invK(alpha, PEEL_STEP))), t = performance.now();
     let w = 1;
-    if (moving !== null) {
+    if (moving !== null && !front) {
       const mov = peelMoving ?? moving;
       peelKeptAt = peelFrame;
       if (mov) { peelCut = m < n; n = m; peelFadeT = 0; } else if (peelCut) { peelCut = false; peelFadeT = t; }
       w = mov || !peelFadeT ? 1 : Math.min(1, (t - peelFadeT) / peelFadeMs);
       if (w >= 1) peelFadeT = 0;
     }
-    if (peelQ && peelQ.every((q) => gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE))) {
+    if (!front && peelQ && peelQ.every((q) => gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE))) {
       peelSeen = peelQ.reduce((m, q, j) => (gl.getQueryParameter(q, gl.QUERY_RESULT) ? j + 1 : m), 0);
       peelQ.forEach((q) => gl.deleteQuery(q)); peelQ = null;
     }
-    if (peelSeen) n = Math.max(2, Math.min(n, peelSeen + 1));
+    if (peelSeen && !front) n = Math.max(2, Math.min(n, peelSeen + 1));
     const Q = noCompile ? programLinked('carryLayers') : program('carryLayers'), T = Q ? peelTarget(n) : null;
     if (!T) return null;
     let done = true, nq = null;
@@ -613,7 +619,7 @@
         gl.activeTexture(gl.TEXTURE0 + PEEL_UNIT); gl.bindTexture(gl.TEXTURE_2D, T.dep[(j + 1) & 1]);
         gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         peelOn = j + 1;
-        const q = !peelQ || peelQ.length <= j ? gl.createQuery() : null;
+        const q = !front && (!peelQ || peelQ.length <= j) ? gl.createQuery() : null;
         if (q) gl.beginQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE, q);
         done = draw();
         if (q) { gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE); (nq || (nq = [])).push(q); }
@@ -622,11 +628,11 @@
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (nq && !peelQ) peelQ = nq; else if (nq) nq.forEach((q) => gl.deleteQuery(q));
     if (!done) return false;
-    layerFrames++; layerN = n;
+    if (!front) { layerFrames++; layerN = n; }
     use(Q);
     gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.activeTexture(gl.TEXTURE0 + PEEL_UNIT); gl.bindTexture(gl.TEXTURE_2D_ARRAY, T.col);
-    u1i(Q, 'uL', PEEL_UNIT); u1i(Q, 'uN', n); u1f(Q, 'uA', alpha); u1i(Q, 'uM', Math.min(n, m)); u1f(Q, 'uW', w);
+    u1i(Q, 'uL', PEEL_UNIT); u1i(Q, 'uN', n); u1f(Q, 'uA', alpha); u1i(Q, 'uM', Math.min(n, m)); u1f(Q, 'uW', w); u1i(Q, 'uI', front ? 1 : 0);
     gl.bindVertexArray(empty());
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
