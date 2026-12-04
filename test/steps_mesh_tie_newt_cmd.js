@@ -48,6 +48,9 @@ const TIP = { x0: -3.6, x1: -2.6, y0: -1.2, y1: 1.2, nx: 10, ny: 12 };   // the 
 const EXACT_WRONG_MAX = 0.02;      // the share of the box's points that may show the second sheet rather than the front one
 const TIP_APART = 40;              // the two sheets' colours on plane z differ by over this in some channel for a point to count
 const PRE_WAIT = 30000;            // ms for the pre-mapped meshes to take over at rest
+// both pre-mapped meshes published, the pane's (__svAll) and its outer ring (__svRing): the first alone covers only part of the
+// pane's picture with its own coarse triangles (the long ones too since #3075; before, bare paper), until the ring lands
+const BOTH_PRE = `(() => { const s = __cmwSphere().entries.map((e) => e.slot); return s.some((x) => x.startsWith('__svAll|')) && s.some((x) => x.startsWith('__svRing|')); })()`;
 const LEFT_X = -3.4;               // the pane read left of this Re w (left of the arc of triangles at rest, #2286)
 const LEFT_ROUGH_MAX = 0.05;       // the share of those points that may be rough (the region meshes' frame there reads 0)
 await view(1200, 800, false, false);
@@ -81,7 +84,7 @@ const restFrame = async (cx, steps) => {
   await toPlane(2);
   await settled({ max: REST_WAIT, until: '!!__cmwSteps().rest && __cmwSteps().rest.a === 2' });
   const rest = await ev('(() => { const r = __cmwSteps().rest; return r && { a: r.a, path: r.path }; })()');
-  return Object.assign({ rest, resolved: await ev('__cmwSteps().resolved') }, await rough(), cx === 0 && !steps ? { wide: await bandShift('__cmwSteps().carryPre > 0') } : {});
+  return Object.assign({ rest, resolved: await ev('__cmwSteps().resolved') }, await rough(), cx === 0 && !steps ? { wide: await bandShift(`__cmwSteps().carryPre > 0 && ${BOTH_PRE}`) } : {});
 };
 // the glide from plane 1 to 2, a step at a time, frozen past FREEZE_X, the window's centre at cx
 const glideFrame = async (cx) => {
@@ -117,7 +120,7 @@ for (const [key, frame, what] of legs) {
 // plane 2 at rest once the pre-mapped meshes draw it: the points about w = 1 (rings 0.12 to 0.38 out, off the real axis)
 const DISC = []; for (let r = 0.12; r < 0.39; r += 0.065) for (let i = 0; i < 24; i++) { const a = (i + 0.5) * Math.PI / 12; if (Math.abs(Math.sin(a)) * r > 0.03) DISC.push([1 + r * Math.cos(a), r * Math.sin(a)]); }
 // the pane left of Re w = LEFT_X (a 12 x 12 grid inside the pane), rough as carry_kit's rough() counts it; __mtLeftPaper():
-// how many of its points are still bare paper (the first pre-mapped mesh covers part of the pane, the next the rest)
+// how many of its points are bare paper (none once the pre-mapped meshes are in; the rows read it with both published, BOTH_PRE)
 const LEFT_PTS = `(() => { const m = __cmwCards().main, c = document.getElementById('canvasL'), hw = c.width / (2 * m.view.s * m.dpr), hh = c.height / (2 * m.view.s * m.dpr);
   const x0 = m.view.cx - 0.95 * hw, x1 = Math.min(${LEFT_X}, m.view.cx + 0.95 * hw), pts = [];
   for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) pts.push([x0 + (i + 0.5) / 12 * (x1 - x0), m.view.cy + ((j + 0.5) / 12 - 0.5) * 1.9 * hh]);
@@ -140,7 +143,7 @@ await ev(`__cmwForceForward(['__svAll']); 1`);
 await toPlane(2);
 const preOk = await settled({ max: PRE_WAIT, until: `__cmwSteps().carryPre > 0 && ${DRAWN}` });
 await ev(LEFT_PAPER);
-const covered = await settled({ max: PRE_WAIT, until: `__mtLeftPaper() === 0 && ${DRAWN}` });
+const covered = await settled({ max: PRE_WAIT, until: `${BOTH_PRE} && __mtLeftPaper() === 0 && ${DRAWN}` });
 const left = Object.assign(await leftRough(), { covered: covered.ok });
 info.left = { pre: left };
 ok(`plane 2 at rest on the pre-mapped meshes, left of Re w = ${LEFT_X} once they cover it: at most ${LEFT_ROUGH_MAX * 100} % of the points rough`, left.covered && left.n >= 0.9 * left.of && left.share <= LEFT_ROUGH_MAX, info.left);
@@ -187,7 +190,7 @@ const tipCand = (win) => (w) => {
   });
   info.tip = { n, wrong, of: pts.length, pre: preOk.ok, ex };
   await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 2, now: true }); 1`);
-  await settled({ max: PRE_WAIT * 2, until: `__cmwSteps().stage === 2 && __mtLeftPaper() === 0 && ${DRAWN}` });
+  await settled({ max: PRE_WAIT * 2, until: `__cmwSteps().stage === 2 && ${BOTH_PRE} && __mtLeftPaper() === 0 && ${DRAWN}` });
   ok(`plane 2 at rest on the pre-mapped meshes, about the arc's tip (w = -1): at most ${EXACT_WRONG_MAX * 100} % of the points show the second sheet's colour rather than the front one's`, preOk.ok && left.covered && n >= 0.25 * pts.length && wrong <= EXACT_WRONG_MAX * n, info.tip);
 }
 const pre = { ok: preOk.ok, ord: await ev('GLR.carryResolveOrd()'), disc: await discRough(), wide: await bandShift() };
