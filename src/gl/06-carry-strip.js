@@ -25,7 +25,7 @@
     gl.bindVertexArray(null);
     return true;
   }
-  // the meshes' yield to the strips (LIP_YIELD_FS) of program Q: lip { th (the cut's angle, radians), sides (uLipYield.z's
+  // the meshes' yield to the strips (LIP_YIELD_AT) of program Q: lip { th (the cut's angle, radians), sides (uLipYield.z's
   // bits), px (the width, device px) }, or none
   function lipUniforms(Q, lip) {
     if (lip && lip.sides) u4f(Q, 'uLipYield', Math.cos(lip.th), Math.sin(lip.th), lip.sides, lip.px);
