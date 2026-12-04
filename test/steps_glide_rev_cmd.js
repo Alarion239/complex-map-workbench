@@ -301,8 +301,7 @@ await view(1440, 900, false, false);
 }
 // ---- the fade's record: each frame's opacity as it was drawn ----
 // (the page's clock held: the fade's first frame at its start, then one at 399.9 ms of its 400, drawn at an opacity of
-// 0.00025, which the record keeps above 0, as drawn: rounded to three places it read 0, and a row that asks for a falling,
-// positive record failed on a frame that landed in the fade's last 0.2 ms)
+// 0.00025, which the record keeps as drawn, above 0: a frame in the fade's last 0.2 ms keeps a positive, falling record)
 {
   const ns = 'grevF' + Date.now();
   await loadView('steps', ns, { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9, ci: 0, visible: true }], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s: 90 } });
