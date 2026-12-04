@@ -211,7 +211,7 @@
         for (const o of svPreRes) { if (svPreRes.size < svPreGpu) break; dropShapeGPU(o); svPreRes.delete(o); }
         const r = svPreGPU(n.build);
         if (r && r.meshRes) { svPreRes.add(id); svPreFail.delete(id); } else svPreFailSet(id, (svPreFail.get(id) || 0) + 1);
-        if (r && r.meshRes && GLR.carryReserve) GLR.carryReserve(r.meshRes, SV_CARRY_L, svPreSkip(r, n.build.box, null));
+        if (r && r.meshRes && GLR.carryReserve) GLR.carryReserve(r.meshRes, SV_CARRY_L, (svPreSkip(r, n.build.box, null) || {}).skip || null);
         // (the frame drawn without it, a parked one too, is drawn again with it)
         requestRender('L');
         return true;
@@ -240,29 +240,47 @@
       if (performance.now() - t0 >= ms) return true;
     }
   }
-  // a preimage grid's skip flags: its triangles with a corner past its box (its stretched cells), those wholly inside
-  // clipWin, and below full opacity, with the frame's sheet key k, those with a corner within SV_PRE_BAND k.R and a cell
-  // of the key's window (where the layers' share, SV_PRE_OWN, does not yet make the grid's fragments copies: the
-  // shader's OWN_BAND, 0.02, with a margin; the whole plane's mesh holds those points), with the tiling's fix-up's (fx,
-  // carryFix's: the triangles its refined pieces replace). Kept per mesh (r.preSkip)
+  // a preimage grid's skip flags: {skip, extra}. skip: its triangles with a corner past its box (its stretched cells),
+  // those wholly inside clipWin, and below full opacity, with the frame's sheet key k, those with a corner within
+  // SV_PRE_BAND k.R and a cell of the key's window (where the layers' share, SV_PRE_OWN, does not yet make the grid's
+  // fragments copies: the shader's OWN_BAND, 0.02, with a margin; the whole plane's mesh holds those points), with the
+  // tiling's fix-up's (fx, carryFix's: the triangles its refined pieces replace). extra: the same flags of the fix-up's
+  // refined pieces, by their own corners (null without them): a piece of a stretched cell past the box is as stretched,
+  // drawn across a cut's image where no point maps (#3031). Kept per mesh (r.preSkip)
   function svPreSkip(r, box, fx, k = null) {
     if (!r.mesh || !GLR.createSkip) return null;
     const base = fx && fx.res && fx.res.flags && fx.res.flags.length === r.mesh.tri.length / 3 ? fx.res.flags : null;
+    const ex = fx && fx.extraRes && fx.res && fx.res.extra ? fx.res.extra : null;
     // (the band grown by a cell's diagonal: a kept triangle lies within it of each of its corners)
     const kw = k && k.win, m = kw ? SV_PRE_BAND * k.R + Math.hypot(box.x1 - box.x0, box.y1 - box.y0) / SV_PRE_BASE : 0;
-    const w = clipWin, key = [r.meshKey, w.x0, w.x1, w.y0, w.y1, base ? fx.mapKey : '', kw ? [kw.x0, kw.x1, kw.y0, kw.y1, m].join(',') : ''].join('|');
-    if (r.preSkip && r.preSkip.key === key && r.preSkip.res === r.meshRes) return r.preSkip.skip;
-    const T = r.mesh.tri, P0 = r.mesh.src, n = T.length / 3, flags = base ? Float32Array.from(base) : new Float32Array(n);
-    for (let t = 0; t < n; t++) {
+    const w = clipWin, key = [r.meshKey, w.x0, w.x1, w.y0, w.y1, base || ex ? fx.mapKey : '', kw ? [kw.x0, kw.x1, kw.y0, kw.y1, m].join(',') : ''].join('|');
+    let P = r.preSkip;
+    if (P && P.key === key && P.res === r.meshRes && P.extraRes === (ex ? fx.extraRes : null)) return P;
+    // (whether the triangle with corners c[0..5] is left out)
+    const out = (c) => {
       let inside = true, past = false;
-      for (let c = 0; c < 3; c++) {
-        const x = P0[2 * T[3 * t + c]], y = P0[2 * T[3 * t + c] + 1];
+      for (let i = 0; i < 6; i += 2) {
+        const x = c[i], y = c[i + 1];
         inside = inside && x >= w.x0 && x <= w.x1 && y >= w.y0 && y <= w.y1;
         past = past || x < box.x0 || x > box.x1 || y < box.y0 || y > box.y1 || (!!kw && x >= kw.x0 - m && x <= kw.x1 + m && y >= kw.y0 - m && y <= kw.y1 + m);
       }
-      if (inside || past) flags[t] = 1;
+      return inside || past;
+    };
+    const T = r.mesh.tri, P0 = r.mesh.src, n = T.length / 3, flags = base ? Float32Array.from(base) : new Float32Array(n), c = new Float64Array(6);
+    for (let t = 0; t < n; t++) {
+      for (let i = 0; i < 3; i++) { c[2 * i] = P0[2 * T[3 * t + i]]; c[2 * i + 1] = P0[2 * T[3 * t + i] + 1]; }
+      if (out(c)) flags[t] = 1;
     }
-    const skip = svSkipSet(r.preSkip && r.preSkip.res === r.meshRes ? r.preSkip.skip : null, r.meshRes, flags);
-    r.preSkip = { key, res: r.meshRes, skip };
-    return skip;
+    if (!P || P.res !== r.meshRes) P = r.preSkip = { res: r.meshRes, skip: null };
+    P.skip = svSkipSet(P.skip, r.meshRes, flags);
+    // (the fix-up's pieces: [ax, ay, bx, by, cx, cy] a piece, on the plane, each inside its triangle)
+    P.extraRes = ex ? fx.extraRes : null;
+    P.extra = null;
+    if (ex) {
+      const m6 = ex.length / 6, fe = new Float32Array(m6);
+      for (let t = 0; t < m6; t++) if (out(ex.subarray ? ex.subarray(6 * t, 6 * t + 6) : ex.slice(6 * t, 6 * t + 6))) fe[t] = 1;
+      P.extra = GLR.createSkip(fx.extraRes, fe);
+    }
+    P.key = key;
+    return P;
   }

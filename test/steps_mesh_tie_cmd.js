@@ -18,7 +18,9 @@
 //   (GLIDE_X_LATE), and at GLIDE_X zoomed out to ZOOMED_OUT; z³ then cos, Everywhere, z³'s three, at GLIDE_X, zoomed
 //   in to ZOOMED_IN and to ZOOMED_IN2 (there also at GLIDE_X_EARLY); and z³ then 1.2 z, Everywhere, at GLIDE_X. Each
 //   glide is forced onto the carried meshes (__cmwForceForward(['__svGlide'])): z³'s Everywhere is the inverse pass's
-//   otherwise (the far cover of the whole plane through z³, #2823).
+//   otherwise (the far cover of the whole plane through z³, #2823). Each frame is read with the tiling's fix-up
+//   (__cmwSvFixed) and its preimage grids (__cmwSteps().ready.ready) in: z³ then cos zoomed in takes grids (pre.last),
+//   whose fix-up's pieces past their boxes, drawn, speckled the early frame at scale 320 (#3021).
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -80,8 +82,12 @@ const glideSpecks = async (steps, extra, scope, x = GLIDE_X) => {
   await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ scope: '${scope}', T: 0 }); 1`);
   // (park lets go of the thread, which near a plane snaps to it; x then holds it at x itself)
   await ev(`__cmwSteps({ park: ${x} }); __cmwSteps({ x: ${x} }); 1`);
-  await settled({ max: DRAWN_WAIT, until: `(() => { const q = __cmwSteps(); return Math.abs(q.x - ${x}) < 1e-9 && !!q.glide && q.glide.path === 'mesh'; })() && ${DRAWN}` });
-  const q = await ev('(() => { const q = __cmwSteps(); return { x: q.x, path: q.glide && q.glide.path, ord: GLR.carryResolveOrd(), resolved: q.resolved }; })()');
+  // (the frame at x drawn, its glide record's u, so the fix-up and grids waited for are its own; then the frame their
+  // landing redraws)
+  const ready = `__cmwSvFixed() && __cmwSteps().ready.ready`;
+  await settled({ max: DRAWN_WAIT, until: `(() => { const q = __cmwSteps(); return Math.abs(q.x - ${x}) < 1e-9 && !!q.glide && q.glide.path === 'mesh' && Math.abs(q.glide.u - ${x - Math.floor(x)}) < 1e-6; })() && ${DRAWN} && ${ready}` });
+  await settled({ max: DRAWN_WAIT, until: `${ready} && ${DRAWN}` });
+  const q = await ev('(() => { const q = __cmwSteps(); return { x: q.x, path: q.glide && q.glide.path, ord: GLR.carryResolveOrd(), resolved: q.resolved, grids: q.pre.last }; })()');
   return Object.assign(q, await specks());
 };
 const SQ = { type: 'pown', params: { n: 2 }, on: true }, CONJ = { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 }, on: true };
