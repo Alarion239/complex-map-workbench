@@ -2,14 +2,7 @@
 // (one root of H_t(u) = w at most, checked numerically over a grid of seeds) skips the identity-seeded member's walk
 // where member 0 has already hit, which is the same root, so the members are the full path's and the walk's work is
 // saved. Run: node test/t_newt_single.js
-const fs = require('fs'), vm = require('vm'), path = require('path');
-const root = path.join(__dirname, '..');
-const ctx = { console, performance: { now: () => 0 }, setTimeout, clearTimeout };
-vm.createContext(ctx);
-const { source } = require('./src_text');
-const names = (fs.readFileSync(path.join(__dirname, 't_gl_inverse.js'), 'utf8').match(/const NAMES = (\{.*\});/) || [])[1];
-const MAP = eval('(' + names + ')');
-for (const f of Object.keys(MAP)) vm.runInContext(source(f + '.js', path.join(root, 'src'), { esm: 'strip' }) + `\n;globalThis.${MAP[f]} = ${MAP[f]};`, ctx, { filename: f + '.js' });
+const ctx = require('./lib/gl_vm').loadGL();
 const { Funcs, Inverse } = ctx;
 let bad = 0;
 const check = (name, ok, info = '') => { if (!ok) { bad++; console.log('FAIL', name, info); } };
