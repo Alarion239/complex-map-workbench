@@ -232,11 +232,13 @@
     return Math.max(...ph) - Math.min(...ph) < Math.PI && Math.max(...ph) <= L.t1 - L.t0;
   }
   // whether the convex polygon q reaches into the band about the sheet key k's window (below full opacity, k given)
-  // whose cells the log-polar grid L leaves out (svPreLpSkip): SV_PRE_BAND k.R and its largest cell's diagonal
+  // whose cells the log-polar grid L leaves out (svPreLpSkip): SV_PRE_BAND k.R and twice its largest cell's diagonal
+  // (svPreLpSkip leaves out a cell with a corner within SV_PRE_BAND k.R and the cell's diagonal of the window, and the
+  // cell reaches a diagonal past that corner)
   function svLpBand(L, q, k) {
     const kw = k && k.win;
     if (!kw) return false;
-    const m = SV_PRE_BAND * k.R + L.r2 * Math.hypot(Math.log(L.r2 / L.r1) / L.NR, (L.t1 - L.t0) / L.NT);
+    const m = SV_PRE_BAND * k.R + 2 * L.r2 * Math.hypot(Math.log(L.r2 / L.r1) / L.NR, (L.t1 - L.t0) / L.NT);
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (const [x, y] of q) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     return x1 >= kw.x0 - m && x0 <= kw.x1 + m && y1 >= kw.y0 - m && y0 <= kw.y1 + m;
