@@ -50,18 +50,26 @@
     const w = clipWin;
     return [src, g.b, q, w.x0, w.x1, w.y0, w.y1, v.cx, v.cy, v.s, pw, ph, chainSig[nSteps()]].join('|');
   };
+  // the glide's t at its twentieth q, kept inside (0, 1)
+  const svPreT = (q) => Math.min(1 - 1e-6, Math.max(1e-6, q / SV_RING_Q));
+  // glide g's map at its twentieth q from plane src: (x, y) -> image, null where it has none or no finite one
+  const svPreMap = (g, q, src) => {
+    const F = cpuMap({ mode: 1, base: src, hi: g.b, t: svPreT(q) });
+    return (x, y) => { try { const p = F(C(x, y)); return p && CX.isFin(p) ? p : null; } catch (e) { return null; } };
+  };
+  // whether the image p lands in view v of a pw x ph pane widened m times each way (1.25: the grids' quarter wider)
+  const svPreIn = (p, v, pw, ph, m = 1.25) => !!p && Math.abs(p.re - v.cx) <= 0.5 * m * pw / v.s && Math.abs(p.im - v.cy) <= 0.5 * m * ph / v.s;
   // the boxes of glide g's twentieth q: a generator that pauses every 64 evaluations of the map
   function* svPreBoxes(g, q, v, pw, ph, src) {
-    const w = clipWin, t = Math.min(1 - 1e-6, Math.max(1e-6, q / SV_RING_Q)), F = cpuMap({ mode: 1, base: src, hi: g.b, t });
+    const w = clipWin, t = svPreT(q), f = svPreMap(g, q, src);
     const cx = (w.x0 + w.x1) / 2, cy = (w.y0 + w.y1) / 2, r0 = Math.min(w.x1 - w.x0, w.y1 - w.y0) / 2;
-    const vw = 0.5 * pw / v.s, vh = 0.5 * ph / v.s, hw = 1.25 * vw, hh = 1.25 * vh, NR = SV_PRE_PER * SV_PRE_OCT, NT = SV_PRE_NT, dl = Math.LN2 / SV_PRE_PER;
+    const NR = SV_PRE_PER * SV_PRE_OCT, NT = SV_PRE_NT, dl = Math.LN2 / SV_PRE_PER;
     const at = (i, j) => { const r = r0 * Math.exp(i * dl), a = 2 * Math.PI * j / NT; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
-    const f = (x, y) => { try { const p = F(C(x, y)); return p && CX.isFin(p) ? p : null; } catch (e) { return null; } };
     const hit = new Uint8Array((NR + 1) * NT);
     for (let i = 0, n = 0; i <= NR; i++) for (let j = 0; j < NT; j++, n++) {
       const [x, y] = at(i, j), p = f(x, y);
       // (1: in the view a quarter wider each way, which joins the clusters; 2: in the view itself)
-      if (p && Math.abs(p.re - v.cx) <= hw && Math.abs(p.im - v.cy) <= hh) hit[i * NT + j] = Math.abs(p.re - v.cx) <= vw && Math.abs(p.im - v.cy) <= vh ? 2 : 1;
+      if (svPreIn(p, v, pw, ph)) hit[i * NT + j] = svPreIn(p, v, pw, ph, 1) ? 2 : 1;
       if (n % 64 === 63) yield;
     }
     // (clusters by flood fill over the grid's neighbours, the angle wrapping)

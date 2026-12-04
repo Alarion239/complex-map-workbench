@@ -11,7 +11,9 @@
 //   drawn: 2,976 and 1,172 at u 2.7, 6,702 and 1,986 at u 2.5; with them left out 2,007 and 249, and 2,396 and 173);
 // - the pixels left clear: where the exact frame has colour (some channel at most PAPER) and the carried meshes' frame
 //   has paper (every channel past PAPER), at most CLEAR_MAX more than CLEAR_BASE, those with the ring's cells drawn
-//   (146 and 55; with them left out 146 and 65), so a cell left out that nothing draws fails;
+//   (146 and 55; with them left out 146 and 65), so a cell left out that nothing draws fails. The 10 more at u 2.5 are
+//   1-px seams along a held grid's sector edges, which the ring's cells left out covered: (377, 313) to (395, 331) and
+//   (393, 390) to (360, 423) on the 848 x 720 canvas, rows from the top (#3105);
 // - controls: the exact frame is the inverse pass's and the forced one the carried meshes', read with the fix-up in,
 //   drawing log-polar grids (pre.lp.grids, more than 0), with the ring's cells left out for them (pre.lp.ring, more than
 //   0).
@@ -22,7 +24,7 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const SCALE = 700, ALPHA = 0.85, TOL = 6, PAPER = 235, TIP = { x0: 390 / 848, x1: 510 / 848, y0: 275 / 720, y1: 445 / 720 };
 const CASES = [{ u: 2.7, frame: 2500, tip: 600 }, { u: 2.5, frame: 4000, tip: 600 }];
-const CLEAR_BASE = { 2.7: 146, 2.5: 55 }, CLEAR_MAX = 100;
+const CLEAR_BASE = { 2.7: 146, 2.5: 55 }, CLEAR_MAX = 25;
 await view(1440, 900, false, false);
 const { openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
 const { grab, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
