@@ -842,10 +842,11 @@ ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPo
   // second weight of the same sheet.
   // (OWN_BAND R must keep the ring's share inside its full cells: with the split at 0.9 r2 and cells r2 / 20, at most
   // 0.029 r2; R <= r2 / 1.5)
-  // The layers' resolve of ties (each pixel's smallest key and front point, made before them) takes the fragments in
-  // front alone, each share's own mesh's, so a partner is tested against the front point its own mesh draws (a pixel
-  // neither writes reads the cleared smallest key: its fragments all tie, in the tie order). A copy is not among them:
-  // where it alone draws a sheet on a pixel that ties, the tie order alone places it against the sheet behind (#2929)
+  // The layers' resolve of ties (each pixel's smallest key and front point, made before them) takes each share's own
+  // mesh's fragments and the copies of the draws of side 1 (the whole plane's mesh's and the preimage grids', past their
+  // shares), so a partner is tested against the front point a mesh draws, also where such a copy alone draws a sheet on
+  // a pixel that ties (a pixel none writes reads the cleared smallest key: its fragments all tie, in the tie order). The
+  // ring's copies in the band are left out: the whole plane's own share draws the sheets there.
   // (uKR: the key's R and rs. The chain programs' other uniforms are counted a vector each, GLChain.OTHER_UNIFORM_VECS)
   // (ownIn(sa): how far source point sa lies inside this draw's share, uKBandOwn.y's, < 0 outside, in units of the key's R)
   const PEEL_DECL = 'uniform int uPeelOn; uniform highp sampler2D uPeelD;\n';
@@ -919,7 +920,7 @@ float preKeyRes(vec2 sa) {
   return tied ? 0.5 * tie : 0.5 + 0.5 * s / (KEY_SMAX + 1.0);
 }
 `;
-  const PRE_KEY = '  float own = uKBandOwn.y == 0.0 ? 1.0 : ownIn(sa), kd = uKeyOn > 0 ? (uKRes.x > 0 ? preKeyRes(sa) : preKeyDepth(sa, true)) : gl_FragCoord.z, pd = uPeelOn == 1 ? texelFetch(uPeelD, ivec2(gl_FragCoord.xy), 0).r : -1.0;\n  bool behind = uKBandOwn.y < 0.0 && own < OWN_BAND, copy = uKBandOwn.y > 0.0 && own < -OWN_BAND;\n  if ((uKBandOwn.y < 0.0 && own < -OWN_BAND) || ((behind || copy) && (uKRes.x == 1 || (pd >= 0.0 && abs(kd - (pd < 0.5 ? 2.0 * pd : 2.0 * pd - 1.0)) < OWN_DUP)))) discard;\n  if (uPeelOn > 0) kd = behind ? 0.5 + 0.5 * kd : 0.5 * (copy ? min(kd + OWN_DUP, 0.9999) : kd);\n  if (uPeelOn == 1 && kd <= pd + (kd < 0.5 ? 5e-8 : 1e-7)) discard;\n  gl_FragDepth = kd;\n';
+  const PRE_KEY = '  float own = uKBandOwn.y == 0.0 ? 1.0 : ownIn(sa), kd = uKeyOn > 0 ? (uKRes.x > 0 ? preKeyRes(sa) : preKeyDepth(sa, true)) : gl_FragCoord.z, pd = uPeelOn == 1 ? texelFetch(uPeelD, ivec2(gl_FragCoord.xy), 0).r : -1.0;\n  bool behind = uKBandOwn.y < 0.0 && own < OWN_BAND, copy = uKBandOwn.y > 0.0 && own < -OWN_BAND;\n  if ((uKBandOwn.y < 0.0 && own < -OWN_BAND) || (behind && uKRes.x == 1) || ((behind || copy) && pd >= 0.0 && abs(kd - (pd < 0.5 ? 2.0 * pd : 2.0 * pd - 1.0)) < OWN_DUP)) discard;\n  if (uPeelOn > 0) kd = behind ? 0.5 + 0.5 * kd : 0.5 * (copy ? min(kd + OWN_DUP, 0.9999) : kd);\n  if (uPeelOn == 1 && kd <= pd + (kd < 0.5 ? 5e-8 : 1e-7)) discard;\n  gl_FragDepth = kd;\n';
   // REGION_FS with the source point replaced by the interpolated pattern coordinates (and no stretched-mesh feather)
   const REGION_PRE_FS = (sphere) => {
     let t = REGION_FS(sphere);
