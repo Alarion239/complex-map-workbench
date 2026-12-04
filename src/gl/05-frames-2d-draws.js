@@ -679,9 +679,10 @@
     return named.map((n) => (/m$/.test(n) ? (pk ? n.slice(0, -1) + 'Pm' : n) : (pk ? n + 'P' : n) + (cz ? 'Z' : '')));
   }
   // the state of the programs a carried frame of map draws its meshes with (carryProgs; o: {peel, carry: the frame's carry
-  // style, whose Cauchy data picks those variants, layers: carryLayers' own program too}), as carryPrep and carryLayers pick
-  // them: 'ready' when each is linked for this chain and map mode, 'error' when one cannot link, else 'pending'. Asking
-  // starts those not yet started, as that frame's draw would, with no draw and no frame marked as waiting (frameStatus)
+  // style, whose Cauchy data picks those variants, layers: carryLayers' own program too, got: an array that takes each
+  // linked one's WebGLProgram, which a link again replaces}), as carryPrep and carryLayers pick them: 'ready' when each is
+  // linked for this chain and map mode, 'error' when one cannot link, else 'pending'. Asking starts those not yet started,
+  // as that frame's draw would, with no draw and no frame marked as waiting (frameStatus)
   function carryProgsState(map, o) {
     if (!ok || lost || !cur.info) return 'error';
     let state = 'ready';
@@ -689,7 +690,7 @@
       if (!DEFS[name]) continue;
       let P = null;
       try { P = getProg(name, cur, true, map); } catch (e) { return 'error'; }
-      if (P) continue;
+      if (P) { if (o.got) o.got.push(P.p); continue; }
       const e = progs.get(progId(name, cur, map));
       if (e && e.state === 'error') return 'error';
       state = 'pending';
