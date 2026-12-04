@@ -1,7 +1,8 @@
   // ---------------- the Landscape camera's near plane (a part of the Landscape's draw, 06-draws-3d.js) ----------------
   // The near plane's distance for the Landscape's camera at eye (dist: the camera's distance from its target; g: the
   // block, landGeom): half the eye's height above (or depth below) the slab that all the Landscape draws lies in, between
-  // dist / 50 and dist / 10. The slab runs from the floor, or a linear height's clip at -1.25 H if that is lower, up to
+  // dist / 50 and dist / 10 (a slab point in view lies at a view depth of its distance times the cosine of its angle off
+  // the view's axis, over 0.75 in a pane's corner up to 3:1 at the 28° field of view, so it stays past the near plane). The slab runs from the floor, or a linear height's clip at -1.25 H if that is lower, up to
   // 1.25 H (the block's top for linear heights; the others stay within H), and on across the plane, where the far rings
   // and the copies go. A 24-bit depth buffer resolves depth at distance d in steps of about d² / (near · 2²⁴): the larger
   // near plane keeps apart two nearly parallel sheets near the block's top, the inner far ring's

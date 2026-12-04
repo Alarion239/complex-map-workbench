@@ -846,10 +846,10 @@
     // (at rest), drawn first, whether or not plane s's own surface (st.map) has programs or heights to draw; else plane s's own surface
     const carryWait = st.carry && !carryReady(st.carry.map) ? st.carry : null;
     if (carryWait) st = Object.assign({}, st, { carry: null });
-    const { MVP, eye } = camera(st.cam, fw, fh, (e, d) => landNear(e, d, landGeom(st.box, st.scale)));
-    const box = st.box;
+    const box = st.box, geom = landGeom(box, st.scale);
+    const { MVP, eye } = camera(st.cam, fw, fh, (e, d) => landNear(e, d, geom));
     const BW = box.x1 - box.x0, BH = box.y1 - box.y0;
-    const { aspect, H, floorZ, Mx } = landGeom(box, st.scale);
+    const { aspect, H, floorZ, Mx } = geom;
     const modeName = st.heightMode || 'log';
     const mode = { log: 0, abs: 1, re: 2, im: 3, reLin: 4, imLin: 5, reKnee: 6, imKnee: 7 }[modeName] ?? 0;
     const mu = st.mu > 0 ? st.mu : 1;

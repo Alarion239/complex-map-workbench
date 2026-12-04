@@ -5,7 +5,9 @@
 // fractions of the pane), the frame is the frame drawn with the near plane at 0.3 dist (api._lw.nearF, landNear's test
 // hook), whose depth steps are a third as deep as dist / 10's: at most NEAR_PX pixels more than 32/255 apart (the line
 // moved by a pixel is about a dozen; the band at dist / 50, about sixty).
-// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views shard (ci/browser_shards.js)
+// The control: the frame drawn with the near plane at dist / 50 (nearF 0.02) is more than NEAR_PX apart, so the window
+// sees the band.
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views-3 shard (ci/browser_shards.js)
 // Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -28,13 +30,17 @@ const at = async (lw, tag) => {
 };
 ok('the frame is still', await at({}, 'own'), null);
 ok('the frame with the near plane at 0.3 dist is still', await at({ nearF: 0.3 }, 'deep'), null);
+ok('the frame with the near plane at dist / 50 is still', await at({ nearF: 0.02 }, 'old'), null);
 await ev('GLR._lw = {}; 1');
-// the pixels in WIN of the two kept frames more than 32/255 apart in some channel
-info.apart = await ev(`(() => { const A = window.__heldPx.own, B = window.__heldPx.deep, c = document.getElementById('canvasL'), W = c.width, H = c.height;
+// the pixels in WIN of two kept frames more than 32/255 apart in some channel
+const apart = (a, b) => ev(`(() => { const A = window.__heldPx[${JSON.stringify(a)}], B = window.__heldPx[${JSON.stringify(b)}], c = document.getElementById('canvasL'), W = c.width, H = c.height;
     if (!A || !B || A.length !== B.length) return null;
     const w = ${JSON.stringify(WIN)}, x0 = Math.round(w.x[0] * W), x1 = Math.round(w.x[1] * W), y0 = Math.round(w.y[0] * H), y1 = Math.round(w.y[1] * H);
     let n = 0;
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = 4 * (y * W + x); if (Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2])) > 32) n++; }
     return n; })()`);
+info.apart = await apart('own', 'deep');
+info.control = await apart('old', 'deep');
 ok('about the line where the two copies cross, the frame is the one drawn with the near plane at 0.3 dist (pixels apart)', info.apart != null && info.apart <= NEAR_PX, info.apart);
+ok('control: the frame drawn with the near plane at dist / 50 is not (pixels apart)', info.control != null && info.control > NEAR_PX, info.control);
 return { pass: !fails.length, fails, info };
