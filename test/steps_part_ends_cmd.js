@@ -8,7 +8,10 @@
 //   inverse program, and the frame there is the inverse pass's (control);
 // - exp(sin z) with a disc, on the plane, Inside regions, and the same with a disc staged on plane 1: the glide to plane 1,
 //   then the render-ahead probe after the landing (its frame N >> 1 at the end of sin's part, where exp starts): its frames
-//   link no inverse program, and the probe timed that frame (control).
+//   link no inverse program, and the probe timed that frame (control);
+// - sin(log z) with a disc off log's branch point, on the plane, Inside regions: the same probe, its frame N >> 1 a few ulps
+//   past the end of log's part (whose end form, log's own op, is a program none of its frames has): no inverse program
+//   linked, and the probe timed its frames and ended done (control).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -38,6 +41,10 @@ const RECORD = `(() => {
 const SHAPES = [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9, ci: 0, visible: true }];
 const EXPSIN = (staged) => ({ v3: true, v4: true, nextId: 50, focus: 0, sheets: false, steps: [{ type: 'custom', params: { expr: 'exp(sin(z))', cut: 180 }, on: true }],
   shapes: SHAPES.concat(staged ? [{ id: 's2', kind: 'disc', c: [0.5, 0.5], r: 0.3, ci: 1, visible: true, stage: 1 }] : []) });
+const SINLOG = { v3: true, v4: true, nextId: 50, focus: 0, sheets: false, steps: [{ type: 'custom', params: { expr: 'sin(log(z))', cut: 180 }, on: true }],
+  shapes: [{ id: 's1', kind: 'disc', c: [1.5, 0.5], r: 0.4, ci: 0, visible: true }] };
+// [the leg's name, its saved state, whether its probe must end done]
+const PROBES = [['exp(sin z)', EXPSIN(false), true], ['exp(sin z) with a disc staged on plane 1', EXPSIN(true), false], ['sin(log z)', SINLOG, true]];
 const inj = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${LINK_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') + '\n' + RECORD });
 try {
   await view(1200, 800, false, false);
@@ -60,9 +67,9 @@ try {
     ok(`${tag}: the frame at u = ${U0} makes no inverse program the warm-up did not`, before.length > 0 && made.length === 0, { before: before.length, made });
     await ev('__cmwSteps({ go: 0, now: true }), 1');
   }
-  for (const staged of [false, true]) {
-    const tag = `exp(sin z)${staged ? ' with a disc staged on plane 1' : ''}, the plane, Inside regions`;
-    await loadView('steps', `pe${staged ? 's' : 'e'}${Date.now()}`, EXPSIN(staged));
+  for (const [name, state, done] of PROBES) {
+    const tag = `${name}, the plane, Inside regions`;
+    await loadView('steps', `pe${PROBES.findIndex((x) => x[0] === name)}${Date.now()}`, state);
     await settled({ only: true, max: LOAD_MS, until: UP });
     await ev(`__cmwSteps({ surf: 'plane', scope: 'in', gate: false, go: 0, now: true }), 1`);
     const warm = await settled({ only: true, max: WARM_MS, until: WARMED });
@@ -71,9 +78,9 @@ try {
     const probed = await settled({ only: true, max: WARM_MS, until: '(() => { const p = __cmwSteps().aheadProbe; return !!p && p.state !== "waiting" && p.state !== "drawing"; })()' });
     const p = await ev('__cmwSteps().aheadProbe'), links = await ev('window.__peLinks.filter((l) => l.ahead)');
     info[tag] = { warm, landed, probed, probe: p, aheadLinks: links.length, aheadInverse: links.filter((l) => l.inv).length };
-    // (the probe times its frames N >> 2, N >> 1 and 3N >> 2 in turn: N >> 1, the end of sin's part, is the second. With the
-    // staged disc the frames of exp's part are not exact, so that probe gives up at its third)
-    ok(`${tag}: warmed up, landed on plane 1, and the render-ahead probe timed its frame at the end of sin's part (control)`, warm.ok && landed.ok && probed.ok && !!p && p.frames >= 2 && (staged || p.state === 'done'), { warm, landed, probed, p });
+    // (the probe times its frames N >> 2, N >> 1 and 3N >> 2 in turn: N >> 1, at the end of the first part, is the second.
+    // With the staged disc the frames of exp's part are not exact, so that probe gives up at its third)
+    ok(`${tag}: warmed up, landed on plane 1, and the render-ahead probe timed its frame at the end of the first part (control)`, warm.ok && landed.ok && probed.ok && !!p && p.frames >= 2 && (!done || p.state === 'done'), { warm, landed, probed, p });
     ok(`${tag}: the render-ahead probe's frames link no inverse program`, links.filter((l) => l.inv).length === 0, links);
   }
   const late = await ev('window.__lateLinks || null');

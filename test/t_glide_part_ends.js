@@ -9,7 +9,10 @@
 //   end i / n inside the glide: the program of the part that ends there (its middle (i - 0.5) / n's key); its ops compose
 //   to H_t and to the passed sub-steps' own ops (each one's Inverse.stepOps, the op list there before); a few ulps either
 //   side of it (a place eased to the middle of a glide, 0.5000000000000003), the same program; 1e-6 past it, the next
-//   part's.
+//   part's;
+// - formulas whose first part is a logarithm (sin(log z), log(z)^2), whose end form is log's own op, a program none of its
+//   frames has: a few ulps and 1e-10 past that part's end, the next part's program (its middle's key), its ops composing
+//   to H_t.
 // Run: node test/t_glide_part_ends.js
 const ctx = require('./lib/gl_vm').loadGL();
 const { Funcs, Inverse, GLChain, CX } = ctx;
@@ -46,6 +49,16 @@ for (const expr of ['exp(sin(z))', 'sin(exp(z))', 'exp(sin(z))+1', 'z^5-2z+1', '
     check(`${expr} at the end of sub-step ${i - 1} (t = ${t.toFixed(4)}) and a few ulps either side: the program of the part ending there`, at.every((x) => x === left), { at, left });
     check(`${expr} at t = ${t.toFixed(4)}: its ops compose to H_t and to the passed sub-steps' own ops`, toH < 1e-12 && toOld < 1e-12, { toH, toOld });
     check(`${expr} 1e-6 past t = ${t.toFixed(4)}: the program of the next part`, past === right, { past, right });
+  }
+}
+for (const expr of ['sin(log(z))', 'log(z)^2']) {
+  const st = St('custom', { expr, cut: 180 }), b = Funcs.build(st), m = b.rec ? b.rec.built.length : 0;
+  check(`${expr}: recognised as a chain of sub-steps`, m >= 2, m);
+  const t = 1 / m, right = keyAt(st, b, 1.5 / m);
+  for (const s of [t * (1 + 4e-16), t + 3e-16, t + 1e-10]) {
+    const h = Inverse.homOps(b, s), H = b.hom(s);
+    const toH = h.ok ? Math.max(...ZS.map((z) => rel(fwd(h.ops, z), H(z)))) : Infinity;
+    check(`${expr} at ${s} (just past the logarithm's end): the program of the next part, its ops composing to H_t`, keyAt(st, b, s) === right && toH < 1e-12, { at: keyAt(st, b, s), right, toH });
   }
 }
 console.log(`t_glide_part_ends: ${n - bad}/${n} passed`);
