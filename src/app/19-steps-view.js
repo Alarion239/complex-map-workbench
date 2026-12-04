@@ -1669,7 +1669,7 @@
       draws.push(Object.assign({ res: r.meshRes, L: SV_CARRY_L, skip: x.pre ? ps && ps.skip : src && x === SV_ALL && ring ? (svPolarSkip(r, ring, null) || {}).skip : ps ? ps.skip : fx ? fx.skip : null, stand }, pb));
       if (fx && fx.extraRes) draws.push(Object.assign({ res: fx.extraRes, L: 1, skip: ps ? ps.extra : null, stand }, pb));
     }
-    if (F && fixed.length && SV.fix) svWantFix(F, map, fixed);
+    if (F && fixed.length && SV.fix) svWantFix(F, map, fixed, !svStripOn(map, b));
     if (!frame.open) { GLR.begin(pane.pw, pane.ph); frame.open = true; }
     // (a stand-in as drawScene's: the old mesh alone where its guard box covers the pane, else inside the box with the
     // tessellated meshes, which cover clipWin's window alone, around it; a box off the pane, none: GLR.standInOf. The
