@@ -21,8 +21,8 @@ const send = async (method, params) => { calls.push([method, params]); return { 
   ok('installLateLinks answers the call\'s result (its identifier)', r && r.identifier === '42', r);
   const src = fs.readFileSync(path.join(__dirname, '..', 'ci', 'fxc_size.js'), 'utf8');
   ok('ci/fxc_size.js builds its injected script from the kit', /lateLinksSource\(LATE_LINK_MS\)/.test(src) && !/late_links\.js/.test(src.replace(/\/\/.*$/gm, '')), 'fxc_size');
-  const dup = fs.readdirSync(__dirname).filter((f) => /_cmd\.js$/.test(f) && /addScriptToEvaluateOnNewDocument[^\n]*__lateLinkMs|__lateLinkMs[^\n]*late_links\.js/.test(fs.readFileSync(path.join(__dirname, f), 'utf8')));
-  ok('no suite builds the late-links script itself: each calls the kit', dup.length === 0, dup);
+  const dup = fs.readdirSync(__dirname).filter((f) => /_cmd\.js$/.test(f) && /['"]late_links\.js['"]/.test(fs.readFileSync(path.join(__dirname, f), 'utf8')));
+  ok('no suite reads the shim itself (a quoted late_links.js in a command file): each calls the kit', dup.length === 0, dup);
   console.log(`t_late_links_kit: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();
