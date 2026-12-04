@@ -9,8 +9,9 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 const U = `http://localhost:${PORT}/test.html`;
 const R = [], noCheck = [];   // (the rows whose precondition the runner's lateness denied are made again, or made no check; the latter are listed in the result's noCheck)
 const check = (name, pass, detail) => R.push([name, !!pass, detail]);
-// (the steps wait on the page's state, never a time, apart from the controls marked "a control": a wait that has not come true by its
-// limit records a failure that names its condition, and the closing row 'no wait timed out' reports them)
+// (a step waits on the page's state, through waitOn: a wait that has not come true by its limit records a failure that names its
+// condition, and the closing row 'no wait timed out' reports them. What stays a time is input timing (a gesture's steps and holds,
+// the helpers' polls) and the controls that must wait for something not to happen (stays, the countdown's sampled labels))
 const waitFails = [];
 const { until: waitOn } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({ settled, ev, sleep, fails: waitFails, only: true, max: 20000 });
 // (the tour is not moving: no strip busy, no glide or fade of the lit patch running; or no tour)
@@ -141,7 +142,7 @@ const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: p
 const tdrag = async (x0, y0, x1, y1, holdMs = 0) => { await T('touchStart', [[x0, y0]]); if (holdMs) await sleep(holdMs); for (let i = 1; i <= 10; i++) { await T('touchMove', [[x0 + (x1 - x0) * i / 10, y0 + (y1 - y0) * i / 10]]); await sleep(16); } await T('touchEnd', []); };
 const tap = async (x, y) => { await T('touchStart', [[x, y]]); await sleep(50); await T('touchEnd', []); };
 const paneBox = (sel) => ev(`(() => { const b = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom }; })()`);
-const plane = async () => { for (let i = 0; i < 40; i++) { const L = await lit(); if (L && L.anchor) return L.anchor; await sleep(100); } throw new Error('no anchor at ' + (await cur()) + ' active ' + (await ev('Tour.isActive()'))); };
+const plane = async () => { await waitOn('!!(Tour.lit() && Tour.lit().anchor)'); const L = await lit(); if (L && L.anchor) return L.anchor; throw new Error('no anchor at ' + (await cur()) + ' active ' + (await ev('Tour.isActive()'))); };
 const tickAfter = async (t0) => { const w = await until(`document.querySelector('.ts-l2').classList.contains('done')`, 3000, 20); return w == null ? null : w + (Date.now() - t0) - w; };
 
 // ---------------- 1440 × 900, mouse, English
@@ -380,8 +381,7 @@ try {
 await goStep('construct/c3');
 const w2s = (x, y) => ev(`__cmwPlaneMenu().w2s('L', ${x}, ${y})`);
 const c3b = await center('#constructTools .tool[data-tool="circle3"], #tools .tool[data-tool="circle3"]', { shown: true });
-if (c3b) await click(c3b[0], c3b[1]);
-await settle(TOOL_ON('circle3'));
+if (c3b) { await click(c3b[0], c3b[1]); await settle(TOOL_ON('circle3')); }
 for (const p of [[-1.5, -0.5], [1, -1], [0.25, 1.25]]) { const q = await w2s(p[0], p[1]); await click(q[0], q[1]); await frames(); }
 check('construct: the circle task is done', (await until(c3Done, 2500)) != null, [await cur(), await lit()]);
 check('construct: the tour moves on to the family step', (await advancedAt('construct/c3', Date.now() - 200, 6000)) != null && (await cur()) === 'construct/follow', await cur());
@@ -470,7 +470,7 @@ check('A loop: moves on CD_MS after listen-ended', aL.ok, aL);
 check('Sound settings: the last step of the chapter', (await cur()) === 'sound/settings');
 // (r3 review user-6: Sound settings shows the user's own settings, not the tour's)
 check('Sound settings: the sound given back there (off, as the user had it)', await ev(`Sound.prefs().on === false && Sound.prefs().sonify === false`), await ev('Sound.prefs()'));
-await ev('Tour.next()'); await settle(`!Tour.isActive() || Tour.current().chapter !== 'sound'`);
+await ev('Tour.next()'); await settle(`!Tour.isActive() || !Tour.current() || Tour.current().chapter !== 'sound'`);
 check('after the chapter: sound and Hear the function off again (as the user had them)', await ev(`Sound.prefs().on === false && Sound.prefs().sonify === false`), await ev('Sound.prefs()'));
 // Esc mid-chapter, and a reload mid-chapter, give them back too
 await goStep('sound/strings');
@@ -497,7 +497,7 @@ const aPX = await advanceAfter(PAN, t0, 600);
 check('phone x: a touch pan, then 1500 ± 600 ms', aPX.ok, aPX);
 await goStep('basics/draw');
 const pd = await center('.ph-tile[data-tool="disc"], #tools > .tool[data-tool="disc"]', { shown: true });
-await tap(pd[0], pd[1]); await frames();
+await tap(pd[0], pd[1]); await settle(TOOL_ON('disc'));
 a = await paneBox('#paneL');
 await tdrag(a.r - 160, a.t + 100, a.r - 100, a.t + 160); t0 = Date.now();
 const aPD = await advanceAfter('basics/draw', t0, 600);
@@ -524,13 +524,13 @@ await goStep('construct/c3');
 const moreK = await center('#toolMore > summary', { shown: true });
 if (moreK) { await tap(moreK[0], moreK[1]); await settle(`!![...document.querySelectorAll('.ph-tiles .ph-tile[data-tool="circle3"]')].find((e) => e.getClientRects().length)`); }
 const c3t = await center('.ph-tiles .ph-tile[data-tool="circle3"]', { shown: true });
-if (c3t) { await tap(c3t[0], c3t[1]); await frames(); await settle(); }
+if (c3t) { await tap(c3t[0], c3t[1]); await settle(TOOL_ON('circle3')); }
 const pb = await paneBox('#paneL'), cx = (pb.l + pb.r) / 2, cy = (pb.t + Math.min(pb.b, 560)) / 2;
 for (const p of [[cx - 70, cy + 40], [cx + 70, cy + 40], [cx, cy - 70]]) { await tap(p[0], p[1]); await frames(); }
 check('phone construct: the circle task is done', (await until(c3Done, 2500)) != null, [await cur(), await lit()]);
 check('phone construct: the tour moves on to the family step', (await advancedAt('construct/c3', Date.now() - 200, 6000)) != null && (await cur()) === 'construct/follow', await cur());
 const selK = await center('#secDraw .tool[data-tool="select"], #tools > .tool[data-tool="select"]', { shown: true });
-if (selK) { await tap(selK[0], selK[1]); await frames(); }
+if (selK) { await tap(selK[0], selK[1]); await settle(TOOL_ON('select')); }
 await tdrag(cx, cy - 70, cx, cy + 130);
 check('phone construct: a finger dragging z2 across the line ticks the step', (await until(taskDone('construct/meet'), 2500)) != null, [await cur(), await lit()]);
 await ev('Tour.stop()'); await settle(ENDED);
@@ -563,7 +563,7 @@ check('RU Grieg: the caption fits the strip', fit);
 // stopped at 60 % of the piece (at most 10 s) from its start: listen-ended with heard >= min(9 s, 45 % of it) is done;
 // then +CD_MS. The function's duration is the circle's length at the zoom, 250 px/s: 7.5 s on this phone
 const stopAt = Math.min(10000, 600 * (ruDur || 10));
-await sleep(Math.max(0, stopAt - (Date.now() - t0)));   // (a control: the strip shows Stop while the piece plays, which only the piece's own time can tell)
+await sleep(Math.max(0, stopAt - (Date.now() - t0)));   // (input timing: the piece plays for stopAt ms, and the strip's Stop is read after it)
 const sa = await center('.ts-act', { shown: true });
 check('RU Grieg: the strip shows Stop while it plays', !!sa, await lit());
 if (!sa) throw new Error('no Stop button on the phone strip');
