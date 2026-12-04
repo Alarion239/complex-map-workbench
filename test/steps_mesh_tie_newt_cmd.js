@@ -13,7 +13,8 @@
 // The resolve ties only sheets z³'s rotation carries into each other (#2208): drawn again with the band's floor raised to
 // BAND_WIDE units of the key (__cmwSteps({ tieBand })), the tied frames change in at most BAND_DIFF_MAX of the pane's pixels,
 // so sheets whose keys are merely near stay in the key's order wherever the band reaches (the frame at rest is read once the
-// pre-mapped meshes have taken over: the tessellated frame they replace differs from theirs over a quarter of the pane, #3051).
+// pre-mapped meshes have taken over, as the pre-mapped row below reads it: the tessellated frame they replace differs from
+// theirs over a quarter of the pane, #3051; the tessellated resolve's band is the glide row's).
 // The control: z³ then 1 z at rest on plane 2, the same ties drawn by the inverse pass (which orders keys within its band
 // by the tie order, Inverse.order), is smooth by the same measure: at most SMOOTH_MAX of its points are rough.
 // At rest the pre-mapped meshes (SphereMeshes) take over once built (__cmwSteps().carryPre): their frame is as smooth
