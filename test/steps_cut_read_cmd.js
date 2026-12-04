@@ -98,7 +98,8 @@ const names = exampleNames();
 // at opacity 1 its seam is not the blend there, #3108)
 const keep = async (what, tag) => {
   await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
-  await settled({ max: 120000, until: '__cmwSvFixed()' });
+  const s = await settled({ max: 120000, until: '__cmwSvFixed()' });
+  ok(`${what}, with the fix-up in`, await ev('__cmwSvFixed()') === true, s);
   return ok(what, await grab(tag), null);
 };
 // the exact frame at exactU, then the mesh frame at meshU, compared: {n, max, over, paths}. fault: the induced fault is in the
