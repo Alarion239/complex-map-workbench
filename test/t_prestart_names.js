@@ -12,6 +12,8 @@ const d0 = defsSrc.indexOf('const DEFS = {');
 if (d0 < 0) { console.log('FAIL DEFS not found'); process.exit(1); }
 // (the keys at DEFS's own indent, four spaces: `name: {`)
 const keys = new Set([...defsSrc.slice(d0).split('\n  };')[0].matchAll(/^ {4}(\w+): \{/gm)].map((m) => m[1]));
+// (and those set by name after it, `DEFS.name = …`, as the Cauchy style's regionPKZ)
+for (const m of defsSrc.matchAll(/^ {2}DEFS\.(\w+) = /gm)) keys.add(m[1]);
 const files = ['src/gl/05-frames-2d-draws.js', ...fs.readdirSync(path.join(ROOT, 'src/app')).map((f) => 'src/app/' + f)];
 let checks = 0, failed = 0;
 for (const f of files) {
