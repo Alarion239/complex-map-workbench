@@ -10,6 +10,13 @@
 // ring's share by clipWin. Each frame is read with the tiling's fix-up in (__cmwSvFixed, #3015). The control: the
 // ring's share by clipWin (__cmwSteps({ polarKept: 0 })), more than CONTROL_FRAC of BOX apart.
 // (measured: 0 of BOX's 11 011 pixels apart, 183 in the frame; the control 166 and 349)
+// Then a fresh page at x5 about w = -1 (srcView s = 5 S1), u 0.4 and u 0.8 (#3029): clipWin's right edge 0.21 past
+// log's branch point at 0, which takes the polar ring (the circle a whole-plane cell across about it lands in the
+// view). The ring reaches in from R past that circle, to where its circles land past the view or within a pixel; one
+// that stopped at R (the circle of radius R lands past the view, the disc inside it does not) drew nothing, while the
+// whole plane's mesh left its cells past clipWin to it: there the copies behind showed through, wedges of the other
+// branch on a quarter of the pane. Measure: the mesh frame against the exact one, at most FRAME_FRAC of the frame more
+// than TOL levels apart, and the ring's inner radius (__cmwSvRing().r1) inside that circle.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -59,4 +66,34 @@ ok('the frames are the inverse pass\'s and the carried meshes\'', exactPath === 
 ok(`zoomed ${ZOOM.toFixed(3)}`, Math.abs(r.win[2] / s0 - ZOOM) < 0.01 * ZOOM, r.win);
 ok(`the mesh frame is the exact frame in BOX (Re w about 0.94), at most ${FRAC * 100} % of it more than ${TOL} levels apart, and in the whole frame no more apart than with the ring's share by clipWin`, r.mesh.box <= FRAC * r.boxN && r.mesh.all <= r.clip.all, r);
 ok(`(control) with the ring's share by clipWin (__cmwSteps({ polarKept: 0 })), more than ${CONTROL_FRAC * 100} % of BOX more than ${TOL} levels apart`, r.clip.box > CONTROL_FRAC * r.boxN, r);
+// ---- x5 about -1, a fresh clipWin: the polar ring about log's branch point reaches in (#3029) ----
+{
+  const S1 = 70, FRAME_FRAC = 0.005;
+  await go(`http://localhost:${PORT}/test.html?view=steps&ns=polarin${Date.now()}`);
+  await settled({ max: 30000, until: 'typeof __cmwExample === "function" && typeof __cmwSteps === "function"' });
+  await ev(`__cmwExample(${ex}); 1`);
+  await settled({ max: 20000 });
+  await ev(`(() => { try { Tour.dismissSuggestion(); } catch (e) { /* no suggestion up */ } document.querySelectorAll('.toast-x, .tl-x').forEach((x) => x.click()); return 1; })()`);
+  await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); __cmwSet('srcView', { cx: -1, cy: 0, s: ${5 * S1} }); 1`);
+  await settled({ max: 60000, until: '!__cmwClipWin().pending' });
+  for (const u of [0.4, 0.8]) {
+    const held = async (what, tag) => { await settled({ max: 120000, until: `!!__cmwSteps().glide && Math.abs(__cmwSteps().glide.u - ${u}) < 1e-6 && __cmwSvFixed()` }); ok(what, await grab(tag), null); };
+    await ev(`__cmwForceForward([]); __cmwSteps({ park: ${u} }); 1`);
+    await held(`x5, u ${u}: the exact frame is drawn`, 'exact5');
+    const ep = await ev('__cmwSteps().glide.path');
+    await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${u} }); 1`);
+    await held(`x5, u ${u}: the mesh frame is drawn`, 'mesh5');
+    const mp = await ev('__cmwSteps().glide.path');
+    const q = await evJson(`JSON.stringify((() => {
+      const E = window.__heldPx.exact5, A = window.__heldPx.mesh5; let all = 0;
+      for (let i = 0; i < E.length; i += 4) if (Math.max(Math.abs(E[i] - A[i]), Math.abs(E[i + 1] - A[i + 1]), Math.abs(E[i + 2] - A[i + 2])) > ${TOL}) all++;
+      const w = __cmwClipWin().win;
+      return { all, n: E.length / 4, ring: __cmwSvRing(), clip: w, cell: (w.x1 - w.x0) / 80 };
+    })())`);
+    info[`x5 about -1, u ${u}`] = Object.assign({ ep, mp }, q);
+    ok(`x5 about -1, u ${u}: the frames are the inverse pass's and the carried meshes'`, ep === 'inverse' && mp === 'mesh', { ep, mp });
+    ok(`x5 about -1, u ${u}: the polar ring about log's branch point reaches in past the circle a whole-plane cell across`, !!q.ring && q.ring.r1 < q.cell, q);
+    ok(`x5 about -1, u ${u}: the mesh frame is the exact frame, at most ${FRAME_FRAC * 100} % of it more than ${TOL} levels apart`, q.all <= FRAME_FRAC * q.n, q);
+  }
+}
 return { pass: fails.length === 0, fails, info };
