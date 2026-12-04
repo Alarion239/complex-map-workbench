@@ -1999,12 +1999,15 @@ const Inverse = (() => {
       // A NEWT op names its sub-step (sub) as the GLSL names its functions (GLChain's recPlan and repPlan, cxs<k>r<sub>):
       // its homotopy is that sub-step's at the op's t, not the formula's. A recognised formula's sub-step i is its own;
       // a Repeat × N's sequence runs the block's last step, then the block N - 1 times, so its sub-step i is block step
-      // len - 1 for i = 0, else (i - 1) mod len)
-      const sub = b.rec.built, n = sub.length, x = t * n, j = Math.min(n - 1, Math.floor(x)), ops = [];
+      // len - 1 for i = 0, else (i - 1) mod len. At a sub-step's end, x a whole number k >= 1 or within 1e-9 of it (a
+      // place eased to the middle of a glide comes out a few ulps off it), the glide is in the part that ends there: that
+      // sub-step at its own t = 1 in its homotopy's own form (end), the ops of that part's frames, so their program, and not
+      // the next sub-step at its t = 0, which has no ops)
+      const sub = b.rec.built, n = sub.length, k = Math.round(t * n), x = k >= 1 && Math.abs(t * n - k) <= 1e-9 ? k : t * n, j = Math.min(n - 1, Math.ceil(x) - 1), ops = [];
       const len = b.repeat ? b.repeat.block.length : 0, own = (i) => (!len ? i : i === 0 ? len - 1 : (i - 1) % len);
       const mark = (r, i) => { for (const o of r.ops) if (o.kind === 'NEWT') o.sub = own(i); return r.ops; };
       for (let i = 0; i < j; i++) { const r = homOps(sub[i], 1, { ...opts, end: false }); if (!r.ok) return r; ops.push(...mark(r, i)); }
-      const r = homOps(sub[j], x - j, opts);
+      const r = homOps(sub[j], x - j, { ...opts, end: true });
       if (!r.ok) return r;
       const all = ops.concat(mark(r, j));
       // (a Repeat that its plane plans as one REPT op, opts.rept or the step's own ops (Inverse.homBuilt's, a glide's
@@ -2076,10 +2079,13 @@ const Inverse = (() => {
       return { ok: true, ops: [aff(ONE, neg(nd.c)), opRootPow(sv, PI, 0, (z) => CX.pow(z, sv, PI, 0)), aff(exp(scale(nd.la, t)), scale(nd.c, 1 - t))] };
     }
     // the exponential's zoom (e^{tz} - 1)/t + t: e^u - 1 between two affine maps (EXPM1), with no offset of order 1/t, which
-    // would round the first frames' points to cells in float32
+    // would round the first frames' points to cells in float32. Below t = 1e-6 the homotopy is the identity (NatPaths'
+    // expHom, the GLSL's chain homotopy): there the same ops at t = 1e-20, which are the identity to double precision for
+    // |z| < 1e4, so that a glide's first frames and the end of a part whose next sub-step is exp draw with the program of
+    // the glide's other frames
     if (id === 'exp' || (nat && nat.kind === 'exp')) {
-      if (t < 1e-6) return { ok: true, ops: [] };
-      return { ok: true, ops: [aff(T, ZERO), opExpm1(), aff(C(1 / t, 0), T)] };
+      const s = t < 1e-6 ? 1e-20 : t, S = C(s, 0);
+      return { ok: true, ops: [aff(S, ZERO), opExpm1(), aff(C(1 / s, 0), S)] };
     }
     if (nat && nat.kind === 'zoom' && ['sin', 'sinh', 'tan', 'tanh', 'arcsin', 'arsinh', 'arctan', 'artanh'].includes(nat.fn)) {
       return { ok: true, ops: [aff(T, ZERO), ...own.ops, aff(C(1 / t, 0), ZERO)] };

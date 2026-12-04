@@ -1,0 +1,84 @@
+// A glide frame at the end of one of its parts draws with an inverse program the warm-up at rest made ready (the jobs make
+// each glide ready at the middle of each part, svGlideParts), so it links none on the spot (#3008). Every page of the suite
+// has its links land LINK_MS late (test/lib/late_links.js, as on a GPU machine), and a page script records each program
+// linked: whether it is an inverse program and whether the render-ahead probe's frames asked for it (svAheadDraw on the
+// stack). The legs:
+// - the default example (strip, exp, Möbius) on the globe, then on the plane, Inside regions, its warm-up done: the thread
+//   put at U0 (a glide's first frame there, past the rest's SV_REST_U, where exp's homotopy is the identity) makes no
+//   inverse program, and the frame there is the inverse pass's (control);
+// - exp(sin z) with a disc, on the plane, Inside regions, and the same with a disc staged on plane 1: the glide to plane 1,
+//   then the render-ahead probe after the landing (its frame N >> 1 at the end of sin's part, where exp starts): its frames
+//   link no inverse program, and the probe timed that frame (control).
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
+// Prints {pass, fails, info}.
+const fails = [], info = {};
+const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return !!cond; };
+const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+const BASE = `http://localhost:${PORT}`;
+// ms a link reads not complete; the waits (ms) for a page, for the warm-up at rest and for a frame or a probe
+const LINK_MS = 2500, LOAD_MS = 60000, WARM_MS = 180000, WAIT_MS = 120000;
+// the glide's place of the first frame (its u): past SV_REST_U (3e-7, a frame at rest below it), under exp's 1e-6
+const U0 = 5e-7;
+const DEF_EX = 'Strip to disc', names = exampleNames();
+const UP = 'typeof __cmwSteps === "function" && !!window.GLR && __cmwSteps().on';
+const WARMED = '!__cmwSteps().moving && __cmwSteps().ready.ready && __cmwSteps().invWarm && GLR.pendingLinks === 0';
+const INV = "GLR.landProgs().map((p) => p.split(' ')[0]).filter((p) => /^invS?\\|/.test(p))";
+// (each linkProgram: { inv: an inverse program (its fragment stage declares uIxStopOp), ahead: asked for under svAheadDraw })
+const RECORD = `(() => {
+  const P = WebGL2RenderingContext.prototype, src = P.shaderSource, attach = P.attachShader, link = P.linkProgram;
+  const text = new WeakMap(), stages = new WeakMap(), R = window.__peLinks = [];
+  P.shaderSource = function (s, t) { text.set(s, t); return src.call(this, s, t); };
+  P.attachShader = function (p, s) { if (!stages.has(p)) stages.set(p, []); stages.get(p).push(s); return attach.call(this, p, s); };
+  P.linkProgram = function (p) {
+    const lim = Error.stackTraceLimit; Error.stackTraceLimit = 100; const st = String(new Error().stack); Error.stackTraceLimit = lim;
+    R.push({ inv: (stages.get(p) || []).some((s) => /\\buIxStopOp\\b/.test(text.get(s) || '')), ahead: /\\bsvAheadDraw\\b/.test(st) });
+    return link.call(this, p);
+  };
+})();`;
+const SHAPES = [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9, ci: 0, visible: true }];
+const EXPSIN = (staged) => ({ v3: true, v4: true, nextId: 50, focus: 0, sheets: false, steps: [{ type: 'custom', params: { expr: 'exp(sin(z))', cut: 180 }, on: true }],
+  shapes: SHAPES.concat(staged ? [{ id: 's2', kind: 'disc', c: [0.5, 0.5], r: 0.3, ci: 1, visible: true, stage: 1 }] : []) });
+const inj = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${LINK_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') + '\n' + RECORD });
+try {
+  await view(1200, 800, false, false);
+  ok(`${DEF_EX}: the example is found`, names.indexOf(DEF_EX) >= 0, names.length);
+  await go(`${BASE}/test.html?ns=pe${Date.now()}&lang=en&view=steps`);
+  await settled({ only: true, max: LOAD_MS, until: UP });
+  await ev(`__cmwExample(${names.indexOf(DEF_EX)}), 1`);
+  await adopted();
+  for (const surf of ['sphere', 'plane']) {
+    const tag = `${DEF_EX}, ${surf === 'sphere' ? 'the globe' : 'the plane'}, Inside regions`;
+    await ev(`__cmwSteps({ surf: '${surf}', scope: 'in', gate: false, go: 0, now: true }), 1`);
+    const warm = await settled({ only: true, max: WARM_MS, until: WARMED });
+    const before = await ev(INV);
+    await ev(`__cmwSteps({ x: ${U0} }), 1`);
+    const at = surf === 'sphere' ? `(() => { const g = __cmwSvGlobe(0, 0); return { u: g.u, path: g.path }; })()` : '(() => { const g = __cmwSteps().glide; return g && { u: g.u, path: g.path, ops: g.ops }; })()';
+    const drawn = await settled({ only: true, max: WAIT_MS, until: `(() => { const g = ${at}; return !!g && Math.abs(g.u - ${U0}) < 1e-12 && g.path === 'inverse' && GLR.pendingLinks === 0; })()` });
+    const g = await ev(at), made = (await ev(INV)).filter((p) => !before.includes(p));
+    info[tag] = { warm, drawn, g, before: before.length, made };
+    ok(`${tag}: warmed up, and the frame at u = ${U0} is the inverse pass's (control)`, warm.ok && drawn.ok && !!g && g.path === 'inverse', { warm, drawn, g });
+    ok(`${tag}: the frame at u = ${U0} makes no inverse program the warm-up did not`, before.length > 0 && made.length === 0, { before: before.length, made });
+    await ev('__cmwSteps({ go: 0, now: true }), 1');
+  }
+  for (const staged of [false, true]) {
+    const tag = `exp(sin z)${staged ? ' with a disc staged on plane 1' : ''}, the plane, Inside regions`;
+    await loadView('steps', `pe${staged ? 's' : 'e'}${Date.now()}`, EXPSIN(staged));
+    await settled({ only: true, max: LOAD_MS, until: UP });
+    await ev(`__cmwSteps({ surf: 'plane', scope: 'in', gate: false, go: 0, now: true }), 1`);
+    const warm = await settled({ only: true, max: WARM_MS, until: WARMED });
+    await ev('__cmwSteps({ go: 1 }), 1');
+    const landed = await settled({ only: true, max: WAIT_MS, until: '!__cmwSteps().moving && __cmwSteps().x === 1' });
+    const probed = await settled({ only: true, max: WARM_MS, until: '(() => { const p = __cmwSteps().aheadProbe; return !!p && p.state !== "waiting" && p.state !== "drawing"; })()' });
+    const p = await ev('__cmwSteps().aheadProbe'), links = await ev('window.__peLinks.filter((l) => l.ahead)');
+    info[tag] = { warm, landed, probed, probe: p, aheadLinks: links.length, aheadInverse: links.filter((l) => l.inv).length };
+    // (the probe times its frames N >> 2, N >> 1 and 3N >> 2 in turn: N >> 1, the end of sin's part, is the second. With the
+    // staged disc the frames of exp's part are not exact, so that probe gives up at its third)
+    ok(`${tag}: warmed up, landed on plane 1, and the render-ahead probe timed its frame at the end of sin's part (control)`, warm.ok && landed.ok && probed.ok && !!p && p.frames >= 2 && (staged || p.state === 'done'), { warm, landed, probed, p });
+    ok(`${tag}: the render-ahead probe's frames link no inverse program`, links.filter((l) => l.inv).length === 0, links);
+  }
+  const late = await ev('window.__lateLinks || null');
+  ok('control: the links were late (links made, and status polls that found one not complete)', !!late && late.links > 0 && late.early > 0, late);
+} finally {
+  await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: inj.identifier });
+}
+return { pass: fails.length === 0, fails, info };
