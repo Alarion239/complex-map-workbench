@@ -59,7 +59,7 @@
     if (!c) return null;
     const far = Math.max(...[b.x0, b.x1].flatMap((x) => [b.y0, b.y1].map((y) => Math.hypot(x - c.re, y - c.im))));
     const lo = Math.max(svLpDist(c, b), D * Math.pow(2, -SV_LP_OCT)), dl = Math.LN2 / SV_LP_PER, NJ = SV_LP_NT, dt = 2 * Math.PI / NJ;
-    const NI = Math.max(1, Math.ceil(Math.log(far / lo) / dl)), hw = 0.625 * pw / v.s, hh = 0.625 * ph / v.s;
+    const NI = Math.max(1, Math.ceil(Math.log(far / lo) / dl));
     // (column j's angle; the point at radius r and angle a about c, and its image; two images' distance)
     const ang = (j) => -Math.PI + (j + 0.5) * dt, pt = (r, a) => C(c.re + r * Math.cos(a), c.im + r * Math.sin(a)), at = (r, a) => { const z = pt(r, a); return f(z.re, z.im); };
     const gap = (p, q) => CX.abs(CX.sub(p, q));
@@ -71,7 +71,7 @@
         const z = pt(lo * Math.exp(i * dl), ang(j)), k = i * NJ + j;
         if (z.re < b.x0 || z.re > b.x1 || z.im < b.y0 || z.im > b.y1) continue;
         const p = W[k] = f(z.re, z.im);
-        if (p && Math.abs(p.re - v.cx) <= hw && Math.abs(p.im - v.cy) <= hh) hit[k] = col[j] = 1;
+        if (svPreIn(p, v, pw, ph)) hit[k] = col[j] = 1;
         if (++n % 64 === 0) yield;
       }
     }
