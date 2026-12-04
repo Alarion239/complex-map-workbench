@@ -1544,6 +1544,7 @@
   }
   // the idle job's share of those meshes: all of them at once (each built whole), only with at least half a slice's
   // time left; false when there are none to make or too little time
+  // (where links are slow, the idle job holds it while a formula is being typed: svMeshHeld)
   function svMeshAhead(ms) {
     const key = svMeshNext();
     if (!key || ms < SV_POLE_BUDGET / 2) return false;
@@ -3392,14 +3393,15 @@
     svPrestartSoon(0);
   }
   // svPrestart again once the edits have stopped for `ms` (a chain or a shape edited, an example, a link, an undo), in an
-  // idle moment: a drag or typing is never held back by it, and a run of edits starts it once
+  // idle moment: a drag or typing is never held back by it, and a run of edits starts it once. Where links are slow, a
+  // formula being typed holds it until the edit is committed (typingHold), and the commit starts it (svTypedCommit)
   let svPrestartTimer = 0;
   function svPrestartSoon(ms) {
     svInvStates = null;
     clearTimeout(svPrestartTimer);
     svPrestartTimer = setTimeout(() => {
       svPrestartTimer = 0;
-      if (interacting()) { svPrestartSoon(250); return; }
+      if (interacting() || typingHold() > 0) { svPrestartSoon(typingHold() || 250); return; }
       (window.requestIdleCallback || setTimeout)(svPrestart);
     }, ms);
   }
