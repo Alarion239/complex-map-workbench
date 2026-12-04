@@ -54,7 +54,7 @@
   }
   // The seam by cover (#2916): the chain as it is is drawn last, over the copies, so its strips blend each pixel across a
   // lip's image by their cover of it over the copy already there (GLR.carryStrip's aa), and its meshes leave them the
-  // pixels within SV_STRIP_YIELD_PX of the image (GLR's lip, LIP_YIELD_FS). A copy's strips and meshes draw its side
+  // pixels within SV_STRIP_YIELD_PX of the image (GLR's lip, LIP_YIELD_AT). A copy's strips and meshes draw its side
   // whole, so that the blend over it is the exact pass's. -> the meshes' lip for map to plane b, or null
   const SV_STRIP_YIELD_PX = 1;
   function svStripLip(map, b) {
