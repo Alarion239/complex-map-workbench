@@ -15,7 +15,7 @@
   // - its rings and angles: those of the samples that land in the view (a quarter wider each way), a sample's step wider
   //   each way, the angles within the turn from the seam, a hair inside it (SV_LP_EPS); with the innermost ring in the
   //   view, on in to c (an octave a ring, at most SV_LP_IN) to a ring the map lands within a pixel, the disc inside it
-  //   held by the grid;
+  //   held by the grid; a box about c whose grid does not reach such a ring keeps its uniform mesh;
   // - its cells from the zoom: a step of log r and of angle that the map lands SV_LP_PX of the view's pixels long, at the
   //   SV_LP_Q quantile of the samples' rates (the lesser of the outward and the anticlockwise step's, over the step), at
   //   most SV_LP_CELLS cells (both steps grown alike past it), at least SV_LP_MIN a side.
@@ -134,6 +134,9 @@
       yield;
     }
     // (the steps from the zoom: the rates' SV_LP_Q quantile)
+    // (a box about c whose grid does not hold the disc inside r1 keeps its uniform mesh: else the whole plane's coarse
+    // cells would draw that disc)
+    if (!inner && svLpDist(c, b) === 0) return null;
     rate.sort((x, y) => x - y);
     const R = rate.length ? rate[Math.min(rate.length - 1, Math.floor(SV_LP_Q * rate.length))] : 0;
     if (!(R > 0)) return null;
