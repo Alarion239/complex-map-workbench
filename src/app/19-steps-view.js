@@ -3344,9 +3344,9 @@
     try {
       if (!GLR.ok) return;
       if (GLR.prestartModes) GLR.prestartModes([1]);
-      // (the meshes' and lines' places at rest and in a glide; the static meshes and lines, region0 … lineC, one link for
-      // every map mode; the colour plot and the pull-backs, drawn in mode 0 only)
-      if (GLR.prestartNames) { GLR.prestartNames(['tfRegion', 'tfLine'], [0, 1]); GLR.prestartNames(['region0', 'regionC', 'regionP', 'line0', 'lineC', 'color', 'pre'], [0]); }
+      // (the programs keyed by the map that a first glide would link synchronously; the colour plot and the pull-backs,
+      // drawn in mode 0 only, GLR plans in mode 0 alone)
+      if (GLR.prestartNames) GLR.prestartNames(['region0', 'regionC', 'regionP', 'line0', 'lineC', 'tfRegion', 'tfLine', 'color', 'pre'], [0, 1]);
       if (GLR.prestart) GLR.prestart(['regionP', 'keepA', 'regionPKid']);
       // (the Landscape shown: its glide's carry, the moved grid (landCarryTF), its normals and surface, the sheets'
       // places under All sheets, and the floor's carried outlines (lineFC); its heights and the rest frame are mode 0's)
