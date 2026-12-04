@@ -14,9 +14,10 @@
 //   (measured on #3023's head a2b62a1e0), the pixels within a pixel of a grid's sector edge (its rays from c at t0 and
 //   t1, pre.lp's es, by the grids' map, pre.lp's map) and the rest apart: the rest at most CLEAR_MAX more (155 and 17;
 //   with them left out 156 and 23), so a cell left out that nothing draws fails; the edge's at most EDGE_MAX more (66
-//   and 3; with them left out 68 and 52). The grids' cells keep clear of their sector edges, so a 1-px seam runs along
-//   the edge's image where nothing else covers it: the ring's cells left out covered it at u 2.5 (a diagonal from
-//   (325, 261) to (395, 331) on the 848 x 720 canvas, rows from the top). #3105 tracks the seam and brings it to 0;
+//   and 3; with them left out 68 and 52): the image's boundary against paper at the sector edge's image, whose AA pixel
+//   the grids' cells sometimes leave uncovered where the exact frame covers it in part; the ring's cells left out
+//   covered it at u 2.5 (a diagonal from (325, 261) to (395, 331) on the 848 x 720 canvas, rows from the top). #3105
+//   brings that count to 0;
 // - controls: the exact frame is the inverse pass's and the forced one the carried meshes', read with the fix-up in,
 //   drawing log-polar grids (pre.lp.grids, more than 0), with the ring's cells left out for them (pre.lp.ring, more than
 //   0), and the sector edges' pixels found (more than 0).
@@ -27,6 +28,8 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const SCALE = 700, ALPHA = 0.85, TOL = 6, PAPER = 235, TIP = { x0: 390 / 848, x1: 510 / 848, y0: 275 / 720, y1: 445 / 720 };
 const CASES = [{ u: 2.7, frame: 2500, tip: 600 }, { u: 2.5, frame: 4000, tip: 600 }];
+// (EDGE_MAX: the boundary's AA pixels at the sector edge's image the ring's cells left out uncover, the count #3105
+// brings to 0, not a tolerance)
 const CLEAR_BASE = { 2.7: { rest: 155, edge: 66 }, 2.5: { rest: 17, edge: 3 } }, CLEAR_MAX = 25, EDGE_MAX = 70;
 // (a sector edge's ray sampled EDGE_N times over EDGE_OCT octaves in from r2; a step of its image over EDGE_GAP px is a cut)
 const EDGE_N = 1920, EDGE_OCT = 30, EDGE_GAP = 40;
@@ -88,6 +91,6 @@ for (const { u, frame, tip } of CASES) {
   ok(`${at}: in the box about the cut's tip, at most ${tip} pixels more than ${TOL} levels apart`, n.tip <= tip, r);
   ok(`${at}: control: the grids' sector edges' pixels found`, edgePx > 0, r);
   ok(`${at}: off the sector edges, at most ${CLEAR_MAX} more pixels left clear (paper where the exact frame has colour) than with nothing left out (${CLEAR_BASE[u].rest})`, n.rest <= CLEAR_BASE[u].rest + CLEAR_MAX, r);
-  ok(`${at}: within a pixel of the grids' sector edges, at most ${EDGE_MAX} more left clear than with nothing left out (${CLEAR_BASE[u].edge}; the seam #3105 tracks)`, n.edge <= CLEAR_BASE[u].edge + EDGE_MAX, r);
+  ok(`${at}: within a pixel of the grids' sector edges, at most ${EDGE_MAX} more left clear than with nothing left out (${CLEAR_BASE[u].edge}; the boundary's AA pixels #3105 brings to 0)`, n.edge <= CLEAR_BASE[u].edge + EDGE_MAX, r);
 }
 return { pass: fails.length === 0, fails, info };
