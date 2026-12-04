@@ -379,6 +379,14 @@
     const x = 2 * u - 1, s = x * x * (3 - 2 * x), w = k.win;
     return { tieW: SV_TIE_GLIDE_W * s, tieRot: [(w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2, n, Math.min(SV_TIE_GLIDE_TAU * s, SV_TIE_GLIDE_K * Math.sqrt(1 - u))] };
   }
+  // The ties the carried meshes resolve on a frame of map under the sheet key k (GLR.carryResolve's and carryLayers'
+  // ord): on a frame of a step's glide that has the inverse pass's ties (svGlideTie), those, { n, w, tau }: the
+  // rotation's order, the keep band w and Inverse.orbit's tolerance tau, so the meshes tie the partners the exact pass
+  // ties; else svTies' order (0: none)
+  function svCarryTies(map, b, k) {
+    const g = map.mode === 1 ? svGlideTie(b, map.t) : null;
+    return g ? { n: g.tieRot[2], w: g.tieW, tau: g.tieRot[3] } : svTies(map, b, k);
+  }
   // Whether the glide into plane b moves through entire maps alone, so its map h_{b,t} after the steps before b has no
   // pole at any t: step b is a polynomial step, whose homotopy has none (Inverse.polyHom: a root power, a zoom, or a
   // polynomial in u inverted by every root, NEWT with deg), and each active step before b is entire. Its frames' key then takes no pole tracks (svSheetKeyAt),
@@ -415,9 +423,9 @@
         while (left() > 0) {
           const P = svPolesLeft();
           if (P) { svPoleMake(P, left(), 'idle'); if (P.k > SV_POLE_K && svHoldB === P.b) { svHoldB = 0; requestRender('L'); } }
-          else if (!svRingAhead(left()) && !svMeshAhead(left()) && !svPreAhead(left())) break;
+          else if (!svRingAhead(left()) && (svMeshHeld() || !svMeshAhead(left())) && !svPreAhead(left())) break;
         }
-        if (svPolesLeft() || svRingLeft() || svMeshNext() || svPreLeft()) { idle(next); return; }
+        if (svPolesLeft() || svRingLeft() || (svMeshNext() && !(typingHold() > 0)) || svPreLeft()) { idle(next); return; }
       } catch (e) { /* (a map that cannot be evaluated: nothing more to make) */ }
       svPoleBusy = false;
     };
@@ -427,3 +435,14 @@
   function svPolesWatch() {
     if (!svPoleBusy && (svPolesLeft() || svRingLeft() || svMeshNext() || svPreLeft())) svPolesAhead();
   }
+  // Where links are slow, the idle job's meshes (svMeshAhead, which reserves the glide's programs of the chain:
+  // carryLayersReserve) wait while a formula is being typed (typingHold), and the commit starts the job again
+  // (svTypedCommit). Meanwhile the layers' own program, one for every chain, links, so the reserve after the commit finds
+  // it ready. -> whether they wait
+  function svMeshHeld() {
+    if (!(typingHold() > 0) || !svMeshNext()) return false;
+    if (svOpacity() < 0.999 && GLR.prestart) GLR.prestart(['carryLayers']);
+    return true;
+  }
+  // (a typed edit committed: a prestart still to come starts now, and the idle job's meshes that waited, svMeshHeld)
+  function svTypedCommit() { if (svPrestartTimer) svPrestartSoon(0); svPolesWatch(); }
