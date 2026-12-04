@@ -123,6 +123,8 @@
     svInvJobs = /** @type {any[]} */ (svInvGlides().map((g) => ({ b: g.b, u: g.u, asked: false }))).concat(svMaskJobs(), svRestWarmPlanes([...new Set([1, ...land, -1])]).map((k) => ({ b: k, u: null, asked: false, land: landed.has(k) })), svOtherScopeJobs());
     svInvQueuedAt = performance.now();
     svInvReadyAt = 0;
+    // (svReady's list built again against these jobs: a plane they land on whose paths are not ready yet is late)
+    svInvStates = null;
     svInvWarmNext();
   }
   // a place in each part of step b's glide whose homotopy has ops of their own kinds (Inverse.homOps): a recognised
@@ -174,20 +176,34 @@
   // names (svPrestartSoon drops them after an edit). Besides what svInvKey names, a state's program depends on the
   // opacity and the sheets (its B class, svCarryAlpha) and on the shapes (which, their kinds, formulas and stages, and
   // whether they show): a list kept past a change of those would count programs no job asks for, and ready would never
-  // read true
-  let svInvStates = null, svInvStatesKey = null;
+  // read true. A plane Play lands on whose frame has no states yet while its job is still queued (svInvLate: its paths
+  // not ready when the list was built, which its job will read again) keeps the list from being kept, and counts as one
+  // unit not done (svInvCount)
+  let svInvStates = null, svInvStatesKey = null, svInvLate = [];
   const svInvListKey = () => `${svInvKey()}|${svOpacity()}|${S.sheets ? 1 : 0}|${S.shapes.map((x) => `${x.id}:${x.kind}:${x.expr || ''}:${x.visible === false ? 0 : 1}:${shapeStage(x)}`).join(',')}`;
   function svInvList(G = null) {
     const key = svInvListKey();
     if (!svInvStates || svInvStatesKey !== key) {
       const globe = SV.surf === 'sphere', all = [], P = svPlanes();
       for (const g of svInvGlides()) { const f = svInvFrame(g.b, g.u, globe); if (f) for (const st of f.sts) all.push({ b: g.b, st }); }
-      for (const k of svRestWarmPlanes(svInvLandOffsets())) for (const st of svRestWarmFrame(k).sts) all.push({ b: k, st });
+      const late = [], queued = (k) => svInvJobs.some((j) => j.land && j.u == null && !j.scope && j.b === k);
+      for (const k of svRestWarmPlanes(svInvLandOffsets())) {
+        const sts = svRestWarmFrame(k).sts;
+        if (!sts.length && queued(k)) late.push(k);
+        for (const st of sts) all.push({ b: k, st });
+      }
       if (svInvMaskLand()) all.push({ b: P[P.length - 1], st: SV_INV_MASK });
-      svInvStatesKey = key;
+      svInvStatesKey = late.length ? null : key;
       svInvStates = all;
+      svInvLate = late;
     }
     return (G ? svInvStates.filter((x) => G.includes(x.b)) : svInvStates).map((x) => x.st);
+  }
+  // svReady's inverse part for the glides through steps G: the programs svInvList counts, and one unit not done for
+  // each plane they land on that is still late (svInvLate)
+  function svInvCount(G) {
+    const inv = GLR.inverseWarmup(svInvList(G)), late = svInvLate.filter((k) => !G || G.includes(k)).length;
+    return late ? { done: inv.done, total: inv.total + late } : inv;
   }
   // the next job of svPrestartInv's in an idle moment: its programs asked for, or, once they are ready, its frame drawn.
   // The jobs wait for the rest of svReady (svReady's rest: all but their own part, which waits for them), and while a
