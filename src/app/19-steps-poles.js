@@ -423,9 +423,9 @@
         while (left() > 0) {
           const P = svPolesLeft();
           if (P) { svPoleMake(P, left(), 'idle'); if (P.k > SV_POLE_K && svHoldB === P.b) { svHoldB = 0; requestRender('L'); } }
-          else if (!svRingAhead(left()) && !svMeshAhead(left()) && !svPreAhead(left())) break;
+          else if (!svRingAhead(left()) && (svMeshHeld() || !svMeshAhead(left())) && !svPreAhead(left())) break;
         }
-        if (svPolesLeft() || svRingLeft() || svMeshNext() || svPreLeft()) { idle(next); return; }
+        if (svPolesLeft() || svRingLeft() || (svMeshNext() && !(typingHold() > 0)) || svPreLeft()) { idle(next); return; }
       } catch (e) { /* (a map that cannot be evaluated: nothing more to make) */ }
       svPoleBusy = false;
     };
@@ -435,3 +435,14 @@
   function svPolesWatch() {
     if (!svPoleBusy && (svPolesLeft() || svRingLeft() || svMeshNext() || svPreLeft())) svPolesAhead();
   }
+  // Where links are slow, the idle job's meshes (svMeshAhead, which reserves the glide's programs of the chain:
+  // carryLayersReserve) wait while a formula is being typed (typingHold), and the commit starts the job again
+  // (svTypedCommit). Meanwhile the layers' own program, one for every chain, links, so the reserve after the commit finds
+  // it ready. -> whether they wait
+  function svMeshHeld() {
+    if (!(typingHold() > 0) || !svMeshNext()) return false;
+    if (svOpacity() < 0.999 && GLR.prestart) GLR.prestart(['carryLayers']);
+    return true;
+  }
+  // (a typed edit committed: a prestart still to come starts now, and the idle job's meshes that waited, svMeshHeld)
+  function svTypedCommit() { if (svPrestartTimer) svPrestartSoon(0); svPolesWatch(); }

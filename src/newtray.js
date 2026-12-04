@@ -45,7 +45,7 @@ const NewtRay = (() => {
   }
   // the GLSL of rimLevel for the NEWT op of prefix P whose uInv cells start at c (the rim in uInv[c].z):
   // ${P}_rim(w, u, d, t, lv, lg), level 1e38 and IX_NOLG for none; and rimApply, the end of ${P}_one_b that applies
-  // member u with it (d: H_t'(u), ${P}_d)
+  // member u with it (w, t, u and d, H_t'(u), set before it)
   const rimFns = (P, c) => `void ${P}_rim(vec2 w, vec2 u, vec2 d, float t, out float lv, out vec2 lg) {
   lv = 1e38; lg = IX_NOLG;
   if (!(t > 0.0)) return;
@@ -55,8 +55,7 @@ const NewtRay = (() => {
   lv = G / gq; lg = vec2(q.x, -q.y) / gq;
 }
 `;
-  const rimApply = (P) => `  vec2 d = ${P}_d(u, t);
-  float lv; vec2 lg;
+  const rimApply = (P) => `  float lv; vec2 lg;
   ${P}_rim(w, u, d, t, lv, lg);
   return ixApply(L, u, cinv(d), false, lv, lg, false, vec2(0.0), vec2(0.0));`;
   return { NEWT_RAY, newtRayStages, RIM_EPS, rimOf, rimLevel, rimFns, rimApply };

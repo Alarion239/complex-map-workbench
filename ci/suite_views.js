@@ -507,6 +507,7 @@ const VIEWS = {
   'svplay_gate_cmd.js': steps({ pin: true }),
   'svplay_gate_parts_cmd.js': steps({ pin: true }),
   'chain_discard_cmd.js': steps({ pin: true }),
+  'typed_links_cmd.js': steps(),
   'overlay_ghost_cmd.js': steps({ pin: true }),
   'p3_accept_steps_cmd.js': steps({ pin: true }),
   'steps_glide_depart_cmd.js': steps(),
