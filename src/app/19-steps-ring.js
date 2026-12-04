@@ -120,7 +120,9 @@
     svRingSizes.set(key, m);
   }
   function svRingFor(pane, map, src = 0) {
-    const g = svBetween(), v = pane.view, q = Math.round(g.u * SV_RING_Q), sk = svRingKey(g, q, v, pane.w, pane.h, src), key = sk + '|' + (map.mode || 0);
+    // (parked: a map at rest whose pre-mapped meshes refine the whole plane's mesh; with no inverse plan it has none, smNeed)
+    const parked = !map.mode && (SV.restPre === 1 || !!smKeyOf(map));
+    const g = svBetween(), v = pane.view, q = Math.round(g.u * SV_RING_Q), sk = svRingKey(g, q, v, pane.w, pane.h, src), key = sk + '|' + (map.mode || 0) + '|' + parked;
     if (svRingMemo && svRingMemo.key === key) return svRingMemo.ring;
     let m = svRingSizes.get(sk);
     if (m === undefined) {
@@ -129,13 +131,14 @@
       do r = gen.next(); while (!r.done);
       m = r.value;
       // (a stand-in, its poles not yet found, is not kept: the frames after it, or the idle job, make the size)
-      if (fr.partial) return svRingShape(m && m.polar && !map.mode ? m.ring : m);
+      if (fr.partial) return svRingShape(m && m.polar && parked ? m.ring : m);
       svRingSet(sk, m);
       const ps = globalThis.__svPathStats;
       if (ps) ps.ringFrame = (ps.ringFrame || 0) + 1;
     }
-    // (a parked map draws the ring: its fix-ups and pre-mapped meshes refine the whole plane's mesh, not the polar ring's)
-    const ring = svRingShape(m && m.polar && !map.mode ? m.ring : m);
+    // (a parked map draws the plain ring: its fix-ups and pre-mapped meshes refine the whole plane's mesh, not the polar
+    // ring's; any other draws the polar ring, as the glides into it do)
+    const ring = svRingShape(m && m.polar && parked ? m.ring : m);
     svRingMemo = { key, ring, m };
     return ring;
   }
