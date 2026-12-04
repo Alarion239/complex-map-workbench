@@ -131,7 +131,7 @@
     return true;
   }
   const svPreShape = (b) => Object.assign({}, SV_PRE, { id: [SV_PRE.id, b.x0, b.x1, b.y0, b.y1].join('|'), pre: true, box: b });
-  const svPreGPU = (x) => shapeGPU(x, { base: SV_PRE_BASE, lines: false, win: x.box });
+  const svPreGPU = (x) => shapeGPU(x, { base: SV_PRE_BASE * svMeshScale, lines: false, win: x.box });
   // the preimage grids a frame draws (svCarryRegions'): those of the glide's twentieth made and built. One not made is asked
   // of the idle job (svPreWant), the frame drawn without it
   function svPreFor(pane, src, frame = {}) {
@@ -166,6 +166,17 @@
   }
   // the first room of boxes whose grids have not failed (svPreFail)
   const svPreTake = (boxes, room) => (boxes || []).filter((b) => !svPreFailed(svPreShape(b).id)).slice(0, room);
+  // (a test hook's: the carried meshes' cells svMeshScale times finer than the page's, __cmwSteps's meshScale: the whole
+  // plane's mesh, the plain ring's, the polar ring's cells a turn (and its share of the plane, svPolarSkip's) and the
+  // preimage grids'. 1 in the page; a suite draws its reference frame at a finer one. Setting it drops the polar meshes and
+  // the built grids, which the idle job builds again at the new size; the other meshes are built again by their size's key)
+  let svMeshScale = 1;
+  function svMeshScaleSet(k) {
+    svMeshScale = k > 0 ? k : 1;
+    for (const r of svPolarRes.values()) GLR.destroy(r.meshRes);
+    svPolarRes.clear();
+    svPreDropAll();
+  }
   // (a test hook's: every built grid dropped from GPU memory, as svPreRes's bound drops the oldest)
   function svPreDropAll() { for (const id of svPreRes) dropShapeGPU(id); svPreRes.clear(); requestRender('L'); }
   // the next job of the idle job's: {key, g, q, v, pw, ph, src} (boxes to make) or {build: shape}, or null
