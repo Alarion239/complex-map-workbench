@@ -11,10 +11,20 @@
   // pass draws the refined cells where the stencil is clear. So the outer ring's points that lie in front of the box,
   // a tall wall or a pole's past four times the box's half size, stay hidden behind it, and where the inner ring shows
   // in front of the box it shows its base chords, not refined ones (#2698: a cheaper pass that could draw both). A
-  // periodic carry's rings carry coarse copies of the box's points, which the stencil keeps behind it
-  function drawFarRings(P, st, farPatches, drawPatch, dbg) {
+  // periodic carry's rings carry coarse copies of the box's points, which the stencil keeps behind it. An inner ring that
+  // covers the outer one (svLandFar's cover: the places' copies, whose heights differ, out to its reach) marks the
+  // stencil's bit 2 where it draws, as the box's cells mark bit 0 (marked: its draw, refined cells too, first for the
+  // stencil alone in the layers' marking pass), and the outer ring draws where none of them did: its coarse copies stay
+  // behind the inner ring's finer ones. A copy's far patches are drawn so too (stencilPatches), without the alone pass
+  function drawFarRings(P, st, farPatches, drawPatch, dbg, marked = (q, f) => f()) {
     gl.stencilMask(0xff); gl.stencilFunc(dbg.farDepth ? gl.ALWAYS : gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-    for (const p of farPatches) drawPatch(p);
+    const [inner, ...rest] = farPatches;
+    if (!dbg.farDepth && inner && inner.polar.cover) {
+      gl.stencilMask(0x04); gl.stencilFunc(gl.EQUAL, 0x04, 0x03); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+      marked(P, () => drawPatch(inner));
+      gl.stencilMask(0xff); gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+      for (const p of rest) drawPatch(p);
+    } else for (const p of farPatches) drawPatch(p);
     const alone = dbg.farDepth || dbg.noAlone ? [] : farPatches.slice(0, 1).filter((p) => p.polar.alone);
     if (!alone.length) return;
     const poles = (st.carry.polar || []).slice(0, CARRY_POLES), l = L_(P, 'uPole');

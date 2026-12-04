@@ -17,7 +17,8 @@
 // within reach, then z = ±√(v − 1)), with the tint or without it, so the row needs no complete preimages (carry_kit's
 // chainPoints).
 // Control: the frame at ZOOM_IN drawn by the carried meshes (__cmwForceForward(['__svGlide'])), graded with the inverse
-// frame's record, is more than MESH_OVER apart.
+// frame's record, is more than MESH_OVER apart. Each reference frame is read with the tiling's fix-up in
+// (__cmwSvFixed, #3015).
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -67,7 +68,7 @@ ok('reference: plane 2 is drawn at rest', at2.ok, at2);
 // (park lets go of the thread, which near a plane snaps to it; x then holds it at x itself, drawn anew)
 const at = async (tag, path) => {
   await ev(`__cmwSteps({ park: ${GLIDE_X} }); __cmwSteps({ x: ${GLIDE_X} }); 1`);
-  const r = await settled({ max: DRAWN_WAIT, until: `(() => { const q = __cmwSteps(); return Math.abs(q.x - ${GLIDE_X}) < 1e-9 && !!q.glide && q.glide.path === '${path}'; })() && ${DRAWN}` });
+  const r = await settled({ max: DRAWN_WAIT, until: `(() => { const q = __cmwSteps(); return Math.abs(q.x - ${GLIDE_X}) < 1e-9 && !!q.glide && q.glide.path === '${path}'; })() && ${DRAWN} && __cmwSvFixed()` });
   ok(`reference: the frame ${tag} is drawn by the ${path === 'mesh' ? 'carried meshes' : 'inverse pass'}`, r.ok, r);
   ok(`reference: the frame ${tag} is still`, await grab(tag), null);
 };
