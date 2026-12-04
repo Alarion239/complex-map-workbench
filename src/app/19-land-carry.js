@@ -32,8 +32,9 @@
   // side (its fifth entry, GLR.drawLandscape's farN) grow as its log radius does past LAND_FAR_NEAR's, so its rings lie as
   // close as at that reach with GLR.CARRY_FAR_N[0] points, and its cells at the copies' edges, where the glide's
   // exponential stretches them, stay under the plane-edge test; at most LAND_FAR_COVER_N. On the default page's glide
-  // at u 0.5 that is reached zoomed in eight times: past it the rings lie farther apart than at the usual reach, and a
-  // copy's cells grow toward wedges again (both directions grow, the grid being N x N)
+  // at u 0.5 that is reached zoomed in about four and a half times (the box's half-width under 1.57, the ring's reach
+  // over 16 of them): past it the rings lie farther apart than at the usual reach, and a copy's cells grow toward wedges
+  // again (both directions grow, the grid being N x N)
   const LAND_FAR_COVER_N = 256;
   function svLandCoverRing(ring) {
     const n = GLR.CARRY_FAR_N[0], k = Math.log(ring[3] / ring[2]) / Math.log(LAND_FAR_LAP * LAND_FAR_NEAR);
