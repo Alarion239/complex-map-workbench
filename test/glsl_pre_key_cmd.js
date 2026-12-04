@@ -1,9 +1,9 @@
 // The carried meshes' sheet key on the GPU is the CPU's: preKeyS (GLR._src.PRE_KEY_DECL, compiled alone in a small
 // shader) gives s = KEY_STEPS ln(1 + min(D, KEY_DMAX)) for D = Inverse.sheetKey(prep, z), each of the key's points
 // weighted by its w (Inverse.keyW, uKSing's third component). One key a row, the points z of a row read back as float32:
-// - keys of two and four points, with weights 1, 0.3 and 0 (a glide's poles fading, 1 − smoothstep(0, 1, t)), with and without a
-//   period, z on rings about the points (from 10⁻⁴ to 2 times rs from them) and across the window: within REL of the
-//   CPU's s (relative to 1 + s);
+// - keys of two and four points, with weights 1, 0.3 and 0 (a glide's poles fading, 1 − smoothstep(0, 1, t)), with
+//   and without a period, z on rings about the points (from 10⁻⁴ to 2 times rs from them) and across the window: within
+//   REL of the CPU's s (relative to 1 + s);
 // - a point of weight 0 adds exactly nothing: each key with a point at w = 0 gives, bit for bit, the s of the same key
 //   without that point, so a faded pole drops out of the key as t -> 1 with no step;
 // - control: the weights read as 1 (the third component left at 1) is not the CPU's key where a weight is under 1.
