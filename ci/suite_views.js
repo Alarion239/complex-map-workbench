@@ -236,6 +236,7 @@ const VIEWS = {
   'steps_glide_back_tie_cmd.js': steps(),
   'steps_glide_ring_tie_cmd.js': steps(),
   'steps_glide_grid_pieces_cmd.js': steps(),
+  'steps_glide_cut_fill_cmd.js': steps(),
   'steps_glide_polar_share_cmd.js': steps(),
   'steps_clip_window_cmd.js': steps(),
   'steps_mesh_end_cmd.js': steps(),
@@ -260,6 +261,7 @@ const VIEWS = {
   'steps_glide_tie_arrive_cmd.js': steps(),
   'steps_glide_peel_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_front_sheet_cmd.js': steps(),
+  'steps_glide_copy_front_cmd.js': steps(),
   'steps_glide_colour_cmd.js': steps(),
   'steps_glide_bands_walk_cmd.js': steps(),
   'steps_glide_one_walk_cmd.js': steps(),
@@ -507,6 +509,7 @@ const VIEWS = {
   'svplay_gate_cmd.js': steps({ pin: true }),
   'svplay_gate_parts_cmd.js': steps({ pin: true }),
   'chain_discard_cmd.js': steps({ pin: true }),
+  'typed_links_cmd.js': steps(),
   'overlay_ghost_cmd.js': steps({ pin: true }),
   'p3_accept_steps_cmd.js': steps({ pin: true }),
   'steps_glide_depart_cmd.js': steps(),

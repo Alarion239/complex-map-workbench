@@ -244,7 +244,7 @@ void main() {
   vec2 f = gl_FragCoord.xy - uVp.xy - 0.5 * uVp.zw;
   vec2 w = uCenter + (f * uInvScale + uCenterLo);
   ixPixW = w; ixNrTexel = ivec2(gl_FragCoord.xy - uVp.xy);
-  ix0_roots(w, uInv[0].x);
+  ix0_roots(w, uInv[0].x, -1);
   vec2 q[${NB + (NB & 1)}];
   for (int m = 0; m < ${NB + (NB & 1)}; m++) q[m] = m < ${NB} && ix0_k[m < ${NB} ? m : 0] ? ix0_r[m < ${NB} ? m : 0] : vec2(3.0e38);
   o = vec4(q[0], q[1]);
