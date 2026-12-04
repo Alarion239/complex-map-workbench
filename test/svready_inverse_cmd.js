@@ -1,12 +1,14 @@
-// The inverse programs of the glides a press starts are part of svReady() (#1157): those of the glides out of and into
-// the plane shown, each part (the warm-up's jobs, svInvGlides), counted once they have linked. A command file for a CDP
-// daemon:  <runner> test/svready_inverse_cmd.js
+// The inverse programs of the glides a press starts are part of svReady() (#1157): those of the glides Play plays from the
+// plane shown and of the glide into it, each part (the warm-up's jobs, svInvGlides), and of the planes Play lands on,
+// counted once they have linked. A command file for a CDP daemon:  <runner> test/svready_inverse_cmd.js
 // - on the last plane: the gauge's inverse part counts the jobs' glides, every one a glide into that plane, and ready
 //   reads true once they have linked;
 // - the Landscape draws no frames between planes: it has no inverse programs to wait for; back on the plane they are
 //   counted again, and ready reads true;
 // - a new opacity, which picks the programs' B class: the gauge counts the programs of the new look (not those of the look
 //   it counted before, which no job asks for any more), and ready reads true once they have linked;
+// - Play from plane 0 of the default page once ready reads true (#3072): it links no inverse program (GLR.profile(),
+//   ?glprof), the glides to the last plane and the planes it lands on having been counted;
 // - a page opened parked on plane 1, an example loaded (its view puts the thread on plane 0), its warm-up done there, then
 //   the thread taken to plane 1: the warm-up of plane 1's glides starts on arriving, and ready reads true;
 // - on a fresh page whose links land LATE_MS late (test/lib/late_links.js): ▶ pressed on plane 0 as soon as the page is
@@ -73,6 +75,18 @@ info.reopened = { opened, atZero, arrived, onOne };
 ok('a page opened on plane 1 (control)', opened === 1, opened);
 ok('an example loaded there puts the thread on plane 0, and ready reads true (control)', atZero.ok, atZero);
 ok('taken from there to plane 1: the warm-up of its glides starts, and ready reads true', arrived.ok && onOne.x === 1 && onOne.inverse && onOne.inverse.total > 0 && onOne.inverse.done === onOne.inverse.total, onOne);
+// Play from plane 0 of the default page (exp, then a Möbius map: three planes) once ready reads true: every inverse
+// program it draws, its glides' and its landings', was counted, so none links after the press
+await nav(`${base}/test.html?ns=${ns}g&view=steps&glprof`);
+await settled({ max: LOAD_MS, until: up });
+await ev('(__cmwSteps({ go: 0, now: true }), 1)');
+const full = await settled({ max: READY_MS, only: true, until: '__cmwSteps().ready.ready === true' });
+const nPlanes = await ev('__cmwSteps().planes.length'), pressAt = await ev('performance.now()');
+await ev(`(__cmwSteps({ go: ${GO_LAST} }), 1)`);
+const played = await settled({ max: PLAY_MS, only: true, until: `!__cmwSteps().moving && __cmwSteps().x === ${nPlanes - 1}` });
+const linked = await ev(`GLR.profile().filter((x) => x.inv && x.t0 > ${pressAt}).map((x) => x.key)`);
+info.play = { full, played, nPlanes, linked };
+ok('Play from plane 0 once ready reads true links no inverse program', full.ok && played.ok && nPlanes >= 3 && linked.length === 0, info.play);
 let exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
 // links that land late: ▶ waits for the chain's programs and the glide's inverse programs, and starts once they have landed
 const inj = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${LATE_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') });
