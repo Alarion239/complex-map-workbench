@@ -87,8 +87,9 @@ body = page + '\n' + data + mj + '<script>\n' + js + '\n</script>\n'
 pub_js = re.sub(r'\n[ \t]*// TEST-HOOK \(dropped from the published page by build\.py\).*?// TEST-HOOK\n', '\n', jsp, flags=re.S)
 assert '__cmw' not in pub_js, 'test hooks left in the published page'
 assert 'TEST-HOOK' not in pub_js, 'a hook marker outside a block: its hook is left in the published page'
-# (#2012) the published script without its comments and indentation, every line break kept (tools/strip_js.js, which
-# checks that its output has the same tokens and line breaks); the test page keeps its source as written
+# (#2012) the published script without its comments and spare whitespace, every line break kept, a space only where two
+# tokens touching would read otherwise (tools/strip_js.js, which checks that its output has the same tokens and line
+# breaks); the test page keeps its source as written
 # (bytes both ways: a text-mode pipe on Windows would write CRLF)
 pub_js = subprocess.run(['node', str(root / 'tools' / 'strip_js.js')], input=pub_js.encode('utf-8'), stdout=subprocess.PIPE, check=True).stdout.decode('utf-8')
 # the published stylesheet without its comments and spare whitespace (tools/strip_css.js, which checks that its text and
