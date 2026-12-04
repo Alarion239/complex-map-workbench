@@ -1715,7 +1715,7 @@
     // pass links), Opacity shows no layer behind and All sheets shows the front sheet alone. The one exception is a
     // glide's first and last stretch beside a plane at rest that the exact pass draws in layers: there the layers fade
     // out of it (svAllLayersA). A region's own meshes cover all of the region, so its layers are whole and are drawn.
-    // At rest (still) that front layer is drawn over again inside the sheet (svSealFront)
+    // That front layer is drawn over again inside the sheet (svSealFront)
     const a = list.includes(SV_ALL) ? svAllLayersA(map, b) : svOpacity();
     let layers = a < 0.999 && !!GLR.carryLayers;
     for (let pass = 0; pass < 2; pass++) {
@@ -1740,7 +1740,7 @@
       return true;
     };
     const layered = layers ? GLR.carryLayers(a, drawAll, ties ? svTieBand() : null, ties || 0, false, svGliding()) : ties ? GLR.carryResolve(svTieBand(), drawAll, ties) : null; if (layered !== null && GLR.carryLayerState().fading) requestRender('L');
-    return svSealFront(layered === null ? drawAll() : layered, still && !layers, lay, sts, drawAll, ties) || standIn();
+    return svSealFront(layered === null ? drawAll() : layered, !layers, lay, sts, drawAll, ties) || standIn();
   }
   // A frame of the plane between two planes (or at rest on a plane past the colour plane, where it is u = 0): the
   // colour carried by the points along h_{b,u} (the inverse pass, svCarryExactHom, or the carried meshes, svCarryRegions);

@@ -92,7 +92,7 @@ const MAP = [
   ['src/app/19-steps-polar.js', ui('views', 'desktop', 'phone', 'layout')],                        // the whole plane's share under the steps view's polar ring
   ['src/app/19-steps-strip.js', ui('views')],                                                   // the steps view's strips along a cut's lips (#1108)
   ['src/app/19-thread-edit.js', ui('views', 'desktop', 'phone', 'layout')],                        // chain editing on the thread, a part of the steps view
-  ['src/app/19-steps-arrive.js', { core: true, areas: ['views'] }],                             // the steps view's frames near and at rest: a glide's ends led into the planes' pictures at rest (the no-value colour, the rim's line, the carried layers), the whole plane's front layer at rest
+  ['src/app/19-steps-arrive.js', { core: true, areas: ['views'] }],                             // the steps view's frames near and at rest: a glide's ends led into the planes' pictures at rest (the no-value colour, the rim's line, the carried layers), the whole plane's front layer sealed
   ['src/app/19-steps-warp.js', { core: true, areas: ['views'] }],                               // the steps view's glide departure: a pace that does not depend on the zoom
   ['src/app/19-steps-ahead.js', { core: true, areas: ['views'] }],                              // the steps view's render-ahead frames (#1339; its suite is in the exact shard)
   ['src/app/19-steps-half.js', { core: true, areas: ['views'] }],                               // the steps view's glide frames' kept layers: the plots, and the half-resolution colour layer
