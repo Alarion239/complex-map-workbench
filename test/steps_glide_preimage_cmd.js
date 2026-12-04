@@ -11,7 +11,8 @@
 // log, its cut at 180°, a ± pair of sheets drawn in the pane's two halves about the axis, bounded at twice its grids; and
 // the log at u 0.4 zoomed x20 about w = -1, whose points lie beside log's branch point at 0 (#2958), where a box's uniform
 // cells land tens of pixels across, its cut at 180° and at 60°, at opacity 1 and 0.85, and zoomed out to x1 and x2
-// there and about √'s branch point (guards: no log-polar grid drawn), graded there by the pixels left clear.
+// there and about √'s branch point (guards: no log-polar grid drawn), graded there by the pixels left clear; and z^2,
+// Joukowski and √ at x700, its grids about √'s branch points pulled back to the source plane.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views shard (ci/browser_shards.js)
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -145,5 +146,34 @@ await scene({ type: 'root', params: { n: 2, cut: 60 } });
 {
   const w = need(await ev("__cmwEval('cpuMap', { mode: 1, base: 0, hi: 1, t: 0.4 }, [[1e-9, 0]])[0]"), 'the branch point');
   for (const zoom of [1, 2]) await pair(`√, u 0.4, x${zoom} about the branch point's picture`, 0.4, w, zoom, 1, false, { clear: true });
+}
+// (z^2, Joukowski and the square root, its cut at 180 degrees, x700 about 0, opacity 0.85, parked at 2.7 then 2.5: the
+// square root's branch points pulled back to the source plane, z^4 = -1, one beside each of the boxes the view takes;
+// each grid's centre is one of them, not the square root's own branch point 0 in its input plane. Each park's tip box
+// (TIP, the cut's tip) and frame recorded, the carried meshes' frame against the exact one)
+{
+  const { openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
+  const { grab, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+  const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+  const TIP = { x0: 390, x1: 510, y0: 275, y1: 360 }, ready = '__cmwSvFixed() && __cmwSteps().ready.ready';
+  await view(1440, 900, false, false);
+  await openSteps(PORT, [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'joukowski', params: {}, on: true }, { type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }], { shapes: [], srcView: { cx: 0, cy: 0, s: 700 } });
+  await ev("__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', T: 0, bare: true }); __cmwSet('alpha', 0.85); 1");
+  const park = async (u) => {
+    await ev(`__cmwSteps({ park: ${u} }); 1`);
+    await settled({ max: 90000, until: `GLR.pendingLinks === 0 && Math.abs(__cmwSvX() - ${u}) < 1e-9 && ${UNHELD} && !!__cmwSteps().glide && Math.abs(__cmwSteps().glide.u - ${u - 2}) < 1e-6 && ${ready}` });
+    await settled({ max: 60000, until: ready });
+  };
+  for (const u of [2.7, 2.5]) {
+    await ev('__cmwForceForward([]); 1'); await park(u); await grab('e' + u);
+    await ev("__cmwForceForward(['__svGlide']); 1"); await park(u); await grab('m' + u);
+    const r = await ev(`(() => { const W = document.getElementById('canvasL').width, E = window.__heldPx['e${u}'], M = window.__heldPx['m${u}'], B = ${JSON.stringify(TIP)}; let tip = 0, all = 0;
+      for (let i = 0; i < E.length; i += 4) { if (Math.max(Math.abs(E[i] - M[i]), Math.abs(E[i + 1] - M[i + 1]), Math.abs(E[i + 2] - M[i + 2])) <= 6) continue; all++; const p = i / 4, x = p % W, y = (p - x) / W; if (x >= B.x0 && x <= B.x1 && y >= B.y0 && y <= B.y1) tip++; }
+      return { tip, all, path: __cmwSteps().glide.path, lp: __cmwSteps().pre.lp }; })()`);
+    info[`z^2, Joukowski, sqrt, x700, u ${u}`] = r;
+    const off = (r.lp && r.lp.cs || []).map(([x, y]) => { const a = x * x - y * y, b = 2 * x * y; return Math.hypot(a * a - b * b + 1, 2 * a * b); });
+    ok(`z^2, Joukowski, sqrt, x700, u ${u}: the carried meshes' frame draws log-polar grids, each about a branch point of the square root pulled back to the source plane (z^4 = -1)`, r.path === 'mesh' && off.length >= 1 && off.every((d) => d < 1e-6), { off, r });
+  }
+  await ev('__cmwForceForward([]); 1');
 }
 return { pass: fails.length === 0, fails, info };
