@@ -427,10 +427,8 @@ ok('the carried meshes\' yield to the strips reads its distance and its step a p
 // draws in motion (__cmwSteps({ fix: false })): at most BRANCH_MARGIN more pixels more than BRANCH_TOL levels off, and at most
 // BRANCH_MARGIN_HI more more than BRANCH_TOL_HI. Each frame is read once the programs are linked and the fix-up in, still
 // (__cmwSteps().ready.ready, and __cmwSvFixed() for the frame with the fix-up). A piece of the fix-up still failing its test at
-// the last depth was left out while its triangle was skipped, so the area it covered showed paper by the image of w = 0 and
-// along the cut's, a column of the seam half covered: measured, with the fix-up and without it, 50 and 16 pixels over 40
-// levels at scale 80 and 99 and 61 at 120, over 80 levels 12 and 0, and 20 and 1; with the piece kept, 17 and 16, 52 and 61,
-// and none over 80 levels
+// the last depth is kept as a coarse piece where no strips cover the cut's lips (svStripOn false), as the cell was; were it
+// left out, its triangle skipped, the area would show paper by the image of w = 0 and along the cut's
 const BRANCH_X = 1.4, BRANCH_R = 80, BRANCH_TOL = 40, BRANCH_TOL_HI = 80, BRANCH_MARGIN = 5, BRANCH_MARGIN_HI = 2, BRANCH_SCALES = [80, 120];
 // the pixels within R css px of the screen point of w = at in plane L, and those of them more than tol levels apart (largest
 // channel) in the held frames e and m: { n, over, path (the glide's now) }
@@ -448,8 +446,8 @@ const offNear = (e, m, at, R, tol) => evJson(`JSON.stringify((() => {
 // (a frame kept once the programs are linked, the fix-up in where fixed, and it is still)
 const keepReady = async (what, tag, fixed) => {
   const until = `__cmwSteps().ready.ready${fixed ? ' && __cmwSvFixed()' : ''}`;
-  await settled({ max: 120000, until });
-  await settled({ max: 20000, floor: 300, until });
+  await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');   // (the redraw the change asked for has run)
+  await settled({ max: 120000, until: `${until} && GLR.pendingLinks === 0 && !GLR.frameStatus().pending` });
   return ok(what, await grab(tag), null);
 };
 for (const scale of BRANCH_SCALES) {

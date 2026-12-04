@@ -566,7 +566,7 @@
   // whether every shape of the steps view's target has its fix-up (true with none asked)
   function svFixDone() {
     if (!svFixWant) return true;
-    return svFixWant.shapes.every((x) => { const r = gpu.get(x.id), f = r && r.fix.SV; return !r || !r.meshRes || (f && f.meshKey === r.meshKey && f.mapKey === svFixWant.key); });
+    return svFixWant.shapes.every((x) => { const r = gpu.get(x.id), f = r && r.fix.SV; return !r || !r.meshRes || (f && f.meshKey === r.meshKey && f.mapKey === svFixWant.key && !!f.res.keepFailed === !!svFixWant.keepFailed); });
   }
   // every role a hold was drawn for has its own fix-up of the current mesh (the steps view's role is not one a hold
   // stands in for)
