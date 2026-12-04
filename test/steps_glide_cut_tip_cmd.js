@@ -28,8 +28,9 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const SCALE = 700, ALPHA = 0.85, TOL = 6, PAPER = 235, TIP = { x0: 390 / 848, x1: 510 / 848, y0: 275 / 720, y1: 445 / 720 };
 const CASES = [{ u: 2.7, frame: 2500, tip: 600 }, { u: 2.5, frame: 4000, tip: 600 }];
-// (EDGE_MAX: the boundary's AA pixels at the sector edge's image the ring's cells left out uncover, the count #3105
-// brings to 0, not a tolerance)
+// (EDGE_MAX: the boundary's AA pixels at the sector edge's image that the exact frame covers in part (some channel at
+// most PAPER) and the carried meshes leave paper, a mismatch with the exact frame, which #3105 brings to 0; not a
+// tolerance)
 const CLEAR_BASE = { 2.7: { rest: 155, edge: 66 }, 2.5: { rest: 17, edge: 3 } }, CLEAR_MAX = 25, EDGE_MAX = 70;
 // (a sector edge's ray sampled EDGE_N times over EDGE_OCT octaves in from r2; a step of its image over EDGE_GAP px is a cut)
 const EDGE_N = 1920, EDGE_OCT = 30, EDGE_GAP = 40;
