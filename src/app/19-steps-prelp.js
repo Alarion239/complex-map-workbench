@@ -31,7 +31,8 @@
   // Unlike svSheetKeyAt it starts no step of the tracks and no seed search: the idle job's slices stay its own
   function svPreLpSing(b, t, src) {
     const k = src ? svSrcKey(svSheetKey(b, src), b) : svSheetKey(b), out = (k.sing || []).slice();
-    if (!(t > 0 && t < 1)) return out;
+    if (!(t > 0 && t < 1)) return Object.assign(out, { per: k.per || null });
+    out.per = invHomPer(src, b, t);
     const plan = invPlan(src, b);
     try { if (plan && plan.ok) out.push(...Inverse.accumulation(plan, k.win)); } catch (e) { /* no accumulation points */ }
     const L = src ? null : svPoleLast.get(b);
@@ -43,8 +44,14 @@
   // in the view): a generator that pauses every 64 evaluations of the map
   function* svPreLp(b, f, v, pw, ph, sing) {
     const D = Math.hypot(b.x1 - b.x0, b.y1 - b.y0);
+    // (each point's copy nearest the box modulo the map's period, sing.per: the sheet key holds one point of each class)
+    const per = sing && sing.per, bc = C((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
     let c = null;
-    for (const p of sing || []) if (p && CX.isFin(p) && svLpDist(p, b) < D && (!c || svLpDist(p, b) < svLpDist(c, b))) c = p;
+    for (const p0 of sing || []) {
+      if (!p0 || !CX.isFin(p0)) continue;
+      const n = per ? Math.round(((bc.re - p0.re) * per.re + (bc.im - p0.im) * per.im) / (per.re * per.re + per.im * per.im)) : 0, p = n ? C(p0.re + n * per.re, p0.im + n * per.im) : p0;
+      if (svLpDist(p, b) < D && (!c || svLpDist(p, b) < svLpDist(c, b))) c = p;
+    }
     if (!c) return null;
     const far = Math.max(Math.hypot(b.x0 - c.re, b.y0 - c.im), Math.hypot(b.x1 - c.re, b.y0 - c.im), Math.hypot(b.x0 - c.re, b.y1 - c.im), Math.hypot(b.x1 - c.re, b.y1 - c.im));
     const lo = Math.max(svLpDist(c, b), D * Math.pow(2, -SV_LP_OCT)), dl = Math.LN2 / SV_LP_PER, NJ = SV_LP_NT, dt = 2 * Math.PI / NJ;
@@ -224,20 +231,31 @@
     const ph = q.map((p) => (((Math.atan2(p[1] - cy, p[0] - cx) - L.t0) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI));
     return Math.max(...ph) - Math.min(...ph) < Math.PI && Math.max(...ph) <= L.t1 - L.t0;
   }
+  // whether the convex polygon q reaches into the band about the sheet key k's window (below full opacity, k given)
+  // whose cells the log-polar grid L leaves out (svPreLpSkip): SV_PRE_BAND k.R and its largest cell's diagonal
+  function svLpBand(L, q, k) {
+    const kw = k && k.win;
+    if (!kw) return false;
+    const m = SV_PRE_BAND * k.R + L.r2 * Math.hypot(Math.log(L.r2 / L.r1) / L.NR, (L.t1 - L.t0) / L.NT);
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const [x, y] of q) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    return x1 >= kw.x0 - m && x0 <= kw.x1 + m && y1 >= kw.y0 - m && y0 <= kw.y1 + m;
+  }
   // The whole plane's mesh beside a log-polar grid: its triangles past clipWin are stretched cells that span from the
   // window out to c, and a fragment of one takes a source point between its corners, nearer the key's centre than the
   // grid's true one, so its sheet key puts it in front of the grid's (thin shards across the picture of c's
-  // neighbourhood). Where a frame draws log-polar grids, the whole plane's mesh r leaves out each triangle with a corner
-  // past clipWin whose parts past clipWin (one a side of it) a grid holds each (svLpHolds: the grid draws those points;
-  // the rest of the triangle lies inside clipWin, which the window's own mesh draws), with its fix-up fx's (the
-  // triangles it leaves out, and its refined pieces the same way): {skip, extra} as svPolarSkip's, extra null without
-  // the pieces; null with no log-polar grid among the frame's grids pres. Kept per mesh (r.lpAll)
-  function svPreLpAll(r, pres, fx) {
+  // neighbourhood). Where a frame draws log-polar grids, the whole plane's mesh r leaves out each triangle with a
+  // corner past clipWin whose parts past clipWin (one a side of it) a grid holds each (svLpHolds: the grid draws those
+  // points; the rest of the triangle lies inside clipWin, which the window's own mesh draws), below full opacity none
+  // of them reaching into the band about the sheet key k's window, whose cells the grid leaves out (svLpBand), with its
+  // fix-up fx's (the triangles it leaves out, and its refined pieces the same way): {skip, extra} as svPolarSkip's,
+  // extra null without the pieces; null with no log-polar grid among the frame's grids pres. Kept per mesh (r.lpAll)
+  function svPreLpAll(r, pres, fx, k = null) {
     const lps = pres.filter((x) => x.lp);
     if (!lps.length || !r.mesh || !GLR.createSkip) return null;
     const w = clipWin, base = fx && fx.res && fx.res.flags && fx.res.flags.length === r.mesh.tri.length / 3 ? fx.res.flags : null;
     const ex = fx && fx.extraRes && fx.res && fx.res.extra ? fx.res.extra : null;
-    const key = [r.meshKey, w.x0, w.x1, w.y0, w.y1, lps.map((x) => x.id).join(';'), base || ex ? fx.mapKey : ''].join('|');
+    const kw = k && k.win, key = [r.meshKey, w.x0, w.x1, w.y0, w.y1, lps.map((x) => x.id).join(';'), base || ex ? fx.mapKey : '', kw ? [kw.x0, kw.x1, kw.y0, kw.y1, k.R].join(',') : ''].join('|');
     let P = r.lpAll;
     if (P && P.key === key && P.extraRes === (ex ? fx.extraRes : null)) { svPreLpLast.left = P.left; return P; }
     // (the triangle's parts past clipWin, one a side of it, each held by a grid: svLpHolds)
@@ -245,7 +263,7 @@
     const left = (ax, ay, bx, by, dx, dy) => {
       if (ax >= w.x0 && ax <= w.x1 && ay >= w.y0 && ay <= w.y1 && bx >= w.x0 && bx <= w.x1 && by >= w.y0 && by <= w.y1 && dx >= w.x0 && dx <= w.x1 && dy >= w.y0 && dy <= w.y1) return false;
       const tri = [[ax, ay], [bx, by], [dx, dy]];
-      return sides.every(([ax2, at, sg]) => { const part = svLpClip(tri, ax2, at, sg); return part.length < 3 || lps.some((x) => svLpHolds(x.lp, part)); });
+      return sides.every(([ax2, at, sg]) => { const part = svLpClip(tri, ax2, at, sg); return part.length < 3 || lps.some((x) => svLpHolds(x.lp, part) && !svLpBand(x.lp, part, k)); });
     };
     const T = r.mesh.tri, P0 = r.mesh.src, n = T.length / 3, flags = base ? Float32Array.from(base) : new Float32Array(n);
     let nl = 0;
