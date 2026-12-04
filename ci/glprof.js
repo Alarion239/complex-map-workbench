@@ -23,8 +23,8 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
-const { ROOT, PY, serve, summary, run, esc } = require('./lib');
+const { ROOT, PY, serve, summary, run, esc, metalCaches, clearMetal: clearMetalOf } = require('./lib');
+const clearMetal = () => clearMetalOf('glprof');
 const { buildReference } = require('./reference');
 const SC = require('./steps_scenes');
 const { launch, sleep } = require('../test/regress/perf/cdp');
@@ -204,35 +204,6 @@ function unrolledDist(dist) {
   console.log(`[glprof] --variant unroll: ${n} loop guards stripped in ${out}`);
   if (!n) throw new Error('--variant unroll: no loop guard found to strip');
   return out;
-}
-
-// macOS keeps the Metal shaders it compiled for a process in the user's cache folder (getconf DARWIN_USER_CACHE_DIR),
-// outside Chrome's profile: under com.apple.metal/<process>/ and <process>/com.apple.metal/. Chrome's are the ones
-// whose process names Chrome (its GPU process is a Chrome helper); -> [{ dir, kb }]
-const du = (d) => { let n = 0; try { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); n += e.isDirectory() ? du(f) : e.isFile() ? fs.statSync(f).size : 0; } } catch (e) { /* gone */ } return n; };
-const ls = (d) => { try { return fs.readdirSync(d); } catch (e) { return []; } };
-function userCacheDir() {
-  if (process.platform !== 'darwin') return '';
-  try { return execFileSync('getconf', ['DARWIN_USER_CACHE_DIR'], { encoding: 'utf8' }).trim(); } catch (e) { return ''; }
-}
-function metalCaches() {
-  const C = userCacheDir(), out = [];
-  if (!C) return out;
-  for (const x of ls(path.join(C, 'com.apple.metal'))) if (/chrom/i.test(x)) out.push(path.join(C, 'com.apple.metal', x));
-  for (const x of ls(C)) if (/chrom/i.test(x)) for (const y of ls(path.join(C, x))) if (/^com\.apple\.metal/.test(y)) out.push(path.join(C, x, y));
-  return out.map((dir) => ({ dir, kb: Math.round(du(dir) / 1024) }));
-}
-// empties Chrome's Metal caches (only those folders), saying what it removed; when there is none, what the cache folder
-// holds that could be one (Metal's folders and Chrome's), so the right one can be found
-function clearMetal() {
-  const C = userCacheDir();
-  if (!C) { console.log('[glprof] no user cache folder (getconf DARWIN_USER_CACHE_DIR): nothing cleared'); return; }
-  const found = metalCaches();
-  for (const { dir, kb } of found) { fs.rmSync(dir, { recursive: true, force: true }); console.log(`[glprof] removed Chrome's Metal cache ${dir} (${kb} KB)`); }
-  if (!found.length) {
-    const near = ls(C).filter((x) => /metal|chrom/i.test(x)).map((x) => x + (/metal/i.test(x) ? ` [${ls(path.join(C, x)).join(', ')}]` : ''));
-    console.log(`[glprof] no Chrome Metal cache under ${C}; there: ${near.join('; ') || 'nothing named metal or chrome'}`);
-  }
 }
 
 // each link's time-share of the GPU process and its peers, within its pass: links run in parallel and share the GPU
