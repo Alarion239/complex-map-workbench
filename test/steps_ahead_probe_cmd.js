@@ -5,8 +5,10 @@
 //   (__cmwForceForward(['__svGlide']): Everywhere the inverse pass draws them, by the far cover of the whole plane through
 //   z², #2823), so its frames between two planes are not the inverse pass's ('mesh: forced forward'): the first probe draws at most AHEAD_PROBE − 1 frames it
 //   times and AHEAD_TRIES it rejects, gives up as not exact and marks its glide (the chain and the steps it crosses); the glides after it draw no probe frame (the probes' frame count stays put, and no
-//   motion is held for frames ahead: it starts in the press's own task), and with no cost pinned the view says why they play
-//   live ("… a frame could not be prepared exactly."), once. Control: the first probe drew frames;
+//   motion is held for frames ahead: each pressed once all else the gate counts is ready (svReady without a motion: the
+//   idle jobs, the preimage grids the last glide's frames asked for among them), it starts in the press's own task), and
+//   with no cost pinned the view says why they play live ("… a frame could not be prepared exactly."), once. Control:
+//   the first probe drew frames;
 // - by glide: a chain with a d/dz step (z^-2, then d/dz), whose glides into the d/dz plane are never the inverse pass's while
 //   its other glides are: a probe after 1 -> 2 gives up and marks that glide; 2 -> 1, across the same step, is not probed
 //   again; 1 -> 0 is, and its probe ends with the chain's cost;
@@ -39,9 +41,11 @@ const openState = async (tag, state) => {
   await settled({ only: true, max: WAIT_MS, until: '!__cmwSteps().moving && __cmwSteps().ready.ready' });
 };
 const probe = () => ev('__cmwSteps().aheadProbe');
-// a glide to plane i, to its landing
-const glide = async (i) => {
-  const now = await ev(`(() => { const s = __cmwSteps({ go: ${i} }); return { anim: !!s.anim, moving: s.moving }; })()`);
+// a glide to plane i, to its landing; with ready, pressed once all else the gate counts is ready (svReady without a
+// motion), so the gate can hold it for its frames ahead alone. ready in the result: svReady's, read in the press's task
+const glide = async (i, ready = false) => {
+  if (ready) await settled({ only: true, max: WAIT_MS, until: '!__cmwSteps().moving && __cmwSteps().ready.ready' });
+  const now = await ev(`(() => { const ready = __cmwSteps().ready.ready, s = __cmwSteps({ go: ${i} }); return { ready, anim: !!s.anim, moving: s.moving }; })()`);
   await settled({ only: true, max: WAIT_MS, until: '!__cmwSteps().moving' });
   return now;
 };
@@ -66,7 +70,7 @@ await view(1200, 800, false, false);
   await ev(`(() => { window.__live = []; const el = document.querySelector('#stage > .sr-only[aria-live]'); new MutationObserver(() => __live.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true }); return 1; })()`);
   const starts = [];
   for (const to of [0, last, 0]) {
-    starts.push(await glide(to));
+    starts.push(await glide(to, true));
     // (the idle moments after the glide, where a probe would draw)
     await ev(IDLE);
     await probeEnds();
@@ -74,6 +78,7 @@ await view(1200, 800, false, false);
   const p2 = await probe();
   Object.assign(info.inexact, { after: p2, starts });
   ok('inexact: three more glides draw no probe frame', !!p2 && !!p1 && p2.drawn === p1.drawn, { before: p1 && p1.drawn, after: p2 && p2.drawn });
+  ok('inexact (control): each was pressed with all else ready', starts.every((s) => s.ready), starts);
   ok('inexact: each of them starts in the press\'s own task (no wait for frames ahead)', starts.every((s) => s.anim), starts);
   ok('inexact: the chain\'s cost stays unknown', (await ev('__cmwSteps().aheadCost')) === null, await ev('__cmwSteps().aheadCost'));
   // (no cost pinned: the glide marked by the probe says why it plays live, once for the chain's steps, after its arrival words)

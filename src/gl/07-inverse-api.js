@@ -1596,7 +1596,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // of the inverse passes of motion frames (settled frames, thumbnails and exports stay full); 2 also the pane's
   // bounded clean shapes forward (the last resort). A reading is the GPU time of the pane's frame (the bracket: clear,
   // grid, fills, strokes; each the median of the pane's last 3, app.js), or without timer queries the frame's lag.
-  // STREAK consecutive readings over BUDGET at the current level move one level up. Hysteresis: a level is left only
+  // STREAK consecutive readings over BUDGET at the current level move one level up, and with opts.window ({ d, w }) so do
+  // d over among the last w readings at the level (frames that miss a vsync now and then but seldom STREAK in a row,
+  // #2976; none by default). Hysteresis: a level is left only
   // by a probe that measures the finer level: at the start of a motion burst, at least `gap` ms after the last change,
   // the pane draws one level finer; when its first STREAK readings there are all under EXIT, that level sticks;
   // otherwise the coarser level returns at once (the probe cost at most STREAK measured frames) and the next probe
@@ -1617,9 +1619,11 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     const LAG_OVER = 1.5 * GUARD_FRAME_MS, LAG_EXIT = GUARD_FRAME_MS;
     // (maxLevel: the coarsest level, 2 by default; 1 for a guard that only halves the resolution: the steps view's glides)
     const PROBE_MS = opts.probeMs ?? 4000, PROBE_MAX = opts.probeMax ?? 32000, MAXLV = opts.maxLevel ?? 2;
+    const WIN = opts.window && opts.window.w > 0 && opts.window.d > 0 ? opts.window : null;
     const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
     const panes = new Map();
-    const fresh = (s) => Object.assign(s, { over: 0, level: 0, floor: 0, raised: false, probe: false, probeN: 0, gap: PROBE_MS, changed: 0, log: 0 });
+    // (hist: the last WIN.w readings at the level, over or not)
+    const fresh = (s) => Object.assign(s, { over: 0, hist: [], level: 0, floor: 0, raised: false, probe: false, probeN: 0, gap: PROBE_MS, changed: 0, log: 0 });
     const paneOf = (p) => { let s = panes.get(p); if (!s) { s = fresh({ key: null, last: null }); panes.set(p, s); } return s; };
     // (a probe never goes below the predicted floor: setFloor)
     const eff = (s) => Math.max(s.floor || 0, s.level - (s.probe ? 1 : 0));
@@ -1650,14 +1654,15 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
             // the finer level does not fit: back at once, and the next probe waits longer
             s.probe = false; s.over = 0; s.changed = t; s.gap = Math.min(PROBE_MAX, 2 * s.gap);
           } else if (++s.probeN >= STREAK) {
-            s.probe = false; s.level--; s.over = 0; s.changed = t; s.gap = PROBE_MS;
+            s.probe = false; s.level--; s.over = 0; s.hist = []; s.changed = t; s.gap = PROBE_MS;
             note(pane, s, s.level ? 'bounded shapes back to exact images' : 'within the 60 fps budget again; full resolution');
           }
           return out(s, over);
         }
         s.over = over ? s.over + 1 : 0;
-        if (s.over >= STREAK && s.level < MAXLV) {
-          s.over = 0; s.level++; s.raised = false; s.changed = t; s.gap = PROBE_MS;
+        if (WIN) { s.hist.push(over); if (s.hist.length > WIN.w) s.hist.shift(); }
+        if ((s.over >= STREAK || (WIN && s.hist.filter(Boolean).length >= WIN.d)) && s.level < MAXLV) {
+          s.over = 0; s.hist = []; s.level++; s.raised = false; s.changed = t; s.gap = PROBE_MS;
           note(pane, s, `over ${BUDGET} ms of GPU per frame (60 fps budget); ${s.level === 1 ? 'half resolution in motion' : 'bounded shapes drawn forward'}`);
         }
         return out(s, over);
@@ -1675,9 +1680,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
         const s = paneOf(pane), f = Math.max(0, Math.min(MAXLV, floor | 0));
         if (f === (s.floor || 0)) return out(s, null);
         // (a level the floor raised, not a measurement, follows it back down)
-        if (f < (s.floor || 0) && s.raised && s.level > f) { s.level = f; s.probe = false; s.over = 0; s.changed = t; }
+        if (f < (s.floor || 0) && s.raised && s.level > f) { s.level = f; s.probe = false; s.over = 0; s.hist = []; s.changed = t; }
         s.floor = f;
-        if (s.level < f) { s.level = f; s.raised = true; s.probe = false; s.over = 0; s.changed = t; s.gap = PROBE_MS; note(pane, s, 'predicted over the 60 fps budget; half resolution in motion'); }
+        if (s.level < f) { s.level = f; s.raised = true; s.probe = false; s.over = 0; s.hist = []; s.changed = t; s.gap = PROBE_MS; note(pane, s, 'predicted over the 60 fps budget; half resolution in motion'); }
         return out(s, null);
       },
       state(pane) { const s = paneOf(pane); return Object.assign(out(s, null), { over: s.over, last: s.last, probe: s.probe, gap: s.gap, stuck: s.level, floor: s.floor || 0 }); },
@@ -1757,8 +1762,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // view's no pane shows, e.offView)
     pending() { const out = []; for (const e of progs.values()) if (e.state === 'pending') out.push({ id: e.id, key: e.key, offView: !!e.offView }); return out; },
     // bareMs(map, names): ms the current chain's draws of programs names (default its area draws) for map have had
-    // nothing to draw (0: they draw), and the tests' hold on its links
-    bareMs, holdLinks, colourHeld: () => plotHeld, chainProgs, colorProgName,
+    // nothing to draw (0: they draw), and the tests' hold on its links; slowLinks: whether links are slow on this renderer
+    // (ANGLE's Direct3D 11), and forceSlowLinks the tests' override of that (null: the renderer decides)
+    bareMs, holdLinks, colourHeld: () => plotHeld, chainProgs, colorProgName, slowLinks, forceSlowLinks,
     // the app drew a stand-in for programs still linking (a SphereMesh for bareMs): the frame stays pending, so what
     // waits for the final picture (the quality harness's settle, onReady's redraw) still waits
     markPending() { framePending = true; },
