@@ -10,7 +10,7 @@
 //   pixels more than TOL levels apart (largest channel) than the frame without them: on llvmpipe 10363 against 6279
 //   with the grids' pieces past their boxes drawn, 6279 against 6279 without them (the cut's own fringe);
 // - controls: the exact frame is the inverse pass's and the forced ones the carried meshes', each read with the
-//   fix-up in, the one with grids taking them (pre.last, the grids the frame took, more than 0).
+//   fix-up in, the one with grids taking them (pre.last, the grids the frame took, more than 0) and the one without none.
 // Each page is opened in the steps view (test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -58,7 +58,7 @@ const paper = await ev(`(() => { const a = window.__heldPx.exact, d = (b, i) => 
 Object.assign(info, { exact: g0, mesh: g1, nogrids: g2, paper });
 ok('control: the exact frame is the inverse pass\'s', g0.path === 'inverse', info);
 ok('control: the forced frames are the carried meshes\', read with the fix-up in', g1.path === 'mesh' && g2.path === 'mesh' && g1.fixed === true && g2.fixed === true, info);
-ok('control: the frame with grids takes them (pre.last > 0)', g1.grids > 0, info);
+ok('control: the frame with grids takes them (pre.last > 0), the one without none (pre.last 0)', g1.grids > 0 && g2.grids === 0, info);
 ok('control: the exact frame has paper (the empty wedge)', paper.n > 0, info);
 ok(`where the exact frame is paper, the frame with its grids has at most ${PAPER_SLACK} pixels more than ${TOL} levels apart than the frame without them`, paper.grids <= paper.none + PAPER_SLACK, info);
 return { pass: fails.length === 0, fails, info };
