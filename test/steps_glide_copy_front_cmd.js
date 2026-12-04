@@ -5,10 +5,10 @@
 // CPU reference (test/lib/sheet_ref.js) reads. On a grid of GRID device px, each sheet solved apart (sheet_ref's o.only):
 // a copy-front pixel is one where the chain as it is has no root and a copy has one (the chain as it is in front is
 // steps_cut_read_cmd.js's). Each is graded in one of three classes:
-// - an exact tie: the front copies' roots have keys within Inverse.order's tie band (on the logarithm z and its mirror z̄,
-//   on copies k and -k): the exact frame shows one of the tied copies (within REF_TOL of its colour) and the meshes show
-//   the same (within TOL of the exact frame). Which of them neither pass is held to: info records the share the frames
-//   give the tie order's front (larger Im z);
+// - an exact tie: the front copies' roots have keys that tie (Inverse.dTie, Inverse.order's band; on the logarithm z and
+//   its mirror z̄, on copies k and -k): the exact frame shows one of the tied copies (within REF_TOL of its colour) and
+//   the meshes show the same (within TOL of the exact frame). Which of them neither pass is held to: info records the
+//   share the frames give the tie order's front (larger Im z);
 // - the split row: copies k and -k are drawn in two halves of the pane split at the real axis rounded to a pixel row
 //   (svTieHalves, the frame's record's tie.row, from the pane's bottom), and the pixel the axis crosses is drawn whole in
 //   one half, so neither pass gives it its cover (#3089). On that one row, across the pane, each frame's colour is a mix
@@ -38,7 +38,7 @@ const TOL = 6;                // levels of 255 per channel: the exact frame agai
 const REF_TOL = 10;           // levels: a frame against the reference's colour of a sheet
 const MISS_MAX = 0.02;        // of a class's pixels off (measured: square root 0 of 201 by the key, the logarithm 0 of 265 ties)
 const UNREAD_FRAC = 0.1;      // of the copy-front pixels with no reference colour (measured: 1 of 202, 0 of 265)
-const APART_MAX = 100;        // px of the pane off the split row (measured: square root 18, the logarithm 17)
+const APART_MAX = 40;         // px of the pane off the split row (measured: square root 18, the logarithm 17)
 const ROW_MISS_MAX = 4;       // px of the split row (measured: 2 of 872)
 // (the controls' bounds; measured: the frame without the copies off at every graded pixel, the row against two rows above 392 px)
 const CONTROL_FRAC = 0.5, CONTROL_ROW = 100;
@@ -82,14 +82,13 @@ for (const c of SCENES) {
     const per = []; for (let s = 0; s < n; s++) per.push(__sheetRef(Object.assign({ only: s }, base)));
     const off = (col, F, i) => (col ? Math.max(...[0, 1, 2].map((k) => Math.abs(col[k] - F[i + k]))) : 999);
     const apartAt = (P, Q, i) => Math.max(Math.abs(P[i] - Q[i]), Math.abs(P[i + 1] - Q[i + 1]), Math.abs(P[i + 2] - Q[i + 2]));
-    const band = (D) => 2 ** -14 * (1 + D);
     const R = { sheets: n, row: ys, copyPx: 0, unread: 0, tie: 0, tieMiss: 0, tieFront: 0, key: 0, keyMiss: 0, control: 0, controlOf: 0, miss: [] };
     px.forEach(([x, y], p) => {
       const zs = per.map((q) => q.z[p]);
       if (zs[0] || !zs.slice(1).some((z) => z)) return;
       R.copyPx++;
       const cand = zs.map((z, s) => (z && s > 0 ? { s, z: { re: z[0], im: z[1] }, D: g.key({ re: z[0], im: z[1] }), lam: null } : null)).filter(Boolean);
-      const ord = Inverse.order(cand), tied = ord.filter((e) => e.D - ord[0].D <= band(ord[0].D)).map((e) => e.s);
+      const ord = Inverse.order(cand), tied = ord.filter((e) => Inverse.dTie(ord[0].D, e.D)).map((e) => e.s);
       const i = 4 * (y * W + x), cols = tied.map((s) => per[s].col[p]).filter(Boolean);
       if (!cols.length) { R.unread++; return; }
       const near = (F) => Math.min(...tied.map((s) => off(per[s].col[p], F, i)));
