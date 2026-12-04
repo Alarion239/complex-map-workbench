@@ -66,8 +66,8 @@ const REF_PX = 1200, REF_NONE = 0.01, REF_COPY = 0.2, REF_MIN_N = 300, REF_APART
 // argument: the colour is arg w's alone, within 4 levels along a ray from 20 to 300 px, rvA measured)
 const REF_PHASE_R = 0.6;
 // (at opacity 1 the meshes draw into the canvas's samples, and a pixel past a triangle's edge moves its centroid read
-// to the centre (CARRY_CENTRE_FS): measured off the seam 1 of 378 pixels on the square root; on the seam none of 295, 307 and
-// 309 off the blend. A pixel count, not FRAC, which allows none of about 300; without the strips the seam has 44, 9 and
+// to the centre (CARRY_CENTRE_FS): measured off the seam 1 of 378 pixels on the square root; on the seam none of 295,
+// 307 and 309 off the blend. A pixel count, not FRAC, which allows none of about 300; without the strips the seam has 44, 9 and
 // 33 pixels off the blend (15 %, 2.9 % and 11 %), the controls' count, and with the read 3 px off (sa += 3 dFdx(vP))
 // the square root's band 107 pixels and its seam 5. The band on the square root alone, the seam's REF_SEAM_PX pixels
 // alone on the others: the reference takes about 24 s for a scene's band and seam and 9 s for a seam, and the band rows
@@ -355,8 +355,8 @@ const zoomAbout = async (at, z) => {
 }
 // The logarithm at opacity 1, RING_ZOOM times about w = 0, where the base triangles are small on screen and their edges
 // cross the rings' edges often: within RING_R px of w = 0, at most RING_MAX pixels of the mesh frame more than TOL off
-// the exact frame. A pixel past an edge, a base triangle's too, moves its centroid read to the centre (CARRY_CENTRE_FS).
-// Measured 0 of 11 287 pixels; with the read kept at the centroid past every base triangle's edge, 76
+// the exact frame. A pixel past an edge, a base triangle's too, moves its centroid read to the centre
+// (CARRY_CENTRE_FS). Measured 0 of 11 287 pixels; with the read kept at the centroid past every base triangle's edge, 76
 const RING_ZOOM = 4, RING_R = 60, RING_MAX = 10;
 {
   const c = CUTS.find((x) => x.example === 'Logarithm of an annulus'), ex = names.indexOf(c.example);
