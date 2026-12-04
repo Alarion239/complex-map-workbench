@@ -444,8 +444,8 @@
   const FIX_SLICE = 5; // ms of work between yields (spec 8.3: idle slices of at most 6 ms)
   // the idle job: the fix-up of one mesh in FIX_SLICE ms slices, waiting out any motion between them (fixBusy); null
   // when the job went stale (fixJob.token moved on)
-  async function computeFix(mesh, F, token) {
-    const g = fixGen(mesh, F, { ms: FIX_SLICE });
+  async function computeFix(mesh, F, token, keepFailed) {
+    const g = fixGen(mesh, F, { ms: FIX_SLICE }, keepFailed);
     for (;;) {
       const st = g.next();
       if (st.done) return st.value;
@@ -458,9 +458,9 @@
     }
   }
   // The fix-up computation as a generator: it yields (to its driver) whenever it has run for slice ms since it was
-  // last resumed, and returns {flags, extra}. Two drivers: computeFix (the idle job above) and liveFix (the shape
+  // last resumed, and returns {flags, extra, trouble, keepFailed}. Two drivers: computeFix (the idle job above) and liveFix (the shape
   // being dragged, advanced inside its motion frames, so its fix-up keeps up with the drag).
-  function* fixGen(mesh, F, slice) {
+  function* fixGen(mesh, F, slice, keepFailed = false) {
     const SRC = mesh.src, T = mesh.tri, nv = SRC.length / 2, nt = T.length / 3;
     const W = new Float64Array(nv * 2);
     let t0 = performance.now();
@@ -497,7 +497,11 @@
             continue;
           }
         }
-        if (depth >= maxDepth || budget <= 0) { trouble = true; continue; }
+        // (a piece still failing at the last depth, or with the budget spent, is left out, the shape marked as trouble: the triangle
+        // it came from is skipped and the area stays bare, which the strips along a cut's lips cover where there are any; with
+        // keepFailed, where none are drawn, it is kept as it is, a coarse piece, as the cell was, so that the cut's image and
+        // the branch point's are covered: #3059)
+        if (depth >= maxDepth || budget <= 0) { trouble = true; if (keepFailed) extra.push(ax, ay, bx, by, cx, cy); continue; }
         const abx = (ax + bx) / 2, aby = (ay + by) / 2, bcx = (bx + cx) / 2, bcy = (by + cy) / 2, cax = (cx + ax) / 2, cay = (cy + ay) / 2;
         const wab = F(C(abx, aby)), wbc = F(C(bcx, bcy)), wca = F(C(cax, cay));
         budget -= 3;
@@ -528,7 +532,7 @@
       }
       if (due()) { yield; t0 = performance.now(); }
     }
-    return { flags, extra: new Float32Array(extra), trouble };
+    return { flags, extra: new Float32Array(extra), trouble, keepFailed };
   }
   // a finished fix-up res of r's current mesh under the map keyed key, installed as r.fix[role]: the role's skip flags
   // (reused for the same mesh) and its extra mesh of refined pieces -> the fix-up
@@ -548,10 +552,10 @@
   // a region's are. The tiling's job runs it (fixTargets, runFixInner) once the view settles, waiting out the steps
   // view's glides; a new map or shape list restarts it (scheduleFix)
   let svFixWant = null;
-  function svWantFix(F, map, shapes) {
+  function svWantFix(F, map, shapes, keepFailed) {
     const key = mapKeyOf(map), ids = shapes.map((x) => x.id).join(',');
-    if (svFixWant && svFixWant.key === key && svFixWant.ids === ids) return;
-    svFixWant = { role: 'SV', pane: 'L', F, key, ids, shapes };
+    if (svFixWant && svFixWant.key === key && svFixWant.ids === ids && svFixWant.keepFailed === keepFailed) return;
+    svFixWant = { role: 'SV', pane: 'L', F, key, ids, shapes, keepFailed };
     scheduleFix();
   }
   // shape s's steps-view fix-up under map for its current mesh, or null while it has none
@@ -562,7 +566,7 @@
   // whether every shape of the steps view's target has its fix-up (true with none asked)
   function svFixDone() {
     if (!svFixWant) return true;
-    return svFixWant.shapes.every((x) => { const r = gpu.get(x.id), f = r && r.fix.SV; return !r || !r.meshRes || (f && f.meshKey === r.meshKey && f.mapKey === svFixWant.key); });
+    return svFixWant.shapes.every((x) => { const r = gpu.get(x.id), f = r && r.fix.SV; return !r || !r.meshRes || (f && f.meshKey === r.meshKey && f.mapKey === svFixWant.key && !!f.res.keepFailed === !!svFixWant.keepFailed); });
   }
   // every role a hold was drawn for has its own fix-up of the current mesh (the steps view's role is not one a hold
   // stands in for)
@@ -585,11 +589,11 @@
         if (r.live || r.liveTail) continue;
         if (tg.need && !tg.need(s)) continue;
         const old = r.fix[tg.role];
-        if (old && old.mapKey === tg.key && old.meshKey === r.meshKey) continue;
+        if (old && old.mapKey === tg.key && old.meshKey === r.meshKey && !!old.res.keepFailed === !!tg.keepFailed) continue;
         // the other plane may already have refined this mesh for the same map (after adding a step, the left
         // plane shows the stage the right one just refined)
-        const twin = Object.values(r.fix).find((f) => f && f.res && f.mapKey === tg.key && f.meshKey === r.meshKey);
-        const res = twin ? twin.res : await computeFix(r.mesh, tg.F, token);
+        const twin = Object.values(r.fix).find((f) => f && f.res && f.mapKey === tg.key && f.meshKey === r.meshKey && !!f.res.keepFailed === !!tg.keepFailed);
+        const res = twin ? twin.res : await computeFix(r.mesh, tg.F, token, tg.keepFailed);
         if (!res || token !== fixJob.token || r.meshKey === undefined || !r.meshRes) return;
         installFix(r, tg.role, tg.key, res);
         if (r.hold && holdCovered(r)) dropHold(r);
