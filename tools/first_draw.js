@@ -140,7 +140,7 @@ function traceOf(events, url, firstAt) {
     script: script && { at: ms(script.ts - o), ms: ms(script.dur), parse: v8('V8.ParseProgram', true), compile: v8('V8.CompileScript', true), lazy: v8('V8.CompileCode', true) },
     lazyCompile: v8('V8.CompileCode', false),
     init: dcl && { at: ms(dcl.ts - o), ms: ms(dcl.dur), cpu: ms(dcl.tdur || 0) },
-    frame: raf && { at: ms(raf.ts - o), toDraw: ms(until - raf.ts), cpu: ms((raf.tdur || 0) * Math.min(1, (until - raf.ts) / raf.dur)) },
+    frame: raf && { at: ms(raf.ts - o), toDraw: ms(until - raf.ts), cpu: ms((raf.tdur || 0) * (raf.dur > 0 ? Math.min(1, (until - raf.ts) / raf.dur) : 1)) },
     layout: sum(before.filter((e) => e.name === 'Layout')), gc: sum(before.filter((e) => /^(MinorGC|MajorGC)$/.test(e.name))),
   };
 }
@@ -160,7 +160,9 @@ async function pass(base, file, profile, label) {
     await B.nav(url);
     await B.until('window.__fd && window.__fd.first !== null', DRAW_MS, 50);
     if (PAGE === 'test') { try { await B.until('window.__fd.paneL !== null', 60000, 50); } catch (e) { r.paneTimedOut = true; } }
-    await sleep(300);
+    // two animation frames on: the task that holds the first draw has ended, so the trace has its complete event
+    await B.ev('window.__fdEnd = 0; requestAnimationFrame(() => requestAnimationFrame(() => { window.__fdEnd = 1; })); 1');
+    await B.until('window.__fdEnd === 1', 10000, 20);
     const prof = (await B.send('Profiler.stop')).profile;
     await B.send('Tracing.end');
     await Promise.race([traced, sleep(30000)]);
