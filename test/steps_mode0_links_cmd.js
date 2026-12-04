@@ -10,6 +10,8 @@
 //   a program starts it, so none of these draws asked for one either);
 // - the Cauchy style (z + 1/z, the unit circle its curve, the colour plane at z): none from the load to the end of the
 //   warm-up, nor after a glide to plane w and back;
+// - the Cauchy style on z², then z + tan z, a half-plane inside regions: none after the glide to plane w₂, at rest there
+//   past z, where the carried meshes draw the plane and the half-plane's pre-mapped mesh its carried colour (regionPKZ);
 // - z, Möbius, √ on the Landscape with All sheets, the heights Im (the sheets clipped at the block, landSheetC): none from
 //   the load to the end of the warm-up, nor after glides to the last plane and back;
 // - z², then z + 1 on the globe, Everywhere, a disc staged on plane w₂ (pulled back by preS), then with a formula area
@@ -105,6 +107,21 @@ try {
     const drawn = await links();
     ok(`the Cauchy style, after the glide to plane w and back: ${NONE}`, others(drawn).length === 0, others(drawn));
     info.cauchy = { atRest: atRest.length, drawn: drawn.length };
+  }
+
+  // the Cauchy style on z², then z + tan z, a half-plane inside regions: plane w₂ at rest past z drawn by the carried
+  // meshes (no inverse pass Everywhere under its Newton inverse), the half-plane from its pre-mapped mesh (regionPKZ)
+  {
+    const SHAPES = [{ id: 's1', kind: 'circle', c: [0, 0], r: 1, ci: 0, visible: true }, { id: 'h1', kind: 'halfplane', a: [0, -1], b: [1, -1], ci: 3, visible: true }];
+    await open({ v3: true, v4: true, v5: true, v6: true, shapes: SHAPES, steps: [custom('z^2'), custom('z+\\tan z')], srcView: { cx: 0, cy: 0, s: 52 }, nextId: 50, focus: 0, pattern: 'checker', dc: 'cauchy' });
+    await ev("__cmwSelect('s1'), __cmwSet('paths', false), __cmwSteps({ scope: 'in', surf: 'plane', T: 0, go: 0, now: true }), 1");
+    const w0 = await warmed(), g = await glideTo(2);
+    await warmed();
+    const pre = await settled({ max: GLIDE_MS, only: true, until: '__cmwSteps().carryPre > 0' });
+    ok('the Cauchy style on z², then z + tan z: plane w₂ at rest is drawn by the carried meshes, the half-plane from its pre-mapped mesh (control)', w0.ok && g.ok && pre.ok && await ev('(__cmwSteps().rest || {}).path') === 'mesh',{ w0, g, pre, rest: await ev('__cmwSteps().rest') });
+    const drawn = await links();
+    ok(`the Cauchy style on z², then z + tan z, after the glide to plane w₂ and its rest there: ${NONE}`, others(drawn).length === 0, others(drawn));
+    info.cauchyPre = { drawn: drawn.length };
   }
 
   // z², then z + sin z on the globe, Everywhere, the colour plane at z, and the glide from plane w₁ to w₂
