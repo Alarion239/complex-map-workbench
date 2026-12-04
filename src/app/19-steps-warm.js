@@ -65,6 +65,10 @@
     const P = svPlanes(), j = Math.max(0, Math.min(P.length - 1, Math.round(SV.g.x))), last = P[P.length - 1];
     return P.length - 1 > j && svColoured(last) && !isDeriv(last);
   }
+  // whether links are slow (GLR.slowLinks: Direct3D's FXC links each inverse program on the CPU, in seconds to minutes):
+  // there svReady counts the next glide's programs alone, so a press waits for its own glide's, and the jobs make the rest
+  // of Play's glides and landings ready after them, put off behind the gate
+  const svInvSlow = () => !!(GLR.slowLinks && GLR.slowLinks());
   // the planes Play lands on whose glides the jobs make ready (svInvGlides' planes ahead of the one shown), as offsets from
   // the plane shown, nearest first
   function svInvLandOffsets() {
@@ -101,7 +105,7 @@
     svInvWarmKey = svInvKey();
     // (the planes Play lands on are svReady's too, land: a press behind the gate waits for them; the plane before the one
     // shown is not)
-    const land = svInvLandOffsets(), landed = new Set(svRestWarmPlanes(land)), mask = /** @type {any[]} */ (svInvMaskLand() ? [{ mask: true, land: true }] : []);
+    const land = svInvLandOffsets(), whole = !svInvSlow(), landed = new Set(whole ? svRestWarmPlanes(land) : []), mask = /** @type {any[]} */ (svInvMaskLand() ? [{ mask: true, land: whole }] : []);
     svInvJobs = /** @type {any[]} */ (svInvGlides().map((g) => ({ b: g.b, u: g.u, asked: false }))).concat(mask, svRestWarmPlanes([...new Set([1, ...land, -1])]).map((k) => ({ b: k, u: null, asked: false, land: landed.has(k) })), svOtherScopeJobs());
     svInvQueuedAt = performance.now();
     svInvReadyAt = 0;
@@ -162,10 +166,10 @@
   function svInvList() {
     const key = svInvListKey();
     if (svInvStates && svInvStatesKey === key) return svInvStates;
-    const globe = SV.surf === 'sphere', sts = [];
-    for (const g of svInvGlides()) { const f = svInvFrame(g.b, g.u, globe); if (f) sts.push(...f.sts); }
-    for (const k of svRestWarmPlanes(svInvLandOffsets())) sts.push(...svRestWarmFrame(k).sts);
-    if (svInvMaskLand()) sts.push(SV_INV_MASK);
+    const globe = SV.surf === 'sphere', sts = [], G = svInvGlides(), whole = !svInvSlow();
+    for (const g of whole ? G : G.filter((x) => x.b === G[0].b)) { const f = svInvFrame(g.b, g.u, globe); if (f) sts.push(...f.sts); }
+    if (whole) for (const k of svRestWarmPlanes(svInvLandOffsets())) sts.push(...svRestWarmFrame(k).sts);
+    if (whole && svInvMaskLand()) sts.push(SV_INV_MASK);
     svInvStatesKey = key;
     return (svInvStates = sts);
   }
