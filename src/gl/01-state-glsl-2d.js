@@ -372,7 +372,6 @@ vec2 W(float k, vec2 s) { return mapL(s); }
   // A lattice point on an edge shared by two base triangles is computed by the same expression from both sides
   // (endpoints in a canonical order), so neighbouring sub-triangles meet without cracks at any zoom.
   const BARY = `
-float onBase(vec2 a, vec2 b) { return (a.y == 0.0 && b.y == 0.0) || (a.x == 0.0 && b.x == 0.0) || (a.x + a.y == 1.0 && b.x + b.y == 1.0) ? 1.0 : 0.0; }
 vec2 edgePt(vec2 P, vec2 Q, float t) {
   bool sw = Q.x < P.x || (Q.x == P.x && Q.y < P.y);
   vec2 a = sw ? Q : P, b = sw ? P : Q;
@@ -836,17 +835,24 @@ ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPo
   // 0.006 R of source point, more than the two meshes' placements of one point differ by; a sheet the copy's mesh alone
   // draws there is dropped too when its key is that near the layer before's). The ring's copy in the band is sent behind
   // every sheet the whole plane's mesh draws, so a sheet alone at a pixel loses its copy and over k sheets a copy left
-  // weighs at most (1 - alpha)^k alpha. The whole plane's copy is sent OWN_DUP behind its own key, so it comes right
-  // after the ring's layer of the same sheet and is dropped, and where the ring leaves that sheet out it is that sheet's
-  // layer. A sheet that ties with it can only drop it, never keep it; near a pole of the key, where OWN_DUP is about
-  // 0.006 (1 + D) rho of source point (rho the distance to the pole), a copy may outlast the ring's layer as a faint
-  // second weight of the same sheet.
+  // weighs at most (1 - alpha)^k alpha. One whose key ties with the front (the resolve's tie order, below) is sent
+  // OWN_DUP behind that order instead, as the whole plane's copy is, so it comes right after its own sheet's layer and
+  // is dropped: behind every sheet it would meet only the last one's layer, and over a front pair and a tied pair
+  // behind it (z^2, Joukowski and the root, #3027) it would draw the front sheets again in arcs along the band. Where
+  // its own sheet's layer is missing it is that sheet's layer, in its own order; where another tied sheet's order lies
+  // within OWN_DUP of it (along the horizontal through the key's centre, |Im(z - c)| up to about 0.006 R) it is dropped
+  // all the same, and with its own sheet's layer missing there that sheet is lost, as the whole plane's copy is. The
+  // whole plane's copy is sent OWN_DUP behind its own key, so it comes right after the ring's layer of the same sheet
+  // and is dropped, and where the ring leaves that sheet out it is that sheet's layer. A sheet that ties with it can
+  // only drop it, never keep it; near a pole of the key, where OWN_DUP is about 0.006 (1 + D) rho of source point (rho
+  // the distance to the pole), a copy may outlast the ring's layer as a faint second weight of the same sheet.
   // (OWN_BAND R must keep the ring's share inside its full cells: with the split at 0.9 r2 and cells r2 / 20, at most
   // 0.029 r2; R <= r2 / 1.5)
-  // The layers' resolve of ties (each pixel's smallest key and front point, made before them) takes the fragments in
-  // front alone, each share's own mesh's, so a partner is tested against the front point its own mesh draws (a pixel
-  // neither writes reads the cleared smallest key: its fragments all tie, in the tie order). A copy is not among them:
-  // where it alone draws a sheet on a pixel that ties, the tie order alone places it against the sheet behind (#2929)
+  // The layers' resolve of ties (each pixel's smallest key and front point, made before them) takes each share's own
+  // mesh's fragments and the copies of the draws of side 1 (the whole plane's mesh's and the preimage grids', past their
+  // shares), so a partner is tested against the front point a mesh draws, also where such a copy alone draws a sheet on
+  // a pixel that ties (a pixel none writes reads the cleared smallest key: its fragments all tie, in the tie order). The
+  // ring's copies in the band are left out: the whole plane's own share draws the sheets there.
   // (uKR: the key's R and rs. The chain programs' other uniforms are counted a vector each, GLChain.OTHER_UNIFORM_VECS)
   // (ownIn(sa): how far source point sa lies inside this draw's share, uKBandOwn.y's, < 0 outside, in units of the key's R)
   const PEEL_DECL = 'uniform int uPeelOn; uniform highp sampler2D uPeelD;\n';
@@ -898,7 +904,13 @@ float ownIn(vec2 sa) { vec2 c = 0.5 * (uKWin.xy + uKWin.zw), q = abs(sa - c) - 0
   //   held at x 1.24 to 1.5, draws whole triangles of another sheet in front by the estimate's test alone.
   // Within one unit of s, the inverse pass's own tie step, a fragment ties whatever the symmetry, as there (exp, Möbius,
   // square, sin also has F(-z + 2 pi i) = F(z), a rotation about i pi). Past it, two sheets the rotation does not carry
-  // into each other are kept in the key's order. The others go behind them, by s.
+  // into each other are kept in the key's order. The others go behind them, by s rounded to its step and then the tie
+  // order, as preKeyDepth's stepped key orders them, so that sheets behind the front which tie with each other (z^2 then
+  // Joukowski: z and -z outside the unit circle, whose keys are equal) are a layer each, not one layer for them all. A
+  // step is 3.7e-6 of the layers' depth and the peel's step past the layer before 1e-7, so two of them peel apart when
+  // their tie orders differ by more than about 0.027: z and -z do except within about 0.042 R of the horizontal through
+  // the key's centre, where their Im differs too little and Re z enters at only 1e-3: there they peel as one layer, as
+  // with preKeyDepth.
   const PRE_KEY_RES = glsl`flat in float vKErr; flat in float vKDz;
 uniform highp sampler2D uKMin; uniform highp sampler2D uKPos;
 const float KEY_ERR_K = 4.0, KEY_BAND_WIDE = 1024.0, KEY_ORBIT_TOL = 0.01;
@@ -917,10 +929,10 @@ float preKeyRes(vec2 sa) {
     if (est) tied = (d <= be && (k > 0.5 ? abs(sin(0.5 * ph)) <= 0.5 * n * KEY_ERR_K * kdz / max(length(u), 1e-30) + 1e-3 : length(u - v) <= KEY_ERR_K * kdz)) || (gl && rel);
     else tied = rel;
   }
-  return tied ? 0.5 * tie : 0.5 + 0.5 * s / (KEY_SMAX + 1.0);
+  return tied ? 0.5 * tie : 0.5 + 0.5 * (floor(s + 0.5) + tie) / (KEY_SMAX + 1.0);
 }
 `;
-  const PRE_KEY = '  float own = uKBandOwn.y == 0.0 ? 1.0 : ownIn(sa), kd = uKeyOn > 0 ? (uKRes.x > 0 ? preKeyRes(sa) : preKeyDepth(sa, true)) : gl_FragCoord.z, pd = uPeelOn == 1 ? texelFetch(uPeelD, ivec2(gl_FragCoord.xy), 0).r : -1.0;\n  bool behind = uKBandOwn.y < 0.0 && own < OWN_BAND, copy = uKBandOwn.y > 0.0 && own < -OWN_BAND;\n  if ((uKBandOwn.y < 0.0 && own < -OWN_BAND) || ((behind || copy) && (uKRes.x == 1 || (pd >= 0.0 && abs(kd - (pd < 0.5 ? 2.0 * pd : 2.0 * pd - 1.0)) < OWN_DUP)))) discard;\n  if (uPeelOn > 0) kd = behind ? 0.5 + 0.5 * kd : 0.5 * (copy ? min(kd + OWN_DUP, 0.9999) : kd);\n  if (uPeelOn == 1 && kd <= pd + (kd < 0.5 ? 5e-8 : 1e-7)) discard;\n  gl_FragDepth = kd;\n';
+  const PRE_KEY = '  float own = uKBandOwn.y == 0.0 ? 1.0 : ownIn(sa), kd = uKeyOn > 0 ? (uKRes.x > 0 ? preKeyRes(sa) : preKeyDepth(sa, true)) : gl_FragCoord.z, pd = uPeelOn == 1 ? texelFetch(uPeelD, ivec2(gl_FragCoord.xy), 0).r : -1.0;\n  bool behind = uKBandOwn.y < 0.0 && own < OWN_BAND, copy = uKBandOwn.y > 0.0 && own < -OWN_BAND;\n  if ((uKBandOwn.y < 0.0 && own < -OWN_BAND) || (behind && uKRes.x == 1) || ((behind || copy) && pd >= 0.0 && abs(kd - (pd < 0.5 ? 2.0 * pd : 2.0 * pd - 1.0)) < OWN_DUP)) discard;\n  if (uPeelOn > 0) kd = behind && !(uKRes.x == 2 && kd < 0.5) ? 0.5 + 0.5 * kd : 0.5 * (copy || behind ? min(kd + OWN_DUP, 0.9999) : kd);\n  if (uPeelOn == 1 && kd <= pd + (kd < 0.5 ? 5e-8 : 1e-7)) discard;\n  gl_FragDepth = kd;\n';
   // REGION_FS with the source point replaced by the interpolated pattern coordinates (and no stretched-mesh feather)
   const REGION_PRE_FS = (sphere) => {
     let t = REGION_FS(sphere);
@@ -1414,7 +1426,7 @@ uniform int uGs; uniform int uGt;${cz ? ' uniform int uCT; uniform vec2 uEdgeO;'
 ${key ? PRE_KEY_DECL + PRE_KEY_RES : ''}${centroid ? 'centroid in vec2 vP; in vec2 vPk;' + CARRY_CENTRE_DECL : 'in vec2 vP;'}${w ? ' in vec2 vW; flat in float vWm;' : ''}
 ${cz ? CAUCHY_CORE('sw', 'uCEdges') + CARRY_W : ''}${pre ? 'uniform int uPreZ; flat in float vCart;\n' + PRE_SRC : ''}${w ? CINV : ''}${clip ? 'in float vSide;\nflat in float vSideTol;\n' : ''}out vec4 o;
 void main() {
-${clip ? '  if (vSide < -vSideTol) discard;\n' : ''}  vec2 sa = ${pre ? 'uPreZ == 1 || (vCart > 0.5 && vCart < 1.5) ? vP : vCart > 1.5 ? preInv(vP) : preSrc(vP)' : 'vP'};${centroid ? CARRY_CENTRE_FS : ''}${LIP_YIELD_FS}
+${clip ? '  if (vSide < -vSideTol) discard;\n' : ''}  vec2 sa = ${pre ? 'uPreZ == 1 || (vCart > 0.5 && vCart < 1.5) ? vP : vCart > 1.5 ? preInv(vP) : preSrc(vP)' : 'vP'};${centroid ? CARRY_CENTRE_FS : ''}${LIP_YIELD_AT(centroid ? 'vPk' : 'sa')}
 ${key ? (centroid ? '  {\n  vec2 sa = vPk;\n' : '') + PRE_KEY + '  if (uKRes.x == 1) { o = vec4(sa - 0.5 * (uKWin.xy + uKWin.zw), 0.0, 0.0); return; }\n' + (centroid ? '  }\n' : '') : ''}${cz ? `  bool cz = uCT >= 0;
   vec2 sw = carryW(sa);
   o = vec4(cz ? cauchyCol(sa, sa - uEdgeO, sw) : dcolor(sw), 1.0);` : `  o = vec4(${centroid ? `dcolorK(${id ? 'sa' : 'chainRange(sa, uGs, uGt)'}, sa, ext)` : `dcolor(${w ? 'vWm > 1.5 ? cinv(vW) : vWm > 0.5 ? vW : preSrc(vW)' : id ? 'sa' : 'chainRange(sa, uGs, uGt)'})`}, 1.0);`}
