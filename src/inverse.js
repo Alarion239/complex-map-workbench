@@ -2046,17 +2046,17 @@ const Inverse = (() => {
     // Möbius arc from the identity to 1/w
     if (one && one.kind === 'ROOTPOW' && !nat && id === 'powa' && b.twoPhase && b.twoPhase()) {
       const { s, theta, k } = one.p, e = CX.neg(s), pw = (z) => CX.pow(z, e, theta, k);
-      if (t < 0.5) { const sv = CX.add(C(1, 0), CX.scale(CX.sub(e, C(1, 0)), 2 * t)); return { ok: true, ops: [opRootPow(sv, theta, k, (z) => CX.pow(z, sv, theta, k))] }; }
+      if (t <= 0.5) { const sv = CX.add(C(1, 0), CX.scale(CX.sub(e, C(1, 0)), 2 * t)); return { ok: true, ops: [opRootPow(sv, theta, k, (z) => CX.pow(z, sv, theta, k))] }; }
       const path = CX.mobPath([ZERO, ONE, ONE, ZERO]);
       if (!path) return { ok: false, reason: 'no Möbius path' };
       return { ok: true, ops: [opRootPow(e, theta, k, pw), mobOf(path(2 * t - 1))] };
     }
-    // z^n, n < 0 (pown's hom): z^{1+2(|n|-1)t} for t < 1/2 (powHom about 0, principal), then the elliptic Möbius
+    // z^n, n < 0 (pown's hom): z^{1+2(|n|-1)t} for t <= 1/2 (powHom about 0, principal), then the elliptic Möbius
     // path from the identity to 1/w at 2t - 1, after z^|n|: closed forms, each preimage by its own branch, exact and
     // with no Newton's method
     if (one && one.kind === 'IPOW' && !nat && one.p.n < 0) {
       const an = -one.p.n;
-      if (t < 0.5) {
+      if (t <= 0.5) {
         const sv = C(1 + 2 * (an - 1) * t, 0);
         return { ok: true, ops: [opRootPow(sv, PI, 0, (z) => CX.pow(z, sv, PI, 0))] };
       }
