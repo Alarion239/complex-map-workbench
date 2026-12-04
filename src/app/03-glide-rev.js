@@ -84,9 +84,10 @@
     return revCur && (revBusy || revWant) && revViewIn(revCur, revStaleZoom(revCur)) ? revCur : null;
   };
   // the zoom, in times its scale, that the table in use serves while one for the view is built, never under REV_ZOOM: at most
-  // REV_STALE_ZOOM, and where the table's largest checked error (maxErr of its tolerance, REV_TOL px at its own scale,
-  // Reversion.build's stats) grows past REV_STALE_PX px at the zoom, fewer; so is its blend below the zoom's t0 (revBlend:
-  // its bound grows with the zoom too); REV_ZOOM while the blend or the error is not yet known (a plan sets the first).
+  // REV_STALE_ZOOM, fewer where either of two errors would pass REV_STALE_PX px at the zoom (one constant for both): the
+  // table's largest checked error (maxErr of its tolerance, REV_TOL px at its own scale, Reversion.build's stats; its check
+  // points sample each cell, so it estimates the error and does not bound it) and the blend's below the zoom's t0 (revBlend:
+  // its bound grows with the zoom too). REV_ZOOM while the blend or the error is not yet known (a plan sets the first).
   // REV_STALE_ZOOM is held by 'held at u = 0.9 and zoomed in 100 times at the disc's rim' (steps_glide_rev_cmd.js)
   const revStaleZoom = (r) => {
     if (r.tab.blend === undefined || !(r.maxErr >= 0)) return REV_ZOOM;
