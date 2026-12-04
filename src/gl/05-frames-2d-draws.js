@@ -710,7 +710,7 @@
     // after an edit would otherwise start every stand-in of a heavy chain at once, each a compile the GPU process makes
     // the frames wait behind)
     if (carryProbe.noCarry) return true;
-    const cache = rtOK && !isIdent(st.map), linked = programLinked;
+    const cache = rtOK && !isIdent(st.map) && !window.__zzNoCache, linked = programLinked;
     let e = cache ? cached(res, true, L, st.map, null) : null;
     if (e === PENDING) e = null;
     if (e) { e.carry = true; carryTmpT = performance.now(); }
