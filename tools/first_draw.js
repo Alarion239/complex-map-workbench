@@ -2,14 +2,15 @@
 'use strict';
 // A first visit up to its first WebGL draw call (#3079, Part of #3065): where the main thread's time goes before the
 // first picture other than shader work, a cold pass (a fresh profile) and a warm one (the same profile again), per
-// round, as tools/first_visit.js runs its passes (the same Chrome flags, test/regress/perf/cdp.js; the same cold).
+// round, in Chrome as test/regress/perf/cdp.js launches it (its flags).
 //
 //   node tools/first_draw.js [--dist DIR] [--page test|pub] [--rounds N] [--clear-metal-cache] [--out FILE]
 //
 // --dist                this build (default the checkout's dist/)
-// --page                test: dist/test.html?glprof&view=steps, first_visit's page, so its first picture drawn (the left
-//                       pane's first frame) is read too; pub: the published page (dist/complex-map-workbench.html in the
-//                       host's UTF-8 skeleton, as smk_pub.html), which has no hooks (default test)
+// --page                test: dist/test.html?glprof&view=steps, the page of #3065's first-visit row, so its first
+//                       picture drawn (the left pane's first frame) is read too; pub: the published page
+//                       (dist/complex-map-workbench.html in the host's UTF-8 skeleton, as smk_pub.html), which has no
+//                       hooks (default test)
 // --rounds N            cold-and-warm pairs, each on its own fresh profile (default 3)
 // --clear-metal-cache   (macOS) empty Chrome's Metal caches before each cold pass; on Linux, lavapipe's shader cache is
 //                       put in the round's profile folder (MESA_SHADER_CACHE_DIR), so its cold pass is cold too
@@ -29,15 +30,15 @@
 // - the animation frame that holds the first draw: its start, its wall time up to the draw, and an estimate of its CPU time
 //   up to the draw (the frame's CPU time times the share of its wall time before the draw);
 // - long tasks before the first draw (their part before it); the V8 CPU profile's top functions before it, by self and by inclusive time;
-// - on the test page, the left pane's first frame drawn (first_visit's "first picture drawn": __cmwPaneStatus('L').t).
+// - on the test page, the left pane's first frame drawn (__cmwPaneStatus('L').t: the "first picture drawn" of #3065's
+//   first-visit row).
 // Then a table of each column's median over the rounds, cold and warm.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '..');
 const { launch, sleep } = require(path.join(ROOT, 'test', 'regress', 'perf', 'cdp.js'));
-const { serve } = require(path.join(ROOT, 'ci', 'lib.js'));
+const { serve, clearMetal } = require(path.join(ROOT, 'ci', 'lib.js'));
 
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : d; };
@@ -48,18 +49,6 @@ const OUT = path.resolve(opt('out', path.join(ROOT, '.ci', 'first_draw.json')));
 const CLEAR_METAL = argv.includes('--clear-metal-cache') && process.platform === 'darwin';
 const DRAW_MS = 180000;
 if (!['test', 'pub'].includes(PAGE)) { console.error('[first_draw] --page is test or pub'); process.exit(2); }
-
-// Chrome's Metal caches (macOS), as ci/glprof.js and tools/first_visit.js find and empty them
-const ls = (d) => { try { return fs.readdirSync(d); } catch (e) { return []; } };
-function clearMetal() {
-  let C = '';
-  try { C = execFileSync('getconf', ['DARWIN_USER_CACHE_DIR'], { encoding: 'utf8' }).trim(); } catch (e) { C = ''; }
-  if (!C) return;
-  const dirs = [];
-  for (const x of ls(path.join(C, 'com.apple.metal'))) if (/chrom/i.test(x)) dirs.push(path.join(C, 'com.apple.metal', x));
-  for (const x of ls(C)) if (/chrom/i.test(x)) for (const y of ls(path.join(C, x))) if (/^com\.apple\.metal/.test(y)) dirs.push(path.join(C, x, y));
-  for (const d of dirs) { fs.rmSync(d, { recursive: true, force: true }); console.log(`[first_draw] removed Chrome's Metal cache ${d}`); }
-}
 
 // the page's side, from its first script on: getContext('webgl2'), the canvas size setters and every WebGL2 method
 // timed until the first draw call; long tasks; on the test page, a 50 ms poll of the left pane's first frame
@@ -137,11 +126,12 @@ function traceOf(events, url, firstAt) {
   const script = main.filter((e) => e.name === 'EvaluateScript').sort((a, b) => b.dur - a.dur)[0] || null;
   const before = main.filter((e) => e.ts <= until);
   // V8's events of a name inside the app's script (inScript) or outside it, each counted once: none inside another of its
-  // name, and V8.CompileCode none inside CompileScript (whose compile can hold it)
+  // name (of two with the same span, the first counts), and V8.CompileCode none inside CompileScript (whose compile can
+  // hold it)
   const v8 = (name, inScript) => {
     const of = before.filter((e) => e.name === name && (!script || inside(e, script) === inScript));
     const outer = before.filter((e) => e.name === 'V8.CompileScript');
-    return sum(of.filter((e) => !of.some((f) => f !== e && inside(e, f)) && (name !== 'V8.CompileCode' || !outer.some((f) => inside(e, f)))));
+    return sum(of.filter((e, i) => !of.some((f, j) => j !== i && inside(e, f) && (!inside(f, e) || j < i)) && (name !== 'V8.CompileCode' || !outer.some((f) => inside(e, f)))));
   };
   const dcl = main.find((e) => e.name === 'EventDispatch' && e.args && e.args.data && e.args.data.type === 'DOMContentLoaded') || null;
   const raf = main.filter((e) => e.name === 'FireAnimationFrame' && e.ts <= until && e.ts + e.dur >= until)[0] || null;
@@ -233,7 +223,7 @@ const median = (xs) => { const v = xs.filter((x) => Number.isFinite(x)).sort((a,
       const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cmw-first-draw-'));
       process.env.MESA_SHADER_CACHE_DIR = path.join(profile, 'mesa');
       for (const side of ['cold', 'warm']) {
-        if (side === 'cold' && CLEAR_METAL) clearMetal();
+        if (side === 'cold' && CLEAR_METAL) clearMetal('first_draw');
         const r = await pass(base, file, profile, `${side} ${i + 1}`);
         res.push(r);
         const s = r.script || {}, n = r.init || {}, f = r.frame || {};
