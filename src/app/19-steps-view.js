@@ -2000,12 +2000,15 @@
     if (SV.surf === 'sphere' && lGlobe()) { svHeldOn = null; svSphereMoving(pane, hold); if (hold == null) svMotionDrawn(svMotion()); return; }
     // (a motion whose frames were drawn ahead shows them)
     if (svAheadShow(pane)) return;
+    // (at rest the picture is drawn from the one camera every plane shares, S.srcView, and the view a pan or a zoom moves
+    // (leftView) is the one the other follows: parked between two planes it is that camera, and V.left, the view of a
+    // plane past the first, follows it, so the plane the thread lands on keeps it; at such a plane it is V.left, and the
+    // camera follows it, as svKeepView sets it. Before the held frame's key, which reads the camera. Not while a Play
+    // runs: the camera is the Play's, which V.left takes where the Play lands)
+    const rest = !SV.anim && !SV.play && !(SV.drag && SV.drag.moved);
+    if (rest) { const lv = leftView(); for (const v of [S.srcView, V.left]) if (v !== lv) Object.assign(v, { cx: lv.cx, cy: lv.cy, s: lv.s }); }
     if (svHeldKept(hold == null ? null : [hold, S.srcView.cx, S.srcView.cy, S.srcView.s, pane.w, pane.h, pane.dpr, chainSig[nSteps()]].join('|'), asks)) return;
-    const bt = svBetween(hold == null ? SV.g.x : hold), { a, b, u, map, F, H: Hb, near } = bt, rest = !SV.anim && !SV.play && !(SV.drag && SV.drag.moved);
-    // (parked between two planes, the picture is drawn from the one camera every plane shares, S.srcView, which a pan or a
-    // zoom there moves (leftView); V.left, the view of a plane past the first, follows it, so the plane the thread lands on
-    // keeps it. Not while a Play runs: the camera is the Play's, which V.left takes where the Play lands)
-    if (rest) Object.assign(V.left, { cx: S.srcView.cx, cy: S.srcView.cy, s: S.srcView.s });
+    const bt = svBetween(hold == null ? SV.g.x : hold), { a, b, u, map, F, H: Hb, near } = bt;
     // (a parked frame whose table is being built: its colour layer drawn from the one parked before it, where the camera
     // now puts it, glideRevAwait, or with none the page kept)
     pane.setView(S.srcView); const wait = glideRevAwait(pane); if (wait === true) return;
