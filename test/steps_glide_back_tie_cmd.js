@@ -1,7 +1,7 @@
 // A glide's frame drawn by the carried meshes at half opacity, where a pixel's sheets fall in two groups that each tie
 // (#3027): the steps z^2, Joukowski and the square root (its cut at 180 degrees), the source window at scale SCALE,
 // Everywhere, colour from z, the strokes, paths and lines off, Opacity 50 % (layers), the thread parked at each u of US
-// on the glide into the root, with the tiling's fix-up in (__cmwSvFixed). A pixel of the glide's plane has four
+// on the glide into the root, with the tiling's fix-up in (__cmwSvFixed, #3015). A pixel of the glide's plane has four
 // preimages, z, -z, 1/z and -1/z: the pair inside the unit circle is the front group, which the layers' resolve of ties
 // orders, and the pair outside it is a second group behind, whose keys are equal too (the map is even, the key's
 // window centred on 0). The layers peel that group in its stepped key's order and then its tie order, as the inverse
@@ -31,7 +31,7 @@ const { grab, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_
 const STEPS = [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'joukowski', params: {}, on: true }, { type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }];
 await openSteps(PORT, STEPS, { shapes: [], srcView: { cx: 0, cy: 0, s: SCALE } });
 await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', T: 0, bare: true }); 1`);
-const rec = '(() => { const q = __cmwSteps(); return { path: q.glide && q.glide.path, layerN: q.layerN }; })()';
+const rec = '(() => { const q = __cmwSteps(); return { path: q.glide && q.glide.path, layerN: q.layerN, fixed: __cmwSvFixed() }; })()';
 for (const u of US) {
   const at = `u ${u}`, park = async () => {
     await ev(`__cmwSet('alpha', ${ALPHA}); __cmwSteps({ park: ${u} }); 1`);
@@ -64,6 +64,7 @@ for (const u of US) {
   ok(`${at}: control: the forced frame is the carried meshes'`, g1.path === 'mesh', r);
   ok(`${at}: control: the carried meshes' frame is drawn in layers`, layers > 0, r);
   ok(`${at}: control: the frame resolves the root's two sheets' ties`, ord === 2, r);
+  ok(`${at}: control: the carried meshes' frame is read with the tiling's fix-up in (__cmwSvFixed)`, g1.fixed === true, r);
   ok(`${at}: control: the resolve's pass and the layers were read back, the pass with no alpha`, drawn.length >= 5 && drawn[0] === 0, r);
   ok(`${at}: the fourth layer, the second sheet of the pair behind, covers at least ${COVER} of what the first covers`, cover.length >= 4 && cover[3] >= COVER * cover[0], r);
   ok(`${at}: each layer past the fourth covers at most ${PAST_MAX} pixels`, cover.slice(4).every((n) => n <= PAST_MAX), r);
