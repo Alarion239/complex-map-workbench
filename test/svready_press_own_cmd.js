@@ -13,6 +13,9 @@
 // - slow path, nothing held: once every program has linked and the carried meshes' warm draw is made (the full count
 //   ready), the count for a press from plane z (__cmwSteps().readyNext) is ready too, and › glides to plane 1 within
 //   PRESS_MS;
+// - slow path, a shape staged on a later plane (STAGED: its frames go through the regions' mask, and the pass may refuse
+//   them past some place of the glide): › with the carried meshes' programs held waits for them (no glide within
+//   HELD_MS), the wait starts them, and once they are let go › glides to plane 1;
 // - fast path (?slowlinks=0), the control: › pressed while the carried meshes' programs are held waits for them (no glide
 //   within HELD_MS), and glides to plane 1 once they are let go.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
@@ -53,6 +56,22 @@ const open = async (slow) => {
   await ev(`(GLR.holdLinks(true, GLR.carryNames(false)), ${WATCH})`);
   return ev('typeof __cmwSlowLinks === "function" ? __cmwSlowLinks().on : null');
 };
+// a fresh page on the slow path with state st (localStorage, as the app saves it), the carried meshes' programs held
+const openState = async (st) => {
+  const ns = `pos${Date.now()}`;
+  await view(1440, 900, false);
+  await go(`${BASE}/gl-helpers.html`);
+  await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(st))}); 1`);
+  await go(`${BASE}/test.html?ns=${ns}&lang=en&view=steps&glhold&slowlinks`);
+  await settled({ max: READY_MS, panes: false, until: loaded });
+  await ev(`(GLR.holdLinks(true, GLR.carryNames(false)), ${WATCH})`);
+};
+// the scenes with a shape staged on a later plane: the step's formula, and the disc's plane
+const STAGED = [{ label: 'exp(sin z), a disc on plane 1', steps: [{ type: 'custom', params: { expr: 'exp(sin(z))', cut: 180 }, on: true }], stage: 1 },
+  { label: 'z^2, a disc on plane 1', steps: [{ type: 'pown', params: { n: 2 }, on: true }], stage: 1 },
+  { label: 'z^2 then z+1, a disc on plane 2', steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'custom', params: { expr: 'z+1', cut: 180 }, on: true }], stage: 2 }];
+const stagedState = (sc) => ({ v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 90 },
+  shapes: [{ id: 'd0', kind: 'disc', c: [0, 0], r: 0.9, ci: 0, visible: true }, { id: 'd1', kind: 'disc', c: [0.3, 0.2], r: 0.5, ci: 1, visible: true, stage: sc.stage }], steps: sc.steps });
 // › pressed once nothing but the carried meshes' programs links (or after READY_MS)
 const press = async () => {
   await waitFor('(() => { const c = new Set(GLR.carryNames(false)); return GLR.pending().every((p) => c.has(p.id.split("|")[0])); })()', READY_MS);
@@ -101,6 +120,19 @@ try {
     info.settled = Object.assign({ quiet, arrived }, at);
     ok('slow path, nothing held: once all has linked and the carried meshes are warmed, a press\'s own count is ready', quiet && at.next === true, info.settled);
     ok(`slow path, nothing held: then › glides to plane 1 within ${PRESS_MS} ms`, arrived === true, info.settled);
+  }
+  // the slow path, a shape staged on a later plane: the press waits for the carried meshes' programs, and starts them
+  info.staged = {};
+  for (const sc of STAGED) {
+    await openState(stagedState(sc));
+    await press();
+    await waitFor(atPlane1, HELD_MS);
+    const held = await ev(`(() => { const s = __cmwSteps(), c = new Set(GLR.carryNames(false)); return { x: s.x, anim: !!s.anim, moving: s.moving, started: GLR.pending().some((p) => { const f = p.id.split('|'); return c.has(f[0]) && f[2] === 'm1'; }), carryLinked: ${CARRY_LINKED}, glide: s.glide ? { path: s.glide.path, b: s.glide.b, reason: s.glide.reason || null } : null }; })()`);
+    await ev('(GLR.holdLinks(false), 1)');
+    const arrived = await waitFor(atPlane1, PRESS_MS);
+    const k = info.staged[sc.label] = Object.assign({ arrived }, held);
+    ok(`slow path, ${sc.label}: › with the carried meshes' programs held waits for them (no glide within ${HELD_MS} ms), and the wait starts them`, held.x === 0 && !held.anim && held.started === true, k);
+    ok(`slow path, ${sc.label}: once they are let go, › glides to plane 1`, arrived === true, k);
   }
   // the fast path: the press waits for the carried meshes' programs
   {
