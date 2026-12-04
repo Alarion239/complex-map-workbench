@@ -91,17 +91,20 @@ void main() {
   }`;
     const col = 'chainRange(sa, uGs, uGt)), 1.0);';
     if (!fs.includes('vec2 sa = vP;') || fs.split(col).length !== 2) throw new Error('CARRY_STRIP_FS: CARRY_FS reads its source point or writes its colour otherwise');
-    return 'uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uScale; uniform vec2 uPx; uniform float uStripTh; uniform float uStripSide;\n' + fs.replace(LIP_YIELD_DECL, '').replace(LIP_YIELD_FS, '').replace('vec2 sa = vP;', solve).replace(col, 'chainRange(sa, uGs, uGt)), stripCov);');
+    return 'uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uScale; uniform vec2 uPx; uniform float uStripTh; uniform float uStripSide;\n' + fs.replace(LIP_YIELD_DECL, '').replace(LIP_YIELD_AT('sa'), '').replace('vec2 sa = vP;', solve).replace(col, 'chainRange(sa, uGs, uGt)), stripCov);');
   };
   // ---------------- the carried meshes' yield to their strips (#2916; CARRY_FS's hook) ----------------
   // Where a sheet's strips blend its seam by cover (|uStripSide| 2: its sign the lip, its size 2 the cover), the sheet's meshes leave the strips the pixels within
   // uLipYield.w device px of a lip's image they are drawn on: a mesh's fragment there would be the strip's next peel layer,
   // behind it, and fill the part of the pixel the strip leaves to the other side. uLipYield: the cut's ray from 0 (its
   // cosine and sine), the lips (1: uStripSide 1's, 2: -1's, as bits; 0: none) and the width; the distance in px is z's
-  // from the ray over z's own step a pixel (the map conformal)
+  // from the ray over z's own step a pixel (the map conformal). LIP_YIELD_AT(p): the distance and the step read at the
+  // point p of the pixel's centre, where the strips read their cover (vPk in CARRY_FS's centroid programs, whose sa is
+  // the covered samples' centroid; sa in the others); the lip the fragment's own, its side of the ray at sa, which lies
+  // in its triangle (a pixel across the lip has its centre on the other side)
   const LIP_YIELD_DECL = ' uniform vec4 uLipYield;';
-  const LIP_YIELD_FS = `
-  { vec2 lzx = dFdx(sa), lzy = dFdy(sa); float lpz = max(length(lzx), length(lzy));
+  const LIP_YIELD_AT = (p) => `
+  { vec2 lzx = dFdx(${p}), lzy = dFdy(${p}); float lpz = max(length(lzx), length(lzy));
     int lm = int(uLipYield.z + 0.5);
-    if (lm != 0) { float lal = dot(sa, uLipYield.xy), lac = uLipYield.x * sa.y - uLipYield.y * sa.x;
-      if (lal > 0.0 && (lm & (lac > 0.0 ? 1 : 2)) != 0 && abs(lac) < uLipYield.w * lpz) discard; } }`;
+    if (lm != 0) { float lal = dot(${p}, uLipYield.xy), lac = uLipYield.x * ${p}.y - uLipYield.y * ${p}.x, lsd = uLipYield.x * sa.y - uLipYield.y * sa.x;
+      if (lal > 0.0 && (lm & (lsd > 0.0 ? 1 : 2)) != 0 && abs(lac) < uLipYield.w * lpz) discard; } }`;
