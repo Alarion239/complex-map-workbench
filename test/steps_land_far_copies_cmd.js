@@ -1,16 +1,17 @@
 // The steps view's carried Landscape past its box, zoomed in: a glide whose places repeat and whose heights do not
-// draws its copies of the box with the inner far ring (#3001), its only far ring (#3038). The default page (z, exp, Möbius, its shapes, opacity
-// 0.85) on the Landscape, Everywhere, 1440 x 900, the height ln |z| carried from z, the glide z → w₁ parked at u 0.5 and
-// 0.999. There the glide map has the period P = 2πi/u and the height none, so each copy z + kP of the box is a sheet of
-// its own over the same places. Zoomed in four times (srcView s 208) the box's half-width (1.8) is under the
-// half-period, and the outer far ring's cells span up to a period across it: a glide's exponential turns each into a
-// wedge about its asymptotic value u − 1/u (radial spikes), and the plane-edge test tears the longest (a shredded ring).
+// draws its copies of the box with the inner far ring (#3001), its only far ring (#3038). The default page (z, exp,
+// Möbius, its shapes, opacity 0.85) on the Landscape, Everywhere, 1440 x 900, the height ln |z| carried from z, the glide
+// z → w₁ parked at u 0.5 and 0.999. There the glide map has the period P = 2πi/u and the height none, so each copy z +
+// kP of the box is a sheet of its own over the same places. Zoomed in four times (srcView s 208) the box's half-width
+// (1.8) is under the half-period, and the outer far ring's cells span up to a period across it: a glide's exponential
+// turns each into a wedge about its asymptotic value u − 1/u (radial spikes), and the plane-edge test tears the longest
+// (a shredded ring).
 // Read from __cmwLandCarry's far rings and from held frames (held_frames' compare: each pixel's largest channel
 // difference, 0..255, over the pane):
 // - the inner ring reaches LAND_FAR_COPIES half-periods (2|P|), at more points a side than CARRY_FAR_N's (its rings as
 //   close as at its usual reach, svLandCoverRing), and is the carry's only far ring: the stack of copies ends at its
-//   reach, where an outer ring's cells, a tenth of a period across and more, drew a fringe of shards along the block's
-//   back edge (#3038);
+//   reach, where an outer ring's cells, a tenth of a period across and more, would draw a fringe of shards along the
+//   block's back edge (#3038);
 // - at rest (refined) and not refined, the frame is the same frame drawn with each far ring at twice its own points a
 //   side (GLR._lw.farX 2: 488 and 362 for the inner ring at u 0.5 and 0.999, past its cap) but for a mean of at most
 //   MEAN_MAX: what the rings draw there is resolved, not a wedge as wide as their cells; and in at most FRINGE_MAX of
