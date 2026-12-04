@@ -664,7 +664,8 @@
     const named = peel ? names.map((n) => (n === 'fillPts' ? n : /m$/.test(n) ? n.slice(0, -1) + 'Pm' : n + 'P')) : names;
     return cz ? named.map((n) => (n === 'fillPts' || /m$/.test(n) ? n : n + 'Z')) : named;
   }
-  function prestartCarry(peel) { return prestartNames(carryNames(peel), [1]); }
+  // (notYet: noted as wanted and not started yet, prestartNames' later)
+  function prestartCarry(peel, notYet) { return prestartNames(carryNames(peel), [1], notYet); }
   // the programs a frame of map draws its carried colour with at full quality (carryPrep's for a glide's meshes, under
   // the sheet key): with the map cache (rtOK), its places' program (tfRegion), the cached program and, for a chain with
   // a cut, the fill's (carryNames); without it, the plain program or, with a cut, the sheet program and its mask. On the

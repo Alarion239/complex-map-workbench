@@ -482,9 +482,12 @@ float wabs(vec2 w) {
     if (!w) { w = new Map(); wanted.set(cur.key, w); if (wanted.size > PROG_KEEP + 2) wanted.delete(wanted.keys().next().value); }
     for (const n of names) for (const m of modes) w.set(n + '|' + m, [n, m]);
   }
-  function prestartNames(names, modes) {
+  // (later: the programs are noted as wanted, so progStatus counts them as not started yet, and not started: a later
+  // call starts them)
+  function prestartNames(names, modes, later) {
     if (!ok || lost || sideMode || !cur.info) return 0;
     noteWanted(names, modes);
+    if (later) return 0;
     if (!pcExt) {
       const todo = [];
       for (const name of names) for (const m of modes) if (DEFS[name]) todo.push([name, m]);
@@ -516,16 +519,19 @@ float wabs(vec2 w) {
   // complete only when nothing of the chain is left linking: its programs that a draw starts at their first use (as the
   // carried colour's region fills; while one links, no inverse program of the chain is started, invProgram) and its
   // inverse programs (the exact images'; an inverse program's askKey: the key of the chain whose draw or state query
-  // asked for it last). A view's no pane shows (e.offView) is not counted
-  function progStatus(modes) {
+  // asked for it last). A view's no pane shows (e.offView) is not counted. noCarry: nor are the carried meshes'
+  // programs (prestartCarry's, carryNames in map mode 1), for a glide whose frames the inverse pass draws
+  function progStatus(modes, noCarry) {
     if (!ok || lost || sideMode || !cur.info) return { done: 0, total: 0, pending: 0 };
     const w = wanted.get(cur.key), ids = [];
     // (no prestartNames call for this chain yet: one program not started, so the answer is not complete)
     if (!w) return { done: 0, total: 1, pending: 0 };
+    const skip = new Set(noCarry ? carryNames(false).map((n) => progId(n, cur, { mode: 1 })) : []);
     for (const [name, m] of w.values()) if (DEFS[name]) ids.push(progId(name, cur, { mode: m }));
     for (const name of staticWanted) ids.push(name + '|static');
     const extra = [];
     for (const e of progs.values()) if (e.state === 'pending' && !e.offView && (e.inv ? e.askKey === cur.key : e.chain && !e.side && e.key === cur.key)) extra.push(e.id);
+    if (skip.size) { for (const L of [ids, extra]) for (let i = L.length - 1; i >= 0; i--) if (skip.has(L[i])) L.splice(i, 1); }
     const r = warmCount([['chain', ids], ['modes', warmIds('modes', modes)]], (id) => { const e = progs.get(id); return e && e.state; }, extra);
     // (pending: of the total, those linking; the rest of it is not started yet)
     return { done: r.done, total: r.total, pending: r.pending };

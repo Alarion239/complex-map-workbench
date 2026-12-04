@@ -52,6 +52,9 @@
 //   pane draws), no inverse program is cold (GLR.inverseColdState() 0, read in the same task, before any warm-up could run:
 //   a cold program is not drawn by a live frame, which draws a stand-in until the app has warmed it at a quiet moment);
 // - the landing on w1, whose frame draws the regions through it, makes no inverse program.
+// The same where links are slow (?slowlinks), the colour plane w1, its glides drawn by the inverse pass alone: the carried
+// meshes' programs, which the prestart holds back for those glides' own (svCarryHold), begin only once the mask's program
+// has linked (control: they begin after the first glide's inverse programs, and the plane rests with its jobs done).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -60,14 +63,14 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 const { hold, wordsOff, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const goOk = async (url) => { if (!(await go(url))) throw new Error('no load event for ' + url); };
 // a page opened in the steps view on the one-step chain step, in scope (Everywhere by default), the colour plane first, its
-// labels off
-const open = async (step, tag, scope = 'all') => {
+// labels off; q: more of the page's query (&slowlinks)
+const open = async (step, tag, scope = 'all', q = '') => {
   const ns = `${tag}${Date.now()}`;
   const state = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 90 },
     shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8, ci: 0, visible: true }], steps: [Object.assign({ on: true }, step)] };
   await goOk(`http://localhost:${PORT}/gl-helpers.html`);
   await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(state))}); 1`);
-  await goOk(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
+  await goOk(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps${q}`);
   const r = await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && typeof __cmwSvX === "function" && !!window.GLR' });
   if (!r.ok) throw new Error('the page hooks are not up after the navigation: ' + JSON.stringify(r));
   await wordsOff();
@@ -229,6 +232,27 @@ const MASK_LINK_MS = 1500;
       ok(`${name}: the mask's program has linked at rest, before the press`, m0.length > 0 && m0.every((x) => / ready$/.test(x)), k);
       ok(`${name}: the mask's program has had its first draw at rest: asked for as a pane's, no inverse program is cold`, cold.st === 'ready' && cold.cold === 0, k);
       ok(`${name}: the landing on w1 makes no inverse program`, a.ok && k.made.length === 0, k);
+    }
+    // (slow links: each program's id as it begins and as it lands, sampled every few ms: the mask's (as above), the carried
+    // meshes' (GLR.carryNames, map mode 1) and the carried colour's inverse ones)
+    {
+      const name = 'slow links, Inside regions, the colour plane w1';
+      await open({ type: 'pown', params: { n: 2 } }, 'warmmaskslow', 'in', '&slowlinks');
+      await ev(`(() => { const w = window.__mo = { begin: {}, end: {} }, carry = new Set(GLR.carryNames(false)), t0 = performance.now();
+        const kind = (id) => { const f = id.split('|'); return /^inv\\|/.test(id) ? (/\\|carry/.test(id) ? 'inv' : /\\|B3$/.test(id) ? 'mask' : null) : carry.has(f[0]) && f[2] === 'm1' ? 'carry' : null; };
+        let was = new Set();
+        w.timer = setInterval(() => { const now = new Set(GLR.pending().map((p) => p.id)), t = Math.round(performance.now() - t0);
+          for (const id of now) if (!was.has(id)) { (w.ids = w.ids || []).push(t + ' ' + id.slice(0, 90)); if (kind(id)) (w.begin[kind(id)] = w.begin[kind(id)] || []).push(t); }
+          for (const id of was) if (!now.has(id) && kind(id)) (w.end[kind(id)] = w.end[kind(id)] || []).push(t);
+          was = now; }, 4);
+        __cmwSteps({ T: 1 }); return 1; })()`);
+      await rest(0);
+      const r = await settled({ max: 120000, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0' });
+      const w = await ev('(clearInterval(window.__mo.timer), { begin: window.__mo.begin, end: window.__mo.end, slow: GLR.slowLinks(), ids: window.__mo.ids, carry: GLR.carryNames(false), land: GLR.landProgs().filter((x) => /^inv\\|/.test(x)).map((x) => x.slice(0, 120)) })');
+      const first = (k) => (w.begin[k] ? Math.min(...w.begin[k]) : null), maskEnd = w.end.mask ? Math.max(...w.end.mask) : null;
+      const k = info[name] = Object.assign({ settled: r.ok, maskEnd }, w);
+      ok(`${name}: control: links read slow, the plane rests with its jobs done, and the carried meshes' programs begin after the first glide's inverse ones`, w.slow === true && r.ok && first('inv') != null && first('carry') != null && first('carry') > first('inv'), k);
+      ok(`${name}: the carried meshes' programs begin only once the mask's program has linked`, maskEnd != null && first('carry') != null && first('carry') >= maskEnd, k);
     }
   } finally { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: late.identifier }); }
 }
