@@ -2017,11 +2017,10 @@
     if (!GLR.ok) { noGL(pane); return; }
     // (col: the frame looks like the coloured plane it is nearest to, as renderColor draws it: plain, no paper or graph
     // paper, the outlines as Outlines says and open sets dashed, the colour plot's grid over it all; else like a plane
-    // past the colour plane, which this function draws at rest: the paper and its graph paper under the colour)
-    const col = svColoured(near);
+    // past the colour plane, which this function draws at rest: the paper and its graph paper under the colour. bare:
+    // SV.bare, a test hook's: the colour layer alone, without the grid, the outlines and the points)
+    const col = svColoured(near), bare = !!SV.bare;
     if (!col) paper(pane);
-    // (SV.bare, a test hook's: the colour layer alone, without the grid, the outlines and the points)
-    const bare = !!SV.bare;
     // (the plane's graph paper, past the colour plane; strip: a coloured plane's, where a waiting frame's colour layer does
     // not reach, glideRevWaitDraw)
     const grid = (under, strip) => !bare && (strip ? col : !col) && GLR.drawGrid && GLR.drawGrid({ view: pane.view, dpr: pane.dpr, plane: TH.planeRGB, minor: GLR.hexRGB(TH.gridMinor), medium: GLR.hexRGB(TH.gridMedium), major: GLR.hexRGB(TH.gridMajor), axis: TH.axisRGB, unit: S.unit, unitAlpha: 0.55, under });

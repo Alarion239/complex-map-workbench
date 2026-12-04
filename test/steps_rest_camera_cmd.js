@@ -18,7 +18,6 @@ const { grab, keep, compareKept } = eval(fs.readFileSync(path.join(DIR, '..', 'l
 const S0 = 80, NOTCH_DY = 100, NOTCH_F = Math.exp(-NOTCH_DY * 0.0016), MAX_FRAC = 0.002;
 const BADGE = `(() => { const m = /([0-9.]+)\\s*\\/\\s*div/.exec(document.getElementById('paneL').textContent); return m ? m[1] : null; })()`;
 const AT_REST = `(() => { const s = __cmwSteps(); return s.x === 2 && !s.moving && !!s.ready && s.ready.ready && !GLR.pendingLinks && !GLR.frameStatus().pending; })()`;
-const POLL = (cond, ms) => ev(`(async () => { const t = performance.now() + ${ms}; while (!(${cond}) && performance.now() < t) await new Promise((r) => setTimeout(r, 100)); return !!(${cond}); })()`);
 const CHAINS = [
   ['exp, then (z − 1) / (z + 1)', [{ type: 'exp', params: {}, on: true }, { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' }, on: true }]],
   ['z², then z + 0.2 conj(z)', [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'custom', params: { expr: 'z+0.2*conj(z)', cut: 180 }, on: true }]],
@@ -28,9 +27,9 @@ const open = async (steps, v) => {
   const ns = 'srcam' + Date.now() % 1000000;
   await seed(ns, { steps, shapes: [], srcView: v, sv: { at: 2, T: 0, scope: 'all', surf: 'plane' } });
   await go(`${BASE}/test.html?ns=${ns}&view=steps`);
-  await POLL(`typeof __cmwSteps === 'function' && !!window.GLR && !!document.querySelector('.sv-rail')`, 60000);
+  await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!window.GLR && !!document.querySelector('.sv-rail')` });
   await ev(`__cmwSteps({ T: 0, scope: 'all', go: 2, now: true }); 1`);
-  return POLL(AT_REST, 90000);
+  return (await settled({ max: 90000, until: AT_REST })).ok;
 };
 for (const [w, h, phone] of [[1440, 900, false], [390, 844, true]]) {
   await view(w, h, false, phone);
@@ -46,7 +45,7 @@ for (const [w, h, phone] of [[1440, 900, false], [390, 844, true]]) {
     // (the pointer leaves the pane, whose readout then shows the badge again; the badge hides while a zoom runs and
     // comes back as it ends, 250 ms after its last tick)
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
-    await POLL(`${AT_REST} && ${BADGE} !== null`, 90000);
+    ok(`${tag}: at rest after the notch, the badge shown`, (await settled({ max: 90000, until: `${AT_REST} && ${BADGE} !== null` })).ok, tag);
     ok(`${tag}: the frame after the notch is still`, await grab(tag + ' after'), tag);
     await keep(tag + ' after');
     r.after = { win: await ev('__cmwSteps().win'), badge: await ev(BADGE) };
