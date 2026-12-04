@@ -63,10 +63,9 @@
 //   one or the other at every pixel (at most SPECKLE isolated pixels); and under Im heights mid-glide, where it lies
 //   behind the principal surface and in front of it, it shows through it, and the surface covers as many pixels as at
 //   opacity 1 (within COVER_TOL: the front surface is not lost where two surfaces nearly meet). Where the copy lies in
-//   the principal's place, early in the glide (u = NEAR, 0.02 and 0.05), its cells are one layer with the principal's
-//   (#2225: coinciding sheets merge into one surface): the frame and the control differ in at most COVERED_ONCE pixels,
-//   far fewer than with each sheet a layer of its own, at most SPECKLE of them isolated. (The copy's seams and its own
-//   patches, laid out apart from the principal's, are still a layer of their own there)
+//   the principal's place, early in the glide (u = NEAR, 0.02 and 0.05), it is one layer with the principal's, its
+//   cells, its own patches and its seams alike (#2225: coinciding sheets merge into one surface; #2747): the frame and
+//   the control differ in at most COVERED_ONCE pixels, about as many as at opacity 1, at most SPECKLE of them isolated
 // At those places, under the funnel's ring (THROAT_BOX), the principal surface's throat shows through the funnel's front
 // wall as deep as the frame with the copy shows it: the lowest row darker than its row's median, within THROAT_TOL, at u =
 // 0.02 and 0.05 (#3045; at u = NEAR it is read, where the copy's own throat reaches a few px deeper than the principal's).
@@ -97,12 +96,12 @@ const WIDE_WALL_REF = 3e-2;           // the walls' cell's half-width of its ref
 const WIDE_DASHES = 40;               // the pixels the arrival may differ in from that reference, by more than SPECKLE_TOL a channel (about 15; 70 at 1x and 130 at 2x with the walls' own width)
 const SPECKLE = 40, SPECKLE_TOL = 24; // log |F| heights: the isolated pixels the frame and the control may differ in, and by how much
 const OPACITY = 0.6;                  // the Landscape's Opacity the layer rows repeat at
-const COVERED_ONCE = { [NEAR]: 4000, 0.02: 10000, 0.05: 16000 }; // at that opacity, with the copy in the principal's place: the pixels the frame and the control may differ in (one layer where the copy's cells lie on the principal's: 2767, 7035 and 12838, the rest along the cut's seams and the copy's own patches; each sheet a layer of its own: 18581, 21109 and 24872)
+const COVERED_ONCE = { [NEAR]: 300, 0.02: 2000, 0.05: 4000 }; // at that opacity, with the copy in the principal's place: the pixels the frame and the control may differ in (54, 880 and 2330; at opacity 1, 1, 390 and 1159; with the copy's patches and seams a layer of their own, 2767, 7036 and 12838; each sheet a layer of its own, 18581, 21109 and 24872)
 const THROAT_BOX = [0.484, 0.501, 0.527, 0.583]; // the box under the funnel's ring, through whose front wall the √'s throat shows at that opacity (fractions of canvasL: x0, y0, x1, y1)
 const THROAT_TOL = 4;                 // its tip's row, with and without the copy, at most this far apart (px; 0 at u 0.02 and 0.05, the tips 50 and 51 px down the box; with the principal's branch point patch drawn only where the box's cells leave a hole on the screen, its throat behind the front wall is lost from every layer: 16 against 45)
 const THROAT_SIDE = 0.035;            // a row's median is read this far either side of the box too (a fraction of canvasL's width)
 const THROAT_DARK = 8;                // a pixel of the throat is darker than its row's median by more than this (0..255, the channels' mean)
-const SHOWS_MIN = 150;                // at that opacity, once the copy has slid out of the principal's place: the pixels where both show surface that the frame and the control differ in at least (about 300; without the copy's patches 174, as most of the copy lies over the paper of the control's slit; with the copy hidden in the layers, 0)
+const SHOWS_MIN = 80;                 // at that opacity, once the copy has slid out of the principal's place: the pixels where both show surface that the frame and the control differ in at least (about 120, most of the copy lying over the paper of the control's slit; at opacity 1, 63; with the copy hidden in the layers, 0: the bound lies between those and the 120)
 const THROUGH_MIN = 10000;            // and where it lies behind and in front of the principal surface (Im heights, mid-glide; about 30k where both show surface)
 const COVER_TOL = 0.005;              // and the share by which its surface (saturated pixels) may differ from the same frame at opacity 1
 const READY = 'typeof __cmwSteps === "function" && !!window.GLR';

@@ -14,7 +14,9 @@
   // - Its tolerance: REV_TOL px (the plane's pixel) times max(REV_T0, |z − p| / D), D the diagonal of S (the zoom path's:
   //   an error in a frame's z′ is divided by t, and t >= |z − p| / D where a frame's preimages reach z).
   // - It covers the view while W lies inside its Wg, the visible regions' grown box inside its S, and the view has not
-  //   zoomed in past REV_ZOOM times its scale. The steps view's key of the glides it makes ready names the table they take
+  //   zoomed in past REV_ZOOM times its scale; while one for the view is built, it serves a view zoomed in up to
+  //   revStaleZoom times its scale (REV_STALE_ZOOM, a table's error grows with the zoom): crisp lines, a little off. The
+  //   steps view's key of the glides it makes ready names the table they take
   //   (svInvKey, glideRevKey), so a view that leaves or enters a table's cover plans them again (glideRevRest), and that
   //   asks for a table.
   // - One build at a time; a view that moves during one is built for when it lands.
@@ -29,7 +31,7 @@
   // glideRevOf(b) -> the table for built step b's glide, or null (and a build asked for); glideRevKey() -> the number of
   // that table while it covers the view, else 0 (the glide plans' caches name it, so a view that leaves the table plans
   // by Newton's method again)
-  const REV_GUARD = 1.5, REV_EDGE = 1.5, REV_ZOOM = 2, REV_TOL = 0.5, REV_T0 = 0.05, REV_TS = 1024, REV_K = 10, REV_STEPS = new Set(['gamma']);
+  const REV_GUARD = 1.5, REV_EDGE = 1.5, REV_ZOOM = 2, REV_STALE_ZOOM = 100, REV_STALE_PX = 1, REV_TOL = 0.5, REV_T0 = 0.05, REV_TS = 1024, REV_K = 10, REV_STEPS = new Set(['gamma']);
   // (revFailed: the requests whose build failed or whose table does not fit the GPU, not asked for again)
   let revWorker = null, revCur = null, revWarm = null, revBusy = null, revWant = null, revSeq = 0, revWarming = false;
   const revFailed = new Set();
@@ -70,14 +72,22 @@
     const m = Math.sqrt(2 / s) + 4 / s, ex = Math.max(((A.x1 - A.x0) / 2) * (REV_EDGE - 1), m), ey = Math.max(((A.y1 - A.y0) / 2) * (REV_EDGE - 1), m);
     return { x0: A.x0 - ex, x1: A.x1 + ex, y0: A.y0 - ey, y1: A.y1 + ey };
   };
-  const revViewIn = (r) => { const A = revAreas(); return revIn(viewBox(S.srcView), r.Wg) && S.srcView.s <= r.scale * REV_ZOOM && A !== false && (!A || revIn(revGrow(A, S.srcView.s), r.S)); };
+  const revViewIn = (r, zoom = REV_ZOOM) => { const A = revAreas(); return revIn(viewBox(S.srcView), r.Wg) && S.srcView.s <= r.scale * zoom && A !== false && (!A || revIn(revGrow(A, S.srcView.s), r.S)); };
   // (the table a plan takes at the moment it is made: the warming one inside the warm jobs, else the one in use, while it
   // covers the view)
   const revFor = () => {
     if (revOff || !S.srcView || !(S.srcView.s > 0)) return null;
     if (revWarming && revWarm && revViewIn(revWarm)) return revWarm;
-    return revCur && revViewIn(revCur) ? revCur : null;
+    if (revCur && revViewIn(revCur)) return revCur;
+    // (a view zoomed in past the table's cover, a table for it asked for and not yet in: the table in use draws the frames
+    // meanwhile, lines crisp and a little off, in the place of the colour layer scaled up, whose lines are soft)
+    return revCur && (revBusy || revWant) && revViewIn(revCur, revStaleZoom(revCur)) ? revCur : null;
   };
+  // the zoom, in times its scale, that the table in use serves while one for the view is built: REV_STALE_ZOOM, less where its
+  // blend below the zoom's t0 (revBlend) would be off by more than REV_STALE_PX px there (its bound grows with the zoom), and
+  // REV_ZOOM while that blend is not yet known (a plan sets it). REV_STALE_ZOOM is held by 'held at u = 0.9 and zoomed
+  // in 100 times at the disc's rim' (steps_glide_rev_cmd.js)
+  const revStaleZoom = (r) => (r.tab.blend === undefined ? REV_ZOOM : r.tab.blend ? Math.min(REV_STALE_ZOOM, REV_STALE_PX / (0.25 * r.drift.dp * r.drift.d * r.scale)) : REV_STALE_ZOOM);
   const glideRevKey = () => { const r = revFor(); return r ? r.id : 0; };
   // (whether a table for the view is being built: a frame drawn now would be drawn without it)
   const glideRevPending = () => !revOff && !!revBusy && revViewIn(revBusy);
@@ -123,7 +133,7 @@
     revAskLast = { b, memo, q };
     return q;
   }
-  const revCovers = (r, q) => !!r && r.step === q.step && revIn(q.W, r.Wg) && revIn(q.Ae, r.S) && q.scale <= r.scale * REV_ZOOM;
+  const revCovers = (r, q, zoom = REV_ZOOM) => !!r && r.step === q.step && revIn(q.W, r.Wg) && revIn(q.Ae, r.S) && q.scale <= r.scale * zoom;
   function revStart(q) {
     const w = revWorkerOf();
     if (!w) return;
@@ -226,7 +236,7 @@
     }
     const r = revFor();
     if (r && r.tab.blend === undefined) r.tab.blend = revBlend(r, b);
-    return r && revCovers(r, q) ? r.tab : null;
+    return r && revCovers(r, q, revStaleZoom(r)) ? r.tab : null;
   }
   // Whether table r draws the frames of step b's glide below its zoom's t0 (InvOps.opBlend, Inverse.homOps), {box: its
   // S, d, dp: the bounds below} or null (Newton's method draws them): there the path is H_t = (1 − s) id + s G, G the
