@@ -16,7 +16,11 @@
 // that stopped at R (the circle of radius R lands past the view, the disc inside it does not) drew nothing, while the
 // whole plane's mesh left its cells past clipWin to it: there the copies behind showed through, wedges of the other
 // branch on a quarter of the pane. Measure: the mesh frame against the exact one, at most FRAME_FRAC of the frame more
-// than TOL levels apart, and the ring's inner radius (__cmwSvRing().r1) inside that circle.
+// than TOL levels apart, and the ring's inner radius (__cmwSvRing().r1) inside that circle; and the same view reached by
+// way of x4, whose clipWin it keeps (its right edge 0.51 past the branch point): the exact frame as well.
+// Then the log on the annulus 0.5 < |z| < 2 (with the unit circle and a segment) at x4 about w = 0, bare, at the device
+// pixel ratio 2 (#3047), u 0.4: the same ring drew a lilac spike of the other branch over the green front sheet, about
+// 800 px of SPIKE_BOX (device pixels) more than TOL levels apart; at most SPIKE_MAX.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -69,20 +73,24 @@ ok(`(control) with the ring's share by clipWin (__cmwSteps({ polarKept: 0 })), m
 // ---- x5 about -1, a fresh clipWin: the polar ring about log's branch point reaches in (#3029) ----
 {
   const S1 = 70, FRAME_FRAC = 0.005;
-  await go(`http://localhost:${PORT}/test.html?view=steps&ns=polarin${Date.now()}`);
-  await settled({ max: 30000, until: 'typeof __cmwExample === "function" && typeof __cmwSteps === "function"' });
-  await ev(`__cmwExample(${ex}); 1`);
-  await settled({ max: 20000 });
-  await ev(`(() => { try { Tour.dismissSuggestion(); } catch (e) { /* no suggestion up */ } document.querySelectorAll('.toast-x, .tl-x').forEach((x) => x.click()); return 1; })()`);
-  await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); __cmwSet('srcView', { cx: -1, cy: 0, s: ${5 * S1} }); 1`);
-  await settled({ max: 60000, until: '!__cmwClipWin().pending' });
-  for (const u of [0.4, 0.8]) {
+  // (a fresh page at the zoom s about -1, bare, its clipWin taken there)
+  const fresh = async (s) => {
+    await go(`http://localhost:${PORT}/test.html?view=steps&ns=polarin${Date.now()}`);
+    await settled({ max: 30000, until: 'typeof __cmwExample === "function" && typeof __cmwSteps === "function"' });
+    await ev(`__cmwExample(${ex}); 1`);
+    await settled({ max: 20000 });
+    await ev(`(() => { try { Tour.dismissSuggestion(); } catch (e) { /* no suggestion up */ } document.querySelectorAll('.toast-x, .tl-x').forEach((x) => x.click()); return 1; })()`);
+    await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); __cmwSet('srcView', { cx: -1, cy: 0, s: ${s} }); 1`);
+    await settled({ max: 60000, until: '!__cmwClipWin().pending' });
+  };
+  // (the exact frame and the carried meshes' at u, read: the pixels more than TOL apart, the polar ring, clipWin)
+  const pair = async (name, u) => {
     const held = async (what, tag) => { await settled({ max: 120000, until: `!!__cmwSteps().glide && Math.abs(__cmwSteps().glide.u - ${u}) < 1e-6 && __cmwSvFixed()` }); ok(what, await grab(tag), null); };
     await ev(`__cmwForceForward([]); __cmwSteps({ park: ${u} }); 1`);
-    await held(`x5, u ${u}: the exact frame is drawn`, 'exact5');
+    await held(`${name}: the exact frame is drawn`, 'exact5');
     const ep = await ev('__cmwSteps().glide.path');
     await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${u} }); 1`);
-    await held(`x5, u ${u}: the mesh frame is drawn`, 'mesh5');
+    await held(`${name}: the mesh frame is drawn`, 'mesh5');
     const mp = await ev('__cmwSteps().glide.path');
     const q = await evJson(`JSON.stringify((() => {
       const E = window.__heldPx.exact5, A = window.__heldPx.mesh5; let all = 0;
@@ -90,10 +98,52 @@ ok(`(control) with the ring's share by clipWin (__cmwSteps({ polarKept: 0 })), m
       const w = __cmwClipWin().win;
       return { all, n: E.length / 4, ring: __cmwSvRing(), clip: w, cell: (w.x1 - w.x0) / 80 };
     })())`);
-    info[`x5 about -1, u ${u}`] = Object.assign({ ep, mp }, q);
-    ok(`x5 about -1, u ${u}: the frames are the inverse pass's and the carried meshes'`, ep === 'inverse' && mp === 'mesh', { ep, mp });
+    info[name] = Object.assign({ ep, mp }, q);
+    ok(`${name}: the frames are the inverse pass's and the carried meshes'`, ep === 'inverse' && mp === 'mesh', { ep, mp });
+    ok(`${name}: the mesh frame is the exact frame, at most ${FRAME_FRAC * 100} % of it more than ${TOL} levels apart`, q.all <= FRAME_FRAC * q.n, q);
+    return q;
+  };
+  await fresh(5 * S1);
+  for (const u of [0.4, 0.8]) {
+    const q = await pair(`x5 about -1, u ${u}`, u);
     ok(`x5 about -1, u ${u}: the polar ring about log's branch point reaches in past the circle a whole-plane cell across`, !!q.ring && q.ring.r1 < q.cell, q);
-    ok(`x5 about -1, u ${u}: the mesh frame is the exact frame, at most ${FRAME_FRAC * 100} % of it more than ${TOL} levels apart`, q.all <= FRAME_FRAC * q.n, q);
   }
+  // (the same view by another path: a fresh page at x4 first, whose clipWin the view at x5 stays inside and keeps, its
+  // right edge 0.51 past the branch point: the frame the exact one as well)
+  await fresh(4 * S1);
+  await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: 0.4 }); 1`);
+  await settled({ max: 120000, until: '!!__cmwSteps().glide && Math.abs(__cmwSteps().glide.u - 0.4) < 1e-6 && __cmwSvFixed()' });
+  await ev(`__cmwSet('srcView', { cx: -1, cy: 0, s: ${5 * S1} }); 1`);
+  await settled({ max: 60000, until: '!__cmwClipWin().pending' });
+  const b = await pair('x5 about -1 by way of x4, u 0.4', 0.4);
+  ok('x5 about -1 by way of x4, u 0.4: another clipWin, its right edge past 0.3', b.clip.x1 > 0.3, b.clip);
+}
+// ---- the annulus at x4 about 0, bare, the device pixel ratio 2: no spike of the other branch (#3047) ----
+{
+  const SPIKE_BOX = { x0: 170, x1: 250, y0: 540, y1: 720 }, SPIKE_MAX = 200, u = 0.4;
+  await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
+  await loadView('steps', `polarspike${Date.now()}`, { steps: [{ type: 'log', params: { cut: 180, k: 0 }, on: true }], shapes: [{ kind: 'annulus', c: [0, 0], r1: 0.5, r2: 2 }, { kind: 'circle', c: [0, 0], r: 1 }, { kind: 'segment', a: [0.5, 0.5], b: [1.5, 1.5] }], srcView: { cx: 0, cy: 0, s: 70 } });
+  await settled({ max: 30000, until: 'typeof __cmwSteps === "function" && __cmwSteps().on && typeof __cmwForceForward === "function"' });
+  await ev("__cmwSteps({ T: 1 }); __cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSet('alpha', 1); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); 1");
+  await settled({ max: 60000, until: '(() => { const s = __cmwSteps(); return !s.moving && s.ready.ready; })()' });
+  await ev(`__cmwSet('srcView', { cx: 0, cy: 0, s: ${70 * 4} }); 1`);
+  await settled({ max: 60000, until: '!__cmwClipWin().pending' });
+  const held = async (what, tag) => { await settled({ max: 120000, until: `!!__cmwSteps().glide && Math.abs(__cmwSteps().glide.u - ${u}) < 1e-6 && __cmwSvFixed()` }); ok(what, await grab(tag), null); };
+  await ev(`__cmwForceForward([]); __cmwSteps({ park: ${u} }); 1`);
+  await held('x4 about 0 at dpr 2: the exact frame is drawn', 'exactS');
+  const ep = await ev('__cmwSteps().glide.path');
+  await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${u} }); 1`);
+  await held('x4 about 0 at dpr 2: the mesh frame is drawn', 'meshS');
+  const mp = await ev('__cmwSteps().glide.path');
+  const q = await evJson(`JSON.stringify((() => {
+    const c = document.getElementById('canvasL'), W = c.width, E = window.__heldPx.exactS, A = window.__heldPx.meshS, B = ${JSON.stringify(SPIKE_BOX)}; let box = 0;
+    for (let y = B.y0; y <= B.y1; y++) for (let x = B.x0; x <= B.x1; x++) { const i = 4 * (y * W + x); if (Math.max(Math.abs(E[i] - A[i]), Math.abs(E[i + 1] - A[i + 1]), Math.abs(E[i + 2] - A[i + 2])) > ${TOL}) box++; }
+    return { W, H: c.height, box, ring: __cmwSvRing() };
+  })())`);
+  await ev('__cmwForceForward([]); 1');
+  await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  info['x4 about 0, dpr 2'] = Object.assign({ ep, mp }, q);
+  ok('x4 about 0 at dpr 2: the frames are the inverse pass\'s and the carried meshes\', at the ratio 2 (a 1696 px wide pane)', ep === 'inverse' && mp === 'mesh' && q.W === 1696, { ep, mp, W: q.W });
+  ok(`x4 about 0 at dpr 2: no spike of the other branch, at most ${SPIKE_MAX} of SPIKE_BOX's pixels more than ${TOL} levels apart`, q.box <= SPIKE_MAX, q);
 }
 return { pass: fails.length === 0, fails, info };
