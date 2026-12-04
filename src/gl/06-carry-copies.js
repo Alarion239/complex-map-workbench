@@ -63,15 +63,18 @@
   // column's cells, which span the strip of its copies (uGap), where they would stand out past the surface they copy.
   // marked(P, f): the relief's pass's draw that marks the stencil also for the fragments a pass of the layers drops;
   // far: the far patches' draw in place of drawFarRings' without its alone pass (the principal surface's, drawFarRings
-  // with it)
-  function stencilPatches(marked, P, drawPatch, cells, ps, fs, f, u, far = null) {
+  // with it). In a pass of the relief's layers (layered) a branch point's patch draws by depth alone, behind the box's
+  // cells by the offset (f, u): the stencil's hole is the screen's, not the surface's, and where the box's cells lie in
+  // front of the patch's points (its throat behind the funnel's front wall) it would leave those points out of every
+  // layer, which the layers show through (#3045)
+  function stencilPatches(marked, P, drawPatch, cells, ps, fs, f, u, far = null, layered = false) {
     gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
     gl.stencilFunc(gl.ALWAYS, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
     marked(P, cells);
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(f, u);
     for (const p of ps) if (!p.polar.hole) marked(P, () => drawPatch(p));
-    // (bit 0 clear passes; REPLACE writes the reference's bit 1 alone, through the mask)
-    gl.stencilMask(0x02); gl.stencilFunc(gl.EQUAL, 2, 0x01); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+    // (bit 0 clear passes, or every fragment when layered; REPLACE writes the reference's bit 1 alone, through the mask)
+    gl.stencilMask(0x02); gl.stencilFunc(layered ? gl.ALWAYS : gl.EQUAL, 2, 0x01); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
     for (const p of ps) if (p.polar.hole) marked(P, () => drawPatch(p));
     if (far) far();
     else drawFarRings(P, null, fs, drawPatch, { noAlone: true }, marked);
