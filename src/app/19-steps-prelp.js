@@ -28,14 +28,17 @@
   const svLpDist = (p, b) => Math.hypot(Math.max(b.x0 - p.re, 0, p.re - b.x1), Math.max(b.y0 - p.im, 0, p.im - b.y1));
   // the accumulation points in the window win of plane b's map read on plane src (none where it cannot be planned)
   const svKeyAcc = (b, src, win) => { const plan = invPlan(src, b); try { return plan && plan.ok ? Inverse.accumulation(plan, win) : []; } catch (e) { return []; } };
-  // the singular points of plane b's glide map at t from source plane src that the grids are meshed about: its sheet key's
-  // and the accumulation points in its window, and, once plane b's pole tracks are whole (svPoleLast), their poles at t.
+  // the singular points of plane b's glide map at t from source plane src that the grids are meshed about, all on plane
+  // src: its sheet key's, the accumulation points in its window, each step's branch points and poles pulled back through
+  // the steps before it (Inverse.singular: a later step's own lie in its input plane), and, once plane b's pole tracks
+  // are whole (svPoleLast), their poles at t.
   // Unlike svSheetKeyAt it starts no step of the tracks and no seed search: the idle job's slices stay its own
   function svPreLpSing(b, t, src) {
     const k = src ? svSrcKey(svSheetKey(b, src), b) : svSheetKey(b), out = (k.sing || []).slice();
     if (!(t > 0 && t < 1)) return Object.assign(out, { per: k.per || null });
     out.per = invHomPer(src, b, t);
     out.push(...svKeyAcc(b, src, k.win));
+    try { for (const q of Inverse.singular(invPlan(src, b), k.win, ['branch', 'pole'])) out.push(q.z); } catch (e) { /* none pulled back */ }
     const L = src ? null : svPoleLast.get(b);
     if (L && L.sig === chainSig[b]) out.push(...svTracksAt(L.tr, t));
     return out;
