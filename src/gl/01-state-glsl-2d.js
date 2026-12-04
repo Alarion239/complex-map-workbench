@@ -372,7 +372,6 @@ vec2 W(float k, vec2 s) { return mapL(s); }
   // A lattice point on an edge shared by two base triangles is computed by the same expression from both sides
   // (endpoints in a canonical order), so neighbouring sub-triangles meet without cracks at any zoom.
   const BARY = `
-float onBase(vec2 a, vec2 b) { return (a.y == 0.0 && b.y == 0.0) || (a.x == 0.0 && b.x == 0.0) || (a.x + a.y == 1.0 && b.x + b.y == 1.0) ? 1.0 : 0.0; }
 vec2 edgePt(vec2 P, vec2 Q, float t) {
   bool sw = Q.x < P.x || (Q.x == P.x && Q.y < P.y);
   vec2 a = sw ? Q : P, b = sw ? P : Q;
@@ -1414,7 +1413,7 @@ uniform int uGs; uniform int uGt;${cz ? ' uniform int uCT; uniform vec2 uEdgeO;'
 ${key ? PRE_KEY_DECL + PRE_KEY_RES : ''}${centroid ? 'centroid in vec2 vP; in vec2 vPk;' + CARRY_CENTRE_DECL : 'in vec2 vP;'}${w ? ' in vec2 vW; flat in float vWm;' : ''}
 ${cz ? CAUCHY_CORE('sw', 'uCEdges') + CARRY_W : ''}${pre ? 'uniform int uPreZ; flat in float vCart;\n' + PRE_SRC : ''}${w ? CINV : ''}${clip ? 'in float vSide;\nflat in float vSideTol;\n' : ''}out vec4 o;
 void main() {
-${clip ? '  if (vSide < -vSideTol) discard;\n' : ''}  vec2 sa = ${pre ? 'uPreZ == 1 || (vCart > 0.5 && vCart < 1.5) ? vP : vCart > 1.5 ? preInv(vP) : preSrc(vP)' : 'vP'};${centroid ? CARRY_CENTRE_FS : ''}${LIP_YIELD_FS}
+${clip ? '  if (vSide < -vSideTol) discard;\n' : ''}  vec2 sa = ${pre ? 'uPreZ == 1 || (vCart > 0.5 && vCart < 1.5) ? vP : vCart > 1.5 ? preInv(vP) : preSrc(vP)' : 'vP'};${centroid ? CARRY_CENTRE_FS : ''}${LIP_YIELD_AT(centroid ? 'vPk' : 'sa')}
 ${key ? (centroid ? '  {\n  vec2 sa = vPk;\n' : '') + PRE_KEY + '  if (uKRes.x == 1) { o = vec4(sa - 0.5 * (uKWin.xy + uKWin.zw), 0.0, 0.0); return; }\n' + (centroid ? '  }\n' : '') : ''}${cz ? `  bool cz = uCT >= 0;
   vec2 sw = carryW(sa);
   o = vec4(cz ? cauchyCol(sa, sa - uEdgeO, sw) : dcolor(sw), 1.0);` : `  o = vec4(${centroid ? `dcolorK(${id ? 'sa' : 'chainRange(sa, uGs, uGt)'}, sa, ext)` : `dcolor(${w ? 'vWm > 1.5 ? cinv(vW) : vWm > 0.5 ? vW : preSrc(vW)' : id ? 'sa' : 'chainRange(sa, uGs, uGt)'})`}, 1.0);`}
