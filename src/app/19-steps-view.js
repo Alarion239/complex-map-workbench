@@ -785,14 +785,21 @@
   // A carry whose places have no period and not plain has both rings alone: a point of plane s outside the box and the
   // pole patches is drawn by the rings and nothing else, so the draw puts their cells there in front of the box where
   // they are nearer (uAlone). Places with a period keep the stencil, which shows the box's points where others share them.
-  const LAND_FAR_NEAR = 4, LAND_FAR_REACH = 1000, LAND_FAR_LAP = 1.002;
+  // Places with a period Q whose heights have none (ln |z| carried from z: each copy z + kQ of the box is a sheet of
+  // its own, over the same places) have their inner ring reach LAND_FAR_COPIES half-periods at least, so the first
+  // copies on each side of the box lie in its cells (at more points a side, svLandCoverRing), and it covers the outer
+  // ring (cover: drawFarRings). The outer ring's cells span up to a period across it there, and a glide's exponential
+  // turns each into a wedge about its asymptotic value; with the box's half-width under the half-period (zoomed in, or
+  // early in a glide, whose period is long), every copy past the usual reach would be the outer ring's.
+  // (svLandFarCover false, a test hook's: the rings by the box alone, drawn together)
+  const LAND_FAR_NEAR = 4, LAND_FAR_REACH = 1000, LAND_FAR_LAP = 1.002, LAND_FAR_COPIES = 4;
   const svLandFar = (src, carry = null) => {
     const w = src.x1 - src.x0, h = src.y1 - src.y0, x = (src.x0 + src.x1) / 2, y = (src.y0 + src.y1) / 2, r = Math.min(w, h) / 2;
-    const R = LAND_FAR_NEAR * r, outer = [x, y, R, LAND_FAR_REACH * Math.max(w, h)], inner = [x, y, r, LAND_FAR_LAP * R];
-    const P = carry && svLandPeriod(carry, src), half = P ? CX.abs(P) / 2 : Infinity, alone = !!carry && !carry.plain && !P && !svLandPeriod(carry, src, false);
+    const P = carry && svLandPeriod(carry, src), Q = carry && !P ? svLandPeriod(carry, src, false) : null, cover = !!Q && svLandFarCover, half = P ? CX.abs(P) / 2 : Infinity, alone = !!carry && !carry.plain && !P && !Q;
+    const R = Math.max(LAND_FAR_NEAR * r, cover ? (LAND_FAR_COPIES * CX.abs(Q)) / 2 : 0), outer = [x, y, R, LAND_FAR_REACH * Math.max(w, h)], inner = [x, y, r, LAND_FAR_LAP * R];
     const dup = half < R ? [-P.im / (2 * half), P.re / (2 * half), Math.sqrt(R * R - half * half), 1] : null, mark = (ring) => (alone ? Object.assign(ring, { alone }) : ring);
     const walls = carry && !dup ? svLandFarWalls(carry, outer, !!(carry.copies && carry.copies.length)) : null;
-    return [mark(inner), dup ? Object.assign(outer, { dup }) : mark(walls ? Object.assign(outer, { walls }) : outer)];
+    return [cover ? svLandCoverRing(inner) : mark(inner), dup ? Object.assign(outer, { dup }) : mark(walls ? Object.assign(outer, { walls }) : outer)];
   };
   // the glide between planes a and b at x: (a, b, u, the map of the z-plane's shapes along h_{b,u}, and near, the nearer
   // plane, whose title and key the pane shows). The regions' fill and stroke do not switch at near: each blends its own
@@ -1652,8 +1659,8 @@
       const oldRes = smd && smd.old ? smRes(smd.old) : null, stand = oldRes ? { box: smd.old.guardBox, res: oldRes } : null;
       fixed.push(x);
       const fx = F && !src ? carryFix(x, map) : null;
-      const ps = !src && x === SV_ALL && ring && ring.polar ? svPolarSkip(r, ring, fx) : x === SV_ALL && !(src && ring) ? svPreLpAll(r, pres, fx, svOpacity() < 1 ? key : null) : null, pb = x.pre ? { behind: SV_POLAR_BEHIND / 2, own: SV_PRE_OWN } : { own };
-      draws.push(Object.assign({ res: r.meshRes, L: SV_CARRY_L, skip: x.pre ? svPreSkip(r, x.box, fx, svOpacity() < 1 ? key : null) : src && x === SV_ALL && ring ? (svPolarSkip(r, ring, null) || {}).skip : ps ? ps.skip : fx ? fx.skip : null, stand }, pb));
+      const ps = !src && x === SV_ALL && ring && ring.polar ? svPolarSkip(r, ring, fx) : x.pre ? svPreSkip(r, x.box, fx, svOpacity() < 1 ? key : null) : x === SV_ALL && !(src && ring) ? svPreLpAll(r, pres, fx, svOpacity() < 1 ? key : null) : null, pb = x.pre ? { behind: SV_POLAR_BEHIND / 2, own: SV_PRE_OWN } : { own };
+      draws.push(Object.assign({ res: r.meshRes, L: SV_CARRY_L, skip: x.pre ? ps && ps.skip : src && x === SV_ALL && ring ? (svPolarSkip(r, ring, null) || {}).skip : ps ? ps.skip : fx ? fx.skip : null, stand }, pb));
       if (fx && fx.extraRes) draws.push(Object.assign({ res: fx.extraRes, L: 1, skip: ps ? ps.extra : null, stand }, pb));
     }
     if (F && fixed.length) svWantFix(F, map, fixed);
