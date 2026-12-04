@@ -38,7 +38,7 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 await view(1200, 800, false, false);
 const names = exampleNames();
 const { hold } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
-const { holdIdle, runIdle } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'idle_queue.js'), 'utf8'))({ ev });
+const { holdIdle, runIdle, idleEnds } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'idle_queue.js'), 'utf8'))({ ev, sleep });
 // the calls of the named methods of target (a page expression) whose stack holds every one of the frames named, kept in
 // the page as window[into]: each a line "name at < ... <" of the stack's first frames
 const GL_CREATES = ['createTexture', 'createBuffer', 'createVertexArray'];
@@ -95,7 +95,9 @@ const ready = async () => { await settled({ max: 30000, until: 'typeof __cmwExam
   // (the two glides' tracks whole, and the idle job done; from here on the idle moments are the test's own: each
   // callback asked for is queued, and run with 50 ms left)
   await ev('__cmwSvKey(1, 0.5, true), __cmwSvKey(2, 0.5, true), 1');
-  await settled({ max: 30000, panes: false, until: '!__cmwSvKey().busy' });
+  // (the idle job ends first, as long as its slices go on: a job still running keeps the idle moments it asked for before they were held, which the test cannot take)
+  const ended = await idleEnds();
+  ok('the idle job ends before the test takes the idle moments', ended.ok, ended);
   await holdIdle();
   // (a step put between the King's two: plane 1's chain is the same)
   await ev(`__cmwAddStep('mul', { c: '1' }, 1), 1`);
