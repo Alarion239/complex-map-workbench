@@ -65,8 +65,8 @@ const REF_PX = 1200, REF_NONE = 0.01, REF_COPY = 0.2, REF_MIN_N = 300, REF_APART
 // (the reference reads plane b's Phase colour at REF_PHASE_R of the frame's smaller half-side from its 0, at each value's
 // argument: the colour is arg w's alone, within 4 levels along a ray from 20 to 300 px, rvA measured)
 const REF_PHASE_R = 0.6;
-// (at opacity 1 the meshes draw into the canvas's samples, and a pixel across a base triangle's edge keeps the centroid
-// read (CARRY_CENTRE_FS): measured off the seam 1 of 378 pixels on the square root; on the seam none of 295, 307 and
+// (at opacity 1 the meshes draw into the canvas's samples, and a pixel past a triangle's edge moves its centroid read
+// to the centre (CARRY_CENTRE_FS): measured off the seam 1 of 378 pixels on the square root; on the seam none of 295, 307 and
 // 309 off the blend. A pixel count, not FRAC, which allows none of about 300; without the strips the seam has 44, 9 and
 // 33 pixels off the blend (15 %, 2.9 % and 11 %), the controls' count, and with the read 3 px off (sa += 3 dFdx(vP))
 // the square root's band 107 pixels and its seam 5. The band on the square root alone, the seam's REF_SEAM_PX pixels
@@ -353,11 +353,23 @@ const zoomAbout = async (at, z) => {
   ok(`${c.example} ×${LOG_ZOOM} without the preimage grids: the strips on the principal's lips make at most ${FRAC * 100} % of the frame more than ${TOL} levels further from the exact frame than the frame without strips`, z.coarseWorse <= FRAC, z);
   ok(`${c.example} ×${LOG_ZOOM} (control): without the preimage grids, strips on every lip of every sheet (__cmwSteps({ strip: 2 })) make more than ${CONTROL_MIN_FRAC * 100} % of it`, z.coarseWorseAll > CONTROL_MIN_FRAC, z);
 }
+// the pixels within R css px of the screen point of w = at in plane L, and those of them more than tol levels apart
+// (largest channel) in the held frames e and m: { n, over, path (the glide's now), win }
+const offNear = (e, m, at, R, tol) => evJson(`JSON.stringify((() => {
+    const cv = document.getElementById('canvasL'), rc = cv.getBoundingClientRect(), k = cv.width / rc.width, W = cv.width, H = cv.height;
+    const E = __heldPx[${JSON.stringify(e)}], M = __heldPx[${JSON.stringify(m)}], p = __cmwW2S('L', ${at[0]}, ${at[1]}), cx = (p[0] - rc.left) * k, cy = (p[1] - rc.top) * k, R = ${R} * k;
+    let n = 0, over = 0;
+    for (let y = Math.max(0, Math.floor(cy - R)); y < Math.min(H, Math.ceil(cy + R)); y++) for (let x = Math.max(0, Math.floor(cx - R)); x < Math.min(W, Math.ceil(cx + R)); x++) {
+      if (Math.hypot(x - cx, y - cy) > R) continue;
+      const i = 4 * (y * W + x); n++;
+      if (Math.max(Math.abs(E[i] - M[i]), Math.abs(E[i + 1] - M[i + 1]), Math.abs(E[i + 2] - M[i + 2])) > ${tol}) over++;
+    }
+    return { n, over, path: __cmwSteps().glide.path, win: __cmwSteps().win };
+  })())`);
 // The logarithm at opacity 1, RING_ZOOM times about w = 0, where the base triangles are small on screen and their edges
 // cross the rings' edges often: within RING_R px of w = 0, at most RING_MAX pixels of the mesh frame more than TOL off
-// the exact frame. A pixel past a base triangle's edge moves its centroid read to the centre too, unless the quad's w
-// jumps there, as across a lip (CARRY_CENTRE_FS). Measured 0 of 11 287 pixels; with the read kept at the centroid past
-// every base triangle's edge, 76
+// the exact frame. A pixel past an edge, a base triangle's too, moves its centroid read to the centre (CARRY_CENTRE_FS).
+// Measured 0 of 11 287 pixels; with the read kept at the centroid past every base triangle's edge, 76
 const RING_ZOOM = 4, RING_R = 60, RING_MAX = 10;
 {
   const c = CUTS.find((x) => x.example === 'Logarithm of an annulus'), ex = names.indexOf(c.example);
@@ -370,20 +382,30 @@ const RING_ZOOM = 4, RING_R = 60, RING_MAX = 10;
   const exactPath = await ev('__cmwSteps().glide.path');
   await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${GLIDE_U} }); 1`);
   await keep(`${c.example} ×${RING_ZOOM} at opacity 1: the mesh frame is drawn`, 'rmesh');
-  const g = await evJson(`JSON.stringify((() => {
-    const cv = document.getElementById('canvasL'), rc = cv.getBoundingClientRect(), k = cv.width / rc.width, W = cv.width, H = cv.height;
-    const E = __heldPx.rexact, M = __heldPx.rmesh, p = __cmwW2S('L', 0, 0), cx = (p[0] - rc.left) * k, cy = (p[1] - rc.top) * k, R = ${RING_R} * k;
-    let n = 0, over = 0;
-    for (let y = Math.max(0, Math.floor(cy - R)); y < Math.min(H, Math.ceil(cy + R)); y++) for (let x = Math.max(0, Math.floor(cx - R)); x < Math.min(W, Math.ceil(cx + R)); x++) {
-      if (Math.hypot(x - cx, y - cy) > R) continue;
-      const i = 4 * (y * W + x); n++;
-      if (Math.max(Math.abs(E[i] - M[i]), Math.abs(E[i + 1] - M[i + 1]), Math.abs(E[i + 2] - M[i + 2])) > ${TOL}) over++;
-    }
-    return { n, over, path: __cmwSteps().glide.path, win: __cmwSteps().win };
-  })())`);
+  const g = await offNear('rexact', 'rmesh', [0, 0], RING_R, TOL);
   g.exactPath = exactPath;
   info[`${c.example} ×${RING_ZOOM} about w = 0, opacity 1`] = g;
   ok(`${c.example} ×${RING_ZOOM} about w = 0 at opacity 1: within ${RING_R} px of w = 0, at most ${RING_MAX} pixels of the mesh frame more than ${TOL} levels off the exact frame`, g.exactPath === 'inverse' && g.path === 'mesh' && g.n > 0 && g.over <= RING_MAX, g);
+}
+// The square root then 1.2 z at opacity 1, colour from plane 1 (the root's w), the thread parked at BRANCH_X on the
+// glide into plane 2, whose step draws no strips: within BRANCH_R px of the branch point's image (w = 0), at most
+// BRANCH_MAX pixels of the mesh frame more than BRANCH_TOL levels off the exact frame. There w changes by more than
+// half of |w| over a pixel's steps with no lip about, and a pixel past a base triangle's edge reads at the centre all
+// the same (CARRY_CENTRE_FS). Measured 16; with the read kept at the centroid past a base triangle's edge wherever w
+// changes so, 50
+const BRANCH_X = 1.4, BRANCH_R = 80, BRANCH_TOL = 40, BRANCH_MAX = 33;
+{
+  const c = { example: 'Square root then 1.2 z', state: { steps: [{ type: 'root', params: { n: 2, cut: 180 }, on: true }, { type: 'mul', params: { c: '1.2' }, on: true }] } };
+  await open(c, -1, 'regbranch');
+  await ev(`__cmwSet('alpha', 1); __cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); __cmwSteps({ scope: 'all', surf: 'plane', park: ${BRANCH_X} }); 1`);
+  await keep(`${c.example} at opacity 1: the exact frame is drawn`, 'bexact');
+  const exactPath = await ev('__cmwSteps().glide.path');
+  await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${BRANCH_X} }); 1`);
+  await keep(`${c.example} at opacity 1: the mesh frame is drawn`, 'bmesh');
+  const g = await offNear('bexact', 'bmesh', [0, 0], BRANCH_R, BRANCH_TOL);
+  Object.assign(g, { exactPath, b: await ev('__cmwSteps().glide.b'), T: await ev('__cmwSteps().T') });
+  info[`${c.example} by the branch point, opacity 1`] = g;
+  ok(`${c.example} at opacity 1, on the glide into plane 2: within ${BRANCH_R} px of the branch point's image, at most ${BRANCH_MAX} pixels of the mesh frame more than ${BRANCH_TOL} levels off the exact frame`, g.exactPath === 'inverse' && g.path === 'mesh' && g.b === 2 && g.n > 0 && g.over <= BRANCH_MAX, g);
 }
 // At opacity 1 the strips blend into the frame itself (__cmwSet('alpha', 1): no layers), by their cover, and leave the
 // blend as they found it, the frame's premultiplied over (ONE, ONE_MINUS_SRC_ALPHA), for the draws after them (#2916).
