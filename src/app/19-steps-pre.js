@@ -273,13 +273,15 @@
     }
     if (!P || P.res !== r.meshRes) P = r.preSkip = { res: r.meshRes, skip: null };
     P.skip = svSkipSet(P.skip, r.meshRes, flags);
-    // (the fix-up's pieces: [ax, ay, bx, by, cx, cy] a piece, on the plane, each inside its triangle)
+    // (the fix-up's pieces: [ax, ay, bx, by, cx, cy] a piece, on the plane, each inside its triangle; their skip made
+    // for the same pieces set anew, not made again)
+    const was = ex && P.extraRes === fx.extraRes ? P.extra : null;
     P.extraRes = ex ? fx.extraRes : null;
     P.extra = null;
     if (ex) {
       const m6 = ex.length / 6, fe = new Float32Array(m6);
       for (let t = 0; t < m6; t++) if (out(ex.subarray ? ex.subarray(6 * t, 6 * t + 6) : ex.slice(6 * t, 6 * t + 6))) fe[t] = 1;
-      P.extra = GLR.createSkip(fx.extraRes, fe);
+      P.extra = svSkipSet(was, fx.extraRes, fe);
     }
     P.key = key;
     return P;
