@@ -345,12 +345,13 @@
     // (a press while the wait runs cancels it: on the button that shows it, that is all; elsewhere the new glide waits instead)
     const btn = i > from ? SV.els.next : SV.els.prev;
     if (svGateSwitch(btn)) return;
-    // (from rest, the motion's frames may be drawn ahead while it waits; a press during a motion retargets it live)
-    const ms = per * Math.min(2, Math.max(0.35, Math.abs(i - from))), M = moving ? null : svDepartMotion(from, i, ms);
+    // (from rest, the motion's frames may be drawn ahead while it waits; a press during a motion retargets it live. G: the
+    // steps it glides, which the wait is for; none for an All-at-once glide, svReady's G)
+    const ms = per * Math.min(2, Math.max(0.35, Math.abs(i - from))), M = moving ? null : svDepartMotion(from, i, ms), G = M && M.span ? null : svGlideSteps(from, i);
     if (svAhead && (!M || svAhead.key !== svAheadKey(paneL, M))) svAheadDrop();
     // (the Landscape steps a plane at a time, with no frames between planes: an arrow or a plane of the strip there waits
     // for nothing, and no wait holds back its at-rest refinement)
-    if (SV.surf !== 'land' && svGateNeeded(M)) { svGated(btn, () => svGo(i), M); return; }
+    if (SV.surf !== 'land' && svGateNeeded(M, G)) { svGated(btn, () => svGo(i), M, null, G); return; }
     SV.span = svSpanOf(from, i);
     SV.anim = { from, to: i, t0: performance.now(), ms, warp: M && M.warp };
     draft = null; probe = null;
@@ -3415,14 +3416,15 @@
   // part of it (GLR's offView). The warm draw, the REPT draw and the redraw are parts with nothing counted inside them,
   // one unit done or not, marked whole (the Play gate's ring shows them as unknown, svGateFill). total is 0 only while
   // the GPU layer or the chain is not up; ready is true only when done = total > 0; rest: the same without the inverse
-  // part. Programs counted that no job asks for any more (the jobs were dropped when what svInvKey names changed, or a
+  // part. G: the steps of the glides the wait is for (svGlideSteps), null for any (a Play's): with G, the inverse part
+  // counts those glides and the planes they land on alone (svInvList's G). Programs counted that no job asks for any more (the jobs were dropped when what svInvKey names changed, or a
   // program was evicted after its job) are queued again, unless peek (a read that starts no work: the test hook's)
   // (test hooks: svJobsHold names what counts as unfinished: true, the three idle jobs, or a list of this gauge's part names, as __cmwSteps's
   // holdJobs says; the warm draw also while svWarmHold is set; the Play gate's message names the first part not done, svGateMissing)
   let svJobsHold = null, svWarmHold = false;
   const svJobsHoldSet = (on) => { svJobsHold = Array.isArray(on) ? on : on ? true : null; };
   const svWarmHoldSet = (on) => { svWarmHold = !!on; };
-  function svReady(M, peek = false) {
+  function svReady(M, peek = false, G = null) {
     const parts = {};
     if (!GLR.ok || !GLR.progStatus || nSteps() < 1) return { done: 0, total: 0, parts, ready: false };
     const held = (k) => svJobsHold === true ? k === 'poles' || k === 'ring' || k === 'meshes' : !!svJobsHold && svJobsHold.includes(k);
@@ -3443,7 +3445,7 @@
     // held between planes, or a glide under way, is ready when its own programs are, which its frame asks for itself)
     if (!svMoving()) {
       let inv = { done: 0, total: 0 };
-      try { inv = GLR.inverseWarmup ? GLR.inverseWarmup(svInvList()) : inv; } catch (e) { svInvStates = []; }
+      try { inv = GLR.inverseWarmup ? GLR.inverseWarmup(svInvList(G)) : inv; } catch (e) { svInvStates = []; }
       parts.inverse = inv;
       if (!peek && inv.done < inv.total && !svInvFlushing && (!svInvJobs.length || svInvWarmKey !== svInvKey())) svPrestartInv();
       done += inv.done;

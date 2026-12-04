@@ -43,6 +43,8 @@
   let svInvWarmOff = false;
   const svInvWarmOffSet = (on) => { svInvWarmOff = !!on; svInvStates = null; if (on) svInvJobs = []; };
   const svInvKey = () => `${chainSig[nSteps()]}|${SV.surf}|${SV.scope}|${svT()}|${S.dc}|${Math.round(SV.g.x)}|${glideRevWarmKey()}:${glideRevKey()}`;
+  // the index in planes P of the plane the thread is at
+  const svPlaneShown = (P) => Math.max(0, Math.min(P.length - 1, Math.round(SV.g.x)));
   // the glides the jobs make ready, [{b, u}]: each part of the glides Play plays from the plane shown, in order to the last
   // plane (each plane ahead's step glides into it), then of the glide back, at most SV_INV_WARM_MAX; [] where there are no
   // jobs (the Landscape, which draws no frames between planes: a program linking there would redraw its pane after the
@@ -50,7 +52,7 @@
   function svInvGlides() {
     const globe = SV.surf === 'sphere', out = [];
     if (svInvWarmOff || (!globe && !svFlatSurf(true)) || !paneL || !GLR.inverseState || nSteps() < 1) return out;
-    const P = svPlanes(), j = Math.max(0, Math.min(P.length - 1, Math.round(SV.g.x)));
+    const P = svPlanes(), j = svPlaneShown(P);
     for (const b of new Set([...P.slice(j + 1), P[j]])) {
       if (b && !isDeriv(b)) for (const u of svGlideParts(b)) out.push({ b, u });
     }
@@ -62,17 +64,13 @@
   const SV_INV_MASK = { viewKind: 'flat', look: { alphaOwn: 1 } };
   function svInvMaskLand() {
     if (svInvWarmOff || SV.surf !== 'plane' || !lFlat() || !paneL || !GLR.inverseRequest || nSteps() < 1 || !svMaskOn(SV.scope)) return false;
-    const P = svPlanes(), j = Math.max(0, Math.min(P.length - 1, Math.round(SV.g.x))), last = P[P.length - 1];
+    const P = svPlanes(), j = svPlaneShown(P), last = P[P.length - 1];
     return P.length - 1 > j && svColoured(last) && !isDeriv(last);
   }
-  // whether links are slow (GLR.slowLinks: Direct3D's FXC links each inverse program on the CPU, in seconds to minutes):
-  // there svReady counts the next glide's programs alone, so a press waits for its own glide's, and the jobs make the rest
-  // of Play's glides and landings ready after them, put off behind the gate
-  const svInvSlow = () => !!(GLR.slowLinks && GLR.slowLinks());
   // the planes Play lands on whose glides the jobs make ready (svInvGlides' planes ahead of the one shown), as offsets from
   // the plane shown, nearest first
   function svInvLandOffsets() {
-    const P = svPlanes(), j = Math.max(0, Math.min(P.length - 1, Math.round(SV.g.x)));
+    const P = svPlanes(), j = svPlaneShown(P);
     return [...new Set(svInvGlides().map((g) => P.indexOf(g.b) - j).filter((d) => d > 0))];
   }
   // the planes the jobs draw at rest after the glides' (svPrestartInv): of the planes `near` the one shown (offsets; by
@@ -81,7 +79,7 @@
   // test hook's warmInv: false)
   function svRestWarmPlanes(near = [1, -1]) {
     if (svInvWarmOff || SV.surf !== 'plane' || !lFlat() || !paneL || !GLR.inverseState || nSteps() < 1) return [];
-    const P = svPlanes(), j = Math.max(0, Math.min(P.length - 1, Math.round(SV.g.x)));
+    const P = svPlanes(), j = svPlaneShown(P);
     return near.map((d) => P[j + d]).filter((k) => k != null && !svColoured(k) && !isDeriv(k));
   }
   // the scope not shown, and the jobs that link its programs at rest, as no pane's yet (GLR's offView): under Inside regions
@@ -105,7 +103,7 @@
     svInvWarmKey = svInvKey();
     // (the planes Play lands on are svReady's too, land: a press behind the gate waits for them; the plane before the one
     // shown is not)
-    const land = svInvLandOffsets(), whole = !svInvSlow(), landed = new Set(whole ? svRestWarmPlanes(land) : []), mask = /** @type {any[]} */ (svInvMaskLand() ? [{ mask: true, land: whole }] : []);
+    const P = svPlanes(), land = svInvLandOffsets(), landed = new Set(svRestWarmPlanes(land)), mask = /** @type {any[]} */ (svInvMaskLand() ? [{ mask: true, land: true, b: P[P.length - 1] }] : []);
     svInvJobs = /** @type {any[]} */ (svInvGlides().map((g) => ({ b: g.b, u: g.u, asked: false }))).concat(mask, svRestWarmPlanes([...new Set([1, ...land, -1])]).map((k) => ({ b: k, u: null, asked: false, land: landed.has(k) })), svOtherScopeJobs());
     svInvQueuedAt = performance.now();
     svInvReadyAt = 0;
@@ -163,15 +161,17 @@
   // read true
   let svInvStates = null, svInvStatesKey = null;
   const svInvListKey = () => `${svInvKey()}|${svOpacity()}|${S.sheets ? 1 : 0}|${S.shapes.map((x) => `${x.id}:${x.kind}:${x.expr || ''}:${x.visible === false ? 0 : 1}:${shapeStage(x)}`).join(',')}`;
-  function svInvList() {
+  function svInvList(G = null) {
     const key = svInvListKey();
-    if (svInvStates && svInvStatesKey === key) return svInvStates;
-    const globe = SV.surf === 'sphere', sts = [], G = svInvGlides(), whole = !svInvSlow();
-    for (const g of whole ? G : G.filter((x) => x.b === G[0].b)) { const f = svInvFrame(g.b, g.u, globe); if (f) sts.push(...f.sts); }
-    if (whole) for (const k of svRestWarmPlanes(svInvLandOffsets())) sts.push(...svRestWarmFrame(k).sts);
-    if (whole && svInvMaskLand()) sts.push(SV_INV_MASK);
-    svInvStatesKey = key;
-    return (svInvStates = sts);
+    if (!svInvStates || svInvStatesKey !== key) {
+      const globe = SV.surf === 'sphere', all = [], P = svPlanes();
+      for (const g of svInvGlides()) { const f = svInvFrame(g.b, g.u, globe); if (f) for (const st of f.sts) all.push({ b: g.b, st }); }
+      for (const k of svRestWarmPlanes(svInvLandOffsets())) for (const st of svRestWarmFrame(k).sts) all.push({ b: k, st });
+      if (svInvMaskLand()) all.push({ b: P[P.length - 1], st: SV_INV_MASK });
+      svInvStatesKey = key;
+      svInvStates = all;
+    }
+    return (G ? svInvStates.filter((x) => G.includes(x.b)) : svInvStates).map((x) => x.st);
   }
   // the next job of svPrestartInv's in an idle moment: its programs asked for, or, once they are ready, its frame drawn.
   // The jobs wait for the rest of svReady (svReady's rest: all but their own part, which waits for them), and while a
@@ -179,6 +179,10 @@
   // they prepare (the others wait for it). A job whose programs still link is looked at again every SV_INV_WARM_AGAIN_MS
   // for as long as they take
   const SV_INV_WARM_AGAIN_MS = 250;
+  // whether job waits while a press waits behind the gate (SV.gate): the scope not shown's, a plane's frame at rest that no
+  // glide the jobs make ready lands on (land), and, for a wait for the glides through steps G (SV.gate.G, a step's press),
+  // a job of a step outside G
+  const svInvPutOff = (job) => !!SV.gate && (!!job.scope || (job.u == null && !job.land) || (!!SV.gate.G && !SV.gate.G.includes(job.b)));
   function svInvWarmNext() {
     if (!svInvJobs.length) { glideRevWarmed(); return; }
     const key = svInvWarmKey;
@@ -191,14 +195,14 @@
       if (!svInvReadyAt) svInvReadyAt = now;
       const wait = SV.gate ? 0 : Math.max(svInvQueuedAt, svInvReadyAt, lastInputT) + SV_WARM_IDLE_MS - now;
       if (wait > 0) { setTimeout(svInvWarmNext, Math.max(wait, SV_INV_WARM_AGAIN_MS)); return; }
-      const job = svInvJobs[0], globe = SV.surf === 'sphere', T = svT();
-      // (a plane's frame at rest that Play does not land on and the scope not shown's jobs are put off while a press waits
-      // behind the gate)
-      if (SV.gate && (job.scope || (job.u == null && !job.land))) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
+      // (the first job a press waiting behind the gate does not put off, svInvPutOff, ahead of those it does)
+      const at = svInvJobs.findIndex((j) => !svInvPutOff(j));
+      if (at < 0) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
+      const job = svInvJobs[at], globe = SV.surf === 'sphere', T = svT(), done = () => svInvJobs.splice(svInvJobs.indexOf(job), 1);
       // (the regions' mask's program: asked for until it has linked; the scope not shown's as no pane's yet)
       if (job.mask) {
         if (GLR.inverseRequest(1, 'flat', !!job.scope) === 'pending') { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
-        svInvJobs.shift();
+        done();
         svInvWarmNext();
         return;
       }
@@ -207,20 +211,20 @@
         const r = glideRevWarmJob(() => svRestWarmFrame(job.b, job.scope));
         if (!job.asked) { if (r.sts.length) GLR.inverseWarmup(r.sts, { start: true }); job.asked = true; svInvWarmNext(); return; }
         if (r.sts.some((x) => GLR.inverseState(x) === 'pending')) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
-        svInvJobs.shift();
+        done();
         if (glideRevWarmJob(() => svRestWarmDraw(job.b, r, { open: false, offView: !!job.scope }, !!job.scope)) && GLR.gpuDone) { svInvFlushing = true; GLR.gpuDone().then(() => { svInvFlushing = false; svInvWarmNext(); }); return; }
         svInvWarmNext();
         return;
       }
       const f = glideRevWarmJob(() => svInvFrame(job.b, job.u, globe, job.scope)), h = f && f.h;
       let next = 0;
-      if (!f) svInvJobs.shift();
+      if (!f) done();
       else if (!job.asked) { GLR.inverseWarmup(f.sts, { start: true }); job.asked = true; }
       else {
         const st = f.sts.map((x) => GLR.inverseState(x)), w = GLR.inverseWarmup(f.sts);
         if (st.includes('pending') || w.done < w.total) next = SV_INV_WARM_AGAIN_MS;
         else {
-          svInvJobs.shift();
+          done();
           // (the frame's commands flushed, and the next job only once the GPU has run them (GLR.gpuDone's fence, polled,
           // never waited on): left in the queue they would run in the first glide frame's copy to its pane)
           if (!globe && st.every((x) => x === 'ready')) {
@@ -236,4 +240,12 @@
       }
       if (next) setTimeout(svInvWarmNext, next); else svInvWarmNext();
     });
+  }
+  // the steps a glide from place x0 to x1 goes through: the stage b of each plane it reaches past its first one, so the
+  // glide from the plane before it into b (svBetween's), one step at a time
+  function svGlideSteps(x0, x1) {
+    const P = svPlanes(), out = [];
+    const k0 = Math.max(0, Math.floor(Math.min(x0, x1) + SV_REST_U)), k1 = Math.min(P.length - 1, Math.ceil(Math.max(x0, x1) - SV_REST_U));
+    for (let k = k0 + 1; k <= k1; k++) out.push(P[k]);
+    return out;
   }

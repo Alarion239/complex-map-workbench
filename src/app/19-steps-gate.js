@@ -18,9 +18,9 @@
   const SV_WAIT_SAY_STEP = 0.1;
   // What a glide needs before its first frame: the chain's programs linked, the carried colour's warm draw made and the idle
   // jobs of svReady (the pole tracks, the ring, the meshes) finished, so no frame is shown that a job would redraw. No GPU
-  // layer: nothing to prepare
-  function svGateNeeded(M) {
-    return !svGateOff && !!(GLR.ok && GLR.progStatus) && !svReady(M).ready;
+  // layer: nothing to prepare. G: the steps of the glides it starts (svReady's G), null for a Play
+  function svGateNeeded(M, G = null) {
+    return !svGateOff && !!(GLR.ok && GLR.progStatus) && !svReady(M, false, G).ready;
   }
   // the test hook's switch for suites that watch what follows the wait (the link-hold) without it
   let svGateOff = false;
@@ -31,11 +31,12 @@
   const svGateDraws = () => !!SV.gate && svFlatSurf() && lFlat() && svT() === 0 && Math.round(SV.g.x) === 0 && Math.abs(SV.g.x) < SV_REST_U;
   // start() now, or once the chain is prepared; btn is the control the wait shows on, M the motion start() starts from
   // rest (its frames drawn ahead, svAheadPart), or none; was: the wait this one starts again (Retry), whose ring it keeps
-  // (svWaitLook's fill and said, and the frames' start, aheadFrom)
-  function svGated(btn, start, M, was = null) {
+  // (svWaitLook's fill and said, and the frames' start, aheadFrom); G: the steps of the glides start() starts (svReady's
+  // G), null for a Play
+  function svGated(btn, start, M, was = null, G = null) {
     if (SV.gate) return;
-    if (!svGateNeeded(M)) { start(); return; }
-    SV.gate = { btn, start, M, t0: performance.now(), timer: 0, hung: false, shown: false, toast: null, keep: null };
+    if (!svGateNeeded(M, G)) { start(); return; }
+    SV.gate = { btn, start, M, G, t0: performance.now(), timer: 0, hung: false, shown: false, toast: null, keep: null };
     GLR.carryHold(true);
     if (was) Object.assign(SV.gate, { fill: was.fill, said: was.said, aheadFrom: was.aheadFrom });
     svPrestartSoon(0);
@@ -47,9 +48,9 @@
   function svGateRetry() {
     const g = SV.gate;
     if (!g) return;
-    const { btn, start, M } = g;
+    const { btn, start, M, G } = g;
     svGateEnd(true);
-    svGated(btn, start, M, g);
+    svGated(btn, start, M, g, G);
     // (its line is said on the next poll, a task after svGateEnd emptied the live region, so the write is a change a screen
     // reader announces)
     if (SV.gate) { SV.gate.shown = true; SV.gate.sayAgain = true; svGateSync(); }
@@ -90,7 +91,7 @@
   // SV_GATE_PREP_SHARE and the frames fill what is left of it, from where it stood when they started (g.aheadFrom): from
   // 0 when all else was ready at once, so that the ring reads the share of the frames made
   function svGateFill(g) {
-    const r = svReady(g.M), a = r.parts.ahead;
+    const r = svReady(g.M, false, g.G), a = r.parts.ahead;
     if (!r.total) return null;
     let whole = 0, wholeDone = 0, counted = 0, countedDone = 0;
     for (const k in r.parts) {
@@ -199,7 +200,7 @@
   const svGateMessageUp = () => !!(SV.gate && SV.gate.toast && SV.gate.toast.isConnected);
   // The first part of svReady's gauge not done, in the gauge's order, or null
   function svGateMissing() {
-    const parts = svReady().parts;
+    const parts = svReady(null, false, SV.gate ? SV.gate.G : null).parts;
     for (const k in parts) if (parts[k].done < parts[k].total) return k;
     return null;
   }
@@ -219,9 +220,9 @@
     const g = SV.gate;
     if (!g) return;
     if (svPlanes().length < 2) { svGateEnd(); return; }
-    if (!svGateNeeded(g.M)) { svGateEnd(true); g.start(); return; }
+    if (!svGateNeeded(g.M, g.G)) { svGateEnd(true); g.start(); return; }
     // (all else ready: the motion's frames are drawn ahead)
-    const fill = !!(g.M && svAheadPart(g.M) && svReady().ready);
+    const fill = !!(g.M && svAheadPart(g.M) && svReady(null, false, g.G).ready);
     if (fill) svAheadRun(g.M);
     const t = performance.now() - g.t0;
     // (a wait for the frames alone takes the gate's look only while they have more than SV_GATE_SHOW_MS left to draw: a fill
