@@ -48,8 +48,8 @@ const TIP = { x0: -3.6, x1: -2.6, y0: -1.2, y1: 1.2, nx: 10, ny: 12 };   // the 
 const EXACT_WRONG_MAX = 0.02;      // the share of the box's points that may show the second sheet rather than the front one
 const TIP_APART = 40;              // the two sheets' colours on plane z differ by over this in some channel for a point to count
 const PRE_WAIT = 30000;            // ms for the pre-mapped meshes to take over at rest
-// both pre-mapped meshes published, the pane's (__svAll) and its outer ring (__svRing): the first alone covers only part of the
-// pane's picture with its own coarse triangles (the long ones too since #3075; before, bare paper), until the ring lands
+// both pre-mapped meshes published, the pane's (__svAll) and its outer ring (__svRing): until the ring lands the pane's left
+// shows the first mesh's own coarse triangles, not the picture the rows grade
 const BOTH_PRE = `(() => { const s = __cmwSphere().entries.map((e) => e.slot); return s.some((x) => x.startsWith('__svAll|')) && s.some((x) => x.startsWith('__svRing|')); })()`;
 const LEFT_X = -3.4;               // the pane read left of this Re w (left of the arc of triangles at rest, #2286)
 const LEFT_ROUGH_MAX = 0.05;       // the share of those points that may be rough (the region meshes' frame there reads 0)
@@ -167,6 +167,7 @@ const tipCand = (win) => (w) => {
   }
   return out;
 };
+let back = { ok: false };   // (the pre-mapped meshes drawn again on plane 2, after the arc tip's rows)
 {
   // (each point's two first sheets in the inverse pass's order, Inverse.order under __cmwSvKey(2); plane z's colours at both,
   // and the frame's pixel nearer the second's where the two differ by over TIP_APART)
@@ -190,14 +191,14 @@ const tipCand = (win) => (w) => {
   });
   info.tip = { n, wrong, of: pts.length, pre: preOk.ok, ex };
   await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 2, now: true }); 1`);
-  await settled({ max: PRE_WAIT * 2, until: `__cmwSteps().stage === 2 && ${BOTH_PRE} && __mtLeftPaper() === 0 && ${DRAWN}` });
+  back = await settled({ max: PRE_WAIT * 2, until: `__cmwSteps().stage === 2 && ${BOTH_PRE} && __mtLeftPaper() === 0 && ${DRAWN}` });
   ok(`plane 2 at rest on the pre-mapped meshes, about the arc's tip (w = -1): at most ${EXACT_WRONG_MAX * 100} % of the points show the second sheet's colour rather than the front one's`, preOk.ok && left.covered && n >= 0.25 * pts.length && wrong <= EXACT_WRONG_MAX * n, info.tip);
 }
-const pre = { ok: preOk.ok, ord: await ev('GLR.carryResolveOrd()'), disc: await discRough(), wide: await bandShift() };
+const pre = { ok: preOk.ok, back: back.ok, ord: await ev('GLR.carryResolveOrd()'), disc: await discRough(), wide: await bandShift() };
 info.pre = pre;
-ok('plane 2 at rest: the pre-mapped meshes take over, through the resolve with its map\'s rotation: a sixth turn (z³ changes sign, cos is even)', pre.ok && pre.ord === 6, pre);
-ok(`plane 2 at rest on the pre-mapped meshes: at most ${DISC_ROUGH_MAX * 100} % of the points inside the disc about w = 1 are rough`, pre.disc.n >= 0.9 * DISC.length && pre.disc.share <= DISC_ROUGH_MAX, pre.disc);
-ok(`plane 2 at rest on the pre-mapped meshes, with the band's floor at ${BAND_WIDE}: at most ${BAND_DIFF_MAX * 100} % of the pane changes`, typeof pre.wide === 'number' && pre.wide <= BAND_DIFF_MAX, { wide: pre.wide });
+ok('plane 2 at rest: the pre-mapped meshes take over, through the resolve with its map\'s rotation: a sixth turn (z³ changes sign, cos is even)', pre.ok && pre.back && pre.ord === 6, pre);
+ok(`plane 2 at rest on the pre-mapped meshes: at most ${DISC_ROUGH_MAX * 100} % of the points inside the disc about w = 1 are rough`, pre.back && pre.disc.n >= 0.9 * DISC.length && pre.disc.share <= DISC_ROUGH_MAX, pre.disc);
+ok(`plane 2 at rest on the pre-mapped meshes, with the band's floor at ${BAND_WIDE}: at most ${BAND_DIFF_MAX * 100} % of the pane changes`, pre.back && typeof pre.wide === 'number' && pre.wide <= BAND_DIFF_MAX, { wide: pre.wide, back: pre.back });
 for (const kpos of ['half', 'none']) {
   await ev(`GLR.carryProbes({ kpos: '${kpos}' }); 1`);
   await redrawBand(null);
