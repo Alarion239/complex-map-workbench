@@ -94,7 +94,7 @@ const WIDE_DASHES = 40;               // the pixels the arrival may differ in fr
 const SPECKLE = 40, SPECKLE_TOL = 24; // log |F| heights: the isolated pixels the frame and the control may differ in, and by how much
 const OPACITY = 0.6;                  // the Landscape's Opacity the layer rows repeat at
 const COVERED_ONCE = { [NEAR]: 300, 0.02: 2000, 0.05: 4000 }; // at that opacity, with the copy in the principal's place: the pixels the frame and the control may differ in (54, 880 and 2330; at opacity 1, 1, 390 and 1159; with the copy's patches and seams a layer of their own, 2767, 7036 and 12838; each sheet a layer of its own, 18581, 21109 and 24872)
-const SHOWS_MIN = 80;                 // at that opacity, once the copy has slid out of the principal's place: the pixels where both show surface that the frame and the control differ in at least (about 120, most of the copy lying over the paper of the control's slit; at opacity 1, 63; with the copy hidden in the layers, 0)
+const SHOWS_MIN = 80;                 // at that opacity, once the copy has slid out of the principal's place: the pixels where both show surface that the frame and the control differ in at least (about 120, most of the copy lying over the paper of the control's slit; at opacity 1, 63; with the copy hidden in the layers, 0: the bound lies between those and the 120)
 const THROUGH_MIN = 10000;            // and where it lies behind and in front of the principal surface (Im heights, mid-glide; about 30k where both show surface)
 const COVER_TOL = 0.005;              // and the share by which its surface (saturated pixels) may differ from the same frame at opacity 1
 const READY = 'typeof __cmwSteps === "function" && !!window.GLR';

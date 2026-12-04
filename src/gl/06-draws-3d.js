@@ -1116,7 +1116,7 @@
         // the cut. A copy's patches lie the patches' offset behind its cells, at COPY_PATCH of the principal surface's
         // points a side. In a pass of the relief's layers (lay.s above 0) its patches and its seams lie at its cells'
         // offset, inside LAND_PEEL's margin, so where they lie in the principal surface's place they are one layer with it
-        // as its cells are (#2225, #2747): their own offsets, past the margin, peeled them into a layer of their own)
+        // as its cells are (#2225, #2747): their own offsets, past the margin, would peel them into a layer of their own)
         // A copy's alpha: one draws it opaque before the principal surface. Under one it is drawn after the
         // principal surface and its patches: first every such copy's depth alone, then each one's colour blended over
         // what is drawn, with LEQUAL and a stencil that takes one blend a pixel, so a pixel shows the nearest translucent
