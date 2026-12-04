@@ -975,9 +975,7 @@
   function svSheetKeyAt(b, t, src = 0) {
     const k = src ? svSrcKey(svSheetKey(b, src), b) : svSheetKey(b);
     if (!(t > 0 && t < 1)) return k;
-    const plan = invPlan(src, b);
-    let acc = [];
-    try { acc = plan && plan.ok ? Inverse.accumulation(plan, k.win) : []; } catch (e) { acc = []; }
+    const acc = svKeyAcc(b, src, k.win);
     // (this glide's tracks once they are whole; until then (a glide at once after an edit or a change of view, before
     // the idle moments made them), the plane's last whole tracks, for other windows (they find the same poles where the
     // windows overlap); with none, the poles a seed step finds at t itself: the same search, without the tracks through
@@ -1316,31 +1314,10 @@
   // pieces (null without them; the triangles fx leaves out are left out too). Kept per mesh (r.polarSkip)
   function svPolarSkip(r, ring, fx) {
     if (!r.mesh || !GLR.createSkip) return null;
-    const w = clipWin, { rho } = svPolarShare(ring); svPolarKeptOf(r, w);
-    const base = fx && fx.res && fx.res.flags && fx.res.flags.length === r.mesh.tri.length / 3 ? fx.res.flags : null;
-    const ex = fx && fx.extraRes && fx.res && fx.res.extra ? fx.res.extra : null;
-    const key = [r.meshKey, ring.c[0], ring.c[1], rho, w.x0, w.x1, w.y0, w.y1, base || ex ? fx.mapKey : ''].join('|');
-    let P = r.polarSkip;
-    if (P && P.key === key && P.extraRes === (ex ? fx.extraRes : null)) return P;
-    const [cx, cy] = ring.c;
+    const w = clipWin, { rho } = svPolarShare(ring), [cx, cy] = ring.c; svPolarKeptOf(r, w);
     // (a point outside the whole plane's share)
     const out = (x, y) => x < w.x0 || x > w.x1 || y < w.y0 || y > w.y1 || Math.hypot(x - cx, y - cy) < rho;
-    const T = r.mesh.tri, P0 = r.mesh.src, n = T.length / 3, flags = base ? Float32Array.from(base) : new Float32Array(n);
-    for (let t = 0; t < n; t++) {
-      for (let k = 0; k < 3; k++) if (out(P0[2 * T[3 * t + k]], P0[2 * T[3 * t + k] + 1])) { flags[t] = 1; break; }
-    }
-    if (!P || P.res !== r.meshRes) P = r.polarSkip = { res: r.meshRes, skip: null };
-    P.skip = svSkipSet(P.skip, r.meshRes, flags);
-    // (the fix-up's pieces: [ax, ay, bx, by, cx, cy] a piece, on the plane, each inside its triangle)
-    P.extraRes = ex ? fx.extraRes : null;
-    P.extra = null;
-    if (ex) {
-      const m = ex.length / 6, fe = new Float32Array(m);
-      for (let t = 0; t < m; t++) if (out(ex[6 * t], ex[6 * t + 1]) || out(ex[6 * t + 2], ex[6 * t + 3]) || out(ex[6 * t + 4], ex[6 * t + 5])) fe[t] = 1;
-      P.extra = GLR.createSkip(fx.extraRes, fe);
-    }
-    P.key = key;
-    return P;
+    return svAllSkip(r, 'polarSkip', [r.meshKey, cx, cy, rho, w.x0, w.x1, w.y0, w.y1].join('|'), fx, (ax, ay, bx, by, dx, dy) => out(ax, ay) || out(bx, by) || out(dx, dy));
   }
   // skip flags on the mesh res: those of skip, made for res, set to flags; a new skip of res when there is none
   function svSkipSet(skip, res, flags) {
@@ -1373,24 +1350,7 @@
     if (r) { svPolarRes.delete(ring.id); svPolarRes.set(ring.id, r); return r; }
     if (!GLR.ok) return null;
     const NT = SV_POLAR_NT, d = 2 * Math.PI / NT, NR = Math.max(1, Math.ceil(Math.log(ring.r2 / ring.r1) / d)), dl = Math.log(ring.r2 / ring.r1) / NR;
-    // (the points relative to c, rho (cos, sin) theta; two triangles a cell, as meshInstances lays them out)
-    const px = new Float64Array((NR + 1) * (NT + 1)), py = new Float64Array(px.length);
-    for (let i = 0, v = 0; i <= NR; i++) {
-      const rho = ring.r1 * Math.exp(i * dl);
-      for (let j = 0; j <= NT; j++, v++) {
-        const th = -Math.PI + SV_POLAR_EPS + (2 * Math.PI - 2 * SV_POLAR_EPS) * j / NT;
-        px[v] = rho * Math.cos(th); py[v] = rho * Math.sin(th);
-      }
-    }
-    /** @type {Float32Array & {origin?: number[]}} */
-    const out = new Float32Array(12 * NR * NT);
-    for (let i = 0, t = 0; i < NR; i++) {
-      for (let j = 0; j < NT; j++) {
-        const a = i * (NT + 1) + j, b = a + 1, c = a + NT + 1, e = c + 1;
-        for (const v of [a, b, e, a, e, c]) { out[t++] = px[v]; out[t++] = py[v]; }
-      }
-    }
-    out.origin = ring.c.slice();
+    const out = svPolarMesh(ring.c, ring.r1, dl, NR, -Math.PI + SV_POLAR_EPS, (2 * Math.PI - 2 * SV_POLAR_EPS) / NT, NT);
     r = { meshRes: GLR.createMesh(out), NR, NT, dl };
     svPolarBuilds++;
     const need = svPolarRes.size >= SV_POLAR_KEEP ? svPolarNeed() : null;

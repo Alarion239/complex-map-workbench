@@ -26,6 +26,8 @@
   const SV_LP_NT = 128, SV_LP_PER = 8, SV_LP_OCT = 12, SV_LP_PX = 3, SV_LP_Q = 0.95, SV_LP_CELLS = 65536, SV_LP_MIN = 8, SV_LP_EPS = 1e-6, SV_LP_JUMP = 8, SV_LP_BISECT = 24, SV_LP_IN = 24;
   // the distance from the point p to the box b (0 inside it)
   const svLpDist = (p, b) => Math.hypot(Math.max(b.x0 - p.re, 0, p.re - b.x1), Math.max(b.y0 - p.im, 0, p.im - b.y1));
+  // the accumulation points in the window win of plane b's map read on plane src (none where it cannot be planned)
+  const svKeyAcc = (b, src, win) => { const plan = invPlan(src, b); try { return plan && plan.ok ? Inverse.accumulation(plan, win) : []; } catch (e) { return []; } };
   // the singular points of plane b's glide map at t from source plane src that the grids are meshed about: its sheet key's
   // and the accumulation points in its window, and, once plane b's pole tracks are whole (svPoleLast), their poles at t.
   // Unlike svSheetKeyAt it starts no step of the tracks and no seed search: the idle job's slices stay its own
@@ -33,8 +35,7 @@
     const k = src ? svSrcKey(svSheetKey(b, src), b) : svSheetKey(b), out = (k.sing || []).slice();
     if (!(t > 0 && t < 1)) return Object.assign(out, { per: k.per || null });
     out.per = invHomPer(src, b, t);
-    const plan = invPlan(src, b);
-    try { if (plan && plan.ok) out.push(...Inverse.accumulation(plan, k.win)); } catch (e) { /* no accumulation points */ }
+    out.push(...svKeyAcc(b, src, k.win));
     const L = src ? null : svPoleLast.get(b);
     if (L && L.sig === chainSig[b]) out.push(...svTracksAt(L.tr, t));
     return out;
@@ -53,20 +54,21 @@
       if (svLpDist(p, b) < D && (!c || svLpDist(p, b) < svLpDist(c, b))) c = p;
     }
     if (!c) return null;
-    const far = Math.max(Math.hypot(b.x0 - c.re, b.y0 - c.im), Math.hypot(b.x1 - c.re, b.y0 - c.im), Math.hypot(b.x0 - c.re, b.y1 - c.im), Math.hypot(b.x1 - c.re, b.y1 - c.im));
+    const far = Math.max(...[b.x0, b.x1].flatMap((x) => [b.y0, b.y1].map((y) => Math.hypot(x - c.re, y - c.im))));
     const lo = Math.max(svLpDist(c, b), D * Math.pow(2, -SV_LP_OCT)), dl = Math.LN2 / SV_LP_PER, NJ = SV_LP_NT, dt = 2 * Math.PI / NJ;
     const NI = Math.max(1, Math.ceil(Math.log(far / lo) / dl)), hw = 0.625 * pw / v.s, hh = 0.625 * ph / v.s;
+    // (column j's angle; the point at radius r and angle a about c, and its image; two images' distance)
+    const ang = (j) => -Math.PI + (j + 0.5) * dt, pt = (r, a) => C(c.re + r * Math.cos(a), c.im + r * Math.sin(a)), at = (r, a) => { const z = pt(r, a); return f(z.re, z.im); };
+    const gap = (p, q) => CX.abs(CX.sub(p, q));
     // (the samples: ring i, column j at angle -pi + (j + 1/2) dt, so none lies on the seam's ray; W their images (null:
     // outside the box, or none), hit: in the view a quarter wider)
-    const W = new Array((NI + 1) * NJ).fill(null), hit = new Uint8Array(W.length);
+    const W = new Array((NI + 1) * NJ).fill(null), hit = new Uint8Array(W.length), col = new Uint8Array(NJ);
     for (let i = 0, n = 0; i <= NI; i++) {
-      const r = lo * Math.exp(i * dl);
       for (let j = 0; j < NJ; j++) {
-        const a = -Math.PI + (j + 0.5) * dt, x = c.re + r * Math.cos(a), y = c.im + r * Math.sin(a);
-        if (x < b.x0 || x > b.x1 || y < b.y0 || y > b.y1) continue;
-        const p = f(x, y), k = i * NJ + j;
-        W[k] = p;
-        if (p && Math.abs(p.re - v.cx) <= hw && Math.abs(p.im - v.cy) <= hh) hit[k] = 1;
+        const z = pt(lo * Math.exp(i * dl), ang(j)), k = i * NJ + j;
+        if (z.re < b.x0 || z.re > b.x1 || z.im < b.y0 || z.im > b.y1) continue;
+        const p = W[k] = f(z.re, z.im);
+        if (p && Math.abs(p.re - v.cx) <= hw && Math.abs(p.im - v.cy) <= hh) hit[k] = col[j] = 1;
         if (++n % 64 === 0) yield;
       }
     }
@@ -79,12 +81,11 @@
       const p = W[k];
       if (!p) continue;
       const i = Math.floor(k / NJ), j = k % NJ, po = i < NI ? W[k + NJ] : W[k - NJ], pa = W[i * NJ + (j + 1) % NJ];
-      const ro = po ? CX.abs(CX.sub(po, p)) / dl : null, ra = pa ? CX.abs(CX.sub(pa, p)) / dt : null;
-      if (ro !== null && ra !== null && ra > SV_LP_JUMP * ro) { const J = (j + 1) % NJ; votes[J]++; if (ringOf[J] < 0) ringOf[J] = i; }
+      const ro = po ? gap(po, p) / dl : Infinity, ra = pa ? gap(pa, p) / dt : Infinity, m = Math.min(ro, ra);
+      if (ra < Infinity && ra > SV_LP_JUMP * ro) { const J = (j + 1) % NJ; votes[J]++; if (ringOf[J] < 0) ringOf[J] = i; }
       if (!hit[k]) continue;
       i0 = Math.min(i0, i); i1 = Math.max(i1, i);
-      const m = ro !== null && ra !== null ? Math.min(ro, ra) : ro !== null ? ro : ra;
-      if (m !== null) rate.push(m);
+      if (m < Infinity) rate.push(m);
     }
     if (i1 < 0) return null;
     // (the seam: the cut most voted for, its angle bisected between the two samples beside it on the first ring that
@@ -93,8 +94,6 @@
     let J = -1, seam = Math.PI;
     for (let j = 0, best = 0; j < NJ; j++) if (votes[j] > best) { best = votes[j]; J = j; }
     if (J < 0) {
-      const col = new Uint8Array(NJ);
-      for (let k = 0; k < W.length; k++) if (hit[k]) col[k % NJ] = 1;
       for (let j = 0, best = 0; j < NJ; j++) {
         if (col[j] || !col[(j + NJ - 1) % NJ]) continue;
         let n = 0;
@@ -104,11 +103,11 @@
     }
     if (J >= 0) {
       const i = ringOf[J], r = lo * Math.exp(i * dl);
-      let a = -Math.PI + (J - 0.5) * dt, e = a + dt, fa = W[i * NJ + (J + NJ - 1) % NJ], fe = W[i * NJ + J];
+      let a = ang(J - 1), e = a + dt, fa = W[i * NJ + (J + NJ - 1) % NJ], fe = W[i * NJ + J];
       for (let n = 0; n < SV_LP_BISECT; n++) {
-        const m = (a + e) / 2, fm = f(c.re + r * Math.cos(m), c.im + r * Math.sin(m));
+        const m = (a + e) / 2, fm = at(r, m);
         if (!fm) break;
-        if (CX.abs(CX.sub(fm, fa)) <= CX.abs(CX.sub(fm, fe))) { a = m; fa = fm; } else { e = m; fe = fm; }
+        if (gap(fm, fa) <= gap(fm, fe)) { a = m; fa = fm; } else { e = m; fe = fm; }
       }
       seam = (a + e) / 2;
       yield;
@@ -117,7 +116,7 @@
     let p0 = Infinity, p1 = -Infinity;
     for (let k = 0; k < W.length; k++) {
       if (!hit[k]) continue;
-      const ph0 = (((-Math.PI + (k % NJ + 0.5) * dt - seam) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+      const ph0 = (((ang(k % NJ) - seam) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
       p0 = Math.min(p0, ph0); p1 = Math.max(p1, ph0);
     }
     const t0 = seam + Math.max(SV_LP_EPS, p0 - dt), t1 = seam + Math.min(2 * Math.PI - SV_LP_EPS, p1 + dt);
@@ -127,16 +126,11 @@
     // samples land within a pixel of each other, the disc inside it the map's picture of about a point, and so held by
     // the grid (inner); a ring with a sample the map has no image for stops it short)
     for (let m = 1; i0 === 0 && m <= SV_LP_IN && !inner; m++) {
-      const r = lo * Math.pow(2, -m);
-      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, fin = true;
-      for (let j = 0; j < NJ && fin; j++) {
-        const a = -Math.PI + (j + 0.5) * dt, p = f(c.re + r * Math.cos(a), c.im + r * Math.sin(a));
-        if (!p) fin = false;
-        else { x0 = Math.min(x0, p.re); x1 = Math.max(x1, p.re); y0 = Math.min(y0, p.im); y1 = Math.max(y1, p.im); }
-      }
-      if (!fin) break;
+      const r = lo * Math.pow(2, -m), q = [];
+      for (let j = 0; j < NJ; j++) q.push(at(r, ang(j)));
+      if (q.some((p) => !p)) break;
       r1 = r;
-      inner = Math.hypot(x1 - x0, y1 - y0) * v.s < 1;
+      inner = Math.hypot(Math.max(...q.map((p) => p.re)) - Math.min(...q.map((p) => p.re)), Math.max(...q.map((p) => p.im)) - Math.min(...q.map((p) => p.im))) * v.s < 1;
       yield;
     }
     // (the steps from the zoom: the rates' SV_LP_Q quantile)
@@ -148,6 +142,26 @@
     NR = Math.max(SV_LP_MIN, NR); NT = Math.max(SV_LP_MIN, NT);
     return { c: [c.re, c.im], r1, r2, t0, t1, NR, NT, inner };
   }
+  // a polar mesh's triangles about c, its points relative to c (meshInstances' origin, so float32 keeps them near c): NR
+  // rings from r1 a step dl of log r apart, NT cells from the angle t0 a step dt apart, two triangles a cell as
+  // meshInstances lays them out (the polar ring's, svPolarGPU, and a log-polar grid's)
+  function svPolarMesh(c, r1, dl, NR, t0, dt, NT) {
+    const px = new Float64Array((NR + 1) * (NT + 1)), py = new Float64Array(px.length);
+    for (let i = 0, k = 0; i <= NR; i++) {
+      const rho = r1 * Math.exp(i * dl);
+      for (let j = 0; j <= NT; j++, k++) { px[k] = rho * Math.cos(t0 + j * dt); py[k] = rho * Math.sin(t0 + j * dt); }
+    }
+    /** @type {Float32Array & {origin?: number[]}} */
+    const out = new Float32Array(12 * NR * NT);
+    for (let i = 0, t = 0; i < NR; i++) {
+      for (let j = 0; j < NT; j++) {
+        const a = i * (NT + 1) + j, b = a + 1, d = a + NT + 1, e = d + 1;
+        for (const k of [a, b, e, a, e, d]) { out[t++] = px[k]; out[t++] = py[k]; }
+      }
+    }
+    out.origin = c.slice();
+    return out;
+  }
   // a log-polar grid's id part (svPreShape's)
   const svPreLpId = (L) => ['lp', L.c[0], L.c[1], L.r1, L.r2, L.t0, L.t1, L.NR, L.NT, L.inner ? 1 : 0].join(',');
   // the log-polar grid x.lp's mesh, kept by x's id in gpu as a shape's (dropShapeGPU frees it): {meshRes, lp}
@@ -155,29 +169,14 @@
     let r = gpu.get(x.id);
     if (r && r.meshRes) return r;
     if (!GLR.ok) return null;
-    const L = x.lp, { NR, NT } = L, dl = Math.log(L.r2 / L.r1) / NR, dt = (L.t1 - L.t0) / NT;
-    // (the points relative to c; two triangles a cell, as meshInstances lays them out)
-    const px = new Float64Array((NR + 1) * (NT + 1)), py = new Float64Array(px.length);
-    for (let i = 0, k = 0; i <= NR; i++) {
-      const rho = L.r1 * Math.exp(i * dl);
-      for (let j = 0; j <= NT; j++, k++) { const th = L.t0 + j * dt; px[k] = rho * Math.cos(th); py[k] = rho * Math.sin(th); }
-    }
-    /** @type {Float32Array & {origin?: number[]}} */
-    const out = new Float32Array(12 * NR * NT);
-    for (let i = 0, t = 0; i < NR; i++) {
-      for (let j = 0; j < NT; j++) {
-        const a = i * (NT + 1) + j, b = a + 1, c = a + NT + 1, e = c + 1;
-        for (const k of [a, b, e, a, e, c]) { out[t++] = px[k]; out[t++] = py[k]; }
-      }
-    }
-    out.origin = L.c.slice();
+    const L = x.lp, { NR, NT } = L, out = svPolarMesh(L.c, L.r1, Math.log(L.r2 / L.r1) / NR, NR, L.t0, (L.t1 - L.t0) / NT, NT);
     r = { fix: {}, meshRes: GLR.createMesh(out), meshKey: x.id, lp: L };
     gpu.set(x.id, r);
     return r;
   }
   // the log-polar grid's skip flags (its mesh r): its cells wholly inside clipWin, and with the frame's sheet key k (below
-  // full opacity) those with a corner within SV_PRE_BAND k.R and the cell's diagonal of the key's window (svPreSkip's
-  // band). Kept per mesh (r.lpSkip)
+  // full opacity) those whose corners' box reaches within SV_PRE_BAND k.R and the cell's diagonal of the key's window
+  // (svPreSkip's band, svLpNear). Kept per mesh (r.lpSkip)
   function svPreLpSkip(r, k = null) {
     if (!GLR.createSkip) return null;
     const L = r.lp, kw = k && k.win, w = clipWin, key = [w.x0, w.x1, w.y0, w.y1, kw ? [kw.x0, kw.x1, kw.y0, kw.y1, k.R].join(',') : ''].join('|');
@@ -187,12 +186,8 @@
     for (let i = 0; i < NR; i++) {
       const m = kw ? SV_PRE_BAND * k.R + L.r1 * Math.exp((i + 1) * dl) * Math.hypot(dl, dt) : 0;
       for (let j = 0; j < NT; j++) {
-        let inside = true, band = false;
-        for (const [x, y] of [at(i, j), at(i, j + 1), at(i + 1, j), at(i + 1, j + 1)]) {
-          inside = inside && x >= w.x0 && x <= w.x1 && y >= w.y0 && y <= w.y1;
-          band = band || (!!kw && x >= kw.x0 - m && x <= kw.x1 + m && y >= kw.y0 - m && y <= kw.y1 + m);
-        }
-        if (inside || band) flags[2 * (i * NT + j)] = flags[2 * (i * NT + j) + 1] = 1;
+        const q = [at(i, j), at(i, j + 1), at(i + 1, j), at(i + 1, j + 1)];
+        if (q.every(([x, y]) => x >= w.x0 && x <= w.x1 && y >= w.y0 && y <= w.y1) || (kw && svLpNear(q, kw, m))) flags[2 * (i * NT + j)] = flags[2 * (i * NT + j) + 1] = 1;
       }
     }
     r.lpSkip = { key, skip: svSkipSet(r.lpSkip && r.lpSkip.skip, r.meshRes, flags) };
@@ -231,18 +226,16 @@
     const ph = q.map((p) => (((Math.atan2(p[1] - cy, p[0] - cx) - L.t0) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI));
     return Math.max(...ph) - Math.min(...ph) < Math.PI && Math.max(...ph) <= L.t1 - L.t0;
   }
+  // whether the points q's box reaches within m of the box kw
+  function svLpNear(q, kw, m) {
+    const xs = q.map((p) => p[0]), ys = q.map((p) => p[1]);
+    return Math.max(...xs) >= kw.x0 - m && Math.min(...xs) <= kw.x1 + m && Math.max(...ys) >= kw.y0 - m && Math.min(...ys) <= kw.y1 + m;
+  }
   // whether the convex polygon q reaches into the band about the sheet key k's window (below full opacity, k given)
   // whose cells the log-polar grid L leaves out (svPreLpSkip): SV_PRE_BAND k.R and twice its largest cell's diagonal
-  // (svPreLpSkip leaves out a cell with a corner within SV_PRE_BAND k.R and the cell's diagonal of the window, and the
-  // cell reaches a diagonal past that corner)
-  function svLpBand(L, q, k) {
-    const kw = k && k.win;
-    if (!kw) return false;
-    const m = SV_PRE_BAND * k.R + 2 * L.r2 * Math.hypot(Math.log(L.r2 / L.r1) / L.NR, (L.t1 - L.t0) / L.NT);
-    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-    for (const [x, y] of q) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-    return x1 >= kw.x0 - m && x0 <= kw.x1 + m && y1 >= kw.y0 - m && y0 <= kw.y1 + m;
-  }
+  // (svPreLpSkip leaves out a cell whose corners' box reaches within SV_PRE_BAND k.R and the cell's diagonal of the
+  // window, and the cell reaches a diagonal past that box's nearest point)
+  const svLpBand = (L, q, k) => !!(k && k.win) && svLpNear(q, k.win, SV_PRE_BAND * k.R + 2 * L.r2 * Math.hypot(Math.log(L.r2 / L.r1) / L.NR, (L.t1 - L.t0) / L.NT));
   // The whole plane's mesh beside a log-polar grid: its triangles past clipWin are stretched cells that span from the
   // window out to c, and a fragment of one takes a source point between its corners, nearer the key's centre than the
   // grid's true one, so its sheet key puts it in front of the grid's (thin shards across the picture of c's
@@ -255,36 +248,37 @@
   function svPreLpAll(r, pres, fx, k = null) {
     const lps = pres.filter((x) => x.lp);
     if (!lps.length || !r.mesh || !GLR.createSkip) return null;
-    const w = clipWin, base = fx && fx.res && fx.res.flags && fx.res.flags.length === r.mesh.tri.length / 3 ? fx.res.flags : null;
-    const ex = fx && fx.extraRes && fx.res && fx.res.extra ? fx.res.extra : null;
-    const kw = k && k.win, key = [r.meshKey, w.x0, w.x1, w.y0, w.y1, lps.map((x) => x.id).join(';'), base || ex ? fx.mapKey : '', kw ? [kw.x0, kw.x1, kw.y0, kw.y1, k.R].join(',') : ''].join('|');
-    let P = r.lpAll;
-    if (P && P.key === key && P.extraRes === (ex ? fx.extraRes : null)) { svPreLpLast.left = P.left; return P; }
+    const w = clipWin, kw = k && k.win, inW = (x, y) => x >= w.x0 && x <= w.x1 && y >= w.y0 && y <= w.y1;
     // (the triangle's parts past clipWin, one a side of it, each held by a grid: svLpHolds)
     const sides = [[0, w.x0, -1], [0, w.x1, 1], [1, w.y0, -1], [1, w.y1, 1]];
-    const left = (ax, ay, bx, by, dx, dy) => {
-      if (ax >= w.x0 && ax <= w.x1 && ay >= w.y0 && ay <= w.y1 && bx >= w.x0 && bx <= w.x1 && by >= w.y0 && by <= w.y1 && dx >= w.x0 && dx <= w.x1 && dy >= w.y0 && dy <= w.y1) return false;
+    const P = svAllSkip(r, 'lpAll', [r.meshKey, w.x0, w.x1, w.y0, w.y1, lps.map((x) => x.id).join(';'), kw ? [kw.x0, kw.x1, kw.y0, kw.y1, k.R].join(',') : ''].join('|'), fx, (ax, ay, bx, by, dx, dy) => {
+      if (inW(ax, ay) && inW(bx, by) && inW(dx, dy)) return false;
       const tri = [[ax, ay], [bx, by], [dx, dy]];
       return sides.every(([ax2, at, sg]) => { const part = svLpClip(tri, ax2, at, sg); return part.length < 3 || lps.some((x) => svLpHolds(x.lp, part) && !svLpBand(x.lp, part, k)); });
-    };
-    const T = r.mesh.tri, P0 = r.mesh.src, n = T.length / 3, flags = base ? Float32Array.from(base) : new Float32Array(n);
+    });
+    svPreLpLast.left = P.left;
+    return P;
+  }
+  // the whole plane's mesh r's skip flags, kept in r[slot] while key and its fix-up fx stay: the triangles left(ax, ay,
+  // bx, by, dx, dy) leaves out and those fx leaves out, and fx's refined pieces ([ax, ay, bx, by, cx, cy] a piece, on the
+  // plane) by the same test: {skip, extra (null without the pieces), left (the triangles left out by the test)}
+  function svAllSkip(r, slot, key0, fx, left) {
+    const base = fx && fx.res && fx.res.flags && fx.res.flags.length === r.mesh.tri.length / 3 ? fx.res.flags : null;
+    const ex = fx && fx.extraRes && fx.res && fx.res.extra ? fx.res.extra : null, key = key0 + '|' + (base || ex ? fx.mapKey : '');
+    let P = r[slot];
+    if (P && P.key === key && P.extraRes === (ex ? fx.extraRes : null)) return P;
+    const T = r.mesh.tri, Q = r.mesh.src, n = T.length / 3, flags = base ? Float32Array.from(base) : new Float32Array(n);
     let nl = 0;
     for (let t = 0; t < n; t++) {
       const a = 2 * T[3 * t], b = 2 * T[3 * t + 1], d = 2 * T[3 * t + 2];
-      if (!flags[t] && left(P0[a], P0[a + 1], P0[b], P0[b + 1], P0[d], P0[d + 1])) { flags[t] = 1; nl++; }
+      if (!flags[t] && left(Q[a], Q[a + 1], Q[b], Q[b + 1], Q[d], Q[d + 1])) { flags[t] = 1; nl++; }
     }
-    if (!P || P.res !== r.meshRes) P = r.lpAll = { res: r.meshRes, skip: null };
-    P.left = nl;
-    P.skip = svSkipSet(P.skip, r.meshRes, flags);
-    // (the fix-up's pieces: [ax, ay, bx, by, cx, cy] a piece, on the plane)
-    P.extraRes = ex ? fx.extraRes : null;
-    P.extra = null;
+    if (!P || P.res !== r.meshRes) P = r[slot] = { res: r.meshRes, skip: null };
+    Object.assign(P, { skip: svSkipSet(P.skip, r.meshRes, flags), left: nl, extraRes: ex ? fx.extraRes : null, extra: null, key });
     if (ex) {
-      const m = ex.length / 6, fe = new Float32Array(m);
-      for (let t = 0; t < m; t++) if (left(ex[6 * t], ex[6 * t + 1], ex[6 * t + 2], ex[6 * t + 3], ex[6 * t + 4], ex[6 * t + 5])) fe[t] = 1;
+      const fe = new Float32Array(ex.length / 6);
+      for (let t = 0; t < fe.length; t++) if (left(...ex.slice(6 * t, 6 * t + 6))) fe[t] = 1;
       P.extra = GLR.createSkip(fx.extraRes, fe);
     }
-    P.key = key;
-    svPreLpLast.left = P.left;
     return P;
   }
