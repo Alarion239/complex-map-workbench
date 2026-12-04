@@ -630,13 +630,21 @@
   const carryKinds = () => (cur.info && Array.isArray(cur.info.cutKinds) ? cur.info.cutKinds : []);
   // (the carried colour's regionK and regionKC for a chain with no cut are regionKN and regionKCN: the pixel-centre read)
   const noCutProg = (name, cuts) => (cuts ? name : name + 'N');
+  // how map m applies step k of the chain: 0 not, 1 in full, 2 its path at m.t (cxs0_how, MAP)
+  function stepHow(k, m) {
+    const mode = m.mode || 0, base = m.base || 0, a = m.a || 0, b = m.b || 0, hi = m.hi || 0, post = m.post || 0;
+    if (mode === 0) return k > a && k <= b ? 1 : 0;
+    if (mode === 2) return k > base && k <= b ? 1 : 0;
+    if (mode === 1) { if (k > base && k < hi) return 1; if (k === hi) return 2; }
+    else if (mode === 3) { if (k > base && k <= a) return 1; if (k > a && k <= b) return 2; }
+    return post > b && k > b && k <= post ? 1 : 0;
+  }
   // whether a frame of map m draws its fill clipped (kinds: carryKinds()): a clipped cut is a path's, so it is one only
-  // while the map is on that path (map mode 1's step hi, mode 3's steps a + 1 .. b: cxs0_how's h 2), and a chain whose
-  // only cuts are clipped keeps the clipped programs throughout. Otherwise the fill draws with its mask, which a cut the
-  // sheets continue needs: a root glided after Joukowski's step has its cut torn across the fill's triangles, and the
-  // clipped program, with no side value on the root's path, would draw them whole on their centre's sheet (#3018)
-  const clipIn = (kinds, m) => kinds.some((c) => c && c.clip && (m.mode === 1 ? c.k === m.hi : m.mode === 3 && c.k > (m.a || 0) && c.k <= (m.b || 0)))
-    || !kinds.some((c) => c && c.h === 'sheet' && !c.clip);
+  // while the map is on that path (stepHow 2), and a chain whose only cuts are clipped keeps the clipped programs
+  // throughout. Otherwise the fill draws with its mask, which a cut the sheets continue needs: a root glided after
+  // Joukowski's step has its cut torn across the fill's triangles, and the clipped program, with no side value on the
+  // root's path, would draw them whole on their centre's sheet (#3018)
+  const clipIn = (kinds, m) => kinds.some((c) => c && c.clip && stepHow(c.k, m) === 2) || !kinds.some((c) => c && c.h === 'sheet' && !c.clip);
   // the programs a glide's carried colour draws with (drawRegionCarry, map mode 1), started without waiting: a renderer
   // without parallel compiles links each in an idle moment before the first glide, not in its first frame
   // (peel: the variants of carryLayers, which write the sheet key per fragment; cz: the Cauchy style's, CARRY_CAUCHY, whose
