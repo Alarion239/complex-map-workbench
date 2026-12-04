@@ -2,7 +2,7 @@
 // through sin, tan(tz)/t, sinh(tz)/t; NatPaths.ZOOM) is inverted through arcsin or arctan of an argument of order t, which the
 // inverse walk took as log(1 + small) (ix_asin, ix_atan0) and divided by t: in float32 the first frames' points fell into
 // cells of the pane, a band along the real axis and steps along the sectors, growing with the zoom. Now below |w| 0.1 they are
-// the odd series (cx_asinS, cx_atanS). One-step scenes of cos z (×20 and ×200 about 0), tan z and sinh z (×200 about 0), the
+// the odd series (cx_asinP, cx_atanP). One-step scenes of cos z (×20 and ×200 about 0), tan z and sinh z (×200 about 0), the
 // Plane, Everywhere: the frame at rest on plane z and the glide to plane 1 held after its first animation frame, its clock at
 // CLOCK_MS a frame (u about 3.5e-7, where the picture moves under 0.05 px even at ×200) and then FREEZE:
 // - the held frame is the inverse pass's (its record's path) at u under U_MAX;

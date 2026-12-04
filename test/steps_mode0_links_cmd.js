@@ -121,7 +121,7 @@ try {
     const w0 = await warmed(), g = await glideTo(2);
     await warmed();
     const pre = await settled({ max: GLIDE_MS, only: true, until: '__cmwSteps().carryPre > 0' });
-    ok('the Cauchy style on z², then z + tan z: plane w₂ at rest is drawn by the carried meshes, the half-plane from its pre-mapped mesh (control)', w0.ok && g.ok && pre.ok && await ev('(__cmwSteps().rest || {}).path') === 'mesh', { w0, g, pre, rest: await ev('__cmwSteps().rest') });
+    ok('the Cauchy style on z², then z + tan z: plane w₂ at rest is drawn by the carried meshes, the half-plane from its pre-mapped mesh in the style\'s colour (control)', w0.ok && g.ok && pre.ok && await ev('(__cmwSteps().rest || {}).path') === 'mesh' && await ev('(__cmwCauchy() || {}).formula') === true, { w0, g, pre, rest: await ev('__cmwSteps().rest'), cauchy: await ev('__cmwCauchy()') });
     const drawn = await links();
     ok(`the Cauchy style on z², then z + tan z, after the glide to plane w₂ and its rest there: ${NONE}`, others(drawn).length === 0, others(drawn));
     info.cauchyPre = { drawn: drawn.length };
@@ -171,15 +171,17 @@ try {
 
   // z, Möbius, √ on the Landscape with All sheets, the heights Im
   {
+    // (the last frame's own record of the sheets: two or more drawn, by a map of mode 0)
+    const SHEETS_DRAWN = '((d) => !!d && d.K >= 2 && d.hom === false)(__cmwLandSheets().drawn)';
     const SHEETS = [{ type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true }, { type: 'root', params: { n: 2 }, on: true }];
     await open({ v3: true, v4: true, v5: true, v6: true, shapes: [], steps: SHEETS, sheets: true, height: 'im', nextId: 50, focus: 0 });
     await ev("__cmwSteps({ scope: 'all', surf: 'land', go: 0, now: true }), 1");
     const w0 = await warmed();
     const atRest = await links();
-    ok('z, Möbius, √ on the Landscape with All sheets: the warm-up at rest ends, with the sheets\' programs linked in mode 0 (control)', w0.ok && await ev('__cmwFigureState().sheets === true') && ['landSheetTF:0', 'landSheet:0', 'landSheetC:0', 'floor:0'].every((s) => atRest.includes(s)), { wait: w0, atRest });
+    ok('z, Möbius, √ on the Landscape with All sheets: the warm-up at rest ends, with the sheets drawn and their programs linked in mode 0 (control)', w0.ok && await ev(SHEETS_DRAWN) && ['landSheetTF:0', 'landSheet:0', 'landSheetC:0', 'floor:0'].every((s) => atRest.includes(s)), { wait: w0, atRest, drawn: await ev('__cmwLandSheets().drawn') });
     ok(`z, Möbius, √ on the Landscape with All sheets, from the load to the end of the warm-up: ${NONE}`, others(atRest).length === 0, others(atRest));
     const g2 = await glideTo(2), g0 = await glideTo(0);
-    ok('z, Möbius, √ on the Landscape with All sheets: the glides to the last plane and back end on their planes (control)', g2.ok && g0.ok, { g2, g0 });
+    ok('z, Möbius, √ on the Landscape with All sheets: the glides to the last plane and back end on their planes, with the sheets drawn in mode 0 (control)', g2.ok && g0.ok && await ev(SHEETS_DRAWN), { g2, g0, drawn: await ev('__cmwLandSheets().drawn') });
     const drawn = await links();
     ok(`z, Möbius, √ on the Landscape with All sheets, after the glides to the last plane and back: ${NONE}`, others(drawn).length === 0, others(drawn));
     info.sheets = { atRest: atRest.length, drawn: drawn.length };

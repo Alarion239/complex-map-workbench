@@ -257,8 +257,9 @@ const InvOps = (() => {
   // puts over w (poleSeed; NEWT_LAD steps), whether or not member 0 exists. A member is dropped when H_t(u) misses w.
   // The walks (member 0's grid and its step at t, the seeded walk back, member 1's deflated steps, the pole's and the
   // ladder's NEWT_LAD steps) take
-  // the GPU kit's own derivative, a forward difference over NEWT_FD (1 + |u|) that reuses H(u) (glsl.js's _fd): where a
-  // stage's one step leaves |H - w| large, the walk leaps between basins and its derivative decides where it lands, so
+  // the GPU kit's own derivative, a forward difference over NEWT_FD (1 + |u|) that reuses H(u) (glsl.js's _run takes
+  // it: its first evaluation of a pass is H(u), which sets h, and its second, H(u + h), gives (H(u + h) - H(u)) / h):
+  // where a stage's one step leaves |H - w| large, the walk leaps between basins and its derivative decides where it lands, so
   // the CPU's and the GPU's walks land alike and part only by float32's rounding (#1929). The polish, the hit test and a
   // member's own H' take a central difference over 1e-6 (1 + |u|), which float64 holds: the roots stay float64's.
   // glsl.js's NEWT runs the same walks with chainHom. (One step per stage, as every pixel of a glide frame walks: on a
@@ -281,7 +282,7 @@ const InvOps = (() => {
   // two members closer than this (relative to 1 + |u|) are one (the CPU's; glsl.js has the float32 one)
   const NEWT_SAME = 1e-6;
   const NEWT_K = 32, NEWT_POL = 4, NEWT_DEF = 24, NEWT_SEEDS = 4, NEWT_LAD = 10;
-  // the walks' forward difference step, relative to 1 + |u| (glsl.js's _fd has the same: float32 cannot difference finer)
+  // the walks' forward difference step, relative to 1 + |u| (glsl.js's _run has the same step: float32 cannot difference finer)
   const NEWT_FD = 1e-3;
   const { NEWT_RAY, newtRayStages, rimOf, rimLevel } = NewtRay;
   const newtBackK = (t) => Math.max(1, Math.ceil(NEWT_K * (1 - t)));
@@ -402,8 +403,8 @@ const InvOps = (() => {
     const ray = !!counts && back.some((q) => q.ray), single = !!counts && back.some((q) => q.single);
     const dH = newtDH, step = newtStep;
     const hits = (u, w) => isFin(u) && abs(sub(Ht(u), w)) <= 1e-9 * (1 + abs(w));
-    // (the walks' H': the forward difference over NEWT_FD (1 + |u|) from fu = f(u), glsl.js's _fd; a walk's step, as
-    // glsl.js's _step takes it)
+    // (the walks' H': the forward difference over NEWT_FD (1 + |u|) from fu = f(u), as glsl.js's _run takes
+    // it; a walk's step, as glsl.js's _step takes it)
     const fdH = (f, u, fu) => { const h = NEWT_FD * (1 + abs(u)); return scale(sub(f(add(u, C(h, 0))), fu), 1 / h); };
     const walk = (u, w, f) => { const fu = f(u); return sub(u, div(sub(fu, w), fdH(f, u, fu))); };
     // (tr, when given: each iterate of the polish, as it is made)
