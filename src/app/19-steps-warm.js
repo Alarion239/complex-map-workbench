@@ -9,9 +9,9 @@
   // it (svWarmCarry's way). A NEWT frame is drawn SV_WARM_NR_PX square (svWarmPane): its roots pass writes float targets
   // of the frame's size, and the machine code of both its programs is the same at any size. The jobs start once the
   // rest's own work is done (svReady) and SV_WARM_IDLE_MS have passed since that, since the jobs were queued and since
-  // the last input, so a loaded example, an edit or a plane's first frame gets its programs first. Play's glides come
-  // first, in order to the last plane, then the glide back; at most SV_INV_WARM_MAX glide jobs a rest, so a long chain
-  // links nothing more there. Any input puts the job off; anything svInvKey names changing drops the rest, and
+  // the last input, so a loaded example, an edit or a plane's first frame gets its programs first. The glide into the
+  // next plane and the glide back come first, then Play's later glides in order to the last plane; at most
+  // SV_INV_WARM_MAX glide jobs a rest, so a long chain links nothing more there. Any input puts the job off; anything svInvKey names changing drops the rest, and
   // svPrestart, which runs after such a change, queues them again.
   // After the glides, the planes a press lands on: the planes those glides land on and the one before the plane shown
   // that the carry core draws at rest on the flat plane (past the colour plane, svRestWarmPlanes), each a job of its
@@ -48,15 +48,16 @@
   const svInvKey = () => `${chainSig[nSteps()]}|${SV.surf}|${SV.scope}|${svT()}|${S.dc}|${Math.round(SV.g.x)}|${glideRevWarmKey()}:${glideRevKey()}`;
   // the index in planes P of the plane the thread is at
   const svPlaneShown = (P) => Math.max(0, Math.min(P.length - 1, Math.round(SV.g.x)));
-  // the glides the jobs make ready, [{b, u}]: each part of the glides Play plays from the plane shown, in order to the last
-  // plane (each plane ahead's step glides into it), then of the glide back, at most SV_INV_WARM_MAX; [] where there are no
+  // the glides the jobs make ready, [{b, u}]: each part of the glide into the next plane and of the glide back (the glides
+  // › and ‹ play), then of Play's later glides in order to the last plane (each plane ahead's step glides into it), at
+  // most SV_INV_WARM_MAX, so a cap reached cuts Play's later glides, never a step's; [] where there are no
   // jobs (the Landscape, which draws no frames between planes: a program linking there would redraw its pane after the
   // pane settled; no inverse programs; the test hook's warmInv: false)
   function svInvGlides() {
     const globe = SV.surf === 'sphere', out = [];
     if (svInvWarmOff || (!globe && !svFlatSurf(true)) || !paneL || !GLR.inverseState || nSteps() < 1) return out;
     const P = svPlanes(), j = svPlaneShown(P);
-    for (const b of new Set([...P.slice(j + 1), P[j]])) {
+    for (const b of new Set([P[j + 1], P[j], ...P.slice(j + 2)])) {
       if (b && !isDeriv(b)) for (const u of svGlideParts(b)) out.push({ b, u });
     }
     return out.slice(0, SV_INV_WARM_MAX);

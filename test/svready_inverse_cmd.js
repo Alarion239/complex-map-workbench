@@ -10,6 +10,8 @@
 // - Play from plane 0 of the default page once ready reads true (#3072): it links no inverse program (GLR.profile(),
 //   ?glprof), the glides to the last plane and the planes it lands on having been counted; and › pressed on a cold page
 //   waits for its own glide and landing alone (svReady's G): its glide starts while Play's gauge is not yet full;
+// - ‹ from plane 1 of four once ready reads true: the glide back is made ready before Play's later glides fill the jobs'
+//   cap, so it links no inverse program;
 // - a page opened parked on plane 1, an example loaded (its view puts the thread on plane 0), its warm-up done there, then
 //   the thread taken to plane 1: the warm-up of plane 1's glides starts on arriving, and ready reads true;
 // - on a fresh page whose links land LATE_MS late (test/lib/late_links.js): ▶ pressed on plane 0 as soon as the page is
@@ -83,11 +85,12 @@ await settled({ max: LOAD_MS, until: up });
 await ev('(__cmwSteps({ go: 0, now: true }), 1)');
 const full = await settled({ max: READY_MS, only: true, until: '__cmwSteps().ready.ready === true' });
 const nPlanes = await ev('__cmwSteps().planes.length'), pressAt = await ev('performance.now()');
+const atPress = await ev('(() => { const q = __cmwSteps(); return { planes: q.planes, glides: q.invGlides, inv: q.ready.parts.inverse }; })()');
 await ev(`(__cmwSteps({ go: ${GO_LAST} }), 1)`);
 const played = await settled({ max: PLAY_MS, only: true, until: `!__cmwSteps().moving && __cmwSteps().x === ${nPlanes - 1}` });
-const linked = await ev(`GLR.profile().filter((x) => x.inv && x.t0 > ${pressAt}).map((x) => x.key)`);
+const linked = await ev(`GLR.profile().filter((x) => x.inv && x.t0 > ${pressAt}).map((x) => x.key)`), linkedAt = await ev(`GLR.profile().filter((x) => x.inv && x.t0 > ${pressAt}).map((x) => [Math.round(x.t0 - ${pressAt}), Math.round(x.ms)])`);
 const before = await ev(`GLR.profile().filter((x) => x.inv && x.t0 <= ${pressAt}).length`);
-info.play = { full, played, nPlanes, linked, before };
+info.play = { full, played, nPlanes, linked, linkedAt, before, atPress };
 ok('Play from plane 0 once ready reads true: inverse programs were linked before the press (control)', before > 0, info.play);
 ok('Play from plane 0 once ready reads true links no inverse program', full.ok && played.ok && nPlanes >= 3 && linked.length === 0, info.play);
 // › pressed on a cold page as soon as it is up: the press waits for its own glide and the plane it lands on, not for
@@ -100,6 +103,21 @@ const stepped = await settled({ max: PLAY_MS, only: true, until: 'window.__sviNe
 const atMotion = await ev('window.__sviNext.inv');
 info.next = { stepped, atMotion };
 ok('› on a cold page starts its glide before Play\'s later glides\' programs have linked', stepped.ok && !!atMotion && atMotion.total > 0 && atMotion.done < atMotion.total, info.next);
+// ‹ from a middle plane with two planes ahead (the default page with a Möbius step added: four planes, on plane 1) once
+// ready reads true: Play's glides ahead fill the jobs' cap, and the glide back, which ‹ plays, is still counted and
+// linked before the press, so none links after it
+await nav(`${base}/test.html?ns=${ns}b&view=steps&glprof`);
+await settled({ max: LOAD_MS, until: up });
+await ev("(__cmwAddStep('mobius', {}), 1)");
+await settled({ max: READY_MS, only: true, until: '__cmwSteps().planes.length >= 4' });
+await ev('(__cmwSteps({ go: 1, now: true }), 1)');
+const midReady = await settled({ max: READY_MS, only: true, until: '__cmwSteps().x === 1 && __cmwSteps().ready.ready === true' });
+const midPlanes = await ev('__cmwSteps().planes.length'), backAt = await ev('performance.now()');
+await ev('(__cmwSteps({ go: 0 }), 1)');
+const wentBack = await settled({ max: PLAY_MS, only: true, until: '!__cmwSteps().moving && __cmwSteps().x === 0' });
+const backLinked = await ev(`GLR.profile().filter((x) => x.inv && x.t0 > ${backAt}).map((x) => x.key)`);
+info.back = { midReady, midPlanes, wentBack, backLinked };
+ok('‹ from plane 1 with two planes ahead once ready reads true links no inverse program', midReady.ok && wentBack.ok && midPlanes >= 4 && backLinked.length === 0, info.back);
 let exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
 // links that land late: ▶ waits for the chain's programs and the glide's inverse programs, and starts once they have landed
 const inj = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${LATE_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') });
