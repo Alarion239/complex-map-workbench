@@ -51,15 +51,17 @@ function parse(text) {
 // them as one gap, and a directive's # may follow them); the line breaks stay. Kept as written: the string's first line
 // (it may continue a line a value ${…} began), a line after one that ends in a backslash (the template's string, or the
 // GLSL's line splice, joins the two, and its spaces part their tokens), the last line of a string the template continues
-// after (the comment runs on into the value ${…} that follows), and a comment that ends in a backslash (in a template it
-// joins the next line to it)
+// after (the comment runs on into the value ${…} that follows), a comment that ends in a backslash (in a template it
+// joins the next line to it), and a line whose text before its comment ends in a backslash (without the comment and the
+// spaces before it, the backslash would end the line and join the next one to it)
 function stripGlsl(raw, last) {
   const lines = raw.split('\n');
   return lines.map((l, i) => {
     if (i > 0 && !/\\$/.test(lines[i - 1])) l = l.replace(/^[ \t]+/, '');
     const k = l.indexOf('//');
     if (k < 0 || (i === lines.length - 1 && !last) || /\\$/.test(l)) return l;
-    return l.slice(0, k).replace(/[ \t]+$/, '');
+    const before = l.slice(0, k).replace(/[ \t]+$/, '');
+    return /\\$/.test(before) ? l : before;
   }).join('\n');
 }
 const textOf = (text, [a, b], glsl) => (glsl.has(a) ? stripGlsl(text.slice(a, b), glsl.get(a)) : text.slice(a, b));
