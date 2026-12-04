@@ -49,13 +49,14 @@ function parse(text) {
 // a GLSL template's string (its raw text) without its comments and indentation: each line's `//` to the line's end goes,
 // with the spaces before it, and each line after a line break loses its leading spaces and tabs (GLSL reads any run of
 // them as one gap, and a directive's # may follow them); the line breaks stay. Kept as written: the string's first line
-// (it may continue a line a value ${…} began), the last line of a string the template continues after (the comment runs
-// on into the value ${…} that follows), and a comment that ends in a backslash (in a template it joins the next line to
-// it)
+// (it may continue a line a value ${…} began), a line after one that ends in a backslash (the template's string, or the
+// GLSL's line splice, joins the two, and its spaces part their tokens), the last line of a string the template continues
+// after (the comment runs on into the value ${…} that follows), and a comment that ends in a backslash (in a template it
+// joins the next line to it)
 function stripGlsl(raw, last) {
   const lines = raw.split('\n');
   return lines.map((l, i) => {
-    if (i > 0) l = l.replace(/^[ \t]+/, '');
+    if (i > 0 && !/\\$/.test(lines[i - 1])) l = l.replace(/^[ \t]+/, '');
     const k = l.indexOf('//');
     if (k < 0 || (i === lines.length - 1 && !last) || /\\$/.test(l)) return l;
     return l.slice(0, k).replace(/[ \t]+$/, '');

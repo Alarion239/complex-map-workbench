@@ -35,6 +35,13 @@ eq('a GLSL template: a whole-line comment leaves an empty line, a trailing one g
   'const fs=glsl`\n\nvec2 s = f(u);\ns *= 2.0;\n`;\n');
 eq('a GLSL template: a string\'s first line keeps its spaces (it may follow a value ${…} on its line), a directive loses its indentation',
   'x = glsl`  float ${t} y;\n  #define N 4\n    ${t} z; // c\n`;', 'x=glsl`  float ${t} y;\n#define N 4\n${t} z;\n`;\n');
+eq('a GLSL template: a line after one that ends in a backslash keeps its indentation (the two lines join)',
+  'x = glsl`float a\\\n    b;\n#define F(x) \\\\\n    (x * 2.0)\n    c;\n`;', 'x=glsl`float a\\\n    b;\n#define F(x) \\\\\n    (x * 2.0)\nc;\n`;\n');
+{
+  const out = strip('x = glsl`float a\\\n    b;\n`;');
+  const cooked = vm.runInNewContext('const glsl = (s, ...v) => s.reduce((a, x, i) => a + x + (i < v.length ? v[i] : ""), ""); ' + out + ' x');
+  ok('… and the shader still reads two tokens there when it runs', cooked === 'float a    b;\n', cooked);
+}
 eq('a GLSL template: a comment that runs on into a value ${…} is kept, the lines after it are stripped',
   'x = glsl`a; // see ${n} steps\nb; // c\n`;', 'x=glsl`a; // see ${n} steps\nb;\n`;\n');
 eq('a GLSL template: the comment on its last line goes', 'x = glsl`a; // end`;', 'x=glsl`a;`;\n');
