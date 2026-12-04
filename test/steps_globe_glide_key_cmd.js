@@ -8,10 +8,10 @@
 //   points, fronts the sheet beside the pole (at 0fffa7fb2 over GLOBE_OVER at both u: 74 % and 100 % of the points);
 //   at u 0.75, where the globe's front side holds too few comparable points to judge, the key's points and weights are
 //   the plane's frame's still;
-// - zeta's glide poles fade (svKeyFade): their weight is 1 − u²(3 − 2u), and the key at u = 1 is plane w₁'s key at rest
-//   (__cmwSvKey(1)) exactly, so the last frames before arrival meet plane w₁'s globe: at x ARRIVE, at most ARRIVE_MAX px
-//   more than 6 levels from it (without the fade, the glide's poles at full weight front a far root near ∞ and leave a
-//   band there: 20,452 px);
+// - zeta's glide poles fade (svSheetKeyAt): their weight is 1 − smoothstep(0, 1, u) = 1 − u²(3 − 2u), and the key at
+//   u = 1 is plane w₁'s key at rest (__cmwSvKey(1)) exactly, so the last frames before arrival meet plane w₁'s globe: at
+//   x ARRIVE, at most ARRIVE_MAX px more than 6 levels from it (without the fade, the glide's poles at full weight front
+//   a far root near ∞ and leave a band there: 20,452 px);
 // - z + 0.5 then 1/z, coloured from w₂, its glide (plane 1 to 2) forced onto the carried mesh (__cmwForceForward) at
 //   u 0.5, the mesh read on plane 1 (src, the colour plane past the glide's start): the key's points are the plane's
 //   frame's key on plane 1 (__cmwSvKey(2, u, false, 1)), the glide's moving pole among them.
