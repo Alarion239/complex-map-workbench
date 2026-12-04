@@ -140,6 +140,8 @@ for (const [s, US] of SCALES) {
     await shot(tag.replace(/[^\w.]+/g, '_'));
     const g = await ev('(g => g && { u: g.u, path: g.path })(__cmwSteps().glide)');
     ok(`${tag}: control: the inverse pass draws the frame`, !!g && g.path === 'inverse', g);
+    // (the frame is at the u asked: a snap or rounding of x would move the rim under the rows below again)
+    ok(`${tag}: control: the frame's u is the u asked`, !!g && Math.abs(g.u - u) < 1e-6, g);
     if (!g) continue;
     const r = await ev(RING(tag, g.u, s));
     const gaps = r.out.map((o, d) => [d, o.a, o.rim, o.axis || o.off]).filter(([, a, , skip]) => !skip && a < A_MIN);
