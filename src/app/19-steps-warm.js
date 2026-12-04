@@ -40,6 +40,14 @@
   // built again)
   let svInvWarmOff = false;
   const svInvWarmOffSet = (on) => { svInvWarmOff = !!on; svInvStates = null; if (on) svInvJobs = []; };
+  // when an edit last changed the chain shown, as svPrestart sees it: 0 for the chain the page opened with, which no edit
+  // made, so its warm draw (svWarmCarry's t0) waits for input alone
+  let svChainSeen = null, svChainAt = 0;
+  function svChainChangedAt() {
+    const sig = chainSig[nSteps()];
+    if (sig !== svChainSeen) { svChainAt = svChainSeen === null ? 0 : performance.now(); svChainSeen = sig; }
+    return svChainAt;
+  }
   const svInvKey = () => `${chainSig[nSteps()]}|${SV.surf}|${SV.scope}|${svT()}|${S.dc}|${Math.round(SV.g.x)}|${glideRevWarmKey()}:${glideRevKey()}`;
   // the glides the jobs make ready, [{b, u}]: each part of the glide on and of the glide back, at most SV_INV_WARM_MAX;
   // [] where there are no jobs (the Landscape, which draws no frames between planes: a program linking there would

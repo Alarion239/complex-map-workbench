@@ -24,7 +24,7 @@ const first = await ev(`(() => { const w = window.__swi, inv = GLR.profile().fil
 info.first = { ready, first };
 ok('a first load: the gauge reads ready', ready.ok, info.first);
 ok(`a first load with no input: the glides' inverse programs are asked for within ${JOB_MS} ms of the rest of the gauge reading full, not ${IDLE_MS} ms after it`,
-  first.rest > 0 && first.invFirst != null && first.invFirst - first.rest < JOB_MS, info.first);
+  first.rest > 0 && first.invFirst != null && first.invFirst >= first.rest && first.invFirst - first.rest < JOB_MS, info.first);
 // an edit: a step added; its warm draw (the gauge's warm part, unfilled by the edit) fills again SV_WARM_IDLE_MS after it
 const t0 = await ev(`(() => { const w = window.__swe = { off: 0, on: 0 }; const t = () => { const p = __cmwSteps().ready.parts.warm, full = !!p && p.total > 0 && p.done >= p.total, now = performance.now();
   if (!full && !w.off) w.off = now; if (full && w.off && !w.on) w.on = now; if (!w.on) requestAnimationFrame(t); };
