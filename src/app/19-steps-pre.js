@@ -150,11 +150,11 @@
     const g = svBetween();
     svPreLpLast = svPreLpCount([]);
     if (g.all || !SV.preGrids || !paneL || pane.w !== paneL.w || pane.h !== paneL.h) return [];
-    const v = pane.view, q = Math.round(g.u * SV_RING_Q), key = svPreKey(g, q, v, pane.w, pane.h, src), boxes = svPreMemo.get(key);
+    const v = pane.view, q = Math.round(g.u * SV_RING_Q), key = svPreKey(g, q, v, pane.w, pane.h, src), boxes = svPreMemo.get(key), lpMap = { mode: 1, base: src, hi: g.b, t: svPreT(q) };
     // (the frame's room, frame.pre the grids each of its sheets took by key: a sheet's copy's at most half the bound, the
     // principal's, drawn last, the rest. A sheet drawn again in the frame, once per half of svTieHalves, takes the same)
     const took = frame.pre || (frame.pre = new Map()), again = took.get(key);
-    if (again) { svPreLpLast = svPreLpCount(again.drawn); return again.drawn; }
+    if (again) { svPreLpLast = svPreLpCount(again.drawn, lpMap); return again.drawn; }
     let used = 0;
     for (const t of took.values()) used += t.n;
     const room = Math.max(0, (svStripOwn ? Math.floor(svPreGpu / 2) : svPreGpu) - used);
@@ -167,7 +167,7 @@
       return true;
     });
     took.set(key, { n: shapes.length, drawn });
-    svPreLpLast = svPreLpCount(drawn);
+    svPreLpLast = svPreLpCount(drawn, lpMap);
     svPreLast = used + shapes.length;
     const n0 = svPreWant.get(key);
     if (n0) n0.room = room;
