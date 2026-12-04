@@ -1,0 +1,184 @@
+// The steps view's All-at-once glide (map mode 3) through a step whose homotopy is inverted by Newton's method (#1742):
+// the span is drawn by the inverse pass with the Newton op and seeds the step uses when it glides alone (Alexander's
+// answer A), when that op is the span's first inverted one (the roots pass serves it, as a step's glide); a span whose
+// Newton op is not the first inverted, or whose glide a step at a time would keep on the carried meshes, keeps them,
+// with its reason. Colour from z, Everywhere.
+//  - same as a step at a time: [1 z, f] all at once at u is [f] a step at a time at u (the first step the identity at
+//    every t), on all but SAME_MAX of the pane, for f = z⁵ + z (its Newton op finds every root) and inverse Joukowski
+//    (seeded by its exact inverse at t = 1); both frames the inverse pass's, the All-at-once one's ops holding NEWT;
+//  - composed, Newton last: [Cayley, z⁵ − 2z + 1] past u = 0.3 and 0.6 is the inverse pass's, all at once, and the frame
+//    just short of the last plane is the plane at rest on all but ARRIVE_MAX of the pane;
+//  - every zoom: that span's frame at u = 0.6 at the phone's view, at the source scale and at ZOOM times it, both the
+//    inverse pass's, with no more specks (a front sheet flipping pixel by pixel, tools/glide_frames.js's count) at ZOOM
+//    than SPECK_MAX;
+//  - downward: [Cayley, z⁵ − 2z + 1] from w₂ to z, frozen just short of z (x below DOWN_FINE_X), at the phone's view,
+//    is the inverse pass's and differs from z at rest in at most DOWN_MAX of the pane: the span's key at u meets plane
+//    z's as u -> 0, as it meets w₂'s as u -> 1;
+//  - no carried frame between the planes: every frame a glide of [1 z, z⁵ + z] draws between them is the inverse pass's;
+//  - the globe: [1 z, z⁵ + z] all at once on the globe is drawn by the path [z⁵ + z]'s glide a step at a time takes there;
+//  - controls that keep the carried meshes, each with its reason: [Γ, 1 z] (Everywhere under a Newton inverse with
+//    neither seeds nor every root, as Γ's glide a step at a time), and [z⁵ + z, Cayley] (its Newton op is not the first
+//    inverted: a Newton step before the span's last).
+// A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
+const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+const fails = [], info = {};
+const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
+const { grab, keep, compareKept, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const { CAP } = process.mainModule.require(path.join(DIR, '..', '..', 'tools', 'glide_frames.js'));
+const MUL = (c) => ({ type: 'mul', params: { c }, on: true }), POLY = (co) => ({ type: 'poly', params: { co }, on: true });
+const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true }, IJOUK = { type: 'ijouk', params: {}, on: true };
+const P5 = POLY('1, 0, 0, 0, 1, 0'), P5B = POLY('1, 0, 0, 0, -2, 1');
+// [1 z, f] against [f]
+const SAME = [{ name: 'z⁵ + z', f: P5, s: 80 }, { name: 'inverse Joukowski', f: IJOUK, s: 80 }];
+const SAME_U = [0.3, 0.7];
+const SAME_MAX = 0.002;            // the share of the pane the two frames may differ in by more than DIFF_TOL
+const COMPOSED = { name: 'Cayley, then z⁵ − 2z + 1', steps: [CAYLEY, P5B], s: 90 };
+const AT_U = [0.3, 0.6], NEAR_END = 0.9985;   // (the glide's x over n past which its arrival frame is taken)
+const ARRIVE_MAX = 0.005;          // the share of the pane the last frame may differ from the plane at rest in
+const PHONE = [360, 640];          // the phone's view, where the zoom and the downward rows are read
+const ZOOM = 4, ZOOM_U = 0.6, SPECK_MAX = 40;   // the zoom row's scale factor and place, and the specks a frame may have
+const DOWN_NEAR_X = 0.06, DOWN_FINE_X = 0.006, FINE_CLOCK_MS = 2;   // as steps_all_key's downward leg, towards plane z
+const DOWN_MAX = 0.02;             // the share of the pane the downward glide's last frame may differ from z at rest in
+const GLIDE_CLOCK_MS = 20, FREEZE_CLOCK_MS = 1e-9;   // the glide's time a frame while it runs, and once frozen
+const START_WAIT = 30000, GLIDE_WAIT = 180000, DRAWN_WAIT = 120000;   // ms
+const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
+const rec = () => ev('(() => { const q = __cmwSteps(); return { x: q.x, all: q.all, mode: q.between && q.between.mode, rec: q.glide && { all: q.glide.all, u: q.glide.u, path: q.glide.path, reason: q.glide.reason, ops: q.glide.ops } }; })()');
+const globeRec = () => ev('(() => { const q = __cmwSteps(), g = __cmwSvGlobe(0, 0); return { x: q.x, all: q.all, mode: q.between && q.between.mode, surf: q.surf, globe: { path: g.path, u: g.u } }; })()');
+const open = async (steps, s, homAll, surf = 'plane') => {
+  const ns = 'svan' + Date.now();
+  const st = { v3: true, v4: true, v5: true, v6: true, alpha: 1, shapes: [], steps, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s }, homAll };
+  await go(`http://localhost:${PORT}/gl-helpers.html`); await settled({ panes: false });
+  await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(st))}); 1`);
+  await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
+  await settled({ max: START_WAIT, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
+  await adopted();
+  await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), 1`);
+  await ev(`__cmwSteps({ scope: 'all', surf: '${surf}', go: 0, now: true })`); await settled({});
+  await ev('__cmwSteps({ T: 0 })'); await settled({});
+  return ev('__cmwSteps().planes.length - 1');
+};
+// at rest on plane i, its frame drawn
+const rest = async (i) => { await ev(`__cmwSteps({ clock: 0 }), __cmwSteps({ go: ${i}, now: true }), 1`); await settled({ max: DRAWN_WAIT, until: `!__cmwSteps().moving && __cmwSvFixed() && ${drawn}` }); };
+// the glide from plane `from` to plane `to` frozen once the thread is past x (below x going down; fine: a second x it goes
+// on to at FINE_CLOCK_MS a frame first)
+const frozenPast = async (from, to, x, fine = null) => {
+  const down = to < from, past = (v) => `__cmwSteps().x ${down ? '<' : '>'} ${v}`;
+  await rest(from);
+  await ev(`__cmwSteps({ clock: ${GLIDE_CLOCK_MS} })`); await ev(`__cmwSteps({ go: ${to} })`);
+  await settled({ max: GLIDE_WAIT, until: past(x), only: true });
+  if (fine != null) { await ev(`__cmwSteps({ clock: ${FINE_CLOCK_MS} })`); await settled({ max: GLIDE_WAIT, until: past(fine), only: true }); }
+  await ev(`__cmwSteps({ clock: ${FREEZE_CLOCK_MS} })`);
+  await settled({ max: DRAWN_WAIT, until: drawn });
+  return rec();
+};
+const inverse = (g) => g.all && g.mode === 3 && !!g.rec && g.rec.all && g.rec.path === 'inverse';
+// the left pane's specks now (tools/glide_frames.js's count, on the pane's full canvas)
+const specks = async () => { await ev(CAP); return ev('(__gf.fr = [], __gf.prev = null, __gf.grab(false), __gf.fr[0].specks)'); };
+await view(1200, 800, false, false);
+// ---- [1 z, f] all at once against [f] a step at a time, at the same u ----
+for (const c of SAME) for (const u of SAME_U) {
+  const tag = `${c.name}, u ${u}`;
+  await open([MUL('1'), c.f], c.s, true);
+  const g = await frozenPast(0, 2, 2 * u);
+  ok(`${tag}: [1 z, f] all at once: a frame between the planes, the inverse pass's, through f's Newton op`, inverse(g) && Array.isArray(g.rec.ops) && g.rec.ops.includes('NEWT'), g);
+  ok(`${tag}: the All-at-once frame settles`, await grab('A'), null);
+  await keep('A');
+  // (the span's progress is x / 2; step 2 runs at that time, step 1 is the identity)
+  const at = g.x / 2;
+  await open([c.f], c.s, false);
+  await ev(`__cmwSteps({ x: ${at} }), 1`);
+  await settled({ max: DRAWN_WAIT, until: `Math.abs(__cmwSteps().x - ${at}) < 1e-12 && ${drawn}` });
+  const h = await rec();
+  ok(`${tag}: [f] a step at a time at the same u: the inverse pass's frame`, h.mode === 1 && !!h.rec && h.rec.path === 'inverse' && Math.abs(h.rec.u - at) < 1e-9, h);
+  ok(`${tag}: the step-at-a-time frame settles`, await grab('B'), null);
+  await keep('B');
+  const d = compareKept('A', 'B');
+  info[tag] = { g, h, d };
+  ok(`${tag}: the two frames are one picture (at most ${SAME_MAX * 100} % of the pane apart)`, !!d && d.shown[0] && d.shown[1] && d.frac <= SAME_MAX, d);
+}
+// ---- composed, Newton last ----
+{
+  const c = COMPOSED, n = await open(c.steps, c.s, true);
+  await rest(n);
+  ok(`${c.name}: the last plane's frame at rest settles`, await grab('RN'), null);
+  for (const u of AT_U) {
+    const g = await frozenPast(0, n, u * n);
+    info[`${c.name} u ${u}`] = g;
+    ok(`${c.name} u ${u}: a frame between the planes, all at once, the inverse pass's`, inverse(g), g);
+  }
+  const g = await frozenPast(0, n, NEAR_END * n);
+  ok(`${c.name}: the frame short of the last plane settles`, await grab('E'), null);
+  const d = await compare('E', 'RN');
+  info[`${c.name} arrive`] = { g, frac: d && d.frac };
+  ok(`${c.name}: the frame short of the last plane is the inverse pass's`, inverse(g) && g.x < n, g);
+  ok(`${c.name}: it is the plane at rest (at most ${ARRIVE_MAX * 100} % of the pane apart)`, !!d && d.frac <= ARRIVE_MAX, info[`${c.name} arrive`]);
+}
+// ---- every zoom, and downward, at the phone's view ----
+await view(PHONE[0], PHONE[1], false, true);
+{
+  const c = COMPOSED, z = {};
+  for (const s of [c.s, ZOOM * c.s]) {
+    const n = await open(c.steps, s, true);
+    const g = await frozenPast(0, n, ZOOM_U * n);
+    z[s] = { g, specks: await specks() };
+    ok(`${c.name} at ${s / c.s}× the scale, u ${ZOOM_U}: the inverse pass's frame`, inverse(g), g);
+  }
+  info.zoom = z;
+  ok(`${c.name}, u ${ZOOM_U}: no shards at ${ZOOM}× the scale (at most ${SPECK_MAX} specks, as at 1×)`, z[ZOOM * c.s].specks <= SPECK_MAX && z[c.s].specks <= SPECK_MAX, z);
+}
+{
+  const c = COMPOSED, n = await open(c.steps, c.s, true);
+  await rest(0);
+  ok('down: plane z at rest settles', await grab('R0'), null);
+  const g = await frozenPast(n, 0, DOWN_NEAR_X, DOWN_FINE_X);
+  ok(`down: the glide from w₂ is frozen short of z, the inverse pass's`, inverse(g) && g.x < DOWN_FINE_X && g.x > 0, g);
+  ok('down: its frame settles', await grab('D'), null);
+  const d = await compare('D', 'R0');
+  info.down = { g, frac: d && d.frac };
+  ok(`down: the glide's last frame is z, the plane it lands on (at most ${DOWN_MAX * 100} % of the pane apart)`, !!d && d.frac <= DOWN_MAX, info.down);
+}
+await view(1200, 800, false, false);
+// ---- no carried frame between the planes ----
+{
+  await open([MUL('1'), P5], 80, true);
+  await rest(0);
+  await ev(`(() => { const P = window.__anPaths = []; const raf = window.__rafOrig || requestAnimationFrame.bind(window);
+    const tick = () => { const q = __cmwSteps(); if (q.moving && q.glide && q.glide.all) P.push(q.glide.path); if (!window.__anStop) raf(tick); }; window.__anStop = false; raf(tick); return 1; })()`);
+  await ev(`__cmwSteps({ clock: ${GLIDE_CLOCK_MS} })`); await ev('__cmwSteps({ go: 2 })');
+  await settled({ max: GLIDE_WAIT, until: '!__cmwSteps().moving && __cmwSteps().x === 2', only: true });
+  const paths = await ev('(window.__anStop = true, window.__anPaths)');
+  const counts = paths.reduce((m, p) => Object.assign(m, { [p]: (m[p] || 0) + 1 }), {});
+  info.frames = counts;
+  ok('[1 z, z⁵ + z]: every frame its glide draws between the planes is the inverse pass\'s', paths.length > 0 && paths.every((p) => p === 'inverse'), counts);
+}
+// ---- the globe ----
+{
+  const n = await open([MUL('1'), P5], 80, true, 'sphere');
+  await rest(0);
+  await ev(`__cmwSteps({ clock: ${GLIDE_CLOCK_MS} })`); await ev(`__cmwSteps({ go: ${n} })`);
+  await settled({ max: GLIDE_WAIT, until: `__cmwSteps().x > ${0.6 * n}`, only: true });
+  await ev(`__cmwSteps({ clock: ${FREEZE_CLOCK_MS} })`); await settled({ max: DRAWN_WAIT, until: drawn });
+  const g = await globeRec();
+  await open([P5], 80, false, 'sphere');
+  await ev(`__cmwSteps({ x: ${g.x / 2} }), 1`);
+  await settled({ max: DRAWN_WAIT, until: `Math.abs(__cmwSteps().x - ${g.x / 2}) < 1e-12 && ${drawn}` });
+  const h = await globeRec();
+  info.globe = { g, h };
+  ok('the globe: [1 z, z⁵ + z] all at once takes the path [z⁵ + z] takes a step at a time', g.all && g.mode === 3 && g.surf === 'sphere' && !!g.globe.path && g.globe.path === h.globe.path, info.globe);
+}
+// ---- controls: the carried meshes, with their reasons ----
+{
+  const n = await open([{ type: 'gamma', params: {}, on: true }, MUL('1')], 90, true);
+  const g = await frozenPast(0, n, 0.5 * n);
+  info.gamma = g;
+  ok("[Γ, 1 z]: the carried meshes draw it, as Γ's glide a step at a time Everywhere (neither seeds nor every root)", g.all && g.mode === 3 && !!g.rec && g.rec.path === 'mesh' && /neither seeds nor every root/.test(g.rec.reason || ''), g.rec);
+}
+{
+  const n = await open([P5, CAYLEY], 80, true);
+  const g = await frozenPast(0, n, 0.5 * n);
+  info.before = g;
+  ok('[z⁵ + z, Cayley]: the carried meshes draw it, the reason naming a Newton step before the span\'s last', g.all && g.mode === 3 && !!g.rec && g.rec.path === 'mesh' && /Newton step before the span's last/.test(g.rec.reason || ''), g.rec);
+}
+const errs = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource|favicon/.test(x.m || ''));
+ok('no errors in the console', errs.length === 0, errs.slice(0, 5));
+return { pass: fails.length === 0, fails, info };
