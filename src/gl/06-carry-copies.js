@@ -62,7 +62,8 @@
   // drew: its coarse cells carry copies of what they cover too, for a periodic map; the outer ring leaves out its gap
   // column's cells, which span the strip of its copies (uGap), where they would stand out past the surface they copy.
   // marked(P, f): the relief's pass's draw that marks the stencil also for the fragments a pass of the layers drops;
-  // far: the far patches' draw in place of that (the principal surface's, drawFarRings)
+  // far: the far patches' draw in place of drawFarRings' without its alone pass (the principal surface's, drawFarRings
+  // with it)
   function stencilPatches(marked, P, drawPatch, cells, ps, fs, f, u, far = null) {
     gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
     gl.stencilFunc(gl.ALWAYS, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
@@ -73,10 +74,7 @@
     gl.stencilMask(0x02); gl.stencilFunc(gl.EQUAL, 2, 0x01); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
     for (const p of ps) if (p.polar.hole) marked(P, () => drawPatch(p));
     if (far) far();
-    else {
-      gl.stencilMask(0xff); gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-      for (const p of fs) drawPatch(p);
-    }
+    else drawFarRings(P, null, fs, drawPatch, { noAlone: true }, marked);
     gl.disable(gl.POLYGON_OFFSET_FILL); gl.disable(gl.STENCIL_TEST);
   }
   // a copy's surface in pass ('opaque', 'depth' or 'colour'), its heights h (copyHeights) and box's cells (cells, drawn
