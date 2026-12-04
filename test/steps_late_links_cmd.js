@@ -522,7 +522,8 @@ try {
     // waits })
     const landing = async (open, until = '!!window.__llLand.own && GLR.pendingLinks === 0') => {
       await open();
-      await ev("__cmwSet('sheets', false), __cmwSteps({ bare: true, scope: 'in' }), __cmwSteps({ T: 0 }), 1");
+      // (the warm-up off: it would link plane 1's own programs at rest, as Play's landing, before › is pressed)
+      await ev("__cmwSet('sheets', false), __cmwSteps({ bare: true, scope: 'in', warmInv: false }), __cmwSteps({ T: 0 }), 1");
       await settled({ max: WARM_MS, until: '__cmwSteps().ready.ready && __cmwSteps().x === 0' });
       await ev(`__cmwSteps({ park: ${GLIDE_U} }), 1`);
       const e0 = await settled({ only: true, max: FRAME_MS, until: `(() => { const g = __cmwSteps().glide; return !!g && g.u === ${GLIDE_U} && g.path === 'inverse'; })()` });
