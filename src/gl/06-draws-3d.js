@@ -147,18 +147,9 @@
   function cutModeOf(info, map) {
     if (!info || !Array.isArray(info.cutKinds)) return 0;
     const m = map || {}, mode = m.mode || 0, t = +m.t || 0;
-    const base = m.base || 0, a = m.a || 0, b = m.b || 0, hi = m.hi || 0, post = m.post || 0;
-    // (as the chain applies step k: 0 not, 1 in full, 2 its path at t; cxs0_how, MAP)
-    const how = (k) => {
-      if (mode === 0) return k > a && k <= b ? 1 : 0;
-      if (mode === 2) return k > base && k <= b ? 1 : 0;
-      if (mode === 1) { if (k > base && k < hi) return 1; if (k === hi) return 2; }
-      else if (mode === 3) { if (k > base && k <= a) return 1; if (k > a && k <= b) return 2; }
-      return post > b && k > b && k <= post ? 1 : 0;
-    };
     let other = false, cut = false;
     for (const c of info.cutKinds) {
-      const hw = how(c.k);
+      const hw = stepHow(c.k, m);
       if (!hw) continue;
       const kind = hw === 2 ? (t <= 0 ? 'none' : t >= 1 ? c.f : c.h) : c.f;
       if (kind === 'deriv') { if (cut) other = true; continue; }
@@ -836,6 +827,8 @@
   }
   function drawLandscape(st) {
     if (!ok) return null;
+    // (the Landscape's warm-up may start from now on, landWarmOk; a side chain's draw is not the user's view)
+    if (!sideMode) landDrawn = true;
     // TEST-HOOK (dropped from the published page by build.py)
     // (walls tests) api._lw.motion: the frame is drawn on the moving path (its levels, budget and list) while
     // the scene stands still, as the motion part measures it
@@ -1099,7 +1092,7 @@
           drawRefined(base ? {} : p.o);
         };
         // (one surface, its patches in the stencil's order: stencilPatches; far, its far rings' draw)
-        const patched = (cells, ps, fs, f, u, far) => stencilPatches(marked, Pc, drawPatch, cells, ps, fs, f, u, far);
+        const patched = (cells, ps, fs, f, u, far) => stencilPatches(marked, Pc, drawPatch, cells, ps, fs, f, u, far, lay.s > 0);
         // (the other sheets' copies first (st.carry.copies: {draw, band, seam}, draw running its function with the GPU's
         // chain on that sheet's combo, then putting the chain back): each its own heights over the box's grid, placed and
         // coloured on its sheet, with the patches the principal surface has, at the same points of plane s, each on the
@@ -1116,7 +1109,9 @@
         // fills the slit the surfaces leave along the cut's image, and where it meets them there, on their steep walls, its
         // finer triangles about the turned cut would come out in front at a copy's offset and draw a translucent band down
         // the cut. A copy's patches lie the patches' offset behind its cells, at COPY_PATCH of the principal surface's
-        // points a side)
+        // points a side. In a pass of the relief's layers (lay.s above 0) its patches and its seams lie at its cells'
+        // offset, inside LAND_PEEL's margin, so where they lie in the principal surface's place they are one layer with it
+        // as its cells are (#2225, #2747): their own offsets, past the margin, would peel them into a layer of their own)
         // A copy's alpha: one draws it opaque before the principal surface. Under one it is drawn after the
         // principal surface and its patches: first every such copy's depth alone, then each one's colour blended over
         // what is drawn, with LEQUAL and a stencil that takes one blend a pixel, so a pixel shows the nearest translucent
@@ -1137,7 +1132,7 @@
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, h.o.tex1);
           gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, h.o.tex2);
           u1i(Pc, 'uN', h.o.N);
-          const k = band ? 2 : 1, of = k * COPY_OFF[0], ou = k * COPY_OFF[1], pf = of + 2 * po + 2 * lay.s, pu = ou + 8 * po;
+          const lay1 = lay.s > 0, k = band && !lay1 ? 2 : 1, of = k * COPY_OFF[0], ou = k * COPY_OFF[1], pf = lay1 ? of : of + 2 * po, pu = lay1 ? ou : ou + 8 * po;
           const cells = () => gl.drawArrays(gl.TRIANGLES, 0, 6 * (h.o.N - 1) * (h.o.N - 1));
           const surface = () => copySurface(pass, patched, drawPatch, cells, h, pf, pu);
           gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(of, ou);
@@ -1159,7 +1154,7 @@
         setUp(sb);
         u1i(Pc, 'uN', hd.N);
         // (the principal surface's patches a little behind its box's cells, so a patch shows only where they leave a hole)
-        patched(() => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg, marked));
+        patched(() => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg));
         // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests)
         const fading = copies.map((cp, i) => [cp, i]).filter(([cp]) => alphaOf(cp) > 0 && alphaOf(cp) < 1);
         if (fading.length) {
@@ -1172,7 +1167,7 @@
         }
         info.copyAlpha = copies.length ? Math.min(...copies.map((cp) => (cp.alpha == null ? 1 : cp.alpha))) : null;
         info.refine = null;
-        info.carried = true; info.patches = pp.length; info.patchN = CARRY_POLE_N; info.far = farPatches.map((p) => Object.assign([...p.polar.slice(0, 4), p.N], { dup: p.polar.dup || null, walls: p.polar.walls || null, alone: !!p.polar.alone, cover: !!p.polar.cover })); info.step = carryStep(mode, H, Pc.ch.info, st.carry); info.jump = Object.assign({}, carryJump);
+        info.carried = true; info.patches = pp.length; info.patchN = CARRY_POLE_N; info.far = farPatches.map((p) => Object.assign([...p.polar.slice(0, 4), p.N], { dup: p.polar.dup || null, walls: p.polar.walls || null, alone: !!p.polar.alone })); info.step = carryStep(mode, H, Pc.ch.info, st.carry); info.jump = Object.assign({}, carryJump);
       }
       if (Lp) {
         use(Lp, st.map);

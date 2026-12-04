@@ -5,7 +5,7 @@
    "clock": 50,
    "reps": 2,
    "places": 4,
-   "made": "83dc96e8d7478a74e809bc1cb43b0dee82570e80",
+   "made": "912b1be55d680308768fbd7015b9e17bf5e8c98d",
    "scenes": {
     "poly": {
      "frames": 144,
@@ -47,7 +47,7 @@
      "verts": 32244.25,
      "mpx": 2.364,
      "full": 3.8611,
-     "uni": 16.3056,
+     "uni": 15.9722,
      "pass": {
       "begin": 0.9444,
       "blit": 0.9444,
@@ -161,12 +161,12 @@
     },
     "land": {
      "frames": 144,
-     "draws": 28.0903,
+     "draws": 27.0903,
      "draws50": 20,
-     "verts": 1355760.4306,
-     "mpx": 16.8281,
-     "full": 26.2292,
-     "uni": 58.8611,
+     "verts": 1331566.4306,
+     "mpx": 16.189,
+     "full": 25.2292,
+     "uni": 56.5278,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -174,14 +174,14 @@
       "drawLandscape": 0.9722,
       "fitDist": 0.9722,
       "landGeom": 0.9722,
-      "onReady": 0.5278,
+      "onReady": 0.5417,
       "prestartLand": 0.0139,
-      "prestartModes": 0.0278,
+      "prestartModes": 0.0139,
       "reptPendingTake": 0.9722,
-      "warmBarStep": 0.5
+      "warmBarStep": 0.5139
      },
      "passDraws": {
-      "drawLandscape": 28.0903
+      "drawLandscape": 27.0903
      }
     }
    },
@@ -323,13 +323,6 @@
      ],
      "why": "#3001 (#3035): a glide whose places repeat and whose heights do not draws its first period copies with the inner far ring (reach 2|P|, up to 256 points a side), which covers the outer ring by the stencil: the land glide frames at u under 0.44",
      "made": "e097e88a1306b8278209cbbdaaf7bab19fda0a65"
-    },
-    {
-     "keys": [
-      "rat uni"
-     ],
-     "why": "A glide frame at the end of a part draws with that part's warmed-up inverse program: rat's middle frame with the first part's ROOTPOW, which sets more uniforms than the unwarmed IPOW it linked before",
-     "made": "83dc96e8d7478a74e809bc1cb43b0dee82570e80"
     }
    ],
    "setup": [
