@@ -30,19 +30,20 @@ let PINNED = false;
 const check = (name, pass, detail) => R.push([name, !!pass, detail]);
 // (#504: readiness waits, not fixed sleeps; the kit's settled(): two frames, no finite animation running, and its until)
 // a step has settled: the strip not busy (show() sets aria-busy at once, before its first await), the spotlight's
-// morph over; a floor of 350 ms, a control and not a wait for a state: the act button's sound state is re-read by the tour's own 250 ms timer (src/tour/03-run.js,
-// syncAct, a sound step) and nothing reports that it did, so one tick of it is let pass; and the web
+// morph over; a floor of 350 ms, a bounded wait and not a control: the act button's sound state is re-read by syncAct
+// (src/tour/03-run.js) on the tour's 250 ms timer and, after an act press, on a 300 ms timeout, and nothing reports either run, so the longer of the two is let pass; and the web
 // fonts in (display=swap: a face the strip uses first can swap in after the load, changing cut, titleOk and the sizes;
 // ux's review)
 const STEADY = `(!Tour.isActive() || (!document.querySelector('.tour-strip[aria-busy]') && !!Tour.lit() && !Tour.lit().moving))`;
 const settle = () => settled({ floor: 350, panes: false, faces: true, until: STEADY });
+// the More menu is open (a desk's popover, a phone's sheet): what the sound and Language rows wait for after pressing More, for up to SHOWN_MS;
+// a menu that never opens is a failing row (the layer is then not found), not 'na'
+const MORE_OPEN = '#hdrMenu:popover-open, .ph-sheet[data-k="more"]:not([hidden])';
 // a layer the step opened is shown: first it is visible (the condition alone, with its cap: a layer that never opens fails its row here),
 // then what still animates is waited out (its own, larger cap: an enter animation that runs past the first cap is no layer that failed to
 // open). Each wait makes a row, so reading its answer goes with a check that can fail; o.rows takes the rows instead of the suite's own
 // (the pin's probes), o.visibleMs and o.calmMs the caps.
 const SHOWN_MS = 8000, ANIM_MS = 20000, PROBE_MS = 800;
-// the More menu is open (a desk's popover, a phone's sheet): the event the sound and Language rows wait for after pressing More, where a fixed 200 ms let a slow page's menu pass as 'na', not in this layout
-const MORE_OPEN = '#hdrMenu:popover-open, .ph-sheet[data-k="more"]:not([hidden])';
 const shown = async (sel, o = {}) => {
   const rows = o.rows || check;
   const v = await settled({ only: true, max: o.visibleMs || SHOWN_MS, until: `[...document.querySelectorAll(${JSON.stringify(sel)})].some(__aud.vis)` });
@@ -219,10 +220,10 @@ for (const cfg of runs) {
     await runLayer(X, 'more', async () => ev(`(() => { const m = document.querySelector('#hdrMoreBtn'); if (!m || !m.checkVisibility()) return 'na'; m.click(); return true; })()`), esc, MORE_OPEN);
     await runLayer(X, 'export', async () => { await key('e', 4); return true; }, esc, '.modal-bg > .modal');
     await runLayer(X, 'toast', toastOpen, toastClose, '#toastHost > .toast');
-    await runLayer(X, 'sound', async () => ev(`await (async () => { const m = document.querySelector('#hdrMoreBtn'), s = document.querySelector('#soundMore'); if (!s) return 'na'; if (!s.checkVisibility() && m && m.checkVisibility()) { m.click(); for (let i = 0; i < 60 && !document.querySelector(${JSON.stringify(MORE_OPEN)}); i++) await new Promise((r) => setTimeout(r, 50)); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); } if (!s.checkVisibility()) return 'na'; s.click(); return true; })()`),
+    await runLayer(X, 'sound', async () => ev(`await (async () => { const m = document.querySelector('#hdrMoreBtn'), s = document.querySelector('#soundMore'); if (!s) return 'na'; if (!s.checkVisibility() && m && m.checkVisibility()) { m.click(); for (let i = 0; i < ${SHOWN_MS / 50} && !document.querySelector(${JSON.stringify(MORE_OPEN)}); i++) await new Promise((r) => setTimeout(r, 50)); if (!document.querySelector(${JSON.stringify(MORE_OPEN)})) return 'More did not open'; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); } if (!s.checkVisibility()) return 'na'; s.click(); return true; })()`),
       async () => { await ev(`document.querySelector('.tour-strip .ts-next').focus()`); await key('Escape'); return true; }, '.snd-pop:not([hidden])');
     await runLayer(X, 'guide', async () => ev(`(() => { __tourApi.openGuide(); return true; })()`), esc, '.modal-bg > .modal');
-    await runLayer(X, 'language', async () => ev(`await (async () => { const m = document.querySelector('#hdrMoreBtn'), lb = document.querySelector('#settingsBtn');   /* ([v17 D5] Language is in Settings: the globe went) */ if (!lb) return 'na'; if (!lb.checkVisibility() && m && m.checkVisibility()) { m.click(); for (let i = 0; i < 60 && !document.querySelector(${JSON.stringify(MORE_OPEN)}); i++) await new Promise((r) => setTimeout(r, 50)); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); } if (!lb.checkVisibility()) return 'na'; lb.click(); return true; })()`), esc, '#popHost > .pop');
+    await runLayer(X, 'language', async () => ev(`await (async () => { const m = document.querySelector('#hdrMoreBtn'), lb = document.querySelector('#settingsBtn');   /* ([v17 D5] Language is in Settings: the globe went) */ if (!lb) return 'na'; if (!lb.checkVisibility() && m && m.checkVisibility()) { m.click(); for (let i = 0; i < ${SHOWN_MS / 50} && !document.querySelector(${JSON.stringify(MORE_OPEN)}); i++) await new Promise((r) => setTimeout(r, 50)); if (!document.querySelector(${JSON.stringify(MORE_OPEN)})) return 'More did not open'; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); } if (!lb.checkVisibility()) return 'na'; lb.click(); return true; })()`), esc, '#popHost > .pop');
     if ((CFG.layerAll || []).includes(w) && lang === 'ru') {
       const all = await ev(`Tour._t.CHAPTERS.flatMap((c, i) => c.steps.map((s, j) => ({ chapter: c.id, step: j, id: c.id + '/' + s.id, absent: Tour._t.absent(i, j, true) || !Tour._t.chapterShown(c) })))`);
       for (const at of all.filter((x) => !x.absent)) {
