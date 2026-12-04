@@ -568,10 +568,12 @@
   // the key's own order)
   // moving: whether the frame moves (the steps view's), null for a caller that keeps no peel state (the colour stand-in's,
   // drawn as at rest)
-  // front: the front layer alone, whatever alpha: the first layer, peeled as a layered frame peels it (one sample a pixel,
-  // each draw's share as in the layers), drawn opaque. The canvas's own draw samples a pixel more than once, so where the
-  // front sheet's triangles leave a gap narrower than a pixel the sheet behind would show in part. It keeps no peel state
-  // and is not counted among the layered frames (carryLayerFrames)
+  // front: the front layer alone, whatever alpha, over the frame's own draw of it: the first layer, peeled as a layered
+  // frame peels it (one sample a pixel, each draw's share as in the layers), drawn opaque where it and its four
+  // neighbours are covered whole, so inside the sheet alone. The canvas's own draw samples a pixel more than once, so
+  // where the front sheet's triangles leave a gap narrower than a pixel the sheet behind shows in part; along the
+  // sheet's edges and a cut's partly covered pixels that draw stays, smoothed. It keeps no peel state and is not
+  // counted among the layered frames (carryLayerFrames)
   function carryLayers(alpha, draw, band = null, ord = 0, noCompile = false, moving = null, front = false) {
     if (!ok || peelBad || peelOn || resOn) return null;
     let n = front ? 1 : Math.min(PEEL_MAX, invK(alpha));
@@ -623,7 +625,7 @@
     use(Q);
     gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.activeTexture(gl.TEXTURE0 + PEEL_UNIT); gl.bindTexture(gl.TEXTURE_2D_ARRAY, T.col);
-    u1i(Q, 'uL', PEEL_UNIT); u1i(Q, 'uN', n); u1f(Q, 'uA', front ? 1 : alpha); u1i(Q, 'uM', Math.min(n, m)); u1f(Q, 'uW', w);
+    u1i(Q, 'uL', PEEL_UNIT); u1i(Q, 'uN', n); u1f(Q, 'uA', alpha); u1i(Q, 'uM', Math.min(n, m)); u1f(Q, 'uW', w); u1i(Q, 'uI', front ? 1 : 0);
     gl.bindVertexArray(empty());
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);

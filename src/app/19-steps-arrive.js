@@ -1,4 +1,4 @@
-  // ---------------- the steps view's glide frames near their ends, drawn to lead into the planes' pictures at rest ----------------
+  // ---------------- the steps view's frames near and at rest: a glide's ends led into the planes' pictures at rest, and the whole plane's front layer at rest ----------------
   // Between two planes a pixel no point of the glide reaches shows plane b's picture with the departure plane's no-value colour over
   // it (plane a's NaN hatch where its map has no value at the pixel's point), which shrinks as the points arrive. Where no point ever
   // arrives (the Douady–Hubbard map's unit disc: the map sends the outside of the set to the outside of the disc) the hatch would hold
@@ -139,4 +139,19 @@
     if (a >= 0.999 || !(map.mode === 1 || map.mode === 3) || !(u > 0 && u < 1)) return 1;
     const end = u < SV_LAYERS_FADE ? (map.mode === 3 ? map.a : b - 1) : u > 1 - SV_LAYERS_FADE ? b : -1;
     return end >= 0 && svRestLayered(end) ? a + (1 - a) * smoothstep(0, SV_LAYERS_FADE, Math.min(u, 1 - u)) : 1;
+  }
+  // The whole plane's front layer at rest below full opacity (svCarryRegions' frame, done its draw's result; on: a frame at
+  // rest that draws no layers), drawn over again inside the sheet: peeled one sample a pixel (GLR.carryLayers' front) and
+  // drawn opaque where it and its four neighbours are covered whole. The canvas's own draw samples a pixel more than
+  // once, so a gap between the front sheet's triangles narrower than a pixel shows the sheet behind in part, as specks
+  // about a branch point (z² then z + 0.2 z̄ at ×20); along the sheet's edges and a cut's partly covered pixels that draw
+  // stays, smoothed. A glide's frames keep their own draw. -> done
+  function svSealFront(done, on, lay, sts, draw, ties) {
+    if (!done || !on || svOpacity() >= 0.999 || !GLR.carryLayers) return done;
+    for (let i = 0; i < sts.length; i++) {
+      sts[i].peel = true;
+      if (!lay[i].pre && (sts[i].prep = GLR.carryPrep(lay[i].res, sts[i])) === false) return done;
+    }
+    GLR.carryLayers(1, draw, ties ? svTieBand() : null, ties || 0, false, null, true);
+    return done;
   }
