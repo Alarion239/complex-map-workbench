@@ -20,7 +20,7 @@
 //   glide is forced onto the carried meshes (__cmwForceForward(['__svGlide'])): z³'s Everywhere is the inverse pass's
 //   otherwise (the far cover of the whole plane through z³, #2823). Each frame is read with the tiling's fix-up
 //   (__cmwSvFixed) and its preimage grids (__cmwSteps().ready.ready) in: z³ then cos zoomed in takes grids (pre.last),
-//   whose fix-up's pieces past their boxes, drawn, speckled the early frame at scale 320 (#3021).
+//   whose fix-up's pieces past their boxes, drawn, would speckle the early frame at scale 320 (#3021).
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -92,17 +92,18 @@ const glideSpecks = async (steps, extra, scope, x = GLIDE_X) => {
 };
 const SQ = { type: 'pown', params: { n: 2 }, on: true }, CONJ = { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 }, on: true };
 const DISC = { shapes: [{ kind: 'disc', c: [0, 0], r: 1.5, id: 's1' }] };
-for (const [name, steps, extra, scope, ord, x] of [
+for (const [name, steps, extra, scope, ord, x, grids] of [
   ['z² then z + 0.2 conj z, Inside regions (a disc of radius 1.5 about 0)', [SQ, CONJ], DISC, 'in', 2],
   [`the same near the glide's end`, [SQ, CONJ], DISC, 'in', 2, GLIDE_X_LATE],
   [`the same zoomed out (scale ${ZOOMED_OUT})`, [SQ, CONJ], Object.assign({ srcView: { cx: 0, cy: 0, s: ZOOMED_OUT } }, DISC), 'in', 2],
   ['z³ then cos, Everywhere', ZCUBE.concat([{ type: 'cos', params: {}, on: true }]), {}, 'all', 3],
   [`the same zoomed in (scale ${ZOOMED_IN})`, ZCUBE.concat([{ type: 'cos', params: {}, on: true }]), { srcView: { cx: 0, cy: 0, s: ZOOMED_IN } }, 'all', 3],
   [`the same at scale ${ZOOMED_IN2}`, ZCUBE.concat([{ type: 'cos', params: {}, on: true }]), { srcView: { cx: 0, cy: 0, s: ZOOMED_IN2 } }, 'all', 3],
-  [`the same at scale ${ZOOMED_IN2}, early`, ZCUBE.concat([{ type: 'cos', params: {}, on: true }]), { srcView: { cx: 0, cy: 0, s: ZOOMED_IN2 } }, 'all', 3, GLIDE_X_EARLY],
+  [`the same at scale ${ZOOMED_IN2}, early`, ZCUBE.concat([{ type: 'cos', params: {}, on: true }]), { srcView: { cx: 0, cy: 0, s: ZOOMED_IN2 } }, 'all', 3, GLIDE_X_EARLY, true],
   ['z³ then 1.2 z, Everywhere', ZCUBE.concat([{ type: 'mul', params: { c: '1.2' }, on: true }]), {}, 'all', 3]]) {
   const at = x || GLIDE_X, g = info[name] = await glideSpecks(steps, extra, scope, at);
   ok(`${name}, parked at ${at}: the glide is drawn by the carried meshes, its ties resolved (order ${ord})`, g.path === 'mesh' && g.ord === ord && g.resolved > 0, g);
+  if (grids) ok(`${name}, parked at ${at}: control: the frame takes its preimage grids (pre.last > 0)`, g.grids > 0, g);
   ok(`${name}, parked at ${at}: at most ${SPECKS_MAX} pixels speckle (a hue apart from all four neighbours')`, g.specks <= SPECKS_MAX && g.coloured > 0, g);
 }
 return { pass: fails.length === 0, fails, info };
