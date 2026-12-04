@@ -1145,9 +1145,10 @@
   // and where the point (re, im) of the glide's plane a is at the glide's u (H_u of svBetween; the point itself at
   // rest); H: that map ({re, im} -> {re, im}, the identity at rest); eye and key: the last frame's camera position and
   // key light direction (drawSphere's, world coordinates); meshWin: the window of the sheet key the last carried mesh
-  // was built with (svGlobeMesh), and its singular points (meshSing, [re, im] each), and clipWin, the tiling's; sheets: the sheet combos the last glide frame drew, the
-  // principal one counted (null: no carried colour); cut: the path whose copies the last frame drew only where the
-  // principal sheet is not opaque ('inverse' or 'mesh', SV.glideStencil), or null
+  // was built with (svGlobeMesh), and its singular points (meshSing, [re, im] each), and clipWin, the tiling's; sheets:
+  // the sheet combos the last glide frame drew, the principal one counted (null: no carried colour); cut: the path whose
+  // copies the last frame drew only where the principal sheet is not opaque ('inverse' or 'mesh', SV.glideStencil), or
+  // null
   window.__cmwSvGlobe = (re, im) => {
     const g = svBetween(), z = C(re, im), w = g.H ? g.H(z) : z, si = leftSphereInfo;
     return { carried: !!(si && si.carried), path: (si && si.carryPath) || null, cut: (si && si.cut) || null, a: g.a, b: g.b, u: g.u, w: w && CX.isFin(w) ? [w.re, w.im] : null, H: g.H || ((q) => q), eye: si ? si.eye : null, key: si ? si.key : null, meshWin: svGlobeKeyRec ? Object.assign({}, svGlobeKeyRec.win) : null, meshSing: svGlobeKeyRec ? (svGlobeKeyRec.sing || []).map((p) => [p.re, p.im]) : null, clipWin: Object.assign({}, clipWin), sheets: svGlobeSheetsRec };
