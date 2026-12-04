@@ -66,9 +66,10 @@
 //   the principal's place, early in the glide (u = NEAR, 0.02 and 0.05), it is one layer with the principal's, its
 //   cells, its own patches and its seams alike (#2225: coinciding sheets merge into one surface; #2747): the frame and
 //   the control differ in at most COVERED_ONCE pixels, about as many as at opacity 1, at most SPECKLE of them isolated
-// At those places, under the funnel's ring (THROAT_BOX), the principal surface's throat shows through the funnel's front
-// wall as deep as the frame with the copy shows it: the lowest row darker than its row's median, within THROAT_TOL, at u =
-// 0.02 and 0.05 (#3045; at u = NEAR it is read, where the copy's own throat reaches a few px deeper than the principal's).
+// At those places, under the funnel's ring (THROAT_BOX), the principal surface's throat shows through the funnel's
+// front wall as deep as the frame with the copy shows it: the lowest row darker than its row's median, within
+// THROAT_TOL and at least THROAT_MIN down the box, at u = 0.02 and 0.05 (#3045; at u = NEAR it is read, where the
+// copy's own throat reaches a few px deeper than the principal's).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views shard (ci/browser_shards.js)
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -98,7 +99,8 @@ const SPECKLE = 40, SPECKLE_TOL = 24; // log |F| heights: the isolated pixels th
 const OPACITY = 0.6;                  // the Landscape's Opacity the layer rows repeat at
 const COVERED_ONCE = { [NEAR]: 300, 0.02: 2000, 0.05: 4000 }; // at that opacity, with the copy in the principal's place: the pixels the frame and the control may differ in (54, 880 and 2330; at opacity 1, 1, 390 and 1159; with the copy's patches and seams a layer of their own, 2767, 7036 and 12838; each sheet a layer of its own, 18581, 21109 and 24872)
 const THROAT_BOX = [0.484, 0.501, 0.527, 0.583]; // the box under the funnel's ring, through whose front wall the √'s throat shows at that opacity (fractions of canvasL: x0, y0, x1, y1)
-const THROAT_TOL = 4;                 // its tip's row, with and without the copy, at most this far apart (px; 0 at u 0.02 and 0.05, the tips 50 and 51 px down the box; with the principal's branch point patch drawn only where the box's cells leave a hole on the screen, its throat behind the front wall is lost from every layer: 16 against 45)
+const THROAT_TOL = 4;                 // its tip's row, with and without the copy, at most this far apart (px; 0 at u 0.02 and 0.05, the tips 50 and 51 px down the box; with the principal's branch point patch drawn only where the box's cells leave a hole on the screen, its throat behind the front wall is lost from every layer: the control's tip 16 against the frame's 45)
+const THROAT_MIN = 40;                // and the control's tip at least this far down the box (px; 50 and 51, and 16 with the throat lost from every layer)
 const THROAT_SIDE = 0.035;            // a row's median is read this far either side of the box too (a fraction of canvasL's width)
 const THROAT_DARK = 8;                // a pixel of the throat is darker than its row's median by more than this (0..255, the channels' mean)
 const SHOWS_MIN = 80;                 // at that opacity, once the copy has slid out of the principal's place: the pixels where both show surface that the frame and the control differ in at least (about 120, most of the copy lying over the paper of the control's slit; at opacity 1, 63; with the copy hidden in the layers, 0: the bound lies between those and the 120)
@@ -312,7 +314,7 @@ const setOpacity = async (a) => {
     ok(`log |F| heights, opacity ${OPACITY}, u = ${u}: the copy lies in the principal surface's place and is one layer with it: the frame and the control differ in at most ${COVERED_ONCE[u]} pixels`, all.copies >= 1 && sp.layers > 1 && sp.apart <= COVERED_ONCE[u], sp);
     ok(`log |F| heights, opacity ${OPACITY}, u = ${u}: at most ${SPECKLE} of them isolated (no speckle)`, sp.isolated <= SPECKLE, sp);
     const th = r[`opacity ${OPACITY}, u ${u}, throat`] = { frame: await tipRow(`ma${u}`), control: await tipRow(`mka${u}`) };
-    if (u !== NEAR) ok(`log |F| heights, opacity ${OPACITY}, u = ${u}: under the funnel's ring the principal surface's throat shows through the front wall as deep as with the copy: its tip within ${THROAT_TOL} px of the frame's`, th.frame !== null && th.control !== null && Math.abs(th.frame - th.control) <= THROAT_TOL, th);
+    if (u !== NEAR) ok(`log |F| heights, opacity ${OPACITY}, u = ${u}: under the funnel's ring the principal surface's throat shows through the front wall as deep as with the copy: its tip within ${THROAT_TOL} px of the frame's, at least ${THROAT_MIN} px down the box`, th.frame !== null && th.control !== null && Math.abs(th.frame - th.control) <= THROAT_TOL && th.control >= THROAT_MIN, th);
   }
   {
     const u = 0.15, all = await at(u, 0, `ma${u}`);
