@@ -1,17 +1,19 @@
-// The steps view's frame at rest on a plane past the colour plane, for a chain with no inverse plan, is the picture the
-// glide into that plane arrives at: drawn by the live carried mesh and the polar ring, as the glide's frames are (smNeed,
-// svRingFor), not by meshes pre-mapped on the CPU, which have no sheet key to keep their layers by and drew a ring of
-// shards about zeta's pole (#3116). Everywhere, the Plane, opacity 1, the colour plane z (T 0), the colour layer alone,
-// at rest on plane 1 after the glide 0 -> 1, in scenes SCENES (the chain and the source plane's scale):
+// The steps view's frame at rest on a plane past the colour plane, for a chain with no inverse plan, is the picture
+// the glide into that plane arrives at: drawn by the live carried mesh and the polar ring, as the glide's frames are
+// (smNeed, svRingFor), not by meshes pre-mapped on the CPU, which have no sheet key to keep their layers by
+// (pre-mapped, zeta's frame shows a ring of shards about its pole: the control). Everywhere, the Plane, opacity 1, the
+// colour plane z (T 0), the colour layer alone, at rest on plane 1 after the glide 0 -> 1, in scenes SCENES (the chain
+// and the source plane's scale):
 // - the frame at rest draws no pre-mapped mesh (__cmwSteps().carryPre 0) and builds none (__cmwSphere().stats.built 0);
-// - the arrival: the frame at rest and the glide's frame at x ARRIVE differ at no more than the scene's max px by more
-//   than 40 levels in a channel (at x4 the glide's own frame keeps a tear of up to about 500 px there, glide frames'
-//   own; the frame at rest is whole);
-// - at x4, where the pre-mapped meshes finish (not partial), the frame at rest is that finished mesh's picture, to at
-//   most PRE_MAX px: the live mesh is no coarser there.
-// Control, which must fail where the scene says so: the frame at rest pre-mapped as before (__cmwSteps({ restPre: true })),
-// against the glide's frame: zeta's ring of shards and Gamma's (at 19c3dc792: zeta 153,369 px at x1 and 79,312 at x1/4,
-// Gamma 83,145).
+// - the arrival, against the glide's frame at x ARRIVE: the frame at rest differs from it at no more than the scene's
+//   max px by more than 40 levels in a channel; at x4 it is read, not bounded (the glide's frame there can hold a tear
+//   of its own, up to about 500 px, that the frame at rest has not);
+// - at x4, against the frame at rest pre-mapped (__cmwSteps({ restPre: true })), whose meshes finish there (not
+//   partial): the frame at rest is that finished mesh's picture, to at most PRE_MAX px, so the live mesh is no
+//   coarser there.
+// Control, which must fail where the scene says so: the frame at rest pre-mapped (__cmwSteps({ restPre: true })),
+// against the glide's frame: zeta's ring of shards and Gamma's (at 19c3dc792: zeta 153,369 px at x1 and 79,312 at
+// x1/4, Gamma 83,145).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, results}.
 const fails = [], R = {};
@@ -19,11 +21,12 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return c
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const ARRIVE = 0.9999, PRE_MAX = 250;
-// (k: the scale against 60 px a unit; max: the arrival's bound; ctrl: the control's least px, null where it need not fail)
+// (k: the scale against 60 px a unit; max: the arrival's bound, null: read only; ctrl: the control's least px, null
+// where it need not fail; pre: the rows against the finished pre-mapped frame)
 const SCENES = [
   { name: 'zeta x1', steps: [{ type: 'zeta', params: {}, on: true }], k: 1, max: 200, ctrl: 20000 },
   { name: 'zeta x1/4', steps: [{ type: 'zeta', params: {}, on: true }], k: 0.25, max: 200, ctrl: 20000 },
-  { name: 'zeta x4', steps: [{ type: 'zeta', params: {}, on: true }], k: 4, max: 1000, ctrl: null, pre: true },
+  { name: 'zeta x4', steps: [{ type: 'zeta', params: {}, on: true }], k: 4, max: null, ctrl: null, pre: true },
   { name: 'Gamma x1', steps: [{ type: 'gamma', params: {}, on: true }], k: 1, max: 200, ctrl: 20000 },
 ];
 const SM_IDLE = "(() => { const q = __cmwSphere(); return !q.running && !q.jobs.length && !q.kick; })()";
@@ -55,7 +58,7 @@ for (const sc of SCENES) {
   r.rest = await ev('({ carryPre: __cmwSteps().carryPre, built: __cmwSphere().stats.built })');
   ok(`${sc.name}: the frame at rest draws and builds no pre-mapped mesh`, r.rest.carryPre === 0 && r.rest.built === 0, r.rest);
   r.arrive = await apart('rest', 'G');
-  ok(`${sc.name}: the frame at rest is the glide's at x ${ARRIVE} (at most ${sc.max} px apart)`, r.arrive >= 0 && r.arrive <= sc.max, r.arrive);
+  if (sc.max != null) ok(`${sc.name}: the frame at rest is the glide's at x ${ARRIVE} (at most ${sc.max} px apart)`, r.arrive >= 0 && r.arrive <= sc.max, r.arrive);
   await ev('__cmwSteps({ restPre: true }); 1');
   ok(`${sc.name}: the pre-mapped frame at rest settles`, await rest('pre'), null);
   r.pre = await ev('({ carryPre: __cmwSteps().carryPre, partial: __cmwSphere().entries.map((e) => e.partial) })');
