@@ -1034,7 +1034,8 @@ float wabs(vec2 w) {
     return buf;
   }
   // Region template for L: lattice points (i, j), i + j <= L, then the L^2 sub-triangle centroids.
-  // Draw records: 3 corners (bary), corner k, -, then the template point indices of the corners and centroid.
+  // Draw records: 3 corners (bary), corner k, 0 (aTpl1.w, unread), then the template point indices of the corners and
+  // centroid.
   function regionTemplate(L) {
     const key = 'r' + L;
     if (tplCache.has(key)) return tplCache.get(key);
@@ -1641,10 +1642,10 @@ float wabs(vec2 w) {
     return e;
   }
   // The fill's point pass (fillPts, FILL_PTS_VS) of mesh res at template size L (at most 2: uSub's size) under map,
-  // after its map cache pass: gate {e, skip, kpx, lim} is the cache entry, the skip buffer and the uKPx, uKLim the fill
-  // draws with; gate.two: the second run too (uFPass 1), the places of the fill's pass 1, into tex1. -> {tex, tex1, W, P}
-  // for the fill's uFT (unit 12), uFTW, uFTP; or null (fillPts compiling, no float target, too many points for one
-  // texture), and the sheet program draws in the fill's place (carryPrep)
+  // after its map cache pass: gate {e, skip, kpx, lim, win} is the cache entry, the skip buffer and the uKPx, uKLim,
+  // uKWin the fill draws with; gate.two: the second run too (uFPass 1), the places of the fill's pass 1, into tex1. ->
+  // {tex, tex1, W, P} for the fill's uFT (unit 12), uFTW, uFTP; or null (fillPts compiling, no float target, too many
+  // points for one texture), and the sheet program draws in the fill's place (carryPrep)
   function fillPoints(res, L, map, gate) {
     if (L > 2 || !rtOK) return null;
     const P = program('fillPts', map);
@@ -1666,6 +1667,7 @@ float wabs(vec2 w) {
     if (P.loc.uSubI) gl.uniform4fv(P.loc.uSubI, tpl.subI);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, gate.e.tex);
     u1i(P, 'uCW', gate.e.W); u1i(P, 'uCStride', gate.e.P); u1f(P, 'uKPx', gate.kpx); u1f(P, 'uKLim', gate.lim);
+    { const w = gate.win; u4f(P, 'uKWin', w ? w.x0 : 0, w ? w.y0 : 0, w ? w.x1 : 0, w ? w.y1 : 0); }
     // (uFA on unit 13: empty for the first run, which writes tex; tex for the second)
     u1i(P, 'uFA', 13); u1i(P, 'uFPass', 0);
     gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, null);
