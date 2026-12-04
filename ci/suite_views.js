@@ -259,6 +259,7 @@ const VIEWS = {
   'steps_glide_tie_arrive_cmd.js': steps(),
   'steps_glide_peel_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_front_sheet_cmd.js': steps(),
+  'steps_glide_copy_front_cmd.js': steps(),
   'steps_glide_colour_cmd.js': steps(),
   'steps_glide_bands_walk_cmd.js': steps(),
   'steps_glide_one_walk_cmd.js': steps(),
