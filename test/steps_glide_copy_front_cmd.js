@@ -20,7 +20,9 @@
 //   copies' roots), within REF_TOL of its colour.
 // A pixel the reference gives no colour (a value off plane b's canvas, on a colour line, or no root solved) is left out,
 // at most UNREAD_FRAC of the copy-front pixels. Off the split row, the two frames are more than TOL apart at at most
-// APART_MAX px of the whole pane. Each class allows MISS_MAX of its pixels off.
+// APART_MAX px of the whole pane. Each class allows MISS_MAX of its pixels off. Each scene has its own class, which holds
+// at least CLASS_MIN of the copy-front pixels read, so neither class's grade passes on no pixels: the square root's
+// copy is the sheet key's alone (its one copy), the logarithm's copy-front pixels are all exact ties (z and z̄).
 // Controls, each of which must fail: the exact frame drawn without the copies (__cmwSteps({ glideSheets: 1 }): no copy's
 // root covered) graded as the exact frame, at more than CONTROL_FRAC of the copy-front pixels; the split row graded with
 // its sides taken from the two rows above it (one side twice), at more than CONTROL_ROW px.
@@ -42,9 +44,10 @@ const APART_MAX = 40;         // px of the pane off the split row (measured: squ
 const ROW_MISS_MAX = 4;       // px of the split row (measured: 2 of 872)
 // (the controls' bounds; measured: the frame without the copies off at every graded pixel, the row against two rows above 392 px)
 const CONTROL_FRAC = 0.5, CONTROL_ROW = 100;
+const CLASS_MIN = 0.9;        // of the copy-front pixels read, in the scene's own class (measured: 201 of 201, 265 of 265)
 const SCENES = [
-  { example: 'Square root and its sheets', cut: 180, sing: [[0, 0]], row: false },
-  { example: 'Logarithm of an annulus', cut: 180, sing: [[0, 0]], row: true },
+  { example: 'Square root and its sheets', cut: 180, sing: [[0, 0]], row: false, cls: 'key' },
+  { example: 'Logarithm of an annulus', cut: 180, sing: [[0, 0]], row: true, cls: 'tie' },
 ];
 await view(1200, 800, false, false);
 const names = exampleNames();
@@ -133,6 +136,8 @@ for (const c of SCENES) {
   const t = c.example;
   ok(`${t}: copy-front pixels to grade`, r.copyPx >= 50, r.copyPx);
   ok(`${t}: the reference reads all but ${UNREAD_FRAC} of the copy-front pixels`, r.unread <= UNREAD_FRAC * r.copyPx, r.unread);
+  const own = c.cls === 'tie' ? r.tie : r.key;
+  ok(`${t}: the scene's class (${c.cls === 'tie' ? 'exact ties' : 'the sheet key'}) holds at least ${CLASS_MIN} of the copy-front pixels read`, own >= CLASS_MIN * (r.copyPx - r.unread), { tie: r.tie, key: r.key, read: r.copyPx - r.unread });
   ok(`${t}: exact ties: one of the tied copies, the meshes as the exact frame, all but ${MISS_MAX}`, r.tieMiss <= MISS_MAX * r.tie, r.miss);
   ok(`${t}: the rest: the copy the sheet key fronts, both frames, all but ${MISS_MAX}`, r.keyMiss <= MISS_MAX * r.key, r.miss);
   ok(`${t}: off the split row, at most ${APART_MAX} px apart`, r.apart <= APART_MAX, r.apart);
