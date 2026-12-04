@@ -1,5 +1,5 @@
 // The carried meshes front the sheet the exact pass fronts, through the glide of z³ then cos (#3028, #3050). Everywhere,
-// colour from z, the source plane at SCALE px a unit, opacity ALPHA (1 where a row says), lines, paths and strokes off;
+// colour from z, the source plane at SCALE px a unit, opacity ALPHA, lines, paths and strokes off;
 // each frame held at its x and drawn twice, by the inverse pass (the exact picture) and by the carried meshes
 // (__cmwForceForward(['__svGlide'])), and the two counted apart: the pixels with a channel more than DIFF levels apart.
 // - x 1.7, the pane's top-left corner (CORNER device px a side): where |cos(z³)'s homotopy'| is about 100 at the three
@@ -7,11 +7,11 @@
 //   too, at most CORNER_MAX pixels apart (its triangles there are long and straight: a cull by their length against the
 //   pane left it out, and its siblings showed);
 // - the same frame zoomed in ZOOM times about W_ZOOM, between 0 and the corner's roots, at most ZOOM_MAX pixels apart (a
-//   cull by the pane's size drops more of the triangles the further it is zoomed in: at e10bd4a91, 88,564 apart);
+//   cull by the pane's size drops more of the triangles the further it is zoomed in: at 79a1c82c2, 88,564 apart);
 // - x 1.8, the whole frame, at most TIE_MAX pixels apart: past u = 1/2 the exact pass ties the partners of cos(z³)'s
 //   rotation of order 6 (svGlideTie: the keep band and Inverse.orbit's test), and the meshes tie the same ones (at
-//   e10bd4a91, which tie z³'s order 3 alone, 260,893 apart; with the glide's ties off in both, 15,824; what is left
-//   lies along the ties' contours, a few pixels wide).
+//   79a1c82c2, which tie z³'s order 3 alone, 260,893 apart). What is left lies along the contour where the partners'
+//   angles reach tau, which the meshes' interpolated source points place in teeth up to a triangle wide.
 // Each page is opened in the steps view (steps_chain_kit's openChain).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -23,7 +23,7 @@ const SCALE = 80;                            // the source plane's px a unit
 const ALPHA = 0.85;                          // the layers' opacity
 const DIFF = 6;                              // levels apart that count a pixel
 const CORNER = 160;                          // device px: the pane's top-left corner counted at x 1.7
-const CORNER_MAX = 400;                      // px apart there (e10bd4a91: 13,640)
+const CORNER_MAX = 400;                      // px apart there (79a1c82c2: 13,640)
 const ZOOM = 3, W_ZOOM = [-1.5, 1.2];        // the zoomed frame's scale over SCALE and centre
 const ZOOM_MAX = 3000;                       // px apart in the zoomed frame
 const TIE_MAX = 30000;                       // px apart at x 1.8

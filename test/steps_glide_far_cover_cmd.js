@@ -16,10 +16,10 @@
 // share every preimage in closed form gives (exp's zoom path H_t(v) = (e^{tv} − 1)/t + t inverted over every period
 // within reach, then z = ±√(v − 1)), with the tint or without it, so the row needs no complete preimages (carry_kit's
 // chainPoints).
-// Control: the frame at the scene's scale graded with the ZOOM_IN frame's record (its camera) is more than MESH_OVER apart,
-// so the reference tells the frames apart. And the frame at ZOOM_IN drawn by the carried meshes
-// (__cmwForceForward(['__svGlide'])), graded with the inverse frame's record, is the reference's too, at most REF_OVER
-// apart. Each reference frame is read with the tiling's fix-up in (__cmwSvFixed, #3015).
+// The frame at ZOOM_IN drawn by the carried meshes (__cmwForceForward(['__svGlide'])), graded with the inverse frame's
+// record, is the reference's too, at most REF_OVER apart. Control: the inverse frame at ZOOM_IN at the wrong place WRONG_X,
+// graded with the record at GLIDE_X, is more than MESH_OVER apart, so the reference tells a glide's frames apart. Each
+// reference frame is read with the tiling's fix-up in (__cmwSvFixed, #3015).
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -31,12 +31,13 @@ const SCALE = 110;                 // the pull scene's own scale (px a unit)
 const ZOOM_IN = 20;                // the zoomed-in scale, over SCALE
 const OFF_AXIS = [0.7, 0.45];      // the zoomed window's centre off both axes
 const GLIDE_X = 2.3;               // the thread's place, on the glide of exp from plane 2 to 3
+const WRONG_X = 2.7;               // the control's place, on the same glide
 const COLOURED_MIN = 0.9;          // the share of the pane's pixels that are coloured (Everywhere: the plane is)
 const SPECKS_MAX = 20;             // the pixels that may speckle
 const DRAWN_WAIT = 60000;          // ms
 const REF_TOL = 6, REF_STEP = 10;  // the reference's tolerance (levels of 255) and its sampling step (device px)
 const REF_OVER = 0.002;            // the share of the sampled pixels the frame may have apart from the reference
-const MESH_OVER = 0.05;            // the control: the share a frame graded with another's camera has apart, at least
+const MESH_OVER = 0.05;            // the control: the share the frame at WRONG_X has apart, at least
 await view(1440, 900, false, false);
 const SHAPES = [{ id: 's1', kind: 'disc', c: [0.2, 0.1], r: 0.5 }, { id: 's2', kind: 'disc', c: [1, 0.5], r: 0.6, stage: 1 },
   { id: 's3', kind: 'halfplane', a: [1.5, 0], b: [1.5, 1], stage: 2 }, { id: 's4', kind: 'annulus', c: [0, 0], r1: 2, r2: 5, stage: 3 }];
@@ -67,9 +68,9 @@ await ev(`__cmwSteps({ go: 2, now: true }); 1`);
 const at2 = await settled({ max: DRAWN_WAIT, until: `__cmwSteps().stage === 2 && ${DRAWN}` });
 ok('reference: plane 2 is drawn at rest', at2.ok, at2);
 // (park lets go of the thread, which near a plane snaps to it; x then holds it at x itself, drawn anew)
-const at = async (tag, path) => {
-  await ev(`__cmwSteps({ park: ${GLIDE_X} }); __cmwSteps({ x: ${GLIDE_X} }); 1`);
-  const r = await settled({ max: DRAWN_WAIT, until: `(() => { const q = __cmwSteps(); return Math.abs(q.x - ${GLIDE_X}) < 1e-9 && !!q.glide && q.glide.path === '${path}'; })() && ${DRAWN} && __cmwSvFixed()` });
+const at = async (tag, path, x = GLIDE_X) => {
+  await ev(`__cmwSteps({ park: ${x} }); __cmwSteps({ x: ${x} }); 1`);
+  const r = await settled({ max: DRAWN_WAIT, until: `(() => { const q = __cmwSteps(); return Math.abs(q.x - ${x}) < 1e-9 && !!q.glide && q.glide.path === '${path}'; })() && ${DRAWN} && __cmwSvFixed()` });
   ok(`reference: the frame ${tag} is drawn by the ${path === 'mesh' ? 'carried meshes' : 'inverse pass'}`, r.ok, r);
   ok(`reference: the frame ${tag} is still`, await grab(tag), null);
 };
@@ -84,9 +85,11 @@ await ev(`__cmwForceForward(['__svGlide']); 1`);
 await at('mesh', 'mesh');
 const rm = info.refMesh = await refOf('z', 'mesh', REF_TOL, REF_STEP, 120000, `×${ZOOM_IN}`);
 ok(`reference: at x ${GLIDE_X}, ×${ZOOM_IN}, the carried meshes' frame is the CPU reference's (at most ${REF_OVER * 100} % of the sampled pixels over ${REF_TOL} levels apart)`, !!rm.ref && rm.ref.n > 1000 && rm.ref.over <= REF_OVER, rm);
-const rc = info.refControl = await refOf('z', '×1', REF_TOL, REF_STEP, 120000, `×${ZOOM_IN}`);
-ok(`reference control: the frame at ×1 graded with the ×${ZOOM_IN} frame's camera is more than ${MESH_OVER * 100} % of the sampled pixels apart`, !!rc.ref && rc.ref.over > MESH_OVER, rc);
-await ev(`__cmwForceForward([]); __cmwHideStrokes(false); 1`);
+await ev(`__cmwForceForward([]); 1`);
+await at('wrong x', 'inverse', WRONG_X);
+const rc = info.refControl = await refOf('z', 'wrong x', REF_TOL, REF_STEP, 120000, `×${ZOOM_IN}`);
+ok(`reference control: at ×${ZOOM_IN} the frame at x ${WRONG_X}, graded with x ${GLIDE_X}'s record, is more than ${MESH_OVER * 100} % of the sampled pixels apart`, !!rc.ref && rc.ref.over > MESH_OVER, rc);
+await ev(`__cmwHideStrokes(false); 1`);
 const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
 ok('no console errors', exc.length === 0, exc.slice(0, 4));
 return { pass: fails.length === 0, fails, info };
