@@ -1,30 +1,28 @@
-// A glide's frame drawn by the carried meshes beside the preimage grids at a cut's tip (#3016): the steps z^2,
+// A glide's frame drawn by the carried meshes beside the log-polar preimage grids at a cut's tip (#3016): the steps z^2,
 // Joukowski and the square root (its cut at 180 degrees), the source window at scale SCALE, Everywhere, colour from z,
 // the strokes, paths and lines off, Opacity 85 %, the thread parked at each of CASES' u, each read once the fix-up
 // (__cmwSvFixed) and the frame's grids (__cmwSteps().ready.ready) are in, and again once the frame their landing
-// redraws is in. The whole plane's mesh and the plain ring stretch their cells past clipWin across the root's branch
-// point, and drawn in front of the grids there they lay a fan of both sheets across the cut's tip; they leave out the
-// cells whose parts past clipWin a grid holds (svPreAll, svPreRing). The frame by the carried meshes
-// (__cmwForceForward ['__svGlide']) against the exact frame (the inverse pass) at the same u:
-// - the pixels more than TOL levels apart (largest channel) in the frame, at most CASES' frame, and in the box TIP
-//   about the cut's tip (fractions of the canvas), at most CASES' tip where it is given (on llvmpipe, with the cells
-//   the grids hold drawn in front: 5,045 and 1,571 at u 2.7, 9,394 at u 2.5; with them left out 3,496 and 773, and
-//   6,427: 1,554 and 2,968 pixels apart brought to the exact frame, 5 and 1 taken from it);
+// redraws is in. The grids lie about the square root's branch points on the source plane (z^4 = -1), and the plain
+// ring's cells about them, drawn in front of the grids, lay a fan of both sheets across the cut's tip; the ring leaves
+// out those whose parts past clipWin a grid holds or that land off the view (svPreLpRing). The frame by the carried
+// meshes (__cmwForceForward ['__svGlide']) against the exact frame (the inverse pass) at the same u:
+// - the pixels more than TOL levels apart (largest channel) in the frame, at most CASES' frame, and in the box TIP about
+//   the cut's tip (fractions of the canvas, rows from the top), at most CASES' tip (on llvmpipe, with the ring's cells
+//   drawn: 2,976 and 1,172 at u 2.7, 6,702 and 1,986 at u 2.5; with them left out 2,007 and 249, and 2,396 and 173);
 // - the pixels left clear: where the exact frame has colour (some channel at most PAPER) and the carried meshes' frame
-//   has paper (every channel past PAPER), at most CLEAR_MAX more than CLEAR_BASE, those with nothing left out (447 and
-//   541; with the cells left out 518 and 576, each of the 106 more already apart from the exact frame with nothing left
-//   out: the fan's colour by the tip, now paper), so a cell left out that no grid draws fails;
+//   has paper (every channel past PAPER), at most CLEAR_MAX more than CLEAR_BASE, those with the ring's cells drawn
+//   (146 and 55; with them left out 146 and 65), so a cell left out that nothing draws fails;
 // - controls: the exact frame is the inverse pass's and the forced one the carried meshes', read with the fix-up in,
-//   taking the frame's grids (pre.last, more than 0), with the whole plane's cells left out for them
-//   (pre.cover.all, more than 0).
+//   drawing log-polar grids (pre.lp.grids, more than 0), with the ring's cells left out for them (pre.lp.ring, more than
+//   0).
 // Each page is opened in the steps view (test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
-const SCALE = 700, ALPHA = 0.85, TOL = 6, PAPER = 235, TIP = { x0: 390 / 848, x1: 510 / 848, y0: 275 / 720, y1: 360 / 720 };
-const CASES = [{ u: 2.7, frame: 4200, tip: 1100 }, { u: 2.5, frame: 8000 }];
-const CLEAR_BASE = { 2.7: 447, 2.5: 541 }, CLEAR_MAX = 100;
+const SCALE = 700, ALPHA = 0.85, TOL = 6, PAPER = 235, TIP = { x0: 390 / 848, x1: 510 / 848, y0: 275 / 720, y1: 445 / 720 };
+const CASES = [{ u: 2.7, frame: 2500, tip: 600 }, { u: 2.5, frame: 4000, tip: 600 }];
+const CLEAR_BASE = { 2.7: 146, 2.5: 55 }, CLEAR_MAX = 100;
 await view(1440, 900, false, false);
 const { openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
 const { grab, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
@@ -38,7 +36,7 @@ const park = async (u) => {
   const r = await settled({ max: 90000, until: `GLR.pendingLinks === 0 && Math.abs(__cmwSvX() - ${u}) < 1e-9 && ${UNHELD} && !!__cmwSteps().glide && Math.abs(__cmwSteps().glide.u - ${u - 2}) < 1e-6 && ${ready}` });
   return r.ok && (await settled({ max: 60000, until: ready })).ok;
 };
-const rec = '(() => { const q = __cmwSteps(); return { path: q.glide && q.glide.path, grids: q.pre.last, cover: q.pre.cover, fixed: __cmwSvFixed() }; })()';
+const rec = '(() => { const q = __cmwSteps(); return { path: q.glide && q.glide.path, grids: q.pre.last, lp: q.pre.lp, fixed: __cmwSvFixed() }; })()';
 for (const { u, frame, tip } of CASES) {
   const at = `u ${u}`;
   await ev('__cmwForceForward([]); 1');
@@ -55,18 +53,18 @@ for (const { u, frame, tip } of CASES) {
     const bx0 = Math.round(${TIP.x0} * W), bx1 = Math.round(${TIP.x1} * W), by0 = Math.round(${TIP.y0} * H), by1 = Math.round(${TIP.y1} * H);
     let apart = 0, tip = 0, clear = 0;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const i = 4 * (y * W + x), yt = H - 1 - y, paperA = a[i] > ${PAPER} && a[i + 1] > ${PAPER} && a[i + 2] > ${PAPER}, paperB = b[i] > ${PAPER} && b[i + 1] > ${PAPER} && b[i + 2] > ${PAPER};
+      const i = 4 * (y * W + x), paperA = a[i] > ${PAPER} && a[i + 1] > ${PAPER} && a[i + 2] > ${PAPER}, paperB = b[i] > ${PAPER} && b[i + 1] > ${PAPER} && b[i + 2] > ${PAPER};
       if (!paperA && paperB) clear++;
       if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) <= ${TOL}) continue;
       apart++;
-      if (x >= bx0 && x <= bx1 && yt >= by0 && yt <= by1) tip++;
+      if (x >= bx0 && x <= bx1 && y >= by0 && y <= by1) tip++;
     }
     return { W, H, apart, tip, clear }; })()`);
   const r = info[at] = { exact: g0, mesh: g1, n };
   ok(`${at}: control: the exact frame is the inverse pass's`, g0.path === 'inverse', r);
-  ok(`${at}: control: the forced frame is the carried meshes', read with the fix-up in, with the frame's grids (pre.last > 0) and the whole plane's cells left out for them (pre.cover.all > 0)`, g1.path === 'mesh' && g1.fixed === true && g1.grids > 0 && !!g1.cover && g1.cover.all > 0, r);
+  ok(`${at}: control: the forced frame is the carried meshes', read with the fix-up in, drawing log-polar grids (pre.lp.grids > 0) with the ring's cells left out for them (pre.lp.ring > 0)`, g1.path === 'mesh' && g1.fixed === true && g1.grids > 0 && !!g1.lp && g1.lp.grids > 0 && g1.lp.ring > 0, r);
   ok(`${at}: at most ${frame} pixels of the carried meshes' frame more than ${TOL} levels from the exact frame`, n.apart <= frame, r);
-  if (tip != null) ok(`${at}: in the box about the cut's tip, at most ${tip} pixels more than ${TOL} levels apart`, n.tip <= tip, r);
+  ok(`${at}: in the box about the cut's tip, at most ${tip} pixels more than ${TOL} levels apart`, n.tip <= tip, r);
   ok(`${at}: at most ${CLEAR_MAX} more pixels left clear (paper where the exact frame has colour) than with nothing left out (${CLEAR_BASE[u]})`, n.clear <= CLEAR_BASE[u] + CLEAR_MAX, r);
 }
 return { pass: fails.length === 0, fails, info };

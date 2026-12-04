@@ -1619,7 +1619,7 @@
       const oldRes = smd && smd.old ? smRes(smd.old) : null, stand = oldRes ? { box: smd.old.guardBox, res: oldRes } : null;
       fixed.push(x);
       const fx = F && !src ? carryFix(x, map) : null;
-      const ps = !src && x === SV_ALL && ring && ring.polar ? svPolarSkip(r, ring, fx) : x.pre ? svPreSkip(r, x.box, fx, svOpacity() < 1 ? key : null) : x === SV_ALL && !(src && ring) ? svPreLpAll(r, pres, fx, svOpacity() < 1 ? key : null) : null, pb = x.pre ? { behind: SV_POLAR_BEHIND / 2, own: SV_PRE_OWN } : { own };
+      const ps = !src && x === SV_ALL && ring && ring.polar ? svPolarSkip(r, ring, fx) : x.pre ? svPreSkip(r, x.box, fx, svOpacity() < 1 ? key : null) : x === SV_ALL && !(src && ring) ? svPreLpAll(r, pres, fx, svOpacity() < 1 ? key : null) : x === ring && !ring.polar ? svPreLpRing(r, pres, fx, svOpacity() < 1 ? key : null, pane, src) : null, pb = x.pre ? { behind: SV_POLAR_BEHIND / 2, own: SV_PRE_OWN } : { own };
       draws.push(Object.assign({ res: r.meshRes, L: SV_CARRY_L, skip: x.pre ? ps && ps.skip : src && x === SV_ALL && ring ? (svPolarSkip(r, ring, null) || {}).skip : ps ? ps.skip : fx ? fx.skip : null, stand }, pb));
       if (fx && fx.extraRes) draws.push(Object.assign({ res: fx.extraRes, L: 1, skip: ps ? ps.extra : null, stand }, pb));
     }
