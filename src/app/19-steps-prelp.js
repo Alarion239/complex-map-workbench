@@ -12,10 +12,10 @@
   //   step there or more (a conformal map stretches both alike), at the column boundary most samples find, its angle
   //   bisected (SV_LP_BISECT halvings) on a ring that finds it; with none, the middle of the widest run of angles with
   //   no sample in the view (the ray at angle pi when there is none). No cell straddles it;
-  // - its rings and angles: those of the samples that land in the view (a quarter wider each way), a sample's step wider
-  //   each way, the angles within the turn from the seam, a hair inside it (SV_LP_EPS); with the innermost ring in the
-  //   view, on in to c (an octave a ring, at most SV_LP_IN) to a ring the map lands within a pixel, the disc inside it
-  //   held by the grid; a box about c whose grid does not reach such a ring keeps its uniform mesh;
+  // - its rings: from the box's nearest point to c out past its farthest corner (the box and c alone), and for a box
+  //   about c on in to c (an octave a ring, at most SV_LP_IN) to a ring the map lands within a pixel, the disc inside it
+  //   held by the grid; its angles: those of the samples that land in the view (a quarter wider each way), a sample's
+  //   step wider each way, within the turn from the seam, a hair inside it (SV_LP_EPS);
   // - its cells from the zoom: a step of log r and of angle that the map lands SV_LP_PX of the view's pixels long, at the
   //   SV_LP_Q quantile of the samples' rates (the lesser of the outward and the anticlockwise step's, over the step), at
   //   most SV_LP_CELLS cells (both steps grown alike past it), at least SV_LP_MIN a side.
@@ -75,10 +75,10 @@
         if (++n % 64 === 0) yield;
       }
     }
-    // (the rings the hits span, and at each hit the map's rate: the lesser of its steps outward (inward on the last ring)
+    // (at each hit the map's rate: the lesser of its steps outward (inward on the last ring)
     // and anticlockwise, each over its step, a conformal map stretching both alike. A cut from c: an anticlockwise step
     // SV_LP_JUMP times the outward one or more, at any sample, its column boundary voted for, with the first ring seen)
-    let i0 = Infinity, i1 = -1;
+    let hits = 0;
     const rate = [], votes = new Uint16Array(NJ), ringOf = new Int32Array(NJ).fill(-1);
     for (let k = 0; k < W.length; k++) {
       const p = W[k];
@@ -87,10 +87,10 @@
       const ro = po ? gap(po, p) / dl : Infinity, ra = pa ? gap(pa, p) / dt : Infinity, m = Math.min(ro, ra);
       if (ra < Infinity && ra > SV_LP_JUMP * ro) { const J = (j + 1) % NJ; votes[J]++; if (ringOf[J] < 0) ringOf[J] = i; }
       if (!hit[k]) continue;
-      i0 = Math.min(i0, i); i1 = Math.max(i1, i);
+      hits++;
       if (m < Infinity) rate.push(m);
     }
-    if (i1 < 0) return null;
+    if (!hits) return null;
     // (the seam: the cut most voted for, its angle bisected between the two samples beside it on the first ring that
     // voted for it; none: the middle of the widest run of columns with no hit, the ray at angle pi when every column
     // has one)
@@ -123,12 +123,13 @@
       p0 = Math.min(p0, ph0); p1 = Math.max(p1, ph0);
     }
     const t0 = seam + Math.max(SV_LP_EPS, p0 - dt), t1 = seam + Math.min(2 * Math.PI - SV_LP_EPS, p1 + dt);
-    let r1 = lo * Math.exp(Math.max(0, i0 - 1) * dl), inner = false;
-    const r2 = lo * Math.exp((i1 + 1) * dl);
-    // (the innermost ring in the view: the grid goes on in to c, an octave a ring (at most SV_LP_IN), to a ring whose
-    // samples land within a pixel of each other, the disc inside it the map's picture of about a point, and so held by
-    // the grid (inner); a ring with a sample the map has no image for stops it short)
-    for (let m = 1; i0 === 0 && m <= SV_LP_IN && !inner; m++) {
+    let r1 = lo, inner = false;
+    const r2 = lo * Math.exp(NI * dl);
+    // (its rings from the box's nearest point to past its farthest corner; a box about c goes on in to c, an octave a ring
+    // (at most SV_LP_IN), to a ring whose samples land within a pixel of each other, the disc inside it the map's
+    // picture of about a point, and so held by the grid (inner); a ring with a sample the map has no image for stops it
+    // short)
+    for (let m = 1; svLpDist(c, b) === 0 && m <= SV_LP_IN && !inner; m++) {
       const r = lo * Math.pow(2, -m), q = [];
       for (let j = 0; j < NJ; j++) q.push(at(r, ang(j)));
       if (q.some((p) => !p)) break;
@@ -137,9 +138,6 @@
       yield;
     }
     // (the steps from the zoom: the rates' SV_LP_Q quantile)
-    // (a box about c whose grid does not hold the disc inside r1 keeps its uniform mesh: else the whole plane's coarse
-    // cells would draw that disc)
-    if (!inner && svLpDist(c, b) === 0) return null;
     rate.sort((x, y) => x - y);
     const R = rate.length ? rate[Math.min(rate.length - 1, Math.floor(SV_LP_Q * rate.length))] : 0;
     if (!(R > 0)) return null;
