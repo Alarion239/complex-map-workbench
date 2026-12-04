@@ -10,7 +10,7 @@
   // the left pane alone (solo 'L'); leftStage() is the shown plane, focusMap() the map into the colour plane.
   const SV = {
     core: '',        // the core that drew the left plane last: 'carry' (svRenderMoving's) or 'still' (the classic one's)
-    bare: false, strip: 1, preGrids: true,   // (a test hook's) bare: the left pane's frames draw the colour layer alone; strip 0: no strips along a cut's lips (svCarryStrip), 2: on every lip of every sheet; preGrids false: no preimage grids (svPreFor)
+    bare: false, strip: 1, preGrids: true, fix: true,   // (a test hook's) bare: the left pane's frames draw the colour layer alone; strip 0: no strips along a cut's lips (svCarryStrip), 2: on every lip of every sheet; preGrids false: no preimage grids (svPreFor); fix false: the carried meshes neither ask for nor draw the tiling's fix-up (svWantFix, carryFix), as a glide's frames in motion draw them
     poleFrameMs: 0,  // (a test hook's) a frame's pole search budget in ms, instead of SV_POLE_BUDGET when above 0 (a slow machine's): a glide frame's seed search (svPolesNow) and a held frame's tracks (svLinkHold)
     clock: null,     // (a test hook's) ms of glide or play time a frame (svFrame), else the wall clock
     glideSheets: 0, polarKept: 1,  // (a test hook's) glideSheets 1: a glide frame draws the chain as it is alone, without the other sheets' copies (svGlideSheets); polarKept 0: the polar ring leaves the whole plane clipWin, not the box its mesh keeps (svPolarKeptBox)
@@ -787,10 +787,10 @@
   // they are nearer (uAlone). Places with a period keep the stencil, which shows the box's points where others share them.
   // Places with a period Q whose heights have none (ln |z| carried from z: each copy z + kQ of the box is a sheet of
   // its own, over the same places) have their inner ring reach LAND_FAR_COPIES half-periods at least, so the first
-  // copies on each side of the box lie in its cells (at more points a side, svLandCoverRing), and it covers the outer
-  // ring (cover: drawFarRings). The outer ring's cells span up to a period across it there, and a glide's exponential
-  // turns each into a wedge about its asymptotic value; with the box's half-width under the half-period (zoomed in, or
-  // early in a glide, whose period is long), every copy past the usual reach would be the outer ring's.
+  // copies on each side of the box lie in its cells (at more points a side, svLandCoverRing), and no outer ring: the stack
+  // of copies ends at its reach (#3038). Past it the glide folds the rest of the plane into the block as further sheets
+  // toward its top, which an outer ring's cells, a tenth of a period across and more, would draw as a fringe of shards
+  // along the block's back edge: a glide's exponential turns each into a wedge, at any number of points a ring could hold.
   // (svLandFarCover false, a test hook's: the rings by the box alone, drawn together)
   const LAND_FAR_NEAR = 4, LAND_FAR_REACH = 1000, LAND_FAR_LAP = 1.002, LAND_FAR_COPIES = 4;
   const svLandFar = (src, carry = null) => {
@@ -798,8 +798,8 @@
     const P = carry && svLandPeriod(carry, src), Q = carry && !P ? svLandPeriod(carry, src, false) : null, cover = !!Q && svLandFarCover, half = P ? CX.abs(P) / 2 : Infinity, alone = !!carry && !carry.plain && !P && !Q;
     const R = Math.max(LAND_FAR_NEAR * r, cover ? (LAND_FAR_COPIES * CX.abs(Q)) / 2 : 0), outer = [x, y, R, LAND_FAR_REACH * Math.max(w, h)], inner = [x, y, r, LAND_FAR_LAP * R];
     const dup = half < R ? [-P.im / (2 * half), P.re / (2 * half), Math.sqrt(R * R - half * half), 1] : null, mark = (ring) => (alone ? Object.assign(ring, { alone }) : ring);
-    const walls = carry && !dup ? svLandFarWalls(carry, outer, !!(carry.copies && carry.copies.length)) : null;
-    return [cover ? svLandCoverRing(inner) : mark(inner), dup ? Object.assign(outer, { dup }) : mark(walls ? Object.assign(outer, { walls }) : outer)];
+    const walls = carry && !dup && !cover ? svLandFarWalls(carry, outer, !!(carry.copies && carry.copies.length)) : null;
+    return cover ? [svLandCoverRing(inner)] : [mark(inner), dup ? Object.assign(outer, { dup }) : mark(walls ? Object.assign(outer, { walls }) : outer)];
   };
   // the glide between planes a and b at x: (a, b, u, the map of the z-plane's shapes along h_{b,u}, and near, the nearer
   // plane, whose title and key the pane shows). The regions' fill and stroke do not switch at near: each blends its own
@@ -1498,6 +1498,7 @@
   }
   // the idle job's share of those meshes: all of them at once (each built whole), only with at least half a slice's
   // time left; false when there are none to make or too little time
+  // (where links are slow, the idle job holds it while a formula is being typed: svMeshHeld)
   function svMeshAhead(ms) {
     const key = svMeshNext();
     if (!key || ms < SV_POLE_BUDGET / 2) return false;
@@ -1618,12 +1619,12 @@
       // (while its rebuild runs, the old mesh of the same content stands in inside its guard box: stand)
       const oldRes = smd && smd.old ? smRes(smd.old) : null, stand = oldRes ? { box: smd.old.guardBox, res: oldRes } : null;
       fixed.push(x);
-      const fx = F && !src ? carryFix(x, map) : null;
+      const fx = F && !src && SV.fix ? carryFix(x, map) : null;
       const ps = !src && x === SV_ALL && ring && ring.polar ? svPolarSkip(r, ring, fx) : x.pre ? svPreSkip(r, x.box, fx, svOpacity() < 1 ? key : null) : x === SV_ALL && !(src && ring) ? svPreLpAll(r, pres, fx, svOpacity() < 1 ? key : null) : x === ring && !ring.polar ? svPreLpRing(r, pres, fx, svOpacity() < 1 ? key : null, pane, src) : null, pb = x.pre ? { behind: SV_POLAR_BEHIND / 2, own: SV_PRE_OWN } : { own };
       draws.push(Object.assign({ res: r.meshRes, L: SV_CARRY_L, skip: x.pre ? ps && ps.skip : src && x === SV_ALL && ring ? (svPolarSkip(r, ring, null) || {}).skip : ps ? ps.skip : fx ? fx.skip : null, stand }, pb));
       if (fx && fx.extraRes) draws.push(Object.assign({ res: fx.extraRes, L: 1, skip: ps ? ps.extra : null, stand }, pb));
     }
-    if (F && fixed.length) svWantFix(F, map, fixed);
+    if (F && fixed.length && SV.fix) svWantFix(F, map, fixed, !svStripOn(map, b));
     if (!frame.open) { GLR.begin(pane.pw, pane.ph); frame.open = true; }
     // (a stand-in as drawScene's: the old mesh alone where its guard box covers the pane, else inside the box with the
     // tessellated meshes, which cover clipWin's window alone, around it; a box off the pane, none: GLR.standInOf. The
@@ -1638,8 +1639,9 @@
       if (end) lay.push({ res: o.res, pre: true, scissor: o.so.sc, own: d.own });
     }
     // (one depth over them all: the sheet key orders the points of every mesh against each other, the first draw
-    // clears it, the last clears it after; lim, 0.35 of the pane's larger side: a longer mapped triangle is a point
-    // the map sends far, which would cover the pane many times over, so it is left out)
+    // clears it, the last clears it after; lim, 0.35 of the pane's larger side: a longer mapped triangle with a
+    // corner past the key's window is a point the map sends far, which would cover the pane many times over, so it is
+    // left out)
     // (an old mesh drawn inside its guard box never ends the depth: its clear would be scissored too, so the depth is
     // cleared after it; it is never first, its shape's tessellated mesh comes before it)
     const n = lay.length, tail = n > 1 && lay[n - 1].scissor;
@@ -1658,7 +1660,7 @@
     // at its start, as the meshes' own programs are drawn)
     // (a frame whose sheets can tie draws its meshes through the resolve of ties, with the layers' programs: at full
     // opacity the front layer, below it every layer in the order it resolves)
-    let ties = GLR.carryResolve && !src ? svTies(map, b, key) : 0;
+    let ties = GLR.carryResolve && !src ? svCarryTies(map, b, key) : 0;
     const tiesAtStart = ties, standIn = () => carryStandIn(lay, sts, T, carry, map, tiesAtStart) || carryGlideStandIn(shapes, map, still, T, carry, key, pane, !F, tiesAtStart);
     const a = svOpacity();
     let layers = a < 0.999 && !!GLR.carryLayers;
@@ -1954,12 +1956,15 @@
     if (SV.surf === 'sphere' && lGlobe()) { svHeldOn = null; svSphereMoving(pane, hold); if (hold == null) svMotionDrawn(svMotion()); return; }
     // (a motion whose frames were drawn ahead shows them)
     if (svAheadShow(pane)) return;
+    // (at rest the picture is drawn from the one camera every plane shares, S.srcView, and the view a pan or a zoom moves
+    // (leftView) is the one the other follows: parked between two planes it is that camera, and V.left, the view of a
+    // plane past the first, follows it, so the plane the thread lands on keeps it; at such a plane it is V.left, and the
+    // camera follows it, as svKeepView sets it. Before the held frame's key, which reads the camera. Not while a Play
+    // runs: the camera is the Play's, which V.left takes where the Play lands)
+    const rest = !SV.anim && !SV.play && !(SV.drag && SV.drag.moved);
+    if (rest) { const lv = leftView(); for (const v of [S.srcView, V.left]) if (v !== lv) Object.assign(v, { cx: lv.cx, cy: lv.cy, s: lv.s }); }
     if (svHeldKept(hold == null ? null : [hold, S.srcView.cx, S.srcView.cy, S.srcView.s, pane.w, pane.h, pane.dpr, chainSig[nSteps()]].join('|'), asks)) return;
-    const bt = svBetween(hold == null ? SV.g.x : hold), { a, b, u, map, F, H: Hb, near } = bt, rest = !SV.anim && !SV.play && !(SV.drag && SV.drag.moved);
-    // (parked between two planes, the picture is drawn from the one camera every plane shares, S.srcView, which a pan or a
-    // zoom there moves (leftView); V.left, the view of a plane past the first, follows it, so the plane the thread lands on
-    // keeps it. Not while a Play runs: the camera is the Play's, which V.left takes where the Play lands)
-    if (rest) Object.assign(V.left, { cx: S.srcView.cx, cy: S.srcView.cy, s: S.srcView.s });
+    const bt = svBetween(hold == null ? SV.g.x : hold), { a, b, u, map, F, H: Hb, near } = bt;
     // (a parked frame whose table is being built: its colour layer drawn from the one parked before it, where the camera
     // now puts it, glideRevAwait, or with none the page kept)
     pane.setView(S.srcView); const wait = glideRevAwait(pane); if (wait === true) return;
@@ -1968,11 +1973,10 @@
     if (!GLR.ok) { noGL(pane); return; }
     // (col: the frame looks like the coloured plane it is nearest to, as renderColor draws it: plain, no paper or graph
     // paper, the outlines as Outlines says and open sets dashed, the colour plot's grid over it all; else like a plane
-    // past the colour plane, which this function draws at rest: the paper and its graph paper under the colour)
-    const col = svColoured(near);
+    // past the colour plane, which this function draws at rest: the paper and its graph paper under the colour. bare:
+    // SV.bare, a test hook's: the colour layer alone, without the grid, the outlines and the points)
+    const col = svColoured(near), bare = !!SV.bare;
     if (!col) paper(pane);
-    // (SV.bare, a test hook's: the colour layer alone, without the grid, the outlines and the points)
-    const bare = !!SV.bare;
     // (the plane's graph paper, past the colour plane; strip: a coloured plane's, where a waiting frame's colour layer does
     // not reach, glideRevWaitDraw)
     const grid = (under, strip) => !bare && (strip ? col : !col) && GLR.drawGrid && GLR.drawGrid({ view: pane.view, dpr: pane.dpr, plane: TH.planeRGB, minor: GLR.hexRGB(TH.gridMinor), medium: GLR.hexRGB(TH.gridMedium), major: GLR.hexRGB(TH.gridMajor), axis: TH.axisRGB, unit: S.unit, unitAlpha: 0.55, under });
@@ -3343,14 +3347,15 @@
     svPrestartSoon(0);
   }
   // svPrestart again once the edits have stopped for `ms` (a chain or a shape edited, an example, a link, an undo), in an
-  // idle moment: a drag or typing is never held back by it, and a run of edits starts it once
+  // idle moment: a drag or typing is never held back by it, and a run of edits starts it once. Where links are slow, a
+  // formula being typed holds it until the edit is committed (typingHold), and the commit starts it (svTypedCommit)
   let svPrestartTimer = 0;
   function svPrestartSoon(ms) {
     svInvStates = null;
     clearTimeout(svPrestartTimer);
     svPrestartTimer = setTimeout(() => {
       svPrestartTimer = 0;
-      if (interacting()) { svPrestartSoon(250); return; }
+      if (interacting() || typingHold() > 0) { svPrestartSoon(typingHold() || 250); return; }
       (window.requestIdleCallback || setTimeout)(svPrestart);
     }, ms);
   }

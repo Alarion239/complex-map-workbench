@@ -14,8 +14,9 @@
   //   no sample in the view (the ray at angle pi when there is none). No cell straddles it;
   // - its rings: from the box's nearest point to c out past its farthest corner (the box and c alone), and for a box
   //   about c on in to c (an octave a ring, at most SV_LP_IN) to a ring the map lands within a pixel, the disc inside it
-  //   held by the grid (a ring the map has no image for on the way leaves the box its uniform mesh); its angles: those of the samples that land in the view (a quarter wider each way), a sample's
-  //   step wider each way, within the turn from the seam, a hair inside it (SV_LP_EPS);
+  //   held by the grid (a ring the map has no image for on the way leaves the box its uniform mesh); its angles: those
+  //   of the samples that land in the view (a quarter wider each way), a sample's step wider each way, within the turn
+  //   from the seam, a hair inside it (SV_LP_EPS);
   // - its cells from the zoom: a step of log r and of angle that the map lands SV_LP_PX of the view's pixels long, at the
   //   SV_LP_Q quantile of the samples' rates (the lesser of the outward and the anticlockwise step's, over the step), at
   //   most SV_LP_CELLS cells (both steps grown alike past it), at least SV_LP_MIN a side.

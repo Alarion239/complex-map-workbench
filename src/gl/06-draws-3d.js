@@ -147,18 +147,9 @@
   function cutModeOf(info, map) {
     if (!info || !Array.isArray(info.cutKinds)) return 0;
     const m = map || {}, mode = m.mode || 0, t = +m.t || 0;
-    const base = m.base || 0, a = m.a || 0, b = m.b || 0, hi = m.hi || 0, post = m.post || 0;
-    // (as the chain applies step k: 0 not, 1 in full, 2 its path at t; cxs0_how, MAP)
-    const how = (k) => {
-      if (mode === 0) return k > a && k <= b ? 1 : 0;
-      if (mode === 2) return k > base && k <= b ? 1 : 0;
-      if (mode === 1) { if (k > base && k < hi) return 1; if (k === hi) return 2; }
-      else if (mode === 3) { if (k > base && k <= a) return 1; if (k > a && k <= b) return 2; }
-      return post > b && k > b && k <= post ? 1 : 0;
-    };
     let other = false, cut = false;
     for (const c of info.cutKinds) {
-      const hw = how(c.k);
+      const hw = stepHow(c.k, m);
       if (!hw) continue;
       const kind = hw === 2 ? (t <= 0 ? 'none' : t >= 1 ? c.f : c.h) : c.f;
       if (kind === 'deriv') { if (cut) other = true; continue; }
@@ -836,6 +827,8 @@
   }
   function drawLandscape(st) {
     if (!ok) return null;
+    // (the Landscape's warm-up may start from now on, landWarmOk; a side chain's draw is not the user's view)
+    if (!sideMode) landDrawn = true;
     // TEST-HOOK (dropped from the published page by build.py)
     // (walls tests) api._lw.motion: the frame is drawn on the moving path (its levels, budget and list) while
     // the scene stands still, as the motion part measures it
@@ -1161,7 +1154,7 @@
         setUp(sb);
         u1i(Pc, 'uN', hd.N);
         // (the principal surface's patches a little behind its box's cells, so a patch shows only where they leave a hole)
-        patched(() => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg, marked));
+        patched(() => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg));
         // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests)
         const fading = copies.map((cp, i) => [cp, i]).filter(([cp]) => alphaOf(cp) > 0 && alphaOf(cp) < 1);
         if (fading.length) {
@@ -1174,7 +1167,7 @@
         }
         info.copyAlpha = copies.length ? Math.min(...copies.map((cp) => (cp.alpha == null ? 1 : cp.alpha))) : null;
         info.refine = null;
-        info.carried = true; info.patches = pp.length; info.patchN = CARRY_POLE_N; info.far = farPatches.map((p) => Object.assign([...p.polar.slice(0, 4), p.N], { dup: p.polar.dup || null, walls: p.polar.walls || null, alone: !!p.polar.alone, cover: !!p.polar.cover })); info.step = carryStep(mode, H, Pc.ch.info, st.carry); info.jump = Object.assign({}, carryJump);
+        info.carried = true; info.patches = pp.length; info.patchN = CARRY_POLE_N; info.far = farPatches.map((p) => Object.assign([...p.polar.slice(0, 4), p.N], { dup: p.polar.dup || null, walls: p.polar.walls || null, alone: !!p.polar.alone })); info.step = carryStep(mode, H, Pc.ch.info, st.carry); info.jump = Object.assign({}, carryJump);
       }
       if (Lp) {
         use(Lp, st.map);
