@@ -136,6 +136,7 @@
   // of the idle job (svPreWant), the frame drawn without it
   function svPreFor(pane, src, frame = {}) {
     const g = svBetween();
+    svPreCover = { all: 0, ring: 0 };
     if (g.all || !SV.preGrids || !paneL || pane.w !== paneL.w || pane.h !== paneL.h) return [];
     const v = pane.view, q = Math.round(g.u * SV_RING_Q), key = svPreKey(g, q, v, pane.w, pane.h, src), boxes = svPreMemo.get(key);
     // (the frame's room, frame.pre the grids each of its sheets took by key: a sheet's copy's at most half the bound, the
@@ -284,5 +285,100 @@
       P.extra = svSkipSet(was, fx.extraRes, fe);
     }
     P.key = key;
+    return P;
+  }
+  // ---------------- the carried meshes beside the preimage grids (svCarryRegions draws them) ----------------
+  // The whole plane's mesh and the plain outer ring beside a frame's grids: their cells past clipWin are stretched cells
+  // that span from the window out past the points the grids hold, and a fragment of one takes a source point between its
+  // corners, nearer the key's centre than the grid's true one, so its sheet key puts it in front of the grid's (beside a
+  // root's branch point at x700, a fan of both sheets across the cut's tip, #3016). Each leaves out a cell past clipWin
+  // whose parts past clipWin (one a side of it) are each held: a grid holds the part (svPreHolds), or, for the ring, the
+  // map sends it off the view. The ring's cells so tested are those about a branch point or a cut, where the map's
+  // images of the cell's boundary samples jump (a step SV_PRE_JUMP times their least or more); elsewhere its cells are
+  // the map's even stretch, which the whole plane's mesh meets along their shared edge. svPreCover records the cells left
+  // out, a test hook's
+  const SV_PRE_JUMP = 8, SV_PRE_OFF = 16;
+  let svPreCover = { all: 0, ring: 0 };
+  // the convex polygon q (points [x, y]) cut to the side sg of the line where coordinate ax is at: sg -1 below it, +1 above
+  function svPreClip(q, ax, at, sg) {
+    const out = [], inn = (p) => sg * (p[ax] - at) >= 0;
+    for (let k = 0; k < q.length; k++) {
+      const p = q[k], n = q[(k + 1) % q.length];
+      if (inn(p)) out.push(p);
+      if (inn(p) !== inn(n)) { const s = (at - p[ax]) / (n[ax] - p[ax]); out.push([p[0] + s * (n[0] - p[0]), p[1] + s * (n[1] - p[1])]); }
+    }
+    return out;
+  }
+  const svPreInWin = (x, y) => x >= clipWin.x0 && x <= clipWin.x1 && y >= clipWin.y0 && y <= clipWin.y1;
+  // whether the triangle tri reaches past clipWin and each of its parts past it (one a side of clipWin) passes held
+  const svPreParts = (tri, held) => !tri.every(([x, y]) => svPreInWin(x, y)) && [[0, clipWin.x0, -1], [0, clipWin.x1, 1], [1, clipWin.y0, -1], [1, clipWin.y1, 1]].every(([ax, at, sg]) => { const part = svPreClip(tri, ax, at, sg); return part.length < 3 || held(part); });
+  // whether the grid of box b holds the convex polygon q: q inside the box and, below full opacity (the sheet key k
+  // given), clear of the band about k's window whose cells svPreSkip leaves out, by SV_PRE_BAND k.R and two of the grid's
+  // cells' diagonals (a cell it leaves out reaches a diagonal past the band's edge)
+  function svPreHolds(b, q, k) {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const [x, y] of q) { if (x < b.x0 || x > b.x1 || y < b.y0 || y > b.y1) return false; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const kw = k && k.win, m = kw ? SV_PRE_BAND * k.R + 2 * Math.hypot(b.x1 - b.x0, b.y1 - b.y0) / SV_PRE_BASE : 0;
+    return !(kw && x1 >= kw.x0 - m && x0 <= kw.x1 + m && y1 >= kw.y0 - m && y0 <= kw.y1 + m);
+  }
+  // the carried mesh r's skip flags, kept in r[slot] while key0 and its fix-up fx stay: the triangles left(tri) leaves out
+  // and those fx leaves out, and fx's refined pieces by the same test: {skip, extra (null without the pieces), left (the
+  // triangles left out by the test)}
+  function svPreCarrySkip(r, slot, key0, fx, left) {
+    const base = fx && fx.res && fx.res.flags && fx.res.flags.length === r.mesh.tri.length / 3 ? fx.res.flags : null;
+    const ex = fx && fx.extraRes && fx.res && fx.res.extra ? fx.res.extra : null, key = key0 + '|' + (base || ex ? fx.mapKey : '');
+    let P = r[slot];
+    if (P && P.key === key && P.res === r.meshRes && P.extraRes === (ex ? fx.extraRes : null)) return P;
+    const T = r.mesh.tri, Q = r.mesh.src, n = T.length / 3, flags = base ? Float32Array.from(base) : new Float32Array(n);
+    let nl = 0;
+    for (let t = 0; t < n; t++) {
+      const a = 2 * T[3 * t], b = 2 * T[3 * t + 1], d = 2 * T[3 * t + 2];
+      if (!flags[t] && left([[Q[a], Q[a + 1]], [Q[b], Q[b + 1]], [Q[d], Q[d + 1]]])) { flags[t] = 1; nl++; }
+    }
+    if (!P || P.res !== r.meshRes) P = r[slot] = { res: r.meshRes, skip: null };
+    const was = ex && P.extraRes === fx.extraRes ? P.extra : null;
+    Object.assign(P, { skip: svSkipSet(P.skip, r.meshRes, flags), left: nl, extraRes: ex ? fx.extraRes : null, extra: null, key });
+    if (ex) {
+      const fe = new Float32Array(ex.length / 6);
+      for (let t = 0; t < fe.length; t++) if (left([[ex[6 * t], ex[6 * t + 1]], [ex[6 * t + 2], ex[6 * t + 3]], [ex[6 * t + 4], ex[6 * t + 5]]])) fe[t] = 1;
+      P.extra = svSkipSet(was, fx.extraRes, fe);
+    }
+    return P;
+  }
+  // the whole plane's mesh r beside the frame's grids pres (the sheet key k below full opacity): {skip, extra, left},
+  // null with no grid. Kept per mesh (r.preAll)
+  function svPreAll(r, pres, fx, k = null) {
+    if (!pres.length || !r.mesh || !GLR.createSkip) return null;
+    const w = clipWin, kw = k && k.win;
+    const P = svPreCarrySkip(r, 'preAll', [r.meshKey, w.x0, w.x1, w.y0, w.y1, pres.map((x) => x.id).join(';'), kw ? [kw.x0, kw.x1, kw.y0, kw.y1, k.R].join(',') : ''].join('|'), fx, (tri) => svPreParts(tri, (part) => pres.some((x) => svPreHolds(x.box, part, k))));
+    svPreCover.all = P.left;
+    return P;
+  }
+  // the plain ring's mesh r beside the frame's grids pres: as svPreAll's, its cells about a branch point or a cut alone,
+  // a part past every grid held where none of SV_PRE_OFF samples of it (its corners, its edges' midpoints and points
+  // halfway from its centroid) lands in the view a quarter wider (a sample with no image keeps the cell). The map is
+  // the glide's at the grids' twentieth q (svPreBoxes'), in pane's view, read on plane src. Kept per mesh (r.preRing)
+  function svPreRing(r, pres, fx, k, pane, src) {
+    const g = svBetween();
+    if (!pres.length || !r.mesh || !GLR.createSkip || g.all) return null;
+    const v = pane.view, q = Math.round(g.u * SV_RING_Q), kw = k && k.win, F = cpuMap({ mode: 1, base: src, hi: g.b, t: Math.min(1 - 1e-6, Math.max(1e-6, q / SV_RING_Q)) });
+    const f = (x, y) => { try { const p = F(C(x, y)); return p && CX.isFin(p) ? p : null; } catch (e) { return null; } };
+    const hw = 0.625 * pane.w / v.s, hh = 0.625 * pane.h / v.s;
+    // (the cell's boundary samples, corners and midpoints in order: whether their images jump, or one has none)
+    const cut = (tri) => {
+      const W = [];
+      for (let i = 0; i < 3; i++) { const a = tri[i], b = tri[(i + 1) % 3]; W.push(f(a[0], a[1]), f((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)); }
+      if (W.some((p) => !p)) return true;
+      const d = W.map((p, i) => CX.abs(CX.sub(W[(i + 1) % W.length], p)));
+      return Math.max(...d) >= SV_PRE_JUMP * Math.max(Math.min(...d), 1e-300);
+    };
+    const off = (part) => {
+      const n = part.length, cx = part.reduce((t, p) => t + p[0], 0) / n, cy = part.reduce((t, p) => t + p[1], 0) / n, pts = [[cx, cy]];
+      for (let i = 0; i < n; i++) { const a = part[i], b = part[(i + 1) % n]; pts.push(a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], [(a[0] + cx) / 2, (a[1] + cy) / 2]); }
+      return pts.slice(0, SV_PRE_OFF).every(([x, y]) => { const p = f(x, y); return !!p && (Math.abs(p.re - v.cx) > hw || Math.abs(p.im - v.cy) > hh); });
+    };
+    const P = svPreCarrySkip(r, 'preRing', [r.meshKey, svPreKey(g, q, v, pane.w, pane.h, src), pres.map((x) => x.id).join(';'), kw ? [kw.x0, kw.x1, kw.y0, kw.y1, k.R].join(',') : ''].join('|'), fx,
+      (tri) => !tri.every(([x, y]) => svPreInWin(x, y)) && cut(tri) && svPreParts(tri, (part) => pres.some((x) => svPreHolds(x.box, part, k)) || off(part)));
+    svPreCover.ring = P.left;
     return P;
   }
