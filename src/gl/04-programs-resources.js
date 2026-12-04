@@ -441,14 +441,16 @@ float wabs(vec2 w) {
   // -> the number started
   // (the Landscape's edge passes are started by landHeights alone, in the map mode it draws)
   const EDGE_PROGS = ['landEdgeS', 'landEdge2'];
-  // The steps view draws these in map mode 0 only, at rest and under a glide, so they are planned in no other map mode:
-  // the colour plot (color, and cauchyF in the Cauchy style) and the pull-backs on the plane and on the globe (pre, preS,
-  // and their formula targets' pre:<hash> and preS:<hash>), each a plane's map into the colour plane or into a later one;
-  // the Landscape's heights, surface and floor, its sheets' with All sheets (landSheet*), which a glide moves by its carry
-  // (landCarry*), and the Cauchy style's carried colour of a mesh pre-mapped at rest (regionPKZ). What a glide draws in its
-  // own map mode is the meshes', lines' and carried colour's (tfRegion, tfLine, regionK*, carryG*), and the colour globe's
-  // (sphereP) where the carried mesh draws a glide past the colour plane
+  // The steps view draws these in map mode 0 only, at rest and under a glide, so they are planned in no other map mode
+  // (modesPlan, prestartNames): the colour plot (color, and cauchyF in the Cauchy style) and the pull-backs on the plane
+  // and on the globe (pre, preS, and their formula targets' pre:<hash> and preS:<hash>), each a plane's map into the
+  // colour plane or into a later one; the Landscape's heights, surface and floor, its sheets' with All sheets
+  // (landSheet*), which a glide moves by its carry (landCarry*), and the Cauchy style's carried colour of a mesh
+  // pre-mapped at rest (regionPKZ). What a glide draws in its own map mode is the meshes', lines' and carried colour's
+  // (tfRegion, tfLine, regionK*, carryG*), and the colour globe's (sphereP) where the carried mesh draws a glide past the
+  // colour plane
   const MODE0_ONLY = ['color', 'cauchyF', 'pre', 'preS', 'landTF', 'land', 'floor', 'landSheetTF', 'landSheet', 'landSheetRF', 'landSheetC', 'regionPKZ'];
+  const mode0Only = (name) => MODE0_ONLY.includes(name.split(':')[0]);
   // (the programs prestartModes starts, started or not: each chain program the views draw for the current chain, in
   // each of these map modes; a view's no pane shows is none of them, e.offView)
   function modesPlan(modes) {
@@ -456,7 +458,7 @@ float wabs(vec2 w) {
     if (sideMode || !cur.info) return out;
     for (const e of [...progs.values()]) {
       if (!e.chain || e.inv || e.side || e.offView || e.key !== cur.key || e.mode !== 0 || EDGE_PROGS.includes(e.name)) continue;
-      if (MODE0_ONLY.includes(e.name.split(':')[0])) continue;
+      if (mode0Only(e.name)) continue;
       for (const m of modes) {
         const mm = modeOf({ mode: m });
         if (mm) out.push({ name: e.name, mode: mm, id: progId(e.name, cur, { mode: mm }) });
@@ -482,17 +484,19 @@ float wabs(vec2 w) {
   // the [name, mode] programs prestartNames was asked for, per chain key (progStatus counts them: a caller's list
   // is the one place a name is written); the chains before the last few are forgotten
   const wanted = new Map();
-  function noteWanted(names, modes) {
+  function noteWanted(pairs) {
     let w = wanted.get(cur.key);
     if (!w) { w = new Map(); wanted.set(cur.key, w); if (wanted.size > PROG_KEEP + 2) wanted.delete(wanted.keys().next().value); }
-    for (const n of names) for (const m of modes) w.set(n + '|' + m, [n, m]);
+    for (const [n, m] of pairs) w.set(n + '|' + m, [n, m]);
   }
+  // (each name in each of modes, but a MODE0_ONLY name in mode 0 alone: a pair never started is never waited on either)
   function prestartNames(names, modes) {
     if (!ok || lost || sideMode || !cur.info) return 0;
-    noteWanted(names, modes);
+    const pairs = [];
+    for (const name of names) for (const m of modes) if (!(modeOf({ mode: m }) && mode0Only(name))) pairs.push([name, m]);
+    noteWanted(pairs);
     if (!pcExt) {
-      const todo = [];
-      for (const name of names) for (const m of modes) if (DEFS[name]) todo.push([name, m]);
+      const todo = pairs.filter(([name]) => DEFS[name]);
       const key = cur.key, idle = typeof requestIdleCallback === 'function' ? (f) => requestIdleCallback(f, { timeout: 2000 }) : (f) => setTimeout(f, 50);
       const next = () => {
         if (!ok || lost || sideMode || cur.key !== key || !todo.length) return;
@@ -504,7 +508,7 @@ float wabs(vec2 w) {
       return todo.length;
     }
     let n = 0;
-    for (const name of names) for (const m of modes) {
+    for (const [name, m] of pairs) {
       if (!DEFS[name]) continue;
       const id = progId(name, cur, { mode: m });
       if (progs.has(id)) continue;
@@ -515,23 +519,25 @@ float wabs(vec2 w) {
   }
   // How far the current chain's programs that prestartNames was asked for have come, with those prestartModes plans
   // for the map modes `modes` (the other map modes of the programs the views draw, which the warm-up starts once
-  // nothing else links), and the static programs that prestart was asked for (staticWanted): {done, total}. done: linked (or failed: nothing more will come of it); a program not started
+  // nothing else links), and the static programs that prestart was asked for (staticWanted): {done, total, pending}. done:
+  // linked (or failed: nothing more will come of it); pending: linking; a program not started
   // counts in total only. The chain's other programs still compiling are counted in total as well, so the answer is
   // complete only when nothing of the chain is left linking: its programs that a draw starts at their first use (as the
   // carried colour's region fills; while one links, no inverse program of the chain is started, invProgram) and its
   // inverse programs (the exact images'; an inverse program's askKey: the key of the chain whose draw or state query
   // asked for it last). A view's no pane shows (e.offView) is not counted
   function progStatus(modes) {
-    if (!ok || lost || sideMode || !cur.info) return { done: 0, total: 0 };
+    if (!ok || lost || sideMode || !cur.info) return { done: 0, total: 0, pending: 0 };
     const w = wanted.get(cur.key), ids = [];
     // (no prestartNames call for this chain yet: one program not started, so the answer is not complete)
-    if (!w) return { done: 0, total: 1 };
+    if (!w) return { done: 0, total: 1, pending: 0 };
     for (const [name, m] of w.values()) if (DEFS[name]) ids.push(progId(name, cur, { mode: m }));
     for (const name of staticWanted) ids.push(name + '|static');
     const extra = [];
     for (const e of progs.values()) if (e.state === 'pending' && !e.offView && (e.inv ? e.askKey === cur.key : e.chain && !e.side && e.key === cur.key)) extra.push(e.id);
     const r = warmCount([['chain', ids], ['modes', warmIds('modes', modes)]], (id) => { const e = progs.get(id); return e && e.state; }, extra);
-    return { done: r.done, total: r.total };
+    // (pending: of the total, those linking; the rest of it is not started yet)
+    return { done: r.done, total: r.total, pending: r.pending };
   }
   // ---- what a chain owns ----
   // A chain's GPU and CPU state is its programs (forward, and the inverse ones, owned by the chain that asked for them last:
@@ -583,7 +589,7 @@ float wabs(vec2 w) {
   // static one), started in the background ahead of a switch to Landscape, as prestartModes does for a deformation:
   // a view's no pane shows until a draw asks for them (e.offView). -> the number started
   function prestartLand() {
-    if (!ok || lost || !pcExt || sideMode || !cur.info) return 0;
+    if (!ok || lost || !pcExt || sideMode || !cur.info || !landWarmOk()) return 0;
     let n = prestart(LAND_STATIC, true);
     for (const name of LAND_CHAIN) {
       if (progs.has(progId(name, cur, { mode: 0 }))) continue;
@@ -607,6 +613,8 @@ float wabs(vec2 w) {
   function warmIds(group, modes) {
     if (group === '2d') return PRESTART_2D.map((n) => n + '|static');
     if (group === 'globe') return GLOBE_PROGS.map((n) => n + '|static');
+    // (the Landscape's warm-up waits for its first draw where links are slow, landWarmOk: until then none of it is to come)
+    if (group === 'land' && !landWarmOk()) return [];
     if (!ok || lost || !pcExt || sideMode || !cur.info) return group === 'land' ? LAND_STATIC.map((n) => n + '|static') : [];
     if (group === 'modes') return modesPlan(modes || []).map((q) => q.id);
     if (group === 'land') return LAND_STATIC.map((n) => n + '|static').concat(LAND_CHAIN.map((n) => progId(n, cur, { mode: 0 })));
@@ -758,6 +766,34 @@ float wabs(vec2 w) {
   let held = (() => { try { return new URLSearchParams(location.search).has('glhold'); } catch (err) { return false; } })();
   let heldNames = null;
   function heldOf(e) { return held && e.chain && !e.side && !e.inv && (!heldNames || heldNames.has(e.name)); }
+  // Links are slow on this renderer: ANGLE's Direct3D 11 back end runs FXC at link time (on WARP 0.2-0.5 s for a
+  // program of 13-27 KB, on an Iris Xe 2.5-5x that), so a program linked for nothing holds back the ones the next frame
+  // needs. There the app starts the programs it links ahead of their use (the steps view's prestart, the warm-up's
+  // groups) once a typed edit is committed, not at each pause in the typing (typingHold, in the app), and the
+  // Landscape's warm-up (prestartLand) only once a Landscape has been drawn (landWarmOk). Elsewhere nothing changes. (A
+  // measured link time is not the test: links that land seconds late, as Metal's do, are no sign of FXC's cost per link.)
+  // ?slowlinks forces it on and ?slowlinks=0 off from the page's start; forceSlowLinks(true | false | null) at any time
+  // (null: the renderer decides again)
+  let slowForce = (() => { try { const q = new URLSearchParams(location.search).get('slowlinks'); return q === null ? null : q !== '0'; } catch (err) { return null; } })();
+  let slowRenderer = null, landDrawn = false;
+  function slowLinks() {
+    if (slowForce !== null) return slowForce;
+    if (slowRenderer === null && gl && !lost) {
+      let r = '';
+      try {
+        // (Chrome masks RENDERER as "WebKit WebGL" and gives ANGLE's string through the debug extension, asked only then:
+        // Firefox's RENDERER is already unmasked, and Firefox warns that the extension is deprecated)
+        r = String(gl.getParameter(gl.RENDERER) || '');
+        if (/^WebKit WebGL$/i.test(r.trim())) { const x = gl.getExtension('WEBGL_debug_renderer_info'); if (x) r = String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL) || ''); }
+      } catch (err) { r = ''; }
+      slowRenderer = /Direct3D ?11|D3D11/i.test(r);
+    }
+    return !!slowRenderer;
+  }
+  function forceSlowLinks(on) { slowForce = on == null ? null : !!on; return slowLinks(); }
+  // the Landscape's warm-up may start: links are not slow here, or a Landscape has been drawn (drawLandscape, not a
+  // side chain's), so the user opens that view
+  const landWarmOk = () => landDrawn || !slowLinks();
   // (tests) the names of the programs started for the current chain (of any map mode), each once
   function chainProgs() {
     const out = new Set();
@@ -1032,7 +1068,8 @@ float wabs(vec2 w) {
     return buf;
   }
   // Region template for L: lattice points (i, j), i + j <= L, then the L^2 sub-triangle centroids.
-  // Draw records: 3 corners (bary), corner k, -, then the template point indices of the corners and centroid.
+  // Draw records: 3 corners (bary), corner k, 0 (aTpl1.w, unread), then the template point indices of the corners and
+  // centroid.
   function regionTemplate(L) {
     const key = 'r' + L;
     if (tplCache.has(key)) return tplCache.get(key);
@@ -1639,10 +1676,10 @@ float wabs(vec2 w) {
     return e;
   }
   // The fill's point pass (fillPts, FILL_PTS_VS) of mesh res at template size L (at most 2: uSub's size) under map,
-  // after its map cache pass: gate {e, skip, kpx, lim} is the cache entry, the skip buffer and the uKPx, uKLim the fill
-  // draws with; gate.two: the second run too (uFPass 1), the places of the fill's pass 1, into tex1. -> {tex, tex1, W, P}
-  // for the fill's uFT (unit 12), uFTW, uFTP; or null (fillPts compiling, no float target, too many points for one
-  // texture), and the sheet program draws in the fill's place (carryPrep)
+  // after its map cache pass: gate {e, skip, kpx, lim, win} is the cache entry, the skip buffer and the uKPx, uKLim,
+  // uKWin the fill draws with; gate.two: the second run too (uFPass 1), the places of the fill's pass 1, into tex1. ->
+  // {tex, tex1, W, P} for the fill's uFT (unit 12), uFTW, uFTP; or null (fillPts compiling, no float target, too many
+  // points for one texture), and the sheet program draws in the fill's place (carryPrep)
   function fillPoints(res, L, map, gate) {
     if (L > 2 || !rtOK) return null;
     const P = program('fillPts', map);
@@ -1664,6 +1701,7 @@ float wabs(vec2 w) {
     if (P.loc.uSubI) gl.uniform4fv(P.loc.uSubI, tpl.subI);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, gate.e.tex);
     u1i(P, 'uCW', gate.e.W); u1i(P, 'uCStride', gate.e.P); u1f(P, 'uKPx', gate.kpx); u1f(P, 'uKLim', gate.lim);
+    { const w = gate.win; u4f(P, 'uKWin', w ? w.x0 : 0, w ? w.y0 : 0, w ? w.x1 : 0, w ? w.y1 : 0); }
     // (uFA on unit 13: empty for the first run, which writes tex; tex for the second)
     u1i(P, 'uFA', 13); u1i(P, 'uFPass', 0);
     gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, null);
