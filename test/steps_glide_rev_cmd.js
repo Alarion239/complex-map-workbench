@@ -301,7 +301,7 @@ await view(1440, 900, false, false);
 }
 // ---- the fade's record: each frame's opacity as it was drawn ----
 // (the page's clock held: the fade's first frame at its start, then one at 399.9 ms of its 400, drawn at an opacity of
-// 0.00025, which the record keeps as drawn, above 0: a frame in the fade's last 0.2 ms keeps a positive, falling record)
+// 0.00025, which the record keeps as drawn: a frame in the fade's last 0.2 ms keeps a positive opacity, under 0.0005)
 {
   const ns = 'grevF' + Date.now();
   await loadView('steps', ns, { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9, ci: 0, visible: true }], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s: 90 } });
@@ -316,18 +316,21 @@ await view(1440, 900, false, false);
   await ev('__cmwGlideRev({ hold: true }), 1');
   await ev(`__cmwSet('srcView', ${JSON.stringify({ cx: -0.5, cy: 0, s: 30 })}), 1`);
   await settled({ only: true, max: 60000, until: '__cmwGlideRev().awaiting && __cmwGlideRev().awaitN > 0' });
-  const t0 = await ev('(() => { window.__realNow = performance.now.bind(performance); window.__fake = window.__realNow(); performance.now = () => (window.__fake === null ? window.__realNow() : window.__fake); return window.__fake; })()');
-  await ev('__cmwGlideRev({ hold: false }), 1');
-  await settled({ only: true, max: 120000, until: `(() => { const k = __cmwGlideRev(); return k.key > 0 && k.key !== ${k0} && !!k.fading && k.fade.alphas.length >= 1; })()` });
-  const n1 = await ev(`window.__fake = ${t0} + 399.9, __cmwGlideRev().fade.alphas.length`);
-  await settled({ only: true, max: 60000, until: `__cmwGlideRev().fade && __cmwGlideRev().fade.alphas.length > ${n1}` });
-  await ev(`window.__fake = ${t0} + 500, 1`);
-  await settled({ only: true, max: 60000, until: '!__cmwGlideRev().fading' });
-  await ev('performance.now = window.__realNow, window.__fake = null, 1');
+  let t0, n1;
+  try {
+    t0 = await ev('(() => { window.__realNow = performance.now.bind(performance); window.__fake = window.__realNow(); performance.now = () => (window.__fake === null ? window.__realNow() : window.__fake); return window.__fake; })()');
+    await ev('__cmwGlideRev({ hold: false }), 1');
+    await settled({ only: true, max: 120000, until: `(() => { const k = __cmwGlideRev(); return k.key > 0 && k.key !== ${k0} && !!k.fading && k.fade.alphas.length >= 1; })()` });
+    n1 = await ev(`window.__fake = ${t0} + 399.9, __cmwGlideRev().fade.alphas.length`);
+    await settled({ only: true, max: 60000, until: `__cmwGlideRev().fade && __cmwGlideRev().fade.alphas.length > ${n1}` });
+    await ev(`window.__fake = ${t0} + 500, 1`);
+    await settled({ only: true, max: 60000, until: '!__cmwGlideRev().fading' });
+  } finally {
+    await ev('window.__realNow ? (performance.now = window.__realNow, window.__fake = null, 1) : 1');
+  }
   const fade = (await ev('__cmwGlideRev()')).fade, tail = fade ? fade.alphas.slice(n1) : [];
   info.fadeRecord = { n1, fade };
   ok('the fade of the table taking over records the opacity of a frame drawn in its last 0.2 ms as drawn, above 0 (0.00025)', !!fade && tail.length >= 1 && tail.every((a) => a > 0 && a < 0.0005), info.fadeRecord);
-  await ev('__cmwGlideRev({ hold: false }), 1');
 }
 // ---- held at u = 0.9 and zoomed in 10 times while the view's table is built: the table in use draws it (#2921) ----
 // (a page of its own: the pointer never over the pane, so no point's path shows for a hover)
