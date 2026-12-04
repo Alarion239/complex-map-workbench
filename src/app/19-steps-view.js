@@ -970,8 +970,11 @@
   // move with t (a path's pole sweeps across the plane, or flies in from infinity): a point beside one is not in front
   // for being near the centre alone, as beside plane b's poles. Its points: plane b's accumulation set, then plane b's
   // poles and the glide's poles at t, nearest the window first (at most 4 in all, as Inverse.keySing gives them at
-  // rest). At t = 1 the glide's poles are plane b's: the key meets plane b's own.
+  // rest). Through a step with an inverse plan, at t = 1 the glide's poles are plane b's: the key meets plane b's own.
+  // Through one with none, plane b's key has no poles (svSheetKey falls back to the window), so the glide's poles weigh
+  // svKeyFade(t) (Inverse.keyW), 1 at t = 0 falling smoothly to exactly 0 at t = 1, and the key meets plane b's there too
   // the key of the glide's frame at t in (0, 1) to plane b (svSheetKey(b) at rest)
+  const svKeyFade = (t) => 1 - t * t * (3 - 2 * t);
   function svSheetKeyAt(b, t, src = 0) {
     const k = src ? svSrcKey(svSheetKey(b, src), b) : svSheetKey(b);
     if (!(t > 0 && t < 1)) return k;
@@ -993,7 +996,7 @@
     }
     const cz = C((k.win.x0 + k.win.x1) / 2, (k.win.y0 + k.win.y1) / 2), near = (p, q) => CX.abs(CX.sub(p, q)) < 1e-9 * (1 + CX.abs(p));
     const poles = (k.sing || []).filter((p) => !acc.some((q) => near(p, q)));
-    const add = (p) => { if (p && !acc.some((q) => near(p, q)) && !poles.some((q) => near(p, q))) poles.push(p); };
+    const fw = plan && plan.ok ? 1 : svKeyFade(t), add = (p) => { if (p && !acc.some((q) => near(p, q)) && !poles.some((q) => near(p, q))) poles.push(fw < 1 ? Object.assign(C(p.re, p.im), { w: fw }) : p); };
     if (at) at.forEach(add);
     else {
       for (const r of P.tr) {
