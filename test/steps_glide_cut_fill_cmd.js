@@ -1,16 +1,18 @@
 // A glide's frame drawn by the carried meshes across the cut of the step it glides, in a chain whose other step has a
 // clipped cut (#3018): the steps z^2, Joukowski and the square root (its cut at 180 degrees), the source window at scale
 // SCALE, Everywhere, colour from z, the strokes, paths and lines off, the thread parked at each u of US on the glide into
-// the root, at full opacity, with the tiling's fix-up in (__cmwSvFixed, #3015). Joukowski's path has a cut
+// the root, at each opacity of ALPHAS, with the tiling's fix-up in (__cmwSvFixed, #3015). Joukowski's path has a cut
 // clipped by its side value, the root's a cut the sheets continue: the fill's triangles torn across the root's cut are
 // drawn with the fill's mask, which keeps each fragment the map sends there, so the edges of the no-value wedge, the
 // images of the root's cut, are where the exact frame draws them. The frame by the carried meshes (__cmwForceForward
-// ['__svGlide']) against the exact frame (the inverse pass) at the same u:
-// - at most APART_MAX[u] pixels more than TOL levels apart (largest channel) more than OFF px from every edge of the
-//   exact frame (a pixel more than EDGE levels from its right or lower neighbour) and more than R_TIP px from the
-//   wedge's tip, the image of the root's branch point (w = 0, the pane's centre). On llvmpipe: 193 and 5 at u = 2.3
-//   and 2.5; with the fill drawn by the clipped program, the triangles whole on their centre's sheet across the root's
-//   cut, 716 and 157. Within R_TIP of the tip a triangle of the map cache's pass straddles the branch point (#3016);
+// ['__svGlide']) against the exact frame (the inverse pass) at the same u and opacity:
+// - at most APART_MAX[alpha][u] pixels more than TOL levels apart (largest channel) more than OFF px from every edge of
+//   the exact frame (a pixel more than EDGE levels from its right or lower neighbour) and more than R_TIP px from the
+//   wedge's tip, the image of the root's branch point (w = 0, the pane's centre). On llvmpipe, at u = 2.3 and 2.5: 193
+//   and 5 at opacity 1, 333 and 188 at 0.85, 661 and 573 at 0.5; with the fill drawn by the clipped program, the
+//   triangles whole on their centre's sheet across the root's cut, 716 and 157, 804 and 323, 1164 and 787. Within R_TIP of
+//   the tip, and a few px past it below opacity 1, a triangle of the map cache's pass straddles the branch point (#3016);
+//   below opacity 1 most of the rest are the layers' seams, in the frame's own colour;
 // - controls: the exact frame is the inverse pass's and the forced one the carried meshes', read with the fix-up in;
 //   the fill drew from its point pass (GLR.fillPointsStats' points frames grow); the exact frame has the wedge's edges.
 // Each page is opened in the steps view (test.html?view=steps).
@@ -18,7 +20,8 @@
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
-const SCALE = 500, US = [2.3, 2.5], TOL = 6, EDGE = 12, OFF = 3, R_TIP = 80, APART_MAX = { 2.3: 400, 2.5: 60 };
+const SCALE = 500, US = [2.3, 2.5], ALPHAS = [1, 0.85, 0.5], TOL = 6, EDGE = 12, OFF = 3, R_TIP = 80;
+const APART_MAX = { 1: { 2.3: 400, 2.5: 60 }, 0.85: { 2.3: 550, 2.5: 260 }, 0.5: { 2.3: 900, 2.5: 680 } };
 await view(1440, 900, false, false);
 const { openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
 const { grab, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
@@ -26,9 +29,9 @@ const STEPS = [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'joukowski'
 await openSteps(PORT, STEPS, { shapes: [], srcView: { cx: 0, cy: 0, s: SCALE } });
 await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', T: 0, bare: true }); 1`);
 const rec = '(() => { const q = __cmwSteps(); return { path: q.glide && q.glide.path, fixed: __cmwSvFixed() }; })()';
-for (const u of US) {
-  const at = `u ${u}`, park = async () => {
-    await ev(`__cmwSet('alpha', 1); __cmwSteps({ park: ${u} }); 1`);
+for (const A of ALPHAS) for (const u of US) {
+  const at = `opacity ${A}, u ${u}`, max = APART_MAX[A][u], park = async () => {
+    await ev(`__cmwSet('alpha', ${A}); __cmwSteps({ park: ${u} }); 1`);
     return settled({ max: 90000, until: `GLR.pendingLinks === 0 && Math.abs(__cmwSvX() - ${u}) < 1e-9 && ${UNHELD} && !!__cmwSteps().glide && Math.abs(__cmwSteps().glide.u - ${u - 2}) < 1e-6 && __cmwSvFixed()` });
   };
   await ev(`__cmwForceForward([]); 1`);
@@ -59,6 +62,6 @@ for (const u of US) {
   ok(`${at}: control: the forced frame is the carried meshes', read with the tiling's fix-up in`, g1.path === 'mesh' && g1.fixed === true, r);
   ok(`${at}: control: the fill drew from its point pass`, pts > 0, r);
   ok(`${at}: control: the exact frame has the wedge's edges`, apart.edges > 0, r);
-  ok(`${at}: off the exact frame's edges and the wedge's tip, at most ${APART_MAX[u]} pixels of the carried meshes' frame are more than ${TOL} levels from the exact frame`, apart.off <= APART_MAX[u], r);
+  ok(`${at}: off the exact frame's edges and the wedge's tip, at most ${max} pixels of the carried meshes' frame are more than ${TOL} levels from the exact frame`, apart.off <= max, r);
 }
 return { pass: fails.length === 0, fails, info };
