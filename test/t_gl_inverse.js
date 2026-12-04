@@ -137,6 +137,35 @@ for (const t of TYPES) {
   check('guard: alone the same reading is under budget', r.over === false);
   ctx.console.info = con0;
 }
+// ---- the cost guard's window (#2976): d over among the last w readings at the level also move one level up, so frames
+// that miss a vsync now and then (a 33 ms interval among 17 ms ones, the lag fallback) but seldom STREAK in a row do;
+// none by default ----
+{
+  const con0 = ctx.console.info;
+  ctx.console.info = () => {};
+  // (lag readings: one 33.3 ms interval, a missed vsync, then two of 16.7 ms, over and over)
+  const lag = (g, count, k = 'w', every = 3, t0 = 0) => { let r; for (let i = 0; i < count; i++) r = g.frame('L', { key: k, motion: true, inverse: true, gpuMs: null, intervalMs: i % every === 0 ? 33.3 : 16.7, t: t0 + i }); return r; };
+  const opts = { maxLevel: 1, window: { d: 3, w: 12 } };
+  check('guard: without a window, a missed vsync every third frame never halves (never 3 in a row)', lag(GLR.CostGuard({ maxLevel: 1 }), 120).level === 0);
+  const g = GLR.CostGuard(opts);
+  check('guard window: 2 over among the last 12 keep full resolution', lag(g, 6).level === 0);
+  check('guard window: the 3rd over among the last 12 halves', lag(g, 1, 'w', 3, 6).level === 1);
+  const g2 = GLR.CostGuard(opts);
+  check('guard window: a missed vsync every 7th frame (at most 2 in 12) keeps full resolution', lag(g2, 140, 'w', 7).level === 0);
+  // (the readings before a level change do not count at the new level: a floor that raises the level clears them)
+  const g3 = GLR.CostGuard({ maxLevel: 2, window: { d: 3, w: 12 } });
+  lag(g3, 4);
+  g3.setFloor('L', 1, 10);
+  let r = lag(g3, 4, 'w', 3, 20);
+  check('guard window: a level change starts the window over (2 over at the new level keep it)', r.level === 1, r);
+  r = lag(g3, 3, 'w', 3, 30);
+  check('guard window: … and the 3rd over at the new level moves one up', r.level === 2, r);
+  // (a new key starts the window over too)
+  const g4 = GLR.CostGuard(opts);
+  lag(g4, 6, 'a');
+  check('guard window: a new structure key starts the window over', lag(g4, 6, 'b').level === 0);
+  ctx.console.info = con0;
+}
 // ---- B classes and K (SPEC 4.2, 13.12: the compile-time buffer is K + 2 rounded up to 3 / 5 / 8, capped at 8) ----
 {
   const K = GLR.inverseK, B = GLR.inverseB;
@@ -344,6 +373,14 @@ for (const t of TYPES) {
   for (const [name, src, want] of CASES) {
     const c = copies(src);
     for (const [f, k] of Object.entries(want)) check(`${name} holds ${k} cop${k > 1 ? 'ies' : 'y'} of ${f}`, c.get(f) === k, `${c.get(f)} copies`);
+  }
+  // (the inverse walk's trigonometric lines: SIN, COS and SINH hand ix_asin the line's own square root, TAN and TANH reach
+  // ix_atan0 from one call site, and below |w| = 0.1 both walks take the bare series, without the zoom paths' casin or catan)
+  const ASIN = { ix_sqrt1m: 1, casin: 0 }, ATAN = { ix_atan0: 1, catan: 0 };
+  for (const [type, want] of [['sin', ASIN], ['cos', ASIN], ['sinh', ASIN], ['tan', ATAN], ['tanh', ATAN]]) {
+    const st = [St(type)], c = copies(GLR._src.invSources(5, false, [], CARRY, GLChain.build(st, st.map(Funcs.build)))[1]);
+    const got = Object.keys(want).map((f) => `${f} ${c.get(f) || 0}`).join(', ');
+    check(`the carried program of ${type} z holds ${Object.entries(want).map(([f, k]) => `${k ? `${k} copy` : 'no copy'} of ${f}`).join(' and ')}`, Object.entries(want).every(([f, k]) => (c.get(f) || 0) === k), got);
   }
   // (the carried variant holds no pattern code: every draw of it sets uPattern 9, the carried colour; on the plane, on the
   // globe, staged, and the Cauchy style's variant)

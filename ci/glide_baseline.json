@@ -5,26 +5,25 @@
    "clock": 50,
    "reps": 2,
    "places": 4,
-   "made": "bed3285278c026a7352105df14f4b57c546a9671",
+   "made": "912b1be55d680308768fbd7015b9e17bf5e8c98d",
    "scenes": {
     "poly": {
      "frames": 144,
-     "draws": 11.9444,
+     "draws": 11,
      "draws50": 5,
-     "verts": 1298501.1111,
-     "mpx": 5.7845,
+     "verts": 1088154.4444,
+     "mpx": 5.5718,
      "full": 8.6667,
-     "uni": 33.7083,
+     "uni": 33.7361,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
       "blit": 0.9722,
       "carryLayers": 0.4722,
-      "carryPrep": 0.9444,
+      "carryPrep": 0.4722,
       "drawColorPlot": 0.1389,
       "drawInverse.colour": 0.4722,
       "drawLines": 0.9722,
-      "drawRegion": 0.4722,
       "layerDraw": 0.9167,
       "layerDrop": 0.1111,
       "layerKeep": 0.1111,
@@ -33,12 +32,11 @@
       "scissored": 0.9722
      },
      "passDraws": {
-      "carryLayers": 2.8333,
-      "carryPrep": 2.3333,
+      "carryLayers": 5.1944,
+      "carryPrep": 1.3889,
       "drawColorPlot": 0.1389,
       "drawInverse.colour": 0.4722,
       "drawLines": 2.8889,
-      "drawRegion": 2.3611,
       "layerDraw": 0.9167
      }
     },
@@ -163,12 +161,12 @@
     },
     "land": {
      "frames": 144,
-     "draws": 28.0903,
+     "draws": 27.0903,
      "draws50": 20,
-     "verts": 1355760.4306,
-     "mpx": 16.8281,
-     "full": 26.2292,
-     "uni": 58.8611,
+     "verts": 1331566.4306,
+     "mpx": 16.189,
+     "full": 25.2292,
+     "uni": 56.5278,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -176,14 +174,14 @@
       "drawLandscape": 0.9722,
       "fitDist": 0.9722,
       "landGeom": 0.9722,
-      "onReady": 0.5139,
-      "prestartLand": 0.0208,
+      "onReady": 0.5417,
+      "prestartLand": 0.0139,
       "prestartModes": 0.0139,
       "reptPendingTake": 0.9722,
-      "warmBarStep": 0.4931
+      "warmBarStep": 0.5139
      },
      "passDraws": {
-      "drawLandscape": 28.0903
+      "drawLandscape": 27.0903
      }
     }
    },
@@ -325,19 +323,6 @@
      ],
      "why": "#3001 (#3035): a glide whose places repeat and whose heights do not draws its first period copies with the inner far ring (reach 2|P|, up to 256 points a side), which covers the outer ring by the stencil: the land glide frames at u under 0.44",
      "made": "e097e88a1306b8278209cbbdaaf7bab19fda0a65"
-    },
-    {
-     "keys": [
-      "poly draws",
-      "poly verts",
-      "poly mpx",
-      "poly pass.carryPrep",
-      "poly passDraws.carryPrep",
-      "poly pass.drawRegion",
-      "poly passDraws.drawRegion"
-     ],
-     "why": "#1711: below full opacity the whole plane's carried meshes draw the front layer alone (drawRegion, outside carryLayers), then seal it: the front layer peeled one sample a pixel (carryLayers' front, its own carryPrep) drawn over it inside the sheet, so no sheet behind shows through gaps narrower than a pixel",
-     "made": "bed3285278c026a7352105df14f4b57c546a9671"
     }
    ],
    "setup": [
