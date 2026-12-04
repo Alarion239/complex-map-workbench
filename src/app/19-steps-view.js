@@ -1684,8 +1684,9 @@
       if (end) lay.push({ res: o.res, pre: true, scissor: o.so.sc, own: d.own });
     }
     // (one depth over them all: the sheet key orders the points of every mesh against each other, the first draw
-    // clears it, the last clears it after; lim, 0.35 of the pane's larger side: a longer mapped triangle is a point
-    // the map sends far, which would cover the pane many times over, so it is left out)
+    // clears it, the last clears it after; lim, 0.35 of the pane's larger side: a longer mapped triangle with a
+    // corner past the key's window is a point the map sends far, which would cover the pane many times over, so it is
+    // left out)
     // (an old mesh drawn inside its guard box never ends the depth: its clear would be scissored too, so the depth is
     // cleared after it; it is never first, its shape's tessellated mesh comes before it)
     const n = lay.length, tail = n > 1 && lay[n - 1].scissor;
@@ -1704,7 +1705,7 @@
     // at its start, as the meshes' own programs are drawn)
     // (a frame whose sheets can tie draws its meshes through the resolve of ties, with the layers' programs: at full
     // opacity the front layer, below it every layer in the order it resolves)
-    let ties = GLR.carryResolve && !src ? svTies(map, b, key) : 0;
+    let ties = GLR.carryResolve && !src ? svCarryTies(map, b, key) : 0;
     const tiesAtStart = ties, standIn = () => carryStandIn(lay, sts, T, carry, map, tiesAtStart) || carryGlideStandIn(shapes, map, still, T, carry, key, pane, !F, tiesAtStart);
     const a = svOpacity();
     let layers = a < 0.999 && !!GLR.carryLayers;
