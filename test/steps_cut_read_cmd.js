@@ -428,10 +428,13 @@ ok('the carried meshes\' yield to the strips reads its distance and its step a p
 // BRANCH_MARGIN_HI more more than BRANCH_TOL_HI. Each frame is read once the programs are linked and the fix-up in, still
 // (__cmwSteps().ready.ready, and __cmwSvFixed() for the frame with the fix-up). A piece of the fix-up still failing its test at
 // the last depth is kept as a coarse piece where no strips cover the cut's lips (svStripOn false), as the cell was; were it
-// left out, its triangle skipped, the area would show paper by the image of w = 0 and along the cut's
+// left out, its triangle skipped, the area would show paper by the image of w = 0 and along the cut's. Measured, with the
+// fix-up and without it: over 40 levels 17 and 16 pixels at scale 80, 52 and 61 at 120; over 80 levels 0 and 0, and 0 and 1;
+// BRANCH_MARGIN and BRANCH_MARGIN_HI allow 5 and 2 pixels over the frame without it. The two frames are checked drawn with the
+// fix-up on and off (__cmwSteps().fix) and not the same frame
 const BRANCH_X = 1.4, BRANCH_R = 80, BRANCH_TOL = 40, BRANCH_TOL_HI = 80, BRANCH_MARGIN = 5, BRANCH_MARGIN_HI = 2, BRANCH_SCALES = [80, 120];
 // the pixels within R css px of the screen point of w = at in plane L, and those of them more than tol levels apart (largest
-// channel) in the held frames e and m: { n, over, path (the glide's now) }
+// channel) in the held frames e and m: { n, over, path (the glide's now), fix (whether the page draws the fix-up) }
 const offNear = (e, m, at, R, tol) => evJson(`JSON.stringify((() => {
     const cv = document.getElementById('canvasL'), rc = cv.getBoundingClientRect(), k = cv.width / rc.width, W = cv.width, H = cv.height;
     const E = __heldPx[${JSON.stringify(e)}], M = __heldPx[${JSON.stringify(m)}], p = __cmwW2S('L', ${at[0]}, ${at[1]}), cx = (p[0] - rc.left) * k, cy = (p[1] - rc.top) * k, R = ${R} * k;
@@ -441,7 +444,7 @@ const offNear = (e, m, at, R, tol) => evJson(`JSON.stringify((() => {
       const i = 4 * (y * W + x); n++;
       if (Math.max(Math.abs(E[i] - M[i]), Math.abs(E[i + 1] - M[i + 1]), Math.abs(E[i + 2] - M[i + 2])) > ${tol}) over++;
     }
-    return { n, over, path: __cmwSteps().glide.path };
+    return { n, over, path: __cmwSteps().glide.path, fix: __cmwSteps().fix };
   })())`);
 // (a frame kept once the programs are linked, the fix-up in where fixed, and it is still)
 const keepReady = async (what, tag, fixed) => {
@@ -462,9 +465,11 @@ for (const scale of BRANCH_SCALES) {
   await ev('__cmwSteps({ fix: false }); 1');
   await keepReady(`${c.example}: the mesh frame without the fix-up is drawn`, 'bplain', false);
   const plain = await offNear('bexact', 'bplain', [0, 0], BRANCH_R, BRANCH_TOL), plainHi = await offNear('bexact', 'bplain', [0, 0], BRANCH_R, BRANCH_TOL_HI);
-  const g = { exactPath, withFix: [withFix.over, withFixHi.over, withFix.path], plain: [plain.over, plainHi.over, plain.path], n: plain.n };
+  const differ = await offNear('bfix', 'bplain', [0, 0], BRANCH_R, 0);
+  const g = { exactPath, withFix: [withFix.over, withFixHi.over, withFix.path, withFix.fix], plain: [plain.over, plainHi.over, plain.path, plain.fix], differ: differ.over, n: plain.n };
   info[`${c.example} by the branch point, opacity 1`] = g;
-  const sound = exactPath === 'inverse' && withFix.path === 'mesh' && plain.path === 'mesh' && plain.n > 0;
+  // (the two frames are drawn with the fix-up on and off, and they are not the same frame)
+  const sound = exactPath === 'inverse' && withFix.path === 'mesh' && plain.path === 'mesh' && plain.n > 0 && withFix.fix === true && plain.fix === false && differ.over > 0;
   ok(`${c.example} at opacity 1, on the glide into plane 2: within ${BRANCH_R} px of the branch point's image, the mesh frame with the fix-up has at most ${BRANCH_MARGIN} more pixels more than ${BRANCH_TOL} levels off the exact frame than the frame without it`, sound && withFix.over <= plain.over + BRANCH_MARGIN, g);
   ok(`${c.example} at opacity 1, on the glide into plane 2: within ${BRANCH_R} px of the branch point's image, the mesh frame with the fix-up has at most ${BRANCH_MARGIN_HI} more pixels more than ${BRANCH_TOL_HI} levels off the exact frame than the frame without it`, sound && withFixHi.over <= plainHi.over + BRANCH_MARGIN_HI, g);
 }
