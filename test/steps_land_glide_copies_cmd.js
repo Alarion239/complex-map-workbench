@@ -38,7 +38,7 @@
 //   pixels: the surface's outer edge, a pixel apart. Inside the surface (a pixel whose eight neighbours are surface on
 //   plane b parked) at most INNER_BARE: along the cut's image, where the two sheets' branch point patches meet, a pixel
 //   a patch's edge covers in part takes its colour on its own side of the cut (LAND_FS's vZq, #2303), not the other
-//   branch's at the pixel's centre, which blended grey with the other patch's. (Each sheet's copy draws that patch
+//   branch's at the pixel's centre, which would blend grey with the other patch's. (Each sheet's copy draws that patch
 //   on its side of the cut, so the control's slit lies out on the box's cells alone); where the control's surface is
 //   plane b's colour (within OVER_TOL), the frame is too, at all but OVER_MAX pixels: the seams fill the slit and draw
 //   nothing over the surfaces about it (a translucent band down the cut's image where their triangles come out in

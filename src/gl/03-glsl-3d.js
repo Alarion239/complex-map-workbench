@@ -1123,7 +1123,7 @@ float frontA() { return uFront > 0 && texelFetch(uBehind, ivec3(ivec2(gl_FragCoo
   // (vDrawn over 0, CARRY_DRAWN's drawnD), with carry true and with the carried sheets (uCarry 1). Their colour (carry
   // true, sheet): G at vZ is read at the pixel's centre, which in a pixel a surface's edge covers in part may lie past
   // the edge; along a cut's image, where two sheets' patches meet, that is the other branch (-w for the square root),
-  // and blended with the other patch's sample it greyed the line (#2303). Where G at vZq (vZ at the centroid of the
+  // and blended with the other patch's sample it would grey the line (#2303). Where G at vZq (vZ at the centroid of the
   // pixel's covered samples, inside the triangle) is a branch's jump from it (over LAND_JUMP |G| at vZq apart), G at
   // vZq is the colour; elsewhere the centre's, as the depth key, the clip and the regions read. LAND_JUMP 0.5 reaches
   // an n-th root's jump for n up to 12 (2 sin(pi / n) over 0.5) and the logarithm's (2 pi i) while |w| is under 4 pi;
@@ -1148,7 +1148,14 @@ vec3 cueTint(vec3 c, float s) {
   return clamp(mat3(4.0767416621, -1.2684380046, -0.0041960863, -3.3077115913, 2.6097574011, -0.7034186147,
                     0.2309699292, -0.3413193965, 1.7076147010) * (l * l * l), 0.0, 1.0);
 }` : 'vec2 landW(vec2 z) { return mapF(z); }'}
-// On a steep facet (r3): the height's part of w from the facet's own height, the rest from F. A facet that is not yet
+${carry === true || sheet ? `// G at vZ, or at vZq where the two are a branch's jump apart (LAND_JUMP)
+vec2 landWq() {
+  vec2 w = landW(vZ);
+  if (vZq == vZ) return w;
+  vec2 wq = landW(vZq);
+  return length(w - wq) > ${LAND_JUMP.toFixed(3)} * length(wq) ? wq : w;
+}
+` : ''}// On a steep facet (r3): the height's part of w from the facet's own height, the rest from F. A facet that is not yet
 // on the true surface (a wall while something moves, a refinement that has not arrived) puts F's contours at the
 // wrong heights: a sawtooth across its strips, and scratches where they fade. The true surface reaches the facet's
 // height a small step along the gradient, and there the height's part is the facet's while the other part (Im F for
@@ -1191,10 +1198,8 @@ vec2 facetW(vec2 w) {
 void main() {
 ${carry === true ? '  float tieK = 0.0, keyK = uKeyOn > 0 ? preKeyDepth(vZ, true, tieK) : 0.0;\n  float fdep = uKeyOn > 0 ? min(gl_FragCoord.z + (1.0 - gl_FragCoord.z) * (uKeyEps * keyK + uKeyTie * tieK), 1.0) : gl_FragCoord.z;\n' : '  float fdep = gl_FragCoord.z;\n'}${LAND_PEEL}${carry ? `  if (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y${carry === true ? ' || vDrawn > 0.0' : ''}) discard;\n` : sheet ? '  if (uCarry == 1 && (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y || vDrawn > 0.0)) discard;\n' : ''}  // colour from F at the interpolated z: contours stay crisp. (Sub-cells under about a pixel: F at their corners,
   // interpolated, which at that size is the same picture without the chain in every fragment of every tiny triangle)
-${lite ? `  vec2 w0 = landW(vZ);${carry === true || sheet ? '\n  if (vZq != vZ) { vec2 wq = landW(vZq); if (length(w0 - wq) > ' + LAND_JUMP.toFixed(3) + ' * length(wq)) w0 = wq; }' : ''}
-  vec2 w = w0;
-  const float la = 1.0;` : `  vec2 w0 = uVW == 1${sheet ? ' && uCarryCol == 0' : ''} ? vW : landW(vZ);${carry === true || sheet ? '\n  if (vZq != vZ && !(uVW == 1' + (sheet ? ' && uCarryCol == 0' : '') + ')) { vec2 wq = landW(vZq); if (length(w0 - wq) > ' + LAND_JUMP.toFixed(3) + ' * length(wq)) w0 = wq; }' : ''}
-  vec2 w = ${sheet ? 'uCarryCol == 1 ? w0 : ' : ''}facetW(w0);
+${lite ? `  vec2 w0 = ${carry === true || sheet ? 'landWq()' : 'landW(vZ)'}, w = w0;
+  const float la = 1.0;` : `  vec2 w0 = uVW == 1${sheet ? ' && uCarryCol == 0' : ''} ? vW : ${carry === true || sheet ? 'landWq()' : 'landW(vZ)'}, w = ${sheet ? 'uCarryCol == 1 ? w0 : ' : ''}facetW(w0);
   float pw = max(max(length(dFdx(vPos)), length(dFdy(vPos))), 1e-9);
   vec2 ht = heightW(w);
   float la = ht.y > 0.5${sheet ? ' && uCarryCol == 0' : ''} ? 1.0 - smoothstep(1.0, 3.0, abs(ht.x - vPos.z) / pw) : 1.0;`}
