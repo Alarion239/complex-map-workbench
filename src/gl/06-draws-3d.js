@@ -1163,7 +1163,7 @@
         setUp(sb);
         u1i(Pc, 'uN', hd.N);
         // (the principal surface's patches a little behind its box's cells, so a patch shows only where they leave a hole)
-        patched(() => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg, marked));
+        patched(() => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg));
         // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests)
         const fading = copies.map((cp, i) => [cp, i]).filter(([cp]) => alphaOf(cp) > 0 && alphaOf(cp) < 1);
         if (fading.length) {
@@ -1176,7 +1176,7 @@
         }
         info.copyAlpha = copies.length ? Math.min(...copies.map((cp) => (cp.alpha == null ? 1 : cp.alpha))) : null;
         info.refine = null;
-        info.carried = true; info.patches = pp.length; info.patchN = CARRY_POLE_N; info.far = farPatches.map((p) => Object.assign([...p.polar.slice(0, 4), p.N], { dup: p.polar.dup || null, walls: p.polar.walls || null, alone: !!p.polar.alone, cover: !!p.polar.cover })); info.step = carryStep(mode, H, Pc.ch.info, st.carry); info.jump = Object.assign({}, carryJump);
+        info.carried = true; info.patches = pp.length; info.patchN = CARRY_POLE_N; info.far = farPatches.map((p) => Object.assign([...p.polar.slice(0, 4), p.N], { dup: p.polar.dup || null, walls: p.polar.walls || null, alone: !!p.polar.alone })); info.step = carryStep(mode, H, Pc.ch.info, st.carry); info.jump = Object.assign({}, carryJump);
       }
       if (Lp) {
         use(Lp, st.map);

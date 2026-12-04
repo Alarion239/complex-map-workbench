@@ -787,10 +787,10 @@
   // they are nearer (uAlone). Places with a period keep the stencil, which shows the box's points where others share them.
   // Places with a period Q whose heights have none (ln |z| carried from z: each copy z + kQ of the box is a sheet of
   // its own, over the same places) have their inner ring reach LAND_FAR_COPIES half-periods at least, so the first
-  // copies on each side of the box lie in its cells (at more points a side, svLandCoverRing), and it covers the outer
-  // ring (cover: drawFarRings). The outer ring's cells span up to a period across it there, and a glide's exponential
-  // turns each into a wedge about its asymptotic value; with the box's half-width under the half-period (zoomed in, or
-  // early in a glide, whose period is long), every copy past the usual reach would be the outer ring's.
+  // copies on each side of the box lie in its cells (at more points a side, svLandCoverRing), and no outer ring: the stack
+  // of copies ends at its reach (#3038). Past it the glide folds the rest of the plane into the block as further sheets
+  // toward its top, which an outer ring's cells, a tenth of a period across and more, would draw as a fringe of shards
+  // along the block's back edge: a glide's exponential turns each into a wedge, at any number of points a ring could hold.
   // (svLandFarCover false, a test hook's: the rings by the box alone, drawn together)
   const LAND_FAR_NEAR = 4, LAND_FAR_REACH = 1000, LAND_FAR_LAP = 1.002, LAND_FAR_COPIES = 4;
   const svLandFar = (src, carry = null) => {
@@ -798,8 +798,8 @@
     const P = carry && svLandPeriod(carry, src), Q = carry && !P ? svLandPeriod(carry, src, false) : null, cover = !!Q && svLandFarCover, half = P ? CX.abs(P) / 2 : Infinity, alone = !!carry && !carry.plain && !P && !Q;
     const R = Math.max(LAND_FAR_NEAR * r, cover ? (LAND_FAR_COPIES * CX.abs(Q)) / 2 : 0), outer = [x, y, R, LAND_FAR_REACH * Math.max(w, h)], inner = [x, y, r, LAND_FAR_LAP * R];
     const dup = half < R ? [-P.im / (2 * half), P.re / (2 * half), Math.sqrt(R * R - half * half), 1] : null, mark = (ring) => (alone ? Object.assign(ring, { alone }) : ring);
-    const walls = carry && !dup ? svLandFarWalls(carry, outer, !!(carry.copies && carry.copies.length)) : null;
-    return [cover ? svLandCoverRing(inner) : mark(inner), dup ? Object.assign(outer, { dup }) : mark(walls ? Object.assign(outer, { walls }) : outer)];
+    const walls = carry && !dup && !cover ? svLandFarWalls(carry, outer, !!(carry.copies && carry.copies.length)) : null;
+    return cover ? [svLandCoverRing(inner)] : [mark(inner), dup ? Object.assign(outer, { dup }) : mark(walls ? Object.assign(outer, { walls }) : outer)];
   };
   // the glide between planes a and b at x: (a, b, u, the map of the z-plane's shapes along h_{b,u}, and near, the nearer
   // plane, whose title and key the pane shows). The regions' fill and stroke do not switch at near: each blends its own
