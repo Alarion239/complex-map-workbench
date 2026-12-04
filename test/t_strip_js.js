@@ -46,6 +46,20 @@ eq('a GLSL template: a comment that runs on into a value ${…} is kept, the lin
   'x = glsl`a; // see ${n} steps\nb; // c\n`;', 'x=glsl`a; // see ${n} steps\nb;\n`;\n');
 eq('a GLSL template: the comment on its last line goes', 'x = glsl`a; // end`;', 'x=glsl`a;`;\n');
 eq('a GLSL template: a comment that ends in a backslash (which joins the next line) is kept', 'x = glsl`a; // b \\\nc;`;', 'x=glsl`a; // b \\\nc;`;\n');
+// (#3080) a line whose text before its comment ends in a backslash, then spaces: dropped with the spaces, its comment
+// would leave the backslash at the line's end, joining the next line on (in the template, a JS line continuation; in the
+// shader, an escaped backslash: the preprocessor's line splice), so the line is kept as written
+{
+  const cook = (t) => vm.runInNewContext('const glsl = (s, ...v) => s.reduce((a, x, i) => a + x + (i < v.length ? v[i] : ""), ""); ' + t + ' x');
+  for (const [name, src, want] of [
+    ['in the template (a JS line continuation)', 'x = glsl`a \\  // c\nb;`;', 'x=glsl`a \\  // c\nb;`;\n'],
+    ['in the shader (the preprocessor\'s line splice)', 'x = glsl`#define F a \\\\  // c\nb;`;', 'x=glsl`#define F a \\\\  // c\nb;`;\n'],
+  ]) {
+    eq(`a GLSL template: a line whose text before its comment ends in a backslash is kept as written, ${name}`, src, want);
+    const was = cook(src), now = cook(strip(src));
+    ok(`… and the shader is the same text when it runs, ${name}`, now === was, { was, now });
+  }
+}
 eq('a GLSL template under a bundler\'s name (glsl2`…`) is stripped too', 'x = glsl2`a; // b\n`;', 'x=glsl2`a;\n`;\n');
 eq('a template under another tag keeps its // and its indentation', 'x = css`a {\n  b: url(//x) }`; y = `// z`;', 'x=css`a {\n  b: url(//x) }`;y=`// z`;\n');
 {

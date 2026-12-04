@@ -76,7 +76,7 @@
     gl.stencilMask(0x02); gl.stencilFunc(layered ? gl.ALWAYS : gl.EQUAL, 2, 0x01); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
     for (const p of ps) if (p.polar.hole) marked(P, () => drawPatch(p));
     if (far) far();
-    else drawFarRings(P, null, fs, drawPatch, { noAlone: true }, marked);
+    else drawFarRings(P, null, fs, drawPatch, { noAlone: true });
     gl.disable(gl.POLYGON_OFFSET_FILL); gl.disable(gl.STENCIL_TEST);
   }
   // a copy's surface in pass ('opaque', 'depth' or 'colour'), its heights h (copyHeights) and box's cells (cells, drawn
