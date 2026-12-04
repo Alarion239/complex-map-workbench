@@ -27,6 +27,20 @@
   // places are made again only with the walls
   const LAND_WALL_E_COPIES = 1e-2, LAND_WALL_GAP = 0.15, svLandWallsWide = new WeakMap();
   let svLandWallE = LAND_WALL_E_COPIES;   // (a test hook's width in its place: __cmwSteps({ wallE }))
+  let svLandFarCover = true;   // (a test hook's false: the far rings by the box alone, svLandFar; __cmwSteps({ farCover }))
+  // An inner far ring that covers the outer one (svLandFar's cover, out to LAND_FAR_COPIES half-periods): its points a
+  // side (its fifth entry, GLR.drawLandscape's farN) grow as its log radius does past LAND_FAR_NEAR's, so its rings lie as
+  // close as at that reach with GLR.CARRY_FAR_N[0] points, and its cells at the copies' edges, where the glide's
+  // exponential stretches them, stay under the plane-edge test; at most LAND_FAR_COVER_N. On the default page's glide
+  // at u 0.5 that is reached zoomed in about four and a half times (the box's half-width under 1.57, the ring's reach
+  // over 16 of them): past it the rings lie farther apart than at the usual reach, and a copy's cells grow toward wedges
+  // again (both directions grow, the grid being N x N)
+  const LAND_FAR_COVER_N = 256;
+  function svLandCoverRing(ring) {
+    const n = GLR.CARRY_FAR_N[0], k = Math.log(ring[3] / ring[2]) / Math.log(LAND_FAR_LAP * LAND_FAR_NEAR);
+    ring[4] = Math.min(LAND_FAR_COVER_N, 1 + Math.ceil((n - 1) * Math.max(1, k) - 1e-6));
+    return Object.assign(ring, { cover: true });
+  }
   const LAND_WALL_BOX = [[0.5, 0.5], [0.2, 0.3], [0.8, 0.7], [0.35, 0.85], [0.7, 0.15], [0.15, 0.8], [0.85, 0.2], [0.5, 0.1], [0.5, 0.9]];
   function svLandFarWalls(carry, ring, copies = false) {
     const w = svLandFarWallsOf(carry, ring);
