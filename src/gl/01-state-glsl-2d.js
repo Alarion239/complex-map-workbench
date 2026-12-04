@@ -407,8 +407,11 @@ float longest(vec2 a, vec2 b, vec2 c) { return max(max(len2(b - a), len2(c - b))
   // o (flat only, the steps view's carried colour): carry, the absolute source point vP for the fragment stage, the
   // sheet key as the depth (preKeyDepth, uKeyOn), and the triangle test of a colour mesh (also a triangle a few pixels
   // small whose middle strays, a fold of the map where two sheets meet, kept: uKPx; none longer than uKLim, 0.35 of
-  // the pane: a point the map sends far, whose triangle would cover the pane many times over); sheet, the places of
-  // each triangle continued from its centre's sheet (chainSheetHom), so a triangle across a cut
+  // the pane, with a source corner past the key's window uKWin: a point the map sends far, a stretched cell past
+  // clipWin whose triangle would cover the pane many times over and straddle a cut, where the preimage grids and the
+  // outer ring draw instead; a triangle inside the window is drawn however long, so whether it is drawn does not depend
+  // on the zoom); sheet, the places of each triangle continued from its centre's sheet (chainSheetHom), so a triangle
+  // across a cut
   // of the deformation's path is continued, not torn and left out; clip (read only with sheet, whose side values it
   // uses), a cut a path's dom marks; own (with sheet, not clip), the place drawn at each vertex (vW) and whether its
   // triangle is torn across the cut (vTorn), which CARRY_MASK_FS reads, and the pass uKPass 1 for the triangle's part
@@ -423,9 +426,14 @@ float longest(vec2 a, vec2 b, vec2 c) { return max(max(len2(b - a), len2(c - b))
 `;
   // whether the cache's places c0..c2 (and cm, the centroid's) draw a triangle (the cached pass), or the fill takes it:
   // FILL_PTS_VS's cull, whose result the fill reads (FTon)
-  const FILL_DRAWN = `bool fillDrawn(vec2 c0, vec2 c1, vec2 c2, vec2 cm) {
+  const FILL_DRAWN = `bool fillDrawn(vec2 c0, vec2 c1, vec2 c2, vec2 cm, bool inW) {
   float ce = longest(c0, c1, c2);
-  return cfin(c0) && cfin(c1) && cfin(c2) && cfin(cm) && (midOk(c0, c1, c2, cm) || ce < uKPx) && ce < uKLim;
+  return cfin(c0) && cfin(c1) && cfin(c2) && cfin(cm) && (midOk(c0, c1, c2, cm) || ce < uKPx) && (ce < uKLim || inW);
+}
+`;
+  // whether a triangle's source corners a, b, c all lie in the key's window uKWin (a zero window: none do)
+  const IN_KWIN = `bool inKWin(vec2 a, vec2 b, vec2 c) {
+  return uKWin.z > uKWin.x && all(greaterThanEqual(min(min(a, b), c), uKWin.xy)) && all(lessThanEqual(max(max(a, b), c), uKWin.zw));
 }
 `;
   // REGION_VS's points option (with sheet and 'tex', the fill): the fill's four centre-sheet values per sub-triangle
@@ -446,7 +454,7 @@ layout(location = 3) in vec2 aC;
 layout(location = 4) in float aSkip;
 out vec2 vSrc;
 flat out float vJac;
-${o.carry ? `${o.centre ? '' : 'centroid '}out vec2 vP;\n${o.centre ? '' : 'out vec2 vPk; out vec3 vB;\n'}flat out float vKErr; flat out float vKDz;\nuniform float uKPx; uniform float uKLim;\n${PRE_KEY_DECL}` : ''}${o.sheet && o.clip ? 'out float vSide;\nflat out float vSideTol;\nuniform int uKPass;\n' : ''}${o.sheet && o.own ? 'invariant gl_Position;\nout vec2 vW;\nflat out float vWTol;\nflat out float vTorn;\nuniform int uKPass;\n' : ''}${sphere ? 'out vec3 vNor; out vec3 vPos;' : ''}
+${o.carry ? `${o.centre ? '' : 'centroid '}out vec2 vP;\n${o.centre ? '' : 'out vec2 vPk; out vec3 vB;\n'}flat out float vKErr; flat out float vKDz;\nuniform float uKPx; uniform float uKLim;\n${PRE_KEY_DECL}${IN_KWIN}` : ''}${o.sheet && o.clip ? 'out float vSide;\nflat out float vSideTol;\nuniform int uKPass;\n' : ''}${o.sheet && o.own ? 'invariant gl_Position;\nout vec2 vW;\nflat out float vWTol;\nflat out float vTorn;\nuniform int uKPass;\n' : ''}${sphere ? 'out vec3 vNor; out vec3 vPos;' : ''}
 uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uScale; uniform vec2 uRel; uniform vec2 uSrcOff;
 uniform mat4 uMVP;
 ${SRC}
@@ -554,7 +562,7 @@ ${sphere ? `
   vNor = p; vPos = p * 1.002;
   gl_Position = uMVP * vec4(p * 1.002, 1.0);` : `
 ${o.carry ? `  float ke = longest(w0, w1, w2);
-  good = good && (midOk(w0, w1, w2, wm) || ke < uKPx) && ke < uKLim;` : '  good = good && midOk(w0, w1, w2, wm);'}
+  good = good && (midOk(w0, w1, w2, wm) || ke < uKPx) && (ke < uKLim || inKWin(srcOf(s0), srcOf(s1), srcOf(s2)));` : '  good = good && midOk(w0, w1, w2, wm);'}
   vec2 w = c == 0 ? w0 : (c == 1 ? w1 : w2);
   if (!good) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   gl_Position = vec4(${fetch === 'local' ? '(w + uRel) * uScale' : '((w - uCenter) - uCenterLo) * uScale'}, ${o.carry ? 'uKeyOn > 0 ? 2.0 * preKeyDepth(vP, false) - 1.0 : 0.0' : '0.0'}, 1.0);`}
@@ -857,7 +865,7 @@ ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPo
   // (ownIn(sa): how far source point sa lies inside this draw's share, uKBandOwn.y's, < 0 outside, in units of the key's R)
   const PEEL_DECL = 'uniform int uPeelOn; uniform highp sampler2D uPeelD;\n';
   const PRE_KEY_DECL = glsl`${PEEL_DECL}uniform int uKeyOn; uniform vec4 uKWin; uniform vec2 uKR; uniform vec2 uKSing[4]; uniform int uKSingN; uniform vec2 uKSingT;
-uniform ivec2 uKRes; uniform vec2 uKBandOwn; const float OWN_BAND = 0.02, OWN_DUP = 2e-3;
+uniform ivec2 uKRes; uniform vec4 uKBandOwn; const float OWN_BAND = 0.02, OWN_DUP = 2e-3;
 const float KEY_STEPS = 16384.0, KEY_DMAX = 63.0, KEY_SMAX = 68141.0;
 // the key s = KEY_STEPS ln(1 + D) of source point sa, and its tie order in [0, 0.999) (smaller in front)
 float preKeyS(vec2 sa, out float tie) {
@@ -902,6 +910,11 @@ float ownIn(vec2 sa) { vec2 c = 0.5 * (uKWin.xy + uKWin.zw), q = abs(sa - c) - 0
   //   an estimate and a rotation: either test ties, the estimate's in its band or the pre-mapped mesh's (wide band).
   //   On some large triangles of a glide's mesh the estimate falls short of the partners' keys: z³ then cos at s 320,
   //   held at x 1.24 to 1.5, draws whole triangles of another sheet in front by the estimate's test alone.
+  // - a frame of a step's glide with the inverse pass's ties (svGlideTie; uKBandOwn.z and .w, its keep band w and
+  //   tolerance tau): the pre-mapped mesh's test is Inverse.orbit's instead, a key within KEY_STEPS ln(1 + w) of the
+  //   front one's (Inverse.keepBand), an angle within tau of R_k's and a distance from the centre within the factor
+  //   e^tau, so the meshes tie the partners the exact pass ties (the relative test, past e^tau, ties sheets it does
+  //   not).
   // Within one unit of s, the inverse pass's own tie step, a fragment ties whatever the symmetry, as there (exp, Möbius,
   // square, sin also has F(-z + 2 pi i) = F(z), a rotation about i pi). Past it, two sheets the rotation does not carry
   // into each other are kept in the key's order. The others go behind them, by s rounded to its step and then the tie
@@ -925,7 +938,8 @@ float preKeyRes(vec2 sa) {
   if (tied && d > 1.0 && orb) {
     vec2 c = 0.5 * (uKWin.xy + uKWin.zw), u = sa - c, v = texelFetch(uKPos, ivec2(gl_FragCoord.xy), 0).xy;
     float n = float(uKRes.y), ph = n * (atan(u.y, u.x) - atan(v.y, v.x)), k = mod(floor(ph / TAU + 0.5), n), a = k * TAU / n;
-    bool rel = length(u - mat2(cos(a), sin(a), -sin(a), cos(a)) * v) <= KEY_ORBIT_TOL * length(u);
+    float tau = uKBandOwn.w, da = abs(mod(atan(u.y, u.x) - atan(v.y, v.x) - a + 0.5 * TAU, TAU) - 0.5 * TAU);
+    bool rel = tau > 0.0 ? d <= KEY_STEPS * log(1.0 + uKBandOwn.z) && da <= tau && abs(log(length(u) / max(length(v), 1e-30))) <= tau : length(u - mat2(cos(a), sin(a), -sin(a), cos(a)) * v) <= KEY_ORBIT_TOL * length(u);
     if (est) tied = (d <= be && (k > 0.5 ? abs(sin(0.5 * ph)) <= 0.5 * n * KEY_ERR_K * kdz / max(length(u), 1e-30) + 1e-3 : length(u - v) <= KEY_ERR_K * kdz)) || (gl && rel);
     else tied = rel;
   }
@@ -973,22 +987,22 @@ void main() { emit(mapPoint(srcOf(bary(aT)))); }
 `;
   // The fill's point pass (drawRegionCarry, fillPoints): for every sub-triangle t of every instance (uSub: its three
   // template corners, regionTemplate's order; uSubI: their places in the map cache and its centroid's), REGION_VS's
-  // fill cull on the same cache texture (unit 1, uCW, uCStride) and uniforms (uKPx, uKLim, aSkip); a sub-triangle the fill
-  // draws from the cache is not evaluated and its four points are not drawn (placed outside the clip volume, so the
-  // rasterizer drops them before any fragment) and keep the texture's clear, 0; one it fills as point k = 0..3, its
-  // onCentreSheet(zc, s_k) with zc its centroid's source point (s_3 the centroid), written as (w, side, 1) into texel
-  // instance * uP + 4 t + k of an RGBA32F texture. The fill culls by that .w, so the two never disagree; the chain runs
-  // once per point of a torn sub-triangle, not once per point of each of its three vertices. A second run (uFPass 1,
-  // the first run's texture as uFA) writes the places of the fill's pass 1 the same way, from another centre, and draws
-  // no point of a sub-triangle not torn. (Most points write nothing: on a renderer that rasterizes on the CPU, each
-  // point drawn costs more than its shader)
+  // fill cull on the same cache texture (unit 1, uCW, uCStride) and uniforms (uKPx, uKLim, uKWin, aSkip); a
+  // sub-triangle the fill draws from the cache is not evaluated and its four points are not drawn (placed outside the
+  // clip volume, so the rasterizer drops them before any fragment) and keep the texture's clear, 0; one it fills as
+  // point k = 0..3, its onCentreSheet(zc, s_k) with zc its centroid's source point (s_3 the centroid), written as (w,
+  // side, 1) into texel instance * uP + 4 t + k of an RGBA32F texture. The fill culls by that .w, so the two never
+  // disagree; the chain runs once per point of a torn sub-triangle, not once per point of each of its three vertices. A
+  // second run (uFPass 1, the first run's texture as uFA) writes the places of the fill's pass 1 the same way, from
+  // another centre, and draws no point of a sub-triangle not torn. (Most points write nothing: on a renderer that
+  // rasterizes on the CPU, each point drawn costs more than its shader)
   const FILL_PTS_VS = glsl`
 layout(location = 2) in vec4 aAB;
 layout(location = 3) in vec2 aC;
 layout(location = 4) in float aSkip;
 uniform vec2 uSub[12];
 uniform vec4 uSubI[4];
-uniform float uKPx; uniform float uKLim;
+uniform float uKPx; uniform float uKLim; uniform vec4 uKWin;
 uniform highp sampler2D uW; uniform int uCW; uniform int uCStride;
 flat out vec4 tfOut4;
 uniform int uP; uniform int uRtW; uniform vec2 uRtSz;
@@ -998,14 +1012,14 @@ ${BARY}
 ${VALID}
 vec2 WC(float k) { int i = gl_InstanceID * uCStride + int(k + 0.5); return texelFetch(uW, ivec2(i % uCW, i / uCW), 0).xy; }
 vec4 FA(int i) { return texelFetch(uFA, ivec2(i % uRtW, i / uRtW), 0); }
-${ON_CENTRE}${FILL_DRAWN}void main() {
+${ON_CENTRE}${IN_KWIN}${FILL_DRAWN}void main() {
   int v = gl_VertexID, t = v / 4, k = v - 4 * t;
   int i = gl_InstanceID * uP + v;
   gl_Position = vec4((vec2(float(i % uRtW), float(i / uRtW)) + 0.5) / uRtSz * 2.0 - 1.0, 0.0, 1.0);
   gl_PointSize = 1.0;
   vec4 I = uSubI[t];
-  if (aSkip > 0.5 || fillDrawn(WC(I.x), WC(I.y), WC(I.z), WC(I.w))) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec2 s0 = bary(uSub[3 * t]), s1 = bary(uSub[3 * t + 1]), s2 = bary(uSub[3 * t + 2]);
+  if (aSkip > 0.5 || fillDrawn(WC(I.x), WC(I.y), WC(I.z), WC(I.w), inKWin(srcOf(s0), srcOf(s1), srcOf(s2)))) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec2 zc = srcOf((s0 + s1 + s2) / 3.0);
   if (uFPass == 1) {
     // (the second run: a torn sub-triangle's places continued from its first vertex past the cut, for the fill's
