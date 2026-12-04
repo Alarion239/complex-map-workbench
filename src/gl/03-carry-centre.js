@@ -28,8 +28,11 @@
   // square root's w and -w), where dw / w is no footprint. With ext 1, and with ext 2 where w changes by less than
   // CARRY_JUMP of |w| over the quad's steps (w on two sheets differs by more: by 2 |w| for the square root's w and -w,
   // by 2 pi for a logarithm's sheets while |w| < 4 pi), w moves to the centre, w + J ad, ad the centre's offset from s
-  // in the samples' steps. A degenerate Jacobian (the steps within about 2e-6 rad of parallel, or not finite) gives
-  // dcolor's footprints at the centroid
+  // in the samples' steps. The jump test keeps the centroid read by the lips the strips do not draw, as the yield to
+  // the strips does by theirs: with that yield left out, the square root's frame has 34 bright-line pixels against 36
+  // without the test (steps_cut_read's BRIGHT_SUM). The quad's differences are a pixel's steps, so a lip that passes
+  // through one corner of the quad may go unseen; where the strips are drawn the yield covers it. A degenerate Jacobian
+  // (the steps within about 2e-6 rad of parallel, or not finite) gives dcolor's footprints at the centroid
   const CARRY_CENTRE_DECL = ` in vec3 vB; flat in vec3 vE;
 const float CARRY_JUMP = 0.5;
 vec3 dcolorK(vec2 w, vec2 s, int ext) {

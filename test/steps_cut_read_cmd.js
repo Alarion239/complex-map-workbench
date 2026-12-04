@@ -367,6 +367,7 @@ const RING_ZOOM = 4, RING_R = 60, RING_MAX = 10;
   await zoomAbout([0, 0], RING_ZOOM);
   await ev(`__cmwForceForward([]); __cmwSteps({ park: ${GLIDE_U} }); 1`);
   await keep(`${c.example} ×${RING_ZOOM} at opacity 1: the exact frame is drawn`, 'rexact');
+  const exactPath = await ev('__cmwSteps().glide.path');
   await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${GLIDE_U} }); 1`);
   await keep(`${c.example} ×${RING_ZOOM} at opacity 1: the mesh frame is drawn`, 'rmesh');
   const g = await evJson(`JSON.stringify((() => {
@@ -380,8 +381,9 @@ const RING_ZOOM = 4, RING_R = 60, RING_MAX = 10;
     }
     return { n, over, path: __cmwSteps().glide.path, win: __cmwSteps().win };
   })())`);
+  g.exactPath = exactPath;
   info[`${c.example} ×${RING_ZOOM} about w = 0, opacity 1`] = g;
-  ok(`${c.example} ×${RING_ZOOM} about w = 0 at opacity 1: within ${RING_R} px of w = 0, at most ${RING_MAX} pixels of the mesh frame more than ${TOL} levels off the exact frame`, g.path === 'mesh' && g.n > 0 && g.over <= RING_MAX, g);
+  ok(`${c.example} ×${RING_ZOOM} about w = 0 at opacity 1: within ${RING_R} px of w = 0, at most ${RING_MAX} pixels of the mesh frame more than ${TOL} levels off the exact frame`, g.exactPath === 'inverse' && g.path === 'mesh' && g.n > 0 && g.over <= RING_MAX, g);
 }
 // At opacity 1 the strips blend into the frame itself (__cmwSet('alpha', 1): no layers), by their cover, and leave the
 // blend as they found it, the frame's premultiplied over (ONE, ONE_MINUS_SRC_ALPHA), for the draws after them (#2916).
