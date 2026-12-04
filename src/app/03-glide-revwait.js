@@ -4,11 +4,12 @@
   // the build's start, where the table in use does not serve the view (a zoom out, a pan, a zoom in past revStaleZoom;
   // zoomed in less, it draws the frames itself): in place of a colour layer drawn by Newton's method, which can take
   // seconds on a software renderer (Γ zoomed out: 4.5 s) and is then replaced by the table's, the colour layer of the
-  // frame parked there before (glideRevKeep) is drawn again where the camera puts it, scaled and moved from its own view to the view (a zoom or a
-  // pan during the wait moves it too; what it does not cover is the plane's paper), and the frame's grid, outlines, cuts,
-  // paths, points and labels are drawn over it as every frame draws them, at the view (svRenderMoving). Once the table
-  // lands, its frame takes over through the fade of a table taken in (glideRevFade), whose strokes are where the wait's
-  // were. With no such layer (the thread moved to its place during the wait) the page is kept as it is.
+  // frame parked there before (glideRevKeep) is drawn again where the camera puts it, scaled and moved from its own view
+  // to the view (a zoom or a pan during the wait moves it too; what it does not cover is the plane's paper), and the
+  // frame's grid, outlines, cuts, paths, points and labels are drawn over it as every frame draws them, at the view
+  // (svRenderMoving). Once the table lands, its frame takes over through the fade of a table taken in (glideRevFade),
+  // whose strokes are where the wait's were. With no such layer (the thread moved to its place during the wait) the page
+  // is kept as it is.
   // revAwait: {v (the layer's view, or null with none), t0} while waiting; revAwaitN: the frames so drawn (the test
   // hook's); revAwaitWhy: why the last parked frame on the page did not wait, or null (the test hook's). revHold, revHeld:
   // the test hook's held build, its message not sent and the wait unbounded until it is let go

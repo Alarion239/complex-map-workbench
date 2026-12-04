@@ -284,8 +284,8 @@ await view(1440, 900, false, false);
   const wb = await settled({ only: true, max: 60000, until: '__cmwGlideRev().busy' });
   await ev(`(() => { window.__tbl = []; window.__tblI = setInterval(() => { const s = __cmwSteps(), k = __cmwGlideRev(); window.__tbl.push([s.moving && s.x > 0 && s.x < 1 ? 1 : 0, k.cur && k.cur.id]); }, 10); return 1; })()`);
   // (the Play gate off for the press: it would wait on the glides made ready, which wait on the held table; the test clock
-  // on, 60 ms a frame, so the glide lasts its 7 or so frames whatever they cost, the table in use's (zoomed 40 times past its scale, REV_STALE_ZOOM) until it ends, and the
-  // table lands under it)
+  // on, 60 ms a frame, so the glide lasts its 7 or so frames whatever they cost, the table in use's (40 times past its
+  // scale, REV_STALE_ZOOM) until it ends, and the table lands under it)
   await ev('__cmwSteps({ gate: false, clock: 60 }), __cmwSteps({ go: 1 }); const t = setInterval(() => { const s = __cmwSteps(); if (s.moving && s.x > 0) { clearInterval(t); __cmwGlideRev({ hold: false }); } }, 5); 1');
   await settled({ max: 180000, until: '__cmwSteps().x === 1 && !__cmwSteps().moving' });
   await ev('__cmwSteps({ gate: true, clock: 0 }), 1');
@@ -297,7 +297,7 @@ await view(1440, 900, false, false);
   info.glideLand = { kg, wb: wb.ok, frames: under.length, changed, id, land, take };
   ok('a table that lands while a glide runs is taken into use once the glide has ended, not under it', wb.ok && id !== kg && !!land && land[1] === true && !!take && take[1] === false && changed === 0, info.glideLand);
 }
-// ---- held at u = 0.9 and zoomed in 10 times while the view's table is built: the table in use draws it (#2921), with the strokes (#2904) ----
+// ---- held at u = 0.9 and zoomed in 10 times while the view's table is built: the table in use draws it (#2921) ----
 // (a page of its own: the pointer never over the pane, so no point's path shows for a hover)
 {
   // (held at u = 0.9 and zoomed in 10 times about 0.5i, with the grid, the outlines, the cuts and the points: the table in
@@ -357,14 +357,37 @@ await view(1440, 900, false, false);
     const kf = await ev('__cmwGlideRev()'), newt = await ev('window.__newtN');
     // (every wait met: the frames each grab and the bare switches asked for, and the view's own table, not k0's, landed)
     const waits = { w1: w1.ok, sb, sw, landed: landed.ok, sf, newKey: kf.key > 0 && kf.key !== k0 };
-    // (the frame drawn meanwhile and the table's, with their strokes, differing by more than 6 levels in a channel: the colouring's
-    // lines, as soft or as crisp as the layer or the table draws them)
+    // (the frame drawn meanwhile and the table's, strokes included, differing by more than 6 levels in a channel: the
+    // colouring's lines, as soft or as crisp as the layer or the table draws them)
     const nd = await ev('(() => { const A = window.__gi.sw1, B = window.__gi.sf1; return { n: __giDiffN(A, B, 6), of: A.W * A.H }; })()');
     info['waiting with strokes, zoomed in'] = { v0, v1, waits, kw: { key: kw.key, busy: kw.busy, awaiting: kw.awaiting, awaitN: kw.awaitN, awaitWhy: kw.awaitWhy }, k0, live, copy, nd, newt, fade: kf.fade, g };
     ok('held at u = 0.9 and zoomed in 10 times while the view\'s table is built: no wait, the table in use draws the frames, leave the page room to choose the paths of the points for the view, draw no NEWT roots pass, and hand over through the fade', Object.values(waits).every(Boolean) && !kw.awaiting && kw.awaitN === 0 && kw.key === k0 && kw.busy && newt === 0 && !!kf.fade && kf.fade.id === kf.cur.id && !!g && (g.ops || []).join(',') === REV_OPS, info['waiting with strokes, zoomed in']);
     ok('held at u = 0.9 and zoomed in 10 times: the frame drawn meanwhile has the colouring\'s lines as crisp as the table\'s frame has them (#2921: at most 0.05 % of its pixels differ from the table\'s by more than 6 levels, where the colour layer scaled up reads 1.1 %)', nd.of > 100000 && nd.n <= 0.0005 * nd.of, info['waiting with strokes, zoomed in']);
     ok('held at u = 0.9 and zoomed in 10 times, with the strokes: the frame drawn meanwhile has its strokes where the table\'s frame has them (<= 2 % without one within 2 px), where the page\'s frame from before the zoom scaled to the camera reads at least 30 %', Object.values(waits).every(Boolean) && live.n > 2000 && live.over <= 0.02 && copy.over >= 0.3, info['waiting with strokes, zoomed in']);
   }
+}
+// ---- held at u = 0.9 and zoomed in 100 times at the disc's rim: the most the table in use serves (#2921) ----
+{
+  const ns = 'grevZ' + Date.now();
+  await loadView('steps', ns, { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9, ci: 0, visible: true }], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s: 90 } });
+  await ready();
+  await ev(HELP);
+  await ev(`__cmwSteps({ scope: 'in' }), 1`);
+  await park(0);
+  await settled({ max: 180000, until: `__cmwGlideRev().key > 0 && !__cmwGlideRev().busy && __cmwSteps().invWarm && ${DRAWN}` });
+  await at(0.9);
+  const k0 = (await ev('__cmwGlideRev()')).key;
+  await ev('__cmwGlideRev({ hold: true }), 1');
+  // (the view centred on w = Γ(0.9), 1.0686, where the disc's rim and the colouring's lines cross the window)
+  await ev(`__cmwSet('srcView', { cx: 1.0686, cy: 0, s: 9000 }), 1`);
+  const w = await settled({ only: true, floor: 600, max: 120000, until: DRAWN });
+  const kw = await ev('__cmwGlideRev()');
+  await ev('window.__gi.zs = __giGrab(), 1');
+  await ev('__cmwGlideRev({ hold: false }), 1');
+  const landed = await settled({ max: 180000, until: `(() => { const k = __cmwGlideRev(); return k.key > 0 && k.key !== ${k0} && !k.fading && !k.awaiting; })() && ${DRAWN}` });
+  const nd = await ev('(() => { const A = window.__gi.zs, B = __giGrab(); return { n: __giDiffN(A, B, 6), of: A.W * A.H }; })()');
+  info['zoomed in 100 times, at the rim'] = { k0, w: w.ok, landed: landed.ok, kw: { key: kw.key, busy: kw.busy, awaiting: kw.awaiting }, nd };
+  ok('held at u = 0.9 and zoomed in 100 times at the disc\'s rim: no wait, the table in use draws the frame, which differs from the landed table\'s by more than 6 levels on at most 0.05 % of its pixels', w.ok && landed.ok && !kw.awaiting && kw.key === k0 && kw.busy && nd.of > 100000 && nd.n <= 0.0005 * nd.of, info['zoomed in 100 times, at the rim']);
 }
 // ---- the table's index pruned (#2901): the frames are the unpruned index's, byte for byte ----
 // (each index leaf lists only the cells that can hold its values' preimages, Reversion's prune: every value finds the same
