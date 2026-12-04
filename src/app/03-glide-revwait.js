@@ -1,9 +1,10 @@
   // ---------------- a glide's table being built while the thread is parked: the wait (#2852, #2904) ----------------
   // A frame parked between plane z and the first step's plane, Inside regions, whose step's REV programs a table has
   // linked (revLinked), while the table for the view is built (a build takes about 0.1 s), for at most REV_AWAIT_MS from
-  // the build's start: in place of a colour layer drawn by Newton's method, which can take seconds on a software
-  // renderer (Γ zoomed out: 4.5 s) and is then replaced by the table's, the colour layer of the frame parked there before
-  // (glideRevKeep) is drawn again where the camera puts it, scaled and moved from its own view to the view (a zoom or a
+  // the build's start, where the table in use does not serve the view (a zoom out, a pan, a zoom in past revStaleZoom;
+  // zoomed in less, it draws the frames itself): in place of a colour layer drawn by Newton's method, which can take
+  // seconds on a software renderer (Γ zoomed out: 4.5 s) and is then replaced by the table's, the colour layer of the
+  // frame parked there before (glideRevKeep) is drawn again where the camera puts it, scaled and moved from its own view to the view (a zoom or a
   // pan during the wait moves it too; what it does not cover is the plane's paper), and the frame's grid, outlines, cuts,
   // paths, points and labels are drawn over it as every frame draws them, at the view (svRenderMoving). Once the table
   // lands, its frame takes over through the fade of a table taken in (glideRevFade), whose strokes are where the wait's
