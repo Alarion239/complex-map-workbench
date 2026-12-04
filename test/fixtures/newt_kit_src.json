@@ -1,23 +1,23 @@
 {
  "quintic @ 0.3": {
   "newt": 1,
-  "src": "90a7e429ee820cd3deb22edbea8b26a2b77ade7907514eceff88a71ca7774ca0"
+  "src": "bcf77cbb3232c7b6c0ff94f37650a79d5749d163b5e561409cd7dcc8e144bf14"
  },
  "quintic @ 0.7": {
   "newt": 1,
-  "src": "f4f4ef26abff6dad45b174b7c260f2d8ab70619e187443c6761f8a3afe59b188"
+  "src": "134b58b1e3bf5392a09b1d3699ee727b54d70ac0300994da9702203a4b6c2f7a"
  },
  "sextic @ 0.3": {
   "newt": 1,
-  "src": "5d4b059677c5a7f44ef704954a7ca7f6e07b2a34bda45e4d4f06ab552055c30a"
+  "src": "55f57c04170cf3befc1539a2d4e173f56251e08a51839b6cc5460c6e2ea4dca2"
  },
  "sextic @ 0.7": {
   "newt": 1,
-  "src": "5d4b059677c5a7f44ef704954a7ca7f6e07b2a34bda45e4d4f06ab552055c30a"
+  "src": "55f57c04170cf3befc1539a2d4e173f56251e08a51839b6cc5460c6e2ea4dca2"
  },
  "gamma+1 @ 0.3": {
   "newt": 1,
-  "src": "301dee4409acdbb6d67a24019e2fede72d24bc3613a223cfdd43ed5afeaed770"
+  "src": "fa2b27c00e63aacd461e591f5232bed770f5a768df6dba2bf9e3f44c53b2333d"
  },
  "gamma+1 @ 0.7": {
   "newt": 0,
@@ -25,11 +25,11 @@
  },
  "sinz/z @ 0.3": {
   "newt": 1,
-  "src": "dd72c0c6ae6c6dd6565ae3ef5ecc5501cc888c7ca36791a3de44b9a2cd3602c0"
+  "src": "5fb54cb5b04a55d088fb807e992e32af33d7c6f367ba2986246681816fe17986"
  },
  "sinz/z @ 0.7": {
   "newt": 1,
-  "src": "dd72c0c6ae6c6dd6565ae3ef5ecc5501cc888c7ca36791a3de44b9a2cd3602c0"
+  "src": "5fb54cb5b04a55d088fb807e992e32af33d7c6f367ba2986246681816fe17986"
  },
  "cos^2 @ 0.3": {
   "newt": 0,
@@ -81,18 +81,18 @@
  },
  "ijouk @ 0.3": {
   "newt": 1,
-  "src": "7f9f09a63d1e464ea4c327c022b69e4adf59e440ea48abce8b613d4e9656b73a"
+  "src": "e9c4f687bb63c0959484c5d5cc6aa338433caaf17f5b95c13960647079391ce4"
  },
  "ijouk @ 0.7": {
   "newt": 1,
-  "src": "7f9f09a63d1e464ea4c327c022b69e4adf59e440ea48abce8b613d4e9656b73a"
+  "src": "e9c4f687bb63c0959484c5d5cc6aa338433caaf17f5b95c13960647079391ce4"
  },
  "zeta @ 0.3": {
   "newt": 1,
-  "src": "aa4d2c82f1a3f1309444f765d85bdb8405ebeb6111d40f965e50d678545a382d"
+  "src": "047a7fc17ada89656fafc5f8e58e78dbb0d7e9736eed4ad44fe9990fbf687215"
  },
  "zeta @ 0.7": {
   "newt": 1,
-  "src": "aa4d2c82f1a3f1309444f765d85bdb8405ebeb6111d40f965e50d678545a382d"
+  "src": "047a7fc17ada89656fafc5f8e58e78dbb0d7e9736eed4ad44fe9990fbf687215"
  }
 }
