@@ -2472,13 +2472,16 @@
   }
   // the carried mesh of plane a's globe (drawSphere's st.carried; its graticule shows at x <= T, as the exact pass's): the colour plane's grid, plane min(a, T)'s, placed by
   // map (the map into plane a at rest, or the glide's) and coloured from the colour plane. Null where a d/dz step lies
-  // on the way from that plane to the colour plane
+  // on the way from that plane to the colour plane. Its sheet key: plane a's at rest; a glide's frame (g, svBetween's
+  // record) takes the plane's frame's key at u, svSheetKeyAt(b, u, src) (the glide's poles at u on plane src, from the
+  // step's declared poles and the pole search where there is no inverse plan), plane b's for a span, so the globe
+  // orders its sheets as the plane does and meets plane b's key on arrival
   // (svGlobeKeyRec: the sheet key the last carried mesh was built with, read by the test hooks)
   let svGlobeKeyRec = null;
-  function svGlobeMesh(a, T, map, x = a) {
+  function svGlobeMesh(a, T, map, x = a, g = null) {
     const src = Math.min(a, T);
     if (src > 0 && derivIn(src, T)) return null;
-    svGlobeKeyRec = svSheetKey(a, src);
+    svGlobeKeyRec = !g ? svSheetKey(a, src) : g.all ? svSheetKey(g.b, src) : svSheetKeyAt(g.b, g.u, src);
     return Object.assign(svCarryStyle(T), { map, s: src, mesh: SV_GLOBE_MESH, lim: SV_GLOBE_CHORD, key: svGlobeKeyRec, graticule: x <= T });
   }
   // the globe at rest on plane k past the colour plane: the colour carried to it per pixel (svGlobeCarryInv with no
@@ -2536,10 +2539,10 @@
     // (the carried mesh, between two planes that show the colour: the colour plane's grid carried by the glide's map)
     const src = Math.min(a, T);
     const carried = !inv && !still && shows(a) && shows(b) && (all || map.mode === 1)
-      ? svGlobeMesh(a, T, svGlideMap(bt, src), a + u) : null;
+      ? svGlobeMesh(a, T, svGlideMap(bt, src), a + u, bt) : null;
     // (and its other sheets' copies under it, as the inverse pass's: each copy's mesh made and drawn on its sheets)
     const meshSheets = carried && !all && map.mode === 1 && !isDeriv(b) && svColoured(b) && !svMaskOn() && SV.glideSheets !== 1 ? svGlideSheets(a, b) : [];
-    const carriedCopies = meshSheets.slice().reverse().map((v) => ({ carried: svOnSheets(v, () => svGlobeMesh(a, T, svGlideMap(bt, src), a + u)), around: (draw) => svOnSheets(v, draw) })).filter((c) => !!c.carried);
+    const carriedCopies = meshSheets.slice().reverse().map((v) => ({ carried: svOnSheets(v, () => svGlobeMesh(a, T, svGlideMap(bt, src), a + u, bt)), around: (draw) => svOnSheets(v, draw) })).filter((c) => !!c.carried);
     svGlobeSheetsRec = inv ? sheets.length + 1 : carried ? meshSheets.length + 1 : null;
     // (under the carried colour, as the plane's frame paints it (svRenderMoving's colour): the arrival plane's own colour
     // when it is a coloured plane, so that a place no point of the glide reaches shows what plane b draws there at rest,
