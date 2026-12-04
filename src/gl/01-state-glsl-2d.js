@@ -909,7 +909,8 @@ float ownIn(vec2 sa) { vec2 c = 0.5 * (uKWin.xy + uKWin.zw), q = abs(sa - c) - 0
   // Joukowski: z and -z outside the unit circle, whose keys are equal) are a layer each, not one layer for them all. A
   // step is 3.7e-6 of the layers' depth and the peel's step past the layer before 1e-7, so two of them peel apart when
   // their tie orders differ by more than about 0.027: z and -z do except within about 0.042 R of the horizontal through
-  // the key's centre, where Re z alone (weighted 1e-3) tells them apart and they peel as one layer, as with preKeyDepth.
+  // the key's centre, where their Im differs too little and Re z enters at only 1e-3: there they peel as one layer, as
+  // with preKeyDepth.
   const PRE_KEY_RES = glsl`flat in float vKErr; flat in float vKDz;
 uniform highp sampler2D uKMin; uniform highp sampler2D uKPos;
 const float KEY_ERR_K = 4.0, KEY_BAND_WIDE = 1024.0, KEY_ORBIT_TOL = 0.01;
