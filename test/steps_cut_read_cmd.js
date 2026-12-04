@@ -65,9 +65,9 @@ const REF_PX = 1200, REF_NONE = 0.01, REF_COPY = 0.2, REF_MIN_N = 300, REF_APART
 // (the reference reads plane b's Phase colour at REF_PHASE_R of the frame's smaller half-side from its 0, at each value's
 // argument: the colour is arg w's alone, within 4 levels along a ray from 20 to 300 px, rvA measured)
 const REF_PHASE_R = 0.6;
-// (at opacity 1 the meshes draw into the canvas's samples, and a pixel across a base triangle's edge keeps the centroid
-// read (CARRY_CENTRE_FS): measured off the seam 1 of 378 pixels on the square root; on the seam none of 295, 307 and
-// 309 off the blend. A pixel count, not FRAC, which allows none of about 300; without the strips the seam has 44, 9 and
+// (at opacity 1 the meshes draw into the canvas's samples, and a pixel past a triangle's edge moves its centroid read
+// to the centre (CARRY_CENTRE_FS): measured off the seam 1 of 378 pixels on the square root; on the seam none of 295,
+// 307 and 309 off the blend. A pixel count, not FRAC, which allows none of about 300; without the strips the seam has 44, 9 and
 // 33 pixels off the blend (15 %, 2.9 % and 11 %), the controls' count, and with the read 3 px off (sa += 3 dFdx(vP))
 // the square root's band 107 pixels and its seam 5. The band on the square root alone, the seam's REF_SEAM_PX pixels
 // alone on the others: the reference takes about 24 s for a scene's band and seam and 9 s for a seam, and the band rows
@@ -75,8 +75,8 @@ const REF_PHASE_R = 0.6;
 const REF_A1_PX = 2;
 // (a pixel of the mesh frame brighter than every pixel about it in the exact frame (its 3 x 3), by more than BRIGHT_SUM
 // levels summed over the channels: a line the exact picture has not, as the colouring's footprints washed out along a
-// lip draw. At opacity 1, measured 11, 18 and 0 such pixels; with the lip's yield to the strips left out, so that the
-// pixels by the lip are the meshes' own, 34 and 24 (footprints from dw / w, where a quad's w lies on two sheets: 438
+// lip draw. At opacity 1, measured 11, 15 and 0 such pixels; with the lip's yield to the strips left out, so that the
+// pixels by the lip are the meshes' own, 36 and 21 (footprints from dw / w, where a quad's w lies on two sheets: 438
 // and 269))
 const BRIGHT_SUM = 48, BRIGHT_MAX = 150;
 // (each chain: cut, its source cut's angle in degrees, where the reference leaves out a point on it and its control
@@ -297,22 +297,27 @@ for (const c of CUTS) {
 // (__cmwSteps({ strip: 2 })) make more than CONTROL_MIN_FRAC of the frame more than TOL further off than the frame
 // without strips (bands along the copies' lips), and the strips on the principal's lips alone no more than FRAC
 const LOG_ZOOM = 20, LOG_AT = [-1, 0];
-{
-  const c = CUTS.find((x) => x.example === 'Logarithm of an annulus'), ex = names.indexOf(c.example);
-  await open(c, ex, 'regzoom');
-  await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); __cmwSteps({ scope: 'all', surf: 'plane', park: ${GLIDE_U} }); 1`);
-  await settled({ max: 120000 });
-  // (wheel turns at the screen point of LOG_AT, whose deltaY zooms by exp(-0.0016 deltaY), 14-interaction.js's wheel)
+// the view zoomed z times about the point at of plane L, by wheel turns there (whose deltaY zooms by exp(-0.0016 deltaY),
+// 14-interaction.js's wheel), once clipWin is settled; returns the scale it started from
+const zoomAbout = async (at, z) => {
   const s0 = (await evJson('JSON.stringify(__cmwSteps().win)'))[2];
   for (let k = 0; k < 8; k++) {
-    const left = LOG_ZOOM * s0 / (await evJson('JSON.stringify(__cmwSteps().win)'))[2];
+    const left = z * s0 / (await evJson('JSON.stringify(__cmwSteps().win)'))[2];
     if (left < 1.01) break;
-    const p = await evJson(`JSON.stringify(__cmwW2S('L', ${LOG_AT[0]}, ${LOG_AT[1]}))`);
+    const p = await evJson(`JSON.stringify(__cmwW2S('L', ${at[0]}, ${at[1]}))`);
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p[0], y: p[1] });
     await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: p[0], y: p[1], deltaX: 0, deltaY: -Math.log(Math.min(left, 4)) / 0.0016 });
     await settled({ max: 20000 });
   }
   await settled({ max: 30000, until: '!__cmwClipWin().pending' });
+  return s0;
+};
+{
+  const c = CUTS.find((x) => x.example === 'Logarithm of an annulus'), ex = names.indexOf(c.example);
+  await open(c, ex, 'regzoom');
+  await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); __cmwSteps({ scope: 'all', surf: 'plane', park: ${GLIDE_U} }); 1`);
+  await settled({ max: 120000 });
+  const s0 = await zoomAbout(LOG_AT, LOG_ZOOM);
   // (a frame read once its preimage grids are built and the tiling's fix-up landed)
   const ready = () => settled({ max: 120000, until: '__cmwSteps().ready.ready && __cmwSvFixed()' });
   await ev(`__cmwForceForward([]); __cmwSteps({ park: ${GLIDE_U} }); 1`);
@@ -347,6 +352,37 @@ const LOG_ZOOM = 20, LOG_AT = [-1, 0];
   ok(`${c.example} ×${LOG_ZOOM} about w = ${LOG_AT[0]}: the strips make at most ${FRAC * 100} % of the mesh frame more than ${TOL} levels further from the exact frame than the frame without them, and no more of it over ${TOL} levels in all`, z.path === 'mesh' && z.win[2] >= LOG_ZOOM * s0 * 0.99 && z.worse <= FRAC && z.over <= z.over0, z);
   ok(`${c.example} ×${LOG_ZOOM} without the preimage grids: the strips on the principal's lips make at most ${FRAC * 100} % of the frame more than ${TOL} levels further from the exact frame than the frame without strips`, z.coarseWorse <= FRAC, z);
   ok(`${c.example} ×${LOG_ZOOM} (control): without the preimage grids, strips on every lip of every sheet (__cmwSteps({ strip: 2 })) make more than ${CONTROL_MIN_FRAC * 100} % of it`, z.coarseWorseAll > CONTROL_MIN_FRAC, z);
+}
+// The logarithm at opacity 1, RING_ZOOM times about w = 0, where the base triangles are small on screen and their edges
+// cross the rings' edges often: within RING_R px of w = 0, at most RING_MAX pixels of the mesh frame more than TOL off
+// the exact frame. A pixel past an edge, a base triangle's too, moves its centroid read to the centre
+// (CARRY_CENTRE_FS). Measured 0 of 11 287 pixels; with the read kept at the centroid past every base triangle's edge, 76
+const RING_ZOOM = 4, RING_R = 60, RING_MAX = 10;
+{
+  const c = CUTS.find((x) => x.example === 'Logarithm of an annulus'), ex = names.indexOf(c.example);
+  await open(c, ex, 'regring');
+  await ev(`__cmwSet('alpha', 1); __cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }); __cmwSteps({ scope: 'all', surf: 'plane', park: ${GLIDE_U} }); 1`);
+  await settled({ max: 120000 });
+  await zoomAbout([0, 0], RING_ZOOM);
+  await ev(`__cmwForceForward([]); __cmwSteps({ park: ${GLIDE_U} }); 1`);
+  await keep(`${c.example} ×${RING_ZOOM} at opacity 1: the exact frame is drawn`, 'rexact');
+  const exactPath = await ev('__cmwSteps().glide.path');
+  await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${GLIDE_U} }); 1`);
+  await keep(`${c.example} ×${RING_ZOOM} at opacity 1: the mesh frame is drawn`, 'rmesh');
+  const g = await evJson(`JSON.stringify((() => {
+    const cv = document.getElementById('canvasL'), rc = cv.getBoundingClientRect(), k = cv.width / rc.width, W = cv.width, H = cv.height;
+    const E = __heldPx.rexact, M = __heldPx.rmesh, p = __cmwW2S('L', 0, 0), cx = (p[0] - rc.left) * k, cy = (p[1] - rc.top) * k, R = ${RING_R} * k;
+    let n = 0, over = 0;
+    for (let y = Math.max(0, Math.floor(cy - R)); y < Math.min(H, Math.ceil(cy + R)); y++) for (let x = Math.max(0, Math.floor(cx - R)); x < Math.min(W, Math.ceil(cx + R)); x++) {
+      if (Math.hypot(x - cx, y - cy) > R) continue;
+      const i = 4 * (y * W + x); n++;
+      if (Math.max(Math.abs(E[i] - M[i]), Math.abs(E[i + 1] - M[i + 1]), Math.abs(E[i + 2] - M[i + 2])) > ${TOL}) over++;
+    }
+    return { n, over, path: __cmwSteps().glide.path, win: __cmwSteps().win };
+  })())`);
+  g.exactPath = exactPath;
+  info[`${c.example} ×${RING_ZOOM} about w = 0, opacity 1`] = g;
+  ok(`${c.example} ×${RING_ZOOM} about w = 0 at opacity 1: within ${RING_R} px of w = 0, at most ${RING_MAX} pixels of the mesh frame more than ${TOL} levels off the exact frame`, g.exactPath === 'inverse' && g.path === 'mesh' && g.n > 0 && g.over <= RING_MAX, g);
 }
 // At opacity 1 the strips blend into the frame itself (__cmwSet('alpha', 1): no layers), by their cover, and leave the
 // blend as they found it, the frame's premultiplied over (ONE, ONE_MINUS_SRC_ALPHA), for the draws after them (#2916).

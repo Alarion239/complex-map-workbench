@@ -2,32 +2,20 @@
   // The centroid programs read vP at the centroid of the pixel's covered samples, so that a pixel a triangle partly
   // covers takes its colour inside the triangle: past a cut's lip a read at the centre lands on the other sheet. Beside
   // it REGION_VS's carry option writes vPk, vP at the pixel centre (the key's read); vB, the corners' weights there
-  // (all at least 0: the centre inside the triangle); and vE, flat, the edges on their base triangle's edge
-  // (baseEdgeBits), where a lip or a region's edge may be. The colour is read at vPk where the centre is inside; past
-  // edges inside the base triangle alone (ext), at the centroid moved to the centre by the map's Jacobian (dcolorK);
-  // past a base triangle's edge, at the centroid.
-  // The base-edge bits of a template triangle t, its corners (i, j) (i + j <= L) in regionTemplate's order: bit k set
-  // when the edge opposite corner k lies on the base triangle's edge, both its ends on j = 0, on i = 0 or on i + j = L.
-  // regionTemplate writes them in each record's aTpl1.w: from the integers, so no compare of the places i / L is needed
-  function baseEdgeBits(t, L) {
-    const on = (a, b) => (a[1] === 0 && b[1] === 0) || (a[0] === 0 && b[0] === 0)
-      || (a[0] + a[1] === L && b[0] + b[1] === L);
-    return [0, 1, 2].reduce((m, k) => m | (on(t[(k + 1) % 3], t[(k + 2) % 3]) ? 1 << k : 0), 0);
-  }
-  // REGION_VS's part, after vPk = vP: vB one-hot at each corner (the corners' weights, interpolated), vE the three
-  // edges' bits (opposite corners 0, 1 and 2)
+  // (all at least 0: the centre inside the triangle). The colour is read at vPk where the centre is inside; past an
+  // edge, at the centroid moved to the centre by the map's Jacobian (dcolorK).
+  // REGION_VS's part, after vPk = vP: vB one-hot at each corner (the corners' weights, interpolated)
   const CARRY_CENTRE_VS = `
-  vB = vec3(c == 0 ? 1.0 : 0.0, c == 1 ? 1.0 : 0.0, c == 2 ? 1.0 : 0.0);
-  int eb = int(aTpl1.w + 0.5);
-  vE = vec3(eb & 1, (eb >> 1) & 1, (eb >> 2) & 1);`;
+  vB = vec3(c == 0 ? 1.0 : 0.0, c == 1 ? 1.0 : 0.0, c == 2 ? 1.0 : 0.0);`;
   // CARRY_FS's declarations, after vP's and vPk's. dcolorK(w, s, ext): the colour of w = the chain at s, read at the
   // centroid. The Jacobian comes from w's and s's differences over the same samples, so it holds whatever the centroids
   // are; A carries a difference over the quad's samples to vPk's pixel steps. The footprints are dcolor's own
   // differences (ln |w|, arg w on both branches, the grid) carried by A: a quad across a lip has w on two sheets (the
   // square root's w and -w), where dw / w is no footprint. With ext, w moves to the centre, w + J ad, ad the centre's
-  // offset from s in the samples' steps. A degenerate Jacobian (the steps within about 2e-6 rad of parallel, or not
-  // finite) gives dcolor's footprints at the centroid
-  const CARRY_CENTRE_DECL = ` in vec3 vB; flat in vec3 vE;
+  // offset from s in the samples' steps. Across a lip that lands between the two sheets' values, by the exact frame's
+  // blend of the two sides; by a principal lip the strips take the pixel (LIP_YIELD_AT). A degenerate Jacobian (the
+  // steps within about 2e-6 rad of parallel, or not finite) gives dcolor's footprints at the centroid
+  const CARRY_CENTRE_DECL = ` in vec3 vB;
 vec3 dcolorK(vec2 w, vec2 s, bool ext) {
   vec2 zx = dFdx(s), zy = dFdy(s), wx = dFdx(w), wy = dFdy(w), kx = dFdx(vPk), ky = dFdy(vPk), dk = vPk - s;
   float r = wabs(w), th = wang(w), lr = log(clamp(r, 1e-37, 3e38));
@@ -52,9 +40,9 @@ vec3 dcolorK(vec2 w, vec2 s, bool ext) {
   return dcolorAt(w, r, th, lr, abs(l2.x) + abs(l2.y), min(abs(b1.x) + abs(b1.y), abs(b2.x) + abs(b2.y)), g,
                   abs(fgx) + abs(fgy), abs(fwx) + abs(fwy));
 }`;
-  // CARRY_FS's main, after sa = vP: bm the least corner weight at the centre (< 0: the centre outside the triangle),
-  // ext the centre past edges inside the base triangle alone
+  // CARRY_FS's main, after sa = vP: bm the least corner weight at the centre (< 0: the centre outside the triangle,
+  // ext)
   const CARRY_CENTRE_FS = `
   float bm = min(min(vB.x, vB.y), vB.z);
-  bool ext = bm < 0.0 && (vB.x >= 0.0 || vE.x < 0.5) && (vB.y >= 0.0 || vE.y < 0.5) && (vB.z >= 0.0 || vE.z < 0.5);
+  bool ext = bm < 0.0;
   if (bm >= 0.0) sa += vPk - vP;`;
