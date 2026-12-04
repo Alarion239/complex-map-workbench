@@ -2002,10 +2002,10 @@ const Inverse = (() => {
       // len - 1 for i = 0, else (i - 1) mod len. At a sub-step's end, x a whole number k >= 1 or within 1e-9 of it (a
       // place eased to the middle of a glide comes out a few ulps off it), the glide is in the part that ends there: that
       // sub-step at its own t = 1 in its homotopy's own form (end), the ops of that part's frames, so their program, and not
-      // the next sub-step at its t = 0, which has no ops. A place just past the end is taken back onto it only when that
-      // end form has the op kinds of the part's frames (its t = 1 - 1e-3): the logarithm's end is its own op, a program
-      // none of its frames has, so a place past a logarithm's end stays in the next part)
-      const sub = b.rec.built, n = sub.length, k = Math.round(t * n), kinds = (r) => (r.ok ? r.ops.map((o) => o.kind).join() : ''), snap = k >= 1 && Math.abs(t * n - k) <= 1e-9 && (t * n <= k || kinds(homOps(sub[k - 1], 1, { ...opts, end: true })) === kinds(homOps(sub[k - 1], 1 - 1e-3, { ...opts, end: true }))), x = snap ? k : t * n, j = Math.min(n - 1, Math.ceil(x) - 1), ops = [];
+      // the next sub-step at its t = 0, which has no ops. A place just past the end is taken back onto it unless that
+      // sub-step is a logarithm: a logarithm's end form is its own op, a program none of its frames has, so a place past a
+      // logarithm's end stays in the next part)
+      const sub = b.rec.built, n = sub.length, k = Math.round(t * n), x = k >= 1 && Math.abs(t * n - k) <= 1e-9 && (t * n <= k || sub[k - 1].def.id !== 'log') ? k : t * n, j = Math.min(n - 1, Math.ceil(x) - 1), ops = [];
       const len = b.repeat ? b.repeat.block.length : 0, own = (i) => (!len ? i : i === 0 ? len - 1 : (i - 1) % len);
       const mark = (r, i) => { for (const o of r.ops) if (o.kind === 'NEWT') o.sub = own(i); return r.ops; };
       for (let i = 0; i < j; i++) { const r = homOps(sub[i], 1, { ...opts, end: false }); if (!r.ok) return r; ops.push(...mark(r, i)); }
@@ -2083,8 +2083,8 @@ const Inverse = (() => {
     // the exponential's zoom (e^{tz} - 1)/t + t: e^u - 1 between two affine maps (EXPM1), with no offset of order 1/t, which
     // would round the first frames' points to cells in float32. Below t = 1e-6 the homotopy is the identity (NatPaths'
     // expHom, the GLSL's chain homotopy): there the same ops at t = 1e-20, which differ from the identity by the
-    // homotopy's own + 1e-20 and, for |z| up to 1e12, by less than float32's precision, so that a glide's first frames and the end of a part whose next
-    // sub-step is exp draw with the program of the glide's other frames
+    // homotopy's own + 1e-20 and, for |z| up to 1e12, by less than float32's precision, so that a glide's first frames
+    // and the end of a part whose next sub-step is exp draw with the program of the glide's other frames
     if (id === 'exp' || (nat && nat.kind === 'exp')) {
       const s = t < 1e-6 ? 1e-20 : t, S = C(s, 0);
       return { ok: true, ops: [aff(S, ZERO), opExpm1(), aff(C(1 / s, 0), S)] };
