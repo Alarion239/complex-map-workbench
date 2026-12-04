@@ -55,6 +55,7 @@ for (const cs of cases) {
   const T = Reversion.build({ f: cs.f, df: cs.df, S, V: S, tol: TOL * PX, K: 10, poles: cs.poles });
   console.log(`${cs.name}: ${T.stats.cells} cells (${T.stats.puiseux} Puiseux, ${T.stats.pole} about poles), ${(T.bytes / 1024).toFixed(0)} KB, built in ${T.stats.ms.toFixed(0)} ms from ${T.stats.evals} evaluations`);
   check(`${cs.name}: every cell fits`, T.stats.failed === 0, T.failedAt);
+  check(`${cs.name}: the largest checked error is a share of the tolerance, above 0 and at most 1 (1: a cell at its tolerance)`, T.stats.maxErr > 0 && T.stats.maxErr <= 1, T.stats.maxErr);
   check(`${cs.name}: the critical points found are f's`, T.critical.length === cs.crit.length && cs.crit.every((q) => T.critical.some((z) => CX.abs(CX.sub(z, q)) < 1e-3)), T.critical.map((z) => CX.fmt(z, 5)));
   check(`${cs.name}: the table is at most ${MAX_BYTES} bytes`, T.bytes <= MAX_BYTES, T.bytes);
   // (the exact preimages: Newton from a seed grid over the window and from rings round each pole, each kept once)

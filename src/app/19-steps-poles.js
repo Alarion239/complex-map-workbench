@@ -379,6 +379,14 @@
     const x = 2 * u - 1, s = x * x * (3 - 2 * x), w = k.win;
     return { tieW: SV_TIE_GLIDE_W * s, tieRot: [(w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2, n, Math.min(SV_TIE_GLIDE_TAU * s, SV_TIE_GLIDE_K * Math.sqrt(1 - u))] };
   }
+  // The ties the carried meshes resolve on a frame of map under the sheet key k (GLR.carryResolve's and carryLayers'
+  // ord): on a frame of a step's glide that has the inverse pass's ties (svGlideTie), those, { n, w, tau }: the
+  // rotation's order, the keep band w and Inverse.orbit's tolerance tau, so the meshes tie the partners the exact pass
+  // ties; else svTies' order (0: none)
+  function svCarryTies(map, b, k) {
+    const g = map.mode === 1 ? svGlideTie(b, map.t) : null;
+    return g ? { n: g.tieRot[2], w: g.tieW, tau: g.tieRot[3] } : svTies(map, b, k);
+  }
   // Whether the glide into plane b moves through entire maps alone, so its map h_{b,t} after the steps before b has no
   // pole at any t: step b is a polynomial step, whose homotopy has none (Inverse.polyHom: a root power, a zoom, or a
   // polynomial in u inverted by every root, NEWT with deg), and each active step before b is entire. Its frames' key then takes no pole tracks (svSheetKeyAt),
