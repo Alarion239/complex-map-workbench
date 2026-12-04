@@ -345,8 +345,8 @@
     // (a press while the wait runs cancels it: on the button that shows it, that is all; elsewhere the new glide waits instead)
     const btn = i > from ? SV.els.next : SV.els.prev;
     if (svGateSwitch(btn)) return;
-    // (from rest, the motion's frames may be drawn ahead while it waits; a press during a motion retargets it live. G: the
-    // steps it glides, which the wait is for; none for an All-at-once glide, svReady's G)
+    // (from rest, the motion's frames may be drawn ahead while it waits; a press during a motion retargets it live. G:
+    // the steps it glides, which the wait is for; none for an All-at-once glide, svReady's G)
     const ms = per * Math.min(2, Math.max(0.35, Math.abs(i - from))), M = moving ? null : svDepartMotion(from, i, ms), G = M && M.span ? null : svGlideSteps(from, i);
     if (svAhead && (!M || svAhead.key !== svAheadKey(paneL, M))) svAheadDrop();
     // (the Landscape steps a plane at a time, with no frames between planes: an arrow or a plane of the strip there waits
@@ -3417,8 +3417,9 @@
   // one unit done or not, marked whole (the Play gate's ring shows them as unknown, svGateFill). total is 0 only while
   // the GPU layer or the chain is not up; ready is true only when done = total > 0; rest: the same without the inverse
   // part. G: the steps of the glides the wait is for (svGlideSteps), null for any (a Play's): with G, the inverse part
-  // counts those glides and the planes they land on alone (svInvList's G). Programs counted that no job asks for any more (the jobs were dropped when what svInvKey names changed, or a
-  // program was evicted after its job) are queued again, unless peek (a read that starts no work: the test hook's)
+  // counts those glides and the planes they land on alone (svInvList's G). Programs counted that no job asks for any
+  // more (the jobs were dropped when what svInvKey names changed, or a program was evicted after its job) are queued
+  // again, unless peek (a read that starts no work: the test hook's)
   // (test hooks: svJobsHold names what counts as unfinished: true, the three idle jobs, or a list of this gauge's part names, as __cmwSteps's
   // holdJobs says; the warm draw also while svWarmHold is set; the Play gate's message names the first part not done, svGateMissing)
   let svJobsHold = null, svWarmHold = false;
