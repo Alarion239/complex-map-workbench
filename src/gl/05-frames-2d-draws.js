@@ -428,7 +428,7 @@
   // asks for another frame)
   const carryLayerState = () => ({ n: layerN, fading: peelFadeT > 0 });
   function carryPeelFrames() { peelFrame++; if (peelKeptAt < peelFrame - 1) { peelCut = false; peelFadeT = 0; } }
-  let resOn = 0, resBand = 0, resOrd = 0;   // carryResolve's pass (1, 2; 0 outside it), its band in units of the key's s, and the rotation's order its last frame tested the orbit of (0: none; the tests read it: carryResolveOrd)
+  let resOn = 0, resBand = 0, resOrd = 0, resKeep = [0, 0];   // carryResolve's pass (1, 2; 0 outside it), its band in units of the key's s, the rotation's order its last frame tested the orbit of (0: none; the tests read it: carryResolveOrd), and a glide's keep band and orbit tolerance ([0, 0]: none)
   let kposBad = false;   // the source points' float target cannot be drawn into here: the resolve ties by the band alone
   // EXT_color_buffer_half_float: the source points' target is RG16F where RG32F cannot be drawn into. Asked for there
   // alone, the first time (null: not yet), so a context that draws into RG32F enables no extension for it
@@ -482,6 +482,7 @@
   // of s). Below full opacity carryLayers does pass 1 the same way and peels its layers in that order. -> null: no target
   // (nothing was drawn, the caller draws as without it); else draw()'s last result (false: a pass failed, nothing reached
   // the frame)
+  /** @param {number | { n: number, w: number, tau: number }} [ord] */
   function carryResolve(band, draw, ord = 0) {
     if (!ok || peelBad || peelOn || resOn) return null;
     const T = peelTarget(1);
@@ -507,6 +508,7 @@
   // to the window wherever the centre is; carryProbe.kpos 'half' or 'none' takes the lesser path), which keeps the front
   // one's; with no float target
   // there (kposBad), ord is dropped and the band alone ties; -> draw()'s result
+  /** @param {number | { n: number, w: number, tau: number }} [ord] */
   function resMin(T, band, draw, ord = 0) {
     if (!T.kmin) {
       T.kmin = gl.createTexture();
@@ -517,7 +519,11 @@
     }
     resBand = band;
     const fmt = carryProbe.kpos === 'none' || kposBad ? 0 : rtOK && carryProbe.kpos !== 'half' ? gl.RG32F : halfOn() ? gl.RG16F : 0;
-    resOrd = ord > 1 && fmt ? ord : 0;
+    // (ord: the order, or a glide's ties { n, w, tau } (the steps view's svCarryTies), whose keep band w and
+    // tolerance tau pass 2's partner test takes, Inverse.orbit's)
+    const g = typeof ord === 'object' ? ord : { n: ord || 0, w: 0, tau: 0 };
+    resOrd = g.n > 1 && fmt ? g.n : 0;
+    resKeep = resOrd ? [g.w, g.tau] : [0, 0];
     if (resOrd && T.kpos && T.kposFmt !== fmt) { gl.deleteTexture(T.kpos); T.kpos = null; }
     if (resOrd && !T.kpos) {
       T.kpos = gl.createTexture(); T.kposFmt = fmt; T.kposChecked = false;
@@ -568,6 +574,7 @@
   // the key's own order)
   // moving: whether the frame moves (the steps view's), null for a caller that keeps no peel state (the colour stand-in's,
   // drawn as at rest)
+  /** @param {number | { n: number, w: number, tau: number }} [ord] */
   function carryLayers(alpha, draw, band = null, ord = 0, noCompile = false, moving = null) {
     if (!ok || peelBad || peelOn || resOn) return null;
     let n = Math.min(PEEL_MAX, invK(alpha));
@@ -595,7 +602,7 @@
       peelRes = true;
       try { done = resMin(T, band, draw, ord); } finally { peelRes = false; }
       if (done) { resOn = 2; resBind(T); }
-    } else resOrd = 0;
+    } else { resOrd = 0; resKeep = [0, 0]; }
     // (the layers hold alpha: the frame's write mask does not apply to them)
     gl.colorMask(true, true, true, true);
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo);
@@ -630,14 +637,30 @@
   const carryKinds = () => (cur.info && Array.isArray(cur.info.cutKinds) ? cur.info.cutKinds : []);
   // (the carried colour's regionK and regionKC for a chain with no cut are regionKN and regionKCN: the pixel-centre read)
   const noCutProg = (name, cuts) => (cuts ? name : name + 'N');
+  // how map m applies step k of the chain: 0 not, 1 in full, 2 its path at m.t (cxs0_how, MAP)
+  function stepHow(k, m) {
+    const mode = m.mode || 0, base = m.base || 0, a = m.a || 0, b = m.b || 0, hi = m.hi || 0, post = m.post || 0;
+    if (mode === 0) return k > a && k <= b ? 1 : 0;
+    if (mode === 2) return k > base && k <= b ? 1 : 0;
+    if (mode === 1) { if (k > base && k < hi) return 1; if (k === hi) return 2; }
+    else if (mode === 3) { if (k > base && k <= a) return 1; if (k > a && k <= b) return 2; }
+    return post > b && k > b && k <= post ? 1 : 0;
+  }
+  // whether a frame of map m draws its fill clipped (kinds: carryKinds()): a clipped cut is a path's, so it is one only
+  // while the map is on that path (stepHow 2), and a chain whose only cuts are clipped keeps the clipped programs
+  // throughout. Otherwise the fill draws with its mask, which a cut the sheets continue needs: a root glided after
+  // Joukowski's step has its cut torn across the fill's triangles, and the clipped program, with no side value on the
+  // root's path, would draw them whole on their centre's sheet (#3018)
+  const clipIn = (kinds, m) => kinds.some((c) => c && c.clip && stepHow(c.k, m) === 2) || !kinds.some((c) => c && c.h === 'sheet' && !c.clip);
   // the programs a glide's carried colour draws with (drawRegionCarry, map mode 1), started without waiting: a renderer
   // without parallel compiles links each in an idle moment before the first glide, not in its first frame
   // (peel: the variants of carryLayers, which write the sheet key per fragment; cz: the Cauchy style's, CARRY_CAUCHY, whose
-  // masks are the others')
-  function carryNames(peel, cz) {
-    const k = carryKinds(), clip = k.some((c) => c && c.clip), cuts = clip || k.some((c) => c && c.h === 'sheet');
+  // masks are the others'; m: those of a frame of map m (clipIn), else a chain's every glide's, both kinds where it has both)
+  function carryNames(peel, cz, m = null) {
+    const k = carryKinds(), anyClip = k.some((c) => c && c.clip), cuts = anyClip || k.some((c) => c && c.h === 'sheet');
+    const clip = anyClip && (!m || clipIn(k, m)), mask = cuts && !(m ? clip : anyClip && clipIn(k, {}));
     // (a sheet cut not clipped: the fill's mask too, which the first frame's fill draws through)
-    const names = clip ? ['regionKC', 'regionKSCclippt', 'fillPts'] : cuts ? ['regionKC', 'regionKSCpt', 'fillPts', rtOK ? 'regionKSCptm' : 'regionKSm'] : [noCutProg('regionKC', false)];
+    const names = !cuts ? [noCutProg('regionKC', false)] : ['regionKC', 'fillPts'].concat(clip ? ['regionKSCclippt'] : [], mask ? ['regionKSCpt', rtOK ? 'regionKSCptm' : 'regionKSm'] : []);
     const named = peel ? names.map((n) => (n === 'fillPts' ? n : /m$/.test(n) ? n.slice(0, -1) + 'Pm' : n + 'P')) : names;
     return cz ? named.map((n) => (n === 'fillPts' || /m$/.test(n) ? n : n + 'Z')) : named;
   }
@@ -650,8 +673,8 @@
   function carryProgs(map, globe, pk = false, cz = false) {
     if (globe) return [globe.id ? 'carryGId' : 'carryG'];
     const m = map || {}, kinds = m.mode === 1 || m.mode === 3 ? carryKinds() : [];
-    const clip = kinds.some((c) => c && c.clip), cuts = clip || kinds.some((c) => c && c.h === 'sheet');
-    if (rtOK && !isIdent(m)) return carryNames(pk, cz).concat(['tfRegion']);
+    const cuts = kinds.some((c) => c && (c.clip || c.h === 'sheet')), clip = cuts && kinds.some((c) => c && c.clip) && clipIn(kinds, m);
+    if (rtOK && !isIdent(m)) return carryNames(pk, cz, m).concat(['tfRegion']);
     const named = !cuts ? [noCutProg('regionK', false)] : clip ? ['regionKSclip'] : ['regionKS', 'regionKSm'];
     return named.map((n) => (/m$/.test(n) ? (pk ? n.slice(0, -1) + 'Pm' : n) : (pk ? n + 'P' : n) + (cz ? 'Z' : '')));
   }
@@ -724,7 +747,7 @@
     // on its centre's sheet (regionKS, the chain at every vertex). A cut clipped (cutKinds' clip): the sheet program's
     // triangles cut at it, and its pass again (uKPass 1) for the triangles across it, on the branch past it)
     const m = st.map || {}, kinds = m.mode === 1 || m.mode === 3 ? carryKinds() : [];
-    const clip = kinds.some((c) => c && c.clip), cuts = clip || kinds.some((c) => c && c.h === 'sheet');
+    const cuts = kinds.some((c) => c && (c.clip || c.h === 'sheet')), clip = cuts && kinds.some((c) => c && c.clip) && clipIn(kinds, m);
     // (the programs of the way it draws are started when they are not ready (program); one that only stands in while
     // they link is used when it, or an earlier chain version's, is linked, and not started (programLinked): a frame
     // after an edit would otherwise start every stand-in of a heavy chain at once, each a compile the GPU process makes
@@ -751,7 +774,7 @@
       const Q = program(N(clip ? 'regionKSCclippt' : 'regionKSCpt'), st.map);
       const QM = Q && masked ? maskOf(N('regionKSCpt'), Q, program) : null;
       // (with the mask, the point pass's second run too: the places of the fill's pass 1)
-      fp = Q && (!masked || QM) ? fillPoints(res, L, st.map, { e, skip: st.skip || null, kpx: 4 / ((st.view.s || 1) * (st.dpr || 1)), lim: st.lim || 1e30, two: !!QM }) : null;
+      fp = Q && (!masked || QM) ? fillPoints(res, L, st.map, { e, skip: st.skip || null, kpx: 4 / ((st.view.s || 1) * (st.dpr || 1)), lim: st.lim || 1e30, win: st.key ? st.key.win : null, two: !!QM }) : null;
       if (fp) { fill = Q; mask = QM; }
       noteFill(Q, !!fp);
     }
@@ -831,8 +854,9 @@
     u1i(Q, 'uKeyOn', k ? 1 : 0);
     u1i(Q, 'uPeelOn', k && peelOn ? (peelOn > 1 ? 1 : 2) : 0); u1i(Q, 'uPeelD', PEEL_UNIT);
     const o = k && (peelOn || peelRes) && own ? own : null;
-    // (uKBandOwn: the key's band and the draw's share, one vector, as the chain's uniform slots are counted)
-    u2f(Q, 'uKBandOwn', resBand, o ? o.side * o.r : 0);
+    // (uKBandOwn: the key's band, the draw's share, and a glide's keep band and orbit tolerance (resKeep), one vector,
+    // as the chain's uniform slots are counted)
+    u4f(Q, 'uKBandOwn', resBand, o ? o.side * o.r : 0, resKeep[0], resKeep[1]);
     // (uKRes: the pass, and the frame's rotation's order in pass 2; one vector, as the chain's uniform slots are counted)
     u2i(Q, 'uKRes', k ? resOn : 0, k && resOn === 2 ? resOrd : 0); u1i(Q, 'uKMin', KMIN_UNIT);
     u1i(Q, 'uKPos', KPOS_UNIT);
