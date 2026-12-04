@@ -96,6 +96,9 @@
     svInvJobs = /** @type {any[]} */ (svInvGlides().map((g) => ({ b: g.b, u: g.u, asked: false }))).concat(svMaskJobs(), svRestWarmPlanes().map((k) => ({ b: k, u: null, asked: false })), svOtherScopeJobs());
     svInvQueuedAt = performance.now();
     svInvReadyAt = 0;
+    // (where links are slow, the half-resolution upsample links with the glides' programs, as no pane's yet: the glide's
+    // half-resolution colour layer would link it in its first frame, GLR.layerDraw)
+    if (GLR.slowLinks && GLR.slowLinks() && GLR.prestart && svInvGlides().length) GLR.prestart(['invUp'], true);
     svInvWarmNext();
   }
   // a place in each part of step b's glide whose homotopy has ops of their own kinds (Inverse.homOps): a recognised
