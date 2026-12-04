@@ -147,18 +147,9 @@
   function cutModeOf(info, map) {
     if (!info || !Array.isArray(info.cutKinds)) return 0;
     const m = map || {}, mode = m.mode || 0, t = +m.t || 0;
-    const base = m.base || 0, a = m.a || 0, b = m.b || 0, hi = m.hi || 0, post = m.post || 0;
-    // (as the chain applies step k: 0 not, 1 in full, 2 its path at t; cxs0_how, MAP)
-    const how = (k) => {
-      if (mode === 0) return k > a && k <= b ? 1 : 0;
-      if (mode === 2) return k > base && k <= b ? 1 : 0;
-      if (mode === 1) { if (k > base && k < hi) return 1; if (k === hi) return 2; }
-      else if (mode === 3) { if (k > base && k <= a) return 1; if (k > a && k <= b) return 2; }
-      return post > b && k > b && k <= post ? 1 : 0;
-    };
     let other = false, cut = false;
     for (const c of info.cutKinds) {
-      const hw = how(c.k);
+      const hw = stepHow(c.k, m);
       if (!hw) continue;
       const kind = hw === 2 ? (t <= 0 ? 'none' : t >= 1 ? c.f : c.h) : c.f;
       if (kind === 'deriv') { if (cut) other = true; continue; }

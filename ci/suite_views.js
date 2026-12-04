@@ -235,6 +235,7 @@ const VIEWS = {
   'steps_glide_back_tie_cmd.js': steps(),
   'steps_glide_ring_tie_cmd.js': steps(),
   'steps_glide_grid_pieces_cmd.js': steps(),
+  'steps_glide_cut_fill_cmd.js': steps(),
   'steps_glide_polar_share_cmd.js': steps(),
   'steps_clip_window_cmd.js': steps(),
   'steps_mesh_end_cmd.js': steps(),
