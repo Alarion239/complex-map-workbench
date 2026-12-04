@@ -85,8 +85,8 @@
   };
   // the zoom, in times its scale, that the table in use serves while one for the view is built: REV_STALE_ZOOM, less where its
   // blend below the zoom's t0 (revBlend) would be off by more than REV_STALE_PX px there (its bound grows with the zoom), and
-  // REV_ZOOM while that blend is not yet known (a plan sets it). Held by 'held at u = 0.9 and zoomed in 10 times: the frame
-  // drawn meanwhile has the colouring's lines as crisp as the table's frame has them' (steps_glide_rev_cmd.js)
+  // REV_ZOOM while that blend is not yet known (a plan sets it). REV_STALE_ZOOM is held by 'held at u = 0.9 and zoomed
+  // in 100 times at the disc's rim' (steps_glide_rev_cmd.js)
   const revStaleZoom = (r) => (r.tab.blend === undefined ? REV_ZOOM : r.tab.blend ? Math.min(REV_STALE_ZOOM, REV_STALE_PX / (0.25 * r.drift.dp * r.drift.d * r.scale)) : REV_STALE_ZOOM);
   const glideRevKey = () => { const r = revFor(); return r ? r.id : 0; };
   // (whether a table for the view is being built: a frame drawn now would be drawn without it)

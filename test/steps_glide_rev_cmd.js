@@ -380,7 +380,7 @@ await view(1440, 900, false, false);
   await ev('__cmwGlideRev({ hold: true }), 1');
   // (the view centred on w = Γ(0.9), 1.0686, where the disc's rim and the colouring's lines cross the window)
   await ev(`__cmwSet('srcView', { cx: 1.0686, cy: 0, s: 9000 }), 1`);
-  const w = await settled({ only: true, floor: 600, max: 120000, until: DRAWN });
+  const w = await settled({ only: true, max: 120000, until: `__cmwSteps().glide.view.s === 9000 && ${DRAWN}` });
   const kw = await ev('__cmwGlideRev()');
   await ev('window.__gi.zs = __giGrab(), 1');
   await ev('__cmwGlideRev({ hold: false }), 1');
