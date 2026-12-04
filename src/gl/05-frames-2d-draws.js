@@ -428,7 +428,7 @@
   // asks for another frame)
   const carryLayerState = () => ({ n: layerN, fading: peelFadeT > 0 });
   function carryPeelFrames() { peelFrame++; if (peelKeptAt < peelFrame - 1) { peelCut = false; peelFadeT = 0; } }
-  let resOn = 0, resBand = 0, resOrd = 0;   // carryResolve's pass (1, 2; 0 outside it), its band in units of the key's s, and the rotation's order its last frame tested the orbit of (0: none; the tests read it: carryResolveOrd)
+  let resOn = 0, resBand = 0, resOrd = 0, resKeep = [0, 0];   // carryResolve's pass (1, 2; 0 outside it), its band in units of the key's s, the rotation's order its last frame tested the orbit of (0: none; the tests read it: carryResolveOrd), and a glide's keep band and orbit tolerance ([0, 0]: none)
   let kposBad = false;   // the source points' float target cannot be drawn into here: the resolve ties by the band alone
   // EXT_color_buffer_half_float: the source points' target is RG16F where RG32F cannot be drawn into. Asked for there
   // alone, the first time (null: not yet), so a context that draws into RG32F enables no extension for it
@@ -482,6 +482,7 @@
   // of s). Below full opacity carryLayers does pass 1 the same way and peels its layers in that order. -> null: no target
   // (nothing was drawn, the caller draws as without it); else draw()'s last result (false: a pass failed, nothing reached
   // the frame)
+  /** @param {number | { n: number, w: number, tau: number }} [ord] */
   function carryResolve(band, draw, ord = 0) {
     if (!ok || peelBad || peelOn || resOn) return null;
     const T = peelTarget(1);
@@ -507,6 +508,7 @@
   // to the window wherever the centre is; carryProbe.kpos 'half' or 'none' takes the lesser path), which keeps the front
   // one's; with no float target
   // there (kposBad), ord is dropped and the band alone ties; -> draw()'s result
+  /** @param {number | { n: number, w: number, tau: number }} [ord] */
   function resMin(T, band, draw, ord = 0) {
     if (!T.kmin) {
       T.kmin = gl.createTexture();
@@ -517,7 +519,11 @@
     }
     resBand = band;
     const fmt = carryProbe.kpos === 'none' || kposBad ? 0 : rtOK && carryProbe.kpos !== 'half' ? gl.RG32F : halfOn() ? gl.RG16F : 0;
-    resOrd = ord > 1 && fmt ? ord : 0;
+    // (ord: the order, or a glide's ties { n, w, tau } (the steps view's svCarryTies), whose keep band w and
+    // tolerance tau pass 2's partner test takes, Inverse.orbit's)
+    const g = typeof ord === 'object' ? ord : { n: ord || 0, w: 0, tau: 0 };
+    resOrd = g.n > 1 && fmt ? g.n : 0;
+    resKeep = resOrd ? [g.w, g.tau] : [0, 0];
     if (resOrd && T.kpos && T.kposFmt !== fmt) { gl.deleteTexture(T.kpos); T.kpos = null; }
     if (resOrd && !T.kpos) {
       T.kpos = gl.createTexture(); T.kposFmt = fmt; T.kposChecked = false;
@@ -568,6 +574,7 @@
   // the key's own order)
   // moving: whether the frame moves (the steps view's), null for a caller that keeps no peel state (the colour stand-in's,
   // drawn as at rest)
+  /** @param {number | { n: number, w: number, tau: number }} [ord] */
   function carryLayers(alpha, draw, band = null, ord = 0, noCompile = false, moving = null) {
     if (!ok || peelBad || peelOn || resOn) return null;
     let n = Math.min(PEEL_MAX, invK(alpha));
@@ -595,7 +602,7 @@
       peelRes = true;
       try { done = resMin(T, band, draw, ord); } finally { peelRes = false; }
       if (done) { resOn = 2; resBind(T); }
-    } else resOrd = 0;
+    } else { resOrd = 0; resKeep = [0, 0]; }
     // (the layers hold alpha: the frame's write mask does not apply to them)
     gl.colorMask(true, true, true, true);
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo);
@@ -731,7 +738,7 @@
       const Q = program(N(clip ? 'regionKSCclippt' : 'regionKSCpt'), st.map);
       const QM = Q && masked ? maskOf(N('regionKSCpt'), Q, program) : null;
       // (with the mask, the point pass's second run too: the places of the fill's pass 1)
-      fp = Q && (!masked || QM) ? fillPoints(res, L, st.map, { e, skip: st.skip || null, kpx: 4 / ((st.view.s || 1) * (st.dpr || 1)), lim: st.lim || 1e30, two: !!QM }) : null;
+      fp = Q && (!masked || QM) ? fillPoints(res, L, st.map, { e, skip: st.skip || null, kpx: 4 / ((st.view.s || 1) * (st.dpr || 1)), lim: st.lim || 1e30, win: st.key ? st.key.win : null, two: !!QM }) : null;
       if (fp) { fill = Q; mask = QM; }
       noteFill(Q, !!fp);
     }
@@ -811,8 +818,9 @@
     u1i(Q, 'uKeyOn', k ? 1 : 0);
     u1i(Q, 'uPeelOn', k && peelOn ? (peelOn > 1 ? 1 : 2) : 0); u1i(Q, 'uPeelD', PEEL_UNIT);
     const o = k && (peelOn || peelRes) && own ? own : null;
-    // (uKBandOwn: the key's band and the draw's share, one vector, as the chain's uniform slots are counted)
-    u2f(Q, 'uKBandOwn', resBand, o ? o.side * o.r : 0);
+    // (uKBandOwn: the key's band, the draw's share, and a glide's keep band and orbit tolerance (resKeep), one vector,
+    // as the chain's uniform slots are counted)
+    u4f(Q, 'uKBandOwn', resBand, o ? o.side * o.r : 0, resKeep[0], resKeep[1]);
     // (uKRes: the pass, and the frame's rotation's order in pass 2; one vector, as the chain's uniform slots are counted)
     u2i(Q, 'uKRes', k ? resOn : 0, k && resOn === 2 ? resOrd : 0); u1i(Q, 'uKMin', KMIN_UNIT);
     u1i(Q, 'uKPos', KPOS_UNIT);

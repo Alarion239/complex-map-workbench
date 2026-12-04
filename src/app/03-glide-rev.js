@@ -31,7 +31,7 @@
   // glideRevOf(b) -> the table for built step b's glide, or null (and a build asked for); glideRevKey() -> the number of
   // that table while it covers the view, else 0 (the glide plans' caches name it, so a view that leaves the table plans
   // by Newton's method again)
-  const REV_GUARD = 1.5, REV_EDGE = 1.5, REV_ZOOM = 2, REV_STALE_ZOOM = 100, REV_STALE_PX = 1, REV_TOL = 0.5, REV_T0 = 0.05, REV_TS = 1024, REV_K = 10, REV_STEPS = new Set(['gamma']);
+  const REV_GUARD = 1.5, REV_EDGE = 1.5, REV_ZOOM = 2, REV_STALE_ZOOM = 100, REV_STALE_PX = 2, REV_TOL = 0.5, REV_T0 = 0.05, REV_TS = 1024, REV_K = 10, REV_STEPS = new Set(['gamma']);
   // (revFailed: the requests whose build failed or whose table does not fit the GPU, not asked for again)
   let revWorker = null, revCur = null, revWarm = null, revBusy = null, revWant = null, revSeq = 0, revWarming = false;
   const revFailed = new Set();
@@ -83,11 +83,18 @@
     // meanwhile, lines crisp and a little off, in the place of the colour layer scaled up, whose lines are soft)
     return revCur && (revBusy || revWant) && revViewIn(revCur, revStaleZoom(revCur)) ? revCur : null;
   };
-  // the zoom, in times its scale, that the table in use serves while one for the view is built: REV_STALE_ZOOM, less where its
-  // blend below the zoom's t0 (revBlend) would be off by more than REV_STALE_PX px there (its bound grows with the zoom), and
-  // REV_ZOOM while that blend is not yet known (a plan sets it). REV_STALE_ZOOM is held by 'held at u = 0.9 and zoomed
-  // in 100 times at the disc's rim' (steps_glide_rev_cmd.js)
-  const revStaleZoom = (r) => (r.tab.blend === undefined ? REV_ZOOM : r.tab.blend ? Math.min(REV_STALE_ZOOM, REV_STALE_PX / (0.25 * r.drift.dp * r.drift.d * r.scale)) : REV_STALE_ZOOM);
+  // the zoom, in times its scale, that the table in use serves while one for the view is built, never under REV_ZOOM: at most
+  // REV_STALE_ZOOM, fewer where either of two errors would pass REV_STALE_PX px at the zoom (one constant for both): the
+  // table's largest checked error (maxErr of its tolerance, REV_TOL px at its own scale, Reversion.build's stats; its check
+  // points sample each cell, so it estimates the error and does not bound it) and the blend's below the zoom's t0 (revBlend:
+  // its bound grows with the zoom too). REV_ZOOM while the blend or the error is not yet known (a plan sets the first).
+  // REV_STALE_ZOOM is held by 'held at u = 0.9 and zoomed in 100 times at the disc's rim' (steps_glide_rev_cmd.js)
+  const revStaleZoom = (r) => {
+    if (r.tab.blend === undefined || !(r.maxErr >= 0)) return REV_ZOOM;
+    let z = Math.min(REV_STALE_ZOOM, REV_STALE_PX / (REV_TOL * r.maxErr));
+    if (r.tab.blend) z = Math.min(z, REV_STALE_PX / (0.25 * r.drift.dp * r.drift.d * r.scale));
+    return Math.max(REV_ZOOM, z);
+  };
   const glideRevKey = () => { const r = revFor(); return r ? r.id : 0; };
   // (whether a table for the view is being built: a frame drawn now would be drawn without it)
   const glideRevPending = () => !revOff && !!revBusy && revViewIn(revBusy);
@@ -152,7 +159,7 @@
       const tab = Reversion.fromPacked(d.packed);
       tab.gpu = d.gpu;
       if (revWarm) { GLR.revFree(revWarm.tab); revWarm = null; }
-      const r = Object.assign({ tab, ms: d.ms, cells: d.cells }, q);
+      const r = Object.assign({ tab, ms: d.ms, cells: d.cells, maxErr: d.maxErr }, q);
       // (a step whose REV programs a table has linked, in this chain and look, takes the next at once: they read a table
       // through their uniforms and its two textures alone, so the programs are the same. Else the steps view's warm jobs
       // are queued again, svInvKey naming the warming table; with none to run it is taken at once)
@@ -264,12 +271,15 @@
   // steps view's warm jobs: warm, made ready under the key in force, and left, still queued), lands and takes (revLands,
   // revTakes)}; o.off: every
   // glide by Newton's method; o.hold: a build asked for is held, its message not sent, until o.hold is false; o.prune: false,
-  // the tables built from then on keep their index unpruned (Reversion's prune), the ones in use and warming let go
+  // the tables built from then on keep their index unpruned (Reversion's prune), the ones in use and warming let go; o.maxErr:
+  // the table in use's checked error set (cur.maxErr, and cur.staleZoom, the zoom it serves, follow)
   function glideRevHook(o) {
     if (o && 'off' in o) { revOff = !!o.off; requestRender('L'); }
     if (o && 'prune' in o) { revNoPrune = !o.prune; for (const r of [revCur, revWarm]) if (r) GLR.revFree(r.tab); revCur = revWarm = null; requestRender('L'); }
+    // (the table in use's checked error set, to see the zoom it serves follow it)
+    if (o && 'maxErr' in o && revCur) { revCur.maxErr = o.maxErr; requestRender('L'); }
     // (a held build let go starts then: the wait's bound and its cap count from it)
     if (o && 'hold' in o) { revHold = !!o.hold; if (!revHold && revHeld && revWorker) { if (revBusy) revBusy.t0 = performance.now(); if (revAwait) revAwait.t0 = performance.now(); revWorker.postMessage(revHeld); revHeld = null; } }
-    const sum = (r) => (r ? { id: r.id, step: r.step, ms: Math.round(r.ms), cells: r.cells, refs: r.tab.packed.refs.length, S: r.S, blend: r.tab.blend === undefined ? null : !!r.tab.blend, drift: r.drift || null } : null);
+    const sum = (r) => (r ? { id: r.id, step: r.step, ms: Math.round(r.ms), cells: r.cells, refs: r.tab.packed.refs.length, S: r.S, blend: r.tab.blend === undefined ? null : !!r.tab.blend, drift: r.drift || null, scale: r.scale, maxErr: r.maxErr === undefined ? null : r.maxErr, staleZoom: revStaleZoom(r) } : null);
     return { key: glideRevKey(), cur: sum(revCur), warm: sum(revWarm), busy: !!revBusy, failed: [...revFailed], off: revOff, fading: !!revFade, fade: revFade ? { id: revFade.id, alphas: revFade.alphas } : revFadeLast, awaiting: !!revAwait, awaitN: revAwaitN, jobs: { warm: svInvWarmKey === svInvKey(), left: svInvJobs.length }, lands: revLands.slice(), takes: revTakes.slice(), awaitWhy: revAwaitWhy };
   }

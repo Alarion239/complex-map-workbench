@@ -189,7 +189,7 @@ const Reversion = (() => {
     const tol = typeof o.tol === 'function' ? o.tol : () => o.tol || 1e-4 * size;
     const counter = { n: 0 };
     const crit = o.critical || criticalPoints(df, S, counter), poles = (o.poles || []).filter((q) => inBox(q, S, size));
-    const cells = [], failedAt = [], stats = { cells: 0, puiseux: 0, pole: 0, dropped: 0, failed: 0, evals: 0, ms: 0 };
+    const cells = [], failedAt = [], stats = { cells: 0, puiseux: 0, pole: 0, dropped: 0, failed: 0, evals: 0, ms: 0, maxErr: 0 };
     // f at the n points (xr[i], xi[i]) into (vr, vi): by fInto at once, or point by point
     const NB = Math.max(CHECK.length, 2 * K + 8), xr = new Float64Array(NB), xi = new Float64Array(NB), vr = new Float64Array(NB), vi = new Float64Array(NB);
     const fMany = (n) => {
@@ -308,6 +308,16 @@ const Reversion = (() => {
       const s = CX.sqrt(C(dr, di));
       return Math.min(dist(c.a, s.re, s.im, p.z), dist(c.a, -s.re, -s.im, p.z));
     };
+    // whether cell c's series is within tl of every check point, its largest error kept as a share of tl (stats.maxErr: the
+    // table's largest checked error over its tolerance, 1 where a cell sits at it): the zoom a table in use serves past its
+    // cover while its successor is built (GlideRev's revStaleZoom) follows from it
+    const within = (c, pts, tl) => {
+      let m = 0;
+      for (const p of pts) m = Math.max(m, off(c, p));
+      if (!(m <= tl)) return false;
+      stats.maxErr = Math.max(stats.maxErr, tl > 0 ? m / tl : 0);
+      return true;
+    };
     // (the series' last two terms at the disc's edge: within a quarter of the tolerance where the samples' circle lies
     // inside the branch's disc of convergence; past it the coefficients do not fall off and the cell is split)
     const tail = (a, rho) => CX.abs(a[K - 1]) * Math.pow(rho, K - 1) + CX.abs(a[K - 2]) * Math.pow(rho, K - 2);
@@ -339,7 +349,7 @@ const Reversion = (() => {
         const a = pp.length ? fitPole(pq, 1.15 * far + 0.2 * h) : null;
         const c = a && { vc: C(0, 0), rho, box, a, pole: true };
         const tl = tol(zc);
-        if (c && tail(a, rho) <= tl / 4 && pp.every((p) => off(c, p) <= tl)) { c.e = tl; cells.push(c); stats.pole++; return; }
+        if (c && tail(a, rho) <= tl / 4 && within(c, pp, tl)) { c.e = tl; cells.push(c); stats.pole++; return; }
         if (h > hmin) { split(); return; }
         stats.failed++; failedAt.push([zc.re, zc.im, h]); return;
       }
@@ -352,7 +362,7 @@ const Reversion = (() => {
         const far = Math.max(...CHECK.map(([u, w]) => CX.abs(CX.sub(C(zc.re + u * h, zc.im + w * h), cz))));
         const a = fitCrit(cz, v0, 1.15 * far + 0.2 * h);
         const c = a && { vc: v0, rho, box, a, crit: true };
-        if (c && tail(a, Math.sqrt(rho)) <= tl / 4 && pts.every((p) => off(c, p) <= tl)) { c.e = tl; c.ib = ib; cells.push(c); stats.puiseux++; return; }
+        if (c && tail(a, Math.sqrt(rho)) <= tl / 4 && within(c, pts, tl)) { c.e = tl; c.ib = ib; cells.push(c); stats.puiseux++; return; }
         if (h > hmin) { split(); return; }
         stats.failed++; failedAt.push([zc.re, zc.im, h]); return;
       }
@@ -360,7 +370,7 @@ const Reversion = (() => {
       const rho = COVER * Math.max(...pts.map((p) => CX.abs(CX.sub(p.v, vc))));
       const a = fit(zc, vc, h);
       const c = a && { vc, rho, box, a, crit: false };
-      if (c && tail(a, rho) <= tl / 4 && pts.every((p) => off(c, p) <= tl)) { c.e = tl; c.ib = ib; cells.push(c); return; }
+      if (c && tail(a, rho) <= tl / 4 && within(c, pts, tl)) { c.e = tl; c.ib = ib; cells.push(c); return; }
       if (h > hmin) { split(); return; }
       stats.failed++; failedAt.push([zc.re, zc.im, h]);
     };

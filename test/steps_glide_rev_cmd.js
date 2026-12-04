@@ -30,8 +30,10 @@
 //   built, so the colouring's lines are as crisp as the table's frame has them (#2921: no pixel of the frame but at most
 //   0.05 % differs from the table's by more than 6 levels, where the colour layer scaled up 10 times differs on 1.1 %),
 //   with the grid, the outlines, the cuts and the points (#2904) where the table's frame draws them (within 2 px: at most
-//   2 % otherwise, where the whole frame from before the zoom scaled to the camera reads at least 30 %); and a table that
-//   lands while a glide runs is taken into use once the glide has ended, not under it;
+//   2 % otherwise, where the whole frame from before the zoom scaled to the camera reads at least 30 %); the table in use
+//   reports its largest checked error (a share of its tolerance, Reversion's stats.maxErr), the zoom it serves follows (#3053:
+//   REV_STALE_PX px of it at most), and with it set to 1 it serves 4 times its scale, so a zoom in 10 times waits; and a table
+//   that lands while a glide runs is taken into use once the glide has ended, not under it;
 // - the table's index pruned (Reversion's prune, #2901): at s 90 and s 22.5, at u = 0.1 and 0.9, the frame drawn by the
 //   pruned table is the unpruned table's (__cmwGlideRev({ prune: false })), byte for byte, both by REV, and the two
 //   tables' indexes list different numbers of references (the switch reached the worker: the prune drops cells from
@@ -343,7 +345,7 @@ await view(1440, 900, false, false);
     await ev(`__cmwSet('srcView', ${JSON.stringify(to)}), 1`);
     // (and the points' paths chosen again for the view, which the wait leaves the page room for, and cross-faded in)
     const w1 = await settled({ only: true, max: 60000, until: `__cmwSteps().glide.view.s === ${to.s} && __cmwSteps().paths.chosen > ${c0} && ${DRAWN}` });
-    await settled({ only: true, max: 60000, until: `__cmwMorphCache().prev === 0 && ${DRAWN}` });
+    const fade = await settled({ only: true, max: 60000, until: `__cmwMorphCache().prev === 0 && ${DRAWN}` });
     const sw = await strokes('sw', () => DRAWN);
     const kw = await ev('__cmwGlideRev()');
     await ev('__cmwGlideRev({ hold: false }), 1');
@@ -356,7 +358,7 @@ await view(1440, 900, false, false);
       return __giStrokeDiff(__giScaled(M, k, (w / 2 - (w / 2) * k + (a.cx - b.cx) * b.s) * d, (h / 2 - (h / 2) * k - (a.cy - b.cy) * b.s) * d), window.__gi.sf); })()`);
     const kf = await ev('__cmwGlideRev()'), newt = await ev('window.__newtN');
     // (every wait met: the frames each grab and the bare switches asked for, and the view's own table, not k0's, landed)
-    const waits = { w1: w1.ok, sb, sw, landed: landed.ok, sf, newKey: kf.key > 0 && kf.key !== k0 };
+    const waits = { w1: w1.ok, fade: fade.ok, sb, sw, landed: landed.ok, sf, newKey: kf.key > 0 && kf.key !== k0 };
     // (the frame drawn meanwhile and the table's, strokes included, differing by more than 6 levels in a channel: the
     // colouring's lines, as soft or as crisp as the layer or the table draws them)
     const nd = await ev('(() => { const A = window.__gi.sw1, B = window.__gi.sf1; return { n: __giDiffN(A, B, 6), of: A.W * A.H }; })()');
@@ -377,6 +379,11 @@ await view(1440, 900, false, false);
   await settled({ max: 180000, until: `__cmwGlideRev().key > 0 && !__cmwGlideRev().busy && __cmwSteps().invWarm && ${DRAWN}` });
   await at(0.9);
   const k0 = (await ev('__cmwGlideRev()')).key;
+  // (the table in use reports its largest checked error, and the zoom it serves follows: at most REV_STALE_ZOOM, and REV_STALE_PX
+  // px of that error at the zoom; the 100 times below are within it)
+  const cur0 = (await ev('__cmwGlideRev()')).cur;
+  info['table in use, checked error'] = cur0;
+  ok('Γ\'s table in use reports its largest checked error, above 0 and at most 1 of its tolerance, and serves 100 times its scale', !!cur0 && cur0.maxErr > 0 && cur0.maxErr <= 1 && cur0.staleZoom >= 100 && 9000 <= cur0.scale * cur0.staleZoom, cur0);
   await ev('__cmwGlideRev({ hold: true }), 1');
   // (the view centred on w = Γ(0.9), 1.0686, where the disc's rim and the colouring's lines cross the window)
   await ev(`__cmwSet('srcView', { cx: 1.0686, cy: 0, s: 9000 }), 1`);
@@ -388,6 +395,28 @@ await view(1440, 900, false, false);
   const nd = await ev('(() => { const A = window.__gi.zs, B = __giGrab(); return { n: __giDiffN(A, B, 6), of: A.W * A.H }; })()');
   info['zoomed in 100 times, at the rim'] = { k0, w: w.ok, landed: landed.ok, kw: { key: kw.key, busy: kw.busy, awaiting: kw.awaiting }, nd };
   ok('held at u = 0.9 and zoomed in 100 times at the disc\'s rim: no wait, the table in use draws the frame, which differs from the landed table\'s by more than 6 levels on at most 0.05 % of its pixels', w.ok && landed.ok && !kw.awaiting && kw.key === k0 && kw.busy && nd.of > 100000 && nd.n <= 0.0005 * nd.of, info['zoomed in 100 times, at the rim']);
+}
+// ---- a table whose checked error is at its tolerance serves little zoom while the view's table is built (#3053) ----
+{
+  const ns = 'grevM' + Date.now();
+  await loadView('steps', ns, { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9, ci: 0, visible: true }], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s: 90 } });
+  await ready();
+  await ev(HELP);
+  await ev(`__cmwSteps({ scope: 'in' }), 1`);
+  await park(0);
+  await settled({ max: 180000, until: `__cmwGlideRev().key > 0 && !__cmwGlideRev().busy && __cmwSteps().invWarm && ${DRAWN}` });
+  await at(0.9);
+  const k0 = (await ev('__cmwGlideRev()')).key;
+  // (the checked error set to 1, a cell at its tolerance: the table serves 4 times its scale, REV_STALE_PX / REV_TOL, so a zoom in
+  // 10 times, which the table of error 0.04 serves, waits on the kept layer)
+  const set = (await ev('__cmwGlideRev({ maxErr: 1, hold: true }).cur')).staleZoom;
+  await ev(`__cmwSet('srcView', { cx: 0, cy: 0.5, s: 900 }), 1`);
+  const w = await settled({ only: true, max: 60000, until: '__cmwGlideRev().awaiting && __cmwGlideRev().awaitN > 0' });
+  const kw = await ev('__cmwGlideRev()');
+  await ev('__cmwGlideRev({ hold: false }), 1');
+  const landed = await settled({ max: 180000, until: `(() => { const k = __cmwGlideRev(); return k.key > 0 && k.key !== ${k0} && !k.fading && !k.awaiting; })() && ${DRAWN}` });
+  info['checked error at the tolerance'] = { k0, set, w: w.ok, landed: landed.ok, awaiting: kw.awaiting, awaitN: kw.awaitN, key: kw.key };
+  ok('a table whose checked error is at its tolerance (maxErr 1) serves 4 times its scale: zoomed in 10 times while the view\'s table is built, the frame waits on the kept layer, and the view\'s table lands', set === 4 && w.ok && kw.awaiting && landed.ok, info['checked error at the tolerance']);
 }
 // ---- the table's index pruned (#2901): the frames are the unpruned index's, byte for byte ----
 // (each index leaf lists only the cells that can hold its values' preimages, Reversion's prune: every value finds the same

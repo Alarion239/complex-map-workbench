@@ -6,7 +6,7 @@
 // dragging a parameter or a branch cut never forces a recompile.
 // glsl`…`: a template of GLSL source (#2037). At run time it is the template as written, its strings joined with the
 // values between them as an untagged template joins them; the tag marks its text as GLSL for the published build, whose
-// strip (tools/strip_js.js) drops each line's `//` comment from it (GLSL has no strings: every `//` there starts a
+// strip (tools/strip_js.js) drops each line's `//` comment and indentation (GLSL has no strings: each `//` starts a
 // comment), keeping each line, so a shader's compile errors keep their line numbers. src/gl/ takes it from here
 const glsl = (s, ...v) => {
   let t = s[0];
