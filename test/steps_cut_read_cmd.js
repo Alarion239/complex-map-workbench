@@ -92,11 +92,10 @@ const CUTS = [
 const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const PD = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'pixel_diff.js'), 'utf8')), REF = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'sheet_ref.js'), 'utf8'));
 const names = exampleNames();
-// (the frame kept once the programs are linked (a chain's carried programs link in up to a minute or two on a software
-// renderer) and it is still)
-// (a frame kept once the redraw the change asked for has run, the steps view's fix-up of the shapes' meshes is in
-// (__cmwSvFixed()) and it is still: a mesh frame read before the fix-up lands is the frame without it, which a glide draws
-// in motion, and at opacity 1 its seam is not the blend there, #3108)
+// (the frame kept once the redraw the change asked for has run, the programs are linked (a chain's carried programs link
+// in up to a minute or two on a software renderer), the steps view's fix-up of the shapes' meshes is in (__cmwSvFixed())
+// and it is still: a mesh frame read before the fix-up lands is the frame without it, which a glide draws in motion, and
+// at opacity 1 its seam is not the blend there, #3108)
 const keep = async (what, tag) => {
   await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
   await settled({ max: 120000, until: '__cmwSvFixed()' });
