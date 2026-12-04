@@ -3436,7 +3436,7 @@
     let left = {};
     try { left = { poles: svPolesLeft(), ring: svRingLeft() || svPreLeft(true), meshes: svMeshNext() }; } catch (e) { left = {}; }
     parts.programs = GLR.progStatus(homAll() ? [3] : [1], noCarry);
-    parts.warm = { done: !svWarmHold && svWarmSig === chainSig[nSteps()] && !held('warm') ? 1 : 0, total: derivIn(0, 1) || noCarry ? 0 : 1, whole: true };
+    parts.warm = { done: !noCarry && !svWarmHold && svWarmSig === chainSig[nSteps()] && !held('warm') ? 1 : 0, total: derivIn(0, 1) || noCarry ? 0 : 1, whole: true };
     for (const k of ['poles', 'ring', 'meshes']) parts[k] = { done: left[k] || held(k) ? 0 : 1, total: 1 };
     if (['L', 'R'].some((r) => paneGl[r] && paneGl[r].rept)) parts.rept = { done: 0, total: 1, whole: true };
     if (svRedrawDue || held('redraw')) parts.redraw = { done: 0, total: 1, whole: true };

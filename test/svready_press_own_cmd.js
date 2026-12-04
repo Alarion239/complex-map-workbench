@@ -10,6 +10,9 @@
 //   programs were still not linked when it arrived;
 // - slow path, ▶ then pressed on plane 1, the carried meshes' programs still held: the play waits (a play may draw the
 //   carried meshes: later glides do), and once they are let go it starts;
+// - slow path, nothing held: once every program has linked and the carried meshes' warm draw is made (the full count
+//   ready), the count for a press from plane z (__cmwSteps().readyNext) is ready too, and › glides to plane 1 within
+//   PRESS_MS;
 // - fast path (?slowlinks=0), the control: › pressed while the carried meshes' programs are held waits for them (no glide
 //   within HELD_MS), and glides to plane 1 once they are let go.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
@@ -86,6 +89,18 @@ try {
     info.playWent = went;
     ok('slow path: once they are let go, the play starts, with them linked', !!went.play && went.carryLinked === true, went);
     await ev('(__cmwSteps({ play: false }), 1)');
+  }
+  // the slow path with nothing held: a press once all has linked and been warmed
+  {
+    await open(true);
+    await ev('(GLR.holdLinks(false), 1)');
+    const quiet = await waitFor(`GLR.pendingLinks === 0 && ${CARRY_LINKED} && __cmwSteps().ready.ready`, READY_MS);
+    const at = await ev('(() => { const s = __cmwSteps(), p = (r) => Object.fromEntries(Object.entries(r.parts).map(([k, v]) => [k, [v.done, v.total]])); return { ready: s.ready.ready, next: s.readyNext.ready, nextParts: p(s.readyNext) }; })()');
+    await ev('(__cmwSteps({ go: 1 }), 1)');
+    const arrived = await waitFor(atPlane1, PRESS_MS);
+    info.settled = Object.assign({ quiet, arrived }, at);
+    ok('slow path, nothing held: once all has linked and the carried meshes are warmed, a press\'s own count is ready', quiet && at.next === true, info.settled);
+    ok(`slow path, nothing held: then › glides to plane 1 within ${PRESS_MS} ms`, arrived === true, info.settled);
   }
   // the fast path: the press waits for the carried meshes' programs
   {
