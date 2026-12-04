@@ -372,7 +372,6 @@ vec2 W(float k, vec2 s) { return mapL(s); }
   // A lattice point on an edge shared by two base triangles is computed by the same expression from both sides
   // (endpoints in a canonical order), so neighbouring sub-triangles meet without cracks at any zoom.
   const BARY = `
-float onBase(vec2 a, vec2 b) { return (a.y == 0.0 && b.y == 0.0) || (a.x == 0.0 && b.x == 0.0) || (a.x + a.y == 1.0 && b.x + b.y == 1.0) ? 1.0 : 0.0; }
 vec2 edgePt(vec2 P, vec2 Q, float t) {
   bool sw = Q.x < P.x || (Q.x == P.x && Q.y < P.y);
   vec2 a = sw ? Q : P, b = sw ? P : Q;
