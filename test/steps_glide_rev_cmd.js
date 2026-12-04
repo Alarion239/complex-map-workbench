@@ -343,6 +343,8 @@ await view(1440, 900, false, false);
     await ev(`__cmwSet('srcView', ${JSON.stringify(to)}), 1`);
     // (and the points' paths chosen again for the view, which the wait leaves the page room for, and cross-faded in)
     const w1 = await settled({ only: true, max: 60000, until: `__cmwSteps().glide.view.s === ${to.s} && __cmwSteps().paths.chosen > ${c0} && ${DRAWN}` });
+    // (a floor of 400 ms, a bounded wait and not a control: the points' paths chosen for the view cross-fade in over the old
+    // set (mfCache.prev, 06-deformation.js) and nothing reports the fade's end)
     await settled({ only: true, floor: 400, max: 60000, until: DRAWN });
     const sw = await strokes('sw', () => DRAWN);
     const kw = await ev('__cmwGlideRev()');
