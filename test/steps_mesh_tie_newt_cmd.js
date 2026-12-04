@@ -12,7 +12,8 @@
 // off-centre ones, whose sheets cannot tie, are not: they draw each mesh once.
 // The resolve ties only sheets z³'s rotation carries into each other (#2208): drawn again with the band's floor raised to
 // BAND_WIDE units of the key (__cmwSteps({ tieBand })), the tied frames change in at most BAND_DIFF_MAX of the pane's pixels,
-// so sheets whose keys are merely near stay in the key's order wherever the band reaches.
+// so sheets whose keys are merely near stay in the key's order wherever the band reaches (the frame at rest is read once the
+// pre-mapped meshes have taken over: the tessellated frame they replace differs from theirs over a quarter of the pane, #3051).
 // The control: z³ then 1 z at rest on plane 2, the same ties drawn by the inverse pass (which orders keys within its band
 // by the tie order, Inverse.order), is smooth by the same measure: at most SMOOTH_MAX of its points are rough.
 // At rest the pre-mapped meshes (SphereMeshes) take over once built (__cmwSteps().carryPre): their frame is as smooth
@@ -59,7 +60,11 @@ const redrawBand = async (band) => {
   await ev(`__cmwSteps({ tieBand: ${band} }); 1`);
   await settled({ max: DRAWN_WAIT, until: `__cmwSteps().resolved > ${r0} && ${DRAWN}` });
 };
-const bandShift = async () => {
+// (after: a condition frame A waits for, the work that lands late at rest: the pre-mapped meshes take over from the tessellated
+// ones once built (#3051), and a frame read before that, drawn again after it, changes over a quarter of the pane whatever the
+// band; null when it never holds, a row that fails)
+const bandShift = async (after) => {
+  if (after && !(await settled({ max: PRE_WAIT, until: `${after} && ${DRAWN}` })).ok) return null;
   await ev(PIX);
   await ev('(window.__mtA = __mtPx(), 1)');
   await redrawBand(BAND_WIDE);
@@ -75,7 +80,7 @@ const restFrame = async (cx, steps) => {
   await toPlane(2);
   await settled({ max: REST_WAIT, until: '!!__cmwSteps().rest && __cmwSteps().rest.a === 2' });
   const rest = await ev('(() => { const r = __cmwSteps().rest; return r && { a: r.a, path: r.path }; })()');
-  return Object.assign({ rest, resolved: await ev('__cmwSteps().resolved') }, await rough(), cx === 0 && !steps ? { wide: await bandShift() } : {});
+  return Object.assign({ rest, resolved: await ev('__cmwSteps().resolved') }, await rough(), cx === 0 && !steps ? { wide: await bandShift('__cmwSteps().carryPre > 0') } : {});
 };
 // the glide from plane 1 to 2, a step at a time, frozen past FREEZE_X, the window's centre at cx
 const glideFrame = async (cx) => {
