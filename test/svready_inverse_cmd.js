@@ -88,7 +88,7 @@ const nPlanes = await ev('__cmwSteps().planes.length'), pressAt = await ev('perf
 const atPress = await ev('(() => { const q = __cmwSteps(); return { planes: q.planes, glides: q.invGlides, inv: q.ready.parts.inverse }; })()');
 await ev(`(__cmwSteps({ go: ${GO_LAST} }), 1)`);
 const played = await settled({ max: PLAY_MS, only: true, until: `!__cmwSteps().moving && __cmwSteps().x === ${nPlanes - 1}` });
-const linked = await ev(`GLR.profile().filter((x) => x.inv && x.t0 > ${pressAt}).map((x) => x.key)`), linkedAt = await ev(`GLR.profile().filter((x) => x.inv && x.t0 > ${pressAt}).map((x) => [Math.round(x.t0 - ${pressAt}), Math.round(x.ms)])`);
+const linked = await ev(`GLR.profile().filter((x) => x.inv && x.t0 > ${pressAt}).map((x) => x.key)`), linkedAt = await ev(`GLR.profile().filter((x) => x.inv).map((x) => [Math.round(x.t0 - ${pressAt}), Math.round(x.ms), x.fs])`);
 const before = await ev(`GLR.profile().filter((x) => x.inv && x.t0 <= ${pressAt}).length`);
 info.play = { full, played, nPlanes, linked, linkedAt, before, atPress };
 ok('Play from plane 0 once ready reads true: inverse programs were linked before the press (control)', before > 0, info.play);
