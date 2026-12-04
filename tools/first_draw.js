@@ -18,14 +18,16 @@
 // Per pass, in ms from navigation:
 // - the page: its bytes as sent (encodedBodySize) and received (responseEnd); DOMContentLoaded's end (dcl);
 // - the app's script (the trace's largest EvaluateScript): its start and length, and in it V8's ParseProgram and
-//   CompileScript (which holds the parse); V8's lazy compiles before the first draw (V8.CompileCode outside the script's evaluation);
+//   CompileScript (which holds the parse) and V8.CompileCode (the lazy compiles of the script's own top-level run); V8's lazy
+//   compiles after it, before the first draw (V8.CompileCode outside the script's evaluation);
 // - the DOMContentLoaded handler (the app's init): its wall time and its thread's CPU time (the rest is the main thread
-//   blocked: a sync call to the GPU process, such as getContext's);
+//   blocked or descheduled: a sync call to the GPU process, such as getContext's, or another process on the CPU);
 // - getContext('webgl2') (each call's own time) and the canvas size setters over 2 ms (a resize that waits on the GPU
 //   process), both timed in the page;
 // - the first WebGL draw call (drawArrays*, drawElements*) and its own time; the WebGL calls' time before it, the
 //   compile and link calls (compileShader, linkProgram, their parameter and log reads, useProgram) apart;
-// - the animation frame that holds the first draw: its start, and its wall and CPU time up to the draw;
+// - the animation frame that holds the first draw: its start, its wall time up to the draw, and an estimate of its CPU time
+//   up to the draw (the frame's CPU time times the share of its wall time before the draw);
 // - long tasks before the first draw (their part before it); the V8 CPU profile's top functions before it, by self and by inclusive time;
 // - on the test page, the left pane's first frame drawn (first_visit's "first picture drawn": __cmwPaneStatus('L').t).
 // Then a table of each column's median over the rounds, cold and warm.
@@ -134,16 +136,22 @@ function traceOf(events, url, firstAt) {
   const sum = (list) => ms(list.reduce((s, e) => s + (e.dur || 0), 0));
   const script = main.filter((e) => e.name === 'EvaluateScript').sort((a, b) => b.dur - a.dur)[0] || null;
   const before = main.filter((e) => e.ts <= until);
-  const v8 = (name, inScript) => sum(before.filter((e) => e.name === name && (!script || inside(e, script) === inScript)));
+  // V8's events of a name inside the app's script (inScript) or outside it, each counted once: none inside another of its
+  // name, and V8.CompileCode none inside CompileScript (whose compile can hold it)
+  const v8 = (name, inScript) => {
+    const of = before.filter((e) => e.name === name && (!script || inside(e, script) === inScript));
+    const outer = before.filter((e) => e.name === 'V8.CompileScript');
+    return sum(of.filter((e) => !of.some((f) => f !== e && inside(e, f)) && (name !== 'V8.CompileCode' || !outer.some((f) => inside(e, f)))));
+  };
   const dcl = main.find((e) => e.name === 'EventDispatch' && e.args && e.args.data && e.args.data.type === 'DOMContentLoaded') || null;
   const raf = main.filter((e) => e.name === 'FireAnimationFrame' && e.ts <= until && e.ts + e.dur >= until)[0] || null;
   return {
     origin: o, until, pid, tid,
-    script: script && { at: ms(script.ts - o), ms: ms(script.dur), parse: v8('V8.ParseProgram', true), compile: v8('V8.CompileScript', true) },
+    script: script && { at: ms(script.ts - o), ms: ms(script.dur), parse: v8('V8.ParseProgram', true), compile: v8('V8.CompileScript', true), lazy: v8('V8.CompileCode', true) },
     lazyCompile: v8('V8.CompileCode', false),
     init: dcl && { at: ms(dcl.ts - o), ms: ms(dcl.dur), cpu: ms(dcl.tdur || 0) },
     frame: raf && { at: ms(raf.ts - o), toDraw: ms(until - raf.ts), cpu: ms((raf.tdur || 0) * Math.min(1, (until - raf.ts) / raf.dur)) },
-    layout: sum(before.filter((e) => e.name === 'Layout')), gc: sum(before.filter((e) => /^(MinorGC|MajorGC|V8\.GC_SCAVENGER|V8\.GC_MARK_COMPACTOR)$/.test(e.name))),
+    layout: sum(before.filter((e) => e.name === 'Layout')), gc: sum(before.filter((e) => /^(MinorGC|MajorGC)$/.test(e.name))),
   };
 }
 
@@ -193,16 +201,18 @@ const COLS = [
   ['app script: EvaluateScript', (r) => r.script && r.script.ms],
   ['… V8 ParseProgram', (r) => r.script && r.script.parse],
   ['… V8 CompileScript (its parse included)', (r) => r.script && r.script.compile],
-  ['V8 lazy compiles before the draw', (r) => r.lazyCompile],
+  ['… V8 CompileCode (its top-level run\'s lazy compiles)', (r) => r.script && r.script.lazy],
+  ['V8 lazy compiles after the script, before the draw', (r) => r.lazyCompile],
   ['init (DOMContentLoaded handler): wall', (r) => r.init && r.init.ms],
   ['… its CPU', (r) => r.init && r.init.cpu],
   ['getContext(webgl2), first call', (r) => (r.getContext[0] ? r.getContext[0][2] : null)],
   ['canvas size setters over 2 ms', (r) => Math.round(r.sizeSet.reduce((s, x) => s + x[3], 0))],
   ['first frame up to the draw: wall', (r) => r.frame && r.frame.toDraw],
-  ['… its CPU', (r) => r.frame && r.frame.cpu],
+  ['… its CPU (pro-rata estimate)', (r) => r.frame && r.frame.cpu],
   ['WebGL calls before the draw (not compile/link)', (r) => r.gl.ms],
   ['compile and link calls before the draw', (r) => r.gl.compileLink],
   ['Layout before the draw', (r) => r.layout],
+  ['GC before the draw (MinorGC, MajorGC)', (r) => r.gc],
   ['long tasks before the draw', (r) => Math.round(r.long.reduce((s, x) => s + x[1], 0))],
 ];
 const median = (xs) => { const v = xs.filter((x) => Number.isFinite(x)).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
@@ -229,7 +239,7 @@ const median = (xs) => { const v = xs.filter((x) => Number.isFinite(x)).sort((a,
         const s = r.script || {}, n = r.init || {}, f = r.frame || {};
         console.log(`[first_draw] ${r.label}: ${r.renderer}${r.traceMissing ? ' (no trace)' : ''}`);
         console.log(`  first draw ${r.firstDraw} (${r.firstCall[0]}${r.paneL != null ? `; left pane's first frame ${r.paneL}` : ''}); page ${r.nav.bytes} B at ${r.nav.responseEnd}, DOMContentLoaded ${r.nav.dcl}`);
-        console.log(`  script at ${s.at}: ${s.ms} ms (parse ${s.parse}, compile ${s.compile}); lazy compiles ${r.lazyCompile}; init ${n.ms} ms (CPU ${n.cpu}); getContext ${r.getContext.map((x) => x[2]).join(', ')} ms; size setters ${r.sizeSet.map((x) => `${x[0]} ${x[3]}`).join(', ') || 'none'}; first frame to the draw ${f.toDraw} ms (CPU ${f.cpu})`);
+        console.log(`  script at ${s.at}: ${s.ms} ms (parse ${s.parse}, compile ${s.compile}, lazy ${s.lazy}); lazy compiles after ${r.lazyCompile}; init ${n.ms} ms (CPU ${n.cpu}); getContext ${r.getContext.map((x) => x[2]).join(', ')} ms; size setters ${r.sizeSet.map((x) => `${x[0]} ${x[3]}`).join(', ') || 'none'}; first frame to the draw ${f.toDraw} ms (CPU ${f.cpu})`);
         if (r.cpu) console.log(`  CPU self: ${r.cpu.self.slice(0, 6).map((x) => `${x[0]} ${x[1]}`).join(', ')}`);
       }
       fs.rmSync(profile, { recursive: true, force: true });
