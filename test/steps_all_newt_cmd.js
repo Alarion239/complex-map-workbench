@@ -5,7 +5,8 @@
 // with its reason. Colour from z, Everywhere.
 //  - same as a step at a time: [1 z, f] all at once at u is [f] a step at a time at u (the first step the identity at
 //    every t), on all but SAME_MAX of the pane, for f = z⁵ + z (its Newton op finds every root) and inverse Joukowski
-//    (seeded by its exact inverse at t = 1); both frames the inverse pass's, the All-at-once one's ops holding NEWT;
+//    (seeded by its exact inverse at t = 1); both frames the inverse pass's, the All-at-once one's ops holding NEWT; each
+//    frame read once it holds still (still(): two reads one picture to DIFF_TOL);
 //  - composed, Newton last: [Cayley, z⁵ − 2z + 1] past u = 0.3 and 0.6 is the inverse pass's, all at once, and the frame
 //    just short of the last plane is the plane at rest on all but ARRIVE_MAX of the pane;
 //  - every zoom: that span's frame at u = 0.6 at the phone's view, at the source scale and at ZOOM times it, both the
@@ -16,14 +17,14 @@
 //    z's as u -> 0, as it meets w₂'s as u -> 1;
 //  - no carried frame between the planes: every frame a glide of [1 z, z⁵ + z] draws between them is the inverse pass's;
 //  - the globe: [1 z, z⁵ + z] all at once on the globe is drawn by the path [z⁵ + z]'s glide a step at a time takes there;
-//  - controls that keep the carried meshes, each with its reason: [Γ, 1 z] (Everywhere under a Newton inverse with
+//  - controls that keep the carried meshes, each with its reason: [1 z, Γ] (Everywhere under a Newton inverse with
 //    neither seeds nor every root, as Γ's glide a step at a time), and [z⁵ + z, Cayley] (its Newton op is not the first
 //    inverted: a Newton step before the span's last).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
-const { grab, keep, compareKept, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const { grab, snap, keep, compareKept, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const { CAP } = process.mainModule.require(path.join(DIR, '..', '..', 'tools', 'glide_frames.js'));
 const MUL = (c) => ({ type: 'mul', params: { c }, on: true }), POLY = (co) => ({ type: 'poly', params: { co }, on: true });
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true }, IJOUK = { type: 'ijouk', params: {}, on: true };
@@ -72,6 +73,16 @@ const frozenPast = async (from, to, x, fine = null) => {
   return rec();
 };
 const inverse = (g) => g.all && g.mode === 3 && !!g.rec && g.rec.all && g.rec.path === 'inverse';
+// a frame of a glide held on the frozen clock, kept as tag once two reads STILL_MS apart are one picture (no pixel over
+// DIFF_TOL apart): the frozen clock still moves x by about 1e-11 a frame, and a frame through a Newton op redrawn there
+// differs from the last by a level of a channel at a few pixels, a step's glide as a span's, so grab's two equal reads
+// never come
+const STILL_MS = 150;
+const still = async (tag) => {
+  await snap(tag + '~'); await new Promise((r) => setTimeout(r, STILL_MS)); await snap(tag);
+  const d = await compare(tag + '~', tag);
+  return !!d && d.frac === 0;
+};
 // the left pane's specks now (tools/glide_frames.js's count, on the pane's full canvas)
 const specks = async () => { await ev(CAP); return ev('(__gf.fr = [], __gf.prev = null, __gf.grab(false), __gf.fr[0].specks)'); };
 await view(1200, 800, false, false);
@@ -81,7 +92,7 @@ for (const c of SAME) for (const u of SAME_U) {
   await open([MUL('1'), c.f], c.s, true);
   const g = await frozenPast(0, 2, 2 * u);
   ok(`${tag}: [1 z, f] all at once: a frame between the planes, the inverse pass's, through f's Newton op`, inverse(g) && Array.isArray(g.rec.ops) && g.rec.ops.includes('NEWT'), g);
-  ok(`${tag}: the All-at-once frame settles`, await grab('A'), null);
+  ok(`${tag}: the All-at-once frame holds still`, await still('A'), null);
   await keep('A');
   // (the span's progress is x / 2; step 2 runs at that time, step 1 is the identity)
   const at = g.x / 2;
@@ -90,7 +101,7 @@ for (const c of SAME) for (const u of SAME_U) {
   await settled({ max: DRAWN_WAIT, until: `Math.abs(__cmwSteps().x - ${at}) < 1e-12 && ${drawn}` });
   const h = await rec();
   ok(`${tag}: [f] a step at a time at the same u: the inverse pass's frame`, h.mode === 1 && !!h.rec && h.rec.path === 'inverse' && Math.abs(h.rec.u - at) < 1e-9, h);
-  ok(`${tag}: the step-at-a-time frame settles`, await grab('B'), null);
+  ok(`${tag}: the step-at-a-time frame holds still`, await still('B'), null);
   await keep('B');
   const d = compareKept('A', 'B');
   info[tag] = { g, h, d };
@@ -107,7 +118,7 @@ for (const c of SAME) for (const u of SAME_U) {
     ok(`${c.name} u ${u}: a frame between the planes, all at once, the inverse pass's`, inverse(g), g);
   }
   const g = await frozenPast(0, n, NEAR_END * n);
-  ok(`${c.name}: the frame short of the last plane settles`, await grab('E'), null);
+  ok(`${c.name}: the frame short of the last plane holds still`, await still('E'), null);
   const d = await compare('E', 'RN');
   info[`${c.name} arrive`] = { g, frac: d && d.frac };
   ok(`${c.name}: the frame short of the last plane is the inverse pass's`, inverse(g) && g.x < n, g);
@@ -132,7 +143,7 @@ await view(PHONE[0], PHONE[1], false, true);
   ok('down: plane z at rest settles', await grab('R0'), null);
   const g = await frozenPast(n, 0, DOWN_NEAR_X, DOWN_FINE_X);
   ok(`down: the glide from w₂ is frozen short of z, the inverse pass's`, inverse(g) && g.x < DOWN_FINE_X && g.x > 0, g);
-  ok('down: its frame settles', await grab('D'), null);
+  ok('down: its frame holds still', await still('D'), null);
   const d = await compare('D', 'R0');
   info.down = { g, frac: d && d.frac };
   ok(`down: the glide's last frame is z, the plane it lands on (at most ${DOWN_MAX * 100} % of the pane apart)`, !!d && d.frac <= DOWN_MAX, info.down);
@@ -168,10 +179,10 @@ await view(1200, 800, false, false);
 }
 // ---- controls: the carried meshes, with their reasons ----
 {
-  const n = await open([{ type: 'gamma', params: {}, on: true }, MUL('1')], 90, true);
+  const n = await open([MUL('1'), { type: 'gamma', params: {}, on: true }], 90, true);
   const g = await frozenPast(0, n, 0.5 * n);
   info.gamma = g;
-  ok("[Γ, 1 z]: the carried meshes draw it, as Γ's glide a step at a time Everywhere (neither seeds nor every root)", g.all && g.mode === 3 && !!g.rec && g.rec.path === 'mesh' && /neither seeds nor every root/.test(g.rec.reason || ''), g.rec);
+  ok("[1 z, Γ]: the carried meshes draw it, as Γ's glide a step at a time Everywhere (neither seeds nor every root)", g.all && g.mode === 3 && !!g.rec && g.rec.path === 'mesh' && /neither seeds nor every root/.test(g.rec.reason || ''), g.rec);
 }
 {
   const n = await open([P5, CAYLEY], 80, true);
