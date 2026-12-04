@@ -14,7 +14,7 @@
   //   no sample in the view (the ray at angle pi when there is none). No cell straddles it;
   // - its rings: from the box's nearest point to c out past its farthest corner (the box and c alone), and for a box
   //   about c on in to c (an octave a ring, at most SV_LP_IN) to a ring the map lands within a pixel, the disc inside it
-  //   held by the grid; its angles: those of the samples that land in the view (a quarter wider each way), a sample's
+  //   held by the grid (a ring the map has no image for on the way leaves the box its uniform mesh); its angles: those of the samples that land in the view (a quarter wider each way), a sample's
   //   step wider each way, within the turn from the seam, a hair inside it (SV_LP_EPS);
   // - its cells from the zoom: a step of log r and of angle that the map lands SV_LP_PX of the view's pixels long, at the
   //   SV_LP_Q quantile of the samples' rates (the lesser of the outward and the anticlockwise step's, over the step), at
@@ -127,12 +127,14 @@
     const r2 = lo * Math.exp(NI * dl);
     // (its rings from the box's nearest point to past its farthest corner; a box about c goes on in to c, an octave a ring
     // (at most SV_LP_IN), to a ring whose samples land within a pixel of each other, the disc inside it the map's
-    // picture of about a point, and so held by the grid (inner); a ring with a sample the map has no image for stops it
-    // short)
+    // picture of about a point, and so held by the grid (inner); a walk that ends at SV_LP_IN short of it leaves the disc
+    // inside r1 to the whole plane's mesh, whose triangles there svPreLpAll keeps (svLpHolds holds no part inside r1
+    // without inner); a ring with a sample the map has no image for, which the map and the box alone decide, leaves the
+    // box its uniform mesh)
     for (let m = 1; svLpDist(c, b) === 0 && m <= SV_LP_IN && !inner; m++) {
       const r = lo * Math.pow(2, -m), q = [];
       for (let j = 0; j < NJ; j++) q.push(at(r, ang(j)));
-      if (q.some((p) => !p)) break;
+      if (q.some((p) => !p)) return null;
       r1 = r;
       inner = Math.hypot(Math.max(...q.map((p) => p.re)) - Math.min(...q.map((p) => p.re)), Math.max(...q.map((p) => p.im)) - Math.min(...q.map((p) => p.im))) * v.s < 1;
       yield;
