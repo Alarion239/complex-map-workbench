@@ -144,7 +144,7 @@ for (const t of TYPES) {
   const con0 = ctx.console.info;
   ctx.console.info = () => {};
   // (lag readings: one 33.3 ms interval, a missed vsync, then two of 16.7 ms, over and over)
-  const lag = (g, n, k = 'w', every = 3, t0 = 0) => { let r; for (let i = 0; i < n; i++) r = g.frame('L', { key: k, motion: true, inverse: true, gpuMs: null, intervalMs: i % every === 0 ? 33.3 : 16.7, t: t0 + i }); return r; };
+  const lag = (g, count, k = 'w', every = 3, t0 = 0) => { let r; for (let i = 0; i < count; i++) r = g.frame('L', { key: k, motion: true, inverse: true, gpuMs: null, intervalMs: i % every === 0 ? 33.3 : 16.7, t: t0 + i }); return r; };
   const opts = { maxLevel: 1, window: { d: 3, w: 12 } };
   check('guard: without a window, a missed vsync every third frame never halves (never 3 in a row)', lag(GLR.CostGuard({ maxLevel: 1 }), 120).level === 0);
   const g = GLR.CostGuard(opts);
