@@ -826,7 +826,7 @@
     u1i(Q, 'uKPos', KPOS_UNIT);
     if (!k) return;
     const w = k.win, sing = (k.sing || []).slice(0, 4), sv = new Float32Array(12);
-    sing.forEach((p, i) => { sv[3 * i] = p.re; sv[3 * i + 1] = p.im; sv[3 * i + 2] = Inverse.keyW(p); });
+    sing.forEach((p, i) => { sv[3 * i] = p.re; sv[3 * i + 1] = p.im; sv[3 * i + 2] = p.w === undefined ? 1 : p.w; });
     u4f(Q, 'uKWin', w.x0, w.y0, w.x1, w.y1); u2f(Q, 'uKR', k.R, k.rs);
     if (Q.loc.uKSing) gl.uniform3fv(Q.loc.uKSing, sv);
     u1i(Q, 'uKSingN', sing.length);

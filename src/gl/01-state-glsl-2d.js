@@ -870,8 +870,7 @@ const float KEY_STEPS = 16384.0, KEY_DMAX = 63.0, KEY_SMAX = 68141.0;
 // the key s = KEY_STEPS ln(1 + D) of source point sa, and its tie order in [0, 0.999) (smaller in front)
 float preKeyS(vec2 sa, out float tie) {
   float D = log2(1.0 + length(sa - 0.5 * (uKWin.xy + uKWin.zw)) / uKR.x);
-  // (each point's term weighted by its w, uKSing[i].z, Inverse.keyW: 0 adds exactly nothing; the distance to a point's
-  // class modulo the key's period uKSingT, 0: none; Inverse.sheetKey's)
+  // (a point's term times its weight uKSing[i].z; its class modulo the period uKSingT, 0: none; Inverse.sheetKey's)
   float tt = dot(uKSingT, uKSingT);
   for (int i = 0; i < 4; i++) {
     if (i >= uKSingN) break;
