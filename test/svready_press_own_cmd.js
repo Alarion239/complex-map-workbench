@@ -31,10 +31,11 @@ const loaded = 'typeof __cmwSteps === "function" && !!window.GLR && GLR.ok && __
 // the carried meshes' programs linked (none of them is started by asking)
 const CARRY_LINKED = 'GLR.linked(GLR.carryNames(false), { mode: 1 })';
 // in the page: each program that begins linking, in order (sampled every few ms; a link reads pending for LINK_MS), as
-// 'inv' for an inverse program, 'carry' for a carried mesh's, else its name; and the glide's start: when __cmwSteps().anim
-// is first set, the programs then linking, and the carried meshes' state
+// 'inv' for an inverse program, 'carry' for a carried mesh's, else its name; the glide's start: when __cmwSteps().anim
+// is first set, the programs then linking, and the carried meshes' state; and whether a play has started (played, with
+// the carried meshes' state then: a play to the last plane may end between two reads of the page)
 const WATCH = `(() => {
-  const w = window.__poWatch = { seen: new Set(), order: [], start: null };
+  const w = window.__poWatch = { seen: new Set(), order: [], start: null, played: null };
   const carry = new Set(GLR.carryNames(false));
   w.timer = setInterval(() => {
     for (const p of GLR.pending()) if (!w.seen.has(p.id)) {
@@ -43,6 +44,7 @@ const WATCH = `(() => {
     }
     const s = __cmwSteps();
     if (s.anim && !w.start) w.start = { pending: GLR.pending().map((p) => p.id.split('|')[0]), carryLinked: ${CARRY_LINKED} };
+    if (s.play && !w.played) w.played = { carryLinked: ${CARRY_LINKED} };
   }, 4);
   return 1;
 })()`;
@@ -98,15 +100,15 @@ try {
     ok('slow path: the carried meshes\' programs were not linked when the glide began, nor when it arrived', !!w.start && w.start.carryLinked === false && w.carryLinked === false, { start: w.start, end: w.carryLinked });
     // ▶ on plane 1: the play waits for the carried meshes' programs, and starts once they land
     await ev('(__cmwSteps({ play: true }), 1)');
-    await waitFor('!!__cmwSteps().play', HELD_MS);
-    const held = await ev('(() => { const s = __cmwSteps(); return { play: s.play, moving: s.moving }; })()');
+    await waitFor('!!window.__poWatch.played', HELD_MS);
+    const held = await ev('(() => { const s = __cmwSteps(); return { played: window.__poWatch.played, moving: s.moving }; })()');
     info.playHeld = held;
-    ok(`slow path: ▶ with the carried meshes' programs held waits (no play within ${HELD_MS} ms)`, held.play === null && held.moving === true, held);
+    ok(`slow path: ▶ with the carried meshes' programs held waits (no play within ${HELD_MS} ms)`, held.played === null && held.moving === true, held);
     await ev('(GLR.holdLinks(false), 1)');
-    await waitFor('!!__cmwSteps().play', READY_MS);
-    const went = await ev(`(() => { const s = __cmwSteps(); return { play: s.play, carryLinked: ${CARRY_LINKED} }; })()`);
+    await waitFor('!!window.__poWatch.played', READY_MS);
+    const went = await ev('window.__poWatch.played');
     info.playWent = went;
-    ok('slow path: once they are let go, the play starts, with them linked', !!went.play && went.carryLinked === true, went);
+    ok('slow path: once they are let go, the play starts, with them linked', !!went && went.carryLinked === true, went);
     await ev('(__cmwSteps({ play: false }), 1)');
   }
   // the slow path with nothing held: a press once all has linked and been warmed
