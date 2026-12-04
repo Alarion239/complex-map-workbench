@@ -258,6 +258,7 @@ const VIEWS = {
   'steps_glide_preimage_cmd.js': steps({ pin: true }),   // (loadView('steps', …) asks for the view)
   'steps_glide_tie_arrive_cmd.js': steps(),
   'steps_glide_peel_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_glide_front_sheet_cmd.js': steps(),
   'steps_glide_copy_front_cmd.js': steps(),
   'steps_glide_colour_cmd.js': steps(),
   'steps_glide_bands_walk_cmd.js': steps(),
@@ -293,6 +294,7 @@ const VIEWS = {
   'sv_globe_net_cmd.js': steps({ pin: true }),
   'steps_play_cmd.js': steps(),
   'steps_play_camera_cmd.js': steps({ pin: true }),
+  'steps_rest_camera_cmd.js': steps(),
   'steps_ru_keys_cmd.js': steps(),
   'toast_keys_cmd.js': steps(),
   'phone_toast_bar_cmd.js': steps(),
