@@ -89,9 +89,10 @@
           return far || (x1 >= x0 && Math.max(x1 - x0, y1 - y0) * v.s < 1);
         };
         const K1 = Math.max(1, Math.floor(Math.log2(R / floor)));
-        // (read on plane src, from the circle a whole-plane cell across about c in, which the deep test found lands in the
-        // view: a circle far larger lands past a small view whatever the pole does, so the test does not hold from k = 0)
-        const k0 = src ? Math.min(K1, Math.max(0, Math.floor(Math.log2(R / ((w.x1 - w.x0) / 80))))) : 0;
+        // (read on plane src, or where the deep test found the circle a whole-plane cell across about c lands in the view,
+        // from that circle in: a circle far larger can land past the view while the disc inside it does not, a pole's on
+        // plane src or a logarithm's branch point beside clipWin's edge, so the test does not hold from k = 0)
+        const k0 = src || deep ? Math.min(K1, Math.max(0, Math.floor(Math.log2(R / ((w.x1 - w.x0) / 80))))) : 0;
         k1 = kq(k0 + (yield* svLeastK((k) => inner(k0 + k), K1 - k0)), K1);
       }
       m = { polar: true, c: [o.re, o.im], k1, k2, ring };
