@@ -3486,8 +3486,8 @@
   let svWarmSig = null, svWarmAt = 0;
   // (the chain whose warm draw waits for its fence: a second call meanwhile draws it no second time)
   let svWarmFlushing = null;
-  // (t0: when an edit last changed the chain, svChainChangedAt)
-  function svWarmCarry(n, t0 = performance.now()) {
+  // (t0: when an edit last changed the chain, svChainChangedAt; 0 for none)
+  function svWarmCarry(n, t0) {
     const sig = chainSig[nSteps()];
     if (svWarmSig === sig || svWarmFlushing === sig || n > SV_WARM_TRIES || !GLR.ok || !GLR.drawRegion || nSteps() < 1 || derivIn(0, 1)) return;
     svWarmWhenIdle(svWarmCarry, n, t0, () => {
