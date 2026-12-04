@@ -19,7 +19,8 @@
 //   lies GAP px or more inside the rim, with no part of the rim within GAP px of it (no point of the glide has arrived there),
 //   the circle's opacity within 1 px, over the brighter of the colours 4 px either side, is under LINE_A (plane b's own |w| = 1
 //   line under the glide's colour is not a second line there: a whole line's pixel nearest its middle has 0.43 or more; a line
-//   is brighter than both sides, a step of plane b's tiles or the hatch's stripes than one; a fragment along a hair, fainter),
+//   is brighter than both sides, a step of plane b's tiles or the hatch's stripes than one, and the hatch's own pixels, tinted at
+//   an edge by the colour beside them, are no line; a fragment along a hair, fainter),
 //   but for the ANTENNA degrees about 180, where the rim's hair along the real axis (the image of the set's antenna, thinner
 //   than a pixel) crosses the circle; and control: each scale with such frames reads that many in one of them (the rim near
 //   arrival lies closer to the circle than GAP, where the row has nothing to read);
@@ -35,7 +36,7 @@ const READY = 'typeof __cmwSteps === "function" && typeof __cmwTime === "functio
 const DH = (s) => ({ shapes: [], steps: [{ type: 'dh', params: { N: 24 }, on: true }], sheets: false, srcView: { cx: 0, cy: 0, s } });
 // [s, the u its glide is frozen at]
 const SCALES = [[27.5, [0.5, 0.75, 0.9, 0.99]], [110, [0.5, 0.75, 0.9, 0.99, 0.999]], [440, [0.999]]], JUDGED = 0.9, ONE = 0.75, END = 0.999;
-const GLIDE_MS = 8, FREEZE = 1e-9, BAND = 3, GAP = 4, RIM_TOL = 0.05, WHITE_TOL = 40, A_MIN = 0.25, ANTENNA = 2, AXIS = 2, ARRIVE_PX = 0.6, READ_MIN = 12, LINE_A = 0.35;
+const BAND = 3, GAP = 4, RIM_TOL = 0.05, WHITE_TOL = 40, A_MIN = 0.25, ANTENNA = 2, AXIS = 2, ARRIVE_PX = 0.6, READ_MIN = 12, LINE_A = 0.35, HATCH_TINT = 12;
 // (per degree: the whiteness within BAND px of the circle of radius s, and with u, of the rim, and the circle's whiteness
 // within 1 px and its place against the rim; the pane's centre is the camera's, the glide record's or at rest the scene's)
 const RING = (tag, u, s) => `(() => {
@@ -43,16 +44,18 @@ const RING = (tag, u, s) => `(() => {
   const g = __cmwSteps().glide, v = (g && g.view) || { cx: 0, cy: 0, s: ${s} }, css = (g && g.w) || cv.clientWidth;
   const k = W / css, sc = v.s * k, cx = v.cx, cy = v.cy, X0 = W / 2 - cx * sc, Y0 = H / 2 + cy * sc;
   // (the whitest pixel within rad px of the place at radius r on th, or, with rad 0, along the ray over [r0, r1])
-  const whiteAt = (x, y) => {
+  const whiteAt = (x, y, tint) => {
     if (x < 0 || y < 0 || x >= W || y >= H) return 0;
     const i = 4 * (y * W + x);
-    // (the no-value hatch's greys, which are not a line)
+    // (the no-value hatch's greys, which are not a line; with tint, nor are its pixels at an edge, tinted by up to HATCH_TINT of
+    // the colour beside them: the colours read as a line's sides keep theirs)
     if (Math.max(P[i], P[i + 1], P[i + 2]) - Math.min(P[i], P[i + 1], P[i + 2]) <= 2 && [127, 106].some((g) => Math.abs(P[i] - g) <= 2)) return 0;
+    if (tint && [127, 106].some((g) => Math.max(Math.abs(P[i] - g), Math.abs(P[i + 1] - g), Math.abs(P[i + 2] - g)) <= ${HATCH_TINT})) return 0;
     return Math.min(P[i], P[i + 1], P[i + 2]);
   };
-  const white = (r0, r1, th) => {
+  const white = (r0, r1, th, tint) => {
     let best = 0;
-    for (let r = r0; r <= r1; r += 0.25) best = Math.max(best, whiteAt(Math.round(X0 + r * Math.cos(th)), Math.round(Y0 - r * Math.sin(th))));
+    for (let r = r0; r <= r1; r += 0.25) best = Math.max(best, whiteAt(Math.round(X0 + r * Math.cos(th)), Math.round(Y0 - r * Math.sin(th)), tint));
     return best;
   };
   // (the place at radius r on th lies on the pane)
@@ -85,7 +88,7 @@ const RING = (tag, u, s) => `(() => {
   const has = (r, th) => op.pre(CX.C(r * Math.cos(th) / sc, r * Math.sin(th) / sc)).length > 0;
   const out = [];
   for (let d = 0; d < 360; d++) {
-    const th = d * Math.PI / 180, o = { circle: white(sc - ${BAND}, sc + ${BAND}, th), circle1: white(sc - 1, sc + 1, th) };
+    const th = d * Math.PI / 180, o = { circle: white(sc - ${BAND}, sc + ${BAND}, th), circle1: white(sc - 1, sc + 1, th, true) };
     o.a1 = opaAt(o.circle1, sc, th);
     o.a = opa(o.circle, sc, th); o.peak = peak(sc - ${BAND} - 2, sc + ${BAND} + 2, th); o.axisC = Math.min(Math.abs(Math.cos(th)), Math.abs(Math.sin(th))) * sc <= ${AXIS};
     o.off = !onPane(sc + ${BAND} + 5, th);
@@ -129,13 +132,9 @@ for (const [s, US] of SCALES) {
     const tag = `s ${s}, u ${u}`;
     await ev(`__cmwSteps({ clock: 0, go: 0, now: true }); 1`);
     await settled({ max: 60000, until: '!__cmwSteps().moving' });
-    // (the frames at END are placed at u exactly: a frozen glide's clock steps past it)
-    if (u >= END) await ev(`__cmwSteps({ x: ${u} }); 1`);
-    else {
-      await ev(`__cmwSteps({ clock: ${GLIDE_MS} }); __cmwSteps({ go: 1 }); 1`);
-      await settled({ max: 120000, until: `__cmwSteps().x >= ${u}`, only: true });
-      await ev(`__cmwSteps({ clock: ${FREEZE} }); 1`);
-    }
+    // (the frame is placed at u exactly: a frozen glide's clock reaches u in steps of a frame's length, so a frame found by
+    // polling lies a varying way past it, and the line's rim with it)
+    await ev(`__cmwSteps({ x: ${u} }); 1`);
     await settled({ max: 60000 });
     ok(`${tag}: the frame is still`, await grab(tag), null);
     await shot(tag.replace(/[^\w.]+/g, '_'));
