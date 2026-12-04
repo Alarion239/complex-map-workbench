@@ -150,12 +150,15 @@ await scene({ type: 'root', params: { n: 2, cut: 60 } });
 // (z^2, Joukowski and the square root, its cut at 180 degrees, x700 about 0, opacity 0.85, parked at 2.7 then 2.5: the
 // square root's branch points pulled back to the source plane, z^4 = -1, one beside each of the boxes the view takes;
 // each grid's centre is one of them, not the square root's own branch point 0 in its input plane. Each park's tip box
-// (TIP, the cut's tip) and frame recorded, the carried meshes' frame against the exact one)
+// (TIP, the cut's tip), the carried meshes' frame against the exact one, at most TIP_MAX of it more than 6 levels apart
+// (measured: 862 and 1,138; with the grids about 0, 1,053 and 1,200; the uniform grids, 1,213 and 1,439): at u 2.7 a
+// bound between the grids about the source-plane points and those about 0, at u 2.5, where those two are too near to
+// grade, one below the uniform grids'; and the frame recorded)
 {
   const { openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
   const { grab, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
   const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-  const TIP = { x0: 390, x1: 510, y0: 275, y1: 360 }, ready = '__cmwSvFixed() && __cmwSteps().ready.ready';
+  const TIP = { x0: 390, x1: 510, y0: 275, y1: 360 }, TIP_MAX = { 2.7: 950, 2.5: 1420 }, ready = '__cmwSvFixed() && __cmwSteps().ready.ready';
   await view(1440, 900, false, false);
   await openSteps(PORT, [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'joukowski', params: {}, on: true }, { type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }], { shapes: [], srcView: { cx: 0, cy: 0, s: 700 } });
   await ev("__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', T: 0, bare: true }); __cmwSet('alpha', 0.85); 1");
@@ -173,6 +176,7 @@ await scene({ type: 'root', params: { n: 2, cut: 60 } });
     info[`z^2, Joukowski, sqrt, x700, u ${u}`] = r;
     const off = (r.lp && r.lp.cs || []).map(([x, y]) => { const a = x * x - y * y, b = 2 * x * y; return Math.hypot(a * a - b * b + 1, 2 * a * b); });
     ok(`z^2, Joukowski, sqrt, x700, u ${u}: the carried meshes' frame draws log-polar grids, each about a branch point of the square root pulled back to the source plane (z^4 = -1)`, r.path === 'mesh' && off.length >= 1 && off.every((d) => d < 1e-6), { off, r });
+    ok(`z^2, Joukowski, sqrt, x700, u ${u}: at most ${TIP_MAX[u]} of the tip box's pixels more than 6 levels apart`, r.tip <= TIP_MAX[u], r);
   }
   await ev('__cmwForceForward([]); 1');
 }
