@@ -12,9 +12,10 @@
 // - sin(log z) with a disc off log's branch point, on the plane, Inside regions: the same probe, its frame N >> 1 a few ulps
 //   past the end of log's part (whose end form, log's own op, is a program none of its frames has): no inverse program
 //   linked, and the probe timed its frames and ended done (control);
-// - 1/z (two phases: its power path, the identity, then its Möbius path) and exp(z^(-1.5)) (whose first sub-step has two
-//   phases, switching at its middle), with that disc: the same probe, whose frames fall on 1/z's phase switch and in both
-//   phases of z^(-1.5)'s sub-step;
+// - 1/z (two phases: its power path, the identity, then its Möbius path) at the slower speed (4500 ms a plane: 270 frames,
+//   N >> 1 at 0.5 exactly, its phase switch; at the normal speed it falls a few ulps past it) and exp(z^(-1.5)) (whose
+//   first sub-step has two phases, switching at its middle), with that disc: the same probe, whose frames fall on 1/z's
+//   phase switch and in both phases of z^(-1.5)'s sub-step;
 // - sin(log z) and 1/z with that disc, the thread put at 0.5: the end of log's part (log's own op there, a part of its
 //   own in the warm-up) and 1/z's phase switch, each frame making no inverse program the warm-up did not, and drawn by the
 //   inverse pass (control).
@@ -53,7 +54,7 @@ const ONE = (step) => ({ v3: true, v4: true, nextId: 50, focus: 0, sheets: false
 const RECIP = ONE({ type: 'pown', params: { n: -1 } }), POW15 = ONE({ type: 'custom', params: { expr: 'exp(z^(-1.5))', cut: 180 } });
 // [the leg's name, its saved state, whether its probe must end done]
 const PROBES = [['exp(sin z)', EXPSIN(false), true], ['exp(sin z) with a disc staged on plane 1', EXPSIN(true), false], ['sin(log z)', SINLOG, true],
-  ['1/z', RECIP, true], ['exp(z^(-1.5))', POW15, true]];
+  ['1/z at the slower speed', Object.assign({ sv: { speed: 'slower' } }, RECIP), true], ['exp(z^(-1.5))', POW15, true]];
 // [the leg's name, its saved state, the place of the thread]: a frame at a part's end put there, as a probe's N >> 1 lands
 const FRAMES = [['sin(log z) at the end of log\'s part', SINLOG, 0.5], ['1/z at its phase switch', RECIP, 0.5]];
 const inj = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${LINK_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') + '\n' + RECORD });

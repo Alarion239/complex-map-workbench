@@ -90,13 +90,16 @@
   // formula's sub-steps (or a Repeat's), each one's middle, or, for a sub-step in two phases (its ops' kinds at its 0.25
   // and 0.75 differ: z^a with Re a < 0, its power path, then its Möbius path; a nested formula's two parts), each phase's
   // middle; and the end of a sub-step before the last whose end form is not its frames' form (the logarithm's own op,
-  // which homOps draws there and in the 1e-6 before it); else the first half and the second (z^-n's two phases)
+  // which homOps draws there and in the 1e-6 before it); else the first half and the second (z^-n's two phases). Each
+  // sub-step's first place comes first, the second phases and the ends after them, so that under SV_INV_WARM_MAX the
+  // places cut off are the extra ones
   function svGlideParts(b) {
     const r = built[b - 1] && built[b - 1].rec, n = r ? r.built.length : 0;
     if (n <= 1) return [0.25, 0.75];
     const kinds = (s, t, end = false) => { const h = Inverse.homOps(s, t, { end }); return h.ok ? h.ops.map((o) => o.kind).join() : ''; };
-    const mids = (s, i) => (kinds(s, 0.25) === kinds(s, 0.75) ? [(i + 0.5) / n] : [(i + 0.25) / n, (i + 0.75) / n]);
-    return r.built.flatMap((s, i) => mids(s, i).concat(i < n - 1 && kinds(s, 1, true) !== kinds(s, 1 - 1e-3, true) ? [(i + 1) / n] : []));
+    const two = r.built.map((s) => kinds(s, 0.25) !== kinds(s, 0.75));
+    const ends = r.built.map((s, i) => i < n - 1 && kinds(s, 1, true) !== kinds(s, 1 - 1e-3, true));
+    return r.built.map((s, i) => (i + (two[i] ? 0.25 : 0.5)) / n).concat(r.built.flatMap((s, i) => [...(two[i] ? [(i + 0.75) / n] : []), ...(ends[i] ? [(i + 1) / n] : [])]));
   }
   // the inverse programs the frame of step b's glide at u draws its carried colour with, on the globe or the plane: {h (its
   // paths, svInvPaths), sts (GLR.inverseState's arguments, one a path)}, or null when the frame has no inverse pass.
