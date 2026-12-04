@@ -292,6 +292,7 @@ const VIEWS = {
   'sv_globe_net_cmd.js': steps({ pin: true }),
   'steps_play_cmd.js': steps(),
   'steps_play_camera_cmd.js': steps({ pin: true }),
+  'steps_rest_camera_cmd.js': steps(),
   'steps_ru_keys_cmd.js': steps(),
   'toast_keys_cmd.js': steps(),
   'phone_toast_bar_cmd.js': steps(),
