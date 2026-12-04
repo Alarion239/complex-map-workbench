@@ -7,8 +7,8 @@
 // to plane 1 parked at u = GLIDE_U, zoomed ZOOM about the pane's centre (three presses of zoom-in, 1.6 each): the slit
 // is at Re w = 0.94, BOX on the canvas. Measure: the mesh frame (__cmwForceForward(['__svGlide'])) against the exact
 // frame, the pixels more than TOL levels apart in BOX at most FRAC of it, and in the whole frame no more than with the
-// ring's share by clipWin. The control: the ring's share by clipWin (__cmwSteps({ polarKept: 0 })), more than
-// CONTROL_FRAC of BOX apart.
+// ring's share by clipWin. Each frame is read with the tiling's fix-up in (__cmwSvFixed, #3015). The control: the
+// ring's share by clipWin (__cmwSteps({ polarKept: 0 })), more than CONTROL_FRAC of BOX apart.
 // (measured: 0 of BOX's 11 011 pixels apart, 183 in the frame; the control 166 and 349)
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -38,7 +38,8 @@ for (let k = 0; k < 6; k++) {
   await settled({ max: 20000 });
 }
 await settled({ max: 30000, until: '!__cmwClipWin().pending' });
-const keep = async (what, tag) => { await settled({ max: 120000 }); ok(what, await grab(tag), null); };
+// (the frame at GLIDE_U drawn, its glide record u's, so its fix-up is the one asked for, and that fix-up in)
+const keep = async (what, tag) => { await settled({ max: 120000, until: `!!__cmwSteps().glide && Math.abs(__cmwSteps().glide.u - ${GLIDE_U}) < 1e-6 && __cmwSvFixed()` }); ok(what, await grab(tag), null); };
 await ev(`__cmwForceForward([]); __cmwSteps({ park: ${GLIDE_U} }); 1`);
 await keep('the exact frame is drawn', 'exact');
 const exactPath = await ev('__cmwSteps().glide.path');
