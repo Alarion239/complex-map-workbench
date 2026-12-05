@@ -1594,6 +1594,19 @@
     const a = (map.hi || 0) - 1;
     return a > 0 && a + 1 <= T && !derivIn(a, T) ? a : 0;
   }
+  // PROBE (#3169): the stand-in fix-up of window.__svDropFar, kept per mesh, map and view
+  function svDropFar(r, F, pane, B, map) {
+    const v = pane.view, key = ['drop', B, mapKeyOf(map), v.cx, v.cy, v.s].join('|');
+    if (r.dropFar && r.dropFar.key === key && r.dropFar.meshKey === r.meshKey && r.dropFar.res === r.meshRes) { window.__svDropped = r.dropFar.fx.dropped; return r.dropFar.fx; }
+    const P = r.mesh.src, T = r.mesh.tri, n = T.length / 3, flags = new Float32Array(n);
+    const far = (k) => { let p = null; try { p = F(C(P[2 * k], P[2 * k + 1])); } catch (e) { return false; } return !!p && CX.isFin(p) && Math.max(Math.abs(p.re - v.cx), Math.abs(p.im - v.cy)) * v.s > B; };
+    let cnt = 0;
+    for (let t = 0; t < n; t++) if (far(T[3 * t]) || far(T[3 * t + 1]) || far(T[3 * t + 2])) { flags[t] = 1; cnt++; }
+    const fx = { meshKey: r.meshKey, mapKey: key, res: { flags, extra: new Float32Array(0) }, skip: GLR.createSkip(r.meshRes, flags), extraRes: null, dropped: cnt };
+    r.dropFar = { key, meshKey: r.meshKey, res: r.meshRes, fx };
+    window.__svDropped = cnt;
+    return fx;
+  }
   function svCarryRegions(pane, map0, T, b, frame, F) {
     const list = svCarryShapes();
     if (!list || !list.length || !GLR.drawRegion) return false;
@@ -1622,7 +1635,9 @@
       // (while its rebuild runs, the old mesh of the same content stands in inside its guard box: stand)
       const oldRes = smd && smd.old ? smRes(smd.old) : null, stand = oldRes ? { box: smd.old.guardBox, res: oldRes } : null;
       fixed.push(x);
-      const fx = F && !src && SV.fix ? carryFix(x, map) : null;
+      const fx0 = F && !src && SV.fix ? carryFix(x, map) : null;
+      // PROBE (#3169, claude/probe-3169-rows, not for merging): window.__svDropFar = B: with no fix-up, the whole plane's mesh's triangles with a corner whose image under F lies more than B px from the view's centre are left out (a stand-in fix-up that refines nothing; window.__svDropped counts them)
+      const fx = fx0 || (x === SV_ALL && F && !src && window.__svDropFar > 0 ? svDropFar(r, F, pane, window.__svDropFar, map) : null);
       const ps = !src && x === SV_ALL && ring && ring.polar ? svPolarSkip(r, ring, fx) : x.pre ? svPreSkip(r, x.box, fx, svOpacity() < 1 ? key : null) : x === SV_ALL && !(src && ring) ? svPreLpAll(r, pres, fx, svOpacity() < 1 ? key : null) : x === ring && !ring.polar ? svPreLpRing(r, pres, fx, svOpacity() < 1 ? key : null, pane, src) : null, pb = x.pre ? { behind: SV_POLAR_BEHIND / 2, own: SV_PRE_OWN } : { own };
       draws.push(Object.assign({ res: r.meshRes, L: SV_CARRY_L, skip: x.pre ? ps && ps.skip : src && x === SV_ALL && ring ? (svPolarSkip(r, ring, null) || {}).skip : ps ? ps.skip : fx ? fx.skip : null, stand }, pb));
       if (fx && fx.extraRes) draws.push(Object.assign({ res: fx.extraRes, L: 1, skip: ps ? ps.extra : null, stand }, pb));
