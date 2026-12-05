@@ -487,7 +487,7 @@ section('(d) early stop');
 {
   const sameFront = (a, b) => a.length === b.length && a.every((x, i) => CX.abs(CX.sub(x.z, b[i].z)) <= 1e-9 * (1 + CX.abs(x.z)));
   function trial(plan, shape, win, view, K, stride, edit, eo = {}) {
-    const prep = Inverse.prepare(plan, { win, shape });
+    const prep = Inverse.prepare(plan, { win, shape, ...eo.prep });
     if (!prep.ok) return { forward: prep.reason };
     if (edit) edit(prep);
     let px = 0, wrong = 0, wrongTr = 0, gap = 0, vis = 0;
@@ -545,6 +545,60 @@ section('(d) early stop');
     const on = trial(plan, shape, wv, { cx: 0, cy: 0, s: 40 }, 1, 14), off = trial(plan, shape, wv, { cx: 0, cy: 0, s: 40 }, 1, 14, (q) => { q.stopOp = -1; });
     console.log(`${nm.padEnd(28)} power prefix: leaves/px ${(on.vis / Math.max(1, on.px)).toFixed(1)} with the stop, ${(off.vis / Math.max(1, off.px)).toFixed(1)} without`);
     check(`power prefix ${nm}: control: the stop visits fewer leaves than no stop, the same front`, on.px > 0 && on.px === off.px && on.vis < off.vis && on.wrong === 0 && off.wrong === 0, { on, off });
+  }
+  // a key whose singular point repeats along the members (#2987, prepare's stopPer, InvPatterns.addStopLB): the default
+  // page's glide into its Möbius step pulls each pixel back through exp's log, whose members z + 2 pi i m each carry the
+  // Möbius pole pulled back (-pi i), of period 2 pi i, the members' own step. The stop's bound counts that term, and the
+  // distance to the window's centre, as the key does: K = 1 stops a side after a member or two (with the distance to
+  // the window's box alone the walk takes 7.7 and 28 leaves a pixel at the two windows). The step is a whole multiple
+  // of the period, exactly (d the singular point's rounding, PER_EPS |P|) or within 1e-9 (d that plus the drift over the
+  // members), or not (d -1: the centre term alone)
+  {
+    const { plan } = planOf([{ type: 'exp' }, { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' } }]), nm = 'exp then (z - 1) / (z + 1)';
+    for (const k of [1, 4]) {
+      const win = { x0: -8.15 * k, x1: 8.15 * k, y0: -6.92 * k, y1: 6.92 * k }, shape = { kind: 'rect', a: [3 * win.x0, 3 * win.y0], b: [3 * win.x1, 3 * win.y1] };
+      const view = { cx: 0, cy: 0, s: 410 / (win.x1 - win.x0) };
+      for (const [per, d] of [[undefined, 0], [C(0, PI), 0], [C(0, TAU * (1 + 1e-11)), 'drift'], [C(0, 3 * PI), -1], [C(0, 2 * TAU), -1]]) {
+        const prep = Inverse.prepare(plan, { win, shape, per }), sp = prep.stopPer, pn = per ? `the period ${cs(per)}` : 'its own period';
+        const pe = sp && prep.sing.length ? sp.eps * Math.max(...prep.sing.map((p) => CX.abs(p))) : NaN;
+        check(`${nm}, ×${1 / k}, ${pn}: the stop's bound takes the singular terms ${d === -1 ? 'out (d -1)' : d === 0 ? 'in (d PER_EPS |P|)' : 'in (d PER_EPS |P| and the drift)'}`,
+          prep.ok && prep.stopOp === 0 && !!sp && (d === 'drift' ? sp.d > pe && sp.d <= pe + sp.n * 1e-9 * TAU : d === 0 ? sp.d === pe : sp.d === -1), sp);
+        for (const K of [1, 3]) {
+          const r = trial(plan, shape, win, view, K, 12, null, { prep: { per } });
+          check(`early stop ${nm}, ×${1 / k}, ${pn}, K=${K}: the front is the full walk's${K === 1 && d !== -1 ? ', at most 3 leaves a pixel' : ''}`,
+            !r.forward && r.px > 0 && r.wrong === 0 && r.gap <= 0.01 && (K > 1 || d === -1 || r.vis / r.px <= 3), { ...r, leaves: r.vis / Math.max(1, r.px) });
+        }
+      }
+    }
+  }
+  // the AFF stop's bound is at most the key of every member it lets a side skip (#2987): InvPatterns.addStopLB(prep, zm, v)
+  // <= min over 1 <= j <= n of sheetKey(zm + j v), the key of exp then (z - 1) / (z + 1) (P = -pi i, of period T = 2 pi i),
+  // zm near P and near P + k T (1e-3 and 1e-6 away, in four directions), far out (|zm| 1e3) and over the window, both
+  // directions v = +-q, n = LEAF_CAP, and the step q = k T (1 + rho) for k 1 and 2, rho 0, +-5e-10 and +-9e-10 (the flag on,
+  // d >= 0) and +-2e-9 and 0.3 (off, d -1); the members also at float32 positions (Math.fround), the rounding PER_EPS takes off
+  {
+    const { InvPatterns } = require('../src/invpatterns.js');
+    const { plan } = planOf([{ type: 'exp' }, { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' } }]);
+    const win = { x0: -8.15, x1: 8.15, y0: -6.92, y1: 6.92 }, base = Inverse.prepare(plan, { win, shape: { kind: 'rect', a: [-25, -21], b: [25, 21] } });
+    const P = base.sing[0], T = base.per, n = Inverse.LEAF_CAP, f32 = (z) => C(Math.fround(z.re), Math.fround(z.im));
+    const near = [];
+    for (const c of [P, CX.add(P, T), CX.add(P, CX.scale(T, 2))]) for (const r of [1e-3, 1e-6]) for (const a of [0, 1, 2, 3]) near.push(CX.add(c, C(r * Math.cos(a * PI / 2 + 0.3), r * Math.sin(a * PI / 2 + 0.3))));
+    for (let a = 0; a < 8; a++) near.push(C(1e3 * Math.cos(a * PI / 4 + 0.1), 1e3 * Math.sin(a * PI / 4 + 0.1)));
+    for (let i = 0; i < 24; i++) near.push(C((rnd() * 2 - 1) * 8, (rnd() * 2 - 1) * 7));
+    let cases = 0, bad = 0, worst = Infinity, flagged = 0;
+    for (const k of [1, 2]) for (const rho of [0, 5e-10, -5e-10, 9e-10, -9e-10, 2e-9, -2e-9, 0.3]) {
+      const q = CX.scale(T, k * (1 + rho)), A = C(0.7, 0.2), prep = Object.assign({}, base, { fam: [{ type: 'add', p: CX.mul(q, A) }], rspec: [{ kind: 'clip', A, B: C(0.4, -1.1) }], N: [n] });
+      InvPatterns.addStopSet(prep, 0, n);
+      if (prep.stopPer.d >= 0) flagged++;
+      for (const zm of near) for (const v of [q, CX.scale(q, -1)]) for (const round of [(z) => z, f32]) {
+        const lb = InvPatterns.addStopLB(prep, zm, v, Inverse.keyW, Inverse.perReduce);
+        let lo = Infinity;
+        for (let j = 1; j <= n; j++) lo = Math.min(lo, Inverse.sheetKey(prep, round(CX.add(zm, CX.scale(v, j)))));
+        cases++; worst = Math.min(worst, lo - lb);
+        if (!(lb <= lo)) bad++;
+      }
+    }
+    check(`the AFF stop's bound is at most every skipped member's key (${cases} cases, the flag on in ${flagged} of 16 steps)`, cases > 0 && bad === 0 && flagged === 10, { bad, worst });
   }
   // a glide's ties (#2883's keep band, tieW 0.05, and the power's rotation about 0, tieRot): the front ranks every entry within the
   // keep band of the K-th, so the power prefix's stop keeps a side open that far too (stopBand's w), as the other stops do. Views

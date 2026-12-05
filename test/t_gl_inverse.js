@@ -286,7 +286,7 @@ for (const t of TYPES) {
 {
   const head = GLR._src.INV_HEAD(8, '');
   check('INV_HEAD: ixDKTail returns the buffer\'s last key only with uIxTail, K > B for the own alpha, a full buffer and U final', /if \(uIxTail == 0 \|\| !\(uKall > 0 && uKsat > IX_B\) \|\| nb < IX_B \|\| !\(U >= 1\.0\)\) return 1e38;\s*return bD\[IX_B - 1\];/.test(head));
-  check('INV_HEAD: the AFF bound starts at the next member', /ixRayBoxDist\(ixLastZ \+ qd, qd, IX_INF\)/.test(head));
+  check('INV_HEAD: the AFF bound starts at the next member', /ixAddStopLB\(ixLastZ, goUp \? q : -q\)/.test(head) && /ac = zm \+ v - /.test(head));
   check('INV_HEAD: the log bound starts at the next member', /z = za \+ \(ixLastZ - za\) \* exp\(dir \* S\.x\)/.test(head));
   const steps = [St('exp')], w = build(steps).inverse.walker;
   check('walker: the tail rule for a side in range up to infinity, no hole, three covering members', /ixDKTail\(\); tl0 = true;/.test(w) && /cU0 >= 3 && hi0 >= IX_INF/.test(w) && /cD0 >= 3 && lo0 <= -IX_INF/.test(w) && /if \(tl0\) ixTailInf = true;/.test(w) && /!\(hl0 <= hh0\)/.test(w));
