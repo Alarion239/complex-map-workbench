@@ -30,8 +30,9 @@
 //   The wait is the GPU's, so it follows how busy the machine is, and a control can be shorter (0.15 s here against 0.3 s)
 //   when the work was done before the copy: with 4 busy processes a press read 0.62-0.74 s, its controls 0.30-0.39 s or
 //   0.55-0.66 s, and all three were the short ones in one run in eight (0.68 s against twice 0.34). So each press and
-//   control is read against a GPU probe (test/lib/gpu_probe.js, a fixed draw on a canvas of its own: 129-142 ms quiet, 238-315
-//   ms with 4 busy processes), the mean of the probe before it and after it: a control's task is scaled by the probe's
+//   control is read against a GPU probe (test/lib/gpu_probe.js, a fixed draw on a canvas of its own: 125-148 ms quiet, 238-322
+//   ms with 4 busy processes), the lesser of the probe before it and after it (a press that sets off extra GPU work
+//   delays only the probe after it): a control's task is scaled by the probe's
 //   ratio to the press's, and NEWT_TASK_MS is scaled by the press's probe over PROBE_QUIET_MS where that is more than 1. A
 //   press that makes both programs is 0.94 s quiet and a control's task 0.23-0.30 s; one that runs a task of its own is far over
 //   both.
@@ -147,14 +148,14 @@ const NEWT_TASK_MS = 500, NEWT_TASK_X = 2, NEWT_CTL = 3, PROBE_QUIET_MS = 130;
     const before = await gpuNow();
     await ev(`(() => { window.__blocking.start(); window.__longT = []; try { window.__longObs = new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__longT.push(Math.round(e.duration)); }); window.__longObs.observe({ entryTypes: ['longtask'] }); } catch (e) { window.__longT = null; } return 1; })()`);
     const t0 = Date.now();
-    const h = await hold(0.5);
+    let h, blocked;
+    try { h = await hold(0.5); } finally { blocked = await ev('window.__blocking.stop()'); }
     const ms = Date.now() - t0, p1 = await invProgs();
     const long = await ev('(() => { if (window.__longObs) window.__longObs.disconnect(); return window.__longT; })()');
-    const blocked = await ev('window.__blocking.stop()');
     const after = await gpuNow();
     const g = await ev('(() => { const g = __cmwSteps().glide; return g && { b: g.b, u: g.u, path: g.path, reason: g.reason, cx: g.view && g.view.cx }; })()');
     await ev('window.__svScrubUp(), 1');
-    return { ms, made: p1.filter((x) => !p0.includes(x)), held: h.ok, glide: g, long, max: Array.isArray(long) ? Math.max(0, ...long) : null, blocked, probe: (before + after) / 2, probes: [before, after] };
+    return { ms, made: p1.filter((x) => !p0.includes(x)), held: h.ok, glide: g, long, max: Array.isArray(long) ? Math.max(0, ...long) : null, blocked, probe: Math.min(before, after), probes: [before, after] };
   };
   const k = info['Douady–Hubbard u=0.5'] = await press();
   ok('Douady–Hubbard u = 0.5: the first frame is the inverse pass\'s (control)', k.held && !!k.glide && k.glide.path === 'inverse', k);
