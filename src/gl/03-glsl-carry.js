@@ -1,7 +1,10 @@
   // The steps view's carried landscape: plane s's grid over the box uSrc (uN x uN), each vertex at its image
   // under the glide's map from plane s (mapPoint: uBase = s) and at the height of the stages (uGs, uGt] there (s to
   // the colour plane, hT), so every point keeps its height while the plane moves.
-  // tfOut: (place x, y, height, finite).
+  // tfOut: (place x, y, height, finite). One point a vertex, by transform feedback (LAND_CARRY_TF_VS), or with frag one a
+  // pixel of an N x N float texture, a fragment pass (LAND_CARRY_TF_FS, carryGridPass), where floats can be drawn into
+  // (rtOK): the same arithmetic, so the same heights to rounding (bit for bit on llvmpipe). The refinement's (ref) is the
+  // vertex stage.
   // The carried grid's point of plane s at grid place ij (0 to uN - 1 each way): over the box uSrc, or, with uPolar
   // (pole x, y, r0, r1; r1 > 0), a patch about a pole of the glide's map: the angle once round clockwise with i (so its
   // triangles wind as the box's do, and face the same way), the radius from r0 to r1 geometrically with j. It covers,
@@ -48,18 +51,18 @@ vec2 carryZIn(vec4 src, vec2 ij) {
   const CARRY_Z = CARRY_ZIN + `
 vec2 carryZ(vec2 ij) { return carryZIn(uSrc, ij); }
 `;
-  const LAND_CARRY_TF_VS = (ref) => (ref ? REFINE + REFINE_BUILD : '') + `
+  const LAND_CARRY_TF_VS = (ref, frag = false) => (ref ? REFINE + REFINE_BUILD : '') + `
 uniform int uN; uniform vec4 uSrc; uniform int uGs; uniform int uGt;
 out vec4 tfOut;
 ` + CARRY_Z + (ref ? carryKeep() + carryRf() : '') + `
 void main() {
-  gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
-  gl_PointSize = 1.0;
-${ref ? '  carryRefine();' : `  vec2 z = carryZ(vec2(float(gl_VertexID % uN), float(gl_VertexID / uN)));
+${frag ? '' : '  gl_Position = vec4(0.0, 0.0, 0.0, 1.0);\n  gl_PointSize = 1.0;\n'}${ref ? '  carryRefine();' : `  vec2 z = carryZ(${frag
+    ? 'vec2(ivec2(gl_FragCoord.xy))' : 'vec2(float(gl_VertexID % uN), float(gl_VertexID / uN))'});
   vec2 q = mapPoint(z), hv = heightW(chainRange(z, uGs, uGt));
   tfOut = cfin(q) && hv.y > 0.5 ? vec4(q, hv.x, 1.0) : vec4(0.0);`}
 }
 `;
+  const LAND_CARRY_TF_FS = LAND_CARRY_TF_VS(false, true);
   // the carried All sheets' places: plane s's grid over the box uSrc (uN x uN) moved by the glide's map (mapPoint, uBase =
   // s), without a height: (place x, y, 0, finite). The sheets keep their heights at plane s, of the stages (s, hT]
   // (LAND_SHEET_VS, uCarry 1 reads these places). With uPolar (CARRY_Z) the grid is a pole's patch
@@ -130,7 +133,8 @@ bool near(vec4 a, vec4 b) { return b.w > 0.5 && length(b.xy - a.xy) <= uLim && a
 bool aoLink(ivec2 a, vec4 ta, ivec2 b, vec4 tb) { return near(ta, tb); }
 ` + LAND_AO + glsl`
 void main() {
-` + (frag ? '  ivec2 p = ivec2(gl_FragCoord.xy);\n' : '  gl_Position = vec4(0.0, 0.0, 0.0, 1.0);\n  gl_PointSize = 1.0;\n  ivec2 p = ivec2(gl_VertexID % uN, gl_VertexID / uN);\n') + glsl`  vec4 c = T(p);
+` + (frag ? '  ivec2 p = ivec2(gl_FragCoord.xy);\n'
+    : '  gl_Position = vec4(0.0, 0.0, 0.0, 1.0);\n  gl_PointSize = 1.0;\n  ivec2 p = ivec2(gl_VertexID % uN, gl_VertexID / uN);\n') + glsl`  vec4 c = T(p);
   if (c.w < 0.5) { tfOut = vec4(0.0, 0.0, 1.0, 1.0); return; }
   vec4 L = T(p - ivec2(1, 0)), R = T(p + ivec2(1, 0)), D = T(p - ivec2(0, 1)), U = T(p + ivec2(0, 1));
   ivec2 ex = ivec2(1, 0), ey = ivec2(0, 1), ed = ivec2(1, 1);

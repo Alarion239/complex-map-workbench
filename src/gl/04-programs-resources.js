@@ -229,8 +229,8 @@
     // (the base cells: the base's fragment stage, F at the fragment and no fade, so a formula's first Landscape compiles
     // as a Landscape without walls does)
     land: { chain: true, vs: () => LAND_VS, fs: () => UTIL + DCOLOR + SHADE + LAND_COMMON + LAND_FS(false, false, true) },
-    // (the steps view's carried landscape: places and heights, normals (a fragment pass where rtOK), the draw; LAND_CARRY_TF_VS)
-    landCarryTF: { chain: true, vs: () => UTIL_V + HEIGHT + LAND_CARRY_TF_VS(false), fs: () => TF_FS, tf: true },
+    // (the steps view's carried landscape: places and heights, normals (fragment passes where rtOK), the draw; LAND_CARRY_TF_VS)
+    landCarryTF: { chain: true, vs: () => (rtOK ? QUAD_VS : UTIL_V + HEIGHT + LAND_CARRY_TF_VS(false)), fs: () => (rtOK ? UTIL_V + HEIGHT + LAND_CARRY_TF_FS : TF_FS), tf: 'rt' },
     // (a still carried frame's refinement, its levels and its refined vertices: carryRf, carryRefine)
     landCarryTFr: { chain: true, vs: () => UTIL_V + HEIGHT + LAND_CARRY_TF_VS(true), fs: () => TF_FS, tf: true },
     landCarryPlace: { chain: true, vs: () => UTIL_V + LAND_CARRY_PLACE_TF_VS, fs: () => TF_FS, tf: true },
@@ -1480,38 +1480,6 @@ float wabs(vec2 w) {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     gl.texImage2D(gl.TEXTURE_2D, 0, ifmt, W, H, 0, fmt, gl.FLOAT, 0);
     gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
-  }
-  // The map-cache pass without transform feedback: count x instances points of program P (current, uniforms set),
-  // each drawn as one pixel into its texel of tex (W x H, RG32F). Blending, depth, culling and the scissor are off
-  // for the pass; the pane's framebuffer, viewport and these switches are restored after it.
-  // alloc false: tex already has W x H RG32F storage (a reused scratch texture)
-  // (maskRGB, maskA: the frame's write mask (writeMask); the pass writes its texel's RG whatever it is)
-  let rtFbo = null, maskRGB = true, maskA = true;
-  const RT_ZERO = new Float32Array(4);
-  // (rgba: RGBA32F storage; clear: tex is cleared to 0 first, for a pass whose points with nothing to write are not
-  // drawn, the fill's point pass)
-  function runRT(P, vao, count, instances, tex, W, H, alloc = true, rgba = false, clear = false) {
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    if (alloc) gl.texImage2D(gl.TEXTURE_2D, 0, rgba ? gl.RGBA32F : gl.RG32F, W, H, 0, rgba ? gl.RGBA : gl.RG, gl.FLOAT, null);
-    if (!rtFbo) rtFbo = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, rtFbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    const caps = [gl.BLEND, gl.DEPTH_TEST, gl.CULL_FACE, gl.SCISSOR_TEST].filter((c) => gl.isEnabled(c));
-    for (const c of caps) gl.disable(c);
-    const masked = !maskRGB || !maskA;
-    if (masked) gl.colorMask(true, true, true, true);
-    gl.viewport(0, 0, W, H);
-    u1i(P, 'uP', count); u1i(P, 'uRtW', W); u2f(P, 'uRtSz', W, H);
-    if (clear) gl.clearBufferfv(gl.COLOR, 0, RT_ZERO);
-    gl.bindVertexArray(vao);
-    if (instances > 0) gl.drawArraysInstanced(gl.POINTS, 0, count, instances);
-    else gl.drawArrays(gl.POINTS, 0, count);
-    gl.bindVertexArray(null);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(vpX, vpY, fw, fh);
-    for (const c of caps) gl.enable(c);
-    if (masked) gl.colorMask(maskRGB, maskRGB, maskRGB, maskA);
   }
   // (a hit: its values stand for the chain's evaluation this frame, so its sums past the GPU's budget count, frameOver)
   function touch(e) {
