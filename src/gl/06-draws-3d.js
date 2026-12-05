@@ -26,7 +26,7 @@
       return [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14], m[3] * x + m[7] * y + m[11] * z + m[15]];
     },
   };
-  function camera(cam, pw, ph) {
+  function camera(cam, pw, ph, nearOf) {
     const D = Math.PI / 180;
     cam = Object.assign({ yaw: -38 * D, pitch: 30 * D, dist: 8, tx: 0, ty: 0, tz: 0, fov: 28 * D }, cam);
     const eye = [
@@ -35,7 +35,7 @@
       cam.tz + cam.dist * Math.sin(cam.pitch),
     ];
     const V = M4.lookAt(eye, [cam.tx, cam.ty, cam.tz], [0, 0, 1]);
-    const Pm = M4.persp(cam.fov || 28 * Math.PI / 180, pw / ph, Math.max(0.02, cam.dist * 0.02), cam.dist * 30);
+    const Pm = M4.persp(cam.fov || 28 * Math.PI / 180, pw / ph, Math.max(0.02, nearOf ? nearOf(eye, cam.dist) : cam.dist * 0.02), cam.dist * 30);
     return { MVP: M4.mul(Pm, V), eye };
   }
   // The unit sphere's outline (its limb) seen from the eye, as a polygon of toPt's points (toPt maps a point of space to a place in
@@ -839,10 +839,10 @@
     // (at rest), drawn first, whether or not plane s's own surface (st.map) has programs or heights to draw; else plane s's own surface
     const carryWait = st.carry && !carryReady(st.carry.map) ? st.carry : null;
     if (carryWait) st = Object.assign({}, st, { carry: null });
-    const { MVP, eye } = camera(st.cam, fw, fh);
-    const box = st.box;
+    const box = st.box, geom = landGeom(box, st.scale);
+    const { MVP, eye } = camera(st.cam, fw, fh, (e, d) => landNear(e, d, geom));
     const BW = box.x1 - box.x0, BH = box.y1 - box.y0;
-    const { aspect, H, floorZ, Mx } = landGeom(box, st.scale);
+    const { aspect, H, floorZ, Mx } = geom;
     const modeName = st.heightMode || 'log';
     const mode = { log: 0, abs: 1, re: 2, im: 3, reLin: 4, imLin: 5, reKnee: 6, imKnee: 7 }[modeName] ?? 0;
     const mu = st.mu > 0 ? st.mu : 1;
