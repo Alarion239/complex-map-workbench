@@ -20,7 +20,7 @@
 // scissored to one pixel with every write off, and that run's time is the draw's vertex work (its vertex shading and
 // primitive set-up, no fragments), the share of a draw that fewer vertices would save; a transform-feedback draw has no
 // fragments, so all its time counts; a draw while a query or transform feedback is active is not run again (it would
-// count or capture twice), and its row says how many calls were not. A draw of 6 vertices or fewer an instance (a
+// count or capture twice), and its row says how many calls were not. A draw of 6 vertices or fewer in all (a
 // full-pane pass: its vertex work is nothing, and its duplicate's other write mask is another pipeline, whose build the
 // one run would read) is not run again either: its row's vertex-only time is none ('-'; pane counts those calls). The
 // JSON keeps per scene the half-resolution
@@ -116,7 +116,7 @@ const DRAWS = (vsOnly) => `(() => {
         let vs = 0;
         const inst = fn === 'drawArraysInstanced' ? a[3] : fn === 'drawElementsInstanced' ? a[4] : 1;
         const per = fn === 'drawArrays' || fn === 'drawArraysInstanced' ? a[2] : fn === 'drawRangeElements' ? a[3] : a[1];
-        const pane = per <= 6, again = D.vs && !tf && !pane && !busy();
+        const pane = per * inst <= 6, again = D.vs && !tf && !pane && !busy();
         if (again) {
           const sc = g.isEnabled(g.SCISSOR_TEST), box = g.getParameter(g.SCISSOR_BOX), cm = g.getParameter(g.COLOR_WRITEMASK), dm = g.getParameter(g.DEPTH_WRITEMASK);
           const sf = g.getParameter(g.STENCIL_WRITEMASK), sb = g.getParameter(g.STENCIL_BACK_WRITEMASK);
