@@ -131,15 +131,16 @@ try {
   const pressed = await ev('(() => { const s = __cmwSteps(); return { inverse: s.ready.parts.inverse, pending: GLR.pendingLinks, x: s.x, waiting: s.moving && !s.play }; })()');
   ok(`links ${LATE_MS} ms late: ▶ waits while the programs link`, held.ok && pressed.inverse.done < pressed.inverse.total && pressed.x === 0 && pressed.waiting, pressed);
   // (the chain's programs land first, and the glide's inverse programs, asked for once the rest is ready, after them; a
-  // program a frame asks for after a landing links LATE_MS more)
-  const ready = await settled({ max: 3 * LATE_MS + PLAY_MS, only: true, until: `__cmwSteps().ready.ready === true || window.__sviQuiet.longest > ${READY_AFTER_MS}` });
-  // (quiet.readyAt: the first frame ready read true; the glide may start at once, and the glides of the next plane link)
+  // program a frame asks for after a landing links LATE_MS more. A landing shows only when a status poll asks for it,
+  // and svReady's poll in this wait may be the first: the wait stamps readyAt then, as the frame's poll does)
+  const ready = await settled({ max: 3 * LATE_MS + PLAY_MS, only: true, until: `(__cmwSteps().ready.ready === true && (window.__sviQuiet.readyAt ||= performance.now())) || window.__sviQuiet.longest > ${READY_AFTER_MS}` });
+  // (quiet.readyAt: the first poll that read ready true; the glide may start at once, and the next plane's glides link)
   const after = await ev('(() => { const s = __cmwSteps(); return { ready: s.ready, quiet: window.__sviQuiet, pending: GLR.pendingLinks, links: window.__lateLinks }; })()');
   ok(`links ${LATE_MS} ms late: ready never reads false for ${READY_AFTER_MS} ms with no link pending, and reads true`, ready.ok && after.quiet.readyAt > 0 && after.quiet.longest <= READY_AFTER_MS, after);
   const went = await settled({ max: PLAY_MS, only: true, until: '__cmwSteps().x > 0' });
   const fin = await ev('(() => { const s = __cmwSteps(); return { x: s.x, play: s.play }; })()');
   ok(`links ${LATE_MS} ms late: the glide pressed for starts, with no Retry`, went.ok && fin.x > 0, fin);
-  info.late = { pressed, after, fin };
+  info.late = { pressed, wait: ready, after, fin };
   exc = exc.concat((await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || '')));
 } finally {
   await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: inj.identifier });
