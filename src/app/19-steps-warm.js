@@ -44,9 +44,11 @@
   const svInvWarmOffSet = (on) => { svInvWarmOff = !!on; svInvStates = null; if (on) svInvJobs = []; };
   const svInvKey = () => `${chainSig[nSteps()]}|${SV.surf}|${SV.scope}|${svT()}|${S.dc}|${Math.round(SV.g.x)}|${glideRevWarmKey()}:${glideRevKey()}`;
   // the glides the jobs make ready, [{b, u}]: each part of the glide on and of the glide back, at most SV_INV_WARM_MAX,
-  // both glides' first places before either one's extra places (svGlideParts), so that the cap cuts extra places first;
-  // [] where there are no jobs (the Landscape, which draws no frames between planes: a program linking there would
-  // redraw its pane after the pane settled; no inverse programs; the test hook's warmInv: false)
+  // both glides' first places before either one's extra places (svGlideParts), so that the cap cuts extra places first,
+  // and one place a program (svInvProgSig): a place whose frame draws with an earlier place's programs is no job of its
+  // own, and the next place takes its slot; [] where there are no jobs (the Landscape, which draws no frames between
+  // planes: a program linking there would redraw its pane after the pane settled; no inverse programs; the test hook's
+  // warmInv: false)
   function svInvGlides() {
     const globe = SV.surf === 'sphere', first = [], extra = [];
     if (svInvWarmOff || (!globe && !svFlatSurf(true)) || !paneL || !GLR.inverseState || nSteps() < 1) return first;
@@ -57,7 +59,24 @@
       for (const u of p.first) first.push({ b, u });
       for (const u of p.extra) extra.push({ b, u });
     }
-    return first.concat(extra).slice(0, SV_INV_WARM_MAX);
+    const jobs = [], seen = new Set();
+    for (const g of first.concat(extra)) {
+      const sig = svInvProgSig(g.b, g.u);
+      if (seen.has(sig)) continue;
+      seen.add(sig);
+      jobs.push(g);
+    }
+    return jobs.slice(0, SV_INV_WARM_MAX);
+  }
+  // the inverse programs of step b's glide frame at u, as a string two places share when their frames draw with the same
+  // ones: GLChain.buildInverse's key is each step's ops' signatures (Inverse.opSig), the other steps' the same at every
+  // place of b's glide, and the frame's ties (svGlideTie) pick its B class. A place whose ops are not all exact (none, or
+  // a NEWT or REV op, whose plan the frame's own options and shapes decide) has a string of its own
+  function svInvProgSig(b, u) {
+    let h = null;
+    try { h = Inverse.homOps(built[b - 1], u); } catch (e) { h = null; }
+    if (!h || !h.ok || h.ops.some((o) => o.kind === 'NEWT' || o.kind === 'REV')) return `${b}@${u}`;
+    return `${b}|${h.ops.map(Inverse.opSig).join()}|${svGlideTie(b, u) ? 'tie' : ''}`;
   }
   // the planes the jobs draw at rest after the glides' (svPrestartInv): of the planes `near` the one shown (offsets; by
   // default those either side of it, the next one first), those that the carry core draws at rest on the flat plane (past
