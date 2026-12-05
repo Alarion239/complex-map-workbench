@@ -18,7 +18,12 @@
 // fbo; per draw: its ms and calls per frame and the vertices it runs (count x instances) per frame; and per frame the
 // draws and vertices, median. --vs-only (with --draws): each draw into colour, depth or stencil runs once more first,
 // scissored to one pixel with every write off, and that run's time is the draw's vertex work (its vertex shading and
-// primitive set-up, no fragments), the share of a draw that fewer vertices would save.
+// primitive set-up, no fragments), the share of a draw that fewer vertices would save; a transform-feedback draw has no
+// fragments, so all its time counts; a draw while a query or transform feedback is active is not run again (it would
+// count or capture twice), and its row says how many calls were not. The one pixel kept (0, 0) stands for a draw's
+// vertex work only where its fragments are light: a full-pane pass whose fragments loop (the inverse renderer's
+// drawInverse rows) can read more there than in full. The JSON keeps per scene the half-resolution
+// governor's state after the read glide (half, __cmwSteps().half without its log).
 // Note: gl.finish() does not wait for the GPU in Chrome (it is a flush), so the waits are readPixels.
 const fs = require('fs');
 const path = require('path');
@@ -27,13 +32,27 @@ const { launch } = require(path.join(ROOT, 'test', 'regress', 'perf', 'cdp.js'))
 const P = require('./glide_perf.js');
 const { PASS } = require('./glide_kit.js');
 
-// the wrapper, installed in the page once the scene is warm: the GL contexts are inject.js's (__perf.gls)
+// the page's wait for the GPU, shared by WRAP and DRAWS: syncOf(g, px) reads one pixel of g's default framebuffer, which waits
+// for the GPU's work so far (the read framebuffer and the pixel-pack buffer unbound for it, then bound again)
+const SYNC = `const syncOf = (g, px) => {
+    if (g.isContextLost()) return;
+    const fb = g.getParameter(g.READ_FRAMEBUFFER_BINDING), pb = g.getParameter(g.PIXEL_PACK_BUFFER_BINDING);
+    if (fb) g.bindFramebuffer(g.READ_FRAMEBUFFER, null);
+    if (pb) g.bindBuffer(g.PIXEL_PACK_BUFFER, null);
+    try { g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); } catch (e) {}
+    if (fb) g.bindFramebuffer(g.READ_FRAMEBUFFER, fb);
+    if (pb) g.bindBuffer(g.PIXEL_PACK_BUFFER, pb);
+  };`;
+
+// the wrapper, installed in the page before the warm glide (its counts cleared after it, RESET): the GL contexts are
+// inject.js's (__perf.gls)
 const WRAP = `(() => {
   window.__at = { ms: {}, n: {}, frames: 0, on: true };
   ${PASS}
   const ctxs = window.__perf && __perf.gls ? __perf.gls : [];
   const px = new Uint8Array(4), depth = { d: 0 };
-  const sync = () => { for (const g of ctxs) { if (g.isContextLost()) continue; const fb = g.getParameter(g.READ_FRAMEBUFFER_BINDING), pb = g.getParameter(g.PIXEL_PACK_BUFFER_BINDING); if (fb) g.bindFramebuffer(g.READ_FRAMEBUFFER, null); if (pb) g.bindBuffer(g.PIXEL_PACK_BUFFER, null); try { g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); } catch (e) {} if (fb) g.bindFramebuffer(g.READ_FRAMEBUFFER, fb); if (pb) g.bindBuffer(g.PIXEL_PACK_BUFFER, pb); } };
+  ${SYNC}
+  const sync = () => { for (const g of ctxs) syncOf(g, px); };
   for (const k of Object.keys(GLR)) {
     const f = GLR[k];
     if (typeof f !== 'function' || passSkip.test(k)) continue;
@@ -50,11 +69,16 @@ const WRAP = `(() => {
   return ctxs.length;
 })()`;
 
-// --draws: every draw call of the page's contexts inside a GLR call on a moving frame (WRAP's __at.pass), waited for alone
+// --draws: every draw call of the page's contexts inside a GLR call on a moving frame (WRAP's __at.pass), waited for alone.
+// With vsOnly, a draw into colour, depth or stencil runs once more first, scissored to one pixel with every write off: that
+// run's time is its vertex work. A transform-feedback draw (rasterizer discard) has no fragments: all its time is vertex
+// work. A draw is not run again while a query is active (an occlusion query would count its samples twice, a timer its
+// time) or while transform feedback is (it would capture twice): its vertex work is not read (row.skip counts those calls)
 const DRAWS = (vsOnly) => `(() => {
   const D = window.__atd = { rows: {}, frames: [], vs: ${vsOnly ? 'true' : 'false'} };
   const ctxs = window.__perf && __perf.gls ? __perf.gls : [];
   const px = new Uint8Array(4);
+  ${SYNC}
   let fDraws = 0, fVerts = 0;
   const DRAW = /^(drawArrays|drawElements|drawArraysInstanced|drawElementsInstanced|drawRangeElements)$/;
   // (the GPU layer's functions that led to the draw: the stack's first four names past this wrapper, none repeated)
@@ -69,7 +93,11 @@ const DRAWS = (vsOnly) => `(() => {
     return names.join('<');
   };
   for (const g of ctxs) {
-    const sync = () => { const fb = g.getParameter(g.READ_FRAMEBUFFER_BINDING), pb = g.getParameter(g.PIXEL_PACK_BUFFER_BINDING); if (fb) g.bindFramebuffer(g.READ_FRAMEBUFFER, null); if (pb) g.bindBuffer(g.PIXEL_PACK_BUFFER, null); try { g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); } catch (e) {} if (fb) g.bindFramebuffer(g.READ_FRAMEBUFFER, fb); if (pb) g.bindBuffer(g.PIXEL_PACK_BUFFER, pb); };
+    const sync = () => syncOf(g, px);
+    const tq = g.getExtension('EXT_disjoint_timer_query_webgl2');
+    // (a query active on g, or transform feedback: the draw is not to run twice)
+    const busy = () => !!(g.getQuery(g.ANY_SAMPLES_PASSED, g.CURRENT_QUERY) || g.getQuery(g.ANY_SAMPLES_PASSED_CONSERVATIVE, g.CURRENT_QUERY)
+      || (tq && g.getQuery(tq.TIME_ELAPSED_EXT, g.CURRENT_QUERY)) || g.getParameter(g.TRANSFORM_FEEDBACK_ACTIVE));
     let cur = null;
     const vsLen = new Map();
     const use = g.useProgram.bind(g);
@@ -85,7 +113,8 @@ const DRAWS = (vsOnly) => `(() => {
         if (!__at.on || !__at.pass || !__cmwSteps().moving) return o(...a);
         const where = site(), tf = g.isEnabled(g.RASTERIZER_DISCARD);
         let vs = 0;
-        if (D.vs && !tf) {
+        const again = D.vs && !tf && !busy();
+        if (again) {
           const sc = g.isEnabled(g.SCISSOR_TEST), box = g.getParameter(g.SCISSOR_BOX), cm = g.getParameter(g.COLOR_WRITEMASK), dm = g.getParameter(g.DEPTH_WRITEMASK);
           const sf = g.getParameter(g.STENCIL_WRITEMASK), sb = g.getParameter(g.STENCIL_BACK_WRITEMASK);
           g.enable(g.SCISSOR_TEST); g.scissor(0, 0, 1, 1); g.colorMask(false, false, false, false); g.depthMask(false); g.stencilMask(0);
@@ -95,11 +124,13 @@ const DRAWS = (vsOnly) => `(() => {
           g.stencilMaskSeparate(g.FRONT, sf); g.stencilMaskSeparate(g.BACK, sb);
         }
         sync(); const t0 = performance.now(); const r = o(...a); sync(); const ms = performance.now() - t0;
+        if (D.vs && tf) vs = ms;
         const inst = fn === 'drawArraysInstanced' ? a[3] : fn === 'drawElementsInstanced' ? a[4] : 1;
         const verts = (fn === 'drawArrays' || fn === 'drawArraysInstanced' ? a[2] : fn === 'drawRangeElements' ? a[3] : a[1]) * inst;
         const k = __at.pass + ' > ' + (tf ? 'TF[vs ' + vsK() + 'k] ' : g.getParameter(g.DRAW_FRAMEBUFFER_BINDING) ? 'fbo ' : '') + where;
-        const e = D.rows[k] || (D.rows[k] = { n: 0, ms: 0, vs: 0, verts: 0 });
+        const e = D.rows[k] || (D.rows[k] = { n: 0, ms: 0, vs: 0, verts: 0, skip: 0 });
         e.n++; e.ms += ms; e.vs += vs; e.verts += verts; fDraws++; fVerts += verts;
+        if (D.vs && !tf && !again) e.skip++;
         return r;
       };
     }
@@ -117,6 +148,7 @@ async function main() {
   for (const s of scenes) if (!P.RUNS[s]) throw new Error(`no scene ${s}`);
   const DPR = +opt('dpr', '1'), SURF = opt('surf', 'plane'), SETUP = opt('setup', ''), OUT = opt('out', null);
   const DRAWN = argv.includes('--draws'), VS_ONLY = argv.includes('--vs-only');
+  if (VS_ONLY && !DRAWN) throw new Error('--vs-only reads each draw: it needs --draws');
   const { base, close } = await P.pageBase({ dist: opt('dist', null), url: opt('url', null) });
   // (inject.js keeps the page's GL contexts, __perf.gls; its sync is turned off, so only the wrapper waits)
   const B = await launch({ inject: fs.readFileSync(path.join(ROOT, 'test', 'regress', 'perf', 'inject.js'), 'utf8'), dpr: DPR });
@@ -129,22 +161,33 @@ async function main() {
       if (SETUP) await B.ev(SETUP);
       await P.settle(B);
       const glide = async (to) => { await B.ev(`__cmwSteps({ go: ${to === 'last' ? '__cmwSteps().planes.length - 1' : to} }), 1`); await B.until('!__cmwSteps().moving', 120000, 50); await P.settle(B, 10000); };
-      await glide('last'); await glide(0);
+      // (the wrappers through the warm glide too, so its duplicate draws' pipelines are built before the read glide)
       await B.ev(WRAP);
       if (DRAWN) await B.ev(DRAWS(VS_ONLY));
       await glide('last'); await glide(0);
+      await B.ev('(__at.ms = {}, __at.n = {}, __at.frames = 0, window.__atd && (__atd.rows = {}, __atd.frames = []), 1)');
+      await glide('last'); await glide(0);
       const r = await B.ev('(__at.on = false, __at)');
+      // (the half-resolution governor's state after the read glide, its log left out: the size the frames were drawn at)
+      const half = await B.ev('(h => (h ? Object.assign({}, h, { log: undefined }) : null))(__cmwSteps().half)').catch(() => null);
       const rows = Object.keys(r.ms).map((k) => ({ call: k, ms: +(r.ms[k] / Math.max(1, r.frames)).toFixed(1), calls: +(r.n[k] / Math.max(1, r.frames)).toFixed(1) })).sort((a, b) => b.ms - a.ms);
-      out[key] = { frames: r.frames, rows };
+      out[key] = { frames: r.frames, rows, half };
       console.log(`${key} (${SURF}, dpr ${DPR}): ${r.frames} frames on the move; GPU ms per frame and calls per frame:`);
       for (const x of rows) if (x.ms >= 0.3) console.log(`  ${String(x.ms).padStart(7)} ms  ${String(x.calls).padStart(5)}x  ${x.call}`);
       if (DRAWN) {
         const d = await B.ev('__atd'), f = Math.max(1, r.frames), med = (a) => { const v = a.slice().sort((x, y) => x - y); return v.length ? v[v.length >> 1] : 0; };
-        const draws = Object.keys(d.rows).map((k) => ({ draw: k, ms: +(d.rows[k].ms / f).toFixed(1), vsMs: VS_ONLY ? +(d.rows[k].vs / f).toFixed(1) : null, calls: +(d.rows[k].n / f).toFixed(2), verts: Math.round(d.rows[k].verts / f) })).sort((a, b) => b.ms - a.ms);
+        const draws = Object.keys(d.rows).map((k) => {
+          const e = d.rows[k];
+          return { draw: k, ms: +(e.ms / f).toFixed(1), vsMs: VS_ONLY ? +(e.vs / f).toFixed(1) : null, calls: +(e.n / f).toFixed(2), verts: Math.round(e.verts / f), skip: e.skip };
+        }).sort((a, b) => b.ms - a.ms);
         out[key].draws = draws;
         out[key].perFrame = { draws: med(d.frames.map((x) => x[0])), verts: med(d.frames.map((x) => x[1])) };
         console.log(`  draws (median a frame: ${out[key].perFrame.draws} draws, ${out[key].perFrame.verts} vertices); ms${VS_ONLY ? ', vertex-only ms' : ''}, calls and vertices per frame:`);
-        for (const x of draws) if (x.ms >= 0.3) console.log(`  ${String(x.ms).padStart(7)} ms${VS_ONLY ? ` ${String(x.vsMs).padStart(7)} vs` : ''}  ${String(x.calls).padStart(5)}x ${String(x.verts).padStart(9)} v  ${x.draw}`);
+        for (const x of draws) {
+          if (x.ms < 0.3) continue;
+          const vs = VS_ONLY ? ` ${String(x.vsMs).padStart(7)} vs` : '', skip = x.skip ? ` (${x.skip} calls not run again)` : '';
+          console.log(`  ${String(x.ms).padStart(7)} ms${vs}  ${String(x.calls).padStart(5)}x ${String(x.verts).padStart(9)} v  ${x.draw}${skip}`);
+        }
       }
     }
   } finally {

@@ -49,6 +49,7 @@ precision highp float; in vec3 vC; out vec4 o; void main() { o = vec4(vC, 1.0); 
       g.attachShader(p, sh);
     }
     g.linkProgram(p);
+    if (!g.getProgramParameter(p, g.LINK_STATUS)) throw new Error(g.getProgramInfoLog(p));
     return p;
   };
   const PA = prog(VS_ARR), PI = prog(VS_IDX);
