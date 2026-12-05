@@ -204,8 +204,9 @@ for (const [from, to] of [['all', 'in'], ['in', 'all']]) {
 
 // ---- Inside regions: the mask's program of the plane the first glide lands on, linked at rest
 const MASK_LINK_MS = 1500;
+const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'lib', 'late_links_kit.js'));
 {
-  const late = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${MASK_LINK_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') });
+  const late = await installLateLinks(send, MASK_LINK_MS);
   // (a plain inverse program of B class 3 (GLR's invB at opacity 1), not the carried colour's: landProgs' 'id state')
   const mask = (x) => /^inv\|/.test(x) && !/\|carry/.test(x) && /\|B3 /.test(x);
   try {
