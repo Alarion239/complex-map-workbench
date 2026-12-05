@@ -121,6 +121,15 @@
     }
     svRingSizes.set(key, m);
   }
+  // the steps view's frame at rest of map on plane b found none of the live carried mesh's programs, nor an earlier
+  // version's, to draw: on a plane with no inverse paths, whose frame at rest the carried mesh is (not the inverse
+  // pass), svCarryBare keeps map's key and when it was first found so (smCarryLinking)
+  let svCarryBare = null;
+  function svCarryBareAt(map, b) {
+    if (svInvPaths(b, null, 'flat', { r: null })) return;
+    const k = mapKeyOf(map);
+    if (!svCarryBare || svCarryBare.k !== k) svCarryBare = { k, t: performance.now() };
+  }
   function svRingFor(pane, map, src = 0, rest = false) {
     // (parked: a map at rest whose pre-mapped meshes refine the whole plane's mesh; with no inverse plan it has none,
     // smNeed, but the pane's own frame at rest (rest) while the carried mesh's programs link (smCarryLinking) has the

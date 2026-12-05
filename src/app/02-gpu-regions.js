@@ -663,9 +663,16 @@
   // SPEC 8.1: why shape s (drawn forward for role under the normalised map m) needs a SphereMesh, or null (role SV: the
   // steps view's carried colour in the left pane, its fix-ups r.fix.SV); linkOf: the map whose programs a 'linking'
   // mesh stands in for, when not m's (a glide frame's, whose stand-in is m's mesh at an end of the glide)
-  // whether the programs the live carried mesh draws map m with are still linking (GLR.carryState, which starts them
-  // and marks the frame pending), on the panes alone, as smNeed's area rule
-  const smCarryLinking = (m) => !offRender && GLR.carryState(m) === 'pending';
+  // whether the live carried mesh has had nothing to draw map m with for over SM_LINKING_MS, as smNeed's area rule
+  // waits (svCarryBare, the steps view's record of its frame at rest that found nothing to draw: svCarryBareAt), and
+  // its programs are still linking (GLR.carryState, which starts them and marks the frame pending); on the panes alone
+  const smCarryLinking = (m) => {
+    if (offRender || !svCarryBare || svCarryBare.k !== mapKeyOf(m)) return false;
+    if (performance.now() - svCarryBare.t <= SM_LINKING_MS) return false;
+    if (GLR.carryState(m) === 'pending') return true;
+    svCarryBare = null;
+    return false;
+  };
   function smNeed(s, r, role, m, linkOf) {
     if (!smOn() || s._err || kindType(s) !== 'area' || (role !== 'R' && role !== 'L' && role !== 'SV')) return null;
     if (!offRender && (m.mode || 0) === 0 && !isIdentMap(m) && GLR.bareMs && GLR.bareMs(linkOf || m) > SM_LINKING_MS) return 'linking';

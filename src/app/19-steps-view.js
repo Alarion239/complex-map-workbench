@@ -1673,7 +1673,7 @@
         if (!lay[i].pre && (sts[i].prep = GLR.carryPrep(lay[i].res, sts[i])) === false) { ready = false; break; }
       }
       if (ready) break;
-      if (!layers && !ties) return standIn();
+      if (!layers && !ties) { if (still) svCarryBareAt(map, b); return standIn(); }
       layers = false; ties = 0;
     }
     const drawAll = () => {
