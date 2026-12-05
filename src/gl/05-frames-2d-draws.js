@@ -59,6 +59,7 @@
   // a new frame of pw x ph device px, cleared to clear (rgba 0-1; transparent by default). keep: it goes on with the
   // status of the frame before it (frameStatus), for a pane drawn in several frames: it reports what each waited for
   function begin(pw, ph, clear, keep) {
+    if (carryNow.size) { carryLast = carryNow; carryNow = new Set(); }
     distOf = null;   // (a band's kept walk is its own frame's: drawInverse's st.dist)
     if (canvas.width < pw || canvas.height < ph) {
       canvas.width = Math.max(canvas.width, Math.ceil(pw));
@@ -324,7 +325,6 @@
   }
   function freeTmp(e) {
     if (!tmpAll.delete(e)) return;
-    if (e.carry) carryGone += e.bytes;
     cacheBytes -= e.bytes;
     if (gl && e.tex) gl.deleteTexture(e.tex);
     if (e.res.tmp && e.res.tmp.get(e.slot) === e) e.res.tmp.delete(e.slot);
@@ -337,10 +337,11 @@
   // carryHeld: the Play gate is waiting (carryHold): its wait is not a rest, so the keep time does not run, and counts from
   // the moment the gate opens
   let CARRY_TMP_MS = 30000, carryTmpT = 0, carryHeld = false;
-  // the bytes of the carried entries freed since their last draw (freeTmp: the sweep, a chain edit, a new size), which
-  // the next carried frame makes again; the carry's first draw of an entry takes its bytes off (carryMade)
-  let carryGone = 0;
-  const carryMade = (e) => { carryGone = Math.max(0, carryGone - e.bytes); };
+  // the carried entries drawn by the frame being drawn (carryNow) and by the last frame that drew any (carryLast, begin
+  // takes them over); carryNeed: the bytes of carryLast's entries the cache no longer holds, which a carried frame drawn
+  // now makes again, at most one frame's
+  let carryNow = new Set(), carryLast = new Set();
+  const carryNeed = () => [...carryLast].reduce((n, e) => (tmpAll.has(e) ? n : n + e.bytes), 0);
   function freeStaleTmp(now, need = 0) {
     const pressed = cacheOver(need);
     for (const e of [...tmpAll]) {
@@ -762,8 +763,8 @@
     const cache = rtOK && !isIdent(st.map), linked = programLinked;
     let e = cache ? cached(res, true, L, st.map, null) : null;
     if (e === PENDING) e = null;
-    if (e && !e.carry) carryMade(e);
     if (e) { e.carry = true; carryTmpT = performance.now(); }
+    if (e) carryNow.add(e);
     let P = e ? program(N(noCutProg('regionKC', cuts)), st.map) : null;
     // (the fill's places from its point pass, fillPoints: the chain once per point of a torn sub-triangle. The fill never
     // evaluates them itself, so its frames are the point pass's whatever the compiler does with either program; while

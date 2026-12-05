@@ -10,15 +10,21 @@
 //   above the cache, by half the bytes of the carried entries kept before, so that the cache is under its budget and
 //   the entries made again would put it over; the colour plane changed again: the jobs make no carried scratch texture
 //   (createTexture with glideRevWarmJob and the carry's carryPrep on the stack), they still end, and the cache stays
-//   under the budget (control: the row is not one of a cache already over it).
+//   under the budget (control: the row is not one of a cache already over it);
+// - every carried entry freed CYCLES times over (GLR.clearCaches, each time with a glide frame held at FREE_X, which
+//   drew them again, on screen): at the default budget a carried frame would not put the cache over it
+//   (GLR.carryOver(), whose bytes are the last carried frame's entries the cache no longer holds, not every entry ever
+//   freed).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
 // Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const JOBS_MS = 120000, SWEEP_MS = 20000;
+const JOBS_MS = 120000, SWEEP_MS = 20000, REST_MS = 60000;
+const CYCLES = 12, FREE_X = 0.5;
 await view(1200, 800, false, false);
 const names = exampleNames();
+const { hold } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 // the calls of the named methods of WebGL2's prototype whose stack holds every one of the frames named, kept in the
 // page as window[into]: each a line "name at < ... <" of the stack's first frames
 const watch = (methods, frames, into) => ev(`(() => {
@@ -74,4 +80,17 @@ ok('over the budget: the sweep frees the carried scratch entries (control)', swe
 ok('just under the budget: the colour plane changed, the jobs end', over.ok, info['just under the budget']);
 ok('just under the budget: the cache stays under it (control)', bytes <= near, info['just under the budget']);
 ok('just under the budget: the jobs make no carried scratch texture (none the sweep would free a second later)', n2 === 0, info['just under the budget']);
+// ---- every carried entry freed many times over: the need stays the last frame's ----
+const cycles = [];
+for (let i = 0; i < CYCLES; i++) {
+  const h = await hold(FREE_X);
+  const n = await ev('GLR.carryTmp.n');
+  await ev('GLR.clearCaches(), window.__svScrubUp(), 1');
+  const r = await settled({ max: REST_MS, panes: false, until: '!__cmwSteps().moving' });
+  cycles.push([h.ok, n, r.ok]);
+}
+const overDefault = await ev('GLR.carryOver()');
+info['many frees'] = { cycles, carryOver: overDefault, budget: await ev('GLR.cacheBudget'), bytes: await ev('GLR.cacheBytes') };
+ok(`many frees: each of ${CYCLES} held frames drew carried entries, then all were freed and the glide came to rest (control)`, cycles.every(([h, n, r]) => h && n > 0 && r), info['many frees']);
+ok('many frees: at the default budget a carried frame would not put the cache over it', overDefault === false, info['many frees']);
 return { pass: fails.length === 0, fails, info };
