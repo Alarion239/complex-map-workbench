@@ -20,6 +20,8 @@ const waitFails = [];
 const { until } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({ settled, ev, sleep, fails: waitFails });
 const settle = (cond) => until(cond ? `(${cond}) && (${IDLE})` : IDLE);
 const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p) => ({ x: p[0], y: p[1], id: 1, radiusX: 4, radiusY: 4, force: 1 })) });
+// (the two sleeps below are controls, not waits for the page: a tap is a touch that lasts 50 ms and a drag's moves are 16 ms apart, the gesture's own
+// time, as a finger's; a page that takes longer to answer still gets the same touch)
 const tap = async (x, y) => { await T('touchStart', [[x, y]]); await sleep(50); await T('touchEnd', []); };
 const tdrag = async (x0, y0, x1, y1) => { await T('touchStart', [[x0, y0]]); for (let i = 1; i <= 10; i++) { await T('touchMove', [[x0 + (x1 - x0) * i / 10, y0 + (y1 - y0) * i / 10]]); await sleep(16); } await T('touchEnd', []); };
 logs();

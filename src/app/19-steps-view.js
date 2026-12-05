@@ -10,13 +10,13 @@
   // the left pane alone (solo 'L'); leftStage() is the shown plane, focusMap() the map into the colour plane.
   const SV = {
     core: '',        // the core that drew the left plane last: 'carry' (svRenderMoving's) or 'still' (the classic one's)
-    bare: false, strip: 1,   // (a test hook's) bare: the left pane's frames draw the colour layer alone; strip 0: no strips along a cut's lips (svCarryStrip), 2: on every lip of every sheet
+    bare: false, strip: 1, preGrids: true, fix: true,   // (a test hook's) bare: the left pane's frames draw the colour layer alone; strip 0: no strips along a cut's lips (svCarryStrip), 2: on every lip of every sheet; preGrids false: no preimage grids (svPreFor); fix false: the carried meshes neither ask for nor draw the tiling's fix-up (svWantFix, carryFix), as a glide's frames in motion draw them
     poleFrameMs: 0,  // (a test hook's) a frame's pole search budget in ms, instead of SV_POLE_BUDGET when above 0 (a slow machine's): a glide frame's seed search (svPolesNow) and a held frame's tracks (svLinkHold)
     clock: null,     // (a test hook's) ms of glide or play time a frame (svFrame), else the wall clock
     glideSheets: 0, polarKept: 1,  // (a test hook's) glideSheets 1: a glide frame draws the chain as it is alone, without the other sheets' copies (svGlideSheets); polarKept 0: the polar ring leaves the whole plane clipWin, not the box its mesh keeps (svPolarKeptBox)
     glideSat: 1,     // (a test hook's) 0: a glide frame with the other sheets' copies draws them in painter's order, not front to back (colour())
     glideStencil: 0, // (a test hook's) 1: the sphere draws a glide's sheet copies only where the principal sheet is not opaque (drawSphere's sheetCut)
-    restPaint: 1,    // (a test hook's) 0: a glide frame leaves out the arrival plane's picture under its carried colour; any other value draws it
+    restPaint: 1, restPre: 0,   // (a test hook's) restPaint 0: a glide frame leaves out the arrival plane's picture under its carried colour; restPre 1: a frame at rest with no inverse plan takes pre-mapped meshes and the plain ring too (smNeed, svRingFor), 2: the plain ring alone
     plotsKeep: 1,    // (a test hook's) 0: a glide frame draws the plots under its carried colour itself, never from the kept layer (svPlotsUnder)
     noValueFade: 1,  // (a test hook's) 0: a glide frame's departure plane's no-value colour keeps its opacity near arrival (svNoValueA)
     glideSeams: 1,   // (a test hook's) 0: a Landscape glide's copies are drawn without their seams (svGlideSeams); any other value draws them
@@ -785,14 +785,21 @@
   // A carry whose places have no period and not plain has both rings alone: a point of plane s outside the box and the
   // pole patches is drawn by the rings and nothing else, so the draw puts their cells there in front of the box where
   // they are nearer (uAlone). Places with a period keep the stencil, which shows the box's points where others share them.
-  const LAND_FAR_NEAR = 4, LAND_FAR_REACH = 1000, LAND_FAR_LAP = 1.002;
+  // Places with a period Q whose heights have none (ln |z| carried from z: each copy z + kQ of the box is a sheet of
+  // its own, over the same places) have their inner ring reach LAND_FAR_COPIES half-periods at least, so the first
+  // copies on each side of the box lie in its cells (at more points a side, svLandCoverRing), and no outer ring: the stack
+  // of copies ends at its reach (#3038). Past it the glide folds the rest of the plane into the block as further sheets
+  // toward its top, which an outer ring's cells, a tenth of a period across and more, would draw as a fringe of shards
+  // along the block's back edge: a glide's exponential turns each into a wedge, at any number of points a ring could hold.
+  // (svLandFarCover false, a test hook's: the rings by the box alone, drawn together)
+  const LAND_FAR_NEAR = 4, LAND_FAR_REACH = 1000, LAND_FAR_LAP = 1.002, LAND_FAR_COPIES = 4;
   const svLandFar = (src, carry = null) => {
     const w = src.x1 - src.x0, h = src.y1 - src.y0, x = (src.x0 + src.x1) / 2, y = (src.y0 + src.y1) / 2, r = Math.min(w, h) / 2;
-    const R = LAND_FAR_NEAR * r, outer = [x, y, R, LAND_FAR_REACH * Math.max(w, h)], inner = [x, y, r, LAND_FAR_LAP * R];
-    const P = carry && svLandPeriod(carry, src), half = P ? CX.abs(P) / 2 : Infinity, alone = !!carry && !carry.plain && !P && !svLandPeriod(carry, src, false);
+    const P = carry && svLandPeriod(carry, src), Q = carry && !P ? svLandPeriod(carry, src, false) : null, cover = !!Q && svLandFarCover, half = P ? CX.abs(P) / 2 : Infinity, alone = !!carry && !carry.plain && !P && !Q;
+    const R = Math.max(LAND_FAR_NEAR * r, cover ? (LAND_FAR_COPIES * CX.abs(Q)) / 2 : 0), outer = [x, y, R, LAND_FAR_REACH * Math.max(w, h)], inner = [x, y, r, LAND_FAR_LAP * R];
     const dup = half < R ? [-P.im / (2 * half), P.re / (2 * half), Math.sqrt(R * R - half * half), 1] : null, mark = (ring) => (alone ? Object.assign(ring, { alone }) : ring);
-    const walls = carry && !dup ? svLandFarWalls(carry, outer, !!(carry.copies && carry.copies.length)) : null;
-    return [mark(inner), dup ? Object.assign(outer, { dup }) : mark(walls ? Object.assign(outer, { walls }) : outer)];
+    const walls = carry && !dup && !cover ? svLandFarWalls(carry, outer, !!(carry.copies && carry.copies.length)) : null;
+    return cover ? [svLandCoverRing(inner)] : [mark(inner), dup ? Object.assign(outer, { dup }) : mark(walls ? Object.assign(outer, { walls }) : outer)];
   };
   // the glide between planes a and b at x: (a, b, u, the map of the z-plane's shapes along h_{b,u}, and near, the nearer
   // plane, whose title and key the pane shows). The regions' fill and stroke do not switch at near: each blends its own
@@ -929,7 +936,9 @@
   // SV_ALL, the whole plane as one region (the outside of a speck far beyond any view: unbounded, as the tiling's
   // unbounded regions are). Each point z (on plane 0) is coloured with the colour plane's colour of it,
   // dcolor(f_T ∘ … ∘ f_1(z)), wherever the map takes it. Where several points land on one pixel, the one in front is
-  // the tiling's own: the one nearest the window's centre, away from the map's poles (Inverse.sheetKey, svSheetKey)
+  // the tiling's own: the one nearest the window's centre, away from the map's poles (Inverse.sheetKey, svSheetKey).
+  // whole: the inverse pass draws it with the whole plane's program (GLR.packShapes), which tests no shape, and
+  // Inverse's far cover takes its speck for no hole (an entire chain's additive family covers on every side)
   const SV_ALL = { id: '__svAll', kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true, visible: true, whole: true };
   // the reason svInvPaths gives when Inside regions has no area shape to draw (a curve, a point: strokes only): nothing
   // region-wise is drawn then, so a glide frame's path reads 'none'
@@ -938,9 +947,9 @@
   // F_{0->k}(z) it holds (the pass tests it there), so the regions of later planes are drawn too; null: a region behind
   // a d/dz step, which the pass cannot take. The carried meshes (no hom) take a region of a later plane as the whole
   // plane, SV_ALL: it has no points on plane 0, and svMask's moving regions keep the colour inside it, as Everywhere is
-  // under the mask
-  function svCarryShapes(hom) {
-    if (SV.scope !== 'in' || !svMaskOn()) return [SV_ALL];
+  // under the mask. scope: 'all' (Everywhere) or 'in' (Inside regions), the one shown by default
+  function svCarryShapes(hom, scope = SV.scope) {
+    if (!svMaskOn(scope)) return [SV_ALL];
     const areas = visibleAreas();
     if (!areas.some((x) => shapeStage(x))) return areas;
     if (!hom) return [SV_ALL];
@@ -961,20 +970,19 @@
   // move with t (a path's pole sweeps across the plane, or flies in from infinity): a point beside one is not in front
   // for being near the centre alone, as beside plane b's poles. Its points: plane b's accumulation set, then plane b's
   // poles and the glide's poles at t, nearest the window first (at most 4 in all, as Inverse.keySing gives them at
-  // rest). At t = 1 the glide's poles are plane b's: the key meets plane b's own.
+  // rest). Through a step with an inverse plan, at t = 1 the glide's poles are plane b's: the key meets plane b's own.
+  // Through one with none, plane b's key has no poles (svSheetKey falls back to the window), so the glide's poles weigh
+  // 1 − smoothstep(0, 1, t) (Inverse.keyW): 1 at t = 0, exactly 0 at t = 1, where the key meets plane b's too
   // the key of the glide's frame at t in (0, 1) to plane b (svSheetKey(b) at rest)
   function svSheetKeyAt(b, t, src = 0) {
     const k = src ? svSrcKey(svSheetKey(b, src), b) : svSheetKey(b);
     if (!(t > 0 && t < 1)) return k;
-    const plan = invPlan(src, b);
-    let acc = [];
-    try { acc = plan && plan.ok ? Inverse.accumulation(plan, k.win) : []; } catch (e) { acc = []; }
+    const acc = svKeyAcc(b, src, k.win);
     // (this glide's tracks once they are whole; until then (a glide at once after an edit or a change of view, before
     // the idle moments made them), the plane's last whole tracks, for other windows (they find the same poles where the
     // windows overlap); with none, the poles a seed step finds at t itself: the same search, without the tracks through
     // a cut. A glide's frames make no tracks; the frames that hold the glide for them do, svLinkHold. A glide through
     // entire maps alone has no poles: none, svGlideEntire)
-    const s = t * SV_POLE_K, i = Math.min(SV_POLE_K - 1, Math.floor(s)), f = s - i;
     let P = svGlideEntire(b) ? { tr: [] } : svPoleTracks(b, k.win, src), at = null;
     if (P.k <= SV_POLE_K) {
       svPolesWatch();
@@ -984,13 +992,8 @@
     }
     const cz = C((k.win.x0 + k.win.x1) / 2, (k.win.y0 + k.win.y1) / 2), near = (p, q) => CX.abs(CX.sub(p, q)) < 1e-9 * (1 + CX.abs(p));
     const poles = (k.sing || []).filter((p) => !acc.some((q) => near(p, q)));
-    const add = (p) => { if (p && !acc.some((q) => near(p, q)) && !poles.some((q) => near(p, q))) poles.push(p); };
-    if (at) at.forEach(add);
-    else {
-      for (const r of P.tr) {
-        add(r[i] && r[i + 1] ? CX.add(r[i], CX.mul(C(f, 0), CX.sub(r[i + 1], r[i]))) : r[i] || r[i + 1]);
-      }
-    }
+    const fw = (invPlan(src, b) || {}).ok ? 1 : 1 - smoothstep(0, 1, t), add = (p) => { if (p && !acc.some((q) => near(p, q)) && !poles.some((q) => near(p, q))) poles.push(fw < 1 ? Object.assign(C(p.re, p.im), { w: fw }) : p); };
+    (at || svTracksAt(P.tr, t)).forEach(add);
     poles.sort((p, q) => CX.abs(CX.sub(p, cz)) - CX.abs(CX.sub(q, cz)));
     // (the period: the glide map's at t, invHomPer, which meets plane b's as t -> 1; one point of each class modulo it,
     // as at rest)
@@ -1016,9 +1019,9 @@
   // the carried mesh). end (u = 1): the glide into b at its end by the ops of its frames (invHomPath's end), so with
   // their program, its points keyed as at rest. {list, paths}, or null with why.r the first reason unless every shape
   // takes that path; with why.rest an array (at rest, shapes listed one by one), the shapes that do not are put in it
-  // and left out of the lists
-  function svInvPaths(b, u, kind, why, span, end) {
-    const hom = u != null, list = svCarryShapes(hom);
+  // and left out of the lists. scope: the scope whose shapes they are (svCarryShapes), the one shown by default
+  function svInvPaths(b, u, kind, why, span, end, scope) {
+    const hom = u != null, list = svCarryShapes(hom, scope);
     if (!list || !list.length) { why.r = list ? SV_NO_AREA : hom ? 'a region of a plane behind a d/dz step' : 'a region of a later plane'; return null; }
     if (!GLR.drawInverse || !GLR.packShapes) { why.r = 'no inverse renderer'; return null; }
     // (a glide past a d/dz is planned over the chain that stands in for it, the steps before the d/dz off (invHomBase), so
@@ -1106,7 +1109,7 @@
   // t (a glide's frame): the homotopy's t, for the NEWT roots pass (GLR.newtRoots: when the plan's first inverted op is a
   // NEWT op, its members for every pixel, drawn once for all the shapes and seeded from the previous frame's; pane.warm, the
   // warm job's stand-in svWarmPane: a pass of its own, which the shapes' pass does not read)
-  // (alphaOf, edgeOf: svInvArg's; b, a: the frame's planes, a = b - 1 unless given: svCarryAlpha's glide; gl.sat: each
+  // (alphaOf, edgeOf: svInvArg's; b, a: the frame's planes, a = b - 1 unless given: svCarryAlpha's glide; gl.offView: programs no pane shows yet, GLR's offView; gl.sat: each
   // draw blended front to back, drawInverse's saturate)
   function svDrawInverse(pane, list, paths, T, gl, t, alphaOf, edgeOf, b, a = b - 1, coarse = false) {
     const carry = Object.assign(svCarryStyle(T), { rim: t != null && svRimStep(b) && paths.some((p) => svRimPlan(p.plan)) ? svRimOut(pane, b, t) : 0 }), p0 = paths[0];
@@ -1121,7 +1124,7 @@
     for (let i = 0; i < list.length; i++) {
       let res = 'error';
       try {
-        res = GLR.drawInverse(svCoarseBand(coarse && !gl.sat, invEdgeArg(Object.assign({ viewKind: 'flat', view: pane.view }, svInvArg(pane, paths[i], list[i], carry, alphaOf, edgeOf, t != null ? { a, b, u: t } : null), { nr, saturate: !!gl.sat }, t != null && a === b - 1 ? svGlideTie(b, t) : null), paths[i], shapeStage(list[i]))));
+        res = GLR.drawInverse(svCoarseBand(coarse && !gl.sat, invEdgeArg(Object.assign({ viewKind: 'flat', view: pane.view }, svInvArg(pane, paths[i], list[i], carry, alphaOf, edgeOf, t != null ? { a, b, u: t } : null), { nr, saturate: !!gl.sat, offView: !!gl.offView }, t != null && a === b - 1 ? svGlideTie(b, t) : null), paths[i], shapeStage(list[i]))));
       } catch (e) {
         // (a throw answers 'error': the caller draws the frame by the carried mesh, and the glide's record names why)
         console.error('steps view carried colour', e);
@@ -1176,7 +1179,7 @@
   // (the state GLR.inverseState and GLR.inverseWarmup take for it)
   const svInvStateArg = (h, i, b, u, a, start) => {
     const p = h.paths[i];
-    return Object.assign({ map: p.m, plan: p.plan, prep: p.prep, inv: p.inv, viewKind: 'flat', look: svCarryLook(1, h.list[i], u == null ? null : { a: a ?? b - 1, b, u }, svT()), carry: { cauchy: svCauchyCarry() }, staged: shapeStage(h.list[i]) > 0, start }, (a ?? b - 1) === b - 1 ? svGlideTie(b, u) : null);
+    return Object.assign({ map: p.m, plan: p.plan, prep: p.prep, inv: p.inv, viewKind: 'flat', look: svCarryLook(1, h.list[i], u == null ? null : { a: a ?? b - 1, b, u }, svT()), carry: { cauchy: svCauchyCarry() }, staged: shapeStage(h.list[i]) > 0, shape: h.list[i], start }, (a ?? b - 1) === b - 1 ? svGlideTie(b, u) : null);
   };
   // A glide frame between planes whose step the inverse pass draws, while that pass's programs still link (the colour's,
   // and the staged one of the later planes' shapes, svStagedOf and svStagedCurves, which draws their mask and strokes),
@@ -1313,31 +1316,10 @@
   // pieces (null without them; the triangles fx leaves out are left out too). Kept per mesh (r.polarSkip)
   function svPolarSkip(r, ring, fx) {
     if (!r.mesh || !GLR.createSkip) return null;
-    const w = clipWin, { rho } = svPolarShare(ring); svPolarKeptOf(r, w);
-    const base = fx && fx.res && fx.res.flags && fx.res.flags.length === r.mesh.tri.length / 3 ? fx.res.flags : null;
-    const ex = fx && fx.extraRes && fx.res && fx.res.extra ? fx.res.extra : null;
-    const key = [r.meshKey, ring.c[0], ring.c[1], rho, w.x0, w.x1, w.y0, w.y1, base || ex ? fx.mapKey : ''].join('|');
-    let P = r.polarSkip;
-    if (P && P.key === key && P.extraRes === (ex ? fx.extraRes : null)) return P;
-    const [cx, cy] = ring.c;
+    const w = clipWin, { rho } = svPolarShare(ring), [cx, cy] = ring.c; svPolarKeptOf(r, w);
     // (a point outside the whole plane's share)
     const out = (x, y) => x < w.x0 || x > w.x1 || y < w.y0 || y > w.y1 || Math.hypot(x - cx, y - cy) < rho;
-    const T = r.mesh.tri, P0 = r.mesh.src, n = T.length / 3, flags = base ? Float32Array.from(base) : new Float32Array(n);
-    for (let t = 0; t < n; t++) {
-      for (let k = 0; k < 3; k++) if (out(P0[2 * T[3 * t + k]], P0[2 * T[3 * t + k] + 1])) { flags[t] = 1; break; }
-    }
-    if (!P || P.res !== r.meshRes) P = r.polarSkip = { res: r.meshRes, skip: null };
-    P.skip = svSkipSet(P.skip, r.meshRes, flags);
-    // (the fix-up's pieces: [ax, ay, bx, by, cx, cy] a piece, on the plane, each inside its triangle)
-    P.extraRes = ex ? fx.extraRes : null;
-    P.extra = null;
-    if (ex) {
-      const m = ex.length / 6, fe = new Float32Array(m);
-      for (let t = 0; t < m; t++) if (out(ex[6 * t], ex[6 * t + 1]) || out(ex[6 * t + 2], ex[6 * t + 3]) || out(ex[6 * t + 4], ex[6 * t + 5])) fe[t] = 1;
-      P.extra = GLR.createSkip(fx.extraRes, fe);
-    }
-    P.key = key;
-    return P;
+    return svAllSkip(r, 'polarSkip', [r.meshKey, cx, cy, rho, w.x0, w.x1, w.y0, w.y1].join('|'), fx, (ax, ay, bx, by, dx, dy) => out(ax, ay) || out(bx, by) || out(dx, dy));
   }
   // skip flags on the mesh res: those of skip, made for res, set to flags; a new skip of res when there is none
   function svSkipSet(skip, res, flags) {
@@ -1370,24 +1352,7 @@
     if (r) { svPolarRes.delete(ring.id); svPolarRes.set(ring.id, r); return r; }
     if (!GLR.ok) return null;
     const NT = SV_POLAR_NT, d = 2 * Math.PI / NT, NR = Math.max(1, Math.ceil(Math.log(ring.r2 / ring.r1) / d)), dl = Math.log(ring.r2 / ring.r1) / NR;
-    // (the points relative to c, rho (cos, sin) theta; two triangles a cell, as meshInstances lays them out)
-    const px = new Float64Array((NR + 1) * (NT + 1)), py = new Float64Array(px.length);
-    for (let i = 0, v = 0; i <= NR; i++) {
-      const rho = ring.r1 * Math.exp(i * dl);
-      for (let j = 0; j <= NT; j++, v++) {
-        const th = -Math.PI + SV_POLAR_EPS + (2 * Math.PI - 2 * SV_POLAR_EPS) * j / NT;
-        px[v] = rho * Math.cos(th); py[v] = rho * Math.sin(th);
-      }
-    }
-    /** @type {Float32Array & {origin?: number[]}} */
-    const out = new Float32Array(12 * NR * NT);
-    for (let i = 0, t = 0; i < NR; i++) {
-      for (let j = 0; j < NT; j++) {
-        const a = i * (NT + 1) + j, b = a + 1, c = a + NT + 1, e = c + 1;
-        for (const v of [a, b, e, a, e, c]) { out[t++] = px[v]; out[t++] = py[v]; }
-      }
-    }
-    out.origin = ring.c.slice();
+    const out = svPolarMesh(ring.c, ring.r1, dl, NR, -Math.PI + SV_POLAR_EPS, (2 * Math.PI - 2 * SV_POLAR_EPS) / NT, NT);
     r = { meshRes: GLR.createMesh(out), NR, NT, dl };
     svPolarBuilds++;
     const need = svPolarRes.size >= SV_POLAR_KEEP ? svPolarNeed() : null;
@@ -1535,6 +1500,7 @@
   }
   // the idle job's share of those meshes: all of them at once (each built whole), only with at least half a slice's
   // time left; false when there are none to make or too little time
+  // (where links are slow, the idle job holds it while a formula is being typed: svMeshHeld)
   function svMeshAhead(ms) {
     const key = svMeshNext();
     if (!key || ms < SV_POLE_BUDGET / 2) return false;
@@ -1639,28 +1605,28 @@
     // (read on plane src, the whole plane's mesh keeps its stretched cells past clipWin in place of a plain ring, one mesh
     // fewer: there the map is the step's homotopy alone, near the window's own past it; a pole takes the polar ring)
     // (share: below full opacity the whole plane's mesh and the plain ring each draw in front only their own share of the
-    // source points, so the layers hold each sheet once (PRE_KEY_DECL's uOwnR): the ring's is past clipWin's edge, out to
+    // source points, so the layers hold each sheet once (PRE_KEY_DECL's uKBandOwn.y): the ring's is past clipWin's edge, out to
     // two of its cells inside its outer radius, where its chords still cover the circle, with the whole plane's mesh's copy
-    // behind it for a sheet the ring leaves out along a cut; the whole plane's mesh covers the plane.
-    // The polar ring and the whole plane's mesh leave each other's cells out instead, svPolarSkip)
-    const ring0 = list.includes(SV_ALL) ? svRingFor(pane, map, src) : null, ring = src && ring0 && !ring0.polar ? null : ring0, shapes = ring ? list.concat([ring]) : list, share = ring && !ring.polar && { r: ring.r2 * (1 - 4 / SV_RING_BASE) };
+    // behind it for a sheet the ring leaves out along a cut; the whole plane's mesh covers the plane. The polar ring and
+    // the whole plane's mesh leave each other's cells out instead, svPolarSkip, and svPreFor's grids lie behind, svPreSkip)
+    const ring0 = list.includes(SV_ALL) ? svRingFor(pane, map, src) : null, ring = src && ring0 && !ring0.polar ? null : ring0, pres = list.includes(SV_ALL) && map.mode === 1 ? svPreFor(pane, src, frame) : [], shapes = (ring ? list.concat([ring]) : list).concat(pres), share = ring && !ring.polar && { r: ring.r2 * (1 - 4 / SV_RING_BASE) };
     const draws = [], fixed = [], still = F && !(map.mode || 0);
     for (const x of shapes) {
-      const r = x === ring ? svRingGPU(ring) : svCarryGPU(x), own = share && (x === ring || x === SV_ALL) ? Object.assign({ side: x === ring ? -1 : 1 }, share) : null;
+      const r = x === ring ? svRingGPU(ring) : x.pre ? svPreGPU(x) : svCarryGPU(x), own = share && (x === ring || x === SV_ALL) ? Object.assign({ side: x === ring ? -1 : 1 }, share) : null;
       if (!r || !r.meshRes) return false;
-      // (the polar ring's cells are already the map's own: no fix-up, no pre-mapped mesh)
-      if (x.polar) { draws.push({ res: r.meshRes, L: SV_CARRY_L, skip: svPolarOwnSkip(r, x), stand: null, behind: SV_POLAR_BEHIND, own }); continue; }
+      // (the polar ring's cells and a log-polar preimage grid's are already the map's own: no fix-up, no pre-mapped mesh)
+      if (x.polar || x.lp) { draws.push(x.lp ? svPreLpDraw(r, key) : { res: r.meshRes, L: SV_CARRY_L, skip: svPolarOwnSkip(r, x), stand: null, behind: SV_POLAR_BEHIND, own }); continue; }
       const smd = still ? smFor(x, r, 'SV', 'flat', map, pane, 0, true) : null, pre = smd && smd.e ? smRes(smd.e) : null;
       if (pre) { draws.push({ res: pre, pre: true, e: smd.e, own }); continue; }
       // (while its rebuild runs, the old mesh of the same content stands in inside its guard box: stand)
       const oldRes = smd && smd.old ? smRes(smd.old) : null, stand = oldRes ? { box: smd.old.guardBox, res: oldRes } : null;
       fixed.push(x);
-      const fx = F && !src ? carryFix(x, map) : null;
-      const ps = !src && x === SV_ALL && ring && ring.polar ? svPolarSkip(r, ring, fx) : null;
-      draws.push({ res: r.meshRes, L: SV_CARRY_L, skip: src && x === SV_ALL && ring ? (svPolarSkip(r, ring, null) || {}).skip : ps ? ps.skip : fx ? fx.skip : null, stand, own });
-      if (fx && fx.extraRes) draws.push({ res: fx.extraRes, L: 1, skip: ps ? ps.extra : null, stand, own });
+      const fx = F && !src && SV.fix ? carryFix(x, map) : null;
+      const ps = !src && x === SV_ALL && ring && ring.polar ? svPolarSkip(r, ring, fx) : x.pre ? svPreSkip(r, x.box, fx, svOpacity() < 1 ? key : null) : x === SV_ALL && !(src && ring) ? svPreLpAll(r, pres, fx, svOpacity() < 1 ? key : null) : x === ring && !ring.polar ? svPreLpRing(r, pres, fx, svOpacity() < 1 ? key : null, pane, src) : null, pb = x.pre ? { behind: SV_POLAR_BEHIND / 2, own: SV_PRE_OWN } : { own };
+      draws.push(Object.assign({ res: r.meshRes, L: SV_CARRY_L, skip: x.pre ? ps && ps.skip : src && x === SV_ALL && ring ? (svPolarSkip(r, ring, null) || {}).skip : ps ? ps.skip : fx ? fx.skip : null, stand }, pb));
+      if (fx && fx.extraRes) draws.push(Object.assign({ res: fx.extraRes, L: 1, skip: ps ? ps.extra : null, stand }, pb));
     }
-    if (F && fixed.length) svWantFix(F, map, fixed);
+    if (F && fixed.length && SV.fix) svWantFix(F, map, fixed, !svStripOn(map, b));
     if (!frame.open) { GLR.begin(pane.pw, pane.ph); frame.open = true; }
     // (a stand-in as drawScene's: the old mesh alone where its guard box covers the pane, else inside the box with the
     // tessellated meshes, which cover clipWin's window alone, around it; a box off the pane, none: GLR.standInOf. The
@@ -1675,8 +1641,9 @@
       if (end) lay.push({ res: o.res, pre: true, scissor: o.so.sc, own: d.own });
     }
     // (one depth over them all: the sheet key orders the points of every mesh against each other, the first draw
-    // clears it, the last clears it after; lim, 0.35 of the pane's larger side: a longer mapped triangle is a point
-    // the map sends far, which would cover the pane many times over, so it is left out)
+    // clears it, the last clears it after; lim, 0.35 of the pane's larger side: a longer mapped triangle with a
+    // corner past the key's window is a point the map sends far, which would cover the pane many times over, so it is
+    // left out)
     // (an old mesh drawn inside its guard box never ends the depth: its clear would be scissored too, so the depth is
     // cleared after it; it is never first, its shape's tessellated mesh comes before it)
     const n = lay.length, tail = n > 1 && lay[n - 1].scissor;
@@ -1684,7 +1651,7 @@
     const sts = lay.map((d, i) => {
       const depth = n === 1 && !svStripOn(map, b) ? 'only' : i === 0 ? 'first' : i === n - 1 && !tail && !svStripOn(map, b) ? 'last' : 'mid';
       // (preZ: under graph paper the SphereMesh keeps the source point itself as vP, not its polar coordinates)
-      return { map, view: pane.view, dpr: pane.dpr, L: d.L, skip: d.skip, scissors: d.scissors, scissor: d.scissor, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry, key, depth, lim: 0.35 * Math.max(pane.w, pane.h) / pane.view.s, preZ: d.pre && GLR.PATTERNS[S.pattern] === GLR.PATTERNS.grid, prep: null, peel: false, behind: d.behind || 0, own: d.own || null };
+      return { map, view: pane.view, dpr: pane.dpr, L: d.L, skip: d.skip, scissors: d.scissors, scissor: d.scissor, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry, key, depth, lim: 0.35 * Math.max(pane.w, pane.h) / pane.view.s, preZ: d.pre && GLR.PATTERNS[S.pattern] === GLR.PATTERNS.grid, prep: null, peel: false, behind: d.behind || 0, own: d.own || null, lip: svStripLip(map, b) };
     });
     // (every mesh's off-screen passes first, then the draws: the frame's framebuffer is left once, not once a mesh. Below full
     // opacity every covering layer shows, as the exact pass composites them: the meshes are drawn once per layer
@@ -1695,7 +1662,7 @@
     // at its start, as the meshes' own programs are drawn)
     // (a frame whose sheets can tie draws its meshes through the resolve of ties, with the layers' programs: at full
     // opacity the front layer, below it every layer in the order it resolves)
-    let ties = GLR.carryResolve && !src ? svTies(map, b, key) : 0;
+    let ties = GLR.carryResolve && !src ? svCarryTies(map, b, key) : 0;
     const tiesAtStart = ties, standIn = () => carryStandIn(lay, sts, T, carry, map, tiesAtStart) || carryGlideStandIn(shapes, map, still, T, carry, key, pane, !F, tiesAtStart);
     const a = svOpacity();
     let layers = a < 0.999 && !!GLR.carryLayers;
@@ -1720,7 +1687,7 @@
       svCarryStrip(pane, map, b, key, carry, tail);
       return true;
     };
-    const layered = layers ? GLR.carryLayers(a, drawAll, ties ? svTieBand() : null, ties || 0) : ties ? GLR.carryResolve(svTieBand(), drawAll, ties) : null;
+    const layered = layers ? GLR.carryLayers(a, drawAll, ties ? svTieBand() : null, ties || 0, false, svGliding()) : ties ? GLR.carryResolve(svTieBand(), drawAll, ties) : null; if (layered !== null && GLR.carryLayerState().fading) requestRender('L');
     return (layered === null ? drawAll() : layered) || standIn();
   }
   // A frame of the plane between two planes (or at rest on a plane past the colour plane, where it is u = 0): the
@@ -1991,12 +1958,15 @@
     if (SV.surf === 'sphere' && lGlobe()) { svHeldOn = null; svSphereMoving(pane, hold); if (hold == null) svMotionDrawn(svMotion()); return; }
     // (a motion whose frames were drawn ahead shows them)
     if (svAheadShow(pane)) return;
+    // (at rest the picture is drawn from the one camera every plane shares, S.srcView, and the view a pan or a zoom moves
+    // (leftView) is the one the other follows: parked between two planes it is that camera, and V.left, the view of a
+    // plane past the first, follows it, so the plane the thread lands on keeps it; at such a plane it is V.left, and the
+    // camera follows it, as svKeepView sets it. Before the held frame's key, which reads the camera. Not while a Play
+    // runs: the camera is the Play's, which V.left takes where the Play lands)
+    const rest = !SV.anim && !SV.play && !(SV.drag && SV.drag.moved);
+    if (rest) { const lv = leftView(); for (const v of [S.srcView, V.left]) if (v !== lv) Object.assign(v, { cx: lv.cx, cy: lv.cy, s: lv.s }); }
     if (svHeldKept(hold == null ? null : [hold, S.srcView.cx, S.srcView.cy, S.srcView.s, pane.w, pane.h, pane.dpr, chainSig[nSteps()]].join('|'), asks)) return;
-    const bt = svBetween(hold == null ? SV.g.x : hold), { a, b, u, map, F, H: Hb, near } = bt, rest = !SV.anim && !SV.play && !(SV.drag && SV.drag.moved);
-    // (parked between two planes, the picture is drawn from the one camera every plane shares, S.srcView, which a pan or a
-    // zoom there moves (leftView); V.left, the view of a plane past the first, follows it, so the plane the thread lands on
-    // keeps it. Not while a Play runs: the camera is the Play's, which V.left takes where the Play lands)
-    if (rest) Object.assign(V.left, { cx: S.srcView.cx, cy: S.srcView.cy, s: S.srcView.s });
+    const bt = svBetween(hold == null ? SV.g.x : hold), { a, b, u, map, F, H: Hb, near } = bt;
     // (a parked frame whose table is being built: its colour layer drawn from the one parked before it, where the camera
     // now puts it, glideRevAwait, or with none the page kept)
     pane.setView(S.srcView); const wait = glideRevAwait(pane); if (wait === true) return;
@@ -2005,11 +1975,10 @@
     if (!GLR.ok) { noGL(pane); return; }
     // (col: the frame looks like the coloured plane it is nearest to, as renderColor draws it: plain, no paper or graph
     // paper, the outlines as Outlines says and open sets dashed, the colour plot's grid over it all; else like a plane
-    // past the colour plane, which this function draws at rest: the paper and its graph paper under the colour)
-    const col = svColoured(near);
+    // past the colour plane, which this function draws at rest: the paper and its graph paper under the colour. bare:
+    // SV.bare, a test hook's: the colour layer alone, without the grid, the outlines and the points)
+    const col = svColoured(near), bare = !!SV.bare;
     if (!col) paper(pane);
-    // (SV.bare, a test hook's: the colour layer alone, without the grid, the outlines and the points)
-    const bare = !!SV.bare;
     // (the plane's graph paper, past the colour plane; strip: a coloured plane's, where a waiting frame's colour layer does
     // not reach, glideRevWaitDraw)
     const grid = (under, strip) => !bare && (strip ? col : !col) && GLR.drawGrid && GLR.drawGrid({ view: pane.view, dpr: pane.dpr, plane: TH.planeRGB, minor: GLR.hexRGB(TH.gridMinor), medium: GLR.hexRGB(TH.gridMedium), major: GLR.hexRGB(TH.gridMajor), axis: TH.axisRGB, unit: S.unit, unitAlpha: 0.55, under });
@@ -2227,7 +2196,7 @@
     if (!st) return;
     svPulledEdge(pane, st, gl, (x, k) => {
       const e = svStrokeAt(pullLayerEdge(x, pane.dpr), k);
-      return Object.assign(e, { tint: [e.tint[0], e.tint[1], e.tint[2], e.tint[3] * k] });
+      return svBandKeep(pane, x, Object.assign(e, { tint: [e.tint[0], e.tint[1], e.tint[2], e.tint[3] * k] }));
     });
   }
   // The shapes of the plane the glide reaches, which the inverse pass strokes where it puts a region's boundary or the
@@ -2336,7 +2305,8 @@
   }
   // the shapes' outlines in S.shapes order: under map, open sets dashed (spec 6.5), along the curve under map; the plane
   // a glide reaches, in every frame of the glide, by the inverse pass per pixel (svReached) at opacity u (svStrokeAt);
-  // col: as the colour plot draws them (renderColor: with Outlines off, the selected shape's alone). Into the open GL
+  // col: as the colour plot draws them (renderColor: with Outlines off, the selected shape's alone). Each one's segments
+  // in the fewest pieces its image needs (outlineM), and none drawn whose image misses the pane. Into the open GL
   // frame frame, if given (the caller copies it), else a frame of their own
   function svOutlines(pane, map0, frame, col) {
     if (!frame) GLR.begin(pane.pw, pane.ph);
@@ -2345,11 +2315,11 @@
       if (!outlineShown(s, !col)) continue;
       const p = reached && reached.get(s);
       // (an open region's outline dashed as at rest, OPEN_DASH along its arc at rest: GLR.drawInverse's st.edge.dash)
-      if (p) { svDrawInverse(pane, [s], [p.path], svT(), { open: true }, null, null, (x) => Object.assign(svStrokeAt(shapeStroke(x, pane.dpr, { plane: shapeStage(x) }), p.k), kindType(x) === 'area' && Region.isOpen(x) ? { dash: OPEN_DASH } : {}), undefined, undefined, svCoarseOn(pane)); continue; }
-      const map = svShapeMap(s, map0), r = map && shapeGPU(s), o = r && outlineRes(map, r, pane);
-      if (!o) continue;
+      if (p) { svDrawInverse(pane, [s], [p.path], svT(), { open: true }, null, null, (x) => Object.assign(svStrokeAt(shapeStroke(x, pane.dpr, { plane: shapeStage(x) }), p.k), kindType(x) === 'area' && Region.isOpen(x) ? { dash: OPEN_DASH } : svOneWalk() ? { walk: 'use' } : {}), undefined, undefined, svCoarseOn(pane)); continue; }
+      const map = svShapeMap(s, map0), r = map && shapeGPU(s), o = r && outlineRes(map, r, pane), M = o ? outlineM(map, o.rec, pane) : 0;
+      if (!M) continue;
       const dash = openDash(o.rec, map);
-      GLR.drawLines(o.res, Object.assign({ map, view: pane.view, dpr: pane.dpr, M: OUTLINE_M, cpu: () => cpuMap(map) }, shapeStroke(s, pane.dpr, { domain: svStage() === 0, plane: svStage() }), dash));
+      GLR.drawLines(o.res, Object.assign({ map, view: pane.view, dpr: pane.dpr, M, cpu: () => cpuMap(map) }, shapeStroke(s, pane.dpr, { domain: svStage() === 0, plane: svStage() }), dash));
     }
     if (!frame) GLR.blit(pane.ctx);
   }
@@ -2459,13 +2429,16 @@
   }
   // the carried mesh of plane a's globe (drawSphere's st.carried; its graticule shows at x <= T, as the exact pass's): the colour plane's grid, plane min(a, T)'s, placed by
   // map (the map into plane a at rest, or the glide's) and coloured from the colour plane. Null where a d/dz step lies
-  // on the way from that plane to the colour plane
+  // on the way from that plane to the colour plane. Its sheet key: plane a's at rest; a glide's frame (g, svBetween's
+  // record) takes the plane's frame's key at u, svSheetKeyAt(b, u, src) (the glide's poles at u on plane src, from the
+  // step's declared poles and the pole search where there is no inverse plan), plane b's for a span, so the globe
+  // orders its sheets as the plane does and meets plane b's key on arrival
   // (svGlobeKeyRec: the sheet key the last carried mesh was built with, read by the test hooks)
   let svGlobeKeyRec = null;
-  function svGlobeMesh(a, T, map, x = a) {
+  function svGlobeMesh(a, T, map, x = a, g = null) {
     const src = Math.min(a, T);
     if (src > 0 && derivIn(src, T)) return null;
-    svGlobeKeyRec = svSheetKey(a, src);
+    svGlobeKeyRec = !g ? svSheetKey(a, src) : g.all ? svSheetKey(g.b, src) : svSheetKeyAt(g.b, g.u, src);
     return Object.assign(svCarryStyle(T), { map, s: src, mesh: SV_GLOBE_MESH, lim: SV_GLOBE_CHORD, key: svGlobeKeyRec, graticule: x <= T });
   }
   // the globe at rest on plane k past the colour plane: the colour carried to it per pixel (svGlobeCarryInv with no
@@ -2523,10 +2496,10 @@
     // (the carried mesh, between two planes that show the colour: the colour plane's grid carried by the glide's map)
     const src = Math.min(a, T);
     const carried = !inv && !still && shows(a) && shows(b) && (all || map.mode === 1)
-      ? svGlobeMesh(a, T, svGlideMap(bt, src), a + u) : null;
+      ? svGlobeMesh(a, T, svGlideMap(bt, src), a + u, bt) : null;
     // (and its other sheets' copies under it, as the inverse pass's: each copy's mesh made and drawn on its sheets)
     const meshSheets = carried && !all && map.mode === 1 && !isDeriv(b) && svColoured(b) && !svMaskOn() && SV.glideSheets !== 1 ? svGlideSheets(a, b) : [];
-    const carriedCopies = meshSheets.slice().reverse().map((v) => ({ carried: svOnSheets(v, () => svGlobeMesh(a, T, svGlideMap(bt, src), a + u)), around: (draw) => svOnSheets(v, draw) })).filter((c) => !!c.carried);
+    const carriedCopies = meshSheets.slice().reverse().map((v) => ({ carried: svOnSheets(v, () => svGlobeMesh(a, T, svGlideMap(bt, src), a + u, bt)), around: (draw) => svOnSheets(v, draw) })).filter((c) => !!c.carried);
     svGlobeSheetsRec = inv ? sheets.length + 1 : carried ? meshSheets.length + 1 : null;
     // (under the carried colour, as the plane's frame paints it (svRenderMoving's colour): the arrival plane's own colour
     // when it is a coloured plane, so that a place no point of the glide reaches shows what plane b draws there at rest,
@@ -2563,9 +2536,9 @@
   }
   // (Inside regions: the colour shows only inside the areas drawn, so with none, a curve or a point alone, the plane is
   // neutral)
-  // the scope in force: the Cauchy style is always drawn everywhere
-  const svScope = () => (S.dc === 'cauchy' ? 'all' : SV.scope);
-  function svMaskOn() { return svScope() === 'in'; }
+  // the scope in force of the scope chosen (the one shown by default): the Cauchy style is always drawn everywhere
+  const svScope = (scope = SV.scope) => (S.dc === 'cauchy' ? 'all' : scope);
+  function svMaskOn(scope) { return svScope(scope) === 'in'; }
   // why the Cauchy style draws no picture on this plane, or '': it is the integral over the curve on plane z, so it is drawn
   // there while z is the colour plane, and with no closed curve (cz, cauchyDraw's data) there is nothing to draw
   function svCauchyWhy(cz) {
@@ -3131,10 +3104,7 @@
   // the phone's Sphere key on the plane : in the steps view it toggles the view's surface between Plane and Sphere; null
   // outside it, where the key works the pane's own tabs
   function svSphereKey() {
-    SV.surf = SV.surf === 'sphere' ? 'plane' : 'sphere';
-    if (SV.surf === 'sphere') { prestartGlobe(); svPrestartSoon(300); }
-    svApply();
-    tourEmit('surface-changed', { s: SV.surf });
+    svSetSurface(SV.surf === 'sphere' ? 'plane' : 'sphere');
     return SV.surf;
   }
   let svToastWired = false;
@@ -3337,181 +3307,6 @@
     if (SV.own) { SV.own = false; SV.sig = svSigNow(); }
     svWantFocus();
   }
-  // The glides out of and into the plane shown made ready at rest, on the plane and the globe, so the first glide links
-  // no inverse program and builds no pipeline inside its first frame: on a renderer that links in the main thread and
-  // makes a draw's machine code at its first use (SwiftShader, llvmpipe) those hold a first frame 0.5-2.7 s. Each job
-  // is one part of a glide (svGlideParts) and takes an idle moment of its own: it asks for the inverse programs of its
-  // frame (svInvPaths: the programs svCarryExactHom and svGlobeCarryInv draw with, and the NEWT roots pass of a frame whose
-  // first op is a NEWT op; with KHR_parallel_shader_compile they link in the background, and a later moment looks again),
-  // then, on the plane, draws that frame once into the GL canvas, which no pane shows until a frame copies it (svWarmCarry's
-  // way). A NEWT frame is drawn SV_WARM_NR_PX square (svWarmPane): its roots pass writes float targets of the frame's size,
-  // and the machine code of both its programs is the same at any size. The jobs start
-  // once the rest's own work is done (svReady) and SV_WARM_IDLE_MS have passed since that, since the jobs were queued and
-  // since the last input, so a loaded example, an edit or a plane's first frame gets its programs first. The glide on
-  // comes first, then the glide back; at most SV_INV_WARM_MAX glide jobs a rest, so a long chain links nothing more
-  // there. Any input puts the job off; anything svInvKey names changing drops the rest, and svPrestart, which runs after
-  // such a change, queues them again.
-  // After the glides, the planes a press lands on: each plane either side of the one shown that the carry core draws at
-  // rest on the flat plane (past the colour plane, svRestWarmPlanes) is a job of its own, whose frame at rest
-  // (svRestWarmDraw: its carried colour, by the inverse pass or by the carried meshes, and its outlines) is drawn once
-  // into the GL canvas as a glide's is, so the first frame on that plane links none of its programs and builds none of
-  // its pipelines (where that frame links them, it takes 400-480 ms on lavapipe at 1200 x 800). Those jobs are no part of
-  // svReady: a press waits for its own glide's programs only, and while it waits behind the gate (SV.gate) they are put
-  // off. A job's links and draw that started just before a press are still ahead of that press's frame in the GPU's
-  // queue: they can delay its first frame, never what it shows
-  const SV_INV_WARM_MAX = 4;
-  // (the left pane's stand-in for a NEWT frame's warm draw, the pane itself (its prototype, so its methods) but SV_WARM_NR_PX
-  // device px square; warm: its roots pass
-  // keeps to targets of its own, GLR.newtRoots' st.warm, and leaves the glide frames' roots as they were)
-  const SV_WARM_NR_PX = 16;
-  const svWarmPane = () => Object.create(paneL, { pw: { value: SV_WARM_NR_PX }, ph: { value: SV_WARM_NR_PX }, warm: { value: true } });
-  // (the jobs left [{b, u, asked}], u null for a plane's frame at rest (svRestWarmPlanes), for what svInvWarmKey names:
-  // the chain, the surface, the scope, the colour plane, the colour style and the plane shown; svInvFlushing: a job's
-  // frame is still running on the GPU; read by the test hooks; svInvQueuedAt, svInvReadyAt: when the jobs were queued,
-  // and since when svReady has read ready, 0 while it does not)
-  let svInvJobs = [], svInvWarmKey = null, svInvFlushing = false, svInvQueuedAt = 0, svInvReadyAt = 0;
-  // (test hook: no jobs queued while set, and those left dropped; svReady's inverse part, which counts the jobs' glides,
-  // built again)
-  let svInvWarmOff = false;
-  const svInvWarmOffSet = (on) => { svInvWarmOff = !!on; svInvStates = null; if (on) svInvJobs = []; };
-  const svInvKey = () => `${chainSig[nSteps()]}|${SV.surf}|${SV.scope}|${svT()}|${S.dc}|${Math.round(SV.g.x)}|${glideRevWarmKey()}:${glideRevKey()}`;
-  // the glides the jobs make ready, [{b, u}]: each part of the glide on and of the glide back, at most SV_INV_WARM_MAX;
-  // [] where there are no jobs (the Landscape, which draws no frames between planes: a program linking there would
-  // redraw its pane after the pane settled; no inverse programs; the test hook's warmInv: false)
-  function svInvGlides() {
-    const globe = SV.surf === 'sphere', out = [];
-    if (svInvWarmOff || (!globe && !svFlatSurf(true)) || !paneL || !GLR.inverseState || nSteps() < 1) return out;
-    const P = svPlanes(), j = Math.max(0, Math.min(P.length - 1, Math.round(SV.g.x)));
-    for (const b of new Set([P[Math.min(P.length - 1, j + 1)], P[j]])) {
-      if (b && !isDeriv(b)) for (const u of svGlideParts(b)) out.push({ b, u });
-    }
-    return out.slice(0, SV_INV_WARM_MAX);
-  }
-  // the planes the jobs draw at rest after the glides' (svPrestartInv): the planes either side of the one shown, the next one
-  // first, that the carry core draws at rest on the flat plane (past the colour plane, no d/dz step); [] off the Plane (the
-  // globe, the stack, the Landscape) and while the jobs are off (the test hook's warmInv: false)
-  function svRestWarmPlanes() {
-    if (svInvWarmOff || SV.surf !== 'plane' || !lFlat() || !paneL || !GLR.inverseState || nSteps() < 1) return [];
-    const P = svPlanes(), j = Math.max(0, Math.min(P.length - 1, Math.round(SV.g.x)));
-    return [P[j + 1], P[j - 1]].filter((k) => k != null && !svColoured(k) && !isDeriv(k));
-  }
-  function svPrestartInv() {
-    svInvWarmKey = svInvKey();
-    svInvJobs = svInvGlides().map((g) => ({ b: g.b, u: g.u, asked: false })).concat(svRestWarmPlanes().map((k) => ({ b: k, u: null, asked: false })));
-    svInvQueuedAt = performance.now();
-    svInvReadyAt = 0;
-    svInvWarmNext();
-  }
-  // a place in each part of step b's glide whose homotopy has ops of their own kinds (Inverse.homOps): a recognised
-  // formula's sub-steps, each one's middle; else the first half and the second (z^-n's power path, then its Möbius path)
-  function svGlideParts(b) {
-    const n = built[b - 1] && built[b - 1].rec ? built[b - 1].rec.built.length : 0;
-    return n > 1 ? [...Array(n).keys()].map((i) => (i + 0.5) / n) : [0.25, 0.75];
-  }
-  // the inverse programs the frame of step b's glide at u draws its carried colour with, on the globe or the plane: {h (its
-  // paths, svInvPaths), sts (GLR.inverseState's arguments, one a path)}, or null when the frame has no inverse pass
-  function svInvFrame(b, u, globe) {
-    const h = svInvPaths(b, u, globe ? 'globe' : 'flat', { r: null });
-    if (!h) return null;
-    const carry = svCarryStyle(svT());
-    return { h, sts: h.paths.map((p, i) => (globe ? Object.assign({ viewKind: 'globe' }, svInvArg(paneL, p, h.list[i], carry), svGlideTie(b, u)) : svInvStateArg(h, i, b, u))) };
-  }
-  // the inverse paths of plane b's carried colour at rest as svCarryExact draws it, and their programs' states (sts,
-  // GLR.inverseState's arguments, with the rest's look: the slider's opacity, which picks the B class): {h, sts}; h null
-  // (the carried meshes draw it) when it has no inverse paths or its plan has a NEWT op, whose roots pass at rest (t = 1,
-  // svCarryExact's) this job leaves to the landing's frame
-  function svRestWarmFrame(b) {
-    const h = svInvPaths(b, null, 'flat', { r: null });
-    if (!h || h.paths.some((p) => p.plan.ops.some((o) => o.kind === 'NEWT'))) return { h: null, sts: [] };
-    const carry = svCarryStyle(svT());
-    return { h, sts: h.paths.map((p, i) => Object.assign({ viewKind: 'flat' }, svInvArg(paneL, p, h.list[i], carry))) };
-  }
-  // plane b's frame at rest drawn into a frame no pane shows (into: { open }), as svRenderMoving's colour layer draws
-  // it on the flat plane: the carried colour by the inverse pass (f: svRestWarmFrame's) or else by the carried meshes,
-  // and the outlines over it. The left pane's count of pre-mapped draws (svCarryPre) is the screen frame's and stays as
-  // it was -> whether the colour was drawn
-  function svRestWarmDraw(b, f, into) {
-    const T = svT(), map = svBetween(svPlanes().indexOf(b)).map, pre = svCarryPre;
-    let drawn = false;
-    try {
-      drawn = !!f.h && svDrawInverse(paneL, f.h.list, f.h.paths, T, into) === 'drawn';
-      if (!drawn) drawn = svCarryRegions(paneL, map, T, b, into, null);
-      if (drawn && !SV.bare) svOutlines(paneL, map, into, false);
-    } catch (e) {
-      // (the landing's own frame draws it, and makes what this one did not)
-      drawn = false;
-    } finally { svCarryPre = pre; }
-    return drawn;
-  }
-  // Those of the jobs' glides (svInvGlides), the states svReady's inverse part counts: built once for what svInvListKey
-  // names (svPrestartSoon drops them after an edit). Besides what svInvKey names, a state's program depends on the
-  // opacity and the sheets (its B class, svCarryAlpha) and on the shapes (which, their kinds, formulas and stages, and
-  // whether they show): a list kept past a change of those would count programs no job asks for, and ready would never
-  // read true
-  let svInvStates = null, svInvStatesKey = null;
-  const svInvListKey = () => `${svInvKey()}|${svOpacity()}|${S.sheets ? 1 : 0}|${S.shapes.map((x) => `${x.id}:${x.kind}:${x.expr || ''}:${x.visible === false ? 0 : 1}:${shapeStage(x)}`).join(',')}`;
-  function svInvList() {
-    const key = svInvListKey();
-    if (svInvStates && svInvStatesKey === key) return svInvStates;
-    const globe = SV.surf === 'sphere', sts = [];
-    for (const g of svInvGlides()) { const f = svInvFrame(g.b, g.u, globe); if (f) sts.push(...f.sts); }
-    svInvStatesKey = key;
-    return (svInvStates = sts);
-  }
-  // the next job of svPrestartInv's in an idle moment: its programs asked for, or, once they are ready, its frame drawn.
-  // The jobs wait for the rest of svReady (svReady's rest: all but their own part, which waits for them), and while a
-  // glide waits for svReady (SV.gate) they take no idle wait: that press asked for the glide they prepare. A job whose
-  // programs still link is looked at again every SV_INV_WARM_AGAIN_MS for as long as they take
-  const SV_INV_WARM_AGAIN_MS = 250;
-  function svInvWarmNext() {
-    if (!svInvJobs.length) { glideRevWarmed(); return; }
-    const key = svInvWarmKey;
-    svIdle(() => {
-      if (key !== svInvWarmKey || !svInvJobs.length) return;
-      if (key !== svInvKey()) { svInvJobs = []; requestRender('L'); return; }
-      if (interacting() || svGliding()) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
-      const now = performance.now();
-      if (!svReady().rest) { svInvReadyAt = 0; setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
-      if (!svInvReadyAt) svInvReadyAt = now;
-      const wait = SV.gate ? 0 : Math.max(svInvQueuedAt, svInvReadyAt, lastInputT) + SV_WARM_IDLE_MS - now;
-      if (wait > 0) { setTimeout(svInvWarmNext, Math.max(wait, SV_INV_WARM_AGAIN_MS)); return; }
-      const job = svInvJobs[0], globe = SV.surf === 'sphere', T = svT();
-      // (a plane's frame at rest: its inverse programs asked for, then, once none links, the frame drawn and flushed)
-      if (job.u == null) {
-        if (SV.gate) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
-        const r = glideRevWarmJob(() => svRestWarmFrame(job.b));
-        if (!job.asked) { if (r.sts.length) GLR.inverseWarmup(r.sts, { start: true }); job.asked = true; svInvWarmNext(); return; }
-        if (r.sts.some((x) => GLR.inverseState(x) === 'pending')) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
-        svInvJobs.shift();
-        if (glideRevWarmJob(() => svRestWarmDraw(job.b, r, { open: false })) && GLR.gpuDone) { svInvFlushing = true; GLR.gpuDone().then(() => { svInvFlushing = false; svInvWarmNext(); }); return; }
-        svInvWarmNext();
-        return;
-      }
-      const f = glideRevWarmJob(() => svInvFrame(job.b, job.u, globe)), h = f && f.h;
-      let next = 0;
-      if (!f) svInvJobs.shift();
-      else if (!job.asked) { GLR.inverseWarmup(f.sts, { start: true }); job.asked = true; }
-      else {
-        const st = f.sts.map((x) => GLR.inverseState(x)), w = GLR.inverseWarmup(f.sts);
-        if (st.includes('pending') || w.done < w.total) next = SV_INV_WARM_AGAIN_MS;
-        else {
-          svInvJobs.shift();
-          // (the frame's commands flushed, and the next job only once the GPU has run them (GLR.gpuDone's fence, polled,
-          // never waited on): left in the queue they would run in the first glide frame's copy to its pane)
-          if (!globe && st.every((x) => x === 'ready')) {
-            let drawn = false;
-            const warmFrame = { open: false }, pane = h.paths.some((q) => q.inv && q.inv.nr) ? svWarmPane() : paneL;
-            try { drawn = glideRevWarmJob(() => svDrawInverse(pane, h.list, h.paths, T, warmFrame, job.u, null, null, job.b)) === 'drawn'; } catch (e) { drawn = false; }
-            // (and the outlines over it, into the same frame, which no pane shows: the first glide frame would build
-            // their pass's scratch and pipeline otherwise)
-            if (drawn && !SV.bare) { try { svOutlines(pane, svBetween(svPlanes().indexOf(job.b) - 1 + job.u).map, warmFrame, false); } catch (e) { /* the glide frame draws them */ } }
-            if (drawn && GLR.gpuDone) { svInvFlushing = true; GLR.gpuDone().then(() => { svInvFlushing = false; svInvWarmNext(); }); return; }
-          }
-        }
-      }
-      if (next) setTimeout(svInvWarmNext, next); else svInvWarmNext();
-    });
-  }
   // the programs a glide draws with, started without waiting (KHR_parallel_shader_compile): the homotopy
   // maps' (mode 1) and the carried colour's pre-mapped mesh, and its GPU programs; at start-up, when the chain changes
   // and when the thread arrives at another plane (the glides of that plane, svPrestartInv)
@@ -3519,7 +3314,8 @@
     try {
       if (!GLR.ok) return;
       if (GLR.prestartModes) GLR.prestartModes([1]);
-      // (perf on #448: the programs keyed by the map that the first glide linked synchronously)
+      // (the programs keyed by the map that a first glide would link synchronously; the colour plot and the pull-backs,
+      // drawn in mode 0 only, GLR plans in mode 0 alone)
       if (GLR.prestartNames) GLR.prestartNames(['region0', 'regionC', 'regionP', 'line0', 'lineC', 'tfRegion', 'tfLine', 'color', 'pre'], [0, 1]);
       if (GLR.prestart) GLR.prestart(['regionP', 'keepA', 'regionPKid']);
       // (the Landscape shown: its glide's carry, the moved grid (landCarryTF), its normals and surface, the sheets'
@@ -3557,14 +3353,15 @@
     svPrestartSoon(0);
   }
   // svPrestart again once the edits have stopped for `ms` (a chain or a shape edited, an example, a link, an undo), in an
-  // idle moment: a drag or typing is never held back by it, and a run of edits starts it once
+  // idle moment: a drag or typing is never held back by it, and a run of edits starts it once. Where links are slow, a
+  // formula being typed holds it until the edit is committed (typingHold), and the commit starts it (svTypedCommit)
   let svPrestartTimer = 0;
   function svPrestartSoon(ms) {
     svInvStates = null;
     clearTimeout(svPrestartTimer);
     svPrestartTimer = setTimeout(() => {
       svPrestartTimer = 0;
-      if (interacting()) { svPrestartSoon(250); return; }
+      if (interacting() || typingHold() > 0) { svPrestartSoon(typingHold() || 250); return; }
       (window.requestIdleCallback || setTimeout)(svPrestart);
     }, ms);
   }
@@ -3595,7 +3392,7 @@
     if (!GLR.ok || !GLR.progStatus || nSteps() < 1) return { done: 0, total: 0, parts, ready: false };
     const held = (k) => svJobsHold === true ? k === 'poles' || k === 'ring' || k === 'meshes' : !!svJobsHold && svJobsHold.includes(k);
     let left = {};
-    try { left = { poles: svPolesLeft(), ring: svRingLeft(), meshes: svMeshNext() }; } catch (e) { left = {}; }
+    try { left = { poles: svPolesLeft(), ring: svRingLeft() || svPreLeft(true), meshes: svMeshNext() }; } catch (e) { left = {}; }
     parts.programs = GLR.progStatus(homAll() ? [3] : [1]);
     parts.warm = { done: !svWarmHold && svWarmSig === chainSig[nSteps()] && !held('warm') ? 1 : 0, total: derivIn(0, 1) ? 0 : 1, whole: true };
     for (const k of ['poles', 'ring', 'meshes']) parts[k] = { done: left[k] || held(k) ? 0 : 1, total: 1 };

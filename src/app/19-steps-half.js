@@ -3,17 +3,17 @@
   // of u: every frame of a glide draws the same picture there. Drawn into a fresh frame once, it is kept (GLR.layerKeep)
   // under the key of what the plots read, and drawn back from there while the key holds; at rest it is dropped. A frame
   // already open (the regions' mask under the colour) draws the plots itself, and so does a frame of another device
-  // size than the left pane's (an export's: the layer serves the screen and the frames drawn ahead for it, through a
-  // proxy of the pane). svPlotsUse: the frames that drew them, of those the ones in a rim's handover (svRimOut), and
+  // size than the left pane's or its half-resolution pane's (svHalfPane; an export's: the layer serves the screen and the
+  // frames drawn ahead for it, through a proxy of the pane). svPlotsUse: the frames that drew them, of those the ones in a rim's handover (svRimOut), and
   // that drew them back (the tests read it); SV.plotsKeep 0 (a test hook's) draws them every frame
   const SV_PLOTS = 'svPlots';
   let svPlotsKey = null;
   const svPlotsUse = { drawn: 0, rim: 0, kept: 0 };
   const svPlotsDrawn = () => { svPlotsUse.drawn++; if (svRimUnder > -1 && svRimUnder < 0) svPlotsUse.rim++; };
   // (the key of what the plots read, or null when this frame draws them itself: a frame of another size than the left
-  // pane's, or SV.plotsKeep 0)
+  // pane's or, at half resolution, its half pane's, or SV.plotsKeep 0)
   function svPlotsKeyOf(pane, a, b) {
-    if (SV.plotsKeep === 0 || pane.pw !== paneL.pw || pane.ph !== paneL.ph) return null;
+    if (SV.plotsKeep === 0 || pane.pw !== (pane.half ? Math.ceil(paneL.pw / 2) : paneL.pw) || pane.ph !== (pane.half ? Math.ceil(paneL.ph / 2) : paneL.ph)) return null;
     return [a, b, pane.pw, pane.ph, pane.dpr, JSON.stringify(pane.view), chainSig[nSteps()], svT(), S.dc, S.sectors || 12, dcGridStep(),
       GLR.palette(), TH.planeRGB, TH.inkRGB, TH.dark, SV.restPaint, svColoured(a), svColoured(b), svRimUnder].join('|');
   }

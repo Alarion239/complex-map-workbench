@@ -17,6 +17,7 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const GO_LAST = 99, VIEW_W = 1440, VIEW_H = 900, LOAD_MS = 30000, READY_MS = 60000;
 const LATE_MS = 40000, READY_AFTER_MS = 10000, PLAY_MS = 120000;
+const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'lib', 'late_links_kit.js'));
 await view(VIEW_W, VIEW_H, false);
 const ns = 'svi' + Date.now();
 await load(ns, {});
@@ -75,7 +76,7 @@ ok('an example loaded there puts the thread on plane 0, and ready reads true (co
 ok('taken from there to plane 1: the warm-up of its glides starts, and ready reads true', arrived.ok && onOne.x === 1 && onOne.inverse && onOne.inverse.total > 0 && onOne.inverse.done === onOne.inverse.total, onOne);
 let exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
 // links that land late: ▶ waits for the chain's programs and the glide's inverse programs, and starts once they have landed
-const inj = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${LATE_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') });
+const inj = await installLateLinks(send, LATE_MS);
 try {
   await nav(`${base}/test.html?ns=${ns}&view=steps`);
   await settled({ max: LOAD_MS, only: true, until: up });

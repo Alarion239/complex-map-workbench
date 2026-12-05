@@ -22,10 +22,15 @@ const startAt = async (chapter, step) => {
   await ev(`Tour.start({ chapter: '${chapter}', step: ${step} })`);
   await quiet(`the tour on ${chapter}/${step} with its shade drawn and the page quiet`, { max: 15000, until: `(() => { const c = Tour.current(), s = document.querySelector('.tour-shade'); return !!c && c.chapter === ${JSON.stringify(chapter)} && c.step === ${step} && !!s && !!s.getAttribute('d'); })()` });
 };
+// the time a task gets to tick on its own, and must not: seven of the tour's 250 ms ticks (src/tour/03-run.js, r.timer, which re-reads the page for the
+// steps' tasks), so a task that ticked without input would have shown it; the same on the desk and the phone, and never shortened: its row means nothing without it
+const NO_INPUT_MS = 1800;
 const until = async (expr, max = 8000, poll = 40) => { const r = await settled({ until: expr, max, only: true, poll }); return r.at >= 0 ? r.at : null; };
+// (the sleeps in mdrag, tdrag and tap are controls, not waits for the page: a drag's moves are 16 ms apart, a tap lasts 50 ms and a held touch holdMs, the
+// gesture's own time as a finger's; the page's answer is waited for by the rows that follow, on a condition)
 const mdrag = async (x0, y0, x1, y1) => { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0, y: y0 }); await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: x0, y: y0, button: 'left', clickCount: 1 }); for (let i = 1; i <= 10; i++) { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0 + (x1 - x0) * i / 10, y: y0 + (y1 - y0) * i / 10, button: 'left', buttons: 1 }); await sleep(16); } await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x1, y: y1, button: 'left', clickCount: 1 }); };
-const center = (sel) => ev(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})].find((x) => x.getClientRects().length && x.offsetParent !== null); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
-const plane = async () => { for (let i = 0; i < 40; i++) { const L = await lit(); if (L && L.anchor) return L.anchor; await sleep(100); } throw new Error('no anchor at ' + (await cur()) + ' active ' + (await ev('Tour.isActive()'))); };
+// (the lit patch has an anchor: the step's scene is up and the shade has found its element, which a slow page takes seconds to do)
+const plane = async () => { await until('!!(Tour.lit() && Tour.lit().anchor)', 20000, 100); const L = await lit(); if (L && L.anchor) return L.anchor; throw new Error('no anchor at ' + (await cur()) + ' active ' + (await ev('Tour.isActive()'))); };
 
 const where = (id) => ev(`(() => { for (const c of Tour._t.CHAPTERS) { const i = c.steps.findIndex((s) => s.id === ${JSON.stringify(id)}); if (i >= 0) return [c.id, i]; } return null; })()`);
 const l2 = () => ev(`(() => { const e = document.querySelector('.ts-l2'); return e ? { text: e.textContent, done: e.classList.contains('done') } : null; })()`);
@@ -56,7 +61,7 @@ const task = async (id, text, fn, ready, glides = false) => {
     if (ready) { check(`${id}: its scene is up`, (await until(ready, 20000, 100)) != null); await quiet(`${id}: the page quiet after its scene is up`, { max: 20000 }); }
     const a = await l2();
     check(`${id}: the task line is "${text}"`, a && flat(a.text).endsWith(flat(text)) && !a.done, a);
-    await sleep(1800);   // (a negative control: the time the task has to tick on its own, and does not)
+    await sleep(NO_INPUT_MS);   // (a negative control, not a wait for the page: see NO_INPUT_MS)
     check(`${id}: nothing ticks without input`, !(await l2()).done);
     await watchThen();
     await fn();
@@ -71,13 +76,13 @@ const task = async (id, text, fn, ready, glides = false) => {
 {
   // targets: a disc drawn on w₁, then ‹ to z. A disc drawn on z, then › and ‹, does not tick it
   const drawDisc = async () => {
-    const d = await center('#tools > .tool[data-tool="disc"], #railTools > .tool[data-tool="disc"]');
+    const d = await center('#tools > .tool[data-tool="disc"], #railTools > .tool[data-tool="disc"]', { shown: true });
     await mdrag(d[0], d[1], d[0], d[1]);
     check('targets: the disc tool is on before the drag', (await until(`!!document.querySelector('.tool[data-tool="disc"].on')`, 3000)) != null);
     const b = await ev(`(() => { const b = document.getElementById('plotL').getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; })()`);
     await mdrag(b[0] + 200, b[1] + 200, b[0] + 280, b[1] + 260);
   };
-  const press = async (sel) => { const c = await center(sel); await mdrag(c[0], c[1], c[0], c[1]); await quiet(`the page quiet after a press on ${sel}`, { max: 15000 }); };
+  const press = async (sel) => { const c = await center(sel, { shown: true }); await mdrag(c[0], c[1], c[0], c[1]); await quiet(`the page quiet after a press on ${sel}`, { max: 15000 }); };
   await task('targets', 'On w₁, draw a disc, then click ‹ (or press ←).', async () => {
     await drawDisc();
     check('targets: a disc alone does not tick it', !(await l2()).done, await l2());
@@ -92,12 +97,12 @@ const task = async (id, text, fn, ready, glides = false) => {
 // domain: click the whole map's chip; deriv: click the chip d/dz (the second step of its scene)
 {
   await task('domain', 'Click the F tile.', async () => {
-    const f = await center('#svStrip .sv-wholemap');
+    const f = await center('#svStrip .sv-wholemap', { shown: true });
     await mdrag(f[0], f[1], f[0], f[1]);
   });
   check('domain: the result line names the Inspector', /Inspector lists where every step is defined/.test(then), then);
   await task('deriv', 'Click the chip d/dz.', async () => {
-    const c = await center('#svStrip .sv-step[data-k="2"] .sv-fchip');
+    const c = await center('#svStrip .sv-step[data-k="2"] .sv-fchip', { shown: true });
     await mdrag(c[0], c[1], c[0], c[1]);
   });
   check('deriv: the result line says what the step is', /Inspector shows the step that differentiates/.test(then), then);
@@ -106,12 +111,12 @@ const task = async (id, text, fn, ready, glides = false) => {
 // Add function and Reorder steps
 {
   await task('add', 'Click Add function.', async () => {
-    const c = await center('#svStrip .sv-add');
+    const c = await center('#svStrip .sv-add', { shown: true });
     await mdrag(c[0], c[1], c[0], c[1]);
   });
   await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   await task('reorder', 'In the ⋯ menu of f₂, choose Move left.', async () => {
-    const m = await center('#svStrip .sv-step[data-k="2"] .sv-more');
+    const m = await center('#svStrip .sv-step[data-k="2"] .sv-more', { shown: true });
     await mdrag(m[0], m[1], m[0], m[1]);
     await until(`[...document.querySelectorAll('#popHost [role="menuitem"], #popHost button, .menu button')].some((x) => /^Move left/.test(x.textContent.trim()))`, 5000, 25);
     const it = await ev(`(() => { const e = [...document.querySelectorAll('#popHost [role="menuitem"], #popHost button, .menu button')].find((x) => /^Move left/.test(x.textContent.trim())); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
@@ -141,7 +146,7 @@ const taskT = async (id, text, fn, ready) => {
     if (ready) { check(`phone ${id}: its scene is up`, (await until(ready, 20000, 100)) != null); await quiet(`phone ${id}: the page quiet after its scene is up`, { max: 20000 }); }
     const a = await l2();
     check(`phone ${id}: the task line is "${text}"`, a && flat(a.text).endsWith(flat(text)) && !a.done, a);
-    await sleep(1500);   // (a negative control, as above)
+    await sleep(NO_INPUT_MS);   // (a negative control, as above)
     check(`phone ${id}: nothing ticks without input`, !(await l2()).done);
     await watchThen();
     await fn();
@@ -153,7 +158,7 @@ const taskT = async (id, text, fn, ready) => {
 {
   await open('tt5', 390, 844, false, true);
   await taskT('deriv', 'Tap the chip d/dz.', async () => {
-    const c = await center('#svStrip .sv-step[data-k="2"] .sv-fchip');
+    const c = await center('#svStrip .sv-step[data-k="2"] .sv-fchip', { shown: true });
     await tap(c[0], c[1]);
   });
 }

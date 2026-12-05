@@ -6,7 +6,7 @@
 // dragging a parameter or a branch cut never forces a recompile.
 // glsl`…`: a template of GLSL source (#2037). At run time it is the template as written, its strings joined with the
 // values between them as an untagged template joins them; the tag marks its text as GLSL for the published build, whose
-// strip (tools/strip_js.js) drops each line's `//` comment from it (GLSL has no strings: every `//` there starts a
+// strip (tools/strip_js.js) drops each line's `//` comment and indentation (GLSL has no strings: each `//` starts a
 // comment), keeping each line, so a shader's compile errors keep their line numbers. src/gl/ takes it from here
 const glsl = (s, ...v) => {
   let t = s[0];
@@ -298,7 +298,11 @@ vec2 cx_mobpathu(vec2 u, float t, bool inv, vec4 p0, vec4 p1, vec4 p2, vec4 p3, 
   // Natural paths (funcs.js): the small-argument series of the odd functions (a (1 + c3 a^2 + ... + c13 a^12) for
   // |a| < 0.1, as Funcs' serS) and log(1 + v) (8 terms for |v| < 0.1, float32 accurate), so the first frames of a
   // zoom path (t ~ 1e-5) do not cancel; and on them cosh(p + e) - √2 and arcosh(√2 + d) - p, p = arsinh 1 (NatPaths'
-  // coshm and acoshm), cosh's and arcosh's zoom paths and the inverse pass's COSHM and ACOSHM
+  // coshm and acoshm), cosh's and arcosh's zoom paths and the inverse pass's COSHM and ACOSHM.
+  // cx_<name>S(a) is the series below |a| = 0.1 and the built-in function from there. The series of BARE are also
+  // functions of their own, cx_<name>P(a), for the inverse walk's ix_asin and ix_atan0: those test |a| < 0.1 themselves
+  // and have their own forms above it, and a call of cx_<name>S there would inline the built-in function too, dead code
+  // that Direct3D's compiler still compiles
   function natLib() {
     const lit = (x) => { const v = String(Math.fround(x)); return /[.eE]/.test(v) ? v.replace(/e\+?/, 'e') : v + '.0'; };
     const SER = {
@@ -311,11 +315,12 @@ vec2 cx_mobpathu(vec2 u, float t, bool inv, vec4 p0, vec4 p1, vec4 p2, vec4 p3, 
       atan: ['catan', [-1 / 3, 1 / 5, -1 / 7, 1 / 9, -1 / 11, 1 / 13]],
       atanh: ['catanh', [1 / 3, 1 / 5, 1 / 7, 1 / 9, 1 / 11, 1 / 13]],
     };
+    const BARE = ['asin', 'atan'];
     let out = '';
     for (const [nm, [bi, c]] of Object.entries(SER)) {
-      out += `vec2 cx_${nm}S(vec2 a) {\n  if (dot(a, a) >= 0.01) return ${bi}(a);\n  vec2 a2 = cmul(a, a);\n  vec2 s = vec2(${lit(c[5])}, 0.0);\n`;
-      for (let i = 4; i >= 0; i--) out += `  s = vec2(${lit(c[i])}, 0.0) + cmul(a2, s);\n`;
-      out += '  return a + cmul(a, cmul(a2, s));\n}\n';
+      const series = `  vec2 a2 = cmul(a, a);\n  vec2 s = vec2(${lit(c[5])}, 0.0);\n${[4, 3, 2, 1, 0].map((i) => `  s = vec2(${lit(c[i])}, 0.0) + cmul(a2, s);\n`).join('')}  return a + cmul(a, cmul(a2, s));\n`;
+      const guarded = `vec2 cx_${nm}S(vec2 a) {\n  if (dot(a, a) >= 0.01) return ${bi}(a);\n`;
+      out += BARE.includes(nm) ? `vec2 cx_${nm}P(vec2 a) {\n${series}}\n${guarded}  return cx_${nm}P(a);\n}\n` : `${guarded}${series}}\n`;
     }
     out += 'vec2 cx_log1p(vec2 v) {\n  if (dot(v, v) >= 0.01) return clog(vec2(1.0, 0.0) + v, CX_PI, 0.0);\n  vec2 s = vec2(-0.125, 0.0);\n';
     for (let k = 7; k >= 1; k--) out += `  s = vec2(${lit((k % 2 ? 1 : -1) / k)}, 0.0) + cmul(v, s);\n`;
@@ -381,7 +386,7 @@ vec2 cx_mobpathu(vec2 u, float t, bool inv, vec4 p0, vec4 p1, vec4 p2, vec4 p3, 
   // The uniform vectors the programs that embed uChain take besides it: the most over every chain program's vertex and
   // fragment source, one vector per scalar or vecN, mat3 three, mat4 four, an array its length times that, samplers none
   // (glchain_slot_cap_cmd.js counts them from the sources and asserts this value: the most is regionPKZ's fragment stage).
-  const OTHER_UNIFORM_VECS = 87;
+  const OTHER_UNIFORM_VECS = 86;
   // WebGL2's guaranteed minimum of the fragment and the vertex uniform vectors (224, 256): the limit when the page has no GL
   const SPEC_UNIFORM_VECS = 224;
   // The most vec4 slots a chain's uChain may take when the smaller of the GPU's fragment and vertex uniform-vector limits
@@ -1153,17 +1158,8 @@ vec2 cx_binom(vec2 a, vec2 b) {
           write(put, b) { const d = Funcs.natData(b); putC(put, c, d ? d.c : C(0, 0)); putC(put, la, d ? d.la : C(0, 0)); put(n.c, d ? d.n : 1, 0); },
         };
       }
-      // any other analytic formula: f inlined at p + t(z - p) (Funcs genericZoomNat); below t0 (>= 1e-3) the blend
-      // z + (t/t0)(H_t0(z) - z), as the CPU
-      case 'gzoom': {
-        const p = A.cell(), fp = A.cell(), ll = A.cell(), g = A.cell();
-        // (one call of f, at the point below t0 too and at t = 1, where the path is f(z) itself: FXC
-        // inlines every call, and a formula's f can be tens of KB; the values are H(max(t, t0)))
-        return {
-          own1: true, h: `${T0}float t0 = ${g.x}, tt = t == 1.0 ? 1.0 : max(t, t0);\n  vec2 fa = ${P}_f(t == 1.0 ? z : ${p.v} + (z - ${p.v}) * tt);\n  if (t == 1.0) return fa;\n  vec2 h = ${p.v} * (1.0 - tt) + ${fp.v} * tt + cmul(cexp(${ll.v} * (tt - 1.0)), fa - ${fp.v}) / tt;\n  return t < t0 ? z + (h - z) * (t / t0) : h;`,
-          write(put, b) { const d = Funcs.natData(b); for (const [cell, k] of [[p, 'p'], [fp, 'fp'], [ll, 'll']]) putC(put, cell, d ? d[k] : C(0, 0)); put(g.c, d && d.t0 ? d.t0 : 1e-3, 0); },
-        };
-      }
+      // any other analytic formula: f inlined at p + t(z - p), near p its series (GLSLRev.gzoomPlan)
+      case 'gzoom': return GLSLRev.gzoomPlan(P, A, T0, gzGiven < gzMax ? (gzGiven++, Funcs.GZ_NEAR) : 0, Funcs.natData);
       case 'ijouk': {
         const sg = extra.sg;
         return { h: `${T0}return cinv(cx_tanhS(cx_atanhS(cinv(z)) * (1.0 - 0.5 * t) - vec2(0.0, ${sg.x} < 0.0 ? CX_HALF_PI * t : 0.0)));`, write() {} };
@@ -1874,8 +1870,16 @@ vec2 cx_binom(vec2 a, vec2 b) {
   const flt = (x) => { const s = String(Math.fround(x)); return /[.eE]/.test(s) ? s.replace(/e\+?/, 'e') : s + '.0'; };
 
   // vecs: the GPU's smaller uniform-vector limit, by default the one setUniformVecs gave
+  // A chain over the cap with the generic zooms' series at p (GLSLRev.gzoomPlan) is built with them for as many of its
+  // gzoom steps as fit, in chain order (gzMax), the others taking the quotient as with no series: each retry drops the
+  // series the slots over the cap need (GZ_NEAR / 2 slots each), and checks; over the cap with none given, it is refused
+  let gzGiven = 0, gzMax = Infinity;
   function build(steps, built, vecs = uniformVecs) {
+    for (let m = Infinity, d = 1; ; m = Math.max(0, Math.min(m, gzGiven) - d)) try { return buildWith(steps, built, vecs, m); } catch (e) { if (!e.gzCap) throw e; d = Math.max(1, Math.ceil(e.over / (Funcs.GZ_NEAR / 2))); }
+  }
+  function buildWith(steps, built, vecs, gzNear) {
     const A = makeAlloc();
+    gzGiven = 0; gzMax = gzNear;
     const sigs = [], plans = [];
     steps.forEach((st, k) => {
       const b = built[k];
@@ -1923,7 +1927,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
 
     const slots = A.slots;
     const cap = maxChainSlots(vecs);
-    if (slots > cap) throw new Error(`GLChain: ${slots} uniform slots exceed the cap of ${cap}`);
+    if (slots > cap) throw Object.assign(new Error(`GLChain: ${slots} uniform slots exceed the cap of ${cap}`), { gzCap: gzGiven > 0, over: slots - cap });
     let src = `uniform vec4 uChain[${slots}];\nuniform highp int uSheetW;\n`;
     for (const { P, plan } of maps) {
       if (plan.pre) src += plan.pre;
@@ -2149,7 +2153,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
     const onOff = steps.map((st) => (st ? { on: st.on !== false } : null));
     let inverse, terms;
     return {
-      key: JSON.stringify(['glc1', sigs]),
+      key: JSON.stringify(gzNear === Infinity ? ['glc1', sigs] : ['glc1', sigs, gzNear]),
       // step k's finite sums: the most terms one takes past SER_GPU_FINITE, at [k − 1] (0 within it, or no such sum),
       // counted at these values once, as values() writes them: a draw through such a step has no value there
       get stepTerms() { return terms || (terms = plans.map((p) => (p && p.plan.terms ? p.plan.terms() : 0))); },
@@ -2331,27 +2335,26 @@ vec2 ix_sqrt1m(vec2 w) {
   if (m > 1e3) { vec2 v = w / m; return m * csqrtp(vec2(1.0 / (m * m), 0.0) - cmul(v, v)); }   // sqrt(c x) = sqrt(c) sqrt(x), c > 0
   return csqrtp(vec2(1.0, 0.0) - cmul(w, w));
 }
-vec2 ix_asin(vec2 w) {
-  // (|w| < 0.1: the odd series, cx_asinS: log(iw + s) is log(1 + small) there, which in float32 keeps only the digits of
+vec2 ix_asin(vec2 w, vec2 s) {   // (s = ix_sqrt1m(w), which the caller computes for the derivative too)
+  // (|w| < 0.1: the odd series, cx_asinP: log(iw + s) is log(1 + small) there, which in float32 keeps only the digits of
   // 1 + iw, and a zoom path's first frames divide it by t ~ 1e-5, into cells of the pane (#2857))
-  if (dot(w, w) < 0.01) return cx_asinS(w);
-  vec2 s = ix_sqrt1m(w), iw = vec2(-w.y, w.x);
+  if (dot(w, w) < 0.01) return cx_asinP(w);
+  vec2 iw = vec2(-w.y, w.x);
   vec2 t1 = iw + s, t2 = s - iw;
   vec2 l = cx_abs(t1) >= cx_abs(t2) ? clog(t1, CX_PI, 0.0) : -clog(t2, CX_PI, 0.0);
   return vec2(l.y, -l.x);
 }
-vec2 ix_asinh(vec2 w) { vec2 s = ix_asin(vec2(-w.y, w.x)); return vec2(s.y, -s.x); }
+vec2 ix_asinh(vec2 w, vec2 s) { vec2 a = ix_asin(vec2(-w.y, w.x), s); return vec2(a.y, -a.x); }   // (s = ix_sqrt1m(iw))
 vec2 ix_atan0(vec2 v) {
-  // (|v| < 0.1: the odd series, cx_atanS, for the same reason as ix_asin's)
-  if (dot(v, v) < 0.01) return cx_atanS(v);
+  if (dot(v, v) < 0.01) return cx_atanP(v);   // (|v| < 0.1: the odd series, for the same reason as ix_asin's)
   vec2 iv = vec2(-v.y, v.x);
   vec2 d = clog(vec2(1.0, 0.0) - iv, CX_PI, 0.0) - clog(vec2(1.0, 0.0) + iv, CX_PI, 0.0);
   return vec2(-0.5 * d.y, 0.5 * d.x);
 }
 vec2 ix_atan(vec2 w) {
-  if (!(cx_abs(w) > 1.0)) return ix_atan0(w);
-  vec2 t = ix_atan0(cinv(w));
-  return vec2((w.x < 0.0 ? -CX_HALF_PI : CX_HALF_PI) - t.x, -t.y);
+  bool far = cx_abs(w) > 1.0;
+  vec2 t = ix_atan0(far ? cinv(w) : w);   // (one call, on w or on 1/w, so that ix_atan0 is inlined once)
+  return far ? vec2((w.x < 0.0 ? -CX_HALF_PI : CX_HALF_PI) - t.x, -t.y) : t;
 }
 vec2 ix_atanh(vec2 w) { vec2 t = ix_atan(vec2(-w.y, w.x)); return vec2(t.y, -t.x); }
 const vec2 IX_NOLG = vec2(0.0);
@@ -2917,10 +2920,10 @@ bool ${P}_at(Lf L, float m, vec2 u0, vec2 st, vec2 d0, inout Lf R) {
         case 'EXP': nb = `${nbFin} && (L.u.x != 0.0 || L.u.y != 0.0) ? 1 : 0`; line = 'u0 = clog(w, CX_PI, 0.0); st = vec2(0.0, CX_TAU); d0 = cinv(w);'; break;
         case 'EXPM1': nb = `${nbFin} && (L.u.x != -1.0 || L.u.y != 0.0) ? 1 : 0`; line = 'u0 = cx_log1p(w); st = vec2(0.0, CX_TAU); d0 = cinv(w + vec2(1.0, 0.0));'; break;
         case 'EXPC': nb = `${nbFin} && (L.u.x != 0.0 || L.u.y != 0.0) ? 1 : 0`; line = `vec4 P = ${U(0)};\n  u0 = cmul(clog(w, CX_PI, 0.0), P.xy); st = P.zw; d0 = cdiv(P.xy, w);`; break;
-        case 'SIN': nb = `${nbFin} ? 2 : 0`; line = 'vec2 a = ix_asin(w), s = ix_sqrt1m(w);   // cos(asin w) = sqrt(1 - w^2)\n  u0 = b == 0 ? a : vec2(CX_PI, 0.0) - a; st = vec2(CX_TAU, 0.0); d0 = cinv(b == 0 ? s : -s);'; break;
-        case 'COS': nb = `${nbFin} ? 2 : 0`; line = 'vec2 a = vec2(CX_HALF_PI, 0.0) - ix_asin(w), s = ix_sqrt1m(w);   // sin(acos w) = sqrt(1 - w^2)\n  u0 = b == 0 ? a : -a; st = vec2(CX_TAU, 0.0); d0 = cinv(b == 0 ? -s : s);'; break;
+        case 'SIN': nb = `${nbFin} ? 2 : 0`; line = 'vec2 s = ix_sqrt1m(w), a = ix_asin(w, s);   // cos(asin w) = sqrt(1 - w^2)\n  u0 = b == 0 ? a : vec2(CX_PI, 0.0) - a; st = vec2(CX_TAU, 0.0); d0 = cinv(b == 0 ? s : -s);'; break;
+        case 'COS': nb = `${nbFin} ? 2 : 0`; line = 'vec2 s = ix_sqrt1m(w), a = vec2(CX_HALF_PI, 0.0) - ix_asin(w, s);   // sin(acos w) = sqrt(1 - w^2)\n  u0 = b == 0 ? a : -a; st = vec2(CX_TAU, 0.0); d0 = cinv(b == 0 ? -s : s);'; break;
         case 'TAN': nb = `${nbFin} && !(L.u.x == 0.0 && abs(L.u.y) == 1.0) ? 1 : 0`; line = 'u0 = ix_atan(w); st = vec2(CX_PI, 0.0); d0 = cinv(vec2(1.0, 0.0) + cmul(w, w));'; break;
-        case 'SINH': nb = `${nbFin} ? 2 : 0`; line = 'vec2 a = ix_asinh(w), s = ix_sqrt1m(vec2(-w.y, w.x));   // cosh(asinh w) = sqrt(1 + w^2)\n  u0 = b == 0 ? a : vec2(0.0, CX_PI) - a; st = vec2(0.0, CX_TAU); d0 = cinv(b == 0 ? s : -s);'; break;
+        case 'SINH': nb = `${nbFin} ? 2 : 0`; line = 'vec2 s = ix_sqrt1m(vec2(-w.y, w.x)), a = ix_asinh(w, s);   // cosh(asinh w) = sqrt(1 + w^2)\n  u0 = b == 0 ? a : vec2(0.0, CX_PI) - a; st = vec2(0.0, CX_TAU); d0 = cinv(b == 0 ? s : -s);'; break;
         case 'COSH': nb = `${nbFin} ? 2 : 0`; line = 'vec2 s = cmul(csqrtp(w - vec2(1.0, 0.0)), csqrtp(w + vec2(1.0, 0.0)));   // sinh(acosh w)\n  vec2 a = clog(w + s, CX_PI, 0.0);\n  u0 = b == 0 ? a : -a; st = vec2(0.0, CX_TAU); d0 = cinv(b == 0 ? s : -s);'; break;
         // (COSHM: cosh(p + u) - √2, p = arsinh 1; its bases arcosh(√2 + w) - p and its negative less 2p)
         case 'COSHM': nb = `${nbFin} ? 2 : 0`; line = `vec2 x = w + vec2(${flt(SQ2)}, 0.0), s = cmul(csqrtp(x - vec2(1.0, 0.0)), csqrtp(x + vec2(1.0, 0.0))), a = cx_acoshm(w);\n  u0 = b == 0 ? a : vec2(${flt(-2 * ASH1)}, 0.0) - a; st = vec2(0.0, CX_TAU); d0 = cinv(b == 0 ? s : -s);`; break;
@@ -3404,4 +3407,5 @@ import { Expr } from './parse.js';
 import { Funcs } from './funcs.js';
 import { Inverse } from './inverse.js';
 import { GLSLRoots } from './glslroots.js';
+import { GLSLRev } from './glslrev.js';
 export { GLChain, glsl, GLChain as 'module.exports' };
