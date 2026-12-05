@@ -5,7 +5,7 @@
    "clock": 50,
    "reps": 2,
    "places": 4,
-   "made": "bb1f928524019dc7e09477372f84b6467337e0c4",
+   "made": "0a1e9d3c657591d02209eeab3f969506b46949f5",
    "scenes": {
     "poly": {
      "frames": 144,
@@ -174,11 +174,11 @@
       "drawLandscape": 0.9722,
       "fitDist": 0.9722,
       "landGeom": 0.9722,
-      "onReady": 0.5347,
-      "prestartLand": 0.0139,
-      "prestartModes": 0.0208,
+      "onReady": 0.5278,
+      "prestartLand": 0.0069,
+      "prestartModes": 0.0139,
       "reptPendingTake": 0.9722,
-      "warmBarStep": 0.5208
+      "warmBarStep": 0.5139
      },
      "passDraws": {
       "drawLandscape": 27.0903
@@ -188,8 +188,8 @@
      "frames": 72,
      "draws": 10.3889,
      "draws50": 10,
-     "verts": 4315061.4722,
-     "mpx": 5.7187,
+     "verts": 1787658.3611,
+     "mpx": 5.282,
      "full": 7.9722,
      "uni": 34.25,
      "pass": {
