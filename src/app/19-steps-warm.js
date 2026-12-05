@@ -77,8 +77,9 @@
   // frames draw with the same ones: GLChain.buildInverse's key is each step's ops' signatures (Inverse.opSig), step b's
   // read from the glide's skeleton as the frame reads it (invHomSkeleton: the chain's options, so a Repeat the chain plans
   // as one REPT op is one here too), the other steps' the same at every place of b's glide; the frame's ties (svGlideTie)
-  // pick its B class. A place has a string of its own where its frame has no inverse paths (svInvFrame: a plan the
-  // inverse pass refuses, so its job makes no program), where its ops are not all exact, or where they include a NEWT op:
+  // pick its B class. A place has a string of its own where its frame has no inverse paths (svInvFrame null: a plan the
+  // inverse pass refuses, whose frame the carried meshes draw, svMeshWarm's job, and whose job makes none of the inverse
+  // pass's programs), where its ops are not all exact, or where they include a NEWT op:
   // the frame builds those with an anchor and options of its own, and where the frame draws a generic zoom by a table of
   // local inverses (its REV op, from the frame's revOf) this call, which has no table, gives a NEWT op
   function svInvProgSig(b, u, globe) {
