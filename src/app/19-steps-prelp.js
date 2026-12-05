@@ -60,7 +60,7 @@
     if (!c) return null;
     const far = Math.max(...[b.x0, b.x1].flatMap((x) => [b.y0, b.y1].map((y) => Math.hypot(x - c.re, y - c.im))));
     const lo = Math.max(svLpDist(c, b), D * Math.pow(2, -SV_LP_OCT)), dl = Math.LN2 / SV_LP_PER, NJ = SV_LP_NT, dt = 2 * Math.PI / NJ;
-    const NI = Math.max(1, Math.ceil(Math.log(far / lo) / dl)), hw = 0.625 * pw / v.s, hh = 0.625 * ph / v.s;
+    const NI = Math.max(1, Math.ceil(Math.log(far / lo) / dl));
     // (column j's angle; the point at radius r and angle a about c, and its image; two images' distance)
     const ang = (j) => -Math.PI + (j + 0.5) * dt, pt = (r, a) => C(c.re + r * Math.cos(a), c.im + r * Math.sin(a)), at = (r, a) => { const z = pt(r, a); return f(z.re, z.im); };
     const gap = (p, q) => CX.abs(CX.sub(p, q));
@@ -72,7 +72,7 @@
         const z = pt(lo * Math.exp(i * dl), ang(j)), k = i * NJ + j;
         if (z.re < b.x0 || z.re > b.x1 || z.im < b.y0 || z.im > b.y1) continue;
         const p = W[k] = f(z.re, z.im);
-        if (p && Math.abs(p.re - v.cx) <= hw && Math.abs(p.im - v.cy) <= hh) hit[k] = col[j] = 1;
+        if (svPreIn(p, v, pw, ph)) hit[k] = col[j] = 1;
         if (++n % 64 === 0) yield;
       }
     }
@@ -203,9 +203,11 @@
   // the log-polar grid's draw in svCarryRegions (its mesh r, the frame's sheet key): as the uniform grids', without a fix-up
   const svPreLpDraw = (r, key) => ({ res: r.meshRes, L: SV_CARRY_L, skip: svPreLpSkip(r, svOpacity() < 1 ? key : null), stand: null, behind: SV_POLAR_BEHIND / 2, own: SV_PRE_OWN });
   // (svPreLpLast: the log-polar grids the last sheet drawn took (svPreFor), those of them held in to c (inner), their
-  // centres (cs), and the whole plane's triangles it left out for them (svPreLpAll), a test hook's)
-  let svPreLpLast = { grids: 0, inner: 0, left: 0 };
-  const svPreLpCount = (drawn) => ({ grids: drawn.filter((x) => x.lp).length, inner: drawn.filter((x) => x.lp && x.lp.inner).length, cs: drawn.filter((x) => x.lp).map((x) => x.lp.c), left: 0 });
+  // centres (cs), their sector edges' angles and outer radius ([t0, t1, r2], es), the glide's map they were made by
+  // (map, a cpuMap spec: svPreMap's), and the whole plane's triangles left out for them (svPreLpAll) and the plain ring's
+  // (svPreLpRing), a test hook's)
+  let svPreLpLast = { grids: 0, inner: 0, left: 0, ring: 0 };
+  const svPreLpCount = (drawn, map = null) => ({ ring: 0, grids: drawn.filter((x) => x.lp).length, inner: drawn.filter((x) => x.lp && x.lp.inner).length, cs: drawn.filter((x) => x.lp).map((x) => x.lp.c), es: drawn.filter((x) => x.lp).map((x) => [x.lp.t0, x.lp.t1, x.lp.r2]), map, left: 0 });
   // the convex polygon q (points [x, y]) cut to the side sg of the line where coordinate ax is at: sg -1 below it, +1 above
   function svLpClip(q, ax, at, sg) {
     const out = [], inn = (p) => sg * (p[ax] - at) >= 0;
@@ -243,6 +245,16 @@
   // (svPreLpSkip leaves out a cell whose corners' box reaches within SV_PRE_BAND k.R and the cell's diagonal of the
   // window, and the cell reaches a diagonal past that box's nearest point)
   const svLpBand = (L, q, k) => !!(k && k.win) && svLpNear(q, k.win, SV_PRE_BAND * k.R + 2 * L.r2 * Math.hypot(Math.log(L.r2 / L.r1) / L.NR, (L.t1 - L.t0) / L.NT));
+  // whether a grid of lps holds the part q (svLpHolds), below full opacity clear of the band about the sheet key k's
+  // window (svLpBand)
+  const svLpHeld = (lps, q, k) => lps.some((x) => svLpHolds(x.lp, q) && !svLpBand(x.lp, q, k));
+  // whether the triangle tri ([x, y] corners) reaches past clipWin with each of its parts past it, one a side of it
+  // (svLpClip), taken by ok(part)
+  function svLpPast(tri, ok) {
+    const w = clipWin, inW = ([x, y]) => x >= w.x0 && x <= w.x1 && y >= w.y0 && y <= w.y1;
+    if (tri.every(inW)) return false;
+    return [[0, w.x0, -1], [0, w.x1, 1], [1, w.y0, -1], [1, w.y1, 1]].every(([ax, at, sg]) => { const part = svLpClip(tri, ax, at, sg); return part.length < 3 || ok(part); });
+  }
   // The whole plane's mesh beside a log-polar grid: its triangles past clipWin are stretched cells that span from the
   // window out to c, and a fragment of one takes a source point between its corners, nearer the key's centre than the
   // grid's true one, so its sheet key puts it in front of the grid's (thin shards across the picture of c's
@@ -255,15 +267,48 @@
   function svPreLpAll(r, pres, fx, k = null) {
     const lps = pres.filter((x) => x.lp);
     if (!lps.length || !r.mesh || !GLR.createSkip) return null;
-    const w = clipWin, kw = k && k.win, inW = (x, y) => x >= w.x0 && x <= w.x1 && y >= w.y0 && y <= w.y1;
-    // (the triangle's parts past clipWin, one a side of it, each held by a grid: svLpHolds)
-    const sides = [[0, w.x0, -1], [0, w.x1, 1], [1, w.y0, -1], [1, w.y1, 1]];
-    const P = svAllSkip(r, 'lpAll', [r.meshKey, w.x0, w.x1, w.y0, w.y1, lps.map((x) => x.id).join(';'), kw ? [kw.x0, kw.x1, kw.y0, kw.y1, k.R].join(',') : ''].join('|'), fx, (ax, ay, bx, by, dx, dy) => {
-      if (inW(ax, ay) && inW(bx, by) && inW(dx, dy)) return false;
-      const tri = [[ax, ay], [bx, by], [dx, dy]];
-      return sides.every(([ax2, at, sg]) => { const part = svLpClip(tri, ax2, at, sg); return part.length < 3 || lps.some((x) => svLpHolds(x.lp, part) && !svLpBand(x.lp, part, k)); });
-    });
+    const w = clipWin, kw = k && k.win;
+    const P = svAllSkip(r, 'lpAll', [r.meshKey, w.x0, w.x1, w.y0, w.y1, lps.map((x) => x.id).join(';'), kw ? [kw.x0, kw.x1, kw.y0, kw.y1, k.R].join(',') : ''].join('|'), fx, (ax, ay, bx, by, dx, dy) => svLpPast([[ax, ay], [bx, by], [dx, dy]], (part) => svLpHeld(lps, part, k)));
     svPreLpLast.left = P.left;
+    return P;
+  }
+  // The plain outer ring beside the log-polar grids: its cells past clipWin about a grid's c, one that holds c or that the
+  // grid's sector edges from c cross (where the cut from c runs, the seam the grid's cells keep clear of), are as
+  // stretched as the whole plane's there and lie in front of the grids alike: at x700 about a square root's branch
+  // points they lay a fan of both sheets across the cut's tip (#3016). Where a frame draws log-polar grids, the ring's
+  // mesh r leaves out each such cell whose parts past clipWin (one a side of it) are each held by a grid (svLpHeld) or
+  // land off the view: none of the part's samples (its centroid, its corners, its edges' midpoints and the points halfway
+  // from its centroid to its corners) lands in the view a quarter wider (svPreIn), by the glide's map at the grids'
+  // twentieth (svPreMap); a sample with no image keeps the cell (the cell's parts that land on screen between the grids'
+  // samples are its own to draw). With its fix-up fx's: as svPreLpAll's, {skip, extra, left}; null with no log-polar
+  // grid among pres. Kept per mesh (r.lpRing)
+  function svPreLpRing(r, pres, fx, k, pane, src) {
+    const lps = pres.filter((x) => x.lp), g = svBetween();
+    if (!lps.length || !r.mesh || !GLR.createSkip || g.all) return null;
+    const v = pane.view, q = Math.round(g.u * SV_RING_Q), kw = k && k.win, f = svPreMap(g, q, src);
+    // (whether the triangle tri holds the point c: no two of its edges see c on opposite sides)
+    const holds = (tri, c) => {
+      const s = [0, 1, 2].map((i) => { const a = tri[i], b = tri[(i + 1) % 3]; return Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])); });
+      return !(s.includes(1) && s.includes(-1));
+    };
+    // (whether the segment p-q2 crosses the ray from c at angle th)
+    const crosses = (c, th, p, q2) => {
+      const ux = Math.cos(th), uy = Math.sin(th), ex = q2[0] - p[0], ey = q2[1] - p[1], den = ex * uy - ey * ux;
+      if (Math.abs(den) < 1e-300) return false;
+      const wx = p[0] - c[0], wy = p[1] - c[1], s2 = (wy * ux - wx * uy) / den, t2 = (wy * ex - wx * ey) / den;
+      return s2 >= 0 && s2 <= 1 && t2 >= 0;
+    };
+    const about = (tri) => lps.some((x) => holds(tri, x.lp.c) || [x.lp.t0, x.lp.t1].some((th) => [0, 1, 2].some((i) => crosses(x.lp.c, th, tri[i], tri[(i + 1) % 3]))));
+    const off = (part) => {
+      const n = part.length, cx = part.reduce((t, p) => t + p[0], 0) / n, cy = part.reduce((t, p) => t + p[1], 0) / n, pts = [[cx, cy]];
+      for (let i = 0; i < n; i++) { const a = part[i], b = part[(i + 1) % n]; pts.push(a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], [(a[0] + cx) / 2, (a[1] + cy) / 2]); }
+      return pts.every(([x, y]) => { const p = f(x, y); return !!p && !svPreIn(p, v, pane.w, pane.h); });
+    };
+    const P = svAllSkip(r, 'lpRing', [r.meshKey, svPreKey(g, q, v, pane.w, pane.h, src), lps.map((x) => x.id).join(';'), kw ? [kw.x0, kw.x1, kw.y0, kw.y1, k.R].join(',') : ''].join('|'), fx, (ax, ay, bx, by, dx, dy) => {
+      const tri = [[ax, ay], [bx, by], [dx, dy]];
+      return about(tri) && svLpPast(tri, (part) => svLpHeld(lps, part, k) || off(part));
+    });
+    svPreLpLast.ring = P.left;
     return P;
   }
   // the whole plane's mesh r's skip flags, kept in r[slot] while key and its fix-up fx stay: the triangles left(ax, ay,
