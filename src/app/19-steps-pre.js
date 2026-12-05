@@ -52,9 +52,11 @@
   };
   // the glide's t at its twentieth q, kept inside (0, 1)
   const svPreT = (q) => Math.min(1 - 1e-6, Math.max(1e-6, q / SV_RING_Q));
-  // glide g's map at its twentieth q from plane src: (x, y) -> image, null where it has none or no finite one
+  // glide g's map at its twentieth q from plane src, as a cpuMap spec, and as a function: (x, y) -> image, null where
+  // it has none or no finite one
+  const svPreSpec = (g, q, src) => ({ mode: 1, base: src, hi: g.b, t: svPreT(q) });
   const svPreMap = (g, q, src) => {
-    const F = cpuMap({ mode: 1, base: src, hi: g.b, t: svPreT(q) });
+    const F = cpuMap(svPreSpec(g, q, src));
     return (x, y) => { try { const p = F(C(x, y)); return p && CX.isFin(p) ? p : null; } catch (e) { return null; } };
   };
   // whether the image p lands in view v of a pw x ph pane widened m times each way (1.25: the grids' quarter wider)
@@ -150,7 +152,7 @@
     const g = svBetween();
     svPreLpLast = svPreLpCount([]);
     if (g.all || !SV.preGrids || !paneL || pane.w !== paneL.w || pane.h !== paneL.h) return [];
-    const v = pane.view, q = Math.round(g.u * SV_RING_Q), key = svPreKey(g, q, v, pane.w, pane.h, src), boxes = svPreMemo.get(key), lpMap = { mode: 1, base: src, hi: g.b, t: svPreT(q) };
+    const v = pane.view, q = Math.round(g.u * SV_RING_Q), key = svPreKey(g, q, v, pane.w, pane.h, src), boxes = svPreMemo.get(key), lpMap = svPreSpec(g, q, src);
     // (the frame's room, frame.pre the grids each of its sheets took by key: a sheet's copy's at most half the bound, the
     // principal's, drawn last, the rest. A sheet drawn again in the frame, once per half of svTieHalves, takes the same)
     const took = frame.pre || (frame.pre = new Map()), again = took.get(key);
