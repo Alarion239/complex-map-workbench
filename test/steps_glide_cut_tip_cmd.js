@@ -10,14 +10,14 @@
 //   the cut's tip (fractions of the canvas, rows from the top), at most CASES' tip (on llvmpipe, with the ring's cells
 //   drawn: 2,808 and 1,172 at u 2.7, 6,332 and 1,986 at u 2.5; with them left out 1,838 and 249, and 2,026 and 173);
 // - the pixels left clear: where the exact frame has colour (some channel at most PAPER) and the carried meshes' frame
-//   has paper (every channel past PAPER), at most CLEAR_MAX more than CLEAR_BASE, those with the ring's cells drawn
-//   (measured on #3023's head a2b62a1e0), the pixels within a pixel of a grid's sector edge (its rays from c at t0 and
-//   t1, pre.lp's es, by the grids' map, pre.lp's map) and the rest apart: the rest at most CLEAR_MAX more (155 and 17;
-//   with them left out 156 and 23), so a cell left out that nothing draws fails; the edge's at most EDGE_MAX more (66
-//   and 3; with them left out 68 and 52): the image's boundary against paper at the sector edge's image, whose AA pixel
-//   the grids' cells sometimes leave uncovered where the exact frame covers it in part; the ring's cells left out
-//   covered it at u 2.5 (a diagonal from (325, 261) to (395, 331) on the 848 x 720 canvas, rows from the top). #3105
-//   brings that count to 0;
+//   has paper (every channel past PAPER), those within a pixel of a grid's sector edge (its rays from c at t0 and t1,
+//   pre.lp's es, by the grids' map, pre.lp's map) and the rest apart: the rest at most CLEAR_MAX, so a cell left out
+//   that nothing draws fails (measured 0 at both u); the edge's at most EDGE_MAX at each u (measured 10 and 0): the
+//   image's boundary against paper at the sector edge's image, whose AA pixel the exact frame covers in part and the
+//   cut fill's mask (CARRY_MASK_FS) keeps when any of five points about the pixel lands on the torn triangle's side
+//   (with its centre point alone: 68 and 52 on the edge, 156 and 23 off it). The 10 at u 2.7 lie at the cut's tip on
+//   triangles that are not torn, which the frame's single-sample target draws by their pixel centres alone (the same
+//   10 in every run; #3132);
 // - the first frame that reads ready and fixed at the forced park (an animation frame from the park on, whose watch
 //   runs before the frame the park asks for) is the still frame: it draws the same grids (pre.lp.grids) and no pixel
 //   is more than TOL levels apart (#3155: a grid built and its frame not yet drawn is not ready);
@@ -32,9 +32,8 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return c
 const SCALE = 700, ALPHA = 0.85, TOL = 6, PAPER = 235, TIP = { x0: 390 / 848, x1: 510 / 848, y0: 275 / 720, y1: 445 / 720 };
 const CASES = [{ u: 2.7, frame: 2500, tip: 600 }, { u: 2.5, frame: 4000, tip: 600 }];
 // (EDGE_MAX: the boundary's AA pixels at the sector edge's image that the exact frame covers in part (some channel at
-// most PAPER) and the carried meshes leave paper, a mismatch with the exact frame, which #3105 brings to 0; not a
-// tolerance)
-const CLEAR_BASE = { 2.7: { rest: 155, edge: 66 }, 2.5: { rest: 17, edge: 3 } }, CLEAR_MAX = 25, EDGE_MAX = 70;
+// most PAPER) and the carried meshes leave paper, at each u: a mismatch with the exact frame, not a tolerance)
+const CLEAR_MAX = 5, EDGE_MAX = { 2.7: 15, 2.5: 0 };
 // (a sector edge's ray sampled EDGE_N times over EDGE_OCT octaves in from r2; a step of its image over EDGE_GAP px is a cut)
 const EDGE_N = 1920, EDGE_OCT = 30, EDGE_GAP = 40;
 await view(1440, 900, false, false);
@@ -110,7 +109,7 @@ for (const { u, frame, tip } of CASES) {
   ok(`${at}: at most ${frame} pixels of the carried meshes' frame more than ${TOL} levels from the exact frame`, n.apart <= frame, r);
   ok(`${at}: in the box about the cut's tip, at most ${tip} pixels more than ${TOL} levels apart`, n.tip <= tip, r);
   ok(`${at}: control: the grids' sector edges' pixels found`, edgePx > 0, r);
-  ok(`${at}: off the sector edges, at most ${CLEAR_MAX} more pixels left clear (paper where the exact frame has colour) than with nothing left out (${CLEAR_BASE[u].rest})`, n.rest <= CLEAR_BASE[u].rest + CLEAR_MAX, r);
-  ok(`${at}: within a pixel of the grids' sector edges, at most ${EDGE_MAX} more left clear than with nothing left out (${CLEAR_BASE[u].edge}; the boundary's AA pixels #3105 brings to 0)`, n.edge <= CLEAR_BASE[u].edge + EDGE_MAX, r);
+  ok(`${at}: off the sector edges, at most ${CLEAR_MAX} pixels left clear (paper where the exact frame has colour)`, n.rest <= CLEAR_MAX, r);
+  ok(`${at}: within a pixel of the grids' sector edges, at most ${EDGE_MAX[u]} left clear (the boundary's AA pixels the exact frame covers in part)`, n.edge <= EDGE_MAX[u], r);
 }
 return { pass: fails.length === 0, fails, info };
