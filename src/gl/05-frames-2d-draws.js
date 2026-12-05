@@ -374,7 +374,9 @@
     return s && s.state === 'pending' ? PENDING : null;
   }
   // draw() once inside each of the rects (device px of the pane, bottom-left origin; intersected with a scissor already
-  // set, the pane's own), or once with no rects; then the scissor is put back
+  // set, the pane's own), or once with no rects; then the scissor is put back. A rect's fifth element [value, invert]
+  // draws it under the multisample coverage (gl.sampleCoverage): that share of each pixel's samples, or, inverted, the
+  // rest, so two draws of one rect with the same value and opposite invert split its pixels between them
   function scissored(rects, draw) {
     if (!rects) { draw(); return; }
     const scOn = gl.isEnabled(gl.SCISSOR_TEST), prevSc = scOn ? gl.getParameter(gl.SCISSOR_BOX) : null;

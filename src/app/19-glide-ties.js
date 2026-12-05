@@ -3,10 +3,13 @@
   // and −k) can overlap, and the copy drawn in front would win the whole overlap. Neither sign is favoured: above the
   // real axis of the plane drawn (Im w > 0) the combo svGlideSheets lists first (+k) is in front, below it its negation
   // (−k), so a map that commutes with conjugation keeps its picture symmetric across the axis mid-glide.
-  // svTieHalves(pane, sheets) -> the halves the copies are drawn in, [{list, scissor}]: list, the copies front first;
-  // scissor, the half of the pane ([x, y, w, h] device px, bottom-left origin), or null for the whole pane, which is
-  // the case with no such pair or with the axis outside the pane (one draw, as without pairs). svTieLast: the last
-  // frame's split, {pairs, row} (row: the axis in device px from the pane's bottom; null where it is outside the pane)
+  // svTieHalves(pane, sheets) -> the regions the copies are drawn in, [{list, scissor, sat}]: list, the copies front first;
+  // scissor, a region of the pane ([x, y, w, h] device px, bottom-left origin, and for a row drawn by cover a fifth element
+  // [coverage, invert], GLR.scissored's multisample coverage), or null for the whole pane, which is the case with no such
+  // pair or with the axis outside the pane (one draw, as without pairs, and no sat). sat: the exact pass's two halves (true),
+  // or the carried meshes' four regions (false: the rows above the axis' row, the rows below it, and the row itself in
+  // each half's copy order); svTieDraw draws those of its frame's path (frame.sat). svTieLast: the last frame's split,
+  // {pairs, row} (row: the axis in device px from the pane's bottom, rounded; null where it is outside the pane)
   let svTieLast = null;
   function svTieHalves(pane, sheets) {
     const key = (offs) => offs.join(','), at = new Map(sheets.map((v, i) => [key(v.offs), i]));
