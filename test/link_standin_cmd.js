@@ -44,13 +44,23 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 // Releases the held links and records, in the page, a verdict on each frame from then on, until REC_AFTER frames past the
 // first 'gpu' one (or REC_MS): fn names the GLR draw the verdicts watch, or a list of them (drawRegion counts only
 // its carried colour's calls, st.carry); verdict, a page-side function's source, turns a frame's {calls of those
-// draws, drew (those that returned true), pending (GLR.frameStatus())} into 'blank', 'gpu' or another name. ->
-// {list, runs}: the verdicts (null when the record did not end) and their runs, [verdict, count] each
+// draws, drew (those that returned true), pending (GLR.frameStatus()), and with paint, hue (the share of canvasL's
+// sampled pixels in a colour, as hue() reads the pane: the picture shown, whatever drew it)} into 'blank', 'gpu' or
+// another name. -> {list, runs}: the verdicts (null when the record did not end) and their runs, [verdict, count] each
 const REC_AFTER = 8, REC_MS = 30000;
-const releaseFrames = async (fn, verdict) => {
+const releaseFrames = async (fn, verdict, paint = false) => {
   await ev(`(() => { window.__lsFr = null;
     const names = ${JSON.stringify([].concat(fn))}, orig = names.map((n) => GLR[n]), verdict = ${verdict};
-    const f = { calls: 0, drew: 0 }, fr = [], t1 = performance.now();
+    const f = { calls: 0, drew: 0 }, fr = [], t1 = performance.now(), cv = document.getElementById('canvasL');
+    const hueOf = () => {
+      const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+      let n = 0, t = 0;
+      for (let i = 0; i < d.length; i += 4 * 37) {
+        t++;
+        if (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 40) n++;
+      }
+      return n / t;
+    };
     names.forEach((n, i) => {
       GLR[n] = function (res, st) {
         const r = orig[i].apply(this, arguments);
@@ -60,7 +70,9 @@ const releaseFrames = async (fn, verdict) => {
     });
     let gpu = -1;
     const tick = () => {
-      fr.push(verdict({ calls: f.calls, drew: f.drew, pending: GLR.frameStatus().pending })); f.calls = f.drew = 0;
+      const hue = ${paint} ? hueOf() : null;
+      fr.push(verdict({ calls: f.calls, drew: f.drew, pending: GLR.frameStatus().pending, hue }));
+      f.calls = f.drew = 0;
       if (gpu < 0 && fr[fr.length - 1] === 'gpu') gpu = fr.length;
       if ((gpu < 0 || fr.length - gpu < ${REC_AFTER}) && performance.now() - t1 < ${REC_MS}) requestAnimationFrame(() => setTimeout(tick, 0));
       else { names.forEach((n, i) => { GLR[n] = orig[i]; }); window.__lsFr = fr; }
@@ -220,9 +232,12 @@ const short4 = !!info.carriedT1.job && info.carriedT1.job.end === 'budget';
 ok('timing: the carried colour past colour plane w₁: its job finished, within CARRIED_MAX', !short4, info.carriedT1.job);
 ok('the carried colour past colour plane w₁, its programs held: w₂ is drawn in colour (the frame pending)', short4 || (onW2.ok && carriedWait.ok && info.carriedT1.pending === true), info.carriedT1);
 // (after the release, each frame's carried draws: the pre-mapped meshes', and the live carried mesh's, which draws a
-// still map without an inverse plan at rest; blank = it drew none of them)
+// still map without an inverse plan at rest; blank = it drew none of them, or the pane it shows is not in colour (at
+// least 60 % of its sampled pixels, as the held stand-in's ~97 %): a draw that ran and laid down nothing)
 const carriedDraws = ['drawPreMapped', 'drawRegion'];
-const carriedAfter = await releaseFrames(carriedDraws, "(f) => (!f.calls ? 'none' : !f.drew ? 'blank' : f.pending ? 'stand-in' : 'gpu')");
+const carriedVerdict = "(f) => (f.hue < 0.6 || (f.calls && !f.drew) ? 'blank'"
+  + " : !f.calls ? 'none' : f.pending ? 'stand-in' : 'gpu')";
+const carriedAfter = await releaseFrames(carriedDraws, carriedVerdict, true);
 info.carriedAfter = carriedAfter.list ? carriedAfter.runs : null;
 ok('the carried colour past colour plane w₁, after the release: no frame where it drew nothing', short4 || (!!carriedAfter.list && carriedAfter.list.includes('gpu') && !carriedAfter.list.includes('blank')), info.carriedAfter);
 const carriedLinked = await settled({ max: 20000 });
