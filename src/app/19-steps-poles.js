@@ -443,7 +443,7 @@
   // that track's reading's own error (its d, svTracksAt's: a pole the plan names, as an earlier step's homotopy moves
   // it, and the track that finds it, read between two steps). Into a plane with no inverse plan of its own (Γ's), whose
   // key is the window alone, every point weighs svKeyFade too, so the key meets that plane's on arrival. A plan with an
-  // op marked glideKey (Joukowski's exact chain, whose poles are its Cayley map's) takes plane b's key, as before
+  // op marked glideKey (Joukowski's exact chain, whose poles are its Cayley map's) takes plane b's key (svSheetKey)
   function svSheetKeySpanAt(span, b, u, h) {
     const k = svSheetKey(b), rest = invPlan(0, b), fw = svKeyFade(rest, u);
     if (h.plan.ops.some((o) => o.glideKey)) return k.sing;
