@@ -7,7 +7,9 @@
 // fix-up splits a cell's edges and centroid whose images stray more than SV_FIX_PX px inside the view (02-gpu-regions.js,
 // svFixTol, fixGen's tolCell):
 // - at rest on plane 1 (the glide's end, a no-plan chain's): at most REST_MAX (measured 806; with the fix-up's
-//   midpoint test alone, __cmwSteps({ fixPx: 0 }), 3,068);
+//   midpoint test alone, __cmwSteps({ fixPx: 0 }), 3,068), and at most RIM_MAX of them in the pane's outer band (outside
+//   its middle 70 % each way, where the cells near the view's box's edges are; measured 8, with the midpoint test
+//   alone 2,038, which the control requires above RIM_MAX);
 // - the glide held at x 0.5: at most GLIDE_MAX (measured 518; 532 with the midpoint test alone);
 // - controls: at least MIN_N samples found in each frame, read with the fix-up in (__cmwSvFixed), and at rest with the
 //   midpoint test alone the frame is more than REST_MAX off (the row tells the two apart). The fix-up's ms to a settled
@@ -16,8 +18,8 @@
 //   still true (the box svFixTol keeps while the view stays inside it).
 // - ζ x1 at 1200 x 800 in the default style, lines and strokes on, held at x 0.95 and at rest: at the pane's right edge
 //   (x >= 760 canvas px) at most SHARD_MAX px more than 40 levels from the same frame with the midpoint test alone (a
-//   cell bent near a pole, refined, would reach across the edge in thin shards; fixGen's tolNeed refines a cell only
-//   when its edges pass the midpoint test).
+//   cell bent near a pole, refined, would reach across the edge in thin shards; fixGen refines a cell only when its
+//   edges' midpoints' images lie near the view, nearView).
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -25,7 +27,7 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const { openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
 const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
-const SECTORS = 12, K0 = -6, K1 = 4, N = 6000, REACH = 5, OFF = 1, MIN_N = 8000, REST_MAX = 1200, GLIDE_MAX = 700, SHARD_MAX = 40;
+const SECTORS = 12, K0 = -6, K1 = 4, N = 6000, REACH = 5, OFF = 1, MIN_N = 8000, REST_MAX = 1200, GLIDE_MAX = 700, SHARD_MAX = 40, RIM_MAX = 200;
 await view(1440, 900, false, false);
 const RDY = '__cmwSvFixed() && __cmwSteps().ready.ready && GLR.pendingLinks === 0';
 const keep = async (tag) => { await settled({ max: 120000, until: RDY }); await settled({ max: 60000, until: RDY }); return grab(tag); };
@@ -90,10 +92,12 @@ const scene = async (tag, px) => {
 const a = info.page = await scene('page', null);
 ok(`control: at least ${MIN_N} contour samples found in each frame, read with the fix-up in`, a.glide.n >= MIN_N && a.rest.n >= MIN_N && a.glideFixed === true && a.restFixed === true, a);
 ok(`at rest on plane 1, at most ${REST_MAX} samples more than ${OFF} px off the exact contours`, a.rest.over <= REST_MAX, a.rest);
+ok(`at rest on plane 1, at most ${RIM_MAX} of them in the pane's outer band`, a.rest.rim <= RIM_MAX, a.rest);
 ok(`the glide at x 0.5, at most ${GLIDE_MAX} samples more than ${OFF} px off the exact contours`, a.glide.over <= GLIDE_MAX, a.glide);
 ok('a 12 px drag at rest keeps the fix-up (the view moved, __cmwSvFixed() still true two frames later)', a.pan.moved && a.pan.fixed, a.pan);
 const b = info.midpointAlone = await scene('mid', 0);
 ok(`control: with the fix-up's midpoint test alone, at rest more than ${REST_MAX} samples off (the row tells them apart)`, b.rest.n >= MIN_N && b.rest.over > REST_MAX, b.rest);
+ok(`control: with the fix-up's midpoint test alone, more than ${RIM_MAX} of them in the outer band`, b.rest.rim > RIM_MAX, b.rest);
 // (ζ in the default style: the frames' px at the right edge more than 40 levels from the midpoint test's)
 await view(1200, 800, false, false);
 const SM_IDLE = "(() => { const q = __cmwSphere(); return !q.running && !q.jobs.length && !q.kick; })()";
