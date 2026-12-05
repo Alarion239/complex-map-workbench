@@ -9,7 +9,8 @@
 // - o.px: the device pixels [[x, y]] of o.frame to work out;
 // - o.spec: the glide's map spec, { mode: 1, base, hi, t } (svGlideMap's), whose CPU twin is __cmwEval('cpuMap');
 // - o.sheets: how many of the frame's sheets to solve on (the record's count by default: the chain as it is and its
-//   copies, svGlideSheets); o.seeds: [columns, rows] of Newton's seeds (default [12, 8]) over SPAN times the frame's window;
+//   copies, svGlideSheets); o.only: the one sheet solved on (the others give no point), so a suite reads each sheet's front
+//   point and colour apart; o.seeds: [columns, rows] of Newton's seeds (default [12, 8]) over SPAN times the frame's window;
 // - o.sing: the branch points of plane s ([[x, y]]): about each, seeds on a log-polar grid (radii from SPAN times the
 //   window's half-size down to SING_MIN_PX device px, halving, at SING_ANGLES angles off the axes), so a root next to one
 //   has a seed within a factor of 2 in modulus and π / SING_ANGLES in argument, inside Newton's basin for a root or a log;
@@ -22,13 +23,16 @@
 //   to 0, where the wheel turns within a few pixels, is read as well as any other (a value at 0 itself is a line);
 // - o.flip (a control's, with o.cut): a front point within FLIP_ARG of the cut in argument is coloured as its mirror
 //   image across the ray, the point on the cut's other lip.
+// - o.memo: a Map a suite keeps for runs over the same map and chain, whose solves are the same where their points, seeds,
+//   branch points and sheet are (the roots found on a sheet are kept by those and not worked out again); no memo, no keeping.
 // At each pixel w: the points z with H_u(z) = w on each sheet (H_u that sheet's CPU twin, __cmwEval's spec.sheet), by
 // Newton's method from every seed (a step held to 2 + |z| / 2, and to o.sing's half distance), all pixels and seeds in
 // step, one twin call per step. The front point is the first sheet's with any (the exact pass draws the chain as it is
 // and then its copies, nearest first, and the first drawn wins), and among that sheet's points the front one by
 // Inverse.order on the frame's sheet key, as the inverse pass orders them (at opacity 1: its alpha is not composited).
-// Where the chain as it is is in front this is the exact frame's picture; where a copy is, it is the carried meshes' rule,
-// not the exact pass's, whose copies cover only the points their own inverse lands on (#2895), so out.sheet says which.
+// Where the chain as it is is in front this is the exact frame's picture. Where a copy is, the frames choose among copies
+// whose keys tie by a draw order of their own (steps_glide_copy_front_cmd.js grades them sheet by sheet, o.only), so
+// out.sheet says which sheet this rule took.
 // Its colour is plane b's own colour at its value there, G_{base→hi}(z) on its sheet (the copies take plane b's colour,
 // as the exact pass colours them): o.base's pixels, bilinear at that value. A pixel whose front point lies within the
 // pixel's own footprint of o.cut (COVER_PX px mapped back by |H_u'| there) straddles the cut's image, and the exact pass
@@ -42,7 +46,7 @@
 // all its samples have one: else counted by the first sample's reason), sheet: per pixel the front point's sheet (a
 // covered pixel's when all its samples share one, else -1) or null, sides: per pixel the colours of its samples (each one
 // side's of the cut where the pixel straddles it; a centre's own colour else) or null, on: per pixel the sheets its
-// samples' front points are on, or null }.
+// samples' front points are on, or null, z: per pixel the centre's front point [x, y], or null }.
 // The page needs pixel_diff.js's SCRIPT (window.__giRange) defined first.
 (() => {
   const SPAN = 1.5, FLIP_ARG = 0.05, SING_MIN_PX = 1e-3, SING_ANGLES = 8, COVER_PX = 0.75, COVER_N = 8;
@@ -67,8 +71,15 @@
   const solve = (Wp, seedsOf) => {
     const R = Wp.map(() => []);
     for (let s = 0; s < n; s++) {
+      if (o.only != null && s !== o.only) continue;
       const Z = [];
       Wp.forEach((w, p) => seedsOf(p).forEach((z) => Z.push({ p, z: z.slice(), live: true })));
+      // (o.memo: a Map a suite keeps for runs over the same map, whose solves are the same where their points, seeds, branch points and
+      // sheet are: the roots found on this sheet are kept by those, and a later run over the same takes them, not worked out again;
+      // the chain is not in the key, so a memo is good only while the chain is unchanged: a suite keeps one per reference() call)
+      const key = o.memo ? JSON.stringify([spec(s), o.sing || null, Wp, Z.map((q) => q.z)]) : null;
+      if (key && o.memo.has(key)) { for (const [p, e] of o.memo.get(key)) R[p].push({ s: e.s, z: e.z.slice() }); continue; }
+      const found = [];
       for (let it = 0; it < ${ITERS}; it++) {
         const L = Z.filter((q) => q.live);
         if (!L.length) break;
@@ -92,8 +103,9 @@
         const f = F[i], w = Wp[q.p], Rp = R[q.p];
         if (!f || !(Math.hypot(f[0] - w[0], f[1] - w[1]) <= ${RES} * (1 + Math.hypot(w[0], w[1])))) return;
         if (Rp.some((e) => e.s === s && Math.hypot(e.z[0] - q.z[0], e.z[1] - q.z[1]) <= ${SAME} * (1 + Math.hypot(q.z[0], q.z[1])))) return;
-        Rp.push({ s, z: q.z });
+        Rp.push({ s, z: q.z }); found.push([q.p, { s, z: q.z.slice() }]);
       });
+      if (key) o.memo.set(key, found);
     }
     return R;
   };
@@ -144,6 +156,7 @@
   // the pixel, each solved from the centre's points and their mirror images and coloured as a centre is)
   const centre = [], cover = [];
   fronts.forEach((f, p) => { if (typeof f === 'string') out[f]++; else { out.front[f.s] = (out.front[f.s] || 0) + 1; out.sheet[p] = f.s; centre.push(p); } });
+  out.z = fronts.map((f) => (typeof f === 'string' ? null : f.z));
   if (th != null && centre.length) {
     const J = centre.map(() => 0);
     for (let s = 0; s < n; s++) {

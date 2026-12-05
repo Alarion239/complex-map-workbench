@@ -179,7 +179,7 @@ void refined() {
   vec4 tv = k == 0 ? ta : (k == 1 ? tb : tc), t2 = rfAt(iv + 1);
   vec2 G = vec2(tv.w - 1.0, t2.w) / 16.0;
   ivec2 c = lstCell(uRefE + e);
-  vZ = carryZ(G); vDrawn = drawnD(vZ);
+  vZ = carryZ(G); vZq = vZ; vDrawn = drawnD(vZ);
   vPos = carryWorld(tv.xy, tv.z);
   vNor = t2.xyz;
   vec2 f = G - vec2(c);

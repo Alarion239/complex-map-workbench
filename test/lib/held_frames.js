@@ -399,7 +399,7 @@ ${REF}`;
       const range = (D, x, y) => { let r = 0; for (let ch = 0; ch < 3; ch++) { let lo = 255, hi = 0; for (let dy = -1; dy <= 2; dy++) for (let dx = -1; dx <= 2; dx++) { const v = D[4 * ((y + dy) * W + x + dx) + ch]; lo = Math.min(lo, v); hi = Math.max(hi, v); } r = Math.max(r, hi - lo); } return r; };
       // (the glide's sheet key, as its inverse pass prepares it: __cmwSvKey(b, u)'s window, R, rs, points and period)
       const kk = g.u > 0 && g.u < 1 ? __cmwSvKey(g.b, g.u) : null;
-      const prep = kk && { win: kk.win, R: kk.R, rs: kk.rs, sing: kk.sing.map((p) => C(p[0], p[1])), per: kk.per && C(kk.per[0], kk.per[1]) };
+      const prep = kk && { win: kk.win, R: kk.R, rs: kk.rs, sing: kk.sing.map((p) => Object.assign(C(p[0], p[1]), p[2] == null ? {} : { w: p[2] })), per: kk.per && C(kk.per[0], kk.per[1]) };
       // (H's points over w by Newton's method from w, 0, four points about it and rings of 8 seeds at radii 1/2, 1 and 2;
       // two roots within SAME are one; with several, the front one by the glide's sheet key, Inverse.order; none when
       // there are several and no key)

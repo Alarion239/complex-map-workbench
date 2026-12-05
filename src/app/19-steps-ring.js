@@ -89,9 +89,11 @@
           return far || (x1 >= x0 && Math.max(x1 - x0, y1 - y0) * v.s < 1);
         };
         const K1 = Math.max(1, Math.floor(Math.log2(R / floor)));
-        // (read on plane src, from the circle a whole-plane cell across about c in, which the deep test found lands in the
-        // view: a circle far larger lands past a small view whatever the pole does, so the test does not hold from k = 0)
-        const k0 = src ? Math.min(K1, Math.max(0, Math.floor(Math.log2(R / ((w.x1 - w.x0) / 80))))) : 0;
+        // (read on plane src, or where the deep test found the circle a whole-plane cell across about c lands in the view,
+        // from the first ring circle no larger than that one in: a circle far larger can land past the view while the
+        // disc inside it does not, a pole's on plane src or a logarithm's branch point beside clipWin's edge, so the test
+        // does not hold from k = 0)
+        const k0 = src || deep ? Math.min(K1, Math.max(0, Math.ceil(Math.log2(R / ((w.x1 - w.x0) / 80))))) : 0;
         k1 = kq(k0 + (yield* svLeastK((k) => inner(k0 + k), K1 - k0)), K1);
       }
       m = { polar: true, c: [o.re, o.im], k1, k2, ring };
@@ -120,7 +122,10 @@
     svRingSizes.set(key, m);
   }
   function svRingFor(pane, map, src = 0) {
-    const g = svBetween(), v = pane.view, q = Math.round(g.u * SV_RING_Q), sk = svRingKey(g, q, v, pane.w, pane.h, src), key = sk + '|' + (map.mode || 0);
+    // (parked: a map at rest whose pre-mapped meshes refine the whole plane's mesh; with no inverse plan it has none,
+    // smNeed; SV.restPre, a test hook's, parks it anyway)
+    const parked = !map.mode && (SV.restPre > 0 || !!smKeyOf(map));
+    const g = svBetween(), v = pane.view, q = Math.round(g.u * SV_RING_Q), sk = svRingKey(g, q, v, pane.w, pane.h, src), key = sk + '|' + (map.mode || 0) + '|' + parked;
     if (svRingMemo && svRingMemo.key === key) return svRingMemo.ring;
     let m = svRingSizes.get(sk);
     if (m === undefined) {
@@ -129,13 +134,14 @@
       do r = gen.next(); while (!r.done);
       m = r.value;
       // (a stand-in, its poles not yet found, is not kept: the frames after it, or the idle job, make the size)
-      if (fr.partial) return svRingShape(m && m.polar && !map.mode ? m.ring : m);
+      if (fr.partial) return svRingShape(m && m.polar && parked ? m.ring : m);
       svRingSet(sk, m);
       const ps = globalThis.__svPathStats;
       if (ps) ps.ringFrame = (ps.ringFrame || 0) + 1;
     }
-    // (a parked map draws the ring: its fix-ups and pre-mapped meshes refine the whole plane's mesh, not the polar ring's)
-    const ring = svRingShape(m && m.polar && !map.mode ? m.ring : m);
+    // (a parked map draws the plain ring: its fix-ups and pre-mapped meshes refine the whole plane's mesh, not the polar
+    // ring's; any other draws the polar ring, as the glides into it do)
+    const ring = svRingShape(m && m.polar && parked ? m.ring : m);
     svRingMemo = { key, ring, m };
     return ring;
   }

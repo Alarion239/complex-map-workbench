@@ -52,7 +52,8 @@
     return { n, texels: boxes.concat(v) };
   }
   // GLR.packShapes(list, opts) -> {recs, forms, formsKey}: packs every area shape of the frame once (one texture
-  // upload when the records changed). rec (per shape id): {offset, kind, complement, formSlot, ok, reason, pending}.
+  // upload when the records changed). rec (per shape id): {offset, kind, complement, formSlot, ok, reason, pending, whole}.
+  // whole: a shape of plane 0 marked whole (s.whole), the whole plane, whose carried program is the whole plane's variant.
   // ok false: the shape cannot be drawn inverse (more than 64 polygon vertices, a traced curve of more than 1024, a
   // fifth formula shape, a formula whose GLSL failed); pending: a formula edited within the last 300 ms (draw it
   // forward meanwhile). opts.trace(s): the polylines (arrays of [x, y]) a traced curve of a later plane is stroked by;
@@ -73,7 +74,8 @@
       if (!s || s.visible === false || !(TKIND[s.kind] || traced)) continue;
       if (!traced && TKIND[s.kind] > (stage ? 18 : 10)) continue;
       const gk = gKind(s);
-      const rec = { offset: 0, kind: traced ? 16 : gk || TKIND[s.kind], complement: gk || traced ? false : !!s.complement, formSlot: -1, ok: true, reason: null, pending: false, stage };
+      const rec = { offset: 0, kind: traced ? 16 : gk || TKIND[s.kind], complement: gk || traced ? false : !!s.complement, formSlot: -1, ok: true, reason: null, pending: false, stage,
+        whole: !stage && !!s.whole };
       recs.set(s.id, rec);
       let prim = null;
       try { prim = Region.clipPrimitive && !stage ? Region.clipPrimitive(s) : null; } catch (e) { prim = null; }
@@ -164,10 +166,12 @@
   const formsSrc = (srcs) => (srcs.length ? srcs.join('') + 'float formulaLevel(int f, vec2 z) {\n' + srcs.map((_, i) => `  if (f == ${i}) return ilev${i}(z);\n`).join('') + '  return -1.0;\n}\n' : '');
 
   // ---- inverse programs (4.4): keyed inv|<source key>|<formula bundle>|B<n> (invS on the globe), in progs (so
-  // context loss clears them) with their own LRU of 8 that never evicts a program drawn in this or the last frame.
+  // context loss clears them) with their own LRU of INV_KEEP that never evicts a program drawn in this or the last frame.
   // Never a history stand-in. A failed compile is silent (one console line, no frameErr / lastError) and marks the
-  // chain structure ineligible for the session.
-  const INV_KEEP = 8;
+  // chain structure ineligible for the session. INV_KEEP holds what the steps view links at rest (its svPrestartInv): its
+  // glides' programs (4), the planes either side (2) and the plane shown, and the scope not shown's mask, plane shown and
+  // first glide (up to 6)
+  const INV_KEEP = 13;
   let invFrame = 0;                     // begin() / viewport() count: "this or the previous frame" = the last 4
   const invFailed = new Set();          // inverse keys whose program failed (session)
   // (inv.srcKey: what the program's text is built from, GLChain's inverse key and the constants it bakes in)
@@ -186,15 +190,26 @@
   // (its variant for a shape of a later plane, uShStage and the boundary draw compiled in: the chain's range evaluations the
   // test adds weigh on the programs that never draw one)
   const INV_CARRY_STAGED = { carry: true, staged: true, pre: '#define IX_STAGED 1\n', main: '' };
+  // (its variant for the whole plane, a shape marked whole (the steps view's Everywhere): ixShapePx compiled down to its
+  // finiteness test, IX_WHOLE, without the shapes' level code, which is most of what a shape adds to the program)
+  const INV_CARRY_WHOLE = { carry: true, whole: true, pre: '#define IX_WHOLE 1\n', main: '' };
   // (CARRY_CAUCHY: each with the Cauchy integral compiled in, drawn only while the style is Cauchy with its residue data)
   const INV_CARRY_CZ = Object.assign({}, INV_CARRY, { cz: true }), INV_CARRY_STAGED_CZ = Object.assign({}, INV_CARRY_STAGED, { cz: true });
-  // the carried colour's variant for st: staged or not, Cauchy or not
-  const carryExtra = (st, staged) => (carryCauchyOn(st.carry) ? (staged ? INV_CARRY_STAGED_CZ : INV_CARRY_CZ) : staged ? INV_CARRY_STAGED : INV_CARRY);
+  const INV_CARRY_WHOLE_CZ = Object.assign({}, INV_CARRY_WHOLE, { cz: true });
+  // the carried colour's variant for st: staged, whole or neither, Cauchy or not
+  const carryExtra = (st, staged, whole) => {
+    const cz = carryCauchyOn(st.carry);
+    if (staged) return cz ? INV_CARRY_STAGED_CZ : INV_CARRY_STAGED;
+    if (whole) return cz ? INV_CARRY_WHOLE_CZ : INV_CARRY_WHOLE;
+    return cz ? INV_CARRY_CZ : INV_CARRY;
+  };
   // whether st's carried program is the staged variant: the shape's own plane when its record is known, else st.staged
   const stagedOf = (st, rec) => rec ? rec.stage > 0 : !!st.staged;
+  // whether st's carried program is the whole plane's variant: its record's, else its shape's (st.shape.whole)
+  const wholeOf = (st, rec) => !!(rec ? rec.whole : st.shape && st.shape.whole);
   // (the carried variants compile the current chain in, invCarrySrc: their key names it, as a forward program's does,
   // so a chain with the same inverse ops never draws with another chain's code)
-  const carryKey = (extra) => (extra && extra.carry ? (extra.staged ? 'carrystaged' : 'carry') + (extra.cz ? 'cz' : '') + ':' + cur.key : '');
+  const carryKey = (extra) => (extra && extra.carry ? (extra.staged ? 'carrystaged' : extra.whole ? 'carrywhole' : 'carry') + (extra.cz ? 'cz' : '') + ':' + cur.key : '');
   // (two parts: the chain, the walk's plane uGs (read by INV_HEAD's staged test too) and the declaration before INV_HEAD,
   // which calls it; dcolor after it, which declares uDpr)
   function invCarrySrc(info) {
@@ -323,10 +338,11 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   }
   // the inverse program for the current chain, B and view kind with the current formula bundle. start: begin its
   // compile when it is missing (never in side mode, never while forward programs of this chain still compile, those of
-  // a view no pane shows aside: e.offView).
+  // a view no pane shows aside: e.offView). offView: a program it starts is one no pane shows yet (the steps view's scope
+  // not shown, linked at rest), which progStatus does not count, until an ask that starts without it (a draw)
   // -> {state: 'ready' | 'pending' | 'error' | 'none', P, reason}
   const INV_NOT_STARTED = 'not started';
-  function invProgram(B, globe, start, extra, invOv) {
+  function invProgram(B, globe, start, extra, invOv, offView) {
     // (invOv: an inverse op list other than the chain's: GLChain.buildInverse of the chain with a step's homotopy at t
     // standing for the step, or with a plan's own options (marked rest: a parked plane's, warmed as the chain's own):
     // its own program, the chain's forward data beside it)
@@ -343,7 +359,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       if (!start || sideMode) return { state: 'none', reason: sideMode ? 'side draw' : INV_NOT_STARTED };
       for (const q of progs.values()) if (q.key === cur.key && q.state === 'pending' && !q.inv && !q.offView) return { state: 'pending', reason: 'forward programs first' };
       e = { id, name: globe ? 'invS' : 'inv', key: id, inv: true, ikey: ik, chain: false, state: 'pending', used: ++useClock, frame: invFrame, t0: performance.now(),
-        rest: !!(invOv && invOv.rest), chainKey: cur.key };
+        rest: !!(invOv && invOv.rest), chainKey: cur.key, offView: !!offView };
       progs.set(id, e);
       try {
         const [vs, fs] = invSources(info, B, globe, pack ? pack.forms : [], extra);
@@ -351,15 +367,16 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
         startLink(e, vs, fs, false);
       } catch (err) { e.state = 'error'; e.error = String(err.message || err); if (!invFailed.has(ik)) { invFailed.add(ik); console.info('exact images: inverse program not built (' + e.error + ')'); } }
       evictInv();
-    }
+    } else if (start && !offView) e.offView = false;
     e.used = ++useClock; e.frame = invFrame;
     if (!sideMode) e.askKey = cur.key;
     if (e.state === 'pending') {
       if (!pcExt || syncDepth > 0 || gl.getProgramParameter(e.p, pcExt.COMPLETION_STATUS_KHR)) {
         finishInv(e);
         // landed outside the compile poll (a draw or a status query): tell the app as the poll would, once, after
-        // this call (it warms the program at an idle moment and redraws the panes and thumbnails)
-        if (e.state === 'ready' && syncDepth === 0) setTimeout(() => { if (api.onReady) api.onReady({ main: true, side: false }); }, 0);
+        // this call (it warms the program at an idle moment and redraws the panes and thumbnails); one no pane shows, as
+        // the poll does, tells it nothing
+        if (e.state === 'ready' && syncDepth === 0 && !e.offView) setTimeout(() => { if (api.onReady) api.onReady({ main: true, side: false }); }, 0);
       } else schedulePoll();
     }
     if (e.state === 'ready') return { state: 'ready', P: e };
@@ -387,6 +404,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // the power prefix's stop (Inverse.prepare's stopPow) on (tests: setPowStop(false), the full walk), and the pass data built with it set
   // (powStops: passData's builds, each a pass's uniforms for a plan, view and prep, not its draws)
   let powStopOn = true, powStops = 0;
+  // the AFF stop's bound with the key's periodic singular terms (Inverse.prepare's stopPer, uIxStopPer; #2987) on (tests:
+  // setPerStop(false), its centre term alone, uIxStopPer.x -1), and the pass data built with its singular terms (perStops)
+  let perStopOn = true, perStops = 0;
   // a test's non-finite root at every level-0 node (setReptPoison 'nan' | 'inf'; null: none): the pixel must read unresolved
   let reptPoison = null;
   // ---- per-pass data from Inverse.prepare (cached per prep object and program op list) ----
@@ -394,10 +414,10 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   const isFinC = (z) => !!z && Number.isFinite(z.re) && Number.isFinite(z.im);
   function passData(inv, plan, prep) {
     const c = passCache.get(prep);
-    if (c && c.inv === inv && c.plan === plan && c.pow === powStopOn) return c.d;
+    if (c && c.inv === inv && c.plan === plan && c.pow === powStopOn && c.per === perStopOn) return c.d;
     const N = Math.max(1, inv.nOps), ops = inv.ops;
     const d = { ref: new Float32Array(2 * N), N: new Int32Array(N).fill(1), RK: new Int32Array(N), AB: new Float32Array(4 * N), box: new Float32Array(4 * N),
-      stopOp: -1, stopMob: [0, 0, 0, 0], stopT: new Float32Array(8), mobOn: false, pInP: 0, sing: new Float32Array(12), singN: 0, ok: true, reason: null,
+      stopOp: -1, stopMob: [0, 0, 0, 0], stopT: new Float32Array(8), stopPer: new Float32Array([-2, 0, 0, 0]), mobOn: false, pInP: 0, sing: new Float32Array(12), singN: 0, ok: true, reason: null,
       tail: prep.tail ? 1 : 0 };
     const TAU = 2 * Math.PI;
     for (let j = 0; j < plan.ops.length; j++) {
@@ -427,6 +447,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       if (prep.stopOp === j) d.stopOp = g;
     }
     // (a power prefix's stop, Inverse.prepare's stopPow: the Mobius stop's slots, uIxPAccInP -1 its mark)
+    // (no prep.stopPer: uIxStopPer.x -2, no AFF stop, as only a test's setPowStop(false) leaves a stop op without one)
+    if (prep.stopPer && d.stopOp >= 0) { const sp = prep.stopPer, on = perStopOn && sp.d >= 0; d.stopPer.set([on ? sp.d : -1, sp.n, sp.o, sp.eps]); if (on) perStops++; }
     if (prep.stopPow && d.stopOp >= 0 && powStopOn) { const sp = prep.stopPow; powStops++; d.mobOn = true; d.pInP = -1; d.stopT.set([sp.al.re, sp.al.im, sp.be.re, sp.be.im, sp.ia, sp.inv, sp.F, 0]); }
     if (prep.stopMob && d.stopOp >= 0) {
       const sm = prep.stopMob, T = CX.mobScaled(sm.T);
@@ -472,7 +494,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
         });
       }
     }
-    passCache.set(prep, { inv, plan, d, pow: powStopOn });
+    passCache.set(prep, { inv, plan, d, pow: powStopOn, per: perStopOn });
     return d;
   }
   // ---- half-resolution target (cost guard) ----
@@ -649,9 +671,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
   }
-  // K (SPEC 4.2): the front count for the early stop and admission: 1 when alpha >= 0.999, else
-  // ceil(ln(1/255) / ln(1 - alpha))
-  const invK = (alpha) => (alpha >= 0.999 ? 1 : Math.max(1, Math.ceil(Math.log(1 / 255) / Math.log(1 - Math.min(alpha, 0.999999)))));
+  // K (SPEC 4.2): the front count for the early stop and admission: 1 when alpha >= 0.999, else ceil(ln(step/255) /
+  // ln(1 - alpha)), the fronts past it weighing (1 - alpha)^K, at most step levels (1 unless a moving frame's, carryLayers)
+  const invK = (alpha, step = 1) => (alpha >= 0.999 ? 1 : Math.max(1, Math.ceil(Math.log(step / 255) / Math.log(1 - Math.min(alpha, 0.999999)))));
   // B, the compile-time buffer (4.2; SPEC 13.10, 13.12): the buffer lives in registers across the whole
   // walk, and its size dominated the pass cost (dpr 2, z^i(H) marginal pass: B 3 1.4 ms at alpha 1, B 5 2.0 at 0.85,
   // B 8 3.3 at 0.7, B 16 8.4-10.8 at 0.5-0.3). Classes by the shape's own (undimmed) alpha: 3 (alpha >=
@@ -760,7 +782,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   function nrProgram(st, start) {
     const inv = st && st.inv, nr = inv && inv.nr;
     if (!ok || !nrCount(nr) || st.viewKind === 'globe' || !st.plan || !st.prep || !st.prep.ok) return null;
-    return invProgram(INV_B_MAX, false, start, { carry: true, nrPass: true, pre: '', main: nr.main }, inv);
+    return invProgram(INV_B_MAX, false, start, { carry: true, nrPass: true, pre: '', main: nr.main }, inv, st.offView);
   }
   // The NEWT roots pass of a flat inverse draw st (drawInverse's: map, plan, prep, inv, view, dpr; t: the NEWT op's t;
   // pw, ph: the size of the frame the draw goes into), drawn into its own targets before or between the frame's draws
@@ -815,21 +837,21 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   }
   // the program arguments drawInverse draws the state st with: the B class of its opacity, the view kind (globe), and the
   // variant (st.carry: the carried colour's, staged for a shape of a later plane (rec, or st.staged without a record)
-  // on the plane; else st.extra)
+  // on the plane, whole for the whole plane (wholeOf); else st.extra)
   function invArgs(st, rec) {
     const globe = st.viewKind === 'globe', look = st.look || {};
     // (a glide's frame with a keep band, st.tieW, keeps INV_B_MAX entries whatever its opacity: the rotation's partners, an
     // orbit of up to 8 points (the steps view's svTies), all reach ixTieOrder)
-    return { B: st.tieW > 0 ? INV_B_MAX : invB(look.alphaOwn ?? look.alpha ?? 1), globe, extra: st.carry ? carryExtra(st, !globe && stagedOf(st, rec)) : st.extra };
+    return { B: st.tieW > 0 ? INV_B_MAX : invB(look.alphaOwn ?? look.alpha ?? 1), globe, extra: st.carry ? carryExtra(st, !globe && stagedOf(st, rec), wholeOf(st, rec)) : st.extra };
   }
-  // the state of the program drawInverse(st) would draw with (st.staged: for a shape of a later plane), nothing drawn: 'ready' (it or a ready B class of it
+  // the state of the program drawInverse(st) would draw with (st.staged: for a shape of a later plane; st.offView: invProgram's offView), nothing drawn: 'ready' (it or a ready B class of it
   // draws), 'pending' (still linking: drawInverse answers 'pending'), 'error' or 'none' (drawInverse cannot draw st);
   // asking begins its compile when it is missing, as drawInverse does (st.start false: it does not, and a missing one is
   // 'none'). For st.coldOk callers: a cold ready program counts as ready
   function inverseState(st) {
     if (!ok || !st || !st.plan || !st.prep || !st.prep.ok) return 'error';
     const { B, globe, extra } = invArgs(st, pack && pack.recs.get(st.shapeId ?? (st.shape && st.shape.id)));
-    const pr = /** @type {any} */ (invProgram(B, globe, st.start !== false, extra, st.inv));
+    const pr = /** @type {any} */ (invProgram(B, globe, st.start !== false, extra, st.inv, st.offView));
     if (pr.state === 'pending') return !st.inv && invAltProgram(B, globe, extra, true) ? 'ready' : 'pending';
     return pr.state;
   }
@@ -845,21 +867,21 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     const over = (pr) => pr.state === 'ready' || pr.state === 'error' || (pr.state === 'none' && pr.reason !== INV_NOT_STARTED);
     for (const st of sts) {
       const { B, globe, extra } = invArgs(st, null);
-      if (over(/** @type {any} */ (invProgram(B, globe, !!opt.start, extra, st.inv)))) done++;
+      if (over(/** @type {any} */ (invProgram(B, globe, !!opt.start, extra, st.inv, st.offView)))) done++;
       const nr = /** @type {any} */ (nrProgram(st, !!opt.start));
       if (nr) { total++; if (over(nr)) done++; }
     }
     return { done, total };
   }
   function drawInverse(st) {
-    if (!ok || !st || !st.plan || !st.prep || !st.prep.ok) return 'error';
+    if (!ok || gl.isContextLost() || !st || !st.plan || !st.prep || !st.prep.ok) return 'error';   // (lost before its event: no draw)
     const rec = pack && pack.recs.get(st.shapeId ?? (st.shape && st.shape.id));
     if (!rec || !rec.ok) return 'error';
     // (st.carry: {s, T, style, sectors, grid, plane, ink, dark}: the carried colour's variant, on the plane and the
-    // globe)
+    // globe; st.offView: a draw no pane shows (a warm-up's), which asks for its program as invProgram's offView does)
     const args = invArgs(st, rec), { globe, extra } = args, look = st.look || {};
     let B = args.B;
-    let pr = /** @type {any} */ (invProgram(B, globe, true, extra, st.inv));
+    let pr = /** @type {any} */ (invProgram(B, globe, true, extra, st.inv, !!st.offView));
     // A program that is still compiling, or ready but never drawn (cold: its first draw builds the Metal pipeline, a
     // 75-205 ms stall of the GPU process), is not drawn in a frame that defers cold programs: a live pane in motion
     // (st.motion) or any live frame (st.coldOk === false: the app warms it at an idle moment with warmInverse, then
@@ -929,6 +951,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     u1i(P, 'uIxStopOp', d.stopOp);
     u4f(P, 'uIxStopMob', ...d.stopMob);
     if (P.loc.uIxStopT) gl.uniform4fv(P.loc.uIxStopT, d.stopT);
+    u4f(P, 'uIxStopPer', d.stopPer[0], d.stopPer[1], d.stopPer[2], d.stopPer[3]);
     u1i(P, 'uIxStopMobOn', d.mobOn ? 1 : 0); u1f(P, 'uIxPAccInP', d.pInP);
     u1i(P, 'uIxTail', rec.stage ? 0 : d.tail);
     u1i(P, 'uShStage', rec.stage);
@@ -1089,8 +1112,10 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       }
     }
     gl.bindVertexArray(empty());
+    // (st.dist: the band's walk kept for another look of it, or taken from the one kept: distPass)
+    const fromDist = staged && st.edge && st.dist && !st.edge.dash && !sc && !half && !sat && !globe && !isRept && rtOK && distPass(P, st, rec, fw, fh, [vpX, vpY, fw, fh]);
     if (sat) gl.blendFuncSeparate(gl.SRC_ALPHA_SATURATE, gl.ONE, gl.ONE, gl.ONE);
-    try { gl.drawArrays(gl.TRIANGLES, 0, 3); } finally { if (sat) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
+    try { gl.drawArrays(gl.TRIANGLES, 0, 3); } finally { if (sat) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); if (fromDist) distDone(); }
     invDraws++;
     if (cmake) coarseDone(fw, fh, hw, hh, scOn, prevSc); else if (half) invHalfDraws++;   // the batch stays open: flushHalf upsamples it
     else if (sc) {
@@ -1508,8 +1533,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   }
   // a ready inverse program waits for warmInverse (a variant drawn in its place, or half resolution refused)
   // (only the current chain's programs: its own, and a parked plane's own (a plan's inv marked rest, the app's invPlan);
-  // an older structure's program that was never drawn is not worth a stall)
-  const invWarmable = (e) => e.inv && (e.name === 'inv' || e.name === 'invS') && e.state === 'ready' && !sideMode && !!cur.info && !!cur.info.inverse
+  // an older structure's program that was never drawn is not worth a stall; nor is a view's no pane shows, e.offView,
+  // until a draw asks for it)
+  const invWarmable = (e) => e.inv && (e.name === 'inv' || e.name === 'invS') && e.state === 'ready' && !e.offView && !sideMode && !!cur.info && !!cur.info.inverse
     && (e.ikey === cur.info.inverse.key || (e.rest && e.chainKey === cur.key));
   // 2: a program waits for its first (full-resolution) draw; 1: only half-resolution pipelines are wanted; 0: none
   const inverseColdState = () => {
@@ -1570,7 +1596,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // of the inverse passes of motion frames (settled frames, thumbnails and exports stay full); 2 also the pane's
   // bounded clean shapes forward (the last resort). A reading is the GPU time of the pane's frame (the bracket: clear,
   // grid, fills, strokes; each the median of the pane's last 3, app.js), or without timer queries the frame's lag.
-  // STREAK consecutive readings over BUDGET at the current level move one level up. Hysteresis: a level is left only
+  // STREAK consecutive readings over BUDGET at the current level move one level up, and with opts.window ({ d, w }) so do
+  // d over among the last w readings at the level (frames that miss a vsync now and then but seldom STREAK in a row,
+  // #2976; none by default). Hysteresis: a level is left only
   // by a probe that measures the finer level: at the start of a motion burst, at least `gap` ms after the last change,
   // the pane draws one level finer; when its first STREAK readings there are all under EXIT, that level sticks;
   // otherwise the coarser level returns at once (the probe cost at most STREAK measured frames) and the next probe
@@ -1591,9 +1619,11 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     const LAG_OVER = 1.5 * GUARD_FRAME_MS, LAG_EXIT = GUARD_FRAME_MS;
     // (maxLevel: the coarsest level, 2 by default; 1 for a guard that only halves the resolution: the steps view's glides)
     const PROBE_MS = opts.probeMs ?? 4000, PROBE_MAX = opts.probeMax ?? 32000, MAXLV = opts.maxLevel ?? 2;
+    const WIN = opts.window && opts.window.w > 0 && opts.window.d > 0 ? opts.window : null;
     const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
     const panes = new Map();
-    const fresh = (s) => Object.assign(s, { over: 0, level: 0, floor: 0, raised: false, probe: false, probeN: 0, gap: PROBE_MS, changed: 0, log: 0 });
+    // (hist: the last WIN.w readings at the level, over or not)
+    const fresh = (s) => Object.assign(s, { over: 0, hist: [], level: 0, floor: 0, raised: false, probe: false, probeN: 0, gap: PROBE_MS, changed: 0, log: 0 });
     const paneOf = (p) => { let s = panes.get(p); if (!s) { s = fresh({ key: null, last: null }); panes.set(p, s); } return s; };
     // (a probe never goes below the predicted floor: setFloor)
     const eff = (s) => Math.max(s.floor || 0, s.level - (s.probe ? 1 : 0));
@@ -1624,14 +1654,15 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
             // the finer level does not fit: back at once, and the next probe waits longer
             s.probe = false; s.over = 0; s.changed = t; s.gap = Math.min(PROBE_MAX, 2 * s.gap);
           } else if (++s.probeN >= STREAK) {
-            s.probe = false; s.level--; s.over = 0; s.changed = t; s.gap = PROBE_MS;
+            s.probe = false; s.level--; s.over = 0; s.hist = []; s.changed = t; s.gap = PROBE_MS;
             note(pane, s, s.level ? 'bounded shapes back to exact images' : 'within the 60 fps budget again; full resolution');
           }
           return out(s, over);
         }
         s.over = over ? s.over + 1 : 0;
-        if (s.over >= STREAK && s.level < MAXLV) {
-          s.over = 0; s.level++; s.raised = false; s.changed = t; s.gap = PROBE_MS;
+        if (WIN) { s.hist.push(over); if (s.hist.length > WIN.w) s.hist.shift(); }
+        if ((s.over >= STREAK || (WIN && s.hist.filter(Boolean).length >= WIN.d)) && s.level < MAXLV) {
+          s.over = 0; s.hist = []; s.level++; s.raised = false; s.changed = t; s.gap = PROBE_MS;
           note(pane, s, `over ${BUDGET} ms of GPU per frame (60 fps budget); ${s.level === 1 ? 'half resolution in motion' : 'bounded shapes drawn forward'}`);
         }
         return out(s, over);
@@ -1649,9 +1680,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
         const s = paneOf(pane), f = Math.max(0, Math.min(MAXLV, floor | 0));
         if (f === (s.floor || 0)) return out(s, null);
         // (a level the floor raised, not a measurement, follows it back down)
-        if (f < (s.floor || 0) && s.raised && s.level > f) { s.level = f; s.probe = false; s.over = 0; s.changed = t; }
+        if (f < (s.floor || 0) && s.raised && s.level > f) { s.level = f; s.probe = false; s.over = 0; s.hist = []; s.changed = t; }
         s.floor = f;
-        if (s.level < f) { s.level = f; s.raised = true; s.probe = false; s.over = 0; s.changed = t; s.gap = PROBE_MS; note(pane, s, 'predicted over the 60 fps budget; half resolution in motion'); }
+        if (s.level < f) { s.level = f; s.raised = true; s.probe = false; s.over = 0; s.hist = []; s.changed = t; s.gap = PROBE_MS; note(pane, s, 'predicted over the 60 fps budget; half resolution in motion'); }
         return out(s, null);
       },
       state(pane) { const s = paneOf(pane); return Object.assign(out(s, null), { over: s.over, last: s.last, probe: s.probe, gap: s.gap, stuck: s.level, floor: s.floor || 0 }); },
@@ -1660,7 +1691,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   }
 
   const api = {
-    init, begin, viewport, scissored, blit, layerKeep, layerInto, layerDraw, layerDrop, cauchyUsable, gpuDone, prestart, prestartModes, prestartNames, prestartCarry, carryNames, carryCauchyLinking, progStatus, discardChains, freeChain, chainStats, fillPointsStats, carryProbes, carryReserve, prestartLand, warmStatus, warmBarStep, GLOBE_PROGS, profile, setChain, drawGrid, drawRegion, carryPrep, carryLayers, carryLayersReserve, carryLayerFrames: () => layerFrames, carryResolve, carryResolveFrames: () => resFrames, carryResolveOrd: () => resOrd, carryDepthEnd, drawLines, drawColorPlot, drawLandscape, drawSphere, drawPreimage, carryState, refuseChain: (msg) => { if (!sideMode) { chainRefused = String(msg); lastError = chainRefused; } }, landLayerFrames: () => landLayerFrames,
+    init, begin, viewport, scissored, blit, layerKeep, layerInto, layerDraw, layerDrop, cauchyUsable, gpuDone, prestart, prestartModes, prestartNames, prestartCarry, carryNames, carryCauchyLinking, progStatus, discardChains, freeChain, chainStats, fillPointsStats, carryProbes, carryReserve, prestartLand, warmStatus, warmBarStep, GLOBE_PROGS, profile, setChain, drawGrid, drawRegion, carryPrep, carryLayers, carryLayersReserve, carryLayerFrames: () => layerFrames, carryPeelMoving, carryLayerState, carryPeelFrames, carryResolve, carryResolveFrames: () => resFrames, carryResolveOrd: () => resOrd, carryDepthEnd, drawLines, drawColorPlot, drawLandscape, drawSphere, drawPreimage, carryState, carryProgsState, refuseChain: (msg) => { if (!sideMode) { chainRefused = String(msg); lastError = chainRefused; } }, landLayerFrames: () => landLayerFrames,
     // exact images (SPEC 4.5): see packShapes, drawInverse, inverseStatus, timer, CostGuard above
     // whether a REPT draw answered 'pending' since the last call: { prog } (its second pass's tiles { done, total }, or
     // null), else null; reset by it (the pane's status, glStatusNote)
@@ -1670,7 +1701,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     setReptTileSolves: (n) => { reptTileSolves = n > 0 ? n : 0; }, setReptFastNodes: (n) => { reptFastNodes = n > 0 ? n : 0; },
     holdReptB: (on) => { reptHoldB = !!on; },
     reptTiles: () => { const r = Object.assign({ kept: reptAccs.size }, reptStat); for (const k of Object.keys(reptStat)) reptStat[k] = 0; return r; },
-    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf,
+    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf,
     // a ready inverse program waits for warmInverse (call it at a quiet moment, then redraw)
     get inverseColdWaiting() { return inverseColdWaiting(); },
     inverseColdState,
@@ -1679,8 +1710,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // program for this chain, or its compile not started). pathOf's GLR.inverseReady(...) is status === 'ready'.
     // (inv: a plan's own inverse op list, path.inv, in place of the chain's)
     inverseStatus(alphaOwn = 1, viewKind = 'flat', inv = null) { return ok ? invProgram(invB(alphaOwn), viewKind === 'globe', false, undefined, inv).state : 'none'; },
-    // the same, starting the compile when allowed (not in side mode, after the chain's forward programs landed)
-    inverseRequest(alphaOwn = 1, viewKind = 'flat') { if (!ok) return 'none'; const r = invProgram(invB(alphaOwn), viewKind === 'globe', true); if (r.state === 'pending') schedulePoll(); return r.state; },
+    // the same, starting the compile when allowed (not in side mode, after the chain's forward programs landed); offView:
+    // as invProgram's
+    inverseRequest(alphaOwn = 1, viewKind = 'flat', offView = false) { if (!ok) return 'none'; const r = invProgram(invB(alphaOwn), viewKind === 'globe', true, undefined, null, offView); if (r.state === 'pending') schedulePoll(); return r.state; },
     // the compile-time buffer size and the front count K of SPEC 4.2 for an alpha
     inverseB: (alphaOwn) => invB(alphaOwn), inverseK: (alpha) => invK(alpha),
     // SPEC 4.8: a w-box {x0, x1, y0, y1} of a shape's image -> drawInverse's scissor [x, y, w, h] in device px of the
@@ -1698,13 +1730,13 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     get inverseInfo() { const v = cur.info && cur.info.inverse; return v ? { ok: !!v.ok, key: v.key, reason: v.reason || null, nOps: v.nOps || 0 } : null; },
     // draws made with an inverse program since load (tests, perf counters)
     get inverseDraws() { return invDraws; },
-    get inverseHalfDraws() { return invHalfDraws; }, get inverseCoarseDraws() { return invCoarse; }, coarseCold,
+    get inverseHalfDraws() { return invHalfDraws; }, get inverseCoarseDraws() { return invCoarse; }, get bandWalks() { return { kept: distKeeps, used: distUses, bytes: distTex ? distW * distH * 8 : 0 }; }, bandWalkHas: distHas, bandWalkFree: () => distFree(), bandWalkMarked: distMarked, setBandWalkTarget: (on) => { distOn = !!on; distOf = null; }, coarseCold,
     // globe passes drawn with a scissor (globeScissorOf) and their scissored device px (tests)
     get carriedGlobeGraticule() { return carriedGlobeGraticule; },
     get inverseGlobeScissors() { return { n: invGlobeSc, px: invGlobeScPx }; },
     // internals for tests: shader sources (REGION_FS byte identity, the parity page's recording program, every program's uniforms against
     // the texture units finishLink sets, SAMPLER_UNITS)
-    _src: { logK, DEFS, SAMPLER_UNITS, program: (name) => program(name), programSources: (name, mode) => sources(name, cur, mode || 0), warmCount, warmBarStep, REGION_FS: (s) => REGION_FS(!!s), PATTERN_SRC, INV_HEAD, INV_MAIN, IX_TIE_ORDER, IX_TIE_BAND, LINE_VS, invB, invK, invSources: (B, globe, forms, extra, info) => invSources(info || cur.info, B, !!globe, forms || [], extra), invProgram, passData, invAltProgram,
+    _src: { logK, DEFS, SAMPLER_UNITS, program: (name) => program(name), programSources: (name, mode) => sources(name, cur, mode || 0), warmCount, warmBarStep, REGION_FS: (s) => REGION_FS(!!s), PRE_KEY_DECL, PATTERN_SRC, INV_HEAD, INV_MAIN, INV_CARRY, INV_CARRY_STAGED, INV_CARRY_WHOLE, IX_TIE_ORDER, IX_TIE_BAND, LINE_VS, invB, invK, invSources: (B, globe, forms, extra, info) => invSources(info || cur.info, B, !!globe, forms || [], extra), invProgram, passData, invAltProgram,
       // tests: every new inverse program gets a unique uniform (a cold compile and first draw, SPEC 13.12)
       set coldCompiles(v) { coldNonce = v ? Math.max(1, coldNonce) : 0; }, get coldCompiles() { return coldNonce > 0; } },
     createMesh, createSkip, setSkip, createLines, destroy, alphaOnly, writeMask, clearRGB, keepInAlpha, dropCached, releaseLandscape: landRelease, createPreMesh, setPreW, setPrePos, PRE_LN, drawPreMapped, get preBytes() { return preBytes; }, M4, camera, globeLimb, clearOfLimb, landGeom, fitDist, hexRGB, phaseRGB, paletteRGB, palRGB, setPalette, palette, PATTERNS, STYLES, SEAM_EPS, SEAM_RINGS, CARRY_DISCS, CARRY_DISC_IN, wallTheta, WALL_SLOTS, CARRY_FAR_N, CARRY_POLE_N, dupGap, CARRY_JUMP_J, CARRY_JUMP_PX, carryRfStats, carryRfBytes,
@@ -1730,8 +1762,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // view's no pane shows, e.offView)
     pending() { const out = []; for (const e of progs.values()) if (e.state === 'pending') out.push({ id: e.id, key: e.key, offView: !!e.offView }); return out; },
     // bareMs(map, names): ms the current chain's draws of programs names (default its area draws) for map have had
-    // nothing to draw (0: they draw), and the tests' hold on its links
-    bareMs, holdLinks, colourHeld: () => plotHeld, chainProgs, colorProgName,
+    // nothing to draw (0: they draw), and the tests' hold on its links; slowLinks: whether links are slow on this renderer
+    // (ANGLE's Direct3D 11), and forceSlowLinks the tests' override of that (null: the renderer decides)
+    bareMs, holdLinks, colourHeld: () => plotHeld, chainProgs, colorProgName, slowLinks, forceSlowLinks,
     // the app drew a stand-in for programs still linking (a SphereMesh for bareMs): the frame stays pending, so what
     // waits for the final picture (the quality harness's settle, onReady's redraw) still waits
     markPending() { framePending = true; },

@@ -12,7 +12,9 @@
 // off-centre ones, whose sheets cannot tie, are not: they draw each mesh once.
 // The resolve ties only sheets z³'s rotation carries into each other (#2208): drawn again with the band's floor raised to
 // BAND_WIDE units of the key (__cmwSteps({ tieBand })), the tied frames change in at most BAND_DIFF_MAX of the pane's pixels,
-// so sheets whose keys are merely near stay in the key's order wherever the band reaches.
+// so sheets whose keys are merely near stay in the key's order wherever the band reaches (the frame at rest is read once the
+// pre-mapped meshes have taken over, as the pre-mapped row below reads it: the tessellated frame they replace differs from
+// theirs over a quarter of the pane, #3051; the tessellated resolve's band is the glide row's).
 // The control: z³ then 1 z at rest on plane 2, the same ties drawn by the inverse pass (which orders keys within its band
 // by the tie order, Inverse.order), is smooth by the same measure: at most SMOOTH_MAX of its points are rough.
 // At rest the pre-mapped meshes (SphereMeshes) take over once built (__cmwSteps().carryPre): their frame is as smooth
@@ -46,6 +48,9 @@ const TIP = { x0: -3.6, x1: -2.6, y0: -1.2, y1: 1.2, nx: 10, ny: 12 };   // the 
 const EXACT_WRONG_MAX = 0.02;      // the share of the box's points that may show the second sheet rather than the front one
 const TIP_APART = 40;              // the two sheets' colours on plane z differ by over this in some channel for a point to count
 const PRE_WAIT = 30000;            // ms for the pre-mapped meshes to take over at rest
+// both pre-mapped meshes published, the pane's (__svAll) and its outer ring (__svRing): until the ring lands the pane's left
+// shows the first mesh's own coarse triangles, not the picture the rows grade
+const BOTH_PRE = `(() => { const s = __cmwSphere().entries.map((e) => e.slot); return s.some((x) => x.startsWith('__svAll|')) && s.some((x) => x.startsWith('__svRing|')); })()`;
 const LEFT_X = -3.4;               // the pane read left of this Re w (left of the arc of triangles at rest, #2286)
 const LEFT_ROUGH_MAX = 0.05;       // the share of those points that may be rough (the region meshes' frame there reads 0)
 await view(1200, 800, false, false);
@@ -59,7 +64,11 @@ const redrawBand = async (band) => {
   await ev(`__cmwSteps({ tieBand: ${band} }); 1`);
   await settled({ max: DRAWN_WAIT, until: `__cmwSteps().resolved > ${r0} && ${DRAWN}` });
 };
-const bandShift = async () => {
+// (after: a condition frame A waits for, the work that lands late at rest: the pre-mapped meshes take over from the tessellated
+// ones once built (#3051), and a frame read before that, drawn again after it, changes over a quarter of the pane whatever the
+// band; null when it never holds, a row that fails)
+const bandShift = async (after) => {
+  if (after && !(await settled({ max: PRE_WAIT, until: `${after} && ${DRAWN}` })).ok) return null;
   await ev(PIX);
   await ev('(window.__mtA = __mtPx(), 1)');
   await redrawBand(BAND_WIDE);
@@ -75,7 +84,7 @@ const restFrame = async (cx, steps) => {
   await toPlane(2);
   await settled({ max: REST_WAIT, until: '!!__cmwSteps().rest && __cmwSteps().rest.a === 2' });
   const rest = await ev('(() => { const r = __cmwSteps().rest; return r && { a: r.a, path: r.path }; })()');
-  return Object.assign({ rest, resolved: await ev('__cmwSteps().resolved') }, await rough(), cx === 0 && !steps ? { wide: await bandShift() } : {});
+  return Object.assign({ rest, resolved: await ev('__cmwSteps().resolved') }, await rough(), cx === 0 && !steps ? { wide: await bandShift(`__cmwSteps().carryPre > 0 && ${BOTH_PRE}`) } : {});
 };
 // the glide from plane 1 to 2, a step at a time, frozen past FREEZE_X, the window's centre at cx
 const glideFrame = async (cx) => {
@@ -111,7 +120,7 @@ for (const [key, frame, what] of legs) {
 // plane 2 at rest once the pre-mapped meshes draw it: the points about w = 1 (rings 0.12 to 0.38 out, off the real axis)
 const DISC = []; for (let r = 0.12; r < 0.39; r += 0.065) for (let i = 0; i < 24; i++) { const a = (i + 0.5) * Math.PI / 12; if (Math.abs(Math.sin(a)) * r > 0.03) DISC.push([1 + r * Math.cos(a), r * Math.sin(a)]); }
 // the pane left of Re w = LEFT_X (a 12 x 12 grid inside the pane), rough as carry_kit's rough() counts it; __mtLeftPaper():
-// how many of its points are still bare paper (the first pre-mapped mesh covers part of the pane, the next the rest)
+// how many of its points are bare paper (none once the pre-mapped meshes are in; the rows read it with both published, BOTH_PRE)
 const LEFT_PTS = `(() => { const m = __cmwCards().main, c = document.getElementById('canvasL'), hw = c.width / (2 * m.view.s * m.dpr), hh = c.height / (2 * m.view.s * m.dpr);
   const x0 = m.view.cx - 0.95 * hw, x1 = Math.min(${LEFT_X}, m.view.cx + 0.95 * hw), pts = [];
   for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) pts.push([x0 + (i + 0.5) / 12 * (x1 - x0), m.view.cy + ((j + 0.5) / 12 - 0.5) * 1.9 * hh]);
@@ -134,7 +143,7 @@ await ev(`__cmwForceForward(['__svAll']); 1`);
 await toPlane(2);
 const preOk = await settled({ max: PRE_WAIT, until: `__cmwSteps().carryPre > 0 && ${DRAWN}` });
 await ev(LEFT_PAPER);
-const covered = await settled({ max: PRE_WAIT, until: `__mtLeftPaper() === 0 && ${DRAWN}` });
+const covered = await settled({ max: PRE_WAIT, until: `${BOTH_PRE} && __mtLeftPaper() === 0 && ${DRAWN}` });
 const left = Object.assign(await leftRough(), { covered: covered.ok });
 info.left = { pre: left };
 ok(`plane 2 at rest on the pre-mapped meshes, left of Re w = ${LEFT_X} once they cover it: at most ${LEFT_ROUGH_MAX * 100} % of the points rough`, left.covered && left.n >= 0.9 * left.of && left.share <= LEFT_ROUGH_MAX, info.left);
@@ -158,6 +167,7 @@ const tipCand = (win) => (w) => {
   }
   return out;
 };
+let back = { ok: false };   // (the pre-mapped meshes drawn again on plane 2, after the arc tip's rows)
 {
   // (each point's two first sheets in the inverse pass's order, Inverse.order under __cmwSvKey(2); plane z's colours at both,
   // and the frame's pixel nearer the second's where the two differ by over TIP_APART)
@@ -181,14 +191,14 @@ const tipCand = (win) => (w) => {
   });
   info.tip = { n, wrong, of: pts.length, pre: preOk.ok, ex };
   await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 2, now: true }); 1`);
-  await settled({ max: PRE_WAIT * 2, until: `__cmwSteps().stage === 2 && __mtLeftPaper() === 0 && ${DRAWN}` });
+  back = await settled({ max: PRE_WAIT * 2, until: `__cmwSteps().stage === 2 && ${BOTH_PRE} && __mtLeftPaper() === 0 && ${DRAWN}` });
   ok(`plane 2 at rest on the pre-mapped meshes, about the arc's tip (w = -1): at most ${EXACT_WRONG_MAX * 100} % of the points show the second sheet's colour rather than the front one's`, preOk.ok && left.covered && n >= 0.25 * pts.length && wrong <= EXACT_WRONG_MAX * n, info.tip);
 }
-const pre = { ok: preOk.ok, ord: await ev('GLR.carryResolveOrd()'), disc: await discRough(), wide: await bandShift() };
+const pre = { ok: preOk.ok, back: back.ok, ord: await ev('GLR.carryResolveOrd()'), disc: await discRough(), wide: await bandShift() };
 info.pre = pre;
-ok('plane 2 at rest: the pre-mapped meshes take over, through the resolve with its map\'s rotation: a sixth turn (z³ changes sign, cos is even)', pre.ok && pre.ord === 6, pre);
-ok(`plane 2 at rest on the pre-mapped meshes: at most ${DISC_ROUGH_MAX * 100} % of the points inside the disc about w = 1 are rough`, pre.disc.n >= 0.9 * DISC.length && pre.disc.share <= DISC_ROUGH_MAX, pre.disc);
-ok(`plane 2 at rest on the pre-mapped meshes, with the band's floor at ${BAND_WIDE}: at most ${BAND_DIFF_MAX * 100} % of the pane changes`, typeof pre.wide === 'number' && pre.wide <= BAND_DIFF_MAX, { wide: pre.wide });
+ok('plane 2 at rest: the pre-mapped meshes take over, through the resolve with its map\'s rotation: a sixth turn (z³ changes sign, cos is even)', pre.ok && pre.back && pre.ord === 6, pre);
+ok(`plane 2 at rest on the pre-mapped meshes: at most ${DISC_ROUGH_MAX * 100} % of the points inside the disc about w = 1 are rough`, pre.back && pre.disc.n >= 0.9 * DISC.length && pre.disc.share <= DISC_ROUGH_MAX, pre.disc);
+ok(`plane 2 at rest on the pre-mapped meshes, with the band's floor at ${BAND_WIDE}: at most ${BAND_DIFF_MAX * 100} % of the pane changes`, pre.back && typeof pre.wide === 'number' && pre.wide <= BAND_DIFF_MAX, { wide: pre.wide, back: pre.back });
 for (const kpos of ['half', 'none']) {
   await ev(`GLR.carryProbes({ kpos: '${kpos}' }); 1`);
   await redrawBand(null);

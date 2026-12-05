@@ -20,16 +20,8 @@ const SCALE = 110, OFF = [0.7, 0.45], XS = [2.1, 2.5, 2.9], ALPHA = 0.85, MAX_AP
 const WINDOWS = [[1, [0, 0]], [4, [0, 0]], [20, [0, 0]], [4, OFF], [20, OFF]];
 await view(1440, 900, false, false);
 const STEPS = [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'add', params: { c: '1' }, on: true }, { type: 'exp', params: {}, on: true }];
-// (each drawInverse's ms, the GPU's time included: a 1-px read of its context before and after)
-const WATCH = `(() => {
-  const P = WebGL2RenderingContext.prototype, d = P.drawArrays, px = new Uint8Array(4);
-  P.drawArrays = function () { if (!window.__fsGL) window.__fsGL = this; return d.apply(this, arguments); };
-  const sync = () => { const g = window.__fsGL; if (g) { const fb = g.getParameter(g.READ_FRAMEBUFFER_BINDING); if (fb) g.bindFramebuffer(g.READ_FRAMEBUFFER, null); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); if (fb) g.bindFramebuffer(g.READ_FRAMEBUFFER, fb); } };
-  const f = GLR.drawInverse;
-  window.__fs = 0;
-  GLR.drawInverse = function () { sync(); const t0 = performance.now(), r = f.apply(this, arguments); sync(); __fs += performance.now() - t0; return r; };
-  return 1;
-})()`;
+// (each drawInverse's ms, the GPU's time included: test/lib/inverse_watch.js)
+const { WATCH } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'inverse_watch.js'), 'utf8'));
 for (const [k, c] of WINDOWS) for (const alpha of [1, ALPHA]) {
   await openSteps(PORT, STEPS, { shapes: [], srcView: { cx: c[0], cy: c[1], s: SCALE * k }, alpha });
   await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'all', T: 0, bare: true }); 1`);
