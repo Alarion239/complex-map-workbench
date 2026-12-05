@@ -11,7 +11,9 @@
 //   LED amber, and the plot takes its place with no frame where it drew nothing;
 // - the carried colour past a colour plane other than z (carriedW): z² then z + 0.2 conj(z), colour plane w₁, w₂ parked,
 //   Everywhere. The pane is coloured from the SphereMeshes' points' colours of w₁, the frame still pending; on release
-//   the carried colour takes its place with no frame where it drew nothing, in the stand-in's colours. About a zero and
+//   the carried colour takes its place with no frame where it drew nothing, in the stand-in's colours. With the carried
+//   colour's own programs alone held at rest (a renderer that links in the background), the stand-in stays until they
+//   link, the pane in colour in every frame, and hands over in its colours. About a zero and
 //   a pole of the colour (w₁ = z − 1, then w₁ + 0.2 conj(w₁); w₁ = 1/(z − 1), then 1/w₁ + 0.2 conj(1/w₁): w₂ = 0),
 //   every point of rings held within 16 levels of the carried colour once linked. With the CPU six times slower, the
 //   carried job rests until its work fits its budget, then finishes, and the rings are in colour. A carried job that
