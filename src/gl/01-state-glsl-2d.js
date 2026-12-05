@@ -1504,11 +1504,12 @@ void main() {
   // the cut fill's mask: REGION_VS's own option's fragments, drawn into the depth alone (no colour) before the fill's
   // colour program draws the same triangles with the depth test EQUAL. A fragment of a torn triangle (vTorn) is kept
   // only where the map sends its own source point vP, or one of four points a quarter pixel off it each way (by the
-  // rates across the pixel of vPk, vP at the pixel centre, and vW), within vWTol of the place vW drawn there: the seam where a triangle torn across
-  // a cut meets the other side is the cut's image, and a pixel the cut's image crosses is drawn when any of the five
-  // lands on this side, as the exact frame covers it in part (the image's boundary against paper); the depth, the sheet
-  // key of the fragment's source point, then lets the colour program draw only the fragment kept in front. One chain
-  // (mapPoint), none of the colour's: a fragment stage with two inlined chains links many times slower
+  // rates across the pixel of vPk, vP at the pixel centre, and of vW), within vWTol of the place vW drawn there: the
+  // seam where a triangle torn across a cut meets the other side is the cut's image, and a pixel the cut's image
+  // crosses is drawn when any of the five lands on this side, as the exact frame covers it in part (the image's
+  // boundary against paper); the depth, the sheet key of the fragment's source point, then lets the colour program draw
+  // only the fragment kept in front. One chain (mapPoint), none of the colour's: a fragment stage with two inlined
+  // chains links many times slower
   // (key: the depth is the sheet key of the fragment's source point, as CARRY_FS's with a key, for the carried colour's
   // layers: GLR.carryLayers)
   const CARRY_MASK_FS = (key) => `
