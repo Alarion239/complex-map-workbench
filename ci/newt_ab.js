@@ -11,7 +11,11 @@
 // record has one. A control target counts as changed only when both records hold it with different hashes (a scene the
 // control build failed to record changes nothing; a control that holds none of the base's targets is not seen), and a
 // control build whose recording suite failed fails the run.
-// verdict(A, B, C) is the rule, exported for test/t_newt_ab_verdict.js; the run is the module's main.
+// The control build also takes the trigonometric series out (TRIG_SCENES: the threshold of ix_asin's and ix_atan0's series moved to 0),
+// and must change a target of a trig scene, and a run not narrowed requires the base to hold a target of each of them: the trig
+// scenes' record is the canvas, 8 bits a channel, so a change of a few float bits in the series is not seen there (the control is a
+// series taken out).
+// verdict(A, B, C, o) is the rule, exported for test/t_newt_ab_verdict.js; the run is the module's main.
 // Needs the browser setup of ci/README.md (CHROME_BIN, CMW_ANGLE, CMW_CHROME_ARGS). CMW_NEWT_AB_ONLY narrows the scenes.
 const fs = require('fs');
 const os = require('os');
@@ -29,6 +33,13 @@ const CONTROL_MIN = 0.25;
 // The dual op's step in src/glsl.js and its control (the derivative times 1.0000002, 1 + 2^-22 in float32), and the
 // recording's scene of a dual op (test/newt_ab_cmd.js: the Douady-Hubbard map's)
 const DUAL = "${HD ? 'hx, d' :", DUAL_CONTROL = "${HD ? 'hx, d * 1.0000002' :", DUAL_SCENE = 'dh@';
+// The trigonometric glides' scenes (test/newt_ab_cmd.js: cos, tan, sinh and cos at ×200, through the inverse walk's arcsin and
+// arctan series). Their target is the canvas (the inverse pass draws to the canvas, 8 bits a channel): the scenes are recorded, and
+// the series' removal is seen, but a change of a few float bits is not, so this is not a bit-for-bit check of those functions. The
+// control's edit of them moves the series' threshold, |w| < 0.1 and |v| < 0.1 in ix_asin and ix_atan0, to 0, which brings the
+// log form back for all of them.
+const TRIG_SCENES = ['cos@', 'tan@', 'sinh@', 'cosx200@'];
+const TRIG = ' < 0.01) return cx_', TRIG_CONTROL = ' < 0.0) return cx_';
 // Files the recording needs in a tree that predates them.
 const KIT = ['test/newt_ab_cmd.js', 'ci/suite_views.js', 'ci/browser_shards.js'];
 
@@ -99,7 +110,8 @@ const changed = (a, b) => {
   return { n, d };
 };
 // The run's verdict on the records A (base), B (head) and C (control, or null), each { rec, ok } -> { code, lines }
-function verdict(A, B, C) {
+// o.narrowed: the run asked for some of the scenes (CMW_NEWT_AB_ONLY), so that the base need not hold every trig scene
+function verdict(A, B, C, o = {}) {
   const ab = diff(A.rec, B.rec), ac = C ? changed(A.rec, C.rec) : null, lines = [];
   lines.push(`A/B: ${ab.n} targets compared, ${ab.d.length} differ${ab.d.length ? ': ' + ab.d.slice(0, 20).join('; ') : ''}`);
   const dual = Object.keys(A.rec).some((k) => k.startsWith(DUAL_SCENE)), nDual = ac ? ac.d.filter((k) => k.startsWith(DUAL_SCENE)).length : 0;
@@ -108,7 +120,13 @@ function verdict(A, B, C) {
     const why = !C.ok ? 'its recording suite failed' : !ac.n ? 'no target both records hold' : !dualSeen ? 'none of a dual op\'s' : `fewer than ${CONTROL_MIN * 100} %`;
     lines.push(`control: ${ac.d.length} of ${ac.n} targets (those both records hold) differ from the base, ${nDual} of them a dual op's${seen ? '' : ` (${why}: the comparison cannot see a change)`}`);
   }
-  const code = ab.d.length || !ab.n || (ac && !seen) || !A.ok || !B.ok ? 1 : 0;
+  // (the trig scenes: each one's target is in the base's record, and the control moves one of them, else the trig series is not compared)
+  const noTrig = o.narrowed ? [] : TRIG_SCENES.filter((p) => !Object.keys(A.rec).some((k) => k.startsWith(p) && Object.keys(A.rec[k]).length));
+  if (noTrig.length) lines.push(`the base's record holds no target of ${noTrig.map((p) => p.slice(0, -1)).join(', ')}: the trigonometric series is not compared`);
+  const trig = Object.keys(A.rec).some((k) => TRIG_SCENES.some((p) => k.startsWith(p))), nTrig = ac ? ac.d.filter((k) => TRIG_SCENES.some((p) => k.startsWith(p))).length : 0;
+  const trigSeen = !ac || !trig || nTrig > 0;
+  if (!trigSeen) lines.push('control: none of the trigonometric scenes\' targets differ from the base (the comparison cannot see a change in them)');
+  const code = ab.d.length || !ab.n || (ac && !seen) || !A.ok || !B.ok || noTrig.length || !trigSeen ? 1 : 0;
   lines.push(code ? 'FAIL' : ac ? 'PASS: 0 differing bits, and the control is seen' : 'PASS: 0 differing bits (no control run)');
   return { code, lines };
 }
@@ -119,10 +137,10 @@ function main() {
     const A = record('base', tree('base', BASE));
     const B = record('head', tree('head', null));
     const C = argv.includes('--no-control') ? null : record('control', tree('control', null, (s) => {
-      if (!s.includes(FD) || !s.includes(DUAL)) throw new Error('the control edit finds no forward difference or no dual step');
-      return s.split(FD).join(FD_CONTROL).split(DUAL).join(DUAL_CONTROL);
+      if (!s.includes(FD) || !s.includes(DUAL) || !s.includes(TRIG)) throw new Error('the control edit finds no forward difference, no dual step or no trigonometric series threshold');
+      return s.split(FD).join(FD_CONTROL).split(DUAL).join(DUAL_CONTROL).split(TRIG).join(TRIG_CONTROL);
     }));
-    const v = verdict(A, B, C);
+    const v = verdict(A, B, C, { narrowed: !!process.env.CMW_NEWT_AB_ONLY });
     console.log(v.lines.join('\n'));
     code = v.code;
   } catch (e) {
@@ -137,5 +155,5 @@ function main() {
   process.exit(code);
 }
 
-module.exports = { diff, changed, verdict, CONTROL_MIN, DUAL_SCENE };
+module.exports = { diff, changed, verdict, CONTROL_MIN, DUAL_SCENE, TRIG_SCENES };
 if (require.main === module) main();
