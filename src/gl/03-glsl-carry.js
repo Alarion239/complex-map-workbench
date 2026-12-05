@@ -109,7 +109,8 @@ void main() {
   // occlusion (0 to 1) + 2 x the jump bits of the edges out of the point: 1 along +x, 2 along +y, 4 along the diagonal
   // +(1, 1)), which LAND_CARRY_VS reads both of. One point a vertex, by transform feedback (LAND_CARRY_NRM_VS), or one a
   // pixel of an N x N float texture, a fragment pass (LAND_CARRY_NRM_FS, runFrag), where floats can be drawn into (rtOK):
-  // the same arithmetic, so the same normals
+  // the same arithmetic, so the same normals to rounding (a GPU may contract or reorder each stage's arithmetic its own
+  // way; bit for bit on llvmpipe)
   const LAND_CARRY_NRM = (frag) => `
 uniform highp sampler2D uT1; uniform int uN; uniform vec4 uBox; uniform vec2 uAspect; uniform float uStep; uniform float uLim;
 uniform float uPatch; uniform int uGap; uniform float uJump; uniform float uJumpW;

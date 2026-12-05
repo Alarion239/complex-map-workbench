@@ -2,8 +2,9 @@
   // The normals of a carried grid of N x N points (LAND_CARRY_NRM: the program P current with its uniforms set, the places in
   // unit 2) into tex, N x N RGBA32F. Where floats can be drawn into (rtOK) landCarryNrm is a fragment pass (P.rt,
   // LAND_CARRY_NRM_FS), one pixel a point; else it is the vertex stage with transform feedback (LAND_CARRY_NRM_VS), one
-  // point a vertex. Both run the same arithmetic. llvmpipe shades vertices on one thread, a transform-feedback point
-  // costing it about 0.19 µs whatever its shader does, and fragments on every core (#2963)
+  // point a vertex. Both run the same arithmetic, so give the same normals to rounding (bit for bit on llvmpipe). llvmpipe
+  // shades vertices on one thread, a transform-feedback point costing it about 0.19 µs whatever its shader does, and
+  // fragments on every core (#2963)
   function carryNrmPass(P, tex, N) {
     // TEST-HOOK (dropped from the published page by build.py)
     // (test/steps_land_nrm_frag_cmd.js) api._nrmRt: whether the last normals pass was the fragment pass
@@ -14,7 +15,9 @@
   }
   // The current program (QUAD_VS, its uniforms set) drawn into tex, W x H RGBA32F (allocated when it is another size), one
   // pixel a texel. Blending, depth, culling and the scissor are off for the pass and every channel is written; the
-  // framebuffer, viewport, these switches and the frame's write mask are restored after it (as runRT)
+  // framebuffer, viewport, these switches and the frame's write mask are restored after it (as runRT). fragSize: the size
+  // runFrag last gave each texture; a texture given storage elsewhere since (runTF's texImage2D) is the same size whenever
+  // runFrag draws it again, as both take the grid's N, so it is not given storage again
   const fragSize = new WeakMap();
   function runFrag(tex, W, H) {
     gl.bindTexture(gl.TEXTURE_2D, tex);
