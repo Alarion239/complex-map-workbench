@@ -229,13 +229,13 @@
     // (the base cells: the base's fragment stage, F at the fragment and no fade, so a formula's first Landscape compiles
     // as a Landscape without walls does)
     land: { chain: true, vs: () => LAND_VS, fs: () => UTIL + DCOLOR + SHADE + LAND_COMMON + LAND_FS(false, false, true) },
-    // (the steps view's carried landscape: places and heights, normals, the draw; LAND_CARRY_TF_VS)
+    // (the steps view's carried landscape: places and heights, normals (a fragment pass where rtOK), the draw; LAND_CARRY_TF_VS)
     landCarryTF: { chain: true, vs: () => UTIL_V + HEIGHT + LAND_CARRY_TF_VS(false), fs: () => TF_FS, tf: true },
     // (a still carried frame's refinement, its levels and its refined vertices: carryRf, carryRefine)
     landCarryTFr: { chain: true, vs: () => UTIL_V + HEIGHT + LAND_CARRY_TF_VS(true), fs: () => TF_FS, tf: true },
     landCarryPlace: { chain: true, vs: () => UTIL_V + LAND_CARRY_PLACE_TF_VS, fs: () => TF_FS, tf: true },
     landCarryPlaceS: { chain: true, sheet: true, vs: () => UTIL_V + LAND_CARRY_PLACE_S_TF_VS(), fs: () => TF_FS, tf: true },
-    landCarryNrm: { chain: false, vs: () => LAND_CARRY_NRM_VS, fs: () => TF_FS, tf: true },
+    landCarryNrm: { chain: false, vs: () => (rtOK ? QUAD_VS : LAND_CARRY_NRM_VS), fs: () => (rtOK ? LAND_CARRY_NRM_FS : TF_FS), tf: 'rt' },
     landCarry: { chain: true, vs: () => LAND_CARRY_VS(false), fs: () => UTIL + DCOLOR + SHADE + LAND_COMMON + LAND_FS(false, false, true, true) },
     // (the carried frame's stand-in surface while landCarryTF and landCarry link: the places, heights and values from the CPU's grid, no chain)
     landCarryS: { chain: false, vs: () => LAND_CARRY_VS(true), fs: () => UTIL + DCOLOR + SHADE + LAND_COMMON + LAND_FS(false, true, true, 'stand') },

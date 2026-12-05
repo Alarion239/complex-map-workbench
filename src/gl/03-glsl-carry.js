@@ -107,8 +107,10 @@ void main() {
   // times the larger of theirs (of those that are finite; none: no jump; one across the copies' gap only when the edge has
   // none on its own side, as its step may span the strip), uJump 0: none. tfOut: (the normal, the
   // occlusion (0 to 1) + 2 x the jump bits of the edges out of the point: 1 along +x, 2 along +y, 4 along the diagonal
-  // +(1, 1)), which LAND_CARRY_VS reads both of
-  const LAND_CARRY_NRM_VS = `
+  // +(1, 1)), which LAND_CARRY_VS reads both of. One point a vertex, by transform feedback (LAND_CARRY_NRM_VS), or one a
+  // pixel of an N x N float texture, a fragment pass (LAND_CARRY_NRM_FS, runFrag), where floats can be drawn into (rtOK):
+  // the same arithmetic, so the same normals
+  const LAND_CARRY_NRM = (frag) => `
 uniform highp sampler2D uT1; uniform int uN; uniform vec4 uBox; uniform vec2 uAspect; uniform float uStep; uniform float uLim;
 uniform float uPatch; uniform int uGap; uniform float uJump; uniform float uJumpW;
 out vec4 tfOut;
@@ -127,10 +129,7 @@ bool near(vec4 a, vec4 b) { return b.w > 0.5 && length(b.xy - a.xy) <= uLim && a
 bool aoLink(ivec2 a, vec4 ta, ivec2 b, vec4 tb) { return near(ta, tb); }
 ` + LAND_AO + glsl`
 void main() {
-  gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
-  gl_PointSize = 1.0;
-  ivec2 p = ivec2(gl_VertexID % uN, gl_VertexID / uN);
-  vec4 c = T(p);
+` + (frag ? '  ivec2 p = ivec2(gl_FragCoord.xy);\n' : '  gl_Position = vec4(0.0, 0.0, 0.0, 1.0);\n  gl_PointSize = 1.0;\n  ivec2 p = ivec2(gl_VertexID % uN, gl_VertexID / uN);\n') + glsl`  vec4 c = T(p);
   if (c.w < 0.5) { tfOut = vec4(0.0, 0.0, 1.0, 1.0); return; }
   vec4 L = T(p - ivec2(1, 0)), R = T(p + ivec2(1, 0)), D = T(p - ivec2(0, 1)), U = T(p + ivec2(0, 1));
   ivec2 ex = ivec2(1, 0), ey = ivec2(0, 1), ed = ivec2(1, 1);
@@ -146,6 +145,7 @@ void main() {
   tfOut = vec4(n, ao + 2.0 * float((jX ? 1 : 0) + (jY ? 2 : 0) + (jD ? 4 : 0)));
 }
 `;
+  const LAND_CARRY_NRM_VS = LAND_CARRY_NRM(false), LAND_CARRY_NRM_FS = LAND_CARRY_NRM(true);
   // its draw: two triangles a cell (gl_VertexID), each corner at its moved place in the block over uBox; a triangle
   // with a corner not finite, an edge over uLim on the plane (torn across a cut or a pole of the glide's map) or a
   // height step over uStep (a cut of G, which the edge passes split at rest) is left out. uStep is 0.3 H for the
