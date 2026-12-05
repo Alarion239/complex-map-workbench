@@ -42,20 +42,28 @@
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 // Releases the held links and records, in the page, a verdict on each frame from then on, until REC_AFTER frames past the
-// first 'gpu' one (or REC_MS): fn names the GLR draw the verdicts watch; verdict, a page-side function's source, turns a
-// frame's {calls of fn, drew (those that returned true), pending (GLR.frameStatus())} into 'blank', 'gpu' or another
-// name. -> {list, runs}: the verdicts (null when the record did not end) and their runs, [verdict, count] each
+// first 'gpu' one (or REC_MS): fn names the GLR draw the verdicts watch, or a list of them (drawRegion counts only
+// its carried colour's calls, st.carry); verdict, a page-side function's source, turns a frame's {calls of those
+// draws, drew (those that returned true), pending (GLR.frameStatus())} into 'blank', 'gpu' or another name. ->
+// {list, runs}: the verdicts (null when the record did not end) and their runs, [verdict, count] each
 const REC_AFTER = 8, REC_MS = 30000;
 const releaseFrames = async (fn, verdict) => {
   await ev(`(() => { window.__lsFr = null;
-    const orig = GLR.${fn}, verdict = ${verdict}, f = { calls: 0, drew: 0 }, fr = [], t1 = performance.now();
-    GLR.${fn} = function () { const r = orig.apply(this, arguments); f.calls++; if (r) f.drew++; return r; };
+    const names = ${JSON.stringify([].concat(fn))}, orig = names.map((n) => GLR[n]), verdict = ${verdict};
+    const f = { calls: 0, drew: 0 }, fr = [], t1 = performance.now();
+    names.forEach((n, i) => {
+      GLR[n] = function (res, st) {
+        const r = orig[i].apply(this, arguments);
+        if (n !== 'drawRegion' || (st && st.carry)) { f.calls++; if (r) f.drew++; }
+        return r;
+      };
+    });
     let gpu = -1;
     const tick = () => {
       fr.push(verdict({ calls: f.calls, drew: f.drew, pending: GLR.frameStatus().pending })); f.calls = f.drew = 0;
       if (gpu < 0 && fr[fr.length - 1] === 'gpu') gpu = fr.length;
       if ((gpu < 0 || fr.length - gpu < ${REC_AFTER}) && performance.now() - t1 < ${REC_MS}) requestAnimationFrame(() => setTimeout(tick, 0));
-      else { GLR.${fn} = orig; window.__lsFr = fr; }
+      else { names.forEach((n, i) => { GLR[n] = orig[i]; }); window.__lsFr = fr; }
     };
     GLR.holdLinks(false); requestAnimationFrame(() => setTimeout(tick, 0)); return 1; })()`);
   const done = await settled({ only: true, max: REC_MS + 5000, until: 'Array.isArray(window.__lsFr)' });
@@ -211,8 +219,10 @@ info.carriedT1 = { onW2, wait: carriedWait, job: await carried(), hue: await hue
 const short4 = !!info.carriedT1.job && info.carriedT1.job.end === 'budget';
 ok('timing: the carried colour past colour plane w₁: its job finished, within CARRIED_MAX', !short4, info.carriedT1.job);
 ok('the carried colour past colour plane w₁, its programs held: w₂ is drawn in colour (the frame pending)', short4 || (onW2.ok && carriedWait.ok && info.carriedT1.pending === true), info.carriedT1);
-// (after the release, each frame's pre-mapped draws: blank = it drew none of them)
-const carriedAfter = await releaseFrames('drawPreMapped', "(f) => (!f.calls ? 'none' : !f.drew ? 'blank' : f.pending ? 'stand-in' : 'gpu')");
+// (after the release, each frame's carried draws: the pre-mapped meshes', and the live carried mesh's, which draws a
+// still map without an inverse plan at rest; blank = it drew none of them)
+const carriedDraws = ['drawPreMapped', 'drawRegion'];
+const carriedAfter = await releaseFrames(carriedDraws, "(f) => (!f.calls ? 'none' : !f.drew ? 'blank' : f.pending ? 'stand-in' : 'gpu')");
 info.carriedAfter = carriedAfter.list ? carriedAfter.runs : null;
 ok('the carried colour past colour plane w₁, after the release: no frame where it drew nothing', short4 || (!!carriedAfter.list && carriedAfter.list.includes('gpu') && !carriedAfter.list.includes('blank')), info.carriedAfter);
 const carriedLinked = await settled({ max: 20000 });
