@@ -659,8 +659,9 @@
   // ends on that budget with leaves still pending, the coarsest where the image stretches most, the guard band's far side
   // among them, which a zoom out brings into the pane: at the budget's expiry it draws those within SM_LINK_DEV px of
   // their chord (cfg.devExpiry), so it is coarse there, not missing. A full mesh draws those within 2 px. Past a square
-  // root's cut at rest on a phone, 40000 evaluations reach the image's edge but for a strip along the pane's foot, at
-  // the CPU time per mesh 20000 took on the desk, about 0.35 s on a CI runner, in SM_SLICE slices)
+  // root's cut at rest on a phone, 40000 evaluations reach the image's edge but for a strip along the pane's foot,
+  // about 0.33 s of CPU a mesh on a CI runner where 20000 evaluations take 0.23 s; the work runs in SM_SLICE idle
+  // slices, so the held frames' times stay those of 20000)
   const SM_LINKING_MS = 250, SM_LINK_WORK = 40000, SM_LINK_DEV = 32;
   // SPEC 8.1: why shape s (drawn forward for role under the normalised map m) needs a SphereMesh, or null (role SV: the
   // steps view's carried colour in the left pane, its fix-ups r.fix.SV); linkOf: the map whose programs a 'linking'
