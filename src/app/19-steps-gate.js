@@ -18,7 +18,7 @@
   const SV_WAIT_SAY_STEP = 0.1;
   // What a glide needs before its first frame: the chain's programs linked, the carried colour's warm draw made and the idle
   // jobs of svReady (the pole tracks, the ring, the meshes) finished, so no frame is shown that a job would redraw. No GPU
-  // layer: nothing to prepare. G: the steps of the glides it starts (svReady's G), null for a Play
+  // layer: nothing to prepare. G: the steps of the glides it waits for (svReady's G; a Play's first step), null for all
   function svGateNeeded(M, G = null) {
     return !svGateOff && !!(GLR.ok && GLR.progStatus) && !svReady(M, false, G).ready;
   }
@@ -32,7 +32,7 @@
   // start() now, or once the chain is prepared; btn is the control the wait shows on, M the motion start() starts from
   // rest (its frames drawn ahead, svAheadPart), or none; was: the wait this one starts again (Retry), whose ring it keeps
   // (svWaitLook's fill and said, and the frames' start, aheadFrom); G: the steps of the glides start() starts (svReady's
-  // G), null for a Play
+  // G; a Play's first step), null for all
   function svGated(btn, start, M, was = null, G = null) {
     if (SV.gate) return;
     if (!svGateNeeded(M, G)) { start(); return; }
