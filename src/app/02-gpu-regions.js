@@ -803,8 +803,8 @@
     if (!smOn() || s._err || kindType(s) !== 'area' || (role !== 'R' && role !== 'L' && role !== 'SV')) return null;
     if (!offRender && (m.mode || 0) === 0 && !isIdentMap(m) && GLR.bareMs && GLR.bareMs(linkOf || m) > SM_LINKING_MS) return 'linking';
     // (the steps view's still map with no inverse plan: no sheet key the mesher could keep its layers by, as the GPU orders
-    // them, so the live carried mesh draws it, the mesh its glides end on; SV.restPre 1, a test hook's, pre-maps it)
-    if (role === 'SV' && SV.restPre !== 1 && (m.mode || 0) === 0 && !smKeyOf(m)) return null;
+    // them, so the live carried mesh draws it, the mesh its glides end on: smRestPre)
+    if (role === 'SV' && (m.mode || 0) === 0 && !smRestPre(m)) return null;
     if ((m.mode || 0) !== 0) {
       // a homotopy frame: only when the shape is drawn forward at an end of the step
       // (a shape drawn exactly at both ends shows the direct GPU image while paused inside the step: the mesh changed
@@ -931,12 +931,25 @@
   // tie rule, per sample, so the front sheet is the one the exact image shows; null for a chain with no inverse plan (the
   // mesh's own far-to-near leaf order, 8.6)
   function smKeyOf(map) {
-    const m = normalizeMap(map);
-    if ((m.mode || 0) !== 0 || isIdentMap(m)) return null;
-    const plan = invPlan(m.a || 0, m.b || 0);
-    if (!plan || !plan.ok) return null;
+    const m = normalizeMap(map), plan = smPlan(m);
+    if (!plan) return null;
     const R = Math.hypot(clipWin.x1 - clipWin.x0, clipWin.y1 - clipWin.y0) / 2;
     return { win: keyWinFor(m.a || 0, m.b || 0), R, rs: R / 8, sing: invSing(plan), per: Inverse.keyPeriod(plan) };
+  }
+  // the inverse plan of a still map m (normalised), or null: what keys a pre-mapped mesh's sheets (smKeyOf)
+  function smPlan(m) {
+    if ((m.mode || 0) !== 0 || isIdentMap(m)) return null;
+    const plan = invPlan(m.a || 0, m.b || 0);
+    return plan && plan.ok ? plan : null;
+  }
+  // whether the steps view's frame at rest under the still map takes pre-mapped meshes (smNeed): only with an inverse
+  // plan, or under SV.restPre 1, a test hook's
+  const smRestPre = (map) => SV.restPre === 1 || !!smPlan(normalizeMap(map));
+  // whether a frame at rest on some plane the colour plane does not colour (svColoured: one past it, or one other than z
+  // with a d/dz between it and the colour plane) takes them, so their programs are wanted (svPrestart's regionPKZ, and
+  // svHolds' wait on it while it links)
+  function svRestPremaps() {
+    return svPlanes().some((a) => !svColoured(a) && smRestPre(stageMap(a)));
   }
   // SPEC 8.8: what to draw for forward shape s in a view -> null (the direct GPU path) | {e} (a published mesh valid for
   // the view: drawn alone) | {old} (the old mesh of the same content while its rebuild runs: inside its guard box, the

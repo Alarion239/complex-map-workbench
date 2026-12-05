@@ -442,13 +442,15 @@ float wabs(vec2 w) {
   // (the Landscape's edge passes are started by landHeights alone, in the map mode it draws)
   const EDGE_PROGS = ['landEdgeS', 'landEdge2'];
   // The steps view draws these in map mode 0 only, at rest and under a glide, so they are planned in no other map mode
-  // (modesPlan, prestartNames):
-  // the colour plot (color, and cauchyF in the Cauchy style) and the pull-backs (pre), each a plane's map into the colour
-  // plane or into a later one, and the Landscape's heights, surface and floor, which a glide moves by its carry
-  // (landCarry*). What a glide draws in its own map mode is the meshes', lines' and carried colour's (tfRegion, tfLine,
-  // regionK*, carryG*), and the colour globe's (sphereP) where the carried mesh draws a glide past the colour plane
-  const MODE0_ONLY = ['color', 'cauchyF', 'pre', 'landTF', 'land', 'floor'];
-  const mode0Only = (name) => MODE0_ONLY.includes(name);
+  // (modesPlan, prestartNames): the colour plot (color, and cauchyF in the Cauchy style) and the pull-backs on the plane
+  // and on the globe (pre, preS, and their formula targets' pre:<hash> and preS:<hash>), each a plane's map into the
+  // colour plane or into a later one; the Landscape's heights, surface and floor, its sheets' with All sheets
+  // (landSheet*), which a glide moves by its carry (landCarry*), and the Cauchy style's carried colour of a mesh
+  // pre-mapped at rest (regionPKZ). What a glide draws in its own map mode is the meshes', lines' and carried colour's
+  // (tfRegion, tfLine, regionK*, carryG*), and the colour globe's (sphereP) where the carried mesh draws a glide past the
+  // colour plane
+  const MODE0_ONLY = ['color', 'cauchyF', 'pre', 'preS', 'landTF', 'land', 'floor', 'landSheetTF', 'landSheet', 'landSheetRF', 'landSheetC', 'regionPKZ'];
+  const mode0Only = (name) => MODE0_ONLY.includes(name.split(':')[0]);
   // (the programs prestartModes starts, started or not: each chain program the views draw for the current chain, in
   // each of these map modes; a view's no pane shows is none of them, e.offView)
   function modesPlan(modes) {
