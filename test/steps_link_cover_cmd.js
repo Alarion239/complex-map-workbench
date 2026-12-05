@@ -11,11 +11,11 @@
 //   along an arc of the pane's lower third). The held frame is pending, so it draws the "Compiling…" corner note
 //   (__cmwCompileBox): its box is no part of the plane and is left out, here and below.
 // - past a cut, at rest (√z, its cut at 180 degrees, then z + 0.2 conj(z), plane w₂ coloured from w₁, T = 1): the
-//   held frame's stand-in (the whole plane's mesh and the plain ring the frame parks) reaches as far as the linked
-//   frame, the cut's half-plane out to the pane's edge, so the hand-over changes colours, not the shape: at most
-//   CUT_BARE pixels bare where the linked frame has colour. With SM_LINK_WORK 40000 the ring's mesh leaves a
-//   strip of its far cells pending along the pane's foot, about 6 % of the half-plane in colour; 20000 evaluations
-//   and SM_LINK_DEV 16 leave polygonal teeth across a quarter of it (29,500 px)
+//   held frame's stand-in (the whole plane's mesh and the plain ring the frame parks), once its finer meshes
+//   (SM_LINK_FINE) have replaced the coarse ones, covers the cut's half-plane but for a strip of the ring's far cells
+//   along the pane's foot, about 6 % of the half-plane in colour: at most CUT_BARE pixels bare where the linked
+//   frame has colour. The coarse meshes alone (SM_LINK_WORK 20000, SM_LINK_DEV 16) leave polygonal teeth across a
+//   quarter of it (29,500 px)
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in a phone shard (ci/browser_shards.js)
 // Prints {pass, fails, info}.
 const fails = [], info = {};
