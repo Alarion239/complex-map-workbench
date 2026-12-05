@@ -425,11 +425,11 @@
   // whether an All-at-once span's Newton step k has no poles for tracks to find: its homotopy a polynomial's
   // (Inverse.polyHom, as svGlideEntire's) or the step entire
   const svSpanEntire = (k) => !!Inverse.polyHom(built[k - 1]) || !!(built[k - 1] && built[k - 1].props && built[k - 1].props.entire);
+  // (two of a key's track poles within R / SV_KEY_ONE of each other are one: svSheetKeySpanAt)
+  const SV_KEY_ONE = 256;
   // The weight at t of a glide's own key points, into a plane whose key's plan is plan: 1 where it has one (at t = 1 they
   // are its points); where it has none, its key is the window alone, so they weigh 1 − smoothstep(0, 1, t) (Inverse.keyW):
   // 1 at t = 0, exactly 0 at t = 1, where that key takes over (#3097)
-  // (two of a key's track poles within R / SV_KEY_ONE of each other are one: svSheetKeySpanAt)
-  const SV_KEY_ONE = 256;
   const svKeyFade = (plan, t) => (plan && plan.ok ? 1 : 1 - smoothstep(0, 1, t));
   // The poles on the tracks P at t (between its steps of t; at, while they are not whole: the poles a seed step's search
   // found, svPolesNow, exact at t: no d), for a key whose plan is plan, weighted by svKeyFade (each keeps its d,
@@ -449,13 +449,15 @@
   // of degree 5 or more), whose key is the window alone: the poles of the span's map alone, from its tracks, fading by
   // svKeyFade to that key at u = 1, as a step's glide into that plane is keyed (svSheetKeyAt). The plan's points name
   // each op's own poles, and an op's pole past a later step that sends it to a finite point (Joukowski's at 0, past
-  // Cayley) is no pole of the span's map: fading at the window's centre, it swapped the front sheet over most of the
+  // Cayley) is no pole of the span's map: fading at the window's centre, it would swap the front sheet over most of the
   // pane. One pole counts once, all the way between two steps of the tracks: tracks within R / SV_KEY_ONE (or 1e-6
-  // (1 + |p|)) of each other are one, under a pixel of the pane at the key's scale (one of Γ's poles found from more than
+  // (1 + |p|)) of each other are one, R the key window's radius, half clipWin's diagonal (a pixel or two of the pane at
+  // the default view, more where clipWin is wider than the view; one of Γ's poles found from more than
   // one seed; a pole of order m, as a polynomial's past Cayley's, found from m seeds at points up to (1e-8)^(1/m) apart,
   // as the search stops at |1/F| < 1e-8), and each of the plan's points is the one track nearest it within
   // that track's reading's own error (its d, svTracksAt's: a pole the plan names, as an earlier step's homotopy moves
-  // it, and the track that finds it, read between two steps). A plan with an op marked glideKey (Joukowski's exact chain, whose poles are its Cayley map's) takes plane b's key (svSheetKey)
+  // it, and the track that finds it, read between two steps). A plan with an op marked glideKey (Joukowski's exact
+  // chain, whose poles are its Cayley map's) takes plane b's key (svSheetKey)
   function svSheetKeySpanAt(span, b, u, h) {
     const k = svSheetKey(b), rest = invPlan(0, b);
     if (h.plan.ops.some((o) => o.glideKey)) return k.sing;

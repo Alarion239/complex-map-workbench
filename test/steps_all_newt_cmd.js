@@ -35,7 +35,7 @@
 //    (its tracks'), fading as u -> 1, as a step's glide into that plane is keyed (svSheetKeyAt), with none of the plan's
 //    points: the span from w₁ into w₃ over [Joukowski, Cayley, z⁵ − 2z + 1] has every point of its key on one of its
 //    tracks at KEY_NOPLAN_U (Joukowski's pole at 0, which the plan names, is no pole of the span's map past Cayley, and
-//    fading at the window's centre it swapped the front sheet over most of the phone's pane between x 2.85 and 2.7);
+//    fading at the window's centre it would swap the front sheet over most of the phone's pane on the way down from w₃);
 //  - which steps are the span's Newton steps: a step before the span stands for itself (its own plan), so the span
 //    from w₁ over [inverse Joukowski, Cayley, z⁵ − 2z + 1] (inverse Joukowski's own plan exact, its glide Newton's) has
 //    one Newton step, its last, and is the inverse pass's;
