@@ -92,9 +92,16 @@ const CUTS = [
 const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const PD = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'pixel_diff.js'), 'utf8')), REF = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'sheet_ref.js'), 'utf8'));
 const names = exampleNames();
-// (the frame kept once the programs are linked (a chain's carried programs link in up to a minute or two on a software
-// renderer) and it is still)
-const keep = async (what, tag) => { await settled({ max: 120000 }); return ok(what, await grab(tag), null); };
+// (the frame kept once the redraw the change asked for has run, the programs are linked (a chain's carried programs link
+// in up to a minute or two on a software renderer), the steps view's fix-up of the shapes' meshes is in (__cmwSvFixed())
+// and it is still: a mesh frame read before the fix-up lands is the frame without it, which a glide draws in motion, and
+// at opacity 1 its seam is not the blend there, #3108)
+const keep = async (what, tag) => {
+  await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
+  const s = await settled({ max: 120000, until: '__cmwSvFixed()' });
+  ok(`${what}, with the fix-up in`, await ev('__cmwSvFixed()') === true, s);
+  return ok(what, await grab(tag), null);
+};
 // the exact frame at exactU, then the mesh frame at meshU, compared: {n, max, over, paths}. fault: the induced fault is in the
 // page's shaders from the start
 // (page code, after a glide frame at GLIDE_U: the band's mask, mask[y * W + x] = 1 within CUT_PX of the cut's image, and
@@ -421,4 +428,56 @@ const YIELD_AT = { regionKP: 'vPk', regionKSP: 'vPk', regionKSclipP: 'vPk', regi
 const yieldAt = await evJson(`JSON.stringify(Object.fromEntries(Object.keys(${JSON.stringify(YIELD_AT)}).map((n) => { const fs = (GLR._src.programSources(n) || [])[1] || ''; const m = /vec2 lzx = dFdx\\((\\w+)\\)[^]*?float lal = dot\\((\\w+), [^]*?lac = uLipYield\\.x \\* (\\w+)\\.y[^]*?lsd = uLipYield\\.x \\* (\\w+)\\.y/.exec(fs); return [n, m ? m.slice(1).join(' ') : null]; })))`);
 info['the meshes\' yield reads (step, along, across, lip)'] = yieldAt;
 ok('the carried meshes\' yield to the strips reads its distance and its step a pixel at the pixel\'s centre, as the strips read their cover (vPk in the centroid programs, sa in the others), and its lip at sa', Object.entries(YIELD_AT).every(([n, p]) => yieldAt[n] === `${p} ${p} ${p} sa`), yieldAt);
+// The square root then 1.2 z at opacity 1, colour from plane 1 (the root's w), the thread parked at BRANCH_X on the glide into
+// plane 2, at the source scales BRANCH_SCALES (#3059): by the branch point, within BRANCH_R px of its image (w = 0), the carried
+// meshes' frame with the tiling's fix-up is no further off the exact frame than the frame without it, which is what a glide
+// draws in motion (__cmwSteps({ fix: false })): at most BRANCH_MARGIN more pixels more than BRANCH_TOL levels off, and at most
+// BRANCH_MARGIN_HI more more than BRANCH_TOL_HI. Each frame is read once the programs are linked and the fix-up in, still
+// (__cmwSteps().ready.ready, and __cmwSvFixed() for the frame with the fix-up). A piece of the fix-up still failing its test at
+// the last depth is kept as a coarse piece where no strips cover the cut's lips (svStripOn false), as the cell was; were it
+// left out, its triangle skipped, the area would show paper by the image of w = 0 and along the cut's. Measured, with the
+// fix-up and without it: over 40 levels 17 and 16 pixels at scale 80, 52 and 61 at 120; over 80 levels 0 and 0, and 0 and 1;
+// BRANCH_MARGIN and BRANCH_MARGIN_HI allow 5 and 2 pixels over the frame without it. The two frames are checked drawn with the
+// fix-up on and off (__cmwSteps().fix) and not the same frame
+const BRANCH_X = 1.4, BRANCH_R = 80, BRANCH_TOL = 40, BRANCH_TOL_HI = 80, BRANCH_MARGIN = 5, BRANCH_MARGIN_HI = 2, BRANCH_SCALES = [80, 120];
+// the pixels within R css px of the screen point of w = at in plane L, and those of them more than tol levels apart (largest
+// channel) in the held frames e and m: { n, over, path (the glide's now), fix (whether the page draws the fix-up) }
+const offNear = (e, m, at, R, tol) => evJson(`JSON.stringify((() => {
+    const cv = document.getElementById('canvasL'), rc = cv.getBoundingClientRect(), k = cv.width / rc.width, W = cv.width, H = cv.height;
+    const E = __heldPx[${JSON.stringify(e)}], M = __heldPx[${JSON.stringify(m)}], p = __cmwW2S('L', ${at[0]}, ${at[1]}), cx = (p[0] - rc.left) * k, cy = (p[1] - rc.top) * k, R = ${R} * k;
+    let n = 0, over = 0;
+    for (let y = Math.max(0, Math.floor(cy - R)); y < Math.min(H, Math.ceil(cy + R)); y++) for (let x = Math.max(0, Math.floor(cx - R)); x < Math.min(W, Math.ceil(cx + R)); x++) {
+      if (Math.hypot(x - cx, y - cy) > R) continue;
+      const i = 4 * (y * W + x); n++;
+      if (Math.max(Math.abs(E[i] - M[i]), Math.abs(E[i + 1] - M[i + 1]), Math.abs(E[i + 2] - M[i + 2])) > ${tol}) over++;
+    }
+    return { n, over, path: __cmwSteps().glide.path, fix: __cmwSteps().fix };
+  })())`);
+// (a frame kept once the programs are linked, the fix-up in where fixed, and it is still)
+const keepReady = async (what, tag, fixed) => {
+  const until = `__cmwSteps().ready.ready${fixed ? ' && __cmwSvFixed()' : ''}`;
+  await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');   // (the redraw the change asked for has run)
+  await settled({ max: 120000, until: `${until} && GLR.pendingLinks === 0 && !GLR.frameStatus().pending` });
+  return ok(what, await grab(tag), null);
+};
+for (const scale of BRANCH_SCALES) {
+  const c = { example: `Square root then 1.2 z, scale ${scale}`, state: { steps: [{ type: 'root', params: { n: 2, cut: 180 }, on: true }, { type: 'mul', params: { c: '1.2' }, on: true }], srcView: { cx: 0, cy: 0, s: scale } } };
+  await open(c, -1, 'regbranch');
+  await ev(`__cmwSet('alpha', 1); __cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); __cmwSteps({ scope: 'all', surf: 'plane', park: ${BRANCH_X} }); 1`);
+  await keepReady(`${c.example}: the exact frame is drawn`, 'bexact', false);
+  const exactPath = await ev('__cmwSteps().glide.path');
+  await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${BRANCH_X} }); 1`);
+  await keepReady(`${c.example}: the mesh frame with the fix-up is drawn`, 'bfix', true);
+  const withFix = await offNear('bexact', 'bfix', [0, 0], BRANCH_R, BRANCH_TOL), withFixHi = await offNear('bexact', 'bfix', [0, 0], BRANCH_R, BRANCH_TOL_HI);
+  await ev('__cmwSteps({ fix: false }); 1');
+  await keepReady(`${c.example}: the mesh frame without the fix-up is drawn`, 'bplain', false);
+  const plain = await offNear('bexact', 'bplain', [0, 0], BRANCH_R, BRANCH_TOL), plainHi = await offNear('bexact', 'bplain', [0, 0], BRANCH_R, BRANCH_TOL_HI);
+  const differ = await offNear('bfix', 'bplain', [0, 0], BRANCH_R, 0);
+  const g = { exactPath, withFix: [withFix.over, withFixHi.over, withFix.path, withFix.fix], plain: [plain.over, plainHi.over, plain.path, plain.fix], differ: differ.over, n: plain.n };
+  info[`${c.example} by the branch point, opacity 1`] = g;
+  // (the two frames are drawn with the fix-up on and off, and they are not the same frame)
+  const sound = exactPath === 'inverse' && withFix.path === 'mesh' && plain.path === 'mesh' && plain.n > 0 && withFix.fix === true && plain.fix === false && differ.over > 0;
+  ok(`${c.example} at opacity 1, on the glide into plane 2: within ${BRANCH_R} px of the branch point's image, the mesh frame with the fix-up has at most ${BRANCH_MARGIN} more pixels more than ${BRANCH_TOL} levels off the exact frame than the frame without it`, sound && withFix.over <= plain.over + BRANCH_MARGIN, g);
+  ok(`${c.example} at opacity 1, on the glide into plane 2: within ${BRANCH_R} px of the branch point's image, the mesh frame with the fix-up has at most ${BRANCH_MARGIN_HI} more pixels more than ${BRANCH_TOL_HI} levels off the exact frame than the frame without it`, sound && withFixHi.over <= plainHi.over + BRANCH_MARGIN_HI, g);
+}
 return { pass: fails.length === 0, fails, info };

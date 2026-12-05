@@ -637,14 +637,30 @@
   const carryKinds = () => (cur.info && Array.isArray(cur.info.cutKinds) ? cur.info.cutKinds : []);
   // (the carried colour's regionK and regionKC for a chain with no cut are regionKN and regionKCN: the pixel-centre read)
   const noCutProg = (name, cuts) => (cuts ? name : name + 'N');
+  // how map m applies step k of the chain: 0 not, 1 in full, 2 its path at m.t (cxs0_how, MAP)
+  function stepHow(k, m) {
+    const mode = m.mode || 0, base = m.base || 0, a = m.a || 0, b = m.b || 0, hi = m.hi || 0, post = m.post || 0;
+    if (mode === 0) return k > a && k <= b ? 1 : 0;
+    if (mode === 2) return k > base && k <= b ? 1 : 0;
+    if (mode === 1) { if (k > base && k < hi) return 1; if (k === hi) return 2; }
+    else if (mode === 3) { if (k > base && k <= a) return 1; if (k > a && k <= b) return 2; }
+    return post > b && k > b && k <= post ? 1 : 0;
+  }
+  // whether a frame of map m draws its fill clipped (kinds: carryKinds()): a clipped cut is a path's, so it is one only
+  // while the map is on that path (stepHow 2), and a chain whose only cuts are clipped keeps the clipped programs
+  // throughout. Otherwise the fill draws with its mask, which a cut the sheets continue needs: a root glided after
+  // Joukowski's step has its cut torn across the fill's triangles, and the clipped program, with no side value on the
+  // root's path, would draw them whole on their centre's sheet (#3018)
+  const clipIn = (kinds, m) => kinds.some((c) => c && c.clip && stepHow(c.k, m) === 2) || !kinds.some((c) => c && c.h === 'sheet' && !c.clip);
   // the programs a glide's carried colour draws with (drawRegionCarry, map mode 1), started without waiting: a renderer
   // without parallel compiles links each in an idle moment before the first glide, not in its first frame
   // (peel: the variants of carryLayers, which write the sheet key per fragment; cz: the Cauchy style's, CARRY_CAUCHY, whose
-  // masks are the others')
-  function carryNames(peel, cz) {
-    const k = carryKinds(), clip = k.some((c) => c && c.clip), cuts = clip || k.some((c) => c && c.h === 'sheet');
+  // masks are the others'; m: those of a frame of map m (clipIn), else a chain's every glide's, both kinds where it has both)
+  function carryNames(peel, cz, m = null) {
+    const k = carryKinds(), anyClip = k.some((c) => c && c.clip), cuts = anyClip || k.some((c) => c && c.h === 'sheet');
+    const clip = anyClip && (!m || clipIn(k, m)), mask = cuts && !(m ? clip : anyClip && clipIn(k, {}));
     // (a sheet cut not clipped: the fill's mask too, which the first frame's fill draws through)
-    const names = clip ? ['regionKC', 'regionKSCclippt', 'fillPts'] : cuts ? ['regionKC', 'regionKSCpt', 'fillPts', rtOK ? 'regionKSCptm' : 'regionKSm'] : [noCutProg('regionKC', false)];
+    const names = !cuts ? [noCutProg('regionKC', false)] : ['regionKC', 'fillPts'].concat(clip ? ['regionKSCclippt'] : [], mask ? ['regionKSCpt', rtOK ? 'regionKSCptm' : 'regionKSm'] : []);
     const named = peel ? names.map((n) => (n === 'fillPts' ? n : /m$/.test(n) ? n.slice(0, -1) + 'Pm' : n + 'P')) : names;
     return cz ? named.map((n) => (n === 'fillPts' || /m$/.test(n) ? n : n + 'Z')) : named;
   }
@@ -652,13 +668,34 @@
   // the programs a frame of map draws its carried colour with at full quality (carryPrep's for a glide's meshes, under
   // the sheet key): with the map cache (rtOK), its places' program (tfRegion), the cached program and, for a chain with
   // a cut, the fill's (carryNames); without it, the plain program or, with a cut, the sheet program and its mask. On the
-  // globe (globe: {id}, plane s the colour plane), drawCarriedGlobe's
-  function carryProgs(map, globe) {
+  // globe (globe: {id}, plane s the colour plane), drawCarriedGlobe's. pk, cz: their variants as carryPrep names them
+  // (st.peel's, which write the sheet key; the Cauchy style's, whose masks are the others')
+  function carryProgs(map, globe, pk = false, cz = false) {
     if (globe) return [globe.id ? 'carryGId' : 'carryG'];
     const m = map || {}, kinds = m.mode === 1 || m.mode === 3 ? carryKinds() : [];
-    const clip = kinds.some((c) => c && c.clip), cuts = clip || kinds.some((c) => c && c.h === 'sheet');
-    if (rtOK && !isIdent(m)) return carryNames(false).concat(['tfRegion']);
-    return !cuts ? [noCutProg('regionK', false)] : clip ? ['regionKSclip'] : ['regionKS', 'regionKSm'];
+    const cuts = kinds.some((c) => c && (c.clip || c.h === 'sheet')), clip = cuts && kinds.some((c) => c && c.clip) && clipIn(kinds, m);
+    if (rtOK && !isIdent(m)) return carryNames(pk, cz, m).concat(['tfRegion']);
+    const named = !cuts ? [noCutProg('regionK', false)] : clip ? ['regionKSclip'] : ['regionKS', 'regionKSm'];
+    return named.map((n) => (/m$/.test(n) ? (pk ? n.slice(0, -1) + 'Pm' : n) : (pk ? n + 'P' : n) + (cz ? 'Z' : '')));
+  }
+  // the state of the programs a carried frame of map draws its meshes with (carryProgs; o: {peel, carry: the frame's carry
+  // style, whose Cauchy data picks those variants, layers: carryLayers' own program too, got: an array that takes each
+  // linked one's WebGLProgram, which a link again replaces}), as carryPrep and carryLayers pick them: 'ready' when each is
+  // linked for this chain and map mode, 'error' when one cannot link, else 'pending'. Asking starts those not yet started,
+  // as that frame's draw would, with no draw and no frame marked as waiting (frameStatus)
+  function carryProgsState(map, o) {
+    if (!ok || lost || !cur.info) return 'error';
+    let state = 'ready';
+    for (const name of carryProgs(map, null, !!o.peel, carryCauchyOn(o.carry)).concat(o.layers ? ['carryLayers'] : [])) {
+      if (!DEFS[name]) continue;
+      let P = null;
+      try { P = getProg(name, cur, true, map); } catch (e) { return 'error'; }
+      if (P) { if (o.got) o.got.push(P.p); continue; }
+      const e = progs.get(progId(name, cur, map));
+      if (e && e.state === 'error') return 'error';
+      state = 'pending';
+    }
+    return state;
   }
   // the state of the carried colour a frame of map would draw, nothing drawn: 'ready' when every program it draws with
   // (carryProgs) is linked for this chain and map mode, not an earlier version's or the start's that program() stands
@@ -711,7 +748,7 @@
     // on its centre's sheet (regionKS, the chain at every vertex). A cut clipped (cutKinds' clip): the sheet program's
     // triangles cut at it, and its pass again (uKPass 1) for the triangles across it, on the branch past it)
     const m = st.map || {}, kinds = m.mode === 1 || m.mode === 3 ? carryKinds() : [];
-    const clip = kinds.some((c) => c && c.clip), cuts = clip || kinds.some((c) => c && c.h === 'sheet');
+    const cuts = kinds.some((c) => c && (c.clip || c.h === 'sheet')), clip = cuts && kinds.some((c) => c && c.clip) && clipIn(kinds, m);
     // (the programs of the way it draws are started when they are not ready (program); one that only stands in while
     // they link is used when it, or an earlier chain version's, is linked, and not started (programLinked): a frame
     // after an edit would otherwise start every stand-in of a heavy chain at once, each a compile the GPU process makes
@@ -825,10 +862,10 @@
     u2i(Q, 'uKRes', k ? resOn : 0, k && resOn === 2 ? resOrd : 0); u1i(Q, 'uKMin', KMIN_UNIT);
     u1i(Q, 'uKPos', KPOS_UNIT);
     if (!k) return;
-    const w = k.win, sing = (k.sing || []).slice(0, 4), sv = new Float32Array(8);
-    sing.forEach((p, i) => { sv[2 * i] = p.re; sv[2 * i + 1] = p.im; });
+    const w = k.win, sing = (k.sing || []).slice(0, 4), sv = new Float32Array(12);
+    sing.forEach((p, i) => { sv[3 * i] = p.re; sv[3 * i + 1] = p.im; sv[3 * i + 2] = p.w === undefined ? 1 : p.w; });
     u4f(Q, 'uKWin', w.x0, w.y0, w.x1, w.y1); u2f(Q, 'uKR', k.R, k.rs);
-    if (Q.loc.uKSing) gl.uniform2fv(Q.loc.uKSing, sv);
+    if (Q.loc.uKSing) gl.uniform3fv(Q.loc.uKSing, sv);
     u1i(Q, 'uKSingN', sing.length);
     u2f(Q, 'uKSingT', k.per ? k.per.re : 0, k.per ? k.per.im : 0);
   }

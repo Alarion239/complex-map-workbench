@@ -404,6 +404,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // the power prefix's stop (Inverse.prepare's stopPow) on (tests: setPowStop(false), the full walk), and the pass data built with it set
   // (powStops: passData's builds, each a pass's uniforms for a plan, view and prep, not its draws)
   let powStopOn = true, powStops = 0;
+  // the AFF stop's bound with the key's periodic singular terms (Inverse.prepare's stopPer, uIxStopPer; #2987) on (tests:
+  // setPerStop(false), its centre term alone, uIxStopPer.x -1), and the pass data built with its singular terms (perStops)
+  let perStopOn = true, perStops = 0;
   // a test's non-finite root at every level-0 node (setReptPoison 'nan' | 'inf'; null: none): the pixel must read unresolved
   let reptPoison = null;
   // ---- per-pass data from Inverse.prepare (cached per prep object and program op list) ----
@@ -411,10 +414,10 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   const isFinC = (z) => !!z && Number.isFinite(z.re) && Number.isFinite(z.im);
   function passData(inv, plan, prep) {
     const c = passCache.get(prep);
-    if (c && c.inv === inv && c.plan === plan && c.pow === powStopOn) return c.d;
+    if (c && c.inv === inv && c.plan === plan && c.pow === powStopOn && c.per === perStopOn) return c.d;
     const N = Math.max(1, inv.nOps), ops = inv.ops;
     const d = { ref: new Float32Array(2 * N), N: new Int32Array(N).fill(1), RK: new Int32Array(N), AB: new Float32Array(4 * N), box: new Float32Array(4 * N),
-      stopOp: -1, stopMob: [0, 0, 0, 0], stopT: new Float32Array(8), mobOn: false, pInP: 0, sing: new Float32Array(12), singN: 0, ok: true, reason: null,
+      stopOp: -1, stopMob: [0, 0, 0, 0], stopT: new Float32Array(8), stopPer: new Float32Array([-2, 0, 0, 0]), mobOn: false, pInP: 0, sing: new Float32Array(12), singN: 0, ok: true, reason: null,
       tail: prep.tail ? 1 : 0 };
     const TAU = 2 * Math.PI;
     for (let j = 0; j < plan.ops.length; j++) {
@@ -444,6 +447,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       if (prep.stopOp === j) d.stopOp = g;
     }
     // (a power prefix's stop, Inverse.prepare's stopPow: the Mobius stop's slots, uIxPAccInP -1 its mark)
+    // (no prep.stopPer: uIxStopPer.x -2, no AFF stop, as only a test's setPowStop(false) leaves a stop op without one)
+    if (prep.stopPer && d.stopOp >= 0) { const sp = prep.stopPer, on = perStopOn && sp.d >= 0; d.stopPer.set([on ? sp.d : -1, sp.n, sp.o, sp.eps]); if (on) perStops++; }
     if (prep.stopPow && d.stopOp >= 0 && powStopOn) { const sp = prep.stopPow; powStops++; d.mobOn = true; d.pInP = -1; d.stopT.set([sp.al.re, sp.al.im, sp.be.re, sp.be.im, sp.ia, sp.inv, sp.F, 0]); }
     if (prep.stopMob && d.stopOp >= 0) {
       const sm = prep.stopMob, T = CX.mobScaled(sm.T);
@@ -489,7 +494,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
         });
       }
     }
-    passCache.set(prep, { inv, plan, d, pow: powStopOn });
+    passCache.set(prep, { inv, plan, d, pow: powStopOn, per: perStopOn });
     return d;
   }
   // ---- half-resolution target (cost guard) ----
@@ -946,6 +951,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     u1i(P, 'uIxStopOp', d.stopOp);
     u4f(P, 'uIxStopMob', ...d.stopMob);
     if (P.loc.uIxStopT) gl.uniform4fv(P.loc.uIxStopT, d.stopT);
+    u4f(P, 'uIxStopPer', d.stopPer[0], d.stopPer[1], d.stopPer[2], d.stopPer[3]);
     u1i(P, 'uIxStopMobOn', d.mobOn ? 1 : 0); u1f(P, 'uIxPAccInP', d.pInP);
     u1i(P, 'uIxTail', rec.stage ? 0 : d.tail);
     u1i(P, 'uShStage', rec.stage);
@@ -1590,7 +1596,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // of the inverse passes of motion frames (settled frames, thumbnails and exports stay full); 2 also the pane's
   // bounded clean shapes forward (the last resort). A reading is the GPU time of the pane's frame (the bracket: clear,
   // grid, fills, strokes; each the median of the pane's last 3, app.js), or without timer queries the frame's lag.
-  // STREAK consecutive readings over BUDGET at the current level move one level up. Hysteresis: a level is left only
+  // STREAK consecutive readings over BUDGET at the current level move one level up, and with opts.window ({ d, w }) so do
+  // d over among the last w readings at the level (frames that miss a vsync now and then but seldom STREAK in a row,
+  // #2976; none by default). Hysteresis: a level is left only
   // by a probe that measures the finer level: at the start of a motion burst, at least `gap` ms after the last change,
   // the pane draws one level finer; when its first STREAK readings there are all under EXIT, that level sticks;
   // otherwise the coarser level returns at once (the probe cost at most STREAK measured frames) and the next probe
@@ -1611,9 +1619,11 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     const LAG_OVER = 1.5 * GUARD_FRAME_MS, LAG_EXIT = GUARD_FRAME_MS;
     // (maxLevel: the coarsest level, 2 by default; 1 for a guard that only halves the resolution: the steps view's glides)
     const PROBE_MS = opts.probeMs ?? 4000, PROBE_MAX = opts.probeMax ?? 32000, MAXLV = opts.maxLevel ?? 2;
+    const WIN = opts.window && opts.window.w > 0 && opts.window.d > 0 ? opts.window : null;
     const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
     const panes = new Map();
-    const fresh = (s) => Object.assign(s, { over: 0, level: 0, floor: 0, raised: false, probe: false, probeN: 0, gap: PROBE_MS, changed: 0, log: 0 });
+    // (hist: the last WIN.w readings at the level, over or not)
+    const fresh = (s) => Object.assign(s, { over: 0, hist: [], level: 0, floor: 0, raised: false, probe: false, probeN: 0, gap: PROBE_MS, changed: 0, log: 0 });
     const paneOf = (p) => { let s = panes.get(p); if (!s) { s = fresh({ key: null, last: null }); panes.set(p, s); } return s; };
     // (a probe never goes below the predicted floor: setFloor)
     const eff = (s) => Math.max(s.floor || 0, s.level - (s.probe ? 1 : 0));
@@ -1644,14 +1654,15 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
             // the finer level does not fit: back at once, and the next probe waits longer
             s.probe = false; s.over = 0; s.changed = t; s.gap = Math.min(PROBE_MAX, 2 * s.gap);
           } else if (++s.probeN >= STREAK) {
-            s.probe = false; s.level--; s.over = 0; s.changed = t; s.gap = PROBE_MS;
+            s.probe = false; s.level--; s.over = 0; s.hist = []; s.changed = t; s.gap = PROBE_MS;
             note(pane, s, s.level ? 'bounded shapes back to exact images' : 'within the 60 fps budget again; full resolution');
           }
           return out(s, over);
         }
         s.over = over ? s.over + 1 : 0;
-        if (s.over >= STREAK && s.level < MAXLV) {
-          s.over = 0; s.level++; s.raised = false; s.changed = t; s.gap = PROBE_MS;
+        if (WIN) { s.hist.push(over); if (s.hist.length > WIN.w) s.hist.shift(); }
+        if ((s.over >= STREAK || (WIN && s.hist.filter(Boolean).length >= WIN.d)) && s.level < MAXLV) {
+          s.over = 0; s.hist = []; s.level++; s.raised = false; s.changed = t; s.gap = PROBE_MS;
           note(pane, s, `over ${BUDGET} ms of GPU per frame (60 fps budget); ${s.level === 1 ? 'half resolution in motion' : 'bounded shapes drawn forward'}`);
         }
         return out(s, over);
@@ -1669,9 +1680,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
         const s = paneOf(pane), f = Math.max(0, Math.min(MAXLV, floor | 0));
         if (f === (s.floor || 0)) return out(s, null);
         // (a level the floor raised, not a measurement, follows it back down)
-        if (f < (s.floor || 0) && s.raised && s.level > f) { s.level = f; s.probe = false; s.over = 0; s.changed = t; }
+        if (f < (s.floor || 0) && s.raised && s.level > f) { s.level = f; s.probe = false; s.over = 0; s.hist = []; s.changed = t; }
         s.floor = f;
-        if (s.level < f) { s.level = f; s.raised = true; s.probe = false; s.over = 0; s.changed = t; s.gap = PROBE_MS; note(pane, s, 'predicted over the 60 fps budget; half resolution in motion'); }
+        if (s.level < f) { s.level = f; s.raised = true; s.probe = false; s.over = 0; s.hist = []; s.changed = t; s.gap = PROBE_MS; note(pane, s, 'predicted over the 60 fps budget; half resolution in motion'); }
         return out(s, null);
       },
       state(pane) { const s = paneOf(pane); return Object.assign(out(s, null), { over: s.over, last: s.last, probe: s.probe, gap: s.gap, stuck: s.level, floor: s.floor || 0 }); },
@@ -1680,7 +1691,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   }
 
   const api = {
-    init, begin, viewport, scissored, blit, layerKeep, layerInto, layerDraw, layerDrop, cauchyUsable, gpuDone, prestart, prestartModes, prestartNames, prestartCarry, carryNames, carryCauchyLinking, progStatus, discardChains, freeChain, chainStats, fillPointsStats, carryProbes, carryReserve, prestartLand, warmStatus, warmBarStep, GLOBE_PROGS, profile, setChain, drawGrid, drawRegion, carryPrep, carryLayers, carryLayersReserve, carryLayerFrames: () => layerFrames, carryPeelMoving, carryLayerState, carryPeelFrames, carryResolve, carryResolveFrames: () => resFrames, carryResolveOrd: () => resOrd, carryDepthEnd, drawLines, drawColorPlot, drawLandscape, drawSphere, drawPreimage, carryState, refuseChain: (msg) => { if (!sideMode) { chainRefused = String(msg); lastError = chainRefused; } }, landLayerFrames: () => landLayerFrames,
+    init, begin, viewport, scissored, blit, layerKeep, layerInto, layerDraw, layerDrop, cauchyUsable, gpuDone, prestart, prestartModes, prestartNames, prestartCarry, carryNames, carryCauchyLinking, progStatus, discardChains, freeChain, chainStats, fillPointsStats, carryProbes, carryReserve, prestartLand, warmStatus, warmBarStep, GLOBE_PROGS, profile, setChain, drawGrid, drawRegion, carryPrep, carryLayers, carryLayersReserve, carryLayerFrames: () => layerFrames, carryPeelMoving, carryLayerState, carryPeelFrames, carryResolve, carryResolveFrames: () => resFrames, carryResolveOrd: () => resOrd, carryDepthEnd, drawLines, drawColorPlot, drawLandscape, drawSphere, drawPreimage, carryState, carryProgsState, refuseChain: (msg) => { if (!sideMode) { chainRefused = String(msg); lastError = chainRefused; } }, landLayerFrames: () => landLayerFrames,
     // exact images (SPEC 4.5): see packShapes, drawInverse, inverseStatus, timer, CostGuard above
     // whether a REPT draw answered 'pending' since the last call: { prog } (its second pass's tiles { done, total }, or
     // null), else null; reset by it (the pane's status, glStatusNote)
@@ -1690,7 +1701,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     setReptTileSolves: (n) => { reptTileSolves = n > 0 ? n : 0; }, setReptFastNodes: (n) => { reptFastNodes = n > 0 ? n : 0; },
     holdReptB: (on) => { reptHoldB = !!on; },
     reptTiles: () => { const r = Object.assign({ kept: reptAccs.size }, reptStat); for (const k of Object.keys(reptStat)) reptStat[k] = 0; return r; },
-    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf,
+    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf,
     // a ready inverse program waits for warmInverse (call it at a quiet moment, then redraw)
     get inverseColdWaiting() { return inverseColdWaiting(); },
     inverseColdState,
@@ -1725,7 +1736,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     get inverseGlobeScissors() { return { n: invGlobeSc, px: invGlobeScPx }; },
     // internals for tests: shader sources (REGION_FS byte identity, the parity page's recording program, every program's uniforms against
     // the texture units finishLink sets, SAMPLER_UNITS)
-    _src: { logK, DEFS, SAMPLER_UNITS, program: (name) => program(name), programSources: (name, mode) => sources(name, cur, mode || 0), warmCount, warmBarStep, REGION_FS: (s) => REGION_FS(!!s), PATTERN_SRC, INV_HEAD, INV_MAIN, INV_CARRY, INV_CARRY_STAGED, INV_CARRY_WHOLE, IX_TIE_ORDER, IX_TIE_BAND, LINE_VS, invB, invK, invSources: (B, globe, forms, extra, info) => invSources(info || cur.info, B, !!globe, forms || [], extra), invProgram, passData, invAltProgram,
+    _src: { logK, DEFS, SAMPLER_UNITS, program: (name) => program(name), programSources: (name, mode) => sources(name, cur, mode || 0), warmCount, warmBarStep, REGION_FS: (s) => REGION_FS(!!s), PRE_KEY_DECL, PATTERN_SRC, INV_HEAD, INV_MAIN, INV_CARRY, INV_CARRY_STAGED, INV_CARRY_WHOLE, IX_TIE_ORDER, IX_TIE_BAND, LINE_VS, invB, invK, invSources: (B, globe, forms, extra, info) => invSources(info || cur.info, B, !!globe, forms || [], extra), invProgram, passData, invAltProgram,
       // tests: every new inverse program gets a unique uniform (a cold compile and first draw, SPEC 13.12)
       set coldCompiles(v) { coldNonce = v ? Math.max(1, coldNonce) : 0; }, get coldCompiles() { return coldNonce > 0; } },
     createMesh, createSkip, setSkip, createLines, destroy, alphaOnly, writeMask, clearRGB, keepInAlpha, dropCached, releaseLandscape: landRelease, createPreMesh, setPreW, setPrePos, PRE_LN, drawPreMapped, get preBytes() { return preBytes; }, M4, camera, globeLimb, clearOfLimb, landGeom, fitDist, hexRGB, phaseRGB, paletteRGB, palRGB, setPalette, palette, PATTERNS, STYLES, SEAM_EPS, SEAM_RINGS, CARRY_DISCS, CARRY_DISC_IN, wallTheta, WALL_SLOTS, CARRY_FAR_N, CARRY_POLE_N, dupGap, CARRY_JUMP_J, CARRY_JUMP_PX, carryRfStats, carryRfBytes,
