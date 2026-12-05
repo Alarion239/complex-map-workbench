@@ -5,6 +5,9 @@
 // - the default example, on a fresh page: none from the load to the end of the warm-up; then on the globe, to the end of
 //   its warm-up, Everywhere; then a glide there and back, the plane again, and ▶ to the last plane (a draw that asks for
 //   a program starts it, so none of these draws asked for one either);
+// - the Cauchy style's pre-mapped colour (regionPKZ), which a frame at rest takes only where the chain has an inverse
+//   plan: for z + tan z, which has none, it is not linked in any map mode, from the load through the glide to plane w
+//   and the warm-up there (so no glide waits on it); for z + 1/z, which has one, it is linked in mode 0;
 // - the Cauchy style (z + 1/z, the unit circle its curve, the colour plane at z): none from the load to the end of the
 //   warm-up, nor after a glide to plane w and back;
 // - z², then z + sin z on the globe, Everywhere, the colour plane at z: the colour globe's program in mode 1 is linked
@@ -78,6 +81,24 @@ try {
     const drawn = await links();
     ok(`the default example, after the glides on the globe and ▶ on the plane: ${NONE}`, others(drawn).length === 0, others(drawn));
     info.defaultExample = { atRest: atRest.length, globe: globe.length, drawn: drawn.length };
+  }
+
+  // the Cauchy style's pre-mapped colour, regionPKZ: a chain with no inverse plan (z + tan z: its plane w at rest drawn by
+  // the live carried mesh, not the exact pass) and one with a plan (z + 1/z: drawn by the exact pass)
+  {
+    const CIRCLE = [{ id: 's1', kind: 'circle', c: [0, 0], r: 1, ci: 0, visible: true }];
+    for (const [tag, expr, planned] of [['z + tan z', 'z+\\tan z', false], ['z + 1/z', 'z+\\frac{1}{z}', true]]) {
+      await open({ v3: true, v4: true, v5: true, v6: true, shapes: CIRCLE, steps: [custom(expr)], srcView: { cx: 0, cy: 0, s: 110 }, nextId: 50, focus: 0, pattern: 'checker', dc: 'cauchy' });
+      await ev("__cmwSelect('s1'), __cmwSet('paths', false), __cmwSteps({ scope: 'all', surf: 'plane', T: 0, go: 0, now: true }), 1");
+      const w0 = await warmed(), g = await glideTo(1), w1 = await warmed();
+      const rest = await ev('__cmwSteps().rest'), carried = await ev('GLR.carryNames(false, true)');
+      const linked = await links();
+      ok(`the Cauchy style on ${tag}: the warm-ups and the glide to plane w end, plane w at rest drawn by the ${planned ? 'exact pass' : 'live carried mesh'}, with the style's carried programs linked in mode 0 (control)`, w0.ok && g.ok && w1.ok && !!rest && rest.path === (planned ? 'inverse' : 'mesh') && carried.length > 0 && carried.every((n) => linked.includes(n + ':0')), { w0, g, w1, rest, carried, linked: linked.filter((n) => /^region|^carry/.test(n)) });
+      const pkz = linked.filter((n) => n.startsWith('regionPKZ:'));
+      if (planned) ok(`the Cauchy style on ${tag}, which has an inverse plan: its pre-mapped colour (regionPKZ) is linked in mode 0`, pkz.includes('regionPKZ:0'), pkz);
+      else ok(`the Cauchy style on ${tag}, which has no inverse plan: its pre-mapped colour (regionPKZ), which no frame draws, is linked in no map mode`, pkz.length === 0, pkz);
+      info['cauchyPre' + (planned ? 'Plan' : 'NoPlan')] = { linked: linked.length, pkz };
+    }
   }
 
   // the Cauchy style

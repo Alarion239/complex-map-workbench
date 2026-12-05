@@ -1247,7 +1247,7 @@
     const span = inv ? svSpanPaths(g) : null, h = inv ? svHomPaths(g.b, g.u, span).h : null;
     // (the Cauchy style's carried programs too, its own variants: while they link, nothing past z draws its colour)
     const waits = (h ? [h, svStagedOf(false, g), svStagedCurves(g)].reduce((n, q) => n + (q ? q.paths.filter((p, i) => svInvState(q, i, g.b, g.u, span ? span.a : g.b - 1) === 'pending').length : 0), 0) : (svMeshLinking(g.map, null) ? 1 : 0))
-      + (S.dc === 'cauchy' && !!GLR.carryCauchyLinking && GLR.carryCauchyLinking() && !!svCauchyCarry() ? 1 : 0);
+      + (S.dc === 'cauchy' && !!GLR.carryCauchyLinking && GLR.carryCauchyLinking(svRestPremaps()) && !!svCauchyCarry() ? 1 : 0);
     const linking = waits > 0;
     const P = inv && !linking && !span ? svTracksMissing(g.b, h) : null;
     svHoldLeft = waits + (P ? 1 : 0);
@@ -3331,9 +3331,9 @@
       // (the region meshes' carried colour, the glide's own: the map cache's places and the cut fill, then drawn once:
       // svWarmCarry; the programs at rest link at their first use, the glide's programs at its end drawn until then)
       if (GLR.prestartCarry) GLR.prestartCarry();
-      // (the Cauchy style's variants, CARRY_CAUCHY: the carried meshes' and the pre-mapped mesh's at rest and in the glide, so a
-      // plane past z at rest has them when the thread arrives, while its inverse program links)
-      if (S.dc === 'cauchy' && GLR.prestartNames && GLR.carryNames) GLR.prestartNames(GLR.carryNames(false, true).concat(['regionPKZ']), [0, 1]);
+      // (the Cauchy style's variants, CARRY_CAUCHY: the carried meshes', and the pre-mapped mesh's where a frame at rest takes
+      // one, svRestPremaps, so a plane past z at rest has them when the thread arrives, while its inverse program links)
+      if (S.dc === 'cauchy' && GLR.prestartNames && GLR.carryNames) GLR.prestartNames(GLR.carryNames(false, true).concat(svRestPremaps() ? ['regionPKZ'] : []), [0, 1]);
       svPrestartInv();
       svWarmCarry(0);
       svPolesWatch();
