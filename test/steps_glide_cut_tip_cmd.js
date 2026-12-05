@@ -16,7 +16,8 @@
 //   image's boundary against paper at the sector edge's image, whose AA pixel the exact frame covers in part and the
 //   cut fill's mask (CARRY_MASK_FS) keeps when any of five points about the pixel lands on the torn triangle's side
 //   (with its centre point alone: 68 and 52 on the edge, 156 and 23 off it). The 10 at u 2.7 lie at the cut's tip on
-//   triangles that are not torn, which the frame's single-sample target draws by their pixel centres alone;
+//   triangles that are not torn, which the frame's single-sample target draws by their pixel centres alone (the same
+//   10 in every run; #3132);
 // - controls: the exact frame is the inverse pass's and the forced one the carried meshes', read with the fix-up in,
 //   drawing log-polar grids (pre.lp.grids, more than 0), with the ring's cells left out for them (pre.lp.ring, more than
 //   0), and the sector edges' pixels found (more than 0).
@@ -29,7 +30,7 @@ const SCALE = 700, ALPHA = 0.85, TOL = 6, PAPER = 235, TIP = { x0: 390 / 848, x1
 const CASES = [{ u: 2.7, frame: 2500, tip: 600 }, { u: 2.5, frame: 4000, tip: 600 }];
 // (EDGE_MAX: the boundary's AA pixels at the sector edge's image that the exact frame covers in part (some channel at
 // most PAPER) and the carried meshes leave paper, at each u: a mismatch with the exact frame, not a tolerance)
-const CLEAR_MAX = 25, EDGE_MAX = { 2.7: 12, 2.5: 0 };
+const CLEAR_MAX = 5, EDGE_MAX = { 2.7: 15, 2.5: 0 };
 // (a sector edge's ray sampled EDGE_N times over EDGE_OCT octaves in from r2; a step of its image over EDGE_GAP px is a cut)
 const EDGE_N = 1920, EDGE_OCT = 30, EDGE_GAP = 40;
 await view(1440, 900, false, false);
