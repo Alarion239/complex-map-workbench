@@ -4,8 +4,12 @@
   // far points into the view, #2907), only the whole plane's stretched cells and the outer ring reach them, cells that can
   // span many of the view's pixels, and a cell across a cut takes one branch whole. A preimage grid holds them finely:
   // - the frame's map at the glide's twentieth q, sampled on a log-polar grid about clipWin's centre (SV_PRE_NT angles a
-  //   turn, SV_PRE_PER rings an octave, from clipWin's inscribed circle out SV_PRE_OCT octaves);
-  // - the samples that land in the view (a quarter wider each way), joined into clusters by their grid neighbours;
+  //   turn, SV_PRE_PER rings an octave, from clipWin's inscribed circle out SV_PRE_OCT octaves), and on one about each of
+  //   the SV_PRE_MAX singular points of the map past clipWin nearest its centre (svPreLpSing's: SV_PRE_SING_PER rings an
+  //   octave, from SV_PRE_SING_OCT octaves below its distance from the centre out to it), where the view's points may lie
+  //   in a disc smaller than the first grid's steps;
+  // - the samples that land in the view (a quarter wider each way), joined into clusters by their grid neighbours, a
+  //   cluster two grids find joined into one box;
   // - for each cluster outside clipWin where the whole plane's mesh carries, of its samples past clipWin that land in the
   //   view itself, the one nearest the cluster's middle or either of the two farthest apart along the box's longer side
   //   in a cell that lands SV_PRE_PX or more across in the view and spans SV_PRE_RATIO of the grid's own cells, the box of
@@ -26,7 +30,7 @@
   // grids are kept by id in svPreRes, most recently drawn last, at most SV_PRE_GPU (the bound on the grids in GPU
   // memory): past it the first is dropped. A frame asks for at most the bound's grids, its sheets' copies (drawn first)
   // for at most half of it, so its own grids, the most recently drawn, are never dropped for each other
-  const SV_PRE_NT = 96, SV_PRE_PER = 8, SV_PRE_OCT = 10, SV_PRE_BASE = 80, SV_PRE_MAX = 4, SV_PRE_PX = 12, SV_PRE_RATIO = 8, SV_PRE_KEEP = 256, SV_PRE_GPU = 48;
+  const SV_PRE_NT = 96, SV_PRE_PER = 8, SV_PRE_OCT = 10, SV_PRE_SING_PER = 2, SV_PRE_SING_OCT = 20, SV_PRE_BASE = 80, SV_PRE_MAX = 4, SV_PRE_PX = 12, SV_PRE_RATIO = 8, SV_PRE_KEEP = 256, SV_PRE_GPU = 48;
   // (the grid's share of the layers, keyUniforms' own: clipWin alone, every point past it farther than r from its centre)
   const SV_PRE_OWN = { side: 1, r: 1e30 }, SV_PRE_BAND = 0.03;
   const svPreRes = new Set(), svPreSlow = new Set(), SV_PRE_AHEAD_MS = 200;
@@ -63,19 +67,62 @@
   const svPreIn = (p, v, pw, ph, m = 1.25) => !!p && Math.abs(p.re - v.cx) <= 0.5 * m * pw / v.s && Math.abs(p.im - v.cy) <= 0.5 * m * ph / v.s;
   // the boxes of glide g's twentieth q: a generator that pauses every 64 evaluations of the map
   function* svPreBoxes(g, q, v, pw, ph, src) {
-    const w = clipWin, t = svPreT(q), f = svPreMap(g, q, src);
+    const w = clipWin, t = svPreT(q), f = svPreMap(g, q, src), sing = svPreLpSing(g.b, t, src);
     const cx = (w.x0 + w.x1) / 2, cy = (w.y0 + w.y1) / 2, r0 = Math.min(w.x1 - w.x0, w.y1 - w.y0) / 2;
-    const NR = SV_PRE_PER * SV_PRE_OCT, NT = SV_PRE_NT, dl = Math.LN2 / SV_PRE_PER;
-    const at = (i, j) => { const r = r0 * Math.exp(i * dl), a = 2 * Math.PI * j / NT; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
-    const hit = new Uint8Array((NR + 1) * NT);
-    for (let i = 0, n = 0; i <= NR; i++) for (let j = 0; j < NT; j++, n++) {
-      const [x, y] = at(i, j), p = f(x, y);
-      // (1: in the view a quarter wider each way, which joins the clusters; 2: in the view itself)
-      if (svPreIn(p, v, pw, ph)) hit[i * NT + j] = svPreIn(p, v, pw, ph, 1) ? 2 : 1;
-      if (n % 64 === 63) yield;
+    // (the sampling grids: about clipWin's centre, and about each of the SV_PRE_MAX singular points past clipWin nearest
+    // its centre (each point's copy nearest it modulo the map's period, sing.per), SV_PRE_SING_PER rings an octave from
+    // SV_PRE_SING_OCT octaves below its distance from the centre out to that distance, where the first grid's rings are
+    // as far apart as its own: zoomed in on a far image the points the view shows lie beside such a point in a disc that
+    // falls between the first grid's samples (z^2, Joukowski and √ at x2800, #3144))
+    const grid = (gx, gy, a, NR, per) => ({ NR, at: (i, j) => { const r = a * Math.exp(i * Math.LN2 / per), b = 2 * Math.PI * j / SV_PRE_NT; return [gx + r * Math.cos(b), gy + r * Math.sin(b)]; } });
+    const per = sing.per, near = [];
+    for (const p0 of sing) {
+      if (!p0 || !CX.isFin(p0)) continue;
+      const n = per ? Math.round(((cx - p0.re) * per.re + (cy - p0.im) * per.im) / (per.re * per.re + per.im * per.im)) : 0, p = n ? C(p0.re + n * per.re, p0.im + n * per.im) : p0;
+      if (!(p.re >= w.x0 && p.re <= w.x1 && p.im >= w.y0 && p.im <= w.y1)) near.push(p);
     }
-    // (clusters by flood fill over the grid's neighbours, the angle wrapping)
-    const seen = new Uint8Array(hit.length), boxes = [];
+    near.sort((a, b) => Math.hypot(a.re - cx, a.im - cy) - Math.hypot(b.re - cx, b.im - cy));
+    const grids = [grid(cx, cy, r0, SV_PRE_PER * SV_PRE_OCT, SV_PRE_PER)].concat(near.slice(0, SV_PRE_MAX).map((p) => grid(p.re, p.im, Math.hypot(p.re - cx, p.im - cy) * Math.pow(2, -SV_PRE_SING_OCT), SV_PRE_SING_PER * SV_PRE_SING_OCT, SV_PRE_SING_PER)));
+    let boxes = [];
+    for (const G of grids) {
+      const NT = SV_PRE_NT, hit = new Uint8Array((G.NR + 1) * NT);
+      for (let i = 0, n = 0; i <= G.NR; i++) for (let j = 0; j < NT; j++, n++) {
+        const [x, y] = G.at(i, j), p = f(x, y);
+        // (1: in the view a quarter wider each way, which joins the clusters; 2: in the view itself)
+        if (svPreIn(p, v, pw, ph)) hit[i * NT + j] = svPreIn(p, v, pw, ph, 1) ? 2 : 1;
+        if (n % 64 === 63) yield;
+      }
+      boxes.push(...svPreClusters(G, hit, w));
+    }
+    // (a cluster two grids find is one box: overlapping boxes are joined)
+    for (let joined = true; joined;) {
+      joined = false;
+      for (let i = 0; i < boxes.length && !joined; i++) for (let k = i + 1; k < boxes.length && !joined; k++) {
+        const a = boxes[i], b = boxes[k];
+        if (a.x0 > b.x1 || b.x0 > a.x1 || a.y0 > b.y1 || b.y0 > a.y1) continue;
+        boxes[i] = { x0: Math.min(a.x0, b.x0), x1: Math.max(a.x1, b.x1), y0: Math.min(a.y0, b.y0), y1: Math.max(a.y1, b.y1), n: a.n + b.n, gate: a.n >= b.n ? a.gate : b.gate };
+        boxes.splice(k, 1);
+        joined = true;
+      }
+    }
+    boxes = boxes.sort((p, q2) => q2.n - p.n);
+    // (a box beside a singular point of the frame's map, a point of its sheet key, is meshed log-polar about it: svPreLp)
+    const out = [];
+    for (const b of boxes.slice(0, SV_PRE_MAX)) {
+      yield;
+      const h = Math.max(b.x1 - b.x0, b.y1 - b.y0) / SV_PRE_BASE;
+      if (b.gate.some((p) => svPreCoarse(p, f, v.s, h))) out.push({ x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1, lp: yield* svPreLp(b, f, v, pw, ph, sing) });
+    }
+    return out;
+  }
+  // the clusters of a sampling grid G ({NR, at(i, j)}: SV_PRE_NT angles a turn) whose samples hit (1: in the view a
+  // quarter wider, 2: in the view itself) joins by their grid neighbours, each that reaches past the window w and has
+  // samples past it in the view itself: its box (a step of the grid wider each way), its samples' count n, and gate,
+  // the samples svPreCoarse reads (of those past w in the view itself: the one nearest the middle, which a bent or
+  // wrapped cluster's middle may lie off, and the two farthest apart along the box's longer side, for a cluster coarse at
+  // one end). A cluster wholly inside w is the whole plane's mesh's; one with no such sample, the margin's alone
+  function svPreClusters(G, hit, w) {
+    const NT = SV_PRE_NT, NR = G.NR, at = G.at, seen = new Uint8Array(hit.length), boxes = [];
     for (let k = 0; k < hit.length; k++) {
       if (!hit[k] || seen[k]) continue;
       const stack = [k];
@@ -86,7 +133,6 @@
         const m = stack.pop(), i = Math.floor(m / NT), j = m % NT, [px, py] = at(i, j);
         n++; sx += px; sy += py;
         if (hit[m] === 2 && !(px >= w.x0 && px <= w.x1 && py >= w.y0 && py <= w.y1)) pts.push([px, py]);
-        // (the cell about the sample, a step of the grid each way, so the box holds the cluster's edge)
         for (const [di, dj] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
           const [x, y] = at(Math.max(0, i + di), j + dj);
           x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
@@ -98,12 +144,7 @@
           stack.push(mm);
         }
       }
-      // (a cluster wholly inside clipWin: the whole plane's mesh holds it)
-      if (x0 >= w.x0 && x1 <= w.x1 && y0 >= w.y0 && y1 <= w.y1) continue;
-      // (the samples the gate reads, of those past clipWin that land in the view itself (a cluster with none is the
-      // margin's alone): the one nearest the middle, which a bent or wrapped cluster's middle may lie off, and the two
-      // farthest apart along the box's longer side, for a cluster coarse at one end)
-      if (!pts.length) continue;
+      if ((x0 >= w.x0 && x1 <= w.x1 && y0 >= w.y0 && y1 <= w.y1) || !pts.length) continue;
       const mx = sx / n, my = sy / n, ax = x1 - x0 >= y1 - y0 ? 0 : 1;
       let near = pts[0], first = pts[0], last = pts[0];
       for (const p of pts) {
@@ -113,16 +154,7 @@
       }
       boxes.push({ x0, x1, y0, y1, n, gate: [near, first, last] });
     }
-    boxes.sort((p, q2) => q2.n - p.n);
-    // (a box beside a singular point of the frame's map, a point of its sheet key, is meshed log-polar about it: svPreLp)
-    const out = [];
-    let sing = null;
-    for (const b of boxes.slice(0, SV_PRE_MAX)) {
-      yield;
-      const h = Math.max(b.x1 - b.x0, b.y1 - b.y0) / SV_PRE_BASE;
-      if (b.gate.some((p) => svPreCoarse(p, f, v.s, h))) out.push({ x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1, lp: yield* svPreLp(b, f, v, pw, ph, sing || (sing = svPreLpSing(g.b, t, src))) });
-    }
-    return out;
+    return boxes;
   }
   // whether the whole plane's mesh carries the point p (on its source plane) in a cell that the map f lands SV_PRE_PX or
   // more across in a view of scale s and that spans SV_PRE_RATIO or more of a grid's cells of side h (on the source plane,
