@@ -62,6 +62,8 @@ const open = async (s) => {
   await settled({ only: true, max: LOAD_MAX_MS, until: '(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()' });
   await ev(`__cmwSet('srcView', { cx: 0, cy: 0, s: ${s} }), 1`);
   await quiet();
+  // (the steps view's warm jobs ended: the last of them builds pipelines, which a cold row drops after this)
+  await settled({ max: LOAD_MAX_MS, until: '__cmwSteps().invWarm' });
 };
 // the glide's frame at x with the options o -> the coarse draws it made, and the mask's pipeline asked for (read in the frame's own animation frame)
 const park = async (x, o, frames = 2) => {

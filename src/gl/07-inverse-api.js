@@ -1129,7 +1129,10 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // a globe program draws the globe's vertex layout (the pipeline includes it): one triangle, uMVP still 0, so
     // nothing is rasterised
     if (e.name === 'invS') { const g = sphere(); gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, 3, gl.UNSIGNED_INT, 0); }
-    else { gl.bindVertexArray(empty()); gl.drawArrays(gl.TRIANGLES, 0, 3); if (half) { gl.disable(gl.BLEND); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.enable(gl.BLEND); } }
+    else {
+      gl.bindVertexArray(empty()); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (half) { gl.disable(gl.BLEND); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.enable(gl.BLEND); }
+    }
     gl.bindVertexArray(null);
     gl.disable(gl.SCISSOR_TEST);
     if (half) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(vpX, vpY, fw, fh); }
@@ -1494,7 +1497,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // frame that switches to them does not stall -> the number of programs warmed for full resolution (a frame drawn with
   // another B class meanwhile should be redrawn); warmed for half resolution only: not counted (nothing to redraw)
   // (flat and globe programs, with the render state of a real pass: the pipeline includes the target's format, blending and
-  // write mask; uniforms left at 0 give alpha 0, so the pixel is unchanged; the next frame clears it anyway)
+  // write mask; uniforms left at 0 give alpha 0, so the pixel is unchanged, but for the half target's texel that the
+  // unblended draw writes, which each half frame and coarse draw clears first; the next frame clears it anyway)
   // half: also the half-resolution pipelines that a refused half draw asked for (the app warms those only at a longer
   // idle: they are not urgent, full resolution draws meanwhile)
   function warmInverse(half = true) {
