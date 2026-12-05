@@ -3093,7 +3093,7 @@
     if (o.T != null) svChoose('T', o.T < 0 || o.T >= P.length - 1 ? -1 : P[o.T]);
     if (o.scope) svChoose('scope', o.scope);
     if (o.surf) svChoose('surf', o.surf);
-    if (o.scope || o.surf) svPrestartSoon(300);
+    if (o.scope || o.surf || o.T != null) svPrestartSoon(300);
     if (o.i != null) svPause(false);
     if (o.i != null) { const i = Math.max(0, Math.min(P.length - 1, o.i | 0)); SV.anim = null; SV.g.max = P.length - 1; SV.g.set(i); SV.i = i; SV.at = i; svChoose('i', i, false); }
     svApply();

@@ -62,7 +62,10 @@
 // - z + 1/z, then z⁴ + z, on a fresh page whose links land 20 s late, with the Play gate on: ▶, then the main thread stalled
 //   for longer than the play lasts in the same task (a link or compile blocking it): the gate starts no play, so the thread
 //   stays on plane 0 through the stall, no live region says "Stopped at", and the play's first frame moves it only after the
-//   chain has been ready; it reaches plane 2.
+//   chain has been ready; it reaches plane 2;
+// - on a fresh page, the tour's chapter Planes at its step Colour, ready, then on to its step Past the colour plane (which sets
+//   the colour plane alone, the plane shown staying): the prestart (svPrestart, read as GLR.prestartCarry calls) runs after the
+//   placing, and the glide to plane 2 that the step invites links no inverse program (GLR.profile, the page opened with ?glprof).
 // Every other leg switches the Play gate (svplay_gate_cmd.js) off (__cmwSteps({ gate: false })): it waits before any motion
 // starts, and those legs watch the hold that follows one.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views shard (ci/browser_shards.js).
@@ -642,6 +645,31 @@ try {
     ok(`z, Möbius, √, the Landscape shown in the steps view, All sheets ticked after the warm-up ${how}, control: the option is on`, r8.ok && ticked, { ticked, wait: r8 });
     ok(`z, Möbius, √, the Landscape shown in the steps view, All sheets ticked after the warm-up ${how}: the sheets' places its glide draws with are linked before ▶`, ticked && r9.ok && place.some((x) => x.endsWith(' ready')), { place, wait: r9 });
     info.landSheets[how] = { ticked, place };
+  }
+  // the tour's chapter Planes: its step Colour (the colour plane at the last plane) settled and ready, then its step Past the
+  // colour plane (plane 1 shown, the colour plane at plane 1: it sets the colour plane alone): the prestart runs after the
+  // placing (svPrestart calls GLR.prestartCarry, counted from the step Colour on), and the glide to plane 2 that the step
+  // invites, once those programs have landed, links no inverse program
+  {
+    await go(`${BASE}/test.html?ns=llt${Date.now()}&lang=en&view=steps&glprof`);
+    await settled({ max: READY_MS, until: `${loaded} && typeof Tour === 'object'` });
+    await ev('(Tour.dismissSuggestion(), Tour.auto(false), __cmwSteps({ gate: false }), 1)');
+    await ev("Tour.start({ chapter: 'planes', step: 3 }), 1");
+    const t0 = await settled({ max: WARM_MS, until: `Tour.current() && Tour.current().id === 'colour' && __cmwWarm().phase === 'done' && GLR.pendingLinks === 0 && __cmwSteps().ready.ready` });
+    await ev('(window.__started = 0, GLR.prestartCarry = ((f) => function () { window.__started++; return f.apply(this, arguments); })(GLR.prestartCarry), 1)');
+    await ev('Tour.next(), 1');
+    const t1 = await settled({ max: READY_MS, until: "Tour.current() && Tour.current().id === 'carried' && __cmwSteps().x === 1 && __cmwSteps().T === 1" });
+    const t2 = await settled({ only: true, max: READY_MS, until: 'window.__started > 0' });
+    const t3 = await settled({ max: WARM_MS, until: 'GLR.pendingLinks === 0 && __cmwSteps().ready.ready && __cmwSteps().invWarm && __cmwWarm().phase === "done"' });
+    const inverse = () => ev('GLR.profile().filter((p) => p.inv).length');
+    const placed = await inverse();
+    await ev('__cmwSteps({ go: 2 }), 1');
+    const t4 = await settled({ only: true, max: WARM_MS, until: '!__cmwSteps().moving && __cmwSteps().x === 2' });
+    const after = await inverse();
+    ok('the tour: the steps Colour and Past the colour plane are reached (plane 1 shown, the colour plane at plane 1) and the glide to plane 2 ends (control)', t0.ok && t1.ok && t3.ok && t4.ok, { t0, t1, t3, t4 });
+    ok('the tour, Past the colour plane: the prestart runs after the step\'s placing', t2.ok, { t2, started: await ev('window.__started') });
+    ok('the tour, Past the colour plane: the glide to plane 2 links no inverse program', after === placed, { placed, after });
+    info.tourColour = { placed, after, started: await ev('window.__started') };
   }
 } finally {
   await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: inj.identifier });
