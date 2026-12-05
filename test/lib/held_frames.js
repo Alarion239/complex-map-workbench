@@ -218,8 +218,7 @@
   const snap = (tag) => ev(`(() => { ${PIXELS} ${KEEP(tag)} return true; })()`, PIXEL_READ_MS);
   const watchFirst = (tag, until, extra = 'null') => `(() => { const tag = ${JSON.stringify(tag)}; (window.__firstAt || (window.__firstAt = {}))[tag] = null;
     const tick = () => { if (!(${until})) { requestAnimationFrame(tick); return; }
-      const c = document.getElementById('canvasL');
-      (window.__heldPx || (window.__heldPx = {}))[tag] = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      ${PIXELS} g[tag] = d;
       window.__firstAt[tag] = { v: ${extra} }; };
     requestAnimationFrame(tick); })();`;
   const apartPx = (a, b, tol, rows = 0) => ev(`(() => { const A = (window.__heldPx || {})[${JSON.stringify(a)}], B = (window.__heldPx || {})[${JSON.stringify(b)}];
