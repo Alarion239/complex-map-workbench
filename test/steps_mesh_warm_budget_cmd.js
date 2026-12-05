@@ -14,7 +14,8 @@
 //   carry's carryPrep on the stack) is freed by the sweep (deleteTexture with freeTmp on the stack) in the FREED_MS
 //   after: two of the sweep's passes (sweepTmpLater, every SWEEP_EVERY_MS) past the second after an entry's last draw
 //   that it keeps one over the budget;
-// - a glide frame held at HELD_X (it draws the carried entries, control), then EDITS chain edits (a step put first),
+// - the glide frame at HELD_X drawn (__cmwSteps({ x }): it draws the carried entries, control), and the thread put back
+//   on plane 0 at once, then EDITS chain edits (a step put first),
 //   each of which frees every carried entry for good (another chain's), each with its jobs ended; then the budget set
 //   above the cache by the carried bytes of a whole frame's entries and MARGIN (the most the page has kept, before the
 //   edits or after them): a carried frame would not put the cache over it (GLR.carryOver(), whose bytes are the last
@@ -24,11 +25,10 @@
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const JOBS_MS = 120000, SWEEP_MS = 20000, EDITS = 3, MARGIN = 1024 * 1024, HELD_X = 0.5, REST_MS = 60000;
+const JOBS_MS = 120000, SWEEP_MS = 20000, EDITS = 3, MARGIN = 1024 * 1024, HELD_X = 1.5, REST_MS = 60000;
 const SWEEP_EVERY_MS = 1200, SWEEP_KEEP_MS = 1000, FREED_MS = SWEEP_KEEP_MS + 2 * SWEEP_EVERY_MS;
 await view(1200, 800, false, false);
 const names = exampleNames();
-const { hold } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const { DRAWN } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
 // the calls of the named methods of WebGL2's prototype whose stack holds every one of the frames named, kept in the
 // page as window[into]: each a line "name at < ... <" of the stack's first frames
@@ -105,11 +105,12 @@ ok('over the budget: the colour plane\'s frame is drawn and every scratch entry 
 ok('a byte under the budget: the colour plane changed, the jobs end', over.ok, info['a byte under the budget']);
 ok('a byte under the budget: none of the carried scratch textures the jobs make is freed by the sweep', freed === 0, info['a byte under the budget']);
 // ---- chain edits, each freeing every carried entry for good: the need stays the last frame's ----
-const heldFrame = await hold(HELD_X);
-const heldN = await ev('GLR.carryTmp.n');
-await ev('window.__svScrubUp(), 1');
-const rested = await settled({ max: REST_MS, panes: false, until: '!__cmwSteps().moving' });
-ok(`chain edits: a glide frame held at ${HELD_X} draws carried entries, and the glide comes to rest (control)`, heldFrame.ok && heldN > 0 && rested.ok, { held: heldFrame.ok, n: heldN, rested: rested.ok });
+await ev(`__cmwSteps({ x: ${HELD_X} }), 1`);
+const heldFrame = await settled({ max: REST_MS, until: `Math.abs(__cmwSvX() - ${HELD_X}) < 1e-9 && ${DRAWN}` });
+const heldN = await ev('GLR.carryTmp.n'), heldPath = await ev('(__cmwSteps().glide || {}).path || null');
+await ev(`__cmwSteps(${JSON.stringify({ go: 0, now: true })}), 1`);
+const rested = await settled({ max: REST_MS, until: `!__cmwSteps().moving && __cmwSvX() === 0 && ${DRAWN}` });
+ok(`chain edits: the glide frame at ${HELD_X} draws carried entries, and plane 0 is drawn again (control)`, heldFrame.ok && heldN > 0 && rested.ok, { held: heldFrame.ok, n: heldN, path: heldPath, rested: rested.ok });
 const edits = [];
 for (let i = 0; i < EDITS; i++) {
   const n0 = await ev('GLR.carryTmp.n'), steps = await ev(`__cmwAddStep('mul', { c: '1' }, 0)`);
