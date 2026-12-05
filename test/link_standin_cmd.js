@@ -272,6 +272,21 @@ ok('the carried colour at rest, after its own programs\' release: no frame where
 const ownLinked = await settled({ max: 20000 });
 info.carriedOwnMatch = K.tally(ownPx, (await K.lpx(ptsH)).px, { tol: 24, skip: (k) => !ownPx[k] || K.bare(ownPx[k][4]) });
 ok('the carried colour at rest, once its own programs linked: the stand-in had its colours (at least 90 % of the points within 24 levels)', ownLinked.ok && info.carriedOwnMatch.n >= 96 && info.carriedOwnMatch.wrong <= 0.1 * info.carriedOwnMatch.n, info.carriedOwnMatch);
+// the same with a cut in the chain (the square root, its cut at 180 degrees, then z + 0.2 conj(z): no inverse plan), the
+// links held: the frame at rest draws the plain carried programs (no cut kind at rest), so the stand-in stays until
+// those link
+const nsc = 'lsr' + Date.now();
+await seed(nsc, { steps: [{ type: 'root', params: { n: 2, cut: 180, k: 0 } }, { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 } }], sv: { at: 2, T: 1, scope: 'all', surf: 'plane' } });
+await go(`${base}/test.html?ns=${nsc}&glhold`);
+await settled({ max: 20000, panes: false, until: loaded });
+const onW2c = await settled({ only: true, max: 30000, until: `(() => { const s = __cmwSteps(); return s.stage === 2 && s.T === 1; })()` });
+const Pcut = await K.paneOf(), ptsC = K.grid(Pcut, 16, 10);
+const cutStand = await settled({ only: true, max: 20000, until: `(() => { const q = ${K.pxIn(ptsC)}.px.filter(Boolean).map((p) => p[4]); return q.filter((p) => Math.max(p[0], p[1], p[2]) - Math.min(p[0], p[1], p[2]) > 40).length > 0.6 * q.length; })()` });
+info.carriedCutHeld = { onW2: onW2c, stand: cutStand, pending: await ev('GLR.frameStatus().pending') };
+ok('the carried colour at rest past a cut, its links held: the pane is in colour (the stand-in), the frame pending', onW2c.ok && cutStand.ok && info.carriedCutHeld.pending === true, info.carriedCutHeld);
+const cutAfter = await releaseFrames(carriedDraws, carriedVerdict, true);
+info.carriedCutAfter = cutAfter.list ? cutAfter.runs : null;
+ok('the carried colour at rest past a cut, after the release: no frame where it drew nothing', !!cutAfter.list && cutAfter.list.includes('gpu') && !cutAfter.list.includes('blank'), info.carriedCutAfter);
 // the same stand-in about a zero and a pole of the colour, away from z = 0 and with no inverse plan, the plane real-linear
 // in z − 1 there: w₁ = z − 1 then w₂ = w₁ + 0.2 conj(w₁) (the zero at w₂ = 0), and w₁ = 1/(z − 1) then w₂ = 1/w₁ +
 // 0.2 conj(1/w₁) (the pole at w₂ = 0). Rings of 12 points about w₂ = 0, 4, 8 and 12 px out, read while the links are
