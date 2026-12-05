@@ -546,6 +546,10 @@
   // (its plans, preparations and keySing in invHoms, apart from invPrep's: a glide makes a plan for each u, which in
   // invPreps would push out the parked planes' preparations and run under invPrep's per-frame budget)
   const invHoms = new Map(), invHomNewt = new Map();
+  // the key a glide's plan is kept under in invHoms: bk, and where it has a NEWT op (whose seeds sit about the shape's
+  // anchor: the plan is the shape's) the shape's and the window's; and the note, kept per bk, that it has one
+  const invNewtKey = (bk, newt, s) => bk + (newt ? `|${shapeKey(s)}|${winKey()}` : '');
+  const invNewtNote = (bk, newt) => { if (invHomNewt.size >= 4096) invHomNewt.clear(); invHomNewt.set(bk, newt); };
   // the glide plans invHoms keeps (a glide makes one for each u; an All-at-once span its own): at the cap the map is cleared,
   // and the next frame's plan is made again
   const INV_HOMS_MAX = 8;
@@ -643,10 +647,9 @@
     if (byShape === undefined) {
       try { hk = Inverse.homOps(skel[k - 1], t, { end, revOf, zoomPane: zp }); } catch (e) { hk = null; }
       byShape = !!(hk && hk.ok && hk.ops.some((o) => o.kind === 'NEWT'));
-      if (invHomNewt.size >= 4096) invHomNewt.clear();
-      invHomNewt.set(bk, byShape);
+      invNewtNote(bk, byShape);
     }
-    const ck = bk + (byShape ? `|${shapeKey(s)}|${winKey()}` : '');
+    const ck = invNewtKey(bk, byShape, s);
     let h = invHoms.get(ck);
     if (!h) {
       const bs = skel, bh = bs.slice();

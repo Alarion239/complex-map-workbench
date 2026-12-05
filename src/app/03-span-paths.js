@@ -12,17 +12,40 @@
   // where the step has no inverse plan of its own, as invHomPath's end) takes the op and seeds it takes in its own glide:
   // the plan is the shape's (its NEWT op's anchor, Inverse.shapeAnchor of the stages before the step at their own times),
   // and its key's points are the caller's, singAt(h) (svSheetKeySpanAt, from h's own), as for any plan with a NEWT op.
-  // Only one such op, and only as the plan's first inverted one, whose input is the pixel's own w, so that the roots pass
-  // (GLR.newtRoots) serves it as it serves a step's glide; any other NEWT op keeps the carried meshes, with its reason.
-  // Forward where a step's homotopy has no exact inverse at its time (those spans keep the carried meshes too)
+  // Only one such step, and only as the span's last live step, whose NEWT op is the plan's first inverted one, with the
+  // pixel's own w for input, so that the roots pass (GLR.newtRoots) serves it as it serves a step's glide. Which steps
+  // those are is the span's, not u's (spanNewts), so a span whose steps start at different times (stepT) keeps one path
+  // the whole glide; any other keeps the carried meshes, with its reason. Forward where a step's homotopy has no exact
+  // inverse at its time (those spans keep the carried meshes too)
+  // (spanNewts: per chain and span, the live steps up to b whose homotopy Newton's method inverts, its own at t = 1/2)
+  const spanNewts = new Map();
+  function spanNewtSteps(bs, a, b) {
+    const ck = `${chainSig[nSteps()]}|${a}|${b}`;
+    if (spanNewts.has(ck)) return spanNewts.get(ck);
+    const ks = [];
+    for (let k = a + 1; k <= b; k++) {
+      if (!bs || !S.steps[k - 1] || S.steps[k - 1].on === false) continue;
+      let hk = null;
+      try { hk = Inverse.homOps(bs[k - 1], 0.5); } catch (e) { hk = null; }
+      if (hk && hk.ok && hk.ops.some((o) => o.kind === 'NEWT')) ks.push(k);
+    }
+    if (spanNewts.size >= 64) spanNewts.clear();
+    spanNewts.set(ck, ks);
+    return ks;
+  }
   function invSpanPath(s, a, lo, b, u, stepT, singAt) {
     const F = (reason) => ({ path: 'forward', reason });
     if (!GLR.ok || !GLR.drawInverse || !GLChain.buildInverse) return F('no inverse renderer');
     const ts = [];
     for (let k = lo + 1; k <= b; k++) if (S.steps[k - 1] && S.steps[k - 1].on !== false) ts.push([k, HR.stepTime(stepT, k, u)]);
-    const zp = departPane(), bs0 = invHomSkeleton(a, b), bk = `span|${a}|${lo}|${b}|${ts.map(([k, t]) => k + ':' + t).join(',')}|${chainSig[nSteps()]}${ts.map(([k]) => departKey(bs0 && bs0[k - 1])).join('')}`;
+    let lastLive = 0;
+    for (let k = a + 1; k <= b; k++) if (S.steps[k - 1] && S.steps[k - 1].on !== false) lastLive = k;
+    const zp = departPane(), bs0 = invHomSkeleton(a, b), nks = spanNewtSteps(bs0, a, b);
+    if (nks.length > 1) return F(`Newton steps ${nks.join(' and ')} in one span`);
+    if (nks.length && nks[0] !== lastLive) return F(`a Newton step before the span's last (step ${nks[0]})`);
+    const bk = `span|${a}|${lo}|${b}|${ts.map(([k, t]) => k + ':' + t).join(',')}|${chainSig[nSteps()]}${ts.map(([k]) => departKey(bs0 && bs0[k - 1])).join('')}`;
     // (whether the span has a NEWT op at u is remembered, as invHomPath's: its plan is then the shape's)
-    const byShape = invHomNewt.get(bk), ck = bk + (byShape ? `|${shapeKey(s)}|${winKey()}` : '');
+    const byShape = invHomNewt.get(bk), ck = invNewtKey(bk, byShape, s);
     let h = invHoms.get(ck);
     if (!h) {
       const bs = bs0, bh = bs.slice(), newt = [];
@@ -50,9 +73,9 @@
       h.wOf = (o) => (tOf.has(o.step) ? Math.min(1, tOf.get(o.step)) : 1);
       // (the plan just made is the shape's when it has a NEWT op: kept under the shape's key)
       const nb = h.plan.ok && h.plan.ops.some((o) => o.kind === 'NEWT');
-      if (byShape === undefined) { if (invHomNewt.size >= 4096) invHomNewt.clear(); invHomNewt.set(bk, nb); }
+      if (byShape === undefined) invNewtNote(bk, nb);
       if (invHoms.size >= INV_HOMS_MAX) invHoms.clear();
-      invHoms.set(bk + (nb ? `|${shapeKey(s)}|${winKey()}` : ''), h);
+      invHoms.set(invNewtKey(bk, nb, s), h);
     }
     const own = singAt && h.plan.ok && h.plan.ops.some((o) => o.kind === 'NEWT' || o.glideKey) ? singAt(h) : null;
     return invOwnPath(h, s, a, b, own);
