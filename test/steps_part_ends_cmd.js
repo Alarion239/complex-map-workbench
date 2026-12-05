@@ -21,7 +21,12 @@
 //   inverse pass (control);
 // - the chain exp(sin z), sin(log z) with that disc, at rest on plane 1: the warm-up's glides hold the glide back's first
 //   places (exp(sin z)'s at 0.25 and 0.75) though the glide on, sin(log z), has an extra place (log's end), and the glide
-//   back's frame at 0.9, in exp's part, the first it draws, makes no inverse program the warm-up did not.
+//   back's frame at 0.9, in exp's part, the first it draws, makes no inverse program the warm-up did not;
+// - the chain log, sin(log z) with that disc, at rest on plane 1: log's glide back has one program at 0.25 and 0.75 and
+//   takes one job, so the slot left goes to sin(log z)'s extra place (log's end), and its frame at 1.5 makes no inverse
+//   program the warm-up did not;
+// - log with that disc, the thread put 5e-7 below plane 1 (in the last 1e-6 of its glide, where log's homotopy is log's
+//   own op): the place draws plane 1 at rest by the inverse pass, and makes no inverse program the warm-up did not.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -56,24 +61,32 @@ const SINLOG = { v3: true, v4: true, nextId: 50, focus: 0, sheets: false, steps:
 const STEPS = (...steps) => ({ v3: true, v4: true, nextId: 50, focus: 0, sheets: false, steps: steps.map((s) => Object.assign({ on: true }, s)), shapes: SINLOG.shapes });
 const CUSTOM = (expr) => ({ type: 'custom', params: { expr, cut: 180 } });
 const RECIP = STEPS({ type: 'pown', params: { n: -1 } }), POW15 = STEPS(CUSTOM('exp(z^(-1.5))')), CHAIN = STEPS(CUSTOM('exp(sin(z))'), CUSTOM('sin(log(z))'));
+const LOG = STEPS({ type: 'log', params: {} }), LOGSIN = STEPS({ type: 'log', params: {} }, CUSTOM('sin(log(z))'));
 // [the leg's name, its saved state, whether its probe must end done]
 const PROBES = [['exp(sin z)', EXPSIN(false), true], ['exp(sin z) with a disc staged on plane 1', EXPSIN(true), false], ['sin(log z)', SINLOG, true],
   ['1/z at the slower speed', Object.assign({ sv: { speed: 'slower' } }, RECIP), true], ['exp(z^(-1.5))', POW15, true]];
-// [the leg's name, its saved state, the plane at rest, the place of the thread, the glides [b, u] the warm-up's jobs must
-// hold]: a frame at a part's end put there, as a probe's N >> 1 lands, and the glide back's first frames
-const FRAMES = [['sin(log z) at the end of log\'s part', SINLOG, 0, 0.5, []], ['1/z at its phase switch', RECIP, 0, 0.5, []],
-  ['exp(sin z), sin(log z): the glide back, in exp\'s part', CHAIN, 1, 0.9, [[1, 0.25], [1, 0.75]]]];
+// [the leg's name, its saved state, the plane at rest, the place of the thread, the warm-up's glides there ([b, u] each, in
+// order; null: not checked), whether the place is drawn as the plane above it at rest]: a frame at a part's end put
+// there, as a probe's N >> 1 lands, the glide back's first frames, and a place in the last 1e-6 of a glide
+const FRAMES = [['sin(log z) at the end of log\'s part', SINLOG, 0, 0.5, null, false], ['1/z at its phase switch', RECIP, 0, 0.5, null, false],
+  ['exp(sin z), sin(log z): the glide back, in exp\'s part', CHAIN, 1, 0.9, [[2, 0.25], [2, 0.75], [1, 0.25], [1, 0.75]], false],
+  ['log, sin(log z): the glide on, at the end of log\'s part', LOGSIN, 1, 1.5, [[2, 0.25], [2, 0.75], [1, 0.25], [2, 0.5]], false],
+  ['log, 5e-7 below plane 1', LOG, 0, 1 - 5e-7, null, true]];
 const GLIDE = '(() => { const g = __cmwSteps().glide; return g && { u: g.u, path: g.path, ops: g.ops }; })()';
-// the warm-up at rest done, the thread put at x: the frame there (at reads its glide's {u, path}) is the inverse pass's
-// (control) and makes no inverse program the warm-up did not. Its result: the warm-up's glides, [b, u] each
-const frameLeg = async (tag, x, at) => {
+const REST = '__cmwSteps().rest';
+// the warm-up at rest done, the thread put at x: the frame there (at reads its glide's {u, path}, or with landing, the
+// plane at rest's {a, path}) is the inverse pass's at x (with landing, plane `landing` at rest) (control) and makes no
+// inverse program the warm-up did not. Its result: the warm-up's glides, [b, u] each
+const frameLeg = async (tag, x, at, landing = null) => {
   const warm = await settled({ only: true, max: WARM_MS, until: WARMED });
   const jobs = await ev('__cmwSteps().invGlides'), before = await ev(INV);
   await ev(`__cmwSteps({ x: ${x} }), 1`);
-  const drawn = await settled({ only: true, max: WAIT_MS, until: `(() => { const g = ${at}; return !!g && Math.abs(g.u - ${x - Math.floor(x)}) < 1e-12 && g.path === 'inverse' && GLR.pendingLinks === 0; })()` });
+  const there = landing == null ? `Math.abs(g.u - ${x - Math.floor(x)}) < 1e-12` : `g.a === ${landing}`;
+  const drawn = await settled({ only: true, max: WAIT_MS, until: `(() => { const g = ${at}; return !!g && ${there} && g.path === 'inverse' && GLR.pendingLinks === 0; })()` });
   const g = await ev(at), made = (await ev(INV)).filter((p) => !before.includes(p));
   info[tag] = { warm, jobs, drawn, g, before: before.length, made };
-  ok(`${tag}: warmed up, and the frame at x = ${x} is the inverse pass's (control)`, warm.ok && drawn.ok && !!g && g.path === 'inverse', { warm, drawn, g });
+  const what = landing == null ? `the frame at x = ${x} is the inverse pass's (control)` : `the place x = ${x} is drawn as plane ${landing} at rest, by the inverse pass`;
+  ok(`${tag}: warmed up, and ${what}`, warm.ok && drawn.ok && !!g && g.path === 'inverse', { warm, drawn, g });
   ok(`${tag}: the frame at x = ${x} makes no inverse program the warm-up did not`, before.length > 0 && made.length === 0, { before: before.length, made });
   return jobs;
 };
@@ -92,13 +105,13 @@ try {
     await frameLeg(tag, U0, surf === 'sphere' ? `(() => { const g = __cmwSvGlobe(0, 0); return { u: g.u, path: g.path }; })()` : GLIDE);
     await ev('__cmwSteps({ go: 0, now: true }), 1');
   }
-  for (const [name, state, plane, x, need] of FRAMES) {
+  for (const [name, state, plane, x, want, landing] of FRAMES) {
     const tag = `${name}, the plane, Inside regions`;
     await loadView('steps', `pf${FRAMES.findIndex((f) => f[0] === name)}${Date.now()}`, state);
     await settled({ only: true, max: LOAD_MS, until: UP });
     await ev(`__cmwSteps({ surf: 'plane', scope: 'in', gate: false, go: ${plane}, now: true }), 1`);
-    const jobs = await frameLeg(tag, x, GLIDE);
-    if (need.length) ok(`${tag}: the warm-up's glides at rest on plane ${plane} hold ${JSON.stringify(need)}`, need.every(([b, u]) => (jobs || []).some((j) => j[0] === b && Math.abs(j[1] - u) < 1e-12)), jobs);
+    const jobs = await frameLeg(tag, x, landing ? REST : GLIDE, landing ? Math.ceil(x) : null);
+    if (want) ok(`${tag}: the warm-up's glides at rest on plane ${plane} are ${JSON.stringify(want)}`, !!jobs && jobs.length === want.length && want.every(([b, u], i) => jobs[i][0] === b && Math.abs(jobs[i][1] - u) < 1e-12), jobs);
   }
   for (const [name, state, done] of PROBES) {
     const tag = `${name}, the plane, Inside regions`;
