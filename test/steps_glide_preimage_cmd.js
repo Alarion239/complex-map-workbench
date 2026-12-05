@@ -24,7 +24,8 @@ const MAX_OVER = 0.005, ZOOM = 100, S0 = 60;
 await view(1200, 800, false, false);
 // the one step's scene, Everywhere, the colour plane at plane 1, at rest on plane z
 const scene = async (step) => {
-  await loadView('steps', `gpre${Date.now()}`, { steps: [].concat(step).map((st) => Object.assign({ on: true }, st)), srcView: { cx: 0, cy: 0, s: S0 } });
+  const steps = [].concat(step).map((st) => Object.assign({ on: true }, st));
+  await loadView('steps', `gpre${Date.now()}`, { steps, srcView: { cx: 0, cy: 0, s: S0 } });
   const up = await settled({ max: 30000, until: 'typeof __cmwSteps === "function" && __cmwSteps().on && typeof __cmwForceForward === "function"' });
   if (!up.ok) throw new Error('the page hooks are not up: ' + JSON.stringify(up));
   need(await ev("(__cmwSteps({ T: 1 }), __cmwSet('lines', false), __cmwSet('paths', false), __cmwHideStrokes(true), __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }), 1)"), 'the scene');
@@ -145,23 +146,28 @@ await scene({ type: 'log', params: { cut: 60, k: 0 } });
 await pair('log, cut 60°, u 0.4, x20 about -1', 0.4, [-1, 0], 20, 1, true, { lp: true, clear: true });
 // (the band about the sheet key's window below full opacity, svLpBand: the log, its cut at 180°, x20 about -0.4, where
 // whole-plane triangles the grid holds reach that band; at opacity 0.85 the whole plane's mesh keeps those, fewer left
-// out than at 1, and its frame leaves no pixel clear that the exact one inks)
+// out than at 1, and its frame leaves no pixel clear that the exact one inks. The left-out count is the band's red
+// (with the band off, 882 at both); the clear grade is not, since with the band off this scene still leaves 0 clear)
 await scene({ type: 'log', params: { cut: 180, k: 0 } });
 for (const alpha of [1, 0.85]) await pair(`log, u 0.4, x20 about -0.4, opacity ${alpha}`, 0.4, [-0.4, 0], 20, alpha, true, { lp: true, clear: true });
 {
   const at1 = info['log, u 0.4, x20 about -0.4, opacity 1'].lp, at85 = info['log, u 0.4, x20 about -0.4, opacity 0.85'].lp;
-  ok('log, u 0.4, x20 about -0.4: at opacity 0.85 the whole plane\'s mesh keeps the triangles that reach the key\'s band (fewer left out than at 1)', !!at1 && !!at85 && at85.left < at1.left, { at1, at85 });
+  ok('log, u 0.4, x20 about -0.4: at opacity 0.85 the whole plane\'s mesh keeps the triangles that reach the key\'s band (fewer left out than at 1)',
+    !!at1 && !!at85 && at85.left < at1.left, { at1, at85 });
 }
 // (a grid about a copy of a singular point modulo the map's period: sin then the log, the glide into the log at u 0.4,
-// x20 about the picture of 0, whose points come from beside each kπ; the grids about the map's own singular points lie
-// at 0 and ±π, each grid's centre is a copy kπ, one of them past those (|k| ≥ 2; without the copies, 0 and ±π alone))
+// x20 about the picture of 10⁻³ (beside 0's), whose points come from beside each kπ; the grids about the map's own
+// singular points lie at 0 and ±π, each grid's centre is a copy kπ, one of them past those (|k| ≥ 2; without the
+// copies, 0 and ±π alone))
 await scene([{ type: 'sin', params: {} }, { type: 'log', params: { cut: 180, k: 0 } }]);
 {
-  const w = need(await ev("__cmwEval('cpuMap', { mode: 1, base: 0, hi: 2, t: 0.4 }, [[1e-3, 0]])[0]"), 'the picture of 0');
-  const name = 'sin then log, u 0.4, x20 about the picture of 0';
+  const w = need(await ev("__cmwEval('cpuMap', { mode: 1, base: 0, hi: 2, t: 0.4 }, [[1e-3, 0]])[0]"), 'the picture of 1e-3');
+  const name = 'sin then log, u 0.4, x20 about the picture of 1e-3';
   await pair(name, 0.4, w, 20, 1, true, { lp: true, clear: true, from: 1 });
-  const ks = ((info[name].lp || {}).cs || []).map(([x, y]) => ({ k: Math.round(x / Math.PI), off: Math.hypot(x - Math.round(x / Math.PI) * Math.PI, y) }));
-  ok(`${name}: each log-polar grid is about a copy kπ of a singular point, one past 0 and ±π`, ks.length >= 1 && ks.every((q) => q.off < 1e-6) && ks.some((q) => Math.abs(q.k) >= 2), ks);
+  const kOf = ([x, y]) => { const k = Math.round(x / Math.PI); return { k, off: Math.hypot(x - k * Math.PI, y) }; };
+  const ks = ((info[name].lp || {}).cs || []).map(kOf);
+  ok(`${name}: each log-polar grid is about a copy kπ of a singular point, one past 0 and ±π`,
+    ks.length >= 1 && ks.every((q) => q.off < 1e-6) && ks.some((q) => Math.abs(q.k) >= 2), ks);
 }
 // (guards, √ zoomed out about the picture of its branch point at 0, x1 and x2: no log-polar grid drawn there either,
 // and no pixel left clear)
