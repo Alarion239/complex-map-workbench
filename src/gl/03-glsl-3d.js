@@ -1148,7 +1148,7 @@ vec3 cueTint(vec3 c, float s) {
   return clamp(mat3(4.0767416621, -1.2684380046, -0.0041960863, -3.3077115913, 2.6097574011, -0.7034186147,
                     0.2309699292, -0.3413193965, 1.7076147010) * (l * l * l), 0.0, 1.0);
 }` : 'vec2 landW(vec2 z) { return mapF(z); }'}
-${carry === true || sheet ? `// G at vZ, or at vZq where the two are a branch's jump apart (LAND_JUMP)
+${carry === true || sheet ? glsl`// G at vZ, or at vZq where the two are a branch's jump apart (LAND_JUMP)
 vec2 landWq() {
   vec2 w = landW(vZ);
   if (vZq == vZ) return w;
