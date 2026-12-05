@@ -20,7 +20,8 @@ const goOk = async (url) => { if (!(await go(url))) throw new Error('no load eve
 const LINK_MS = 1500;
 const progs = () => ev('GLR.landProgs().map((x) => x.split(" "))');
 await view(1200, 800, false, false);
-const late = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${LINK_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') });
+const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'lib', 'late_links_kit.js'));
+const late = await installLateLinks(send, LINK_MS);
 try {
   const ns = `invup${Date.now()}`;
   const state = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 90 },
