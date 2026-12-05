@@ -522,22 +522,32 @@
     // their chords' is cut in four at its edges' midpoints, the points a neighbour left whole draws there too (its L 2
     // template's, mapped on the GPU), and below that an edge is split at its midpoint while the midpoint's image strays
     // more than tol from its chord's, decided once per edge (mids, keyed by its ends), so the two pieces that share an
-    // edge split it alike and no crack opens between them. A piece with all three edges split is cut in four, with one or two
+    // edge split it alike and no crack opens between them; a piece of a mesh edge is split only when every cell on it is
+    // refined (the cells refined are decided first, then cut). A piece with all three edges split is cut in four, with one or two
     // in two or three (the split edges' midpoints joined to the opposite corner, or to each other and a corner); with
     // none, it is fanned from its centroid in three while the centroid's image strays more than tol. A piece made at
     // depth d splits new edges while d < SV_FIX_DEPTH (a piece must still follow an edge split before). A point is [x, y,
-    // w, id]: its source, its image and its number (a mesh vertex's index, then one past the last for each midpoint and
-    // centroid)
+    // w, id, E]: its source, its image, its number (a mesh vertex's index, then one past the last for each midpoint and
+    // centroid) and the mesh edge it was made on (ekey), -1 for a vertex or a point inside a cell
     const mids = new Map();
     let nid = nv;
+    const ekey = (i, j) => (i < j ? i * 67108864 + j : j * 67108864 + i);
+    // (how far image w strays from the mean of the points' images)
+    const strays = (w, ...pts) => Math.hypot(w.re - pts.reduce((a, x) => a + x[2].re, 0) / pts.length, w.im - pts.reduce((a, x) => a + x[2].im, 0) / pts.length);
+    // (the cells refined, decided before any is cut: inR; cellsOf, a mesh edge's cells, by ekey)
+    const inR = new Uint8Array(nt), cellsOf = new Map();
+    // (whether point p lies on the mesh's edge E: a midpoint made on it, or one of its ends)
+    const onE = (p, E) => p[4] === E || (p[3] < nv && (p[3] === Math.floor(E / 67108864) || p[3] === E % 67108864));
     const midOf = (p, q, lim) => {
-      const key = p[3] < q[3] ? p[3] * 67108864 + q[3] : q[3] * 67108864 + p[3];
+      const key = ekey(p[3], q[3]);
       if (mids.has(key)) return mids.get(key);
+      // (a piece of a mesh edge is split only when every cell on that edge is refined: a cell left whole draws it straight)
+      const E = p[4] >= 0 && onE(q, p[4]) ? p[4] : q[4] >= 0 && onE(p, q[4]) ? q[4] : -1;
       let m = null;
-      if (lim > 0 && tolBudget > 0) {
+      if (lim > 0 && tolBudget > 0 && (E < 0 || cellsOf.get(E).every((t) => inR[t]))) {
         const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, w = F(C(mx, my));
         tolBudget--;
-        if (ok(w.re, w.im) && Math.hypot(w.re - (p[2].re + q[2].re) / 2, w.im - (p[2].im + q[2].im) / 2) > tol) m = [mx, my, w, nid++];
+        if (ok(w.re, w.im) && strays(w, p, q) > tol) m = [mx, my, w, nid++, E];
       }
       mids.set(key, m);
       return m;
@@ -546,35 +556,39 @@
     // mids0, as both cells on it ask)
     const mids0 = new Map();
     const edge0 = (p, q) => {
-      const key = p[3] < q[3] ? p[3] * 67108864 + q[3] : q[3] * 67108864 + p[3];
+      const key = ekey(p[3], q[3]);
       let e = mids0.get(key);
       if (!e) {
         const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, w = F(C(mx, my));
         tolBudget--;
         const fin = ok(w.re, w.im);
-        e = { m: fin ? [mx, my, w, nid++] : null, far: fin && Math.hypot(w.re - (p[2].re + q[2].re) / 2, w.im - (p[2].im + q[2].im) / 2) > tol };
+        const dev = fin ? strays(w, p, q) : Infinity;
+        e = { m: fin ? [mx, my, w, nid++, key] : null, far: dev > tol, rel: dev <= 0.2 * Math.hypot(p[2].re - q[2].re, p[2].im - q[2].im) };
         mids0.set(key, e);
       }
       return e;
     };
     const rot = (a, k) => [a[k % 3], a[(k + 1) % 3], a[(k + 2) % 3]];
-    // (cell P, Q, R under the tolerance, its pieces into extra; false, nothing added, when it needs no split; wm: its
-    // centroid's image)
+    // (whether cell P, Q, R is refined: one of its edges' midpoints, or its centroid (image wm), strays more than tol,
+    // and each edge's midpoint passes the midpoint test as the centroid did (within 0.2 of its chord: a cell that bends
+    // that much at an edge, near a pole, is left as it is, else its pieces would reach far along that bend)
+    const tolNeed = (P, Q, R, wm) => {
+      const e = [edge0(P, Q), edge0(Q, R), edge0(R, P)];
+      const far = ok(wm.re, wm.im) && strays(wm, P, Q, R) > tol;
+      return (far || e.some((x) => x.far)) && e.every((x) => x.m && x.rel);
+    };
+    // (refined cell P, Q, R's pieces into extra)
     const tstack = [];
-    function* tolCell(P, Q, R, wm) {
+    function* tolCell(P, Q, R) {
       tstack.length = 0;
-      tstack.push([P, Q, R, 0, wm]);
-      let split = false;
+      tstack.push([P, Q, R, 0, null]);
       while (tstack.length) {
         const [p, q, r, d, w0] = tstack.pop(), lim = SV_FIX_DEPTH - d;
         if (d === 0) {
           // (the cell itself: cut in four at its edges' midpoints, where a neighbour left whole has them too (its L 2
-          // template's), when one of them or its centroid strays more than tol)
-          const e = [edge0(p, q), edge0(q, r), edge0(r, p)];
-          const far = ok(w0.re, w0.im) && Math.hypot(w0.re - (p[2].re + q[2].re + r[2].re) / 3, w0.im - (p[2].im + q[2].im + r[2].im) / 3) > tol;
-          if (!(far || e.some((x) => x.far)) || e.some((x) => !x.m)) return false;
-          tstack.push([p, e[0].m, e[2].m, 1, null], [e[0].m, q, e[1].m, 1, null], [e[2].m, e[1].m, r, 1, null], [e[0].m, e[1].m, e[2].m, 1, null]);
-          split = true;
+          // template's))
+          const e = [edge0(p, q).m, edge0(q, r).m, edge0(r, p).m];
+          tstack.push([p, e[0], e[2], 1, null], [e[0], q, e[1], 1, null], [e[2], e[1], r, 1, null], [e[0], e[1], e[2], 1, null]);
           continue;
         }
         let v = [p, q, r], m = [midOf(p, q, lim), midOf(q, r, lim), midOf(r, p, lim)];
@@ -584,7 +598,7 @@
           let w = w0, far = false;
           if (lim > 0 && tolBudget > 0) {
             if (!w) { w = F(C(cx, cy)); tolBudget--; }
-            far = ok(w.re, w.im) && Math.hypot(w.re - (p[2].re + q[2].re + r[2].re) / 3, w.im - (p[2].im + q[2].im + r[2].im) / 3) > tol;
+            far = ok(w.re, w.im) && strays(w, p, q, r) > tol;
           }
           if (!far) { extra.push(p[0], p[1], q[0], q[1], r[0], r[1]); continue; }
           const c = [cx, cy, w, nid++];
@@ -598,11 +612,11 @@
           if (n === 1) tstack.push([v[0], m[0], v[2], d + 1, null], [m[0], v[1], v[2], d + 1, null]);
           else tstack.push([v[0], m[0], m[1], d + 1, null], [m[0], v[1], m[1], d + 1, null], [v[0], m[1], v[2], d + 1, null]);
         }
-        split = true;
         if (due()) { yield; t0 = performance.now(); }
       }
-      return split;
     }
+    const pt = (i) => [SRC[2 * i], SRC[2 * i + 1], C(W[2 * i], W[2 * i + 1]), i, -1];
+    const refined = [];
     // with the view's box, two passes: the cells whose image meets it, then the rest, so the budgets go first to what
     // the view shows
     for (let pass = vb ? 0 : 1; pass < 2; pass++) for (let t = 0; t < nt; t++) {
@@ -618,8 +632,8 @@
         const e = Math.max(Math.hypot(ax - bx, ay - by), Math.hypot(bx - cx, by - cy), Math.hypot(cx - ax, cy - ay));
         const wm = F(C((SRC[2 * a] + SRC[2 * b] + SRC[2 * c]) / 3, (SRC[2 * a + 1] + SRC[2 * b + 1] + SRC[2 * c + 1]) / 3));
         bad = !(Math.hypot(wm.re - (ax + bx + cx) / 3, wm.im - (ay + by + cy) / 3) <= 0.2 * e);
-        // (a cell the midpoint test passes, in the view: the tolerance's)
-        if (!bad && tol && seen && tolBudget > 0) flags[t] = (yield* tolCell([SRC[2 * a], SRC[2 * a + 1], C(ax, ay), a], [SRC[2 * b], SRC[2 * b + 1], C(bx, by), b], [SRC[2 * c], SRC[2 * c + 1], C(cx, cy), c], wm)) ? 1 : 0;
+        // (a cell the midpoint test passes, in the view: the tolerance's, cut below once every such cell is decided)
+        if (!bad && tol && seen && tolBudget > 0 && tolNeed(pt(a), pt(b), pt(c), wm)) { inR[t] = 1; refined.push(t); }
       }
       if (bad) {
         flags[t] = 1;
@@ -627,6 +641,10 @@
         else flags[t] = 0;
       }
       if (due()) { yield; t0 = performance.now(); }
+    }
+    if (refined.length) {
+      for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) { const E = ekey(T[3 * t + k], T[3 * t + (k + 1) % 3]), l = cellsOf.get(E); if (l) l.push(t); else cellsOf.set(E, [t]); }
+      for (const t of refined) { flags[t] = 1; yield* tolCell(pt(T[3 * t]), pt(T[3 * t + 1]), pt(T[3 * t + 2])); }
     }
     return { flags, extra: new Float32Array(extra), trouble, keepFailed };
   }
@@ -650,16 +668,22 @@
   // The steps view's fix-up is also held to the left pane's pixels: inside the view a quarter wider, a cell's edges and
   // centroid are split while their images stray more than SV_FIX_PX device px from their chords', down to SV_FIX_DEPTH,
   // from its own SV_FIX_BUDGET evaluations, so a colour's contours do not kink at the mesh's cells (#3124; fixGen's
-  // tolCell); the pixel's size at the view's scale rounded up to a power of 2, so a zoom within an octave keeps the
-  // fix-up (svFixPx: SV_FIX_PX, a test hook's to change; 0: none)
+  // tolCell); the pixel's size at the view's scale rounded up to a power of 2, and the box kept while the view stays in
+  // it, so a small pan or a zoom in within the octave keeps the fix-up (svFixTol; svFixPx: SV_FIX_PX, a test hook's to
+  // change; 0: none)
   let svFixWant = null;
   const SV_FIX_PX = 0.5, SV_FIX_DEPTH = 3, SV_FIX_BUDGET = 100000;
   let svFixPx = SV_FIX_PX;
-  // the steps view's tolerance for fixGen: {t, box} in the left pane's image units, or null
+  // the steps view's tolerance for fixGen: {t, box} in the left pane's image units, or null. The box is the view a
+  // quarter wider each way when it is made, and kept (svFixKept) while the view stays inside it and t is the same, so a
+  // pan or zoom that keeps the view inside it keeps the fix-up
+  let svFixKept = null;
   const svFixTol = () => {
     if (!(svFixPx > 0) || !paneL) return null;
-    const v = paneL.view, hw = 0.625 * paneL.w / v.s, hh = 0.625 * paneL.h / v.s;
-    return { t: svFixPx / Math.pow(2, Math.ceil(Math.log2(v.s * paneL.dpr))), box: { x0: v.cx - hw, x1: v.cx + hw, y0: v.cy - hh, y1: v.cy + hh } };
+    const v = paneL.view, t = svFixPx / Math.pow(2, Math.ceil(Math.log2(v.s * paneL.dpr))), hw = 0.5 * paneL.w / v.s, hh = 0.5 * paneL.h / v.s, k = svFixKept;
+    if (k && k.t === t && v.cx - hw >= k.box.x0 && v.cx + hw <= k.box.x1 && v.cy - hh >= k.box.y0 && v.cy + hh <= k.box.y1) return k;
+    svFixKept = { t, box: { x0: v.cx - 1.25 * hw, x1: v.cx + 1.25 * hw, y0: v.cy - 1.25 * hh, y1: v.cy + 1.25 * hh } };
+    return svFixKept;
   };
   function svWantFix(F, map, shapes, keepFailed) {
     const key = mapKeyOf(map), ids = shapes.map((x) => x.id).join(','), tolV = svFixTol(), tol = tolV ? tolV.t + '|' + Object.values(tolV.box).join(',') : 0;
