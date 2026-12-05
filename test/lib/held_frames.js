@@ -19,6 +19,12 @@
 //   with the pane's camera then and the glide's record of that frame as __heldAt[tag] = { v, g }; true when they did;
 // - snap(tag): canvasL's pixels kept now, as grab keeps them, without waiting for a still frame (a frame read while it
 //   changes, a mesher's job running);
+// - watchFirst(tag, until, extra = 'null'): a page script to run in the same evaluation as the change it watches,
+//   before it, so that its first animation frame runs before the frame the change asks for: from then on, the first
+//   animation frame at which until (a page expression) is true keeps canvasL's pixels as __heldPx[tag] and { v: extra's
+//   value } as __firstAt[tag] (null until that frame), the frame a wait on until would have read;
+// - apartPx(a, b, tol, rows = 0): the pixels of two kept frames more than tol levels apart (largest channel, RGB), and
+//   of them those in canvasL's first rows rows: { apart, rows }; null when either is missing or their sizes differ;
 // - compare(a, b): two kept frames' difference (test/lib/pixel_diff.js's pixelDiff, as sameAway's and compareKept's), each pixel's largest channel difference (RGB, 0..255): the share of the
 //   pixels more than DIFF_TOL apart (frac), the largest (max) and the mean (mean); and each frame's mean luminance
 //   (lum, Rec. 601 weights) and mean alpha (alpha); win { x: [x0, x1], y: [y0, y1] } (fractions of the pane): only
@@ -210,6 +216,16 @@
     return false;
   };
   const snap = (tag) => ev(`(() => { ${PIXELS} ${KEEP(tag)} return true; })()`, PIXEL_READ_MS);
+  const watchFirst = (tag, until, extra = 'null') => `(() => { const tag = ${JSON.stringify(tag)}; (window.__firstAt || (window.__firstAt = {}))[tag] = null;
+    const tick = () => { if (!(${until})) { requestAnimationFrame(tick); return; }
+      ${PIXELS} g[tag] = d;
+      window.__firstAt[tag] = { v: ${extra} }; };
+    requestAnimationFrame(tick); })();`;
+  const apartPx = (a, b, tol, rows = 0) => ev(`(() => { const A = (window.__heldPx || {})[${JSON.stringify(a)}], B = (window.__heldPx || {})[${JSON.stringify(b)}];
+    if (!A || !B || A.length !== B.length) return null;
+    const W = document.getElementById('canvasL').width; let apart = 0, top = 0;
+    for (let i = 0; i < A.length; i += 4) if (Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2])) > ${tol}) { apart++; if (i / 4 < ${rows} * W) top++; }
+    return { apart, rows: top }; })()`, PIXEL_READ_MS);
   const wordsOff = () => ev(`(() => { const p = CanvasRenderingContext2D.prototype; for (const k of ['fillText', 'strokeText']) { const g = p[k]; p[k] = function (...a) { if (this.canvas.id !== 'canvasL') return g.apply(this, a); }; } return 1; })()`);
   const kept = {};
   const keep = async (tag) => {
@@ -455,5 +471,5 @@ ${REF}`;
     if (!r || r.__exc !== undefined) return { error: r && r.__exc, n: 0, pass: false };
     return Object.assign(r, { pass: r.n >= minN && r.over <= maxOver });
   };
-  return { hold, UNHELD, grab, snap, compare, wordsOff, keep, compareKept, sameAway, fade, judge, JUDGE_TOL, JUDGE_MIN_N, JUDGE_OVER, globeJudge, GLOBE_MIN_N, edgeRuns, refOf, gridOver, outlines, GI_REF, DIFF_TOL };
+  return { hold, UNHELD, grab, snap, watchFirst, apartPx, compare, wordsOff, keep, compareKept, sameAway, fade, judge, JUDGE_TOL, JUDGE_MIN_N, JUDGE_OVER, globeJudge, GLOBE_MIN_N, edgeRuns, refOf, gridOver, outlines, GI_REF, DIFF_TOL };
 })()
