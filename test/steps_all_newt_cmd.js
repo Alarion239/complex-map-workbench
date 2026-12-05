@@ -20,6 +20,9 @@
 //    u -> 1. Keyed by w₃ at every u, the Cayley homotopy's pole pulled back through Joukowski would put Joukowski's other
 //    sheet in front outside an ellipse (19 % of the pane). The frame is frozen nearer w₁ than steps_all_key's (the
 //    polynomial's homotopy moves the colour's contours fast near u = 0: 4.4 % of the pane at x 1.0054, its lines alone);
+//  - into a plane whose step has no inverse plan of its own: [Cayley, Γ] Inside a disc of plane z, the frame just short
+//    of w₂ (u past ARRIVE_U) is the inverse pass's and w₂ at rest on all but ARRIVE_MAX of the pane: that plane's key is
+//    the window alone, so the span's key's points (Cayley's pole) fade out by u = 1 as a step's glide's own poles do;
 //  - no carried frame between the planes: every frame a glide of [1 z, z⁵ + z] draws between them is the inverse pass's;
 //  - the globe: [1 z, z⁵ + z] all at once on the globe is drawn by the path [z⁵ + z]'s glide a step at a time takes there;
 //  - controls that keep the carried meshes, each with its reason: [1 z, Γ] (Everywhere under a Newton inverse with
@@ -51,16 +54,16 @@ const START_WAIT = 30000, GLIDE_WAIT = 180000, DRAWN_WAIT = 120000;   // ms
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
 const rec = () => ev('(() => { const q = __cmwSteps(); return { x: q.x, all: q.all, mode: q.between && q.between.mode, rec: q.glide && { all: q.glide.all, u: q.glide.u, path: q.glide.path, reason: q.glide.reason, ops: q.glide.ops } }; })()');
 const globeRec = () => ev('(() => { const q = __cmwSteps(), g = __cmwSvGlobe(0, 0); return { x: q.x, all: q.all, mode: q.between && q.between.mode, surf: q.surf, globe: { path: g.path, u: g.u } }; })()');
-const open = async (steps, s, homAll, surf = 'plane') => {
+const open = async (steps, s, homAll, surf = 'plane', shapes = [], scope = 'all') => {
   const ns = 'svan' + Date.now();
-  const st = { v3: true, v4: true, v5: true, v6: true, alpha: 1, shapes: [], steps, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s }, homAll };
+  const st = { v3: true, v4: true, v5: true, v6: true, alpha: 1, shapes, steps, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s }, homAll };
   await go(`http://localhost:${PORT}/gl-helpers.html`); await settled({ panes: false });
   await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(st))}); 1`);
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
   await settled({ max: START_WAIT, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
   await adopted();
   await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), 1`);
-  await ev(`__cmwSteps({ scope: 'all', surf: '${surf}', go: 0, now: true })`); await settled({});
+  await ev(`__cmwSteps({ scope: '${scope}', surf: '${surf}', go: 0, now: true })`); await settled({});
   await ev('__cmwSteps({ T: 0 })'); await settled({});
   return ev('__cmwSteps().planes.length - 1');
 };
@@ -79,19 +82,26 @@ const frozenPast = async (from, to, x, fine = null) => {
   return rec();
 };
 const inverse = (g) => g.all && g.mode === 3 && !!g.rec && g.rec.all && g.rec.path === 'inverse';
-// a frame of a glide held on the frozen clock, kept as tag once two reads STILL_MS apart are one picture (no pixel over
-// DIFF_TOL apart): the frozen clock still moves x by about 1e-11 a frame, and a frame through a Newton op redrawn there
-// differs from the last by a level of a channel at a few pixels, a step's glide as a span's, so grab's two equal reads
-// never come
-const STILL_MS = 150;
+// a frame of a glide held on the frozen clock, kept as tag once it and the frame STILL_FRAMES glide frames later are one
+// picture (no pixel over DIFF_TOL apart): the frozen clock still moves x by about 1e-11 a frame, and a frame through a
+// Newton op redrawn there differs from the last by a level of a channel at a few pixels, a step's glide as a span's, so
+// grab's two equal reads never come. A glide frame drawn is a new glide record (__cmwSteps().glide, a new object for each,
+// as tools/glide_frames.js reads them), counted on the page's animation frames
+const STILL_FRAMES = 2;
+const glideFrames = `(() => { if (!window.__anGf) { const G = window.__anGf = { n: 0, rec: null }; const raf = window.__rafOrig || requestAnimationFrame.bind(window);
+  const tick = () => { const g = __cmwSteps().glide; if (g && g !== G.rec) { G.n++; G.rec = g; } raf(tick); }; raf(tick); } return window.__anGf.n; })()`;
 const still = async (tag) => {
-  await snap(tag + '~'); await new Promise((r) => setTimeout(r, STILL_MS)); await snap(tag);
+  const n0 = await ev(glideFrames);
+  await snap(tag + '~');
+  await settled({ max: DRAWN_WAIT, until: `${glideFrames} >= ${n0 + 1 + STILL_FRAMES} && ${drawn}`, only: true });
+  await snap(tag);
   const d = await compare(tag + '~', tag);
   return !!d && d.frac === 0;
 };
 // a still frame of the colour layer alone (the glide's tile, a chip over the plane, hidden), as steps_all_key grabs
 const tileHidden = (on) => ev(`(() => { let s = document.getElementById('qaNoTile'); if (!s) { s = document.createElement('style'); s.id = 'qaNoTile'; document.head.append(s); } s.textContent = ${on} ? '#svTile{visibility:hidden!important}' : ''; return 1; })()`);
-const stillBare = async (tag) => { await ev('__cmwSteps({ bare: true })'); await tileHidden(true); await settled({ max: DRAWN_WAIT, until: drawn }); const r = await still(tag); await tileHidden(false); await ev('__cmwSteps({ bare: false })'); return r; };
+// (rest: a plane at rest, which draws no glide frames: grab's two equal reads)
+const stillBare = async (tag, rest = false) => { await ev('__cmwSteps({ bare: true })'); await tileHidden(true); await settled({ max: DRAWN_WAIT, until: drawn }); const r = rest ? await grab(tag) : await still(tag); await tileHidden(false); await ev('__cmwSteps({ bare: false })'); return r; };
 // the left pane's specks now (tools/glide_frames.js's count, on the pane's full canvas)
 const specks = async () => { await ev(CAP); return ev('(__gf.fr = [], __gf.prev = null, __gf.grab(false), __gf.fr[0].specks)'); };
 await view(1200, 800, false, false);
@@ -133,6 +143,18 @@ for (const c of SAME) for (const u of SAME_U) {
   ok(`${c.name}: the frame short of the last plane is the inverse pass's`, inverse(g) && g.x < n, g);
   ok(`${c.name}: it is the plane at rest (at most ${ARRIVE_MAX * 100} % of the pane apart)`, !!d && d.frac <= ARRIVE_MAX, info[`${c.name} arrive`]);
 }
+// ---- into a plane with no inverse plan of its own, Inside regions ----
+{
+  const n = await open([CAYLEY, { type: 'gamma', params: {}, on: true }], 90, true, 'plane', [{ id: 'd1', kind: 'disc', c: [0, 0], r: 1, visible: true }], 'in');
+  await rest(n);
+  ok('[Cayley, Γ] Inside regions: w₂ at rest settles', await grab('RG'), null);
+  const g = await frozenPast(0, n, NEAR_END * n, ARRIVE_U * n);
+  ok('[Cayley, Γ] Inside regions: the frame short of w₂ is the inverse pass\'s', inverse(g) && g.x < n, g);
+  ok('[Cayley, Γ] Inside regions: the frame short of w₂ holds still', await still('EG'), null);
+  const d = await compare('EG', 'RG');
+  info.gammaIn = { g, frac: d && d.frac };
+  ok(`[Cayley, Γ] Inside regions: it is w₂ at rest (at most ${ARRIVE_MAX * 100} % of the pane apart)`, !!d && d.frac <= ARRIVE_MAX, info.gammaIn);
+}
 // ---- every zoom, and downward, at the phone's view ----
 await view(PHONE[0], PHONE[1], false, true);
 {
@@ -149,7 +171,7 @@ await view(PHONE[0], PHONE[1], false, true);
 {
   const n = await open(DOWN, DOWN_S, true);
   await rest(1);
-  ok('down: w₁ at rest holds still', await stillBare('R1'), null);
+  ok('down: w₁ at rest holds still', await stillBare('R1', true), null);
   const g = await frozenPast(n, 1, 1 + DOWN_NEAR_X, 1 + DOWN_FINE_X);
   ok(`down: the glide from w₃ is frozen short of w₁, the inverse pass's`, inverse(g) && g.x < 1 + DOWN_FINE_X && g.x > 1, g);
   ok('down: its frame holds still', await stillBare('D'), null);
