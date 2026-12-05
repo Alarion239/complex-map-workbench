@@ -387,13 +387,12 @@ const NatPaths = (() => {
   const rationalNat = (P, Q, f) => ratPath(P, Q, f);
   const polyNat = (co, f) => ratPath(co, [C(1, 0)], f);
   // the exponential's zoom path about 0 (exp′ 0 = 1) and the logarithm's, the reverse family. exp's is z itself below
-  // EXP_T0, under the u of every glide frame the steps view draws (SV_REST_U, at least 2^-23), as are its GLSL
-  // (Funcs.EXP_T0) and its inverse ops (Inverse.homOps): a glide's first frames are drawn by the same programs as the
-  // rest of it
-  const EXP_T0 = 1e-7;
+  // EXP_T0, as is its GLSL (Funcs.EXP_T0); its inverse ops (Inverse.homOps) keep the zoom's there, at t = 1e-20, the
+  // program of the glide's other frames. (e^{tz} - 1)/t as z (e^{tz} - 1)/(tz), with no cancellation at small t
+  const EXP_T0 = 1e-6;
   const expHom = (t) => {
     if (t < EXP_T0) return (z) => z;
-    return (z) => CX.add(CX.scale(CX.sub(CX.exp(CX.scale(z, t)), C(1, 0)), 1 / t), C(t, 0));
+    return (z) => CX.add(CX.mul(z, CX.expm1Over(CX.scale(z, t))), C(t, 0));
   };
   const expHomTex = (v = 'z') => ({ tex: $t('the zoom homotopy $H_t(%{v})=(e^{t%{v}}-1)/t+t$ for $0<t\\le 1$, $H_0(%{v})=%{v}$', { v }) });
   const logHom = (th, k) => (t) => {

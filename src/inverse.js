@@ -2076,10 +2076,13 @@ const Inverse = (() => {
       return { ok: true, ops: [aff(ONE, neg(nd.c)), opRootPow(sv, PI, 0, (z) => CX.pow(z, sv, PI, 0)), aff(exp(scale(nd.la, t)), scale(nd.c, 1 - t))] };
     }
     // the exponential's zoom (e^{tz} - 1)/t + t: e^u - 1 between two affine maps (EXPM1), with no offset of order 1/t, which
-    // would round the first frames' points to cells in float32; z itself below NatPaths.EXP_T0 (t_inverse checks that)
+    // would round the first frames' points to cells in float32. Below t = 1e-6 the homotopy is the identity (NatPaths'
+    // expHom, the GLSL's chain homotopy): there the same ops at t = 1e-20, which differ from the identity by the
+    // homotopy's own + 1e-20 and, for |z| up to 1e12, by less than float32's precision, so that a glide's first frames
+    // and the end of a part whose next sub-step is exp draw with the program of the glide's other frames
     if (id === 'exp' || (nat && nat.kind === 'exp')) {
-      if (t < 1e-7) return { ok: true, ops: [] };
-      return { ok: true, ops: [aff(T, ZERO), opExpm1(), aff(C(1 / t, 0), T)] };
+      const s = t < 1e-6 ? 1e-20 : t, S = C(s, 0);
+      return { ok: true, ops: [aff(S, ZERO), opExpm1(), aff(C(1 / s, 0), S)] };
     }
     if (nat && nat.kind === 'zoom' && ['sin', 'sinh', 'tan', 'tanh', 'arcsin', 'arsinh', 'arctan', 'artanh'].includes(nat.fn)) {
       return { ok: true, ops: [aff(T, ZERO), ...own.ops, aff(C(1 / t, 0), ZERO)] };
