@@ -1279,7 +1279,7 @@
   const SV_CARRY_L = 2;
   // the ring's mesh (shapeGPU at the ring's base, over its own box; no strokes: the ring has no edge drawn); a polar
   // ring's, svPolarGPU
-  const svRingGPU = (ring) => (ring.polar ? svPolarGPU(ring) : shapeGPU(ring, { base: SV_RING_BASE, lines: false, win: { x0: ring.c[0] - ring.r2, x1: ring.c[0] + ring.r2, y0: ring.c[1] - ring.r2, y1: ring.c[1] + ring.r2 } }));
+  const svRingGPU = (ring) => (ring.polar ? svPolarGPU(ring) : shapeGPU(ring, { base: SV_RING_BASE * svMeshScale, lines: false, win: { x0: ring.c[0] - ring.r2, x1: ring.c[0] + ring.r2, y0: ring.c[1] - ring.r2, y1: ring.c[1] + ring.r2 } }));
   // The polar annulus's mesh: cells uniform in log r and in angle about its centre c (SV_POLAR_NT a turn, as many a
   // radian of log r), the points the view needs from where the map pulls in what lies very near c or very far from it
   // (a logarithm's points down to e^-|w| / u, a glide's straight line's out to |w| / (1 - u)): every cell is about as
@@ -1308,7 +1308,7 @@
   // the two overlap along the edge, the ring's drawn behind there (SV_POLAR_BEHIND).
   // svPolarShare: the radius rho about the ring's centre (0: none)
   function svPolarShare(ring) {
-    const w = clipWin, h = Math.max(w.x1 - w.x0, w.y1 - w.y0) / 80, rho = h * SV_POLAR_NT / (2 * Math.PI) - h;
+    const w = clipWin, h = Math.max(w.x1 - w.x0, w.y1 - w.y0) / (80 * svMeshScale), rho = h * SV_POLAR_NT * svMeshScale / (2 * Math.PI) - h;
     return { h, rho: ring.sing && ring.r1 < rho - h ? rho : 0 };
   }
   // the whole plane's mesh r's skip flags under the polar ring: {skip, extra}, extra those of its fix-up fx's refined
@@ -1350,7 +1350,7 @@
     let r = svPolarRes.get(ring.id);
     if (r) { svPolarRes.delete(ring.id); svPolarRes.set(ring.id, r); return r; }
     if (!GLR.ok) return null;
-    const NT = SV_POLAR_NT, d = 2 * Math.PI / NT, NR = Math.max(1, Math.ceil(Math.log(ring.r2 / ring.r1) / d)), dl = Math.log(ring.r2 / ring.r1) / NR;
+    const NT = SV_POLAR_NT * svMeshScale, d = 2 * Math.PI / NT, NR = Math.max(1, Math.ceil(Math.log(ring.r2 / ring.r1) / d)), dl = Math.log(ring.r2 / ring.r1) / NR;
     const out = svPolarMesh(ring.c, ring.r1, dl, NR, -Math.PI + SV_POLAR_EPS, (2 * Math.PI - 2 * SV_POLAR_EPS) / NT, NT);
     r = { meshRes: GLR.createMesh(out), NR, NT, dl };
     svPolarBuilds++;
@@ -1475,7 +1475,7 @@
   }
   // a carried shape's tessellated mesh (shapeGPU; the whole plane's at 80 base cells a side, not 140: it has no edge
   // to draw)
-  const svCarryGPU = (x) => shapeGPU(x, x === SV_ALL ? { base: 80 } : undefined);
+  const svCarryGPU = (x) => shapeGPU(x, x === SV_ALL ? { base: 80 * svMeshScale } : undefined);
   // The carried meshes of a chain with a step whose glide has no inverse plan (Inverse.homOps of its homotopy fails:
   // its frames, and those of the glides after it, draw svCarryRegions): built, and their carried colour's textures
   // reserved, by the idle job, so the first frame of such a glide builds and allocates nothing. svMeshNext: the key of
