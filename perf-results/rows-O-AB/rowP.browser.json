@@ -1,0 +1,634 @@
+{
+ "file": "steps_glide_period_stop_cmd.js",
+ "ms": 14293,
+ "out": {
+  "pass": true,
+  "fails": [],
+  "info": {
+   "×1, Opacity 100 %, x 1.3": {
+    "terms": {
+     "path": "inverse",
+     "stops": 1,
+     "ms": 4.4
+    },
+    "centre": {
+     "path": "inverse",
+     "stops": 0,
+     "ms": 6.7
+    },
+    "cmp": {
+     "frac": 0,
+     "max": 0,
+     "mean": 0,
+     "lum": [
+      123.8974,
+      123.8974
+     ],
+     "alpha": [
+      255,
+      255
+     ],
+     "px": 610560
+    }
+   },
+   "×1, Opacity 100 %, x 1.6": {
+    "terms": {
+     "path": "inverse",
+     "stops": 1,
+     "ms": 13.4
+    },
+    "centre": {
+     "path": "inverse",
+     "stops": 0,
+     "ms": 3.9
+    },
+    "cmp": {
+     "frac": 0,
+     "max": 0,
+     "mean": 0,
+     "lum": [
+      120.9181,
+      120.9181
+     ],
+     "alpha": [
+      255,
+      255
+     ],
+     "px": 610560
+    }
+   },
+   "×1, Opacity 100 %, x 1.9": {
+    "terms": {
+     "path": "inverse",
+     "stops": 1,
+     "ms": 3.1
+    },
+    "centre": {
+     "path": "inverse",
+     "stops": 0,
+     "ms": 11
+    },
+    "cmp": {
+     "frac": 0,
+     "max": 0,
+     "mean": 0,
+     "lum": [
+      120.4407,
+      120.4407
+     ],
+     "alpha": [
+      255,
+      255
+     ],
+     "px": 610560
+    }
+   },
+   "×1, Opacity 85 %, x 1.3": {
+    "terms": {
+     "path": "inverse",
+     "stops": 1,
+     "ms": 4.2
+    },
+    "centre": {
+     "path": "inverse",
+     "stops": 0,
+     "ms": 6
+    },
+    "cmp": {
+     "frac": 0,
+     "max": 0,
+     "mean": 0,
+     "lum": [
+      125.5503,
+      125.5503
+     ],
+     "alpha": [
+      255,
+      255
+     ],
+     "px": 610560
+    }
+   },
+   "×1, Opacity 85 %, x 1.6": {
+    "terms": {
+     "path": "inverse",
+     "stops": 1,
+     "ms": 12.1
+    },
+    "centre": {
+     "path": "inverse",
+     "stops": 0,
+     "ms": 9.4
+    },
+    "cmp": {
+     "frac": 0,
+     "max": 0,
+     "mean": 0,
+     "lum": [
+      121.8492,
+      121.8492
+     ],
+     "alpha": [
+      255,
+      255
+     ],
+     "px": 610560
+    }
+   },
+   "×1, Opacity 85 %, x 1.9": {
+    "terms": {
+     "path": "inverse",
+     "stops": 1,
+     "ms": 4.6
+    },
+    "centre": {
+     "path": "inverse",
+     "stops": 0,
+     "ms": 14.9
+    },
+    "cmp": {
+     "frac": 0,
+     "max": 0,
+     "mean": 0,
+     "lum": [
+      120.9988,
+      120.9988
+     ],
+     "alpha": [
+      255,
+      255
+     ],
+     "px": 610560
+    }
+   },
+   "×0.25, Opacity 100 %, x 1.3": {
+    "terms": {
+     "path": "inverse",
+     "stops": 1,
+     "ms": 5.5
+    },
+    "centre": {
+     "path": "inverse",
+     "stops": 0,
+     "ms": 6
+    },
+    "cmp": {
+     "frac": 0,
+     "max": 0,
+     "mean": 0,
+     "lum": [
+      118.7961,
+      118.7961
+     ],
+     "alpha": [
+      255,
+      255
+     ],
+     "px": 610560
+    }
+   },
+   "×0.25, Opacity 100 %, x 1.6": {
+    "terms": {
+     "path": "inverse",
+     "stops": 1,
+     "ms": 6
+    },
+    "centre": {
+     "path": "inverse",
+     "stops": 0,
+     "ms": 6.9
+    },
+    "cmp": {
+     "frac": 0,
+     "max": 0,
+     "mean": 0,
+     "lum": [
+      112.2195,
+      112.2195
+     ],
+     "alpha": [
+      255,
+      255
+     ],
+     "px": 610560
+    }
+   },
+   "×0.25, Opacity 100 %, x 1.9": {
+    "terms": {
+     "path": "inverse",
+     "stops": 1,
+     "ms": 3
+    },
+    "centre": {
+     "path": "inverse",
+     "stops": 0,
+     "ms": 6.9
+    },
+    "cmp": {
+     "frac": 0,
+     "max": 0,
+     "mean": 0,
+     "lum": [
+      110.083,
+      110.083
+     ],
+     "alpha": [
+      255,
+      255
+     ],
+     "px": 610560
+    }
+   },
+   "×0.25, Opacity 85 %, x 1.3": {
+    "terms": {
+     "path": "inverse",
+     "stops": 1,
+     "ms": 11.6
+    },
+    "centre": {
+     "path": "inverse",
+     "stops": 0,
+     "ms": 10.4
+    },
+    "cmp": {
+     "frac": 0,
+     "max": 0,
+     "mean": 0,
+     "lum": [
+      120.3925,
+      120.3925
+     ],
+     "alpha": [
+      255,
+      255
+     ],
+     "px": 610560
+    }
+   },
+   "×0.25, Opacity 85 %, x 1.6": {
+    "terms": {
+     "path": "inverse",
+     "stops": 1,
+     "ms": 4.5
+    },
+    "centre": {
+     "path": "inverse",
+     "stops": 0,
+     "ms": 15.3
+    },
+    "cmp": {
+     "frac": 0,
+     "max": 0,
+     "mean": 0,
+     "lum": [
+      113.5309,
+      113.5309
+     ],
+     "alpha": [
+      255,
+      255
+     ],
+     "px": 610560
+    }
+   },
+   "×0.25, Opacity 85 %, x 1.9": {
+    "terms": {
+     "path": "inverse",
+     "stops": 1,
+     "ms": 3.6
+    },
+    "centre": {
+     "path": "inverse",
+     "stops": 0,
+     "ms": 10.6
+    },
+    "cmp": {
+     "frac": 0,
+     "max": 0,
+     "mean": 0,
+     "lum": [
+      111.2795,
+      111.2795
+     ],
+     "alpha": [
+      255,
+      255
+     ],
+     "px": 610560
+    }
+   },
+   "×4, Opacity 100 %, x 1.3": {
+    "terms": {
+     "path": "inverse",
+     "stops": 1,
+     "ms": 7.4
+    },
+    "centre": {
+     "path": "inverse",
+     "stops": 0,
+     "ms": 2.5
+    },
+    "cmp": {
+     "frac": 0,
+     "max": 0,
+     "mean": 0,
+     "lum": [
+      131.9861,
+      131.9861
+     ],
+     "alpha": [
+      255,
+      255
+     ],
+     "px": 610560
+    }
+   },
+   "×4, Opacity 100 %, x 1.6": {
+    "terms": {
+     "path": "inverse",
+     "stops": 1,
+     "ms": 7.8
+    },
+    "centre": {
+     "path": "inverse",
+     "stops": 0,
+     "ms": 4
+    },
+    "cmp": {
+     "frac": 0,
+     "max": 0,
+     "mean": 0,
+     "lum": [
+      130.4055,
+      130.4055
+     ],
+     "alpha": [
+      255,
+      255
+     ],
+     "px": 610560
+    }
+   },
+   "×4, Opacity 100 %, x 1.9": {
+    "terms": {
+     "path": "inverse",
+     "stops": 1,
+     "ms": 4.9
+    },
+    "centre": {
+     "path": "inverse",
+     "stops": 0,
+     "ms": 2.4
+    },
+    "cmp": {
+     "frac": 0,
+     "max": 0,
+     "mean": 0,
+     "lum": [
+      130.569,
+      130.569
+     ],
+     "alpha": [
+      255,
+      255
+     ],
+     "px": 610560
+    }
+   },
+   "×4, Opacity 85 %, x 1.3": {
+    "terms": {
+     "path": "inverse",
+     "stops": 1,
+     "ms": 17.2
+    },
+    "centre": {
+     "path": "inverse",
+     "stops": 0,
+     "ms": 10.1
+    },
+    "cmp": {
+     "frac": 0,
+     "max": 0,
+     "mean": 0,
+     "lum": [
+      131.7851,
+      131.7851
+     ],
+     "alpha": [
+      255,
+      255
+     ],
+     "px": 610560
+    }
+   },
+   "×4, Opacity 85 %, x 1.6": {
+    "terms": {
+     "path": "inverse",
+     "stops": 1,
+     "ms": 12.6
+    },
+    "centre": {
+     "path": "inverse",
+     "stops": 0,
+     "ms": 9.1
+    },
+    "cmp": {
+     "frac": 0,
+     "max": 0,
+     "mean": 0,
+     "lum": [
+      131.05,
+      131.05
+     ],
+     "alpha": [
+      255,
+      255
+     ],
+     "px": 610560
+    }
+   },
+   "×4, Opacity 85 %, x 1.9": {
+    "terms": {
+     "path": "inverse",
+     "stops": 1,
+     "ms": 11.2
+    },
+    "centre": {
+     "path": "inverse",
+     "stops": 0,
+     "ms": 4.9
+    },
+    "cmp": {
+     "frac": 0,
+     "max": 0,
+     "mean": 0,
+     "lum": [
+      131.555,
+      131.555
+     ],
+     "alpha": [
+      255,
+      255
+     ],
+     "px": 610560
+    }
+   },
+   "×1 about 1.5 + 2.5i, Opacity 100 %, x 1.3": {
+    "terms": {
+     "path": "inverse",
+     "stops": 1,
+     "ms": 6.3
+    },
+    "centre": {
+     "path": "inverse",
+     "stops": 0,
+     "ms": 3.2
+    },
+    "cmp": {
+     "frac": 0,
+     "max": 0,
+     "mean": 0,
+     "lum": [
+      122.8156,
+      122.8156
+     ],
+     "alpha": [
+      255,
+      255
+     ],
+     "px": 610560
+    }
+   },
+   "×1 about 1.5 + 2.5i, Opacity 100 %, x 1.6": {
+    "terms": {
+     "path": "inverse",
+     "stops": 1,
+     "ms": 4.7
+    },
+    "centre": {
+     "path": "inverse",
+     "stops": 0,
+     "ms": 8.3
+    },
+    "cmp": {
+     "frac": 0,
+     "max": 0,
+     "mean": 0,
+     "lum": [
+      117.7975,
+      117.7975
+     ],
+     "alpha": [
+      255,
+      255
+     ],
+     "px": 610560
+    }
+   },
+   "×1 about 1.5 + 2.5i, Opacity 100 %, x 1.9": {
+    "terms": {
+     "path": "inverse",
+     "stops": 1,
+     "ms": 6.8
+    },
+    "centre": {
+     "path": "inverse",
+     "stops": 0,
+     "ms": 7.3
+    },
+    "cmp": {
+     "frac": 0,
+     "max": 0,
+     "mean": 0,
+     "lum": [
+      116.8602,
+      116.8602
+     ],
+     "alpha": [
+      255,
+      255
+     ],
+     "px": 610560
+    }
+   },
+   "×1 about 1.5 + 2.5i, Opacity 85 %, x 1.3": {
+    "terms": {
+     "path": "inverse",
+     "stops": 1,
+     "ms": 11.6
+    },
+    "centre": {
+     "path": "inverse",
+     "stops": 0,
+     "ms": 5.3
+    },
+    "cmp": {
+     "frac": 0,
+     "max": 0,
+     "mean": 0,
+     "lum": [
+      124.4906,
+      124.4906
+     ],
+     "alpha": [
+      255,
+      255
+     ],
+     "px": 610560
+    }
+   },
+   "×1 about 1.5 + 2.5i, Opacity 85 %, x 1.6": {
+    "terms": {
+     "path": "inverse",
+     "stops": 1,
+     "ms": 4.6
+    },
+    "centre": {
+     "path": "inverse",
+     "stops": 0,
+     "ms": 7.7
+    },
+    "cmp": {
+     "frac": 0,
+     "max": 0,
+     "mean": 0,
+     "lum": [
+      119.2895,
+      119.2895
+     ],
+     "alpha": [
+      255,
+      255
+     ],
+     "px": 610560
+    }
+   },
+   "×1 about 1.5 + 2.5i, Opacity 85 %, x 1.9": {
+    "terms": {
+     "path": "inverse",
+     "stops": 1,
+     "ms": 4
+    },
+    "centre": {
+     "path": "inverse",
+     "stops": 0,
+     "ms": 12.2
+    },
+    "cmp": {
+     "frac": 0,
+     "max": 0,
+     "mean": 0,
+     "lum": [
+      117.9671,
+      117.9671
+     ],
+     "alpha": [
+      255,
+      255
+     ],
+     "px": 610560
+    }
+   }
+  }
+ }
+}

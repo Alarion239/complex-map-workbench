@@ -1,0 +1,41 @@
+$ cd /Users/alarion239/Desktop/g-x
+$ node tools/vertex_reuse.js --n 128,246 --out rowX.vreuse.json
+$ node tools/glide_attrib.js --dist dist --scenes land --surf land --dpr 2 --draws --vs-only --out rowX.attrib_land_d2.json
+$ node tools/glide_attrib.js --dist dist --scenes land --surf land --dpr 1 --draws --vs-only --out rowX.attrib_land_d1.json
+# start 2026-12-05 00:29:52 [AC Power, 100%; charged]
+[vertex_reuse] ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); N 128 (32258 triangles), ms (median of 7):
+  vsOnly  arrays 0.9, row 0.9, s8 0.6, s16 0.7, s32 0.7  (arrays / s16: 1.29x)
+  full    arrays 0.9, row 0.7, s8 0.6, s16 0.7, s32 0.6  (arrays / s16: 1.29x)
+[vertex_reuse] ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); N 246 (120050 triangles), ms (median of 7):
+  vsOnly  arrays 1.3, row 0.7, s8 0.6, s16 0.6, s32 0.8  (arrays / s16: 2.17x)
+  full    arrays 1.3, row 0.9, s8 0.9, s16 0.8, s32 0.9  (arrays / s16: 1.63x)
+land (land, dpr 2): 56 frames on the move; GPU ms per frame and calls per frame:
+     59.6 ms    1.1x  drawLandscape
+      2.1 ms    1.1x  begin
+      0.8 ms    1.1x  blit
+  draws (median a frame: 19 draws, 1124953 vertices); ms, vertex-only ms, calls and vertices per frame:
+      7.5 ms       0 vs   6.13x    125109 v  drawLandscape > TF[vs 4k] runTF<carryHeights<drawLandscape<render3D
+      7.3 ms       0 vs   6.13x    125109 v  drawLandscape > TF[vs 24k] runTF<carryHeights<drawLandscape<render3D
+      4.7 ms       3 vs   1.93x    162856 v  drawLandscape > pass<drawLines<drawLandscape<render3D
+      4.3 ms     3.9 vs   3.29x    177921 v  drawLandscape > drawPatch<marked<stencilPatches<patched
+      3.1 ms     2.8 vs   2.16x    168760 v  drawLandscape > drawPatch<drawFarRings<stencilPatches<patched
+      2.6 ms     1.8 vs   0.95x    369249 v  drawLandscape > marked<stencilPatches<patched<relief
+      1.5 ms     1.7 vs   0.96x         6 v  drawLandscape > floorPass<drawLandscape<render3D<svLandMoving
+      1.2 ms     1.3 vs   0.96x        23 v  drawLandscape > draw<drawMarks<drawLandscape<render3D
+        1 ms     0.5 vs   0.34x     83999 v  drawLandscape > drawPatch<marked<drawFarRings<stencilPatches
+      0.4 ms       1 vs   0.29x      1733 v  drawLandscape > drawGroups<relief<drawLandscape<render3D
+land (land, dpr 1): 86 frames on the move; GPU ms per frame and calls per frame:
+     39.1 ms      1x  drawLandscape
+      0.9 ms      1x  begin
+      0.5 ms      1x  blit
+  draws (median a frame: 19 draws, 1124788 vertices); ms, vertex-only ms, calls and vertices per frame:
+      5.1 ms       0 vs   6.23x    128530 v  drawLandscape > TF[vs 4k] runTF<carryHeights<drawLandscape<render3D
+      4.5 ms       0 vs   6.23x    128530 v  drawLandscape > TF[vs 24k] runTF<carryHeights<drawLandscape<render3D
+      4.1 ms     2.1 vs   1.95x    164843 v  drawLandscape > pass<drawLines<drawLandscape<render3D
+      3.1 ms     2.7 vs    3.3x    178821 v  drawLandscape > drawPatch<marked<stencilPatches<patched
+      2.2 ms     1.7 vs   2.28x    178922 v  drawLandscape > drawPatch<drawFarRings<stencilPatches<patched
+      1.9 ms     1.1 vs   0.98x    381077 v  drawLandscape > marked<stencilPatches<patched<relief
+      0.8 ms     0.7 vs   0.98x         6 v  drawLandscape > floorPass<drawLandscape<render3D<svLandMoving
+      0.7 ms     0.7 vs   0.98x        23 v  drawLandscape > draw<drawMarks<drawLandscape<render3D
+      0.6 ms     0.3 vs   0.33x     85693 v  drawLandscape > drawPatch<marked<drawFarRings<stencilPatches
+# end 2026-12-05 00:30:54 rc 0 [AC Power, 100%; charged]

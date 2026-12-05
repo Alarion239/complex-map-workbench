@@ -1,0 +1,23 @@
+$ python3 test/make_glsl_inverse_test.py
+wrote /Users/alarion239/Desktop/g-p2/dist/glsl-inverse-test.html 2258859 bytes
+Preparing worktree (detached HEAD e519f9aff)
+$ python3 build.py
+bundle test: 4608820 bytes -> dist/bundle-test.js
+bundle pub: 4498522 bytes -> dist/bundle-pub.js
+built 5616275 bytes; Russian and Italian data blocks 773465 bytes
+published page 4281491 bytes; offline page 7057613 bytes (MathJax, the PDF library and 520619 bytes of faces inline)
+$ python3 test/make_glsl_inverse_test.py
+wrote /Users/alarion239/Desktop/g-p2/.ci/ref-e519f9affcfb/dist/glsl-inverse-test.html 2253787 bytes
+glsl-inverse-test.html (this change): started
+  glsl-inverse-test.html (this change): 1 min; CPU since the last line: GPU process 8%, page 3% (100% = one core)
+glsl-inverse-test.html (reference): started
+  glsl-inverse-test.html (reference): 1 min; CPU since the last line: GPU process 8%, page 3% (100% = one core)
+pass glsl-inverse-test.html (96 s; CPU: GPU process 8 s, page 4 s): walk 54937 compared, 0 failed; clip 0 failed (14 lines float32 cannot place left out); fs flat true, sphere true; rev 256 compared, 0 failed | reference (97 s; CPU: GPU process 8 s, page 4 s): walk 54936 compared, 0 failed; clip 0 failed (14 lines float32 cannot place left out); fs flat true, sphere true; rev 256 compared, 0 failed
+
+### GLSL conformance (darwin: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); against `e519f9affcfb`): ✅
+
+| | page | time | this change | reference |
+|---|---|---|---|---|
+| ✅ | `glsl-inverse-test.html` | 96 s | walk 54937 compared, 0 failed; clip 0 failed (14 lines float32 cannot place left out); fs flat true, sphere true; rev 256 compared, 0 failed | walk 54936 compared, 0 failed; clip 0 failed (14 lines float32 cannot place left out); fs flat true, sphere true; rev 256 compared, 0 failed |
+
+
