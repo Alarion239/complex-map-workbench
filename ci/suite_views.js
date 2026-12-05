@@ -132,6 +132,7 @@ const VIEWS = {
   'steps_land_poles_cmd.js': steps(),
   'steps_land_sing_cmd.js': steps(),
   'steps_land_far_cmd.js': steps(),
+  'steps_land_near_cmd.js': steps({ pin: true }),
   'steps_land_chord_cmd.js': steps(),
   'steps_land_sheets_far_cmd.js': steps({ pin: true }),
   'steps_land_rf_edge_cmd.js': steps(),
@@ -260,6 +261,7 @@ const VIEWS = {
   'steps_glide_src_cmd.js': steps(),
   'steps_glide_preimage_cmd.js': steps({ pin: true }),   // (loadView('steps', …) asks for the view)
   'steps_glide_tie_arrive_cmd.js': steps(),
+  'steps_rest_arrive_cmd.js': steps(),
   'steps_glide_peel_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_front_sheet_cmd.js': steps(),
   'steps_glide_copy_front_cmd.js': steps(),
