@@ -75,6 +75,7 @@ const names = exampleNames();
 // ms a link reads not complete; the waits (ms) for a page, for the chain's programs, for a glide's frame, for a play to
 // its end and for the parked plane
 const LINK_MS = 2500, READY_MS = 60000, WARM_MS = 120000, FRAME_MS = 120000, PLAY_MS = 120000, PARKED_MS = 60000;
+const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'lib', 'late_links_kit.js'));
 // where a hold's ring may start at most (a share of the full ring)
 const RING_START_MAX = 0.5;
 // the longest a hold's ring may stand full (animation frames): a frame or two (the full ring is painted before ▶ is given back)
@@ -140,7 +141,7 @@ const recorded = async () => {
   const got = await ev('(() => { const s = window.__llHeld; s.count = false; return { ticks: s.ticks, drawn: s.drawn, idle: s.idle, withTime: s.withTime, xs: s.xs, x: __cmwSvX() }; })()');
   return { wait, got };
 };
-const inj = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${LINK_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') });
+const inj = await installLateLinks(send, LINK_MS);
 try {
   await view(1440, 900, false, false);
   logs(true);
@@ -357,7 +358,7 @@ try {
   // - a glide from plane 2 to plane 0 (the motion the other way): it waits for each glide's programs, its thread never
   //   going back, and reaches plane 0
   {
-    const slow = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${SECOND_LINK_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') });
+    const slow = await installLateLinks(send, SECOND_LINK_MS);
     const chain = async (ns) => {
       await example(ns, POLE_EX, 'all');
       await ev("__cmwAddStep('custom', { expr: 'z^4+z', cut: 180 }, 1), 1");
@@ -451,7 +452,7 @@ try {
   // stall finds no clock running), so while the links are pending the thread stays on plane 0, the live region never says
   // "Stopped at", and the play begins, with the chain ready, only once its links have landed, and reaches plane 2
   {
-    const slow = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${GATE_LINK_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') });
+    const slow = await installLateLinks(send, GATE_LINK_MS);
     try {
       await go(`${BASE}/test.html?ns=llw${Date.now()}&lang=en&view=steps`);
       await settled({ max: READY_MS, until: loaded });
