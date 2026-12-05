@@ -445,11 +445,11 @@ float wabs(vec2 w) {
   // (modesPlan, prestartNames): the colour plot (color, and cauchyF in the Cauchy style) and the pull-backs on the plane
   // and on the globe (pre, preS, and their formula targets' pre:<hash> and preS:<hash>), each a plane's map into the
   // colour plane or into a later one; the Landscape's heights, surface and floor, its sheets' with All sheets
-  // (landSheet*), which a glide moves by its carry (landCarry*), and the carried colour of a mesh pre-mapped at rest
-  // (regionPK; regionPKZ in the Cauchy style). What a glide draws in its own map mode is the meshes', lines' and carried
-  // colour's (tfRegion, tfLine, regionK*, carryG*), and the colour globe's (sphereP) where the carried mesh draws a glide
-  // past the colour plane
-  const MODE0_ONLY = ['color', 'cauchyF', 'pre', 'preS', 'landTF', 'land', 'floor', 'landSheetTF', 'landSheet', 'landSheetRF', 'landSheetC', 'regionPK', 'regionPKZ'];
+  // (landSheet*), which a glide moves by its carry (landCarry*), and its probe's needle (probe, probeSheet); and the
+  // carried colour of a mesh pre-mapped at rest (regionPK; regionPKZ in the Cauchy style). What a glide draws in its own
+  // map mode is the meshes', lines' and carried colour's (tfRegion, tfLine, regionK*, carryG*), and the colour globe's
+  // (sphereP) where the carried mesh draws a glide past the colour plane
+  const MODE0_ONLY = ['color', 'cauchyF', 'pre', 'preS', 'landTF', 'land', 'floor', 'landSheetTF', 'landSheet', 'landSheetRF', 'landSheetC', 'probe', 'probeSheet', 'regionPK', 'regionPKZ'];
   const mode0Only = (name) => MODE0_ONLY.includes(name.split(':')[0]);
   // (the programs prestartModes starts, started or not: each chain program the views draw for the current chain, in
   // each of these map modes; a view's no pane shows is none of them, e.offView)

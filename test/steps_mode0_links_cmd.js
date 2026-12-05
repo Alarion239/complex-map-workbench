@@ -1,10 +1,11 @@
 // The steps view draws these in map mode 0 only, at rest and in a glide: the colour plot (color, the Cauchy style's cauchyF),
 // the pull-backs on the plane and on the globe (pre, preS, and a formula target's pre:<hash> and preS:<hash>), the
-// Landscape's sheets with All sheets (landSheetTF, landSheet, landSheetRF, landSheetC, and their floor) and the carried
-// colour of a mesh pre-mapped at rest (regionPK; regionPKZ in the Cauchy style). A glide's moving pictures are the
-// meshes', the lines', the carried colour's and, under the carried mesh past the colour plane, the colour globe's
-// (sphereP). So it links none of these in a map mode other than 0, from the page's load through the warm-up at rest, on
-// the plane, on the globe and on the Landscape, while it does plan the colour globe in mode 1:
+// Landscape's sheets with All sheets (landSheetTF, landSheet, landSheetRF, landSheetC, and their floor), the Landscape's
+// probe needle (probe, probeSheet on the sheets) and the carried colour of a mesh pre-mapped at rest (regionPK;
+// regionPKZ in the Cauchy style). A glide's moving pictures are the meshes', the lines', the carried colour's and, under
+// the carried mesh past the colour plane, the colour globe's (sphereP). So it links none of these in a map mode other
+// than 0, from the page's load through the warm-up at rest, on the plane, on the globe and on the Landscape, while it
+// does plan the colour globe in mode 1:
 // - the default example, on a fresh page: none from the load to the end of the warm-up; then on the globe, to the end of
 //   its warm-up, Everywhere; then a glide there and back, the plane again, and ▶ to the last plane (a draw that asks for
 //   a program starts it, so none of these draws asked for one either);
@@ -16,7 +17,9 @@
 //   there, where the half-plane's pre-mapped mesh draws its carried colour from plane w₁ (regionPK), nor after glides to
 //   w₁ and back and the steps view's prestart again (the other scope and back);
 // - z, Möbius, √ on the Landscape with All sheets, the heights Im (the sheets clipped at the block, landSheetC): none from
-//   the load to the end of the warm-up, nor after glides to the last plane and back;
+//   the load to the end of the warm-up, nor after glides to the last plane and back; then the pointer over the Landscape
+//   at rest (its probe on the sheets, probeSheet), and again with the sheets off (probe): none after glides to the last
+//   plane and back from each;
 // - z², then z + 1 on the globe, Everywhere, a disc staged on plane w₂ (pulled back by preS), then with a formula area
 //   staged there too (preS:<hash>, and pre:<hash> on the plane): none from the load to the end of the warm-up, nor after
 //   glides to plane w₂ and back, on the globe and then on the plane;
@@ -26,7 +29,7 @@
 // - All at once (map mode 3), eᶻ then (z − 1)/(z + 1) with a disc staged on the last plane (pulled back to the planes
 //   before it), Everywhere: none from the load to the end of the warm-up, nor in the glide from plane z to the last;
 // controls: the colour plot (color, cauchyF), the globe's (sphereP), the pre-mapped carried colour, the
-// Landscape's sheets and the pull-backs are linked in mode 0, the glide's meshes and lines (tfRegion, tfLine) in mode 1,
+// Landscape's sheets and probe, and the pull-backs are linked in mode 0, the glide's meshes and lines (tfRegion, tfLine) in mode 1,
 // the carried mesh draws the globe glide's frames, the order is All at once there, and the glides move and end on their
 // planes.
 // Every page runs with test/lib/late_links.js installed before it loads: its parallel-compile extension is what lets the
@@ -42,8 +45,8 @@ const LOAD_MS = 60000, WARM_MS = 240000, GLIDE_MS = 180000, LINK_MS = 300;
 // frames between the planes too)
 const SAMPLE_MS = 10, GLIDE_CLOCK_MS = 20;
 // (a formula target's pull-backs are named pre:<hash> and preS:<hash>, listed here by the name before the hash)
-const MODE0 = ['color', 'cauchyF', 'pre', 'preS', 'landSheetTF', 'landSheet', 'landSheetRF', 'landSheetC', 'floor', 'regionPK', 'regionPKZ'];
-const NONE = 'none of the colour plot\'s, the pull-backs\', the Landscape sheets\' or the pre-mapped carried colour\'s programs in a map mode other than 0';
+const MODE0 = ['color', 'cauchyF', 'pre', 'preS', 'landSheetTF', 'landSheet', 'landSheetRF', 'landSheetC', 'floor', 'probe', 'probeSheet', 'regionPK', 'regionPKZ'];
+const NONE = 'none of the colour plot\'s, the pull-backs\', the Landscape sheets\' and probe\'s, or the pre-mapped carried colour\'s programs in a map mode other than 0';
 // (every link so far as name:mode, those of MODE0 in a map mode other than 0, and the warm-up's end: its groups done,
 // nothing linking, the chain ready)
 const links = () => ev('GLR.profile().filter((p) => !p.inv).map((p) => p.name + ":" + p.mode)');
@@ -184,7 +187,28 @@ try {
     ok('z, Möbius, √ on the Landscape with All sheets: the glides to the last plane and back end on their planes, with the sheets drawn in mode 0 (control)', g2.ok && g0.ok && await ev(SHEETS_DRAWN), { g2, g0, drawn: await ev('__cmwLandSheets().drawn') });
     const drawn = await links();
     ok(`z, Möbius, √ on the Landscape with All sheets, after the glides to the last plane and back: ${NONE}`, others(drawn).length === 0, others(drawn));
-    info.sheets = { atRest: atRest.length, drawn: drawn.length };
+    // (the pointer over the Landscape at rest: its probe's needle, a draw that links its program, which nothing starts
+    // ahead; then the glides to the last plane and back, after which the steps view plans what the frames drew)
+    const hover = async () => {
+      const [x, y, w, h] = await ev(`(() => { const o = document.getElementById('overlayL').getBoundingClientRect(); return [o.left, o.top, o.width, o.height]; })()`);
+      for (const dx of [-6, 0]) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + w * 0.5 + dx, y: y + h * 0.55, button: 'none', pointerType: 'mouse' });
+      return settled({ max: WARM_MS, only: true, until: 'GLR.pendingLinks === 0' });
+    };
+    const probed = {};
+    for (const [tag, name, set] of [['on the sheets', 'probeSheet', null], ['with the sheets off', 'probe', "__cmwSet('sheets', false)"]]) {
+      if (set) {
+        await ev(`${set}, 1`);
+        await warmed();
+      }
+      const h = await hover();
+      const linked = await links();
+      const g2p = await glideTo(2), g0p = await glideTo(0);
+      ok(`z, Möbius, √ on the Landscape, the pointer over it at rest ${tag}: the probe's needle is drawn in mode 0 and the glides to the last plane and back end on their planes (control)`, h.ok && linked.includes(name + ':0') && g2p.ok && g0p.ok, { h, g2p, g0p, linked: linked.filter((s) => s.startsWith('probe')) });
+      const after = await links();
+      ok(`z, Möbius, √ on the Landscape, the pointer over it at rest ${tag}, after the glides to the last plane and back: ${NONE}`, others(after).length === 0, others(after));
+      probed[name] = after.length;
+    }
+    info.sheets = { atRest: atRest.length, drawn: drawn.length, probed };
   }
 
   // z², then z + 1 on the globe, a disc staged on plane w₂, then a formula area staged there too
