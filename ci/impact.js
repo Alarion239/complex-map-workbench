@@ -113,7 +113,7 @@ const MAP = [
   ['src/app/20-init.js', full('the app\'s start-up')],                                     // (its area wiring is in the areas' parts: #385)
   ['src/app/21-test-hooks.js', { hooks: true }],                                           // window.__cmw*: what calls them
   ['src/app/22-start.js', full('the app\'s start')],
-  ['src/app/{02-gpu-regions,03-exact-images,03-glide-rev,03-glide-revwait,05-colour-standin,07-preimages-integrals}.js', { core: true }],   // regions, exact images, glides by series reversion and their tables' wait, the colour plot's stand-in, preimages
+  ['src/app/{02-gpu-regions,03-exact-images,03-glide-rev,03-glide-revwait,03-span-paths,05-colour-standin,07-preimages-integrals}.js', { core: true }],   // regions, exact images, glides by series reversion and their tables' wait, All-at-once spans' inverse paths, the colour plot's stand-in, preimages
   ['src/app/04-labels-zeros-poles.js', ui('views', 'constructions')],                     // labels, zeros and poles
   ['src/app/05-panes-rulers.js', chipLines(ui('views', 'desktop', 'phone'))],             // view fitting, panes, rulers (and the chip's lines)
   ['src/app/06-deformation.js', ui('deform')],                                             // the deformation
