@@ -167,6 +167,7 @@ const VIEWS = {
   'steps_glide_open_dash_cmd.js': steps({ pin: true }),
   'steps_glide_blend_cmd.js': steps({ pin: true }),
   'steps_glide_speck_cmd.js': steps({ pin: true }),
+  'steps_gamma_contours_cmd.js': steps(),
   'glsl_gzoom_seam_cmd.js': steps({ pin: true }),
   'steps_chain_cmd.js': steps(),
   'steps_inspector_cmd.js': steps({ pin: true }),

@@ -444,8 +444,8 @@
   const FIX_SLICE = 5; // ms of work between yields (spec 8.3: idle slices of at most 6 ms)
   // the idle job: the fix-up of one mesh in FIX_SLICE ms slices, waiting out any motion between them (fixBusy); null
   // when the job went stale (fixJob.token moved on)
-  async function computeFix(mesh, F, token, keepFailed) {
-    const g = fixGen(mesh, F, { ms: FIX_SLICE }, keepFailed);
+  async function computeFix(mesh, F, token, keepFailed, tol = null) {
+    const g = fixGen(mesh, F, { ms: FIX_SLICE }, keepFailed, tol);
     for (;;) {
       const st = g.next();
       if (st.done) return st.value;
@@ -459,8 +459,13 @@
   }
   // The fix-up computation as a generator: it yields (to its driver) whenever it has run for slice ms since it was
   // last resumed, and returns {flags, extra, trouble, keepFailed}. Two drivers: computeFix (the idle job above) and liveFix (the shape
-  // being dragged, advanced inside its motion frames, so its fix-up keeps up with the drag).
-  function* fixGen(mesh, F, slice, keepFailed = false) {
+  // being dragged, advanced inside its motion frames, so its fix-up keeps up with the drag). tolV (the steps view's,
+  // svFixTol): {t, box}, a cell the midpoint test passes whose image meets the box is refined, without cracks, while its
+  // edges' or its centroid's images stray more than t from their chords' (the view's pixels: a colour's contour bends at
+  // each piece's edges by about that much; tolCell below)
+  function* fixGen(mesh, F, slice, keepFailed = false, tolV = null) {
+    const tol = tolV ? tolV.t : 0, vb = tolV && tolV.box;
+    const inView = (xa, ya, xb, yb, xc, yc) => !vb || (Math.max(xa, xb, xc) >= vb.x0 && Math.min(xa, xb, xc) <= vb.x1 && Math.max(ya, yb, yc) >= vb.y0 && Math.min(ya, yb, yc) <= vb.y1);
     const SRC = mesh.src, T = mesh.tri, nv = SRC.length / 2, nt = T.length / 3;
     const W = new Float64Array(nv * 2);
     let t0 = performance.now();
@@ -475,7 +480,7 @@
     const ok = (x, y) => Math.abs(x) < LIM && Math.abs(y) < LIM;
     const flags = new Float32Array(nt);
     const extra = [];
-    let budget = 200000;
+    let budget = 200000, tolBudget = SV_FIX_BUDGET;
     const maxDepth = 5;
     // SPEC 8.1: trouble (the shape needs a SphereMesh): a vertex without a finite image, or a piece still failing the
     // midpoint test at depth 5 (view-independent: the mesh and the map only)
@@ -513,9 +518,98 @@
         if (due()) { yield; t0 = performance.now(); }
       }
     }
-    for (let t = 0; t < nt; t++) {
+    // The view's tolerance (tolV), without cracks: a cell whose edges' or centroid's images stray more than tol from
+    // their chords' is cut in four at its edges' midpoints, the points a neighbour left whole draws there too (its L 2
+    // template's, mapped on the GPU), and below that an edge is split at its midpoint while the midpoint's image strays
+    // more than tol from its chord's, decided once per edge (mids, keyed by its ends), so the two pieces that share an
+    // edge split it alike and no crack opens between them. A piece with all three edges split is cut in four, with one or two
+    // in two or three (the split edges' midpoints joined to the opposite corner, or to each other and a corner); with
+    // none, it is fanned from its centroid in three while the centroid's image strays more than tol. A piece made at
+    // depth d splits new edges while d < SV_FIX_DEPTH (a piece must still follow an edge split before). A point is [x, y,
+    // w, id]: its source, its image and its number (a mesh vertex's index, then one past the last for each midpoint and
+    // centroid)
+    const mids = new Map();
+    let nid = nv;
+    const midOf = (p, q, lim) => {
+      const key = p[3] < q[3] ? p[3] * 67108864 + q[3] : q[3] * 67108864 + p[3];
+      if (mids.has(key)) return mids.get(key);
+      let m = null;
+      if (lim > 0 && tolBudget > 0) {
+        const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, w = F(C(mx, my));
+        tolBudget--;
+        if (ok(w.re, w.im) && Math.hypot(w.re - (p[2].re + q[2].re) / 2, w.im - (p[2].im + q[2].im) / 2) > tol) m = [mx, my, w, nid++];
+      }
+      mids.set(key, m);
+      return m;
+    };
+    // (a cell's own edge p q: its midpoint, null without a finite image, and whether that strays more than tol; kept in
+    // mids0, as both cells on it ask)
+    const mids0 = new Map();
+    const edge0 = (p, q) => {
+      const key = p[3] < q[3] ? p[3] * 67108864 + q[3] : q[3] * 67108864 + p[3];
+      let e = mids0.get(key);
+      if (!e) {
+        const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, w = F(C(mx, my));
+        tolBudget--;
+        const fin = ok(w.re, w.im);
+        e = { m: fin ? [mx, my, w, nid++] : null, far: fin && Math.hypot(w.re - (p[2].re + q[2].re) / 2, w.im - (p[2].im + q[2].im) / 2) > tol };
+        mids0.set(key, e);
+      }
+      return e;
+    };
+    const rot = (a, k) => [a[k % 3], a[(k + 1) % 3], a[(k + 2) % 3]];
+    // (cell P, Q, R under the tolerance, its pieces into extra; false, nothing added, when it needs no split; wm: its
+    // centroid's image)
+    const tstack = [];
+    function* tolCell(P, Q, R, wm) {
+      tstack.length = 0;
+      tstack.push([P, Q, R, 0, wm]);
+      let split = false;
+      while (tstack.length) {
+        const [p, q, r, d, w0] = tstack.pop(), lim = SV_FIX_DEPTH - d;
+        if (d === 0) {
+          // (the cell itself: cut in four at its edges' midpoints, where a neighbour left whole has them too (its L 2
+          // template's), when one of them or its centroid strays more than tol)
+          const e = [edge0(p, q), edge0(q, r), edge0(r, p)];
+          const far = ok(w0.re, w0.im) && Math.hypot(w0.re - (p[2].re + q[2].re + r[2].re) / 3, w0.im - (p[2].im + q[2].im + r[2].im) / 3) > tol;
+          if (!(far || e.some((x) => x.far)) || e.some((x) => !x.m)) return false;
+          tstack.push([p, e[0].m, e[2].m, 1, null], [e[0].m, q, e[1].m, 1, null], [e[2].m, e[1].m, r, 1, null], [e[0].m, e[1].m, e[2].m, 1, null]);
+          split = true;
+          continue;
+        }
+        let v = [p, q, r], m = [midOf(p, q, lim), midOf(q, r, lim), midOf(r, p, lim)];
+        const n = (m[0] ? 1 : 0) + (m[1] ? 1 : 0) + (m[2] ? 1 : 0);
+        if (n === 0) {
+          const cx = (p[0] + q[0] + r[0]) / 3, cy = (p[1] + q[1] + r[1]) / 3;
+          let w = w0, far = false;
+          if (lim > 0 && tolBudget > 0) {
+            if (!w) { w = F(C(cx, cy)); tolBudget--; }
+            far = ok(w.re, w.im) && Math.hypot(w.re - (p[2].re + q[2].re + r[2].re) / 3, w.im - (p[2].im + q[2].im + r[2].im) / 3) > tol;
+          }
+          if (!far) { extra.push(p[0], p[1], q[0], q[1], r[0], r[1]); continue; }
+          const c = [cx, cy, w, nid++];
+          tstack.push([c, p, q, d + 1, null], [c, q, r, d + 1, null], [c, r, p, d + 1, null]);
+        } else if (n === 3) {
+          tstack.push([p, m[0], m[2], d + 1, null], [m[0], q, m[1], d + 1, null], [m[2], m[1], r, d + 1, null], [m[0], m[1], m[2], d + 1, null]);
+        } else {
+          // (turned so that the split edge is v0 v1, or the edge left whole is v2 v0)
+          const k = n === 1 ? m.findIndex((x) => x) : (m.findIndex((x) => !x) + 1) % 3;
+          v = rot(v, k); m = rot(m, k);
+          if (n === 1) tstack.push([v[0], m[0], v[2], d + 1, null], [m[0], v[1], v[2], d + 1, null]);
+          else tstack.push([v[0], m[0], m[1], d + 1, null], [m[0], v[1], m[1], d + 1, null], [v[0], m[1], v[2], d + 1, null]);
+        }
+        split = true;
+        if (due()) { yield; t0 = performance.now(); }
+      }
+      return split;
+    }
+    // with the view's box, two passes: the cells whose image meets it, then the rest, so the budgets go first to what
+    // the view shows
+    for (let pass = vb ? 0 : 1; pass < 2; pass++) for (let t = 0; t < nt; t++) {
       const a = T[3 * t], b = T[3 * t + 1], c = T[3 * t + 2];
       const ax = W[2 * a], ay = W[2 * a + 1], bx = W[2 * b], by = W[2 * b + 1], cx = W[2 * c], cy = W[2 * c + 1];
+      const seen = inView(ax, ay, bx, by, cx, cy);
+      if (vb && (pass === 0) !== seen) continue;
       const nfin = (ok(ax, ay) ? 1 : 0) + (ok(bx, by) ? 1 : 0) + (ok(cx, cy) ? 1 : 0);
       let bad = nfin < 3;
       if (nfin < 3) trouble = true;
@@ -524,6 +618,8 @@
         const e = Math.max(Math.hypot(ax - bx, ay - by), Math.hypot(bx - cx, by - cy), Math.hypot(cx - ax, cy - ay));
         const wm = F(C((SRC[2 * a] + SRC[2 * b] + SRC[2 * c]) / 3, (SRC[2 * a + 1] + SRC[2 * b + 1] + SRC[2 * c + 1]) / 3));
         bad = !(Math.hypot(wm.re - (ax + bx + cx) / 3, wm.im - (ay + by + cy) / 3) <= 0.2 * e);
+        // (a cell the midpoint test passes, in the view: the tolerance's)
+        if (!bad && tol && seen && tolBudget > 0) flags[t] = (yield* tolCell([SRC[2 * a], SRC[2 * a + 1], C(ax, ay), a], [SRC[2 * b], SRC[2 * b + 1], C(bx, by), b], [SRC[2 * c], SRC[2 * c + 1], C(cx, cy), c], wm)) ? 1 : 0;
       }
       if (bad) {
         flags[t] = 1;
@@ -551,11 +647,24 @@
   // map (F its CPU function), refined where the map bends a cell too much (near a pole of a branch's continuation), as
   // a region's are. The tiling's job runs it (fixTargets, runFixInner) once the view settles, waiting out the steps
   // view's glides; a new map or shape list restarts it (scheduleFix)
+  // The steps view's fix-up is also held to the left pane's pixels: inside the view a quarter wider, a cell's edges and
+  // centroid are split while their images stray more than SV_FIX_PX device px from their chords', down to SV_FIX_DEPTH,
+  // from its own SV_FIX_BUDGET evaluations, so a colour's contours do not kink at the mesh's cells (#3124; fixGen's
+  // tolCell); the pixel's size at the view's scale rounded up to a power of 2, so a zoom within an octave keeps the
+  // fix-up (svFixPx: SV_FIX_PX, a test hook's to change; 0: none)
   let svFixWant = null;
+  const SV_FIX_PX = 0.5, SV_FIX_DEPTH = 3, SV_FIX_BUDGET = 100000;
+  let svFixPx = SV_FIX_PX;
+  // the steps view's tolerance for fixGen: {t, box} in the left pane's image units, or null
+  const svFixTol = () => {
+    if (!(svFixPx > 0) || !paneL) return null;
+    const v = paneL.view, hw = 0.625 * paneL.w / v.s, hh = 0.625 * paneL.h / v.s;
+    return { t: svFixPx / Math.pow(2, Math.ceil(Math.log2(v.s * paneL.dpr))), box: { x0: v.cx - hw, x1: v.cx + hw, y0: v.cy - hh, y1: v.cy + hh } };
+  };
   function svWantFix(F, map, shapes, keepFailed) {
-    const key = mapKeyOf(map), ids = shapes.map((x) => x.id).join(',');
-    if (svFixWant && svFixWant.key === key && svFixWant.ids === ids && svFixWant.keepFailed === keepFailed) return;
-    svFixWant = { role: 'SV', pane: 'L', F, key, ids, shapes, keepFailed };
+    const key = mapKeyOf(map), ids = shapes.map((x) => x.id).join(','), tolV = svFixTol(), tol = tolV ? tolV.t + '|' + Object.values(tolV.box).join(',') : 0;
+    if (svFixWant && svFixWant.key === key && svFixWant.ids === ids && svFixWant.keepFailed === keepFailed && svFixWant.tol === tol) return;
+    svFixWant = { role: 'SV', pane: 'L', F, key, ids, shapes, keepFailed, tol, tolV };
     scheduleFix();
   }
   // shape s's steps-view fix-up under map for its current mesh, or null while it has none
@@ -566,7 +675,7 @@
   // whether every shape of the steps view's target has its fix-up (true with none asked)
   function svFixDone() {
     if (!svFixWant) return true;
-    return svFixWant.shapes.every((x) => { const r = gpu.get(x.id), f = r && r.fix.SV; return !r || !r.meshRes || (f && f.meshKey === r.meshKey && f.mapKey === svFixWant.key && !!f.res.keepFailed === !!svFixWant.keepFailed); });
+    return svFixWant.shapes.every((x) => { const r = gpu.get(x.id), f = r && r.fix.SV; return !r || !r.meshRes || (f && f.meshKey === r.meshKey && f.mapKey === svFixWant.key && !!f.res.keepFailed === !!svFixWant.keepFailed && (f.res.tolKey || 0) === svFixWant.tol); });
   }
   // every role a hold was drawn for has its own fix-up of the current mesh (the steps view's role is not one a hold
   // stands in for)
@@ -589,11 +698,12 @@
         if (r.live || r.liveTail) continue;
         if (tg.need && !tg.need(s)) continue;
         const old = r.fix[tg.role];
-        if (old && old.mapKey === tg.key && old.meshKey === r.meshKey && !!old.res.keepFailed === !!tg.keepFailed) continue;
+        if (old && old.mapKey === tg.key && old.meshKey === r.meshKey && !!old.res.keepFailed === !!tg.keepFailed && (old.res.tolKey || 0) === (tg.tol || 0)) continue;
         // the other plane may already have refined this mesh for the same map (after adding a step, the left
         // plane shows the stage the right one just refined)
-        const twin = Object.values(r.fix).find((f) => f && f.res && f.mapKey === tg.key && f.meshKey === r.meshKey && !!f.res.keepFailed === !!tg.keepFailed);
-        const res = twin ? twin.res : await computeFix(r.mesh, tg.F, token, tg.keepFailed);
+        const twin = Object.values(r.fix).find((f) => f && f.res && f.mapKey === tg.key && f.meshKey === r.meshKey && !!f.res.keepFailed === !!tg.keepFailed && (f.res.tolKey || 0) === (tg.tol || 0));
+        const res = twin ? twin.res : await computeFix(r.mesh, tg.F, token, tg.keepFailed, tg.tolV || null);
+        if (res && !twin) res.tolKey = tg.tol || 0;
         if (!res || token !== fixJob.token || r.meshKey === undefined || !r.meshRes) return;
         installFix(r, tg.role, tg.key, res);
         if (r.hold && holdCovered(r)) dropHold(r);

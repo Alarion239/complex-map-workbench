@@ -10,9 +10,9 @@
 //   of its own, up to about 500 px, that the frame at rest has not);
 // - at x4, against the frame at rest pre-mapped (__cmwSteps({ restPre: true })), whose meshes finish there (not
 //   partial): the frame at rest is that finished mesh's picture, to at most PRE_MAX px, so the live mesh is no
-//   coarser there; its control, which must fail, is the frame at rest with the plain ring in place of the polar one and
-//   no pre-mapped meshes (__cmwSteps({ restPre: 2 })): the plain ring's chords facet the contours (497 px at
-//   19c3dc792).
+//   coarser there; its control, which must fail, is the frame at rest with the plain ring in place of the polar one,
+//   no pre-mapped meshes and the fix-up's midpoint test alone (__cmwSteps({ restPre: 2, fixPx: 0 })): the plain ring's
+//   chords facet the contours (497 px at 19c3dc792).
 // Control, which must fail where the scene says so: the frame at rest pre-mapped (__cmwSteps({ restPre: true })),
 // against the glide's frame: zeta's ring of shards and Gamma's (at 19c3dc792: zeta 153,369 px at x1 and 79,312 at
 // x1/4, Gamma 83,145).
@@ -68,10 +68,11 @@ for (const sc of SCENES) {
   r.control = await apart('pre', 'G');
   if (sc.ctrl != null) ok(`control: ${sc.name}: the pre-mapped frame at rest is not the glide's (over ${sc.ctrl} px)`, r.pre.carryPre > 0 && r.control > sc.ctrl, { pre: r.pre, px: r.control });
   if (sc.pre) {
-    await ev('__cmwSteps({ restPre: 2 }); 1');
-    ok(`${sc.name}: the frame at rest with the plain ring settles`, await rest('plain'), null);
-    r.plain = { carryPre: await ev('__cmwSteps().carryPre'), px: await apart('plain', 'pre') };
-    await ev('__cmwSteps({ restPre: false }); 1');
+    try {
+      await ev('__cmwSteps({ restPre: 2, fixPx: 0 }); 1');
+      ok(`${sc.name}: the frame at rest with the plain ring settles`, await rest('plain'), null);
+      r.plain = { carryPre: await ev('__cmwSteps().carryPre'), px: await apart('plain', 'pre') };
+    } finally { await ev('__cmwSteps({ restPre: false, fixPx: null }); 1'); }
     ok(`control: ${sc.name}: the plain ring's frame at rest is not the finished pre-mapped frame's (over ${PRE_MAX} px)`, r.plain.carryPre === 0 && r.plain.px > PRE_MAX, r.plain);
     r.vsPre = await apart('rest', 'pre');
     ok(`${sc.name}: the pre-mapped meshes finish`, r.pre.carryPre > 0 && r.pre.partial.length > 0 && r.pre.partial.every((p) => !p), r.pre);
