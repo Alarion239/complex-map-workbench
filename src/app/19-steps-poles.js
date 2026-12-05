@@ -460,8 +460,8 @@
   // that grows as |p|^2 for a pole pulled back from far off (Cayley's past Joukowski: 1.9e-4 off at |p| = 150), so
   // 1e-7 (1 + |p|)^2 or 1e-6 (1 + |p|); between them, its d too (svTracksAt's); all of it at most half the way to the
   // nearest other track or plan point (or 1e-6 (1 + |p|)), so that a plan point with no track of its own (an
-  // accumulation point, a pole outside the tracks' box) takes no other pole's track. A plan with an op marked glideKey (Joukowski's exact
-  // chain, whose poles are its Cayley map's) takes plane b's key (svSheetKey)
+  // accumulation point, a pole outside the tracks' box) takes no other pole's track. A plan with an op marked glideKey
+  // (Joukowski's exact chain, whose poles are its Cayley map's) takes plane b's key (svSheetKey)
   function svSheetKeySpanAt(span, b, u, h) {
     const k = svSheetKey(b), rest = invPlan(0, b);
     if (h.plan.ops.some((o) => o.glideKey)) return k.sing;
