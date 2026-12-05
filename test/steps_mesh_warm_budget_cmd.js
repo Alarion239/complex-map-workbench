@@ -12,20 +12,23 @@
 //   byte above the cache, so that the cache is under its budget and any entry made again puts it over, and the jobs
 //   let go: they end, and none of the carried scratch textures they make (createTexture with glideRevWarmJob and the
 //   carry's carryPrep on the stack) is freed by the sweep (deleteTexture with freeTmp on the stack) in the FREED_MS
-//   after (the sweep frees an entry over the budget a second after its last draw, and runs every 1.2 s);
-// - EDITS chain edits (a step put first), each of which frees every carried entry for good (another chain's), each
-//   with its jobs ended; then the budget set above the cache by the carried bytes of a whole frame's entries and
-//   MARGIN (the most the page has kept, before the edits or after them): a carried frame would not put the cache over
-//   it (GLR.carryOver(), whose bytes are the last carried frame's entries the cache no longer holds, not every entry
-//   ever freed).
+//   after: two of the sweep's passes (sweepTmpLater, every SWEEP_EVERY_MS) past the second after an entry's last draw
+//   that it keeps one over the budget;
+// - a glide frame held at HELD_X (it draws the carried entries, control), then EDITS chain edits (a step put first),
+//   each of which frees every carried entry for good (another chain's), each with its jobs ended; then the budget set
+//   above the cache by the carried bytes of a whole frame's entries and MARGIN (the most the page has kept, before the
+//   edits or after them): a carried frame would not put the cache over it (GLR.carryOver(), whose bytes are the last
+//   carried frame's entries that the cache does not hold, not every entry ever freed).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
 // Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const JOBS_MS = 120000, SWEEP_MS = 20000, FREED_MS = 3000, EDITS = 3, MARGIN = 1024 * 1024;
+const JOBS_MS = 120000, SWEEP_MS = 20000, EDITS = 3, MARGIN = 1024 * 1024, HELD_X = 0.5, REST_MS = 60000;
+const SWEEP_EVERY_MS = 1200, SWEEP_KEEP_MS = 1000, FREED_MS = SWEEP_KEEP_MS + 2 * SWEEP_EVERY_MS;
 await view(1200, 800, false, false);
 const names = exampleNames();
+const { hold } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const { DRAWN } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
 // the calls of the named methods of WebGL2's prototype whose stack holds every one of the frames named, kept in the
 // page as window[into]: each a line "name at < ... <" of the stack's first frames
@@ -102,6 +105,11 @@ ok('over the budget: the colour plane\'s frame is drawn and every scratch entry 
 ok('a byte under the budget: the colour plane changed, the jobs end', over.ok, info['a byte under the budget']);
 ok('a byte under the budget: none of the carried scratch textures the jobs make is freed by the sweep', freed === 0, info['a byte under the budget']);
 // ---- chain edits, each freeing every carried entry for good: the need stays the last frame's ----
+const heldFrame = await hold(HELD_X);
+const heldN = await ev('GLR.carryTmp.n');
+await ev('window.__svScrubUp(), 1');
+const rested = await settled({ max: REST_MS, panes: false, until: '!__cmwSteps().moving' });
+ok(`chain edits: a glide frame held at ${HELD_X} draws carried entries, and the glide comes to rest (control)`, heldFrame.ok && heldN > 0 && rested.ok, { held: heldFrame.ok, n: heldN, rested: rested.ok });
 const edits = [];
 for (let i = 0; i < EDITS; i++) {
   const n0 = await ev('GLR.carryTmp.n'), steps = await ev(`__cmwAddStep('mul', { c: '1' }, 0)`);

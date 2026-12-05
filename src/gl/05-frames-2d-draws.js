@@ -338,8 +338,8 @@
   // the moment the gate opens
   let CARRY_TMP_MS = 30000, carryTmpT = 0, carryHeld = false;
   // the carried entries drawn by the frame being drawn (carryNow) and by the last frame that drew any (carryLast, begin
-  // takes them over); carryNeed: the bytes of carryLast's entries the cache no longer holds, which a carried frame drawn
-  // now makes again, at most one frame's
+  // takes them over); carryNeed: the bytes of carryLast's entries that tmpAll does not hold (the sweep or an edit freed
+  // them), which a carried frame drawn now makes again, at most one frame's
   let carryNow = new Set(), carryLast = new Set();
   const carryNeed = () => [...carryLast].reduce((n, e) => (tmpAll.has(e) ? n : n + e.bytes), 0);
   function freeStaleTmp(now, need = 0) {
