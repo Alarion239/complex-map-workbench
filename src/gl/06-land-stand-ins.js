@@ -70,13 +70,13 @@
       standTexture(4, cs.tex3, N, t3);
       standTexture(2, cs.tex1, N, t1);
       use(P2);
-      u1i(P2, 'uN', N);
+      gridUniforms(P2, N, N);
       u4f(P2, 'uBox', b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
       u2f(P2, 'uAspect', aspect[0], aspect[1]);
       u1f(P2, 'uStep', carryStep(mode, H, cur && cur.info, c)); u1f(P2, 'uLim', c.lim); u1f(P2, 'uPatch', 0); u1i(P2, 'uGap', gapOf(null, N));
       u1f(P2, 'uJump', jump.J); u1f(P2, 'uJumpW', jump.w);
       gl.activeTexture(gl.TEXTURE15);
-      carryGridPass(P2, cs.tex2, N);
+      carryGridPass(P2, cs.tex2, N, N);
       cs.grid = g; cs.key = key;
     }
     return Object.assign(cs, { N, standIn: true, carried: true, cuts: -1, rf: null });

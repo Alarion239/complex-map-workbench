@@ -5,7 +5,7 @@
   // lie at its cells' offset (COPY_OFF: a factor of LAND_PEEL_SLOPE and 32 units, inside LAND_PEEL's margin of uPeelS
   // times fwidth and 5e-7), so where they lie on the principal surface they are one layer with it at every pixel
   const COPY_OFF = [4, 32], COPY_PATCH = 0.5;
-  // the columns of a far patch (polar [x, y, r0, r1] of N points a side, CARRY_Z: column i at the angle -2 pi i / (N - 1)
+  // the columns of a far patch (polar [x, y, r0, r1] of N columns, CARRY_Z: column i at the angle -2 pi i / (N - 1)
   // about (x, y), or at wallTheta's angle on a ring with walls, polar.walls) that the ray from 0 at angle deg (degrees)
   // crosses in the ring r0 to r1, SEAM_COLS more on each side: [first, last] of its N - 1 cells' columns (first > last
   // wraps round through 0); null when the ray misses the ring, all of it when the columns go round
@@ -37,15 +37,18 @@
   }
   // copy i's heights (cp: st.carry.copies' entry, drawn on its combo; sc: the carry over its box, the band's for a seam
   // with one, on a grid of n points a side) and its patches', in landCopies' textures: {o: its box's grid; pp: the pole
-  // and branch point patches pp at COPY_PATCH of their points, none for a seam; far: the far patches farPatches at that
+  // and branch point patches pp at COPY_PATCH of their rows and columns, none for a seam; far: the far patches farPatches at that
   // share, or a seam's about the cut's ray alone, where the sheets' far patches tear (seamCols), with a band, whole
   // without one}. A seam's band, drawn where the surfaces leave the slit along the cut, reaches past the branch point,
   // where its own turned cut runs: its triangles across that cut close the slit's tip, so the jump rule leaves it whole
   function copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect) {
     const tex = landCopies[i] || (landCopies[i] = { box: {}, pp: [] });
-    const patch = (p, k) => { const m = Math.round(p.N * COPY_PATCH); return { polar: p.polar, N: m, o: carryHeights(st, m, mode, H, mu, aspect, p.polar, tex.pp[k] || (tex.pp[k] = {}), carryJump) }; };
+    const patch = (p, k) => {
+      const m = Math.round(p.N * COPY_PATCH), ma = Math.round(p.NA * COPY_PATCH);
+      return { polar: p.polar, N: m, NA: ma, o: carryHeights(st, m, mode, H, mu, aspect, p.polar, tex.pp[k] || (tex.pp[k] = {}), carryJump, ma) };
+    };
     const seamFar = (p, k) => {
-      const q = patch(p, CARRY_POLES + k), cols = cp.band == null ? [0, q.N - 2] : seamCols(p.polar, q.N, cp.band);
+      const q = patch(p, CARRY_POLES + k), cols = cp.band == null ? [0, q.NA - 2] : seamCols(p.polar, q.NA, cp.band);
       return cols ? Object.assign(q, { polar: Object.assign(p.polar.slice(), p.polar, { cols }) }) : null;
     };
     return {

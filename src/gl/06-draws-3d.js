@@ -255,8 +255,8 @@
   const carryReady = (map) => !!(carryHProg(map) && carryNrmProg() && program('landCarry', map));
   // (polar [x, y, r0, r1]: a patch about a pole (CARRY_Z), into the textures of o, else the box's grid into o when
   // given (another sheet's copy, landCopies), else into landC); jump: the jump rule its normals' pass flags edges by
-  // (LAND_CARRY_NRM_VS: the frame's, or CARRY_NO_JUMP)
-  function carryHeights(st, N, mode, H, mu, aspect, polar, o, jump) {
+  // (LAND_CARRY_NRM_VS: the frame's, or CARRY_NO_JUMP); NA: its columns for its N rows (gridCols), o.NA x o.N points
+  function carryHeights(st, N, mode, H, mu, aspect, polar, o, jump, NA = gridCols(polar, N)) {
     const c = st.carry, b = st.box, sb = c.src || b;
     const P1 = carryHProg(c.map), P2 = carryNrmProg();
     if (!o && (!landC || landC.N !== N)) {
@@ -264,24 +264,24 @@
       landC = { N, tex1: floatTex(), tex2: floatTex() };
     }
     const out = o || landC;
-    if (o && out.N !== N) { if (out.tex1) { for (const t of [out.tex1, out.tex2]) gl.deleteTexture(t); rfFree(out); freeScratch(out); } Object.assign(out, { N, tex1: floatTex(), tex2: floatTex() }); }
+    if (o && (out.N !== N || out.NA !== NA)) { if (out.tex1) { for (const t of [out.tex1, out.tex2]) gl.deleteTexture(t); rfFree(out); freeScratch(out); } Object.assign(out, { N, NA, tex1: floatTex(), tex2: floatTex() }); }
     use(P1, c.map);
-    u1i(P1, 'uN', N);
+    gridUniforms(P1, NA, N);
     u4f(P1, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
-    polarUniforms(P1, polar, true); wallUniforms(P1, polar, N); u4f(P1, 'uDup', ...((polar && polar.dup) || [0, 0, 0, 0])); u1i(P1, 'uGap', gapOf(polar, N));
+    polarUniforms(P1, polar, true); wallUniforms(P1, polar, NA); u4f(P1, 'uDup', ...((polar && polar.dup) || [0, 0, 0, 0])); u1i(P1, 'uGap', gapOf(polar, NA));
     heightUniforms(P1, mode, mu, H);
     const h1 = c.hT == null ? c.T : c.hT;
     u1i(P1, 'uGs', c.s); u1i(P1, 'uGt', h1);
-    carryGridPass(P1, out.tex1, N);
+    carryGridPass(P1, out.tex1, NA, N);
     use(P2);
-    u1i(P2, 'uN', N);
+    gridUniforms(P2, NA, N);
     u4f(P2, 'uBox', b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
     u2f(P2, 'uAspect', aspect[0], aspect[1]);
-    u1f(P2, 'uStep', carryStep(mode, H, P1.ch.info, c)); u1f(P2, 'uLim', c.lim); u1f(P2, 'uPatch', polar ? 1 : 0); u1i(P2, 'uGap', gapOf(polar, N));
+    u1f(P2, 'uStep', carryStep(mode, H, P1.ch.info, c)); u1f(P2, 'uLim', c.lim); u1f(P2, 'uPatch', polar ? 1 : 0); u1i(P2, 'uGap', gapOf(polar, NA));
     u1f(P2, 'uJump', jump.J); u1f(P2, 'uJumpW', jump.w);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, out.tex1);
     gl.activeTexture(gl.TEXTURE15);
-    carryGridPass(P2, out.tex2, N);
+    carryGridPass(P2, out.tex2, NA, N);
     return out;
   }
   // the carried All sheets' places, bound to unit 11 (uCP) for the sheets' draw and run every frame, as the places
@@ -936,10 +936,10 @@
     const farPatches = [];
     if (st.carry && !hs && hd) for (const polar of (st.carry.polar || []).slice(0, CARRY_POLES)) {
       const o = landPP[pp.length] || (landPP[pp.length] = {});
-      pp.push({ polar, N: polar[4] || CARRY_POLE_N, o: carryHeights(st, polar[4] || CARRY_POLE_N, mode, H, mu, aspect, polar, o, carryJump) });
+      pp.push({ polar, N: polar[4] || CARRY_POLE_N, NA: gridCols(polar, polar[4] || CARRY_POLE_N), o: carryHeights(st, polar[4] || CARRY_POLE_N, mode, H, mu, aspect, polar, o, carryJump) });
     }
     // (the far patches, the last: their own textures)
-    if (st.carry && !hs && hd) for (const [k, polar] of (st.carry.far || []).slice(0, CARRY_FAR_N.length).entries()) farPatches.push({ polar, N: farN(k, polar), o: carryHeights(st, farN(k, polar), mode, H, mu, aspect, polar, landPP[CARRY_POLES + k] || (landPP[CARRY_POLES + k] = {}), carryJump) });
+    if (st.carry && !hs && hd) for (const [k, polar] of (st.carry.far || []).slice(0, CARRY_FAR_N.length).entries()) farPatches.push({ polar, N: farN(k, polar), NA: gridCols(polar, farN(k, polar)), o: carryHeights(st, farN(k, polar), mode, H, mu, aspect, polar, landPP[CARRY_POLES + k] || (landPP[CARRY_POLES + k] = {}), carryJump) });
     // (a still carried frame's grids refined, carryRefineFrame; else on the screen the carried refinement goes)
     if (st.carry && !hs && hd) info.carriedRf = carryRefineFrame(st, rf, hd, farPatches, pp, { N, mode, H, mu, aspect, box, off: !!dbg.noCarryRf });
     else if (!st.full && !st.card) carryRfDrop();
@@ -1084,11 +1084,11 @@
         // (a patch about a pole or branch point of the glide's map (CARRY_Z), or a far patch; base: its base cells alone,
         // unrefined)
         const drawPatch = (p, base = false) => {
-          polarUniforms(Pc, p.polar, true); wallUniforms(Pc, p.polar, p.N); u1i(Pc, 'uN', p.N); u4f(Pc, 'uDup', ...(p.polar.dup || [0, 0, 0, 0])); u1i(Pc, 'uGap', gapOf(p.polar, p.N));
+          polarUniforms(Pc, p.polar, true); wallUniforms(Pc, p.polar, p.NA); gridUniforms(Pc, p.NA, p.N); u4f(Pc, 'uDup', ...(p.polar.dup || [0, 0, 0, 0])); u1i(Pc, 'uGap', gapOf(p.polar, p.NA));
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, p.o.tex1);
           gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, p.o.tex2);
           refOn(base ? {} : p.o, p.N);
-          gl.drawArrays(gl.TRIANGLES, 0, 6 * (p.N - 1) * (p.N - 1));
+          gl.drawArrays(gl.TRIANGLES, 0, 6 * (p.NA - 1) * (p.N - 1));
           drawRefined(base ? {} : p.o);
         };
         // (one surface, its patches in the stencil's order: stencilPatches; far, its far rings' draw)
@@ -1131,7 +1131,7 @@
           setUp(band || sb, cp.seam);
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, h.o.tex1);
           gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, h.o.tex2);
-          u1i(Pc, 'uN', h.o.N);
+          gridUniforms(Pc, h.o.N, h.o.N);
           const lay1 = lay.s > 0, k = band && !lay1 ? 2 : 1, of = k * COPY_OFF[0], ou = k * COPY_OFF[1], pf = lay1 ? of : of + 2 * po, pu = lay1 ? ou : ou + 8 * po;
           const cells = () => gl.drawArrays(gl.TRIANGLES, 0, 6 * (h.o.N - 1) * (h.o.N - 1));
           const surface = () => copySurface(pass, patched, drawPatch, cells, h, pf, pu);
@@ -1152,7 +1152,7 @@
         });
         copies.forEach((cp, i) => { if (alphaOf(cp) >= 1) drawCopy(cp, i, 'opaque'); });
         setUp(sb);
-        u1i(Pc, 'uN', hd.N);
+        gridUniforms(Pc, hd.N, hd.N);
         // (the principal surface's patches a little behind its box's cells, so a patch shows only where they leave a hole)
         patched(() => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg));
         // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests)

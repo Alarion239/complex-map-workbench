@@ -5,7 +5,8 @@
   // pixel of an N x N float texture, a fragment pass (LAND_CARRY_TF_FS, carryGridPass), where floats can be drawn into
   // (rtOK): the same arithmetic, so the same heights to rounding (bit for bit on llvmpipe). The refinement's (ref) is the
   // vertex stage.
-  // The carried grid's point of plane s at grid place ij (0 to uN - 1 each way): over the box uSrc, or, with uPolar
+  // The carried grid's point of plane s at grid place ij (i 0 to uNA - 1, j 0 to uN - 1: uNA columns of uN rows; uNA 0, a
+  // program that leaves it unset, reads uN, as the sheets' square grids do): over the box uSrc, or, with uPolar
   // (pole x, y, r0, r1; r1 > 0), a patch about a pole of the glide's map: the angle once round clockwise with i (so its
   // triangles wind as the box's do, and face the same way), the radius from r0 to r1 geometrically with j. It covers,
   // with small cells, the far plane the pole's neighbourhood is carried to, where the box's cells stretch past uLim and
@@ -26,19 +27,22 @@
   const CARRY_ZIN = `
 uniform vec4 uPolar; uniform int uSeamOn; uniform float uSeam[${SEAM_RINGS}]; uniform float uSeamEnd; uniform vec4 uDup; uniform int uGap;
 uniform int uWallN; uniform vec4 uWallS; uniform vec4 uWallD; uniform vec4 uWallL; uniform vec4 uWallK; uniform float uWallB; uniform float uWallE;
+uniform int uNA;
+int carryNA() { return uNA > 0 ? uNA : uN; }
 vec2 carryZIn(vec4 src, vec2 ij) {
-  float f = 1.0 / float(uN - 1);
+  int na = carryNA();
+  vec2 f = 1.0 / vec2(float(na - 1), float(uN - 1));
   if (uPolar.w <= 0.0) return src.xy + ij * f * src.zw;
-  float th = -6.283185307179586 * ij.x * f, r = uPolar.z * pow(uPolar.w / uPolar.z, ij.y * f);
+  float th = -6.283185307179586 * ij.x * f.x, r = uPolar.z * pow(uPolar.w / uPolar.z, ij.y * f.y);
   if (uSeamOn == 1) {
-    float t = clamp(ij.y * f, 0.0, 1.0) * ${SEAM_RINGS - 1}.0;
+    float t = clamp(ij.y * f.y, 0.0, 1.0) * ${SEAM_RINGS - 1}.0;
     int k = min(int(t), ${SEAM_RINGS - 2});
-    float e = ij.y * f <= uSeamEnd ? ${SEAM_EPS} : 0.0;
-    th = mix(uSeam[k], uSeam[k + 1], t - float(k)) - e - (6.283185307179586 - 2.0 * e) * ij.x * f;
+    float e = ij.y * f.y <= uSeamEnd ? ${SEAM_EPS} : 0.0;
+    th = mix(uSeam[k], uSeam[k + 1], t - float(k)) - e - (6.283185307179586 - 2.0 * e) * ij.x * f.x;
   } else if (uDup.w > 0.0) {
     int h = uGap;
     float b = acos(min(1.0, uDup.z / r)), tn = atan(uDup.y, uDup.x);
-    th = ij.x <= float(h) ? tn + b - 2.0 * b * ij.x / float(h) : tn + 3.141592653589793 + b - 2.0 * b * (ij.x - float(h + 1)) / float(uN - 2 - h);
+    th = ij.x <= float(h) ? tn + b - 2.0 * b * ij.x / float(h) : tn + 3.141592653589793 + b - 2.0 * b * (ij.x - float(h + 1)) / float(na - 2 - h);
   } else if (uWallN > 0) {
     int k = 0;
     for (int q = 1; q < ${WALL_SLOTS}; q++) if (q < uWallN && ij.x >= uWallS[q]) k = q;
@@ -57,7 +61,7 @@ out vec4 tfOut;
 ` + CARRY_Z + (ref ? carryKeep() + carryRf() : '') + `
 void main() {
 ${frag ? '' : '  gl_Position = vec4(0.0, 0.0, 0.0, 1.0);\n  gl_PointSize = 1.0;\n'}${ref ? '  carryRefine();' : `  vec2 z = carryZ(${frag
-    ? 'vec2(ivec2(gl_FragCoord.xy))' : 'vec2(float(gl_VertexID % uN), float(gl_VertexID / uN))'});
+    ? 'vec2(ivec2(gl_FragCoord.xy))' : 'vec2(float(gl_VertexID % carryNA()), float(gl_VertexID / carryNA()))'});
   vec2 q = mapPoint(z), hv = heightW(chainRange(z, uGs, uGt));
   tfOut = cfin(q) && hv.y > 0.5 ? vec4(q, hv.x, 1.0) : vec4(0.0);`}
 }
@@ -73,7 +77,7 @@ out vec4 tfOut;
 void main() {
   gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
   gl_PointSize = 1.0;
-  vec2 z = carryZ(vec2(float(gl_VertexID % uN), float(gl_VertexID / uN)));
+  vec2 z = carryZ(vec2(float(gl_VertexID % carryNA()), float(gl_VertexID / carryNA())));
   vec2 q = mapPoint(z);
   tfOut = cfin(q) ? vec4(q, 0.0, 1.0) : vec4(0.0);
 }
@@ -115,12 +119,13 @@ void main() {
   // the same arithmetic, so the same normals to rounding (a GPU may contract or reorder each stage's arithmetic its own
   // way; bit for bit on llvmpipe)
   const LAND_CARRY_NRM = (frag) => `
-uniform highp sampler2D uT1; uniform int uN; uniform vec4 uBox; uniform vec2 uAspect; uniform float uStep; uniform float uLim;
+uniform highp sampler2D uT1; uniform int uN; uniform int uNA; uniform vec4 uBox; uniform vec2 uAspect; uniform float uStep; uniform float uLim;
 uniform float uPatch; uniform int uGap; uniform float uJump; uniform float uJumpW;
 out vec4 tfOut;
 ` + glsl`
-vec4 T(ivec2 p) { return texelFetch(uT1, clamp(p, ivec2(0), ivec2(uN - 1)), 0); }
-vec4 Tin(ivec2 p) { return all(greaterThanEqual(p, ivec2(0))) && all(lessThan(p, ivec2(uN))) ? texelFetch(uT1, p, 0) : vec4(0.0); }
+ivec2 gridN() { return ivec2(uNA > 0 ? uNA : uN, uN); }
+vec4 T(ivec2 p) { return texelFetch(uT1, clamp(p, ivec2(0), gridN() - 1), 0); }
+vec4 Tin(ivec2 p) { return all(greaterThanEqual(p, ivec2(0))) && all(lessThan(p, gridN())) ? texelFetch(uT1, p, 0) : vec4(0.0); }
 vec3 placeOf(vec4 t) { return vec3(((t.xy - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect, t.z); }
 float stepOf(vec4 a, vec4 b) { return a.w > 0.5 && b.w > 0.5 ? length(b.xy - a.xy) : -1.0; }
 bool across(ivec2 u, ivec2 v) { return uGap >= 0 && ((u.x > uGap) != (v.x > uGap)); }
@@ -134,13 +139,13 @@ bool aoLink(ivec2 a, vec4 ta, ivec2 b, vec4 tb) { return near(ta, tb); }
 ` + LAND_AO + glsl`
 void main() {
 ` + (frag ? '  ivec2 p = ivec2(gl_FragCoord.xy);\n'
-    : '  gl_Position = vec4(0.0, 0.0, 0.0, 1.0);\n  gl_PointSize = 1.0;\n  ivec2 p = ivec2(gl_VertexID % uN, gl_VertexID / uN);\n') + glsl`  vec4 c = T(p);
+    : '  gl_Position = vec4(0.0, 0.0, 0.0, 1.0);\n  gl_PointSize = 1.0;\n  ivec2 p = ivec2(gl_VertexID % gridN().x, gl_VertexID / gridN().x);\n') + glsl`  vec4 c = T(p);
   if (c.w < 0.5) { tfOut = vec4(0.0, 0.0, 1.0, 1.0); return; }
   vec4 L = T(p - ivec2(1, 0)), R = T(p + ivec2(1, 0)), D = T(p - ivec2(0, 1)), U = T(p + ivec2(0, 1));
   ivec2 ex = ivec2(1, 0), ey = ivec2(0, 1), ed = ivec2(1, 1);
   bool jX = jumpOf(p - ex, p, p + ex, p + 2 * ex), jY = jumpOf(p - ey, p, p + ey, p + 2 * ey), jD = jumpOf(p - ed, p, p + ed, p + 2 * ed);
   bool jL = jumpOf(p - 2 * ex, p - ex, p, p + ex), jDn = jumpOf(p - 2 * ey, p - ey, p, p + ey);
-  bool oL = p.x > 0 && p.x != uGap + 1 && !jL && near(c, L), oR = p.x < uN - 1 && p.x != uGap && !jX && near(c, R), oD = p.y > 0 && !jDn && near(c, D), oU = p.y < uN - 1 && !jY && near(c, U);
+  bool oL = p.x > 0 && p.x != uGap + 1 && !jL && near(c, L), oR = p.x < gridN().x - 1 && p.x != uGap && !jX && near(c, R), oD = p.y > 0 && !jDn && near(c, D), oU = p.y < uN - 1 && !jY && near(c, U);
   vec3 P0 = placeOf(c);
   vec3 dx = (oR ? placeOf(R) : P0) - (oL ? placeOf(L) : P0), dy = (oU ? placeOf(U) : P0) - (oD ? placeOf(D) : P0);
   vec3 n = cross(dx, dy);
@@ -182,7 +187,7 @@ void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   vEdge = vec3(0.0); vBoxE = vec3(0.0); vW = vec2(0.0);
   if (uRef == 1) { refined(); return; }
-  int M = uN - 1;
+  int M = carryNA() - 1;
   int tri = gl_VertexID / 3, k = gl_VertexID - 3 * tri, cell = tri / 2, hf = tri - 2 * cell;
   ivec2 c = ivec2(cell % M, cell / M);
   if (uRefOn == 1 && lvRaw(c) != 0) return;

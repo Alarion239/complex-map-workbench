@@ -737,16 +737,16 @@
     }
     return Object.assign(out, { end });
   }
-  // the point of a pole's patch p ([x, y, r0, r1], p.seam, p.dup, p.walls) at grid place (i, j) of an n x n grid, as
+  // the point of a pole's patch p ([x, y, r0, r1], p.seam, p.dup, p.walls) at grid place (i, j) of p.angles (else n) columns by n rows, as
   // CARRY_ZIN places it (SEAM_EPS inside the cut on rings out to its end, p.seam.end; an outer far ring with its copies'
   // strip on the arcs outside it, svDupTheta; one with walls on their layout, GLR.wallTheta)
   function svPatchZ(p, i, j, n) {
-    const f = 1 / (n - 1), r = p[2] * Math.pow(p[3] / p[2], j * f);
-    let th = -2 * Math.PI * i * f;
+    const na = p.angles || n, f = 1 / (n - 1), fa = 1 / (na - 1), r = p[2] * Math.pow(p[3] / p[2], j * f);
+    let th = -2 * Math.PI * i * fa;
     if (p.seam) {
       const K = GLR.SEAM_RINGS, t = Math.min(Math.max(j * f, 0), 1) * (K - 1), k = Math.min(Math.floor(t), K - 2), E = j * f <= p.seam.end ? GLR.SEAM_EPS : 0;
-      th = p.seam[k] + (p.seam[k + 1] - p.seam[k]) * (t - k) - E - (2 * Math.PI - 2 * E) * i * f;
-    } else th = p.dup ? svDupTheta(p.dup, i, r, n) : p.walls ? GLR.wallTheta(p.walls, i, n) ?? th : th;
+      th = p.seam[k] + (p.seam[k + 1] - p.seam[k]) * (t - k) - E - (2 * Math.PI - 2 * E) * i * fa;
+    } else th = p.dup ? svDupTheta(p.dup, i, r, na) : p.walls ? GLR.wallTheta(p.walls, i, na) ?? th : th;
     return [p[0] + r * Math.cos(th), p[1] + r * Math.sin(th)];
   }
   // The poles of the height map hF (plane s to the height plane) in the far patches' inner ring, and within a pole patch's

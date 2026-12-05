@@ -120,11 +120,12 @@
   }
   // a carried frame st's refinement (drawLandscape, on the screen only, not an export's, a figure's or a stage card's
   // frame: rf.full, st.card): once it stands still (carryStill) its grids refined, the box hd's first, then the far rings
-  // and the pole patches pp, within RF_REST evaluations in all. g: { N, mode, H, mu, aspect, box, off (the tests'
+  // and the pole patches pp, within RF_REST evaluations in all (a patch whose columns are not its rows, gridCols, is not
+  // refined). g: { N, mode, H, mu, aspect, box, off (the tests'
   // noCarryRf) }. Returns each refined grid's levels as drawn, named as landKeptTris names them (the hook's
   // render3D.carried.rf)
   function carryRefineFrame(st, rf, hd, farPatches, pp, g) {
-    const c = st.carry, grids = [[hd, hd.N, null], ...farPatches.map((p) => [p.o, p.N, p.polar]), ...pp.map((p) => [p.o, p.N, p.polar])];
+    const c = st.carry, grids = [[hd, hd.N, null], ...farPatches.map((p) => [p.o, p.N, p.polar]), ...pp.map((p) => [p.o, p.N, p.polar])].filter(([, n, polar]) => gridCols(polar, n) === n);
     // (the carried state held, without the scale, which an orbit or a zoom changes; the still wait's, with it)
     const held = rf && !rf.full && !st.card && !g.off ? JSON.stringify([cur.key, cur.hash, mapKeyOf(c.map), c.s, c.T, c.hT, c.u, c.lim, c.src || null, g.box, c.polar || [], c.far || [], g.N, g.mode, g.H, g.mu, landHComp]) : null;
     const stillKey = held != null ? held + '|' + rf.pxW : null;
