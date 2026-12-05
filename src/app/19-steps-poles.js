@@ -290,6 +290,13 @@
     }
     return r;
   }
+  // the poles at t of the tracks tr (SV_POLE_K + 1 steps of t each): each track's point at t, between its two steps
+  // beside t, or the one of them it has
+  function svTracksAt(tr, t) {
+    const s = t * SV_POLE_K, i = Math.min(SV_POLE_K - 1, Math.floor(s)), f = s - i, out = [];
+    for (const r of tr) { const p = r[i] && r[i + 1] ? CX.add(r[i], CX.mul(C(f, 0), CX.sub(r[i + 1], r[i]))) : r[i] || r[i + 1]; if (p) out.push(p); }
+    return out;
+  }
   // every glide's pole tracks forgotten, as right after load (a test hook's)
   function svDropTracks() { svPoleMemo.clear(); svPoleLast.clear(); svPolesWatch(); }
   // P's tracks made for at most ms; once whole, they are plane b's last whole tracks (svPoleLast)
@@ -412,9 +419,8 @@
   // found, svPolesNow), for a key whose plan is plan, weighted by svKeyFade. The glide's own poles alone: plane b's
   // accumulation and poles keep theirs (svSheetKeyAt)
   function svPolesOn(P, at, t, plan) {
-    const s = t * SV_POLE_K, i = Math.min(SV_POLE_K - 1, Math.floor(s)), f = s - i, fw = svKeyFade(plan, t);
-    const ps = at || P.tr.map((r) => (r[i] && r[i + 1] ? CX.add(r[i], CX.mul(C(f, 0), CX.sub(r[i + 1], r[i]))) : r[i] || r[i + 1]));
-    return ps.filter(Boolean).map((p) => (fw < 1 ? Object.assign(C(p.re, p.im), { w: fw }) : p));
+    const fw = svKeyFade(plan, t);
+    return (at || svTracksAt(P.tr, t)).filter(Boolean).map((p) => (fw < 1 ? Object.assign(C(p.re, p.im), { w: fw }) : p));
   }
   // The sheet key's points on a frame of an All-at-once span ({a, stepT}) into plane b at u through a Newton op, h its
   // plan (invSpanPath's: own, as svSheetKeyAt's points are a step's): the span plan's own, each step's weighing its time
