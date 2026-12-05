@@ -455,8 +455,12 @@
   // the default view, more where clipWin is wider than the view; one of Γ's poles found from more than
   // one seed; a pole of order m, as a polynomial's past Cayley's, found from m seeds at points up to (1e-8)^(1/m) apart,
   // as the search stops at |1/F| < 1e-8), and each of the plan's points is the one track nearest it within
-  // that track's reading's own error (its d, svTracksAt's: a pole the plan names, as an earlier step's homotopy moves
-  // it, and the track that finds it, read between two steps). A plan with an op marked glideKey (Joukowski's exact
+  // that track's reading's own error (a pole the plan names, as an earlier step's homotopy moves it, and the track
+  // that finds it): at the tracks' steps, the search's, which stops 1e-8 times the pole's residue off it, a residue
+  // that grows as |p|^2 for a pole pulled back from far off (Cayley's past Joukowski: 1.9e-4 off at |p| = 150), so
+  // 1e-7 (1 + |p|)^2 or 1e-6 (1 + |p|); between them, its d too (svTracksAt's), at most half the way to the nearest
+  // other track or plan point, so that a plan point with no track of its own (an accumulation point, a pole outside the
+  // tracks' box) takes no other pole's track. A plan with an op marked glideKey (Joukowski's exact
   // chain, whose poles are its Cayley map's) takes plane b's key (svSheetKey)
   function svSheetKeySpanAt(span, b, u, h) {
     const k = svSheetKey(b), rest = invPlan(0, b);
@@ -468,13 +472,18 @@
     if (nt && (own || !svSpanEntire(nt.step))) {
       const P = svPoleTracks(b, k.win, 0, span), cz = C((k.win.x0 + k.win.x1) / 2, (k.win.y0 + k.win.y1) / 2);
       const gap = (p, q) => CX.abs(CX.sub(p, q)), tol = (p) => 1e-6 * (1 + CX.abs(p)), px = k.R / SV_KEY_ONE;
+      const far = (p) => Math.max(tol(p), 1e-7 * (1 + CX.abs(p)) ** 2);
+      const near = (p, ps) => Math.min(Infinity, ...ps.map((q) => gap(p, q)));
       if (P.k <= SV_POLE_K) svPolesWatch();
       // (svPolesOn weighs them by svKeyFade already; nearest the window's centre first)
       const add = [], on = svPolesOn(P, P.k <= SV_POLE_K ? svPolesNow(P, u) : null, u, rest).sort((p, q) => gap(p, cz) - gap(q, cz));
       for (const p of on) if (!add.some((q) => gap(p, q) <= Math.max(tol(p), px))) add.push(p);
       for (const q of pts) {
         let j = -1;
-        add.forEach((p, i) => { if (gap(p, q) <= tol(p) + (p.d || 0) && (j < 0 || gap(p, q) < gap(add[j], q))) j = i; });
+        add.forEach((p, i) => {
+          const cap = near(p, add.filter((o) => o !== p).concat(pts.filter((o) => o !== q))) / 2;
+          if (gap(p, q) <= far(p) + Math.min(p.d || 0, cap) && (j < 0 || gap(p, q) < gap(add[j], q))) j = i;
+        });
         if (j >= 0) add.splice(j, 1);
       }
       pts = pts.concat(add);
