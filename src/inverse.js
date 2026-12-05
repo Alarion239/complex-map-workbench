@@ -500,12 +500,16 @@ const Inverse = (() => {
   // Inverse.keyW(p) -> the weight of the key's point p: p.w, or 1 when it has none
   const keyW = (p) => (p.w === undefined ? 1 : p.w);
   // Inverse.keyClasses(sing, per) -> sing with one point of each class modulo per (the first, in sing's order, with the
-  // largest weight of its class)
+  // largest weight of its class), points within KEY_SAME (1 + |p|) of each other one. A multiple point found by Newton's
+  // method settles as a spread of copies (J(z^2)'s double pole at 0 as four points 2e-7 to 5e-7 apart, from the steps
+  // view's pole tracks), each of which would add its term to the key; points that near are not told apart by the search
+  // that found them, at any zoom (a pixel at the deepest, s 1e9, is 1e-9). The pulled-back points the inverse pass finds
+  // for itself come exact, a multiple one once (dedupe, 1e-9)
+  const KEY_SAME = 1e-6;
   function keyClasses(sing, per) {
-    if (!per) return sing.slice();
     const out = [];
     for (const p of sing) {
-      const j = out.findIndex((q) => abs(perReduce(sub(p, q), per)) < 1e-9 * (1 + abs(p)));
+      const j = out.findIndex((q) => abs(per ? perReduce(sub(p, q), per) : sub(p, q)) < KEY_SAME * (1 + abs(p)));
       if (j < 0) out.push(p);
       else if (keyW(p) > keyW(out[j])) out[j] = Object.assign(C(out[j].re, out[j].im), { w: keyW(p) });
     }
