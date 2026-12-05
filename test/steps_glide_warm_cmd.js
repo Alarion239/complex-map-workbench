@@ -24,15 +24,17 @@
 //   NEWT_TASK_MS or NEWT_TASK_X times the longest task of a control: the same press made again NEWT_CTL times, each after
 //   a pan of one CSS px and a rest until its glides' jobs are done. The roots pass has no seed in the first frame (later
 //   frames start from the frame before's roots, nrLast, and take about 0.13 s here), and that GPU work shows where
-//   GLR.blit's canvas copy waits for it; a warm draw does not remove it (the warm pass is 16 px square, and nrLast's key
-//   holds the size). A control's roots pass has no seed either (nrLast's key holds the view), so it does the first
-//   frame's work with the programs warm, under the same load. On lavapipe, 4 cores, the first frame's longest task is
-//   0.25-0.31 s and a control's 0.23-0.26 s on a quiet machine, and both are 0.23-0.56 s with 5 busy processes beside it;
-//   a press that makes both programs is 0.94 s against controls of at most 0.25 s quiet, and 1.23 s against at most
-//   0.45 s with the 5 busy processes.
-//   A task's length is how long the main thread waits for that work, so one control can be shorter (0.12 s here) when the
-//   work was done before the copy: the bound takes the controls' longest. Each control is the inverse pass's at its
-//   panned view and makes no program.
+//   GLR.blit's canvas copy waits for it (the press's one long task is that drawImage: info's blocked); a warm draw does not
+//   remove it (the warm pass is 16 px square, and nrLast's key holds the size). A control's roots pass has no seed either
+//   (nrLast's key holds the view), so it does the first frame's work with the programs warm.
+//   The wait is the GPU's, so it follows how busy the machine is, and a control can be shorter (0.15 s here against 0.3 s)
+//   when the work was done before the copy: with 4 busy processes a press read 0.62-0.74 s, its controls 0.30-0.39 s or
+//   0.55-0.66 s, and all three were the short ones in one run in eight (0.68 s against twice 0.34). So each press and
+//   control is read against a GPU probe (test/lib/gpu_probe.js, a fixed draw on a canvas of its own: 129-142 ms quiet, 238-315
+//   ms with 4 busy processes), the mean of the probe before it and after it: a control's task is scaled by the probe's
+//   ratio to the press's, and NEWT_TASK_MS is scaled by the press's probe over PROBE_QUIET_MS where that is more than 1. A
+//   press that makes both programs is 0.94 s quiet and a control's task 0.23-0.30 s; one that runs a task of its own is far over
+//   both.
 // A switch of scope at rest (z^2 on plane w1, past the colour plane: Everywhere and Inside regions draw it with programs
 // of their own, and Inside regions' mask with the tiling's inverse program): at rest in one scope until its jobs are
 // done, the scope not shown's included, then switched to the other (a page each way, opened in the first scope),
@@ -58,6 +60,7 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { hold, wordsOff, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const { gpuProbeSource, blockingSource } = process.mainModule.require(path.join(DIR, '..', 'lib', 'gpu_probe.js'));
 const goOk = async (url) => { if (!(await go(url))) throw new Error('no load event for ' + url); };
 // a page opened in the steps view on the one-step chain step, in scope (Everywhere by default), the colour plane first, its
 // labels off; q: more of the page's query (&slowlinks)
@@ -119,24 +122,31 @@ for (const [name, step, us, timed] of [['z^2', { type: 'pown', params: { n: 2 } 
 }
 
 // ---- a NEWT glide: the roots pass and its reader made ready at rest
-const NEWT_TASK_MS = 500, NEWT_TASK_X = 2, NEWT_CTL = 3;
+const NEWT_TASK_MS = 500, NEWT_TASK_X = 2, NEWT_CTL = 3, PROBE_QUIET_MS = 130;
 {
   await open({ type: 'dh', params: { N: 64 } }, 'warmdh');
   await ev("__cmwSet('sheets', false), __cmwSteps({ bare: true, scope: 'all' }), 1");
   await rest(0);
   const r = await settled({ max: 120000, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0' });
   ok('Douady–Hubbard: plane z rests with its glides made ready', r.ok, r);
-  // (a press held at u = 0.5: its time, the programs it made, its glide and its long tasks)
+  ok('Douady–Hubbard: the GPU probe and the blocking-call timer are in the page (control)', (await ev(gpuProbeSource)) === true && (await ev(blockingSource)) === 1, null);
+  // (the GPU's speed now: the lesser of two probe draws, each finished before it returns)
+  const gpuNow = async () => Math.min(await ev('window.__gpuProbe()'), await ev('window.__gpuProbe()'));
+  // (a press held at u = 0.5: its time, the programs it made, its glide, its long tasks, the calls that blocked the thread and
+  // the GPU probe before and after: the probe's draws run outside the press's tasks)
   const press = async () => {
     const p0 = await invProgs();
-    await ev(`(() => { window.__longT = []; try { window.__longObs = new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__longT.push(Math.round(e.duration)); }); window.__longObs.observe({ entryTypes: ['longtask'] }); } catch (e) { window.__longT = null; } return 1; })()`);
+    const before = await gpuNow();
+    await ev(`(() => { window.__blocking.start(); window.__longT = []; try { window.__longObs = new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__longT.push(Math.round(e.duration)); }); window.__longObs.observe({ entryTypes: ['longtask'] }); } catch (e) { window.__longT = null; } return 1; })()`);
     const t0 = Date.now();
     const h = await hold(0.5);
     const ms = Date.now() - t0, p1 = await invProgs();
     const long = await ev('(() => { if (window.__longObs) window.__longObs.disconnect(); return window.__longT; })()');
+    const blocked = await ev('window.__blocking.stop()');
+    const after = await gpuNow();
     const g = await ev('(() => { const g = __cmwSteps().glide; return g && { b: g.b, u: g.u, path: g.path, reason: g.reason, cx: g.view && g.view.cx }; })()');
     await ev('window.__svScrubUp(), 1');
-    return { ms, made: p1.filter((x) => !p0.includes(x)), held: h.ok, glide: g, long, max: Array.isArray(long) ? Math.max(0, ...long) : null };
+    return { ms, made: p1.filter((x) => !p0.includes(x)), held: h.ok, glide: g, long, max: Array.isArray(long) ? Math.max(0, ...long) : null, blocked, probe: (before + after) / 2, probes: [before, after] };
   };
   const k = info['Douady–Hubbard u=0.5'] = await press();
   ok('Douady–Hubbard u = 0.5: the first frame is the inverse pass\'s (control)', k.held && !!k.glide && k.glide.path === 'inverse', k);
@@ -149,9 +159,14 @@ const NEWT_TASK_MS = 500, NEWT_TASK_X = 2, NEWT_CTL = 3;
     ctl.push(Object.assign(await press(), { rested: rc.ok, pan: c / 90 }));
   }
   ok(`Douady–Hubbard u = 0.5: ${NEWT_CTL} controls, each panned one px and rested, are the inverse pass's and make no program`,
-    ctl.every((x) => x.rested && x.held && !!x.glide && x.glide.path === 'inverse' && x.glide.cx === x.pan && x.made.length === 0 && x.max != null), ctl);
-  const bound = k.bound = Math.max(NEWT_TASK_MS, NEWT_TASK_X * Math.max(...ctl.map((x) => x.max ?? Infinity)));
-  ok(`Douady–Hubbard u = 0.5: no task from the press to the first frame holds the main thread over ${NEWT_TASK_MS} ms or ${NEWT_TASK_X}× the controls' longest`, k.max != null && k.max <= bound, k);
+    ctl.every((x) => x.rested && x.held && !!x.glide && x.glide.path === 'inverse' && x.glide.cx === x.pan && x.made.length === 0 && x.max != null && x.probe > 0), ctl);
+  // (the floor scaled by the press's probe where the machine is slower than CI's quiet one, the controls' longest scaled by the
+  // press's probe over each one's)
+  const load = k.load = Math.max(1, k.probe / PROBE_QUIET_MS);
+  const ctlMax = k.ctlMax = Math.max(...ctl.map((x) => x.max == null ? Infinity : x.max * k.probe / x.probe));
+  const bound = k.bound = Math.max(NEWT_TASK_MS * load, NEWT_TASK_X * ctlMax);
+  ok('Douady–Hubbard u = 0.5: the press was read against a GPU probe (control)', k.probe > 0, k);
+  ok(`Douady–Hubbard u = 0.5: no task from the press to the first frame holds the main thread over ${NEWT_TASK_MS} ms or ${NEWT_TASK_X}× the controls' longest, each at the GPU's speed of the press's moment`, k.max != null && k.max <= bound, k);
 }
 
 // ---- a switch of scope at rest: the scope not shown linked while the view rests (its jobs last), on z^2's plane w1
