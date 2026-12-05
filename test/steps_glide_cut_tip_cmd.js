@@ -38,22 +38,17 @@ const CLEAR_MAX = 5, EDGE_MAX = { 2.7: 15, 2.5: 0 };
 const EDGE_N = 1920, EDGE_OCT = 30, EDGE_GAP = 40;
 await view(1440, 900, false, false);
 const { openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
-const { grab, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const { grab, watchFirst, apartPx, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const STEPS = [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'joukowski', params: {}, on: true }, { type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }];
 await openSteps(PORT, STEPS, { shapes: [], srcView: { cx: 0, cy: 0, s: SCALE } });
 await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', T: 0, bare: true }); 1`);
 // (the grids' landing draws the frame again, which asks for its own fix-up: the second wait reads that frame's)
 const ready = '__cmwSvFixed() && __cmwSteps().ready.ready';
 const parked = (u) => `GLR.pendingLinks === 0 && Math.abs(__cmwSvX() - ${u}) < 1e-9 && ${UNHELD} && !!__cmwSteps().glide && Math.abs(__cmwSteps().glide.u - ${u - 2}) < 1e-6 && ${ready}`;
-// (first: an animation frame from the park on reads the first time that the wait below would pass, and keeps the pane's
-// pixels then as __heldPx[first] and the grids its frame drew as window.__firstLp[first])
+// (first: the first animation frame from the park on at which the wait below would pass, kept as __heldPx[first] with
+// the grids its frame drew, held_frames.js watchFirst)
 const park = async (u, first = null) => {
-  const watch = first ? `(() => { const tag = ${JSON.stringify(first)}; (window.__firstLp || (window.__firstLp = {}))[tag] = null;
-    const tick = () => { if (!(${parked(u)})) { requestAnimationFrame(tick); return; }
-      const c = document.getElementById('canvasL'), lp = __cmwSteps().pre.lp;
-      (window.__heldPx || (window.__heldPx = {}))[tag] = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
-      window.__firstLp[tag] = lp ? lp.grids : 0; };
-    requestAnimationFrame(tick); })();` : '';
+  const watch = first ? watchFirst(first, parked(u), '__cmwSteps().pre.lp ? __cmwSteps().pre.lp.grids : 0') : '';
   await ev(`${watch} __cmwSet('alpha', ${ALPHA}); __cmwSteps({ park: ${u} }); 1`);
   const r = await settled({ max: 90000, until: parked(u) });
   return r.ok && (await settled({ max: 60000, until: ready })).ok;
@@ -70,10 +65,8 @@ for (const { u, frame, tip } of CASES) {
   ok(`${at}: the carried meshes' frame is still`, await grab(at + ' mesh'), null);
   const g1 = await ev(rec);
   // (the first frame that read ready and fixed against the still one: its grids and the pixels more than TOL apart)
-  const first = await ev(`(() => { const a = window.__heldPx[${JSON.stringify(at + ' first')}], b = window.__heldPx[${JSON.stringify(at + ' mesh')}];
-    if (!a || !b || a.length !== b.length) return null;
-    let apart = 0; for (let i = 0; i < a.length; i += 4) if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > ${TOL}) apart++;
-    return { lp: window.__firstLp[${JSON.stringify(at + ' first')}], apart }; })()`);
+  const fa = await ev(`window.__firstAt[${JSON.stringify(at + ' first')}]`), fp = await apartPx(at + ' first', at + ' mesh', TOL);
+  const first = fa && fp ? { lp: fa.v, apart: fp.apart } : null;
   // (the pixels within a pixel of the grids' sector edges' images: window.__edgeMask, and their count)
   const edgePx = await ev(`(() => { const c = document.getElementById('canvasL'), W = c.width, H = c.height, m = __cmwCards().main, v = m.view, k = v.s * m.dpr, lp = __cmwSteps().pre.lp, M = new Uint8Array(W * H);
     window.__edgeMask = M;
