@@ -19,12 +19,14 @@
   //   from the seam, a hair inside it (SV_LP_EPS);
   // - its cells from the zoom: a step of log r and of angle that the map lands SV_LP_PX of the view's pixels long, at the
   //   SV_LP_Q quantile of the samples' rates (the lesser of the outward and the anticlockwise step's, over the step), at
-  //   most SV_LP_CELLS cells (both steps grown alike past it), at least SV_LP_MIN a side.
+  //   most SV_LP_CELLS cells (both steps grown alike past it; a frame's SV_PRE_MAX boxes SV_PRE_MAX times that
+  //   together, each cell the map evaluated on the move, as a steep map's grids reach it at any zoom: Γ's), at least
+  //   SV_LP_MIN a side.
   // The grid is built by the idle job as the box's uniform mesh is (svPreAhead), relative to c (meshInstances' origin),
   // so float32 keeps its points near c, and drawn as the uniform grids are: behind the whole plane's mesh, its cells
   // wholly inside clipWin left out, and below full opacity those within the key window's band (svPreLpSkip). Its cells
   // are the map's own: no tiling fix-up
-  const SV_LP_NT = 128, SV_LP_PER = 8, SV_LP_OCT = 12, SV_LP_PX = 3, SV_LP_Q = 0.95, SV_LP_CELLS = 65536, SV_LP_MIN = 8, SV_LP_EPS = 1e-6, SV_LP_JUMP = 8, SV_LP_BISECT = 24, SV_LP_IN = 24;
+  const SV_LP_NT = 128, SV_LP_PER = 8, SV_LP_OCT = 12, SV_LP_PX = 3, SV_LP_Q = 0.95, SV_LP_CELLS = 16384, SV_LP_MIN = 8, SV_LP_EPS = 1e-6, SV_LP_JUMP = 8, SV_LP_BISECT = 24, SV_LP_IN = 24;
   // the distance from the point p to the box b (0 inside it)
   const svLpDist = (p, b) => Math.hypot(Math.max(b.x0 - p.re, 0, p.re - b.x1), Math.max(b.y0 - p.im, 0, p.im - b.y1));
   // the accumulation points in the window win of plane b's map read on plane src (none where it cannot be planned)
@@ -203,11 +205,11 @@
   // the log-polar grid's draw in svCarryRegions (its mesh r, the frame's sheet key): as the uniform grids', without a fix-up
   const svPreLpDraw = (r, key) => ({ res: r.meshRes, L: SV_CARRY_L, skip: svPreLpSkip(r, svOpacity() < 1 ? key : null), stand: null, behind: SV_POLAR_BEHIND / 2, own: SV_PRE_OWN });
   // (svPreLpLast: the log-polar grids the last sheet drawn took (svPreFor), those of them held in to c (inner), their
-  // centres (cs), their sector edges' angles and outer radius ([t0, t1, r2], es), the glide's map they were made by
-  // (map, a cpuMap spec: svPreMap's), and the whole plane's triangles left out for them (svPreLpAll) and the plain ring's
-  // (svPreLpRing), a test hook's)
+  // centres (cs), their sector edges' angles and outer radius ([t0, t1, r2], es), their cells together (cells), the
+  // glide's map they were made by (map, a cpuMap spec: svPreMap's), and the whole plane's triangles left out for them
+  // (svPreLpAll) and the plain ring's (svPreLpRing), a test hook's)
   let svPreLpLast = { grids: 0, inner: 0, left: 0, ring: 0 };
-  const svPreLpCount = (drawn, map = null) => ({ ring: 0, grids: drawn.filter((x) => x.lp).length, inner: drawn.filter((x) => x.lp && x.lp.inner).length, cs: drawn.filter((x) => x.lp).map((x) => x.lp.c), es: drawn.filter((x) => x.lp).map((x) => [x.lp.t0, x.lp.t1, x.lp.r2]), map, left: 0 });
+  const svPreLpCount = (drawn, map = null) => ({ ring: 0, grids: drawn.filter((x) => x.lp).length, inner: drawn.filter((x) => x.lp && x.lp.inner).length, cs: drawn.filter((x) => x.lp).map((x) => x.lp.c), es: drawn.filter((x) => x.lp).map((x) => [x.lp.t0, x.lp.t1, x.lp.r2]), cells: drawn.reduce((n, x) => n + (x.lp ? x.lp.NR * x.lp.NT : 0), 0), map, left: 0 });
   // the convex polygon q (points [x, y]) cut to the side sg of the line where coordinate ax is at: sg -1 below it, +1 above
   function svLpClip(q, ax, at, sg) {
     const out = [], inn = (p) => sg * (p[ax] - at) >= 0;
@@ -241,10 +243,15 @@
     return Math.max(...xs) >= kw.x0 - m && Math.min(...xs) <= kw.x1 + m && Math.max(...ys) >= kw.y0 - m && Math.min(...ys) <= kw.y1 + m;
   }
   // whether the convex polygon q reaches into the band about the sheet key k's window (below full opacity, k given)
-  // whose cells the log-polar grid L leaves out (svPreLpSkip): SV_PRE_BAND k.R and twice its largest cell's diagonal
-  // (svPreLpSkip leaves out a cell whose corners' box reaches within SV_PRE_BAND k.R and the cell's diagonal of the
-  // window, and the cell reaches a diagonal past that box's nearest point)
-  const svLpBand = (L, q, k) => !!(k && k.win) && svLpNear(q, k.win, SV_PRE_BAND * k.R + 2 * L.r2 * Math.hypot(Math.log(L.r2 / L.r1) / L.NR, (L.t1 - L.t0) / L.NT));
+  // whose cells the log-polar grid L leaves out (svPreLpSkip): SV_PRE_BAND k.R and twice the diagonal of a cell on the
+  // ring out past q's farthest point from c (the grid's last ring at most) (svPreLpSkip leaves out a cell whose corners'
+  // box reaches within SV_PRE_BAND k.R and the cell's diagonal of the window, and the cell reaches a diagonal past that
+  // box's nearest point; a cell q meets lies no farther out than that ring)
+  const svLpBand = (L, q, k) => {
+    if (!(k && k.win)) return false;
+    const dl = Math.log(L.r2 / L.r1) / L.NR, rho = Math.min(L.r2, Math.exp(dl) * Math.max(...q.map(([x, y]) => Math.hypot(x - L.c[0], y - L.c[1]))));
+    return svLpNear(q, k.win, SV_PRE_BAND * k.R + 2 * rho * Math.hypot(dl, (L.t1 - L.t0) / L.NT));
+  };
   // whether a grid of lps holds the part q (svLpHolds), below full opacity clear of the band about the sheet key k's
   // window (svLpBand)
   const svLpHeld = (lps, q, k) => lps.some((x) => svLpHolds(x.lp, q) && !svLpBand(x.lp, q, k));
