@@ -64,6 +64,9 @@
 //   polyland  poly on the Landscape
 //   dh     the Douady–Hubbard map, N 64, with a disc (steps_glide_warm's scene), Everywhere: a NEWT glide, whose roots pass resumes
 //          from the frame before's at its stage (floor(32 x) on its step): perFrame's xs give each frame's (#3101)
+//   se1, se4  √z (cut 180°) -> exp, Everywhere, no shapes, at x1 (srcView s 60) and x4 (s 240): the exp glide after √z
+//          draws the carried meshes (inverse.js: an unbounded shape through a non-affine prefix). Its controls: ex1, ex4
+//          exp alone; rt1, rt4 √z alone; qe1, qe4 z² -> exp. Colour on the image: --setup "__cmwSteps({ T: __cmwSteps().planes.length - 1 })"
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
@@ -83,6 +86,14 @@ const SC = {
   zeta4: { shapes: [], steps: ZETA_STEPS, srcView: { cx: 0, cy: 0, s: 240 } },
   gammad: { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9 }], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s: 90 } },
   dh: { shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8 }], steps: [{ type: 'dh', params: { N: 64 }, on: true }], srcView: { cx: 0, cy: 0, s: 90 } },
+  se1: { shapes: [], steps: [{ type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }, { type: 'exp', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 60 } },
+  se4: { shapes: [], steps: [{ type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }, { type: 'exp', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 240 } },
+  ex1: { shapes: [], steps: [{ type: 'exp', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 60 } },
+  ex4: { shapes: [], steps: [{ type: 'exp', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 240 } },
+  rt1: { shapes: [], steps: [{ type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }], srcView: { cx: 0, cy: 0, s: 60 } },
+  rt4: { shapes: [], steps: [{ type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }], srcView: { cx: 0, cy: 0, s: 240 } },
+  qe1: { shapes: [], steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'exp', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 60 } },
+  qe4: { shapes: [], steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'exp', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 240 } },
 };
 const PERF_SCENE = { def: 'default', pull: 'stages3' };
 // a run: [the saved page, the surface ('plane' or 'land'), the scope]
@@ -90,6 +101,14 @@ const RUNS = {
   poly: ['poly', 'plane', 'all'], rat: ['rat', 'plane', 'all'], def: ['def', 'plane', 'all'], pull: ['pull', 'plane', 'all'],
   defin: ['def', 'plane', 'in'], land: ['def', 'land', 'all'], polyland: ['poly', 'land', 'all'],
   gamma: ['gamma', 'plane', 'all'], gammad: ['gammad', 'plane', 'in'], zeta: ['zeta', 'plane', 'all'], zeta4: ['zeta4', 'plane', 'all'], dh: ['dh', 'plane', 'all'],
+  se1: ['se1', 'plane', 'all'],
+  se4: ['se4', 'plane', 'all'],
+  ex1: ['ex1', 'plane', 'all'],
+  ex4: ['ex4', 'plane', 'all'],
+  rt1: ['rt1', 'plane', 'all'],
+  rt4: ['rt4', 'plane', 'all'],
+  qe1: ['qe1', 'plane', 'all'],
+  qe4: ['qe4', 'plane', 'all'],
 };
 const stateOf = (run) => { const k = RUNS[run][0]; return PERF_SCENE[k] ? sceneState(PERF_SCENE[k]) : Object.assign({}, BASE, SC[k]); };
 
