@@ -668,15 +668,37 @@
   // the programs a frame of map draws its carried colour with at full quality (carryPrep's for a glide's meshes, under
   // the sheet key): with the map cache (rtOK), its places' program (tfRegion), the cached program and, for a cut the
   // map's mode has (carryPrep's kinds: none at rest), the fill's (carryNames); without it, the plain program or, with a
-  // cut, the sheet program and its mask. On the globe (globe: {id}, plane s the colour plane), drawCarriedGlobe's
-  function carryProgs(map, globe) {
+  // cut, the sheet program and its mask. On the globe (globe: {id}, plane s the colour plane), drawCarriedGlobe's. pk,
+  // cz: their variants as carryPrep names them (st.peel's, which write the sheet key; the Cauchy style's, whose masks
+  // are the others')
+  function carryProgs(map, globe, pk = false, cz = false) {
     if (globe) return [globe.id ? 'carryGId' : 'carryG'];
     const m = map || {}, kinds = m.mode === 1 || m.mode === 3 ? carryKinds() : [];
     const cuts = kinds.some((c) => c && (c.clip || c.h === 'sheet')), clip = cuts && kinds.some((c) => c && c.clip) && clipIn(kinds, m);
+    const N = (n) => (/m$/.test(n) ? (pk ? n.slice(0, -1) + 'Pm' : n) : (pk ? n + 'P' : n) + (cz ? 'Z' : ''));
     if (rtOK && !isIdent(m)) {
-      return (cuts ? carryNames(false, false, m) : [noCutProg('regionKC', false)]).concat(['tfRegion']);
+      return (cuts ? carryNames(pk, cz, m) : [N(noCutProg('regionKC', false))]).concat(['tfRegion']);
     }
-    return !cuts ? [noCutProg('regionK', false)] : clip ? ['regionKSclip'] : ['regionKS', 'regionKSm'];
+    return (!cuts ? [noCutProg('regionK', false)] : clip ? ['regionKSclip'] : ['regionKS', 'regionKSm']).map(N);
+  }
+  // the state of the programs a carried frame of map draws its meshes with (carryProgs; o: {peel, carry: the frame's carry
+  // style, whose Cauchy data picks those variants, layers: carryLayers' own program too, got: an array that takes each
+  // linked one's WebGLProgram, which a link again replaces}), as carryPrep and carryLayers pick them: 'ready' when each is
+  // linked for this chain and map mode, 'error' when one cannot link, else 'pending'. Asking starts those not yet started,
+  // as that frame's draw would, with no draw and no frame marked as waiting (frameStatus)
+  function carryProgsState(map, o) {
+    if (!ok || lost || !cur.info) return 'error';
+    let state = 'ready';
+    for (const name of carryProgs(map, null, !!o.peel, carryCauchyOn(o.carry)).concat(o.layers ? ['carryLayers'] : [])) {
+      if (!DEFS[name]) continue;
+      let P = null;
+      try { P = getProg(name, cur, true, map); } catch (e) { return 'error'; }
+      if (P) { if (o.got) o.got.push(P.p); continue; }
+      const e = progs.get(progId(name, cur, map));
+      if (e && e.state === 'error') return 'error';
+      state = 'pending';
+    }
+    return state;
   }
   // the state of the carried colour a frame of map would draw, nothing drawn: 'ready' when every program it draws with
   // (carryProgs) is linked for this chain and map mode, not an earlier version's or the start's that program() stands
