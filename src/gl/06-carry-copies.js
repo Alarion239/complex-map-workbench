@@ -37,10 +37,11 @@
   }
   // copy i's heights (cp: st.carry.copies' entry, drawn on its combo; sc: the carry over its box, the band's for a seam
   // with one, on a grid of n points a side) and its patches', in landCopies' textures: {o: its box's grid; pp: the pole
-  // and branch point patches pp at COPY_PATCH of their rows and columns, none for a seam; far: the far patches farPatches at that
-  // share, or a seam's about the cut's ray alone, where the sheets' far patches tear (seamCols), with a band, whole
-  // without one}. A seam's band, drawn where the surfaces leave the slit along the cut, reaches past the branch point,
-  // where its own turned cut runs: its triangles across that cut close the slit's tip, so the jump rule leaves it whole
+  // and branch point patches pp at COPY_PATCH of their rows and columns, none for a seam; far: the far patches
+  // farPatches at that share, or a seam's about the cut's ray alone, where the sheets' far patches tear (seamCols),
+  // with a band, whole without one}. A seam's band, drawn where the surfaces leave the slit along the cut, reaches past
+  // the branch point, where its own turned cut runs: its triangles across that cut close the slit's tip, so the jump
+  // rule leaves it whole
   function copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect) {
     const tex = landCopies[i] || (landCopies[i] = { box: {}, pp: [] });
     const patch = (p, k) => {

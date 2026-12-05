@@ -5,18 +5,18 @@
   // pixel of an N x N float texture, a fragment pass (LAND_CARRY_TF_FS, carryGridPass), where floats can be drawn into
   // (rtOK): the same arithmetic, so the same heights to rounding (bit for bit on llvmpipe). The refinement's (ref) is the
   // vertex stage.
-  // The carried grid's point of plane s at grid place ij (i 0 to uNA - 1, j 0 to uN - 1: uNA columns of uN rows; uNA 0, a
-  // program that leaves it unset, reads uN, as the sheets' square grids do): over the box uSrc, or, with uPolar
-  // (pole x, y, r0, r1; r1 > 0), a patch about a pole of the glide's map: the angle once round clockwise with i (so its
+  // The carried grid's point of plane s at grid place ij (i 0 to uNA - 1, j 0 to uN - 1: uNA columns of uN rows; uNA 0,
+  // a program that leaves it unset, reads uN, as the sheets' square grids do): over the box uSrc, or, with uPolar (pole
+  // x, y, r0, r1; r1 > 0), a patch about a pole of the glide's map: the angle once round clockwise with i (so its
   // triangles wind as the box's do, and face the same way), the radius from r0 to r1 geometrically with j. It covers,
   // with small cells, the far plane the pole's neighbourhood is carried to, where the box's cells stretch past uLim and
   // are left out. uSeamOn 1: the glide's map has a cut out of the pole (the branch of a power or a log that ends there,
-  // svPatchSeam): each ring starts at the cut, uSeam[k] on the ring k / (SEAM_RINGS - 1) of the way out (linear between them), SEAM_EPS
-  // inside it on each side out to the cut's end (uSeamEnd, a fraction of the way out), so the ring's first and last cells
-  // end at the cut and no cell straddles it; past its end the ring closes round. uDup (n.x, n.y, half-width, 1: an outer
-  // far ring with its copies' strip, svLandFar) puts its columns on the two arcs outside the strip, the gap column
-  // uGap (dupGap) between them (svDupTheta). uDup.w is the switch: a program that never sets uGap reads 0 (the sheets'
-  // programs), and with uDup unset (w 0) that path is off
+  // svPatchSeam): each ring starts at the cut, uSeam[k] on the ring k / (SEAM_RINGS - 1) of the way out (linear between
+  // them), SEAM_EPS inside it on each side out to the cut's end (uSeamEnd, a fraction of the way out), so the ring's
+  // first and last cells end at the cut and no cell straddles it; past its end the ring closes round. uDup (n.x, n.y,
+  // half-width, 1: an outer far ring with its copies' strip, svLandFar) puts its columns on the two arcs outside the
+  // strip, the gap column uGap (dupGap) between them (svDupTheta). uDup.w is the switch: a program that never sets uGap
+  // reads 0 (the sheets' programs), and with uDup unset (w 0) that path is off
   const SEAM_EPS = 1e-4;   // (radians: a seam's columns this far inside the cut, so each is evaluated on its own side)
   const CARRY_DISCS = 4;   // (the seamed patches' discs the box's draw leaves to them, LAND_CARRY_VS)
   // (a carried grid edge crosses a jump of the carry's map when its step on the plane is over CARRY_JUMP_J times the larger

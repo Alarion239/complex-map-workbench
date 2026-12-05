@@ -737,9 +737,9 @@
     }
     return Object.assign(out, { end });
   }
-  // the point of a pole's patch p ([x, y, r0, r1], p.seam, p.dup, p.walls) at grid place (i, j) of p.angles (else n) columns by n rows, as
-  // CARRY_ZIN places it (SEAM_EPS inside the cut on rings out to its end, p.seam.end; an outer far ring with its copies'
-  // strip on the arcs outside it, svDupTheta; one with walls on their layout, GLR.wallTheta)
+  // the point of a pole's patch p ([x, y, r0, r1], p.seam, p.dup, p.walls) at grid place (i, j) of p.angles (else n)
+  // columns by n rows, as CARRY_ZIN places it (SEAM_EPS inside the cut on rings out to its end, p.seam.end; an outer
+  // far ring with its copies' strip on the arcs outside it, svDupTheta; one with walls on their layout, GLR.wallTheta)
   function svPatchZ(p, i, j, n) {
     const na = p.angles || n, f = 1 / (n - 1), fa = 1 / (na - 1), r = p[2] * Math.pow(p[3] / p[2], j * f);
     let th = -2 * Math.PI * i * fa;
