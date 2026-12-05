@@ -107,8 +107,11 @@ void main() {
   // times the larger of theirs (of those that are finite; none: no jump; one across the copies' gap only when the edge has
   // none on its own side, as its step may span the strip), uJump 0: none. tfOut: (the normal, the
   // occlusion (0 to 1) + 2 x the jump bits of the edges out of the point: 1 along +x, 2 along +y, 4 along the diagonal
-  // +(1, 1)), which LAND_CARRY_VS reads both of
-  const LAND_CARRY_NRM_VS = `
+  // +(1, 1)), which LAND_CARRY_VS reads both of. One point a vertex, by transform feedback (LAND_CARRY_NRM_VS), or one a
+  // pixel of an N x N float texture, a fragment pass (LAND_CARRY_NRM_FS, runFrag), where floats can be drawn into (rtOK):
+  // the same arithmetic, so the same normals to rounding (a GPU may contract or reorder each stage's arithmetic its own
+  // way; bit for bit on llvmpipe)
+  const LAND_CARRY_NRM = (frag) => `
 uniform highp sampler2D uT1; uniform int uN; uniform vec4 uBox; uniform vec2 uAspect; uniform float uStep; uniform float uLim;
 uniform float uPatch; uniform int uGap; uniform float uJump; uniform float uJumpW;
 out vec4 tfOut;
@@ -127,10 +130,7 @@ bool near(vec4 a, vec4 b) { return b.w > 0.5 && length(b.xy - a.xy) <= uLim && a
 bool aoLink(ivec2 a, vec4 ta, ivec2 b, vec4 tb) { return near(ta, tb); }
 ` + LAND_AO + glsl`
 void main() {
-  gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
-  gl_PointSize = 1.0;
-  ivec2 p = ivec2(gl_VertexID % uN, gl_VertexID / uN);
-  vec4 c = T(p);
+` + (frag ? '  ivec2 p = ivec2(gl_FragCoord.xy);\n' : '  gl_Position = vec4(0.0, 0.0, 0.0, 1.0);\n  gl_PointSize = 1.0;\n  ivec2 p = ivec2(gl_VertexID % uN, gl_VertexID / uN);\n') + glsl`  vec4 c = T(p);
   if (c.w < 0.5) { tfOut = vec4(0.0, 0.0, 1.0, 1.0); return; }
   vec4 L = T(p - ivec2(1, 0)), R = T(p + ivec2(1, 0)), D = T(p - ivec2(0, 1)), U = T(p + ivec2(0, 1));
   ivec2 ex = ivec2(1, 0), ey = ivec2(0, 1), ed = ivec2(1, 1);
@@ -146,6 +146,7 @@ void main() {
   tfOut = vec4(n, ao + 2.0 * float((jX ? 1 : 0) + (jY ? 2 : 0) + (jD ? 4 : 0)));
 }
 `;
+  const LAND_CARRY_NRM_VS = LAND_CARRY_NRM(false), LAND_CARRY_NRM_FS = LAND_CARRY_NRM(true);
   // its draw: two triangles a cell (gl_VertexID), each corner at its moved place in the block over uBox; a triangle
   // with a corner not finite, an edge over uLim on the plane (torn across a cut or a pole of the glide's map) or a
   // height step over uStep (a cut of G, which the edge passes split at rest) is left out. uStep is 0.3 H for the
@@ -167,9 +168,10 @@ void main() {
   // levels pass reads too, and a still frame's refined cells are drawn by carryRefinedVS (carryRf, carryRefine). stand: the stand-in's
   // draw (the CPU's grid in the textures, no chain): vW is the node's value in the height plane (uStandW), which LAND_FS's stand form
   // colours from
+  // (vZq: vZ at the centroid of the pixel's covered samples, which LAND_FS's carry colour reads across a branch's jump)
   const LAND_CARRY_VS = (stand = false) => REFINE + `
 uniform int uN; uniform vec4 uSrc; uniform float uH; uniform mat4 uMVP;${stand ? ' uniform highp sampler2D uStandW;' : ''}
-out vec2 vZ; out vec2 vW; out vec3 vPos; out vec3 vNor; out float vAO; out vec3 vBary; out float vDrawn;
+out vec2 vZ; out vec2 vW; out vec3 vPos; out vec3 vNor; out float vAO; out vec3 vBary; out float vDrawn; centroid out vec2 vZq;
 flat out vec3 vEdge; flat out vec3 vBoxE;
 ` + CARRY_Z + carryKeep() + carryRefinedVS() + glsl`
 void main() {
@@ -185,7 +187,7 @@ void main() {
   ivec2 V0 = c, V1 = hf == 0 ? c + ivec2(1, 0) : c + ivec2(1, 1), V2 = hf == 0 ? c + ivec2(1, 1) : c + ivec2(0, 1);
   ivec2 V = k == 0 ? V0 : (k == 1 ? V1 : V2);
   vec4 t = k == 0 ? t0 : (k == 1 ? t1 : t2), nv = texelFetch(uT2, V, 0);
-  vZ = carryZ(vec2(V)); vDrawn = drawnD(vZ);${stand ? '\n  vW = texelFetch(uStandW, V, 0).xy;' : ''}
+  vZ = carryZ(vec2(V)); vZq = vZ; vDrawn = drawnD(vZ);${stand ? '\n  vW = texelFetch(uStandW, V, 0).xy;' : ''}
   vPos = carryWorld(t.xy, t.z);
   vNor = nv.xyz; vAO = nv.w - 2.0 * floor(0.5 * nv.w);
   vBary = k == 0 ? vec3(1.0, 0.0, 0.0) : (k == 1 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
