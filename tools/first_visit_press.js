@@ -73,7 +73,7 @@ const INJECT = `(() => {
       if (q.ready.ready && !T.marks.gauge) T.marks.gauge = now;
       for (const [k, v] of Object.entries(q.ready.parts || {})) { const full = v.total > 0 && v.done >= v.total, s = T.parts[k] || (T.parts[k] = { full: null, total: 0 }); if (full && s.full == null) s.full = now; if (!full) s.full = null; s.total = Math.max(s.total, v.total); }
     }
-    T.tl.push([now, L, F, pend, g ? [g.path, +(g.u || 0).toFixed(3)] : null, q && q.moving ? 1 : 0, q ? q.x : null]);
+    T.tl.push([now, L, F, pend, g ? [g.path, +(g.u || 0).toFixed(3)] : null, q && q.moving ? 1 : 0, q ? q.x : null, q && q.playRec ? Math.round(q.playRec.el) : null, q ? q.hold : null]);
     setTimeout(tick, 50);
   };
   setTimeout(tick, 0);
@@ -148,15 +148,22 @@ async function pass(base, profile, label) {
 const PAUSE_MS = 250;
 function pausesOf(tl) {
   const i0 = tl.findIndex((e) => e[6] > 0.001);
-  let last = i0 >= 0 ? tl[i0] : null, n = 0, longest = 0, iEnd = tl.length - 1;
+  let last = i0 >= 0 ? tl[i0] : null, li = i0, n = 0, longest = 0, iEnd = tl.length - 1;
+  const list = [];
   while (iEnd > i0 && !tl[iEnd][5]) iEnd--;
   for (let i = i0 + 1; i0 >= 0 && i <= Math.min(tl.length - 1, iEnd + 1); i++) {
     if (tl[i][6] === last[6]) continue;
     const gap = tl[i][0] - last[0];
-    if (gap >= PAUSE_MS) { n++; longest = Math.max(longest, gap); }
-    last = tl[i];
+    if (gap >= PAUSE_MS) {
+      n++; longest = Math.max(longest, gap);
+      // (ticks: the 50 ms ticks that ran in it, 1 when one task blocked the page; el: the play clock's at its ends, the
+      // same when it was held; hold: svHoldB, the plane whose pole tracks a hold waits for)
+      const ticks = tl.slice(li, i + 1), maxGap = Math.max(...ticks.slice(1).map((e, k) => e[0] - ticks[k][0]));
+      list.push({ x: +Number(last[6]).toFixed(3), ms: Math.round(gap), ticks: i - li, maxGap: Math.round(maxGap), el: [last[7], tl[i][7]], hold: [...new Set(ticks.map((e) => e[8]))], pend: [...new Set(ticks.map((e) => e[3]))] });
+    }
+    last = tl[i]; li = i;
   }
-  return { n, longest: Math.round(longest) };
+  return { n, longest: Math.round(longest), list };
 }
 
 (async () => {
