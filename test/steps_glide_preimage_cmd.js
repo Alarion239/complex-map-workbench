@@ -8,7 +8,11 @@
 // every grid dropped from GPU memory first (__cmwSteps({ preDrop: true })): its frame makes them again; then with the
 // grids bounded at exactly the frame's own (__cmwSteps({ preGpu })): u 0.4, u 0.15, u 0.4, and u 0.4 after quick parks;
 // and bounded at one, u 0.4 with the principal sheet alone after both sheets (__cmwSteps({ glideSheets: 1 })); then the
-// log, its cut at 180°, a ± pair of sheets drawn in the pane's two halves about the axis, bounded at twice its grids.
+// log, its cut at 180°, a ± pair of sheets drawn in the pane's two halves about the axis, bounded at twice its grids; and
+// the log at u 0.4 zoomed x20 about w = -1, whose points lie beside log's branch point at 0 (#2958), where a box's uniform
+// cells land tens of pixels across, its cut at 180° and at 60°, at opacity 1 and 0.85, and zoomed out to x1 and x2
+// there and about √'s branch point (guards: no log-polar grid drawn), graded there by the pixels left clear; and z^2,
+// Joukowski and √ at x700, its grids about √'s branch points pulled back to the source plane.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views shard (ci/browser_shards.js)
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -42,17 +46,32 @@ const parked = async (u, path) => {
   return need(await ev('__cmwSteps().glide.path'), 'the path');
 };
 // the frame parked at u at opacity alpha, the view zoomed x zoom about w: the exact pass's frame, then the carried meshes'
-const pair = async (name, u, w, zoom, alpha, graded = true) => {
+// (o.lp: a frame that draws a log-polar grid; o.clear: graded also by the pixels the carried meshes' frame leaves clear
+// where the exact one inks (at most MAX_OVER of the pixels read), against the frame at opacity 0. Each row records the
+// log-polar grids the carried meshes' frame drew and the whole plane's triangles it left out for them,
+// __cmwSteps().pre.lp)
+const pair = async (name, u, w, zoom, alpha, graded = true, o = {}) => {
   need(await ev(`(__cmwForceForward([]), __cmwSet('alpha', ${alpha}), __cmwSteps({ go: 0, now: true }), __cmwSet('srcView', ${JSON.stringify({ cx: w[0], cy: w[1], s: S0 * zoom })}), 1)`), 'the view');
   await settled({ max: 60000, until: '!__cmwClipWin().pending' });
   const exactPath = await parked(u, 'inverse'), exact = await grab();
   need(await ev("(__cmwForceForward(['__svGlide']), 1)"), 'the carried meshes');
-  const meshPath = await parked(u, 'mesh'), mesh = await grab();
+  const meshPath = await parked(u, 'mesh'), mesh = await grab(), lp = await ev('__cmwSteps().pre.lp');
   need(await ev('(__cmwForceForward([]), 1)'), 'the exact pass back');
-  let over = 0;
-  for (let i = 0; i < exact.length; i += 3) if (Math.max(Math.abs(exact[i] - mesh[i]), Math.abs(exact[i + 1] - mesh[i + 1]), Math.abs(exact[i + 2] - mesh[i + 2])) > 6) over++;
-  const n = exact.length / 3, r = info[name] = { w, exactPath, meshPath, over, n, share: +(over / n).toFixed(5), clip: await ev('__cmwClipWin().win') };
+  const far = (p, q, i) => Math.max(Math.abs(p[i] - q[i]), Math.abs(p[i + 1] - q[i + 1]), Math.abs(p[i + 2] - q[i + 2])) > 6;
+  let over = 0, clear = null;
+  for (let i = 0; i < exact.length; i += 3) if (far(exact, mesh, i)) over++;
+  if (o.clear) {
+    need(await ev("(__cmwSet('alpha', 0), 1)"), 'opacity 0');
+    await parked(u, 'inverse');
+    const blank = await grab();
+    need(await ev(`(__cmwSet('alpha', ${alpha}), 1)`), 'the opacity back');
+    clear = 0;
+    for (let i = 0; i < exact.length; i += 3) if (far(exact, blank, i) && !far(mesh, blank, i)) clear++;
+  }
+  const n = exact.length / 3, r = info[name] = { w, exactPath, meshPath, over, clear, n, share: +(over / n).toFixed(5), lp, clip: await ev('__cmwClipWin().win') };
   ok(`${name}: the exact frame, then the carried meshes' frame`, exactPath === 'inverse' && meshPath === 'mesh', r);
+  if (o.lp) ok(`${name}: the carried meshes' frame draws a log-polar grid`, !!lp && lp.grids >= 1, r);
+  if (o.clear) ok(`${name}: the carried meshes' frame leaves clear, where the exact one inks, at most ${MAX_OVER} of the pane's pixels read`, clear <= MAX_OVER * n, r);
   if (graded) ok(`${name}: the carried meshes' frame within 6 levels of the exact one but for at most ${MAX_OVER} of its pixels`, over <= MAX_OVER * n, r);
 };
 await scene({ type: 'root', params: { n: 2, cut: 60 } });
@@ -112,5 +131,53 @@ await scene({ type: 'log', params: { cut: 180, k: 0 } });
   for (let i = 0; i < free.length; i += 3) if (Math.max(Math.abs(free[i] - bound[i]), Math.abs(free[i + 1] - bound[i + 1]), Math.abs(free[i + 2] - bound[i + 2])) > 6) over++;
   const r = info['log, u 0.4, the axis in the pane, bounded at twice the frame\'s grids'] = { w, path0, path1, n, over, of: free.length / 3 };
   ok(`log, u 0.4, between the cut's lip and the axis: the carried meshes' frame bounded at twice its grids is the unbounded one's`, path0 === 'mesh' && path1 === 'mesh' && over === 0, r);
+}
+await pair('log, u 0.4, x20 about -1', 0.4, [-1, 0], 20, 1, true, { lp: true, clear: true });
+await pair('log, u 0.4, x20 about -1, opacity 0.85', 0.4, [-1, 0], 20, 0.85, true, { lp: true, clear: true });
+// (guards, zoomed out about it, x1 and x2: there no log-polar grid is drawn and no triangle left out for one, and the
+// carried meshes' frame leaves no pixel clear that the exact one inks)
+for (const zoom of [1, 2]) await pair(`log, u 0.4, x${zoom} about -1`, 0.4, [-1, 0], zoom, 1, false, { clear: true });
+// (its cut at 60°, which crosses the disc about the branch point that the view shows: no cell across it)
+await scene({ type: 'log', params: { cut: 60, k: 0 } });
+await pair('log, cut 60°, u 0.4, x20 about -1', 0.4, [-1, 0], 20, 1, true, { lp: true, clear: true });
+// (guards, √ zoomed out about the picture of its branch point at 0, x1 and x2: no log-polar grid drawn there either,
+// and no pixel left clear)
+await scene({ type: 'root', params: { n: 2, cut: 60 } });
+{
+  const w = need(await ev("__cmwEval('cpuMap', { mode: 1, base: 0, hi: 1, t: 0.4 }, [[1e-9, 0]])[0]"), 'the branch point');
+  for (const zoom of [1, 2]) await pair(`√, u 0.4, x${zoom} about the branch point's picture`, 0.4, w, zoom, 1, false, { clear: true });
+}
+// (z^2, Joukowski and the square root, its cut at 180 degrees, x700 about 0, opacity 0.85, parked at 2.7 then 2.5: the
+// square root's branch points pulled back to the source plane, z^4 = -1, one beside each of the boxes the view takes;
+// each grid's centre is one of them, not the square root's own branch point 0 in its input plane. Each park's tip box
+// (TIP, the cut's tip), the carried meshes' frame against the exact one, at most TIP_MAX of it more than 6 levels apart
+// (measured: 862 and 1,138; with the grids about 0, 1,053 and 1,200; the uniform grids, 1,213 and 1,439): at u 2.7 a
+// bound between the grids about the source-plane points and those about 0, at u 2.5, where those two are too near to
+// grade, one below the uniform grids'; and the frame recorded)
+{
+  const { openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
+  const { grab, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+  const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+  const TIP = { x0: 390, x1: 510, y0: 275, y1: 360 }, TIP_MAX = { 2.7: 950, 2.5: 1420 }, ready = '__cmwSvFixed() && __cmwSteps().ready.ready';
+  await view(1440, 900, false, false);
+  await openSteps(PORT, [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'joukowski', params: {}, on: true }, { type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }], { shapes: [], srcView: { cx: 0, cy: 0, s: 700 } });
+  await ev("__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', T: 0, bare: true }); __cmwSet('alpha', 0.85); 1");
+  const park = async (u) => {
+    await ev(`__cmwSteps({ park: ${u} }); 1`);
+    await settled({ max: 90000, until: `GLR.pendingLinks === 0 && Math.abs(__cmwSvX() - ${u}) < 1e-9 && ${UNHELD} && !!__cmwSteps().glide && Math.abs(__cmwSteps().glide.u - ${u - 2}) < 1e-6 && ${ready}` });
+    await settled({ max: 60000, until: ready });
+  };
+  for (const u of [2.7, 2.5]) {
+    await ev('__cmwForceForward([]); 1'); await park(u); await grab('e' + u);
+    await ev("__cmwForceForward(['__svGlide']); 1"); await park(u); await grab('m' + u);
+    const r = await ev(`(() => { const W = document.getElementById('canvasL').width, E = window.__heldPx['e${u}'], M = window.__heldPx['m${u}'], B = ${JSON.stringify(TIP)}; let tip = 0, all = 0;
+      for (let i = 0; i < E.length; i += 4) { if (Math.max(Math.abs(E[i] - M[i]), Math.abs(E[i + 1] - M[i + 1]), Math.abs(E[i + 2] - M[i + 2])) <= 6) continue; all++; const p = i / 4, x = p % W, y = (p - x) / W; if (x >= B.x0 && x <= B.x1 && y >= B.y0 && y <= B.y1) tip++; }
+      return { tip, all, path: __cmwSteps().glide.path, lp: __cmwSteps().pre.lp }; })()`);
+    info[`z^2, Joukowski, sqrt, x700, u ${u}`] = r;
+    const off = (r.lp && r.lp.cs || []).map(([x, y]) => { const a = x * x - y * y, b = 2 * x * y; return Math.hypot(a * a - b * b + 1, 2 * a * b); });
+    ok(`z^2, Joukowski, sqrt, x700, u ${u}: the carried meshes' frame draws log-polar grids, each about a branch point of the square root pulled back to the source plane (z^4 = -1)`, r.path === 'mesh' && off.length >= 1 && off.every((d) => d < 1e-6), { off, r });
+    ok(`z^2, Joukowski, sqrt, x700, u ${u}: at most ${TIP_MAX[u]} of the tip box's pixels more than 6 levels apart`, r.tip <= TIP_MAX[u], r);
+  }
+  await ev('__cmwForceForward([]); 1');
 }
 return { pass: fails.length === 0, fails, info };
