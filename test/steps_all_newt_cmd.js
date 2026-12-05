@@ -31,6 +31,11 @@
 //    so the key of [Cayley, DH] has as many points at u = j/64 as half a step later (KEY_J); and no pole counts twice:
 //    no two points of [Cayley, Γ]'s key (whose tracks find each of Γ's poles from more than one seed) lie within
 //    KEY_ONE of each other;
+//  - into a plane with no inverse plan of its own, whose key is the window alone: the span's key is its map's own poles
+//    (its tracks'), fading as u -> 1, as a step's glide into that plane is keyed (svSheetKeyAt), with none of the plan's
+//    points: the span from w₁ into w₃ over [Joukowski, Cayley, z⁵ − 2z + 1] has every point of its key on one of its
+//    tracks at KEY_NOPLAN_U (Joukowski's pole at 0, which the plan names, is no pole of the span's map past Cayley, and
+//    fading at the window's centre it swapped the front sheet over most of the phone's pane between x 2.85 and 2.7);
 //  - which steps are the span's Newton steps: a step before the span stands for itself (its own plan), so the span
 //    from w₁ over [inverse Joukowski, Cayley, z⁵ − 2z + 1] (inverse Joukowski's own plan exact, its glide Newton's) has
 //    one Newton step, its last, and is the inverse pass's;
@@ -57,7 +62,7 @@ const PHONE = [360, 640];          // the phone's view, where the zoom and the d
 const ZOOM = 4, ZOOM_U = 0.6, SPECK_MAX = 40;   // the zoom row's scale factor and place, and the specks a frame may have
 const DOWN = [{ type: 'joukowski', params: {}, on: true }, CAYLEY, P5B], DOWN_S = 80;
 const DOWN_NEAR_X = 0.06, DOWN_FINE_X = 0.0006, FINE_CLOCK_MS = 0.2;   // the glide slows below 1 + DOWN_NEAR_X, is frozen below 1 + DOWN_FINE_X
-const KEY_J = [6, 14, 22, 30, 38, 46, 54], KEY_U = [0.2, 0.4, 0.6, 0.8], KEY_ONE = 1e-6;   // the key rows' steps of the tracks (of 64) and places, and one pole's spread (relative)
+const KEY_J = [6, 14, 22, 30, 38, 46, 54], KEY_U = [0.2, 0.4, 0.6, 0.8], KEY_ONE = 1e-6, KEY_NOPLAN_U = [0.5, 0.8, 0.9];   // the key rows' steps of the tracks (of 64) and places, and one pole's spread (relative)
 const DOWN_MAX = 0.02;             // the share of the pane the downward glide's last frame may differ from w₁ at rest in (as steps_all_key's)
 const GLIDE_CLOCK_MS = 20, FREEZE_CLOCK_MS = 1e-9;   // the glide's time a frame while it runs, and once frozen
 const START_WAIT = 30000, GLIDE_WAIT = 180000, DRAWN_WAIT = 120000;   // ms
@@ -244,6 +249,16 @@ const spread = (sing) => { let m = Infinity; for (let i = 0; i < sing.length; i+
   for (const u of KEY_U) { const q = await keySpan(0, 2, u); rows.push({ u, n: q.sing && q.sing.length, spread: q.sing ? spread(q.sing) : null }); }
   info.keyGamma = rows;
   ok(`[Cayley, Γ]: no two points of the span's key within ${KEY_ONE} of each other`, rows.every((r) => r.n > 0 && r.spread > KEY_ONE), rows);
+}
+{
+  await open(DOWN, DOWN_S, true);
+  const rows = [];
+  for (const u of KEY_NOPLAN_U) {
+    const q = await keySpan(1, 3, u), on = (p) => Math.min(Infinity, ...q.tracks.map((t) => Math.hypot(p[0] - t[0], p[1] - t[1])));
+    rows.push({ u, path: q.path, sing: q.sing, off: Math.max(0, ...(q.sing || []).map(on)) });
+  }
+  info.keyNoPlan = rows;
+  ok('from w₁ into w₃ over [Joukowski, Cayley, z⁵ − 2z + 1] (no inverse plan of its own): every point of the span\'s key is on one of its tracks', rows.every((r) => r.path === 'inverse' && r.sing && r.sing.length > 0 && r.off <= KEY_ONE), rows);
 }
 {
   await open([IJOUK, CAYLEY, P5B], 90, true);
