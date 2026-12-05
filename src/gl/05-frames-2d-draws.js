@@ -383,7 +383,9 @@
       if (prevSc) { x0 = Math.max(x0, prevSc[0]); y0 = Math.max(y0, prevSc[1]); x1 = Math.min(x1, prevSc[0] + prevSc[2]); y1 = Math.min(y1, prevSc[1] + prevSc[3]); }
       if (x1 <= x0 || y1 <= y0) continue;
       gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, y0, x1 - x0, y1 - y0);
+      if (sc[4]) { gl.enable(gl.SAMPLE_COVERAGE); gl.sampleCoverage(sc[4][0], sc[4][1]); }
       draw();
+      if (sc[4]) gl.disable(gl.SAMPLE_COVERAGE);
     }
     if (scOn) gl.scissor(prevSc[0], prevSc[1], prevSc[2], prevSc[3]); else gl.disable(gl.SCISSOR_TEST);
   }
