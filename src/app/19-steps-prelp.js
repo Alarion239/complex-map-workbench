@@ -306,8 +306,12 @@
     // clipWin, each of its corners past it lies within the grid's r2 of its c, and tri is clear of the grid's band
     // (svLpBand); a cell two grids would hold between them is kept)
     const w = clipWin, past = ([x, y]) => x < w.x0 || x > w.x1 || y < w.y0 || y > w.y1;
-    const near = (tri) => tri.some(past) && lps.some(({ lp }) => !svLpBand(lp, tri, k)
-      && tri.every((p) => !past(p) || (p[0] - lp.c[0]) ** 2 + (p[1] - lp.c[1]) ** 2 <= lp.r2 * lp.r2));
+    const within = (p, { c, r2 }) => {
+      const dx = p[0] - c[0], dy = p[1] - c[1];
+      return Math.abs(dx) <= r2 && Math.abs(dy) <= r2 && dx * dx + dy * dy <= r2 * r2;
+    };
+    const near = (tri) => tri.some(past)
+      && lps.some(({ lp }) => tri.every((p) => !past(p) || within(p, lp)) && !svLpBand(lp, tri, k));
     const off = (part) => {
       const n = part.length, cx = part.reduce((t, p) => t + p[0], 0) / n, cy = part.reduce((t, p) => t + p[1], 0) / n, pts = [[cx, cy]];
       for (let i = 0; i < n; i++) { const a = part[i], b = part[(i + 1) % n]; pts.push(a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], [(a[0] + cx) / 2, (a[1] + cy) / 2]); }
