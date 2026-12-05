@@ -7,22 +7,26 @@
 //   glide frames (GL draws with svMeshWarm on the stack; control). They make no texture: the carried entries the page's
 //   first jobs made are kept and drawn into again;
 // - the budget squeezed to 1 byte, and the sweep's frees done (GLR.carryTmp.n 0; control); the colour plane changed
-//   again with the jobs held (holdWarm: they wait for the rest of the gauge) until the frame shown has been drawn and
-//   the sweep has freed its scratch entries (DRAWN_MS), then the budget set a byte above the cache, so that the cache is
-//   under its budget and any entry made again puts it over, and the jobs let go: they end, and none of the carried scratch textures they make (createTexture with
-//   glideRevWarmJob and the carry's carryPrep on the stack) is freed by the sweep (deleteTexture with freeTmp on the
-//   stack) in the FREED_MS after;
+//   again with the jobs held (holdWarm: they wait for the rest of the gauge) until the frame shown has been drawn
+//   (carry_kit's DRAWN) and the sweep has freed every scratch entry (GLR.tmpEntries 0; control), then the budget set a
+//   byte above the cache, so that the cache is under its budget and any entry made again puts it over, and the jobs
+//   let go: they end, and none of the carried scratch textures they make (createTexture with glideRevWarmJob and the
+//   carry's carryPrep on the stack) is freed by the sweep (deleteTexture with freeTmp on the stack) in the FREED_MS
+//   after (the sweep frees an entry over the budget a second after its last draw, and runs every 1.2 s);
 // - EDITS chain edits (a step put first), each of which frees every carried entry for good (another chain's), each
-//   with its jobs ended: at the default budget a carried frame would not put the cache over it (GLR.carryOver(), whose
-//   bytes are the last carried frame's entries the cache no longer holds, not every entry ever freed).
+//   with its jobs ended; then the budget set above the cache by the carried bytes of a whole frame's entries and
+//   MARGIN (the most the page has kept, before the edits or after them): a carried frame would not put the cache over
+//   it (GLR.carryOver(), whose bytes are the last carried frame's entries the cache no longer holds, not every entry
+//   ever freed).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
 // Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const JOBS_MS = 120000, SWEEP_MS = 20000, FREED_MS = 3000, DRAWN_MS = 3000, EDITS = 3;
+const JOBS_MS = 120000, SWEEP_MS = 20000, FREED_MS = 3000, EDITS = 3, MARGIN = 1024 * 1024;
 await view(1200, 800, false, false);
 const names = exampleNames();
+const { DRAWN } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
 // the calls of the named methods of WebGL2's prototype whose stack holds every one of the frames named, kept in the
 // page as window[into]: each a line "name at < ... <" of the stack's first frames
 const watch = (methods, frames, into) => ev(`(() => {
@@ -34,14 +38,15 @@ const watch = (methods, frames, into) => ev(`(() => {
   return 1;
 })()`);
 // the jobs queued again for colour plane k and ended (__cmwSteps().invWarm: the warm key the page's, no job left);
-// before: run once the frame of plane k is shown, the jobs held until it ends
+// before: run once the frame of plane k is drawn and every scratch entry freed (over a 1-byte budget), the jobs held
+// until it ends (quiet: that wait's settled() answer)
+let quiet = null;
 const jobsFor = async (k, before = null) => {
   if (before) await ev('__cmwSteps({ holdWarm: true }), 1');
   await ev(`__cmwSteps({ T: ${k} }), 1`);
   await settled({ max: 5000, panes: false, until: `__cmwSteps().T === ${k}` });
   if (before) {
-    await ev('window.__mwT = performance.now(), 1');
-    await settled({ max: DRAWN_MS + 30000, until: `performance.now() - window.__mwT > ${DRAWN_MS}` });
+    quiet = await settled({ max: SWEEP_MS, until: `${DRAWN} && GLR.tmpEntries === 0` });
     await before();
     await ev('__cmwSteps({ holdWarm: false }), 1');
   }
@@ -91,8 +96,9 @@ try {
   await settled({ max: FREED_MS + 10000, panes: false, until: `performance.now() - window.__mwT > ${FREED_MS}` });
   freed = await ev('window.__mwFreed');
 } finally { await ev(`GLR.cacheBudget = ${budget}, 1`); }
-info['a byte under the budget'] = { T: k2, swept: swept.ok, budget: near, jobs: over.ok, made: n2, freed, first: made2, draws: draws2, carryTmp: await ev('GLR.carryTmp') };
+info['a byte under the budget'] = { T: k2, swept: swept.ok, quiet: quiet && quiet.ok, budget: near, jobs: over.ok, made: n2, freed, first: made2, draws: draws2, carryTmp: await ev('GLR.carryTmp') };
 ok('over the budget: the sweep frees the carried scratch entries (control)', swept.ok, info['a byte under the budget']);
+ok('over the budget: the colour plane\'s frame is drawn and every scratch entry freed before the jobs (control)', !!quiet && quiet.ok, info['a byte under the budget']);
 ok('a byte under the budget: the colour plane changed, the jobs end', over.ok, info['a byte under the budget']);
 ok('a byte under the budget: none of the carried scratch textures the jobs make is freed by the sweep', freed === 0, info['a byte under the budget']);
 // ---- chain edits, each freeing every carried entry for good: the need stays the last frame's ----
@@ -103,8 +109,13 @@ for (let i = 0; i < EDITS; i++) {
   const r = await settled({ max: JOBS_MS, panes: false, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready' });
   edits.push([n0, steps, r.ok]);
 }
-const overDefault = await ev('GLR.carryOver()');
-info['chain edits'] = { edits, carryOver: overDefault, budget: await ev('GLR.cacheBudget'), bytes: await ev('GLR.cacheBytes'), carryTmp: await ev('GLR.carryTmp') };
+const held = await ev('GLR.carryTmp'), frame = Math.max((kept && kept.bytes) || 0, (held && held.bytes) || 0);
+let near2, overNear;
+try {
+  near2 = await ev(`GLR.cacheBudget = GLR.cacheBytes + ${frame + MARGIN}, GLR.cacheBudget`);
+  overNear = await ev('GLR.carryOver()');
+} finally { await ev(`GLR.cacheBudget = ${budget}, 1`); }
+info['chain edits'] = { edits, carryOver: overNear, budget: near2, frame, carryTmp: held };
 ok(`chain edits: ${EDITS} steps put first, each with carried entries to free and its jobs ended (control)`, edits.every(([n0, , r]) => n0 > 0 && r), info['chain edits']);
-ok('chain edits: at the default budget a carried frame would not put the cache over it', overDefault === false, info['chain edits']);
+ok('chain edits: with a whole frame\'s carried bytes of room, a carried frame would not put the cache over the budget', overNear === false, info['chain edits']);
 return { pass: fails.length === 0, fails, info };
