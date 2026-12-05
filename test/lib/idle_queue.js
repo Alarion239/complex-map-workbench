@@ -5,16 +5,17 @@
 //   source of an IdleDeadline: '{ timeRemaining: () => 0, didTimeout: true }'); answers the page's path stats of the run
 //   with callbacks (how many ran) and busy (whether the job still has work);
 // - idleEnds(stallMs, capMs): waits until the page's idle job has ended (__cmwSvKey().busy false), for as long as it goes on: its slices are
-//   counted in __svPathStats (set here, and taken away again when it answers) and programs still linking (GLR.pendingLinks: the job waits for them) count as going on, and a wait in
+//   counted in __svPathStats (set here, and taken away again when it answers, unless own is false: the suite's own count
+//   in __svPathStats, which the wait reads and leaves as it is) and programs still linking (GLR.pendingLinks: the job waits for them) count as going on, and a wait in
 //   which neither moved for stallMs gives up; answers { ok, waited, busy, links, stats }. A job's length depends on how many idle moments and
 //   how much CPU for compiling a loaded machine gives it, so no clock stands for it. Needs sleep in the suite's helpers
 // - releaseIdle(): the page's own idle moments again: the callbacks queued since holdIdle() are asked of the page's own
 //   requestIdleCallback with the options it was asked with (its { timeout }), and so is each one asked for from now on (a job that began while the idle moments were held keeps the
 //   function it found then, which now passes them on), so the job goes on as it would have.
 ({ ev, sleep }) => ({
-  idleEnds: async (stallMs = 120000, capMs = 900000) => {
-    const stopCounting = async (r) => { await ev('globalThis.__svPathStats = null, 1'); return r; };
-    await ev('globalThis.__svPathStats = {}, 1');
+  idleEnds: async (stallMs = 120000, capMs = 900000, own = true) => {
+    const stopCounting = async (r) => { if (own) await ev('globalThis.__svPathStats = null, 1'); return r; };
+    if (own) await ev('globalThis.__svPathStats = {}, 1');
     const t0 = Date.now();
     let last = null, moved = t0;
     for (;;) {
