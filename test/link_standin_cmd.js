@@ -46,9 +46,10 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 // its carried colour's calls, st.carry); verdict, a page-side function's source, turns a frame's {calls of those
 // draws, drew (those that returned true), pending (GLR.frameStatus()), and with paint, hue (the share of canvasL's
 // sampled pixels in a colour, as hue() reads the pane: the picture shown, whatever drew it)} into 'blank', 'gpu' or
-// another name. -> {list, runs}: the verdicts (null when the record did not end) and their runs, [verdict, count] each
+// another name; act, the page statement the record starts with (the release, by default); ms, the record's limit.
+// -> {list, runs}: the verdicts (null when the record did not end) and their runs, [verdict, count] each
 const REC_AFTER = 8, REC_MS = 30000;
-const releaseFrames = async (fn, verdict, paint = false) => {
+const releaseFrames = async (fn, verdict, paint = false, act = 'GLR.holdLinks(false)', ms = REC_MS) => {
   await ev(`(() => { window.__lsFr = null;
     const names = ${JSON.stringify([].concat(fn))}, orig = names.map((n) => GLR[n]), verdict = ${verdict};
     const f = { calls: 0, drew: 0 }, fr = [], t1 = performance.now(), cv = document.getElementById('canvasL');
@@ -74,11 +75,11 @@ const releaseFrames = async (fn, verdict, paint = false) => {
       fr.push(verdict({ calls: f.calls, drew: f.drew, pending: GLR.frameStatus().pending, hue }));
       f.calls = f.drew = 0;
       if (gpu < 0 && fr[fr.length - 1] === 'gpu') gpu = fr.length;
-      if ((gpu < 0 || fr.length - gpu < ${REC_AFTER}) && performance.now() - t1 < ${REC_MS}) requestAnimationFrame(() => setTimeout(tick, 0));
+      if ((gpu < 0 || fr.length - gpu < ${REC_AFTER}) && performance.now() - t1 < ${ms}) requestAnimationFrame(() => setTimeout(tick, 0));
       else { names.forEach((n, i) => { GLR[n] = orig[i]; }); window.__lsFr = fr; }
     };
-    GLR.holdLinks(false); requestAnimationFrame(() => setTimeout(tick, 0)); return 1; })()`);
-  const done = await settled({ only: true, max: REC_MS + 5000, until: 'Array.isArray(window.__lsFr)' });
+    ${act}; requestAnimationFrame(() => setTimeout(tick, 0)); return 1; })()`);
+  const done = await settled({ only: true, max: ms + 5000, until: 'Array.isArray(window.__lsFr)' });
   const list = done.ok ? await ev('window.__lsFr') : null, runs = [];
   for (const x of list || []) { if (runs.length && runs[runs.length - 1][0] === x) runs[runs.length - 1][1]++; else runs.push([x, 1]); }
   return { list, runs };
@@ -244,6 +245,31 @@ const carriedLinked = await settled({ max: 20000 });
 // (the points the held stand-in coloured: the 'linking' mesh leaves the pane's far corners bare)
 info.carriedMatch = K.tally(carriedPx, (await K.lpx(K.grid(P4, 16, 10))).px, { tol: 24, skip: (k) => !carriedPx[k] || K.bare(carriedPx[k][4]) });
 ok('the carried colour past colour plane w₁, once linked: the stand-in had its colours (at least 90 % of the points within 24 levels)', short4 || (carriedLinked.ok && info.carriedMatch.n >= 96 && info.carriedMatch.wrong <= 0.1 * info.carriedMatch.n), info.carriedMatch);
+// the same frame at rest with the carried colour's own programs alone held (a renderer that links in the background:
+// the area programs, whose wait the SphereMesh stand-in is drawn by, can land before the carried mesh's): the stand-in
+// stays until the carried mesh can draw, so no frame shows the pane out of colour, under that hold or after its release
+const CARRIED_PROGS = ['regionK', 'regionKC', 'regionKCN', 'regionKN', 'regionKS', 'regionKSclip', 'regionKSm', 'regionKSCpt',
+  'regionKSCptm', 'regionKSCclippt', 'fillPts'];
+const carriedHeld = JSON.stringify(CARRIED_PROGS.flatMap((n) => [n, n + 'P', n + 'Z', n + 'PZ', n.replace(/m$/, 'Pm')]));
+const nsh = 'lsh' + Date.now();
+await seed(nsh, { steps: [{ type: 'pown', params: { n: 2 } }, { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 } }], sv: { at: 2, T: 1, scope: 'all', surf: 'plane' } });
+await go(`${base}/test.html?ns=${nsh}&glhold`);
+await settled({ max: 20000, panes: false, until: loaded });
+const onW2h = await settled({ only: true, max: 30000, until: `(() => { const s = __cmwSteps(); return s.stage === 2 && s.T === 1; })()` });
+await ev(`(GLR.holdLinks(true, ${carriedHeld}), 1)`);
+const Ph = await K.paneOf(), ptsH = K.grid(Ph, 16, 10);
+const ownStand = await settled({ only: true, max: 20000, until: `(() => { const q = ${K.pxIn(ptsH)}.px.filter(Boolean).map((p) => p[4]); return q.filter((p) => Math.max(p[0], p[1], p[2]) - Math.min(p[0], p[1], p[2]) > 40).length > 0.6 * q.length; })()` });
+const ownPx = (await K.lpx(ptsH)).px;
+const ownHeld = await releaseFrames(carriedDraws, carriedVerdict, true, '0', 2000);
+info.carriedOwnHeld = { onW2: onW2h, stand: ownStand, pending: await ev('GLR.frameStatus().pending'), runs: ownHeld.list ? ownHeld.runs : null };
+ok('the carried colour at rest, its own programs alone held: the pane is in colour (the stand-in), the frame pending', onW2h.ok && ownStand.ok && info.carriedOwnHeld.pending === true, info.carriedOwnHeld);
+ok('the carried colour at rest, its own programs alone held: no frame where the pane is out of colour', !!ownHeld.list && !ownHeld.list.includes('blank'), info.carriedOwnHeld.runs);
+const ownAfter = await releaseFrames(carriedDraws, carriedVerdict, true);
+info.carriedOwnAfter = ownAfter.list ? ownAfter.runs : null;
+ok('the carried colour at rest, after its own programs\' release: no frame where it drew nothing', !!ownAfter.list && ownAfter.list.includes('gpu') && !ownAfter.list.includes('blank'), info.carriedOwnAfter);
+const ownLinked = await settled({ max: 20000 });
+info.carriedOwnMatch = K.tally(ownPx, (await K.lpx(ptsH)).px, { tol: 24, skip: (k) => !ownPx[k] || K.bare(ownPx[k][4]) });
+ok('the carried colour at rest, once its own programs linked: the stand-in had its colours (at least 90 % of the points within 24 levels)', ownLinked.ok && info.carriedOwnMatch.n >= 96 && info.carriedOwnMatch.wrong <= 0.1 * info.carriedOwnMatch.n, info.carriedOwnMatch);
 // the same stand-in about a zero and a pole of the colour, away from z = 0 and with no inverse plan, the plane real-linear
 // in z − 1 there: w₁ = z − 1 then w₂ = w₁ + 0.2 conj(w₁) (the zero at w₂ = 0), and w₁ = 1/(z − 1) then w₂ = 1/w₁ +
 // 0.2 conj(1/w₁) (the pole at w₂ = 0). Rings of 12 points about w₂ = 0, 4, 8 and 12 px out, read while the links are
