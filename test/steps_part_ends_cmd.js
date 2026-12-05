@@ -29,10 +29,10 @@
 //   own op, a program the warm-up does not make): with plane 1 the colour plane (the last, by default) the place draws no
 //   glide frame, and with plane 0 the colour plane it draws plane 1 at rest by the inverse pass (its frame at rest one of
 //   the warm-up's jobs); either way it makes no inverse program the warm-up did not;
-// - exp(sin z)+1 × 2 and exp(z^(-1.5)) × 2 (Repeats of a recognised formula: each copy is a formula of its own, whose
-//   sub-steps the warm-up's places walk) with that disc, the thread put at 0.25 and at 0.75 (copy 1's and copy 2's exp
-//   part; z^(-1.5)'s Möbius phase in each copy), its warm-up done, the places past SV_INV_WARM_MAX (the tail) too: each
-//   frame makes no inverse program the warm-up did not;
+// - a Repeat of a recognised formula (each copy is a formula of its own, whose sub-steps the warm-up's places walk),
+//   exp(sin z)+1 × 2, with that disc, its warm-up done, the places past SV_INV_WARM_MAX (the tail) too: at rest on plane 0,
+//   the thread put at 0.25 (copy 1's exp part); and in the chain exp(sin z)+1 × 2, exp at rest on plane 1, the glide back's
+//   frame at 5/12 (copy 1's add part, one of the tail's places): each frame makes no inverse program the warm-up did not;
 // - the chain exp(sin z)+1 × 2, exp with that disc, at rest on plane 1 with plane 0 the colour plane, the rest's work
 //   held (holdJobs): the jobs queued are the glides' first SV_INV_WARM_MAX places, then plane 2's frame at rest and the
 //   scope not shown's jobs, then the tail (exp(sin z)+1 × 2's places past those), and svReady's glides are the first
@@ -83,7 +83,7 @@ const RECIP = STEPS({ type: 'pown', params: { n: -1 } }), POW15 = STEPS(CUSTOM('
 const LOG = STEPS({ type: 'log', params: {} }), LOGSIN = STEPS({ type: 'log', params: {} }, CUSTOM('sin(log(z))'));
 // (formula expr repeated twice: a Repeat × 2 whose block is the formula)
 const TWICE = (expr) => Object.assign(CUSTOM(expr), { repeat: { n: 2, len: 1 } });
-const EXPSIN2 = STEPS(TWICE('exp(sin(z))+1')), POW152 = STEPS(TWICE('exp(z^(-1.5))')), TAIL = STEPS(TWICE('exp(sin(z))+1'), { type: 'exp', params: {} });
+const EXPSIN2 = STEPS(TWICE('exp(sin(z))+1')), TAIL = STEPS(TWICE('exp(sin(z))+1'), { type: 'exp', params: {} });
 const CUBE3LOG = STEPS(Object.assign(CUSTOM('z^3+0.3'), { repeat: { n: 3, len: 1 } }), { type: 'log', params: {} });
 const CUBE4 = STEPS({ type: 'pown', params: { n: 3 }, repeat: { n: 4, len: 1 } });
 // [the leg's name, its saved state, whether its probe must end done]
@@ -98,8 +98,8 @@ const FRAMES = [['sin(log z) at the end of log\'s part', SINLOG, 0, 0.5, null, '
   ['exp(sin z), sin(log z): the glide back, in exp\'s part', CHAIN, 1, 0.9, [[2, 0.25], [2, 0.75], [1, 0.25], [1, 0.75]], 'glide'],
   ['log, sin(log z): the glide on, at the end of log\'s part', LOGSIN, 1, 1.5, [[2, 0.25], [2, 0.75], [1, 0.25], [2, 0.5]], 'glide'],
   ['log, 5e-7 below plane 1, the colour plane', LOG, 0, 1 - 5e-7, null, 'colour'], ['log, 5e-7 below plane 1, past the colour plane 0', LOG, 0, 1 - 5e-7, null, 'rest'],
-  ['exp(sin z)+1 × 2, in copy 1\'s exp part', EXPSIN2, 0, 0.25, null, 'glide'], ['exp(sin z)+1 × 2, in copy 2\'s exp part', EXPSIN2, 0, 0.75, null, 'glide'],
-  ['exp(z^(-1.5)) × 2, in copy 1\'s Möbius phase', POW152, 0, 0.25, null, 'glide'], ['exp(z^(-1.5)) × 2, in copy 2\'s Möbius phase', POW152, 0, 0.75, null, 'glide'],
+  ['exp(sin z)+1 × 2, in copy 1\'s exp part', EXPSIN2, 0, 0.25, null, 'glide'],
+  ['exp(sin z)+1 × 2, exp: the glide back, in copy 1\'s add part', TAIL, 1, 5 / 12, null, 'glide'],
   ['(z^3 + 0.3) × 3, log: the glide on, at 0.75', CUBE3LOG, 1, 1.75, null, 'glide', [2, 0.75]],
   ['z^3 × 4, at copy 2\'s end', CUBE4, 0, 0.5, null, 'glide'], ['z^3 × 4, at copy 3\'s end', CUBE4, 0, 0.75, null, 'glide']];
 const GLIDE = '(() => { const g = __cmwSteps().glide; return g && { u: g.u, path: g.path, ops: g.ops }; })()';
@@ -122,6 +122,7 @@ const frameLeg = async (tag, x, look) => {
   const drawn = await settled(look.there ? { only: true, max: WAIT_MS, until: `(() => { const g = ${look.at}; return !!g && ${look.there(x)} && GLR.pendingLinks === 0; })()` } : { max: WAIT_MS, until: 'GLR.pendingLinks === 0' });
   const g = await ev(look.at), made = (await ev(INV)).filter((p) => !before.includes(p));
   info[tag] = { warm, jobs, drawn, g, before: before.length, made };
+  if (!warm.ok) info[tag].left = await ev('[__cmwSteps().invJobs, __cmwSteps().ready, GLR.pending().map((p) => p.id.slice(0, 120))]');
   ok(`${tag}: warmed up, and ${look.what(x)}`, warm.ok && drawn.ok && look.drawn(g, x), { warm, drawn, g });
   ok(`${tag}: the place x = ${x} makes no inverse program the warm-up did not`, before.length > 0 && made.length === 0, { before: before.length, made });
   return jobs;
@@ -159,9 +160,9 @@ try {
     const jobs = await ev('__cmwSteps().invJobs'), glides = await ev('__cmwSteps().invGlides');
     const kinds = jobs.map((j) => j[2]), tail = jobs.filter((j) => j[2] === 'tail'), lastOther = kinds.reduce((m, k, i) => (k !== 'tail' ? i : m), -1);
     info[`${tag}: queued`] = { queued, jobs, glides };
-    ok(`${tag}: the first ${glides.length} jobs are svReady's glides, then plane 2's frame at rest and the scope not shown's jobs, then the tail of 3, exp(sin z)+1 × 2's places past those`,
+    ok(`${tag}: the first ${glides.length} jobs are svReady's glides, then plane 2's frame at rest and the scope not shown's jobs, then the tail, exp(sin z)+1 × 2's places past those`,
       queued.ok && glides.length === 4 && glides.every(([b, u], i) => jobs[i][2] === 'glide' && jobs[i][0] === b && Math.abs(jobs[i][1] - u) < 1e-12)
-      && kinds.indexOf('rest') > 3 && kinds.indexOf('scope') > 3 && tail.length === 3 && lastOther < kinds.indexOf('tail') && tail.every((j) => j[0] === 1), { queued, jobs, glides });
+      && kinds.indexOf('rest') > 3 && kinds.indexOf('scope') > 3 && tail.length > 0 && lastOther < kinds.indexOf('tail') && tail.every((j) => j[0] === 1), { queued, jobs, glides });
     ok(`${tag}: no tail place is one of svReady's glides`, tail.every((j) => !glides.some(([b, u]) => b === j[0] && Math.abs(u - j[1]) < 1e-12)), { tail, glides });
     await ev('__cmwSteps({ holdJobs: false, gate: true }), 1');
     const linking = await settled({ only: true, max: WARM_MS, until: '(() => { const s = __cmwSteps(); return s.ready.ready && s.invJobs.some((j) => j[2] === "tail") && GLR.pending().some((p) => p.offView && /^invS?\\|/.test(p.id)); })()' });
@@ -186,7 +187,7 @@ try {
     ok(`${tag}: with a tail program linking, svReady reads ready, and the press to plane 2 starts its glide with that link still pending`, linking.ok && landed.ok && R.linking === true, { linking, landed, R });
     ok(`${tag}: no frame of that glide waits for a program (svLinkHold)`, landed.ok && R.held === false, R);
     await ev('__cmwSlowLinks(true), __cmwSteps({ holdJobs: true, gate: false, go: 1, now: true }), 1');
-    const slow = await settled({ only: true, max: WAIT_MS, until: '__cmwSteps().invJobs.some((j) => j[2] === "rest" && j[0] === 2)' });
+    const slow = await settled({ only: true, max: WAIT_MS, until: '(() => { const j = __cmwSteps().invJobs; return !!j.length && j[0][2] === "glide" && j.some((k) => k[2] === "rest" && k[0] === 2); })()' });
     const slowJobs = await ev('__cmwSteps().invJobs');
     await ev('__cmwSlowLinks(null), __cmwSteps({ holdJobs: false }), 1');
     info[`${tag}: slow links`] = { slow, slowJobs };

@@ -55,7 +55,8 @@
   // built again)
   let svInvWarmOff = false;
   const svInvWarmOffSet = (on) => { svInvWarmOff = !!on; svInvStates = null; if (on) svInvJobs = []; };
-  const svInvKey = () => `${chainSig[nSteps()]}|${SV.surf}|${SV.scope}|${svT()}|${S.dc}|${Math.round(SV.g.x)}|${glideRevWarmKey()}:${glideRevKey()}`;
+  // (what the jobs are made for; it names GLR.slowLinks, which decides whether a tail is queued and which a test may set)
+  const svInvKey = () => `${chainSig[nSteps()]}|${SV.surf}|${SV.scope}|${svT()}|${S.dc}|${Math.round(SV.g.x)}|${glideRevWarmKey()}:${glideRevKey()}|${GLR.slowLinks && GLR.slowLinks() ? 1 : 0}`;
   // the glides the jobs make ready, [{b, u}]: each part of the glide on and of the glide back, at most SV_INV_WARM_MAX
   // (o.all: every one, the tail's too), both glides' first places, then both glides' other places in a nested formula,
   // then both glides' extra places (svGlideParts), so that the cap cuts extra places first,
