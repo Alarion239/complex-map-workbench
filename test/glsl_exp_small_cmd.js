@@ -4,9 +4,9 @@
 // `hom` and `closed`, since the ops are closed forms between affine maps: the first 8 visited leaves of each point, and
 // the visited count) is compared with Inverse.enumerate's at the points of a grid over the window, the shape a square
 // of side 2 R about 0:
-// - both sides visit as many leaves, each GPU leaf within Z_TOL (1 + |z|) of the CPU's; the CPU's one leaf inside the
-//   shape (coverage above 0; the next branch of the log lies 2π/s away, outside it) is w, as exp's homotopy is z there,
-//   and so is the GPU's first;
+// - both sides visit as many leaves, each GPU leaf within Z_TOL (1 + |z|) of the CPU's: two at every point, the leaf
+//   inside the shape (coverage above 0) and the next branch of the log, 2π/s away and visited with coverage 0, which is
+//   no miss; the leaf inside the shape is w, as exp's homotopy is z there, and so is the GPU's first;
 // - the plan's ops are the three kinds at every u of U_SMALL, as at u = U_REF.
 // Control: at u = U_REF (0.25), the same walk on the same points, where the leaf is log(1 + u (w − u)) / u, not w, so
 // the comparison with w fails there and the comparison with the CPU holds.
