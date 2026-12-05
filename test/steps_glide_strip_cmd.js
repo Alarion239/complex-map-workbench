@@ -22,13 +22,23 @@
 //   px, the mask's widening max(4, w / 4 + 2) px), the pull scene at x4 (its boundaries the most curved in the view): at
 //   each place x the frame with the mask is the plain one within DIFF_MEAN and DIFF_PX px over 8; control: with the mask's
 //   widening HALF_RED_PX px more than DIFF_PX px differ.
+// - a page's first glide (x1, its first step, the one the steps view's jobs prepare at rest), once those jobs end and nothing
+//   waits to be warmed (__cmwSteps().invWarm, GLR.inverseColdWaiting false): each of its bands' coarse draws is drawn, none
+//   refused for a program not yet linked or without its quarter-size pipeline, at least FIRST_MAKES of them.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { sceneState } = process.mainModule.require(path.join(DIR, '..', 'regress', 'perf', 'scenes.js'));
 const LOAD_MAX_MS = 60000, GLIDE_MAX_MS = 480000, CLOCK = 1000 / 60, SCALES = [27.5, 110, 440], XS = [0.15, 0.3, 0.5, 0.7, 0.85];
-const DIFF_MEAN = 0.01, DIFF_PX = 20, DIFF_SEEN = 3000, HALF_SCALES = [110, 27.5], HALF_GLIDE_MS = 20, FREEZE = 1e-9, HALF_RED_PX = -8;
+const DIFF_MEAN = 0.01, DIFF_PX = 20, DIFF_SEEN = 3000, HALF_SCALES = [110, 27.5], HALF_GLIDE_MS = 20, FREEZE = 1e-9, HALF_RED_PX = -8, FIRST_MAKES = 10;
+// fn run with GLR.drawInverse spied on: spy (page source, a function of the call's state and its answer) called after each
+// call; the page's own drawInverse put back however fn ends -> fn's answer
+const spying = async (spy, fn) => {
+  await ev(`(() => { const o = window.__drawInverse0 = GLR.drawInverse, f = ${spy};
+    GLR.drawInverse = (st) => { const r = o(st); if (st) f(st, r); return r; }; return 1; })()`);
+  try { return await fn(); } finally { await ev('GLR.drawInverse = window.__drawInverse0, 1'); }
+};
 const quiet = async () => { await settled({ max: LOAD_MAX_MS }); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); };
 await view(700, 450, false, false);
 // a page of the pull scene at srcView scale s (a page each: the steps view keeps the left pane's view of its first glide)
@@ -101,6 +111,21 @@ for (const s of SCALES) {
     ok('a glide: at least 10 frames, each draws the band by the mask (at least one coarse draw in each)', inc.length >= 10 && Math.min(...inc) >= 1, inc);
   }
 }
+// ---- a page's first glide: its bands' programs drawn at rest, with their quarter-size pipelines ----
+{
+  await open(SCALES[1]);
+  await ev('__cmwSteps({ coarse: true }), 1');
+  const w = await settled({ max: LOAD_MAX_MS, until: '__cmwSteps().invWarm && !GLR.inverseColdWaiting' });
+  ok('first glide: the warm jobs end and no program waits to be warmed', w.ok, w);
+  await ev('window.__first = { make: 0, refused: 0 }, 1');
+  const g = await spying("(st, r) => { if (st.coarse === 'make') { __first.make++; if (r !== 'drawn') __first.refused++; } }", async () => {
+    await ev('__cmwSteps({ go: 1 }), 1');
+    return settled({ only: true, panes: false, max: GLIDE_MAX_MS, until: '!__cmwSteps().moving' });
+  });
+  const F = info.first = await ev('window.__first');
+  ok('first glide: the glide ends', g.ok, g);
+  ok(`first glide: its bands' masks are drawn from its first frame on (at least ${FIRST_MAKES} coarse draws, none refused)`, F.make >= FIRST_MAKES && F.refused === 0, F);
+}
 // ---- the half-resolution frame at dpr 2: its bands by the mask, in the half pane; the widest band ----
 {
   // (the window a pixel wider: a ratio alone resizes no pane)
@@ -108,21 +133,23 @@ for (const s of SCALES) {
   await open(SCALES[2]);
   await ev("__cmwSelect('s2'), 1");
   await park(XS[2], { coarse: false });   // (the page's first frame is a first frame's: not a reference)
-  await ev(`(() => { const o = GLR.drawInverse; window.__edgeW = 0; GLR.drawInverse = (st) => { if (st && st.edge && st.coarse !== 'make') window.__edgeW = Math.max(window.__edgeW, st.edge.width, st.edge.casing ? st.edge.casing.width : 0); return o(st); }; window.__drawInverse0 = o; return 1; })()`);
   const wide = info['widest x' + SCALES[2]] = {};
-  for (const x of XS) {
-    await park(x, { coarse: false });
-    await ev('__keep()');
-    await park(x, { coarse: true });
-    const md = await ev('__diff()');
-    await park(x, { coarse: true, coarsePx: HALF_RED_PX });
-    const nd = await ev('__diff()');
-    await ev('__cmwSteps({ coarsePx: null }), 1');
-    wide[x] = { mask: md, narrow: nd.big };
-    ok(`widest band, dpr 2, x${SCALES[2]}, x = ${x}: the frame is the plain one (mean at most ${DIFF_MEAN}, at most ${DIFF_PX} px over 8)`, md.mean <= DIFF_MEAN && md.big <= DIFF_PX, md);
-  }
+  await ev('window.__edgeW = 0, 1');
+  const edgeW = "(st) => { const e = st.edge; if (e && st.coarse !== 'make') __edgeW = Math.max(__edgeW, e.width, e.casing ? e.casing.width : 0); }";
+  await spying(edgeW, async () => {
+    for (const x of XS) {
+      await park(x, { coarse: false });
+      await ev('__keep()');
+      await park(x, { coarse: true });
+      const md = await ev('__diff()');
+      let nd;
+      try { await park(x, { coarse: true, coarsePx: HALF_RED_PX }); nd = await ev('__diff()'); } finally { await ev('__cmwSteps({ coarsePx: null }), 1'); }
+      wide[x] = { mask: md, narrow: nd.big };
+      ok(`widest band, dpr 2, x${SCALES[2]}, x = ${x}: the frame is the plain one (mean at most ${DIFF_MEAN}, at most ${DIFF_PX} px over 8)`,
+        md.mean <= DIFF_MEAN && md.big <= DIFF_PX, md);
+    }
+  });
   wide.edgeW = await ev('window.__edgeW');
-  await ev('GLR.drawInverse = window.__drawInverse0, 1');
   ok(`widest band, dpr 2: the selected region's band is drawn at its widest casing (${4.25 * 2} device px)`, wide.edgeW >= 4.25 * 2 - 1e-9, wide.edgeW);
   ok(`widest band, dpr 2: control: with the mask's widening ${HALF_RED_PX} px, more than ${DIFF_PX} px over 8 at some place`, Math.max(...XS.map((x) => wide[x].narrow)) > DIFF_PX, wide);
   await ev("__cmwSelect(null), 1");
@@ -143,16 +170,16 @@ for (const s of SCALES) {
     await frames({ coarse: false });
     await ev('__keep()');
     // (the coarse draws at half the ratio: the half pane's bands', not the outlines' over it at the full ratio)
-    await ev(`(() => { const o = GLR.drawInverse; window.__halfMk = 0; GLR.drawInverse = (st) => { if (st && st.coarse === 'make' && st.dpr === 1) window.__halfMk++; return o(st); }; window.__drawInverse0 = o; return 1; })()`);
-    await frames({ coarse: true });
+    await ev('window.__halfMk = 0, 1');
+    await spying("(st) => { if (st.coarse === 'make' && st.dpr === 1) __halfMk++; }", () => frames({ coarse: true }));
     r.draws = await ev('window.__halfMk');
-    await ev('GLR.drawInverse = window.__drawInverse0, 1');
     r.mask = await ev('__diff()');
-    await frames({ coarsePx: HALF_RED_PX });
-    r.narrow = await ev('__diff()');
-    r.dpr = await ev('devicePixelRatio');
-    r.size = await ev('__cmwSteps().half.size');
-    await ev('__cmwSteps({ coarsePx: null, half: null, clock: 0, go: 0, now: true }); 1');
+    try {
+      await frames({ coarsePx: HALF_RED_PX });
+      r.narrow = await ev('__diff()');
+      r.dpr = await ev('devicePixelRatio');
+      r.size = await ev('__cmwSteps().half.size');
+    } finally { await ev('__cmwSteps({ coarsePx: null, half: null, clock: 0, go: 0, now: true }); 1'); }
     ok(`half x${s}: control: the frozen glide draws half frames at dpr 2`, r.dpr === 2 && !!r.size, r);
     ok(`half x${s}: the half frames draw the bands by the mask (coarse draws at half the ratio, dpr 1)`, r.draws >= 1, r);
     ok(`half x${s}: the half frame is the plain one (mean at most ${DIFF_MEAN}, at most ${DIFF_PX} px over 8)`, r.mask.mean <= DIFF_MEAN && r.mask.big <= DIFF_PX, r.mask);

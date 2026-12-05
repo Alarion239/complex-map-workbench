@@ -2189,14 +2189,14 @@
   // the layer of the regions of later planes over the colour in the frame between two planes, in both scopes, by the
   // inverse pass: each region's fill and band as the parked frame of the glide's first plane draws them (stagePullbacks
   // over the colour), at its share of the pulled-back look (1 - svStagedOf's own), so the layer of a region of the
-  // plane the glide reaches goes out as its own look comes in; into the frame gl ({ open }, opened if need be). Nothing
-  // when none is visible or the pass cannot draw them
-  function svStagedLayer(pane, gl) {
-    const st = svStagedOf();
+  // plane the glide reaches goes out as its own look comes in; into the frame gl ({ open }, opened if need be), at the
+  // glide's place g (svBetween's, the thread's by default). Nothing when none is visible or the pass cannot draw them
+  function svStagedLayer(pane, gl, g) {
+    const st = svStagedOf(false, g);
     if (!st) return;
     svPulledEdge(pane, st, gl, (x, k) => {
       const e = svStrokeAt(pullLayerEdge(x, pane.dpr), k);
-      return svBandKeep(pane, x, Object.assign(e, { tint: [e.tint[0], e.tint[1], e.tint[2], e.tint[3] * k] }));
+      return svBandKeep(pane, x, Object.assign(e, { tint: [e.tint[0], e.tint[1], e.tint[2], e.tint[3] * k] }), st.g);
     });
   }
   // The shapes of the plane the glide reaches, which the inverse pass strokes where it puts a region's boundary or the
