@@ -4,7 +4,8 @@
 // (freeStaleTmp), so a warm draw that makes them again, or puts the cache over its budget by making them, makes what
 // the sweep frees a second later. On the Mountain King, Everywhere, at rest on plane 0 with its jobs done:
 // - the colour plane changed (each glide's frame another key, svMeshDrawn), under the budget: the jobs draw the meshes'
-//   glide frames (GL draws with svMeshWarm on the stack; control);
+//   glide frames (GL draws with svMeshWarm on the stack; control). They make no texture: the carried entries the page's
+//   first jobs made are kept and drawn into again;
 // - the budget squeezed to 1 byte, and the sweep's frees done (GLR.carryTmp.n 0; control); then the budget set just
 //   above the cache, by half the bytes of the carried entries kept before, so that the cache is under its budget and
 //   the entries made again would put it over; the colour plane changed again: the jobs make no carried scratch texture
@@ -57,15 +58,17 @@ info['under the budget'] = { T: k1, jobs: under.ok, draws, made: made1, carryTmp
 ok('under the budget: the colour plane changed, the jobs draw the carried meshes\' glide frames (control)', under.ok && draws > 0, info['under the budget']);
 // ---- the sweep's frees done over the budget, then just under it: the jobs make nothing the sweep would free ----
 const budget = await ev('GLR.cacheBudget');
-await ev('GLR.cacheBudget = 1, 1');
-const swept = await settled({ max: SWEEP_MS, panes: false, until: 'GLR.carryTmp.n === 0' });
-const half = Math.floor(((kept && kept.bytes) || 0) / 2);
-const near = await ev(`GLR.cacheBudget = GLR.cacheBytes + ${half}, GLR.cacheBudget`);
-await ev('window.__mwMade.length = 0, window.__mwDraws.length = 0, 1');
-const over = await jobsFor(k2);
-const made2 = await ev('window.__mwMade.slice(0, 4)'), n2 = await ev('window.__mwMade.length'), draws2 = await ev('window.__mwDraws.length');
-const bytes = await ev('GLR.cacheBytes');
-await ev(`GLR.cacheBudget = ${budget}, 1`);
+let swept, near, over, made2, n2, draws2, bytes;
+try {
+  await ev('GLR.cacheBudget = 1, 1');
+  swept = await settled({ max: SWEEP_MS, panes: false, until: 'GLR.carryTmp.n === 0' });
+  const half = Math.floor(((kept && kept.bytes) || 0) / 2);
+  near = await ev(`GLR.cacheBudget = GLR.cacheBytes + ${half}, GLR.cacheBudget`);
+  await ev('window.__mwMade.length = 0, window.__mwDraws.length = 0, 1');
+  over = await jobsFor(k2);
+  made2 = await ev('window.__mwMade.slice(0, 4)'); n2 = await ev('window.__mwMade.length'); draws2 = await ev('window.__mwDraws.length');
+  bytes = await ev('GLR.cacheBytes');
+} finally { await ev(`GLR.cacheBudget = ${budget}, 1`); }
 info['just under the budget'] = { T: k2, swept: swept.ok, budget: near, bytes, jobs: over.ok, made: n2, first: made2, draws: draws2, carryTmp: await ev('GLR.carryTmp') };
 ok('over the budget: the sweep frees the carried scratch entries (control)', swept.ok, info['just under the budget']);
 ok('just under the budget: the colour plane changed, the jobs end', over.ok, info['just under the budget']);
