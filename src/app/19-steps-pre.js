@@ -10,11 +10,13 @@
   //   view itself, the one nearest the cluster's middle or either of the two farthest apart along the box's longer side
   //   in a cell that lands SV_PRE_PX or more across in the view and spans SV_PRE_RATIO of the grid's own cells, the box of
   //   its samples, a sample cell wider: at most SV_PRE_MAX, the largest;
-  // - each box meshed as the whole plane is (SV_PRE_BASE cells a side), its triangles past the box and wholly inside
-  //   clipWin left out, drawn behind the whole plane's mesh and in front of the outer ring (svCarryRegions). Below full
-  //   opacity its share of the layers is clipWin's alone (SV_PRE_OWN): past clipWin its fragments are copies, dropped
-  //   where the layer before holds the same point, so a sheet both draw composites once, the whole plane's in front as
-  //   at full opacity, and the grid's where the whole plane's leaves it out.
+  // - each box meshed as the whole plane is (SV_PRE_BASE cells a side), its triangles past the box and those wholly
+  //   inside clipWin left out (svPreSkip), or, beside a singular point of the frame's map, log-polar about it (svPreLp),
+  //   its cells wholly inside clipWin left out and below full opacity those by the key's window (svPreLpSkip), its
+  //   sector reaching past the box; drawn behind the whole plane's mesh and in front of the outer ring (svCarryRegions).
+  //   Below full opacity its share of the layers is clipWin's alone (SV_PRE_OWN): past clipWin its fragments are copies,
+  //   dropped where the layer before holds the same point, so a sheet both draw composites once, the whole plane's in
+  //   front as at full opacity, and the grid's where the whole plane's leaves it out.
   // The boxes of a glide's twentieths (svPreMemo, as the ring sizes are kept) and their meshes are made by the idle job
   // (svPreAhead): first those a frame asked for (svPreWant, each under the chain it was drawn under, a sheet's copy's own),
   // then those of the glides near the thread that the carried meshes draw (no inverse plan), these only while svPreRes
@@ -48,18 +50,28 @@
     const w = clipWin;
     return [src, g.b, q, w.x0, w.x1, w.y0, w.y1, v.cx, v.cy, v.s, pw, ph, chainSig[nSteps()]].join('|');
   };
+  // the glide's t at its twentieth q, kept inside (0, 1)
+  const svPreT = (q) => Math.min(1 - 1e-6, Math.max(1e-6, q / SV_RING_Q));
+  // glide g's map at its twentieth q from plane src, as a cpuMap spec, and as a function: (x, y) -> image, null where
+  // it has none or no finite one
+  const svPreSpec = (g, q, src) => ({ mode: 1, base: src, hi: g.b, t: svPreT(q) });
+  const svPreMap = (g, q, src) => {
+    const F = cpuMap(svPreSpec(g, q, src));
+    return (x, y) => { try { const p = F(C(x, y)); return p && CX.isFin(p) ? p : null; } catch (e) { return null; } };
+  };
+  // whether the image p lands in view v of a pw x ph pane widened m times each way (1.25: the grids' quarter wider)
+  const svPreIn = (p, v, pw, ph, m = 1.25) => !!p && Math.abs(p.re - v.cx) <= 0.5 * m * pw / v.s && Math.abs(p.im - v.cy) <= 0.5 * m * ph / v.s;
   // the boxes of glide g's twentieth q: a generator that pauses every 64 evaluations of the map
   function* svPreBoxes(g, q, v, pw, ph, src) {
-    const w = clipWin, t = Math.min(1 - 1e-6, Math.max(1e-6, q / SV_RING_Q)), F = cpuMap({ mode: 1, base: src, hi: g.b, t });
+    const w = clipWin, t = svPreT(q), f = svPreMap(g, q, src);
     const cx = (w.x0 + w.x1) / 2, cy = (w.y0 + w.y1) / 2, r0 = Math.min(w.x1 - w.x0, w.y1 - w.y0) / 2;
-    const vw = 0.5 * pw / v.s, vh = 0.5 * ph / v.s, hw = 1.25 * vw, hh = 1.25 * vh, NR = SV_PRE_PER * SV_PRE_OCT, NT = SV_PRE_NT, dl = Math.LN2 / SV_PRE_PER;
+    const NR = SV_PRE_PER * SV_PRE_OCT, NT = SV_PRE_NT, dl = Math.LN2 / SV_PRE_PER;
     const at = (i, j) => { const r = r0 * Math.exp(i * dl), a = 2 * Math.PI * j / NT; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
-    const f = (x, y) => { try { const p = F(C(x, y)); return p && CX.isFin(p) ? p : null; } catch (e) { return null; } };
     const hit = new Uint8Array((NR + 1) * NT);
     for (let i = 0, n = 0; i <= NR; i++) for (let j = 0; j < NT; j++, n++) {
       const [x, y] = at(i, j), p = f(x, y);
       // (1: in the view a quarter wider each way, which joins the clusters; 2: in the view itself)
-      if (p && Math.abs(p.re - v.cx) <= hw && Math.abs(p.im - v.cy) <= hh) hit[i * NT + j] = Math.abs(p.re - v.cx) <= vw && Math.abs(p.im - v.cy) <= vh ? 2 : 1;
+      if (svPreIn(p, v, pw, ph)) hit[i * NT + j] = svPreIn(p, v, pw, ph, 1) ? 2 : 1;
       if (n % 64 === 63) yield;
     }
     // (clusters by flood fill over the grid's neighbours, the angle wrapping)
@@ -102,11 +114,13 @@
       boxes.push({ x0, x1, y0, y1, n, gate: [near, first, last] });
     }
     boxes.sort((p, q2) => q2.n - p.n);
+    // (a box beside a singular point of the frame's map, a point of its sheet key, is meshed log-polar about it: svPreLp)
     const out = [];
+    let sing = null;
     for (const b of boxes.slice(0, SV_PRE_MAX)) {
       yield;
       const h = Math.max(b.x1 - b.x0, b.y1 - b.y0) / SV_PRE_BASE;
-      if (b.gate.some((p) => svPreCoarse(p, f, v.s, h))) out.push({ x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1 });
+      if (b.gate.some((p) => svPreCoarse(p, f, v.s, h))) out.push({ x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1, lp: yield* svPreLp(b, f, v, pw, ph, sing || (sing = svPreLpSing(g.b, t, src))) });
     }
     return out;
   }
@@ -130,18 +144,19 @@
     }
     return true;
   }
-  const svPreShape = (b) => Object.assign({}, SV_PRE, { id: [SV_PRE.id, b.x0, b.x1, b.y0, b.y1].join('|'), pre: true, box: b });
-  const svPreGPU = (x) => shapeGPU(x, { base: SV_PRE_BASE, lines: false, win: x.box });
+  const svPreShape = (b) => Object.assign({}, SV_PRE, { id: [SV_PRE.id, b.x0, b.x1, b.y0, b.y1, b.lp ? svPreLpId(b.lp) : ''].join('|'), pre: true, box: b, lp: b.lp || null });
+  const svPreGPU = (x) => (x.lp ? svPreLpGPU(x) : shapeGPU(x, { base: SV_PRE_BASE, lines: false, win: x.box }));
   // the preimage grids a frame draws (svCarryRegions'): those of the glide's twentieth made and built. One not made is asked
   // of the idle job (svPreWant), the frame drawn without it
   function svPreFor(pane, src, frame = {}) {
     const g = svBetween();
+    svPreLpLast = svPreLpCount([]);
     if (g.all || !SV.preGrids || !paneL || pane.w !== paneL.w || pane.h !== paneL.h) return [];
-    const v = pane.view, q = Math.round(g.u * SV_RING_Q), key = svPreKey(g, q, v, pane.w, pane.h, src), boxes = svPreMemo.get(key);
+    const v = pane.view, q = Math.round(g.u * SV_RING_Q), key = svPreKey(g, q, v, pane.w, pane.h, src), boxes = svPreMemo.get(key), lpMap = svPreSpec(g, q, src);
     // (the frame's room, frame.pre the grids each of its sheets took by key: a sheet's copy's at most half the bound, the
     // principal's, drawn last, the rest. A sheet drawn again in the frame, once per half of svTieHalves, takes the same)
     const took = frame.pre || (frame.pre = new Map()), again = took.get(key);
-    if (again) return again.drawn;
+    if (again) { svPreLpLast = svPreLpCount(again.drawn, lpMap); return again.drawn; }
     let used = 0;
     for (const t of took.values()) used += t.n;
     const room = Math.max(0, (svStripOwn ? Math.floor(svPreGpu / 2) : svPreGpu) - used);
@@ -154,6 +169,7 @@
       return true;
     });
     took.set(key, { n: shapes.length, drawn });
+    svPreLpLast = svPreLpCount(drawn, lpMap);
     svPreLast = used + shapes.length;
     const n0 = svPreWant.get(key);
     if (n0) n0.room = room;
@@ -211,7 +227,7 @@
         for (const o of svPreRes) { if (svPreRes.size < svPreGpu) break; dropShapeGPU(o); svPreRes.delete(o); }
         const r = svPreGPU(n.build);
         if (r && r.meshRes) { svPreRes.add(id); svPreFail.delete(id); } else svPreFailSet(id, (svPreFail.get(id) || 0) + 1);
-        if (r && r.meshRes && GLR.carryReserve) GLR.carryReserve(r.meshRes, SV_CARRY_L, (svPreSkip(r, n.build.box, null) || {}).skip || null);
+        if (r && r.meshRes && GLR.carryReserve) GLR.carryReserve(r.meshRes, SV_CARRY_L, n.build.lp ? svPreLpSkip(r) : (svPreSkip(r, n.build.box, null) || {}).skip || null);
         // (the frame drawn without it, a parked one too, is drawn again with it)
         requestRender('L');
         return true;
