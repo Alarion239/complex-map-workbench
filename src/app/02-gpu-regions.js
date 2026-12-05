@@ -465,6 +465,8 @@
   // each piece's edges by about that much; tolCell below)
   function* fixGen(mesh, F, slice, keepFailed = false, tolV = null) {
     const tol = tolV ? tolV.t : 0, vb = tolV && tolV.box;
+    // (an image within the box widened by its own size each way)
+    const nearView = (w) => !vb || (w.re >= 2 * vb.x0 - vb.x1 && w.re <= 2 * vb.x1 - vb.x0 && w.im >= 2 * vb.y0 - vb.y1 && w.im <= 2 * vb.y1 - vb.y0);
     const inView = (xa, ya, xb, yb, xc, yc) => !vb || (Math.max(xa, xb, xc) >= vb.x0 && Math.min(xa, xb, xc) <= vb.x1 && Math.max(ya, yb, yc) >= vb.y0 && Math.min(ya, yb, yc) <= vb.y1);
     const SRC = mesh.src, T = mesh.tri, nv = SRC.length / 2, nt = T.length / 3;
     const W = new Float64Array(nv * 2);
@@ -563,19 +565,19 @@
         tolBudget--;
         const fin = ok(w.re, w.im);
         const dev = fin ? strays(w, p, q) : Infinity;
-        e = { m: fin ? [mx, my, w, nid++, key] : null, far: dev > tol, rel: dev <= 0.2 * Math.hypot(p[2].re - q[2].re, p[2].im - q[2].im) };
+        e = { m: fin ? [mx, my, w, nid++, key] : null, far: dev > tol, near: fin && nearView(w) };
         mids0.set(key, e);
       }
       return e;
     };
     const rot = (a, k) => [a[k % 3], a[(k + 1) % 3], a[(k + 2) % 3]];
     // (whether cell P, Q, R is refined: one of its edges' midpoints, or its centroid (image wm), strays more than tol,
-    // and each edge's midpoint passes the midpoint test as the centroid did (within 0.2 of its chord: a cell that bends
-    // that much at an edge, near a pole, is left as it is, else its pieces would reach far along that bend)
+    // and each edge's midpoint's image lies within the view's box widened by its own size each way: a cell bent near a
+    // pole, whose edge maps far off, is left as it is, else its pieces would reach across the view)
     const tolNeed = (P, Q, R, wm) => {
       const e = [edge0(P, Q), edge0(Q, R), edge0(R, P)];
       const far = ok(wm.re, wm.im) && strays(wm, P, Q, R) > tol;
-      return (far || e.some((x) => x.far)) && e.every((x) => x.m && x.rel);
+      return (far || e.some((x) => x.far)) && e.every((x) => x.m && x.near);
     };
     // (refined cell P, Q, R's pieces into extra)
     const tstack = [];

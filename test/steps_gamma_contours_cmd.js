@@ -35,6 +35,7 @@ const offsets = (tag, spec) => ev(`(() => {
   const m = __cmwCards().main, v = m.view, k = v.s * m.dpr, q = 2 * Math.PI / ${SECTORS}, REACH = ${REACH}, N = ${N};
   const lum = (x1, y1) => { const x = x1 - 0.5, y = y1 - 0.5, x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0; if (x0 < 0 || y0 < 0 || x0 >= W - 1 || y0 >= H - 1) return null; const at = (X, Y) => { const i = 4 * (Y * W + X); return P[i] + P[i + 1] + P[i + 2]; }; return (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy; };
   const ds = [];
+  let rim = 0;
   for (let kk = ${K0}; kk <= ${K1}; kk++) {
     const r = Math.exp(kk * q), pts = [];
     for (let j = 0; j <= N; j++) { const a = 2 * Math.PI * j / N; pts.push([r * Math.cos(a), r * Math.sin(a)]); }
@@ -54,10 +55,11 @@ const offsets = (tag, spec) => ev(`(() => {
       if (prof.some((x, i) => Math.abs(x[0] - prof[bi][0]) > 1.5 && x[1] < lo + 0.25 * (hi - lo))) continue;
       if (Math.abs(prof[bi][0]) > REACH - 0.75) continue;
       ds.push(Math.abs(prof[bi][0]));
+      if (Math.abs(prof[bi][0]) > ${OFF} && (p[0] < 0.15 * W || p[0] > 0.85 * W || p[1] < 0.15 * H || p[1] > 0.85 * H)) rim++;
     }
   }
   const ab = ds.sort((x, y) => x - y);
-  return { n: ab.length, over: ab.filter((x) => x > ${OFF}).length, p95: ab.length ? ab[Math.floor(0.95 * ab.length)] : null };
+  return { n: ab.length, over: ab.filter((x) => x > ${OFF}).length, rim, p95: ab.length ? ab[Math.floor(0.95 * ab.length)] : null };
 })()`);
 // (Γ opened, the frame at x 0.5 then at rest on plane 1, with the fix-up's pixel tolerance px (null: the page's own))
 const scene = async (tag, px) => {
@@ -107,8 +109,9 @@ for (const [tag, cmd] of [['x 0.95', '__cmwSteps({ x: 0.95 }); 1'], ['rest', '__
   await settled({ max: 60000, until: "typeof __cmwSteps === 'function' && typeof __cmwSphere === 'function'" });
   await ev("__cmwSteps({ go: 0, now: true, surf: 'plane', scope: 'all', T: 0 }); 1"); await still();
   await ev(cmd); await still(); ok(`ζ ${tag}: the frame is still`, await grab('z' + tag), null);
-  await ev('__cmwSteps({ fixPx: 0 }); 1'); await still(); ok(`ζ ${tag}: the frame with the midpoint test alone is still`, await grab('zm' + tag), null);
-  await ev('__cmwSteps({ fixPx: null }); 1');
+  try {
+    await ev('__cmwSteps({ fixPx: 0 }); 1'); await still(); ok(`ζ ${tag}: the frame with the midpoint test alone is still`, await grab('zm' + tag), null);
+  } finally { await ev('__cmwSteps({ fixPx: null }); 1'); }
   const n = info.zetaEdge[tag] = await edgeOff('z' + tag, 'zm' + tag);
   ok(`ζ ${tag}: at most ${SHARD_MAX} px at the right edge more than 40 levels from the midpoint test's frame (no shards)`, n >= 0 && n <= SHARD_MAX, n);
 }
