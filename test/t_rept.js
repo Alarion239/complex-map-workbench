@@ -610,7 +610,9 @@ let vals0own = null;   // (the parked plane's own flag, cell 0's y, read again i
   // (the frame's map from the copies' own maps: R j times, then the gliding copy's homotopy at s)
   const frameF = (b, x) => { const j = Math.min(b.rec.built.length - 1, Math.floor(x)), s = x - j; return (z) => { let u = z; for (let i = 0; i < j; i++) u = b.rec.built[i].f(u); return b.rec.built[j].hom(s)(u); }; };
   const desc = (r) => (r.ok ? r.ops.map((o) => o.kind + (o.kind === 'REPT' ? `${o.p.n}${o.p.head ? 'h' : ''}` : '')).join('>') : 'X: ' + r.reason);
-  const GL_X = [[0.5, 'AFF>RAT3>AFF'], [1, 'RAT3'], [1.5, 'REPT2h'], [10, 'REPT10'], [10.5, 'REPT11h'], [19.98, 'REPT20h']];
+  // (at a whole x the frame is the end of the part that ends there, its ops those of that part's middle: x = 1 as 0.5's,
+  // x = 10 as 9.5's, the copy gliding at its s = 1 the head)
+  const GL_X = [[0.5, 'AFF>RAT3>AFF'], [1, 'AFF>RAT3>AFF'], [1.5, 'REPT2h'], [9.5, 'REPT10h'], [10, 'REPT10h'], [10.5, 'REPT11h'], [19.98, 'REPT20h']];
   for (const [x, want] of GL_X) {
     const r = Inverse.homOps(b20, x / 20, { rept: true });
     check(`Newton x 20 glides at x = ${x}: ${want}`, desc(r) === want, desc(r));
