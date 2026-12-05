@@ -15,6 +15,9 @@
 // - only the chain's signature changed: the DH step then Möbius, coloured by w₂ (T, the last plane), held between z and
 //   w₁, Möbius's a edited mid-glide: the plots (plane w₁'s picture is w₂'s colour through Möbius) and the frame change,
 //   nothing relinks and no still frame is drawn, and the plots are drawn fresh by the key alone;
+// - a glide frame at half resolution (the governor forced on, a glide frozen at x = MID by the fixed clock: its motion
+//   under way, its frames still) keeps its plots as well: its frames draw them back from the kept layer, not drawn again,
+//   and the half frame drawn from it is the half frame with the plots fresh (control: the frames are at half resolution);
 // - at rest the layer is dropped: on a plane the view draws still, and on a plane past the colour plane (T = z), which
 //   the glide's own path draws at u = 0; a glide interrupted and turned back draws the plots fresh when it is held again.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
@@ -89,6 +92,32 @@ for (const [what, on, off] of changes) {
   if (what === 'the pane\'s size' || what === 'the device pixel ratio') await view(1440, 900, false, false);
   else await ev(off);
   await settled({ max: 60000 });
+}
+// ---- a glide frame at half resolution keeps its plots too (the half pane, svHalfColour) ----
+{
+  const GLIDE_MS = 20, FREEZE = 1e-9, HALF_N = 4;   // the glide's time a frame while it runs to x = MID, and once frozen (ms)
+  const halfN = () => ev('__cmwSteps().half.frames.half');
+  // (HALF_N more half frames drawn after n)
+  const halfFrames = async (n) => settled({ max: 60000, until: `__cmwSteps().half.frames.half >= ${n + HALF_N}` });
+  await ev('__cmwSteps({ plotsKeep: 1, clock: 0, go: 0, now: true }); 1');
+  await settled({ max: 60000, until: '!__cmwSteps().moving' });
+  await ev(`__cmwSteps({ clock: ${GLIDE_MS} }); __cmwSteps({ go: 1 }); 1`);
+  await settled({ max: 120000, until: `__cmwSteps().x >= ${MID}`, only: true });
+  await ev(`__cmwSteps({ clock: ${FREEZE}, half: true }); 1`);
+  await halfFrames(await halfN());
+  const p0 = await plots(), n0 = await halfN();
+  await halfFrames(n0);
+  const p1 = await plots(), r = info.half = { p0, p1, frames: (await halfN()) - n0, glide: await ev('(g => g && { half: !!g.half, u: g.u })(__cmwSteps().glide)') };
+  ok(`control: the glide frozen at x = ${MID} draws its frames at half resolution`, !!r.glide && r.glide.half && r.frames >= HALF_N, r);
+  ok('half resolution: the glide frames draw their plots back from the kept layer, not drawn again', p1.drawn === p0.drawn && p1.kept >= p0.kept + HALF_N, r);
+  ok('half resolution: the frame drawn from the kept layer is still', !!(await grab('halfK')), null);
+  await ev('__cmwSteps({ plotsKeep: 0 }); 1');
+  await halfFrames(await halfN());
+  ok('half resolution: the frame with the plots fresh is still', !!(await grab('halfF')), null);
+  const c = r.cmp = await compare('halfK', 'halfF');
+  ok(`half resolution: the frame drawn from the kept layer is the frame with the plots fresh (at most ${SAME_TOL} apart in a channel)`, same(c), c);
+  await ev('__cmwSteps({ half: null, clock: 0, plotsKeep: 1, go: 0, now: true }); 1');
+  await settled({ max: 60000, until: '!__cmwSteps().moving' });
 }
 // ---- at rest the layer is dropped; a glide turned back draws the plots fresh when held again ----
 {
