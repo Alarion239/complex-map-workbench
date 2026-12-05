@@ -28,7 +28,18 @@
 // - log with that disc, the thread put 5e-7 below plane 1 (in the last 1e-6 of its glide, where log's homotopy is log's
 //   own op, a program the warm-up does not make): with plane 1 the colour plane (the last, by default) the place draws no
 //   glide frame, and with plane 0 the colour plane it draws plane 1 at rest by the inverse pass (its frame at rest one of
-//   the warm-up's jobs); either way it makes no inverse program the warm-up did not.
+//   the warm-up's jobs); either way it makes no inverse program the warm-up did not;
+// - exp(sin z)+1 × 2 and exp(z^(-1.5)) × 2 (Repeats of a recognised formula: each copy is a formula of its own, whose
+//   sub-steps the warm-up's places walk) with that disc, the thread put at 0.25 and at 0.75 (copy 1's and copy 2's exp
+//   part; z^(-1.5)'s Möbius phase in each copy), its warm-up done, the places past SV_INV_WARM_MAX (the tail) too: each
+//   frame makes no inverse program the warm-up did not;
+// - the chain exp(sin z)+1 × 2, exp with that disc, at rest on plane 1 with plane 0 the colour plane, the rest's work
+//   held (holdJobs): the jobs queued are the glides' first SV_INV_WARM_MAX places, then plane 2's frame at rest and the
+//   scope not shown's jobs, then the tail (exp(sin z)+1 × 2's places past those), and svReady's glides are the first
+//   jobs' alone. Then, the hold let go, with the Play gate on: once svReady reads ready while a tail program still links
+//   (GLR's offView), a press to plane 2 (exp's glide, whose program the first jobs made ready) starts its glide with that
+//   link still pending, and no frame of the glide waits (svLinkHold). Then, with links taken as slow (GLR.slowLinks,
+//   __cmwSlowLinks), back at rest on plane 1, the rest's work held: no tail is queued.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -64,6 +75,9 @@ const STEPS = (...steps) => ({ v3: true, v4: true, nextId: 50, focus: 0, sheets:
 const CUSTOM = (expr) => ({ type: 'custom', params: { expr, cut: 180 } });
 const RECIP = STEPS({ type: 'pown', params: { n: -1 } }), POW15 = STEPS(CUSTOM('exp(z^(-1.5))')), CHAIN = STEPS(CUSTOM('exp(sin(z))'), CUSTOM('sin(log(z))'));
 const LOG = STEPS({ type: 'log', params: {} }), LOGSIN = STEPS({ type: 'log', params: {} }, CUSTOM('sin(log(z))'));
+// (formula expr repeated twice: a Repeat × 2 whose block is the formula)
+const TWICE = (expr) => Object.assign(CUSTOM(expr), { repeat: { n: 2, len: 1 } });
+const EXPSIN2 = STEPS(TWICE('exp(sin(z))+1')), POW152 = STEPS(TWICE('exp(z^(-1.5))')), TAIL = STEPS(TWICE('exp(sin(z))+1'), { type: 'exp', params: {} });
 // [the leg's name, its saved state, whether its probe must end done]
 const PROBES = [['exp(sin z)', EXPSIN(false), true], ['exp(sin z) with a disc staged on plane 1', EXPSIN(true), false], ['sin(log z)', SINLOG, true],
   ['1/z at the slower speed', Object.assign({ sv: { speed: 'slower' } }, RECIP), true], ['exp(z^(-1.5))', POW15, true]];
@@ -74,7 +88,9 @@ const PROBES = [['exp(sin z)', EXPSIN(false), true], ['exp(sin z) with a disc st
 const FRAMES = [['sin(log z) at the end of log\'s part', SINLOG, 0, 0.5, null, 'glide'], ['1/z at its phase switch', RECIP, 0, 0.5, null, 'glide'],
   ['exp(sin z), sin(log z): the glide back, in exp\'s part', CHAIN, 1, 0.9, [[2, 0.25], [2, 0.75], [1, 0.25], [1, 0.75]], 'glide'],
   ['log, sin(log z): the glide on, at the end of log\'s part', LOGSIN, 1, 1.5, [[2, 0.25], [2, 0.75], [1, 0.25], [2, 0.5]], 'glide'],
-  ['log, 5e-7 below plane 1, the colour plane', LOG, 0, 1 - 5e-7, null, 'colour'], ['log, 5e-7 below plane 1, past the colour plane 0', LOG, 0, 1 - 5e-7, null, 'rest']];
+  ['log, 5e-7 below plane 1, the colour plane', LOG, 0, 1 - 5e-7, null, 'colour'], ['log, 5e-7 below plane 1, past the colour plane 0', LOG, 0, 1 - 5e-7, null, 'rest'],
+  ['exp(sin z)+1 × 2, in copy 1\'s exp part', EXPSIN2, 0, 0.25, null, 'glide'], ['exp(sin z)+1 × 2, in copy 2\'s exp part', EXPSIN2, 0, 0.75, null, 'glide'],
+  ['exp(z^(-1.5)) × 2, in copy 1\'s Möbius phase', POW152, 0, 0.25, null, 'glide'], ['exp(z^(-1.5)) × 2, in copy 2\'s Möbius phase', POW152, 0, 0.75, null, 'glide']];
 const GLIDE = '(() => { const g = __cmwSteps().glide; return g && { u: g.u, path: g.path, ops: g.ops }; })()';
 const GLOBE = '(() => { const g = __cmwSvGlobe(0, 0); return { u: g.u, path: g.path }; })()';
 const frac = (x) => x - Math.floor(x);
@@ -121,6 +137,48 @@ try {
     await ev(`__cmwSteps({ surf: 'plane', scope: 'in', gate: false, ${look === 'rest' ? 'T: 0, ' : ''}go: ${plane}, now: true }), 1`);
     const jobs = await frameLeg(tag, x, LOOK[look]);
     if (want) ok(`${tag}: the warm-up's glides at rest on plane ${plane} are ${JSON.stringify(want)}`, !!jobs && jobs.length === want.length && want.every(([b, u], i) => jobs[i][0] === b && Math.abs(jobs[i][1] - u) < 1e-12), jobs);
+  }
+  {
+    const tag = 'exp(sin z)+1 × 2, exp: at rest on plane 1, the plane, Inside regions';
+    await loadView('steps', `pt${Date.now()}`, TAIL);
+    await settled({ only: true, max: LOAD_MS, until: UP });
+    await ev(`__cmwSteps({ surf: 'plane', scope: 'in', gate: false, T: 0, holdJobs: true, go: 1, now: true }), 1`);
+    const queued = await settled({ only: true, max: WAIT_MS, until: '__cmwSteps().invJobs.some((j) => j[2] === "tail")' });
+    const jobs = await ev('__cmwSteps().invJobs'), glides = await ev('__cmwSteps().invGlides');
+    const kinds = jobs.map((j) => j[2]), tail = jobs.filter((j) => j[2] === 'tail'), lastOther = kinds.reduce((m, k, i) => (k !== 'tail' ? i : m), -1);
+    info[`${tag}: queued`] = { queued, jobs, glides };
+    ok(`${tag}: the first ${glides.length} jobs are svReady's glides, then plane 2's frame at rest and the scope not shown's jobs, then the tail of 3, exp(sin z)+1 × 2's places past those`,
+      queued.ok && glides.length === 4 && glides.every(([b, u], i) => jobs[i][2] === 'glide' && jobs[i][0] === b && Math.abs(jobs[i][1] - u) < 1e-12)
+      && kinds.indexOf('rest') > 3 && kinds.indexOf('scope') > 3 && tail.length === 3 && lastOther < kinds.indexOf('tail') && tail.every((j) => j[0] === 1), { queued, jobs, glides });
+    ok(`${tag}: no tail place is one of svReady's glides`, tail.every((j) => !glides.some(([b, u]) => b === j[0] && Math.abs(u - j[1]) < 1e-12)), { tail, glides });
+    await ev('__cmwSteps({ holdJobs: false, gate: true }), 1');
+    const linking = await settled({ only: true, max: WARM_MS, until: '(() => { const s = __cmwSteps(); return s.ready.ready && s.invJobs.some((j) => j[2] === "tail") && GLR.pending().some((p) => p.offView && /^invS?\\|/.test(p.id)); })()' });
+    await ev(`(() => {
+      const R = window.__peTail = { start: null, linking: null, held: false, end: false };
+      const f = () => {
+        const s = __cmwSteps();
+        if (s.anim) {
+          if (R.start === null) { R.start = performance.now(); R.linking = GLR.pending().some((p) => p.offView && /^invS?\\|/.test(p.id)); }
+          if (s.anim.held) R.held = true;
+        }
+        if (R.start !== null && !s.moving) { R.end = true; return; }
+        requestAnimationFrame(f);
+      };
+      __cmwSteps({ go: 2 });
+      requestAnimationFrame(f);
+      return 1;
+    })()`);
+    const landed = await settled({ only: true, max: WAIT_MS, until: 'window.__peTail.end && __cmwSteps().x === 2' });
+    const R = await ev('window.__peTail');
+    info[`${tag}: the press`] = { linking, landed, R };
+    ok(`${tag}: with a tail program linking, svReady reads ready, and the press to plane 2 starts its glide with that link still pending`, linking.ok && landed.ok && R.linking === true, { linking, landed, R });
+    ok(`${tag}: no frame of that glide waits for a program (svLinkHold)`, landed.ok && R.held === false, R);
+    await ev('__cmwSlowLinks(true), __cmwSteps({ holdJobs: true, gate: false, go: 1, now: true }), 1');
+    const slow = await settled({ only: true, max: WAIT_MS, until: '__cmwSteps().invJobs.some((j) => j[2] === "rest" && j[0] === 2)' });
+    const slowJobs = await ev('__cmwSteps().invJobs');
+    await ev('__cmwSlowLinks(null), __cmwSteps({ holdJobs: false }), 1');
+    info[`${tag}: slow links`] = { slow, slowJobs };
+    ok(`${tag}: where links are slow, the same rest queues its first jobs and no tail`, slow.ok && slowJobs.filter((j) => j[2] === 'glide').length === 4 && !slowJobs.some((j) => j[2] === 'tail'), { slow, slowJobs });
   }
   for (const [name, state, done] of PROBES) {
     const tag = `${name}, the plane, Inside regions`;
