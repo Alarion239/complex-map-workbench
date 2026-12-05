@@ -458,9 +458,9 @@
   // that track's reading's own error (a pole the plan names, as an earlier step's homotopy moves it, and the track
   // that finds it): at the tracks' steps, the search's, which stops 1e-8 times the pole's residue off it, a residue
   // that grows as |p|^2 for a pole pulled back from far off (Cayley's past Joukowski: 1.9e-4 off at |p| = 150), so
-  // 1e-7 (1 + |p|)^2 or 1e-6 (1 + |p|); between them, its d too (svTracksAt's), at most half the way to the nearest
-  // other track or plan point, so that a plan point with no track of its own (an accumulation point, a pole outside the
-  // tracks' box) takes no other pole's track. A plan with an op marked glideKey (Joukowski's exact
+  // 1e-7 (1 + |p|)^2 or 1e-6 (1 + |p|); between them, its d too (svTracksAt's); all of it at most half the way to the
+  // nearest other track or plan point (or 1e-6 (1 + |p|)), so that a plan point with no track of its own (an
+  // accumulation point, a pole outside the tracks' box) takes no other pole's track. A plan with an op marked glideKey (Joukowski's exact
   // chain, whose poles are its Cayley map's) takes plane b's key (svSheetKey)
   function svSheetKeySpanAt(span, b, u, h) {
     const k = svSheetKey(b), rest = invPlan(0, b);
@@ -482,7 +482,7 @@
         let j = -1;
         add.forEach((p, i) => {
           const cap = near(p, add.filter((o) => o !== p).concat(pts.filter((o) => o !== q))) / 2;
-          if (gap(p, q) <= far(p) + Math.min(p.d || 0, cap) && (j < 0 || gap(p, q) < gap(add[j], q))) j = i;
+          if (gap(p, q) <= Math.min(far(p) + (p.d || 0), Math.max(tol(p), cap)) && (j < 0 || gap(p, q) < gap(add[j], q))) j = i;
         });
         if (j >= 0) add.splice(j, 1);
       }

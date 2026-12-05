@@ -66,8 +66,8 @@ const PHONE = [360, 640];          // the phone's view, where the zoom and the d
 const ZOOM = 4, ZOOM_U = 0.6, SPECK_MAX = 40;   // the zoom row's scale factor and place, and the specks a frame may have
 const DOWN = [{ type: 'joukowski', params: {}, on: true }, CAYLEY, P5B], DOWN_S = 80;
 const DOWN_NEAR_X = 0.06, DOWN_FINE_X = 0.0006, FINE_CLOCK_MS = 0.2;   // the glide slows below 1 + DOWN_NEAR_X, is frozen below 1 + DOWN_FINE_X
-const KEY_J = [6, 14, 22, 30, 38, 46, 54], KEY_U = [0.2, 0.4, 0.6, 0.8], KEY_ONE = 1e-6, KEY_NOPLAN_U = [0.5, 0.8, 0.9];
-const KEY_FAR_J = [1, 2, 3, 5];   // (the far-pole row's steps of the tracks, of 64)   // the key rows' steps of the tracks (of 64) and places, and one pole's spread (relative)
+const KEY_J = [6, 14, 22, 30, 38, 46, 54], KEY_U = [0.2, 0.4, 0.6, 0.8], KEY_ONE = 1e-6, KEY_NOPLAN_U = [0.5, 0.8, 0.9];   // the key rows' steps of the tracks (of 64) and places, and one pole's spread (relative)
+const KEY_FAR_J = [1, 2, 3, 5];   // the far-pole row's steps of the tracks, of 64
 const DOWN_MAX = 0.02;             // the share of the pane the downward glide's last frame may differ from w₁ at rest in (as steps_all_key's)
 const GLIDE_CLOCK_MS = 20, FREEZE_CLOCK_MS = 1e-9;   // the glide's time a frame while it runs, and once frozen
 const START_WAIT = 30000, GLIDE_WAIT = 180000, DRAWN_WAIT = 120000;   // ms
