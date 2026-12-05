@@ -277,13 +277,14 @@
   // stretched as the whole plane's there and lie in front of the grids alike: at x700 about a square root's branch
   // points they lay a fan of both sheets across the cut's tip (#3016); and a cell beside c that does neither is drawn
   // as its corners' images joined straight, across the cut where the map folds about c (a bow-tie and a lens of both
-  // sheets on the cut's image). Where a frame draws log-polar grids, the ring's mesh r leaves out each cell within a
-  // grid's r2 of its c (its box) whose parts past clipWin (one a side of it) are each held by a grid (svLpHeld), and
-  // each cell about a c whose parts are each held or land off the view: none of the part's samples (its centroid, its
-  // corners, its edges' midpoints and the points halfway from its centroid to its corners) lands in the view a quarter
-  // wider (svPreIn), by the glide's map at the grids' twentieth (svPreMap); a sample with no image keeps the cell (the
-  // cell's parts that land on screen between the grids' samples are its own to draw). With its fix-up fx's: as
-  // svPreLpAll's, {skip, extra, left}; null with no log-polar grid among pres. Kept per mesh (r.lpRing)
+  // sheets on the cut's image). Where a frame draws log-polar grids, the ring's mesh r leaves out each cell one grid
+  // may hold (its corners past clipWin within r2 of the grid's c) whose parts past clipWin (one a side of it) are each
+  // held by a grid (svLpHeld), and each cell about a c whose parts are each held or land off the view: none of the
+  // part's samples (its centroid, its corners, its edges' midpoints and the points halfway from its centroid to its
+  // corners) lands in the view a quarter wider (svPreIn), by the glide's map at the grids' twentieth (svPreMap); a
+  // sample with no image keeps the cell (the cell's parts that land on screen between the grids' samples are its own to
+  // draw). With its fix-up fx's: as svPreLpAll's, {skip, extra, left}; null with no log-polar grid among pres. Kept per
+  // mesh (r.lpRing)
   function svPreLpRing(r, pres, fx, k, pane, src) {
     const lps = pres.filter((x) => x.lp), g = svBetween();
     if (!lps.length || !r.mesh || !GLR.createSkip || g.all) return null;
@@ -301,12 +302,12 @@
       return s2 >= 0 && s2 <= 1 && t2 >= 0;
     };
     const about = (tri) => lps.some((x) => holds(tri, x.lp.c) || [x.lp.t0, x.lp.t1].some((th) => [0, 1, 2].some((i) => crosses(x.lp.c, th, tri[i], tri[(i + 1) % 3]))));
-    // (whether the box of the triangle tri reaches within a grid's r2 of its c, where a grid may hold its parts)
-    const near = (tri) => {
-      const xs = tri.map((p) => p[0]), ys = tri.map((p) => p[1]);
-      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-      return lps.some(({ lp: { c, r2 } }) => x0 <= c[0] + r2 && x1 >= c[0] - r2 && y0 <= c[1] + r2 && y1 >= c[1] - r2);
-    };
+    // (whether one grid may hold each part of the triangle tri past clipWin, as svLpHeld asks: tri reaches past
+    // clipWin, each of its corners past it lies within the grid's r2 of its c, and tri is clear of the grid's band
+    // (svLpBand); a cell two grids would hold between them is kept)
+    const w = clipWin, past = ([x, y]) => x < w.x0 || x > w.x1 || y < w.y0 || y > w.y1;
+    const near = (tri) => tri.some(past) && lps.some(({ lp }) => !svLpBand(lp, tri, k)
+      && tri.every((p) => !past(p) || (p[0] - lp.c[0]) ** 2 + (p[1] - lp.c[1]) ** 2 <= lp.r2 * lp.r2));
     const off = (part) => {
       const n = part.length, cx = part.reduce((t, p) => t + p[0], 0) / n, cy = part.reduce((t, p) => t + p[1], 0) / n, pts = [[cx, cy]];
       for (let i = 0; i < n; i++) { const a = part[i], b = part[(i + 1) % n]; pts.push(a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], [(a[0] + cx) / 2, (a[1] + cy) / 2]); }
