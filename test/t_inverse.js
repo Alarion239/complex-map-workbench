@@ -1168,6 +1168,13 @@ section('singularAfter (ζ after an injective plan)');
       check(`homOps ${type} ${params.expr || ''} at t = ${t}: its ops compose to H_t`, h.ok && e < 1e-12, h.ok ? e : h.reason);
     }
   }
+  // exp's cutoff: its homotopy is z itself below Funcs.EXP_T0 and its ops none, from EXP_T0 on its zoom and three ops,
+  // so the forward homotopy (and its GLSL, which takes the same name) and the inverse ops change over at one t
+  {
+    const b = Funcs.build(St('exp', {})), T0 = Funcs.EXP_T0, z = C(0.3, 0.2);
+    const under = Inverse.homOps(b, T0 * 0.99), at = Inverse.homOps(b, T0), still = (t) => CX.abs(CX.sub(b.hom(t)(z), z)) === 0;
+    check(`homOps exp: no ops under EXP_T0 (${T0}), where H_t is z itself; its zoom's three from EXP_T0 on`, under.ok && under.ops.length === 0 && still(T0 * 0.99) && at.ok && at.ops.length === 3 && !still(T0), { under: under.ops && under.ops.length, at: at.ops && at.ops.length });
+  }
   // root, powa, log, z^n for n < 0 (#1491: its power path, then the Möbius path to 1/w after z^|n|) and the zooms about
   // a point other than 0 (cos, arccos, cosh, arcosh, and cos(z) as a formula): exact ops (no Newton), and every z of a
   // cut plane's sheet is among its w's preimages by them
