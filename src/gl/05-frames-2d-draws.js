@@ -715,12 +715,12 @@
     }
     return state;
   }
-  // whether a carried program of the Cauchy style (CARRY_CAUCHY: the meshes' and the pre-mapped mesh's, both map modes, started
-  // as the style is chosen) is still linking for the current chain: a glide waits on its first plane for them (svLinkHold),
-  // as for its inverse program, since no other program draws the Cauchy integral past z
-  function carryCauchyLinking() {
+  // whether a carried program of the Cauchy style (CARRY_CAUCHY: the meshes', and with pre the pre-mapped mesh's, both map
+  // modes, started as the style is chosen) is still linking for the current chain: a glide waits on its first plane for them
+  // (svLinkHold), as for its inverse program, since no other program draws the Cauchy integral past z
+  function carryCauchyLinking(pre) {
     if (!ok || lost || sideMode || !cur.info) return false;
-    for (const n of carryNames(false, true).concat(['regionPKZ'])) {
+    for (const n of carryNames(false, true).concat(pre ? ['regionPKZ'] : [])) {
       for (const m of [0, 1]) {
         const e = DEFS[n] && progs.get(progId(n, cur, { mode: m }));
         if (e && e.state === 'pending') return true;
