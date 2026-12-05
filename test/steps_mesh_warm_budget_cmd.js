@@ -1,13 +1,15 @@
 // The steps view's warm jobs and the map cache's budget (#3161): at rest, the jobs draw the frames the carried meshes
 // draw, a glide's (svMeshWarm) and a plane's at rest (svRestWarmDraw), which make the carried colour's scratch entries
 // (GLR.carryTmp). Over the cache's budget, the scratch sweep frees those entries a second after their last draw
-// (freeStaleTmp), so a warm draw then would make again what the sweep has just freed. On the Mountain King, Everywhere,
-// at rest on plane 0 with its jobs done:
+// (freeStaleTmp), so a warm draw that makes them again, or puts the cache over its budget by making them, makes what
+// the sweep frees a second later. On the Mountain King, Everywhere, at rest on plane 0 with its jobs done:
 // - the colour plane changed (each glide's frame another key, svMeshDrawn), under the budget: the jobs draw the meshes'
 //   glide frames (GL draws with svMeshWarm on the stack; control);
-// - the budget squeezed to 1 byte, and the sweep's frees done (GLR.carryTmp.n 0); the colour plane changed again: the
-//   jobs make no carried scratch texture (createTexture with glideRevWarmJob and the carry's carryPrep on the stack),
-//   and they still end.
+// - the budget squeezed to 1 byte, and the sweep's frees done (GLR.carryTmp.n 0; control); then the budget set just
+//   above the cache, by half the bytes of the carried entries kept before, so that the cache is under its budget and
+//   the entries made again would put it over; the colour plane changed again: the jobs make no carried scratch texture
+//   (createTexture with glideRevWarmJob and the carry's carryPrep on the stack), they still end, and the cache stays
+//   under the budget (control: the row is not one of a cache already over it).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -50,18 +52,23 @@ await watch(['createTexture'], ['glideRevWarmJob', 'carryPrep'], '__mwMade');
 const k1 = planes.find((p) => p !== T0), k2 = planes.find((p) => p !== T0 && p !== k1);
 const under = await jobsFor(k1);
 const draws = await ev('window.__mwDraws.length'), made1 = await ev('window.__mwMade.length');
-info['under the budget'] = { T: k1, jobs: under.ok, draws, made: made1, carryTmp: await ev('GLR.carryTmp') };
+const kept = await ev('GLR.carryTmp');
+info['under the budget'] = { T: k1, jobs: under.ok, draws, made: made1, carryTmp: kept };
 ok('under the budget: the colour plane changed, the jobs draw the carried meshes\' glide frames (control)', under.ok && draws > 0, info['under the budget']);
-// ---- over the budget: the sweep's frees done, the warm job makes nothing again ----
+// ---- the sweep's frees done over the budget, then just under it: the jobs make nothing the sweep would free ----
 const budget = await ev('GLR.cacheBudget');
 await ev('GLR.cacheBudget = 1, 1');
 const swept = await settled({ max: SWEEP_MS, panes: false, until: 'GLR.carryTmp.n === 0' });
+const half = Math.floor(((kept && kept.bytes) || 0) / 2);
+const near = await ev(`GLR.cacheBudget = GLR.cacheBytes + ${half}, GLR.cacheBudget`);
 await ev('window.__mwMade.length = 0, window.__mwDraws.length = 0, 1');
 const over = await jobsFor(k2);
 const made2 = await ev('window.__mwMade.slice(0, 4)'), n2 = await ev('window.__mwMade.length'), draws2 = await ev('window.__mwDraws.length');
+const bytes = await ev('GLR.cacheBytes');
 await ev(`GLR.cacheBudget = ${budget}, 1`);
-info['over the budget'] = { T: k2, swept: swept.ok, jobs: over.ok, made: n2, first: made2, draws: draws2, carryTmp: await ev('GLR.carryTmp') };
-ok('over the budget: the sweep frees the carried scratch entries (control)', swept.ok, info['over the budget']);
-ok('over the budget: the colour plane changed, the jobs end', over.ok, info['over the budget']);
-ok('over the budget: the jobs make no carried scratch texture (what the sweep freed is not made again)', n2 === 0, info['over the budget']);
+info['just under the budget'] = { T: k2, swept: swept.ok, budget: near, bytes, jobs: over.ok, made: n2, first: made2, draws: draws2, carryTmp: await ev('GLR.carryTmp') };
+ok('over the budget: the sweep frees the carried scratch entries (control)', swept.ok, info['just under the budget']);
+ok('just under the budget: the colour plane changed, the jobs end', over.ok, info['just under the budget']);
+ok('just under the budget: the cache stays under it (control)', bytes <= near, info['just under the budget']);
+ok('just under the budget: the jobs make no carried scratch texture (none the sweep would free a second later)', n2 === 0, info['just under the budget']);
 return { pass: fails.length === 0, fails, info };

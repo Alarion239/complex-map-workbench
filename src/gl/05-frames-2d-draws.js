@@ -324,6 +324,7 @@
   }
   function freeTmp(e) {
     if (!tmpAll.delete(e)) return;
+    if (e.carry) carryGone += e.bytes;
     cacheBytes -= e.bytes;
     if (gl && e.tex) gl.deleteTexture(e.tex);
     if (e.res.tmp && e.res.tmp.get(e.slot) === e) e.res.tmp.delete(e.slot);
@@ -336,6 +337,10 @@
   // carryHeld: the Play gate is waiting (carryHold): its wait is not a rest, so the keep time does not run, and counts from
   // the moment the gate opens
   let CARRY_TMP_MS = 30000, carryTmpT = 0, carryHeld = false;
+  // the bytes of the carried entries freed since their last draw (freeTmp: the sweep, a chain edit, a new size), which
+  // the next carried frame makes again; the carry's first draw of an entry takes its bytes off (carryMade)
+  let carryGone = 0;
+  const carryMade = (e) => { carryGone = Math.max(0, carryGone - e.bytes); };
   function freeStaleTmp(now, need = 0) {
     const pressed = cacheOver(need);
     for (const e of [...tmpAll]) {
@@ -757,6 +762,7 @@
     const cache = rtOK && !isIdent(st.map), linked = programLinked;
     let e = cache ? cached(res, true, L, st.map, null) : null;
     if (e === PENDING) e = null;
+    if (e && !e.carry) carryMade(e);
     if (e) { e.carry = true; carryTmpT = performance.now(); }
     let P = e ? program(N(noCutProg('regionKC', cuts)), st.map) : null;
     // (the fill's places from its point pass, fillPoints: the chain once per point of a torn sub-triangle. The fill never
