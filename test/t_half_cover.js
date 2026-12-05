@@ -2,7 +2,8 @@
 // ROOTPOW with s = 1/2 after entire steps and before affine ones, into an additive family whose step runs along the
 // branch's half-plane's boundary (the line through 0 at angle s·hi, times the affine steps' a); refused for every other
 // case: another s (1/3, 2/3, 2), a step across the line (along the reals, as sin's), a cut that turns the boundary off
-// the step, a non-affine step after the root, a non-entire step before it, no root at all, and an affine step with a = 0.
+// the step, a non-affine step after the root (a Möbius map with a pole among them; one with no pole is affine, Inverse's
+// affOf), a non-entire step before it, no root at all, and an affine step with a = 0.
 // The other branch's copy (k = 1) is granted as the principal's is: its half-plane's boundary is the same line.
 // Run: node test/t_half_cover.js   (exit code 1 on any failure)
 global.CX = require('../src/cx.js');
@@ -10,13 +11,14 @@ global.Expr = require('../src/parse.js');
 global.Funcs = require('../src/funcs.js');
 const { InvOps } = require('../src/invops.js');
 const { InvPatterns } = require('../src/invpatterns.js');
+const Inverse = require('../src/inverse.js');
 const { C } = CX;
 const { halfCover } = InvPatterns;
 let bad = 0, n = 0;
 const check = (name, ok) => { n++; if (!ok) { bad++; console.log('FAIL', name); } };
 const PI = Math.PI;
-// (Inverse's affine part of an op: AFF's {a, b}, else null)
-const affOf = (o) => (o.kind === 'AFF' ? o.p : null);
+// (Inverse's own affine part of an op: AFF's {a, b}, a Möbius map's with no pole, else null)
+const { affOf } = Inverse;
 // a branch of u^s with its cut at angle th (the steps' cut 180° is theta π), branch k
 const root = (s, th = PI, k = 0) => InvOps.opRootPow(C(s, 0), th, k);
 const aff = (a, b = C(0, 0)) => InvOps.opAff(a, b);
@@ -26,6 +28,10 @@ check('√, then an affine step with a real a: granted', halfCover([root(0.5), a
 check('√, then an affine step that turns by i: the boundary turns onto the reals, granted along them',
   halfCover([root(0.5), aff(IM)], RE, affOf));
 check('√, then an affine step that turns by i: refused along i', !halfCover([root(0.5), aff(IM)], IM, affOf));
+check('√, then a Möbius map with no pole ((i u + 1) / 1): affine, the boundary turns onto the reals, granted along them',
+  halfCover([root(0.5), InvOps.opMob([IM, C(1, 0), C(0, 0), C(1, 0)])], RE, affOf));
+check('√, then a Möbius map with a pole: refused',
+  !halfCover([root(0.5), InvOps.opMob([C(1, 0), C(0, 0), C(1, 0), C(1, 0)])], IM, affOf));
 check('√ on its other branch (k = 1): granted', halfCover([root(0.5, PI, 1)], IM, affOf));
 check('√, a long step along i (the family step 2πi/t): granted, the tolerance scaled by |e|',
   halfCover([root(0.5)], C(0, 40 * PI), affOf));
