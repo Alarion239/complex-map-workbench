@@ -199,7 +199,7 @@
   // new one's colour and outlines, under its points and labels (svRenderMoving), while the thread, the camera and the
   // pane stay as they were; only on the page's pane (paneL), not on a frame drawn off the page (svProxy's: the render-ahead
   // frames and their probes, a d/dz glide's ends). revFade: {id (the table taken into use), key, t0 (its first frame's
-  // time), alphas (the opacities drawn, for the test hook)}; the copy (revFadeCv) is let go when it ends
+  // time), alphas (the opacities drawn, as drawn, for the test hook)}; the copy (revFadeCv) is let go when it ends
   const REV_FADE_MS = 400;
   // (revPageKey: the thread's place, the view and the pane of the frame on the page when it is one parked between two
   // planes, else null)
@@ -215,7 +215,7 @@
     const a = 1 - (now - f.t0) / REV_FADE_MS;
     if (a <= 0 || f.key !== revFadeKey(pane) || !svParked()) { revFadeLast = { id: f.id, alphas: f.alphas }; revFade = null; revFadeCv = null; return; }
     svFadeOver(pane, revFadeCv, a);
-    f.alphas.push(+a.toFixed(3));
+    f.alphas.push(a);
     requestRender('L');
   }
   // canvas cv (svCanvas's, the pane's size in device pixels) drawn over the pane at opacity alpha: the frame a table

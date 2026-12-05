@@ -26,7 +26,7 @@
       return [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14], m[3] * x + m[7] * y + m[11] * z + m[15]];
     },
   };
-  function camera(cam, pw, ph) {
+  function camera(cam, pw, ph, nearOf) {
     const D = Math.PI / 180;
     cam = Object.assign({ yaw: -38 * D, pitch: 30 * D, dist: 8, tx: 0, ty: 0, tz: 0, fov: 28 * D }, cam);
     const eye = [
@@ -35,7 +35,7 @@
       cam.tz + cam.dist * Math.sin(cam.pitch),
     ];
     const V = M4.lookAt(eye, [cam.tx, cam.ty, cam.tz], [0, 0, 1]);
-    const Pm = M4.persp(cam.fov || 28 * Math.PI / 180, pw / ph, Math.max(0.02, cam.dist * 0.02), cam.dist * 30);
+    const Pm = M4.persp(cam.fov || 28 * Math.PI / 180, pw / ph, Math.max(0.02, nearOf ? nearOf(eye, cam.dist) : cam.dist * 0.02), cam.dist * 30);
     return { MVP: M4.mul(Pm, V), eye };
   }
   // The unit sphere's outline (its limb) seen from the eye, as a polygon of toPt's points (toPt maps a point of space to a place in
@@ -147,18 +147,9 @@
   function cutModeOf(info, map) {
     if (!info || !Array.isArray(info.cutKinds)) return 0;
     const m = map || {}, mode = m.mode || 0, t = +m.t || 0;
-    const base = m.base || 0, a = m.a || 0, b = m.b || 0, hi = m.hi || 0, post = m.post || 0;
-    // (as the chain applies step k: 0 not, 1 in full, 2 its path at t; cxs0_how, MAP)
-    const how = (k) => {
-      if (mode === 0) return k > a && k <= b ? 1 : 0;
-      if (mode === 2) return k > base && k <= b ? 1 : 0;
-      if (mode === 1) { if (k > base && k < hi) return 1; if (k === hi) return 2; }
-      else if (mode === 3) { if (k > base && k <= a) return 1; if (k > a && k <= b) return 2; }
-      return post > b && k > b && k <= post ? 1 : 0;
-    };
     let other = false, cut = false;
     for (const c of info.cutKinds) {
-      const hw = how(c.k);
+      const hw = stepHow(c.k, m);
       if (!hw) continue;
       const kind = hw === 2 ? (t <= 0 ? 'none' : t >= 1 ? c.f : c.h) : c.f;
       if (kind === 'deriv') { if (cut) other = true; continue; }
@@ -848,10 +839,10 @@
     // (at rest), drawn first, whether or not plane s's own surface (st.map) has programs or heights to draw; else plane s's own surface
     const carryWait = st.carry && !carryReady(st.carry.map) ? st.carry : null;
     if (carryWait) st = Object.assign({}, st, { carry: null });
-    const { MVP, eye } = camera(st.cam, fw, fh);
-    const box = st.box;
+    const box = st.box, geom = landGeom(box, st.scale);
+    const { MVP, eye } = camera(st.cam, fw, fh, (e, d) => landNear(e, d, geom));
     const BW = box.x1 - box.x0, BH = box.y1 - box.y0;
-    const { aspect, H, floorZ, Mx } = landGeom(box, st.scale);
+    const { aspect, H, floorZ, Mx } = geom;
     const modeName = st.heightMode || 'log';
     const mode = { log: 0, abs: 1, re: 2, im: 3, reLin: 4, imLin: 5, reKnee: 6, imKnee: 7 }[modeName] ?? 0;
     const mu = st.mu > 0 ? st.mu : 1;
@@ -1163,7 +1154,7 @@
         setUp(sb);
         u1i(Pc, 'uN', hd.N);
         // (the principal surface's patches a little behind its box's cells, so a patch shows only where they leave a hole)
-        patched(() => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg, marked));
+        patched(() => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg));
         // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests)
         const fading = copies.map((cp, i) => [cp, i]).filter(([cp]) => alphaOf(cp) > 0 && alphaOf(cp) < 1);
         if (fading.length) {
@@ -1176,7 +1167,7 @@
         }
         info.copyAlpha = copies.length ? Math.min(...copies.map((cp) => (cp.alpha == null ? 1 : cp.alpha))) : null;
         info.refine = null;
-        info.carried = true; info.patches = pp.length; info.patchN = CARRY_POLE_N; info.far = farPatches.map((p) => Object.assign([...p.polar.slice(0, 4), p.N], { dup: p.polar.dup || null, walls: p.polar.walls || null, alone: !!p.polar.alone, cover: !!p.polar.cover })); info.step = carryStep(mode, H, Pc.ch.info, st.carry); info.jump = Object.assign({}, carryJump);
+        info.carried = true; info.patches = pp.length; info.patchN = CARRY_POLE_N; info.far = farPatches.map((p) => Object.assign([...p.polar.slice(0, 4), p.N], { dup: p.polar.dup || null, walls: p.polar.walls || null, alone: !!p.polar.alone })); info.step = carryStep(mode, H, Pc.ch.info, st.carry); info.jump = Object.assign({}, carryJump);
       }
       if (Lp) {
         use(Lp, st.map);
