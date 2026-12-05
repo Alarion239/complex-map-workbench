@@ -1,0 +1,131 @@
+$ cd /Users/alarion239/Desktop/g-aa
+$ # 1. the frame as shipped (2 layers moving), and with 3 (as before #2992): shown intervals, cpu and gpu per frame
+$ for d in 1 2; do
+$   node tools/glide_perf.js --dist dist --dpr $d --scenes gamma,poly --sync 1 --setup "__cmwSteps({ ahead: { cost: 1 } })" --out rowAA.perf.d$d.shipped.json
+$   node tools/glide_perf.js --dist dist --dpr $d --scenes gamma,poly --sync 1 --setup "__cmwSteps({ ahead: { cost: 1 }, peelMoving: false })" --out rowAA.perf.d$d.three.json
+$ done
+$ # 2. inside the peel: each draw's ms, then its vertex-only ms (full resolution, so each draw's whole cost shows)
+$ for d in 1 2; do
+$   node tools/glide_attrib.js --dist dist --dpr $d --scenes gamma,poly --draws --setup "__cmwSteps({ ahead: { cost: 1 }, half: false })" --out rowAA.draws.d$d.json
+$   node tools/glide_attrib.js --dist dist --dpr $d --scenes gamma,poly --draws --vs-only --setup "__cmwSteps({ ahead: { cost: 1 }, half: false })" --out rowAA.vs.d$d.json
+$ done
+# start 2026-12-05 01:44:12 [AC Power, 100%; charged]
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+g-aa gamma: WAIT first 17.7 med 20.5 max 27.9 | motion 883.4 ms, shown int 16.7/16.8 max 16.8 || fr 330 | int 16.7/16.8 | cpu 1.3/2.5 gpu 8.6/12.9 | gl/frame draw 11.2 uni 38.2 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 8.3 prog 11.2 wait 0
+g-aa poly: WAIT first 28.1 med 24.6 max 31 | motion 1783.3 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 1.5/2.9 gpu 6.7/10.1 | gl/frame draw 11.4 uni 35 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 6.1 prog 10 wait 0
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+g-aa gamma: WAIT first 28.3 med 30.5 max 44.7 | motion 883.3 ms, shown int 16.7/16.7 max 16.8 || fr 329 | int 16.7/16.7 | cpu 1.4/2.6 gpu 8.2/12.7 | gl/frame draw 14.2 uni 50.2 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 8.3 prog 14.2 wait 0
+g-aa poly: WAIT first 18.9 med 22 max 28.9 | motion 1783.3 ms, shown int 16.7/16.8 max 16.8 || fr 654 | int 16.7/16.8 | cpu 1.5/2.8 gpu 6.2/10.5 | gl/frame draw 11.4 uni 35 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 6.1 prog 10 wait 0
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+g-aa gamma: WAIT first 40.1 med 30.3 max 45.9 | motion 900 ms, shown int 16.7/33.3 max 33.4 || fr 297 | int 16.7/33.3 | cpu 1/2.4 gpu 15.4/19.8 | gl/frame draw 11 uni 37.4 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 8.2 prog 11 wait 0
+g-aa poly: WAIT first 39.9 med 24.1 max 33.1 | motion 1783.4 ms, shown int 16.7/16.8 max 16.8 || fr 655 | int 16.7/16.8 | cpu 1.5/2.7 gpu 7.7/10.5 | gl/frame draw 11.4 uni 35 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 6.1 prog 9.9 wait 0
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+g-aa gamma: WAIT first 20 med 23.7 max 32.4 | motion 883.4 ms, shown int 16.7/16.8 max 33.3 || fr 327 | int 16.7/16.8 | cpu 1.3/2.7 gpu 10.3/13.2 | gl/frame draw 16.6 uni 55.5 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 15.3 prog 16.6 wait 0
+g-aa poly: WAIT first 29.5 med 18.7 max 23.5 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 1.5/2.8 gpu 7.1/9.1 | gl/frame draw 11.4 uni 35 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 6.1 prog 9.9 wait 0
+gamma (plane, dpr 1): 107 frames on the move; GPU ms per frame and calls per frame:
+      7.7 ms      1x  carryLayers
+        1 ms      1x  begin
+        1 ms      1x  layerDraw
+      0.8 ms      3x  carryPrep
+      0.6 ms      1x  blit
+      0.5 ms      3x  packShapes
+  draws (median a frame: 11 draws, 1738630 vertices); ms, calls and vertices per frame:
+      6.1 ms   0.97x         3 v  carryLayers > carryLayers<svCarryRegions<colour<svRenderMoving
+      0.8 ms   0.95x         3 v  layerDraw > upDraw<draw<layerDraw<svPlotsUnder
+      0.5 ms   6.09x   1039510 v  carryLayers > fbo drawAll<scissored<carryDraw<drawRegionCarry
+poly (plane, dpr 1): 205 frames on the move; GPU ms per frame and calls per frame:
+      3.5 ms    0.5x  carryLayers
+      2.7 ms      1x  drawLines
+      1.9 ms    0.5x  drawInverse.colour
+      1.3 ms      1x  begin
+      1.3 ms      1x  layerDraw
+      0.7 ms    5.5x  packShapes
+      0.7 ms      1x  blit
+      0.3 ms    0.5x  carryPrep
+  draws (median a frame: 7 draws, 44308 vertices); ms, calls and vertices per frame:
+      2.4 ms   0.49x         1 v  carryLayers > carryLayers<svCarryRegions<colour<svRenderMoving
+      2.1 ms   1.98x     23520 v  drawLines > pass<drawLines<svOutlines<svRenderMoving
+      1.8 ms    0.5x         1 v  drawInverse.colour > drawInverse<svDrawInverse<svCarryExactHom<colour
+      1.1 ms   0.97x         3 v  layerDraw > upDraw<draw<layerDraw<svPlotsUnder
+      0.3 ms   3.94x    658382 v  carryLayers > fbo drawAll<scissored<sheetPass<carryDraw
+gamma (plane, dpr 1): 100 frames on the move; GPU ms per frame and calls per frame:
+        9 ms      1x  carryLayers
+      1.7 ms      1x  layerDraw
+      1.6 ms    3.2x  carryPrep
+      1.1 ms    0.1x  drawColorPlot
+      0.8 ms      1x  begin
+      0.4 ms      3x  packShapes
+      0.4 ms      1x  blit
+  draws (median a frame: 11 draws, 1738630 vertices); ms, vertex-only ms, calls and vertices per frame:
+      0.8 ms     4.8 vs   0.97x         3 v  carryLayers > carryLayers<svCarryRegions<colour<svRenderMoving
+      0.6 ms     0.6 vs   0.95x         3 v  layerDraw > upDraw<draw<layerDraw<svPlotsUnder
+      0.4 ms     0.6 vs   6.32x   1093244 v  carryLayers > fbo drawAll<scissored<carryDraw<drawRegionCarry
+poly (plane, dpr 1): 164 frames on the move; GPU ms per frame and calls per frame:
+      4.8 ms    0.5x  carryLayers
+      4.6 ms      1x  drawLines
+      3.7 ms    0.5x  drawInverse.colour
+      1.9 ms      1x  layerDraw
+        1 ms      1x  begin
+      0.9 ms    0.5x  carryPrep
+      0.5 ms    5.4x  packShapes
+      0.5 ms      1x  blit
+      0.4 ms    0.1x  drawColorPlot
+  draws (median a frame: 5 draws, 44302 vertices); ms, vertex-only ms, calls and vertices per frame:
+      1.5 ms     1.8 vs   1.98x     24868 v  drawLines > pass<drawLines<svOutlines<svRenderMoving
+      1.3 ms     2.1 vs   0.52x         2 v  drawInverse.colour > drawInverse<svDrawInverse<svCarryExactHom<colour
+      0.8 ms     0.6 vs   0.96x         3 v  layerDraw > upDraw<draw<layerDraw<svPlotsUnder
+      0.5 ms       2 vs   0.46x         1 v  carryLayers > carryLayers<svCarryRegions<colour<svRenderMoving
+gamma (plane, dpr 2): 83 frames on the move; GPU ms per frame and calls per frame:
+     13.3 ms      1x  carryLayers
+      1.6 ms      1x  begin
+      1.6 ms      1x  layerDraw
+      0.6 ms      1x  blit
+      0.6 ms    2.9x  carryPrep
+      0.5 ms      3x  packShapes
+      0.4 ms    0.1x  drawColorPlot
+  draws (median a frame: 11 draws, 1727750 vertices); ms, calls and vertices per frame:
+       12 ms   0.96x         3 v  carryLayers > carryLayers<svCarryRegions<colour<svRenderMoving
+      1.4 ms   0.94x         3 v  layerDraw > upDraw<draw<layerDraw<svPlotsUnder
+      0.5 ms   5.86x    984042 v  carryLayers > fbo drawAll<scissored<carryDraw<drawRegionCarry
+poly (plane, dpr 2): 207 frames on the move; GPU ms per frame and calls per frame:
+      3.3 ms    0.5x  carryLayers
+      2.9 ms    0.5x  drawInverse.colour
+      2.5 ms      1x  drawLines
+      1.6 ms      1x  begin
+      1.6 ms      1x  layerDraw
+      0.7 ms      1x  blit
+      0.5 ms    5.5x  packShapes
+  draws (median a frame: 7 draws, 44308 vertices); ms, calls and vertices per frame:
+      2.8 ms   0.49x         1 v  drawInverse.colour > drawInverse<svDrawInverse<svCarryExactHom<colour
+      2.5 ms   0.49x         1 v  carryLayers > carryLayers<svCarryRegions<colour<svRenderMoving
+      2.2 ms   1.98x     30383 v  drawLines > pass<drawLines<svOutlines<svRenderMoving
+      1.4 ms   0.97x         3 v  layerDraw > upDraw<draw<layerDraw<svPlotsUnder
+gamma (plane, dpr 2): 69 frames on the move; GPU ms per frame and calls per frame:
+     15.8 ms      1x  carryLayers
+      2.7 ms      1x  layerDraw
+      1.5 ms      1x  begin
+      1.5 ms      3x  carryPrep
+      0.8 ms    0.1x  drawColorPlot
+      0.6 ms      1x  blit
+      0.5 ms      3x  packShapes
+  draws (median a frame: 11 draws, 1733190 vertices); ms, vertex-only ms, calls and vertices per frame:
+      1.9 ms    10.5 vs   0.97x         3 v  carryLayers > carryLayers<svCarryRegions<colour<svRenderMoving
+      1.4 ms     0.9 vs   0.94x         3 v  layerDraw > upDraw<draw<layerDraw<svPlotsUnder
+      0.4 ms     0.2 vs   0.06x         0 v  drawColorPlot > colorPass<drawColorPlot<plot<svPlotsUnder
+      0.4 ms     0.5 vs      6x   1009133 v  carryLayers > fbo drawAll<scissored<carryDraw<drawRegionCarry
+poly (plane, dpr 2): 148 frames on the move; GPU ms per frame and calls per frame:
+      5.9 ms      1x  drawLines
+      4.8 ms    0.4x  carryLayers
+      3.7 ms    0.5x  drawInverse.colour
+      2.9 ms      1x  layerDraw
+      1.7 ms      1x  begin
+      0.8 ms      1x  blit
+      0.7 ms    5.4x  packShapes
+      0.6 ms    0.4x  carryPrep
+      0.5 ms    0.1x  drawColorPlot
+  draws (median a frame: 5 draws, 44302 vertices); ms, vertex-only ms, calls and vertices per frame:
+      2.9 ms     0.6 vs   0.53x         2 v  drawInverse.colour > drawInverse<svDrawInverse<svCarryExactHom<colour
+      2.2 ms     2.4 vs   1.97x     30957 v  drawLines > pass<drawLines<svOutlines<svRenderMoving
+      1.5 ms       1 vs   0.95x         3 v  layerDraw > upDraw<draw<layerDraw<svPlotsUnder
+      0.9 ms     1.7 vs   0.44x         1 v  carryLayers > carryLayers<svCarryRegions<colour<svRenderMoving
+# end 2026-12-05 01:49:50 rc 0 [AC Power, 100%; charged]

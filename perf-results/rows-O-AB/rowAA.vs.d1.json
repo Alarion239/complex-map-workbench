@@ -1,0 +1,395 @@
+{
+ "meta": {
+  "dpr": 1,
+  "surf": "plane",
+  "setup": "__cmwSteps({ ahead: { cost: 1 }, half: false })",
+  "draws": true,
+  "vsOnly": true,
+  "chrome": "Chrome/158.0.8127.108"
+ },
+ "gamma": {
+  "frames": 100,
+  "rows": [
+   {
+    "call": "carryLayers",
+    "ms": 9,
+    "calls": 1
+   },
+   {
+    "call": "layerDraw",
+    "ms": 1.7,
+    "calls": 1
+   },
+   {
+    "call": "carryPrep",
+    "ms": 1.6,
+    "calls": 3.2
+   },
+   {
+    "call": "drawColorPlot",
+    "ms": 1.1,
+    "calls": 0.1
+   },
+   {
+    "call": "begin",
+    "ms": 0.8,
+    "calls": 1
+   },
+   {
+    "call": "packShapes",
+    "ms": 0.4,
+    "calls": 3
+   },
+   {
+    "call": "blit",
+    "ms": 0.4,
+    "calls": 1
+   },
+   {
+    "call": "inverseWarmup",
+    "ms": 0,
+    "calls": 0.1
+   },
+   {
+    "call": "layerKeep",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "scissored",
+    "ms": 0,
+    "calls": 1
+   },
+   {
+    "call": "reptPendingTake",
+    "ms": 0,
+    "calls": 1
+   },
+   {
+    "call": "layerDrop",
+    "ms": 0,
+    "calls": 0.1
+   },
+   {
+    "call": "releaseLandscape",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "colorProgName",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "bareMs",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "colourHeld",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "stepsOf",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartModes",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartNames",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestart",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartCarry",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "slowLinks",
+    "ms": 0,
+    "calls": 0
+   }
+  ],
+  "draws": [
+   {
+    "draw": "carryLayers > carryLayers<svCarryRegions<colour<svRenderMoving",
+    "ms": 0.8,
+    "vsMs": 4.8,
+    "calls": 0.97,
+    "verts": 3
+   },
+   {
+    "draw": "layerDraw > upDraw<draw<layerDraw<svPlotsUnder",
+    "ms": 0.6,
+    "vsMs": 0.6,
+    "calls": 0.95,
+    "verts": 3
+   },
+   {
+    "draw": "carryLayers > fbo drawAll<scissored<carryDraw<drawRegionCarry",
+    "ms": 0.4,
+    "vsMs": 0.6,
+    "calls": 6.32,
+    "verts": 1093244
+   },
+   {
+    "draw": "carryPrep > fbo runRT<tmpEntry<cached<carryPrep",
+    "ms": 0.2,
+    "vsMs": 0.3,
+    "calls": 3.16,
+    "verts": 455518
+   },
+   {
+    "draw": "drawColorPlot > colorPass<drawColorPlot<plot<svPlotsUnder",
+    "ms": 0.1,
+    "vsMs": 0.9,
+    "calls": 0.04,
+    "verts": 0
+   },
+   {
+    "draw": "layerDraw > upDraw<draw<layerDraw<svPlotsUnderFaded",
+    "ms": 0,
+    "vsMs": 0,
+    "calls": 0.01,
+    "verts": 0
+   },
+   {
+    "draw": "drawColorPlot > colorPass<drawColorPlot<plot<colour",
+    "ms": 0,
+    "vsMs": 0,
+    "calls": 0.01,
+    "verts": 0
+   }
+  ],
+  "perFrame": {
+   "draws": 11,
+   "verts": 1738630
+  }
+ },
+ "poly": {
+  "frames": 164,
+  "rows": [
+   {
+    "call": "carryLayers",
+    "ms": 4.8,
+    "calls": 0.5
+   },
+   {
+    "call": "drawLines",
+    "ms": 4.6,
+    "calls": 1
+   },
+   {
+    "call": "drawInverse.colour",
+    "ms": 3.7,
+    "calls": 0.5
+   },
+   {
+    "call": "layerDraw",
+    "ms": 1.9,
+    "calls": 1
+   },
+   {
+    "call": "begin",
+    "ms": 1,
+    "calls": 1
+   },
+   {
+    "call": "carryPrep",
+    "ms": 0.9,
+    "calls": 0.5
+   },
+   {
+    "call": "packShapes",
+    "ms": 0.5,
+    "calls": 5.4
+   },
+   {
+    "call": "blit",
+    "ms": 0.5,
+    "calls": 1
+   },
+   {
+    "call": "drawColorPlot",
+    "ms": 0.4,
+    "calls": 0.1
+   },
+   {
+    "call": "inverseWarmup",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "layerKeep",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "scissored",
+    "ms": 0,
+    "calls": 1
+   },
+   {
+    "call": "reptPendingTake",
+    "ms": 0,
+    "calls": 1
+   },
+   {
+    "call": "layerDrop",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "releaseLandscape",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "colorProgName",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "bareMs",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "colourHeld",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "stepsOf",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartModes",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartNames",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestart",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartCarry",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "slowLinks",
+    "ms": 0,
+    "calls": 0
+   }
+  ],
+  "draws": [
+   {
+    "draw": "drawLines > pass<drawLines<svOutlines<svRenderMoving",
+    "ms": 1.5,
+    "vsMs": 1.8,
+    "calls": 1.98,
+    "verts": 24868
+   },
+   {
+    "draw": "drawInverse.colour > drawInverse<svDrawInverse<svCarryExactHom<colour",
+    "ms": 1.3,
+    "vsMs": 2.1,
+    "calls": 0.52,
+    "verts": 2
+   },
+   {
+    "draw": "layerDraw > upDraw<draw<layerDraw<svPlotsUnder",
+    "ms": 0.8,
+    "vsMs": 0.6,
+    "calls": 0.96,
+    "verts": 3
+   },
+   {
+    "draw": "carryLayers > carryLayers<svCarryRegions<colour<svRenderMoving",
+    "ms": 0.5,
+    "vsMs": 2,
+    "calls": 0.46,
+    "verts": 1
+   },
+   {
+    "draw": "carryLayers > fbo drawAll<scissored<sheetPass<carryDraw",
+    "ms": 0.2,
+    "vsMs": 0.4,
+    "calls": 3.66,
+    "verts": 611122
+   },
+   {
+    "draw": "drawColorPlot > colorPass<drawColorPlot<plot<svPlotsUnder",
+    "ms": 0.1,
+    "vsMs": 0.3,
+    "calls": 0.05,
+    "verts": 0
+   },
+   {
+    "draw": "drawLines > fbo runRT<tmpEntry<cached<drawLines",
+    "ms": 0.1,
+    "vsMs": 0.3,
+    "calls": 0.99,
+    "verts": 4532
+   },
+   {
+    "draw": "carryLayers > fbo drawAll<scissored<carryDraw<drawRegionCarry",
+    "ms": 0.1,
+    "vsMs": 0.2,
+    "calls": 0.91,
+    "verts": 152780
+   },
+   {
+    "draw": "carryPrep > fbo runRT<tmpEntry<cached<carryPrep",
+    "ms": 0,
+    "vsMs": 0.1,
+    "calls": 0.46,
+    "verts": 63659
+   },
+   {
+    "draw": "carryPrep > fbo runRT<fillPoints<carryPrep<svCarryRegions",
+    "ms": 0,
+    "vsMs": 0.2,
+    "calls": 0.91,
+    "verts": 203707
+   },
+   {
+    "draw": "drawColorPlot > colorPass<drawColorPlot<plot<colour",
+    "ms": 0,
+    "vsMs": 0,
+    "calls": 0.01,
+    "verts": 0
+   },
+   {
+    "draw": "layerDraw > upDraw<draw<layerDraw<svPlotsUnderFaded",
+    "ms": 0,
+    "vsMs": 0,
+    "calls": 0.01,
+    "verts": 0
+   }
+  ],
+  "perFrame": {
+   "draws": 5,
+   "verts": 44302
+  }
+ }
+}

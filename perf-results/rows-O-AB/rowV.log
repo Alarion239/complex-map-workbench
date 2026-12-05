@@ -1,0 +1,319 @@
+[glprof] removed Chrome's Metal cache <user cache>/com.google.Chrome/com.apple.metal (696 KB)
+[glprof] removed Chrome's Metal cache <user cache>/com.google.Chrome/com.apple.metalfe (0 KB)
+[glprof] removed Chrome's Metal cache <user cache>/com.google.Chrome.helper/com.apple.metal (2178717 KB)
+[glprof] removed Chrome's Metal cache <user cache>/com.google.Chrome.helper/com.apple.metalfe (0 KB)
+[glprof] cold example 0: 14 links, 2.0 s of link time, 3.8 s wall
+[glprof] cold example 1: 13 links, 0.5 s of link time, 4.1 s wall
+[glprof] cold example 2: 14 links, 1.6 s of link time, 3.8 s wall
+[glprof] cold example 3: 15 links, 1.7 s of link time, 3.8 s wall
+[glprof] cold example 4: 12 links, 1.1 s of link time, 3.8 s wall
+[glprof] cold example 5: 12 links, 1.1 s of link time, 3.8 s wall
+[glprof] cold example 6: 15 links, 1.7 s of link time, 3.8 s wall
+[glprof] cold example 7: 27 links, 7.9 s of link time, 3.8 s wall
+[glprof] cold example 8: 14 links, 1.7 s of link time, 3.9 s wall
+[glprof] cold example 9: 15 links, 1.9 s of link time, 3.8 s wall
+[glprof] cold example 10: 12 links, 1.2 s of link time, 3.9 s wall
+[glprof] cold example 11: 12 links, 1.1 s of link time, 3.9 s wall
+[glprof] cold example 12: 12 links, 0.5 s of link time, 3.9 s wall
+[glprof] cold example 13: 16 links, 2.0 s of link time, 3.9 s wall
+[glprof] cold example 14: 12 links, 1.2 s of link time, 3.9 s wall
+[glprof] cold example 15: 16 links, 2.7 s of link time, 3.9 s wall
+[glprof] cold example 16: 13 links, 1.3 s of link time, 3.9 s wall
+[glprof] cold example 17: 1 links, 0.2 s of link time, 3.9 s wall
+[glprof] cold example 18: 12 links, 1.2 s of link time, 3.9 s wall
+[glprof] cold example 19: 12 links, 1.1 s of link time, 3.9 s wall
+[glprof] cold example 20: 12 links, 1.1 s of link time, 3.9 s wall
+[glprof] cold example 21: 12 links, 0.6 s of link time, 3.9 s wall
+[glprof] cold example 22: 12 links, 1.0 s of link time, 3.9 s wall
+[glprof] cold example 23: 15 links, 1.8 s of link time, 3.9 s wall
+[glprof] cold example 24: 12 links, 1.3 s of link time, 3.9 s wall
+[glprof] cold example 25: 12 links, 1.2 s of link time, 3.9 s wall
+[glprof] cold example 0 again: 12 links, 0.3 s of link time, 3.9 s wall
+[glprof] cold Phase: 0 links, 0.0 s of link time, 3.9 s wall
+[glprof] cold Landscape: 7 links, 2.4 s of link time, 3.9 s wall
+[glprof] cold X → Y: 0 links, 0.0 s of link time, 3.9 s wall
+[glprof] cold Sphere: 2 links, 0.3 s of link time, 3.9 s wall
+[glprof] cold planes: 0 links, 0.0 s of link time, 3.9 s wall
+[glprof] cold glide: 0 links, 0.0 s of link time, 3.9 s wall
+[glprof] cold glide closed: 0 links, 0.0 s of link time, 3.9 s wall
+[glprof] cold Sheets of the logarithm (example 7): 27 links, 1.8 s of link time, 4.2 s wall
+[glprof] cold Sheets of the logarithm: glide: 2 links, 0.3 s of link time, 4.9 s wall
+[glprof] cold Sheets of the logarithm: glide closed: 0 links, 0.0 s of link time, 3.9 s wall
+[glprof] cold Zeros of the zeta function (example 16): 12 links, 0.5 s of link time, 3.9 s wall
+[glprof] cold Zeros of the zeta function: glide: 5 links, 0.8 s of link time, 4.9 s wall
+[glprof] cold Zeros of the zeta function: glide closed: 0 links, 0.0 s of link time, 3.9 s wall
+[glprof] cold Poles of the Gamma function (example 18): 12 links, 0.4 s of link time, 3.9 s wall
+[glprof] cold Poles of the Gamma function: glide: 4 links, 0.5 s of link time, 3.9 s wall
+[glprof] cold Poles of the Gamma function: glide closed: 0 links, 0.0 s of link time, 3.9 s wall
+[glprof] cold Partial sums of the exponential (example 19): 12 links, 0.3 s of link time, 3.9 s wall
+[glprof] cold Partial sums of the exponential: glide: 4 links, 0.5 s of link time, 5.6 s wall
+[glprof] cold Partial sums of the exponential: glide closed: 0 links, 0.0 s of link time, 3.9 s wall
+[glprof] cold The dilogarithm from its series (example 21): 12 links, 0.3 s of link time, 3.9 s wall
+[glprof] cold The dilogarithm from its series: glide: 0 links, 0.0 s of link time, 3.9 s wall
+[glprof] cold The dilogarithm from its series: glide closed: 0 links, 0.0 s of link time, 3.9 s wall
+[glprof] cold In the Hall of the Mountain King (example 15): 15 links, 0.8 s of link time, 3.9 s wall
+[glprof] cold In the Hall of the Mountain King: Landscape: 3 links, 2.6 s of link time, 5.4 s wall
+[glprof] cold In the Hall of the Mountain King: Landscape closed: 1 links, 0.2 s of link time, 4.2 s wall
+[glprof] cold the gallery opened: 34 links, 0.4 s of link time, 3.9 s wall
+[glprof] cold the gallery closed: 0 links, 0.0 s of link time, 3.9 s wall
+[glprof] after the cold pass, Chrome's Metal cache: <user cache>/com.google.Chrome/com.apple.metalfe (0 KB), <user cache>/com.google.Chrome.helper/com.apple.metal (30304 KB), <user cache>/com.google.Chrome.helper/com.apple.metalfe (0 KB)
+[glprof] warm example 0: 14 links, 0.3 s of link time, 3.8 s wall
+[glprof] warm example 1: 13 links, 0.4 s of link time, 4.1 s wall
+[glprof] warm example 2: 14 links, 0.4 s of link time, 3.8 s wall
+[glprof] warm example 3: 15 links, 0.4 s of link time, 3.9 s wall
+[glprof] warm example 4: 12 links, 0.3 s of link time, 3.8 s wall
+[glprof] warm example 5: 12 links, 0.4 s of link time, 3.9 s wall
+[glprof] warm example 6: 15 links, 0.5 s of link time, 3.9 s wall
+[glprof] warm example 7: 29 links, 1.3 s of link time, 3.9 s wall
+[glprof] warm example 8: 14 links, 0.5 s of link time, 3.9 s wall
+[glprof] warm example 9: 15 links, 0.5 s of link time, 3.9 s wall
+[glprof] warm example 10: 12 links, 0.3 s of link time, 3.9 s wall
+[glprof] warm example 11: 12 links, 0.4 s of link time, 3.9 s wall
+[glprof] warm example 12: 12 links, 0.4 s of link time, 3.9 s wall
+[glprof] warm example 13: 16 links, 0.6 s of link time, 3.9 s wall
+[glprof] warm example 14: 12 links, 0.3 s of link time, 3.9 s wall
+[glprof] warm example 15: 16 links, 0.6 s of link time, 3.9 s wall
+[glprof] warm example 16: 13 links, 0.3 s of link time, 3.9 s wall
+[glprof] warm example 17: 1 links, 0.0 s of link time, 3.9 s wall
+[glprof] warm example 18: 12 links, 0.2 s of link time, 3.9 s wall
+[glprof] warm example 19: 12 links, 0.3 s of link time, 3.9 s wall
+[glprof] warm example 20: 12 links, 0.4 s of link time, 3.9 s wall
+[glprof] warm example 21: 12 links, 0.3 s of link time, 3.9 s wall
+[glprof] warm example 22: 12 links, 0.3 s of link time, 3.9 s wall
+[glprof] warm example 23: 15 links, 0.5 s of link time, 3.9 s wall
+[glprof] warm example 24: 12 links, 0.2 s of link time, 3.9 s wall
+[glprof] warm example 25: 12 links, 0.3 s of link time, 3.9 s wall
+[glprof] warm example 0 again: 12 links, 0.2 s of link time, 3.9 s wall
+[glprof] warm Phase: 0 links, 0.0 s of link time, 3.9 s wall
+[glprof] warm Landscape: 7 links, 0.2 s of link time, 3.9 s wall
+[glprof] warm X → Y: 0 links, 0.0 s of link time, 3.9 s wall
+[glprof] warm Sphere: 2 links, 0.0 s of link time, 3.9 s wall
+[glprof] warm planes: 0 links, 0.0 s of link time, 3.9 s wall
+[glprof] warm glide: 0 links, 0.0 s of link time, 3.9 s wall
+[glprof] warm glide closed: 0 links, 0.0 s of link time, 3.9 s wall
+[glprof] warm Sheets of the logarithm (example 7): 27 links, 1.3 s of link time, 3.9 s wall
+[glprof] warm Sheets of the logarithm: glide: 2 links, 0.1 s of link time, 3.9 s wall
+[glprof] warm Sheets of the logarithm: glide closed: 0 links, 0.0 s of link time, 3.9 s wall
+[glprof] warm Zeros of the zeta function (example 16): 12 links, 0.3 s of link time, 3.9 s wall
+[glprof] warm Zeros of the zeta function: glide: 5 links, 0.2 s of link time, 5.2 s wall
+[glprof] warm Zeros of the zeta function: glide closed: 0 links, 0.0 s of link time, 3.9 s wall
+[glprof] warm Poles of the Gamma function (example 18): 12 links, 0.3 s of link time, 3.9 s wall
+[glprof] warm Poles of the Gamma function: glide: 4 links, 0.1 s of link time, 4.9 s wall
+[glprof] warm Poles of the Gamma function: glide closed: 0 links, 0.0 s of link time, 3.9 s wall
+[glprof] warm Partial sums of the exponential (example 19): 12 links, 0.3 s of link time, 3.9 s wall
+[glprof] warm Partial sums of the exponential: glide: 4 links, 0.1 s of link time, 3.9 s wall
+[glprof] warm Partial sums of the exponential: glide closed: 0 links, 0.0 s of link time, 3.9 s wall
+[glprof] warm The dilogarithm from its series (example 21): 12 links, 0.2 s of link time, 3.9 s wall
+[glprof] warm The dilogarithm from its series: glide: 0 links, 0.0 s of link time, 3.9 s wall
+[glprof] warm The dilogarithm from its series: glide closed: 0 links, 0.0 s of link time, 3.9 s wall
+[glprof] warm In the Hall of the Mountain King (example 15): 15 links, 0.7 s of link time, 3.9 s wall
+[glprof] warm In the Hall of the Mountain King: Landscape: 2 links, 0.1 s of link time, 3.9 s wall
+[glprof] warm In the Hall of the Mountain King: Landscape closed: 1 links, 0.0 s of link time, 3.9 s wall
+[glprof] warm the gallery opened: 35 links, 0.4 s of link time, 3.9 s wall
+[glprof] warm the gallery closed: 0 links, 0.0 s of link time, 3.9 s wall
+
+### Shader link times (ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version))
+
+540 links. Link time in all: cold 56.7 s (time-shared 20.8 s), warm 16.4 s (time-shared 5.8 s).
+
+cold s: start to done (queueing included); share: its time-share of the GPU process (its own cost, about); peers: the most links open with it.
+
+| cold s | share s | peers | warm s | warm share s | program | mode | source (vs + fs) | first in |
+|---|---|---|---|---|---|---|---|---|
+| 1.25 | 0.66 | 2 | 0.03 | 0.01 | landCarry `["glc1",[["custom","rec",[["mobius"],["p` | 1 | 8304 + 83801 | In the Hall of the Mountain King: Landscape |
+| 1.17 | 0.59 | 2 | 0.08 | 0.07 | landCarryTF `["glc1",[["custom","rec",[["mobius"],["p` | 1 | 67630 + 190 | In the Hall of the Mountain King: Landscape |
+| 0.56 | 0.49 | 9 | 0.03 | 0.03 | color `["glc1",[]]` | 0 | 288 + 28675 | example 0 |
+| 1.41 | 0.39 | 4 | 0.01 | 0.01 | landSheetRF `["glc1",[["log"]]]` | 0 | 36024 + 190 | example 7 |
+| 1.45 | 0.35 | 21 | 0.03 | 0.00 | landSheet `["glc1",[["log"]]]` | 1 | 11118 + 45680 | example 7 |
+| 1.45 | 0.35 | 21 | 0.03 | 0.00 | landSheetC `["glc1",[["log"]]]` | 1 | 13688 + 45680 | example 7 |
+| 1.45 | 0.35 | 21 | 0.06 | 0.00 | landCarry `["glc1",[["log"]]]` | 1 | 8304 + 40287 | example 7 |
+| 0.29 | 0.29 | 1 | 0.01 | 0.01 | floor `["glc1",[["series","{\"t\":\"sum\",\"op\` | 0 | 439 + 33580 | example 21 |
+| 0.29 | 0.24 | 2 | 0.02 | 0.01 | land `["glc1",[["custom","repeat",[["custom","` | 0 | 4822 + 38153 | example 24 |
+| 0.19 | 0.19 | 1 | 0.04 | 0.04 | inverse inv `inv|["inv2",[["AFF","EXPM1","AFF"],["MOB` | 0 | 288 + 108119 | example 0 |
+| 0.18 | 0.18 | 1 | 0.04 | 0.04 | inverse inv `inv|["inv2",[["NEWT^8"]]]|{"R":32,"SUB":` | 0 | 288 + 111081 | Partial sums of the exponential: glide |
+| 0.18 | 0.18 | 1 | 0.02 | 0.02 | sphereP `["glc1",[]]` | 0 | 305 + 30256 | Sphere |
+| 0.17 | 0.17 | 1 | 0.02 | 0.02 | landCarryPlaceS `["glc1",[["log"]]]` | 1 | 23889 + 190 | Sheets of the logarithm: glide |
+| 0.17 | 0.17 | 1 | 0.04 | 0.04 | inverse inv `inv|["inv2",[["MOB"],"X"]]|{"R":32,"SUB"` | 0 | 288 + 149144 | In the Hall of the Mountain King: Landscape closed |
+| 0.17 | 0.17 | 1 | 0.02 | 0.02 | regionKCNP `["glc1",[["gamma","gzoom"]]]` | 1 | 29696 + 36047 | Poles of the Gamma function: glide |
+| 0.20 | 0.17 | 3 | 0.02 | 0.01 | landSheet `["glc1",[["log"]]]` | 0 | 11118 + 45403 | example 7 |
+| 0.17 | 0.17 | 3 | 0.10 | 0.10 | inverse inv `inv|["inv2",[["MOB","ROOTPOW"],"X"]]|{"R` | 0 | 288 + 151673 | the gallery opened |
+| 0.16 | 0.16 | 1 | 0.04 | 0.04 | inverse inv `inv|["inv2",[["LOG"]]]|{"R":32,"SUB":4,"` | 0 | 288 + 95514 | Sheets of the logarithm: glide |
+| 0.15 | 0.15 | 1 | 0.04 | 0.04 | inverse inv `inv|["inv2",["X"]]|{"R":32,"SUB":4,"HALV` | 0 | 288 + 95782 | Zeros of the zeta function: glide |
+| 0.33 | 0.15 | 11 | 0.04 | 0.00 | color `["glc1",[["custom","rec",[["mobius"],["p` | 1 | 288 + 74128 | example 15 |
+| 0.15 | 0.15 | 1 | 0.04 | 0.04 | inverse inv `inv|["inv2",["X"]]|{"R":32,"SUB":4,"HALV` | 0 | 288 + 95293 | example 17 |
+| 0.15 | 0.15 | 1 | 0.04 | 0.04 | inverse inv `inv|["inv2",[["AFF","EXPM1","AFF"],["MOB` | 0 | 288 + 108138 | example 0 |
+| 0.15 | 0.15 | 1 | 0.04 | 0.04 | inverse inv `inv|["inv2",[["MOB","IPOW"],"X"]]|{"R":3` | 0 | 288 + 96983 | In the Hall of the Mountain King: Landscape |
+| 0.14 | 0.14 | 1 | 0.05 | 0.00 | landSheetRF `["glc1",[["log"]]]` | 1 | 36301 + 190 | example 7 |
+| 0.20 | 0.13 | 20 | 0.01 | 0.01 | landSheetRF `["glc1",[["log"]]]` | 0 | 36024 + 190 | Sheets of the logarithm (example 7) |
+| 0.14 | 0.13 | 2 | 0.04 | 0.02 | landTF `["glc1",[["custom","rec",[["mobius"],["p` | 0 | 70258 + 190 | In the Hall of the Mountain King (example 15) |
+| 0.15 | 0.13 | 3 | 0.02 | 0.01 | landSheet `["glc1",[["log"]]]` | 0 | 11118 + 45403 | Sheets of the logarithm (example 7) |
+| 0.17 | 0.12 | 2 | 0.04 | 0.03 | inverse inv `inv|["inv2",[["NEWTP"]]]|{"R":32,"SUB":4` | 0 | 288 + 114854 | Zeros of the zeta function: glide |
+| 0.18 | 0.12 | 2 | 0.04 | 0.03 | inverse inv `inv|["inv2",[["NEWT"]]]|{"R":32,"SUB":4,` | 0 | 288 + 110944 | Poles of the Gamma function: glide |
+| 0.18 | 0.12 | 2 | 0.02 | 0.02 | inverse inv `inv|["inv2",[["NEWT^8"]]]|{"R":32,"SUB":` | 0 | 288 + 111100 | Partial sums of the exponential: glide |
+
+| step | cold: links, wall s | warm: links, wall s |
+|---|---|---|
+| start (the default example) | 32, 3.8 | 32, 4.3 |
+| example 0 | 14, 3.8 | 14, 3.8 |
+| example 1 | 13, 4.1 | 13, 4.1 |
+| example 2 | 14, 3.8 | 14, 3.8 |
+| example 3 | 15, 3.8 | 15, 3.9 |
+| example 4 | 12, 3.8 | 12, 3.8 |
+| example 5 | 12, 3.8 | 12, 3.9 |
+| example 6 | 15, 3.8 | 15, 3.9 |
+| example 7 | 27, 3.8 | 29, 3.9 |
+| example 8 | 14, 3.9 | 14, 3.9 |
+| example 9 | 15, 3.8 | 15, 3.9 |
+| example 10 | 12, 3.9 | 12, 3.9 |
+| example 11 | 12, 3.9 | 12, 3.9 |
+| example 12 | 12, 3.9 | 12, 3.9 |
+| example 13 | 16, 3.9 | 16, 3.9 |
+| example 14 | 12, 3.9 | 12, 3.9 |
+| example 15 | 16, 3.9 | 16, 3.9 |
+| example 16 | 13, 3.9 | 13, 3.9 |
+| example 17 | 1, 3.9 | 1, 3.9 |
+| example 18 | 12, 3.9 | 12, 3.9 |
+| example 19 | 12, 3.9 | 12, 3.9 |
+| example 20 | 12, 3.9 | 12, 3.9 |
+| example 21 | 12, 3.9 | 12, 3.9 |
+| example 22 | 12, 3.9 | 12, 3.9 |
+| example 23 | 15, 3.9 | 15, 3.9 |
+| example 24 | 12, 3.9 | 12, 3.9 |
+| example 25 | 12, 3.9 | 12, 3.9 |
+| example 0 again | 12, 3.9 | 12, 3.9 |
+| Phase | 0, 3.9 | 0, 3.9 |
+| Landscape | 7, 3.9 | 7, 3.9 |
+| X → Y | 0, 3.9 | 0, 3.9 |
+| Sphere | 2, 3.9 | 2, 3.9 |
+| planes | 0, 3.9 | 0, 3.9 |
+| glide | 0, 3.9 | 0, 3.9 |
+| glide closed | 0, 3.9 | 0, 3.9 |
+| Sheets of the logarithm (example 7) | 27, 4.2 | 27, 3.9 |
+| Sheets of the logarithm: glide | 2, 4.9 | 2, 3.9 |
+| Sheets of the logarithm: glide closed | 0, 3.9 | 0, 3.9 |
+| Zeros of the zeta function (example 16) | 12, 3.9 | 12, 3.9 |
+| Zeros of the zeta function: glide | 5, 4.9 | 5, 5.2 |
+| Zeros of the zeta function: glide closed | 0, 3.9 | 0, 3.9 |
+| Poles of the Gamma function (example 18) | 12, 3.9 | 12, 3.9 |
+| Poles of the Gamma function: glide | 4, 3.9 | 4, 4.9 |
+| Poles of the Gamma function: glide closed | 0, 3.9 | 0, 3.9 |
+| Partial sums of the exponential (example 19) | 12, 3.9 | 12, 3.9 |
+| Partial sums of the exponential: glide | 4, 5.6 | 4, 3.9 |
+| Partial sums of the exponential: glide closed | 0, 3.9 | 0, 3.9 |
+| The dilogarithm from its series (example 21) | 12, 3.9 | 12, 3.9 |
+| The dilogarithm from its series: glide | 0, 3.9 | 0, 3.9 |
+| The dilogarithm from its series: glide closed | 0, 3.9 | 0, 3.9 |
+| In the Hall of the Mountain King (example 15) | 15, 3.9 | 15, 3.9 |
+| In the Hall of the Mountain King: Landscape | 3, 5.4 | 2, 3.9 |
+| In the Hall of the Mountain King: Landscape closed | 1, 4.2 | 1, 3.9 |
+| the gallery opened | 34, 3.9 | 35, 3.9 |
+| the gallery closed | 0, 3.9 | 0, 3.9 |
+
+| step | cold: first s, measured | warm: first s, measured |
+|---|---|---|
+| start (the default example) |  {"exactDrawnMs":null,"barFirstMs":1907,"barLastMs":4867,"barShownMs":3000,"pendingMax":8,"longTasks":4,"longMax":967,"longOver200":2,"samples":575} |  {"exactDrawnMs":null,"barFirstMs":509,"barLastMs":3568,"barShownMs":3100,"pendingMax":2,"longTasks":2,"longMax":58,"longOver200":0,"samples":589} |
+| the gallery opened | 3.4 {"items":26,"drawn":26} | 2.4 {"items":26,"drawn":26} |
+
+### Shader link times (ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version))
+
+540 links. Link time in all: cold 56.7 s (time-shared 20.8 s), warm 16.4 s (time-shared 5.8 s).
+
+cold s: start to done (queueing included); share: its time-share of the GPU process (its own cost, about); peers: the most links open with it.
+
+| cold s | share s | peers | warm s | warm share s | program | mode | source (vs + fs) | first in |
+|---|---|---|---|---|---|---|---|---|
+| 1.25 | 0.66 | 2 | 0.03 | 0.01 | landCarry `["glc1",[["custom","rec",[["mobius"],["p` | 1 | 8304 + 83801 | In the Hall of the Mountain King: Landscape |
+| 1.17 | 0.59 | 2 | 0.08 | 0.07 | landCarryTF `["glc1",[["custom","rec",[["mobius"],["p` | 1 | 67630 + 190 | In the Hall of the Mountain King: Landscape |
+| 0.56 | 0.49 | 9 | 0.03 | 0.03 | color `["glc1",[]]` | 0 | 288 + 28675 | example 0 |
+| 1.41 | 0.39 | 4 | 0.01 | 0.01 | landSheetRF `["glc1",[["log"]]]` | 0 | 36024 + 190 | example 7 |
+| 1.45 | 0.35 | 21 | 0.03 | 0.00 | landSheet `["glc1",[["log"]]]` | 1 | 11118 + 45680 | example 7 |
+| 1.45 | 0.35 | 21 | 0.03 | 0.00 | landSheetC `["glc1",[["log"]]]` | 1 | 13688 + 45680 | example 7 |
+| 1.45 | 0.35 | 21 | 0.06 | 0.00 | landCarry `["glc1",[["log"]]]` | 1 | 8304 + 40287 | example 7 |
+| 0.29 | 0.29 | 1 | 0.01 | 0.01 | floor `["glc1",[["series","{\"t\":\"sum\",\"op\` | 0 | 439 + 33580 | example 21 |
+| 0.29 | 0.24 | 2 | 0.02 | 0.01 | land `["glc1",[["custom","repeat",[["custom","` | 0 | 4822 + 38153 | example 24 |
+| 0.19 | 0.19 | 1 | 0.04 | 0.04 | inverse inv `inv|["inv2",[["AFF","EXPM1","AFF"],["MOB` | 0 | 288 + 108119 | example 0 |
+| 0.18 | 0.18 | 1 | 0.04 | 0.04 | inverse inv `inv|["inv2",[["NEWT^8"]]]|{"R":32,"SUB":` | 0 | 288 + 111081 | Partial sums of the exponential: glide |
+| 0.18 | 0.18 | 1 | 0.02 | 0.02 | sphereP `["glc1",[]]` | 0 | 305 + 30256 | Sphere |
+| 0.17 | 0.17 | 1 | 0.02 | 0.02 | landCarryPlaceS `["glc1",[["log"]]]` | 1 | 23889 + 190 | Sheets of the logarithm: glide |
+| 0.17 | 0.17 | 1 | 0.04 | 0.04 | inverse inv `inv|["inv2",[["MOB"],"X"]]|{"R":32,"SUB"` | 0 | 288 + 149144 | In the Hall of the Mountain King: Landscape closed |
+| 0.17 | 0.17 | 1 | 0.02 | 0.02 | regionKCNP `["glc1",[["gamma","gzoom"]]]` | 1 | 29696 + 36047 | Poles of the Gamma function: glide |
+| 0.20 | 0.17 | 3 | 0.02 | 0.01 | landSheet `["glc1",[["log"]]]` | 0 | 11118 + 45403 | example 7 |
+| 0.17 | 0.17 | 3 | 0.10 | 0.10 | inverse inv `inv|["inv2",[["MOB","ROOTPOW"],"X"]]|{"R` | 0 | 288 + 151673 | the gallery opened |
+| 0.16 | 0.16 | 1 | 0.04 | 0.04 | inverse inv `inv|["inv2",[["LOG"]]]|{"R":32,"SUB":4,"` | 0 | 288 + 95514 | Sheets of the logarithm: glide |
+| 0.15 | 0.15 | 1 | 0.04 | 0.04 | inverse inv `inv|["inv2",["X"]]|{"R":32,"SUB":4,"HALV` | 0 | 288 + 95782 | Zeros of the zeta function: glide |
+| 0.33 | 0.15 | 11 | 0.04 | 0.00 | color `["glc1",[["custom","rec",[["mobius"],["p` | 1 | 288 + 74128 | example 15 |
+| 0.15 | 0.15 | 1 | 0.04 | 0.04 | inverse inv `inv|["inv2",["X"]]|{"R":32,"SUB":4,"HALV` | 0 | 288 + 95293 | example 17 |
+| 0.15 | 0.15 | 1 | 0.04 | 0.04 | inverse inv `inv|["inv2",[["AFF","EXPM1","AFF"],["MOB` | 0 | 288 + 108138 | example 0 |
+| 0.15 | 0.15 | 1 | 0.04 | 0.04 | inverse inv `inv|["inv2",[["MOB","IPOW"],"X"]]|{"R":3` | 0 | 288 + 96983 | In the Hall of the Mountain King: Landscape |
+| 0.14 | 0.14 | 1 | 0.05 | 0.00 | landSheetRF `["glc1",[["log"]]]` | 1 | 36301 + 190 | example 7 |
+| 0.20 | 0.13 | 20 | 0.01 | 0.01 | landSheetRF `["glc1",[["log"]]]` | 0 | 36024 + 190 | Sheets of the logarithm (example 7) |
+| 0.14 | 0.13 | 2 | 0.04 | 0.02 | landTF `["glc1",[["custom","rec",[["mobius"],["p` | 0 | 70258 + 190 | In the Hall of the Mountain King (example 15) |
+| 0.15 | 0.13 | 3 | 0.02 | 0.01 | landSheet `["glc1",[["log"]]]` | 0 | 11118 + 45403 | Sheets of the logarithm (example 7) |
+| 0.17 | 0.12 | 2 | 0.04 | 0.03 | inverse inv `inv|["inv2",[["NEWTP"]]]|{"R":32,"SUB":4` | 0 | 288 + 114854 | Zeros of the zeta function: glide |
+| 0.18 | 0.12 | 2 | 0.04 | 0.03 | inverse inv `inv|["inv2",[["NEWT"]]]|{"R":32,"SUB":4,` | 0 | 288 + 110944 | Poles of the Gamma function: glide |
+| 0.18 | 0.12 | 2 | 0.02 | 0.02 | inverse inv `inv|["inv2",[["NEWT^8"]]]|{"R":32,"SUB":` | 0 | 288 + 111100 | Partial sums of the exponential: glide |
+
+| step | cold: links, wall s | warm: links, wall s |
+|---|---|---|
+| start (the default example) | 32, 3.8 | 32, 4.3 |
+| example 0 | 14, 3.8 | 14, 3.8 |
+| example 1 | 13, 4.1 | 13, 4.1 |
+| example 2 | 14, 3.8 | 14, 3.8 |
+| example 3 | 15, 3.8 | 15, 3.9 |
+| example 4 | 12, 3.8 | 12, 3.8 |
+| example 5 | 12, 3.8 | 12, 3.9 |
+| example 6 | 15, 3.8 | 15, 3.9 |
+| example 7 | 27, 3.8 | 29, 3.9 |
+| example 8 | 14, 3.9 | 14, 3.9 |
+| example 9 | 15, 3.8 | 15, 3.9 |
+| example 10 | 12, 3.9 | 12, 3.9 |
+| example 11 | 12, 3.9 | 12, 3.9 |
+| example 12 | 12, 3.9 | 12, 3.9 |
+| example 13 | 16, 3.9 | 16, 3.9 |
+| example 14 | 12, 3.9 | 12, 3.9 |
+| example 15 | 16, 3.9 | 16, 3.9 |
+| example 16 | 13, 3.9 | 13, 3.9 |
+| example 17 | 1, 3.9 | 1, 3.9 |
+| example 18 | 12, 3.9 | 12, 3.9 |
+| example 19 | 12, 3.9 | 12, 3.9 |
+| example 20 | 12, 3.9 | 12, 3.9 |
+| example 21 | 12, 3.9 | 12, 3.9 |
+| example 22 | 12, 3.9 | 12, 3.9 |
+| example 23 | 15, 3.9 | 15, 3.9 |
+| example 24 | 12, 3.9 | 12, 3.9 |
+| example 25 | 12, 3.9 | 12, 3.9 |
+| example 0 again | 12, 3.9 | 12, 3.9 |
+| Phase | 0, 3.9 | 0, 3.9 |
+| Landscape | 7, 3.9 | 7, 3.9 |
+| X → Y | 0, 3.9 | 0, 3.9 |
+| Sphere | 2, 3.9 | 2, 3.9 |
+| planes | 0, 3.9 | 0, 3.9 |
+| glide | 0, 3.9 | 0, 3.9 |
+| glide closed | 0, 3.9 | 0, 3.9 |
+| Sheets of the logarithm (example 7) | 27, 4.2 | 27, 3.9 |
+| Sheets of the logarithm: glide | 2, 4.9 | 2, 3.9 |
+| Sheets of the logarithm: glide closed | 0, 3.9 | 0, 3.9 |
+| Zeros of the zeta function (example 16) | 12, 3.9 | 12, 3.9 |
+| Zeros of the zeta function: glide | 5, 4.9 | 5, 5.2 |
+| Zeros of the zeta function: glide closed | 0, 3.9 | 0, 3.9 |
+| Poles of the Gamma function (example 18) | 12, 3.9 | 12, 3.9 |
+| Poles of the Gamma function: glide | 4, 3.9 | 4, 4.9 |
+| Poles of the Gamma function: glide closed | 0, 3.9 | 0, 3.9 |
+| Partial sums of the exponential (example 19) | 12, 3.9 | 12, 3.9 |
+| Partial sums of the exponential: glide | 4, 5.6 | 4, 3.9 |
+| Partial sums of the exponential: glide closed | 0, 3.9 | 0, 3.9 |
+| The dilogarithm from its series (example 21) | 12, 3.9 | 12, 3.9 |
+| The dilogarithm from its series: glide | 0, 3.9 | 0, 3.9 |
+| The dilogarithm from its series: glide closed | 0, 3.9 | 0, 3.9 |
+| In the Hall of the Mountain King (example 15) | 15, 3.9 | 15, 3.9 |
+| In the Hall of the Mountain King: Landscape | 3, 5.4 | 2, 3.9 |
+| In the Hall of the Mountain King: Landscape closed | 1, 4.2 | 1, 3.9 |
+| the gallery opened | 34, 3.9 | 35, 3.9 |
+| the gallery closed | 0, 3.9 | 0, 3.9 |
+
+| step | cold: first s, measured | warm: first s, measured |
+|---|---|---|
+| start (the default example) |  {"exactDrawnMs":null,"barFirstMs":1907,"barLastMs":4867,"barShownMs":3000,"pendingMax":8,"longTasks":4,"longMax":967,"longOver200":2,"samples":575} |  {"exactDrawnMs":null,"barFirstMs":509,"barLastMs":3568,"barShownMs":3100,"pendingMax":2,"longTasks":2,"longMax":58,"longOver200":0,"samples":589} |
+| the gallery opened | 3.4 {"items":26,"drawn":26} | 2.4 {"items":26,"drawn":26} |
+
+[glprof] wrote rowV.glprof.json

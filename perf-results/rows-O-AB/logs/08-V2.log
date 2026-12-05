@@ -1,0 +1,27 @@
+$ cd /Users/alarion239/Desktop/fv3065
+$ caffeinate -i node tools/first_visit.js --rounds 2 --clear-metal-cache --out first_visit.json | tee first_visit.log
+# start 2026-12-05 00:51:23 [AC Power, 100%; charged]
+[first_visit] removed Chrome's Metal cache <user cache>/com.google.Chrome/com.apple.metalfe
+[first_visit] removed Chrome's Metal cache <user cache>/com.google.Chrome.helper/com.apple.metal
+[first_visit] removed Chrome's Metal cache <user cache>/com.google.Chrome.helper/com.apple.metalfe
+[first_visit] cold 1: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+  start: DOMContentLoaded 777, first picture drawn 810 (complete 1541), gauge full 7013; parts full at programs 7013, warm 4709, poles 1864, ring 843, meshes 843, inverse 7013, redraw null
+         GL 703 ms (getProgramParameter 688, 2d.drawImage 6, shaderSource 4), long tasks 4 (1469 ms, max 677), 33 links
+  Play: motion 61, first frame 374, first exact 61, end 2233; GL 10 ms (2d.drawImage 3, shaderSource 1, bufferData 1), long tasks 0 (0 ms, max 0), 2 links: inv (inverse) 107883 B, inv (inverse) 98613 B
+[first_visit] warm 1: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+  start: DOMContentLoaded 162, first picture drawn 263 (complete 263), gauge full undefined; parts full at programs null, warm 3693, poles 421, ring 164, meshes 164, inverse null, redraw null
+         GL 48 ms (getProgramParameter 33, 2d.drawImage 6, shaderSource 5), long tasks 3 (205 ms, max 89), 33 links
+  Play: motion 59, first frame 121, first exact 59, end 2039; GL 11 ms (2d.drawImage 4, bindVertexArray 1, shaderSource 1), long tasks 0 (0 ms, max 0), 2 links: inv (inverse) 107883 B, inv (inverse) 98613 B
+[first_visit] removed Chrome's Metal cache <user cache>/com.google.Chrome/com.apple.metalfe
+[first_visit] removed Chrome's Metal cache <user cache>/com.google.Chrome.helper/com.apple.metal
+[first_visit] removed Chrome's Metal cache <user cache>/com.google.Chrome.helper/com.apple.metalfe
+[first_visit] cold 2: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+  start: DOMContentLoaded 786, first picture drawn 818 (complete 1704), gauge full 6798; parts full at programs 6798, warm 4452, poles 1864, ring 850, meshes 850, inverse 6798, redraw null
+         GL 665 ms (getProgramParameter 652, 2d.drawImage 6, shaderSource 4), long tasks 4 (1461 ms, max 689), 33 links
+  Play: motion 62, first frame 373, first exact 62, end 2036; GL 9 ms (2d.drawImage 3, shaderSource 1, uniform4fv 1), long tasks 0 (0 ms, max 0), 2 links: inv (inverse) 107883 B, inv (inverse) 98613 B
+[first_visit] warm 2: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+  start: DOMContentLoaded 163, first picture drawn 263 (complete 263), gauge full 6040; parts full at programs 6040, warm 3947, poles 420, ring 164, meshes 164, inverse 6040, redraw null
+         GL 48 ms (getProgramParameter 32, shaderSource 7, 2d.drawImage 6), long tasks 3 (203 ms, max 89), 33 links
+  Play: motion 64, first frame 121, first exact 64, end 2035; GL 12 ms (2d.drawImage 4, bufferData 1, shaderSource 1), long tasks 0 (0 ms, max 0), 2 links: inv (inverse) 107883 B, inv (inverse) 98613 B
+[first_visit] wrote /Users/alarion239/Desktop/fv3065/first_visit.json
+# end 2026-12-05 00:52:35 rc 0 [AC Power, 100%; charged]

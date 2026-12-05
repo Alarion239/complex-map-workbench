@@ -1,0 +1,97 @@
+$ cd /Users/alarion239/Desktop/g-o
+$ bash scratch/2987/run_mac.sh 2 8
+# start 2026-12-05 00:52:35 [AC Power, 100%; charged]
+=== def_x1 base
+renderer: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+srcView after the setup: {"cx":0,"cy":0,"s":52}
+def dpr 2 setup=__cmwSteps({ ahead: { cost: 1 }, half: false, clock: 50 }): 72 moving frames {"seg1":35,"seg2":36,"seg3":1} pane 34x1440
+   0.94x/f   13.8 ms/f   14.6 ms/call  seg2 B3 a=1.00 ops=EXP+MOB  {"drawn":34}
+   0.97x/f    6.3 ms/f    6.5 ms/call  seg1 B3 a=1.00 ops=AFF+EXPM1+AFF  {"drawn":34}
+  colour total 9.9 ms/frame
+  others: drawLines 3.2ms 1.94x | begin 1.5ms 0.97x | layerDraw 1.4ms 0.92x | blit 0.6ms 0.97x | drawColorPlot 0.5ms 0.14x | packShapes 0.4ms 0.94x
+  snaps 10
+=== def_x1 cut1
+renderer: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+srcView after the setup: {"cx":0,"cy":0,"s":52}
+def dpr 2 setup=__cmwSteps({ ahead: { cost: 1 }, half: false, clock: 50 }): 72 moving frames {"seg1":35,"seg2":36,"seg3":1} pane 34x1440
+   0.97x/f    6.5 ms/f    6.7 ms/call  seg1 B3 a=1.00 ops=AFF+EXPM1+AFF  {"drawn":34}
+   0.94x/f    6.2 ms/f    6.5 ms/call  seg2 B3 a=1.00 ops=EXP+MOB  {"drawn":34}
+  colour total 6.2 ms/frame
+  others: drawLines 3.2ms 1.94x | begin 1.5ms 0.97x | layerDraw 1.5ms 0.92x | blit 0.7ms 0.97x | drawColorPlot 0.6ms 0.14x | packShapes 0.4ms 0.94x
+  snaps 10
+=== def_x1 cut1_2
+renderer: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+srcView after the setup: {"cx":0,"cy":0,"s":52}
+def dpr 2 setup=__cmwSteps({ ahead: { cost: 1 }, half: false, clock: 50 }): 72 moving frames {"seg1":35,"seg2":36,"seg3":1} pane 34x1440
+   0.97x/f    6.6 ms/f    6.8 ms/call  seg1 B3 a=1.00 ops=AFF+EXPM1+AFF  {"drawn":34}
+   0.94x/f    6.4 ms/f    6.8 ms/call  seg2 B3 a=1.00 ops=EXP+MOB  {"drawn":34}
+  colour total 6.4 ms/frame
+  others: drawLines 3.3ms 1.94x | layerDraw 1.5ms 0.92x | begin 1.5ms 0.97x | blit 0.7ms 0.97x | drawColorPlot 0.5ms 0.14x | packShapes 0.4ms 0.94x
+  snaps 10
+DIFF def_x1 cut1: total 0/24422400 px differ, max 0
+DIFF def_x1 cut1_2: total 267441/24422400 px differ, max 2
+=== def_xq base
+renderer: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+srcView after the setup: {"cx":0,"cy":0,"s":13}
+def dpr 2 setup=(() => { const v = __cmwFigureState().srcView; __cmwSet('srcView', { cx: v.cx, cy: v.cy, s: v.s * 0.25 }); __cmwSteps({ ahead: { cost: 1 }, half: false, clock: 50 }); return 1; })(): 72 moving frames {"seg1":35,"seg2":36,"seg3":1} pane 34x1440
+   0.94x/f   16.1 ms/f   17.0 ms/call  seg2 B3 a=1.00 ops=EXP+MOB  {"drawn":34}
+   0.97x/f    7.2 ms/f    7.4 ms/call  seg1 B3 a=1.00 ops=AFF+EXPM1+AFF  {"drawn":34}
+  colour total 11.5 ms/frame
+  others: drawLines 3.2ms 1.94x | begin 1.5ms 0.97x | layerDraw 1.5ms 0.92x | blit 0.7ms 0.97x | drawColorPlot 0.6ms 0.14x | packShapes 0.4ms 0.94x
+  snaps 10
+=== def_xq cut1
+renderer: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+srcView after the setup: {"cx":0,"cy":0,"s":13}
+def dpr 2 setup=(() => { const v = __cmwFigureState().srcView; __cmwSet('srcView', { cx: v.cx, cy: v.cy, s: v.s * 0.25 }); __cmwSteps({ ahead: { cost: 1 }, half: false, clock: 50 }); return 1; })(): 72 moving frames {"seg1":35,"seg2":36,"seg3":1} pane 34x1440
+   0.94x/f    6.3 ms/f    6.7 ms/call  seg2 B3 a=1.00 ops=EXP+MOB  {"drawn":34}
+   0.97x/f    6.2 ms/f    6.4 ms/call  seg1 B3 a=1.00 ops=AFF+EXPM1+AFF  {"drawn":34}
+  colour total 6.2 ms/frame
+  others: drawLines 3.3ms 1.94x | begin 1.5ms 0.97x | layerDraw 1.4ms 0.92x | blit 0.7ms 0.97x | packShapes 0.5ms 0.94x | drawColorPlot 0.5ms 0.14x
+  snaps 10
+=== def_xq cut1_2
+renderer: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+srcView after the setup: {"cx":0,"cy":0,"s":13}
+def dpr 2 setup=(() => { const v = __cmwFigureState().srcView; __cmwSet('srcView', { cx: v.cx, cy: v.cy, s: v.s * 0.25 }); __cmwSteps({ ahead: { cost: 1 }, half: false, clock: 50 }); return 1; })(): 72 moving frames {"seg1":35,"seg2":36,"seg3":1} pane 34x1440
+   0.94x/f    6.6 ms/f    7.0 ms/call  seg2 B3 a=1.00 ops=EXP+MOB  {"drawn":34}
+   0.97x/f    6.4 ms/f    6.6 ms/call  seg1 B3 a=1.00 ops=AFF+EXPM1+AFF  {"drawn":34}
+  colour total 6.4 ms/frame
+  others: drawLines 3.4ms 1.94x | begin 1.6ms 0.97x | layerDraw 1.4ms 0.92x | blit 0.7ms 0.97x | drawColorPlot 0.5ms 0.14x | packShapes 0.4ms 0.94x
+  snaps 10
+DIFF def_xq cut1: total 0/24422400 px differ, max 0
+DIFF def_xq cut1_2: total 907389/24422400 px differ, max 2
+=== pull_x1 base
+renderer: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+srcView after the setup: {"cx":0,"cy":0,"s":110}
+pull dpr 2 setup=__cmwSteps({ ahead: { cost: 1 }, half: false, clock: 50 }): 72 moving frames {"seg1":31,"seg2":10,"seg3":30,"seg4":1} pane 34x1440
+   1.00x/f   11.4 ms/f   11.4 ms/call  seg3 B3 a=1.00 ops=IPOW+AFF+AFF+EXPM1+AFF  {"drawn":30}
+   0.77x/f    4.2 ms/f    5.5 ms/call  seg1 B3 a=1.00 ops=ROOTPOW  {"drawn":24}
+   0.19x/f    2.0 ms/f   10.6 ms/call  seg1 B8 tie a=1.00 ops=ROOTPOW  {"drawn":6}
+   1.00x/f    5.1 ms/f    5.1 ms/call  seg2 B3 a=1.00 ops=IPOW+AFF  {"drawn":10}
+  colour total 8.2 ms/frame
+  others: drawInverse.edge 13.9ms 5.83x | drawLines 2.3ms 1.94x | begin 1.5ms 0.97x | layerDraw 1.5ms 0.93x | blit 0.7ms 0.97x | drawColorPlot 0.5ms 0.17x
+  snaps 10
+=== pull_x1 cut1
+renderer: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+srcView after the setup: {"cx":0,"cy":0,"s":110}
+pull dpr 2 setup=__cmwSteps({ ahead: { cost: 1 }, half: false, clock: 50 }): 72 moving frames {"seg1":31,"seg2":10,"seg3":30,"seg4":1} pane 34x1440
+   1.00x/f   11.1 ms/f   11.1 ms/call  seg3 B3 a=1.00 ops=IPOW+AFF+AFF+EXPM1+AFF  {"drawn":30}
+   0.77x/f    4.6 ms/f    6.0 ms/call  seg1 B3 a=1.00 ops=ROOTPOW  {"drawn":24}
+   0.19x/f    2.1 ms/f   10.9 ms/call  seg1 B8 tie a=1.00 ops=ROOTPOW  {"drawn":6}
+   1.00x/f    5.0 ms/f    5.0 ms/call  seg2 B3 a=1.00 ops=IPOW+AFF  {"drawn":10}
+  colour total 8.2 ms/frame
+  others: drawInverse.edge 13.8ms 5.83x | drawLines 2.3ms 1.94x | layerDraw 1.6ms 0.93x | begin 1.5ms 0.97x | blit 0.7ms 0.97x | drawColorPlot 0.5ms 0.17x
+  snaps 10
+=== pull_x1 cut1_2
+renderer: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+srcView after the setup: {"cx":0,"cy":0,"s":110}
+pull dpr 2 setup=__cmwSteps({ ahead: { cost: 1 }, half: false, clock: 50 }): 72 moving frames {"seg1":31,"seg2":10,"seg3":30,"seg4":1} pane 34x1440
+   1.00x/f    9.0 ms/f    9.0 ms/call  seg3 B3 a=1.00 ops=IPOW+AFF+AFF+EXPM1+AFF  {"drawn":30}
+   0.77x/f    4.9 ms/f    6.4 ms/call  seg1 B3 a=1.00 ops=ROOTPOW  {"drawn":24}
+   0.19x/f    2.1 ms/f   10.6 ms/call  seg1 B8 tie a=1.00 ops=ROOTPOW  {"drawn":6}
+   1.00x/f    5.1 ms/f    5.1 ms/call  seg2 B3 a=1.00 ops=IPOW+AFF  {"drawn":10}
+  colour total 7.5 ms/frame
+  others: drawInverse.edge 13.8ms 5.83x | drawLines 2.3ms 1.94x | begin 1.5ms 0.97x | layerDraw 1.4ms 0.93x | blit 0.7ms 0.97x | drawColorPlot 0.4ms 0.17x
+  snaps 10
+DIFF pull_x1 cut1: total 0/24422400 px differ, max 0
+DIFF pull_x1 cut1_2: total 10615/24422400 px differ, max 1
+# end 2026-12-05 00:56:04 rc 0 [AC Power, 100%; charged]

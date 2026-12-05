@@ -1,0 +1,28 @@
+$ cd /Users/alarion239/Desktop/g-u
+$ for z in 1 0.25 4; do
+$   setup="(() => { const v = __cmwFigureState().srcView; __cmwSet('srcView', { cx: v.cx, cy: v.cy, s: v.s * $z }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()"
+$   node tools/glide_perf.js --dist dist --dpr 2 --scenes poly,rat,def,pull,land,defin --reps 3 --setup "$setup" --label "u-x$z" --out "rowU.perf.x$z.json"
+$ done
+# start 2026-12-05 00:32:44 [AC Power, 100%; charged]
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+u-x1 poly: WAIT first 59.4 med 21.3 max 27.8 | motion 1783.3 ms, shown int 16.7/16.8 max 16.8 || fr 654 | int 16.7/16.8 | cpu 1.7/2.4 gpu 8.2/10.3 | gl/frame draw 11.4 uni 35 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 6.1 prog 9.9 wait 0
+u-x1 rat: WAIT first 73.4 med 29.1 max 33.2 | motion 900 ms, shown int 16.7/16.8 max 16.8 || fr 331 | int 16.7/16.8 | cpu 1.9/2.6 gpu 8.3/11.4 | gl/frame draw 5 uni 16.5 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 2.1 prog 4 wait 0
+u-x1 def: WAIT first 259.3 med 27.8 max 48.5 | motion 1799.8 ms, shown int 16.7/16.7 max 33.4 || fr 646 | int 16.7/16.8 | cpu 2/4.6 gpu 10.4/14.3 | gl/frame draw 8 uni 30.2 buf 1+0 46KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 4.1 prog 6 wait 0
+u-x1 pull: WAIT first 1248.1 med 38.2 max 40.1 | motion 1783.3 ms, shown int 16.7/33.4 max 300 || fr 514 | int 16.7/33.4 | cpu 1.9/4.5 gpu 11.6/25.2 | gl/frame draw 14.7 uni 127 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 14.2 prog 11.9 wait 0
+u-x1 land: WAIT first 240.7 med 21.3 max 28.1 | motion 1799.9 ms, shown int 16.7/16.8 max 16.8 || fr 654 | int 16.7/16.8 | cpu 1.6/2.5 gpu 7.6/8.7 | gl/frame draw 28.7 uni 58.3 buf 1+0 2KB tex 16.7+0 0KB rp 1 err 0 fbs 0 fb 4 prog 21.7 wait 0
+u-x1 defin: WAIT first 293.8 med 27.6 max 31.7 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 2.7/3.9 gpu 8.1/11 | gl/frame draw 7 uni 29.8 buf 1+0 46KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 4 prog 5 wait 0
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+u-x0.25 poly: WAIT first 31.5 med 26.8 max 31.3 | motion 1783.3 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 1.3/2.3 gpu 7/9.1 | gl/frame draw 11.4 uni 35 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 6.1 prog 10 wait 0
+u-x0.25 rat: WAIT first 204.2 med 27.3 max 31.6 | motion 900 ms, shown int 16.7/16.7 max 16.8 || fr 330 | int 16.7/16.7 | cpu 1.8/2.7 gpu 8/8.8 | gl/frame draw 5 uni 16.6 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 2.1 prog 4 wait 0
+u-x0.25 def: WAIT first 26.4 med 29 max 39.4 | motion 1799.8 ms, shown int 16.7/16.8 max 266.6 || fr 627 | int 16.7/33.3 | cpu 2/4 gpu 9.9/15.6 | gl/frame draw 8 uni 30.2 buf 1+0 46KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 4.1 prog 6 wait 0
+u-x0.25 pull: WAIT first 40.4 med 37.1 max 49.7 | motion 1799.9 ms, shown int 16.7/33.3 max 33.5 || fr 592 | int 16.7/33.3 | cpu 1.7/4.1 gpu 10.8/18.7 | gl/frame draw 15 uni 126.9 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 14.6 prog 12.1 wait 0
+u-x0.25 land: WAIT first 33.9 med 20.5 max 24.1 | motion 1799.9 ms, shown int 16.7/16.8 max 50 || fr 650 | int 16.7/16.8 | cpu 1.7/3.3 gpu 9.4/11.4 | gl/frame draw 29.7 uni 58 buf 1+0 3KB tex 17.5+0 0KB rp 1 err 0 fbs 0 fb 4 prog 22.5 wait 0
+u-x0.25 defin: WAIT first 19.6 med 25 max 31.7 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 2.7/4.7 gpu 8.9/10.9 | gl/frame draw 7 uni 29.7 buf 1+0 46KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 4 prog 5 wait 0
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+u-x4 poly: WAIT first 23.7 med 27.3 max 30.9 | motion 1783.3 ms, shown int 16.7/16.8 max 16.8 || fr 654 | int 16.7/16.8 | cpu 1.8/2.8 gpu 7/9.5 | gl/frame draw 11.4 uni 35 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 6.1 prog 9.9 wait 0
+u-x4 rat: WAIT first 28.4 med 27.9 max 30.7 | motion 883.4 ms, shown int 16.7/16.8 max 16.8 || fr 330 | int 16.7/16.8 | cpu 2.1/2.9 gpu 8/9.3 | gl/frame draw 5 uni 16.9 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 2.1 prog 4 wait 0
+u-x4 def: WAIT first 28.2 med 22.6 max 29.2 | motion 1783.3 ms, shown int 16.7/16.7 max 66.7 || fr 656 | int 16.7/16.7 | cpu 3.1/4.9 gpu 8.2/10.8 | gl/frame draw 8 uni 31 buf 1+0 45KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 4.1 prog 6 wait 0
+u-x4 pull: WAIT first 126.2 med 22 max 45.1 | motion 1783.3 ms, shown int 16.7/16.8 max 33.4 || fr 626 | int 16.7/16.8 | cpu 1.8/3.8 gpu 12.6/16.3 | gl/frame draw 11.4 uni 111.1 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 12.3 prog 9.7 wait 0
+u-x4 land: WAIT first 24.7 med 27.3 max 32 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 1.6/2.8 gpu 8.1/10.5 | gl/frame draw 19.6 uni 47.4 buf 1+0 2KB tex 10.7+0 0KB rp 1 err 0 fbs 0 fb 4 prog 15.7 wait 0
+u-x4 defin: WAIT first 23.3 med 19.3 max 72.3 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 656 | int 16.7/16.7 | cpu 3.1/4.3 gpu 8.3/9.8 | gl/frame draw 7 uni 30.4 buf 1+0 45KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 3.9 prog 5 wait 0
+# end 2026-12-05 00:41:29 rc 0 [AC Power, 100%; charged]

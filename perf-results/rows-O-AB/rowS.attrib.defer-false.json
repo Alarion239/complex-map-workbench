@@ -1,0 +1,118 @@
+{
+ "meta": {
+  "dpr": 2,
+  "surf": "plane",
+  "setup": "__cmwSteps({ ahead: { cost: 1 }, half: false, deferredColour: false })",
+  "chrome": "Chrome/158.0.8127.108"
+ },
+ "gamma": {
+  "frames": 90,
+  "rows": [
+   {
+    "call": "carryLayers",
+    "ms": 11.1,
+    "calls": 1
+   },
+   {
+    "call": "begin",
+    "ms": 1.7,
+    "calls": 1
+   },
+   {
+    "call": "layerDraw",
+    "ms": 1.6,
+    "calls": 1
+   },
+   {
+    "call": "blit",
+    "ms": 0.8,
+    "calls": 1
+   },
+   {
+    "call": "packShapes",
+    "ms": 0.5,
+    "calls": 1
+   },
+   {
+    "call": "drawColorPlot",
+    "ms": 0.4,
+    "calls": 0.1
+   },
+   {
+    "call": "carryPrep",
+    "ms": 0.2,
+    "calls": 1.9
+   },
+   {
+    "call": "reptPendingTake",
+    "ms": 0.1,
+    "calls": 1
+   },
+   {
+    "call": "inverseWarmup",
+    "ms": 0,
+    "calls": 0.1
+   },
+   {
+    "call": "layerKeep",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "scissored",
+    "ms": 0,
+    "calls": 1
+   },
+   {
+    "call": "layerDrop",
+    "ms": 0,
+    "calls": 0.1
+   },
+   {
+    "call": "bareMs",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "releaseLandscape",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "colorProgName",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "colourHeld",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "stepsOf",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartModes",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartNames",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestart",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartCarry",
+    "ms": 0,
+    "calls": 0
+   }
+  ]
+ }
+}

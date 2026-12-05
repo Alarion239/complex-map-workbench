@@ -1,0 +1,36 @@
+=== def_x1 cut1_2 against base
+seg1 x=0.0002 1696x1440: 70971 px differ (0 by >2), max 2
+seg1 x=0.125 1696x1440: 82126 px differ (0 by >2), max 2
+seg1 x=0.8424 1696x1440: 741 px differ (0 by >2), max 1
+seg2 x=1.1576 1696x1440: 1028 px differ (0 by >2), max 1
+seg2 x=1.875 1696x1440: 1500 px differ (0 by >2), max 1
+seg2 x=1.9998 1696x1440: 2397 px differ (0 by >2), max 1
+seg2 x=1.9122 1696x1440: 1637 px differ (0 by >2), max 1
+seg2 x=1.2977 1696x1440: 1021 px differ (0 by >2), max 1
+seg1 x=0.1715 1696x1440: 34561 px differ (0 by >2), max 2
+seg1 x=0.0014 1696x1440: 71459 px differ (0 by >2), max 2
+total 267441/24422400 px differ, max 2
+=== def_xq cut1_2 against base
+seg1 x=0.0002 1696x1440: 447203 px differ (0 by >2), max 2
+seg1 x=0.125 1696x1440: 6510 px differ (0 by >2), max 2
+seg1 x=0.8424 1696x1440: 730 px differ (0 by >2), max 1
+seg2 x=1.1576 1696x1440: 990 px differ (0 by >2), max 1
+seg2 x=1.875 1696x1440: 973 px differ (0 by >2), max 1
+seg2 x=1.9998 1696x1440: 2481 px differ (0 by >2), max 1
+seg2 x=1.9122 1696x1440: 1017 px differ (0 by >2), max 1
+seg2 x=1.2977 1696x1440: 968 px differ (0 by >2), max 1
+seg1 x=0.1715 1696x1440: 1387 px differ (0 by >2), max 2
+seg1 x=0.0014 1696x1440: 445130 px differ (0 by >2), max 2
+total 907389/24422400 px differ, max 2
+=== pull_x1 cut1_2 against base
+seg1 x=0.0003 1696x1440: 187 px differ (0 by >2), max 1
+seg1 x=0.1875 1696x1440: 287 px differ (0 by >2), max 1
+seg1 x=0.5651 1696x1440: 511 px differ (0 by >2), max 1
+seg2 x=1.0535 1696x1440: 1088 px differ (0 by >2), max 1
+seg3 x=2.1319 1696x1440: 816 px differ (0 by >2), max 1
+seg3 x=2.9118 1696x1440: 2231 px differ (0 by >2), max 1
+seg3 x=2.9979 1696x1440: 2373 px differ (0 by >2), max 1
+seg3 x=2.7428 1696x1440: 1746 px differ (0 by >2), max 1
+seg2 x=1.2636 1696x1440: 1133 px differ (0 by >2), max 1
+seg1 x=0.1317 1696x1440: 243 px differ (0 by >2), max 1
+total 10615/24422400 px differ, max 1

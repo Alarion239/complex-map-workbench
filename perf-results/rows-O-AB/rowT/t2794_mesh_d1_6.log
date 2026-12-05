@@ -1,0 +1,2 @@
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+mesh gamma: WAIT first 28 med 26.8 max 30.9 | motion 883.3 ms, shown int 16.7/16.8 max 16.8 || fr 330 | int 16.7/16.8 | cpu 1.3/2.2 gpu 6.8/10.4 | gl/frame draw 11.3 uni 38.5 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 8.3 prog 11.3 wait 0

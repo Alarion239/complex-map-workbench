@@ -1,0 +1,49 @@
+$ cd /Users/alarion239/Desktop/g-s
+$ sides=("time:__cmwSteps({ deferredColour: false })" "stub:__cmwSteps({ deferredColour: false })" "time:__cmwSteps({ deferredColour: true })")
+$ names=(normal stub deferred)
+$ for i in "${!sides[@]}"; do
+$   mode="${sides[$i]%%:*}"; setup="${sides[$i]#*:}"
+$   probe=(node scratch/2982/gsplit.js . --dist dist --dpr 2 --mode "$mode" --setup "$setup" --json "rowS.${names[$i]}.json")
+$   "${probe[@]}"
+$ done
+$ for d in false true; do
+$   attr=(node tools/glide_attrib.js --dist dist --dpr 2 --scenes gamma --setup "__cmwSteps({ ahead: { cost: 1 }, half: false, deferredColour: $d })" --out "rowS.attrib.defer-$d.json")
+$   "${attr[@]}"
+$ done
+# start 2026-12-05 01:11:59 [AC Power, 100%; charged]
+renderer: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+rewritten programs so far: 2
+rewritten programs: 2
+moving: 94 frames, layers 2, carryLayers 14.6 ms (median), composite and the rest 3.2 ms
+  draw 1: 6.1 ms
+  draw 2: 5.4 ms
+parked: none
+renderer: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+rewritten programs so far: 2
+rewritten programs: 2
+moving: 97 frames, layers 2, carryLayers 9.2 ms (median), composite and the rest 3.5 ms
+  draw 1: 2.9 ms
+  draw 2: 3 ms
+parked: none
+renderer: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+rewritten programs so far: 2
+rewritten programs: 2
+moving: 106 frames, layers 2, carryLayers 8.3 ms (median), composite and the rest 7.9 ms
+  draw 1: 0.2 ms
+  draw 2: 0.2 ms
+parked: none
+gamma (plane, dpr 2): 90 frames on the move; GPU ms per frame and calls per frame:
+     11.1 ms      1x  carryLayers
+      1.7 ms      1x  begin
+      1.6 ms      1x  layerDraw
+      0.8 ms      1x  blit
+      0.5 ms      1x  packShapes
+      0.4 ms    0.1x  drawColorPlot
+gamma (plane, dpr 2): 106 frames on the move; GPU ms per frame and calls per frame:
+      7.6 ms      1x  carryLayers
+      1.7 ms      1x  begin
+      1.5 ms      1x  layerDraw
+      0.7 ms      1x  blit
+      0.3 ms    0.1x  drawColorPlot
+      0.3 ms      1x  packShapes
+# end 2026-12-05 01:13:41 rc 0 [AC Power, 100%; charged]

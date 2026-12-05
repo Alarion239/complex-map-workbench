@@ -1,0 +1,8 @@
+renderer: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+srcView after the setup: {"cx":0,"cy":0,"s":52}
+def dpr 2 setup=__cmwSteps({ ahead: { cost: 1 }, half: false, clock: 50 }): 72 moving frames {"seg1":35,"seg2":36,"seg3":1} pane 34x1440
+   0.97x/f    6.6 ms/f    6.8 ms/call  seg1 B3 a=1.00 ops=AFF+EXPM1+AFF  {"drawn":34}
+   0.94x/f    6.4 ms/f    6.8 ms/call  seg2 B3 a=1.00 ops=EXP+MOB  {"drawn":34}
+  colour total 6.4 ms/frame
+  others: drawLines 3.3ms 1.94x | layerDraw 1.5ms 0.92x | begin 1.5ms 0.97x | blit 0.7ms 0.97x | drawColorPlot 0.5ms 0.14x | packShapes 0.4ms 0.94x
+  snaps 10

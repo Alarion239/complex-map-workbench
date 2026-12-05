@@ -1,0 +1,21 @@
+$ cd /Users/alarion239/Desktop
+$ for z in 4 1 0.25; do
+$   setup="(() => { const v = __cmwFigureState().srcView; __cmwSet('srcView', { cx: v.cx, cy: v.cy, s: v.s * $z }); __cmwSteps({ ahead: { cost: 1 }, half: false, clock: 50 }); return 1; })()"
+$   for side in g-q0 g-q; do
+$     (cd "$side" && caffeinate -d -i node tools/glide_perf.js --dist dist --scenes land --dpr 2 --reps 3 --setup "$setup" --label "q-$side-x$z" --out "rowQ.x$z.json" 2>&1 | grep -v 'console:' | tee "rowQ.x$z.txt")
+$   done
+$ done
+# start 2026-12-05 00:56:04 [AC Power, 100%; charged]
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+q-g-q0-x4 land: WAIT first 958.3 med 33.2 max 14817.2 | motion 583.3 ms, shown int 16.7/16.7 max 16.8 || fr 219 | int 16.7/16.7 | cpu 1.7/4.4 gpu 7.5/11.1 | gl/frame draw 19.7 uni 48.7 buf 1.1+0 11KB tex 10.4+0.2 3KB rp 1 err 0 fbs 0 fb 3.7 prog 15.5 wait 0.1
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+q-g-q-x4 land: WAIT first 45.7 med 35.3 max 58.2 | motion 1183.4 ms, shown int 33.3/50 max 50.1 || fr 217 | int 33.3/50 | cpu 4.4/7.6 gpu 27.6/35 | gl/frame draw 74 uni 263.5 buf 5.1+0 386KB tex 17.6+31.8 435KB rp 1 err 0 fbs 0 fb 3.8 prog 44.8 wait 3.9
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+q-g-q0-x1 land: WAIT first 40.3 med 31.7 max 39.3 | motion 583.3 ms, shown int 16.7/16.7 max 33.4 || fr 216 | int 16.7/16.8 | cpu 1.7/4.9 gpu 8.2/10.3 | gl/frame draw 28.5 uni 59.8 buf 1.1+0 11KB tex 16.3+0.1 2KB rp 1 err 0 fbs 0 fb 3.8 prog 21.4 wait 0.1
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+q-g-q-x1 land: WAIT first 17.2 med 24.3 max 50.4 | motion 1400 ms, shown int 33.4/66.7 max 66.8 || fr 217 | int 33.4/66.7 | cpu 4.9/9.2 gpu 24.7/53.7 | gl/frame draw 107.5 uni 368.8 buf 8.1+0 491KB tex 28.1+47.4 549KB rp 1 err 0 fbs 0 fb 3.8 prog 64.4 wait 6.7
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+q-g-q0-x0.25 land: WAIT first 74.5 med 30.7 max 43.4 | motion 583.4 ms, shown int 16.7/16.8 max 33.4 || fr 216 | int 16.7/16.8 | cpu 1.9/6.3 gpu 7.4/10.7 | gl/frame draw 29.6 uni 60.7 buf 1.1+0 11KB tex 17+0.1 2KB rp 1 err 0 fbs 0 fb 3.8 prog 22.1 wait 0.1
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+q-g-q-x0.25 land: WAIT first 59.2 med 51 max 67.6 | motion 1533.2 ms, shown int 33.4/66.7 max 83.3 || fr 217 | int 33.4/66.7 | cpu 5.5/13.8 gpu 23.5/55.5 | gl/frame draw 123.8 uni 421.4 buf 8.4+0 503KB tex 30.5+54.7 559KB rp 1 err 0 fbs 0 fb 3.8 prog 72.9 wait 6.9
+# end 2026-12-05 00:58:49 rc 0 [AC Power, 100%; charged]
