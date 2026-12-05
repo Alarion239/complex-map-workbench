@@ -30,7 +30,7 @@
   // grids are kept by id in svPreRes, most recently drawn last, at most SV_PRE_GPU (the bound on the grids in GPU
   // memory): past it the first is dropped. A frame asks for at most the bound's grids, its sheets' copies (drawn first)
   // for at most half of it, so its own grids, the most recently drawn, are never dropped for each other
-  const SV_PRE_NT = 96, SV_PRE_PER = 8, SV_PRE_OCT = 10, SV_PRE_SING_PER = 2, SV_PRE_SING_OCT = 20, SV_PRE_BASE = 80, SV_PRE_MAX = 4, SV_PRE_PX = 12, SV_PRE_RATIO = 8, SV_PRE_KEEP = 256, SV_PRE_GPU = 48;
+  const SV_PRE_NT = 96, SV_PRE_PER = 8, SV_PRE_OCT = 10, SV_PRE_SING_PER = 2, SV_PRE_SING_OCT = 20, SV_PRE_SAME = 1e-5, SV_PRE_BASE = 80, SV_PRE_MAX = 4, SV_PRE_PX = 12, SV_PRE_RATIO = 8, SV_PRE_KEEP = 256, SV_PRE_GPU = 48;
   // (the grid's share of the layers, keyUniforms' own: clipWin alone, every point past it farther than r from its centre)
   const SV_PRE_OWN = { side: 1, r: 1e30 }, SV_PRE_BAND = 0.03;
   const svPreRes = new Set(), svPreSlow = new Set(), SV_PRE_AHEAD_MS = 200;
@@ -70,19 +70,28 @@
     const w = clipWin, t = svPreT(q), f = svPreMap(g, q, src), sing = svPreLpSing(g.b, t, src);
     const cx = (w.x0 + w.x1) / 2, cy = (w.y0 + w.y1) / 2, r0 = Math.min(w.x1 - w.x0, w.y1 - w.y0) / 2;
     // (the sampling grids: about clipWin's centre, and about each of the SV_PRE_MAX singular points past clipWin nearest
-    // its centre (each point's copy nearest it modulo the map's period, sing.per), SV_PRE_SING_PER rings an octave from
-    // SV_PRE_SING_OCT octaves below its distance from the centre out to that distance, where the first grid's rings are
-    // as far apart as its own: zoomed in on a far image the points the view shows lie beside such a point in a disc that
-    // falls between the first grid's samples (z^2, Joukowski and √ at x2800, #3144))
-    const grid = (gx, gy, a, NR, per) => ({ NR, at: (i, j) => { const r = a * Math.exp(i * Math.LN2 / per), b = 2 * Math.PI * j / SV_PRE_NT; return [gx + r * Math.cos(b), gy + r * Math.sin(b)]; } });
+    // its centre (each point's copy nearest it modulo the map's period, svPerNear; points within SV_PRE_SAME of clipWin's
+    // inscribed radius, or a tenth of it of their own size, are one: a multiple root's Newton steps settle that far apart),
+    // SV_PRE_SING_PER rings an octave from SV_PRE_SING_OCT octaves below its distance from the centre out to that
+    // distance, where the first grid's rings are as far apart as its own: zoomed in on a far image the points the view
+    // shows lie beside such a point in a disc that falls between the first grid's samples (z^2, Joukowski and √ at x2800,
+    // #3144). Such a grid finds a disc about the point, or one off it by up to a few of its radii (its rings an octave
+    // apart: √'s critical value within about three half-widths of the view of its centre))
+    const grid = (gx, gy, a, NR, per) => ({ NR, at: (i, j) => {
+      const r = a * Math.exp(i * Math.LN2 / per), b = 2 * Math.PI * j / SV_PRE_NT;
+      return [gx + r * Math.cos(b), gy + r * Math.sin(b)];
+    } });
     const per = sing.per, near = [];
+    const same = (p, o) => Math.hypot(o.re - p.re, o.im - p.im) <= Math.max(SV_PRE_SAME * r0, SV_PRE_SAME / 10 * (1 + CX.abs(p)));
     for (const p0 of sing) {
       if (!p0 || !CX.isFin(p0)) continue;
-      const n = per ? Math.round(((cx - p0.re) * per.re + (cy - p0.im) * per.im) / (per.re * per.re + per.im * per.im)) : 0, p = n ? C(p0.re + n * per.re, p0.im + n * per.im) : p0;
-      if (!(p.re >= w.x0 && p.re <= w.x1 && p.im >= w.y0 && p.im <= w.y1)) near.push(p);
+      const p = svPerNear(p0, per, cx, cy);
+      if (!(p.re >= w.x0 && p.re <= w.x1 && p.im >= w.y0 && p.im <= w.y1) && !near.some((o) => same(p, o))) near.push(p);
     }
     near.sort((a, b) => Math.hypot(a.re - cx, a.im - cy) - Math.hypot(b.re - cx, b.im - cy));
-    const grids = [grid(cx, cy, r0, SV_PRE_PER * SV_PRE_OCT, SV_PRE_PER)].concat(near.slice(0, SV_PRE_MAX).map((p) => grid(p.re, p.im, Math.hypot(p.re - cx, p.im - cy) * Math.pow(2, -SV_PRE_SING_OCT), SV_PRE_SING_PER * SV_PRE_SING_OCT, SV_PRE_SING_PER)));
+    const grids = [grid(cx, cy, r0, SV_PRE_PER * SV_PRE_OCT, SV_PRE_PER)].concat(near.slice(0, SV_PRE_MAX).map((p) =>
+      grid(p.re, p.im, Math.hypot(p.re - cx, p.im - cy) * Math.pow(2, -SV_PRE_SING_OCT), SV_PRE_SING_PER * SV_PRE_SING_OCT,
+        SV_PRE_SING_PER)));
     let boxes = [];
     for (const G of grids) {
       const NT = SV_PRE_NT, hit = new Uint8Array((G.NR + 1) * NT);
@@ -94,13 +103,15 @@
       }
       boxes.push(...svPreClusters(G, hit, w));
     }
-    // (a cluster two grids find is one box: overlapping boxes are joined)
+    // (a cluster two grids find is one box: boxes that overlap are joined, their gates together, one grid's own clusters
+    // too, whose boxes, each a sample cell wider than its cluster, may overlap)
     for (let joined = true; joined;) {
       joined = false;
       for (let i = 0; i < boxes.length && !joined; i++) for (let k = i + 1; k < boxes.length && !joined; k++) {
         const a = boxes[i], b = boxes[k];
         if (a.x0 > b.x1 || b.x0 > a.x1 || a.y0 > b.y1 || b.y0 > a.y1) continue;
-        boxes[i] = { x0: Math.min(a.x0, b.x0), x1: Math.max(a.x1, b.x1), y0: Math.min(a.y0, b.y0), y1: Math.max(a.y1, b.y1), n: a.n + b.n, gate: a.n >= b.n ? a.gate : b.gate };
+        boxes[i] = { x0: Math.min(a.x0, b.x0), x1: Math.max(a.x1, b.x1), y0: Math.min(a.y0, b.y0), y1: Math.max(a.y1, b.y1),
+          n: a.n + b.n, gate: a.gate.concat(b.gate) };
         boxes.splice(k, 1);
         joined = true;
       }
@@ -111,7 +122,8 @@
     for (const b of boxes.slice(0, SV_PRE_MAX)) {
       yield;
       const h = Math.max(b.x1 - b.x0, b.y1 - b.y0) / SV_PRE_BASE;
-      if (b.gate.some((p) => svPreCoarse(p, f, v.s, h))) out.push({ x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1, lp: yield* svPreLp(b, f, v, pw, ph, sing) });
+      if (!b.gate.some((p) => svPreCoarse(p, f, v.s, h))) continue;
+      out.push({ x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1, lp: yield* svPreLp(b, f, v, pw, ph, sing) });
     }
     return out;
   }
