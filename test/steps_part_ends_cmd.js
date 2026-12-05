@@ -42,7 +42,10 @@
 //   __cmwSlowLinks), back at rest on plane 1, the rest's work held: no tail is queued;
 // - the chain (z^3 + 0.3) × 3, log with that disc, at rest on plane 1: log's glide has one program at 0.25 and 0.75, but
 //   only 0.75's frame has inverse paths (the plan of a glide into log after that Repeat prepares only where 1/(1 - t) is
-//   a whole number), so 0.75 keeps its job, and its frame at 1.75 makes no inverse program the warm-up did not.
+//   a whole number), so 0.75 keeps its job, and its frame at 1.75 makes no inverse program the warm-up did not;
+// - z^3 × 4 with that disc, the thread put at 0.5 and at 0.75 (copy 2's and copy 3's end, where the chain's one REPT op
+//   draws once the gliding copy has a head, a program no copy's middle has), its warm-up done, the tail too: each frame
+//   makes no inverse program the warm-up did not.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -82,6 +85,7 @@ const LOG = STEPS({ type: 'log', params: {} }), LOGSIN = STEPS({ type: 'log', pa
 const TWICE = (expr) => Object.assign(CUSTOM(expr), { repeat: { n: 2, len: 1 } });
 const EXPSIN2 = STEPS(TWICE('exp(sin(z))+1')), POW152 = STEPS(TWICE('exp(z^(-1.5))')), TAIL = STEPS(TWICE('exp(sin(z))+1'), { type: 'exp', params: {} });
 const CUBE3LOG = STEPS(Object.assign(CUSTOM('z^3+0.3'), { repeat: { n: 3, len: 1 } }), { type: 'log', params: {} });
+const CUBE4 = STEPS({ type: 'pown', params: { n: 3 }, repeat: { n: 4, len: 1 } });
 // [the leg's name, its saved state, whether its probe must end done]
 const PROBES = [['exp(sin z)', EXPSIN(false), true], ['exp(sin z) with a disc staged on plane 1', EXPSIN(true), false], ['sin(log z)', SINLOG, true],
   ['1/z at the slower speed', Object.assign({ sv: { speed: 'slower' } }, RECIP), true], ['exp(z^(-1.5))', POW15, true]];
@@ -96,7 +100,8 @@ const FRAMES = [['sin(log z) at the end of log\'s part', SINLOG, 0, 0.5, null, '
   ['log, 5e-7 below plane 1, the colour plane', LOG, 0, 1 - 5e-7, null, 'colour'], ['log, 5e-7 below plane 1, past the colour plane 0', LOG, 0, 1 - 5e-7, null, 'rest'],
   ['exp(sin z)+1 × 2, in copy 1\'s exp part', EXPSIN2, 0, 0.25, null, 'glide'], ['exp(sin z)+1 × 2, in copy 2\'s exp part', EXPSIN2, 0, 0.75, null, 'glide'],
   ['exp(z^(-1.5)) × 2, in copy 1\'s Möbius phase', POW152, 0, 0.25, null, 'glide'], ['exp(z^(-1.5)) × 2, in copy 2\'s Möbius phase', POW152, 0, 0.75, null, 'glide'],
-  ['(z^3 + 0.3) × 3, log: the glide on, at 0.75', CUBE3LOG, 1, 1.75, null, 'glide', [2, 0.75]]];
+  ['(z^3 + 0.3) × 3, log: the glide on, at 0.75', CUBE3LOG, 1, 1.75, null, 'glide', [2, 0.75]],
+  ['z^3 × 4, at copy 2\'s end', CUBE4, 0, 0.5, null, 'glide'], ['z^3 × 4, at copy 3\'s end', CUBE4, 0, 0.75, null, 'glide']];
 const GLIDE = '(() => { const g = __cmwSteps().glide; return g && { u: g.u, path: g.path, ops: g.ops }; })()';
 const GLOBE = '(() => { const g = __cmwSvGlobe(0, 0); return { u: g.u, path: g.path }; })()';
 const frac = (x) => x - Math.floor(x);

@@ -148,10 +148,12 @@
   // the places in step b's glide whose homotopy has ops of their own kinds (Inverse.homOps): for a
   // recognised formula (or a Repeat), first one place a sub-step, its middle, or, for a sub-step in two phases (its ops'
   // kinds at its 0.25 and 0.75 differ: z^a with Re a < 0, its power path, then its Möbius path), its first phase's
-  // middle; extra, its second phase's middle, and the end of a logarithm that ends before the glide does (its end form is
-  // its own op, which homOps draws there and in the sub-step's own 1e-6 before it, a program none of its frames has). A
-  // sub-step that is itself a recognised formula (a Repeat's copy of one) has its own sub-steps' places, by the same rules,
-  // in its part of the glide: the first of its first places is first, the others more. Else first the first half and the
+  // middle; extra, its second phase's middle, and its end where that is not the glide's and the step's ops there differ
+  // in kind from those at its last place (the step read from the glide's skeleton as the frame reads it,
+  // invHomSkeleton): a logarithm's end form is its own op, which homOps draws there and in the sub-step's own 1e-6
+  // before it, and a Repeat the chain plans as one REPT op is that op at a copy's end once the gliding copy has a head,
+  // programs none of the part's other frames has. A sub-step that is itself a recognised formula (a Repeat's copy of
+  // one) has its own sub-steps' places, by the same rules, in its part of the glide: the first of its first places is first, the others more. Else first the first half and the
   // second (z^-n's two phases), and no other place. {first, more, extra}: svInvGlides puts every glide's first places
   // before any more place, and those before any extra place
   function svGlideParts(b) {
@@ -161,6 +163,7 @@
       const h = Inverse.homOps(q, t);
       return h.ok ? h.ops.map((o) => o.kind).join() : '';
     };
+    const skel = (invHomSkeleton(0, b) || built)[b - 1], at = (t) => kinds(skel, t);
     // (the places of formula f's sub-steps, in its part of the glide, [lo, lo + w]; top: f is the step's own formula)
     const walk = (f, lo, w, top) => f.rec.built.forEach((q, i, all) => {
       const a = lo + (w * i) / all.length, d = w / all.length;
@@ -169,11 +172,11 @@
         walk(q, a, d, false);
         if (top) more.push(...first.splice(k + 1));
       } else {
-        const two = kinds(q, 0.25) !== kinds(q, 0.75);
+        const two = kinds(q, 0.25) !== kinds(q, 0.75), last = a + d * (two ? 0.75 : 0.5);
         first.push(a + d * (two ? 0.25 : 0.5));
-        if (two) extra.push(a + d * 0.75);
+        if (two) extra.push(last);
+        if (a + d < 1 - 1e-9 && at(a + d) !== at(last)) extra.push(a + d);
       }
-      if (q.def.id === 'log' && a + d < 1 - 1e-9) extra.push(a + d);
     });
     walk(built[b - 1], 0, 1, true);
     return { first, more, extra };
