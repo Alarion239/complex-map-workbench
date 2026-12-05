@@ -459,8 +459,8 @@ A glide's frame times on software GL swing by more than any tolerance, so the pe
 glide frame does is the same on every run of a build, so `ci/glide_ratchet.js` counts it and gates it, as the
 lint and layout ratchets do: it may not grow beyond `ci/glide_baseline.json`, and the baseline only goes down.
 
-- **How it measures:** over the glide scenes of `tools/glide_perf.js` (`poly`, `rat`, `def`, `defin`, `pull` and
-  `land`), with the glide's clock fixed (`__cmwSteps({ clock: 50 })`: the same frames at
+- **How it measures:** over the glide scenes of `tools/glide_perf.js` (`poly`, `rat`, `def`, `defin`, `pull`, `land`,
+  `gamma` and `zeta`), with the glide's clock fixed (`__cmwSteps({ clock: 50 })`: the same frames at
   the same places on any machine), render-ahead held live, the colour layer at full resolution and the background jobs
   held during the measured glides. `tools/glide_kit.js`'s `WORK` counts each frame on the move: WebGL draws, vertices,
   the pixels the draws' viewports cover, draws that cover the whole drawing buffer, uniform calls, and per GPU-layer pass
