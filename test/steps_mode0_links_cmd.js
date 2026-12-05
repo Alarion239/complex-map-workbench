@@ -60,7 +60,8 @@ const open = async (st) => {
   await adopted();
 };
 const custom = (expr) => ({ type: 'custom', params: { expr, cut: 180 }, on: true });
-const inj = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${LINK_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') });
+const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'lib', 'late_links_kit.js'));
+const inj = await installLateLinks(send, LINK_MS);
 try {
   await view(1440, 900, false, false);
 
