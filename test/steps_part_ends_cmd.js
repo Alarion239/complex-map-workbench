@@ -1,6 +1,6 @@
 // A glide frame at the end of one of its parts draws with an inverse program the warm-up at rest made ready (the jobs make
 // each glide ready at the middle of each part, svGlideParts), so it links none on the spot (#3008). Every page of the suite
-// has its links land LINK_MS late (test/lib/late_links.js, as on a GPU machine), and a page script records each program
+// has its links land LINK_MS late (test/lib/late_links_kit.js, as on a GPU machine), and a page script records each program
 // linked: whether it is an inverse program and whether the render-ahead probe's frames asked for it (svAheadDraw on the
 // stack). The legs:
 // - the default example (strip, exp, Möbius) on the globe, then on the plane, Inside regions, its warm-up done: the thread
@@ -45,7 +45,8 @@ const SINLOG = { v3: true, v4: true, nextId: 50, focus: 0, sheets: false, steps:
   shapes: [{ id: 's1', kind: 'disc', c: [1.5, 0.5], r: 0.4, ci: 0, visible: true }] };
 // [the leg's name, its saved state, whether its probe must end done]
 const PROBES = [['exp(sin z)', EXPSIN(false), true], ['exp(sin z) with a disc staged on plane 1', EXPSIN(true), false], ['sin(log z)', SINLOG, true]];
-const inj = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${LINK_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') + '\n' + RECORD });
+const { lateLinksSource } = process.mainModule.require(path.join(DIR, '..', 'lib', 'late_links_kit.js'));
+const inj = await send('Page.addScriptToEvaluateOnNewDocument', { source: lateLinksSource(LINK_MS) + '\n' + RECORD });
 try {
   await view(1200, 800, false, false);
   ok(`${DEF_EX}: the example is found`, names.indexOf(DEF_EX) >= 0, names.length);
