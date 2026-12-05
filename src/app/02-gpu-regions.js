@@ -663,15 +663,18 @@
   // SPEC 8.1: why shape s (drawn forward for role under the normalised map m) needs a SphereMesh, or null (role SV: the
   // steps view's carried colour in the left pane, its fix-ups r.fix.SV); linkOf: the map whose programs a 'linking'
   // mesh stands in for, when not m's (a glide frame's, whose stand-in is m's mesh at an end of the glide)
+  // whether the programs the live carried mesh draws map m with are still linking (GLR.carryState, which starts them
+  // and marks the frame pending), on the panes alone, as smNeed's area rule
+  const smCarryLinking = (m) => !offRender && GLR.carryState(m) === 'pending';
   function smNeed(s, r, role, m, linkOf) {
     if (!smOn() || s._err || kindType(s) !== 'area' || (role !== 'R' && role !== 'L' && role !== 'SV')) return null;
     if (!offRender && (m.mode || 0) === 0 && !isIdentMap(m) && GLR.bareMs && GLR.bareMs(linkOf || m) > SM_LINKING_MS) return 'linking';
     // (the steps view's still map with no inverse plan: no sheet key the mesher could keep its layers by, as the GPU
     // orders them, so the live carried mesh draws it, the mesh its glides end on, once the programs it draws with have
-    // linked (GLR.carryState, which starts them): until then the stand-in, as for the area programs above; SV.restPre
-    // 1, a test hook's, pre-maps it)
+    // linked (smCarryLinking): until then the stand-in, as for the area programs above; SV.restPre 1, a test hook's,
+    // pre-maps it)
     if (role === 'SV' && SV.restPre !== 1 && (m.mode || 0) === 0 && !smKeyOf(m)) {
-      return GLR.carryState(m) === 'pending' ? 'linking' : null;
+      return smCarryLinking(m) ? 'linking' : null;
     }
     if ((m.mode || 0) !== 0) {
       // a homotopy frame: only when the shape is drawn forward at an end of the step
