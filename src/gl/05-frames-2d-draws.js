@@ -704,11 +704,11 @@
   // (carryProgs) is linked for this chain and map mode, not an earlier version's or the start's that program() stands
   // in with; 'error' when one cannot link; else 'pending'. Asking starts the programs not yet started, as a draw does,
   // and a frame that waits on them is drawn again when they land (as program() has it); a renderer that links at once
-  // has them linked here
-  function carryState(map, globe) {
+  // has them linked here. carry: the frame's carry style, whose Cauchy data picks those variants (carryPrep's)
+  function carryState(map, globe, carry = null) {
     if (!ok || lost || !cur.info) return 'error';
     let state = 'ready';
-    for (const name of carryProgs(map, globe)) {
+    for (const name of carryProgs(map, globe, false, carryCauchyOn(carry))) {
       if (!DEFS[name] || getProg(name, cur, true, map)) continue;
       const e = progs.get(progId(name, cur, map));
       if (e && e.state === 'error') return 'error';
