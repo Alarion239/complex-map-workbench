@@ -1503,10 +1503,12 @@ void main() {
   };
   // the cut fill's mask: REGION_VS's own option's fragments, drawn into the depth alone (no colour) before the fill's
   // colour program draws the same triangles with the depth test EQUAL. A fragment of a torn triangle (vTorn) is kept
-  // only where the map sends its own source point vP, within vWTol of the place vW drawn, so the seam where a triangle
-  // torn across a cut meets the other side is the cut's image, pixel for pixel; the depth, the sheet key of the
-  // fragment's source point, then lets the colour program draw only the fragment kept in front. One chain (mapPoint),
-  // none of the colour's: a fragment stage with two inlined chains links many times slower
+  // only where the map sends its own source point vP, or one of four points a quarter pixel off it each way (by vP's
+  // and vW's rates across the pixel), within vWTol of the place vW drawn there: the seam where a triangle torn across
+  // a cut meets the other side is the cut's image, and a pixel the cut's image crosses is drawn when any of the five
+  // lands on this side, as the exact frame covers it in part (the image's boundary against paper); the depth, the sheet
+  // key of the fragment's source point, then lets the colour program draw only the fragment kept in front. One chain
+  // (mapPoint), none of the colour's: a fragment stage with two inlined chains links many times slower
   // (key: the depth is the sheet key of the fragment's source point, as CARRY_FS's with a key, for the carried colour's
   // layers: GLR.carryLayers)
   const CARRY_MASK_FS = (key) => `
@@ -1514,10 +1516,10 @@ ${key ? PRE_KEY_DECL + PRE_KEY_RES : ''}centroid in vec2 vP; in vec2 vPk; in vec
 flat in float vWTol; flat in float vTorn;
 out vec4 o;
 void main() {
-  if (vTorn > 0.5) {
-    vec2 dw = mapPoint(vP) - vW;
-    if (!(abs(dw.x) <= vWTol && abs(dw.y) <= vWTol)) discard;
-  }
+  vec2 px = dFdx(vP), py = dFdy(vP), wx = dFdx(vW), wy = dFdy(vW);
+  bool on = vTorn < 0.5;
+  for (int i = 0; i < 5 && !on; i++) { vec2 f = i == 0 ? vec2(0.0) : 0.5 * vec2(float((i - 1) & 1), float((i - 1) >> 1)) - 0.25, d = mapPoint(vP + px * f.x + py * f.y) - vW - wx * f.x - wy * f.y; on = abs(d.x) <= vWTol && abs(d.y) <= vWTol; }
+  if (!on) discard;
 ${key ? '  vec2 sa = vPk;\n' + PRE_KEY : ''}  o = vec4(0.0);
 }
 `;
