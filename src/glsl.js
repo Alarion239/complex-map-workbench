@@ -1164,7 +1164,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
         const sg = extra.sg;
         return { h: `${T0}return cinv(cx_tanhS(cx_atanhS(cinv(z)) * (1.0 - 0.5 * t) - vec2(0.0, ${sg.x} < 0.0 ? CX_HALF_PI * t : 0.0)));`, write() {} };
       }
-      case 'exp': return { h: 'if (t < 1e-6) return z;\n  return cx_expm1(z * t) * (1.0 / t) + vec2(t, 0.0);', write() {} };
+      case 'exp': return { h: `if (t < ${Funcs.EXP_T0}) return z;\n  return cx_expm1(z * t) * (1.0 / t) + vec2(t, 0.0);`, write() {} };
       case 'log': {
         const c = extra.cut;
         return {
@@ -1361,7 +1361,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
       case 'exp':
         return {
           sig: [type], f: 'return cexp(z);',
-          h: 'if (t < 1e-6) return z;\n  return cx_expm1(z * t) * (1.0 / t) + vec2(t, 0.0);', write() {},
+          h: `if (t < ${Funcs.EXP_T0}) return z;\n  return cx_expm1(z * t) * (1.0 / t) + vec2(t, 0.0);`, write() {},
         };
       case 'log': {
         const cut = A.cell();

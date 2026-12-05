@@ -2076,9 +2076,9 @@ const Inverse = (() => {
       return { ok: true, ops: [aff(ONE, neg(nd.c)), opRootPow(sv, PI, 0, (z) => CX.pow(z, sv, PI, 0)), aff(exp(scale(nd.la, t)), scale(nd.c, 1 - t))] };
     }
     // the exponential's zoom (e^{tz} - 1)/t + t: e^u - 1 between two affine maps (EXPM1), with no offset of order 1/t, which
-    // would round the first frames' points to cells in float32
+    // would round the first frames' points to cells in float32; z itself below NatPaths.EXP_T0 (t_inverse checks that)
     if (id === 'exp' || (nat && nat.kind === 'exp')) {
-      if (t < 1e-6) return { ok: true, ops: [] };
+      if (t < 1e-7) return { ok: true, ops: [] };
       return { ok: true, ops: [aff(T, ZERO), opExpm1(), aff(C(1 / t, 0), T)] };
     }
     if (nat && nat.kind === 'zoom' && ['sin', 'sinh', 'tan', 'tanh', 'arcsin', 'arsinh', 'arctan', 'artanh'].includes(nat.fn)) {

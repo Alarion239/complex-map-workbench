@@ -10,22 +10,32 @@
 // - Play from plane 0 of the default page once ready reads true (#3072): it links no inverse program (GLR.profile(),
 //   ?glprof), the glides to the last plane and the planes it lands on having been counted; and › pressed on a cold page
 //   waits for its own glide and landing alone (svReady's G): its glide starts while Play's gauge is not yet full;
+// - ‹ from plane 1 of four once ready reads true: the glide back is made ready before Play's later glides fill the jobs'
+//   cap, so it links no inverse program;
 // - a page opened parked on plane 1, an example loaded (its view puts the thread on plane 0), its warm-up done there, then
 //   the thread taken to plane 1: the warm-up of plane 1's glides starts on arriving, and ready reads true;
 // - on a fresh page whose links land LATE_MS late (test/lib/late_links.js): ▶ pressed on plane 0 as soon as the page is
 //   up waits while the chain's programs link, and then the glide's inverse programs, which together take longer than a
 //   warm-up's tries would last if each try spent on a pending link counted; ready never reads false for READY_AFTER_MS
-//   with no link pending (watched in the page every animation frame), it reads true, and the glide starts, with no Retry.
+//   with no link pending (watched in the page every animation frame), it reads true, and the glide starts, with no
+//   Retry; a control on a ready page holds its ready flag false and checks that this assertion then fails.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const GO_LAST = 99, VIEW_W = 1440, VIEW_H = 900, LOAD_MS = 30000, READY_MS = 60000;
 const LATE_MS = 40000, READY_AFTER_MS = 10000, PLAY_MS = 120000;
+const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'lib', 'late_links_kit.js'));
 await view(VIEW_W, VIEW_H, false);
 const ns = 'svi' + Date.now();
 await load(ns, {});
 await ev('(__cmwExample(1), 1)');
 const base = await ev('location.origin');
 const up = 'typeof __cmwSteps === "function" && typeof GLR === "object" && GLR.ok && __cmwSteps().on';
+// the late-links row's watch and wait, and its assertion, which the control below runs too: in the page, every
+// animation frame, the longest time ready read false with no link pending, and when it first read true (readyAt); the
+// wait stamps readyAt as well, from the page's own ready flag read in that same evaluate
+const quietWatch = (q) => `(() => { const q = window.${q} = { since: 0, longest: 0, readyAt: 0 }; const t = () => { const now = performance.now(), rd = __cmwSteps().ready.ready; if (rd) { if (!q.readyAt) q.readyAt = now; q.since = 0; } else if (GLR.pendingLinks === 0) { if (!q.since) q.since = now; q.longest = Math.max(q.longest, now - q.since); } else q.since = 0; if (!q.readyAt) requestAnimationFrame(t); }; requestAnimationFrame(t); return 1; })()`;
+const readyWait = (q, max) => settled({ max, only: true, until: `(__cmwSteps().ready.ready === true && (window.${q}.readyAt ||= performance.now())) || window.${q}.longest > ${READY_AFTER_MS}` });
+const readsReady = (wait, q) => wait.ok && q.readyAt > 0 && q.longest <= READY_AFTER_MS;
 await nav(`${base}/test.html?ns=${ns}&view=steps`);
 await settled({ max: LOAD_MS, until: up });
 await ev(`(__cmwSteps({ go: ${GO_LAST}, now: true }), 1)`);
@@ -36,6 +46,16 @@ const inv = rel.ready && rel.ready.parts && rel.ready.parts.inverse, P = rel.pla
 ok('the gauge counts the press\'s glides\' inverse programs', inv && inv.total > 0 && rel.glides.length > 0, rel);
 ok('on the last plane every glide counted is the glide into it', rel.glides.every(([b]) => b === P[j]), rel);
 ok('ready: every one of them linked', inv && inv.done === inv.total, inv);
+// control for the late-links row's wait: with the page's ready flag held false (__cmwSteps wrapped), the wait never
+// stamps readyAt and the row's assertion fails; let go, the same wait stamps it and the assertion holds
+await ev('(() => { const real = window.__sviReal = __cmwSteps; window.__sviHold = true; window.__cmwSteps = (o) => { const s = real(o); return window.__sviHold ? new Proxy(s, { get: (t, k) => (k === "ready" ? { ...t.ready, ready: false } : t[k]) }) : s; }; return 1; })()');
+await ev(quietWatch('__sviHoldQ'));
+const heldWait = await readyWait('__sviHoldQ', 3000), heldQ = await ev('({ ...window.__sviHoldQ })');
+await ev('(window.__sviHold = false, 1)');
+const letWait = await readyWait('__sviHoldQ', READY_MS), letQ = await ev('({ ...window.__sviHoldQ })');
+await ev('(window.__cmwSteps = window.__sviReal, 1)');
+info.held = { heldWait, heldQ, letWait, letQ };
+ok('ready held false (control): the late-links wait stamps no readyAt and its assertion fails; let go, it holds', !readsReady(heldWait, heldQ) && heldQ.readyAt === 0 && readsReady(letWait, letQ), info.held);
 await ev('(__cmwSteps({ surf: "land" }), 1)');
 const land = await ev('__cmwSteps().ready.parts.inverse');
 ok('Landscape: the gauge has no inverse programs', land && land.total === 0, land);
@@ -83,11 +103,12 @@ await settled({ max: LOAD_MS, until: up });
 await ev('(__cmwSteps({ go: 0, now: true }), 1)');
 const full = await settled({ max: READY_MS, only: true, until: '__cmwSteps().ready.ready === true' });
 const nPlanes = await ev('__cmwSteps().planes.length'), pressAt = await ev('performance.now()');
+const atPress = await ev('(() => { const q = __cmwSteps(); return { planes: q.planes, glides: q.invGlides, inv: q.ready.parts.inverse }; })()');
 await ev(`(__cmwSteps({ go: ${GO_LAST} }), 1)`);
 const played = await settled({ max: PLAY_MS, only: true, until: `!__cmwSteps().moving && __cmwSteps().x === ${nPlanes - 1}` });
-const linked = await ev(`GLR.profile().filter((x) => x.inv && x.t0 > ${pressAt}).map((x) => x.key)`);
+const linked = await ev(`GLR.profile().filter((x) => x.inv && x.t0 > ${pressAt}).map((x) => x.key)`), linkedAt = await ev(`GLR.profile().filter((x) => x.inv).map((x) => [Math.round(x.t0 - ${pressAt}), Math.round(x.ms), x.fs])`);
 const before = await ev(`GLR.profile().filter((x) => x.inv && x.t0 <= ${pressAt}).length`);
-info.play = { full, played, nPlanes, linked, before };
+info.play = { full, played, nPlanes, linked, linkedAt, before, atPress };
 ok('Play from plane 0 once ready reads true: inverse programs were linked before the press (control)', before > 0, info.play);
 ok('Play from plane 0 once ready reads true links no inverse program', full.ok && played.ok && nPlanes >= 3 && linked.length === 0, info.play);
 // › pressed on a cold page as soon as it is up: the press waits for its own glide and the plane it lands on, not for
@@ -100,28 +121,43 @@ const stepped = await settled({ max: PLAY_MS, only: true, until: 'window.__sviNe
 const atMotion = await ev('window.__sviNext.inv');
 info.next = { stepped, atMotion };
 ok('› on a cold page starts its glide before Play\'s later glides\' programs have linked', stepped.ok && !!atMotion && atMotion.total > 0 && atMotion.done < atMotion.total, info.next);
+// ‹ from a middle plane with two planes ahead (the default page with a Möbius step added: four planes, on plane 1) once
+// ready reads true: Play's glides ahead fill the jobs' cap, and the glide back, which ‹ plays, is still counted and
+// linked before the press, so none links after it
+await nav(`${base}/test.html?ns=${ns}b&view=steps&glprof`);
+await settled({ max: LOAD_MS, until: up });
+await ev("(__cmwAddStep('mobius', {}), 1)");
+await settled({ max: READY_MS, only: true, until: '__cmwSteps().planes.length >= 4' });
+await ev('(__cmwSteps({ go: 1, now: true }), 1)');
+const midReady = await settled({ max: READY_MS, only: true, until: '__cmwSteps().x === 1 && __cmwSteps().ready.ready === true' });
+const midPlanes = await ev('__cmwSteps().planes.length'), backAt = await ev('performance.now()');
+await ev('(__cmwSteps({ go: 0 }), 1)');
+const wentBack = await settled({ max: PLAY_MS, only: true, until: '!__cmwSteps().moving && __cmwSteps().x === 0' });
+const backLinked = await ev(`GLR.profile().filter((x) => x.inv && x.t0 > ${backAt}).map((x) => x.key)`);
+info.back = { midReady, midPlanes, wentBack, backLinked };
+ok('‹ from plane 1 with two planes ahead once ready reads true links no inverse program', midReady.ok && wentBack.ok && midPlanes >= 4 && backLinked.length === 0, info.back);
 let exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
 // links that land late: ▶ waits for the chain's programs and the glide's inverse programs, and starts once they have landed
-const inj = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${LATE_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') });
+const inj = await installLateLinks(send, LATE_MS);
 try {
   await nav(`${base}/test.html?ns=${ns}&view=steps`);
   await settled({ max: LOAD_MS, only: true, until: up });
   await ev('(__cmwSteps({ go: 0, now: true }), __cmwSteps({ play: true }), 1)');
-  // (in the page, every animation frame: the longest time ready read false with no link pending, and when it first read true)
-  await ev(`(() => { const q = window.__sviQuiet = { since: 0, longest: 0, readyAt: 0 }; const t = () => { const now = performance.now(), rd = __cmwSteps().ready.ready; if (rd) { if (!q.readyAt) q.readyAt = now; q.since = 0; } else if (GLR.pendingLinks === 0) { if (!q.since) q.since = now; q.longest = Math.max(q.longest, now - q.since); } else q.since = 0; if (!q.readyAt) requestAnimationFrame(t); }; requestAnimationFrame(t); return 1; })()`);
+  await ev(quietWatch('__sviQuiet'));
   const held = await settled({ max: READY_MS, only: true, until: '__cmwSteps().ready.parts.inverse && __cmwSteps().ready.parts.inverse.total > 0 && GLR.pendingLinks > 0' });
   const pressed = await ev('(() => { const s = __cmwSteps(); return { inverse: s.ready.parts.inverse, pending: GLR.pendingLinks, x: s.x, waiting: s.moving && !s.play }; })()');
   ok(`links ${LATE_MS} ms late: ▶ waits while the programs link`, held.ok && pressed.inverse.done < pressed.inverse.total && pressed.x === 0 && pressed.waiting, pressed);
   // (the chain's programs land first, and the glide's inverse programs, asked for once the rest is ready, after them; a
-  // program a frame asks for after a landing links LATE_MS more)
-  const ready = await settled({ max: 3 * LATE_MS + PLAY_MS, only: true, until: `__cmwSteps().ready.ready === true || window.__sviQuiet.longest > ${READY_AFTER_MS}` });
-  // (quiet.readyAt: the first frame ready read true; the glide may start at once, and the glides of the next plane link)
+  // program a frame asks for after a landing links LATE_MS more. A landing shows only when a status poll asks for it,
+  // and svReady's poll in this wait may be the first: the wait stamps readyAt then, as the frame's poll does)
+  const ready = await readyWait('__sviQuiet', 3 * LATE_MS + PLAY_MS);
+  // (quiet.readyAt: the first poll that read ready true; the glide may start at once, and the next plane's glides link)
   const after = await ev('(() => { const s = __cmwSteps(); return { ready: s.ready, quiet: window.__sviQuiet, pending: GLR.pendingLinks, links: window.__lateLinks }; })()');
-  ok(`links ${LATE_MS} ms late: ready never reads false for ${READY_AFTER_MS} ms with no link pending, and reads true`, ready.ok && after.quiet.readyAt > 0 && after.quiet.longest <= READY_AFTER_MS, after);
+  ok(`links ${LATE_MS} ms late: ready never reads false for ${READY_AFTER_MS} ms with no link pending, and reads true`, readsReady(ready, after.quiet), after);
   const went = await settled({ max: PLAY_MS, only: true, until: '__cmwSteps().x > 0' });
   const fin = await ev('(() => { const s = __cmwSteps(); return { x: s.x, play: s.play }; })()');
   ok(`links ${LATE_MS} ms late: the glide pressed for starts, with no Retry`, went.ok && fin.x > 0, fin);
-  info.late = { pressed, after, fin };
+  info.late = { pressed, wait: ready, after, fin };
   exc = exc.concat((await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || '')));
 } finally {
   await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: inj.identifier });
