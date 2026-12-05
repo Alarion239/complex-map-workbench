@@ -337,7 +337,7 @@
   // the moment the gate opens
   let CARRY_TMP_MS = 30000, carryTmpT = 0, carryHeld = false;
   function freeStaleTmp(now, need = 0) {
-    const pressed = cacheBytes + need > CACHE_BYTES;
+    const pressed = cacheOver(need);
     for (const e of [...tmpAll]) {
       if (e.carry && !pressed ? !carryHeld && now - carryTmpT > CARRY_TMP_MS : now - e.t > 1000) freeTmp(e);
     }

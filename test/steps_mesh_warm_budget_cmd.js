@@ -1,0 +1,67 @@
+// The steps view's warm jobs and the map cache's budget (#3161): at rest, the jobs draw the frames the carried meshes
+// draw, a glide's (svMeshWarm) and a plane's at rest (svRestWarmDraw), which make the carried colour's scratch entries
+// (GLR.carryTmp). Over the cache's budget, the scratch sweep frees those entries a second after their last draw
+// (freeStaleTmp), so a warm draw then would make again what the sweep has just freed. On the Mountain King, Everywhere,
+// at rest on plane 0 with its jobs done:
+// - the colour plane changed (each glide's frame another key, svMeshDrawn), under the budget: the jobs draw the meshes'
+//   glide frames (GL draws with svMeshWarm on the stack; control);
+// - the budget squeezed to 1 byte, and the sweep's frees done (GLR.carryTmp.n 0); the colour plane changed again: the
+//   jobs make no carried scratch texture (createTexture with glideRevWarmJob and the carry's carryPrep on the stack),
+//   and they still end.
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
+// Prints {pass, fails, info}.
+const fails = [], info = {};
+const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
+const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+const JOBS_MS = 120000, SWEEP_MS = 20000;
+await view(1200, 800, false, false);
+const names = exampleNames();
+// the calls of the named methods of WebGL2's prototype whose stack holds every one of the frames named, kept in the
+// page as window[into]: each a line "name at < ... <" of the stack's first frames
+const watch = (methods, frames, into) => ev(`(() => {
+  const o = WebGL2RenderingContext.prototype, A = window[${JSON.stringify(into)}] = [];
+  for (const name of ${JSON.stringify(methods)}) {
+    const f = o[name];
+    o[name] = function (...a) { const st = new Error().stack || ''; if (${JSON.stringify(frames)}.every((k) => st.includes(k))) A.push(name + ' ' + st.split('\\n').slice(2, 9).map((l) => l.trim()).join(' < ')); return f.apply(this, a); };
+  }
+  return 1;
+})()`);
+// the jobs queued again for colour plane k and ended (__cmwSteps().invWarm: the warm key the page's, no job left)
+const jobsFor = async (k) => {
+  await ev(`__cmwSteps({ T: ${k} }), 1`);
+  await settled({ max: 5000, panes: false, until: `__cmwSteps().T === ${k}` });
+  return settled({ max: JOBS_MS, panes: false, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready' });
+};
+const ex = names.indexOf('In the Hall of the Mountain King');
+ok('the Mountain King example is found', ex >= 0, names.length);
+await go(`http://localhost:${PORT}/test.html?view=steps&ns=mwb${Date.now()}`);
+await settled({ max: 30000, until: 'typeof __cmwExample === "function" && typeof __cmwSteps === "function" && !!window.GLR' });
+await ev(`__cmwExample(${ex}); 1`);
+await adopted();
+await settled({ max: 30000, panes: false });
+await ev(`__cmwSteps(${JSON.stringify({ scope: 'all', surf: 'plane', go: 0, now: true })}); 1`);
+const rest = await settled({ max: JOBS_MS, panes: false, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready' });
+const planes = await ev('__cmwSteps().planes'), T0 = await ev('__cmwSteps().T');
+info.start = { rest: rest.ok, planes, T: T0 };
+ok('plane 0 rests with its jobs done', rest.ok && Array.isArray(planes) && planes.length >= 3, info.start);
+await watch(['drawArrays', 'drawArraysInstanced', 'drawElements', 'drawElementsInstanced'], ['svMeshWarm'], '__mwDraws');
+await watch(['createTexture'], ['glideRevWarmJob', 'carryPrep'], '__mwMade');
+// ---- under the budget: the warm job draws the meshes' frames (control) ----
+const k1 = planes.find((p) => p !== T0), k2 = planes.find((p) => p !== T0 && p !== k1);
+const under = await jobsFor(k1);
+const draws = await ev('window.__mwDraws.length'), made1 = await ev('window.__mwMade.length');
+info['under the budget'] = { T: k1, jobs: under.ok, draws, made: made1, carryTmp: await ev('GLR.carryTmp') };
+ok('under the budget: the colour plane changed, the jobs draw the carried meshes\' glide frames (control)', under.ok && draws > 0, info['under the budget']);
+// ---- over the budget: the sweep's frees done, the warm job makes nothing again ----
+const budget = await ev('GLR.cacheBudget');
+await ev('GLR.cacheBudget = 1, 1');
+const swept = await settled({ max: SWEEP_MS, panes: false, until: 'GLR.carryTmp.n === 0' });
+await ev('window.__mwMade.length = 0, window.__mwDraws.length = 0, 1');
+const over = await jobsFor(k2);
+const made2 = await ev('window.__mwMade.slice(0, 4)'), n2 = await ev('window.__mwMade.length'), draws2 = await ev('window.__mwDraws.length');
+await ev(`GLR.cacheBudget = ${budget}, 1`);
+info['over the budget'] = { T: k2, swept: swept.ok, jobs: over.ok, made: n2, first: made2, draws: draws2, carryTmp: await ev('GLR.carryTmp') };
+ok('over the budget: the sweep frees the carried scratch entries (control)', swept.ok, info['over the budget']);
+ok('over the budget: the colour plane changed, the jobs end', over.ok, info['over the budget']);
+ok('over the budget: the jobs make no carried scratch texture (what the sweep freed is not made again)', n2 === 0, info['over the budget']);
+return { pass: fails.length === 0, fails, info };

@@ -1433,6 +1433,9 @@ float wabs(vec2 w) {
   const cacheAll = new Map();              // entry -> true, least recently used first
   const tmpAll = new Set();                // scratch evaluations (tmpEntry); counted in cacheBytes
   let cacheBytes = 0;
+  // the cache is over its budget with need bytes more (the scratch sweep, freeStaleTmp, then frees the steps view's
+  // carried entries a second after their last draw)
+  const cacheOver = (need = 0) => cacheBytes + need > CACHE_BYTES;
   function freeEntry(e) {
     if (!e) return;
     if (cacheAll.delete(e)) cacheBytes -= e.bytes;
@@ -1540,9 +1543,9 @@ float wabs(vec2 w) {
     const bytes = W * H * 8;
     while (c.size >= (bytes > BIG_ENTRY ? 2 : CACHE_MAX)) freeEntry(c.values().next().value);
     const now = performance.now();
-    if (cacheBytes + bytes > CACHE_BYTES) freeStaleTmp(now, bytes);
+    if (cacheOver(bytes)) freeStaleTmp(now, bytes);
     for (const e0 of [...cacheAll.keys()]) {
-      if (cacheBytes + bytes <= CACHE_BYTES) break;
+      if (!cacheOver(bytes)) break;
       if (now - e0.t > 250) freeEntry(e0);
     }
     const e = { tex: floatTex(), W, H, P: tpl.P, bytes, res, key, t: now, ck: cacheKey, L, chk: P.ch.key, over: overIn(P.ch, mapIn(P, map)) };
@@ -1589,7 +1592,7 @@ float wabs(vec2 w) {
     if (alloc) {
       if (e) freeTmp(e);
       e = { tex: floatTex(), W, H, P: tpl.P, bytes: W * H * 8, res, slot, key: '', t: now };
-      if (cacheBytes + e.bytes > CACHE_BYTES) freeStaleTmp(now, e.bytes);
+      if (cacheOver(e.bytes)) freeStaleTmp(now, e.bytes);
       res.tmp.set(slot, e); tmpAll.add(e); cacheBytes += e.bytes;
     }
     e.key = key; e.over = overIn(P.ch, mapIn(P, map));
