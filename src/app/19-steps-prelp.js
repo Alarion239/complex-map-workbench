@@ -323,36 +323,57 @@
     };
     const near = (tri) => tri.some(past)
       && lps.some(({ lp }) => tri.every((p) => !past(p) || within(p, lp)) && !svLpBand(lp, tri, k));
-    // (a grid that holds its disc and the whole turn, L.inner, holds a part within its r2 of c (svLpHolds): it holds
-    // each part past clipWin of the triangle (ax, ay), (bx, by), (dx, dy) when its corners past clipWin and the points
-    // where its edges cross clipWin's lines all lie within r2 of c, and the triangle is clear of the grid's band:
-    // svLpPast's parts, without making them, in plain numbers, as it runs for each cell of the ring)
+    // (a grid that holds its disc and the whole turn, L.inner, holds a part within its r2 of c (svLpHolds). The
+    // parts past clipWin of the triangle (ax, ay), (bx, by), (dx, dy) (svLpPast's, one a side of it) have for
+    // vertices its corners on or past clipWin's lines and the points where its edges cross them: when one such grid
+    // has each of those within its r2 of c and their box clear of its band (svLpBand, at the farthest of them from
+    // c), it holds each part, and beside answers 1, in plain numbers, as it runs for each cell of the ring; 2 when a
+    // grid has the corners past clipWin within its r2 (near's test) but not the rest, which the parts then settle;
+    // else 0)
     const holes = lps.map((x) => x.lp).filter((L) => L.inner && L.t1 - L.t0 > 2 * Math.PI - 1e-3);
     const wholeOnly = holes.length === lps.length;
     const out = (x, y) => x < w.x0 || x > w.x1 || y < w.y0 || y > w.y1;
-    const inR = (x, y, L) => (x - L.c[0]) ** 2 + (y - L.c[1]) ** 2 <= L.r2 * L.r2;
+    const onOut = (x, y) => x <= w.x0 || x >= w.x1 || y <= w.y0 || y >= w.y1;
     const lines = [[0, w.x0], [0, w.x1], [1, w.y0], [1, w.y1]];
-    const cuts = (px, py, qx, qy, L) => {
-      for (const [ax, at] of lines) {
-        const da = (ax ? py : px) - at, db = (ax ? qy : qx) - at;
-        if (da * db < 0 && !inR(px + (da / (da - db)) * (qx - px), py + (da / (da - db)) * (qy - py), L)) return false;
+    // (of the cell in xs, ys: the vertices' box [x0, x1, y0, y1] and their farthest squared distance from L's c, into
+    // vb; false when one lies past r2)
+    const xs = [0, 0, 0], ys = [0, 0, 0], vb = [0, 0, 0, 0, 0];
+    const verts = (L) => {
+      const cx = L.c[0], cy = L.c[1], r2 = L.r2 * L.r2;
+      vb[0] = vb[2] = Infinity; vb[1] = vb[3] = -Infinity; vb[4] = 0;
+      const add = (x, y) => {
+        const d2 = (x - cx) ** 2 + (y - cy) ** 2;
+        if (d2 > r2) return false;
+        vb[0] = Math.min(vb[0], x); vb[1] = Math.max(vb[1], x); vb[2] = Math.min(vb[2], y); vb[3] = Math.max(vb[3], y);
+        vb[4] = Math.max(vb[4], d2);
+        return true;
+      };
+      for (let i = 0; i < 3; i++) {
+        const px = xs[i], py = ys[i], qx = xs[(i + 1) % 3], qy = ys[(i + 1) % 3];
+        if (onOut(px, py) && !add(px, py)) return false;
+        for (const [ax, at] of lines) {
+          const da = (ax ? py : px) - at, db = (ax ? qy : qx) - at, s = da / (da - db);
+          if (da * db < 0 && !add(px + s * (qx - px), py + s * (qy - py))) return false;
+        }
       }
       return true;
     };
     const beside = (ax, ay, bx, by, dx, dy) => {
       const pa = out(ax, ay), pb = out(bx, by), pd = out(dx, dy);
-      if (!pa && !pb && !pd) return false;
+      if (!pa && !pb && !pd) return 0;
+      xs[0] = ax; xs[1] = bx; xs[2] = dx; ys[0] = ay; ys[1] = by; ys[2] = dy;
+      let some = 0;
       for (const L of holes) {
-        if ((pa && !inR(ax, ay, L)) || (pb && !inR(bx, by, L)) || (pd && !inR(dx, dy, L))) continue;
-        if (!cuts(ax, ay, bx, by, L) || !cuts(bx, by, dx, dy, L) || !cuts(dx, dy, ax, ay, L)) continue;
-        if (!kw) return true;
-        const cx = L.c[0], cy = L.c[1];
-        const d2 = Math.max((ax - cx) ** 2 + (ay - cy) ** 2, (bx - cx) ** 2 + (by - cy) ** 2, (dx - cx) ** 2 + (dy - cy) ** 2);
-        const m = svLpBandM(L, Math.sqrt(d2), k);
-        if (Math.max(ax, bx, dx) < kw.x0 - m || Math.min(ax, bx, dx) > kw.x1 + m) return true;
-        if (Math.max(ay, by, dy) < kw.y0 - m || Math.min(ay, by, dy) > kw.y1 + m) return true;
+        const cx = L.c[0], cy = L.c[1], r2 = L.r2 * L.r2;
+        const inR = (x, y) => (x - cx) ** 2 + (y - cy) ** 2 <= r2;
+        if ((pa && !inR(ax, ay)) || (pb && !inR(bx, by)) || (pd && !inR(dx, dy))) continue;
+        some = 2;
+        if (!verts(L)) continue;
+        if (!kw) return 1;
+        const m = svLpBandM(L, Math.sqrt(vb[4]), k);
+        if (vb[1] < kw.x0 - m || vb[0] > kw.x1 + m || vb[3] < kw.y0 - m || vb[2] > kw.y1 + m) return 1;
       }
-      return false;
+      return some;
     };
     const off = (part) => {
       const n = part.length, cx = part.reduce((t, p) => t + p[0], 0) / n, cy = part.reduce((t, p) => t + p[1], 0) / n, pts = [[cx, cy]];
@@ -362,8 +383,9 @@
     const P = svAllSkip(r, 'lpRing', [r.meshKey, svPreKey(g, q, v, pane.w, pane.h, src), lps.map((x) => x.id).join(';'), kw ? [kw.x0, kw.x1, kw.y0, kw.y1, k.R].join(',') : ''].join('|'), fx, (ax, ay, bx, by, dx, dy) => {
       const tri = [[ax, ay], [bx, by], [dx, dy]];
       if (!about(tri)) {
-        if (beside(ax, ay, bx, by, dx, dy)) return true;
-        return !wholeOnly && near(tri) && svLpPast(tri, (part) => svLpHeld(lps, part, k));
+        const s = beside(ax, ay, bx, by, dx, dy);
+        if (s === 1) return true;
+        return (s === 2 || !wholeOnly) && near(tri) && svLpPast(tri, (part) => svLpHeld(lps, part, k));
       }
       return svLpPast(tri, (part) => svLpHeld(lps, part, k) || off(part));
     });
