@@ -1125,7 +1125,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     return 'drawn';
   }
   let invDraws = 0, invHalfDraws = 0, invAltUsed = false, invGlobeSc = 0, invGlobeScPx = 0;
-  // one pixel of the inverse program e into the current target (full resolution, or half: the half target), alpha 0
+  // one pixel of the inverse program e into the current target (full resolution, or half: the half target, drawn twice,
+  // blended as a half-resolution frame and unblended as a coarse mask's draw, coarseBind: two pipelines), alpha 0
   function warmDraw(e, half) {
     if (half) { gl.bindFramebuffer(gl.FRAMEBUFFER, halfTarget(Math.max(1, halfW), Math.max(1, halfH))); gl.viewport(0, 0, 1, 1); }
     gl.useProgram(e.p);
@@ -1134,7 +1135,10 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // a globe program draws the globe's vertex layout (the pipeline includes it): one triangle, uMVP still 0, so
     // nothing is rasterised
     if (e.name === 'invS') { const g = sphere(); gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, 3, gl.UNSIGNED_INT, 0); }
-    else { gl.bindVertexArray(empty()); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    else {
+      gl.bindVertexArray(empty()); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (half) { gl.disable(gl.BLEND); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.enable(gl.BLEND); }
+    }
     gl.bindVertexArray(null);
     gl.disable(gl.SCISSOR_TEST);
     if (half) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(vpX, vpY, fw, fh); }
@@ -1499,7 +1503,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // frame that switches to them does not stall -> the number of programs warmed for full resolution (a frame drawn with
   // another B class meanwhile should be redrawn); warmed for half resolution only: not counted (nothing to redraw)
   // (flat and globe programs, with the render state of a real pass: the pipeline includes the target's format, blending and
-  // write mask; uniforms left at 0 give alpha 0, so the pixel is unchanged; the next frame clears it anyway)
+  // write mask; uniforms left at 0 give alpha 0, so the pixel is unchanged, but for the half target's texel that the
+  // unblended draw writes, which each half frame and coarse draw clears first; the next frame clears it anyway)
   // half: also the half-resolution pipelines that a refused half draw asked for (the app warms those only at a longer
   // idle: they are not urgent, full resolution draws meanwhile)
   function warmInverse(half = true) {
@@ -1548,6 +1553,12 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // half-resolution pipelines at the same quiet moment as their first draw, not when the first half draw is refused
   function wantHalf() {
     for (const e of progs.values()) if (invWarmable(e) && !e.warmHalf) e.warmHalfWanted = true;
+  }
+  // the flat inverse programs drawn since useMark (a frame drawn at rest that stands for a glide's, its bands' programs
+  // among them) ask for their half-size pipelines, which warmInverse builds at the next quiet moment (coarseHalfWanted):
+  // the glide's first coarse masks and half-resolution frames are then not refused
+  function wantHalfSince(mark) {
+    for (const e of progs.values()) if (e.inv && e.name === 'inv' && e.used > mark && e.state === 'ready' && e.warm && !e.warmHalf) e.warmHalfWanted = true;
   }
 
   // ---- GPU timing for the cost guard (10.12): EXT_disjoint_timer_query_webgl2 around a pane's inverse passes ----
@@ -1701,7 +1712,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     setReptTileSolves: (n) => { reptTileSolves = n > 0 ? n : 0; }, setReptFastNodes: (n) => { reptFastNodes = n > 0 ? n : 0; },
     holdReptB: (on) => { reptHoldB = !!on; },
     reptTiles: () => { const r = Object.assign({ kept: reptAccs.size }, reptStat); for (const k of Object.keys(reptStat)) reptStat[k] = 0; return r; },
-    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf,
+    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf, wantHalfSince, get useMark() { return useClock; },
     // a ready inverse program waits for warmInverse (call it at a quiet moment, then redraw)
     get inverseColdWaiting() { return inverseColdWaiting(); },
     inverseColdState,
