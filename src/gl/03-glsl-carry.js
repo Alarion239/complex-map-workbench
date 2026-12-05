@@ -136,7 +136,7 @@ bool jumpOf(ivec2 p, ivec2 a, ivec2 b, ivec2 q) {
 }
 bool near(vec4 a, vec4 b) { return b.w > 0.5 && length(b.xy - a.xy) <= uLim && abs(b.z - a.z) <= uStep; }
 bool aoLink(ivec2 a, vec4 ta, ivec2 b, vec4 tb) { return near(ta, tb); }
-` + LAND_AO + glsl`
+` + LAND_AO('gridN() - 1') + glsl`
 void main() {
 ` + (frag ? '  ivec2 p = ivec2(gl_FragCoord.xy);\n'
     : '  gl_Position = vec4(0.0, 0.0, 0.0, 1.0);\n  gl_PointSize = 1.0;\n  ivec2 p = ivec2(gl_VertexID % gridN().x, gl_VertexID / gridN().x);\n') + glsl`  vec4 c = T(p);

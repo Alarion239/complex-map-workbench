@@ -486,15 +486,15 @@ void main() {
   tfOut = edgeJump(p, q);
 }
 `;
-  // ambient occlusion at grid vertex p (tp its texel of uT1, the height in z): how far the heights of the 9x9 box around
-  // it rise above it, darkening by up to 0.4 (LAND_NRM_VS, LAND_CARRY_NRM_VS). A point of the box counts when it is
-  // reached from p along its row, then its column, by grid edges the program's aoLink(a, ta, b, tb) passes (b one step
-  // from a, ta and tb their texels: b finite and the edge not torn, the same test as its normals'). Across a cut the
-  // box's points are another piece's, the other side of a branch's jump, whose heights would shade the vertex as if
-  // they rose beside it. Each ray walks its four steps without a break, a point counting while every link to it has
-  // passed (a software renderer runs the vertex stage on SIMD lanes, where a break per lane costs), and each point is
-  // fetched once, the path carrying the texel it stands on (a point past the grid's edge never counts)
-  const LAND_AO = `
+  // ambient occlusion at grid vertex p (tp its texel of uT1, the height in z): how far the heights of the 9x9 box
+  // around it rise above it, darkening by up to 0.4 (LAND_NRM_VS, LAND_CARRY_NRM_VS; max: the last column and row). A
+  // point of the box counts when it is reached from p along its row, then its column, by grid edges the program's
+  // aoLink(a, ta, b, tb) passes (b one step from a, ta and tb their texels: b finite and the edge not torn, the same
+  // test as its normals'). Across a cut the box's points are another piece's, the other side of a branch's jump, whose
+  // heights would shade the vertex as if they rose beside it. Each ray walks its four steps without a break, a point
+  // counting while every link to it has passed (a software renderer runs the vertex stage on SIMD lanes, where a break
+  // per lane costs), and each point is fetched once, the path carrying the texel it stands on (never a point past max)
+  const LAND_AO = (max) => `
 void aoCol(ivec2 c, vec4 tc, bool on, inout float sum, inout float cnt) {
   float w = on ? 1.0 : 0.0;
   sum += w * tc.z; cnt += w;
@@ -503,7 +503,7 @@ void aoCol(ivec2 c, vec4 tc, bool on, inout float sum, inout float cnt) {
     vec4 tq = tc;
     bool go = on;
     for (int i = 0; i < 4; i++) {
-      ivec2 n = q + ivec2(0, s), m = clamp(n, ivec2(0), ivec2(uN - 1));
+      ivec2 n = q + ivec2(0, s), m = clamp(n, ivec2(0), ${max});
       vec4 tn = texelFetch(uT1, m, 0);
       go = go && n == m && aoLink(q, tq, n, tn);
       w = go ? 1.0 : 0.0;
@@ -519,7 +519,7 @@ float landAO(ivec2 p, vec4 tp) {
     vec4 tq = tp;
     bool go = true;
     for (int i = 0; i < 4; i++) {
-      ivec2 n = q + ivec2(s, 0), m = clamp(n, ivec2(0), ivec2(uN - 1));
+      ivec2 n = q + ivec2(s, 0), m = clamp(n, ivec2(0), ${max});
       vec4 tn = texelFetch(uT1, m, 0);
       go = go && n == m && aoLink(q, tq, n, tn);
       aoCol(n, tn, go, sum, cnt); q = n; tq = tn;
@@ -540,7 +540,7 @@ vec4 T(ivec2 p) { return texelFetch(uT1, p, 0); }
 bool jx(ivec2 p) { return uCuts > 0 ? texelFetch(uE0, p, 0).w > 0.5 : uCuts < 0 && abs(T(p + ivec2(1, 0)).z - T(p).z) > 0.3 * uH; }
 bool jy(ivec2 p) { return uCuts > 0 ? texelFetch(uE1, p, 0).w > 0.5 : uCuts < 0 && abs(T(p + ivec2(0, 1)).z - T(p).z) > 0.3 * uH; }
 bool aoLink(ivec2 a, vec4 ta, ivec2 b, vec4 tb) { return tb.w > 0.5 && (b.x != a.x ? !jx(min(a, b)) : !jy(min(a, b))); }
-` + LAND_AO + glsl`
+` + LAND_AO('ivec2(uN - 1)') + glsl`
 void main() {
   ivec2 p = ivec2(gl_VertexID % uN, gl_VertexID / uN);
   vec4 c = T(p);

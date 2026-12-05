@@ -18,7 +18,8 @@
   }
   // A carried grid's columns for n rows: a pole patch's angles once round (polar.angles where its plan sets them), else n,
   // the box's square grid and every patch's that sets none. A patch with columns other than its rows is not refined:
-  // the refinement (carryRefine, REFINE) indexes a square grid. gridUniforms sets a carried program's uN (rows) and uNA
+  // the refinement (carryRefine, REFINE) indexes a square grid. The sheets' patches (All sheets) stay square whatever
+  // angles a patch sets: their programs never set uNA. gridUniforms sets a carried program's uN (rows) and uNA
   // (columns, CARRY_ZIN, LAND_CARRY_NRM) together, so neither is left from the grid drawn before
   const gridCols = (polar, n) => (polar && polar.angles) || n;
   const gridUniforms = (P, na, n) => { u1i(P, 'uN', n); u1i(P, 'uNA', na); };
