@@ -546,6 +546,10 @@
   // (its plans, preparations and keySing in invHoms, apart from invPrep's: a glide makes a plan for each u, which in
   // invPreps would push out the parked planes' preparations and run under invPrep's per-frame budget)
   const invHoms = new Map(), invHomNewt = new Map();
+  // the key a glide's plan is kept under in invHoms: bk, and where it has a NEWT op (whose seeds sit about the shape's
+  // anchor: the plan is the shape's) the shape's and the window's; and the note, kept per bk, that it has one
+  const invNewtKey = (bk, newt, s) => bk + (newt ? `|${shapeKey(s)}|${winKey()}` : '');
+  const invNewtNote = (bk, newt) => { if (invHomNewt.size >= 4096) invHomNewt.clear(); invHomNewt.set(bk, newt); };
   // the glide plans invHoms keeps (a glide makes one for each u; an All-at-once span its own): at the cap the map is cleared,
   // and the next frame's plan is made again
   const INV_HOMS_MAX = 8;
@@ -643,10 +647,9 @@
     if (byShape === undefined) {
       try { hk = Inverse.homOps(skel[k - 1], t, { end, revOf, zoomPane: zp }); } catch (e) { hk = null; }
       byShape = !!(hk && hk.ok && hk.ops.some((o) => o.kind === 'NEWT'));
-      if (invHomNewt.size >= 4096) invHomNewt.clear();
-      invHomNewt.set(bk, byShape);
+      invNewtNote(bk, byShape);
     }
-    const ck = bk + (byShape ? `|${shapeKey(s)}|${winKey()}` : '');
+    const ck = invNewtKey(bk, byShape, s);
     let h = invHoms.get(ck);
     if (!h) {
       const bs = skel, bh = bs.slice();
@@ -759,44 +762,6 @@
     if (!c.steps) return { path: 'forward', reason: c.reason };
     if (!c.h) c.h = invOwnPlan(c.steps, c.built, 0, b);
     return invOwnPath(c.h, s, 0, b, null);
-  }
-  // The inverse path of area shape s under an All-at-once glide's map (mode 3) at u: the plan of stages (a, b] in which
-  // each active step k of the span (lo, b] stands for its homotopy at its own time t_k = HR.stepTime(stepT, k, u)
-  // (Inverse.homBuilt: no ops at t_k = 0, the step itself at 1) and every step up to lo for itself; its inverse op list
-  // (GLChain.buildInverse, invOwnPlan) and the shape's preparation (invOwnPath). Same answer as invHomPath's, and its key's
-  // period as invHomPer takes it: Inverse.keyPeriod of the span's plan at u, so the key at u -> 1 meets plane b's (eᶻ's
-  // homotopy has 2 pi i / t); with no plan, the steps' up to lo. Its key's points: those of each step k of the span weigh
-  // t_k (h.wOf, Inverse.keySing), so that the key goes from plane lo's at u = 0 to plane b's at u = 1 with no jump, a
-  // pole that step k's homotopy brings in from infinity coming in with no weight (where it lands beside a pole of an
-  // earlier step, as Cayley's pulled back through Joukowski lands beside 0, the two would count twice up to t_k = 0).
-  // Forward where a step's homotopy has no exact inverse at its time or a NEWT op (those spans keep the carried meshes)
-  function invSpanPath(s, a, lo, b, u, stepT, singAt) {
-    const F = (reason) => ({ path: 'forward', reason });
-    if (!GLR.ok || !GLR.drawInverse || !GLChain.buildInverse) return F('no inverse renderer');
-    const ts = [];
-    for (let k = lo + 1; k <= b; k++) if (S.steps[k - 1] && S.steps[k - 1].on !== false) ts.push([k, HR.stepTime(stepT, k, u)]);
-    const zp = departPane(), bs0 = invHomSkeleton(a, b), ck = `span|${a}|${lo}|${b}|${ts.map(([k, t]) => k + ':' + t).join(',')}|${chainSig[nSteps()]}${ts.map(([k]) => departKey(bs0 && bs0[k - 1])).join('')}`;
-    let h = invHoms.get(ck);
-    if (!h) {
-      const bs = bs0, bh = bs.slice();
-      let plan = null;
-      for (const [k, t] of ts) {
-        if (t >= 1) continue;
-        let hk = null;
-        try { hk = Inverse.homOps(bs[k - 1], t, { zoomPane: zp }); } catch (e) { hk = null; }
-        if (!hk || !hk.ok) { plan = { ok: false, reason: `step ${k}'s homotopy: ${(hk && hk.reason) || 'no inverse'}` }; break; }
-        if (hk.ops.some((o) => o.kind === 'NEWT')) { plan = { ok: false, reason: `step ${k}'s homotopy is inverted by Newton's method` }; break; }
-        bh[k - 1] = Inverse.homBuilt(bs[k - 1], hk);
-      }
-      h = plan ? { plan, inv: null, preps: new Map(), sing: null, per: undefined } : invOwnPlan(S.steps, bh, a, b);
-      h.per = h.plan.ok ? Inverse.keyPeriod(h.plan) : lo > a ? Inverse.keyPeriod(invPlan(a, lo)) : null;
-      const tOf = new Map(ts);
-      h.wOf = (o) => (tOf.has(o.step) ? Math.min(1, tOf.get(o.step)) : 1);
-      if (invHoms.size >= INV_HOMS_MAX) invHoms.clear();
-      invHoms.set(ck, h);
-    }
-    const own = singAt && h.plan.ok && h.plan.ops.some((o) => o.kind === 'NEWT' || o.glideKey) ? singAt() : null;
-    return invOwnPath(h, s, a, b, own);
   }
 
   // the words of text in lines no wider than maxW as ctx sets them (its font), each word on the line until the next would
