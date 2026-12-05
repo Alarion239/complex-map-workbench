@@ -386,9 +386,11 @@ const NatPaths = (() => {
   // a rational map given by numerator and denominator (kept for callers): ratPath
   const rationalNat = (P, Q, f) => ratPath(P, Q, f);
   const polyNat = (co, f) => ratPath(co, [C(1, 0)], f);
-  // the exponential's zoom path about 0 (exp′ 0 = 1) and the logarithm's, the reverse family
+  // the exponential's zoom path about 0 (exp′ 0 = 1) and the logarithm's, the reverse family. exp's is z itself below
+  // t = 1e-7, under the u of every glide frame the steps view draws (SV_REST_U, at least 2^-23), as in its inverse ops
+  // and its GLSL: a glide's first frames are drawn by the same programs as the rest of it
   const expHom = (t) => {
-    if (t < 1e-6) return (z) => z;
+    if (t < 1e-7) return (z) => z;
     return (z) => CX.add(CX.scale(CX.sub(CX.exp(CX.scale(z, t)), C(1, 0)), 1 / t), C(t, 0));
   };
   const expHomTex = (v = 'z') => ({ tex: $t('the zoom homotopy $H_t(%{v})=(e^{t%{v}}-1)/t+t$ for $0<t\\le 1$, $H_0(%{v})=%{v}$', { v }) });
