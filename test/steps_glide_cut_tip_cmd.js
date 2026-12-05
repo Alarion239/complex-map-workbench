@@ -18,6 +18,9 @@
 //   (with its centre point alone: 68 and 52 on the edge, 156 and 23 off it). The 10 at u 2.7 lie at the cut's tip on
 //   triangles that are not torn, which the frame's single-sample target draws by their pixel centres alone (the same
 //   10 in every run; #3132);
+// - the first frame that reads ready and fixed at the forced park (an animation frame from the park on, whose watch
+//   runs before the frame the park asks for) is the still frame: it draws the same grids (pre.lp.grids) and no pixel
+//   is more than TOL levels apart (#3155: a grid built and its frame not yet drawn is not ready);
 // - controls: the exact frame is the inverse pass's and the forced one the carried meshes', read with the fix-up in,
 //   drawing log-polar grids (pre.lp.grids, more than 0), with the ring's cells left out for them (pre.lp.ring, more than
 //   0), and the sector edges' pixels found (more than 0).
@@ -35,15 +38,19 @@ const CLEAR_MAX = 5, EDGE_MAX = { 2.7: 15, 2.5: 0 };
 const EDGE_N = 1920, EDGE_OCT = 30, EDGE_GAP = 40;
 await view(1440, 900, false, false);
 const { openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
-const { grab, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const { grab, watchFirst, apartPx, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const STEPS = [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'joukowski', params: {}, on: true }, { type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }];
 await openSteps(PORT, STEPS, { shapes: [], srcView: { cx: 0, cy: 0, s: SCALE } });
 await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', T: 0, bare: true }); 1`);
 // (the grids' landing draws the frame again, which asks for its own fix-up: the second wait reads that frame's)
 const ready = '__cmwSvFixed() && __cmwSteps().ready.ready';
-const park = async (u) => {
-  await ev(`__cmwSet('alpha', ${ALPHA}); __cmwSteps({ park: ${u} }); 1`);
-  const r = await settled({ max: 90000, until: `GLR.pendingLinks === 0 && Math.abs(__cmwSvX() - ${u}) < 1e-9 && ${UNHELD} && !!__cmwSteps().glide && Math.abs(__cmwSteps().glide.u - ${u - 2}) < 1e-6 && ${ready}` });
+const parked = (u) => `GLR.pendingLinks === 0 && Math.abs(__cmwSvX() - ${u}) < 1e-9 && ${UNHELD} && !!__cmwSteps().glide && Math.abs(__cmwSteps().glide.u - ${u - 2}) < 1e-6 && ${ready}`;
+// (first: the first animation frame from the park on at which the wait below would pass, kept as __heldPx[first] with
+// the grids its frame drew, held_frames.js watchFirst)
+const park = async (u, first = null) => {
+  const watch = first ? watchFirst(first, parked(u), '__cmwSteps().pre.lp ? __cmwSteps().pre.lp.grids : 0') : '';
+  await ev(`${watch} __cmwSet('alpha', ${ALPHA}); __cmwSteps({ park: ${u} }); 1`);
+  const r = await settled({ max: 90000, until: parked(u) });
   return r.ok && (await settled({ max: 60000, until: ready })).ok;
 };
 const rec = '(() => { const q = __cmwSteps(); return { path: q.glide && q.glide.path, grids: q.pre.last, lp: q.pre.lp, fixed: __cmwSvFixed() }; })()';
@@ -54,9 +61,12 @@ for (const { u, frame, tip } of CASES) {
   ok(`${at}: the exact frame is still`, await grab(at + ' exact'), null);
   const g0 = await ev(rec);
   await ev(`__cmwForceForward(['__svGlide']); 1`);
-  ok(`${at}: parked, the carried meshes forced`, await park(u), null);
+  ok(`${at}: parked, the carried meshes forced`, await park(u, at + ' first'), null);
   ok(`${at}: the carried meshes' frame is still`, await grab(at + ' mesh'), null);
   const g1 = await ev(rec);
+  // (the first frame that read ready and fixed against the still one: its grids and the pixels more than TOL apart)
+  const fa = await ev(`window.__firstAt[${JSON.stringify(at + ' first')}]`), fp = await apartPx(at + ' first', at + ' mesh', TOL);
+  const first = fa && fp ? { lp: fa.v, apart: fp.apart } : null;
   // (the pixels within a pixel of the grids' sector edges' images: window.__edgeMask, and their count)
   const edgePx = await ev(`(() => { const c = document.getElementById('canvasL'), W = c.width, H = c.height, m = __cmwCards().main, v = m.view, k = v.s * m.dpr, lp = __cmwSteps().pre.lp, M = new Uint8Array(W * H);
     window.__edgeMask = M;
@@ -84,7 +94,9 @@ for (const { u, frame, tip } of CASES) {
       if (x >= bx0 && x <= bx1 && y >= by0 && y <= by1) tip++;
     }
     return { W, H, apart, tip, clear, edge, rest: clear - edge }; })()`);
-  const r = info[at] = { exact: g0, mesh: g1, n, edgePx };
+  const r = info[at] = { exact: g0, mesh: g1, n, edgePx, first };
+  ok(`${at}: the first frame that reads ready and fixed at the park draws the grids the still frame draws (pre.lp.grids)`, !!first && first.lp === (g1.lp && g1.lp.grids), r);
+  ok(`${at}: the first frame that reads ready and fixed at the park is the still frame: no pixel more than ${TOL} levels apart`, !!first && first.apart === 0, r);
   ok(`${at}: control: the exact frame is the inverse pass's`, g0.path === 'inverse', r);
   ok(`${at}: control: the forced frame is the carried meshes', read with the fix-up in, drawing log-polar grids (pre.lp.grids > 0) with the ring's cells left out for them (pre.lp.ring > 0)`, g1.path === 'mesh' && g1.fixed === true && g1.grids > 0 && !!g1.lp && g1.lp.grids > 0 && g1.lp.ring > 0, r);
   ok(`${at}: at most ${frame} pixels of the carried meshes' frame more than ${TOL} levels from the exact frame`, n.apart <= frame, r);

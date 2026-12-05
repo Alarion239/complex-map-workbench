@@ -11,6 +11,11 @@
   // the left pane's picture changed in the frame under way: drawn in it, and counted (renderAsks) so that a held frame
   // is not kept over it. Every direct write of dirty.L that changes what the pane shows goes through here
   function leftChanged() { dirty.L = true; renderAsks++; }
+  // a frame of the left pane asked for and not yet drawn: the pane marked and the frame that draws it queued. Until it is
+  // drawn, at the page's next animation frame (none while the tab is hidden), the pane shows the state before the ask
+  // (the thread's place, a preimage grid, a fix-up), so neither the test hooks' ready (svReady's shown) nor
+  // __cmwSvFixed reads that state as settled; a press does not wait for it
+  const leftPending = () => dirty.L && rafId !== 0;
   let lastInputT = 0, motionInT = 0;
   // motionInT: the last CONTINUOUS input (a wheel, a pointer moved with a button down, a range slider's input, a held
   // key); a hover or a single click is not motion (interacting(): a ready inverse program is not held back for it)
