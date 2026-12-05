@@ -27,7 +27,8 @@
     const ks = [], isNewt = (pl) => !!pl && pl.ok && pl.ops.some((o) => o.kind === 'NEWT');
     for (let k = a + 1; k <= b; k++) {
       if (!bs || !S.steps[k - 1] || S.steps[k - 1].on === false) continue;
-      if (k <= lo ? isNewt(invPlan(k - 1, k)) : svGlideParts(k).some((t) => { try { return isNewt(Inverse.homOps(bs[k - 1], t)); } catch (e) { return false; } })) ks.push(k);
+      const homNewt = (t) => { try { return isNewt(Inverse.homOps(bs[k - 1], t)); } catch (e) { return false; } };
+      if (k <= lo ? isNewt(invPlan(k - 1, k)) : svGlideParts(k).some(homNewt)) ks.push(k);
     }
     if (spanNewts.size >= 64) spanNewts.clear();
     spanNewts.set(ck, ks);
