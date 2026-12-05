@@ -196,6 +196,8 @@ for (const sc of SCENES) {
 // its raw bits, '<function>' the target of the record 'trigbits@0' (the scenes' trigonometric glides draw to the canvas, 8 bits a
 // channel, which shows a change of a few float bits only where a scene's pixels reach it)
 const TRIG_FNS = ['ix_asin', 'ix_asinh', 'ix_atan0', 'ix_atan', 'ix_atanh', 'cx_asinS', 'cx_atanS'];
+// (ix_asin and ix_asinh take the square root they branch on, which the caller computes: ix_sqrt1m of w and of i w)
+const TRIG_CALLS = { ix_asin: 'ix_asin(w, ix_sqrt1m(w))', ix_asinh: 'ix_asinh(w, ix_sqrt1m(vec2(-w.y, w.x)))' };
 const TRIGBITS = `(() => {
   ${HASH}
   // (the inputs: |w| log-spaced from 1e-6 to 0.3 at 16 arguments; the axes with exact +-0 components; the series' switch, |w| = 0.1,
@@ -214,12 +216,12 @@ const TRIGBITS = `(() => {
   for (const y of [-3, -1.5, 1.5, 3]) for (const z of [0, -0]) pts.push([z, y]);
   const n = pts.length, c = new OffscreenCanvas(n, 1), gl = c.getContext('webgl2');
   if (!gl || !gl.getExtension('EXT_color_buffer_float')) return { error: 'no float32 render target' };
-  const fns = ${JSON.stringify(TRIG_FNS)}, inp = new Float32Array(4 * n);
+  const fns = ${JSON.stringify(TRIG_FNS)}, calls = ${JSON.stringify(TRIG_CALLS)}, inp = new Float32Array(4 * n);
   pts.forEach((q, j) => inp.set([q[0], q[1], 0, 0], 4 * j));
   const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x).slice(0, 400)); return x; };
   const pr = gl.createProgram();
   gl.attachShader(pr, sh(gl.VERTEX_SHADER, '#version 300 es\\nvoid main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }'));
-  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, '#version 300 es\\nprecision highp float; precision highp int;\\n' + GLChain.LIB + GLChain.INV_LIB + '\\nuniform sampler2D uIn; uniform int uF; out vec4 o;\\nvoid main() { vec2 w = texelFetch(uIn, ivec2(gl_FragCoord.xy), 0).xy, r = vec2(0.0);\\n' + fns.map((f, j) => (j ? 'else ' : '') + 'if (uF == ' + j + ') r = ' + f + '(w);').join('\\n') + '\\no = vec4(r, 0.0, 0.0); }'));
+  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, '#version 300 es\\nprecision highp float; precision highp int;\\n' + GLChain.LIB + GLChain.INV_LIB + '\\nuniform sampler2D uIn; uniform int uF; out vec4 o;\\nvoid main() { vec2 w = texelFetch(uIn, ivec2(gl_FragCoord.xy), 0).xy, r = vec2(0.0);\\n' + fns.map((f, j) => (j ? 'else ' : '') + 'if (uF == ' + j + ') r = ' + (calls[f] || f + '(w)') + ';').join('\\n') + '\\no = vec4(r, 0.0, 0.0); }'));
   gl.linkProgram(pr);
   if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr).slice(0, 400));
   const tex = (data) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, n, 1, 0, gl.RGBA, gl.FLOAT, data); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); return t; };
