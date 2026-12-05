@@ -136,7 +136,7 @@ async function pass(base, profile, label) {
     r.glide = {
       moving: first((e) => e[5] === 1), firstFrame: first((e) => e[4] && e[4][1] > 0), firstInverse: first((e) => e[4] && e[4][0] === 'inverse'),
       firstExact: first((e) => e[4] && e[4][0] === 'inverse' && e[1] && !e[1][1] && !e[1][2] && !e[1][3] && e[2] === 0),
-      pauses: pausesOf(tl), end: (await B.ev('Math.round(performance.now())')) - tp, paths: [...new Set(tl.filter((e) => e[4]).map((e) => e[4][0]))],
+      parts: await B.ev('__fv.parts'), pauses: pausesOf(tl), end: (await B.ev('Math.round(performance.now())')) - tp, paths: [...new Set(tl.filter((e) => e[4]).map((e) => e[4][0]))],
       gl: glSum(await B.ev('__fvGl()')), long: longSum((await B.ev('__fv.lt.slice()')).slice(nLong)), cpu, links: (await B.ev(LINKS)).slice(nLinks),
     };
   } finally { await B.close(); }
