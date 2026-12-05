@@ -1,6 +1,6 @@
 // The carried landscape's heights pass as a fragment pass gives the transform-feedback pass's places and heights bit for
-// bit (#2963): exp then a Möbius map, the view's three shapes, Landscape, the thread parked at u 0.1, 0.5, 1.3 and 0.999,
-// the plane at scale 13, 52 and 208. Where floats can be drawn into (rtOK) landCarryTF is the fragment pass
+// bit on llvmpipe (a GPU may round the two stages' arithmetic apart; #2963): exp then a Möbius map, the view's three
+// shapes, Landscape, the thread parked at u 0.1, 0.5, 1.3 and 0.999, the plane at scale 13, 52 and 208. Where floats can be drawn into (rtOK) landCarryTF is the fragment pass
 // (LAND_CARRY_TF_FS, carryGridPass); api._lw.hTF draws the same frame with the transform-feedback pass (landCarryTFTF,
 // LAND_CARRY_TF_VS). At each park the heights pass's output of the box and of each pole patch and far ring
 // (GLR.landCarryBits' h: place x, y, height, finite a point), and so the normals pass's made of it (nrm), are the same

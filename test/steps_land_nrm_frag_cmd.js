@@ -1,4 +1,5 @@
-// The carried landscape's normals pass as a fragment pass gives the transform-feedback pass's normals bit for bit (#2963):
+// The carried landscape's normals pass as a fragment pass gives the transform-feedback pass's normals bit for bit on llvmpipe
+// (a GPU may round the two stages' arithmetic apart; #2963):
 // exp then a Möbius map, the view's three shapes, Landscape, the thread parked at u 0.1, 0.5, 1.3 and 0.999, the plane at
 // scale 13, 52 and 208. Where floats can be drawn into (rtOK) landCarryNrm is the fragment pass (LAND_CARRY_NRM_FS,
 // carryGridPass); api._lw.nrmTF draws the same frame with the transform-feedback pass (landCarryNrmTF, LAND_CARRY_NRM_VS).
