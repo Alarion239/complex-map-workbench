@@ -831,7 +831,7 @@
     }
     // (a place within 1e-6 below a plane is that plane at rest, u = 0: the last 1e-6 of a glide draws as the plane it
     // lands on, whose programs are the rest's, and not as the homotopy's own end form there, such as a logarithm's own op
-    // below u = 1e-6, a program no frame before it has; the two differ by about 1e-6 of the map, far below a pixel)
+    // in its last 1e-6, a program no frame before it has; the two differ by about 1e-6 of the map, far below a pixel)
     const j = Math.max(0, Math.min(P.length - 1, Math.floor(x + 1e-6))), u = Math.max(0, x - j);
     const a = P[j], b = P[Math.min(P.length - 1, j + 1)];
     const still = u <= SV_REST_U || b === a, jump = !still && isDeriv(b);
@@ -3317,7 +3317,8 @@
     try {
       if (!GLR.ok) return;
       if (GLR.prestartModes) GLR.prestartModes([1]);
-      // (perf on #448: the programs keyed by the map that the first glide linked synchronously)
+      // (the programs keyed by the map that a first glide would link synchronously; the colour plot and the pull-backs,
+      // drawn in mode 0 only, GLR plans in mode 0 alone)
       if (GLR.prestartNames) GLR.prestartNames(['region0', 'regionC', 'regionP', 'line0', 'lineC', 'tfRegion', 'tfLine', 'color', 'pre'], [0, 1]);
       if (GLR.prestart) GLR.prestart(['regionP', 'keepA', 'regionPKid']);
       // (the Landscape shown: its glide's carry, the moved grid (landCarryTF), its normals and surface, the sheets'

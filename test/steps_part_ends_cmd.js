@@ -39,7 +39,10 @@
 //   jobs' alone. Then, the hold let go, with the Play gate on: once svReady reads ready while a tail program still links
 //   (GLR's offView), a press to plane 2 (exp's glide, whose program the first jobs made ready) starts its glide with that
 //   link still pending, and no frame of the glide waits (svLinkHold). Then, with links taken as slow (GLR.slowLinks,
-//   __cmwSlowLinks), back at rest on plane 1, the rest's work held: no tail is queued.
+//   __cmwSlowLinks), back at rest on plane 1, the rest's work held: no tail is queued;
+// - the chain (z^3 + 0.3) × 3, log with that disc, at rest on plane 1: log's glide has one program at 0.25 and 0.75, but
+//   only 0.75's frame has inverse paths (the plan of a glide into log after that Repeat prepares only where 1/(1 - t) is
+//   a whole number), so 0.75 keeps its job, and its frame at 1.75 makes no inverse program the warm-up did not.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -78,19 +81,22 @@ const LOG = STEPS({ type: 'log', params: {} }), LOGSIN = STEPS({ type: 'log', pa
 // (formula expr repeated twice: a Repeat × 2 whose block is the formula)
 const TWICE = (expr) => Object.assign(CUSTOM(expr), { repeat: { n: 2, len: 1 } });
 const EXPSIN2 = STEPS(TWICE('exp(sin(z))+1')), POW152 = STEPS(TWICE('exp(z^(-1.5))')), TAIL = STEPS(TWICE('exp(sin(z))+1'), { type: 'exp', params: {} });
+const CUBE3LOG = STEPS(Object.assign(CUSTOM('z^3+0.3'), { repeat: { n: 3, len: 1 } }), { type: 'log', params: {} });
 // [the leg's name, its saved state, whether its probe must end done]
 const PROBES = [['exp(sin z)', EXPSIN(false), true], ['exp(sin z) with a disc staged on plane 1', EXPSIN(true), false], ['sin(log z)', SINLOG, true],
   ['1/z at the slower speed', Object.assign({ sv: { speed: 'slower' } }, RECIP), true], ['exp(z^(-1.5))', POW15, true]];
 // [the leg's name, its saved state, the plane at rest, the place of the thread, the warm-up's glides there ([b, u] each, in
 // order; null: not checked), what the place must draw (LOOK's: a glide frame, plane 1 at rest past the colour plane 0,
-// or plane 1 as the colour plane, no glide frame)]: a frame at a part's end put there, as a probe's N >> 1 lands, the
-// glide back's first frames, and a place in the last 1e-6 of a glide
+// or plane 1 as the colour plane, no glide frame), a glide [b, u] that must be one of the warm-up's (or none)]: a frame at
+// a part's end put there, as a probe's N >> 1 lands, the glide back's first frames, a place in the last 1e-6 of a glide,
+// and a place whose program an earlier place's frame does not draw
 const FRAMES = [['sin(log z) at the end of log\'s part', SINLOG, 0, 0.5, null, 'glide'], ['1/z at its phase switch', RECIP, 0, 0.5, null, 'glide'],
   ['exp(sin z), sin(log z): the glide back, in exp\'s part', CHAIN, 1, 0.9, [[2, 0.25], [2, 0.75], [1, 0.25], [1, 0.75]], 'glide'],
   ['log, sin(log z): the glide on, at the end of log\'s part', LOGSIN, 1, 1.5, [[2, 0.25], [2, 0.75], [1, 0.25], [2, 0.5]], 'glide'],
   ['log, 5e-7 below plane 1, the colour plane', LOG, 0, 1 - 5e-7, null, 'colour'], ['log, 5e-7 below plane 1, past the colour plane 0', LOG, 0, 1 - 5e-7, null, 'rest'],
   ['exp(sin z)+1 × 2, in copy 1\'s exp part', EXPSIN2, 0, 0.25, null, 'glide'], ['exp(sin z)+1 × 2, in copy 2\'s exp part', EXPSIN2, 0, 0.75, null, 'glide'],
-  ['exp(z^(-1.5)) × 2, in copy 1\'s Möbius phase', POW152, 0, 0.25, null, 'glide'], ['exp(z^(-1.5)) × 2, in copy 2\'s Möbius phase', POW152, 0, 0.75, null, 'glide']];
+  ['exp(z^(-1.5)) × 2, in copy 1\'s Möbius phase', POW152, 0, 0.25, null, 'glide'], ['exp(z^(-1.5)) × 2, in copy 2\'s Möbius phase', POW152, 0, 0.75, null, 'glide'],
+  ['(z^3 + 0.3) × 3, log: the glide on, at 0.75', CUBE3LOG, 1, 1.75, null, 'glide', [2, 0.75]]];
 const GLIDE = '(() => { const g = __cmwSteps().glide; return g && { u: g.u, path: g.path, ops: g.ops }; })()';
 const GLOBE = '(() => { const g = __cmwSvGlobe(0, 0); return { u: g.u, path: g.path }; })()';
 const frac = (x) => x - Math.floor(x);
@@ -130,13 +136,14 @@ try {
     await frameLeg(tag, U0, surf === 'sphere' ? Object.assign({}, LOOK.glide, { at: GLOBE }) : LOOK.glide);
     await ev('__cmwSteps({ go: 0, now: true }), 1');
   }
-  for (const [name, state, plane, x, want, look] of FRAMES) {
+  for (const [name, state, plane, x, want, look, has] of FRAMES) {
     const tag = `${name}, the plane, Inside regions`;
     await loadView('steps', `pf${FRAMES.findIndex((f) => f[0] === name)}${Date.now()}`, state);
     await settled({ only: true, max: LOAD_MS, until: UP });
     await ev(`__cmwSteps({ surf: 'plane', scope: 'in', gate: false, ${look === 'rest' ? 'T: 0, ' : ''}go: ${plane}, now: true }), 1`);
     const jobs = await frameLeg(tag, x, LOOK[look]);
     if (want) ok(`${tag}: the warm-up's glides at rest on plane ${plane} are ${JSON.stringify(want)}`, !!jobs && jobs.length === want.length && want.every(([b, u], i) => jobs[i][0] === b && Math.abs(jobs[i][1] - u) < 1e-12), jobs);
+    if (has) ok(`${tag}: ${JSON.stringify(has)} is one of the warm-up's glides at rest on plane ${plane}`, !!jobs && jobs.some(([b, u]) => b === has[0] && Math.abs(u - has[1]) < 1e-12), jobs);
   }
   {
     const tag = 'exp(sin z)+1 × 2, exp: at rest on plane 1, the plane, Inside regions';
