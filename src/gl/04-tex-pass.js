@@ -1,6 +1,15 @@
   // ---------------- passes drawn into a float texture (the map caches, the carried grids' passes) ----------------
   // (maskRGB, maskA: the frame's write mask (writeMask))
   let rtFbo = null, maskRGB = true, maskA = true;
+  // the colour mask set: every one is set through setMask, which keeps it as maskNow, so a pass that writes every
+  // channel puts it back without reading it from GL (a read of COLOR_WRITEMASK waits for the GPU process, #3183)
+  let maskNow = [true, true, true, true];
+  function setMask(r, g, b, a) { maskNow = [r, g, b, a]; gl.colorMask(r, g, b, a); }
+  // the scissor box set, likewise: every one is set through setScissor, and scissorBox() reads it (a read of SCISSOR_BOX
+  // waits for the GPU process too); the box a context starts with is read from GL once (scissorNow null)
+  let scissorNow = null;
+  function setScissor(x, y, w, h) { scissorNow = [x, y, w, h]; gl.scissor(x, y, w, h); }
+  const scissorBox = () => scissorNow || (scissorNow = Array.from(gl.getParameter(gl.SCISSOR_BOX)));
   const RT_ZERO = new Float32Array(4);
   // draw() drawn into tex (W x H, its storage given) through rtFbo: blending, depth, culling and the scissor are off for
   // it and every channel is written, whatever write mask is set (a pass of the relief's layers writes depth alone, and a
@@ -12,15 +21,15 @@
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
     const caps = [gl.BLEND, gl.DEPTH_TEST, gl.CULL_FACE, gl.SCISSOR_TEST].filter((c) => gl.isEnabled(c));
     for (const c of caps) gl.disable(c);
-    const mask = gl.getParameter(gl.COLOR_WRITEMASK);
-    gl.colorMask(true, true, true, true);
+    const mask = maskNow;
+    setMask(true, true, true, true);
     gl.viewport(0, 0, W, H);
     draw();
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbAfter);
     gl.viewport(vpX, vpY, fw, fh);
     for (const c of caps) gl.enable(c);
-    gl.colorMask(mask[0], mask[1], mask[2], mask[3]);
+    setMask(mask[0], mask[1], mask[2], mask[3]);
   }
   // The map-cache pass without transform feedback: count x instances points of program P (current, uniforms set),
   // each drawn as one pixel into its texel of tex (W x H, RG32F); the pane's framebuffer after it.

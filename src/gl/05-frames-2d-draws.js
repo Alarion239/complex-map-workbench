@@ -38,7 +38,7 @@
         progs.clear(); tplCache.clear();
         sphereGeo = emptyVAO = markVAO = markBuf = lutTex = palTex = tfObj = scratch = nodeTex = nodeKey = standInTex = standInKey = ptsTex = rtFbo = null;
         peel = null; peelOn = 0; peelSeen = 0; peelQ = null; landPeel = null; invTex = halfTex = halfFbo = null; invTexKey = ''; halfW = halfH = 0; layers.clear(); invUpWarm = false; invFailed.clear(); tqPending.length = 0; tqActive = null; tqChecked = false; tqExt = null;
-        scratchBytes = 0;
+        scratchBytes = 0; maskNow = [true, true, true, true]; scissorNow = null;
         reptAccs.clear(); ctxGen++;
         lands.clear(); lastLand = landS = null;
         // (the refinement's programs are warmed again one per frame, and its read-back buffer is gone)
@@ -82,7 +82,7 @@
     gl.clearDepth(1);
     gl.depthMask(true);
     // (a frame writes every channel: a write mask ends with the frame it was set in)
-    if (!maskRGB || !maskA) { maskRGB = maskA = true; gl.colorMask(true, true, true, true); }
+    if (!maskRGB || !maskA) { maskRGB = maskA = true; setMask(true, true, true, true); }
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     resetState();
   }
@@ -94,7 +94,7 @@
     frameErr = ''; framePending = false; frameRefining = false; frameCompiling = false; invAltUsed = false; frameOver = 0; invFrame++;
     gl.viewport(x, y, w, h);
     gl.enable(gl.SCISSOR_TEST);
-    gl.scissor(x, y, w, h);
+    setScissor(x, y, w, h);
     if (clear !== false) {
       const c = clear || [0, 0, 0, 0];
       gl.clearColor(c[0], c[1], c[2], c[3]);
@@ -377,15 +377,15 @@
   // set, the pane's own), or once with no rects; then the scissor is put back
   function scissored(rects, draw) {
     if (!rects) { draw(); return; }
-    const scOn = gl.isEnabled(gl.SCISSOR_TEST), prevSc = scOn ? gl.getParameter(gl.SCISSOR_BOX) : null;
+    const scOn = gl.isEnabled(gl.SCISSOR_TEST), prevSc = scOn ? scissorBox() : null;
     for (const sc of rects) {
       let x0 = vpX + sc[0], y0 = vpY + sc[1], x1 = x0 + sc[2], y1 = y0 + sc[3];
       if (prevSc) { x0 = Math.max(x0, prevSc[0]); y0 = Math.max(y0, prevSc[1]); x1 = Math.min(x1, prevSc[0] + prevSc[2]); y1 = Math.min(y1, prevSc[1] + prevSc[3]); }
       if (x1 <= x0 || y1 <= y0) continue;
-      gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, y0, x1 - x0, y1 - y0);
+      gl.enable(gl.SCISSOR_TEST); setScissor(x0, y0, x1 - x0, y1 - y0);
       draw();
     }
-    if (scOn) gl.scissor(prevSc[0], prevSc[1], prevSc[2], prevSc[3]); else gl.disable(gl.SCISSOR_TEST);
+    if (scOn) setScissor(prevSc[0], prevSc[1], prevSc[2], prevSc[3]); else gl.disable(gl.SCISSOR_TEST);
   }
   // the end of draws sharing one depth (drawRegionCarry's st.depth 'first' .. 'last', or one that failed before its last)
   // (a layer of carryLayers keeps its depth: the next layer reads it)
@@ -550,11 +550,11 @@
       gl.activeTexture(gl.TEXTURE0 + KMIN_UNIT); gl.bindTexture(gl.TEXTURE_2D, T.dep[0]);
       gl.activeTexture(gl.TEXTURE0 + PEEL_UNIT); gl.bindTexture(gl.TEXTURE_2D, T.dep[1]);
       gl.activeTexture(gl.TEXTURE0 + KPOS_UNIT); gl.bindTexture(gl.TEXTURE_2D, null);
-      gl.colorMask(!!resOrd, !!resOrd, false, false);
+      setMask(!!resOrd, !!resOrd, false, false);
       if (resOrd) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
       resOn = 1;
       return draw();
-    } finally { resOn = 0; gl.colorMask(maskRGB, maskRGB, maskRGB, maskA); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
+    } finally { resOn = 0; setMask(maskRGB, maskRGB, maskRGB, maskA); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
   }
   // the program and targets of carryLayers at opacity alpha made ahead (the idle job), so the first layered frame of a glide
   // creates nothing
@@ -604,7 +604,7 @@
       if (done) { resOn = 2; resBind(T); }
     } else { resOrd = 0; resKeep = [0, 0]; }
     // (the layers hold alpha: the frame's write mask does not apply to them)
-    gl.colorMask(true, true, true, true);
+    setMask(true, true, true, true);
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo);
     try {
       for (let j = 0; j < n && done; j++) {
@@ -618,7 +618,7 @@
         done = draw();
         if (q) { gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE); (nq || (nq = [])).push(q); }
       }
-    } finally { peelOn = 0; resOn = 0; gl.colorMask(maskRGB, maskRGB, maskRGB, maskA); }
+    } finally { peelOn = 0; resOn = 0; setMask(maskRGB, maskRGB, maskRGB, maskA); }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (nq && !peelQ) peelQ = nq; else if (nq) nq.forEach((q) => gl.deleteQuery(q));
     if (!done) return false;
@@ -828,9 +828,9 @@
       if (!clip && !(mask && k && !carryProbe.noMask)) { if (pass === 0) { set(sheet); scissored(st.scissors, drawAll); } return; }
       if (clip) { passOf(sheet, pass); scissored(st.scissors, drawAll); return; }
       passOf(mask, pass);
-      gl.colorMask(false, false, false, false);
+      setMask(false, false, false, false);
       scissored(st.scissors, drawAll);
-      gl.colorMask(maskRGB, maskRGB, maskRGB, maskA);
+      setMask(maskRGB, maskRGB, maskRGB, maskA);
       passOf(sheet, pass);
       gl.depthFunc(gl.EQUAL);
       scissored(st.scissors, drawAll);
@@ -1177,18 +1177,18 @@
   // dstAlpha or keepInAlpha), its colour alone (drawn over that mask), or all of them again
   function writeMask(rgb, a) {
     const was = [maskRGB, maskA];
-    if (ok) { maskRGB = !!rgb; maskA = !!a; gl.colorMask(maskRGB, maskRGB, maskRGB, maskA); }
+    if (ok) { maskRGB = !!rgb; maskA = !!a; setMask(maskRGB, maskRGB, maskRGB, maskA); }
     return was;
   }
   function alphaOnly(on) { writeMask(!on, true); }
   // the frame's colour set to rgb (0-1), its alpha as it is: the paper under a colour layer drawn over a mask
   function clearRGB(rgb) {
     if (!ok) return;
-    gl.colorMask(true, true, true, false);
+    setMask(true, true, true, false);
     gl.clearColor(rgb[0], rgb[1], rgb[2], 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.clearColor(0, 0, 0, 0);
-    gl.colorMask(maskRGB, maskRGB, maskRGB, maskA);
+    setMask(maskRGB, maskRGB, maskRGB, maskA);
   }
   // the frame's colour kept only where its alpha is: each pixel's colour times its alpha, the alpha as it is (a mask
   // the regions wrote before the colour was drawn over it). False while its program links (probe: only ask)
