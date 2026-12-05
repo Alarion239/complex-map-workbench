@@ -3,20 +3,22 @@
 // (b) the half-resolution governor's readings (__cmwSteps().half.log) are kept as read: int and gpu to 0.1 ms, a reading the
 //     guard took without one of them keeps it null, its verdict (over, under) and levels (lv, level) unchanged, and t counted
 //     from the glide's first reading;
-// (c) a glide read from a build without the log keeps reads null, and one with no reading an empty list.
+// (c) a glide read from a build without the log keeps reads null, and one with no reading an empty list;
+// (d) each glide keeps the glide's place (x) at each frame whose place moved, to 0.001, so a NEWT glide's stage per frame
+//     reads from it (#3101), and the scene dh is the Douady–Hubbard map's glide (steps_glide_warm's), Everywhere on the Plane.
 // Run: node test/t_glide_perf_frames.js
 const { perFrame } = require('../tools/glide_perf.js');
 let checks = 0, failed = 0;
 const check = (name, cond, got) => { checks++; if (!cond) { failed++; console.log('FAIL', name, got === undefined ? '' : JSON.stringify(got)); } };
 
 const G = [
-  { vint: [16.66, 33.34, 16.71], ints: [16.68, 33.31], reads: [
+  { vint: [16.66, 33.34, 16.71], ints: [16.68, 33.31], xs: [0.01234, 0.25001, 0.5, 1], reads: [
     { t: 1000.04, int: 16.66, gpu: null, over: false, under: true, lv: 0, level: 0 },
     { t: 1033.38, int: 33.34, gpu: null, over: true, under: false, lv: 0, level: 0 },
     { t: 1050.02, int: null, gpu: 40, over: true, under: false, lv: 0, level: 1 },
   ] },
-  { vint: [16.7], ints: [], reads: null },
-  { vint: [], ints: [], reads: [] },
+  { vint: [16.7], ints: [], xs: [0.5, 0.9996], reads: null },
+  { vint: [], ints: [], xs: [], reads: [] },
 ];
 const out = perFrame(G);
 // (a)
@@ -33,6 +35,10 @@ check('(b) the verdict and the levels as the guard gave them', r.map((x) => `${x
 // (c)
 check('(c) a build without the log: reads null', out[1].reads === null, out[1]);
 check('(c) no reading: an empty list', Array.isArray(out[2].reads) && out[2].reads.length === 0, out[2]);
+// (d)
+check('(d) the place at each shown frame, to 0.001', JSON.stringify(out[0].xs) === '[0.012,0.25,0.5,1]' && JSON.stringify(out[1].xs) === '[0.5,1]' && out[2].xs.length === 0, out.map((g) => g.xs));
+const { SC, RUNS } = require('../tools/glide_perf.js');
+check('(d) the scene dh: the Douady–Hubbard map, N 64, Everywhere on the Plane', !!RUNS.dh && RUNS.dh.join() === 'dh,plane,all' && SC.dh && SC.dh.steps.length === 1 && SC.dh.steps[0].type === 'dh' && SC.dh.steps[0].params.N === 64, RUNS.dh);
 
 console.log(`t_glide_perf_frames: ${checks} checks, ${failed} failed`);
 process.exit(failed ? 1 : 0);

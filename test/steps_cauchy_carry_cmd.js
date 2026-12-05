@@ -114,8 +114,9 @@ for (const [show, z0] of [['both', [0.55, 0.3]], ['both', [1.9, 0.45]], ['out', 
 // link the glide waits on plane z (svLinkHold), whose frames are the late-link stand-in (svCarryRegions' standIn: plane z's
 // meshes in the phase of their points) or the final picture, and are drawn (not blank).
 const LATE_LINK_MS = 2500, SWITCH_FRAMES = 40, SWITCH_MS = 60000, SWITCH_REC_MAX = 900;
+const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'lib', 'late_links_kit.js'));
 const SWITCH_PTS = [[1.6, 0.4], [-1.5, -0.6], [0.3, -1.4], [1.3, 1.1], [-1.2, 1.2]];
-await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${LATE_LINK_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') });
+await installLateLinks(send, LATE_LINK_MS);
 const HOLD_TOL = 6, far = (p, q) => Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]), Math.abs(p[2] - q[2]));
 // (from several previous styles: the held picture is the one the plane had, whichever style it was in)
 for (const prev of ['phase', 'classic', 'grid', 'enhanced']) {

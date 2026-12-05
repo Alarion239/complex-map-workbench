@@ -40,8 +40,8 @@
 //   Play gate never waits for it;
 // - the plane is drawn by its own inverse pass (control: not the glide's end standing in, svRestRec's end);
 // - the switch makes no inverse program, from Everywhere to Inside regions and back.
-// Where links are slow (GLR.slowLinks forced; Direct3D's FXC), on a page in Everywhere:
-// - no program of the scope not shown links at rest (control: slow links read forced, the plane rests with its jobs done);
+// Where links are slow (?slowlinks, from the page's start; Direct3D's FXC), on a page in Everywhere:
+// - no program of the scope not shown links at rest (control: slow links read forced, the plane rests with its jobs done, and none of Inside regions' carried programs was linked before the switch);
 // - a switch to Inside regions then links its programs and draws plane w1 by its own inverse pass.
 // Inside regions, the first glide's landing on the plane (z^2 from plane z to w1, with the colour plane w1 and with z), on
 // pages whose links land MASK_LINK_MS late (test/lib/late_links.js, as a GPU's parallel compile): at rest on plane z until
@@ -68,14 +68,14 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 const { hold, wordsOff, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const goOk = async (url) => { if (!(await go(url))) throw new Error('no load event for ' + url); };
 // a page opened in the steps view on the one-step chain step, in scope (Everywhere by default), the colour plane first, its
-// labels off; more: shapes besides its disc
-const open = async (step, tag, scope = 'all', more = []) => {
+// labels off; more: shapes besides its disc; q: more of the page's query (&slowlinks)
+const open = async (step, tag, scope = 'all', more = [], q = '') => {
   const ns = `${tag}${Date.now()}`;
   const state = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 90 },
     shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8, ci: 0, visible: true }].concat(more), steps: [Object.assign({ on: true }, step)] };
   await goOk(`http://localhost:${PORT}/gl-helpers.html`);
   await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(state))}); 1`);
-  await goOk(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
+  await goOk(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps${q}`);
   const r = await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && typeof __cmwSvX === "function" && !!window.GLR' });
   if (!r.ok) throw new Error('the page hooks are not up after the navigation: ' + JSON.stringify(r));
   await wordsOff();
@@ -184,14 +184,15 @@ for (const [from, to] of [['all', 'in'], ['in', 'all']]) {
   ok(`scope ${from} -> ${to}: the switch makes no inverse program`, k.made.length === 0, k);
 }
 
-// ---- where links are slow (GLR.slowLinks, forced: Direct3D's FXC), the scope not shown links nothing at rest, and a switch
+// ---- where links are slow (GLR.slowLinks, forced from the page's start: Direct3D's FXC), the scope not shown links nothing at rest, and a switch
 // of scope links its programs then and draws with them
 {
-  await open({ type: 'pown', params: { n: 2 } }, 'warmslow', 'all');
-  // (forced as the app's own hook forces it where there is one, __cmwSlowLinks; else GLR's answer replaced)
-  const forced = await ev('(window.__cmwSlowLinks ? __cmwSlowLinks(true).on : (GLR.slowLinks = () => true)(), GLR.slowLinks())');
-  // (the programs the page has made or begun by the time the links are forced: what the page's own idle warm-up links
-  // while a loaded runner is still on its way here is no part of the row, and a link that has begun is listed)
+  // (the page starts with its links slow, ?slowlinks, read at its start: its warm-up links nothing of the scope not shown
+  // before the switch below, whatever the machine's speed, so the switch has Inside regions' programs to link)
+  await open({ type: 'pown', params: { n: 2 } }, 'warmslow', 'all', [], '&slowlinks');
+  const forced = await ev('GLR.slowLinks()');
+  // (the programs the page has made or begun by the time the page is up: what its first draws link is no part of the row,
+  // and a link that has begun is listed)
   const before = await invProgs();
   await rest(1);
   const r = await settled({ max: 120000, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0' });
@@ -202,6 +203,7 @@ for (const [from, to] of [['all', 'in'], ['in', 'all']]) {
   const k0 = info['slow links: at rest'] = { forced, settled: r.ok, other: p0.filter((x) => other(x) && !before.includes(x)), preLinked: p0.filter((x) => other(x) && before.includes(x)) };   // (preLinked: what the row does not count, so a long list reads as a row that checked less)
   ok('slow links: plane w1 rests with its jobs done (control: slow links forced)', forced === true && r.ok, k0);
   ok('slow links: no program of the scope not shown links at rest', k0.other.length === 0, k0);
+  ok('slow links: none of Inside regions\' carried programs was linked before the switch (control: the switch below has them to link)', !k0.preLinked.some((x) => /\|carry:/.test(x)) && !k0.other.some((x) => /\|carry:/.test(x)), k0);
   ok('slow links: the page is in Everywhere at rest (control: the row above counts the scope not shown)', (await ev('__cmwSteps().scope')) === 'all', k0);
   await ev("__cmwSteps({ scope: 'in' }), 1");
   const s = await settled({ max: 120000, until: "__cmwSteps().scope === 'in' && !!__cmwSteps().rest && !__cmwSteps().rest.end && GLR.pendingLinks === 0" });
@@ -212,8 +214,9 @@ for (const [from, to] of [['all', 'in'], ['in', 'all']]) {
 
 // ---- Inside regions: the mask's program of the plane the first glide lands on, linked at rest
 const MASK_LINK_MS = 1500;
+const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'lib', 'late_links_kit.js'));
 {
-  const late = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${MASK_LINK_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') });
+  const late = await installLateLinks(send, MASK_LINK_MS);
   // (a plain inverse program of B class 3 (GLR's invB at opacity 1), not the carried colour's: landProgs' 'id state')
   const mask = (x) => /^inv\|/.test(x) && !/\|carry/.test(x) && /\|B3 /.test(x);
   try {
