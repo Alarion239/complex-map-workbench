@@ -26,6 +26,14 @@
 //    step at a time, from w₁, frozen as near w₂, meets the same frame at rest;
 //  - no carried frame between the planes: every frame a glide of [1 z, z⁵ + z] draws between them is the inverse pass's;
 //  - the globe: [1 z, z⁵ + z] all at once on the globe is drawn by the path [z⁵ + z]'s glide a step at a time takes there;
+//  - the span's key between the steps of its pole tracks (t = j/64, read between them by interpolation): a track's pole
+//    that is a pole the plan names (Cayley's, as its homotopy moves it) is that one pole all the way between two steps,
+//    so the key of [Cayley, DH] has as many points at u = j/64 as half a step later (KEY_J); and no pole counts twice:
+//    no two points of [Cayley, Γ]'s key (whose tracks find each of Γ's poles from more than one seed) lie within
+//    KEY_ONE of each other;
+//  - which steps are the span's Newton steps: a step before the span stands for itself (its own plan), so the span
+//    from w₁ over [inverse Joukowski, Cayley, z⁵ − 2z + 1] (inverse Joukowski's own plan exact, its glide Newton's) has
+//    one Newton step, its last, and is the inverse pass's;
 //  - controls that keep the carried meshes, each with its reason: [1 z, Γ] (Everywhere under a Newton inverse with
 //    neither seeds nor every root, as Γ's glide a step at a time), and [z⁵ + z, Cayley] (its Newton op is not the first
 //    inverted: a Newton step before the span's last).
@@ -49,6 +57,7 @@ const PHONE = [360, 640];          // the phone's view, where the zoom and the d
 const ZOOM = 4, ZOOM_U = 0.6, SPECK_MAX = 40;   // the zoom row's scale factor and place, and the specks a frame may have
 const DOWN = [{ type: 'joukowski', params: {}, on: true }, CAYLEY, P5B], DOWN_S = 80;
 const DOWN_NEAR_X = 0.06, DOWN_FINE_X = 0.0006, FINE_CLOCK_MS = 0.2;   // the glide slows below 1 + DOWN_NEAR_X, is frozen below 1 + DOWN_FINE_X
+const KEY_J = [6, 14, 22, 30, 38, 46, 54], KEY_U = [0.2, 0.4, 0.6, 0.8], KEY_ONE = 1e-6;   // the key rows' steps of the tracks (of 64) and places, and one pole's spread (relative)
 const DOWN_MAX = 0.02;             // the share of the pane the downward glide's last frame may differ from w₁ at rest in (as steps_all_key's)
 const GLIDE_CLOCK_MS = 20, FREEZE_CLOCK_MS = 1e-9;   // the glide's time a frame while it runs, and once frozen
 const START_WAIT = 30000, GLIDE_WAIT = 180000, DRAWN_WAIT = 120000;   // ms
@@ -218,6 +227,29 @@ await view(1200, 800, false, false);
   const h = await globeRec();
   info.globe = { g, h };
   ok('the globe: [1 z, z⁵ + z] all at once takes the path [z⁵ + z] takes a step at a time', g.all && g.mode === 3 && g.surf === 'sphere' && !!g.globe.path && g.globe.path === h.globe.path, info.globe);
+}
+// ---- the span's key between the steps of its pole tracks, and the span's Newton steps ----
+const keySpan = (a, b, u) => ev(`__cmwSvKeySpan(${a}, ${b}, ${u})`);
+const spread = (sing) => { let m = Infinity; for (let i = 0; i < sing.length; i++) for (let j = i + 1; j < sing.length; j++) m = Math.min(m, Math.hypot(sing[i][0] - sing[j][0], sing[i][1] - sing[j][1]) / (1 + Math.hypot(sing[i][0], sing[i][1]))); return m; };
+{
+  await open([CAYLEY, { type: 'dh', params: {}, on: true }], 90, true);
+  const rows = [];
+  for (const j of KEY_J) { const A = await keySpan(0, 2, j / 64), B = await keySpan(0, 2, (j + 0.5) / 64); rows.push({ j, at: A.sing && A.sing.length, mid: B.sing && B.sing.length, path: A.path }); }
+  info.keyDH = rows;
+  ok('[Cayley, DH]: the span\'s key has as many points at each step of its tracks as half a step later', rows.every((r) => r.path === 'inverse' && r.at > 0 && r.at === r.mid), rows);
+}
+{
+  await open([CAYLEY, { type: 'gamma', params: {}, on: true }], 90, true);
+  const rows = [];
+  for (const u of KEY_U) { const q = await keySpan(0, 2, u); rows.push({ u, n: q.sing && q.sing.length, spread: q.sing ? spread(q.sing) : null }); }
+  info.keyGamma = rows;
+  ok(`[Cayley, Γ]: no two points of the span's key within ${KEY_ONE} of each other`, rows.every((r) => r.n > 0 && r.spread > KEY_ONE), rows);
+}
+{
+  await open([IJOUK, CAYLEY, P5B], 90, true);
+  const q = await keySpan(1, 3, 0.5);
+  info.fromW1 = { path: q.path, reason: q.reason };
+  ok('from w₁ over [inverse Joukowski, Cayley, z⁵ − 2z + 1]: one Newton step, the last, so the inverse pass\'s', q.path === 'inverse', info.fromW1);
 }
 // ---- controls: the carried meshes, with their reasons ----
 {
