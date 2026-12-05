@@ -2,7 +2,7 @@
   // TEST-HOOK (dropped from the published page by build.py)
   // GLR.landCarryBits(poles, far): the last carried frame's normals pass, per grid as landKeptTris names them: {n, P: the places it
   // read (tex1's x, y: float32; NaN where not finite), bits: the jump bits it set (its tfOut.w is the occlusion, 0 to 1, + 2 x the
-  // bits)} for the box and the first poles pole patches and far far rings, or null before a carried frame
+  // bits), nrm: its output as drawn, tex2's four floats a point} for the box and the first poles pole patches and far far rings, or null before a carried frame
   function lwCarryBits(poles, far) {
     if (!ok || !landC) return null;
     const of = (o) => {
@@ -14,7 +14,7 @@
         P[2 * v] = fin ? t1[4 * v] : NaN; P[2 * v + 1] = fin ? t1[4 * v + 1] : NaN;
         bits[v] = Math.floor(t2[4 * v + 3] / 2);
       }
-      return { n: o.N, P, bits };
+      return { n: o.N, P, bits, nrm: t2 };
     };
     const out = { box: of(landC) };
     for (let k = 0; k < poles; k++) out['pole' + k] = of(landPP[k]);
@@ -25,7 +25,7 @@
   // P ([x, y] per vertex, row by row; null where not finite) at height 0, with the copies' gap after column gap (-1: none) and
   // the rule J, w, no tear and no height step: the pass on a grid built for a test, as an array; null before it can run
   function lwNrmBits(P, n, gap, J, w) {
-    const P2 = program('landCarryNrm');
+    const P2 = carryNrmProg();
     if (!ok || !P2) return null;
     const t = new Float32Array(4 * n * n), t1 = floatTex(), t2 = floatTex();
     P.forEach((q, v) => { if (q) { t[4 * v] = q[0]; t[4 * v + 1] = q[1]; t[4 * v + 3] = 1; } });
@@ -37,7 +37,7 @@
     u1f(P2, 'uStep', 3e38); u1f(P2, 'uLim', 3e38); u1f(P2, 'uPatch', 1);
     u1i(P2, 'uGap', gap); u1f(P2, 'uJump', J); u1f(P2, 'uJumpW', w);
     gl.activeTexture(gl.TEXTURE15);
-    runTF(P2, empty(), gl.POINTS, n * n, 0, n * n * 16, t2, n, n, gl.RGBA32F, gl.RGBA);
+    carryNrmPass(P2, t2, n);
     const r = lwRead(t2, n, n);
     gl.deleteTexture(t1); gl.deleteTexture(t2);
     // (uPatch: no occlusion, so tfOut.w is 1 + 2 x the bits)
