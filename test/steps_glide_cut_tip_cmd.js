@@ -8,7 +8,8 @@
 // meshes (__cmwForceForward ['__svGlide']) against the exact frame (the inverse pass) at the same u:
 // - the pixels more than TOL levels apart (largest channel) in the frame, at most CASES' frame, and in the box TIP about
 //   the cut's tip (fractions of the canvas, rows from the top), at most CASES' tip (on llvmpipe, with the ring's cells
-//   drawn: 2,808 and 1,172 at u 2.7, 6,332 and 1,986 at u 2.5; with them left out 1,838 and 249, and 2,026 and 173);
+//   drawn: 2,808 and 1,172 at u 2.7, 6,332 and 1,986 at u 2.5; with those about c left out 1,838 and 249, and 2,026
+//   and 173; with those beside c left out too, 770 and 190, and 782 and 78);
 // - the pixels left clear: where the exact frame has colour (some channel at most PAPER) and the carried meshes' frame
 //   has paper (every channel past PAPER), those within a pixel of a grid's sector edge (its rays from c at t0 and t1,
 //   pre.lp's es, by the grids' map, pre.lp's map) and the rest apart: the rest at most CLEAR_MAX, so a cell left out
@@ -31,7 +32,7 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const SCALE = 700, ALPHA = 0.85, TOL = 6, PAPER = 235, TIP = { x0: 390 / 848, x1: 510 / 848, y0: 275 / 720, y1: 445 / 720 };
-const CASES = [{ u: 2.7, frame: 2500, tip: 600 }, { u: 2.5, frame: 4000, tip: 600 }];
+const CASES = [{ u: 2.7, frame: 1000, tip: 300 }, { u: 2.5, frame: 1000, tip: 300 }];
 const FLAKE = { x0: 440 / 848, x1: 620 / 848, y0: 343 / 720, y1: 377 / 720 }, FAR = 40, FLAKE_MAX = 15;
 // (EDGE_MAX: the boundary's AA pixels at the sector edge's image that the exact frame covers in part (some channel at
 // most PAPER) and the carried meshes leave paper, at each u: a mismatch with the exact frame, not a tolerance)
