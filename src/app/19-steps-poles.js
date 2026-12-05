@@ -428,6 +428,8 @@
   // The weight at t of a glide's own key points, into a plane whose key's plan is plan: 1 where it has one (at t = 1 they
   // are its points); where it has none, its key is the window alone, so they weigh 1 − smoothstep(0, 1, t) (Inverse.keyW):
   // 1 at t = 0, exactly 0 at t = 1, where that key takes over (#3097)
+  // (two of a key's track poles within R / SV_KEY_ONE of each other are one: svSheetKeySpanAt)
+  const SV_KEY_ONE = 256;
   const svKeyFade = (plan, t) => (plan && plan.ok ? 1 : 1 - smoothstep(0, 1, t));
   // The poles on the tracks P at t (between its steps of t; at, while they are not whole: the poles a seed step's search
   // found, svPolesNow, exact at t: no d), for a key whose plan is plan, weighted by svKeyFade (each keeps its d,
@@ -448,9 +450,10 @@
   // svKeyFade to that key at u = 1, as a step's glide into that plane is keyed (svSheetKeyAt). The plan's points name
   // each op's own poles, and an op's pole past a later step that sends it to a finite point (Joukowski's at 0, past
   // Cayley) is no pole of the span's map: fading at the window's centre, it swapped the front sheet over most of the
-  // pane. One pole counts once, all the way between two steps of the tracks: tracks within 1e-6 (1 + |p|) of
-  // each other are one (one of Γ's poles found from more than one seed: the search stops at |1/F| < 1e-8, at each step,
-  // so their readings agree between the steps too), and each of the plan's points is the one track nearest it within
+  // pane. One pole counts once, all the way between two steps of the tracks: tracks within R / SV_KEY_ONE (or 1e-6
+  // (1 + |p|)) of each other are one, under a pixel of the pane at the key's scale (one of Γ's poles found from more than
+  // one seed; a pole of order m, as a polynomial's past Cayley's, found from m seeds at points up to (1e-8)^(1/m) apart,
+  // as the search stops at |1/F| < 1e-8), and each of the plan's points is the one track nearest it within
   // that track's reading's own error (its d, svTracksAt's: a pole the plan names, as an earlier step's homotopy moves
   // it, and the track that finds it, read between two steps). A plan with an op marked glideKey (Joukowski's exact chain, whose poles are its Cayley map's) takes plane b's key (svSheetKey)
   function svSheetKeySpanAt(span, b, u, h) {
@@ -462,11 +465,11 @@
     const nt = h.plan.ops.find((o) => o.kind === 'NEWT');
     if (nt && (own || !svSpanEntire(nt.step))) {
       const P = svPoleTracks(b, k.win, 0, span), cz = C((k.win.x0 + k.win.x1) / 2, (k.win.y0 + k.win.y1) / 2);
-      const gap = (p, q) => CX.abs(CX.sub(p, q)), tol = (p) => 1e-6 * (1 + CX.abs(p));
+      const gap = (p, q) => CX.abs(CX.sub(p, q)), tol = (p) => 1e-6 * (1 + CX.abs(p)), px = k.R / SV_KEY_ONE;
       if (P.k <= SV_POLE_K) svPolesWatch();
       // (svPolesOn weighs them by svKeyFade already; nearest the window's centre first)
       const add = [], on = svPolesOn(P, P.k <= SV_POLE_K ? svPolesNow(P, u) : null, u, rest).sort((p, q) => gap(p, cz) - gap(q, cz));
-      for (const p of on) if (!add.some((q) => gap(p, q) <= tol(p))) add.push(p);
+      for (const p of on) if (!add.some((q) => gap(p, q) <= Math.max(tol(p), px))) add.push(p);
       for (const q of pts) {
         let j = -1;
         add.forEach((p, i) => { if (gap(p, q) <= tol(p) + (p.d || 0) && (j < 0 || gap(p, q) < gap(add[j], q))) j = i; });
