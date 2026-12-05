@@ -36,6 +36,10 @@
 //    points: the span from w₁ into w₃ over [Joukowski, Cayley, z⁵ − 2z + 1] has every point of its key on one of its
 //    tracks at KEY_NOPLAN_U (Joukowski's pole at 0, which the plan names, is no pole of the span's map past Cayley, and
 //    fading at the window's centre it would swap the front sheet over most of the phone's pane on the way down from w₃);
+//  - into a plane with an inverse plan, through a Newton step that is not entire (inverse Joukowski's): a far pole the
+//    plan names and the track that finds it are one pole at the tracks' steps too (the search reads a pole pulled back
+//    from far off by up to 1e-8 times its residue, which grows as |p|^2), so the key of [Joukowski, Cayley, inverse
+//    Joukowski] from w₁ has as many points at u = j/64 as half a step later (KEY_FAR_J);
 //  - which steps are the span's Newton steps: a step before the span stands for itself (its own plan), so the span
 //    from w₁ over [inverse Joukowski, Cayley, z⁵ − 2z + 1] (inverse Joukowski's own plan exact, its glide Newton's) has
 //    one Newton step, its last, and is the inverse pass's;
@@ -63,6 +67,7 @@ const ZOOM = 4, ZOOM_U = 0.6, SPECK_MAX = 40;   // the zoom row's scale factor a
 const DOWN = [{ type: 'joukowski', params: {}, on: true }, CAYLEY, P5B], DOWN_S = 80;
 const DOWN_NEAR_X = 0.06, DOWN_FINE_X = 0.0006, FINE_CLOCK_MS = 0.2;   // the glide slows below 1 + DOWN_NEAR_X, is frozen below 1 + DOWN_FINE_X
 const KEY_J = [6, 14, 22, 30, 38, 46, 54], KEY_U = [0.2, 0.4, 0.6, 0.8], KEY_ONE = 1e-6, KEY_NOPLAN_U = [0.5, 0.8, 0.9];   // the key rows' steps of the tracks (of 64) and places, and one pole's spread (relative)
+const KEY_FAR_J = [1, 2, 3, 5];   // the far-pole row's steps of the tracks, of 64
 const DOWN_MAX = 0.02;             // the share of the pane the downward glide's last frame may differ from w₁ at rest in (as steps_all_key's)
 const GLIDE_CLOCK_MS = 20, FREEZE_CLOCK_MS = 1e-9;   // the glide's time a frame while it runs, and once frozen
 const START_WAIT = 30000, GLIDE_WAIT = 180000, DRAWN_WAIT = 120000;   // ms
@@ -259,6 +264,13 @@ const spread = (sing) => { let m = Infinity; for (let i = 0; i < sing.length; i+
   }
   info.keyNoPlan = rows;
   ok('from w₁ into w₃ over [Joukowski, Cayley, z⁵ − 2z + 1] (no inverse plan of its own): every point of the span\'s key is on one of its tracks', rows.every((r) => r.path === 'inverse' && r.sing && r.sing.length > 0 && r.off <= KEY_ONE), rows);
+}
+{
+  await open([{ type: 'joukowski', params: {}, on: true }, CAYLEY, IJOUK], 90, true);
+  const rows = [];
+  for (const j of KEY_FAR_J) { const A = await keySpan(1, 3, j / 64), B = await keySpan(1, 3, (j + 0.5) / 64); rows.push({ j, at: A.sing && A.sing.length, mid: B.sing && B.sing.length, path: A.path }); }
+  info.keyFar = rows;
+  ok('[Joukowski, Cayley, inverse Joukowski] from w₁: the span\'s key has as many points at each step of its tracks as half a step later', rows.every((r) => r.path === 'inverse' && r.at > 0 && r.at === r.mid), rows);
 }
 {
   await open([IJOUK, CAYLEY, P5B], 90, true);
