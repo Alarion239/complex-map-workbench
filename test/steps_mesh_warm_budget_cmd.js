@@ -6,9 +6,10 @@
 // - the colour plane changed (each glide's frame another key, svMeshDrawn), under the budget: the jobs draw the meshes'
 //   glide frames (GL draws with svMeshWarm on the stack; control). They make no texture: the carried entries the page's
 //   first jobs made are kept and drawn into again;
-// - the budget squeezed to 1 byte, and the sweep's frees done (GLR.carryTmp.n 0; control); then the budget set a byte
-//   above the cache, so that the cache is under its budget and any entry made again puts it over; the colour plane
-//   changed again: the jobs end, and none of the carried scratch textures they make (createTexture with
+// - the budget squeezed to 1 byte, and the sweep's frees done (GLR.carryTmp.n 0; control); the colour plane changed
+//   again with the jobs held (holdWarm: they wait for the rest of the gauge) until the frame shown has been drawn and
+//   the sweep has freed its scratch entries (DRAWN_MS), then the budget set a byte above the cache, so that the cache is
+//   under its budget and any entry made again puts it over, and the jobs let go: they end, and none of the carried scratch textures they make (createTexture with
 //   glideRevWarmJob and the carry's carryPrep on the stack) is freed by the sweep (deleteTexture with freeTmp on the
 //   stack) in the FREED_MS after;
 // - EDITS chain edits (a step put first), each of which frees every carried entry for good (another chain's), each
@@ -19,7 +20,7 @@
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const JOBS_MS = 120000, SWEEP_MS = 20000, FREED_MS = 3000, EDITS = 3;
+const JOBS_MS = 120000, SWEEP_MS = 20000, FREED_MS = 3000, DRAWN_MS = 3000, EDITS = 3;
 await view(1200, 800, false, false);
 const names = exampleNames();
 // the calls of the named methods of WebGL2's prototype whose stack holds every one of the frames named, kept in the
@@ -32,10 +33,18 @@ const watch = (methods, frames, into) => ev(`(() => {
   }
   return 1;
 })()`);
-// the jobs queued again for colour plane k and ended (__cmwSteps().invWarm: the warm key the page's, no job left)
-const jobsFor = async (k) => {
+// the jobs queued again for colour plane k and ended (__cmwSteps().invWarm: the warm key the page's, no job left);
+// before: run once the frame of plane k is shown, the jobs held until it ends
+const jobsFor = async (k, before = null) => {
+  if (before) await ev('__cmwSteps({ holdWarm: true }), 1');
   await ev(`__cmwSteps({ T: ${k} }), 1`);
   await settled({ max: 5000, panes: false, until: `__cmwSteps().T === ${k}` });
+  if (before) {
+    await ev('window.__mwT = performance.now(), 1');
+    await settled({ max: DRAWN_MS + 30000, until: `performance.now() - window.__mwT > ${DRAWN_MS}` });
+    await before();
+    await ev('__cmwSteps({ holdWarm: false }), 1');
+  }
   return settled({ max: JOBS_MS, panes: false, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready' });
 };
 const ex = names.indexOf('In the Hall of the Mountain King');
@@ -73,9 +82,10 @@ let swept, near, over, made2, n2, draws2, freed;
 try {
   await ev('GLR.cacheBudget = 1, 1');
   swept = await settled({ max: SWEEP_MS, panes: false, until: 'GLR.carryTmp.n === 0' });
-  near = await ev('GLR.cacheBudget = GLR.cacheBytes + 1, GLR.cacheBudget');
-  await ev('window.__mwMade.length = 0, window.__mwDraws.length = 0, window.__mwTex.clear(), window.__mwFreed = 0, 1');
-  over = await jobsFor(k2);
+  over = await jobsFor(k2, async () => {
+    near = await ev('GLR.cacheBudget = GLR.cacheBytes + 1, GLR.cacheBudget');
+    await ev('window.__mwMade.length = 0, window.__mwDraws.length = 0, window.__mwTex.clear(), window.__mwFreed = 0, 1');
+  });
   made2 = await ev('window.__mwMade.slice(0, 4)'); n2 = await ev('window.__mwMade.length'); draws2 = await ev('window.__mwDraws.length');
   await ev('window.__mwT = performance.now(), 1');
   await settled({ max: FREED_MS + 10000, panes: false, until: `performance.now() - window.__mwT > ${FREED_MS}` });

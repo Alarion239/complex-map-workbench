@@ -171,17 +171,16 @@
   }
   // plane b's frame at rest drawn into a frame no pane shows (into: { open }), as svRenderMoving's colour layer draws
   // it on the flat plane: the carried colour by the inverse pass (f: svRestWarmFrame's) or else by the carried meshes,
-  // and the outlines over it. The meshes draw nothing where the scratch entries their frame makes would put the map
-  // cache over its budget (GLR.carryOver: the sweep would free them a second later, as svMeshWarm's). The left pane's
-  // count of pre-mapped draws (svCarryPre) is the screen frame's and stays as it was. inverseOnly: the inverse pass
-  // alone (the scope not shown: its meshes and outlines are the scope shown's) -> whether the colour was drawn
+  // and the outlines over it. The left pane's count of pre-mapped draws (svCarryPre) is the screen frame's and stays as
+  // it was. inverseOnly: the inverse pass alone (the scope not shown: its meshes and outlines are the scope shown's)
+  // -> whether the colour was drawn
   function svRestWarmDraw(b, f, into, inverseOnly) {
     const T = svT(), map = svBetween(svPlanes().indexOf(b)).map, pre = svCarryPre;
     let drawn = false;
     try {
       drawn = !!f.h && svDrawInverse(paneL, f.h.list, f.h.paths, T, into) === 'drawn';
       if (inverseOnly) return drawn;
-      if (!drawn && !(GLR.carryOver && GLR.carryOver())) drawn = svCarryRegions(paneL, map, T, b, into, null);
+      if (!drawn) drawn = svCarryRegions(paneL, map, T, b, into, null);
       if (drawn && !SV.bare) svOutlines(paneL, map, into, false);
     } catch (e) {
       // (the landing's own frame draws it, and makes what this one did not)
@@ -198,9 +197,7 @@
   // work a link alone does not do (a driver's pipeline for the draw), is made at rest: once for the frame's key
   // (svMeshDrawn, not kept when the draw waited on a program, frameStatus().pending), and again only when one of its
   // programs is another (linked again) -> 'drawn'. Else 'none', as where the meshes draw nothing (no shape to carry, a
-  // d/dz step), and with nothing drawn where the scratch entries the frame makes would put the map cache over its
-  // budget (GLR.carryOver): the sweep would free them a second after the draw, so the glide's first frame makes them.
-  // The left pane's count of pre-mapped draws and its last carried frame's plane stay the screen frame's
+  // d/dz step). The left pane's count of pre-mapped draws and its last carried frame's plane stay the screen frame's
   // (svMeshDrawn: the key of each frame svMeshWarm drew, the chain, the scope, the colour style, the colour plane, b and
   // u, -> the programs it drew with; at most SV_MESH_DRAWN_MAX, the oldest dropped)
   const svMeshDrawn = new Map(), SV_MESH_DRAWN_MAX = 64;
@@ -214,7 +211,6 @@
     if (state !== 'ready') return state === 'pending' ? 'pending' : 'none';
     const key = `${chainSig[nSteps()]}|${SV.scope}|${T}|${S.dc}|${b}|${u}`, was = svMeshDrawn.get(key);
     if (was && was.length === got.length && was.every((p, i) => p === got[i])) return 'none';
-    if (GLR.carryOver && GLR.carryOver()) return 'none';
     const pre = svCarryPre, read = svCarryRead;
     let drawn = false;
     GLR.begin(paneL.pw, paneL.ph);
