@@ -1057,6 +1057,13 @@ const Inverse = (() => {
   // a negative power, tan or Joukowski
   const ENTIRE = new Set(['EXP', 'SIN', 'COS', 'SINH', 'COSH', 'QUAD']);
   const entireOp = (o) => ENTIRE.has(o.kind) || (o.kind === 'EXPC' && !isZero(o.p.L0)) || (o.kind === 'AFF' && !isZero(o.p.a)) || (o.kind === 'IPOW' && o.p.n > 0) || (o.kind === 'ROOTPOW' && o.p.s.re > 0 && o.p.s.re * o.p.s.re + o.p.s.im * o.p.s.im >= o.p.s.re) || (o.kind === 'NEWT' && !!o.p.deg && !o.p.pole) || (/^RAT\d+$/.test(o.kind) && o.p.Q.slice(0, -1).every(isZero));
+  // the whole plane through one branch of √ (ROOTPOW, s = 1/2) after entire steps, then affine ones, into an additive family
+  // whose step e is parallel to the branch's half-plane's boundary (the line through 0 at angle s·hi, times the affine
+  // steps' a): the family's members over a pixel share their offset across that line, so either every member lies in the
+  // half-plane (running to infinity both ways, as through entire steps) or none does, and the other branch's copy holds
+  // them. Each copy's far members then cover on both sides wherever it has any (#3182). Not for another s (a wedge holds
+  // no far member; for 1/2 < s < 1 membership depends on the member) nor a step across the line (sin's along the reals)
+  const halfCover = (ops, e) => { const r = ops.findIndex((o) => o.kind === 'ROOTPOW'), o = ops[r]; if (r < 0 || o.p.s.im !== 0 || Math.abs(o.p.s.re - 0.5) > 1e-12 || !ops.slice(0, r).every(entireOp)) return false; let a = ONE; for (const x of ops.slice(r + 1)) { const f = affOf(x); if (!f || isZero(f.a)) return false; a = mul(f.a, a); } const h = o.p.s.re * o.p.hi, d = mul(a, C(Math.cos(h), Math.sin(h))); return Math.abs(d.re * e.im - d.im * e.re) <= 1e-9 * abs(d); };
   const IMAGEBOX_CAP = 4096;                                            // evaluations of the chain per shape (3.8)
   // Inverse.imageBox(G, shape, coord, unit, {poles, mob, cap, maxWidth}) -> {lo, hi, farCover, evals}: a conservative
   // float64 range of coord(G(z)) over the shape. G: the prefix as an op list (or a function carrying .ops); coord:
@@ -1097,7 +1104,7 @@ const Inverse = (() => {
       // far members reach infinity both ways, so they cover on every side, as for a prefix pole in the shape's interior.
       // A user's complement keeps the refusal (its hole's image would have to fit every pixel's window), and so does a
       // log family (its far members reach one way only))
-      if (shape.whole === true && coord.kind === 'add' && ops && ops.length && ops.every(entireOp)) return { lo: -Infinity, hi: Infinity, farCover: true, evals: 0 };
+      if (shape.whole === true && coord.kind === 'add' && ops && ops.length && (ops.every(entireOp) || halfCover(ops, coord.e))) return { lo: -Infinity, hi: Infinity, farCover: true, evals: 0 };
       if (!opts.mob) return UNB;
       const img = mobDiscImage(opts.mob, shape);
       if (!img) return UNB;
@@ -1305,9 +1312,8 @@ const Inverse = (() => {
         idx[j] = F.type === 'add' && Number.isFinite(bx.hi - bx.lo) ? (Math.max(Math.abs(bx.lo), Math.abs(bx.hi)) + 2 * unit) / unit + 3 : NaN;
       }
     }
-    prep.inner = inner;
     // budgets
-    const Nb = need.slice();
+    prep.inner = inner; const Nb = need.slice();
     let Pf = 1, reason = null;
     for (let j = 0; j < N; j++) {
       if (!fam[j] || j === inner) continue;
