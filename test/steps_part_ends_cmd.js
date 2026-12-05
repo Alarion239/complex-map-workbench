@@ -25,8 +25,9 @@
 // - the chain log, sin(log z) with that disc, at rest on plane 1: log's glide back has one program at 0.25 and 0.75 and
 //   takes one job, so the slot left goes to sin(log z)'s extra place (log's end), and its frame at 1.5 makes no inverse
 //   program the warm-up did not;
-// - log with that disc, the thread put 5e-7 below plane 1 (in the last 1e-6 of its glide, where log's homotopy is log's
-//   own op): the place draws plane 1 at rest by the inverse pass, and makes no inverse program the warm-up did not.
+// - log with that disc, plane 0 the colour plane, the thread put 5e-7 below plane 1 (in the last 1e-6 of its glide, where
+//   log's homotopy is log's own op): the place draws plane 1 at rest by the inverse pass (plane 1 past the colour plane,
+//   its frame at rest one of the warm-up's jobs), and makes no inverse program the warm-up did not.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -66,8 +67,9 @@ const LOG = STEPS({ type: 'log', params: {} }), LOGSIN = STEPS({ type: 'log', pa
 const PROBES = [['exp(sin z)', EXPSIN(false), true], ['exp(sin z) with a disc staged on plane 1', EXPSIN(true), false], ['sin(log z)', SINLOG, true],
   ['1/z at the slower speed', Object.assign({ sv: { speed: 'slower' } }, RECIP), true], ['exp(z^(-1.5))', POW15, true]];
 // [the leg's name, its saved state, the plane at rest, the place of the thread, the warm-up's glides there ([b, u] each, in
-// order; null: not checked), whether the place is drawn as the plane above it at rest]: a frame at a part's end put
-// there, as a probe's N >> 1 lands, the glide back's first frames, and a place in the last 1e-6 of a glide
+// order; null: not checked), whether the place is drawn as the plane above it at rest (with plane 0 the colour plane)]:
+// a frame at a part's end put there, as a probe's N >> 1 lands, the glide back's first frames, and a place in the last
+// 1e-6 of a glide
 const FRAMES = [['sin(log z) at the end of log\'s part', SINLOG, 0, 0.5, null, false], ['1/z at its phase switch', RECIP, 0, 0.5, null, false],
   ['exp(sin z), sin(log z): the glide back, in exp\'s part', CHAIN, 1, 0.9, [[2, 0.25], [2, 0.75], [1, 0.25], [1, 0.75]], false],
   ['log, sin(log z): the glide on, at the end of log\'s part', LOGSIN, 1, 1.5, [[2, 0.25], [2, 0.75], [1, 0.25], [2, 0.5]], false],
@@ -109,7 +111,7 @@ try {
     const tag = `${name}, the plane, Inside regions`;
     await loadView('steps', `pf${FRAMES.findIndex((f) => f[0] === name)}${Date.now()}`, state);
     await settled({ only: true, max: LOAD_MS, until: UP });
-    await ev(`__cmwSteps({ surf: 'plane', scope: 'in', gate: false, go: ${plane}, now: true }), 1`);
+    await ev(`__cmwSteps({ surf: 'plane', scope: 'in', gate: false, ${landing ? 'T: 0, ' : ''}go: ${plane}, now: true }), 1`);
     const jobs = await frameLeg(tag, x, landing ? REST : GLIDE, landing ? Math.ceil(x) : null);
     if (want) ok(`${tag}: the warm-up's glides at rest on plane ${plane} are ${JSON.stringify(want)}`, !!jobs && jobs.length === want.length && want.every(([b, u], i) => jobs[i][0] === b && Math.abs(jobs[i][1] - u) < 1e-12), jobs);
   }
