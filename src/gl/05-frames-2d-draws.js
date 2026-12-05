@@ -843,10 +843,10 @@
     u2i(Q, 'uKRes', k ? resOn : 0, k && resOn === 2 ? resOrd : 0); u1i(Q, 'uKMin', KMIN_UNIT);
     u1i(Q, 'uKPos', KPOS_UNIT);
     if (!k) return;
-    const w = k.win, sing = (k.sing || []).slice(0, 4), sv = new Float32Array(8);
-    sing.forEach((p, i) => { sv[2 * i] = p.re; sv[2 * i + 1] = p.im; });
+    const w = k.win, sing = (k.sing || []).slice(0, 4), sv = new Float32Array(12);
+    sing.forEach((p, i) => { sv[3 * i] = p.re; sv[3 * i + 1] = p.im; sv[3 * i + 2] = p.w === undefined ? 1 : p.w; });
     u4f(Q, 'uKWin', w.x0, w.y0, w.x1, w.y1); u2f(Q, 'uKR', k.R, k.rs);
-    if (Q.loc.uKSing) gl.uniform2fv(Q.loc.uKSing, sv);
+    if (Q.loc.uKSing) gl.uniform3fv(Q.loc.uKSing, sv);
     u1i(Q, 'uKSingN', sing.length);
     u2f(Q, 'uKSingT', k.per ? k.per.re : 0, k.per ? k.per.im : 0);
   }
