@@ -1,10 +1,11 @@
-// The carried landscape's normals pass as a fragment pass gives the transform-feedback pass's normals bit for bit (#2963):
+// The carried landscape's normals pass as a fragment pass gives the transform-feedback pass's normals bit for bit on llvmpipe
+// (a GPU may round the two stages' arithmetic apart; #2963):
 // exp then a Möbius map, the view's three shapes, Landscape, the thread parked at u 0.1, 0.5, 1.3 and 0.999, the plane at
 // scale 13, 52 and 208. Where floats can be drawn into (rtOK) landCarryNrm is the fragment pass (LAND_CARRY_NRM_FS,
-// carryNrmPass); api._lw.nrmTF draws the same frame with the transform-feedback pass (landCarryNrmTF, LAND_CARRY_NRM_VS).
+// carryGridPass); api._lw.nrmTF draws the same frame with the transform-feedback pass (landCarryNrmTF, LAND_CARRY_NRM_VS).
 // At each park the normals pass's output of the box and of each pole patch and far ring (GLR.landCarryBits' nrm: four
 // floats a point) is the same float32 words in both, and so is the frame. Controls: each frame was drawn by the pass it
-// names (api._nrmRt); and the box's output at one park differs from the one before, so the read-back is that frame's.
+// names (api._gridRt); and the box's output at one park differs from the one before, so the read-back is that frame's.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views-3 shard (ci/browser_shards.js)
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -18,9 +19,10 @@ const SHAPES = [{ id: 's1', kind: 'formula', expr: '|\\Im z|<\\frac{\\pi}{2}' },
 const STEPS = [{ type: 'exp', params: {}, on: true }, { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' }, on: true }];
 // the frame at u with the test hook lw, drawn by the fragment pass (rt) or not, kept as tag with its normals' output
 const at = async (u, lw, rt, tag) => {
-  await ev(`GLR._lw = ${JSON.stringify(lw)}; GLR._nrmRt = null; __cmwSteps({ x: ${u} }); 1`);
-  const s = await settled({ max: WAIT, until: `Math.abs(__cmwSteps().x - ${u}) < 1e-9 && GLR.pendingLinks === 0 && ${UNHELD} && ${DRAWN} && GLR._nrmRt === ${rt}` });
-  ok(`${tag}: drawn by the ${rt ? 'fragment' : 'transform-feedback'} pass`, await ev('GLR._nrmRt') === rt, s);
+  const prog = rt ? 'landCarryNrm' : 'landCarryNrmTF';
+  await ev(`GLR._lw = ${JSON.stringify(lw)}; GLR._gridRt = {}; __cmwSteps({ x: ${u} }); 1`);
+  const s = await settled({ max: WAIT, until: `Math.abs(__cmwSteps().x - ${u}) < 1e-9 && GLR.pendingLinks === 0 && ${UNHELD} && ${DRAWN} && GLR._gridRt.${prog} === ${rt}` });
+  ok(`${tag}: drawn by the ${rt ? 'fragment' : 'transform-feedback'} pass`, await ev(`GLR._gridRt.${prog}`) === rt, s);
   await ev(`(window.__nrm = window.__nrm || {})[${JSON.stringify(tag)}] = GLR.landCarryBits(8, 8); 1`);
   return grab(tag);
 };
