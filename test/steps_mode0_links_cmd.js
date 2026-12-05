@@ -7,7 +7,9 @@
 //   a program starts it, so none of these draws asked for one either);
 // - the Cauchy style's pre-mapped colour (regionPKZ), which a frame at rest takes only where the chain has an inverse
 //   plan: for z + tan z, which has none, it is not linked in any map mode, from the load through the glide to plane w
-//   and the warm-up there (so no glide waits on it); for z + 1/z, which has one, it is linked in mode 0;
+//   and the warm-up there (so no glide waits on it); for z + 1/z, which has one, it is linked in mode 0; and for z + 1/z
+//   then d/dz with the colour plane moved to w₂, where plane w₁ is not coloured (the d/dz between) and its frame at rest
+//   takes the pre-mapped mesh, a chain edit's prestart links it in mode 0;
 // - the Cauchy style (z + 1/z, the unit circle its curve, the colour plane at z): none from the load to the end of the
 //   warm-up, nor after a glide to plane w and back;
 // - z², then z + sin z on the globe, Everywhere, the colour plane at z: the colour globe's program in mode 1 is linked
@@ -49,6 +51,7 @@ const open = async (st) => {
   await adopted();
 };
 const custom = (expr) => ({ type: 'custom', params: { expr, cut: 180 }, on: true });
+const { selectStep } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'step_pick_kit.js'), 'utf8'))({ ev, settled, ok });
 const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'lib', 'late_links_kit.js'));
 const inj = await installLateLinks(send, LINK_MS);
 try {
@@ -99,6 +102,38 @@ try {
       else ok(`the Cauchy style on ${tag}, which has no inverse plan: its pre-mapped colour (regionPKZ), which no frame draws, is linked in no map mode`, pkz.length === 0, pkz);
       info['cauchyPre' + (planned ? 'Plan' : 'NoPlan')] = { linked: linked.length, pkz };
     }
+  }
+
+  // the colour plane moved past a d/dz (z + 1/z, then d/dz, the colour plane at w₂): plane w₁ is not coloured, so its frame
+  // at rest takes the pre-mapped mesh, drawn by regionPKZ; the prestart after a chain edit (z + 2/z typed and committed)
+  // starts it for the new chain
+  {
+    const CIRCLE = [{ id: 's1', kind: 'circle', c: [0, 0], r: 1, ci: 0, visible: true }];
+    await open({ v3: true, v4: true, v5: true, v6: true, shapes: CIRCLE, steps: [custom('z+\\frac{1}{z}'), { type: 'deriv', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 110 }, nextId: 50, focus: 0, pattern: 'checker', dc: 'cauchy' });
+    await ev("__cmwSelect('s1'), __cmwSet('paths', false), __cmwSteps({ scope: 'all', surf: 'plane', T: 0, go: 0, now: true }), 1");
+    const w0 = await warmed();
+    await ev('__cmwSteps({ T: 2 }), 1');
+    const pkzN = (l) => l.filter((n) => n === 'regionPKZ:0').length;
+    const k0 = await ev('GLR.chainKey'), pkz0 = pkzN(await links());
+    // (step 1's Inspector, its chip pressed: the Inspector shows the last step, the d/dz, until a step is chosen)
+    await selectStep(1);
+    const edited = await ev(`(() => {
+      const i = document.querySelector('#propsPanel input[data-pkey="expr"]');
+      if (!i) return false;
+      i.focus();
+      i.value = 'z+2/z';
+      i.dispatchEvent(new Event('input', { bubbles: true }));
+      i.dispatchEvent(new Event('change', { bubbles: true }));
+      i.blur();
+      return true;
+    })()`);
+    await ev("__cmwSelect('s1'), 1");
+    await settled({ max: LOAD_MS, only: true, until: `GLR.chainKey !== ${JSON.stringify(k0)}` });
+    const w1 = await warmed();
+    const T = await ev('__cmwSteps().T'), k1 = await ev('GLR.chainKey'), pkz1 = pkzN(await links());
+    ok('the Cauchy style on z + 1/z then d/dz, the colour plane at w₂: the chain edit lands and the warm-ups end, the colour plane kept (control)', w0.ok && w1.ok && edited && T === 2 && k1 !== k0, { w0, w1, edited, T, changed: k1 !== k0 });
+    ok('the Cauchy style on z + 1/z then d/dz, the colour plane at w₂, after a chain edit: the pre-mapped colour (regionPKZ) that plane w₁ at rest takes is linked in mode 0 for the new chain', pkz1 > pkz0, { pkz0, pkz1 });
+    info.cauchyPrePastDeriv = { pkz0, pkz1 };
   }
 
   // the Cauchy style

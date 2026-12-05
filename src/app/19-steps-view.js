@@ -3332,7 +3332,7 @@
       // svWarmCarry; the programs at rest link at their first use, the glide's programs at its end drawn until then)
       if (GLR.prestartCarry) GLR.prestartCarry();
       // (the Cauchy style's variants, CARRY_CAUCHY: the carried meshes', and the pre-mapped mesh's where a frame at rest takes
-      // one, svRestPremaps, so a plane past z at rest has them when the thread arrives, while its inverse program links)
+      // one on an uncoloured plane (svRestPremaps), so it has them when the thread arrives, while its inverse program links)
       if (S.dc === 'cauchy' && GLR.prestartNames && GLR.carryNames) GLR.prestartNames(GLR.carryNames(false, true).concat(svRestPremaps() ? ['regionPKZ'] : []), [0, 1]);
       svPrestartInv();
       svWarmCarry(0);
