@@ -68,8 +68,8 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 const { hold, wordsOff, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const goOk = async (url) => { if (!(await go(url))) throw new Error('no load event for ' + url); };
 // a page opened in the steps view on the one-step chain step, in scope (Everywhere by default), the colour plane first, its
-// labels off; more: shapes besides its disc; q: more of the page's query (&slowlinks)
-const open = async (step, tag, scope = 'all', more = [], q = '') => {
+// labels off; q: more of the page's query (&slowlinks); more: shapes besides its disc
+const open = async (step, tag, scope = 'all', q = '', more = []) => {
   const ns = `${tag}${Date.now()}`;
   const state = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 90 },
     shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8, ci: 0, visible: true }].concat(more), steps: [Object.assign({ on: true }, step)] };
@@ -189,7 +189,7 @@ for (const [from, to] of [['all', 'in'], ['in', 'all']]) {
 {
   // (the page starts with its links slow, ?slowlinks, read at its start: its warm-up links nothing of the scope not shown
   // before the switch below, whatever the machine's speed, so the switch has Inside regions' programs to link)
-  await open({ type: 'pown', params: { n: 2 } }, 'warmslow', 'all', [], '&slowlinks');
+  await open({ type: 'pown', params: { n: 2 } }, 'warmslow', 'all', '&slowlinks');
   const forced = await ev('GLR.slowLinks()');
   // (the programs the page has made or begun by the time the page is up: what its first draws link is no part of the row,
   // and a link that has begun is listed)
@@ -247,9 +247,9 @@ const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'li
 // ---- Inside regions with a region of a later plane: the glide's frames the carried meshes draw, their programs linked at rest
 const MESH_U = 0.75;
 {
-  const late = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${MASK_LINK_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') });
+  const late = await installLateLinks(send, MASK_LINK_MS);
   try {
-    await open({ type: 'custom', params: { expr: 'exp(sin(z))', cut: 180 } }, 'warmstaged', 'in', [{ id: 's2', kind: 'disc', c: [0.5, 0.5], r: 0.3, ci: 1, visible: true, stage: 1 }]);
+    await open({ type: 'custom', params: { expr: 'exp(sin(z))', cut: 180 } }, 'warmstaged', 'in', '', [{ id: 's2', kind: 'disc', c: [0.5, 0.5], r: 0.3, ci: 1, visible: true, stage: 1 }]);
     await ev('__cmwSteps({ T: 1 }), 1');
     await rest(0);
     const r = await settled({ max: 120000, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0' });
