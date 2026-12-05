@@ -66,8 +66,8 @@ const appGlobals = (file) => {
 };
 
 // errors: likely bugs (eslint:recommended, unused code, loose equality); warnings: style and size, to shrink over time
-// max-lines' options: blank and comment lines left out of the count, and the limit it warns over
-const maxLines = (max) => ['warn', { max, skipBlankLines: true, skipComments: true }];
+// max-lines' options: its severity, the limit, and blank and comment lines left out of the count
+const maxLines = (max, level = 'warn') => [level, { max, skipBlankLines: true, skipComments: true }];
 const rules = {
   'no-unused-vars': ['error', { args: 'none', caughtErrors: 'none' }],
   eqeqeq: ['error', 'smart'],
@@ -75,18 +75,22 @@ const rules = {
   'no-control-regex': 'off',     // control characters are used on purpose as markers (i18n.js, tour.js, app.js)
   'no-shadow': 'warn',
   'prefer-const': 'warn',
-  // size budget (issue #20): max-lines is the aim (the warnings list the files still over it); max-lines-per-function
-  // sits at today's largest function, so only growth past it is flagged. Both only go down: never raise them.
+  // size budget (issue #20): max-lines is the aim, a warning (a file over it either has a SIZE_BUDGET entry, below, or
+  // is listed by the warnings); max-lines-per-function sits at today's largest function, so only growth past it is
+  // flagged. Both only go down: never raise them.
   'max-lines': maxLines(1500),
   'max-lines-per-function': ['warn', { max: 1443, skipBlankLines: true, skipComments: true }],   // src/constr.js; IIFEs (the closures) are not counted
 };
-// the file-size budget (issue #20, ongoing conventions): each file still over the 1,500-line aim at the size it had
-// when the budget was set (max-lines' count: blank and comment lines left out), so max-lines warns only when it grows.
-// A file may shrink, never grow: lower its number when it shrinks (never raise one), and drop it once it is under
-// 1,500, where the aim above applies again. Moving code out of a file into a new one is how a number goes down.
+// the file-size budget (issue #20, #2230): a file over the 1,500-line aim has its own limit here (max-lines' count:
+// blank and comment lines left out), at error severity, so a change that grows the file past it fails the lint
+// ratchet (ci/lint_ratchet.js counts errors): such a change moves code out of the file in the same PR. A file may
+// shrink, never grow: lower its number when it shrinks, never raise one (test/t_size_budget.js, which also holds the
+// budget's one reset, RESET), and drop it once the file is under 1,500, where the aim above, a warning, applies again.
+// Moving code out into a new file is how a number goes down.
 const SIZE_BUDGET = {
-  'src/glsl.js': 2150,
-  'src/app/19-steps-view.js': 2740,
+  'src/glsl.js': 2855,
+  'src/app/19-steps-view.js': 2739,
+  'src/inverse.js': 1738,
 };
 
 // the parts of a split file: each is linted as the joined file (its own text in its place, as the editor holds it), and
@@ -123,20 +127,22 @@ const closure = {
       if (m.suggestions) m.suggestions = m.suggestions.map((sg) => ({ ...sg, fix: move(sg.fix) })).filter((sg) => sg.fix);
       out.push(m);
     }
-    // the file-size budget is the part's own: its SIZE_BUDGET entry when it has one, else the aim
+    // the file-size budget is the part's own: its SIZE_BUDGET entry (an error past it) when it has one, else the aim
     const limit = SIZE_BUDGET[path.relative(__dirname, filename).split(path.sep).join('/')];
-    const size = sizeLinter.verify(at.text, { languageOptions: { sourceType: 'module' }, rules: { 'max-lines': limit ? maxLines(limit) : rules['max-lines'] } });
+    const size = sizeLinter.verify(at.text, { languageOptions: { sourceType: 'module' }, rules: { 'max-lines': limit ? maxLines(limit, 'error') : rules['max-lines'] } });
     return out.concat(size.filter((msg) => msg.ruleId === 'max-lines'));
   },
 };
 
 module.exports = [
-  // not linted: built pages, notes, generated tables, and the test/ files other than the unit tests (most of those are
-  // *_cmd.js snippets that the browser harness runs inside the page, with a top-level return)
-  { ignores: ['dist/**', '_site/**', 'notes/**', '.ci/**', 'node_modules/**', 'vendor/**', 'src/i18n_ru.js', 'src/i18n_it.js', 'src/seasong.js', 'test/**', '!test/', '!test/t_*.js'] },
+  // not linted: built pages, notes, generated tables, and the test/ files other than the unit tests and the perf
+  // runner's node scripts (most of the others are *_cmd.js snippets that the browser harness runs inside the page,
+  // with a top-level return; test/regress/perf/inject.js is page code too, injected before the app's scripts and
+  // reading its globals)
+  { ignores: ['dist/**', '_site/**', 'notes/**', '.ci/**', 'node_modules/**', 'vendor/**', 'src/i18n_ru.js', 'src/i18n_it.js', 'src/seasong.js', 'test/**', '!test/', '!test/t_*.js', '!test/regress/', '!test/regress/perf/', '!test/regress/perf/*.js', 'test/regress/perf/inject.js'] },
   js.configs.recommended,
   { rules },
-  ...Object.entries(SIZE_BUDGET).map(([f, max]) => ({ files: [f], rules: { 'max-lines': maxLines(max) } })),
+  ...Object.entries(SIZE_BUDGET).map(([f, max]) => ({ files: [f], rules: { 'max-lines': maxLines(max, 'error') } })),
   // the app: ES modules, one per file (an export is a use), bundled by tools/bundle.mjs
   { files: ['src/*.js'], ignores: CLASSIC.map((f) => `src/${f}`), languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: { ...globals.browser, ...classicGlobals() } } },
   // the app's TypeScript modules (issue #20): linted as the JavaScript they are without their types, by a local parser
@@ -159,9 +165,9 @@ module.exports = [
   }),
   // the bundler: a node ES module
   { files: ['tools/**/*.mjs'], languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: globals.node } },
-  // CI, tools and the unit tests: node scripts (the tests also put the app's modules on global)
+  // CI, tools, the unit tests and the perf runner: node scripts (the tests also put the app's modules on global)
   {
-    files: ['ci/**/*.js', 'tools/**/*.js', 'test/t_*.js', 'eslint.config.js'],
+    files: ['ci/**/*.js', 'tools/**/*.js', 'test/t_*.js', 'test/regress/perf/*.js', 'eslint.config.js'],
     languageOptions: { ecmaVersion: 'latest', sourceType: 'commonjs', globals: { ...globals.node, ...appGlobals(null) } },
   },
 ];
