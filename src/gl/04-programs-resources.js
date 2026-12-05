@@ -441,9 +441,16 @@ float wabs(vec2 w) {
   // -> the number started
   // (the Landscape's edge passes are started by landHeights alone, in the map mode it draws)
   const EDGE_PROGS = ['landEdgeS', 'landEdge2'];
-  // The steps view draws the Landscape's heights, surface and floor (LAND_MODE0) in map mode 0 only, at rest and under a
-  // glide's carry (whose own programs are landCarry*), so they are planned in no other map mode
-  const LAND_MODE0 = ['landTF', 'land', 'floor'];
+  // The steps view draws these in map mode 0 only, at rest and under a glide, so they are planned in no other map mode
+  // (modesPlan, prestartNames): the colour plot (color, and cauchyF in the Cauchy style) and the pull-backs on the plane
+  // and on the globe (pre, preS, and their formula targets' pre:<hash> and preS:<hash>), each a plane's map into the
+  // colour plane or into a later one; the Landscape's heights, surface and floor, its sheets' with All sheets
+  // (landSheet*), which a glide moves by its carry (landCarry*), and the Cauchy style's carried colour of a mesh
+  // pre-mapped at rest (regionPKZ). What a glide draws in its own map mode is the meshes', lines' and carried colour's
+  // (tfRegion, tfLine, regionK*, carryG*), and the colour globe's (sphereP) where the carried mesh draws a glide past the
+  // colour plane
+  const MODE0_ONLY = ['color', 'cauchyF', 'pre', 'preS', 'landTF', 'land', 'floor', 'landSheetTF', 'landSheet', 'landSheetRF', 'landSheetC', 'regionPKZ'];
+  const mode0Only = (name) => MODE0_ONLY.includes(name.split(':')[0]);
   // (the programs prestartModes starts, started or not: each chain program the views draw for the current chain, in
   // each of these map modes; a view's no pane shows is none of them, e.offView)
   function modesPlan(modes) {
@@ -451,7 +458,7 @@ float wabs(vec2 w) {
     if (sideMode || !cur.info) return out;
     for (const e of [...progs.values()]) {
       if (!e.chain || e.inv || e.side || e.offView || e.key !== cur.key || e.mode !== 0 || EDGE_PROGS.includes(e.name)) continue;
-      if (LAND_MODE0.includes(e.name)) continue;
+      if (mode0Only(e.name)) continue;
       for (const m of modes) {
         const mm = modeOf({ mode: m });
         if (mm) out.push({ name: e.name, mode: mm, id: progId(e.name, cur, { mode: mm }) });
@@ -471,23 +478,25 @@ float wabs(vec2 w) {
   }
   // (the steps view's glide: the current chain's programs by name and map mode, started in the
   // background (KHR_parallel_shader_compile) so the first glide finds them linked: the region meshes, the lines, their
-  // transform feedback, the colour plot and the pull-backs, in modes 0 (a plane) and 1 (a step's homotopy))
+  // transform feedback in modes 0 (a plane) and 1 (a step's homotopy), the colour plot and the pull-backs in mode 0)
   // (without the extension a link blocks: they are linked one at a time in idle time
   // instead, so the block lands before the first glide rather than in it)
   // the [name, mode] programs prestartNames was asked for, per chain key (progStatus counts them: a caller's list
   // is the one place a name is written); the chains before the last few are forgotten
   const wanted = new Map();
-  function noteWanted(names, modes) {
+  function noteWanted(pairs) {
     let w = wanted.get(cur.key);
     if (!w) { w = new Map(); wanted.set(cur.key, w); if (wanted.size > PROG_KEEP + 2) wanted.delete(wanted.keys().next().value); }
-    for (const n of names) for (const m of modes) w.set(n + '|' + m, [n, m]);
+    for (const [n, m] of pairs) w.set(n + '|' + m, [n, m]);
   }
+  // (each name in each of modes, but a MODE0_ONLY name in mode 0 alone: a pair never started is never waited on either)
   function prestartNames(names, modes) {
     if (!ok || lost || sideMode || !cur.info) return 0;
-    noteWanted(names, modes);
+    const pairs = [];
+    for (const name of names) for (const m of modes) if (!(modeOf({ mode: m }) && mode0Only(name))) pairs.push([name, m]);
+    noteWanted(pairs);
     if (!pcExt) {
-      const todo = [];
-      for (const name of names) for (const m of modes) if (DEFS[name]) todo.push([name, m]);
+      const todo = pairs.filter(([name]) => DEFS[name]);
       const key = cur.key, idle = typeof requestIdleCallback === 'function' ? (f) => requestIdleCallback(f, { timeout: 2000 }) : (f) => setTimeout(f, 50);
       const next = () => {
         if (!ok || lost || sideMode || cur.key !== key || !todo.length) return;
@@ -499,7 +508,7 @@ float wabs(vec2 w) {
       return todo.length;
     }
     let n = 0;
-    for (const name of names) for (const m of modes) {
+    for (const [name, m] of pairs) {
       if (!DEFS[name]) continue;
       const id = progId(name, cur, { mode: m });
       if (progs.has(id)) continue;

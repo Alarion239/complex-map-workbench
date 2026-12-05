@@ -96,6 +96,7 @@ const VIEWS = {
   'steps_negpow_complex_cmd.js': steps({ pin: true }),
   'steps_land_glide_sheets_cmd.js': steps(),
   'steps_land_sheets_prestart_cmd.js': steps(),
+  'steps_mode0_links_cmd.js': steps(),
   'steps_land_cracks_cmd.js': steps(),
   'steps_glide_tile_cmd.js': steps(),
   'steps_tile_press_cmd.js': steps(),
