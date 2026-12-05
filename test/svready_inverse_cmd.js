@@ -10,7 +10,8 @@
 // - Play from plane 0 of the default page once ready reads true (#3072): it links no inverse program (GLR.profile(),
 //   ?glprof), the glides to the last plane and the planes it lands on having been counted; and › pressed on a cold page
 //   waits for its own glide and landing alone (svReady's G): its glide starts while Play's gauge is not yet full; ▶
-//   pressed there waits for its first step's alone, its later glides waiting at their starts, and plays to the end;
+//   pressed there waits for its first step's alone, its later glides waiting at their starts behind the hold's cue
+//   (each later link after a frame with ▶ in the wait look), and plays to the end;
 // - ‹ from plane 1 of four once ready reads true: the glide back is made ready before Play's later glides fill the jobs'
 //   cap, so it links no inverse program;
 // - a page opened parked on plane 1, an example loaded (its view puts the thread on plane 0), its warm-up done there, then
@@ -124,15 +125,23 @@ info.next = { stepped, atMotion };
 ok('› on a cold page starts its glide before Play\'s later glides\' programs have linked', stepped.ok && !!atMotion && atMotion.total > 0 && atMotion.done < atMotion.total, info.next);
 // ▶ pressed on a cold page as soon as it is up: the press waits for its first step's glide and landing alone
 // (svPlay's G), so its glide starts while its later glides' programs are not linked; each of those waits at its start
-// in svLinkHold's hold, and the play reaches the last plane
-await nav(`${base}/test.html?ns=${ns}np&view=steps`);
+// in svLinkHold's hold, and the play reaches the last plane. Each inverse link begun after the motion started comes
+// after a frame drawn with ▶ in the wait look (data-wait), so the hold's cue is on the screen before a link that
+// blocks the page (svHoldStart), and the live region said "Preparing the glide…"
+await nav(`${base}/test.html?ns=${ns}np&view=steps&glprof`);
 await settled({ max: LOAD_MS, until: up });
-await ev(`(() => { const w = window.__sviNext = { inv: null, moved: false }; const t = () => { const q = __cmwSteps(); if (q.x > 0) { w.moved = true; return; } w.inv = q.ready.parts.inverse || w.inv; requestAnimationFrame(t); }; requestAnimationFrame(t); __cmwSteps({ play: true }); return 1; })()`);
-const playStepped = await settled({ max: PLAY_MS, only: true, until: 'window.__sviNext.moved' });
-const playAtMotion = await ev('window.__sviNext.inv'), playLast = await ev('__cmwSteps().planes.length - 1');
+// (every animation frame from the press: Play's gauge until the glide moves (moved, its time); then whether ▶ is in the
+// wait look, and the live region's words, until the play stops on the last plane)
+await ev(`(() => { const w = window.__sviNext = { inv: null, moved: 0, cue: [], said: [], last: __cmwSteps().planes.length - 1 }, live = document.querySelector('.sr-only[aria-live]'); const t = () => { const q = __cmwSteps(), now = performance.now(); if (q.x > 0 && !w.moved) w.moved = now; if (!w.moved) w.inv = q.ready.parts.inverse || w.inv; else if (document.querySelector('[data-wait]')) w.cue.push(now); const s = live && live.textContent; if (s && s !== w.said[w.said.length - 1]) w.said.push(s); if (!w.moved || q.moving || q.x !== w.last) requestAnimationFrame(t); }; requestAnimationFrame(t); __cmwSteps({ play: true }); return 1; })()`);
+const playStepped = await settled({ max: PLAY_MS, only: true, until: 'window.__sviNext.moved > 0' });
+const playLast = await ev('window.__sviNext.last');
 const playEnded = await settled({ max: PLAY_MS, only: true, until: `!__cmwSteps().moving && __cmwSteps().x === ${playLast}` });
-info.playCold = { playStepped, playAtMotion, playEnded };
+const cue = await ev('window.__sviNext'), playAtMotion = cue.inv;
+const heldLinks = await ev(`GLR.profile().filter((x) => x.inv && x.t0 > ${cue.moved}).map((x) => Math.round(x.t0 - ${cue.moved}))`);
+const cued = heldLinks.map((t, k) => cue.cue.some((c) => c - cue.moved < t && (k === 0 || c - cue.moved > heldLinks[k - 1])));
+info.playCold = { playStepped, playAtMotion, playEnded, heldLinks, cued, said: cue.said.slice(0, 8) };
 ok('▶ on a cold page starts its glide before its later glides\' programs have linked, and plays to the last plane', playStepped.ok && !!playAtMotion && playAtMotion.total > 0 && playAtMotion.done < playAtMotion.total && playEnded.ok, info.playCold);
+ok('▶ on a cold page: each inverse link after the motion starts comes after a frame with the hold\'s cue up, and is said', cued.every(Boolean) && (!heldLinks.length || cue.said.some((w) => /Preparing the glide/.test(w))), info.playCold);
 // ‹ from a middle plane with two planes ahead (the default page with a Möbius step added: four planes, on plane 1) once
 // ready reads true: Play's glides ahead fill the jobs' cap, and the glide back, which ‹ plays, is still counted and
 // linked before the press, so none links after it

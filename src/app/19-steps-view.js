@@ -1238,8 +1238,9 @@
     svHoldWaitEnd(true);
   }
   // whether the glide frame g (svBetween: a step's glide, or an All-at-once span's) on the plane must wait: the inverse
-  // pass draws it and that pass's programs still link, or, once linked, the pole tracks a step's frames are drawn from
-  // are not made (svHoldB is then plane b, else 0); or the carried meshes draw it and their programs link
+  // pass draws it and that pass's programs, or those of the plane a play's step glide lands on (svHoldLand), are not
+  // linked (begun when svHoldStart allows), or, once linked, the pole tracks a step's frames are drawn from are not
+  // made (svHoldB is then plane b, else 0); or the carried meshes draw it and their programs link
   function svHolds(g) {
     svHoldB = 0; svHoldLeft = 0;
     if (g.u <= SV_REST_U || g.b === g.a || isDeriv(g.b)) return false;
@@ -1247,7 +1248,7 @@
     // (an All-at-once frame: its span's paths and its later planes' shapes', no pole tracks of its own)
     const span = inv ? svSpanPaths(g) : null, h = inv ? svHomPaths(g.b, g.u, span).h : null;
     // (the Cauchy style's carried programs too, its own variants: while they link, nothing past z draws its colour)
-    const waits = (h ? [h, svStagedOf(false, g), svStagedCurves(g)].reduce((n, q) => n + (q ? q.paths.filter((p, i) => svInvState(q, i, g.b, g.u, span ? span.a : g.b - 1) === 'pending').length : 0), 0) : (svMeshLinking(g.map, null) ? 1 : 0))
+    const waits = (h ? [h, svStagedOf(false, g), svStagedCurves(g)].reduce((n, q) => n + (q ? q.paths.filter((p, i) => svHoldWaits(svInvStateArg(q, i, g.b, g.u, span ? span.a : g.b - 1, svHoldStart()))).length : 0), svHoldLand(g)) : (svMeshLinking(g.map, null) ? 1 : 0))
       + (S.dc === 'cauchy' && !!GLR.carryCauchyLinking && GLR.carryCauchyLinking() && !!svCauchyCarry() ? 1 : 0);
     const linking = waits > 0;
     const P = inv && !linking && !span ? svTracksMissing(g.b, h) : null;

@@ -178,7 +178,8 @@
   // whether they show): a list kept past a change of those would count programs no job asks for, and ready would never
   // read true. A plane Play lands on whose frame has no states yet while its job is still queued (svInvLate: its paths
   // not ready when the list was built, which its job will read again) keeps the list from being kept, and counts as one
-  // unit not done (svInvCount)
+  // unit not done (svInvCount). With G, the glides through G and the planes they land on, and the regions' mask, which
+  // every glide's frames draw on the way to the colour plane
   let svInvStates = null, svInvStatesKey = null, svInvLate = [];
   const svInvListKey = () => `${svInvKey()}|${svOpacity()}|${S.sheets ? 1 : 0}|${S.shapes.map((x) => `${x.id}:${x.kind}:${x.expr || ''}:${x.visible === false ? 0 : 1}:${shapeStage(x)}`).join(',')}`;
   function svInvList(G = null) {
@@ -197,13 +198,29 @@
       svInvStates = all;
       svInvLate = late;
     }
-    return (G ? svInvStates.filter((x) => G.includes(x.b)) : svInvStates).map((x) => x.st);
+    return (G ? svInvStates.filter((x) => G.includes(x.b) || x.st === SV_INV_MASK) : svInvStates).map((x) => x.st);
   }
   // svReady's inverse part for the glides through steps G: the programs svInvList counts, and one unit not done for
   // each plane they land on that is still late (svInvLate)
   function svInvCount(G) {
     const inv = GLR.inverseWarmup(svInvList(G)), late = svInvLate.filter((k) => !G || G.includes(k)).length;
     return late ? { done: inv.done, total: inv.total + late } : inv;
+  }
+  // A glide's hold (svHolds): whether it may begin its programs' links now. Where they compile in the background
+  // (KHR_parallel_shader_compile), at once; else a link blocks the page until it returns, so a play's hold begins them
+  // only once its waiting cue has been on the screen for a frame (svHoldWaitTick's presented)
+  const svHoldStart = () => !!GLR.parallelCompile || !SV.play || !!(SV.hold && SV.hold.presented);
+  // whether the inverse program of state st (svInvStateArg's) is one a hold waits for: linking, or not begun
+  const svHoldWaits = (st) => { const s = GLR.inverseState(st); return s === 'pending' || (s === 'none' && GLR.inverseWarmup([st]).done === 0); };
+  // how many of the programs of the plane a play's step glide g lands on (b: a play goes forward) its hold waits for,
+  // when the carry core draws that plane at rest (svRestWarmPlanes, svRestWarmFrame's states, as svInvList counts its
+  // landing), so the glide lands with them linked rather than holding a hair short of the plane
+  let svHoldLandMemo = null;
+  function svHoldLand(g) {
+    if (g.all || !SV.play || SV.play.slide) return 0;
+    const key = `${svInvKey()}|${g.b}`, start = svHoldStart(), P = svPlanes();
+    if (!svHoldLandMemo || svHoldLandMemo.key !== key) svHoldLandMemo = { key, sts: svRestWarmPlanes([P.indexOf(g.b) - svPlaneShown(P)]).length ? svRestWarmFrame(g.b).sts : [] };
+    return svHoldLandMemo.sts.filter((st) => svHoldWaits(Object.assign({}, st, { start }))).length;
   }
   // the next job of svPrestartInv's in an idle moment: its programs asked for, or, once they are ready, its frame drawn.
   // The jobs wait for the rest of svReady (svReady's rest: all but their own part, which waits for them), and while a
@@ -213,9 +230,9 @@
   // as they take
   const SV_INV_WARM_AGAIN_MS = 250;
   // whether job waits while a press waits behind the gate (SV.gate): the scope not shown's, a plane's frame at rest that no
-  // glide the jobs make ready lands on (land), and, for a wait for the glides through steps G (SV.gate.G, a step's press),
-  // a job of a step outside G
-  const svInvPutOff = (job) => !!SV.gate && (!!job.scope || (job.u == null && !job.land) || (!!SV.gate.G && !SV.gate.G.includes(job.b)));
+  // glide the jobs make ready lands on (land), and, for a wait for the glides through steps G (SV.gate.G, a step's press
+  // or a play's first), a job of a step outside G other than the regions' mask, which svInvList counts for any G
+  const svInvPutOff = (job) => !!SV.gate && (!!job.scope || (job.u == null && !job.land) || (!!SV.gate.G && !job.mask && !SV.gate.G.includes(job.b)));
   function svInvWarmNext() {
     if (!svInvJobs.length) { glideRevWarmed(); return; }
     const key = svInvWarmKey;

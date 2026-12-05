@@ -151,19 +151,20 @@
     if (!g || !g.shown) return;
     svWaitLook(g);
   }
-  // A hold in the middle of a play (svLinkHold: the programs of a later glide still link, so the play's clock stands still):
-  // past SV_GATE_SHOW_MS ▶ takes the gate's look and the live region says "Preparing the glide…" once, and when the hold ends
-  // ▶ goes back to Pause and the live region says the play's words once. A shorter hold shows nothing. Pressing ▶ (Cancel) or
-  // Esc pauses the play, as for any play
+  // A hold in the middle of a play (svLinkHold: the programs of a later glide still link, so the play's clock stands
+  // still): past SV_GATE_SHOW_MS (at once where a link blocks the page: no parallel compile, and the hold's links then
+  // begin a frame after the look is shown, svHoldStart) ▶ takes the gate's look and the live region says "Preparing the
+  // glide…" once, and when the hold ends ▶ goes back to Pause and the live region says the play's words once. A shorter
+  // hold shows nothing. Pressing ▶ (Cancel) or Esc pauses the play, as for any play
   function svHoldWaitBegin(A) {
     if (SV.hold && SV.hold.ending) svHoldWaitLeave(SV.hold);
     if (SV.hold) return;
     // (the ring is this hold's own, and of what the held glide waits for (svHoldLeft): the share that has gone since the hold began,
     // so it is full when the glide can go; svReady's gauge counts what was done before the play, so it would start high and never
     // fill. With nothing counted, the ring stands at the unknown fill)
-    const w = SV.hold = { btn: SV.els.play, A, t0: performance.now(), timer: 0, shown: false, keep: null, fill: 0, left0: svHoldLeft, ending: false,
+    const w = SV.hold = { btn: SV.els.play, A, t0: performance.now(), timer: 0, shown: false, presented: false, keep: null, fill: 0, left0: svHoldLeft, ending: false,
       gauge: () => { w.left0 = Math.max(w.left0, svHoldLeft); return w.left0 > 0 ? 1 - Math.min(svHoldLeft, w.left0) / w.left0 : null; } };
-    w.timer = setTimeout(svHoldWaitTick, SV_GATE_SHOW_MS);
+    w.timer = setTimeout(svHoldWaitTick, GLR.parallelCompile ? SV_GATE_SHOW_MS : 0);
   }
   function svHoldWaitTick() {
     const w = SV.hold;
@@ -172,6 +173,8 @@
     if (!w.shown) {
       w.shown = true;
       if (SV.els.live) SV.els.live.textContent = $t('Preparing the glide…');
+      // (presented: the look has been painted, two animation frames on)
+      requestAnimationFrame(() => requestAnimationFrame(() => { w.presented = true; }));
     }
     svWaitLook(w);
     w.timer = setTimeout(svHoldWaitTick, SV_GATE_POLL_MS);
