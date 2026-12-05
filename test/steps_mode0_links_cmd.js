@@ -11,11 +11,12 @@
 //   a program starts it, so none of these draws asked for one either);
 // - the Cauchy style (z + 1/z, the unit circle its curve, the colour plane at z): none from the load to the end of the
 //   warm-up, nor after a glide to plane w and back;
-// - the Cauchy style on z², then z + tan z, a half-plane inside regions: none after the glide to plane w₂, at rest there
-//   past z, where the carried meshes draw the plane and the half-plane's pre-mapped mesh its carried colour (regionPKZ);
-// - the plain style on the same chain and half-plane, the colour plane at w₁: none after the glide to plane w₂, at rest
-//   there, where the half-plane's pre-mapped mesh draws its carried colour from plane w₁ (regionPK), nor after glides to
-//   w₁ and back and the steps view's prestart again (the other scope and back);
+// - the Cauchy style on z², then z + tan z, a half-plane inside regions, the frame at rest pre-mapped (the test hook's
+//   restPre, as a chain with an inverse plan does at rest when its exact pass does not draw): none after the glide to
+//   plane w₂, at rest there past z, where the half-plane's pre-mapped mesh draws its carried colour (regionPKZ);
+// - the plain style on the same chain and half-plane, the colour plane at w₁, the frame at rest pre-mapped too: none
+//   after the glide to plane w₂, at rest there, where the half-plane's pre-mapped mesh draws its carried colour from
+//   plane w₁ (regionPK), nor after glides to w₁ and back and the steps view's prestart again (the other scope and back);
 // - z, Möbius, √ on the Landscape with All sheets, the heights Im (the sheets clipped at the block, landSheetC): none from
 //   the load to the end of the warm-up, nor after glides to the last plane and back; then the pointer over the Landscape
 //   at rest (its probe on the sheets, probeSheet), and again with the sheets off (probe): none after glides to the last
@@ -66,7 +67,8 @@ const open = async (st) => {
   await adopted();
 };
 const custom = (expr) => ({ type: 'custom', params: { expr, cut: 180 }, on: true });
-const inj = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${LINK_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') });
+const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'lib', 'late_links_kit.js'));
+const inj = await installLateLinks(send, LINK_MS);
 try {
   await view(1440, 900, false, false);
 
@@ -116,11 +118,13 @@ try {
   }
 
   // the Cauchy style on z², then z + tan z, a half-plane inside regions: plane w₂ at rest past z drawn by the carried
-  // meshes (no inverse pass Everywhere under its Newton inverse), the half-plane from its pre-mapped mesh (regionPKZ)
+  // meshes (no inverse pass Everywhere under its Newton inverse), the half-plane from its pre-mapped mesh (regionPKZ).
+  // With no inverse plan the frame at rest takes no pre-mapped mesh, so the test hook's restPre pre-maps it, as a chain
+  // with an inverse plan does at rest when its exact pass does not draw (smNeed)
   {
     const SHAPES = [{ id: 's1', kind: 'circle', c: [0, 0], r: 1, ci: 0, visible: true }, { id: 'h1', kind: 'halfplane', a: [0, -1], b: [1, -1], ci: 3, visible: true }];
     await open({ v3: true, v4: true, v5: true, v6: true, shapes: SHAPES, steps: [custom('z^2'), custom('z+\\tan z')], srcView: { cx: 0, cy: 0, s: 52 }, nextId: 50, focus: 0, pattern: 'checker', dc: 'cauchy' });
-    await ev("__cmwSelect('s1'), __cmwSet('paths', false), __cmwSteps({ scope: 'in', surf: 'plane', T: 0, go: 0, now: true }), 1");
+    await ev("__cmwSelect('s1'), __cmwSet('paths', false), __cmwSteps({ restPre: true }), __cmwSteps({ scope: 'in', surf: 'plane', T: 0, go: 0, now: true }), 1");
     const w0 = await warmed(), g = await glideTo(2);
     await warmed();
     const pre = await settled({ max: GLIDE_MS, only: true, until: '__cmwSteps().carryPre > 0' });
@@ -131,19 +135,22 @@ try {
   }
 
   // the plain style on z², then z + tan z, a half-plane inside regions, the colour plane at w₁: plane w₂ at rest past it
-  // drawn by the carried meshes, the half-plane from its pre-mapped mesh with plane w₁'s colour (regionPK)
+  // drawn by the carried meshes, the half-plane from its pre-mapped mesh with plane w₁'s colour (regionPK); the frame at
+  // rest pre-mapped by the test hook's restPre, as in the Cauchy style's leg
   {
     const HALF = [{ id: 'h1', kind: 'halfplane', a: [0, -1], b: [1, -1], ci: 3, visible: true }];
     await open({ v3: true, v4: true, v5: true, v6: true, shapes: HALF, steps: [custom('z^2'), custom('z+\\tan z')], srcView: { cx: 0, cy: 0, s: 52 }, nextId: 50, focus: 0, pattern: 'checker' });
-    await ev("__cmwSet('paths', false), __cmwSteps({ scope: 'in', surf: 'plane', T: 1, go: 1, now: true }), 1");
+    await ev("__cmwSet('paths', false), __cmwSteps({ restPre: true }), __cmwSteps({ scope: 'in', surf: 'plane', T: 1, go: 1, now: true }), 1");
     const w0 = await warmed(), g = await glideTo(2);
     await warmed();
     const pre = await settled({ max: GLIDE_MS, only: true, until: '__cmwSteps().carryPre > 0' });
     const rest = await links();
     ok('the plain style on z², then z + tan z, the colour plane at w₁: plane w₂ at rest is drawn by the carried meshes, the half-plane from its pre-mapped mesh, linked in mode 0 (control)', w0.ok && g.ok && pre.ok && await ev('(__cmwSteps().rest || {}).path') === 'mesh' && rest.includes('regionPK:0'), { w0, g, pre, rest: await ev('__cmwSteps().rest'), links: rest.filter((s) => /^regionP/.test(s)) });
     const g1 = await glideTo(1), g2 = await glideTo(2);
-    await ev("__cmwSteps({ scope: 'all' }), 1"); await warmed();
-    await ev("__cmwSteps({ scope: 'in' }), 1"); const w1 = await warmed();
+    await ev("__cmwSteps({ scope: 'all' }), 1");
+    await warmed();
+    await ev("__cmwSteps({ scope: 'in' }), 1");
+    const w1 = await warmed();
     ok('the plain style on z², then z + tan z: the glides to w₁ and back end on their planes, and the warm-ups after the scope\'s changes end (control)', g1.ok && g2.ok && w1.ok, { g1, g2, w1 });
     const drawn = await links();
     ok(`the plain style on z², then z + tan z, the colour plane at w₁, after the rest on w₂, the glides and the prestart again: ${NONE}`, others(drawn).length === 0, others(drawn));
