@@ -29,6 +29,12 @@
   const SV_LP_NT = 128, SV_LP_PER = 8, SV_LP_OCT = 12, SV_LP_PX = 3, SV_LP_Q = 0.95, SV_LP_CELLS = 16384, SV_LP_MIN = 8, SV_LP_EPS = 1e-6, SV_LP_JUMP = 8, SV_LP_BISECT = 24, SV_LP_IN = 24;
   // the distance from the point p to the box b (0 inside it)
   const svLpDist = (p, b) => Math.hypot(Math.max(b.x0 - p.re, 0, p.re - b.x1), Math.max(b.y0 - p.im, 0, p.im - b.y1));
+  // the copy of the point p0 nearest (x, y) modulo the period per (p0 itself with none): the sheet key holds one point
+  // of each class
+  const svPerNear = (p0, per, x, y) => {
+    const n = per ? Math.round(((x - p0.re) * per.re + (y - p0.im) * per.im) / (per.re * per.re + per.im * per.im)) : 0;
+    return n ? C(p0.re + n * per.re, p0.im + n * per.im) : p0;
+  };
   // the accumulation points in the window win of plane b's map read on plane src (none where it cannot be planned)
   const svKeyAcc = (b, src, win) => { const plan = invPlan(src, b); try { return plan && plan.ok ? Inverse.accumulation(plan, win) : []; } catch (e) { return []; } };
   // the singular points of plane b's glide map at t from source plane src that the grids are meshed about, all on plane
@@ -51,12 +57,12 @@
   // in the view): a generator that pauses every 64 evaluations of the map
   function* svPreLp(b, f, v, pw, ph, sing) {
     const D = Math.hypot(b.x1 - b.x0, b.y1 - b.y0);
-    // (each point's copy nearest the box modulo the map's period, sing.per: the sheet key holds one point of each class)
-    const per = sing && sing.per, bc = C((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
+    // (each point's copy nearest the box modulo the map's period, sing.per: svPerNear)
+    const per = sing && sing.per, bx = (b.x0 + b.x1) / 2, by = (b.y0 + b.y1) / 2;
     let c = null;
     for (const p0 of sing || []) {
       if (!p0 || !CX.isFin(p0)) continue;
-      const n = per ? Math.round(((bc.re - p0.re) * per.re + (bc.im - p0.im) * per.im) / (per.re * per.re + per.im * per.im)) : 0, p = n ? C(p0.re + n * per.re, p0.im + n * per.im) : p0;
+      const p = svPerNear(p0, per, bx, by);
       if (svLpDist(p, b) < D && (!c || svLpDist(p, b) < svLpDist(c, b))) c = p;
     }
     if (!c) return null;
