@@ -809,9 +809,9 @@
   // whether the steps view's frame at rest under the still map takes pre-mapped meshes (smNeed): only with an inverse
   // plan, or under SV.restPre 1, a test hook's
   const smRestPre = (map) => SV.restPre === 1 || !!smPlan(normalizeMap(map));
-  // whether a frame at rest on some plane the colour plane does not colour (svColoured: one past it, or one with a d/dz
-  // between it and the colour plane) takes them, so their programs are wanted (svPrestart's regionPKZ, and svHolds' wait
-  // on it while it links)
+  // whether a frame at rest on some plane the colour plane does not colour (svColoured: one past it, or one other than z
+  // with a d/dz between it and the colour plane) takes them, so their programs are wanted (svPrestart's regionPKZ, and
+  // svHolds' wait on it while it links)
   function svRestPremaps() {
     return svPlanes().some((a) => !svColoured(a) && smRestPre(stageMap(a)));
   }
