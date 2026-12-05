@@ -8,7 +8,9 @@
 //    (seeded by its exact inverse at t = 1); both frames the inverse pass's, the All-at-once one's ops holding NEWT; each
 //    frame read once it holds still (still(): two reads one picture to DIFF_TOL);
 //  - composed, Newton last: [Cayley, z⁵ − 2z + 1] past u = 0.3 and 0.6 is the inverse pass's, all at once, and the frame
-//    just short of the last plane is the plane at rest on all but ARRIVE_MAX of the pane;
+//    just short of the last plane (u past ARRIVE_U, slowed past NEAR_END: the polynomial's homotopy moves the colour's
+//    contours fast near u = 1, 0.6 % of the pane at u 0.99965, its lines alone) is the plane at rest on all but
+//    ARRIVE_MAX of the pane;
 //  - every zoom: that span's frame at u = 0.6 at the phone's view, at the source scale and at ZOOM times it, both the
 //    inverse pass's, with no more specks (a front sheet flipping pixel by pixel, tools/glide_frames.js's count) at ZOOM
 //    than SPECK_MAX;
@@ -37,7 +39,7 @@ const SAME = [{ name: 'z⁵ + z', f: P5, s: 80 }, { name: 'inverse Joukowski', f
 const SAME_U = [0.3, 0.7];
 const SAME_MAX = 0.002;            // the share of the pane the two frames may differ in by more than DIFF_TOL
 const COMPOSED = { name: 'Cayley, then z⁵ − 2z + 1', steps: [CAYLEY, P5B], s: 90 };
-const AT_U = [0.3, 0.6], NEAR_END = 0.9985;   // (the glide's x over n past which its arrival frame is taken)
+const AT_U = [0.3, 0.6], NEAR_END = 0.9985, ARRIVE_U = 0.9999;   // (the glide's x over n: past NEAR_END it slows, past ARRIVE_U it is frozen)
 const ARRIVE_MAX = 0.005;          // the share of the pane the last frame may differ from the plane at rest in
 const PHONE = [360, 640];          // the phone's view, where the zoom and the downward rows are read
 const ZOOM = 4, ZOOM_U = 0.6, SPECK_MAX = 40;   // the zoom row's scale factor and place, and the specks a frame may have
@@ -124,7 +126,7 @@ for (const c of SAME) for (const u of SAME_U) {
     info[`${c.name} u ${u}`] = g;
     ok(`${c.name} u ${u}: a frame between the planes, all at once, the inverse pass's`, inverse(g), g);
   }
-  const g = await frozenPast(0, n, NEAR_END * n);
+  const g = await frozenPast(0, n, NEAR_END * n, ARRIVE_U * n);
   ok(`${c.name}: the frame short of the last plane holds still`, await still('E'), null);
   const d = await compare('E', 'RN');
   info[`${c.name} arrive`] = { g, frac: d && d.frac };

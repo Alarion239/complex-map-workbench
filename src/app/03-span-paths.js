@@ -11,10 +11,10 @@
   // A step inverted by Newton's method (a NEWT op: its homotopy at t_k < 1, or at t_k = 1 the end of that homotopy's form
   // where the step has no inverse plan of its own, as invHomPath's end) takes the op and seeds it takes in its own glide:
   // the plan is the shape's (its NEWT op's anchor, Inverse.shapeAnchor of the stages before the step at their own times),
-  // and its key's points are the caller's (singAt), as for any plan with a NEWT op. Only one such op, and only as the
-  // plan's first inverted one, whose input is the pixel's own w, so that the roots pass (GLR.newtRoots) serves it as it
-  // serves a step's glide; any other NEWT op keeps the carried meshes, with its reason. Forward where a step's homotopy
-  // has no exact inverse at its time (those spans keep the carried meshes too)
+  // and its key's points are the caller's, singAt(h) (svSheetKeySpanAt, from h's own), as for any plan with a NEWT op.
+  // Only one such op, and only as the plan's first inverted one, whose input is the pixel's own w, so that the roots pass
+  // (GLR.newtRoots) serves it as it serves a step's glide; any other NEWT op keeps the carried meshes, with its reason.
+  // Forward where a step's homotopy has no exact inverse at its time (those spans keep the carried meshes too)
   function invSpanPath(s, a, lo, b, u, stepT, singAt) {
     const F = (reason) => ({ path: 'forward', reason });
     if (!GLR.ok || !GLR.drawInverse || !GLChain.buildInverse) return F('no inverse renderer');
@@ -54,6 +54,6 @@
       if (invHoms.size >= INV_HOMS_MAX) invHoms.clear();
       invHoms.set(bk + (nb ? `|${shapeKey(s)}|${winKey()}` : ''), h);
     }
-    const own = singAt && h.plan.ok && h.plan.ops.some((o) => o.kind === 'NEWT' || o.glideKey) ? singAt() : null;
+    const own = singAt && h.plan.ok && h.plan.ops.some((o) => o.kind === 'NEWT' || o.glideKey) ? singAt(h) : null;
     return invOwnPath(h, s, a, b, own);
   }
