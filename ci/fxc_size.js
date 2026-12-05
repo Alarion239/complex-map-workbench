@@ -28,6 +28,7 @@ const { ROOT, PY, serve, summary, run, esc } = require('./lib');
 const { buildReference } = require('./reference');
 const { PAGES } = require('./browser_suites');
 const SC = require('./steps_scenes');
+const { lateLinksSource } = require('../test/lib/late_links_kit');
 const { inline } = require('./glsl_inline');
 const { launch, sleep } = require('../test/regress/perf/cdp');
 
@@ -69,7 +70,7 @@ const CAPTURE = `(() => {
 })();
 `;
 const LATE_LINK_MS = 100;
-const INJECT = `window.__lateLinkMs = ${LATE_LINK_MS};\n${fs.readFileSync(path.join(ROOT, 'test', 'lib', 'late_links.js'), 'utf8')}\n${CAPTURE}`;
+const INJECT = `${lateLinksSource(LATE_LINK_MS)}\n${CAPTURE}`;
 const APP = "typeof GLR === 'object' && typeof GLR.profile === 'function' && typeof __cmwExample === 'function' && typeof __cmwSteps === 'function'";
 const SHAPES = [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9, ci: 0, visible: true }];
 const savedState = (expr) => ({ v3: true, v4: true, shapes: SHAPES, steps: [{ type: 'custom', params: { expr, cut: 180 }, on: true }], nextId: 50, focus: 0, rightMode: 'image' });

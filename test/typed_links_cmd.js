@@ -30,6 +30,7 @@ const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }
 // links a formula of a dozen characters may cost on the slow path; the glide's start after the last keystroke; the wait
 // without a keystroke that commits a typed edit (TYPED_COMMIT_MS)
 const LINK_MS = 400, CHAR_MS = 450, MAX_LINKS = 20, GLIDE_AFTER_MS = 2000, COMMIT_MS = 1000;
+const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'lib', 'late_links_kit.js'));
 // the focus change's moment after the last keystroke (short of the commit's wait, past the timer the chain's edit sets for
 // the prestart: its 300 ms after the edit is applied, which a costly chain puts off by up to 250 ms), and the most ms
 // from it to the prestart (its prestartNames call for the typed chain: GLR.progStatus counts more than its one program
@@ -65,7 +66,7 @@ const WATCH = `(() => {
 const UNWATCH = '(() => { const w = window.__tlWatch; clearInterval(w.timer); const by = {}; for (const n of w.list) by[n] = (by[n] || 0) + 1; return { by, early: w.early }; })()';
 const loaded = 'typeof __cmwSteps === "function" && typeof __cmwWarm === "function" && !!window.GLR && GLR.ok && __cmwSteps().on';
 
-const inj = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${LINK_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') });
+const inj = await installLateLinks(send, LINK_MS);
 // a fresh page on the slow path (slow true) or the fast one, settled; -> whether the hook says the path is on
 const open = async (slow) => {
   const ns = 'tl' + Date.now();
