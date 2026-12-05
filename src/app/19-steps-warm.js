@@ -11,8 +11,8 @@
   // once the rest's own work is done (svReady) and SV_WARM_IDLE_MS have passed since that, since the jobs were queued and
   // since the last input, so a loaded example, an edit or a plane's first frame gets its programs first. The glides'
   // first places come first, the glide on's then the glide back's, then their extra places (svGlideParts); at most
-  // SV_INV_WARM_MAX glide jobs a rest, so a long chain links nothing more there. Any input puts the job off; anything svInvKey names changing drops the rest, and svPrestart, which runs after
-  // such a change, queues them again.
+  // SV_INV_WARM_MAX glide jobs a rest, so a long chain links nothing more there. Any input puts the job off; anything
+  // svInvKey names changing drops the rest, and svPrestart, which runs after such a change, queues them again.
   // After the glides, the planes a press lands on: each plane either side of the one shown that the carry core draws at
   // rest on the flat plane (past the colour plane, svRestWarmPlanes) is a job of its own, whose frame at rest
   // (svRestWarmDraw: its carried colour, by the inverse pass or by the carried meshes, and its outlines) is drawn once
