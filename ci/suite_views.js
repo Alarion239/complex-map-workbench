@@ -287,6 +287,7 @@ const VIEWS = {
   'newt_member0_cmd.js': steps({ pin: true }),
   'newt_poly_order_cmd.js': steps({ pin: true }),
   'glsl_zoom_closed_cmd.js': steps({ pin: true }),
+  'glsl_exp_small_cmd.js': steps({ pin: true }),
   'series_limit_cmd.js': steps({ pin: true }),
   'steps_zeta_member0_cmd.js': steps(),
   'newt_ab_cmd.js': steps({ pin: true }),
