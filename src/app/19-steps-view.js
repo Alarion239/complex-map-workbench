@@ -831,7 +831,7 @@
     }
     // (a place within 1e-6 below a plane is that plane at rest, u = 0: the last 1e-6 of a glide draws as the plane it
     // lands on, whose programs are the rest's, and not as the homotopy's own end form there, such as a logarithm's own op
-    // below u = 1e-6, a program no frame before it has; the two differ by about 1e-6 of the map, far below a pixel)
+    // in its last 1e-6, a program no frame before it has; the two differ by about 1e-6 of the map, far below a pixel)
     const j = Math.max(0, Math.min(P.length - 1, Math.floor(x + 1e-6))), u = Math.max(0, x - j);
     const a = P[j], b = P[Math.min(P.length - 1, j + 1)];
     const still = u <= SV_REST_U || b === a, jump = !still && isDeriv(b);

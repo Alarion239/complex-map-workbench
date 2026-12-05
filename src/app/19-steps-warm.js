@@ -61,21 +61,25 @@
     }
     const jobs = [], seen = new Set();
     for (const g of first.concat(extra)) {
-      const sig = svInvProgSig(g.b, g.u);
+      const sig = svInvProgSig(g.b, g.u, globe);
       if (seen.has(sig)) continue;
       seen.add(sig);
       jobs.push(g);
     }
     return jobs.slice(0, SV_INV_WARM_MAX);
   }
-  // the inverse programs of step b's glide frame at u, as a string two places share when their frames draw with the same
-  // ones: GLChain.buildInverse's key is each step's ops' signatures (Inverse.opSig), the other steps' the same at every
-  // place of b's glide, and the frame's ties (svGlideTie) pick its B class. A place whose ops are not all exact (none, or
-  // a NEWT or REV op, whose plan the frame's own options and shapes decide) has a string of its own
-  function svInvProgSig(b, u) {
+  // the inverse programs of step b's glide frame at u (on the globe or the plane), as a string two places share when their
+  // frames draw with the same ones: GLChain.buildInverse's key is each step's ops' signatures (Inverse.opSig), step b's
+  // read from the glide's skeleton as the frame reads it (invHomSkeleton: the chain's options, so a Repeat the chain plans
+  // as one REPT op is one here too), the other steps' the same at every place of b's glide; the frame's ties (svGlideTie)
+  // pick its B class. A place has a string of its own where its frame has no inverse paths (svInvFrame: a plan the
+  // inverse pass refuses, so its job makes no program), where its ops are not all exact, or where they include a NEWT op:
+  // the frame builds those with an anchor and options of its own, and where the frame draws a generic zoom by a table of
+  // local inverses (its REV op, from the frame's revOf) this call, which has no table, gives a NEWT op
+  function svInvProgSig(b, u, globe) {
     let h = null;
-    try { h = Inverse.homOps(built[b - 1], u); } catch (e) { h = null; }
-    if (!h || !h.ok || h.ops.some((o) => o.kind === 'NEWT' || o.kind === 'REV')) return `${b}@${u}`;
+    try { h = Inverse.homOps((invHomSkeleton(0, b) || built)[b - 1], u); } catch (e) { h = null; }
+    if (!h || !h.ok || h.ops.some((o) => o.kind === 'NEWT') || !svInvFrame(b, u, globe)) return `${b}@${u}`;
     return `${b}|${h.ops.map(Inverse.opSig).join()}|${svGlideTie(b, u) ? 'tie' : ''}`;
   }
   // the planes the jobs draw at rest after the glides' (svPrestartInv): of the planes `near` the one shown (offsets; by
