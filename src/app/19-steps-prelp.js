@@ -249,9 +249,13 @@
   // box's nearest point; a cell q meets lies no farther out than that ring)
   const svLpBand = (L, q, k) => {
     if (!(k && k.win)) return false;
-    const dl = Math.log(L.r2 / L.r1) / L.NR, rho = Math.min(L.r2, Math.exp(dl) * Math.max(...q.map(([x, y]) => Math.hypot(x - L.c[0], y - L.c[1]))));
-    return svLpNear(q, k.win, SV_PRE_BAND * k.R + 2 * rho * Math.hypot(dl, (L.t1 - L.t0) / L.NT));
+    return svLpNear(q, k.win, svLpBandM(L, Math.max(...q.map(([x, y]) => Math.hypot(x - L.c[0], y - L.c[1]))), k));
   };
+  // the band's width about k's window for the grid L, of a polygon whose farthest point from L's c lies d from it
+  function svLpBandM(L, d, k) {
+    const dl = Math.log(L.r2 / L.r1) / L.NR, rho = Math.min(L.r2, Math.exp(dl) * d);
+    return SV_PRE_BAND * k.R + 2 * rho * Math.hypot(dl, (L.t1 - L.t0) / L.NT);
+  }
   // whether a grid of lps holds the part q (svLpHolds), below full opacity clear of the band about the sheet key k's
   // window (svLpBand)
   const svLpHeld = (lps, q, k) => lps.some((x) => svLpHolds(x.lp, q) && !svLpBand(x.lp, q, k));
@@ -319,6 +323,37 @@
     };
     const near = (tri) => tri.some(past)
       && lps.some(({ lp }) => tri.every((p) => !past(p) || within(p, lp)) && !svLpBand(lp, tri, k));
+    // (a grid that holds its disc and the whole turn, L.inner, holds a part within its r2 of c (svLpHolds): it holds
+    // each part past clipWin of the triangle (ax, ay), (bx, by), (dx, dy) when its corners past clipWin and the points
+    // where its edges cross clipWin's lines all lie within r2 of c, and the triangle is clear of the grid's band:
+    // svLpPast's parts, without making them, in plain numbers, as it runs for each cell of the ring)
+    const holes = lps.map((x) => x.lp).filter((L) => L.inner && L.t1 - L.t0 > 2 * Math.PI - 1e-3);
+    const wholeOnly = holes.length === lps.length;
+    const out = (x, y) => x < w.x0 || x > w.x1 || y < w.y0 || y > w.y1;
+    const inR = (x, y, L) => (x - L.c[0]) ** 2 + (y - L.c[1]) ** 2 <= L.r2 * L.r2;
+    const lines = [[0, w.x0], [0, w.x1], [1, w.y0], [1, w.y1]];
+    const cuts = (px, py, qx, qy, L) => {
+      for (const [ax, at] of lines) {
+        const da = (ax ? py : px) - at, db = (ax ? qy : qx) - at;
+        if (da * db < 0 && !inR(px + (da / (da - db)) * (qx - px), py + (da / (da - db)) * (qy - py), L)) return false;
+      }
+      return true;
+    };
+    const beside = (ax, ay, bx, by, dx, dy) => {
+      const pa = out(ax, ay), pb = out(bx, by), pd = out(dx, dy);
+      if (!pa && !pb && !pd) return false;
+      for (const L of holes) {
+        if ((pa && !inR(ax, ay, L)) || (pb && !inR(bx, by, L)) || (pd && !inR(dx, dy, L))) continue;
+        if (!cuts(ax, ay, bx, by, L) || !cuts(bx, by, dx, dy, L) || !cuts(dx, dy, ax, ay, L)) continue;
+        if (!kw) return true;
+        const cx = L.c[0], cy = L.c[1];
+        const d2 = Math.max((ax - cx) ** 2 + (ay - cy) ** 2, (bx - cx) ** 2 + (by - cy) ** 2, (dx - cx) ** 2 + (dy - cy) ** 2);
+        const m = svLpBandM(L, Math.sqrt(d2), k);
+        if (Math.max(ax, bx, dx) < kw.x0 - m || Math.min(ax, bx, dx) > kw.x1 + m) return true;
+        if (Math.max(ay, by, dy) < kw.y0 - m || Math.min(ay, by, dy) > kw.y1 + m) return true;
+      }
+      return false;
+    };
     const off = (part) => {
       const n = part.length, cx = part.reduce((t, p) => t + p[0], 0) / n, cy = part.reduce((t, p) => t + p[1], 0) / n, pts = [[cx, cy]];
       for (let i = 0; i < n; i++) { const a = part[i], b = part[(i + 1) % n]; pts.push(a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], [(a[0] + cx) / 2, (a[1] + cy) / 2]); }
@@ -326,8 +361,11 @@
     };
     const P = svAllSkip(r, 'lpRing', [r.meshKey, svPreKey(g, q, v, pane.w, pane.h, src), lps.map((x) => x.id).join(';'), kw ? [kw.x0, kw.x1, kw.y0, kw.y1, k.R].join(',') : ''].join('|'), fx, (ax, ay, bx, by, dx, dy) => {
       const tri = [[ax, ay], [bx, by], [dx, dy]];
-      const ab = about(tri);
-      return (ab || near(tri)) && svLpPast(tri, (part) => svLpHeld(lps, part, k) || (ab && off(part)));
+      if (!about(tri)) {
+        if (beside(ax, ay, bx, by, dx, dy)) return true;
+        return !wholeOnly && near(tri) && svLpPast(tri, (part) => svLpHeld(lps, part, k));
+      }
+      return svLpPast(tri, (part) => svLpHeld(lps, part, k) || off(part));
     });
     svPreLpLast.ring = P.left;
     return P;
@@ -350,7 +388,9 @@
     Object.assign(P, { skip: svSkipSet(P.skip, r.meshRes, flags), left: nl, extraRes: ex ? fx.extraRes : null, extra: null, key });
     if (ex) {
       const fe = new Float32Array(ex.length / 6);
-      for (let t = 0; t < fe.length; t++) if (left(...ex.slice(6 * t, 6 * t + 6))) fe[t] = 1;
+      for (let t = 0, i = 0; t < fe.length; t++, i += 6) {
+        if (left(ex[i], ex[i + 1], ex[i + 2], ex[i + 3], ex[i + 4], ex[i + 5])) fe[t] = 1;
+      }
       P.extra = GLR.createSkip(fx.extraRes, fe);
     }
     return P;
