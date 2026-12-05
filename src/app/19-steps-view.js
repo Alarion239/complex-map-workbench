@@ -1248,7 +1248,7 @@
     // (an All-at-once frame: its span's paths and its later planes' shapes', no pole tracks of its own)
     const span = inv ? svSpanPaths(g) : null, h = inv ? svHomPaths(g.b, g.u, span).h : null;
     // (the Cauchy style's carried programs too, its own variants: while they link, nothing past z draws its colour)
-    const waits = (h ? [h, svStagedOf(false, g), svStagedCurves(g)].reduce((n, q) => n + (q ? q.paths.filter((p, i) => svHoldWaits(svInvStateArg(q, i, g.b, g.u, span ? span.a : g.b - 1, svHoldStart()))).length : 0), svHoldLand(g)) : (svMeshLinking(g.map, null) ? 1 : 0))
+    const waits = (h ? [h, svStagedOf(false, g), svStagedCurves(g)].reduce((n, q) => n + svHoldPathWaits(q, g, span ? span.a : g.b - 1), svHoldLand(g)) : (svMeshLinking(g.map, null) ? 1 : 0))
       + (S.dc === 'cauchy' && !!GLR.carryCauchyLinking && GLR.carryCauchyLinking() && !!svCauchyCarry() ? 1 : 0);
     const linking = waits > 0;
     const P = inv && !linking && !span ? svTracksMissing(g.b, h) : null;
@@ -3634,14 +3634,14 @@
   function svPlay() {
     if (SV.play || svPlanes().length < 2) return;
     // (from rest, its frames may be drawn ahead while it waits; resumed where a play paused on frames drawn ahead, it goes
-    // on with that play's schedule and frames. G: the wait is for its first step's glide and landing, as a single
-    // step's; each later glide waits at its start, in svLinkHold's hold, for its own programs; none for All at once)
+    // on with that play's schedule and frames. Its wait is for its first step's glide and landing (svPlayG), as a
+    // single step's; each later glide waits at its start, in svLinkHold's hold, for its own programs)
     const R = svAhead, q = svPlayFrom();
     const resume = R && R.paused && R.state === 'done' && Math.abs(SV.g.x - R.paused.x) < 1e-12 && R.key === svAheadKey(paneL, R.M) ? { M: R.M, el: R.paused.el } : null;
-    const M = SV.anim || svReduced() ? null : resume ? resume.M : { from: q.from, to: q.end, ms: svPerPlane() * (q.end - q.from), eased: false, span: svSpanOf(q.from, q.end) }, G = M && !M.span ? svGlideSteps(q.from, Math.min(q.end, Math.floor(q.from + SV_REST_U) + 1)) : null;
+    const M = SV.anim || svReduced() ? null : resume ? resume.M : { from: q.from, to: q.end, ms: svPerPlane() * (q.end - q.from), eased: false, span: svSpanOf(q.from, q.end) };
     if (svAhead && (!M || svAhead.key !== svAheadKey(paneL, M))) svAheadDrop();
     if (svAhead) svAhead.paused = null;
-    svGated(SV.els.play, () => svPlayNow(resume), M, null, G);
+    svGated(SV.els.play, () => svPlayNow(resume), M, null, svPlayG(M, q));
   }
   // the live region's words for a play to plane index end, from the plane the thread is near
   const svPlayWords = (end) => $t('Playing from {a} to {b}', { a: svName(svNear()), b: svName(svPlanes()[end]) });

@@ -220,6 +220,9 @@
   const svHoldStart = () => !!GLR.parallelCompile || !SV.play || !!(SV.hold && SV.hold.presented);
   // whether the inverse program of state st (svInvStateArg's) is one a hold waits for: linking, or not begun
   const svHoldWaits = (st) => { const s = GLR.inverseState(st); return s === 'pending' || (s === 'none' && GLR.inverseWarmup([st]).done === 0); };
+  // how many of q's paths (a hold's staged paths, or none) a hold on glide g waits for; a: the plane the glide leaves
+  const svHoldPathWaits = (q, g, a) => (q
+    ? q.paths.filter((p, i) => svHoldWaits(svInvStateArg(q, i, g.b, g.u, a, svHoldStart()))).length : 0);
   // how many of the programs of the plane a play's step glide g lands on (b: a play goes forward) its hold waits for,
   // when the carry core draws that plane at rest (svRestWarmPlanes, svRestWarmFrame's states, as svInvList counts its
   // landing), so the glide lands with them linked rather than holding a hair short of the plane

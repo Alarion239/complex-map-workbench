@@ -29,6 +29,11 @@
   const svGateWaiting = () => !!SV.gate;
   // the wait is on plane z with its colour (T = 0), on the flat plane: its frame is the glide's first, the late-link stand-in while the carried programs link
   const svGateDraws = () => !!SV.gate && svFlatSurf() && lFlat() && svT() === 0 && Math.round(SV.g.x) === 0 && Math.abs(SV.g.x) < SV_REST_U;
+  // the steps a Play from q (svPlayFrom) waits for behind the gate, in motion M: its first step's (svGlideSteps),
+  // whose glide and landing it waits for as a single step's; null, for all, when it plays All at once (M.span) or has
+  // no motion
+  const svPlayG = (M, q) => (M && !M.span
+    ? svGlideSteps(q.from, Math.min(q.end, Math.floor(q.from + SV_REST_U) + 1)) : null);
   // start() now, or once the chain is prepared; btn is the control the wait shows on, M the motion start() starts from
   // rest (its frames drawn ahead, svAheadPart), or none; was: the wait this one starts again (Retry), whose ring it keeps
   // (svWaitLook's fill and said, and the frames' start, aheadFrom); G: the steps of the glides start() starts (svReady's
