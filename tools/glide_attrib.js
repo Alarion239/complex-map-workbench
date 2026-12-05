@@ -20,9 +20,10 @@
 // scissored to one pixel with every write off, and that run's time is the draw's vertex work (its vertex shading and
 // primitive set-up, no fragments), the share of a draw that fewer vertices would save; a transform-feedback draw has no
 // fragments, so all its time counts; a draw while a query or transform feedback is active is not run again (it would
-// count or capture twice), and its row says how many calls were not. The one pixel kept (0, 0) stands for a draw's
-// vertex work only where its fragments are light: a full-pane pass whose fragments loop (the inverse renderer's
-// drawInverse rows) can read more there than in full. The JSON keeps per scene the half-resolution
+// count or capture twice), and its row says how many calls were not. A draw of 6 vertices or fewer an instance (a
+// full-pane pass: its vertex work is nothing, and its duplicate's other write mask is another pipeline, whose build the
+// one run would read) is not run again either: its row's vertex-only time is none ('-'; pane counts those calls). The
+// JSON keeps per scene the half-resolution
 // governor's state after the read glide (half, __cmwSteps().half without its log).
 // Note: gl.finish() does not wait for the GPU in Chrome (it is a flush), so the waits are readPixels.
 const fs = require('fs');
@@ -113,7 +114,9 @@ const DRAWS = (vsOnly) => `(() => {
         if (!__at.on || !__at.pass || !__cmwSteps().moving) return o(...a);
         const where = site(), tf = g.isEnabled(g.RASTERIZER_DISCARD);
         let vs = 0;
-        const again = D.vs && !tf && !busy();
+        const inst = fn === 'drawArraysInstanced' ? a[3] : fn === 'drawElementsInstanced' ? a[4] : 1;
+        const per = fn === 'drawArrays' || fn === 'drawArraysInstanced' ? a[2] : fn === 'drawRangeElements' ? a[3] : a[1];
+        const pane = per <= 6, again = D.vs && !tf && !pane && !busy();
         if (again) {
           const sc = g.isEnabled(g.SCISSOR_TEST), box = g.getParameter(g.SCISSOR_BOX), cm = g.getParameter(g.COLOR_WRITEMASK), dm = g.getParameter(g.DEPTH_WRITEMASK);
           const sf = g.getParameter(g.STENCIL_WRITEMASK), sb = g.getParameter(g.STENCIL_BACK_WRITEMASK);
@@ -125,12 +128,12 @@ const DRAWS = (vsOnly) => `(() => {
         }
         sync(); const t0 = performance.now(); const r = o(...a); sync(); const ms = performance.now() - t0;
         if (D.vs && tf) vs = ms;
-        const inst = fn === 'drawArraysInstanced' ? a[3] : fn === 'drawElementsInstanced' ? a[4] : 1;
-        const verts = (fn === 'drawArrays' || fn === 'drawArraysInstanced' ? a[2] : fn === 'drawRangeElements' ? a[3] : a[1]) * inst;
+        const verts = per * inst;
         const k = __at.pass + ' > ' + (tf ? 'TF[vs ' + vsK() + 'k] ' : g.getParameter(g.DRAW_FRAMEBUFFER_BINDING) ? 'fbo ' : '') + where;
-        const e = D.rows[k] || (D.rows[k] = { n: 0, ms: 0, vs: 0, verts: 0, skip: 0 });
+        const e = D.rows[k] || (D.rows[k] = { n: 0, ms: 0, vs: 0, verts: 0, skip: 0, pane: 0 });
         e.n++; e.ms += ms; e.vs += vs; e.verts += verts; fDraws++; fVerts += verts;
-        if (D.vs && !tf && !again) e.skip++;
+        if (D.vs && !tf && pane) e.pane++;
+        else if (D.vs && !tf && !again) e.skip++;
         return r;
       };
     }
@@ -178,14 +181,15 @@ async function main() {
         const d = await B.ev('__atd'), f = Math.max(1, r.frames), med = (a) => { const v = a.slice().sort((x, y) => x - y); return v.length ? v[v.length >> 1] : 0; };
         const draws = Object.keys(d.rows).map((k) => {
           const e = d.rows[k];
-          return { draw: k, ms: +(e.ms / f).toFixed(1), vsMs: VS_ONLY ? +(e.vs / f).toFixed(1) : null, calls: +(e.n / f).toFixed(2), verts: Math.round(e.verts / f), skip: e.skip };
+          const vsMs = VS_ONLY && e.pane < e.n ? +(e.vs / f).toFixed(1) : null;
+          return { draw: k, ms: +(e.ms / f).toFixed(1), vsMs, calls: +(e.n / f).toFixed(2), verts: Math.round(e.verts / f), skip: e.skip, pane: e.pane };
         }).sort((a, b) => b.ms - a.ms);
         out[key].draws = draws;
         out[key].perFrame = { draws: med(d.frames.map((x) => x[0])), verts: med(d.frames.map((x) => x[1])) };
         console.log(`  draws (median a frame: ${out[key].perFrame.draws} draws, ${out[key].perFrame.verts} vertices); ms${VS_ONLY ? ', vertex-only ms' : ''}, calls and vertices per frame:`);
         for (const x of draws) {
           if (x.ms < 0.3) continue;
-          const vs = VS_ONLY ? ` ${String(x.vsMs).padStart(7)} vs` : '', skip = x.skip ? ` (${x.skip} calls not run again)` : '';
+          const vs = VS_ONLY ? ` ${String(x.vsMs == null ? '-' : x.vsMs).padStart(7)} vs` : '', skip = x.skip ? ` (${x.skip} calls not run again)` : '';
           console.log(`  ${String(x.ms).padStart(7)} ms${vs}  ${String(x.calls).padStart(5)}x ${String(x.verts).padStart(9)} v  ${x.draw}${skip}`);
         }
       }
