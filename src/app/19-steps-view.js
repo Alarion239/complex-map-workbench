@@ -3336,7 +3336,7 @@
       // plane past z at rest has them when the thread arrives, while its inverse program links)
       if (S.dc === 'cauchy' && GLR.prestartNames && GLR.carryNames) GLR.prestartNames(GLR.carryNames(false, true).concat(['regionPKZ']), [0, 1]);
       svPrestartInv();
-      svWarmCarry(0);
+      svWarmCarry(0, svChainChangedAt());
       svPolesWatch();
     } catch (e) { /* (the first glide starts them) */ }
   }
@@ -3423,9 +3423,9 @@
   // The glide's carried colour drawn once on a speck (SV_WARM's mesh, at x = 1/2 of the first step) into the GL canvas,
   // which no pane shows until a frame copies it: a renderer that makes a program's machine code at its first draw
   // (SwiftShader, llvmpipe) makes it then, in an idle moment, not in the first frame of the first glide, whose clock
-  // would run on past that stall and end it. The idle moment is SV_WARM_IDLE_MS after the chain changed and after the
-  // last input (lastInputT): that machine code takes the main thread for a second or more on such a renderer, which
-  // just after an edit holds back what the edit shows (the "Added" message). Tried again while the programs link
+  // would run on past that stall and end it. The idle moment is SV_WARM_IDLE_MS after an edit changed the chain and
+  // after the last input (lastInputT): that machine code takes the main thread for a second or more on such a renderer,
+  // which just after an edit holds back what the edit shows (the "Added" message). Tried again while the programs link
   // (prestartCarry), for as long as they take (svWarmWhenIdle); the programs themselves link without waiting
   // (prestartCarry, the parallel compile)
   const SV_WARM = { id: '__svWarm', kind: 'disc', c: [0, 0], r: 0.01, visible: true }, SV_WARM_IDLE_MS = 2000;
@@ -3455,8 +3455,8 @@
   let svWarmSig = null, svWarmAt = 0;
   // (the chain whose warm draw waits for its fence: a second call meanwhile draws it no second time)
   let svWarmFlushing = null;
-  // (t0: when the chain changed, as svPrestart saw it)
-  function svWarmCarry(n, t0 = performance.now()) {
+  // (t0: when an edit last changed the chain, svChainChangedAt; 0 for none)
+  function svWarmCarry(n, t0) {
     const sig = chainSig[nSteps()];
     if (svWarmSig === sig || svWarmFlushing === sig || n > SV_WARM_TRIES || !GLR.ok || !GLR.drawRegion || nSteps() < 1 || derivIn(0, 1)) return;
     svWarmWhenIdle(svWarmCarry, n, t0, () => {

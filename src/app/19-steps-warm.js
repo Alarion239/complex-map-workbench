@@ -13,11 +13,11 @@
   // that frame draws them with, when one is not linked yet, and once they have linked draws the frame as the glide does
   // (svMeshWarm), so the glide's frames neither link nor first draw with any of the meshes' programs; once a frame is
   // drawn, a later rest's job for it draws nothing while its programs stay the same. The jobs start once the rest's own
-  // work is done (svReady) and SV_WARM_IDLE_MS have passed since that, since the jobs were queued and since the last
-  // input, so a loaded example, an edit or a plane's first frame gets its programs first. The glide into the next plane
-  // and the glide back come first, then Play's later glides in order to the last plane; at most SV_INV_WARM_MAX glide
-  // jobs a rest, so a long chain links nothing more there. Any input puts the job off; anything svInvKey names changing
-  // drops the rest, and svPrestart, which runs after such a change, queues them again.
+  // work is done (svReady) and SV_WARM_IDLE_MS have passed since the jobs were queued and since the last input, so a
+  // loaded example, an edit or a plane's first frame gets its programs first. The glide into the next plane and the
+  // glide back come first, then Play's later glides in order to the last plane; at most SV_INV_WARM_MAX glide jobs a
+  // rest, so a long chain links nothing more there. Any input puts the job off; anything svInvKey names changing drops
+  // the rest, and svPrestart, which runs after such a change, queues them again.
   // After the glides, the planes a press lands on: the planes those glides land on and the one before the plane shown
   // that the carry core draws at rest on the flat plane (past the colour plane, svRestWarmPlanes), each a job of its
   // own, whose frame at rest (svRestWarmDraw: its carried colour, by the inverse pass or by the carried meshes, and its
@@ -43,13 +43,20 @@
   // the scope not shown, mask for a regions' mask's program (svMaskJobs', and svOtherScopeJobs' for the scope not shown)
   // and land for what Play lands on (svReady's: not put off behind the gate), for what svInvWarmKey names: the chain, the
   // surface, the scope, the colour plane, the colour style and the plane shown; svInvFlushing: a job's frame is still
-  // running on the GPU; read by the test hooks; svInvQueuedAt, svInvReadyAt: when the jobs were queued, and since when
-  // svReady has read ready, 0 while it does not)
-  let svInvJobs = [], svInvWarmKey = null, svInvFlushing = false, svInvQueuedAt = 0, svInvReadyAt = 0;
+  // running on the GPU; read by the test hooks; svInvQueuedAt: when the jobs were queued, 0 for the page's first queue)
+  let svInvJobs = [], svInvWarmKey = null, svInvFlushing = false, svInvQueuedAt = 0;
   // (test hook: no jobs queued while set, and those left dropped; svReady's inverse part, which counts the jobs' glides,
   // built again)
   let svInvWarmOff = false;
   const svInvWarmOffSet = (on) => { svInvWarmOff = !!on; svInvStates = null; if (on) svInvJobs = []; };
+  // when an edit last changed the chain shown, as svPrestart sees it: 0 for the chain the page opened with, which no edit
+  // made, so its warm draw (svWarmCarry's t0) waits for input alone
+  let svChainSeen = null, svChainAt = 0;
+  function svChainChangedAt() {
+    const sig = chainSig[nSteps()];
+    if (sig !== svChainSeen) { svChainAt = svChainSeen === null ? 0 : performance.now(); svChainSeen = sig; }
+    return svChainAt;
+  }
   const svInvKey = () => `${chainSig[nSteps()]}|${SV.surf}|${SV.scope}|${svT()}|${S.dc}|${Math.round(SV.g.x)}|${glideRevWarmKey()}:${glideRevKey()}`;
   // the index in planes P of the plane the thread is at
   const svPlaneShown = (P) => Math.max(0, Math.min(P.length - 1, Math.round(SV.g.x)));
@@ -121,13 +128,14 @@
     return mask.concat(svRestWarmPlanes([0]).map((k) => ({ b: k, u: null, asked: false, scope })), first.map((g) => ({ b: g.b, u: g.u, asked: false, scope })));
   }
   function svPrestartInv() {
+    // (the page's first queue follows no change of what svInvKey names: no example, edit or plane's first frame to go
+    // first, so its jobs wait for the rest's own work and the last input alone)
+    svInvQueuedAt = svInvWarmKey === null ? 0 : performance.now();
     svInvWarmKey = svInvKey();
     // (the planes Play lands on are svReady's too, land: a press behind the gate waits for them; the plane before the one
     // shown is not)
     const glides = svInvGlides(), land = svInvLandOffsets(glides), landed = new Set(svRestWarmPlanes(land));
     svInvJobs = /** @type {any[]} */ (glides.map((g) => ({ b: g.b, u: g.u, asked: false }))).concat(svMaskJobs(), svRestWarmPlanes([...new Set([1, ...land, -1])]).map((k) => ({ b: k, u: null, asked: false, land: landed.has(k) })), svOtherScopeJobs());
-    svInvQueuedAt = performance.now();
-    svInvReadyAt = 0;
     // (svReady's list built again against these jobs: a plane they land on whose paths are not ready yet is late)
     svInvStates = null;
     // (where links are slow, the half-resolution upsample links with the glides' programs, as no pane's yet: the glide's
@@ -286,9 +294,8 @@
       if (key !== svInvKey()) { svInvJobs = []; requestRender('L'); return; }
       if (interacting() || svGliding() || typingHold() > 0) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
       const now = performance.now();
-      if (!svReady().rest) { svInvReadyAt = 0; setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
-      if (!svInvReadyAt) svInvReadyAt = now;
-      const wait = SV.gate ? 0 : Math.max(svInvQueuedAt, svInvReadyAt, lastInputT) + SV_WARM_IDLE_MS - now;
+      if (!svReady().rest) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
+      const wait = SV.gate ? 0 : Math.max(svInvQueuedAt, lastInputT) + SV_WARM_IDLE_MS - now;
       if (wait > 0) { setTimeout(svInvWarmNext, Math.max(wait, SV_INV_WARM_AGAIN_MS)); return; }
       // (the first job a press waiting behind the gate does not put off, svInvPutOff, ahead of those it does)
       const at = svInvJobs.findIndex((j) => !svInvPutOff(j));
