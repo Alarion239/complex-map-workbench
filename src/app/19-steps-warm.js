@@ -14,9 +14,9 @@
   // nor first draw with any of the meshes' programs; once a frame is drawn, a later rest's job for it draws nothing
   // while its programs stay the same. The jobs start once the rest's own work is done (svReady) and SV_WARM_IDLE_MS have
   // passed since that, since the jobs were queued and since the last input, so a loaded example, an edit or a plane's
-  // first frame gets its programs first. The glide on comes first, then the glide back; at most SV_INV_WARM_MAX glide jobs a rest, so a long chain links nothing more there. Any input puts the job
-  // off; anything svInvKey names changing drops the rest, and svPrestart, which runs after such a change, queues them
-  // again.
+  // first frame gets its programs first. The glide on comes first, then the glide back; at most SV_INV_WARM_MAX glide
+  // jobs a rest, so a long chain links nothing more there. Any input puts the job off; anything svInvKey names changing
+  // drops the rest, and svPrestart, which runs after such a change, queues them again.
   // After the glides, the planes a press lands on: each plane either side of the one shown that the carry core draws at
   // rest on the flat plane (past the colour plane, svRestWarmPlanes) is a job of its own, whose frame at rest
   // (svRestWarmDraw: its carried colour, by the inverse pass or by the carried meshes, and its outlines) is drawn once
@@ -151,12 +151,12 @@
   // (svRenderMoving's svCarryRegions). svMeshWarm(b, u) asks for the programs that frame draws them with, as
   // svCarryRegions picks them (GLR.carryProgsState, nothing drawn; asking starts those not started): below full opacity
   // the layers' (carryLayers and the variants that write the sheet key, which a frame whose sheets can tie at its start
-  // draws with too, svTies), and the colour style's Cauchy variants. 'pending' while one links; once all have linked,
-  // the frame is drawn into a frame no pane shows, so the first draw with each, whose GPU work a link alone does not do
-  // (a driver's pipeline for the draw), is made at rest: once for the frame's key (svMeshDrawn), and again only when one
-  // of its programs is another (linked again) -> 'drawn'. Else 'none', as where the meshes draw nothing (no shape to
-  // carry, a d/dz step). The left pane's count of pre-mapped draws and the plane its last carried frame was read on stay
-  // the screen frame's
+  // draws with too, svCarryTies: the glide's tie at u first), and the colour style's Cauchy variants. 'pending' while one
+  // links; once all have linked, the frame is drawn into a frame no pane shows, so the first draw with each, whose GPU
+  // work a link alone does not do (a driver's pipeline for the draw), is made at rest: once for the frame's key
+  // (svMeshDrawn, not kept when the draw waited on a program, frameStatus().pending), and again only when one of its
+  // programs is another (linked again) -> 'drawn'. Else 'none', as where the meshes draw nothing (no shape to carry, a
+  // d/dz step). The left pane's count of pre-mapped draws and its last carried frame's plane stay the screen frame's
   // (svMeshDrawn: the key of each frame svMeshWarm drew, the chain, the scope, the colour style, the colour plane, b and
   // u, -> the programs it drew with; at most SV_MESH_DRAWN_MAX, the oldest dropped)
   const svMeshDrawn = new Map(), SV_MESH_DRAWN_MAX = 64;
@@ -164,7 +164,8 @@
     const list = svCarryShapes() || [];
     if (isDeriv(b) || !list.length || !GLR.carryProgsState || !GLR.drawRegion) return 'none';
     const map = svBetween(svPlanes().indexOf(b) - 1 + u, null).map, T = svT(), got = [];
-    const layers = svOpacity() < 0.999 && !!GLR.carryLayers, ties = !layers && GLR.carryResolve && !svCarrySrc(map, T, list) ? svTies(map, b, svSheetKey(b)) : 0;
+    // (the ties under plane b's key: the glide's key at u has its window, the one svCarryTies reads)
+    const layers = svOpacity() < 0.999 && !!GLR.carryLayers, ties = !layers && GLR.carryResolve && !svCarrySrc(map, T, list) ? svCarryTies(map, b, svSheetKey(b)) : 0;
     const state = GLR.carryProgsState(map, { peel: layers || !!ties, layers, carry: svCarryStyle(T), got });
     if (state !== 'ready') return state === 'pending' ? 'pending' : 'none';
     const key = `${chainSig[nSteps()]}|${SV.scope}|${T}|${S.dc}|${b}|${u}`, was = svMeshDrawn.get(key);
@@ -174,6 +175,7 @@
     GLR.begin(paneL.pw, paneL.ph);
     try { drawn = svCarryRegions(paneL, map, T, b, { open: true }, null); } catch (e) { drawn = false; } finally { svCarryPre = pre; svCarryRead = read; }
     if (!drawn) return 'none';
+    if (GLR.frameStatus().pending) return 'drawn';
     svMeshDrawn.delete(key);
     svMeshDrawn.set(key, got);
     if (svMeshDrawn.size > SV_MESH_DRAWN_MAX) svMeshDrawn.delete(svMeshDrawn.keys().next().value);
