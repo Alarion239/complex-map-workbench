@@ -207,7 +207,7 @@
   // is committed (typingHold). A job whose programs still link is looked at again every SV_INV_WARM_AGAIN_MS for as long
   // as they take
   const SV_INV_WARM_AGAIN_MS = 250;
-  // a layer job for glide job's place (svInvWarmNext's job.layer), queued after the glides' jobs, ahead of those a press
+  // a layer job for a glide job's place (svInvWarmNext's job.layer), queued after the glides' jobs, ahead of those a press
   // waiting behind the gate puts off
   function svLayerJob(job) {
     const i = svInvJobs.findIndex((j) => j.u == null || j.scope || j.layer);
