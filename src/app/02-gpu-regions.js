@@ -664,6 +664,8 @@
   // coarse budget leaves far cells pending, the more the wider the pane, and on a phone at scale 90 the finer mesh
   // leaves a quarter of the bare pixels the coarse one does)
   const SM_LINKING_MS = 250, SM_LINK_WORK = 20000, SM_LINK_DEV = 16, SM_LINK_FINE = 40000, SM_LINK_FINE_DEV = 32;
+  // (the finer mesh's key: the coarse one's and this)
+  const SM_LINK_FINE_KEY = '+';
   // SPEC 8.1: why shape s (drawn forward for role under the normalised map m) needs a SphereMesh, or null (role SV: the
   // steps view's carried colour in the left pane, its fix-ups r.fix.SV); linkOf: the map whose programs a 'linking'
   // mesh stands in for, when not m's (a glide frame's, whose stand-in is m's mesh at an end of the glide)
@@ -827,7 +829,8 @@
   function smFor(s, r, role, kind, map, pane, R, allowJob, linkOf) {
     const m = normalizeMap(map);
     const why = smNeed(s, r, role, m, linkOf);
-    if (!why) return null;
+    // (no stand-in: a finer one still meshing for this shape is not needed now)
+    if (!why) { if (!offRender) smDropFine(`${s.id}|${role}|${kind}`); return null; }
     const v = smView(kind, pane, R);
     if (!v) return null;
     const lk = why === 'linking' ? '|link' : '';
@@ -836,7 +839,7 @@
     // changes the mesh's sheet order but not the image: still far nearer to it than the direct GPU draw)
     // (a linking stand-in's finer mesh, fk, replaces its coarse one once published, and is asked for once the coarse
     // one is drawn)
-    const fk = why === 'linking' ? ck + '+' : null;
+    const fk = why === 'linking' ? ck + SM_LINK_FINE_KEY : null;
     let best = null, fine = null, old = null;
     for (const e of sm.entries.values()) {
       if (e.ck0 !== ck0) continue;
@@ -850,12 +853,17 @@
       e.t = performance.now();
       const w = !offRender && sm.want.get(slot), j = w && sm.jobs.get(w), making = !fine && fk && j && j.ck === fk;
       if (w && !making) { if (j && j.ck === e.ck) smCancel(j); sm.want.delete(slot); }
-      if (!fine && fk && !offRender) smRequest(slot, fk, s, role, kind, m, v, why);
+      if (!fine && fk && !offRender) smRequest(slot, fk, s, role, kind, m, v, why, true);
       return { e, why };
     }
     // (a linking chain's stand-in is asked for whatever the exact path's state: its own program waits on the same links)
     if ((allowJob || why === 'linking') && !offRender) smRequest(slot, ck, s, role, kind, m, v, why);
     return old ? { old, why } : { why };
+  }
+  // the finer stand-in mesh wanted for slot, cancelled
+  function smDropFine(slot) {
+    const w = sm.want.get(slot), j = w && sm.jobs.get(w);
+    if (j && j.fine) { smCancel(j); sm.want.delete(slot); }
   }
   function smCancel(job) {
     if (job.mesh) job.mesh.dispose();
@@ -864,7 +872,8 @@
     sm.stats.cancelled++;
   }
   // a job for (slot, content, view): requested by a draw; it starts once the interaction has settled
-  function smRequest(slot, ck, s, role, kind, m, v, why) {
+  // (fine: the finer mesh of a linking stand-in, smFor's fk)
+  function smRequest(slot, ck, s, role, kind, m, v, why, fine = false) {
     if (interacting() || fixBusy()) { smKick(); return; }
     const key = ck + '|' + smViewKey(v);
     const prev = sm.want.get(slot);
@@ -872,7 +881,7 @@
     if (prev && prev !== key) { const j = sm.jobs.get(prev); if (j) smCancel(j); }
     sm.want.set(slot, key);
     if (!sm.jobs.has(key)) {
-      const F = cpuMap(m), steps = smSteps(m), fine = why === 'linking' && ck.endsWith('|link+');
+      const F = cpuMap(m), steps = smSteps(m);
       // (the steps view's carried colour is opaque and orders its fragments by the sheet key: the mesher keeps the two
       // layers that key puts in front)
       const kp = role === 'SV' ? smKeyOf(m) : null, lk = smLookOf(role);
@@ -885,7 +894,9 @@
         devExpiry: why === 'linking' ? (fine ? SM_LINK_FINE_DEV : SM_LINK_DEV) : undefined,
         budgetMs: SM_MS_CAP, maxNodes: SM_NODES,
       };
-      sm.jobs.set(key, { key, ck, ck0: smContent(s, role, kind, m, false) + (why === 'linking' ? '|link' : ''), slot, role, kind, view: v, why, cfg, mesh: null, ms: 0, slices: 0, t0: performance.now() });
+      const ck0 = smContent(s, role, kind, m, false) + (why === 'linking' ? '|link' : '');
+      sm.jobs.set(key, { key, ck, ck0, slot, role, kind, view: v, why, fine, cfg, mesh: null, ms: 0, slices: 0,
+        t0: performance.now() });
     }
     smPumpLater();
   }
@@ -903,8 +914,13 @@
     sm.running = true; updateLeds();
     try {
       for (;;) {
+        // (a stand-in's finer mesh after every other wanted job: each shape's first stand-in comes first)
         let job = null;
-        for (const key of sm.want.values()) { const j = sm.jobs.get(key); if (j && !j.cancelled) { job = j; break; } }
+        for (const key of sm.want.values()) {
+          const j = sm.jobs.get(key);
+          if (j && !j.cancelled && (!job || (job.fine && !j.fine))) job = j;
+          if (job && !job.fine) break;
+        }
         if (!job) break;
         while ((fixBusy() || interacting()) && !job.cancelled) await yieldNow(60);
         if (job.cancelled || sm.want.get(job.slot) !== job.key) { if (!job.cancelled) smCancel(job); continue; }
