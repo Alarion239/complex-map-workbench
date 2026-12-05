@@ -12,9 +12,12 @@
 //  - every zoom: that span's frame at u = 0.6 at the phone's view, at the source scale and at ZOOM times it, both the
 //    inverse pass's, with no more specks (a front sheet flipping pixel by pixel, tools/glide_frames.js's count) at ZOOM
 //    than SPECK_MAX;
-//  - downward: [Cayley, z⁵ − 2z + 1] from w₂ to z, frozen just short of z (x below DOWN_FINE_X), at the phone's view,
-//    is the inverse pass's and differs from z at rest in at most DOWN_MAX of the pane: the span's key at u meets plane
-//    z's as u -> 0, as it meets w₂'s as u -> 1;
+//  - downward: [Joukowski, Cayley, z⁵ − 2z + 1] from w₃ to w₁, frozen just short of w₁ (x below 1 + DOWN_FINE_X), at the
+//    phone's view, is the inverse pass's and differs from w₁ at rest in at most DOWN_MAX of the pane, the colour layer
+//    alone (as steps_all_key reads its downward leg): the span's key at u meets plane w₁'s as u -> 0, as it meets w₃'s as
+//    u -> 1. Keyed by w₃ at every u, the Cayley homotopy's pole pulled back through Joukowski would put Joukowski's other
+//    sheet in front outside an ellipse (19 % of the pane). The frame is frozen nearer w₁ than steps_all_key's (the
+//    polynomial's homotopy moves the colour's contours fast near u = 0: 4.4 % of the pane at x 1.0054, its lines alone);
 //  - no carried frame between the planes: every frame a glide of [1 z, z⁵ + z] draws between them is the inverse pass's;
 //  - the globe: [1 z, z⁵ + z] all at once on the globe is drawn by the path [z⁵ + z]'s glide a step at a time takes there;
 //  - controls that keep the carried meshes, each with its reason: [1 z, Γ] (Everywhere under a Newton inverse with
@@ -38,8 +41,9 @@ const AT_U = [0.3, 0.6], NEAR_END = 0.9985;   // (the glide's x over n past whic
 const ARRIVE_MAX = 0.005;          // the share of the pane the last frame may differ from the plane at rest in
 const PHONE = [360, 640];          // the phone's view, where the zoom and the downward rows are read
 const ZOOM = 4, ZOOM_U = 0.6, SPECK_MAX = 40;   // the zoom row's scale factor and place, and the specks a frame may have
-const DOWN_NEAR_X = 0.06, DOWN_FINE_X = 0.006, FINE_CLOCK_MS = 2;   // as steps_all_key's downward leg, towards plane z
-const DOWN_MAX = 0.02;             // the share of the pane the downward glide's last frame may differ from z at rest in
+const DOWN = [{ type: 'joukowski', params: {}, on: true }, CAYLEY, P5B], DOWN_S = 80;
+const DOWN_NEAR_X = 0.06, DOWN_FINE_X = 0.0006, FINE_CLOCK_MS = 0.2;   // the glide slows below 1 + DOWN_NEAR_X, is frozen below 1 + DOWN_FINE_X
+const DOWN_MAX = 0.02;             // the share of the pane the downward glide's last frame may differ from w₁ at rest in (as steps_all_key's)
 const GLIDE_CLOCK_MS = 20, FREEZE_CLOCK_MS = 1e-9;   // the glide's time a frame while it runs, and once frozen
 const START_WAIT = 30000, GLIDE_WAIT = 180000, DRAWN_WAIT = 120000;   // ms
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
@@ -83,6 +87,9 @@ const still = async (tag) => {
   const d = await compare(tag + '~', tag);
   return !!d && d.frac === 0;
 };
+// a still frame of the colour layer alone (the glide's tile, a chip over the plane, hidden), as steps_all_key grabs
+const tileHidden = (on) => ev(`(() => { let s = document.getElementById('qaNoTile'); if (!s) { s = document.createElement('style'); s.id = 'qaNoTile'; document.head.append(s); } s.textContent = ${on} ? '#svTile{visibility:hidden!important}' : ''; return 1; })()`);
+const stillBare = async (tag) => { await ev('__cmwSteps({ bare: true })'); await tileHidden(true); await settled({ max: DRAWN_WAIT, until: drawn }); const r = await still(tag); await tileHidden(false); await ev('__cmwSteps({ bare: false })'); return r; };
 // the left pane's specks now (tools/glide_frames.js's count, on the pane's full canvas)
 const specks = async () => { await ev(CAP); return ev('(__gf.fr = [], __gf.prev = null, __gf.grab(false), __gf.fr[0].specks)'); };
 await view(1200, 800, false, false);
@@ -138,15 +145,15 @@ await view(PHONE[0], PHONE[1], false, true);
   ok(`${c.name}, u ${ZOOM_U}: no shards at ${ZOOM}× the scale (at most ${SPECK_MAX} specks, as at 1×)`, z[ZOOM * c.s].specks <= SPECK_MAX && z[c.s].specks <= SPECK_MAX, z);
 }
 {
-  const c = COMPOSED, n = await open(c.steps, c.s, true);
-  await rest(0);
-  ok('down: plane z at rest settles', await grab('R0'), null);
-  const g = await frozenPast(n, 0, DOWN_NEAR_X, DOWN_FINE_X);
-  ok(`down: the glide from w₂ is frozen short of z, the inverse pass's`, inverse(g) && g.x < DOWN_FINE_X && g.x > 0, g);
-  ok('down: its frame holds still', await still('D'), null);
-  const d = await compare('D', 'R0');
+  const n = await open(DOWN, DOWN_S, true);
+  await rest(1);
+  ok('down: w₁ at rest holds still', await stillBare('R1'), null);
+  const g = await frozenPast(n, 1, 1 + DOWN_NEAR_X, 1 + DOWN_FINE_X);
+  ok(`down: the glide from w₃ is frozen short of w₁, the inverse pass's`, inverse(g) && g.x < 1 + DOWN_FINE_X && g.x > 1, g);
+  ok('down: its frame holds still', await stillBare('D'), null);
+  const d = await compare('D', 'R1');
   info.down = { g, frac: d && d.frac };
-  ok(`down: the glide's last frame is z, the plane it lands on (at most ${DOWN_MAX * 100} % of the pane apart)`, !!d && d.frac <= DOWN_MAX, info.down);
+  ok(`down: the glide's last frame is w₁, the plane it lands on (at most ${DOWN_MAX * 100} % of the pane apart)`, !!d && d.frac <= DOWN_MAX, info.down);
 }
 await view(1200, 800, false, false);
 // ---- no carried frame between the planes ----
