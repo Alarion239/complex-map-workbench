@@ -15,17 +15,19 @@
 //   after: two of the sweep's passes (sweepTmpLater, every SWEEP_EVERY_MS) past the second after an entry's last draw
 //   that it keeps one over the budget;
 // - the glide frame at HELD_X drawn (__cmwSteps({ x }): it draws the carried entries, control), and the thread put back
-//   on plane 0 at once, then EDITS chain edits (a step put first),
-//   each of which frees every carried entry for good (another chain's), each with its jobs ended; then the budget set
-//   above the cache by the carried bytes of a whole frame's entries and MARGIN (the most the page has kept, before the
-//   edits or after them): a carried frame would not put the cache over it (GLR.carryOver(), whose bytes are the last
-//   carried frame's entries that the cache does not hold, not every entry ever freed).
+//   on plane 0 at once, then EDITS chain edits (a step put first), each of which frees every carried entry for good
+//   (another chain's), each with its jobs ended; then the budget set above the cache by the carried bytes of a whole
+//   frame's entries and MARGIN (the most the page has kept, before the edits or after them): a carried frame would not
+//   put the cache over it (GLR.carryOver(), whose bytes are at most one frame's). The row guards that bound: on this
+//   page the edits make about as many entries again as they free, so a count of every entry ever freed stays within
+//   a frame here too.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
 // Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const JOBS_MS = 120000, SWEEP_MS = 20000, EDITS = 3, MARGIN = 1024 * 1024, HELD_X = 1.5, REST_MS = 60000;
+// (the sweep's timer, sweepTmpLater, and freeStaleTmp's keep of an entry over the budget: src/gl/05-frames-2d-draws.js)
 const SWEEP_EVERY_MS = 1200, SWEEP_KEEP_MS = 1000, FREED_MS = SWEEP_KEEP_MS + 2 * SWEEP_EVERY_MS;
 await view(1200, 800, false, false);
 const names = exampleNames();
