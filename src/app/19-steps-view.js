@@ -16,7 +16,7 @@
     glideSheets: 0, polarKept: 1,  // (a test hook's) glideSheets 1: a glide frame draws the chain as it is alone, without the other sheets' copies (svGlideSheets); polarKept 0: the polar ring leaves the whole plane clipWin, not the box its mesh keeps (svPolarKeptBox)
     glideSat: 1,     // (a test hook's) 0: a glide frame with the other sheets' copies draws them in painter's order, not front to back (colour())
     glideStencil: 0, // (a test hook's) 1: the sphere draws a glide's sheet copies only where the principal sheet is not opaque (drawSphere's sheetCut)
-    restPaint: 1,    // (a test hook's) 0: a glide frame leaves out the arrival plane's picture under its carried colour; any other value draws it
+    restPaint: 1, restPre: 0,   // (a test hook's) restPaint 0: a glide frame leaves out the arrival plane's picture under its carried colour; restPre 1: a frame at rest with no inverse plan takes pre-mapped meshes and the plain ring too (smNeed, svRingFor), 2: the plain ring alone
     plotsKeep: 1,    // (a test hook's) 0: a glide frame draws the plots under its carried colour itself, never from the kept layer (svPlotsUnder)
     noValueFade: 1,  // (a test hook's) 0: a glide frame's departure plane's no-value colour keeps its opacity near arrival (svNoValueA)
     glideSeams: 1,   // (a test hook's) 0: a Landscape glide's copies are drawn without their seams (svGlideSeams); any other value draws them
@@ -970,7 +970,9 @@
   // move with t (a path's pole sweeps across the plane, or flies in from infinity): a point beside one is not in front
   // for being near the centre alone, as beside plane b's poles. Its points: plane b's accumulation set, then plane b's
   // poles and the glide's poles at t, nearest the window first (at most 4 in all, as Inverse.keySing gives them at
-  // rest). At t = 1 the glide's poles are plane b's: the key meets plane b's own.
+  // rest). Through a step with an inverse plan, at t = 1 the glide's poles are plane b's: the key meets plane b's own.
+  // Through one with none, plane b's key has no poles (svSheetKey falls back to the window), so the glide's poles weigh
+  // 1 − smoothstep(0, 1, t) (Inverse.keyW): 1 at t = 0, exactly 0 at t = 1, where the key meets plane b's too
   // the key of the glide's frame at t in (0, 1) to plane b (svSheetKey(b) at rest)
   function svSheetKeyAt(b, t, src = 0) {
     const k = src ? svSrcKey(svSheetKey(b, src), b) : svSheetKey(b);
@@ -993,7 +995,7 @@
     }
     const cz = C((k.win.x0 + k.win.x1) / 2, (k.win.y0 + k.win.y1) / 2), near = (p, q) => CX.abs(CX.sub(p, q)) < 1e-9 * (1 + CX.abs(p));
     const poles = (k.sing || []).filter((p) => !acc.some((q) => near(p, q)));
-    const add = (p) => { if (p && !acc.some((q) => near(p, q)) && !poles.some((q) => near(p, q))) poles.push(p); };
+    const fw = plan && plan.ok ? 1 : 1 - smoothstep(0, 1, t), add = (p) => { if (p && !acc.some((q) => near(p, q)) && !poles.some((q) => near(p, q))) poles.push(fw < 1 ? Object.assign(C(p.re, p.im), { w: fw }) : p); };
     if (at) at.forEach(add);
     else {
       for (const r of P.tr) {
@@ -2473,13 +2475,16 @@
   }
   // the carried mesh of plane a's globe (drawSphere's st.carried; its graticule shows at x <= T, as the exact pass's): the colour plane's grid, plane min(a, T)'s, placed by
   // map (the map into plane a at rest, or the glide's) and coloured from the colour plane. Null where a d/dz step lies
-  // on the way from that plane to the colour plane
+  // on the way from that plane to the colour plane. Its sheet key: plane a's at rest; a glide's frame (g, svBetween's
+  // record) takes the plane's frame's key at u, svSheetKeyAt(b, u, src) (the glide's poles at u on plane src, from the
+  // step's declared poles and the pole search where there is no inverse plan), plane b's for a span, so the globe
+  // orders its sheets as the plane does and meets plane b's key on arrival
   // (svGlobeKeyRec: the sheet key the last carried mesh was built with, read by the test hooks)
   let svGlobeKeyRec = null;
-  function svGlobeMesh(a, T, map, x = a) {
+  function svGlobeMesh(a, T, map, x = a, g = null) {
     const src = Math.min(a, T);
     if (src > 0 && derivIn(src, T)) return null;
-    svGlobeKeyRec = svSheetKey(a, src);
+    svGlobeKeyRec = !g ? svSheetKey(a, src) : g.all ? svSheetKey(g.b, src) : svSheetKeyAt(g.b, g.u, src);
     return Object.assign(svCarryStyle(T), { map, s: src, mesh: SV_GLOBE_MESH, lim: SV_GLOBE_CHORD, key: svGlobeKeyRec, graticule: x <= T });
   }
   // the globe at rest on plane k past the colour plane: the colour carried to it per pixel (svGlobeCarryInv with no
@@ -2537,10 +2542,10 @@
     // (the carried mesh, between two planes that show the colour: the colour plane's grid carried by the glide's map)
     const src = Math.min(a, T);
     const carried = !inv && !still && shows(a) && shows(b) && (all || map.mode === 1)
-      ? svGlobeMesh(a, T, svGlideMap(bt, src), a + u) : null;
+      ? svGlobeMesh(a, T, svGlideMap(bt, src), a + u, bt) : null;
     // (and its other sheets' copies under it, as the inverse pass's: each copy's mesh made and drawn on its sheets)
     const meshSheets = carried && !all && map.mode === 1 && !isDeriv(b) && svColoured(b) && !svMaskOn() && SV.glideSheets !== 1 ? svGlideSheets(a, b) : [];
-    const carriedCopies = meshSheets.slice().reverse().map((v) => ({ carried: svOnSheets(v, () => svGlobeMesh(a, T, svGlideMap(bt, src), a + u)), around: (draw) => svOnSheets(v, draw) })).filter((c) => !!c.carried);
+    const carriedCopies = meshSheets.slice().reverse().map((v) => ({ carried: svOnSheets(v, () => svGlobeMesh(a, T, svGlideMap(bt, src), a + u, bt)), around: (draw) => svOnSheets(v, draw) })).filter((c) => !!c.carried);
     svGlobeSheetsRec = inv ? sheets.length + 1 : carried ? meshSheets.length + 1 : null;
     // (under the carried colour, as the plane's frame paints it (svRenderMoving's colour): the arrival plane's own colour
     // when it is a coloured plane, so that a place no point of the glide reaches shows what plane b draws there at rest,
