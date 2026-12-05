@@ -2,7 +2,7 @@
   // TEST-HOOK (dropped from the published page by build.py)
   // GLR.landCarryBits(poles, far): the last carried frame's normals pass, per grid as landKeptTris names them: {n, P: the places it
   // read (tex1's x, y: float32; NaN where not finite), bits: the jump bits it set (its tfOut.w is the occlusion, 0 to 1, + 2 x the
-  // bits), nrm: its output as drawn, tex2's four floats a point} for the box and the first poles pole patches and far far rings, or null before a carried frame
+  // bits), h: the heights pass's output (tex1's four floats a point), nrm: the normals pass's (tex2's)} for the box and the first poles pole patches and far far rings, or null before a carried frame
   function lwCarryBits(poles, far) {
     if (!ok || !landC) return null;
     const of = (o) => {
@@ -14,7 +14,7 @@
         P[2 * v] = fin ? t1[4 * v] : NaN; P[2 * v + 1] = fin ? t1[4 * v + 1] : NaN;
         bits[v] = Math.floor(t2[4 * v + 3] / 2);
       }
-      return { n: o.N, P, bits, nrm: t2 };
+      return { n: o.N, P, bits, h: t1, nrm: t2 };
     };
     const out = { box: of(landC) };
     for (let k = 0; k < poles; k++) out['pole' + k] = of(landPP[k]);
@@ -37,7 +37,7 @@
     u1f(P2, 'uStep', 3e38); u1f(P2, 'uLim', 3e38); u1f(P2, 'uPatch', 1);
     u1i(P2, 'uGap', gap); u1f(P2, 'uJump', J); u1f(P2, 'uJumpW', w);
     gl.activeTexture(gl.TEXTURE15);
-    carryNrmPass(P2, t2, n);
+    carryGridPass(P2, t2, n);
     const r = lwRead(t2, n, n);
     gl.deleteTexture(t1); gl.deleteTexture(t2);
     // (uPatch: no occlusion, so tfOut.w is 1 + 2 x the bits)

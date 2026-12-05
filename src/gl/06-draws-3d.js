@@ -252,13 +252,13 @@
   // the carry c's height can cut (cutModeOf over its stages (s, hT] in the chain info of the program drawing it), where Re F
   // and Im F step; none otherwise, as at rest: a height without a cut is continuous, and its steep walls are drawn
   const carryStep = (mode, H, info, c) => (mode >= 2 && cutModeOf(info, { mode: 0, a: c.s, b: c.hT == null ? c.T : c.hT }) !== 0 ? 0.3 * H : 3e38);
-  const carryReady = (map) => !!(program('landCarryTF', map) && carryNrmProg() && program('landCarry', map));
+  const carryReady = (map) => !!(carryHProg(map) && carryNrmProg() && program('landCarry', map));
   // (polar [x, y, r0, r1]: a patch about a pole (CARRY_Z), into the textures of o, else the box's grid into o when
   // given (another sheet's copy, landCopies), else into landC); jump: the jump rule its normals' pass flags edges by
   // (LAND_CARRY_NRM_VS: the frame's, or CARRY_NO_JUMP)
   function carryHeights(st, N, mode, H, mu, aspect, polar, o, jump) {
-    const c = st.carry, b = st.box, sb = c.src || b, bytes = N * N * 16;
-    const P1 = program('landCarryTF', c.map), P2 = carryNrmProg();
+    const c = st.carry, b = st.box, sb = c.src || b;
+    const P1 = carryHProg(c.map), P2 = carryNrmProg();
     if (!o && (!landC || landC.N !== N)) {
       if (landC) { for (const t of [landC.tex1, landC.tex2]) gl.deleteTexture(t); rfFree(landC); freeScratch(landC); }
       landC = { N, tex1: floatTex(), tex2: floatTex() };
@@ -272,7 +272,7 @@
     heightUniforms(P1, mode, mu, H);
     const h1 = c.hT == null ? c.T : c.hT;
     u1i(P1, 'uGs', c.s); u1i(P1, 'uGt', h1);
-    runTF(P1, empty(), gl.POINTS, N * N, 0, bytes, out.tex1, N, N, gl.RGBA32F, gl.RGBA);
+    carryGridPass(P1, out.tex1, N);
     use(P2);
     u1i(P2, 'uN', N);
     u4f(P2, 'uBox', b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
@@ -281,7 +281,7 @@
     u1f(P2, 'uJump', jump.J); u1f(P2, 'uJumpW', jump.w);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, out.tex1);
     gl.activeTexture(gl.TEXTURE15);
-    carryNrmPass(P2, out.tex2, N);
+    carryGridPass(P2, out.tex2, N);
     return out;
   }
   // the carried All sheets' places, bound to unit 11 (uCP) for the sheets' draw and run every frame, as the places

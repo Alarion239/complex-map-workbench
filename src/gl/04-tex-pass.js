@@ -1,0 +1,51 @@
+  // ---------------- passes drawn into a float texture (the map caches, the carried grids' passes) ----------------
+  // (maskRGB, maskA: the frame's write mask (writeMask); a pass into a texture writes every channel whatever it is)
+  let rtFbo = null, maskRGB = true, maskA = true;
+  const RT_ZERO = new Float32Array(4);
+  // draw() drawn into tex (W x H, its storage given) through rtFbo: blending, depth, culling and the scissor are off for
+  // it and every channel is written; then fbAfter is bound, and the pane's viewport, these switches and the frame's
+  // write mask are restored
+  function intoTex(tex, W, H, fbAfter, draw) {
+    if (!rtFbo) rtFbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, rtFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    const caps = [gl.BLEND, gl.DEPTH_TEST, gl.CULL_FACE, gl.SCISSOR_TEST].filter((c) => gl.isEnabled(c));
+    for (const c of caps) gl.disable(c);
+    const masked = !maskRGB || !maskA;
+    if (masked) gl.colorMask(true, true, true, true);
+    gl.viewport(0, 0, W, H);
+    draw();
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbAfter);
+    gl.viewport(vpX, vpY, fw, fh);
+    for (const c of caps) gl.enable(c);
+    if (masked) gl.colorMask(maskRGB, maskRGB, maskRGB, maskA);
+  }
+  // The map-cache pass without transform feedback: count x instances points of program P (current, uniforms set),
+  // each drawn as one pixel into its texel of tex (W x H, RG32F); the pane's framebuffer after it.
+  // alloc false: tex already has W x H RG32F storage (a reused scratch texture)
+  // (rgba: RGBA32F storage; clear: tex is cleared to 0 first, for a pass whose points with nothing to write are not
+  // drawn, the fill's point pass)
+  function runRT(P, vao, count, instances, tex, W, H, alloc = true, rgba = false, clear = false) {
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    if (alloc) gl.texImage2D(gl.TEXTURE_2D, 0, rgba ? gl.RGBA32F : gl.RG32F, W, H, 0, rgba ? gl.RGBA : gl.RG, gl.FLOAT, null);
+    intoTex(tex, W, H, null, () => {
+      u1i(P, 'uP', count); u1i(P, 'uRtW', W); u2f(P, 'uRtSz', W, H);
+      if (clear) gl.clearBufferfv(gl.COLOR, 0, RT_ZERO);
+      gl.bindVertexArray(vao);
+      if (instances > 0) gl.drawArraysInstanced(gl.POINTS, 0, count, instances);
+      else gl.drawArrays(gl.POINTS, 0, count);
+      gl.bindVertexArray(null);
+    });
+  }
+  // A fragment pass of the current program (QUAD_VS, its uniforms set) into tex, given W x H RGBA32F storage (as runTF
+  // gives its texture each pass): one full-pane triangle, one pixel a texel; the framebuffer bound before it after it
+  function runFrag(tex, W, H) {
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, W, H, 0, gl.RGBA, gl.FLOAT, null);
+    intoTex(tex, W, H, gl.getParameter(gl.FRAMEBUFFER_BINDING), () => {
+      gl.bindVertexArray(empty());
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindVertexArray(null);
+    });
+  }
