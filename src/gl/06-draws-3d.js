@@ -1163,7 +1163,7 @@
         setUp(sb);
         u1i(Pc, 'uN', hd.N);
         // (the principal surface's patches a little behind its box's cells, so a patch shows only where they leave a hole)
-        patched(() => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg, marked));
+        patched(() => { refOn(hd, hd.N); carryCells(Pc, hd.N); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg, marked));
         // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests)
         const fading = copies.map((cp, i) => [cp, i]).filter(([cp]) => alphaOf(cp) > 0 && alphaOf(cp) < 1);
         if (fading.length) {

@@ -168,14 +168,57 @@ void main() {
   // draw (the CPU's grid in the textures, no chain): vW is the node's value in the height plane (uStandW), which LAND_FS's stand form
   // colours from
   const LAND_CARRY_VS = (stand = false) => REFINE + `
-uniform int uN; uniform vec4 uSrc; uniform float uH; uniform mat4 uMVP;${stand ? ' uniform highp sampler2D uStandW;' : ''}
+uniform int uN; uniform vec4 uSrc; uniform float uH; uniform mat4 uMVP; uniform int uIdx; uniform int uIdxCut;${stand ? ' uniform highp sampler2D uStandW;' : ''}
 out vec2 vZ; out vec2 vW; out vec3 vPos; out vec3 vNor; out float vAO; out vec3 vBary; out float vDrawn;
-flat out vec3 vEdge; flat out vec3 vBoxE;
+flat out vec3 vEdge; flat out vec3 vBoxE; flat out int vKeep; centroid out float vDiag; flat out int vCellD;
 ` + CARRY_Z + carryKeep() + carryRefinedVS() + glsl`
+// uIdx 1 (the shared-vertex draw, carryCells): vertex gl_VertexID is grid point V, shaded once for every triangle it is in.
+// It carries, flat, the keep bits of cell V - (1, 1) (1: its triangle hf 0, 2: hf 1), as the triangles' last vertex:
+// keptTri and pastBlock, and the cell left to its refined sub-cells (uRefOn, lvRaw); vDiag - vCellD tells the halves
+// apart in the fragment stage (0 to 1 in hf 0, -1 to 0 in hf 1). vBary is not read there for a carried cell (vEdge and
+// vBoxE are 0)
+void idxVertex() {
+  ivec2 V = ivec2(gl_VertexID % uN, gl_VertexID / uN);
+  int keep = 0;
+  if (V.x > 0 && V.y > 0) {
+    ivec2 c = V - ivec2(1, 1);
+    vec4 a0, a1, a2;
+    if (!(uRefOn == 1 && lvRaw(c) != 0)) {
+      if (keptTri(c, 0, a0, a1, a2) && !pastBlock(a0, a1, a2)) keep += 1;
+      if (keptTri(c, 1, a0, a1, a2) && !pastBlock(a0, a1, a2)) keep += 2;
+    }
+  }
+  vKeep = keep; vDiag = float(V.x - V.y); vCellD = V.x - V.y;
+  vec4 t = texelFetch(uT1, V, 0), nv = texelFetch(uT2, V, 0);
+  // (a point every triangle on which is left out is at no place (NaN), so those triangles are dropped whole by the
+  // clip: one that is not finite, or one past a side of the block with its six neighbours on the grid (every point of
+  // its six triangles), each of their triangles then pastBlock; the others' rasterized fragments are discarded)
+  bool gone = t.w < 0.5;
+  if (!gone && uIdxCut == 1) {
+    vec2 p = ((t.xy - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect;
+    bvec4 out4 = bvec4(p.x > uAspect.x, p.x < -uAspect.x, p.y > uAspect.y, p.y < -uAspect.y);
+    for (int i = 0; i < 6; i++) {
+      ivec2 q = V + (i == 0 ? ivec2(1, 0) : i == 1 ? ivec2(-1, 0) : i == 2 ? ivec2(0, 1) : i == 3 ? ivec2(0, -1) : i == 4 ? ivec2(1, 1) : ivec2(-1, -1));
+      if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, ivec2(uN)))) continue;
+      vec4 u = texelFetch(uT1, q, 0);
+      if (u.w < 0.5) continue;
+      vec2 r = ((u.xy - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect;
+      out4 = bvec4(out4.x && r.x > uAspect.x, out4.y && r.x < -uAspect.x, out4.z && r.y > uAspect.y, out4.w && r.y < -uAspect.y);
+    }
+    gone = any(out4);
+  }
+  if (gone) { gl_Position = vec4(uintBitsToFloat(0x7fc00000u)); return; }
+  vZ = carryZ(vec2(V)); vDrawn = drawnD(vZ);${stand ? '\n  vW = texelFetch(uStandW, V, 0).xy;' : ''}
+  vPos = carryWorld(t.xy, t.z);
+  vNor = nv.xyz; vAO = nv.w - 2.0 * floor(0.5 * nv.w);
+  vBary = vec3(1.0 / 3.0);
+  gl_Position = uMVP * vec4(vPos, 1.0);
+}
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-  vEdge = vec3(0.0); vBoxE = vec3(0.0); vW = vec2(0.0);
+  vEdge = vec3(0.0); vBoxE = vec3(0.0); vW = vec2(0.0); vKeep = 0; vDiag = 0.0; vCellD = 0;
   if (uRef == 1) { refined(); return; }
+  if (uIdx == 1) { idxVertex(); return; }
   int M = uN - 1;
   int tri = gl_VertexID / 3, k = gl_VertexID - 3 * tri, cell = tri / 2, hf = tri - 2 * cell;
   ivec2 c = ivec2(cell % M, cell / M);

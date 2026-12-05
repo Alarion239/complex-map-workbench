@@ -1121,7 +1121,7 @@ float frontA() { return uFront > 0 && texelFetch(uBehind, ivec3(ivec2(gl_FragCoo
   // (vDrawn over 0, CARRY_DRAWN's drawnD), with carry true and with the carried sheets (uCarry 1)
   const LAND_FS = (sheet, plain, lite, carry = /** @type {boolean | 'stand'} */ (false)) => glsl`
 in vec2 vZ; in vec2 vW; in vec3 vPos; in vec3 vNor; in float vAO; in vec3 vBary;
-flat in vec3 vEdge; flat in vec3 vBoxE;
+flat in vec3 vEdge; flat in vec3 vBoxE;${carry === true ? ' flat in int vKeep; centroid in float vDiag; flat in int vCellD; uniform int uIdx; uniform int uIdxShow;' : ''}
 uniform vec3 uCut; uniform vec4 uBox;${lite ? '' : ' uniform int uVW;'}${carry === true ? ` uniform float uKeyEps; uniform float uKeyTie; uniform float uFade;\n${PRE_KEY_DECL}` : `\n${PEEL_DECL}`}${LAND_PEEL_DECL}${sheet ? ' uniform int uCarry; uniform vec2 uClipA; uniform int uCarryCol;' : ''}${carry === true || sheet ? ' in float vDrawn;' : ''}
 out vec4 o;
 ${carry === true ? 'uniform int uGs; uniform int uGt; uniform vec2 uClipA; uniform vec4 uSrc;\nvec2 landW(vec2 z) { return chainRange(z, uGs, uGt); }' : plain ? `${carry ? 'uniform vec2 uClipA;\n' : ''}vec2 landW(vec2 z) { return vW; }` : sheet ? glsl`flat in vec2 vZc; flat in int vCombo; uniform float uCue; uniform int uCueK;${SHEET_MAP}
@@ -1177,7 +1177,7 @@ vec2 facetW(vec2 w) {
   float lr = uHMode == 1 ? log(max(mu * tan(0.25 * PI * (hc + 1.0)), 1e-37)) : 1.4 * tan(0.5 * PI * hc);
   return w * exp(clamp(lr, -85.0, 85.0) - log(r));
 }`}
-void main() {
+void main() {${carry === true ? ' if (uIdx == 1 && uIdxShow == 0 && (vDiag - float(vCellD) >= 0.0 ? vKeep & 1 : vKeep & 2) == 0) discard;' : ''}
 ${carry === true ? '  float tieK = 0.0, keyK = uKeyOn > 0 ? preKeyDepth(vZ, true, tieK) : 0.0;\n  float fdep = uKeyOn > 0 ? min(gl_FragCoord.z + (1.0 - gl_FragCoord.z) * (uKeyEps * keyK + uKeyTie * tieK), 1.0) : gl_FragCoord.z;\n' : '  float fdep = gl_FragCoord.z;\n'}${LAND_PEEL}${carry ? `  if (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y${carry === true ? ' || vDrawn > 0.0' : ''}) discard;\n` : sheet ? '  if (uCarry == 1 && (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y || vDrawn > 0.0)) discard;\n' : ''}  // colour from F at the interpolated z: contours stay crisp. (Sub-cells under about a pixel: F at their corners,
   // interpolated, which at that size is the same picture without the chain in every fragment of every tiny triangle)
 ${lite ? `  vec2 w0 = landW(vZ), w = w0;
