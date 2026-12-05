@@ -668,7 +668,7 @@
     if (!offRender && (m.mode || 0) === 0 && !isIdentMap(m) && GLR.bareMs && GLR.bareMs(linkOf || m) > SM_LINKING_MS) return 'linking';
     // (the steps view's still map with no inverse plan: no sheet key the mesher could keep its layers by, as the GPU orders
     // them, so the live carried mesh draws it, the mesh its glides end on; SV.restPre 1, a test hook's, pre-maps it)
-    if (role === 'SV' && !SV.restPre && (m.mode || 0) === 0 && !smKeyOf(m)) return null;
+    if (role === 'SV' && SV.restPre !== 1 && (m.mode || 0) === 0 && !smKeyOf(m)) return null;
     if ((m.mode || 0) !== 0) {
       // a homotopy frame: only when the shape is drawn forward at an end of the step
       // (a shape drawn exactly at both ends shows the direct GPU image while paused inside the step: the mesh changed

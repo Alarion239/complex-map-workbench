@@ -120,8 +120,9 @@
     svRingSizes.set(key, m);
   }
   function svRingFor(pane, map, src = 0) {
-    // (parked: a map at rest whose pre-mapped meshes refine the whole plane's mesh; with no inverse plan it has none, smNeed)
-    const parked = !map.mode && (SV.restPre === 1 || !!smKeyOf(map));
+    // (parked: a map at rest whose pre-mapped meshes refine the whole plane's mesh; with no inverse plan it has none,
+    // smNeed; SV.restPre, a test hook's, parks it anyway)
+    const parked = !map.mode && (SV.restPre > 0 || !!smKeyOf(map));
     const g = svBetween(), v = pane.view, q = Math.round(g.u * SV_RING_Q), sk = svRingKey(g, q, v, pane.w, pane.h, src), key = sk + '|' + (map.mode || 0) + '|' + parked;
     if (svRingMemo && svRingMemo.key === key) return svRingMemo.ring;
     let m = svRingSizes.get(sk);
