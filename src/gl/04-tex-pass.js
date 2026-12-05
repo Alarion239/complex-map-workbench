@@ -1,25 +1,26 @@
   // ---------------- passes drawn into a float texture (the map caches, the carried grids' passes) ----------------
-  // (maskRGB, maskA: the frame's write mask (writeMask); a pass into a texture writes every channel whatever it is)
+  // (maskRGB, maskA: the frame's write mask (writeMask))
   let rtFbo = null, maskRGB = true, maskA = true;
   const RT_ZERO = new Float32Array(4);
   // draw() drawn into tex (W x H, its storage given) through rtFbo: blending, depth, culling and the scissor are off for
-  // it and every channel is written; then fbAfter is bound, and the pane's viewport, these switches and the frame's
-  // write mask are restored
+  // it and every channel is written, whatever write mask is set (a pass of the relief's layers writes depth alone, and a
+  // copy's grids are made in it); then fbAfter is bound, and the pane's viewport, these switches and the write mask set
+  // before it are restored
   function intoTex(tex, W, H, fbAfter, draw) {
     if (!rtFbo) rtFbo = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, rtFbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
     const caps = [gl.BLEND, gl.DEPTH_TEST, gl.CULL_FACE, gl.SCISSOR_TEST].filter((c) => gl.isEnabled(c));
     for (const c of caps) gl.disable(c);
-    const masked = !maskRGB || !maskA;
-    if (masked) gl.colorMask(true, true, true, true);
+    const mask = gl.getParameter(gl.COLOR_WRITEMASK);
+    gl.colorMask(true, true, true, true);
     gl.viewport(0, 0, W, H);
     draw();
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbAfter);
     gl.viewport(vpX, vpY, fw, fh);
     for (const c of caps) gl.enable(c);
-    if (masked) gl.colorMask(maskRGB, maskRGB, maskRGB, maskA);
+    gl.colorMask(mask[0], mask[1], mask[2], mask[3]);
   }
   // The map-cache pass without transform feedback: count x instances points of program P (current, uniforms set),
   // each drawn as one pixel into its texel of tex (W x H, RG32F); the pane's framebuffer after it.
