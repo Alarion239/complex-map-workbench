@@ -3380,11 +3380,11 @@
   // part of it (GLR's offView). The warm draw, the REPT draw and the redraw are parts with nothing counted inside them,
   // one unit done or not, marked whole (the Play gate's ring shows them as unknown, svGateFill). total is 0 only while
   // the GPU layer or the chain is not up; ready is true only when done = total > 0; rest: the same without the inverse
-  // part. G: the steps of the glides the wait is for (svGlideSteps), null for any (a Play's): with G, the inverse part
-  // counts those glides and the planes they land on alone (svInvList's G). Programs counted that no job left asks for
-  // (the jobs were dropped when what svInvKey names changed, a program was evicted after its job, a job ran before its
-  // paths were ready, or every job left is one a press behind the gate puts off) are queued again, unless peek (a read
-  // that starts no work: the test hook's)
+  // part. G: the steps of the glides the wait is for (svGlideSteps; a Play's first step), null for all: with G, the
+  // inverse part counts those glides and the planes they land on alone (svInvList's G). Programs counted that no job
+  // left asks for (the jobs were dropped when what svInvKey names changed, a program was evicted after its job, a job
+  // ran before its paths were ready, or every job left is one a press behind the gate puts off) are queued again,
+  // unless peek (a read that starts no work: the test hook's)
   // (test hooks: svJobsHold names what counts as unfinished: true, the three idle jobs, or a list of this gauge's part names, as __cmwSteps's
   // holdJobs says; the warm draw also while svWarmHold is set; the Play gate's message names the first part not done, svGateMissing)
   let svJobsHold = null, svWarmHold = false;
@@ -3633,13 +3633,14 @@
   function svPlay() {
     if (SV.play || svPlanes().length < 2) return;
     // (from rest, its frames may be drawn ahead while it waits; resumed where a play paused on frames drawn ahead, it goes
-    // on with that play's schedule and frames)
+    // on with that play's schedule and frames. G: the wait is for its first step's glide and landing, as a single
+    // step's; each later glide waits at its start, in svLinkHold's hold, for its own programs; none for All at once)
     const R = svAhead, q = svPlayFrom();
     const resume = R && R.paused && R.state === 'done' && Math.abs(SV.g.x - R.paused.x) < 1e-12 && R.key === svAheadKey(paneL, R.M) ? { M: R.M, el: R.paused.el } : null;
-    const M = SV.anim || svReduced() ? null : resume ? resume.M : { from: q.from, to: q.end, ms: svPerPlane() * (q.end - q.from), eased: false, span: svSpanOf(q.from, q.end) };
+    const M = SV.anim || svReduced() ? null : resume ? resume.M : { from: q.from, to: q.end, ms: svPerPlane() * (q.end - q.from), eased: false, span: svSpanOf(q.from, q.end) }, G = M && !M.span ? svGlideSteps(q.from, Math.min(q.end, Math.floor(q.from + SV_REST_U) + 1)) : null;
     if (svAhead && (!M || svAhead.key !== svAheadKey(paneL, M))) svAheadDrop();
     if (svAhead) svAhead.paused = null;
-    svGated(SV.els.play, () => svPlayNow(resume), M);
+    svGated(SV.els.play, () => svPlayNow(resume), M, null, G);
   }
   // the live region's words for a play to plane index end, from the plane the thread is near
   const svPlayWords = (end) => $t('Playing from {a} to {b}', { a: svName(svNear()), b: svName(svPlanes()[end]) });

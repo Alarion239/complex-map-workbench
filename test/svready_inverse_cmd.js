@@ -9,7 +9,8 @@
 //   it counted before, which no job asks for any more), and ready reads true once they have linked;
 // - Play from plane 0 of the default page once ready reads true (#3072): it links no inverse program (GLR.profile(),
 //   ?glprof), the glides to the last plane and the planes it lands on having been counted; and › pressed on a cold page
-//   waits for its own glide and landing alone (svReady's G): its glide starts while Play's gauge is not yet full;
+//   waits for its own glide and landing alone (svReady's G): its glide starts while Play's gauge is not yet full; ▶
+//   pressed there waits for its first step's alone, its later glides waiting at their starts, and plays to the end;
 // - ‹ from plane 1 of four once ready reads true: the glide back is made ready before Play's later glides fill the jobs'
 //   cap, so it links no inverse program;
 // - a page opened parked on plane 1, an example loaded (its view puts the thread on plane 0), its warm-up done there, then
@@ -121,6 +122,17 @@ const stepped = await settled({ max: PLAY_MS, only: true, until: 'window.__sviNe
 const atMotion = await ev('window.__sviNext.inv');
 info.next = { stepped, atMotion };
 ok('› on a cold page starts its glide before Play\'s later glides\' programs have linked', stepped.ok && !!atMotion && atMotion.total > 0 && atMotion.done < atMotion.total, info.next);
+// ▶ pressed on a cold page as soon as it is up: the press waits for its first step's glide and landing alone
+// (svPlay's G), so its glide starts while its later glides' programs are not linked; each of those waits at its start
+// in svLinkHold's hold, and the play reaches the last plane
+await nav(`${base}/test.html?ns=${ns}np&view=steps`);
+await settled({ max: LOAD_MS, until: up });
+await ev(`(() => { const w = window.__sviNext = { inv: null, moved: false }; const t = () => { const q = __cmwSteps(); if (q.x > 0) { w.moved = true; return; } w.inv = q.ready.parts.inverse || w.inv; requestAnimationFrame(t); }; requestAnimationFrame(t); __cmwSteps({ play: true }); return 1; })()`);
+const playStepped = await settled({ max: PLAY_MS, only: true, until: 'window.__sviNext.moved' });
+const playAtMotion = await ev('window.__sviNext.inv'), playLast = await ev('__cmwSteps().planes.length - 1');
+const playEnded = await settled({ max: PLAY_MS, only: true, until: `!__cmwSteps().moving && __cmwSteps().x === ${playLast}` });
+info.playCold = { playStepped, playAtMotion, playEnded };
+ok('▶ on a cold page starts its glide before its later glides\' programs have linked, and plays to the last plane', playStepped.ok && !!playAtMotion && playAtMotion.total > 0 && playAtMotion.done < playAtMotion.total && playEnded.ok, info.playCold);
 // ‹ from a middle plane with two planes ahead (the default page with a Möbius step added: four planes, on plane 1) once
 // ready reads true: Play's glides ahead fill the jobs' cap, and the glide back, which ‹ plays, is still counted and
 // linked before the press, so none links after it
