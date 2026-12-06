@@ -302,6 +302,22 @@ ok('the carried colour at rest under the Cauchy style, its Cauchy variants alone
 const czAfter = await releaseFrames(carriedDraws, carriedPaneVerdict(0.12), true);
 info.carriedCauchyAfter = czAfter.list ? czAfter.runs : null;
 ok('the carried colour at rest under the Cauchy style, after the release: no frame where it drew nothing', !!czAfter.list && czAfter.list.includes('gpu') && !czAfter.list.includes('blank'), info.carriedCauchyAfter);
+// the same scene again, its Cauchy variants held and the stand-in up past SM_LINKING_MS, then the plain style, whose
+// programs have linked: the frame at rest draws the live carried meshes, and once it has, never the stand-in again nor
+// a frame out of colour (a frame at rest that redraws nothing is 'none'; why: the SphereMeshes' reasons, for the record)
+const nsc3 = 'lsp' + Date.now();
+await seed(nsc3, { steps: [{ type: 'custom', params: { expr: 'z+\\exp(z)', cut: 180 } }], shapes: [{ kind: 'disc', c: [0, 0], r: 1.5, id: 's1' }], dc: 'cauchy', sv: { at: 0, T: 0, scope: 'all', surf: 'plane' } });
+await go(`${base}/test.html?ns=${nsc3}&glhold`);
+await settled({ max: 20000, panes: false, until: loaded });
+await ev(`(GLR.holdLinks(true, ${CAUCHY_HELD}), __cmwSelect('s1'), __cmwSteps({ T: 0, go: 1, now: true }), 1)`);
+const onW2p = await settled({ only: true, max: 30000, until: `(() => { const s = __cmwSteps(); return s.stage === 1 && s.T === 0 && !!__cmwCauchyCarry(); })()` });
+const Pp = await K.paneOf(), ptsP = K.grid(Pp, 16, 10);
+const pStand = await settled({ only: true, max: 20000, until: `(() => { const q = ${K.pxIn(ptsP)}.px.filter(Boolean).map((p) => p[4]); return q.filter((p) => Math.max(p[0], p[1], p[2]) - Math.min(p[0], p[1], p[2]) > 40).length > 0.12 * q.length; })()` });
+const czPlain = await releaseFrames(carriedDraws, carriedPaneVerdict(0.12), true, "__cmwSet('dc', 'enhanced')", 3000);
+const czPlainLive = czPlain.list ? czPlain.list.slice(Math.max(0, czPlain.list.indexOf('gpu'))) : [];
+info.carriedCauchyToPlain = { onW2: onW2p, stand: pStand, runs: czPlain.list ? czPlain.runs : null, dc: await ev('__cmwState().dc'), rest: await ev('__cmwSteps().rest'), why: await ev('__cmwSphere().entries.map((e) => e.why)') };
+ok('the carried colour at rest, its Cauchy variants held, then the plain style: the live carried meshes draw, not the stand-in', onW2p.ok && pStand.ok && !!czPlain.list && czPlain.list.includes('gpu') && !czPlainLive.some((x) => x === 'stand-in' || x === 'blank'), info.carriedCauchyToPlain);
+await ev('GLR.holdLinks(false), 1');
 // the same with a cut in the chain (the square root, its cut at 180 degrees, then z + 0.2 conj(z): no inverse plan), the
 // links held: the frame at rest draws the plain carried programs (no cut kind at rest) and the polar ring, so the
 // stand-in (the plain ring's too) stays until those link. The image is a half-plane: about half the pane in colour

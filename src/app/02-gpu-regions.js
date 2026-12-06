@@ -801,12 +801,13 @@
   // mesh stands in for, when not m's (a glide frame's, whose stand-in is m's mesh at an end of the glide)
   // whether the live carried mesh has had nothing to draw map m with for over SM_LINKING_MS, as smNeed's area rule
   // waits (svCarryBare, the steps view's record of its frame at rest that found nothing to draw: svCarryBareAt), and
-  // its programs, as the frame's carry style picks them, are still linking (GLR.carryState, which starts them and marks
+  // its programs, as the current carry style picks them, are still linking (GLR.carryState, which starts them and marks
   // the frame pending: the plain ones, not the layers' that write the sheet key, which a frame drops for the plain ones
-  // when they have not linked); on the panes alone. The record is dropped on the first frame whose programs have linked
+  // when they have not linked); on the panes alone. The record is dropped on the first frame whose programs have linked,
+  // the style's now: a style changed to programs that have linked ends the wait
   const smCarryLinking = (m) => {
     if (offRender || !svCarryBare || svCarryBare.k !== mapKeyOf(m)) return false;
-    if (GLR.carryState(m, null, svCarryBare.carry) !== 'pending') { svCarryBareDrop(); return false; }
+    if (GLR.carryState(m, null, { cauchy: svCauchyCarry() }) !== 'pending') { svCarryBareDrop(); return false; }
     return performance.now() - svCarryBare.t > SM_LINKING_MS;
   };
   function smNeed(s, r, role, m, linkOf) {
