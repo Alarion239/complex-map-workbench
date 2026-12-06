@@ -5,7 +5,8 @@
 // The steps view, Plane, Everywhere, 1200 x 800 at dpr 1, the source window at scale 80 and 240: ζ alone, Γ alone and √z
 // alone (its glide forced onto the carried meshes, so its cut makes the fill's point pass run), the thread held at x 0.5
 // and 0.9: the carried meshes' scratch entries (tmpEntry, which runs runPts as the map cache's entries, tfEntry, do).
-// For each frame, with the map cache cleared before each pass, every evaluation (GLR._mcWords: program, template size
+// The glides' warm-up at rest is held (warmInv: false): its jobs evaluate other places' meshes between a frame and
+// its read. For each frame, with the map cache cleared before each pass, every evaluation (GLR._mcWords: program, template size
 // or the fill, instances, its entry, a hash of the float32 words) is the same in both, and so are the frames' pixels.
 // Controls: each frame's evaluations were all made by the passes it names, there were some, of scratch entries, x 0.9's
 // differ from x 0.5's, and √z's include the fill's.
@@ -57,7 +58,7 @@ const compare = async (k, still, redraw, via) => {
 for (const [name, steps] of [['ζ', ZETA], ['Γ', GAMMA], ['√z', ROOT]]) {
   for (const sc of SCALES) {
     await openSteps(PORT, steps, { shapes: [], srcView: { cx: 0, cy: 0, s: sc } });
-    await ev(`__cmwSteps({ go: 0, now: true, surf: 'plane', scope: 'all', T: 0 }); ${name === '√z' ? "__cmwForceForward(['__svGlide']); " : ''}1`);
+    await ev(`__cmwSteps({ go: 0, now: true, surf: 'plane', scope: 'all', T: 0, warmInv: false }); ${name === '√z' ? "__cmwForceForward(['__svGlide']); " : ''}1`);
     let prev = null;
     for (const x of XS) {
       const k = `steps, ${name}, scale ${sc}, x ${x}`;
@@ -70,5 +71,5 @@ for (const [name, steps] of [['ζ', ZETA], ['Γ', GAMMA], ['√z', ROOT]]) {
     }
   }
 }
-await ev('GLR._lw = {}; GLR._mcWords = null; 1');
+await ev("GLR._lw = {}; GLR._mcWords = null; __cmwSteps({ warmInv: true }); 1");
 return { pass: !fails.length, fails, info };
