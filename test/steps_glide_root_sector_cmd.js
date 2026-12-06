@@ -1,18 +1,14 @@
-// The second glide after a root, Everywhere (#3192): the whole plane through one branch of z^(1/n) lands on a sector, and
-// each pixel's members on the second step's member line meet it in an interval (InvPatterns.sectorRange), unbounded on
-// one side for a branch whose sector holds the line's far end, which the power prefix's stop ends; the inverse pass draws
-// the glide.
+// The second glide after a root, Everywhere (#3192): the whole plane through z^(1/n)'s branches tiles the plane in n
+// sectors, one copy of the chain each; every copy walks the second step's whole member line (InvPatterns.sectorRange),
+// which the power prefix's stop ends, and keeps its own sector's share of each layer (sectorShare), so the copies add up
+// to the picture over all of them; the inverse pass draws the glide.
 // Each chain of CHAINS (its root's cut 180°, branch 0), colour on the image (T 2), opacity 1, paths off, srcView s 60:
-// - held at each x of HELD_X on the second glide (u = x - 1): the frame is the inverse pass's, and held_frames' judge
-//   passes against plane z's parked frame, WIDE times wider (the colour of each pixel's front point by Newton's method on
-//   H_u, the front one by the glide's own sheet key), every step px of the chain's (∛z's 4: at u 0.05 most of its fronts
-//   lie past the wide frame), the root's branch point 0 one of the marks (window.__giMarks: plane z's frame draws its
-//   cut's white dot there);
-// - and against every copy (copyJudge, at each x of HELD_X): the frame against w1's parked frame (at rest on w1 every copy
-//   is drawn and a pixel y shows its colour whatever the branch), each pixel's points y the second
-//   step's homotopy members over it (its ops' pre, families over +-COPY_M members, no branch), the front one by the
-//   glide's sheet key of z = y^n, its colour P's at y (bilinear): at least JUDGE_N compared (a front off P's canvas is
-//   none; a pixel next to a colour line of either frame is left out) and at most the share JUDGE_OVER over JUDGE_TOL;
+// - held at each x of HELD_X on the second glide (u = x - 1): the frame is the inverse pass's, and it is the exact picture
+//   over every copy (copyJudge, every step px of the chain's): against w1's parked frame (at rest on w1 every copy is
+//   drawn and a pixel y shows its colour whatever the branch), each pixel's points y the second step's homotopy members
+//   over it (its ops' pre, families over +-COPY_M members, no branch), the front one by the glide's sheet key of
+//   z = y^n, its colour P's at y (bilinear): at least JUDGE_N compared (a front off P's canvas is none; a pixel next to a
+//   colour line of either frame is left out) and at most the share JUDGE_OVER over JUDGE_TOL;
 // - ∛z then exp at x 1.5 (u 0.5): within DISC px of the glide's log pole w = u - 1/u (where e^(u z) - 1 is -1), where a
 //   walk may reach its budget and keep the best member found so far, no pixel is the paper;
 // - the copies meet as at rest (each chain at srcView s of COPY_SCALES, its rows by COPY_ROWS): the first frame off w1
@@ -22,16 +18,16 @@
 //   sides (H_u at z = -rho ± i 0, the seam where the principal copy meets the next), at most the share BREAK_MAX of the
 //   rows (a pixel OFF px either side along the normal, none within FAR px of H_u(0)) whose two sides are more than BREAK
 //   levels apart in a channel (the colour is continuous across the seam; the pattern's own lines across it break a few);
-// - kept: ∛z on its branch 1 then sin (that branch's sector has a side along sin's real step, sectorSpec's refusal) still
+// - kept: ∛z then sin (its branches 1 and 2 have a side along sin's real step, so sectorSpec refuses every copy) still
 //   draws the carried meshes, with inverse.js's reason.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what + ' failed: ' + r.__exc); return r; };
-const { hold, grab, judge } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const { hold, grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const { openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
-const HELD_X = [1.05, 1.25, 1.5, 1.75], WIDE = 4, DISC = 3;
+const HELD_X = [1.05, 1.25, 1.5, 1.75], DISC = 3;
 const COPY_SCALES = [60, 240], U0 = 0.015, JUMP = 24, JUMP_MAX = 0.15, BREAK = 40, BREAK_MAX = 0.1;
 const OFF = 3, FAR = 12, RHO = [1e-3, 1e4], N_RHO = 3000, COPY_M = 60, JUDGE_N = 1000, JUDGE_OVER = 0.002, JUDGE_TOL = 6;
 const S = (type, params = {}) => ({ type, params, on: true });
@@ -80,30 +76,59 @@ const copyJudge = (base, tag, n, step, st2) => ev(`(() => {
   const g = A[${JSON.stringify(tag)}].g, v = g.view, pv = A[${JSON.stringify(base)}].v, c = document.getElementById('canvasL');
   if (!g || !g.key) return { n: 0, nokey: true, pass: false };
   const W = c.width, Ht = c.height, dpr = W / g.w, C = (re, im) => ({ re, im });
-  const st2 = ${JSON.stringify(st2)}, ops = Inverse.homOps(Funcs.build(Object.assign({}, st2, { params: Object.assign(Funcs.defaults(st2.type), st2.params) })), g.u).ops;
-  const range = (D, x, y) => { let r = 0; for (let ch = 0; ch < 3; ch++) { let lo = 255, hi = 0; for (let b = -1; b <= 2; b++) for (let a = -1; a <= 2; a++) { const q = D[4 * ((y + b) * W + x + a) + ch]; lo = Math.min(lo, q); hi = Math.max(hi, q); } r = Math.max(r, hi - lo); } return r; };
+  const st2 = ${JSON.stringify(st2)};
+  const full = Object.assign({}, st2, { params: Object.assign(Funcs.defaults(st2.type), st2.params) });
+  const ops = Inverse.homOps(Funcs.build(full), g.u).ops;
+  // (the spread of a 4 x 4 neighbourhood of frame D about (x, y), the largest of its channels': a colour line's test)
+  const range = (D, x, y) => {
+    let r = 0;
+    for (let ch = 0; ch < 3; ch++) {
+      let lo = 255, hi = 0;
+      for (let b = -1; b <= 2; b++) for (let a = -1; a <= 2; a++) {
+        const q = D[4 * ((y + b) * W + x + a) + ch];
+        lo = Math.min(lo, q); hi = Math.max(hi, q);
+      }
+      r = Math.max(r, hi - lo);
+    }
+    return r;
+  };
+  // (the step's homotopy members over w: each op's pre, an additive family's bases with +-COPY_M members each)
   const members = (w) => ops.reduceRight((us, o) => us.flatMap((u) => {
-    if (o.fam && o.fam.type === 'add') { const out = []; for (const b of o.fam.bases(u)) if (b && isFinite(b.re)) for (let m = -${COPY_M}; m <= ${COPY_M}; m++) out.push(C(b.re + m * o.fam.p.re, b.im + m * o.fam.p.im)); return out; }
-    return o.pre(u).map((q) => q.u).filter((q) => q && isFinite(q.re) && isFinite(q.im));
+    if (!(o.fam && o.fam.type === 'add')) return o.pre(u).map((q) => q.u).filter((q) => q && isFinite(q.re) && isFinite(q.im));
+    const out = [];
+    for (const b of o.fam.bases(u)) {
+      if (!b || !isFinite(b.re)) continue;
+      for (let m = -${COPY_M}; m <= ${COPY_M}; m++) out.push(C(b.re + m * o.fam.p.re, b.im + m * o.fam.p.im));
+    }
+    return out;
   }), [w]);
   let n = 0, over = 0, none = 0, max = 0;
   for (let py = 4; py < Ht - 4; py += ${step}) for (let px = 4; px < W - 4; px += ${step}) {
     const w = C(v.cx + (px + 0.5 - W / 2) / dpr / v.s, v.cy - (py + 0.5 - Ht / 2) / dpr / v.s);
-    const L = members(w).map((y) => { let z = y; for (let k = 1; k < ${n}; k++) z = C(z.re * y.re - z.im * y.im, z.re * y.im + z.im * y.re); const D = g.key(z); return { z, y, k: D, D, lam: null, cv: true }; }).filter((q) => isFinite(q.D));
+    const L = members(w).map((y) => {
+      let z = y;
+      for (let k = 1; k < ${n}; k++) z = C(z.re * y.re - z.im * y.im, z.re * y.im + z.im * y.re);
+      const D = g.key(z);
+      return { z, y, k: D, D, lam: null, cv: true };
+    }).filter((q) => isFinite(q.D));
     if (!L.length) { none++; continue; }
     const y = Inverse.order(L)[0].y;
-    const fx = ((y.re - pv.cx) * pv.s + g.w / 2) * dpr - 0.5, fy = (g.h / 2 - (y.im - pv.cy) * pv.s) * dpr - 0.5, qx = Math.floor(fx), qy = Math.floor(fy), ax = fx - qx, ay = fy - qy;
+    const fx = ((y.re - pv.cx) * pv.s + g.w / 2) * dpr - 0.5, fy = (g.h / 2 - (y.im - pv.cy) * pv.s) * dpr - 0.5;
+    const qx = Math.floor(fx), qy = Math.floor(fy), ax = fx - qx, ay = fy - qy;
     if (qx < 2 || qy < 2 || qx >= W - 3 || qy >= Ht - 3) { none++; continue; }
     if (range(P, qx, qy) > 12 || range(F, px, py) > 12) continue;
     const at = (x, yy, ch) => P[4 * (yy * W + x) + ch];
     let m = 0;
     for (let ch = 0; ch < 3; ch++) {
-      const col = (1 - ay) * ((1 - ax) * at(qx, qy, ch) + ax * at(qx + 1, qy, ch)) + ay * ((1 - ax) * at(qx, qy + 1, ch) + ax * at(qx + 1, qy + 1, ch));
+      const top = (1 - ax) * at(qx, qy, ch) + ax * at(qx + 1, qy, ch);
+      const bot = (1 - ax) * at(qx, qy + 1, ch) + ax * at(qx + 1, qy + 1, ch);
+      const col = (1 - ay) * top + ay * bot;
       m = Math.max(m, Math.abs(F[4 * (py * W + px) + ch] - col));
     }
     n++; max = Math.max(max, m); if (m > ${JUDGE_TOL}) over++;
   }
-  return { n, none, max: Math.round(max), over: +(over / Math.max(1, n)).toFixed(5), pass: n >= ${JUDGE_N} && over / Math.max(1, n) <= ${JUDGE_OVER} };
+  const share = over / Math.max(1, n);
+  return { n, none, max: Math.round(max), over: +share.toFixed(5), pass: n >= ${JUDGE_N} && share <= ${JUDGE_OVER} };
 })()`);
 
 for (const [name, steps, step] of CHAINS) {
@@ -115,12 +140,6 @@ for (const [name, steps, step] of CHAINS) {
   ok(`${name}: w1's parked frame settles`, await grab('Q' + name), null);
   need(await ev("(__cmwSteps({ go: 0, now: true }), 1)"), 'back to z');
   await settled({ max: 120000, until: '!__cmwSteps().moving && __cmwSvX() === 0' });
-  // (plane z's parked frame WIDE times wider than the glide's view: at small u a pixel's front point lies far past the view)
-  need(await ev(`(__cmwSet('srcView', { cx: 0, cy: 0, s: ${60 / WIDE} }), 1)`), 'the wide view');
-  await settled({ max: 60000, until: '!__cmwSteps().moving' });
-  ok(`${name}: plane z's parked frame settles`, await grab('R' + name), null);
-  need(await ev("(__cmwSet('srcView', { cx: 0, cy: 0, s: 60 }), 1)"), 'the view');
-  await settled({ max: 60000, until: '!__cmwSteps().moving' });
   for (const x of HELD_X) {
     const u = Math.round((x - 1) * 100) / 100, at = `${name}, u ${u}`;
     { const h = await hold(x); ok(`${at}: the thread is held`, h.ok, h); }
@@ -128,10 +147,6 @@ for (const [name, steps, step] of CHAINS) {
     const g = await ev(rec);
     info[at] = { rec: g };
     ok(`${at}: the frame is the inverse pass's`, !!g && g.b === 2 && g.path === 'inverse', g);
-    await ev('window.__giMarks = [{ re: 0, im: 0 }], 1');
-    const j = info[at].judge = await judge('R' + name, 'M' + at, { step });
-    await ev('delete window.__giMarks, 1');
-    ok(`${at}: the colour is the exact picture's (judge passes)`, j.pass, j);
     const cj = info[at].copies = await copyJudge('Q' + name, 'M' + at, steps[0].params.n, step, steps[1]);
     ok(`${at}: the colour is the exact picture's over every copy (against w1's rest)`, cj.pass, cj);
     if (name === '∛z then exp' && x === 1.5) {
@@ -212,10 +227,10 @@ for (const [name, steps] of CHAINS) for (const s of COPY_SCALES) {
 }
 
 // ---- kept: a side along the step ----
-await open([ROOT(3, 1), S('sin')]);
-{ const h = await hold(1.5); ok('∛z branch 1 then sin: the thread is held', h.ok, h); }
-const gk = info['∛z branch 1 then sin'] = await ev(rec);
+await open([ROOT(3), S('sin')]);
+{ const h = await hold(1.5); ok('∛z then sin: the thread is held', h.ok, h); }
+const gk = info['∛z then sin'] = await ev(rec);
 const kept = !!gk && gk.b === 2 && gk.path === 'mesh' && gk.reason === REASON;
-ok('∛z branch 1 then sin: the second glide still draws the carried meshes', kept, gk);
+ok('∛z then sin: the second glide still draws the carried meshes', kept, gk);
 await ev('window.__svScrubUp(), 1');
 return { pass: fails.length === 0, fails, info };

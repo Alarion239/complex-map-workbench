@@ -417,7 +417,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (c && c.inv === inv && c.plan === plan && c.pow === powStopOn && c.per === perStopOn) return c.d;
     const N = Math.max(1, inv.nOps), ops = inv.ops;
     const d = { ref: new Float32Array(2 * N), N: new Int32Array(N).fill(1), RK: new Int32Array(N), AB: new Float32Array(4 * N), box: new Float32Array(4 * N),
-      stopOp: -1, stopMob: [0, 0, 0, 0], stopT: new Float32Array(8), stopPer: new Float32Array([-2, 0, 0, 0]), mobOn: false, pInP: 0, sing: new Float32Array(12), singN: 0, ok: true, reason: null,
+      stopOp: -1, secOp: -1, stopMob: [0, 0, 0, 0], stopT: new Float32Array(8), stopPer: new Float32Array([-2, 0, 0, 0]), mobOn: false, pInP: 0, sing: new Float32Array(12), singN: 0, ok: true, reason: null,
       tail: prep.tail ? 1 : 0 };
     const TAU = 2 * Math.PI;
     for (let j = 0; j < plan.ops.length; j++) {
@@ -447,9 +447,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       else if (sp && sp.kind === 'sector') {
         d.RK[g] = 4;
         d.AB.set([sp.al.re, sp.al.im, sp.be.re, sp.be.im], 4 * g);
-        d.box.set([sp.e1.re, sp.e1.im, sp.e2.re, sp.e2.im], 4 * g);
       }
       if (prep.stopOp === j) d.stopOp = g;
+      if (prep.secRoot === j) d.secOp = g;
     }
     // (a power prefix's stop, Inverse.prepare's stopPow: the Mobius stop's slots, uIxPAccInP -1 its mark)
     // (no prep.stopPer: uIxStopPer.x -2, no AFF stop, as only a test's setPowStop(false) leaves a stop op without one)
@@ -954,6 +954,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // (a draw outside reptDraw reads no earlier pass's target: uIxRepPass 0, whatever a REPT draw of the program last set)
     if (!isRept) u1i(P, 'uIxRepPass', 0);
     u1i(P, 'uIxStopOp', d.stopOp);
+    u1i(P, 'uIxSecOp', d.secOp);
     u4f(P, 'uIxStopMob', ...d.stopMob);
     if (P.loc.uIxStopT) gl.uniform4fv(P.loc.uIxStopT, d.stopT);
     u4f(P, 'uIxStopPer', d.stopPer[0], d.stopPer[1], d.stopPer[2], d.stopPer[3]);

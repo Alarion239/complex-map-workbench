@@ -44,7 +44,7 @@ const Inverse = (() => {
     reptNode, reptEnclose, reptDisc, reptMono, reptForm, reptHead, opRept
   } = InvOps;
   const { PATTERNS, sqAA, hexRGB, patternColor, POW_EPS, prefixStopLB, powStopSet, addStopSet, addStopLB, opFeatures } = InvPatterns;
-  const { perReduce, sectorSpec, sectorRange, entireOp, halfCover } = InvPatterns;
+  const { perReduce, sectorSpec, sectorRange, sectorShare, entireOp, halfCover } = InvPatterns;
 
   // =====================================================================================================
   // 3. Plans (SPEC 3.4) and the program key (4.4)
@@ -1273,9 +1273,10 @@ const Inverse = (() => {
           idx[j] = NaN;
         }
       } else {
-        // (the whole plane through one root's branch, sectorSpec: each pixel's members are an interval, walked with the stop)
+        // (the whole plane through one root's branch, sectorSpec: every copy walks the whole member line with the stop, its
+        // own sector's members its share of each layer, InvPatterns.sectorShare)
         const sec = shape.whole === true && !prep.sing.length ? sectorSpec(pre, F, affOf) : null;
-        if (sec) { rspec.push(sec); need.push(LEAF_CAP); idx[j] = NaN; continue; }
+        if (sec) { rspec.push(sec); need.push(LEAF_CAP); idx[j] = NaN; prep.secRoot = sec.root; continue; }
         let coord, unit;
         if (F.type === 'add') {
           const pa = abs(F.p), e = C(F.p.re / pa, F.p.im / pa);
@@ -1542,20 +1543,20 @@ const Inverse = (() => {
       if (!sh) sh = ev(z, dX, dY, lam, dLX, dLY);
       if (crit) { dX = C(1e30, 1e30); dY = C(1e30, 1e30); }
       let lgi = null, facing = false;
-      if (Lf.lvl < 1e30 && Lf.lg) {
+      if (Lf.lvl < 1e30 && Lf.lg && !(prep.secRoot >= 0)) {
         const gx = Lf.lg[0] * dwX.re + Lf.lg[1] * dwX.im, gy = Lf.lg[0] * dwY.re + Lf.lg[1] * dwY.im, gl = Math.hypot(gx, gy) || 1;
         lgi = [gx / gl, gy / gl];
         facing = sh.nx * lgi[0] + sh.ny * lgi[1] < -0.5;
       }
       const sv = sh.s, lv = Lf.lvl;
-      let cv = facing ? Math.min(sv, 0.5) + Math.min(lv, 0.5) : Math.min(sv, lv) + 0.5;
+      let cv = prep.secRoot >= 0 ? sv + 0.5 : facing ? Math.min(sv, 0.5) + Math.min(lv, 0.5) : Math.min(sv, lv) + 0.5;
       cv = cv > 1 ? 1 : cv > 0 ? cv : 0;
       // a REPT leaf (Lf.rdel: its chain error, z within it of a true member): within rdel and half a pixel of the
       // region's edge its coverage is known only when rdel is at most REPT_AA_TOL px (the ramp's own error); otherwise
       // the leaf is unresolved and covers nothing (the GLSL invLeaf's rule)
       let unres = false;
       if (Lf.rdel != null && reptLeafUnres(sv, Lf.rdel / (Math.sqrt(Math.abs(J[0] * J[3] - J[1] * J[2])) * pix))) { unres = true; cv = 0; rst.unres++; }
-      const lf = { z, J, JL: Lf.JL || null, lvl: lv, lg: lgi, lam, dX, dY, dLX, dLY, s: sv, cv, cov: cv > 0, D: 0, fp: crit ? 0 : Math.hypot(dX.re, dX.im) + Math.hypot(dY.re, dY.im), crit, anc: an, path: Lf.path || '' };
+      const lf = { z, J, JL: Lf.JL || null, lvl: lv, lg: lgi, lam, dX, dY, dLX, dLY, s: sv, cv, cov: cv > 0, D: 0, own: sectorShare(prep, lv), fp: crit ? 0 : Math.hypot(dX.re, dX.im) + Math.hypot(dY.re, dY.im), crit, anc: an, path: Lf.path || '' };
       if (unres) lf.unres = true;
       if (cv >= 1) nFull++;
       lf.D = sheetKey(prep, z, lam);
@@ -1574,7 +1575,7 @@ const Inverse = (() => {
       // past a critical value (J not finite) only the sign of the range level is known
       const jf = J.every(Number.isFinite);
       const lv = mem.lvl === Infinity ? Infinity : jf ? mem.lvl / (sc * pix) : (mem.lvl > 0 ? 1e30 : mem.lvl < 0 ? -1e30 : 0);
-      if (!(lv >= -ramp)) return null;
+      if (!(lv >= -ramp) && j !== prep.secRoot) return null;
       let lg = Lf.lg;
       if (lv < Lf.lvl && mem.lg) {
         const gx = J[0] * mem.lg.re + J[2] * mem.lg.im, gy = J[1] * mem.lg.re + J[3] * mem.lg.im, gl = Math.hypot(gx, gy) || 1;
@@ -1922,13 +1923,13 @@ const Inverse = (() => {
         const ent = r.entries;
         maxEnt = Math.max(maxEnt, ent.length);
         const cols = ent.map((e) => patternColor(L, { z: e.z, dX: e.lf.dX, dY: e.lf.dY, lam: e.lam, dLX: e.lf.dLX, dLY: e.lf.dLY, J: e.lf.J, JL: e.lf.JL, anc: e.lf.anc }));
-        let T = 1, cr = 0, cg = 0, cb = 0;
+        let T = 1, cr = 0, cg = 0, cb = 0, A = 0;
         const par0 = cols.length ? (cols[0].mo === 0 ? cols[0].par : -1) : -1;
         for (let q = 0; q < ent.length; q++) {
           if (T < 1 / 255) break;
-          const a = L.alpha * ent[q].cv / r.U, c = cols[q].col;
+          const a = L.alpha * ent[q].cv / r.U, c = cols[q].col, o = ent[q].lf.own;
           if (q > 0 && cols[q].mo === 0 && ent[q].cv >= 1 && par0 >= 0 && cols[q].par !== par0 && T > 0.5) dis[k] = 1;
-          cr += T * a * c[0]; cg += T * a * c[1]; cb += T * a * c[2];
+          cr += T * a * o * c[0]; cg += T * a * o * c[1]; cb += T * a * o * c[2]; A += T * a * o;
           T *= 1 - a;
         }
         // behind the buffer (the GPU's INV_MAIN): the covering candidates it did not keep, through their transmittance
@@ -1936,12 +1937,14 @@ const Inverse = (() => {
         if ((r.restT < 1 || r.tailInf) && T >= 1 / 255 && cols.length) {
           let mr = 0, mg = 0, mb = 0;
           for (const c of cols) { mr += c.col[0]; mg += c.col[1]; mb += c.col[2]; }
-          mr /= cols.length; mg /= cols.length; mb /= cols.length;
+          const ow = ent.reduce((t, e) => t + e.lf.own, 0) / ent.length, n = cols.length / ow;
+          mr /= n; mg /= n; mb /= n;
           const f = T * (1 - r.restT);
-          cr += f * mr; cg += f * mg; cb += f * mb; T *= r.restT;
-          if (r.tailInf) { cr += T * mr; cg += T * mg; cb += T * mb; T = 0; }
+          cr += f * mr; cg += f * mg; cb += f * mb; A += f * ow; T *= r.restT;
+          if (r.tailInf) { cr += T * mr; cg += T * mg; cb += T * mb; A += T * ow; T = 0; }
         }
-        const sa = r.U * (1 - T);
+        // (a copy of a root's sector, sectorShare: its share A of the composite; else all of it, U (1 - T))
+        const sa = r.U * (P.secRoot >= 0 ? A : 1 - T);
         // premultiplied (U C, U (1 - T)) over what is below
         accR = r.U * cr + (1 - sa) * accR; accG = r.U * cg + (1 - sa) * accG; accB = r.U * cb + (1 - sa) * accB; accA = sa + (1 - sa) * accA;
         if (sa > 0) { parA[k] = par0; topA[k] = si; }

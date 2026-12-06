@@ -2319,7 +2319,11 @@ bool ixApply(inout Lf L, vec2 u, vec2 d, bool anti, float lvlOut, vec2 lgOut, bo
     // past a critical value (an infinite du/dw: the pixel centre is exactly the image of a critical point) only the
     // sign of the range level is known: it decides
     lv = ixFin(L.J.xy) && ixFin(L.J.zw) ? lvlOut / ixFoot(L.J, lgOut) : (lvlOut > 0.0 ? 1e30 : (lvlOut < 0.0 ? -1e30 : 0.0));
+#if IX_SEC
+    if (!(lv >= -IX_RAMP) && !ixKeepOff) return false;
+#else
     if (!(lv >= -IX_RAMP)) return false;
+#endif
     if (lv < L.lvl && (lgOut.x != 0.0 || lgOut.y != 0.0)) L.lg = ixUnit(vec2(L.J.x * lgOut.x + L.J.z * lgOut.y, L.J.y * lgOut.x + L.J.w * lgOut.y));
   }
   if (hasLam) L.JL = ixMulC(dlam, L.J);
@@ -2908,7 +2912,15 @@ bool ${P}_at(Lf L, float m, vec2 u0, vec2 st, vec2 d0, inout Lf R) {
   float a = Lm.y - P.z, b = P.w - Lm.y;
   vec2 g = ixUnit(vec2(d0.y, d0.x));
   R = L;
+#if IX_SEC
+  // (a root's sector: its members of every sector go on, each copy's own share by its level, ixOwn)
+  ixKeepOff = uIxSecOp == ${j};
+  bool ok = ixApply(R, u, cmul(d0, u), false, min(a, b) * ${U(1)}.x * cx_abs(L.u), a < b ? g : -g, ${lam0}, Lm, d0);
+  ixKeepOff = false;
+  return ok;
+#else
   return ixApply(R, u, cmul(d0, u), false, min(a, b) * ${U(1)}.x * cx_abs(L.u), a < b ? g : -g, ${lam0}, Lm, d0);
+#endif
 }
 `;
     }
@@ -3345,10 +3357,11 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
     // stop, which also wants the IPOW's degree over 1 or the ROOTPOW's power real and over 0, and no MOB); IX_ANC, an
     // ATANH / ATAN op can be the saturation anchor of a plan (SPEC 13.12; Inverse.prepare decides, uAncJ names the op):
     // its member records the stable offset from +-1 (+-i) for the leaf (gl.js ixAnchorPx)
-    const { lam, mob, pow, anc, rept } = Inverse.opFeatures(ops, (o) => !!IX_ADD[o.kind]);
+    const { lam, mob, pow, sec, anc, rept } = Inverse.opFeatures(ops, (o) => !!IX_ADD[o.kind]);
     const head = glsl`${rept ? reptGlobals() : ''}#define IX_LAM ${lam ? 1 : 0}
 #define IX_MOB ${mob ? 1 : 0}
 #define IX_POW ${pow ? 1 : 0}
+#define IX_SEC ${sec ? 1 : 0}
 #define IX_POW_EPS ${Inverse.POW_EPS}
 #define IX_ANC ${anc ? 1 : 0}
 ${anc ? INV_ANC : ''}
@@ -3357,8 +3370,13 @@ uniform vec2 uIxRef[${N}];   // op inputs' reference points (log families: lambd
 uniform int uIxN[${N}];      // per-op scan budget (3.4)
 uniform int uIxRK[${N}];     // range kind: 0 none, 1 clip, 2 box, 3 branch, 4 a root's sector
 uniform vec4 uIxAB[${N}];    // clip: (A, B) of u = A z + B; sector: (al, be) of y = al u + be
-uniform vec4 uIxBox[${N}];   // box: (e, lo, hi), +-1e30 unbounded; sector: (e1, e2)
+uniform vec4 uIxBox[${N}];   // box: (e, lo, hi), +-1e30 unbounded
 uniform int uIxStopOp; uniform vec4 uIxStopMob; uniform vec4 uIxStopT[2];
+#if IX_SEC
+uniform int uIxSecOp;   // a root's sector (Inverse.prepare's secRoot): its op, whose members of every sector the walk keeps; else -1
+bool ixKeepOff = false;   // (while the walk applies that op's member: ixApply keeps it below the ramp)
+float ixOwn = 1.0;   // (the leaf's share of its layer for this copy, InvPatterns.sectorShare; 1 for any other plan)
+#endif
 uniform bool uIxStopMobOn; uniform float uIxPAccInP;
 `;
     const srcKey = key + '|' + JSON.stringify(Inverse.NEWT_RAY);

@@ -15,9 +15,9 @@
 //  clip   ixShapeClip against Region.shapeClip on random lines per shape kind (complements included; a line float32
 //         cannot place, one whose crossings its inputs' float32 rounding moves past the tolerance, left out)
 //  sector ixRangeAdd's range kind 4 (a root's sector, #3192) against InvPatterns.sectorRange: the whole plane through
-//         z^(1/n) branch k into exp's or sin's glide family, the members' lo, hi and start member (clamped into [lo, hi])
-//         for the bases of random pixels of the pane and of pixels by the family's log pole; equal, or one member apart
-//         where float32 cannot place -f0/f1 (or the apex member's half) on its side of a whole number
+//         z^(1/n) branch k into exp's or sin's glide family, the members' range (the whole line) and start member for the
+//         bases of random pixels of the pane and of pixels by the family's log pole; equal, or one member apart where
+//         float32 cannot place the apex member's half on its side of a whole number
 //  fs     REGION_FS(false / true) byte-identical to the fixtures (SPEC 6.1; patterns 0-8 since P3)
 //  rev    Γ's glide frame by its series-reversion table (#1937: Inverse.homOps with revOf, a REV op between two AFFs after a
 //         BLEND; a plan of other ops fails) at u = 0.5, 0.75 and 0.999, and at u = 5e-4, below Γ's zoom's t0, where the
@@ -982,7 +982,7 @@ void main() {
     const SR = { cases: 0, compared: 0, rounding: 0, failCount: 0, fails: [] };
     const N = 1024, BIG = 1e29;
     const inf = (x) => (Math.abs(x) >= BIG ? Math.sign(x) * Infinity : x);
-    const CASES = [[3, 0, 'exp', 0.5], [3, 1, 'exp', 0.5], [3, 2, 'exp', 0.5], [4, 1, 'exp', 1], [5, 2, 'exp', 0.25], [2, 0, 'sin', 0.5], [3, 0, 'sin', 1]];
+    const CASES = [[3, 0, 'exp', 0.5], [3, 1, 'exp', 0.5], [3, 2, 'exp', 0.5], [4, 1, 'exp', 1], [5, 2, 'exp', 0.25], [2, 0, 'sin', 0.5], [4, 3, 'exp', 1]];
     for (const [n, k, fn, t] of CASES) {
       const steps = [St('root', { n, cut: 180, k }), St(fn)], built = steps.map(Funcs.build), bh = built.slice();
       bh[1] = Inverse.homBuilt(built[1], Inverse.homOps(built[1], t));
@@ -1013,13 +1013,12 @@ void main() {
       GLR.packShapes([WHOLE], { debounce: false });
       const g = await gpuRun(st, data, bases.length, 1);
       if (g.error) { gpuFailed('sector', g, ' gpu '); break; }
-      // (the CPU's -f0/f1 of each side and the apex member's m, to tell float32's placement from a fault)
+      // (the CPU's apex member's m, to tell float32's placement from a fault)
       const y0Of = (b) => CX.add(CX.mul(sp.al, b), sp.be), dy = CX.mul(sp.al, p), dya = cabs(dy);
       const near1 = (x) => Math.abs(x - Math.round(x)) <= 1e-4 * (1 + Math.abs(x));
       for (let i = 0; i < bases.length; i++) {
         const b = bases[i], c = InvPatterns.sectorRange(sp, b, p, 0), o = g.out.subarray(4 * i, 4 * i + 3);
-        const y0 = y0Of(b), xs = [[sp.e1, 1], [sp.e2, -1]].map(([e, sg]) => -(sg * (e.re * y0.im - e.im * y0.re)) / (sg * (e.re * dy.im - e.im * dy.re)));
-        const ma = -(y0.re * dy.re + y0.im * dy.im) / (dya * dya), round = xs.some(near1) || near1(ma + 0.5);
+        const y0 = y0Of(b), ma = -(y0.re * dy.re + y0.im * dy.im) / (dya * dya), round = near1(ma + 0.5);
         const emptyC = c.lo > c.hi, emptyG = o[0] > o[1];
         const msC = emptyC ? null : Math.min(c.hi, Math.max(c.lo, c.ms));
         const close = (a, x) => a === inf(x) || (round && Math.abs(a - inf(x)) <= 1);

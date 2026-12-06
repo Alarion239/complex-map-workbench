@@ -641,22 +641,10 @@ void ixRangeAdd(int j, Lf L, vec2 base, vec2 p, vec2 d0, out float lo, out float
   }
 #if IX_POW
   else if (rk == 4) {
-    // the root's sector (InvPatterns.sectorRange; compiled with the power prefix's stop, IX_POW, whose ops hold every
-    // prefix sectorSpec grants): y_m = y0 + m dy, y = al u + be (uIxAB[j]), kept left of e1 and right of e2 (uIxBox[j]),
-    // one member more at each finite end (f1 = 0, a side along the line: the whole line or none); ms the member nearest
-    // the apex y = 0
+    // a root's sector (InvPatterns.sectorRange; compiled with the power prefix's stop, IX_POW, whose ops hold every
+    // prefix sectorSpec grants): the whole member line, from the member nearest the apex y = 0 of y = al u + be (uIxAB[j])
     vec2 y0 = cmul(uIxAB[j].xy, base) + uIxAB[j].zw, dy = cmul(uIxAB[j].xy, p);
-    float dya = cx_abs(dy);
-    for (int i = 0; i < 2; i++) {
-      vec2 e = i == 0 ? uIxBox[j].xy : uIxBox[j].zw;
-      float sg = i == 0 ? 1.0 : -1.0, f0 = sg * (e.x * y0.y - e.y * y0.x), f1 = sg * (e.x * dy.y - e.y * dy.x);
-      if (f1 == 0.0) {
-        if (f0 < 0.0) { lo = 1.0; hi = 0.0; return; }
-        continue;
-      }
-      if (f1 > 0.0) lo = max(lo, ceil(-f0 / f1) - 1.0); else hi = min(hi, floor(-f0 / f1) + 1.0);
-    }
-    float ma = floor(-dot(y0, dy) / (dya * dya) + 0.5);
+    float ma = floor(-dot(y0, dy) / dot(dy, dy) + 0.5);
     if (abs(ma) < 1e30) ms = ma;
   }
 #endif
@@ -956,6 +944,9 @@ ${B >= 8 ? '  if (!fast) {\n' : ''}  for (int i = 0; i < IX_B; i++) if (i < nb &
   }
 ${B >= 8 ? '  }\n' : ''}  if (nb == IX_B) ixRest(bC[IX_B - 1]);
   highp uint col = ixShadeAdm(z, zf, dX, dY, L, pv, pq, pk, pg, phl, plam, dLX, dLY);
+#if IX_SEC
+  col |= uint(ixOwn * 255.0 + 0.5) << 24u;   // (the copy's share, ixOwn, in the colour's free byte)
+#endif
 ${B >= 8 ? `  if (fast) {
     int p = min(nb, IX_B - 1);
     bool done = false;
@@ -1045,10 +1036,16 @@ float invLeaf(Lf L, out bool cov) {
     }
   }
 #endif
-  bool bound = L.lvl < 1e30 && (L.lg.x != 0.0 || L.lg.y != 0.0);
+#if IX_SEC
+  // (a copy of a root's sector: the layer covers by the shape alone, the copy's share of it by the root's level, ixOwn)
+  bool sec = uIxSecOp >= 0, bound = !sec && L.lvl < 1e30 && (L.lg.x != 0.0 || L.lg.y != 0.0);
+  ixOwn = sec ? clamp(L.lvl + 0.5, 0.0, 1.0) : 1.0;
+#else
+  bool sec = false, bound = L.lvl < 1e30 && (L.lg.x != 0.0 || L.lg.y != 0.0);
+#endif
   vec2 lgi = bound ? ixUnit(vec2(dot(L.lg, ixDwX), dot(L.lg, ixDwY))) : vec2(0.0);
   bool facing = bound && dot(n, lgi) < -0.5;
-  float cv = clamp(facing ? min(s, 0.5) + min(L.lvl, 0.5) : min(s, L.lvl) + 0.5, 0.0, 1.0);
+  float cv = clamp(sec ? s + 0.5 : facing ? min(s, 0.5) + min(L.lvl, 0.5) : min(s, L.lvl) + 0.5, 0.0, 1.0);
 #ifdef IX_REPT
   // a REPT leaf (ixRepDel >= 0: its chain error, z within it of a true member; Inverse.enumerate's leaf): within
   // ixRepDel and half a pixel of the region's edge its coverage is known only when ixRepDel is at most REPT_AA_TOL px;
@@ -1137,11 +1134,23 @@ ${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 2) { if (ixRoughAny) { if (
   ixTieOrder();
   float T = 1.0;
   vec3 C = vec3(0.0);
+#if IX_SEC
+  // (a copy of a root's sector: each layer by its share, the colour's high byte, and that share's alpha A; the copies'
+  // A sum to the composite's, so the saturate blend adds them up exactly, InvPatterns.sectorShare)
+  float A = 0.0, mo = 0.0;
+  for (int i = 0; i < IX_B; i++) { if (i >= nb) break; mo += float(bCol[i] >> 24u) / 255.0; }
+  mo /= max(1.0, float(nb));
+#endif
   for (int i = 0; i < IX_B; i++) {
     if (i >= nb || T < 1.0 / 255.0) break;
     bool farthest = uLastOpaque == 1 && i == nb - 1 && ixTr >= 1.0 && !ixTailInf;
     float a = (farthest ? 1.0 : uAlpha) * bC[i] / U;
+#if IX_SEC
+    float own = float(bCol[i] >> 24u) / 255.0;
+    C += T * a * own * ixUnpack(bCol[i]); A += T * a * own;
+#else
     C += T * a * ixUnpack(bCol[i]);
+#endif
     T *= 1.0 - a;
   }
   // behind the buffer: the covering candidates it did not keep (their exact transmittance ixTr, coloured with the
@@ -1150,15 +1159,24 @@ ${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 2) { if (ixRoughAny) { if (
     vec3 mc = vec3(0.0);
     for (int i = 0; i < IX_B; i++) { if (i >= nb) break; mc += ixUnpack(bCol[i]); }
     mc /= float(nb);
+#if IX_SEC
+    mc *= mo; A += T * (1.0 - ixTr) * mo;
+    if (ixTailInf || uLastOpaque == 1) A += T * ixTr * mo;
+#endif
     C += T * (1.0 - ixTr) * mc; T *= ixTr;
     if (ixTailInf || uLastOpaque == 1) { C += T * mc; T = 0.0; }
   }
-${globe ? `  float a = U * (1.0 - T);
+#if IX_SEC
+  float cover = uIxSecOp >= 0 ? A : 1.0 - T;
+#else
+  float cover = 1.0 - T;
+#endif
+${globe ? `  float a = U * cover;
   if (uOpaqueOnly == 1 && a < 1.0 - 0.5 / 255.0) discard;
   if (!(a > 0.0)) { o = vec4(0.0); return; }
   vec3 v = normalize(uEye - vP);
-  o = vec4(toSrgb(shade(toLin(U * C / a), P, v, 1.0)) * a, a);` : `  float a = U * (1.0 - T);
-  o = uStraight == 1 ? (a > 0.0 ? vec4(C / (1.0 - T), a) : vec4(0.0)) : vec4(U * C, a);`}
+  o = vec4(toSrgb(shade(toLin(U * C / a), P, v, 1.0)) * a, a);` : `  float a = U * cover;
+  o = uStraight == 1 ? (a > 0.0 ? vec4(C / cover, a) : vec4(0.0)) : vec4(U * C, a);`}
 }
 `;
   // the carried colour's layers (GLR.carryLayers): uL's layers 0 .. uN-1 front to back, alpha a layer's cover of the pixel

@@ -288,51 +288,46 @@ const InvPatterns = (() => {
   const ROOT_S_TOL = 1e-12;
   const alongStep = (d, e) => Math.abs(d.re * e.im - d.im * e.re) <= 1e-9 * abs(d) * abs(e);
   // The whole plane through one branch of a root into an additive family (Inverse.prepare; #3192). sectorSpec(pre, F, affOf):
-  // the ops pre before the additive family F all affine but one ROOTPOW of real s in (0, 1/2], u = A2((A1 z)^s): the
-  // branch's points y = al u + be = (A1 z)^s fill the sector of angles (s lo, s hi), lo and hi the root's branch, which is
-  // convex (its angle 2 pi s is at most pi): the half-plane left of e1 = e^(i s lo) and the one right of e2 = e^(i s hi).
-  // A pixel's members u_m = base + m p meet it in an interval of m (sectorRange): {kind: 'sector', al, be, e1, e2}. Null
-  // for any other prefix, and where a side runs along the members' step (al p): a line just outside that side holds no
+  // the ops pre before the additive family F all affine but one ROOTPOW of power s = 1/n (a whole n >= 2), u =
+  // A2((A1 z)^s): the n branches' points y = al u + be = (A1 z)^s tile the plane in sectors of angle 2 pi / n, one copy
+  // of the chain each, and a point y is z = A1^-1(y^n) whatever its sector. Every copy then walks the same members
+  // (sectorRange) and keeps its own sector's share of each layer (sectorShare), so the copies add up to the one walk over
+  // all sectors: {kind: 'sector', root: the ROOTPOW's index, al, be}. Null for any other prefix, and where a side of any
+  // copy's sector runs along the members' step (al p): a line just outside that side, its other copies' sectors, holds no
   // member near enough to cover, and none to end the walk (the power stop needs a key to beat), all the way to infinity
   // (a half-plane whose boundary runs along it is halfCover's case)
   function sectorSpec(pre, F, affOf) {
     const r = pre.findIndex((x) => x.kind === 'ROOTPOW');
     if (!F || F.type !== 'add' || r < 0 || pre.some((x, i) => i !== r && !affOf(x))) return null;
-    const P = pre[r].p, s = P.s.re;
-    if (P.s.im !== 0 || !(s > 0 && s <= 0.5 + ROOT_S_TOL)) return null;
+    const P = pre[r].p, s = P.s.re, n = Math.round(1 / s);
+    if (P.s.im !== 0 || !(n >= 2) || Math.abs(n * s - 1) > ROOT_S_TOL) return null;
     const A2 = affCompose(pre.slice(r + 1), affOf);
     if (isZero(A2.a)) return null;
     const al = CX.inv(A2.a), dy = mul(al, F.p);
-    const e1 = C(Math.cos(s * P.lo), Math.sin(s * P.lo)), e2 = C(Math.cos(s * P.hi), Math.sin(s * P.hi));
-    return alongStep(e1, dy) || alongStep(e2, dy) ? null : { kind: 'sector', al, be: scale(mul(al, A2.b), -1), e1, e2 };
+    for (let k = 0; k < n; k++) if (alongStep(C(Math.cos(s * P.lo + 2 * PI * k / n), Math.sin(s * P.lo + 2 * PI * k / n)), dy)) return null;
+    return { kind: 'sector', root: r, al, be: scale(mul(al, A2.b), -1) };
   }
-  // sectorRange(sp, base, p, ms) (the GPU's ixRangeAdd, range kind 4): the members m of the line u_m = base + m p whose
-  // points y_m = al u_m + be lie in sectorSpec's sector, one member more at each finite end (its lvl below 0 fades the
-  // anti-aliasing margin), as {lo, hi, ms}; lo > hi: none. Each half-plane is f0 + m f1 >= 0 (f = Im(conj(e) y_m), its
-  // sign turned for e2's; f1 = 0, a side along the line, which sectorSpec refuses: the whole line or none). ms: the
-  // member nearest the apex y = 0 (else the caller's), from which |y_m| (convex in m) grows both ways, so that the power
-  // stop (prefixStopLB) can end each side; the caller clamps it into [lo, hi]
+  // sectorRange(sp, base, p, ms) (the GPU's ixRangeAdd, range kind 4): every copy walks the whole member line u_m = base +
+  // m p, the members of every sector (a pixel's front over all of them may be any copy's), from the member nearest the
+  // apex y = 0 of y_m = al u_m + be (else ms; |y_m| is convex in m, so it grows both ways from there and the power stop,
+  // prefixStopLB, ends each side), as {lo, hi, ms}; the caller clamps ms into [lo, hi]
   function sectorRange(sp, base, p, ms) {
     const y0 = add(mul(sp.al, base), sp.be), dy = mul(sp.al, p), dya = abs(dy);
-    let lo = -Infinity, hi = Infinity;
-    for (const [e, sg] of [[sp.e1, 1], [sp.e2, -1]]) {
-      const f0 = sg * (e.re * y0.im - e.im * y0.re), f1 = sg * (e.re * dy.im - e.im * dy.re);
-      if (f1 === 0) {
-        if (f0 < 0) return { lo: 1, hi: 0, ms };
-        continue;
-      }
-      if (f1 > 0) lo = Math.max(lo, Math.ceil(-f0 / f1) - 1);
-      else hi = Math.min(hi, Math.floor(-f0 / f1) + 1);
-    }
     const ma = Math.round(-(y0.re * dy.re + y0.im * dy.im) / (dya * dya));
-    return { lo, hi, ms: Number.isFinite(ma) ? ma : ms };
+    return { lo: -Infinity, hi: Infinity, ms: Number.isFinite(ma) ? ma : ms };
   }
+  // sectorShare(prep, lv) (the GPU's ixOwn): a leaf's share of its layer for this copy of a root's sector (prep.secRoot,
+  // the root's op): its branch level lv in px, which the walk keeps below the ramp for that op, as a coverage
+  // clamp(lv + 1/2) (the copies' levels of one point are opposite, so their shares sum to 1 across a seam); 1 for any
+  // other plan. The layer itself covers by the shape alone (Inverse.enumerate's leaf)
+  const sectorShare = (prep, lv) => (prep.secRoot >= 0 ? Math.min(1, Math.max(0, lv + 0.5)) : 1);
   // opFeatures(ops, isAdd): an inverse program's compile-time features (GLChain.buildInverse's defines): lam, Lambda = log z
   // can reach a leaf (op 0 is LOG or ROOTPOW); mob, the Mobius-prefix centre and stop can apply (an additive family, isAdd,
   // behind AFF / MOB ops with at least one MOB); pow, the power prefix's stop can (one behind AFF / MOB ops and one IPOW
   // or ROOTPOW: the program has the stop's code wherever that holds, and Inverse.prepare sets it where powPrefix finds the
-  // prefix, an IPOW of degree over 1 or a ROOTPOW of real power over 0, the rest affine); anc, an ATANH / ATAN op can be
-  // the saturation anchor of a plan (SPEC 13.12); rept, a REPT op
+  // prefix, an IPOW of degree over 1 or a ROOTPOW of real power over 0, the rest affine); sec, a root's sector can apply
+  // (one ROOTPOW behind AFF / MOB ops: Inverse.prepare grants it where sectorSpec does, every copy then keeping its own
+  // share of each layer); anc, an ATANH / ATAN op can be the saturation anchor of a plan (SPEC 13.12); rept, a REPT op
   function opFeatures(ops, isAdd) {
     const before = (j, ok) => ops.slice(0, j).every((q) => ok.includes(q.kind));
     return {
@@ -340,6 +335,7 @@ const InvPatterns = (() => {
       mob: ops.some((o, j) => isAdd(o) && before(j, ['AFF', 'MOB']) && ops.slice(0, j).some((q) => q.kind === 'MOB')),
       pow: ops.some((o, j) => isAdd(o) && before(j, ['AFF', 'MOB', 'IPOW', 'ROOTPOW'])
         && ops.slice(0, j).filter((q) => q.kind === 'IPOW' || q.kind === 'ROOTPOW').length === 1),
+      sec: ops.some((o, j) => isAdd(o) && before(j, ['AFF', 'MOB', 'ROOTPOW']) && ops.slice(0, j).filter((q) => q.kind === 'ROOTPOW').length === 1),
       anc: ops.some((o) => o.kind === 'ATANH' || o.kind === 'ATAN'),
       rept: ops.some((o) => o.kind === 'REPT'),
     };
@@ -373,7 +369,7 @@ const InvPatterns = (() => {
   }
 
   return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, prefixStopLB, powStopSet, PER_EPS, addStopSet, addStopLB, opFeatures, perReduce,
-    sectorSpec, sectorRange, entireOp, halfCover };
+    sectorSpec, sectorRange, sectorShare, entireOp, halfCover };
 })();
 import { CX } from './cx.js';
 import { GLR } from './gl.js';
