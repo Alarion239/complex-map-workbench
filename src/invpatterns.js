@@ -260,29 +260,30 @@ const InvPatterns = (() => {
     const X = g === 1 ? xc.re : ops[j0].kind === 'SIN' || ops[j0].kind === 'COS' ? Math.abs(xc.im) : Math.abs(xc.re);
     return { op: j1, inner: j0, g, al, be: scale(mul(al, A2.b), -1), ia, F: X * ia };
   }
-  // preCert(plan, prep, walk, stopAt) (Inverse.prepare's grant of prePrefix's plans): the walks (walk(w) -> its leaves,
-  // the walker's own count) of the pixels w = F(z) for z on two 4 x 4 grids: the window's, its edges and corners included,
-  // and the cell's, c + delta with |delta| up to pi / |A1'| each way: half the inner family's period (2 pi in x) along
-  // it, within which every pixel's nearest preimage to c lies; across the period that distance has no bound, and the
-  // pixels there are covered by t_pre_stop's measured margin (the panes' worst walk at most twice the certificate's), not
-  // by this construction. A sample within PRE_OMIT (1 + |omega|) of one of the outer op's finite asymptotic values omega
-  // (carried to w by the ops after it) walks the near-pole branch and is left out. {max, walks, dropped}; the samples
-  // stop once one walk passes stopAt
-  // PRE_OMIT: a distance in w, the value space (relative to 1 + |omega|), not in pixels: the certificate knows no pane
+  // preCert(plan, prep, walk, stopAt, pane) (Inverse.prepare's grant of prePrefix's plans): the walks (walk(w) -> its
+  // leaves, the walker's own count) of pixels w of the pane, the box the plan's pixels lie in (the whole plane is the steps
+  // view's, whose planes share one camera: its clip window, in w as in z): a 6 x 6 grid over it, its edges and corners
+  // included, and the images w = F(z) that fall in it of a 4 x 4 grid of z = c + delta, |delta| up to pi / |A1'| each
+  // way: half the inner family's period (2 pi in x) along it, within which every pixel's nearest preimage to c lies;
+  // across the period that distance has no bound, and those pixels are covered by t_pre_stop's measured margin (the
+  // pane's worst walk at most twice the certificate's), not by this construction. A sample within PRE_OMIT (1 + |omega|)
+  // of one of the outer op's finite asymptotic values omega (carried to w by the ops after it) walks the near-pole branch
+  // and is left out. {max, walks, dropped}; the samples stop once one walk passes stopAt
+  // PRE_OMIT: a distance in w, the value space (relative to 1 + |omega|), not in pixels
   const PRE_OMIT = 1e-6;
-  function preCert(plan, prep, walk, stopAt) {
-    const W = prep.win, cx0 = (W.x0 + W.x1) / 2, cy0 = (W.y0 + W.y1) / 2, hx = (W.x1 - W.x0) / 2, hy = (W.y1 - W.y0) / 2, hc = PI * prep.stopPre.ia;
-    const zs = [];
-    for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) {
-      const fa = -1 + 2 * a / 3, fb = -1 + 2 * b / 3;
-      zs.push(C(cx0 + fa * hx, cy0 + fb * hy), C(cx0 + (fa * 0.999 + 1e-3) * hc, cy0 + (fb * 0.999 + 7e-4) * hc));
-    }
+  function preCert(plan, prep, walk, stopAt, pane) {
+    const W = prep.win, cx0 = (W.x0 + W.x1) / 2, cy0 = (W.y0 + W.y1) / 2, hc = PI * prep.stopPre.ia;
     const ops = plan.ops, jq = prep.stopPre.op, fwd = (z, from, to) => { let w = z; for (const x of ops.slice(from, to)) w = x.fwd(w); return w; };
+    const inPane = (w) => w.re >= pane.x0 && w.re <= pane.x1 && w.im >= pane.y0 && w.im <= pane.y1;
+    const ws = [];
+    for (let a = 0; a < 6; a++) for (let b = 0; b < 6; b++) ws.push(C(pane.x0 + (pane.x1 - pane.x0) * a / 5, pane.y0 + (pane.y1 - pane.y0) * b / 5));
+    for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) {
+      const w = fwd(C(cx0 + ((-1 + 2 * a / 3) * 0.999 + 1e-3) * hc, cy0 + ((-1 + 2 * b / 3) * 0.999 + 7e-4) * hc), 0, ops.length);
+      if (CX.isFin(w) && inPane(w)) ws.push(w);
+    }
     const om = ((ops[jq].critical ? ops[jq].critical().asym : null) || []).filter((a) => a && CX.isFin(a)).map((a) => fwd(a, jq + 1, ops.length)).filter(CX.isFin);
     const out = { max: 0, walks: [], dropped: 0 };
-    for (const z of zs) {
-      const w = fwd(z, 0, ops.length);
-      if (!CX.isFin(w)) continue;
+    for (const w of ws) {
       if (om.some((q) => abs(sub(w, q)) < PRE_OMIT * (1 + abs(q)))) { out.dropped++; continue; }
       const n = walk(w);
       out.walks.push(n);

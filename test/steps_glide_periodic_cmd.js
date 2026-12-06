@@ -2,15 +2,17 @@
 // prefix's growth bounds every later member's key (InvPatterns.prefixStopLB, kinds 1 and 2), so the inverse pass draws the
 // glide, where it drew the carried meshes; Inverse.prepare grants it where its sampled walks fit the per-pixel total
 // (preCert), and refuses it off the axis, where the preimages crowd.
-// Each chain of CHAINS, colour on the image (T 2), opacity 1, paths off, srcView s 60 about 0:
+// Each chain of CHAINS, colour on z (T 0: plane z's parked frame is the plain colour, which the judge reads at each
+// pixel's front point), opacity 1, paths off, srcView s 60 about 0:
 // - held at each x of HELD_X on the second glide (u = x - 1): the frame is the inverse pass's, and held_frames' judge
 //   passes against plane z's parked frame, WIDE times wider (the colour of each pixel's front point by Newton's method on
-//   H_u, the front one by the glide's own sheet key), every STEP px;
+//   H_u from SEEDS seeds, denser than the default, as these chains' points over a pixel crowd about the window, the front
+//   one by the glide's own sheet key), every chain's step px (at least JUDGE_MIN_N pixels compared);
 // - the boundary: sin then sin at opacity OPACITY (K 3), colour on z (T 0, so plane 2 at rest is drawn carried, by its
-//   own path), its glide's grant decided once, from plane 2 at rest: with the window about 0 every frame of HELD_X and
-//   plane 2 at rest are the inverse pass's; with the window about 2i every frame is the carried meshes', the reason
-//   naming the refusal at rest (a frame's own certificate would grant the early ones), and plane 2 at rest is not the
-//   inverse pass's either;
+//   own path), srcView s 120, its glide's grant decided once, from plane 2 at rest: with the window about 0 every frame
+//   of HELD_X and plane 2 at rest are the inverse pass's; with the window about 3i (past the clip window's retake, which
+//   info records) every frame is the carried meshes', the reason naming the refusal at rest (a frame's own certificate
+//   would grant the early ones), and plane 2 at rest is not the inverse pass's either;
 // - kept: tan then exp (tan is not entire) still draws the carried meshes, with inverse.js's reason.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const fails = [], info = {};
@@ -19,9 +21,9 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what + ' failed: ' + r.__exc); return r; };
 const { hold, grab, judge } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const { openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
-const HELD_X = [1.05, 1.25, 1.5, 1.75, 1.95], WIDE = 4, STEP = 6, OPACITY = 0.85;
+const HELD_X = [1.05, 1.25, 1.5, 1.75, 1.95], WIDE = 2, SEEDS = [24, 18], OPACITY = 0.85;
 const S = (type, params = {}) => ({ type, params, on: true });
-const CHAINS = [['sin then exp', [S('sin'), S('exp')]], ['exp then exp', [S('exp'), S('exp')]]];
+const CHAINS = [['sin then exp', [S('sin'), S('exp')], 12], ['exp then exp', [S('exp'), S('exp')], 7]];
 const KEPT = 'unbounded range outside the innermost family', AT_REST = 'two periodic families: refused at rest';
 await view(1200, 800, false, false);
 // (a fresh page of the chain steps, then the steps view Everywhere on the plane, colour on the image)
@@ -38,8 +40,8 @@ const open = async (steps, alpha = 1, T = steps.length) => {
 const rec = `(() => { const g = __cmwSteps().glide;
   return g && { b: g.b, u: g.u, path: g.path, reason: g.reason, ops: g.ops }; })()`;
 
-for (const [name, steps] of CHAINS) {
-  await open(steps);
+for (const [name, steps, step] of CHAINS) {
+  await open(steps, 1, 0);
   // (plane z's parked frame WIDE times wider than the glide's view: at small u a pixel's front point lies far past the view)
   need(await ev(`(__cmwSet('srcView', { cx: 0, cy: 0, s: ${60 / WIDE} }), 1)`), 'the wide view');
   await settled({ max: 60000, until: '!__cmwSteps().moving' });
@@ -53,18 +55,19 @@ for (const [name, steps] of CHAINS) {
     const g = await ev(rec);
     info[at] = { rec: g };
     ok(`${at}: the frame is the inverse pass's`, !!g && g.b === 2 && g.path === 'inverse', g);
-    const j = info[at].judge = await judge('R' + name, 'M' + at, { step: STEP });
+    const j = info[at].judge = await judge('R' + name, 'M' + at, { step, seeds: SEEDS });
     ok(`${at}: the colour is the exact picture's (judge passes)`, j.pass, j);
     await ev('window.__svScrubUp(), 1');
   }
 }
 
-// ---- the boundary: granted about 0, refused about 2i (K 3)
+// ---- the boundary: granted about 0, refused about 3i (K 3)
 await open([S('sin'), S('sin')], OPACITY, 0);
-for (const [cy, exact] of [[0, true], [2, false]]) {
-  need(await ev(`(__cmwSet('srcView', { cx: 0, cy: ${cy}, s: 60 }), 1)`), 'the view');
+for (const [cy, exact] of [[0, true], [3, false]]) {
+  need(await ev(`(__cmwSet('srcView', { cx: 0, cy: ${cy}, s: 120 }), 1)`), 'the view');
   await settled({ max: 60000, until: '!__cmwSteps().moving' });
-  const at = `sin then sin at opacity ${OPACITY}, the window about ${cy}i`, recs = info[at] = [];
+  const at = `sin then sin at opacity ${OPACITY}, the window about ${cy}i`, recs = [];
+  info[at] = { clip: await ev('__cmwClipWin().win'), recs };
   for (const x of HELD_X) {
     { const h = await hold(x); ok(`${at}, x ${x}: the thread is held`, h.ok, h); }
     recs.push(await ev(rec));

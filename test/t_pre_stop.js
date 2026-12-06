@@ -6,12 +6,13 @@
 // - the bound: on each base's outer member line, at every member on its rising side, prefixStopLB is at most the least
 //   key of every point over every later member (truth mode: +-M members at each family, paths naming the outer member);
 // - the front: at K 1 and 3 the walk's K front keys are truth mode's (+-M), over a grid of pixels;
-// - the grant (preCert, at most PRE_CERT_MAX = 64 leaves in a per-pixel total of 128): over panes of half-width 3 and
-//   30 (G x G pixels each, 600 px wide) and rings of 1 to 32 px about Q's omitted value, outside 4 px of it,
+// - the grant (preCert, at most PRE_CERT_MAX = 64 leaves in a per-pixel total of 128, over the pane: the window's box,
+//   the steps view's one camera): over the pane's pixels (G x G of them, 600 px wide) and rings of 1 to 32 px about Q's
+//   omitted value, outside 4 px of it, with the window centred 0 to 3 off the axis along which P grows,
 //   - every granted plan truncates no pixel at rest (the guard),
 //   - the worst walk is at most twice preCert's (the margin);
 //   granted on the default centred window for every pair at K 1 and 3, and sin -> sin at K 6; refused for sin -> sin
-//   with Im c = 2 at K 3 and exp -> exp with Re c = 3.5;
+//   with Im c = 3 at K 3 and exp -> exp with Re c = 3.5;
 // - a glide's frame (o.grant, its plane at rest's): granted or refused as given, preCert not run, at every t of the glide.
 // Run: node test/t_pre_stop.js   (exit code 1 on any failure)
 global.CX = require('../src/cx.js');
@@ -111,27 +112,25 @@ for (const [P, Q] of PAIRS) for (const t of [1, 0.5]) {
 // ---- the grant: the guard, the margin, granted where clean and refused where not
 // (Q's omitted value in w: exp's 0 at rest, -1/t on its zoom path; sin has none)
 const omitted = (Q, t) => (Q === 'exp' ? C(t === 1 ? 0 : -1 / t, 0) : null);
-function paneWorst(plan, pr, K, om) {
+function paneWorst(plan, pr, K, om, win) {
   let worst = 0, cut = 0;
-  for (const half of [3, 30]) {
-    const pix = 2 * half / PX, pts = [];
-    for (let a = 0; a < G; a++) for (let b = 0; b < G; b++) pts.push(C(-half + (a + 0.5) * 2 * half / G + 1.1e-3 * half, -half + (b + 0.5) * 2 * half / G + 0.6e-3 * half));
-    if (om) for (const r of [1, 2, 4, 8, 16, 32]) for (let i = 0; i < 8; i++) pts.push(C(om.re + r * pix * Math.cos(i * 0.785 + 0.1), om.im + r * pix * Math.sin(i * 0.785 + 0.1)));
-    for (const w of pts) {
-      if (om && Math.hypot(w.re - om.re, w.im - om.im) <= DISC * pix) continue;
-      const r = Inverse.enumerate(plan, pr, w, pix, { K, leaves: false });
-      worst = Math.max(worst, r.visited);
-      if (r.capped) cut++;
-    }
+  const pix = (win.x1 - win.x0) / PX, pts = [], inside = (w) => w.re >= win.x0 && w.re <= win.x1 && w.im >= win.y0 && w.im <= win.y1;
+  for (let a = 0; a < G; a++) for (let b = 0; b < G; b++) pts.push(C(win.x0 + (a + 0.5) * (win.x1 - win.x0) / G, win.y0 + (b + 0.5) * (win.y1 - win.y0) / G));
+  if (om) for (const r of [1, 2, 4, 8, 16, 32]) for (let i = 0; i < 8; i++) pts.push(C(om.re + r * pix * Math.cos(i * 0.785 + 0.1), om.im + r * pix * Math.sin(i * 0.785 + 0.1)));
+  for (const w of pts) {
+    if (!inside(w) || (om && Math.hypot(w.re - om.re, w.im - om.im) <= DISC * pix)) continue;
+    const r = Inverse.enumerate(plan, pr, w, pix, { K, leaves: false });
+    worst = Math.max(worst, r.visited);
+    if (r.capped) cut++;
   }
   return { worst, cut };
 }
 let margin = 0, granted = 0;
-for (const [P, Q] of PAIRS) for (const off of [0, 1, 2]) for (const K of [1, 3, 6]) {
-  const plan = planOf([P, Q], 1), pr = prepOf(plan, centre(P, off), 2, K);
+for (const [P, Q] of PAIRS) for (const off of [0, 1, 2, 3]) for (const K of [1, 3, 6]) {
+  const plan = planOf([P, Q], 1), c = centre(P, off), pr = prepOf(plan, c, 2, K);
   if (!pr.ok) continue;
   granted++;
-  const { worst, cut } = paneWorst(plan, pr, K, omitted(Q, 1));
+  const { worst, cut } = paneWorst(plan, pr, K, omitted(Q, 1), winAt(c, 2));
   check(`${P} -> ${Q}, offset ${off}, K ${K}: granted, and no pixel truncated at rest`, cut === 0, { cut, cert: pr.cert.max, worst });
   margin = Math.max(margin, worst / pr.cert.max);
 }
@@ -143,21 +142,21 @@ for (const [P, Q] of PAIRS) for (const K of [1, 3]) {
 {
   const pr = prepOf(planOf(['sin', 'sin'], 1), C(0, 0), 2, 6);
   check('sin -> sin, the default centred window, K 6: granted', pr.ok, pr.reason);
-  const p1 = prepOf(planOf(['sin', 'sin'], 1), centre('sin', 2), 2, 3);
-  check('sin -> sin, Im c = 2, K 3: refused', !p1.ok && /walk of/.test(p1.reason || ''), p1.reason);
+  const p1 = prepOf(planOf(['sin', 'sin'], 1), centre('sin', 3), 2, 3);
+  check('sin -> sin, Im c = 3, K 3: refused', !p1.ok && /walk of/.test(p1.reason || ''), p1.reason);
   const p2 = prepOf(planOf(['exp', 'exp'], 1), centre('exp', 3.5), 2, 3);
   check('exp -> exp, Re c = 3.5, K 3: refused', !p2.ok && /walk of/.test(p2.reason || ''), p2.reason);
 }
 // ---- a glide's grant: its plane at rest's, at every frame (the per-frame certificate would grant the early frames)
 {
-  const c = centre('sin', 2), rest = prepOf(planOf(['sin', 'sin'], 1), c, 2, 3);
-  check('sin -> sin, Im c = 2, K 3, at rest: refused', !rest.ok, rest.reason);
+  const c = centre('sin', 3), rest = prepOf(planOf(['sin', 'sin'], 1), c, 2, 3);
+  check('sin -> sin, Im c = 3, K 3, at rest: refused', !rest.ok, rest.reason);
   const ts = [0.05, 0.25, 0.5, 0.75, 0.95];
   const own = ts.map((t) => prepOf(planOf(['sin', 'sin'], t), c, 2, 3).ok);
-  check('sin -> sin, Im c = 2: a frame\'s own certificate would grant some frames of the glide and refuse others', own.some((x) => x) && own.some((x) => !x), own);
+  check('sin -> sin, Im c = 3: a frame\'s own certificate would grant some frames of the glide and refuse others', own.some((x) => x) && own.some((x) => !x), own);
   for (const grant of [false, true]) {
     const got = ts.map((t) => Inverse.prepare(planOf(['sin', 'sin'], t), { win: winAt(c, 2), shape: WHOLE, K: 3, grant }));
-    check(`sin -> sin, Im c = 2, the glide granted ${grant}: every frame the same, no certificate`, got.every((p) => p.ok === grant && !p.cert && (grant || /refused at rest/.test(p.reason || ''))), got.map((p) => p.reason));
+    check(`sin -> sin, Im c = 3, the glide granted ${grant}: every frame the same, no certificate`, got.every((p) => p.ok === grant && !p.cert && (grant || /refused at rest/.test(p.reason || ''))), got.map((p) => p.reason));
   }
 }
 console.log(`t_pre_stop: ${n - bad} passed, ${bad} failed`);

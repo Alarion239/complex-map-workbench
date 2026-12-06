@@ -258,6 +258,8 @@
     }
     return v;
   }
+  // (the pane Inverse.prepare's grant samples is clipWin, unsnapped: it holds the screen pane, every plane's, and is taken
+  // again only with the window)
   // the front count Inverse.prepare grants two periodic families against: GLR.inverseStopK of the shapes' own alpha, the
   // larger of the classic views' (S.alpha) and the steps view's (regionLook's; its slider's least only raises it), as a
   // walk at the larger K stops no sooner. The caches below key on it, so an alpha within one class keeps its preparations
@@ -273,7 +275,7 @@
     if (budget && prepMs > 4 && shapeBounded(s)) { prepDeferred = true; return null; }
     const t0 = performance.now();
     let prep;
-    try { prep = Inverse.prepare(plan, { win: keyWinFor(a, b), shape: s, sing: invSing(plan), K }); } catch (err) { prep = { ok: false, reason: 'prepare: ' + (err && err.message) }; }
+    try { prep = Inverse.prepare(plan, { win: keyWinFor(a, b), shape: s, sing: invSing(plan), K, pane: clipWin }); } catch (err) { prep = { ok: false, reason: 'prepare: ' + (err && err.message) }; }
     prepMs += performance.now() - t0;
     e = { key, prep, box: undefined };
     invPreps.set(key, e);
@@ -723,7 +725,7 @@
     if (!prep) {
       try {
         if (!own && (!h.sing || h.sing.k !== winKey())) h.sing = { k: winKey(), v: Inverse.keySing(h.plan, clipWin, h.per, h.wOf || null) };
-        prep = Inverse.prepare(h.plan, { win: keyWinFor(a, b), shape: s, sing: own || h.sing.v, per: h.per, K, grant: glide ? invRestGrant(s, a, b) : undefined });
+        prep = Inverse.prepare(h.plan, { win: keyWinFor(a, b), shape: s, sing: own || h.sing.v, per: h.per, K, pane: clipWin, grant: glide ? invRestGrant(s, a, b) : undefined });
       } catch (err) { prep = { ok: false, reason: 'prepare: ' + (err && err.message) }; }
       h.preps.set(wk, prep);
     }
