@@ -2140,7 +2140,7 @@
       }
     }
     glideRevFade(pane); pane.ctx.setTransform(pane.dpr, 0, 0, pane.dpr, 0, 0);
-    if (bare) { glStatusNote(pane, true); return; }   // (the colour layer alone: its status is the pane's, with no note)
+    if (bare) { cutHandlesL = []; cutMarksL = []; glStatusNote(pane, true); return; }   // (the colour layer alone: its status is the pane's, with no note, and no cut drawn, so no cut's handle or mark on the overlay)
     if (col) colourGrid(pane);
     // (the points, carried too; at rest the plane's rulers, as every plane has)
     // (the paths t -> H_t(z) of the glide's run, svPathsSource: the classic deformation's, under the points, faded in and
