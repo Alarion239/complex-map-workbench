@@ -124,12 +124,16 @@
   // the steps view's frame at rest of map on plane b found none of the live carried mesh's programs, nor an earlier
   // version's, to draw: on a plane with no inverse paths, whose frame at rest the carried mesh is (not the inverse
   // pass), svCarryBare keeps map's key, when it was first found so and the frame's carry style, whose Cauchy data picks
-  // the programs it draws with (smCarryLinking); svCarryBareDrop forgets it
+  // the programs it draws with (smCarryLinking), made again when the map or the style's Cauchy data changes;
+  // svCarryBareDrop forgets it
   let svCarryBare = null;
   function svCarryBareAt(map, b, carry) {
     if (svInvPaths(b, null, 'flat', { r: null })) return;
     const k = mapKeyOf(map);
-    if (!svCarryBare || svCarryBare.k !== k) svCarryBare = { k, t: performance.now(), carry };
+    const cz = !!(carry && carry.cauchy);
+    if (!svCarryBare || svCarryBare.k !== k || !!(svCarryBare.carry && svCarryBare.carry.cauchy) !== cz) {
+      svCarryBare = { k, t: performance.now(), carry };
+    }
   }
   function svCarryBareDrop() { svCarryBare = null; }
   function svRingFor(pane, map, src = 0, rest = false) {
