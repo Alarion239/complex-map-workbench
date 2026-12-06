@@ -38,7 +38,9 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 await view(1200, 800, false, false);
 const names = exampleNames();
 const { hold } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
-const { holdIdle, runIdle } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'idle_queue.js'), 'utf8'))({ ev });
+const { holdIdle, runIdle, idleEnds } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'idle_queue.js'), 'utf8'))({ ev, sleep });
+// the idle job's end is awaited by its progress (idleEnds: its slices and the links it waits for), never by a clock: it gives up when neither has moved for IDLE_STALL_MS
+const IDLE_STALL_MS = 120000, IDLE_CAP_MS = 900000;
 // the calls of the named methods of target (a page expression) whose stack holds every one of the frames named, kept in
 // the page as window[into]: each a line "name at < ... <" of the stack's first frames
 const GL_CREATES = ['createTexture', 'createBuffer', 'createVertexArray'];
@@ -95,7 +97,9 @@ const ready = async () => { await settled({ max: 30000, until: 'typeof __cmwExam
   // (the two glides' tracks whole, and the idle job done; from here on the idle moments are the test's own: each
   // callback asked for is queued, and run with 50 ms left)
   await ev('__cmwSvKey(1, 0.5, true), __cmwSvKey(2, 0.5, true), 1');
-  await settled({ max: 30000, panes: false, until: '!__cmwSvKey().busy' });
+  // (the idle job ends first, as long as its slices go on: a job still running keeps the idle moments it asked for before they were held, which the test cannot take)
+  const ended = await idleEnds();
+  ok('the idle job ends before the test takes the idle moments', ended.ok, ended);
   await holdIdle();
   // (a step put between the King's two: plane 1's chain is the same)
   await ev(`__cmwAddStep('mul', { c: '1' }, 1), 1`);
@@ -140,7 +144,8 @@ const ready = async () => { await settled({ max: 30000, until: 'typeof __cmwExam
   // (from here, the work counted: the idle job's after the page settles on plane 0, before any frame between planes)
   await ev('globalThis.__svPathStats = {}, 1');
   await ev(`__cmwSteps(${JSON.stringify({ scope: 'all', surf: 'plane', go: 0, now: true })}); 1`);
-  await settled({ max: 20000, until: '!__cmwSvKey().busy' });
+  const first = await idleEnds(IDLE_STALL_MS, IDLE_CAP_MS, false);
+  ok('on plane 0: the idle job ends', first.ok, first);
   // (parked at x: the glide's map at t = x; inside (1/8, 7/8), where a thread let go stays)
   const park = async (x) => { await ev(`__cmwSteps({ park: ${x} }), 1`); await settled({ max: 20000, until: `Math.abs(__cmwSvX() - ${x}) < 1e-6` }); };
   const xs = [0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8];
@@ -150,7 +155,8 @@ const ready = async () => { await settled({ max: 30000, until: 'typeof __cmwExam
   const ahead = await ev('(() => { const s = globalThis.__svPathStats; globalThis.__svPathStats = {}; return s; })()');
   // (then parked once at each, and the idle job left to finish)
   for (const x of xs) await park(x);
-  await settled({ max: 20000, until: '!__cmwSvKey().busy' });
+  const parked = await idleEnds(IDLE_STALL_MS, IDLE_CAP_MS, false);
+  ok('after the parks: the idle job ends', parked.ok, parked);
   // (then two scrubs there and back: the ring's sizes made in no frame, and its meshes built once for each size)
   const r0 = await ev('__cmwSvRing(true)');
   const ms = [];
@@ -241,7 +247,7 @@ const ready = async () => { await settled({ max: 30000, until: 'typeof __cmwExam
     await ev(`__cmwSteps({ go: ${to} }), 1`);
     await settled({ max: 60000, until: '!__cmwSteps().moving' });
   }
-  const idle = await settled({ max: 30000, until: '!__cmwSvKey().busy' });
+  const idle = await idleEnds(IDLE_STALL_MS, IDLE_CAP_MS);
   ok('before the scrubs: the idle job ends (the outer ring\'s sizes and meshes made)', idle.ok, idle);
   // (a scrub crosses every glide of the chain: with the idle job ended, the outer ring's sizes of all of them are made,
   // so that no frame of a scrub makes one and builds its mesh)
@@ -273,8 +279,10 @@ const ready = async () => { await settled({ max: 30000, until: 'typeof __cmwExam
     }
     return 1;
   })()`);
-  // (a scrub: pressed on one end plane, 40 moves 16 ms apart to the other, let go there; it answers once let go. The
-  // promise is awaited in the page: ev evaluates in REPL mode, which hands a returned promise back unresolved)
+  // (a scrub: pressed on one end plane, 40 moves to the other, let go there; it answers once let go. Each move waits
+  // for two animation frames, the frame the move asks for drawn, and then gap ms: a frame for each move at any
+  // machine's speed (by the clock alone, a slow or loaded renderer drew 5 of them in two scrubs). The promise is
+  // awaited in the page: ev evaluates in REPL mode, which hands a returned promise back unresolved)
   let scrubs = 0;
   const scrub = async (from, to, moves = 40, gap = 16) => ok(`scrub ${++scrubs} (plane ${from} to ${to}) is let go`, await ev(`await new Promise((done) => {
     const rail = document.querySelector('.sv-rail'), ns = [...document.querySelectorAll('.sv-track .sv-plane')].map((b) => { const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
@@ -282,7 +290,7 @@ const ready = async () => { await settled({ max: 30000, until: 'typeof __cmwExam
     const ev = (type, px) => rail.dispatchEvent(new PointerEvent(type, { pointerId: 74, pointerType: 'mouse', button: 0, buttons: 1, isPrimary: true, bubbles: true, clientX: px, clientY: cy }));
     ev('pointerdown', x0);
     let i = 0;
-    const step = () => { i++; ev('pointermove', x0 + (x1 - x0) * i / ${moves}); if (i < ${moves}) setTimeout(step, ${gap}); else { ev('pointerup', x1); done(1); } };
+    const step = () => { i++; ev('pointermove', x0 + (x1 - x0) * i / ${moves}); if (i < ${moves}) requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(step, ${gap}))); else { ev('pointerup', x1); done(1); } };
     setTimeout(step, ${gap});
   })`, 120000) === 1);
   // (at rest: 2 s, and the idle job's work for the plane the thread is at done)
@@ -290,7 +298,7 @@ const ready = async () => { await settled({ max: 30000, until: 'typeof __cmwExam
     await settled({ max: 60000, until: '!__cmwSteps().moving' });
     await ev('window.__restT = performance.now(), 1');
     await settled({ max: 20000, panes: false, until: 'performance.now() - window.__restT > 2000' });
-    const r = await settled({ max: 30000, until: '!__cmwSvKey().busy' });
+    const r = await idleEnds(IDLE_STALL_MS, IDLE_CAP_MS);
     ok('at rest between scrubs: the idle job ends', r.ok, r);
   };
   await rest();
@@ -327,7 +335,11 @@ const ready = async () => { await settled({ max: 30000, until: 'typeof __cmwExam
   info['the third scrub\'s step decompositions'] = nDec;
   ok('a third scrub of the Mountain King: its frames decompose no step of the chain again (each glide\'s plans share its t-free part)', nDec === 0, nDec);
   // (with the map cache over its budget, the scratch sweep frees the kept entries a second after their last draw, not
-  // 30 s; then a scrub keeps them again)
+  // 30 s; then a scrub keeps them again. Once the steps view's warm jobs have ended and its frame is ready
+  // (__cmwSteps().invWarm and .ready.ready), as a warm job draws the carried meshes of the plane the thread rests on, which
+  // keeps their entries' last draw recent)
+  const warmed = await settled({ max: 60000, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready' });
+  ok('before the map cache is put over its budget: the steps view\'s warm jobs end and its frame is ready', warmed.ok, warmed);
   const kept0 = await ev('GLR.carryTmp'), budget = await ev('GLR.cacheBudget');
   await ev('GLR.cacheBudget = 1, window.__budgetT = performance.now(), 1');
   await settled({ max: 20000, panes: false, until: 'performance.now() - window.__budgetT > 3000' });
@@ -337,8 +349,8 @@ const ready = async () => { await settled({ max: 30000, until: 'typeof __cmwExam
   ok('over the map cache\'s budget: the kept scratch entries are freed by the next sweep', kept0 && kept0.n > 0 && squeezed && squeezed.n === 0, info['over the budget']);
   await rest();
   // (a scrub that outlasts the keep time keeps the entries of the planes it passed: the keep time shortened to 3 s, a
-  // scrub of 6 s to the last plane, then a scrub back: the first planes' entries were last drawn 6 s before, and the
-  // scrub back allocates nothing while the carried colour has been drawn all along)
+  // scrub of 6 s or more to the last plane, then a scrub back: the first planes' entries were last drawn 6 s or more
+  // before, and the scrub back allocates nothing while the carried colour has been drawn all along)
   const keepWas = await ev('GLR.carryKeepMs(3000)');
   await scrub(0, -1, 60, 100);
   await ev('window.__svAlloc.length = 0, 1');
@@ -366,21 +378,27 @@ const ready = async () => { await settled({ max: 30000, until: 'typeof __cmwExam
 // ---- a long-lived page: the far glide's ring meshes once the polar meshes kept are SV_POLAR_KEEP ----
 {
   // (the steps view's polar meshes kept at most, SV_POLAR_KEEP; c's edits, each a new pole of 1/z on plane 0 and new
-  // polar meshes, past what fills them; FAR: the zeta step's glide)
+  // polar meshes, past what fills them; FAR: the zeta step's glide. The colour plane is plane z, so every glide's
+  // frames are read on plane z (svCarrySrc): read on its own plane, 1/z's glide has its ring about 1/z's pole at 0
+  // whatever c is, and the chain's glides then need fewer polar meshes than fill the cache)
   const POLAR_KEEP = 12, EDITS = 4, FAR = 3;
   const ns = 'gf' + Date.now();
   await load(ns, { shapes: [], steps: [{ type: 'add', params: { c: '0.3' } }, { type: 'recip', params: {} }, { type: 'exp', params: {} }], srcView: { cx: 0, cy: 0, s: 60 } });
   await go(`http://localhost:${PORT}/test.html?view=steps&ns=${ns}`);
   await ready();
   await settled({ max: 30000, until: '!!window.GLR && GLR.ok && __cmwSteps().on' });
-  await ev(`__cmwSteps(${JSON.stringify({ scope: 'all', surf: 'plane', go: 0, now: true })}); 1`);
-  await settled({ max: 30000, until: '!__cmwSvKey().busy' });
+  await ev(`__cmwSteps(${JSON.stringify({ scope: 'all', surf: 'plane', go: 0, now: true, T: 0 })}); 1`);
+  const start = await idleEnds(IDLE_STALL_MS, IDLE_CAP_MS);
+  ok('a long-lived page: the idle job ends on plane 0', start.ok, start);
   for (let k = 1; k <= EDITS; k++) {
     await ev(`__cmwStepParam(0, 'c', '${(0.3 + 0.37 * k).toFixed(2)}+${(0.11 * k).toFixed(2)}i'), 1`);
-    await settled({ max: 30000, until: '!__cmwSvKey().busy' });
+    const e = await idleEnds(IDLE_STALL_MS, IDLE_CAP_MS);
+    ok(`a long-lived page: the idle job ends after edit ${k}`, e.ok, e);
   }
   await ev(`__cmwAddStep('zeta', {}), 1`);
-  await settled({ max: 60000, until: '__cmwSteps().planes.length === 5 && !__cmwSvKey().busy' });
+  await settled({ max: 60000, until: '__cmwSteps().planes.length === 5' });
+  const added = await idleEnds(IDLE_STALL_MS, IDLE_CAP_MS);
+  ok('a long-lived page: the idle job ends after the zeta step', added.ok, added);
   const kept = await ev('__cmwSvRingMade()'), far = await ev(`__cmwSvRingMade(${FAR})`);
   // (the frames' work counted from here: the ring's sizes made in a frame, and its GL objects created in one)
   await watchCalls('WebGL2RenderingContext.prototype', GL_CREATES, ['svRingGPU', 'svCarryRegions'], '__farAlloc');

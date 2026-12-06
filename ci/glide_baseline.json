@@ -1,0 +1,409 @@
+{
+ "about": "ci/glide_ratchet.js: per WebGL renderer, per glide scene, the work of a steps-view glide frame at a fixed clock (frames, draws, vertices, megapixels, full-screen draws, uniform calls, and each GLR pass's calls and draws per frame); it only goes down",
+ "renderers": {
+  "ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)": {
+   "clock": 50,
+   "reps": 2,
+   "places": 4,
+   "made": "54cc8e82d97d3d588161e77e99cb77380915b913",
+   "scenes": {
+    "poly": {
+     "frames": 144,
+     "draws": 11,
+     "draws50": 5,
+     "verts": 1088154.4444,
+     "mpx": 5.5718,
+     "full": 8.6667,
+     "uni": 33.7361,
+     "pass": {
+      "bareMs": 0.0278,
+      "begin": 0.9722,
+      "blit": 0.9722,
+      "carryLayers": 0.4722,
+      "carryPrep": 0.4722,
+      "drawColorPlot": 0.1389,
+      "drawInverse.colour": 0.4722,
+      "drawLines": 0.9722,
+      "layerDraw": 0.9167,
+      "layerDrop": 0.1111,
+      "layerKeep": 0.1111,
+      "packShapes": 5.25,
+      "reptPendingTake": 0.9722,
+      "scissored": 0.9722
+     },
+     "passDraws": {
+      "carryLayers": 5.1944,
+      "carryPrep": 1.3889,
+      "drawColorPlot": 0.1389,
+      "drawInverse.colour": 0.4722,
+      "drawLines": 2.8889,
+      "layerDraw": 0.9167
+     }
+    },
+    "rat": {
+     "frames": 72,
+     "draws": 4.7222,
+     "draws50": 5,
+     "verts": 32244.25,
+     "mpx": 2.364,
+     "full": 3.8611,
+     "uni": 16.3056,
+     "pass": {
+      "begin": 0.9444,
+      "blit": 0.9444,
+      "drawColorPlot": 0.1111,
+      "drawInverse.colour": 0.9444,
+      "drawLines": 0.9444,
+      "layerDraw": 0.9167,
+      "layerKeep": 0.1111,
+      "packShapes": 2.7222,
+      "reptPendingTake": 0.9444,
+      "scissored": 0.9444
+     },
+     "passDraws": {
+      "drawColorPlot": 0.1111,
+      "drawInverse.colour": 0.9444,
+      "drawLines": 2.75,
+      "layerDraw": 0.9167
+     }
+    },
+    "def": {
+     "frames": 144,
+     "draws": 7.8056,
+     "draws50": 8,
+     "verts": 664169.5139,
+     "mpx": 3.6983,
+     "full": 5.8889,
+     "uni": 30,
+     "pass": {
+      "bareMs": 0.0278,
+      "begin": 0.9722,
+      "blit": 0.9722,
+      "drawColorPlot": 0.1389,
+      "drawInverse.colour": 0.9444,
+      "drawLines": 1.9444,
+      "layerDraw": 0.9167,
+      "layerDrop": 0.1111,
+      "layerKeep": 0.1111,
+      "packShapes": 3.8333,
+      "reptPendingTake": 0.9722,
+      "scissored": 0.9722
+     },
+     "passDraws": {
+      "drawColorPlot": 0.1389,
+      "drawInverse.colour": 0.9444,
+      "drawLines": 5.8056,
+      "layerDraw": 0.9167
+     }
+    },
+    "defin": {
+     "frames": 144,
+     "draws": 6.8333,
+     "draws50": 7,
+     "verts": 664166.5972,
+     "mpx": 3.1047,
+     "full": 4.9167,
+     "uni": 29.6111,
+     "pass": {
+      "bareMs": 0.0278,
+      "begin": 0.9722,
+      "blit": 0.9722,
+      "clearRGB": 0.0278,
+      "drawColorPlot": 0.0278,
+      "drawInverse.colour": 0.9444,
+      "drawInverse.fill": 0.0278,
+      "drawLines": 1.9444,
+      "flushHalf": 0.0278,
+      "keepInAlpha": 0.0556,
+      "packShapes": 0.9722,
+      "reptPendingTake": 0.9722,
+      "scissored": 0.9722,
+      "setFormAnchor": 0.0278,
+      "writeMask": 0.1111
+     },
+     "passDraws": {
+      "drawColorPlot": 0.0278,
+      "drawInverse.colour": 0.9444,
+      "drawInverse.fill": 0.0278,
+      "drawLines": 5.8056,
+      "keepInAlpha": 0.0278
+     }
+    },
+    "pull": {
+     "frames": 144,
+     "draws": 13.6111,
+     "draws50": 14,
+     "verts": 62862.2778,
+     "mpx": 6.0987,
+     "full": 9.8472,
+     "uni": 144.75,
+     "pass": {
+      "bandWalkHas": 0.9722,
+      "begin": 0.9722,
+      "blit": 0.9722,
+      "drawColorPlot": 0.1667,
+      "drawInverse.colour": 0.9722,
+      "drawInverse.edge": 4.8611,
+      "drawLines": 1.9444,
+      "layerDraw": 0.9306,
+      "layerKeep": 0.1667,
+      "packShapes": 4.8333,
+      "reptPendingTake": 0.9722,
+      "scissored": 0.9722
+     },
+     "passDraws": {
+      "drawColorPlot": 0.1667,
+      "drawInverse.colour": 0.9722,
+      "drawInverse.edge": 5.8333,
+      "drawLines": 5.7083,
+      "layerDraw": 0.9306
+     }
+    },
+    "land": {
+     "frames": 144,
+     "draws": 27.0903,
+     "draws50": 20,
+     "verts": 1072786.2639,
+     "mpx": 7.8198,
+     "full": 11.7292,
+     "uni": 56.5278,
+     "pass": {
+      "bareMs": 0.0278,
+      "begin": 0.9722,
+      "blit": 0.9722,
+      "drawLandscape": 0.9722,
+      "fitDist": 0.9722,
+      "landGeom": 0.9722,
+      "onReady": 0.5417,
+      "prestartLand": 0.0139,
+      "prestartModes": 0.0278,
+      "reptPendingTake": 0.9722,
+      "warmBarStep": 0.5208
+     },
+     "passDraws": {
+      "drawLandscape": 27.0903
+     }
+    },
+    "gamma": {
+     "frames": 72,
+     "draws": 10.3889,
+     "draws50": 10,
+     "verts": 1787658.3611,
+     "mpx": 5.282,
+     "full": 7.9722,
+     "uni": 34.25,
+     "pass": {
+      "begin": 0.9444,
+      "blit": 0.9444,
+      "carryLayers": 0.9444,
+      "carryPrep": 3,
+      "drawColorPlot": 0.1111,
+      "layerDraw": 0.9167,
+      "layerKeep": 0.1111,
+      "packShapes": 2.7222,
+      "reptPendingTake": 0.9444,
+      "scissored": 0.9444,
+      "setSkip": 0.2222
+     },
+     "passDraws": {
+      "carryLayers": 6.9444,
+      "carryPrep": 2.4167,
+      "drawColorPlot": 0.1111,
+      "layerDraw": 0.9167
+     }
+    },
+    "zeta": {
+     "frames": 144,
+     "draws": 6.0556,
+     "draws50": 2,
+     "verts": 600097.7639,
+     "mpx": 3.2222,
+     "full": 5.0694,
+     "uni": 27.7361,
+     "pass": {
+      "bareMs": 0.0278,
+      "begin": 0.9722,
+      "blit": 0.9722,
+      "carryLayers": 0.3889,
+      "carryPrep": 1.5,
+      "drawColorPlot": 0.25,
+      "drawInverse.colour": 0.5556,
+      "layerDraw": 0.875,
+      "layerDrop": 0.1111,
+      "layerKeep": 0.2222,
+      "packShapes": 7.7222,
+      "reptPendingTake": 0.9722,
+      "scissored": 0.9722
+     },
+     "passDraws": {
+      "carryLayers": 3.3889,
+      "carryPrep": 0.9861,
+      "drawColorPlot": 0.25,
+      "drawInverse.colour": 0.5556,
+      "layerDraw": 0.875
+     }
+    }
+   },
+   "raised": [
+    {
+     "keys": [
+      "land uni"
+     ],
+     "why": "the carried surface's tie share: one more uniform (uKeyTie) per carried draw, so folded points of one sheet key keep their order (#2752, Part of #2384)",
+     "made": "d4baaea05bd8eaf764d5e4cea65cbff89d0e8883"
+    },
+    {
+     "keys": [
+      "poly draws50",
+      "poly full",
+      "poly draws",
+      "poly verts",
+      "poly mpx",
+      "poly uni",
+      "poly pass.layerMix",
+      "poly passDraws.layerMix",
+      "rat full",
+      "rat draws",
+      "rat verts",
+      "rat mpx",
+      "rat uni",
+      "rat pass.layerMix",
+      "rat passDraws.layerMix",
+      "def full",
+      "def draws",
+      "def verts",
+      "def mpx",
+      "def uni",
+      "def pass.layerMix",
+      "def passDraws.layerMix",
+      "pull full",
+      "pull draws",
+      "pull mpx",
+      "pull uni",
+      "pull pass.layerMix",
+      "pull passDraws.layerMix"
+     ],
+     "why": "the DH hatch fade: GLR.layerMix, one full-buffer draw in 0.39 of frames (#2835, #2816)",
+     "made": "c2503ff01a51ca8c92fefa1126ac76a1c6c11767"
+    },
+    {
+     "keys": [
+      "pull verts",
+      "pull mpx"
+     ],
+     "why": "#2846: the line job refines a later plane's shape at rest, so plane 2's halfplane always draws its refined outline (1103 segments, not 1001 when its first refinement missed the frame's budget); measured twice, the same counts",
+     "made": "ae158768b61a7b30211a3efc3f09cab118f4c2dc"
+    },
+    {
+     "keys": [
+      "pull pass.drawInverse.colour",
+      "pull pass.drawInverse.edge",
+      "pull passDraws.drawInverse.colour",
+      "pull passDraws.drawInverse.edge"
+     ],
+     "why": "#2847: inverse path replaces shattered/blank mesh frames",
+     "made": "c3857c9da9b9f2d1d8f0364a823ad8de7693b446"
+    },
+    {
+     "keys": [
+      "poly uni",
+      "pull verts",
+      "pull mpx"
+     ],
+     "why": "poly uni: uOwnR: in the carried colour's layers and their resolve pass, each draw's share of the source points: +r for the whole plane's mesh, −r for the outer ring, 0 outside them (#2854 for #2845). pull verts, pull mpx: #2858's refined outline on #2847's path, the same +3611 verts as #2858's own raise",
+     "made": "ebe5cd2f59c0855f2f2f5ca5c73b7b128beb8c50"
+    },
+    {
+     "keys": [
+      "poly uni",
+      "poly pass.layerDraw",
+      "poly passDraws.layerDraw",
+      "rat uni",
+      "rat pass.layerDraw",
+      "rat passDraws.layerDraw",
+      "def uni",
+      "def pass.layerDraw",
+      "def passDraws.layerDraw",
+      "pull draws50",
+      "pull draws",
+      "pull verts",
+      "pull uni",
+      "pull pass.drawInverse.edge",
+      "pull pass.layerDraw",
+      "pull passDraws.drawInverse.edge",
+      "pull passDraws.layerDraw"
+     ],
+     "why": "#2894, the hatch fade mixed in GLR.layerDraw (#2870): poly, rat, def and pull pass.layerDraw and passDraws.layerDraw +4/144 frames, and poly, rat and def uni +0.42. GLR.layerMix rows are gone; a backward glide first frame, which starts inside the fade and draws the plots itself, draws them back mixed in one layerDraw (layerMix draw before), and the invUp draws set uMix and uMixW. #2890, the coarse band mask: each band of a glide frame Everywhere (a pulled-back region, and the strokes of the plane the glide reaches) is drawn as a quarter-size mask pass (1/16 of the pixels) and then a full-size pass that walks the inverse chain only where the mask reaches, so the bands passes and draws double (pull drawInverse.edge passes and passDraws 2.9167 -> 5.8333; draws50 11 -> 14, draws 11.125 -> 13.69, uni +80 for the mask passes uniforms, verts +7.7 for their 3-vertex triangles) while their pixels and ms fall. #2896: pull uni +0.4, band passes from the walk plane (uGs) set one more uniform when a frame bands switch to the homotopy path; draws and passes unchanged.",
+     "made": "6ad94abcbc6b70dd1a0d16146ad80896806bf3ad"
+    },
+    {
+     "keys": [
+      "poly uni",
+      "rat uni",
+      "pull uni"
+     ],
+     "why": "#2899: each inverse draw sets two more uniforms, uIxTieW and uIxRot",
+     "made": "5140bbbcb81f7f9b3b7f0c4d2f64863c36321455"
+    },
+    {
+     "keys": [
+      "pull uni"
+     ],
+     "why": "#2942: the exp glide colour pass behind z² + 1 sets the power prefix's stop (uIxStopT, uIxStopMobOn, uIxPAccInP), which ends each side of the walk once no later member can be in front",
+     "made": "7fea7464fc0691e11b97c3dd913f44de353dbb4c"
+    },
+    {
+     "keys": [
+      "poly uni",
+      "rat uni",
+      "def uni",
+      "defin uni",
+      "pull uni"
+     ],
+     "why": "a glide frame's outline drawn in the pieces its image needs (outlineM): a frame whose M differs from the last sends uP and uRtSz again (#2972, #2901 cut 3)",
+     "made": "084049bcf3fffcd66ff0bbab355335a2362a60d8"
+    },
+    {
+     "keys": [
+      "pull full",
+      "pull mpx"
+     ],
+     "why": "#2953: a kept walk is one full-frame pass into the target, then the band drawn from it by a full-frame composite (texelFetch and three clamps); the stroke that walked twice now walks once",
+     "made": "566fe218514b87648da20f4921b5d625d57758fb"
+    },
+    {
+     "keys": [
+      "land full",
+      "land draws",
+      "land verts",
+      "land mpx",
+      "land uni",
+      "land passDraws.drawLandscape"
+     ],
+     "why": "#3001 (#3035): a glide whose places repeat and whose heights do not draws its first period copies with the inner far ring (reach 2|P|, up to 256 points a side), which covers the outer ring by the stencil: the land glide frames at u under 0.44",
+     "made": "e097e88a1306b8278209cbbdaaf7bab19fda0a65"
+    },
+    {
+     "keys": [
+      "rat uni",
+      "def uni",
+      "defin uni"
+     ],
+     "why": "#3055 (rat): its glide's middle frame, at the end of the first part, now draws with that part's warmed-up ROOTPOW program instead of linking the unwarmed IPOW program, which set fewer uniforms (24 more calls over rat's 72 frames). #2994 (def, defin): the AFF stop bound's periodic singular terms (uIxStopPer, #2987) change with the glide's preparation: 64 and 66 uniform calls over def's and defin's 144 frames; they let def's colour pass stop early (9.9 -> 6.2 ms on Metal)",
+     "made": "bb1f928524019dc7e09477372f84b6467337e0c4"
+    }
+   ],
+   "setup": [
+    {
+     "was": {
+      "clock": 50,
+      "reps": 2,
+      "places": 2
+     },
+     "why": "the means kept to 4 decimals, so that one count more in a glide shows (rvD on #2837)",
+     "made": "9abe024b50243528419f27bac0624145a7548521"
+    }
+   ]
+  }
+ }
+}

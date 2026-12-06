@@ -20,11 +20,46 @@
 // until its glides' jobs are done, the first frame held at u = 0.5
 // - is the inverse pass's (control);
 // - makes no inverse program, the roots pass's included;
-// - holds the main thread at most NEWT_TASK_MS in any one task from the press to the held frame (a PerformanceObserver's
-//   long tasks). On lavapipe the frame that makes both programs' first draws is about 0.9 s and more. With them made at
-//   rest, the first frame's longest task is 0.27-0.30 s here and 0.345 s on CI: the roots pass has no seed (later frames
-//   start from the frame before's roots, nrLast, and take about 0.13 s), and that GPU work shows where GLR.blit's canvas
-//   copy waits for it. A warm draw does not remove it: the warm pass is 16 px square, and nrLast's key holds the size.
+// - holds the main thread in no one task from the press to the held frame (a PerformanceObserver's long tasks) longer than
+//   NEWT_TASK_MS or NEWT_TASK_X times the longest task of a control: the same press made again NEWT_CTL times, each after
+//   a pan of one CSS px and a rest until its glides' jobs are done. The roots pass has no seed in the first frame (later
+//   frames start from the frame before's roots, nrLast, and take about 0.13 s here), and that GPU work shows where
+//   GLR.blit's canvas copy waits for it; a warm draw does not remove it (the warm pass is 16 px square, and nrLast's key
+//   holds the size). A control's roots pass has no seed either (nrLast's key holds the view), so it does the first
+//   frame's work with the programs warm, under the same load. On lavapipe, 4 cores, the first frame's longest task is
+//   0.25-0.31 s and a control's 0.23-0.26 s on a quiet machine, and both are 0.23-0.56 s with 5 busy processes beside it;
+//   a press that makes both programs is 0.94 s against controls of at most 0.25 s quiet, and 1.23 s against at most
+//   0.45 s with the 5 busy processes.
+//   A task's length is how long the main thread waits for that work, so one control can be shorter (0.12 s here) when the
+//   work was done before the copy: the bound takes the controls' longest. Each control is the inverse pass's at its
+//   panned view and makes no program.
+// A switch of scope at rest (z^2 on plane w1, past the colour plane: Everywhere and Inside regions draw it with programs
+// of their own, and Inside regions' mask with the tiling's inverse program): at rest in one scope until its jobs are
+// done, the scope not shown's included, then switched to the other (a page each way, opened in the first scope),
+// - ready (svReady, read every animation frame), once true at rest, stays true while the scope not shown links: the
+//   Play gate never waits for it;
+// - the plane is drawn by its own inverse pass (control: not the glide's end standing in, svRestRec's end);
+// - the switch makes no inverse program, from Everywhere to Inside regions and back.
+// Where links are slow (?slowlinks, from the page's start; Direct3D's FXC), on a page in Everywhere:
+// - no program of the scope not shown links at rest (control: slow links read forced, the plane rests with its jobs done, and none of Inside regions' carried programs was linked before the switch);
+// - a switch to Inside regions then links its programs and draws plane w1 by its own inverse pass.
+// Inside regions, the first glide's landing on the plane (z^2 from plane z to w1, with the colour plane w1 and with z), on
+// pages whose links land MASK_LINK_MS late (test/lib/late_links.js, as a GPU's parallel compile): at rest on plane z until
+// its jobs are done,
+// - the regions' mask's program (the tiling's inverse program at opacity 1: plain, B3) has linked before the press,
+//   though plane z's frame does not draw it (on the globe it does: the globe draws plane z's regions by its inverse pass);
+// - and has had its first draw at rest: asked for as a pane's frame asks for it (GLR.inverseRequest, which makes it one a
+//   pane draws), no inverse program is cold (GLR.inverseColdState() 0, read in the same task, before any warm-up could run:
+//   a cold program is not drawn by a live frame, which draws a stand-in until the app has warmed it at a quiet moment);
+// - the landing on w1, whose frame draws the regions through it, makes no inverse program.
+// Inside regions with a region of a later plane (exp(sin z), the colour plane w1, a disc staged on plane w1), on pages whose
+// links land MASK_LINK_MS late: the whole plane's inverse path of the staged region is refused far into the glide, whose
+// frames there are the carried meshes' (svCarryRegions, with the layers' programs below full opacity). At rest on plane z
+// until its jobs are done, the thread held at u = MESH_U:
+// - the frame is the carried meshes' (control);
+// - no program was made from the rest to the held frame (every GLR.landProgs entry but invUp, the half-resolution
+//   upsample: a frame over its time budget on this machine asks for half resolution, and GLR.warmInverse makes invUp then,
+//   at a quiet moment, not the frame).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -32,14 +67,15 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { hold, wordsOff, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const goOk = async (url) => { if (!(await go(url))) throw new Error('no load event for ' + url); };
-// a page opened in the steps view on the one-step chain step, Everywhere, the colour plane first, its labels off
-const open = async (step, tag) => {
+// a page opened in the steps view on the one-step chain step, in scope (Everywhere by default), the colour plane first, its
+// labels off; q: more of the page's query (&slowlinks); more: shapes besides its disc
+const open = async (step, tag, scope = 'all', q = '', more = []) => {
   const ns = `${tag}${Date.now()}`;
   const state = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 90 },
-    shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8, ci: 0, visible: true }], steps: [Object.assign({ on: true }, step)] };
+    shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8, ci: 0, visible: true }].concat(more), steps: [Object.assign({ on: true }, step)] };
   await goOk(`http://localhost:${PORT}/gl-helpers.html`);
   await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(state))}); 1`);
-  await goOk(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
+  await goOk(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps${q}`);
   const r = await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && typeof __cmwSvX === "function" && !!window.GLR' });
   if (!r.ok) throw new Error('the page hooks are not up after the navigation: ' + JSON.stringify(r));
   await wordsOff();
@@ -55,7 +91,7 @@ const open = async (step, tag) => {
     GLR.gpuDone = function () { const f = { t0: performance.now(), t1: null }; window.__fences.push(f); return done.apply(this, arguments).then((r) => { f.t1 = performance.now(); return r; }); };
     return 1;
   })()`);
-  await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: 'all', surf: 'plane', bare: false, T: 0 }), 1`);
+  await ev(`__cmwSet('paths', false), __cmwSteps({ scope: '${scope}', surf: 'plane', bare: false, T: 0 }), 1`);
 };
 const rest = async (i) => { await ev(`__cmwSteps({ go: ${i}, now: true }), 1`); await settled({ max: 120000, until: `!__cmwSteps().moving && __cmwSvX() === ${i} && ${UNHELD}` }); };
 const invProgs = () => ev("GLR.landProgs().filter((x) => /^invS?\\|/.test(x)).map((x) => x.split(' ')[0])");
@@ -91,25 +127,141 @@ for (const [name, step, us, timed] of [['z^2', { type: 'pown', params: { n: 2 } 
 }
 
 // ---- a NEWT glide: the roots pass and its reader made ready at rest
-const NEWT_TASK_MS = 500;
+const NEWT_TASK_MS = 500, NEWT_TASK_X = 2, NEWT_CTL = 3;
 {
   await open({ type: 'dh', params: { N: 64 } }, 'warmdh');
   await ev("__cmwSet('sheets', false), __cmwSteps({ bare: true, scope: 'all' }), 1");
   await rest(0);
   const r = await settled({ max: 120000, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0' });
   ok('Douady–Hubbard: plane z rests with its glides made ready', r.ok, r);
-  const p0 = await invProgs();
-  await ev(`(() => { window.__longT = []; try { window.__longObs = new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__longT.push(Math.round(e.duration)); }); window.__longObs.observe({ entryTypes: ['longtask'] }); } catch (e) { window.__longT = null; } return 1; })()`);
-  const t0 = Date.now();
-  const h = await hold(0.5);
-  const ms = Date.now() - t0, p1 = await invProgs();
-  const long = await ev('(() => { if (window.__longObs) window.__longObs.disconnect(); return window.__longT; })()');
-  const g = await ev('(() => { const g = __cmwSteps().glide; return g && { b: g.b, u: g.u, path: g.path, reason: g.reason }; })()');
-  const k = info['Douady–Hubbard u=0.5'] = { ms, made: p1.filter((x) => !p0.includes(x)), held: h.ok, glide: g, long };
-  ok('Douady–Hubbard u = 0.5: the first frame is the inverse pass\'s (control)', h.ok && !!g && g.path === 'inverse', k);
+  // (a press held at u = 0.5: its time, the programs it made, its glide and its long tasks)
+  const press = async () => {
+    const p0 = await invProgs();
+    await ev(`(() => { window.__longT = []; try { window.__longObs = new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__longT.push(Math.round(e.duration)); }); window.__longObs.observe({ entryTypes: ['longtask'] }); } catch (e) { window.__longT = null; } return 1; })()`);
+    const t0 = Date.now();
+    const h = await hold(0.5);
+    const ms = Date.now() - t0, p1 = await invProgs();
+    const long = await ev('(() => { if (window.__longObs) window.__longObs.disconnect(); return window.__longT; })()');
+    const g = await ev('(() => { const g = __cmwSteps().glide; return g && { b: g.b, u: g.u, path: g.path, reason: g.reason, cx: g.view && g.view.cx }; })()');
+    await ev('window.__svScrubUp(), 1');
+    return { ms, made: p1.filter((x) => !p0.includes(x)), held: h.ok, glide: g, long, max: Array.isArray(long) ? Math.max(0, ...long) : null };
+  };
+  const k = info['Douady–Hubbard u=0.5'] = await press();
+  ok('Douady–Hubbard u = 0.5: the first frame is the inverse pass\'s (control)', k.held && !!k.glide && k.glide.path === 'inverse', k);
   ok('Douady–Hubbard u = 0.5: the first frame makes no inverse program, the NEWT roots pass\'s included', k.made.length === 0, k);
-  ok(`Douady–Hubbard u = 0.5: no task from the press to the first frame holds the main thread over ${NEWT_TASK_MS} ms`, Array.isArray(long) && Math.max(0, ...long) <= NEWT_TASK_MS, k);
-  await ev('window.__svScrubUp(), 1');
+  const ctl = info['Douady–Hubbard u=0.5 controls'] = [];
+  for (let c = 1; c <= NEWT_CTL; c++) {
+    await ev(`__cmwSet('srcView', { cx: ${c} / 90, cy: 0, s: 90 }), 1`);
+    await rest(0);
+    const rc = await settled({ max: 120000, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0' });
+    ctl.push(Object.assign(await press(), { rested: rc.ok, pan: c / 90 }));
+  }
+  ok(`Douady–Hubbard u = 0.5: ${NEWT_CTL} controls, each panned one px and rested, are the inverse pass's and make no program`,
+    ctl.every((x) => x.rested && x.held && !!x.glide && x.glide.path === 'inverse' && x.glide.cx === x.pan && x.made.length === 0 && x.max != null), ctl);
+  const bound = k.bound = Math.max(NEWT_TASK_MS, NEWT_TASK_X * Math.max(...ctl.map((x) => x.max ?? Infinity)));
+  ok(`Douady–Hubbard u = 0.5: no task from the press to the first frame holds the main thread over ${NEWT_TASK_MS} ms or ${NEWT_TASK_X}× the controls' longest`, k.max != null && k.max <= bound, k);
+}
+
+// ---- a switch of scope at rest: the scope not shown linked while the view rests (its jobs last), on z^2's plane w1
+// (past the colour plane: drawn by the inverse pass, with programs of its own per scope; Everywhere's tests no shape)
+for (const [from, to] of [['all', 'in'], ['in', 'all']]) {
+  await open({ type: 'pown', params: { n: 2 } }, `warmscope${from}`, from);
+  await rest(1);
+  // (ready, read every animation frame from the first time it reads true at rest until the jobs are done: what is left of
+  // them then is the scope not shown's, whose links are no part of it)
+  const r0 = await settled({ max: 120000, until: `__cmwSteps().scope === '${from}' && __cmwSteps().ready.ready` });
+  await ev(`(() => { const w = window.__rdWatch = { off: [], stop: false }; const tick = () => { if (!__cmwSteps().ready.ready) w.off.push(Math.round(performance.now())); if (!w.stop) requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 1; })()`);
+  const r = await settled({ max: 120000, until: `__cmwSteps().scope === '${from}' && __cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0` });
+  const off = await ev('(() => { const w = window.__rdWatch; w.stop = true; return w.off; })()');
+  ok(`scope ${from}: plane w1 rests with its jobs done`, r0.ok && r.ok, { r0, r });
+  ok(`scope ${from}: ready stays true while the scope not shown links at rest`, off.length === 0, { off: off.slice(0, 5), n: off.length });
+  const p0 = await invProgs();
+  await ev(`__cmwSteps({ scope: '${to}' }), 1`);
+  const s = await settled({ max: 120000, until: `__cmwSteps().scope === '${to}' && !!__cmwSteps().rest && GLR.pendingLinks === 0` });
+  const p1 = await invProgs(), rec = await ev('__cmwSteps().rest');
+  const k = info[`scope ${from} -> ${to}`] = { made: p1.filter((x) => !p0.includes(x)), rest: rec, settled: s.ok };
+  ok(`scope ${from} -> ${to}: plane w1 is drawn by its own inverse pass (control)`, s.ok && !!rec && rec.path === 'inverse' && !rec.end, k);
+  ok(`scope ${from} -> ${to}: the switch makes no inverse program`, k.made.length === 0, k);
+}
+
+// ---- where links are slow (GLR.slowLinks, forced from the page's start: Direct3D's FXC), the scope not shown links nothing at rest, and a switch
+// of scope links its programs then and draws with them
+{
+  // (the page starts with its links slow, ?slowlinks, read at its start: its warm-up links nothing of the scope not shown
+  // before the switch below, whatever the machine's speed, so the switch has Inside regions' programs to link)
+  await open({ type: 'pown', params: { n: 2 } }, 'warmslow', 'all', '&slowlinks');
+  const forced = await ev('GLR.slowLinks()');
+  // (the programs the page has made or begun by the time the page is up: what its first draws link is no part of the row,
+  // and a link that has begun is listed)
+  const before = await invProgs();
+  await rest(1);
+  const r = await settled({ max: 120000, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0' });
+  const p0 = await invProgs();
+  // (the scope not shown's: Inside regions' carried programs, carry… without the whole plane's, and its mask's, an
+  // inverse program with no carried colour)
+  const other = (x) => /\|carry(cz)?:/.test(x) || !/\|carry/.test(x);
+  const k0 = info['slow links: at rest'] = { forced, settled: r.ok, other: p0.filter((x) => other(x) && !before.includes(x)), preLinked: p0.filter((x) => other(x) && before.includes(x)) };   // (preLinked: what the row does not count, so a long list reads as a row that checked less)
+  ok('slow links: plane w1 rests with its jobs done (control: slow links forced)', forced === true && r.ok, k0);
+  ok('slow links: no program of the scope not shown links at rest', k0.other.length === 0, k0);
+  ok('slow links: none of Inside regions\' carried programs was linked before the switch (control: the switch below has them to link)', !k0.preLinked.some((x) => /\|carry:/.test(x)) && !k0.other.some((x) => /\|carry:/.test(x)), k0);
+  ok('slow links: the page is in Everywhere at rest (control: the row above counts the scope not shown)', (await ev('__cmwSteps().scope')) === 'all', k0);
+  await ev("__cmwSteps({ scope: 'in' }), 1");
+  const s = await settled({ max: 120000, until: "__cmwSteps().scope === 'in' && !!__cmwSteps().rest && !__cmwSteps().rest.end && GLR.pendingLinks === 0" });
+  const p1 = await invProgs(), rec = await ev('__cmwSteps().rest');
+  const k1 = info['slow links: switch to Inside regions'] = { settled: s.ok, rest: rec, made: p1.filter((x) => !p0.includes(x)) };
+  ok('slow links: a switch to Inside regions links its programs and draws plane w1 by its own inverse pass', s.ok && !!rec && rec.path === 'inverse' && !rec.end && k1.made.some((x) => /\|carry:/.test(x)), k1);
+}
+
+// ---- Inside regions: the mask's program of the plane the first glide lands on, linked at rest
+const MASK_LINK_MS = 1500;
+const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'lib', 'late_links_kit.js'));
+{
+  const late = await installLateLinks(send, MASK_LINK_MS);
+  // (a plain inverse program of B class 3 (GLR's invB at opacity 1), not the carried colour's: landProgs' 'id state')
+  const mask = (x) => /^inv\|/.test(x) && !/\|carry/.test(x) && /\|B3 /.test(x);
+  try {
+    for (const T of [1, 0]) {
+      const name = `Inside regions, the colour plane ${T ? 'w1' : 'z'}`;
+      await open({ type: 'pown', params: { n: 2 } }, `warmmask${T}`, 'in');
+      await ev(`__cmwSteps({ T: ${T} }), 1`);
+      await rest(0);
+      const r = await settled({ max: 120000, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0' });
+      const p0 = await invProgs(), m0 = (await ev('GLR.landProgs()')).filter(mask);
+      const cold = await ev("(() => { const st = GLR.inverseRequest(1, 'flat'); return { st, cold: GLR.inverseColdState() }; })()");
+      // (the press, and the inverse programs three animation frames after the arrival on w1: the landing's frame has asked for
+      // its programs by then, and the jobs of w1 wait for an idle moment SV_WARM_IDLE_MS on)
+      await ev(`(() => { const w = window.__maskLand = { p: null }; let n = 0; __cmwSteps({ go: 1 });
+        const tick = () => { if (!__cmwSteps().moving && __cmwSvX() === 1 && ++n >= 3) { w.p = GLR.landProgs().filter((x) => /^invS?\\|/.test(x)).map((x) => x.split(' ')[0]); return; } requestAnimationFrame(tick); };
+        requestAnimationFrame(tick); return 1; })()`);
+      const a = await settled({ max: 60000, only: true, until: 'window.__maskLand.p !== null' });
+      const p1 = a.ok ? await ev('window.__maskLand.p') : [];
+      const k = info[name] = { settled: r.ok, landed: a.ok, mask: m0, made: p1.filter((x) => !p0.includes(x)), cold };
+      ok(`${name}: plane z rests with its jobs done`, r.ok, k);
+      ok(`${name}: the mask's program has linked at rest, before the press`, m0.length > 0 && m0.every((x) => / ready$/.test(x)), k);
+      ok(`${name}: the mask's program has had its first draw at rest: asked for as a pane's, no inverse program is cold`, cold.st === 'ready' && cold.cold === 0, k);
+      ok(`${name}: the landing on w1 makes no inverse program`, a.ok && k.made.length === 0, k);
+    }
+  } finally { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: late.identifier }); }
+}
+
+// ---- Inside regions with a region of a later plane: the glide's frames the carried meshes draw, their programs linked at rest
+const MESH_U = 0.75;
+{
+  const late = await installLateLinks(send, MASK_LINK_MS);
+  try {
+    await open({ type: 'custom', params: { expr: 'exp(sin(z))', cut: 180 } }, 'warmstaged', 'in', '', [{ id: 's2', kind: 'disc', c: [0.5, 0.5], r: 0.3, ci: 1, visible: true, stage: 1 }]);
+    await ev('__cmwSteps({ T: 1 }), 1');
+    await rest(0);
+    const r = await settled({ max: 120000, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0' });
+    const progs = () => ev("GLR.landProgs().map((x) => x.split(' ')[0]).filter((x) => !/^invUp\\|/.test(x))");
+    const p0 = await progs(), h = await hold(MESH_U), p1 = await progs();
+    const g = await ev('(() => { const g = __cmwSteps().glide; return g && { b: g.b, u: g.u, path: g.path, reason: g.reason }; })()');
+    const k = info['staged region: the carried meshes\' frame'] = { settled: r.ok, held: h.ok, glide: g, made: p1.filter((x) => !p0.includes(x)) };
+    ok('staged region: plane z rests with its jobs done', r.ok, k);
+    ok(`staged region u = ${MESH_U}: the frame is the carried meshes' (control)`, h.ok && !!g && g.path === 'mesh', k);
+    ok(`staged region u = ${MESH_U}: the glide's frames make no program`, h.ok && k.made.length === 0, k);
+    await ev('window.__svScrubUp(), 1');
+  } finally { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: late.identifier }); }
 }
 
 return { pass: fails.length === 0, fails, info };

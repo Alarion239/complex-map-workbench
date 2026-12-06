@@ -25,7 +25,7 @@ await calm();
 // the chains an example leaves behind are freed
 const a = await ev(STATS);
 ok('the first scene: its chain owns programs', a.programs > 0 && a.keys.length >= 1, a);
-await ev('(__cmwExample(2), 1)');
+await ev(`(__cmwExample(${exampleNames().indexOf('Joukowski airfoil')}), 1)`);
 await calm();
 const b = await ev(`({ s: ${STATS}, key: GLR.chainKey })`);
 info.afterExample = b;

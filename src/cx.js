@@ -192,18 +192,77 @@ const CX = (() => {
   const LZ = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059,
     12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
   const LOG_2PI_2 = 0.5 * Math.log(TAU), LOG_PI = Math.log(Math.PI);
-  function lgamma(z) {
-    if (z.re < 0.5) {
-      // log Γ(z) = log π − log sin(πz) − log Γ(1 − z)
-      if (z.im === 0 && Number.isInteger(z.re)) return C(Infinity, 0);
-      return sub(sub(C(LOG_PI, 0), logSin(scale(z, Math.PI))), lgamma(sub(ONE, z)));
+  // (in plain numbers, into o[0] + i o[1]: the operations of the complex form, in its order, each as add, sub, div (Smith's,
+  // its numerator's imaginary part 0), mul, log (argCut at π, + 2π·0) and logSin compute them, so every result is the
+  // same bits as the complex form's, -0 and NaN included; for the evaluations a glide's CPU map makes, a complex object
+  // an operation is most of their time)
+  //   z < ½: log Γ(z) = log π − log sin(πz) − log Γ(1 − z); a pole (an integer, Im z = 0) is +∞
+  //   else, x = z − 1, A = c₀ + Σ c_k / (x + k), t = x + g + ½: ½ log 2π + (x + ½) log t + (log A − t)
+  function lgammaInto(zr, zi, o) {
+    if (zr < 0.5) {
+      if (zi === 0 && Number.isInteger(zr)) { o[0] = Infinity; o[1] = 0; return; }
+      const wr = zr * Math.PI, wi = zi * Math.PI;
+      let lr, li;
+      if (Math.abs(wi) <= 20) {
+        const sr = Math.sin(wr) * Math.cosh(wi), si = Math.cos(wr) * Math.sinh(wi);
+        lr = Math.log(Math.hypot(sr, si)); li = Math.atan2(si, sr) + TAU * 0;
+      } else {
+        const s = wi > 0 ? 1 : -1, er = -2 * s * wi, ei = 2 * s * wr, e = Math.exp(er);
+        let qr = e, qi = 0;
+        if (ei !== 0) { qr = e * Math.cos(ei); qi = e * Math.sin(ei); }
+        const dr = 1 - qr, di = 0 - qi;
+        const Lr = s * wi + Math.log(Math.hypot(dr, di)), Li = -s * wr + (Math.atan2(di, dr) + TAU * 0);
+        lr = Lr + Math.log(0.5); li = Li + s * Math.PI / 2;
+      }
+      lgammaInto(1 - zr, 0 - zi, o);
+      const ar = LOG_PI - lr, ai = 0 - li;
+      o[0] = ar - o[0]; o[1] = ai - o[1];
+      return;
     }
-    const x = sub(z, ONE);
-    let A = C(LZ[0], 0);
-    for (let k = 1; k < LZ.length; k++) A = add(A, div(C(LZ[k], 0), add(x, C(k, 0))));
-    const t = add(x, C(LZ_G + 0.5, 0));
-    // ½ log 2π + (x + ½) log t − t + log A
-    return add(add(C(LOG_2PI_2, 0), mul(add(x, C(0.5, 0)), log(t))), sub(log(A), t));
+    const xr = zr - 1, xi = zi - 0;
+    let Ar = LZ[0], Ai = 0;
+    for (let k = 1; k < LZ.length; k++) {
+      // (br is Re z − 1 + k ≥ ½, or NaN: never the zero divisor div sets apart)
+      const br = xr + k, bi = xi + 0, a = LZ[k];
+      let qr, qi;
+      if (Math.abs(br) >= Math.abs(bi)) { const r = bi / br, d = br + bi * r; qr = (a + 0 * r) / d; qi = (0 - a * r) / d; }
+      else { const r = br / bi, d = br * r + bi; qr = (a * r + 0) / d; qi = (0 * r - a) / d; }
+      Ar = Ar + qr; Ai = Ai + qi;
+    }
+    const tr = xr + (LZ_G + 0.5), ti = xi + 0, hr = xr + 0.5, hi = xi + 0;
+    const ltr = Math.log(Math.hypot(tr, ti)), lti = Math.atan2(ti, tr) + TAU * 0;
+    const fr = LOG_2PI_2 + (hr * ltr - hi * lti), fi = 0 + (hr * lti + hi * ltr);
+    const lAr = Math.log(Math.hypot(Ar, Ai)), lAi = Math.atan2(Ai, Ar) + TAU * 0;
+    o[0] = fr + (lAr - tr); o[1] = fi + (lAi - ti);
+  }
+  const LG_OUT = new Float64Array(2);
+  function lgamma(z) { lgammaInto(z.re, z.im, LG_OUT); return C(LG_OUT[0], LG_OUT[1]); }
+  // Γ at n points (re[i] + i im[i]) into outRe, outIm, in plain numbers: lgamma's Lanczos sum and reflection, without a
+  // complex object a point (for a table built from many evaluations, Reversion's); a pole gives NaN. Its own algebra (the
+  // reflection on Γ, not on log Γ; the sum's terms combined), so not lgamma's bits: within GAMMA_REL of CX.gamma
+  // (t_reversion), which is all a table's samples need
+  function gammaInto(re, im, outRe, outIm, n) {
+    for (let i = 0; i < n; i++) {
+      let x = re[i], y = im[i], refl = false;
+      if (x < 0.5) {
+        if (y === 0 && Number.isInteger(x)) { outRe[i] = NaN; outIm[i] = NaN; continue; }
+        refl = true; x = 1 - x; y = -y;
+      }
+      // log Γ(x + iy) = ½ log 2π + (w + ½) log t − t + log A, w = z − 1, t = w + g + ½, A = c₀ + Σ c_k/(w + k)
+      const wx = x - 1;
+      let ar = LZ[0], ai = 0;
+      for (let k = 1; k < LZ.length; k++) { const dr = wx + k, d = dr * dr + y * y; ar += (LZ[k] * dr) / d; ai -= (LZ[k] * y) / d; }
+      const tx = wx + LZ_G + 0.5, lt = 0.5 * Math.log(tx * tx + y * y), at = Math.atan2(y, tx);
+      const hr = wx + 0.5, Lr = LOG_2PI_2 + hr * lt - y * at - tx + 0.5 * Math.log(ar * ar + ai * ai), Li = hr * at + y * lt - y + Math.atan2(ai, ar);
+      let gr = Math.exp(Lr) * Math.cos(Li), gi = Math.exp(Lr) * Math.sin(Li);
+      if (refl) {
+        // Γ(z) = π / (sin(πz) Γ(1 − z)), here (gr, gi) = Γ(1 − z) and z = 1 − (x + iy)
+        const zx = 1 - x, zy = -y, sr = Math.sin(Math.PI * zx) * Math.cosh(Math.PI * zy), si = Math.cos(Math.PI * zx) * Math.sinh(Math.PI * zy);
+        const pr = sr * gr - si * gi, pi = sr * gi + si * gr, d = pr * pr + pi * pi;
+        gr = (Math.PI * pr) / d; gi = (-Math.PI * pi) / d;
+      }
+      outRe[i] = gr; outIm[i] = gi;
+    }
   }
   function gamma(z) {
     // (n − 1)! exactly for the positive integers whose factorial is finite
@@ -716,6 +775,9 @@ const CX = (() => {
     const den = add(mul(m[2], z), m[3]);
     return div(num, den);
   }
+  // the Möbius matrices [a, b, c, d]: the product A B (the map A after B) and the inverse (up to a scale)
+  const mobMul = (A, B) => [add(mul(A[0], B[0]), mul(A[1], B[2])), add(mul(A[0], B[1]), mul(A[1], B[3])), add(mul(A[2], B[0]), mul(A[3], B[2])), add(mul(A[2], B[1]), mul(A[3], B[3]))];
+  const mobInv = (M) => [M[3], neg(M[1]), neg(M[2]), M[0]];
   function mobPath(m) {
     if (!(mobRel(m) >= MOB_EPS)) return null;
     let [a, b, c, d] = mobScaled(m);
@@ -892,9 +954,9 @@ const CX = (() => {
   return {
     setTexExact,
     TAU, C, ZERO, ONE, I, INF, add, sub, neg, mul, div, inv, scale, conj, abs, abs2, arg, isFin, eq, isZero,
-    exp, log, argCut, pow, powReal, ipow, sqrt, sin, cos, tan, sinh, cosh, tanh, asin, acos, atan, asinh, acosh, atanh, ijouk, lgamma, gamma, fact, binom, digamma, zeta, zetaDeriv, ZETA_MAX, dirichletForm, dirichletEM, dirichletPartial, powTable, DIR_Q, DIR_HEAD,
+    exp, expm1Over, log, argCut, pow, powReal, ipow, sqrt, sin, cos, tan, sinh, cosh, tanh, asin, acos, atan, asinh, acosh, atanh, ijouk, lgamma, gamma, gammaInto, fact, binom, digamma, zeta, zetaDeriv, ZETA_MAX, dirichletForm, dirichletEM, dirichletPartial, powTable, DIR_Q, DIR_HEAD,
     DH_R, bottcher, bottcherD, bottcherJ, dhCritRho, dhAngle, dhRay, dhRayGen, dhLanding, dhEquipotential, dhEquipotentialGen, dhFollow,
-    mobApply, mobPath, mobScaled, mobRel, mobDetZero, MOB_EPS, polyEval, polyTrim, polyRoots, fmtNum, fmt, fmtExact, numExact, texNum, tex,
+    mobApply, mobMul, mobInv, mobPath, mobScaled, mobRel, mobDetZero, MOB_EPS, polyEval, polyTrim, polyRoots, fmtNum, fmt, fmtExact, numExact, texNum, tex,
   };
 })();
 export { CX, CX as 'module.exports' };

@@ -54,7 +54,7 @@
   // rings, no copies). null until landCarryNrm and landCarryS have linked
   let carryStand = null;
   function carryStandSurface(st, c, mode, H, aspect, heightOf, jump) {
-    const g = c.standIn, P2 = program('landCarryNrm');
+    const g = c.standIn, P2 = carryNrmProg();
     if (!g || !P2 || !program('landCarryS')) return null;
     const N = g.nx, b = st.box, key = [mode, H, aspect[0], aspect[1], b.x0, b.x1, b.y0, b.y1, c.lim, jump.J, jump.w].join('|');
     if (!carryStand) carryStand = { tex1: floatTex(), tex2: floatTex(), tex3: floatTex(), grid: null };
@@ -76,7 +76,7 @@
       u1f(P2, 'uStep', carryStep(mode, H, cur && cur.info, c)); u1f(P2, 'uLim', c.lim); u1f(P2, 'uPatch', 0); u1i(P2, 'uGap', gapOf(null, N));
       u1f(P2, 'uJump', jump.J); u1f(P2, 'uJumpW', jump.w);
       gl.activeTexture(gl.TEXTURE15);
-      runTF(P2, empty(), gl.POINTS, N * N, 0, N * N * 16, cs.tex2, N, N, gl.RGBA32F, gl.RGBA);
+      carryGridPass(P2, cs.tex2, N);
       cs.grid = g; cs.key = key;
     }
     return Object.assign(cs, { N, standIn: true, carried: true, cuts: -1, rf: null });

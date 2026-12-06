@@ -28,6 +28,7 @@ const { ROOT, PY, serve, summary, run, esc } = require('./lib');
 const { buildReference } = require('./reference');
 const { PAGES } = require('./browser_suites');
 const SC = require('./steps_scenes');
+const { lateLinksSource } = require('../test/lib/late_links_kit');
 const { inline } = require('./glsl_inline');
 const { launch, sleep } = require('../test/regress/perf/cdp');
 
@@ -69,7 +70,7 @@ const CAPTURE = `(() => {
 })();
 `;
 const LATE_LINK_MS = 100;
-const INJECT = `window.__lateLinkMs = ${LATE_LINK_MS};\n${fs.readFileSync(path.join(ROOT, 'test', 'lib', 'late_links.js'), 'utf8')}\n${CAPTURE}`;
+const INJECT = `${lateLinksSource(LATE_LINK_MS)}\n${CAPTURE}`;
 const APP = "typeof GLR === 'object' && typeof GLR.profile === 'function' && typeof __cmwExample === 'function' && typeof __cmwSteps === 'function'";
 const SHAPES = [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9, ci: 0, visible: true }];
 const savedState = (expr) => ({ v3: true, v4: true, shapes: SHAPES, steps: [{ type: 'custom', params: { expr, cut: 180 }, on: true }], nextId: 50, focus: 0, rightMode: 'image' });
@@ -84,7 +85,7 @@ const fourScenes = (tag) => [[`${tag}: glide`, PARK], [`${tag}: plane 1`, PLANE_
   [`${tag}: globe glide`, PARK], [`${tag}: Landscape`, `(${SC.glideBack()}, ${SC.surface('plane')}, ${SC.main('land')})`], [`${tag}: back`, SC.main('xy')]];
 // the default example's All-at-once glide (its two steps, map mode 3) parked halfway on the plane: the span's programs
 // (the inverse pass of each step's homotopy at its own time, #1742)
-const ALL_AT_ONCE = (tag) => [`${tag}: All at once`, `(${SC.surface('plane')}, ${SC.main('xy')}, __cmwSet('homAll', true), __cmwSteps({ go: 0, now: true, T: 0 }), __cmwSteps({ span: [0, 2] }), __cmwSteps({ x: 1 }), true)`];
+const ALL_AT_ONCE = (tag) => [`${tag}: All at once`, `(${SC.surface('plane')}, ${SC.main('xy')}, __cmwSet('all', true), __cmwSteps({ go: 0, now: true, T: 0 }), __cmwSteps({ span: [0, 2] }), __cmwSteps({ x: 1 }), true)`];
 // the pages, each walked in a browser of its own (some at a time: walk): { formula (the step the page opens with;
 // none: the default example), steps: [label, statement] (the first: the page as it opens) }
 function pages(names) {
@@ -159,12 +160,12 @@ function stage(src) {
   return { src: src.length, size: r.size, top, loops: r.loops };
 }
 // what an inverse program's key holds past GLR.profile()'s 40 characters, read from its fragment stage: the carried,
-// staged and NR-pass variants and the B class (src/gl/07-inverse-api.js, invProgKey); '' for any other program
+// staged, whole-plane and NR-pass variants and the B class (src/gl/07-inverse-api.js, invProgKey); '' for any other program
 function variantOf(fsSrc) {
   const b = /\bconst int IX_B = (\d+);/.exec(fsSrc);
   if (!b) return '';
   const on = (d) => new RegExp(`^#define ${d}\\b`, 'm').test(fsSrc);
-  return [on('IX_CARRY') && 'carry', on('IX_STAGED') && 'staged', on('IX_NR_PASS') && 'nr', `B${b[1]}`].filter(Boolean).join(',');
+  return [on('IX_CARRY') && 'carry', on('IX_STAGED') && 'staged', on('IX_WHOLE') && 'whole', on('IX_NR_PASS') && 'nr', `B${b[1]}`].filter(Boolean).join(',');
 }
 // the scene a step belongs to: a formula or an example (its label before the first ': ')
 const sceneOf = (step) => step.split(': ')[0];

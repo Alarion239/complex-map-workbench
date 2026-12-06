@@ -6,7 +6,7 @@
 // dragging a parameter or a branch cut never forces a recompile.
 // glsl`…`: a template of GLSL source (#2037). At run time it is the template as written, its strings joined with the
 // values between them as an untagged template joins them; the tag marks its text as GLSL for the published build, whose
-// strip (tools/strip_js.js) drops each line's `//` comment from it (GLSL has no strings: every `//` there starts a
+// strip (tools/strip_js.js) drops each line's `//` comment and indentation (GLSL has no strings: each `//` starts a
 // comment), keeping each line, so a shader's compile errors keep their line numbers. src/gl/ takes it from here
 const glsl = (s, ...v) => {
   let t = s[0];
@@ -297,7 +297,12 @@ vec2 cx_mobpathu(vec2 u, float t, bool inv, vec4 p0, vec4 p1, vec4 p2, vec4 p3, 
 
   // Natural paths (funcs.js): the small-argument series of the odd functions (a (1 + c3 a^2 + ... + c13 a^12) for
   // |a| < 0.1, as Funcs' serS) and log(1 + v) (8 terms for |v| < 0.1, float32 accurate), so the first frames of a
-  // zoom path (t ~ 1e-5) do not cancel
+  // zoom path (t ~ 1e-5) do not cancel; and on them cosh(p + e) - √2 and arcosh(√2 + d) - p, p = arsinh 1 (NatPaths'
+  // coshm and acoshm), cosh's and arcosh's zoom paths and the inverse pass's COSHM and ACOSHM.
+  // cx_<name>S(a) is the series below |a| = 0.1 and the built-in function from there. The series of BARE are also
+  // functions of their own, cx_<name>P(a), for the inverse walk's ix_asin and ix_atan0: those test |a| < 0.1 themselves
+  // and have their own forms above it, and a call of cx_<name>S there would inline the built-in function too, dead code
+  // that Direct3D's compiler still compiles
   function natLib() {
     const lit = (x) => { const v = String(Math.fround(x)); return /[.eE]/.test(v) ? v.replace(/e\+?/, 'e') : v + '.0'; };
     const SER = {
@@ -310,15 +315,20 @@ vec2 cx_mobpathu(vec2 u, float t, bool inv, vec4 p0, vec4 p1, vec4 p2, vec4 p3, 
       atan: ['catan', [-1 / 3, 1 / 5, -1 / 7, 1 / 9, -1 / 11, 1 / 13]],
       atanh: ['catanh', [1 / 3, 1 / 5, 1 / 7, 1 / 9, 1 / 11, 1 / 13]],
     };
+    const BARE = ['asin', 'atan'];
     let out = '';
     for (const [nm, [bi, c]] of Object.entries(SER)) {
-      out += `vec2 cx_${nm}S(vec2 a) {\n  if (dot(a, a) >= 0.01) return ${bi}(a);\n  vec2 a2 = cmul(a, a);\n  vec2 s = vec2(${lit(c[5])}, 0.0);\n`;
-      for (let i = 4; i >= 0; i--) out += `  s = vec2(${lit(c[i])}, 0.0) + cmul(a2, s);\n`;
-      out += '  return a + cmul(a, cmul(a2, s));\n}\n';
+      const series = `  vec2 a2 = cmul(a, a);\n  vec2 s = vec2(${lit(c[5])}, 0.0);\n${[4, 3, 2, 1, 0].map((i) => `  s = vec2(${lit(c[i])}, 0.0) + cmul(a2, s);\n`).join('')}  return a + cmul(a, cmul(a2, s));\n`;
+      const guarded = `vec2 cx_${nm}S(vec2 a) {\n  if (dot(a, a) >= 0.01) return ${bi}(a);\n`;
+      out += BARE.includes(nm) ? `vec2 cx_${nm}P(vec2 a) {\n${series}}\n${guarded}  return cx_${nm}P(a);\n}\n` : `${guarded}${series}}\n`;
     }
     out += 'vec2 cx_log1p(vec2 v) {\n  if (dot(v, v) >= 0.01) return clog(vec2(1.0, 0.0) + v, CX_PI, 0.0);\n  vec2 s = vec2(-0.125, 0.0);\n';
     for (let k = 7; k >= 1; k--) out += `  s = vec2(${lit((k % 2 ? 1 : -1) / k)}, 0.0) + cmul(v, s);\n`;
     out += '  return cmul(v, s);\n}\n';
+    const P = `vec2(${lit(Math.asinh(1))}, 0.0)`, Q = `vec2(${lit(Math.SQRT2)}, 0.0)`, Q1 = lit(1 / (1 + Math.SQRT2));
+    out += `vec2 cx_coshm(vec2 e) {\n  vec2 h = 0.5 * e;\n  return 2.0 * cmul(csinh(${P} + h), cx_sinhS(h));\n}\n`;
+    out += `vec2 cx_acoshm(vec2 d) {\n  vec2 x = ${Q} + d, s = cmul(csqrtp(x - vec2(1.0, 0.0)), csqrtp(x + vec2(1.0, 0.0))), den = s + vec2(1.0, 0.0);
+  return cx_log1p(cx_abs(den) > 1e-3 ? cmul(d, vec2(1.0, 0.0) + cdiv(x + ${Q}, den)) * ${Q1} : (x + s) * ${Q1} - vec2(1.0, 0.0));\n}\n`;
     return out;
   }
 
@@ -375,7 +385,7 @@ vec2 cx_mobpathu(vec2 u, float t, bool inv, vec4 p0, vec4 p1, vec4 p2, vec4 p3, 
 
   // The uniform vectors the programs that embed uChain take besides it: the most over every chain program's vertex and
   // fragment source, one vector per scalar or vecN, mat3 three, mat4 four, an array its length times that, samplers none
-  // (glchain_slot_cap_cmd.js counts them from the sources and asserts this value).
+  // (glchain_slot_cap_cmd.js counts them from the sources and asserts this value: the most is regionPKZ's fragment stage).
   const OTHER_UNIFORM_VECS = 86;
   // WebGL2's guaranteed minimum of the fragment and the vertex uniform vectors (224, 256): the limit when the page has no GL
   const SPEC_UNIFORM_VECS = 224;
@@ -1115,29 +1125,14 @@ vec2 cx_binom(vec2 a, vec2 b) {
     switch (nat.kind) {
       case 'zoom': {
         if (ZOOM_GL[nat.fn]) return { h: T0 + ZOOM_GL[nat.fn], write() {} };
-        if (nat.fn === 'cosh') {
-          return {
-            h: `${T0}const float P = ${flt(ASH1)}, Q = ${flt(SQ2)};
-  vec2 h = (z - vec2(P, 0.0)) * (0.5 * t);
-  return cmul(csinh(vec2(P, 0.0) + h), cx_sinhS(h)) * (2.0 / t) + vec2((1.0 - t) * P + t * Q, 0.0);`,
-            write() {},
-          };
-        }
-        if (nat.fn === 'arcosh') {
-          return {
-            h: `${T0}const float P = ${flt(ASH1)}, Q = ${flt(SQ2)};
-  vec2 d = (z - vec2(Q, 0.0)) * t, x = vec2(Q, 0.0) + d;
-  vec2 s = cmul(csqrtp(x - vec2(1.0, 0.0)), csqrtp(x + vec2(1.0, 0.0)));
-  vec2 den = s + vec2(1.0, 0.0);
-  vec2 v = cx_abs(den) > 1e-3 ? cmul(d, vec2(1.0, 0.0) + cdiv(x + vec2(Q, 0.0), den)) * (1.0 / (1.0 + Q)) : (x + s) * (1.0 / (1.0 + Q)) - vec2(1.0, 0.0);
-  return cx_log1p(v) / t + vec2((1.0 - t) * Q + t * P, 0.0);`,
-            write() {},
-          };
+        if (nat.fn === 'cosh' || nat.fn === 'arcosh') {
+          const [c, e, f] = nat.fn === 'cosh' ? [ASH1, SQ2, 'cx_coshm'] : [SQ2, ASH1, 'cx_acoshm'];
+          return { h: `${T0}return ${f}((z - vec2(${flt(c)}, 0.0)) * t) / t + vec2((1.0 - t) * ${flt(c)} + t * ${flt(e)}, 0.0);`, write() {} };
         }
         return null;
       }
       case 'jouk': {
-        // inside the unit disk the branch arg Cz in (pi/2, 3pi/2): tanh((1 + t) artanh z - i pi t/2) (Funcs joukHom);
+        // inside the unit disc the branch arg Cz in (pi/2, 3pi/2): tanh((1 + t) artanh z - i pi t/2) (Funcs joukHom);
         // c J (nat.scaled): times c^t, lc = log c a uniform
         const J = (c) => `vec2 J = dot(${c}, ${c}) < 1.0 ? cx_tanhS(cx_atanhS(z) * (1.0 + t) - vec2(0.0, CX_HALF_PI * t))`
           + ' : cinv(cx_tanhS(cx_atanhS(cinv(z)) * (1.0 + t)));';
@@ -1163,22 +1158,13 @@ vec2 cx_binom(vec2 a, vec2 b) {
           write(put, b) { const d = Funcs.natData(b); putC(put, c, d ? d.c : C(0, 0)); putC(put, la, d ? d.la : C(0, 0)); put(n.c, d ? d.n : 1, 0); },
         };
       }
-      // any other analytic formula: f inlined at p + t(z - p) (Funcs genericZoomNat); below t0 (>= 1e-3) the blend
-      // z + (t/t0)(H_t0(z) - z), as the CPU
-      case 'gzoom': {
-        const p = A.cell(), fp = A.cell(), ll = A.cell(), g = A.cell();
-        // (one call of f, at the point below t0 too and at t = 1, where the path is f(z) itself: FXC
-        // inlines every call, and a formula's f can be tens of KB; the values are H(max(t, t0)))
-        return {
-          own1: true, h: `${T0}float t0 = ${g.x}, tt = t == 1.0 ? 1.0 : max(t, t0);\n  vec2 fa = ${P}_f(t == 1.0 ? z : ${p.v} + (z - ${p.v}) * tt);\n  if (t == 1.0) return fa;\n  vec2 h = ${p.v} * (1.0 - tt) + ${fp.v} * tt + cmul(cexp(${ll.v} * (tt - 1.0)), fa - ${fp.v}) / tt;\n  return t < t0 ? z + (h - z) * (t / t0) : h;`,
-          write(put, b) { const d = Funcs.natData(b); for (const [cell, k] of [[p, 'p'], [fp, 'fp'], [ll, 'll']]) putC(put, cell, d ? d[k] : C(0, 0)); put(g.c, d && d.t0 ? d.t0 : 1e-3, 0); },
-        };
-      }
+      // any other analytic formula: f inlined at p + t(z - p), near p its series (GLSLRev.gzoomPlan)
+      case 'gzoom': return GLSLRev.gzoomPlan(P, A, T0, gzGiven < gzMax ? (gzGiven++, Funcs.GZ_NEAR) : 0, Funcs.natData);
       case 'ijouk': {
         const sg = extra.sg;
         return { h: `${T0}return cinv(cx_tanhS(cx_atanhS(cinv(z)) * (1.0 - 0.5 * t) - vec2(0.0, ${sg.x} < 0.0 ? CX_HALF_PI * t : 0.0)));`, write() {} };
       }
-      case 'exp': return { h: 'if (t < 1e-6) return z;\n  return cx_expm1(z * t) * (1.0 / t) + vec2(t, 0.0);', write() {} };
+      case 'exp': return { h: `if (t < ${glf(Funcs.EXP_T0)}) return z;\n  return cx_expm1(z * t) * (1.0 / t) + vec2(t, 0.0);`, write() {} };
       case 'log': {
         const c = extra.cut;
         return {
@@ -1361,11 +1347,12 @@ vec2 cx_binom(vec2 a, vec2 b) {
       }
       case 'powa': {
         const cut = A.cell(), al = A.cell(), path = pathSlots(A);
-        // a real exponent a < 0 glides in two phases (NatPaths.powaHom): the Möbius path's mode is set only then
+        // an exponent a with Re a < 0 glides in two phases (NatPaths.powaHom): z^(1 + (-a - 1) 2t), then the Möbius arc on
+        // z^-a; the Möbius path's mode is set only then
         return {
           sig: [type], f: `return cpow(z, ${al.v}, ${cut.x}, ${cut.y});`,
           h: `bool two = ${path.p0}.x > 0.5;
-  vec2 e = two ? vec2(t < 0.5 ? 1.0 + (-${al.x} - 1.0) * (2.0 * t) : -${al.x}, 0.0) : vec2(1.0 + (${al.x} - 1.0) * t, ${al.y} * t);
+  vec2 e = two ? (t < 0.5 ? vec2(1.0, 0.0) + (-${al.v} - vec2(1.0, 0.0)) * (2.0 * t) : -${al.v}) : vec2(1.0 + (${al.x} - 1.0) * t, ${al.y} * t);
   vec2 w = cpow(z, e, ${cut.x}, ${cut.y});
   return two && t >= 0.5 ? ${path.call('w', '2.0 * t - 1.0')} : w;`,
           write(put) { put(cut.c, v.cut * DEG, v.k); putC(put, al, v.alpha); path.write(put, Funcs.twoPhaseNeg(v.alpha) ? mobPathData(Funcs.NEG_INV) : null); },
@@ -1374,7 +1361,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
       case 'exp':
         return {
           sig: [type], f: 'return cexp(z);',
-          h: 'if (t < 1e-6) return z;\n  return cx_expm1(z * t) * (1.0 / t) + vec2(t, 0.0);', write() {},
+          h: `if (t < ${glf(Funcs.EXP_T0)}) return z;\n  return cx_expm1(z * t) * (1.0 / t) + vec2(t, 0.0);`, write() {},
         };
       case 'log': {
         const cut = A.cell();
@@ -1806,7 +1793,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
       // the step's path at 0 < t < 1 on the same sheet and local cut (the deformation's sheets, Funcs' homPair): z^e
       // with e = 1 + (alpha - 1)t, log through cxs0_lh (P_h of the step, on (th, s))
       const g = type === 'root' ? (x) => `cpowr(${x}, e, th, s)` : type === 'powa' ? (x) => `cpow(${x}, e, th, s)` : (x) => `cxs0_lh(${x}, th, s, u)`;
-      const ge = type === 'root' ? (t) => `float e = 1.0 + (${al.x} - 1.0) * ${t};` : type === 'powa' ? (t) => `bool two = ${path.p0}.x > 0.5; vec2 e = two ? vec2(${t} < 0.5 ? 1.0 + (-${al.x} - 1.0) * (2.0 * ${t}) : -${al.x}, 0.0) : vec2(1.0 + (${al.x} - 1.0) * ${t}, ${al.y} * ${t});` : (t) => `float u = 1.0 - ${t};`;
+      const ge = type === 'root' ? (t) => `float e = 1.0 + (${al.x} - 1.0) * ${t};` : type === 'powa' ? (t) => `bool two = ${path.p0}.x > 0.5; vec2 e = two ? (${t} < 0.5 ? vec2(1.0, 0.0) + (-${al.v} - vec2(1.0, 0.0)) * (2.0 * ${t}) : -${al.v}) : vec2(1.0 + (${al.x} - 1.0) * ${t}, ${al.y} * ${t});` : (t) => `float u = 1.0 - ${t};`;
       // the sheet numbered from the step's own cut and branch (Funcs' sheetOff): rc.y = its cut
       // + 2 pi k, the digit shifted by floor((rc.y - arg c0) / 2 pi), c0 the input at the cell centre (0 by default)
       const kk = type === 'root' ? (((v.k | 0) % n) + n) % n : v.k | 0, Th = (v.cut ?? 180) * Math.PI / 180 + 2 * Math.PI * kk;
@@ -1883,8 +1870,16 @@ vec2 cx_binom(vec2 a, vec2 b) {
   const flt = (x) => { const s = String(Math.fround(x)); return /[.eE]/.test(s) ? s.replace(/e\+?/, 'e') : s + '.0'; };
 
   // vecs: the GPU's smaller uniform-vector limit, by default the one setUniformVecs gave
+  // A chain over the cap with the generic zooms' series at p (GLSLRev.gzoomPlan) is built with them for as many of its
+  // gzoom steps as fit, in chain order (gzMax), the others taking the quotient as with no series: each retry drops the
+  // series the slots over the cap need (GZ_NEAR / 2 slots each), and checks; over the cap with none given, it is refused
+  let gzGiven = 0, gzMax = Infinity;
   function build(steps, built, vecs = uniformVecs) {
+    for (let m = Infinity, d = 1; ; m = Math.max(0, Math.min(m, gzGiven) - d)) try { return buildWith(steps, built, vecs, m); } catch (e) { if (!e.gzCap) throw e; d = Math.max(1, Math.ceil(e.over / (Funcs.GZ_NEAR / 2))); }
+  }
+  function buildWith(steps, built, vecs, gzNear) {
     const A = makeAlloc();
+    gzGiven = 0; gzMax = gzNear;
     const sigs = [], plans = [];
     steps.forEach((st, k) => {
       const b = built[k];
@@ -1932,7 +1927,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
 
     const slots = A.slots;
     const cap = maxChainSlots(vecs);
-    if (slots > cap) throw new Error(`GLChain: ${slots} uniform slots exceed the cap of ${cap}`);
+    if (slots > cap) throw Object.assign(new Error(`GLChain: ${slots} uniform slots exceed the cap of ${cap}`), { gzCap: gzGiven > 0, over: slots - cap });
     let src = `uniform vec4 uChain[${slots}];\nuniform highp int uSheetW;\n`;
     for (const { P, plan } of maps) {
       if (plan.pre) src += plan.pre;
@@ -2158,7 +2153,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
     const onOff = steps.map((st) => (st ? { on: st.on !== false } : null));
     let inverse, terms;
     return {
-      key: JSON.stringify(['glc1', sigs]),
+      key: JSON.stringify(gzNear === Infinity ? ['glc1', sigs] : ['glc1', sigs, gzNear]),
       // step k's finite sums: the most terms one takes past SER_GPU_FINITE, at [k − 1] (0 within it, or no such sum),
       // counted at these values once, as values() writes them: a draw through such a step has no value there
       get stepTerms() { return terms || (terms = plans.map((p) => (p && p.plan.terms ? p.plan.terms() : 0))); },
@@ -2267,7 +2262,9 @@ vec2 cx_binom(vec2 a, vec2 b) {
   //   ops     [{kind, step, node, j, cell}]: j = op index in forward order, cell = first uInv slot
   //   nOps, slots, fill(out): the op parameters into a Float32Array of 4 slots floats (own allocator, independent
   //           of the forward uChain layout, so an eligibility flip never shifts forward cells)
-  // ok false (with reason) when the chain has no inverse program: Inverse missing, or more than OPS_MAX ops.
+  //   rev     the table of its REV op (a Reversion table, which the GL part binds as two textures), or null
+  // ok false (with reason) when the chain has no inverse program: Inverse missing, more than OPS_MAX ops, or REV ops
+  // of two tables.
   // The CPU twin of every function here is src/inverse.js (op table 3.2, enumerate 3.5); test/glsl_inverse_test.js
   // compares them leaf by leaf.
   // =================================================================================================================
@@ -2338,22 +2335,26 @@ vec2 ix_sqrt1m(vec2 w) {
   if (m > 1e3) { vec2 v = w / m; return m * csqrtp(vec2(1.0 / (m * m), 0.0) - cmul(v, v)); }   // sqrt(c x) = sqrt(c) sqrt(x), c > 0
   return csqrtp(vec2(1.0, 0.0) - cmul(w, w));
 }
-vec2 ix_asin(vec2 w) {
-  vec2 s = ix_sqrt1m(w), iw = vec2(-w.y, w.x);
+vec2 ix_asin(vec2 w, vec2 s) {   // (s = ix_sqrt1m(w), which the caller computes for the derivative too)
+  // (|w| < 0.1: the odd series, cx_asinP: log(iw + s) is log(1 + small) there, which in float32 keeps only the digits of
+  // 1 + iw, and a zoom path's first frames divide it by t ~ 1e-5, into cells of the pane (#2857))
+  if (dot(w, w) < 0.01) return cx_asinP(w);
+  vec2 iw = vec2(-w.y, w.x);
   vec2 t1 = iw + s, t2 = s - iw;
   vec2 l = cx_abs(t1) >= cx_abs(t2) ? clog(t1, CX_PI, 0.0) : -clog(t2, CX_PI, 0.0);
   return vec2(l.y, -l.x);
 }
-vec2 ix_asinh(vec2 w) { vec2 s = ix_asin(vec2(-w.y, w.x)); return vec2(s.y, -s.x); }
+vec2 ix_asinh(vec2 w, vec2 s) { vec2 a = ix_asin(vec2(-w.y, w.x), s); return vec2(a.y, -a.x); }   // (s = ix_sqrt1m(iw))
 vec2 ix_atan0(vec2 v) {
+  if (dot(v, v) < 0.01) return cx_atanP(v);   // (|v| < 0.1: the odd series, for the same reason as ix_asin's)
   vec2 iv = vec2(-v.y, v.x);
   vec2 d = clog(vec2(1.0, 0.0) - iv, CX_PI, 0.0) - clog(vec2(1.0, 0.0) + iv, CX_PI, 0.0);
   return vec2(-0.5 * d.y, 0.5 * d.x);
 }
 vec2 ix_atan(vec2 w) {
-  if (!(cx_abs(w) > 1.0)) return ix_atan0(w);
-  vec2 t = ix_atan0(cinv(w));
-  return vec2((w.x < 0.0 ? -CX_HALF_PI : CX_HALF_PI) - t.x, -t.y);
+  bool far = cx_abs(w) > 1.0;
+  vec2 t = ix_atan0(far ? cinv(w) : w);   // (one call, on w or on 1/w, so that ix_atan0 is inlined once)
+  return far ? vec2((w.x < 0.0 ? -CX_HALF_PI : CX_HALF_PI) - t.x, -t.y) : t;
 }
 vec2 ix_atanh(vec2 w) { vec2 t = ix_atan(vec2(-w.y, w.x)); return vec2(t.y, -t.x); }
 const vec2 IX_NOLG = vec2(0.0);
@@ -2381,7 +2382,8 @@ void ixAncTan(vec2 w) {
 `;
   // ops of the op table (SPEC 3.2) by structure: single-valued, finite families (with the static base bound) and
   // additive families (bases per point); ROOTPOW is a log family (its int mode scans one member)
-  const IX_SLOTS = { AFF: 1, MOB: 3, NEWT: 1, IPOW: 1, ROOTPOW: 2, EXPC: 1, LOG: 1, IJOUK: 1, QUAD: 2, RAT2: 3, RAT3: 4, RAT4: 6, REPT: 9 };
+  // (REV: GLSLRev.SLOTS, a series-reversion table's three cells)
+  const IX_SLOTS = { AFF: 1, MOB: 3, NEWT: 1, IPOW: 1, ROOTPOW: 2, EXPC: 1, LOG: 1, IJOUK: 1, QUAD: 2, RAT2: 3, RAT3: 4, RAT4: 6, REPT: 9, REV: 3, BLEND: 2 };
   // a NEWT op's member hits w within NEWT_HIT_F (1 + |w|)
   const NEWT_HIT_F = '1e-3';
   // the bound the DH / Böttcher orbit's early stop certifies on H, relative to 1 + |H|; a NEWT op whose step stops
@@ -2389,9 +2391,10 @@ void ixAncTan(vec2 w) {
   const DH_STOP_TOL = +NEWT_HIT_F / 16;
   const IX_FIN = { IPOW: 16, JOUK: 2, NEWT: 2, QUAD: 2, RAT2: 2, RAT3: 3, RAT4: 4 };
   // RAT5 ... RAT<NEWT_POLY_MAX> (rational maps by Aberth's roots, ratAberthFns): n roots; P's and Q's n + 1 coefficients,
-  // two to a cell. Added by buildInverse (ixRatTables), once Inverse is loaded
+  // two to a cell; and REV, a series-reversion table's preimages (Inverse.REV_MEMBERS). Added by buildInverse
+  // (ixRatTables), once Inverse is loaded
   const ratDeg = (kind) => Inverse.ratDeg(kind);
-  const ixRatTables = () => { for (let n = 5; n <= Inverse.NEWT_POLY_MAX; n++) { IX_SLOTS[`RAT${n}`] = 2 * Math.ceil((n + 1) / 2); IX_FIN[`RAT${n}`] = n; } };
+  const ixRatTables = () => { for (let n = 5; n <= Inverse.NEWT_POLY_MAX; n++) { IX_SLOTS[`RAT${n}`] = 2 * Math.ceil((n + 1) / 2); IX_FIN[`RAT${n}`] = n; } IX_FIN.REV = Inverse.REV_MEMBERS; };
   // a NEWT op's seeding ops (its step's own exact ops, InvOps.opNewt's back) and their member counts, or null
   const newtBack = (o) => {
     const back = o.op && o.op.p && o.op.p.back, n = back && Inverse.newtSeedCounts(back);
@@ -2403,13 +2406,16 @@ void ixAncTan(vec2 w) {
   // cells follow the op's t: (p, res), (reg)
   const newtPole = (o) => (o.kind === 'NEWT' && o.op && o.op.p && o.op.p.pole) || null;
   const IX_NEWT_POLE_CELLS = 2;
-  // uInv cells of op o: a NEWT op's t, then its seeding ops' cells in turn, or a polynomial one's coefficients two to a cell,
-  // or its pole's
+  // the cell of a polynomial NEWT op of degree D at cell c that holds its zoom certificate (InvOps.opNewt's cert, after
+  // its coefficients): (p, Rw, Rz), Rw -1 where it has none
+  const newtCertCell = (c, D) => c + IX_SLOTS.NEWT + Math.ceil((D + 1) / 2);
+  // uInv cells of op o: a NEWT op's t, then its seeding ops' cells in turn, or a polynomial one's coefficients two to a cell
+  // and its certificate, or its pole's
   const ixSlots = (o) => {
     const D = newtDeg(o);
-    if (D) return IX_SLOTS.NEWT + Math.ceil((D + 1) / 2);
+    if (D) return newtCertCell(0, D) + 1;
     const bk = o.kind === 'NEWT' && newtBack(o);
-    return (IX_SLOTS[o.kind] || 0) + (bk ? bk.ops.reduce((a, q) => a + (IX_SLOTS[q.kind] || 0), 0) : 0) + (newtPole(o) ? IX_NEWT_POLE_CELLS : 0);
+    return (IX_SLOTS[o.kind] || 0) + (bk ? bk.ops.reduce((a, q) => a + (IX_SLOTS[q.kind] || 0), 0) : 0) + (newtPole(o) ? IX_NEWT_POLE_CELLS : 0) + GLSLRoots.zcCells(o);
   };
   // the member loop's bound of a finite family op: a seeded NEWT op has 1 + seeds members, an unseeded one 2 + the ladder's, a polynomial one its degree
   const ixFinMax = (o) => {
@@ -2418,7 +2424,7 @@ void ixAncTan(vec2 w) {
     const bk = o.kind === 'NEWT' && newtBack(o);
     return bk ? 1 + bk.seeds : o.kind === 'NEWT' ? 2 + Inverse.NEWT_LADDER.length : IX_FIN[o.kind];
   };
-  const IX_ADD = { EXP: 1, EXPC: 1, SIN: 2, COS: 2, TAN: 1, SINH: 2, COSH: 2, TANH: 1 };
+  const IX_ADD = { EXP: 1, EXPM1: 1, EXPC: 1, SIN: 2, COS: 2, TAN: 1, SINH: 2, COSH: 2, COSHM: 2, TANH: 1 };
   // the NEWT roots pass's mark of a target entry with no root
   const IX_NR_NONE = '3.0e38';
   // (GLSL literals of the Newton passes: a coordinate below NEWT_FINITE is a root; NEWT_NO_LEVEL is the level of an op's
@@ -2430,18 +2436,17 @@ void ixAncTan(vec2 w) {
   // stage n = k); AT, one step at t; BACK, the walk back from t = 1 (the step at 1 - (1 - t) k / kb for stage n = k);
   // RAY, the external ray's landing; LAD and POL, up to NEWT_LAD and NEWT_POL steps at t that end when a step moves u by at
   // most NEWT_STEP_TOL (1 + |u|); DEFL, NEWT_DEF steps at t deflated by the root dz; HIT, the hit test; CHECK, the hit test
-  // of a stored member 0
-  const NP = { GRID: 0, AT: 1, BACK: 2, RAY: 3, LAD: 4, POL: 5, DEFL: 6, HIT: 7, CHECK: 8 };
-  // the stepper's loop bound: its longest schedule in single steps and hit tests (kit as newtCoreFns'). A member 0 whose
-  // stored root misses: CHECK, GRID's NEWT_K stages, AT, POL, HIT; LAD, POL, HIT; DEFL, HIT; a seed: BACK's at most NEWT_K
-  // stages, POL, HIT, and with the ray that again after RAY's stages ((HALVINGS SUB + 1) NEWT steps at most)
+  // of a stored member 0; DER, H_t' at a member
+  const NP = { GRID: 0, AT: 1, BACK: 2, RAY: 3, LAD: 4, POL: 5, DEFL: 6, HIT: 7, CHECK: 8, DER: 9 };
+  // the stepper's longest schedule in single steps and hit tests (kit as newtCoreFns'). A member 0 whose stored root
+  // misses: CHECK, GRID's NEWT_K stages, AT, POL, HIT; LAD, POL, HIT; DEFL, HIT; a seed: BACK's at most NEWT_K stages,
+  // POL, HIT, and with the ray that again after RAY's stages ((HALVINGS SUB + 1) NEWT steps at most)
   const newtRunMax = (kit, { NEWT_K: K, NEWT_POL: POL, NEWT_LAD: LAD, NEWT_DEF: DEF, NEWT_RAY: RAY } = Inverse) => Math.max(POL + 1,
     kit.walk ? 1 + K + 1 + POL + 1 : 0, kit.lad ? LAD + POL + 1 : 0, kit.defl ? DEF + 1 : 0, kit.back ? (K + POL + 1) * (kit.ray ? 2 : 1) + (kit.ray ? (RAY.SUB * RAY.HALVINGS + 1) * RAY.NEWT : 0) : 0);
-  // GLSL of a NEWT op's Newton kit, prefix P, homotopy H (H(u, t): GLSL of H_t(u)): _d, H_t' by a central
-  // difference; _hit, H_t(u) is w; _fd, H_t' by a forward difference that reuses hu = H_t(u); _step, one Newton step,
-  // InvOps.opNewt's full step with _fd's derivative (kit.defl: or, when dfl, the step deflated by the root dz, g = H_t' /
-  // (H_t - w) - 1 / (u - dz), u -= 1 / g); _run, every Newton step and hit test of a member in one loop, so that a program
-  // reaches _step, and H, from one place (a shader compiler inlines every call, and each call site is a copy of H): from u,
+  // GLSL of a NEWT op's Newton kit, prefix P, homotopy H (H(u, t): GLSL of H_t(u)): _step, one Newton step from hu =
+  // H_t(u) and d = H_t'(u), InvOps.opNewt's full step (kit.defl: or, when dfl, the step deflated by the root dz, g = d /
+  // (hu - w) - 1 / (u - dz), u -= 1 / g); _run, every evaluation of H the kit makes for a member, from one call site of H
+  // in its loop, one evaluation a pass (a shader compiler inlines every call, and each call site is a copy of H): from u,
   // the schedule of phases (NP) that starts at phase ph, stage or step n, and ends with the hit test at t, whose result it
   // returns (false as soon as a step fails):
   //   GRID from stage n (member 0's walk: the stages k / NEWT_K up to k0 = floor(NEWT_K t), ug the root at k0,
@@ -2449,25 +2454,29 @@ void ixAncTan(vec2 w) {
   //   CHECK (kit.check: u is a stored member 0, true when it hits w), else GRID from stage 1 from w, AT, POL, HIT;
   //   BACK (kit.back: a seed walked back from 1 to t in kb stages), POL, HIT; with kit.ray, a seed whose walk misses is
   //     landed on a root of H_1 = w by the external ray (RAY) and walked back again: BACK, POL, HIT;
-  //   LAD (kit.lad: a seed landed at t), POL, HIT; DEFL (kit.defl), HIT; POL, HIT.
+  //   LAD (kit.lad: a seed landed at t), POL, HIT; DEFL (kit.defl), HIT; POL, HIT;
+  //   DER (kit.der: u a member): H_t'(u) in du, then true.
+  // A step takes two passes, H_t(u) and then H_t(u + h) for H_t' by a forward difference over h = 1e-3 (1 + |u|); a hit
+  // test one, H_t(u) within NEWT_HIT_F (1 + |w|) of w at a finite u; DER two, H_t(u + h) and H_t(u - h) for a central
+  // difference. The loop's bound is one no compiler can know (uNoUnroll), so it stays one loop with one copy of H.
+  // kit.lone (a polynomial op, whose H is its own polynomial): _d, H_t' as DER takes it, and _hit, the hit test, are
+  // functions of their own, for callers outside _run.
   // RAY: newtRayStages' stages, from |w| = R (where the seed is the identity's) the target w_s keeping w's argument and its
   // potential log|w_s| falling from log R to log|w| (the last stage exactly log|w|), NEWT_RAY.NEWT steps at t = 1 each, a
   // stage failing when its last step moves u by more than NEWT_RAY.TOL (1 + |u|).
   // _step stays a function called from _run's loop, not written out in it: written out, the compiled step's float results
   // differ in the last bits (lavapipe), and the kit's output is pinned bit for bit (ci/newt_ab.js).
   // HD (a step that writes H' with H, Inverse's dual op: HD(u, t, d, tl), GLSL of H_t(u) setting d = H_t'(u) and tl, the
-  // bound on the error its orbit's early stop left in H, 0 for a full orbit): _d is that d, _step takes it instead of _fd
-  // (one evaluation of H a step), and _hit adds tl to the distance, so a hit certifies |H - w| <= NEWT_HIT_F (1 + |w|) for
-  // the full orbit
+  // bound on the error its orbit's early stop left in H, 0 for a full orbit): one pass for each, d the step's and DER's
+  // derivative, and the hit test adds tl to the distance, so a hit certifies |H - w| <= NEWT_HIT_F (1 + |w|) for the full
+  // orbit
   const newtCoreFns = (P, H, HD, kit) => {
     const { NEWT_K: K, NEWT_RAY: RAY } = Inverse;
     const tk = (kit.walk ? `ph == ${NP.GRID} ? float(n) / ${K}.0 : ` : '') + (kit.back ? `ph == ${NP.BACK} ? 1.0 - (1.0 - t) * float(n) / float(kb) : ` : '') + (kit.ray ? `ph == ${NP.RAY} ? 1.0 : ` : '') + 't';
-    return `vec2 ${P}_d(vec2 u, float t) { ${HD ? `vec2 d; float tl; ${HD('u', 't', 'd', 'tl')}; return d;` : `float h = 1e-3 * (1.0 + cx_abs(u)); return (${H('u + vec2(h, 0.0)', 't')} - ${H('u - vec2(h, 0.0)', 't')}) / (2.0 * h);`} }
-bool ${P}_hit(vec2 u, vec2 w, float t) { ${HD ? `vec2 d, h; float tl; h = ${HD('u', 't', 'd', 'tl')}; return ixFin(u) && cx_abs(h - w) + tl <= ${NEWT_HIT_F} * (1.0 + cx_abs(w));` : `return ixFin(u) && cx_abs(${H('u', 't')} - w) <= ${NEWT_HIT_F} * (1.0 + cx_abs(w));`} }
-${HD ? '' : `vec2 ${P}_fd(vec2 u, vec2 hu, float t) { float h = 1e-3 * (1.0 + cx_abs(u)); return (${H('u + vec2(h, 0.0)', 't')} - hu) / h; }
-`}bool ${P}_step(inout vec2 u, vec2 w, float t${kit.defl ? ', bool dfl, vec2 dz' : ''}) {
-${HD ? `  vec2 d, hu; float tl; hu = ${HD('u', 't', 'd', 'tl')};` : `  vec2 hu = ${H('u', 't')};
-  vec2 d = ${P}_fd(u, hu, t);`}${kit.defl ? `
+    const near = (hu, tl) => `cx_abs(${hu} - w)${tl} <= ${NEWT_HIT_F} * (1.0 + cx_abs(w))`;
+    return `${kit.lone ? `vec2 ${P}_d(vec2 u, float t) { float h = 1e-3 * (1.0 + cx_abs(u)); return (${H('u + vec2(h, 0.0)', 't')} - ${H('u - vec2(h, 0.0)', 't')}) / (2.0 * h); }
+bool ${P}_hit(vec2 u, vec2 w, float t) { return ixFin(u) && ${near(H('u', 't'), '')}; }
+` : ''}bool ${P}_step(inout vec2 u, vec2 w, vec2 hu, vec2 d${kit.defl ? ', bool dfl, vec2 dz' : ''}) {${kit.defl ? `
   if (dfl) {
     vec2 g = cdiv(d, hu - w) - cinv(u - dz);
     if (!(dot(g, g) > 0.0)) return false;
@@ -2478,14 +2487,15 @@ ${HD ? `  vec2 d, hu; float tl; hu = ${HD('u', 't', 'd', 'tl')};` : `  vec2 hu =
   u -= cdiv(hu - w, d);
   return ixFin(u);
 }
-bool ${P}_run(inout vec2 u, vec2 w, float t, int ph, int n, int kb, vec2 dz, out vec2 ug) {
-  ug = vec2(${IX_NR_NONE});
-${kit.walk ? `  int k0 = min(${K}, int(floor(${K}.0 * t)));
+bool ${P}_run(inout vec2 u, vec2 w, float t, int ph, int n, int kb, vec2 dz, out vec2 ug, out vec2 du) {
+  ug = vec2(${IX_NR_NONE}); du = vec2(0.0);
+${HD ? '' : `  int e = 0; float h = 0.0; vec2 h0 = vec2(0.0);
+`}${kit.walk ? `  int k0 = min(${K}, int(floor(${K}.0 * t)));
 ` : ''}${kit.ray ? `  vec2 u0 = u;
   bool again = ph == ${NP.BACK};
   int nr = 0;
   float g0 = ${Math.log(RAY.R)}, gw = 0.0;
-` : ''}  for (int it = 0; it < ${newtRunMax(kit)}; it++) {
+` : ''}  for (int it = 0; it < max(${(HD ? 1 : 2) * newtRunMax(kit)}, uNoUnroll); it++) {
 ${kit.ray ? `    if (ph == ${NP.RAY} && n >= (nr + 1) * ${RAY.NEWT}) { ph = ${NP.BACK}; n = 1; }
 ` : ''}${kit.walk ? `    if (ph == ${NP.GRID} && n > k0) { ug = u; ph = ${NP.AT}; n = 0; }
     if (ph == ${NP.AT} && n > 0) { ph = ${NP.POL}; n = 0; }
@@ -2493,19 +2503,28 @@ ${kit.ray ? `    if (ph == ${NP.RAY} && n >= (nr + 1) * ${RAY.NEWT}) { ph = ${NP
 ` : ''}${kit.lad ? `    if (ph == ${NP.LAD} && n >= ${Inverse.NEWT_LAD}) { ph = ${NP.POL}; n = 0; }
 ` : ''}${kit.defl ? `    if (ph == ${NP.DEFL} && n >= ${Inverse.NEWT_DEF}) ph = ${NP.HIT};
 ` : ''}    if (ph == ${NP.POL} && n >= ${Inverse.NEWT_POL}) ph = ${NP.HIT};
-    if (ph >= ${NP.HIT}) {
-      if (${P}_hit(u, w, t)) return true;
+    float tk = ${tk};
+    bool fin = ph < ${NP.HIT}${kit.der ? ` || ph == ${NP.DER}` : ''} || ixFin(u);
+${HD ? `    vec2 hx = vec2(0.0), d = vec2(0.0); float tl = 0.0;
+    if (fin) hx = ${HD('u', 'tk', 'd', 'tl')};
+${kit.der ? `    if (ph == ${NP.DER}) { du = d; return true; }
+` : ''}` : `    if (e == 0) h = 1e-3 * (1.0 + cx_abs(u));
+    vec2 x = ${kit.der ? `ph == ${NP.DER} ? (e == 0 ? u + vec2(h, 0.0) : u - vec2(h, 0.0)) : ` : ''}e == 0 ? u : u + vec2(h, 0.0), hx = vec2(0.0);
+    if (fin) hx = ${H('x', 'tk')};
+${kit.der ? `    if (ph == ${NP.DER}) { if (e == 0) { h0 = hx; e = 1; continue; } du = (h0 - hx) / (2.0 * h); return true; }
+` : ''}`}    if (ph >= ${NP.HIT}) {
+      if (fin && ${near('hx', HD ? ' + tl' : '')}) return true;
 ${kit.check ? `      if (ph == ${NP.CHECK}) { u = w; ph = ${NP.GRID}; n = 1; continue; }
-` : ''}    } else {
-      float tk = ${tk};
-${kit.ray ? `      vec2 wt = w;
+` : ''}    } else${HD ? '' : ' if (e == 0) { h0 = hx; e = 1; continue; } else'} {
+${HD ? '' : `      e = 0;
+`}${kit.ray ? `      vec2 wt = w;
       if (ph == ${NP.RAY}) {
         int s = n / ${RAY.NEWT};
         float g = s >= nr ? gw : max(g0 * exp2(-float(s) / ${Math.max(1, RAY.SUB)}.0), gw);
         wt = w * (exp(g) / cx_abs(w));
       }
 ` : ''}      vec2 p = u;
-      bool good = ${P}_step(u, ${kit.ray ? 'wt' : 'w'}, tk${kit.defl ? `, ph == ${NP.DEFL}, dz` : ''});
+      bool good = ${P}_step(u, ${kit.ray ? 'wt' : 'w'}, ${HD ? 'hx, d' : 'h0, (hx - h0) / h'}${kit.defl ? `, ph == ${NP.DEFL}, dz` : ''});
 ${kit.ray ? `      if (good && ph == ${NP.RAY} && n % ${RAY.NEWT} == ${RAY.NEWT - 1} && !(cx_abs(u - p) <= ${RAY.TOL} * (1.0 + cx_abs(u)))) good = false;
 ` : ''}      if (good) {
         n++;
@@ -2544,19 +2563,38 @@ ${ind}  ph = ${NP.CHECK};
 ${ind}}
 #endif
 ` : ''}`;
-  // GLSL that drops member m (v, okv) when it equals a kept earlier member of the op's _r, _k (within NEWT_DEDUPE), then
-  // stores it
-  const newtKeep = (P, NB) => `    for (int j = 0; j < ${NB}; j++) { if (j >= m) break; if (okv && ${P}_k[j] && cx_abs(v - ${P}_r[j]) <= ${NEWT_DEDUPE} * (1.0 + cx_abs(${P}_r[j]))) okv = false; }
+  // GLSL that ends _roots' member loop after its derivative pass (newtDerStart), else drops member m (v, okv) when it
+  // equals a kept earlier member of the op's _r, _k (within NEWT_DEDUPE), then stores it
+  const newtKeep = (P, NB) => `    if (m == ${NB}) break;
+    for (int j = 0; j < ${NB}; j++) { if (j >= m) break; if (okv && ${P}_k[j] && cx_abs(v - ${P}_r[j]) <= ${NEWT_DEDUPE} * (1.0 + cx_abs(${P}_r[j]))) okv = false; }
     ${P}_r[m] = v; ${P}_k[m] = okv;
+`;
+  // GLSL of _roots' head (fresh: w is not the one whose members _r, _k hold, so the member loop runs them from m = 0)
+  // and of the member loop's last pass (m == NB, after the members: through _run's DER, H_t' in du at member b where
+  // b >= 0 and the member is kept, which _roots returns), so H keeps one call site
+  const newtRootsHead = (P) => `vec2 ${P}_roots(vec2 w, float t, int b) {
+  bool fresh = !(${P}_has && ${P}_w == w);
+  ${P}_has = true; ${P}_w = w; vec2 du = vec2(0.0);
+`;
+  const newtDerStart = (P, NB) => `    if (m == ${NB}) { if (b < 0 || !${P}_k[b]) break; v = ${P}_r[b]; okv = true; ph = ${NP.DER}; n = 0; } else `;
+  // GLSL of the member count and the member function of a NEWT op of NB members whose _roots gives the derivative d;
+  // rim (a seed landed down the external ray): the member's level against the rim (Inverse.newtRimFns, newtRimApply)
+  const newtOneB = (P, NB, c, NOR, rim) => `int ${P}_nb(Lf L) { return ixFin(L.u) ? ${NB} : 0; }
+${rim ? Inverse.newtRimFns(P, c) : ''}bool ${P}_one_b(inout Lf L, int b) {
+${rim ? `  vec2 w = L.u; float t = uInv[${c}].x;\n  vec2 d = ${P}_roots(w, t, b);` : `  vec2 d = ${P}_roots(L.u, uInv[${c}].x, b);`}
+  if (!${P}_k[b]) return false;
+  vec2 u = ${P}_r[b];
+${rim ? Inverse.newtRimApply(P) : `  return ixApply(L, u, cinv(d), ${NOR});`}
+}
 `;
   // GLSL of a NEWT op whose step's own exact ops bk.ops seed walks back from t = 1 (InvOps.opNewt with back): member 0
   // continued in t from w, member 1 + i continued from 1 down to t from f's i-th point over w (bk.ops' members, mixed
   // radix with the last op's member least significant). _roots runs every member through the kit's _run once per w and
-  // keeps the roots; a member equal to an earlier one is dropped (newtCoreFns: the Newton steps and the members'
-  // derivative). bk.dual: the step writes H' with H (chainHomD), the kit's HD. bk.ray (InvOps.opNewt's ray: a seed that is
-  // only near a root): _run lands a seed whose walk back misses w down the external ray and walks it back again. bk.single
-  // (at most one root over any w, Inverse.singleRoot): no seed runs once a member, member 0 included, is kept; its slot is
-  // written empty, so no slot keeps an earlier w's root
+  // keeps the roots, a member equal to an earlier one dropped, and returns H_t' at member b by _run's DER (newtRootsHead;
+  // newtCoreFns: the Newton steps and the derivative). bk.dual: the step writes H' with H (chainHomD), the kit's HD.
+  // bk.ray (InvOps.opNewt's ray: a seed that is only near a root): _run lands a seed whose walk back misses w down the
+  // external ray and walks it back again. bk.single (at most one root over any w, Inverse.singleRoot): no seed runs once
+  // a member, member 0 included, is kept; its slot is written empty, so no slot keeps an earlier w's root
   function newtSeededFns(o, j, c, bk, H, rd) {
     const P = `ix${j}`, NB = 1 + bk.seeds, K = Inverse.NEWT_K;
     const HD = bk.dual ? (u, t, d, tl) => `chainHomD(${o.step}, ${u}, ${t}, ${d}, ${tl})` : null;
@@ -2570,7 +2608,7 @@ ${ind}}
       else seedSteps.push(`  if (!${Q}_one_b(S, i % ${bk.n[n]})) return false;`, `  i /= ${bk.n[n]};`);
     }
     return `vec2 chainHom(int i, vec2 z, float t);
-${HD ? 'vec2 chainHomD(int i, vec2 z, float t, out vec2 d, out float tail);\n' : ''}${fns}${newtCoreFns(P, H, HD, { walk: true, check: rd, back: true, ray: bk.ray })}bool ${P}_seed(vec2 w, int i, out vec2 u) {
+${HD ? 'vec2 chainHomD(int i, vec2 z, float t, out vec2 d, out float tail);\n' : ''}${fns}${newtCoreFns(P, H, HD, { walk: true, check: rd, back: true, ray: bk.ray, der: true })}bool ${P}_seed(vec2 w, int i, out vec2 u) {
   Lf S = ixStart(w);
 ${seedSteps.join('\n')}
   u = S.u;
@@ -2580,40 +2618,32 @@ bool ${P}_has = false;
 vec2 ${P}_w = vec2(0.0);
 vec2 ${P}_r[${NB}];
 bool ${P}_k[${NB}];
-void ${P}_roots(vec2 w, float t) {
-  if (${P}_has && ${P}_w == w) return;
-  ${P}_has = true; ${P}_w = w;
-  int kb = max(1, int(ceil(${K}.0 * (1.0 - t))));
+${newtRootsHead(P)}  int kb = max(1, int(ceil(${K}.0 * (1.0 - t))));
 ${bk.single ? `  bool got = false;
-` : ''}  for (int m = 0; m < ${NB}; m++) {
+` : ''}  for (int m = fresh ? 0 : ${NB}; m <= ${NB}; m++) {
     vec2 v, ug; bool okv; int ph, n;
-    if (m > 0) {
+${newtDerStart(P, NB)}if (m > 0) {
 ${bk.single ? `      if (got) { ${P}_r[m] = vec2(${IX_NR_NONE}); ${P}_k[m] = false; continue; }
 ` : ''}      okv = ${P}_seed(w, m - 1, v); ph = ${NP.BACK}; n = 1;
     } else {
 ${newtM0Start(rd, '      ')}    }
-    if (okv) okv = ${P}_run(v, w, t, ph, n, kb, vec2(0.0), ug);
+    if (okv) okv = ${P}_run(v, w, t, ph, n, kb, vec2(0.0), ug, du);
 ${newtKeep(P, NB)}${bk.single ? `    got = got || okv;
 ` : ''}  }
+  return du;
 }
-int ${P}_nb(Lf L) { return ixFin(L.u) ? ${NB} : 0; }
-bool ${P}_one_b(inout Lf L, int b) {
-  vec2 w = L.u;
-  float t = uInv[${c}].x;
-  ${P}_roots(w, t);
-  if (!${P}_k[b]) return false;
-  vec2 u = ${P}_r[b];
-  return ixApply(L, u, cinv(${P}_d(u, t)), ${NOR});
-}
-`;
+${newtOneB(P, NB, c, NOR, bk.ray)}`;
   }
   // GLSL of a polynomial NEWT op of degree D (InvOps.opNewt with deg): uInv[c] = (t, de), H_t's degree at t; then its
-  // coefficients a_0 ... a_D, two to a cell from uInv[c + 1] (a_k: .xy for even k, .zw for odd). _a, a_k with w taken off
+  // coefficients a_0 ... a_D, two to a cell from uInv[c + 1] (a_k: .xy for even k, .zw for odd), and the zoom's
+  // certificate (newtCertCell: inside it _one_b takes the continuing root alone, InvOps.opNewt's cert). _a, a_k with w taken off
   // a_0; _ev, _start and _aberth, Aberth's iteration (GLSLRoots' evFns and sweepFns, the walks between them); _poly,
-  // H_t(u) = a(u); _roots, every root for w, polished and checked by Newton
+  // H_t(u) = a(u); _find, every root for w, polished and checked by Newton
   // on H_t itself (newtCoreFns on _poly: the op's own polynomial, which is the homotopy of the step or of a recognised
   // formula's sub-step it inverts, where the formula's chainHom at the op's t is another map), in their order and kept
-  // when it differs from every earlier one (orderFns), once per w. With the NEWT roots pass
+  // when it differs from every earlier one (orderFns), once per w; _roots, _find under the other kits' signature
+  // (newtRootsHead), which the probes' mains call with b = -1, returning vec2(0.0); _one_b, a root from _find, the
+  // certificate's test and H_t' there by the kit's _d. With the NEWT roots pass
   // (IX_NR_N, 07-inverse-api.js; nr of buildInverse): that pass (IX_NR_PASS) starts Aberth's sweeps from the previous
   // frame's roots of its pixel (uNrPrev*), from the circle when they do not all settle, and writes the kept roots, two
   // to a target (IX_NR_NONE where none); the inverse program reads them (uNrTex*) where the op's input is the pixel's
@@ -2629,9 +2659,9 @@ bool ${P}_one_b(inout Lf L, int b) {
   return k == 0 ? a - w : a;
 }
 ${evFns(P, D)}vec2 ${P}_poly(vec2 u) { vec2 q, dq; ${P}_ev(u, vec2(0.0), int(uInv[${c}].y), q, dq); return q; }
-${newtCoreFns(P, (u) => `${P}_poly(${u})`, null, {})}${sweepFns(P, D)}${orderFns(P, D, NEWT_DEDUPE)}bool ${P}_has = false;
+${newtCoreFns(P, (u) => `${P}_poly(${u})`, null, { lone: true })}${sweepFns(P, D)}${orderFns(P, D, NEWT_DEDUPE)}bool ${P}_has = false;
 vec2 ${P}_w = vec2(0.0);
-void ${P}_roots(vec2 w, float t) {
+void ${P}_find(vec2 w, float t) {
   if (${P}_has && ${P}_w == w) return;
   ${P}_has = true; ${P}_w = w;
   int de = int(uInv[${c}].y);
@@ -2662,26 +2692,28 @@ ${fetch('uNrPrev')}
     ${P}_aberth(w, de, z, ${Inverse.NEWT_ABERTH_IT});
   }
   for (int i = 0; i < ${D}; i++) {
-    vec2 v = z[i], ug;
+    vec2 v = z[i], ug, du;
     bool ok = i < de && ixFin(v);
-    if (ok) ok = ${P}_run(v, w, t, ${NP.POL}, 0, 0, vec2(0.0), ug);
+    if (ok) ok = ${P}_run(v, w, t, ${NP.POL}, 0, 0, vec2(0.0), ug, du);
     ${P}_r[i] = v; ${P}_k[i] = ok;
   }
   ${P}_order();
 }
+vec2 ${P}_roots(vec2 w, float t, int b) { ${P}_find(w, t); return vec2(0.0); }
 int ${P}_nb(Lf L) { return ixFin(L.u) ? ${D} : 0; }
 bool ${P}_one_b(inout Lf L, int b) {
-  vec2 w = L.u;
-  float t = uInv[${c}].x;
-  ${P}_roots(w, t);
+  vec2 w = L.u; float t = uInv[${c}].x;
+  ${P}_find(w, t);
   if (!${P}_k[b]) return false;
   vec2 u = ${P}_r[b];
+  vec4 cz = uInv[${newtCertCell(c, D)}];
+  if (cz.z > 0.0 && length(w - cz.xy) < cz.z && !(length(u - cz.xy) < cz.w)) return false;
   return ixApply(L, u, cinv(${P}_d(u, t)), ${NOR});
 }
 `;
   }
   // the NEWT roots pass's main (07-inverse-api.js, IX_NR_PASS) for polynomial NEWT op j of degree D at cell c: the
-  // pixel's w as INV_MAIN's flat one, its roots (newtPolyFns' _roots), two to a target
+  // pixel's w as INV_MAIN's flat one, its roots (newtPolyFns' _find), two to a target
   function newtRootsMain(j, c, D) {
     const P = `ix${j}`, T = Math.ceil(D / 2), R = (i) => (i < D ? `${P}_k[${i}] ? ${P}_r[${i}] : vec2(${IX_NR_NONE})` : `vec2(${IX_NR_NONE})`);
     return `
@@ -2689,7 +2721,7 @@ void main() {
   vec2 f = gl_FragCoord.xy - uVp.xy - 0.5 * uVp.zw;
   vec2 w = uCenter + (f * uInvScale + uCenterLo);
   ixPixW = w; ixNrTexel = ivec2(gl_FragCoord.xy - uVp.xy);
-  ${P}_roots(w, uInv[${c}].x);
+  ${P}_find(w, uInv[${c}].x);
 ${Array.from({ length: T }, (_, k) => `#if IX_NR_N > ${k}
   o${k || ''} = vec4(${R(2 * k)}, ${R(2 * k + 1)});
 #endif`).join('\n')}
@@ -2727,7 +2759,7 @@ void main() {
   bool ok = false;
   vec2 v = ${NONE};
   for (int m = 0; m < mem; m++) {
-    vec2 x = u, ugm, dz = vec2(0.0);
+    vec2 x = u, ugm, du, dz = vec2(0.0);
     bool okm = true;
     int ph = ${NP.GRID}, n = ks + 1;
 ${seeded ? '' : `    if (m == 1) {
@@ -2736,7 +2768,7 @@ ${pole ? `      okm = ${P}_pole(w, t, x);
 ` : `      okm = ok; x = 2.0 * w - u; dz = u;
       ph = ${NP.DEFL}; n = 0;
 `}    }
-`}    if (okm) okm = ${P}_run(x, w, t, ph, n, 0, dz, ugm);
+`}    if (okm) okm = ${P}_run(x, w, t, ph, n, 0, dz, ugm, du);
     if (m == 0) { ok = okm; u = x; ug = ugm; }
     else if (okm && !(ok && cx_abs(x - u) <= ${NEWT_DEDUPE} * (1.0 + cx_abs(u)))) v = x;
   }
@@ -2762,8 +2794,8 @@ ${pole ? `      okm = ${P}_pole(w, t, x);
       case 'REPT': return reptFns(P, c);
       // (Inverse's opNewt walks: step o.step's homotopy, chainHom, which the carried colour's program compiles in after
       // this, hence its declaration; member 0 continued in t from w, member 1 deflated by member 0. A Newton step takes
-      // H' by a forward difference (_fd) that reuses H_t(u), two evaluations of H, and is InvOps.opNewt's full step; the
-      // members' derivative is a central one. Member 1 reads member 0 from _r[0], so it does not walk again)
+      // H' by a forward difference that reuses H_t(u), two evaluations of H, and is InvOps.opNewt's full step; the
+      // members' derivative is a central one (newtCoreFns). Member 1 reads member 0 from _r[0], so it does not walk again)
       case 'NEWT': {
         // (a NEWT op of a recognised formula's sub-step j walks that sub-step's own homotopy, recPlan's cxs<step>r<j>_h,
         // at the op's t; a polynomial NEWT op its own polynomial, newtPolyFns)
@@ -2776,10 +2808,10 @@ ${pole ? `      okm = ${P}_pole(w, t, x);
         if (bk) return decl + newtSeededFns(o, j, c, bk, H, rd);
         // _roots runs every member through the kit's _run: member 0 walked from w (newtM0Start); member 1 landed from the
         // pole's start (a step with a simple pole) or deflated by member 0 from 2w - u where member 0 is kept; then one
-        // member per seed of the ladder, landed at t
+        // member per seed of the ladder, landed at t; it returns H_t' at member b by _run's DER (newtRootsHead)
         const NL = Inverse.NEWT_LADDER.length, NB = 2 + NL, pole = newtPole(o);
         return glsl`${decl}vec2 chainHom(int i, vec2 z, float t);
-${newtCoreFns(P, H, null, { walk: true, check: rd, lad: true, defl: !pole })}bool ${P}_has = false;
+${newtCoreFns(P, H, null, { walk: true, check: rd, lad: true, defl: !pole, der: true })}bool ${P}_has = false;
 vec2 ${P}_w = vec2(0.0);
 ${pole ? glsl`// the start of member 1 of a step with a simple pole (InvOps.opNewt's pole): the root the pole puts over w, false where
 // there is none
@@ -2793,37 +2825,26 @@ bool ${P}_pole(vec2 w, float t, out vec2 v) {
 }
 ` : ''}vec2 ${P}_r[${NB}];
 bool ${P}_k[${NB}];
-void ${P}_roots(vec2 w, float t) {
-  if (${P}_has && ${P}_w == w) return;
-  ${P}_has = true; ${P}_w = w;
-  vec4 an = uInv[${c}];
+${newtRootsHead(P)}  vec4 an = uInv[${c}];
   bool anch = an.y >= an.w;
   vec2 lo = anch ? vec2(an.z, an.w) : vec2(w.x / (1.0 - t), w.y / (1.0 - t) - ${Inverse.NEWT_SPAN.toFixed(1)});
   float span = anch ? an.y - an.w : ${(2 * Inverse.NEWT_SPAN).toFixed(1)};
   float lad[${NL}] = float[${NL}](${Inverse.NEWT_LADDER.map((d) => d.toFixed(6)).join(', ')});
-  for (int m = 0; m < ${NB}; m++) {
+  for (int m = fresh ? 0 : ${NB}; m <= ${NB}; m++) {
     vec2 v, ug, dz = vec2(0.0);
     bool okv = true;
     int ph = ${NP.LAD}, n = 0;
-    if (m == 0) {
+${newtDerStart(P, NB)}if (m == 0) {
 ${newtM0Start(rd, '      ')}    } else if (m == 1) {
 ${pole ? `      okv = ${P}_pole(w, t, v);
 ` : `      okv = ${P}_k[0]; v = 2.0 * w - ${P}_r[0]; dz = ${P}_r[0];
       ph = ${NP.DEFL};
 `}    } else v = lo + vec2(0.0, span * lad[m - 2]);
-    if (okv) okv = ${P}_run(v, w, t, ph, n, 0, dz, ug);
+    if (okv) okv = ${P}_run(v, w, t, ph, n, 0, dz, ug, du);
 ${newtKeep(P, NB)}  }
+  return du;
 }
-int ${P}_nb(Lf L) { return ixFin(L.u) ? ${NB} : 0; }
-bool ${P}_one_b(inout Lf L, int b) {
-  vec2 w = L.u;
-  float t = ${U(0)}.x;
-  ${P}_roots(w, t);
-  if (!${P}_k[b]) return false;
-  vec2 u = ${P}_r[b];
-  return ixApply(L, u, cinv(${P}_d(u, t)), ${NOR});
-}
-`;
+${newtOneB(P, NB, c, NOR)}`;
       }
       case 'AFF': return one(`  vec4 P = ${U(0)};\n  return ixApply(L, cmul(w - P.zw, P.xy), P.xy, ${NOR});`);
       case 'MOB': return one(`  vec4 P0 = ${U(0)}, P1 = ${U(1)};
@@ -2837,7 +2858,9 @@ bool ${P}_one_b(inout Lf L, int b) {
       case 'ACOS': return one(`  bool lo = w.x < CX_PI - w.x;\n${rng('ccos(w)', '-csin(w)', 'lo ? w.x : CX_PI - w.x', 'vec2(lo ? 1.0 : -1.0, 0.0)')}`);
       case 'ATAN': return one(`  vec2 c = ccos(w);\n  if (uAncJ == ${j}) ixAncTan(w);\n${rng('ctan(w)', 'cinv(cmul(c, c))', 'CX_HALF_PI - abs(w.x)', `vec2(${sg('w.x')}, 0.0)`)}`);
       case 'ASINH': return one(rng('csinh(w)', 'ccosh(w)', 'CX_HALF_PI - abs(w.y)', `vec2(0.0, ${sg('w.y')})`));
-      case 'ACOSH': return one(`  float a = w.x, b = CX_PI - abs(w.y);\n${rng('ccosh(w)', 'csinh(w)', 'min(a, b)', `a < b ? vec2(1.0, 0.0) : vec2(0.0, ${sg('w.y')})`)}`);
+      // (ACOSHM: arcosh(√2 + u) - p, p = arsinh 1, whose output w is ACOSH's less p)
+      case 'ACOSH': case 'ACOSHM': { const m = o.kind === 'ACOSHM', p = m ? ` + ${flt(ASH1)}` : '';
+        return one(`  float a = w.x${p}, b = CX_PI - abs(w.y);\n${rng(m ? 'cx_coshm(w)' : 'ccosh(w)', `csinh(w${m ? ` + vec2(${flt(ASH1)}, 0.0)` : ''})`, 'min(a, b)', `a < b ? vec2(1.0, 0.0) : vec2(0.0, ${sg('w.y')})`)}`); }
       case 'ATANH': return one(`  vec2 c = ccosh(w);\n  if (uAncJ == ${j}) ixAncTanh(w);\n${rng('ctanh(w)', 'cinv(cmul(c, c))', 'CX_HALF_PI - abs(w.y)', `vec2(0.0, ${sg('w.y')})`)}`);
       case 'IJOUK': return one(`  float s = ${U(0)}.x;
   vec2 u = (w + cinv(w)) * 0.5;
@@ -2869,8 +2892,8 @@ bool ${P}_one_b(inout Lf L, int b) {
   return ixApply(L, u, cdiv(u, P.x * w), ${NOR});
 }
 `;
-      // (the closed forms, JOUK, QUAD, RAT2, RAT3 and RAT4: GLSLRoots.closedFns)
-      case 'JOUK': case 'QUAD': case 'RAT2': case 'RAT3': case 'RAT4': return GLSLRoots.closedFns(o, P, U, NOR);
+      // (the closed forms, JOUK, QUAD, RAT2, RAT3 and RAT4, and f⁻¹ by a series-reversion table, REV: GLSLRoots.closedFns)
+      case 'JOUK': case 'QUAD': case 'RAT2': case 'RAT3': case 'RAT4': case 'REV': case 'BLEND': return GLSLRoots.closedFns(o, P, U, NOR);
       // ---- log family (ROOTPOW): L_m = u0 + m st with u0 = beta Log w, st = S = 2 pi i beta, d0 = beta / w ----
       case 'ROOTPOW': return `int ${P}_nb(Lf L) { return ixFin(L.u) && (L.u.x != 0.0 || L.u.y != 0.0) ? 1 : 0; }
 bool ${P}_line(Lf L, int b, out vec2 u0, out vec2 st, out vec2 d0) {
@@ -2895,12 +2918,15 @@ bool ${P}_at(Lf L, float m, vec2 u0, vec2 st, vec2 d0, inout Lf R) {
       let nb, line;
       switch (o.kind) {
         case 'EXP': nb = `${nbFin} && (L.u.x != 0.0 || L.u.y != 0.0) ? 1 : 0`; line = 'u0 = clog(w, CX_PI, 0.0); st = vec2(0.0, CX_TAU); d0 = cinv(w);'; break;
+        case 'EXPM1': nb = `${nbFin} && (L.u.x != -1.0 || L.u.y != 0.0) ? 1 : 0`; line = 'u0 = cx_log1p(w); st = vec2(0.0, CX_TAU); d0 = cinv(w + vec2(1.0, 0.0));'; break;
         case 'EXPC': nb = `${nbFin} && (L.u.x != 0.0 || L.u.y != 0.0) ? 1 : 0`; line = `vec4 P = ${U(0)};\n  u0 = cmul(clog(w, CX_PI, 0.0), P.xy); st = P.zw; d0 = cdiv(P.xy, w);`; break;
-        case 'SIN': nb = `${nbFin} ? 2 : 0`; line = 'vec2 a = ix_asin(w), s = ix_sqrt1m(w);   // cos(asin w) = sqrt(1 - w^2)\n  u0 = b == 0 ? a : vec2(CX_PI, 0.0) - a; st = vec2(CX_TAU, 0.0); d0 = cinv(b == 0 ? s : -s);'; break;
-        case 'COS': nb = `${nbFin} ? 2 : 0`; line = 'vec2 a = vec2(CX_HALF_PI, 0.0) - ix_asin(w), s = ix_sqrt1m(w);   // sin(acos w) = sqrt(1 - w^2)\n  u0 = b == 0 ? a : -a; st = vec2(CX_TAU, 0.0); d0 = cinv(b == 0 ? -s : s);'; break;
+        case 'SIN': nb = `${nbFin} ? 2 : 0`; line = 'vec2 s = ix_sqrt1m(w), a = ix_asin(w, s);   // cos(asin w) = sqrt(1 - w^2)\n  u0 = b == 0 ? a : vec2(CX_PI, 0.0) - a; st = vec2(CX_TAU, 0.0); d0 = cinv(b == 0 ? s : -s);'; break;
+        case 'COS': nb = `${nbFin} ? 2 : 0`; line = 'vec2 s = ix_sqrt1m(w), a = vec2(CX_HALF_PI, 0.0) - ix_asin(w, s);   // sin(acos w) = sqrt(1 - w^2)\n  u0 = b == 0 ? a : -a; st = vec2(CX_TAU, 0.0); d0 = cinv(b == 0 ? -s : s);'; break;
         case 'TAN': nb = `${nbFin} && !(L.u.x == 0.0 && abs(L.u.y) == 1.0) ? 1 : 0`; line = 'u0 = ix_atan(w); st = vec2(CX_PI, 0.0); d0 = cinv(vec2(1.0, 0.0) + cmul(w, w));'; break;
-        case 'SINH': nb = `${nbFin} ? 2 : 0`; line = 'vec2 a = ix_asinh(w), s = ix_sqrt1m(vec2(-w.y, w.x));   // cosh(asinh w) = sqrt(1 + w^2)\n  u0 = b == 0 ? a : vec2(0.0, CX_PI) - a; st = vec2(0.0, CX_TAU); d0 = cinv(b == 0 ? s : -s);'; break;
+        case 'SINH': nb = `${nbFin} ? 2 : 0`; line = 'vec2 s = ix_sqrt1m(vec2(-w.y, w.x)), a = ix_asinh(w, s);   // cosh(asinh w) = sqrt(1 + w^2)\n  u0 = b == 0 ? a : vec2(0.0, CX_PI) - a; st = vec2(0.0, CX_TAU); d0 = cinv(b == 0 ? s : -s);'; break;
         case 'COSH': nb = `${nbFin} ? 2 : 0`; line = 'vec2 s = cmul(csqrtp(w - vec2(1.0, 0.0)), csqrtp(w + vec2(1.0, 0.0)));   // sinh(acosh w)\n  vec2 a = clog(w + s, CX_PI, 0.0);\n  u0 = b == 0 ? a : -a; st = vec2(0.0, CX_TAU); d0 = cinv(b == 0 ? s : -s);'; break;
+        // (COSHM: cosh(p + u) - √2, p = arsinh 1; its bases arcosh(√2 + w) - p and its negative less 2p)
+        case 'COSHM': nb = `${nbFin} ? 2 : 0`; line = `vec2 x = w + vec2(${flt(SQ2)}, 0.0), s = cmul(csqrtp(x - vec2(1.0, 0.0)), csqrtp(x + vec2(1.0, 0.0))), a = cx_acoshm(w);\n  u0 = b == 0 ? a : vec2(${flt(-2 * ASH1)}, 0.0) - a; st = vec2(0.0, CX_TAU); d0 = cinv(b == 0 ? s : -s);`; break;
         case 'TANH': nb = `${nbFin} && !(L.u.y == 0.0 && abs(L.u.x) == 1.0) ? 1 : 0`; line = 'u0 = ix_atanh(w); st = vec2(0.0, CX_PI); d0 = cinv(vec2(1.0, 0.0) - cmul(w, w));'; break;
       }
       return `int ${P}_nb(Lf L) { return ${nb}; }
@@ -3174,7 +3200,7 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
       const o = ops[j], k = o.step, R = `L${j}`, P = `ix${j}`;
       if (o.kind === 'REPT') { reptWalk(out, emit, j, o, cur, d); return; }
       if (!IX_FIN[o.kind] && !IX_ADD[o.kind] && o.kind !== 'ROOTPOW') {
-        out.push(`${ind}Lf ${R} = ${cur};`, `${ind}if (ixAct(${k}) && !${P}_one(${R})) ${exit}`);
+        out.push(`${ind}Lf ${R} = ${cur};`, `${ind}if (ixAct(${k}) && !${P}_one(${R}${o.kind === 'BLEND' ? ', w' : ''})) ${exit}`);
         emit(j - 1, R, d, inLoop);
         return;
       }
@@ -3226,11 +3252,12 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
       fams.push(j);
       emit(j - 1, R, d + 2, true);
       fams.pop();
-      // the early stop (3.6) against the K-th key, or with K > B the tail rule (gl.js ixDKTail) against the buffer's
-      // last key, for a side still in range up to infinity, without a hole, whose last three members covered
+      // the early stop (3.6) against the K-th key, or with K > B the tail rule (gl.js ixDKTail, none in a staged
+      // program) against the buffer's last key, for a side still in range up to infinity, without a hole, whose last
+      // three members covered
       out.push(`${i4}if (${s('act')} && uIxStopOp == ${j} && ixLastOk) {`,
         `${i4}  float ${s('sk')} = ixDK(); bool ${s('tl')} = false;`,
-        `${i4}  if (!(${s('sk')} < 1e37) && !(${s('hl')} <= ${s('hh')}) && (${s('goUp')} ? ${s('cU')} >= 3 && ${s('hi')} >= IX_INF : ${s('cD')} >= 3 && ${s('lo')} <= -IX_INF)) { ${s('sk')} = ixDKTail(); ${s('tl')} = true; }`,
+        `#ifndef IX_STAGED\n${i4}  if (!(${s('sk')} < 1e37) && !(${s('hl')} <= ${s('hh')}) && (${s('goUp')} ? ${s('cU')} >= 3 && ${s('hi')} >= IX_INF : ${s('cD')} >= 3 && ${s('lo')} <= -IX_INF)) { ${s('sk')} = ixDKTail(); ${s('tl')} = true; }\n#endif`,
         `${i4}  if (${s('sk')} < 1e37 && ${isLog ? `ixStopLog(${j}, ${s('st')}, ${s('goUp')}, ${s('sk')})` : `ixStop${'Add'}(${j}, ${s('st')}, ${s('goUp')}, ${s('u0')} + ${s('m')} * ${s('st')}, ${s('sk')})`}) { if (${s('tl')}) ixTailInf = true; if (${s('goUp')}) ${s('aU')} = false; else ${s('aD')} = false; }`,
         `${i4}}`,
         `${i2}}`,
@@ -3263,21 +3290,14 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
       case 'LOG': put(c, p.lo, p.hi, 0, 0); break;
       case 'IJOUK': put(c, p.sg, 0, 0, 0); break;
       case 'NEWT': {
-        if (p.deg) {
-          put(c, p.t, p.de, 0, 0);
-          for (let k = 0; k <= p.deg; k += 2) {
-            const a = p.a[k], b = k + 1 <= p.deg ? p.a[k + 1] : CX.C(0, 0);
-            put(c + IX_SLOTS.NEWT + k / 2, a.re, a.im, b.re, b.im);
-          }
-          break;
-        }
-        put(c, p.t, p.anchor ? p.anchor.y1 : -1, p.anchor ? p.anchor.re : 0, p.anchor ? p.anchor.y0 : 0);
+        if (p.deg) { GLSLRoots.newtPolyValues(p, put, c, c + IX_SLOTS.NEWT, newtCertCell(c, p.deg)); break; }
+        put(c, p.t, p.anchor ? p.anchor.y1 : -1, p.back ? p.rim || 0 : p.anchor ? p.anchor.re : 0, p.anchor ? p.anchor.y0 : 0);   // (z: a seeded op's rim; an anchor is the ladder's)
         let cell = c + IX_SLOTS.NEWT;
         for (const q of p.back || []) { invOpValues(q, put, cell); cell += IX_SLOTS[q.kind] || 0; }
         if (p.pole) { put(cell, p.pole.p.re, p.pole.p.im, p.pole.res.re, p.pole.res.im); put(cell + 1, p.pole.reg.re, p.pole.reg.im, 0, 0); }
         break;
       }
-      case 'QUAD': case 'RAT2': GLSLRoots.closedValues(o, put, c); break;
+      case 'QUAD': case 'RAT2': case 'REV': case 'BLEND': GLSLRoots.closedValues(o, put, c); break;
       case 'REPT': {
         put(c, p.n, p.own ? 1 : 0, 0, 0);
         const hd = p.head || p;
@@ -3311,23 +3331,25 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
       sigs.push(r.ops.map(Inverse.opSig));
       r.ops.forEach((o, n) => ops.push({ kind: o.kind, step: i + 1, node: n, op: o }));
     });
-    const key = JSON.stringify(['inv2', sigs]);
     // (the limit and the count are Inverse's: Inverse.programOps counts the same ops, and its plans hold at most OPS_MAX)
-    if (ops.filter((o) => o.kind !== 'X').length > Inverse.OPS_MAX) return { ok: false, reason: 'chain too long', key };
+    // (a REV op reads its table from the program's two textures: one table a program, GLSLRoots.revTables; the reason the
+    // first limit the program exceeds)
+    const key = JSON.stringify(['inv2', sigs]), revs = GLSLRoots.revTables(ops), long = ops.filter((o) => o.kind !== 'X').length > Inverse.OPS_MAX;
+    if (long || revs.length > 1) return { ok: false, reason: long ? 'chain too long' : 'two series-reversion tables', key };
     let slots = 0;
     ops.forEach((o, j) => { o.j = j; o.cell = slots; slots += ixSlots(o); });
     const S = Math.max(1, slots), N = Math.max(1, ops.length);
-    // compile-time features of this op list (smaller programs): IX_LAM, Lambda = log z can reach a leaf (op 0 is LOG or
-    // ROOTPOW); IX_MOB, the Mobius-prefix centre and stop can apply (an additive family whose prefix is AFF / MOB with
-    // at least one MOB)
-    const lam = ops.length > 0 && (ops[0].kind === 'LOG' || ops[0].kind === 'ROOTPOW');
-    const mob = ops.some((o, j) => IX_ADD[o.kind] && ops.slice(0, j).every((q) => q.kind === 'AFF' || q.kind === 'MOB') && ops.slice(0, j).some((q) => q.kind === 'MOB'));
-    // IX_ANC: an ATANH / ATAN op can be the saturation anchor of a plan (SPEC 13.12; Inverse.prepare decides, uAncJ
-    // names the op): its member records the stable offset from +-1 (+-i) for the leaf (gl.js ixAnchorPx)
-    const anc = ops.some((o) => o.kind === 'ATANH' || o.kind === 'ATAN');
-    const rept = ops.some((o) => o.kind === 'REPT');
+    // compile-time features of this op list (smaller programs; Inverse.opFeatures): IX_LAM, Lambda = log z can reach a
+    // leaf; IX_MOB, the Mobius-prefix centre and stop can apply; IX_POW, the power prefix's stop can (compiled wherever
+    // an additive family has one IPOW and AFF / MOB ops before it, more broadly than Inverse.prepare sets the stop, which
+    // also wants the IPOW's degree over 1 and no MOB); IX_ANC, an ATANH / ATAN op can be the saturation anchor of a plan
+    // (SPEC 13.12; Inverse.prepare decides, uAncJ names the op): its member records the stable offset from +-1 (+-i) for
+    // the leaf (gl.js ixAnchorPx)
+    const { lam, mob, pow, anc, rept } = Inverse.opFeatures(ops, (o) => !!IX_ADD[o.kind]);
     const head = glsl`${rept ? reptGlobals() : ''}#define IX_LAM ${lam ? 1 : 0}
 #define IX_MOB ${mob ? 1 : 0}
+#define IX_POW ${pow ? 1 : 0}
+#define IX_POW_EPS ${Inverse.POW_EPS}
 #define IX_ANC ${anc ? 1 : 0}
 ${anc ? INV_ANC : ''}
 uniform vec4 uInv[${S}];
@@ -3355,13 +3377,13 @@ uniform bool uIxStopMobOn; uniform float uIxPAccInP;
     const { lib, walker, nr } = txt;
     let vals = null;
     return {
-      ok: true, key, srcKey, lib, walker, nr, nOps: ops.length, slots: S,
+      ok: true, key, srcKey, lib, walker, nr, nOps: ops.length, slots: S, rev: revs[0] || null,
       ops: ops.map((o) => ({ kind: o.kind, step: o.step, node: o.node, j: o.j, cell: o.cell })),
       fill(out) {
         if (!vals) {
           vals = new Float64Array(4 * S);
           const put = (c, a, b, cc, d) => { vals[4 * c] = a; vals[4 * c + 1] = b; vals[4 * c + 2] = cc; vals[4 * c + 3] = d; };
-          for (const o of ops) if (o.op) invOpValues(o.op, put, o.cell);
+          for (const o of ops) if (o.op) { invOpValues(o.op, put, o.cell); GLSLRoots.zcValues(o.op.p, put, o.cell + (IX_SLOTS[o.kind] || 0)); }
         }
         for (let i = 0; i < vals.length; i++) out[i] = vals[i];
         return out;
@@ -3385,4 +3407,5 @@ import { Expr } from './parse.js';
 import { Funcs } from './funcs.js';
 import { Inverse } from './inverse.js';
 import { GLSLRoots } from './glslroots.js';
+import { GLSLRev } from './glslrev.js';
 export { GLChain, glsl, GLChain as 'module.exports' };

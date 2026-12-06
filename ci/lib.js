@@ -1,9 +1,10 @@
 'use strict';
-// Helpers shared by the CI scripts (ci/README.md): a static server for a dist/ folder, the job summary, commands.
+// Helpers shared by the CI scripts (ci/README.md): a static server for a dist/ folder, the job summary, commands, and
+// Chrome's Metal caches on macOS (ci/glprof.js, tools/first_draw.js).
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
-const { spawn, spawnSync } = require('child_process');
+const { spawn, spawnSync, execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const PY = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
@@ -56,4 +57,33 @@ const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replac
 // a string made literal inside a RegExp source: every metacharacter (and the backslash) escaped
 const reEscape = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-module.exports = { ROOT, PY, serve, summary, run, runAsync, esc, reEscape };
+// macOS keeps the Metal shaders it compiled for a process in the user's cache folder (getconf DARWIN_USER_CACHE_DIR),
+// outside Chrome's profile: under com.apple.metal/<process>/ and <process>/com.apple.metal/. Chrome's are the ones
+// whose process names Chrome (its GPU process is a Chrome helper); -> [{ dir, kb }]
+const du = (d) => { let n = 0; try { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); n += e.isDirectory() ? du(f) : e.isFile() ? fs.statSync(f).size : 0; } } catch (e) { /* gone */ } return n; };
+const ls = (d) => { try { return fs.readdirSync(d); } catch (e) { return []; } };
+function userCacheDir() {
+  if (process.platform !== 'darwin') return '';
+  try { return execFileSync('getconf', ['DARWIN_USER_CACHE_DIR'], { encoding: 'utf8' }).trim(); } catch (e) { return ''; }
+}
+function metalCaches() {
+  const C = userCacheDir(), out = [];
+  if (!C) return out;
+  for (const x of ls(path.join(C, 'com.apple.metal'))) if (/chrom/i.test(x)) out.push(path.join(C, 'com.apple.metal', x));
+  for (const x of ls(C)) if (/chrom/i.test(x)) for (const y of ls(path.join(C, x))) if (/^com\.apple\.metal/.test(y)) out.push(path.join(C, x, y));
+  return out.map((dir) => ({ dir, kb: Math.round(du(dir) / 1024) }));
+}
+// empties Chrome's Metal caches (only those folders), saying what it removed (tag: the log lines' prefix); when there is
+// none, what the cache folder holds that could be one (Metal's folders and Chrome's), so the right one can be found
+function clearMetal(tag) {
+  const C = userCacheDir();
+  if (!C) { console.log(`[${tag}] no user cache folder (getconf DARWIN_USER_CACHE_DIR): nothing cleared`); return; }
+  const found = metalCaches();
+  for (const { dir, kb } of found) { fs.rmSync(dir, { recursive: true, force: true }); console.log(`[${tag}] removed Chrome's Metal cache ${dir} (${kb} KB)`); }
+  if (!found.length) {
+    const near = ls(C).filter((x) => /metal|chrom/i.test(x)).map((x) => x + (/metal/i.test(x) ? ` [${ls(path.join(C, x)).join(', ')}]` : ''));
+    console.log(`[${tag}] no Chrome Metal cache under ${C}; there: ${near.join('; ') || 'nothing named metal or chrome'}`);
+  }
+}
+
+module.exports = { ROOT, PY, serve, summary, run, runAsync, esc, reEscape, metalCaches, clearMetal };

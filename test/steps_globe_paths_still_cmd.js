@@ -24,7 +24,7 @@ await seed(ns, {
 });
 await go(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
 await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!window.GLR` });
-await ev(`__cmwSet('morphPaths', true); __cmwSteps({ go: 1, now: true, surf: 'sphere', scope: 'all' }); 1`);
+await ev(`__cmwSet('paths', true); __cmwSteps({ go: 1, now: true, surf: 'sphere', scope: 'all' }); 1`);
 await settled({ max: 90000, until: QUIET });
 await ev('__cmwSteps({ x: 1.5 }); 1');
 await settled({ max: 90000, until: `${QUIET} && __cmwSteps().paths.globeHeads > 0` });

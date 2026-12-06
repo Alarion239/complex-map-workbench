@@ -24,7 +24,7 @@ const ST = {
 await load('svstrokes' + Date.now(), ST);
 await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR && GLR.pendingLinks === 0' });
 ok('the page shows the steps view', await isSteps(), null);
-await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: 'all', surf: 'plane' }), 1`);
+await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'all', surf: 'plane' }), 1`);
 const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 // (the left canvas's still pixels, with the shapes' strokes drawn or hidden, kept in __heldPx[tag])
 const snap = async (tag, hide) => {

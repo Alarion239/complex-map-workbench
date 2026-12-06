@@ -18,7 +18,47 @@
     const t = performance.now();
     lastInputT = t;
     if (ev === 'wheel' || (ev === 'pointermove' && e.buttons) || (ev === 'input' && e.target && e.target.type === 'range') || (ev === 'keydown' && e.repeat)) motionInT = t;
+    if (ev === 'input' && typedField(e.target)) { typedEl = e.target; typedT = t; }
   }, { passive: true, capture: true });
+  // A formula typed into a field (a step's, a parameter's) is applied at each keystroke, and the plane drawn follows
+  // it. Where links are slow (GLR.slowLinks), the programs started ahead of their use wait until the edit is committed:
+  // Enter or leaving the field (its change or focusout, typedCommit), or TYPED_COMMIT_MS without a keystroke. Those are
+  // the steps view's prestart (svPrestartSoon), its idle job's meshes (svMeshHeld), its warm-up at rest (svInvWarmNext)
+  // and the warm-up's groups (the init part's warmNext). Each would otherwise link programs for every prefix of the
+  // formula, which on FXC queues seconds of links for formulas no one draws. TYPED_COMMIT_MS is shorter than the 2 s
+  // after which a glide must find its programs linked, and longer than a pause between two keystrokes. A commit starts
+  // what waited at once (svTypedCommit); the time-out has no event of its own, so what waited starts when it next
+  // looks: the prestart's timer, armed again for the time left, the polls of warmNext and svInvWarmNext, and the idle
+  // job, which the prestart starts again (svPolesWatch).
+  // Any text field counts (typedField): the fields whose typing changes the chain or its shapes (a step's parameters,
+  // the thread's own editor, a shape's fields) share no mark, and one left out would link for every prefix again.
+  // Typing in another field (a name, a search) holds what waits for a commit all the same, for at most TYPED_COMMIT_MS:
+  // a prestart an earlier chain edit armed, the idle job's meshes, the warm-up at rest, and the warm-up's groups, which
+  // wait a second after any input anyway (lastInputT).
+  // (The warm-up at rest also waits for the rest of svReady, which the held prestart keeps from being ready, and then
+  // SV_WARM_IDLE_MS after the last input; its own hold does not rest on those two.)
+  // typedEl: the field typed in, until the edit is committed; typedT: its last keystroke; typingHold() -> the ms left to
+  // wait (0: nothing held)
+  const TYPED_COMMIT_MS = 1000;
+  let typedEl = null, typedT = 0;
+  const typedField = (t) => !!t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && /^(text|search|number)$/.test(t.type)) || !!t.isContentEditable);
+  const slowNow = () => !!(GLR.slowLinks && GLR.slowLinks());
+  function typingHold() {
+    if (!typedEl) return 0;
+    const left = TYPED_COMMIT_MS - (performance.now() - typedT);
+    if (left <= 0 || document.activeElement !== typedEl || !slowNow()) { typedEl = null; return 0; }
+    return left;
+  }
+  // (committed: what waited starts now. Whether anything waited is read from the time since the last keystroke, not from
+  // typingHold: when focus leaves the field, the page's focus has already moved by its change and focusout)
+  const typedCommit = (/** @type {any} */ e) => {
+    if (!typedEl || e.target !== typedEl) return;
+    const held = performance.now() - typedT < TYPED_COMMIT_MS && slowNow();
+    typedEl = null;
+    if (held) svTypedCommit();
+  };
+  window.addEventListener('change', typedCommit, true);
+  window.addEventListener('focusout', typedCommit, true);
   // ---------------- the start-up bar ----------------
   // A thin bar at the top of the page while the programs of the first frames and of the background warm-up (WARM, in
   // the init part) are still linking: counted from the GPU layer's own program lists (GLR.warmStatus), never from
@@ -26,7 +66,7 @@
   // shows nothing, and it never takes input. warmDriver: set by the init part, {finished(), phase()}.
   let warmDriver = null, warmS = null, warmBarT = 0, warmLast = '';
   function warmCounts() {
-    const st = GLR.warmStatus(S.homAll ? [3] : [1]);
+    const st = GLR.warmStatus(homAll() ? [3] : [1]);
     // (every warm-up group started and nothing compiling: a program that is still not linked never will be, e.g. one
     // the chain cannot have; the bar must not wait for it)
     const fin = !!(warmDriver && warmDriver.finished()) && !st.pending;
@@ -161,10 +201,13 @@
     if (trans.glide && stepPeek(ts)) again = true;
     // overlays and marker rulers once per frame, after whichever planes were redrawn
     const ov = dirty.L || dirty.R || dirty.OL || dirty.OR;
-    const leg = dirty.G || dirty.R; // the legend repaints only when its key or the needle changed
+    // (the steps view's keys change with leftStage(), at x = n + ½ of a glide: the key is repainted on the frame where its words change)
+    let leg = dirty.G || dirty.R; // the legend repaints only when its key or the needle changed
+    if (!leg && legendKeySig() !== legendState.L.sig) leg = true;
     dirty.G = false;
     // (each plane drawn says, after it, what its canvas shows only in words: paneSays … paneSaid)
-    if (dirty.L) { dirty.L = false; paneSays(paneL); try { renderLeft(); } catch (e) { console.error(e); } paneSaid(paneL); }
+    // (the carried colour's layers count the frames that draw the left pane: a moving frame's cut fades in on the next)
+    if (dirty.L) { dirty.L = false; if (GLR.carryPeelFrames) GLR.carryPeelFrames(); paneSays(paneL); try { renderLeft(); } catch (e) { console.error(e); } paneSaid(paneL); }
     ledFirstFrame();
     dirty.R = false;
     dirty.OL = dirty.OR = false;

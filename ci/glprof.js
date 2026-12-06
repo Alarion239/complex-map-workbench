@@ -23,8 +23,8 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
-const { ROOT, PY, serve, summary, run, esc } = require('./lib');
+const { ROOT, PY, serve, summary, run, esc, metalCaches, clearMetal: clearMetalOf } = require('./lib');
+const clearMetal = () => clearMetalOf('glprof');
 const { buildReference } = require('./reference');
 const SC = require('./steps_scenes');
 const { launch, sleep } = require('../test/regress/perf/cdp');
@@ -60,7 +60,7 @@ function walk() {
 // condition polled from the statement on (its time is the step's firstS); measure, read once the links have landed
 const exampleIndex = (name) => SC.exampleNames(ROOT).indexOf(name);
 // (the All sheets and the Γ/ζ examples deformed; a Σ step and a power series)
-const EXTENDED_EXAMPLES = ['Sheets of the logarithm', 'Zeros of the zeta function', 'Poles of the Gamma function', 'Zeta as a Dirichlet series', 'Partial sums of the exponential', 'The dilogarithm from its series'];
+const EXTENDED_EXAMPLES = ['Sheets of the logarithm', 'Zeros of the zeta function', 'Poles of the Gamma function', 'Partial sums of the exponential', 'The dilogarithm from its series'];
 // (#395, #355) the Mountain King: its first frame (mode 0, colour), its Landscape (landTF and landEdgeS of mode 0) and
 // its glide (mode 1, colour)
 const MOUNTAIN_KING = 'In the Hall of the Mountain King';
@@ -72,7 +72,7 @@ function mountainKing(landscapeOnly) {
   if (!landscapeOnly) s.push([`${MOUNTAIN_KING}: glide`, SC.glide('last'), false, null], [`${MOUNTAIN_KING}: glide closed`, SC.glideBack(), false, null]);
   return s;
 }
-// --walk steps (#439): the steps view (?view=steps) on Strip to disk, the zeros of zeta and the Mountain King: a
+// --walk steps (#439): the steps view (?view=steps) on Strip to disc, the zeros of zeta and the Mountain King: a
 // glide over a step from z (the carried colour while gliding, map mode 1), a quarter-step scrub back, parked between two
 // planes (Shift+←: a two-plane chain is at its last plane after the glide; tiers' review of #456), and the colour plane set to z, then a glide to the plane after it (the carried colour at rest past the
 // colour plane): the carry, mesh, region and line programs a glide links. The keys are the view's own (svKeys).
@@ -85,7 +85,7 @@ const STEPS_GLIDE = "(() => { const q = __cmwSteps(), g = q.glide; return !!g &&
 const svKey = (key, shift) => `(document.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', shiftKey: ${!!shift}, bubbles: true })), true)`;
 function stepsWalk() {
   const s = [];
-  for (const nm of ['Strip to disk', 'Zeros of the zeta function', MOUNTAIN_KING]) {
+  for (const nm of ['Strip to disc', 'Zeros of the zeta function', MOUNTAIN_KING]) {
     const i = exampleIndex(nm);
     if (i < 0) { console.log(`[glprof] no example named ${nm}: skipped`); continue; }
     const tag = `${nm} (example ${i})`;
@@ -204,35 +204,6 @@ function unrolledDist(dist) {
   console.log(`[glprof] --variant unroll: ${n} loop guards stripped in ${out}`);
   if (!n) throw new Error('--variant unroll: no loop guard found to strip');
   return out;
-}
-
-// macOS keeps the Metal shaders it compiled for a process in the user's cache folder (getconf DARWIN_USER_CACHE_DIR),
-// outside Chrome's profile: under com.apple.metal/<process>/ and <process>/com.apple.metal/. Chrome's are the ones
-// whose process names Chrome (its GPU process is a Chrome helper); -> [{ dir, kb }]
-const du = (d) => { let n = 0; try { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); n += e.isDirectory() ? du(f) : e.isFile() ? fs.statSync(f).size : 0; } } catch (e) { /* gone */ } return n; };
-const ls = (d) => { try { return fs.readdirSync(d); } catch (e) { return []; } };
-function userCacheDir() {
-  if (process.platform !== 'darwin') return '';
-  try { return execFileSync('getconf', ['DARWIN_USER_CACHE_DIR'], { encoding: 'utf8' }).trim(); } catch (e) { return ''; }
-}
-function metalCaches() {
-  const C = userCacheDir(), out = [];
-  if (!C) return out;
-  for (const x of ls(path.join(C, 'com.apple.metal'))) if (/chrom/i.test(x)) out.push(path.join(C, 'com.apple.metal', x));
-  for (const x of ls(C)) if (/chrom/i.test(x)) for (const y of ls(path.join(C, x))) if (/^com\.apple\.metal/.test(y)) out.push(path.join(C, x, y));
-  return out.map((dir) => ({ dir, kb: Math.round(du(dir) / 1024) }));
-}
-// empties Chrome's Metal caches (only those folders), saying what it removed; when there is none, what the cache folder
-// holds that could be one (Metal's folders and Chrome's), so the right one can be found
-function clearMetal() {
-  const C = userCacheDir();
-  if (!C) { console.log('[glprof] no user cache folder (getconf DARWIN_USER_CACHE_DIR): nothing cleared'); return; }
-  const found = metalCaches();
-  for (const { dir, kb } of found) { fs.rmSync(dir, { recursive: true, force: true }); console.log(`[glprof] removed Chrome's Metal cache ${dir} (${kb} KB)`); }
-  if (!found.length) {
-    const near = ls(C).filter((x) => /metal|chrom/i.test(x)).map((x) => x + (/metal/i.test(x) ? ` [${ls(path.join(C, x)).join(', ')}]` : ''));
-    console.log(`[glprof] no Chrome Metal cache under ${C}; there: ${near.join('; ') || 'nothing named metal or chrome'}`);
-  }
 }
 
 // each link's time-share of the GPU process and its peers, within its pass: links run in parallel and share the GPU

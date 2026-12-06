@@ -231,5 +231,86 @@ for (const cut of [0, 360, 180, 90]) {
   check('the zeta homotopy: later frames at the sameVal points call zeta for a small share of them', first === zpts.length && second < 0.3 * zpts.length && third < 0.1 * zpts.length, { first, second, third });
 }
 
+// An exponent a with Re a < 0 and an imaginary part glides in two phases, as a real one does (NatPaths.powaHom): for t < 1/2
+// z^{1 + (-a - 1) 2t} on the step's branch, then the elliptic Möbius arc to 1/w on z^-a, ending on z^a. At t = 2/3, where
+// the one-phase exponent 1 + (a - 1) t has real part 0 for a = -1/2 + i/2 (its map z^(i/3) folds the plane onto a ring, with
+// |w| = e^(-arg z / 3) whatever |z| is), |H(z)| still follows |z| along a ray
+{
+  const PI = Math.PI;
+  for (const al of ['-0.5+0.5i', '-1.5-0.3i']) {
+    const b = S('powa', { alpha: al }), alpha = b.vals.alpha;
+    const e = CX.neg(alpha), ray = [0.3, 0.7, 1.6, 2.4].map((r) => C(r * Math.cos(0.9), r * Math.sin(0.9)));
+    check(`z^(${al}): its glide is two-phase`, !!(b.twoPhase && b.twoPhase()), null);
+    let p1 = 0, end = 0, jump = 0;
+    for (const z of pts) {
+      for (const t of [0.1, 0.25, 0.4]) {
+        const sv = CX.add(C(1, 0), CX.scale(CX.sub(e, C(1, 0)), 2 * t)), w = b.hom(t)(z), want = CX.pow(z, sv, PI, 0);
+        if (CX.isFin(want) && !(rel(w, want) < 1e-12)) p1++;
+      }
+      const f1 = b.hom(1)(z), f = b.f(z);
+      if (CX.isFin(f) && !(rel(f1, f) < 1e-9)) end++;
+      const lo = b.hom(0.5 - 1e-9)(z), hi = b.hom(0.5 + 1e-9)(z);
+      if (CX.isFin(lo) && !(rel(lo, hi) < 1e-6)) jump++;
+    }
+    check(`z^(${al}): for t < 1/2 the glide is z^(1 + (-a - 1) 2t) on the principal branch`, p1 === 0, p1);
+    check(`z^(${al}): at t = 1 the glide is z^a`, end === 0, end);
+    check(`z^(${al}): the glide is continuous at t = 1/2`, jump === 0, jump);
+    const m = ray.map((z) => CX.abs(b.hom(2 / 3)(z)));
+    check(`z^(${al}): at t = 2/3 |H(z)| changes along a ray from 0 (no fold onto a ring)`, Math.max(...m) / Math.min(...m) > 1.5, m);
+  }
+}
+
+// the generic zoom's series at p (gzNear), which the GPU sums near p in place of f(x) - f(p) (#2981): Γ's at p = 2 is
+// Γ's Taylor series there (mpmath's, divided by Γ'(2)) and reaches |e| 0.5; each one matches f to float32 rounding
+// over |e| < rN, and rN stays inside the disc where f is analytic (Γ's pole at 0, the branch point 1 of √(z-1)√(z+1))
+{
+  const GAMMA2 = [1, 0.974114450883147, 0.192951612618492, 0.175619114970807, -0.000631485243375524, 0.0263823533469687, -0.00674728362509211, 0.00497637487019801, -0.00217504236199238, 0.00115990213002656, -0.000569892060375724, 0.000287791662157139];
+  const g = F.natData(S('gamma'));
+  check('gzNear: Γ has the series about p = 2', !!g.N && g.N.length === F.GZ_NEAR, g.N && g.N.length);
+  const off = g.N ? Math.max(...GAMMA2.map((c, j) => CX.abs(CX.sub(g.N[g.N.length - 1 - j], C(c, 0))))) : Infinity;
+  check("gzNear: Γ's coefficients are its Taylor series' at 2 (to 1e-8)", off < 1e-8, off);
+  check('gzNear: Γ series reaches |e| 0.5, inside its pole at 0 (distance 2)', g.rN >= 0.5 && g.rN < 2, g.rN);
+  const steps = [['gamma', S('gamma'), 2], ['sqrt(z-1)sqrt(z+1)', noRec(() => S('custom', { expr: '\\sqrt{z-1}\\sqrt{z+1}' })), 1]];
+  for (const [name, b, R] of steps) {
+    const d = F.natData(b), f = (z) => b.f(z);
+    if (!check(`gzNear: ${name} has a series`, b.nat && b.nat.kind === 'gzoom' && !!d.N, b.nat)) continue;
+    check(`gzNear: ${name}'s rN is inside the distance ${R} to its nearest singularity`, d.rN > 0 && d.rN < R, d.rN);
+    const lam = CX.exp(d.ll), fp = d.fp;
+    let worst = 0;
+    for (const q of [0.25, 0.6, 0.95]) {
+      for (let k = 0; k < 24; k++) {
+        const e = C(q * d.rN * Math.cos((k * Math.PI) / 12 + 0.1), q * d.rN * Math.sin((k * Math.PI) / 12 + 0.1));
+        const sum = CX.mul(lam, CX.mul(e, d.N.reduce((a, c) => CX.add(CX.mul(a, e), c), C(0, 0))));
+        worst = Math.max(worst, CX.abs(CX.sub(sum, CX.sub(f(CX.add(d.p, e)), fp))) / (CX.abs(lam) * CX.abs(e)));
+      }
+    }
+    check(`gzNear: ${name}'s series matches f to 4e-7 of |λ e| over |e| < rN`, worst < 4e-7, worst);
+  }
+}
+
+// gzNear's fail path: where no circle about p gives a series that matches f, there is none, and the GPU's path takes the
+// quotient everywhere (its rN cell 0), not wrong values: a pole closer to p than the smallest circle tried, and an f
+// with no finite value off p
+{
+  const { NatPaths } = require('../src/natpaths.js'), { GLSLRev } = require('../src/glslrev.js');
+  const a = C(2e-4, 1e-4), pole = (z) => CX.div(C(1, 0), CX.sub(z, a)), p0 = C(0, 0);
+  const lamPole = CX.neg(CX.div(C(1, 0), CX.mul(a, a)));
+  check('gzNear: a pole nearer p than every circle tried gives no series', NatPaths.gzNear(pole, p0, pole(p0), lamPole, false) === null);
+  const lone = (z) => (z.re === 0 && z.im === 0 ? C(1, 0) : C(NaN, NaN));
+  check('gzNear: an f with no finite value off p gives no series', NatPaths.gzNear(lone, p0, C(1, 0), C(1, 0), false) === null);
+  // (the float32 guard: z + 1000 z³ about 0 would reach rN 0.25 by its tail, where Σ |N_j| rN^j is 63.5 and the GPU's
+  // Horner sum would cancel; its rN is halved until the sum is GZ_SUM or less. Γ's is far inside it)
+  const mag = (d) => d.N.reduce((s, c) => s * d.rN + CX.abs(c), 0), cub = NatPaths.gzNear((z) => CX.add(z, CX.scale(CX.mul(z, CX.mul(z, z)), 1000)), p0, p0, C(1, 0), true);
+  check('gzNear: the float32 guard keeps Σ |N_j| rN^j at most GZ_SUM (z + 1000 z³)', !!cub && mag(cub) <= NatPaths.GZ_SUM && cub.rN < 0.25, cub && { rN: cub.rN, sum: mag(cub) });
+  check("gzNear: Γ's series is inside the guard", mag(F.natData(S('gamma'))) <= NatPaths.GZ_SUM, mag(F.natData(S('gamma'))));
+  let cells = 0;
+  const A = { cell: () => { const c = cells++; return { c, v: `c${c}`, x: `c${c}.x`, y: `c${c}.y` }; } }, put = [];
+  const plan = GLSLRev.gzoomPlan('F', A, '', F.GZ_NEAR, () => ({ p: C(2, 0), fp: C(1, 0), ll: C(-0.86, 0), t0: 1e-3, N: null, rN: 0 }));
+  plan.write((c, re, im) => put.push([c, re, im]), null);
+  const g = put.find((x) => x[0] === 3);
+  check("gzoomPlan: with no series its rN cell is 0, so the GPU's near test |e| < rN is never taken", !!g && g[2] === 0 && put.length === 4 + F.GZ_NEAR, put.slice(0, 5));
+  check('gzoomPlan: the near form sits behind that test', /cx_abs\(e\) < c3\.y/.test(plan.h), plan.h.slice(0, 200));
+}
+
 console.log(`\n${checks} checks, ${failed} failed`);
 process.exit(failed ? 1 : 0);

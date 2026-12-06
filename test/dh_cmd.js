@@ -91,15 +91,18 @@ const off2 = w2.filter((w) => w).map((w) => Math.abs(Math.hypot(w[0], w[1]) - 1.
 info.jeq = { n: w2.length, worst: Math.max(...off2) };
 ok('φ_a maps its equipotential 1.2 onto |w| = 1.2', w2.length >= 100 && off2.length === w2.length && info.jeq.worst < 1e-9, info.jeq);
 
-// ---- the two examples (the last of the gallery): they load with their rays and levels, which F sends where it should
+// ---- the two scenes: the Douady–Hubbard map's, seeded as the gallery had it until #640 removed that example (the Φ_M step with six rays and three
+// equipotentials of M, none bound to a c), and the Böttcher example (the last of the gallery): they load with their rays and levels, which F sends where it should
+const DH_SCENE = { shapes: [...['0', '1/3', '2/3', '1/7', '2/7', '1/2'].map((t, i) => ({ id: 'dr' + i, kind: 'dhray', theta: t, c: null, ci: i })), ...[1.02, 1.1, 1.5].map((r, i) => ({ id: 'de' + i, kind: 'dheq', r, c: null, ci: 6 + (i % 2) }))],
+  steps: [{ type: 'dh', params: { N: 64 }, on: true }], srcView: { cx: -0.6, cy: 0, s: 150 } };
 const exIdx = await ev(`(() => { const out = {}; for (let i = 0; i < 80; i++) { let ok; try { ok = __cmwExample(i); } catch (e) { break; } if (!ok) break; const st = __cmwP().steps[0]; if (st && (st.type === 'dh' || st.type === 'bottcher')) out[st.type] = i; } return out; })()`);
-ok('the gallery has the Douady–Hubbard and the Böttcher examples', exIdx.dh != null && exIdx.bottcher != null, exIdx);
-await ev(`__cmwExample(${exIdx.dh})`); await settle(1500);
+ok('the gallery has the Böttcher example', exIdx.bottcher != null, exIdx);
+await openApp(DH_SCENE); await settle(1500);
 sh = await shapes();
-ok('Douady–Hubbard example: six rays and three equipotentials of M', sh.filter((x) => x.kind === 'dhray').length === 6 && sh.filter((x) => x.kind === 'dheq').length === 3 && sh.every((x) => x.c === null), sh.length);
+ok('Douady–Hubbard scene: six rays and three equipotentials of M', sh.filter((x) => x.kind === 'dhray').length === 6 && sh.filter((x) => x.kind === 'dheq').length === 3 && sh.every((x) => x.c === null), sh.length);
 const exW = await imagesOf(sh.find((x) => x.kind === 'dheq').id);
 ok('… its first equipotential maps onto |w| = 1.02', exW.length > 50 && exW.every((w) => w && Math.abs(Math.hypot(w[0], w[1]) - 1.02) < 1e-9), exW.length);
-await ev(`__cmwExample(${exIdx.bottcher})`); await settle(1500);
+await openApp(); await ev(`__cmwExample(${exIdx.bottcher})`); await settle(1500);
 sh = await shapes();
 ok('Böttcher example: four rays and two levels of the basilica, c bound to the slider c', sh.length === 6 && sh.every((x) => x.bind && x.bind.c === 'c' && JSON.stringify(x.c) === '[-1,0]'), sh.map((x) => [x.kind, x.c, x.bind]));
 const bw = await imagesOf(sh.find((x) => x.kind === 'dhray' && x.theta === '1/3').id);

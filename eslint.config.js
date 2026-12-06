@@ -88,8 +88,8 @@ const rules = {
 // budget's one reset, RESET), and drop it once the file is under 1,500, where the aim above, a warning, applies again.
 // Moving code out into a new file is how a number goes down.
 const SIZE_BUDGET = {
-  'src/glsl.js': 2855,
-  'src/app/19-steps-view.js': 2864,
+  'src/glsl.js': 2847,
+  'src/app/19-steps-view.js': 2581,
   'src/inverse.js': 1737,
 };
 

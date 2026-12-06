@@ -1,28 +1,25 @@
 'use strict';
-// Which view each browser suite tests: the steps view (the page's default), or the classic views, which stay reachable by ?view=classic (#621).
+// Which view each browser suite tests. The page has one view, the steps view, and opens it whatever ?view= says (#998).
 // Every runnable suite (ci/browser_shards.js) has exactly one entry; `node ci/browser_shards.js check` fails without
-// one. The kit opens every page in the steps view unless its URL asks for ?view=classic (test/cdp_kit/pin_view.js);
-// ci/browser.js runs a suite tagged port or classic with CMW_VIEW=classic, so it runs classic.
-//   steps()               runs in the steps view (some check the classic view too, by ?view=classic)
-//   steps({ pin: true })  a ported suite: its URLs name no view and open in the steps view (a page asking ?view=classic
-//                         keeps the classic one).
-//                         Porting a suite is this tag, plus its assertions retargeted to what the steps view shows
-//   port(area, note)      tests behaviour the steps view has, or will have (the note says what it waits on): it must
-//                         run against the steps view; area is the worker group that ports it (#620's breakdown)
-//   classic(why)          tests a part of the classic views that the steps view does not have: it stays pinned to the
-//                         classic view, which keeps that part
+// one. ci/browser.js runs a suite tagged port with CMW_VIEW=classic, and the kit's pin (test/cdp_kit/pin_view.js) then
+// adds ?view=classic to its URLs, which the page ignores.
+//   steps()               runs in the steps view, and its source asks for it (?view=steps, or the chain kit)
+//   steps({ pin: true })  runs in the steps view, and its URLs name no view
+//   port(area, note)      a suite written for the classic views whose rows still wait on their owner's port (the note
+//                         says what it waits on): area is the worker group that ports it (#620's breakdown)
 // Areas: interact (the plane, the thread, editing, the keyboard), phone, words (the tour, the examples' lines, the
 // languages), export, geometry (constructions, sheets), render (the GPU pictures, regions, globes), sound, engine (no
 // view of its own: dropping the pin is the port).
-//   node ci/suite_views.js            the port list grouped by area, and the classic-only list with reasons
+//   node ci/suite_views.js            the steps suites, and the port list grouped by area
 const steps = (o = {}) => ({ view: 'steps', pin: !!o.pin });
 const port = (area, note) => ({ view: 'port', area, note: note || '' });
-const classic = (why) => ({ view: 'classic', why });
 const AREAS = ['interact', 'phone', 'words', 'export', 'geometry', 'render', 'sound', 'engine'];
 
 const VIEWS = {
   // already in the steps view
   'example_lane_cut_cmd.js': steps(),
+  'example_blurb_title_cmd.js': steps(),
+  'example_blurb_first_cmd.js': steps(),
   'sv_cut_curve_cmd.js': steps(),
   'sv_cut_drag_both_cmd.js': steps(),
   'sv_cut_keeps_view_cmd.js': steps(),
@@ -38,25 +35,26 @@ const VIEWS = {
   'label_controls_cmd.js': steps({ pin: true }),
   'export_steps_cmd.js': steps(),
   'export_two_planes_cmd.js': steps(),
-  'export_key_look_cmd.js': steps(),   // (#1707: the classic Phase figure too, by ?view=classic)
+  'export_key_look_cmd.js': steps(),
   'export_two_planes_dialog_cmd.js': steps(),
   'export_glide_cmd.js': steps(),
-  'layout_invariants_cmd.js': steps(),
+  'layout_invariants_cmd.js': steps({ pin: true }),
   'layout_rows_cmd.js': steps({ pin: true }),
   'layout_ground_cmd.js': steps(),
   'phone_ctx_slide_cmd.js': steps(),
   'phone_edit_head_cmd.js': steps({ pin: true }),
   'phone_fmap_cmd.js': steps(),
   'phone_export_steps_cmd.js': steps(),
-  'phone_landscape_cmd.js': steps(),
+  'phone_landscape_cmd.js': steps({ pin: true }),
   'phone_palette_cmd.js': steps(),
-  'sound_steps_cmd.js': steps(),   // (Hear the function in the steps view; one check opens the classic view)
+  'sound_steps_cmd.js': steps(),   // (Hear the function in the steps view)
   'steps_carry_cmd.js': steps(),
   'steps_ddz_glide_cmd.js': steps(),
   'steps_ddz_glide_after_cmd.js': steps(),
   'steps_ddz_rest_cmd.js': steps(),
   'steps_ddz_glide_cut_cmd.js': steps(),
   'steps_globe_key_cmd.js': steps(),
+  'steps_globe_glide_key_cmd.js': steps(),
   'srcview_clip_cmd.js': steps({ pin: true }),
   'views_busy_cmd.js': steps({ pin: true }),
   'steps_carry_exact_cmd.js': steps(),
@@ -68,12 +66,18 @@ const VIEWS = {
   'steps_classic_fixture_cmd.js': steps({ pin: true }),
   'steps_seams_cmd.js': steps(),
   'gl_uniform_units_cmd.js': steps(),
+  'gl_uniform_redundant_cmd.js': steps(),
   'glchain_slot_cap_cmd.js': steps(),
+  'gl_scratch_sweep_cmd.js': steps(),
   'steps_refused_seam_cmd.js': steps(),   // (a refused chain's status card, the seam's handle and θ chip clear of it, #2330)
   'steps_region_centre_cmd.js': steps(),
+  'steps_cut_read_cmd.js': steps(),
   'steps_glide_cost_cmd.js': steps(),
+  'steps_keeptime_cmd.js': steps(),
   'steps_glide_negpow_cmd.js': steps(),
   'steps_glide_warm_cmd.js': steps(),
+  'steps_warm_idle_cmd.js': steps(),
+  'steps_inv_up_cmd.js': steps(),
   'steps_land_warm_cmd.js': steps(),
   'steps_judge_rational_cmd.js': steps(),
   'steps_glide_closed_cmd.js': steps(),
@@ -81,19 +85,33 @@ const VIEWS = {
   'steps_stack_ahead_cmd.js': steps(),
   'steps_ahead_ring_cmd.js': steps(),
   'steps_ahead_plan_cmd.js': steps(),
+  'steps_ahead_probe_cmd.js': steps(),
+  'steps_tie_status_cmd.js': steps(),
+  'steps_ahead_cap_cmd.js': steps(),
+  'steps_ahead_exact_cmd.js': steps(),
   'steps_wait_say_cmd.js': steps(),
   'steps_wait_unknown_cmd.js': steps(),
   'steps_idle_forced_cmd.js': steps(),
+  'steps_choice_held_cmd.js': steps(),
   'steps_land_glide_cmd.js': steps(),
   'steps_negpow_glide_cmd.js': steps({ pin: true }),
+  'steps_negpow_complex_cmd.js': steps({ pin: true }),
   'steps_land_glide_sheets_cmd.js': steps(),
   'steps_land_sheets_prestart_cmd.js': steps(),
+  'steps_mode0_links_cmd.js': steps(),
   'steps_land_cracks_cmd.js': steps(),
   'steps_glide_tile_cmd.js': steps(),
   'steps_tile_press_cmd.js': steps(),
   'steps_glide_morph_cmd.js': steps(),
   'steps_glide_cut_cmd.js': steps(),
   'steps_glide_plots_keep_cmd.js': steps({ pin: true }),
+  'steps_stage_lines_cmd.js': steps({ pin: true }),
+  'steps_glide_trig_first_cmd.js': steps({ pin: true }),
+  'steps_glide_half_cmd.js': steps({ pin: true }),
+  'steps_glide_cut_line_cmd.js': steps({ pin: true }),
+  'steps_glide_arrive_cmd.js': steps({ pin: true }),
+  'steps_glide_first_cmd.js': steps({ pin: true }),
+  'steps_tiles_unit_line_cmd.js': steps({ pin: true }),
   'steps_glide_sheets_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_sheet_seams_cmd.js': steps({ pin: true }),   // (its page asks ?view=steps itself)
   'steps_glide_hold_standin_cmd.js': steps({ pin: true }),   // (its page asks ?view=steps itself)
@@ -117,9 +135,13 @@ const VIEWS = {
   'steps_land_poles_cmd.js': steps(),
   'steps_land_sing_cmd.js': steps(),
   'steps_land_far_cmd.js': steps(),
+  'steps_land_near_cmd.js': steps({ pin: true }),
+  'steps_land_nrm_frag_cmd.js': steps({ pin: true }),
+  'steps_land_h_frag_cmd.js': steps({ pin: true }),
   'steps_land_chord_cmd.js': steps(),
   'steps_land_sheets_far_cmd.js': steps({ pin: true }),
   'steps_land_rf_edge_cmd.js': steps(),
+  'steps_land_far_copies_cmd.js': steps(),
   'steps_land_box_cmd.js': steps({ pin: true }),
   'steps_land_cover_cmd.js': steps(),
   'steps_land_sheets_h_cmd.js': steps(),
@@ -141,6 +163,7 @@ const VIEWS = {
   'steps_paused_cut_cmd.js': steps({ pin: true }),
   'steps_glide_look_cmd.js': steps({ pin: true }),
   'steps_glide_black_cmd.js': steps({ pin: true }),
+  'steps_glide_strip_cmd.js': steps(),
   'steps_glide_strokes_cmd.js': steps({ pin: true }),
   'steps_glide_later_cmd.js': steps({ pin: true }),
   'steps_glide_hatch_cmd.js': steps({ pin: true }),
@@ -148,6 +171,9 @@ const VIEWS = {
   'steps_glide_outline_cmd.js': steps({ pin: true }),
   'steps_glide_open_dash_cmd.js': steps({ pin: true }),
   'steps_glide_blend_cmd.js': steps({ pin: true }),
+  'steps_glide_speck_cmd.js': steps({ pin: true }),
+  'steps_gamma_contours_cmd.js': steps(),
+  'glsl_gzoom_seam_cmd.js': steps({ pin: true }),
   'steps_chain_cmd.js': steps(),
   'steps_inspector_cmd.js': steps({ pin: true }),
   'steps_orthogonal_listen_cmd.js': steps(),
@@ -155,6 +181,7 @@ const VIEWS = {
   'steps_split_remap_cmd.js': steps({ pin: true }),
   'steps_split_all_cmd.js': steps({ pin: true }),
   'steps_all_exact_cmd.js': steps(),
+  'steps_all_newt_cmd.js': steps(),
   'steps_glide_labels_cmd.js': steps(),
   'steps_all_regions_cmd.js': steps(),
   'steps_all_globe_cmd.js': steps(),
@@ -162,7 +189,7 @@ const VIEWS = {
   'steps_split_history_cmd.js': steps(),
   'steps_curves_cmd.js': steps(),
   'steps_empty_cmd.js': steps(),
-  'steps_head_cmd.js': steps(),
+  'steps_head_cmd.js': steps({ pin: true }),
   'phone_classic_gone_cmd.js': steps({ pin: true }),
   'steps_listen_cmd.js': steps({ pin: true }),
   'steps_why_cmd.js': steps(),
@@ -189,6 +216,12 @@ const VIEWS = {
   'floor_pick_cmd.js': steps({ pin: true }),
   'example_roots_sv_cmd.js': steps(),
   'steps_headpop_keys_cmd.js': steps({ pin: true }),
+  'steps_headpop_place_cmd.js': steps({ pin: true }),
+  'steps_headpop_relayout_cmd.js': steps({ pin: true }),
+  'steps_zp_paths_cmd.js': steps({ pin: true }),
+  'steps_legend_glyph_cmd.js': steps({ pin: true }),
+  'steps_layout_483_cmd.js': steps({ pin: true }),
+  'steps_display_inline_cmd.js': steps({ pin: true }),
   'stack_key_whole_cmd.js': steps(),
   'stack_key_slice_cmd.js': steps(),
   'head_press_cmd.js': steps({ pin: true }),
@@ -206,10 +239,19 @@ const VIEWS = {
   'steps_sheet_grid_cmd.js': steps({ pin: true }),
   'steps_opacity_cmd.js': steps(),
   'steps_opacity_mesh_cmd.js': steps(),
+  'steps_glide_ends_layers_cmd.js': steps(),
+  'steps_glide_ring_cut_cmd.js': steps(),
+  'steps_glide_back_tie_cmd.js': steps(),
+  'steps_glide_ring_tie_cmd.js': steps(),
+  'steps_glide_grid_pieces_cmd.js': steps(),
+  'steps_glide_cut_fill_cmd.js': steps(),
+  'steps_glide_cut_tip_cmd.js': steps(),
+  'steps_glide_polar_share_cmd.js': steps(),
   'steps_clip_window_cmd.js': steps(),
   'steps_mesh_end_cmd.js': steps(),
   'steps_mesh_tie_cmd.js': steps(),
   'steps_mesh_tie_newt_cmd.js': steps(),
+  'steps_key_snap_cmd.js': steps(),
   'steps_exact_saved_false_cmd.js': steps(),
   'steps_drawplane_cmd.js': steps(),
   'steps_readout_cmd.js': steps(),
@@ -221,6 +263,21 @@ const VIEWS = {
   'steps_land_footprint_fig_cmd.js': steps({ pin: true }),
   'steps_paths_caption_cmd.js': steps({ pin: true }),
   'steps_glide_inverse_cmd.js': steps(),
+  'steps_glide_far_cover_cmd.js': steps(),
+  'steps_glide_far_members_cmd.js': steps(),
+  'steps_glide_src_cmd.js': steps(),
+  'steps_glide_preimage_cmd.js': steps({ pin: true }),   // (loadView('steps', …) asks for the view)
+  'steps_glide_tie_arrive_cmd.js': steps(),
+  'steps_rest_arrive_cmd.js': steps(),
+  'steps_glide_peel_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_glide_front_sheet_cmd.js': steps(),
+  'steps_glide_copy_front_cmd.js': steps(),
+  'steps_glide_colour_cmd.js': steps(),
+  'steps_glide_bands_walk_cmd.js': steps(),
+  'steps_glide_one_walk_cmd.js': steps(),
+  'steps_glide_front_stop_cmd.js': steps(),
+  'steps_glide_period_stop_cmd.js': steps(),
+  'steps_glide_rev_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_exterior_cmd.js': steps(),
   'steps_dh_stop_cmd.js': steps(),
   'steps_bottcher_axis_cmd.js': steps(),
@@ -230,9 +287,15 @@ const VIEWS = {
   'steps_parked_repeat_refusal_cmd.js': steps(),
   'steps_rept_rim_cmd.js': steps(),
   'steps_rept_busy_cmd.js': steps(),
+  'steps_glide_rim_aa_cmd.js': steps({ pin: true }),
+  'steps_glide_rim_stroke_cmd.js': steps({ pin: true }),
+  'steps_glide_rim_speck_cmd.js': steps({ pin: true }),
+  'steps_glide_outline_cost_cmd.js': steps({ pin: true }),
   'steps_repeat_glide_cmd.js': steps(),
   'newt_member0_cmd.js': steps({ pin: true }),
   'newt_poly_order_cmd.js': steps({ pin: true }),
+  'glsl_zoom_closed_cmd.js': steps({ pin: true }),
+  'glsl_exp_small_cmd.js': steps({ pin: true }),
   'series_limit_cmd.js': steps({ pin: true }),
   'steps_zeta_member0_cmd.js': steps(),
   'newt_ab_cmd.js': steps({ pin: true }),
@@ -245,6 +308,7 @@ const VIEWS = {
   'sv_globe_net_cmd.js': steps({ pin: true }),
   'steps_play_cmd.js': steps(),
   'steps_play_camera_cmd.js': steps({ pin: true }),
+  'steps_rest_camera_cmd.js': steps(),
   'steps_ru_keys_cmd.js': steps(),
   'toast_keys_cmd.js': steps(),
   'phone_toast_bar_cmd.js': steps(),
@@ -261,13 +325,10 @@ const VIEWS = {
   'phone_legend_fit_cmd.js': steps({ pin: true }),
   'phone_tall_bar_keys_cmd.js': steps({ pin: true }),
   'phone_chip_room_cmd.js': steps({ pin: true }),
-  'classic_chain_box_cmd.js': classic('the classic view\'s empty chain box under the plane (#2269), which goes with the classic view'),
   'phone_keys_room_cmd.js': steps(),
   'steps_phone_stack_cmd.js': steps(),
   'steps_keys_order_cmd.js': steps(),
   'phone_shape_fields_cmd.js': steps(),
-  'head_pop_relayout_cmd.js': classic('the classic X → Y view\'s Regions pop-up in a pane head (#2432), which only the classic view has'),
-  'head_pop_place_cmd.js': classic('the classic X → Y view\'s Regions pop-up in a pane head, which only the classic view has'),
   'phone_legend_said_cmd.js': steps(),
   'phone_legend_open_cmd.js': steps(),
   'steps_arrows_cmd.js': steps(),
@@ -306,6 +367,8 @@ const VIEWS = {
   'steps_sphere_cayley_cmd.js': steps(),
   'steps_sphere_cut_cmd.js': steps(),
   'glsl_tie_order_cmd.js': steps(),
+  'glsl_pre_key_cmd.js': steps(),
+  'glsl_carry_layers_cmd.js': steps(),
   'sv_globe_edit_cmd.js': steps({ pin: true }),
   'sv_globe_stage_shape_cmd.js': steps({ pin: true }),
   'shape_stroke_cmd.js': steps({ pin: true }),
@@ -318,13 +381,10 @@ const VIEWS = {
   'toasts_515_cmd.js': steps(),
   'tour_planes_cmd.js': steps(),
 
-  // the classic views' own parts, pinned to the classic view
   'deform_range_cmd.js': steps({ pin: true }),
-  'export_stage_points_cmd.js': classic('the classic figure\'s panel, X\'s, at a focused step: a point of w₁ carried from its own plane, and the caption that names its plane'),
-  'figure_ticks_cmd.js': classic('the classic figure\'s panel of points only, and the composer\'s tick labels'),
   'export_arrow_clear_cmd.js': steps(),
-  'figure_ticks_views_cmd.js': steps(),   // (the video's axes on the steps view's glide; the classic Landscape figure's by ?view=classic)
-  'layout_483_cmd.js': classic('its fixes are the classic layout\'s: the panes\' tabs, the chain connector, the Deformation bracket and dock; layout_invariants_cmd covers the steps view'),
+  'steps_figure_points_cmd.js': steps(),
+  'figure_ticks_views_cmd.js': steps(),   // (the video's axes on the steps view's glide, and the Landscape figure's)
   'phone_plane_cmd.js': steps({ pin: true }),
   'deform_range_gl_cmd.js': steps({ pin: true }),
 
@@ -335,7 +395,6 @@ const VIEWS = {
   'complex_params_cmd.js': steps({ pin: true }),
   'custom_show_cmd.js': steps({ pin: true }),
   'd1_replace_cmd.js': steps({ pin: true }),
-  'display_inline_cmd.js': classic('the classic pane heads\' Display, Regions and title toggles at each width: the steps view\'s head is layout_invariants_cmd\'s and steps_head_cmd\'s'),
   'field_settle_cmd.js': steps({ pin: true }),
   'kbd_nav_cmd.js': steps({ pin: true }),
   'key_popup_cmd.js': steps({ pin: true }),
@@ -357,12 +416,11 @@ const VIEWS = {
   'ux165_fix_cmd.js': steps({ pin: true }),
   'p9b_no_right_pane_cmd.js': steps({ pin: true }),
   'ux165_merge_cmd.js': steps({ pin: true }),
-  'ux165_plane_classic_cmd.js': classic('the classic readout (two lines on a laptop and a phone, F(z) read in X, the chip below it, the key\'s three marks), a finger drag from a disc panning the plane, and the names of X and Y (titles, canvas names, Shapes headings, Plane | Sphere in the two heads, the phone chip\'s X tag, in English and Russian): a finger drag on a steps-view plane scrubs the thread, and it has one plane and no X or Y'),
   'ux165_plane_cmd.js': steps({ pin: true }),
   'v15_merge_cmd.js': steps({ pin: true }),
   'v15_params_cmd.js': steps({ pin: true }),
   'v15_planemenu_cmd.js': steps({ pin: true }),
-  'zp_classic_cmd.js': classic('the image plane\'s renderer paths by degree, read on X\'s pane at a focused stage of the classic view'),
+  'v15_pan_load_cmd.js': steps({ pin: true }),
   'zp_cmd.js': steps({ pin: true }),
   'zpfix_cmd.js': steps({ pin: true }),
   'deform_nat_cmd.js': steps({ pin: true }),
@@ -388,11 +446,8 @@ const VIEWS = {
   'guide_nav_cmd.js': steps({ pin: true }),
   'guide_probe_keys_cmd.js': steps(),
   'i18n_cmd.js': steps({ pin: true }),
-  'i18n_classic_cmd.js': classic('the Deformation\'s keys on a Russian layout (Ь, З), the digit keys that pick X → Y, Phase and Landscape, and the classic Landscape title of the logarithm\'s example: the steps view has none of those keys (its play and Paths keys and its plane head\'s sheets are in i18n_cmd)'),
-  'i18n_walk_cmd.js': port('words', 'it walks the classic views, cards and Deformation; the steps view\'s own walk is i18n_walk_steps_cmd'),
-  'i18n_walk_steps_cmd.js': steps(),
+  'i18n_walk_steps_cmd.js': steps({ pin: true }),   // (its pages, load(…, 'steps'), ask ?view=steps themselves)
   'raw_tex_cmd.js': steps({ pin: true }),
-  'raw_tex_classic_cmd.js': classic('the shapes\' raw-TeX scan in X → Y, Phase and Landscape, which the steps view replaces with its planes and surfaces (raw_tex_cmd)'),
   'split_cmd.js': steps({ pin: true }),
   'split_deform_cmd.js': steps({ pin: true }),
   'tour_audit_cmd.js': steps({ pin: true }),
@@ -417,7 +472,6 @@ const VIEWS = {
   'tour_words_cmd.js': steps({ pin: true }),
   'tour_words_390_cmd.js': steps({ pin: true }),
   'ux165_learn_cmd.js': steps({ pin: true }),
-  'ux165_learn_classic_cmd.js': classic('the classic views\' learn checks: Y\'s pane head (the pattern key, option bar, target note, the empty chain\'s Add function), the deformation\'s readout, play button, draw chip and Video format, the Shapes list\'s shape keys and the right-click menus of the Shapes rows and chain cards; the steps view has none of these'),
   'ux165_learn_first_run_cmd.js': steps({ pin: true }),
   'ux165_learn_sound_cmd.js': steps({ pin: true }),
   'steps_sound_name_cmd.js': steps(),
@@ -468,17 +522,18 @@ const VIEWS = {
   'svplay_gate_cmd.js': steps({ pin: true }),
   'svplay_gate_parts_cmd.js': steps({ pin: true }),
   'chain_discard_cmd.js': steps({ pin: true }),
+  'typed_links_cmd.js': steps(),
+  'steps_part_ends_cmd.js': steps(),
   'overlay_ghost_cmd.js': steps({ pin: true }),
   'p3_accept_steps_cmd.js': steps({ pin: true }),
-  'p3_accept_cmd.js': port('render', 'X\'s exact globe at stage 0 and at a focused stage, the spherical checker on the GPU, the globe\'s figure export and the globe orientation in the classic view: the steps view\'s are p3_accept_steps and its globe suites (sv_globe_*)'),
+  'steps_glide_depart_cmd.js': steps(),
+  'steps_globe_export_cmd.js': steps(),
   'p3_review_cmd.js': steps({ pin: true }),
-  'p3_review_classic_cmd.js': classic('a region\'s own pattern drawn exactly, the globe\'s exports and their main-thread checks are the classic view\'s: the steps view colours regions by the carried phase'),
   'p3b_accept_cmd.js': steps({ pin: true }),
   'globe_release_cmd.js': steps({ pin: true }),
   'p3bfix_cmd.js': steps({ pin: true }),
   'p5_accept_cmd.js': steps({ pin: true }),
   'regions_phase_cmd.js': steps({ pin: true }),
-  'regions_phase_classic_cmd.js': classic('the X → Y view\'s Regions pop-up in Y\'s head and its key chip, and the tour\'s Views chapter'),
   'sphere_light_cmd.js': steps({ pin: true }),
 
   // to port: sound (Pietro's team)
@@ -514,19 +569,18 @@ const VIEWS = {
 
 // the entries' faults against the runnable suites: a suite with no entry, an entry for no runnable suite, a bad entry,
 // and a tag its source contradicts: steps() is what a suite that asks ?view=steps itself is (its source has view=steps,
-// or opens its page through the chain kit), so a steps() entry without it, or a port or classic one with it, is wrong
+// or opens its page through the chain kit), so a steps() entry without it, or a port one with it, is wrong
 // (a ported suite, pin: true, needs no URL)
 function checkViews(runnable) {
   const fs = require('fs'), path = require('path'), bad = [];
   // (a suite asks the steps view by naming it in a URL, or by opening its page through test/lib/steps_chain_kit.js,
   // whose openChain does)
   const asksSteps = (f) => { try { const src = fs.readFileSync(path.join(__dirname, '..', 'test', f), 'utf8'); return /view=steps/.test(src) || /steps_chain_kit\.js/.test(src); } catch (e) { return false; } };
-  for (const f of runnable) if (!VIEWS[f]) bad.push(`${f}: no view in ci/suite_views.js (steps, port or classic)`);
+  for (const f of runnable) if (!VIEWS[f]) bad.push(`${f}: no view in ci/suite_views.js (steps or port)`);
   for (const [f, tag] of Object.entries(VIEWS)) {
     if (!runnable.includes(f)) bad.push(`${f}: in ci/suite_views.js but not a runnable suite`);
     if (tag.view === 'port' && !AREAS.includes(tag.area)) bad.push(`${f}: port to an unknown area ${tag.area} (${AREAS.join(', ')})`);
-    if (tag.view === 'classic' && !tag.why) bad.push(`${f}: classic-only without a reason`);
-    if (!['steps', 'port', 'classic'].includes(tag.view)) bad.push(`${f}: unknown view ${tag.view}`);
+    if (!['steps', 'port'].includes(tag.view)) bad.push(`${f}: unknown view ${tag.view}`);
     if (!runnable.includes(f)) continue;
     if (tag.view === 'steps' && !tag.pin && !asksSteps(f)) bad.push(`${f}: steps() but its source never asks ?view=steps (a port is steps({ pin: true }))`);
     if (tag.view !== 'steps' && asksSteps(f)) bad.push(`${f}: ${tag.view}, but its source asks ?view=steps: it is steps()`);
@@ -542,6 +596,5 @@ if (require.main === module) {
     const inArea = by('port').filter(([, tag]) => tag.area === a);
     if (inArea.length) console.log(`port, ${a} (${inArea.length}):\n${inArea.map(([f, tag]) => `  ${f}${tag.note ? ` (${tag.note})` : ''}`).join('\n')}`);
   }
-  console.log(`classic (${by('classic').length}):\n${by('classic').map(([f, tag]) => `  ${f}: ${tag.why}`).join('\n')}`);
 }
 module.exports = { VIEWS, checkViews };
