@@ -1,0 +1,51 @@
+// The steps view's warm jobs at rest when their queue is made again during a job's own work (#3223): a job's done() takes
+// that job out of the queue it is in, and leaves a new queue, which does not hold it, as it is. The pull scene (stages3:
+// z^2 -> +1 -> exp, shapes pulled back to z) at rest on plane 1, whose glides back and forward are made ready by jobs of
+// their own. One glide frame job is caught at its last look at its programs (its GLR.inverseWarmup call that finds them
+// done, the one before its done()); there the jobs are switched off and on again (__cmwSteps' warmInv, which empties the
+// queue), and svReady (__cmwGateMissing) queues them again, as the other glide's programs are not done:
+// - control: the job was caught, and the new queue holds jobs (n0 > 0);
+// - once the caught job has returned, the new queue still holds n0 jobs (__cmwSteps().invJobs): its done() took none
+//   of them;
+// - control: the new queue's jobs end (invWarm).
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, info}.
+const fails = [], info = {};
+const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
+const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+const { sceneState } = process.mainModule.require(path.join(DIR, '..', 'regress', 'perf', 'scenes.js'));
+const LOAD_MAX_MS = 60000, WARM_MAX_MS = 240000;
+await view(1440, 900, false, false);
+const ns = 'requeue' + Date.now();
+await seed(ns, sceneState('stages3'));
+await go(`http://localhost:${PORT}/test.html?view=steps&ns=${ns}`);
+await settled({ max: LOAD_MAX_MS, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
+await ev("__cmwSteps({ warmInv: false, surf: 'plane', scope: 'all', go: 1, now: true, ahead: { cost: 1 }, half: false }), 1");
+await settled({ max: LOAD_MAX_MS });
+// (the catch: once, on a call that is neither svReady's count (svInvCount) nor the hold's (svHoldWaits), whose programs
+// are all done)
+await ev(`(() => {
+  const w = GLR.inverseWarmup;
+  window.__rq = { armed: true };
+  GLR.inverseWarmup = function (sts, o) {
+    const r = w.apply(this, arguments), q = window.__rq;
+    if (!q.armed || o || !r || !(r.total > 0) || r.done < r.total) return r;
+    const at = new Error().stack;
+    if (/svInvCount|svHoldWaits/.test(at)) return r;
+    q.armed = false;
+    __cmwSteps({ warmInv: false });
+    __cmwSteps({ warmInv: true });
+    __cmwGateMissing();
+    q.n0 = __cmwSteps().invJobs;
+    queueMicrotask(() => { q.n1 = __cmwSteps().invJobs; });
+    return r;
+  };
+  __cmwSteps({ warmInv: true });
+  __cmwGateMissing();
+  return 1; })()`);
+await settled({ max: WARM_MAX_MS, until: '!window.__rq.armed && window.__rq.n1 != null' });
+await settled({ max: WARM_MAX_MS, until: '__cmwSteps().invWarm' });
+info.queue = await ev('({ n0: __rq.n0, n1: __rq.n1, invWarm: __cmwSteps().invWarm })');
+ok('control: a glide frame job was caught at its last look, and the jobs queued again hold some (n0 > 0)', info.queue.n0 > 0, info.queue);
+ok("the caught job's done() leaves the new queue's jobs (n1 = n0)", info.queue.n1 === info.queue.n0, info.queue);
+ok("control: the new queue's jobs end (invWarm)", info.queue.invWarm === true, info.queue);
+return { pass: fails.length === 0, fails, info };
