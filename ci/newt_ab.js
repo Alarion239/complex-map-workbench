@@ -40,6 +40,12 @@ const DUAL = "${HD ? 'hx, d' :", DUAL_CONTROL = "${HD ? 'hx, d * 1.0000002' :", 
 // log form back for all of them.
 const TRIG_SCENES = ['cos@', 'tan@', 'sinh@', 'cosx200@'];
 const TRIG = ' < 0.01) return cx_', TRIG_CONTROL = ' < 0.0) return cx_';
+// The trigonometric series' float record (test/newt_ab_cmd.js: the library's ix_asin, ix_asinh, ix_atan0, ix_atan, ix_atanh and the
+// series cx_asinS and cx_atanS drawn into a float target at fixed inputs (|w| from 1e-6 to 3, the signed zeros, the series' switch at
+// |w| = 0.1, the branch points and the cuts' sides), each function's raw float32 bits hashed): it is
+// compared bit for bit like any target, so a change of a few float bits in any one of them is seen, where the scenes' 8-bit canvas
+// shows it only where a scene's pixels reach it.
+const TRIGBITS_SCENE = 'trigbits@';
 // Files the recording needs in a tree that predates them.
 const KIT = ['test/newt_ab_cmd.js', 'ci/suite_views.js', 'ci/browser_shards.js'];
 
@@ -126,7 +132,12 @@ function verdict(A, B, C, o = {}) {
   const trig = Object.keys(A.rec).some((k) => TRIG_SCENES.some((p) => k.startsWith(p))), nTrig = ac ? ac.d.filter((k) => TRIG_SCENES.some((p) => k.startsWith(p))).length : 0;
   const trigSeen = !ac || !trig || nTrig > 0;
   if (!trigSeen) lines.push('control: none of the trigonometric scenes\' targets differ from the base (the comparison cannot see a change in them)');
-  const code = ab.d.length || !ab.n || (ac && !seen) || !A.ok || !B.ok || noTrig.length || !trigSeen ? 1 : 0;
+  // (the float record: in the base's record, and moved by the control, else the series' bits are not compared)
+  const noBits = !o.narrowed && !Object.keys(A.rec).some((k) => k.startsWith(TRIGBITS_SCENE) && Object.keys(A.rec[k]).length);
+  if (noBits) lines.push('the base\'s record holds no float record of the trigonometric series: its bits are not compared');
+  const bitsSeen = !ac || !Object.keys(A.rec).some((k) => k.startsWith(TRIGBITS_SCENE)) || ac.d.some((k) => k.startsWith(TRIGBITS_SCENE));
+  if (!bitsSeen) lines.push('control: none of the trigonometric series\' float targets differ from the base (the comparison cannot see a change in their bits)');
+  const code = ab.d.length || !ab.n || (ac && !seen) || !A.ok || !B.ok || noTrig.length || !trigSeen || noBits || !bitsSeen ? 1 : 0;
   lines.push(code ? 'FAIL' : ac ? 'PASS: 0 differing bits, and the control is seen' : 'PASS: 0 differing bits (no control run)');
   return { code, lines };
 }
@@ -155,5 +166,5 @@ function main() {
   process.exit(code);
 }
 
-module.exports = { diff, changed, verdict, CONTROL_MIN, DUAL_SCENE, TRIG_SCENES };
+module.exports = { diff, changed, verdict, CONTROL_MIN, DUAL_SCENE, TRIG_SCENES, TRIGBITS_SCENE };
 if (require.main === module) main();

@@ -7,8 +7,11 @@
 // The trigonometric glides' scenes (TRIG_SCENES) are held to the same: a run that is not narrowed must hold a target of every one in
 // the base's record (a base that recorded none of a trig scene, as one without the inverse pass's canvas readback, compares nothing
 // there), and, when the control is run, one of the trig scenes' targets must be among those it changes.
+// The trigonometric series' float record (TRIGBITS_SCENE: the library's arcsin and arctan drawn into a float target) is held to the
+// same: a run that is not narrowed must hold it in the base's record, and the control, which takes the series out, must change one
+// of its targets; its hashes are compared like any target's.
 //   node test/t_newt_ab_verdict.js
-const { changed, verdict, DUAL_SCENE, TRIG_SCENES } = require('../ci/newt_ab.js');
+const { changed, verdict, DUAL_SCENE, TRIG_SCENES, TRIGBITS_SCENE } = require('../ci/newt_ab.js');
 
 let bad = 0, n = 0;
 const check = (name, ok, info = '') => { n++; if (!ok) { bad++; console.log('FAIL', name, info); } };
@@ -41,13 +44,19 @@ check('no dual scene and a control record that holds none of the base\'s targets
 // the trig scenes: one target each; a control that moves the dual scene's and the trig scenes' targets
 const TRIG = Object.fromEntries(TRIG_SCENES.map((k) => [`${k}0.25`, { canvas: 'p' }]));
 const TRIG_MOVED = Object.fromEntries(TRIG_SCENES.map((k) => [`${k}0.25`, { canvas: 'q' }]));
-const FULL = Object.assign({}, BASE, TRIG), FULL_MOVED = Object.assign({ 'plain@0.5': { t1: 'x', t2: 'b' }, [DH]: { t3: 'y', t4: 'd' } }, TRIG_MOVED);
+const TB = `${TRIGBITS_SCENE}0`, TB_BASE = { ix_asin: 'p', ix_atan0: 'q' }, TB_MOVED = { ix_asin: 'r', ix_atan0: 'q' };
+const FULL = Object.assign({}, BASE, TRIG, { [TB]: TB_BASE }), FULL_MOVED = Object.assign({ 'plain@0.5': { t1: 'x', t2: 'b' }, [DH]: { t3: 'y', t4: 'd' } }, TRIG_MOVED, { [TB]: TB_MOVED });
 check('every trig scene held, a control that moves them: pass', codeAll(R(FULL), R(FULL), R(FULL_MOVED)) === 0);
 check('a base that recorded no trig scene (not narrowed): fail', codeAll(R(BASE), R(BASE), null) === 1);
 check('a base that lacks one trig scene (not narrowed): fail', codeAll(R(Object.assign({}, FULL, { [`${TRIG_SCENES[0]}0.25`]: {} })), R(FULL), null) === 1);
 check('a narrowed run holds only the scenes it asked for: pass', code(R(BASE), R(BASE), null) === 0);
 check('a control that moves no trig target: fail', codeAll(R(FULL), R(FULL), R(Object.assign({}, FULL_MOVED, TRIG))) === 1);
 check('a control that moves one trig target of the four: pass', codeAll(R(FULL), R(FULL), R(Object.assign({}, FULL_MOVED, TRIG, { [`${TRIG_SCENES[0]}0.25`]: { canvas: 'q' } }))) === 0);
+
+check('a base without the float record (not narrowed): fail', codeAll(R(Object.assign({}, FULL, { [TB]: {} })), R(Object.assign({}, FULL, { [TB]: {} })), null) === 1);
+check('a head whose float record differs in one function: fail', codeAll(R(FULL), R(Object.assign({}, FULL, { [TB]: { ix_asin: 'z', ix_atan0: 'q' } })), null) === 1);
+check('a control that leaves the float record as it is: fail', codeAll(R(FULL), R(FULL), R(Object.assign({}, FULL_MOVED, { [TB]: TB_BASE }))) === 1);
+check('a control that moves one function of the float record: pass', codeAll(R(FULL), R(FULL), R(FULL_MOVED)) === 0);
 
 console.log(`t_newt_ab_verdict: ${n - bad} passed, ${bad} failed`);
 process.exit(bad ? 1 : 0);
