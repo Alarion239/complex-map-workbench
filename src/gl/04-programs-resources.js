@@ -442,13 +442,15 @@ float wabs(vec2 w) {
   // (the Landscape's edge passes are started by landHeights alone, in the map mode it draws)
   const EDGE_PROGS = ['landEdgeS', 'landEdge2'];
   // The steps view draws these in map mode 0 only, at rest and under a glide, so they are planned in no other map mode
-  // (modesPlan, prestartNames):
-  // the colour plot (color, and cauchyF in the Cauchy style) and the pull-backs (pre), each a plane's map into the colour
-  // plane or into a later one, and the Landscape's heights, surface and floor, which a glide moves by its carry
-  // (landCarry*). What a glide draws in its own map mode is the meshes', lines' and carried colour's (tfRegion, tfLine,
-  // regionK*, carryG*), and the colour globe's (sphereP) where the carried mesh draws a glide past the colour plane
-  const MODE0_ONLY = ['color', 'cauchyF', 'pre', 'landTF', 'land', 'floor'];
-  const mode0Only = (name) => MODE0_ONLY.includes(name);
+  // (modesPlan, prestartNames): the colour plot (color, and cauchyF in the Cauchy style) and the pull-backs on the plane
+  // and on the globe (pre, preS, and their formula targets' pre:<hash> and preS:<hash>), each a plane's map into the
+  // colour plane or into a later one; the Landscape's heights, surface and floor, its sheets' with All sheets
+  // (landSheet*), which a glide moves by its carry (landCarry*), and its probe's needle (probe, probeSheet); and the
+  // carried colour of a mesh pre-mapped at rest (regionPK; regionPKZ in the Cauchy style). What a glide draws in its own
+  // map mode is the meshes', lines' and carried colour's (tfRegion, tfLine, regionK*, carryG*), and the colour globe's
+  // (sphereP) where the carried mesh draws a glide past the colour plane
+  const MODE0_ONLY = ['color', 'cauchyF', 'pre', 'preS', 'landTF', 'land', 'floor', 'landSheetTF', 'landSheet', 'landSheetRF', 'landSheetC', 'probe', 'probeSheet', 'regionPK', 'regionPKZ'];
+  const mode0Only = (name) => MODE0_ONLY.includes(name.split(':')[0]);
   // (the programs prestartModes starts, started or not: each chain program the views draw for the current chain, in
   // each of these map modes; a view's no pane shows is none of them, e.offView)
   function modesPlan(modes) {
@@ -1433,6 +1435,9 @@ float wabs(vec2 w) {
   const cacheAll = new Map();              // entry -> true, least recently used first
   const tmpAll = new Set();                // scratch evaluations (tmpEntry); counted in cacheBytes
   let cacheBytes = 0;
+  // the cache is over its budget with need bytes more (the scratch sweep, freeStaleTmp, then frees the steps view's
+  // carried entries a second after their last draw)
+  const cacheOver = (need = 0) => cacheBytes + need > CACHE_BYTES;
   function freeEntry(e) {
     if (!e) return;
     if (cacheAll.delete(e)) cacheBytes -= e.bytes;
@@ -1508,9 +1513,9 @@ float wabs(vec2 w) {
     const bytes = W * H * 8;
     while (c.size >= (bytes > BIG_ENTRY ? 2 : CACHE_MAX)) freeEntry(c.values().next().value);
     const now = performance.now();
-    if (cacheBytes + bytes > CACHE_BYTES) freeStaleTmp(now, bytes);
+    if (cacheOver(bytes)) freeStaleTmp(now, bytes);
     for (const e0 of [...cacheAll.keys()]) {
-      if (cacheBytes + bytes <= CACHE_BYTES) break;
+      if (!cacheOver(bytes)) break;
       if (now - e0.t > 250) freeEntry(e0);
     }
     const e = { tex: floatTex(), W, H, P: tpl.P, bytes, res, key, t: now, ck: cacheKey, L, chk: P.ch.key, over: overIn(P.ch, mapIn(P, map)) };
@@ -1557,7 +1562,7 @@ float wabs(vec2 w) {
     if (alloc) {
       if (e) freeTmp(e);
       e = { tex: floatTex(), W, H, P: tpl.P, bytes: W * H * 8, res, slot, key: '', t: now };
-      if (cacheBytes + e.bytes > CACHE_BYTES) freeStaleTmp(now, e.bytes);
+      if (cacheOver(e.bytes)) freeStaleTmp(now, e.bytes);
       res.tmp.set(slot, e); tmpAll.add(e); cacheBytes += e.bytes;
     }
     e.key = key; e.over = overIn(P.ch, mapIn(P, map));
