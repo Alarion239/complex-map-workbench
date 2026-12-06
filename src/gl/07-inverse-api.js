@@ -1777,12 +1777,16 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // carried frame's entries that the cache does not hold (freed since that frame), which the frame makes again
     // (carryNeed). The scratch sweep then frees them a second after that draw
     carryOver: () => cacheOver(carryNeed()),
-    // the steps view's carried colour's kept scratch entries (e.carry): {n, bytes}, both counted in cacheBytes
-    get carryTmp() { let n = 0, bytes = 0; for (const e of tmpAll) if (e.carry) { n++; bytes += e.bytes; } return { n, bytes }; },
+    // the steps view's carried colour's kept scratch entries (e.carry): {n, bytes}, both counted in cacheBytes; last, the
+    // carried colour's last draw (the keep time counts from it, carryTmpT), and oldest, the earliest last draw of one of them
+    get carryTmp() { let n = 0, bytes = 0, oldest = Infinity; for (const e of tmpAll) if (e.carry) { n++; bytes += e.bytes; oldest = Math.min(oldest, e.t); } return { n, bytes, last: carryTmpT, oldest: n ? oldest : null }; },
     // the keep time of those entries (ms, answers the one before; the tests shorten it to see a scrub outlast it)
     carryKeepMs(ms) { const was = CARRY_TMP_MS; if (ms > 0) CARRY_TMP_MS = ms; return was; },
     // the scratch evaluations kept (all of them): their count; sweepHold(true) holds the timer's sweep of them (a fixed glide clock does)
     sweepHold, get tmpEntries() { return tmpAll.size; },
+    // (tests) the sweep the timer runs, run once now as if the page's clock read `now` (ms, performance.now's): with the timer's
+    // sweep held, the keep time is applied at a chosen moment of the page's own draws, not at whatever moment a loaded machine reaches
+    sweepAt(now) { freeStaleTmp(now); },
     // true: the Play gate waits, and the keep time does not run; false: it opens (or ends), and the keep time counts from now
     carryHold,
     // true: every compile is waited for (tests that compare frames drawn right after a chain change)
