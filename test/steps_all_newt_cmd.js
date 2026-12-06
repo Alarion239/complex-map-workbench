@@ -40,12 +40,12 @@
 //    plan names and the track that finds it are one pole at the tracks' steps too (the search reads a pole pulled back
 //    from far off by up to 1e-8 times its residue, which grows as |p|^2), so the key of [Joukowski, Cayley, inverse
 //    Joukowski] from w₁ has as many points at u = j/64 as half a step later (KEY_FAR_J);
-//  - each point of the span's key is a pole of the span's map, and two of its points are two poles: within KEY_POLE_R of
-//    each a circle winds about a pole of the map (cpuMap's, mode 3), and about two points closer than 2 KEY_POLE_R a
+//  - each point of the span's key is a pole of the span's map, and two of its points are two poles: within KEY_POLE_R
+//    of each a circle winds about a pole of the map (cpuMap's, mode 3), and about two points closer than 2 KEY_POLE_R a
 //    circle around both winds as often as the two do apart, at KEY_POLE_U of [Joukowski, Cayley, z⁵ − 2z + 1] from w₁
-//    into w₃ (its poles of order 5, Cayley's past the polynomial and Joukowski) and of [z², Γ] and [z³, Γ] (Γ's at 0, of
-//    order 2 and 3): the tracks' search stops where |1/F| < 1e-8, out to (1e-8 |c|)^(1/m) from a pole of order m, so
-//    unpolished, one pole of order 5 is several points 0.01 to 0.3 off it (#3186);
+//    into w₃ (its poles of order 5, Cayley's past the polynomial and Joukowski) and of [z², Γ] and [z³, Γ] (Γ's at 0,
+//    of order 2 and 3): the tracks' search stops where |1/F| < 1e-8, out to (1e-8 |c|)^(1/m) from a pole of order m,
+//    so unpolished, one pole of order 5 is several points 0.01 to 0.3 off it (#3186);
 //  - which steps are the span's Newton steps: a step before the span stands for itself (its own plan), so the span
 //    from w₁ over [inverse Joukowski, Cayley, z⁵ − 2z + 1] (inverse Joukowski's own plan exact, its glide Newton's) has
 //    one Newton step, its last, and is the inverse pass's;
