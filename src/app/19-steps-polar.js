@@ -30,11 +30,17 @@
   }
   // the layers' share of the whole plane's mesh and the polar ring (keyUniforms' own, less its side): below full opacity
   // the two meshes both draw the points of the band where their shares meet (svPolarSkip, svPolarOwnSkip), and each such
-  // point drawn twice is a layer twice over, the sheets behind it dimmed. The whole plane's share is the box its mesh
-  // keeps, h inside it, less the disc of radius rho + 1.5 h about the ring's centre (none without rho): each edge inside
-  // its band. Its inset from the key k's window, on each axis the larger of the two sides'
+  // point drawn twice is a layer twice over, the sheets behind it dimmed. The whole plane's mesh covers out to the box
+  // it keeps, b, and the ring in to b shrunk by 2h; beside the ring's centre the whole plane's from rho + sqrt(2) h (a
+  // cell's diagonal past rho) and the ring's out to rho + 2h. The whole plane's share is b shrunk by h, less the disc
+  // of radius rho + (1 + 1/sqrt(2)) h about the ring's centre (none without rho): each edge in the middle of its band.
+  // ownIn insets the key k's window symmetrically about its centre: on each axis by the mean of b's two gaps, + h, so
+  // each edge lies within half their difference of b - h; null (no share) where that difference is more than h. (The
+  // key's window is clipWin moved by at most KEY_SNAP R, keySnapPoint's, and b is clipWin's grid lines wholly inside)
   function svPolarOwn(ring, k) {
     const w = k.win, a = svCarryGPU(SV_ALL), { h, rho } = svPolarShare(ring);
     const b = a && a.mesh ? svPolarKeptOf(a, clipWin) : svPolarKeptBox(clipWin);
-    return { r: 1e30, inset: [Math.max(w.x1 - b.x1, b.x0 - w.x0, 0) + h, Math.max(w.y1 - b.y1, b.y0 - w.y0, 0) + h], disc: rho ? { c: ring.c, r: rho + 1.5 * h } : null };
+    const gx = [w.x1 - b.x1, b.x0 - w.x0], gy = [w.y1 - b.y1, b.y0 - w.y0];
+    if (Math.abs(gx[0] - gx[1]) > h || Math.abs(gy[0] - gy[1]) > h) return null;
+    return { r: 1e30, inset: [(gx[0] + gx[1]) / 2 + h, (gy[0] + gy[1]) / 2 + h], disc: rho ? { c: ring.c, r: rho + (1 + Math.SQRT1_2) * h } : null };
   }
