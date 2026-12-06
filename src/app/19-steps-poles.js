@@ -502,26 +502,26 @@
   const svKeyFade = (plan, t) => (plan && plan.ok ? 1 : 1 - smoothstep(0, 1, t));
   // The poles on the tracks P at t (between its steps of t; at, while they are not whole: the poles a seed step's search
   // found, svPolesNow, exact at t: no d), for a key whose plan is plan, weighted by svKeyFade (each keeps its d,
-  // svTracksAt's). The glide's own poles alone: plane b's
-  // accumulation and poles keep theirs (svSheetKeyAt). Of those a frame's slice found and left raw, the
-  // SV_KEY_REFINE nearest cz are refined here, SV_KEY_REFINE_STEPS steps of svPoleRefine each, so that the frame keys
-  // by the poles the idle slices' polish will find (kept per tracks and t: a frame keying twice refines once)
+  // svTracksAt's). The glide's own poles alone: plane b's accumulation and poles keep theirs (svSheetKeyAt). Of the
+  // points a frame's slice found and left raw, those of the SV_KEY_REFINE poles nearest cz are refined here, in place
+  // (the tracks' steps on either side of t, or at's), SV_KEY_REFINE_STEPS steps of svPoleRefine each: the frame keys by
+  // refined poles, and the tracks keep them, so the idle slices' polish takes them as they are
   const SV_KEY_REFINE = 4, SV_KEY_REFINE_STEPS = 2;
   function svPolesOn(P, at, t, plan, cz = null) {
     const fw = svKeyFade(plan, t);
-    let ps = (at || svTracksAt(P.tr, t)).filter(Boolean);
-    if (cz && P.Ft && ps.some((p) => p.raw)) {
-      if (!P.keyRef || P.keyRef.t !== t || P.keyRef.at !== at) P.keyRef = { t, at, done: new Map() };
-      const done = P.keyRef.done, F = P.Ft(t), E = { n: 0, at: 0, idle: false };
-      const raw = ps.filter((p) => p.raw).sort((p, q) => CX.abs(CX.sub(p, cz)) - CX.abs(CX.sub(q, cz))).slice(0, SV_KEY_REFINE);
-      ps = ps.map((p) => {
-        if (!raw.includes(p)) return p;
-        const id = p.re + ',' + p.im;
-        if (!done.has(id)) { try { done.set(id, Object.assign(svDrain(svPoleRefine(F, p, p.box || P.box, E, SV_KEY_REFINE_STEPS)), { d: p.d })); } catch (e) { done.set(id, p); } }
-        return done.get(id);
-      });
+    if (cz && P.Ft) {
+      const E = { n: 0, at: 0, idle: false }, by = (z) => CX.abs(CX.sub(z, cz));
+      const fix = (list, i, k) => { const p = list[i]; if (p && p.raw) { try { list[i] = svDrain(svPoleRefine(P.Ft(k / SV_POLE_K), p, p.box || P.box, E, SV_KEY_REFINE_STEPS)); } catch (e) { list[i] = Object.assign(C(p.re, p.im), { m: 1, rho: 0 }); } } };
+      if (at) {
+        const j = Math.min(SV_POLE_K, Math.round(t * SV_POLE_K / SV_POLE_SEED) * SV_POLE_SEED);
+        at.map((p, i) => [p, i]).filter(([p]) => p && p.raw).sort((a, b) => by(a[0]) - by(b[0])).slice(0, SV_KEY_REFINE).forEach(([, i]) => fix(at, i, j));
+      } else {
+        const s = t * SV_POLE_K, i = Math.min(SV_POLE_K - 1, Math.floor(s));
+        P.tr.filter((r) => (r[i] && r[i].raw) || (r[i + 1] && r[i + 1].raw)).sort((a, b) => by(a[i] || a[i + 1]) - by(b[i] || b[i + 1]))
+          .slice(0, SV_KEY_REFINE).forEach((r) => { fix(r, i, i); fix(r, i + 1, i + 1); });
+      }
     }
-    return ps.map((p) => (fw < 1 ? Object.assign(C(p.re, p.im), { w: fw, d: p.d, m: p.m, rho: p.rho }) : p));
+    return (at || svTracksAt(P.tr, t)).filter(Boolean).map((p) => (fw < 1 ? Object.assign(C(p.re, p.im), { w: fw, d: p.d, m: p.m, rho: p.rho }) : p));
   }
   // The sheet key's points on a frame of an All-at-once span ({a, stepT}) into plane b at u through a Newton op, h its
   // plan (invSpanPath's: own, as svSheetKeyAt's points are a step's). Into a plane with an inverse plan of its own: the
