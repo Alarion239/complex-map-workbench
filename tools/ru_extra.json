@@ -940,5 +940,6 @@
  "Right-click the circle: around the pole at i the running integral misses its start by 2πi · Res = π.": "При обходе полюса i интеграл с переменным пределом смещается на 2πi · Res = π. Щёлкните окружность правой кнопкой.",
  "A d/dz step differentiates the chain so far: the critical points ±1 of z³ − 3z are the zeros of its derivative.": "Шаг d/dz дифференцирует цепочку до этого места. Критические точки ±1 функции z³ − 3z\u00a0— нули её производной.",
  "%{cap1} in the $%{lvar}$-plane, and the image of %{list} under %{map}.": "%{cap1} в~плоскости~$%{lvar}$, а также образ %{list} при отображении %{map}.",
- "%{cap1} in the $%{lvar}$-plane, and the images of %{list} under %{map}.": "%{cap1} в~плоскости~$%{lvar}$, а также образы %{list} при отображении %{map}."
+ "%{cap1} in the $%{lvar}$-plane, and the images of %{list} under %{map}.": "%{cap1} в~плоскости~$%{lvar}$, а также образы %{list} при отображении %{map}.",
+ "The glide cannot run: this chain's drawing programs could not be compiled. The message on the plane says why.": "Переход невозможен: программы отрисовки этой цепочки не удалось скомпилировать. Причина указана на плоскости."
 }

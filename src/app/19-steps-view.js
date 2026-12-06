@@ -351,6 +351,7 @@
     if (svAhead && (!M || svAhead.key !== svAheadKey(paneL, M))) svAheadDrop();
     // (the Landscape steps a plane at a time, with no frames between planes: an arrow or a plane of the strip there waits
     // for nothing, and no wait holds back its at-rest refinement)
+    if (SV.surf !== 'land' && svGateFailed(M, G)) { svGateCannot(); return; }
     if (SV.surf !== 'land' && svGateNeeded(M, G)) { svGated(btn, () => svGo(i), M, null, G); return; }
     SV.span = svSpanOf(from, i);
     SV.anim = { from, to: i, t0: performance.now(), ms, warp: M && M.warp };
@@ -3644,7 +3645,9 @@
     const M = SV.anim || svReduced() ? null : resume ? resume.M : { from: q.from, to: q.end, ms: svPerPlane() * (q.end - q.from), eased: false, span: svSpanOf(q.from, q.end) };
     if (svAhead && (!M || svAhead.key !== svAheadKey(paneL, M))) svAheadDrop();
     if (svAhead) svAhead.paused = null;
-    svGated(SV.els.play, () => svPlayNow(resume), M, null, svPlayG(M, q));
+    const G = svPlayG(M, q);
+    if (svGateFailed(M, G)) { svGateCannot(); return; }
+    svGated(SV.els.play, () => svPlayNow(resume), M, null, G);
   }
   // the live region's words for a play to plane index end, from the plane the thread is near
   const svPlayWords = (end) => $t('Playing from {a} to {b}', { a: svName(svNear()), b: svName(svPlanes()[end]) });

@@ -25,6 +25,9 @@
     const r = svReady(M, false, G);
     return !r.ready && !r.failed;
   }
+  // a press on a chain whose programs failed to compile starts nothing: it says so, and the message on the plane says why
+  const svGateFailed = (M, G = null) => !svGateOff && !!(GLR.ok && GLR.progStatus) && svReady(M, false, G).failed;
+  const svGateCannot = () => { toast($t("The glide cannot run: this chain's drawing programs could not be compiled. The message on the plane says why.")); };
   // the test hook's switch for suites that watch what follows the wait (the link-hold) without it
   let svGateOff = false;
   const svGateOffSet = (off) => { svGateOff = !!off; };
