@@ -42,8 +42,9 @@
     let lastLive = 0;
     for (let k = a + 1; k <= b; k++) if (S.steps[k - 1] && S.steps[k - 1].on !== false) lastLive = k;
     const zp = departPane(), bs0 = invHomSkeleton(a, b), nks = spanNewtSteps(bs0, a, lo, b);
-    if (nks.length > 1) return F(`Newton steps ${nks.join(' and ')} in one span`);
-    if (nks.length && nks[0] !== lastLive) return F(`a Newton step before the span's last (step ${nks[0]})`);
+    // (#3166 look page, scratch: window.__lookWalkNewt lifts the two refusals, so the Newton step is walked in place)
+    if (!window.__lookWalkNewt && nks.length > 1) return F(`Newton steps ${nks.join(' and ')} in one span`);
+    if (!window.__lookWalkNewt && nks.length && nks[0] !== lastLive) return F(`a Newton step before the span's last (step ${nks[0]})`);
     const bk = `span|${a}|${lo}|${b}|${ts.map(([k, t]) => k + ':' + t).join(',')}|${chainSig[nSteps()]}${ts.map(([k]) => departKey(bs0 && bs0[k - 1])).join('')}`;
     // (whether the span has a NEWT op at u is remembered, as invHomPath's: its plan is then the shape's)
     const byShape = invHomNewt.get(bk), ck = invNewtKey(bk, byShape, s);
@@ -67,8 +68,8 @@
       }
       h = plan ? { plan, inv: null, preps: new Map(), sing: null, per: undefined } : invOwnPlan(S.steps, bh, a, b);
       const ops = h.plan.ok ? h.plan.ops : [];
-      if (newt.length > 1 || ops.filter((o) => o.kind === 'NEWT').length > 1) h = { plan: { ok: false, reason: `Newton steps ${newt.join(' and ')} in one span` }, inv: null, preps: new Map(), sing: null, per: undefined };
-      else if (ops.some((o) => o.kind === 'NEWT') && ops[ops.length - 1].kind !== 'NEWT') h = { plan: { ok: false, reason: `a Newton step before the span's last (step ${newt[0] || ops.find((o) => o.kind === 'NEWT').step})` }, inv: null, preps: new Map(), sing: null, per: undefined };
+      if (!window.__lookWalkNewt && (newt.length > 1 || ops.filter((o) => o.kind === 'NEWT').length > 1)) h = { plan: { ok: false, reason: `Newton steps ${newt.join(' and ')} in one span` }, inv: null, preps: new Map(), sing: null, per: undefined };
+      else if (!window.__lookWalkNewt && ops.some((o) => o.kind === 'NEWT') && ops[ops.length - 1].kind !== 'NEWT') h = { plan: { ok: false, reason: `a Newton step before the span's last (step ${newt[0] || ops.find((o) => o.kind === 'NEWT').step})` }, inv: null, preps: new Map(), sing: null, per: undefined };
       h.per = h.plan.ok ? Inverse.keyPeriod(h.plan) : lo > a ? Inverse.keyPeriod(invPlan(a, lo)) : null;
       const tOf = new Map(ts);
       h.wOf = (o) => (tOf.has(o.step) ? Math.min(1, tOf.get(o.step)) : 1);
