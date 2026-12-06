@@ -14,7 +14,9 @@
 // there and about √'s branch point (guards: no log-polar grid drawn), graded there by the pixels left clear; the log
 // x20 about -0.4, where below full opacity the band about the sheet key's window keeps whole-plane triangles; sin then
 // the log, its grids about copies kπ of the singular points modulo the period; and z^2, Joukowski and √ at x700, its
-// grids about √'s branch points pulled back to the source plane; and Γ, whose frame's log-polar grids are bounded together.
+// grids about √'s branch points pulled back to the source plane, and at x2800, where the view's points lie in discs about
+// them too small for the preimage search's samples about clipWin's centre (#3144), as the log's at x80 about -1 do; and Γ,
+// whose frame's log-polar grids are bounded together.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views shard (ci/browser_shards.js)
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -138,6 +140,9 @@ await scene({ type: 'log', params: { cut: 180, k: 0 } });
 }
 await pair('log, u 0.4, x20 about -1', 0.4, [-1, 0], 20, 1, true, { lp: true, clear: true });
 await pair('log, u 0.4, x20 about -1, opacity 0.85', 0.4, [-1, 0], 20, 0.85, true, { lp: true, clear: true });
+// (x80 about -1, where the points the view shows lie in a disc about log's branch point at 0 that falls between the
+// preimage search's samples about clipWin's centre, which then found only a wedge of them: #3144)
+await pair('log, u 0.4, x80 about -1', 0.4, [-1, 0], 80, 1, true, { lp: true, clear: true });
 // (guards, zoomed out about it, x1 and x2: there no log-polar grid is drawn and no triangle left out for one, and the
 // carried meshes' frame leaves no pixel clear that the exact one inks)
 for (const zoom of [1, 2]) await pair(`log, u 0.4, x${zoom} about -1`, 0.4, [-1, 0], zoom, 1, false, { clear: true });
@@ -201,7 +206,7 @@ await scene({ type: 'gamma', params: {} });
   const { openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
   const { grab, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
   const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-  const TIP = { x0: 390, x1: 510, y0: 275, y1: 360 }, TIP_MAX = { 2.7: 950, 2.5: 1420 }, ready = '__cmwSvFixed() && __cmwSteps().ready.ready';
+  const TIP = { x0: 390, x1: 510, y0: 275, y1: 360 }, TIP_MAX = { 2.7: 950, 2.5: 1420 }, DEEP_MAX = 6000, ready = '__cmwSvFixed() && __cmwSteps().ready.ready';
   await view(1440, 900, false, false);
   await openSteps(PORT, [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'joukowski', params: {}, on: true }, { type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }], { shapes: [], srcView: { cx: 0, cy: 0, s: 700 } });
   await ev("__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', T: 0, bare: true }); __cmwSet('alpha', 0.85); 1");
@@ -221,6 +226,19 @@ await scene({ type: 'gamma', params: {} });
     ok(`z^2, Joukowski, sqrt, x700, u ${u}: the carried meshes' frame draws log-polar grids, each about a branch point of the square root pulled back to the source plane (z^4 = -1)`, r.path === 'mesh' && off.length >= 1 && off.every((d) => d < 1e-6), { off, r });
     ok(`z^2, Joukowski, sqrt, x700, u ${u}: at most ${TIP_MAX[u]} of the tip box's pixels more than 6 levels apart`, r.tip <= TIP_MAX[u], r);
   }
+  // (x2800, at u 2.7: the points the view shows lie in discs a few hundredths across about z^4 = -1, between the preimage
+  // search's samples about clipWin's centre, and the carried meshes' frame drew next to none of them (#3144): its log-polar
+  // grids about the four points, and the whole frame against the exact one, at most DEEP_MAX of its pixels more than 6
+  // levels apart (measured: 3,042 of 610,560, along the wedge's edges and the cut; 371,669 before the grids)
+  await ev("__cmwSet('srcView', { cx: 0, cy: 0, s: 2800 }); 1");
+  await settled({ max: 60000, until: '!__cmwClipWin().pending' });
+  await ev('__cmwForceForward([]); 1'); await park(2.7); await grab('e2800');
+  await ev("__cmwForceForward(['__svGlide']); 1"); await park(2.7); await grab('m2800');
+  const deep = info['z^2, Joukowski, sqrt, x2800, u 2.7'] = await ev(`(() => { const E = window.__heldPx.e2800, M = window.__heldPx.m2800; let over = 0;
+    for (let i = 0; i < E.length; i += 4) if (Math.max(Math.abs(E[i] - M[i]), Math.abs(E[i + 1] - M[i + 1]), Math.abs(E[i + 2] - M[i + 2])) > 6) over++;
+    return { over, n: E.length / 4, path: __cmwSteps().glide.path, lp: __cmwSteps().pre.lp }; })()`);
+  ok('z^2, Joukowski, sqrt, x2800, u 2.7: the carried meshes\' frame draws a log-polar grid about each of z^4 = -1', deep.path === 'mesh' && !!deep.lp && deep.lp.grids === 4, deep);
+  ok(`z^2, Joukowski, sqrt, x2800, u 2.7: the carried meshes' frame within 6 levels of the exact one but for at most ${DEEP_MAX} of its pixels`, deep.over <= DEEP_MAX, deep);
   await ev('__cmwForceForward([]); 1');
 }
 return { pass: fails.length === 0, fails, info };
