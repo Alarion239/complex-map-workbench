@@ -1566,6 +1566,9 @@ uniform vec2 uCenter; uniform vec2 uInvScale; uniform vec4 uVp; uniform float uD
 uniform highp sampler2D uPts; uniform int uTN; uniform vec3 uHalo; uniform float uHaloA;
 out vec4 o;
 vec4 R(int i) { return texelFetch(uPts, ivec2(i, 0), 0); }
+// (an area's level bends over a pixel where its forward and backward differences are more than PRE_BEND of the larger apart:
+// the inverse pass's IX_BEND)
+const float PRE_BEND = 0.25, PRE_REACH = 1.0;
 ${CURVE_GEOM}${forms || 'float formulaLevel(int f, vec2 w) { return -1.0; }\n'}
 // formula fa (and fb when two) at w and at the first n - 1 of w + dx, w + dy, w - dx, w - dy, from one call site of
 // formulaLevel in a loop (issue #396: FXC inlines every call of formulaLevel, the dispatch over every level function,
@@ -1643,7 +1646,11 @@ ${sphere ? glsl`  vec3 n = normalize(vP);
   vec2 dx = dFdx(w), dy = dFdy(w);
   bool fin = cfin(w);
   if (!(cfin(dx) && cfin(dy))) { dx = vec2(0.0); dy = vec2(0.0); }
-  vec4 acc = vec4(0.0);
+${sphere ? '' : `  // (the map's images of the pixel's four neighbours, made once for the first area whose band could reach the pixel:
+  // where its level along them bends, the level's first-order distance is not the pixel's, below)
+  bool nb = false;
+  vec2 wxf, wxb, wyf, wyb;
+`}  vec4 acc = vec4(0.0);
   for (int i = 0; i < 16; i++) {
     if (i >= uTN || !fin) break;
     vec4 K = R(6 * i), A = R(6 * i + 1), B = R(6 * i + 2), Cf = R(6 * i + 3), E = R(6 * i + 4), G = R(6 * i + 5);
@@ -1652,7 +1659,24 @@ ${sphere ? glsl`  vec3 n = normalize(vP);
       float L = areaLevel(kind, K, A, B, w);
       vec2 gL = vec2(areaLevel(kind, K, A, B, w + dx), areaLevel(kind, K, A, B, w + dy)) - L;
       float sd = L / max(length(gL), 1e-30);                    // signed distance in device px, positive inside
-      float cov = clamp(sd + 0.5, 0.0, 1.0);
+${sphere ? '' : `      // (where the level at the neighbours' images bends, its forward and backward differences more than PRE_BEND of the
+      // larger apart, as where the map grows by a factor across a pixel, the distance is not the pixel's: the region's sign
+      // alone, and no band, unless the level changes sign among the five, as the inverse pass's band (ixShapePx's ixNonLin).
+      // Only for a pixel the band or its casing could reach, PRE_REACH px past the band's half width)
+      if (abs(sd) < 0.5 * max(uDpr, 0.55 * E.w) + uDpr + PRE_REACH) {
+        if (!nb) {
+          wxf = mapPoint(z + vec2(uInvScale.x, 0.0)); wxb = mapPoint(z - vec2(uInvScale.x, 0.0));
+          wyf = mapPoint(z + vec2(0.0, uInvScale.y)); wyb = mapPoint(z - vec2(0.0, uInvScale.y));
+          nb = true;
+        }
+        float lxf = areaLevel(kind, K, A, B, wxf), lxb = areaLevel(kind, K, A, B, wxb);
+        float lyf = areaLevel(kind, K, A, B, wyf), lyb = areaLevel(kind, K, A, B, wyb);
+        float fx = lxf - L, bx = L - lxb, fy = lyf - L, by = L - lyb;
+        bool bend = abs(fx - bx) > PRE_BEND * max(abs(fx), abs(bx)) || abs(fy - by) > PRE_BEND * max(abs(fy), abs(by));
+        float lo = min(min(min(L, lxf), min(lxb, lyf)), lyb), hi = max(max(max(L, lxf), max(lxb, lyf)), lyb);
+        if (bend && abs(lo) < 1e37 && abs(hi) < 1e37 && (lo > 0.0 || hi < 0.0)) sd = L > 0.0 ? 1e30 : -1e30;
+      }
+`}      float cov = clamp(sd + 0.5, 0.0, 1.0);
       // the w-plane's grid, pulled back: lines of Re w and Im w every G.x, faded where they crowd
       vec2 gx = vec2(length(vec2(dx.x, dy.x)), length(vec2(dx.y, dy.y)));
       vec2 dg = abs(fract(w / G.x + 0.5) - 0.5) * G.x / max(gx, vec2(1e-30));
