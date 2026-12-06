@@ -1,5 +1,5 @@
-// A chain whose programs failed to compile has nothing to prepare: a press of › or ▶ shows that the glide cannot run and
-// starts nothing, the gate does not wait, and the idle jobs' poll ends, instead of waiting for a warm-up that cannot happen.
+// A chain whose programs failed to compile has nothing to prepare: a press of › jumps to the next plane and a press of ▶
+// plays by jumps, each with one line in the live region, the gate does not wait, and the idle jobs' poll ends, instead of waiting for a warm-up that cannot happen.
 // The failure is forced with ?glfail (GLR.failLinks: the chain's forward programs fail to compile, with the build's own error
 // path); the presses are the real › and ▶ buttons, at 1440 px and on a phone (390 px, touch).
 // A command file for a CDP daemon:  <runner> test/steps_gate_failed_cmd.js
@@ -22,34 +22,90 @@ async function section(tag, w, h, touch) {
   info[tag + 'Ready'] = ready;
   ok(`${tag} the forced failure shows in the programs' count (control)`, failed.ok && ready.failed > 0 && !ready.ready, ready);
   ok(`${tag} the pane says why (control)`, !!ready.err, ready);
-  // the presses: a click or tap on the real › and ▶ buttons, each counted, so a press that did not arrive is a named failure
-  const MSG = "The glide cannot run: this chain's drawing programs could not be compiled. The message on the plane says why.";
+  // the LED shows the error, not a wait (control: the pane's note is what it points to)
+  const led = await ev('(() => { const l = document.getElementById("leftLed"); return { cls: l.className, tip: l.getAttribute("data-tip") }; })()');
+  ok(`${tag} the LED shows the error, not busy`, /\berr\b/.test(led.cls) && !/\bbusy\b/.test(led.cls), led);
+  // the presses: a click or tap on the real ▶ and › buttons, each counted, so a press that did not arrive is a named failure
+  const NOGLIDE = /^No glide: the drawing programs of this chain could not be compiled\./;
   const press = async (sel, name) => {
     await ev(`(window.__clicks = 0, document.querySelector(${JSON.stringify(sel)}).addEventListener("click", () => { window.__clicks++; }, true), 1)`);
     const b = await ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     if (touch) { await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x, y: b.y }] }); await sleep(60); /* (a control: a tap lasts as long as a finger's) */ await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); }
     else await click(b.x, b.y);
     ok(`${tag} the press reached ${name}`, (await settled({ max: 3000, only: true, until: 'window.__clicks > 0' })).ok, await ev('window.__clicks'));
-    // (the message is the first sign of the press: a glide that started, or a wait, shows no toast)
-    const said = await settled({ max: GATE_END_MS, only: true, until: '!!document.querySelector("#toastHost .toast")' });
-    const after = await ev(`(() => { const t = document.querySelector("#toastHost .toast"), s = __cmwSteps(); return { toast: t && t.textContent.trim(), buttons: t ? [...t.querySelectorAll("button")].map((x) => x.className) : [], i: s.i, x: s.x, anim: s.anim, play: s.play, gating: s.gating, busy: !!document.querySelector(".sv-next[aria-busy], .sv-play[aria-busy]") }; })()`);
-    info[tag + name] = { said: said.ok, ms: said.ms, after };
-    ok(`${tag} ${name}: the gate does not wait (no ring, no wait)`, said.ok && !after.gating && !after.busy, after);
-    ok(`${tag} ${name}: the toast says the glide cannot run, with no Retry`, after.toast === MSG, after);
-    ok(`${tag} ${name}: the toast has no action but its close`, after.buttons.length === 1 && /toast-x/.test(after.buttons[0]), after.buttons);
-    ok(`${tag} ${name}: nothing moves (no glide, no play, the thread stays on its plane)`, after.i === 0 && after.x === 0 && !after.anim && !after.play, after);
-    await ev('(document.querySelector("#toastHost .toast-x").click(), 1)');
-    await settled({ max: 3000, only: true, until: '!document.querySelector("#toastHost .toast")' });
   };
-  await press('.sv-next', '›');
+  const look = (sel) => ev(`(() => { const b = document.querySelector(${JSON.stringify(sel)}), s = __cmwSteps(); return { said: window.__said.slice(), i: s.i, x: s.x, anim: s.anim, play: s.play, gating: s.gating, busy: !!document.querySelector(".sv-next[aria-busy], .sv-play[aria-busy]"), toast: !!document.querySelector("#toastHost .toast"), focus: document.activeElement === b, off: b.disabled || b.getAttribute("aria-disabled") === "true", w: Math.round(b.getBoundingClientRect().width) }; })()`);
+  // (every line the steps view's live region is given, in order: what a screen reader would be told)
+  await ev('(window.__said = [], new MutationObserver(() => { window.__said.push(document.querySelector("#stage > .sr-only[aria-live]").textContent); }).observe(document.querySelector("#stage > .sr-only[aria-live]"), { childList: true, characterData: true, subtree: true }), 1)');
+  const wPlay = await ev('Math.round(document.querySelector(".sv-play").getBoundingClientRect().width)'), wNext = await ev('Math.round(document.querySelector(".sv-next").getBoundingClientRect().width)');
+  // ▶ first: a play of jumps, each held for the plane's usual time, and the line said when it starts
   await press('.sv-play', '▶');
+  const p = await settled({ max: GATE_END_MS, only: true, until: '__cmwSteps().play !== null' });
+  const play = await look('.sv-play');
+  info[tag + 'Play'] = { ok: p.ok, play };
+  ok(`${tag} ▶: a play of jumps starts at once (no wait, no ring)`, p.ok && play.play === 'slide' && !play.gating && !play.busy, play);
+  ok(`${tag} ▶: the live region says there is no glide, once`, play.said.filter((t) => NOGLIDE.test(t)).length === 1 && play.said.some((t) => /Playing from/.test(t) && NOGLIDE.test(t)), play.said);
+  ok(`${tag} ▶: no toast, focus on the pressed control, the button enabled at its usual size`, !play.toast && play.focus && !play.off && play.w === wPlay, { play, wPlay });
+  const moved = await settled({ max: 20000, only: true, until: '__cmwSteps().i >= 1' });
+  ok(`${tag} ▶: the thread moves on by itself, a plane a step`, moved.ok, moved);
+  await press('.sv-play', '▶ (pause)');
+  await settled({ max: 3000, only: true, until: '__cmwSteps().play === null' });
+  // › next, from the first plane (so › is not the last plane's disabled one): a jump to the next plane, with the line not said again for this chain
+  await ev('(__cmwSteps({ go: 0, now: true }), 1)');
+  await settled({ max: 3000, only: true, until: '__cmwSteps().i === 0 && !__cmwSteps().moving' });
+  const i0 = (await look('.sv-next')).i;
+  await press('.sv-next', '›');
+  const j = await settled({ max: GATE_END_MS, only: true, until: `__cmwSteps().i > ${i0}` });
+  const next = await look('.sv-next');
+  info[tag + 'Next'] = { ok: j.ok, next };
+  ok(`${tag} ›: the thread jumps to the next plane, with no glide, wait or ring`, j.ok && !next.anim && next.play === null && !next.gating && !next.busy && next.x === next.i, next);
+  ok(`${tag} ›: the line is not said again for the same chain`, next.said.filter((t) => NOGLIDE.test(t)).length === 1 && next.said.length > play.said.length, next.said);
+  ok(`${tag} ›: no toast, focus on the pressed control, the button enabled at its usual size`, !next.toast && next.focus && !next.off && next.w === wNext, { next, wNext });
+  // the chain changes (a step added; its programs fail as well): the line is said again on the first press after it
+  await ev("(__cmwAddStep('exp', {}), 1)");
+  await settled({ max: 30000, only: true, until: '__cmwSteps().ready.parts.programs.failed > 0 && !!GLR.frameStatus().error' });
+  await ev('(__cmwSteps({ go: 0, now: true }), 1)');
+  await settled({ max: 3000, only: true, until: '__cmwSteps().i === 0 && !__cmwSteps().moving' });
+  const n0 = (await look('.sv-next')).said.filter((t) => NOGLIDE.test(t)).length;
+  await press('.sv-next', '› (on the changed chain)');
+  const again = await settled({ max: GATE_END_MS, only: true, until: `window.__said.filter((t) => /^No glide: /.test(t)).length > ${n0}` });
+  ok(`${tag} ›: after the chain changed, the line is said again`, again.ok, await ev('window.__said'));
   const gate = await settled({ max: GATE_END_MS, only: true, until: '!__cmwSteps().gating' });
   ok(`${tag} the gate is not waiting on a chain whose programs failed`, gate.ok, gate);
   const warm = await settled({ max: GATE_END_MS, only: true, until: '__cmwSteps().invWarm' });
   ok(`${tag} the idle jobs have ended: nothing is left polling for a warm-up that cannot happen`, warm.ok, warm);
 }
+// A wait already under way when the failure lands: the links are held (?glhold) of a chain that fails (?glfail), so the press
+// waits, and its "Still preparing" message comes after 10 s; the links finishing is the failure landing: the message goes, and
+// the press jumps (the wait ends in the poll's next tick)
+async function landing() {
+  const tag = 'landing';
+  await view(1440, 900, false, false);
+  await load(ns + tag, {});
+  await ev('(__cmwExample(1), 1)');
+  const o = await ev('location.origin');
+  await nav(`${o}/test.html?ns=${ns}${tag}&glhold&glfail&view=steps`);
+  await settled({ max: 30000, only: true, until: 'typeof __cmwSteps === "function" && typeof GLR === "object" && GLR.ok && __cmwSteps().on' });
+  await ev('(__cmwSteps({ go: 0, now: true }), 1)');
+  await settled({ max: 30000, only: true, until: '__cmwSteps().ready.total > 0' });
+  await ev('(window.__said = [], new MutationObserver(() => { window.__said.push(document.querySelector("#stage > .sr-only[aria-live]").textContent); }).observe(document.querySelector("#stage > .sr-only[aria-live]"), { childList: true, characterData: true, subtree: true }), 1)');
+  const b = await ev('(() => { const r = document.querySelector(".sv-next").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()');
+  await click(b.x, b.y);
+  const waiting = await settled({ max: 3000, only: true, until: '__cmwSteps().gating' });
+  ok(`${tag} the links held: the press waits (control)`, waiting.ok, waiting);
+  const msg = await settled({ max: 20000, only: true, until: '!!__cmwGateToast()' });
+  ok(`${tag} the "Still preparing" message is up (control)`, msg.ok, msg);
+  await ev('(GLR.holdLinks(false), 1)');
+  const ended = await settled({ max: GATE_END_MS, only: true, until: '!__cmwSteps().gating && __cmwSteps().i === 1' });
+  const after = await ev('({ toast: !!document.querySelector("#toastHost .toast"), said: window.__said.slice(), i: __cmwSteps().i, anim: __cmwSteps().anim })');
+  info[tag] = { ended: ended.ok, after };
+  ok(`${tag} the failure ends the wait and the press jumps to the next plane`, ended.ok && !after.anim, after);
+  ok(`${tag} the "Still preparing" message is gone`, !after.toast, after);
+  ok(`${tag} the live region says there is no glide`, after.said.some((t) => /^No glide: /.test(t)), after.said);
+}
 await section('desk', 1440, 900, false);
 await section('phone', 390, 844, true);
+await landing();
 const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource|shader|forced to fail/.test((x.m || '') + (x.t || '')));
 ok('no console errors beyond the forced failure', exc.length === 0, exc.slice(0, 4));
 return { pass: fails.length === 0, nfails: fails.length, fails: fails.slice(0, 30), info };

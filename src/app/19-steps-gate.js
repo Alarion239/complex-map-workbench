@@ -25,9 +25,18 @@
     const r = svReady(M, false, G);
     return !r.ready && !r.failed;
   }
-  // a press on a chain whose programs failed to compile starts nothing: it says so, and the message on the plane says why
-  const svGateFailed = (M, G = null) => !svGateOff && !!(GLR.ok && GLR.progStatus) && svReady(M, false, G).failed;
-  const svGateCannot = () => { toast($t("The glide cannot run: this chain's drawing programs could not be compiled. The message on the plane says why.")); };
+  // a chain with a program that failed to compile: the gate never waits on it (svGateNeeded); where the pane shows the error too,
+  // nothing can draw, so a press jumps (a plane a step, as under reduced motion) instead of gliding
+  const svNoGlide = () => !svGateOff && !!(GLR.ok && GLR.progStatus) && svReady(null, true).failed && !!(GLR.frameStatus && GLR.frameStatus().error);
+  // the live region says so once: on the first press after the chain failed to compile, and again only once the chain has changed
+  let svNoGlideFor = null;
+  function svNoGlideSay(words) {
+    const sig = chainSig[nSteps()], live = SV.els && SV.els.live;
+    if (svNoGlideFor === sig || !live) return false;
+    svNoGlideFor = sig;
+    live.textContent = words();
+    return true;
+  }
   // the test hook's switch for suites that watch what follows the wait (the link-hold) without it
   let svGateOff = false;
   const svGateOffSet = (off) => { svGateOff = !!off; };

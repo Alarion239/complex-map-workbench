@@ -335,7 +335,8 @@
     svPause(false);
     svKeepView();
     SV.span = null;
-    if (now || svReduced()) { SV.anim = null; SV.g.set(i); svArrive(); return; }
+    const noGlide = !now && svNoGlide();
+    if (now || svReduced() || noGlide) { SV.anim = null; SV.g.set(i); svArrive(); if (noGlide) svNoGlideSay(() => $t('No glide: the drawing programs of this chain could not be compiled. {where}', { where: svLabel() })); return; }
     SV.g.max = P.length - 1;
     const from = SV.g.x;
     if (Math.abs(i - from) < SV_REST_U) { SV.anim = null; SV.g.set(i); svArrive(); return; }
@@ -351,7 +352,6 @@
     if (svAhead && (!M || svAhead.key !== svAheadKey(paneL, M))) svAheadDrop();
     // (the Landscape steps a plane at a time, with no frames between planes: an arrow or a plane of the strip there waits
     // for nothing, and no wait holds back its at-rest refinement)
-    if (SV.surf !== 'land' && svGateFailed(M, G)) { svGateCannot(); return; }
     if (SV.surf !== 'land' && svGateNeeded(M, G)) { svGated(btn, () => svGo(i), M, null, G); return; }
     SV.span = svSpanOf(from, i);
     SV.anim = { from, to: i, t0: performance.now(), ms, warp: M && M.warp };
@@ -3645,9 +3645,7 @@
     const M = SV.anim || svReduced() ? null : resume ? resume.M : { from: q.from, to: q.end, ms: svPerPlane() * (q.end - q.from), eased: false, span: svSpanOf(q.from, q.end) };
     if (svAhead && (!M || svAhead.key !== svAheadKey(paneL, M))) svAheadDrop();
     if (svAhead) svAhead.paused = null;
-    const G = svPlayG(M, q);
-    if (svGateFailed(M, G)) { svGateCannot(); return; }
-    svGated(SV.els.play, () => svPlayNow(resume), M, null, G);
+    svGated(SV.els.play, () => svPlayNow(resume), M, null, svPlayG(M, q));
   }
   // the live region's words for a play to plane index end, from the plane the thread is near
   const svPlayWords = (end) => $t('Playing from {a} to {b}', { a: svName(svNear()), b: svName(svPlanes()[end]) });
@@ -3659,7 +3657,8 @@
     svKeepView();
     SV.anim = null; SV.g.set(x); SV.g.max = P.length - 1;
     draft = null; probe = null;
-    if (svReduced()) {
+    const noGlide = svNoGlide();
+    if (svReduced() || noGlide) {
       SV.g.set(Math.round(from));
       SV.play = { slide: true, start, end, timer: 0, steps: S.steps };
       svSlide(true);
@@ -3675,7 +3674,7 @@
     svSync();
     requestRender('L');
     tourEmit('play-started', { from: Math.round(SV.g.x) });
-    if (SV.els.live) SV.els.live.textContent = svPlayWords(end);
+    if (!(noGlide && svNoGlideSay(() => $t('No glide: the drawing programs of this chain could not be compiled. {play}', { play: svPlayWords(end) }))) && SV.els.live) SV.els.live.textContent = svPlayWords(end);
     sndMorphStart();   // (the play's swell; its arrival is at the play's own end)
     const A = SV.play;
     if (!A.slide) svAheadStart({ from: A.from, to: A.to, ms: A.ms, eased: false, span: SV.span });
