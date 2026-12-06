@@ -77,6 +77,7 @@ const VIEWS = {
   'steps_glide_negpow_cmd.js': steps(),
   'steps_glide_warm_cmd.js': steps(),
   'steps_warm_idle_cmd.js': steps(),
+  'steps_mesh_warm_budget_cmd.js': steps(),
   'steps_inv_up_cmd.js': steps(),
   'steps_land_warm_cmd.js': steps(),
   'steps_judge_rational_cmd.js': steps(),

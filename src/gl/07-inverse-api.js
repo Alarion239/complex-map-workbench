@@ -1773,6 +1773,10 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     get cacheBytes() { return cacheBytes; },
     // (tests) the map cache's budget in bytes, CACHE_BYTES
     get cacheBudget() { return CACHE_BYTES; }, set cacheBudget(v) { CACHE_BYTES = v; },
+    // a carried frame drawn now would put the map cache over that budget, or it is over: with the bytes of the last
+    // carried frame's entries that the cache does not hold (freed since that frame), which the frame makes again
+    // (carryNeed). The scratch sweep then frees them a second after that draw
+    carryOver: () => cacheOver(carryNeed()),
     // the steps view's carried colour's kept scratch entries (e.carry): {n, bytes}, both counted in cacheBytes; last, the
     // carried colour's last draw (the keep time counts from it, carryTmpT), and oldest, the earliest last draw of one of them
     get carryTmp() { let n = 0, bytes = 0, oldest = Infinity; for (const e of tmpAll) if (e.carry) { n++; bytes += e.bytes; oldest = Math.min(oldest, e.t); } return { n, bytes, last: carryTmpT, oldest: n ? oldest : null }; },
