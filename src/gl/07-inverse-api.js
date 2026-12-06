@@ -454,7 +454,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // (a power prefix's stop, Inverse.prepare's stopPow: the Mobius stop's slots, uIxPAccInP -1 its mark)
     // (no prep.stopPer: uIxStopPer.x -2, no AFF stop, as only a test's setPowStop(false) leaves a stop op without one)
     if (prep.stopPer && d.stopOp >= 0) { const sp = prep.stopPer, on = perStopOn && sp.d >= 0; d.stopPer.set([on ? sp.d : -1, sp.n, sp.o, sp.eps]); if (on) perStops++; }
-    if (prep.stopPow && d.stopOp >= 0 && powStopOn) { const sp = prep.stopPow; powStops++; d.mobOn = true; d.pInP = -1; d.stopT.set([sp.al.re, sp.al.im, sp.be.re, sp.be.im, sp.ia, sp.inv, sp.F, 0]); }
+    if (prep.stopPow && d.stopOp >= 0 && powStopOn) { const sp = prep.stopPow; powStops++; d.mobOn = true; d.pInP = -1; d.stopT.set([sp.al.re, sp.al.im, sp.be.re, sp.be.im, sp.ia, sp.inv, sp.F, sp.g]); }
     if (prep.stopMob && d.stopOp >= 0) {
       const sm = prep.stopMob, T = CX.mobScaled(sm.T);
       d.mobOn = true; d.stopMob = [sm.uPole.re, sm.uPole.im, sm.pAcc.re, sm.pAcc.im]; d.pInP = sm.pInP;

@@ -200,15 +200,16 @@ const InvPatterns = (() => {
 
   // The early stop's power prefix (Inverse.prepare, 3.6; #2889). powPrefix(pre, affOf): the ops pre before an additive
   // family all affine (affOf) but one IPOW n > 1 or one ROOTPOW of real s > 0, u = A2((A1 z)^n) or A2((A1 z)^s):
-  // {al, be, ia, inv, c0}, y = al u + be = (A1 z)^q (q = n, s), so a member's points z (n of them, or the branch's one)
-  // lie on the circle about c0 = A1^-1(0) of radius |y|^inv ia (ia = 1 / |A1'|, inv = 1 / q); else null
+  // {g: 0, al, be, ia, inv, c0}, y = al u + be = (A1 z)^q (q = n, s), so a member's points z (n of them, or the branch's
+  // one) lie on the circle about c0 = A1^-1(0) of radius |y|^inv ia (ia = 1 / |A1'|, inv = 1 / q; g, prefixStopLB's kind:
+  // a power prefix); else null
   function powPrefix(pre, affOf) {
     const k = pre.findIndex((x) => x.kind === 'IPOW' || x.kind === 'ROOTPOW');
     if (k < 0 || pre.some((x, i) => i !== k && !affOf(x))) return null;
     const P = pre[k].p, q = pre[k].kind === 'IPOW' ? (P.n > 1 ? P.n : NaN) : (P.s.im === 0 && P.s.re > 0 ? P.s.re : NaN);
     if (!(q > 0)) return null;
     const A1 = affCompose(pre.slice(0, k), affOf), A2 = affCompose(pre.slice(k + 1), affOf), al = CX.inv(A2.a);
-    return { al, be: scale(mul(al, A2.b), -1), ia: 1 / abs(A1.a), inv: 1 / q, c0: scale(div(A1.b, A1.a), -1) };
+    return { g: 0, al, be: scale(mul(al, A2.b), -1), ia: 1 / abs(A1.a), inv: 1 / q, c0: scale(div(A1.b, A1.a), -1) };
   }
   // affCompose(xs, affOf): the affine ops xs composed in order, {a, b}: u -> a u + b
   function affCompose(xs, affOf) {
@@ -219,17 +220,22 @@ const InvPatterns = (() => {
     }
     return { a, b };
   }
-  // powStopLB(sp, R, u, p, goUp) (the GPU's ixStopAdd, IX_POW): from member u on along +-p (goUp), every member's points
-  // have sheet keys at least this when |y| grows that way (|y|^2 is convex along the line, so it keeps growing): the
-  // next member's circle has radius r = |y +- al p|^inv ia, so its points z have |z - the window's centre| >= r - sp.F (F
-  // the most c0 is from that centre), and the key log2(1 + |z - centre| / R) + its singular terms (each at least 0) is
-  // at least log2(1 + max(0, r - F) / R); else -Infinity
+  // prefixStopLB(sp, R, u, p, goUp) (the GPU's ixStopAdd, IX_POW): the stop of a prefix sp whose members' points y =
+  // al u + be run along a line with the family's members u: from member u on along +-p (goUp), every member's points have
+  // sheet keys at least this when |y| grows that way (|y|^2 is convex along the line, so it keeps growing). The next
+  // member's points z have |z - c0| >= r = G(|y +- al p|), G by the prefix's kind sp.g (PREFIX_G; the GPU's
+  // uIxStopT[1].w): 0, a power prefix, r = |y|^inv ia, the radius of the circle about c0 its points lie on. So
+  // |z - the window's centre| >= r - sp.F (F the most c0 is from that centre), and the key log2(1 + |z - centre| / R) +
+  // its singular terms (each at least 0) is at least log2(1 + max(0, r - F) / R); else -Infinity
   // (the bound less POW_EPS (r + F), the float32 rounding of r - F on the GPU, its twin: far from c0 at a deep zoom
   // that rounding passes a step of the key)
   const POW_EPS = 4.77e-7;
-  function powStopLB(sp, R, u, p, goUp) {
-    const y = add(mul(sp.al, u), sp.be), ap = scale(mul(sp.al, p), goUp ? 1 : -1), r = Math.pow(abs(add(y, ap)), sp.inv) * sp.ia;
-    return y.re * ap.re + y.im * ap.im < 0 ? -Infinity : Math.log2(1 + Math.max(0, r - sp.F - POW_EPS * (r + sp.F)) / R);
+  const PREFIX_G = [(sp, a) => Math.pow(a, sp.inv) * sp.ia];
+  function prefixStopLB(sp, R, u, p, goUp) {
+    const y = add(mul(sp.al, u), sp.be), ap = scale(mul(sp.al, p), goUp ? 1 : -1);
+    if (y.re * ap.re + y.im * ap.im < 0) return -Infinity;
+    const r = PREFIX_G[sp.g](sp, abs(add(y, ap)));
+    return Math.log2(1 + Math.max(0, r - sp.F - POW_EPS * (r + sp.F)) / R);
   }
   // powStopSet(prep, pre, affOf, win): prep's stop by the power prefix of the ops pre before its window family (prep.stopPow,
   // its F the most its circles' centre is from win's centre) -> whether there is one
@@ -301,7 +307,7 @@ const InvPatterns = (() => {
   // anti-aliasing margin), as {lo, hi, ms}; lo > hi: none. Each half-plane is f0 + m f1 >= 0 (f = Im(conj(e) y_m), its
   // sign turned for e2's; f1 = 0, a side along the line, which sectorSpec refuses: the whole line or none). ms: the
   // member nearest the apex y = 0 (else the caller's), from which |y_m| (convex in m) grows both ways, so that the power
-  // stop (powStopLB) can end each side; the caller clamps it into [lo, hi]
+  // stop (prefixStopLB) can end each side; the caller clamps it into [lo, hi]
   function sectorRange(sp, base, p, ms) {
     const y0 = add(mul(sp.al, base), sp.be), dy = mul(sp.al, p), dya = abs(dy);
     let lo = -Infinity, hi = Infinity;
@@ -334,7 +340,7 @@ const InvPatterns = (() => {
       rept: ops.some((o) => o.kind === 'REPT'),
     };
   }
-  return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, powStopLB, powStopSet, PER_EPS, addStopSet, addStopLB, opFeatures, perReduce, sectorSpec, sectorRange };
+  return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, prefixStopLB, powStopSet, PER_EPS, addStopSet, addStopLB, opFeatures, perReduce, sectorSpec, sectorRange };
 })();
 import { CX } from './cx.js';
 import { GLR } from './gl.js';
