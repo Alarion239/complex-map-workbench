@@ -18,23 +18,23 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return c
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what + ' failed: ' + r.__exc); return r; };
 const { hold, grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const { openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
 const HELD_X = [1.25, 1.5, 1.75], SCALES = [15, 60, 240], OFF = 3, RIDGE = 20, RIDGE_MAX = 0, MIN_ROWS = 20;
 const RHO = [1e-3, 1e3], N_RHO = 2000, FAR = 12;
 const S = (type, params = {}) => ({ type, params, on: true });
 const ROOT = S('root', { n: 2, cut: 180, k: 0 });
-const CHAINS = [['√z then exp', [ROOT, S('exp')]], ['√z then a Möbius map', [ROOT, S('mobius', { a: '1', b: '-1', c: '1', d: '1' })]]];
+const MOB = S('mobius', { a: '1', b: '-1', c: '1', d: '1' });
+const CHAINS = [['√z then exp', [ROOT, S('exp')]], ['√z then a Möbius map', [ROOT, MOB]]];
 await view(1200, 800, false, false);
-const open = async (steps, s, tag) => {
-  const state = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, targets: [], lines: false, unit: true, snap: true,
-    alpha: 1, outline: true, sheets: false, shapes: [], srcView: { cx: 0, cy: 0, s }, steps };
-  const ns = `${tag}${Date.now()}`, saved = JSON.stringify(JSON.stringify(state));
-  await go(`http://localhost:${PORT}/gl-helpers.html`);
-  need(await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${saved}); 1`), 'the saved state');
-  await go(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
-  const hooks = 'typeof __cmwSteps === "function" && typeof __cmwSvX === "function" && !!window.GLR';
+// (a fresh page of the chain steps at srcView s, then the steps view Everywhere on the plane at T 1, the colour layer alone)
+const open = async (steps, s) => {
+  const extra = { lines: false, unit: true, snap: true, outline: true, sheets: false, targets: [], srcView: { cx: 0, cy: 0, s } };
+  await openSteps(PORT, steps, extra);
+  const hooks = 'typeof __cmwSvX === "function" && !!window.GLR';
   const up = await settled({ max: 60000, until: hooks });
   if (!up.ok) throw new Error('the page hooks are not up: ' + JSON.stringify(up));
-  need(await ev("(__cmwSet('paths', false), __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, T: 1, bare: true }), 1)"), 'the steps view');
+  const go0 = "__cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, T: 1, bare: true })";
+  need(await ev(`(__cmwSet('paths', false), ${go0}, 1)`), 'the steps view');
   await settled({ max: 120000, until: '!__cmwSteps().moving && __cmwSvX() === 0' });
 };
 // (the ridges of the kept frame tag along the image of the root's cut, read through the record the frame was kept with)
@@ -62,20 +62,23 @@ const ridges = (tag) => ev(`(() => {
     seen.add(key);
     rows++;
     const m = lum(p[0], p[1]);
-    if (m > lum(a[0], a[1]) + ${RIDGE} && m > lum(b[0], b[1]) + ${RIDGE}) { n++; if (where.length < 6) where.push([Math.round(p[0]), Math.round(p[1])]); }
+    if (!(m > lum(a[0], a[1]) + ${RIDGE} && m > lum(b[0], b[1]) + ${RIDGE})) continue;
+    n++;
+    if (where.length < 6) where.push([Math.round(p[0]), Math.round(p[1])]);
   }
   return { rows, ridges: n, where, path: g.path, sheets: g.sheets };
 })()`);
 
 for (const [name, steps] of CHAINS) for (const s of SCALES) {
-  await open(steps, s, 'seam');
+  await open(steps, s);
   for (const x of HELD_X) {
     const at = `${name}, s ${s}, x ${x}`;
     { const h = await hold(x); ok(`${at}: the thread is held`, h.ok, h); }
     ok(`${at}: the frame settles`, await grab('M' + at), null);
     const r = info[at] = await ridges('M' + at);
     ok(`${at}: control: at least ${MIN_ROWS} rows along the cut's image`, !!r && r.rows >= MIN_ROWS, r);
-    ok(`${at}: at most ${RIDGE_MAX} pale ridges along the copies' seam (a pixel more than ${RIDGE} levels over both sides)`, !!r && r.ridges <= RIDGE_MAX, r);
+    const ridge = `a pixel more than ${RIDGE} levels over both sides`;
+    ok(`${at}: at most ${RIDGE_MAX} pale ridges along the copies' seam (${ridge})`, !!r && r.ridges <= RIDGE_MAX, r);
     await ev('window.__svScrubUp(), 1');
   }
 }
