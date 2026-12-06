@@ -11,7 +11,9 @@
 //   LED amber, and the plot takes its place with no frame where it drew nothing;
 // - the carried colour past a colour plane other than z (carriedW): z² then z + 0.2 conj(z), colour plane w₁, w₂ parked,
 //   Everywhere. The pane is coloured from the SphereMeshes' points' colours of w₁, the frame still pending; on release
-//   the carried colour takes its place with no frame where it drew nothing, in the stand-in's colours. About a zero and
+//   the carried colour takes its place with no frame where it drew nothing, in the stand-in's colours. With the carried
+//   colour's own programs alone held at rest (a renderer that links in the background), the stand-in stays until they
+//   link, the pane in colour in every frame, and hands over in its colours. About a zero and
 //   a pole of the colour (w₁ = z − 1, then w₁ + 0.2 conj(w₁); w₁ = 1/(z − 1), then 1/w₁ + 0.2 conj(1/w₁): w₂ = 0),
 //   every point of rings held within 16 levels of the carried colour once linked. With the CPU six times slower, the
 //   carried job rests until its work fits its budget, then finishes, and the rings are in colour. A carried job that
@@ -42,25 +44,46 @@
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 // Releases the held links and records, in the page, a verdict on each frame from then on, until REC_AFTER frames past the
-// first 'gpu' one (or REC_MS): fn names the GLR draw the verdicts watch; verdict, a page-side function's source, turns a
-// frame's {calls of fn, drew (those that returned true), pending (GLR.frameStatus())} into 'blank', 'gpu' or another
-// name. -> {list, runs}: the verdicts (null when the record did not end) and their runs, [verdict, count] each
+// first 'gpu' one (or REC_MS): fn names the GLR draw the verdicts watch, or a list of them (drawRegion counts only
+// its carried colour's calls, st.carry); verdict, a page-side function's source, turns a frame's {calls of those
+// draws, drew (those that returned true), pending (GLR.frameStatus()), and with paint, hue (the share of canvasL's
+// sampled pixels in a colour, as hue() reads the pane: the picture shown, whatever drew it)} into 'blank', 'gpu' or
+// another name; act, the page statement the record starts with (the release, by default); ms, the record's limit.
+// -> {list, runs}: the verdicts (null when the record did not end) and their runs, [verdict, count] each
 const REC_AFTER = 8, REC_MS = 30000;
 const SWAP_MS = 4000;   // (the grids dropped from a held glide frame: the idle job builds them again in this time, ms)
 const HOLD_MS = 2500;   // (a glide frame held on after a mesh of its stand-in could first be drawn, ms: the idle job's grids come in meanwhile)
-const releaseFrames = async (fn, verdict) => {
+const releaseFrames = async (fn, verdict, paint = false, act = 'GLR.holdLinks(false)', ms = REC_MS) => {
   await ev(`(() => { window.__lsFr = null;
-    const orig = GLR.${fn}, verdict = ${verdict}, f = { calls: 0, drew: 0 }, fr = [], t1 = performance.now();
-    GLR.${fn} = function () { const r = orig.apply(this, arguments); f.calls++; if (r) f.drew++; return r; };
+    const names = ${JSON.stringify([].concat(fn))}, orig = names.map((n) => GLR[n]), verdict = ${verdict};
+    const f = { calls: 0, drew: 0 }, fr = [], t1 = performance.now(), cv = document.getElementById('canvasL');
+    const hueOf = () => {
+      const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+      let n = 0, t = 0;
+      for (let i = 0; i < d.length; i += 4 * 37) {
+        t++;
+        if (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 40) n++;
+      }
+      return n / t;
+    };
+    names.forEach((n, i) => {
+      GLR[n] = function (res, st) {
+        const r = orig[i].apply(this, arguments);
+        if (n !== 'drawRegion' || (st && st.carry)) { f.calls++; if (r) f.drew++; }
+        return r;
+      };
+    });
     let gpu = -1;
     const tick = () => {
-      fr.push(verdict({ calls: f.calls, drew: f.drew, pending: GLR.frameStatus().pending })); f.calls = f.drew = 0;
+      const hue = ${paint} ? hueOf() : null;
+      fr.push(verdict({ calls: f.calls, drew: f.drew, pending: GLR.frameStatus().pending, hue }));
+      f.calls = f.drew = 0;
       if (gpu < 0 && fr[fr.length - 1] === 'gpu') gpu = fr.length;
-      if ((gpu < 0 || fr.length - gpu < ${REC_AFTER}) && performance.now() - t1 < ${REC_MS}) requestAnimationFrame(() => setTimeout(tick, 0));
-      else { GLR.${fn} = orig; window.__lsFr = fr; }
+      if ((gpu < 0 || fr.length - gpu < ${REC_AFTER}) && performance.now() - t1 < ${ms}) requestAnimationFrame(() => setTimeout(tick, 0));
+      else { names.forEach((n, i) => { GLR[n] = orig[i]; }); window.__lsFr = fr; }
     };
-    GLR.holdLinks(false); requestAnimationFrame(() => setTimeout(tick, 0)); return 1; })()`);
-  const done = await settled({ only: true, max: REC_MS + 5000, until: 'Array.isArray(window.__lsFr)' });
+    ${act}; requestAnimationFrame(() => setTimeout(tick, 0)); return 1; })()`);
+  const done = await settled({ only: true, max: ms + 5000, until: 'Array.isArray(window.__lsFr)' });
   const list = done.ok ? await ev('window.__lsFr') : null, runs = [];
   for (const x of list || []) { if (runs.length && runs[runs.length - 1][0] === x) runs[runs.length - 1][1]++; else runs.push([x, 1]); }
   return { list, runs };
@@ -213,14 +236,66 @@ info.carriedT1 = { onW2, wait: carriedWait, job: await carried(), hue: await hue
 const short4 = !!info.carriedT1.job && info.carriedT1.job.end === 'budget';
 ok('timing: the carried colour past colour plane w₁: its job finished, within CARRIED_MAX', !short4, info.carriedT1.job);
 ok('the carried colour past colour plane w₁, its programs held: w₂ is drawn in colour (the frame pending)', short4 || (onW2.ok && carriedWait.ok && info.carriedT1.pending === true), info.carriedT1);
-// (after the release, each frame's pre-mapped draws: blank = it drew none of them)
-const carriedAfter = await releaseFrames('drawPreMapped', "(f) => (!f.calls ? 'none' : !f.drew ? 'blank' : f.pending ? 'stand-in' : 'gpu')");
+// (after the release, each frame's carried draws: the pre-mapped meshes', and the live carried mesh's, which draws a
+// still map without an inverse plan at rest; blank = it drew none of them, or the pane it shows is not in colour (at
+// least 60 % of its sampled pixels, as the held stand-in's ~97 %): a draw that ran and laid down nothing)
+const carriedDraws = ['drawPreMapped', 'drawRegion'];
+// (hue: the least share of the pane in colour a frame may show, a scene's: the held stand-in's ~97 % here)
+const carriedVerdictAt = (hue) => `(f) => (f.hue < ${hue} || (f.calls && !f.drew) ? 'blank'`
+  + " : !f.calls ? 'none' : f.pending ? 'stand-in' : 'gpu')";
+const carriedVerdict = carriedVerdictAt(0.6);
+const carriedAfter = await releaseFrames(carriedDraws, carriedVerdict, true);
 info.carriedAfter = carriedAfter.list ? carriedAfter.runs : null;
 ok('the carried colour past colour plane w₁, after the release: no frame where it drew nothing', short4 || (!!carriedAfter.list && carriedAfter.list.includes('gpu') && !carriedAfter.list.includes('blank')), info.carriedAfter);
 const carriedLinked = await settled({ max: 20000 });
 // (the points the held stand-in coloured: the 'linking' mesh leaves the pane's far corners bare)
 info.carriedMatch = K.tally(carriedPx, (await K.lpx(K.grid(P4, 16, 10))).px, { tol: 24, skip: (k) => !carriedPx[k] || K.bare(carriedPx[k][4]) });
 ok('the carried colour past colour plane w₁, once linked: the stand-in had its colours (at least 90 % of the points within 24 levels)', short4 || (carriedLinked.ok && info.carriedMatch.n >= 96 && info.carriedMatch.wrong <= 0.1 * info.carriedMatch.n), info.carriedMatch);
+// the same frame at rest with the carried colour's own programs alone held (a renderer that links in the background:
+// the area programs, whose wait the SphereMesh stand-in is drawn by, can land before the carried mesh's): the stand-in
+// stays until the carried mesh can draw, so no frame shows the pane out of colour, under that hold or after its release
+const CARRIED_PROGS = ['regionK', 'regionKC', 'regionKCN', 'regionKN', 'regionKS', 'regionKSclip', 'regionKSm', 'regionKSCpt',
+  'regionKSCptm', 'regionKSCclippt', 'fillPts'];
+const carriedHeld = JSON.stringify(CARRIED_PROGS.flatMap((n) => [n, n + 'P', n + 'Z', n + 'PZ', n.replace(/m$/, 'Pm')]));
+const nsh = 'lsh' + Date.now();
+await seed(nsh, { steps: [{ type: 'pown', params: { n: 2 } }, { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 } }], sv: { at: 2, T: 1, scope: 'all', surf: 'plane' } });
+await go(`${base}/test.html?ns=${nsh}&glhold`);
+await settled({ max: 20000, panes: false, until: loaded });
+const onW2h = await settled({ only: true, max: 30000, until: `(() => { const s = __cmwSteps(); return s.stage === 2 && s.T === 1; })()` });
+await ev(`(GLR.holdLinks(true, ${carriedHeld}), 1)`);
+const Ph = await K.paneOf(), ptsH = K.grid(Ph, 16, 10);
+const ownStand = await settled({ only: true, max: 20000, until: `(() => { const q = ${K.pxIn(ptsH)}.px.filter(Boolean).map((p) => p[4]); return q.filter((p) => Math.max(p[0], p[1], p[2]) - Math.min(p[0], p[1], p[2]) > 40).length > 0.6 * q.length; })()` });
+const ownPx = (await K.lpx(ptsH)).px;
+const ownHeld = await releaseFrames(carriedDraws, carriedVerdict, true, '0', 2000);
+info.carriedOwnHeld = { onW2: onW2h, stand: ownStand, pending: await ev('GLR.frameStatus().pending'), runs: ownHeld.list ? ownHeld.runs : null };
+ok('the carried colour at rest, its own programs alone held: the pane is in colour (the stand-in), the frame pending', onW2h.ok && ownStand.ok && info.carriedOwnHeld.pending === true, info.carriedOwnHeld);
+ok('the carried colour at rest, its own programs alone held: no frame where the pane is out of colour', !!ownHeld.list && !ownHeld.list.includes('blank'), info.carriedOwnHeld.runs);
+const ownAfter = await releaseFrames(carriedDraws, carriedVerdict, true);
+info.carriedOwnAfter = ownAfter.list ? ownAfter.runs : null;
+ok('the carried colour at rest, after its own programs\' release: no frame where it drew nothing', !!ownAfter.list && ownAfter.list.includes('gpu') && !ownAfter.list.includes('blank'), info.carriedOwnAfter);
+const ownLinked = await settled({ max: 20000 });
+info.carriedOwnMatch = K.tally(ownPx, (await K.lpx(ptsH)).px, { tol: 24, skip: (k) => !ownPx[k] || K.bare(ownPx[k][4]) });
+ok('the carried colour at rest, once its own programs linked: the stand-in had its colours (at least 90 % of the points within 24 levels)', ownLinked.ok && info.carriedOwnMatch.n >= 96 && info.carriedOwnMatch.wrong <= 0.1 * info.carriedOwnMatch.n, info.carriedOwnMatch);
+// the same with a cut in the chain (the square root, its cut at 180 degrees, then z + 0.2 conj(z): no inverse plan), the
+// links held: the frame at rest draws the plain carried programs (no cut kind at rest) and the polar ring, so the
+// stand-in (the plain ring's too) stays until those link. The image is a half-plane: about half the pane in colour
+// once linked, a quarter the least a frame may show
+const nsc = 'lsr' + Date.now();
+await seed(nsc, { steps: [{ type: 'root', params: { n: 2, cut: 180, k: 0 } }, { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 } }], sv: { at: 2, T: 1, scope: 'all', surf: 'plane' } });
+await go(`${base}/test.html?ns=${nsc}&glhold`);
+await settled({ max: 20000, panes: false, until: loaded });
+const onW2c = await settled({ only: true, max: 30000, until: `(() => { const s = __cmwSteps(); return s.stage === 2 && s.T === 1; })()` });
+const Pcut = await K.paneOf(), ptsC = K.grid(Pcut, 16, 10);
+const cutStand = await settled({ only: true, max: 20000, until: `(() => { const q = ${K.pxIn(ptsC)}.px.filter(Boolean).map((p) => p[4]); return q.filter((p) => Math.max(p[0], p[1], p[2]) - Math.min(p[0], p[1], p[2]) > 40).length > 0.25 * q.length; })()` });
+info.carriedCutHeld = { onW2: onW2c, stand: cutStand, pending: await ev('GLR.frameStatus().pending') };
+ok('the carried colour at rest past a cut, its links held: the pane is in colour (the stand-in), the frame pending', onW2c.ok && cutStand.ok && info.carriedCutHeld.pending === true, info.carriedCutHeld);
+const cutPx = (await K.lpx(ptsC)).px;
+const cutAfter = await releaseFrames(carriedDraws, carriedVerdictAt(0.25), true);
+info.carriedCutAfter = cutAfter.list ? cutAfter.runs : null;
+ok('the carried colour at rest past a cut, after the release: no frame where it drew nothing', !!cutAfter.list && cutAfter.list.includes('gpu') && !cutAfter.list.includes('blank'), info.carriedCutAfter);
+const cutLinked = await settled({ max: 20000 });
+info.carriedCutMatch = K.tally(cutPx, (await K.lpx(ptsC)).px, { tol: 24, skip: (k) => !cutPx[k] || K.bare(cutPx[k][4]) });
+ok('the carried colour at rest past a cut, once linked: the stand-in had its colours (at least 90 % of the points within 24 levels)', cutLinked.ok && info.carriedCutMatch.n >= 40 && info.carriedCutMatch.wrong <= 0.1 * info.carriedCutMatch.n, info.carriedCutMatch);
 // the same stand-in about a zero and a pole of the colour, away from z = 0 and with no inverse plan, the plane real-linear
 // in z − 1 there: w₁ = z − 1 then w₂ = w₁ + 0.2 conj(w₁) (the zero at w₂ = 0), and w₁ = 1/(z − 1) then w₂ = 1/w₁ +
 // 0.2 conj(1/w₁) (the pole at w₂ = 0). Rings of 12 points about w₂ = 0, 4, 8 and 12 px out, read while the links are
