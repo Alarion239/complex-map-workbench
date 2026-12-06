@@ -974,8 +974,8 @@
     const ck = smContent(s, role, kind, m) + lk, ck0 = smContent(s, role, kind, m, false) + lk;
     // (the stand-in during a rebuild may come from another meshing window: a left pan re-centred clipWin, which
     // changes the mesh's sheet order but not the image: still far nearer to it than the direct GPU draw)
-    // (a linking stand-in's finer mesh, fk, replaces its coarse one once published, and is asked for once the coarse
-    // one is drawn)
+    // (a linking stand-in's finer mesh, fk, replaces its coarse one once it can draw (carriedFineReady), and is asked
+    // for once the coarse one is drawn)
     const fk = why === 'linking' ? ck + SM_LINK_FINE_KEY : null;
     let best = null, fine = null, old = null;
     for (const e of sm.entries.values()) {
@@ -986,8 +986,8 @@
     }
     const slot = `${s.id}|${role}|${kind}`;
     if (fine || best) {
-      const e = fine || best;
-      e.t = performance.now();
+      const e = fine && (!best || carriedFineReady(fine, best)) ? fine : best;
+      e.t = performance.now(); if (e === fine && best) smDrop(best);
       const w = !offRender && sm.want.get(slot), j = w && sm.jobs.get(w), making = !fine && fk && j && j.ck === fk;
       if (w && !making) { if (j && j.ck === e.ck) smCancel(j); sm.want.delete(slot); }
       if (!fine && fk && !offRender) smRequest(slot, fk, s, role, kind, m, v, why, true);
@@ -1093,9 +1093,9 @@
     const bytes = (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength + (data.cart ? data.cart.byteLength : 0);
     const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0,
       info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy } };
-    // one mesh per slot: the slot's older meshes (another content: pattern, alpha, lines, a paused T, the map; or
-    // another view) go now; the new one is the stand-in of the slot's next rebuild
-    for (const x of [...sm.entries.values()]) if (x.slot === e.slot) smDrop(x);
+    // one mesh per slot: its older meshes (another content or view) go now, but a linking stand-in's coarse mesh,
+    // kept until its finer one can draw (smFor); the new one is the stand-in of the slot's next rebuild
+    for (const x of [...sm.entries.values()]) if (x.slot === e.slot && !(job.fine && x.ck + SM_LINK_FINE_KEY === e.ck)) smDrop(x);
     sm.entries.set(e.key, e); sm.cpuBytes += bytes;
     sm.stats.built++; if (data.partial) sm.stats.partial++;
     // memory: the least recently drawn published meshes go first

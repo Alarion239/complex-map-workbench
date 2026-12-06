@@ -362,7 +362,16 @@ for (const [name, scene, slow] of [['zero', 'zero', 1], ['pole', 'pole', 1], ['s
   const Pw = await K.paneOf(), ring = [];
   for (const px of [4, 8, 12]) for (let i = 0; i < 12; i++) ring.push([px / Pw.v.s * Math.cos((i + 0.5) * Math.PI / 6), px / Pw.v.s * Math.sin((i + 0.5) * Math.PI / 6)]);
   const hw = await settled({ only: true, max: slow > 1 ? 90000 : 60000, until: `(() => { if (${carriedShort}) return true; const s = __cmwSteps(); if (s.stage !== 2 || s.T !== 1) return false; const q = ${K.pxIn(ring)}.px.filter(Boolean).map((p) => p[4]); return q.length > 0 && q.filter((p) => Math.max(p[0], p[1], p[2]) - Math.min(p[0], p[1], p[2]) > 40).length > 0.5 * q.length; })()` });
+  // (from the first frame the ring is in colour until the SphereMeshes' jobs are done and REC_AFTER frames more, at most
+  // REC_MS: the frames whose ring is bare paper, every point of it; the coarse stand-in hands over to the finer one with
+  // none)
+  const gap = slow > 1 ? null : await ev(`new Promise((done) => { const t1 = performance.now(), fr = []; let after = 0;
+    const tick = () => { const q = ${K.pxIn(ring)}.px.filter(Boolean).map((p) => p[4]), lit = q.filter((p) => Math.max(p[0], p[1], p[2]) - Math.min(p[0], p[1], p[2]) > 40).length;
+      fr.push(lit); const s = __cmwSphere(); if (!s.jobs.length && !s.want.length) after++;
+      if (after < ${REC_AFTER} && performance.now() - t1 < ${REC_MS}) requestAnimationFrame(tick); else done({ frames: fr.length, bare: fr.filter((x) => x === 0).length }); };
+    requestAnimationFrame(tick); })`, REC_MS + 10000);
   const job = await carried();
+  if (gap) { info['carried' + name + 'Gap'] = gap; ok(`the carried colour past colour plane w₁ about its ${name}, the links held: once the ring is in colour, no frame shows it bare while the stand-in meshes are made finer`, gap.bare === 0, gap); }
   if (slow > 1) {
     await send('Emulation.setCPUThrottlingRate', { rate: 1 });
     info.carriedSlow = { held: hw, job, hue: (await K.lpx(ring)).px.filter((q) => q && Math.max(q[4][0], q[4][1], q[4][2]) - Math.min(q[4][0], q[4][1], q[4][2]) > 40).length };

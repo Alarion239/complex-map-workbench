@@ -211,8 +211,9 @@
   // (a rest lasts until the work fits, at least CARRIED_REST[0] ms and at most CARRIED_REST[1], then a slice costs it again)
   const CARRIED_SHARE = 0.25, CARRIED_MAX = 4000, CARRIED_REST = [100, 2000];
   // whether SphereMesh entry e's mesh carries its points of plane T on the GPU; when not, its job starts (if none runs)
-  // or goes on (e.carryW: {key, w}, set when the job starts, w the points once it is done, null while it runs and for
-  // good when it stopped first: past CARRIED_MAX, an error, the program linked). preZ: the mesh keeps the source point
+  // or goes on (e.carryW: {key, w, T, preZ, map}, set when the job starts with this call's arguments, w the points once
+  // it is done, null while it runs and for good when it stopped first: past CARRIED_MAX, an error, the program linked).
+  // preZ: the mesh keeps the source point
   // itself, not its polar coordinates (graph paper's mesh); map: the plane's map, whose carried colour's program the job
   // ends at
   function carriedW(e, T, preZ, map) {
@@ -223,12 +224,19 @@
     const j = carriedJob;
     if (j && !j.end && !j.dead && sm.entries.get(j.e.key) === j.e) return false;
     const n3 = 3 * e.data.n, mapKey = mapKeyOf(toT);
-    e.carryW = { key, w: null };
+    e.carryW = { key, w: null, T, preZ, map };
     const nj = carriedJob = { key, e, preZ, F: cpuMap(toT), w: new Float32Array(3 * n3), seen: new Map(), tri: [null, null, null], k: 0, n: 0, ms: 0, slices: 0, firstSlice: 0, maxSlice: 0, end: null, dead: false,
       t0: performance.now(), rests: 0, rest: 0, need: 0,
       check: () => (sm.entries.get(e.key) !== e || mapKeyOf(toT) !== mapKey ? 'dead' : GLR.linked(['regionPK'], map) ? 'linked' : null), slice: (t0) => carriedSlice(nj, t0) };
     standInRun(nj);
     return false;
+  }
+  // whether linking SphereMesh entry fine, the finer mesh of coarse's slot (smFor), can take coarse's place: coarse carries
+  // no points of a plane past z (none asked for, or none to be had), or fine has its own, whose job this starts (carriedW)
+  // once no other runs; so the stand-in goes from the coarse mesh to the finer one with no frame drawn without either
+  function carriedFineReady(fine, coarse) {
+    const c = coarse.carryW;
+    return !c || !c.w || (!!smRes(fine) && carriedW(fine, c.T, c.preZ, c.map));
   }
   // the steps view's stand-in for the carried colour of a still frame while its programs link (lay: the frame's meshes, each {res,
   // pre, e}, sts: their draws' states, T: the colour plane, carry: svCarryStyle's, map: the plane's, ties: the count of sheet ties
