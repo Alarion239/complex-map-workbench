@@ -517,11 +517,11 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (x1 > x0 && y1 > y0) {
       const Q = program('invUp');
       if (Q) {
-        gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, y0, x1 - x0, y1 - y0);
+        gl.enable(gl.SCISSOR_TEST); setScissor(x0, y0, x1 - x0, y1 - y0);
         upDraw(Q, halfTex, [vpX, vpY, fw, fh], [hb.hw / halfW, hb.hh / halfH]);
       }
     }
-    if (hb.scOn) { gl.enable(gl.SCISSOR_TEST); gl.scissor(...hb.prevSc); } else gl.disable(gl.SCISSOR_TEST);
+    if (hb.scOn) { gl.enable(gl.SCISSOR_TEST); setScissor(...hb.prevSc); } else gl.disable(gl.SCISSOR_TEST);
   }
   // Half resolution before the pane's main pass (13.14). Binding the half-size target in the middle of a pane's frame
   // ends its render pass: on Metal the multisampled colour and depth are stored, then reloaded for the upsample, which
@@ -812,7 +812,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // (every channel written: a frame's colour mask may leave alpha out, and a target's .w holds a root's part)
     // (the frame's colour mask is the renderer's record, maskRGB / maskA: getParameter would wait on the GPU process)
     const scOn = gl.isEnabled(gl.SCISSOR_TEST), blOn = gl.isEnabled(gl.BLEND);
-    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND); gl.colorMask(true, true, true, true);
+    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND); setMask(true, true, true, true);
     if (!cur.invData || cur.invData.length !== 4 * inv.slots) { cur.invData = new Float32Array(4 * inv.slots); inv.fill(cur.invData); cur.invFill = inv; }
     else if (cur.invFill !== inv) { inv.fill(cur.invData); cur.invFill = inv; }
     if (P.loc.uInv) gl.uniform4fv(P.loc.uInv, cur.invData);
@@ -830,7 +830,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     gl.viewport(vpX, vpY, fw, fh);
     if (scOn) gl.enable(gl.SCISSOR_TEST);
     if (blOn) gl.enable(gl.BLEND);
-    gl.colorMask(maskRGB, maskRGB, maskRGB, maskA);
+    setMask(maskRGB, maskRGB, maskRGB, maskA);
     if (warm) { nrFree(S); return { state: 'drawn', token: 0 }; }
     nrLast = { set: wi, key, t: st.t, token: ++nrToken, n };
     return { state: 'drawn', token: nrLast.token };
@@ -1046,12 +1046,12 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (globe) {
       // (the scissor of the image's w-box on the sphere, globeScissorOf: device px of the pane, intersected with the
       // pane's own scissor)
-      const gsc = st.scissor, gScOn = gsc ? gl.isEnabled(gl.SCISSOR_TEST) : false, gPrev = gsc && gScOn ? gl.getParameter(gl.SCISSOR_BOX) : null;
+      const gsc = st.scissor, gScOn = gsc ? gl.isEnabled(gl.SCISSOR_TEST) : false, gPrev = gsc && gScOn ? scissorBox() : null;
       if (gsc) {
         let x0 = vpX + gsc[0], y0 = vpY + gsc[1], x1 = x0 + gsc[2], y1 = y0 + gsc[3];
         if (gPrev) { x0 = Math.max(x0, gPrev[0]); y0 = Math.max(y0, gPrev[1]); x1 = Math.min(x1, gPrev[0] + gPrev[2]); y1 = Math.min(y1, gPrev[1] + gPrev[3]); }
         if (x1 <= x0 || y1 <= y0) return 'drawn';
-        gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, y0, x1 - x0, y1 - y0);
+        gl.enable(gl.SCISSOR_TEST); setScissor(x0, y0, x1 - x0, y1 - y0);
         invGlobeSc++; invGlobeScPx += (x1 - x0) * (y1 - y0);
       }
       uM4(P, 'uMVP', st.sphere.MVP); u3(P, 'uEye', st.sphere.eye);
@@ -1067,7 +1067,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       gl.bindVertexArray(null);
       gl.disable(gl.POLYGON_OFFSET_FILL);
       if (!dt) gl.disable(gl.DEPTH_TEST);
-      if (gsc) { if (gScOn) gl.scissor(gPrev[0], gPrev[1], gPrev[2], gPrev[3]); else gl.disable(gl.SCISSOR_TEST); }
+      if (gsc) { if (gScOn) setScissor(gPrev[0], gPrev[1], gPrev[2], gPrev[3]); else gl.disable(gl.SCISSOR_TEST); }
       invDraws++;
       return 'drawn';
     }
@@ -1079,7 +1079,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     const sc = st.scissor;
     // (a pre-pass precedes begin(), which leaves the pane unscissored)
     const scOn = pre ? false : half && halfOpen ? halfOpen.scOn : gl.isEnabled(gl.SCISSOR_TEST);
-    const prevSc = pre ? null : half && halfOpen ? halfOpen.prevSc : (scOn ? gl.getParameter(gl.SCISSOR_BOX) : null);
+    const prevSc = pre ? null : half && halfOpen ? halfOpen.prevSc : (scOn ? scissorBox() : null);
     if (cmake) coarseBind(hw, hh, P); else if (half) {
       if (!halfOpen || halfOpen.hw !== hw || halfOpen.hh !== hh || !!halfOpen.pre !== pre) {
         if (halfOpen) { flushHalf(true); gl.useProgram(P.p); }     // (the upsample bound its own program)
@@ -1089,7 +1089,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
         gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
         halfOpen = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, scOn, prevSc, hw, hh, pre };
       }
-      if (sc) { gl.enable(gl.SCISSOR_TEST); gl.scissor(Math.floor(sc[0] / 2), Math.floor(sc[1] / 2), Math.ceil(sc[2] / 2) + 2, Math.ceil(sc[3] / 2) + 2); }
+      if (sc) { gl.enable(gl.SCISSOR_TEST); setScissor(Math.floor(sc[0] / 2), Math.floor(sc[1] / 2), Math.ceil(sc[2] / 2) + 2, Math.ceil(sc[3] / 2) + 2); }
       else gl.disable(gl.SCISSOR_TEST);
       const b = sc ? [sc[0] - 2, sc[1] - 2, sc[0] + sc[2] + 4, sc[1] + sc[3] + 4] : [0, 0, fw, fh];
       halfOpen.x0 = Math.min(halfOpen.x0, Math.max(0, b[0])); halfOpen.y0 = Math.min(halfOpen.y0, Math.max(0, b[1]));
@@ -1108,7 +1108,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
         }
         if (x1 <= x0 || y1 <= y0) return 'drawn';
         if (isRept) return reptDraw(P, st, [x0, y0, x1, y1], scOn, prevSc);
-        gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, y0, x1 - x0, y1 - y0);
+        gl.enable(gl.SCISSOR_TEST); setScissor(x0, y0, x1 - x0, y1 - y0);
       }
     }
     gl.bindVertexArray(empty());
@@ -1119,7 +1119,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     invDraws++;
     if (cmake) coarseDone(fw, fh, hw, hh, scOn, prevSc); else if (half) invHalfDraws++;   // the batch stays open: flushHalf upsamples it
     else if (sc) {
-      if (scOn) gl.scissor(...prevSc); else gl.disable(gl.SCISSOR_TEST);
+      if (scOn) setScissor(...prevSc); else gl.disable(gl.SCISSOR_TEST);
     }
     gl.bindVertexArray(null);
     return 'drawn';
@@ -1130,7 +1130,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (half) { gl.bindFramebuffer(gl.FRAMEBUFFER, halfTarget(Math.max(1, halfW), Math.max(1, halfH))); gl.viewport(0, 0, 1, 1); }
     gl.useProgram(e.p);
     resetState();
-    gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 1, 1);
+    gl.enable(gl.SCISSOR_TEST); setScissor(0, 0, 1, 1);
     // a globe program draws the globe's vertex layout (the pipeline includes it): one triangle, uMVP still 0, so
     // nothing is rasterised
     if (e.name === 'invS') { const g = sphere(); gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, 3, gl.UNSIGNED_INT, 0); }
@@ -1252,10 +1252,10 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   function reptDraw(P, st, rect, scOn, prevSc) {
     const [ax0, ay0, ax1, ay1] = rect, w = ax1 - ax0, h = ay1 - ay0, mark = st.rept === 1;
     reptStat.calls++;
-    const restoreSc = () => { if (scOn) gl.scissor(prevSc[0], prevSc[1], prevSc[2], prevSc[3]); else gl.disable(gl.SCISSOR_TEST); };
+    const restoreSc = () => { if (scOn) setScissor(prevSc[0], prevSc[1], prevSc[2], prevSc[3]); else gl.disable(gl.SCISSOR_TEST); };
     if (st.direct) {
       u1i(P, 'uIxRepPass', 0); u2f(P, 'uIxRepFc', 0, 0); u1i(P, 'uIxRepHatch', mark ? 1 : 0);
-      gl.enable(gl.SCISSOR_TEST); gl.scissor(ax0, ay0, w, h);
+      gl.enable(gl.SCISSOR_TEST); setScissor(ax0, ay0, w, h);
       gl.bindVertexArray(empty());
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindVertexArray(null);
@@ -1278,7 +1278,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (E) { reptAccs.delete(sig); reptAccs.set(sig, E); }
     else {
       E = { w, h, A: reptTarget(w, h), B: null, phase: 'A', next: 0, tilesA: reptTiles(w, h, Math.max(1, Math.floor(S / fast))), tilesB: null, q: null };
-      gl.disable(gl.SCISSOR_TEST); gl.colorMask(true, true, true, true);
+      gl.disable(gl.SCISSOR_TEST); setMask(true, true, true, true);
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       if (sig !== null) {
         reptAccs.set(sig, E);
@@ -1290,7 +1290,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     const walk = (T, pass, list, many) => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo);
       gl.viewport(0, 0, w, h);
-      gl.disable(gl.BLEND); gl.enable(gl.SCISSOR_TEST); gl.colorMask(true, true, true, true);
+      gl.disable(gl.BLEND); gl.enable(gl.SCISSOR_TEST); setMask(true, true, true, true);
       gl.useProgram(P.p);
       u4f(P, 'uVp', vpX - ax0, vpY - ay0, fw, fh); u2f(P, 'uIxRepFc', ax0, ay0); u1i(P, 'uIxRepHatch', mark ? 1 : 0);
       u1i(P, 'uIxRepPass', pass); u1i(P, 'uIxRepFast', fast);
@@ -1301,7 +1301,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       do {
         const [tx, ty, tw, th] = list[E.next];
         gl.flush();
-        gl.scissor(tx, ty, tw, th);
+        setScissor(tx, ty, tw, th);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.flush();
         E.next++; k++;
@@ -1330,20 +1330,20 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
         E.phase = 'Q'; E.next = 0;
         use(Q);
         gl.bindFramebuffer(gl.FRAMEBUFFER, E.B.fbo); gl.viewport(0, 0, w, h);
-        gl.colorMask(false, false, false, false); gl.enable(gl.SCISSOR_TEST);
+        setMask(false, false, false, false); gl.enable(gl.SCISSOR_TEST);
         gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, E.A.tex);
         u2f(Q, 'uAccOff', 0, 0); u1i(Q, 'uAccMode', 3);
         gl.bindVertexArray(empty());
         E.q = E.tilesB.map(([tx, ty, tw, th]) => {
           const q = gl.createQuery();
-          gl.scissor(tx, ty, tw, th);
+          setScissor(tx, ty, tw, th);
           gl.beginQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE, q);
           gl.drawArrays(gl.TRIANGLES, 0, 3);
           gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE);
           return q;
         });
         gl.bindVertexArray(null);
-        gl.colorMask(maskRGB, maskRGB, maskRGB, maskA);
+        setMask(maskRGB, maskRGB, maskRGB, maskA);
         break;
       }
       if (E.phase === 'Q') {
@@ -1371,7 +1371,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, prevFb);
     gl.viewport(vp[0], vp[1], vp[2], vp[3]);
     if (blend) gl.enable(gl.BLEND); else gl.disable(gl.BLEND);
-    gl.colorMask(maskRGB, maskRGB, maskRGB, maskA);
+    setMask(maskRGB, maskRGB, maskRGB, maskA);
     gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, prevTex);
     const Q = E.phase === 'done' && ok && program('reptAcc');
     if (!Q) {
@@ -1385,7 +1385,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     use(Q);
     gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, E.src.tex);
     u2f(Q, 'uAccOff', ax0, ay0);
-    gl.enable(gl.SCISSOR_TEST); gl.scissor(ax0, ay0, w, h);
+    gl.enable(gl.SCISSOR_TEST); setScissor(ax0, ay0, w, h);
     gl.bindVertexArray(empty());
     u1i(Q, 'uAccMode', mark ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1394,13 +1394,13 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       if (repMarkFrame !== invFrame) { repMarkFrame = invFrame; gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT); }
       // (the marks: 1, then 2 over those on the image's rim)
       gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.stencilFunc(gl.ALWAYS, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
-      gl.colorMask(false, false, false, false);
+      setMask(false, false, false, false);
       u1i(Q, 'uAccMode', 2);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.stencilFunc(gl.ALWAYS, 2, 0xff);
       u1i(Q, 'uAccMode', 4);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.colorMask(maskRGB, maskRGB, maskRGB, maskA);
+      setMask(maskRGB, maskRGB, maskRGB, maskA);
       gl.disable(gl.STENCIL_TEST);
     }
     gl.bindVertexArray(null);
@@ -1464,16 +1464,16 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     const Q = ok && program('keepA');
     if (!Q || repMarkFrame !== invFrame) return 0;
     use(Q);
-    gl.disable(gl.SCISSOR_TEST); gl.colorMask(true, true, true, true);
+    gl.disable(gl.SCISSOR_TEST); setMask(true, true, true, true);
     gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.clearColor(0, 0, 0, 0);
     gl.disable(gl.BLEND);
     // (the marks off the rim read (0, 0, 0, 0), those on it (0, 1, 1, 1), the rest (1, 1, 1, 1))
     gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.stencilFunc(gl.EQUAL, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
     gl.bindVertexArray(empty());
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.stencilFunc(gl.EQUAL, 2, 0xff); gl.colorMask(true, false, false, false);
+    gl.stencilFunc(gl.EQUAL, 2, 0xff); setMask(true, false, false, false);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.colorMask(true, true, true, true);
+    setMask(true, true, true, true);
     gl.bindVertexArray(null);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const px = new Uint8Array(4 * fw * fh);
@@ -1490,7 +1490,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       cc.drawImage(cv, 0, 0);
     }
     gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT); gl.disable(gl.STENCIL_TEST);
-    gl.colorMask(maskRGB, maskRGB, maskRGB, maskA);
+    setMask(maskRGB, maskRGB, maskRGB, maskA);
     repMarkFrame = -1;
     return n;
   }
@@ -1523,7 +1523,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (!Q) return false;
     use(Q);
     resetState();
-    gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 1, 1);
+    gl.enable(gl.SCISSOR_TEST); setScissor(0, 0, 1, 1);
     const tex = (halfTarget(Math.max(1, halfW), Math.max(1, halfH)) && halfTex) || null;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(vpX, vpY, fw, fh);
     upDraw(Q, tex, [-1e6, -1e6, 1, 1], [0, 0]);
