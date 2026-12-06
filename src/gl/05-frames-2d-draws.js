@@ -59,6 +59,7 @@
   // a new frame of pw x ph device px, cleared to clear (rgba 0-1; transparent by default). keep: it goes on with the
   // status of the frame before it (frameStatus), for a pane drawn in several frames: it reports what each waited for
   function begin(pw, ph, clear, keep) {
+    if (carryNow.size) { carryLast = carryNow; carryNow = new Set(); }
     distOf = null;   // (a band's kept walk is its own frame's: drawInverse's st.dist)
     if (canvas.width < pw || canvas.height < ph) {
       canvas.width = Math.max(canvas.width, Math.ceil(pw));
@@ -336,8 +337,13 @@
   // carryHeld: the Play gate is waiting (carryHold): its wait is not a rest, so the keep time does not run, and counts from
   // the moment the gate opens
   let CARRY_TMP_MS = 30000, carryTmpT = 0, carryHeld = false;
+  // the carried entries drawn by the frame being drawn (carryNow) and by the last frame that drew any (carryLast, begin
+  // takes them over); carryNeed: the bytes of carryLast's entries that tmpAll does not hold (the sweep or an edit freed
+  // them), which a carried frame drawn now makes again, at most one frame's
+  let carryNow = new Set(), carryLast = new Set();
+  const carryNeed = () => [...carryLast].reduce((n, e) => (tmpAll.has(e) ? n : n + e.bytes), 0);
   function freeStaleTmp(now, need = 0) {
-    const pressed = cacheBytes + need > CACHE_BYTES;
+    const pressed = cacheOver(need);
     for (const e of [...tmpAll]) {
       if (e.carry && !pressed ? !carryHeld && now - carryTmpT > CARRY_TMP_MS : now - e.t > 1000) freeTmp(e);
     }
@@ -666,17 +672,20 @@
   }
   function prestartCarry(peel) { return prestartNames(carryNames(peel), [1]); }
   // the programs a frame of map draws its carried colour with at full quality (carryPrep's for a glide's meshes, under
-  // the sheet key): with the map cache (rtOK), its places' program (tfRegion), the cached program and, for a chain with
-  // a cut, the fill's (carryNames); without it, the plain program or, with a cut, the sheet program and its mask. On the
-  // globe (globe: {id}, plane s the colour plane), drawCarriedGlobe's. pk, cz: their variants as carryPrep names them
-  // (st.peel's, which write the sheet key; the Cauchy style's, whose masks are the others')
+  // the sheet key): with the map cache (rtOK), its places' program (tfRegion), the cached program and, for a cut the
+  // map's mode has (carryPrep's kinds: none at rest), the fill's (carryNames); without it, the plain program or, with a
+  // cut, the sheet program and its mask. On the globe (globe: {id}, plane s the colour plane), drawCarriedGlobe's. pk,
+  // cz: their variants as carryPrep names them (st.peel's, which write the sheet key; the Cauchy style's, whose masks
+  // are the others')
   function carryProgs(map, globe, pk = false, cz = false) {
     if (globe) return [globe.id ? 'carryGId' : 'carryG'];
     const m = map || {}, kinds = m.mode === 1 || m.mode === 3 ? carryKinds() : [];
     const cuts = kinds.some((c) => c && (c.clip || c.h === 'sheet')), clip = cuts && kinds.some((c) => c && c.clip) && clipIn(kinds, m);
-    if (rtOK && !isIdent(m)) return carryNames(pk, cz, m).concat(['tfRegion']);
-    const named = !cuts ? [noCutProg('regionK', false)] : clip ? ['regionKSclip'] : ['regionKS', 'regionKSm'];
-    return named.map((n) => (/m$/.test(n) ? (pk ? n.slice(0, -1) + 'Pm' : n) : (pk ? n + 'P' : n) + (cz ? 'Z' : '')));
+    const N = (n) => (/m$/.test(n) ? (pk ? n.slice(0, -1) + 'Pm' : n) : (pk ? n + 'P' : n) + (cz ? 'Z' : ''));
+    if (rtOK && !isIdent(m)) {
+      return (cuts ? carryNames(pk, cz, m) : [N(noCutProg('regionKC', false))]).concat(['tfRegion']);
+    }
+    return (!cuts ? [noCutProg('regionK', false)] : clip ? ['regionKSclip'] : ['regionKS', 'regionKSm']).map(N);
   }
   // the state of the programs a carried frame of map draws its meshes with (carryProgs; o: {peel, carry: the frame's carry
   // style, whose Cauchy data picks those variants, layers: carryLayers' own program too, got: an array that takes each
@@ -715,8 +724,8 @@
     }
     return state;
   }
-  // whether a carried program of the Cauchy style (CARRY_CAUCHY: the meshes' and the pre-mapped mesh's, both map modes, started
-  // as the style is chosen) is still linking for the current chain: a glide waits on its first plane for them (svLinkHold),
+  // whether a carried program of the Cauchy style (CARRY_CAUCHY: the meshes', both map modes, and the pre-mapped mesh's, map mode
+  // 0, started as the style is chosen) is still linking for the current chain: a glide waits on its first plane for them (svLinkHold),
   // as for its inverse program, since no other program draws the Cauchy integral past z
   function carryCauchyLinking() {
     if (!ok || lost || sideMode || !cur.info) return false;
@@ -758,6 +767,7 @@
     let e = cache ? cached(res, true, L, st.map, null) : null;
     if (e === PENDING) e = null;
     if (e) { e.carry = true; carryTmpT = performance.now(); }
+    if (e) carryNow.add(e);
     let P = e ? program(N(noCutProg('regionKC', cuts)), st.map) : null;
     // (the fill's places from its point pass, fillPoints: the chain once per point of a torn sub-triangle. The fill never
     // evaluates them itself, so its frames are the point pass's whatever the compiler does with either program; while
