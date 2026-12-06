@@ -27,7 +27,8 @@
 //  - at rest on the phone: w₂ after [Cayley, DH] and after [Cayley, Böttcher] all at once is drawn by the inverse pass
 //    (neither step has an exact inverse: its homotopy's form at t = 1, the form the glide's frames take, a Newton op
 //    seeded by walks back), not by the carried mesh, which tears round the no-value disc; and it is the glide's last
-//    frame on all but REST_EDGE_MAX of the pane, the colour layer alone;
+//    frame on all but REST_EDGE_MAX of the pane, the colour layer alone; and so in the region scope with a disc on w₂
+//    itself (W2_DISC, a region of a later plane, which takes the whole plane's path);
 //  - no carried frame between the planes: every frame a glide of [1 z, z⁵ + z] draws between them is the inverse pass's;
 //  - the globe: [1 z, z⁵ + z] all at once on the globe is drawn by the path [z⁵ + z]'s glide a step at a time takes there;
 //  - the span's key between the steps of its pole tracks (t = j/64, read between them by interpolation): a track's pole
@@ -59,6 +60,7 @@ const { CAP } = process.mainModule.require(path.join(DIR, '..', '..', 'tools', '
 const MUL = (c) => ({ type: 'mul', params: { c }, on: true }), POLY = (co) => ({ type: 'poly', params: { co }, on: true });
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true }, IJOUK = { type: 'ijouk', params: {}, on: true }, DH = { type: 'dh', params: {}, on: true };
 const BOTT = { type: 'bottcher', params: { c: '-1', N: 64 }, on: true };   // (Böttcher's φ_c at c = −1: no exact inverse, its homotopy's Newton op seeded, as DH's)
+const W2_DISC = { id: 'd2', kind: 'disc', c: [0.6, 0], r: 0.9, ci: 0, visible: true, stage: 2 };   // (a disc on w₂ across the no-value disc's edge)
 const P5 = POLY('1, 0, 0, 0, 1, 0'), P5B = POLY('1, 0, 0, 0, -2, 1');
 // [1 z, f] against [f]
 const SAME = [{ name: 'z⁵ + z', f: P5, s: 80 }, { name: 'inverse Joukowski', f: IJOUK, s: 80 }];
@@ -80,16 +82,16 @@ const START_WAIT = 30000, GLIDE_WAIT = 180000, DRAWN_WAIT = 120000;   // ms
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
 const rec = () => ev('(() => { const q = __cmwSteps(); return { x: q.x, all: q.all, mode: q.between && q.between.mode, rec: q.glide && { all: q.glide.all, u: q.glide.u, path: q.glide.path, reason: q.glide.reason, ops: q.glide.ops } }; })()');
 const globeRec = () => ev('(() => { const q = __cmwSteps(), g = __cmwSvGlobe(0, 0); return { x: q.x, all: q.all, mode: q.between && q.between.mode, surf: q.surf, globe: { path: g.path, u: g.u } }; })()');
-const open = async (steps, s, homAll, surf = 'plane') => {
+const open = async (steps, s, homAll, surf = 'plane', shapes = [], scope = 'all') => {
   const ns = 'svan' + Date.now();
-  const st = { v3: true, v4: true, v5: true, v6: true, alpha: 1, shapes: [], steps, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s }, homAll };
+  const st = { v3: true, v4: true, v5: true, v6: true, alpha: 1, shapes, steps, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s }, homAll };
   await go(`http://localhost:${PORT}/gl-helpers.html`); await settled({ panes: false });
   await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(st))}); 1`);
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
   await settled({ max: START_WAIT, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
   await adopted();
   await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), 1`);
-  await ev(`__cmwSteps({ scope: 'all', surf: '${surf}', go: 0, now: true })`); await settled({});
+  await ev(`__cmwSteps({ scope: '${scope}', surf: '${surf}', go: 0, now: true })`); await settled({});
   await ev('__cmwSteps({ T: 0 })'); await settled({});
   return ev('__cmwSteps().planes.length - 1');
 };
@@ -226,6 +228,20 @@ for (const [name, f] of [['DH', DH], ['Böttcher', BOTT]]) {
   const d = await compare('EP', 'RP');
   info[`rest ${name}`] = { r, g, frac: d && d.frac };
   ok(`${tag}: w₂ at rest is the glide's last frame, with no shards round the no-value disc (at most ${REST_EDGE_MAX * 100} % of the pane apart)`, !!d && d.frac <= REST_EDGE_MAX, info[`rest ${name}`]);
+}
+{
+  // (a region on w₂ itself, the region scope: a region of a later plane than z's, drawn at rest by the whole plane's path)
+  const tag = 'phone: [Cayley, DH], a disc on w₂', n = await open([CAYLEY, DH], 90, true, 'plane', [W2_DISC], 'in');
+  await rest(n);
+  const r = await ev('__cmwSteps().rest');
+  ok(`${tag}: w₂ at rest is drawn by the inverse pass, not the carried mesh`, !!r && r.a === n && r.path === 'inverse', r);
+  ok(`${tag}: w₂ at rest holds still`, await stillBare('RQ', true), null);
+  const g = await frozenPast(0, n, NEAR_END * n, ARRIVE_U * n);
+  ok(`${tag}: the frame short of w₂ is the inverse pass's`, inverse(g) && g.x < n, g);
+  ok(`${tag}: its frame holds still`, await stillBare('EQ'), null);
+  const d = await compare('EQ', 'RQ');
+  info.restW2Disc = { r, g, frac: d && d.frac };
+  ok(`${tag}: w₂ at rest is the glide's last frame (at most ${REST_EDGE_MAX * 100} % of the pane apart)`, !!d && d.frac <= REST_EDGE_MAX, info.restW2Disc);
 }
 await view(1200, 800, false, false);
 // ---- no carried frame between the planes ----
