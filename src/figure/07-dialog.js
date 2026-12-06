@@ -578,6 +578,7 @@
         // (Russian: centimetres, one decimal, GLOSSARY 3.8)
         const dims = uiLang() === 'en' || !I18 ? `${(f.W / 72).toFixed(2)} × ${(f.H / 72).toFixed(2)} in` : $t('{x} × {x2} in', { x: I18.num((f.W / 72 * 2.54).toFixed(1)), x2: I18.num((f.H / 72 * 2.54).toFixed(1)) });
         facts.append(h('b', null, dims), $t(' · labels {x}/{x2} pt, as in {tsz} pt text · {choice} · {choice2}', { x: I18 ? I18.num(T[0]) : T[0], x2: I18 ? I18.num(T[1]) : T[1], tsz, choice: f.ink === 'bw' ? $t('gray only') : $t('print color'), choice2: f.for === 'homework' ? $t('stays under its problem ([H])') : f.star ? $t('figure* across both columns') : $t('floats [tbp]') }));
+        if (f.fontFallback && f.fontFallback.length) facts.append(h('div', { class: 'xf-warn' }, $t('Some words may print blank: the figure\'s font could not be loaded for them ({words}). Try again when the connection is back.', { words: f.fontFallback.slice(0, 4).join(', ') + (f.fontFallback.length > 4 ? '…' : '') })));
         if (f.info && f.info.hiddenZP) facts.append(h('div', { class: 'xf-warn' }, $t('Most zeros and poles are on the far side of the sphere in these frames: turn the globe so they face you, then export again.')));
       } catch (e) {
         // (MathJax that never came is a known condition the message below reports, not an error of the page)
