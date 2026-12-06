@@ -9,12 +9,15 @@ const READY_MS = 60000;
 await view(1200, 800, false, false);
 await go(`http://localhost:${PORT}/test.html?ns=hlg${Date.now()}&lang=en&view=steps`);
 await settled({ max: READY_MS, until: 'typeof __cmwSet === "function" && typeof __cmwState === "function" && !!window.GLR' });
+// (a set that throws leaves the state as it was: the state read before and after it is the same; the old hook applied it)
+const snap = () => ev(`JSON.stringify(__cmwState())`);
 for (const k of ['rightMode', 'sphereMode', 'leftSphere', 'material', 'spherePlane', 'solo']) {
+  const before = await snap();
   const msg = info[`set ${k}`] = await ev(`(() => { try { __cmwSet(${JSON.stringify(k)}, 'color'); return null; } catch (e) { return String(e.message); } })()`);
+  await settled({ max: READY_MS });
   ok(`__cmwSet('${k}') throws and names the hooks that replace it`, typeof msg === 'string' && msg.includes(`__cmwSet('${k}')`) && msg.includes("__cmwSet('view', v)"), msg);
+  ok(`__cmwSet('${k}') sets nothing: the state is as it was`, (await snap()) === before, { k });
 }
-// (a set that fails leaves the state alone: no field of that name appears on it)
-ok('a failed __cmwSet sets nothing', (await ev(`typeof __cmwState().view === 'object' && !('rightMode' in __cmwState())`)) === true, null);
 const keys = info.keys = await ev(`({ state: Object.keys(__cmwState()), time: Object.keys(__cmwTime(1)) })`);
 ok('__cmwState() has the view and no old mode', keys.state.includes('view') && !keys.state.includes('mode'), keys.state);
 ok('__cmwTime() has the view and no old mode', keys.time.includes('view') && !keys.time.includes('mode'), keys.time);
