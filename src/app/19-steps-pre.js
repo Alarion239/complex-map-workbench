@@ -229,8 +229,7 @@
   // (a test hook's: every built grid dropped from GPU memory, as svPreRes's bound drops the oldest)
   function svPreDropAll() { for (const id of svPreRes) dropShapeGPU(id); svPreRes.clear(); requestRender('L'); }
   // the next job of the idle job's: {key, g, q, v, pw, ph, src} (boxes to make) or {build: shape}, or null; one a frame
-  // asked for (svPreWant) is a want entry or a build with want, one made ahead for the glide near the thread from plane
-  // j to j + 1 carries j
+  // asked for (svPreWant) is a want entry or a build with want
   function svPreNext(wantsOnly = false) {
     if (!paneL) return null;
     const L = svCarryShapes();
@@ -256,9 +255,9 @@
       if (svPreSlow.has(slow)) continue;
       for (let q = 0; q <= SV_RING_Q; q++) {
         const key = svPreKey(g, q, v, paneL.w, paneL.h, src), m = svPreMemo.get(key);
-        if (!m) return { key, g, q, v: { cx: v.cx, cy: v.cy, s: v.s }, pw: paneL.w, ph: paneL.h, src, slow, j };
+        if (!m) return { key, g, q, v: { cx: v.cx, cy: v.cy, s: v.s }, pw: paneL.w, ph: paneL.h, src, slow };
         const u = svPreRes.size < svPreGpu ? unbuilt(m) : null;
-        if (u) return Object.assign(u, { j });
+        if (u) return u;
       }
     }
     return null;
@@ -266,10 +265,10 @@
   // (wantsOnly: the work frames asked for alone, what svReady waits for; the glides near the thread are made ahead when
   // the idle job has time, not waited for)
   const svPreLeft = (wantsOnly = false) => !!(svPreJob && (!wantsOnly || !svPreJob.slow)) || !!svPreNext(wantsOnly);
-  // a job of svPreNext's (or the boxes it makes, svPreJob) is one the frame shown draws: one a frame asked for, or one
-  // made ahead for the glide the thread is parked in. Those made ahead for the other glides near it are drawn when
-  // their glide is reached
-  const svPreShown = (n) => !!n.want || svPreWant.has(n.key) || (n.j != null && SV.g.x > n.j && SV.g.x < n.j + 1);
+  // a job of svPreNext's (or the boxes it makes, svPreJob) is one the frame shown draws: one a frame asked for. A grid
+  // the frame shown lacks, a parked one's too, is one it asks for (svPreFor); those made ahead for the glides near the
+  // thread are drawn when their glide is reached
+  const svPreShown = (n) => !!n.want || svPreWant.has(n.key);
   // the idle job's share of the preimage grids for at most ms: a twentieth's boxes made, or a grid's mesh built with its
   // skip flags and the carried colour's scratch reserved; a left frame asked for when the frame shown draws it
   // (svPreShown). false when none is left
@@ -289,7 +288,7 @@
         if (svPreShown(n)) requestRender('L');
         return true;
       }
-      svPreJob = { key: n.key, on: n.on || null, slow: n.slow || null, j: n.j, ms: 0, gen: svPreBoxes(n.g, n.q, n.v, n.pw, n.ph, n.src) };
+      svPreJob = { key: n.key, on: n.on || null, slow: n.slow || null, ms: 0, gen: svPreBoxes(n.g, n.q, n.v, n.pw, n.ph, n.src) };
     }
     for (;;) {
       // (under the chain the frame was drawn under: a sheet's copy's own)

@@ -3,9 +3,10 @@
 // until that glide is reached. On each of EXAMPLES (glides the carried meshes draw: a glide the inverse pass draws makes
 // no grids), in the steps view, Everywhere, the thread on plane 0:
 // - once the tiling's fix-up has landed (__cmwSvFixed), the gauge reads ready (svReady waits for the grids the frames
-//   asked for, svPreLeft(true)) and the left pane's frame is drawn (carry_kit's DRAWN), for WINDOW_MS:
-//   - the idle job still makes grids ahead (GLR.carryReserve with svPreAhead on the stack, at each grid's mesh built;
-//     control: the window is one in which the old code asked for frames);
+//   asked for, svPreLeft(true)) and the left pane's frame is drawn (carry_kit's DRAWN), until the idle job has ended
+//   (__cmwSvIdle().busy false: no grid is left to make ahead, svPreLeft()), at most IDLE_MS:
+//   - the idle job ends, and made grids ahead in the window (GLR.carryReserve with svPreAhead on the stack, at each
+//     grid's mesh built; control: the window is one in which the old code asked for frames);
 //   - no left frame (an animation frame for the app's frame loop, a callback named frame) is asked for with svPreAhead
 //     on the stack while the gauge reads ready. When it does not, a grid the frame shown asked for (svPreWant) is still
 //     being made, and asks for its frame when done.
@@ -17,7 +18,7 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const EXAMPLES = ['In the Hall of the Mountain King'];
-const WINDOW_MS = 10000, READY_MS = 120000, PARK_X = 0.5, PARK_MS = 60000;
+const READY_MS = 120000, IDLE_MS = 300000, PARK_X = 0.5, PARK_MS = 60000;
 await view(1200, 800, false, false);
 const names = exampleNames();
 const { DRAWN } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
@@ -26,11 +27,15 @@ const { DRAWN } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js
 const WATCH = `(() => {
   const raf = window.requestAnimationFrame, res = GLR.carryReserve;
   window.__preRaf = 0; window.__preRafAll = 0; window.__preBuilt = 0;
+  const pre = () => (new Error().stack || '').includes('svPreAhead');
   window.requestAnimationFrame = function (f) {
-    if (f && f.name === 'frame' && (new Error().stack || '').includes('svPreAhead')) { window.__preRafAll++; if (__cmwSteps().ready.ready) window.__preRaf++; }
+    if (f && f.name === 'frame' && pre()) {
+      window.__preRafAll++;
+      if (__cmwSteps().ready.ready) window.__preRaf++;
+    }
     return raf.call(window, f);
   };
-  if (res) GLR.carryReserve = function (...a) { if ((new Error().stack || '').includes('svPreAhead')) window.__preBuilt++; return res.apply(this, a); };
+  if (res) GLR.carryReserve = function (...a) { if (pre()) window.__preBuilt++; return res.apply(this, a); };
   return 1;
 })()`;
 // example name on a page just opened in the steps view, Everywhere, on the plane surface, the thread on plane 0
@@ -47,11 +52,12 @@ for (const name of EXAMPLES) {
   await open(name, 'prerest');
   const rest = await settled({ max: READY_MS, until: `__cmwSvFixed() && __cmwSteps().ready.ready && ${DRAWN}` });
   await ev(WATCH);
-  await ev('window.__preT = performance.now(), 1');
-  await settled({ max: WINDOW_MS + 30000, panes: false, until: `performance.now() - window.__preT > ${WINDOW_MS}` });
-  const r = info[name] = { rest: rest.ok, raf: await ev('window.__preRaf'), all: await ev('window.__preRafAll'), built: await ev('window.__preBuilt'), pre: await ev('__cmwSteps().pre') };
+  const idle = await settled({ max: IDLE_MS, panes: false, until: '!__cmwSvIdle().busy' });
+  const r = info[name] = { rest: rest.ok, idle: idle.ok, idleMs: idle.ms, raf: await ev('window.__preRaf') };
+  r.all = await ev('window.__preRafAll');
+  Object.assign(r, { built: await ev('window.__preBuilt'), pre: await ev('__cmwSteps().pre') });
   ok(`${name}: the plane rests with its fix-up landed, its gauge ready and its frame drawn`, rest.ok, r);
-  ok(`${name}: at rest, the idle job makes grids ahead in the window (control)`, r.built > 0, r);
+  ok(`${name}: at rest, the idle job ends, having made grids ahead (control)`, idle.ok && r.built > 0, r);
   ok(`${name}: at rest, the grids made ahead ask for no left frame`, r.raf === 0, r);
 }
 // ---- parked on a page just opened: the grids its frame asked for still ask for a frame ----
@@ -61,7 +67,8 @@ for (const name of EXAMPLES) {
   await ev(WATCH);
   await ev(`__cmwSteps(${JSON.stringify({ park: PARK_X })}); 1`);
   const asked = await settled({ max: PARK_MS, panes: false, until: 'window.__preRafAll > 0' });
-  info['parked'] = { name, x: PARK_X, asked: asked.ok, all: await ev('window.__preRafAll'), built: await ev('window.__preBuilt') };
-  ok(`${name} parked at ${PARK_X}: the grids its frame asked for ask for a frame when done (control)`, asked.ok, info['parked']);
+  const p = info['parked'] = { name, x: PARK_X, asked: asked.ok, all: await ev('window.__preRafAll') };
+  p.built = await ev('window.__preBuilt');
+  ok(`${name} parked at ${PARK_X}: the grids its frame asked for ask for a frame when done (control)`, asked.ok, p);
 }
 return { pass: fails.length === 0, fails, info };
