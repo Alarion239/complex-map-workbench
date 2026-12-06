@@ -9,7 +9,7 @@ const READY_MS = 60000;
 await view(1200, 800, false, false);
 await go(`http://localhost:${PORT}/test.html?ns=hlg${Date.now()}&lang=en&view=steps`);
 await settled({ max: READY_MS, until: 'typeof __cmwSet === "function" && typeof __cmwState === "function" && !!window.GLR' });
-// (a set that throws leaves the state as it was: the state read before and after it is the same; the old hook applied it)
+// (a failed set leaves the state unchanged: the state read before and after it is the same)
 const snap = () => ev(`JSON.stringify(__cmwState())`);
 for (const k of ['rightMode', 'sphereMode', 'leftSphere', 'material', 'spherePlane', 'solo']) {
   const before = await snap();
