@@ -67,12 +67,12 @@
     const tpl = regionTemplate(L);
     if (P.name !== 'tfRegion') runRT(P, meshTFVAO(res, L), tpl.P, res.n, tex, W, H, alloc);
     else {
-      const mt = meshTexOf(res), tt = tplTexOf(tpl), unit0 = gl.getParameter(gl.ACTIVE_TEXTURE), bound = [];
+      const mt = meshTexOf(res, W), tt = tplTexOf(tpl), unit0 = gl.getParameter(gl.ACTIVE_TEXTURE), bound = [];
       gl.bindTexture(gl.TEXTURE_2D, tex);
       if (alloc) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG32F, W, H, 0, gl.RG, gl.FLOAT, null);
       for (const [u, t] of [[SAMPLER_UNITS.uMesh, mt.tex], [SAMPLER_UNITS.uTpl, tt]]) { gl.activeTexture(gl.TEXTURE0 + u); bound.push([u, gl.getParameter(gl.TEXTURE_BINDING_2D)]); gl.bindTexture(gl.TEXTURE_2D, t); }
       intoTex(tex, W, H, null, () => {
-        u1i(P, 'uMW', mt.W); u1i(P, 'uP', tpl.P); u1i(P, 'uRtW', W); u1i(P, 'uCount', tpl.P * res.n);
+        u1i(P, 'uP', tpl.P); u1i(P, 'uRtW', W); u1i(P, 'uCount', tpl.P * res.n);
         gl.bindVertexArray(empty());
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.bindVertexArray(null);
@@ -98,12 +98,12 @@
   function runFill(P, res, vao, per, tex, W, H, alloc, skip) {
     if (P.name !== 'fillPts') runRT(P, vao, per, res.n, tex, W, H, alloc, true, true);
     else {
-      const mt = meshTexOf(res), st = skipTexOf(skip, mt.W), unit0 = gl.getParameter(gl.ACTIVE_TEXTURE), bound = [];
+      const mt = meshTexOf(res, W), st = skipTexOf(skip, W), unit0 = gl.getParameter(gl.ACTIVE_TEXTURE), bound = [];
       gl.bindTexture(gl.TEXTURE_2D, tex);
       if (alloc) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, W, H, 0, gl.RGBA, gl.FLOAT, null);
       for (const [u, t] of [[SAMPLER_UNITS.uMesh, mt.tex], [SAMPLER_UNITS.uSkipT, st]]) { gl.activeTexture(gl.TEXTURE0 + u); bound.push([u, gl.getParameter(gl.TEXTURE_BINDING_2D)]); gl.bindTexture(gl.TEXTURE_2D, t); }
       intoTex(tex, W, H, null, () => {
-        u1i(P, 'uMW', mt.W); u1i(P, 'uP', per); u1i(P, 'uRtW', W); u1i(P, 'uCount', per * res.n);
+        u1i(P, 'uP', per); u1i(P, 'uRtW', W); u1i(P, 'uCount', per * res.n);
         gl.bindVertexArray(empty());
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.bindVertexArray(null);
@@ -122,24 +122,25 @@
     }
     // TEST-HOOK
   }
-  // a skip buffer's flags (createSkip, setSkip: one float an instance) as an R32F texture W wide, row by row, made
-  // once a skip and uploaded again when its flags change (skip.ver); freed with its mesh (destroy)
+  // a skip buffer's flags (createSkip, setSkip: one float an instance) as an R32F texture W wide (the target's), row by
+  // row, made once a skip and uploaded again when its flags or W change (skip.ver); freed with its mesh (destroy)
   function skipTexOf(skip, W) {
-    if (skip.tex && skip.texVer === skip.ver) return skip.tex;
+    if (skip.tex && skip.texVer === skip.ver && skip.texW === W) return skip.tex;
     const n = skip.flags.length, H = Math.max(1, Math.ceil(n / W)), d = new Float32Array(W * H);
     d.set(skip.flags);
     if (!skip.tex) skip.tex = floatTex();
     gl.bindTexture(gl.TEXTURE_2D, skip.tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, W, H, 0, gl.RED, gl.FLOAT, d);
-    skip.texVer = skip.ver;
+    skip.texVer = skip.ver; skip.texW = W;
     return skip.tex;
   }
   // a mesh's triangles (createMesh's instances: aAB, aC, six floats each) as an RGBA32F texture, two texels an instance,
-  // row by row (W wide), made once a mesh (res.ptsTex, freed by destroy) from the instances createMesh keeps for it
+  // row by row, W wide (the target's: the passes index both by uRtW; every target of a context is as wide, and a mesh
+  // dies with its context), made once a mesh (res.ptsTex, freed by destroy) from the instances createMesh keeps for it
   // (res.inst, let go once the texture holds them)
-  function meshTexOf(res) {
+  function meshTexOf(res, W) {
     if (res.ptsTex) return res.ptsTex;
-    const n = res.n, W = Math.max(1, Math.min(maxTex, 4096, 2 * n)), H = Math.max(1, Math.ceil((2 * n) / W)), d = new Float32Array(W * H * 4);
+    const n = res.n, H = Math.max(1, Math.ceil((2 * n) / W)), d = new Float32Array(W * H * 4);
     for (let k = 0; k < n; k++) for (let c = 0; c < 6; c++) d[8 * k + c] = res.inst[6 * k + c];
     res.inst = null;
     const tex = floatTex();
