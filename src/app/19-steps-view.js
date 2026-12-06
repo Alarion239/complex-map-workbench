@@ -1038,9 +1038,6 @@
     let whole = null;
     // (a plane at rest whose step has no exact inverse is drawn as the glide's last frame is: the homotopy's inverse at t = 1)
     const restHom = () => svSheetKey(b).sing;
-    // (a path through a Newton op that neither walks back from the step's own exact ops nor finds every root: Everywhere,
-    // it finds two of the points over w, not the front one of all)
-    const unseeded = (q) => q.plan.ops.some((o) => o.kind === 'NEWT' && !(o.p && (o.p.back || o.p.deg)));
     const via = (x, t, sing, e) => (span ? invSpanPath(x, 0, span.a, b, t, span.stepT, sing) : invHomPath(x, 0, b, t, sing, e));
     const viaHom = (x, t, sing, e) => (shapeStage(x) ? whole || (whole = via(SV_ALL, t, sing, e)) : x === SV_ALL && !span && !e ? invEdgeAlt(via(x, t, sing, e), x, b, t, sing) : via(x, t, sing, e));
     const paths = list.map((x) => {
@@ -1054,9 +1051,8 @@
       // front one Everywhere and points of a region alike, so that plane keeps the carried mesh)
       const m = normalizeMap(stageMap(b));
       if (p.path !== 'forward' || invPlan(m.a || 0, m.b || 0).ok) return p;
-      let q = viaHom(x, 1, restHom);
-      if (q.path !== 'inverse') q = viaHom(x, 1, restHom, true);
-      return q.path === 'inverse' && !unseeded(q) ? q : p;
+      const q = viaHom(x, 1, restHom), r = q.path === 'inverse' ? q : viaHom(x, 1, restHom, true);
+      return r.path === 'inverse' && !invUnseeded(r) ? r : p;
     });
     const part = why.rest && !hom && !list.includes(SV_ALL);
     if (part) {
@@ -1067,7 +1063,7 @@
     // (Everywhere asks for the front one of all of H_t's points over w. A homotopy inverted by Newton finds them all only
     // when its step's own exact ops seed walks back from t = 1 (InvOps.opNewt's back); without them it finds two, so
     // that frame keeps the carried mesh)
-    if (u != null && list.includes(SV_ALL) && paths.some(unseeded)) { why.r = 'Everywhere under a Newton inverse with neither seeds nor every root'; return null; }
+    if (u != null && list.includes(SV_ALL) && paths.some(invUnseeded)) { why.r = 'Everywhere under a Newton inverse with neither seeds nor every root'; return null; }
     return { list, paths };
   }
   // The steps view's colour opacity (the Opacity slider; read through regionLook, which the regions' mask passes keep
