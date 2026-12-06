@@ -539,9 +539,11 @@
   // Cayley) is no pole of the span's map: fading at the window's centre, it would swap the front sheet over most of the
   // pane. One pole counts once, all the way between two steps of the tracks: tracks within R / SV_KEY_ONE (or 1e-6
   // (1 + |p|), or either one's rho, svSamePole's) of each other are one, R the key window's radius, half clipWin's
-  // diagonal (a pixel or two of the pane at the default view, more where clipWin is wider than the view: one of Γ's
-  // poles found from more than one seed; a pole of order m, as a polynomial's past Cayley's, whose seeds svPoleRefine
-  // takes to within its conditioning of it), and each of the plan's points is the one track nearest it within
+  // diagonal (a pixel or two of the pane at the default view, more where clipWin is wider than the view): one of Γ's
+  // poles found from more than one seed. A pole of order m, F about c / (z - p)^m, is found by seeds stopped anywhere
+  // within (1e-8 |c|)^(1/m) of it, where the search's test |1/F| < 1e-8 already holds (an order-5 pole past Cayley's
+  // up to 0.3 from it), which svPoleRefine takes to within its conditioning of it, so it counts once. Each of the
+  // plan's points is the one track nearest it within
   // that track's reading's own error (a pole the plan names, as an earlier step's homotopy moves it, and the track
   // that finds it): at the tracks' steps, the search's, which stops 1e-8 times the pole's residue off it, a residue
   // that grows as |p|^2 for a pole pulled back from far off (Cayley's past Joukowski: 1.9e-4 off at |p| = 150), so
