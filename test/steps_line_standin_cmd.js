@@ -106,9 +106,11 @@ const missOf = (a, b) => {
   await seed(nsf, { steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'custom', params: { expr: 'z+1', cut: 180 }, on: true }], shapes: SHAPES, sv: { at: 2, T: 0, scope: 'all', surf: 'land' }, clipWin: CLIP_WIN });
   await go(`${base}/test.html?ns=${nsf}&view=steps&glhold&glline=1e6`);
   await settled({ max: 30000, panes: false, until: "typeof __cmwSteps === 'function' && !!window.GLR && GLR.ok" });
+  // (the frame asks for its programs as it draws them: the floor's control is read once all three are among those held)
+  const listed = await settled({ only: true, max: 20000, panes: false, until: "['landCarryTF', 'floor', 'tfLine'].every((p) => GLR.chainProgs().includes(p))" });
   await settled({ panes: false });
   const progs = await ev('GLR.chainProgs()');
-  const f = { surf: await ev('__cmwSteps().surf'), x: await ev('__cmwSteps().x'), pending: await ev('GLR.frameStatus().pending'), held: ['landCarryTF', 'floor', 'tfLine'].filter((p) => progs.includes(p)) };
+  const f = { listed: listed.ok, surf: await ev('__cmwSteps().surf'), x: await ev('__cmwSteps().x'), pending: await ev('GLR.frameStatus().pending'), held: ['landCarryTF', 'floor', 'tfLine'].filter((p) => progs.includes(p)) };
   compileBox = null;
   const heldF = await globeStrokes('FH'), madeF = await ev('GLR.lineStandIns()');
   ok('(the floor held: at rest on w₂ in the Landscape, the frame pending, the carried relief\'s, the floor\'s and the lines\' programs among those held)', f.surf === 'land' && f.x === 2 && f.pending === true && f.held.length === 3, f);
