@@ -6,7 +6,8 @@
 //   ringFull(max): waits, with the finger down, for the ring to be full (at most `max` ms, HOLD_MAX_MS by default); answers whether it
 //     is. For a caller that makes its own touches (its own touch events, a slide round a point) after the hold.
 //   longPress(x, y, { before, after, opens, max }): the finger goes down at (x, y); `before` [dx, dy] slides it that far before the
-//     ring is waited for (a pan first); the ring is waited for; `after` [dx, dy] slides it that far with the ring full (a probe);
+//     ring is waited for (a pan first); the ring is waited for; `after` [dx, dy] slides it that far with the ring full (a probe); both
+//     are offsets from (x, y), not from each other (a press that uses both has its finger jump back from `before`'s end);
 //     the finger lifts; and what the release does is waited for: a plane menu (`opens`), or the ring gone (nothing); `max` bounds each
 //     wait (a page kept busy takes longer than HOLD_MAX_MS). Answers
 //     { ring, end }, each wait's ok: a ring that never filled is a `ring` false, which a row about what a long press does
