@@ -14,6 +14,10 @@
 //         member's range level lies within 0.02 px of the -1 px ramp.
 //  clip   ixShapeClip against Region.shapeClip on random lines per shape kind (complements included; a line float32
 //         cannot place, one whose crossings its inputs' float32 rounding moves past the tolerance, left out)
+//  sector ixRangeAdd's range kind 4 (a root's sector, #3192) against InvPatterns.sectorRange: the whole plane through
+//         z^(1/n) branch k into exp's or sin's glide family, the members' lo, hi and start member (clamped into [lo, hi])
+//         for the bases of random pixels of the pane and of pixels by the family's log pole; equal, or one member apart
+//         where float32 cannot place -f0/f1 (or the apex member's half) on its side of a whole number
 //  fs     REGION_FS(false / true) byte-identical to the fixtures (SPEC 6.1; patterns 0-8 since P3)
 //  rev    Γ's glide frame by its series-reversion table (#1937: Inverse.homOps with revOf, a REV op between two AFFs after a
 //         BLEND; a plan of other ops fails) at u = 0.5, 0.75 and 0.999, and at u = 5e-4, below Γ's zoom's t0, where the
@@ -253,7 +257,19 @@ ${Array.from({ length: Math.ceil(NB / 2) - 1 }, (_, k) => `#if IX_NR_N > ${k + 1
 #endif`).join('\n')}
 }
 `;
-  const EXTRA_WALK = { pre: PRE, main: MAIN_WALK }, EXTRA_CLIP = { pre: PRE, main: MAIN_CLIP };
+  // the range of the op whose range kind is 4 (a root's sector) for each point's base (xy) and member step (zw): lo, hi
+  // and the start member, as ixRangeAdd answers them (its Lf is not read for kind 4)
+  const MAIN_SECTOR = `
+void main() {
+  ivec2 c = ivec2(gl_FragCoord.xy);
+  vec4 t = texelFetch(uW, ivec2(c.x, 0), 0);
+  float lo = 1.0, hi = 0.0, hlo, hhi, ms = 0.0;
+  Lf L;
+  for (int j = 0; j < uIxRK.length(); j++) if (uIxRK[j] == 4) { ixRangeAdd(j, L, t.xy, t.zw, vec2(0.0), lo, hi, hlo, hhi, ms); break; }
+  o = vec4(lo, hi, ms, 0.0);
+}
+`;
+  const EXTRA_WALK = { pre: PRE, main: MAIN_WALK }, EXTRA_CLIP = { pre: PRE, main: MAIN_CLIP }, EXTRA_SECTOR = { pre: PRE, main: MAIN_SECTOR };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // f() (a draw) until its program leaves 'pending', for up to WAIT_MS by the clock: Windows' software renderer
   // (WARP) can take longer for one program than 4000 tries 3 ms apart (12-16 s), which ended random cases 'gpu pending';
@@ -892,6 +908,8 @@ void main() {
     if (CL.illCond > ILL_MAX * CL.lines) { CL.failCount++; CL.fails.push({ illCond: CL.illCond, lines: CL.lines, bad: [`${CL.illCond} of ${CL.lines} lines left out as float32 cannot place them, more than ${ILL_MAX} of them`] }); }
     CL.kinds = kinds;
   }
+  // ---- a root's sector (range kind 4) against InvPatterns.sectorRange ----
+  if (opts.sector !== false) R.sector = await sectorTest();
   // ---- REGION_FS byte identity (SPEC 6.1) ----
   {
     const fx = window.__REGION_FS_FIXTURES || {};
@@ -957,6 +975,62 @@ void main() {
   return R;
 
   // ---- Γ's glide frame by its series-reversion table (the rev section of the header) ----
+  // the sector section (the header's): for each case, a glide's plan (the chain's last step's homotopy at t) prepared on the
+  // whole plane, which gives its family the sector range; N bases per case
+  async function sectorTest() {
+    const WHOLE = { id: '__sv', kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true, visible: true, whole: true };
+    const SR = { cases: 0, compared: 0, rounding: 0, failCount: 0, fails: [] };
+    const N = 1024, BIG = 1e29;
+    const inf = (x) => (Math.abs(x) >= BIG ? Math.sign(x) * Infinity : x);
+    const CASES = [[3, 0, 'exp', 0.5], [3, 1, 'exp', 0.5], [3, 2, 'exp', 0.5], [4, 1, 'exp', 1], [5, 2, 'exp', 0.25], [2, 0, 'sin', 0.5], [3, 0, 'sin', 1]];
+    for (const [n, k, fn, t] of CASES) {
+      const steps = [St('root', { n, cut: 180, k }), St(fn)], built = steps.map(Funcs.build), bh = built.slice();
+      bh[1] = Inverse.homBuilt(built[1], Inverse.homOps(built[1], t));
+      const plan = Inverse.planChain(steps, bh, 0, 2), win = { x0: -10, x1: 10, y0: -20 / 3, y1: 20 / 3 };
+      const prep = plan.ok ? Inverse.prepare(plan, { win, shape: WHOLE }) : null, j = prep ? prep.inner : -1, sp = prep && prep.rspec[j];
+      if (!sp || sp.kind !== 'sector') {
+        SR.failCount++; SR.fails.push({ chain: steps.map((x) => x.type).join('>'), n, k, t, bad: ['no sector range'] });
+        continue;
+      }
+      SR.cases++;
+      const F = plan.ops[j].fam, after = plan.ops.slice(j + 1), toV = (w) => after.reduceRight((u, o) => (u ? (o.pre(u)[0] || {}).u : null), w);
+      // (the bases of random pixels of the pane, and of pixels by the log pole: exp's family input -1 or 0)
+      const pole = [C(-1, 0), C(0, 0)].find((v) => { const b = F.bases(v); return !b.length || !b.every(isF); });
+      const wp = pole ? after.reduce((u, o) => o.fwd(u), pole) : null, bases = [];
+      for (let i = 0; bases.length < N && i < 4 * N; i++) {
+        const near = wp && i % 8 === 0, r = Math.exp(rf(-12, -2));
+        const w = near ? C(wp.re + r * Math.cos(rf(0, 6.3)), wp.im + r * Math.sin(rf(0, 6.3))) : C(rf(win.x0, win.x1), rf(win.y0, win.y1));
+        const v = toV(w);
+        if (!isF(v)) continue;
+        for (const b of F.bases(v)) if (isF(b) && bases.length < N) bases.push(C(Math.fround(b.re), Math.fround(b.im)));
+      }
+      const p = C(Math.fround(F.p.re), Math.fround(F.p.im)), data = new Float32Array(1024 * 2 * 4);
+      bases.forEach((b, i) => data.set([b.re, b.im, p.re, p.im], 4 * i));
+      // (the chain at rest, and the glide's own inverse program, as the single case builds a glide's)
+      GLR.setChain(GLChain.build(steps, built));
+      const st = { map: { mode: 0, a: 0, b: 2 }, plan, prep, shape: WHOLE, look: { alpha: 1 }, extra: EXTRA_SECTOR };
+      if (t < 1) st.inv = GLChain.buildInverse(steps, bh);
+      GLR.packShapes([WHOLE], { debounce: false });
+      const g = await gpuRun(st, data, bases.length, 1);
+      if (g.error) { gpuFailed('sector', g, ' gpu '); break; }
+      // (the CPU's -f0/f1 of each side and the apex member's m, to tell float32's placement from a fault)
+      const y0Of = (b) => CX.add(CX.mul(sp.al, b), sp.be), dy = CX.mul(sp.al, p), dya = cabs(dy);
+      const near1 = (x) => Math.abs(x - Math.round(x)) <= 1e-4 * (1 + Math.abs(x));
+      for (let i = 0; i < bases.length; i++) {
+        const b = bases[i], c = InvPatterns.sectorRange(sp, b, p, 0), o = g.out.subarray(4 * i, 4 * i + 3);
+        const y0 = y0Of(b), xs = [[sp.e1, 1], [sp.e2, -1]].map(([e, sg]) => -(sg * (e.re * y0.im - e.im * y0.re)) / (sg * (e.re * dy.im - e.im * dy.re)));
+        const ma = -(y0.re * dy.re + y0.im * dy.im) / (dya * dya), round = xs.some(near1) || near1(ma + 0.5);
+        const emptyC = c.lo > c.hi, emptyG = o[0] > o[1];
+        const msC = emptyC ? null : Math.min(c.hi, Math.max(c.lo, c.ms));
+        const close = (a, x) => a === inf(x) || (round && Math.abs(a - inf(x)) <= 1);
+        const ok = emptyC === emptyG ? emptyC || (close(c.lo, o[0]) && close(c.hi, o[1]) && close(msC, o[2])) : round;
+        SR.compared++;
+        if (round) SR.rounding++;
+        if (!ok) { SR.failCount++; if (SR.fails.length < 12) SR.fails.push({ n, k, fn, t, base: [b.re, b.im], cpu: [c.lo, c.hi, msC], gpu: Array.from(o) }); }
+      }
+    }
+    return SR;
+  }
   async function revTest() {
     const RV = { points: 0, compared: 0, leaves: 0, skipped: 0, failCount: 0, fails: [], ops: [] };
     const steps = [St('gamma')], built = steps.map(Funcs.build), b = built[0];

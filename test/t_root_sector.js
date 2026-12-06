@@ -1,7 +1,8 @@
 // The whole plane through one branch of a root into an additive family (#3192: InvPatterns.sectorSpec, sectorRange, the
 // power stop's ROOTPOW prefix): a glide's plan of chain [z^(1/n) branch k, exp or sin] at t, prepared on the whole plane
-// (the steps view's Everywhere) in a pane of 1200 x 800 px, for every pixel of a grid over it and a few beside the
-// family's log pole (exp's: where its input is 0, or -1 for the zoom's e^u - 1):
+// (the steps view's Everywhere) in a pane of 1200 x 800 px about 0 at s 60, about 30 + 20i at s 15, and about 30 + 20i at
+// s 600 (far from the root's centre and zoomed in, where the count bound's F is loosest), for every pixel of a grid over
+// it and a few beside the family's log pole (exp's: where its input is 0, or -1 for the zoom's e^u - 1):
 // - granted: the plan prepares with the sector range on the family; refused where a side of the sector runs along the
 //   step (√z then exp, halfCover's case; ∛z's branches 1 and 2 then sin), and by sectorSpec itself for a root of power
 //   over 1/2 (u^(2/3): a sector wider than a half-plane, not convex), a non-affine step before the root (exp) and an
@@ -111,7 +112,7 @@ for (const [fn, ks] of [['exp', { 3: [0, 1, 2], 4: [0, 1, 2, 3], 5: [0, 2] }], [
   for (const [nr, kl] of Object.entries(ks)) for (const k of kl) CASES.push({ fn, n: +nr, k });
 }
 let worst = 0, maxB = 0, discPx = 0;
-for (const cs of CASES) for (const t of [0.05, 0.5, 1]) for (const [cx, cy, sc] of [[0, 0, 60], [30, 20, 15]]) {
+for (const cs of CASES) for (const t of [0.05, 0.5, 1]) for (const [cx, cy, sc] of [[0, 0, 60], [30, 20, 15], [30, 20, 600]]) {
   const plan = glide([St('root', { n: cs.n, cut: 180, k: cs.k }), St(cs.fn)], t);
   const tag = `z^(1/${cs.n}) k ${cs.k} then ${cs.fn}, t ${t}, view ${cx}+${cy}i s ${sc}`;
   if (!plan.ok) { check(`${tag}: plans`, false, plan.reason); continue; }

@@ -282,6 +282,11 @@ const InvPatterns = (() => {
     const k = Math.round((d.re * per.re + d.im * per.im) / (per.re * per.re + per.im * per.im));
     return k === 0 ? d : C(d.re - k * per.re, d.im - k * per.im);
   }
+  // The tests the whole plane's covers through a root share (halfCover, sectorSpec): ROOT_S_TOL, how far a root's power
+  // may pass 1/2 and still count as it; alongStep(d, e), whether the directions d and e are parallel, within 1e-9 of
+  // |d| |e| (a branch's boundary along a family's step)
+  const ROOT_S_TOL = 1e-12;
+  const alongStep = (d, e) => Math.abs(d.re * e.im - d.im * e.re) <= 1e-9 * abs(d) * abs(e);
   // The whole plane through one branch of a root into an additive family (Inverse.prepare; #3192). sectorSpec(pre, F, affOf):
   // the ops pre before the additive family F all affine but one ROOTPOW of real s in (0, 1/2], u = A2((A1 z)^s): the
   // branch's points y = al u + be = (A1 z)^s fill the sector of angles (s lo, s hi), lo and hi the root's branch, which is
@@ -294,13 +299,12 @@ const InvPatterns = (() => {
     const r = pre.findIndex((x) => x.kind === 'ROOTPOW');
     if (!F || F.type !== 'add' || r < 0 || pre.some((x, i) => i !== r && !affOf(x))) return null;
     const P = pre[r].p, s = P.s.re;
-    if (P.s.im !== 0 || !(s > 0 && s <= 0.5 + 1e-12)) return null;
+    if (P.s.im !== 0 || !(s > 0 && s <= 0.5 + ROOT_S_TOL)) return null;
     const A2 = affCompose(pre.slice(r + 1), affOf);
     if (isZero(A2.a)) return null;
     const al = CX.inv(A2.a), dy = mul(al, F.p);
     const e1 = C(Math.cos(s * P.lo), Math.sin(s * P.lo)), e2 = C(Math.cos(s * P.hi), Math.sin(s * P.hi));
-    const along = (e) => Math.abs(e.re * dy.im - e.im * dy.re) <= 1e-9 * abs(dy);
-    return along(e1) || along(e2) ? null : { kind: 'sector', al, be: scale(mul(al, A2.b), -1), e1, e2 };
+    return alongStep(e1, dy) || alongStep(e2, dy) ? null : { kind: 'sector', al, be: scale(mul(al, A2.b), -1), e1, e2 };
   }
   // sectorRange(sp, base, p, ms) (the GPU's ixRangeAdd, range kind 4): the members m of the line u_m = base + m p whose
   // points y_m = al u_m + be lie in sectorSpec's sector, one member more at each finite end (its lvl below 0 fades the
@@ -357,7 +361,7 @@ const InvPatterns = (() => {
     const r = ops.findIndex((o) => o.kind === 'ROOTPOW');
     if (r < 0) return false;
     const s = ops[r].p.s;
-    if (s.im !== 0 || Math.abs(s.re - 0.5) > 1e-12 || !ops.slice(0, r).every(entireOp)) return false;
+    if (s.im !== 0 || Math.abs(s.re - 0.5) > ROOT_S_TOL || !ops.slice(0, r).every(entireOp)) return false;
     let a = ONE;
     for (const x of ops.slice(r + 1)) {
       const f = affOf(x);
@@ -365,7 +369,7 @@ const InvPatterns = (() => {
       a = mul(f.a, a);
     }
     const h = s.re * ops[r].p.hi, d = mul(a, C(Math.cos(h), Math.sin(h)));
-    return Math.abs(d.re * e.im - d.im * e.re) <= 1e-9 * abs(d) * abs(e);
+    return alongStep(d, e);
   }
 
   return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, prefixStopLB, powStopSet, PER_EPS, addStopSet, addStopLB, opFeatures, perReduce,
