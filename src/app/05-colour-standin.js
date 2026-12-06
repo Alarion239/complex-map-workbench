@@ -300,8 +300,8 @@
   // moving: whether the frame is moving; ties: carryStandIn's): the linking SphereMeshes of the end of the glide it is nearer to (the other end when
   // that one is the identity), asked for while the frame's own programs link (smFor's linkOf), their source points mapped by
   // the frame's map (carriedPos) and coloured as a plane at rest is (carriedW: the points of the colour plane, z itself at
-  // T = 0), with the program that carries no chain; false unless every shape has its mesh. The polar ring has no
-  // SphereMesh: the pane's far corners stay bare. None in the Cauchy style, whose carried colour has no chain-free program.
+  // T = 0), with the program that carries no chain; false unless every shape but a preimage grid has its mesh and its points: a
+  // grid not ready is left out and joins once it is. The polar ring has no SphereMesh: the pane's far corners stay bare. None in the Cauchy style, whose carried colour has no chain-free program.
   // Under Inside regions the draws write the frame's alpha too (the colour is kept where alpha is: the regions' mask is drawn by
   // programs that link as the colour's do, and the meshes are the regions' own images)
   function carryGlideStandIn(shapes, map, still, T, carry, key, pane, moving, ties) {
@@ -318,13 +318,14 @@
       if (!res) { if (x.pre) continue; return false; }
       pre.push({ x, e: smd.e, res });
     }
-    // (the points of each mesh, one job at a time, and its positions: a preimage grid's not done yet are left out like its mesh)
-    const drawn = [];
-    for (const d of pre) {
-      if (carriedW(d.e, T, preZ, map) && carriedPos(d.e, map, preZ, lim, moving)) drawn.push(d);
+    // (the points of each mesh, one job at a time, and its positions: the required shapes' first, so that a preimage grid's job does not
+    // hold theirs back; a grid not done yet is left out like its mesh. The meshes are drawn in the shapes' order)
+    const ready = new Set();
+    for (const d of [...pre.filter((q) => !q.x.pre), ...pre.filter((q) => q.x.pre)]) {
+      if (carriedW(d.e, T, preZ, map) && carriedPos(d.e, map, preZ, lim, moving)) ready.add(d);
       else if (!d.x.pre) return false;
     }
-    const m = drawn.length;
+    const drawn = pre.filter((d) => ready.has(d)), m = drawn.length;
     if (!m) return false;
     const was = svMaskOn() ? GLR.writeMask(true, true) : null;
     try {
