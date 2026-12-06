@@ -2899,6 +2899,8 @@ bool ${P}_one_b(inout Lf L, int b) {
       // (the closed forms, JOUK, QUAD, RAT2, RAT3 and RAT4, and f⁻¹ by a series-reversion table, REV: GLSLRoots.closedFns)
       case 'JOUK': case 'QUAD': case 'RAT2': case 'RAT3': case 'RAT4': case 'REV': case 'BLEND': return GLSLRoots.closedFns(o, P, U, NOR);
       // ---- log family (ROOTPOW): L_m = u0 + m st with u0 = beta Log w, st = S = 2 pi i beta, d0 = beta / w ----
+      // (under IX_SEC, the op of a root's sector, uIxSecOp, keeps its members of every sector: each copy's own share by its
+      // level, ixOwn)
       case 'ROOTPOW': return `int ${P}_nb(Lf L) { return ixFin(L.u) && (L.u.x != 0.0 || L.u.y != 0.0) ? 1 : 0; }
 bool ${P}_line(Lf L, int b, out vec2 u0, out vec2 st, out vec2 d0) {
   vec4 P = ${U(0)};
@@ -2913,7 +2915,6 @@ bool ${P}_at(Lf L, float m, vec2 u0, vec2 st, vec2 d0, inout Lf R) {
   vec2 g = ixUnit(vec2(d0.y, d0.x));
   R = L;
 #if IX_SEC
-  // (a root's sector: its members of every sector go on, each copy's own share by its level, ixOwn)
   ixKeepOff = uIxSecOp == ${j};
   bool ok = ixApply(R, u, cmul(d0, u), false, min(a, b) * ${U(1)}.x * cx_abs(L.u), a < b ? g : -g, ${lam0}, Lm, d0);
   ixKeepOff = false;
