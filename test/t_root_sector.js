@@ -146,7 +146,7 @@ for (const cs of CASES) for (const t of [0.05, 0.5, 1]) for (const [cx, cy, sc] 
     // (the shares: every copy of the root, once per root and step: the case's first branch)
     if (shareAll && !fault.range) for (const alpha of [1, 0.85]) {
       const o = { K: Inverse.Kraw(alpha), B: Inverse.Bof(alpha), all: true, alpha, leaves: false };
-      const sum = copies.reduce((t, c) => t + shareAlpha(Inverse.enumerate(c.plan, c.P, w, pix, o), alpha, true), 0);
+      const sum = copies.reduce((acc, c) => acc + shareAlpha(Inverse.enumerate(c.plan, c.P, w, pix, o), alpha, true), 0);
       const one = shareAlpha(Inverse.enumerate(plan, P, w, pix, o), alpha, false);
       if (!(Math.abs(sum - one) <= 1 / 255)) fault.range = { w, alpha, sum, one };
     }
