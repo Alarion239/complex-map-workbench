@@ -1,0 +1,90 @@
+// The second glide of two periodic steps, Everywhere (#3187): the outer family's members run along a line, and its
+// prefix's growth bounds every later member's key (InvPatterns.prefixStopLB, kinds 1 and 2), so the inverse pass draws the
+// glide, where it drew the carried meshes; Inverse.prepare grants it where its sampled walks fit the per-pixel total
+// (preCert), and refuses it off the axis, where the preimages crowd.
+// Each chain of CHAINS, colour on the image (T 2), opacity 1, paths off, srcView s 60 about 0:
+// - held at each x of HELD_X on the second glide (u = x - 1): the frame is the inverse pass's, and held_frames' judge
+//   passes against plane z's parked frame, WIDE times wider (the colour of each pixel's front point by Newton's method on
+//   H_u, the front one by the glide's own sheet key), every STEP px;
+// - the boundary: sin then sin at opacity OPACITY (K 3), colour on z (T 0, so plane 2 at rest is drawn carried, by its
+//   own path), its glide's grant decided once, from plane 2 at rest: with the window about 0 every frame of HELD_X and
+//   plane 2 at rest are the inverse pass's; with the window about 2i every frame is the carried meshes', the reason
+//   naming the refusal at rest (a frame's own certificate would grant the early ones), and plane 2 at rest is not the
+//   inverse pass's either;
+// - kept: tan then exp (tan is not entire) still draws the carried meshes, with inverse.js's reason.
+// A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
+const fails = [], info = {};
+const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
+const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what + ' failed: ' + r.__exc); return r; };
+const { hold, grab, judge } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const { openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
+const HELD_X = [1.05, 1.25, 1.5, 1.75, 1.95], WIDE = 4, STEP = 6, OPACITY = 0.85;
+const S = (type, params = {}) => ({ type, params, on: true });
+const CHAINS = [['sin then exp', [S('sin'), S('exp')]], ['exp then exp', [S('exp'), S('exp')]]];
+const KEPT = 'unbounded range outside the innermost family', AT_REST = 'two periodic families: refused at rest';
+await view(1200, 800, false, false);
+// (a fresh page of the chain steps, then the steps view Everywhere on the plane, colour on the image)
+const open = async (steps, alpha = 1, T = steps.length) => {
+  const extra = { lines: true, unit: true, snap: true, outline: true, sheets: false, targets: [] };
+  Object.assign(extra, { srcView: { cx: 0, cy: 0, s: 60 } });
+  await openSteps(PORT, steps, extra);
+  const up = await settled({ max: 60000, until: 'typeof __cmwSvX === "function" && !!window.GLR' });
+  if (!up.ok) throw new Error('the page hooks are not up: ' + JSON.stringify(up));
+  const go0 = `__cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, T: ${T} })`;
+  need(await ev(`(__cmwSet('paths', false), __cmwSet('alpha', ${alpha}), ${go0}, 1)`), 'the steps view');
+  await settled({ max: 120000, until: '!__cmwSteps().moving && __cmwSvX() === 0' });
+};
+const rec = `(() => { const g = __cmwSteps().glide;
+  return g && { b: g.b, u: g.u, path: g.path, reason: g.reason, ops: g.ops }; })()`;
+
+for (const [name, steps] of CHAINS) {
+  await open(steps);
+  // (plane z's parked frame WIDE times wider than the glide's view: at small u a pixel's front point lies far past the view)
+  need(await ev(`(__cmwSet('srcView', { cx: 0, cy: 0, s: ${60 / WIDE} }), 1)`), 'the wide view');
+  await settled({ max: 60000, until: '!__cmwSteps().moving' });
+  ok(`${name}: plane z's parked frame settles`, await grab('R' + name), null);
+  need(await ev("(__cmwSet('srcView', { cx: 0, cy: 0, s: 60 }), 1)"), 'the view');
+  await settled({ max: 60000, until: '!__cmwSteps().moving' });
+  for (const x of HELD_X) {
+    const u = Math.round((x - 1) * 100) / 100, at = `${name}, u ${u}`;
+    { const h = await hold(x); ok(`${at}: the thread is held`, h.ok, h); }
+    ok(`${at}: the moving frame settles`, await grab('M' + at), null);
+    const g = await ev(rec);
+    info[at] = { rec: g };
+    ok(`${at}: the frame is the inverse pass's`, !!g && g.b === 2 && g.path === 'inverse', g);
+    const j = info[at].judge = await judge('R' + name, 'M' + at, { step: STEP });
+    ok(`${at}: the colour is the exact picture's (judge passes)`, j.pass, j);
+    await ev('window.__svScrubUp(), 1');
+  }
+}
+
+// ---- the boundary: granted about 0, refused about 2i (K 3)
+await open([S('sin'), S('sin')], OPACITY, 0);
+for (const [cy, exact] of [[0, true], [2, false]]) {
+  need(await ev(`(__cmwSet('srcView', { cx: 0, cy: ${cy}, s: 60 }), 1)`), 'the view');
+  await settled({ max: 60000, until: '!__cmwSteps().moving' });
+  const at = `sin then sin at opacity ${OPACITY}, the window about ${cy}i`, recs = info[at] = [];
+  for (const x of HELD_X) {
+    { const h = await hold(x); ok(`${at}, x ${x}: the thread is held`, h.ok, h); }
+    recs.push(await ev(rec));
+    await ev('window.__svScrubUp(), 1');
+  }
+  const same = recs.every((g) => !!g && g.b === 2 && (exact ? g.path === 'inverse' : g.path === 'mesh' && g.reason === AT_REST));
+  ok(`${at}: every frame of the glide ${exact ? 'the inverse pass\'s' : 'the carried meshes\', refused at rest'} (no grant changes within the glide)`, same, recs);
+  // (the arrival: plane 2 at rest takes the same grant as the glide)
+  need(await ev('(__cmwSteps({ park: 2 }), 1)'), 'the park at plane 2');
+  const rest = await settled({ max: 60000, until: "(() => { const r = __cmwSteps().rest; return !__cmwSteps().moving && !!r && r.a === 2; })()" });
+  const r = info[at + ', plane 2 at rest'] = await ev('__cmwSteps().rest');
+  ok(`${at}: plane 2 at rest ${exact ? 'is' : 'is not'} the inverse pass's, as its glide`, rest.ok && !!r && r.a === 2 && (r.path === 'inverse') === exact, { rest, r });
+  need(await ev('(__cmwSteps({ park: 0 }), 1)'), 'the park at plane 0');
+  await settled({ max: 60000, until: '!__cmwSteps().moving' });
+}
+
+// ---- kept: tan is not entire ----
+await open([S('tan'), S('exp')]);
+{ const h = await hold(1.5); ok('tan then exp: the thread is held', h.ok, h); }
+const gk = info['tan then exp'] = await ev(rec);
+ok('tan then exp: the second glide still draws the carried meshes', !!gk && gk.b === 2 && gk.path === 'mesh' && gk.reason === KEPT, gk);
+await ev('window.__svScrubUp(), 1');
+return { pass: fails.length === 0, fails, info };

@@ -761,22 +761,30 @@ float ixAddStopLB(vec2 zm, vec2 v) {
   }
   return lb;
 }
+#if IX_POW || IX_PRE
+// a prefix's stop (InvPatterns.prefixStopLB; the power prefix's at the stop op, uIxStopT, and the outer of two periodic
+// families', uIxPreT): y = al u + be (t0); 1 / |A1'|, 1 / q (a power prefix's q), F and the kind (t1): 0, a power
+// prefix, r = |y|^(1/q) / |A1'|; 1, exp, r = ln|y| / |A1'|; 2, sin, cos, sinh, cosh, r = acosh(max(1, |y|)) / |A1'|, or
+// ln|y| / |A1'| past |y| = 1e18, where float32's acosh overflows (ln stays below acosh); r - F less its float32
+// rounding, IX_POW_EPS (|r| + |F|), glsl.js's define of the CPU twin's POW_EPS. Not in a boundary pass: a band is every
+// candidate's, not the K front ones'
+bool ixPrefixStop(vec4 t0, vec4 t1, vec2 p, bool goUp, vec2 umem, float dk) {
+#ifdef IX_STAGED
+  if (uEdgeOnly >= 1) return false;
+#endif
+  vec2 y = cmul(t0.xy, umem) + t0.zw, ap = cmul(t0.xy, p) * (goUp ? 1.0 : -1.0);
+  if (dot(y, ap) < 0.0) return false;
+  float a = cx_abs(y + ap), F = t1.z;
+  float r = (t1.w == 0.0 ? pow(a, t1.y) : t1.w == 1.0 || a > 1e18 ? log(a) : acosh(max(1.0, a))) * t1.x;
+  return log2(1.0 + max(0.0, r - F - IX_POW_EPS * (abs(r) + abs(F))) / uWinR) > dk + ixStopBand(dk);
+}
+#endif
 // additive family at the stop op: the Mobius rule (members on an arc converging to pAcc) or the AFF rule (a proven
 // lower bound of the keys still to come on the ray z_m + s dir q)
 bool ixStopAdd(int j, vec2 p, bool goUp, vec2 umem, float dk) {
 #if IX_POW
-  // (a power prefix, uIxPAccInP < 0, InvPatterns.powStopLB: y = al u + be (uIxStopT[0]); 1 / |A1'|, 1 / n and F
-  // (uIxStopT[1]); r - F less its float32 rounding, IX_POW_EPS (r + F), glsl.js's define of the CPU twin's POW_EPS. Not
-  // in a boundary pass: a band is every candidate's, not the K front ones')
-  if (uIxStopMobOn && uIxPAccInP < 0.0) {
-#ifdef IX_STAGED
-    if (uEdgeOnly >= 1) return false;
-#endif
-    vec2 y = cmul(uIxStopT[0].xy, umem) + uIxStopT[0].zw, ap = cmul(uIxStopT[0].xy, p) * (goUp ? 1.0 : -1.0);
-    if (dot(y, ap) < 0.0) return false;
-    float r = pow(cx_abs(y + ap), uIxStopT[1].y) * uIxStopT[1].x, F = uIxStopT[1].z;
-    return log2(1.0 + max(0.0, r - F - IX_POW_EPS * (r + F)) / uWinR) > dk + ixStopBand(dk);
-  }
+  // (a power prefix's stop, uIxPAccInP < 0: ixPrefixStop)
+  if (uIxStopMobOn && uIxPAccInP < 0.0) return ixPrefixStop(uIxStopT[0], uIxStopT[1], p, goUp, umem, dk);
 #endif
 #if IX_MOB
   if (uIxStopMobOn) {
