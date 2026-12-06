@@ -257,8 +257,9 @@ const InvOps = (() => {
   // puts over w (poleSeed; NEWT_LAD steps), whether or not member 0 exists. A member is dropped when H_t(u) misses w.
   // The walks (member 0's grid and its step at t, the seeded walk back, member 1's deflated steps, the pole's and the
   // ladder's NEWT_LAD steps) take
-  // the GPU kit's own derivative, a forward difference over NEWT_FD (1 + |u|) that reuses H(u) (glsl.js's _fd): where a
-  // stage's one step leaves |H - w| large, the walk leaps between basins and its derivative decides where it lands, so
+  // the GPU kit's own derivative, a forward difference over NEWT_FD (1 + |u|) that reuses H(u) (glsl.js's _run takes
+  // it: its first evaluation of a pass is H(u), which sets h, and its second, H(u + h), gives (H(u + h) - H(u)) / h):
+  // where a stage's one step leaves |H - w| large, the walk leaps between basins and its derivative decides where it lands, so
   // the CPU's and the GPU's walks land alike and part only by float32's rounding (#1929). The polish, the hit test and a
   // member's own H' take a central difference over 1e-6 (1 + |u|), which float64 holds: the roots stay float64's.
   // glsl.js's NEWT runs the same walks with chainHom. (One step per stage, as every pixel of a glide frame walks: on a
@@ -281,7 +282,7 @@ const InvOps = (() => {
   // two members closer than this (relative to 1 + |u|) are one (the CPU's; glsl.js has the float32 one)
   const NEWT_SAME = 1e-6;
   const NEWT_K = 32, NEWT_POL = 4, NEWT_DEF = 24, NEWT_SEEDS = 4, NEWT_LAD = 10;
-  // the walks' forward difference step, relative to 1 + |u| (glsl.js's _fd has the same: float32 cannot difference finer)
+  // the walks' forward difference step, relative to 1 + |u| (glsl.js's _run has the same step: float32 cannot difference finer)
   const NEWT_FD = 1e-3;
   const { NEWT_RAY, newtRayStages, rimOf, rimLevel } = NewtRay;
   const newtBackK = (t) => Math.max(1, Math.ceil(NEWT_K * (1 - t)));
@@ -402,8 +403,8 @@ const InvOps = (() => {
     const ray = !!counts && back.some((q) => q.ray), single = !!counts && back.some((q) => q.single);
     const dH = newtDH, step = newtStep;
     const hits = (u, w) => isFin(u) && abs(sub(Ht(u), w)) <= 1e-9 * (1 + abs(w));
-    // (the walks' H': the forward difference over NEWT_FD (1 + |u|) from fu = f(u), glsl.js's _fd; a walk's step, as
-    // glsl.js's _step takes it)
+    // (the walks' H': the forward difference over NEWT_FD (1 + |u|) from fu = f(u), as glsl.js's _run takes
+    // it; a walk's step, as glsl.js's _step takes it)
     const fdH = (f, u, fu) => { const h = NEWT_FD * (1 + abs(u)); return scale(sub(f(add(u, C(h, 0))), fu), 1 / h); };
     const walk = (u, w, f) => { const fu = f(u); return sub(u, div(sub(fu, w), fdH(f, u, fu))); };
     // (tr, when given: each iterate of the polish, as it is made)
@@ -630,6 +631,19 @@ const InvOps = (() => {
       fam: { type: 'fin', count: REV_MEMBERS }, critical: () => null,
       pre: (w) => (isFin(w) ? tab.solveD(w).slice(0, REV_MEMBERS).map((q, m) => ONEM(q.z, q.d, { m })) : []),
     });
+  }
+  // H_t = (1 − s) id + s G (a generic zoom's path below its t0, s = t / t0, G its ops at t0; Inverse.homOps), as the first
+  // op before G's, which the walk takes last: of G's preimage y of the walk's w (pre(y, w, J): J = dy/dw, a conformal one)
+  // in blend.box (the table's S), the member (1 − s) w + s y, within s (1 − s) |G′ − 1| |G − id| of H_t's; G's others lie
+  // on its other sheets and are not H_t's (#2901). s = 1 leaves y as it is. Its forward map is the identity, so a plan's
+  // through it is G, within (1 − s) d of H_t (blend: {box, d, dp}, the table's bounds of |G − id| and |G′ − 1|): its disc
+  // (Inverse's opDisc) grows by reach, (1 − s) d / (1 − dp), so that G's image of it holds H_t's. A pre(y) with no w (a
+  // point pulled back through the plan, not a pixel's walk) has no member below t0
+  function opBlend(s, blend) {
+    const box = blend && blend.box, reach = s < 1 && blend && blend.dp < 1 ? ((1 - s) * blend.d) / (1 - blend.dp) : 0;
+    const keep = (y, w) => s === 1 || (!!w && !!box && y.re >= box.x0 && y.re <= box.x1 && y.im >= box.y0 && y.im <= box.y1);
+    const mem = (y, w, J) => (s === 1 ? ONEM(y, ONE) : ONEM(add(scale(w, 1 - s), scale(y, s)), add(C(s, 0), div(C(1 - s, 0), C(J[0], J[2])))));
+    return op('BLEND', { s, box, reach }, (u) => u, { pre: (y, w, J) => (isFin(y) && keep(y, w) ? [mem(y, w, J)] : []) });
   }
   function opQuad(a, b, c, fwd) {
     const f = fwd || ((u) => add(mul(add(mul(a, u), b), u), c)), vx = div(b, scale(a, -2));
@@ -1915,7 +1929,7 @@ const InvOps = (() => {
   }
 
   return {
-    IPOW_MAX, REV_MEMBERS, opRev, op, opAff, opMob, opIpow, opRootPow, opExp, opExpm1, opLog, asinS, acosS, asinhS, atanS, atanhS, opSin, opCos,
+    IPOW_MAX, REV_MEMBERS, opRev, opBlend, op, opAff, opMob, opIpow, opRootPow, opExp, opExpm1, opLog, asinS, acosS, asinhS, atanS, atanhS, opSin, opCos,
     opTan, opSinh, opCosh, opCoshm, opTanh, tanhAnc, tanAnc, P1, PI_, opAsin, opAcos, opAtan, opAsinh, opAcosh, opAcoshm, opAtanh,
     opJouk, opIjouk, opConj, opQuad, opRat2, opRatN, cubicRoots, quarticRoots, ratPoly, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, opNewt, zoomCert, paneReach: ZoomPane.reach, zoomClosed, setCertOn, newtDH, newtStep, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns: NewtRay.rimFns, newtRimApply: NewtRay.rimApply, NEWT_POL, NEWT_FD, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, newtBackK, newtGridK, newtSeedCounts, newtPolyCoeffs, newtAberthStart, newtAberth, stepOps, rationalForm, ratCritical,
     REPT_DEG, REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH,

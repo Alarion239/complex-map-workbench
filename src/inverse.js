@@ -37,13 +37,13 @@ const Inverse = (() => {
   // src/invpatterns.js
   const {
     IPOW_MAX, opAff, opMob, opIpow, opRootPow, opExp, opExpm1, opLog, asinS, acosS, asinhS, atanS, atanhS, opSin, opCos,
-    REV_MEMBERS, opRev, opTan, opSinh, opCosh, opCoshm, opTanh, tanhAnc, tanAnc, P1, PI_, opAsin, opAcos, opAtan, opAsinh, opAcosh, opAcoshm, opAtanh,
+    REV_MEMBERS, opRev, opBlend, opTan, opSinh, opCosh, opCoshm, opTanh, tanhAnc, tanAnc, P1, PI_, opAsin, opAcos, opAtan, opAsinh, opAcosh, opAcoshm, opAtanh,
     opJouk, opIjouk, opConj, opQuad, opRat2, opRatN, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, opNewt, newtStep, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns, newtRimApply, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT,
     newtBackK, newtGridK, newtSeedCounts, stepOps, rationalForm, zoomCert, paneReach, zoomClosed, setCertOn,
     REPT_DEG, REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH,
     reptNode, reptEnclose, reptDisc, reptMono, reptForm, reptHead, opRept
   } = InvOps;
-  const { PATTERNS, sqAA, hexRGB, patternColor } = InvPatterns;
+  const { PATTERNS, sqAA, hexRGB, patternColor, POW_EPS, powStopLB, powStopSet, addStopSet, addStopLB, opFeatures } = InvPatterns;
 
   // =====================================================================================================
   // 3. Plans (SPEC 3.4) and the program key (4.4)
@@ -939,7 +939,7 @@ const Inverse = (() => {
     // (RAT3 ... RAT<NEWT_POLY_MAX>: one case, 'RATN')
     switch (ratDeg(o.kind) >= 3 ? 'RATN' : o.kind) {
       case 'AFF': r = abs(o.p.a) * rho; break;
-      case 'CONJ': r = rho; break;
+      case 'CONJ': case 'BLEND': r = rho + (o.p.reach || 0); break;
       case 'MOB': {
         const [a, b, cc, d] = o.p.m;
         if (isZero(cc)) { r = abs(div(a, d)) * rho; break; }
@@ -1210,7 +1210,7 @@ const Inverse = (() => {
     const R_ = RG();
     const win = o.win, shape = o.shape;
     const { R, rs } = keyParts(win);
-    const prep = { ok: false, reason: null, refs: [], rspec: [], need: [], N: [], inner: -1, stopOp: -1, stopMob: null, win, R, rs, sing: [], per: null, convex: false,
+    const prep = { ok: false, reason: null, refs: [], rspec: [], need: [], N: [], inner: -1, stopOp: -1, stopMob: null, stopPow: null, stopPer: null, win, R, rs, sing: [], per: null, convex: false,
       shape, prim: null, fam: [], cRef: null, ev: null };
     if (!plan || !plan.ok) { prep.reason = plan ? plan.reason : 'no plan'; return prep; }
     const ops = plan.ops, N = ops.length;
@@ -1348,23 +1348,23 @@ const Inverse = (() => {
         if (bound > M_MAX) { reason = 'precision'; break; }
       }
     }
-    // the early stop (3.6): the innermost window family with only AFF/MOB before it (log families: AFF only)
+    // the early stop (3.6): the innermost window family with only AFF/MOB before it (log families: AFF only), or an
+    // additive one behind a power prefix (InvPatterns.powStopSet: stopPow, powStopLB)
     if (!reason && inner >= 0 && isWindowFam(fam[inner])) {
       const pre = ops.slice(0, inner);
       const okA = pre.every(isAff), okM = pre.every((x) => x.kind === 'AFF' || x.kind === 'MOB');
-      if (okA) prep.stopOp = inner;
+      if (okA) addStopSet(prep, inner, LEAF_CAP);
       else if (okM && fam[inner].type === 'add') {
         let M = [ONE, ZERO, ZERO, ONE];
         for (const x of pre) M = mobMul(mobOf(x), M);                   // u = M(z)
         const T = mobInv(M);                                             // z = T(u)
         if (!isZero(T[2])) {
-          const pAcc = div(T[0], T[2]);
-          prep.stopOp = inner;
+          const pAcc = div(T[0], T[2]); prep.stopOp = inner;
           // (pInP: the weight of pAcc in the key's points P, keyW; 0 when it is not one of them)
           const inP = prep.sing.find((p) => abs(sub(p, pAcc)) < 1e-9 * (1 + abs(p)));
           prep.stopMob = { T, uPole: neg(div(T[3], T[2])), pAcc, pInP: inP ? keyW(inP) : 0 };
         }
-      }
+      } else if (fam[inner].type === 'add' && powStopSet(prep, pre, affOf, win)) prep.stopOp = inner;
     }
     // the tail rule (gl.js ixDKTail; enumerate below): along every member line of the stop op the shape's coverage never
     // decreases toward an unbounded end, so a side whose last three members covered keeps covering. Holds for an
@@ -1375,7 +1375,7 @@ const Inverse = (() => {
     //  - an infinitely-sheeted power family at op 0 (members on a ray from 0, footprint and range level proportional
     //    and constant along it), every boundary line through 0: the coverage is the same for every member.
     prep.tail = false;
-    if (!reason && inner >= 0 && prep.stopOp === inner && !prep.stopMob && !prep.anc && rspec[inner] && rspec[inner].kind === 'clip') {
+    if (!reason && inner >= 0 && prep.stopOp === inner && !prep.stopMob && !prep.stopPow && !prep.anc && rspec[inner] && rspec[inner].kind === 'clip') {
       const pr = prep.prim, F = fam[inner];
       const halves = !!(pr && pr.exact && !pr.hole && pr.in && pr.in.length && pr.in.every((pc) => pc.t === 'half'))
         && (shape.kind === 'halfplane' || (shape.kind === 'sector' && !(shape.r > 0)));
@@ -1647,7 +1647,7 @@ const Inverse = (() => {
       if (o.kind === 'REPT') return reptRec(j, Lf);
       if (!F || F.type === 'fin') {
         let last = null;
-        for (const mem of o.pre(u)) { const n = apply(Lf, mem, F && paths ? `${j}:0:${mem.m}` : null, j); if (n) last = rec(j - 1, n); }
+        for (const mem of o.pre(u, w, Lf.J)) { const n = apply(Lf, mem, F && paths ? `${j}:0:${mem.m}` : null, j); if (n) last = rec(j - 1, n); }
         return last;
       }
       const isAdd = F.type === 'add';
@@ -1749,7 +1749,7 @@ const Inverse = (() => {
           const lf = rec(j - 1, nL);
           if (!full && j === prep.stopOp && lf) {
             let stop = false;
-            if (!prep.stopMob) {
+            if (prep.stopPow) stop = powStopLB(prep.stopPow, prep.R, mem.u, F.p, goUp) > DK() + stopBand(DK(), tw); else if (!prep.stopMob) {
               const dk = DK();
               stop = dk < Infinity && affStopLB(prep, F, sp, lf, goUp) > dk + stopBand(dk, tw);
               // the tail rule (prepare's tail flag; gl.js ixDKTail): K > B for the own alpha, the buffer full, U final, the
@@ -1814,9 +1814,10 @@ const Inverse = (() => {
   // "stop when D(z_m) > D_K" assumed D unimodal along the member line and a scan starting on its minimum side; neither
   // holds (P points off the line add bumps; with a rotated prefix and a non-square window the centre member lies off
   // the minimum, and D_K may come from another base or outer member). The members still to come lie on
-  //  - additive families: the ray z_m + s dir q, s >= 0 (q = p / A): LB = log2(1 + dist(ray, W) / R); the P terms
-  //    contribute 0 (the ray reaches infinity);
-  //  - ROOTPOW (members on the ray from the apex za = -B / A): outward, the ray z_m + s (z_m - za), s >= 0, as above;
+  //  - additive families: the ray z_m + s dir q, s >= 0 (q = p / A): InvPatterns.addStopLB, log2(1 + the ray's distance
+  //    to W's centre / R), plus the P terms of z_m where q is a whole multiple of the key's period (prep.stopPer);
+  //  - ROOTPOW (members on the ray from the apex za = -B / A): outward, the ray z_m + s (z_m - za), s >= 0:
+  //    LB = log2(1 + dist(ray, W) / R), the P terms 0 (the ray reaches infinity);
   //    inward, the segment [z_m, za): LB = log2(1 + dist(segment, W) / R) + sum over P of
   //    max(0, log2(rs / max(|z_m - p|, |za - p|))) (|z - p| is convex along the segment, so its max is at an end).
   // Each term is minimised separately (the min of a sum is at least the sum of the mins). The GPU's ixStop implements
@@ -1837,7 +1838,7 @@ const Inverse = (() => {
     if (!isFin(zm)) return F.type === 'add' || dir * F.S.re > 0 ? lf.D : -Infinity;   // far out: only outward
     if (F.type === 'add') {
       const q = div(F.p, sp.A), qd = C(dir * q.re, dir * q.im);
-      return Math.log2(1 + rayBoxDist(add(zm, qd), qd, Infinity, W) / prep.R);
+      return addStopLB(prep, zm, qd, keyW, perReduce);
     }
     const za = neg(div(sp.B, sp.A));
     let z = add(za, scale(sub(zm, za), Math.exp(dir * F.S.re)));
@@ -1999,12 +2000,17 @@ const Inverse = (() => {
       // A NEWT op names its sub-step (sub) as the GLSL names its functions (GLChain's recPlan and repPlan, cxs<k>r<sub>):
       // its homotopy is that sub-step's at the op's t, not the formula's. A recognised formula's sub-step i is its own;
       // a Repeat × N's sequence runs the block's last step, then the block N - 1 times, so its sub-step i is block step
-      // len - 1 for i = 0, else (i - 1) mod len)
-      const sub = b.rec.built, n = sub.length, x = t * n, j = Math.min(n - 1, Math.floor(x)), ops = [];
+      // len - 1 for i = 0, else (i - 1) mod len. At a sub-step's end, x a whole number k >= 1 or within 1e-9 of it (a
+      // place eased to the middle of a glide comes out a few ulps off it), the glide is in the part that ends there: that
+      // sub-step at its own t = 1 in its homotopy's own form (end), the ops of that part's frames, so their program, and not
+      // the next sub-step at its t = 0, which has no ops. A place just past the end is taken back onto it unless that
+      // sub-step is a logarithm: a logarithm's end form is its own op, a program none of its frames has, so a place past a
+      // logarithm's end stays in the next part)
+      const sub = b.rec.built, n = sub.length, k = Math.round(t * n), x = k >= 1 && Math.abs(t * n - k) <= 1e-9 && (t * n <= k || sub[k - 1].def.id !== 'log') ? k : t * n, j = Math.min(n - 1, Math.ceil(x) - 1), ops = [];
       const len = b.repeat ? b.repeat.block.length : 0, own = (i) => (!len ? i : i === 0 ? len - 1 : (i - 1) % len);
       const mark = (r, i) => { for (const o of r.ops) if (o.kind === 'NEWT') o.sub = own(i); return r.ops; };
       for (let i = 0; i < j; i++) { const r = homOps(sub[i], 1, { ...opts, end: false }); if (!r.ok) return r; ops.push(...mark(r, i)); }
-      const r = homOps(sub[j], x - j, opts);
+      const r = homOps(sub[j], x - j, { ...opts, end: true });
       if (!r.ok) return r;
       const all = ops.concat(mark(r, j));
       // (a Repeat that its plane plans as one REPT op, opts.rept or the step's own ops (Inverse.homBuilt's, a glide's
@@ -2022,7 +2028,7 @@ const Inverse = (() => {
     }
     // (f's own ops; for a generic zoom (t >= t0) of an f with none, its REV op where opts.revOf(b) gives a table of its
     // local inverses (Reversion's), which the zoom puts between its two affine maps below as f's own)
-    const st = stepOps(b, opts), tab = !st.ok && opts.revOf && nat && nd && nat.kind === 'gzoom' && t >= nd.t0 ? opts.revOf(b) : null, own = tab ? { ok: true, ops: [opRev(tab, b.f)] } : st;
+    const st = stepOps(b, opts), rv = !st.ok && opts.revOf && nat && nd && nat.kind === 'gzoom' ? opts.revOf(b) : null, tab = rv && (t >= nd.t0 || rv.blend) ? rv : null, own = tab ? { ok: true, ops: [opRev(tab, b.f)] } : st;
     if (!own.ok) return newtOps(b, t, own.reason, opts.zoomPane);
     const one = own.ops.length === 1 ? own.ops[0] : null;
     // the Möbius one-parameter group (CX.mobPath), the affine and Möbius steps' path
@@ -2076,10 +2082,13 @@ const Inverse = (() => {
       return { ok: true, ops: [aff(ONE, neg(nd.c)), opRootPow(sv, PI, 0, (z) => CX.pow(z, sv, PI, 0)), aff(exp(scale(nd.la, t)), scale(nd.c, 1 - t))] };
     }
     // the exponential's zoom (e^{tz} - 1)/t + t: e^u - 1 between two affine maps (EXPM1), with no offset of order 1/t, which
-    // would round the first frames' points to cells in float32
+    // would round the first frames' points to cells in float32. Below t = 1e-6 the homotopy is the identity (NatPaths'
+    // expHom, the GLSL's chain homotopy): there the same ops at t = 1e-20, which differ from the identity by the
+    // homotopy's own + 1e-20 and, for |z| up to 1e12, by less than float32's precision, so that a glide's first frames
+    // and the end of a part whose next sub-step is exp draw with the program of the glide's other frames
     if (id === 'exp' || (nat && nat.kind === 'exp')) {
-      if (t < 1e-6) return { ok: true, ops: [] };
-      return { ok: true, ops: [aff(T, ZERO), opExpm1(), aff(C(1 / t, 0), T)] };
+      const s = t < 1e-6 ? 1e-20 : t, S = C(s, 0);
+      return { ok: true, ops: [aff(S, ZERO), opExpm1(), aff(C(1 / s, 0), S)] };
     }
     if (nat && nat.kind === 'zoom' && ['sin', 'sinh', 'tan', 'tanh', 'arcsin', 'arsinh', 'arctan', 'artanh'].includes(nat.fn)) {
       return { ok: true, ops: [aff(T, ZERO), ...own.ops, aff(C(1 / t, 0), ZERO)] };
@@ -2097,9 +2106,11 @@ const Inverse = (() => {
         default: /* arcosh */ return { ok: true, ops: [aff(T, C(-t * SQ2, 0)), opAcoshm(), aff(C(1 / t, 0), C((1 - t) * SQ2 + t * ASH1, 0))] };
       }
     }
-    if (nat && nd && ((nat.kind === 'gzoom' && t >= nd.t0) || nat.kind === 'ratzoom')) {
-      const { p, fp, ll } = nd, k = scale(exp(scale(ll, t - 1)), 1 / t), c0 = sub(add(scale(p, 1 - t), scale(fp, t)), mul(k, fp));
-      return { ok: true, ops: [aff(T, scale(p, 1 - t)), ...zoomClosed(own.ops, b, t, k, c0, opts.zoomPane), aff(k, c0)] };
+    // (with a table, its REV op after a BLEND (InvOps.opBlend): below t0, where the table passed its blend's bound
+    // (glideRevOf's tab.blend), t0's ops and s = t / t0, else s = 1, so that every frame of its glide is one program)
+    if (nat && nd && ((nat.kind === 'gzoom' && (t >= nd.t0 || tab)) || nat.kind === 'ratzoom')) {
+      const { p, fp, ll } = nd, tz = tab ? Math.max(t, nd.t0) : t, k = scale(exp(scale(ll, tz - 1)), 1 / tz), c0 = sub(add(scale(p, 1 - tz), scale(fp, tz)), mul(k, fp));
+      return { ok: true, ops: [...(tab ? [opBlend(Math.min(1, t / nd.t0), tab.blend)] : []), aff(C(tz, 0), scale(p, 1 - tz)), ...zoomClosed(own.ops, b, tz, k, c0, opts.zoomPane), aff(k, c0)] };
     }
     // Joukowski (Funcs joukHom): C^-1((Cz)^(1+t)), C(z) = (z - 1)/(z + 1), on the branch arg Cz in (-pi/2, 3pi/2]; as the
     // principal power of -i Cz, (Cz)^s = e^(i pi s / 2) (-i Cz)^s with s = 1 + t. Its ROOTPOW carries glideKey: the
@@ -2243,7 +2254,7 @@ const Inverse = (() => {
   return {
     LEAF_CAP, WIN_MAX, MIN_WIN, IPOW_MAX, OPS_MAX, REV_MEMBERS, POLY_MAX, M_MAX, RAMP, LAM_CUT, PATTERNS, HOM_EXACT, IMAGEBOX_CAP,
     REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH, REPT_CF_TAYLOR, REPT_RIM,
-    stepOps, chainOpts, rangeOpts, REPT_RANGE, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, sheetKey, front, dTie, TIE_D, tieBand, keepBand, orbit, keySing, keyPeriod, keyClasses, keyW, affStopLB, mobStopLB, singular, singularAfter, accumulation, polyHom, imageBox, entireOp, renderCPU, rationalForm, frontByStep: byStep, order, zoomCert, paneReach, setCertOn,
+    stepOps, chainOpts, rangeOpts, REPT_RANGE, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, sheetKey, front, dTie, TIE_D, tieBand, keepBand, orbit, keySing, keyPeriod, keyClasses, keyW, perReduce, affStopLB, mobStopLB, POW_EPS, opFeatures, singular, singularAfter, accumulation, polyHom, imageBox, entireOp, renderCPU, rationalForm, frontByStep: byStep, order, zoomCert, paneReach, setCertOn,
     shapePx, patternColor, Kof, Kraw, Bof, homExact, refsOf, homOps, homBuilt, shapeAnchor, fwdOps, singleRootW, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns, newtRimApply, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, newtBackK, newtGridK, newtSeedCounts,
     // internals for the node tests (and the GLSL parity tests of P2): the cancellation-free family bases, the disc
     // enclosures of imageBox

@@ -35,8 +35,10 @@
 //   that the control covers, and the control leaves at least SLIT_MIN bare where the frame with them has surface
 //   (the slit);
 //   at 1 − NEAR, against plane b parked, the frame is bare no more often than the control, and at most ARRIVE_BARE
-//   pixels: the surface's outer edge, a pixel apart, and the arg line along the cut's image, a little paler where the
-//   two sheets' branch point patches meet (saturation SAT or less, though drawn). (Each sheet's copy draws that patch
+//   pixels: the surface's outer edge, a pixel apart. Inside the surface (a pixel whose eight neighbours are surface on
+//   plane b parked) at most INNER_BARE: along the cut's image, where the two sheets' branch point patches meet, a pixel
+//   a patch's edge covers in part takes its colour on its own side of the cut (LAND_FS's vZq, #2303), not the other
+//   branch's at the pixel's centre, which would blend grey with the other patch's. (Each sheet's copy draws that patch
 //   on its side of the cut, so the control's slit lies out on the box's cells alone); where the control's surface is
 //   plane b's colour (within OVER_TOL), the frame is too, at all but OVER_MAX pixels: the seams fill the slit and draw
 //   nothing over the surfaces about it (a translucent band down the cut's image where their triangles come out in
@@ -63,10 +65,13 @@
 //   one or the other at every pixel (at most SPECKLE isolated pixels); and under Im heights mid-glide, where it lies
 //   behind the principal surface and in front of it, it shows through it, and the surface covers as many pixels as at
 //   opacity 1 (within COVER_TOL: the front surface is not lost where two surfaces nearly meet). Where the copy lies in
-//   the principal's place, early in the glide (u = NEAR, 0.02 and 0.05), its cells are one layer with the principal's
-//   (#2225: coinciding sheets merge into one surface): the frame and the control differ in at most COVERED_ONCE pixels,
-//   far fewer than with each sheet a layer of its own, at most SPECKLE of them isolated. (The copy's seams and its own
-//   patches, laid out apart from the principal's, are still a layer of their own there)
+//   the principal's place, early in the glide (u = NEAR, 0.02 and 0.05), it is one layer with the principal's, its
+//   cells, its own patches and its seams alike (#2225: coinciding sheets merge into one surface; #2747): the frame and
+//   the control differ in at most COVERED_ONCE pixels, about as many as at opacity 1, at most SPECKLE of them isolated
+// At those places, under the funnel's ring (THROAT_BOX), the principal surface's throat shows through the funnel's
+// front wall as deep as the frame with the copy shows it: the lowest row darker than its row's median, within
+// THROAT_TOL and at least THROAT_MIN down the box, at u = 0.02 and 0.05 (#3045; at u = NEAR it is read, where the
+// copy's own throat reaches a few px deeper than the principal's).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views shard (ci/browser_shards.js)
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -80,7 +85,8 @@ const BLEND_TOL = 24;                 // u = 1/4: a pixel's distance (0..255 a c
 const BLEND_SHARE = 0.002;            // u = 1/4: the share of the copy's pixels that may be further from it (edges)
 const COPY_SHOWS = 48;                // u = 1/4: the copy shows where the frames with and without it differ by more
 const SEAM_GAP = 20;                  // the pixels the seams' surfaces may leave bare that the frame without them covers (edges)
-const ARRIVE_BARE = 300;              // arrival: the pixels the frame with the seams may leave bare against the parked plane
+const ARRIVE_BARE = 200;              // arrival: the pixels the frame with the seams may leave bare against the parked plane (176; 224 with the patches' edge pixels coloured at their centres)
+const INNER_BARE = 10;                // arrival: of those, the ones inside the surface (2; 46 with the edge pixels coloured at their centres, a grey line down the cut's image)
 const SLIT_MIN = 200;                 // the slit the control leaves along the seam, at least
 const OVER_MAX = 20;                  // arrival: the pixels the seams' surfaces may draw over the other surfaces
 const OVER_TOL = 8;                   // a pixel counts more than this apart in a channel (the band is translucent, under DIFF_TOL)
@@ -94,8 +100,13 @@ const WIDE_WALL_REF = 3e-2;           // the walls' cell's half-width of its ref
 const WIDE_DASHES = 40;               // the pixels the arrival may differ in from that reference, by more than SPECKLE_TOL a channel (about 15; 70 at 1x and 130 at 2x with the walls' own width)
 const SPECKLE = 40, SPECKLE_TOL = 24; // log |F| heights: the isolated pixels the frame and the control may differ in, and by how much
 const OPACITY = 0.6;                  // the Landscape's Opacity the layer rows repeat at
-const COVERED_ONCE = { [NEAR]: 4000, 0.02: 10000, 0.05: 16000 }; // at that opacity, with the copy in the principal's place: the pixels the frame and the control may differ in (one layer where the copy's cells lie on the principal's: 2767, 7035 and 12838, the rest along the cut's seams and the copy's own patches; each sheet a layer of its own: 18581, 21109 and 24872)
-const SHOWS_MIN = 150;                // at that opacity, once the copy has slid out of the principal's place: the pixels where both show surface that the frame and the control differ in at least (about 300; without the copy's patches 174, as most of the copy lies over the paper of the control's slit; with the copy hidden in the layers, 0)
+const COVERED_ONCE = { [NEAR]: 300, 0.02: 2000, 0.05: 4000 }; // at that opacity, with the copy in the principal's place: the pixels the frame and the control may differ in (54, 880 and 2330; at opacity 1, 1, 390 and 1159; with the copy's patches and seams a layer of their own, 2767, 7036 and 12838; each sheet a layer of its own, 18581, 21109 and 24872)
+const THROAT_BOX = [0.484, 0.501, 0.527, 0.583]; // the box under the funnel's ring, through whose front wall the √'s throat shows at that opacity (fractions of canvasL: x0, y0, x1, y1)
+const THROAT_TOL = 4;                 // its tip's row, with and without the copy, at most this far apart (px; 0 at u 0.02 and 0.05, the tips 50 and 51 px down the box; with the principal's branch point patch drawn only where the box's cells leave a hole on the screen, its throat behind the front wall is lost from every layer: the control's tip 16 against the frame's 45)
+const THROAT_MIN = 40;                // and the control's tip at least this far down the box (px; 50 and 51, and 16 with the throat lost from every layer)
+const THROAT_SIDE = 0.035;            // a row's median is read this far either side of the box too (a fraction of canvasL's width)
+const THROAT_DARK = 8;                // a pixel of the throat is darker than its row's median by more than this (0..255, the channels' mean)
+const SHOWS_MIN = 80;                 // at that opacity, once the copy has slid out of the principal's place: the pixels where both show surface that the frame and the control differ in at least (about 120, most of the copy lying over the paper of the control's slit; at opacity 1, 63; with the copy hidden in the layers, 0: the bound lies between those and the 120)
 const THROUGH_MIN = 10000;            // and where it lies behind and in front of the principal surface (Im heights, mid-glide; about 30k where both show surface)
 const COVER_TOL = 0.005;              // and the share by which its surface (saturated pixels) may differ from the same frame at opacity 1
 const READY = 'typeof __cmwSteps === "function" && !!window.GLR';
@@ -109,14 +120,26 @@ const SAT = 30;
 // (the Landscape's surface pixels: saturation over SAT)
 const surface = () => ev(`(() => { const cv = document.getElementById('canvasL'); const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > ${SAT}) n++; return n; })()`);
 // the pixels bare (saturation SAT or less: floor or paper) in the kept frame tag where the kept frame ref shows
-// surface: n; reverse: the other way round
-const gap = (tag, ref) => ev(`(() => { const A = window.__heldPx[${JSON.stringify(tag)}], B = window.__heldPx[${JSON.stringify(ref)}]; const sat = (P, i) => Math.max(P[i], P[i + 1], P[i + 2]) - Math.min(P[i], P[i + 1], P[i + 2]) > ${SAT}; const W = document.getElementById('canvasL').width; let n = 0, reverse = 0, x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1; for (let i = 0; i < A.length; i += 4) { const a = sat(A, i), b = sat(B, i); if (b && !a) { n++; const p = i / 4, x = p % W, y = (p - x) / W; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } if (a && !b) reverse++; } return { n, reverse, box: n ? [x0, x1, y0, y1] : null }; })()`);
+// surface: n, inner those of them whose eight neighbours ref shows surface too; reverse: the other way round
+const gap = (tag, ref) => ev(`(() => { const A = window.__heldPx[${JSON.stringify(tag)}], B = window.__heldPx[${JSON.stringify(ref)}]; const sat = (P, i) => Math.max(P[i], P[i + 1], P[i + 2]) - Math.min(P[i], P[i + 1], P[i + 2]) > ${SAT}; const W = document.getElementById('canvasL').width; let n = 0, inner = 0, reverse = 0, x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1; for (let i = 0; i < A.length; i += 4) { const a = sat(A, i), b = sat(B, i); if (b && !a) { n++; const p = i / 4, x = p % W, y = (p - x) / W; if (x > 0 && y > 0 && x < W - 1 && i + 4 * (W + 1) < A.length && [-W - 1, -W, -W + 1, -1, 1, W - 1, W, W + 1].every((d) => sat(B, i + 4 * d))) inner++; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } if (a && !b) reverse++; } return { n, inner, reverse, box: n ? [x0, x1, y0, y1] : null }; })()`);
 // the pixels where the kept frame ctrl shows surface within OVER_TOL of the kept frame ref in every channel and the
 // kept frame tag is more than OVER_TOL from it in one (what tag draws over ctrl's surface), and their box
 const over = (tag, ctrl, ref) => ev(`(() => { const A = window.__heldPx[${JSON.stringify(tag)}], C = window.__heldPx[${JSON.stringify(ctrl)}], R = window.__heldPx[${JSON.stringify(ref)}]; const W = document.getElementById('canvasL').width; const far = (P, i) => Math.max(Math.abs(P[i] - R[i]), Math.abs(P[i + 1] - R[i + 1]), Math.abs(P[i + 2] - R[i + 2])) > ${OVER_TOL}; let n = 0, x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1; for (let i = 0; i < A.length; i += 4) { if (Math.max(C[i], C[i + 1], C[i + 2]) - Math.min(C[i], C[i + 1], C[i + 2]) <= ${SAT} || far(C, i) || !far(A, i)) continue; n++; const p = i / 4, x = p % W, y = (p - x) / W; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } return { n, box: n ? [x0, x1, y0, y1] : null }; })()`);
 // the pixels of the kept frame tag darker than the kept frame ref by more than SHADE_TOL in every channel, where both
 // show surface (saturation over SAT), and their box
 const shaded = (tag, ref) => ev(`(() => { const A = window.__heldPx[${JSON.stringify(tag)}], B = window.__heldPx[${JSON.stringify(ref)}]; const sat = (P, i) => Math.max(P[i], P[i + 1], P[i + 2]) - Math.min(P[i], P[i + 1], P[i + 2]) > ${SAT}; const W = document.getElementById('canvasL').width; let n = 0, x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1; for (let i = 0; i < A.length; i += 4) { if (!sat(A, i) || !sat(B, i) || !(A[i] < B[i] - ${SHADE_TOL} && A[i + 1] < B[i + 1] - ${SHADE_TOL} && A[i + 2] < B[i + 2] - ${SHADE_TOL})) continue; n++; const p = i / 4, x = p % W, y = (p - x) / W; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } return { n, box: n ? [x0, x1, y0, y1] : null }; })()`);
+// the throat's tip in the kept frame tag: the lowest row of THROAT_BOX with a pixel darker than the row's median (read over
+// the box and THROAT_SIDE either side) by more than THROAT_DARK, in device px from the top of the box; null: none
+const tipRow = (tag) => ev(`(() => { const A = window.__heldPx[${JSON.stringify(tag)}], W = document.getElementById('canvasL').width, H = A.length / 4 / W;
+  const [x0, y0, x1, y1] = ${JSON.stringify(THROAT_BOX)}.map((f, k) => Math.round(f * (k % 2 ? H : W))), side = Math.round(${THROAT_SIDE} * W);
+  const lum = (x, y) => { const i = 4 * (y * W + x); return (A[i] + A[i + 1] + A[i + 2]) / 3; };
+  let tip = null;
+  for (let y = y0; y < y1; y++) {
+    const row = []; for (let x = x0 - side; x < x1 + side; x++) row.push(lum(x, y));
+    row.sort((p, q) => p - q); const med = row[row.length >> 1];
+    for (let x = x0; x < x1; x++) if (med - lum(x, y) > ${THROAT_DARK}) { tip = y - y0; break; }
+  }
+  return tip; })()`);
 const carried = async () => JSON.parse(await ev('JSON.stringify((({ u, s, copies, copyAlpha }) => ({ u, s, copies, copyAlpha }))(__cmwLandCarry() || {}))'));
 // where the kept frames A and P differ (a copy shows, over COPY_SHOWS in a channel): the share of those pixels of the
 // kept frame F more than BLEND_TOL from (A + P) / 2
@@ -183,6 +206,7 @@ for (const [name, steps] of [['square root', [ROOT]], ['z³ − 3z then square r
     ok(`${name}, u = ${u}: the control, without them: the slit along the seam, at least ${SLIT_MIN} px bare where the frame with them has surface`, g.slit.n >= SLIT_MIN, g);
     if (u !== 0.5) {
       ok(`${name}, u = ${u}: against plane ${b} parked, the frame with the seams is bare no more often than without them, and at most ${ARRIVE_BARE} px`, g.seams.n <= g.none.n && g.seams.n <= ARRIVE_BARE, g);
+      ok(`${name}, u = ${u}: against plane ${b} parked, at most ${INNER_BARE} px bare inside the surface (the arg line along the cut's image drawn in colour)`, g.seams.inner <= INNER_BARE, g.seams);
       g.over = await over(`s${u}`, `ns${u}`, 'pb');
       ok(`${name}, u = ${u}: the seams' surfaces draw over at most ${OVER_MAX} px where the frame without them is plane ${b} parked`, g.over.n <= OVER_MAX, g.over);
       g.shaded = await shaded(`ns${u}`, 'pb');
@@ -293,6 +317,8 @@ const setOpacity = async (a) => {
     const sp = r[`opacity ${OPACITY}, u ${u}`] = Object.assign({ copies: all.copies, layers: await ev('__cmwLandSheets().layers') }, await speckle(`ma${u}`, `mka${u}`));
     ok(`log |F| heights, opacity ${OPACITY}, u = ${u}: the copy lies in the principal surface's place and is one layer with it: the frame and the control differ in at most ${COVERED_ONCE[u]} pixels`, all.copies >= 1 && sp.layers > 1 && sp.apart <= COVERED_ONCE[u], sp);
     ok(`log |F| heights, opacity ${OPACITY}, u = ${u}: at most ${SPECKLE} of them isolated (no speckle)`, sp.isolated <= SPECKLE, sp);
+    const th = r[`opacity ${OPACITY}, u ${u}, throat`] = { frame: await tipRow(`ma${u}`), control: await tipRow(`mka${u}`) };
+    if (u !== NEAR) ok(`log |F| heights, opacity ${OPACITY}, u = ${u}: under the funnel's ring the principal surface's throat shows through the front wall as deep as with the copy: its tip within ${THROAT_TOL} px of the frame's, at least ${THROAT_MIN} px down the box`, th.frame !== null && th.control !== null && Math.abs(th.frame - th.control) <= THROAT_TOL && th.control >= THROAT_MIN, th);
   }
   {
     const u = 0.15, all = await at(u, 0, `ma${u}`);

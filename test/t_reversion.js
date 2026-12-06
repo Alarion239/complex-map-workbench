@@ -25,6 +25,9 @@
 //   - its Horner sum of a cell's series at x (coefficients and every step rounded to float32) is within 4Kε₃₂ Σ|a_k||x|^k
 //     of the exact sum, at HORNER_X points of each cell's disc (the bound the prune's margin takes); the points where it
 //     is not within 64ε₃₂ of the sum's own modulus, those a margin of that alone would miss, are counted.
+// - Reversion.drift on the table at s 90, with the maps of Γ's zoom about p = 2 at its t0 (G = A2 ∘ Γ ∘ A1, 03-glide-rev.js's
+//   revBlend): its bounds of |G − id| and |G′ − 1| over the table's S hold at a DRIFT_GRID² grid of S (G by CX.gamma, G′
+//   by Γ′ = Γ ψ), and are within DRIFT_SLACK times the largest found there (#2901).
 // The build's time is reported, not gated (its bar, 0.3 s in a worker, is measured on the PR).
 // Run: node test/t_reversion.js   (exit code 1 on any failure)
 global.CX = require('../src/cx.js');
@@ -52,6 +55,7 @@ for (const cs of cases) {
   const T = Reversion.build({ f: cs.f, df: cs.df, S, V: S, tol: TOL * PX, K: 10, poles: cs.poles });
   console.log(`${cs.name}: ${T.stats.cells} cells (${T.stats.puiseux} Puiseux, ${T.stats.pole} about poles), ${(T.bytes / 1024).toFixed(0)} KB, built in ${T.stats.ms.toFixed(0)} ms from ${T.stats.evals} evaluations`);
   check(`${cs.name}: every cell fits`, T.stats.failed === 0, T.failedAt);
+  check(`${cs.name}: the largest checked error is a share of the tolerance, above 0 and at most 1 (1: a cell at its tolerance)`, T.stats.maxErr > 0 && T.stats.maxErr <= 1, T.stats.maxErr);
   check(`${cs.name}: the critical points found are f's`, T.critical.length === cs.crit.length && cs.crit.every((q) => T.critical.some((z) => CX.abs(CX.sub(z, q)) < 1e-3)), T.critical.map((z) => CX.fmt(z, 5)));
   check(`${cs.name}: the table is at most ${MAX_BYTES} bytes`, T.bytes <= MAX_BYTES, T.bytes);
   // (the exact preimages: Newton from a seed grid over the window and from rings round each pole, each kept once)
@@ -132,7 +136,23 @@ for (const cs of cases) {
     check(`Γ's zoom table at ${q.tag}: pruned, every value's preimages and derivatives are the unpruned table's, in order (${total} values)`, differ === 0, { differ, total });
     check(`Γ's zoom table at ${q.tag}: pruned, a value within 0.05 of Γ(2) scans at most ${PRUNE_LEAF} cells, and the references are at most ${PRUNE_REFS} times the unpruned's`, near <= PRUNE_LEAF && refs[1] <= PRUNE_REFS * refs[0], { near, refs });
     gpuRows(q.tag, A, B, fp);
+    if (q.tag === 's 90') driftRow(B, p, fp);
   }
+}
+// (Reversion.drift against Γ's zoom at its t0, sampled over the table's S)
+function driftRow(T, p, fp) {
+  const DRIFT_GRID = 120, DRIFT_SLACK = 2, t0 = 1e-3, lam = CX.mul(fp, CX.digamma(p)), ll = CX.log(lam), Y = T.packed.S;
+  const k = CX.scale(CX.exp(CX.scale(ll, t0 - 1)), 1 / t0), c0 = CX.sub(CX.add(CX.scale(p, 1 - t0), CX.scale(fp, t0)), CX.mul(k, fp));
+  const yc = C((Y.x0 + Y.x1) / 2, (Y.y0 + Y.y1) / 2), hd = Math.hypot(Y.x1 - Y.x0, Y.y1 - Y.y0) / 2, D0 = 0.05;
+  const b = Reversion.drift(T.packed, { alpha: k, beta: c0, gamma: 1 / t0, delta: CX.scale(p, 1 - 1 / t0), q: CX.div(CX.sub(yc, c0), k), rq: (hd + D0) / CX.abs(k), Y });
+  let d = 0, dp = 0;
+  for (let j = 0; j <= DRIFT_GRID; j++) for (let i = 0; i <= DRIFT_GRID; i++) {
+    const y = C(Y.x0 + (i / DRIFT_GRID) * (Y.x1 - Y.x0), Y.y0 + (j / DRIFT_GRID) * (Y.y1 - Y.y0)), x = CX.add(p, CX.scale(CX.sub(y, p), t0)), gx = CX.gamma(x);
+    d = Math.max(d, CX.abs(CX.sub(CX.add(CX.mul(k, gx), c0), y)));
+    dp = Math.max(dp, CX.abs(CX.sub(CX.scale(CX.mul(k, CX.mul(gx, CX.digamma(x))), t0), C(1, 0))));
+  }
+  console.log(`Γ's zoom at t0 over the s 90 table's S: |G − id| at most ${d.toExponential(3)} sampled, ${b ? b.d.toExponential(3) : '-'} bound; |G′ − 1| ${dp.toExponential(3)}, ${b ? b.dp.toExponential(3) : '-'}`);
+  check(`Reversion.drift bounds Γ's zoom at t0 over the s 90 table's S (|G − id| and |G′ − 1| at a ${DRIFT_GRID}² grid), within ${DRIFT_SLACK} times the largest found, its own bound D0 kept`, !!b && b.d >= d && b.dp >= dp && b.d <= DRIFT_SLACK * d && b.dp <= DRIFT_SLACK * dp && b.d <= D0, { b, d, dp });
 }
 // (the GPU's float32 lookup and Horner sum against the pruned index, gpuRows)
 function gpuRows(tag, A, B, fp) {

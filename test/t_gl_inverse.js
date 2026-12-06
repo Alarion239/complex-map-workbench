@@ -7,14 +7,9 @@
 // two stages agree on their varyings' centroid qualifier (GLR._src.DEFS); and Γ's glide by its series-reversion table
 // (the REV op: its members, its program's cells, GLSLRev.pack's layout). The GPU side is test/glsl_inverse_test.js.
 // Run: node test/t_gl_inverse.js
-const fs = require('fs'), vm = require('vm'), path = require('path');
-const root = path.join(__dirname, '..');
-const ctx = { console, performance: { now: () => 0 }, setTimeout, clearTimeout };
-vm.createContext(ctx);
-const { source } = require('./src_text');   // (gl.js: src/gl/*.js joined, as build.py does)
-const { inline } = require('../ci/glsl_inline.js');
-const NAMES = { cx: 'CX', symbolic: 'Symbolic', parse: 'Expr', derivs: 'Derivs', natpaths: 'NatPaths', sheets: 'Sheets', formulasteps: 'FormulaSteps', funcs: 'Funcs', newtray: 'NewtRay', zoompane: 'ZoomPane', invops: 'InvOps', invpatterns: 'InvPatterns', inverse: 'Inverse', recognize: 'Recognize', calc: 'Calc', reversion: 'Reversion', glslroots: 'GLSLRoots', glslrev: 'GLSLRev', glsl: 'GLChain', regionlines: 'RegionLines', region: 'Region', constrpoc: 'ConstrPoc', constrortho: 'ConstrOrtho', constr: 'Constr', curves: 'Curves', palette: 'Palette', gl: 'GLR' };
-for (const f of Object.keys(NAMES)) vm.runInContext(source(f + '.js', path.join(root, 'src'), { esm: 'strip' }) + `\n;globalThis.${NAMES[f]} = ${NAMES[f]};`, ctx, { filename: f + '.js' });
+const fs = require('fs'), path = require('path');
+const { preprocess, functions, inline } = require('../ci/glsl_inline.js');
+const ctx = require('./lib/gl_vm').loadGL();   // (gl.js: src/gl/*.js joined, as build.py does)
 const { Funcs, Inverse, GLChain, GLR, Reversion, GLSLRev, CX } = ctx;
 let bad = 0, n = 0;
 const check = (name, ok, info = '') => { n++; if (!ok) { bad++; console.log('FAIL', name, info); } };
@@ -142,6 +137,35 @@ for (const t of TYPES) {
   check('guard: alone the same reading is under budget', r.over === false);
   ctx.console.info = con0;
 }
+// ---- the cost guard's window (#2976): d over among the last w readings at the level also move one level up, so frames
+// that miss a vsync now and then (a 33 ms interval among 17 ms ones, the lag fallback) but seldom STREAK in a row do;
+// none by default ----
+{
+  const con0 = ctx.console.info;
+  ctx.console.info = () => {};
+  // (lag readings: one 33.3 ms interval, a missed vsync, then two of 16.7 ms, over and over)
+  const lag = (g, count, k = 'w', every = 3, t0 = 0) => { let r; for (let i = 0; i < count; i++) r = g.frame('L', { key: k, motion: true, inverse: true, gpuMs: null, intervalMs: i % every === 0 ? 33.3 : 16.7, t: t0 + i }); return r; };
+  const opts = { maxLevel: 1, window: { d: 3, w: 12 } };
+  check('guard: without a window, a missed vsync every third frame never halves (never 3 in a row)', lag(GLR.CostGuard({ maxLevel: 1 }), 120).level === 0);
+  const g = GLR.CostGuard(opts);
+  check('guard window: 2 over among the last 12 keep full resolution', lag(g, 6).level === 0);
+  check('guard window: the 3rd over among the last 12 halves', lag(g, 1, 'w', 3, 6).level === 1);
+  const g2 = GLR.CostGuard(opts);
+  check('guard window: a missed vsync every 7th frame (at most 2 in 12) keeps full resolution', lag(g2, 140, 'w', 7).level === 0);
+  // (the readings before a level change do not count at the new level: a floor that raises the level clears them)
+  const g3 = GLR.CostGuard({ maxLevel: 2, window: { d: 3, w: 12 } });
+  lag(g3, 4);
+  g3.setFloor('L', 1, 10);
+  let r = lag(g3, 4, 'w', 3, 20);
+  check('guard window: a level change starts the window over (2 over at the new level keep it)', r.level === 1, r);
+  r = lag(g3, 3, 'w', 3, 30);
+  check('guard window: … and the 3rd over at the new level moves one up', r.level === 2, r);
+  // (a new key starts the window over too)
+  const g4 = GLR.CostGuard(opts);
+  lag(g4, 6, 'a');
+  check('guard window: a new structure key starts the window over', lag(g4, 6, 'b').level === 0);
+  ctx.console.info = con0;
+}
 // ---- B classes and K (SPEC 4.2, 13.12: the compile-time buffer is K + 2 rounded up to 3 / 5 / 8, capped at 8) ----
 {
   const K = GLR.inverseK, B = GLR.inverseB;
@@ -262,7 +286,7 @@ for (const t of TYPES) {
 {
   const head = GLR._src.INV_HEAD(8, '');
   check('INV_HEAD: ixDKTail returns the buffer\'s last key only with uIxTail, K > B for the own alpha, a full buffer and U final', /if \(uIxTail == 0 \|\| !\(uKall > 0 && uKsat > IX_B\) \|\| nb < IX_B \|\| !\(U >= 1\.0\)\) return 1e38;\s*return bD\[IX_B - 1\];/.test(head));
-  check('INV_HEAD: the AFF bound starts at the next member', /ixRayBoxDist\(ixLastZ \+ qd, qd, IX_INF\)/.test(head));
+  check('INV_HEAD: the AFF bound starts at the next member', /ixAddStopLB\(ixLastZ, goUp \? q : -q\)/.test(head) && /ac = zm \+ v - /.test(head));
   check('INV_HEAD: the log bound starts at the next member', /z = za \+ \(ixLastZ - za\) \* exp\(dir \* S\.x\)/.test(head));
   const steps = [St('exp')], w = build(steps).inverse.walker;
   check('walker: the tail rule for a side in range up to infinity, no hole, three covering members', /ixDKTail\(\); tl0 = true;/.test(w) && /cU0 >= 3 && hi0 >= IX_INF/.test(w) && /cD0 >= 3 && lo0 <= -IX_INF/.test(w) && /if \(tl0\) ixTailInf = true;/.test(w) && /!\(hl0 <= hh0\)/.test(w));
@@ -319,8 +343,8 @@ for (const t of TYPES) {
 {
   const steps = [St('poly')], info = GLChain.build(steps, steps.map(Funcs.build));
   const STAGED_NAMES = /\b(uShStage|uEdgeOnly|uEdgeW|uEdgeA|uStageGrow|ixEdge)\b/;
-  const plain = GLR._src.invSources(GLR.inverseB(1), false, [], { carry: true, pre: '', main: '' }, info)[1];
-  const staged = GLR._src.invSources(GLR.inverseB(1), false, [], { carry: true, staged: true, pre: '#define IX_STAGED 1\n', main: '' }, info)[1];
+  const plain = GLR._src.invSources(GLR.inverseB(1), false, [], GLR._src.INV_CARRY, info)[1];
+  const staged = GLR._src.invSources(GLR.inverseB(1), false, [], GLR._src.INV_CARRY_STAGED, info)[1];
   const live = (src) => src.split('\n').reduce((o, l) => { if (/^#ifdef IX_STAGED/.test(l)) o.d++; else if (/^#(else|endif)/.test(l) && o.d) o.d--; else if (!o.d) o.t.push(l); return o; }, { d: 0, t: [] }).t.join('\n');
   check('carried program: staged names only under IX_STAGED', !STAGED_NAMES.test(live(plain)) && !STAGED_NAMES.test(plain.replace(/#ifdef IX_STAGED[\s\S]*?(?:#else|#endif)/g, '')));
   check('staged carried program declares the staged uniforms', /uniform int uShStage;/.test(staged) && /uniform float uStageGrow;/.test(staged));
@@ -333,7 +357,8 @@ for (const t of TYPES) {
   // a program)
   const copies = (src) => inline(src).copies;
   const steps = [St('exp'), St('mobius')], info = GLChain.build(steps, steps.map(Funcs.build));
-  const CARRY = { carry: true, pre: '', main: '' }, STAGED = { carry: true, staged: true, pre: '#define IX_STAGED 1\n', main: '' };
+  // (the carried variants as the renderer defines them: plain, staged, the whole plane's)
+  const { INV_CARRY: CARRY, INV_CARRY_STAGED: STAGED, INV_CARRY_WHOLE: WHOLE } = GLR._src;
   const form = GLChain.levelGLSL('|\\Im z|<1', 'ilev0');
   const prog = (B, globe, extra, forms = []) => GLR._src.invSources(B, globe, forms, extra, info)[1];
   check('a formula shape\'s level compiles', form.ok);
@@ -349,11 +374,32 @@ for (const t of TYPES) {
     const c = copies(src);
     for (const [f, k] of Object.entries(want)) check(`${name} holds ${k} cop${k > 1 ? 'ies' : 'y'} of ${f}`, c.get(f) === k, `${c.get(f)} copies`);
   }
+  // (the inverse walk's trigonometric lines: SIN, COS and SINH hand ix_asin the line's own square root, TAN and TANH reach
+  // ix_atan0 from one call site, and below |w| = 0.1 both walks take the bare series, without the zoom paths' casin or catan)
+  const ASIN = { ix_sqrt1m: 1, casin: 0 }, ATAN = { ix_atan0: 1, catan: 0 };
+  for (const [type, want] of [['sin', ASIN], ['cos', ASIN], ['sinh', ASIN], ['tan', ATAN], ['tanh', ATAN]]) {
+    const st = [St(type)], c = copies(GLR._src.invSources(5, false, [], CARRY, GLChain.build(st, st.map(Funcs.build)))[1]);
+    const got = Object.keys(want).map((f) => `${f} ${c.get(f) || 0}`).join(', ');
+    check(`the carried program of ${type} z holds ${Object.entries(want).map(([f, k]) => `${k ? `${k} copy` : 'no copy'} of ${f}`).join(' and ')}`, Object.entries(want).every(([f, k]) => (c.get(f) || 0) === k), got);
+  }
   // (the carried variant holds no pattern code: every draw of it sets uPattern 9, the carried colour; on the plane, on the
   // globe, staged, and the Cauchy style's variant)
   const carried = [['plane', prog(5, false, CARRY)], ['globe', prog(5, true, CARRY)], ['staged', prog(5, false, STAGED)], ['Cauchy', prog(5, false, Object.assign({ cz: true }, CARRY))]];
   check('the carried programs hold no copy of ixPattern, the plain one one', carried.every(([, src]) => !copies(src).has('ixPattern')) && copies(prog(5, false)).get('ixPattern') === 1,
     carried.map(([k, src]) => `${k} ${copies(src).get('ixPattern') || 0}`).join(', ') + `; plain ${copies(prog(5, false)).get('ixPattern')}`);
+  // (the whole plane's carried variant, IX_WHOLE: ixShapePx is its finiteness test, so it holds none of the shapes'
+  // level code, on the plane, on the globe and in the Cauchy style's variant (of exp then Mobius, the default example's
+  // chain); the plain carried one holds it, measured on a chain whose leaf can reach Lambda = log z (IX_LAM, a log chain
+  // here), whose plain carried program holds the Lambda rule too)
+  const lamSteps = [St('log')], lamInfo = GLChain.build(lamSteps, lamSteps.map(Funcs.build));
+  const lamProg = (B, globe, extra) => GLR._src.invSources(B, globe, [], extra, lamInfo)[1];
+  const wholes = [['plane', prog(5, false, WHOLE)], ['globe', prog(5, true, WHOLE)], ['Cauchy', prog(5, false, Object.assign({ cz: true }, WHOLE))]];
+  const levelCode = (src) => ['ixKindLevel', 'ixFromGrad', 'ixDirHalf'].map((f) => copies(src).get(f) || 0);
+  check('the whole plane\'s carried programs hold no copy of the shapes\' level code, the plain carried one at least one of each',
+    /#define IX_LAM 1/.test(lamInfo.inverse.lib) && wholes.every(([, src]) => levelCode(src).every((k) => k === 0)) && levelCode(lamProg(5, false, CARRY)).every((k) => k >= 1),
+    wholes.map(([k, src]) => `${k} ${levelCode(src)}`).join(', ') + `; plain ${levelCode(lamProg(5, false, CARRY))}`);
+  check('the whole plane\'s carried program is at least 8 KB smaller inlined than the plain carried one',
+    inline(lamProg(5, false, CARRY)).size - inline(lamProg(5, false, WHOLE)).size >= 8 * 1024, `${inline(lamProg(5, false, CARRY)).size} vs ${inline(lamProg(5, false, WHOLE)).size}`);
   // (SwiftShader's programs, IX_CHAIN3_CALLS: ixChain3 is three calls, the chain three times, six with a staged shape)
   const sw = (src) => copies('#define IX_CHAIN3_CALLS 1\n' + src).get('chainRange');
   check('IX_CHAIN3_CALLS: the carried program holds 3 copies of chainRange', sw(prog(5, false, CARRY)) === 3, sw(prog(5, false, CARRY)));
@@ -361,6 +407,36 @@ for (const t of TYPES) {
   // (the count sees a second call site: ixCarryCol calling dcolorD twice)
   const one = prog(5, false, CARRY), two = one.replace('  return dcolorD(w, wx, wy);', '  if (uGt == 99) return dcolorD(w, wx, wy);\n  return dcolorD(w, wx, wy);');
   check('a second dcolorD call site counts as a second copy', two !== one && copies(two).get('dcolorD') === 2, copies(two).get('dcolorD'));
+  // the carried colour (dcolorAt): the styles share the call sites of their wheel colours (pwheel: the first, the
+  // second of Contours and Grid, Grid's third) and of the isolines whose widths scale with uDpr (iso * dfade: two shared
+  // by Contours and Grid, Grid's two at g / 5), with the arguments chosen by the style; Modulus's isolines at 1 px keep
+  // their own call, and the zero lines theirs: iso0 for Grid's axes, the real one's site shared with Contours' |w| = 1
+  // (iso0lr's terms), and iso0lr for the Tiles' |w| = 1
+  const sites = (src, fn) => {
+    const calls = {};
+    for (const m of functions(preprocess(src).text).get(fn).body.matchAll(/\b([A-Za-z_]\w*)\s*\(/g)) calls[m[1]] = (calls[m[1]] || 0) + 1;
+    return calls;
+  };
+  const SITES = [['dcolorAt', { pwheel: 3, iso: 5, dfade: 5, iso0: 2, iso0lr: 1 }]];
+  for (const [fn, want] of SITES) {
+    const got = sites(one, fn);
+    for (const [f, k] of Object.entries(want)) check(`${fn} calls ${f} from ${k} site${k > 1 ? 's' : ''}`, got[f] === k, `${got[f]} sites`);
+  }
+  // (the count sees a second call site)
+  const twoP = one.replace('  vec3 p0 = classic && uPal != 2 ? pb : pwheel(', '  vec3 p0 = uPal == 9 ? pwheel(th, 0.5, ref, pb) : classic && uPal != 2 ? pb : pwheel(');
+  check('a fourth pwheel call site counts as a fourth site', twoP !== one && sites(twoP, 'dcolorAt').pwheel === 4, sites(twoP, 'dcolorAt').pwheel);
+  // code that every draw of a program leaves unused is not compiled in: the formula shapes' path where the program's
+  // formula bundle is empty (programs are built per bundle); in the staged program, the tail rule (its shapes, of later
+  // planes, never have the tail flag: uIxTail 0) and the Lambda rule at the shape's own plane
+  const noForm = copies(prog(5, false)), withForm = copies(prog(5, false, undefined, [form.source]));
+  check('the formula path (ixCentral, ixFormLevel) only in a program with a formula bundle', !noForm.has('ixCentral') && !noForm.has('ixFormLevel') && withForm.get('ixCentral') === 1,
+    `without ${noForm.get('ixCentral') || 0}, with ${withForm.get('ixCentral') || 0}`);
+  const staged = prog(5, false, STAGED);
+  check('the tail rule (ixDKTail, uIxTail) in the carried program, not in the staged one', copies(one).has('ixDKTail') && !copies(staged).has('ixDKTail') && !/\buIxTail\b/.test(preprocess(staged).text));
+  check('a log chain\'s Lambda rule (ixDirHalf) in the carried program, not in the staged one', copies(lamProg(5, false, CARRY)).has('ixDirHalf') && !copies(lamProg(5, false, STAGED)).has('ixDirHalf'));
+  // (and the Lambda rule only where a leaf can reach Lambda: not in the programs of exp then Mobius, IX_LAM 0, whose
+  // IX_HASLAM is false)
+  check('the Lambda rule (ixDirHalf) only in the programs of a chain with IX_LAM', /#define IX_LAM 0/.test(info.inverse.lib) && [prog(5, false), prog(5, false, CARRY), prog(5, true, CARRY), prog(8, false)].every((src) => !copies(src).has('ixDirHalf')) && copies(lamProg(5, false)).has('ixDirHalf'));
 }
 // ---- every program's stages agree on their varyings' centroid qualifier (GLSL ES 3.00 4.3.9: a mismatch fails the link) ----
 {
@@ -433,15 +509,21 @@ for (const [name, expr] of [['QUAD', 'z^2+z+1'], ['RAT2', '\\frac{z^2+2z+3}{z^2-
   check(`${name}: its roots come from ixQuadratic, the program's one quadratic, without ixRoots`, ops.includes(name) && info.disc === 1 && info.calls >= 2 && !info.cardano, JSON.stringify(info));
 }
 // Γ's glide by its series-reversion table (#1937): with revOf, Inverse.homOps gives its generic zoom as f's REV op between
-// two AFFs (NEWT without); the members through those ops are preimages, H_u(z) = w; the program holds the REV op's
+// two AFFs after a BLEND (NEWT without); the members through those ops are preimages, H_u(z) = w, at u = 0.5, 0.75 and
+// 0.999; below the zoom's t0 (u = 5e-4, s = u / t0, the table's blend box its S, #2901) they are (1 − s) w + s y of the
+// members y at t0 in the box, in order (the others lie on G's other sheets, thousands of units out), and their dz/dw,
+// each op's member derivative composed along the walk (a holomorphic chain: J conformal, its complex number passed to the
+// BLEND), the central difference of their places; the program holds the REV op's
 // functions and its three uInv cells (V's corner and the buckets' scale, S, the buckets and refBase); and GLSLRev.pack
 // lays the table out as its header says (each cell's disc, box, tolerance and coefficients; each bucket's cells)
 {
   const s = [St('gamma')], built = s.map(Funcs.build), b = built[0], S = { x0: -4, x1: 4, y0: -3, y1: 3 };
   const tab = Reversion.build({ f: b.f, df: (z) => CX.mul(CX.gamma(z), CX.digamma(z)), fInto: CX.gammaInto, S, V: S, tol: 0.005, K: 10, poles: b.poles });
+  tab.blend = { box: S };
   const revOf = (x) => (x === b ? tab : null), kinds = (r) => (r.ok ? r.ops.map((o) => o.kind).join(',') : 'none');
-  check('Γ\'s homotopy with a table is f\'s REV op between two AFFs; without one, NEWT', kinds(Inverse.homOps(b, 0.5, { revOf })) === 'AFF,REV,AFF' && kinds(Inverse.homOps(b, 0.5)) === 'NEWT', kinds(Inverse.homOps(b, 0.5, { revOf })));
+  check('Γ\'s homotopy with a table is a BLEND, then f\'s REV op between two AFFs; without one, NEWT', kinds(Inverse.homOps(b, 0.5, { revOf })) === 'BLEND,AFF,REV,AFF' && kinds(Inverse.homOps(b, 0.5)) === 'NEWT', kinds(Inverse.homOps(b, 0.5, { revOf })));
   let worst = 0, members = 0;
+  const walk = (t, w) => Inverse.homOps(b, t, { revOf }).ops.slice().reverse().reduce((ms, o) => ms.flatMap((m) => o.pre(m.u, w, [1, 0, 0, 1])), [{ u: w }]);
   for (const t of [0.5, 0.75, 0.999]) {
     const r = Inverse.homOps(b, t, { revOf }), H = b.hom(t);
     for (const w of [CX.C(0.7, 0.4), CX.C(-1.3, 0.2), CX.C(2.1, -1.4)]) {
@@ -452,12 +534,32 @@ for (const [name, expr] of [['QUAD', 'z^2+z+1'], ['RAT2', '\\frac{z^2+2z+3}{z^2-
     }
   }
   check('Γ\'s glide by its table: every member is a preimage (|H_u(z) − w| <= 1e-3 (1 + |w|))', members > 20 && worst <= 1e-3, { members, worst });
+  const t0 = b.natData.t0, s5 = 5e-4 / t0, low = [CX.C(0.7, 0.4), CX.C(-1.3, 0.2), CX.C(2.1, -1.4)].map((w) => ({ w, a: walk(5e-4, w), y: walk(t0, w).filter((m) => m.u.re >= S.x0 && m.u.re <= S.x1 && m.u.im >= S.y0 && m.u.im <= S.y1) }));
+  // (the walk with each member's dz/dw composed, g, passed to the BLEND as its conformal J)
+  const walkD = (t, w) => Inverse.homOps(b, t, { revOf }).ops.slice().reverse().reduce((ms, o) => ms.flatMap((m) => o.pre(m.u, w, [m.g.re, -m.g.im, m.g.im, m.g.re]).map((q) => ({ u: q.u, g: CX.mul(q.d, m.g) }))), [{ u: w, g: CX.C(1, 0) }]);
+  const dzdw = [CX.C(0.7, 0.4), CX.C(-1.3, 0.2), CX.C(2.1, -1.4)].map((w) => {
+    const h = 1e-6, a = walkD(5e-4, w), p = walk(5e-4, CX.add(w, CX.C(h, 0))), m = walk(5e-4, CX.sub(w, CX.C(h, 0)));
+    return a.map((q, i) => (p[i] && m[i] ? CX.abs(CX.sub(q.g, CX.scale(CX.sub(p[i].u, m[i].u), 1 / (2 * h)))) / CX.abs(q.g) : Infinity));
+  }).flat();
+  check('Γ\'s glide by its table below t0: its members\' dz/dw, composed through the BLEND, is the central difference of their places (within 1e-4)', dzdw.length > 0 && dzdw.every((e) => e <= 1e-4), dzdw);
+  check('Γ\'s glide by its table below t0: its members are (1 − s) w + s y of the members y at t0 in the box, in order', low.every((q) => q.a.length > 0 && q.a.length === q.y.length && q.a.every((m, i) => CX.abs(CX.sub(m.u, CX.add(CX.scale(q.w, 1 - s5), CX.scale(q.y[i].u, s5)))) <= 1e-12 * (1 + CX.abs(m.u)))), low.map((q) => [q.a.length, q.y.length]));
   const pb = [Inverse.homBuilt(b, Inverse.homOps(b, 0.5, { revOf }))], inv = GLChain.buildInverse(s, pb), rev = inv.ok && inv.ops.find((o) => o.kind === 'REV');
   const src = inv.ok ? inv.lib + inv.walker : '', data = new Float32Array(4 * (inv.slots || 1));
   if (inv.ok) inv.fill(data);
   const c = rev ? 4 * rev.cell : 0, B = tab.BUCKETS, f32 = (x) => Math.fround(x);
   const want = [S.x0, S.y0, B / 8, B / 6, S.x0, S.y0, S.x1, S.y1, B, Math.ceil(tab.packed.counts.length / 2), 0, 0].map(f32);
   check('the REV program: its functions, its table (inv.rev, which the GL part binds), and its uInv cells (V, the buckets\' scale; S; the buckets and refBase)', !!rev && inv.rev === tab && /void ix\d+_roots\(vec2 v\)/.test(src) && src.includes('uRevCells') && want.every((x, i) => data[c + i] === x), { ok: inv.ok, reason: inv.reason, got: rev ? Array.from(data.subarray(c, c + 12)) : null });
+  // (the REV op's reads of a pixel, #2901: llvmpipe's texelFetch is software, so _roots' cost follows its count. A Puiseux
+  // cell's coefficients are read once for both signs of s, its box texel once v is in its disc, a texel of the leaf's list
+  // once for its four cells; _nb is the count of members _roots found)
+  const rP = rev ? `ix${inv.ops.indexOf(rev)}` : 'ix?', rAt = src.indexOf(`void ${rP}_roots(vec2 v) {`), rBody = rAt >= 0 ? src.slice(rAt, src.indexOf('\n}\n', rAt)) : '';
+  const reads = {
+    coefficients: rBody.split('ixRevT(uRevCells, c0 + 2 + k)').length - 1, signLoop: /for \(int sg\b/.test(rBody),
+    boxAfterDisc: rBody.indexOf('ixRevT(uRevCells, c0 + 1)') > rBody.lastIndexOf('continue;'),
+    listOnce: /if \(r \/ 4 != rq\) \{ rq = r \/ 4; rv = ixRevT\(uRevIdx, base \+ rq\); \}/.test(rBody),
+    nb: src.includes(`int ${rP}_nb(Lf L) { if (!ixFin(L.u)) return 0; ${rP}_roots(L.u); return ${rP}_n; }`),
+  };
+  check('the REV op\'s reads: one read of a cell\'s coefficients for both signs of s, its box texel after the disc test, a list texel once for four cells; _nb the members found', reads.coefficients === 1 && !reads.signLoop && reads.boxAfterDisc && reads.listOnce && reads.nb, reads);
   const pk = GLSLRev.pack(tab), T = GLSLRev.CELL_TEXELS;
   const cellOk = tab.cells.every((q, i) => {
     const o = 4 * i * T, kind = q.pole ? 2 : q.crit ? 1 : 0;
@@ -468,7 +570,7 @@ for (const [name, expr] of [['QUAD', 'z^2+z+1'], ['RAT2', '\\frac{z^2+2z+3}{z^2-
   // (the REV program's samplers, in each variant it is drawn in: at most 16, the fragment stage's least
   // MAX_TEXTURE_IMAGE_UNITS)
   const info = Object.assign({}, GLChain.build(s, built), { inverse: inv }), samplers = {};
-  const carry = { carry: true, pre: '', main: '' }, staged = { carry: true, staged: true, pre: '#define IX_STAGED 1\n', main: '' };
+  const { INV_CARRY: carry, INV_CARRY_STAGED: staged } = GLR._src;
   for (const [name, extra, globe] of [['plain', undefined, false], ['carry', carry, false], ['staged', staged, false], ['carry cz', Object.assign({ cz: true }, carry), false], ['globe', carry, true]]) {
     const fs = GLR._src.invSources(GLR.inverseB(1), globe, [], extra, info)[1];
     samplers[name] = new Set([...fs.matchAll(/uniform\s+(?:highp\s+|mediump\s+|lowp\s+)?\w*sampler\w*\s+(\w+)/g)].map((m) => m[1])).size;

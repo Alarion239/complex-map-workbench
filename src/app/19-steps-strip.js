@@ -49,6 +49,16 @@
     const depth = tail ? 'mid' : 'last';
     const step = S.steps[b - 1], R = Math.hypot(pane.w, pane.h) / 2 / pane.view.s;
     const sides = svStripSides(b);
-    const drew = sides.length ? GLR.carryStrip({ map, view: pane.view, dpr: pane.dpr, carry, key, depth, sides, th: svCut(step) * Math.PI / 180, r: [SV_STRIP_R[0] * R, SV_STRIP_R[1] * R], n: SV_STRIP_N, lim: SV_STRIP_LIM * Math.max(pane.pw, pane.ph) }) : false;
+    const drew = sides.length ? GLR.carryStrip({ map, view: pane.view, dpr: pane.dpr, carry, key, depth, sides, aa: !svStripOwn, th: svCut(step) * Math.PI / 180, r: [SV_STRIP_R[0] * R, SV_STRIP_R[1] * R], n: SV_STRIP_N, lim: SV_STRIP_LIM * Math.max(pane.pw, pane.ph) }) : false;
     if (tail || !drew) GLR.carryDepthEnd();
+  }
+  // The seam by cover (#2916): the chain as it is is drawn last, over the copies, so its strips blend each pixel across a
+  // lip's image by their cover of it over the copy already there (GLR.carryStrip's aa), and its meshes leave them the
+  // pixels within SV_STRIP_YIELD_PX of the image (GLR's lip, LIP_YIELD_AT). A copy's strips and meshes draw its side
+  // whole, so that the blend over it is the exact pass's. -> the meshes' lip for map to plane b, or null
+  const SV_STRIP_YIELD_PX = 1;
+  function svStripLip(map, b) {
+    if (svStripOwn || !svStripOn(map, b)) return null;
+    const sides = svStripSides(b).reduce((m, s) => m | (s > 0 ? 1 : 2), 0);
+    return sides ? { th: svCut(S.steps[b - 1]) * Math.PI / 180, sides, px: SV_STRIP_YIELD_PX } : null;
   }

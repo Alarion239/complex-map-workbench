@@ -348,7 +348,7 @@
     const aspect = Math.abs((nb.y1 - nb.y0) / nw - (clipWin.y1 - clipWin.y0) / ow);
     // (the first re-centre replaces init's window whatever its size: the layout settles a little taller or narrower than
     // the box init read, by less than the thresholds below)
-    if (first || !goodWin(clipWin) || nw / ow > 1.35 || ow / nw > 1.35 || shift > 0.3 * Math.min(ow, nw) || aspect > 0.15) {
+    if (first || !goodWin(clipWin) || nw / ow > WIN_RETAKE_ZOOM || ow / nw > WIN_RETAKE_ZOOM || shift > WIN_RETAKE_SHIFT * Math.min(ow, nw) || aspect > 0.15) {
       clipWin = nb;
       setOpt('clipWin', clipWin);
       requestRender('L', 'R');
@@ -1390,8 +1390,8 @@
         () => `<span class="rln">${rk(vin, fmtCxHtml(z, 4, zTol))}</span>` + wl(4),
         () => `<span class="rln">${rk(vin, fmtCxHtml(z, 3, zTol))}</span>` + wl(3),
       ];
-      // (a line fits when its text, measured to the fraction of a pixel, does: scrollWidth rounds, and a line 0.4 px too
-      // long was cut with an ellipsis at 1366 px)
+      // (a line fits when its text, measured to the fraction of a pixel, does: scrollWidth rounds, so a line 0.4 px too
+      // long would pass that test and be cut with an ellipsis)
       const fits = (c) => { const rg = document.createRange(); rg.selectNodeContents(c); return rg.getBoundingClientRect().width <= c.getBoundingClientRect().width + 0.01; };
       for (let i = 0; i < forms.length; i++) {
         lr.innerHTML = forms[i]();

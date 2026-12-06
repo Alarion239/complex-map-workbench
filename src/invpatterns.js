@@ -198,7 +198,84 @@ const InvPatterns = (() => {
     return { col, par, mo };
   }
 
-  return { PATTERNS, sqAA, hexRGB, patternColor };
+  // The early stop's power prefix (Inverse.prepare, 3.6; #2889). powPrefix(pre, affOf): the ops pre before an additive
+  // family all affine (affOf) but one IPOW n > 1, u = A2((A1 z)^n): {al, be, ia, inv, c0}, y = al u + be = (A1 z)^n,
+  // so a member's n points z lie on the circle about c0 = A1^-1(0) of radius |y|^inv ia (ia = 1 / |A1'|, inv = 1 / n);
+  // else null
+  function powPrefix(pre, affOf) {
+    const k = pre.findIndex((x) => x.kind === 'IPOW'), cmp = (xs) => xs.reduce((m, x) => { const f = affOf(x); return { a: mul(f.a, m.a), b: add(mul(f.a, m.b), f.b) }; }, { a: C(1, 0), b: C(0, 0) });
+    if (k < 0 || !(pre[k].p.n > 1) || pre.some((x, i) => i !== k && !affOf(x))) return null;
+    const A1 = cmp(pre.slice(0, k)), A2 = cmp(pre.slice(k + 1)), al = CX.inv(A2.a);
+    return { al, be: scale(mul(al, A2.b), -1), ia: 1 / abs(A1.a), inv: 1 / pre[k].p.n, c0: scale(div(A1.b, A1.a), -1) };
+  }
+  // powStopLB(sp, R, u, p, goUp) (the GPU's ixStopAdd, IX_POW): from member u on along +-p (goUp), every member's points
+  // have sheet keys at least this when |y| grows that way (|y|^2 is convex along the line, so it keeps growing): the
+  // next member's circle has radius r = |y +- al p|^inv ia, so its points z have |z - the window's centre| >= r - sp.F (F
+  // the most c0 is from that centre), and the key log2(1 + |z - centre| / R) + its singular terms (each at least 0) is
+  // at least log2(1 + max(0, r - F) / R); else -Infinity
+  // (the bound less POW_EPS (r + F), the float32 rounding of r - F on the GPU, its twin: far from c0 at a deep zoom
+  // that rounding passes a step of the key)
+  const POW_EPS = 4.77e-7;
+  function powStopLB(sp, R, u, p, goUp) {
+    const y = add(mul(sp.al, u), sp.be), ap = scale(mul(sp.al, p), goUp ? 1 : -1), r = Math.pow(abs(add(y, ap)), sp.inv) * sp.ia;
+    return y.re * ap.re + y.im * ap.im < 0 ? -Infinity : Math.log2(1 + Math.max(0, r - sp.F - POW_EPS * (r + sp.F)) / R);
+  }
+  // powStopSet(prep, pre, affOf, win): prep's stop by the power prefix of the ops pre before its window family (prep.stopPow,
+  // its F the most its circles' centre is from win's centre) -> whether there is one
+  function powStopSet(prep, pre, affOf, win) {
+    prep.stopPow = powPrefix(pre, affOf);
+    if (prep.stopPow) prep.stopPow.F = abs(add(prep.stopPow.c0, CX.C(-0.5 * (win.x0 + win.x1), -0.5 * (win.y0 + win.y1))));
+    return !!prep.stopPow;
+  }
+  // The early stop of an additive family behind affine ops (3.6; #2987). addStopSet(prep, j, cap): op j is prep's stop op,
+  // and prep.stopPer its bound's data when op j is an additive family on a clipped member line (prep.rspec[j], u = A z + B):
+  // { d, n, o, eps }, n the most members a side walks (prep.N[j], at most cap), o = |B / A| + |c| (c the window's centre),
+  // and, when the member step q = p / A is within 1e-9 |q| of a whole multiple k T of the key's period T and the key has
+  // singular points P, d = n |q - k T| + PER_EPS max |P|, the step's drift over n members and the rounding of the points;
+  // else d = -1. PER_EPS: the float32 rounding of a member and of its distances on the GPU, per unit of their magnitudes
+  // (4 ulps), which both twins take off the distances (eps: it, for the GPU's uniform)
+  const PER_EPS = 9.54e-7;
+  function addStopSet(prep, j, cap) {
+    prep.stopOp = j;
+    const F = prep.fam[j], sp = prep.rspec[j], T = prep.per;
+    if (!(F && F.type === 'add' && sp && sp.kind === 'clip')) return;
+    const q = div(F.p, sp.A), n = Math.min(prep.N[j], cap), k = T ? Math.round((q.re * T.re + q.im * T.im) / (T.re * T.re + T.im * T.im)) : 0;
+    const dq = k ? abs(sub(q, scale(T, k))) : Infinity;
+    const W = prep.win, pe = PER_EPS * Math.max(0, ...prep.sing.map((p) => abs(p)));
+    prep.stopPer = { d: prep.sing.length && dq <= 1e-9 * abs(q) ? n * dq + pe : -1, n, o: abs(div(sp.B, sp.A)) + Math.hypot(0.5 * (W.x0 + W.x1), 0.5 * (W.y0 + W.y1)), eps: PER_EPS };
+  }
+  // addStopLB(prep, zm, v, keyW, perReduce) (Inverse's affStopLB, the GPU's ixAddStopLB): a lower bound of the keys of the
+  // members after zm on the side of step v, the members on the ray a + s v, a = zm + v, s >= 0. Each key is
+  // log2(1 + |z - c| / R) (c the window's centre) plus the singular terms w_P max(0, log2(rs / |z - P|_T)), each at least 0:
+  //   - |z - c| is at least the ray's distance to c, less e = PER_EPS (|zm| + n |v| + o), the rounding of the members and of
+  //     that distance;
+  //   - with d >= 0 (prep.stopPer), every member is zm + j k T + j (q - k T), 1 <= j <= n, and |z - P|_T, the distance from
+  //     z - P to the multiples of T, moves by at most |y| when z does by y: it is at most |zm - P|_T + d + e (d holds the
+  //     drift and the rounding of P), so each singular term is at least w_P max(0, log2(rs / that)).
+  function addStopLB(prep, zm, v, keyW, perReduce) {
+    const W = prep.win, sp = prep.stopPer, ac = sub(add(zm, v), C(0.5 * (W.x0 + W.x1), 0.5 * (W.y0 + W.y1))), u = scale(v, 1 / abs(v));
+    const e = PER_EPS * (abs(zm) + sp.n * abs(v) + sp.o);
+    let lb = Math.log2(1 + Math.max(0, abs(add(ac, scale(u, Math.max(0, -(ac.re * u.re + ac.im * u.im))))) - e) / prep.R);
+    if (sp.d >= 0) for (const p of prep.sing) lb += keyW(p) * Math.max(0, Math.log2(prep.rs / (abs(perReduce(sub(zm, p), prep.per)) + sp.d + e)));
+    return lb;
+  }
+  // opFeatures(ops, isAdd): an inverse program's compile-time features (GLChain.buildInverse's defines): lam, Lambda = log z
+  // can reach a leaf (op 0 is LOG or ROOTPOW); mob, the Mobius-prefix centre and stop can apply (an additive family, isAdd,
+  // behind AFF / MOB ops with at least one MOB); pow, the power prefix's stop can (one behind AFF / MOB ops and one IPOW: the
+  // program has the stop's code wherever that holds, and Inverse.prepare sets it where powPrefix finds the prefix, the IPOW
+  // of degree over 1 and the rest affine); anc, an ATANH / ATAN op can be the saturation anchor of a plan (SPEC 13.12);
+  // rept, a REPT op
+  function opFeatures(ops, isAdd) {
+    const before = (j, ok) => ops.slice(0, j).every((q) => ok.includes(q.kind));
+    return {
+      lam: ops.length > 0 && (ops[0].kind === 'LOG' || ops[0].kind === 'ROOTPOW'),
+      mob: ops.some((o, j) => isAdd(o) && before(j, ['AFF', 'MOB']) && ops.slice(0, j).some((q) => q.kind === 'MOB')),
+      pow: ops.some((o, j) => isAdd(o) && before(j, ['AFF', 'MOB', 'IPOW']) && ops.slice(0, j).filter((q) => q.kind === 'IPOW').length === 1),
+      anc: ops.some((o) => o.kind === 'ATANH' || o.kind === 'ATAN'),
+      rept: ops.some((o) => o.kind === 'REPT'),
+    };
+  }
+  return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, powStopLB, powStopSet, PER_EPS, addStopSet, addStopLB, opFeatures };
 })();
 import { CX } from './cx.js';
 import { GLR } from './gl.js';

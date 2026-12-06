@@ -126,6 +126,45 @@
   // The pieces GLR.drawLines draws each segment of an outline in (its st.M); the most CSS px a piece may span on a
   // pane under a Repeat; the halvings a segment may take to get there; the vertices a refined outline may have
   const OUTLINE_M = 8, REPT_PIECE_PX = 4, REPT_DEPTH = 10, REPT_VERTS = 65536;
+  // The pieces GLR.drawLines splits each segment of outline record rec into under map on pane (its st.M), or 0 when no
+  // part of the outline's image reaches the pane (#2901): the fewest, at most OUTLINE_M, that keep a mapped piece under
+  // OUTLINE_PIECE_PX device px, judged on map's CPU twin (cpuMap, at the frame's own t) at every vertex of rec's
+  // polylines and every segment's midpoint: a segment whose image through its midpoint is at most OUTLINE_BENT times its
+  // chord is taken as no more than OUTLINE_SEG_K times its chord (the map's stretch changes little along it, which the
+  // curve's sampling keeps short); one bent more (a pole of the map near it, its image a wide arc over a short chord)
+  // needs OUTLINE_M, and reaches as far as its image through the midpoint from its ends and midpoint. Judged over the
+  // segments whose ends and midpoint, grown by that reach and by OUTLINE_REACH_CSS (the widest stroke's half, its
+  // casing's, and its anti-aliasing), meet the pane. A frame judges its own map, so a segment that comes onto the pane
+  // mid-glide is drawn in the frame it does. OUTLINE_M where rec has no polylines, the map no CPU twin, or a point no
+  // finite image
+  const OUTLINE_PIECE_PX = 2, OUTLINE_SEG_K = 1.25, OUTLINE_BENT = 1.1, OUTLINE_REACH_CSS = 4;
+  // (for the test hook: outlineM's calls since it last read them, at most 16: the CPU twin F, rec, pane and the M given)
+  let outlineCalls = [];
+  function outlineM(map, rec, pane) {
+    const F = rec && rec.lpolys ? cpuMap(map) : null, M = F ? outlineMOf(F, rec.lpolys, pane) : OUTLINE_M;
+    if (F && outlineCalls.length < 16) outlineCalls.push({ F, ps: rec.lpolys, pane: { view: pane.view, w: pane.w, h: pane.h, dpr: pane.dpr }, M });
+    return M;
+  }
+  // (outlineM's pieces for polylines ps under the map's CPU twin F)
+  function outlineMOf(F, ps, pane) {
+    const v = pane.view, k = v.s * pane.dpr, hw = pane.w / 2 / v.s, hh = pane.h / 2 / v.s, reach = OUTLINE_REACH_CSS / v.s;
+    let worst = 0, seen = false;
+    for (const p of ps) {
+      let a = F(CX.C(p[0], p[1]));
+      for (let i = 2; i < p.length; i += 2) {
+        const b = F(CX.C(p[i], p[i + 1])), q = F(CX.C((p[i - 2] + p[i]) / 2, (p[i - 1] + p[i + 1]) / 2));
+        if (!(Number.isFinite(a.re + a.im + b.re + b.im + q.re + q.im))) return OUTLINE_M;
+        const c = Math.hypot(b.re - a.re, b.im - a.im), l = Math.hypot(q.re - a.re, q.im - a.im) + Math.hypot(b.re - q.re, b.im - q.im);
+        const bent = l > OUTLINE_BENT * c, m = (bent ? l : OUTLINE_SEG_K * c) + reach;
+        if (Math.max(a.re, b.re, q.re) + m >= v.cx - hw && Math.min(a.re, b.re, q.re) - m <= v.cx + hw && Math.max(a.im, b.im, q.im) + m >= v.cy - hh && Math.min(a.im, b.im, q.im) - m <= v.cy + hh) {
+          seen = true;
+          worst = bent ? Infinity : Math.max(worst, OUTLINE_SEG_K * c * k);
+        }
+        a = b;
+      }
+    }
+    return !seen ? 0 : Math.max(1, Math.min(OUTLINE_M, Math.ceil(worst / OUTLINE_PIECE_PX)));
+  }
   // (for the test hook: the refinements outlineRes has run, a pan within a cell runs none, and the last one's
   // vertices)
   let reptOutlineRuns = 0, reptOutlineVerts = 0;
@@ -507,6 +546,10 @@
   // (its plans, preparations and keySing in invHoms, apart from invPrep's: a glide makes a plan for each u, which in
   // invPreps would push out the parked planes' preparations and run under invPrep's per-frame budget)
   const invHoms = new Map(), invHomNewt = new Map();
+  // the key a glide's plan is kept under in invHoms: bk, and where it has a NEWT op (whose seeds sit about the shape's
+  // anchor: the plan is the shape's) the shape's and the window's; and the note, kept per bk, that it has one
+  const invNewtKey = (bk, newt, s) => bk + (newt ? `|${shapeKey(s)}|${winKey()}` : '');
+  const invNewtNote = (bk, newt) => { if (invHomNewt.size >= 4096) invHomNewt.clear(); invHomNewt.set(bk, newt); };
   // the glide plans invHoms keeps (a glide makes one for each u; an All-at-once span its own): at the cap the map is cleared,
   // and the next frame's plan is made again
   const INV_HOMS_MAX = 8;
@@ -604,10 +647,9 @@
     if (byShape === undefined) {
       try { hk = Inverse.homOps(skel[k - 1], t, { end, revOf, zoomPane: zp }); } catch (e) { hk = null; }
       byShape = !!(hk && hk.ok && hk.ops.some((o) => o.kind === 'NEWT'));
-      if (invHomNewt.size >= 4096) invHomNewt.clear();
-      invHomNewt.set(bk, byShape);
+      invNewtNote(bk, byShape);
     }
-    const ck = bk + (byShape ? `|${shapeKey(s)}|${winKey()}` : '');
+    const ck = invNewtKey(bk, byShape, s);
     let h = invHoms.get(ck);
     if (!h) {
       const bs = skel, bh = bs.slice();
@@ -720,44 +762,6 @@
     if (!c.steps) return { path: 'forward', reason: c.reason };
     if (!c.h) c.h = invOwnPlan(c.steps, c.built, 0, b);
     return invOwnPath(c.h, s, 0, b, null);
-  }
-  // The inverse path of area shape s under an All-at-once glide's map (mode 3) at u: the plan of stages (a, b] in which
-  // each active step k of the span (lo, b] stands for its homotopy at its own time t_k = HR.stepTime(stepT, k, u)
-  // (Inverse.homBuilt: no ops at t_k = 0, the step itself at 1) and every step up to lo for itself; its inverse op list
-  // (GLChain.buildInverse, invOwnPlan) and the shape's preparation (invOwnPath). Same answer as invHomPath's, and its key's
-  // period as invHomPer takes it: Inverse.keyPeriod of the span's plan at u, so the key at u -> 1 meets plane b's (eᶻ's
-  // homotopy has 2 pi i / t); with no plan, the steps' up to lo. Its key's points: those of each step k of the span weigh
-  // t_k (h.wOf, Inverse.keySing), so that the key goes from plane lo's at u = 0 to plane b's at u = 1 with no jump, a
-  // pole that step k's homotopy brings in from infinity coming in with no weight (where it lands beside a pole of an
-  // earlier step, as Cayley's pulled back through Joukowski lands beside 0, the two would count twice up to t_k = 0).
-  // Forward where a step's homotopy has no exact inverse at its time or a NEWT op (those spans keep the carried meshes)
-  function invSpanPath(s, a, lo, b, u, stepT, singAt) {
-    const F = (reason) => ({ path: 'forward', reason });
-    if (!GLR.ok || !GLR.drawInverse || !GLChain.buildInverse) return F('no inverse renderer');
-    const ts = [];
-    for (let k = lo + 1; k <= b; k++) if (S.steps[k - 1] && S.steps[k - 1].on !== false) ts.push([k, HR.stepTime(stepT, k, u)]);
-    const zp = departPane(), bs0 = invHomSkeleton(a, b), ck = `span|${a}|${lo}|${b}|${ts.map(([k, t]) => k + ':' + t).join(',')}|${chainSig[nSteps()]}${ts.map(([k]) => departKey(bs0 && bs0[k - 1])).join('')}`;
-    let h = invHoms.get(ck);
-    if (!h) {
-      const bs = bs0, bh = bs.slice();
-      let plan = null;
-      for (const [k, t] of ts) {
-        if (t >= 1) continue;
-        let hk = null;
-        try { hk = Inverse.homOps(bs[k - 1], t, { zoomPane: zp }); } catch (e) { hk = null; }
-        if (!hk || !hk.ok) { plan = { ok: false, reason: `step ${k}'s homotopy: ${(hk && hk.reason) || 'no inverse'}` }; break; }
-        if (hk.ops.some((o) => o.kind === 'NEWT')) { plan = { ok: false, reason: `step ${k}'s homotopy is inverted by Newton's method` }; break; }
-        bh[k - 1] = Inverse.homBuilt(bs[k - 1], hk);
-      }
-      h = plan ? { plan, inv: null, preps: new Map(), sing: null, per: undefined } : invOwnPlan(S.steps, bh, a, b);
-      h.per = h.plan.ok ? Inverse.keyPeriod(h.plan) : lo > a ? Inverse.keyPeriod(invPlan(a, lo)) : null;
-      const tOf = new Map(ts);
-      h.wOf = (o) => (tOf.has(o.step) ? Math.min(1, tOf.get(o.step)) : 1);
-      if (invHoms.size >= INV_HOMS_MAX) invHoms.clear();
-      invHoms.set(ck, h);
-    }
-    const own = singAt && h.plan.ok && h.plan.ops.some((o) => o.kind === 'NEWT' || o.glideKey) ? singAt() : null;
-    return invOwnPath(h, s, a, b, own);
   }
 
   // the words of text in lines no wider than maxW as ctx sets them (its font), each word on the line until the next would

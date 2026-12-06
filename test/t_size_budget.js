@@ -17,8 +17,8 @@ const { Linter, ESLint } = require('eslint');
 // the budget's one reset (#2230, option B, Alexander's answer of 30 Nov 2026): each entry at its file's size on the
 // integration head when growth past an entry became an error (max-lines' count)
 const RESET = {
-  'src/glsl.js': 2855,
-  'src/app/19-steps-view.js': 2864,
+  'src/glsl.js': 2847,
+  'src/app/19-steps-view.js': 2581,
   'src/inverse.js': 1737,
 };
 
