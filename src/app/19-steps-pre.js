@@ -185,8 +185,8 @@
   // (a test hook's: every built grid dropped from GPU memory, as svPreRes's bound drops the oldest)
   function svPreDropAll() { for (const id of svPreRes) dropShapeGPU(id); svPreRes.clear(); requestRender('L'); }
   // the next job of the idle job's: {key, g, q, v, pw, ph, src} (boxes to make) or {build: shape}, or null; one a frame
-  // asked for (svPreWant) is a want entry or a build with want, one made ahead for the glide near the thread from plane j
-  // to j + 1 carries j
+  // asked for (svPreWant) is a want entry or a build with want, one made ahead for the glide near the thread from plane
+  // j to j + 1 carries j
   function svPreNext(wantsOnly = false) {
     if (!paneL) return null;
     const L = svCarryShapes();
@@ -196,7 +196,13 @@
       for (const b of svPreTake(boxes, room)) { const x = svPreShape(b), r = gpu.get(x.id); if (!r || !r.meshRes || !svPreRes.has(x.id)) return { build: x }; }
       return null;
     };
-    for (const [k, n] of svPreWant) { const m = svPreMemo.get(k); if (!m) return n; const u = unbuilt(m, n.room); if (u) return Object.assign(u, { want: true }); svPreWant.delete(k); }
+    for (const [k, n] of svPreWant) {
+      const m = svPreMemo.get(k);
+      if (!m) return n;
+      const u = unbuilt(m, n.room);
+      if (u) return Object.assign(u, { want: true });
+      svPreWant.delete(k);
+    }
     if (wantsOnly) return null;
     const v = S.srcView;
     for (const { j } of svGlidesNear()) {
@@ -217,8 +223,8 @@
   // the idle job has time, not waited for)
   const svPreLeft = (wantsOnly = false) => !!(svPreJob && (!wantsOnly || !svPreJob.slow)) || !!svPreNext(wantsOnly);
   // a job of svPreNext's (or the boxes it makes, svPreJob) is one the frame shown draws: one a frame asked for, or one
-  // made ahead for the glide the thread is parked in. Those made ahead for the other glides near it are drawn when their
-  // glide is reached
+  // made ahead for the glide the thread is parked in. Those made ahead for the other glides near it are drawn when
+  // their glide is reached
   const svPreShown = (n) => !!n.want || svPreWant.has(n.key) || (n.j != null && SV.g.x > n.j && SV.g.x < n.j + 1);
   // the idle job's share of the preimage grids for at most ms: a twentieth's boxes made, or a grid's mesh built with its
   // skip flags and the carried colour's scratch reserved; a left frame asked for when the frame shown draws it
