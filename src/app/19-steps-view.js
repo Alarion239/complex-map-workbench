@@ -1611,7 +1611,7 @@
     // two of its cells inside its outer radius, where its chords still cover the circle, with the whole plane's mesh's copy
     // behind it for a sheet the ring leaves out along a cut; the whole plane's mesh covers the plane. The polar ring and
     // the whole plane's mesh leave each other's cells out instead, svPolarSkip, and svPreFor's grids lie behind, svPreSkip)
-    const ring0 = list.includes(SV_ALL) ? svRingFor(pane, map, src) : null, ring = src && ring0 && !ring0.polar ? null : ring0, pres = list.includes(SV_ALL) && map.mode === 1 ? svPreFor(pane, src, frame) : [], shapes = (ring ? list.concat([ring]) : list).concat(pres), share = ring && !ring.polar && { r: ring.r2 * (1 - 4 / SV_RING_BASE) };
+    const ring0 = list.includes(SV_ALL) ? svRingFor(pane, map, src, !!F) : null, ring = src && ring0 && !ring0.polar ? null : ring0, pres = list.includes(SV_ALL) && map.mode === 1 ? svPreFor(pane, src, frame) : [], shapes = (ring ? list.concat([ring]) : list).concat(pres), share = ring && !ring.polar && { r: ring.r2 * (1 - 4 / SV_RING_BASE) };
     const draws = [], fixed = [], still = F && !(map.mode || 0);
     for (const x of shapes) {
       const r = x === ring ? svRingGPU(ring) : x.pre ? svPreGPU(x) : svCarryGPU(x), own = share && (x === ring || x === SV_ALL) ? Object.assign({ side: x === ring ? -1 : 1 }, share) : null;
@@ -1675,7 +1675,7 @@
         if (!lay[i].pre && (sts[i].prep = GLR.carryPrep(lay[i].res, sts[i])) === false) { ready = false; break; }
       }
       if (ready) break;
-      if (!layers && !ties) return standIn();
+      if (!layers && !ties) { if (still) svCarryBareAt(map, b); return standIn(); }
       layers = false; ties = 0;
     }
     const drawAll = () => {
@@ -2186,7 +2186,7 @@
   // when none is pulled back
   function svPulledEdge(pane, st, gl, edgeOf) {
     const back = st.list.map((x, i) => i).filter((i) => st.own(st.list[i]) < 1);
-    if (back.length) svDrawInverse(pane, back.map((i) => st.list[i]), back.map((i) => st.paths[i]), svT(), gl, null, null, (x) => edgeOf(x, 1 - st.own(x)), undefined, undefined, svCoarseOn(pane));
+    if (back.length) svDrawInverse(pane, back.map((i) => st.list[i]), back.map((i) => st.paths[i]), svT(), gl, null, null, (x) => edgeOf(x, 1 - st.own(x)), undefined, undefined, svCoarseOn());
   }
   // the layer of the regions of later planes over the colour in the frame between two planes, in both scopes, by the
   // inverse pass: each region's fill and band as the parked frame of the glide's first plane draws them (stagePullbacks
@@ -2317,7 +2317,7 @@
       if (!outlineShown(s, !col)) continue;
       const p = reached && reached.get(s);
       // (an open region's outline dashed as at rest, OPEN_DASH along its arc at rest: GLR.drawInverse's st.edge.dash)
-      if (p) { svDrawInverse(pane, [s], [p.path], svT(), { open: true }, null, null, (x) => Object.assign(svStrokeAt(shapeStroke(x, pane.dpr, { plane: shapeStage(x) }), p.k), kindType(x) === 'area' && Region.isOpen(x) ? { dash: OPEN_DASH } : svOneWalk() ? { walk: 'use' } : {}), undefined, undefined, svCoarseOn(pane)); continue; }
+      if (p) { svDrawInverse(pane, [s], [p.path], svT(), { open: true }, null, null, (x) => Object.assign(svStrokeAt(shapeStroke(x, pane.dpr, { plane: shapeStage(x) }), p.k), kindType(x) === 'area' && Region.isOpen(x) ? { dash: OPEN_DASH } : svOneWalk() ? { walk: 'use' } : {}), undefined, undefined, svCoarseOn()); continue; }
       const map = svShapeMap(s, map0), r = map && shapeGPU(s), o = r && outlineRes(map, r, pane), M = o ? outlineM(map, o.rec, pane) : 0;
       if (!M) continue;
       const dash = openDash(o.rec, map);
