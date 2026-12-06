@@ -9,8 +9,8 @@
 // - middle: at u = 0.5 the frame is the CPU reference's (held_frames.js's refOf, __giRef: at each sampled pixel w, the
 //   front z with H_u(z) = w by Newton's method from a grid of seeds over the window, coloured as plane 0's parked frame
 //   colours z), at most SAME_FRAC of the compared pixels more than LOOK_TOL off.
-// - members: the plan's own members (Inverse.homOps' NEWT op's pre) over sample points w, outside the band and in it, are
-//   exactly one (degree 1); the control, a quadratic, has two.
+// - members: the plan's own members (w pulled back through every op of Inverse.homOps' plan) over sample points w, outside
+//   the band and in it, are exactly one (degree 1); the control, a quadratic, has two.
 // Controls: the ray's stages off (Inverse.NEWT_RAY.SUB = 0) leave the band off plane 1's; the step without the property takes the carried mesh, and then (the Böttcher coordinate; the mesh draws the Douady-Hubbard map's band within the tolerance) its band at 1 - END is off plane 1's by more than
 // SAME_FRAC (the whole frame's difference, 0.3 %, is below it: the band is the measure that tells them apart); a step whose map is not tangent to the identity (the Gamma function) with the property forced on keeps the mesh
 // too (the seed is verified, not trusted).
@@ -69,7 +69,11 @@ const scene = async (id, params, tag) => {
 const forceProp = (id, on) => ev(`(() => { const d = Funcs.DEFS.${id}, b = d.build; d.build = function () { const r = b.apply(this, arguments); r.identitySeed = ${on}; return r; }; __cmwStepParam(0, 'N', 63); return 1; })()`);
 
 // the number of members of the Newton plan of the step { type, params } at t over each w ([re, im]), in the page
-const members = (step, t, ws) => ev(`(() => { const b = Funcs.build(${JSON.stringify(step)}), r = Inverse.homOps(b, ${t}); if (!r.ok) return { ok: false, reason: r.reason }; const op = r.ops[r.ops.length - 1]; return { ok: true, kind: op.kind, n: ${JSON.stringify(ws)}.map(([re, im]) => op.pre({ re, im }).length) }; })()`);
+// (the plan's members over each w of ws: w pulled back through every op of Inverse.homOps' plan, last op first, so that
+// a degree held by an op inside affine ones (a step's homotopy in its own form, AFF, QUAD, AFF) counts as the step's)
+const members = (step, t, ws) => ev(`(() => { const b = Funcs.build(${JSON.stringify(step)}), r = Inverse.homOps(b, ${t}); if (!r.ok) return { ok: false, reason: r.reason };
+  const pre = (w) => r.ops.reduceRight((us, op) => us.flatMap((u) => op.pre(u).map((m) => m.u)), [w]);
+  return { ok: true, kinds: r.ops.map((o) => o.kind).join(','), n: ${JSON.stringify(ws)}.map(([re, im]) => pre({ re, im }).length) }; })()`);
 // the number of distinct roots of H_t(z) = w found by Newton's method from a SEED_GRID x SEED_GRID grid of seeds over |re|, |im| <= SEED_SPAN
 // (the plan's count must be this: the geometry, not the plan, says whether a band point is covered)
 const SEED_GRID = 48, SEED_SPAN = 4, ROOT_ITERS = 60, ROOT_TOL = 1e-9, SAME_ROOT = 1e-6;
