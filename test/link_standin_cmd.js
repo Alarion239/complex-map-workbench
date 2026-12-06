@@ -46,7 +46,7 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 // frame's {calls of fn, drew (those that returned true), pending (GLR.frameStatus())} into 'blank', 'gpu' or another
 // name. -> {list, runs}: the verdicts (null when the record did not end) and their runs, [verdict, count] each
 const REC_AFTER = 8, REC_MS = 30000;
-const HOLD_MS = 2500;   // (a glide frame held on after the stand-in first coloured the pane, ms: the idle job's grids come in meanwhile)
+const HOLD_MS = 2500;   // (a glide frame held on after a mesh of its stand-in could first be drawn, ms: the idle job's grids come in meanwhile)
 const releaseFrames = async (fn, verdict) => {
   await ev(`(() => { window.__lsFr = null;
     const orig = GLR.${fn}, verdict = ${verdict}, f = { calls: 0, drew: 0 }, fr = [], t1 = performance.now();
@@ -283,16 +283,17 @@ for (const [T, inf, tie, inside] of [[0, false, false], [1, false, false], [1, t
   // the second is at opacity 1, where the stand-in resolves the tie alone)
   // (the layers' program is made ahead by the page's idle job, as the stand-in starts no compile of its own: the wait ends on a
   // frame drawn through the layers)
-  // (the pane's frames from the park on, while the links are held: the share of the pane in a colour at each frame, as hueOf reads it,
-  // and the calls of the stand-in's draw (GLR.drawPreMapped) since the frame before. The first frame in colour (at least `share`)
-  // that the stand-in drew is the one the plane drawn before the park does not make; a later frame with less is blank: the stand-in
-  // went away before the release)
-  await ev(`(() => { const cv = document.getElementById('canvasL'), h = window.__lsHold = { first: 0, blank: 0, frames: 0, blankAt: [], stop: false }, t0 = performance.now(), min = ${share}, orig = GLR.drawPreMapped;
+  // (the pane's frames from the park on, while the links are held: the share of the pane in a colour at each frame, as hueOf reads it.
+  // Past the colour plane z (T > 0) a carried job colours the stand-in's meshes: once one has finished (__cmwCarried().end 'done') a
+  // mesh can be drawn, and from the third frame after that a frame below `share` is blank. At T = 0 there is no job: the first frame in
+  // colour that the stand-in drew (GLR.drawPreMapped) starts the watch, as the plane drawn before the park is in colour too)
+  await ev(`(() => { const cv = document.getElementById('canvasL'), h = window.__lsHold = { first: 0, f0: 0, blank: 0, frames: 0, blankAt: [], stop: false }, t0 = performance.now(), min = ${share}, orig = GLR.drawPreMapped;
     let calls = 0;
     GLR.drawPreMapped = function () { calls++; return orig.apply(this, arguments); };
     const hueOf = () => { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let n = 0, t = 0; for (let i = 0; i < d.length; i += 4 * 37) { t++; if (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 40) n++; } return n / t; };
-    const tick = () => { if (h.stop) { GLR.drawPreMapped = orig; return; } const v = hueOf(), t = performance.now() - t0, c = calls; calls = 0; h.frames++;
-      if (!h.first) { if (c > 0 && v >= min) h.first = performance.now(); } else if (v < min) { h.blank++; if (h.blankAt.length < 40) h.blankAt.push([Math.round(t), +v.toFixed(3)]); }
+    const tick = () => { if (h.stop) { GLR.drawPreMapped = orig; return; } const v = hueOf(), t = performance.now() - t0, c = calls, job = typeof __cmwCarried === 'function' ? __cmwCarried() : null; calls = 0; h.frames++;
+      if (!h.first) { if (${T} === 0 ? c > 0 && v >= min : !!job && job.end === 'done') { h.first = performance.now(); h.f0 = h.frames; h.at = Math.round(t); } }
+      else if (h.frames >= h.f0 + 3 && v < min) { h.blank++; if (h.blankAt.length < 40) h.blankAt.push([Math.round(t), +v.toFixed(3)]); }
       requestAnimationFrame(() => setTimeout(tick, 0)); };
     requestAnimationFrame(() => setTimeout(tick, 0)); return 1; })()`);
   await ev(`${tie === 1 ? '' : "__cmwSet('alpha', 1), "}__cmwSteps({ park: 1.5 }), 1`);
@@ -318,12 +319,12 @@ for (const [T, inf, tie, inside] of [[0, false, false], [1, false, false], [1, t
     ok('the stand-in\'s CPU map (cpuAt): no value where the map gives none or throws, its value otherwise', at.none.nan && at.thrown.nan && at.id.re === 0.5 && at.id.im === 0.25, at);
   }
   ok(`the glide frame at x = 1.5, colour plane ${what}, its programs held: the pane is in colour (the frame pending)`, shortG || (parked.ok && gWait.ok && gi.hue > share && gi.pending === true), gi);
-  // (the frame held on: once the stand-in has coloured the pane, no frame before the release is blank. The idle job builds the
+  // (the frame held on: once a mesh of the stand-in can be drawn (its job done; at T = 0 the first coloured draw), no frame before the release is blank. The idle job builds the
   // preimage grids meanwhile (svPreAhead), each a mesh of its own that the stand-in needs a SphereMesh and a carried job for)
   const holdW = await settled({ only: true, max: 20000, until: `(() => { const h = window.__lsHold; return !!h && h.first > 0 && performance.now() - h.first >= ${HOLD_MS}; })()` });
   const held = await ev('(() => { const h = window.__lsHold; h.stop = true; return { blank: h.blank, frames: h.frames, blankAt: h.blankAt, first: h.first > 0 }; })()');
   info[tag + 'Held'] = held;
-  ok(`the glide frame at x = 1.5, colour plane ${what}, its programs held: no frame is blank once the stand-in has coloured the pane (${HOLD_MS / 1000} s on)`, shortG || (holdW.ok && held.first && held.blank === 0), held);
+  ok(`the glide frame at x = 1.5, colour plane ${what}, its programs held: no frame is blank once its stand-in can be drawn (${HOLD_MS / 1000} s on)`, shortG || (holdW.ok && held.first && held.blank === 0), held);
   const gAfter = await releaseFrames('drawPreMapped', "(f) => (f.pending && !f.drew ? 'blank' : f.pending ? 'stand-in' : 'gpu')");
   info[tag + 'After'] = gAfter.list ? gAfter.runs : null;
   ok(`the glide frame, colour plane ${what}, after the release: no frame pending with nothing drawn`, shortG || (!!gAfter.list && !gAfter.list.includes('blank')), info[tag + 'After']);
