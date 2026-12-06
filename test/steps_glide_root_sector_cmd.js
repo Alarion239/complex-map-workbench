@@ -8,6 +8,11 @@
 //   H_u, the front one by the glide's own sheet key), every step px of the chain's (∛z's 4: at u 0.05 most of its fronts
 //   lie past the wide frame), the root's branch point 0 one of the marks (window.__giMarks: plane z's frame draws its
 //   cut's white dot there);
+// - and against every copy (copyJudge, at each x of HELD_X): the frame against w1's parked frame (at rest on w1 every copy
+//   is drawn and a pixel y shows its colour whatever the branch), each pixel's points y the second
+//   step's homotopy members over it (its ops' pre, families over +-COPY_M members, no branch), the front one by the
+//   glide's sheet key of z = y^n, its colour P's at y (bilinear): at least JUDGE_N compared (a front off P's canvas is
+//   none; a pixel next to a colour line of either frame is left out) and at most the share JUDGE_OVER over JUDGE_TOL;
 // - ∛z then exp at x 1.5 (u 0.5): within DISC px of the glide's log pole w = u - 1/u (where e^(u z) - 1 is -1), where a
 //   walk may reach its budget and keep the best member found so far, no pixel is the paper;
 // - the copies meet as at rest (each chain at srcView s of COPY_SCALES, its rows by COPY_ROWS): the first frame off w1
@@ -28,7 +33,7 @@ const { hold, grab, judge } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', '
 const { openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
 const HELD_X = [1.05, 1.25, 1.5, 1.75], WIDE = 4, DISC = 3;
 const COPY_SCALES = [60, 240], U0 = 0.015, JUMP = 24, JUMP_MAX = 0.15, BREAK = 40, BREAK_MAX = 0.1;
-const OFF = 3, FAR = 12, RHO = [1e-3, 1e4], N_RHO = 3000;
+const OFF = 3, FAR = 12, RHO = [1e-3, 1e4], N_RHO = 3000, COPY_M = 60, JUDGE_N = 1000, JUDGE_OVER = 0.002, JUDGE_TOL = 6;
 const S = (type, params = {}) => ({ type, params, on: true });
 const ROOT = (n, k = 0) => S('root', { n, cut: 180, k });
 const CHAINS = [['∛z then exp', [ROOT(3), S('exp')], 4], ['√z then sin', [ROOT(2), S('sin')], 6]];
@@ -68,8 +73,48 @@ const paperNear = (tag, w) => ev(`(() => {
   return { n, paper, paperColour: ph };
 })()`);
 
+// (the frame tag against every copy, the header's copyJudge: P the kept frame base at rest on w1, the chain's root of
+// degree n, step px apart)
+const copyJudge = (base, tag, n, step, st2) => ev(`(() => {
+  const K = window.__heldPx, P = K[${JSON.stringify(base)}], F = K[${JSON.stringify(tag)}], A = window.__heldAt;
+  const g = A[${JSON.stringify(tag)}].g, v = g.view, pv = A[${JSON.stringify(base)}].v, c = document.getElementById('canvasL');
+  if (!g || !g.key) return { n: 0, nokey: true, pass: false };
+  const W = c.width, Ht = c.height, dpr = W / g.w, C = (re, im) => ({ re, im });
+  const st2 = ${JSON.stringify(st2)}, ops = Inverse.homOps(Funcs.build(Object.assign({}, st2, { params: Object.assign(Funcs.defaults(st2.type), st2.params) })), g.u).ops;
+  const range = (D, x, y) => { let r = 0; for (let ch = 0; ch < 3; ch++) { let lo = 255, hi = 0; for (let b = -1; b <= 2; b++) for (let a = -1; a <= 2; a++) { const q = D[4 * ((y + b) * W + x + a) + ch]; lo = Math.min(lo, q); hi = Math.max(hi, q); } r = Math.max(r, hi - lo); } return r; };
+  const members = (w) => ops.reduceRight((us, o) => us.flatMap((u) => {
+    if (o.fam && o.fam.type === 'add') { const out = []; for (const b of o.fam.bases(u)) if (b && isFinite(b.re)) for (let m = -${COPY_M}; m <= ${COPY_M}; m++) out.push(C(b.re + m * o.fam.p.re, b.im + m * o.fam.p.im)); return out; }
+    return o.pre(u).map((q) => q.u).filter((q) => q && isFinite(q.re) && isFinite(q.im));
+  }), [w]);
+  let n = 0, over = 0, none = 0, max = 0;
+  for (let py = 4; py < Ht - 4; py += ${step}) for (let px = 4; px < W - 4; px += ${step}) {
+    const w = C(v.cx + (px + 0.5 - W / 2) / dpr / v.s, v.cy - (py + 0.5 - Ht / 2) / dpr / v.s);
+    const L = members(w).map((y) => { let z = y; for (let k = 1; k < ${n}; k++) z = C(z.re * y.re - z.im * y.im, z.re * y.im + z.im * y.re); const D = g.key(z); return { z, y, k: D, D, lam: null, cv: true }; }).filter((q) => isFinite(q.D));
+    if (!L.length) { none++; continue; }
+    const y = Inverse.order(L)[0].y;
+    const fx = ((y.re - pv.cx) * pv.s + g.w / 2) * dpr - 0.5, fy = (g.h / 2 - (y.im - pv.cy) * pv.s) * dpr - 0.5, qx = Math.floor(fx), qy = Math.floor(fy), ax = fx - qx, ay = fy - qy;
+    if (qx < 2 || qy < 2 || qx >= W - 3 || qy >= Ht - 3) { none++; continue; }
+    if (range(P, qx, qy) > 12 || range(F, px, py) > 12) continue;
+    const at = (x, yy, ch) => P[4 * (yy * W + x) + ch];
+    let m = 0;
+    for (let ch = 0; ch < 3; ch++) {
+      const col = (1 - ay) * ((1 - ax) * at(qx, qy, ch) + ax * at(qx + 1, qy, ch)) + ay * ((1 - ax) * at(qx, qy + 1, ch) + ax * at(qx + 1, qy + 1, ch));
+      m = Math.max(m, Math.abs(F[4 * (py * W + px) + ch] - col));
+    }
+    n++; max = Math.max(max, m); if (m > ${JUDGE_TOL}) over++;
+  }
+  return { n, none, max: Math.round(max), over: +(over / Math.max(1, n)).toFixed(5), pass: n >= ${JUDGE_N} && over / Math.max(1, n) <= ${JUDGE_OVER} };
+})()`);
+
 for (const [name, steps, step] of CHAINS) {
   await open(steps);
+  // (w1's parked frame at the glide's own view, for the judge against every copy: a front y lies near the pixel at small u,
+  // and the w1 plane's tiles crowd a wider frame's pixels into colour lines)
+  need(await ev("(__cmwSteps({ go: 1, now: true }), 1)"), 'w1 at rest');
+  await settled({ max: 120000, until: '!__cmwSteps().moving && __cmwSvX() === 1' });
+  ok(`${name}: w1's parked frame settles`, await grab('Q' + name), null);
+  need(await ev("(__cmwSteps({ go: 0, now: true }), 1)"), 'back to z');
+  await settled({ max: 120000, until: '!__cmwSteps().moving && __cmwSvX() === 0' });
   // (plane z's parked frame WIDE times wider than the glide's view: at small u a pixel's front point lies far past the view)
   need(await ev(`(__cmwSet('srcView', { cx: 0, cy: 0, s: ${60 / WIDE} }), 1)`), 'the wide view');
   await settled({ max: 60000, until: '!__cmwSteps().moving' });
@@ -87,6 +132,8 @@ for (const [name, steps, step] of CHAINS) {
     const j = info[at].judge = await judge('R' + name, 'M' + at, { step });
     await ev('delete window.__giMarks, 1');
     ok(`${at}: the colour is the exact picture's (judge passes)`, j.pass, j);
+    const cj = info[at].copies = await copyJudge('Q' + name, 'M' + at, steps[0].params.n, step, steps[1]);
+    ok(`${at}: the colour is the exact picture's over every copy (against w1's rest)`, cj.pass, cj);
     if (name === '∛z then exp' && x === 1.5) {
       const p = info[at].disc = await paperNear('M' + at, { re: u - 1 / u, im: 0 });
       const what = `no paper within ${DISC} px of the log pole (the best member found so far where a walk runs out)`;
@@ -148,12 +195,16 @@ for (const [name, steps] of CHAINS) for (const s of COPY_SCALES) {
   { const h = await hold(1 + U0); ok(`${at}: the thread is held at x ${1 + U0}`, h.ok, h); }
   ok(`${at}: the first frame off w1 settles`, await grab('F' + at), null);
   const jp = info[at + ' jump'] = await jump('W' + at, 'F' + at);
+  const cf = info[at + ' copies x ' + (1 + U0)] = await copyJudge('W' + at, 'F' + at, steps[0].params.n, 4, steps[1]);
+  ok(`${at}: x ${1 + U0} is the exact picture's over every copy (against w1's rest)`, cf.pass, cf);
   const what = `at most ${JUMP_MAX * 100} % of each half changes by more than ${JUMP} levels from w1's rest to x ${1 + U0}`;
   if (cr.jump.includes(s)) ok(`${at}: ${what}`, !!jp && jp.left <= JUMP_MAX && jp.right <= JUMP_MAX, jp);
   await ev('window.__svScrubUp(), 1');
-  if (!cr.seam) continue;
   { const h = await hold(1.5); ok(`${at}: the thread is held at x 1.5`, h.ok, h); }
   ok(`${at}: the frame at x 1.5 settles`, await grab('H' + at), null);
+  const ch = info[at + ' copies x 1.5'] = await copyJudge('W' + at, 'H' + at, steps[0].params.n, 4, steps[1]);
+  ok(`${at}: x 1.5 is the exact picture's over every copy (against w1's rest)`, ch.pass, ch);
+  if (!cr.seam) { await ev('window.__svScrubUp(), 1'); continue; }
   const br = info[at + ' seam'] = await breaks('H' + at);
   const seam = `at most ${BREAK_MAX * 100} % of the rows along the copies' seam break by more than ${BREAK} levels`;
   ok(`${at}: ${seam}`, !!br && br.rows >= 20 && br.share <= BREAK_MAX, br);
