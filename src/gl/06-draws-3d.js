@@ -1261,12 +1261,15 @@
         lvTailMark();
       } else if (hd.carried) {
         // (the carried frame's stand-in: the box's grid at the CPU's places and heights, the colour from the nodes' values; a triangle
-        // across a jump or over uLim or uStep is left out, and where the places fold the sheet key orders them, as landCarry's)
+        // across a jump or over uLim or uStep is left out as landCarry leaves it out)
         const LC = program('landCarryS'), sb = carryWait.src || box;
         if (LC) {
           use(LC);
           carryUniforms(LC, carryWait, sb, cur && cur.info);
-          discUniforms(LC, null); u4f(LC, 'uDup', 0, 0, 0, 0); u1i(LC, 'uRef', 0); u1i(LC, 'uRefOn', 0); keyUniforms(LC, carryWait.key || null); u1f(LC, 'uKeyEps', 1e-1); u1f(LC, 'uKeyTie', LAND_KEY_TIE); u1i(LC, 'uPeelOn', lay.on); u1i(LC, 'uPeelD', LAND_PEEL_UNIT);
+          discUniforms(LC, null); u4f(LC, 'uDup', 0, 0, 0, 0); u1i(LC, 'uRef', 0); u1i(LC, 'uRefOn', 0);
+          // (the sheet key orders the folded places as landCarry's does; keyUniforms set the 2D layer, the relief's is the pass's)
+          keyUniforms(LC, carryWait.key || null); u1f(LC, 'uKeyEps', 1e-1); u1f(LC, 'uKeyTie', LAND_KEY_TIE);
+          u1i(LC, 'uPeelOn', lay.on); u1i(LC, 'uPeelD', LAND_PEEL_UNIT);
           gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, hd.tex3);
           gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1));
           info.standIn = true; info.carried = true; info.carryStand = true;
