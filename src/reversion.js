@@ -102,12 +102,19 @@ const Reversion = (() => {
     return out;
   }
 
+  // |(x, y)| as √(x² + y²): Math.hypot's scaling against overflow costs several times more, and a prune takes millions of
+  // moduli (#2794). A modulus past 1e154 squares to Infinity, and a bound of enclose's that takes it is Infinity or NaN,
+  // which canHold answers true. One under 1.5e-154 squares to a subnormal or 0: r and sum are then short by under 1.5e-154
+  // times rx^j or ax^k, which a nonzero coefficient's term (Γ's tables hold none under 8e-29 but a cancellation's residue)
+  // outweighs by far, as canHold's 4ε₃₂ margins do. Γ's tables, the worker's one map, keep their moduli between 1e-29 and
+  // 1e108. drift's few bounds keep Math.hypot (enclose's md)
+  const mod = (x, y) => Math.sqrt(x * x + y * y);
   // the disc {cr, ci, r} that holds Σ a_k x^k for every x with |x − (xr, xi)| ≤ rx, mag, a bound of the shifted terms'
   // moduli there, and sum, Σ |a_k| (|x₀| + rx)^k, a bound of the unshifted terms' moduli (the GPU's Horner sums those): the
   // series shifted to the disc's centre (b_j = Σ_k C(k, j) a_k x₀^(k−j), by repeated synthetic division), its value within
-  // Σ_{j≥1} |b_j| rx^j of b_0
+  // Σ_{j≥1} |b_j| rx^j of b_0; md takes the moduli (mod in a prune, Math.hypot in drift, whose bounds are few)
   const ENC_R = new Float64Array(64), ENC_I = new Float64Array(64);
-  function enclose(a, xr, xi, rx) {
+  function enclose(a, xr, xi, rx, md) {
     const K = a.length, br = ENC_R, bi = ENC_I;
     for (let k = 0; k < K; k++) { br[k] = a[k].re; bi[k] = a[k].im; }
     for (let i = 0; i < K; i++) for (let k = K - 2; k >= i; k--) {
@@ -115,11 +122,11 @@ const Reversion = (() => {
       br[k] += tr; bi[k] += ti;
     }
     let r = 0, p = 1;
-    for (let j = 1; j < K; j++) { p *= rx; r += Math.hypot(br[j], bi[j]) * p; }
-    const ax = Math.hypot(xr, xi) + rx;
+    for (let j = 1; j < K; j++) { p *= rx; r += md(br[j], bi[j]) * p; }
+    const ax = md(xr, xi) + rx;
     let sum = 0;
-    for (let k = K - 1; k >= 0; k--) sum = sum * ax + Math.hypot(a[k].re, a[k].im);
-    return { cr: br[0], ci: bi[0], r, mag: Math.hypot(br[0], bi[0]) + r, sum };
+    for (let k = K - 1; k >= 0; k--) sum = sum * ax + md(a[k].re, a[k].im);
+    return { cr: br[0], ci: bi[0], r, mag: md(br[0], bi[0]) + r, sum };
   }
   // whether cell c's series can put a preimage in its box (widened by its tolerance, as solve's and the GPU's test) for a
   // value v in box b: false only where it cannot, for all of them. b is held in a disc, its x (v − v_c, √(v − v_c) of
@@ -127,19 +134,20 @@ const Reversion = (() => {
   // and the cell's box widened by the rounding of the series' sum (the GPU's Horner of K terms over the unshifted series,
   // within 2Kε₃₂ of enclose's sum, taken twice) and of the box itself
   function canHold(c, b) {
-    const qr = (b.x0 + b.x1) / 2, qi = (b.y0 + b.y1) / 2, rq = Math.hypot(b.x1 - b.x0, b.y1 - b.y0) / 2;
-    const vm = Math.hypot(qr, qi) + rq, dv = 4 * EPS32 * (vm + CX.abs(c.vc));
+    const qr = (b.x0 + b.x1) / 2, qi = (b.y0 + b.y1) / 2, rq = mod(b.x1 - b.x0, b.y1 - b.y0) / 2;
+    const vm = mod(qr, qi) + rq, dv = 4 * EPS32 * (vm + CX.abs(c.vc));
     let E;
     if (c.pole) {
       const q2 = qr * qr + qi * qi - rq * rq;
       if (!(q2 > 0)) return true;
       const xr = qr / q2, xi = -qi / q2, rx = rq / q2;
-      E = enclose(c.a, xr, xi, rx + 8 * EPS32 * (Math.hypot(xr, xi) + rx));
-    } else if (c.crit) E = enclose(c.a, 0, 0, Math.sqrt(Math.hypot(qr - c.vc.re, qi - c.vc.im) + rq + dv) * (1 + 4 * EPS32));
-    else E = enclose(c.a, qr - c.vc.re, qi - c.vc.im, rq + dv);
+      E = enclose(c.a, xr, xi, rx + 8 * EPS32 * (mod(xr, xi) + rx), mod);
+    } else if (c.crit) E = enclose(c.a, 0, 0, Math.sqrt(mod(qr - c.vc.re, qi - c.vc.im) + rq + dv) * (1 + 4 * EPS32), mod);
+    else E = enclose(c.a, qr - c.vc.re, qi - c.vc.im, rq + dv, mod);
     if (!Number.isFinite(E.r) || !Number.isFinite(E.mag) || !Number.isFinite(E.sum)) return true;
     const bx = c.box, m = c.e + EPS32 * Math.max(64 * E.mag, 4 * c.a.length * E.sum) + 4 * EPS32 * Math.max(Math.abs(bx.x0), Math.abs(bx.x1), Math.abs(bx.y0), Math.abs(bx.y1), 1);
     const dx = Math.max(bx.x0 - m - E.cr, 0, E.cr - bx.x1 - m), dy = Math.max(bx.y0 - m - E.ci, 0, E.ci - bx.y1 - m);
+    // (Math.hypot here: a distance that squared to Infinity would drop a cell that can hold)
     return Math.hypot(dx, dy) <= E.r * (1 + 1e-9);
   }
   // the index's leaves pruned by canHold, top down (nodes: the BUCKETS² buckets over V, then their parts), each leaf that
@@ -181,7 +189,7 @@ const Reversion = (() => {
     const tol = typeof o.tol === 'function' ? o.tol : () => o.tol || 1e-4 * size;
     const counter = { n: 0 };
     const crit = o.critical || criticalPoints(df, S, counter), poles = (o.poles || []).filter((q) => inBox(q, S, size));
-    const cells = [], failedAt = [], stats = { cells: 0, puiseux: 0, pole: 0, dropped: 0, failed: 0, evals: 0, ms: 0 };
+    const cells = [], failedAt = [], stats = { cells: 0, puiseux: 0, pole: 0, dropped: 0, failed: 0, evals: 0, ms: 0, maxErr: 0 };
     // f at the n points (xr[i], xi[i]) into (vr, vi): by fInto at once, or point by point
     const NB = Math.max(CHECK.length, 2 * K + 8), xr = new Float64Array(NB), xi = new Float64Array(NB), vr = new Float64Array(NB), vi = new Float64Array(NB);
     const fMany = (n) => {
@@ -300,6 +308,16 @@ const Reversion = (() => {
       const s = CX.sqrt(C(dr, di));
       return Math.min(dist(c.a, s.re, s.im, p.z), dist(c.a, -s.re, -s.im, p.z));
     };
+    // whether cell c's series is within tl of every check point, its largest error kept as a share of tl (stats.maxErr: the
+    // table's largest checked error over its tolerance, 1 where a cell sits at it): the zoom a table in use serves past its
+    // cover while its successor is built (GlideRev's revStaleZoom) follows from it
+    const within = (c, pts, tl) => {
+      let m = 0;
+      for (const p of pts) m = Math.max(m, off(c, p));
+      if (!(m <= tl)) return false;
+      stats.maxErr = Math.max(stats.maxErr, tl > 0 ? m / tl : 0);
+      return true;
+    };
     // (the series' last two terms at the disc's edge: within a quarter of the tolerance where the samples' circle lies
     // inside the branch's disc of convergence; past it the coefficients do not fall off and the cell is split)
     const tail = (a, rho) => CX.abs(a[K - 1]) * Math.pow(rho, K - 1) + CX.abs(a[K - 2]) * Math.pow(rho, K - 2);
@@ -331,7 +349,7 @@ const Reversion = (() => {
         const a = pp.length ? fitPole(pq, 1.15 * far + 0.2 * h) : null;
         const c = a && { vc: C(0, 0), rho, box, a, pole: true };
         const tl = tol(zc);
-        if (c && tail(a, rho) <= tl / 4 && pp.every((p) => off(c, p) <= tl)) { c.e = tl; cells.push(c); stats.pole++; return; }
+        if (c && tail(a, rho) <= tl / 4 && within(c, pp, tl)) { c.e = tl; cells.push(c); stats.pole++; return; }
         if (h > hmin) { split(); return; }
         stats.failed++; failedAt.push([zc.re, zc.im, h]); return;
       }
@@ -344,7 +362,7 @@ const Reversion = (() => {
         const far = Math.max(...CHECK.map(([u, w]) => CX.abs(CX.sub(C(zc.re + u * h, zc.im + w * h), cz))));
         const a = fitCrit(cz, v0, 1.15 * far + 0.2 * h);
         const c = a && { vc: v0, rho, box, a, crit: true };
-        if (c && tail(a, Math.sqrt(rho)) <= tl / 4 && pts.every((p) => off(c, p) <= tl)) { c.e = tl; c.ib = ib; cells.push(c); stats.puiseux++; return; }
+        if (c && tail(a, Math.sqrt(rho)) <= tl / 4 && within(c, pts, tl)) { c.e = tl; c.ib = ib; cells.push(c); stats.puiseux++; return; }
         if (h > hmin) { split(); return; }
         stats.failed++; failedAt.push([zc.re, zc.im, h]); return;
       }
@@ -352,7 +370,7 @@ const Reversion = (() => {
       const rho = COVER * Math.max(...pts.map((p) => CX.abs(CX.sub(p.v, vc))));
       const a = fit(zc, vc, h);
       const c = a && { vc, rho, box, a, crit: false };
-      if (c && tail(a, rho) <= tl / 4 && pts.every((p) => off(c, p) <= tl)) { c.e = tl; c.ib = ib; cells.push(c); return; }
+      if (c && tail(a, rho) <= tl / 4 && within(c, pts, tl)) { c.e = tl; c.ib = ib; cells.push(c); return; }
       if (h > hmin) { split(); return; }
       stats.failed++; failedAt.push([zc.re, zc.im, h]);
     };
@@ -500,7 +518,7 @@ const Reversion = (() => {
       const b = a.map((c) => CX.scale(c, -A.gamma)), a1 = a.slice(1).map((c, j) => CX.scale(c, j + 1));
       b[0] = CX.add(b[0], CX.sub(CX.add(CX.mul(A.alpha, vc), A.beta), A.delta));
       b[1] = CX.add(b[1], A.alpha);
-      const D = enclose(b, xr, xi, A.rq), X = enclose(a1, xr, xi, A.rq), m = Math.hypot(X.cr, X.ci), q2 = m * m - X.r * X.r;
+      const D = enclose(b, xr, xi, A.rq, Math.hypot), X = enclose(a1, xr, xi, A.rq, Math.hypot), m = Math.hypot(X.cr, X.ci), q2 = m * m - X.r * X.r;
       if (!(m > X.r) || !Number.isFinite(D.r)) return null;
       // (1 / x′ over its disc: the disc of centre conj(c) / (|c|² − r²) and radius r / (|c|² − r²))
       const gc = CX.sub(CX.mul(g, C(X.cr / q2, -X.ci / q2)), C(1, 0));

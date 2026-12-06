@@ -87,7 +87,7 @@ const SUITES = {
   // (one language a run; its pages: the test page without MathJax and with the vendored one)
   'raw_tex_cmd.js': RAW_TEX,
   // (the NEWT ops' bit-for-bit readback, two runs of its places so that each shard is about 10 minutes of the daemon's 30 (#2678): the series' own
-  // four places cost as much as the other 17; CMW_NEWT_AB_PART is a regex of the 'scene@x' records a run takes (the run's env overwrites the
+  // four places cost as much as the other 18; CMW_NEWT_AB_PART is a regex of the 'scene@x' records a run takes (the run's env overwrites the
   // caller's, so CMW_NEWT_AB_ONLY, the caller's narrowing, stays theirs and applies on top), the second the complement of the first so that a
   // scene added later is in a run; ci/browser_shards.js puts the runs in newt-ab and newt-ab-2; ci/newt_ab.js runs both in one go, the suite
   // adding each run's records to the file it writes)
@@ -95,6 +95,7 @@ const SUITES = {
   'newt_member0_cmd.js': { pages: ['glsl-inverse-test.html'] },
   'newt_poly_order_cmd.js': { pages: ['glsl-inverse-test.html'] },
   'glsl_zoom_closed_cmd.js': { pages: ['glsl-inverse-test.html'] },
+  'glsl_exp_small_cmd.js': { pages: ['glsl-inverse-test.html'] },
   'series_limit_cmd.js': { pages: ['glsl-inverse-test.html'] },
   'export_tex_cmd.js': { pages: ['mj', 'test-mj.html'] },   // (#529: the figure's own text)
   'steps_land_footprint_fig_cmd.js': { pages: ['mj', 'test-mj.html'] },
@@ -177,6 +178,19 @@ const SOFTWARE = {
     (d) => d && d.id === 'sphere' && d.holes === 2 && d.mark === false)],
   'tour_auto_cmd.js': [s(/^done: the spotlight steps aside/, 'a 200-ms fade looked at 400 ms after the task, before its frames: quiet, and presses reach the app',
     (d) => d && d.quiet === true && d.hit === true)],
+  // (typed at 450 ms per character with links landing 400 ms late: a machine that cannot keep the pace pauses as long
+  // as the commit's wait, which commits a prefix with one prestart more; and the glide 2 s after the last keystroke is
+  // measured against the fast path's glide on the same machine, the control)
+  'typed_links_cmd.js': [
+    s(/^slow path, .* typed( at \d+ ms per character: at most \d+ links|: only the plane drawn links per keystroke)/, 'a pause in the typing reached the commit\'s wait (the machine could not keep the pace), which commits that prefix with one prestart more',
+      (d) => d && d.quiet === true && d.gap >= d.commitMs),
+    s(/^slow path: \d+ ms after the last keystroke, the glide's programs of the typed formula are all started$|^slow path: the glide \d+ ms after the last keystroke finds its programs linked/, 'the control did not hold: the fast path\'s glide did not have its programs linked 2 s after the last keystroke, or a typing could not keep the pace',
+      (d) => d && d.control && d.control.ok === false),
+    s(/^slow path, z\^3-2z\+1 typed: leaving the field by a focus change alone starts the prestart within \d+ ms$/, 'a pause in the typing reached the commit\'s wait (the machine could not keep the pace), so the prestart began before the focus change',
+      (d) => d && d.gap >= d.commitMs),
+    s(/^slow path: that glide runs to its plane and draws its frames$/, 'the fast path\'s glide did not reach its plane either, within the same wait',
+      (d) => d && d.fastRan === false),
+  ],
 };
 
 const KNOWN = {

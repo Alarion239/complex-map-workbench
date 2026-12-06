@@ -5,7 +5,7 @@
    "clock": 50,
    "reps": 2,
    "places": 4,
-   "made": "084049bcf3fffcd66ff0bbab355335a2362a60d8",
+   "made": "54cc8e82d97d3d588161e77e99cb77380915b913",
    "scenes": {
     "poly": {
      "frames": 144,
@@ -27,7 +27,7 @@
       "layerDraw": 0.9167,
       "layerDrop": 0.1111,
       "layerKeep": 0.1111,
-      "packShapes": 0.9444,
+      "packShapes": 5.25,
       "reptPendingTake": 0.9722,
       "scissored": 0.9722
      },
@@ -47,7 +47,7 @@
      "verts": 32244.25,
      "mpx": 2.364,
      "full": 3.8611,
-     "uni": 15.9722,
+     "uni": 16.3056,
      "pass": {
       "begin": 0.9444,
       "blit": 0.9444,
@@ -56,7 +56,7 @@
       "drawLines": 0.9444,
       "layerDraw": 0.9167,
       "layerKeep": 0.1111,
-      "packShapes": 0.9444,
+      "packShapes": 2.7222,
       "reptPendingTake": 0.9444,
       "scissored": 0.9444
      },
@@ -74,7 +74,7 @@
      "verts": 664169.5139,
      "mpx": 3.6983,
      "full": 5.8889,
-     "uni": 29.5556,
+     "uni": 30,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -85,7 +85,7 @@
       "layerDraw": 0.9167,
       "layerDrop": 0.1111,
       "layerKeep": 0.1111,
-      "packShapes": 0.9444,
+      "packShapes": 3.8333,
       "reptPendingTake": 0.9722,
       "scissored": 0.9722
      },
@@ -103,7 +103,7 @@
      "verts": 664166.5972,
      "mpx": 3.1047,
      "full": 4.9167,
-     "uni": 29.1528,
+     "uni": 29.6111,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -134,19 +134,20 @@
      "draws": 13.6111,
      "draws50": 14,
      "verts": 62862.2778,
-     "mpx": 5.5422,
-     "full": 8.875,
-     "uni": 164.3333,
+     "mpx": 6.0987,
+     "full": 9.8472,
+     "uni": 144.75,
      "pass": {
+      "bandWalkHas": 0.9722,
       "begin": 0.9722,
       "blit": 0.9722,
       "drawColorPlot": 0.1667,
       "drawInverse.colour": 0.9722,
-      "drawInverse.edge": 5.8333,
+      "drawInverse.edge": 4.8611,
       "drawLines": 1.9444,
       "layerDraw": 0.9306,
       "layerKeep": 0.1667,
-      "packShapes": 0.9722,
+      "packShapes": 4.8333,
       "reptPendingTake": 0.9722,
       "scissored": 0.9722
      },
@@ -160,12 +161,12 @@
     },
     "land": {
      "frames": 144,
-     "draws": 28.0833,
+     "draws": 27.0903,
      "draws50": 20,
-     "verts": 1298037.9861,
-     "mpx": 16.8236,
-     "full": 26.2222,
-     "uni": 58.8194,
+     "verts": 1072786.2639,
+     "mpx": 7.8198,
+     "full": 11.7292,
+     "uni": 56.5278,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -173,14 +174,73 @@
       "drawLandscape": 0.9722,
       "fitDist": 0.9722,
       "landGeom": 0.9722,
-      "onReady": 0.5,
-      "prestartLand": 0.0208,
-      "prestartModes": 0.0139,
+      "onReady": 0.5417,
+      "prestartLand": 0.0139,
+      "prestartModes": 0.0278,
       "reptPendingTake": 0.9722,
-      "warmBarStep": 0.4861
+      "warmBarStep": 0.5208
      },
      "passDraws": {
-      "drawLandscape": 28.0833
+      "drawLandscape": 27.0903
+     }
+    },
+    "gamma": {
+     "frames": 72,
+     "draws": 10.3889,
+     "draws50": 10,
+     "verts": 1787658.3611,
+     "mpx": 5.282,
+     "full": 7.9722,
+     "uni": 34.25,
+     "pass": {
+      "begin": 0.9444,
+      "blit": 0.9444,
+      "carryLayers": 0.9444,
+      "carryPrep": 3,
+      "drawColorPlot": 0.1111,
+      "layerDraw": 0.9167,
+      "layerKeep": 0.1111,
+      "packShapes": 2.7222,
+      "reptPendingTake": 0.9444,
+      "scissored": 0.9444,
+      "setSkip": 0.2222
+     },
+     "passDraws": {
+      "carryLayers": 6.9444,
+      "carryPrep": 2.4167,
+      "drawColorPlot": 0.1111,
+      "layerDraw": 0.9167
+     }
+    },
+    "zeta": {
+     "frames": 144,
+     "draws": 6.0556,
+     "draws50": 2,
+     "verts": 600097.7639,
+     "mpx": 3.2222,
+     "full": 5.0694,
+     "uni": 27.7361,
+     "pass": {
+      "bareMs": 0.0278,
+      "begin": 0.9722,
+      "blit": 0.9722,
+      "carryLayers": 0.3889,
+      "carryPrep": 1.5,
+      "drawColorPlot": 0.25,
+      "drawInverse.colour": 0.5556,
+      "layerDraw": 0.875,
+      "layerDrop": 0.1111,
+      "layerKeep": 0.2222,
+      "packShapes": 7.7222,
+      "reptPendingTake": 0.9722,
+      "scissored": 0.9722
+     },
+     "passDraws": {
+      "carryLayers": 3.3889,
+      "carryPrep": 0.9861,
+      "drawColorPlot": 0.25,
+      "drawInverse.colour": 0.5556,
+      "layerDraw": 0.875
      }
     }
    },
@@ -302,6 +362,35 @@
      ],
      "why": "a glide frame's outline drawn in the pieces its image needs (outlineM): a frame whose M differs from the last sends uP and uRtSz again (#2972, #2901 cut 3)",
      "made": "084049bcf3fffcd66ff0bbab355335a2362a60d8"
+    },
+    {
+     "keys": [
+      "pull full",
+      "pull mpx"
+     ],
+     "why": "#2953: a kept walk is one full-frame pass into the target, then the band drawn from it by a full-frame composite (texelFetch and three clamps); the stroke that walked twice now walks once",
+     "made": "566fe218514b87648da20f4921b5d625d57758fb"
+    },
+    {
+     "keys": [
+      "land full",
+      "land draws",
+      "land verts",
+      "land mpx",
+      "land uni",
+      "land passDraws.drawLandscape"
+     ],
+     "why": "#3001 (#3035): a glide whose places repeat and whose heights do not draws its first period copies with the inner far ring (reach 2|P|, up to 256 points a side), which covers the outer ring by the stencil: the land glide frames at u under 0.44",
+     "made": "e097e88a1306b8278209cbbdaaf7bab19fda0a65"
+    },
+    {
+     "keys": [
+      "rat uni",
+      "def uni",
+      "defin uni"
+     ],
+     "why": "#3055 (rat): its glide's middle frame, at the end of the first part, now draws with that part's warmed-up ROOTPOW program instead of linking the unwarmed IPOW program, which set fewer uniforms (24 more calls over rat's 72 frames). #2994 (def, defin): the AFF stop bound's periodic singular terms (uIxStopPer, #2987) change with the glide's preparation: 64 and 66 uniform calls over def's and defin's 144 frames; they let def's colour pass stop early (9.9 -> 6.2 ms on Metal)",
+     "made": "bb1f928524019dc7e09477372f84b6467337e0c4"
     }
    ],
    "setup": [

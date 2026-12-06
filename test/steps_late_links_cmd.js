@@ -75,6 +75,7 @@ const names = exampleNames();
 // ms a link reads not complete; the waits (ms) for a page, for the chain's programs, for a glide's frame, for a play to
 // its end and for the parked plane
 const LINK_MS = 2500, READY_MS = 60000, WARM_MS = 120000, FRAME_MS = 120000, PLAY_MS = 120000, PARKED_MS = 60000;
+const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'lib', 'late_links_kit.js'));
 // where a hold's ring may start at most (a share of the full ring)
 const RING_START_MAX = 0.5;
 // the longest a hold's ring may stand full (animation frames): a frame or two (the full ring is painted before ▶ is given back)
@@ -140,7 +141,7 @@ const recorded = async () => {
   const got = await ev('(() => { const s = window.__llHeld; s.count = false; return { ticks: s.ticks, drawn: s.drawn, idle: s.idle, withTime: s.withTime, xs: s.xs, x: __cmwSvX() }; })()');
   return { wait, got };
 };
-const inj = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${LINK_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') });
+const inj = await installLateLinks(send, LINK_MS);
 try {
   await view(1440, 900, false, false);
   logs(true);
@@ -357,7 +358,7 @@ try {
   // - a glide from plane 2 to plane 0 (the motion the other way): it waits for each glide's programs, its thread never
   //   going back, and reaches plane 0
   {
-    const slow = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${SECOND_LINK_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') });
+    const slow = await installLateLinks(send, SECOND_LINK_MS);
     const chain = async (ns) => {
       await example(ns, POLE_EX, 'all');
       await ev("__cmwAddStep('custom', { expr: 'z^4+z', cut: 180 }, 1), 1");
@@ -451,7 +452,7 @@ try {
   // stall finds no clock running), so while the links are pending the thread stays on plane 0, the live region never says
   // "Stopped at", and the play begins, with the chain ready, only once its links have landed, and reaches plane 2
   {
-    const slow = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${GATE_LINK_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') });
+    const slow = await installLateLinks(send, GATE_LINK_MS);
     try {
       await go(`${BASE}/test.html?ns=llw${Date.now()}&lang=en&view=steps`);
       await settled({ max: READY_MS, until: loaded });
@@ -522,7 +523,8 @@ try {
     // waits })
     const landing = async (open, until = '!!window.__llLand.own && GLR.pendingLinks === 0') => {
       await open();
-      await ev("__cmwSet('sheets', false), __cmwSteps({ bare: true, scope: 'in' }), __cmwSteps({ T: 0 }), 1");
+      // (the warm-up off: it would link plane 1's own programs at rest, as Play's landing, before › is pressed)
+      await ev("__cmwSet('sheets', false), __cmwSteps({ bare: true, scope: 'in', warmInv: false }), __cmwSteps({ T: 0 }), 1");
       await settled({ max: WARM_MS, until: '__cmwSteps().ready.ready && __cmwSteps().x === 0' });
       await ev(`__cmwSteps({ park: ${GLIDE_U} }), 1`);
       const e0 = await settled({ only: true, max: FRAME_MS, until: `(() => { const g = __cmwSteps().glide; return !!g && g.u === ${GLIDE_U} && g.path === 'inverse'; })()` });
@@ -580,7 +582,7 @@ try {
     await ev(`(() => {
       const s = window.__llCz = { ids: [], done: false };
       const tick = () => {
-        for (const p of GLR.pending()) if (/^inv\\|.*\\|carry(staged)?(cz)?[|:]/.test(p.id) && !s.ids.includes(p.id)) s.ids.push(p.id);
+        for (const p of GLR.pending()) if (/^inv\\|.*\\|carry(staged|whole)?(cz)?[|:]/.test(p.id) && !s.ids.includes(p.id)) s.ids.push(p.id);
         if (!s.done) requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
@@ -590,7 +592,7 @@ try {
     await ev('__cmwSteps({ go: 1 }), 1');
     const c1 = await settled({ only: true, max: PLAY_MS, until: "(() => { const q = __cmwSteps(), r = q.rest; return q.x === 1 && !q.anim && GLR.pendingLinks === 0 && !!r && r.a === 1 && r.path === 'inverse' && !r.end; })()" });
     const ids = await ev('(() => { const s = window.__llCz; s.done = true; return s.ids; })()');
-    const plain = ids.filter((id) => !/\|carry(staged)?cz[|:]/.test(id));
+    const plain = ids.filter((id) => !/\|carry(staged|whole)?cz[|:]/.test(id));
     ok(`${POLE_EX} in the Cauchy style, colour plane 0, › pressed: the carried colour's programs the glides' warm-up at rest asks for, the glide waits on and plane 1 at rest asks for are its Cauchy variants`, c0.ok && c1.ok && ids.length > 0 && plain.length === 0, { ids, plain, waits: { c0, c1 } });
     info.cauchyCarry = { ids: ids.length, plain };
   }

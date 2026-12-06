@@ -1390,8 +1390,8 @@
         () => `<span class="rln">${rk(vin, fmtCxHtml(z, 4, zTol))}</span>` + wl(4),
         () => `<span class="rln">${rk(vin, fmtCxHtml(z, 3, zTol))}</span>` + wl(3),
       ];
-      // (a line fits when its text, measured to the fraction of a pixel, does: scrollWidth rounds, and a line 0.4 px too
-      // long was cut with an ellipsis at 1366 px)
+      // (a line fits when its text, measured to the fraction of a pixel, does: scrollWidth rounds, so a line 0.4 px too
+      // long would pass that test and be cut with an ellipsis)
       const fits = (c) => { const rg = document.createRange(); rg.selectNodeContents(c); return rg.getBoundingClientRect().width <= c.getBoundingClientRect().width + 0.01; };
       for (let i = 0; i < forms.length; i++) {
         lr.innerHTML = forms[i]();

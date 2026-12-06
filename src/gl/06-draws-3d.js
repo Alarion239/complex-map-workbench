@@ -26,7 +26,7 @@
       return [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14], m[3] * x + m[7] * y + m[11] * z + m[15]];
     },
   };
-  function camera(cam, pw, ph) {
+  function camera(cam, pw, ph, nearOf) {
     const D = Math.PI / 180;
     cam = Object.assign({ yaw: -38 * D, pitch: 30 * D, dist: 8, tx: 0, ty: 0, tz: 0, fov: 28 * D }, cam);
     const eye = [
@@ -35,7 +35,7 @@
       cam.tz + cam.dist * Math.sin(cam.pitch),
     ];
     const V = M4.lookAt(eye, [cam.tx, cam.ty, cam.tz], [0, 0, 1]);
-    const Pm = M4.persp(cam.fov || 28 * Math.PI / 180, pw / ph, Math.max(0.02, cam.dist * 0.02), cam.dist * 30);
+    const Pm = M4.persp(cam.fov || 28 * Math.PI / 180, pw / ph, Math.max(0.02, nearOf ? nearOf(eye, cam.dist) : cam.dist * 0.02), cam.dist * 30);
     return { MVP: M4.mul(Pm, V), eye };
   }
   // The unit sphere's outline (its limb) seen from the eye, as a polygon of toPt's points (toPt maps a point of space to a place in
@@ -147,18 +147,9 @@
   function cutModeOf(info, map) {
     if (!info || !Array.isArray(info.cutKinds)) return 0;
     const m = map || {}, mode = m.mode || 0, t = +m.t || 0;
-    const base = m.base || 0, a = m.a || 0, b = m.b || 0, hi = m.hi || 0, post = m.post || 0;
-    // (as the chain applies step k: 0 not, 1 in full, 2 its path at t; cxs0_how, MAP)
-    const how = (k) => {
-      if (mode === 0) return k > a && k <= b ? 1 : 0;
-      if (mode === 2) return k > base && k <= b ? 1 : 0;
-      if (mode === 1) { if (k > base && k < hi) return 1; if (k === hi) return 2; }
-      else if (mode === 3) { if (k > base && k <= a) return 1; if (k > a && k <= b) return 2; }
-      return post > b && k > b && k <= post ? 1 : 0;
-    };
     let other = false, cut = false;
     for (const c of info.cutKinds) {
-      const hw = how(c.k);
+      const hw = stepHow(c.k, m);
       if (!hw) continue;
       const kind = hw === 2 ? (t <= 0 ? 'none' : t >= 1 ? c.f : c.h) : c.f;
       if (kind === 'deriv') { if (cut) other = true; continue; }
@@ -261,13 +252,13 @@
   // the carry c's height can cut (cutModeOf over its stages (s, hT] in the chain info of the program drawing it), where Re F
   // and Im F step; none otherwise, as at rest: a height without a cut is continuous, and its steep walls are drawn
   const carryStep = (mode, H, info, c) => (mode >= 2 && cutModeOf(info, { mode: 0, a: c.s, b: c.hT == null ? c.T : c.hT }) !== 0 ? 0.3 * H : 3e38);
-  const carryReady = (map) => !!(program('landCarryTF', map) && program('landCarryNrm') && program('landCarry', map));
+  const carryReady = (map) => !!(carryHProg(map) && carryNrmProg() && program('landCarry', map));
   // (polar [x, y, r0, r1]: a patch about a pole (CARRY_Z), into the textures of o, else the box's grid into o when
   // given (another sheet's copy, landCopies), else into landC); jump: the jump rule its normals' pass flags edges by
   // (LAND_CARRY_NRM_VS: the frame's, or CARRY_NO_JUMP)
   function carryHeights(st, N, mode, H, mu, aspect, polar, o, jump) {
-    const c = st.carry, b = st.box, sb = c.src || b, bytes = N * N * 16;
-    const P1 = program('landCarryTF', c.map), P2 = program('landCarryNrm');
+    const c = st.carry, b = st.box, sb = c.src || b;
+    const P1 = carryHProg(c.map), P2 = carryNrmProg();
     if (!o && (!landC || landC.N !== N)) {
       if (landC) { for (const t of [landC.tex1, landC.tex2]) gl.deleteTexture(t); rfFree(landC); freeScratch(landC); }
       landC = { N, tex1: floatTex(), tex2: floatTex() };
@@ -281,7 +272,7 @@
     heightUniforms(P1, mode, mu, H);
     const h1 = c.hT == null ? c.T : c.hT;
     u1i(P1, 'uGs', c.s); u1i(P1, 'uGt', h1);
-    runTF(P1, empty(), gl.POINTS, N * N, 0, bytes, out.tex1, N, N, gl.RGBA32F, gl.RGBA);
+    carryGridPass(P1, out.tex1, N);
     use(P2);
     u1i(P2, 'uN', N);
     u4f(P2, 'uBox', b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
@@ -290,7 +281,7 @@
     u1f(P2, 'uJump', jump.J); u1f(P2, 'uJumpW', jump.w);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, out.tex1);
     gl.activeTexture(gl.TEXTURE15);
-    runTF(P2, empty(), gl.POINTS, N * N, 0, bytes, out.tex2, N, N, gl.RGBA32F, gl.RGBA);
+    carryGridPass(P2, out.tex2, N);
     return out;
   }
   // the carried All sheets' places, bound to unit 11 (uCP) for the sheets' draw and run every frame, as the places
@@ -836,6 +827,8 @@
   }
   function drawLandscape(st) {
     if (!ok) return null;
+    // (the Landscape's warm-up may start from now on, landWarmOk; a side chain's draw is not the user's view)
+    if (!sideMode) landDrawn = true;
     // TEST-HOOK (dropped from the published page by build.py)
     // (walls tests) api._lw.motion: the frame is drawn on the moving path (its levels, budget and list) while
     // the scene stands still, as the motion part measures it
@@ -846,10 +839,10 @@
     // (at rest), drawn first, whether or not plane s's own surface (st.map) has programs or heights to draw; else plane s's own surface
     const carryWait = st.carry && !carryReady(st.carry.map) ? st.carry : null;
     if (carryWait) st = Object.assign({}, st, { carry: null });
-    const { MVP, eye } = camera(st.cam, fw, fh);
-    const box = st.box;
+    const box = st.box, geom = landGeom(box, st.scale);
+    const { MVP, eye } = camera(st.cam, fw, fh, (e, d) => landNear(e, d, geom));
     const BW = box.x1 - box.x0, BH = box.y1 - box.y0;
-    const { aspect, H, floorZ, Mx } = landGeom(box, st.scale);
+    const { aspect, H, floorZ, Mx } = geom;
     const modeName = st.heightMode || 'log';
     const mode = { log: 0, abs: 1, re: 2, im: 3, reLin: 4, imLin: 5, reKnee: 6, imKnee: 7 }[modeName] ?? 0;
     const mu = st.mu > 0 ? st.mu : 1;
@@ -905,11 +898,13 @@
     // (walls tests) api._lw: { noRef: the refinement off, minPx: its smallest triangle in px; farN: the carry's far rings
     // at these points a side, [inner, outer], for a reference frame (test/steps_land_chord_cmd.js); noJump: no jump rule
     // (J 0): the carried grids keep their triangles across a jump; noCarryRf: a still carried frame is not refined; farDepth:
-    // the far rings by depth alone, without the stencil, and noAlone: without their second pass (steps_land_chord_cmd) }
+    // the far rings by depth alone, without the stencil, and noAlone: without their second pass (steps_land_chord_cmd);
+    // farX: each far ring at this many times its own points a side (steps_land_far_copies_cmd) }
     Object.assign(dbg, api._lw || {});
     // TEST-HOOK
-    // (the carry's far rings' points a side: CARRY_FAR_N, or a test's reference counts)
-    const farN = (k) => (dbg.farN && dbg.farN[k]) || CARRY_FAR_N[k];
+    // (the carry's far ring k's points a side: CARRY_FAR_N, or its own (polar p's fifth entry: svLandCoverRing); a test's
+    // reference counts, or a multiple of those)
+    const farN = (k, p) => (dbg.farN && dbg.farN[k]) || (dbg.farX || 1) * ((p && p[4]) || CARRY_FAR_N[k]);
     // (the jump rule's floor: CARRY_JUMP_PX css px at the fitted scale, in plane units of the block; a test's noJump: none)
     carryJump = { J: dbg.noJump ? 0 : CARRY_JUMP_J, w: (CARRY_JUMP_PX / pxW0) * (BW / (2 * aspect[0])) };
     // At rest (and in figures, films and exports) the scale is the camera's at the block's nearest point, when that is
@@ -944,7 +939,7 @@
       pp.push({ polar, N: polar[4] || CARRY_POLE_N, o: carryHeights(st, polar[4] || CARRY_POLE_N, mode, H, mu, aspect, polar, o, carryJump) });
     }
     // (the far patches, the last: their own textures)
-    if (st.carry && !hs && hd) for (const [k, polar] of (st.carry.far || []).slice(0, CARRY_FAR_N.length).entries()) farPatches.push({ polar, N: farN(k), o: carryHeights(st, farN(k), mode, H, mu, aspect, polar, landPP[CARRY_POLES + k] || (landPP[CARRY_POLES + k] = {}), carryJump) });
+    if (st.carry && !hs && hd) for (const [k, polar] of (st.carry.far || []).slice(0, CARRY_FAR_N.length).entries()) farPatches.push({ polar, N: farN(k, polar), o: carryHeights(st, farN(k, polar), mode, H, mu, aspect, polar, landPP[CARRY_POLES + k] || (landPP[CARRY_POLES + k] = {}), carryJump) });
     // (a still carried frame's grids refined, carryRefineFrame; else on the screen the carried refinement goes)
     if (st.carry && !hs && hd) info.carriedRf = carryRefineFrame(st, rf, hd, farPatches, pp, { N, mode, H, mu, aspect, box, off: !!dbg.noCarryRf });
     else if (!st.full && !st.card) carryRfDrop();
@@ -1032,7 +1027,7 @@
     const sheetPatches = [];
     if (st.carry && hs) {
       const polar = (st.carry.polar || []).slice(0, CARRY_POLES), far = (st.carry.far || []).slice(0, CARRY_FAR_N.length);
-      [...polar.map((p) => [p, p[4] || CARRY_POLE_N]), ...far.map((p, k) => [p, farN(k)])].forEach(([p, n], i) => {
+      [...polar.map((p) => [p, p[4] || CARRY_POLE_N]), ...far.map((p, k) => [p, farN(k, p)])].forEach(([p, n], i) => {
         const h = sheetPatchHeights(st, sp, p, n, i, mode, H, mu, aspect);
         const cp = h ? carryPlaces(st, h.N, p, h.slot, { sp, tileC: h.tileC }) : CP_NONE;
         if (cp !== CP_NONE) sheetPatches.push(Object.assign(h, { far: i >= polar.length, cps: cp === CP_SHEETS ? 1 : 0 }));
@@ -1097,7 +1092,7 @@
           drawRefined(base ? {} : p.o);
         };
         // (one surface, its patches in the stencil's order: stencilPatches; far, its far rings' draw)
-        const patched = (cells, ps, fs, f, u, far) => stencilPatches(marked, Pc, drawPatch, cells, ps, fs, f, u, far);
+        const patched = (cells, ps, fs, f, u, far) => stencilPatches(marked, Pc, drawPatch, cells, ps, fs, f, u, far, lay.s > 0);
         // (the other sheets' copies first (st.carry.copies: {draw, band, seam}, draw running its function with the GPU's
         // chain on that sheet's combo, then putting the chain back): each its own heights over the box's grid, placed and
         // coloured on its sheet, with the patches the principal surface has, at the same points of plane s, each on the
@@ -1114,7 +1109,9 @@
         // fills the slit the surfaces leave along the cut's image, and where it meets them there, on their steep walls, its
         // finer triangles about the turned cut would come out in front at a copy's offset and draw a translucent band down
         // the cut. A copy's patches lie the patches' offset behind its cells, at COPY_PATCH of the principal surface's
-        // points a side)
+        // points a side. In a pass of the relief's layers (lay.s above 0) its patches and its seams lie at its cells'
+        // offset, inside LAND_PEEL's margin, so where they lie in the principal surface's place they are one layer with it
+        // as its cells are (#2225, #2747): their own offsets, past the margin, would peel them into a layer of their own)
         // A copy's alpha: one draws it opaque before the principal surface. Under one it is drawn after the
         // principal surface and its patches: first every such copy's depth alone, then each one's colour blended over
         // what is drawn, with LEQUAL and a stencil that takes one blend a pixel, so a pixel shows the nearest translucent
@@ -1135,7 +1132,7 @@
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, h.o.tex1);
           gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, h.o.tex2);
           u1i(Pc, 'uN', h.o.N);
-          const k = band ? 2 : 1, of = k * COPY_OFF[0], ou = k * COPY_OFF[1], pf = of + 2 * po + 2 * lay.s, pu = ou + 8 * po;
+          const lay1 = lay.s > 0, k = band && !lay1 ? 2 : 1, of = k * COPY_OFF[0], ou = k * COPY_OFF[1], pf = lay1 ? of : of + 2 * po, pu = lay1 ? ou : ou + 8 * po;
           const cells = () => gl.drawArrays(gl.TRIANGLES, 0, 6 * (h.o.N - 1) * (h.o.N - 1));
           const surface = () => copySurface(pass, patched, drawPatch, cells, h, pf, pu);
           gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(of, ou);
@@ -1170,7 +1167,7 @@
         }
         info.copyAlpha = copies.length ? Math.min(...copies.map((cp) => (cp.alpha == null ? 1 : cp.alpha))) : null;
         info.refine = null;
-        info.carried = true; info.patches = pp.length; info.patchN = CARRY_POLE_N; info.far = farPatches.map((p) => Object.assign([...p.polar, p.N], { dup: p.polar.dup || null, walls: p.polar.walls || null, alone: !!p.polar.alone })); info.step = carryStep(mode, H, Pc.ch.info, st.carry); info.jump = Object.assign({}, carryJump);
+        info.carried = true; info.patches = pp.length; info.patchN = CARRY_POLE_N; info.far = farPatches.map((p) => Object.assign([...p.polar.slice(0, 4), p.N], { dup: p.polar.dup || null, walls: p.polar.walls || null, alone: !!p.polar.alone })); info.step = carryStep(mode, H, Pc.ch.info, st.carry); info.jump = Object.assign({}, carryJump);
       }
       if (Lp) {
         use(Lp, st.map);
@@ -1233,7 +1230,7 @@
           u1i(Lp, 'uPatch', 0); u1i(Lp, 'uN', hd.N); polarUniforms(Lp, null, false); u1i(Lp, 'uCPS', cpBox === CP_SHEETS ? 1 : 0);
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, hd.tex1);
           gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, landCP[0]);
-          info.patches = sheetPatches.filter((p) => !p.far).length; info.patchN = CARRY_POLE_N; info.far = sheetPatches.filter((p) => p.far).map((p) => Object.assign([...p.polar, p.N], { alone: !!p.polar.alone }));
+          info.patches = sheetPatches.filter((p) => !p.far).length; info.patchN = CARRY_POLE_N; info.far = sheetPatches.filter((p) => p.far).map((p) => Object.assign([...p.polar.slice(0, 4), p.N], { alone: !!p.polar.alone }));
         }
         const cellPx = rf ? rf.pxW * 2 * Math.max(aspect[0], aspect[1]) / (hd.N - 1) : 0;
         if (LB) {

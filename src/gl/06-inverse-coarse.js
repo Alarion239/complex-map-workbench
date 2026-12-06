@@ -45,3 +45,77 @@
     coarseOf = { fw: w, fh: h, hw, hh };
     invCoarse++;
   }
+  // ---- one walk for two looks of a shape's band (drawInverse's st.dist) ----
+  // st.dist {keep}: the pass walks once into the float target distTex (uEdgeOnly 2: each pixel's nearest boundary and deepest fill),
+  // draws its own band from it (uCoarse 3) and keeps it with the walk it came from (distOf, until the frame's end); st.dist {use}: a
+  // later draw of the same walk (the same shape, plane, view, size, plan objects and look's opacities, and a glide's ties: tieW,
+  // tieRot) draws its band from that target alone, and any other walks its band itself. So do a dashed band (its line on or off by
+  // each candidate's arc), a scissored, half-size, saturating, REPT or globe draw, and a renderer that cannot draw into a float
+  // target (rtOK, the target's completeness; GLR.setBandWalkTarget(false) as if it could not, for tests). The target is on texture
+  // unit 6 only for its own draw (distDone unbinds it: a NEWT program samples unit 6 too). The target is RG32F, 8 bytes a pixel of
+  // the frame: a half float would round a distance near the band by up to 1/256 px, a level of the band's coverage. A pixel with
+  // a rough candidate (#2898: its band and fill in their own bucket) holds the kept walk's own look instead, marked negative
+  // (02-glsl-inverse.js, uEdgeOnly 2); a use walks it (uCoarse 4). distKeeps, distUses: the draws each way (tests)
+  let distTex = null, distFbo = null, distW = 0, distH = 0, distOf = null, distKeeps = 0, distUses = 0, distOK = true, distOn = true;
+  // -> the target's framebuffer at w x h, or null when it is not complete
+  function distTarget(w, h) {
+    if (!distFbo || distW !== w || distH !== h) {
+      if (distTex) gl.deleteTexture(distTex);
+      if (distFbo) gl.deleteFramebuffer(distFbo);
+      distW = w; distH = h; distOf = null;
+      distTex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, distTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG32F, w, h, 0, gl.RG, gl.FLOAT, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      distFbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, distFbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, distTex, 0);
+      distOK = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, null);
+    }
+    return distOK && distOn ? distFbo : null;
+  }
+  // the target freed (GLR.bandWalkFree: the pane resized, the steps view off the plane), or forgotten with its context (del false); the
+  // next kept walk makes it again
+  function distFree(del = true) {
+    if (del && distTex) gl.deleteTexture(distTex);
+    if (del && distFbo) gl.deleteFramebuffer(distFbo);
+    distTex = distFbo = distOf = null; distW = distH = 0; distOK = true;
+  }
+  // the walk a band of draw st is drawn from, to compare a kept one with
+  const distSig = (st, rec, fw, fh) => [st.shape, rec.stage, st.view.cx, st.view.cy, st.view.s, st.dpr, fw, fh, st.map, st.plan, st.prep, st.inv, st.carry && st.carry.s, st.nr, st.grow, st.look && st.look.alpha, st.look && st.look.alphaOwn, st.tieW || 0, st.tieRot ? st.tieRot.join() : ''];
+  // whether draw st (GLR.drawInverse's) would find the walk kept as its own: GLR.bandWalkHas, so a band that would not draws its mask first
+  const distHas = (st) => { const rec = pack && pack.recs.get(st.shapeId ?? (st.shape && st.shape.id)); return !!(rec && distOf) && distSig(st, rec, fw, fh).every((x, i) => x === distOf[i]); };
+  // before draw st's pass (program P, uniforms set, at uVp vp): its walk into distTex when it keeps one, and the band from distTex
+  // (uCoarse 3 for its own band, 4 for another look, which walks the pixels the keep marked) when it has one of its walk
+  // -> whether the pass draws from distTex
+  function distPass(P, st, rec, fw, fh, vp) {
+    const sig = distSig(st, rec, fw, fh);
+    if (st.dist.keep) {
+      const fb = gl.getParameter(gl.FRAMEBUFFER_BINDING), view = gl.getParameter(gl.VIEWPORT), mask = gl.getParameter(gl.COLOR_WRITEMASK), blend = gl.isEnabled(gl.BLEND);
+      const target = distTarget(fw, fh);
+      if (!target) { gl.bindFramebuffer(gl.FRAMEBUFFER, fb); distOf = null; return false; }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+      gl.viewport(0, 0, fw, fh); gl.colorMask(true, true, true, true); gl.disable(gl.BLEND);
+      u4f(P, 'uVp', 0, 0, fw, fh); u1i(P, 'uEdgeOnly', 2);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(...view); gl.colorMask(...mask); if (blend) gl.enable(gl.BLEND);
+      u4f(P, 'uVp', ...vp); u1i(P, 'uEdgeOnly', 1);
+      distOf = sig; distKeeps++;
+    } else if (!distOf || sig.some((x, i) => x !== distOf[i])) return false;
+    else distUses++;
+    u1i(P, 'uCoarse', st.dist.keep ? 3 : 4); u1i(P, 'uCoarseM', 6);
+    gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, distTex);
+    return true;
+  }
+  // the kept walk's target read back (tests): its pixels marked (a rough candidate's: negative) and all of them
+  function distMarked() {
+    if (!distTex || !distOK) return null;
+    const px = new Float32Array(distW * distH * 4), fb = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, distFbo); gl.readPixels(0, 0, distW, distH, gl.RGBA, gl.FLOAT, px); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    let n = 0;
+    for (let i = 0; i < px.length; i += 4) if (px[i] < 0) n++;
+    return { marked: n, px: distW * distH };
+  }
+  // after a pass that drew from the target (distPass true): unit 6 free again
+  function distDone() { gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, null); }
