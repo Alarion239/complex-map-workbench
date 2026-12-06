@@ -6,7 +6,7 @@
 //   asked for, svPreLeft(true)) and the left pane's frame is drawn (carry_kit's DRAWN), until the idle job has ended
 //   (__cmwSvIdle().busy false: no grid is left to make ahead, svPreLeft()), at most IDLE_MS:
 //   - the idle job ends, and made grids ahead in the window (GLR.carryReserve with svPreAhead on the stack, at each
-//     grid's mesh built; control: the window is one in which the old code asked for frames);
+//     grid's mesh built; control: the window holds grids made ahead, each of which could ask for a frame);
 //   - no left frame (an animation frame for the app's frame loop, a callback named frame) is asked for with svPreAhead
 //     on the stack while the gauge reads ready. When it does not, a grid the frame shown asked for (svPreWant) is still
 //     being made, and asks for its frame when done.
