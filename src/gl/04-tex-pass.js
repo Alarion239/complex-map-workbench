@@ -81,13 +81,13 @@
       gl.activeTexture(unit0);
     }
     // TEST-HOOK (dropped from the published page by build.py)
-    // (test/steps_rt_pts_cmd.js) api._mcWords = []: each evaluation's program, L, instances and an FNV-1a hash of its
-    // points' float32 words (x, y of the first P * n texels), read back
+    // (test/steps_rt_pts_cmd.js) api._mcWords = []: each evaluation's program, L, instances, an FNV-1a hash of its
+    // points' float32 words (x, y of the first P * n texels), read back, and its entry: a scratch one (tmpEntry) or not
     if (api._mcWords) {
       const n = tpl.P * res.n, f = lwRead(tex, W, Math.ceil(n / W)), u = f && new Uint32Array(f.buffer);
       let h = 0x811c9dc5;
       for (let i = 0; u && i < n; i++) for (let c = 0; c < 2; c++) h = Math.imul(h ^ u[4 * i + c], 16777619) >>> 0;
-      api._mcWords.push({ prog: P.name, L, n: res.n, h: u ? h : null });
+      api._mcWords.push({ prog: P.name, L, n: res.n, h: u ? h : null, via: res.tmp && [...res.tmp.values()].some((t) => t.tex === tex) ? 'tmp' : 'tf' });
     }
     // TEST-HOOK
   }
@@ -118,7 +118,7 @@
       const n = per * res.n, f = lwRead(tex, W, Math.ceil(n / W)), u = f && new Uint32Array(f.buffer);
       let h = 0x811c9dc5;
       for (let i = 0; u && i < 4 * n; i++) h = Math.imul(h ^ u[i], 16777619) >>> 0;
-      api._mcWords.push({ prog: P.name, L: 'fill', n: res.n, h: u ? h : null });
+      api._mcWords.push({ prog: P.name, L: 'fill', n: res.n, h: u ? h : null, via: 'fill' });
     }
     // TEST-HOOK
   }
