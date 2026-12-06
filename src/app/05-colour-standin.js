@@ -313,14 +313,22 @@
     for (const x of shapes) {
       if (x.polar) continue;
       const r = svCarryGPU(x), smd = r ? smFor(x, r, 'SV', 'flat', end, pane, 0, true, map) : null, res = smd && smd.e ? smRes(smd.e) : null;
-      if (!res) return false;
-      pre.push({ e: smd.e, res });
+      // (a preimage grid whose SphereMesh is not built yet is left out: the whole plane's mesh draws the frame as it did before the
+      // grid was made, and the grid joins it once its mesh and points are there)
+      if (!res) { if (x.pre) continue; return false; }
+      pre.push({ x, e: smd.e, res });
     }
-    const m = pre.length;
-    if (!(m > 0 && pre.every((d) => carriedW(d.e, T, preZ, map)) && pre.every((d) => carriedPos(d.e, map, preZ, lim, moving)))) return false;
+    // (the points of each mesh, one job at a time, and its positions: a preimage grid's not done yet are left out like its mesh)
+    const drawn = [];
+    for (const d of pre) {
+      if (carriedW(d.e, T, preZ, map) && carriedPos(d.e, map, preZ, lim, moving)) drawn.push(d);
+      else if (!d.x.pre) return false;
+    }
+    const m = drawn.length;
+    if (!m) return false;
     const was = svMaskOn() ? GLR.writeMask(true, true) : null;
     try {
-      return carryResolved(() => pre.every((d, i) => GLR.drawPreMapped(d.res, { map, view: pane.view, dpr: pane.dpr, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry: Object.assign({}, carry, { w: true }), key, depth: m === 1 ? 'only' : i === 0 ? 'first' : i === m - 1 ? 'last' : 'mid', preZ, posed: true })), ties);
+      return carryResolved(() => drawn.every((d, i) => GLR.drawPreMapped(d.res, { map, view: pane.view, dpr: pane.dpr, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry: Object.assign({}, carry, { w: true }), key, depth: m === 1 ? 'only' : i === 0 ? 'first' : i === m - 1 ? 'last' : 'mid', preZ, posed: true })), ties);
     } finally { if (was) GLR.writeMask(was[0], was[1]); }
   }
   // job j's G at source point z, an evaluation: [ln |G| * PRE_ARG, arg G * PRE_ARG, G's real and imaginary parts]; on a
