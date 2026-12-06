@@ -179,17 +179,22 @@ for (const [name, { held: MID, path: PATH, state }] of Object.entries(CHAINS)) {
   ok(`${name}: at rest after glides drawn at half resolution, the frame at rest is the same (pixel for pixel)`, !!ra.cmp && ra.cmp.max === 0, ra);
   // ---- the guard's log on a live glide whose floor drops mid-way: each reading's level is the one its frame is drawn at ----
   // (the app's readings, the clock real: a chain's cost of 1 ms over the render-ahead line of 0.5 ms, with no wait for frames ahead
-  // so the glide plays live: the floor is half resolution from its first frame; once two readings are in, the line goes to 1e9
-  // and the floor drops the level on a reading's frame; the next reading is read at the level the one before left)
+  // so the glide plays live: the floor is half resolution from its first frame; once the first reading is in, the line goes to
+  // 1e9 and the floor drops the level on a later reading's frame; the next reading is read at the level the one before left.
+  // The glide at the slowest speed, and the log read once it holds a reading that dropped and one after it, not when the glide
+  // ends: a slow machine draws few frames a glide, and one that ended first read no drop (#3168). The glide then ends at once)
+  const speed0 = await ev('__cmwSteps().speed');
   await ev('__cmwSteps({ half: null, halfMs: null, clock: 0, go: 0, now: true }); 1');
   await settled({ max: 60000, until: '!__cmwSteps().moving' });
+  await choose('#svStrip .sv-speed', 'slower');
   await ev('__cmwSteps({ ahead: { cost: 1, ms: 0.5, waitMs: 0 }, halfLog: true }); __cmwSteps({ go: 1 }); 1');
-  await settled({ max: 60000, until: '(h => !!h && !!h.log && h.log.length >= 2)(__cmwSteps().half)' });
+  await settled({ max: 60000, until: '(h => !!h && !!h.log && h.log.length >= 1)(__cmwSteps().half)' });
   await ev('__cmwSteps({ ahead: { ms: 1e9 } }); 1');
-  await settled({ max: 60000, until: '!__cmwSteps().moving' });
+  await settled({ max: 60000, until: '(h => !!h && !!h.log && h.log.findIndex((r) => r.lv === 1 && r.level === 0) >= 0 && h.log.findIndex((r) => r.lv === 1 && r.level === 0) < h.log.length - 1)(__cmwSteps().half) || !__cmwSteps().moving' });
   const fl = info[name + ' floor log'] = (await half()).log || [];
   await ev('__cmwSteps({ ahead: { ms: null, waitMs: null }, halfLog: false, go: 0, now: true }); 1');
   await settled({ max: 60000, until: '!__cmwSteps().moving' });
+  await choose('#svStrip .sv-speed', speed0);
   const chained = fl.every((r, i) => i === 0 || r.lv === fl[i - 1].level), dropped = fl.some((r) => r.lv === 1 && r.level === 0);
   ok(`${name}: the guard's log on a live glide: the level the floor dropped is in the reading of the frame it dropped on (each reading read at the level the one before left)`, fl.length >= 3 && fl[0].lv === 1 && dropped && chained, fl);
 }
