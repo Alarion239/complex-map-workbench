@@ -46,6 +46,7 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 // frame's {calls of fn, drew (those that returned true), pending (GLR.frameStatus())} into 'blank', 'gpu' or another
 // name. -> {list, runs}: the verdicts (null when the record did not end) and their runs, [verdict, count] each
 const REC_AFTER = 8, REC_MS = 30000;
+const HOLD_MS = 2500;   // (a glide frame held on after the stand-in first coloured the pane, ms: the idle job's grids come in meanwhile)
 const releaseFrames = async (fn, verdict) => {
   await ev(`(() => { window.__lsFr = null;
     const orig = GLR.${fn}, verdict = ${verdict}, f = { calls: 0, drew: 0 }, fr = [], t1 = performance.now();
@@ -282,6 +283,15 @@ for (const [T, inf, tie, inside] of [[0, false, false], [1, false, false], [1, t
   // the second is at opacity 1, where the stand-in resolves the tie alone)
   // (the layers' program is made ahead by the page's idle job, as the stand-in starts no compile of its own: the wait ends on a
   // frame drawn through the layers)
+  // (the pane's frames from the park on, while the links are held: the share of the pane in a colour at each frame, as hueOf reads it;
+  // once one frame has colour (the stand-in, at least `share`), a later one with less is blank: the stand-in went away
+  // before the release)
+  await ev(`(() => { const cv = document.getElementById('canvasL'), h = window.__lsHold = { first: 0, blank: 0, frames: 0, blankAt: [], stop: false }, t0 = performance.now(), min = ${share};
+    const hueOf = () => { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let n = 0, t = 0; for (let i = 0; i < d.length; i += 4 * 37) { t++; if (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 40) n++; } return n / t; };
+    const tick = () => { if (h.stop) return; const v = hueOf(), t = performance.now() - t0; h.frames++;
+      if (v >= min) { if (!h.first) h.first = performance.now(); } else if (h.first && h.blankAt.length < 40) { h.blank++; h.blankAt.push([Math.round(t), +v.toFixed(3)]); }
+      requestAnimationFrame(() => setTimeout(tick, 0)); };
+    requestAnimationFrame(() => setTimeout(tick, 0)); return 1; })()`);
   await ev(`${tie === 1 ? '' : "__cmwSet('alpha', 1), "}__cmwSteps({ park: 1.5 }), 1`);
   const parked = await settled({ only: true, max: 30000, until: `(() => { const s = __cmwSteps(); return Math.abs(s.x - 1.5) < 1e-9 && s.T === ${T} && s.moving; })()` });
   const Pg = await K.paneOf(), ptsG = K.grid(Pg, 16, 10);
@@ -305,6 +315,12 @@ for (const [T, inf, tie, inside] of [[0, false, false], [1, false, false], [1, t
     ok('the stand-in\'s CPU map (cpuAt): no value where the map gives none or throws, its value otherwise', at.none.nan && at.thrown.nan && at.id.re === 0.5 && at.id.im === 0.25, at);
   }
   ok(`the glide frame at x = 1.5, colour plane ${what}, its programs held: the pane is in colour (the frame pending)`, shortG || (parked.ok && gWait.ok && gi.hue > share && gi.pending === true), gi);
+  // (the frame held on: once the stand-in has coloured the pane, no frame before the release is blank. The idle job builds the
+  // preimage grids meanwhile (svPreAhead), each a mesh of its own that the stand-in needs a SphereMesh and a carried job for)
+  const holdW = await settled({ only: true, max: 20000, until: `(() => { const h = window.__lsHold; return !!h && h.first > 0 && performance.now() - h.first >= ${HOLD_MS}; })()` });
+  const held = await ev('(() => { const h = window.__lsHold; h.stop = true; return { blank: h.blank, frames: h.frames, blankAt: h.blankAt, first: h.first > 0 }; })()');
+  info[tag + 'Held'] = held;
+  ok(`the glide frame at x = 1.5, colour plane ${what}, its programs held: no frame is blank once the stand-in has coloured the pane (${HOLD_MS / 1000} s on)`, shortG || (holdW.ok && held.first && held.blank === 0), held);
   const gAfter = await releaseFrames('drawPreMapped', "(f) => (f.pending && !f.drew ? 'blank' : f.pending ? 'stand-in' : 'gpu')");
   info[tag + 'After'] = gAfter.list ? gAfter.runs : null;
   ok(`the glide frame, colour plane ${what}, after the release: no frame pending with nothing drawn`, shortG || (!!gAfter.list && !gAfter.list.includes('blank')), info[tag + 'After']);
