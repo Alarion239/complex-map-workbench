@@ -13,7 +13,8 @@
 // line 1.25 px wide whose anti-aliased edge reaches the NEAR px a ridge is looked for in);
 // a row is a ridge when the brightest pixel within NEAR px of it along the normal is brighter (the mean of R, G and B) than
 // both sides by more than RIDGE levels (eyes' measure on #3190):
-// - the frame has both copies: the glide's record has 2 sheets;
+// - the frame has both copies: the glide's record has 2 sheets, and at most the share BLANK_MAX of the pixels kept so far
+//   (rows and no-value ones) has a no-value side (a copy missing along the seam does not pass as a skip);
 // - at most RIDGE_MAX ridges;
 // - control: at least MIN_ROWS rows.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
@@ -24,6 +25,7 @@ const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what
 const { hold, grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const { openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
 const HELD_X = 1.5, SCALES = [15, 60, 240], CUT = 90, OFF = 3.5, NEAR = 1.5, RIDGE = 18, RIDGE_MAX = 0, MIN_ROWS = 20;
+const BLANK_MAX = 0.1;
 const RHO = [1e-3, 1e4], N_RHO = 4000, FAR = 12, EDGE_PX = 3, SECTORS = 12, NO_VALUE = [252, 253, 253];
 const S = (type, params = {}) => ({ type, params, on: true });
 const STEPS = [S('root', { n: 2, cut: CUT, k: 0 }), S('exp')];
@@ -96,6 +98,7 @@ for (const s of SCALES) {
   ok(`${at}: the frame settles`, await grab('M' + at), null);
   const r = info[at] = await ridges('M' + at);
   ok(`${at}: the frame draws both of √'s sheets`, !!r && r.sheets >= 2, r);
+  ok(`${at}: at most ${BLANK_MAX * 100} % of the seam's pixels have a no-value side`, !!r && r.blanks <= BLANK_MAX * (r.rows + r.blanks), r);
   ok(`${at}: control: at least ${MIN_ROWS} rows along the cut's image`, !!r && r.rows >= MIN_ROWS, r);
   const ridge = `the brightest pixel within ${NEAR} px more than ${RIDGE} levels over both sides ${OFF} px off`;
   ok(`${at}: at most ${RIDGE_MAX} pale ridges along the copies' seam (${ridge})`, !!r && r.ridges <= RIDGE_MAX, r);
