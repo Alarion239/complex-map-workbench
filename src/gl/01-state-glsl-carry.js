@@ -118,17 +118,19 @@ ${key ? '  vec2 sa = vPk;\n' + PRE_KEY : ''}  o = vec4(0.0);
   // of the W x H RG32F target, row by row, is the point TF_REGION_VS's point pass writes there (TF_EMIT: template point
   // i % uP of instance i / uP), its triangle's corners (aAB, aC) from the mesh's texture (two RGBA32F texels an instance,
   // uRtW wide, as the target: meshTexOf) and its template point from the template's (uTpl), mapped by the same arithmetic: the same
-  // places as the point pass (bit for bit on llvmpipe). A pixel past the uCount points writes 0
+  // places as the point pass (bit for bit on llvmpipe). A pixel past the mesh's points is never read, as a point pass's
+  // texel past its count; one whose instance the mesh's texture does not hold writes 0
   const TF_REGION_FS = `
-uniform highp sampler2D uMesh; uniform highp sampler2D uTpl; uniform int uP; uniform int uRtW; uniform int uCount;
+uniform highp sampler2D uMesh; uniform highp sampler2D uTpl; uniform int uP; uniform int uRtW;
 vec4 aAB; vec2 aC;
 ${SRC}
 ${BARY}
 out vec4 o;
 void main() {
   int i = int(gl_FragCoord.y) * uRtW + int(gl_FragCoord.x);
-  if (i >= uCount) { o = vec4(0.0); return; }
   int n = i / uP, j = i - n * uP, m = 2 * n;
+  ivec2 sz = textureSize(uMesh, 0);
+  if (m + 1 >= sz.x * sz.y) { o = vec4(0.0); return; }
   aAB = texelFetch(uMesh, ivec2(m % uRtW, m / uRtW), 0);
   aC = texelFetch(uMesh, ivec2((m + 1) % uRtW, (m + 1) / uRtW), 0).xy;
   o = vec4(mapPoint(srcOf(bary(texelFetch(uTpl, ivec2(j, 0), 0).xy))), 0.0, 1.0);

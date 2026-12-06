@@ -72,7 +72,7 @@
       if (alloc) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG32F, W, H, 0, gl.RG, gl.FLOAT, null);
       for (const [u, t] of [[SAMPLER_UNITS.uMesh, mt.tex], [SAMPLER_UNITS.uTpl, tt]]) { gl.activeTexture(gl.TEXTURE0 + u); bound.push([u, gl.getParameter(gl.TEXTURE_BINDING_2D)]); gl.bindTexture(gl.TEXTURE_2D, t); }
       intoTex(tex, W, H, null, () => {
-        u1i(P, 'uP', tpl.P); u1i(P, 'uRtW', W); u1i(P, 'uCount', tpl.P * res.n);
+        u1i(P, 'uP', tpl.P); u1i(P, 'uRtW', W);
         gl.bindVertexArray(empty());
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.bindVertexArray(null);
