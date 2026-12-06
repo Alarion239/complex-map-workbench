@@ -110,3 +110,16 @@
     }
     return null;
   }
+  // An All-at-once span's carry (svBetween's g, g.all) keyed as the Plane keys the span's frame: where its places fold,
+  // the point in front is the one the inverse pass fronts at u (invSpanPath's prepared key: its window, radius and
+  // points, Inverse.keySing over the span's plan at its steps' times, or svSheetKeySpanAt's through a Newton op), which
+  // is plane a's key at u = 0 and plane b's at u = 1, so the frame meets the planes at rest at both ends. A span with no
+  // inverse plan keeps svLandCarry's key, plane b's (svSheetKey), as the Plane's carried meshes key it (mode 3). Any other
+  // carry, or one with no key, is returned as it is
+  function svLandSpanKeyed(g, carry) {
+    if (!g.all || !carry.key) return carry;
+    const span = svSpanPaths(g), h = invSpanPath(SV_ALL, 0, g.a, g.b, g.u, g.stepT, (q) => svSheetKeySpanAt(span, g.b, g.u, q));
+    const p = h && h.path === 'inverse' && h.prep;
+    if (p) carry.key = { win: p.win, R: p.R, rs: p.rs, sing: p.sing, per: p.per };
+    return carry;
+  }

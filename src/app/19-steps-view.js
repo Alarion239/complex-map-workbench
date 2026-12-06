@@ -566,16 +566,19 @@
     const g = svBetween();
     if (!g.all && (g.u <= SV_REST_U || g.a === g.b)) { render3D(pane, svLandCarryNow()); return true; }
     const carry = svLandCarryNow();
-    // (onto a plane b coloured by its own variable: the other sheets' copies of the carried surface, svGlideSheets, as
-    // the Plane's glide draws them; not with All sheets, whose surfaces are the carry's own, nor under Inside regions,
-    // where plane b shows the principal sheet's image of the regions)
-    const sheets = !g.all && !S.sheets && !carry.plain && !isDeriv(g.b) && svColoured(g.b) && !svMaskOn() && SV.glideSheets !== 1 ? svGlideSheets(g.a, g.b, carry.s) : [];
+    // (onto a plane b coloured by its own variable: the other sheets' copies of the carried surface, svGlideSheets, as the
+    // Plane's glide draws them, a step's or an All-at-once span's (the combos of every multivalued step it crosses); not
+    // with All sheets, whose surfaces are the carry's own, nor under Inside regions, where plane b shows the principal
+    // sheet's image of the regions)
+    const sheets = !S.sheets && !carry.plain && !isDeriv(g.b) && svColoured(g.b) && !svMaskOn() && SV.glideSheets !== 1 ? svGlideSheets(g.a, g.b, carry.s) : [];
     // (the seams first: drawLandscape draws the opaque copies in this order, then the principal surface over them, then
     // the translucent ones. band: the cut's angle when a seam may draw a band about it alone (svSeamCut), else null;
     // seam: a seam, its cuts turned. alpha: the copies and seams fade in, none at plane a and whole from u = SV_FADE_END,
     // so the frame leaves plane a as parked and has plane b's sheets before it parks; the principal sheet's seam (the
-    // first) is its own surface and stays opaque. SV.glideFade: a test's fixed alpha)
-    const band = svSeamCut(g.b, carry.s), seams = sheets.length && SV.glideSeams !== 0 ? svGlideSeams(g.a, g.b, carry.s) : [];
+    // first) is its own surface and stays opaque. An All-at-once span draws no seams: its cut on the carry's source plane
+    // is a curve, which no band (svSeamCut) fits, and a seam over the whole box draws another sheet past its turned cut
+    // (#3234), so the slit along the cut's image stays. SV.glideFade: a test's fixed alpha)
+    const band = svSeamCut(g.b, carry.s), seams = sheets.length && !g.all && SV.glideSeams !== 0 ? svGlideSeams(g.a, g.b, carry.s) : [];
     const fade = SV.glideFade != null ? SV.glideFade : smoothstep(0, SV_FADE_END, g.u);
     carry.copies = [...seams.map((v, n) => ({ draw: (f) => svOnSheets(v, f), band, seam: true, alpha: n ? fade : 1 })), ...sheets.map((v) => ({ draw: (f) => svOnSheets(v, f), band: null, seam: false, alpha: fade }))];
     render3D(pane, carry);
@@ -585,7 +588,7 @@
   function svLandCarryNow() {
     const g = svBetween();
     if (!g.all && (g.u <= SV_REST_U || g.a === g.b)) return svLandRest(g.near);
-    return svLandCarry((s) => svGlideMap(g, s), g.a, g.b, g.u);
+    return svLandSpanKeyed(g, svLandCarry((s) => svGlideMap(g, s), g.a, g.b, g.u));
   }
   // The carried grid's patches for GLR.drawLandscape (CARRY_Z), [x, y, r0, r1] each, from a ten-thousandth of a cell of
   // the box's N x N grid to eight cells: one about each pole of the carry's map (from plane s) in plane s's carried box
