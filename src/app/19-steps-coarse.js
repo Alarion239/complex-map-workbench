@@ -1,14 +1,15 @@
   // ---------------- the band of a region pulled back, drawn by a coarse mask and a pass over the pixels it reaches ----------------
   // A pulled-back region's band (svStagedLayer, and the strokes of the plane the glide reaches) is one full-size inverse pass per
   // region: the pass walks the tiling's inverse chain at every pixel, though the band is a few pixels wide. Drawn at a fraction of the
-  // size (GLR.drawInverse's coarse 'make': SV_COARSE_K times smaller each way, the band widened by SV_COARSE_PX full px (its width in coarse px) so that any pixel
+  // size (GLR.drawInverse's coarse 'make': SV_COARSE_K times smaller each way, the band widened by a few full px (svCoarseBand; its width in coarse px) so that any pixel
   // of the full-size band is within reach of a texel that has it) it says where the band can be, and the pass at full size ('use')
   // walks only those pixels: elsewhere it is the region's fill from the coarse draw, so the band keeps the rest picture's
   // sharpness. A program whose half-size pipeline is not built yet draws the band whole, and is warmed at a quiet moment
   // (scheduleWarm); SV.coarse false (a test hook's) draws every band whole
-  const SV_COARSE_K = 4, SV_COARSE_PX = 8;
-  // whether the bands of pane's frame are drawn by the mask: not in a half-resolution pane (svHalfPane's), which is small already
-  const svCoarseOn = (pane) => SV.coarse !== false && !pane.half;
+  const SV_COARSE_K = 4, SV_COARSE_PX = 4;
+  // whether the bands of pane's frame are drawn by the mask (a half-resolution pane's too, svHalfPane's: its bands are
+  // walked at its own size)
+  const svCoarseOn = () => SV.coarse !== false;
   // A region of the plane a glide reaches is banded twice a frame by the inverse pass, by the same walk: the pulled-back layer's band
   // (svStagedLayer, at 1 - u) and its stroke, which the outline pass draws later over everything before it (svOutlines, at u, in
   // S.shapes order). The layer's band keeps its walk (GLR.drawInverse's st.dist: each pixel's nearest boundary and deepest fill, under a
@@ -33,8 +34,13 @@
     if (e.walk === 'use' && GLR.bandWalkHas && GLR.bandWalkHas(arg)) return Object.assign({}, arg, { dist: { use: true } });
     if (e.walk === 'keep') arg = Object.assign({}, arg, { dist: { keep: true } });
     if (!on) return arg;
-    // (the coarse draw measures the band in its own pixels: the half width in full px plus SV_COARSE_PX, over SV_COARSE_K, is its width)
-    const mask = { width: 2 * (Math.max(e.width, e.casing ? e.casing.width : 0, e.reach || 0) / 2 + SV_COARSE_PX) / SV_COARSE_K, alpha: 1, color: [1, 0, 0], tint: [0, 1, 0, 1] };
+    // (the coarse draw measures the band in its own pixels: the half width w / 2 in full px plus the widening, over
+    // SV_COARSE_K, is its width. The widening: a texel's centre lies within (K - 1) / sqrt 2 = 2.1 px of each full-size
+    // pixel the gate reads it for, the coarse draw's own edge adds K / 2 px, and the distance taken from the coarse
+    // texel's footprint errs more the wider the band reaches: max(SV_COARSE_PX, w / 4 + 2) covers them (#2765), SV.coarsePx a
+    // test hook's)
+    const w = Math.max(e.width, e.casing ? e.casing.width : 0, e.reach || 0);
+    const mask = { width: 2 * (w / 2 + (SV.coarsePx ?? Math.max(SV_COARSE_PX, w / 4 + 2))) / SV_COARSE_K, alpha: 1, color: [1, 0, 0], tint: [0, 1, 0, 1] };
     if (GLR.drawInverse(Object.assign({}, arg, { edge: mask, coarse: 'make', coarseK: SV_COARSE_K, dist: null })) === 'drawn') return Object.assign({}, arg, { coarse: 'use' });
     if (GLR.inverseColdWaiting) scheduleWarm(interacting() ? 100 : 0);
     return arg;
