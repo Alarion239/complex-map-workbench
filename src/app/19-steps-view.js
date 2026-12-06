@@ -1048,14 +1048,15 @@
       if (derivIn(0, b)) return invDerivPath(x, b);
       const p = pathOf(x, stageMap(b), 'L', kind, { recs, budget: false });
       // (only a step with no exact inverse falls back; a path still compiling or forced forward stays as it is. The
-      // homotopy's inverse at t = 1 is the step's own ops, or a polynomial's Newton op; a step with neither (DH's) takes
-      // the form the glide's frames have at t = 1 (end), the same picture as the glide's last frame, unless Everywhere
-      // asks of it what its Newton op cannot find)
+      // homotopy's inverse at t = 1 is the step's own ops, or a polynomial's Newton op; a step with neither takes the
+      // form the glide's frames have at t = 1 (end), the same picture as the glide's last frame, when its Newton op is
+      // seeded (DH's, Böttcher's). An unseeded one (Γ's, ζ's, a transcendental formula's) misses points over w, the
+      // front one Everywhere and points of a region alike, so that plane keeps the carried mesh)
       const m = normalizeMap(stageMap(b));
       if (p.path !== 'forward' || invPlan(m.a || 0, m.b || 0).ok) return p;
       let q = viaHom(x, 1, restHom);
       if (q.path !== 'inverse') q = viaHom(x, 1, restHom, true);
-      return q.path === 'inverse' && !(x === SV_ALL && unseeded(q)) ? q : p;
+      return q.path === 'inverse' && !unseeded(q) ? q : p;
     });
     const part = why.rest && !hom && !list.includes(SV_ALL);
     if (part) {
