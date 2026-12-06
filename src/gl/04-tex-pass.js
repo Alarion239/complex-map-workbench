@@ -155,15 +155,11 @@
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG32F, tpl.P, 1, 0, gl.RG, gl.FLOAT, tpl.ptsData);
     return (tpl.ptsTex = tex);
   }
-  // the map cache's program name: tfRegion
   // TEST-HOOK (dropped from the published page by build.py)
-  // (test/steps_rt_pts_cmd.js) tfRegionPts: the map cache by the point pass whatever rtOK (TF_REGION_VS's), which
-  // tfRegionName gives while api._lw.rtPts is set: the pass to compare the fragment pass with
+  // (test/steps_rt_pts_cmd.js) tfRegionPts and fillPtsPts: the map cache's and the fill's point passes whatever rtOK
+  // (TF_REGION_VS's, FILL_PTS_VS's), which tfRegionName and fillPtsName give while api._lw.rtPts is set: the passes to
+  // compare the fragment passes with
   DEFS.tfRegionPts = { chain: true, vs: () => TF_REGION_VS(true), fs: () => RT_FS, tf: 'rt' };
-  // TEST-HOOK
-  // TEST-HOOK (dropped from the published page by build.py)
-  // (test/steps_rt_pts_cmd.js) fillPtsPts: the fill's point pass whatever rtOK, which fillPtsName gives while
-  // api._lw.rtPts is set
   DEFS.fillPtsPts = { chain: true, sheet: true, vs: () => FILL_PTS_VS, fs: () => RT4_FS, tf: 'rt' };
   // TEST-HOOK
   // the fill's point pass's program name: fillPts
@@ -173,6 +169,7 @@
     // TEST-HOOK
     return 'fillPts';
   }
+  // the map cache's program name: tfRegion
   function tfRegionName() {
     // TEST-HOOK (dropped from the published page by build.py)
     if (api._lw && api._lw.rtPts) return 'tfRegionPts';
