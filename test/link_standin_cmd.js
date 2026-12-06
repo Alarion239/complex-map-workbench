@@ -284,15 +284,15 @@ for (const [T, inf, tie, inside] of [[0, false, false], [1, false, false], [1, t
   // (the layers' program is made ahead by the page's idle job, as the stand-in starts no compile of its own: the wait ends on a
   // frame drawn through the layers)
   // (the pane's frames from the park on, while the links are held: the share of the pane in a colour at each frame, as hueOf reads it.
-  // Past the colour plane z (T > 0) a carried job colours the stand-in's meshes: once one has finished (__cmwCarried().end 'done') a
-  // mesh can be drawn, and from the third frame after that a frame below `share` is blank. At T = 0 there is no job: the first frame in
+  // Past the colour plane z (T > 0) a carried job colours each of the stand-in's meshes: once one has finished (__cmwCarried().ready, the
+  // meshes whose points are done) that mesh can be drawn, and from the third frame after that a frame below `share` is blank. At T = 0 there is no job: the first frame in
   // colour that the stand-in drew (GLR.drawPreMapped) starts the watch, as the plane drawn before the park is in colour too)
   await ev(`(() => { const cv = document.getElementById('canvasL'), h = window.__lsHold = { first: 0, f0: 0, blank: 0, frames: 0, blankAt: [], stop: false }, t0 = performance.now(), min = ${share}, orig = GLR.drawPreMapped;
     let calls = 0;
     GLR.drawPreMapped = function () { calls++; return orig.apply(this, arguments); };
     const hueOf = () => { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let n = 0, t = 0; for (let i = 0; i < d.length; i += 4 * 37) { t++; if (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 40) n++; } return n / t; };
     const tick = () => { if (h.stop) { GLR.drawPreMapped = orig; return; } const v = hueOf(), t = performance.now() - t0, c = calls, job = typeof __cmwCarried === 'function' ? __cmwCarried() : null; calls = 0; h.frames++;
-      if (!h.first) { if (${T} === 0 ? c > 0 && v >= min : !!job && job.end === 'done') { h.first = performance.now(); h.f0 = h.frames; h.at = Math.round(t); } }
+      if (!h.first) { if (${T} === 0 ? c > 0 && v >= min : !!job && job.ready > 0) { h.first = performance.now(); h.f0 = h.frames; h.at = Math.round(t); } }
       else if (h.frames >= h.f0 + 3 && v < min) { h.blank++; if (h.blankAt.length < 40) h.blankAt.push([Math.round(t), +v.toFixed(3)]); }
       requestAnimationFrame(() => setTimeout(tick, 0)); };
     requestAnimationFrame(() => setTimeout(tick, 0)); return 1; })()`);
