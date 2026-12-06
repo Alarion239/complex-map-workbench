@@ -79,5 +79,5 @@
       invHoms.set(invNewtKey(bk, nb, s), h);
     }
     const own = singAt && h.plan.ok && h.plan.ops.some((o) => o.kind === 'NEWT' || o.glideKey) ? singAt(h) : null;
-    return invOwnPath(h, s, a, b, own);
+    return invOwnPath(h, s, a, b, own, true);
   }

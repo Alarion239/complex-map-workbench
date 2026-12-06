@@ -258,14 +258,22 @@
     }
     return v;
   }
+  // the front count Inverse.prepare grants two periodic families against: GLR.inverseStopK of the shapes' own alpha, the
+  // larger of the classic views' (S.alpha) and the steps view's (regionLook's; its slider's least only raises it), as a
+  // walk at the larger K stops no sooner. The caches below key on it, so an alpha within one class keeps its preparations
+  const invStopK = () => (GLR.inverseStopK ? Math.max(GLR.inverseStopK(S.alpha), GLR.inverseStopK(regionLook().alpha)) : 1);
+  // a glide's grant of two periodic families (Inverse.prepare's o.grant): plane b at rest's, from a by its own plan
+  // (invPlan, prepared by invPrep at the same window and K), so the whole glide draws one way; a plane at rest whose plan is
+  // not of two periodic families grants none
+  const invRestGrant = (s, a, b) => { const p = invPlan(a, b), e = p.ok ? invPrep(p, s, false, a, b) : null; return !!(e && e.prep.stopPre && e.prep.ok); };
   function invPrep(plan, s, budget, a, b) {
-    const key = `${plan._ck}|${winKey()}|${shapeKey(s)}`;
+    const K = invStopK(), key = `${plan._ck}|${winKey()}|${shapeKey(s)}|${K}`;
     let e = invPreps.get(key);
     if (e) { invPreps.delete(key); invPreps.set(key, e); return e; }
     if (budget && prepMs > 4 && shapeBounded(s)) { prepDeferred = true; return null; }
     const t0 = performance.now();
     let prep;
-    try { prep = Inverse.prepare(plan, { win: keyWinFor(a, b), shape: s, sing: invSing(plan) }); } catch (err) { prep = { ok: false, reason: 'prepare: ' + (err && err.message) }; }
+    try { prep = Inverse.prepare(plan, { win: keyWinFor(a, b), shape: s, sing: invSing(plan), K }); } catch (err) { prep = { ok: false, reason: 'prepare: ' + (err && err.message) }; }
     prepMs += performance.now() - t0;
     e = { key, prep, box: undefined };
     invPreps.set(key, e);
@@ -666,7 +674,7 @@
       invHoms.set(ck, h);
     }
     const own = singAt && h.plan.ok && h.plan.ops.some((o) => o.kind === 'NEWT' || o.glideKey) ? singAt() : null;
-    return invOwnPath(h, s, a, k, own);
+    return invOwnPath(h, s, a, k, own, true);
   }
   // A glide frame's bands, Everywhere (#2889): whole's shape s (the whole plane) through step k's homotopy alone, from
   // plane k - 1, whose points v a shape of plane j >= k - 1 tests as whole's points z (F_{0->j}(z) = F_{k-1->j}(v), v =
@@ -705,16 +713,17 @@
   }
   // the inverse path of area shape s from plane a to plane b through h (invOwnPlan's), prepared once for each window and
   // shape: the sheet key's singular points own (a glide's NEWT op, the caller's), else the plan's own (Inverse.keySing,
-  // weighted by h.wOf when the plan has one), and its period h.per
-  function invOwnPath(h, s, a, b, own) {
+  // weighted by h.wOf when the plan has one), and its period h.per. glide: a glide's frame, whose plan of two periodic
+  // families takes its grant from plane b at rest (invRestGrant), one for the whole glide
+  function invOwnPath(h, s, a, b, own, glide = false) {
     const F = (reason) => ({ path: 'forward', reason });
     if (!h.plan.ok) return F(h.plan.reason);
-    const wk = winKey() + '|' + shapeKey(s) + (own ? '|' + own.map((p) => p.re + ',' + p.im).join(';') : '');
+    const K = invStopK(), wk = winKey() + '|' + shapeKey(s) + '|' + K + (own ? '|' + own.map((p) => p.re + ',' + p.im).join(';') : '');
     let prep = h.preps.get(wk);
     if (!prep) {
       try {
         if (!own && (!h.sing || h.sing.k !== winKey())) h.sing = { k: winKey(), v: Inverse.keySing(h.plan, clipWin, h.per, h.wOf || null) };
-        prep = Inverse.prepare(h.plan, { win: keyWinFor(a, b), shape: s, sing: own || h.sing.v, per: h.per });
+        prep = Inverse.prepare(h.plan, { win: keyWinFor(a, b), shape: s, sing: own || h.sing.v, per: h.per, K, grant: glide ? invRestGrant(s, a, b) : undefined });
       } catch (err) { prep = { ok: false, reason: 'prepare: ' + (err && err.message) }; }
       h.preps.set(wk, prep);
     }
