@@ -3,8 +3,8 @@
 // circle on plane z, the steps view at rest on w₂. With no earlier version of the chain to stand in, the outlines are
 // drawn from the map's CPU twin (the lines' stand-in, drawLines' st.cpu): at points along each shape's image on w₂, the
 // frame drawn while the links are held is the frame drawn once they land (each point's pixel within 32 levels of one of
-// the 3 x 3 pixels about it in the linked frame, at least 95 % of the points), each shape's made at the lines' own
-// template size (8). The stand-in's CPU budget (CPU_LINE_MS, 25 ms) picks a smaller size when the first segments' time
+// the 3 x 3 pixels about it in the linked frame, at least 95 % of the points), each shape's made at the size the frame
+// asks of its lines (the pieces its image needs, outlineM; GLR.lineStandIns' M). The stand-in's CPU budget (CPU_LINE_MS, 25 ms) picks a smaller size when the first segments' time
 // extrapolates past it, which a busy machine stretches, so this page sets the budget to 1e6 ms (?glline) and the size
 // is the one the stand-in takes when it fits. An expensive series (about 2 ms an evaluation on the CI machines) gets
 // none under the real budget: the lines are refused within the budget and a segment, as GLR.lineStandIns records.
@@ -13,6 +13,10 @@
 // held frame draws it as its lines' program links, and the frame with the strokes hidden, which waits on no lines,
 // does not). While the links are held the held frame's outlines are the linked frame's: at most GLOBE_MISS of either's
 // pixels with none of the other's within 2 px, each a stand-in at the lines' template size.
+// The Landscape's floor (lineFM) on the same chain, w₂ carried from plane z (T 0), the links held (the carried relief's
+// landCarryTF, the floor's and the lines'): the outlines printed on the floor are read the same way, the carried relief
+// standing in over them (#2411), and the held frame's are the linked frame's (at most FLOOR_MISS of either's pixels with
+// none of the other's within 2 px), each a stand-in at the floor's template size (4).
 // A command file for a CDP daemon; CI runs it in the views shard (ci/browser_shards.js). Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -20,6 +24,7 @@ const K = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf
 const W = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({ settled, ev, sleep, fails });
 const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const GLOBE_MISS = 0.05;   // the most of the linked globe's outline pixels the held frame may miss
+const FLOOR_MISS = 0.05;   // the same, of the floor's
 const base = 'http://localhost:' + ((/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1]);
 await view(1280, 800, false, false);
 const SHAPES = [{ kind: 'disc', c: [0.3, 0.2], r: 0.6, id: 's1' }, { kind: 'circle', c: [-0.5, -0.3], r: 0.4, id: 's2' }];
@@ -50,7 +55,7 @@ ok('(released: the frame drawn by the chain\'s own programs)', linked.ok && rel.
 info.outline = K.tally(held.px, rel.px, { tol: 32, note: (k) => ({ w: pts[k].map((v) => +v.toFixed(3)) }) });
 ok('while the links are held: the outlines on w₂ are the linked frame\'s (at least 95 % of the points within 32 levels)', info.outline.n >= 80 && info.outline.wrong <= 0.05 * info.outline.n, info.outline);
 info.made = held.made;
-ok('while the links are held: each shape\'s outline is a stand-in at the lines\' template size (8)', held.made.length === SHAPES.length && held.made.every((r) => r.m === 8), info.made);
+ok('while the links are held: each shape\'s outline is a stand-in at the size the frame asks of it (the pieces its image needs, outlineM), not one the budget cut', held.made.length === SHAPES.length && held.made.every((r) => r.m > 0 && r.m === r.M), info.made);
 ok('timing: each outline\'s stand-in takes at most the real budget here (25 ms; the page\'s own budget is set)', held.made.length === SHAPES.length && held.made.every((r) => r.ms <= 25), info.made);
 // the globe: the pixels the shapes' strokes change in the frame (against the frame with them hidden), as indices,
 // outside the compiling note's box (2 px wider each way) as the held frame drew it, which no outline crosses
@@ -95,6 +100,24 @@ const missOf = (a, b) => {
   info.globe = Object.assign(g, { linked: linkedG.ok, heldPx: heldG.idx.length, linkedPx: relG.idx.length, missing: missOf(relG, heldG), extra: missOf(heldG, relG), compileBox, made: madeG });
   ok(`the globe, while the links are held: its outlines are the linked frame's (at most ${GLOBE_MISS} of either's pixels off the other's)`, linkedG.ok && relG.idx.length >= 1000 && info.globe.missing <= GLOBE_MISS && info.globe.extra <= GLOBE_MISS, info.globe);
   ok('the globe, while the links are held: each shape\'s outline is a stand-in at the lines\' template size (8)', madeG.length === SHAPES.length && madeG.every((r) => r.m === 8), madeG);
+}
+{
+  const nsf = 'slf' + Date.now();
+  await seed(nsf, { steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'custom', params: { expr: 'z+1', cut: 180 }, on: true }], shapes: SHAPES, sv: { at: 2, T: 0, scope: 'all', surf: 'land' }, clipWin: CLIP_WIN });
+  await go(`${base}/test.html?ns=${nsf}&view=steps&glhold&glline=1e6`);
+  await settled({ max: 30000, panes: false, until: "typeof __cmwSteps === 'function' && !!window.GLR && GLR.ok" });
+  await settled({ panes: false });
+  const progs = await ev('GLR.chainProgs()');
+  const f = { surf: await ev('__cmwSteps().surf'), x: await ev('__cmwSteps().x'), pending: await ev('GLR.frameStatus().pending'), held: ['landCarryTF', 'floor', 'tfLine'].filter((p) => progs.includes(p)) };
+  compileBox = null;
+  const heldF = await globeStrokes('FH'), madeF = await ev('GLR.lineStandIns()');
+  ok('(the floor held: at rest on w₂ in the Landscape, the frame pending, the carried relief\'s, the floor\'s and the lines\' programs among those held)', f.surf === 'land' && f.x === 2 && f.pending === true && f.held.length === 3, f);
+  await ev('GLR.holdLinks(false), 1');
+  const linkedF = await settled({ max: 30000 });
+  const relF = await globeStrokes('FL');
+  info.floor = Object.assign(f, { linked: linkedF.ok, heldPx: heldF.idx.length, linkedPx: relF.idx.length, missing: missOf(relF, heldF), extra: missOf(heldF, relF), compileBox, made: madeF });
+  ok(`the floor, while the links are held: its outlines are the linked frame's (at most ${FLOOR_MISS} of either's pixels off the other's)`, linkedF.ok && relF.idx.length >= 150 && info.floor.missing <= FLOOR_MISS && info.floor.extra <= FLOOR_MISS, info.floor);
+  ok('the floor, while the links are held: each shape\'s outline is a stand-in at the floor\'s template size (4)', madeF.length === SHAPES.length && madeF.every((r) => r.m === 4), madeF);
 }
 // an expensive series: its stand-in is refused (the first segment's evaluations show it would not fit), not made
 const ns2 = 'slx' + Date.now();

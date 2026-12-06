@@ -1581,14 +1581,14 @@ float wabs(vec2 w) {
   // first ones wait on the JIT: an estimate on the high side). The entry's L is its template size, which drawLines
   // draws it at. null when not even size 1 fits (res.cpuNo then keeps the map and chain, so later frames do not try
   // again), res has no source segments (the chain has evaluated it), or the CPU twin throws. cpuLines keeps the last
-  // CPU_LINE_LOG made or refused, {n (segments), m (template size, 0: refused), ms, ev (evaluations made)} (tests:
+  // CPU_LINE_LOG made or refused, {n (segments), m (template size, 0: refused), M (the size asked), ms, ev (evaluations made)} (tests:
   // GLR.lineStandIns). The
   // budget is a time, so the size depends on how fast the machine runs the probe: ?glline=ms (tests) sets it, a large
   // one fixes the size at M. A template point at a pole has no finite value here, as it has none from tfLine: the
   // lines' cfin drops its piece either way, so on the globe a curve through ∞ is drawn as the chain draws it
   const CPU_LINE_MS = 25, CPU_LINE_PROBE = 8, CPU_LINE_LOG = 8, cpuLines = [];
   const cpuLineMs = (() => { try { const v = +new URLSearchParams(location.search).get('glline'); return v > 0 ? v : CPU_LINE_MS; } catch (err) { return CPU_LINE_MS; } })();
-  const cpuLineNote = (n, m, t0, ev) => { cpuLines.push({ n, m, ms: +(performance.now() - t0).toFixed(1), ev }); if (cpuLines.length > CPU_LINE_LOG) cpuLines.shift(); };
+  const cpuLineNote = (n, m, t0, ev, M) => { cpuLines.push({ n, m, M, ms: +(performance.now() - t0).toFixed(1), ev }); if (cpuLines.length > CPU_LINE_LOG) cpuLines.shift(); };
   function cpuEntry(res, M, map, cpuOf) {
     if (!res.src) return null;
     const want = `${M}|${mapKeyOf(map)}|${cur.key}|${cur.hash}`;
@@ -1628,10 +1628,10 @@ float wabs(vec2 w) {
         if (got.vals) break;
         const left = cpuLineMs - (performance.now() - t0), per = got.per;
         m = [4, 2, 1].find((k) => k < m && res.n * (2 * k + 1) * per <= left);
-        if (!m) { res.cpuNo = want; cpuLineNote(res.n, 0, t0, evals); return null; }
+        if (!m) { res.cpuNo = want; cpuLineNote(res.n, 0, t0, evals, M); return null; }
       }
     } catch (err) { console.error('line stand-in', err); return null; }
-    cpuLineNote(res.n, m, t0, evals);
+    cpuLineNote(res.n, m, t0, evals, M);
     const { vals, W, H, P } = got, tex = floatTex();
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG32F, W, H, 0, gl.RG, gl.FLOAT, vals);

@@ -765,9 +765,9 @@
       if (!omap) continue;
       const o = outlineRes(omap, shapeGPU(s), floorPane, 'F');
       if (!o) continue;
-      const cacheKey = `${o.rec.lineKey}|${mapKeyOf(omap)}`;
-      outlines.push(footprint && footprint.has(s) ? { res: o.res, color: GLR.hexRGB(TH.landFootprint), map: omap, cacheKey, width: 1 }
-        : { res: o.res, color: GLR.hexRGB(shapeInk(s).edge), map: omap, cacheKey });
+      const cacheKey = `${o.rec.lineKey}|${mapKeyOf(omap)}`, cpu = () => cpuMap(omap);
+      outlines.push(footprint && footprint.has(s) ? { res: o.res, color: GLR.hexRGB(TH.landFootprint), map: omap, cacheKey, cpu, width: 1 }
+        : { res: o.res, color: GLR.hexRGB(shapeInk(s).edge), map: omap, cacheKey, cpu });
     }
     const landMap = carry ? carry.hmap : focusMap();
     const info = GLR.drawLandscape({
