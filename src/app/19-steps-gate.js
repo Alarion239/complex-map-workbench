@@ -18,9 +18,12 @@
   const SV_WAIT_SAY_STEP = 0.1;
   // What a glide needs before its first frame: the chain's programs linked, the carried colour's warm draw made and the idle
   // jobs of svReady (the pole tracks, the ring, the meshes) finished, so no frame is shown that a job would redraw. No GPU
-  // layer: nothing to prepare. G: the steps of the glides it waits for (svReady's G; a Play's first step), null for all
+  // layer, and a chain whose programs failed to compile (svReady's failed): nothing to prepare, as nothing more will come of them.
+  // G: the steps of the glides it waits for (svReady's G; a Play's first step), null for all
   function svGateNeeded(M, G = null) {
-    return !svGateOff && !!(GLR.ok && GLR.progStatus) && !svReady(M, false, G).ready;
+    if (svGateOff || !GLR.ok || !GLR.progStatus) return false;
+    const r = svReady(M, false, G);
+    return !r.ready && !r.failed;
   }
   // the test hook's switch for suites that watch what follows the wait (the link-hold) without it
   let svGateOff = false;
