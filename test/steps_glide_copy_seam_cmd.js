@@ -98,7 +98,8 @@ for (const s of SCALES) {
   ok(`${at}: the frame settles`, await grab('M' + at), null);
   const r = info[at] = await ridges('M' + at);
   ok(`${at}: the frame draws both of √'s sheets`, !!r && r.sheets >= 2, r);
-  ok(`${at}: at most ${BLANK_MAX * 100} % of the seam's pixels have a no-value side`, !!r && r.blanks <= BLANK_MAX * (r.rows + r.blanks), r);
+  const blankOk = !!r && r.blanks <= BLANK_MAX * (r.rows + r.blanks);
+  ok(`${at}: at most ${BLANK_MAX * 100} % of the seam's pixels have a no-value side`, blankOk, r);
   ok(`${at}: control: at least ${MIN_ROWS} rows along the cut's image`, !!r && r.rows >= MIN_ROWS, r);
   const ridge = `the brightest pixel within ${NEAR} px more than ${RIDGE} levels over both sides ${OFF} px off`;
   ok(`${at}: at most ${RIDGE_MAX} pale ridges along the copies' seam (${ridge})`, !!r && r.ridges <= RIDGE_MAX, r);
