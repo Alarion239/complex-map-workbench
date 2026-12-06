@@ -48,6 +48,8 @@
   SV.span = null;   // the planes a glide crosses as one homotopy (All at once): {x0, x1, stepT?}, indices into svPlanes() and the steps' own times (svStepTSplit); null: plane by plane
   SV.play = null;   // play along the thread (#438): {from, to, start, t0, ms, held, drawn, label} a glide (held, drawn: svLinkHold's; label: the words of a crossing not yet drawn, svMotionDrawn), or {slide, start, end, timer} one plane at a time
   SV.hold = null;   // a hold in the middle of a play, shown on ▶ after SV_GATE_SHOW_MS (svHoldWait): {btn, A (the play), t0, timer, shown, keep, fill, gauge (the ring's fill: the share of svHoldLeft gone), left0, ending (the full ring stands two animation frames)}
+  SV.cutHeld = false;   // a drag of a cut's handle holds the titles, the strip, the list and the layout (svApply, svCutFrame)
+  SV.cutRead = false;   // and a move since the last frame left the readout to be written in the next
   SV.offscreen = 0;   // > 0 while an export draws a plane or a glide frame off-screen (svAtPlane, svGlideArt): the page is not written
   // the planes: z and the stage after each active step
   // (#437: a step shown alone narrows the thread to the plane before it and its own. So index 0 is not always z: while a step is
@@ -309,11 +311,28 @@
     if (k > 0) Object.assign(V.left, S.srcView);
     // (off-screen the view's state is all the picture needs; the page keeps showing where the view is, and is put back to)
     if (SV.offscreen) return;
-    applyLayout();
-    buildShapeList();
-    updateFocusUI();
+    // (a drag of a cut's handle turns the cut, which no title, strip, list or layout shows: they are held, and the readout,
+    // which can read the turned branch, is written once a frame in svCutFrame)
+    if (drag && drag.mode === 'cut') SV.cutHeld = SV.cutRead = true;
+    else {
+      applyLayout();
+      buildShapeList();
+      updateFocusUI();
+    }
     requestRender('L', 'R', 'OL', 'OR', 'G');
     svSync();
+  }
+  // a frame while svApply holds the page's parts for a drag of a cut's handle: the readout written and fitted in the frame
+  // that draws the turned cut, before the draw, once however many moves came since the last frame. Once the drag has
+  // ended, the held parts are laid out
+  function svCutFrame() {
+    if (!SV.cutHeld) return;
+    if (drag && drag.mode === 'cut') {
+      if (SV.cutRead) { SV.cutRead = false; setReadouts(probe); }
+      return;
+    }
+    SV.cutHeld = SV.cutRead = false;
+    svApply();
   }
   // leave the shown plane: its view (panned or zoomed there) is the camera every plane shares. Parked between two planes
   // the camera is already the one a pan or a zoom there moved (leftView), which V.left follows only at the next frame
@@ -426,6 +445,7 @@
   }
   // one frame of the glide (frame() calls it); true while it moves
   function svFrame(ts) {
+    svCutFrame();
     if (SV.drag && SV.drag.moved) { dirty.L = true; svSync(); return false; }
     if (SV.play && !SV.play.slide) return svPlayFrame();
     if (SV.anim) {
