@@ -262,7 +262,8 @@ const InvPatterns = (() => {
   }
   // preCert(plan, prep, walk, stopAt, pane) (Inverse.prepare's grant of prePrefix's plans): the walks (walk(w) -> its
   // leaves, the walker's own count) of pixels w of the pane, the box the plan's pixels lie in (the whole plane is the steps
-  // view's, whose planes share one camera: its clip window, in w as in z): a 6 x 6 grid over it, its edges and corners
+  // view's, whose planes share one camera: its screen pane, grown by the most a pan or zoom moves it before the plan is
+  // prepared again, 03-exact-images' invCertPane): a 6 x 6 grid over it, its edges and corners
   // included, and the images w = F(z) that fall in it of a 4 x 4 grid of z = c + delta, |delta| up to pi / |A1'| each
   // way: half the inner family's period (2 pi in x) along it, within which every pixel's nearest preimage to c lies;
   // across the period that distance has no bound, and those pixels are covered by t_pre_stop's measured margin (the

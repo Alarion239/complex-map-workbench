@@ -13,7 +13,11 @@
 //   - the worst walk is at most twice preCert's (the margin);
 //   granted on the default centred window for every pair at K 1 and 3, and sin -> sin at K 6; refused for sin -> sin
 //   with Im c = 3 at K 3 and exp -> exp with Re c = 3.5;
-// - a glide's frame (o.grant, its plane at rest's): granted or refused as given, preCert not run, at every t of the glide.
+// - a glide's frame (o.grant, its plane at rest's): granted or refused as given, preCert not run, at every t of the glide;
+// - the pane moves under the key's window (a pan or zoom under the clip window's retake; on a later plane clipWin, the key's
+//   window, does not follow the view): granted over the view grown by CERT_GROW (03-exact-images' invCertPane), no pixel
+//   of the view panned by 0.25 of its width, or zoomed out by 1.3, is truncated; a view panned 2 widths off is prepared
+//   again (its box no longer holds it) and then truncates none either, or is refused.
 // Run: node test/t_pre_stop.js   (exit code 1 on any failure)
 global.CX = require('../src/cx.js');
 global.Expr = require('../src/parse.js');
@@ -157,6 +161,32 @@ for (const [P, Q] of PAIRS) for (const K of [1, 3]) {
   for (const grant of [false, true]) {
     const got = ts.map((t) => Inverse.prepare(planOf(['sin', 'sin'], t), { win: winAt(c, 2), shape: WHOLE, K: 3, grant }));
     check(`sin -> sin, Im c = 3, the glide granted ${grant}: every frame the same, no certificate`, got.every((p) => p.ok === grant && !p.cert && (grant || /refused at rest/.test(p.reason || ''))), got.map((p) => p.reason));
+  }
+}
+// ---- the pane under the key's window
+{
+  const CERT_GROW = (1.35 - 1) / 2 + 0.3, grown = (b) => { const w = b.x1 - b.x0, h = b.y1 - b.y0; return { x0: b.x0 - CERT_GROW * w, x1: b.x1 + CERT_GROW * w, y0: b.y0 - CERT_GROW * h, y1: b.y1 + CERT_GROW * h }; };
+  const view = (cx, cy, hw) => ({ x0: cx - hw, x1: cx + hw, y0: cy - hw / 1.37, y1: cy + hw / 1.37 });
+  const cutIn = (plan, pr, v, K) => {
+    const pix = (v.x1 - v.x0) / PX;
+    let cut = 0;
+    for (let a = 0; a < G; a++) for (let b = 0; b < G; b++) {
+      const w = C(v.x0 + (a + 0.5) * (v.x1 - v.x0) / G, v.y0 + (b + 0.5) * (v.y1 - v.y0) / G);
+      if (Math.hypot(w.re, w.im) <= DISC * pix) continue;
+      if (Inverse.enumerate(plan, pr, w, pix, { K, leaves: false }).capped) cut++;
+    }
+    return cut;
+  };
+  for (const [P, Q, cr, ci] of [['exp', 'exp', 3, 0.3], ['sin', 'sin', 0.3, 2]]) for (const K of [1, 3]) {
+    const plan = planOf([P, Q], 1), v0 = view(cr, ci, 2), win = v0;
+    const pr = Inverse.prepare(plan, { win, shape: WHOLE, K, pane: grown(v0) });
+    if (!pr.ok) continue;
+    const w = v0.x1 - v0.x0, h = v0.y1 - v0.y0;
+    const moved = [view(cr + 0.25 * w, ci, 2), view(cr, ci + 0.25 * h, 2), view(cr, ci, 2 * 1.3)];
+    const cuts = moved.map((v) => cutIn(plan, pr, v, K));
+    check(`${P} -> ${Q} about ${cr} + ${ci}i, K ${K}: granted over the grown view, no pixel truncated after a pan of 0.25 or a zoom out by 1.3`, cuts.every((c) => c === 0), cuts);
+    const far = view(cr + 2 * w, ci, 2), pf = Inverse.prepare(plan, { win, shape: WHOLE, K, pane: grown(far) });
+    check(`${P} -> ${Q} about ${cr} + ${ci}i, K ${K}: a view 2 widths off, prepared again, truncates none or is refused`, !pf.ok || cutIn(plan, pf, far, K) === 0, pf.reason);
   }
 }
 console.log(`t_pre_stop: ${n - bad} passed, ${bad} failed`);

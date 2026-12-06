@@ -258,8 +258,14 @@
     }
     return v;
   }
-  // (the pane Inverse.prepare's grant samples is clipWin, unsnapped: it holds the screen pane, every plane's, and is taken
-  // again only with the window)
+  // the box Inverse.prepare's grant of two periodic families certifies (its o.pane, kept as prep.certPane): the steps
+  // view's screen pane (departPane: the camera every plane shares) grown on each side by CERT_GROW of its width and
+  // height, the most a zoom under WIN_RETAKE_ZOOM and a shift under WIN_RETAKE_SHIFT move it. A preparation whose box no
+  // longer holds the pane (a pan or zoom past it; on a later plane clipWin, the caches' key, stays where it was) is made
+  // again (invCertHolds)
+  const CERT_GROW = (WIN_RETAKE_ZOOM - 1) / 2 + WIN_RETAKE_SHIFT;
+  const invCertPane = () => { const b = departPane(), w = b.x1 - b.x0, h = b.y1 - b.y0; return { x0: b.x0 - CERT_GROW * w, x1: b.x1 + CERT_GROW * w, y0: b.y0 - CERT_GROW * h, y1: b.y1 + CERT_GROW * h }; };
+  const invCertHolds = (p) => { const c = p && p.certPane; if (!c) return true; const b = departPane(); return b.x0 >= c.x0 && b.x1 <= c.x1 && b.y0 >= c.y0 && b.y1 <= c.y1; };
   // the front count Inverse.prepare grants two periodic families against: GLR.inverseStopK of the shapes' own alpha, the
   // larger of the classic views' (S.alpha) and the steps view's (regionLook's; its slider's least only raises it), as a
   // walk at the larger K stops no sooner. The caches below key on it, so an alpha within one class keeps its preparations
@@ -271,11 +277,11 @@
   function invPrep(plan, s, budget, a, b) {
     const K = invStopK(), key = `${plan._ck}|${winKey()}|${shapeKey(s)}|${K}`;
     let e = invPreps.get(key);
-    if (e) { invPreps.delete(key); invPreps.set(key, e); return e; }
+    if (e && invCertHolds(e.prep)) { invPreps.delete(key); invPreps.set(key, e); return e; }
     if (budget && prepMs > 4 && shapeBounded(s)) { prepDeferred = true; return null; }
     const t0 = performance.now();
     let prep;
-    try { prep = Inverse.prepare(plan, { win: keyWinFor(a, b), shape: s, sing: invSing(plan), K, pane: clipWin }); } catch (err) { prep = { ok: false, reason: 'prepare: ' + (err && err.message) }; }
+    try { prep = Inverse.prepare(plan, { win: keyWinFor(a, b), shape: s, sing: invSing(plan), K, pane: invCertPane() }); } catch (err) { prep = { ok: false, reason: 'prepare: ' + (err && err.message) }; }
     prepMs += performance.now() - t0;
     e = { key, prep, box: undefined };
     invPreps.set(key, e);
@@ -722,10 +728,11 @@
     if (!h.plan.ok) return F(h.plan.reason);
     const K = invStopK(), wk = winKey() + '|' + shapeKey(s) + '|' + K + (own ? '|' + own.map((p) => p.re + ',' + p.im).join(';') : '');
     let prep = h.preps.get(wk);
+    if (prep && !invCertHolds(prep)) prep = null;
     if (!prep) {
       try {
         if (!own && (!h.sing || h.sing.k !== winKey())) h.sing = { k: winKey(), v: Inverse.keySing(h.plan, clipWin, h.per, h.wOf || null) };
-        prep = Inverse.prepare(h.plan, { win: keyWinFor(a, b), shape: s, sing: own || h.sing.v, per: h.per, K, pane: clipWin, grant: glide ? invRestGrant(s, a, b) : undefined });
+        prep = Inverse.prepare(h.plan, { win: keyWinFor(a, b), shape: s, sing: own || h.sing.v, per: h.per, K, pane: invCertPane(), grant: glide ? invRestGrant(s, a, b) : undefined });
       } catch (err) { prep = { ok: false, reason: 'prepare: ' + (err && err.message) }; }
       h.preps.set(wk, prep);
     }

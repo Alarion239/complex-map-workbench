@@ -1421,15 +1421,15 @@ const Inverse = (() => {
     }
     // the grant of two periodic families (InvPatterns.preCert): K, the composite's front count at the shape's own alpha
     // (o.K, GLR.inverseStopK's; Infinity: no early stop), and preCert's longest walk at most PRE_CERT_MAX leaves, half of
-    // PRE_TOTAL, over the pane o.pane (the box the pixels lie in; the window's by default); or o.grant, a glide's frame's:
-    // its plane at rest's grant, decided once for the whole glide
+    // PRE_TOTAL, over the pane o.pane (the box the pixels lie in; the window's by default; kept as certPane); or o.grant, a
+    // glide's frame's: its plane at rest's grant, decided once for the whole glide
     if (!reason && prep.stopPre) {
       const K = o.K === undefined ? 1 : o.K, pix = Math.hypot(win.x1 - win.x0, win.y1 - win.y0) / 600;
       if (!Number.isFinite(K)) reason = 'two periodic families: no early stop at this opacity';
       else if (o.grant !== undefined) { if (!o.grant) reason = 'two periodic families: refused at rest'; }
       else {
-        prep.ok = true;
-        prep.cert = preCert(plan, prep, (w) => enumerate(plan, prep, w, pix, { K, leaves: false }).visited, PRE_CERT_MAX, o.pane || win);
+        prep.ok = true; prep.certPane = o.pane || win;
+        prep.cert = preCert(plan, prep, (w) => enumerate(plan, prep, w, pix, { K, leaves: false }).visited, PRE_CERT_MAX, prep.certPane);
         if (prep.cert.max > PRE_CERT_MAX) reason = `two periodic families: a walk of ${prep.cert.max} leaves at K ${K}`;
       }
     }
