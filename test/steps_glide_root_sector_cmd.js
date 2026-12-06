@@ -10,6 +10,13 @@
 //   cut's white dot there);
 // - ∛z then exp at x 1.5 (u 0.5): within DISC px of the glide's log pole w = u - 1/u (where e^(u z) - 1 is -1), where a
 //   walk may reach its budget and keep the best member found so far, no pixel is the paper;
+// - the copies meet as at rest (each chain at srcView s of COPY_SCALES, its rows by COPY_ROWS): the first frame off w1
+//   (x 1 + U0) against w1's frame at rest, half by half (left and right of the pane's centre): at most the share
+//   JUMP_MAX of each half more than JUMP levels apart in a channel (near u = 0 the glide's map is near the identity, so
+//   the root's other copies keep their place); and mid-glide (x 1.5), along the image of the root's cut on both of its
+//   sides (H_u at z = -rho ± i 0, the seam where the principal copy meets the next), at most the share BREAK_MAX of the
+//   rows (a pixel OFF px either side along the normal, none within FAR px of H_u(0)) whose two sides are more than BREAK
+//   levels apart in a channel (the colour is continuous across the seam; the pattern's own lines across it break a few);
 // - kept: ∛z on its branch 1 then sin (that branch's sector has a side along sin's real step, sectorSpec's refusal) still
 //   draws the carried meshes, with inverse.js's reason.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
@@ -20,9 +27,15 @@ const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what
 const { hold, grab, judge } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const { openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
 const HELD_X = [1.05, 1.25, 1.5, 1.75], WIDE = 4, DISC = 3;
+const COPY_SCALES = [60, 240], U0 = 0.015, JUMP = 24, JUMP_MAX = 0.15, BREAK = 40, BREAK_MAX = 0.1;
+const OFF = 3, FAR = 12, RHO = [1e-3, 1e4], N_RHO = 3000;
 const S = (type, params = {}) => ({ type, params, on: true });
 const ROOT = (n, k = 0) => S('root', { n, cut: 180, k });
 const CHAINS = [['∛z then exp', [ROOT(3), S('exp')], 4], ['√z then sin', [ROOT(2), S('sin')], 6]];
+// (the copies' rows of each chain: the scales of its jump row, and whether it has the seam row. ∛z then exp: the jump at
+// s 240 alone (at s 60 the frame off w1 differs from w1's rest by half its pixels with the carried meshes too); its seams
+// break no more with one copy over another than at rest, so no seam row. √z then sin: both)
+const COPY_ROWS = { '∛z then exp': { jump: [240], seam: false }, '√z then sin': { jump: [60, 240], seam: true } };
 const REASON = 'unbounded shape through a non-affine prefix';
 await view(1200, 800, false, false);
 // (a fresh page of the chain steps, then the steps view Everywhere on the plane, colour on the image)
@@ -81,6 +94,70 @@ for (const [name, steps, step] of CHAINS) {
     }
     await ev('window.__svScrubUp(), 1');
   }
+}
+
+// ---- the copies meet as at rest ----
+// (the share of each half of the pane whose pixels differ by more than JUMP levels in a channel between kept frames a and b)
+const jump = (a, b) => ev(`(() => {
+  const A = window.__heldPx[${JSON.stringify(a)}], B = window.__heldPx[${JSON.stringify(b)}];
+  const W = document.getElementById('canvasL').width;
+  const n = [0, 0], d = [0, 0];
+  for (let i = 0; i < A.length; i += 4) {
+    const h = (i / 4) % W < W / 2 ? 0 : 1;
+    const m = Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2]));
+    n[h]++;
+    if (m > ${JUMP}) d[h]++;
+  }
+  return { left: d[0] / n[0], right: d[1] / n[1] };
+})()`);
+// (the rows along the root's cut's image in kept frame tag, through its record's map, and those whose sides break apart)
+const breaks = (tag) => ev(`(() => {
+  const g = window.__heldAt[${JSON.stringify(tag)}].g, d = window.__heldPx[${JSON.stringify(tag)}], v = g.view;
+  const c = document.getElementById('canvasL'), W = c.width, Ht = c.height, k = W / g.w;
+  const px = (w) => [((w.re - v.cx) * v.s + g.w / 2) * k, (g.h / 2 - (w.im - v.cy) * v.s) * k];
+  const inside = (p) => p[0] >= 1 && p[1] >= 1 && p[0] < W - 1 && p[1] < Ht - 1;
+  const at = (p) => 4 * (Math.round(p[1]) * W + Math.round(p[0]));
+  const o = g.H({ re: 0, im: 0 }), po = o && isFinite(o.re) ? px(o) : null, seen = new Set();
+  let rows = 0, n = 0;
+  for (const side of [1, -1]) {
+    const pts = [];
+    for (let i = 0; i <= ${N_RHO}; i++) {
+      const rho = ${RHO[0]} * Math.pow(${RHO[1] / RHO[0]}, i / ${N_RHO}), w = g.H({ re: -rho, im: side * 1e-9 * rho });
+      if (w && isFinite(w.re) && isFinite(w.im)) pts.push(px(w));
+    }
+    for (let i = 1; i + 1 < pts.length; i++) {
+      const p = pts[i], tx = pts[i + 1][0] - pts[i - 1][0], ty = pts[i + 1][1] - pts[i - 1][1], tl = Math.hypot(tx, ty);
+      if (!(tl > 0)) continue;
+      const a = [p[0] - ty / tl * ${OFF}, p[1] + tx / tl * ${OFF}], b = [p[0] + ty / tl * ${OFF}, p[1] - tx / tl * ${OFF}];
+      const key = Math.round(p[0]) + ',' + Math.round(p[1]);
+      if (!inside(a) || !inside(b) || seen.has(key) || (po && Math.hypot(p[0] - po[0], p[1] - po[1]) < ${FAR})) continue;
+      seen.add(key);
+      rows++;
+      const ia = at(a), ib = at(b);
+      if (Math.max(Math.abs(d[ia] - d[ib]), Math.abs(d[ia + 1] - d[ib + 1]), Math.abs(d[ia + 2] - d[ib + 2])) > ${BREAK}) n++;
+    }
+  }
+  return { rows, breaks: n, share: n / Math.max(1, rows), path: g.path };
+})()`);
+for (const [name, steps] of CHAINS) for (const s of COPY_SCALES) {
+  const at = `${name}, s ${s}`, cr = COPY_ROWS[name];
+  await open(steps);
+  need(await ev(`(__cmwSet('srcView', { cx: 0, cy: 0, s: ${s} }), __cmwSteps({ go: 1, now: true }), 1)`), 'the rest at w1');
+  await settled({ max: 120000, until: '!__cmwSteps().moving && __cmwSvX() === 1' });
+  ok(`${at}: w1's frame at rest settles`, await grab('W' + at), null);
+  { const h = await hold(1 + U0); ok(`${at}: the thread is held at x ${1 + U0}`, h.ok, h); }
+  ok(`${at}: the first frame off w1 settles`, await grab('F' + at), null);
+  const jp = info[at + ' jump'] = await jump('W' + at, 'F' + at);
+  const what = `at most ${JUMP_MAX * 100} % of each half changes by more than ${JUMP} levels from w1's rest to x ${1 + U0}`;
+  if (cr.jump.includes(s)) ok(`${at}: ${what}`, !!jp && jp.left <= JUMP_MAX && jp.right <= JUMP_MAX, jp);
+  await ev('window.__svScrubUp(), 1');
+  if (!cr.seam) continue;
+  { const h = await hold(1.5); ok(`${at}: the thread is held at x 1.5`, h.ok, h); }
+  ok(`${at}: the frame at x 1.5 settles`, await grab('H' + at), null);
+  const br = info[at + ' seam'] = await breaks('H' + at);
+  const seam = `at most ${BREAK_MAX * 100} % of the rows along the copies' seam break by more than ${BREAK} levels`;
+  ok(`${at}: ${seam}`, !!br && br.rows >= 20 && br.share <= BREAK_MAX, br);
+  await ev('window.__svScrubUp(), 1');
 }
 
 // ---- kept: a side along the step ----
