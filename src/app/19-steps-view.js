@@ -3412,7 +3412,7 @@
     // held between planes, or a glide under way, is ready when its own programs are, which its frame asks for itself)
     if (!svMoving()) {
       let inv = { done: 0, total: 0 };
-      try { inv = GLR.inverseWarmup ? svInvCount(G) : inv; } catch (e) { svInvStates = []; }
+      try { inv = GLR.inverseWarmup ? svInvCount(G, M) : inv; } catch (e) { svInvStates = []; }
       parts.inverse = inv;
       if (!peek && inv.done < inv.total && !svInvFlushing && (svInvJobs.every(svInvPutOff) || svInvWarmKey !== svInvKey())) svPrestartInv();
       done += inv.done;

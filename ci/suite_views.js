@@ -520,6 +520,7 @@ const VIEWS = {
   'svready_cmd.js': steps({ pin: true }),
   'svready_inverse_cmd.js': steps({ pin: true }),
   'svplay_gate_cmd.js': steps({ pin: true }),
+  'svplay_gate_mask_cmd.js': steps({ pin: true }),
   'svplay_gate_parts_cmd.js': steps({ pin: true }),
   'chain_discard_cmd.js': steps({ pin: true }),
   'typed_links_cmd.js': steps(),
