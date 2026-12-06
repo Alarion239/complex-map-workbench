@@ -4,8 +4,8 @@
 // zoomed out to x1/4 (srcView scale 27.5), strokes shown. Far out along the diagonals |w| = e^(x^2 - y^2 + 1) grows by a
 // factor of about e^(2 |z| / s) a pixel, and the level's first-order distance there reads about a pixel at any distance:
 // the rest drew a pale band 20-40 px wide beside the strip (a wash) that the glide's band pass (ixShapePx's ixNonLin) does
-// not, so the glide's first frame changed look (PRE_FS now takes the region's sign alone where the level bends over a pixel,
-// as the glide's band pass does):
+// not, so the glide's first frame changed look (PRE_FS takes the region's sign alone where the map bends over a pixel, as
+// the glide's band pass does):
 // - at rest, the band's pixels outside the strip (more than LEVELS levels from the frame with the strokes hidden) lie near
 //   the boundary: at most FAR_MAX of them more than FAR_PX px from both hyperbolas (distance |x^2 - y^2 - c| s / (2 |z|));
 //   control: at least NEAR_MIN within NEAR_PX px of them (the band is drawn);
@@ -38,6 +38,7 @@ await ev('__cmwHideStrokes(true), 1'); await quiet(); await keep('restBare');
 info.rest = await ev(`(() => { const A = __wash.rest, B = __wash.restBare, c = document.getElementById('canvasL'), W = c.width, H = c.height;
   const v = __cmwFigureState().srcView, s = v.s * (W / c.clientWidth), C = [Math.log(2) - 1, Math.log(5) - 1];
   let band = 0, far = 0, near = 0;
+  const hist = { 4: 0, 6: 0, 8: 0, 12: 0, 20: 0 };
   for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
     const i = 4 * (py * W + px), d = Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2]));
     if (d <= ${LEVELS}) continue;
@@ -46,8 +47,9 @@ info.rest = await ev(`(() => { const A = __wash.rest, B = __wash.restBare, c = d
     band++;
     const dist = Math.min(...C.map((k) => Math.abs(q - k) * s / Math.max(g, 1e-9)));
     if (dist > ${FAR_PX}) far++; else if (dist <= ${NEAR_PX}) near++;
+    for (const k of Object.keys(hist)) if (dist > +k) hist[k]++;
   }
-  return { band, far, near, s, W, H }; })()`);
+  return { band, far, near, hist, s, W, H }; })()`);
 ok(`at rest, the band's pixels lie by the boundary: at most ${FAR_MAX} more than ${FAR_PX} px from it`, info.rest.far <= FAR_MAX, info.rest);
 ok(`control: at rest, at least ${NEAR_MIN} of the band's pixels within ${NEAR_PX} px of the boundary (the band is drawn)`, info.rest.near >= NEAR_MIN, info.rest);
 // ---- the glide's first frame against the rest, strokes shown and hidden ----

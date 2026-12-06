@@ -1560,14 +1560,18 @@ vec2 curveNearAB(int kind, vec4 A, vec4 B, vec2 w) {
   // differenced along them, so no derivative sits in data-dependent control flow and widths are exact in pixels
   // for a conformal map (the pixel distance to a curve is |w - q| / |n . dw|, q the nearest point of the curve).
   // sphere: drawn over the Riemann sphere (SPHERE_VS geometry), z from the stereographic projection of the point
+  // On the plane, where the map bends over a pixel (its forward and backward differences to the images of the pixel's four
+  // neighbours, nb, more than PRE_BEND of the larger apart: the inverse pass's IX_BEND), as where it grows by a factor
+  // across a pixel, an area's first-order distance is not the pixel's: the pixel takes the region's sign alone, with no
+  // band, unless the level changes sign among the five images, as the inverse pass's band does (ixShapePx's ixNonLin).
+  // cx_abs, as length() overflows past 1.8e19. The neighbours' images are made once, for the first area whose band or
+  // casing could reach the pixel (PRE_REACH px past the band's half width)
   const PRE_FS = (forms, sphere) => glsl`
 ${sphere ? 'in vec3 vP;' : ''}
 uniform vec2 uCenter; uniform vec2 uInvScale; uniform vec4 uVp; uniform float uDpr;
 uniform highp sampler2D uPts; uniform int uTN; uniform vec3 uHalo; uniform float uHaloA;
 out vec4 o;
 vec4 R(int i) { return texelFetch(uPts, ivec2(i, 0), 0); }
-// (an area's level bends over a pixel where its forward and backward differences are more than PRE_BEND of the larger apart:
-// the inverse pass's IX_BEND)
 const float PRE_BEND = 0.25, PRE_REACH = 1.0;
 ${CURVE_GEOM}${forms || 'float formulaLevel(int f, vec2 w) { return -1.0; }\n'}
 // formula fa (and fb when two) at w and at the first n - 1 of w + dx, w + dy, w - dx, w - dy, from one call site of
@@ -1646,9 +1650,7 @@ ${sphere ? glsl`  vec3 n = normalize(vP);
   vec2 dx = dFdx(w), dy = dFdy(w);
   bool fin = cfin(w);
   if (!(cfin(dx) && cfin(dy))) { dx = vec2(0.0); dy = vec2(0.0); }
-${sphere ? '' : `  // (the map's images of the pixel's four neighbours, made once for the first area whose band could reach the pixel:
-  // where its level along them bends, the level's first-order distance is not the pixel's, below)
-  bool nb = false;
+${sphere ? '' : `  bool nb = false;
   vec2 wxf, wxb, wyf, wyb;
 `}  vec4 acc = vec4(0.0);
   for (int i = 0; i < 16; i++) {
@@ -1659,20 +1661,16 @@ ${sphere ? '' : `  // (the map's images of the pixel's four neighbours, made onc
       float L = areaLevel(kind, K, A, B, w);
       vec2 gL = vec2(areaLevel(kind, K, A, B, w + dx), areaLevel(kind, K, A, B, w + dy)) - L;
       float sd = L / max(length(gL), 1e-30);                    // signed distance in device px, positive inside
-${sphere ? '' : `      // (where the level at the neighbours' images bends, its forward and backward differences more than PRE_BEND of the
-      // larger apart, as where the map grows by a factor across a pixel, the distance is not the pixel's: the region's sign
-      // alone, and no band, unless the level changes sign among the five, as the inverse pass's band (ixShapePx's ixNonLin).
-      // Only for a pixel the band or its casing could reach, PRE_REACH px past the band's half width)
-      if (abs(sd) < 0.5 * max(uDpr, 0.55 * E.w) + uDpr + PRE_REACH) {
+${sphere ? '' : `      if (abs(sd) < 0.5 * max(uDpr, 0.55 * E.w) + uDpr + PRE_REACH) {
         if (!nb) {
           wxf = mapPoint(z + vec2(uInvScale.x, 0.0)); wxb = mapPoint(z - vec2(uInvScale.x, 0.0));
           wyf = mapPoint(z + vec2(0.0, uInvScale.y)); wyb = mapPoint(z - vec2(0.0, uInvScale.y));
           nb = true;
         }
+        vec2 fx = wxf - w, bx = w - wxb, fy = wyf - w, by = w - wyb;
+        bool bend = cx_abs(fx - bx) > PRE_BEND * max(cx_abs(fx), cx_abs(bx)) || cx_abs(fy - by) > PRE_BEND * max(cx_abs(fy), cx_abs(by));
         float lxf = areaLevel(kind, K, A, B, wxf), lxb = areaLevel(kind, K, A, B, wxb);
         float lyf = areaLevel(kind, K, A, B, wyf), lyb = areaLevel(kind, K, A, B, wyb);
-        float fx = lxf - L, bx = L - lxb, fy = lyf - L, by = L - lyb;
-        bool bend = abs(fx - bx) > PRE_BEND * max(abs(fx), abs(bx)) || abs(fy - by) > PRE_BEND * max(abs(fy), abs(by));
         float lo = min(min(min(L, lxf), min(lxb, lyf)), lyb), hi = max(max(max(L, lxf), max(lxb, lyf)), lyb);
         if (bend && abs(lo) < 1e37 && abs(hi) < 1e37 && (lo > 0.0 || hi < 0.0)) sd = L > 0.0 ? 1e30 : -1e30;
       }
