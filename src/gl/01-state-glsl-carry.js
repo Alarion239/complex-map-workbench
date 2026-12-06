@@ -114,3 +114,70 @@ void main() {
 ${key ? '  vec2 sa = vPk;\n' + PRE_KEY : ''}  o = vec4(0.0);
 }
 `;
+  // The map cache's pass as a fragment pass (tfRegion where floats can be drawn into; runPts, 04-tex-pass.js): pixel i
+  // of the W x H RG32F target, row by row, is the point TF_REGION_VS's point pass writes there (TF_EMIT: template point
+  // i % uP of instance i / uP), its triangle's corners (aAB, aC) from the mesh's texture (two RGBA32F texels an instance,
+  // uMW wide: meshTexOf) and its template point from the template's (uTpl), mapped by the same arithmetic: the same
+  // places as the point pass (bit for bit on llvmpipe). A pixel past the uCount points writes 0
+  const TF_REGION_FS = `
+uniform highp sampler2D uMesh; uniform highp sampler2D uTpl; uniform int uMW; uniform int uP; uniform int uRtW; uniform int uCount;
+vec4 aAB; vec2 aC;
+${SRC}
+${BARY}
+out vec4 o;
+void main() {
+  int i = int(gl_FragCoord.y) * uRtW + int(gl_FragCoord.x);
+  if (i >= uCount) { o = vec4(0.0); return; }
+  int n = i / uP, j = i - n * uP, m = 2 * n;
+  aAB = texelFetch(uMesh, ivec2(m % uMW, m / uMW), 0);
+  aC = texelFetch(uMesh, ivec2((m + 1) % uMW, (m + 1) / uMW), 0).xy;
+  o = vec4(mapPoint(srcOf(bary(texelFetch(uTpl, ivec2(j, 0), 0).xy))), 0.0, 1.0);
+}
+`;
+  // The fill's point pass as a fragment pass (fillPts where floats can be drawn into; fillPoints): pixel i of the W x H
+  // RGBA32F target, row by row, is the point FILL_PTS_VS writes there (point v = i % uP of instance n = i / uP: point
+  // k = v % 4 of sub-triangle t = v / 4), by the same cull and arithmetic, its triangle's corners from the mesh's
+  // texture (meshTexOf, uMW wide) and its skip flag from the skip's (uSkipT, uMW wide: skipTexOf): the same values as
+  // the point pass (bit for bit on llvmpipe). A point the cull drops, and a pixel past the uCount points, write 0
+  const FILL_PTS_FS = glsl`
+uniform highp sampler2D uMesh; uniform highp sampler2D uSkipT; uniform int uMW; uniform int uCount;
+vec4 aAB; vec2 aC;
+uniform vec2 uSub[12];
+uniform vec4 uSubI[4];
+uniform float uKPx; uniform float uKLim; uniform vec4 uKWin;
+uniform highp sampler2D uW; uniform int uCW; uniform int uCStride;
+uniform int uP; uniform int uRtW;
+uniform int uFPass; uniform highp sampler2D uFA;
+${SRC}
+${BARY}
+${VALID}
+int inst;
+vec2 WC(float k) { int i = inst * uCStride + int(k + 0.5); return texelFetch(uW, ivec2(i % uCW, i / uCW), 0).xy; }
+vec4 FA(int i) { return texelFetch(uFA, ivec2(i % uRtW, i / uRtW), 0); }
+${ON_CENTRE}${IN_KWIN}${FILL_DRAWN}out vec4 o;
+void main() {
+  int i = int(gl_FragCoord.y) * uRtW + int(gl_FragCoord.x);
+  o = vec4(0.0);
+  if (i >= uCount) return;
+  inst = i / uP;
+  int v = i - inst * uP, t = v / 4, k = v - 4 * t, m = 2 * inst;
+  aAB = texelFetch(uMesh, ivec2(m % uMW, m / uMW), 0);
+  aC = texelFetch(uMesh, ivec2((m + 1) % uMW, (m + 1) / uMW), 0).xy;
+  float aSkip = texelFetch(uSkipT, ivec2(inst % uMW, inst / uMW), 0).x;
+  vec4 I = uSubI[t];
+  vec2 s0 = bary(uSub[3 * t]), s1 = bary(uSub[3 * t + 1]), s2 = bary(uSub[3 * t + 2]);
+  if (aSkip > 0.5 || fillDrawn(WC(I.x), WC(I.y), WC(I.z), WC(I.w), inKWin(srcOf(s0), srcOf(s1), srcOf(s2)))) return;
+  vec2 zc = srcOf((s0 + s1 + s2) / 3.0);
+  if (uFPass == 1) {
+    int b = inst * uP + 4 * t;
+    vec4 a0 = FA(b), a1 = FA(b + 1), a2 = FA(b + 2);
+    float te = uKPx + 0.25 * longest(a0.xy, a1.xy, a2.xy);
+    bool o0 = !(len2(a0.xy - WC(I.x)) <= te), o1 = !(len2(a1.xy - WC(I.y)) <= te), o2 = !(len2(a2.xy - WC(I.z)) <= te);
+    if (a0.w < 0.5 || !(o0 || o1 || o2)) return;
+    zc = srcOf(o0 ? s0 : (o1 ? s1 : s2));
+  }
+  float side;
+  vec2 w = onCentreSheet(zc, k == 0 ? s0 : (k == 1 ? s1 : (k == 2 ? s2 : (s0 + s1 + s2) / 3.0)), side);
+  o = vec4(w, side, 1.0);
+}
+`;
