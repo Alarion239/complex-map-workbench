@@ -43,7 +43,7 @@ const Inverse = (() => {
     REPT_DEG, REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH,
     reptNode, reptEnclose, reptDisc, reptMono, reptForm, reptHead, opRept
   } = InvOps;
-  const { PATTERNS, sqAA, hexRGB, patternColor, POW_EPS, powStopLB, powStopSet, addStopSet, addStopLB, opFeatures } = InvPatterns;
+  const { PATTERNS, sqAA, hexRGB, patternColor, POW_EPS, powStopLB, powStopSet, addStopSet, addStopLB, opFeatures, perReduce, sectorSpec, sectorRange } = InvPatterns;
 
   // =====================================================================================================
   // 3. Plans (SPEC 3.4) and the program key (4.4)
@@ -472,12 +472,6 @@ const Inverse = (() => {
       else D += keyW(p) * Math.max(0, Math.log2(rs / abs(perReduce(sub(z, p), per))));
     }
     return D;
-  }
-  // d reduced modulo the period per (null: d): d - k per with k the integer nearest the component of d along per
-  function perReduce(d, per) {
-    if (!per) return d;
-    const k = Math.round((d.re * per.re + d.im * per.im) / (per.re * per.re + per.im * per.im));
-    return k === 0 ? d : C(d.re - k * per.re, d.im - k * per.im);
   }
   // Inverse.keyPeriod(plan) -> the period T of the chain in z (F(z + T) = F(z)), or null: the step its leading affine
   // ops (AFF, or MOB with c = 0) u = A z + B lead to has an additive family of period p (exp, sin, cos, tan and their
@@ -1284,6 +1278,9 @@ const Inverse = (() => {
           idx[j] = NaN;
         }
       } else {
+        // (the whole plane through one root's branch, sectorSpec: each pixel's members are an interval, walked with the stop)
+        const sec = shape.whole === true && !prep.sing.length ? sectorSpec(pre, F, affOf) : null;
+        if (sec) { rspec.push(sec); need.push(LEAF_CAP); idx[j] = NaN; continue; }
         let coord, unit;
         if (F.type === 'add') {
           const pa = abs(F.p), e = C(F.p.re / pa, F.p.im / pa);
@@ -1327,7 +1324,7 @@ const Inverse = (() => {
         Nb[inner] = Math.min(allow, WIN_MAX);
         const sp = rspec[inner];
         if (Nb[inner] < MIN_WIN) reason = 'innermost family budget';
-        else if (Number.isFinite(need[inner]) && !(sp && sp.kind === 'clip' && prep.convex) && !(sp && sp.kind === 'branch')) reason = 'bounded range too long for a non-convex shape';
+        else if (Number.isFinite(need[inner]) && !(sp && sp.kind === 'clip' && prep.convex) && !(sp && (sp.kind === 'branch' || sp.kind === 'sector'))) reason = 'bounded range too long for a non-convex shape';
         else if (sp && sp.kind === 'box' && !Number.isFinite(need[inner]) && !sp.farCover) reason = 'unbounded shape through a non-affine prefix';
       }
     }
@@ -1722,7 +1719,7 @@ const Inverse = (() => {
               if (Number.isFinite(mn)) lo = Math.max(lo, Math.ceil(mn) - 1);
               if (Number.isFinite(mx)) hi = Math.min(hi, Math.floor(mx) + 1);
             }
-          }
+          } else if (sp && sp.kind === 'sector' && isAdd) ({ lo, hi, ms } = sectorRange(sp, base, F.p, ms));
         }
         if (hlo <= hhi) {                                                // a hole reaching infinity: a one-sided range
           if (hlo === -Infinity) { lo = Math.max(lo, hhi + 1); hlo = Infinity; hhi = -Infinity; }
@@ -2255,7 +2252,7 @@ const Inverse = (() => {
     LEAF_CAP, WIN_MAX, MIN_WIN, IPOW_MAX, OPS_MAX, REV_MEMBERS, POLY_MAX, M_MAX, RAMP, LAM_CUT, PATTERNS, HOM_EXACT, IMAGEBOX_CAP,
     REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH, REPT_CF_TAYLOR, REPT_RIM,
     stepOps, chainOpts, rangeOpts, REPT_RANGE, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, sheetKey, front, dTie, TIE_D, tieBand, keepBand, orbit, keySing, keyPeriod, keyClasses, keyW, perReduce, affStopLB, mobStopLB, POW_EPS, opFeatures, singular, singularAfter, accumulation, polyHom, imageBox, entireOp, renderCPU, rationalForm, frontByStep: byStep, order, zoomCert, paneReach, setCertOn,
-    shapePx, patternColor, Kof, Kraw, Bof, homExact, refsOf, homOps, homBuilt, shapeAnchor, fwdOps, singleRootW, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns, newtRimApply, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, newtBackK, newtGridK, newtSeedCounts,
+    shapePx, patternColor, Kof, Kraw, Bof, stopBand, homExact, refsOf, homOps, homBuilt, shapeAnchor, fwdOps, singleRootW, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns, newtRimApply, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, newtBackK, newtGridK, newtSeedCounts,
     // internals for the node tests (and the GLSL parity tests of P2): the cancellation-free family bases, the disc
     // enclosures of imageBox
     _trig: { asin: asinS, acos: acosS, asinh: asinhS, atan: atanS, atanh: atanhS },

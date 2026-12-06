@@ -199,14 +199,25 @@ const InvPatterns = (() => {
   }
 
   // The early stop's power prefix (Inverse.prepare, 3.6; #2889). powPrefix(pre, affOf): the ops pre before an additive
-  // family all affine (affOf) but one IPOW n > 1, u = A2((A1 z)^n): {al, be, ia, inv, c0}, y = al u + be = (A1 z)^n,
-  // so a member's n points z lie on the circle about c0 = A1^-1(0) of radius |y|^inv ia (ia = 1 / |A1'|, inv = 1 / n);
-  // else null
+  // family all affine (affOf) but one IPOW n > 1 or one ROOTPOW of real s > 0, u = A2((A1 z)^n) or A2((A1 z)^s):
+  // {al, be, ia, inv, c0}, y = al u + be = (A1 z)^q (q = n, s), so a member's points z (n of them, or the branch's one)
+  // lie on the circle about c0 = A1^-1(0) of radius |y|^inv ia (ia = 1 / |A1'|, inv = 1 / q); else null
   function powPrefix(pre, affOf) {
-    const k = pre.findIndex((x) => x.kind === 'IPOW'), cmp = (xs) => xs.reduce((m, x) => { const f = affOf(x); return { a: mul(f.a, m.a), b: add(mul(f.a, m.b), f.b) }; }, { a: C(1, 0), b: C(0, 0) });
-    if (k < 0 || !(pre[k].p.n > 1) || pre.some((x, i) => i !== k && !affOf(x))) return null;
-    const A1 = cmp(pre.slice(0, k)), A2 = cmp(pre.slice(k + 1)), al = CX.inv(A2.a);
-    return { al, be: scale(mul(al, A2.b), -1), ia: 1 / abs(A1.a), inv: 1 / pre[k].p.n, c0: scale(div(A1.b, A1.a), -1) };
+    const k = pre.findIndex((x) => x.kind === 'IPOW' || x.kind === 'ROOTPOW');
+    if (k < 0 || pre.some((x, i) => i !== k && !affOf(x))) return null;
+    const P = pre[k].p, q = pre[k].kind === 'IPOW' ? (P.n > 1 ? P.n : NaN) : (P.s.im === 0 && P.s.re > 0 ? P.s.re : NaN);
+    if (!(q > 0)) return null;
+    const A1 = affCompose(pre.slice(0, k), affOf), A2 = affCompose(pre.slice(k + 1), affOf), al = CX.inv(A2.a);
+    return { al, be: scale(mul(al, A2.b), -1), ia: 1 / abs(A1.a), inv: 1 / q, c0: scale(div(A1.b, A1.a), -1) };
+  }
+  // affCompose(xs, affOf): the affine ops xs composed in order, {a, b}: u -> a u + b
+  function affCompose(xs, affOf) {
+    let a = ONE, b = C(0, 0);
+    for (const x of xs) {
+      const f = affOf(x);
+      a = mul(f.a, a); b = add(mul(f.a, b), f.b);
+    }
+    return { a, b };
   }
   // powStopLB(sp, R, u, p, goUp) (the GPU's ixStopAdd, IX_POW): from member u on along +-p (goUp), every member's points
   // have sheet keys at least this when |y| grows that way (|y|^2 is convex along the line, so it keeps growing): the
@@ -259,23 +270,71 @@ const InvPatterns = (() => {
     if (sp.d >= 0) for (const p of prep.sing) lb += keyW(p) * Math.max(0, Math.log2(prep.rs / (abs(perReduce(sub(zm, p), prep.per)) + sp.d + e)));
     return lb;
   }
+  // d reduced modulo the period per (null: d): d - k per with k the integer nearest the component of d along per
+  function perReduce(d, per) {
+    if (!per) return d;
+    const k = Math.round((d.re * per.re + d.im * per.im) / (per.re * per.re + per.im * per.im));
+    return k === 0 ? d : C(d.re - k * per.re, d.im - k * per.im);
+  }
+  // The whole plane through one branch of a root into an additive family (Inverse.prepare; #3192). sectorSpec(pre, F, affOf):
+  // the ops pre before the additive family F all affine but one ROOTPOW of real s in (0, 1/2], u = A2((A1 z)^s): the
+  // branch's points y = al u + be = (A1 z)^s fill the sector of angles (s lo, s hi), lo and hi the root's branch, which is
+  // convex (its angle 2 pi s is at most pi): the half-plane left of e1 = e^(i s lo) and the one right of e2 = e^(i s hi).
+  // A pixel's members u_m = base + m p meet it in an interval of m (sectorRange): {kind: 'sector', al, be, e1, e2}. Null
+  // for any other prefix, and where a side runs along the members' step (al p): a line just outside that side holds no
+  // member near enough to cover, and none to end the walk (the power stop needs a key to beat), all the way to infinity
+  // (a half-plane whose boundary runs along it is halfCover's case)
+  function sectorSpec(pre, F, affOf) {
+    const r = pre.findIndex((x) => x.kind === 'ROOTPOW');
+    if (!F || F.type !== 'add' || r < 0 || pre.some((x, i) => i !== r && !affOf(x))) return null;
+    const P = pre[r].p, s = P.s.re;
+    if (P.s.im !== 0 || !(s > 0 && s <= 0.5 + 1e-12)) return null;
+    const A2 = affCompose(pre.slice(r + 1), affOf);
+    if (isZero(A2.a)) return null;
+    const al = CX.inv(A2.a), dy = mul(al, F.p);
+    const e1 = C(Math.cos(s * P.lo), Math.sin(s * P.lo)), e2 = C(Math.cos(s * P.hi), Math.sin(s * P.hi));
+    const along = (e) => Math.abs(e.re * dy.im - e.im * dy.re) <= 1e-9 * abs(dy);
+    return along(e1) || along(e2) ? null : { kind: 'sector', al, be: scale(mul(al, A2.b), -1), e1, e2 };
+  }
+  // sectorRange(sp, base, p, ms) (the GPU's ixRangeAdd, range kind 4): the members m of the line u_m = base + m p whose
+  // points y_m = al u_m + be lie in sectorSpec's sector, one member more at each finite end (its lvl below 0 fades the
+  // anti-aliasing margin), as {lo, hi, ms}; lo > hi: none. Each half-plane is f0 + m f1 >= 0 (f = Im(conj(e) y_m), its
+  // sign turned for e2's; f1 = 0, a side along the line, which sectorSpec refuses: the whole line or none). ms: the
+  // member nearest the apex y = 0 (else the caller's), from which |y_m| (convex in m) grows both ways, so that the power
+  // stop (powStopLB) can end each side; the caller clamps it into [lo, hi]
+  function sectorRange(sp, base, p, ms) {
+    const y0 = add(mul(sp.al, base), sp.be), dy = mul(sp.al, p), dya = abs(dy);
+    let lo = -Infinity, hi = Infinity;
+    for (const [e, sg] of [[sp.e1, 1], [sp.e2, -1]]) {
+      const f0 = sg * (e.re * y0.im - e.im * y0.re), f1 = sg * (e.re * dy.im - e.im * dy.re);
+      if (f1 === 0) {
+        if (f0 < 0) return { lo: 1, hi: 0, ms };
+        continue;
+      }
+      if (f1 > 0) lo = Math.max(lo, Math.ceil(-f0 / f1) - 1);
+      else hi = Math.min(hi, Math.floor(-f0 / f1) + 1);
+    }
+    const ma = Math.round(-(y0.re * dy.re + y0.im * dy.im) / (dya * dya));
+    return { lo, hi, ms: Number.isFinite(ma) ? ma : ms };
+  }
   // opFeatures(ops, isAdd): an inverse program's compile-time features (GLChain.buildInverse's defines): lam, Lambda = log z
   // can reach a leaf (op 0 is LOG or ROOTPOW); mob, the Mobius-prefix centre and stop can apply (an additive family, isAdd,
-  // behind AFF / MOB ops with at least one MOB); pow, the power prefix's stop can (one behind AFF / MOB ops and one IPOW: the
-  // program has the stop's code wherever that holds, and Inverse.prepare sets it where powPrefix finds the prefix, the IPOW
-  // of degree over 1 and the rest affine); anc, an ATANH / ATAN op can be the saturation anchor of a plan (SPEC 13.12);
-  // rept, a REPT op
+  // behind AFF / MOB ops with at least one MOB); pow, the power prefix's stop can (one behind AFF / MOB ops and one IPOW
+  // or ROOTPOW: the program has the stop's code wherever that holds, and Inverse.prepare sets it where powPrefix finds the
+  // prefix, an IPOW of degree over 1 or a ROOTPOW of real power over 0, the rest affine); anc, an ATANH / ATAN op can be
+  // the saturation anchor of a plan (SPEC 13.12); rept, a REPT op
   function opFeatures(ops, isAdd) {
     const before = (j, ok) => ops.slice(0, j).every((q) => ok.includes(q.kind));
     return {
       lam: ops.length > 0 && (ops[0].kind === 'LOG' || ops[0].kind === 'ROOTPOW'),
       mob: ops.some((o, j) => isAdd(o) && before(j, ['AFF', 'MOB']) && ops.slice(0, j).some((q) => q.kind === 'MOB')),
-      pow: ops.some((o, j) => isAdd(o) && before(j, ['AFF', 'MOB', 'IPOW']) && ops.slice(0, j).filter((q) => q.kind === 'IPOW').length === 1),
+      pow: ops.some((o, j) => isAdd(o) && before(j, ['AFF', 'MOB', 'IPOW', 'ROOTPOW'])
+        && ops.slice(0, j).filter((q) => q.kind === 'IPOW' || q.kind === 'ROOTPOW').length === 1),
       anc: ops.some((o) => o.kind === 'ATANH' || o.kind === 'ATAN'),
       rept: ops.some((o) => o.kind === 'REPT'),
     };
   }
-  return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, powStopLB, powStopSet, PER_EPS, addStopSet, addStopLB, opFeatures };
+  return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, powStopLB, powStopSet, PER_EPS, addStopSet, addStopLB, opFeatures, perReduce, sectorSpec, sectorRange };
 })();
 import { CX } from './cx.js';
 import { GLR } from './gl.js';

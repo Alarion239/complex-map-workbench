@@ -444,6 +444,11 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       if (sp && sp.kind === 'clip') { d.RK[g] = 1; d.AB.set([sp.A.re, sp.A.im, sp.B.re, sp.B.im], 4 * g); }
       else if (sp && sp.kind === 'box') { d.RK[g] = 2; d.box.set([sp.e ? sp.e.re : 0, sp.e ? sp.e.im : 0, fcl(sp.lo), fcl(sp.hi)], 4 * g); }
       else if (sp && sp.kind === 'branch') d.RK[g] = 3;
+      else if (sp && sp.kind === 'sector') {
+        d.RK[g] = 4;
+        d.AB.set([sp.al.re, sp.al.im, sp.be.re, sp.be.im], 4 * g);
+        d.box.set([sp.e1.re, sp.e1.im, sp.e2.re, sp.e2.im], 4 * g);
+      }
       if (prep.stopOp === j) d.stopOp = g;
     }
     // (a power prefix's stop, Inverse.prepare's stopPow: the Mobius stop's slots, uIxPAccInP -1 its mark)

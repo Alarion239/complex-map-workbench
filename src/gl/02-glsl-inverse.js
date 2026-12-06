@@ -638,6 +638,23 @@ void ixRangeAdd(int j, Lf L, vec2 base, vec2 p, vec2 d0, out float lo, out float
     float pa = cx_abs(p), t0 = dot(base, p) / pa;
     if (bx.z > -IX_INF) lo = max(lo, ceil((bx.z - t0) / pa) - 1.0);
     if (bx.w < IX_INF) hi = min(hi, floor((bx.w - t0) / pa) + 1.0);
+  } else if (rk == 4) {
+    // the root's sector (InvPatterns.sectorRange): y_m = y0 + m dy, y = al u + be (uIxAB[j]), kept left of e1 and right of
+    // e2 (uIxBox[j]), one member more at each finite end (f1 = 0, a side along the line: the whole line or none); ms the
+    // member nearest the apex y = 0
+    vec2 y0 = cmul(uIxAB[j].xy, base) + uIxAB[j].zw, dy = cmul(uIxAB[j].xy, p);
+    float dya = cx_abs(dy);
+    for (int i = 0; i < 2; i++) {
+      vec2 e = i == 0 ? uIxBox[j].xy : uIxBox[j].zw;
+      float sg = i == 0 ? 1.0 : -1.0, f0 = sg * (e.x * y0.y - e.y * y0.x), f1 = sg * (e.x * dy.y - e.y * dy.x);
+      if (f1 == 0.0) {
+        if (f0 < 0.0) { lo = 1.0; hi = 0.0; return; }
+        continue;
+      }
+      if (f1 > 0.0) lo = max(lo, ceil(-f0 / f1) - 1.0); else hi = min(hi, floor(-f0 / f1) + 1.0);
+    }
+    float ma = floor(-dot(y0, dy) / (dya * dya) + 0.5);
+    if (abs(ma) < 1e30) ms = ma;
   }
   ixRangeFinish(lo, hi, hlo, hhi, ms);
 }
@@ -765,9 +782,9 @@ float ixAddStopLB(vec2 zm, vec2 v) {
 // lower bound of the keys still to come on the ray z_m + s dir q)
 bool ixStopAdd(int j, vec2 p, bool goUp, vec2 umem, float dk) {
 #if IX_POW
-  // (a power prefix, uIxPAccInP < 0, InvPatterns.powStopLB: y = al u + be (uIxStopT[0]); 1 / |A1'|, 1 / n and F
-  // (uIxStopT[1]); r - F less its float32 rounding, IX_POW_EPS (r + F), glsl.js's define of the CPU twin's POW_EPS. Not
-  // in a boundary pass: a band is every candidate's, not the K front ones')
+  // (a power prefix, uIxPAccInP < 0, InvPatterns.powStopLB: y = al u + be (uIxStopT[0]); 1 / |A1'|, 1 / q (q the IPOW's
+  // n or the ROOTPOW's s) and F (uIxStopT[1]); r - F less its float32 rounding, IX_POW_EPS (r + F), glsl.js's define of
+  // the CPU twin's POW_EPS. Not in a boundary pass: a band is every candidate's, not the K front ones')
   if (uIxStopMobOn && uIxPAccInP < 0.0) {
 #ifdef IX_STAGED
     if (uEdgeOnly >= 1) return false;
