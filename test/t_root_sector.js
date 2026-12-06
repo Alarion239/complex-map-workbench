@@ -45,11 +45,6 @@ function glide(steps, t) {
   bh[k - 1] = Inverse.homBuilt(built[k - 1], Inverse.homOps(built[k - 1], t));
   return Inverse.planChain(steps, bh, 0, k);
 }
-// (y's argument within the branch (s lo, s hi), any turn of it)
-const inBranch = (y, s, P) => {
-  const a = Math.atan2(y.im, y.re), q = Math.ceil((s * P.lo - a) / TAU);
-  return a + q * TAU < s * P.hi;
-};
 let seed = 7;
 const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
 
