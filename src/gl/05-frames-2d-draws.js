@@ -955,9 +955,10 @@
           u4f(P, 'uClip', cl.x0, cl.y0, cl.x1, cl.y1);
         }
       } else view2D(P, st.view, dpr, res.org);
-      fadeUniforms(P, st.fade);
       // (a CPU stand-in's own template size, which may be coarser than M)
       const Me = e && e.cpu ? e.L : M;
+      if (!sph && !flo && e && !ident && linePrep(res, e, Me, st, dpr)) P = lineLight(res, Me, st, dpr);
+      fadeUniforms(P, st.fade);
       gl.bindVertexArray(lineVAO(res, Me));
       const dash = !sph && !flo && st.dash && st.arc && st.arc.data && res.arcs && st.arc.data.length >= 2 * res.n ? st.dash : null;
       if (dash) {
@@ -978,7 +979,8 @@
         u3(P, 'uColor', col3(color, [0, 0, 0]));
         u1f(P, 'uAlpha', alpha ?? 1);
         u2f(P, 'uDash', d ? d[0] * dpr : 0, d ? d[1] * dpr : 0);
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, count, res.n);
+        if (globalThis.__lpIdx) gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0, res.n);
+        else gl.drawArraysInstanced(gl.TRIANGLES, 0, count, res.n);
       };
       const cs = st.casing;
       if (cs && cs.width > 0 && (cs.alpha ?? 1) > 0) pass(cs.width, cs.color || [1, 1, 1], cs.alpha ?? 1, null);

@@ -191,6 +191,8 @@
     regionSP: { chain: false, vs: () => PRE_VS(true), fs: () => F_UTIL + SHADE_GLOBE + REGION_PRE_FS(true) },
     line: { chain: true, vs: () => LINE_VS('', 'chain'), fs: () => FADE + LINE_FS },
     lineC: { chain: false, vs: () => FIN + LINE_VS('', 'tex'), fs: () => FADE + LINE_FS },
+    linePrep: { chain: false, vs: () => FIN + LINE_PREP_VS(), fs: () => LINE_PREP_FS },
+    lineCP: { chain: false, vs: () => FIN + LINE_LIGHT_VS(), fs: () => FADE + LINE_FS },
     line0: { chain: false, vs: () => FIN + LINE_VS('', 'local'), fs: () => FADE + LINE_FS },
     lineS: { chain: true, vs: () => LINE_VS('S', 'chain'), fs: () => FADE + LINE_FS },
     lineSC: { chain: false, vs: () => FIN + LINE_VS('S', 'tex'), fs: () => FADE + LINE_FS },
@@ -1108,6 +1110,13 @@ float wabs(vec2 w) {
       v(0, -1); v(1, -1); v(1, 1); v(0, -1); v(1, 1); v(0, 1);
     }
     const t = { buf: makeBuf(new Float32Array(data)), count: data.length / 8, P: pts.length / 2, pts: makeBuf(new Float32Array(pts)) };
+    // PROTOTYPE: each piece's two triangles by index, its 4 distinct corners once (vertex 3 is 0's, 4 is 2's)
+    const ix = new Uint32Array(6 * M);
+    for (let k = 0; k < M; k++) [0, 1, 2, 0, 2, 5].forEach((j, i) => { ix[6 * k + i] = 6 * k + j; });
+    t.ebo = gl.createBuffer();
+    gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, t.ebo);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ix, gl.STATIC_DRAW);
     tplCache.set(key, t);
     return t;
   }
@@ -1224,6 +1233,7 @@ float wabs(vec2 w) {
     gl.bindVertexArray(v);
     gl.bindBuffer(gl.ARRAY_BUFFER, tpl.buf);
     attrib(0, 4, 32, 0, 0); attrib(6, 4, 32, 16, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, tpl.ebo);
     gl.bindBuffer(gl.ARRAY_BUFFER, res.buf);
     attrib(2, 4, 4 * LSTRIDE, 0, 1); attrib(10, 2, 4 * LSTRIDE, 16, 1); attrib(11, 4, 4 * LSTRIDE, 24, 1);
     gl.bindVertexArray(null);
