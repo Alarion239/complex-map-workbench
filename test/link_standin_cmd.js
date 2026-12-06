@@ -283,13 +283,16 @@ for (const [T, inf, tie, inside] of [[0, false, false], [1, false, false], [1, t
   // the second is at opacity 1, where the stand-in resolves the tie alone)
   // (the layers' program is made ahead by the page's idle job, as the stand-in starts no compile of its own: the wait ends on a
   // frame drawn through the layers)
-  // (the pane's frames from the park on, while the links are held: the share of the pane in a colour at each frame, as hueOf reads it;
-  // once one frame has colour (the stand-in, at least `share`), a later one with less is blank: the stand-in went away
-  // before the release)
-  await ev(`(() => { const cv = document.getElementById('canvasL'), h = window.__lsHold = { first: 0, blank: 0, frames: 0, blankAt: [], stop: false }, t0 = performance.now(), min = ${share};
+  // (the pane's frames from the park on, while the links are held: the share of the pane in a colour at each frame, as hueOf reads it,
+  // and the calls of the stand-in's draw (GLR.drawPreMapped) since the frame before. The first frame in colour (at least `share`)
+  // that the stand-in drew is the one the plane drawn before the park does not make; a later frame with less is blank: the stand-in
+  // went away before the release)
+  await ev(`(() => { const cv = document.getElementById('canvasL'), h = window.__lsHold = { first: 0, blank: 0, frames: 0, blankAt: [], stop: false }, t0 = performance.now(), min = ${share}, orig = GLR.drawPreMapped;
+    let calls = 0;
+    GLR.drawPreMapped = function () { calls++; return orig.apply(this, arguments); };
     const hueOf = () => { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let n = 0, t = 0; for (let i = 0; i < d.length; i += 4 * 37) { t++; if (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 40) n++; } return n / t; };
-    const tick = () => { if (h.stop) return; const v = hueOf(), t = performance.now() - t0; h.frames++;
-      if (v >= min) { if (!h.first) h.first = performance.now(); } else if (h.first && h.blankAt.length < 40) { h.blank++; h.blankAt.push([Math.round(t), +v.toFixed(3)]); }
+    const tick = () => { if (h.stop) { GLR.drawPreMapped = orig; return; } const v = hueOf(), t = performance.now() - t0, c = calls; calls = 0; h.frames++;
+      if (!h.first) { if (c > 0 && v >= min) h.first = performance.now(); } else if (v < min) { h.blank++; if (h.blankAt.length < 40) h.blankAt.push([Math.round(t), +v.toFixed(3)]); }
       requestAnimationFrame(() => setTimeout(tick, 0)); };
     requestAnimationFrame(() => setTimeout(tick, 0)); return 1; })()`);
   await ev(`${tie === 1 ? '' : "__cmwSet('alpha', 1), "}__cmwSteps({ park: 1.5 }), 1`);
