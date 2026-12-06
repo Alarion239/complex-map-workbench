@@ -46,6 +46,9 @@
 //    into w₃ (its poles of order 5, Cayley's past the polynomial and Joukowski) and of [z², Γ] and [z³, Γ] (Γ's at 0,
 //    of order 2 and 3): the tracks' search stops where |1/F| < 1e-8, out to (1e-8 |c|)^(1/m) from a pole of order m,
 //    so unpolished, one pole of order 5 is several points 0.01 to 0.3 off it (#3186);
+//  - a frame held there keys the same on the tracks its slices made (their points unpolished, the frame refining those
+//    its key reads) as once the idle slices have polished them, within KEY_HELD_TOL: no change at rest when the polish
+//    lands (#3186);
 //  - which steps are the span's Newton steps: a step before the span stands for itself (its own plan), so the span
 //    from w₁ over [inverse Joukowski, Cayley, z⁵ − 2z + 1] (inverse Joukowski's own plan exact, its glide Newton's) has
 //    one Newton step, its last, and is the inverse pass's;
@@ -75,6 +78,7 @@ const DOWN_NEAR_X = 0.06, DOWN_FINE_X = 0.0006, FINE_CLOCK_MS = 0.2;   // the gl
 const KEY_J = [6, 14, 22, 30, 38, 46, 54], KEY_U = [0.2, 0.4, 0.6, 0.8], KEY_ONE = 1e-6, KEY_NOPLAN_U = [0.5, 0.8, 0.9];   // the key rows' steps of the tracks (of 64) and places, and one pole's spread (relative)
 const KEY_FAR_J = [1, 2, 3, 5];   // the far-pole row's steps of the tracks, of 64
 const KEY_POLE_R = 0.02, KEY_POLE_U = [0.5, 0.8];   // the pole row's radius about each key point, and its places
+const KEY_HELD_TOL = 1e-9;          // how far a held frame's key may move when the idle slices polish its tracks
 const DOWN_MAX = 0.02;             // the share of the pane the downward glide's last frame may differ from w₁ at rest in (as steps_all_key's)
 const GLIDE_CLOCK_MS = 20, FREEZE_CLOCK_MS = 1e-9;   // the glide's time a frame while it runs, and once frozen
 const START_WAIT = 30000, GLIDE_WAIT = 180000, DRAWN_WAIT = 120000;   // ms
@@ -293,7 +297,12 @@ const spread = (sing) => { let m = Infinity; for (let i = 0; i < sing.length; i+
   for (const [name, steps, s, a, b] of [['[Joukowski, Cayley, z⁵ − 2z + 1]', DOWN, DOWN_S, 1, 3], ['[z², Γ]', [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'gamma', params: {}, on: true }], 90, 0, 2], ['[z³, Γ]', [{ type: 'pown', params: { n: 3 }, on: true }, { type: 'gamma', params: {}, on: true }], 90, 0, 2]]) {
     await open(steps, s, true);
     for (const u of KEY_POLE_U) {
+      // (the key a frame held at u draws from its slices' tracks, then once the idle slices have polished them)
+      await ev('__cmwSteps({ dropTracks: true }), 1');
+      const held = await ev(`__cmwSvKeySpan(${a}, ${b}, ${u}, null, true)`);
       const q = await keySpan(a, b, u), pts = (q.sing || []).filter((p) => p[2] > 0.01), own = [], same = [];
+      const kept = !!held.sing && !!q.sing && held.sing.length === q.sing.length
+        && held.sing.every((p) => q.sing.some((r) => Math.hypot(p[0] - r[0], p[1] - r[1]) <= KEY_HELD_TOL && Math.abs(p[2] - r[2]) <= KEY_HELD_TOL));
       for (const p of pts) own.push(await wind(a, b, u, p, KEY_POLE_R));
       for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
         const g = Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]);
@@ -301,11 +310,12 @@ const spread = (sing) => { let m = Infinity; for (let i = 0; i < sing.length; i+
         const both = await wind(a, b, u, [(pts[i][0] + pts[j][0]) / 2, (pts[i][1] + pts[j][1]) / 2], g / 2 + KEY_POLE_R);
         if (both !== own[i] + own[j]) same.push([i, j]);
       }
-      rows.push({ name, u, path: q.path, pts: pts.map((p) => p.map((x) => +x.toFixed(4))), own, same });
+      rows.push({ name, u, path: q.path, pts: pts.map((p) => p.map((x) => +x.toFixed(4))), own, same, kept, held: held.sing && held.sing.map((p) => p.map((x) => +x.toFixed(4))) });
     }
   }
   info.keyPoles = rows;
   ok(`the span's key: each point within ${KEY_POLE_R} of a pole of the span's map, no two points one pole`, rows.every((r) => r.path === 'inverse' && r.pts.length > 0 && r.own.every((w) => w !== null && w < 0) && r.same.length === 0), rows);
+  ok(`the span's key: a frame held at u keys the same, within ${KEY_HELD_TOL}, on its slices' tracks as once the idle slices have polished them`, rows.every((r) => r.kept), rows.map((r) => ({ name: r.name, u: r.u, kept: r.kept, held: r.held, pts: r.pts })));
 }
 {
   await open([IJOUK, CAYLEY, P5B], 90, true);
