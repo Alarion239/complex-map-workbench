@@ -112,10 +112,12 @@
   // whether plane k's frame draws the regions of an earlier plane by the regions' mask's program (not across a d/dz step)
   const svMaskDrawnAt = (k, areas = visibleAreas()) => k != null && areas.some((x) => shapeStage(x) < k && !derivIn(shapeStage(x), k));
   // whether the glide M of a press from rest lands on a plane whose frame draws the regions' mask, Inside regions on the flat plane:
-  // while that program links, its landing would wait for the rest of the link, so the press's wait counts it (svReady)
-  function svMaskLanding(M) {
+  // while that program links, its landing would wait for the rest of the link, so the press's wait counts it (svReady). G: the
+  // steps the wait is for (a Play's first step, whose landing is the last of them, forward): the landing is the last of G, else M's end
+  function svMaskLanding(M, G = null) {
     if (!M || svInvWarmOff || SV.surf !== 'plane' || !lFlat() || !GLR.inverseRequest || !GLR.inverseWarmup || !svMaskOn()) return false;
-    return svMaskDrawnAt(svPlanes()[Math.round(M.to)]);
+    const P = svPlanes();
+    return svMaskDrawnAt(P[G && G.length && M.to >= M.from ? P.indexOf(G[G.length - 1]) : Math.round(M.to)]);
   }
   // the scope not shown, and the jobs that link its programs at rest, as no pane's yet (GLR's offView): under Inside regions
   // the regions' mask's program (the tiling's inverse program at opacity 1, GLR.inverseRequest), then the plane shown's frame at rest (svRestWarmPlanes'
@@ -268,7 +270,7 @@
   // would otherwise wait for
   function svInvCount(G, M = null) {
     const inv = GLR.inverseWarmup(svInvList(G)), late = svInvLate.filter((k) => !G || G.includes(k)).length;
-    const mask = M && svMaskLanding(M) && !svInvList(G).includes(SV_INV_MASK) && GLR.inverseWarmup([SV_INV_MASK]).pending > 0 ? 1 : 0;
+    const mask = M && svMaskLanding(M, G) && !svInvList(G).includes(SV_INV_MASK) && GLR.inverseWarmup([SV_INV_MASK]).pending > 0 ? 1 : 0;
     return late || mask ? { done: inv.done, total: inv.total + late + mask } : inv;
   }
   // A glide's hold (svHolds): whether it may begin its programs' links now. Where they compile in the background

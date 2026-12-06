@@ -2,7 +2,7 @@
 // lands on draws the regions of an earlier plane by the mask's program (the chain's plain inverse program at B class 3, which
 // GLR.holdInverse holds here); the gate counts it for that landing, so the glide does not move until it has linked, and a
 // press made once it has linked waits for nothing. The colour plane is z (the landing on w1 draws the mask, which the
-// landing's frame asks for) and w1 (Play's own landing).
+// landing's frame asks for) and w1 (Play's own landing); and a Play, which waits for its first step's landing alone.
 // A command file for a CDP daemon:  <runner> test/svplay_gate_mask_cmd.js
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -55,9 +55,37 @@ async function section(T) {
   const saw = await ev('window.__saw');
   ok(`${tag}: a press made with the mask linked glides with no wait (control)`, moved.ok && !saw.gating, { moved, saw });
 }
+// A Play waits for its first step's landing alone (its later steps wait at their own start): the mask counts for a Play when that
+// first landing draws it.
+async function playCase(tag, steps, shapes) {
+  const ns = `gp${Date.now()}`;
+  const state = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 90 }, shapes, steps };
+  await goOk(`http://localhost:${PORT}/gl-helpers.html`);
+  await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(state))}); 1`);
+  await goOk(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
+  const up = await settled({ max: 60000, only: true, until: 'typeof __cmwSteps === "function" && typeof __cmwSvX === "function" && !!window.GLR && GLR.ok && __cmwSteps().on' });
+  if (!up.ok) throw new Error('the page hooks are not up: ' + JSON.stringify(up));
+  await ev(`(GLR.holdInverse(true, ${MASK_ID}), __cmwSet('paths', false), __cmwSteps({ go: 0, now: true, scope: 'in', surf: 'plane', bare: false, T: 0 }), 1)`);
+  const linking = await settled({ max: 60000, only: true, until: MASK_STATE('pending') });
+  ok(`${tag}: the mask's program is linking (held)`, linking.ok, await ev('GLR.landProgs().filter((x) => /^inv/.test(x))'));
+  await ev(`(() => { const w = window.__w = { n: 0, waiting: 0, played: 0, done: false }, t0 = performance.now();
+    const tick = () => { const s = __cmwSteps(); w.n++; if (s.gating) w.waiting++; if (s.play !== null) w.played++; if (performance.now() - t0 > ${HOLD_MS}) { w.done = true; return; } requestAnimationFrame(tick); };
+    requestAnimationFrame(tick); return 1; })()`);
+  const b = await ev('(() => { const r = document.querySelector(".sv-play").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()');
+  await ev('(window.__clicks = 0, document.querySelector(".sv-play").addEventListener("click", () => { window.__clicks++; }, true), 1)');
+  await click(b.x, b.y);
+  ok(`${tag}: the press reached ▶`, (await settled({ max: 3000, only: true, until: 'window.__clicks > 0' })).ok, await ev('window.__clicks'));
+  await settled({ max: HOLD_MS + 5000, only: true, until: 'window.__w.done' });
+  const w = await ev('({ w: window.__w, play: __cmwSteps().play, gating: __cmwSteps().gating, x: __cmwSteps().x })');
+  info[tag] = w;
+  ok(`${tag}: a Play made while the mask links waits behind the gate for it, its first landing drawing it`, w.gating && w.w.played === 0 && w.play === null, w);
+  await ev('(GLR.holdInverse(false), 1)');
+}
+const D1 = { id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8, ci: 0, visible: true };
 await view(1200, 800, false, false);
 await section(0);
 await section(1);
+await playCase('Play, the first landing draws the mask', [{ on: true, type: 'pown', params: { n: 2 } }], [D1]);
 const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
 ok('no console errors', exc.length === 0, exc.slice(0, 4));
 return { pass: fails.length === 0, nfails: fails.length, fails: fails.slice(0, 30), info };
