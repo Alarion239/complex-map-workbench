@@ -335,7 +335,11 @@ const ready = async () => { await settled({ max: 30000, until: 'typeof __cmwExam
   info['the third scrub\'s step decompositions'] = nDec;
   ok('a third scrub of the Mountain King: its frames decompose no step of the chain again (each glide\'s plans share its t-free part)', nDec === 0, nDec);
   // (with the map cache over its budget, the scratch sweep frees the kept entries a second after their last draw, not
-  // 30 s; then a scrub keeps them again)
+  // 30 s; then a scrub keeps them again. Once the steps view's warm jobs have ended and its frame is ready
+  // (__cmwSteps().invWarm and .ready.ready), as a warm job draws the carried meshes of the plane the thread rests on, which
+  // keeps their entries' last draw recent)
+  const warmed = await settled({ max: 60000, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready' });
+  ok('before the map cache is put over its budget: the steps view\'s warm jobs end and its frame is ready', warmed.ok, warmed);
   const kept0 = await ev('GLR.carryTmp'), budget = await ev('GLR.cacheBudget');
   await ev('GLR.cacheBudget = 1, window.__budgetT = performance.now(), 1');
   await settled({ max: 20000, panes: false, until: 'performance.now() - window.__budgetT > 3000' });
