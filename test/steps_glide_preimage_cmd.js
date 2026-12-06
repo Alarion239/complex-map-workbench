@@ -206,7 +206,8 @@ await scene({ type: 'gamma', params: {} });
   const { openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
   const { grab, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
   const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-  const TIP = { x0: 390, x1: 510, y0: 275, y1: 360 }, TIP_MAX = { 2.7: 950, 2.5: 1420 }, DEEP_MAX = 6000, ARC_MAX = 6000, KEY_SAME = 1e-6, CUT = { x0: 500, x1: 595, y0: 352, y1: 367 }, CUT_MAX = 50, ready = '__cmwSvFixed() && __cmwSteps().ready.ready';
+  const TIP = { x0: 390, x1: 510, y0: 275, y1: 360 }, TIP_MAX = { 2.7: 950, 2.5: 1420 }, DEEP_MAX = 6000, ARC_MAX = 6000;
+  const CUT = { x0: 500, x1: 595, y0: 352, y1: 367 }, CUT_MAX = 50, ready = '__cmwSvFixed() && __cmwSteps().ready.ready';
   await view(1440, 900, false, false);
   await openSteps(PORT, [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'joukowski', params: {}, on: true }, { type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }], { shapes: [], srcView: { cx: 0, cy: 0, s: 700 } });
   await ev("__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', T: 0, bare: true }); __cmwSet('alpha', 0.85); 1");
@@ -255,16 +256,17 @@ await scene({ type: 'gamma', params: {} });
   // one, out to an arc about the cut's tip; the pole tracks find that pole as copies 2e-7 to 5e-7 apart, and a key that
   // held each would count its term that many times over and put the far copy in front past the arc: the key's singular
   // points none within KEY_SAME (1 + |p|) of another (Inverse.keyClasses), and the whole frame against the exact one, at
-  // most ARC_MAX of its pixels more than 6 levels apart (measured: 1,762 to 2,878))
+  // most ARC_MAX of its pixels more than 6 levels apart (measured: 1,759 to 1,762))
   // (a scene of its own at x175: zoomed out from x2800 the same page compares frames of different windows)
   await openSteps(PORT, [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'joukowski', params: {}, on: true }, { type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }], { shapes: [], srcView: { cx: 0, cy: 0, s: 175 } });
   await ev("__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', T: 0, bare: true }); __cmwSet('alpha', 0.85); 1");
   await ev('__cmwForceForward([]); 1'); await park(2.7); await grab('e175');
   await ev("__cmwForceForward(['__svGlide']); 1"); await park(2.7); await grab('m175');
+  const KEY_SAME = await ev('Inverse.KEY_SAME');
   const arc = info['z^2, Joukowski, sqrt, x175, u 2.7'] = await ev(`(() => { const E = window.__heldPx.e175, M = window.__heldPx.m175; let over = 0;
     for (let i = 0; i < E.length; i += 4) if (Math.max(Math.abs(E[i] - M[i]), Math.abs(E[i + 1] - M[i + 1]), Math.abs(E[i + 2] - M[i + 2])) > 6) over++;
     const k = __cmwSvKey(3, 0.7).sing, near = [];
-    for (let i = 0; i < k.length; i++) for (let j = 0; j < i; j++) if (Math.hypot(k[i][0] - k[j][0], k[i][1] - k[j][1]) <= ${KEY_SAME} * (1 + Math.hypot(k[i][0], k[i][1]))) near.push([i, j]);
+    for (let i = 0; i < k.length; i++) for (let j = 0; j < i; j++) if (Math.hypot(k[i][0] - k[j][0], k[i][1] - k[j][1]) <= Inverse.KEY_SAME * (1 + Math.hypot(k[i][0], k[i][1]))) near.push([i, j]);
     return { over, n: E.length / 4, path: __cmwSteps().glide.path, sing: k, near }; })()`);
   ok(`z^2, Joukowski, sqrt, x175, u 2.7: the frame's sheet key holds no two singular points within ${KEY_SAME} (1 + |p|) of each other`, arc.near.length === 0, arc);
   ok(`z^2, Joukowski, sqrt, x175, u 2.7: the carried meshes' frame within 6 levels of the exact one but for at most ${ARC_MAX} of its pixels`, arc.path === 'mesh' && arc.over <= ARC_MAX, arc);
