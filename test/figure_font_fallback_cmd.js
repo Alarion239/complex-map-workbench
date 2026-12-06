@@ -1,10 +1,12 @@
-// #3216: a caption word MathJax cannot set in the figure's font is reported, not left to print blank. A Russian figure's
+// A caption word MathJax cannot set in the figure's font is reported, not left to print blank. A Russian figure's
 // point «задний край» is typeset through MathJax's STIX2 font, whose Cyrillic range loads on demand; when it cannot load,
 // MathJax gives the word as an SVG <text> in a system font (a renderer without that font, and the PDF, leave it blank), or its
 // retry is rejected and the word has no box at all (01-composer.js mjTex). The suite stubs MathJax.tex2svg for that word, as
 // the cloud containers cannot reach the CDN the range comes from:
 // - the range answers with a <text> fallback: the figure the build returns lists the word (fontFallback), and the export
-//   dialog's facts line says which words may print blank (.xf-warn), in the figure's language;
+//   dialog says which words may print blank or in another font (.xf-warn, in a polite status region of its own under the
+//   facts, not inside them), in the figure's language; the line is written once: after an option rebuilds the facts, the same
+//   node still stands (a screen reader reads a region again whenever it is written);
 // - the retry rejected: the same, after the build's 8 passes;
 // - a fallback is not kept: with the stub gone, the same words come out as glyph paths, no fallback listed, and the dialog has
 //   no such warning (control).
@@ -32,22 +34,35 @@ await ev(`(() => {
   return 1;
 })()`);
 const BUILD = `(async () => { const f = await __cmwFig.build({ for: 'article', cols: 2, capInImage: true }); return { fb: f.fontFallback === undefined ? null : f.fontFallback, serif: (f.svg.match(/font-family="serif"/g) || []).length, uses: (f.svg.match(/<use /g) || []).length }; })()`;
-const dialogWarn = async () => {
+const openDialog = async () => {
   await key('e', 2);   // Ctrl+E
   await settled({ max: 20000, until: "!!document.querySelector('.modal.xf')" });
   await settled({ max: 60000, until: "!!(document.querySelector('.modal.xf .xf-facts') || {}).textContent" });
-  const t = await ev("[...document.querySelectorAll('.modal.xf .xf-warn')].map((e) => e.textContent).join(' | ')");
+};
+const warnText = () => ev("[...document.querySelectorAll('.modal.xf .xf-warn')].map((e) => e.textContent).join(' | ')");
+const closeDialog = async () => {
   await key('Escape');
   await settled({ max: 5000, until: "!document.querySelector('.modal.xf')" });
-  return t;
 };
+const dialogWarn = async () => { await openDialog(); const t = await warnText(); await closeDialog(); return t; };
 await ev("window.__fb.mode = 'text'; 1");
 const a = await ev(BUILD);
 info.text = a;
 ok('a <text> fallback: the figure lists the words that fell back (fontFallback)', !!a.fb && a.fb.join(' ').includes('задний') && a.fb.join(' ').includes('край'), a);
-const aw = await dialogWarn();
+await openDialog();
+const aw = await warnText();
 info.textWarn = aw;
-ok('a <text> fallback: the export dialog says which words may print blank, in Russian', /задний/.test(aw) && /[а-яё]{4,}/i.test(aw.replace(/задний|край/g, '')), aw);
+ok('a <text> fallback: the export dialog says which words may print blank or in another font, in Russian', /Эти слова/.test(aw) && /задний/.test(aw) && /край/.test(aw) && /другим шрифтом/.test(aw) && /Повторите экспорт/.test(aw), aw);
+const reg = await ev(`(() => { const w = document.querySelector('.modal.xf .xf-warn'), r = w && w.parentElement, f = document.querySelector('.modal.xf .xf-facts'); if (w) w.__mark = 1;
+  return { region: r && r.className, role: r && r.getAttribute('role'), inFacts: !!(w && f.contains(w)), facts: f.textContent.includes('задний') }; })()`);
+ok('the warning is in a status region of its own (xf-warns), not inside the facts', reg.region === 'xf-warns' && reg.role === 'status' && reg.inFacts === false && reg.facts === false, reg);
+// an option rebuilds the facts: the warning is not written again
+const f0 = await ev("document.querySelector('.modal.xf .xf-facts').textContent");
+await ev("document.querySelector('#xfCols > button[data-v=\"2\"]').click(); 1");
+await settled({ max: 30000, until: `document.querySelector('.modal.xf .xf-facts').textContent !== ${JSON.stringify(f0)}` });
+const kept = await ev("(() => { const w = document.querySelector('.modal.xf .xf-warn'); return { mark: w && w.__mark, text: w && w.textContent }; })()");
+ok('after an option rebuilds the facts, the same warning node stands (not written again)', kept.mark === 1 && /задний/.test(kept.text), kept);
+await closeDialog();
 await ev("window.__fb.mode = 'reject'; 1");
 const b = await ev(BUILD);
 info.reject = b;

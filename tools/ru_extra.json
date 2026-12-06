@@ -941,5 +941,5 @@
  "A d/dz step differentiates the chain so far: the critical points ±1 of z³ − 3z are the zeros of its derivative.": "Шаг d/dz дифференцирует цепочку до этого места. Критические точки ±1 функции z³ − 3z\u00a0— нули её производной.",
  "%{cap1} in the $%{lvar}$-plane, and the image of %{list} under %{map}.": "%{cap1} в~плоскости~$%{lvar}$, а также образ %{list} при отображении %{map}.",
  "%{cap1} in the $%{lvar}$-plane, and the images of %{list} under %{map}.": "%{cap1} в~плоскости~$%{lvar}$, а также образы %{list} при отображении %{map}.",
- "Some words may print blank: the figure's font could not be loaded for them ({words}). Try again when the connection is back.": "Некоторые слова могут напечататься пустыми: шрифт рисунка для них не загрузился ({words}). Повторите, когда появится связь."
+ "These words may print blank or in another font because the figure's font could not be loaded for them: {words}. Export again once the connection is back.": "Эти слова могут не напечататься или напечататься другим шрифтом, потому что для них не загрузился шрифт рисунка: {words}. Повторите экспорт, когда появится связь."
 }
