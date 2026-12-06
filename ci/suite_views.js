@@ -403,6 +403,7 @@ const VIEWS = {
   'mode_chips_cmd.js': steps({ pin: true }),
   'param_planes_cmd.js': steps({ pin: true }),
   'phase_key_cmd.js': steps({ pin: true }),
+  'hooks_legacy_gone_cmd.js': steps({ pin: true }),
   'phase_style_cmd.js': steps({ pin: true }),
   'repeat_cmd.js': steps({ pin: true }),
   'repeat_settle_cmd.js': steps({ pin: true }),
