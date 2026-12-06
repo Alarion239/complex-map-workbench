@@ -3341,10 +3341,10 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
     const S = Math.max(1, slots), N = Math.max(1, ops.length);
     // compile-time features of this op list (smaller programs; Inverse.opFeatures): IX_LAM, Lambda = log z can reach a
     // leaf; IX_MOB, the Mobius-prefix centre and stop can apply; IX_POW, the power prefix's stop can (compiled wherever
-    // an additive family has one IPOW and AFF / MOB ops before it, more broadly than Inverse.prepare sets the stop, which
-    // also wants the IPOW's degree over 1 and no MOB); IX_ANC, an ATANH / ATAN op can be the saturation anchor of a plan
-    // (SPEC 13.12; Inverse.prepare decides, uAncJ names the op): its member records the stable offset from +-1 (+-i) for
-    // the leaf (gl.js ixAnchorPx)
+    // an additive family has one IPOW or ROOTPOW and AFF / MOB ops before it, more broadly than Inverse.prepare sets the
+    // stop, which also wants the IPOW's degree over 1 or the ROOTPOW's power real and over 0, and no MOB); IX_ANC, an
+    // ATANH / ATAN op can be the saturation anchor of a plan (SPEC 13.12; Inverse.prepare decides, uAncJ names the op):
+    // its member records the stable offset from +-1 (+-i) for the leaf (gl.js ixAnchorPx)
     const { lam, mob, pow, anc, rept } = Inverse.opFeatures(ops, (o) => !!IX_ADD[o.kind]);
     const head = glsl`${rept ? reptGlobals() : ''}#define IX_LAM ${lam ? 1 : 0}
 #define IX_MOB ${mob ? 1 : 0}
@@ -3355,9 +3355,9 @@ ${anc ? INV_ANC : ''}
 uniform vec4 uInv[${S}];
 uniform vec2 uIxRef[${N}];   // op inputs' reference points (log families: lambda_ref, SPEC 3.2)
 uniform int uIxN[${N}];      // per-op scan budget (3.4)
-uniform int uIxRK[${N}];     // range kind: 0 none, 1 clip, 2 box, 3 branch
-uniform vec4 uIxAB[${N}];    // clip: (A, B) of u = A z + B
-uniform vec4 uIxBox[${N}];   // box: (e, lo, hi), +-1e30 unbounded
+uniform int uIxRK[${N}];     // range kind: 0 none, 1 clip, 2 box, 3 branch, 4 a root's sector
+uniform vec4 uIxAB[${N}];    // clip: (A, B) of u = A z + B; sector: (al, be) of y = al u + be
+uniform vec4 uIxBox[${N}];   // box: (e, lo, hi), +-1e30 unbounded; sector: (e1, e2)
 uniform int uIxStopOp; uniform vec4 uIxStopMob; uniform vec4 uIxStopT[2];
 uniform bool uIxStopMobOn; uniform float uIxPAccInP;
 `;

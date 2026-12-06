@@ -1,0 +1,168 @@
+// The whole plane through one branch of a root into an additive family (#3192: InvPatterns.sectorSpec, sectorRange, the
+// power stop's ROOTPOW prefix): a glide's plan of chain [z^(1/n) branch k, exp or sin] at t, prepared on the whole plane
+// (the steps view's Everywhere) in a pane of 1200 x 800 px, for every pixel of a grid over it and a few beside the
+// family's log pole (exp's: where its input is 0, or -1 for the zoom's e^u - 1):
+// - granted: the plan prepares with the sector range on the family; refused where a side of the sector runs along the
+//   step (√z then exp, halfCover's case; ∛z's branches 1 and 2 then sin), and by sectorSpec itself for a root of power
+//   over 1/2 (u^(2/3): a sector wider than a half-plane, not convex), a non-affine step before the root (exp) and an
+//   affine one after it with a = 0;
+// - the range: on each base's member line u_m = base + m p (|m| <= M), every member whose point y_m = al u_m + be has an
+//   argument within the branch (atan2, any turn) lies in [lo, hi], and at most the two end members of [lo, hi] lie outside;
+//   an unbounded end only where the sector holds the line's far members;
+// - the stop: at opacity 1 and 0.85 the walk's K front entries are truth mode's (a window of +-M members, no range, budget
+//   or stop), each z within 1e-9 of it;
+// - the count: the walk's leaves at most the bound B_px = sum over bases of max(2 sqrt(rs^2 - d^2) / |dy| + 1, 2 K + 5) + 2,
+//   rs the radius past which no member can be among the K front (with no singular points the key is log2(1 + |z - c|/R),
+//   |z - c| <= ia |y|^(1/s) + F; the K members nearest the apex, |y| <= r0 + (K + 2) |dy|, bound the K-th key DK; rs from
+//   ia rs^(1/s) - F = R (2^(DK + stopBand(DK)) - 1)), d the line's distance from the apex, r0 = |y| at the start member;
+//   B_px at most LEAF_CAP over the pane outside DISC px of the log pole, and no walk there truncated;
+// - inside the disc: every pixel whose truth has an entry has one (the best found so far: no paper).
+// Run: node test/t_root_sector.js   (exit code 1 on any failure)
+global.CX = require('../src/cx.js');
+global.Expr = require('../src/parse.js');
+global.Funcs = require('../src/funcs.js');
+global.Region = require('../src/region.js');
+const Inverse = require('../src/inverse.js');
+const { InvPatterns } = require('../src/invpatterns.js');
+const { InvOps } = require('../src/invops.js');
+const { C, add, mul, scale } = CX;
+let bad = 0, n = 0;
+const check = (name, ok, info) => {
+  n++;
+  if (!ok) { bad++; console.log('FAIL', name, info === undefined ? '' : JSON.stringify(info)); }
+  return ok;
+};
+const TAU = 2 * Math.PI, M = 200, DISC = 3, W = 1200, H = 800;
+const St = (type, params = {}) => ({ type, params: Object.assign(Funcs.defaults(type), params), on: true });
+const WHOLE = { id: 'all', kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true, visible: true, whole: true };
+const fin = (z) => !!z && isFinite(z.re) && isFinite(z.im);
+const dist = (a, b) => Math.hypot(a.re - b.re, a.im - b.im);
+// (the glide's plan of the chain's last step at t: the steps before it at rest, the last one's homotopy ops)
+function glide(steps, t) {
+  const built = Funcs.applyRepeats(steps, steps.map((s) => Funcs.build(s))), k = steps.length;
+  const bh = built.slice();
+  bh[k - 1] = Inverse.homBuilt(built[k - 1], Inverse.homOps(built[k - 1], t));
+  return Inverse.planChain(steps, bh, 0, k);
+}
+// (y's argument within the branch (s lo, s hi), any turn of it)
+const inBranch = (y, s, P) => {
+  const a = Math.atan2(y.im, y.re), q = Math.ceil((s * P.lo - a) / TAU);
+  return a + q * TAU < s * P.hi;
+};
+let seed = 7;
+const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+
+// a side along the members' step: no sector range (√z then exp: halfCover's case; ∛z's branches 1 and 2 then sin: their
+// side at angle pi runs along sin's real step)
+const PANE = { x0: -10, x1: 10, y0: -20 / 3, y1: 20 / 3 };
+const ALONG = [['√z then exp', 2, 0, 'exp'], ['∛z branch 1 then sin', 3, 1, 'sin'], ['∛z branch 2 then sin', 3, 2, 'sin']];
+for (const [name, nr, k, fn] of ALONG) {
+  const p = Inverse.prepare(glide([St('root', { n: nr, cut: 180, k }), St(fn)], 0.5), { win: PANE, shape: WHOLE });
+  const sector = !!p.rspec[p.inner] && p.rspec[p.inner].kind === 'sector';
+  check(`${name}: no sector range (a side runs along the step)`, !sector, p.reason);
+}
+// sectorSpec on its own: the refusals of its gate (InvOps' ops; Inverse.affOf's rule for AFF, its {a, b})
+{
+  const aff = (o) => (o.kind === 'AFF' ? o.p : null), fam = { type: 'add', p: C(0, TAU) };
+  const root = (s) => InvOps.opRootPow(C(s, 0), Math.PI, 0), spec = (ops) => InvPatterns.sectorSpec(ops, fam, aff);
+  check('sectorSpec: ∛ into a family along i: a sector', !!spec([root(1 / 3)]));
+  check('sectorSpec: u^(2/3): refused (wider than a half-plane)', !spec([root(2 / 3)]));
+  check('sectorSpec: exp before ∛: refused', !spec([InvOps.opExp(), root(1 / 3)]));
+  check('sectorSpec: an affine step with a = 0 after ∛: refused', !spec([root(1 / 3), InvOps.opAff(C(0, 0), C(0, 1))]));
+}
+
+// (the range against brute force on one base's line: null when it holds, else what failed)
+function rangeFault(sp, base, F, s, rootP) {
+  const r = InvPatterns.sectorRange(sp, base, F.p, 0), S = [];
+  for (let m = -M; m <= M; m++) if (inBranch(add(mul(sp.al, add(base, scale(F.p, m))), sp.be), s, rootP)) S.push(m);
+  const outIn = [];
+  for (let m = Math.max(-M, r.lo); m <= Math.min(M, r.hi); m++) if (!S.includes(m)) outIn.push(m);
+  const miss = S.filter((m) => m < r.lo || m > r.hi);
+  const ends = outIn.length <= 2 && outIn.every((m) => m === r.lo || m === r.hi);
+  const far = S.includes(M) ? r.hi === Infinity : S.includes(-M) ? r.lo === -Infinity : true;
+  return miss.length || !ends || !far ? { base, r, miss: miss.slice(0, 4), outIn: outIn.slice(0, 4) } : null;
+}
+// (the count bound B_px of the header for a pixel whose family input has bases, K front layers)
+function countBound(P, sp, F, bases, K, s) {
+  const sw = P.stopPow, dy = mul(sp.al, F.p), dya = Math.hypot(dy.re, dy.im);
+  let B = 2;
+  for (const base of bases) {
+    if (!fin(base)) continue;
+    const rg = InvPatterns.sectorRange(sp, base, F.p, 0);
+    if (rg.lo > rg.hi) continue;
+    const y0 = add(mul(sp.al, base), sp.be), ms = Math.min(rg.hi, Math.max(rg.lo, rg.ms)), ym = add(y0, scale(dy, ms));
+    const r0 = Math.hypot(ym.re, ym.im);
+    const d = Math.abs(y0.re * dy.im - y0.im * dy.re) / dya, rK = r0 + (K + 2) * dya;
+    const DK = Math.log2(1 + (sw.ia * Math.pow(rK, sw.inv) + sw.F) / P.R);
+    const rs = Math.pow((P.R * (Math.pow(2, DK + Inverse.stopBand(DK)) - 1) + sw.F) / sw.ia, s);
+    B += Math.max(2 * Math.sqrt(Math.max(0, rs * rs - d * d)) / dya + 1, 2 * K + 5);
+  }
+  return B;
+}
+// (the stop's K front entries against truth mode's: whether each z is truth's within 1e-9)
+function sameFront(got, tru, K) {
+  const ng = Math.min(K, tru.entries.length);
+  if (got.entries.length < ng) return false;
+  return tru.entries.slice(0, ng).every((e, i) => dist(e.z, got.entries[i].z) <= 1e-9 * (1 + Math.hypot(e.z.re, e.z.im)));
+}
+
+const CASES = [];
+for (const [fn, ks] of [['exp', { 3: [0, 1, 2], 4: [0, 1, 2, 3], 5: [0, 2] }], ['sin', { 2: [0, 1], 3: [0] }]]) {
+  for (const [nr, kl] of Object.entries(ks)) for (const k of kl) CASES.push({ fn, n: +nr, k });
+}
+let worst = 0, maxB = 0, discPx = 0;
+for (const cs of CASES) for (const t of [0.05, 0.5, 1]) for (const [cx, cy, sc] of [[0, 0, 60], [30, 20, 15]]) {
+  const plan = glide([St('root', { n: cs.n, cut: 180, k: cs.k }), St(cs.fn)], t);
+  const tag = `z^(1/${cs.n}) k ${cs.k} then ${cs.fn}, t ${t}, view ${cx}+${cy}i s ${sc}`;
+  if (!plan.ok) { check(`${tag}: plans`, false, plan.reason); continue; }
+  const win = { x0: cx - W / 2 / sc, x1: cx + W / 2 / sc, y0: cy - H / 2 / sc, y1: cy + H / 2 / sc }, pix = 1 / sc;
+  const P = Inverse.prepare(plan, { win, shape: WHOLE }), j = P.inner, sp = P.rspec[j], F = plan.ops[j] && plan.ops[j].fam;
+  if (!check(`${tag}: granted with the sector range`, P.ok && sp && sp.kind === 'sector' && !!P.stopPow, P.reason)) continue;
+  const rootP = plan.ops.find((o) => o.kind === 'ROOTPOW').p, s = rootP.s.re, after = plan.ops.slice(j + 1);
+  const toV = (w) => after.reduceRight((u, o) => (u ? (o.pre(u)[0] || {}).u : null), w);
+  // (the log pole: the family input with no finite base, carried forward to the pane)
+  const pole = [C(0, 0), C(-1, 0)].find((v) => { const bs = F.bases(v); return !bs.length || !bs.every(fin); });
+  const wp = pole ? after.reduce((u, o) => o.fwd(u), pole) : null;
+  const pxs = [];
+  for (let a = 0; a < 24; a++) for (let b = 0; b < 16; b++) {
+    pxs.push(C(win.x0 + (a + rnd()) / 24 * (win.x1 - win.x0), win.y0 + (b + rnd()) / 16 * (win.y1 - win.y0)));
+  }
+  if (wp) for (const r of [0.4, 1.5, 2.5, 6]) for (const an of [0.3, 2.1, 4.4]) {
+    pxs.push(C(wp.re + r * pix * Math.cos(an), wp.im + r * pix * Math.sin(an)));
+  }
+  const fault = { range: null, stop: null, count: null, trunc: null, paper: null };
+  for (const w of pxs) {
+    const v = toV(w), inDisc = !!wp && dist(w, wp) < DISC * pix;
+    if (!fin(v)) continue;
+    const bases = F.bases(v);
+    for (const base of bases) {
+      const f = !fault.range && fin(base) ? rangeFault(sp, base, F, s, rootP) : null;
+      if (f) fault.range = { w, ...f };
+    }
+    for (const alpha of [1, 0.85]) {
+      const K = Inverse.Kraw(alpha), o = { K, B: Inverse.Bof(alpha), all: true, alpha, leaves: false };
+      const got = Inverse.enumerate(plan, P, w, pix, o), tru = Inverse.enumerate(plan, P, w, pix, Object.assign({ full: M }, o));
+      if (inDisc) {
+        discPx++;
+        if (!fault.paper && tru.entries.length && !got.entries.length) fault.paper = { w, alpha };
+        continue;
+      }
+      const zs = (r) => r.entries.slice(0, K).map((e) => e.z);
+      if (!fault.stop && !sameFront(got, tru, K)) fault.stop = { w, alpha, got: zs(got), tru: zs(tru) };
+      if (!fault.trunc && got.truncated) fault.trunc = { w, alpha, visited: got.visited };
+      const Bpx = countBound(P, sp, F, bases, K, s);
+      maxB = Math.max(maxB, Bpx);
+      worst = Math.max(worst, got.visited / Bpx);
+      if (!fault.count && got.visited > Bpx) fault.count = { w, alpha, visited: got.visited, Bpx };
+    }
+  }
+  check(`${tag}: each base's range is the sector's members (and its two end members)`, !fault.range, fault.range);
+  check(`${tag}: the stop's K front entries are truth mode's at opacity 1 and 0.85`, !fault.stop, fault.stop);
+  check(`${tag}: no walk truncated outside the log pole's disc`, !fault.trunc, fault.trunc);
+  check(`${tag}: every walk within its count bound`, !fault.count, fault.count);
+  check(`${tag}: inside the disc, a pixel with a truth entry has one`, !fault.paper, fault.paper);
+}
+check(`the count bound at most LEAF_CAP (${Inverse.LEAF_CAP}) over every pane: ${maxB.toFixed(1)}`, maxB <= Inverse.LEAF_CAP);
+const sum = `largest walk / bound ${worst.toFixed(2)}, largest bound ${maxB.toFixed(1)}, ${discPx} disc pixel reads`;
+console.log(`t_root_sector: ${n - bad} passed, ${bad} failed (${sum})`);
+process.exit(bad ? 1 : 0);
