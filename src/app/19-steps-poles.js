@@ -505,12 +505,13 @@
   // svTracksAt's). The glide's own poles alone: plane b's accumulation and poles keep theirs (svSheetKeyAt). Of the
   // points a frame's slice found and left raw, those of the SV_KEY_REFINE poles nearest cz are refined here, in place
   // (the tracks' steps on either side of t, or at's), SV_KEY_REFINE_STEPS steps of svPoleRefine each: the frame keys by
-  // refined poles, and the tracks keep them, so the idle slices' polish takes them as they are
+  // refined poles, and the tracks keep them, so the idle slices' polish takes them as they are (counted in
+  // __svPathStats where a measurement sets that object: the calls that refined, and the longest one's ms)
   const SV_KEY_REFINE = 4, SV_KEY_REFINE_STEPS = 2;
   function svPolesOn(P, at, t, plan, cz = null) {
     const fw = svKeyFade(plan, t);
     if (cz && P.Ft) {
-      const E = { n: 0, at: 0, idle: false }, by = (z) => CX.abs(CX.sub(z, cz));
+      const E = { n: 0, at: 0, idle: false }, by = (z) => CX.abs(CX.sub(z, cz)), t0 = performance.now();
       const fix = (list, i, k) => { const p = list[i]; if (p && p.raw) { try { list[i] = svDrain(svPoleRefine(P.Ft(k / SV_POLE_K), p, p.box || P.box, E, SV_KEY_REFINE_STEPS)); } catch (e) { list[i] = Object.assign(C(p.re, p.im), { m: 1, rho: 0 }); } } };
       if (at) {
         const j = Math.min(SV_POLE_K, Math.round(t * SV_POLE_K / SV_POLE_SEED) * SV_POLE_SEED);
@@ -520,6 +521,8 @@
         P.tr.filter((r) => (r[i] && r[i].raw) || (r[i + 1] && r[i + 1].raw)).sort((a, b) => by(a[i] || a[i + 1]) - by(b[i] || b[i + 1]))
           .slice(0, SV_KEY_REFINE).forEach((r) => { fix(r, i, i); fix(r, i + 1, i + 1); });
       }
+      const ps = globalThis.__svPathStats;
+      if (ps && E.n) { ps.keyRefine = (ps.keyRefine || 0) + 1; ps.keyRefineMax = Math.max(ps.keyRefineMax || 0, performance.now() - t0); }
     }
     return (at || svTracksAt(P.tr, t)).filter(Boolean).map((p) => (fw < 1 ? Object.assign(C(p.re, p.im), { w: fw, d: p.d, m: p.m, rho: p.rho }) : p));
   }
