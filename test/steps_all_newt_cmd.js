@@ -24,9 +24,10 @@
 //    the frame just short of w₂ (u past ARRIVE_U) is the inverse pass's and w₂ at rest on all but ARRIVE_MAX of the pane
 //    (that plane's key is the window alone, which the span's key meets at u = 1: svKeyFade). Control: DH's own glide a
 //    step at a time, from w₁, frozen as near w₂, meets the same frame at rest;
-//  - at rest on the phone: w₂ after [Cayley, DH] all at once is drawn by the inverse pass (DH has no exact inverse: its
-//    homotopy's form at t = 1, the form the glide's frames take), not by the carried mesh, which tears round the no-value
-//    disc; and it is the glide's last frame on all but REST_EDGE_MAX of the pane, the colour layer alone;
+//  - at rest on the phone: w₂ after [Cayley, DH] and after [Cayley, Böttcher] all at once is drawn by the inverse pass
+//    (neither step has an exact inverse: its homotopy's form at t = 1, the form the glide's frames take, a Newton op
+//    seeded by walks back), not by the carried mesh, which tears round the no-value disc; and it is the glide's last
+//    frame on all but REST_EDGE_MAX of the pane, the colour layer alone;
 //  - no carried frame between the planes: every frame a glide of [1 z, z⁵ + z] draws between them is the inverse pass's;
 //  - the globe: [1 z, z⁵ + z] all at once on the globe is drawn by the path [z⁵ + z]'s glide a step at a time takes there;
 //  - the span's key between the steps of its pole tracks (t = j/64, read between them by interpolation): a track's pole
@@ -57,6 +58,7 @@ const { grab, snap, keep, compareKept, compare } = eval(fs.readFileSync(path.joi
 const { CAP } = process.mainModule.require(path.join(DIR, '..', '..', 'tools', 'glide_frames.js'));
 const MUL = (c) => ({ type: 'mul', params: { c }, on: true }), POLY = (co) => ({ type: 'poly', params: { co }, on: true });
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true }, IJOUK = { type: 'ijouk', params: {}, on: true }, DH = { type: 'dh', params: {}, on: true };
+const BOTT = { type: 'bottcher', params: { c: '-1', N: 64 }, on: true };   // (Böttcher's φ_c at c = −1: no exact inverse, its homotopy's Newton op seeded, as DH's)
 const P5 = POLY('1, 0, 0, 0, 1, 0'), P5B = POLY('1, 0, 0, 0, -2, 1');
 // [1 z, f] against [f]
 const SAME = [{ name: 'z⁵ + z', f: P5, s: 80 }, { name: 'inverse Joukowski', f: IJOUK, s: 80 }];
@@ -72,7 +74,7 @@ const DOWN_NEAR_X = 0.06, DOWN_FINE_X = 0.0006, FINE_CLOCK_MS = 0.2;   // the gl
 const KEY_J = [6, 14, 22, 30, 38, 46, 54], KEY_U = [0.2, 0.4, 0.6, 0.8], KEY_ONE = 1e-6, KEY_NOPLAN_U = [0.5, 0.8, 0.9];   // the key rows' steps of the tracks (of 64) and places, and one pole's spread (relative)
 const KEY_FAR_J = [1, 2, 3, 5];   // the far-pole row's steps of the tracks, of 64
 const DOWN_MAX = 0.02;             // the share of the pane the downward glide's last frame may differ from w₁ at rest in (as steps_all_key's)
-const REST_EDGE_MAX = 0.0005;      // the share of the pane w₂ at rest after [Cayley, DH] may differ from the glide's last frame in, the colour layer alone (the carried mesh's shards round the no-value disc: 0.4 %)
+const REST_EDGE_MAX = 0.0005;      // the share of the pane w₂ at rest after [Cayley, DH] or [Cayley, Böttcher] may differ from the glide's last frame in, the colour layer alone (the carried mesh's shards round the no-value disc: 0.6 % and 0.4 %)
 const GLIDE_CLOCK_MS = 20, FREEZE_CLOCK_MS = 1e-9;   // the glide's time a frame while it runs, and once frozen
 const START_WAIT = 30000, GLIDE_WAIT = 180000, DRAWN_WAIT = 120000;   // ms
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
@@ -212,18 +214,18 @@ await view(PHONE[0], PHONE[1], false, true);
   info.down = { g, frac: d && d.frac };
   ok(`down: the glide's last frame is w₁, the plane it lands on (at most ${DOWN_MAX * 100} % of the pane apart)`, !!d && d.frac <= DOWN_MAX, info.down);
 }
-{
-  const n = await open([CAYLEY, DH], 90, true);
+for (const [name, f] of [['DH', DH], ['Böttcher', BOTT]]) {
+  const tag = `phone: [Cayley, ${name}]`, n = await open([CAYLEY, f], 90, true);
   await rest(n);
   const r = await ev('__cmwSteps().rest');
-  ok('phone: [Cayley, DH]: w₂ at rest is drawn by the inverse pass (the glide\'s end form), not the carried mesh', !!r && r.a === n && r.path === 'inverse', r);
-  ok('phone: [Cayley, DH]: w₂ at rest holds still', await stillBare('RP', true), null);
+  ok(`${tag}: w₂ at rest is drawn by the inverse pass (the glide's end form), not the carried mesh`, !!r && r.a === n && r.path === 'inverse', r);
+  ok(`${tag}: w₂ at rest holds still`, await stillBare('RP', true), null);
   const g = await frozenPast(0, n, NEAR_END * n, ARRIVE_U * n);
-  ok('phone: [Cayley, DH]: the frame short of w₂ is the inverse pass\'s', inverse(g) && g.x < n, g);
-  ok('phone: [Cayley, DH]: its frame holds still', await stillBare('EP'), null);
+  ok(`${tag}: the frame short of w₂ is the inverse pass's`, inverse(g) && g.x < n, g);
+  ok(`${tag}: its frame holds still`, await stillBare('EP'), null);
   const d = await compare('EP', 'RP');
-  info.dhPhone = { r, g, frac: d && d.frac };
-  ok(`phone: [Cayley, DH]: w₂ at rest is the glide's last frame, with no shards round the no-value disc (at most ${REST_EDGE_MAX * 100} % of the pane apart)`, !!d && d.frac <= REST_EDGE_MAX, info.dhPhone);
+  info[`rest ${name}`] = { r, g, frac: d && d.frac };
+  ok(`${tag}: w₂ at rest is the glide's last frame, with no shards round the no-value disc (at most ${REST_EDGE_MAX * 100} % of the pane apart)`, !!d && d.frac <= REST_EDGE_MAX, info[`rest ${name}`]);
 }
 await view(1200, 800, false, false);
 // ---- no carried frame between the planes ----
