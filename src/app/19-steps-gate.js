@@ -30,13 +30,17 @@
   const svNoGlide = () => !svGateOff && !!(GLR.ok && GLR.progStatus) && svReady(null, true).failed && !!(GLR.frameStatus && GLR.frameStatus().error);
   // the live region says so once: on the first press after the chain failed to compile, and again only once the chain has changed
   let svNoGlideFor = null;
-  function svNoGlideSay(words) {
+  function svNoGlideOnce(words) {
     const sig = chainSig[nSteps()], live = SV.els && SV.els.live;
     if (svNoGlideFor === sig || !live) return false;
     svNoGlideFor = sig;
     live.textContent = words();
     return true;
   }
+  // after a jump to a plane (now: a test hook's, which says nothing): the line with the place the thread is at, the words of every arrival
+  const svNoGlideSay = (now) => !now && svNoGlide() && svNoGlideOnce(() => $t('No glide: the drawing programs of this chain could not be compiled. {where}', { where: svLabel() }));
+  // when a play starts: the line with the play's own words
+  const svNoGlideSayPlay = (end) => svNoGlide() && svNoGlideOnce(() => $t('No glide: the drawing programs of this chain could not be compiled. {play}', { play: svPlayWords(end) }));
   // the test hook's switch for suites that watch what follows the wait (the link-hold) without it
   let svGateOff = false;
   const svGateOffSet = (off) => { svGateOff = !!off; };

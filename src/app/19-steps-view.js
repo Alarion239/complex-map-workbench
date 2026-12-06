@@ -335,8 +335,7 @@
     svPause(false);
     svKeepView();
     SV.span = null;
-    const noGlide = !now && svNoGlide();
-    if (now || svReduced() || noGlide) { SV.anim = null; SV.g.set(i); svArrive(); if (noGlide) svNoGlideSay(() => $t('No glide: the drawing programs of this chain could not be compiled. {where}', { where: svLabel() })); return; }
+    if (now || svReduced() || svNoGlide()) { SV.anim = null; SV.g.set(i); svArrive(); svNoGlideSay(now); return; }
     SV.g.max = P.length - 1;
     const from = SV.g.x;
     if (Math.abs(i - from) < SV_REST_U) { SV.anim = null; SV.g.set(i); svArrive(); return; }
@@ -3382,7 +3381,7 @@
   // part of it (GLR's offView). The warm draw, the REPT draw and the redraw are parts with nothing counted inside them,
   // one unit done or not, marked whole (the Play gate's ring shows them as unknown, svGateFill). total is 0 only while
   // the GPU layer or the chain is not up; ready is true only when done = total > 0; rest: the same without the inverse
-  // part; failed: a program of the chain failed to compile (the parts that wait for the programs are then never done).
+  // part; failed: a program of the chain failed to compile (nothing more will come of it: the parts that wait for the programs are then never done).
   // G: the steps of the glides the wait is for (svGlideSteps; a Play's first step), null for all: with G, the
   // inverse part counts those glides and the planes they land on alone (svInvList's G). Programs counted that no job
   // left asks for (the jobs were dropped when what svInvKey names changed, a program was evicted after its job, a job
@@ -3400,8 +3399,6 @@
     let left = {};
     try { left = { poles: svPolesLeft(), ring: svRingLeft() || svPreLeft(true), meshes: svMeshNext() }; } catch (e) { left = {}; }
     parts.programs = GLR.progStatus(homAll() ? [3] : [1]);
-    // (a program of the chain failed to compile: nothing more will come of it, and what waits for the chain's programs, the warm draw and the glides' inverse ones, cannot finish)
-    const failed = parts.programs.failed > 0;
     parts.warm = { done: !svWarmHold && svWarmSig === chainSig[nSteps()] && !held('warm') ? 1 : 0, total: derivIn(0, 1) ? 0 : 1, whole: true };
     for (const k of ['poles', 'ring', 'meshes']) parts[k] = { done: left[k] || held(k) ? 0 : 1, total: 1 };
     if (['L', 'R'].some((r) => paneGl[r] && paneGl[r].rept)) parts.rept = { done: 0, total: 1, whole: true };
@@ -3418,11 +3415,11 @@
       let inv = { done: 0, total: 0 };
       try { inv = GLR.inverseWarmup ? svInvCount(G) : inv; } catch (e) { svInvStates = []; }
       parts.inverse = inv;
-      if (!peek && !failed && inv.done < inv.total && !svInvFlushing && (svInvJobs.every(svInvPutOff) || svInvWarmKey !== svInvKey())) svPrestartInv();
+      if (!peek && !(parts.programs.failed > 0) && inv.done < inv.total && !svInvFlushing && (svInvJobs.every(svInvPutOff) || svInvWarmKey !== svInvKey())) svPrestartInv();
       done += inv.done;
       total += inv.total;
     }
-    return { done, total, parts, ready: total > 0 && done === total, rest, failed };
+    return { done, total, parts, ready: total > 0 && done === total, rest, failed: parts.programs.failed > 0 };
   }
   // The glide's carried colour drawn once on a speck (SV_WARM's mesh, at x = 1/2 of the first step) into the GL canvas,
   // which no pane shows until a frame copies it: a renderer that makes a program's machine code at its first draw
@@ -3657,8 +3654,7 @@
     svKeepView();
     SV.anim = null; SV.g.set(x); SV.g.max = P.length - 1;
     draft = null; probe = null;
-    const noGlide = svNoGlide();
-    if (svReduced() || noGlide) {
+    if (svReduced() || svNoGlide()) {
       SV.g.set(Math.round(from));
       SV.play = { slide: true, start, end, timer: 0, steps: S.steps };
       svSlide(true);
@@ -3674,7 +3670,7 @@
     svSync();
     requestRender('L');
     tourEmit('play-started', { from: Math.round(SV.g.x) });
-    if (!(noGlide && svNoGlideSay(() => $t('No glide: the drawing programs of this chain could not be compiled. {play}', { play: svPlayWords(end) }))) && SV.els.live) SV.els.live.textContent = svPlayWords(end);
+    if (!svNoGlideSayPlay(end) && SV.els.live) SV.els.live.textContent = svPlayWords(end);
     sndMorphStart();   // (the play's swell; its arrival is at the play's own end)
     const A = SV.play;
     if (!A.slide) svAheadStart({ from: A.from, to: A.to, ms: A.ms, eased: false, span: SV.span });

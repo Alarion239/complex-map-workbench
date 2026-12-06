@@ -8,6 +8,8 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const ns = 'sgf' + Date.now();
 // (the bound on each wait: the gate's hang message comes after 10 s, so a gate that has not ended well before it never will)
 const GATE_END_MS = 6000;
+// (the LED's own states last about 2 s after an event: the window is well past them)
+const LED_HOLD_MS = 4000;
 async function section(tag, w, h, touch) {
   await view(w, h, false, touch);
   await load(ns + tag, {});
@@ -22,9 +24,27 @@ async function section(tag, w, h, touch) {
   info[tag + 'Ready'] = ready;
   ok(`${tag} the forced failure shows in the programs' count (control)`, failed.ok && ready.failed > 0 && !ready.ready, ready);
   ok(`${tag} the pane says why (control)`, !!ready.err, ready);
-  // the LED shows the error, not a wait (control: the pane's note is what it points to)
-  const led = await ev('(() => { const l = document.getElementById("leftLed"); return { cls: l.className, tip: l.getAttribute("data-tip") }; })()');
-  ok(`${tag} the LED shows the error, not busy`, /\berr\b/.test(led.cls) && !/\bbusy\b/.test(led.cls), led);
+  // the LED holds the error as long as the pane says it, not for the 2 s after an event: read over LED_HOLD_MS after the load,
+  // and again after a pan and after a press (each frame's class, and every line the polite region #ledLive is given)
+  const watchLed = async (name, act) => {
+    await ev(`(() => { const w = window.__led = { n: 0, notErr: 0, busy: 0, said: [], done: false }, t0 = performance.now(), l = document.getElementById("leftLed"), live = document.getElementById("ledLive");
+      new MutationObserver(() => { w.said.push(live.textContent); }).observe(live, { childList: true, characterData: true, subtree: true });
+      const tick = () => { w.n++; if (!/\\berr\\b/.test(l.className)) w.notErr++; if (/\\bbusy\\b/.test(l.className)) w.busy++; if (performance.now() - t0 > ${LED_HOLD_MS}) { w.done = true; return; } requestAnimationFrame(tick); };
+      requestAnimationFrame(tick); return 1; })()`);
+    if (act) await act();
+    if (name === 'pan') {
+      const c = await ev('(() => { const r = document.getElementById("plotL").getBoundingClientRect(); return { x: r.left + r.width / 2 - 60, y: r.top + r.height / 2 + 100 }; })()');
+      if (touch) { await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: c.x, y: c.y }] }); for (let k = 1; k <= 5; k++) { await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: c.x + k * 12, y: c.y }] }); await ev('new Promise((r) => requestAnimationFrame(() => r(1)))'); } await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); }
+      else await drag(c.x, c.y, c.x + 60, c.y, 6, 16);
+    }
+    await settled({ max: LED_HOLD_MS + 5000, only: true, until: 'window.__led.done' });
+    const w = await ev('window.__led');
+    info[tag + 'Led ' + name] = w;
+    ok(`${tag} the LED shows the error through ${LED_HOLD_MS} ms (${name}), not busy, never back to green`, w.notErr === 0 && w.busy === 0, w);
+    ok(`${tag} #ledLive never says "Up to date" through the same time (${name})`, w.said.every((t) => !/Up to date/.test(t)), w.said);
+  };
+  await watchLed('load');
+  await watchLed('pan');
   // the presses: a click or tap on the real ▶ and › buttons, each counted, so a press that did not arrive is a named failure
   const NOGLIDE = /^No glide: the drawing programs of this chain could not be compiled\./;
   const press = async (sel, name) => {
@@ -70,6 +90,9 @@ async function section(tag, w, h, touch) {
   await press('.sv-next', '› (on the changed chain)');
   const again = await settled({ max: GATE_END_MS, only: true, until: `window.__said.filter((t) => /^No glide: /.test(t)).length > ${n0}` });
   ok(`${tag} ›: after the chain changed, the line is said again`, again.ok, await ev('window.__said'));
+  await ev('(__cmwSteps({ go: 0, now: true }), 1)');
+  await settled({ max: 3000, only: true, until: '__cmwSteps().i === 0 && !__cmwSteps().moving' });
+  await watchLed('press', () => press('.sv-next', '› (LED)'));
   const gate = await settled({ max: GATE_END_MS, only: true, until: '!__cmwSteps().gating' });
   ok(`${tag} the gate is not waiting on a chain whose programs failed`, gate.ok, gate);
   const warm = await settled({ max: GATE_END_MS, only: true, until: '__cmwSteps().invWarm' });
