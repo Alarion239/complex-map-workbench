@@ -102,11 +102,12 @@ uniform int uKsat; uniform int uKall;
 // uLastOpaque = 1: the farthest layer of the composite is opaque (alpha 1) and only the layers in front of it show
 // through, so a point covered once keeps its colour at any uAlpha
 uniform int uLastOpaque;
-// uCutIn = 1 (a flat pass blended by saturate, drawInverse's): a bound leaf within a pixel of its cut (L.lvl < 1) takes
-// its colour a pixel inside the cut (invLeaf), not at the pixel's centre. A centre past the cut reads a colour that
-// is not its branch's picture there, where the pass across the cut covers the rest of the pixel; every leaf within the
-// pixel reads on that one line, so the colour has no step where the coverage turns partial. Its coverage is unchanged,
-// and the twin merge (ixAdmit) compares the leaf's own point, not the shifted one
+// uCutIn = 1 (a flat pass blended by saturate, drawInverse's): a bound leaf within a pixel of its cut (L.lvl < 1), or a
+// leaf of a copy of a root's sector with a share of its layer (L.lvl over -0.5), takes its colour a pixel inside the
+// cut (invLeaf), not at the pixel's centre. A centre past the cut reads a colour that is not its branch's picture
+// there, where the pass across the cut covers the rest of the pixel; every leaf within the pixel reads on that one
+// line, so the colour has no step where the coverage turns partial. Its coverage is unchanged, and the twin merge
+// (ixAdmit) compares the leaf's own point, not the shifted one
 uniform int uCutIn;
 // uIxTail = 1: the shape's coverage is monotone along the stop op's member lines (Inverse.prepare's tail flag): with
 // uKall and K > IX_B, a side whose members provably all cover and all lie behind the buffer ends in the tail closure.
@@ -1038,12 +1039,15 @@ float invLeaf(Lf L, out bool cov) {
 #endif
 #if IX_SEC
   // (a copy of a root's sector: the layer covers by the shape alone, the copy's share of it by the root's level, ixOwn)
+  // (cut: a leaf whose colour the cut-in reads inside its cut, uCutIn; a copy's leaf with a share of its layer)
   bool sec = uIxSecOp >= 0, bound = !sec && L.lvl < 1e30 && (L.lg.x != 0.0 || L.lg.y != 0.0);
+  bool cut = bound || (sec && L.lvl > -0.5 && L.lvl < 1e30 && (L.lg.x != 0.0 || L.lg.y != 0.0));
   ixOwn = sec ? clamp(L.lvl + 0.5, 0.0, 1.0) : 1.0;
 #else
   bool sec = false, bound = L.lvl < 1e30 && (L.lg.x != 0.0 || L.lg.y != 0.0);
+  bool cut = bound;
 #endif
-  vec2 lgi = bound ? ixUnit(vec2(dot(L.lg, ixDwX), dot(L.lg, ixDwY))) : vec2(0.0);
+  vec2 lgi = cut ? ixUnit(vec2(dot(L.lg, ixDwX), dot(L.lg, ixDwY))) : vec2(0.0);
   bool facing = bound && dot(n, lgi) < -0.5;
   float cv = clamp(sec ? s + 0.5 : facing ? min(s, 0.5) + min(L.lvl, 0.5) : min(s, L.lvl) + 0.5, 0.0, 1.0);
 #ifdef IX_REPT
@@ -1070,7 +1074,7 @@ float invLeaf(Lf L, out bool cov) {
     float ga = bound && zf && cv < 1.0 ? carg(lgi) : 100.0;
     // (uCutIn: the colour read a pixel inside the cut, along the level's gradient in the pixel's axes, lgi; tz keeps the
     // leaf's own point)
-    if (uCutIn == 1 && bound && zf && L.lvl < 1.0) {
+    if (uCutIn == 1 && cut && zf && L.lvl < 1.0) {
       vec2 sh = (1.0 - L.lvl) * lgi, dz = sh.x * dX + sh.y * dY;
       z += dz; pv += dz; plam += sh.x * pdLX + sh.y * pdLY;
     }
