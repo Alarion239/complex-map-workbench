@@ -226,12 +226,17 @@ await scene({ type: 'gamma', params: {} });
     ok(`z^2, Joukowski, sqrt, x700, u ${u}: the carried meshes' frame draws log-polar grids, each about a branch point of the square root pulled back to the source plane (z^4 = -1)`, r.path === 'mesh' && off.length >= 1 && off.every((d) => d < 1e-6), { off, r });
     ok(`z^2, Joukowski, sqrt, x700, u ${u}: at most ${TIP_MAX[u]} of the tip box's pixels more than 6 levels apart`, r.tip <= TIP_MAX[u], r);
   }
-  // (x700, u 2.7, along the cut right of its tip (CUT): the plain ring's cells beside a whole-turn grid there crossed the
-  // cut past the grid's reach and drew a sliver of the other branch (#3144); the ring leaves them to the grid (#3150):
-  // at most CUT_MAX of the box's pixels more than 6 levels apart (measured: 0 of 1,536; 483 before #3150))
-  const cut = info['z^2, Joukowski, sqrt, x700, u 2.7, the cut'] = await ev(`(() => { const W = document.getElementById('canvasL').width, E = window.__heldPx['e2.7'], M = window.__heldPx['m2.7'], B = ${JSON.stringify(CUT)}; let n = 0;
-    for (let y = B.y0; y <= B.y1; y++) for (let x = B.x0; x <= B.x1; x++) { const i = 4 * (y * W + x); if (Math.max(Math.abs(E[i] - M[i]), Math.abs(E[i + 1] - M[i + 1]), Math.abs(E[i + 2] - M[i + 2])) > 6) n++; }
-    return { n, of: (B.x1 - B.x0 + 1) * (B.y1 - B.y0 + 1) }; })()`);
+  // (x700, u 2.7, along the cut right of its tip (CUT), where the plain ring's cells beside a whole-turn grid cross the
+  // cut past the grid's reach: the ring leaves them to the grid (svPreLpRing), so the box is the grid's and the whole
+  // plane's, at most CUT_MAX of its pixels more than 6 levels apart (measured: 0 of 1,536). Control: the exact frame
+  // shows the branch's jump across the box, its top row and its bottom row more than 32 levels apart in at least 90 % of
+  // its columns, so the box lies across the cut)
+  const cut = info['z^2, Joukowski, sqrt, x700, u 2.7, the cut'] = await ev(`(() => { const W = document.getElementById('canvasL').width, E = window.__heldPx['e2.7'], M = window.__heldPx['m2.7'], B = ${JSON.stringify(CUT)}; let n = 0, jump = 0;
+    const far = (P, i, Q, j) => Math.max(Math.abs(P[i] - Q[j]), Math.abs(P[i + 1] - Q[j + 1]), Math.abs(P[i + 2] - Q[j + 2]));
+    for (let y = B.y0; y <= B.y1; y++) for (let x = B.x0; x <= B.x1; x++) { const i = 4 * (y * W + x); if (far(E, i, M, i) > 6) n++; }
+    for (let x = B.x0; x <= B.x1; x++) if (far(E, 4 * (B.y0 * W + x), E, 4 * (B.y1 * W + x)) > 32) jump++;
+    return { n, of: (B.x1 - B.x0 + 1) * (B.y1 - B.y0 + 1), jump, cols: B.x1 - B.x0 + 1 }; })()`);
+  ok('z^2, Joukowski, sqrt, x700, u 2.7: control: the exact frame shows the cut across the cut box', cut.jump >= 0.9 * cut.cols, cut);
   ok(`z^2, Joukowski, sqrt, x700, u 2.7: at most ${CUT_MAX} of the cut box's pixels more than 6 levels apart`, cut.n <= CUT_MAX, cut);
   // (x2800, at u 2.7: the points the view shows lie in discs a few hundredths across about z^4 = -1, between the preimage
   // search's samples about clipWin's centre, and the carried meshes' frame drew next to none of them (#3144): its log-polar
@@ -246,12 +251,11 @@ await scene({ type: 'gamma', params: {} });
     return { over, n: E.length / 4, path: __cmwSteps().glide.path, lp: __cmwSteps().pre.lp }; })()`);
   ok('z^2, Joukowski, sqrt, x2800, u 2.7: the carried meshes\' frame draws a log-polar grid about each of z^4 = -1', deep.path === 'mesh' && !!deep.lp && deep.lp.grids === 4, deep);
   ok(`z^2, Joukowski, sqrt, x2800, u 2.7: the carried meshes' frame within 6 levels of the exact one but for at most ${DEEP_MAX} of its pixels`, deep.over <= DEEP_MAX, deep);
-  // (x175, at u 2.7: past an arc about the cut's tip the carried meshes' frame showed the far copy where the exact one
-  // shows the copy beside J(z^2)'s double pole at 0, the sheet key's front there; the frame's key held that pole four times,
-  // the Newton steps of its pole tracks settling 2e-7 to 5e-7 apart, and its term four times over put the near copy
-  // behind (#3144): the key's singular points none within KEY_SAME (1 + |p|) of another (Inverse.keyClasses), and the
-  // whole frame against the exact one, at most ARC_MAX of its pixels more than 6 levels apart (measured: 2,878; 33,714 with
-  // the pole four times))
+  // (x175, at u 2.7: beside J(z^2)'s double pole at 0 the exact frame shows the copy the sheet key puts in front, the near
+  // one, out to an arc about the cut's tip; the pole tracks find that pole as copies 2e-7 to 5e-7 apart, and a key that
+  // held each would count its term that many times over and put the far copy in front past the arc: the key's singular
+  // points none within KEY_SAME (1 + |p|) of another (Inverse.keyClasses), and the whole frame against the exact one, at
+  // most ARC_MAX of its pixels more than 6 levels apart (measured: 1,762 to 2,878))
   // (a scene of its own at x175: zoomed out from x2800 the same page compares frames of different windows)
   await openSteps(PORT, [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'joukowski', params: {}, on: true }, { type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }], { shapes: [], srcView: { cx: 0, cy: 0, s: 175 } });
   await ev("__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', T: 0, bare: true }); __cmwSet('alpha', 0.85); 1");
