@@ -1,7 +1,7 @@
 // The second glide after a root, Everywhere (#3192): the whole plane through one branch of z^(1/n) lands on a sector, and
 // each pixel's members on the second step's member line meet it in an interval (InvPatterns.sectorRange), unbounded on
 // one side for a branch whose sector holds the line's far end, which the power prefix's stop ends; the inverse pass draws
-// the glide, where it drew the carried meshes.
+// the glide.
 // Each chain of CHAINS (its root's cut 180°, branch 0), colour on the image (T 2), opacity 1, paths off, srcView s 60:
 // - held at each x of HELD_X on the second glide (u = x - 1): the frame is the inverse pass's, and held_frames' judge
 //   passes against plane z's parked frame, WIDE times wider (the colour of each pixel's front point by Newton's method on
