@@ -22,8 +22,8 @@
 // - At opacity 1 (the strips blended into the frame itself), the blend after each run of strips is the frame's
 //   premultiplied over again (Square root and its sheets).
 //   At opacity 1 the reference's seam rows, and its band row on the square root, allow REF_A1_PX pixels each.
-// - Below opacity 1 (the carried layers, LAYER_ALPHAS besides the examples' own 0.85) the frame, its band and its seam are graded as
-//   at the examples' opacity.
+// - Below opacity 1 (the carried layers, LAYER_ALPHAS besides the examples' own 0.85) the frame and its band are graded as at the
+//   examples' opacity (the seam's reference reads the same frame at each: the farthest layer composites opaque).
 // Controls, each of which must fail: the mesh frame against the exact picture at WRONG_U; the fill's fragment stage reading
 // the source point READ_SHIFT_PX pixels off (the shader rewritten before the chain's programs compile; the examples only);
 // the reference on the principal sheet alone (no point at more than CONTROL_NONE of its pixels), at WRONG_U, and reading
@@ -77,7 +77,7 @@ const REF_PHASE_R = 0.6;
 const REF_A1_PX = 2;
 // (the layered path below full opacity: the meshes draw into the carried layers (carryLayers), which the frame lays over the
 // colour at the opacity; the examples' own opacity is 0.85. LAYER_ALPHAS: two more, one on each side of it; measured the
-// same as the examples' opacity: the band 0 to 0.01 % over TOL, the seam none over SEAM_TOL of 295, 307 and 310 graded)
+// same as the examples' opacity: the frame and the band 0 to 0.01 % over TOL)
 const LAYER_ALPHAS = [0.5, 0.8];
 // (a pixel of the mesh frame brighter than every pixel about it in the exact frame (its 3 x 3), by more than BRIGHT_SUM
 // levels summed over the channels: a line the exact picture has not, as the colouring's footprints washed out along a
@@ -296,17 +296,14 @@ for (const c of CUTS) {
   if (whole) ok(`${c.example} at opacity 1: the band, its seam left out: the carried mesh's frame is the CPU reference's, at most ${REF_A1_PX} of the pixels graded more than ${TOL} levels off`, ref1.meshN >= REF_MESH_MIN && Math.round(ref1.meshOver * ref1.meshN) <= REF_A1_PX, ref1);
   ok(`${c.example} at opacity 1: the seam: the carried mesh's frame is the exact blend there, at all but ${REF_A1_PX} of the seam's pixels graded`, ref1.seam.n >= REF_SEAM_MIN && Math.round(ref1.seam.over * ref1.seam.n) <= REF_A1_PX, ref1.seam);
   ok(`${c.example} at opacity 1 (control): without the strips the seam fails that grade, more than ${REF_A1_PX} of its pixels graded off the blend`, Math.round(ref1.seam.over0 * ref1.seam.n) > REF_A1_PX, ref1.seam);
-  // (the layered path at the opacities below 1: the same grades as the examples' opacity, the seam on all three)
+  // (the layered path at the opacities below 1: the frame and its band graded as at the examples' opacity; the seam is not
+  // graded again, as the farthest layer composites opaque and the seam row above reads the same frame at every opacity)
   for (const a of LAYER_ALPHAS) {
-    const rl = await measure(c, ex, { alpha: a }), layers = await ev('GLR.carryLayerState().n');
-    info[`${c.example} (opacity ${a})`] = Object.assign({ layers }, rl);
-    ok(`${c.example} at opacity ${a}: the meshes draw into the carried layers`, layers > 0, layers);
+    const rl = await measure(c, ex, { alpha: a }), layers = await ev('GLR.carryLayerState().n'), alpha = await ev('__cmwKeys().alpha');
+    info[`${c.example} (opacity ${a})`] = Object.assign({ layers, alpha }, rl);
+    ok(`${c.example} at opacity ${a}: the opacity is ${a} and the meshes draw into the carried layers`, alpha === a && layers > 0, { alpha, layers });
     ok(`${c.example} at opacity ${a}: the carried mesh's frame is the exact picture, at most ${FRAC * 100} % of the pixels more than ${TOL} levels off`, rl.paths[1] === 'mesh' && rl.n > MIN_PIXELS && rl.over <= FRAC, rl);
     ok(`${c.example} at opacity ${a}: the band of ${CUT_PX} px around the cut's image, its seam left out: the carried mesh's frame is the exact picture, at most ${FRAC * 100} % of its pixels more than ${TOL} levels off`, rl.band.n > 0 && rl.band.seam <= SEAM_MAX && rl.band.over <= FRAC, rl.band);
-    const [refl] = await reference(c, ex, [{}], { alpha: a, seamOnly: true });
-    info[`${c.example} (the CPU reference, opacity ${a})`] = refl;
-    ok(`${c.example} at opacity ${a}: the seam: the carried mesh's frame is the exact blend there, at all but ${FRAC * 100} % of the seam's pixels graded`, refl.seam.n >= REF_SEAM_MIN && refl.seam.over <= FRAC, refl.seam);
-    ok(`${c.example} at opacity ${a} (control): without the strips the seam fails that grade, more than ${FRAC * 100} % of its pixels graded off the blend`, refl.seam.over0 > FRAC, refl.seam);
   }
   ok(`${c.example} (control): the CPU reference on the principal sheet alone finds no point at more than ${CONTROL_NONE * 100} % of the band's pixels`, alone.none > CONTROL_NONE, alone);
   ok(`${c.example} (control): the CPU reference at u = ${WRONG_U} puts more than ${CONTROL_MIN_FRAC * 100} % of the band's pixels graded over ${TOL} levels`, wrong.over > CONTROL_MIN_FRAC, wrong);
