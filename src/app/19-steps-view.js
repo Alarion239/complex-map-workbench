@@ -1034,12 +1034,12 @@
     // (an All-at-once glide through a Newton op: its span's key at u, svSheetKeySpanAt, as a step's glide takes svSheetKeyAt's)
     const singAt = span ? (h) => svSheetKeySpanAt(span, b, u, h) : () => svSheetKeyAt(b, u).sing;
     // (a region of a later plane takes the whole plane's path: its test is in the pass, on its own plane at rest, not in
-    // the path's preparation)
-    let whole = null;
+    // the path's preparation; one path for each form, the plain one and the end form, as t and the key are one per call)
+    const whole = {};
     // (a plane at rest whose step has no exact inverse is drawn as the glide's last frame is: the homotopy's inverse at t = 1)
     const restHom = () => svSheetKey(b).sing;
     const via = (x, t, sing, e) => (span ? invSpanPath(x, 0, span.a, b, t, span.stepT, sing) : invHomPath(x, 0, b, t, sing, e));
-    const viaHom = (x, t, sing, e) => (shapeStage(x) ? whole || (whole = via(SV_ALL, t, sing, e)) : x === SV_ALL && !span && !e ? invEdgeAlt(via(x, t, sing, e), x, b, t, sing) : via(x, t, sing, e));
+    const viaHom = (x, t, sing, e) => (shapeStage(x) ? whole[!!e] || (whole[!!e] = via(SV_ALL, t, sing, e)) : x === SV_ALL && !span && !e ? invEdgeAlt(via(x, t, sing, e), x, b, t, sing) : via(x, t, sing, e));
     const paths = list.map((x) => {
       if (hom) return end ? viaHom(x, 1, restHom, true) : viaHom(x, u, singAt);
       if (derivIn(0, b)) return invDerivPath(x, b);
