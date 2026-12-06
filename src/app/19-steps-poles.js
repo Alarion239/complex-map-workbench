@@ -42,7 +42,8 @@
   }
   // A pole svPoleAt found, refined (#3186): its test |1/F| < 1e-8 holds out to (1e-8 |c|)^(1/m) from a pole of order m
   // (F about c / (z - p)^m), so it stops anywhere in that disc. From there Newton's method on u = h / h' (h = 1/F),
-  // z <- z - h h' / (h'^2 - h h''), which converges quadratically at a root of h of any order, with h' and h'' central
+  // z <- z - h h' / (h'^2 - h h''), which converges quadratically at a root of h of any order (and at a pole of h, a
+  // zero of F: the result is kept only where |h| < 1e-8 still holds), with h' and h'' central
   // differences along the real axis a step of 1e-3 |u| (about the way to the pole), until the step is under
   // 1e-12 (1 + |z|), grows (the rounding floor of a multiple root: the last z kept) or 4 steps are made. The result
   // carries m, the order read at the last step whose step shrank (h'^2 / (h'^2 - h h''), kept where within 0.2 of an
@@ -52,11 +53,11 @@
   // point between poles of different orders, or noise in h''), and at most 1e-2 (1 + |z|). A refine that moves more
   // than twice the stop disc (m |u| at z), or out of the search's box (towards a pole at infinity, where |F| grows
   // past 1e8 at the box's edge), keeps z, with m 1 and rho 0: it never takes a track to another pole
-  function* svPoleRefine(F, z, box, E) {
+  function* svPoleRefine(F, z, box, E, steps = 4) {
     const h = (p) => { const w = F(p); return w && CX.isFin(w) && !CX.isZero(w) ? CX.inv(w) : null; };
     const z0 = z, keep = Object.assign(C(z.re, z.im), { m: 1, rho: 0 });
     let read = null, last = Infinity, u = null, lim = Infinity, hz = null;
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < steps; i++) {
       yield* svPoleTick(E);
       const h0 = h(z);
       if (!h0) return keep;
@@ -77,7 +78,9 @@
       if (!CX.isFin(z) || CX.abs(CX.sub(z, z0)) > lim || z.re < box.x0 || z.re > box.x1 || z.im < box.y0 || z.im > box.y1) return keep;
       if (sz <= 1e-12 * (1 + CX.abs(z))) break;
     }
-    if (!read) return keep;
+    // (Newton on u also goes to F's zeros, h's poles: the point is a pole only where the search's test still holds)
+    const hf = read ? h(z) : null;
+    if (!hf || CX.abs(hf) >= 1e-8) return keep;
     const mr = Math.round(read.m), whole = mr >= 1 && mr <= 12 && Math.abs(read.m - mr) < 0.2, m = whole ? mr : 1;
     const c = (m * read.u) ** m / read.h, eps = Math.max(2.2e-16, hz ? CX.abs(hz) : 0), at = u ? CX.abs(u) : 0;
     return Object.assign(C(z.re, z.im), { m, rho: Math.min(1e-2 * (1 + CX.abs(z)), whole ? Math.max(m * at, (eps * c) ** (1 / m)) : at) });
@@ -365,11 +368,11 @@
       const a = r[i], b = r[i + 1];
       if (!a || !b) {
         const p = a || b, q = a ? r[i - 1] : r[i + 2];
-        if (p) out.push(Object.assign(C(p.re, p.im), { d: q ? CX.abs(CX.sub(p, q)) : 0, m: p.m || 1, rho: p.rho || 0 }));
+        if (p) out.push(Object.assign(C(p.re, p.im), { d: q ? CX.abs(CX.sub(p, q)) : 0, m: p.m || 1, rho: p.rho || 0, raw: !!p.raw, box: p.box }));
         continue;
       }
       const e = Math.min(CX.abs(CX.sub(b, a)), Math.max(d2(r[i - 1], a, b), d2(a, b, r[i + 2])));
-      out.push(Object.assign(CX.add(a, CX.mul(C(f, 0), CX.sub(b, a))), { d: f * (1 - f) * e, m: (f < 0.5 ? a.m : b.m) || 1, rho: (1 - f) * (a.rho || 0) + f * (b.rho || 0) }));
+      out.push(Object.assign(CX.add(a, CX.mul(C(f, 0), CX.sub(b, a))), { d: f * (1 - f) * e, m: (f < 0.5 ? a.m : b.m) || 1, rho: (1 - f) * (a.rho || 0) + f * (b.rho || 0), raw: !!(a.raw || b.raw), box: a.box || b.box }));
     }
     return out;
   }
@@ -500,10 +503,25 @@
   // The poles on the tracks P at t (between its steps of t; at, while they are not whole: the poles a seed step's search
   // found, svPolesNow, exact at t: no d), for a key whose plan is plan, weighted by svKeyFade (each keeps its d,
   // svTracksAt's). The glide's own poles alone: plane b's
-  // accumulation and poles keep theirs (svSheetKeyAt)
-  function svPolesOn(P, at, t, plan) {
+  // accumulation and poles keep theirs (svSheetKeyAt). Of those a frame's slice found and left raw, the
+  // SV_KEY_REFINE nearest cz are refined here, SV_KEY_REFINE_STEPS steps of svPoleRefine each, so that the frame keys
+  // by the poles the idle slices' polish will find (kept per tracks and t: a frame keying twice refines once)
+  const SV_KEY_REFINE = 4, SV_KEY_REFINE_STEPS = 2;
+  function svPolesOn(P, at, t, plan, cz = null) {
     const fw = svKeyFade(plan, t);
-    return (at || svTracksAt(P.tr, t)).filter(Boolean).map((p) => (fw < 1 ? Object.assign(C(p.re, p.im), { w: fw, d: p.d, m: p.m, rho: p.rho }) : p));
+    let ps = (at || svTracksAt(P.tr, t)).filter(Boolean);
+    if (cz && P.Ft && ps.some((p) => p.raw)) {
+      if (!P.keyRef || P.keyRef.t !== t || P.keyRef.at !== at) P.keyRef = { t, at, done: new Map() };
+      const done = P.keyRef.done, F = P.Ft(t), E = { n: 0, at: 0, idle: false };
+      const raw = ps.filter((p) => p.raw).sort((p, q) => CX.abs(CX.sub(p, cz)) - CX.abs(CX.sub(q, cz))).slice(0, SV_KEY_REFINE);
+      ps = ps.map((p) => {
+        if (!raw.includes(p)) return p;
+        const id = p.re + ',' + p.im;
+        if (!done.has(id)) { try { done.set(id, Object.assign(svDrain(svPoleRefine(F, p, p.box || P.box, E, SV_KEY_REFINE_STEPS)), { d: p.d })); } catch (e) { done.set(id, p); } }
+        return done.get(id);
+      });
+    }
+    return ps.map((p) => (fw < 1 ? Object.assign(C(p.re, p.im), { w: fw, d: p.d, m: p.m, rho: p.rho }) : p));
   }
   // The sheet key's points on a frame of an All-at-once span ({a, stepT}) into plane b at u through a Newton op, h its
   // plan (invSpanPath's: own, as svSheetKeyAt's points are a step's). Into a plane with an inverse plan of its own: the
@@ -542,7 +560,7 @@
       const near = (p, ps) => Math.min(Infinity, ...ps.map((q) => gap(p, q)));
       if (P.k <= SV_POLE_K) svPolesWatch();
       // (svPolesOn weighs them by svKeyFade already; nearest the window's centre first)
-      const add = [], on = svPolesOn(P, P.k <= SV_POLE_K ? svPolesNow(P, u) : null, u, rest).sort((p, q) => gap(p, cz) - gap(q, cz));
+      const add = [], on = svPolesOn(P, P.k <= SV_POLE_K ? svPolesNow(P, u) : null, u, rest, cz).sort((p, q) => gap(p, cz) - gap(q, cz));
       for (const p of on) if (!add.some((q) => gap(p, q) <= Math.max(tol(p), px) || svSamePole(p, q))) add.push(p);
       for (const q of pts) {
         let j = -1;
