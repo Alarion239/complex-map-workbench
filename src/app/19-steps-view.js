@@ -2187,23 +2187,23 @@
     svPulledEdge(pane, st, { open: true }, (x, k) => ({ width: pullBandW(x, pane.dpr), alpha: PULL_EDGE_A * k, tint: [0, 0, 0, fillA(x)] }));
   }
   // the regions of svStagedOf's st pulled back (own < 1) by one edge draw each of the inverse pass into the frame gl:
-  // edgeOf(shape, k) its band and tint (GLR.drawInverse's edge), k its share of the pulled-back look (1 - own). Nothing
-  // when none is pulled back
+  // edgeOf(shape, k) its band and tint (GLR.drawInverse's edge), k its share of the pulled-back look (1 - own) -> svDrawInverse's
+  // answer, nothing when none is pulled back
   function svPulledEdge(pane, st, gl, edgeOf) {
     const back = st.list.map((x, i) => i).filter((i) => st.own(st.list[i]) < 1);
-    if (back.length) svDrawInverse(pane, back.map((i) => st.list[i]), back.map((i) => st.paths[i]), svT(), gl, null, null, (x) => edgeOf(x, 1 - st.own(x)), undefined, undefined, svCoarseOn());
+    if (back.length) return svDrawInverse(pane, back.map((i) => st.list[i]), back.map((i) => st.paths[i]), svT(), gl, null, null, (x) => edgeOf(x, 1 - st.own(x)), undefined, undefined, svCoarseOn());
   }
-  // the layer of the regions of later planes over the colour in the frame between two planes, in both scopes, by the
-  // inverse pass: each region's fill and band as the parked frame of the glide's first plane draws them (stagePullbacks
-  // over the colour), at its share of the pulled-back look (1 - svStagedOf's own), so the layer of a region of the
-  // plane the glide reaches goes out as its own look comes in; into the frame gl ({ open }, opened if need be). Nothing
-  // when none is visible or the pass cannot draw them
-  function svStagedLayer(pane, gl) {
-    const st = svStagedOf();
+  // the layer of the regions of later planes over the colour in the frame between two planes, in both scopes, by the inverse
+  // pass: each region's fill and band as the parked frame of the glide's first plane draws them (stagePullbacks over the
+  // colour), at its share of the pulled-back look (1 - svStagedOf's own), so the layer of a region of the plane the glide
+  // reaches goes out as its own look comes in; into the frame gl ({ open }, opened if need be), at the glide's place g
+  // (svBetween's, the thread's by default) -> svPulledEdge's answer; nothing when none is visible or the pass cannot draw them
+  function svStagedLayer(pane, gl, g) {
+    const st = svStagedOf(false, g);
     if (!st) return;
-    svPulledEdge(pane, st, gl, (x, k) => {
+    return svPulledEdge(pane, st, gl, (x, k) => {
       const e = svStrokeAt(pullLayerEdge(x, pane.dpr), k);
-      return svBandKeep(pane, x, Object.assign(e, { tint: [e.tint[0], e.tint[1], e.tint[2], e.tint[3] * k] }));
+      return svBandKeep(pane, x, Object.assign(e, { tint: [e.tint[0], e.tint[1], e.tint[2], e.tint[3] * k] }), st.g);
     });
   }
   // The shapes of the plane the glide reaches, which the inverse pass strokes where it puts a region's boundary or the
@@ -3338,8 +3338,9 @@
       // (the region meshes' carried colour, the glide's own: the map cache's places and the cut fill, then drawn once:
       // svWarmCarry; the programs at rest link at their first use, the glide's programs at its end drawn until then)
       if (GLR.prestartCarry) GLR.prestartCarry();
-      // (the Cauchy style's variants, CARRY_CAUCHY: the carried meshes' and the pre-mapped mesh's at rest and in the glide, so a
-      // plane past z at rest has them when the thread arrives, while its inverse program links)
+      // (the Cauchy style's variants, CARRY_CAUCHY: the carried meshes' at rest and in the glide, and the pre-mapped mesh's,
+      // drawn at rest only, which GLR plans in mode 0 alone; so a plane past z at rest has them when the thread arrives,
+      // while its inverse program links)
       if (S.dc === 'cauchy' && GLR.prestartNames && GLR.carryNames) GLR.prestartNames(GLR.carryNames(false, true).concat(['regionPKZ']), [0, 1]);
       svPrestartInv();
       svWarmCarry(0, svChainChangedAt());

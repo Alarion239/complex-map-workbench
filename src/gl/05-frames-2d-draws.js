@@ -46,7 +46,7 @@
         maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
         GLChain.setUniformVecs(Math.min(gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS), gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS)));
         pcExt = gl.getExtension('KHR_parallel_shader_compile');
-        rtOK = !!gl.getExtension('EXT_color_buffer_float'); halfOK = null;
+        rtOK = !!gl.getExtension('EXT_color_buffer_float'); halfOK = null; cmNow = [true, true, true, true];
         ok = true; lost = false;
         prestart(PRESTART_2D);
         if (api.onRestore) api.onRestore();
@@ -59,6 +59,7 @@
   // a new frame of pw x ph device px, cleared to clear (rgba 0-1; transparent by default). keep: it goes on with the
   // status of the frame before it (frameStatus), for a pane drawn in several frames: it reports what each waited for
   function begin(pw, ph, clear, keep) {
+    if (carryNow.size) { carryLast = carryNow; carryNow = new Set(); }
     distOf = null;   // (a band's kept walk is its own frame's: drawInverse's st.dist)
     if (canvas.width < pw || canvas.height < ph) {
       canvas.width = Math.max(canvas.width, Math.ceil(pw));
@@ -82,7 +83,7 @@
     gl.clearDepth(1);
     gl.depthMask(true);
     // (a frame writes every channel: a write mask ends with the frame it was set in)
-    if (!maskRGB || !maskA) { maskRGB = maskA = true; gl.colorMask(true, true, true, true); }
+    if (!maskRGB || !maskA) { maskRGB = maskA = true; colorMask(true, true, true, true); }
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     resetState();
   }
@@ -336,8 +337,13 @@
   // carryHeld: the Play gate is waiting (carryHold): its wait is not a rest, so the keep time does not run, and counts from
   // the moment the gate opens
   let CARRY_TMP_MS = 30000, carryTmpT = 0, carryHeld = false;
+  // the carried entries drawn by the frame being drawn (carryNow) and by the last frame that drew any (carryLast, begin
+  // takes them over); carryNeed: the bytes of carryLast's entries that tmpAll does not hold (the sweep or an edit freed
+  // them), which a carried frame drawn now makes again, at most one frame's
+  let carryNow = new Set(), carryLast = new Set();
+  const carryNeed = () => [...carryLast].reduce((n, e) => (tmpAll.has(e) ? n : n + e.bytes), 0);
   function freeStaleTmp(now, need = 0) {
-    const pressed = cacheBytes + need > CACHE_BYTES;
+    const pressed = cacheOver(need);
     for (const e of [...tmpAll]) {
       if (e.carry && !pressed ? !carryHeld && now - carryTmpT > CARRY_TMP_MS : now - e.t > 1000) freeTmp(e);
     }
@@ -550,11 +556,11 @@
       gl.activeTexture(gl.TEXTURE0 + KMIN_UNIT); gl.bindTexture(gl.TEXTURE_2D, T.dep[0]);
       gl.activeTexture(gl.TEXTURE0 + PEEL_UNIT); gl.bindTexture(gl.TEXTURE_2D, T.dep[1]);
       gl.activeTexture(gl.TEXTURE0 + KPOS_UNIT); gl.bindTexture(gl.TEXTURE_2D, null);
-      gl.colorMask(!!resOrd, !!resOrd, false, false);
+      colorMask(!!resOrd, !!resOrd, false, false);
       if (resOrd) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
       resOn = 1;
       return draw();
-    } finally { resOn = 0; gl.colorMask(maskRGB, maskRGB, maskRGB, maskA); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
+    } finally { resOn = 0; colorMask(maskRGB, maskRGB, maskRGB, maskA); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
   }
   // the program and targets of carryLayers at opacity alpha made ahead (the idle job), so the first layered frame of a glide
   // creates nothing
@@ -604,7 +610,7 @@
       if (done) { resOn = 2; resBind(T); }
     } else { resOrd = 0; resKeep = [0, 0]; }
     // (the layers hold alpha: the frame's write mask does not apply to them)
-    gl.colorMask(true, true, true, true);
+    colorMask(true, true, true, true);
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo);
     try {
       for (let j = 0; j < n && done; j++) {
@@ -618,7 +624,7 @@
         done = draw();
         if (q) { gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE); (nq || (nq = [])).push(q); }
       }
-    } finally { peelOn = 0; resOn = 0; gl.colorMask(maskRGB, maskRGB, maskRGB, maskA); }
+    } finally { peelOn = 0; resOn = 0; colorMask(maskRGB, maskRGB, maskRGB, maskA); }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (nq && !peelQ) peelQ = nq; else if (nq) nq.forEach((q) => gl.deleteQuery(q));
     if (!done) return false;
@@ -718,8 +724,8 @@
     }
     return state;
   }
-  // whether a carried program of the Cauchy style (CARRY_CAUCHY: the meshes' and the pre-mapped mesh's, both map modes, started
-  // as the style is chosen) is still linking for the current chain: a glide waits on its first plane for them (svLinkHold),
+  // whether a carried program of the Cauchy style (CARRY_CAUCHY: the meshes', both map modes, and the pre-mapped mesh's, map mode
+  // 0, started as the style is chosen) is still linking for the current chain: a glide waits on its first plane for them (svLinkHold),
   // as for its inverse program, since no other program draws the Cauchy integral past z
   function carryCauchyLinking() {
     if (!ok || lost || sideMode || !cur.info) return false;
@@ -761,6 +767,7 @@
     let e = cache ? cached(res, true, L, st.map, null) : null;
     if (e === PENDING) e = null;
     if (e) { e.carry = true; carryTmpT = performance.now(); }
+    if (e) carryNow.add(e);
     let P = e ? program(N(noCutProg('regionKC', cuts)), st.map) : null;
     // (the fill's places from its point pass, fillPoints: the chain once per point of a torn sub-triangle. The fill never
     // evaluates them itself, so its frames are the point pass's whatever the compiler does with either program; while
@@ -831,9 +838,9 @@
       if (!clip && !(mask && k && !carryProbe.noMask)) { if (pass === 0) { set(sheet); scissored(st.scissors, drawAll); } return; }
       if (clip) { passOf(sheet, pass); scissored(st.scissors, drawAll); return; }
       passOf(mask, pass);
-      gl.colorMask(false, false, false, false);
+      colorMask(false, false, false, false);
       scissored(st.scissors, drawAll);
-      gl.colorMask(maskRGB, maskRGB, maskRGB, maskA);
+      colorMask(maskRGB, maskRGB, maskRGB, maskA);
       passOf(sheet, pass);
       gl.depthFunc(gl.EQUAL);
       scissored(st.scissors, drawAll);
@@ -1180,18 +1187,18 @@
   // dstAlpha or keepInAlpha), its colour alone (drawn over that mask), or all of them again
   function writeMask(rgb, a) {
     const was = [maskRGB, maskA];
-    if (ok) { maskRGB = !!rgb; maskA = !!a; gl.colorMask(maskRGB, maskRGB, maskRGB, maskA); }
+    if (ok) { maskRGB = !!rgb; maskA = !!a; colorMask(maskRGB, maskRGB, maskRGB, maskA); }
     return was;
   }
   function alphaOnly(on) { writeMask(!on, true); }
   // the frame's colour set to rgb (0-1), its alpha as it is: the paper under a colour layer drawn over a mask
   function clearRGB(rgb) {
     if (!ok) return;
-    gl.colorMask(true, true, true, false);
+    colorMask(true, true, true, false);
     gl.clearColor(rgb[0], rgb[1], rgb[2], 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.clearColor(0, 0, 0, 0);
-    gl.colorMask(maskRGB, maskRGB, maskRGB, maskA);
+    colorMask(maskRGB, maskRGB, maskRGB, maskA);
   }
   // the frame's colour kept only where its alpha is: each pixel's colour times its alpha, the alpha as it is (a mask
   // the regions wrote before the colour was drawn over it). False while its program links (probe: only ask)
