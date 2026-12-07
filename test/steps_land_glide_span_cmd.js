@@ -24,6 +24,8 @@
 // cap drops the farthest of the two steps' combos (#3242), the copies cover the log's sheets within ±W alone while
 // plane 2 draws its whole window (#3243, a step glide's too), and with no seams the slits along the cuts' images stay
 // (#3234).
+// Both scenes' spans have an inverse plan, so their key is the Plane's span key (plane z's at u = 0). A span with none
+// keeps plane b's key from u = 0 (svLandSpanKeyed), which these rows do not reach.
 // (A thread held at a whole x is at rest on that plane, span or none (svParked): the places held are off them, MID
 // rather than 1/2, and the alpha's u each OFF past k / 20.)
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
