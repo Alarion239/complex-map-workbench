@@ -1134,7 +1134,7 @@
           u1i(Pc, 'uN', h.o.N);
           const lay1 = lay.s > 0, k = band && !lay1 ? 2 : 1, of = k * COPY_OFF[0], ou = k * COPY_OFF[1], pf = lay1 ? of : of + 2 * po, pu = lay1 ? ou : ou + 8 * po;
           const cells = () => gl.drawArrays(gl.TRIANGLES, 0, 6 * (h.o.N - 1) * (h.o.N - 1));
-          const surface = () => copySurface(pass, patched, drawPatch, cells, h, pf, pu);
+          const surface = () => (pass === 'colour' && dbg.cpCellsOnly ? cells() : copySurface(pass, patched, drawPatch, cells, h, pf, pu));
           gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(of, ou);
           if (pass === 'depth') {
             gl.colorMask(false, false, false, false);
@@ -1158,11 +1158,11 @@
         // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests)
         const fading = copies.map((cp, i) => [cp, i]).filter(([cp]) => alphaOf(cp) > 0 && alphaOf(cp) < 1);
         if (fading.length) {
-          for (const [cp, i] of fading) drawCopy(cp, i, 'depth');
+          if (dbg.cpSkip !== 'depth') for (const [cp, i] of fading) drawCopy(cp, i, 'depth');
           gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
           gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
-          gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-          for (const [cp, i] of fading) drawCopy(cp, i, 'colour');
+          gl.depthMask(!!dbg.cpDepthWrite); if (!dbg.cpNoBlend) gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+          if (dbg.cpSkip !== 'colour') for (const [cp, i] of fading) drawCopy(cp, i, 'colour');
           gl.disable(gl.BLEND); gl.depthMask(true); gl.disable(gl.STENCIL_TEST);
         }
         info.copyAlpha = copies.length ? Math.min(...copies.map((cp) => (cp.alpha == null ? 1 : cp.alpha))) : null;
