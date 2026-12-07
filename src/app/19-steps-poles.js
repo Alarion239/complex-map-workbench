@@ -491,6 +491,10 @@
     }
     return Inverse.keyClasses(pts.filter((p) => Inverse.keyW(p) > 0), h.per).slice(0, 4);
   }
+  // An All-at-once span's whole-plane inverse path into plane b at u (invSpanPath of SV_ALL from plane z), keyed by its
+  // span's key at u (svSheetKeySpanAt): the path the Plane's frame records, svStagedCurves pulls through, and the
+  // Landscape's span key reads (svLandSpanKeyed)
+  const svSpanWhole = (span, b, u) => invSpanPath(SV_ALL, 0, span.a, b, u, span.stepT, (h) => svSheetKeySpanAt(span, b, u, h));
   // The pole tracks the frames of the glide into plane b are drawn from, while they are not made (null otherwise): its
   // inverse paths h have a Newton member (the poles it needs are plane b's tracks') and neither these tracks nor plane b's
   // last whole ones (svSheetKeyAt) exist. A glide through entire maps alone has none to wait for (svGlideEntire). span:
