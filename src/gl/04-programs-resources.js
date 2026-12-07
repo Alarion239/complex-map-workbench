@@ -392,7 +392,7 @@ float wabs(vec2 w) {
       e = { id, name, key, mode, chain: !!d.chain, ch: d.chain ? ch : null, state: 'pending', used: ++useClock, side: !!(sideMode && d.chain), born: performance.now(), offView: !!offView };
       progs.set(id, e);
       e.rt = d.tf === 'rt' && rtOK;
-      try { const [vs, fs] = sources(name, ch, mode); startLink(e, vs, fs, d.tf === 'rt' ? !rtOK : d.tf); } catch (err) { e.state = 'error'; e.error = String(err.message || err); lastError = e.error; }
+      try { const [vs, fs] = sources(name, ch, mode); startLink(e, vs, failedOf(e) ? fs + '\n#error forced to fail' : fs, d.tf === 'rt' ? !rtOK : d.tf); } catch (err) { e.state = 'error'; e.error = String(err.message || err); lastError = e.error; }
       if (d.chain) evictProgs(name, mode);
     } else e.offView = false;
     e.used = ++useClock;
@@ -519,7 +519,7 @@ float wabs(vec2 w) {
   }
   // How far the current chain's programs that prestartNames was asked for have come, with those prestartModes plans
   // for the map modes `modes` (the other map modes of the programs the views draw, which the warm-up starts once
-  // nothing else links), and the static programs that prestart was asked for (staticWanted): {done, total, pending}. done:
+  // nothing else links), and the static programs that prestart was asked for (staticWanted): {done, total, pending, failed}. done:
   // linked (or failed: nothing more will come of it); pending: linking; a program not started
   // counts in total only. The chain's other programs still compiling are counted in total as well, so the answer is
   // complete only when nothing of the chain is left linking: its programs that a draw starts at their first use (as the
@@ -527,17 +527,17 @@ float wabs(vec2 w) {
   // inverse programs (the exact images'; an inverse program's askKey: the key of the chain whose draw or state query
   // asked for it last). A view's no pane shows (e.offView) is not counted
   function progStatus(modes) {
-    if (!ok || lost || sideMode || !cur.info) return { done: 0, total: 0, pending: 0 };
+    if (!ok || lost || sideMode || !cur.info) return { done: 0, total: 0, pending: 0, failed: 0 };
     const w = wanted.get(cur.key), ids = [];
     // (no prestartNames call for this chain yet: one program not started, so the answer is not complete)
-    if (!w) return { done: 0, total: 1, pending: 0 };
+    if (!w) return { done: 0, total: 1, pending: 0, failed: 0 };
     for (const [name, m] of w.values()) if (DEFS[name]) ids.push(progId(name, cur, { mode: m }));
     for (const name of staticWanted) ids.push(name + '|static');
     const extra = [];
     for (const e of progs.values()) if (e.state === 'pending' && !e.offView && (e.inv ? e.askKey === cur.key : e.chain && !e.side && e.key === cur.key)) extra.push(e.id);
     const r = warmCount([['chain', ids], ['modes', warmIds('modes', modes)]], (id) => { const e = progs.get(id); return e && e.state; }, extra);
     // (pending: of the total, those linking; the rest of it is not started yet)
-    return { done: r.done, total: r.total, pending: r.pending };
+    return { done: r.done, total: r.total, pending: r.pending, failed: r.failed };
   }
   // ---- what a chain owns ----
   // A chain's GPU and CPU state is its programs (forward, and the inverse ones, owned by the chain that asked for them last:
@@ -620,14 +620,15 @@ float wabs(vec2 w) {
     if (group === 'land') return LAND_STATIC.map((n) => n + '|static').concat(LAND_CHAIN.map((n) => progId(n, cur, { mode: 0 })));
     return [];
   }
-  // How far the programs have come: {done, total, pending, groups}. The ids of each group count once each (a program in
-  // two groups counts in the first); done: linked (or failed: nothing more will come of it). Programs outside the
+  // How far the programs have come: {done, total, pending, failed, groups}. The ids of each group count once each (a program in
+  // two groups counts in the first); done: linked (or failed: nothing more will come of it); failed: of the done, those that
+  // failed to compile. Programs outside the
   // lists that are compiling now (the exact images' inverse program, the chain's first-frame programs) are counted in
   // total and pending, not in done, so the bar is full only when nothing is left. stateOf(id) is 'pending', 'ready',
   // 'error' or undefined (not started); it reads the programs' own state, which the poll keeps current from
   // COMPLETION_STATUS_KHR: a pending program is never asked for its link status here
   function warmCount(groups, stateOf, extraPending) {
-    const seen = new Set(), out = { done: 0, total: 0, pending: 0, groups: {} };
+    const seen = new Set(), out = { done: 0, total: 0, pending: 0, failed: 0, groups: {} };
     for (const [g, ids] of groups) {
       const r = { done: 0, total: 0 };
       for (const id of ids) {
@@ -635,6 +636,7 @@ float wabs(vec2 w) {
         seen.add(id); r.total++;
         const st = stateOf(id);
         if (st === 'ready' || st === 'error') r.done++; else if (st === 'pending') out.pending++;
+        if (st === 'error') out.failed++;
       }
       out.groups[g] = r; out.done += r.done; out.total += r.total;
     }
@@ -800,6 +802,13 @@ float wabs(vec2 w) {
     for (const e of progs.values()) if (e.chain && e.key === cur.key) out.add(e.name);
     return [...out];
   }
+  // (tests) failLinks(true): the current chain's forward programs started from now on fail to compile, as a source with an
+  // error does (the build's own path runs: the program's state 'error', its log, the pane's message), until failLinks(false).
+  // ?glfail starts with it on. failLinks(true, names): those programs alone
+  let failForced = (() => { try { return new URLSearchParams(location.search).has('glfail'); } catch (err) { return false; } })();
+  let failNames = null;
+  function failedOf(e) { return failForced && e.chain && !e.side && !e.inv && (!failNames || failNames.has(e.name)); }
+  function failLinks(on, names) { failForced = !!on; failNames = failForced && names ? new Set(names) : null; }
   function holdLinks(on, names) {
     held = !!on;
     heldNames = held && names ? new Set(names) : null;
