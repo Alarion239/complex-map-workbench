@@ -1693,6 +1693,10 @@ section('sheet key weights');
   // keyClasses keeps one point of each class modulo the period, with the class's largest weight
   const per = C(0, TAU), kc = Inverse.keyClasses([Object.assign(C(0.5, 1), { w: 0.2 }), Object.assign(C(0.5, 1 + TAU), { w: 0.7 })], per);
   check("keyClasses: one point of the class, the first's place, the class's largest weight", kc.length === 1 && kc[0].re === 0.5 && kc[0].im === 1 && kc[0].w === 0.7, ps(kc));
+  // without a period, points within KEY_SAME (1 + |p|) of each other are one (a multiple point's Newton spread), the
+  // class's largest weight; points farther apart stay apart
+  const ks = Inverse.keyClasses([Object.assign(C(0, 0), { w: 0.4 }), Object.assign(C(5e-7, 0), { w: 0.9 }), C(0, 3e-6)], null);
+  check('keyClasses: no period, two points 5e-7 apart one, the first\'s place, the larger weight; one 3e-6 away apart', ks.length === 2 && ks[0].re === 0 && ks[0].im === 0 && ks[0].w === 0.9 && ks[1].im === 3e-6, ps(ks));
   // the span (1, 4] of [J, 1.2 z, Cayley, z³] at a small time t: weighted, its key is plane 1's at rest within a hair away
   // from 0; unweighted, Cayley's pole pulled back beside 0 doubles the penalty there (#1742's downward glide)
   const steps = [St('joukowski'), St('mul', { c: '1.2' }), St('mobius', { a: '1', b: '-i', c: '1', d: 'i' }), St('pown', { n: 3 })], built = steps.map(Funcs.build);

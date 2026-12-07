@@ -1142,9 +1142,9 @@ ${globe ? `  float a = U * (1.0 - T);
   // the carried colour's layers (GLR.carryLayers): uL's layers 0 .. uN-1 front to back, alpha a layer's cover of the pixel
   // (1 where it covers it, a strip's share across a cut's image, #2916), composited as the exact pass does: each layer at
   // uA, the farthest opaque, each by its cover (comp(n): the first n layers so). A frame at rest after a moving one, which
-  // composited uM of them, fades from that composite to all uN's by uW (0: the moving frame's, colour and alpha)
+  // composited uM of them, fades from that composite to all uN's by uSettle (0: the moving frame's, colour and alpha)
   const CARRY_LAYERS_FS = `
-uniform highp sampler2DArray uL; uniform int uN, uM; uniform float uA, uW;
+uniform highp sampler2DArray uL; uniform int uN, uM; uniform float uA, uSettle;
 out vec4 o;
 vec4 comp(ivec2 p, int n) {
   vec3 C = vec3(0.0);
@@ -1163,7 +1163,7 @@ vec4 comp(ivec2 p, int n) {
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   vec4 r = comp(p, uN);
-  o = uM < uN && uW < 1.0 ? mix(comp(p, uM), r, uW) : r;
+  o = uM < uN && uSettle < 1.0 ? mix(comp(p, uM), r, uSettle) : r;
 }
 `;
   // half-resolution passes (cost guard, motion frames): the half-size target, upscaled bilinearly over the pane; and a
