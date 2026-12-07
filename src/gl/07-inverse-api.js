@@ -371,7 +371,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     e.used = ++useClock; e.frame = invFrame;
     if (!sideMode) e.askKey = cur.key;
     if (e.state === 'pending') {
-      if (!pcExt || syncDepth > 0 || gl.getProgramParameter(e.p, pcExt.COMPLETION_STATUS_KHR)) {
+      if (heldOf(e)) { /* (tests: holdInverse) */ }
+      else if (!pcExt || syncDepth > 0 || gl.getProgramParameter(e.p, pcExt.COMPLETION_STATUS_KHR)) {
         finishInv(e);
         // landed outside the compile poll (a draw or a status query): tell the app as the poll would, once, after
         // this call (it warms the program at an idle moment and redraws the panes and thumbnails); one no pane shows, as
@@ -856,22 +857,24 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     return pr.state;
   }
   // How far the inverse programs of the states sts (drawInverse's arguments, as inverseState takes them) have come:
-  // {done, total}. A state counts its program and, when its plan's first inverted op is a NEWT op, the roots program its
+  // {done, total, pending}. A state counts its program and, when its plan's first inverted op is a NEWT op, the roots program its
   // frame draws first (newtRoots). A program is done when it has linked (a cold one too: its first draw is the caller's,
   // or the frame's), or when nothing will come of it (no inverse for it, a failed compile, a side draw). start: begin the
   // compile of a program not started (it waits while the chain's forward programs link, and is asked again by the next
   // call)
   function inverseWarmup(sts, opt = {}) {
-    let done = 0, total = sts.length;
-    if (!ok || lost) return { done, total };
+    let done = 0, total = sts.length, pending = 0;
+    if (!ok || lost) return { done, total, pending };
     const over = (pr) => pr.state === 'ready' || pr.state === 'error' || (pr.state === 'none' && pr.reason !== INV_NOT_STARTED);
     for (const st of sts) {
       const { B, globe, extra } = invArgs(st, null);
-      if (over(/** @type {any} */ (invProgram(B, globe, !!opt.start, extra, st.inv, st.offView)))) done++;
+      const pr = /** @type {any} */ (invProgram(B, globe, !!opt.start, extra, st.inv, st.offView));
+      if (over(pr)) done++;
+      else if (pr.state === 'pending') pending++;
       const nr = /** @type {any} */ (nrProgram(st, !!opt.start));
       if (nr) { total++; if (over(nr)) done++; }
     }
-    return { done, total };
+    return { done, total, pending };
   }
   function drawInverse(st) {
     if (!ok || gl.isContextLost() || !st || !st.plan || !st.prep || !st.prep.ok) return 'error';   // (lost before its event: no draw)
@@ -1775,7 +1778,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // bareMs(map, names): ms the current chain's draws of programs names (default its area draws) for map have had
     // nothing to draw (0: they draw), and the tests' hold on its links; slowLinks: whether links are slow on this renderer
     // (ANGLE's Direct3D 11), and forceSlowLinks the tests' override of that (null: the renderer decides)
-    bareMs, holdLinks, failLinks, colourHeld: () => plotHeld, chainProgs, colorProgName, slowLinks, forceSlowLinks,
+    bareMs, holdLinks, failLinks, holdInverse, colourHeld: () => plotHeld, chainProgs, colorProgName, slowLinks, forceSlowLinks,
     // the app drew a stand-in for programs still linking (a SphereMesh for bareMs): the frame stays pending, so what
     // waits for the final picture (the quality harness's settle, onReady's redraw) still waits
     markPending() { framePending = true; },

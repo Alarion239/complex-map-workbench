@@ -767,7 +767,18 @@ float wabs(vec2 w) {
   // starts with it on (a cold load: no earlier version of the chain). holdLinks(true, names): those programs alone
   let held = (() => { try { return new URLSearchParams(location.search).has('glhold'); } catch (err) { return false; } })();
   let heldNames = null;
-  function heldOf(e) { return held && e.chain && !e.side && !e.inv && (!heldNames || heldNames.has(e.name)); }
+  // (tests) holdInverse(true): the inverse programs (the exact images', the regions' mask's) started from now on stay linking
+  // until holdInverse(false), on any back end; holdInverse(true, only): those whose id `only` (a function) accepts
+  let invHeld = null;
+  function heldOf(e) { return (held && e.chain && !e.side && !e.inv && (!heldNames || heldNames.has(e.name))) || (!!invHeld && !!e.inv && invHeld(e.id)); }
+  function holdInverse(on, only) {
+    invHeld = on ? (typeof only === 'function' ? only : () => true) : null;
+    if (invHeld) return;
+    // (released: the programs finish as they would have, linked at once where links are synchronous, polled where they run in the background)
+    if (pcExt) schedulePoll();
+    else for (const e of [...progs.values()]) if (e.state === 'pending' && e.inv) finishInv(e);
+    if (api.onReady) api.onReady({ main: true, side: false });
+  }
   // Links are slow on this renderer: ANGLE's Direct3D 11 back end runs FXC at link time (on WARP 0.2-0.5 s for a
   // program of 13-27 KB, on an Iris Xe 2.5-5x that), so a program linked for nothing holds back the ones the next frame
   // needs. There the app starts the programs it links ahead of their use (the steps view's prestart, the warm-up's
