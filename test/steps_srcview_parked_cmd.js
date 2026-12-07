@@ -28,7 +28,7 @@ await settled({ max: 30000, until: READY });
 await wordsOff();
 await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'land', go: 2, now: true }); 1`);
 await settled({ max: 60000 });
-await ev(`(document.querySelector('#heightSeg button[data-v="im"]') || {}).click?.(), 1`);
+ok('the Landscape has the Im heights button', await ev(`(() => { const b = document.querySelector('#heightSeg button[data-v="im"]'); if (b) b.click(); return !!b; })()`), null);
 await ev(`__cmwSteps({ go: 2, now: true }); 1`);
 await settled({ max: 60000 });
 const park = async (tag) => {
