@@ -84,6 +84,10 @@ const SC = {
   zeta4: { shapes: [], steps: ZETA_STEPS, srcView: { cx: 0, cy: 0, s: 240 } },
   gammad: { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9 }], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s: 90 } },
   dh: { shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8 }], steps: [{ type: 'dh', params: { N: 64 }, on: true }], srcView: { cx: 0, cy: 0, s: 90 } },
+  // (#2320's span scenes: z³ − 3z then √, and √ then log, coloured by their last plane; their glide All at once is one
+  // span, --setup "__cmwSteps({ order: 'all' })")
+  span: { shapes: [], steps: [{ type: 'custom', params: { expr: 'z^3-3z', cut: 180 }, on: true }, { type: 'root', params: { n: 2, cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 300 } },
+  spanlog: { shapes: [], steps: [{ type: 'root', params: { n: 2, cut: 180 }, on: true }, { type: 'log', params: { cut: 180, k: 0 }, on: true }], srcView: { cx: 0, cy: 0, s: 75 } },
 };
 const PERF_SCENE = { def: 'default', pull: 'stages3' };
 // a run: [the saved page, the surface ('plane' or 'land'), the scope]
@@ -91,6 +95,7 @@ const RUNS = {
   poly: ['poly', 'plane', 'all'], rat: ['rat', 'plane', 'all'], def: ['def', 'plane', 'all'], pull: ['pull', 'plane', 'all'],
   defin: ['def', 'plane', 'in'], land: ['def', 'land', 'all'], polyland: ['poly', 'land', 'all'],
   gamma: ['gamma', 'plane', 'all'], gammad: ['gammad', 'plane', 'in'], zeta: ['zeta', 'plane', 'all'], zeta4: ['zeta4', 'plane', 'all'], dh: ['dh', 'plane', 'all'],
+  spanland: ['span', 'land', 'all'], spanlogland: ['spanlog', 'land', 'all'],
 };
 const stateOf = (run) => { const k = RUNS[run][0]; return PERF_SCENE[k] ? sceneState(PERF_SCENE[k]) : Object.assign({}, BASE, SC[k]); };
 
