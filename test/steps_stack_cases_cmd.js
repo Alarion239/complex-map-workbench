@@ -1,4 +1,4 @@
-// The Stack's hard cases (#1992): scenes the first pictures do not show, each drawn without a tear, a blank or a wrong
+// The Stack's hard cases: scenes the first pictures do not show, each drawn without a tear, a blank or a wrong
 // label, with the Stack and the card saying in words what happens. Opened as __cmwSteps states at Tilt (yaw -30, pitch 35)
 // at 1440 × 900, with straight connectors (the switch set to Straight, __cmwStackLinks):
 //  - a critical value inside the disc (z², the disc about 0.2, radius 0.5, 0 inside): the one piece covers the disc twice, so
@@ -15,8 +15,8 @@
 //    (the flat draw's copy, turned with the floor, is not drawn), inside the pane and clear of the marks, in en, ru and it; the count
 //    stays on one line at 1280 × 800 (en, ru, it) and 360 × 640 (en, ru), not broken mid-phrase;
 //  - on a desk (pitch 20° at yaw 0 and ±15 in en, ru and it; yaw 0 at pitch 16° and 24° in en and at 12°, 16° and 24° in ru), no
-//    label's plate, the exit label of the off-window tube included, meets the open key card (#2536), and the exit label's leader
-//    crosses none of it, or from a dot under it the plate stands just above the card's top edge (#2577);
+//    label's plate, the exit label of the off-window tube included, meets the open key card, and the exit label's leader
+//    crosses none of it, or from a dot under it the plate stands just above the card's top edge;
 //  - steps whose pieces are not counted (exp, the disc about -1 on log's cut): no tubes, and the key says why: "No tubes: " and the
 //    card's own words, lower case after the colon, on a line of its own, in en, ru and it; straight down (no tubes by design) and
 //    where the pieces are counted the key has no such line.
