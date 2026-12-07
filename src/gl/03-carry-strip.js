@@ -94,9 +94,11 @@ void main() {
     return 'uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uScale; uniform vec2 uPx; uniform float uStripTh; uniform float uStripSide;\n' + fs.replace(LIP_YIELD_DECL, '').replace(LIP_YIELD_AT('sa'), '').replace('vec2 sa = vP;', solve).replace(col, 'chainRange(sa, uGs, uGt)), stripCov);');
   };
   // ---------------- the carried meshes' yield to their strips (#2916; CARRY_FS's hook) ----------------
-  // Where a sheet's strips blend its seam by cover (|uStripSide| 2: its sign the lip, its size 2 the cover), the sheet's meshes leave the strips the pixels within
-  // uLipYield.w device px of a lip's image they are drawn on: a mesh's fragment there would be the strip's next peel layer,
-  // behind it, and fill the part of the pixel the strip leaves to the other side. uLipYield: the cut's ray from 0 (its
+  // Where a sheet's strips draw a lip (svStripLip), the sheet's meshes leave the strips the pixels within uLipYield.w device
+  // px of the lip's image they are drawn on: a mesh's fragment there reads its source point past the lip's chord, and would
+  // be the strip's peel layer or the one in front of it (a wrong colour), and where the strips blend the seam by cover
+  // (|uStripSide| 2: its sign the lip, its size 2 the cover) it would fill the part of the pixel the strip leaves to the
+  // other side. uLipYield: the cut's ray from 0 (its
   // cosine and sine), the lips (1: uStripSide 1's, 2: -1's, as bits; 0: none) and the width; the distance in px is z's
   // from the ray over z's own step a pixel (the map conformal). LIP_YIELD_AT(p): the distance and the step read at the
   // point p of the pixel's centre, where the strips read their cover (vPk in CARRY_FS's centroid programs, whose sa is
