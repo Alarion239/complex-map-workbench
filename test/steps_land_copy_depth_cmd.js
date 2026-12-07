@@ -18,7 +18,9 @@
 //   varyings);
 // - u = U_FAINT (the copies' alpha under copyAlphaMin, 1 / (510 n) of n copies): no fading copy is drawn (no depth
 //   pass: copyDepth null), and the frame is the frame with the copies at alpha 0 (glideFade 0) within a level a
-//   channel; control: at u = 0.03 (alpha 0.010) they are drawn.
+//   channel; control: at u = 0.03 (alpha 0.010) they are drawn;
+// - u = U_FIRST, about where a glide's first moved frame lands (#3262: its copies at alpha 5e-11 cost both passes,
+//   2.24 of its 2.79 s): no fading copy is drawn.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -28,6 +30,7 @@ const SCALE = 75;                     // px per unit: √ then log's window, #32
 const SCALES = [SCALE / 4, SCALE, SCALE * 4];
 const PLACES = [0.03, 0.25];          // the glide's places held (copies' alpha 0.010 and 1/2)
 const U_FAINT = 0.002;                // the copies' alpha about 4.8e-5 there, under copyAlphaMin (2.2e-4 of 9 copies)
+const U_FIRST = 1e-7;                 // a glide's first moved frame (#3262 measured x = 5.9e-8 on a span of two planes)
 const EXACT_SHARE = 0.002;            // the share of pixels the two depth programs' frames may differ in at all (0 measured)
 const DIFF_TOL = 32;                  // and the most any of them may be apart (0..255 a channel)
 const COPY_SHOWS = 48;                // a copy shows where the frames with and without it differ by more
@@ -108,6 +111,8 @@ for (const scale of SCALES) {
   r.faintNone = await at(U_FAINT, NO_CARRY_RF, 0, `b${scale}`);
   r.faintDiff = await diff(`a${scale}`, `b${scale}`);
   ok(`s ${scale}, u = ${U_FAINT}: the copies' alpha is under 1 / (510 n), no fading copy is drawn, and the frame is the frame without them within a level`, faint.copyAlpha > 0 && faint.copyAlpha < 1 / (510 * q.z.copies) && faint.copyDepth === null && !!r.faintDiff && r.faintDiff.max <= 1, { faint, diff: r.faintDiff });
+  const first = r.first = await at(U_FIRST, NO_CARRY_RF, null, `p${scale}`);
+  ok(`s ${scale}, u = ${U_FIRST}: a glide's first moved frame draws no fading copy`, first.copyAlpha > 0 && first.copyDepth === null, first);
   ok(`s ${scale}, u = 0.03: the copies (alpha about 0.010) are drawn (control)`, r['u 0.03'].z.copyDepth !== null && r['u 0.03'].z.copyAlpha >= 1 / (510 * q.z.copies), r['u 0.03'].z);
 }
 await ev('GLR._lw = {}; __cmwSteps({ glideFade: null }); 1');
