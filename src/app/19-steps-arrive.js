@@ -120,8 +120,9 @@
   // weight 1 - smoothstep(s). s starts at 0 on the first frame on the plane, which so shows the carried frame as it was,
   // and follows the time from that frame over SV_HAND_FADE_MS, but rises by at most SV_HAND_S_STEP a frame: the weight
   // falls by at most SV_HAND_STEP a frame (smoothstep's steepest slope is 3/2), so no frame moves a pixel by more than
-  // 1/16 of the two pictures' difference there, under 8 levels wherever they differ by under 128 (the jumps measured: 98
-  // at most). The fade so takes 400 ms or 24 frames, whichever is longer, and it runs over the frames at rest, which are
+  // 1/16 of the two pictures' difference there, under 8 levels wherever they differ by under 128. That holds for the
+  // jumps measured, 98 at most (steps_glide_handover prints each scene's); a jump past 128 would show steps of 8 or more.
+  // The fade so takes 400 ms or 24 frames, whichever is longer, and it runs over the frames at rest, which are
   // cheap even where the glide's frames are slow. On the left pane over the flat plane alone, on the plane the motion
   // was going to (svHandTo); any change of the picture it covers ends it (svHandKey: the place, so a move off the plane;
   // the camera, the pane, the chain, the style, the opacity, the scope; svAheadKey's inputs). Under a test's fixed glide
@@ -133,8 +134,9 @@
   let svHandOff = null, svHand = null, svHandCv = null;
   const svHandAlphas = [];
   const svHandKey = (pane) => svAheadKey(pane, null) + '|' + SV.g.x;
-  // the plane the motion under way goes to: a glide's, a play's, else the thread's (a scrub let go)
-  const svHandTo = () => (SV.anim ? SV.anim.to : SV.play ? SV.play.to : SV.g.target);
+  // the plane the motion under way goes to: a glide's, a play's, else the one nearest the thread's target (a scrub, which
+  // let go within 1/8 of a plane snaps onto it, svLetGo)
+  const svHandTo = () => (SV.anim ? SV.anim.to : SV.play ? SV.play.to : Math.round(SV.g.target));
   // the left pane's frame drawn by draw() (renderLeft's svDrawPlane), with the carried picture faded over it when the frame
   // is on the plane a carried glide frame was going to
   function svHandOver(pane, draw) {
