@@ -111,3 +111,34 @@
     svPlotsKeyB = null;
     for (const s of [SV_PLOTS_B, SV_PLOTS_NOW, SV_PLOTS_NOW_B]) GLR.layerDrop(s);
   }
+  // ---------------- the hand-over at a glide's end: the carried picture fades into the plane's ----------------
+  // A glide drawn by the carried meshes (its record's path 'mesh') places the colour by the meshes' triangles, so its band
+  // edges and facets lie off the exact pass's on the plane it ends on: the first frame on the plane would change the
+  // picture at once (Γ and ζ: 1 to 7 % of the pane's pixels by 8 levels or more). So the last frame off the plane, still on
+  // the pane as the first frame on it begins, is kept (svHandCv), and the frames on the plane draw it over their own at an
+  // opacity that falls from 1 to 0 over SV_HAND_FADE_MS from that last frame (smoothstep: at 60 frames a second no frame
+  // changes a pixel by more than 1/8 of the two pictures' difference there). On the left pane over the flat plane alone; a
+  // move off the plane, a pan, a zoom or a resized pane (svHandKey) ends it. Under a test's fixed glide clock (SV.clock)
+  // its time advances that many ms a frame, as the glide's does.
+  const SV_HAND_FADE_MS = 200;
+  // svHandOff: the last frame drawn was a carried glide frame off a plane, { x: its place, t: when it began }, else null;
+  // svHand: the fade under way, { key, t: when the last frame off the plane began, n: the frames on the plane }, or null
+  let svHandOff = null, svHand = null, svHandCv = null;
+  const svHandKey = (pane) => [SV.g.x, S.srcView.cx, S.srcView.cy, S.srcView.s, pane.pw, pane.ph].join('|');
+  // the left pane's frame drawn by draw() (renderLeft's svDrawPlane), with the carried picture faded over it when the frame
+  // is on the plane a carried glide frame just left
+  function svHandOver(pane, draw) {
+    const now = performance.now(), onPlane = Math.abs(SV.g.x - Math.round(SV.g.x)) <= SV_REST_U;
+    if (svHandOff && onPlane && Math.abs(SV.g.x - svHandOff.x) < 0.5) {
+      svHandCv = svCanvas(svHandCv, pane);
+      svHandCv.getContext('2d').drawImage(pane.ctx.canvas, 0, 0);
+      svHand = { key: svHandKey(pane), t: svHandOff.t, n: 0 };
+    }
+    draw();
+    svHandOff = svGliding() && !onPlane && SV.core === 'carry' && svFlatSurf() && lFlat() && !!svGlideRec && svGlideRec.path === 'mesh' ? { x: SV.g.x, t: now } : null;
+    if (!svHand) return;
+    const a = 1 - smoothstep(0, SV_HAND_FADE_MS, SV.clock ? ++svHand.n * SV.clock : now - svHand.t);
+    if (a <= 0 || svHand.key !== svHandKey(pane)) { svHand = null; svHandCv = null; return; }
+    svFadeOver(pane, svHandCv, a);
+    requestRender('L');
+  }
