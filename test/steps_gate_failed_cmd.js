@@ -17,6 +17,8 @@ async function section(tag, w, h, touch) {
   const o = await ev('location.origin');
   await nav(`${o}/test.html?ns=${ns}${tag}&glfail&view=steps`);
   await settled({ max: 30000, only: true, until: 'typeof __cmwSteps === "function" && typeof GLR === "object" && GLR.ok && __cmwSteps().on' });
+  // (every line the LEDs' polite region is given from here on: the GPU error is said once, whatever the compiler's line number)
+  await ev('(window.__ledAll = [], new MutationObserver(() => { window.__ledAll.push(document.getElementById("ledLive").textContent); }).observe(document.getElementById("ledLive"), { childList: true, characterData: true, subtree: true }), 1)');
   await ev('(__cmwSteps({ go: 0, now: true }), 1)');
   // (a control that the failure is on: a window over a healthy chain would pass the rows below with nothing to show)
   const failed = await settled({ max: 30000, only: true, until: '__cmwSteps().ready.parts.programs.failed > 0' });
@@ -93,6 +95,14 @@ async function section(tag, w, h, touch) {
   await ev('(__cmwSteps({ go: 0, now: true }), 1)');
   await settled({ max: 3000, only: true, until: '__cmwSteps().i === 0 && !__cmwSteps().moving' });
   await watchLed('press', () => press('.sv-next', '› (LED)'));
+  // the GPU error is said once through all of the above, and not with the compiler's own words (its line numbers change with the program that failed)
+  await settled({ max: 3000, only: true, until: 'true' });
+  const spoken = await ev('window.__ledAll.slice()');
+  info[tag + 'LedSpoken'] = spoken;
+  ok(`${tag} #ledLive says the GPU error once, however the compiler's line number changes`, spoken.filter((t) => /could not compile/.test(t)).length <= 1, spoken);
+  ok(`${tag} #ledLive does not read out the compiler's own words`, spoken.every((t) => !/ERROR:/.test(t)), spoken);
+  const lastSaid = await ev('document.getElementById("ledLive").textContent');
+  ok(`${tag} #ledLive holds the cause's words (control: it said the error)`, /could not compile this chain\.$/.test(lastSaid), lastSaid);
   const gate = await settled({ max: GATE_END_MS, only: true, until: '!__cmwSteps().gating' });
   ok(`${tag} the gate is not waiting on a chain whose programs failed`, gate.ok, gate);
   const warm = await settled({ max: GATE_END_MS, only: true, until: '__cmwSteps().invWarm' });

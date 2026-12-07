@@ -438,10 +438,13 @@
   const LED_SAY_MS = 500, ledSaid = {}, ledNow = {};
   let ledSayT = 0;
   function ledSay(state, tip) {
-    // (what is said again is a different state, or a different error: busy is one state whatever its tip)
-    const key = state === 'err' ? 'err|' + tip : state;
+    // (what is said again is a different state, or a different error: busy is one state whatever its tip. An error is said as its
+    // cause, without the compiler's own words "(ERROR: 0:598: …)", whose line numbers change with the program that failed; the pane's
+    // note and the LED's tip keep them)
+    const said = state === 'err' ? tip.replace(/\s*\(ERROR:[\s\S]*\)(?=\.?\s*$)/, '') : tip;
+    const key = state === 'err' ? 'err|' + said : state;
     const same = !!ledNow.L && ledNow.L.key === key;
-    ledNow.L = { key, tip };
+    ledNow.L = { key, tip: said };
     if (same) return;
     clearTimeout(ledSayT);
     ledSayT = setTimeout(ledFlush, LED_SAY_MS);
