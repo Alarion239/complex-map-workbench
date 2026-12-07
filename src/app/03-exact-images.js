@@ -267,8 +267,9 @@
   // (certKick) makes it again; invCertRedone counts those (__cmwCertRedone)
   const CERT_GROW = (WIN_RETAKE_ZOOM - 1) / 2 + WIN_RETAKE_SHIFT;
   const invCertPane = () => { const b = departPane(), w = b.x1 - b.x0, h = b.y1 - b.y0; return { x0: b.x0 - CERT_GROW * w, x1: b.x1 + CERT_GROW * w, y0: b.y0 - CERT_GROW * h, y1: b.y1 + CERT_GROW * h }; };
-  let certKickT = 0, invCertRedone = 0;
-  const certKick = () => { if (!certKickT) certKickT = setTimeout(() => { certKickT = 0; if (interacting()) certKick(); else requestRender('L', 'R'); }, 160); };
+  const certKickH = { kickT: 0 };
+  let invCertRedone = 0;
+  const certKick = () => quietKick(certKickH);
   const invCertHolds = (p) => {
     const c = p && p.certPane, b = departPane();
     if (!c || (b.x0 >= c.x0 && b.x1 <= c.x1 && b.y0 >= c.y0 && b.y1 <= c.y1)) return true;

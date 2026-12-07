@@ -106,12 +106,12 @@ await settled({ max: 60000, until: "(() => { const r = __cmwSteps().rest; return
     during.push(await ev('__cmwCertRedone()'));
   }
   await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: b.x, y: b.y + DRAG_PX, button: 'left', buttons: 0, clickCount: 1 });
-  await settled({ max: 60000, until: '!__cmwSteps().moving' });
-  await settle(600);
+  // (the grant made again once the motion ends: wait for the count to move, not for a time)
+  const redone = await settled({ max: 60000, until: `__cmwCertRedone() > ${n0} && !__cmwSteps().moving` });
   const n1 = await ev('__cmwCertRedone()');
   info[at] = { n0, during, n1, view: await ev('__cmwClipWin().srcView'), rest: await ev('__cmwSteps().rest') };
   ok(`${at}: the grant is not made again during the drag`, during.every((n) => n === n0), info[at]);
-  ok(`${at}: … and once at its end`, n1 === n0 + 1, info[at]);
+  ok(`${at}: … and once at its end`, redone.ok && n1 === n0 + 1, Object.assign({ redone }, info[at]));
   need(await ev('(__cmwSteps({ park: 0 }), 1)'), 'the park at plane 0');
   await settled({ max: 60000, until: '!__cmwSteps().moving' });
 }
