@@ -1368,15 +1368,8 @@
         const z2 = [() => rk(vin, fmtCxHtml(z, 4, zTol)) + rk(`|${vin}|`, fmtR(CX.abs(zr))) + rk('arg', degs(Math.atan2(zr.im, zr.re))), () => rk(vin, fmtCxHtml(z, 4, zTol)), () => rk(vin, fmtCxHtml(z, 3, zTol))];
         const m2 = [() => fv(4, true), () => fv(4), () => fv(2)];
         const fits2 = (c) => { const rg = document.createRange(); rg.selectNodeContents(c); return rg.getBoundingClientRect().width <= c.getBoundingClientRect().width + 0.01; };
-        for (let i = 0; i < z2.length; i++) {
-          const m = m2[i]();
-          lr.innerHTML = `<span class="rln">${z2[i]()}</span>${m ? `<span class="rln">${m}</span>` : ''}`;
-          if (i === z2.length - 1 || [...lr.children].every(fits2)) break;
-        }
-      } else for (let i = 0; i < forms.length; i++) {
-        lr.innerHTML = forms[i]();
-        if (i === forms.length - 1 || lr.scrollWidth <= lr.clientWidth + 1) break;
-      }
+        putFitted(lr, z2.map((f, i) => { const m = m2[i](); return `<span class="rln">${f()}</span>${m ? `<span class="rln">${m}</span>` : ''}`; }), () => [...lr.children].every(fits2));
+      } else putFitted(lr, forms.map((f) => f()), () => lr.scrollWidth <= lr.clientWidth + 1);
       legendNeedle = ok ? Math.atan2(wl.im, wl.re) : null; legendMod = CX.abs(wl); requestRender('G'); // needle on the next frame
     } else {
       // one readout: "z" (with |z| and arg when they fit) on the first line; past the colour plane, on a second line, where the
@@ -1393,11 +1386,27 @@
       // (a line fits when its text, measured to the fraction of a pixel, does: scrollWidth rounds, so a line 0.4 px too
       // long would pass that test and be cut with an ellipsis)
       const fits = (c) => { const rg = document.createRange(); rg.selectNodeContents(c); return rg.getBoundingClientRect().width <= c.getBoundingClientRect().width + 0.01; };
-      for (let i = 0; i < forms.length; i++) {
-        lr.innerHTML = forms[i]();
-        if (i === forms.length - 1 || [...lr.children].every(fits)) break;
-      }
+      putFitted(lr, forms.map((f) => f()), () => [...lr.children].every(fits));
     }
+  }
+  // the readout's first form, of htmls (the longest first), that fit() says fits, the last one if none does. Each try is a
+  // write and a layout read, so the choice is kept with what it depends on: the forms' words, the pane's size, the page's
+  // classes (the phone's layouts among them), the language and the key beside the readout (shown, folded, its place).
+  // The same key again takes the same form with no layout read, and writes nothing when the readout already shows it
+  const readFit = { key: '', i: 0, out: '' };
+  function putFitted(lr, htmls, fit) {
+    const plot = lr.parentElement, leg = $('leftLegend');
+    const key = [htmls.join('\u0001'), paneL.w, paneL.h, document.documentElement.className, I18N.lang, leg ? (leg.hidden ? 0 : 1) + leg.className : '', plot ? plot.dataset.keys || '' : ''].join('|');
+    if (key === readFit.key) {
+      if (lr.innerHTML !== readFit.out) { lr.innerHTML = htmls[readFit.i]; readFit.out = lr.innerHTML; }
+      return;
+    }
+    let i = 0;
+    for (; i < htmls.length; i++) {
+      lr.innerHTML = htmls[i];
+      if (i === htmls.length - 1 || fit()) break;
+    }
+    readFit.key = key; readFit.i = i; readFit.out = lr.innerHTML;
   }
   // the phase colour of w as a CSS colour (the legend wheel's, arg 0 = red at 1)
   function phaseCss(w) {
