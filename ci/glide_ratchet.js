@@ -5,7 +5,10 @@
 // more than any tolerance, so the work is counted, not timed: the glide's clock is fixed (__cmwSteps({ clock: CLOCK }):
 // the same frames at the same places on any machine), render-ahead is held live (ahead cost 1: no probe, no frames drawn
 // ahead), the colour layer is held at full resolution (half: false, not the frame governor's choice, #2386) and the
-// background jobs are held during the measured glides (holdJobs, warmInv off: they are idle work, not the frame's); the warm glides and the measured ones each start once the steps view's idle job has ended with no work left (what it makes ahead for the glides is made before them, on any machine). Per scene of tools/glide_perf.js (SCENES), over REPS measured glides 0 -> last -> 0 after a warm pair,
+// background jobs are held during the measured glides (holdJobs, warmInv off: they are idle work, not the frame's); the
+// warm glides and the measured ones each start once the steps view's idle job has ended with no work left (what it
+// makes ahead for the glides is made before them, on any machine). Per scene of tools/glide_perf.js (SCENES), over REPS
+// measured glides 0 -> last -> 0 after a warm pair,
 // the frames on the move are counted with tools/glide_kit.js's WORK:
 //   frames         the frames on the move (the fixed clock's; a steps-view scene's must equal its entry's exactly)
 //   draws          WebGL draws per frame: the median (draws50) and the mean (draws)

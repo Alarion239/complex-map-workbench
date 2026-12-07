@@ -40,8 +40,8 @@
   const svPreFail = new Map(), SV_PRE_TRIES = 3, svPreFailed = (id) => (svPreFail.get(id) || 0) >= SV_PRE_TRIES;
   const svPreFailSet = (id, n) => { if (svPreFail.size >= SV_PRE_KEEP) svPreFail.clear(); svPreFail.set(id, n); };
   // (svPreGpu: the bound, SV_PRE_GPU unless a test hook set another, svPreGpuSet; svPreLast: the grids the last frame drew
-  // and asked for, the test hooks' record)
-  let svPreGpu = SV_PRE_GPU, svPreLast = 0;
+  // and asked for, svPreDrawn those it drew, the test hooks' record)
+  let svPreGpu = SV_PRE_GPU, svPreLast = 0, svPreDrawn = 0;
   function svPreGpuSet(n) { svPreGpu = n > 0 ? n : SV_PRE_GPU; requestRender('L'); }
   // a test's fixed glide clock set (SV.clock): the glides left to their frames by the machine's time made ahead again
   function svPreClock() { if (SV.clock) svPreSlow.clear(); }
@@ -54,18 +54,24 @@
   const svPreWant = new Map();
   let svPreJob = null;
   // the key of glide g's twentieth q (its frames read on plane src) at view v in a pw x ph pane, with what its boxes are
-  // made from besides (svPreFrom), so boxes made before one of those changed are made again, not kept
+  // made from besides (svPreFrom, after SV_PRE_FROM), so boxes made before one of those changed are made again, not kept
+  const SV_PRE_FROM = '\u0001';
   const svPreKey = (g, q, v, pw, ph, src) => {
     const w = clipWin;
-    return [src, g.b, q, w.x0, w.x1, w.y0, w.y1, v.cx, v.cy, v.s, pw, ph, chainSig[nSteps()], svPreFrom(g.b, src)].join('|');
+    return [src, g.b, q, w.x0, w.x1, w.y0, w.y1, v.cx, v.cy, v.s, pw, ph, chainSig[nSteps()]].join('|') + SV_PRE_FROM + svPreFrom(g.b, src);
   };
+  // (svPreStand: by a key without svPreFrom's part, the boxes made last under it, which a frame draws while those of
+  // its whole key are made: when plane b's tracks land or are polished mid-glide, its grids stay until their boxes are
+  // made again)
+  const svPreStand = new Map(), svPreBase = (key) => key.split(SV_PRE_FROM)[0];
   // what glide b's boxes read on plane src are made from that the chain, clipWin and the view do not give: the singular
-  // points' (svPreLpSing): plane b's whole pole tracks (svPoleLast, by their key: the windows they were made for), and
+  // points' (svPreLpSing): plane b's whole pole tracks (svPoleLast, by their key, the windows they were made for, and
+  // their revision, the points refined in place since, P.rev), and
   // read on a plane a, the window of its key (svSrcWin, taken from the view); and the whole plane's mesh, whose cells
   // say where a grid adds nothing (svPreCoarse)
   const svPreFrom = (b, src) => {
     const L = src ? null : svPoleLast.get(b), r = gpu.get(SV_ALL.id), sw = src ? svSrcWin(b).win : null;
-    return [L && L.sig === chainSig[b] ? L.key : '', sw ? [sw.x0, sw.x1, sw.y0, sw.y1].join(',') : '', r && r.mesh ? r.meshKey : ''].join('#');
+    return [L && L.sig === chainSig[b] ? `${L.key}@${L.rev}` : '', sw ? [sw.x0, sw.x1, sw.y0, sw.y1].join(',') : '', r && r.mesh ? r.meshKey : ''].join('#');
   };
   // the glide's t at its twentieth q, kept inside (0, 1)
   const svPreT = (q) => Math.min(1 - 1e-6, Math.max(1e-6, q / SV_RING_Q));
@@ -209,7 +215,9 @@
     const g = svBetween();
     svPreLpLast = svPreLpCount([]);
     if (g.all || !SV.preGrids || !paneL || pane.w !== paneL.w || pane.h !== paneL.h) return [];
-    const v = pane.view, q = Math.round(g.u * SV_RING_Q), key = svPreKey(g, q, v, pane.w, pane.h, src), boxes = svPreMemo.get(key), lpMap = svPreSpec(g, q, src);
+    const v = pane.view, q = Math.round(g.u * SV_RING_Q), key = svPreKey(g, q, v, pane.w, pane.h, src), made = svPreMemo.get(key), lpMap = svPreSpec(g, q, src);
+    // (boxes not made under the whole key: those made last under its part without svPreFrom stand in, still asked for)
+    const boxes = made || svPreStand.get(svPreBase(key));
     // (the frame's room, frame.pre the grids each of its sheets took by key: a sheet's copy's at most half the bound, the
     // principal's, drawn last, the rest. A sheet drawn again in the frame, once per half of svTieHalves, takes the same)
     const took = frame.pre || (frame.pre = new Map()), again = took.get(key);
@@ -228,9 +236,11 @@
     took.set(key, { n: shapes.length, drawn });
     svPreLpLast = svPreLpCount(drawn, lpMap);
     svPreLast = used + shapes.length;
+    svPreDrawn = 0;
+    for (const t of took.values()) svPreDrawn += t.drawn.length;
     const n0 = svPreWant.get(key);
     if (n0) n0.room = room;
-    else if (!boxes || drawn.length < shapes.length) {
+    else if (!made || drawn.length < shapes.length) {
       for (const [k, n] of svPreWant) if (n.v.cx !== v.cx || n.v.cy !== v.cy || n.v.s !== v.s || n.pw !== pane.w || n.ph !== pane.h) svPreWant.delete(k);
       svPreWant.set(key, { key, g, q, v: Object.assign({}, v), pw: pane.w, ph: pane.h, src, on: { steps: S.steps, built, sig: chainSig }, room });
       svPolesWatch();
@@ -242,7 +252,12 @@
   // (a test hook's: every built grid dropped from GPU memory, as svPreRes's bound drops the oldest)
   // every built grid dropped; boxes: the boxes made for the twentieths (svPreMemo) too, to be made again from the pole
   // tracks and the whole plane's mesh as they are now
-  function svPreDropAll(boxes = false) { for (const id of svPreRes) dropShapeGPU(id); svPreRes.clear(); if (boxes) { svPreMemo.clear(); svPreJob = null; } requestRender('L'); }
+  function svPreDropAll(boxes = false) {
+    for (const id of svPreRes) dropShapeGPU(id);
+    svPreRes.clear();
+    if (boxes) { svPreMemo.clear(); svPreStand.clear(); svPreJob = null; }
+    requestRender('L');
+  }
   // the next job of the idle job's: {key, g, q, v, pw, ph, src} (boxes to make) or {build: shape}, or null; one a frame
   // asked for (svPreWant) is a want entry or a build with want
   function svPreNext(wantsOnly = false) {
@@ -318,8 +333,9 @@
         return true;
       }
       if (r.done) {
-        if (svPreMemo.size >= SV_PRE_KEEP) svPreMemo.clear();
+        if (svPreMemo.size >= SV_PRE_KEEP) { svPreMemo.clear(); svPreStand.clear(); }
         svPreMemo.set(svPreJob.key, r.value || []);
+        svPreStand.set(svPreBase(svPreJob.key), r.value || []);
         if (svPreShown(job)) requestRender('L');
         svPreJob = null;
         return true;

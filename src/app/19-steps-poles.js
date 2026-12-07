@@ -286,7 +286,7 @@
     if (svPoleMemo.has(key)) return svPoleMemo.get(key);
     const ex = (f) => ({ x0: w.x0 - f * (w.x1 - w.x0), x1: w.x1 + f * (w.x1 - w.x0), y0: w.y0 - f * (w.y1 - w.y0), y1: w.y1 + f * (w.y1 - w.y0) });
     const Fp = !src ? stageF(b - 1) : src >= b - 1 ? (z) => z : rangeF(src, b - 1), E = { n: 0, at: 0, rhoMax: Math.hypot(w.x1 - w.x0, w.y1 - w.y0) / 2 / SV_KEY_ONE };
-    const P = { key, b, src, span, sig: chainSig[b], tr: [], k: 0, gen: null, found: null, seek: null, E, box: ex(3), win: cam, big: 4 * Math.hypot(w.x1 - w.x0, w.y1 - w.y0) / 2, cz: C((w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2),
+    const P = { key, b, src, span, sig: chainSig[b], tr: [], k: 0, rev: 0, gen: null, found: null, seek: null, E, box: ex(3), win: cam, big: 4 * Math.hypot(w.x1 - w.x0, w.y1 - w.y0) / 2, cz: C((w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2),
       Ft: span ? (t) => { const F = cpuMap({ mode: 3, a: span.a, b, t, stepT: span.stepT }); return (z) => { E.n++; return F(z); }; }
         : (t) => { const H = homF(b, t); return (z) => { E.n++; return H(Fp(z)); }; } };
     if (svPoleMemo.size >= 16) svPoleMemo.clear();
@@ -325,15 +325,16 @@
         }
         P.k = k + 1;
       }
-      // (then the points a frame's slice found, refined in place in idle slices: P.polished once none is left)
+      // (then the points a frame's slice found, refined in place in idle slices: P.polished once none is left; P.rev
+      // counts the points changed in place, so what is made from the tracks keys them by it, svPreFrom)
       for (let k = 0; k <= SV_POLE_K; k++) {
         for (const r of tr) {
           while (r[k] && r[k].raw && !E.idle) yield SV_IDLE_ONLY;
-          if (r[k] && r[k].raw) r[k] = yield* svPoleRefine(Ft(k / SV_POLE_K), r[k], r[k].box || box, E);
+          if (r[k] && r[k].raw) { r[k] = yield* svPoleRefine(Ft(k / SV_POLE_K), r[k], r[k].box || box, E); P.rev++; }
         }
       }
       P.polished = true;
-    } catch (e) { tr.length = 0; P.k = SV_POLE_K + 1; P.polished = true; }
+    } catch (e) { tr.length = 0; P.k = SV_POLE_K + 1; P.polished = true; P.rev++; }
   }
   // gen run for at most ms (checked at its pauses): its last result ({done, value}). kind 'idle' or 'frame': counted in
   // __svPathStats where a measurement sets that object (the slices, the longest slice's ms, the most evaluations

@@ -4,7 +4,9 @@
 // pole tracks are whole, and the tracks' poles are points a box is made about (svPreLpSing). Once the job has ended with
 // no work left (__cmwSvIdle().left), each twentieth's boxes as made for the view on the screen equal those made from the
 // tracks, the whole plane's mesh and the windows as they are now (__cmwSvPreBoxes); again after every box and grid is
-// dropped and made afresh (__cmwSteps({ preDrop: 'all' }), control: made after the tracks). A command file for a CDP
+// dropped and made afresh (__cmwSteps({ preDrop: 'all' }), control: made after the tracks). Parked, a frame keeps its grids
+// when the tracks are dropped (the boxes made last stand in while its key's are made). Γ⁵, poles of order 5: when
+// the idle job polishes plane 1's tracks in place, the boxes' key changes with them (their revision). A command file for a CDP
 // daemon (test/cdp_kit README); in the steps view (ci/suite_views.js). Prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -36,4 +38,48 @@ const compare = async (tag) => {
 await compare('as the page opened');
 await ev("(__cmwSteps({ preDrop: 'all' }), 1)");
 await compare('made afresh');
+// (a frame parked at u, drawn anew: its preimage grids drawn. A new glide frame makes a new record, so the one read
+// before it is marked)
+const frame = async (u) => {
+  await ev(`(__cmwSteps().glide && (__cmwSteps().glide.__seen = 1), __cmwSteps({ x: ${u} }), 1)`);
+  const f = await settled({ only: true, max: 30000, until: `(() => { const g = __cmwSteps().glide; return !!g && !g.__seen && Math.abs(g.u - ${u}) < 1e-6; })()` });
+  return Object.assign({ drawn: f.ok ? (await ev('__cmwSteps().pre.drawn')) : null }, await ev('({ path: __cmwSteps().glide && __cmwSteps().glide.path })'));
+};
+{
+  // the tracks dropped under a parked frame: the frame drawn next keeps its grids, the boxes made last for its twentieth
+  // standing in while those of the key without the tracks are made (svPreStand)
+  const U = 0.15;
+  await settled({ only: true, max: 600000, until: IDLE });
+  const was = info['parked at ' + U] = await frame(U);
+  ok(`parked at u ${U}: the frame draws preimage grids (control)`, was.path === 'mesh' && was.drawn > 0, was);
+  await ev('(__cmwSteps({ dropTracks: true }), 1)');
+  const now = info['tracks dropped'] = await frame(U);
+  ok(`parked at u ${U}, the tracks dropped: the frame drawn next draws as many grids as before`, now.drawn >= was.drawn, { was, now });
+}
+{
+  // Γ⁵ (a formula: Γ(z)^5): the glide into plane 1 has poles of order 5 at 0, −1, −2, …, read on plane z. Plane 1's
+  // tracks made whole as a frame's slice makes them (__cmwSvKey's 'raw': a raw point stops where |1/F| < 1e-8, within
+  // (1e-8 |c|)^(1/5) of a pole of order 5), then polished by the idle job in place: the points the boxes are made about
+  // may move, and the boxes' key changes with them (svPreFrom: the tracks' revision), so boxes made from the raw points
+  // are made again
+  await loadView('steps', `pbox5${Date.now()}`, { steps: [{ type: 'custom', params: { expr: '\\Gamma(z)^{5}' }, on: true }], srcView: { cx: -1, cy: 0, s: 90 } });
+  await settled({ max: 30000, until: 'typeof __cmwSteps === "function" && __cmwSteps().on && typeof __cmwSvPreBoxes === "function"' });
+  await ev("(__cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }), 1)");
+  await settled({ max: 90000, until: '(() => { const s = __cmwSteps(); return !s.moving && s.ready.ready; })()' });
+  await settled({ only: true, max: 600000, until: IDLE });
+  // (made and read in one task: no idle moment between, in which the idle job would polish them)
+  const Q5 = 10, READ = `(() => { const r = __cmwSvPreBoxes(${Q5}, 1); return { from: r.from.split('#')[0], poles: r.poles }; })()`, read = () => ev(READ);
+  const { raw, a } = await ev(`(() => { __cmwSteps({ dropTracks: true }); const raw = __cmwSvKey(1, 0.5, 'raw').tracks; return { raw, a: ${READ} }; })()`);
+  const done = await settled({ only: true, max: 600000, until: IDLE });
+  const b = await read(), polished = await ev('__cmwSvKey(1, 0.5).tracks');
+  const keyOf = (f) => f.split('@')[0], moved = a.poles.length !== b.poles.length || a.poles.some((p, i) => Math.hypot(p[0] - b.poles[i][0], p[1] - b.poles[i][1]) > 1e-6);
+  info.order5 = { raw, polished, a, b, moved, idle: done.ok };
+  ok('Γ⁵: plane 1\'s tracks made whole from a frame\'s slice, their raw points then polished in place by the idle job: the same tracks (control)', !!raw && raw.k >= raw.of && raw.raw > 0 && done.ok && !!polished && polished.raw === 0 && !!a.from && keyOf(a.from) === keyOf(b.from), info.order5);
+  ok('Γ⁵: the boxes\' key changes when the tracks are polished in place (their revision)', a.from !== b.from, { a: a.from, b: b.from });
+  // (and every twentieth's boxes of that glide are those its inputs give now)
+  const off = [];
+  for (let q = 0; q <= Q; q++) { const r = await ev(`__cmwSvPreBoxes(${q}, 1)`); if (!r.made || JSON.stringify(r.made) !== JSON.stringify(r.now)) off.push({ q, made: r.made && r.made.length, now: r.now.length }); }
+  info.order5.off = off;
+  ok('Γ⁵: each twentieth\'s boxes are those its inputs give now, after the polish', off.length === 0, off);
+}
 return { pass: fails.length === 0, fails, info };
