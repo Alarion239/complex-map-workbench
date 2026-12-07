@@ -25,7 +25,9 @@
   // (svPreAhead): first those a frame asked for (svPreWant, each under the chain it was drawn under, a sheet's copy's own),
   // then those of the glides near the thread that the carried meshes draw (no inverse plan), these only while svPreRes
   // has room and a twentieth's boxes cost at most SV_PRE_AHEAD_MS (svPreSlow: past it, that glide's are left to its
-  // frames); svReady waits for the frames' alone. A frame draws only the grids made and built: it makes and builds none.
+  // frames; not while a test's fixed glide clock runs, SV.clock, as the frame governor's half resolution is not: the
+  // cutoff is the machine's time, and a glide at that clock draws the same grids on any machine, svPreClock);
+  // svReady waits for the frames' alone. A frame draws only the grids made and built: it makes and builds none.
   // A frame's wants for another view or pane are dropped when it asks (only the view on the screen is served). The built
   // grids are kept by id in svPreRes, most recently drawn last, at most SV_PRE_GPU (the bound on the grids in GPU
   // memory): past it the first is dropped. A frame asks for at most the bound's grids, its sheets' copies (drawn first)
@@ -41,6 +43,8 @@
   // and asked for, the test hooks' record)
   let svPreGpu = SV_PRE_GPU, svPreLast = 0;
   function svPreGpuSet(n) { svPreGpu = n > 0 ? n : SV_PRE_GPU; requestRender('L'); }
+  // a test's fixed glide clock set (SV.clock): the glides left to their frames by the machine's time made ahead again
+  function svPreClock() { if (SV.clock) svPreSlow.clear(); }
   // (the glide g read on plane src under the chain as it is: svPreSlow's key)
   const svPreSlowKey = (g, src) => [src, g.b, chainSig[nSteps()]].join('|');
   const SV_PRE = { id: '__svPre', kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true, visible: true };
@@ -227,7 +231,9 @@
   // the first room of boxes whose grids have not failed (svPreFail)
   const svPreTake = (boxes, room) => (boxes || []).filter((b) => !svPreFailed(svPreShape(b).id)).slice(0, room);
   // (a test hook's: every built grid dropped from GPU memory, as svPreRes's bound drops the oldest)
-  function svPreDropAll() { for (const id of svPreRes) dropShapeGPU(id); svPreRes.clear(); requestRender('L'); }
+  // every built grid dropped; boxes: the boxes made for the twentieths (svPreMemo) too, to be made again from the pole
+  // tracks and the whole plane's mesh as they are now
+  function svPreDropAll(boxes = false) { for (const id of svPreRes) dropShapeGPU(id); svPreRes.clear(); if (boxes) { svPreMemo.clear(); svPreJob = null; } requestRender('L'); }
   // the next job of the idle job's: {key, g, q, v, pw, ph, src} (boxes to make) or {build: shape}, or null
   function svPreNext(wantsOnly = false) {
     if (!paneL) return null;
@@ -283,8 +289,8 @@
       const job = svPreJob, t1 = performance.now(), r = job.on ? svOnSheets(job.on, () => job.gen.next()) : job.gen.next();
       job.ms += performance.now() - t1;
       // (a twentieth made ahead that costs more than SV_PRE_AHEAD_MS: that glide's map is made ahead no more, under this
-      // chain; its frames ask for theirs)
-      if (job.slow && job.ms > SV_PRE_AHEAD_MS) {
+      // chain; its frames ask for theirs. Not at a test's fixed glide clock, svPreClock)
+      if (job.slow && !SV.clock && job.ms > SV_PRE_AHEAD_MS) {
         if (svPreSlow.size >= SV_PRE_KEEP) svPreSlow.clear();
         svPreSlow.add(job.slow);
         svPreJob = null;

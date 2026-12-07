@@ -533,9 +533,11 @@
     };
     idle(next);
   }
+  // whether the idle job has work left: pole tracks, ring sizes, meshes or preimage grids still to make
+  const svIdleLeft = () => !!(svPolesLeft() || svRingLeft() || svMeshNext() || svPreLeft());
   // the idle job started again where its inputs changed since it ended (a frame of the view calls it)
   function svPolesWatch() {
-    if (!svPoleBusy && (svPolesLeft() || svRingLeft() || svMeshNext() || svPreLeft())) svPolesAhead();
+    if (!svPoleBusy && svIdleLeft()) svPolesAhead();
   }
   // Where links are slow, the idle job's meshes (svMeshAhead, which reserves the glide's programs of the chain:
   // carryLayersReserve) wait while a formula is being typed (typingHold), and the commit starts the job again

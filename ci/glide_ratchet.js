@@ -5,7 +5,7 @@
 // more than any tolerance, so the work is counted, not timed: the glide's clock is fixed (__cmwSteps({ clock: CLOCK }):
 // the same frames at the same places on any machine), render-ahead is held live (ahead cost 1: no probe, no frames drawn
 // ahead), the colour layer is held at full resolution (half: false, not the frame governor's choice, #2386) and the
-// background jobs are held during the measured glides (holdJobs, warmInv off: they are idle work, not the frame's). Per scene of tools/glide_perf.js (SCENES), over REPS measured glides 0 -> last -> 0 after a warm pair,
+// background jobs are held during the measured glides (holdJobs, warmInv off: they are idle work, not the frame's); the warm glides and the measured ones each start once the steps view's idle job has ended with no work left (what it makes ahead for the glides is made before them, on any machine). Per scene of tools/glide_perf.js (SCENES), over REPS measured glides 0 -> last -> 0 after a warm pair,
 // the frames on the move are counted with tools/glide_kit.js's WORK:
 //   frames         the frames on the move (the fixed clock's; a steps-view scene's must equal its entry's exactly)
 //   draws          WebGL draws per frame: the median (draws50) and the mean (draws)
@@ -44,6 +44,8 @@ const ROOT = path.resolve(__dirname, '..');
 const BASELINE = process.env.CMW_GLIDE_BASELINE || path.join(__dirname, 'glide_baseline.json');   // (the env: test/t_glide_ratchet.js)
 const SCENES = ['poly', 'rat', 'def', 'defin', 'pull', 'land', 'gamma', 'zeta'];
 const CLOCK = 50, REPS = 2, PLACES = 4;
+// how long the steps view's idle job may take to end before the measured glides, ms
+const IDLE_MS = 600000;
 // a steps-view scene's gated metrics besides uni and the passes
 const METRICS = ['frames', 'draws50', 'full', 'draws', 'verts', 'mpx'];
 const ABOUT = 'ci/glide_ratchet.js: per WebGL renderer, per glide scene, the work of a steps-view glide frame at a fixed clock (frames, draws, vertices, megapixels, full-screen draws, uniform calls, and each GLR pass\'s calls and draws per frame); it only goes down';
@@ -186,11 +188,23 @@ async function measure(o) {
         const go = await P.stepsScene(B, base, key);
         // (the fixed clock, render-ahead held live and the colour layer at full resolution: options a build without them
         // ignores)
-        await B.ev(`__cmwSteps({ ahead: { cost: 1 }, clock: ${CLOCK}, half: false }), 1`);
+        // (the preimage grids and their boxes dropped, to be made again at the fixed clock: before it, a glide's that cost
+        // more than the machine's time allowed were left to its frames, svPreClock, and boxes made before the pole tracks
+        // and the whole plane's mesh they are made from stay made)
+        await B.ev(`__cmwSteps({ ahead: { cost: 1 }, clock: ${CLOCK}, half: false, preDrop: 'all' }), 1`);
         await P.settle(B);
+        // (the steps view's idle job ended with no work left, started where it has some, as a frame of the view would
+        // start it: what it makes ahead for the glides near the thread (the preimage grids, ring sizes and meshes, which
+        // the ready gauge does not wait for) is made before the warm glides, so they find what they find on any machine
+        // (which grids it makes depends on where the thread stands while it makes them), and anything the warm glides
+        // left to it before the measured ones, not inside them on a machine that gave it less time; a job that has not
+        // ended after IDLE_MS fails the scene)
+        const idleEnded = (when) => B.until('(() => { const i = __cmwSvIdle({ watch: true }); return !i.busy && !i.left; })()', IDLE_MS, 250).catch(() => { throw new Error(`the steps view's idle job did not end in ${IDLE_MS} ms ${when}`); });
+        await idleEnded('before the warm glides');
         const glide = async (to) => { await go(to); await B.until(`!(${P.MOVING})`, 120000, 16); await P.settle(B, 10000); };
         await glide('last'); await glide(0);
         await B.until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', 90000, 250).catch(() => {});
+        await idleEnded('before the measured glides');
         // (the jobs held for the measured glides; the Play gate, which would wait for them, off: the chain is ready)
         await B.ev('__cmwSteps({ holdJobs: true, warmInv: false, gate: false }), 1');
         await P.settle(B);
