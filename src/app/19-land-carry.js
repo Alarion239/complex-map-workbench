@@ -120,7 +120,7 @@
   // returned as it is
   function svLandSpanKeyed(g, carry) {
     if (!g.all || !carry.key) return carry;
-    const span = svSpanPaths(g), h = invSpanPath(SV_ALL, 0, g.a, g.b, g.u, g.stepT, (q) => svSheetKeySpanAt(span, g.b, g.u, q));
+    const h = svSpanWhole(svSpanPaths(g), g.b, g.u);
     const p = h && h.path === 'inverse' && h.prep;
     if (p) carry.key = { win: p.win, R: p.R, rs: p.rs, sing: p.sing, per: p.per };
     return carry;

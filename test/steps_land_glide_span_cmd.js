@@ -88,7 +88,11 @@ for (const c of SCENES) {
   ok(`${c.name}, u = ${NEAR}: the frame is plane z parked (within ${END_FRAC})`, !!dep && dep.frac <= END_FRAC, dep);
   ok(`${c.name}, u = ${NEAR}: the copies' alpha is under ${ALPHA_NEAR}`, r[`u ${NEAR}`].all.copyAlpha < ALPHA_NEAR, r[`u ${NEAR}`].all);
   const al = r.alpha = [];
-  for (let k = 1; k < 20; k++) { await ev(`__cmwSteps({ glideSheets: 0, x: ${n * (k / 20 + OFF)} }); 1`); await settled({ max: 60000 }); al.push((await carried()).copyAlpha); }
+  for (let k = 1; k < 20; k++) {
+    await ev(`__cmwSteps({ glideSheets: 0, x: ${n * (k / 20 + OFF)} }); 1`);
+    await settled({ max: 60000 });
+    al.push((await carried()).copyAlpha);
+  }
   ok(`${c.name}: the copies' alpha never falls from u = 0.05 to 0.95, and is 1 from u = 0.5 on`, al.every((v, k) => typeof v === 'number' && (k === 0 || v >= al[k - 1]) && (k < 9 || v === 1)), al);
   const arr = r.arrival = { all: await compare(`${c.name} u${1 - NEAR}`, `${c.name} pb`), one: await compare(`${c.name} k${1 - NEAR}`, `${c.name} pb`) };
   if (c.gate.includes(1)) ok(`${c.name}, u = ${1 - NEAR}: the frame is plane ${n} parked (within ${END_FRAC})`, !!arr.all && arr.all.frac <= END_FRAC, arr);
