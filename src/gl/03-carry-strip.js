@@ -3,7 +3,10 @@
   // chain as it is and each of its copies, ends at its lip's chord, and the lip's image is curved, so no fragment falls
   // there and the plots under the meshes show through, a line a pixel wide or, where the meshes' cells are large, wedges
   // of several pixels. A strip of quads about that image, STRIP_HALF_PX device px to each side, draws there (wider than
-  // the wedges: a fragment is kept only over its sheet's own point, so the width adds no other pixel). Its vertices are
+  // the wedges: a fragment is kept only over its sheet's own point, so the width adds no other pixel). Each quad reaches
+  // STRIP_EXT_PX past its segment's ends along it: two consecutive quads, each set off by its own normal, leave a wedge on
+  // the outside of the lip's turn, which a pixel by their shared vertex falls in where the image turns within a pixel (by
+  // a branch point). Its vertices are
   // points of the lip: the ray from 0 at uStripTh, STRIP_OFF radians to the uStripSide side, |z| log-spaced over uStripR
   // in uStripN segments, each placed by mapPoint; a segment with a place that is not finite, or longer than uStripLim
   // device px, is collapsed. vP is the lip point, interpolated along the segment.
@@ -19,7 +22,7 @@
   // not along an axis, so a lip's points there are on the other lip's sheet. Its floor: the points within STRIP_OFF |z| of
   // the ray are out of the strips' reach, an image |f'| STRIP_OFF |z| wide: past half a pixel in a view zoomed about 500
   // times, for |z| and |f'| near 1, a seam that wide comes back)
-  const STRIP_HALF_PX = 16, STRIP_ITERS = 8, STRIP_OFF = 1e-5;
+  const STRIP_HALF_PX = 16, STRIP_EXT_PX = 2, STRIP_ITERS = 8, STRIP_OFF = 1e-5;
   const CARRY_STRIP_VS = () => glsl`
 uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uScale; uniform vec2 uPx;
 uniform float uStripTh; uniform float uStripSide; uniform vec2 uStripR; uniform int uStripN; uniform float uStripLim;
@@ -43,7 +46,7 @@ void main() {
   float L = length(d);
   vP = atEnd ? z1 : z0;
   if (!(cfin(p0) && cfin(p1) && L > 0.0 && L <= uStripLim)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-  vec2 q = (atEnd ? q1 : q0) + sd * ${STRIP_HALF_PX.toFixed(2)} * vec2(-d.y, d.x) / L;
+  vec2 q = (atEnd ? q1 : q0) + (atEnd ? 1.0 : -1.0) * ${STRIP_EXT_PX.toFixed(2)} * d / L + sd * ${STRIP_HALF_PX.toFixed(2)} * vec2(-d.y, d.x) / L;
   gl_Position = vec4(q / (0.5 * uPx), 0.0, 1.0);
 }
 `;
