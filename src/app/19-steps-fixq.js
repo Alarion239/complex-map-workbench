@@ -6,11 +6,10 @@
   // (no plane src, no homography, not all at once: ζ alone, Γ alone). SV.fix 'motion' (a test hook's) draws a parked frame
   // the same way, from the nearest twentieth's fix-up and not the exact one at its u.
   // (a twentieth's fix-up: the cells cut within SV_FIXQ_BUDGET midpoint tests down to SV_FIXQ_DEPTH, those with an image past
-  // SV_FIXQ_LIM too, which the GPU's floats still hold; its tolerance the view's SV_FIXQ_TOL times, for a coarser cut)
-  const SV_FIXQ_BUDGET = 3000000, SV_FIXQ_DEPTH = 9, SV_FIXQ_LIM = 1e30, SV_FIXQ_TOL = 1;
+  // SV_FIXQ_LIM too, which the GPU's floats still hold)
+  const SV_FIXQ_BUDGET = 30000, SV_FIXQ_DEPTH = 5, SV_FIXQ_LIM = 1e30;
   const svFixQSpec = (b, q) => ({ mode: 1, hi: b, t: svPreT(q) });
-  const svFixQTol = (k) => (k ? { t: k.t * SV_FIXQ_TOL, box: k.box } : null);
-  const svFixQTolKey = () => { const k = svFixQTol(svFixKept); return k ? k.t + '|' + Object.values(k.box).join(',') : 0; };
+  const svFixQTolKey = () => (svFixKept ? svFixKept.t + '|' + Object.values(svFixKept.box).join(',') : 0);
   // the whole plane's fix-up at twentieth q of glide b for the view kept now, or null
   function carryFixQ(b, q) {
     const r = gpu.get(SV_ALL.id), f = r && r.fix['Q' + q];
@@ -32,7 +31,7 @@
     const r = gpu.get(SV_ALL.id);
     if (!r || !r.mesh || !r.meshRes) return null;
     const tolV = svFixTol();
-    return carryFixQ(g.b, q) ? null : { fixq: { b: g.b, q, tolV: svFixQTol(tolV) } };
+    return carryFixQ(g.b, q) ? null : { fixq: { b: g.b, q, tolV } };
   }
   // the job for n.fixq (svPreAhead's): a generator of the cut, and what it was made for, to check at its end
   function svFixQJob(n) {
@@ -49,7 +48,6 @@
     if (fx.extraRes) GLR.destroy(fx.extraRes);
     fx.extraRes = res.extra.length ? GLR.createMesh(res.extra) : null;
     fx.mapKey = mapKeyOf(f.spec); fx.res = res; fx.tolKey = f.tolKey;
-    (SV.dbgLog = SV.dbgLog || []).push({ q: f.q, pieces: res.extra.length / 6, flagged: res.flags.reduce((n, c) => n + (c ? 1 : 0), 0) });
     r.fix[role] = fx;
     // (a frame shows a twentieth's fix-up only while a glide moves)
     if (svMoving()) requestRender('L');
@@ -57,7 +55,8 @@
   // The cut of the cells fixGen found bad (roots: [source triangle, its corners' images], a glide's twentieth): level by
   // level, every piece of a level decided before any is split, so the budget runs out at one depth for all of them, and a
   // piece whose image misses the view box (vb) is kept as it is: a piece failing the midpoint test is split in four, one
-  // that passes, or one still failing at the depth or with the budget spent, kept, the cell's image as coarse as it was
+  // that passes, or strays no more than the view's tolerance (tol), or one still failing at the depth or with the budget spent,
+  // kept, the cell's image as coarse as it was
   function* svFixQRefine(level, F, { vb, lim, tol, extra, slice }) {
     const ok = (w) => Math.abs(w.re) < lim && Math.abs(w.im) < lim;
     let budget = SV_FIXQ_BUDGET, t0 = performance.now();

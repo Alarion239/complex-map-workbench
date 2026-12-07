@@ -269,12 +269,11 @@ const VIEWS = {
   'steps_glide_far_cover_cmd.js': steps(),
   'steps_glide_far_members_cmd.js': steps(),
   'steps_glide_src_cmd.js': steps(),
-<<<<<<< HEAD
-  'steps_glide_zeta_shards_cmd.js': steps(),
-=======
   'steps_glide_root_exp_cmd.js': steps(),
   'steps_glide_copy_seam_cmd.js': steps({ pin: true }),   // (carry_kit's openSteps asks for the view)
->>>>>>> origin/claude/funny-darwin-l5uis3
+  'steps_glide_zeta_shards_cmd.js': steps(),
+  'steps_glide_gamma_shards_cmd.js': steps(),
+  'steps_glide_fixq_cmd.js': steps(),
   'steps_glide_preimage_cmd.js': steps({ pin: true }),   // (loadView('steps', …) asks for the view)
   'steps_glide_tie_arrive_cmd.js': steps(),
   'steps_rest_arrive_cmd.js': steps(),

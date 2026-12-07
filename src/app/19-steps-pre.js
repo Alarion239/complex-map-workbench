@@ -282,16 +282,12 @@
   }
   // (wantsOnly: the work frames asked for alone, what svReady waits for; the glides near the thread are made ahead when
   // the idle job has time, not waited for)
-<<<<<<< HEAD
   // (a fix-up's job is no part of what svReady waits for: wantsOnly leaves it out as it does a slow glide's)
   const svPreLeft = (wantsOnly = false) => !!(svPreJob && (!wantsOnly || !(svPreJob.slow || svPreJob.fixq))) || !!svPreNext(wantsOnly);
-=======
-  const svPreLeft = (wantsOnly = false) => !!(svPreJob && (!wantsOnly || !svPreJob.slow)) || !!svPreNext(wantsOnly);
   // a job of svPreNext's (or the boxes it makes, svPreJob) is one the frame shown draws: one a frame asked for. A grid
   // the frame shown lacks, a parked one's too, is one it asks for (svPreFor); those made ahead for the glides near the
   // thread are drawn when their glide is reached
   const svPreShown = (n) => !!n.want || svPreWant.has(n.key);
->>>>>>> origin/claude/funny-darwin-l5uis3
   // the idle job's share of the preimage grids for at most ms: a twentieth's boxes made, or a grid's mesh built with its
   // skip flags and the carried colour's scratch reserved; a left frame asked for when the frame shown draws it
   // (svPreShown). false when none is left

@@ -1133,63 +1133,7 @@
   // null where the span's plan takes no key of its own), tracks ([re, im] of each track at u)})
   /** @type {any} */ (window).__cmwSvKeySpan = (a, b, u, stepT = null) => { const span = { a, stepT }, k = svSheetKey(b), P = svPoleTracks(b, k.win, 0, span); svPoleMake(P, Infinity, null); let sing = null; const r = invSpanPath(SV_ALL, 0, a, b, u, stepT, (h) => (sing = svSheetKeySpanAt(span, b, u, h))); return { path: r.path, reason: r.reason || null, sing: sing && sing.map((p) => [p.re, p.im, Inverse.keyW(p)]), tracks: svTracksAt(P.tr, u).map((p) => [p.re, p.im]) }; };
   /** @type {any} */ (window).__cmwSvKey = (b, t, whole, src = 0) => { const P = t == null ? null : svPoleTracks(b, src ? svSrcWin(b).win : svSheetKey(b).win, src); if (P && whole && !src) svPoleMake(P, Infinity, null); const k = t == null ? svSheetKey(b == null ? svStage() : b) : svSheetKeyAt(b, t, src); return { win: Object.assign({}, k.win), R: k.R, rs: k.rs, sing: (k.sing || []).map((p) => [p.re, p.im, Inverse.keyW(p)]), per: k.per ? [k.per.re, k.per.im] : null, tracks: P ? { k: P.k, of: SV_POLE_K + 1, seed: P.found ? P.found.j : null } : null, busy: svPoleBusy, read: svCarryRead }; };   // (the steps view's sheet key for plane b (default: shown), as svSheetKey (per: its period, [re, im] or null); with t, the glide's (svSheetKeyAt), tracks {k, of, seed}: its pole tracks' next step of t (whole: made whole first) and the seed step a frame's search finished last; src: the key of the frames read on plane src (svCarrySrc), its tracks those of the glide's poles on that plane; busy: the idle job runs; read: the plane the last frame drawn from the carried meshes was read on, svCarrySrc's)
-  /** @type {any} */ (window).__dbgCells = (q) => {
-    const r = gpu.get(SV_ALL.id), f = r.fix['Q' + q], spec = svFixQSpec(1, q), F = cpuMap(spec), m = r.mesh, T = m.tri, S = m.src, tv = svFixQTol(svFixTol()), vb = tv.box, tol = tv.t / SV_FIXQ_TOL;
-    const W = (i) => F(C(S[2 * i], S[2 * i + 1])), out = [];
-    for (let t = 0; t < T.length / 3; t++) {
-      if (f.res.flags[t]) continue;
-      const a = T[3 * t], b = T[3 * t + 1], c = T[3 * t + 2], wa = W(a), wb = W(b), wc = W(c);
-      let dev = 0, inv = 0, mx = 0;
-      for (const [l1, l2] of [[1 / 3, 1 / 3], [.5, .5], [.5, 0], [0, .5], [.25, .25], [.75, .125], [.125, .75]]) {
-        const l3 = 1 - l1 - l2, z = C(l1 * S[2 * a] + l2 * S[2 * b] + l3 * S[2 * c], l1 * S[2 * a + 1] + l2 * S[2 * b + 1] + l3 * S[2 * c + 1]), w = F(z);
-        const lx = l1 * wa.re + l2 * wb.re + l3 * wc.re, ly = l1 * wa.im + l2 * wb.im + l3 * wc.im, d = Math.hypot(w.re - lx, w.im - ly);
-        if (!(d <= dev)) dev = d;
-        if (w.re >= vb.x0 && w.re <= vb.x1 && w.im >= vb.y0 && w.im <= vb.y1) inv = 1;
-        mx = Math.max(mx, Math.abs(w.re), Math.abs(w.im));
-      }
-      if (dev > tol && inv) out.push({ t, dev, tolx: dev / tol, mx, z: [S[2 * a], S[2 * a + 1]], wa: [wa.re, wa.im] });
-    }
-    out.sort((x, y) => y.dev - x.dev);
-    return { n: out.length, tol, vb, top: out.slice(0, 12) };
-  }; /** @type {any} */ (window).__dbgPieces = (q) => {
-    const r = gpu.get(SV_ALL.id), f = r.fix['Q' + q], F = cpuMap(svFixQSpec(1, q)), E = f.res.extra, tv = svFixQTol(svFixTol()), vb = tv.box, tol = tv.t / SV_FIXQ_TOL, out = [];
-    let nIn = 0;
-    for (let i = 0; i < E.length; i += 6) {
-      const A = [E[i], E[i + 1]], B = [E[i + 2], E[i + 3]], Cc = [E[i + 4], E[i + 5]], wa = F(C(A[0], A[1])), wb = F(C(B[0], B[1])), wc = F(C(Cc[0], Cc[1]));
-      let dev = 0, inv = 0, fin = Number.isFinite(wa.re + wa.im + wb.re + wb.im + wc.re + wc.im);
-      for (const [l1, l2] of [[1 / 3, 1 / 3], [.5, .5], [.5, 0], [0, .5]]) {
-        const l3 = 1 - l1 - l2, z = C(l1 * A[0] + l2 * B[0] + l3 * Cc[0], l1 * A[1] + l2 * B[1] + l3 * Cc[1]), w = F(z);
-        const d = Math.hypot(w.re - (l1 * wa.re + l2 * wb.re + l3 * wc.re), w.im - (l1 * wa.im + l2 * wb.im + l3 * wc.im));
-        if (!(d <= dev)) dev = d;
-        if (w.re >= vb.x0 && w.re <= vb.x1 && w.im >= vb.y0 && w.im <= vb.y1) inv = 1;
-      }
-      if (inv) nIn++;
-      if (inv && (dev > 0.2 || !fin)) out.push({ dev: fin ? dev : -1, z: [A[0], A[1]], size: Math.hypot(B[0] - A[0], B[1] - A[1]), w: [wa.re, wa.im] });
-    }
-    out.sort((x, y) => y.dev - x.dev);
-    return { pieces: E.length / 6, inView: nIn, bad: out.length, top: out.slice(0, 14) };
-  }; /** @type {any} */ (window).__dbgWorst = (q) => {
-    const r = gpu.get(SV_ALL.id), f = r.fix['Q' + q], F = cpuMap(svFixQSpec(1, q)), E = f.res.extra, tv = svFixQTol(svFixTol()), vb = tv.box, out = [];
-    for (let i = 0; i < E.length; i += 6) {
-      const P = [[E[i], E[i + 1]], [E[i + 2], E[i + 3]], [E[i + 4], E[i + 5]]], Ws = P.map((p) => F(C(p[0], p[1])));
-      let dev = 0, inv = 0;
-      for (const [l1, l2] of [[1 / 3, 1 / 3], [.5, .5], [.5, 0], [0, .5]]) {
-        const l3 = 1 - l1 - l2, z = C(l1 * P[0][0] + l2 * P[1][0] + l3 * P[2][0], l1 * P[0][1] + l2 * P[1][1] + l3 * P[2][1]), w = F(z);
-        const d = Math.hypot(w.re - (l1 * Ws[0].re + l2 * Ws[1].re + l3 * Ws[2].re), w.im - (l1 * Ws[0].im + l2 * Ws[1].im + l3 * Ws[2].im));
-        if (!(d <= dev)) dev = d;
-        if (w.re >= vb.x0 && w.re <= vb.x1 && w.im >= vb.y0 && w.im <= vb.y1) inv = 1;
-      }
-      if (inv && dev > 0.2) out.push({ dev, P, W: Ws.map((w) => [w.re, w.im]), i });
-    }
-    out.sort((x, y) => y.dev - x.dev);
-    const small = out.filter((x) => Math.hypot(x.P[1][0] - x.P[0][0], x.P[1][1] - x.P[0][1]) < 0.05).slice(0, 3);
-    return { n: out.length, worst: out.slice(0, 2), small };
-  }; /** @type {any} */ (window).__dbgLineY = (q, x, y0, y1, n) => { const F = cpuMap(svFixQSpec(1, q)), out = []; for (let i = 0; i <= n; i++) { const y = y0 + (y1 - y0) * i / n, w = F(C(x, y)); out.push([+y.toFixed(5), +w.re.toFixed(3), +w.im.toFixed(3)]); } return out; };
-  /** @type {any} */ (window).__dbgLine = (q, y, x0, x1, n) => {
-    const F = cpuMap(svFixQSpec(1, q)), out = [];
-    for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, w = F(C(x, y)); out.push([+x.toFixed(4), +w.re.toFixed(3), +w.im.toFixed(3)]); }
-    return out;
-  }; /** @type {any} */ (window).__dbgFq = () => SV.dbgLog; /** @type {any} */ (window).__cmwSvFixed = () => svFixDone() && svFixQHeld();
+  /** @type {any} */ (window).__cmwSvFixed = () => svFixDone() && svFixQHeld();
   // the twentieths of a glide whose fix-up for frames in motion the whole plane's mesh holds (svFixQLand), and whether the last frame had the one it asked for
   /** @type {any} */ (window).__cmwSvFixQ = () => ({ keys: svFixQKeys(), held: svFixQHeld() }); /** @type {any} */ (window).__cmwSvWarm = () => ({ sig: svWarmSig, at: svWarmAt, now: chainSig[nSteps()] }); /** @type {any} */ (window).__cmwSvX = () => SV.g.x;   // (__cmwSvFixed: the carried colour has the tiling's fix-up under its parked map, true with none asked; __cmwSvWarm: svWarmCarry's chain its warm draw was last made for, and when; __cmwSvX: the thread's place alone, cheap enough for a per-frame poll)
   window.__cmwCpuAt = (how) => { const F = how === 'null' ? () => null : how === 'throw' ? () => { throw new Error('no value'); } : (z) => z; const w = cpuAt(F, C(0.5, 0.25)); return { re: w.re, im: w.im, nan: Number.isNaN(w.re) && Number.isNaN(w.im) }; };   // (cpuAt at 0.5 + 0.25i over a map that gives no value, throws, or is the identity; nan: both parts NaN, which JSON cannot carry)

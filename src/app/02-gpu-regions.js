@@ -640,7 +640,7 @@
         if (!bad && tol && seen && tolBudget > 0 && tolNeed(pt(a), pt(b), pt(c), wm)) { inR[t] = 1; refined.push(t); }
       }
       // (a glide's twentieth: a cell whose image misses the view stays whole, as a frame draws it)
-      if (bad && motion && !seen && !window.__fqAll) bad = false;
+      if (bad && motion && !seen) bad = false;
       if (bad && motion) { flags[t] = 1; roots.push([SRC[2 * a], SRC[2 * a + 1], SRC[2 * b], SRC[2 * b + 1], SRC[2 * c], SRC[2 * c + 1], C(ax, ay), C(bx, by), C(cx, cy)]); } else if (bad) {
         flags[t] = 1;
         if (budget > 0) yield* refine(SRC[2 * a], SRC[2 * a + 1], SRC[2 * b], SRC[2 * b + 1], SRC[2 * c], SRC[2 * c + 1], C(ax, ay), C(bx, by), C(cx, cy));
