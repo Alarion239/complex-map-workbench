@@ -462,8 +462,9 @@
   // being dragged, advanced inside its motion frames, so its fix-up keeps up with the drag). tolV (the steps view's,
   // svFixTol): {t, box}, a cell the midpoint test passes whose image meets the box is refined, without cracks, while its
   // edges' or its centroid's images stray more than t from their chords' (the view's pixels: a colour's contour bends at
-  // each piece's edges by about that much; tolCell below)
-  function* fixGen(mesh, F, slice, keepFailed = false, tolV = null) {
+  // each piece's edges by about that much; tolCell below). motion: the fix-up of a glide's twentieth (svFixQ*, 19-steps-fixq.js),
+  // whose bad cells, and those without a finite image, are cut level by level within a budget (svFixQRefine)
+  function* fixGen(mesh, F, slice, keepFailed = false, tolV = null, motion = false) {
     const tol = tolV ? tolV.t : 0, vb = tolV && tolV.box;
     // (an image within the box widened by its own size each way)
     const nearView = (w) => !vb || (w.re >= 2 * vb.x0 - vb.x1 && w.re <= 2 * vb.x1 - vb.x0 && w.im >= 2 * vb.y0 - vb.y1 && w.im <= 2 * vb.y1 - vb.y0);
@@ -478,7 +479,7 @@
       // (the clock after every image: one of a series summed to 4096 terms takes about a millisecond)
       if (due()) { yield; t0 = performance.now(); }
     }
-    const LIM = 1e12;
+    const LIM = motion ? SV_FIXQ_LIM : 1e12;
     const ok = (x, y) => Math.abs(x) < LIM && Math.abs(y) < LIM;
     const flags = new Float32Array(nt);
     const extra = [];
@@ -618,7 +619,7 @@
       }
     }
     const pt = (i) => [SRC[2 * i], SRC[2 * i + 1], C(W[2 * i], W[2 * i + 1]), i, -1];
-    const refined = [];
+    const refined = [], roots = [];
     // with the view's box, two passes: the cells whose image meets it, then the rest, so the budgets go first to what
     // the view shows
     for (let pass = vb ? 0 : 1; pass < 2; pass++) for (let t = 0; t < nt; t++) {
@@ -629,7 +630,8 @@
       const nfin = (ok(ax, ay) ? 1 : 0) + (ok(bx, by) ? 1 : 0) + (ok(cx, cy) ? 1 : 0);
       let bad = nfin < 3;
       if (nfin < 3) trouble = true;
-      if (nfin === 0) { flags[t] = 1; continue; } // entirely out of range: nothing to recover
+      // (entirely out of range: nothing to recover; for a glide's twentieth, whose map at a nearby u it may reach, cut below)
+      if (nfin === 0) { flags[t] = 1; if (motion) roots.push([SRC[2 * a], SRC[2 * a + 1], SRC[2 * b], SRC[2 * b + 1], SRC[2 * c], SRC[2 * c + 1], C(ax, ay), C(bx, by), C(cx, cy)]); continue; }
       if (!bad) {
         const e = Math.max(Math.hypot(ax - bx, ay - by), Math.hypot(bx - cx, by - cy), Math.hypot(cx - ax, cy - ay));
         const wm = F(C((SRC[2 * a] + SRC[2 * b] + SRC[2 * c]) / 3, (SRC[2 * a + 1] + SRC[2 * b + 1] + SRC[2 * c + 1]) / 3));
@@ -637,13 +639,16 @@
         // (a cell the midpoint test passes, in the view: the tolerance's, cut below once every such cell is decided)
         if (!bad && tol && seen && tolBudget > 0 && tolNeed(pt(a), pt(b), pt(c), wm)) { inR[t] = 1; refined.push(t); }
       }
-      if (bad) {
+      // (a glide's twentieth: a cell whose image misses the view stays whole, as a frame draws it)
+      if (bad && motion && !seen && !window.__fqAll) bad = false;
+      if (bad && motion) { flags[t] = 1; roots.push([SRC[2 * a], SRC[2 * a + 1], SRC[2 * b], SRC[2 * b + 1], SRC[2 * c], SRC[2 * c + 1], C(ax, ay), C(bx, by), C(cx, cy)]); } else if (bad) {
         flags[t] = 1;
         if (budget > 0) yield* refine(SRC[2 * a], SRC[2 * a + 1], SRC[2 * b], SRC[2 * b + 1], SRC[2 * c], SRC[2 * c + 1], C(ax, ay), C(bx, by), C(cx, cy));
         else flags[t] = 0;
       }
       if (due()) { yield; t0 = performance.now(); }
     }
+    if (roots.length) yield* svFixQRefine(roots, F, { vb, lim: LIM, tol, extra, slice });
     if (refined.length) {
       for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) { const E = ekey(T[3 * t + k], T[3 * t + (k + 1) % 3]), l = cellsOf.get(E); if (l) l.push(t); else cellsOf.set(E, [t]); }
       for (const t of refined) { flags[t] = 1; yield* tolCell(pt(T[3 * t]), pt(T[3 * t + 1]), pt(T[3 * t + 2])); }
@@ -705,7 +710,7 @@
   }
   // every role a hold was drawn for has its own fix-up of the current mesh (the steps view's role is not one a hold
   // stands in for)
-  const holdCovered = (r) => Object.keys(r.hold.fix).every((k) => k === 'SV' || (r.fix[k] && r.fix[k].meshKey === r.meshKey));
+  const holdCovered = (r) => Object.keys(r.hold.fix).every((k) => k === 'SV' || k[0] === 'Q' || (r.fix[k] && r.fix[k].meshKey === r.meshKey));
   async function runFix() {
     if (!GLR.ok) return;
     // started during motion: try again once it is over (the token stays, so the job is not lost)

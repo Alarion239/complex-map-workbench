@@ -264,11 +264,19 @@
         if (u) return u;
       }
     }
+    // (the fix-ups at a glide's twentieths, svFixQNext's: after the grids, which a glide whose grids cost too much to make ahead has too)
+    for (const { j } of svGlidesNear()) {
+      const g = svBetween(j + 0.5, null);
+      if (g.all || svHomPaths(g.b, 0.5, null).h) continue;
+      const src = svGlideSrc(g);
+      for (let q = 0; q <= SV_RING_Q; q++) { const n = svFixQNext(g, q, src); if (n) return n; }
+    }
     return null;
   }
   // (wantsOnly: the work frames asked for alone, what svReady waits for; the glides near the thread are made ahead when
   // the idle job has time, not waited for)
-  const svPreLeft = (wantsOnly = false) => !!(svPreJob && (!wantsOnly || !svPreJob.slow)) || !!svPreNext(wantsOnly);
+  // (a fix-up's job is no part of what svReady waits for: wantsOnly leaves it out as it does a slow glide's)
+  const svPreLeft = (wantsOnly = false) => !!(svPreJob && (!wantsOnly || !(svPreJob.slow || svPreJob.fixq))) || !!svPreNext(wantsOnly);
   // the idle job's share of the preimage grids for at most ms: a twentieth's boxes made, or a grid's mesh built with its
   // skip flags and the carried colour's scratch reserved. false when none is left
   function svPreAhead(ms) {
@@ -276,7 +284,8 @@
     if (!svPreJob) {
       const n = svPreNext();
       if (!n) return false;
-      if (n.build) {
+      if (n.fixq) svPreJob = svFixQJob(n.fixq);
+      else if (n.build) {
         // (room for it: the grids drawn longest ago dropped)
         const id = n.build.id;
         for (const o of svPreRes) { if (svPreRes.size < svPreGpu) break; dropShapeGPU(o); svPreRes.delete(o); }
@@ -286,8 +295,7 @@
         // (the frame drawn without it, a parked one too, is drawn again with it)
         requestRender('L');
         return true;
-      }
-      svPreJob = { key: n.key, on: n.on || null, slow: n.slow || null, ms: 0, gen: svPreBoxes(n.g, n.q, n.v, n.pw, n.ph, n.src) };
+      } else svPreJob = { key: n.key, on: n.on || null, slow: n.slow || null, ms: 0, gen: svPreBoxes(n.g, n.q, n.v, n.pw, n.ph, n.src) };
     }
     for (;;) {
       // (under the chain the frame was drawn under: a sheet's copy's own)
@@ -299,6 +307,11 @@
         if (svPreSlow.size >= SV_PRE_KEEP) svPreSlow.clear();
         svPreSlow.add(job.slow);
         svPreJob = null;
+        return true;
+      }
+      if (r.done && job.fixq) {
+        svPreJob = null;
+        svFixQLand(job.fixq, r.value);
         return true;
       }
       if (r.done) {
