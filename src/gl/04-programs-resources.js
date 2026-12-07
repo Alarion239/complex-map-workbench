@@ -1,5 +1,5 @@
   // ---------------- program management ----------------
-  const SAMPLER_UNITS = { uLut: 0, uW: 1, uT1: 2, uT2: 3, uNodes: 4, uEdges: 4, uPts: 4, uWNodes: 4, uStandW: 4, uCEdges: 13, uE0: 5, uE1: 6, uE2: 7, uLv: 8, uLst: 9, uRf: 10, uCP: 11, uLp: 11, uPq: 12, uPv: 13, uPalT: 14, uFT: 12, uMask: 15, uAcc: 15, uIxRepPrev: 15,
+  const SAMPLER_UNITS = { uLut: 0, uW: 1, uT1: 2, uT2: 3, uNodes: 4, uEdges: 4, uPts: 4, uWNodes: 4, uStandW: 4, uCEdges: 13, uE0: 5, uE1: 6, uE2: 7, uLv: 8, uLst: 9, uRf: 10, uCP: 11, uLp: 11, uPq: 12, uPv: 13, uPalT: 14, uFT: 12, uInst: 7, uTplT: 11, uSkipT: 11, uMask: 15, uAcc: 15, uIxRepPrev: 15,
     // (the Landscape relief's layers, landLayers: the previous layer's depth and the colour layers; the plane's own layers
     // set uPeelD for each draw)
     uPeelD: 16, uBehind: 17,
@@ -175,7 +175,7 @@
     regionKSm: { chain: true, sheet: true, vs: () => REGION_K_VS('chain', true), fs: REGION_KM_FS(false) },
     regionKSCptm: { chain: true, sheet: true, vs: () => REGION_VS(false, 'tex', { carry: true, sheet: true, points: true, own: true }), fs: REGION_KM_FS(false) },
     regionKSCclippt: { chain: true, sheet: true, vs: () => REGION_VS(false, 'tex', { carry: true, sheet: true, clip: true, points: true }), fs: REGION_K_FS(true) },
-    fillPts: { chain: true, sheet: true, vs: () => FILL_PTS_VS, fs: () => RT4_FS, tf: 'rt' },
+    fillPts: { chain: true, sheet: true, frag: true, vs: () => QUAD_VS, fs: () => FILL_PTS_FS, tf: 'rt' },
     // (and on a pre-mapped mesh, drawPreMapped with st.carry: places mapped on the CPU, the carried colour per fragment,
     // its depth the sheet key)
     regionPK: { chain: true, vs: () => PRE_VS(false), fs: () => UTIL + DCOLOR + CARRY_FS(false, true, true) },
@@ -198,7 +198,7 @@
     lineFM: { chain: true, vs: () => LINE_VS('F', 'chain'), fs: () => FADE + LINE_FS },
     lineFC: { chain: false, vs: () => FIN + LINE_VS('F', 'tex'), fs: () => FADE + LINE_FS },
     // the map cache passes: a point draw into the cache texture (rt), else transform feedback
-    tfRegion: { chain: true, vs: () => TF_REGION_VS(rtOK), fs: () => (rtOK ? RT_FS : TF_FS), tf: 'rt' },
+    tfRegion: { chain: true, frag: true, vs: () => (rtOK ? QUAD_VS : TF_REGION_VS(false)), fs: () => (rtOK ? TF_REGION_FS : TF_FS), tf: 'rt' },
     tfLine: { chain: true, vs: () => TF_LINE_VS(rtOK), fs: () => (rtOK ? RT_FS : TF_FS), tf: 'rt' },
     // TEST-HOOK (dropped from the published page by build.py)
     evalPt: { chain: true, vs: () => EVAL_VS, fs: () => TF_FS, tf: true },
@@ -391,7 +391,7 @@ float wabs(vec2 w) {
       if (!start) return null;
       e = { id, name, key, mode, chain: !!d.chain, ch: d.chain ? ch : null, state: 'pending', used: ++useClock, side: !!(sideMode && d.chain), born: performance.now(), offView: !!offView };
       progs.set(id, e);
-      e.rt = d.tf === 'rt' && rtOK;
+      e.rt = d.tf === 'rt' && rtOK; e.frag = e.rt && !!d.frag;
       try { const [vs, fs] = sources(name, ch, mode); startLink(e, vs, fs, d.tf === 'rt' ? !rtOK : d.tf); } catch (err) { e.state = 'error'; e.error = String(err.message || err); lastError = e.error; }
       if (d.chain) evictProgs(name, mode);
     } else e.offView = false;
@@ -1421,6 +1421,7 @@ float wabs(vec2 w) {
     for (const b of (res.arcs || new Map()).values()) gl.deleteBuffer(b);
     if (res.arcs) res.arcs.clear();
     res.vaos.clear();
+    fragFree(res);
     if (res.fillPts) { gl.deleteTexture(res.fillPts.tex); if (res.fillPts.tex1) gl.deleteTexture(res.fillPts.tex1); res.fillPts = null; }
     res.n = 0;
   }
@@ -1501,7 +1502,7 @@ float wabs(vec2 w) {
     const keyOf = (ch, m) => `${cacheKey}|${L}|${mapKeyOf(m)}|${ch.key}|${ch.hash}`;
     const hit = Pf ? null : c.get(keyOf(cur, map));
     if (hit) return touch(hit);
-    const P = Pf || program(isMesh ? 'tfRegion' : 'tfLine', map);
+    const P = Pf || program(isMesh ? tfRegionName : 'tfLine', map);
     if (!P) return null;
     const key = keyOf(P.ch, mapIn(P, map));
     const hit2 = c.get(key);
@@ -1522,7 +1523,7 @@ float wabs(vec2 w) {
     use(P, map);
     originUniforms(P, res.org);
     const vao = isMesh ? meshTFVAO(res, L) : lineTFVAO(res, L);
-    if (P.rt) runRT(P, vao, tpl.P, res.n, e.tex, W, H);
+    if (P.rt) cachePass(P, res, vao, tpl, e.tex, W, H, true);
     else runTF(P, vao, gl.POINTS, tpl.P, res.n, bytes, e.tex, W, H, gl.RG32F, gl.RG);
     c.set(key, e); cacheAll.set(e, true); cacheBytes += bytes;
     if (P.ch === cur && !sideMode) { dropSuperseded(c, e); if (!isMesh) chainEvaluated(res); }
@@ -1544,7 +1545,7 @@ float wabs(vec2 w) {
   // need the per-vertex chain programs (region, line): adding a step compiles two chain programs instead of four
   // (spec 8.7), and a frame evaluates the chain ~10x less often than per vertex. null while nothing can evaluate.
   function tmpEntry(res, isMesh, L, map) {
-    const P = program(isMesh ? 'tfRegion' : 'tfLine', map);
+    const P = program(isMesh ? tfRegionName : 'tfLine', map);
     if (!P) return null;
     const tpl = isMesh ? regionTemplate(L) : lineTemplate(L);
     const count = tpl.P * res.n;
@@ -1568,7 +1569,8 @@ float wabs(vec2 w) {
     e.key = key; e.over = overIn(P.ch, mapIn(P, map));
     use(P, map);
     originUniforms(P, res.org);
-    runRT(P, isMesh ? meshTFVAO(res, L) : lineTFVAO(res, L), tpl.P, res.n, e.tex, W, H, alloc);
+    if (isMesh) cachePass(P, res, meshTFVAO(res, L), tpl, e.tex, W, H, alloc);
+    else runRT(P, lineTFVAO(res, L), tpl.P, res.n, e.tex, W, H, alloc);
     if (!isMesh && !sideMode) chainEvaluated(res);
     return e;
   }
@@ -1653,7 +1655,7 @@ float wabs(vec2 w) {
   // points for one texture), and the sheet program draws in the fill's place (carryPrep)
   function fillPoints(res, L, map, gate) {
     if (L > 2 || !rtOK) return null;
-    const P = program('fillPts', map);
+    const P = program(fillPtsName, map);
     if (!P) return null;
     const tpl = regionTemplate(L), per = 4 * (tpl.count / 3), count = per * res.n;
     const W = Math.min(maxTex, 4096), H = Math.max(1, Math.ceil(count / W));
@@ -1677,12 +1679,12 @@ float wabs(vec2 w) {
     u1i(P, 'uFA', 13); u1i(P, 'uFPass', 0);
     gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, null);
     gl.activeTexture(gl.TEXTURE12);
-    runRT(P, vao, per, res.n, f.tex, W, H, alloc, true, true);
+    fillPass(P, res, vao, gate.skip || res.skip0, per, f.tex, W, H, alloc);
     if (gate.two) {
       u1i(P, 'uFPass', 1);
       gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, f.tex);
       gl.activeTexture(gl.TEXTURE12);
-      runRT(P, vao, per, res.n, f.tex1, W, H, alloc1, true, true);
+      fillPass(P, res, vao, gate.skip || res.skip0, per, f.tex1, W, H, alloc1);
       gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, null);
     }
     gl.activeTexture(unit);

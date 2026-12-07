@@ -996,6 +996,8 @@ void main() { emit(mapPoint(srcOf(bary(aT)))); }
   // second run (uFPass 1, the first run's texture as uFA) writes the places of the fill's pass 1 the same way, from
   // another centre, and draws no point of a sub-triangle not torn. (Most points write nothing: on a renderer that
   // rasterizes on the CPU, each point drawn costs more than its shader)
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (the fill's point pass as a points draw: the fragment pass FILL_PTS_FS replaces it; test/steps_carry_frag_cmd.js compares them)
   const FILL_PTS_VS = glsl`
 layout(location = 2) in vec4 aAB;
 layout(location = 3) in vec2 aC;
@@ -1042,6 +1044,7 @@ flat in vec4 tfOut4;
 out vec4 o;
 void main() { o = tfOut4; }
 `;
+  // TEST-HOOK
   const TF_LINE_VS = (rt) => `
 layout(location = 0) in vec2 aT;
 layout(location = 2) in vec4 aP;
