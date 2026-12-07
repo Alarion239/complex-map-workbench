@@ -1,29 +1,30 @@
 // The steps view's Landscape glide All at once draws every sheet, as the plane it arrives at does (#2320): the span's
 // composed map at u carries plane a's surface, and with it the copies of that surface, one per sheet combo of the
 // multivalued steps the span crosses (svGlideSheets, GLR.drawLandscape's carry.copies), each faded in over the glide as a
-// step's glide fades them (none leaving plane a, whole from u = 1/2). A span draws no seams (svGlideSeams): its cut on
-// plane z is a curve, which no band fits, and a seam over the whole box draws another sheet (#3234), so the slit along
-// the cut's image stays, a few px where the sheets meet. The Landscape, Everywhere, Im heights, Playback All at once
-// over the span from plane z to the last plane, which is the colour plane (coloured by its own variable), the pane's
-// words off (held_frames.js wordsOff). SCENES: z³ − 3z then square root (one multivalued step), and square root then
-// logarithm (two: copies of both steps' combos).
+// step's glide fades them (none leaving plane a, whole from u = 1/2), with the seams (svGlideSeams): its cut on plane z
+// is a curve, which no band fits, so each seam keeps only where its pair tears at a cut (carryKeep's uSeamPair, #3234).
+// The Landscape, Everywhere, Im heights, Playback All at once over the span from plane z to the last plane, which is the
+// colour plane (coloured by its own variable), the pane's words off (held_frames.js wordsOff). SCENES: z³ − 3z then
+// square root (one multivalued step), and square root then logarithm (two: copies of both steps' combos).
 // At u = NEAR, 1/4, MID, 3/4 and 1 − NEAR, each frame drawn as it is and with the principal combo alone
 // (__cmwSteps({ glideSheets: 1 }), the K = 1 control):
 // - every frame is a carried frame of the span's map (mode 3) from plane z; between the ends it draws copies, none of
-//   them a seam, and the control none;
+//   them seams, and the control none;
 // - departure, u = NEAR: the frame is plane z parked, at most END_FRAC of its pixels more than DIFF_TOL apart
 //   (held_frames.js), and the copies' alpha is under ALPHA_NEAR;
 // - the copies' alpha never falls as u grows (u = 0.05, 0.1, ..., 0.95, each OFF past it) and is 1 from u = 1/2 on;
 // - arrival, u = 1 − NEAR: the frame is the last plane parked, at most END_FRAC apart, and the control at least MISS
 //   further from it (the other sheets' part of the relief is missing); and it is bare (no surface) where the parked
-//   plane has surface in at most SLIT_MAX pixels: the slit along the cut's image is a hairline;
+//   plane has surface in at most SLIT_MAX pixels: the slit along the cut's image is a hairline; and the seams leave no
+//   more of it bare than the frame without them (__cmwSteps({ glideSeams: 0 }));
 // - every zoom: the arrival again at the scene's scale times each of ZOOMS, the frame the last plane parked at that
 //   scale, at most END_FRAC apart: the glide lands on the plane's sheets at every scale.
 // A scene's arrival rows are judged at the scales it lists in gate (1: its own scale, with the slit); at the others its
 // numbers are information. Square root then logarithm lands short of plane 2 at its own scale and at ×¼: the copies'
 // cap drops the farthest of the two steps' combos (#3242), the copies cover the log's sheets within ±W alone while
-// plane 2 draws its whole window (#3243, a step glide's too), and with no seams the slits along the cuts' images stay
-// (#3234).
+// plane 2 draws its whole window (#3243, a step glide's too), and the slits along the cuts' images stay: a seam turns
+// every step's cut, and √'s turned cut is where the log's cut lands for √'s other sheet, so its seams cannot close them
+// (#3264).
 // Both scenes' spans have an inverse plan, so their key is the Plane's span key (plane z's at u = 0). A span with none
 // keeps plane b's key from u = 0 (svLandSpanKeyed), which these rows do not reach.
 // (A thread held at a whole x is at rest on that plane, span or none (svParked): the places held are off them, MID
@@ -82,7 +83,7 @@ for (const c of SCENES) {
     const all = await at(n, u, 0, `${c.name} u${u}`), one = await at(n, u, 1, `${c.name} k${u}`);
     r[`u ${u}`] = { all, one };
     ok(`${c.name}, u = ${u}: a carried frame of the span's map (mode 3) from plane z`, all.s === 0 && all.mode === 3 && one.mode === 3, r[`u ${u}`]);
-    ok(`${c.name}, u = ${u}: the other sheets' copies are drawn, none of them a seam, and with the principal combo alone (K = 1) none`, all.copies > 0 && all.seams === 0 && one.copies === 0, r[`u ${u}`]);
+    ok(`${c.name}, u = ${u}: the other sheets' copies are drawn with their seams, and with the principal combo alone (K = 1) none`, all.copies > all.seams && all.seams > 0 && one.copies === 0, r[`u ${u}`]);
   }
   const dep = r.departure = await compare(`${c.name} u${NEAR}`, `${c.name} pa`);
   ok(`${c.name}, u = ${NEAR}: the frame is plane z parked (within ${END_FRAC})`, !!dep && dep.frac <= END_FRAC, dep);
@@ -99,6 +100,11 @@ for (const c of SCENES) {
   ok(`${c.name}, u = ${1 - NEAR}: the control is at least ${MISS} further from it`, !!arr.all && !!arr.one && arr.one.frac >= arr.all.frac + MISS, arr);
   const slit = r.slit = await bare(`${c.name} u${1 - NEAR}`, `${c.name} pb`);
   if (c.gate.includes(1)) ok(`${c.name}, u = ${1 - NEAR}: bare where plane ${n} parked has surface in at most ${SLIT_MAX} pixels (the slit along the cut's image)`, slit <= SLIT_MAX, slit);
+  await ev(`__cmwSteps({ glideSeams: 0 }); 1`);
+  await at(n, 1 - NEAR, 0, `${c.name} s${1 - NEAR}`);
+  await ev(`__cmwSteps({ glideSeams: null }); 1`);
+  const slit0 = r.slitNoSeams = await bare(`${c.name} s${1 - NEAR}`, `${c.name} pb`);
+  ok(`${c.name}, u = ${1 - NEAR}: the seams leave no more bare where plane ${n} parked has surface than the frame without them`, slit <= slit0, { slit, slit0 });
   // every zoom: the arrival against the last plane parked at that scale
   for (const z of ZOOMS) {
     const tag = `${c.name} ×${z}`;

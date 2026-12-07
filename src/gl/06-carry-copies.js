@@ -39,13 +39,16 @@
   // with one, on a grid of n points a side) and its patches', in landCopies' textures: {o: its box's grid; pp: the pole
   // and branch point patches pp at COPY_PATCH of their points, none for a seam; far: the far patches farPatches at that
   // share, or a seam's about the cut's ray alone, where the sheets' far patches tear (seamCols), with a band, whole
-  // without one}. A seam's band, drawn where the surfaces leave the slit along the cut, reaches past the branch point,
-  // where its own turned cut runs: its triangles across that cut close the slit's tip, so the jump rule leaves it whole
+  // without one, and at their own points for the principal sheet's seam with none, whose pair, the principal surface,
+  // draws them so (carryKeep's uSeamPair)}. A seam's band, drawn where the surfaces leave the slit along the cut, reaches
+  // past the branch point, where its own turned cut runs: its triangles across that cut close the slit's tip, so the
+  // jump rule leaves it whole
   function copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect) {
     const tex = landCopies[i] || (landCopies[i] = { box: {}, pp: [] });
-    const patch = (p, k) => { const m = Math.round(p.N * COPY_PATCH); return { polar: p.polar, N: m, o: carryHeights(st, m, mode, H, mu, aspect, p.polar, tex.pp[k] || (tex.pp[k] = {}), carryJump) }; };
+    const patchN = (p, k, m) => ({ polar: p.polar, N: m, o: carryHeights(st, m, mode, H, mu, aspect, p.polar, tex.pp[k] || (tex.pp[k] = {}), carryJump) });
+    const patch = (p, k) => patchN(p, k, Math.round(p.N * COPY_PATCH));
     const seamFar = (p, k) => {
-      const q = patch(p, CARRY_POLES + k), cols = cp.band == null ? [0, q.N - 2] : seamCols(p.polar, q.N, cp.band);
+      const q = cp.pair === 0 && cp.band == null ? patchN(p, CARRY_POLES + k, p.N) : patch(p, CARRY_POLES + k), cols = cp.band == null ? [0, q.N - 2] : seamCols(p.polar, q.N, cp.band);
       return cols ? Object.assign(q, { polar: Object.assign(p.polar.slice(), p.polar, { cols }) }) : null;
     };
     return {
@@ -53,6 +56,13 @@
       pp: cp.seam ? [] : pp.map(patch),
       far: cp.seam ? farPatches.map(seamFar).filter(Boolean) : farPatches.map((p, k) => patch(p, CARRY_POLES + k)),
     };
+  }
+  // a frame's paired seams (#3234), each against its pair's own draw: [{seam, pair, n, agree}], agree when the seam read
+  // its pair's tears from the textures the pair drew with (its box's grid, of the same size, and its far patches').
+  // used[i]: seam copy i's {pair, use}; drawnAs[k]: sheet copy k's textures, drawnAs.principal the principal surface's
+  function seamPairs(used, drawnAs, nSeam) {
+    const same = (a, b) => !!b && a.tex === b.tex && a.n === b.n && a.far.length === b.far.length && a.far.every((t, k) => t === b.far[k]);
+    return used.map((u, i) => u && { seam: i, pair: u.pair, n: u.use.n, agree: same(u.use, u.pair === 0 ? drawnAs.principal : drawnAs[nSeam + u.pair - 1]) }).filter(Boolean);
   }
   // one carried surface with program P: its box's cells (cells, drawn by the function), then its patches ps (pole and
   // branch point patches) and fs (far patches), each drawn by drawPatch, at the polygon offset (f, u) behind them. The

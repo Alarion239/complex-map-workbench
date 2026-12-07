@@ -1,0 +1,92 @@
+// A Landscape glide's seams with no band keep only where their pair tears at a cut (#3234). A seam (svGlideSeams) is a
+// surface drawn again with its cuts turned half a turn, continuous where the sheets meet. When no band about the cut
+// fits it (a cut off the axes; an All-at-once span's cut, a curve on plane z), it covers the whole box, and past its
+// turned cut it is another sheet's surface, one no copy draws mid-glide (√'s other sheet continues there as sheet −1,
+// the copy is sheet 1). Each such seam keeps a triangle only where its pair, the surface it is the turned twin of, has
+// finite corners and an edge across a jump of the map (carryKeep's uSeamPair): the slit along the cut's image. Where
+// the pair leaves a triangle out for a steep wall or a stretched edge, the seam leaves it out too (it drew flaps of
+// another sheet there).
+// The Landscape, Everywhere, Im heights, the colour plane the last plane, the pane's words off. SCENES (each glide held
+// at u = MID, and at u = NEAR for the departure):
+// - square root with its cut at 60° (no band: off the axes), the step glide from plane z;
+// - z³ − 3z then square root, All at once over plane z → plane 2 (no band: a span).
+// Rows, each frame drawn with the seams and without them (__cmwSteps({ glideSeams: 0 })):
+// - the seams add no surface outside the slit: the pixels more than DIFF_TOL apart (largest channel) further than SLIT_PAD
+//   px from any pixel the frame without them leaves bare are at most OUTSIDE_MAX (with the seams keeping wherever the pair
+//   left a triangle out, 3806 px of another sheet's flaps on the span, 1318 keeping where it tears at a jump or an edge
+//   past uLim, 102 at a jump alone: lines where the slit shows a surface behind it; 3 at the 60° cut);
+// - the seams fill some of the slit: they cover at least FILL_MIN pixels the frame without them leaves bare;
+// - no seam reads another surface than its pair: each seam drawn read its pair's tears from the textures the pair drew
+//   with (render3D.carried.seamPairs);
+// - the departure, u = NEAR, is plane z parked, at most END_FRAC apart (an opaque seam over the whole box showed the
+//   other sheet from the first frame: 5.5 %);
+// - the same frame as a glide in motion draws it (held_frames' asInMotion when it is there; else the frame itself): the
+//   seams draw the same, so the rows above hold there too.
+// A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
+const fails = [], info = {};
+const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
+const HF = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const { grab, compare, wordsOff } = HF;
+const NEAR = 1e-4, MID = 0.55;
+const END_FRAC = 0.01;                // the departure's share of pixels apart from plane z parked, at most
+const DIFF_TOL = 32;                  // levels (0..255, largest channel): held_frames' tolerance
+const SLIT_PAD = 2;                   // px about the slit (the pixels the frame without the seams leaves bare) that are its own
+const OUTSIDE_MAX = 150;              // pixels further from it that the seams change, at most
+const FILL_MIN = 50;                  // pixels of the slit the seams cover, at least (124 on the span, 527 at the 60° cut)
+const SAT = 30;                       // a surface pixel's saturation (max − min channel) is over it; floor and paper are grey
+const READY = 'typeof __cmwSteps === "function" && !!window.GLR';
+const step = (type, params) => ({ type, params: params || {}, on: true });
+const SCENES = [
+  { name: 'square root, cut at 60°, step glide', steps: [step('root', { n: 2, cut: 60 })], scale: 300, at: (u) => ({ order: 'step', span: null, x: u }) },
+  { name: 'z³ − 3z then square root, All at once', steps: [step('custom', { expr: 'z^3-3z', cut: 180 }), step('root', { n: 2, cut: 180 })], scale: 300, at: (u) => ({ order: 'all', span: [0, 2], x: 2 * u }) },
+];
+await view(1440, 900, false, false);
+// (the pixels where tag shows surface and ref is bare: fill; where the two are more than DIFF_TOL apart further than SLIT_PAD
+// px from any pixel ref leaves bare: outside)
+const split = (tag, ref) => ev(`(() => { const A = window.__heldPx[${JSON.stringify(tag)}], B = window.__heldPx[${JSON.stringify(ref)}];
+  const W = document.getElementById('canvasL').width, n = A.length / 4, H = n / W, slit = new Uint8Array(n);
+  const sat = (P, i) => Math.max(P[i], P[i + 1], P[i + 2]) - Math.min(P[i], P[i + 1], P[i + 2]) > ${SAT};
+  let fill = 0, outside = 0;
+  for (let k = 0, i = 0; k < n; k++, i += 4) {
+    if (sat(B, i)) continue;
+    if (sat(A, i)) fill++;
+    const x = k % W, y = (k - x) / W;
+    for (let v = Math.max(0, y - ${SLIT_PAD}); v <= Math.min(H - 1, y + ${SLIT_PAD}); v++) for (let u = Math.max(0, x - ${SLIT_PAD}); u <= Math.min(W - 1, x + ${SLIT_PAD}); u++) slit[v * W + u] = 1;
+  }
+  for (let k = 0, i = 0; k < n; k++, i += 4) if (!slit[k] && Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2])) > ${DIFF_TOL}) outside++;
+  return { fill, outside }; })()`);
+const held = async (o, tag) => {
+  await ev(`__cmwSteps(${JSON.stringify(o)}); 1`);
+  await settled({ max: 60000 });
+  ok(`${tag}: the frame is still`, await grab(tag), null);
+};
+for (const c of SCENES) {
+  const r = info[c.name] = {};
+  await loadView('steps', 'seampair' + Date.now(), { shapes: [], steps: c.steps, sheets: false, srcView: { cx: 0, cy: 0, s: c.scale } });
+  await settled({ max: 30000, until: READY });
+  await wordsOff();
+  await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'land', go: 0, now: true }); 1`);
+  await settled({ max: 60000 });
+  await ev(`(document.querySelector('#heightSeg button[data-v="im"]') || {}).click?.(), 1`);
+  await settled({ max: 60000 });
+  ok(`${c.name}: plane z parked is still`, await grab(`${c.name} pa`), null);
+  // (the frame as a glide in motion draws it, where held_frames has asInMotion; the held frame alone otherwise)
+  const reads = HF.asInMotion ? [['held', null], ['moving', { land: true }]] : [['held', null]];
+  for (const [how, o] of reads) {
+    const read = async (tg) => {
+      await held(Object.assign(c.at(MID), { glideSeams: null }), `${tg} seams`);
+      const pairs = JSON.parse(await ev('JSON.stringify((__cmwLandCarry() || {}).seamPairs || [])'));
+      await held(Object.assign(c.at(MID), { glideSeams: 0 }), `${tg} bare`);
+      await ev('__cmwSteps({ glideSeams: null }); 1');
+      return Object.assign(await split(`${tg} seams`, `${tg} bare`), { pairs: pairs.length, disagree: pairs.filter((p) => !p.agree).length, pairList: pairs });
+    };
+    const got = r[how] = o ? (await HF.asInMotion(read, Object.assign({ tag: `${c.name} ${how}` }, o))).moving : await read(`${c.name} ${how}`);
+    ok(`${c.name}, u = ${MID} (${how}): the seams change the frame further than ${SLIT_PAD} px from the slit in at most ${OUTSIDE_MAX} pixels`, got.outside <= OUTSIDE_MAX, got);
+    ok(`${c.name}, u = ${MID} (${how}): the seams fill at least ${FILL_MIN} pixels of the slit`, got.fill >= FILL_MIN, got);
+    ok(`${c.name}, u = ${MID} (${how}): every seam drawn read its pair's tears from the textures the pair drew with`, got.pairs > 0 && got.disagree === 0, got);
+  }
+  await held(c.at(NEAR), `${c.name} dep`);
+  const dep = r.departure = await compare(`${c.name} dep`, `${c.name} pa`);
+  ok(`${c.name}, u = ${NEAR}: the frame is plane z parked (within ${END_FRAC})`, !!dep && dep.frac <= END_FRAC, dep);
+}
+return { pass: fails.length === 0, fails, info };

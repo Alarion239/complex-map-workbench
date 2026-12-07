@@ -575,12 +575,13 @@
     // the translucent ones. band: the cut's angle when a seam may draw a band about it alone (svSeamCut), else null;
     // seam: a seam, its cuts turned. alpha: the copies and seams fade in, none at plane a and whole from u = SV_FADE_END,
     // so the frame leaves plane a as parked and has plane b's sheets before it parks; the principal sheet's seam (the
-    // first) is its own surface and stays opaque. An All-at-once span draws no seams: its cut on the carry's source plane
-    // is a curve, which no band (svSeamCut) fits, and a seam over the whole box draws another sheet past its turned cut
-    // (#3234), so the slit along the cut's image stays. SV.glideFade: a test's fixed alpha)
-    const band = svSeamCut(g.b, carry.s), seams = sheets.length && !g.all && SV.glideSeams !== 0 ? svGlideSeams(g.a, g.b, carry.s) : [];
+    // first) is its own surface and stays opaque. A seam with no band (an All-at-once span's cut, a curve on the carry's
+    // source plane; a cut off the axes) keeps only where its pair (pair: 0 the principal surface, k the sheet copy k − 1)
+    // tears at a cut, so it fills the slit and draws no other sheet past its turned cut (carryKeep's uSeamPair, #3234).
+    // SV.glideFade: a test's fixed alpha)
+    const band = svSeamCut(g.b, carry.s), seams = sheets.length && SV.glideSeams !== 0 ? svGlideSeams(g.a, g.b, carry.s) : [];
     const fade = SV.glideFade != null ? SV.glideFade : smoothstep(0, SV_FADE_END, g.u);
-    carry.copies = [...seams.map((v, n) => ({ draw: (f) => svOnSheets(v, f), band, seam: true, alpha: n ? fade : 1 })), ...sheets.map((v) => ({ draw: (f) => svOnSheets(v, f), band: null, seam: false, alpha: fade }))];
+    carry.copies = [...seams.map((v, n) => ({ draw: (f) => svOnSheets(v, f), band, seam: true, pair: n, alpha: n ? fade : 1 })), ...sheets.map((v) => ({ draw: (f) => svOnSheets(v, f), band: null, seam: false, alpha: fade }))];
     render3D(pane, carry);
     return true;
   }

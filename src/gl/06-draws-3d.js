@@ -1077,7 +1077,7 @@
           // (keyUniforms set the 2D carried colour's layer (off, its unit): the relief's layer is the pass's)
           u1i(Pc, 'uPeelOn', lay.on); u1i(Pc, 'uPeelD', LAND_PEEL_UNIT);
           discUniforms(Pc, discs ? st.carry.polar : null);
-          u1i(Pc, 'uRef', 0); u1i(Pc, 'uRefOn', 0);
+          u1i(Pc, 'uRef', 0); u1i(Pc, 'uRefOn', 0); u1i(Pc, 'uSeamPair', 0);
         };
         // (a grid's refined cells, drawn with its base cells: carryRefDraw)
         const { refOn, drawRefined } = carryRefDraw(Pc);
@@ -1121,6 +1121,23 @@
         // layers already let show through
         info.copies = 0; info.copyPatches = 0; info.copyPatch = COPY_PATCH; info.seamFar = [];
         const copies = st.carry.copies || [], alphaOf = (cp) => (cp.alpha == null ? 1 : lay.mark && cp.alpha > 0 ? 1 : cp.alpha);
+        // (a seam with no band keeps only where its pair tears at a cut, #3234, read from what the pair draws: cp.pair 0
+        // the principal surface, its box's heights hd and its far patches; k the sheet copy k − 1, after the seams in
+        // copies, its heights over the box and its far patches. A sheet copy's are made here first, in its own chain,
+        // before any seam draws in another's. pairOf: {o, far: its far patches in the seam's order} or null. drawnAs: the
+        // textures each surface draws with, against which info.seamPairs checks the ones a seam read)
+        const nSeam = copies.filter((cp) => cp.seam).length, paired = copies.some((cp) => cp.seam && cp.band == null);
+        if (paired) copies.forEach((cp, i) => { if (!cp.seam && !copyH[i]) cp.draw(() => { if (carryReady(st.carry.map)) copyH[i] = copyHeights(st, st, cp, i, N, null, pp, farPatches, mode, H, mu, aspect); }); });
+        const pairOf = (cp) => (!cp.seam || cp.band != null || cp.pair == null ? null : cp.pair === 0 ? { o: hd, far: farPatches } : copyH[nSeam + cp.pair - 1] || null);
+        const texOf = (o, far) => ({ tex: o.tex1, n: o.N, far: far.map((p) => p.o.tex1) });
+        const drawnAs = {}, seamUsed = [];
+        // (the pair's corners and bits on uPT1 and uPT2, SAMPLER_UNITS 20 and 21; o null: unbound, so no later pass that
+        // renders into those textures finds them on a unit its program samples)
+        const bindPair = (o) => {
+          gl.activeTexture(gl.TEXTURE0 + 20); gl.bindTexture(gl.TEXTURE_2D, o ? o.tex1 : null);
+          gl.activeTexture(gl.TEXTURE0 + 21); gl.bindTexture(gl.TEXTURE_2D, o ? o.tex2 : null);
+          u1i(Pc, 'uSeamPair', o ? 1 : 0);
+        };
         // (pass: 'opaque', 'depth' or 'colour'; a copy's heights and its patches' are made once a frame, copyH)
         const drawCopy = (cp, i, pass) => cp.draw(() => {
           if (!carryReady(st.carry.map)) return;
@@ -1128,13 +1145,20 @@
           if (cp.band != null && !band) return;
           const n = band ? SEAM_N : N, sc = band ? Object.assign({}, st, { carry: Object.assign({}, st.carry, { src: band }) }) : st;
           const h = copyH[i] || (copyH[i] = copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect));
+          const pr = pairOf(cp);
+          if (cp.seam && !band && !pr) return;
           setUp(band || sb, cp.seam);
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, h.o.tex1);
           gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, h.o.tex2);
           u1i(Pc, 'uN', h.o.N);
           const lay1 = lay.s > 0, k = band && !lay1 ? 2 : 1, of = k * COPY_OFF[0], ou = k * COPY_OFF[1], pf = lay1 ? of : of + 2 * po, pu = lay1 ? ou : ou + 8 * po;
           const cells = () => gl.drawArrays(gl.TRIANGLES, 0, 6 * (h.o.N - 1) * (h.o.N - 1));
-          const surface = () => copySurface(pass, patched, drawPatch, cells, h, pf, pu);
+          // (a paired seam: its cells against the pair's base grid, each far patch against the pair's patch of the same ring)
+          const pairPatch = pr && ((p) => { const q = pr.far[h.far.indexOf(p)]; bindPair(q ? q.o : null); if (q) drawPatch(p); });
+          const pairCells = pr && (() => { bindPair(pr.o); cells(); });
+          if (pass !== 'depth') (pr ? seamUsed : drawnAs)[i] = pr ? { pair: cp.pair, use: texOf(pr.o, pr.far) } : texOf(h.o, h.far);
+          const pairPatched = pr && ((c, ps, fs, f, u, far) => stencilPatches(marked, Pc, pairPatch, c, ps, fs, f, u, far, lay.s > 0));
+          const surface = () => (pr ? copySurface(pass, pairPatched, pairPatch, pairCells, h, pf, pu) : copySurface(pass, patched, drawPatch, cells, h, pf, pu));
           gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(of, ou);
           if (pass === 'depth') {
             gl.colorMask(false, false, false, false);
@@ -1149,10 +1173,12 @@
             else info.seamFar[i] = { box: Object.assign({}, band || sb), n, jump: !band, far: h.far.map((p) => ({ polar: [...p.polar], N: p.N, cols: p.polar.cols, walls: p.polar.walls || null })) };
           }
           gl.disable(gl.POLYGON_OFFSET_FILL);
+          if (pr) bindPair(null);
         });
         copies.forEach((cp, i) => { if (alphaOf(cp) >= 1) drawCopy(cp, i, 'opaque'); });
         setUp(sb);
         u1i(Pc, 'uN', hd.N);
+        drawnAs.principal = texOf(hd, farPatches);
         // (the principal surface's patches a little behind its box's cells, so a patch shows only where they leave a hole)
         patched(() => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg));
         // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests)
@@ -1166,6 +1192,7 @@
           gl.disable(gl.BLEND); gl.depthMask(true); gl.disable(gl.STENCIL_TEST);
         }
         info.copyAlpha = copies.length ? Math.min(...copies.map((cp) => (cp.alpha == null ? 1 : cp.alpha))) : null;
+        info.seamPairs = seamPairs(seamUsed, drawnAs, nSeam);
         info.refine = null;
         info.carried = true; info.patches = pp.length; info.patchN = CARRY_POLE_N; info.far = farPatches.map((p) => Object.assign([...p.polar.slice(0, 4), p.N], { dup: p.polar.dup || null, walls: p.polar.walls || null, alone: !!p.polar.alone })); info.step = carryStep(mode, H, Pc.ch.info, st.carry); info.jump = Object.assign({}, carryJump);
       }
