@@ -445,6 +445,7 @@ float longest(vec2 a, vec2 b, vec2 c) { return max(max(len2(b - a), len2(c - b))
 float FTon() { int i = gl_InstanceID * uFTP + (gl_VertexID / 3) * 4; return texelFetch(uFT, ivec2(i % uFTW, i / uFTW), 0).w; }
 vec2 FT(int k, out float side) { int i = gl_InstanceID * uFTP + (gl_VertexID / 3) * 4 + k; vec4 v = texelFetch(uFT, ivec2(i % uFTW, i / uFTW), 0); side = v.z; return v.xy; }
 `;
+  const TRIVIAL_VS = true;   // PROTOTYPE bound experiment (#3199): the vertex stage reduced to one place's fetch
   const REGION_VS = (sphere, fetch, o = {}) => glsl`
 layout(location = 0) in vec4 aTpl0;
 layout(location = 1) in vec4 aTpl1;
@@ -463,7 +464,18 @@ ${LIFT}
 ${BARY}
 ${VALID}
 ${o.sheet ? ON_CENTRE : ''}${o.points ? FILL_PTS_FETCH : ''}void main() {
-  vec2 s0 = bary(aTpl0.xy), s1 = bary(aTpl0.zw), s2 = bary(aTpl1.xy);
+${TRIVIAL_VS && o.carry && !o.centre ? glsl`  {
+    vec2 s0 = bary(aTpl0.xy), s1 = bary(aTpl0.zw), s2 = bary(aTpl1.xy);
+    int c = int(aTpl1.z + 0.5);
+    vec2 sc = c == 0 ? s0 : (c == 1 ? s1 : s2);
+${o.sheet && fetch === 'tex' ? '    if (aSkip > 0.5 || FTon() < 0.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }\n    float dd; vec2 w = FT(c, dd);' : '    vec2 w = W(c == 0 ? aIdx.x : (c == 1 ? aIdx.y : aIdx.z), sc);'}
+    vSrc = sc + uSrcOff; vJac = 0.0; vKErr = 0.0; vKDz = 0.0;
+    vP = srcOf(sc); vPk = vP; vB = vec3(0.0);
+${o.sheet && o.own ? '    vW = w; vWTol = 1e30; vTorn = 1.0;' : ''}
+    gl_Position = vec4(((w - uCenter) - uCenterLo) * uScale, uKeyOn > 0 ? 2.0 * preKeyDepth(vP, false) - 1.0 : 0.0, 1.0);
+    return;
+  }
+` : ''}  vec2 s0 = bary(aTpl0.xy), s1 = bary(aTpl0.zw), s2 = bary(aTpl1.xy);
 ${o.sheet && fetch === 'tex' ? glsl`  // (the fill pass after the cached one, its places from the point pass (o.points): a triangle the cached places draw,
   // or a fix-up skips, is culled here (the point pass culled it, FTon), so only a triangle torn across a cut is drawn
   // on its centre's sheet)
