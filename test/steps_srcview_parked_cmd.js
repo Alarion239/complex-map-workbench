@@ -1,17 +1,17 @@
-// The test hook __cmwSet('srcView', v) on a plane after z, parked on it, moves that plane's view too (V.left, the view
-// the pane shows there, leftView): the two are left as a zoom of the pane leaves them once svKeepView has run, the
-// state every way off a parked plane starts from (#3248). The suites hold a glide's frames through __cmwSteps({ x }),
-// which keeps no view, and those frames are drawn with S.srcView: with V.left left behind, a parked plane and a glide
-// frame next to it were drawn at two scales. The chain z³ − 3z then square root on the Landscape, Everywhere, Im heights,
-// the colour plane the last plane, at SCALE px per unit, parked on plane 2:
+// The test hook __cmwSet('srcView', v), wherever the pane shows V.left (a plane after z, at rest on it: leftView), moves
+// V.left too: the two are left as a zoom of the pane leaves them once svKeepView has run, the state every way off that
+// plane starts from (#3248). The suites hold a glide's frames through __cmwSteps({ x }), which keeps no view, and those
+// frames are drawn with S.srcView: with V.left left behind, a plane at rest and a glide frame next to it would be drawn
+// at two scales. The chain z³ − 3z then square root on the Landscape, Everywhere, Im heights, the colour plane the last
+// plane, at SCALE px per unit, parked on plane 2:
 // - the camera set to SCALE / 4 there, then SCALE: the pane's view (__cmwSteps().win) is the camera's each time;
 // - at SCALE / 4, the glide's arrival held at once (u = 1 − NEAR, the frame drawn with S.srcView), then plane 2 parked
 //   from it: the two are one picture (within END_FRAC);
 // - the camera set back to SCALE on plane 2 parked, read there without leaving it: plane 2 is plane 2 parked at SCALE
-//   before any of it (within END_FRAC; it showed SCALE / 4's picture, 0.0558), and the arrival held from there is
-//   plane 2 parked (within END_FRAC; 0.0575 against the picture at SCALE / 4).
-// The relief is the same at both scales (Im w₂ over its own plane is self-similar), and the white |w₂| = 1 ring is a
-// quarter of the size at SCALE / 4: the frames differ in about 5.6 % of the pixels between the scales.
+//   before any of it, and the arrival held from there is plane 2 parked (each within END_FRAC).
+// END_FRAC lies well below what tells the scales apart: the relief is the same at both (Im w₂ over its own plane is
+// self-similar), and the white |w₂| = 1 ring is a quarter of the size at SCALE / 4, so plane 2 at SCALE and at SCALE / 4
+// differ in about 5.6 % of the pixels, against 0.2 % between two frames of one picture.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views-2 shard (ci/browser_shards.js).
 // Prints {pass, fails, info}.
 const fails = [], info = {};
