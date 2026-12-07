@@ -985,7 +985,11 @@
         u3(P, 'uColor', col3(color, [0, 0, 0]));
         u1f(P, 'uAlpha', alpha ?? 1);
         u2f(P, 'uDash', d ? d[0] * dpr : 0, d ? d[1] * dpr : 0);
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, count, res.n);
+        // TEST-HOOK (dropped from the published page by build.py)
+        // (test/steps_line_index_cmd.js) api._lineArrays: the same triangles drawn without the template's index
+        if (api._lineArrays) { gl.drawArraysInstanced(gl.TRIANGLES, 0, count, res.n); return; }
+        // TEST-HOOK
+        gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0, res.n);
       };
       const cs = st.casing;
       if (cs && cs.width > 0 && (cs.alpha ?? 1) > 0) pass(cs.width, cs.color || [1, 1, 1], cs.alpha ?? 1, null);

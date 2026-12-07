@@ -1097,22 +1097,6 @@ float wabs(vec2 w) {
     tplCache.set(key, t);
     return t;
   }
-  // Line template for M pieces: points t = k / M (k = 0..M) then midpoints (k + 1/2) / M.
-  function lineTemplate(M) {
-    const key = 'l' + M;
-    if (tplCache.has(key)) return tplCache.get(key);
-    const data = [], pts = [];
-    for (let k = 0; k <= M; k++) pts.push(k / M, 0);
-    for (let k = 0; k < M; k++) pts.push((k + 0.5) / M, 0);
-    for (let k = 0; k < M; k++) {
-      const t0 = k / M, t1 = (k + 1) / M;
-      const v = (e, s) => data.push(t0, t1, e, s, k, k + 1, M + 1 + k, 0);
-      v(0, -1); v(1, -1); v(1, 1); v(0, -1); v(1, 1); v(0, 1);
-    }
-    const t = { buf: makeBuf(new Float32Array(data)), count: data.length / 8, P: pts.length / 2, pts: makeBuf(new Float32Array(pts)) };
-    tplCache.set(key, t);
-    return t;
-  }
 
   // ---------------- resources ----------------
   // Region mesh: instances = Float32Array [ax,ay,bx,by,cx,cy] per triangle, relative to instances.origin (or
@@ -1225,7 +1209,7 @@ float wabs(vec2 w) {
     v = gl.createVertexArray();
     gl.bindVertexArray(v);
     gl.bindBuffer(gl.ARRAY_BUFFER, tpl.buf);
-    attrib(0, 4, 32, 0, 0); attrib(6, 4, 32, 16, 0);
+    attrib(0, 4, 32, 0, 0); attrib(6, 4, 32, 16, 0); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, lineEbo(tpl));
     gl.bindBuffer(gl.ARRAY_BUFFER, res.buf);
     attrib(2, 4, 4 * LSTRIDE, 0, 1); attrib(10, 2, 4 * LSTRIDE, 16, 1); attrib(11, 4, 4 * LSTRIDE, 24, 1);
     gl.bindVertexArray(null);
