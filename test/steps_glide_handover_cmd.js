@@ -1,9 +1,19 @@
 // The steps view's hand-over at a glide's end (#3273): a glide drawn by the carried meshes (svRenderMoving) stops on a
-// plane whose frame at rest the classic core draws (the exact pass), and no frame of the hand-over may change the picture
-// at once. Each scene glides onto its plane with the glide's clock fixed (__cmwSteps({ clock }): the same frames on any
-// machine), the left pane read after every frame from the glide's last stretch to the frames at rest. Two consecutive
-// frames from the last moving one on differ by STEP_LEVELS or more (of 255, the largest of r, g and b) on at most
-// STEP_SHARE of the pane's pixels. Scenes:
+// plane whose frame at rest the exact pass draws, and no frame of the hand-over may change the picture at once
+// (svHandOver fades the last carried frame into the plane's). Each scene glides onto its plane, the left pane read after
+// every frame from the glide's last stretch to the frames at rest:
+// - fixed: the glide's clock fixed (__cmwSteps({ clock }): the same frames on any machine), at the scene's own scale and
+//   zoomed out and in (ZOOMS, factors of it);
+// - slowed: the wall clock with the CPU slowed SLOW times (CDP Emulation.setCPUThrottlingRate), at the scene's own scale:
+//   a glide whose last frame lies far from the plane, as on a slow renderer.
+// For each:
+// - controls: the glide's last frame off the plane is the carried meshes' (path 'mesh'), and it differs from the frame
+//   at rest by WHOLE_MAX levels or more somewhere (the hand-over has a change to spread);
+// - the bar: two consecutive frames from the last one off the plane on differ by STEP_LEVELS or more (of 255, the
+//   largest of r, g and b) on at most STEP_SHARE of the pane's pixels;
+// - the fade ran (__cmwSteps().hand: its first weight 1, each next at most HAND_STEP below the one before) and is over:
+//   the last STILL_END frames read change no pixel, and a frame drawn afresh then is the same picture, every pixel.
+// Scenes:
 // - Γ alone, Everywhere, opacity 85 %, the glide forced onto the carried meshes (__cmwForceForward(['__svGlide'])),
 //   plane 0 -> 1, at a desk's 1200 x 800 and a phone's 390 x 844;
 // - z + 0.3 -> 1/z -> e^z -> ζ, Everywhere, opacity 85 % (ζ has no inverse plan: its glide draws the carried meshes),
@@ -13,15 +23,18 @@ const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/local
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const K = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'steps_chain_kit.js'), 'utf8'))({ ev, go, view, settled, PORT });
+const { SCRIPT } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'pixel_diff.js'), 'utf8'));
 const STEP_LEVELS = 8, STEP_SHARE = 0.01;
 // the least largest change between the carried picture and the plane's at rest for a scene to test the hand-over
 const WHOLE_MAX = 32;
-// ms of glide time a frame (60 frames a second)
-const CLOCK = 1000 / 60;
-// the moving frames read before the glide's end, and the frames read at rest after it
-const BEFORE = 10, AFTER = 40;
-// the last frames read on the plane, which change no pixel
-const STILL_END = 10;
+// the most the fade's weight falls in a frame (svHandOver's SV_HAND_STEP), with float slack
+const HAND_STEP = 1 / 8 + 1e-9;
+// ms of glide time a frame (60 frames a second), and the CPU's slowing for the wall-clock glides
+const CLOCK = 1000 / 60, SLOW = 4;
+// the scales of the fixed-clock glides, as factors of the scene's
+const ZOOMS = [0.25, 1, 4];
+// the frames read on the plane, and the last of them, which change no pixel
+const AFTER = 40, STILL_END = 10;
 const GAMMA = [{ type: 'gamma', params: {}, on: true }];
 const ZETA = [{ type: 'add', params: { c: '0.3' }, on: true }, { type: 'recip', params: {}, on: true }, { type: 'exp', params: {}, on: true }, { type: 'zeta', params: {}, on: true }];
 const SCENES = [
@@ -32,47 +45,70 @@ const SCENES = [
 ];
 // the page side, window.__ho: after each animation frame, the left pane's pixels against the frame before (pixel_diff.js's
 // pixelDiff with tol STEP_LEVELS - 1: frac, the share STEP_LEVELS or more apart; max; mean) with the place x and the
-// glide's record (path, u). arrive: the first frame on plane \`to\`; it reads AFTER frames more, and then the last frame off
-// the plane against the last one read (whole: the hand-over's whole change)
-const { SCRIPT } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'pixel_diff.js'), 'utf8'));
+// glide's record (path, u). arrive: the first frame on plane `to`; it reads AFTER frames more, then the last frame off the
+// plane against the last one read (whole: the hand-over's whole change), and keeps that last one (last)
 const CAP = (to) => `(() => {
   const H = window.__ho = { fr: [], prev: null, off: null, arrive: -1, on: true };
-  const diff = (a, b, c) => { const r = __pxDiff(a, b, { W: c.width, H: c.height, tol: ${STEP_LEVELS - 1} }); return { frac: +r.frac.toFixed(4), max: r.max, mean: +r.mean.toFixed(2) }; };
+  H.diff = (a, b, c) => { const r = __pxDiff(a, b, { W: c.width, H: c.height, tol: ${STEP_LEVELS - 1} }); return { frac: +r.frac.toFixed(4), max: r.max, mean: +r.mean.toFixed(2) }; };
+  H.px = () => { const c = document.getElementById('canvasL'); return { c, d: c.getContext('2d').getImageData(0, 0, c.width, c.height).data }; };
   const grab = () => {
-    const c = document.getElementById('canvasL'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = __cmwSteps(), g = s.glide;
-    const f = Object.assign({ x: s.x, core: s.core, path: g ? g.path : null, u: g ? g.u : null }, H.prev && H.prev.length === d.length ? diff(d, H.prev, c) : null);
+    const { c, d } = H.px(), s = __cmwSteps(), g = s.glide;
+    const f = Object.assign({ x: s.x, path: g ? g.path : null, u: g ? g.u : null }, H.prev && H.prev.length === d.length ? H.diff(d, H.prev, c) : null);
     H.fr.push(f); H.prev = d;
     if (s.x !== ${to}) { H.off = d; return; }
     if (H.arrive < 0) H.arrive = H.fr.length - 1;
     if (H.fr.length - 1 - H.arrive < ${AFTER}) return;
-    H.whole = H.off && H.off.length === d.length ? diff(d, H.off, c) : null; H.on = false;
+    H.whole = H.off && H.off.length === d.length ? H.diff(d, H.off, c) : null; H.last = d; H.on = false;
   };
   // (read after the frame's callbacks, the app's draw among them)
   const tick = () => { if (!H.on) return; requestAnimationFrame(tick); setTimeout(() => { if (!H.on) return; try { grab(); } catch (e) { H.err = String(e); H.on = false; } }, 0); };
   requestAnimationFrame(tick);
   return 1;
 })()`;
+// a frame drawn afresh against the last one read (the fade over: the plane's frame at rest), every pixel
+const AFRESH = `(() => { const H = window.__ho, { c, d } = H.px(); return H.last && H.last.length === d.length ? H.diff(d, H.last, c) : null; })()`;
 const READY = '(() => { const s = __cmwSteps(); return !s.moving && (!s.ready || s.ready.ready); })()';
-for (const sc of SCENES) {
-  await K.openChain({ ns: 'svho' + Date.now(), steps: sc.steps, shapes: [], srcView: sc.srcView, w: sc.w, h: sc.h, mobile: sc.mobile, max: 60000 });
-  await ev(`__cmwSet('alpha', 0.85); __cmwForceForward(['__svGlide']); __cmwSteps({ scope: 'all', go: ${sc.from}, now: true }); 1`);
-  await settled({ max: 120000, until: READY });
-  // (a first glide there and back, so the frames read are drawn with the programs linked and the meshes built)
-  await ev(`__cmwSteps({ go: ${sc.to} }); 1`); await settled({ max: 120000, until: READY });
-  await ev(`__cmwSteps({ go: ${sc.from} }); 1`); await settled({ max: 120000, until: READY });
+// one glide from sc.from to sc.to read frame by frame (clock: ms a frame, 0 the wall clock; rate: the CPU's slowing), checked
+async function glide(sc, tag, clock, rate) {
+  await ev(`__cmwSteps({ go: ${sc.from}, now: true }); 1`); await settled({ max: 120000, until: READY });
   await ev(SCRIPT);
-  await ev(`__cmwSteps({ clock: ${CLOCK}, go: ${sc.to} }); ${CAP(sc.to)}`);
-  await settled({ max: 120000, until: '!window.__ho.on' });
-  const H = await ev('(() => { const H = window.__ho; return { fr: H.fr, arrive: H.arrive, whole: H.whole || null, err: H.err || null }; })()');
-  await ev(`__cmwSteps({ clock: 0 }); 1`);
+  await send('Emulation.setCPUThrottlingRate', { rate });
+  let H;
+  try {
+    await ev(`__cmwSteps({ clock: ${clock}, go: ${sc.to} }); ${CAP(sc.to)}`);
+    await settled({ max: 300000, until: '!window.__ho.on', panes: false });
+    H = await ev('(() => { const H = window.__ho; return { fr: H.fr, arrive: H.arrive, whole: H.whole || null, err: H.err || null }; })()');
+  } finally { await send('Emulation.setCPUThrottlingRate', { rate: 1 }); await ev('__cmwSteps({ clock: 0 }); 1'); }
+  await settled({ max: 120000, until: READY });
+  const hand = await ev('__cmwSteps().hand');
+  // (a frame drawn afresh at rest: fixPx's default set again asks for one and changes nothing)
+  await ev(`__cmwSteps({ fixPx: null }); 1`);
+  await settled({ max: 60000, until: READY });
+  const afresh = await ev(AFRESH);
   const k = H.arrive, last = H.fr[k - 1];
   // (the pairs from the last frame off the plane on: each frame on it against the one before)
   const on = H.fr.slice(k, k + AFTER + 1).filter((f) => f.frac != null);
   const worst = on.reduce((m, f) => (m && m.frac >= f.frac ? m : f), null);
-  info[sc.tag] = { arrive: k, err: H.err, whole: H.whole, worst, frames: H.fr.slice(Math.max(1, k - BEFORE), k + AFTER + 1).map((f) => Object.assign({}, f, { x: +f.x.toFixed(6), u: f.u == null ? null : +f.u.toFixed(6) })) };
-  ok(`${sc.tag}: the glide's last frame off the plane is drawn by the carried meshes`, k > 0 && !!last && last.path === 'mesh' && last.x < sc.to, last);
-  ok(`${sc.tag}: the carried picture differs from the plane's at rest by ${WHOLE_MAX} levels or more somewhere (the hand-over has a change to spread)`, !!H.whole && H.whole.max >= WHOLE_MAX, H.whole);
-  ok(`${sc.tag}: the picture on the plane is still by its last ${STILL_END} frames read (the hand-over is over)`, on.length >= STILL_END && on.slice(-STILL_END).every((f) => f.max === 0), on.slice(-STILL_END));
-  ok(`${sc.tag}: from the last frame off the plane on, no frame changes more than ${STEP_SHARE * 100} % of the pixels by ${STEP_LEVELS} levels or more`, !!worst && worst.frac <= STEP_SHARE, worst);
+  const steps = hand.slice(1).map((a, i) => hand[i] - a);
+  info[tag] = { arrive: k, err: H.err, last: last && { x: +last.x.toFixed(6), path: last.path }, whole: H.whole, worst, afresh, hand: { n: hand.length, first: hand[0], maxStep: Math.max(0, ...steps) } };
+  ok(`${tag}: the glide's last frame off the plane is drawn by the carried meshes`, k > 0 && !!last && last.path === 'mesh' && last.x < sc.to, last);
+  ok(`${tag}: the carried picture differs from the plane's at rest by ${WHOLE_MAX} levels or more somewhere (the hand-over has a change to spread)`, !!H.whole && H.whole.max >= WHOLE_MAX, H.whole);
+  ok(`${tag}: from the last frame off the plane on, no frame changes more than ${STEP_SHARE * 100} % of the pixels by ${STEP_LEVELS} levels or more`, !!worst && worst.frac <= STEP_SHARE, worst);
+  ok(`${tag}: the fade ran, from the carried frame at weight 1 down by at most 1/8 a frame`, hand.length > 0 && hand[0] === 1 && steps.every((d) => d >= 0 && d <= HAND_STEP), info[tag].hand);
+  ok(`${tag}: the picture on the plane is still by its last ${STILL_END} frames read`, on.length >= STILL_END && on.slice(-STILL_END).every((f) => f.max === 0), on.slice(-STILL_END));
+  ok(`${tag}: a frame drawn afresh at rest then is the same picture, every pixel (the fade is over)`, !!afresh && afresh.max === 0, afresh);
+}
+for (const sc of SCENES) {
+  await K.openChain({ ns: 'svho' + Date.now(), steps: sc.steps, shapes: [], srcView: sc.srcView, w: sc.w, h: sc.h, mobile: sc.mobile, max: 60000 });
+  await ev(`__cmwSet('alpha', 0.85); __cmwForceForward(['__svGlide']); __cmwSteps({ scope: 'all', go: ${sc.from}, now: true }); 1`);
+  await settled({ max: 120000, until: READY });
+  for (const z of ZOOMS) {
+    await ev(`__cmwSteps({ go: ${sc.from}, now: true }); __cmwSet('srcView', ${JSON.stringify(Object.assign({}, sc.srcView, { s: sc.srcView.s * z }))}); 1`);
+    await settled({ max: 120000, until: READY });
+    // (a first glide there and back, so the frames read are drawn with the programs linked and the meshes built)
+    await ev(`__cmwSteps({ go: ${sc.to} }); 1`); await settled({ max: 120000, until: READY });
+    await glide(sc, `${sc.tag} x${z}, fixed clock`, CLOCK, 1);
+    if (z === 1) await glide(sc, `${sc.tag} x${z}, wall clock, CPU slowed ${SLOW} times`, 0, SLOW);
+  }
 }
 return { pass: fails.length === 0, fails, info };
