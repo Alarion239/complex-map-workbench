@@ -8,10 +8,10 @@
 // The meshes of a sheet's copy draw a pixel along the lip it shares with the chain as it is with a wrong colour (its source
 // point is read past the lip's chord) in front of the strip's right one, which the layers composite at the opacity; the copy's
 // meshes leave those pixels to the strip, as the chain's own do (svStripLip).
-// The copies' strips (src/gl/03-carry-strip.js) reach STRIP_EXT_PX past their segments' ends: that closes the hairline between two
-// consecutive quads and, for turns of the lip's image up to TURN_MAX degrees, the wedge. The tested scenes' lips are straight
-// rays (turn 0): the largest turn between consecutive segments, by the strips' own segments, on every sheet and both lips, is
-// read and held to TURN_MAX so that a scene whose lips turn faster has the extension reconsidered.
+// The strips' quads (src/gl/03-carry-strip.js) meet along edges set off by one miter normal a joint, which leaves no hairline or
+// wedge between them for turns of the lip's image up to TURN_MAX degrees. The tested scenes' lips are straight rays (turn 0):
+// the largest turn between consecutive segments, by the strips' own segments, on every sheet and both lips, is read and held
+// to TURN_MAX so that a scene whose lips turn faster has the miter limit reconsidered.
 // Controls: the same count without the strips (__cmwSteps({ strip: 0 })) is over CONTROL_MIN on the logarithm at the desk's
 // zoom, so the count sees what the strips leave to the meshes.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
@@ -24,11 +24,11 @@ const names = exampleNames();
 // (u of the glide frame, as steps_cut_read's: at u = 1/2 the logarithm's copies k and k + 2 lie alike; ZOOM: the zoom of the
 // second view; the cut's image: the point of the plane the view is zoomed about, the image of the source cut's upper lip)
 const GLIDE_U = 0.4, ZOOM = 4, SPECK_LEVELS = 12, SMOOTH_LEVELS = 14, CONTROL_MIN = 100;
-// (TURN_MAX: 2 atan(2 / 1.5) degrees, STRIP_EXT_PX = 2 px against the pixels the copies' meshes yield, SV_STRIP_YIELD_PX = 1 px
-// of the lip and half a pixel of centre; STRIP_N: the strips' segments, SV_STRIP_N; STRIP_R: their |z| range over the pane's
-// half diagonal in plane units, SV_STRIP_R; STRIP_LIM: the longest segment kept, over the pane's larger side, SV_STRIP_LIM;
+// (TURN_MAX: 2 acos(1 / STRIP_MITER_MAX) degrees, STRIP_MITER_MAX = 4; STRIP_N: the strips' segments, SV_STRIP_N; STRIP_R: their
+// |z| range over the pane's half diagonal in plane units, SV_STRIP_R; STRIP_LIM: the longest segment kept, over the pane's
+// larger side, SV_STRIP_LIM;
 // STRIP_OFF: the lips' offset from the cut's ray, radians)
-const TURN_MAX = 106, STRIP_N = 256, STRIP_R = [1e-6, 1e3], STRIP_LIM = 0.35, STRIP_OFF = 1e-5;
+const TURN_MAX = 151, STRIP_N = 256, STRIP_R = [1e-6, 1e3], STRIP_LIM = 0.35, STRIP_OFF = 1e-5;
 const SPECK_MAX = 0;
 const SCENES = [
   { name: 'Logarithm of an annulus', example: 'Logarithm of an annulus', cut: 180, phone: true },
@@ -144,7 +144,7 @@ for (const [vp, vw, vh, touch] of VIEWS) {
       if (!r) continue;
       info[tag] = r;
       ok(`${tag}: the carried meshes' frame has at most ${SPECK_MAX} specks (pixels more than ${SPECK_LEVELS} levels off the exact frame where it is smooth about them)`, r.path === 'mesh' && r.n <= SPECK_MAX, r);
-      if (r.turn) ok(`${tag}: the lips' images turn by at most ${TURN_MAX} degrees between consecutive strip segments (the copies' strip quads' extension closes the wedge up to that)`, r.turn.n > 0 && r.turn.max <= TURN_MAX, r.turn);
+      if (r.turn) ok(`${tag}: the lips' images turn by at most ${TURN_MAX} degrees between consecutive strip segments (the quads' miter joins them up to that)`, r.turn.n > 0 && r.turn.max <= TURN_MAX, r.turn);
     }
   }
 }
