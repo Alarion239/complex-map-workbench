@@ -92,7 +92,7 @@ async function glide(sc, tag, clock, rate) {
   const k = H.arrive, last = H.fr[k - 1];
   // (the pairs from the last frame off the plane on: each frame on it against the one before)
   const on = H.fr.slice(k, k + AFTER + 1).filter((f) => f.frac != null);
-  const worst = on.reduce((m, f) => (m && m.frac >= f.frac ? m : f), null);
+  const worst = on.reduce((m, f) => (m && (m.frac > f.frac || (m.frac === f.frac && m.max >= f.max)) ? m : f), null);
   const steps = hand.slice(1).map((a, i) => hand[i] - a);
   info[tag] = { win: await ev('__cmwSteps().win'), arrive: k, err: H.err, last: last && { x: +last.x.toFixed(6), path: last.path }, whole: H.whole, worst, afresh, hand: { n: hand.length, first: hand[0], maxStep: Math.max(0, ...steps) } };
   ok(`${tag}: the glide's last frame off the plane is drawn by the carried meshes`, k > 0 && !!last && last.path === 'mesh' && last.x < sc.to, last);
