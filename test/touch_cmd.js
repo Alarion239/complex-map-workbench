@@ -29,7 +29,7 @@ const ok = (name, cond, got) => { checks++; if (!cond) fails.push({ name, got })
 // With only, just `cond`, which is also true of a page still loading)
 const calm = async (cond, ms, only = false) => {
   for (let t = 0; t < ms; t += 1000) {
-    try { if ((await settled({ only, max: 1000, until: cond })).ok) return true; } catch (e) { await sleep(250); }
+    try { if ((await settled({ only, max: 1000, until: cond })).ok) return true; } catch (e) { await sleep(250); }   // (a wait a navigation cut: the next short wait starts after a pause, not at once)
   }
   return false;
 };
@@ -39,7 +39,9 @@ const must = async (cond, ms, only = false) => {
   ok('waited: ' + cond, r, { ms });
   return r;
 };
-const settle = async (ms = 300) => { await sleep(ms); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); };
+// (the page quiet and `cond` true, as calm: two animation frames, no GPU frame pending, no finite animation. After an input the page has
+// handled it, so this is the wait for what it then draws or settles; a wait that gives up fails the suite, naming the condition)
+const quiet = async (cond = 'true', ms = 8000) => { if (!(await calm(cond, ms))) fails.push({ name: 'waited: ' + cond, got: { ms } }); };
 const errs = [];
 const grab = async () => { errs.push(...(await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error' || x.t === 'warning') && !/Failed to load resource|favicon/.test(x.m || ''))); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -63,13 +65,13 @@ const last = (st) => st.list[st.list.length - 1];
 const planeRest = () => must('!__cmwSteps().moving', 4000);
 const tool = async (id) => {
   const r = await clickSel(`#tools .tool[data-tool="${id}"], #constructTools .tool[data-tool="${id}"]`);
-  await settle(120); await planeRest();
+  await quiet(); await planeRest();
   return r;
 };
 // (a drag starts from a hover: the press needs the pointer to have been there a frame before, as a hand gives it)
 const dragH = async (x0, y0, x1, y1, n, dt) => {
   await move(x0, y0);
-  await settle(150);
+  await quiet();
   return drag(x0, y0, x1, y1, n, dt);
 };
 const toastText = () => ev(`(document.querySelector('#toastHost .toast > span') || {}).textContent || ''`);
@@ -104,7 +106,7 @@ const clickR = async (x, y) => {
 };
 const menuItems = () => ev(`[...document.querySelectorAll('.ctx-menu .mi, .menu .mi, [role="menuitem"]')].filter((b) => b.getClientRects().length).map((b) => b.textContent.trim())`);
 const menuClick = (start) => ev(`(() => { const b = [...document.querySelectorAll('.ctx-menu .mi, .menu .mi, [role="menuitem"]')].filter((b) => b.getClientRects().length).find((b) => b.textContent.trim().startsWith(${JSON.stringify(start)})); if (b) b.click(); return !!b; })()`);
-const leaveAll = async () => { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 700, y: 880 }); await settle(80); };
+const leaveAll = async () => { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 700, y: 880 }); await quiet(); };
 
 // ------------------------------------------------ exact measures (constr_touch_tests.js's: BigInt from the floats)
 const F64 = new Float64Array(1), U32 = new Uint32Array(F64.buffer);
@@ -142,7 +144,7 @@ const sameForm = (a, b) => !!a && !!b && a.A === b.A && a.C === b.C && a.B[0] ==
 // a 20-frame mouse drag (select tool) along pts (screen), after a press at p0; each frame calls f()
 async function dragPath(p0, pts, f) {
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p0[0], y: p0[1] });
-  await settle(150);
+  await quiet();
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: p0[0], y: p0[1], button: 'left', buttons: 1, clickCount: 1 });
   for (const [x, y] of pts) {
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'left', buttons: 1 });
@@ -151,7 +153,7 @@ async function dragPath(p0, pts, f) {
   }
   const e = pts[pts.length - 1];
   await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: e[0], y: e[1], button: 'left', buttons: 0, clickCount: 1 });
-  await settle(250);
+  await quiet();
 }
 
 const SA = {
@@ -163,7 +165,7 @@ const SA = {
 await section('A', async () => {
   await view(1440, 900, false, false);
   await load(NS, SA);
-  await settle(900);
+  await quiet();
   await grab();
   // 1. the sixth tile, its tooltip, its label (52 px)
   const tiles = await ev(`[...document.querySelectorAll('#constructTools .tool')].map((b) => b.dataset.tool).join()`);
@@ -176,11 +178,11 @@ await section('A', async () => {
   // refusals before the curve: empty space and a freehand curve
   const nA = (await ST()).list.length;
   const em = await W(-1.2, -1.4);
-  await click(em[0], em[1]); await settle(150);
+  await click(em[0], em[1]); await quiet();
   const chipWarn = () => ev(`(document.querySelector('#draftChipL .cm-warn') || {}).textContent || ''`);   // (a refusal is said in the chip)
   const t1s = await chipWarn();
   const fz = await W(-0.4, -2.65);
-  await click(fz[0], fz[1] + 1); await settle(150);
+  await click(fz[0], fz[1] + 1); await quiet();
   const t2s = await chipWarn();
   let d = (await CI()).draft;
   ok('A10 a non-curve first: empty space and a freehand curve are refused in the chip (v16.5 UX52); nothing made', t1s === 'Click a line or a circle.' && t2s === 'Click a line or a circle.' && d && d.tool === 'touch' && d.curve1 === null && !d.picks.length && (await ST()).list.length === nA, [t1s, t2s, d]);
@@ -188,24 +190,24 @@ await section('A', async () => {
   let st = await ST();
   const n0 = st.list.length, hi0 = st.hi;
   const u = await W(Math.cos(2.2), Math.sin(2.2));
-  await move(u[0] + 2, u[1] - 2); await settle(120);
+  await move(u[0] + 2, u[1] - 2); await quiet();
   ok('A2 hover: the ring on the unit circle', ((await CI()).ring || {}).chip === 'on the unit circle', (await CI()).ring);
-  await click(u[0] + 2, u[1] - 2); await settle(150);
+  await click(u[0] + 2, u[1] - 2); await quiet();
   ok('A2 the unit circle is picked (no shape yet); the chip', (await ST()).list.length === n0 && (await chipT()) === 'Pick the touching point on the unit circle, or a point off it · 1 of 2 · Touching · ⌫ undo pick · Esc', await chipT());
   const t0 = await W(1, 0);
   // (on the real axis, 3 px outside: the projection onto the circle is 1 exactly)
-  await move(t0[0] + 3, t0[1]); await settle(120);
+  await move(t0[0] + 3, t0[1]); await quiet();
   info.ringT = (await CI()).ring;
-  await click(t0[0] + 3, t0[1]); await settle(150);
+  await click(t0[0] + 3, t0[1]); await quiet();
   d = (await CI()).draft;
   ok('A3 a click on the stroke at 1: T (on the unit circle), the chip offers the tangent', d && d.picks.length === 1 && d.picks[0].role === 'T' && d.picks[0].z[0] === 1 && d.picks[0].z[1] === 0 && (await chipT()) === 'Pick a point off the unit circle, or the dashed tangent · 2 of 2 · Touching · ⌫ undo pick · Esc', [d, await chipT()]);
   ok('A6 after T: the hint is the tangent at 1 (x = 1)', d && d.hint && d.hint.A === 0 && d.hint.B[1] === 0 && d.hint.o[0] === 1 && d.hint.o[1] === 0, d && d.hint);
   await leaveAll();
   await shot('touch-d1440-light-hint');
   const p0 = await W(2, 1);
-  await move(p0[0], p0[1]); await settle(150);
+  await move(p0[0], p0[1]); await quiet();
   await shot('touch-d1440-light-preview');
-  await click(p0[0], p0[1]); await settle(400);
+  await click(p0[0], p0[1]); await quiet();
   st = await ST();
   const K1 = last(st), C1 = byId(st, K1.def.args[0].s), T1 = byId(st, K1.def.args[1].s), P1 = byId(st, K1.def.args[2].s);
   info.K1 = { id: K1.id, kind: K1.kind, def: K1.def, ci: K1.ci, C: C1, T: T1, P: P1 && P1.p };
@@ -243,7 +245,7 @@ await section('A', async () => {
     measure(oT)
   );
   const tAfter = byId(await ST(), T1.id);
-  await key('z', 4); await settle(250);
+  await key('z', 4); await quiet();
   const oP = await fresh(), pIn = await W(0.2, 0.3);
   await dragPath(
     pk,
@@ -252,7 +254,7 @@ await section('A', async () => {
     measure(oP)
   );
   const pAfter = byId(await ST(), P1.id).p;
-  await key('z', 4); await settle(250);
+  await key('z', 4); await quiet();
   const oL = await fresh(), pL = await W(0.4, 1.2);
   await dragPath(
     pk,
@@ -261,7 +263,7 @@ await section('A', async () => {
     measure(oL)
   );
   const pAfterL = byId(await ST(), P1.id).p;
-  await key('z', 4); await settle(250);
+  await key('z', 4); await quiet();
   const fmt = (o) => ({ und: o.und, flips: o.flips, g: f1(o.g), inc: f1(o.inc), n: o.n, line: o.line });
   info.drags = { T: fmt(oT), tAfter: tAfter.p, P: fmt(oP), pAfter, L: fmt(oL), pAfterL };
   ok('A4 T dragged once round (20 frames): defined, g / S ≤ 1e-12, T and P on K', oT.und === 0 && oT.n === 20 && oT.g <= 1e-12 && oT.inc <= 1e-15, info.drags);
@@ -272,8 +274,8 @@ await section('A', async () => {
   // 4. P → T gives the same circle (the curve stays picked: Circle 1)
   await tool('touch');
   const cb = await W(Math.cos(2.2), Math.sin(2.2));
-  await click(cb[0] + 2, cb[1] - 2); await settle(120);
-  await click(p0[0], p0[1]); await settle(120);
+  await click(cb[0] + 2, cb[1] - 2); await quiet();
+  await click(p0[0], p0[1]); await quiet();
   d = (await CI()).draft;
   // (a chip that would wrap keeps one line without its keyboard tail; the rings' chip in X at 1440 does.
   // wording: "Pick the touching point …", the count, and "⌫ undo pick · Esc" once P is picked)
@@ -285,22 +287,22 @@ await section('A', async () => {
     })()`));
   const a5base = ((d && d.rings && d.rings.length) ? 'Pick the touching point on the unit circle, or a ring for a tangent' : 'Pick the touching point on the unit circle') + ' · 2 of 2 · Touching';
   ok('A5 P first: z₁ is P (off C); the chip asks for the touching point', d && d.picks.length === 1 && d.picks[0].role === 'P' && !!a5 && (a5.text === a5base + ' · ⌫ undo pick · Esc' || (a5.text === a5base.replace(/ · Touching$/, '') + ' · ⌫ undo pick · Esc' && a5.lines === 1) || (a5.text === a5base && a5.lines === 1)), [d, a5]);
-  await click(t0[0] + 2, t0[1] + 2); await settle(400);
+  await click(t0[0] + 2, t0[1] + 2); await quiet();
   st = await ST();
   const K2 = last(st);
   forms = await FORMS();
   ok('A5 then z₀ (on C by construction) is T: the same circle, bitwise', K2.id !== K1.id && K2.def.op === 'touch' && K2.def.args[1].s === T1.id && K2.def.args[2].s === P1.id && sameForm(forms[K2.id], forms[K1.id]), [K2.def, forms[K2.id], forms[K1.id]]);
   d = (await CI()).draft;
   ok('A5 the curve stays picked', d && d.curve1 && d.curve1.s === C1.id && d.picks.length === 0, d);
-  await key('z', 4); await settle(250);
+  await key('z', 4); await quiet();
   // 5. after T: a click on the dashed tangent (P = ∞): the tangent at T
-  await click(t0[0] + 2, t0[1] + 2); await settle(100);
+  await click(t0[0] + 2, t0[1] + 2); await quiet();
   const hz = await W(1, -1.3);
-  await move(hz[0] + 3, hz[1]); await settle(120);
+  await move(hz[0] + 3, hz[1]); await quiet();
   info.hintRing = (await CI()).ring;
   ok('A6 hover on the hint: "on the tangent at z₀"', info.hintRing && info.hintRing.cls === 'hint' && info.hintRing.chip === 'on the tangent at z₀' && info.hintRing.z[0] === 1, info.hintRing);
   await shot('touch-d1440-light-hint-snap');
-  await click(hz[0] + 3, hz[1]); await settle(400);
+  await click(hz[0] + 3, hz[1]); await quiet();
   st = await ST();
   const KT = last(st);
   nm = await names();
@@ -311,45 +313,45 @@ await section('A', async () => {
   // (issue #12) T, then Snap off: the tangent 7 px off the dashed line (outside the old 6 px band); by the chip's Tangent
   // line; by Enter. Each is undone again
   {
-    const tPick = async () => { await click(t0[0] + 2, t0[1] + 2); await settle(800); };
+    const tPick = async () => { await click(t0[0] + 2, t0[1] + 2); await quiet(); };
     const isTan = (s) => !!s && s !== KT && s.id !== KT.id && !!s.def && s.def.op === 'touch' && s.def.args[2].inf === 1 && s.kind === 'line';
     const snapBtn = () => ev(`(() => { const b = document.getElementById('snapBtn'); if (b) b.click(); return !!b && b.getAttribute('aria-pressed'); })()`);
     await tPick();
-    info.snapOff = await snapBtn(); await settle(100);
-    await click(hz[0] + 7, hz[1]); await settle(400);
+    info.snapOff = await snapBtn(); await quiet();
+    await click(hz[0] + 7, hz[1]); await quiet();
     st = await ST();
     info.tanSnapOff = last(st).def;
     ok('A6 Snap off: a click 7 px off the dashed tangent gives the tangent line', info.snapOff === 'false' && isTan(last(st)), [info.snapOff, info.tanSnapOff]);
-    await snapBtn(); await settle(100);
-    await key('z', 4); await settle(250);
+    await snapBtn(); await quiet();
+    await key('z', 4); await quiet();
     await tPick();
     info.tanBtn = await ev(`(() => { const b = document.querySelector('#draftChipL .cm-tan button'); if (b) b.click(); return b ? b.textContent : null; })()`);
-    await settle(400);
+    await quiet();
     st = await ST();
     ok('A6 the chip\'s Tangent line after T gives the tangent line', info.tanBtn === 'Tangent line' && isTan(last(st)), [info.tanBtn, last(st).def]);
-    await key('z', 4); await settle(250);
+    await key('z', 4); await quiet();
     await tPick();
-    await key('Enter'); await settle(400);
+    await key('Enter'); await quiet();
     st = await ST();
     ok('A6 Enter after T gives the tangent line', isTan(last(st)), last(st).def);
-    await key('z', 4); await settle(250);
+    await key('z', 4); await quiet();
     ok('A6 … each undone: the tangent at T is the last shape again', last(await ST()).id === KT.id, last(await ST()).id);
   }
   // 6. P = 2: two rings; a click on the upper one: a tangent and its touching point
   const p2 = await W(2, 0);
-  await click(p2[0], p2[1]); await settle(150);
+  await click(p2[0], p2[1]); await quiet();
   d = (await CI()).draft;
   info.rings = d && d.rings;
   ok('A7 P = 2: two rings', d && d.picks[0].role === 'P' && d.rings && d.rings.length === 2, d);
   await leaveAll();
   await shot('touch-d1440-light-rings');
   const up = d.rings.find((r) => r.tp[1] > 0), uz = await W(up.tp[0], up.tp[1]);
-  await move(uz[0] + 4, uz[1] - 3); await settle(120);
+  await move(uz[0] + 4, uz[1] - 3); await quiet();
   info.ringRing = (await CI()).ring;
   ok('A7 hover on the upper ring: "on a tangent from z₂", at the touching point', info.ringRing && info.ringRing.cls === 'ring' && /^on a tangent from z₂$/.test(info.ringRing.chip) && info.ringRing.z[0] === up.tp[0] && info.ringRing.z[1] === up.tp[1], info.ringRing);
   await shot('touch-d1440-light-ring-snap');
   const nB = (await ST()).list.length, hiB = (await ST()).hi;
-  await click(uz[0] + 4, uz[1] - 3); await settle(400);
+  await click(uz[0] + 4, uz[1] - 3); await quiet();
   st = await ST();
   const L2 = st.list[st.list.length - 2], M2 = last(st), P2 = byId(st, L2.def.args[1].s);
   forms = await FORMS();
@@ -362,103 +364,103 @@ await section('A', async () => {
   ok('A7 its row: "Line 2 ∩ the unit circle, where they touch"; the tangent\'s row', info.tangent.row === 'Line 2 ∩ the unit circle, where they touch' && info.tangent.rowL === `tangent to the unit circle at ${nm(M2.id)}, through z₂`, info.tangent);
   e = touchErr(forms[L2.id], M2.p, P2.p);
   ok('A7 the tangent: g / S ≤ 1e-12, P and tp on it', e.g <= 1e-12 && e.inc <= 1e-15, { g: f1(e.g), inc: f1(e.inc) });
-  await clickSel(`.shape[data-id="${M2.id}"] .icon-btn.more`); await settle(250);
+  await clickSel(`.shape[data-id="${M2.id}"] .icon-btn.more`); await quiet();
   info.meetMenu = await menuItems();
   ok('A7 the touching point\'s ⋯ has no Other point', !info.meetMenu.includes('Other point') && info.meetMenu.includes('Make free'), info.meetMenu);
-  await key('Escape'); await settle(150);
+  await key('Escape'); await quiet();
   // 7. Intersect on K and C: one point, exactly T; the hover ring at T: one crossing
   await tool('meet');
-  await move(t0[0] + 1, t0[1] + 1); await settle(150);
+  await move(t0[0] + 1, t0[1] + 1); await quiet();
   info.meetRing = (await CI()).ring;
   ok('A8 Intersect, hover at T: the crossing ring sits exactly at T', info.meetRing && info.meetRing.cls === 'cross' && info.meetRing.z[0] === T1.p[0] && info.meetRing.z[1] === T1.p[1], info.meetRing);
   const kS = await W(2 + Math.cos(2.4), Math.sin(2.4)), cS = await W(Math.cos(-2.2), Math.sin(-2.2));
   const nI = (await ST()).list.length;
-  await click(kS[0] + 1, kS[1]); await settle(100); await click(cS[0] + 1, cS[1]); await settle(350);
+  await click(kS[0] + 1, kS[1]); await quiet(); await click(cS[0] + 1, cS[1]); await quiet();
   st = await ST();
   const MI = last(st);
   info.meet = { n: st.list.length - nI, def: MI.def, p: MI.p, row: await rowD(MI.id) };
   ok('A8 Intersect on K and C: one point, exactly T; "Circle 1 ∩ the unit circle, where they touch"', st.list.length === nI + 1 && MI.def.op === 'meet' && MI.p[0] === T1.p[0] && MI.p[1] === T1.p[1] && info.meet.row === 'Circle 1 ∩ the unit circle, where they touch', info.meet);
-  await key('z', 4); await settle(200);
+  await key('z', 4); await quiet();
   // 8. P inside C: no rings; the tangent's P dragged inside (the reason) and out
   await tool('touch');
-  await click(cb[0] + 2, cb[1] - 2); await settle(100);
+  await click(cb[0] + 2, cb[1] - 2); await quiet();
   const pi = await W(0.3, -0.4);
-  await click(pi[0], pi[1]); await settle(150);
+  await click(pi[0], pi[1]); await quiet();
   d = (await CI()).draft;
   ok('A9 P inside C: no rings', d && d.picks.length === 1 && d.picks[0].role === 'P' && Array.isArray(d.rings) && d.rings.length === 0, d);
-  await key('Escape'); await settle(100);
+  await key('Escape'); await quiet();
   await tool('select');
   const pz = await W(2, 0), pin = await W(0.5, 0);
-  await dragH(pz[0], pz[1], pin[0], pin[1], 10, 16); await settle(300);
+  await dragH(pz[0], pz[1], pin[0], pin[1], 10, 16); await quiet();
   st = await ST();
   info.inside = { und: byId(st, L2.id).cundef, row: await rowD(L2.id), p: byId(st, P2.id).p };
   ok('A9 a tangent\'s P dragged inside: undefined, the reason', info.inside.und && info.inside.und.code === 'inside' && info.inside.row === 'The point is inside the circle, so no line through it touches the circle', info.inside);
   await shot('touch-d1440-light-inside');
-  await dragH(pin[0], pin[1], pz[0], pz[1], 10, 16); await settle(300);
+  await dragH(pin[0], pin[1], pz[0], pz[1], 10, 16); await quiet();
   st = await ST();
   forms = await FORMS();
   ok('A9 dragged out: the line comes back, touching at the meet point', !byId(st, L2.id).cundef && !byId(st, M2.id).cundef && byId(st, M2.id).p[0] === forms[L2.id].tch.tp[0], [byId(st, L2.id).cundef, byId(st, M2.id).p]);
   // 9. refusals: after T a point on C; after P a point off C; the same point twice
   await tool('touch');
-  await click(cb[0] + 2, cb[1] - 2); await settle(100);
-  await click(t0[0] + 2, t0[1] + 2); await settle(100);
+  await click(cb[0] + 2, cb[1] - 2); await quiet();
+  await click(t0[0] + 2, t0[1] + 2); await quiet();
   const mz = await W(M2.p[0], M2.p[1]);
-  await click(mz[0] + 1, mz[1] + 1); await settle(150);
+  await click(mz[0] + 1, mz[1] + 1); await quiet();
   const r1 = await chipWarn();
-  await click(t0[0] + 2, t0[1] + 2); await settle(150);
+  await click(t0[0] + 2, t0[1] + 2); await quiet();
   const r2 = await chipWarn();
   d = (await CI()).draft;
   ok('A10 after T: a point on C is refused; the same point twice is refused; the draft stays', r1 === 'Click a point off the unit circle.' && r2 === 'Touching circle needs distinct points' && d && d.picks.length === 1, [r1, r2, d]);
-  await key('Backspace'); await settle(100);
-  await click(p0[0], p0[1]); await settle(100);
+  await key('Backspace'); await quiet();
+  await click(p0[0], p0[1]); await quiet();
   const ez = await W(-1.5, 1.6);
-  await click(ez[0], ez[1]); await settle(150);
+  await click(ez[0], ez[1]); await quiet();
   const r3 = await chipWarn();
   d = (await CI()).draft;
   ok('A10 after P: a click off C is refused', r3 === 'Click a point on the unit circle.' && d && d.picks.length === 1 && d.picks[0].role === 'P', [r3, d]);
   // 10. Backspace drops the point, then the curve; Esc; the plane menu
-  await key('Backspace'); await settle(100);
+  await key('Backspace'); await quiet();
   d = (await CI()).draft;
   const bs1 = d && d.picks.length === 0 && d.curve1 && d.curve1.s === C1.id;
-  await key('Backspace'); await settle(100);
+  await key('Backspace'); await quiet();
   d = (await CI()).draft;
   ok('A11 Backspace drops the point, then the curve', bs1 && (!d || !d.curve1) && (await chipT()).startsWith('Pick a line or a circle'), [bs1, d]);
-  await click(cb[0] + 2, cb[1] - 2); await settle(100);
-  await key('Escape'); await settle(100);
+  await click(cb[0] + 2, cb[1] - 2); await quiet();
+  await key('Escape'); await quiet();
   ok('A11 Esc cancels the draft, curve included', !(await CI()).draft || !(await CI()).draft.curve1, (await CI()).draft);
   await tool('select');
   const cm = await W(Math.cos(-1.9), Math.sin(-1.9));
-  await clickR(cm[0] + 1, cm[1]); await settle(250);
+  await clickR(cm[0] + 1, cm[1]); await quiet();
   info.planeMenu = await menuItems();
   ok('A11 the plane menu on a circle: no "Touching circle…" or "Perpendicular circle…" (issue #13: the toolbar\'s)', info.planeMenu.length > 0 && !info.planeMenu.some((t) => /^(Touching|Perpendicular) circle…/.test(t)), info.planeMenu);
-  await key('Escape'); await settle(100);
+  await key('Escape'); await quiet();
   // 11. ⋯ Region on K1, Use complement; the tangent's ⋯ has no Region
   await tool('select');
-  await clickSel(`.shape[data-id="${K1.id}"] .icon-btn.more`); await settle(250);
+  await clickSel(`.shape[data-id="${K1.id}"] .icon-btn.more`); await quiet();
   info.rowMenuK = await menuItems();
-  await menuClick('Region'); await settle(300);
+  await menuClick('Region'); await quiet();
   st = await ST();
   info.region = { kind: byId(st, K1.id).kind, fill: byId(st, K1.id).def.fill, comp: byId(st, K1.id).complement, row: await rowD(K1.id) };
   ok('A12 ⋯ Region: the disc; its row', info.region.kind === 'disc' && info.region.fill === 'in' && !info.region.comp && info.region.row === 'the disc through z₁, touching the unit circle at z₀', [info.rowMenuK, info.region]);
-  await clickSel(`.shape[data-id="${K1.id}"] .icon-btn.more`); await settle(250);
-  await menuClick('Use complement'); await settle(300);
+  await clickSel(`.shape[data-id="${K1.id}"] .icon-btn.more`); await quiet();
+  await menuClick('Use complement'); await quiet();
   st = await ST();
   ok('A12 Use complement: the outside', byId(st, K1.id).complement === true && (await rowD(K1.id)) === 'outside the circle through z₁, touching the unit circle at z₀', [byId(st, K1.id), await rowD(K1.id)]);
   await shot('touch-d1440-light-region');
-  await clickSel(`.shape[data-id="${L2.id}"] .icon-btn.more`); await settle(250);
+  await clickSel(`.shape[data-id="${L2.id}"] .icon-btn.more`); await quiet();
   info.rowMenuL = await menuItems();
   ok('A12 a tangent line\'s ⋯ has no Region and no Use complement', !info.rowMenuL.includes('Region') && !info.rowMenuL.includes('Use complement') && info.rowMenuL.includes('Make free'), info.rowMenuL);
-  await key('Escape'); await settle(150);
+  await key('Escape'); await quiet();
   // the Inspector of a point on K1: t from T
   // 12. Delete C: the cascade toast, then Undo
   const nDel = (await ST()).list.length;
   let plan = await ev(`Constr.deletePlan(__cmwP().figure ? JSON.parse(JSON.stringify(__cmwCI({shapes:true}))) : null, ['${C1.id}'])`).catch(() => null);
-  await clickSel(`.shape[data-id="${C1.id}"] .shape-row`); await settle(200);
-  await key('Delete'); await settle(300);
+  await clickSel(`.shape[data-id="${C1.id}"] .shape-row`); await quiet();
+  await key('Delete'); await quiet();
   info.delToast = await toastText();
   st = await ST();
   ok('A13 Delete C: the cascade toast; C, T, K, the tangents and the touching points go', /^Deleted the unit circle and \d+ shapes built on it\.$/.test(info.delToast) && !byId(st, C1.id) && !byId(st, K1.id) && !byId(st, T1.id) && !byId(st, L2.id) && !byId(st, M2.id) && !!byId(st, P1.id), [info.delToast, st.list.map((s) => s.id)]);
-  await clickSel('#toastHost .toast-act'); await settle(300);
+  await clickSel('#toastHost .toast-act'); await quiet();
   st = await ST();
   ok('A13 Undo brings them back', st.list.length === nDel && !!byId(st, K1.id) && !byId(st, K1.id).cundef && !!byId(st, M2.id), st.list.length);
   await grab();
@@ -489,25 +491,25 @@ const shapesIn = (n, ms = 20000) => must(
 
 await section('B', async () => {
   await view(1440, 900, false, false);
-  await load(NS + 'b', SB); await settle(900);
+  await load(NS + 'b', SB); await quiet();
   const snap = (st) => st.list.map((s) => JSON.stringify([s.id, s.kind, s.def, s.c, s.r, s.a, s.b, s.p, s.complement, s.cundef || null]));
   let st = await ST();
   const before = snap(st), fb = JSON.stringify(await FORMS());
   info.Bkinds = st.list.map((s) => s.id + ':' + s.kind + (s.complement ? '/out' : '') + (s.cundef ? '/undef' : ''));
   ok('B the state: a circle, a line, a disc, the outside, two lines and a touching point, all defined', info.Bkinds.join() === 'bc:circle,bt:point,bp:point,bq:point,bk:circle,bl:line,bd:disc,bo:disc/out,bn:line,ba:line,bm:point', info.Bkinds);
-  await nav(`${U}?ns=${NS}b`); await shapesIn(11); await settle(500);
+  await nav(`${U}?ns=${NS}b`); await shapesIn(11); await quiet();
   st = await ST();
   ok('B reload: every shape and every form come back bitwise', before.join('\n') === snap(st).join('\n') && fb === JSON.stringify(await FORMS()), { before, after: snap(st) });
   const payload = await ev(`await Params.encodeLink(__cmwP().figure)`);
   info.linkLen = payload && payload.length;
-  await nav(`${U}?ns=${NS}lk#cmw=${payload}`); await shapesIn(11); await settle(500);
+  await nav(`${U}?ns=${NS}lk#cmw=${payload}`); await shapesIn(11); await quiet();
   st = await ST();
   ok('B a link opens it in a fresh namespace', before.join('\n') === snap(st).join('\n'), snap(st));
   const has162 = fs.existsSync(path.join(DIR, '..', '..', 'dist', 'v162-test.html'));
   if (has162) {
     await nav(`http://localhost:${PORT}/v162-test.html?ns=${NS}old#cmw=${payload}`);
     await shapesIn(7, 15000);
-    await settle(500);
+    await quiet();
     const old = await ev(`__cmwCI({shapes:true}).list.filter((s) => ['bk', 'bl', 'bd', 'bo', 'bn', 'ba', 'bm'].includes(s.id)).map((s) => ({ id: s.id, kind: s.kind, def: s.def || null, c: s.c, r: s.r, a: s.a, b: s.b, p: s.p }))`);
     const ev162 = await ev(`({ freed: __cmwC().freed, events: __cmwC().events })`);
     info.v162 = { old, ev162, toasts: await toasts() };
@@ -528,28 +530,28 @@ await section('C', async () => {
   const esc = (await chipT()).split(' · ').pop();
   info.ruChips = [await chipT()];
   const u = await W(Math.cos(2.2), Math.sin(2.2));
-  await click(u[0] + 2, u[1] - 2); await settle(500);
+  await click(u[0] + 2, u[1] - 2); await quiet();
   info.ruChips.push(await chipT());
   const t0 = await W(1, 0), p0 = await W(2, 1);
-  await click(t0[0] + 3, t0[1]); await settle(500);
+  await click(t0[0] + 3, t0[1]); await quiet();
   info.ruChips.push(await chipT());
   const hz = await W(1, -1.3);
-  await move(hz[0] + 3, hz[1]); await settle(120);
+  await move(hz[0] + 3, hz[1]); await quiet();
   info.ruHint = ((await CI()).ring || {}).chip;
-  await move(p0[0], p0[1]); await settle(120);
+  await move(p0[0], p0[1]); await quiet();
   await shot('touch-d1440-ru-preview');
-  await click(p0[0], p0[1]); await settle(400);
+  await click(p0[0], p0[1]); await quiet();
   let st = await ST();
   const K = last(st);
   info.ruRow = await rowD(K.id);
   // P first: the chip after P, the ring chip
   const p2 = await W(2, 0);
-  await click(p2[0], p2[1]); await settle(500);
+  await click(p2[0], p2[1]); await quiet();
   info.ruChips.push(await chipT());
   const d = (await CI()).draft, up = d.rings.find((r) => r.tp[1] > 0), uz = await W(up.tp[0], up.tp[1]);
-  await move(uz[0] + 4, uz[1] - 3); await settle(120);
+  await move(uz[0] + 4, uz[1] - 3); await quiet();
   info.ruRing = ((await CI()).ring || {}).chip;
-  await click(uz[0] + 4, uz[1] - 3); await settle(400);
+  await click(uz[0] + 4, uz[1] - 3); await quiet();
   st = await ST();
   const M = last(st), L = st.list[st.list.length - 2];
   info.ruRows = { K: info.ruRow, L: await rowD(L.id), M: await rowD(M.id) };
@@ -565,10 +567,10 @@ await section('C', async () => {
   // the reason: the tangent's P dragged inside
   await tool('select');
   const pin = await W(0.5, 0), p2s = await W(2, 0);   // (read again: the plane re-fits when the tool changes)
-  await dragH(p2s[0], p2s[1], pin[0], pin[1], 10, 16); await settle(300);
+  await dragH(p2s[0], p2s[1], pin[0], pin[1], 10, 16); await quiet();
   info.ruReason = await rowD(L.id);
   ok('C RU reason (inside)', info.ruReason === 'Точка внутри окружности, поэтому ни одна прямая через неё не касается окружности', info.ruReason);
-  await key('z', 4); await settle(300);
+  await key('z', 4); await quiet();
   const capRu = await carriedCap();
   info.capRu = capRu;
   ok('C RU caption: «окружности, проходящей через … и касающейся окружности … в точке …»', /окружности, проходящей через .+ и[ ~]касающейся окружности .+ в[ ~]точке/.test(capRu || ''), capRu);
@@ -580,22 +582,22 @@ await section('C', async () => {
 await section('D', async () => {
   // dark at 1440; 1024 and 768; the phone
   await view(1440, 900, true, false);
-  await load(NS + 'dk', SA); await settle(900);
+  await load(NS + 'dk', SA); await quiet();
   await tool('touch');
   const u = await W(Math.cos(2.2), Math.sin(2.2));
-  await click(u[0] + 2, u[1] - 2); await settle(100);
+  await click(u[0] + 2, u[1] - 2); await quiet();
   const t0 = await W(1, 0), p0 = await W(2, 1);
-  await click(t0[0] + 3, t0[1]); await settle(80); await move(p0[0], p0[1]); await settle(120);
+  await click(t0[0] + 3, t0[1]); await quiet(); await move(p0[0], p0[1]); await quiet();
   await shot('touch-d1440-dark-preview');
-  await click(p0[0], p0[1]); await settle(400);
+  await click(p0[0], p0[1]); await quiet();
   const p2 = await W(2, 0);
-  await click(p2[0], p2[1]); await settle(120);
+  await click(p2[0], p2[1]); await quiet();
   await leaveAll();
   await shot('touch-d1440-dark-rings');
-  await key('Escape'); await settle(100);
+  await key('Escape'); await quiet();
   info.darkBg = await ev(`getComputedStyle(document.body).backgroundColor`);
   for (const [w, h] of [[1024, 768], [768, 1024]]) {
-    await view(w, h, false, false); await settle(900);
+    await view(w, h, false, false); await quiet(`innerWidth === ${w} && innerHeight === ${h}`);
     const r = await ev(`(() => { const rail = document.querySelector('#railTools'); const grid = document.querySelector('#constructTools'); const vis = (e) => !!e && !!e.offsetParent;
       const out = { rail: vis(rail), grid: vis(grid) };
       if (vis(rail)) { const box = rail.closest('.panel') || rail.parentElement; out.over = box.scrollHeight > box.clientHeight + 1; out.tight1 = rail.classList.contains('cm-tight1'); out.tight2 = rail.classList.contains('cm-tight2'); out.tight3 = rail.parentElement.classList.contains('cm-tight3'); out.perp = vis(rail.querySelector('[data-tool="perp"]')); out.touch = vis(rail.querySelector('[data-tool="touch"]')); out.gridHidden = !vis(rail.querySelector('[data-tool="cgrid"]')) && !vis(rail.querySelector('[data-tool="pgrid"]')); }
@@ -607,73 +609,74 @@ await section('D', async () => {
     await shot(`touch-t${w}`);
   }
   // the phone
+  // (a touch's press lasts `ms`: the finger's contact time, which the page's tap and long-press rules read, so it is waited out, not waited for)
   const touch = async (x, y, ms = 60) => { await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] }); await sleep(ms); await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
   const ua0 = await ev('navigator.userAgent');
   await send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Mobile Safari/537.36' });
   await view(390, 844, false, true);
   const SP = { shapes: [{ id: 'pc', kind: 'circle', c: [0, 0], r: 1, ci: 0, visible: true }, { id: 'pt', kind: 'point', p: [0, 1], t: 0.25, ci: 1, visible: true, def: { op: 'glider', args: [{ s: 'pc', part: 0 }] } }, { id: 'pp', kind: 'point', p: [1.6, -0.4], ci: 1, visible: true }], steps: [{ type: 'recip', params: {}, on: true }], srcView: { cx: 0.2, cy: 0, s: 70 }, snap: true, nextId: 50 };
-  await load(NS + 'ph', SP); await settle(1200);
+  await load(NS + 'ph', SP); await quiet();
   const more = await center('#toolMore > summary');
-  await touch(more[0], more[1]); await settle(500);
-  await ev(`Phone.tab('construct')`); await settle(200);   // (the Construct tools are on their own tab of the Tools sheet)
+  await touch(more[0], more[1]); await quiet(`!!document.querySelector('.ph-sheet')`);
+  await ev(`Phone.tab('construct')`); await quiet(`!!document.querySelector('.ph-tiles[data-tab="construct"] > .ph-tile')`);   // (the Construct tools are on their own tab of the Tools sheet)
   info.phTiles = await ev(`[...document.querySelectorAll('.ph-tiles[data-tab="construct"] > .ph-tile')].map((e) => e.dataset.tool)`);
   ok('D phone: More has the Construct tab with its six tiles', (info.phTiles || []).join().includes('circle3,meet,midpoint,bisector,perp,touch'), info.phTiles);
   info.phTile = await ev(`(() => { const t = document.querySelector('.ph-tiles .ph-tile[data-tool="touch"]'); const s = t && (t.querySelector('.ph-tl') || t.querySelector('span')); if (!s) return null; const lh = parseFloat(getComputedStyle(s).lineHeight) || 12; return { text: s.textContent, sw: s.scrollWidth, w: s.clientWidth, h: s.getBoundingClientRect().height, lh }; })()`);
   ok('D phone: the tile label fits', info.phTile && info.phTile.sw <= info.phTile.w + 1 && info.phTile.h <= 2 * info.phTile.lh + 1, info.phTile);
   await shot('touch-p390-more');
   const tp = await center('.ph-tiles .ph-tile[data-tool="touch"]');
-  await touch(tp[0], tp[1]); await settle(600);
+  await touch(tp[0], tp[1]); await quiet();
   ok('D phone: the tile closes the sheet and selects the tool', (await ev('__cmwCI({shapes:true}).tool')) === 'touch' && (await ev(`!document.querySelector('.ph-sheet') || document.querySelector('.ph-sheet').hidden || !document.querySelector('.ph-sb[data-k="tools"]:not([hidden])')`)), await ev('__cmwCI({shapes:true}).tool'));
   // the curve (a tap 8 px off), T = the glider pt (on C): the hint drawn without hover; a tap 8 px off the hint
   const cp = await W(Math.cos(-2.4), Math.sin(-2.4));
-  await touch(cp[0] - 8 * Math.cos(-2.4), cp[1] + 8 * Math.sin(-2.4)); await settle(250);
+  await touch(cp[0] - 8 * Math.cos(-2.4), cp[1] + 8 * Math.sin(-2.4)); await quiet();
   let d = (await CI()).draft;
   ok('D phone: a tap 8 px off the circle picks it', d && d.curve1 && d.curve1.s === 'pc', d);
   const ptz = await W(0, 1);
-  await touch(ptz[0] + 6, ptz[1] + 5); await settle(250);
+  await touch(ptz[0] + 6, ptz[1] + 5); await quiet();
   d = (await CI()).draft;
   ok('D phone: the glider is T; the hint exists', d && d.picks.length === 1 && d.picks[0].role === 'T' && d.picks[0].ref.s === 'pt' && d.hint && d.hint.A === 0, d);
   info.phChip = await ev(`(document.querySelector('#draftChipL .cm-chip') || {}).textContent`);
   ok('D phone chip: the tile text, no Esc, a ×', /^Pick a point off Circle 1, or the dashed tangent · 2 of 2 · Touching/.test(info.phChip || '') && !/Esc/.test(info.phChip) && !!(await ev(`document.querySelector('#draftChipL .cm-x')`)), info.phChip);
   await shot('touch-p390-hint');
   const hz = await W(-1.6, 1);
-  await touch(hz[0], hz[1] + 8); await settle(400);
+  await touch(hz[0], hz[1] + 8); await quiet();
   let st = await ST();
   ok('D phone: a tap 8 px off the hint gives the tangent at T', last(st).def && last(st).def.op === 'touch' && last(st).def.args[2].inf === 1 && last(st).kind === 'line', last(st).def);
   // P = pp (outside): the rings drawn without hover; a tap 18 px off the upper ring
   const ppz = await W(1.6, -0.4);
-  await touch(ppz[0] + 5, ppz[1] - 5); await settle(250);
+  await touch(ppz[0] + 5, ppz[1] - 5); await quiet();
   d = (await CI()).draft;
   ok('D phone: P = pp, two rings', d && d.picks.length === 1 && d.picks[0].role === 'P' && d.rings && d.rings.length === 2, d);
   await shot('touch-p390-rings');
   const up = d.rings.find((r) => r.tp[1] > 0) || d.rings[0], uz = await W(up.tp[0], up.tp[1]);
-  await touch(uz[0] + 13, uz[1] - 12); await settle(400);
+  await touch(uz[0] + 13, uz[1] - 12); await quiet();
   st = await ST();
   ok('D phone: a tap 18 px off a ring gives the tangent and its touching point', st.list[st.list.length - 2].def && st.list[st.list.length - 2].def.op === 'tangent' && last(st).def.op === 'meet' && last(st).p[0] === up.tp[0] && last(st).p[1] === up.tp[1], [st.list[st.list.length - 2].def, last(st).p, up.tp]);
   await shot('touch-p390-made');
   const x = await center('#draftChipL .cm-x');
-  if (x) { await touch(x[0], x[1]); await settle(250); }
+  if (x) { await touch(x[0], x[1]); await quiet(); }
   ok('D phone: the chip\'s × cancels and leaves the tool', !!x && !((await CI()).draft || {}).curve1 && (await ev('__cmwCI({shapes:true}).tool')) === 'select', [x, (await CI()).draft]);
   // Russian sheet
   await nav(`${U}?ns=${NS}ph&lang=ru`);
   const more2 = await center('#toolMore > summary');
-  await touch(more2[0], more2[1]); await settle(500);
-  await ev(`Phone.tab('construct')`); await settle(200);
+  await touch(more2[0], more2[1]); await quiet(`!!document.querySelector('.ph-sheet')`);
+  await ev(`Phone.tab('construct')`); await quiet(`!!document.querySelector('.ph-tiles[data-tab="construct"] > .ph-tile')`);
   info.phTileRu = await ev(`(() => { const t = document.querySelector('.ph-tiles .ph-tile[data-tool="touch"]'); const s = t && (t.querySelector('.ph-tl') || t.querySelector('span')); if (!s) return null; const lh = parseFloat(getComputedStyle(s).lineHeight) || 12; return { text: s.textContent, sw: s.scrollWidth, w: s.clientWidth, h: s.getBoundingClientRect().height, lh }; })()`);
   ok('D phone RU: «Касание» fits', info.phTileRu && info.phTileRu.text === 'Касание' && info.phTileRu.sw <= info.phTileRu.w + 1 && info.phTileRu.h <= 2 * info.phTileRu.lh + 1, info.phTileRu);
   await shot('touch-p390-more-ru');
   // (the Russian sheet is taller: its sixth tile starts below the fold until the sheet scrolls)
-  await ev(`(document.querySelector('.ph-tiles .ph-tile[data-tool="touch"]') || { scrollIntoView() {} }).scrollIntoView({ block: 'center' })`); await settle(300);
+  await ev(`(document.querySelector('.ph-tiles .ph-tile[data-tool="touch"]') || { scrollIntoView() {} }).scrollIntoView({ block: 'center' })`); await quiet();
   const tp2 = await center('.ph-tiles .ph-tile[data-tool="touch"]');
-  await touch(tp2[0], tp2[1]); await settle(600);
-  await touch(cp[0] - 8 * Math.cos(-2.4), cp[1] + 8 * Math.sin(-2.4)); await settle(250);
-  await touch(ppz[0] + 5, ppz[1] - 5); await settle(250);
+  await touch(tp2[0], tp2[1]); await quiet();
+  await touch(cp[0] - 8 * Math.cos(-2.4), cp[1] + 8 * Math.sin(-2.4)); await quiet();
+  await touch(ppz[0] + 5, ppz[1] - 5); await quiet();
   info.phChipRu = await ev(`(document.querySelector('#draftChipL .cm-chip') || {}).textContent`);
   ok('D phone RU chip after P', /^Выберите точку касания \(на кривой: Окружность 1\) или кольцо для касательной · 2 из 2 · Касание/.test(info.phChipRu || ''), info.phChipRu);
-  await view(390, 844, true, true); await settle(600);
+  await view(390, 844, true, true); await quiet(`innerWidth === 390 && matchMedia('(prefers-color-scheme: dark)').matches`);
   await shot('touch-p390-rings-ru-dark');
   await send('Emulation.setUserAgentOverride', { userAgent: ua0 });
-  await view(1440, 900, false, false); await settle(300);
+  await view(1440, 900, false, false); await quiet('innerWidth === 1440');
   await grab();
 });
 
@@ -681,7 +684,7 @@ await section('E', async () => {
   // the six captions, EN and RU (SB: K, the line case, the disc, the outside, the tangent at T, the tangent from P)
   await view(1440, 900, false, false);
   const cap = () => carriedCap();
-  await load(NS + 'e1', SB); await settle(900);
+  await load(NS + 'e1', SB); await quiet();
   info.capEn = await cap();
   const en = info.capEn || '';
   ok('E EN: the circle through {b} touching {c} at {a}', /the circle through \$?z_\{1\}\$? touching the circle .+ at \$?z_\{0\}/.test(en), en);
@@ -725,20 +728,21 @@ await section('F', async () => {
       const r = { work_p95: q(__frw, 0.95), work_max: q(__frw, 1), delta_p50: q(__frd, 0.5), delta_p95: q(__frd, 0.95), move_p95: q(__pm, 0.95), n: (__frd || []).length };
       window.__frw = null; window.__frd = null; window.__pm = null; return r; })()`);
   const perfOf = async (what, k) => {
-    await load(NS + 'pf' + what + k, scene(k)); await settle(1500);
+    await load(NS + 'pf' + what + k, scene(k)); await quiet();
     await tool('select');
     await instrument();
     if (what === 'T') {
       const c0 = await W(0, 0), sc = (await W(1, 0))[0] - c0[0], a0 = 0.05 * 2 * Math.PI, p0 = await W(Math.cos(a0), Math.sin(a0));
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p0[0], y: p0[1] });
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: p0[0], y: p0[1], button: 'left', buttons: 1, clickCount: 1 });
+    // (the drag's pacing: 45 moves 16 ms apart, a hand's rate, which is what the frame-time measure is of)
       for (let i = 1; i <= 45; i++) { const a = a0 + 1.6 * i / 45; await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: c0[0] + sc * Math.cos(a), y: c0[1] - sc * Math.sin(a), button: 'left', buttons: 1 }); await sleep(16); }
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: c0[0], y: c0[1], button: 'left', buttons: 0, clickCount: 1 });
     } else {
       const p = await W(2.2, 1.6);
       await dragH(p[0], p[1], p[0] - 30, p[1] - 90, 45, 16);
     }
-    await settle(200);
+    await quiet();
     const r = await collect();
     const st = await ST(), fm = await FORMS();
     const T = byId(st, 'T').p, P = byId(st, 'P').p;
@@ -768,24 +772,26 @@ await section('F', async () => {
   await shot('touch-perf');
   // the draft: the hint (after T) and the rings (after P) while hovering, 20 shapes on the page
   const hov = async (k) => {
-    await load(NS + 'hv' + k, scene('h' + k)); await settle(1500);
+    await load(NS + 'hv' + k, scene('h' + k)); await quiet();
     await tool('touch');
     const cs = await W(Math.cos(-2.4), Math.sin(-2.4));
-    await click(cs[0] + 1, cs[1]); await settle(100);
+    await click(cs[0] + 1, cs[1]); await quiet();
     const tz = await W(...(await ST()).list.find((s) => s.id === 'T').p);
-    await click(tz[0] + 1, tz[1] + 1); await settle(100);
+    await click(tz[0] + 1, tz[1] + 1); await quiet();
     await instrument();
     const a = await W(1.2, -1.5);
+    // (the pointer moves 16 ms apart, a hand's rate: the hover ring is read after the moves, not the page's reply to each)
     for (let i = 0; i < 40; i++) { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: a[0] + 3 * i, y: a[1] - 4 * i }); await sleep(16); }
     const rh = await collect();
-    await key('Backspace'); await settle(80);
+    await key('Backspace'); await quiet();
     const pz = await W(2.2, 1.6);
-    await click(pz[0], pz[1]); await settle(100);
+    await click(pz[0], pz[1]); await quiet();
     const rings = ((await CI()).draft || {}).rings;
     await instrument();
+    // (the pointer moves 16 ms apart, a hand's rate)
     for (let i = 0; i < 40; i++) { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: a[0] - 3 * i, y: a[1] - 5 * i }); await sleep(16); }
     const rr = await collect();
-    await key('Escape'); await settle(80);
+    await key('Escape'); await quiet();
     return { hint: rh, rings: rr, nRings: rings && rings.length };
   };
   const h1 = await hov(1), h2 = await hov(2);
@@ -803,7 +809,7 @@ await section('G', async () => {
     NS + 'g0',
     { shapes: [], steps: [{ type: 'recip', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 80 }, nextId: 50 }
   );
-  await settle(600);
+  await quiet();
   // (the steps view's last plane holds the circle)
   const SG = {
     shapes: [
@@ -813,12 +819,12 @@ await section('G', async () => {
     steps: [{ type: 'zp', params: { a: '1', zeros: '1.5-1i', poles: '' }, on: true }],
     srcView: { cx: 0, cy: 0, s: 80 }, nextId: 50,
   };
-  await load(NS + 'g', SG); await settle(900);
+  await load(NS + 'g', SG); await quiet();
   await W(0, 0, 'R');
   // (the steps view goes to Y's plane before the tool opens: moving to it afterwards would drop the pick)
   await tool('touch');
   const tcs = await W(1.1 * Math.cos(3.6), 0.3 + 1.1 * Math.sin(3.6), 'R');
-  await click(tcs[0] + 1, tcs[1]); await settle(120);
+  await click(tcs[0] + 1, tcs[1]); await quiet();
   let d = (await CI()).draft;
   ok(
     'G Y: the target circle is picked as the curve',
@@ -827,12 +833,12 @@ await section('G', async () => {
   );
   const w0 = [-1 - 1.5, -1.5 + 1];   // f₁(z) = z − 1.5 + i
   const y0 = await W(w0[0], w0[1], 'R');
-  await click(y0[0] + 2, y0[1] + 2); await settle(100);
+  await click(y0[0] + 2, y0[1] + 2); await quiet();
   d = (await CI()).draft;
   const tt = await W(1.1 * Math.cos(-0.6), 0.3 + 1.1 * Math.sin(-0.6), 'R');
-  await move(tt[0] + 1, tt[1]); await settle(120);
+  await move(tt[0] + 1, tt[1]); await quiet();
   await shot('touch-d1440-y-preview');
-  await click(tt[0] + 1, tt[1]); await settle(350);
+  await click(tt[0] + 1, tt[1]); await quiet();
   const st = await ST(), fm = await FORMS();
   const K = last(st), T = st.list.find((s) => s.id === K.def.args[1].s);
   info.yK = { def: K.def, d, row: await rowD(K.id) };
