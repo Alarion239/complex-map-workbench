@@ -9,6 +9,9 @@
   // and all. A premultiplied blend moves a channel by at most 255 times its alpha in levels, and copies that overlap
   // switch off together, so n of them under 1 / (510 n) move a pixel by under half a level
   const copyAlphaMin = (n) => 1 / (510 * Math.max(1, n));
+  // (#3263 prototype) under this alpha the fading copies are drawn without their depth pass: where copies overlap, the
+  // first drawn blends instead of the nearest, a channel off by at most 255 alpha levels
+  const COPY_DEPTH_ALPHA = 2 / 255;
   // the columns of a far patch (polar [x, y, r0, r1] of N points a side, CARRY_Z: column i at the angle -2 pi i / (N - 1)
   // about (x, y), or at wallTheta's angle on a ring with walls, polar.walls) that the ray from 0 at angle deg (degrees)
   // crosses in the ring r0 to r1, SEAM_COLS more on each side: [first, last] of its N - 1 cells' columns (first > last

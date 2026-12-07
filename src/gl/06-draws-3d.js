@@ -1179,8 +1179,11 @@
           const Pz = dbg.copyDepthFull ? null : getProg('landCarryZ', cur, true);
           const kz = Pz ? kitOf(Pz) : kit;
           info.copyDepth = Pz ? 'landCarryZ' : 'landCarry';
+          const a0 = dbg.copyDepthAlpha != null ? dbg.copyDepthAlpha : COPY_DEPTH_ALPHA;
+          const shallow = fading.every(([cp]) => alphaOf(cp) < a0);
+          if (shallow) info.copyDepth = 'none';
           fadeCopies = () => {
-            for (const [cp, i] of fading) drawCopy(cp, i, 'depth', kz);
+            if (!shallow) for (const [cp, i] of fading) drawCopy(cp, i, 'depth', kz);
             gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
             gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
             gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
