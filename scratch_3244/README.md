@@ -8,3 +8,4 @@ Legs (CDP kit command files, copy one to test/zz_NAME_cmd.js and run `node ci/br
 - speck.json, speck2.json: the speck pixel lists (desk x4) the legs use.
 - lyrdump.patch: the layer-read patch alone.
 The definition of a speck: a pixel more than 12 levels off the exact frame in some channel, whose exact 3 x 3 varies by under 14 in each channel.
+- speck_probe14_template.js (13: the same with alpha only): per-composite log (window.__compLog, written in carryLayers after each composite while window.__probeXY is set): n, m, w, the frame under and after, and each layer's texel at the probe pixels.

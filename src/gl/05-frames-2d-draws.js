@@ -637,6 +637,7 @@
     gl.bindVertexArray(empty());
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
+    if (window.__probeXY) { const b = new Uint8Array(4); (window.__compLog || (window.__compLog = [])).push({ n, m, w, under: window.__underVals, after: window.__probeXY.map(([x, y]) => { gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); return [b[0], b[1], b[2], b[3]]; }), l0: (() => { const out = window.__probeXY.map(() => []); gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo); for (let j = 0; j < n; j++) { gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T.col, 0, j); window.__probeXY.forEach(([x, y], q) => { const bb = new Uint8Array(4); gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, bb); out[q].push([bb[0], bb[1], bb[2], bb[3]]); }); } gl.bindFramebuffer(gl.FRAMEBUFFER, null); return out; })() }); }
     return true;
   }
   // the chain's cut kinds (a deformation map's carried colour draws a fill for a path cut the sheets continue, clipped
