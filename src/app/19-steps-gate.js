@@ -7,7 +7,7 @@
   // the button again or Cancel cancels; nothing starts afterwards. The carried colour's scratch is kept while the wait lasts (the
   // wait is not a rest: GLR.carryHold), its keep time counting from the moment the wait ends
   const SV_GATE_POLL_MS = 100, SV_GATE_HANG_MS = 10000, SV_GATE_SHOW_MS = 300;
-  // the ring's fill while the gauge has no total yet
+  // the length, as a share of the ring, of the segment that turns round it while the gauge has no total yet (its unknown mode)
   const SV_GATE_UNKNOWN_FILL = 0.25;
   // the ring's share for what svReady counts but the frames drawn ahead, while a wait has them to make too: a half, as
   // neither part's time is known before it starts (the programs' links and the frames' cost vary by machine and chain),
@@ -140,9 +140,10 @@
   // icon a cross in a ring that fills by its gauge (w.gauge, else the gate's), named Cancel and described "Preparing
   // the glide… 40 %", the largest share measured (w.said) in whole steps of SV_WAIT_SAY_STEP: the ring's progress for
   // a screen reader, read when the control has the focus or is asked for (a description, so a change of it is not
-  // announced; the live region says "Preparing the glide…" once). While the gauge is unknown (null) the ring keeps the
-  // arc it had (SV_GATE_UNKNOWN_FILL before any), shows the rest of it as unknown (data-wait "unknown": a segment
-  // sweeping round it, desk.css) and the control is described "Preparing the glide…" alone. w: {btn, keep, fill, said,
+  // announced; the live region says "Preparing the glide…" once). While the gauge is unknown (null) the ring is in its
+  // unknown mode (data-wait "unknown": a segment of SV_GATE_UNKNOWN_FILL of the ring turns round its track, the filled arc
+  // fades out, desk.css), whatever w.fill holds, which is the largest share measured and drives the busy look only, and the
+  // control is described "Preparing the glide…" alone. w: {btn, keep, fill, said,
   // gauge?, hung?} and, for the gate's, M and aheadFrom (svGateFill); kept so svWaitRestore gives the control back as
   // it was
   function svWaitLook(w) {
@@ -155,9 +156,9 @@
     B.toggleAttribute('aria-busy', true);
     const v = w.gauge ? w.gauge() : svGateFill(w);
     B.dataset.wait = w.hung ? 'hung' : v == null ? 'unknown' : 'busy';
-    w.fill = Math.max(w.fill || 0, v == null ? SV_GATE_UNKNOWN_FILL : v);
-    if (v != null) w.said = Math.max(w.said || 0, v);
-    B.style.setProperty('--wait', String(w.fill));
+    if (v != null) { w.fill = Math.max(w.fill || 0, v); w.said = Math.max(w.said || 0, v); }
+    B.style.setProperty('--wait', String(w.fill || 0));
+    B.style.setProperty('--sv-unknown', String(SV_GATE_UNKNOWN_FILL));
     B.removeAttribute('aria-pressed');
     B.setAttribute('aria-label', $t('Cancel'));
     const p = Math.round(100 * SV_WAIT_SAY_STEP * Math.floor((w.said || 0) / SV_WAIT_SAY_STEP + 1e-9));
@@ -173,6 +174,7 @@
     B.toggleAttribute('aria-busy', false);
     delete B.dataset.wait;
     B.style.removeProperty('--wait');
+    B.style.removeProperty('--sv-unknown');
     if (B === (SV.els && SV.els.play)) { delete B.dataset.on; svPlaySync(); }
   }
   // whether button B shows the wait look: the Play gate's (once shown) or a hold's
