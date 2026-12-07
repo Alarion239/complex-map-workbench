@@ -414,26 +414,32 @@
   let peelRes = false;   // carryLayers' own resolve pass is being drawn (resMin): the draws' shares apply to it as to the layers
   // (the frames carryLayers composited and the last one's layers; the tests read them: carryLayerFrames, carryLayerState)
   let layerFrames = 0, layerN = 0;
-  // a moving frame's layers (carryLayers' moving): those whose weight can reach PEEL_STEP levels rather than 1, the
-  // fronts past them left to the farthest drawn (at opacity 0.85, 2 layers, not 3: the third's at most 0.15² of the pixel,
-  // 5.7 levels). The frames at rest after one fade the layers it left out in over PEEL_FADE_MS from 0, so the first is
-  // the moving frame's picture (peelCut: the last layered frame left some out; peelFadeT: when the fade began, 0 none).
+  // a moving frame's layers (carryLayers' moving): those whose weight can reach PEEL_MOVE levels, the fronts past them
+  // left to the farthest drawn (at opacity 0.85, 1 layer: the second's at most 0.15 of the pixel, 38 levels; one layer is
+  // the first layer the frame at rest peels, composited opaque, in the order the resolve gives where sheets tie). The first
+  // moving frame after one that showed more layers fades the next layer out over PEEL_FADE_MS (peelOutT: when that fade
+  // began, 0 none), so the press does not pop; the frames at rest after one fade the layers it left out in over
+  // PEEL_FADE_MS from 0, so the first is the moving frame's picture (peelCut: the last layered frame left some out;
+  // peelFadeT: when the fade began, 0 none).
   // Only the caller that says whether its frame moves (the steps view's) keeps this state, by the app's frames
   // (carryPeelFrames, once before each draw of the left pane): a frame after one that drew no such layers ends the cut
-  // and the fade (peelFrame: the frames counted; peelKeptAt: the last that drew them), so neither outlives the glide's
+  // and the fades (peelFrame: the frames counted; peelKeptAt: the last that drew them), so none outlives the glide's
   // frames, while a frame's own later begins (its half-resolution layer, outlines) leave them be.
-  // peelMoving and peelFadeMs, a test hook's (carryPeelMoving; undefined keeps either): true peels every frame as a
-  // moving one, false none, null as it moves; the fade's ms (null: PEEL_FADE_MS)
-  const PEEL_STEP = 6, PEEL_FADE_MS = 200;
-  let peelMoving = null, peelFadeMs = PEEL_FADE_MS, peelCut = false, peelFadeT = 0, peelFrame = 0, peelKeptAt = -1;
-  function carryPeelMoving(on, fadeMs) {
+  // peelMoving, peelFadeMs and peelClock, a test hook's (carryPeelMoving; undefined keeps each): true peels every frame
+  // as a moving one, false none, null as it moves; the fades' ms (null: PEEL_FADE_MS); a fixed clock's ms a frame (the
+  // glide's, __cmwSteps({ clock })), which the fades then advance by at each frame (peelNow), 0: by time
+  const PEEL_MOVE = 40, PEEL_FADE_MS = 200;
+  let peelMoving = null, peelFadeMs = PEEL_FADE_MS, peelCut = false, peelFadeT = 0, peelOutT = 0, peelFrame = 0, peelKeptAt = -1;
+  let peelClock = 0, peelNow = 1;
+  function carryPeelMoving(on, fadeMs, clock) {
     if (on !== undefined) peelMoving = on == null ? null : !!on;
     if (fadeMs !== undefined) peelFadeMs = fadeMs == null ? PEEL_FADE_MS : fadeMs;
+    if (clock !== undefined) peelClock = clock > 0 ? clock : 0;
   }
-  // the last layered frame's layers (n) and whether those a moving frame left out are still fading in (fading: the caller
+  // the last layered frame's layers (n: 1 for the front layer alone) and whether a fade is under way (fading: the caller
   // asks for another frame)
-  const carryLayerState = () => ({ n: layerN, fading: peelFadeT > 0 });
-  function carryPeelFrames() { peelFrame++; if (peelKeptAt < peelFrame - 1) { peelCut = false; peelFadeT = 0; } }
+  const carryLayerState = () => ({ n: layerN, fading: peelFadeT > 0 || peelOutT > 0 });
+  function carryPeelFrames() { peelFrame++; peelNow += peelClock; if (peelKeptAt < peelFrame - 1) { peelCut = false; peelFadeT = peelOutT = 0; } }
   let resOn = 0, resBand = 0, resOrd = 0, resKeep = [0, 0];   // carryResolve's pass (1, 2; 0 outside it), its band in units of the key's s, the rotation's order its last frame tested the orbit of (0: none; the tests read it: carryResolveOrd), and a glide's keep band and orbit tolerance ([0, 0]: none)
   let kposBad = false;   // the source points' float target cannot be drawn into here: the resolve ties by the band alone
   // EXT_color_buffer_half_float: the source points' target is RG16F where RG32F cannot be drawn into. Asked for there
@@ -585,22 +591,28 @@
     if (!ok || peelBad || peelOn || resOn) return null;
     let n = Math.min(PEEL_MAX, invK(alpha));
     if (n < 2) return null;
-    // (m: the layers a moving frame peels, at least 2, as the frame at rest's peelSeen clamp has it, so that m < n cuts
-    // a layer a moving frame does peel; the rest faded in after one: weight w, 0 to 1)
-    const m = Math.max(2, Math.min(n, invK(alpha, PEEL_STEP))), t = performance.now();
+    // (m: the layers a moving frame shows; the composite is mix(comp(m), comp(n), w), w 0 to 1: the layers past m faded
+    // in at rest, or layer m + 1 faded out at the press)
+    const m = Math.min(n, invK(alpha, PEEL_MOVE)), t = peelClock ? peelNow : performance.now();
     let w = 1;
     if (moving !== null) {
       const mov = peelMoving ?? moving;
       peelKeptAt = peelFrame;
-      if (mov) { peelCut = m < n; n = m; peelFadeT = 0; } else if (peelCut) { peelCut = false; peelFadeT = t; }
-      w = mov || !peelFadeT ? 1 : Math.min(1, (t - peelFadeT) / peelFadeMs);
-      if (w >= 1) peelFadeT = 0;
+      if (mov && m < n) {
+        if (!peelCut) peelOutT = t;
+        peelCut = true; peelFadeT = 0;
+        w = peelOutT && peelFadeMs > 0 ? 1 - (t - peelOutT) / peelFadeMs : 0;
+        if (w <= 0) { w = 0; peelOutT = 0; }
+        n = w > 0 ? m + 1 : m;
+      } else if (!mov && peelCut) { peelCut = false; peelFadeT = t; peelOutT = 0; }
+      if (!mov) w = !peelFadeT ? 1 : Math.min(1, (t - peelFadeT) / peelFadeMs);
+      if (!mov && w >= 1) peelFadeT = 0;
     }
     if (peelQ && peelQ.every((q) => gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE))) {
       peelSeen = peelQ.reduce((m, q, j) => (gl.getQueryParameter(q, gl.QUERY_RESULT) ? j + 1 : m), 0);
       peelQ.forEach((q) => gl.deleteQuery(q)); peelQ = null;
     }
-    if (peelSeen) n = Math.max(2, Math.min(n, peelSeen + 1));
+    if (peelSeen && n > 1) n = Math.max(2, Math.min(n, peelSeen + 1));
     const Q = noCompile ? programLinked('carryLayers') : program('carryLayers'), T = Q ? peelTarget(n) : null;
     if (!T) return null;
     let done = true, nq = null;

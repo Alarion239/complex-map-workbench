@@ -1,27 +1,30 @@
-// steps_glide_peel: a moving frame's layers (#2982). Below opacity 1 the carried colour is peeled in layers, front to
-// back, the farthest drawn composited opaque (GLR.carryLayers). A moving frame peels those whose weight can reach 6
-// levels (PEEL_STEP), at opacity 0.85 2 rather than 3; a frame at rest, parked mid-glide included, peels 3, the third
-// faded in from 0. Here the frame parked at u is drawn with a moving frame's layers (__cmwSteps({ peelMoving: true }))
-// and with its own, at x1, x4 and x1/4, Everywhere, the carried meshes' path, opacity 0.85, for z³ and Γ:
-// - the moving frame peels 2 layers, the frame at rest 3;
-// - no pixel more than 6 levels apart (the third layer's share is at most 0.15² of the pixel, 5.7 levels), and no new
-//   edge: where the frame at rest is smooth about both of two neighbouring pixels (their steps to their neighbours at
-//   most 6 levels), their differences more than 6 levels apart only in runs at most EDGE_RUN CSS px long (pairs within 2
-//   px of each other one run: an edge is a run along a line, and such pairs lie in dots where the third sheet's jagged
-//   boundary flips the difference's sign from pixel to pixel), and never more than twice 6. Beside the picture's own
-//   steps they reach about 11: at Γ's poles, where the colour wheel turns within a pixel or two, and along its sheets'
-//   folds;
-// - the switch: with the fade held at its start (peelFade), the first frames at rest are the moving frame's picture;
+// steps_glide_peel: a moving frame's layers (#2982, #3198). Below opacity 1 the carried colour is peeled in layers, front
+// to back, the farthest drawn composited opaque (GLR.carryLayers). A moving frame peels those whose weight can reach 40
+// levels (PEEL_MOVE), at opacity 0.85 1, the front layer alone composited opaque; a frame at rest, parked mid-glide
+// included, peels 3. The first moving frame after a frame at rest fades the second layer out over PEEL_FADE_MS, and the
+// first frame at rest after a moving one fades the layers it left out in. Here the frame parked at u is drawn with a
+// moving frame's layers (__cmwSteps({ peelMoving: true })) and with its own, at x1, x4 and x1/4, Everywhere, the carried
+// meshes' path, opacity 0.85, for z³ and Γ:
+// - the moving frame peels 1 layer, the frame at rest 3;
+// - no pixel more than CUT levels apart (the second layer's share is at most 0.15 of the pixel, 38.25 levels), and no
+//   new edge: where the frame at rest is smooth about both of two neighbouring pixels (their steps to their neighbours
+//   at most 6 levels), the moving frame's own steps past OWN (6 / 0.85: the picture's own steps, which the frame at rest
+//   shows at 0.85 of the front layer's) only in runs at most EDGE_RUN CSS px long (pairs within 2 px of each other one
+//   run), and never past twice 6;
+// - the press: with the fade held at its start (peelFade), the first moving frame peels 2 layers and is the frame at
+//   rest's picture to 6 levels (the third layer's share is at most 0.15² of the pixel, 5.7 levels), and fades;
+// - the switch: with the fade held at its start, the first frames at rest are the moving frame's picture;
 // - a glide under way at half resolution (half: true), each frame begun on again after its layers, parked: the frame
-//   at rest fades the cut layer in;
-// - at opacity 0.98, where a moving frame's layers to 6 levels are 1 and it peels the fewest, 2, as at rest: the frames
-//   the same, and nothing faded in at the switch.
+//   at rest fades the cut layers in;
+// - at opacity 0.98, where the frame at rest peels 2: the moving frame peels 1, no pixel more than 6 levels apart (0.02
+//   of the pixel), and the first frames at rest after the switch are its picture.
 // Every pixel of the left pane is read. A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views
 // shard (ci/browser_shards.js). Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, detail) => { if (!cond) fails.push(name + (detail !== undefined ? ': ' + JSON.stringify(detail) : '')); };
 const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what + ' failed: ' + r.__exc); return r; };
 const STEP = 6, ALPHA = 0.85, EDGE_RUN = 3;   // (EDGE_RUN: CSS px)
+const CUT = Math.ceil((1 - ALPHA) * 255), OWN = Math.ceil(STEP / ALPHA);
 await view(1200, 800, false, false);
 const scene = async (step, sv) => {
   await loadView('steps', `gpeel${Date.now()}`, { steps: [Object.assign({ on: true }, step)], srcView: sv });
@@ -34,8 +37,8 @@ const scene = async (step, sv) => {
 const keep = (name) => ev(`(() => { const c = document.getElementById('canvasL'); (window.__peelShots || (window.__peelShots = {}))[${JSON.stringify(name)}] = { W: c.width, H: c.height, d: c.getContext('2d').getImageData(0, 0, c.width, c.height).data }; return 1; })()`);
 // the pixels of a against b: the largest level apart in a channel, its place, the 99.9th percentile, and the pixels apart
 // (edge: the largest step between two neighbouring pixels' differences, a channel's, its place and b's own step there;
-// newEdge: the same where b is smooth about both pixels, its steps to their neighbours at most STEP levels, where a step
-// would be a new edge, and newEdgeN the pairs past STEP there)
+// newEdge: a's own largest step between two neighbouring pixels where b is smooth about both, its steps to their
+// neighbours at most STEP levels, where a step would be a new edge, and newEdgeN the pairs past OWN there)
 const diff = (a, b) => ev(`(() => { const A = __peelShots[${JSON.stringify(a)}], B = __peelShots[${JSON.stringify(b)}], h = new Array(256).fill(0), W = A.W;
   let max = 0, at = null, apart = 0, edge = 0, edgeAt = null, edgeB = 0, newEdge = 0, newEdgeAt = null, newEdgeN = 0, flagged = [];
   const N = A.d.length / 4, H = A.H, rough = new Uint8Array(N);
@@ -56,9 +59,10 @@ const diff = (a, b) => ev(`(() => { const A = __peelShots[${JSON.stringify(a)}],
         const e = Math.abs((A.d[i + c] - B.d[i + c]) - (A.d[j + c] - B.d[j + c]));
         e3 = Math.max(e3, e);
         if (e > edge) { edge = e; edgeB = sb; edgeAt = [(i / 4) % W, Math.floor(i / 4 / W)]; }
-        if (smooth && e > newEdge) { newEdge = e; newEdgeAt = [(i / 4) % W, Math.floor(i / 4 / W)]; }
       }
-      if (smooth && e3 > ${STEP}) { newEdgeN++; flagged.push(i / 4); }
+      const sa = Math.max(Math.abs(A.d[i] - A.d[j]), Math.abs(A.d[i + 1] - A.d[j + 1]), Math.abs(A.d[i + 2] - A.d[j + 2]));
+      if (smooth && sa > newEdge) { newEdge = sa; newEdgeAt = [(i / 4) % W, Math.floor(i / 4 / W)]; }
+      if (smooth && sa > ${OWN}) { newEdgeN++; flagged.push(i / 4); }
     }
   }
   // (the flagged pairs' runs: within 2 px of each other, one run; run: the longest's extent in CSS px, runN its pairs)
@@ -94,8 +98,13 @@ const pair = async (name, u, sv) => {
   await parked(u);
   const rest = need(await ev('__cmwSteps().layerN'), 'the layers at rest');
   await keep('rest');
-  need(await ev('(__cmwSteps({ peelMoving: true }), 1)'), 'the moving layers');
+  // (the press, the fade held at its start, then let go)
+  need(await ev('(__cmwSteps({ peelMoving: true, peelFade: 1e9 }), 1)'), 'the moving layers, the fade held');
   await settled({ max: 30000 }); await settled({ max: 30000 });
+  const press = need(await ev('(s => ({ n: s.layerN, fading: s.layerFading }))(__cmwSteps())'), 'the press');
+  await keep('press');
+  need(await ev('(__cmwSteps({ peelFade: null }), 1)'), 'the fade let go');
+  await settled({ max: 30000, until: '!__cmwSteps().layerFading' }); await settled({ max: 30000 });
   const moving = need(await ev('__cmwSteps().layerN'), 'the moving layers');
   await keep('moving');
   // (the switch back to rest, the fade held at its start, then let go)
@@ -106,15 +115,16 @@ const pair = async (name, u, sv) => {
   need(await ev('(__cmwSteps({ peelFade: null }), 1)'), 'the fade let go');
   await settled({ max: 30000, until: '!__cmwSteps().layerFading' }); await settled({ max: 30000 });
   await keep('after');
-  const r = info[name] = Object.assign({ rest, moving }, await diff('moving', 'rest'), { switchFading, switch: await diff('switch', 'moving'), after: await diff('after', 'rest') });
+  const r = info[name] = Object.assign({ rest, moving }, await diff('moving', 'rest'), { press, pressDiff: await diff('press', 'rest'), switchFading, switch: await diff('switch', 'moving'), after: await diff('after', 'rest') });
   return r;
 };
 const zooms = [['x1', 1], ['x4', 4], ['x1/4', 0.25]];
 await scene({ type: 'pown', params: { n: 3 } }, { cx: 0, cy: 0, s: 60 });
 const grade = (name, r) => {
-  ok(`${name}: the moving frame peels 2 layers, the frame at rest 3`, r.moving === 2 && r.rest === 3, r);
-  ok(`${name}: no pixel more than ${STEP} levels apart`, r.max <= STEP, r);
-  ok(`${name}: no new edge: where the frame at rest is smooth about both pixels, neighbouring differences more than ${STEP} levels apart only in runs at most ${EDGE_RUN} CSS px long, and never more than ${2 * STEP}`, r.newEdgeRun <= EDGE_RUN && r.newEdge <= 2 * STEP, r);
+  ok(`${name}: the moving frame peels 1 layer, the frame at rest 3`, r.moving === 1 && r.rest === 3, r);
+  ok(`${name}: no pixel more than ${CUT} levels apart`, r.max <= CUT, r);
+  ok(`${name}: no new edge: where the frame at rest is smooth about both pixels, the moving frame's own steps past ${OWN} levels only in runs at most ${EDGE_RUN} CSS px long, and never past ${2 * STEP}`, r.newEdgeRun <= EDGE_RUN && r.newEdge <= 2 * STEP, r);
+  ok(`${name}: the press: the first moving frame peels 2 layers, fades, and is the frame at rest's picture to ${STEP} levels`, r.press.n === 2 && r.press.fading === true && r.pressDiff.max <= STEP, { press: r.press, max: r.pressDiff.max, at: r.pressDiff.at });
   ok(`${name}: the first frames at rest after the switch are the moving frame's picture (within a level's rounding)`, r.switch.max <= 1, r.switch);
   ok(`${name}: the fade ends at the frame at rest`, r.after.max === 0, r.after);
 };
@@ -123,35 +133,35 @@ await scene({ type: 'gamma', params: {} }, { cx: -0.5, cy: 0, s: 90 });
 for (const [zn, z] of zooms) grade(`Γ, u 0.5, ${zn}`, await pair(`Γ, u 0.5, ${zn}`, 0.5, { cx: -0.5, cy: 0, s: 90 * z }));
 // (a glide under way at half resolution, __cmwSteps({ half: true }): its clock frozen mid-way (FREEZE ms of glide time
 // a frame: the motion under way, its frames still), each frame's half layer drawn and then begun on again at full
-// resolution; parked where it is, the frame at rest fades the cut layer in: the cut kept across the frames' own begins)
+// resolution, its fade-out ended; parked where it is, the frame at rest fades the cut layers in: the cut kept across the
+// frames' own begins)
 const FREEZE = 1e-9;
-need(await ev('(__cmwSteps({ go: 0, now: true, peelMoving: null }), __cmwSet(\'srcView\', { cx: -0.5, cy: 0, s: 90 }), __cmwSteps({ half: true, clock: 0, peelFade: 1e9 }), 1)'), 'half resolution');
+need(await ev('(__cmwSteps({ go: 0, now: true, peelMoving: null }), __cmwSet(\'srcView\', { cx: -0.5, cy: 0, s: 90 }), __cmwSteps({ half: true, clock: 0 }), 1)'), 'half resolution');
 await settled({ max: 60000, until: '!__cmwSteps().moving' });
 need(await ev('(__cmwSteps({ clock: 20 }), __cmwSteps({ go: 1 }), 1)'), 'the glide');
 await settled({ max: 120000, until: '__cmwSteps().x >= 0.5', only: true });
 need(await ev(`(__cmwSteps({ clock: ${FREEZE} }), 1)`), 'the glide frozen');
-await settled({ max: 60000 });
+await settled({ max: 60000, until: '!__cmwSteps().layerFading' });
 {
   const name = 'Γ, a glide under way at half resolution, parked', x = need(await ev('__cmwSteps().x'), 'the glide\'s place');
   const m = need(await ev('(s => ({ layerN: s.layerN, half: !!(s.glide && s.glide.half), gliding: !!s.anim || !!s.play }))(__cmwSteps())'), 'the moving frame');
-  need(await ev(`(__cmwSteps({ clock: 0, park: ${x} }), 1)`), 'the park');
+  need(await ev(`(__cmwSteps({ clock: 0, peelFade: 1e9, park: ${x} }), 1)`), 'the park');
   await settled({ max: 60000 });
   const p = need(await ev('(s => ({ layerN: s.layerN, fading: s.layerFading, half: !!(s.glide && s.glide.half), anim: !!s.anim }))(__cmwSteps())'), 'the frame at rest');
   need(await ev('(__cmwSteps({ peelFade: null }), 1)'), 'the fade let go');
   await settled({ max: 30000, until: '!__cmwSteps().layerFading' });
   const r = info[name] = { x, m, p, after: need(await ev('__cmwSteps().layerFading'), 'the fade') };
-  ok(`${name}: the moving frame, at half resolution, peels 2 layers`, m.gliding && m.half && m.layerN === 2, r);
-  ok(`${name}: the frame at rest peels 3 and fades the third in`, !p.anim && p.layerN === 3 && p.fading === true, r);
+  ok(`${name}: the moving frame, at half resolution, peels 1 layer`, m.gliding && m.half && m.layerN === 1, r);
+  ok(`${name}: the frame at rest peels 3 and fades the cut layers in`, !p.anim && p.layerN === 3 && p.fading === true, r);
   ok(`${name}: the fade ends`, r.after === false, r);
 }
 need(await ev('(__cmwSteps({ half: null }), 1)'), 'half resolution back');
-// (at opacity 0.98 a moving frame's layers to 6 levels are 1, and it peels 2, the fewest: it cuts none, and the frame at
-// rest after it fades nothing in from a picture not shown)
+// (at opacity 0.98 the frame at rest peels 2 and a moving frame 1: the second layer is at most 0.02 of the pixel)
 need(await ev("(__cmwSet('alpha', 0.98), 1)"), 'opacity 0.98');
 {
   const name = 'Γ, u 0.5, x1, opacity 0.98', r = await pair(name, 0.5, { cx: -0.5, cy: 0, s: 90 });
-  ok(`${name}: the moving frame peels 2 layers, as the frame at rest does`, r.moving === 2 && r.rest === 2, r);
-  ok(`${name}: the frames the same`, r.max <= 1, r);
+  ok(`${name}: the moving frame peels 1 layer, the frame at rest 2`, r.moving === 1 && r.rest === 2, r);
+  ok(`${name}: no pixel more than ${STEP} levels apart`, r.max <= STEP, r);
   ok(`${name}: the first frames at rest after the switch are the moving frame's picture (within a level's rounding)`, r.switch.max <= 1, r.switch);
 }
 need(await ev('(__cmwForceForward([]), 1)'), 'the exact pass back');
