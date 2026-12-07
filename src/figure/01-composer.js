@@ -30,6 +30,15 @@
   // MathJax throws only for the first formula that asks for a range still loading: another one with a letter of it
   // comes back with that letter as <text> in a system font, so while the pass waits such a result is not kept either
   XD.waits = [];
+  // the TeX of each formula this build set in a system font (an SVG <text>, not MathJax's glyph paths) or could not set at all
+  // (a rejected retry): a font range that cannot load. A fallback is not kept in texCache, so it is typeset again once the range
+  // loads. XD.fallbackWords: their words, for the export dialog to say which may print blank
+  XD.fallbacks = [];
+  XD.fallbackWords = () => {
+    const w = [];
+    for (const t of XD.fallbacks) for (const x of t.replace(/\\(?:text|textbf|textit|mathrm|mathbf|mathit)\s*\{([^{}]*)\}/g, '$1').replace(/\\[a-zA-Z]+|[{}$^_]/g, ' ').split(/\s+/)) { const y = x.replace(/^[«»"“”([]+|[«»"“”)\].,;:]+$/g, ''); if (y && !w.includes(y)) w.push(y); }
+    return w;
+  };
   // true once MathJax can typeset (it loads after the page); false when alive() says the caller has gone, or after ms
   XD.whenReady = (ms = 20000, alive = () => true) => new Promise((resolve) => {
     const t0 = Date.now();
@@ -51,7 +60,8 @@
     try {
       const node = window.MathJax.tex2svg(tex, { display: false });
       const svg = node.querySelector('svg');
-      if (XD.waits.length && svg.querySelector('text')) return { inner: '', glyphs: [], w: 0, a: 0, d: 0, vb0: 0, k: pt / 1000, tex, pt, color };
+      const fell = !!svg.querySelector('text');
+      if (XD.waits.length && fell) { XD.fallbacks.push(tex); return { inner: '', glyphs: [], w: 0, a: 0, d: 0, vb0: 0, k: pt / 1000, tex, pt, color }; }
       const vb = svg.getAttribute('viewBox').split(/\s+/).map(Number);
       const glyphs = [];
       svg.querySelectorAll('defs path[id]').forEach((p) => glyphs.push([p.id.replace(/^MJX-\d+-/, ''), p.getAttribute('d')]));
@@ -66,9 +76,10 @@
         .replace(/currentColor/g, color);
       const k = pt / 1000;
       out = { inner, glyphs, w: vb[2] * k, a: -vb[1] * k, d: (vb[3] + vb[1]) * k, vb0: vb[0], k, tex, pt, color };
+      if (fell) { XD.fallbacks.push(tex); return out; }
     } catch (e) {
       out = { inner: '', glyphs: [], w: 0, a: 0, d: 0, vb0: 0, k: pt / 1000, tex, pt, color };
-      if (e && e.retry) { XD.waits.push(e.retry); return out; }
+      if (e && e.retry) { XD.waits.push(e.retry); XD.fallbacks.push(tex); return out; }
     }
     if (texCache.size > 4000) texCache.clear();
     texCache.set(key, out);
