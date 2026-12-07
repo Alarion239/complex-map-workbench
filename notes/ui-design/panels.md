@@ -441,7 +441,7 @@ Old views that were X plots take the X pane (the user chose them deliberately); 
 old right mode was an image view. Undo history is unaffected (it holds shapes, steps and targets only).
 
 **Compatibility for the test suites** (they set `rightMode` in hundreds of scenes; `test/` is not edited here):
-`sanitizeState` keeps accepting `rightMode`, and `__cmwSet('rightMode', m)` stays as a hook that applies the table.
+`sanitizeState` keeps accepting `rightMode`; `__cmwSet('rightMode', m)` has since gone (it throws; the hooks are `__cmwSet('view', v)`, `__cmwSetView` and `__cmwSetMain`).
 Three perf units change meaning and must be retargeted by the U-b owner in `test/regress/perf/run.js` `modeUnit`
 (P14): `3d` orbits pane L (it orbited R), `sphere` with `sphereMode: 'color'` orbits L, and `color.panR` now pans the
 image pane, not the portrait, so it becomes `color.panL` (the portrait is on L). Re-baseline `color.pan*`, `3d.orbit`
