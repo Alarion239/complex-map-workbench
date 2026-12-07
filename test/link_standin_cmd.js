@@ -348,16 +348,17 @@ ok('the carried colour at rest past a cut, once linked: the stand-in had its col
 // 0.2 conj(1/w₁) (the pole at w₂ = 0). Rings of 12 points about w₂ = 0, 4, 8 and 12 px out, read while the links are
 // held and again from the carried colour once they are not, within 16 levels: the stand-in colours a triangle from its
 // vertices' points of w₁ and the linked program from each fragment's own, up to 9 levels apart on these rings (at 4, 8
-// and 12 px alike); interpolating (ln |w₁|, arg w₁) across the zero or the pole puts them over 100 levels apart. Then
-// the zero's scene with the CPU six times slower from the page's start (CDP's throttling), as a driver compiling on
+// and 12 px alike); interpolating (ln |w₁|, arg w₁) across the zero or the pole puts them over 100 levels apart. The
+// zero's scene again with its points job resting 150 ms after each slice (?glpace), so the finer meshes are published
+// while the coarse ones' jobs run. Then the zero's scene with the CPU six times slower from the page's start (CDP's throttling), as a driver compiling on
 // every core makes it: while the job's work does not fit its budget, the job rests; the row holds that it finishes and
 // that the rings are in colour
 const WAYS = { zero: ['z-1', 'z+0.2\\overline{z}'], pole: ['\\frac{1}{z-1}', '\\frac{1}{z}+\\frac{0.2}{\\overline{z}}'] };
-for (const [name, scene, slow] of [['zero', 'zero', 1], ['pole', 'pole', 1], ['slow', 'zero', 6]]) {
-  const nsw = 'lsw' + name + Date.now(), [e1, e2] = WAYS[scene];
+for (const [name, scene, slow, pace] of [['zero', 'zero', 1], ['pole', 'pole', 1], ['zero (its points job paced)', 'zero', 1, 150], ['slow', 'zero', 6]]) {
+  const nsw = 'lsw' + name.replace(/\W/g, '') + Date.now(), [e1, e2] = WAYS[scene];
   await seed(nsw, { steps: [{ type: 'custom', params: { expr: e1, cut: 180 } }, { type: 'custom', params: { expr: e2, cut: 180 } }], sv: { at: 2, T: 1, scope: 'all', surf: 'plane' } });
   if (slow > 1) await send('Emulation.setCPUThrottlingRate', { rate: slow });
-  await go(`${base}/test.html?ns=${nsw}&glhold`);
+  await go(`${base}/test.html?ns=${nsw}&glhold${pace ? '&glpace=' + pace : ''}`);
   await settled({ max: 20000 * slow, panes: false, until: loaded });
   const Pw = await K.paneOf(), ring = [];
   for (const px of [4, 8, 12]) for (let i = 0; i < 12; i++) ring.push([px / Pw.v.s * Math.cos((i + 0.5) * Math.PI / 6), px / Pw.v.s * Math.sin((i + 0.5) * Math.PI / 6)]);
@@ -372,10 +373,17 @@ for (const [name, scene, slow] of [['zero', 'zero', 1], ['pole', 'pole', 1], ['s
     requestAnimationFrame(tick); })`, REC_MS + 10000);
   const job = await carried();
   if (gap) { info['carried' + name + 'Gap'] = gap; ok(`the carried colour past colour plane w₁ about its ${name}, the links held: once the ring is in colour, no frame shows it bare while the stand-in meshes are made finer`, gap.bare === 0, gap); }
+  // (and no job of the meshes' points stopped unfinished because its mesh went: a finer mesh takes over from a coarse one
+  // once its own points are done, never while the coarse one's job runs; the scene keeps its map and plane, and the
+  // meshes fit the memory budget, so no other way loses one)
+  if (gap) ok(`the carried colour past colour plane w₁ about its ${name}, the links held: no job of the stand-in meshes' points stopped unfinished`, !!job && job.lost === 0, job);
   if (slow > 1) {
+    // (the last of the meshes' points jobs, the finer mesh's after the coarse one's, once ended, still slowed)
+    const ended = await settled({ only: true, max: 90000, until: "(() => { const c = __cmwCarried(); return !!c && !!c.end && !__cmwSphere().jobs.length; })()" });
+    const last = await carried();
     await send('Emulation.setCPUThrottlingRate', { rate: 1 });
-    info.carriedSlow = { held: hw, job, hue: (await K.lpx(ring)).px.filter((q) => q && Math.max(q[4][0], q[4][1], q[4][2]) - Math.min(q[4][0], q[4][1], q[4][2]) > 40).length };
-    ok(`the carried colour on a CPU ${slow} times slower: its job finishes (resting while its work does not fit) and the rings are in colour`, hw.ok && !!job && job.end === 'done' && info.carriedSlow.hue > 18, info.carriedSlow);
+    info.carriedSlow = { held: hw, first: job, ended, job: last, hue: (await K.lpx(ring)).px.filter((q) => q && Math.max(q[4][0], q[4][1], q[4][2]) - Math.min(q[4][0], q[4][1], q[4][2]) > 40).length };
+    ok(`the carried colour on a CPU ${slow} times slower: its job finishes (resting while its work does not fit) and the rings are in colour`, hw.ok && !!last && last.end === 'done' && info.carriedSlow.hue > 18, info.carriedSlow);
     break;
   }
   const short = !!job && job.end === 'budget';
