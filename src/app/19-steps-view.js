@@ -309,9 +309,7 @@
     if (k > 0) Object.assign(V.left, S.srcView);
     // (off-screen the view's state is all the picture needs; the page keeps showing where the view is, and is put back to)
     if (SV.offscreen) return;
-    applyLayout();
-    buildShapeList();
-    updateFocusUI();
+    svApplyPage();
     requestRender('L', 'R', 'OL', 'OR', 'G');
     svSync();
   }
@@ -335,7 +333,7 @@
     svPause(false);
     svKeepView();
     SV.span = null;
-    if (now || svReduced()) { SV.anim = null; SV.g.set(i); svArrive(); return; }
+    if (now || svReduced() || svNoGlide()) { SV.anim = null; SV.g.set(i); svArrive(); svNoGlideSay(now); return; }
     SV.g.max = P.length - 1;
     const from = SV.g.x;
     if (Math.abs(i - from) < SV_REST_U) { SV.anim = null; SV.g.set(i); svArrive(); return; }
@@ -426,6 +424,7 @@
   }
   // one frame of the glide (frame() calls it); true while it moves
   function svFrame(ts) {
+    svCutFrame();
     if (SV.drag && SV.drag.moved) { dirty.L = true; svSync(); return false; }
     if (SV.play && !SV.play.slide) return svPlayFrame();
     if (SV.anim) {
@@ -1034,21 +1033,25 @@
     // (an All-at-once glide through a Newton op: its span's key at u, svSheetKeySpanAt, as a step's glide takes svSheetKeyAt's)
     const singAt = span ? (h) => svSheetKeySpanAt(span, b, u, h) : () => svSheetKeyAt(b, u).sing;
     // (a region of a later plane takes the whole plane's path: its test is in the pass, on its own plane at rest, not in
-    // the path's preparation)
-    let whole = null;
+    // the path's preparation; one path for each form, the plain one and the end form, as t and the key are one per call)
+    const whole = {};
     // (a plane at rest whose step has no exact inverse is drawn as the glide's last frame is: the homotopy's inverse at t = 1)
     const restHom = () => svSheetKey(b).sing;
     const via = (x, t, sing, e) => (span ? invSpanPath(x, 0, span.a, b, t, span.stepT, sing) : invHomPath(x, 0, b, t, sing, e));
-    const viaHom = (x, t, sing, e) => (shapeStage(x) ? whole || (whole = via(SV_ALL, t, sing, e)) : x === SV_ALL && !span && !e ? invEdgeAlt(via(x, t, sing, e), x, b, t, sing) : via(x, t, sing, e));
+    const viaHom = (x, t, sing, e) => (shapeStage(x) ? whole[!!e] || (whole[!!e] = via(SV_ALL, t, sing, e)) : x === SV_ALL && !span && !e ? invEdgeAlt(via(x, t, sing, e), x, b, t, sing) : via(x, t, sing, e));
     const paths = list.map((x) => {
       if (hom) return end ? viaHom(x, 1, restHom, true) : viaHom(x, u, singAt);
       if (derivIn(0, b)) return invDerivPath(x, b);
       const p = pathOf(x, stageMap(b), 'L', kind, { recs, budget: false });
-      // (only a step with no exact inverse falls back; a path still compiling or forced forward stays as it is)
+      // (only a step with no exact inverse falls back; a path still compiling or forced forward stays as it is. The
+      // homotopy's inverse at t = 1 is the step's own ops, or a polynomial's Newton op; a step with neither takes the
+      // form the glide's frames have at t = 1 (end), the same picture as the glide's last frame, when its Newton op is
+      // seeded (DH's, Böttcher's). An unseeded one (Γ's, ζ's, a transcendental formula's) misses points over w, the
+      // front one Everywhere and points of a region alike, so that plane keeps the carried mesh)
       const m = normalizeMap(stageMap(b));
       if (p.path !== 'forward' || invPlan(m.a || 0, m.b || 0).ok) return p;
-      const q = viaHom(x, 1, restHom);
-      return q.path === 'inverse' ? q : p;
+      const q = viaHom(x, 1, restHom), r = q.path === 'inverse' ? q : viaHom(x, 1, restHom, true);
+      return r.path === 'inverse' && !invUnseeded(r) ? r : p;
     });
     const part = why.rest && !hom && !list.includes(SV_ALL);
     if (part) {
@@ -1059,7 +1062,7 @@
     // (Everywhere asks for the front one of all of H_t's points over w. A homotopy inverted by Newton finds them all only
     // when its step's own exact ops seed walks back from t = 1 (InvOps.opNewt's back); without them it finds two, so
     // that frame keeps the carried mesh)
-    if (u != null && list.includes(SV_ALL) && paths.some((p) => p.plan.ops.some((o) => o.kind === 'NEWT' && !(o.p && (o.p.back || o.p.deg))))) { why.r = 'Everywhere under a Newton inverse with neither seeds nor every root'; return null; }
+    if (u != null && list.includes(SV_ALL) && paths.some(invUnseeded)) { why.r = 'Everywhere under a Newton inverse with neither seeds nor every root'; return null; }
     return { list, paths };
   }
   // The steps view's colour opacity (the Opacity slider; read through regionLook, which the regions' mask passes keep
@@ -1674,7 +1677,7 @@
         if (!lay[i].pre && (sts[i].prep = GLR.carryPrep(lay[i].res, sts[i])) === false) { ready = false; break; }
       }
       if (ready) break;
-      if (!layers && !ties) { if (still) svCarryBareAt(map, b); return standIn(); }
+      if (!layers && !ties) { if (still) svCarryBareAt(map, b, carry); return standIn(); }
       layers = false; ties = 0;
     }
     const drawAll = () => {
@@ -2181,23 +2184,23 @@
     svPulledEdge(pane, st, { open: true }, (x, k) => ({ width: pullBandW(x, pane.dpr), alpha: PULL_EDGE_A * k, tint: [0, 0, 0, fillA(x)] }));
   }
   // the regions of svStagedOf's st pulled back (own < 1) by one edge draw each of the inverse pass into the frame gl:
-  // edgeOf(shape, k) its band and tint (GLR.drawInverse's edge), k its share of the pulled-back look (1 - own). Nothing
-  // when none is pulled back
+  // edgeOf(shape, k) its band and tint (GLR.drawInverse's edge), k its share of the pulled-back look (1 - own) -> svDrawInverse's
+  // answer, nothing when none is pulled back
   function svPulledEdge(pane, st, gl, edgeOf) {
     const back = st.list.map((x, i) => i).filter((i) => st.own(st.list[i]) < 1);
-    if (back.length) svDrawInverse(pane, back.map((i) => st.list[i]), back.map((i) => st.paths[i]), svT(), gl, null, null, (x) => edgeOf(x, 1 - st.own(x)), undefined, undefined, svCoarseOn());
+    if (back.length) return svDrawInverse(pane, back.map((i) => st.list[i]), back.map((i) => st.paths[i]), svT(), gl, null, null, (x) => edgeOf(x, 1 - st.own(x)), undefined, undefined, svCoarseOn());
   }
-  // the layer of the regions of later planes over the colour in the frame between two planes, in both scopes, by the
-  // inverse pass: each region's fill and band as the parked frame of the glide's first plane draws them (stagePullbacks
-  // over the colour), at its share of the pulled-back look (1 - svStagedOf's own), so the layer of a region of the
-  // plane the glide reaches goes out as its own look comes in; into the frame gl ({ open }, opened if need be). Nothing
-  // when none is visible or the pass cannot draw them
-  function svStagedLayer(pane, gl) {
-    const st = svStagedOf();
+  // the layer of the regions of later planes over the colour in the frame between two planes, in both scopes, by the inverse
+  // pass: each region's fill and band as the parked frame of the glide's first plane draws them (stagePullbacks over the
+  // colour), at its share of the pulled-back look (1 - svStagedOf's own), so the layer of a region of the plane the glide
+  // reaches goes out as its own look comes in; into the frame gl ({ open }, opened if need be), at the glide's place g
+  // (svBetween's, the thread's by default) -> svPulledEdge's answer; nothing when none is visible or the pass cannot draw them
+  function svStagedLayer(pane, gl, g) {
+    const st = svStagedOf(false, g);
     if (!st) return;
-    svPulledEdge(pane, st, gl, (x, k) => {
+    return svPulledEdge(pane, st, gl, (x, k) => {
       const e = svStrokeAt(pullLayerEdge(x, pane.dpr), k);
-      return svBandKeep(pane, x, Object.assign(e, { tint: [e.tint[0], e.tint[1], e.tint[2], e.tint[3] * k] }));
+      return svBandKeep(pane, x, Object.assign(e, { tint: [e.tint[0], e.tint[1], e.tint[2], e.tint[3] * k] }), st.g);
     });
   }
   // The shapes of the plane the glide reaches, which the inverse pass strokes where it puts a region's boundary or the
@@ -3332,8 +3335,9 @@
       // (the region meshes' carried colour, the glide's own: the map cache's places and the cut fill, then drawn once:
       // svWarmCarry; the programs at rest link at their first use, the glide's programs at its end drawn until then)
       if (GLR.prestartCarry) GLR.prestartCarry();
-      // (the Cauchy style's variants, CARRY_CAUCHY: the carried meshes' and the pre-mapped mesh's at rest and in the glide, so a
-      // plane past z at rest has them when the thread arrives, while its inverse program links)
+      // (the Cauchy style's variants, CARRY_CAUCHY: the carried meshes' at rest and in the glide, and the pre-mapped mesh's,
+      // drawn at rest only, which GLR plans in mode 0 alone; so a plane past z at rest has them when the thread arrives,
+      // while its inverse program links)
       if (S.dc === 'cauchy' && GLR.prestartNames && GLR.carryNames) GLR.prestartNames(GLR.carryNames(false, true).concat(['regionPKZ']), [0, 1]);
       svPrestartInv();
       svWarmCarry(0, svChainChangedAt());
@@ -3381,7 +3385,8 @@
   // part of it (GLR's offView). The warm draw, the REPT draw and the redraw are parts with nothing counted inside them,
   // one unit done or not, marked whole (the Play gate's ring shows them as unknown, svGateFill). total is 0 only while
   // the GPU layer or the chain is not up; ready is true only when done = total > 0; rest: the same without the inverse
-  // part. G: the steps of the glides the wait is for (svGlideSteps; a Play's first step), null for all: with G, the
+  // part; failed: a program of the chain failed to compile (nothing more will come of it: the parts that wait for the programs are then never done).
+  // G: the steps of the glides the wait is for (svGlideSteps; a Play's first step), null for all: with G, the
   // inverse part counts those glides and the planes they land on alone (svInvList's G). Programs counted that no job
   // left asks for (the jobs were dropped when what svInvKey names changed, a program was evicted after its job, a job
   // ran before its paths were ready, or every job left is one a press behind the gate puts off) are queued again,
@@ -3393,7 +3398,7 @@
   const svWarmHoldSet = (on) => { svWarmHold = !!on; };
   function svReady(M, peek = false, G = null) {
     const parts = {};
-    if (!GLR.ok || !GLR.progStatus || nSteps() < 1) return { done: 0, total: 0, parts, ready: false };
+    if (!GLR.ok || !GLR.progStatus || nSteps() < 1) return { done: 0, total: 0, parts, ready: false, failed: false };
     const held = (k) => svJobsHold === true ? k === 'poles' || k === 'ring' || k === 'meshes' : !!svJobsHold && svJobsHold.includes(k);
     let left = {};
     try { left = { poles: svPolesLeft(), ring: svRingLeft() || svPreLeft(true), meshes: svMeshNext() }; } catch (e) { left = {}; }
@@ -3412,13 +3417,13 @@
     // held between planes, or a glide under way, is ready when its own programs are, which its frame asks for itself)
     if (!svMoving()) {
       let inv = { done: 0, total: 0 };
-      try { inv = GLR.inverseWarmup ? svInvCount(G) : inv; } catch (e) { svInvStates = []; }
+      try { inv = GLR.inverseWarmup ? svInvCount(G, M) : inv; } catch (e) { svInvStates = []; }
       parts.inverse = inv;
-      if (!peek && inv.done < inv.total && !svInvFlushing && (svInvJobs.every(svInvPutOff) || svInvWarmKey !== svInvKey())) svPrestartInv();
+      if (!peek && !(parts.programs.failed > 0) && inv.done < inv.total && !svInvFlushing && (svInvJobs.every(svInvPutOff) || svInvWarmKey !== svInvKey())) svPrestartInv();
       done += inv.done;
       total += inv.total;
     }
-    return { done, total, parts, ready: total > 0 && done === total, rest };
+    return { done, total, parts, ready: total > 0 && done === total, rest, failed: parts.programs.failed > 0 };
   }
   // The glide's carried colour drawn once on a speck (SV_WARM's mesh, at x = 1/2 of the first step) into the GL canvas,
   // which no pane shows until a frame copies it: a renderer that makes a program's machine code at its first draw
@@ -3653,7 +3658,7 @@
     svKeepView();
     SV.anim = null; SV.g.set(x); SV.g.max = P.length - 1;
     draft = null; probe = null;
-    if (svReduced()) {
+    if (svReduced() || svNoGlide()) {
       SV.g.set(Math.round(from));
       SV.play = { slide: true, start, end, timer: 0, steps: S.steps };
       svSlide(true);
@@ -3669,7 +3674,7 @@
     svSync();
     requestRender('L');
     tourEmit('play-started', { from: Math.round(SV.g.x) });
-    if (SV.els.live) SV.els.live.textContent = svPlayWords(end);
+    if (!svNoGlideSayPlay(end) && SV.els.live) SV.els.live.textContent = svPlayWords(end);
     sndMorphStart();   // (the play's swell; its arrival is at the play's own end)
     const A = SV.play;
     if (!A.slide) svAheadStart({ from: A.from, to: A.to, ms: A.ms, eased: false, span: SV.span });

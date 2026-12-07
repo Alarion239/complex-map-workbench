@@ -22,6 +22,7 @@ const VIEWS = {
   'example_blurb_first_cmd.js': steps(),
   'sv_cut_curve_cmd.js': steps(),
   'sv_cut_drag_both_cmd.js': steps(),
+  'steps_cut_drag_layout_cmd.js': steps({ pin: true }),
   'sv_cut_keeps_view_cmd.js': steps(),
   'sv_cut_curve_sphere_cmd.js': steps(),
   'sv_cut_ring_dash_cmd.js': steps(),
@@ -77,6 +78,8 @@ const VIEWS = {
   'steps_glide_negpow_cmd.js': steps(),
   'steps_glide_warm_cmd.js': steps(),
   'steps_warm_idle_cmd.js': steps(),
+  'steps_mesh_warm_budget_cmd.js': steps(),
+  'steps_pre_rest_frames_cmd.js': steps(),
   'steps_inv_up_cmd.js': steps(),
   'steps_land_warm_cmd.js': steps(),
   'steps_judge_rational_cmd.js': steps(),
@@ -266,7 +269,12 @@ const VIEWS = {
   'steps_glide_far_cover_cmd.js': steps(),
   'steps_glide_far_members_cmd.js': steps(),
   'steps_glide_src_cmd.js': steps(),
+<<<<<<< HEAD
   'steps_glide_zeta_shards_cmd.js': steps(),
+=======
+  'steps_glide_root_exp_cmd.js': steps(),
+  'steps_glide_copy_seam_cmd.js': steps({ pin: true }),   // (carry_kit's openSteps asks for the view)
+>>>>>>> origin/claude/funny-darwin-l5uis3
   'steps_glide_preimage_cmd.js': steps({ pin: true }),   // (loadView('steps', …) asks for the view)
   'steps_glide_tie_arrive_cmd.js': steps(),
   'steps_rest_arrive_cmd.js': steps(),
@@ -306,6 +314,7 @@ const VIEWS = {
   'steps_hold_readout_cmd.js': steps(),
   'export_num_film_cmd.js': steps(),
   'steps_bare_status_cmd.js': steps({ pin: true }),
+  'steps_park_snap_cmd.js': steps({ pin: true }),
   'sv_globe_net_cmd.js': steps({ pin: true }),
   'steps_play_cmd.js': steps(),
   'steps_play_camera_cmd.js': steps({ pin: true }),
@@ -404,6 +413,7 @@ const VIEWS = {
   'mode_chips_cmd.js': steps({ pin: true }),
   'param_planes_cmd.js': steps({ pin: true }),
   'phase_key_cmd.js': steps({ pin: true }),
+  'hooks_legacy_gone_cmd.js': steps({ pin: true }),
   'phase_style_cmd.js': steps({ pin: true }),
   'repeat_cmd.js': steps({ pin: true }),
   'repeat_settle_cmd.js': steps({ pin: true }),
@@ -521,6 +531,8 @@ const VIEWS = {
   'svready_cmd.js': steps({ pin: true }),
   'svready_inverse_cmd.js': steps({ pin: true }),
   'svplay_gate_cmd.js': steps({ pin: true }),
+  'steps_gate_failed_cmd.js': steps({ pin: true }),
+  'svplay_gate_mask_cmd.js': steps({ pin: true }),
   'svplay_gate_parts_cmd.js': steps({ pin: true }),
   'chain_discard_cmd.js': steps({ pin: true }),
   'typed_links_cmd.js': steps(),
