@@ -2313,6 +2313,10 @@ float ixFoot(vec4 J, vec2 lg) {
 #endif
   return ixScale(J) * ixPix;
 }
+// (IX_SEC: the walker head's define, before this library; a program of the library alone has no head)
+#ifndef IX_SEC
+#define IX_SEC 0
+#endif
 bool ixApply(inout Lf L, vec2 u, vec2 d, bool anti, float lvlOut, vec2 lgOut, bool hasLam, vec2 lam, vec2 dlam) {
   float lv = 1e38;
   if (lvlOut < 1e37) {
