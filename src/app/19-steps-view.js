@@ -2100,7 +2100,7 @@
       plot(still ? a : near, 1, false, false, true);
     };
     // (Inside regions on the GPU, #440: the colour layer over the regions' mask and kept inside it, the grid under it and
-    // the outlines over it, in one frame and one copy to the page, #545)
+    // the outlines over it, in one frame and one copy to the page)
     // (mask: the regions' mask drawn under the colour; none for a step's frame the inverse pass draws, svExactGlide, or
     // for a glide's end at rest, svRestEnd; an All-at-once frame keeps the mask of the regions' images)
     // (with a region of a later plane, the mask stays but is the inverse pass's too: svStagedMask draws every region)

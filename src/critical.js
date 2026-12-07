@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 // Critical points, critical values and join radii of a chain: what the Stack draws in red (crosses at the critical
-// points, dashed strands up to their values, a dashed ring and a slider tick at each join radius; #1978, #1980).
+// points, dashed strands up to their values, a dashed ring and a slider tick at each join radius; #1978).
 //
 // A chain's units are its steps' inverse ops (Inverse.pointPlan, each op's critical(): InvOps), or, for a step with
 // none, the step itself: a rational map of exact degree by its formula (InvOps.ratCritical), a conformal map with
