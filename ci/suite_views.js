@@ -81,6 +81,7 @@ const VIEWS = {
   'steps_mesh_warm_budget_cmd.js': steps(),
   'steps_pre_rest_frames_cmd.js': steps(),
   'steps_inv_up_cmd.js': steps(),
+  'steps_warm_play_cmd.js': steps(),
   'steps_land_warm_cmd.js': steps(),
   'steps_judge_rational_cmd.js': steps(),
   'steps_glide_closed_cmd.js': steps(),

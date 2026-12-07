@@ -175,8 +175,9 @@
       try {
         if (!GLR.ok || !GLR.prestartModes || warmI >= WARM.length) return;
         // (no group starts while the user is active: the first after 300 ms of quiet, the later ones after a second; nor,
-        // where links are slow, while a formula is being typed, until the edit is committed: typingHold)
-        if (GLR.compiling || performance.now() - lastInputT < (warmI ? 1000 : 300) || typingHold() > 0) { modesT = setTimeout(warmNext, 400); warmKick(); return; }
+        // where links are slow, while a formula is being typed, until the edit is committed: typingHold; nor while the steps
+        // view glides or plays, whose frames a group's links landing among them would hold up: it starts at rest, #3279)
+        if (GLR.compiling || svGliding() || performance.now() - lastInputT < (warmI ? 1000 : 300) || typingHold() > 0) { modesT = setTimeout(warmNext, 400); warmKick(); return; }
         WARM[warmI++]();
         modesT = setTimeout(warmNext, 400);
         warmKick();
