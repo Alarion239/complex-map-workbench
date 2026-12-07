@@ -274,7 +274,7 @@
     for (;;) {
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       if (alive && !alive()) return false;
-      if (!(fixJob.running || lineJob.running || sm.running) || performance.now() - t0 > FIG_SETTLE_MS) return true;
+      if (!jobsBusy() || performance.now() - t0 > FIG_SETTLE_MS) return true;
     }
   }
   // a value typed for a Number (a real or complex number, as its field takes): {re, im}, or null
