@@ -9,8 +9,8 @@
 // u = NEAR, 1/2 and 1 − NEAR, each frame drawn as it is and with the principal combo alone
 // (__cmwSteps({ glideSheets: 1 }), the K = 1 control):
 // - every frame between the planes draws one copy, the root's other sheet, and its two seams, and the control none;
-//   at u = NEAR the copy and the second seam are fainter than COPY_ALPHA_MIN (1/255) and left out, and the first seam
-//   (opaque at every u) is drawn alone;
+//   at u = NEAR the copy and the second seam are fainter than copyAlphaMin (1 / (510 n), n copies) and left out, and
+//   the first seam (opaque at every u) is drawn alone;
 // - departure, u = NEAR: the frame is plane a parked (All sheets off), at most END_FRAC of its pixels apart;
 // - the copies' alpha (carried.copyAlpha) is under ALPHA_NEAR at u = NEAR, 1 from u = 1/2 on, and never falls as u
 //   grows (u = 0.05, 0.1, ..., 0.95);

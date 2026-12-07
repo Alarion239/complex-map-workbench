@@ -1125,11 +1125,12 @@
         // principal surface and its patches: first every such copy's depth alone, then each one's colour blended over
         // what is drawn, with LEQUAL and a stencil that takes one blend a pixel, so a pixel shows the nearest translucent
         // surface once, also where a copy folds over itself or its seam's surface lies on it; its patches then blend only
-        // where its cells did not, as the stencil has them do at full alpha. Under COPY_ALPHA_MIN it draws nothing.
-        // In a pass of the relief's layers (opacity below 1) a copy with an alpha of COPY_ALPHA_MIN or more is drawn
+        // where its cells did not, as the stencil has them do at full alpha. Under copyAlphaMin it draws nothing.
+        // In a pass of the relief's layers (opacity below 1) a copy with an alpha of copyAlphaMin or more is drawn
         // opaque, a layer like the others, which the layers already let show through
         info.copies = 0; info.copyPatches = 0; info.copyPatch = COPY_PATCH; info.seamFar = [];
-        const copies = st.carry.copies || [], alphaOf = (cp) => (cp.alpha == null ? 1 : lay.mark && cp.alpha >= COPY_ALPHA_MIN ? 1 : cp.alpha);
+        const copies = st.carry.copies || [], aMin = copyAlphaMin(copies.length);
+        const alphaOf = (cp) => (cp.alpha == null ? 1 : lay.mark && cp.alpha >= aMin ? 1 : cp.alpha);
         // (pass: 'opaque', 'depth' or 'colour', drawn with the kit K; a copy's heights and its patches' are made once a
         // frame, copyH)
         const drawCopy = (cp, i, pass, K = kit) => cp.draw(() => {
@@ -1168,7 +1169,7 @@
         // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests.
         // The depth pass draws with the depth-only program once it has linked (warmed with the Landscape's static
         // programs), with landCarry until then; info.copyDepth: the program it drew with, for the tests)
-        const fading = copies.map((cp, i) => [cp, i]).filter(([cp]) => alphaOf(cp) >= COPY_ALPHA_MIN && alphaOf(cp) < 1);
+        const fading = copies.map((cp, i) => [cp, i]).filter(([cp]) => alphaOf(cp) >= aMin && alphaOf(cp) < 1);
         info.copyDepth = null;
         if (fading.length) {
           const Pz = dbg.copyDepthFull ? null : getProg('landCarryZ', cur, true);

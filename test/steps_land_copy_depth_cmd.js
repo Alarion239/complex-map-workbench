@@ -1,11 +1,12 @@
-// The Landscape glide's fading copies take their depth pass from a depth-only program (#3254). While a copy's alpha is
-// between COPY_ALPHA_MIN and 1, GLR.drawLandscape draws every fading copy's depth, then each one's colour blended with
-// LEQUAL; the depth pass draws with landCarryZ (LAND_CARRY_VS with LAND_CARRY_DEPTH_FS: the carried surface's depth and
-// discards, carryDepth, with no colour), whose link drops the varyings the colour reads. √ then log, the view at s SCALE
-// (a quarter of it, it and four times it), the Landscape, Everywhere, Im heights, coloured by plane 2, the step glide into
-// plane 2 held at x = 1 + u with the carried refinement off (GLR._lw.noCarryRf: a played glide's frame), the pane's
-// words off:
-// - u = 1/4 at s SCALE: the frame has fading copies and its depth pass drew with landCarryZ (control: carried.copyDepth);
+// The Landscape glide's fading copies take their depth pass from a depth-only program (#3254). While a copy's alpha
+// is between copyAlphaMin and 1, GLR.drawLandscape draws every fading copy's depth, then each one's colour blended
+// with LEQUAL; the depth pass draws with landCarryZ (LAND_CARRY_VS with LAND_CARRY_DEPTH_FS: the carried surface's
+// depth and discards, carryDepth, with no colour), whose link drops the varyings the colour reads. √ then log, the
+// view at s SCALE (a quarter of it, it and four times it), the Landscape, Everywhere, Im heights, coloured by plane 2,
+// the step glide into plane 2 held at x = 1 + u with the carried refinement off (GLR._lw.noCarryRf: a played glide's
+// frame), the pane's words off:
+// - u = 1/4 at s SCALE: the frame has fading copies and its depth pass drew with landCarryZ (control:
+//   carried.copyDepth);
 // - at each scale, u = 0.03 and 1/4: the frame is the frame with the depth pass drawn with landCarry
 //   (GLR._lw.copyDepthFull): at most EXACT_SHARE of its pixels apart at all and none more than DIFF_TOL apart;
 // - u = 1/4 at s SCALE, where the copies show (the frame apart from the same frame without them, glideFade 0, by over
@@ -13,10 +14,11 @@
 //   within it (a colour fragment a ulp behind its depth pass's fails LEQUAL and leaves the paper or the principal
 //   surface showing through at one pixel);
 // - u = 1/4 at s SCALE, the frame redrawn TIMES times each way, interleaved: its median time with landCarryZ at most
-//   TIME_SHARE of the median with landCarry (a pass's cost is mostly its triangles' setup, which scales with the varyings);
-// - u = U_FAINT (the copies' alpha under COPY_ALPHA_MIN): no fading copy is drawn (no depth pass: copyDepth null), and the
-//   frame is the frame with the copies at alpha 0 (glideFade 0) within a level a channel; control: at u = 0.03 (alpha
-//   0.010) they are drawn.
+//   TIME_SHARE of the median with landCarry (a pass's cost is mostly its triangles' setup, which scales with the
+//   varyings);
+// - u = U_FAINT (the copies' alpha under copyAlphaMin, 1 / (510 n) of n copies): no fading copy is drawn (no depth
+//   pass: copyDepth null), and the frame is the frame with the copies at alpha 0 (glideFade 0) within a level a
+//   channel; control: at u = 0.03 (alpha 0.010) they are drawn.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -25,7 +27,7 @@ const { grab, wordsOff } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'hel
 const SCALE = 75;                     // px per unit: √ then log's window, #3254's measurement
 const SCALES = [SCALE / 4, SCALE, SCALE * 4];
 const PLACES = [0.03, 0.25];          // the glide's places held (copies' alpha 0.010 and 1/2)
-const U_FAINT = 0.01;                 // the copies' alpha about 0.0012 there, under COPY_ALPHA_MIN (1/255)
+const U_FAINT = 0.002;                // the copies' alpha about 4.8e-5 there, under copyAlphaMin (2.2e-4 of 9 copies)
 const EXACT_SHARE = 0.002;            // the share of pixels the two depth programs' frames may differ in at all (0 measured)
 const DIFF_TOL = 32;                  // and the most any of them may be apart (0..255 a channel)
 const COPY_SHOWS = 48;                // a copy shows where the frames with and without it differ by more
@@ -49,8 +51,8 @@ const open = async (scale) => {
   await settled({ max: 60000 });
 };
 const carried = async () => JSON.parse(await ev('JSON.stringify((({ u, s, copies, copyAlpha, copyDepth }) => ({ u, s, copies, copyAlpha, copyDepth }))(__cmwLandCarry() || {}))'));
-// the glide held at 1 + u with the Landscape's switches lw and the copies' alpha fade (null: their fade over u), its frame
-// kept as tag -> the carried frame's record
+// the glide held at 1 + u with the Landscape's switches lw and the copies' alpha fade (null: their fade over u), its
+// frame kept as tag -> the carried frame's record
 const at = async (u, lw, fade, tag) => {
   await ev(`GLR._lw = ${JSON.stringify(lw)}; __cmwSteps({ glideFade: ${JSON.stringify(fade)}, x: ${1 + u} }); 1`);
   await settled({ max: 120000 });
@@ -101,12 +103,12 @@ for (const scale of SCALES) {
   for (let k = 0; k < TIMES; k++) { tz.push(await timed(NO_CARRY_RF)); tf.push(await timed(FULL)); }
   const tm = r.time = { z: median(tz), full: median(tf), zs: tz.map(Math.round), fulls: tf.map(Math.round) };
   ok(`s ${scale}, u = 0.25: the frame redrawn with landCarryZ takes at most ${TIME_SHARE} of its time with landCarry (medians of ${TIMES})`, tm.z <= TIME_SHARE * tm.full, tm);
-  // ---- the copies under COPY_ALPHA_MIN are left out ----
+  // ---- the copies under copyAlphaMin are left out ----
   const faint = r.faint = await at(U_FAINT, NO_CARRY_RF, null, `a${scale}`);
   r.faintNone = await at(U_FAINT, NO_CARRY_RF, 0, `b${scale}`);
   r.faintDiff = await diff(`a${scale}`, `b${scale}`);
-  ok(`s ${scale}, u = ${U_FAINT}: the copies' alpha is under 1/255, no fading copy is drawn, and the frame is the frame without them within a level`, faint.copyAlpha > 0 && faint.copyAlpha < 1 / 255 && faint.copyDepth === null && !!r.faintDiff && r.faintDiff.max <= 1, { faint, diff: r.faintDiff });
-  ok(`s ${scale}, u = 0.03: the copies (alpha about 0.010) are drawn (control)`, r['u 0.03'].z.copyDepth !== null && r['u 0.03'].z.copyAlpha >= 1 / 255, r['u 0.03'].z);
+  ok(`s ${scale}, u = ${U_FAINT}: the copies' alpha is under 1 / (510 n), no fading copy is drawn, and the frame is the frame without them within a level`, faint.copyAlpha > 0 && faint.copyAlpha < 1 / (510 * q.z.copies) && faint.copyDepth === null && !!r.faintDiff && r.faintDiff.max <= 1, { faint, diff: r.faintDiff });
+  ok(`s ${scale}, u = 0.03: the copies (alpha about 0.010) are drawn (control)`, r['u 0.03'].z.copyDepth !== null && r['u 0.03'].z.copyAlpha >= 1 / (510 * q.z.copies), r['u 0.03'].z);
 }
 await ev('GLR._lw = {}; __cmwSteps({ glideFade: null }); 1');
 return { pass: fails.length === 0, fails, info };
