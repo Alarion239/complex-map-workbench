@@ -8,7 +8,9 @@
 // plane w₁: the cubic's step is before the carry's source and has no copy), the glide onto the square root's plane at
 // u = NEAR, 1/2 and 1 − NEAR, each frame drawn as it is and with the principal combo alone
 // (__cmwSteps({ glideSheets: 1 }), the K = 1 control):
-// - every frame between the planes draws one copy, the root's other sheet, and the control none;
+// - every frame between the planes draws one copy, the root's other sheet, and its two seams, and the control none;
+//   at u = NEAR the copy and the second seam are fainter than COPY_ALPHA_MIN (1/255) and left out, and the first seam
+//   (opaque at every u) is drawn alone;
 // - departure, u = NEAR: the frame is plane a parked (All sheets off), at most END_FRAC of its pixels apart;
 // - the copies' alpha (carried.copyAlpha) is under ALPHA_NEAR at u = NEAR, 1 from u = 1/2 on, and never falls as u
 //   grows (u = 0.05, 0.1, ..., 0.95);
@@ -174,7 +176,7 @@ for (const [name, steps] of [['square root', [ROOT]], ['z³ − 3z then square r
     const all = await at(a + u, 0, `u${u}`);
     const one = await at(a + u, 1, `k${u}`);
     r[`u ${u}`] = { all, one };
-    ok(`${name}, u = ${u}: a carried frame from plane ${a} with the other sheet's copy and the two surfaces' seams`, all.s === a && all.copies === 3, all);
+    ok(`${name}, u = ${u}: a carried frame from plane ${a} with the other sheet's copy and the two surfaces' seams (at u = ${NEAR}, the first seam alone)`, all.s === a && all.copies === (u === NEAR ? 1 : 3), all);
     ok(`${name}, u = ${u}: with the principal combo alone (K = 1) no copy is drawn`, one.s === a && one.copies === 0, one);
   }
   const dep = r.departure = await compare(`u${NEAR}`, 'pa');
