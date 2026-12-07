@@ -76,7 +76,14 @@
 //   the share o.maxOver (default GLOBE_OVER) of them are over;
 // - sameAway(a, b, tol, keep): two kept frames compared pixel by pixel away from the colour lines (a pixel where either
 //   frame's __giRange spans more than 12 levels is left out), only where keep holds (the source of a page function of
-//   the device pixel (x, y); every pixel without it): { n compared, max, over: the share of n more than tol apart }.
+//   the device pixel (x, y); every pixel without it): { n compared, max, over: the share of n more than tol apart };
+// - asInMotion(read, o): read(tag) of the frame as it is held, then again as a glide in motion draws it -> { held,
+//   moving }, tag o.tag (if any) and 'held' or 'moving', so the frames each read keeps are apart. o.land: the
+//   Landscape's switch (GLR._lw.noCarryRf: a played glide draws its carried grids unrefined, carryStill's key holding
+//   u); else the plane's (__cmwSteps({ fix: MOTION_FIX }): a frame in motion has no fix-up). o.wait: a page expression
+//   waited for before each read (settled's until; o.max ms, default 60 s), by default the switch's own: the plane held,
+//   __cmwSvFixed() (the fix-up landed); else true. The switch is set back after the moving read, in a finally, and the
+//   frame drawn again.
 (() => {
   // (the pixel compare and the colour lines' test, __pxDiff and __giRange in a page: test/lib/pixel_diff.js)
   const PD = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'pixel_diff.js'), 'utf8')), RANGE = PD.SCRIPT;
@@ -455,5 +462,22 @@ ${REF}`;
     if (!r || r.__exc !== undefined) return { error: r && r.__exc, n: 0, pass: false };
     return Object.assign(r, { pass: r.n >= minN && r.over <= maxOver });
   };
-  return { hold, UNHELD, grab, snap, compare, wordsOff, keep, compareKept, sameAway, fade, judge, JUDGE_TOL, JUDGE_MIN_N, JUDGE_OVER, globeJudge, GLOBE_MIN_N, edgeRuns, refOf, gridOver, outlines, GI_REF, DIFF_TOL };
+  // (the plane's switch value as a glide in motion draws: no fix-up)
+  const MOTION_FIX = false;
+  const asInMotion = async (read, o = {}) => {
+    const tag = (s) => (o.tag ? o.tag + ' ' : '') + s, max = o.max || 60000;
+    // (the switch on and off, each followed by a frame at the thread's place: __cmwSteps({ x }) asks for one)
+    const redraw = '__cmwSteps({ x: __cmwSvX() })';
+    const on = o.land ? `window.__aimLw = GLR._lw, GLR._lw = Object.assign({}, GLR._lw || {}, { noCarryRf: true }), ${redraw}`
+      : `window.__aimFix = __cmwSteps().fix, __cmwSteps({ fix: ${JSON.stringify(MOTION_FIX)} })`;
+    const off = o.land ? `GLR._lw = window.__aimLw, ${redraw}` : '__cmwSteps({ fix: window.__aimFix })';
+    await settled({ max, until: o.wait || (o.land ? 'true' : '__cmwSvFixed()') });
+    const held = await read(tag('held'));
+    try {
+      await ev(`(${on}, 1)`);
+      await settled({ max, until: o.wait || 'true' });
+      return { held, moving: await read(tag('moving')) };
+    } finally { await ev(`(${off}, 1)`); }
+  };
+  return { hold, UNHELD, grab, snap, compare, wordsOff, keep, compareKept, sameAway, fade, judge, JUDGE_TOL, JUDGE_MIN_N, JUDGE_OVER, globeJudge, GLOBE_MIN_N, edgeRuns, refOf, gridOver, outlines, GI_REF, DIFF_TOL, asInMotion, MOTION_FIX };
 })()
