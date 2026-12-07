@@ -7,8 +7,9 @@
 // - control: the call caught is the glide frame job's (the page's source at its caller's place, read from the stack, is
 //   19-steps-warm.js's `inverseWarmup(f.sts);`, the frame job's one call with no options), and the new queue holds jobs
 //   (n0 > 0);
-// - once the caught job has returned, the new queue still holds n0 jobs (__cmwSteps().invJobs): its done() took none
-//   of them;
+// - once the caught job has returned, every job of the new queue is still in it (__cmwSteps().invJobs, the queue's
+//   jobs themselves): its done() took none of them (the caught job then queues its layer job, svLayerJob, into the new
+//   queue, so the queue's length alone does not show a job taken);
 // - control: the new queue's jobs end (invWarm).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -38,8 +39,8 @@ await ev(`(() => {
     __cmwSteps({ warmInv: false });
     __cmwSteps({ warmInv: true });
     __cmwGateMissing();
-    q.n0 = __cmwSteps().invJobs;
-    queueMicrotask(() => { q.n1 = __cmwSteps().invJobs; });
+    q.L0 = __cmwSteps().invJobs;
+    queueMicrotask(() => { const L1 = __cmwSteps().invJobs; q.n1 = L1.length; q.kept = q.L0.filter((j) => L1.includes(j)).length; q.added = L1.filter((j) => !q.L0.includes(j)).length; });
     return r;
   };
   __cmwSteps({ warmInv: true });
@@ -47,10 +48,10 @@ await ev(`(() => {
   return 1; })()`);
 await settled({ max: WARM_MAX_MS, until: '!window.__rq.armed && window.__rq.n1 != null' });
 await settled({ max: WARM_MAX_MS, until: '__cmwSteps().invWarm' });
-info.queue = await ev('({ n0: __rq.n0, n1: __rq.n1, invWarm: __cmwSteps().invWarm, at: __rq.at })');
+info.queue = await ev('({ n0: __rq.L0.length, n1: __rq.n1, kept: __rq.kept, added: __rq.added, invWarm: __cmwSteps().invWarm, at: __rq.at })');
 info.queue.call = await ev(`fetch(location.href).then((r) => r.text()).then((t) => { const [l, c] = __rq.at; const s = (t.split('\\n')[l - 1] || '').slice(c - 1); return s.slice(0, 40); })`);
 ok("control: the call caught is the glide frame job's last look (the source at its caller's place: inverseWarmup(f.sts);)", /^inverseWarmup\(f\.sts\);/.test(info.queue.call || ''), info.queue);
 ok('control: the jobs queued again hold some (n0 > 0)', info.queue.n0 > 0, info.queue);
-ok("the caught job's done() leaves the new queue's jobs (n1 = n0)", info.queue.n1 === info.queue.n0, info.queue);
+ok("the caught job's done() leaves every job of the new queue (kept = n0)", info.queue.kept === info.queue.n0, info.queue);
 ok("control: the new queue's jobs end (invWarm)", info.queue.invWarm === true, info.queue);
 return { pass: fails.length === 0, fails, info };
