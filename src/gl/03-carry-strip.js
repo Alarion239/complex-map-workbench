@@ -98,12 +98,12 @@ void main() {
   // px of the lip's image they are drawn on: a mesh's fragment there reads its source point past the lip's chord, and would
   // be the strip's peel layer or the one in front of it (a wrong colour), and where the strips blend the seam by cover
   // (|uStripSide| 2: its sign the lip, its size 2 the cover) it would fill the part of the pixel the strip leaves to the
-  // other side. uLipYield: the cut's ray from 0 (its
-  // cosine and sine), the lips (1: uStripSide 1's, 2: -1's, as bits; 0: none) and the width; the distance in px is z's
-  // from the ray over z's own step a pixel (the map conformal). LIP_YIELD_AT(p): the distance and the step read at the
-  // point p of the pixel's centre, where the strips read their cover (vPk in CARRY_FS's centroid programs, whose sa is
-  // the covered samples' centroid; sa in the others); the lip the fragment's own, its side of the ray at sa, which lies
-  // in its triangle (a pixel across the lip has its centre on the other side)
+  // other side. uLipYield: the cut's ray from 0 (its cosine and sine), the lips (1: uStripSide 1's, 2: -1's, as bits; 0:
+  // none) and the width; the distance in px is z's from the ray over z's own step a pixel (the map conformal).
+  // LIP_YIELD_AT(p): the distance and the step read at the point p of the pixel's centre, where the strips read their
+  // cover (vPk in CARRY_FS's centroid programs, whose sa is the covered samples' centroid; sa in the others); the lip the
+  // fragment's own, its side of the ray at sa, which lies in its triangle (a pixel across the lip has its centre on the
+  // other side)
   const LIP_YIELD_DECL = ' uniform vec4 uLipYield;';
   const LIP_YIELD_AT = (p) => `
   { vec2 lzx = dFdx(${p}), lzy = dFdy(${p}); float lpz = max(length(lzx), length(lzy));

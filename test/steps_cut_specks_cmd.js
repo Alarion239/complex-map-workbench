@@ -19,6 +19,7 @@ const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.j
 const names = exampleNames();
 // (u of the glide frame, as steps_cut_read's: at u = 1/2 the logarithm's copies k and k + 2 lie alike; ZOOM: the zoom of the
 // second view; the cut's image: the point of the plane the view is zoomed about, the image of the source cut's upper lip)
+// (CONTROL_MIN: the count without the strips, which leave the pixels along a lip to the meshes, is about 710 at the desk's ×4)
 const GLIDE_U = 0.4, ZOOM = 4, SPECK_LEVELS = 12, SMOOTH_LEVELS = 14, CONTROL_MIN = 100;
 // (SPECK_MAX_PHONE: the one pixel the logarithm's phone view keeps at ×1, (106, 319): the copy's strip puts no fragment there
 // and the copy's meshes yield it, so it shows a farther sheet. The allowance is for that view alone, until #3266 sets it to 0;
@@ -45,7 +46,7 @@ const keep = async (what, tag) => {
   await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
   const s = await settled({ max: 120000, until: '__cmwSvFixed()' });
   ok(`${what}, with the fix-up in`, await ev('__cmwSvFixed()') === true, s);
-  return ok(what, await grab(tag), null);
+  ok(what, await grab(tag), null);
 };
 // the view zoomed z times about the point at of plane L, by wheel turns there (14-interaction.js's wheel, deltaY zooms by
 // exp(-0.0016 deltaY)), once clipWin is settled
