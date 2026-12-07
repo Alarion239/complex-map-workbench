@@ -221,4 +221,14 @@ ${ON_CENTRE}${IN_KWIN}${FILL_DRAWN}void main() {
     }
     return out;
   }
+  // epTf(res, L, map) the map cache a plain 2D region draw uses (tfEntry, keyed 'ep') of mesh res at template size L under map,
+  // [texels, hash, marked] of its texture, waiting for its program to link; null while there is none
+  function epTf(res, L, map) {
+    if (!ok || lost || !cur.info) return null;
+    syncDepth++;
+    try {
+      const e = tfEntry(res, true, L, map, 'ep', null);
+      return e ? epHash(e.tex, e.W, e.H) : null;
+    } finally { syncDepth--; }
+  }
   // TEST-HOOK
