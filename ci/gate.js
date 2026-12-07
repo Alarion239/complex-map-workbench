@@ -12,11 +12,13 @@
 // core tier elsewhere (as its Windows and Linux jobs on a pull request), deep with the whole gate on Windows.
 // --perf: also the paired perf shards (speed is gated on the GPU machines: gpu-gate.yml), with --perf-args "..."
 // passed to each. --no-lint: leave out ESLint, tsc and ruff. --only REGEX: only the steps whose id matches (ids: lint,
-// standards, shards, unit, build, browser:<shard>, glsl:<page>, glsl:lavapipe-chain, quality, perf:<shard>).
+// standards, shards, unit, build, browser:<shard>, glsl:<page>, glsl:lavapipe-chain, glide, quality, perf:<shard>).
 // --bail: stop at the first failure (by default every step runs and the table lists each). --print: the steps and
 // their commands, nothing run.
 // Each step's output goes to the terminal; the table of steps (pass or fail, minutes) to the terminal and to
 // .ci/gate/summary.md. Exit 0 when every step passed, 1 when one failed, 2 when the plan could not be made.
+// The glide-work ratchet (ci/glide_ratchet.js, #2785) runs on the build where lavapipe is installed, the renderer its
+// baseline holds: it measures the glide scenes and fails on a gated rise.
 // The browser suites draw with lavapipe where it is installed, else SwiftShader (ci/README.md, Locally); on Linux
 // without a sandbox for Chrome set CMW_CHROME_ARGS=--no-sandbox, as the Gate's Linux jobs do.
 const fs = require('fs');
@@ -56,6 +58,13 @@ function steps(plan, o) {
   if (plan.browser.includes('smoke') && o.lavapipe) {
     add('glsl:lavapipe-chain', [NODE, ['ci/glsl.js', '--only', 'glsl', '--filter', 'sheets sqrt d d', '--expect-compared', '7172'], { env: { CMW_ANGLE: 'vulkan' } }]);
   }
+  // (the glide-work ratchet, #2785: the work of a steps-view glide frame at a fixed clock may not rise above
+  // ci/glide_baseline.json, whose entries are lavapipe's; on the build, in lavapipe's environment, measured then checked)
+  if (needsBuild && o.lavapipe) {
+    add('glide',
+      [NODE, ['ci/glide_ratchet.js', 'run', '--out', '.ci/gate/glide.json'], { env: o.lavapipeEnv }],
+      [NODE, ['ci/glide_ratchet.js', 'check', '.ci/gate/glide.json']]);
+  }
   const force = o.force ? ['--force'] : [];
   for (const page of glslPages) add(`glsl:${page}`, [NODE, ['ci/glsl.js', '--only', page, '--tier', o.glslTier, '--ref', ref, ...force]]);
   if (plan.quality.length) add('quality', [NODE, ['ci/quality.js', '--ref', ref, '--no-build', ...(o.force || plan.forceQuality ? ['--force'] : [])]]);
@@ -66,6 +75,13 @@ function steps(plan, o) {
 }
 
 // the GLSL tier by default: every chain on macOS; elsewhere the core tier, deep for the whole gate on Windows
+// lavapipe's environment for a launcher that reads only CMW_ANGLE and CMW_CHROME_ARGS (test/regress/perf/cdp.js, as the
+// glide ratchet's): the renderer kit's choice for this machine with CMW_ANGLE left out, its flags before the caller's
+function lavapipeEnv(env, resolveRenderer) {
+  const r = resolveRenderer({ env: Object.assign({}, env, { CMW_ANGLE: '' }) });
+  return Object.assign({ CMW_ANGLE: r.angle, CMW_CHROME_ARGS: [...r.args, env.CMW_CHROME_ARGS || ''].join(' ').trim() }, r.env);
+}
+
 function glslTier(platform, full) {
   if (platform === 'darwin') return 'all';
   return platform === 'win32' && full ? 'deep' : 'core';
@@ -90,13 +106,14 @@ function main(argv) {
   const p = spawnSync(NODE, a, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
   let plan;
   try { plan = JSON.parse(p.stdout); } catch { console.error('ci/impact.js gave no plan'); return 2; }
-  const { lavapipeIcd } = require('../test/cdp_kit/renderer');
+  const { lavapipeIcd, resolveRenderer } = require('../test/cdp_kit/renderer');
   const perfShards = JSON.parse(execFileSync(NODE, [path.join(__dirname, 'perf_shards.js'), 'matrix'], { cwd: ROOT, encoding: 'utf8' }));
   const o = {
     ref, lint: !argv.includes('--no-lint'), perf: argv.includes('--perf'), force: argv.includes('--force'),
     perfArgs: (opt('--perf-args', '') || '').split(/\s+/).filter(Boolean), perfShards,
     glslTier: opt('--glsl', glslTier(process.platform, full)),
     lavapipe: process.platform === 'linux' && !!lavapipeIcd(fs, require('os').arch()),
+    lavapipeEnv: lavapipeEnv(process.env, resolveRenderer),
     only: opt('--only') ? new RegExp(opt('--only')) : null,
   };
   const S = steps(plan, o);
@@ -128,4 +145,4 @@ function main(argv) {
 }
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
-module.exports = { steps, glslTier, table, defaultBase, INTEGRATION };
+module.exports = { steps, glslTier, lavapipeEnv, table, defaultBase, INTEGRATION };
