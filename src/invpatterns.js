@@ -341,11 +341,12 @@ const InvPatterns = (() => {
     return own / sum;
   }
   // sectorMember(p, w, mem, px, lv) (Inverse.enumerate's apply; the GPU's ROOTPOW member under IX_SEC): the member mem of
-  // the root's op (params p, input w) in a copy of a root's sector: its point u = w^n by integer powers (exp(L) whatever
-  // its branch, so that every copy's walk has the same points to the bit), d = du/dw, and own, its share of its layer
+  // the root's op (params p, input w) in a copy of a root's sector: its point u = exp(beta Log w), the branch's member 0
+  // (exp(L) whatever its branch; every copy rounds it alike, so that every copy's walk has the same points to the bit),
+  // d = du/dw, and own, its share of its layer
   // (sectorShare, |s| |w| / px px per unit of Im L; px 0, past a critical value: by the sign of its level lv)
   function sectorMember(p, w, mem, px, lv) {
-    const u = CX.ipow(w, Math.round(p.beta.re));
+    const u = CX.exp(mul(p.beta, CX.log(w)));
     return { u, d: mul(mem.dlam, u), own: px ? sectorShare(mem.lam.im - p.lo, p, Math.abs(p.s.re) * abs(w) / px) : +(lv > 0) };
   }
   // opFeatures(ops, isAdd): an inverse program's compile-time features (GLChain.buildInverse's defines): lam, Lambda = log z

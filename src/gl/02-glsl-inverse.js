@@ -79,6 +79,43 @@ void ixTieOrder() {
   // curve, an external ray, an equipotential): at most INV_CURVE_MAX vertices in all, in groups of CURVE_GROUP
   // segments with each group's box first, so the pass skips a group farther than the nearest point found so far
   const INV_CURVE_MAX = 1024, CURVE_GROUP = 16;
+  // A copy of a root's sector (InvPatterns.sectorSpec; Inverse.prepare's secRoot, uIxSecOp its op): invSources joins INV_SEC
+  // between the library and the chain's code of a program whose ops can hold one (Inverse.opFeatures' sec), else
+  // INV_SEC_NONE. The root's member (glsl.js's ROOTPOW) calls IX_SEC_AT, which for that op is InvPatterns.sectorMember:
+  // its point u = exp(u0), u0 = beta Log w the branch's member 0 (every copy rounds it alike, so that every copy's walk
+  // has the same points; not w^n by products, which puts a point exactly on a cut, as (a + ai)^2 = 2a^2 i), its share of
+  // its layer, ixOwn (ixSecShare, InvPatterns.sectorShare's twin: a its place in the branch's window of width W, k px per
+  // unit of a; past a critical value by the sign of its level lo), and its level lo kept at -1/2 px at least, so that
+  // ixApply keeps a member of every sector (its share 0 below -1/2 px; the leaf reads no more of its level). ixFin and
+  // ixFoot are the chain's library's (INV_LIB), declared here before it. A function: SEC_N_MAX is read when a program
+  // is put together, not when this part loads
+  const INV_SEC = () => glsl`#define IX_SEC 1
+uniform int uIxSecOp;
+float ixOwn = 1.0;
+bool ixFin(vec2 u);
+float ixFoot(vec4 J, vec2 lg);
+float ixSecShare(float a, float W, float sa, float k) {
+  float n = floor(1.0 / sa + 0.5), own = 0.0, sum = 0.0;
+  for (int d = 0; d < ${GLChain.SEC_N_MAX}; d++) {
+    if (float(d) >= n) break;
+    float c = a - 0.5 * W - float(d) * W;
+    c -= n * W * floor(c / (n * W) + 0.5);
+    float cv = clamp((0.5 * W - abs(c)) * k + 0.5, 0.0, 1.0);
+    if (d == 0) own = cv;
+    sum += cv;
+  }
+  return own / sum;
+}
+void ixSecAt(vec2 w, vec4 J, vec2 g, vec2 u0, float a, float W, float sa, inout float lo, out vec2 u) {
+  u = cexp(u0);
+  if (!(ixFin(J.xy) && ixFin(J.zw))) { ixOwn = lo > 0.0 ? 1.0 : 0.0; lo = 1e38; return; }
+  float k = sa * cx_abs(w) / ixFoot(J, g);
+  ixOwn = ixSecShare(a, W, sa, k);
+  lo = max(lo, -0.5 * sa * cx_abs(w) / k);
+}
+#define IX_SEC_AT(j, L, u0, a, W, sa, g, lo, u) if (uIxSecOp == j) ixSecAt(L.u, L.J, g, u0, a, W, sa, lo, u)
+`;
+  const INV_SEC_NONE = '#define IX_SEC_AT(j, L, u0, a, W, sa, g, lo, u)\n';
   const INV_HEAD = (B, forms) => glsl`
 #ifndef IX_RECORD
 #define IX_RECORD(L, D, cov)
@@ -945,7 +982,7 @@ ${B >= 8 ? '  if (!fast) {\n' : ''}  for (int i = 0; i < IX_B; i++) if (i < nb &
   }
 ${B >= 8 ? '  }\n' : ''}  if (nb == IX_B) ixRest(bC[IX_B - 1]);
   highp uint col = ixShadeAdm(z, zf, dX, dY, L, pv, pq, pk, pg, phl, plam, dLX, dLY);
-#if IX_SEC
+#ifdef IX_SEC
   col |= uint(ixOwn * 255.0 + 0.5) << 24u;   // (the copy's share, ixOwn, in the colour's free byte)
 #endif
 ${B >= 8 ? `  if (fast) {
@@ -1037,7 +1074,7 @@ float invLeaf(Lf L, out bool cov) {
     }
   }
 #endif
-#if IX_SEC
+#ifdef IX_SEC
   // (a copy of a root's sector: the layer covers by the shape alone, the copy's share of it ixOwn, set by the root's
   // member)
   // (cut: a leaf whose colour the cut-in reads inside its cut, uCutIn; a copy's leaf with a share of its layer)
@@ -1138,7 +1175,7 @@ ${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 2) { if (ixRoughAny) { if (
   ixTieOrder();
   float T = 1.0;
   vec3 C = vec3(0.0);
-#if IX_SEC
+#ifdef IX_SEC
   // (a copy of a root's sector: each layer by its share, the colour's high byte, and that share's alpha A; the copies'
   // A sum to the composite's, so the saturate blend adds them up exactly, InvPatterns.sectorShare)
   float A = 0.0, mo = 0.0;
@@ -1149,7 +1186,7 @@ ${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 2) { if (ixRoughAny) { if (
     if (i >= nb || T < 1.0 / 255.0) break;
     bool farthest = uLastOpaque == 1 && i == nb - 1 && ixTr >= 1.0 && !ixTailInf;
     float a = (farthest ? 1.0 : uAlpha) * bC[i] / U;
-#if IX_SEC
+#ifdef IX_SEC
     float own = float(bCol[i] >> 24u) / 255.0;
     C += T * a * own * ixUnpack(bCol[i]); A += T * a * own;
 #else
@@ -1163,14 +1200,14 @@ ${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 2) { if (ixRoughAny) { if (
     vec3 mc = vec3(0.0);
     for (int i = 0; i < IX_B; i++) { if (i >= nb) break; mc += ixUnpack(bCol[i]); }
     mc /= float(nb);
-#if IX_SEC
+#ifdef IX_SEC
     mc *= mo; A += T * (1.0 - ixTr) * mo;
     if (ixTailInf || uLastOpaque == 1) A += T * ixTr * mo;
 #endif
     C += T * (1.0 - ixTr) * mc; T *= ixTr;
     if (ixTailInf || uLastOpaque == 1) { C += T * mc; T = 0.0; }
   }
-#if IX_SEC
+#ifdef IX_SEC
   float cover = uIxSecOp >= 0 ? A : 1.0 - T;
 #else
   float cover = 1.0 - T;

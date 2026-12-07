@@ -2313,36 +2313,13 @@ float ixFoot(vec4 J, vec2 lg) {
 #endif
   return ixScale(J) * ixPix;
 }
-// (IX_SEC: the walker head's define, before this library; a program of the library alone has no head)
-#ifndef IX_SEC
-#define IX_SEC 0
-#endif
-#if IX_SEC
-// InvPatterns.sectorShare: this copy's share of its layer (a: the member's place in its window of width W; sa = |s|)
-float ixSecShare(float a, float W, float sa, float k) {
-  float n = floor(1.0 / sa + 0.5), own = 0.0, sum = 0.0;
-  for (int d = 0; d < ${Inverse.SEC_N_MAX}; d++) {
-    if (float(d) >= n) break;
-    float c = a - 0.5 * W - float(d) * W;
-    c -= n * W * floor(c / (n * W) + 0.5);
-    float cv = clamp((0.5 * W - abs(c)) * k + 0.5, 0.0, 1.0);
-    if (d == 0) own = cv;
-    sum += cv;
-  }
-  return own / sum;
-}
-#endif
 bool ixApply(inout Lf L, vec2 u, vec2 d, bool anti, float lvlOut, vec2 lgOut, bool hasLam, vec2 lam, vec2 dlam) {
   float lv = 1e38;
   if (lvlOut < 1e37) {
     // past a critical value (an infinite du/dw: the pixel centre is exactly the image of a critical point) only the
     // sign of the range level is known: it decides
     lv = ixFin(L.J.xy) && ixFin(L.J.zw) ? lvlOut / ixFoot(L.J, lgOut) : (lvlOut > 0.0 ? 1e30 : (lvlOut < 0.0 ? -1e30 : 0.0));
-#if IX_SEC
-    if (!(lv >= -IX_RAMP) && !ixKeepOff) return false;
-#else
     if (!(lv >= -IX_RAMP)) return false;
-#endif
     if (lv < L.lvl && (lgOut.x != 0.0 || lgOut.y != 0.0)) L.lg = ixUnit(vec2(L.J.x * lgOut.x + L.J.z * lgOut.y, L.J.y * lgOut.x + L.J.w * lgOut.y));
   }
   if (hasLam) L.JL = ixMulC(dlam, L.J);
@@ -2918,9 +2895,8 @@ bool ${P}_one_b(inout Lf L, int b) {
       // (the closed forms, JOUK, QUAD, RAT2, RAT3 and RAT4, and f⁻¹ by a series-reversion table, REV: GLSLRoots.closedFns)
       case 'JOUK': case 'QUAD': case 'RAT2': case 'RAT3': case 'RAT4': case 'REV': case 'BLEND': return GLSLRoots.closedFns(o, P, U, NOR);
       // ---- log family (ROOTPOW): L_m = u0 + m st with u0 = beta Log w, st = S = 2 pi i beta, d0 = beta / w ----
-      // (under IX_SEC, the op of a root's sector, uIxSecOp, keeps its members of every sector, and sets the member's share
-      // of its layer for this copy, ixOwn: ixSecShare, by its place in the branch's window and px per unit of it; its point
-      // is u^n by cipow, as Inverse.enumerate's apply has it, so that every copy has the same points to the bit)
+      // (IX_SEC_AT: a copy of a root's sector's code, 02-glsl-inverse.js's INV_SEC, for the op of the root, uIxSecOp; empty
+      // in any other program)
       case 'ROOTPOW': return `int ${P}_nb(Lf L) { return ixFin(L.u) && (L.u.x != 0.0 || L.u.y != 0.0) ? 1 : 0; }
 bool ${P}_line(Lf L, int b, out vec2 u0, out vec2 st, out vec2 d0) {
   vec4 P = ${U(0)};
@@ -2929,26 +2905,12 @@ bool ${P}_line(Lf L, int b, out vec2 u0, out vec2 st, out vec2 d0) {
 }
 bool ${P}_at(Lf L, float m, vec2 u0, vec2 st, vec2 d0, inout Lf R) {
   vec4 P = ${U(0)};
-  vec2 Lm = u0 + m * st, u = cexp(Lm);
-#if IX_SEC
-  if (uIxSecOp == ${j}) u = cipow(L.u, int(P.x + 0.5));
-#endif
+  vec2 Lm = u0 + m * st, u = cexp(Lm), g = ixUnit(vec2(d0.y, d0.x));
+  float a = Lm.y - P.z, b = P.w - Lm.y, lo = min(a, b) * ${U(1)}.x * cx_abs(L.u);
+  IX_SEC_AT(${j}, L, u0, a, P.w - P.z, ${U(1)}.x, g, lo, u);
   ${j === 0 ? '' : 'if (!ixFin(u)) return false;'}
-  float a = Lm.y - P.z, b = P.w - Lm.y;
-  vec2 g = ixUnit(vec2(d0.y, d0.x));
   R = L;
-#if IX_SEC
-  ixKeepOff = uIxSecOp == ${j};
-  bool ok = ixApply(R, u, cmul(d0, u), false, min(a, b) * ${U(1)}.x * cx_abs(L.u), a < b ? g : -g, ${lam0}, Lm, d0);
-  ixKeepOff = false;
-  if (uIxSecOp == ${j}) {
-    float k = ${U(1)}.x * cx_abs(L.u) / ixFoot(L.J, g);
-    ixOwn = ixFin(L.J.xy) && ixFin(L.J.zw) ? ixSecShare(a, P.w - P.z, ${U(1)}.x, k) : (R.lvl > 0.0 ? 1.0 : 0.0);
-  }
-  return ok;
-#else
-  return ixApply(R, u, cmul(d0, u), false, min(a, b) * ${U(1)}.x * cx_abs(L.u), a < b ? g : -g, ${lam0}, Lm, d0);
-#endif
+  return ixApply(R, u, cmul(d0, u), false, lo, a < b ? g : -g, ${lam0}, Lm, d0);
 }
 `;
     }
@@ -3389,7 +3351,6 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
     const head = glsl`${rept ? reptGlobals() : ''}#define IX_LAM ${lam ? 1 : 0}
 #define IX_MOB ${mob ? 1 : 0}
 #define IX_POW ${pow ? 1 : 0}
-#define IX_SEC ${sec ? 1 : 0}
 #define IX_POW_EPS ${Inverse.POW_EPS}
 #define IX_ANC ${anc ? 1 : 0}
 ${anc ? INV_ANC : ''}
@@ -3400,11 +3361,6 @@ uniform int uIxRK[${N}];     // range kind: 0 none, 1 clip, 2 box, 3 branch, 4 a
 uniform vec4 uIxAB[${N}];    // clip: (A, B) of u = A z + B; sector: (al, be) of y = al u + be
 uniform vec4 uIxBox[${N}];   // box: (e, lo, hi), +-1e30 unbounded
 uniform int uIxStopOp; uniform vec4 uIxStopMob; uniform vec4 uIxStopT[2];
-#if IX_SEC
-uniform int uIxSecOp;   // a root's sector (Inverse.prepare's secRoot): its op, whose members of every sector the walk keeps; else -1
-bool ixKeepOff = false;   // (while the walk applies that op's member: ixApply keeps it below the ramp)
-float ixOwn = 1.0;   // (the leaf's share of its layer for this copy, set by the root's member; 1 for any other plan)
-#endif
 uniform bool uIxStopMobOn; uniform float uIxPAccInP;
 `;
     const srcKey = key + '|' + JSON.stringify(Inverse.NEWT_RAY);
@@ -3423,7 +3379,7 @@ uniform bool uIxStopMobOn; uniform float uIxPAccInP;
     const { lib, walker, nr } = txt;
     let vals = null;
     return {
-      ok: true, key, srcKey, lib, walker, nr, nOps: ops.length, slots: S, rev: revs[0] || null,
+      ok: true, key, srcKey, lib, walker, nr, sec, nOps: ops.length, slots: S, rev: revs[0] || null,
       ops: ops.map((o) => ({ kind: o.kind, step: o.step, node: o.node, j: o.j, cell: o.cell })),
       fill(out) {
         if (!vals) {
@@ -3445,7 +3401,7 @@ uniform bool uIxStopMobOn; uniform float uIxPAccInP;
   return {
     get LIB() { return trigAccurate ? LIB_ACCURATE : LIB; },
     useRenderer, trigAccurate: () => trigAccurate, build, buildInverse, mobPathData, maxChainSlots, OTHER_UNIFORM_VECS, setUniformVecs, levelGLSL, circleRel: GPU_REL, ZETA_LN_K_COUNT,
-    INV_LIB, seriesTrust, FINITE_CAP: SER_GPU_FINITE, LOOP_CAP: SER_GPU_LOOP, TERMS_BUDGET: SER_GPU_TERMS, reptLevels, reptTile,
+    INV_LIB, get SEC_N_MAX() { return Inverse.SEC_N_MAX; }, seriesTrust, FINITE_CAP: SER_GPU_FINITE, LOOP_CAP: SER_GPU_LOOP, TERMS_BUDGET: SER_GPU_TERMS, reptLevels, reptTile,
   };
 })();
 import { CX } from './cx.js';
