@@ -8,6 +8,10 @@
 // The meshes of a sheet's copy draw a pixel along the lip it shares with the chain as it is with a wrong colour (its source
 // point is read past the lip's chord) in front of the strip's right one, which the layers composite at the opacity; the copy's
 // meshes leave those pixels to the strip, as the chain's own do (svStripLip).
+// The copies' strips (src/gl/03-carry-strip.js) reach STRIP_EXT_PX past their segments' ends: that closes the hairline between two
+// consecutive quads and, for turns of the lip's image up to TURN_MAX degrees, the wedge. The tested scenes' lips are straight
+// rays (turn 0): the largest turn between consecutive segments, by the strips' own segments, on every sheet and both lips, is
+// read and held to TURN_MAX so that a scene whose lips turn faster has the extension reconsidered.
 // Controls: the same count without the strips (__cmwSteps({ strip: 0 })) is over CONTROL_MIN on the logarithm at the desk's
 // zoom, so the count sees what the strips leave to the meshes.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
@@ -20,6 +24,11 @@ const names = exampleNames();
 // (u of the glide frame, as steps_cut_read's: at u = 1/2 the logarithm's copies k and k + 2 lie alike; ZOOM: the zoom of the
 // second view; the cut's image: the point of the plane the view is zoomed about, the image of the source cut's upper lip)
 const GLIDE_U = 0.4, ZOOM = 4, SPECK_LEVELS = 12, SMOOTH_LEVELS = 14, CONTROL_MIN = 100;
+// (TURN_MAX: 2 atan(2 / 1.5) degrees, STRIP_EXT_PX = 2 px against the pixels the copies' meshes yield, SV_STRIP_YIELD_PX = 1 px
+// of the lip and half a pixel of centre; STRIP_N: the strips' segments, SV_STRIP_N; STRIP_R: their |z| range over the pane's
+// half diagonal in plane units, SV_STRIP_R; STRIP_LIM: the longest segment kept, over the pane's larger side, SV_STRIP_LIM;
+// STRIP_OFF: the lips' offset from the cut's ray, radians)
+const TURN_MAX = 106, STRIP_N = 256, STRIP_R = [1e-6, 1e3], STRIP_LIM = 0.35, STRIP_OFF = 1e-5;
 const SPECK_MAX = 0;
 const SCENES = [
   { name: 'Logarithm of an annulus', example: 'Logarithm of an annulus', cut: 180, phone: true },
@@ -42,7 +51,7 @@ const keep = async (what, tag) => {
   await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
   const s = await settled({ max: 120000, until: '__cmwSvFixed()' });
   ok(`${what}, with the fix-up in`, await ev('__cmwSvFixed()') === true, s);
-  return ok(what, await grab(tag), null);
+  ok(what, await grab(tag), null);
 };
 // the view zoomed z times about the point at of plane L, by wheel turns there (14-interaction.js's wheel, deltaY zooms by
 // exp(-0.0016 deltaY)), once clipWin is settled
@@ -77,6 +86,35 @@ const SPECKS = `(() => {
   }
   return { n, at };
 })()`;
+// the largest turn between two consecutive segments of a lip's image, in degrees, over the sheets the frame draws and both lips,
+// the segments the strips draw (finite and over a pixel's length 0, up to STRIP_LIM of the pane's larger side)
+const TURNS = (c) => `(() => {
+  const cv = document.getElementById('canvasL'), rc = cv.getBoundingClientRect(), k = cv.width / rc.width, win = __cmwSteps().win;
+  const th = ${c.cut} * Math.PI / 180, hi = __cmwSteps().glide.b, lim = ${STRIP_LIM} * Math.max(cv.width, cv.height);
+  const R = Math.hypot(rc.width, rc.height) / 2 / win[2], r0 = ${STRIP_R[0]} * R, r1 = ${STRIP_R[1]} * R;
+  const dev = (w) => { const p = __cmwW2S('L', w[0], w[1]); return [(p[0] - rc.left) * k, (p[1] - rc.top) * k]; };
+  let max = 0, at = null, n = 0;
+  for (let sh = 0; sh < 8; sh++) {
+    const spec = Object.assign({ mode: 1, base: 0, hi, t: ${GLIDE_U} }, sh ? { sheet: sh } : {});
+    for (const e of [${STRIP_OFF}, -${STRIP_OFF}]) {
+      const pts = [];
+      for (let i = 0; i <= ${STRIP_N}; i++) { const r = r0 * Math.pow(r1 / r0, i / ${STRIP_N}); pts.push([r * Math.cos(th + e), r * Math.sin(th + e)]); }
+      const ws = __cmwEval('cpuMap', spec, pts);
+      if (!ws) break;
+      const P = ws.map((w) => (w && isFinite(w[0]) && isFinite(w[1]) ? dev(w) : null));
+      for (let i = 1; i < ${STRIP_N}; i++) {
+        const a = P[i - 1], b = P[i], d = P[i + 1];
+        if (!a || !b || !d) continue;
+        const u = [b[0] - a[0], b[1] - a[1]], v = [d[0] - b[0], d[1] - b[1]], lu = Math.hypot(u[0], u[1]), lv = Math.hypot(v[0], v[1]);
+        if (!(lu > 0 && lv > 0 && lu <= lim && lv <= lim)) continue;
+        n++;
+        const t = Math.acos(Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1]) / (lu * lv)))) * 180 / Math.PI;
+        if (t > max) { max = t; at = [sh, e > 0 ? '+' : '-', i, +lu.toFixed(2), +lv.toFixed(2)]; }
+      }
+    }
+  }
+  return { max: +max.toFixed(1), at, n };
+})()`;
 // the specks of scene c in view vp at zoom z (1 or ZOOM about the image of the cut's upper lip), strip: __cmwSteps's
 const count = async (c, tag, z, strip) => {
   await open(c, 'specks');
@@ -94,8 +132,8 @@ const count = async (c, tag, z, strip) => {
   await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${GLIDE_U}, strip: ${strip} }); 1`);
   await keep(`${tag}: the mesh frame is drawn`, 'mesh');
   const path = await ev('__cmwSteps().glide.path');
-  const r = await evJson(`JSON.stringify(${SPECKS})`);
-  return Object.assign({ path }, r);
+  const r = await evJson(`JSON.stringify(${SPECKS})`), turn = await evJson(`JSON.stringify(${TURNS(c)})`);
+  return Object.assign({ path, turn }, r);
 };
 for (const [vp, vw, vh, touch] of VIEWS) {
   await view(vw, vh, false, touch);
@@ -106,6 +144,7 @@ for (const [vp, vw, vh, touch] of VIEWS) {
       if (!r) continue;
       info[tag] = r;
       ok(`${tag}: the carried meshes' frame has at most ${SPECK_MAX} specks (pixels more than ${SPECK_LEVELS} levels off the exact frame where it is smooth about them)`, r.path === 'mesh' && r.n <= SPECK_MAX, r);
+      if (r.turn) ok(`${tag}: the lips' images turn by at most ${TURN_MAX} degrees between consecutive strip segments (the copies' strip quads' extension closes the wedge up to that)`, r.turn.n > 0 && r.turn.max <= TURN_MAX, r.turn);
     }
   }
 }
