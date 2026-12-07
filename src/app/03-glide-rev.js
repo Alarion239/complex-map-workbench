@@ -233,14 +233,15 @@
     if (SV.scope !== 'in' || svMoving() || svInvJobs.length || svInvFlushing || svInvWarmKey === null || svInvWarmKey === svInvKey()) return;
     svPrestartInv();
   }
-  // whether built step b's glide is one REV draws: a step REV_STEPS names whose homotopy is a zoom, while REV is on
-  const revStep = (b) => !revOff && !!(b && b.def && REV_STEPS.has(b.def.id) && b.nat && b.nat.kind === 'gzoom');
+  // whether built step b's glide is one REV draws: a step REV_STEPS names whose homotopy is a zoom (with REV off, the
+  // hook's, Newton's method draws it instead, as REV's reference)
+  const revStep = (b) => !!(b && b.def && REV_STEPS.has(b.def.id) && b.nat && b.nat.kind === 'gzoom');
   // whether the glide from plane a into plane k is REV's to draw once its table is there: Inside regions, z to plane 1,
   // through a step revStep takes (skel: the glide's skeleton, invHomSkeleton(a, k), when the caller has it). Its plans ask
-  // glideRevOf for the table, and its frames are REV's or wait for the table (glideRevAwait)
+  // glideRevOf for the table, and its frames are REV's or wait for the table (glideRevAwait); Newton's with REV off
   const glideRevServes = (a, k, skel) => SV.scope === 'in' && a === 0 && k === 1 && revStep((skel || invHomSkeleton(a, k) || [])[0]);
   function glideRevOf(b) {
-    if (!revStep(b) || !b.natData || !S.srcView || !(S.srcView.s > 0)) return null;
+    if (revOff || !revStep(b) || !b.natData || !S.srcView || !(S.srcView.s > 0)) return null;
     const q = revAsk(b);
     if (!q) return null;
     if (!revCovers(revCur, q) && !revCovers(revWarm, q) && !revFailed.has(q.key)) {
