@@ -3184,19 +3184,17 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
     out.push(`${i3}ixRepDel = -1.0;`, `${i3}if (${s('ra')} && ixRepFull > 0) break;`, `${i2}}`, `${ind}}`);
   }
   // the walker: one loop per multivalued op, nested outermost op first; inactive ops (step outside (uIxA, uIxB]) pass
-  // the state through (single-valued: skipped; multivalued: one iteration). Mirrors Inverse.enumerate's rec(). With two
-  // periodic families (opFeatures' pre): the leaves counted (ixLeafN), every active family loop ending once there are
-  // uIxLeafCap of them (Inverse.prepare's leafCap), and the outer family's prefix stop (uIxPreOp)
+  // the state through (single-valued: skipped; multivalued: one iteration). Mirrors Inverse.enumerate's rec(). An active
+  // family loop also ends at the per-pixel total of leaves (ixCapped), and stops at each of the stop ops (ixStopsAt: the
+  // stop op, and with two periodic families the outer one's)
   function invWalkerSrc(ops) {
-    const pre = Inverse.opFeatures(ops, (o) => !!IX_ADD[o.kind]).pre;
-    const N = ops.length, out = ['void invWalk(vec2 w) {', `  Lf L${N} = ixStart(w);`].concat(pre ? ['  int ixLeafN = 0;'] : []);
+    const N = ops.length, out = ['void invWalk(vec2 w) {', `  Lf L${N} = ixStart(w);`];
     const fams = [];       // enclosing family loops (window-type: additive and log), innermost last
     const emit = (j, cur, d, inLoop) => {
       const ind = '  '.repeat(d);
       const exit = inLoop ? 'continue;' : 'return;';
       if (j < 0) {
         out.push(`${ind}bool cv_;`, `${ind}invLeaf(${cur}, cv_);`);
-        if (pre) out.push(`${ind}ixLeafN++;`);
         // every enclosing active family loop counts covering members per direction (the tail closure, 4.1)
         for (const f of fams) out.push(`${ind}if (act${f}) { if (goUp${f}) cU${f} = cv_ ? cU${f} + 1 : 0; else cD${f} = cv_ ? cD${f} + 1 : 0; }`);
         return;
@@ -3244,8 +3242,7 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
         `${i2}int ${s('turn')} = 0, ${s('cU')} = 0, ${s('cD')} = 0, ${s('nmax')} = ${s('act')} ? uIxN[${j}] : 1;`,
         `${i2}bool ${s('goUp')} = true;`,
         `${i2}for (int ${s('t')} = 0; ${s('t')} < 64; ${s('t')}++) {`,
-        `${i4}if (${s('t')} >= ${s('nmax')} || !(${s('aU')} || ${s('aD')})) break;`,
-        ...(pre ? [`${i4}if (${s('act')} && uIxLeafCap > 0 && ixLeafN >= uIxLeafCap) break;`] : []),
+        `${i4}if (${s('t')} >= ${s('nmax')} || !(${s('aU')} || ${s('aD')}) || ixCapped(${s('act')})) break;`,
         `${i4}if (${s('aU')} && ${s('aD')}) { ${s('goUp')} = (${s('turn')} & 1) == 0; ${s('turn')}++; } else ${s('goUp')} = ${s('aU')};`,
         `${i4}float ${s('m')} = ${s('goUp')} ? ${s('up')} : ${s('dn')};`,
         `${i4}if (${s('goUp')}) { ${s('up')} += 1.0; if (${s('up')} >= ${s('hl')} && ${s('up')} <= ${s('hh')}) ${s('up')} = ${s('hh')} + 1.0; if (${s('up')} > ${s('hi')}) ${s('aU')} = false; }`,
@@ -3260,12 +3257,11 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
       // the early stop (3.6) against the K-th key, or with K > B the tail rule (gl.js ixDKTail, none in a staged
       // program) against the buffer's last key, for a side still in range up to infinity, without a hole, whose last
       // three members covered
-      out.push(`${i4}if (${s('act')} && uIxStopOp == ${j} && ixLastOk) {`,
+      out.push(`${i4}if (${s('act')} && ixStopsAt(${j})) {`,
         `${i4}  float ${s('sk')} = ixDK(); bool ${s('tl')} = false;`,
         `#ifndef IX_STAGED\n${i4}  if (!(${s('sk')} < 1e37) && !(${s('hl')} <= ${s('hh')}) && (${s('goUp')} ? ${s('cU')} >= 3 && ${s('hi')} >= IX_INF : ${s('cD')} >= 3 && ${s('lo')} <= -IX_INF)) { ${s('sk')} = ixDKTail(); ${s('tl')} = true; }\n#endif`,
         `${i4}  if (${s('sk')} < 1e37 && ${isLog ? `ixStopLog(${j}, ${s('st')}, ${s('goUp')}, ${s('sk')})` : `ixStop${'Add'}(${j}, ${s('st')}, ${s('goUp')}, ${s('u0')} + ${s('m')} * ${s('st')}, ${s('sk')})`}) { if (${s('tl')}) ixTailInf = true; if (${s('goUp')}) ${s('aU')} = false; else ${s('aD')} = false; }`,
         `${i4}}`,
-        ...(pre && !isLog ? [`${i4}if (${s('act')} && uIxPreOp == ${j}) { float ${s('pk')} = ixDK(); if (${s('pk')} < 1e37 && ixPrefixStop(uIxPreT[0], uIxPreT[1], ${s('st')}, ${s('goUp')}, ${s('u0')} + ${s('m')} * ${s('st')}, ${s('pk')})) { if (${s('goUp')}) ${s('aU')} = false; else ${s('aD')} = false; } }`] : []),
         `${i2}}`,
         `${i2}if (${s('act')} && ((${s('aU')} && ${s('cU')} >= 3) || (${s('aD')} && ${s('cD')} >= 3))) ixTailInf = true;`,
         `${ind}}`);
@@ -3366,9 +3362,7 @@ uniform int uIxN[${N}];      // per-op scan budget (3.4)
 uniform int uIxRK[${N}];     // range kind: 0 none, 1 clip, 2 box, 3 branch
 uniform vec4 uIxAB[${N}];    // clip: (A, B) of u = A z + B
 uniform vec4 uIxBox[${N}];   // box: (e, lo, hi), +-1e30 unbounded
-uniform int uIxStopOp; uniform vec4 uIxStopMob; uniform vec4 uIxStopT[2];
-uniform bool uIxStopMobOn; uniform float uIxPAccInP;
-${pre ? 'uniform int uIxPreOp; uniform vec4 uIxPreT[2]; uniform int uIxLeafCap;\n' : ''}`;
+`;
     const srcKey = key + '|' + JSON.stringify(Inverse.NEWT_RAY);
     let txt = invTextCache.get(srcKey);
     if (!txt) {

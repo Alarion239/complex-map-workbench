@@ -262,10 +262,20 @@
   // view's screen pane (departPane: the camera every plane shares) grown on each side by CERT_GROW of its width and
   // height, the most a zoom under WIN_RETAKE_ZOOM and a shift under WIN_RETAKE_SHIFT move it. A preparation whose box no
   // longer holds the pane (a pan or zoom past it; on a later plane clipWin, the caches' key, stays where it was) is made
-  // again (invCertHolds)
+  // again (invCertHolds), at the gesture's end: while the view moves (interacting) it is kept, so the grant does not turn
+  // exact or mesh under the finger and no frame of the gesture pays the certificate, and a render once the motion ends
+  // (certKick) makes it again; invCertRedone counts those (__cmwCertRedone)
   const CERT_GROW = (WIN_RETAKE_ZOOM - 1) / 2 + WIN_RETAKE_SHIFT;
   const invCertPane = () => { const b = departPane(), w = b.x1 - b.x0, h = b.y1 - b.y0; return { x0: b.x0 - CERT_GROW * w, x1: b.x1 + CERT_GROW * w, y0: b.y0 - CERT_GROW * h, y1: b.y1 + CERT_GROW * h }; };
-  const invCertHolds = (p) => { const c = p && p.certPane; if (!c) return true; const b = departPane(); return b.x0 >= c.x0 && b.x1 <= c.x1 && b.y0 >= c.y0 && b.y1 <= c.y1; };
+  let certKickT = 0, invCertRedone = 0;
+  const certKick = () => { if (!certKickT) certKickT = setTimeout(() => { certKickT = 0; if (interacting()) certKick(); else requestRender('L', 'R'); }, 160); };
+  const invCertHolds = (p) => {
+    const c = p && p.certPane, b = departPane();
+    if (!c || (b.x0 >= c.x0 && b.x1 <= c.x1 && b.y0 >= c.y0 && b.y1 <= c.y1)) return true;
+    if (interacting()) { certKick(); return true; }
+    invCertRedone++;
+    return false;
+  };
   // the front count Inverse.prepare grants two periodic families against: GLR.inverseStopK of the shapes' own alpha, the
   // larger of the classic views' (S.alpha) and the steps view's (regionLook's; its slider's least only raises it), as a
   // walk at the larger K stops no sooner. The caches below key on it, so an alpha within one class keeps its preparations

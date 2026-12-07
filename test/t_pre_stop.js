@@ -17,7 +17,7 @@
 // - the pane moves under the key's window (a pan or zoom under the clip window's retake; on a later plane clipWin, the key's
 //   window, does not follow the view): granted over the view grown by CERT_GROW (03-exact-images' invCertPane), no pixel
 //   of the view panned by 0.25 of its width, or zoomed out by 1.3, is truncated; a view panned 2 widths off is prepared
-//   again (its box no longer holds it) and then truncates none either, or is refused.
+//   again (the view lies outside its box) and then truncates none either, or is refused.
 // Run: node test/t_pre_stop.js   (exit code 1 on any failure)
 global.CX = require('../src/cx.js');
 global.Expr = require('../src/parse.js');

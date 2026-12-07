@@ -65,6 +65,9 @@
   // the view is one merged panel here (the perf suite then measures X's plane in X → Y, the same picture)
   window.__cmwOtherPane = (mode, sphereMode) => (Views.merged(S.view) ? null : Views.paneOf(mode, sphereMode) === 'L' ? 'R' : 'L');
   // (the z-plane's meshing window, the left pane's size and the source view it is the window of: tests compare them)
+  // the preparations of two periodic families made again because the view left their grant's box (03-exact-images'
+  // invCertHolds; at a gesture's end, never during it)
+  window.__cmwCertRedone = () => invCertRedone;
   window.__cmwClipWin = () => ({ win: Object.assign({}, clipWin), pane: [paneL.w, paneL.h], srcView: Object.assign({}, S.srcView), pending: !!sourceViewChanged.pending, dflt: clipDefault });
   // exact images (SPEC 10.1): the path of every visible area shape in every visible view: [{id, role, viewKind, path, reason}]
   // (entries: each published mesh, its slot `<shape id>|<role>|<kind>` and what its job spent; end: why the job ended,
