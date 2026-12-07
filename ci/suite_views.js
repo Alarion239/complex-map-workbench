@@ -308,6 +308,7 @@ const VIEWS = {
   'steps_hold_readout_cmd.js': steps(),
   'export_num_film_cmd.js': steps(),
   'steps_bare_status_cmd.js': steps({ pin: true }),
+  'steps_park_snap_cmd.js': steps({ pin: true }),
   'sv_globe_net_cmd.js': steps({ pin: true }),
   'steps_play_cmd.js': steps(),
   'steps_play_camera_cmd.js': steps({ pin: true }),
