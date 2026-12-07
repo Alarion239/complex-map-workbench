@@ -29,6 +29,10 @@
 //    seeded by walks back), not by the carried mesh, which tears round the no-value disc; and it is the glide's last
 //    frame on all but REST_EDGE_MAX of the pane, the colour layer alone; and so in the region scope with a disc on w₂
 //    itself (W2_DISC, a region of a later plane, which takes the whole plane's path);
+//  - a region through a Newton op with neither seeds nor every root: [Cayley, Γ] with a disc on z, the region scope, all
+//    at once on the phone, is drawn by the carried meshes at both ends (Γ's Newton op finds some of the disc's points
+//    over w, so the inverse pass would splatter it; REV serves only Γ's own glide from z), and its frame short of w₂ is
+//    w₂ at rest on all but REGION_END_MAX of the pane;
 //  - no carried frame between the planes: every frame a glide of [1 z, z⁵ + z] draws between them is the inverse pass's;
 //  - the globe: [1 z, z⁵ + z] all at once on the globe is drawn by the path [z⁵ + z]'s glide a step at a time takes there;
 //  - the span's key between the steps of its pole tracks (t = j/64, read between them by interpolation): a track's pole
@@ -61,6 +65,8 @@ const MUL = (c) => ({ type: 'mul', params: { c }, on: true }), POLY = (co) => ({
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true }, IJOUK = { type: 'ijouk', params: {}, on: true }, DH = { type: 'dh', params: {}, on: true };
 const BOTT = { type: 'bottcher', params: { c: '-1', N: 64 }, on: true };   // (Böttcher's φ_c at c = −1: no exact inverse, its homotopy's Newton op seeded, as DH's)
 const W2_DISC = { id: 'd2', kind: 'disc', c: [0.6, 0], r: 0.9, ci: 0, visible: true, stage: 2 };   // (a disc on w₂ across the no-value disc's edge)
+const GAMMA = { type: 'gamma', params: {}, on: true }, Z_DISC = { id: 'd0', kind: 'disc', c: [0.3, 0.2], r: 0.6, ci: 0, visible: true };   // (a disc on z)
+const REGION_END_MAX = 0.005;     // the share of the pane a region's All-at-once glide through Γ may differ, just short of w₂, from w₂ at rest (43.8 % where the inverse pass splattered it)
 const P5 = POLY('1, 0, 0, 0, 1, 0'), P5B = POLY('1, 0, 0, 0, -2, 1');
 // [1 z, f] against [f]
 const SAME = [{ name: 'z⁵ + z', f: P5, s: 80 }, { name: 'inverse Joukowski', f: IJOUK, s: 80 }];
@@ -242,6 +248,22 @@ for (const [name, f] of [['DH', DH], ['Böttcher', BOTT]]) {
   const d = await compare('EQ', 'RQ');
   info.restW2Disc = { r, g, frac: d && d.frac };
   ok(`${tag}: w₂ at rest is the glide's last frame (at most ${REST_EDGE_MAX * 100} % of the pane apart)`, !!d && d.frac <= REST_EDGE_MAX, info.restW2Disc);
+}
+{
+  // (a region through an All-at-once glide over Γ, whose Newton op there has neither seeds nor every root: it finds some
+  // of a region's points over w, so the carried meshes draw the span, as they draw the plane at rest it lands on)
+  const tag = 'phone: [Cayley, Γ], a disc on z', n = await open([CAYLEY, GAMMA], 90, true, 'plane', [Z_DISC], 'in');
+  await rest(n);
+  ok(`${tag}: w₂ at rest holds still`, await stillBare('RG', true), null);
+  const g = await frozenPast(0, n, NEAR_END * n, ARRIVE_U * n);
+  const mesh = (q) => q.all && q.mode === 3 && !!q.rec && q.rec.path === 'mesh' && /^a region under a Newton inverse with neither seeds nor every root/.test(q.rec.reason || '');
+  ok(`${tag}: the frame short of w₂ is the carried meshes', with the reason`, mesh(g), g);
+  ok(`${tag}: its frame holds still`, await stillBare('EG'), null);
+  const d = await compare('EG', 'RG');
+  const h = await frozenPast(n, 0, DOWN_NEAR_X, DOWN_FINE_X);
+  info.regionGamma = { g, h, frac: d && d.frac };
+  ok(`${tag}: the frame short of z, going down, is the carried meshes' too`, mesh(h) && h.x > 0, h);
+  ok(`${tag}: the frame short of w₂ is w₂ at rest (at most ${REGION_END_MAX * 100} % of the pane apart): no splatter, no pop`, !!d && d.frac <= REGION_END_MAX, info.regionGamma);
 }
 await view(1200, 800, false, false);
 // ---- no carried frame between the planes ----
