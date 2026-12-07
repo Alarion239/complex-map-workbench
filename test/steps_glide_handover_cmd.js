@@ -9,8 +9,12 @@
 // For each:
 // - controls: the glide's last frame off the plane is the carried meshes' (path 'mesh'), and it differs from the frame
 //   at rest by WHOLE_MAX levels or more somewhere (the hand-over has a change to spread);
-// - the bar: two consecutive frames from the last one off the plane on differ by STEP_LEVELS or more (of 255, the
-//   largest of r, g and b) on at most STEP_SHARE of the pane's pixels;
+// - the spread: the first frame on the plane shows the last one off it (no pixel more than 1 level apart), and each frame
+//   on the plane moves a pixel by at most HAND_STEP of the whole change's largest, plus a level of rounding;
+// - the bar, on the fixed clock: two consecutive frames from the last one off the plane on differ by STEP_LEVELS or more
+//   (of 255, the largest of r, g and b) on at most STEP_SHARE of the pane's pixels. A slowed glide's last frame lies
+//   anywhere on its way, so its change to the plane is the glide's own step as well as the hand-over's, and is not held
+//   to the bar;
 // - the fade ran (__cmwSteps().hand: its first weight 1, each next at most HAND_STEP below the one before) and is over:
 //   the last STILL_END frames read change no pixel, and a frame drawn afresh then is the same picture, every pixel.
 // Scenes:
@@ -28,7 +32,7 @@ const STEP_LEVELS = 8, STEP_SHARE = 0.01;
 // the least largest change between the carried picture and the plane's at rest for a scene to test the hand-over
 const WHOLE_MAX = 32;
 // the most the fade's weight falls in a frame (svHandOver's SV_HAND_STEP), with float slack
-const HAND_STEP = 1 / 8 + 1e-9;
+const HAND_STEP = 1 / 16 + 1e-9;
 // ms of glide time a frame (60 frames a second), and the CPU's slowing for the wall-clock glides
 const CLOCK = 1000 / 60, SLOW = 4;
 // the scales of the fixed-clock glides, as factors of the scene's
@@ -90,11 +94,14 @@ async function glide(sc, tag, clock, rate) {
   const on = H.fr.slice(k, k + AFTER + 1).filter((f) => f.frac != null);
   const worst = on.reduce((m, f) => (m && m.frac >= f.frac ? m : f), null);
   const steps = hand.slice(1).map((a, i) => hand[i] - a);
-  info[tag] = { arrive: k, err: H.err, last: last && { x: +last.x.toFixed(6), path: last.path }, whole: H.whole, worst, afresh, hand: { n: hand.length, first: hand[0], maxStep: Math.max(0, ...steps) } };
+  info[tag] = { win: await ev('__cmwSteps().win'), arrive: k, err: H.err, last: last && { x: +last.x.toFixed(6), path: last.path }, whole: H.whole, worst, afresh, hand: { n: hand.length, first: hand[0], maxStep: Math.max(0, ...steps) } };
   ok(`${tag}: the glide's last frame off the plane is drawn by the carried meshes`, k > 0 && !!last && last.path === 'mesh' && last.x < sc.to, last);
   ok(`${tag}: the carried picture differs from the plane's at rest by ${WHOLE_MAX} levels or more somewhere (the hand-over has a change to spread)`, !!H.whole && H.whole.max >= WHOLE_MAX, H.whole);
-  ok(`${tag}: from the last frame off the plane on, no frame changes more than ${STEP_SHARE * 100} % of the pixels by ${STEP_LEVELS} levels or more`, !!worst && worst.frac <= STEP_SHARE, worst);
-  ok(`${tag}: the fade ran, from the carried frame at weight 1 down by at most 1/8 a frame`, hand.length > 0 && hand[0] === 1 && steps.every((d) => d >= 0 && d <= HAND_STEP), info[tag].hand);
+  ok(`${tag}: the first frame on the plane shows the last one off it`, on.length > 0 && on[0].max <= 1, on[0]);
+  const stepMax = H.whole ? Math.ceil(H.whole.max * HAND_STEP) + 1 : 0, big = on.filter((f) => f.max > stepMax);
+  ok(`${tag}: each frame on the plane moves a pixel by at most 1/16 of the whole change's largest, ${stepMax} levels`, !!H.whole && big.length === 0, big.slice(0, 3));
+  if (clock) ok(`${tag}: from the last frame off the plane on, no frame changes more than ${STEP_SHARE * 100} % of the pixels by ${STEP_LEVELS} levels or more`, !!worst && worst.frac <= STEP_SHARE, worst);
+  ok(`${tag}: the fade ran, from the carried frame at weight 1 down by at most 1/16 a frame`, hand.length > 0 && hand[0] === 1 && steps.every((d) => d >= 0 && d <= HAND_STEP), info[tag].hand);
   ok(`${tag}: the picture on the plane is still by its last ${STILL_END} frames read`, on.length >= STILL_END && on.slice(-STILL_END).every((f) => f.max === 0), on.slice(-STILL_END));
   ok(`${tag}: a frame drawn afresh at rest then is the same picture, every pixel (the fade is over)`, !!afresh && afresh.max === 0, afresh);
 }
@@ -103,7 +110,8 @@ for (const sc of SCENES) {
   await ev(`__cmwSet('alpha', 0.85); __cmwForceForward(['__svGlide']); __cmwSteps({ scope: 'all', go: ${sc.from}, now: true }); 1`);
   await settled({ max: 120000, until: READY });
   for (const z of ZOOMS) {
-    await ev(`__cmwSteps({ go: ${sc.from}, now: true }); __cmwSet('srcView', ${JSON.stringify(Object.assign({}, sc.srcView, { s: sc.srcView.s * z }))}); 1`);
+    // (the camera set on plane z, which every plane's view follows from there)
+    await ev(`__cmwSteps({ go: 0, now: true }); __cmwSet('srcView', ${JSON.stringify(Object.assign({}, sc.srcView, { s: sc.srcView.s * z }))}); __cmwSteps({ go: ${sc.from}, now: true }); 1`);
     await settled({ max: 120000, until: READY });
     // (a first glide there and back, so the frames read are drawn with the programs linked and the meshes built)
     await ev(`__cmwSteps({ go: ${sc.to} }); 1`); await settled({ max: 120000, until: READY });
