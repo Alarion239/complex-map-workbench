@@ -77,6 +77,8 @@ const VIEWS = {
   'steps_glide_negpow_cmd.js': steps(),
   'steps_glide_warm_cmd.js': steps(),
   'steps_warm_idle_cmd.js': steps(),
+  'steps_mesh_warm_budget_cmd.js': steps(),
+  'steps_pre_rest_frames_cmd.js': steps(),
   'steps_inv_up_cmd.js': steps(),
   'steps_land_warm_cmd.js': steps(),
   'steps_judge_rational_cmd.js': steps(),
@@ -266,6 +268,8 @@ const VIEWS = {
   'steps_glide_far_cover_cmd.js': steps(),
   'steps_glide_far_members_cmd.js': steps(),
   'steps_glide_src_cmd.js': steps(),
+  'steps_glide_root_exp_cmd.js': steps(),
+  'steps_glide_copy_seam_cmd.js': steps({ pin: true }),   // (carry_kit's openSteps asks for the view)
   'steps_glide_preimage_cmd.js': steps({ pin: true }),   // (loadView('steps', …) asks for the view)
   'steps_glide_tie_arrive_cmd.js': steps(),
   'steps_rest_arrive_cmd.js': steps(),
@@ -305,6 +309,7 @@ const VIEWS = {
   'steps_hold_readout_cmd.js': steps(),
   'export_num_film_cmd.js': steps(),
   'steps_bare_status_cmd.js': steps({ pin: true }),
+  'steps_park_snap_cmd.js': steps({ pin: true }),
   'sv_globe_net_cmd.js': steps({ pin: true }),
   'steps_play_cmd.js': steps(),
   'steps_play_camera_cmd.js': steps({ pin: true }),

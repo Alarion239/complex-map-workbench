@@ -19,9 +19,9 @@
   // (the kept walk's target is the pane's size: a resize of the pane frees it, GLR.bandWalkFree, and the next kept walk makes it again)
   if (typeof ResizeObserver === 'function' && $('canvasL')) new ResizeObserver(() => { if (GLR.bandWalkFree) GLR.bandWalkFree(); }).observe($('canvasL'));
   // band e (svStagedLayer's) of region x in pane: marked to keep its walk where the outline pass strokes x from it (x on the plane the
-  // glide reaches, its stroke solid), and as wide in its mask as that stroke
-  function svBandKeep(pane, x, e) {
-    if (!svOneWalk() || svBetween().b !== shapeStage(x) || (kindType(x) === 'area' && Region.isOpen(x))) return e;
+  // glide reaches at g, svBetween's, its stroke solid), and as wide in its mask as that stroke
+  function svBandKeep(pane, x, e, g = svBetween()) {
+    if (!svOneWalk() || g.b !== shapeStage(x) || (kindType(x) === 'area' && Region.isOpen(x))) return e;
     const st = shapeStroke(x, pane.dpr, { plane: shapeStage(x) });
     return Object.assign(e, { walk: 'keep', reach: Math.max(st.width, st.casing ? st.casing.width : 0) });
   }
@@ -34,11 +34,11 @@
     if (e.walk === 'use' && GLR.bandWalkHas && GLR.bandWalkHas(arg)) return Object.assign({}, arg, { dist: { use: true } });
     if (e.walk === 'keep') arg = Object.assign({}, arg, { dist: { keep: true } });
     if (!on) return arg;
-    // (the coarse draw measures the band in its own pixels: the half width w / 2 in full px plus the widening, over
-    // SV_COARSE_K, is its width. The widening: a texel's centre lies within (K - 1) / sqrt 2 = 2.1 px of each full-size
-    // pixel the gate reads it for, the coarse draw's own edge adds K / 2 px, and the distance taken from the coarse
-    // texel's footprint errs more the wider the band reaches: max(SV_COARSE_PX, w / 4 + 2) covers them (#2765), SV.coarsePx a
-    // test hook's)
+    // (the coarse draw measures the band in its own pixels: the half width w / 2 in full px plus the widening P, over
+    // K = SV_COARSE_K, is its width. A texel's centre lies within (K - 1) / sqrt 2 px of each full-size pixel the gate reads
+    // it for and the coarse draw's own edge adds K / 2 px, so the margin P + K / 2 - 0.5 - (K - 1) / sqrt 2 must cover the
+    // footprint distance's error, which grows with the band's reach: for K = 4, P = max(SV_COARSE_PX, w / 4 + 2) (#2765);
+    // SV.coarsePx a test hook's)
     const w = Math.max(e.width, e.casing ? e.casing.width : 0, e.reach || 0);
     const mask = { width: 2 * (w / 2 + (SV.coarsePx ?? Math.max(SV_COARSE_PX, w / 4 + 2))) / SV_COARSE_K, alpha: 1, color: [1, 0, 0], tint: [0, 1, 0, 1] };
     if (GLR.drawInverse(Object.assign({}, arg, { edge: mask, coarse: 'make', coarseK: SV_COARSE_K, dist: null })) === 'drawn') return Object.assign({}, arg, { coarse: 'use' });
