@@ -371,8 +371,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     e.used = ++useClock; e.frame = invFrame;
     if (!sideMode) e.askKey = cur.key;
     if (e.state === 'pending') {
-      if (heldOf(e)) { /* (tests: holdInverse) */ }
-      else if (!pcExt || syncDepth > 0 || gl.getProgramParameter(e.p, pcExt.COMPLETION_STATUS_KHR)) {
+      if (!heldOf(e) && (!pcExt || syncDepth > 0 || gl.getProgramParameter(e.p, pcExt.COMPLETION_STATUS_KHR))) {
         finishInv(e);
         // landed outside the compile poll (a draw or a status query): tell the app as the poll would, once, after
         // this call (it warms the program at an idle moment and redraws the panes and thumbnails); one no pane shows, as

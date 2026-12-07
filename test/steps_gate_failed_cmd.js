@@ -34,7 +34,14 @@ async function section(tag, w, h, touch) {
     if (act) await act();
     if (name === 'pan') {
       const c = await ev('(() => { const r = document.getElementById("plotL").getBoundingClientRect(); return { x: r.left + r.width / 2 - 60, y: r.top + r.height / 2 + 100 }; })()');
-      if (touch) { await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: c.x, y: c.y }] }); for (let k = 1; k <= 5; k++) { await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: c.x + k * 12, y: c.y }] }); await ev('new Promise((r) => requestAnimationFrame(() => r(1)))'); } await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); }
+      if (touch) {
+        await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: c.x, y: c.y }] });
+        for (let k = 1; k <= 5; k++) {
+          await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: c.x + k * 12, y: c.y }] });
+          await ev('new Promise((r) => requestAnimationFrame(() => r(1)))');
+        }
+        await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      }
       else await drag(c.x, c.y, c.x + 60, c.y, 6, 16);
     }
     await settled({ max: LED_HOLD_MS + 5000, only: true, until: 'window.__led.done' });

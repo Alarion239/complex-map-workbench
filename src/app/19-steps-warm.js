@@ -267,11 +267,13 @@
   // each plane they land on that is still late (svInvLate)
   // M: the glide a press from rest starts: when it lands on a plane that draws the regions' mask (svMaskLanding), and that
   // program is linking though the list no longer names it, one more unit not done, so the glide waits for the link its landing
-  // would otherwise wait for
+  // would otherwise wait for. mask: 1 while the regions' mask's program links and the list or the landing counts it: one unit
+  // with nothing counted inside it, which the Play gate's ring shows as unknown (svGateFill) once it is all that is left
   function svInvCount(G, M = null) {
-    const inv = GLR.inverseWarmup(svInvList(G)), late = svInvLate.filter((k) => !G || G.includes(k)).length;
-    const mask = M && svMaskLanding(M, G) && !svInvList(G).includes(SV_INV_MASK) && GLR.inverseWarmup([SV_INV_MASK]).pending > 0 ? 1 : 0;
-    return late || mask ? { done: inv.done, total: inv.total + late + mask } : inv;
+    const list = svInvList(G), inv = GLR.inverseWarmup(list), late = svInvLate.filter((k) => !G || G.includes(k)).length;
+    const listed = list.includes(SV_INV_MASK), landing = !!M && !listed && svMaskLanding(M, G);
+    const mask = (listed || landing) && GLR.inverseWarmup([SV_INV_MASK]).pending > 0 ? 1 : 0;
+    return late || mask ? { done: inv.done, total: inv.total + late + (landing ? mask : 0), mask } : inv;
   }
   // A glide's hold (svHolds): whether it may begin its programs' links now. Where they compile in the background
   // (KHR_parallel_shader_compile), at once; else a link blocks the page until it returns, so a play's hold begins them

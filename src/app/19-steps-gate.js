@@ -27,7 +27,12 @@
   }
   // a chain with a program that failed to compile: the gate never waits on it (svGateNeeded); where the pane shows the error too,
   // nothing can draw, so a press jumps (a plane a step, as under reduced motion) instead of gliding
-  const svNoGlide = () => !svGateOff && !!(GLR.ok && GLR.progStatus) && svReady(null, true).failed && !!(GLR.frameStatus && GLR.frameStatus().error);
+  // (svNoGlideNow: the last answer, which the lines said after a jump read: the jump's own, as the call sites ask svNoGlide first)
+  let svNoGlideNow = false;
+  function svNoGlide() {
+    svNoGlideNow = !svGateOff && !!(GLR.ok && GLR.progStatus) && svReady(null, true).failed && !!(GLR.frameStatus && GLR.frameStatus().error);
+    return svNoGlideNow;
+  }
   // the live region says so once: on the first press after the chain failed to compile, and again only once the chain has changed
   let svNoGlideFor = null;
   function svNoGlideOnce(words) {
@@ -38,9 +43,9 @@
     return true;
   }
   // after a jump to a plane (now: a test hook's, which says nothing): the line with the place the thread is at, the words of every arrival
-  const svNoGlideSay = (now) => !now && svNoGlide() && svNoGlideOnce(() => $t('No glide: the drawing programs of this chain could not be compiled. {where}', { where: svLabel() }));
+  const svNoGlideSay = (now) => !now && svNoGlideNow && svNoGlideOnce(() => $t('No glide: the drawing programs of this chain could not be compiled. {where}', { where: svLabel() }));
   // when a play starts: the line with the play's own words
-  const svNoGlideSayPlay = (end) => svNoGlide() && svNoGlideOnce(() => $t('No glide: the drawing programs of this chain could not be compiled. {play}', { play: svPlayWords(end) }));
+  const svNoGlideSayPlay = (end) => svNoGlideNow && svNoGlideOnce(() => $t('No glide: the drawing programs of this chain could not be compiled. {play}', { play: svPlayWords(end) }));
   // the test hook's switch for suites that watch what follows the wait (the link-hold) without it
   let svGateOff = false;
   const svGateOffSet = (off) => { svGateOff = !!off; };
@@ -121,6 +126,8 @@
     for (const k in r.parts) {
       const p = r.parts[k];
       if (p.whole) { whole += p.total; wholeDone += p.done; } else if (k !== 'ahead' && k !== 'inverse') { counted += p.total; countedDone += p.done; }
+      // (the regions' mask's link, not done: a whole part among the inverse programs, which with the rest of them done leaves the gauge unknown)
+      if (k === 'inverse' && p.mask) { whole += p.mask; counted += p.total - p.mask; countedDone += p.done; }
     }
     if (wholeDone < whole && countedDone === counted) return null;
     if (!a) return r.done / r.total;
