@@ -13,13 +13,20 @@
   // height, in the block's world units, as the draw places them. uColOn 1 keeps only the cells of columns uCol0 to uCol1
   // (a seam's far patch about the cut's ray, seamCols; uCol0 > uCol1 wraps round through column 0). pastBlock: a
   // triangle wholly past one of the block's sides (its half extent uAspect), every fragment of which LAND_FS would
-  // discard: the draw leaves it out (LAND_CARRY_VS), the refinement keeps it, as its normals and levels read it
+  // discard: the draw leaves it out (LAND_CARRY_VS), the refinement keeps it, as its normals and levels read it.
+  // uSeamPair 1, a seam with no band (#3234): the seam keeps only the triangles its pair, the surface it is the turned
+  // twin of, tears at a cut (pairTears): the pair's corners there are finite and one of its edges crosses a jump of the
+  // map (its own jump bits, uPT2's w; its corners on uPT1, a grid of the same box and size). That is the slit along the
+  // cut's image, which the seam, continuous across the cut, fills. Where the pair leaves a triangle out for any other
+  // reason (a steep wall past uStep, a stretched edge past uLim, a corner not finite) the seam past its own turned cut is
+  // another sheet's surface, which no surface draws there, so it leaves it out too
   function carryKeep() {
     return glsl`
 uniform highp sampler2D uT1; uniform highp sampler2D uT2;
 uniform vec4 uBox; uniform vec2 uAspect; uniform float uLim; uniform float uStep;
 uniform int uDiscN; uniform vec3 uDisc[${CARRY_DISCS}];
 uniform int uColOn; uniform int uCol0; uniform int uCol1;
+uniform int uSeamPair; uniform highp sampler2D uPT1; uniform highp sampler2D uPT2;
 bool inDisc(vec2 a, vec2 b, vec2 c) {
   for (int k = 0; k < ${CARRY_DISCS}; k++) {
     if (k >= uDiscN) break;
@@ -28,7 +35,13 @@ bool inDisc(vec2 a, vec2 b, vec2 c) {
   }
   return false;
 }
-int jumpsAt(ivec2 v) { return int(floor(0.5 * texelFetch(uT2, v, 0).w)); }
+int jumpsOf(highp sampler2D T2, ivec2 v) { return int(floor(0.5 * texelFetch(T2, v, 0).w)); }
+int jumpsAt(ivec2 v) { return jumpsOf(uT2, v); }
+bool pairTears(ivec2 V0, ivec2 V1, ivec2 V2, int hf) {
+  if (texelFetch(uPT1, V0, 0).w < 0.5 || texelFetch(uPT1, V1, 0).w < 0.5 || texelFetch(uPT1, V2, 0).w < 0.5) return false;
+  int j0 = jumpsOf(uPT2, V0);
+  return (hf == 0 ? (j0 & 5) | (jumpsOf(uPT2, V1) & 2) : (j0 & 6) | (jumpsOf(uPT2, V2) & 1)) != 0;
+}
 ${CARRY_ALONE}bool keptTri(ivec2 c, int hf, out vec4 t0, out vec4 t1, out vec4 t2) {
   ivec2 V0 = c, V1 = hf == 0 ? c + ivec2(1, 0) : c + ivec2(1, 1), V2 = hf == 0 ? c + ivec2(1, 1) : c + ivec2(0, 1);
   if (uColOn == 1 && (uCol0 <= uCol1 ? (c.x < uCol0 || c.x > uCol1) : (c.x < uCol0 && c.x > uCol1))) return false;
@@ -39,7 +52,7 @@ ${CARRY_ALONE}bool keptTri(ivec2 c, int hf, out vec4 t0, out vec4 t1, out vec4 t
   if ((uPolar.w <= 0.0 && uDiscN > 0 && inDisc(carryZ(vec2(V0)), carryZ(vec2(V1)), carryZ(vec2(V2)))) || aloneDrawn(V0, V1, V2)) return false;
   if (uPolar.w > 0.0 && uDup.w > 0.0 && c.x == uGap) return false;
   int j0 = jumpsAt(V0), jE = hf == 0 ? (j0 & 5) | (jumpsAt(V1) & 2) : (j0 & 6) | (jumpsAt(V2) & 1);
-  return jE == 0;
+  return jE == 0 && (uSeamPair == 0 || pairTears(V0, V1, V2, hf));
 }
 bool pastBlock(vec4 t0, vec4 t1, vec4 t2) {
   vec2 p0 = ((t0.xy - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect, p1 = ((t1.xy - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect;
