@@ -23,6 +23,7 @@ const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.j
 const names = exampleNames();
 // (u of the glide frame, as steps_cut_read's: at u = 1/2 the logarithm's copies k and k + 2 lie alike; ZOOM: the zoom of the
 // second view; the cut's image: the point of the plane the view is zoomed about, the image of the source cut's upper lip)
+// (CONTROL_MIN: the count without the strips, which leave the pixels along a lip to the meshes, is about 710 at the desk's ×4)
 const GLIDE_U = 0.4, ZOOM = 4, SPECK_LEVELS = 12, SMOOTH_LEVELS = 14, CONTROL_MIN = 100;
 // (TURN_MAX: 2 acos(1 / STRIP_MITER_MAX) degrees, STRIP_MITER_MAX = 4; STRIP_N: the strips' segments, SV_STRIP_N; STRIP_R: their
 // |z| range over the pane's half diagonal in plane units, SV_STRIP_R; STRIP_LIM: the longest segment kept, over the pane's
