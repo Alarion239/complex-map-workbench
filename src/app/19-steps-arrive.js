@@ -124,7 +124,7 @@
   // jumps measured, 98 at most (steps_glide_handover prints each scene's); a jump past 128 would show steps of 8 or more.
   // The fade so takes 400 ms or 24 frames, whichever is longer, and it runs over the frames at rest, which are
   // cheap even where the glide's frames are slow. On the left pane over the flat plane alone, on the plane the motion
-  // was going to (svHandTo); any change of the picture it covers ends it (svHandKey: the place, so a move off the plane;
+  // was going to (svHandTo); any change of the picture it covers ends it (svHandKey: the plane, so a move off it;
   // the camera, the pane, the chain, the style, the opacity, the scope; svAheadKey's inputs). Under a test's fixed glide
   // clock (SV.clock) its time advances that many ms a frame, as the glide's does.
   const SV_HAND_FADE_MS = 400, SV_HAND_STEP = 1 / 16, SV_HAND_S_STEP = SV_HAND_STEP / 1.5;
@@ -133,7 +133,8 @@
   // weights the fade since the last glide frame drew, in order (the test hook's)
   let svHandOff = null, svHand = null, svHandCv = null;
   const svHandAlphas = [];
-  const svHandKey = (pane) => svAheadKey(pane, null) + '|' + SV.g.x;
+  // (on a plane, within SV_REST_U, the plane: a landing that settles over more than a frame keeps the fade)
+  const svHandKey = (pane) => { const x = SV.g.x, n = Math.round(x); return svAheadKey(pane, null) + '|' + (Math.abs(x - n) <= SV_REST_U ? 'p' + n : x); };
   // the plane the motion under way goes to: a glide's, a play's, else the one nearest the thread's target (a scrub, which
   // let go within 1/8 of a plane snaps onto it, svLetGo)
   const svHandTo = () => (SV.anim ? SV.anim.to : SV.play ? SV.play.to : Math.round(SV.g.target));
