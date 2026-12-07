@@ -237,14 +237,15 @@
   // hook's, Newton's method draws it instead, as REV's reference)
   const revStep = (b) => !!(b && b.def && REV_STEPS.has(b.def.id) && b.nat && b.nat.kind === 'gzoom');
   // whether the glide from plane a into plane k is REV's to draw once its table is there: Inside regions, z to plane 1,
-  // through a step revStep takes (skel: the glide's skeleton, invHomSkeleton(a, k), when the caller has it). Its plans ask
-  // glideRevOf for the table, and its frames are REV's or wait for the table (glideRevAwait); Newton's with REV off
-  const glideRevServes = (a, k, skel) => SV.scope === 'in' && a === 0 && k === 1 && revStep((skel || invHomSkeleton(a, k) || [])[0]);
-  // whether a frame of the glide into plane k keeps the carried mesh, its reason put in why.r: its inverse paths (paths,
-  // svInvPaths') hold a Newton op with neither seeds nor every root (invUnseeded: no walks back from the step's own exact
-  // ops at t = 1, no root count), which finds two of H_t's points over w, not the front one of all that Everywhere asks
-  // for (all) nor every one of a region's; but a step's glide that REV draws once its table is there keeps its path,
-  // which waits for the table (glideRevServes). span: an All-at-once glide's, which REV never draws
+  // through a step revStep takes (skel: the glide's skeleton, invHomSkeleton(a, k), when the caller has it). Its plans
+  // ask glideRevOf for the table, and its frames are REV's or wait for the table (glideRevAwait); Newton's with REV off
+  const glideRevServes = (a, k, skel) => SV.scope === 'in' && a === 0 && k === 1
+    && revStep((skel || invHomSkeleton(a, k) || [])[0]);
+  // whether a frame of the glide into plane k keeps the carried mesh, its reason put in why.r: its inverse paths
+  // (paths, svInvPaths') hold a Newton op with neither seeds nor every root (invUnseeded: no walks back from the step's
+  // own exact ops at t = 1, no root count), which finds two of H_t's points over w, not the front one of all that
+  // Everywhere asks for (all) nor every one of a region's; but a step's glide that REV draws once its table is there
+  // keeps its path, which waits for the table (glideRevServes). span: an All-at-once glide's, which REV never draws
   function glideMeshWhy(k, paths, all, span, why) {
     if (!paths.some(invUnseeded) || (!all && !span && glideRevServes(k - 1, k))) return false;
     why.r = `${all ? 'Everywhere' : 'a region'} under a Newton inverse with neither seeds nor every root`;

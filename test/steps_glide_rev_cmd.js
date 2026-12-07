@@ -43,7 +43,8 @@
 //   swap); the table's S holds the disc's box grown by at least a pixel's preimage spread (√(2/s) + 4/s), not a share of
 //   the disc, so its rim keeps its coverage, and the glide is REV's;
 // - z + 3 then Γ, with the disc, Inside regions: Γ is the second step, whose input plane is not z, where the regions'
-//   box is: its glide keeps Newton's method, and no table is asked for;
+//   box is: no table is asked for, and its glide, whose Newton op has neither seeds nor every root, is drawn by the
+//   carried meshes (a region's glide through such an op, glideMeshWhy);
 // - Γ with the disc of radius 0.9, Inside regions, on a page of its own: the first glide after the page's load (its
 //   table in use) and the first after a zoom in 10 times about 0.5i (pressed as the view changes: the press waits for
 //   the view's table) each draw at least two frames strictly between the planes, none taking more than FIRST_FRAME_MS
@@ -69,9 +70,9 @@ ${GI_REF}
 // (a frame drawn: its programs linked and warm, none linking or pending; a held frame keeps moving true, test/cdp_kit README)
 const DRAWN = '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !GLR.frameStatus().pending';
 // the frame at thread place x once one was drawn there by the inverse pass, and its record (ops: the kinds inverted)
-const at = async (x) => {
+const at = async (x, path = 'inverse') => {
   await ev(`__cmwSteps({ x: ${x} }), 1`);
-  await settled({ max: 120000, until: `(() => { const g = __cmwSteps().glide; return !!g && Math.abs(${Math.floor(x)} + g.u - ${x}) < 1e-9 && g.path === 'inverse'; })() && ${DRAWN}` });
+  await settled({ max: 120000, until: `(() => { const g = __cmwSteps().glide; return !!g && Math.abs(${Math.floor(x)} + g.u - ${x}) < 1e-9 && g.path === '${path}'; })() && ${DRAWN}` });
   return ev('(() => { const g = __cmwSteps().glide; return g ? { b: g.b, u: g.u, path: g.path, reason: g.reason, ops: g.ops } : null; })()');
 };
 const park = async (k) => {
@@ -502,7 +503,7 @@ await view(1440, 900, false, false);
   const g = info['small disc u 0.5'] = await at(0.5);
   ok(`a disc of radius ${r} at s ${s}, at u = 0.5: drawn by the inverse pass with Γ's REV op between its affine maps`, !!g && g.path === 'inverse' && (g.ops || []).join(',') === REV_OPS, g);
 }
-// ---- z + 3 then Γ, with the disc: Γ is the second step, whose input plane is not z: Newton's method, no table ----
+// ---- z + 3 then Γ, with the disc: Γ, the second step, glides from a plane not z: the carried meshes, no table ----
 {
   const ns = 'grevS' + Date.now();
   await loadView('steps', ns, { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9, ci: 0, visible: true }], steps: [{ type: 'mobius', params: { a: '1', b: '3', c: '0', d: '1' }, on: true }, { type: 'gamma', params: {}, on: true }], srcView: { cx: 2.5, cy: 0, s: 90 } });
@@ -510,8 +511,8 @@ await view(1440, 900, false, false);
   await ev(`__cmwSteps({ bare: true, scope: 'in' }), 1`);
   await park(1);
   for (const x of [1.5, 1.9]) {
-    const g = info[`second step x ${x}`] = await at(x);
-    ok(`z + 3 then Γ, Γ's glide at u = ${x - 1}: Newton's method (a NEWT op), as before`, !!g && g.b === 2 && g.path === 'inverse' && (g.ops || []).includes('NEWT') && !(g.ops || []).includes('REV'), g);
+    const g = info[`second step x ${x}`] = await at(x, 'mesh');
+    ok(`z + 3 then Γ, Γ's glide at u = ${x - 1}: the carried meshes, a region under a Newton inverse with neither seeds nor every root`, !!g && g.b === 2 && g.path === 'mesh' && /^a region under a Newton inverse with neither seeds nor every root/.test(g.reason || ''), g);
   }
   await park(1);
   const t = info.secondTable = await ev('__cmwGlideRev()');

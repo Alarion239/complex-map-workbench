@@ -1059,7 +1059,8 @@
     }
     const no = paths.find((p) => p.path !== 'inverse');
     if (no) { why.r = no.reason; return null; }
-    // (a frame through a Newton op that misses points over w keeps the carried mesh, as the plane at rest does: glideMeshWhy)
+    // (a frame through a Newton op that misses points over w keeps the carried mesh, as the plane at rest does:
+    // glideMeshWhy)
     if (u != null && glideMeshWhy(b, paths, list.includes(SV_ALL), span, why)) return null;
     return { list, paths };
   }
