@@ -4,7 +4,9 @@
 // their own. One glide frame job is caught at its last look at its programs (its GLR.inverseWarmup call that finds them
 // done, the one before its done()); there the jobs are switched off and on again (__cmwSteps' warmInv, which empties the
 // queue), and svReady (__cmwGateMissing) queues them again, as the other glide's programs are not done:
-// - control: the job was caught, and the new queue holds jobs (n0 > 0);
+// - control: the call caught is the glide frame job's (the page's source at its caller's place, read from the stack, is
+//   19-steps-warm.js's `inverseWarmup(f.sts);`, the frame job's one call with no options), and the new queue holds jobs
+//   (n0 > 0);
 // - once the caught job has returned, the new queue still holds n0 jobs (__cmwSteps().invJobs): its done() took none
 //   of them;
 // - control: the new queue's jobs end (invWarm).
@@ -21,8 +23,8 @@ await go(`http://localhost:${PORT}/test.html?view=steps&ns=${ns}`);
 await settled({ max: LOAD_MAX_MS, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
 await ev("__cmwSteps({ warmInv: false, surf: 'plane', scope: 'all', go: 1, now: true, ahead: { cost: 1 }, half: false }), 1");
 await settled({ max: LOAD_MAX_MS });
-// (the catch: once, on a call that is neither svReady's count (svInvCount) nor the hold's (svHoldWaits), whose programs
-// are all done)
+// (the catch: once, on a call with no options that is neither svReady's count (svInvCount) nor the hold's (svHoldWaits),
+// whose programs are all done; its caller's place, the page's line and column, is kept)
 await ev(`(() => {
   const w = GLR.inverseWarmup;
   window.__rq = { armed: true };
@@ -32,6 +34,7 @@ await ev(`(() => {
     const at = new Error().stack;
     if (/svInvCount|svHoldWaits/.test(at)) return r;
     q.armed = false;
+    q.at = (/:(\\d+):(\\d+)\\)?$/.exec(at.split('\\n')[2].trim()) || []).slice(1).map(Number);
     __cmwSteps({ warmInv: false });
     __cmwSteps({ warmInv: true });
     __cmwGateMissing();
@@ -44,8 +47,10 @@ await ev(`(() => {
   return 1; })()`);
 await settled({ max: WARM_MAX_MS, until: '!window.__rq.armed && window.__rq.n1 != null' });
 await settled({ max: WARM_MAX_MS, until: '__cmwSteps().invWarm' });
-info.queue = await ev('({ n0: __rq.n0, n1: __rq.n1, invWarm: __cmwSteps().invWarm })');
-ok('control: a glide frame job was caught at its last look, and the jobs queued again hold some (n0 > 0)', info.queue.n0 > 0, info.queue);
+info.queue = await ev('({ n0: __rq.n0, n1: __rq.n1, invWarm: __cmwSteps().invWarm, at: __rq.at })');
+info.queue.call = await ev(`fetch(location.href).then((r) => r.text()).then((t) => { const [l, c] = __rq.at; const s = (t.split('\\n')[l - 1] || '').slice(c - 1); return s.slice(0, 40); })`);
+ok("control: the call caught is the glide frame job's last look (the source at its caller's place: inverseWarmup(f.sts);)", /^inverseWarmup\(f\.sts\);/.test(info.queue.call || ''), info.queue);
+ok('control: the jobs queued again hold some (n0 > 0)', info.queue.n0 > 0, info.queue);
 ok("the caught job's done() leaves the new queue's jobs (n1 = n0)", info.queue.n1 === info.queue.n0, info.queue);
 ok("control: the new queue's jobs end (invWarm)", info.queue.invWarm === true, info.queue);
 return { pass: fails.length === 0, fails, info };
