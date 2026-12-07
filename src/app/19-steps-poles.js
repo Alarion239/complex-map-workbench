@@ -510,13 +510,14 @@
   // tracks' steps on either side of t, or at's), SV_KEY_REFINE_STEPS steps of svPoleRefine each: the frame keys by
   // refined poles, and the tracks keep them, so the idle slices' polish takes them as they are and a frame held at t
   // keys the same before and after it. A point is raw until its first refine, so each is paid for once (counted in
-  // __svPathStats where a measurement sets that object: the calls that refined, and the longest one's ms)
+  // __svPathStats where a measurement sets that object: the calls that refined, the points, and the longest call's ms)
   const SV_KEY_REFINE_STEPS = 2;
   function svPolesOn(P, at, t, plan, refine = false) {
     const fw = svKeyFade(plan, t);
     if (refine && P.Ft) {
       const E = { n: 0, at: 0, idle: false, rhoMax: P.E.rhoMax }, t0 = performance.now();
-      const fix = (list, i, k) => { const p = list[i]; if (p && p.raw) { try { list[i] = svDrain(svPoleRefine(P.Ft(k / SV_POLE_K), p, p.box || P.box, E, SV_KEY_REFINE_STEPS)); } catch (e) { list[i] = Object.assign(C(p.re, p.im), { m: 1, rho: 0 }); } } };
+      let done = 0;
+      const fix = (list, i, k) => { const p = list[i]; if (p && p.raw) { done++; try { list[i] = svDrain(svPoleRefine(P.Ft(k / SV_POLE_K), p, p.box || P.box, E, SV_KEY_REFINE_STEPS)); } catch (e) { list[i] = Object.assign(C(p.re, p.im), { m: 1, rho: 0 }); } } };
       if (at) {
         const j = Math.min(SV_POLE_K, Math.round(t * SV_POLE_K / SV_POLE_SEED) * SV_POLE_SEED);
         at.forEach((p, i) => fix(at, i, j));
@@ -525,7 +526,7 @@
         for (const r of P.tr) { fix(r, i, i); fix(r, i + 1, i + 1); }
       }
       const ps = globalThis.__svPathStats;
-      if (ps && E.n) { ps.keyRefine = (ps.keyRefine || 0) + 1; ps.keyRefineMax = Math.max(ps.keyRefineMax || 0, performance.now() - t0); }
+      if (ps && done) { ps.keyRefine = (ps.keyRefine || 0) + 1; ps.keyRefinePts = (ps.keyRefinePts || 0) + done; ps.keyRefineMax = Math.max(ps.keyRefineMax || 0, performance.now() - t0); }
     }
     return (at || svTracksAt(P.tr, t)).filter(Boolean).map((p) => (fw < 1 ? Object.assign(C(p.re, p.im), { w: fw, d: p.d, m: p.m, rho: p.rho }) : p));
   }
