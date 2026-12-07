@@ -19,6 +19,10 @@
 // - u = U_FAINT (the copies' alpha under copyAlphaMin, 1 / (510 n) of n copies): no fading copy is drawn (no depth
 //   pass: copyDepth null), and the frame is the frame with the copies at alpha 0 (glideFade 0) within a level a
 //   channel; control: at u = 0.03 (alpha 0.010) they are drawn;
+// - u = 1/4 at s SCALE, the copies' alpha set just above copyAlphaMin and just below it (glideFade, FLOOR_STEP either
+//   side): the two frames within a level a channel. Crossing the floor, the copies switch on or off at once; their
+//   blend moves a channel by under half a level, and nothing drawn after them is hidden by their depth (the plate's
+//   marks and outlines, drawn before them when the camera is above the plate);
 // - u = U_FIRST, a frame just past the glide's start, its copies at alpha 1.2e-7 (#3262: a glide's first moved frame
 //   drew its copies at alpha 5e-11 in both passes, 2.24 of its 2.79 s): no fading copy is drawn.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
@@ -30,6 +34,7 @@ const SCALE = 75;                     // px per unit: √ then log's window, #32
 const SCALES = [SCALE / 4, SCALE, SCALE * 4];
 const PLACES = [0.03, 0.25];          // the glide's places held (copies' alpha 0.010 and 1/2)
 const U_FAINT = 0.002;                // the copies' alpha about 4.8e-5 there, under copyAlphaMin (2.2e-4 of 9 copies)
+const FLOOR_STEP = 0.02;              // the floor-crossing row's alphas: copyAlphaMin times 1 ± this
 const U_FIRST = 1e-4;                 // a frame just past the glide's start (closer, the step glide draws the plane itself)
 const EXACT_SHARE = 0.002;            // the share of pixels the two depth programs' frames may differ in at all (0 measured)
 const DIFF_TOL = 32;                  // and the most any of them may be apart (0..255 a channel)
@@ -111,6 +116,11 @@ for (const scale of SCALES) {
   r.faintNone = await at(U_FAINT, NO_CARRY_RF, 0, `b${scale}`);
   r.faintDiff = await diff(`a${scale}`, `b${scale}`);
   ok(`s ${scale}, u = ${U_FAINT}: the copies' alpha is under 1 / (510 n), no fading copy is drawn, and the frame is the frame without them within a level`, faint.copyAlpha > 0 && faint.copyAlpha < 1 / (510 * q.z.copies) && faint.copyDepth === null && !!r.faintDiff && r.faintDiff.max <= 1, { faint, diff: r.faintDiff });
+  const floor = 1 / (510 * q.z.copies);
+  r.above = await at(0.25, NO_CARRY_RF, floor * (1 + FLOOR_STEP), `fa${scale}`);
+  r.below = await at(0.25, NO_CARRY_RF, floor * (1 - FLOOR_STEP), `fb${scale}`);
+  r.cross = await diff(`fa${scale}`, `fb${scale}`);
+  ok(`s ${scale}, u = 0.25: the copies just above copyAlphaMin and just below it draw frames within a level (no jump at the floor)`, r.above.copyDepth !== null && r.below.copyDepth === null && !!r.cross && r.cross.max <= 1, { above: r.above, below: r.below, diff: r.cross });
   const first = r.first = await at(U_FIRST, NO_CARRY_RF, null, `p${scale}`);
   ok(`s ${scale}, u = ${U_FIRST}: a frame just past the glide's start draws no fading copy`, first.copyAlpha > 0 && first.copyDepth === null, first);
   ok(`s ${scale}, u = 0.03: the copies (alpha about 0.010) are drawn (control)`, r['u 0.03'].z.copyDepth !== null && r['u 0.03'].z.copyAlpha >= 1 / (510 * q.z.copies), r['u 0.03'].z);

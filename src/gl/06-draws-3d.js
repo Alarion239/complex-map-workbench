@@ -1051,6 +1051,10 @@
       u4f(P, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
       polarUniforms(P, null, false);
     };
+    // (the fading copies' depth and colour passes, which relief sets and drawLandscape draws: seen from above, after
+    // the plate's marks and outlines, which lie under the block, so that the copies' depth hides none of them and they
+    // show through a copy as through its alpha; seen from below, where the plate is in front, at once)
+    let fadeCopies = null;
     const relief = () => {
       // (the patches lie a little behind the box's cells; nearer in the farthest surface's pass, which keeps the
       // fragments farthest away)
@@ -1175,12 +1179,14 @@
           const Pz = dbg.copyDepthFull ? null : getProg('landCarryZ', cur, true);
           const kz = Pz ? kitOf(Pz) : kit;
           info.copyDepth = Pz ? 'landCarryZ' : 'landCarry';
-          for (const [cp, i] of fading) drawCopy(cp, i, 'depth', kz);
-          gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
-          gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
-          gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-          for (const [cp, i] of fading) drawCopy(cp, i, 'colour');
-          gl.disable(gl.BLEND); gl.depthMask(true); gl.disable(gl.STENCIL_TEST);
+          fadeCopies = () => {
+            for (const [cp, i] of fading) drawCopy(cp, i, 'depth', kz);
+            gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
+            gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
+            gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+            for (const [cp, i] of fading) drawCopy(cp, i, 'colour');
+            gl.disable(gl.BLEND); gl.depthMask(true); gl.disable(gl.STENCIL_TEST);
+          };
         }
         info.copyAlpha = copies.length ? Math.min(...copies.map((cp) => (cp.alpha == null ? 1 : cp.alpha))) : null;
         info.refine = null;
@@ -1314,6 +1320,7 @@
     info.layers = nL > 1 && landLayers(nL, alpha, st.carry ? LAND_PEEL_SLOPE : 0, (l) => { lay = l; relief(); }) ? nL : 1;
     lay = LAY0;
     if (info.layers === 1) relief();
+    if (fadeCopies && below) { fadeCopies(); fadeCopies = null; }
     if (below && !st.reliefOnly) {
       gl.enable(gl.BLEND);
       gl.depthMask(false);
@@ -1340,6 +1347,11 @@
     for (const o of st.outlines || []) {
       if (!o || !o.res) continue;
       drawLines(o.res, { map: o.map || null, cacheKey: o.cacheKey || null, cpu: o.cpu, dpr, M: 4, width: (o.width || 1.25) * dpr, color: col3(o.color, C.modLine), alpha: below ? 0.45 : 1, fade: plate, floor: { MVP, box, aspect, floorZ, clip: plate } });
+    }
+    if (fadeCopies) {
+      gl.bindVertexArray(empty()); gl.disable(gl.BLEND); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
+      fadeCopies();
+      gl.enable(gl.BLEND); gl.depthMask(false); gl.bindVertexArray(null);
     }
     // unit level: the plane h(|F| = 1)
     if (st.unitLevel) {
