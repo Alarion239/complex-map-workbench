@@ -8,10 +8,11 @@
 // The meshes of a sheet's copy draw a pixel along the lip it shares with the chain as it is with a wrong colour (its source
 // point is read past the lip's chord) in front of the strip's right one, which the layers composite at the opacity; the copy's
 // meshes leave those pixels to the strip, as the chain's own do (svStripLip).
-// The strips' quads (src/gl/03-carry-strip.js) meet along edges set off by one miter normal a joint, which leaves no hairline or
-// wedge between them for turns of the lip's image up to TURN_MAX degrees. The tested scenes' lips are straight rays (turn 0):
-// the largest turn between consecutive segments, by the strips' own segments, on every sheet and both lips, is read and held
-// to TURN_MAX so that a scene whose lips turn faster has the miter limit reconsidered.
+// The strips' quads (src/gl/03-carry-strip.js) meet along edges set off by one miter normal a joint, which leaves no
+// hairline or wedge between them for turns of the lip's image up to TURN_MAX degrees (151° for the limit 4). The tested
+// scenes' lips are straight rays (turn 0): the largest turn between consecutive segments, by the strips' own segments, on
+// every sheet and both lips, is read and held to TURN_MAX so that a scene whose lips turn faster has the miter limit
+// reconsidered.
 // Controls: the same count without the strips (__cmwSteps({ strip: 0 })) is over CONTROL_MIN on the logarithm at the desk's
 // zoom, so the count sees what the strips leave to the meshes.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
@@ -25,11 +26,21 @@ const names = exampleNames();
 // second view; the cut's image: the point of the plane the view is zoomed about, the image of the source cut's upper lip)
 // (CONTROL_MIN: the count without the strips, which leave the pixels along a lip to the meshes, is about 710 at the desk's ×4)
 const GLIDE_U = 0.4, ZOOM = 4, SPECK_LEVELS = 12, SMOOTH_LEVELS = 14, CONTROL_MIN = 100;
-// (TURN_MAX: 2 acos(1 / STRIP_MITER_MAX) degrees, STRIP_MITER_MAX = 4; STRIP_N: the strips' segments, SV_STRIP_N; STRIP_R: their
-// |z| range over the pane's half diagonal in plane units, SV_STRIP_R; STRIP_LIM: the longest segment kept, over the pane's
-// larger side, SV_STRIP_LIM;
-// STRIP_OFF: the lips' offset from the cut's ray, radians)
-const TURN_MAX = 151, STRIP_N = 256, STRIP_R = [1e-6, 1e3], STRIP_LIM = 0.35, STRIP_OFF = 1e-5;
+// (the strips' constants are read from the source: STRIP_MITER_MAX and STRIP_OFF, the lips' offset from the cut's ray in
+// radians, from src/gl/03-carry-strip.js; SV_STRIP_N, the segments of a lip, SV_STRIP_R, their |z| range over the pane's
+// half diagonal in plane units, and SV_STRIP_LIM, the longest segment kept over the pane's larger side, from
+// src/app/19-steps-strip.js. TURN_MAX is the turn the miter's limit reaches: 2 acos(1 / STRIP_MITER_MAX) degrees)
+const read = (file, re, what) => {
+  const m = re.exec(fs.readFileSync(path.join(DIR, '..', '..', 'src', file), 'utf8'));
+  if (!m) throw new Error(`${what} is not in src/${file}`);
+  return JSON.parse(m[1]);
+};
+const STRIP_MITER_MAX = read('gl/03-carry-strip.js', /STRIP_MITER_MAX = ([\d.]+),/, 'STRIP_MITER_MAX');
+const STRIP_OFF = read('gl/03-carry-strip.js', /STRIP_OFF = ([\d.e-]+);/, 'STRIP_OFF');
+const STRIP_N = read('app/19-steps-strip.js', /SV_STRIP_N = (\d+)/, 'SV_STRIP_N');
+const STRIP_R = read('app/19-steps-strip.js', /SV_STRIP_R = (\[[^\]]+\])/, 'SV_STRIP_R');
+const STRIP_LIM = read('app/19-steps-strip.js', /SV_STRIP_LIM = ([\d.]+)/, 'SV_STRIP_LIM');
+const TURN_MAX = 2 * Math.acos(1 / STRIP_MITER_MAX) * 180 / Math.PI;
 const SPECK_MAX = 0;
 const SCENES = [
   { name: 'Logarithm of an annulus', example: 'Logarithm of an annulus', cut: 180, phone: true },
