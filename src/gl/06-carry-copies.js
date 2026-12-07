@@ -12,6 +12,8 @@
   // (#3263 prototype) under this alpha the fading copies are drawn without their depth pass: where copies overlap, the
   // first drawn blends instead of the nearest, a channel off by at most 255 alpha levels
   const COPY_DEPTH_ALPHA = 2 / 255;
+  // (#3263 prototype (c)) under this alpha a fading copy's box grid has half its points a side: a quarter of its triangles
+  const COPY_COARSE_ALPHA = 16 / 255;
   // the columns of a far patch (polar [x, y, r0, r1] of N points a side, CARRY_Z: column i at the angle -2 pi i / (N - 1)
   // about (x, y), or at wallTheta's angle on a ring with walls, polar.walls) that the ray from 0 at angle deg (degrees)
   // crosses in the ring r0 to r1, SEAM_COLS more on each side: [first, last] of its N - 1 cells' columns (first > last

@@ -1132,7 +1132,7 @@
         // where its cells did not, as the stencil has them do at full alpha. Under copyAlphaMin it draws nothing.
         // In a pass of the relief's layers (opacity below 1) a copy with an alpha of copyAlphaMin or more is drawn
         // opaque, a layer like the others, which the layers already let show through
-        info.copies = 0; info.copyPatches = 0; info.copyPatch = COPY_PATCH; info.seamFar = [];
+        info.copies = 0; info.copyCoarse = 0; info.copyPatches = 0; info.copyPatch = COPY_PATCH; info.seamFar = [];
         const copies = st.carry.copies || [], aMin = copyAlphaMin(copies.length);
         const alphaOf = (cp) => (cp.alpha == null ? 1 : lay.mark && cp.alpha >= aMin ? 1 : cp.alpha);
         // (pass: 'opaque', 'depth' or 'colour', drawn with the kit K; a copy's heights and its patches' are made once a
@@ -1141,7 +1141,10 @@
           if (!carryReady(st.carry.map)) return;
           const band = cp.band == null ? null : seamBand(sb, cp.band, N);
           if (cp.band != null && !band) return;
-          const n = band ? SEAM_N : N, sc = band ? Object.assign({}, st, { carry: Object.assign({}, st.carry, { src: band }) }) : st;
+          const a1 = dbg.copyCoarseAlpha != null ? dbg.copyCoarseAlpha : COPY_COARSE_ALPHA;
+          const coarse = !band && pass !== 'opaque' && alphaOf(cp) < a1;
+          if (coarse && pass === 'colour') info.copyCoarse = (info.copyCoarse || 0) + 1;
+          const n = band ? SEAM_N : coarse ? ((N - 1) >> 1) + 1 : N, sc = band ? Object.assign({}, st, { carry: Object.assign({}, st.carry, { src: band }) }) : st;
           const h = copyH[i] || (copyH[i] = copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect));
           K.setUp(band || sb, cp.seam);
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, h.o.tex1);
