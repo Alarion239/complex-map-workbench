@@ -265,22 +265,6 @@ const Views = (() => {
     for (const k of LEGACY) delete o[k];
     return o;
   }
-  // the old fields that name the same picture (test hooks and the perf suite's old-layout units)
-  function toLegacy(v, dc, landPlain) {
-    v = clean(v);
-    const x = xOf(v);
-    const o = { rightMode: 'image', sphereMode: 'image', leftSphere: v.L.surf === 'sphere', material: 'phase', spherePlane: false };
-    if (x.surf === 'land') { o.rightMode = '3d'; o.leftSphere = false; o.material = !x.phase ? 'plaster' : dc === 'phase' || landPlain ? 'phase' : 'tiles'; }
-    else if (x.phase && x.surf === 'plane') { o.rightMode = 'color'; o.leftSphere = false; }
-    else if (x.phase && x.surf === 'sphere') { o.rightMode = 'sphere'; o.sphereMode = 'color'; o.spherePlane = x.eq; o.leftSphere = false; }
-    return o;
-  }
-  // which pane shows the picture an old rightMode named ('image' | 'color' | '3d' | 'sphere' (+ sphereMode))
-  function paneOf(mode, sphereMode) {
-    if (mode === 'color' || mode === '3d') return 'L';
-    if (mode === 'sphere') return sphereMode === 'color' ? 'L' : 'R';
-    return 'R';
-  }
   // The steps view's state: S.sv = {at, T, scope, surf, links, cam, speed, alone}. at: the shown position in
   // planes, fractional when the view is parked between two; T: the colour plane's stage (-1: the last plane); scope:
   // 'all' | 'in' (Inside regions); surf: 'plane' | 'sphere' | 'land' | 'stack'; links: the Stack's connectors, 'straight' |
@@ -351,7 +335,7 @@ const Views = (() => {
     const surf = x.surf === 'land' ? 'land' : x.surf === 'sphere' ? 'sphere' : 'plane';
     return { at: 0, T: -1, scope: v.main === 'xy' && (hasAreas || empty) ? 'in' : 'all', surf };
   }
-  return { blank, clean, xOf, merged, migrate, fromLegacy, toLegacy, paneOf, cleanSv, deformOf, liftSv, svOf, LEGACY, MAIN, SURF_L, SV_SPEEDS };
+  return { blank, clean, xOf, merged, migrate, fromLegacy, cleanSv, deformOf, liftSv, svOf, LEGACY, MAIN, SURF_L, SV_SPEEDS };
 })();
 import { CX } from './cx.js';
 export { Axes, Pane, Views };

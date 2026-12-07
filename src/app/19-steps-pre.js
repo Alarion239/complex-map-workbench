@@ -228,7 +228,8 @@
   const svPreTake = (boxes, room) => (boxes || []).filter((b) => !svPreFailed(svPreShape(b).id)).slice(0, room);
   // (a test hook's: every built grid dropped from GPU memory, as svPreRes's bound drops the oldest)
   function svPreDropAll() { for (const id of svPreRes) dropShapeGPU(id); svPreRes.clear(); requestRender('L'); }
-  // the next job of the idle job's: {key, g, q, v, pw, ph, src} (boxes to make) or {build: shape}, or null
+  // the next job of the idle job's: {key, g, q, v, pw, ph, src} (boxes to make) or {build: shape}, or null; one a frame
+  // asked for (svPreWant) is a want entry or a build with want
   function svPreNext(wantsOnly = false) {
     if (!paneL) return null;
     const L = svCarryShapes();
@@ -238,7 +239,13 @@
       for (const b of svPreTake(boxes, room)) { const x = svPreShape(b), r = gpu.get(x.id); if (!r || !r.meshRes || !svPreRes.has(x.id)) return { build: x }; }
       return null;
     };
-    for (const [k, n] of svPreWant) { const m = svPreMemo.get(k); if (!m) return n; const u = unbuilt(m, n.room); if (u) return u; svPreWant.delete(k); }
+    for (const [k, n] of svPreWant) {
+      const m = svPreMemo.get(k);
+      if (!m) return n;
+      const u = unbuilt(m, n.room);
+      if (u) return Object.assign(u, { want: true });
+      svPreWant.delete(k);
+    }
     if (wantsOnly) return null;
     const v = S.srcView;
     for (const { j } of svGlidesNear()) {
@@ -258,8 +265,13 @@
   // (wantsOnly: the work frames asked for alone, what svReady waits for; the glides near the thread are made ahead when
   // the idle job has time, not waited for)
   const svPreLeft = (wantsOnly = false) => !!(svPreJob && (!wantsOnly || !svPreJob.slow)) || !!svPreNext(wantsOnly);
+  // a job of svPreNext's (or the boxes it makes, svPreJob) is one the frame shown draws: one a frame asked for. A grid
+  // the frame shown lacks, a parked one's too, is one it asks for (svPreFor); those made ahead for the glides near the
+  // thread are drawn when their glide is reached
+  const svPreShown = (n) => !!n.want || svPreWant.has(n.key);
   // the idle job's share of the preimage grids for at most ms: a twentieth's boxes made, or a grid's mesh built with its
-  // skip flags and the carried colour's scratch reserved. false when none is left
+  // skip flags and the carried colour's scratch reserved; a left frame asked for when the frame shown draws it
+  // (svPreShown). false when none is left
   function svPreAhead(ms) {
     const t0 = performance.now();
     if (!svPreJob) {
@@ -273,7 +285,7 @@
         if (r && r.meshRes) { svPreRes.add(id); svPreFail.delete(id); } else svPreFailSet(id, (svPreFail.get(id) || 0) + 1);
         if (r && r.meshRes && GLR.carryReserve) GLR.carryReserve(r.meshRes, SV_CARRY_L, n.build.lp ? svPreLpSkip(r) : (svPreSkip(r, n.build.box, null) || {}).skip || null);
         // (the frame drawn without it, a parked one too, is drawn again with it)
-        requestRender('L');
+        if (svPreShown(n)) requestRender('L');
         return true;
       }
       svPreJob = { key: n.key, on: n.on || null, slow: n.slow || null, ms: 0, gen: svPreBoxes(n.g, n.q, n.v, n.pw, n.ph, n.src) };
@@ -293,8 +305,8 @@
       if (r.done) {
         if (svPreMemo.size >= SV_PRE_KEEP) svPreMemo.clear();
         svPreMemo.set(svPreJob.key, r.value || []);
+        if (svPreShown(job)) requestRender('L');
         svPreJob = null;
-        requestRender('L');
         return true;
       }
       if (performance.now() - t0 >= ms) return true;
