@@ -83,6 +83,14 @@ void ixTieOrder() {
 #ifndef IX_RECORD
 #define IX_RECORD(L, D, cov)
 #endif
+uniform int uIxStopOp; uniform vec4 uIxStopMob; uniform vec4 uIxStopT[2];
+uniform bool uIxStopMobOn; uniform float uIxPAccInP;
+#if IX_PRE
+// two periodic families (Inverse.prepare's stopPre): the outer family's op and its prefix stop's data
+// (InvPatterns.prefixStopLB), the per-pixel total of leaves (leafCap) and the leaves walked (invLeaf counts them)
+uniform int uIxPreOp; uniform vec4 uIxPreT[2]; uniform int uIxLeafCap;
+int ixLeafN = 0;
+#endif
 const float IX_LN2 = 0.6931471805599453;
 const float IX_BIG = 1e9;
 ${IX_TIE_BAND}// (the early stops' margin: the keep band and 2^-8 octave for the lower bounds' error: Inverse's stopBand)
@@ -761,22 +769,50 @@ float ixAddStopLB(vec2 zm, vec2 v) {
   }
   return lb;
 }
-// additive family at the stop op: the Mobius rule (members on an arc converging to pAcc) or the AFF rule (a proven
-// lower bound of the keys still to come on the ray z_m + s dir q)
-bool ixStopAdd(int j, vec2 p, bool goUp, vec2 umem, float dk) {
-#if IX_POW
-  // (a power prefix, uIxPAccInP < 0, InvPatterns.powStopLB: y = al u + be (uIxStopT[0]); 1 / |A1'|, 1 / n and F
-  // (uIxStopT[1]); r - F less its float32 rounding, IX_POW_EPS (r + F), glsl.js's define of the CPU twin's POW_EPS. Not
-  // in a boundary pass: a band is every candidate's, not the K front ones')
-  if (uIxStopMobOn && uIxPAccInP < 0.0) {
+#if IX_POW || IX_PRE
+// a prefix's stop (InvPatterns.prefixStopLB; the power prefix's at the stop op, uIxStopT, and the outer of two periodic
+// families', uIxPreT): y = al u + be (t0); 1 / |A1'|, 1 / q (a power prefix's q), F and the kind (t1): 0, a power
+// prefix, r = |y|^(1/q) / |A1'|; 1, exp, r = ln|y| / |A1'|; 2, sin, cos, sinh, cosh, r = acosh(max(1, |y|)) / |A1'|, or
+// ln|y| / |A1'| past |y| = 1e18, where float32's acosh overflows (ln stays below acosh); r - F less its float32
+// rounding, IX_POW_EPS (|r| + |F|), glsl.js's define of the CPU twin's POW_EPS. Not in a boundary pass: a band is every
+// candidate's, not the K front ones'
+bool ixPrefixStop(vec4 t0, vec4 t1, vec2 p, bool goUp, vec2 umem, float dk) {
 #ifdef IX_STAGED
-    if (uEdgeOnly >= 1) return false;
+  if (uEdgeOnly >= 1) return false;
 #endif
-    vec2 y = cmul(uIxStopT[0].xy, umem) + uIxStopT[0].zw, ap = cmul(uIxStopT[0].xy, p) * (goUp ? 1.0 : -1.0);
-    if (dot(y, ap) < 0.0) return false;
-    float r = pow(cx_abs(y + ap), uIxStopT[1].y) * uIxStopT[1].x, F = uIxStopT[1].z;
-    return log2(1.0 + max(0.0, r - F - IX_POW_EPS * (r + F)) / uWinR) > dk + ixStopBand(dk);
-  }
+  vec2 y = cmul(t0.xy, umem) + t0.zw, ap = cmul(t0.xy, p) * (goUp ? 1.0 : -1.0);
+  if (dot(y, ap) < 0.0) return false;
+  float a = cx_abs(y + ap), F = t1.z;
+  float r = (t1.w == 0.0 ? pow(a, t1.y) : t1.w == 1.0 || a > 1e18 ? log(a) : acosh(max(1.0, a))) * t1.x;
+  return log2(1.0 + max(0.0, r - F - IX_POW_EPS * (abs(r) + abs(F))) / uWinR) > dk + ixStopBand(dk);
+}
+#endif
+// whether the walker tries a stop at op j after a member: the stop op, once the member's walk ended on a leaf
+// (ixLastOk), and with two periodic families the outer one's after every member (its prefix stop, ixStopAdd, reads the
+// member alone, as Inverse.enumerate's does)
+bool ixStopsAt(int j) {
+#if IX_PRE
+  if (j == uIxPreOp) return true;
+#endif
+  return j == uIxStopOp && ixLastOk;
+}
+// an active family loop ends at the per-pixel total of leaves (Inverse.enumerate's leafCap; the same count and place)
+bool ixCapped(bool act) {
+#if IX_PRE
+  return act && uIxLeafCap > 0 && ixLeafN >= uIxLeafCap;
+#else
+  return false;
+#endif
+}
+// additive family at a stop op: the outer of two periodic families' prefix stop, the Mobius rule (members on an arc
+// converging to pAcc) or the AFF rule (a proven lower bound of the keys still to come on the ray z_m + s dir q)
+bool ixStopAdd(int j, vec2 p, bool goUp, vec2 umem, float dk) {
+#if IX_PRE
+  if (j == uIxPreOp) return ixPrefixStop(uIxPreT[0], uIxPreT[1], p, goUp, umem, dk);
+#endif
+#if IX_POW
+  // (a power prefix's stop, uIxPAccInP < 0: ixPrefixStop)
+  if (uIxStopMobOn && uIxPAccInP < 0.0) return ixPrefixStop(uIxStopT[0], uIxStopT[1], p, goUp, umem, dk);
 #endif
 #if IX_MOB
   if (uIxStopMobOn) {
@@ -954,6 +990,9 @@ ${B >= 8 ? `  if (fast) {
   nb = min(nb + 1, IX_B);
 }
 float invLeaf(Lf L, out bool cov) {
+#if IX_PRE
+  ixLeafN++;
+#endif
   vec2 z = L.u;
   bool zf = ixFin(z);
   vec2 dX = vec2(L.J.x * ixDwX.x + L.J.y * ixDwX.y, L.J.z * ixDwX.x + L.J.w * ixDwX.y);

@@ -24,6 +24,8 @@ const Inverse = (() => {
   const SQ2 = Math.SQRT2, ASH1 = Math.log(1 + SQ2);
   // budgets (SPEC 3.1)
   const LEAF_CAP = 64, WIN_MAX = 17, MIN_WIN = 9, OPS_MAX = 16, POLY_MAX = 64, M_MAX = 2 ** 20, RAMP = 1;
+  // two periodic families (prepare's stopPre): the outer family's members, the per-pixel total of leaves, the grant's walk
+  const PRE_N = 64, PRE_TOTAL = 128, PRE_CERT_MAX = 64;
   const LAM_CUT = 60;          // |Re Λ| beyond which shapes are tested by the Λ rule (4.3)
   const Z_MAX = 1e30;          // a candidate with |z| beyond this and no Λ is outside
   const BIG = 1e9;             // px: "certainly inside / outside"
@@ -43,7 +45,7 @@ const Inverse = (() => {
     REPT_DEG, REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH,
     reptNode, reptEnclose, reptDisc, reptMono, reptForm, reptHead, opRept
   } = InvOps;
-  const { PATTERNS, sqAA, hexRGB, patternColor, POW_EPS, powStopLB, powStopSet, addStopSet, addStopLB, opFeatures, entireOp, halfCover } = InvPatterns;
+  const { PATTERNS, sqAA, hexRGB, patternColor, POW_EPS, prefixStopLB, prePrefix, preCert, boxDist, rayBoxDist, powStopSet, addStopSet, addStopLB, opFeatures, entireOp, halfCover } = InvPatterns;
 
   // =====================================================================================================
   // 3. Plans (SPEC 3.4) and the program key (4.4)
@@ -574,7 +576,6 @@ const Inverse = (() => {
     const cx0 = (b.x0 + b.x1) / 2, cy0 = (b.y0 + b.y1) / 2, hw = (b.x1 - b.x0) / 2 * f, hh = (b.y1 - b.y0) / 2 * f;
     return { x0: cx0 - hw, x1: cx0 + hw, y0: cy0 - hh, y1: cy0 + hh };
   };
-  const boxDist = (b, z) => Math.hypot(Math.max(b.x0 - z.re, 0, z.re - b.x1), Math.max(b.y0 - z.im, 0, z.im - b.y1));
   function refsOf(plan, win, ref) {
     let c = ref || C((win.x0 + win.x1) / 2, (win.y0 + win.y1) / 2);
     const run = (c0) => { const r = []; let z = c0; for (const o of plan.ops) { r.push(z); z = o.fwd(z); } return { refs: r, out: z }; };
@@ -1202,14 +1203,15 @@ const Inverse = (() => {
     const ms = Math.round((dd.re * F.S.re + dd.im * F.S.im) / S2);
     return Number.isFinite(ms) ? ms : 0;
   }
-  // Inverse.prepare(plan, {win, shape, sing, per, ref}) -> Prep (per: the key's period, keyPeriod(plan) when undefined).
+  // Inverse.prepare(plan, {win, shape, sing, per, ref, K, grant, pane}) -> Prep (per: the key's period, keyPeriod(plan) when
+  // undefined; K, grant and pane: two periodic families' grant, below).
   // Always fills refs, key data and the shape evaluator, so a Prep with ok = false can still be used by enumerate's truth
   // mode (opts.full) in tests.
   function prepare(plan, o = {}) {
     const R_ = RG();
     const win = o.win, shape = o.shape;
     const { R, rs } = keyParts(win);
-    const prep = { ok: false, reason: null, refs: [], rspec: [], need: [], N: [], inner: -1, stopOp: -1, stopMob: null, stopPow: null, stopPer: null, win, R, rs, sing: [], per: null, convex: false,
+    const prep = { ok: false, reason: null, refs: [], rspec: [], need: [], N: [], inner: -1, stopOp: -1, stopMob: null, stopPow: null, stopPer: null, stopPre: null, leafCap: 0, cert: null, win, R, rs, sing: [], per: null, convex: false,
       shape, prim: null, fam: [], cRef: null, ev: null };
     if (!plan || !plan.ok) { prep.reason = plan ? plan.reason : 'no plan'; return prep; }
     const ops = plan.ops, N = ops.length;
@@ -1305,11 +1307,16 @@ const Inverse = (() => {
       }
     }
     prep.inner = inner;
+    // two periodic families on the whole plane (InvPatterns.prePrefix): the outer family walks up to PRE_N members with
+    // its prefix stop, inside a per-pixel total of PRE_TOTAL leaves (leafCap), outside the fixed families' product
+    const pp = shape.whole === true && rspec[inner] && rspec[inner].kind === 'clip' ? prePrefix(ops, fam, affOf, C((win.x0 + win.x1) / 2, (win.y0 + win.y1) / 2)) : null;
+    prep.stopPre = pp && rspec[pp.op] && rspec[pp.op].farCover ? pp : null;
+    if (prep.stopPre) { need[pp.op] = PRE_N; prep.leafCap = PRE_TOTAL; }
     // budgets
     const Nb = need.slice();
     let Pf = 1, reason = null;
     for (let j = 0; j < N; j++) {
-      if (!fam[j] || j === inner) continue;
+      if (!fam[j] || j === inner || (prep.stopPre && j === prep.stopPre.op)) continue;
       if (!Number.isFinite(need[j])) { reason = 'unbounded range outside the innermost family'; break; }
       Pf *= need[j];
     }
@@ -1322,6 +1329,7 @@ const Inverse = (() => {
     if (!reason && inner >= 0) {
       const allow = Math.floor(LEAF_CAP / Pf);
       if (need[inner] <= allow) Nb[inner] = need[inner];
+      else if (prep.stopPre) Nb[inner] = MIN_WIN;
       else {
         Nb[inner] = Math.min(allow, WIN_MAX);
         const sp = rspec[inner];
@@ -1348,7 +1356,7 @@ const Inverse = (() => {
       }
     }
     // the early stop (3.6): the innermost window family with only AFF/MOB before it (log families: AFF only), or an
-    // additive one behind a power prefix (InvPatterns.powStopSet: stopPow, powStopLB)
+    // additive one behind a power prefix (InvPatterns.powStopSet: stopPow, prefixStopLB)
     if (!reason && inner >= 0 && isWindowFam(fam[inner])) {
       const pre = ops.slice(0, inner);
       const okA = pre.every(isAff), okM = pre.every((x) => x.kind === 'AFF' || x.kind === 'MOB');
@@ -1409,6 +1417,20 @@ const Inverse = (() => {
         // off such a head if one is planned)
         cf: shape.kind === 'disc' && !shape.complement && !rp.head ? reptClosedForm(rp.P, rp.Q, rp.n, shape) : null,
       };
+    }
+    // the grant of two periodic families (InvPatterns.preCert): K, the composite's front count at the shape's own alpha
+    // (o.K, GLR.inverseStopK's; Infinity: no early stop), and preCert's longest walk at most PRE_CERT_MAX leaves, half of
+    // PRE_TOTAL, over the pane o.pane (the box the pixels lie in; the window's by default; kept as certPane); or o.grant, a
+    // glide's frame's: its plane at rest's grant, decided once for the whole glide
+    if (!reason && prep.stopPre) {
+      const K = o.K === undefined ? 1 : o.K, pix = Math.hypot(win.x1 - win.x0, win.y1 - win.y0) / 600;
+      if (!Number.isFinite(K)) reason = 'two periodic families: no early stop at this opacity';
+      else if (o.grant !== undefined) { if (!o.grant) reason = 'two periodic families: refused at rest'; }
+      else {
+        prep.ok = true; prep.certPane = o.pane || win;
+        prep.cert = preCert(plan, prep, (w) => enumerate(plan, prep, w, pix, { K, leaves: false }).visited, PRE_CERT_MAX, prep.certPane);
+        if (prep.cert.max > PRE_CERT_MAX) reason = `two periodic families: a walk of ${prep.cert.max} leaves at K ${K}`;
+      }
     }
     prep.ok = !reason; prep.reason = reason;
     return prep;
@@ -1504,7 +1526,7 @@ const Inverse = (() => {
     const paths = !!opts.paths;
     const ev = prep.ev || (prep.ev = shapePx(prep.shape));
     const leaves = [], ent = [], loops = [];
-    let visited = 0, nCov = 0, U = 0, truncated = false, tailInf = false, restT = 1, nFull = 0;
+    let visited = 0, capped = false, nCov = 0, U = 0, truncated = false, tailInf = false, restT = 1, nFull = 0;
     // the REPT search's account: root solves, pruned children, leaves left unresolved by their chain error, a node whose
     // certificate failed, the node budget reached, the pixel on the image's rim (reptClosed)
     const rst = { nodes: 0, pruned: 0, unres: 0, fail: false, cap: false, rim: false };
@@ -1737,6 +1759,8 @@ const Inverse = (() => {
         const lp = { up: true, cU: 0, cD: 0 };
         loops.push(lp);
         while (n < Nj && (aU || aD)) {
+          // (the per-pixel total, prepare's leafCap: every family loop ends once the walk has visited that many leaves)
+          if (!full && prep.leafCap && visited >= prep.leafCap) { capped = true; break; }
           const goUp = aU && aD ? (turn++ & 1) === 0 : aU;
           const m = goUp ? up : dn;
           if (goUp) { up++; if (inHole(up)) up = hhi + 1; if (up > hi) aU = false; } else { dn--; if (inHole(dn)) dn = hlo - 1; if (dn < lo) aD = false; }
@@ -1746,9 +1770,11 @@ const Inverse = (() => {
           const nL = mem && isFin(mem.u) || (mem && mem.lam && j === 0) ? apply(Lf, mem, paths ? `${j}:${bi}:${m}` : null, j) : null;
           if (!nL) { if (goUp) lp.cU = 0; else lp.cD = 0; continue; }
           const lf = rec(j - 1, nL);
+          // (the outer of two periodic families: its prefix stop)
+          if (!full && prep.stopPre && j === prep.stopPre.op && prefixStopLB(prep.stopPre, prep.R, mem.u, F.p, goUp) > DK() + stopBand(DK(), tw)) { if (goUp) aU = false; else aD = false; }
           if (!full && j === prep.stopOp && lf) {
             let stop = false;
-            if (prep.stopPow) stop = powStopLB(prep.stopPow, prep.R, mem.u, F.p, goUp) > DK() + stopBand(DK(), tw); else if (!prep.stopMob) {
+            if (prep.stopPow) stop = prefixStopLB(prep.stopPow, prep.R, mem.u, F.p, goUp) > DK() + stopBand(DK(), tw); else if (!prep.stopMob) {
               const dk = DK();
               stop = dk < Infinity && affStopLB(prep, F, sp, lf, goUp) > dk + stopBand(dk, tw);
               // the tail rule (prepare's tail flag; gl.js ixDKTail): K > B for the own alpha, the buffer full, U final, the
@@ -1774,7 +1800,7 @@ const Inverse = (() => {
       return null;
     };
     rec(ops.length - 1, { u: w, J: [1, 0, 0, 1], JL: null, lvl: Infinity, lg: null, lam: null, anc: null, path: '' });
-    const out = { leaves, visited, truncated, tailInf, entries: order(ent, tw, trot), nCov, U, restT };
+    const out = { leaves, visited, capped, truncated: truncated || capped, tailInf, entries: order(ent, tw, trot), nCov, U, restT };
     // a REPT plan's verdict for the pixel: 1 covered (a leaf covers), 0 empty (the search ran out, every leaf resolved),
     // -1 unresolved (a failed certificate, the node budget, or an unresolved leaf, and no cover)
     if (ops.some((o) => o.kind === 'REPT')) out.rept = Object.assign({ verdict: reptVerdict(nCov, rst) }, rst);
@@ -1786,28 +1812,6 @@ const Inverse = (() => {
   // a REPT pixel's verdict: 1 covered (a leaf covers), else -1 unresolved (a failed certificate, the node budget or an
   // unresolved leaf), else 0 empty (the search ran out, every leaf resolved)
   const reptVerdict = (nCov, rst) => (nCov > 0 ? 1 : rst.fail || rst.cap || rst.unres ? -1 : 0);
-  // distance from the set {a + s v : 0 <= s <= smax} (smax may be Infinity) to the box W; 0 when they meet. Exact for
-  // a segment or ray and a box: when disjoint, the minimum is attained at an end point of the segment or at a box corner.
-  function rayBoxDist(a, v, smax, W) {
-    let lo = 0, hi = smax;
-    const slab = (p0, d, b0, b1) => {
-      if (!(Math.abs(d) > 1e-300)) { if (p0 < b0 || p0 > b1) lo = Infinity; return; }
-      const t1 = (b0 - p0) / d, t2 = (b1 - p0) / d;
-      lo = Math.max(lo, Math.min(t1, t2)); hi = Math.min(hi, Math.max(t1, t2));
-    };
-    slab(a.re, v.re, W.x0, W.x1); slab(a.im, v.im, W.y0, W.y1);
-    if (lo <= hi) return 0;
-    let d = boxDist(W, a);
-    if (Number.isFinite(smax)) d = Math.min(d, boxDist(W, C(a.re + smax * v.re, a.im + smax * v.im)));
-    const vv = v.re * v.re + v.im * v.im;
-    if (vv > 0) {
-      for (const x of [W.x0, W.x1]) for (const y of [W.y0, W.y1]) {
-        const s = Math.min(smax, Math.max(0, ((x - a.re) * v.re + (y - a.im) * v.im) / vv));
-        d = Math.min(d, Math.hypot(a.re + s * v.re - x, a.im + s * v.im - y));
-      }
-    }
-    return d;
-  }
   // The early stop with an AFF prefix (3.6; review P1, finding 3): a proven lower bound of the key D of every member
   // still to come in direction dir of the stop op, given the member just visited (leaf lf at z_m). The rev-2 rule
   // "stop when D(z_m) > D_K" assumed D unimodal along the member line and a scan starting on its minimum side; neither

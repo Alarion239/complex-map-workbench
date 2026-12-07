@@ -3184,7 +3184,9 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
     out.push(`${i3}ixRepDel = -1.0;`, `${i3}if (${s('ra')} && ixRepFull > 0) break;`, `${i2}}`, `${ind}}`);
   }
   // the walker: one loop per multivalued op, nested outermost op first; inactive ops (step outside (uIxA, uIxB]) pass
-  // the state through (single-valued: skipped; multivalued: one iteration). Mirrors Inverse.enumerate's rec().
+  // the state through (single-valued: skipped; multivalued: one iteration). Mirrors Inverse.enumerate's rec(). An active
+  // family loop also ends at the per-pixel total of leaves (ixCapped), and stops at each of the stop ops (ixStopsAt: the
+  // stop op, and with two periodic families the outer one's)
   function invWalkerSrc(ops) {
     const N = ops.length, out = ['void invWalk(vec2 w) {', `  Lf L${N} = ixStart(w);`];
     const fams = [];       // enclosing family loops (window-type: additive and log), innermost last
@@ -3240,7 +3242,7 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
         `${i2}int ${s('turn')} = 0, ${s('cU')} = 0, ${s('cD')} = 0, ${s('nmax')} = ${s('act')} ? uIxN[${j}] : 1;`,
         `${i2}bool ${s('goUp')} = true;`,
         `${i2}for (int ${s('t')} = 0; ${s('t')} < 64; ${s('t')}++) {`,
-        `${i4}if (${s('t')} >= ${s('nmax')} || !(${s('aU')} || ${s('aD')})) break;`,
+        `${i4}if (${s('t')} >= ${s('nmax')} || !(${s('aU')} || ${s('aD')}) || ixCapped(${s('act')})) break;`,
         `${i4}if (${s('aU')} && ${s('aD')}) { ${s('goUp')} = (${s('turn')} & 1) == 0; ${s('turn')}++; } else ${s('goUp')} = ${s('aU')};`,
         `${i4}float ${s('m')} = ${s('goUp')} ? ${s('up')} : ${s('dn')};`,
         `${i4}if (${s('goUp')}) { ${s('up')} += 1.0; if (${s('up')} >= ${s('hl')} && ${s('up')} <= ${s('hh')}) ${s('up')} = ${s('hh')} + 1.0; if (${s('up')} > ${s('hi')}) ${s('aU')} = false; }`,
@@ -3255,7 +3257,7 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
       // the early stop (3.6) against the K-th key, or with K > B the tail rule (gl.js ixDKTail, none in a staged
       // program) against the buffer's last key, for a side still in range up to infinity, without a hole, whose last
       // three members covered
-      out.push(`${i4}if (${s('act')} && uIxStopOp == ${j} && ixLastOk) {`,
+      out.push(`${i4}if (${s('act')} && ixStopsAt(${j})) {`,
         `${i4}  float ${s('sk')} = ixDK(); bool ${s('tl')} = false;`,
         `#ifndef IX_STAGED\n${i4}  if (!(${s('sk')} < 1e37) && !(${s('hl')} <= ${s('hh')}) && (${s('goUp')} ? ${s('cU')} >= 3 && ${s('hi')} >= IX_INF : ${s('cD')} >= 3 && ${s('lo')} <= -IX_INF)) { ${s('sk')} = ixDKTail(); ${s('tl')} = true; }\n#endif`,
         `${i4}  if (${s('sk')} < 1e37 && ${isLog ? `ixStopLog(${j}, ${s('st')}, ${s('goUp')}, ${s('sk')})` : `ixStop${'Add'}(${j}, ${s('st')}, ${s('goUp')}, ${s('u0')} + ${s('m')} * ${s('st')}, ${s('sk')})`}) { if (${s('tl')}) ixTailInf = true; if (${s('goUp')}) ${s('aU')} = false; else ${s('aD')} = false; }`,
@@ -3344,11 +3346,13 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
     // an additive family has one IPOW and AFF / MOB ops before it, more broadly than Inverse.prepare sets the stop, which
     // also wants the IPOW's degree over 1 and no MOB); IX_ANC, an ATANH / ATAN op can be the saturation anchor of a plan
     // (SPEC 13.12; Inverse.prepare decides, uAncJ names the op): its member records the stable offset from +-1 (+-i) for
-    // the leaf (gl.js ixAnchorPx)
-    const { lam, mob, pow, anc, rept } = Inverse.opFeatures(ops, (o) => !!IX_ADD[o.kind]);
+    // the leaf (gl.js ixAnchorPx); IX_PRE, two periodic families' outer stop and leaf total can (Inverse.prepare decides:
+    // uIxPreOp, uIxLeafCap)
+    const { lam, mob, pow, anc, rept, pre } = Inverse.opFeatures(ops, (o) => !!IX_ADD[o.kind]);
     const head = glsl`${rept ? reptGlobals() : ''}#define IX_LAM ${lam ? 1 : 0}
 #define IX_MOB ${mob ? 1 : 0}
 #define IX_POW ${pow ? 1 : 0}
+#define IX_PRE ${pre ? 1 : 0}
 #define IX_POW_EPS ${Inverse.POW_EPS}
 #define IX_ANC ${anc ? 1 : 0}
 ${anc ? INV_ANC : ''}
@@ -3358,8 +3362,6 @@ uniform int uIxN[${N}];      // per-op scan budget (3.4)
 uniform int uIxRK[${N}];     // range kind: 0 none, 1 clip, 2 box, 3 branch
 uniform vec4 uIxAB[${N}];    // clip: (A, B) of u = A z + B
 uniform vec4 uIxBox[${N}];   // box: (e, lo, hi), +-1e30 unbounded
-uniform int uIxStopOp; uniform vec4 uIxStopMob; uniform vec4 uIxStopT[2];
-uniform bool uIxStopMobOn; uniform float uIxPAccInP;
 `;
     const srcKey = key + '|' + JSON.stringify(Inverse.NEWT_RAY);
     let txt = invTextCache.get(srcKey);

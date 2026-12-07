@@ -1016,10 +1016,13 @@
   }
   // a frame after the interaction settles requests the jobs the motion frames could not (sm.kickT: its timer, 0 once
   // that frame is asked for)
-  function smKick() {
-    clearTimeout(sm.kickT);
-    sm.kickT = setTimeout(() => { sm.kickT = 0; if (interacting() || fixBusy()) smKick(); else requestRender('L', 'R'); }, 160);
+  // a render once the motion ends: holder h's timer (h.kickT), set again at each call, asks for one 160 ms after the last,
+  // or waits on while the view moves or busy() holds (smKick's, and 03-exact-images' certKick)
+  function quietKick(h, busy = () => false) {
+    clearTimeout(h.kickT);
+    h.kickT = setTimeout(() => { h.kickT = 0; if (interacting() || busy()) quietKick(h, busy); else requestRender('L', 'R'); }, 160);
   }
+  function smKick() { quietKick(sm, fixBusy); }
   let smPumpT = 0;
   function smPumpLater() { if (!smPumpT && !sm.running) smPumpT = setTimeout(() => { smPumpT = 0; smPump(); }, 0); }
   // the idle driver: one job at a time, SM_SLICE ms per slice, waiting out any motion between slices

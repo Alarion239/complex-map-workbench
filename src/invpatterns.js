@@ -199,26 +199,99 @@ const InvPatterns = (() => {
   }
 
   // The early stop's power prefix (Inverse.prepare, 3.6; #2889). powPrefix(pre, affOf): the ops pre before an additive
-  // family all affine (affOf) but one IPOW n > 1, u = A2((A1 z)^n): {al, be, ia, inv, c0}, y = al u + be = (A1 z)^n,
-  // so a member's n points z lie on the circle about c0 = A1^-1(0) of radius |y|^inv ia (ia = 1 / |A1'|, inv = 1 / n);
-  // else null
+  // family all affine (affOf) but one IPOW n > 1, u = A2((A1 z)^n): {g: 0, al, be, ia, inv, c0}, y = al u + be =
+  // (A1 z)^n, so a member's n points z lie on the circle about c0 = A1^-1(0) of radius |y|^inv ia (ia = 1 / |A1'|,
+  // inv = 1 / n; g, prefixStopLB's kind: a power prefix); else null
   function powPrefix(pre, affOf) {
-    const k = pre.findIndex((x) => x.kind === 'IPOW'), cmp = (xs) => xs.reduce((m, x) => { const f = affOf(x); return { a: mul(f.a, m.a), b: add(mul(f.a, m.b), f.b) }; }, { a: C(1, 0), b: C(0, 0) });
+    const k = pre.findIndex((x) => x.kind === 'IPOW');
     if (k < 0 || !(pre[k].p.n > 1) || pre.some((x, i) => i !== k && !affOf(x))) return null;
-    const A1 = cmp(pre.slice(0, k)), A2 = cmp(pre.slice(k + 1)), al = CX.inv(A2.a);
-    return { al, be: scale(mul(al, A2.b), -1), ia: 1 / abs(A1.a), inv: 1 / pre[k].p.n, c0: scale(div(A1.b, A1.a), -1) };
+    const A1 = affCompose(pre.slice(0, k), affOf), A2 = affCompose(pre.slice(k + 1), affOf), al = CX.inv(A2.a);
+    return { g: 0, al, be: scale(mul(al, A2.b), -1), ia: 1 / abs(A1.a), inv: 1 / pre[k].p.n, c0: scale(div(A1.b, A1.a), -1) };
   }
-  // powStopLB(sp, R, u, p, goUp) (the GPU's ixStopAdd, IX_POW): from member u on along +-p (goUp), every member's points
-  // have sheet keys at least this when |y| grows that way (|y|^2 is convex along the line, so it keeps growing): the
-  // next member's circle has radius r = |y +- al p|^inv ia, so its points z have |z - the window's centre| >= r - sp.F (F
-  // the most c0 is from that centre), and the key log2(1 + |z - centre| / R) + its singular terms (each at least 0) is
-  // at least log2(1 + max(0, r - F) / R); else -Infinity
-  // (the bound less POW_EPS (r + F), the float32 rounding of r - F on the GPU, its twin: far from c0 at a deep zoom
-  // that rounding passes a step of the key)
+  // affCompose(xs, affOf): the affine ops xs composed in order, {a, b}: u -> a u + b
+  function affCompose(xs, affOf) {
+    let a = ONE, b = C(0, 0);
+    for (const x of xs) {
+      const f = affOf(x);
+      a = mul(f.a, a); b = add(mul(f.a, b), f.b);
+    }
+    return { a, b };
+  }
+  // prefixStopLB(sp, R, u, p, goUp) (the GPU's ixPrefixStop): the stop of a prefix sp whose members' points y = al u + be
+  // run along a line with the family's members u: from member u on along +-p (goUp), every member's points have sheet
+  // keys at least this when |y| grows that way (|y|^2 is convex along the line, so it keeps growing, and each G below
+  // grows with it). The next member's points z have |z - the window's centre| >= r - sp.F, r = G(|y +- al p|), G by the
+  // prefix's kind sp.g (PREFIX_G; the GPU's uIxStopT[1].w and uIxPreT[1].w):
+  //   0, a power prefix: r = |y|^inv ia, the radius of the circle about c0 its points lie on, F the most c0 is from the
+  //      window's centre;
+  //   1, exp (prePrefix: y = e^x, x = A1 z + B1): Re x = ln|y|, r = ln|y| ia, F = Re x_c ia (x_c the centre's x; F
+  //      signed, as r is);
+  //   2, sin, cos (|y| <= cosh Im x) and sinh, cosh (|y| <= cosh Re x): r = acosh(max(1, |y|)) ia, or ln|y| ia past |y|
+  //      = 1e18 (below acosh; the GPU's float32 acosh overflows there), F = |Im x_c| ia (Re x_c's for sinh and cosh);
+  // ia = 1 / |A1'|. The key log2(1 + |z - centre| / R) + its singular terms (each at least 0) is then at least
+  // log2(1 + max(0, r - F) / R); else -Infinity
+  // (the bound less POW_EPS (|r| + |F|), the float32 rounding of r - F on the GPU, its twin: far from the centre at a deep
+  // zoom that rounding passes a step of the key)
   const POW_EPS = 4.77e-7;
-  function powStopLB(sp, R, u, p, goUp) {
-    const y = add(mul(sp.al, u), sp.be), ap = scale(mul(sp.al, p), goUp ? 1 : -1), r = Math.pow(abs(add(y, ap)), sp.inv) * sp.ia;
-    return y.re * ap.re + y.im * ap.im < 0 ? -Infinity : Math.log2(1 + Math.max(0, r - sp.F - POW_EPS * (r + sp.F)) / R);
+  const PREFIX_G = [(sp, a) => Math.pow(a, sp.inv) * sp.ia, (sp, a) => Math.log(a) * sp.ia, (sp, a) => (a > 1e18 ? Math.log(a) : Math.acosh(Math.max(1, a))) * sp.ia];
+  function prefixStopLB(sp, R, u, p, goUp) {
+    const y = add(mul(sp.al, u), sp.be), ap = scale(mul(sp.al, p), goUp ? 1 : -1);
+    if (y.re * ap.re + y.im * ap.im < 0) return -Infinity;
+    const r = PREFIX_G[sp.g](sp, abs(add(y, ap)));
+    return Math.log2(1 + Math.max(0, r - sp.F - POW_EPS * (Math.abs(r) + Math.abs(sp.F))) / R);
+  }
+  // Two periodic families (Inverse.prepare; #3187). prePrefix(ops, fam, affOf, c): the plan's window families are exactly
+  // two additive ones, the inner (op j0) one of PRE_KINDS behind affine ops, the outer (op j1) behind it and affine ops
+  // only, every other op affine: x = A1 z + B1 is the inner op's input (EXPC's x scaled by its L0), u = A2 P(x) + B2 the
+  // outer op's, so the outer family's members carry y = al u + be = P(x) along a line. {op: j1, inner: j0, g, al, be, ia,
+  // F}, prefixStopLB's data for the outer family (kinds 1 and 2), with c the window's centre; else null
+  const PRE_KINDS = { EXP: 1, EXPC: 1, SIN: 2, COS: 2, SINH: 2, COSH: 2 };
+  function prePrefix(ops, fam, affOf, c) {
+    const js = [];
+    fam.forEach((F, j) => { if (F && (F.type === 'add' || (F.type === 'log' && F.inf))) js.push(j); });
+    if (js.length !== 2 || js.some((j) => fam[j].type !== 'add')) return null;
+    const [j0, j1] = js, g = PRE_KINDS[ops[j0].kind];
+    if (!g || ops.some((x, j) => j !== j0 && j !== j1 && !affOf(x))) return null;
+    let A1 = affCompose(ops.slice(0, j0), affOf);
+    const A2 = affCompose(ops.slice(j0 + 1, j1), affOf);
+    if (ops[j0].kind === 'EXPC') A1 = { a: mul(ops[j0].p.L0, A1.a), b: mul(ops[j0].p.L0, A1.b) };
+    if (isZero(A1.a) || isZero(A2.a)) return null;
+    const al = CX.inv(A2.a), xc = add(mul(A1.a, c), A1.b), ia = 1 / abs(A1.a);
+    const X = g === 1 ? xc.re : ops[j0].kind === 'SIN' || ops[j0].kind === 'COS' ? Math.abs(xc.im) : Math.abs(xc.re);
+    return { op: j1, inner: j0, g, al, be: scale(mul(al, A2.b), -1), ia, F: X * ia };
+  }
+  // preCert(plan, prep, walk, stopAt, pane) (Inverse.prepare's grant of prePrefix's plans): the walks (walk(w) -> its
+  // leaves, the walker's own count) of pixels w of the pane, the box the plan's pixels lie in (the whole plane is the steps
+  // view's, whose planes share one camera: its screen pane, grown by the most a pan or zoom moves it before the plan is
+  // prepared again, 03-exact-images' invCertPane): a 6 x 6 grid over it, its edges and corners
+  // included, and the images w = F(z) that fall in it of a 4 x 4 grid of z = c + delta, |delta| up to pi / |A1'| each
+  // way: half the inner family's period (2 pi in x) along it, within which every pixel's nearest preimage to c lies;
+  // across the period that distance has no bound, and those pixels are covered by t_pre_stop's measured margin (the
+  // pane's worst walk at most twice the certificate's), not by this construction. A sample within PRE_OMIT (1 + |omega|)
+  // of one of the outer op's finite asymptotic values omega (carried to w by the ops after it) walks the near-pole branch
+  // and is left out. {max, walks, dropped}; the samples stop once one walk passes stopAt
+  // PRE_OMIT: a distance in w, the value space (relative to 1 + |omega|), not in pixels
+  const PRE_OMIT = 1e-6;
+  function preCert(plan, prep, walk, stopAt, pane) {
+    const W = prep.win, cx0 = (W.x0 + W.x1) / 2, cy0 = (W.y0 + W.y1) / 2, hc = PI * prep.stopPre.ia;
+    const ops = plan.ops, jq = prep.stopPre.op, fwd = (z, from, to) => { let w = z; for (const x of ops.slice(from, to)) w = x.fwd(w); return w; };
+    const inPane = (w) => w.re >= pane.x0 && w.re <= pane.x1 && w.im >= pane.y0 && w.im <= pane.y1;
+    const ws = [];
+    for (let a = 0; a < 6; a++) for (let b = 0; b < 6; b++) ws.push(C(pane.x0 + (pane.x1 - pane.x0) * a / 5, pane.y0 + (pane.y1 - pane.y0) * b / 5));
+    for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) {
+      const w = fwd(C(cx0 + ((-1 + 2 * a / 3) * 0.999 + 1e-3) * hc, cy0 + ((-1 + 2 * b / 3) * 0.999 + 7e-4) * hc), 0, ops.length);
+      if (CX.isFin(w) && inPane(w)) ws.push(w);
+    }
+    const om = ((ops[jq].critical ? ops[jq].critical().asym : null) || []).filter((a) => a && CX.isFin(a)).map((a) => fwd(a, jq + 1, ops.length)).filter(CX.isFin);
+    const out = { max: 0, walks: [], dropped: 0 };
+    for (const w of ws) {
+      if (om.some((q) => abs(sub(w, q)) < PRE_OMIT * (1 + abs(q)))) { out.dropped++; continue; }
+      const n = walk(w);
+      out.walks.push(n);
+      if (n > out.max) out.max = n;
+      if (out.max > stopAt) break;
+    }
+    return out;
   }
   // powStopSet(prep, pre, affOf, win): prep's stop by the power prefix of the ops pre before its window family (prep.stopPow,
   // its F the most its circles' centre is from win's centre) -> whether there is one
@@ -259,12 +332,37 @@ const InvPatterns = (() => {
     if (sp.d >= 0) for (const p of prep.sing) lb += keyW(p) * Math.max(0, Math.log2(prep.rs / (abs(perReduce(sub(zm, p), prep.per)) + sp.d + e)));
     return lb;
   }
+  // the distance from z to the box b (0 inside it)
+  const boxDist = (b, z) => Math.hypot(Math.max(b.x0 - z.re, 0, z.re - b.x1), Math.max(b.y0 - z.im, 0, z.im - b.y1));
+  // distance from the set {a + s v : 0 <= s <= smax} (smax may be Infinity) to the box W; 0 when they meet. Exact for
+  // a segment or ray and a box: when disjoint, the minimum is attained at an end point of the segment or at a box corner.
+  function rayBoxDist(a, v, smax, W) {
+    let lo = 0, hi = smax;
+    const slab = (p0, d, b0, b1) => {
+      if (!(Math.abs(d) > 1e-300)) { if (p0 < b0 || p0 > b1) lo = Infinity; return; }
+      const t1 = (b0 - p0) / d, t2 = (b1 - p0) / d;
+      lo = Math.max(lo, Math.min(t1, t2)); hi = Math.min(hi, Math.max(t1, t2));
+    };
+    slab(a.re, v.re, W.x0, W.x1); slab(a.im, v.im, W.y0, W.y1);
+    if (lo <= hi) return 0;
+    let d = boxDist(W, a);
+    if (Number.isFinite(smax)) d = Math.min(d, boxDist(W, C(a.re + smax * v.re, a.im + smax * v.im)));
+    const vv = v.re * v.re + v.im * v.im;
+    if (vv > 0) {
+      for (const x of [W.x0, W.x1]) for (const y of [W.y0, W.y1]) {
+        const s = Math.min(smax, Math.max(0, ((x - a.re) * v.re + (y - a.im) * v.im) / vv));
+        d = Math.min(d, Math.hypot(a.re + s * v.re - x, a.im + s * v.im - y));
+      }
+    }
+    return d;
+  }
   // opFeatures(ops, isAdd): an inverse program's compile-time features (GLChain.buildInverse's defines): lam, Lambda = log z
   // can reach a leaf (op 0 is LOG or ROOTPOW); mob, the Mobius-prefix centre and stop can apply (an additive family, isAdd,
   // behind AFF / MOB ops with at least one MOB); pow, the power prefix's stop can (one behind AFF / MOB ops and one IPOW: the
   // program has the stop's code wherever that holds, and Inverse.prepare sets it where powPrefix finds the prefix, the IPOW
   // of degree over 1 and the rest affine); anc, an ATANH / ATAN op can be the saturation anchor of a plan (SPEC 13.12);
-  // rept, a REPT op
+  // rept, a REPT op; pre, two periodic families' outer stop can (prePrefix's shape, every op but the two families AFF or
+  // MOB: Inverse.prepare sets it where those are affine)
   function opFeatures(ops, isAdd) {
     const before = (j, ok) => ops.slice(0, j).every((q) => ok.includes(q.kind));
     return {
@@ -273,6 +371,7 @@ const InvPatterns = (() => {
       pow: ops.some((o, j) => isAdd(o) && before(j, ['AFF', 'MOB', 'IPOW']) && ops.slice(0, j).filter((q) => q.kind === 'IPOW').length === 1),
       anc: ops.some((o) => o.kind === 'ATANH' || o.kind === 'ATAN'),
       rept: ops.some((o) => o.kind === 'REPT'),
+      pre: !!prePrefix(ops, ops.map((o) => (isAdd(o) ? { type: 'add' } : null)), (o) => (o.kind === 'AFF' || o.kind === 'MOB' ? { a: ONE, b: C(0, 0) } : null), C(0, 0)),
     };
   }
   // a step that maps a neighbourhood of infinity onto one less finitely many points: a non-constant entire step (a polynomial,
@@ -303,7 +402,7 @@ const InvPatterns = (() => {
     return Math.abs(d.re * e.im - d.im * e.re) <= 1e-9 * abs(d) * abs(e);
   }
 
-  return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, powStopLB, powStopSet, PER_EPS, addStopSet, addStopLB, opFeatures, entireOp, halfCover };
+  return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, prefixStopLB, prePrefix, preCert, PRE_OMIT, boxDist, rayBoxDist, powStopSet, PER_EPS, addStopSet, addStopLB, opFeatures, entireOp, halfCover };
 })();
 import { CX } from './cx.js';
 import { GLR } from './gl.js';

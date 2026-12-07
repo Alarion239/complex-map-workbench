@@ -258,14 +258,41 @@
     }
     return v;
   }
+  // the box Inverse.prepare's grant of two periodic families certifies (its o.pane, kept as prep.certPane): the steps
+  // view's screen pane (departPane: the camera every plane shares) grown on each side by CERT_GROW of its width and
+  // height, the most a zoom under WIN_RETAKE_ZOOM and a shift under WIN_RETAKE_SHIFT move it. A preparation whose box no
+  // longer holds the pane (a pan or zoom past it; on a later plane clipWin, the caches' key, stays where it was) is made
+  // again (invCertHolds), at the gesture's end: while the view moves (interacting) it is kept, so the grant does not turn
+  // exact or mesh under the finger and no frame of the gesture pays the certificate, and a render once the motion ends
+  // (certKick) makes it again; invCertRedone counts those (__cmwCertRedone)
+  const CERT_GROW = (WIN_RETAKE_ZOOM - 1) / 2 + WIN_RETAKE_SHIFT;
+  const invCertPane = () => { const b = departPane(), w = b.x1 - b.x0, h = b.y1 - b.y0; return { x0: b.x0 - CERT_GROW * w, x1: b.x1 + CERT_GROW * w, y0: b.y0 - CERT_GROW * h, y1: b.y1 + CERT_GROW * h }; };
+  const certKickH = { kickT: 0 };
+  let invCertRedone = 0;
+  const certKick = () => quietKick(certKickH);
+  const invCertHolds = (p) => {
+    const c = p && p.certPane, b = departPane();
+    if (!c || (b.x0 >= c.x0 && b.x1 <= c.x1 && b.y0 >= c.y0 && b.y1 <= c.y1)) return true;
+    if (interacting()) { certKick(); return true; }
+    invCertRedone++;
+    return false;
+  };
+  // the front count Inverse.prepare grants two periodic families against: GLR.inverseStopK of the shapes' own alpha, the
+  // larger of the classic views' (S.alpha) and the steps view's (regionLook's; its slider's least only raises it), as a
+  // walk at the larger K stops no sooner. The caches below key on it, so an alpha within one class keeps its preparations
+  const invStopK = () => (GLR.inverseStopK ? Math.max(GLR.inverseStopK(S.alpha), GLR.inverseStopK(regionLook().alpha)) : 1);
+  // a glide's grant of two periodic families (Inverse.prepare's o.grant): plane b at rest's, from a by its own plan
+  // (invPlan, prepared by invPrep at the same window and K), so the whole glide draws one way; a plane at rest whose plan is
+  // not of two periodic families grants none
+  const invRestGrant = (s, a, b) => { const p = invPlan(a, b), e = p.ok ? invPrep(p, s, false, a, b) : null; return !!(e && e.prep.stopPre && e.prep.ok); };
   function invPrep(plan, s, budget, a, b) {
-    const key = `${plan._ck}|${winKey()}|${shapeKey(s)}`;
+    const K = invStopK(), key = `${plan._ck}|${winKey()}|${shapeKey(s)}|${K}`;
     let e = invPreps.get(key);
-    if (e) { invPreps.delete(key); invPreps.set(key, e); return e; }
+    if (e && invCertHolds(e.prep)) { invPreps.delete(key); invPreps.set(key, e); return e; }
     if (budget && prepMs > 4 && shapeBounded(s)) { prepDeferred = true; return null; }
     const t0 = performance.now();
     let prep;
-    try { prep = Inverse.prepare(plan, { win: keyWinFor(a, b), shape: s, sing: invSing(plan) }); } catch (err) { prep = { ok: false, reason: 'prepare: ' + (err && err.message) }; }
+    try { prep = Inverse.prepare(plan, { win: keyWinFor(a, b), shape: s, sing: invSing(plan), K, pane: invCertPane() }); } catch (err) { prep = { ok: false, reason: 'prepare: ' + (err && err.message) }; }
     prepMs += performance.now() - t0;
     e = { key, prep, box: undefined };
     invPreps.set(key, e);
@@ -669,7 +696,7 @@
       invHoms.set(ck, h);
     }
     const own = singAt && h.plan.ok && h.plan.ops.some((o) => o.kind === 'NEWT' || o.glideKey) ? singAt() : null;
-    return invOwnPath(h, s, a, k, own);
+    return invOwnPath(h, s, a, k, own, true);
   }
   // A glide frame's bands, Everywhere (#2889): whole's shape s (the whole plane) through step k's homotopy alone, from
   // plane k - 1, whose points v a shape of plane j >= k - 1 tests as whole's points z (F_{0->j}(z) = F_{k-1->j}(v), v =
@@ -708,16 +735,18 @@
   }
   // the inverse path of area shape s from plane a to plane b through h (invOwnPlan's), prepared once for each window and
   // shape: the sheet key's singular points own (a glide's NEWT op, the caller's), else the plan's own (Inverse.keySing,
-  // weighted by h.wOf when the plan has one), and its period h.per
-  function invOwnPath(h, s, a, b, own) {
+  // weighted by h.wOf when the plan has one), and its period h.per. glide: a glide's frame, whose plan of two periodic
+  // families takes its grant from plane b at rest (invRestGrant), one for the whole glide
+  function invOwnPath(h, s, a, b, own, glide = false) {
     const F = (reason) => ({ path: 'forward', reason });
     if (!h.plan.ok) return F(h.plan.reason);
-    const wk = winKey() + '|' + shapeKey(s) + (own ? '|' + own.map((p) => p.re + ',' + p.im).join(';') : '');
+    const K = invStopK(), wk = winKey() + '|' + shapeKey(s) + '|' + K + (own ? '|' + own.map((p) => p.re + ',' + p.im).join(';') : '');
     let prep = h.preps.get(wk);
+    if (prep && !invCertHolds(prep)) prep = null;
     if (!prep) {
       try {
         if (!own && (!h.sing || h.sing.k !== winKey())) h.sing = { k: winKey(), v: Inverse.keySing(h.plan, clipWin, h.per, h.wOf || null) };
-        prep = Inverse.prepare(h.plan, { win: keyWinFor(a, b), shape: s, sing: own || h.sing.v, per: h.per });
+        prep = Inverse.prepare(h.plan, { win: keyWinFor(a, b), shape: s, sing: own || h.sing.v, per: h.per, K, pane: invCertPane(), grant: glide ? invRestGrant(s, a, b) : undefined });
       } catch (err) { prep = { ok: false, reason: 'prepare: ' + (err && err.message) }; }
       h.preps.set(wk, prep);
     }
