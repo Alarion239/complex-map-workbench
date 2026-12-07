@@ -39,9 +39,21 @@ const must = async (cond, ms, only = false) => {
   ok('waited: ' + cond, r, { ms });
   return r;
 };
-// (the page quiet and `cond` true, as calm: two animation frames, no GPU frame pending, no finite animation. After an input the page has
-// handled it, so this is the wait for what it then draws or settles; a wait that gives up fails the suite, naming the condition)
-const quiet = async (cond = 'true', ms = 8000) => { if (!(await calm(cond, ms))) fails.push({ name: 'waited: ' + cond, got: { ms } }); };
+// (the page quiet (two animation frames, no GPU frame pending, no finite animation) and `cond` true, in short waits as calm. After an
+// input the page has handled it, so this is the wait for what it then draws or settles. A named `cond` that does not come true fails the
+// suite, naming it; the bare wait, which is only the page's quiet, warns and goes on, as H.nav does: a page may hold its panes busy on
+// purpose, and a slow link would fail it where the old sleep passed)
+const quietWarns = [];
+const quiet = async (cond, ms = 8000) => {
+  if (cond) return must(cond, ms);
+  if (!(await calm('true', ms))) quietWarns.push(new Error().stack.split('\n')[2].trim());
+};
+// (the panes have taken the viewport's size: the page's pane width and height are those of the plot's element, so what the next rows read is laid out;
+// the viewport's own size only guards: `view` returns as soon as the metrics are set)
+const laidOut = (w, h) => `(() => { const r = document.querySelector('#plotL').getBoundingClientRect(), p = __cmwClipWin().pane; return innerWidth === ${w}${h ? ` && innerHeight === ${h}` : ''} && Math.abs(p[0] - r.width) < 1.5 && Math.abs(p[1] - r.height) < 1.5; })()`;
+// (a cool-down before the frame-time rows measure or read: the page's own timers and idle work (link prestarts, warm-ups, debounced saves)
+// are not something it can report as done, so the quiet comes after a floor, which is the time they are given, not a wait for them)
+const cool = (floor) => settled({ floor });
 const errs = [];
 const grab = async () => { errs.push(...(await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error' || x.t === 'warning') && !/Failed to load resource|favicon/.test(x.m || ''))); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -597,7 +609,7 @@ await section('D', async () => {
   await key('Escape'); await quiet();
   info.darkBg = await ev(`getComputedStyle(document.body).backgroundColor`);
   for (const [w, h] of [[1024, 768], [768, 1024]]) {
-    await view(w, h, false, false); await quiet(`innerWidth === ${w} && innerHeight === ${h}`);
+    await view(w, h, false, false); await quiet(laidOut(w, h));
     const r = await ev(`(() => { const rail = document.querySelector('#railTools'); const grid = document.querySelector('#constructTools'); const vis = (e) => !!e && !!e.offsetParent;
       const out = { rail: vis(rail), grid: vis(grid) };
       if (vis(rail)) { const box = rail.closest('.panel') || rail.parentElement; out.over = box.scrollHeight > box.clientHeight + 1; out.tight1 = rail.classList.contains('cm-tight1'); out.tight2 = rail.classList.contains('cm-tight2'); out.tight3 = rail.parentElement.classList.contains('cm-tight3'); out.perp = vis(rail.querySelector('[data-tool="perp"]')); out.touch = vis(rail.querySelector('[data-tool="touch"]')); out.gridHidden = !vis(rail.querySelector('[data-tool="cgrid"]')) && !vis(rail.querySelector('[data-tool="pgrid"]')); }
@@ -673,10 +685,10 @@ await section('D', async () => {
   await touch(ppz[0] + 5, ppz[1] - 5); await quiet();
   info.phChipRu = await ev(`(document.querySelector('#draftChipL .cm-chip') || {}).textContent`);
   ok('D phone RU chip after P', /^Выберите точку касания \(на кривой: Окружность 1\) или кольцо для касательной · 2 из 2 · Касание/.test(info.phChipRu || ''), info.phChipRu);
-  await view(390, 844, true, true); await quiet(`innerWidth === 390 && matchMedia('(prefers-color-scheme: dark)').matches`);
+  await view(390, 844, true, true); await quiet(`${laidOut(390)} && matchMedia('(prefers-color-scheme: dark)').matches`);
   await shot('touch-p390-rings-ru-dark');
   await send('Emulation.setUserAgentOverride', { userAgent: ua0 });
-  await view(1440, 900, false, false); await quiet('innerWidth === 1440');
+  await view(1440, 900, false, false); await quiet(laidOut(1440));
   await grab();
 });
 
@@ -728,7 +740,7 @@ await section('F', async () => {
       const r = { work_p95: q(__frw, 0.95), work_max: q(__frw, 1), delta_p50: q(__frd, 0.5), delta_p95: q(__frd, 0.95), move_p95: q(__pm, 0.95), n: (__frd || []).length };
       window.__frw = null; window.__frd = null; window.__pm = null; return r; })()`);
   const perfOf = async (what, k) => {
-    await load(NS + 'pf' + what + k, scene(k)); await quiet();
+    await load(NS + 'pf' + what + k, scene(k)); await cool(1500);
     await tool('select');
     await instrument();
     if (what === 'T') {
@@ -742,7 +754,7 @@ await section('F', async () => {
       const p = await W(2.2, 1.6);
       await dragH(p[0], p[1], p[0] - 30, p[1] - 90, 45, 16);
     }
-    await quiet();
+    await cool(200);
     const r = await collect();
     const st = await ST(), fm = await FORMS();
     const T = byId(st, 'T').p, P = byId(st, 'P').p;
@@ -772,7 +784,7 @@ await section('F', async () => {
   await shot('touch-perf');
   // the draft: the hint (after T) and the rings (after P) while hovering, 20 shapes on the page
   const hov = async (k) => {
-    await load(NS + 'hv' + k, scene('h' + k)); await quiet();
+    await load(NS + 'hv' + k, scene('h' + k)); await cool(1500);
     await tool('touch');
     const cs = await W(Math.cos(-2.4), Math.sin(-2.4));
     await click(cs[0] + 1, cs[1]); await quiet();
@@ -850,4 +862,5 @@ await section('G', async () => {
 
 info.errs = errs.slice(0, 12);
 ok('no console errors or exceptions', errs.length === 0, errs.slice(0, 6));
+if (quietWarns.length) info.quietWarns = quietWarns;   // (bare waits the page did not quiet for in time, with the line that waited)
 return { pass: fails.length === 0, checks, fails, info };
