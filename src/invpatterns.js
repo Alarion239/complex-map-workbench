@@ -374,7 +374,35 @@ const InvPatterns = (() => {
       pre: !!prePrefix(ops, ops.map((o) => (isAdd(o) ? { type: 'add' } : null)), (o) => (o.kind === 'AFF' || o.kind === 'MOB' ? { a: ONE, b: C(0, 0) } : null), C(0, 0)),
     };
   }
-  return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, prefixStopLB, prePrefix, preCert, PRE_OMIT, boxDist, rayBoxDist, powStopSet, PER_EPS, addStopSet, addStopLB, opFeatures };
+  // a step that maps a neighbourhood of infinity onto one less finitely many points: a non-constant entire step (a polynomial,
+  // exp, e^{L0 u} with L0 ≠ 0, sin, cos, sinh, cosh), or a branch of u^s with |s|² ≥ Re s > 0, which sends log's 2π strip to
+  // one whose cut is 2π|s|²/Re s long, so onto ℂ less 0 (√u's image is a half-plane only); not a Möbius map with a pole, log,
+  // a negative power, tan or Joukowski (Inverse.imageBox's far cover of the whole plane)
+  const ENTIRE = new Set(['EXP', 'SIN', 'COS', 'SINH', 'COSH', 'QUAD']);
+  const entireOp = (o) => ENTIRE.has(o.kind) || (o.kind === 'EXPC' && !isZero(o.p.L0)) || (o.kind === 'AFF' && !isZero(o.p.a)) || (o.kind === 'IPOW' && o.p.n > 0) || (o.kind === 'ROOTPOW' && o.p.s.re > 0 && o.p.s.re * o.p.s.re + o.p.s.im * o.p.s.im >= o.p.s.re) || (o.kind === 'NEWT' && !!o.p.deg && !o.p.pole) || (/^RAT\d+$/.test(o.kind) && o.p.Q.slice(0, -1).every(isZero));
+  // the whole plane through one branch of √ (ROOTPOW, s = 1/2) after entire steps, then affine ones (affOf: Inverse's
+  // affine part of an op, or null), into an additive family whose step e is parallel to the branch's half-plane's
+  // boundary (the line through 0 at angle s·hi, times the affine steps' a): the family's members over a pixel share their
+  // offset across that line, so either every member lies in the half-plane (running to infinity both ways, as through
+  // entire steps) or none does, and the other branch's copy holds them. Each copy's far members then cover on both sides
+  // wherever it has any (#3182). Not for another s (a wedge holds no far member; for 1/2 < s < 1 membership depends on
+  // the member) nor a step across the line (sin's along the reals)
+  function halfCover(ops, e, affOf) {
+    const r = ops.findIndex((o) => o.kind === 'ROOTPOW');
+    if (r < 0) return false;
+    const s = ops[r].p.s;
+    if (s.im !== 0 || Math.abs(s.re - 0.5) > 1e-12 || !ops.slice(0, r).every(entireOp)) return false;
+    let a = ONE;
+    for (const x of ops.slice(r + 1)) {
+      const f = affOf(x);
+      if (!f || isZero(f.a)) return false;
+      a = mul(f.a, a);
+    }
+    const h = s.re * ops[r].p.hi, d = mul(a, C(Math.cos(h), Math.sin(h)));
+    return Math.abs(d.re * e.im - d.im * e.re) <= 1e-9 * abs(d) * abs(e);
+  }
+
+  return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, prefixStopLB, prePrefix, preCert, PRE_OMIT, boxDist, rayBoxDist, powStopSet, PER_EPS, addStopSet, addStopLB, opFeatures, entireOp, halfCover };
 })();
 import { CX } from './cx.js';
 import { GLR } from './gl.js';
