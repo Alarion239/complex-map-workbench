@@ -26,11 +26,10 @@
   // the first step of a frame of pane that may wait, parked between plane z and the first step's plane Inside regions
   // with the table's programs linked for it, or null; revAwaitWhy says why not when its programs are not linked
   function revWaitStep(pane) {
-    if (pane !== paneL || SV.scope !== 'in' || !svParked() || revOff) return null;
+    if (pane !== paneL || !svParked()) return null;
     const g = svBetween(SV.g.x);
-    if (g.a !== 0 || g.b !== 1) return null;
-    const sk = invHomSkeleton(0, 1), st = sk && sk[0];
-    if (!st || !st.def) return null;
+    if (!glideRevServes(g.a, g.b)) return null;
+    const st = invHomSkeleton(0, 1)[0];
     if (!revLinked.has(revLinkKey(st.def.id))) { revAwaitWhy = 'not linked'; return null; }
     return st;
   }
