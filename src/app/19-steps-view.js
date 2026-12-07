@@ -309,9 +309,7 @@
     if (k > 0) Object.assign(V.left, S.srcView);
     // (off-screen the view's state is all the picture needs; the page keeps showing where the view is, and is put back to)
     if (SV.offscreen) return;
-    applyLayout();
-    buildShapeList();
-    updateFocusUI();
+    svApplyPage();
     requestRender('L', 'R', 'OL', 'OR', 'G');
     svSync();
   }
@@ -335,7 +333,7 @@
     svPause(false);
     svKeepView();
     SV.span = null;
-    if (now || svReduced()) { SV.anim = null; SV.g.set(i); svArrive(); return; }
+    if (now || svReduced() || svNoGlide()) { SV.anim = null; SV.g.set(i); svArrive(); svNoGlideSay(now); return; }
     SV.g.max = P.length - 1;
     const from = SV.g.x;
     if (Math.abs(i - from) < SV_REST_U) { SV.anim = null; SV.g.set(i); svArrive(); return; }
@@ -426,6 +424,7 @@
   }
   // one frame of the glide (frame() calls it); true while it moves
   function svFrame(ts) {
+    svCutFrame();
     if (SV.drag && SV.drag.moved) { dirty.L = true; svSync(); return false; }
     if (SV.play && !SV.play.slide) return svPlayFrame();
     if (SV.anim) {
@@ -1680,7 +1679,7 @@
         if (!lay[i].pre && (sts[i].prep = GLR.carryPrep(lay[i].res, sts[i])) === false) { ready = false; break; }
       }
       if (ready) break;
-      if (!layers && !ties) { if (still) svCarryBareAt(map, b); return standIn(); }
+      if (!layers && !ties) { if (still) svCarryBareAt(map, b, carry); return standIn(); }
       layers = false; ties = 0;
     }
     const drawAll = () => {
@@ -3388,7 +3387,8 @@
   // part of it (GLR's offView). The warm draw, the REPT draw and the redraw are parts with nothing counted inside them,
   // one unit done or not, marked whole (the Play gate's ring shows them as unknown, svGateFill). total is 0 only while
   // the GPU layer or the chain is not up; ready is true only when done = total > 0; rest: the same without the inverse
-  // part. G: the steps of the glides the wait is for (svGlideSteps; a Play's first step), null for all: with G, the
+  // part; failed: a program of the chain failed to compile (nothing more will come of it: the parts that wait for the programs are then never done).
+  // G: the steps of the glides the wait is for (svGlideSteps; a Play's first step), null for all: with G, the
   // inverse part counts those glides and the planes they land on alone (svInvList's G). Programs counted that no job
   // left asks for (the jobs were dropped when what svInvKey names changed, a program was evicted after its job, a job
   // ran before its paths were ready, or every job left is one a press behind the gate puts off) are queued again,
@@ -3400,7 +3400,7 @@
   const svWarmHoldSet = (on) => { svWarmHold = !!on; };
   function svReady(M, peek = false, G = null) {
     const parts = {};
-    if (!GLR.ok || !GLR.progStatus || nSteps() < 1) return { done: 0, total: 0, parts, ready: false };
+    if (!GLR.ok || !GLR.progStatus || nSteps() < 1) return { done: 0, total: 0, parts, ready: false, failed: false };
     const held = (k) => svJobsHold === true ? k === 'poles' || k === 'ring' || k === 'meshes' : !!svJobsHold && svJobsHold.includes(k);
     let left = {};
     try { left = { poles: svPolesLeft(), ring: svRingLeft() || svPreLeft(true), meshes: svMeshNext() }; } catch (e) { left = {}; }
@@ -3419,13 +3419,13 @@
     // held between planes, or a glide under way, is ready when its own programs are, which its frame asks for itself)
     if (!svMoving()) {
       let inv = { done: 0, total: 0 };
-      try { inv = GLR.inverseWarmup ? svInvCount(G) : inv; } catch (e) { svInvStates = []; }
+      try { inv = GLR.inverseWarmup ? svInvCount(G, M) : inv; } catch (e) { svInvStates = []; }
       parts.inverse = inv;
-      if (!peek && inv.done < inv.total && !svInvFlushing && (svInvJobs.every(svInvPutOff) || svInvWarmKey !== svInvKey())) svPrestartInv();
+      if (!peek && !(parts.programs.failed > 0) && inv.done < inv.total && !svInvFlushing && (svInvJobs.every(svInvPutOff) || svInvWarmKey !== svInvKey())) svPrestartInv();
       done += inv.done;
       total += inv.total;
     }
-    return { done, total, parts, ready: total > 0 && done === total, rest };
+    return { done, total, parts, ready: total > 0 && done === total, rest, failed: parts.programs.failed > 0 };
   }
   // The glide's carried colour drawn once on a speck (SV_WARM's mesh, at x = 1/2 of the first step) into the GL canvas,
   // which no pane shows until a frame copies it: a renderer that makes a program's machine code at its first draw
@@ -3660,7 +3660,7 @@
     svKeepView();
     SV.anim = null; SV.g.set(x); SV.g.max = P.length - 1;
     draft = null; probe = null;
-    if (svReduced()) {
+    if (svReduced() || svNoGlide()) {
       SV.g.set(Math.round(from));
       SV.play = { slide: true, start, end, timer: 0, steps: S.steps };
       svSlide(true);
@@ -3676,7 +3676,7 @@
     svSync();
     requestRender('L');
     tourEmit('play-started', { from: Math.round(SV.g.x) });
-    if (SV.els.live) SV.els.live.textContent = svPlayWords(end);
+    if (!svNoGlideSayPlay(end) && SV.els.live) SV.els.live.textContent = svPlayWords(end);
     sndMorphStart();   // (the play's swell; its arrival is at the play's own end)
     const A = SV.play;
     if (!A.slide) svAheadStart({ from: A.from, to: A.to, ms: A.ms, eased: false, span: SV.span });

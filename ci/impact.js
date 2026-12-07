@@ -98,6 +98,7 @@ const MAP = [
   ['src/app/19-steps-ahead.js', { core: true, areas: ['views'] }],                              // the steps view's render-ahead frames (#1339; its suite is in the exact shard)
   ['src/app/19-steps-half.js', { core: true, areas: ['views'] }],                               // the steps view's glide frames' kept layers: the plots, and the half-resolution colour layer
   ['src/app/19-steps-choice.js', { core: true, areas: ['views'] }],                             // the steps view's choices made while a loaded chain waits to be adopted (#2892, #2919)
+  ['src/app/19-steps-cut-hold.js', { core: true, areas: ['views'] }],                           // the steps view's page held while a cut's handle is dragged, the readout written once a frame (#1159)
   ['src/app/19-steps-coarse.js', { core: true, areas: ['views'] }],                             // the pulled-back regions' bands by a coarse mask and a pass over the pixels it reaches
   ['src/app/19-floor-pick.js', ui('views', 'desktop', 'phone')],                                   // the steps view's floor picker, the Pick tool (#1982)
   ['src/app/19-readout.js', ui('views', 'desktop', 'phone')],                                      // a stage disc's readout card in the Inspector (#1983)
