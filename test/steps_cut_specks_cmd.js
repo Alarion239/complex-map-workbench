@@ -21,8 +21,8 @@ const names = exampleNames();
 // second view; the cut's image: the point of the plane the view is zoomed about, the image of the source cut's upper lip)
 const GLIDE_U = 0.4, ZOOM = 4, SPECK_LEVELS = 12, SMOOTH_LEVELS = 14, CONTROL_MIN = 100;
 // (measured on the logarithm without the fix: 26 and 45 specks on the desk, 16 and 44 on the phone, 705 without the strips on
-// the desk; one pixel on the phone's first view stays, where the copy's strip does not reach a pixel by the branch point:
-// SPECK_MAX is its allowance for that view alone)
+// the desk; one pixel on the phone's first view stays, where the copy's strip puts no fragment at a pixel by the branch point
+// and the copy's meshes yield it: SPECK_MAX_PHONE is the allowance for that view alone, until #3266 sets it to 0)
 const SPECK_MAX = 0, SPECK_MAX_PHONE = 1;
 const SCENES = [
   { name: 'Logarithm of an annulus', example: 'Logarithm of an annulus', cut: 180, phone: true },
