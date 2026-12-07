@@ -289,6 +289,63 @@
     svPreLpLast.left = P.left;
     return P;
   }
+  // A ring cell beside the log-polar grids lps that one of them holds whole (svPreLpRing's quick test): a grid that holds
+  // its disc and the whole turn, L.inner, holds a part within its r2 of c (svLpHolds). The parts past clipWin of the
+  // triangle (ax, ay), (bx, by), (dx, dy) (svLpPast's, one a side of it) have for vertices its corners on or past
+  // clipWin's lines and the points where its edges cross them: when one such grid has each of those within its r2 of
+  // c and their box clear of its band (svLpBand, at the farthest of them from c), it holds each part, and svLpBeside
+  // answers 1, in plain numbers, as it runs for each cell of the ring; 2 when a grid has the corners past clipWin
+  // within its r2 (svPreLpRing's near) but not the rest, which the parts then settle; else 0. bs: svLpBesideOf(lps,
+  // k), the grids that hold their disc and the whole turn (holes), clipWin and the sheet key k's window as they are,
+  // and the arrays the cells reuse
+  function svLpBesideOf(lps, k) {
+    const w = clipWin;
+    return {
+      holes: lps.map((x) => x.lp).filter((L) => L.inner && L.t1 - L.t0 > 2 * Math.PI - 1e-3), w, k, kw: k && k.win,
+      lines: [[0, w.x0], [0, w.x1], [1, w.y0], [1, w.y1]], xs: [0, 0, 0], ys: [0, 0, 0], vb: [0, 0, 0, 0, 0],
+    };
+  }
+  // (of the cell in bs.xs, bs.ys: the vertices' box [x0, x1, y0, y1] and their farthest squared distance from L's c,
+  // into bs.vb; false when one lies past r2)
+  function svLpVerts(bs, L) {
+    const { w, lines, xs, ys, vb } = bs, cx = L.c[0], cy = L.c[1], r2 = L.r2 * L.r2;
+    const onOut = (x, y) => x <= w.x0 || x >= w.x1 || y <= w.y0 || y >= w.y1;
+    vb[0] = vb[2] = Infinity; vb[1] = vb[3] = -Infinity; vb[4] = 0;
+    const add = (x, y) => {
+      const d2 = (x - cx) ** 2 + (y - cy) ** 2;
+      if (d2 > r2) return false;
+      vb[0] = Math.min(vb[0], x); vb[1] = Math.max(vb[1], x); vb[2] = Math.min(vb[2], y); vb[3] = Math.max(vb[3], y);
+      vb[4] = Math.max(vb[4], d2);
+      return true;
+    };
+    for (let i = 0; i < 3; i++) {
+      const px = xs[i], py = ys[i], qx = xs[(i + 1) % 3], qy = ys[(i + 1) % 3];
+      if (onOut(px, py) && !add(px, py)) return false;
+      for (const [ax, at] of lines) {
+        const da = (ax ? py : px) - at, db = (ax ? qy : qx) - at, s = da / (da - db);
+        if (da * db < 0 && !add(px + s * (qx - px), py + s * (qy - py))) return false;
+      }
+    }
+    return true;
+  }
+  function svLpBeside(bs, ax, ay, bx, by, dx, dy) {
+    const { w, xs, ys, vb, kw } = bs, out = (x, y) => x < w.x0 || x > w.x1 || y < w.y0 || y > w.y1;
+    const pa = out(ax, ay), pb = out(bx, by), pd = out(dx, dy);
+    if (!pa && !pb && !pd) return 0;
+    xs[0] = ax; xs[1] = bx; xs[2] = dx; ys[0] = ay; ys[1] = by; ys[2] = dy;
+    let some = 0;
+    for (const L of bs.holes) {
+      const cx = L.c[0], cy = L.c[1], r2 = L.r2 * L.r2;
+      const inR = (x, y) => (x - cx) ** 2 + (y - cy) ** 2 <= r2;
+      if ((pa && !inR(ax, ay)) || (pb && !inR(bx, by)) || (pd && !inR(dx, dy))) continue;
+      some = 2;
+      if (!svLpVerts(bs, L)) continue;
+      if (!kw) return 1;
+      const m = svLpBandM(L, Math.sqrt(vb[4]), bs.k);
+      if (vb[1] < kw.x0 - m || vb[0] > kw.x1 + m || vb[3] < kw.y0 - m || vb[2] > kw.y1 + m) return 1;
+    }
+    return some;
+  }
   // The plain outer ring beside the log-polar grids: its cells past clipWin about a grid's c, one that holds c or that
   // the grid's sector edges from c cross (where the cut from c runs, the seam the grid's cells keep clear of), are as
   // stretched as the whole plane's there and lie in front of the grids alike: at x700 about a square root's branch
@@ -329,58 +386,7 @@
     };
     const near = (tri) => tri.some(past)
       && lps.some(({ lp }) => tri.every((p) => !past(p) || within(p, lp)) && !svLpBand(lp, tri, k));
-    // (a grid that holds its disc and the whole turn, L.inner, holds a part within its r2 of c (svLpHolds). The
-    // parts past clipWin of the triangle (ax, ay), (bx, by), (dx, dy) (svLpPast's, one a side of it) have for
-    // vertices its corners on or past clipWin's lines and the points where its edges cross them: when one such grid
-    // has each of those within its r2 of c and their box clear of its band (svLpBand, at the farthest of them from
-    // c), it holds each part, and beside answers 1, in plain numbers, as it runs for each cell of the ring; 2 when a
-    // grid has the corners past clipWin within its r2 (near's test) but not the rest, which the parts then settle;
-    // else 0)
-    const holes = lps.map((x) => x.lp).filter((L) => L.inner && L.t1 - L.t0 > 2 * Math.PI - 1e-3);
-    const wholeOnly = holes.length === lps.length;
-    const out = (x, y) => x < w.x0 || x > w.x1 || y < w.y0 || y > w.y1;
-    const onOut = (x, y) => x <= w.x0 || x >= w.x1 || y <= w.y0 || y >= w.y1;
-    const lines = [[0, w.x0], [0, w.x1], [1, w.y0], [1, w.y1]];
-    // (of the cell in xs, ys: the vertices' box [x0, x1, y0, y1] and their farthest squared distance from L's c, into
-    // vb; false when one lies past r2)
-    const xs = [0, 0, 0], ys = [0, 0, 0], vb = [0, 0, 0, 0, 0];
-    const verts = (L) => {
-      const cx = L.c[0], cy = L.c[1], r2 = L.r2 * L.r2;
-      vb[0] = vb[2] = Infinity; vb[1] = vb[3] = -Infinity; vb[4] = 0;
-      const add = (x, y) => {
-        const d2 = (x - cx) ** 2 + (y - cy) ** 2;
-        if (d2 > r2) return false;
-        vb[0] = Math.min(vb[0], x); vb[1] = Math.max(vb[1], x); vb[2] = Math.min(vb[2], y); vb[3] = Math.max(vb[3], y);
-        vb[4] = Math.max(vb[4], d2);
-        return true;
-      };
-      for (let i = 0; i < 3; i++) {
-        const px = xs[i], py = ys[i], qx = xs[(i + 1) % 3], qy = ys[(i + 1) % 3];
-        if (onOut(px, py) && !add(px, py)) return false;
-        for (const [ax, at] of lines) {
-          const da = (ax ? py : px) - at, db = (ax ? qy : qx) - at, s = da / (da - db);
-          if (da * db < 0 && !add(px + s * (qx - px), py + s * (qy - py))) return false;
-        }
-      }
-      return true;
-    };
-    const beside = (ax, ay, bx, by, dx, dy) => {
-      const pa = out(ax, ay), pb = out(bx, by), pd = out(dx, dy);
-      if (!pa && !pb && !pd) return 0;
-      xs[0] = ax; xs[1] = bx; xs[2] = dx; ys[0] = ay; ys[1] = by; ys[2] = dy;
-      let some = 0;
-      for (const L of holes) {
-        const cx = L.c[0], cy = L.c[1], r2 = L.r2 * L.r2;
-        const inR = (x, y) => (x - cx) ** 2 + (y - cy) ** 2 <= r2;
-        if ((pa && !inR(ax, ay)) || (pb && !inR(bx, by)) || (pd && !inR(dx, dy))) continue;
-        some = 2;
-        if (!verts(L)) continue;
-        if (!kw) return 1;
-        const m = svLpBandM(L, Math.sqrt(vb[4]), k);
-        if (vb[1] < kw.x0 - m || vb[0] > kw.x1 + m || vb[3] < kw.y0 - m || vb[2] > kw.y1 + m) return 1;
-      }
-      return some;
-    };
+    const bs = svLpBesideOf(lps, k), wholeOnly = bs.holes.length === lps.length;
     const off = (part) => {
       const n = part.length, cx = part.reduce((t, p) => t + p[0], 0) / n, cy = part.reduce((t, p) => t + p[1], 0) / n, pts = [[cx, cy]];
       for (let i = 0; i < n; i++) { const a = part[i], b = part[(i + 1) % n]; pts.push(a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], [(a[0] + cx) / 2, (a[1] + cy) / 2]); }
@@ -389,7 +395,7 @@
     const P = svAllSkip(r, 'lpRing', [r.meshKey, svPreKey(g, q, v, pane.w, pane.h, src), lps.map((x) => x.id).join(';'), kw ? [kw.x0, kw.x1, kw.y0, kw.y1, k.R].join(',') : ''].join('|'), fx, (ax, ay, bx, by, dx, dy) => {
       const tri = [[ax, ay], [bx, by], [dx, dy]];
       if (!about(tri)) {
-        const s = beside(ax, ay, bx, by, dx, dy);
+        const s = svLpBeside(bs, ax, ay, bx, by, dx, dy);
         if (s === 1) return true;
         return (s === 2 || !wholeOnly) && near(tri) && svLpPast(tri, (part) => svLpHeld(lps, part, k));
       }
