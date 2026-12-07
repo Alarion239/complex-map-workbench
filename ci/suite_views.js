@@ -119,6 +119,7 @@ const VIEWS = {
   'steps_glide_sheet_seams_cmd.js': steps({ pin: true }),   // (its page asks ?view=steps itself)
   'steps_glide_hold_standin_cmd.js': steps({ pin: true }),   // (its page asks ?view=steps itself)
   'steps_land_glide_copies_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_land_glide_span_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_mesh_wait_cmd.js': steps(),
   'steps_glide_cut_dash_cmd.js': steps(),
   'steps_sheets_readback_cmd.js': steps(),
@@ -202,6 +203,7 @@ const VIEWS = {
   'steps_point_names_cmd.js': steps(),
   'figure_point_names_cmd.js': steps(),
   'steps_pull_off_cmd.js': steps(),
+  'steps_pull_wash_cmd.js': steps(),
   'steps_readout_card_cmd.js': steps(),
   'steps_lookdown_cmd.js': steps(),
   'steps_lookdown_phone_cmd.js': steps(),
@@ -495,6 +497,7 @@ const VIEWS = {
   'export_sheet_cmd.js': steps({ pin: true }),
   'export_tex_cmd.js': steps({ pin: true }),
   'figure_wait_cmd.js': steps({ pin: true }),
+  'figure_font_fallback_cmd.js': steps(),
   'morphfig_cmd.js': steps({ pin: true }),
   'steps_paths_sphere_cmd.js': steps({ pin: true }),
   'steps_paths_sphere_fig_cmd.js': steps({ pin: true }),
