@@ -1034,21 +1034,25 @@
     // (an All-at-once glide through a Newton op: its span's key at u, svSheetKeySpanAt, as a step's glide takes svSheetKeyAt's)
     const singAt = span ? (h) => svSheetKeySpanAt(span, b, u, h) : () => svSheetKeyAt(b, u).sing;
     // (a region of a later plane takes the whole plane's path: its test is in the pass, on its own plane at rest, not in
-    // the path's preparation)
-    let whole = null;
+    // the path's preparation; one path for each form, the plain one and the end form, as t and the key are one per call)
+    const whole = {};
     // (a plane at rest whose step has no exact inverse is drawn as the glide's last frame is: the homotopy's inverse at t = 1)
     const restHom = () => svSheetKey(b).sing;
     const via = (x, t, sing, e) => (span ? invSpanPath(x, 0, span.a, b, t, span.stepT, sing) : invHomPath(x, 0, b, t, sing, e));
-    const viaHom = (x, t, sing, e) => (shapeStage(x) ? whole || (whole = via(SV_ALL, t, sing, e)) : x === SV_ALL && !span && !e ? invEdgeAlt(via(x, t, sing, e), x, b, t, sing) : via(x, t, sing, e));
+    const viaHom = (x, t, sing, e) => (shapeStage(x) ? whole[!!e] || (whole[!!e] = via(SV_ALL, t, sing, e)) : x === SV_ALL && !span && !e ? invEdgeAlt(via(x, t, sing, e), x, b, t, sing) : via(x, t, sing, e));
     const paths = list.map((x) => {
       if (hom) return end ? viaHom(x, 1, restHom, true) : viaHom(x, u, singAt);
       if (derivIn(0, b)) return invDerivPath(x, b);
       const p = pathOf(x, stageMap(b), 'L', kind, { recs, budget: false });
-      // (only a step with no exact inverse falls back; a path still compiling or forced forward stays as it is)
+      // (only a step with no exact inverse falls back; a path still compiling or forced forward stays as it is. The
+      // homotopy's inverse at t = 1 is the step's own ops, or a polynomial's Newton op; a step with neither takes the
+      // form the glide's frames have at t = 1 (end), the same picture as the glide's last frame, when its Newton op is
+      // seeded (DH's, Böttcher's). An unseeded one (Γ's, ζ's, a transcendental formula's) misses points over w, the
+      // front one Everywhere and points of a region alike, so that plane keeps the carried mesh)
       const m = normalizeMap(stageMap(b));
       if (p.path !== 'forward' || invPlan(m.a || 0, m.b || 0).ok) return p;
-      const q = viaHom(x, 1, restHom);
-      return q.path === 'inverse' ? q : p;
+      const q = viaHom(x, 1, restHom), r = q.path === 'inverse' ? q : viaHom(x, 1, restHom, true);
+      return r.path === 'inverse' && !invUnseeded(r) ? r : p;
     });
     const part = why.rest && !hom && !list.includes(SV_ALL);
     if (part) {
@@ -1059,7 +1063,7 @@
     // (Everywhere asks for the front one of all of H_t's points over w. A homotopy inverted by Newton finds them all only
     // when its step's own exact ops seed walks back from t = 1 (InvOps.opNewt's back); without them it finds two, so
     // that frame keeps the carried mesh)
-    if (u != null && list.includes(SV_ALL) && paths.some((p) => p.plan.ops.some((o) => o.kind === 'NEWT' && !(o.p && (o.p.back || o.p.deg))))) { why.r = 'Everywhere under a Newton inverse with neither seeds nor every root'; return null; }
+    if (u != null && list.includes(SV_ALL) && paths.some(invUnseeded)) { why.r = 'Everywhere under a Newton inverse with neither seeds nor every root'; return null; }
     return { list, paths };
   }
   // The steps view's colour opacity (the Opacity slider; read through regionLook, which the regions' mask passes keep
