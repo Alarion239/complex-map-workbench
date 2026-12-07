@@ -273,18 +273,18 @@ await scene({ type: 'gamma', params: {} });
   ok(`z^2, Joukowski, sqrt, x175, u 2.7: the carried meshes' frame within 6 levels of the exact one but for at most ${ARC_MAX} of its pixels`, arc.path === 'mesh' && arc.over <= ARC_MAX, arc);
   await ev('__cmwForceForward([]); 1');
 }
-// (z^2, Joukowski and the square root, its cut at 180 degrees, x44 about 0, opacity 0.85, parked at 2.7: the frame's ring
-// is the polar ring about J(z^2)'s double pole at 0, and it and the whole plane's mesh both draw the points of the band
-// where their shares meet, about clipWin's edge and about the disc the ring keeps beside the pole. Below full opacity
-// the carried meshes draw each sheet once a layer: a point drawn by both is no second layer of its sheet, which would
-// dim the sheets behind it. The carried meshes' frame against the exact one: in the block right of x 720, where the
-// band about clipWin's edge lands, at most BLOCK_MAX of its pixels more than 24 levels apart (measured: 0), and in the
-// annulus 50 to 120 px about the cut's tip, where the band about the disc lands, at most RING_MAX more than 6 apart
-// (measured: 165, 40 of them lighter and 125 darker, recorded); the whole frame and the tip's 30 px
-// recorded. Then panned to 0.3 (PAN), clipWin off the map's centre: along clipWin's edge the shares still meet inside
-// the band both meshes draw (svPolarOwn), so no strip along it is left to neither mesh: at most PAPER_MAX of the carried meshes'
-// frame's pixels paper where the exact one's are not (measured: 37, along the wedge's edges by the tip; a strip
-// along a box edge would be its height, 720), and at most PAN_MAX more than 24 levels apart (measured: 802))
+// (z^2, Joukowski and the square root, its cut at 180 degrees, x44 about 0, opacity 0.85, parked at 2.7: the frame's
+// ring is the polar ring about J(z^2)'s double pole at 0, and it and the whole plane's mesh both draw the points of the
+// band where their shares meet, about clipWin's edge and about the disc the ring keeps beside the pole. Below full
+// opacity the carried meshes draw each sheet once a layer: a point drawn by both is no second layer of its sheet, which
+// would dim the sheets behind it. The carried meshes' frame against the exact one: in the block right of x 720, where
+// the band about clipWin's edge lands, at most BLOCK_MAX of its pixels more than 24 levels apart (measured: 0), and in
+// the annulus 50 to 120 px about the cut's tip, where the band about the disc lands, at most RING_MAX more than 6 apart
+// (measured: 165, 40 of them lighter and 125 darker, recorded); the whole frame and the tip's 30 px recorded. Then
+// panned to 0.3 (PAN), clipWin off the map's centre: along clipWin's edge the shares still meet inside the band both
+// meshes draw (svPolarOwn), so no strip along it is left to neither mesh: at most PAPER_MAX of the carried meshes'
+// frame's pixels paper where the exact one's are not (measured: 37, along the wedge's edges by the tip; a strip along a
+// box edge would be its height, 720), and at most PAN_MAX more than 24 levels apart (measured: 798 to 802))
 {
   const { openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
   const { grab, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
