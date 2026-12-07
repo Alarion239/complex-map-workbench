@@ -653,11 +653,10 @@
     const hw = geo(A.x1 - A.x0, B.x1 - B.x0) / 2, hh = geo(A.y1 - A.y0, B.y1 - B.y0) / 2;
     return { x0: cx - hw, x1: cx + hw, y0: cy - hh, y1: cy + hh };
   }
-  function render3D(pane, carry) {
-    pane.noteBox = null;   // (no note drawn yet in this frame, as renderColor's)
-    pane.begin(artRelief ? 'rgba(255,255,255,0)' : TH.plane);
-    if (!GLR.ok) { noGL(pane); return; }
-    backdrop(pane);
+  function render3D(pane, carry, warm = 0) {
+    if (!warm) { pane.noteBox = null; pane.begin(artRelief ? 'rgba(255,255,255,0)' : TH.plane); }   // (no note drawn yet in this frame, as renderColor's)
+    if (!GLR.ok) { if (!warm) noGL(pane); return null; }
+    if (!warm) backdrop(pane);
     const box = carry ? carryBox(carry) : landBox();
     // All sheets (S.sheets, window S.sheetW): the whole covering surface of the focused map instead of its cut
     // principal branch; a single-valued F, as √ then z², draws its principal branch (multiSheet null)
@@ -742,14 +741,14 @@
     const view = { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, tx: cam.tx, ty: cam.ty, tz: geo.center[2], fov: CAM3.fov };
     // (the carried grid: over plane s's block)
     const src = carry ? landBox(carry.vs) : null;
-    const cells = S.meshN >= 1920 ? 512 : S.meshN >= 480 ? 384 : 256;   // spec 6.9: 256² vertices, 384² at Fine and above, 512² at Max
+    const cells = warm || (S.meshN >= 1920 ? 512 : S.meshN >= 480 ? 384 : 256);   // spec 6.9: 256² vertices, 384² at Fine and above, 512² at Max
     // (the carried grid's patches about the glide map's poles and branch points and the height map's far poles: svLandPatches)
     const polar = carry ? svLandPatches(carry.map, src, cells, cpuMap(carry.hmap), 'h' + carry.s + ':' + carry.hT) : null, far = carry ? svLandFar(src, carry) : null;
     // (the steps view's Inside regions: the carried region set of the surface's plane, over its box; drawn before the
     // landscape's frame begins, as it takes a GL frame of its own)
     const mask = carry ? (carry.plain ? svLandPlainMask() : svLandMask(carry.s, src)) : svLandMask(svStage(), box);
     // (a hatched surface says why, as the plane does: glStatusNote)
-    if (mask && mask.unres > 0) hatchNotes.set(pane, mask.refused ? refusedNote() : hatchedNote());
+    if (mask && mask.unres > 0 && !warm) hatchNotes.set(pane, mask.refused ? refusedNote() : hatchedNote());
     GLR.begin(pane.pw, pane.ph);
     // source outlines printed on the floor, in the plane the landscape is built on (stage focus - 1)
     const outlines = [];
@@ -787,6 +786,7 @@
         ...(artMode ? { floor: [1, 1, 1], box: [1, 1, 1], minor: [1, 1, 1], medium: [1, 1, 1], major: [1, 1, 1] } : {}),
       },
     });
+    if (warm) return info;   // (warm, svWarmLand's: the GL frame alone, on a grid of that many cells a side, never copied to the pane)
     GLR.blit(pane.ctx);
     pane.ctx.setTransform(pane.dpr, 0, 0, pane.dpr, 0, 0);
     if (info && (artMode || artCam)) artLand = { MVP: info.MVP, aspect: info.aspect, floorZ: info.floorZ, eye: info.eye, top: info.top, heightOf: info.heightOf, mask: mask && mask.cut ? mask : null, box, w: pane.w, h: pane.h };
