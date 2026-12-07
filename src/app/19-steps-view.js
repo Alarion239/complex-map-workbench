@@ -309,9 +309,7 @@
     if (k > 0) Object.assign(V.left, S.srcView);
     // (off-screen the view's state is all the picture needs; the page keeps showing where the view is, and is put back to)
     if (SV.offscreen) return;
-    applyLayout();
-    buildShapeList();
-    updateFocusUI();
+    svApplyPage();
     requestRender('L', 'R', 'OL', 'OR', 'G');
     svSync();
   }
@@ -426,6 +424,7 @@
   }
   // one frame of the glide (frame() calls it); true while it moves
   function svFrame(ts) {
+    svCutFrame();
     if (SV.drag && SV.drag.moved) { dirty.L = true; svSync(); return false; }
     if (SV.play && !SV.play.slide) return svPlayFrame();
     if (SV.anim) {
