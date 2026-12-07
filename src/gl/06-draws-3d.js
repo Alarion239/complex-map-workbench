@@ -1144,7 +1144,7 @@
           const a1 = dbg.copyCoarseAlpha != null ? dbg.copyCoarseAlpha : COPY_COARSE_ALPHA;
           const coarse = !band && pass !== 'opaque' && alphaOf(cp) < a1;
           if (coarse && pass === 'colour') info.copyCoarse = (info.copyCoarse || 0) + 1;
-          const n = band ? SEAM_N : coarse ? ((N - 1) >> 1) + 1 : N, sc = band ? Object.assign({}, st, { carry: Object.assign({}, st.carry, { src: band }) }) : st;
+          const n = band ? SEAM_N : coarse ? Math.round((N - 1) * (dbg.copyCoarseFrac || 0.5)) + 1 : N, sc = band ? Object.assign({}, st, { carry: Object.assign({}, st.carry, { src: band }) }) : st;
           const h = copyH[i] || (copyH[i] = copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect));
           K.setUp(band || sb, cp.seam);
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, h.o.tex1);
