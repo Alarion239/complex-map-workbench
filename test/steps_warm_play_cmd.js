@@ -1,17 +1,19 @@
 // The app's background warm-up (WARM in the init part: the map modes, then the globes' static programs, then the
 // Landscape's) starts no group while the steps view plays, and finishes once it rests (#3279). Where links are slow
-// (?slowlinks, the links landing LINK_MS late as a GPU's parallel compile, test/lib/late_links.js), a group whose links land
-// among a play's frames holds one of them up for a fifth of a second.
-// z² then z + 0.5 with a disc, Everywhere on the Plane, looping; the play pressed as soon as the chain's planes exist, the
-// page just loaded and its warm-up under way:
+// (?slowlinks, the links landing LINK_MS late as a GPU's parallel compile, test/lib/late_links.js), a group would link
+// its programs among a play's frames, where a link takes far longer than at rest (#3085). z² then z + 0.5 with a disc,
+// Everywhere on the Plane, looping; the play pressed as soon as the chain's planes exist, the page just loaded and its
+// warm-up under way:
 // - control: at the press the globes' group has not started (the play is pressed before it);
-// - no program of the globes' group starts in the PLAY_MS the play runs (every frame's time and the programs started are
-//   kept; the longest frame is info);
+// - no program of the globes' group starts in the PLAY_MS the play runs (every frame's time and the programs started
+//   are kept; the longest frame is info). PLAY_MS is a window to watch, not a wait: where the play does not hold the
+//   warm-up, the group starts 7 to 8 s into it, about halfway;
 // then the play paused and the thread at rest on plane z:
 // - the warm-up finishes: its driver done, the globes' programs linked (the hold ends with the glide; it does not
 //   starve the warm-up);
-// - a second play starts no program of the warm-up's groups.
-// In the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
+// - a second play starts no program of the globes' group.
+// In the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints
+// { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -54,7 +56,7 @@ try {
   const k1 = info['the play'] = Object.assign(summary(rec), { started: rec.p, globe: rec.p.filter(([, id]) => globeIds.includes(id)) });
   ok('the play drew its frames (control)', k1.frames > 50, k1);
   ok('no program of the globes\' group starts while the play runs', k1.globe.length === 0, k1);
-  // ---- at rest: the warm-up finishes, and a second play starts none of its programs
+  // ---- at rest: the warm-up finishes, and a second play starts none of the globes' programs
   // (paused, the thread may be parked between two planes, which reads as moving: it is put on plane z)
   await ev('__cmwSteps({ play: false }); __cmwSteps({ go: 0, now: true }); 1');
   const r = await settled({ max: 90000, until: `!__cmwSteps().moving && __cmwSteps().ready.ready && GLR.pendingLinks === 0 && __cmwWarm().phase === 'done'` });
