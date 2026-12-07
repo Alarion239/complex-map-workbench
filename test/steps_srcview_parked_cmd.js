@@ -1,9 +1,9 @@
-// The test hook __cmwSet('srcView', v), wherever the pane shows V.left (a plane after z, at rest on it: leftView), moves
-// V.left too: the two are left as a zoom of the pane leaves them once svKeepView has run, the state every way off that
-// plane starts from (#3248). The suites hold a glide's frames through __cmwSteps({ x }), which keeps no view, and those
-// frames are drawn with S.srcView: with V.left left behind, a plane at rest and a glide frame next to it would be drawn
-// at two scales. The chain z³ − 3z then square root on the Landscape, Everywhere, Im heights, the colour plane the last
-// plane, at SCALE px per unit, parked on plane 2:
+// The test hook __cmwSet('srcView', v), wherever the left pane shows V.left (a stage after z at rest: the steps view's
+// plane, or the classic view's left stage; leftView), moves V.left too: the two are left as a zoom of the pane leaves
+// them once svKeepView has run, the state every way off that plane starts from (#3248). The suites hold a glide's
+// frames through __cmwSteps({ x }), which keeps no view, and those frames are drawn with S.srcView: with V.left left
+// behind, a plane at rest and a glide frame next to it would be drawn at two scales. The chain z³ − 3z then square root
+// on the Landscape, Everywhere, Im heights, the colour plane the last plane, at SCALE px per unit, parked on plane 2:
 // - the camera set to SCALE / 4 there, then SCALE: the pane's view (__cmwSteps().win) is the camera's each time;
 // - at SCALE / 4, the glide's arrival held at once (u = 1 − NEAR, the frame drawn with S.srcView), then plane 2 parked
 //   from it: the two are one picture (within END_FRAC);
