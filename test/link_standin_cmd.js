@@ -53,6 +53,8 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 // another name; act, the page statement the record starts with (the release, by default); ms, the record's limit.
 // -> {list, runs}: the verdicts (null when the record did not end) and their runs, [verdict, count] each
 const REC_AFTER = 8, REC_MS = 30000;
+const SWAP_MAX_MS = 60000, SWAP_AFTER_FRAMES = 5;   // (the grids dropped from a held glide frame: the idle job builds them again, at most this long; then this many frames more)
+const HOLD_MS = 2500;   // (a glide frame held on after a mesh of its stand-in could first be drawn, ms: the finer grid's mesh and points follow the first within 0.6 s on llvmpipe, 34 runs, so the span covers its arrival with room)
 const releaseFrames = async (fn, verdict, paint = false, act = 'GLR.holdLinks(false)', ms = REC_MS) => {
   await ev(`(() => { window.__lsFr = null;
     const names = ${JSON.stringify([].concat(fn))}, orig = names.map((n) => GLR[n]), verdict = ${verdict};
@@ -423,6 +425,19 @@ for (const [T, inf, tie, inside] of [[0, false, false], [1, false, false], [1, t
   // the second is at opacity 1, where the stand-in resolves the tie alone)
   // (the layers' program is made ahead by the page's idle job, as the stand-in starts no compile of its own: the wait ends on a
   // frame drawn through the layers)
+  // (the pane's frames from the park on, while the links are held: the share of the pane in a colour at each frame, as hueOf reads it.
+  // Past the colour plane z (T > 0) a carried job colours each of the stand-in's meshes: once one has finished (__cmwCarried().ready, the
+  // meshes whose points are done) that mesh can be drawn, and from the third frame after that a frame below `share` is blank. At T = 0 there is no job: the first frame in
+  // colour that the stand-in drew (GLR.drawPreMapped) starts the watch, as the plane drawn before the park is in colour too)
+  await ev(`(() => { const cv = document.getElementById('canvasL'), h = window.__lsHold = { first: 0, f0: 0, blank: 0, frames: 0, blankAt: [], stop: false }, t0 = performance.now(), min = ${share}, orig = GLR.drawPreMapped;
+    let calls = 0;
+    GLR.drawPreMapped = function () { calls++; return orig.apply(this, arguments); };
+    const hueOf = () => { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let n = 0, t = 0; for (let i = 0; i < d.length; i += 4 * 37) { t++; if (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 40) n++; } return n / t; };
+    const tick = () => { if (h.stop) { GLR.drawPreMapped = orig; return; } const v = hueOf(), t = performance.now() - t0, c = calls, job = typeof __cmwCarried === 'function' ? __cmwCarried() : null; calls = 0; h.frames++;
+      if (!h.first) { if (${T} === 0 ? c > 0 && v >= min : !!job && job.ready > 0) { h.first = performance.now(); h.f0 = h.frames; h.at = Math.round(t); } }
+      else if (h.frames >= h.f0 + 3 && v < min) { h.blank++; if (h.blankAt.length < 40) h.blankAt.push([Math.round(t), +v.toFixed(3)]); }
+      requestAnimationFrame(() => setTimeout(tick, 0)); };
+    requestAnimationFrame(() => setTimeout(tick, 0)); return 1; })()`);
   await ev(`${tie === 1 ? '' : "__cmwSet('alpha', 1), "}__cmwSteps({ park: 1.5 }), 1`);
   const parked = await settled({ only: true, max: 30000, until: `(() => { const s = __cmwSteps(); return Math.abs(s.x - 1.5) < 1e-9 && s.T === ${T} && s.moving; })()` });
   const Pg = await K.paneOf(), ptsG = K.grid(Pg, 16, 10);
@@ -446,6 +461,25 @@ for (const [T, inf, tie, inside] of [[0, false, false], [1, false, false], [1, t
     ok('the stand-in\'s CPU map (cpuAt): no value where the map gives none or throws, its value otherwise', at.none.nan && at.thrown.nan && at.id.re === 0.5 && at.id.im === 0.25, at);
   }
   ok(`the glide frame at x = 1.5, colour plane ${what}, its programs held: the pane is in colour (the frame pending)`, shortG || (parked.ok && gWait.ok && gi.hue > share && gi.pending === true), gi);
+  // (the frame held on: once a mesh of the stand-in can be drawn (its job done; at T = 0 the first coloured draw), no frame before the
+  // release is blank. The idle job builds the preimage grids meanwhile (svPreAhead), each a mesh of its own that the stand-in needs a
+  // SphereMesh and a carried job for. Then every built grid is dropped from GPU memory with its SphereMesh, as the bound on the grids
+  // does (__cmwSteps({ preDrop })): the idle job builds them again, and the frame stays in colour from the whole plane's mesh while
+  // each comes back)
+  const holdW = await settled({ only: true, max: 20000, until: `(() => { const h = window.__lsHold; return !!h && h.first > 0 && performance.now() - h.first >= ${HOLD_MS}; })()` });
+  const held = await ev('(() => { const h = window.__lsHold; return { blank: h.blank, frames: h.frames, blankAt: h.blankAt, first: h.first > 0 }; })()');
+  info[tag + 'Held'] = held;
+  ok(`the glide frame at x = 1.5, colour plane ${what}, its programs held: no frame is blank once its stand-in can be drawn (${HOLD_MS / 1000} s on)`, shortG || (holdW.ok && held.first && held.blank === 0), held);
+  // (what the frame has, to be back: the built grids (pre.res), the SphereMesh entries and those whose points are done)
+  const have = await ev('(() => { const c = __cmwCarried(); return { res: __cmwSteps().pre.res, entries: __cmwSphere().entries.length, ready: c ? c.ready : 0 }; })()');
+  const dropped = await ev('(() => { const h = window.__lsHold; h.f0 = h.frames; h.blank = 0; h.blankAt = []; __cmwSteps({ preDrop: true }); return { res: __cmwSteps().pre.res, entries: __cmwSphere().entries.length }; })()');
+  const back = have.res > 0 ? await settled({ only: true, max: SWAP_MAX_MS, until: `(() => { const c = __cmwCarried(); return __cmwSteps().pre.res >= ${have.res} && __cmwSphere().entries.length >= ${have.entries} && !!c && c.ready >= ${have.ready}; })()` }) : { ok: true };
+  const f1 = await ev('window.__lsHold.frames');
+  await settled({ only: true, max: 10000, until: `window.__lsHold.frames >= ${f1 + SWAP_AFTER_FRAMES}` });
+  const swapped = Object.assign(await ev('(() => { const h = window.__lsHold; h.stop = true; return { blank: h.blank, frames: h.frames - h.f0, blankAt: h.blankAt }; })()'), { have, dropped, back });
+  info[tag + 'Swapped'] = swapped;
+  // (a scene with no preimage grid has none to drop: the row holds; where there are, the drop took them and their meshes, and they came back)
+  ok(`the glide frame at x = 1.5, colour plane ${what}, its programs held: no frame is blank while the preimage grids are dropped and made again`, shortG || (holdW.ok && held.first && swapped.blank === 0 && (have.res === 0 || (dropped.res < have.res && dropped.entries < have.entries && back.ok))), swapped);
   const gAfter = await releaseFrames('drawPreMapped', "(f) => (f.pending && !f.drew ? 'blank' : f.pending ? 'stand-in' : 'gpu')");
   info[tag + 'After'] = gAfter.list ? gAfter.runs : null;
   ok(`the glide frame, colour plane ${what}, after the release: no frame pending with nothing drawn`, shortG || (!!gAfter.list && !gAfter.list.includes('blank')), info[tag + 'After']);

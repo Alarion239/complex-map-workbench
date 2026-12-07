@@ -371,7 +371,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     e.used = ++useClock; e.frame = invFrame;
     if (!sideMode) e.askKey = cur.key;
     if (e.state === 'pending') {
-      if (!pcExt || syncDepth > 0 || gl.getProgramParameter(e.p, pcExt.COMPLETION_STATUS_KHR)) {
+      if (heldOf(e)) { /* (tests: holdInverse) */ }
+      else if (!pcExt || syncDepth > 0 || gl.getProgramParameter(e.p, pcExt.COMPLETION_STATUS_KHR)) {
         finishInv(e);
         // landed outside the compile poll (a draw or a status query): tell the app as the poll would, once, after
         // this call (it warms the program at an idle moment and redraws the panes and thumbnails); one no pane shows, as
@@ -812,7 +813,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // (every channel written: a frame's colour mask may leave alpha out, and a target's .w holds a root's part)
     // (the frame's colour mask is the renderer's record, maskRGB / maskA: getParameter would wait on the GPU process)
     const scOn = gl.isEnabled(gl.SCISSOR_TEST), blOn = gl.isEnabled(gl.BLEND);
-    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND); gl.colorMask(true, true, true, true);
+    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND); colorMask(true, true, true, true);
     if (!cur.invData || cur.invData.length !== 4 * inv.slots) { cur.invData = new Float32Array(4 * inv.slots); inv.fill(cur.invData); cur.invFill = inv; }
     else if (cur.invFill !== inv) { inv.fill(cur.invData); cur.invFill = inv; }
     if (P.loc.uInv) gl.uniform4fv(P.loc.uInv, cur.invData);
@@ -830,7 +831,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     gl.viewport(vpX, vpY, fw, fh);
     if (scOn) gl.enable(gl.SCISSOR_TEST);
     if (blOn) gl.enable(gl.BLEND);
-    gl.colorMask(maskRGB, maskRGB, maskRGB, maskA);
+    colorMask(maskRGB, maskRGB, maskRGB, maskA);
     if (warm) { nrFree(S); return { state: 'drawn', token: 0 }; }
     nrLast = { set: wi, key, t: st.t, token: ++nrToken, n };
     return { state: 'drawn', token: nrLast.token };
@@ -856,22 +857,24 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     return pr.state;
   }
   // How far the inverse programs of the states sts (drawInverse's arguments, as inverseState takes them) have come:
-  // {done, total}. A state counts its program and, when its plan's first inverted op is a NEWT op, the roots program its
+  // {done, total, pending}. A state counts its program and, when its plan's first inverted op is a NEWT op, the roots program its
   // frame draws first (newtRoots). A program is done when it has linked (a cold one too: its first draw is the caller's,
   // or the frame's), or when nothing will come of it (no inverse for it, a failed compile, a side draw). start: begin the
   // compile of a program not started (it waits while the chain's forward programs link, and is asked again by the next
   // call)
   function inverseWarmup(sts, opt = {}) {
-    let done = 0, total = sts.length;
-    if (!ok || lost) return { done, total };
+    let done = 0, total = sts.length, pending = 0;
+    if (!ok || lost) return { done, total, pending };
     const over = (pr) => pr.state === 'ready' || pr.state === 'error' || (pr.state === 'none' && pr.reason !== INV_NOT_STARTED);
     for (const st of sts) {
       const { B, globe, extra } = invArgs(st, null);
-      if (over(/** @type {any} */ (invProgram(B, globe, !!opt.start, extra, st.inv, st.offView)))) done++;
+      const pr = /** @type {any} */ (invProgram(B, globe, !!opt.start, extra, st.inv, st.offView));
+      if (over(pr)) done++;
+      else if (pr.state === 'pending') pending++;
       const nr = /** @type {any} */ (nrProgram(st, !!opt.start));
       if (nr) { total++; if (over(nr)) done++; }
     }
-    return { done, total };
+    return { done, total, pending };
   }
   function drawInverse(st) {
     if (!ok || gl.isContextLost() || !st || !st.plan || !st.prep || !st.prep.ok) return 'error';   // (lost before its event: no draw)
@@ -1125,7 +1128,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     return 'drawn';
   }
   let invDraws = 0, invHalfDraws = 0, invAltUsed = false, invGlobeSc = 0, invGlobeScPx = 0;
-  // one pixel of the inverse program e into the current target (full resolution, or half: the half target), alpha 0
+  // one pixel of the inverse program e into the current target (full resolution, or half: the half target, drawn twice,
+  // blended as a half-resolution frame and unblended as a coarse mask's draw, coarseBind: two pipelines), alpha 0
   function warmDraw(e, half) {
     if (half) { gl.bindFramebuffer(gl.FRAMEBUFFER, halfTarget(Math.max(1, halfW), Math.max(1, halfH))); gl.viewport(0, 0, 1, 1); }
     gl.useProgram(e.p);
@@ -1134,7 +1138,10 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // a globe program draws the globe's vertex layout (the pipeline includes it): one triangle, uMVP still 0, so
     // nothing is rasterised
     if (e.name === 'invS') { const g = sphere(); gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, 3, gl.UNSIGNED_INT, 0); }
-    else { gl.bindVertexArray(empty()); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    else {
+      gl.bindVertexArray(empty()); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (half) { gl.disable(gl.BLEND); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.enable(gl.BLEND); }
+    }
     gl.bindVertexArray(null);
     gl.disable(gl.SCISSOR_TEST);
     if (half) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(vpX, vpY, fw, fh); }
@@ -1278,7 +1285,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (E) { reptAccs.delete(sig); reptAccs.set(sig, E); }
     else {
       E = { w, h, A: reptTarget(w, h), B: null, phase: 'A', next: 0, tilesA: reptTiles(w, h, Math.max(1, Math.floor(S / fast))), tilesB: null, q: null };
-      gl.disable(gl.SCISSOR_TEST); gl.colorMask(true, true, true, true);
+      gl.disable(gl.SCISSOR_TEST); colorMask(true, true, true, true);
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       if (sig !== null) {
         reptAccs.set(sig, E);
@@ -1290,7 +1297,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     const walk = (T, pass, list, many) => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo);
       gl.viewport(0, 0, w, h);
-      gl.disable(gl.BLEND); gl.enable(gl.SCISSOR_TEST); gl.colorMask(true, true, true, true);
+      gl.disable(gl.BLEND); gl.enable(gl.SCISSOR_TEST); colorMask(true, true, true, true);
       gl.useProgram(P.p);
       u4f(P, 'uVp', vpX - ax0, vpY - ay0, fw, fh); u2f(P, 'uIxRepFc', ax0, ay0); u1i(P, 'uIxRepHatch', mark ? 1 : 0);
       u1i(P, 'uIxRepPass', pass); u1i(P, 'uIxRepFast', fast);
@@ -1330,7 +1337,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
         E.phase = 'Q'; E.next = 0;
         use(Q);
         gl.bindFramebuffer(gl.FRAMEBUFFER, E.B.fbo); gl.viewport(0, 0, w, h);
-        gl.colorMask(false, false, false, false); gl.enable(gl.SCISSOR_TEST);
+        colorMask(false, false, false, false); gl.enable(gl.SCISSOR_TEST);
         gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, E.A.tex);
         u2f(Q, 'uAccOff', 0, 0); u1i(Q, 'uAccMode', 3);
         gl.bindVertexArray(empty());
@@ -1343,7 +1350,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
           return q;
         });
         gl.bindVertexArray(null);
-        gl.colorMask(maskRGB, maskRGB, maskRGB, maskA);
+        colorMask(maskRGB, maskRGB, maskRGB, maskA);
         break;
       }
       if (E.phase === 'Q') {
@@ -1371,7 +1378,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, prevFb);
     gl.viewport(vp[0], vp[1], vp[2], vp[3]);
     if (blend) gl.enable(gl.BLEND); else gl.disable(gl.BLEND);
-    gl.colorMask(maskRGB, maskRGB, maskRGB, maskA);
+    colorMask(maskRGB, maskRGB, maskRGB, maskA);
     gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, prevTex);
     const Q = E.phase === 'done' && ok && program('reptAcc');
     if (!Q) {
@@ -1394,13 +1401,13 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       if (repMarkFrame !== invFrame) { repMarkFrame = invFrame; gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT); }
       // (the marks: 1, then 2 over those on the image's rim)
       gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.stencilFunc(gl.ALWAYS, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
-      gl.colorMask(false, false, false, false);
+      colorMask(false, false, false, false);
       u1i(Q, 'uAccMode', 2);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.stencilFunc(gl.ALWAYS, 2, 0xff);
       u1i(Q, 'uAccMode', 4);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.colorMask(maskRGB, maskRGB, maskRGB, maskA);
+      colorMask(maskRGB, maskRGB, maskRGB, maskA);
       gl.disable(gl.STENCIL_TEST);
     }
     gl.bindVertexArray(null);
@@ -1464,16 +1471,16 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     const Q = ok && program('keepA');
     if (!Q || repMarkFrame !== invFrame) return 0;
     use(Q);
-    gl.disable(gl.SCISSOR_TEST); gl.colorMask(true, true, true, true);
+    gl.disable(gl.SCISSOR_TEST); colorMask(true, true, true, true);
     gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.clearColor(0, 0, 0, 0);
     gl.disable(gl.BLEND);
     // (the marks off the rim read (0, 0, 0, 0), those on it (0, 1, 1, 1), the rest (1, 1, 1, 1))
     gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.stencilFunc(gl.EQUAL, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
     gl.bindVertexArray(empty());
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.stencilFunc(gl.EQUAL, 2, 0xff); gl.colorMask(true, false, false, false);
+    gl.stencilFunc(gl.EQUAL, 2, 0xff); colorMask(true, false, false, false);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.colorMask(true, true, true, true);
+    colorMask(true, true, true, true);
     gl.bindVertexArray(null);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const px = new Uint8Array(4 * fw * fh);
@@ -1490,7 +1497,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       cc.drawImage(cv, 0, 0);
     }
     gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT); gl.disable(gl.STENCIL_TEST);
-    gl.colorMask(maskRGB, maskRGB, maskRGB, maskA);
+    colorMask(maskRGB, maskRGB, maskRGB, maskA);
     repMarkFrame = -1;
     return n;
   }
@@ -1499,7 +1506,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // frame that switches to them does not stall -> the number of programs warmed for full resolution (a frame drawn with
   // another B class meanwhile should be redrawn); warmed for half resolution only: not counted (nothing to redraw)
   // (flat and globe programs, with the render state of a real pass: the pipeline includes the target's format, blending and
-  // write mask; uniforms left at 0 give alpha 0, so the pixel is unchanged; the next frame clears it anyway)
+  // write mask; uniforms left at 0 give alpha 0, so the pixel is unchanged, but for the half target's texel that the
+  // unblended draw writes, which each half frame and coarse draw clears first; the next frame clears it anyway)
   // half: also the half-resolution pipelines that a refused half draw asked for (the app warms those only at a longer
   // idle: they are not urgent, full resolution draws meanwhile)
   function warmInverse(half = true) {
@@ -1548,6 +1556,12 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // half-resolution pipelines at the same quiet moment as their first draw, not when the first half draw is refused
   function wantHalf() {
     for (const e of progs.values()) if (invWarmable(e) && !e.warmHalf) e.warmHalfWanted = true;
+  }
+  // the flat inverse programs drawn since useMark (a frame drawn at rest that stands for a glide's, its bands' programs
+  // among them) ask for their half-size pipelines, which warmInverse builds at the next quiet moment (coarseHalfWanted):
+  // the glide's first coarse masks and half-resolution frames are then not refused
+  function wantHalfSince(mark) {
+    for (const e of progs.values()) if (e.inv && e.name === 'inv' && e.used > mark && e.state === 'ready' && e.warm && !e.warmHalf) e.warmHalfWanted = true;
   }
 
   // ---- GPU timing for the cost guard (10.12): EXT_disjoint_timer_query_webgl2 around a pane's inverse passes ----
@@ -1701,7 +1715,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     setReptTileSolves: (n) => { reptTileSolves = n > 0 ? n : 0; }, setReptFastNodes: (n) => { reptFastNodes = n > 0 ? n : 0; },
     holdReptB: (on) => { reptHoldB = !!on; },
     reptTiles: () => { const r = Object.assign({ kept: reptAccs.size }, reptStat); for (const k of Object.keys(reptStat)) reptStat[k] = 0; return r; },
-    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf,
+    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf, wantHalfSince, get useMark() { return useClock; },
     // a ready inverse program waits for warmInverse (call it at a quiet moment, then redraw)
     get inverseColdWaiting() { return inverseColdWaiting(); },
     inverseColdState,
@@ -1764,7 +1778,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // bareMs(map, names): ms the current chain's draws of programs names (default its area draws) for map have had
     // nothing to draw (0: they draw), and the tests' hold on its links; slowLinks: whether links are slow on this renderer
     // (ANGLE's Direct3D 11), and forceSlowLinks the tests' override of that (null: the renderer decides)
-    bareMs, holdLinks, colourHeld: () => plotHeld, chainProgs, colorProgName, slowLinks, forceSlowLinks,
+    bareMs, holdLinks, failLinks, holdInverse, colourHeld: () => plotHeld, chainProgs, colorProgName, slowLinks, forceSlowLinks,
     // the app drew a stand-in for programs still linking (a SphereMesh for bareMs): the frame stays pending, so what
     // waits for the final picture (the quality harness's settle, onReady's redraw) still waits
     markPending() { framePending = true; },
@@ -1773,12 +1787,20 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     get cacheBytes() { return cacheBytes; },
     // (tests) the map cache's budget in bytes, CACHE_BYTES
     get cacheBudget() { return CACHE_BYTES; }, set cacheBudget(v) { CACHE_BYTES = v; },
-    // the steps view's carried colour's kept scratch entries (e.carry): {n, bytes}, both counted in cacheBytes
-    get carryTmp() { let n = 0, bytes = 0; for (const e of tmpAll) if (e.carry) { n++; bytes += e.bytes; } return { n, bytes }; },
+    // a carried frame drawn now would put the map cache over that budget, or it is over: with the bytes of the last
+    // carried frame's entries that the cache does not hold (freed since that frame), which the frame makes again
+    // (carryNeed). The scratch sweep then frees them a second after that draw
+    carryOver: () => cacheOver(carryNeed()),
+    // the steps view's carried colour's kept scratch entries (e.carry): {n, bytes}, both counted in cacheBytes; last, the
+    // carried colour's last draw (the keep time counts from it, carryTmpT), and oldest, the earliest last draw of one of them
+    get carryTmp() { let n = 0, bytes = 0, oldest = Infinity; for (const e of tmpAll) if (e.carry) { n++; bytes += e.bytes; oldest = Math.min(oldest, e.t); } return { n, bytes, last: carryTmpT, oldest: n ? oldest : null }; },
     // the keep time of those entries (ms, answers the one before; the tests shorten it to see a scrub outlast it)
     carryKeepMs(ms) { const was = CARRY_TMP_MS; if (ms > 0) CARRY_TMP_MS = ms; return was; },
     // the scratch evaluations kept (all of them): their count; sweepHold(true) holds the timer's sweep of them (a fixed glide clock does)
     sweepHold, get tmpEntries() { return tmpAll.size; },
+    // (tests) the sweep the timer runs, run once now as if the page's clock read `now` (ms, performance.now's): with the timer's
+    // sweep held, the keep time is applied at a chosen moment of the page's own draws, not at whatever moment a loaded machine reaches
+    sweepAt(now) { freeStaleTmp(now); },
     // true: the Play gate waits, and the keep time does not run; false: it opens (or ends), and the keep time counts from now
     carryHold,
     // true: every compile is waited for (tests that compare frames drawn right after a chain change)
