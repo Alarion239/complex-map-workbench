@@ -1,0 +1,12 @@
+diff --git a/src/gl/05-frames-2d-draws.js b/src/gl/05-frames-2d-draws.js
+index 52de68844..a5004da65 100644
+--- a/src/gl/05-frames-2d-draws.js
++++ b/src/gl/05-frames-2d-draws.js
+@@ -629,6 +629,7 @@
+     if (nq && !peelQ) peelQ = nq; else if (nq) nq.forEach((q) => gl.deleteQuery(q));
+     if (!done) return false;
+     layerFrames++; layerN = n;
++    window.__lyrDump = (x, y) => { const out = []; gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo); for (let j = 0; j < n; j++) { gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T.col, 0, j); const b = new Uint8Array(4); gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); out.push([b[0], b[1], b[2], b[3]]); } gl.bindFramebuffer(gl.FRAMEBUFFER, null); return out; };
+     use(Q);
+     gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+     gl.activeTexture(gl.TEXTURE0 + PEEL_UNIT); gl.bindTexture(gl.TEXTURE_2D_ARRAY, T.col);

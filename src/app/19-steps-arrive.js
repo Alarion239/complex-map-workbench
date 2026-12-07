@@ -38,7 +38,7 @@
       if (SV.restPaint !== 0) plot(b, 1);
       keptB = GLR.layerKeep(slot);
       if (key !== null) svPlotsKeyB = keptB ? key : null;
-      plot(a, keptB ? 1 : f, true);
+      if (!window.__noA) plot(a, keptB ? 1 : f, true);
     }, svFadeMix(f, slot));
     // (the frame drawn here: the plots' layer when svPlotsUnder kept it, else the frame kept as it is, mixed back over it)
     if (!drawn || !keptB || f >= 1) return;
@@ -53,7 +53,7 @@
       if (SV.restPaint !== 0) plot(b, 1);
       GLR.layerInto(into);
       GLR.layerDraw(bOnly);
-      plot(a, 1, true);
+      if (!window.__noA) plot(a, 1, true);
     } finally { GLR.layerInto(null); }
     return true;
   }
@@ -63,7 +63,7 @@
   function svPlotsUnderNow(plot, a, b, u) {
     const f = svNoValueA(u);
     if (svPlotsInto(plot, a, b, SV_PLOTS_NOW, SV_PLOTS_NOW_B) && GLR.layerDraw(SV_PLOTS_NOW, true, 1, svFadeMix(f, SV_PLOTS_NOW_B))) return;
-    if (f >= 1) plot(a, 1, true, true);
+    if (f >= 1 && !window.__noA) plot(a, 1, true, true);
     if (SV.restPaint !== 0) plot(b, 1, false, true);
   }
   // A glide whose step is a NEWT op seeded by an external ray with rim 1 (the Douady–Hubbard map's: NewtRay.rimOf) carries the
