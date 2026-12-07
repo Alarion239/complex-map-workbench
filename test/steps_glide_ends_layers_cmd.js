@@ -1,21 +1,24 @@
-// A glide's first and last frames, Everywhere, against the rest frames beside them (#2845): z² then
-// z + 0.2 z̄ (glide_perf's poly scene), colour from z (T 0), Opacity 85 % and 100 % (ALPHAS), the paths off. Each point of plane w₁ is two
-// points of z, so the rest frames (the inverse pass) composite two sheets everywhere; the glide w₁ → w₂ (the carried
-// meshes: z̄ is not rational in z) must too. At each of the scales SCALES (the source view's scale 110 times k), the mean
-// over the pane of each pixel's largest channel difference (0..255, held_frames.js's compare):
+// A glide's first and last frames, Everywhere, against the rest frames beside them (#2845): z² then z + 0.2 z̄
+// (glide_perf's poly scene), colour from z (T 0), Opacity 85 % and 100 % (ALPHAS), the paths off. Each point of
+// plane w₁ is two points of z, so the rest frames (the inverse pass) composite two sheets everywhere; the glide w₁ →
+// w₂ (the carried meshes: z̄ is not rational in z) must too. At each of the scales SCALES (the source view's scale
+// 110 times k), the mean over the pane of each pixel's largest channel difference (0..255, held_frames.js's
+// compare):
 // - the frame held at x = 1 + EPS against the rest frame on w₁, and the one held at 2 - EPS against the rest frame on
 //   w₂, each at most MAX_MEAN (a sheet drawn twice where the meshes overlap is about 22 levels off over that part);
-// - from PIN_FROM on, at most PIN_MAX pinholes in each of the four frames: pixels more than PIN_TOL apart (largest
-//   channel) from each of their four neighbours, as a pixel neither the whole plane's mesh nor the ring draws a sheet at
-//   shows, or two sheets swapped where they tie (zoomed out, the frame's own outlines and band edges give hundreds, in
-//   the rest frames as in the glide's, so the counts there are in info);
-// - the share of the pixels more than PIN_TOL apart (held_frames.js's compare, its frac) in each of those two comparisons at
-//   most FRAC_MAX: a sheet drawn the wrong way round where z and -z tie (the carried meshes' choice of the front sheet
-//   against the exact pass's, along a band) is a thin share of the pane the mean does not see (#2853: 0.0075 to 0.021 at
-//   ×1 and ×4 without the tie's widened test (#2809), at most 0.0008 with it);
-// - controls: both frames are the carried meshes' (path 'mesh'), drawn in layers (GLR.carryLayerFrames grows) below full
-//   opacity, and not (no layer frame is drawn) at opacity 1, where the meshes draw into the canvas, and
-//   from ×4 on the steps view's outer ring is among them (__cmwSvRing: the whole plane's mesh covers the plane past the
+// - at opacity 85 % from PIN_FROM on, at most PIN_MAX pinholes in each of the four frames: pixels more than PIN_TOL
+//   apart (largest channel) from each of their four neighbours, as a pixel neither the whole plane's mesh nor the ring
+//   draws a sheet at shows, or two sheets swapped where they tie (zoomed out, the frame's own outlines and band edges
+//   give hundreds, in the rest frames as in the glide's, so the counts there are in info). At opacity 1 the count at
+//   ×20 is 11 of the 12 in one of two runs, so the row would flake there, and the share row below covers the swapped
+//   sheets;
+// - the share of the pixels more than PIN_TOL apart (held_frames.js's compare, its frac) in each of those two
+//   comparisons at most FRAC_MAX: a sheet drawn the wrong way round where z and -z tie (the carried meshes' choice of
+//   the front sheet against the exact pass's, along a band) is a thin share of the pane the mean does not see (#2853:
+//   0.0075 to 0.021 at ×1 and ×4 without the tie's widened test (#2809), at most 0.0008 with it);
+// - controls: both frames are the carried meshes' (path 'mesh'), drawn in layers (GLR.carryLayerFrames grows) below
+//   full opacity, and not (no layer frame is drawn) at opacity 1, where the meshes draw into the canvas, and from ×4
+//   on the steps view's outer ring is among them (__cmwSvRing: the whole plane's mesh covers the plane past the
 //   window's edge too, and so does the ring).
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
