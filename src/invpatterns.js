@@ -261,7 +261,7 @@ const InvPatterns = (() => {
     const W = prep.win, pe = PER_EPS * Math.max(0, ...prep.sing.map((p) => abs(p)));
     prep.stopPer = { d: prep.sing.length && dq <= 1e-9 * abs(q) ? n * dq + pe : -1, n, o: abs(div(sp.B, sp.A)) + Math.hypot(0.5 * (W.x0 + W.x1), 0.5 * (W.y0 + W.y1)), eps: PER_EPS };
   }
-  // addStopLB(prep, zm, v, keyW, perReduce) (Inverse's affStopLB, the GPU's ixAddStopLB): a lower bound of the keys of the
+  // addStopLB(prep, zm, v, keyW) (Inverse's affStopLB, the GPU's ixAddStopLB): a lower bound of the keys of the
   // members after zm on the side of step v, the members on the ray a + s v, a = zm + v, s >= 0. Each key is
   // log2(1 + |z - c| / R) (c the window's centre) plus the singular terms w_P max(0, log2(rs / |z - P|_T)), each at least 0:
   //   - |z - c| is at least the ray's distance to c, less e = PER_EPS (|zm| + n |v| + o), the rounding of the members and of
@@ -269,7 +269,7 @@ const InvPatterns = (() => {
   //   - with d >= 0 (prep.stopPer), every member is zm + j k T + j (q - k T), 1 <= j <= n, and |z - P|_T, the distance from
   //     z - P to the multiples of T, moves by at most |y| when z does by y: it is at most |zm - P|_T + d + e (d holds the
   //     drift and the rounding of P), so each singular term is at least w_P max(0, log2(rs / that)).
-  function addStopLB(prep, zm, v, keyW, perReduce) {
+  function addStopLB(prep, zm, v, keyW) {
     const W = prep.win, sp = prep.stopPer, ac = sub(add(zm, v), C(0.5 * (W.x0 + W.x1), 0.5 * (W.y0 + W.y1))), u = scale(v, 1 / abs(v));
     const e = PER_EPS * (abs(zm) + sp.n * abs(v) + sp.o);
     let lb = Math.log2(1 + Math.max(0, abs(add(ac, scale(u, Math.max(0, -(ac.re * u.re + ac.im * u.im))))) - e) / prep.R);
@@ -319,6 +319,8 @@ const InvPatterns = (() => {
     const ma = Math.round(-(y0.re * dy.re + y0.im * dy.im) / (dya * dya));
     return { lo: -Infinity, hi: Infinity, ms: Number.isFinite(ma) ? ma : ms };
   }
+  // (the most copies sectorShare sums: the GPU's loop bound; sectorSpec refuses a root of more)
+  const SEC_N_MAX = 16;
   // sectorShare(a, p, k) (the GPU's ixSecShare): a leaf's share of its layer for this copy of a root's sector (the
   // root's op, Inverse.prepare's secRoot; the walk keeps its members below the ramp). p: the ROOTPOW's params, s = 1/n
   // and the branch's window (lo, hi) of width W; a: the member's place in it, Im L - lo; k: px per unit of a (|s| |u| over
@@ -326,8 +328,6 @@ const InvPatterns = (() => {
   // lv_d = (W/2 - |a - W/2 - d W|) k its level (a's offset from window d's middle reduced modulo n W), and its share is
   // its own coverage over the n coverages' sum: they sum to 1 at every point, also within a pixel of the apex y = 0,
   // where every level tends to 0. The layer itself covers by the shape alone (Inverse.enumerate's leaf)
-  // (the most copies sectorShare sums: the GPU's loop bound; sectorSpec refuses a root of more)
-  const SEC_N_MAX = 16;
   function sectorShare(a, p, k) {
     const n = Math.round(1 / Math.abs(p.s.re)), W = p.hi - p.lo;
     let own = 0, sum = 0;
