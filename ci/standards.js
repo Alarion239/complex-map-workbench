@@ -56,7 +56,10 @@ const PLAN = [
   // (a phase of a plan, P3b or P13: alone in parentheses, after a reference, after `phase`, at a comment's start or
   // beside a review word; points and matrix entries named P0, P1 are names: "(P0, P1)", "about P0 x P1", "P0 is";
   // a suite under test/ may name the phase its rows pin)
-  [/\bphase P\d+[a-z]?\b|\(P\d+[a-z]?(?:[:)]|, (?!P\d))|(?<!\bP\d+[a-z]?), P\d+[a-z]?\)|^\s*P\d+[a-z]?: /, 'a plan label', /^test\//],
+  [/\bphase P\d+[a-z]?\b/, 'a plan label', /^test\//],
+  [/\(P\d+[a-z]?(?:[:)]|, (?!P\d))/, 'a plan label', /^test\//],
+  [/(?<!\bP\d+[a-z]?), P\d+[a-z]?\)/, 'a plan label', /^test\//],
+  [/^\s*P\d+[a-z]?: /, 'a plan label', /^test\//],
   [/\bP\d+[a-z]? (?:app )?review\b|\breview P\d+\b/, 'a plan label', /^test\//],
   // (the number of a review round's finding, bracketed or not: a review, check or verify item, a UX item, a
   // regression or speed item; a numbered review round itself, outside a path; a suite under test/ names the finding
