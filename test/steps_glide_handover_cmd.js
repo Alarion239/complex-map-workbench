@@ -17,6 +17,7 @@
 //   to the bar;
 // - the fade ran (__cmwSteps().hand: its first weight 1, each next at most HAND_STEP below the one before) and is over:
 //   the last STILL_END frames read change no pixel, and a frame drawn afresh then is the same picture, every pixel.
+// And the Stack taking the pane mid-fade ends the fade at its next frame (Γ at the desk).
 // Scenes:
 // - Γ alone, Everywhere, opacity 85 %, the glide forced onto the carried meshes (__cmwForceForward(['__svGlide'])),
 //   plane 0 -> 1, at a desk's 1200 x 800 and a phone's 390 x 844;
@@ -118,5 +119,22 @@ for (const sc of SCENES) {
     await glide(sc, `${sc.tag} x${z}, fixed clock`, CLOCK, 1);
     if (z === 1) await glide(sc, `${sc.tag} x${z}, wall clock, CPU slowed ${SLOW} times`, 0, SLOW);
   }
+}
+// The Stack taking the pane mid-fade ends the fade: Γ at the desk, a fixed-clock glide 0 -> 1, the surface switched to the
+// Stack once the fade has drawn a frame; the pane is no longer fading after at most one more draw of it
+{
+  const sc = SCENES[0];
+  await K.openChain({ ns: 'svhs' + Date.now(), steps: sc.steps, shapes: [], srcView: sc.srcView, w: sc.w, h: sc.h, mobile: sc.mobile, max: 60000 });
+  await ev(`__cmwSet('alpha', 0.85); __cmwForceForward(['__svGlide']); __cmwSteps({ scope: 'all', go: ${sc.from}, now: true }); 1`);
+  await settled({ max: 120000, until: READY });
+  await ev(`__cmwSteps({ go: ${sc.to} }); 1`); await settled({ max: 120000, until: READY });
+  await ev(`__cmwSteps({ go: ${sc.from}, now: true }); 1`); await settled({ max: 120000, until: READY });
+  await ev(`__cmwSteps({ clock: ${CLOCK}, go: ${sc.to} }); 1`);
+  const mid = await settled({ max: 120000, only: true, until: `__cmwSteps().x === ${sc.to} && __cmwPaneStatus('L').fading && __cmwSteps().hand.length >= 2` });
+  const n0 = await ev(`(() => { const n = __cmwSteps().hand.length; __cmwSteps({ surf: 'stack' }); return n; })()`);
+  const end = await settled({ max: 5000, only: true, until: `!__cmwPaneStatus('L').fading` });
+  const n1 = await ev('(__cmwSteps({ clock: 0 }), __cmwSteps().hand.length)');
+  info.stack = { mid: mid.ok, ended: end.ok, ms: end.ms, drawn: n1 - n0, surf: await ev('__cmwSteps().surf') };
+  ok('the Stack taking the pane mid-fade ends the fade, with no fade frame drawn over it', mid.ok && end.ok && n1 - n0 <= 0 && info.stack.surf === 'stack', info.stack);
 }
 return { pass: fails.length === 0, fails, info };
