@@ -17,7 +17,7 @@
 //   past uLim, 102 at a jump alone: lines where the slit shows a surface behind it; 3 at the 60° cut);
 // - the seams fill some of the slit: they cover at least FILL_MIN pixels the frame without them leaves bare;
 // - no seam reads another surface than its pair: each seam drawn read its pair's tears from the textures the pair drew
-//   with (render3D.carried.seamPairs);
+//   with, on grids of its own sizes (render3D.carried.seamPairs);
 // - the departure, u = NEAR, is plane z parked, at most END_FRAC apart (an opaque seam over the whole box showed the
 //   other sheet from the first frame: 5.5 %);
 // - the same frame as a glide in motion draws it (held_frames' asInMotion when it is there; else the frame itself): the

@@ -1129,7 +1129,7 @@
         const nSeam = copies.filter((cp) => cp.seam).length, paired = copies.some((cp) => cp.seam && cp.band == null);
         if (paired) copies.forEach((cp, i) => { if (!cp.seam && !copyH[i]) cp.draw(() => { if (carryReady(st.carry.map)) copyH[i] = copyHeights(st, st, cp, i, N, null, pp, farPatches, mode, H, mu, aspect); }); });
         const pairOf = (cp) => (!cp.seam || cp.band != null || cp.pair == null ? null : cp.pair === 0 ? { o: hd, far: farPatches } : copyH[nSeam + cp.pair - 1] || null);
-        const texOf = (o, far) => ({ tex: o.tex1, n: o.N, far: far.map((p) => p.o.tex1) });
+        const texOf = (o, far) => ({ tex: o.tex1, n: o.N, far: far.map((p) => p.o.tex1), farN: far.map((p) => p.N) });
         const drawnAs = {}, seamUsed = [];
         // (the pair's corners and bits on uPT1 and uPT2, SAMPLER_UNITS 20 and 21; o null: unbound, so no later pass that
         // renders into those textures finds them on a unit its program samples)
@@ -1156,7 +1156,7 @@
           // (a paired seam: its cells against the pair's base grid, each far patch against the pair's patch of the same ring)
           const pairPatch = pr && ((p) => { const q = pr.far[h.far.indexOf(p)]; bindPair(q ? q.o : null); if (q) drawPatch(p); });
           const pairCells = pr && (() => { bindPair(pr.o); cells(); });
-          if (pass !== 'depth') (pr ? seamUsed : drawnAs)[i] = pr ? { pair: cp.pair, use: texOf(pr.o, pr.far) } : texOf(h.o, h.far);
+          if (pass !== 'depth') (pr ? seamUsed : drawnAs)[i] = pr ? { pair: cp.pair, use: texOf(pr.o, pr.far), own: texOf(h.o, h.far) } : texOf(h.o, h.far);
           const pairPatched = pr && ((c, ps, fs, f, u, far) => stencilPatches(marked, Pc, pairPatch, c, ps, fs, f, u, far, lay.s > 0));
           const surface = () => (pr ? copySurface(pass, pairPatched, pairPatch, pairCells, h, pf, pu) : copySurface(pass, patched, drawPatch, cells, h, pf, pu));
           gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(of, ou);

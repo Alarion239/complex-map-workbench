@@ -58,11 +58,13 @@
     };
   }
   // a frame's paired seams (#3234), each against its pair's own draw: [{seam, pair, n, agree}], agree when the seam read
-  // its pair's tears from the textures the pair drew with (its box's grid, of the same size, and its far patches').
-  // used[i]: seam copy i's {pair, use}; drawnAs[k]: sheet copy k's textures, drawnAs.principal the principal surface's
+  // its pair's tears from the textures the pair drew with (its box's grid and its far patches') and its own grids are
+  // the pair's sizes, as pairTears reads the pair's texels at the seam's own cells. used[i]: seam copy i's {pair, use,
+  // own}; drawnAs[k]: sheet copy k's textures, drawnAs.principal the principal surface's
   function seamPairs(used, drawnAs, nSeam) {
-    const same = (a, b) => !!b && a.tex === b.tex && a.n === b.n && a.far.length === b.far.length && a.far.every((t, k) => t === b.far[k]);
-    return used.map((u, i) => u && { seam: i, pair: u.pair, n: u.use.n, agree: same(u.use, u.pair === 0 ? drawnAs.principal : drawnAs[nSeam + u.pair - 1]) }).filter(Boolean);
+    const sizes = (a, b) => a.n === b.n && a.farN.length === b.farN.length && a.farN.every((n, k) => n === b.farN[k]);
+    const same = (a, b) => !!b && sizes(a, b) && a.tex === b.tex && a.far.length === b.far.length && a.far.every((t, k) => t === b.far[k]);
+    return used.map((u, i) => u && { seam: i, pair: u.pair, n: u.use.n, agree: same(u.use, u.pair === 0 ? drawnAs.principal : drawnAs[nSeam + u.pair - 1]) && sizes(u.own, u.use) }).filter(Boolean);
   }
   // one carried surface with program P: its box's cells (cells, drawn by the function), then its patches ps (pole and
   // branch point patches) and fs (far patches), each drawn by drawPatch, at the polygon offset (f, u) behind them. The
