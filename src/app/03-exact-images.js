@@ -656,6 +656,9 @@
   // (the pane's box matters to a step whose glide is a polynomial's zoom with a certificate: its plans are keyed by it, the others' are not,
   // so a pan with a glide held rebuilds no other step's plans)
   const departKey = (b) => { if (!(b && b.nat && b.nat.kind === 'ratzoom' && b.nat.dq === 0)) return ''; const zp = departPane(); return `|${zp.x0},${zp.x1},${zp.y0},${zp.y1}`; };
+  // whether inverse path q's plan has a Newton op that neither walks back from its step's own exact ops (back) nor finds
+  // every root (deg): such an op misses points over w, the front one Everywhere (it finds two) and points of a region alike
+  const invUnseeded = (q) => q.plan.ops.some((o) => o.kind === 'NEWT' && !(o.p && (o.p.back || o.p.deg)));
   function invHomPath(s, a, k, t, singAt, end) {
     const F = (reason) => ({ path: 'forward', reason });
     if (!GLR.ok || !GLR.drawInverse || !GLChain.buildInverse) return F('no inverse renderer');
