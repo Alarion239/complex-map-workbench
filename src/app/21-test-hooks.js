@@ -14,7 +14,8 @@
   }));
   window.__cmwGlideRev = (o) => glideRevHook(o);   // the glides by series reversion (03-glide-rev.js)
   window.__cmwFigureState = () => figureState();   // what a link or a scene file carries
-  // o.keepClip (srcView): leave clipWin where it was; otherwise it follows the new view as after a pan or zoom
+  // o.keepClip (srcView): leave clipWin where it was; otherwise it follows the new view as after a pan or zoom. Parked on a
+  // plane after z, srcView moves that plane's view too (#3248)
   window.__cmwSet = (k, v, o) => {
     // the saved view fields (the suites set rightMode in many scenes): applied through the migration table,
     // on top of the old fields that name the current view (panels.md 10)
@@ -30,6 +31,8 @@
     // (their old top-level names are read by no code: a suite that sets one would test nothing, so it fails here)
     const NEW = { homRange: 'range', homAll: 'all', morphPaths: 'paths' };
     if (k in NEW) throw new Error(`__cmwSet('${k}'): the deformation's setting is __cmwSet('${NEW[k]}') now`);
+    // (parked on a plane after z the pane shows that plane's view, V.left: it is set too, as svKeepView leaves the two)
+    if (k === 'srcView' && leftView() === V.left) Object.assign(V.left, { cx: v.cx, cy: v.cy, s: v.s });
     S[k] = v; if (k === 'meshN') { dropAllGPU(); } requestRender('L', 'R');
     if (k === 'srcView' && !(o && o.keepClip)) { clearTimeout(sourceViewChanged.t); sourceViewChanged.pending = false; paneL.setView(leftView()); recentreClip(); }
   };
