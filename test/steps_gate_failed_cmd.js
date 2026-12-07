@@ -127,6 +127,8 @@ async function landing() {
   ok(`${tag} the "Still preparing" message is up (control)`, msg.ok, msg);
   await ev('(GLR.holdLinks(false), 1)');
   const ended = await settled({ max: GATE_END_MS, only: true, until: '!__cmwSteps().gating && __cmwSteps().i === 1' });
+  // (a closed message fades out before it is removed: the row reads it once it is gone)
+  await settled({ max: GATE_END_MS, only: true, until: '!document.querySelector("#toastHost .toast")' });
   const after = await ev('({ toast: !!document.querySelector("#toastHost .toast"), said: window.__said.slice(), i: __cmwSteps().i, anim: __cmwSteps().anim })');
   info[tag] = { ended: ended.ok, after };
   ok(`${tag} the failure ends the wait and the press jumps to the next plane`, ended.ok && !after.anim, after);
