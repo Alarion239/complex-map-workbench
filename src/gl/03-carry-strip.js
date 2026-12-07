@@ -5,9 +5,11 @@
   // of several pixels. A strip of quads about that image, STRIP_HALF_PX device px to each side, draws there (wider than
   // the wedges: a fragment is kept only over its sheet's own point, so the width adds no other pixel).
   // A joint of the polyline is set off by one normal for the two quads that meet there: the bisector of the two segments'
-  // normals scaled by 1 / cos(theta / 2), theta the turn (a miter: the quads share their edge to the bit, leave no hairline
-  // or wedge and cover no pixel twice, which a strip that blends its cover, aa, would blend twice), up to STRIP_MITER_MAX;
-  // a joint turning by more than 2 acos(1 / STRIP_MITER_MAX), 151 degrees, keeps each quad's own normal (a wedge there). Its vertices are
+  // normals scaled by 1 / cos(theta / 2), theta the turn (a miter: the quads share their edge to the bit and leave no
+  // hairline or wedge on the outside of the turn), up to STRIP_MITER_MAX; a joint turning by more than
+  // 2 acos(1 / STRIP_MITER_MAX), 151 degrees, keeps each quad's own normal (a wedge there). On the inside of a turn two
+  // quads fold over one another where a segment is shorter than 32 tan(theta / 2) device px, and a pixel there is drawn by
+  // both: a strip that blends its cover (aa) blends it twice. Its vertices are
   // points of the lip: the ray from 0 at uStripTh, STRIP_OFF radians to the uStripSide side, |z| log-spaced over uStripR
   // in uStripN segments, each placed by mapPoint; a segment with a place that is not finite, or longer than uStripLim
   // device px, is collapsed. vP is the lip point, interpolated along the segment.
@@ -57,11 +59,8 @@ void main() {
   if (okA && okB) {
     vec2 t = ua + ub;
     float lt = length(t);
-    if (lt > 0.0) {
-      vec2 nj = vec2(-t.y, t.x) / lt;
-      float cs = dot(nj, n);
-      if (cs >= 1.0 / STRIP_MITER_MAX) { n = nj; miter = 1.0 / cs; }
-    }
+    // (|ua + ub| = 2 cos(theta / 2): the joint's own values, the same bits in the two quads)
+    if (lt >= 2.0 / STRIP_MITER_MAX) { n = vec2(-t.y, t.x) / lt; miter = 2.0 / lt; }
   }
   vec2 q = qj + sd * ${STRIP_HALF_PX.toFixed(2)} * miter * n;
   gl_Position = vec4(q / (0.5 * uPx), 0.0, 1.0);
