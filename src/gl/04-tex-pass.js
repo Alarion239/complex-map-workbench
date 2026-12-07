@@ -1,12 +1,12 @@
   // ---------------- passes drawn into a float texture (the map caches, the carried grids' passes) ----------------
   // (maskRGB, maskA: the frame's write mask (writeMask))
   let rtFbo = null, maskRGB = true, maskA = true;
-  // the colour mask set: every one is set through setMask, which keeps it as maskNow, so a pass that writes every
-  // channel puts it back without reading it from GL (a read of COLOR_WRITEMASK waits for the GPU process, #3183)
-  let maskNow = [true, true, true, true];
-  function setMask(r, g, b, a) { maskNow = [r, g, b, a]; gl.colorMask(r, g, b, a); }
-  // the scissor box set, likewise: every one is set through setScissor, and scissorBox() reads it (a read of SCISSOR_BOX
-  // waits for the GPU process too); the box a context starts with is read from GL once (scissorNow null)
+  // the colour write mask as last set: every pass sets it through colorMask, and a pass that changes it for a
+  // while reads it back from here (gl.getParameter would wait on the GPU process); a new context's is all channels
+  let cmNow = [true, true, true, true];
+  function colorMask(r, g, b, a) { cmNow = [!!r, !!g, !!b, !!a]; gl.colorMask(r, g, b, a); }
+  // the scissor box as last set, likewise: every pass sets it through setScissor, and scissorBox() reads it (a read of
+  // SCISSOR_BOX waits for the GPU process too, #3183); the box a context starts with is read from GL once (scissorNow null)
   let scissorNow = null;
   function setScissor(x, y, w, h) { scissorNow = [x, y, w, h]; gl.scissor(x, y, w, h); }
   const scissorBox = () => scissorNow || (scissorNow = Array.from(gl.getParameter(gl.SCISSOR_BOX)));
@@ -21,15 +21,15 @@
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
     const caps = [gl.BLEND, gl.DEPTH_TEST, gl.CULL_FACE, gl.SCISSOR_TEST].filter((c) => gl.isEnabled(c));
     for (const c of caps) gl.disable(c);
-    const mask = maskNow;
-    setMask(true, true, true, true);
+    const mask = cmNow;
+    colorMask(true, true, true, true);
     gl.viewport(0, 0, W, H);
     draw();
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbAfter);
     gl.viewport(vpX, vpY, fw, fh);
     for (const c of caps) gl.enable(c);
-    setMask(mask[0], mask[1], mask[2], mask[3]);
+    colorMask(mask[0], mask[1], mask[2], mask[3]);
   }
   // The map-cache pass without transform feedback: count x instances points of program P (current, uniforms set),
   // each drawn as one pixel into its texel of tex (W x H, RG32F); the pane's framebuffer after it.
