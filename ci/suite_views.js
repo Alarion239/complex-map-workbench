@@ -270,6 +270,7 @@ const VIEWS = {
   'steps_glide_root_exp_cmd.js': steps(),
   'steps_glide_copy_seam_cmd.js': steps({ pin: true }),   // (carry_kit's openSteps asks for the view)
   'steps_glide_preimage_cmd.js': steps({ pin: true }),   // (loadView('steps', …) asks for the view)
+  'steps_pre_boxes_cmd.js': steps({ pin: true }),   // (loadView('steps', …) asks for the view)
   'steps_glide_tie_arrive_cmd.js': steps(),
   'steps_rest_arrive_cmd.js': steps(),
   'steps_glide_peel_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)

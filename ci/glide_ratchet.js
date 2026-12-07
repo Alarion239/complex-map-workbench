@@ -44,7 +44,7 @@ const ROOT = path.resolve(__dirname, '..');
 const BASELINE = process.env.CMW_GLIDE_BASELINE || path.join(__dirname, 'glide_baseline.json');   // (the env: test/t_glide_ratchet.js)
 const SCENES = ['poly', 'rat', 'def', 'defin', 'pull', 'land', 'gamma', 'zeta'];
 const CLOCK = 50, REPS = 2, PLACES = 4;
-// how long the steps view's idle job may take to end before the measured glides, ms
+// how long the steps view's idle job may take to end before the warm glides, and again before the measured ones, ms
 const IDLE_MS = 600000;
 // a steps-view scene's gated metrics besides uni and the passes
 const METRICS = ['frames', 'draws50', 'full', 'draws', 'verts', 'mpx'];
@@ -188,17 +188,13 @@ async function measure(o) {
         const go = await P.stepsScene(B, base, key);
         // (the fixed clock, render-ahead held live and the colour layer at full resolution: options a build without them
         // ignores)
-        // (the preimage grids and their boxes dropped, to be made again at the fixed clock: before it, a glide's that cost
-        // more than the machine's time allowed were left to its frames, svPreClock, and boxes made before the pole tracks
-        // and the whole plane's mesh they are made from stay made)
-        await B.ev(`__cmwSteps({ ahead: { cost: 1 }, clock: ${CLOCK}, half: false, preDrop: 'all' }), 1`);
+        await B.ev(`__cmwSteps({ ahead: { cost: 1 }, clock: ${CLOCK}, half: false }), 1`);
         await P.settle(B);
         // (the steps view's idle job ended with no work left, started where it has some, as a frame of the view would
         // start it: what it makes ahead for the glides near the thread (the preimage grids, ring sizes and meshes, which
-        // the ready gauge does not wait for) is made before the warm glides, so they find what they find on any machine
-        // (which grids it makes depends on where the thread stands while it makes them), and anything the warm glides
-        // left to it before the measured ones, not inside them on a machine that gave it less time; a job that has not
-        // ended after IDLE_MS fails the scene)
+        // the ready gauge does not wait for) is made before the warm glides, and what the warm glides left to it before
+        // the measured ones, not inside them on a machine that gave it less time; a job that has not ended after IDLE_MS
+        // fails the scene)
         const idleEnded = (when) => B.until('(() => { const i = __cmwSvIdle({ watch: true }); return !i.busy && !i.left; })()', IDLE_MS, 250).catch(() => { throw new Error(`the steps view's idle job did not end in ${IDLE_MS} ms ${when}`); });
         await idleEnded('before the warm glides');
         const glide = async (to) => { await go(to); await B.until(`!(${P.MOVING})`, 120000, 16); await P.settle(B, 10000); };

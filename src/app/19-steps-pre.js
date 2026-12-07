@@ -53,10 +53,19 @@
   // under its own, svOnSheets, and its points come from elsewhere)
   const svPreWant = new Map();
   let svPreJob = null;
-  // the key of glide g's twentieth q (its frames read on plane src) at view v in a pw x ph pane
+  // the key of glide g's twentieth q (its frames read on plane src) at view v in a pw x ph pane, with what its boxes are
+  // made from besides (svPreFrom), so boxes made before one of those changed are made again, not kept
   const svPreKey = (g, q, v, pw, ph, src) => {
     const w = clipWin;
-    return [src, g.b, q, w.x0, w.x1, w.y0, w.y1, v.cx, v.cy, v.s, pw, ph, chainSig[nSteps()]].join('|');
+    return [src, g.b, q, w.x0, w.x1, w.y0, w.y1, v.cx, v.cy, v.s, pw, ph, chainSig[nSteps()], svPreFrom(g.b, src)].join('|');
+  };
+  // what glide b's boxes read on plane src are made from that the chain, clipWin and the view do not give: the singular
+  // points' (svPreLpSing): plane b's whole pole tracks (svPoleLast, by their key: the windows they were made for), and
+  // read on a plane a, the window of its key (svSrcWin, taken from the view); and the whole plane's mesh, whose cells
+  // say where a grid adds nothing (svPreCoarse)
+  const svPreFrom = (b, src) => {
+    const L = src ? null : svPoleLast.get(b), r = gpu.get(SV_ALL.id), sw = src ? svSrcWin(b).win : null;
+    return [L && L.sig === chainSig[b] ? L.key : '', sw ? [sw.x0, sw.x1, sw.y0, sw.y1].join(',') : '', r && r.mesh ? r.meshKey : ''].join('#');
   };
   // the glide's t at its twentieth q, kept inside (0, 1)
   const svPreT = (q) => Math.min(1 - 1e-6, Math.max(1e-6, q / SV_RING_Q));
