@@ -1554,6 +1554,9 @@ vec2 curveNearAB(int kind, vec4 A, vec4 B, vec2 w) {
 }
 `;
   // ---------- preimages: where w = F(z) lands in target shapes of the w-plane (Preimage mode) ----------
+  // a map bends over a pixel where its forward and backward differences there are more than MAP_BEND of the larger apart:
+  // a region's band is not drawn there by its first-order distance (PRE_FS's PRE_BEND, the inverse pass's IX_BEND)
+  const MAP_BEND = 0.25;
   // Targets come in a float texture row: 6 texels per target (kind, complement, first point, point count | shape
   // parameters A | B | fill colour, alpha | edge colour, width (device px) | w-grid cell, -), then polygon and
   // polyline vertices. Every derivative is taken once, of w (dw/dx, dw/dy): the targets' functions are then
@@ -1561,18 +1564,20 @@ vec2 curveNearAB(int kind, vec4 A, vec4 B, vec2 w) {
   // for a conformal map (the pixel distance to a curve is |w - q| / |n . dw|, q the nearest point of the curve).
   // sphere: drawn over the Riemann sphere (SPHERE_VS geometry), z from the stereographic projection of the point
   // On the plane, where the map bends over a pixel (its forward and backward differences to the images of the pixel's four
-  // neighbours, nb, more than PRE_BEND of the larger apart: the inverse pass's IX_BEND), as where it grows by a factor
-  // across a pixel, an area's first-order distance is not the pixel's: the pixel takes the region's sign alone, with no
-  // band, unless the level changes sign among the five images, as the inverse pass's band does (ixShapePx's ixNonLin).
-  // cx_abs, as length() overflows past 1.8e19. The neighbours' images are made once, for the first area whose band or
-  // casing could reach the pixel (PRE_REACH px past the band's half width)
+  // neighbours more than MAP_BEND of the larger apart, bend), as where it grows by a factor across a pixel, an area's
+  // first-order distance is not the pixel's: the pixel takes the region's sign alone, with no band, unless the level
+  // changes sign among the five images, as the inverse pass's band does (ixShapePx's ixNonLin). cx_abs, as length()
+  // overflows past 1.8e19. The neighbours' images and bend are made once a pixel (nb), for the first area whose band or
+  // casing could reach it (PRE_REACH px past the band's half width), and the areas' levels at them only where it bends.
+  // z +- one pixel is float32: past |dz| / |z| of about 1e-6 the differences are rounding and bend holds for any map, so
+  // a band there is drawn only where the level changes sign among the five, the pixels by the crossing
   const PRE_FS = (forms, sphere) => glsl`
 ${sphere ? 'in vec3 vP;' : ''}
 uniform vec2 uCenter; uniform vec2 uInvScale; uniform vec4 uVp; uniform float uDpr;
 uniform highp sampler2D uPts; uniform int uTN; uniform vec3 uHalo; uniform float uHaloA;
 out vec4 o;
 vec4 R(int i) { return texelFetch(uPts, ivec2(i, 0), 0); }
-const float PRE_BEND = 0.25, PRE_REACH = 1.0;
+const float PRE_BEND = ${MAP_BEND.toExponential()}, PRE_REACH = 1.0;
 ${CURVE_GEOM}${forms || 'float formulaLevel(int f, vec2 w) { return -1.0; }\n'}
 // formula fa (and fb when two) at w and at the first n - 1 of w + dx, w + dy, w - dx, w - dy, from one call site of
 // formulaLevel in a loop (issue #396: FXC inlines every call of formulaLevel, the dispatch over every level function,
@@ -1650,7 +1655,7 @@ ${sphere ? glsl`  vec3 n = normalize(vP);
   vec2 dx = dFdx(w), dy = dFdy(w);
   bool fin = cfin(w);
   if (!(cfin(dx) && cfin(dy))) { dx = vec2(0.0); dy = vec2(0.0); }
-${sphere ? '' : `  bool nb = false;
+${sphere ? '' : `  bool nb = false, bend = false;
   vec2 wxf, wxb, wyf, wyb;
 `}  vec4 acc = vec4(0.0);
   for (int i = 0; i < 16; i++) {
@@ -1665,14 +1670,16 @@ ${sphere ? '' : `      if (abs(sd) < 0.5 * max(uDpr, 0.55 * E.w) + uDpr + PRE_RE
         if (!nb) {
           wxf = mapPoint(z + vec2(uInvScale.x, 0.0)); wxb = mapPoint(z - vec2(uInvScale.x, 0.0));
           wyf = mapPoint(z + vec2(0.0, uInvScale.y)); wyb = mapPoint(z - vec2(0.0, uInvScale.y));
+          vec2 fx = wxf - w, bx = w - wxb, fy = wyf - w, by = w - wyb;
+          bend = cx_abs(fx - bx) > PRE_BEND * max(cx_abs(fx), cx_abs(bx)) || cx_abs(fy - by) > PRE_BEND * max(cx_abs(fy), cx_abs(by));
           nb = true;
         }
-        vec2 fx = wxf - w, bx = w - wxb, fy = wyf - w, by = w - wyb;
-        bool bend = cx_abs(fx - bx) > PRE_BEND * max(cx_abs(fx), cx_abs(bx)) || cx_abs(fy - by) > PRE_BEND * max(cx_abs(fy), cx_abs(by));
-        float lxf = areaLevel(kind, K, A, B, wxf), lxb = areaLevel(kind, K, A, B, wxb);
-        float lyf = areaLevel(kind, K, A, B, wyf), lyb = areaLevel(kind, K, A, B, wyb);
-        float lo = min(min(min(L, lxf), min(lxb, lyf)), lyb), hi = max(max(max(L, lxf), max(lxb, lyf)), lyb);
-        if (bend && abs(lo) < 1e37 && abs(hi) < 1e37 && (lo > 0.0 || hi < 0.0)) sd = L > 0.0 ? 1e30 : -1e30;
+        if (bend) {
+          float lxf = areaLevel(kind, K, A, B, wxf), lxb = areaLevel(kind, K, A, B, wxb);
+          float lyf = areaLevel(kind, K, A, B, wyf), lyb = areaLevel(kind, K, A, B, wyb);
+          float lo = min(min(min(L, lxf), min(lxb, lyf)), lyb), hi = max(max(max(L, lxf), max(lxb, lyf)), lyb);
+          if (abs(lo) < 1e37 && abs(hi) < 1e37 && (lo > 0.0 || hi < 0.0)) sd = L > 0.0 ? 1e30 : -1e30;
+        }
       }
 `}      float cov = clamp(sd + 0.5, 0.0, 1.0);
       // the w-plane's grid, pulled back: lines of Re w and Im w every G.x, faded where they crowd

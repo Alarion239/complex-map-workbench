@@ -1,11 +1,9 @@
-// The pulled-back regions' band at rest, where the map grows by a factor across a pixel (#2822): the pull scene (shapes on
+// The pulled-back regions' band at rest where the map grows by a factor across a pixel (#2822): the pull scene (shapes on
 // planes 1-3 of z^2 -> +1 -> exp pulled back to z, the perf suite's stages3) with plane 3's annulus alone (s4: 2 <= |w| <= 5,
 // whose pullback is the strip about the diagonals between the hyperbolas x^2 - y^2 = ln 2 - 1 and ln 5 - 1), Everywhere,
 // zoomed out to x1/4 (srcView scale 27.5), strokes shown. Far out along the diagonals |w| = e^(x^2 - y^2 + 1) grows by a
-// factor of about e^(2 |z| / s) a pixel, and the level's first-order distance there reads about a pixel at any distance:
-// the rest drew a pale band 20-40 px wide beside the strip (a wash) that the glide's band pass (ixShapePx's ixNonLin) does
-// not, so the glide's first frame changed look (PRE_FS takes the region's sign alone where the map bends over a pixel, as
-// the glide's band pass does):
+// factor of about e^(2 |z| / s) a pixel, where the level's first-order distance reads about a pixel at any distance; there
+// PRE_FS draws the region's sign alone, as the glide's band pass (ixShapePx's ixNonLin) does:
 // - at rest, the band's pixels outside the strip (more than LEVELS levels from the frame with the strokes hidden) lie near
 //   the boundary: at most FAR_MAX of them more than FAR_PX px from both hyperbolas (distance |x^2 - y^2 - c| s / (2 |z|));
 //   control: at least NEAR_MIN within NEAR_PX px of them (the band is drawn);
