@@ -5,6 +5,10 @@
   // lie at its cells' offset (COPY_OFF: a factor of LAND_PEEL_SLOPE and 32 units, inside LAND_PEEL's margin of uPeelS
   // times fwidth and 5e-7), so where they lie on the principal surface they are one layer with it at every pixel
   const COPY_OFF = [4, 32], COPY_PATCH = 0.5;
+  // the least alpha a fading copy is drawn at: under it the copy's blend moves no channel by a whole level (a
+  // premultiplied blend changes a channel by at most the alpha, here under 1/255), and its depth and colour passes are
+  // left out
+  const COPY_ALPHA_MIN = 1 / 255;
   // the columns of a far patch (polar [x, y, r0, r1] of N points a side, CARRY_Z: column i at the angle -2 pi i / (N - 1)
   // about (x, y), or at wallTheta's angle on a ring with walls, polar.walls) that the ray from 0 at angle deg (degrees)
   // crosses in the ring r0 to r1, SEAM_COLS more on each side: [first, last] of its N - 1 cells' columns (first > last

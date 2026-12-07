@@ -173,8 +173,11 @@ void main() {
   // draw (the CPU's grid in the textures, no chain): vW is the node's value in the height plane (uStandW), which LAND_FS's stand form
   // colours from
   // (vZq: vZ at the centroid of the pixel's covered samples, which LAND_FS's carry colour reads across a branch's jump)
+  // (its position invariant: the carried surface's program and its depth-only one, landCarryZ, which the fading copies'
+  // depth pass draws, are separate programs that must draw the same depth)
   const LAND_CARRY_VS = (stand = false) => REFINE + `
 uniform int uN; uniform vec4 uSrc; uniform float uH; uniform mat4 uMVP;${stand ? ' uniform highp sampler2D uStandW;' : ''}
+invariant gl_Position;
 out vec2 vZ; out vec2 vW; out vec3 vPos; out vec3 vNor; out float vAO; out vec3 vBary; out float vDrawn; centroid out vec2 vZq;
 flat out vec3 vEdge; flat out vec3 vBoxE;
 ` + CARRY_Z + carryKeep() + carryRefinedVS() + glsl`
