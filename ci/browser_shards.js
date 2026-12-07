@@ -16,7 +16,7 @@ const SHARDS = [
   // (seconds of suite time on lavapipe, the fourth run of pull request #7; a job adds about a minute)
   { id: 'perp', suites: ['perp_cmd.js', 'fix163_cmd.js'] },                                                  // 447 + 233
   // (export_cmd.js and export_deform_cmd.js: the fifth run's times)
-  { id: 'export-1', suites: ['export_cmd.js#1-3', 'export_cmd.js#user5', 'export_sheet_cmd.js', 'figure_wait_cmd.js'] },                                // 453 + 265
+  { id: 'export-1', suites: ['export_cmd.js#1-3', 'export_cmd.js#user5', 'export_sheet_cmd.js', 'figure_wait_cmd.js', 'figure_font_fallback_cmd.js'] },                                // 453 + 265 + 18 (figure_font_fallback, lavapipe, locally)
   // (#429: 4a was one 22-23 min job, the longest of a T3 run: its figures and its videos are two jobs)
   { id: 'export-2', suites: ['export_deform_cmd.js#video', 'export_tex_cmd.js', 'export_cmd.js#user5-deform-steps'] },
   { id: 'export-4', suites: ['export_deform_cmd.js#dialog', 'export_steps_cmd.js', 'export_glide_cmd.js', 'export_two_planes_cmd.js', 'export_two_planes_dialog_cmd.js', 'export_key_look_cmd.js', 'export_num_film_cmd.js'] },                                                       // + 222 + 10 (export_num_film: lavapipe, locally)
