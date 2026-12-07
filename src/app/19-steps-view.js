@@ -993,7 +993,7 @@
     }
     const cz = C((k.win.x0 + k.win.x1) / 2, (k.win.y0 + k.win.y1) / 2), near = (p, q) => CX.abs(CX.sub(p, q)) < 1e-9 * (1 + CX.abs(p));
     const poles = (k.sing || []).filter((p) => !acc.some((q) => near(p, q)));
-    for (const p of svPolesOn(P, at, t, invPlan(src, b), cz)) if (!acc.some((q) => near(p, q)) && !poles.some((q) => near(p, q) || svSamePole(p, q))) poles.push(p);
+    for (const p of svPolesOn(P, at, t, invPlan(src, b), true)) if (!acc.some((q) => near(p, q)) && !poles.some((q) => near(p, q) || svSamePole(p, q))) poles.push(p);
     poles.sort((p, q) => CX.abs(CX.sub(p, cz)) - CX.abs(CX.sub(q, cz)));
     // (the period: the glide map's at t, invHomPer, which meets plane b's as t -> 1; one point of each class modulo it,
     // as at rest)
