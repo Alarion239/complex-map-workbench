@@ -2317,6 +2317,21 @@ float ixFoot(vec4 J, vec2 lg) {
 #ifndef IX_SEC
 #define IX_SEC 0
 #endif
+#if IX_SEC
+// InvPatterns.sectorShare: this copy's share of its layer (a: the member's place in its window of width W; sa = |s|)
+float ixSecShare(float a, float W, float sa, float k) {
+  float n = floor(1.0 / sa + 0.5), own = 0.0, sum = 0.0;
+  for (int d = 0; d < ${Inverse.SEC_N_MAX}; d++) {
+    if (float(d) >= n) break;
+    float c = a - 0.5 * W - float(d) * W;
+    c -= n * W * floor(c / (n * W) + 0.5);
+    float cv = clamp((0.5 * W - abs(c)) * k + 0.5, 0.0, 1.0);
+    if (d == 0) own = cv;
+    sum += cv;
+  }
+  return own / sum;
+}
+#endif
 bool ixApply(inout Lf L, vec2 u, vec2 d, bool anti, float lvlOut, vec2 lgOut, bool hasLam, vec2 lam, vec2 dlam) {
   float lv = 1e38;
   if (lvlOut < 1e37) {
@@ -2903,8 +2918,9 @@ bool ${P}_one_b(inout Lf L, int b) {
       // (the closed forms, JOUK, QUAD, RAT2, RAT3 and RAT4, and f⁻¹ by a series-reversion table, REV: GLSLRoots.closedFns)
       case 'JOUK': case 'QUAD': case 'RAT2': case 'RAT3': case 'RAT4': case 'REV': case 'BLEND': return GLSLRoots.closedFns(o, P, U, NOR);
       // ---- log family (ROOTPOW): L_m = u0 + m st with u0 = beta Log w, st = S = 2 pi i beta, d0 = beta / w ----
-      // (under IX_SEC, the op of a root's sector, uIxSecOp, keeps its members of every sector: each copy's own share by its
-      // level, ixOwn)
+      // (under IX_SEC, the op of a root's sector, uIxSecOp, keeps its members of every sector, and sets the member's share
+      // of its layer for this copy, ixOwn: ixSecShare, by its place in the branch's window and px per unit of it; its point
+      // is u^n by cipow, as Inverse.enumerate's apply has it, so that every copy has the same points to the bit)
       case 'ROOTPOW': return `int ${P}_nb(Lf L) { return ixFin(L.u) && (L.u.x != 0.0 || L.u.y != 0.0) ? 1 : 0; }
 bool ${P}_line(Lf L, int b, out vec2 u0, out vec2 st, out vec2 d0) {
   vec4 P = ${U(0)};
@@ -2914,6 +2930,9 @@ bool ${P}_line(Lf L, int b, out vec2 u0, out vec2 st, out vec2 d0) {
 bool ${P}_at(Lf L, float m, vec2 u0, vec2 st, vec2 d0, inout Lf R) {
   vec4 P = ${U(0)};
   vec2 Lm = u0 + m * st, u = cexp(Lm);
+#if IX_SEC
+  if (uIxSecOp == ${j}) u = cipow(L.u, int(P.x + 0.5));
+#endif
   ${j === 0 ? '' : 'if (!ixFin(u)) return false;'}
   float a = Lm.y - P.z, b = P.w - Lm.y;
   vec2 g = ixUnit(vec2(d0.y, d0.x));
@@ -2922,6 +2941,10 @@ bool ${P}_at(Lf L, float m, vec2 u0, vec2 st, vec2 d0, inout Lf R) {
   ixKeepOff = uIxSecOp == ${j};
   bool ok = ixApply(R, u, cmul(d0, u), false, min(a, b) * ${U(1)}.x * cx_abs(L.u), a < b ? g : -g, ${lam0}, Lm, d0);
   ixKeepOff = false;
+  if (uIxSecOp == ${j}) {
+    float k = ${U(1)}.x * cx_abs(L.u) / ixFoot(L.J, g);
+    ixOwn = ixFin(L.J.xy) && ixFin(L.J.zw) ? ixSecShare(a, P.w - P.z, ${U(1)}.x, k) : (R.lvl > 0.0 ? 1.0 : 0.0);
+  }
   return ok;
 #else
   return ixApply(R, u, cmul(d0, u), false, min(a, b) * ${U(1)}.x * cx_abs(L.u), a < b ? g : -g, ${lam0}, Lm, d0);
@@ -3380,7 +3403,7 @@ uniform int uIxStopOp; uniform vec4 uIxStopMob; uniform vec4 uIxStopT[2];
 #if IX_SEC
 uniform int uIxSecOp;   // a root's sector (Inverse.prepare's secRoot): its op, whose members of every sector the walk keeps; else -1
 bool ixKeepOff = false;   // (while the walk applies that op's member: ixApply keeps it below the ramp)
-float ixOwn = 1.0;   // (the leaf's share of its layer for this copy, InvPatterns.sectorShare; 1 for any other plan)
+float ixOwn = 1.0;   // (the leaf's share of its layer for this copy, set by the root's member; 1 for any other plan)
 #endif
 uniform bool uIxStopMobOn; uniform float uIxPAccInP;
 `;

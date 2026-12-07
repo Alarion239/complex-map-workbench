@@ -44,7 +44,7 @@ const Inverse = (() => {
     reptNode, reptEnclose, reptDisc, reptMono, reptForm, reptHead, opRept
   } = InvOps;
   const { PATTERNS, sqAA, hexRGB, patternColor, POW_EPS, prefixStopLB, powStopSet, addStopSet, addStopLB, opFeatures } = InvPatterns;
-  const { perReduce, sectorSpec, sectorRange, sectorShare, entireOp, halfCover } = InvPatterns;
+  const { perReduce, sectorSpec, sectorRange, sectorMember, SEC_N_MAX, entireOp, halfCover } = InvPatterns;
 
   // =====================================================================================================
   // 3. Plans (SPEC 3.4) and the program key (4.4)
@@ -1561,7 +1561,7 @@ const Inverse = (() => {
       // the leaf is unresolved and covers nothing (the GLSL invLeaf's rule)
       let unres = false;
       if (Lf.rdel != null && reptLeafUnres(sv, Lf.rdel / (Math.sqrt(Math.abs(J[0] * J[3] - J[1] * J[2])) * pix))) { unres = true; cv = 0; rst.unres++; }
-      const lf = { z, J, JL: Lf.JL || null, lvl: lv, lg: lgi, lam, dX, dY, dLX, dLY, s: sv, cv, cov: cv > 0, D: 0, own: sectorShare(prep, lv), fp: crit ? 0 : Math.hypot(dX.re, dX.im) + Math.hypot(dY.re, dY.im), crit, anc: an, path: Lf.path || '' };
+      const lf = { z, J, JL: Lf.JL || null, lvl: lv, lg: lgi, lam, dX, dY, dLX, dLY, s: sv, cv, cov: cv > 0, D: 0, own: prep.secRoot >= 0 ? Lf.own : 1, fp: crit ? 0 : Math.hypot(dX.re, dX.im) + Math.hypot(dY.re, dY.im), crit, anc: an, path: Lf.path || '' };
       if (unres) lf.unres = true;
       if (cv >= 1) nFull++;
       lf.D = sheetKey(prep, z, lam);
@@ -1581,6 +1581,8 @@ const Inverse = (() => {
       const jf = J.every(Number.isFinite);
       const lv = mem.lvl === Infinity ? Infinity : jf ? mem.lvl / (sc * pix) : (mem.lvl > 0 ? 1e30 : mem.lvl < 0 ? -1e30 : 0);
       if (!(lv >= -ramp) && j !== prep.secRoot) return null;
+      // (the root's member of a copy of a root's sector, InvPatterns.sectorMember: its point, d and share of its layer)
+      const sm = j === prep.secRoot ? sectorMember(plan.ops[j].p, Lf.u, mem, jf ? sc * pix : 0, lv) : null;
       let lg = Lf.lg;
       if (lv < Lf.lvl && mem.lg) {
         const gx = J[0] * mem.lg.re + J[2] * mem.lg.im, gy = J[1] * mem.lg.re + J[3] * mem.lg.im, gl = Math.hypot(gx, gy) || 1;
@@ -1588,10 +1590,10 @@ const Inverse = (() => {
       }
       let J2;
       if (mem.anti) J2 = [J[0], J[1], -J[2], -J[3]];
-      else { const d = mem.d; J2 = [d.re * J[0] - d.im * J[2], d.re * J[1] - d.im * J[3], d.im * J[0] + d.re * J[2], d.im * J[1] + d.re * J[3]]; }
+      else { const d = sm ? sm.d : mem.d; J2 = [d.re * J[0] - d.im * J[2], d.re * J[1] - d.im * J[3], d.im * J[0] + d.re * J[2], d.im * J[1] + d.re * J[3]]; }
       let JL = null;
       if (mem.dlam) { const d = mem.dlam; JL = [d.re * J[0] - d.im * J[2], d.re * J[1] - d.im * J[3], d.im * J[0] + d.re * J[2], d.im * J[1] + d.re * J[3]]; }
-      return { u: mem.u, J: J2, JL, lvl: Math.min(Lf.lvl, lv), lg, lam: mem.lam || null, anc: anc && j === anc.op && mem.anc ? mem.anc : (Lf.anc || null), path: paths && tag ? (Lf.path ? Lf.path + ' ' : '') + tag : Lf.path };
+      return { u: sm ? sm.u : mem.u, J: J2, JL, lvl: Math.min(Lf.lvl, lv), lg, own: sm ? sm.own : Lf.own, lam: mem.lam || null, anc: anc && j === anc.op && mem.anc ? mem.anc : (Lf.anc || null), path: paths && tag ? (Lf.path ? Lf.path + ' ' : '') + tag : Lf.path };
     };
     // REPT (the plan's only op): the depth-first search of the chains of backward roots (InvOps' REPT section; the GLSL
     // walker's REPT loop is the same). At each node the certified roots in the solver's order; a child at r copies from
@@ -2255,7 +2257,7 @@ const Inverse = (() => {
     LEAF_CAP, WIN_MAX, MIN_WIN, IPOW_MAX, OPS_MAX, REV_MEMBERS, POLY_MAX, M_MAX, RAMP, LAM_CUT, PATTERNS, HOM_EXACT, IMAGEBOX_CAP,
     REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH, REPT_CF_TAYLOR, REPT_RIM,
     stepOps, chainOpts, rangeOpts, REPT_RANGE, affOf, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, sheetKey, front, dTie, TIE_D, tieBand, keepBand, orbit, keySing, keyPeriod, keyClasses, KEY_SAME, keyW, perReduce, affStopLB, mobStopLB, POW_EPS, opFeatures, singular, singularAfter, accumulation, polyHom, imageBox, entireOp, renderCPU, rationalForm, frontByStep: byStep, order, zoomCert, paneReach, setCertOn,
-    shapePx, patternColor, Kof, Kraw, Bof, stopBand, homExact, refsOf, homOps, homBuilt, shapeAnchor, fwdOps, singleRootW, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns, newtRimApply, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, newtBackK, newtGridK, newtSeedCounts,
+    shapePx, patternColor, Kof, Kraw, Bof, stopBand, SEC_N_MAX, homExact, refsOf, homOps, homBuilt, shapeAnchor, fwdOps, singleRootW, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns, newtRimApply, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, newtBackK, newtGridK, newtSeedCounts,
     // internals for the node tests (and the GLSL parity tests of P2): the cancellation-free family bases, the disc
     // enclosures of imageBox
     _trig: { asin: asinS, acos: acosS, asinh: asinhS, atan: atanS, atanh: atanhS },

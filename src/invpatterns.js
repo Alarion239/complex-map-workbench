@@ -300,11 +300,14 @@ const InvPatterns = (() => {
     const r = pre.findIndex((x) => x.kind === 'ROOTPOW');
     if (!F || F.type !== 'add' || r < 0 || pre.some((x, i) => i !== r && !affOf(x))) return null;
     const P = pre[r].p, s = P.s.re, n = Math.round(1 / s);
-    if (P.s.im !== 0 || !(n >= 2) || Math.abs(n * s - 1) > ROOT_S_TOL) return null;
+    if (P.s.im !== 0 || !(n >= 2 && n <= SEC_N_MAX) || Math.abs(n * s - 1) > ROOT_S_TOL) return null;
     const A2 = affCompose(pre.slice(r + 1), affOf);
     if (isZero(A2.a)) return null;
     const al = CX.inv(A2.a), dy = mul(al, F.p);
-    for (let k = 0; k < n; k++) if (alongStep(C(Math.cos(s * P.lo + 2 * PI * k / n), Math.sin(s * P.lo + 2 * PI * k / n)), dy)) return null;
+    for (let k = 0; k < n; k++) {
+      const an = s * P.lo + 2 * PI * k / n;
+      if (alongStep(C(Math.cos(an), Math.sin(an)), dy)) return null;
+    }
     return { kind: 'sector', root: r, al, be: scale(mul(al, A2.b), -1) };
   }
   // sectorRange(sp, base, p, ms) (the GPU's ixRangeAdd, range kind 4): every copy walks the whole member line u_m = base +
@@ -316,11 +319,35 @@ const InvPatterns = (() => {
     const ma = Math.round(-(y0.re * dy.re + y0.im * dy.im) / (dya * dya));
     return { lo: -Infinity, hi: Infinity, ms: Number.isFinite(ma) ? ma : ms };
   }
-  // sectorShare(prep, lv) (the GPU's ixOwn): a leaf's share of its layer for this copy of a root's sector (prep.secRoot,
-  // the root's op): its branch level lv in px, which the walk keeps below the ramp for that op, as a coverage
-  // clamp(lv + 1/2) (the copies' levels of one point are opposite, so their shares sum to 1 across a seam); 1 for any
-  // other plan. The layer itself covers by the shape alone (Inverse.enumerate's leaf)
-  const sectorShare = (prep, lv) => (prep.secRoot >= 0 ? Math.min(1, Math.max(0, lv + 0.5)) : 1);
+  // sectorShare(a, p, k) (the GPU's ixSecShare): a leaf's share of its layer for this copy of a root's sector (the
+  // root's op, Inverse.prepare's secRoot; the walk keeps its members below the ramp). p: the ROOTPOW's params, s = 1/n
+  // and the branch's window (lo, hi) of width W; a: the member's place in it, Im L - lo; k: px per unit of a (|s| |u| over
+  // the pixel's footprint). The n copies' windows tile Im L's period n W; each copy's coverage is clamp(lv_d + 1/2),
+  // lv_d = (W/2 - |a - W/2 - d W|) k its level (a's offset from window d's middle reduced modulo n W), and its share is
+  // its own coverage over the n coverages' sum: they sum to 1 at every point, also within a pixel of the apex y = 0,
+  // where every level tends to 0. The layer itself covers by the shape alone (Inverse.enumerate's leaf)
+  // (the most copies sectorShare sums: the GPU's loop bound; sectorSpec refuses a root of more)
+  const SEC_N_MAX = 16;
+  function sectorShare(a, p, k) {
+    const n = Math.round(1 / Math.abs(p.s.re)), W = p.hi - p.lo;
+    let own = 0, sum = 0;
+    for (let d = 0; d < n; d++) {
+      let c = a - W / 2 - d * W;
+      c -= n * W * Math.round(c / (n * W));
+      const cv = Math.min(1, Math.max(0, (W / 2 - Math.abs(c)) * k + 0.5));
+      if (d === 0) own = cv;
+      sum += cv;
+    }
+    return own / sum;
+  }
+  // sectorMember(p, w, mem, px, lv) (Inverse.enumerate's apply; the GPU's ROOTPOW member under IX_SEC): the member mem of
+  // the root's op (params p, input w) in a copy of a root's sector: its point u = w^n by integer powers (exp(L) whatever
+  // its branch, so that every copy's walk has the same points to the bit), d = du/dw, and own, its share of its layer
+  // (sectorShare, |s| |w| / px px per unit of Im L; px 0, past a critical value: by the sign of its level lv)
+  function sectorMember(p, w, mem, px, lv) {
+    const u = CX.ipow(w, Math.round(p.beta.re));
+    return { u, d: mul(mem.dlam, u), own: px ? sectorShare(mem.lam.im - p.lo, p, Math.abs(p.s.re) * abs(w) / px) : +(lv > 0) };
+  }
   // opFeatures(ops, isAdd): an inverse program's compile-time features (GLChain.buildInverse's defines): lam, Lambda = log z
   // can reach a leaf (op 0 is LOG or ROOTPOW); mob, the Mobius-prefix centre and stop can apply (an additive family, isAdd,
   // behind AFF / MOB ops with at least one MOB); pow, the power prefix's stop can (one behind AFF / MOB ops and one IPOW
@@ -369,7 +396,7 @@ const InvPatterns = (() => {
   }
 
   return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, prefixStopLB, powStopSet, PER_EPS, addStopSet, addStopLB, opFeatures, perReduce,
-    sectorSpec, sectorRange, sectorShare, entireOp, halfCover };
+    sectorSpec, sectorRange, sectorShare, sectorMember, SEC_N_MAX, entireOp, halfCover };
 })();
 import { CX } from './cx.js';
 import { GLR } from './gl.js';

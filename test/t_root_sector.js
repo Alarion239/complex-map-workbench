@@ -9,7 +9,9 @@
 //   affine one after it with a = 0;
 // - the shares: every copy walks the whole member line (sectorRange: no end), and at opacity 1 and 0.85 the copies' shares
 //   of the composite (each layer by sectorShare, renderCPU's sum) add up to the single walk's alpha (every share 1) within
-//   1/255, all n copies of the root (once per root and step);
+//   1/255, all n copies of the root (once per root and step); at the pane about 0, also at pixels within 1 px of the
+//   image of the apex y = 0 (z = 0; not on it, where z = 0 has no member), where every copy's level tends to 0 (each
+//   copy's share is its coverage over the n copies' sum, sectorShare);
 // - the stop: at opacity 1 and 0.85 the walk's K front entries are truth mode's (a window of +-M members, no range, budget
 //   or stop), each z within 1e-9 of it;
 // - the count: the walk's leaves at most the bound B_px = sum over bases of max(2 sqrt(rs^2 - d^2) / |dy| + 1, 2 K + 5) + 2,
@@ -138,7 +140,23 @@ for (const cs of CASES) for (const t of [0.05, 0.5, 1]) for (const [cx, cy, sc] 
   if (wp) for (const r of [0.4, 1.5, 2.5, 6]) for (const an of [0.3, 2.1, 4.4]) {
     pxs.push(C(wp.re + r * pix * Math.cos(an), wp.im + r * pix * Math.sin(an)));
   }
-  const fault = { range: null, stop: null, count: null, trunc: null, paper: null };
+  const fault = { range: null, apex: null, stop: null, count: null, trunc: null, paper: null };
+  // (the apex y = 0, the image of z = 0, where every copy's level tends to 0: pixels within 1 px of its image, not on it,
+  // where the root has no preimage, z = 0 its branch point)
+  if (shareAll) {
+    const vA = plan.ops[j].fwd(scale(CX.div(sp.be, sp.al), -1)), wA = fin(vA) ? after.reduce((u, o) => o.fwd(u), vA) : null;
+    const inWin = (w) => fin(w) && w.re > win.x0 && w.re < win.x1 && w.im > win.y0 && w.im < win.y1;
+    if (inWin(wA)) for (const r of [0.05, 0.15, 0.4, 0.7, 1]) for (const an of [0, 1.3, 2.6, 3.9, 5.2]) {
+      const w = C(wA.re + r * pix * Math.cos(an), wA.im + r * pix * Math.sin(an));
+      for (const alpha of [1, 0.85]) {
+        const o = { K: Inverse.Kraw(alpha), B: Inverse.Bof(alpha), all: true, alpha, leaves: false };
+        const sum = copies.reduce((acc, c) => acc + shareAlpha(Inverse.enumerate(c.plan, c.P, w, pix, o), alpha, true), 0);
+        const one = shareAlpha(Inverse.enumerate(plan, P, w, pix, o), alpha, false);
+        if (!fault.apex && !(Math.abs(sum - one) <= 1 / 255)) fault.apex = { w, r, alpha, sum, one };
+      }
+    }
+    else fault.apex = { off: 'the apex image is outside the pane', wA };
+  }
   for (const w of pxs) {
     const v = toV(w), inDisc = !!wp && dist(w, wp) < DISC * pix;
     if (!fin(v)) continue;
@@ -169,6 +187,7 @@ for (const cs of CASES) for (const t of [0.05, 0.5, 1]) for (const [cx, cy, sc] 
   }
   const shares = `the ${cs.n} copies' shares add up to the single walk's alpha at opacity 1 and 0.85`;
   if (shareAll) check(`${tag}: ${shares}`, !fault.range, fault.range);
+  if (shareAll && sc === 60) check(`${tag}: within 1 px of the apex image, ${shares}`, !fault.apex, fault.apex);
   check(`${tag}: the stop's K front entries are truth mode's at opacity 1 and 0.85`, !fault.stop, fault.stop);
   check(`${tag}: no walk truncated outside the log pole's disc`, !fault.trunc, fault.trunc);
   check(`${tag}: every walk within its count bound`, !fault.count, fault.count);

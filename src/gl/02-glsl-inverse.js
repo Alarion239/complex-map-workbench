@@ -1038,11 +1038,11 @@ float invLeaf(Lf L, out bool cov) {
   }
 #endif
 #if IX_SEC
-  // (a copy of a root's sector: the layer covers by the shape alone, the copy's share of it by the root's level, ixOwn)
+  // (a copy of a root's sector: the layer covers by the shape alone, the copy's share of it ixOwn, set by the root's
+  // member)
   // (cut: a leaf whose colour the cut-in reads inside its cut, uCutIn; a copy's leaf with a share of its layer)
   bool sec = uIxSecOp >= 0, bound = !sec && L.lvl < 1e30 && (L.lg.x != 0.0 || L.lg.y != 0.0);
   bool cut = bound || (sec && L.lvl > -0.5 && L.lvl < 1e30 && (L.lg.x != 0.0 || L.lg.y != 0.0));
-  ixOwn = sec ? clamp(L.lvl + 0.5, 0.0, 1.0) : 1.0;
 #else
   bool sec = false, bound = L.lvl < 1e30 && (L.lg.x != 0.0 || L.lg.y != 0.0);
   bool cut = bound;
