@@ -13,7 +13,9 @@
 //   Everywhere. The pane is coloured from the SphereMeshes' points' colours of w₁, the frame still pending; on release
 //   the carried colour takes its place with no frame where it drew nothing, in the stand-in's colours. With the carried
 //   colour's own programs alone held at rest (a renderer that links in the background), the stand-in stays until they
-//   link, the pane in colour in every frame, and hands over in its colours. About a zero and
+//   link, the pane in colour in every frame, and hands over in its colours; so too under the Cauchy style with its
+//   variants alone held (z + e^z, a disc, colour plane z, w₁ at rest), and past a cut (√z, then
+//   z + 0.2 conj(z)) once the other links land before the carried ones. About a zero and
 //   a pole of the colour (w₁ = z − 1, then w₁ + 0.2 conj(w₁); w₁ = 1/(z − 1), then 1/w₁ + 0.2 conj(1/w₁): w₂ = 0),
 //   every point of rings held within 16 levels of the carried colour once linked. With the CPU six times slower, the
 //   carried job rests until its work fits its budget, then finishes, and the rings are in colour. A carried job that
@@ -244,6 +246,9 @@ const carriedDraws = ['drawPreMapped', 'drawRegion'];
 const carriedVerdictAt = (hue) => `(f) => (f.hue < ${hue} || (f.calls && !f.drew) ? 'blank'`
   + " : !f.calls ? 'none' : f.pending ? 'stand-in' : 'gpu')";
 const carriedVerdict = carriedVerdictAt(0.6);
+// (a frame judged by the pane alone, for a row whose held programs the warm-up's draw into a frame no pane shows
+// (svWarmCarry) waits on too: that draw returns false while the pane is in colour)
+const carriedPaneVerdict = (hue) => `(f) => (f.hue < ${hue} ? 'blank' : !f.calls ? 'none' : f.pending ? 'stand-in' : 'gpu')`;
 const carriedAfter = await releaseFrames(carriedDraws, carriedVerdict, true);
 info.carriedAfter = carriedAfter.list ? carriedAfter.runs : null;
 ok('the carried colour past colour plane w₁, after the release: no frame where it drew nothing', short4 || (!!carriedAfter.list && carriedAfter.list.includes('gpu') && !carriedAfter.list.includes('blank')), info.carriedAfter);
@@ -254,6 +259,7 @@ ok('the carried colour past colour plane w₁, once linked: the stand-in had its
 // the same frame at rest with the carried colour's own programs alone held (a renderer that links in the background:
 // the area programs, whose wait the SphereMesh stand-in is drawn by, can land before the carried mesh's): the stand-in
 // stays until the carried mesh can draw, so no frame shows the pane out of colour, under that hold or after its release
+// (each frame judged by the pane alone: carriedPaneVerdict)
 const CARRIED_PROGS = ['regionK', 'regionKC', 'regionKCN', 'regionKN', 'regionKS', 'regionKSclip', 'regionKSm', 'regionKSCpt',
   'regionKSCptm', 'regionKSCclippt', 'fillPts'];
 const carriedHeld = JSON.stringify(CARRIED_PROGS.flatMap((n) => [n, n + 'P', n + 'Z', n + 'PZ', n.replace(/m$/, 'Pm')]));
@@ -266,16 +272,54 @@ await ev(`(GLR.holdLinks(true, ${carriedHeld}), 1)`);
 const Ph = await K.paneOf(), ptsH = K.grid(Ph, 16, 10);
 const ownStand = await settled({ only: true, max: 20000, until: `(() => { const q = ${K.pxIn(ptsH)}.px.filter(Boolean).map((p) => p[4]); return q.filter((p) => Math.max(p[0], p[1], p[2]) - Math.min(p[0], p[1], p[2]) > 40).length > 0.6 * q.length; })()` });
 const ownPx = (await K.lpx(ptsH)).px;
-const ownHeld = await releaseFrames(carriedDraws, carriedVerdict, true, '0', 2000);
+const ownHeld = await releaseFrames(carriedDraws, carriedPaneVerdict(0.6), true, '0', 2000);
 info.carriedOwnHeld = { onW2: onW2h, stand: ownStand, pending: await ev('GLR.frameStatus().pending'), runs: ownHeld.list ? ownHeld.runs : null };
 ok('the carried colour at rest, its own programs alone held: the pane is in colour (the stand-in), the frame pending', onW2h.ok && ownStand.ok && info.carriedOwnHeld.pending === true, info.carriedOwnHeld);
 ok('the carried colour at rest, its own programs alone held: no frame where the pane is out of colour', !!ownHeld.list && !ownHeld.list.includes('blank'), info.carriedOwnHeld.runs);
-const ownAfter = await releaseFrames(carriedDraws, carriedVerdict, true);
+const ownAfter = await releaseFrames(carriedDraws, carriedPaneVerdict(0.6), true);
 info.carriedOwnAfter = ownAfter.list ? ownAfter.runs : null;
 ok('the carried colour at rest, after its own programs\' release: no frame where it drew nothing', !!ownAfter.list && ownAfter.list.includes('gpu') && !ownAfter.list.includes('blank'), info.carriedOwnAfter);
 const ownLinked = await settled({ max: 20000 });
 info.carriedOwnMatch = K.tally(ownPx, (await K.lpx(ptsH)).px, { tol: 24, skip: (k) => !ownPx[k] || K.bare(ownPx[k][4]) });
 ok('the carried colour at rest, once its own programs linked: the stand-in had its colours (at least 90 % of the points within 24 levels)', ownLinked.ok && info.carriedOwnMatch.n >= 96 && info.carriedOwnMatch.wrong <= 0.1 * info.carriedOwnMatch.n, info.carriedOwnMatch);
+// the same frame at rest under the Cauchy style (z + e^z, no inverse plan, a disc on z, colour plane z, w₁ at rest
+// from the carried meshes), its Cauchy variants alone held (Z: the carried programs as carryPrep names them for
+// the style, the plain ones linked): the stand-in stays until the variants the frame draws with can draw, so no frame
+// shows the pane out of colour, under that hold or after its release (about a quarter of the pane in colour once
+// linked, the held stand-in's alike: half that the least a frame may show). A frame is judged by the pane alone
+// (carriedPaneVerdict)
+const CAUCHY_HELD = JSON.stringify(CARRIED_PROGS.filter((n) => n !== 'fillPts' && !/m$/.test(n)).flatMap((n) => [n + 'Z', n + 'PZ']));
+const nsc2 = 'lsz' + Date.now();
+await seed(nsc2, { steps: [{ type: 'custom', params: { expr: 'z+\\exp(z)', cut: 180 } }], shapes: [{ kind: 'disc', c: [0, 0], r: 1.5, id: 's1' }], dc: 'cauchy', sv: { at: 0, T: 0, scope: 'all', surf: 'plane' } });
+await go(`${base}/test.html?ns=${nsc2}&glhold`);
+await settled({ max: 20000, panes: false, until: loaded });
+await ev(`(GLR.holdLinks(true, ${CAUCHY_HELD}), __cmwSelect('s1'), __cmwSteps({ T: 0, go: 1, now: true }), 1)`);
+const onW2k = await settled({ only: true, max: 30000, until: `(() => { const s = __cmwSteps(); return s.stage === 1 && s.T === 0 && !!__cmwCauchyCarry(); })()` });
+const Pk = await K.paneOf(), ptsK = K.grid(Pk, 16, 10);
+const czStand = await settled({ only: true, max: 20000, until: `(() => { const q = ${K.pxIn(ptsK)}.px.filter(Boolean).map((p) => p[4]); return q.filter((p) => Math.max(p[0], p[1], p[2]) - Math.min(p[0], p[1], p[2]) > 40).length > 0.12 * q.length; })()` });
+const czHeld = await releaseFrames(carriedDraws, carriedPaneVerdict(0.12), true, '0', 2000);
+info.carriedCauchyHeld = { onW2: onW2k, stand: czStand, pending: await ev('GLR.frameStatus().pending'), rest: await ev('__cmwSteps().rest'), runs: czHeld.list ? czHeld.runs : null };
+ok('the carried colour at rest under the Cauchy style, its Cauchy variants alone held: the pane is in colour (the stand-in), the frame pending', onW2k.ok && czStand.ok && info.carriedCauchyHeld.pending === true, info.carriedCauchyHeld);
+ok('the carried colour at rest under the Cauchy style, its Cauchy variants alone held: no frame where the pane is out of colour', !!czHeld.list && !czHeld.list.includes('blank'), info.carriedCauchyHeld.runs);
+const czAfter = await releaseFrames(carriedDraws, carriedPaneVerdict(0.12), true);
+info.carriedCauchyAfter = czAfter.list ? czAfter.runs : null;
+ok('the carried colour at rest under the Cauchy style, after the release: no frame where it drew nothing', !!czAfter.list && czAfter.list.includes('gpu') && !czAfter.list.includes('blank'), info.carriedCauchyAfter);
+// the same scene again, its Cauchy variants held and the stand-in up past SM_LINKING_MS, then the plain style, whose
+// programs have linked: the frame at rest draws the live carried meshes, and once it has, never the stand-in again nor
+// a frame out of colour (a frame at rest that redraws nothing is 'none'; why: the SphereMeshes' reasons, for the record)
+const nsc3 = 'lsp' + Date.now();
+await seed(nsc3, { steps: [{ type: 'custom', params: { expr: 'z+\\exp(z)', cut: 180 } }], shapes: [{ kind: 'disc', c: [0, 0], r: 1.5, id: 's1' }], dc: 'cauchy', sv: { at: 0, T: 0, scope: 'all', surf: 'plane' } });
+await go(`${base}/test.html?ns=${nsc3}&glhold`);
+await settled({ max: 20000, panes: false, until: loaded });
+await ev(`(GLR.holdLinks(true, ${CAUCHY_HELD}), __cmwSelect('s1'), __cmwSteps({ T: 0, go: 1, now: true }), 1)`);
+const onW2p = await settled({ only: true, max: 30000, until: `(() => { const s = __cmwSteps(); return s.stage === 1 && s.T === 0 && !!__cmwCauchyCarry(); })()` });
+const Pp = await K.paneOf(), ptsP = K.grid(Pp, 16, 10);
+const pStand = await settled({ only: true, max: 20000, until: `(() => { const q = ${K.pxIn(ptsP)}.px.filter(Boolean).map((p) => p[4]); return q.filter((p) => Math.max(p[0], p[1], p[2]) - Math.min(p[0], p[1], p[2]) > 40).length > 0.12 * q.length; })()` });
+const czPlain = await releaseFrames(carriedDraws, carriedPaneVerdict(0.12), true, "__cmwSet('dc', 'enhanced')", 3000);
+const czPlainLive = czPlain.list ? czPlain.list.slice(Math.max(0, czPlain.list.indexOf('gpu'))) : [];
+info.carriedCauchyToPlain = { onW2: onW2p, stand: pStand, runs: czPlain.list ? czPlain.runs : null, dc: await ev('__cmwState().dc'), rest: await ev('__cmwSteps().rest'), why: await ev('__cmwSphere().entries.map((e) => e.why)') };
+ok('the carried colour at rest, its Cauchy variants held, then the plain style: the live carried meshes draw, not the stand-in', onW2p.ok && pStand.ok && !!czPlain.list && czPlain.list.includes('gpu') && !czPlainLive.some((x) => x === 'stand-in' || x === 'blank'), info.carriedCauchyToPlain);
+await ev('GLR.holdLinks(false), 1');
 // the same with a cut in the chain (the square root, its cut at 180 degrees, then z + 0.2 conj(z): no inverse plan), the
 // links held: the frame at rest draws the plain carried programs (no cut kind at rest) and the polar ring, so the
 // stand-in (the plain ring's too) stays until those link. The image is a half-plane: about half the pane in colour
@@ -290,6 +334,11 @@ const cutStand = await settled({ only: true, max: 20000, until: `(() => { const 
 info.carriedCutHeld = { onW2: onW2c, stand: cutStand, pending: await ev('GLR.frameStatus().pending') };
 ok('the carried colour at rest past a cut, its links held: the pane is in colour (the stand-in), the frame pending', onW2c.ok && cutStand.ok && info.carriedCutHeld.pending === true, info.carriedCutHeld);
 const cutPx = (await K.lpx(ptsC)).px;
+// (first the links but the carried programs' land, as a renderer that links in the background may land them: the area
+// and cache programs; the stand-in stays while the carried programs still link)
+const cutStaged = await releaseFrames(carriedDraws, carriedPaneVerdict(0.25), true, `GLR.holdLinks(true, ${carriedHeld})`, 2000);
+info.carriedCutStaged = { runs: cutStaged.list ? cutStaged.runs : null, pending: await ev('GLR.frameStatus().pending') };
+ok('the carried colour at rest past a cut, the other links landed and the carried ones held: no frame where the pane is out of colour, the frame pending', !!cutStaged.list && !cutStaged.list.includes('blank') && info.carriedCutStaged.pending === true, info.carriedCutStaged);
 const cutAfter = await releaseFrames(carriedDraws, carriedVerdictAt(0.25), true);
 info.carriedCutAfter = cutAfter.list ? cutAfter.runs : null;
 ok('the carried colour at rest past a cut, after the release: no frame where it drew nothing', !!cutAfter.list && cutAfter.list.includes('gpu') && !cutAfter.list.includes('blank'), info.carriedCutAfter);
