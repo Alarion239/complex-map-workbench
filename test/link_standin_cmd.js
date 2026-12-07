@@ -352,9 +352,9 @@ ok('the carried colour at rest past a cut, once linked: the stand-in had its col
 // vertices' points of w₁ and the linked program from each fragment's own, up to 9 levels apart on these rings (at 4, 8
 // and 12 px alike); interpolating (ln |w₁|, arg w₁) across the zero or the pole puts them over 100 levels apart. The
 // zero's scene again with its points job resting 150 ms after each slice (?glpace), so the finer meshes are published
-// while the coarse ones' jobs run. Then the zero's scene with the CPU six times slower from the page's start (CDP's throttling), as a driver compiling on
-// every core makes it: while the job's work does not fit its budget, the job rests; the row holds that it finishes and
-// that the rings are in colour
+// while the coarse ones' jobs run. Then the zero's scene with the CPU six times slower from the page's start (CDP's
+// throttling), as a driver compiling on every core makes it: while the job's work does not fit its budget, the job
+// rests; the row holds that it finishes and that the rings are in colour
 const WAYS = { zero: ['z-1', 'z+0.2\\overline{z}'], pole: ['\\frac{1}{z-1}', '\\frac{1}{z}+\\frac{0.2}{\\overline{z}}'] };
 for (const [name, scene, slow, pace] of [['zero', 'zero', 1], ['pole', 'pole', 1], ['zero (its points job paced)', 'zero', 1, 150], ['slow', 'zero', 6]]) {
   const nsw = 'lsw' + name.replace(/\W/g, '') + Date.now(), [e1, e2] = WAYS[scene];

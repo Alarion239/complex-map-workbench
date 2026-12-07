@@ -94,7 +94,8 @@
   /** @type {any} */ (window).__cmwCarryStandIn = (n = 9) => { const j = standInJob, g = j && j.H ? j.grid : null; if (!g) return null; const out = []; for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const i = 2 * (Math.round(b * (g.ny - 1) / (n - 1)) * g.nx + Math.round(a * (g.nx - 1) / (n - 1))); out.push({ fx: Math.round(a * (g.nx - 1) / (n - 1)) / (g.nx - 1), fy: Math.round(b * (g.ny - 1) / (n - 1)) / (g.ny - 1), w: [g.w[i], g.w[i + 1]], q: [g.q[i], g.q[i + 1]] }); } return { box: j.land, nx: g.nx, nodes: out }; };   // (tests) the finest level done of a carried Landscape's stand-in, n x n of its nodes: the box's fractions, the value w and the place q
   // the carried colour's stand-in past T > 0 (carriedW): its latest mesh's job, the corners done of all, its evaluations,
   // CPU ms, slices, rests, the work as last costed (ms), why it stopped (null while it runs), whether it is dead (what
-  // it was for is gone) and pos (carriedPos's last: {n, ms}); null when none
+  // it was for is gone), pos (carriedPos's last: {n, ms}), lost (the jobs that stopped unfinished, carriedLost) and
+  // ready (how many meshes have their points computed); null when none
   /** @type {any} */ (window).__cmwCarried = () => { const j = carriedJob; return j ? { k: j.k, of: j.w.length / 3, n: j.n, ms: +j.ms.toFixed(1), slices: j.slices, rests: j.rests, need: +j.need.toFixed(1), end: j.end, dead: j.dead, pos: carriedPosLast, lost: carriedLost, ready: [...sm.entries.values()].filter((e) => e.carryW && e.carryW.w).length } : null; };
   window.__cmwPaths = () => {
     const views = [], out = [];

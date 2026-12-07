@@ -229,7 +229,11 @@
     e.carryW = { key, w: null, T, preZ, map };
     const nj = carriedJob = { key, e, preZ, F: cpuMap(toT), w: new Float32Array(3 * n3), seen: new Map(), tri: [null, null, null], k: 0, n: 0, ms: 0, slices: 0, firstSlice: 0, maxSlice: 0, end: null, dead: false,
       t0: performance.now(), rests: 0, rest: 0, need: 0,
-      check: () => (sm.entries.get(e.key) !== e ? (carriedLost++, 'dead') : mapKeyOf(toT) !== mapKey ? 'dead' : GLR.linked(['regionPK'], map) ? 'linked' : null), slice: (t0) => carriedSlice(nj, t0) };
+      check: () => {
+        if (sm.entries.get(e.key) !== e) { carriedLost++; return 'dead'; }
+        return mapKeyOf(toT) !== mapKey ? 'dead' : GLR.linked(['regionPK'], map) ? 'linked' : null;
+      },
+      slice: (t0) => carriedSlice(nj, t0) };
     e.carryW.job = nj;
     standInRun(nj);
     return false;
