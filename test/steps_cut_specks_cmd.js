@@ -20,10 +20,7 @@ const names = exampleNames();
 // (u of the glide frame, as steps_cut_read's: at u = 1/2 the logarithm's copies k and k + 2 lie alike; ZOOM: the zoom of the
 // second view; the cut's image: the point of the plane the view is zoomed about, the image of the source cut's upper lip)
 const GLIDE_U = 0.4, ZOOM = 4, SPECK_LEVELS = 12, SMOOTH_LEVELS = 14, CONTROL_MIN = 100;
-// (SPECK_MAX_PHONE: the one pixel the logarithm's phone view keeps at ×1, (106, 319): the copy's strip puts no fragment there
-// and the copy's meshes yield it, so it shows a farther sheet. The allowance is for that view alone, until #3266 sets it to 0;
-// the other views allow none)
-const SPECK_MAX = 0, SPECK_MAX_PHONE = 1;
+const SPECK_MAX = 0;
 const SCENES = [
   { name: 'Logarithm of an annulus', example: 'Logarithm of an annulus', cut: 180, phone: true },
   { name: 'Square root and its sheets', example: 'Square root and its sheets', cut: 180, phone: false },
@@ -108,8 +105,7 @@ for (const [vp, vw, vh, touch] of VIEWS) {
       const tag = `${c.name} ×${z} (${vp})`, r = await count(c, tag, z, 1);
       if (!r) continue;
       info[tag] = r;
-      const max = vp === 'phone' && z === 1 ? SPECK_MAX_PHONE : SPECK_MAX;
-      ok(`${tag}: the carried meshes' frame has at most ${max} specks (pixels more than ${SPECK_LEVELS} levels off the exact frame where it is smooth about them)`, r.path === 'mesh' && r.n <= max, r);
+      ok(`${tag}: the carried meshes' frame has at most ${SPECK_MAX} specks (pixels more than ${SPECK_LEVELS} levels off the exact frame where it is smooth about them)`, r.path === 'mesh' && r.n <= SPECK_MAX, r);
     }
   }
 }
