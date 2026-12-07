@@ -311,7 +311,7 @@
     else if (view === 'svPaths') body = await figPaths(Object.assign({}, o, { sv: A.svPathsFig() }), P, W, T);
     else if (view === 'phase') body = await figPhase(o, P, W, T);
     else if (view === 'land') body = await figLand(o, P, W, T);
-    if (!body) body = await figXY(o, P, W, T, view);
+    if (!body) body = await figPlane(o, P, W, T, view);
     if (!body || (o.alive && !o.alive())) return null;
     const autoCap = polish(using(lang, () => { const cp = A.capParts(); return displayF(captionFor(o, view, body), cp, view === 'land' && !!cp.sheets); }), lang);
     const shortCap = polish(using(lang, () => shortFor(view, body)), lang);

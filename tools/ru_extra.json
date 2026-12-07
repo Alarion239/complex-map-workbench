@@ -941,5 +941,7 @@
  "A d/dz step differentiates the chain so far: the critical points ±1 of z³ − 3z are the zeros of its derivative.": "Шаг d/dz дифференцирует цепочку до этого места. Критические точки ±1 функции z³ − 3z\u00a0— нули её производной.",
  "%{cap1} in the $%{lvar}$-plane, and the image of %{list} under %{map}.": "%{cap1} в~плоскости~$%{lvar}$, а также образ %{list} при отображении %{map}.",
  "%{cap1} in the $%{lvar}$-plane, and the images of %{list} under %{map}.": "%{cap1} в~плоскости~$%{lvar}$, а также образы %{list} при отображении %{map}.",
+ "No glide: the drawing programs of this chain could not be compiled. {where}": "Без перехода: программы отрисовки этой цепочки не удалось скомпилировать. {where}",
+ "No glide: the drawing programs of this chain could not be compiled. {play}": "Без перехода: программы отрисовки этой цепочки не удалось скомпилировать. {play}",
  "These words may print blank or in another font because the figure's font could not be loaded for them: {words}. Export again once the connection is back.": "Эти слова могут не напечататься или напечататься другим шрифтом, потому что для них не загрузился шрифт рисунка: {words}. Повторите экспорт, когда появится связь."
 }
