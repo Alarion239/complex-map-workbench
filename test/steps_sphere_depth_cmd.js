@@ -5,7 +5,10 @@
 // which the carried meshes draw, forced forward (__cmwForceForward(['__svGlide']): Everywhere the inverse pass draws it, by
 // the far cover of the whole plane through z², #2823):
 // - the frame's carried colour is drawn by the mesh path;
-// - the depth again is drawn by sphereDepth (GLR._depthAgain counts the passes each program drew), once linked;
+// - the depth again is drawn by sphereDepth (GLR._depthAgain counts the passes each program drew), once linked, in every
+//   frame drawn while the suite asks for its FRAMES (a frame the page asks for itself between them, as the idle warm-up's
+//   when its jobs' key changes, is a frame drawn too, and draws the pass the same way: the rows count the frames drawn);
+// - an extra frame asked between the suite's two (the extra leg): the rows count it as a frame drawn, with its pass;
 // - the frame is the frame with the depth again drawn by P, not a pixel more than SAME_TOL apart (both drawn as the
 //   view draws its frames, read once the view is quiet);
 // - control: left out, the frame differs from P's at at least SHOWN_MIN pixels, so the pass shapes this picture and the
@@ -32,32 +35,40 @@ await ev(`__cmwForceForward(['__svGlide']); __cmwSet('paths', false); __cmwSteps
 await settled({ max: 90000 });
 await ev(`GLR._depthAgain = { P: false, skip: false, depth: 0, colour: 0, skipped: 0 }; __cmwSteps({ x: ${X} }); 1`);
 await settled({ max: 90000 });
-// the frame at X with the depth again drawn as asked (P, skip), FRAMES frames drawn as the view draws a frame
+// the frame at X with the depth again drawn as asked (P, skip), FRAMES frames asked as the view draws a frame
 // (__cmwSteps({ x }) asks for one), the last read once the view is quiet: { tag, counts: the passes each program drew,
-// left out, in those frames }; the rows ask for exactly FRAMES, so a frame not drawn in the wait is a red row
+// left out, in the frames drawn meanwhile, drawn: their number }. Each frame drawn draws the pass once, so drawn is the
+// sum of the three counts; the rows ask that every frame drawn, at least FRAMES (a frame asked and not drawn is a red
+// row), drew it the way asked. extra: a frame asked between the suite's two (__cmwSteps({ fix: true }) redraws the pane
+// with nothing changed), as the page's own frames come
 const FRAMES = 2;
 const QUIET = '__cmwSteps().ready.ready && GLR.pendingLinks === 0';
+const DRAWN = 'GLR._depthAgain.depth + GLR._depthAgain.colour + GLR._depthAgain.skipped';
 const frame = async (tag, o) => {
   await ev(`Object.assign(GLR._depthAgain, { P: ${!!o.P}, skip: ${!!o.skip}, depth: 0, colour: 0, skipped: 0 }), 1`);
-  for (let n = 1; n <= FRAMES; n++) {
+  for (let n = 1, want = 1; n <= FRAMES; n++, want++) {
     await ev(`__cmwSteps({ x: ${X} }), 1`);
-    await settled({ max: 90000, until: `${QUIET} && GLR._depthAgain.depth + GLR._depthAgain.colour + GLR._depthAgain.skipped >= ${n}` });
+    await settled({ max: 90000, until: `${QUIET} && ${DRAWN} >= ${want}` });
+    if (o.extra && n === 1) { await ev('__cmwSteps({ fix: true }), 1'); want++; await settled({ max: 90000, until: `${QUIET} && ${DRAWN} >= ${want}` }); }
   }
   ok(`${tag}: the frame is read`, !!(await grab(tag)), null);
-  return { tag, counts: await ev('Object.assign({}, GLR._depthAgain)') };
+  const counts = await ev('Object.assign({}, GLR._depthAgain)');
+  return { tag, counts, drawn: counts.depth + counts.colour + counts.skipped };
 };
 // (the depth program links on its first use; the frames before it draw the pass with P)
 await settled({ max: 30000, until: `(__cmwTime(1), GLR._depthAgain.depth > 0)` });
 const g = info.globe = await ev('(({ carried, path, a, b, u }) => ({ carried, path, a, b, u }))(__cmwSvGlobe())');
 ok(`x = ${X}: the globe's frame draws the carried colour by the carried meshes`, g.carried && g.path === 'mesh', g);
 const dep = info.depth = await frame('dep', {});
-ok(`the depth again is drawn by the depth-only program sphereDepth, in each of ${FRAMES} frames`, dep.counts.depth === FRAMES && dep.counts.colour === 0, dep);
+ok(`the depth again is drawn by the depth-only program sphereDepth, in each frame drawn (at least ${FRAMES})`, dep.drawn >= FRAMES && dep.counts.depth === dep.drawn, dep);
+const ext = info.extra = await frame('ext', { extra: true });
+ok(`an extra frame asked between the two is drawn with sphereDepth too (${FRAMES + 1} frames at least)`, ext.drawn >= FRAMES + 1 && ext.counts.depth === ext.drawn, ext);
 const col = info.colourP = await frame('col', { P: true });
-ok(`(with P asked) the depth again is drawn by the colour program, in each of ${FRAMES} frames`, col.counts.colour === FRAMES && col.counts.depth === 0, col);
+ok(`(with P asked) the depth again is drawn by the colour program, in each frame drawn (at least ${FRAMES})`, col.drawn >= FRAMES && col.counts.colour === col.drawn, col);
 const same = info.same = await compare(dep.tag, col.tag);
 ok(`the frame with sphereDepth is the frame with P (at most ${SAME_TOL} apart in a channel)`, !!same && same.max <= SAME_TOL, same);
 const skip = info.skip = await frame('skip', { skip: true });
-ok(`(the control) the depth again is left out, in each of ${FRAMES} frames`, skip.counts.skipped === FRAMES && skip.counts.depth + skip.counts.colour === 0, skip);
+ok(`(the control) the depth again is left out, in each frame drawn (at least ${FRAMES})`, skip.drawn >= FRAMES && skip.counts.skipped === skip.drawn, skip);
 const shown = info.shown = await compare(skip.tag, col.tag);
 ok(`control: without the depth again the frame differs at at least ${SHOWN_MIN} pixels`, !!shown && shown.frac * shown.px >= SHOWN_MIN, shown);
 const cost = async (P) => {
