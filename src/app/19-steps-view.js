@@ -1059,12 +1059,8 @@
     }
     const no = paths.find((p) => p.path !== 'inverse');
     if (no) { why.r = no.reason; return null; }
-    // (Everywhere asks for the front one of all of H_t's points over w, and a region for every one of them in it. A
-    // homotopy inverted by Newton finds them all only when its step's own exact ops seed walks back from t = 1
-    // (InvOps.opNewt's back) or it finds every root (deg); without either it finds two, so that frame keeps the carried
-    // mesh in every scope, as the plane at rest does; but a step's glide that REV draws once its table is there keeps
-    // its inverse path, which waits for the table, glideRevServes)
-    if (u != null && paths.some(invUnseeded) && (list.includes(SV_ALL) || span || !glideRevServes(b - 1, b))) { why.r = `${list.includes(SV_ALL) ? 'Everywhere' : 'a region'} under a Newton inverse with neither seeds nor every root`; return null; }
+    // (a frame through a Newton op that misses points over w keeps the carried mesh, as the plane at rest does: glideMeshWhy)
+    if (u != null && glideMeshWhy(b, paths, list.includes(SV_ALL), span, why)) return null;
     return { list, paths };
   }
   // The steps view's colour opacity (the Opacity slider; read through regionLook, which the regions' mask passes keep

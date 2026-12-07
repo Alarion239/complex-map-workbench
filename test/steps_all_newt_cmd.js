@@ -66,7 +66,7 @@ const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on
 const BOTT = { type: 'bottcher', params: { c: '-1', N: 64 }, on: true };   // (Böttcher's φ_c at c = −1: no exact inverse, its homotopy's Newton op seeded, as DH's)
 const W2_DISC = { id: 'd2', kind: 'disc', c: [0.6, 0], r: 0.9, ci: 0, visible: true, stage: 2 };   // (a disc on w₂ across the no-value disc's edge)
 const GAMMA = { type: 'gamma', params: {}, on: true }, Z_DISC = { id: 'd0', kind: 'disc', c: [0.3, 0.2], r: 0.6, ci: 0, visible: true };   // (a disc on z)
-const REGION_END_MAX = 0.005;     // the share of the pane a region's All-at-once glide through Γ may differ, just short of w₂, from w₂ at rest (43.8 % where the inverse pass splattered it)
+const REGION_END_MAX = 0.005;     // the share of the pane a region's All-at-once glide through Γ may differ, just short of w₂, from w₂ at rest
 const P5 = POLY('1, 0, 0, 0, 1, 0'), P5B = POLY('1, 0, 0, 0, -2, 1');
 // [1 z, f] against [f]
 const SAME = [{ name: 'z⁵ + z', f: P5, s: 80 }, { name: 'inverse Joukowski', f: IJOUK, s: 80 }];
