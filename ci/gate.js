@@ -74,7 +74,6 @@ function steps(plan, o) {
   return o.only ? S.filter((s) => o.only.test(s.id)) : S;
 }
 
-// the GLSL tier by default: every chain on macOS; elsewhere the core tier, deep for the whole gate on Windows
 // lavapipe's environment for a launcher that reads only CMW_ANGLE and CMW_CHROME_ARGS (test/regress/perf/cdp.js, as the
 // glide ratchet's): the renderer kit's choice for this machine with CMW_ANGLE left out, its flags before the caller's
 function lavapipeEnv(env, resolveRenderer) {
@@ -82,6 +81,7 @@ function lavapipeEnv(env, resolveRenderer) {
   return Object.assign({ CMW_ANGLE: r.angle, CMW_CHROME_ARGS: [...r.args, env.CMW_CHROME_ARGS || ''].join(' ').trim() }, r.env);
 }
 
+// the GLSL tier by default: every chain on macOS; elsewhere the core tier, deep for the whole gate on Windows
 function glslTier(platform, full) {
   if (platform === 'darwin') return 'all';
   return platform === 'win32' && full ? 'deep' : 'core';
@@ -113,9 +113,10 @@ function main(argv) {
     perfArgs: (opt('--perf-args', '') || '').split(/\s+/).filter(Boolean), perfShards,
     glslTier: opt('--glsl', glslTier(process.platform, full)),
     lavapipe: process.platform === 'linux' && !!lavapipeIcd(fs, require('os').arch()),
-    lavapipeEnv: lavapipeEnv(process.env, resolveRenderer),
     only: opt('--only') ? new RegExp(opt('--only')) : null,
   };
+  // (lavapipe's environment: only where lavapipe is, for the steps that draw with it)
+  if (o.lavapipe) o.lavapipeEnv = lavapipeEnv(process.env, resolveRenderer);
   const S = steps(plan, o);
   console.log(`the gate on this machine: ${full ? 'the whole gate' : `tier ${plan.tier}`}, reference ${ref.slice(0, 12)}, ${S.length} steps`);
   if (argv.includes('--print')) {
