@@ -1,9 +1,8 @@
 // A frame of the steps view drawn bare (the test hook's __cmwSteps({ bare }): the colour layer alone) draws no cut, so it
 // leaves no cut handle on the overlay (#3205). √ with its cut at 60°, the view about the branch point at ×100 (s 6000),
 // 1200 × 800: the page at rest on z (its cut's handle and θ chip on the overlay), then parked at x 0.5. Bare, the parked
-// frame's overlay has no handle; drawn again with the hook off, it has the parked frame's own handle, as a page that was
-// never bare. Before the fix a bare frame kept the handle of the frame before it, z's, and its θ chip, so a shot showed
-// the chip or not as that frame had been drawn.
+// frame's overlay has no handle, neither its own nor z's (the frame before it); drawn again with the hook off, it has the
+// parked frame's own handle, as a page that was never bare.
 // In the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };

@@ -1906,7 +1906,7 @@
     // (each end's cut handles, as its draw leaves them: the editable ones of the classic core at rest (cutHandlesL), or
     // the inert ones of the carry core, which draws them so while a scrub holds the thread (cutMarksL))
     const handles = [];
-    const drawEnd = (j, p) => { cutHandlesL = []; cutMarksL = []; const e = end(j, p); handles.push(cutHandlesL.concat(cutMarksL)); return e; };
+    const drawEnd = (j, p) => { cutHandlesClear(); const e = end(j, p); handles.push(cutHandlesL.concat(cutMarksL)); return e; };
     const ends = [drawEnd(bt.x0, pane)];
     svJumpCv = svCanvas(svJumpCv, pane);
     ends.push(drawEnd(bt.x1, svProxy(pane, svJumpCv)));
@@ -2140,7 +2140,7 @@
       }
     }
     glideRevFade(pane); pane.ctx.setTransform(pane.dpr, 0, 0, pane.dpr, 0, 0);
-    if (bare) { cutHandlesL = []; cutMarksL = []; glStatusNote(pane, true); return; }   // (the colour layer alone: its status is the pane's, with no note, and no cut drawn, so no cut's handle or mark on the overlay)
+    if (bare) { cutHandlesClear(); glStatusNote(pane, true); return; }   // (the colour layer alone: its status is the pane's, with no note)
     if (col) colourGrid(pane);
     // (the points, carried too; at rest the plane's rulers, as every plane has)
     // (the paths t -> H_t(z) of the glide's run, svPathsSource: the classic deformation's, under the points, faded in and
