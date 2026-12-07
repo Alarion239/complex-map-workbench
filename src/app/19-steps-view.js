@@ -565,16 +565,19 @@
     const g = svBetween();
     if (!g.all && (g.u <= SV_REST_U || g.a === g.b)) { render3D(pane, svLandCarryNow()); return true; }
     const carry = svLandCarryNow();
-    // (onto a plane b coloured by its own variable: the other sheets' copies of the carried surface, svGlideSheets, as
-    // the Plane's glide draws them; not with All sheets, whose surfaces are the carry's own, nor under Inside regions,
-    // where plane b shows the principal sheet's image of the regions)
-    const sheets = !g.all && !S.sheets && !carry.plain && !isDeriv(g.b) && svColoured(g.b) && !svMaskOn() && SV.glideSheets !== 1 ? svGlideSheets(g.a, g.b, carry.s) : [];
+    // (onto a plane b coloured by its own variable: the other sheets' copies of the carried surface, svGlideSheets, as the
+    // Plane's glide draws them, a step's or an All-at-once span's (the combos of every multivalued step it crosses); not
+    // with All sheets, whose surfaces are the carry's own, nor under Inside regions, where plane b shows the principal
+    // sheet's image of the regions)
+    const sheets = !S.sheets && !carry.plain && !isDeriv(g.b) && svColoured(g.b) && !svMaskOn() && SV.glideSheets !== 1 ? svGlideSheets(g.a, g.b, carry.s) : [];
     // (the seams first: drawLandscape draws the opaque copies in this order, then the principal surface over them, then
     // the translucent ones. band: the cut's angle when a seam may draw a band about it alone (svSeamCut), else null;
     // seam: a seam, its cuts turned. alpha: the copies and seams fade in, none at plane a and whole from u = SV_FADE_END,
     // so the frame leaves plane a as parked and has plane b's sheets before it parks; the principal sheet's seam (the
-    // first) is its own surface and stays opaque. SV.glideFade: a test's fixed alpha)
-    const band = svSeamCut(g.b, carry.s), seams = sheets.length && SV.glideSeams !== 0 ? svGlideSeams(g.a, g.b, carry.s) : [];
+    // first) is its own surface and stays opaque. An All-at-once span draws no seams: its cut on the carry's source plane
+    // is a curve, which no band (svSeamCut) fits, and a seam over the whole box draws another sheet past its turned cut
+    // (#3234), so the slit along the cut's image stays. SV.glideFade: a test's fixed alpha)
+    const band = svSeamCut(g.b, carry.s), seams = sheets.length && !g.all && SV.glideSeams !== 0 ? svGlideSeams(g.a, g.b, carry.s) : [];
     const fade = SV.glideFade != null ? SV.glideFade : smoothstep(0, SV_FADE_END, g.u);
     carry.copies = [...seams.map((v, n) => ({ draw: (f) => svOnSheets(v, f), band, seam: true, alpha: n ? fade : 1 })), ...sheets.map((v) => ({ draw: (f) => svOnSheets(v, f), band: null, seam: false, alpha: fade }))];
     render3D(pane, carry);
@@ -584,7 +587,7 @@
   function svLandCarryNow() {
     const g = svBetween();
     if (!g.all && (g.u <= SV_REST_U || g.a === g.b)) return svLandRest(g.near);
-    return svLandCarry((s) => svGlideMap(g, s), g.a, g.b, g.u);
+    return svLandSpanKeyed(g, svLandCarry((s) => svGlideMap(g, s), g.a, g.b, g.u));
   }
   // The carried grid's patches for GLR.drawLandscape (CARRY_Z), [x, y, r0, r1] each, from a ten-thousandth of a cell of
   // the box's N x N grid to eight cells: one about each pole of the carry's map (from plane s) in plane s's carried box
@@ -992,7 +995,7 @@
     }
     const cz = C((k.win.x0 + k.win.x1) / 2, (k.win.y0 + k.win.y1) / 2), near = (p, q) => CX.abs(CX.sub(p, q)) < 1e-9 * (1 + CX.abs(p));
     const poles = (k.sing || []).filter((p) => !acc.some((q) => near(p, q)));
-    for (const p of svPolesOn(P, at, t, invPlan(src, b))) if (!acc.some((q) => near(p, q)) && !poles.some((q) => near(p, q))) poles.push(p);
+    for (const p of svPolesOn(P, at, t, invPlan(src, b), true)) if (!acc.some((q) => near(p, q)) && !poles.some((q) => near(p, q) || svSamePole(p, q))) poles.push(p);
     poles.sort((p, q) => CX.abs(CX.sub(p, cz)) - CX.abs(CX.sub(q, cz)));
     // (the period: the glide map's at t, invHomPer, which meets plane b's as t -> 1; one point of each class modulo it,
     // as at rest)
@@ -2018,7 +2021,7 @@
     // (the glide's record, svGlideRec, of a frame that drew (drew) or not, why not (why.r), its span and its sheet copies;
     // sat: drawn front to back, colour())
     const record = (drew, why, span, sheets, sat) => {
-      const kp = !drew ? null : span ? invSpanPath(SV_ALL, 0, span.a, b, u, span.stepT, (h) => svSheetKeySpanAt(span, b, u, h)) : invHomPath(SV_ALL, 0, b, u, () => svSheetKeyAt(b, u).sing);
+      const kp = !drew ? null : span ? svSpanWhole(span, b, u) : invHomPath(SV_ALL, 0, b, u, () => svSheetKeyAt(b, u).sing);
       // (sheets: the sheet combos drawn, svGlideSheets, the window of an infinitely sheeted step's, and each combo's
       // offsets, one per multivalued step up to b in chain order, the chain as it is first)
       // (alpha, on a frame the inverse pass drew: the opacity it composited the frame's points with, front to back, the
@@ -2235,7 +2238,7 @@
     g = f.g;
     const list = S.shapes.filter((x) => x.visible !== false && SV_STAGED_CURVES.has(x.kind) && shapeStage(x) > 0 && !derivIn(0, shapeStage(x)));
     if (!list.length) return null;
-    const whole = g.all ? invSpanPath(SV_ALL, 0, g.a, g.b, g.u, g.stepT, (h) => svSheetKeySpanAt(svSpanPaths(g), g.b, g.u, h)) : invHomPath(SV_ALL, 0, g.b, g.u, () => svSheetKeyAt(g.b, g.u).sing);
+    const whole = g.all ? svSpanWhole(svSpanPaths(g), g.b, g.u) : invHomPath(SV_ALL, 0, g.b, g.u, () => svSheetKeyAt(g.b, g.u).sing);
     return whole.path === 'inverse' ? { list, paths: list.map(() => whole) } : null;
   }
   // the regions of later planes of the frame between two planes, with their inverse paths: {g, list, paths, own(x): the

@@ -153,7 +153,7 @@ bool ixRoughAny;   // (a rough candidate at this pixel, ixShapePx's: a uEdgeOnly
 // (ixShapePx: the band pass's candidate is where the chain to the shape's plane is not linear over the footprints, its
 // forward and backward differences more than IX_BEND of the larger apart)
 bool ixNonLin;
-const float IX_BEND = 0.25;
+const float IX_BEND = ${MAP_BEND.toExponential()};
 // (ixShapePx: a rough candidate of the band pass is one whose own float32 rounding, ixErrPx, is over IX_ROUGH_PX and over
 // IX_ROUGH_K times the frame's own, ixWErr (two ulps of the pixel's point w, in px). ixErrPx is the larger of the rounding
 // of its point at the walk's plane and of its image at the shape's plane, each two ulps in px of the footprint there; a
