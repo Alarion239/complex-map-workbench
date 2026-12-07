@@ -19,6 +19,10 @@ const open = async (walk, steps = [P5, CAYLEY], homAll = true) => {
   await settled({ max: START_WAIT, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
   await adopted();
   await ev(`window.__lookWalkNewt = ${walk ? 'true' : 'false'}, __cmwSet('alpha', 1), __cmwSet('paths', false), 1`);
+  if (typeof process !== 'undefined' && process.env.LOOK_MESHN) { await ev(`__cmwSet('meshN', ${+process.env.LOOK_MESHN}), 1`); await settled({}); }
+  info.meshN = await ev('__cmwState().meshN');
+  if (typeof process !== 'undefined' && process.env.LOOK_STEPS) { await ev(`__cmwSteps(${process.env.LOOK_STEPS}), 1`); await settled({}); }
+  if (typeof process !== 'undefined' && process.env.LOOK_HIDE) await ev(`window.__lookHide = ${JSON.stringify(process.env.LOOK_HIDE)}, 1`);
   await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true })`); await settled({});
   await ev('__cmwSteps({ T: 0 })'); await settled({});
   return ev('__cmwSteps().planes.length - 1');
@@ -53,6 +57,7 @@ for (const arm of ['meshes', 'walked', 'roots']) {
     for (let tries = 0; tries < 4; tries++) { await frozenAt(n, target); if (good(await ev('__cmwSvX()'))) break; }
     await sleep(400 + EXTRA); await settled({ max: DRAWN_WAIT, until: drawn });
     const rec = await ev('(() => { const q = __cmwSteps(); return { x: q.x, all: q.all, mode: q.between && q.between.mode, rec: q.glide && { all: q.glide.all, u: q.glide.u, path: q.glide.path, reason: q.glide.reason, ops: q.glide.ops } }; })()');
+    if (typeof process !== 'undefined' && process.env.LOOK_DIAG) info.diag = await ev(`(() => { const q = __cmwSteps(); return { info: __cmwInfo(), glideKeys: q.glide ? Object.keys(q.glide) : null, glide: q.glide ? JSON.parse(JSON.stringify(q.glide, (k, v) => (typeof v === 'function' ? 'fn' : Array.isArray(v) && v.length > 12 ? v.length + ' items' : v))) : null, sheets: typeof __cmwSvSheets === 'function' ? __cmwSvSheets() : null }; })()`);
     const pane = await ev('__cmwZp().pane');
     const clip = { x: pane.left, y: pane.top, width: pane.w, height: pane.h };
     const name = `${arm}_t${String(u).replace('.', '')}.png`;

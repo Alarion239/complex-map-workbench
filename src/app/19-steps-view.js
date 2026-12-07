@@ -1613,6 +1613,7 @@
     const ring0 = list.includes(SV_ALL) ? svRingFor(pane, map, src, !!F) : null, ring = src && ring0 && !ring0.polar ? null : ring0, pres = list.includes(SV_ALL) && map.mode === 1 ? svPreFor(pane, src, frame) : [], shapes = (ring ? list.concat([ring]) : list).concat(pres), share = ring && !ring.polar && { r: ring.r2 * (1 - 4 / SV_RING_BASE) };
     const draws = [], fixed = [], still = F && !(map.mode || 0);
     for (const x of shapes) {
+      if (window.__lookHide && new RegExp(window.__lookHide).test(x === ring ? '__svRing' : x.pre || x.lp ? '__svPre' : x.id)) continue;   // (#3166 look page, scratch)
       const r = x === ring ? svRingGPU(ring) : x.pre ? svPreGPU(x) : svCarryGPU(x), own = share && (x === ring || x === SV_ALL) ? Object.assign({ side: x === ring ? -1 : 1 }, share) : null;
       if (!r || !r.meshRes) return false;
       // (the polar ring's cells and a log-polar preimage grid's are already the map's own: no fix-up, no pre-mapped mesh)
