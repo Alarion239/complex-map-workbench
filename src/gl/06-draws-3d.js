@@ -1126,10 +1126,10 @@
         // what is drawn, with LEQUAL and a stencil that takes one blend a pixel, so a pixel shows the nearest translucent
         // surface once, also where a copy folds over itself or its seam's surface lies on it; its patches then blend only
         // where its cells did not, as the stencil has them do at full alpha. Under COPY_ALPHA_MIN it draws nothing.
-        // In a pass of the relief's layers (opacity below 1) a copy with any alpha above 0 is drawn opaque, a layer
-        // like the others, which the layers already let show through
+        // In a pass of the relief's layers (opacity below 1) a copy with an alpha of COPY_ALPHA_MIN or more is drawn
+        // opaque, a layer like the others, which the layers already let show through
         info.copies = 0; info.copyPatches = 0; info.copyPatch = COPY_PATCH; info.seamFar = [];
-        const copies = st.carry.copies || [], alphaOf = (cp) => (cp.alpha == null ? 1 : lay.mark && cp.alpha > 0 ? 1 : cp.alpha);
+        const copies = st.carry.copies || [], alphaOf = (cp) => (cp.alpha == null ? 1 : lay.mark && cp.alpha >= COPY_ALPHA_MIN ? 1 : cp.alpha);
         // (pass: 'opaque', 'depth' or 'colour', drawn with the kit K; a copy's heights and its patches' are made once a
         // frame, copyH)
         const drawCopy = (cp, i, pass, K = kit) => cp.draw(() => {
