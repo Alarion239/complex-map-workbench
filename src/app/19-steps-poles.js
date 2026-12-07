@@ -40,6 +40,65 @@
     }
     return null;
   }
+  // A pole svPoleAt found, refined (#3186): its test |1/F| < 1e-8 holds out to (1e-8 |c|)^(1/m) from a pole of order m
+  // (F about c / (z - p)^m), so it stops anywhere in that disc. From there Newton's method on u = h / h' (h = 1/F),
+  // z <- z - h h' / (h'^2 - h h''), which converges quadratically at a root of h of any order (and at a pole of h, a
+  // zero of F: the result is kept only where |h| < 1e-8 still holds), with h' and h'' central
+  // differences along the real axis a step of 1e-3 |u| (about the way to the pole), until the step is under
+  // 1e-12 (1 + |z|), grows (the rounding floor of a multiple root: the last z kept) or 4 steps are made. The result
+  // carries m, the order read at the last step whose step shrank (h'^2 / (h'^2 - h h''), kept where within 0.2 of an
+  // integer from 1 to 12, else 1), and rho, the way within which another point is this pole: m |u| at the last point,
+  // or the root's conditioning (eps |c|)^(1/m) where larger, eps the evaluation noise of h there (|h| at the stall, at
+  // least 2.2e-16) and |c| = (m |u|)^m / |h| at the step m was read; |u| alone where the order read is no integer (a
+  // point between poles of different orders, or noise in h''), and at most E.rhoMax: svPoleTracks' half the key window's
+  // diagonal over SV_KEY_ONE, the span key's own merge distance, so no point merges further than the key resolves (an
+  // order misread at a pole of another order, m 2 to 8 about the no-plan span's poles of order 5, gives a conditioning
+  // from 0.15 past 1e20; with no E.rhoMax, 0). A refine that moves more than twice the stop disc (m |u| at z), or out
+  // of the search's box (towards a pole at infinity, where |F| grows past 1e8 at the box's edge), keeps z, with m 1 and
+  // rho 0: it never takes a track to another pole
+  function* svPoleRefine(F, z, box, E, steps = 4) {
+    const h = (p) => { const w = F(p); return w && CX.isFin(w) && !CX.isZero(w) ? CX.inv(w) : null; };
+    const z0 = z, keep = Object.assign(C(z.re, z.im), { m: 1, rho: 0 });
+    let read = null, last = Infinity, u = null, lim = Infinity, hz = null;
+    for (let i = 0; i < steps; i++) {
+      yield* svPoleTick(E);
+      const h0 = h(z);
+      if (!h0) return keep;
+      const dl = Math.max(1e-3 * (u ? CX.abs(u) : 1e-3 * (1 + CX.abs(z))), 1e-9 * (1 + CX.abs(z)));
+      const hp = h(CX.add(z, C(dl, 0))), hm = h(CX.sub(z, C(dl, 0)));
+      if (!hp || !hm) return keep;
+      const d1 = CX.div(CX.sub(hp, hm), C(2 * dl, 0)), d2 = CX.div(CX.add(CX.sub(hp, CX.mul(C(2, 0), h0)), hm), C(dl * dl, 0));
+      const den = CX.sub(CX.mul(d1, d1), CX.mul(h0, d2));
+      if (!CX.isFin(d1) || CX.isZero(d1) || !CX.isFin(den) || CX.isZero(den)) return keep;
+      u = CX.div(h0, d1);
+      hz = h0;
+      const dz = CX.div(CX.mul(h0, d1), den), sz = CX.abs(dz), m = CX.abs(CX.div(CX.mul(d1, d1), den));
+      if (i === 0) lim = 2 * Math.max(1, m) * CX.abs(u);
+      if (!(sz < last)) break;
+      read = { m, u: CX.abs(u), h: CX.abs(h0) };
+      last = sz;
+      z = CX.sub(z, dz);
+      if (!CX.isFin(z) || CX.abs(CX.sub(z, z0)) > lim || z.re < box.x0 || z.re > box.x1 || z.im < box.y0 || z.im > box.y1) return keep;
+      if (sz <= 1e-12 * (1 + CX.abs(z))) break;
+    }
+    // (Newton on u also goes to F's zeros, h's poles: the point is a pole only where the search's test still holds)
+    const hf = read ? h(z) : null;
+    if (!hf || CX.abs(hf) >= 1e-8) return keep;
+    const mr = Math.round(read.m), whole = mr >= 1 && mr <= 12 && Math.abs(read.m - mr) < 0.2, m = whole ? mr : 1;
+    const c = (m * read.u) ** m / read.h, eps = Math.max(2.2e-16, hz ? CX.abs(hz) : 0), at = u ? CX.abs(u) : 0;
+    return Object.assign(C(z.re, z.im), { m, rho: Math.min(E.rhoMax || 0, whole ? Math.max(m * at, (eps * c) ** (1 / m)) : at) });
+  }
+  // whether p and q are one pole: within 1e-6 (1 + |p|), or within either one's rho (svPoleRefine's)
+  const svSamePole = (p, q) => CX.abs(CX.sub(p, q)) <= Math.max(1e-6 * (1 + CX.abs(p)), p.rho || 0, q.rho || 0);
+  // a pole found from z (svPoleAt, then svPoleRefine), or null. In a frame's slice (E.idle false) it is not refined:
+  // marked raw, svPoleGen refines it in an idle slice, so the frame never pays for it
+  function* svPoleFound(F, z, box, E) {
+    const p = yield* svPoleAt(F, z, box, E);
+    if (!p) return null;
+    return E.idle ? yield* svPoleRefine(F, p, box, E) : Object.assign(C(p.re, p.im), { raw: true, box });
+  }
+  // what svPoleGen yields where only an idle slice may go on (svPoleRun ends a frame's slice there)
+  const SV_IDLE_ONLY = {};
   // where a pole leaves through a cut (the map continues past it on another branch): from z, the nearest local maximum
   // of |F| (climbing over 8 points about it, its step shrinking), while |F| there is past big; null otherwise. A
   // pole's track continues through it while the points beside it still go far, so the key does not lose it a step of
@@ -167,13 +226,13 @@
     }
     const out = [];
     for (const [i, j] of starts) {
-      let p = yield* svPoleAt(F, at(i, j), lim, E);
+      let p = yield* svPoleFound(F, at(i, j), lim, E);
       if (!p && sing && !(M[j * (n + 1) + i] < SV_SING_BIG)) p = yield* svSingularAt(F, at(i, j), SV_SING_BIG, E, lim);
       // (svSingNewton starts SV_SING_OFF of a cell off the grid's point: a root's cut through a Möbius step's pole runs
       // along a grid line where the pole is on an axis (the dipole's), and a start on it reads differences across it)
       if (!p && sing) p = yield* svSingNewton(F, C(box.x0 + (i + SV_SING_OFF[0]) * dx, box.y0 + (j + SV_SING_OFF[1]) * dy), lim, SV_SING_BIG, E);
       if (p && lap && !(yield* svPoleGrows(F, p, E))) continue;
-      if (p && !out.some((q) => CX.abs(CX.sub(p, q)) < 1e-6 * (1 + CX.abs(p)))) out.push(p);
+      if (p && !out.some((q) => svSamePole(p, q))) out.push(p);
     }
     return out;
   }
@@ -203,7 +262,7 @@
       let p = null;
       for (const z of at.has(k) ? [at.get(k), q] : [q]) {
         const e = 1e-3 * (1 + CX.abs(z)), B = { x0: z.re - 100 * e, x1: z.re + 100 * e, y0: z.im - 100 * e, y1: z.im + 100 * e };
-        if ((p = yield* svPoleAt(F, CX.add(z, C(e, e)), B, P.E))) break;
+        if ((p = yield* svPoleFound(F, CX.add(z, C(e, e)), B, P.E))) break;
       }
       if (!p) continue;
       // (where it is the declared pole, that pole itself: Newton's few ulps from it change with t, and with them the
@@ -212,7 +271,7 @@
       at.set(k, p);
       own.push(p);
     }
-    return own.concat(fine, coarse).filter((p, i, a) => a.findIndex((q) => CX.abs(CX.sub(p, q)) < 1e-6 * (1 + CX.abs(p))) === i).sort((p, q) => CX.abs(CX.sub(p, P.cz)) - CX.abs(CX.sub(q, P.cz))).slice(0, SV_POLE_MAX);
+    return own.concat(fine, coarse).filter((p, i, a) => a.findIndex((q) => svSamePole(p, q)) === i).sort((p, q) => CX.abs(CX.sub(p, P.cz)) - CX.abs(CX.sub(q, P.cz))).slice(0, SV_POLE_MAX);
   }
   // the tracks of the glide's poles to plane b for the window w: {tr: [[z or null] x (SV_POLE_K + 1)], k: the next
   // step of t to make}, made by svPoleGen. Keyed by the chain up to plane b (the glide's map is h_{b,t} after the steps
@@ -226,7 +285,7 @@
     const key = [src, b, chainSig[b], w.x0, w.x1, w.y0, w.y1, cam.x0, cam.x1, cam.y0, cam.y1, span ? `${span.a}:${svStepTKey(span.stepT)}` : ''].join('|');
     if (svPoleMemo.has(key)) return svPoleMemo.get(key);
     const ex = (f) => ({ x0: w.x0 - f * (w.x1 - w.x0), x1: w.x1 + f * (w.x1 - w.x0), y0: w.y0 - f * (w.y1 - w.y0), y1: w.y1 + f * (w.y1 - w.y0) });
-    const Fp = !src ? stageF(b - 1) : src >= b - 1 ? (z) => z : rangeF(src, b - 1), E = { n: 0, at: 0 };
+    const Fp = !src ? stageF(b - 1) : src >= b - 1 ? (z) => z : rangeF(src, b - 1), E = { n: 0, at: 0, rhoMax: Math.hypot(w.x1 - w.x0, w.y1 - w.y0) / 2 / SV_KEY_ONE };
     const P = { key, b, src, span, sig: chainSig[b], tr: [], k: 0, gen: null, found: null, seek: null, E, box: ex(3), win: cam, big: 4 * Math.hypot(w.x1 - w.x0, w.y1 - w.y0) / 2, cz: C((w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2),
       Ft: span ? (t) => { const F = cpuMap({ mode: 3, a: span.a, b, t, stepT: span.stepT }); return (z) => { E.n++; return F(z); }; }
         : (t) => { const H = homF(b, t); return (z) => { E.n++; return H(Fp(z)); }; } };
@@ -243,11 +302,11 @@
     try {
       for (let k = P.k; k <= SV_POLE_K; k++) {
         const F = Ft(k / SV_POLE_K);
-        for (const r of tr) r[k] = r[k - 1] ? (yield* svPoleAt(F, r[k - 1], box, E)) || (yield* svPeakAt(F, r[k - 1], big, E)) : null;
+        for (const r of tr) r[k] = r[k - 1] ? (yield* svPoleFound(F, r[k - 1], box, E)) || (yield* svPeakAt(F, r[k - 1], big, E)) : null;
         if (k % SV_POLE_SEED === 0) {
           const near = yield* svPolesNear(F, P);
           for (const p of near) {
-            if (tr.some((r) => r[k] && CX.abs(CX.sub(r[k], p)) < 1e-6 * (1 + CX.abs(p)))) continue;
+            if (tr.some((r) => r[k] && svSamePole(r[k], p))) continue;
             // (a track lost near p is p's: the steps between are bridged on the line from there to p, so the key keeps the
             // pole through them, never dropping it for a step and taking it back)
             const last = (r) => r.findLastIndex((q, i) => q && i < k);
@@ -260,13 +319,21 @@
             const r = new Array(SV_POLE_K + 1).fill(null);
             r[k] = p;
             // (and back to where it came into the box, or out of a cut: a pole a seed step finds has its track at the steps before it too)
-            for (let j = k - 1; j >= 0 && r[j + 1]; j--) { const G = Ft(j / SV_POLE_K); r[j] = (yield* svPoleAt(G, r[j + 1], box, E)) || (yield* svPeakAt(G, r[j + 1], big, E)); }
+            for (let j = k - 1; j >= 0 && r[j + 1]; j--) { const G = Ft(j / SV_POLE_K); r[j] = (yield* svPoleFound(G, r[j + 1], box, E)) || (yield* svPeakAt(G, r[j + 1], big, E)); }
             tr.push(r);
           }
         }
         P.k = k + 1;
       }
-    } catch (e) { tr.length = 0; P.k = SV_POLE_K + 1; }
+      // (then the points a frame's slice found, refined in place in idle slices: P.polished once none is left)
+      for (let k = 0; k <= SV_POLE_K; k++) {
+        for (const r of tr) {
+          while (r[k] && r[k].raw && !E.idle) yield SV_IDLE_ONLY;
+          if (r[k] && r[k].raw) r[k] = yield* svPoleRefine(Ft(k / SV_POLE_K), r[k], r[k].box || box, E);
+        }
+      }
+      P.polished = true;
+    } catch (e) { tr.length = 0; P.k = SV_POLE_K + 1; P.polished = true; }
   }
   // gen run for at most ms (checked at its pauses): its last result ({done, value}). kind 'idle' or 'frame': counted in
   // __svPathStats where a measurement sets that object (the slices, the longest slice's ms, the most evaluations
@@ -274,11 +341,12 @@
   function svPoleRun(gen, E, ms, kind, P) {
     const t0 = performance.now(), k0 = P ? P.k : 0;
     let r, most = 0;
+    E.idle = kind !== 'frame';
     for (;;) {
       const n0 = E.n;
       r = gen.next();
       most = Math.max(most, E.n - n0);
-      if (r.done || performance.now() - t0 >= ms) break;
+      if (r.done || r.value === SV_IDLE_ONLY || performance.now() - t0 >= ms) break;
     }
     const ps = globalThis.__svPathStats, dt = performance.now() - t0;
     if (ps && kind) {
@@ -303,11 +371,11 @@
       const a = r[i], b = r[i + 1];
       if (!a || !b) {
         const p = a || b, q = a ? r[i - 1] : r[i + 2];
-        if (p) out.push(Object.assign(C(p.re, p.im), { d: q ? CX.abs(CX.sub(p, q)) : 0 }));
+        if (p) out.push(Object.assign(C(p.re, p.im), { d: q ? CX.abs(CX.sub(p, q)) : 0, m: p.m || 1, rho: p.rho || 0, raw: !!p.raw, box: p.box }));
         continue;
       }
       const e = Math.min(CX.abs(CX.sub(b, a)), Math.max(d2(r[i - 1], a, b), d2(a, b, r[i + 2])));
-      out.push(Object.assign(CX.add(a, CX.mul(C(f, 0), CX.sub(b, a))), { d: f * (1 - f) * e }));
+      out.push(Object.assign(CX.add(a, CX.mul(C(f, 0), CX.sub(b, a))), { d: f * (1 - f) * e, m: (f < 0.5 ? a.m : b.m) || 1, rho: (1 - f) * (a.rho || 0) + f * (b.rho || 0), raw: !!(a.raw || b.raw), box: a.box || b.box }));
     }
     return out;
   }
@@ -315,10 +383,12 @@
   function svDropTracks() { svPoleMemo.clear(); svPoleLast.clear(); svPolesWatch(); }
   // P's tracks made for at most ms; once whole, they are plane b's last whole tracks (svPoleLast)
   function svPoleMake(P, ms, kind) {
-    if (P.k > SV_POLE_K) return;
+    if (P.polished || (P.k > SV_POLE_K && (kind === 'frame' || !P.gen))) return;
     if (!P.gen) P.gen = svPoleGen(P);
     svPoleRun(P.gen, P.E, ms, kind, P);
     if (P.k > SV_POLE_K && !P.src && !P.span) svPoleLast.set(P.b, P);
+    // (whole in a frame's slice with points left to refine: the idle job takes them, svPolesLeft)
+    if (kind === 'frame' && P.k > SV_POLE_K && !P.polished) svPolesWatch();
   }
   // the poles svPolesNow(P, t) gives for the glide into plane b read on plane src (svCarrySrc's), its search run to its
   // end through its pauses: a ring size's search (svRingSize) makes them, so the frame's key finds them made
@@ -380,6 +450,8 @@
       const P = svPoleTracks(b, clipWin);
       if (P.k <= SV_POLE_K) return P;
     }
+    // (last, whole tracks whose points a frame's slice found, to refine: svPoleGen)
+    for (const P of svPoleMemo.values()) if (P.gen && P.k > SV_POLE_K && !P.polished) return P;
     return null;
   }
   // The inverse pass's ties on a frame of the glide into plane b at u (GLR.drawInverse's tieW and tieRot, #2883): where
@@ -433,11 +505,30 @@
   const svKeyFade = (plan, t) => (plan && plan.ok ? 1 : 1 - smoothstep(0, 1, t));
   // The poles on the tracks P at t (between its steps of t; at, while they are not whole: the poles a seed step's search
   // found, svPolesNow, exact at t: no d), for a key whose plan is plan, weighted by svKeyFade (each keeps its d,
-  // svTracksAt's). The glide's own poles alone: plane b's
-  // accumulation and poles keep theirs (svSheetKeyAt)
-  function svPolesOn(P, at, t, plan) {
+  // svTracksAt's). The glide's own poles alone: plane b's accumulation and poles keep theirs (svSheetKeyAt). With
+  // refine (a frame's key), every point it reads that a frame's slice found and left raw is refined here, in place (the
+  // tracks' steps on either side of t, or at's), SV_KEY_REFINE_STEPS steps of svPoleRefine each: the frame keys by
+  // refined poles, and the tracks keep them, so the idle slices' polish takes them as they are and a frame held at t
+  // keys the same before and after it. A point is raw until its first refine, so each is paid for once (counted in
+  // __svPathStats where a measurement sets that object: the calls that refined, the points, and the longest call's ms)
+  const SV_KEY_REFINE_STEPS = 2;
+  function svPolesOn(P, at, t, plan, refine = false) {
     const fw = svKeyFade(plan, t);
-    return (at || svTracksAt(P.tr, t)).filter(Boolean).map((p) => (fw < 1 ? Object.assign(C(p.re, p.im), { w: fw, d: p.d }) : p));
+    if (refine && P.Ft) {
+      const E = { n: 0, at: 0, idle: false, rhoMax: P.E.rhoMax }, t0 = performance.now();
+      let done = 0;
+      const fix = (list, i, k) => { const p = list[i]; if (p && p.raw) { done++; try { list[i] = svDrain(svPoleRefine(P.Ft(k / SV_POLE_K), p, p.box || P.box, E, SV_KEY_REFINE_STEPS)); } catch (e) { list[i] = Object.assign(C(p.re, p.im), { m: 1, rho: 0 }); } } };
+      if (at) {
+        const j = Math.min(SV_POLE_K, Math.round(t * SV_POLE_K / SV_POLE_SEED) * SV_POLE_SEED);
+        at.forEach((p, i) => fix(at, i, j));
+      } else {
+        const s = t * SV_POLE_K, i = Math.min(SV_POLE_K - 1, Math.floor(s));
+        for (const r of P.tr) { fix(r, i, i); fix(r, i + 1, i + 1); }
+      }
+      const ps = globalThis.__svPathStats;
+      if (ps && done) { ps.keyRefine = (ps.keyRefine || 0) + 1; ps.keyRefinePts = (ps.keyRefinePts || 0) + done; ps.keyRefineMax = Math.max(ps.keyRefineMax || 0, performance.now() - t0); }
+    }
+    return (at || svTracksAt(P.tr, t)).filter(Boolean).map((p) => (fw < 1 ? Object.assign(C(p.re, p.im), { w: fw, d: p.d, m: p.m, rho: p.rho }) : p));
   }
   // The sheet key's points on a frame of an All-at-once span ({a, stepT}) into plane b at u through a Newton op, h its
   // plan (invSpanPath's: own, as svSheetKeyAt's points are a step's). Into a plane with an inverse plan of its own: the
@@ -451,11 +542,12 @@
   // each op's own poles, and an op's pole past a later step that sends it to a finite point (Joukowski's at 0, past
   // Cayley) is no pole of the span's map: fading at the window's centre, it would swap the front sheet over most of the
   // pane. One pole counts once, all the way between two steps of the tracks: tracks within R / SV_KEY_ONE (or 1e-6
-  // (1 + |p|)) of each other are one, R the key window's radius, half clipWin's diagonal (a pixel or two of the pane at
-  // the default view, more where clipWin is wider than the view): one of Γ's poles found from more than one seed. A
-  // pole of order m, F about c / (z - p)^m, is found by seeds stopped anywhere within (1e-8 |c|)^(1/m) of it, where the
-  // search's test |1/F| < 1e-8 already holds: those of an order-5 pole past Cayley lie up to 0.3 from it, so up to 0.6
-  // apart, and it can count more than once (#3186). Each of the plan's points is the one track nearest it within
+  // (1 + |p|), or either one's rho, svSamePole's) of each other are one, R the key window's radius, half clipWin's
+  // diagonal (a pixel or two of the pane at the default view, more where clipWin is wider than the view): one of Γ's
+  // poles found from more than one seed. A pole of order m, F about c / (z - p)^m, is found by seeds stopped anywhere
+  // within (1e-8 |c|)^(1/m) of it, where the search's test |1/F| < 1e-8 already holds (an order-5 pole past Cayley's
+  // up to 0.3 from it), which svPoleRefine takes to within its conditioning of it, so it counts once. Each of the
+  // plan's points is the one track nearest it within
   // that track's reading's own error (a pole the plan names, as an earlier step's homotopy moves it, and the track
   // that finds it): at the tracks' steps, the search's, which stops 1e-8 times the pole's residue off it, a residue
   // that grows as |p|^2 for a pole pulled back from far off (Cayley's past Joukowski: 1.9e-4 off at |p| = 150), so
@@ -477,8 +569,8 @@
       const near = (p, ps) => Math.min(Infinity, ...ps.map((q) => gap(p, q)));
       if (P.k <= SV_POLE_K) svPolesWatch();
       // (svPolesOn weighs them by svKeyFade already; nearest the window's centre first)
-      const add = [], on = svPolesOn(P, P.k <= SV_POLE_K ? svPolesNow(P, u) : null, u, rest).sort((p, q) => gap(p, cz) - gap(q, cz));
-      for (const p of on) if (!add.some((q) => gap(p, q) <= Math.max(tol(p), px))) add.push(p);
+      const add = [], on = svPolesOn(P, P.k <= SV_POLE_K ? svPolesNow(P, u) : null, u, rest, true).sort((p, q) => gap(p, cz) - gap(q, cz));
+      for (const p of on) if (!add.some((q) => gap(p, q) <= Math.max(tol(p), px) || svSamePole(p, q))) add.push(p);
       for (const q of pts) {
         let j = -1;
         add.forEach((p, i) => {
