@@ -1267,6 +1267,9 @@
           use(LC);
           carryUniforms(LC, carryWait, sb, cur && cur.info);
           discUniforms(LC, null); u4f(LC, 'uDup', 0, 0, 0, 0); u1i(LC, 'uRef', 0); u1i(LC, 'uRefOn', 0);
+          // (the sheet key orders the folded places as landCarry's does; keyUniforms set the 2D layer, the relief's is the pass's)
+          keyUniforms(LC, carryWait.key || null); u1f(LC, 'uKeyEps', 1e-1); u1f(LC, 'uKeyTie', LAND_KEY_TIE);
+          u1i(LC, 'uPeelOn', lay.on); u1i(LC, 'uPeelD', LAND_PEEL_UNIT);
           gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, hd.tex3);
           gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1));
           info.standIn = true; info.carried = true; info.carryStand = true;
@@ -1319,7 +1322,7 @@
     gl.depthFunc(gl.LEQUAL);
     for (const o of st.outlines || []) {
       if (!o || !o.res) continue;
-      drawLines(o.res, { map: o.map || null, cacheKey: o.cacheKey || null, dpr, M: 4, width: (o.width || 1.25) * dpr, color: col3(o.color, C.modLine), alpha: below ? 0.45 : 1, fade: plate, floor: { MVP, box, aspect, floorZ, clip: plate } });
+      drawLines(o.res, { map: o.map || null, cacheKey: o.cacheKey || null, cpu: o.cpu, dpr, M: 4, width: (o.width || 1.25) * dpr, color: col3(o.color, C.modLine), alpha: below ? 0.45 : 1, fade: plate, floor: { MVP, box, aspect, floorZ, clip: plate } });
     }
     // unit level: the plane h(|F| = 1)
     if (st.unitLevel) {
