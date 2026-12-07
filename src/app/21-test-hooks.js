@@ -1250,7 +1250,8 @@
   // invWarm: the glides of the plane shown, and the planes a press lands on from it, made ready at rest (svPrestartInv's
   // jobs for it done); invGlides: those glides ([b, u] each part, svInvGlides), whose inverse programs svReady counts; fits: the head's fits so
   // far that ran past their key (SV.fits); ready (svReady, peeked) and invGlides are read only when asked too (getters:
-  // svReady's inverse part asks each glide's programs, and a suite may read the glide once a pixel)
+  // svReady's inverse part asks each glide's programs, and a suite may read the glide once a pixel); landWarm: the Landscape's
+  // glide frame drawn at rest for the chain, place, order, look and pane shown (svWarmLand's svWarmLandSig)
   // the Play gate's 10 s message for a part (null: no part named), and the part it would name now
   /** @type {any} */ (window).__cmwGateStill = (part) => svGateStill(part);
   /** @type {any} */ (window).__cmwGateMissing = () => svGateMissing();

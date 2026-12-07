@@ -1,5 +1,5 @@
-// Steps view, the Landscape (#3268): the page's first Landscape glide draws no program for the first time. Its first
-// moved frame linked landCarryNrm and drew the carry's programs in states no frame at rest draws, whose machine code a
+// Steps view, the Landscape (#3268): the page's first Landscape glide draws no program for the first time. A first moved
+// frame draws the carry's programs (landCarryNrm among them) in states no frame at rest draws, whose machine code a
 // renderer like llvmpipe makes at a draw's first use (0.6-2.4 s of that frame there). At rest the warm-up links them
 // (svPrestart's prestartNames) and draws the glide's frame once into the GL canvas, which no pane shows (svWarmLand).
 // A fresh page, exp then a Möbius map with a disc, Everywhere, the Landscape at plane z:

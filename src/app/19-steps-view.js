@@ -563,8 +563,8 @@
   function svLandMoving(pane) {
     if (SV.surf !== 'land' || !lLand()) return false;
     const g = svBetween();
-    if (!g.all && (g.u <= SV_REST_U || g.a === g.b)) { render3D(pane, svLandCarryNow()); return true; }
-    render3D(pane, svLandCopies(g, svLandCarryNow())); return true;
+    render3D(pane, !g.all && (g.u <= SV_REST_U || g.a === g.b) ? svLandCarryNow(g) : svLandCopies(g, svLandCarryNow(g)));
+    return true;
   }
   // carry, glide g's carried surface (svLandMoving's, svWarmLand's), with the copies drawn with it, carry.copies: onto a
   // plane b coloured by its own variable, the other sheets' copies of the carried surface (svGlideSheets), as the Plane's
@@ -3339,7 +3339,7 @@
       // while its inverse program links)
       if (S.dc === 'cauchy' && GLR.prestartNames && GLR.carryNames) GLR.prestartNames(GLR.carryNames(false, true).concat(['regionPKZ']), [0, 1]);
       svPrestartInv();
-      svWarmCarry(0, svChainChangedAt()); svWarmLand(0, svChainChangedAt());
+      svWarmDraws(svChainChangedAt());
       svPolesWatch();
     } catch (e) { /* (the first glide starts them) */ }
   }
