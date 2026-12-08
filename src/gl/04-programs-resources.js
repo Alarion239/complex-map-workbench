@@ -7,8 +7,10 @@
     uNrTex0: 6, uNrTex1: 7, uNrTex2: 8, uNrTex3: 9, uNrTex4: 10, uNrTex5: 11, uNrPrev0: 6, uNrPrev1: 7, uNrPrev2: 8, uNrPrev3: 9, uNrPrev4: 10, uNrPrev5: 11,
     // (a REV op's series-reversion table, GLSLRev: its cells and its index, 07-inverse-api.js's revBind)
     uRevCells: 18, uRevIdx: 19,
+    // (the carried copies' cull, 06-carry-cull.js: its flags, which LAND_CARRY_VS reads, and the tiles the flags' pass reads)
+    uCull: 20, uCullT: 21,
     // (a seam with no band, #3234: its pair surface's corners and bits, carryKeep's uSeamPair; its tiles, carryTiles)
-    uPT1: 24, uPT2: 25, uTiles: 22 };
+    uPT1: 24, uPT2: 25, uSeamTiles: 22 };
   // ZETA_LIB's table uLogK of ln k (k = 0 .. 131, four to a uniform row; entry 0 is 1, the mark that it is filled). The GPU draws it once,
   // with the log the zeta loops call: a vertex shader's transform feedback, read back, so each entry is what log(float(k))
   // gives there. If that pass cannot run, the host's float32 logs stand in

@@ -1,0 +1,101 @@
+// The Landscape glide's copies of the other sheets past the block, culled (#3303; 06-carry-cull.js): near arrival,
+// zoomed in, most copies lie wholly above or below the block, and a piece of a copy (its box's grid, a patch, a seam's band)
+// none of whose finite places is inside one side draws nothing, so the cull leaves it out. Square root then logarithm, the
+// Landscape, Im heights, the pane's words off, held near arrival in SCENES: All at once over the span (copies of both
+// steps' combos), and the logarithm's step glide (its seams too), each at SCALES:
+// - flag and CPU: every piece's flag (GLR.landCull, read back) is the one-side test recomputed in float64 from its places
+//   read back (tex1);
+// - count: in 'read' mode the pieces drawn are exactly the pieces that recompute finds reaching the block, and at the zoomed
+//   scale at least CULLED_MIN of them are culled;
+// - parity: the frame with the cull in 'flag' and in 'read' mode is the frame with it off (GLR._lw.cull), pixel for pixel,
+//   and so is a still frame, once its principal grids are refined (render3D.carried.rf: waited for); the control:
+//   two frames with the cull off are the same, so the rows can pass only by the frames agreeing;
+// - boundary: a piece built for the test (GLR.landCullProbe, 2 x 2 places over the block [-1, 1]², half extents 1) with one
+//   place exactly on the +x side and the others past it is not culled (pastBlock keeps a triangle with a corner there), nor
+//   with that place at 1 + 2^-23, which blockAt's float32 arithmetic puts back on the side (the draw keeps it the same way);
+//   with it at 1 + 2^-22, the first place blockAt puts past the side, or with no finite place, it is culled.
+// A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
+const fails = [], info = {};
+const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
+const { wordsOff } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const READY = 'typeof __cmwSteps === "function" && !!window.GLR';
+const step = (type, params) => ({ type, params: params || {}, on: true });
+const ROOT = step('root', { n: 2, cut: 180 }), LOG = step('log', { cut: 180, k: 0 });
+const SCALES = [75, 300], ZOOMED = 300, CULLED_MIN = 10;
+const SCENES = [['All at once, u 0.8', "__cmwSteps({ order: 'all', span: [0, 2], glideSheets: 0, x: 1.6 })"], ['the step glide, u 0.95', "__cmwSteps({ span: null, order: 'step', glideSheets: 0, x: 1.95 })"]];
+await view(1440, 900, false, false);
+await loadView('steps', 'copycull' + Date.now(), { shapes: [], steps: [ROOT, LOG], sheets: false, srcView: { cx: 0, cy: 0, s: SCALES[0] } });
+await settled({ max: 30000, until: READY });
+await wordsOff();
+await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'land', go: 0, now: true }); 1`);
+await settled({ max: 60000 });
+await ev(`(document.querySelector('#heightSeg button[data-v="im"]') || {}).click?.(), 1`);
+await settled({ max: 60000 });
+// the held frame drawn again with the cull in mode m, its pixels kept as tag; the frame's cull record
+const drawn = (m, tag) => ev(`(() => {
+  GLR._lw = Object.assign(GLR._lw || {}, { cull: '${m}' });
+  __cmwTime(1);
+  const c = document.getElementById('canvasL'), g = window.__cullPx || (window.__cullPx = {});
+  g[${JSON.stringify(tag)}] = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+  const lc = __cmwLandCarry() || {};
+  return { cull: lc.cull || null, copies: lc.copies, rf: lc.rf ? Object.keys(lc.rf) : null };
+})()`);
+const differ = (a, b) => ev(`(() => { const g = window.__cullPx, A = g[${JSON.stringify(a)}], B = g[${JSON.stringify(b)}]; if (!A || !B || A.length !== B.length) return -1; let n = 0; for (let i = 0; i < A.length; i++) if (A[i] !== B[i]) n++; return n; })()`);
+// (the held frame drawn with the cull off until two frames in a row are the same, at most STILL_TRIES: a frame just held
+// may still change, a copy's fade or the refinement landing, and the rows compare frames, not a frame in motion)
+const STILL_TRIES = 12;
+const still = async () => {
+  for (let n = 0; n < STILL_TRIES; n++) { await drawn('off', 'a'); await drawn('off', 'b'); if ((await differ('a', 'b')) === 0) return n + 1; }
+  return 0;
+};
+const culls = () => ev('(() => { const c = GLR.landCull && GLR.landCull(); return c && c.pieces.map((p) => ({ past: p.past, cpu: p.cpu, culled: p.culled })); })()');
+for (const s of SCALES) {
+  await ev(`__cmwSteps({ span: null }); __cmwSet('srcView', { cx: 0, cy: 0, s: ${s} }); __cmwSteps({ span: null, go: 0, now: true }); 1`);
+  await settled({ max: 60000 });
+  for (const [name, hold] of SCENES) {
+    const at = `${name}, s ${s}`, r = info[at] = {};
+    await ev(`${hold}; 1`);
+    await settled({ max: 120000 });
+    ok(`${at}: the held frame is still`, (r.still0 = await still()) > 0, r.still0);
+    r.off = await drawn('off', 'off');
+    r.flag = await drawn('flag', 'flag');
+    const pf = r.flagPieces = await culls();
+    ok(`${at}: every piece's flag is the one-side test recomputed from its places`, !!pf && pf.length > 0 && pf.every((p) => p.past === p.cpu), pf);
+    r.read = await drawn('read', 'read');
+    const pr = r.readPieces = await culls();
+    ok(`${at}, 'read' mode: the pieces drawn are those that reach the block`, !!pr && pr.length > 0 && pr.every((p) => p.culled === p.cpu), pr);
+    if (s === ZOOMED) ok(`${at}: at least ${CULLED_MIN} pieces culled`, !!pr && pr.filter((p) => p.culled).length >= CULLED_MIN, pr && pr.filter((p) => p.culled).length);
+    r.off2 = await drawn('off', 'off2');
+    r.same = { flag: await differ('off', 'flag'), read: await differ('off', 'read'), control: await differ('off', 'off2') };
+    ok(`${at}: the control: two frames with the cull off are the same`, r.same.control === 0, r.same);
+    ok(`${at}: with the cull, 'flag' and 'read', the frame is the frame without it, pixel for pixel`, r.same.flag === 0 && r.same.read === 0, r.same);
+    // (a still frame: the principal grids refined, which no copy is)
+    await ev("GLR._lw = Object.assign(GLR._lw || {}, { cull: 'off' }); 1");
+    await settled({ max: 60000, until: '(() => { const c = __cmwLandCarry(); return !!c && !!c.rf && Object.keys(c.rf).length > 0; })()' });
+    ok(`${at}, a still frame: still`, (r.still1 = await still()) > 0, r.still1);
+    r.stillOff = await drawn('off', 'stillOff');
+    r.stillFlag = await drawn('flag', 'stillFlag');
+    r.still = await differ('stillOff', 'stillFlag');
+    ok(`${at}, a still frame: refined (its principal grids)`, !!r.stillOff.rf && r.stillOff.rf.length > 0, r.stillOff);
+    ok(`${at}, a still frame: with the cull it is the frame without it, pixel for pixel`, r.still === 0, r.still);
+    await ev('delete window.__cullPx; GLR._lw = {}; 1');
+  }
+}
+// ---- the boundary: a place on the block's +x side is inside ----
+{
+  const ON = 1, PAST = 1.5, ROUNDS_ON = 1 + 2 ** -23, NEXT = 1 + 2 ** -22, BOX = [-1, -1, 2, 2], A = [1, 1];
+  const probe = (places) => ev(`GLR.landCullProbe(2, ${JSON.stringify(places)}, ${JSON.stringify(BOX)}, ${JSON.stringify(A)})`);
+  const b = info.boundary = {
+    on: await probe([[ON, 0, 1], [PAST, 0, 1], [PAST, 0.5, 1], [PAST, -0.5, 1]]),
+    roundsOn: await probe([[ROUNDS_ON, 0, 1], [PAST, 0, 1], [PAST, 0.5, 1], [PAST, -0.5, 1]]),
+    next: await probe([[NEXT, 0, 1], [PAST, 0, 1], [PAST, 0.5, 1], [PAST, -0.5, 1]]),
+    none: await probe([[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]),
+    inside: await probe([[0, 0, 1], [PAST, 0, 1], [PAST, 0.5, 1], [PAST, -0.5, 1]]),
+  };
+  ok('boundary: a place exactly on the +x side keeps the piece (pastBlock keeps a triangle with a corner there)', b.on === false, b);
+  ok('boundary: at 1 + 2^-23, which blockAt rounds back onto the side, it keeps the piece too', b.roundsOn === false, b);
+  ok('boundary: at 1 + 2^-22, the first place blockAt puts past the side, and the others past it, the piece is culled', b.next === true, b);
+  ok('boundary: a piece with no finite place is culled (keptTri leaves out every triangle)', b.none === true, b);
+  ok('boundary: the control: a place inside keeps the piece', b.inside === false, b);
+}
+return { pass: fails.length === 0, fails, info };

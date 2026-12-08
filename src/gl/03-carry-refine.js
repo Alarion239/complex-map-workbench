@@ -28,6 +28,9 @@ int edgeJumps(highp sampler2D T2, ivec2 V0, ivec2 V1, ivec2 V2, int hf) {
   // cut's image, which the seam, continuous across the cut, fills. Where the pair leaves a triangle out for any other
   // reason (a steep wall past uStep, a stretched edge past uLim, a corner not finite) the seam past its own turned cut is
   // another sheet's surface, which no surface draws there, so it leaves it out too
+  // blockAt (BLOCK_AT): a place on the plane in the block's world units, the one expression pastBlock, carryWorld and the
+  // copies' cull (CULL_TILES_FS) read, so the cull compares the very values the draw does
+  const BLOCK_AT = 'vec2 blockAt(vec2 q) { return ((q - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect; }\n';
   function carryKeep() {
     return glsl`
 uniform highp sampler2D uT1; uniform highp sampler2D uT2;
@@ -59,12 +62,11 @@ ${CARRY_ALONE}bool keptTri(ivec2 c, int hf, out vec4 t0, out vec4 t1, out vec4 t
   if (uPolar.w > 0.0 && uDup.w > 0.0 && c.x == uGap) return false;
   return edgeJumps(uT2, V0, V1, V2, hf) == 0 && (uSeamPair == 0 || pairTears(V0, V1, V2, hf));
 }
-bool pastBlock(vec4 t0, vec4 t1, vec4 t2) {
-  vec2 p0 = ((t0.xy - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect, p1 = ((t1.xy - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect;
-  vec2 p2 = ((t2.xy - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect, lo = min(min(p0, p1), p2), hi = max(max(p0, p1), p2);
+${BLOCK_AT}bool pastBlock(vec4 t0, vec4 t1, vec4 t2) {
+  vec2 p0 = blockAt(t0.xy), p1 = blockAt(t1.xy), p2 = blockAt(t2.xy), lo = min(min(p0, p1), p2), hi = max(max(p0, p1), p2);
   return any(greaterThan(lo, uAspect)) || any(lessThan(hi, -uAspect));
 }
-vec3 carryWorld(vec2 q, float h) { return vec3(((q - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect, h); }`;
+vec3 carryWorld(vec2 q, float h) { return vec3(blockAt(q), h); }`;
   }
   // A seam's tiles (#3264): a seam with no band keeps only the triangles where its pair tears at a cut (pairTears), so
   // its work is confined to the tiles of SEAM_TILE x SEAM_TILE cells that hold one. Two fragment passes over the pair's
@@ -80,12 +82,12 @@ vec3 carryWorld(vec2 q, float h) { return vec3(((q - uBox.xy) / uBox.zw - 0.5) *
   const SEAM_TILE = 16;
   function carryTiles() {
     return glsl`
-uniform int uTilesOn; uniform int uTilesWrap; uniform int uTilesFault; uniform highp sampler2D uTiles;
+uniform int uTilesOn; uniform int uTilesWrap; uniform int uTilesFault; uniform highp sampler2D uSeamTiles;
 vec4 tileAt(ivec2 t) {
-  ivec2 n = textureSize(uTiles, 0);
+  ivec2 n = textureSize(uSeamTiles, 0);
   if (uTilesFault == 2) t.x += 1;
   if (uTilesWrap == 1) t.x = (t.x % n.x + n.x) % n.x;
-  return all(greaterThanEqual(t, ivec2(0))) && all(lessThan(t, n)) ? texelFetch(uTiles, t, 0) : vec4(0.0);
+  return all(greaterThanEqual(t, ivec2(0))) && all(lessThan(t, n)) ? texelFetch(uSeamTiles, t, 0) : vec4(0.0);
 }
 bool cellLive(ivec2 c) { return uTilesOn == 0 || tileAt(c / ${SEAM_TILE}).r > 0.5; }
 bool pointNear(ivec2 p) { return uTilesOn == 0 || (uTilesFault == 1 ? tileAt(p / ${SEAM_TILE}).r : tileAt(p / ${SEAM_TILE}).g) > 0.5; }
@@ -110,19 +112,19 @@ void main() {
 }
 `;
   const SEAM_NEAR_FS = glsl`
-uniform highp sampler2D uTiles; uniform int uTilesWrap;
+uniform highp sampler2D uSeamTiles; uniform int uTilesWrap;
 out vec4 tfOut;
 void main() {
-  ivec2 t = ivec2(gl_FragCoord.xy), n = textureSize(uTiles, 0);
+  ivec2 t = ivec2(gl_FragCoord.xy), n = textureSize(uSeamTiles, 0);
   bool near = false;
   for (int dy = -1; dy <= 1; dy++) {
     for (int dx = -1; dx <= 1; dx++) {
       ivec2 q = t + ivec2(dx, dy);
       if (uTilesWrap == 1) q.x = (q.x % n.x + n.x) % n.x;
-      if (all(greaterThanEqual(q, ivec2(0))) && all(lessThan(q, n)) && texelFetch(uTiles, q, 0).r > 0.5) near = true;
+      if (all(greaterThanEqual(q, ivec2(0))) && all(lessThan(q, n)) && texelFetch(uSeamTiles, q, 0).r > 0.5) near = true;
     }
   }
-  tfOut = vec4(texelFetch(uTiles, t, 0).r, near ? 1.0 : 0.0, 0.0, 0.0);
+  tfOut = vec4(texelFetch(uSeamTiles, t, 0).r, near ? 1.0 : 0.0, 0.0, 0.0);
 }
 `;
   // A carried grid's refinement, for a still frame (carryRefine in 06-carry-refine.js), in the program of its places

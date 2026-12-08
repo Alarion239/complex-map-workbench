@@ -46,27 +46,30 @@
   // without one, and at their own points for the principal sheet's seam with none, whose pair, the principal surface,
   // draws them so (carryKeep's uSeamPair)}. A seam's band, drawn where the surfaces leave the slit along the cut, reaches
   // past the branch point, where its own turned cut runs: its triangles across that cut close the slit's tip, so the
-  // jump rule leaves it whole
-  function copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect, tiles = null) {
+  // jump rule leaves it whole. part: carryHeights' passes (1: the heights alone, for the cull, 06-carry-cull.js); each
+  // grid's nrm() runs its normals pass after them. tiles: a paired seam's tiles (seamTiles), its heights pass's
+  function copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect, { part = 3, tiles = null } = {}) {
     const tex = landCopies[i] || (landCopies[i] = { box: {}, pp: [] });
-    const patchN = (p, k, m, t = null) => ({ polar: p.polar, N: m, o: carryHeights(st, m, mode, H, mu, aspect, p.polar, tex.pp[k] || (tex.pp[k] = {}), carryJump, t) });
+    const grid = (s, m, polar, o, jump, t = null) => Object.assign(carryHeights(s, m, mode, H, mu, aspect, polar, o, jump, { part, tiles: t }), { nrm: () => carryHeights(s, m, mode, H, mu, aspect, polar, o, jump, { part: 2 }) });
+    const patchN = (p, k, m, t = null) => ({ polar: p.polar, N: m, o: grid(st, m, p.polar, tex.pp[k] || (tex.pp[k] = {}), carryJump, t) });
     const patch = (p, k) => patchN(p, k, Math.round(p.N * COPY_PATCH));
     const seamFar = (p, k) => {
       const t = tiles && tiles.far[k], q = cp.pair === 0 && cp.band == null ? patchN(p, CARRY_POLES + k, p.N, t) : t ? patchN(p, CARRY_POLES + k, Math.round(p.N * COPY_PATCH), t) : patch(p, CARRY_POLES + k), cols = cp.band == null ? [0, q.N - 2] : seamCols(p.polar, q.N, cp.band);
       return cols ? Object.assign(q, { polar: Object.assign(p.polar.slice(), p.polar, { cols }) }) : null;
     };
     return {
-      o: carryHeights(sc, n, mode, H, mu, aspect, null, tex.box, band ? CARRY_NO_JUMP : carryJump, tiles && tiles.box),
+      o: grid(sc, n, null, tex.box, band ? CARRY_NO_JUMP : carryJump, tiles && tiles.box),
       pp: cp.seam ? [] : pp.map(patch),
       far: cp.seam ? farPatches.map(seamFar).filter(Boolean) : farPatches.map((p, k) => patch(p, CARRY_POLES + k)),
       tiles,
     };
   }
+  const TILE_PARK = 26;   // (the unit active while the seams' tile passes render: one no program samples, SAMPLER_UNITS)
   // a paired seam's tiles (#3264, carryTiles): where its pair pr ({o, far}, pairOf) tears at a cut, and their
   // neighbourhoods, one texel a tile of SEAM_TILE x SEAM_TILE cells, its box's grid's and each far patch's (whose columns
   // close round), in landCopies[i]'s tile textures; {box, far: [{tex, wrap, fault}]}, fault a test's (carryTiles'
   // uTilesFault, 0 none). Null until both passes link, or where floats cannot be drawn into: the seam then draws its whole
-  // grids. Each pass renders with unit 23 active, so its target is bound on no unit it samples
+  // grids. Each pass renders with TILE_PARK active, so its target is bound on no unit it samples
   function seamTiles(pr, i, fault) {
     const PT = program('landSeamTiles'), PN = program('landSeamNear');
     if (!PT || !PN || !rtOK) return null;
@@ -75,27 +78,27 @@
       const n = Math.ceil((o.N - 1) / SEAM_TILE);
       use(PT);
       u1i(PT, 'uN', o.N); u1i(PT, 'uTilesWrap', wrap ? 1 : 0);
-      gl.activeTexture(gl.TEXTURE0 + 21); gl.bindTexture(gl.TEXTURE_2D, o.tex2);
-      gl.activeTexture(gl.TEXTURE0 + 23);
+      gl.activeTexture(gl.TEXTURE0 + SAMPLER_UNITS.uPT2); gl.bindTexture(gl.TEXTURE_2D, o.tex2);
+      gl.activeTexture(gl.TEXTURE0 + TILE_PARK);
       runFrag(marks, n, n);
       use(PN);
       u1i(PN, 'uTilesWrap', wrap ? 1 : 0);
-      gl.activeTexture(gl.TEXTURE0 + 21); gl.bindTexture(gl.TEXTURE_2D, null);
-      gl.activeTexture(gl.TEXTURE0 + 22); gl.bindTexture(gl.TEXTURE_2D, marks);
-      gl.activeTexture(gl.TEXTURE0 + 23);
+      gl.activeTexture(gl.TEXTURE0 + SAMPLER_UNITS.uPT2); gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.activeTexture(gl.TEXTURE0 + SAMPLER_UNITS.uSeamTiles); gl.bindTexture(gl.TEXTURE_2D, marks);
+      gl.activeTexture(gl.TEXTURE0 + TILE_PARK);
       runFrag(t, n, n);
-      gl.activeTexture(gl.TEXTURE0 + 22); gl.bindTexture(gl.TEXTURE_2D, null);
-      gl.activeTexture(gl.TEXTURE0 + 23);
+      gl.activeTexture(gl.TEXTURE0 + SAMPLER_UNITS.uSeamTiles); gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.activeTexture(gl.TEXTURE0 + TILE_PARK);
       return { tex: t, wrap, fault };
     };
     return { box: one(pr.o, false, store.box), far: pr.far.map((q, k) => one(q.o, true, store.far[k] || (store.far[k] = [floatTex(), floatTex()]))) };
   }
-  // a program's tile uniforms (carryTiles) for the tiles t ({tex, wrap, fault}, seamTiles) on unit 22, or none (null);
+  // a program's tile uniforms (carryTiles) for the tiles t ({tex, wrap, fault}, seamTiles) on SAMPLER_UNITS.uSeamTiles, or none (null);
   // the active unit stays as it was, as a pass that follows binds its target there
   function tileUniforms(P, t) {
     u1i(P, 'uTilesOn', t ? 1 : 0);
     const was = gl.getParameter(gl.ACTIVE_TEXTURE);
-    gl.activeTexture(gl.TEXTURE0 + 22); gl.bindTexture(gl.TEXTURE_2D, t ? t.tex : null);
+    gl.activeTexture(gl.TEXTURE0 + SAMPLER_UNITS.uSeamTiles); gl.bindTexture(gl.TEXTURE_2D, t ? t.tex : null);
     gl.activeTexture(was);
     if (t) { u1i(P, 'uTilesWrap', t.wrap ? 1 : 0); u1i(P, 'uTilesFault', t.fault); }
   }
