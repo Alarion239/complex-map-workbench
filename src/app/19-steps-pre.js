@@ -126,7 +126,7 @@
       out.push({ x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1, lp: yield* svPreLp(b, f, v, pw, ph, sing) });
     }
     // (and the apex grids about the branch points inside clipWin: svPreApex)
-    out.push(...(yield* svPreApex(f, v, pw, ph, svApexSing(g.b, t, src), sing, w)));
+    out.push(...(yield* svPreApex(g, q, v, pw, ph, src, w)));
     return out;
   }
   // the clusters of a sampling grid G ({NR, at(i, j)}: SV_PRE_NT angles a turn) whose samples hit (1: in the view a

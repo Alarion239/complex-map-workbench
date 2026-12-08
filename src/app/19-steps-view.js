@@ -1324,7 +1324,7 @@
   function svPolarSkip(r, ring, fx, aps = []) {
     if (!r.mesh || !GLR.createSkip) return null;
     const w = clipWin, { rho } = svPolarShare(ring), [cx, cy] = ring.c; svPolarKeptOf(r, w);
-    // (a point outside the whole plane's share: past clipWin, within rho of the ring's centre; a triangle wholly within an apex grid's disc)
+    // (a point outside the whole plane's share: past clipWin or within rho of the ring's centre; ap: in an apex disc)
     const out = (x, y) => x < w.x0 || x > w.x1 || y < w.y0 || y > w.y1 || Math.hypot(x - cx, y - cy) < rho, ap = (x, y) => svApexIn(aps, x, y);
     return svAllSkip(r, 'polarSkip', [r.meshKey, cx, cy, rho, w.x0, w.x1, w.y0, w.y1, svApexKey(aps)].join('|'), fx, (ax, ay, bx, by, dx, dy) => out(ax, ay) || out(bx, by) || out(dx, dy) || (ap(ax, ay) && ap(bx, by) && ap(dx, dy)));
   }
@@ -1615,7 +1615,7 @@
     // two of its cells inside its outer radius, where its chords still cover the circle, with the whole plane's mesh's copy
     // behind it for a sheet the ring leaves out along a cut; the whole plane's mesh covers the plane. The polar ring and
     // the whole plane's mesh split the plane, svPolarSkip, and the band both draw, svPolarOwn; svPreFor's grids lie behind)
-    const ring0 = list.includes(SV_ALL) ? svRingFor(pane, map, src, !!F) : null, ring = src && ring0 && !ring0.polar ? null : ring0, pres = list.includes(SV_ALL) && map.mode === 1 ? svApexFit(svPreFor(pane, src, frame), svApexSing(b, map.t, src)) : [], shapes = (ring ? list.concat([ring]) : list).concat(pres), share = svLayerShare(ring, key);
+    const ring0 = list.includes(SV_ALL) ? svRingFor(pane, map, src, !!F) : null, ring = src && ring0 && !ring0.polar ? null : ring0, pres = list.includes(SV_ALL) && map.mode === 1 ? svApexFit(svPreFor(pane, src, frame), svApexSing(b, map.t, src).br) : [], shapes = (ring ? list.concat([ring]) : list).concat(pres), share = svLayerShare(ring, key);
     const draws = [], fixed = [], still = F && !(map.mode || 0);
     for (const x of shapes) {
       const r = x === ring ? svRingGPU(ring) : x.pre ? svPreGPU(x) : svCarryGPU(x), own = share && (x === ring || x === SV_ALL) ? Object.assign({ side: x === ring ? -1 : 1 }, share) : null;
