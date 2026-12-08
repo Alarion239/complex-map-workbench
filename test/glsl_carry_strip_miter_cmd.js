@@ -1,11 +1,11 @@
 // The carried strips' miter joints (#3266, #3281; CARRY_STRIP_VS, GLR._src's carryStrip vertex stage, compiled alone): a lip's
 // polyline of 8 equal chords of 40 device px, turning by theta at every joint, its places given by a stand-in for the chain's
 // mapPoint (so no scene need have a lip's image that bends), the corners of every quad read back by transform feedback of
-// gl_Position (6 a segment: (i, -), (i + 1, -), (i + 1, +), (i, -), (i + 1, +), (i, +)). At every joint, for theta 0, 30, 90 and
+// gl_Position (6 a segment: (i, -), (i + 1, -), (i + 1, +), (i, -), (i + 1, +), (i, +)). At every joint, for theta 0, 30, 90, -90 and
 // 150 degrees (a joint's two quads set their shared corners by the joint's own values, and the outside of the turn is closed):
 // - the two quads' corners at the joint are the same to the bit, on each side and in each of a quad's two triangles;
 // - the corner on the outside is where the miter puts it: along the bisector, 16 / cos(theta / 2) device px from the joint;
-// - the corner on the inside is 16 device px from the joint along the quads' own miter.
+// - the corner on the inside is as far (16 / cos(theta / 2) px) from the joint, on the bisector's other side.
 // At 152 and 170 degrees (past 2 acos(1 / 4), 151.04 degrees) every quad keeps its own normal: its corners are 16 px from the
 // joint, the two quads' outside corners differ (a wedge, which the strip's pixels fill as the strip's fragments solve for
 // them), and the corners of a quad's own two triangles are still the same.
@@ -52,7 +52,7 @@ info.out = await ev(`(() => { try {
     return Array.from(out);
   };
   const rows = {};
-  for (const deg of [0, 30, 90, 150, 152, 170]) rows[deg] = run(deg);
+  for (const deg of [0, 30, 90, -90, 150, 152, 170]) rows[deg] = run(deg);
   return { rows, err: gl.getError() };
 } catch (e) { return { err: String(e && e.message || e).slice(0, 400) }; } })()`);
 const o = info.out;
@@ -64,8 +64,8 @@ const corner = (rows, k) => rows.slice(4 * k, 4 * k + 2);
 const same = (a, b) => bits(a).join() === bits(b).join();
 // (gl_Position is in clip space: device px over half the pane, 500)
 const N = 8, HALF = 16, PX = 500;
-for (const deg of [0, 30, 90, 150, 152, 170]) {
-  const rows = o.rows[deg], th = deg * Math.PI / 180, miterOk = deg <= 150;
+for (const deg of [0, 30, 90, -90, 150, 152, 170]) {
+  const rows = o.rows[deg], th = deg * Math.PI / 180, miterOk = Math.abs(deg) <= 150;
   // (the chords turn to the left by theta: the left side of a quad (+) is the turn's inside, the right (-) its outside)
   const joints = [];
   for (let j = 1; j < N; j++) {
