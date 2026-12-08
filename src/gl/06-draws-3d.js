@@ -789,18 +789,18 @@
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.TEXTURE_2D, T.dep[dw(j)], 0);
         gl.activeTexture(gl.TEXTURE0 + LAND_PEEL_UNIT); gl.bindTexture(gl.TEXTURE_2D, dr < 0 ? null : T.dep[dr]);
         gl.clearColor(0, 0, 0, 0); gl.clearDepth(far ? 0 : 1); gl.clearStencil(0); gl.depthMask(true); gl.stencilMask(0xff);
-        gl.colorMask(true, true, true, true);
+        colorMask(true, true, true, true);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
         gl.depthFunc(far ? gl.GREATER : gl.LEQUAL);
         // (the front surface's pass writes its depth alone)
-        gl.colorMask(j > 0, j > 0, j > 0, j > 0);
+        colorMask(j > 0, j > 0, j > 0, j > 0);
         draw({ on: j > 0 ? 1 : 0, s: slope, far, front: 0, a: 1, mark: true, cm: [j > 0, j > 0, j > 0, j > 0], df: far ? gl.GREATER : gl.LEQUAL });
       }
     } finally {
       gl.clearDepth(1); gl.depthFunc(gl.LEQUAL);
       gl.activeTexture(gl.TEXTURE0 + LAND_PEEL_UNIT); gl.bindTexture(gl.TEXTURE_2D, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.colorMask(maskRGB, maskRGB, maskRGB, maskA);
+      colorMask(maskRGB, maskRGB, maskRGB, maskA);
     }
     landLayerFrames++;
     // the layers behind the front surface
@@ -996,15 +996,16 @@
     // from below the plate (the camera under it) it is drawn last, as a light veil, so the underside stays visible.
     const below = eye[2] < floorZ;
     const floorPass = (alpha) => {
-      // (the stand-in's frame draws the plate with F's print from the stand-in's grid (floorS) until floor, which prints the chain's map, has linked)
-      const Fp = program('floor', st.map) || (hd && hd.standIn && !hd.carried ? program('floorS') : null);
+      // (the stand-in's frame draws the plate (floorS) until floor, which prints the chain's map, has linked: F's print from the
+      // stand-in's grid; the carried stand-in's grid holds places, not F, so its plate has the paper and the shading, no print)
+      const Fl = program('floor', st.map), Fp = Fl || (hd && hd.standIn ? program('floorS') : null);
       if (!Fp) return;
       use(Fp, st.map);
       common(Fp);
       u2f(Fp, 'uExt', ext[0], ext[1]);
       u3(Fp, 'uFloorCol', C.floor); u3(Fp, 'uMinor', C.minor); u3(Fp, 'uMed', C.medium); u3(Fp, 'uMajor', C.major);
       u3(Fp, 'uShadow', C.shadow); u1f(Fp, 'uShadowA', C.shadowA);
-      u1f(Fp, 'uPrint', material === 2 || st.floorPrint === false ? 0 : 1);
+      u1f(Fp, 'uPrint', material === 2 || st.floorPrint === false || (!Fl && hd.carried) ? 0 : 1);
       u1f(Fp, 'uPlateA', alpha);
       // (the shadow's cut, where the mask is over the floor's own block)
       const fm = st.mask && st.mask.cut && st.mask.box.x0 === box.x0 && st.mask.box.x1 === box.x1 && st.mask.box.y0 === box.y0 && st.mask.box.y1 === box.y1 ? st.mask : null;
@@ -1059,9 +1060,9 @@
       // every pixel they cover is marked, kept or not, as at opacity 1)
       const marked = (P, f) => {
         if (lay.mark) {
-          u1i(P, 'uPeelOn', 0); gl.colorMask(false, false, false, false); gl.depthMask(false); gl.depthFunc(gl.ALWAYS);
+          u1i(P, 'uPeelOn', 0); colorMask(false, false, false, false); gl.depthMask(false); gl.depthFunc(gl.ALWAYS);
           f();
-          u1i(P, 'uPeelOn', lay.on); gl.colorMask(...lay.cm); gl.depthMask(true); gl.depthFunc(lay.df);
+          u1i(P, 'uPeelOn', lay.on); colorMask(...lay.cm); gl.depthMask(true); gl.depthFunc(lay.df);
         }
         f();
       };
@@ -1137,9 +1138,9 @@
           const surface = () => copySurface(pass, patched, drawPatch, cells, h, pf, pu);
           gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(of, ou);
           if (pass === 'depth') {
-            gl.colorMask(false, false, false, false);
+            colorMask(false, false, false, false);
             surface();
-            gl.colorMask(...lay.cm);
+            colorMask(...lay.cm);
           } else {
             if (pass === 'colour') u1f(Pc, 'uFade', 1 - alphaOf(cp));
             surface();
@@ -1267,6 +1268,9 @@
           use(LC);
           carryUniforms(LC, carryWait, sb, cur && cur.info);
           discUniforms(LC, null); u4f(LC, 'uDup', 0, 0, 0, 0); u1i(LC, 'uRef', 0); u1i(LC, 'uRefOn', 0);
+          // (the sheet key orders the folded places as landCarry's does; keyUniforms set the 2D layer, the relief's is the pass's)
+          keyUniforms(LC, carryWait.key || null); u1f(LC, 'uKeyEps', 1e-1); u1f(LC, 'uKeyTie', LAND_KEY_TIE);
+          u1i(LC, 'uPeelOn', lay.on); u1i(LC, 'uPeelD', LAND_PEEL_UNIT);
           gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, hd.tex3);
           gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1));
           info.standIn = true; info.carried = true; info.carryStand = true;
@@ -1319,7 +1323,7 @@
     gl.depthFunc(gl.LEQUAL);
     for (const o of st.outlines || []) {
       if (!o || !o.res) continue;
-      drawLines(o.res, { map: o.map || null, cacheKey: o.cacheKey || null, dpr, M: 4, width: (o.width || 1.25) * dpr, color: col3(o.color, C.modLine), alpha: below ? 0.45 : 1, fade: plate, floor: { MVP, box, aspect, floorZ, clip: plate } });
+      drawLines(o.res, { map: o.map || null, cacheKey: o.cacheKey || null, cpu: o.cpu, dpr, M: 4, width: (o.width || 1.25) * dpr, color: col3(o.color, C.modLine), alpha: below ? 0.45 : 1, fade: plate, floor: { MVP, box, aspect, floorZ, clip: plate } });
     }
     // unit level: the plane h(|F| = 1)
     if (st.unitLevel) {
@@ -1476,7 +1480,7 @@
     // (a mask that cannot draw yet draws nothing: never the colour over the whole globe)
     if (st.maskRegions && !masked) { resetState(); return null; }
     if (masked) {
-      gl.colorMask(false, false, false, false);
+      colorMask(false, false, false, false);
       use(P, st.map); uM4(P, 'uMVP', MVP); u3(P, 'uEye', eye);
       const g = sphere();
       gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null);
@@ -1511,7 +1515,7 @@
     // svOnSheets), a later one over an earlier one and st.carried over them all (each draw clears the depth). With
     // st.sheetCut, st.carried first, marking the stencil, and the copies after it where it is clear: the same picture
     // within a few edge pixels, as the carried colour is opaque, with the copies drawn only where st.carried did not draw
-    const cm = st.carried ? gl.getParameter(gl.COLOR_WRITEMASK) : null;
+    const cm = st.carried ? cmNow : null;
     const copies = P && st.carried ? st.carriedCopies || [] : [], meshCut = !!st.sheetCut && copies.length > 0;
     const copy = (cp) => cp.around(() => drawCarriedGlobe(Object.assign({ dpr, net: st.net, gridMajor }, cp.carried), sph));
     if (meshCut) { gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT); gl.stencilFunc(gl.ALWAYS, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE); }
@@ -1529,12 +1533,12 @@
       if (api._depthAgain) { if (api._depthAgain.P) D = P; if (api._depthAgain.skip) D = null; api._depthAgain[!D ? 'skipped' : D === P ? 'colour' : 'depth']++; }
       // TEST-HOOK
       if (D) {
-        gl.colorMask(false, false, false, false);
+        colorMask(false, false, false, false);
         use(D, st.map); uM4(D, 'uMVP', MVP);
         gl.depthFunc(gl.LEQUAL);
         const g = sphere();
         gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null);
-        gl.colorMask(cm[0], cm[1], cm[2], cm[3]);
+        colorMask(cm[0], cm[1], cm[2], cm[3]);
       }
     }
     // st.pre: target preimages over the globe (drawPreimage's st without view: {map, targets, halo, haloA, wGrid}), or a

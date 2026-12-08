@@ -59,13 +59,13 @@ R.out = await ev(`(() => {
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
   const L = (n) => gl.getUniformLocation(pr, n);
   gl.uniform1i(L('uZ'), 0); gl.uniform1i(L('uKeyOn'), 1);
-  gl.uniform4f(L('uKWin'), win.x0, win.y0, win.x1, win.y1); gl.uniform2f(L('uKR'), R0, rs);
+  gl.uniform4f(L('uKWin'), win.x0, win.y0, win.x1, win.y1); gl.uniform4f(L('uKR'), R0, rs, 0, 0);
   gl.viewport(0, 0, W, 1);
   // (one key drawn and read: s per z; ones: every weight read as 1, the control)
   const run = (sing, per, ones) => {
     const sv = new Float32Array(12);
     sing.forEach((p, i) => { sv[3 * i] = p.re; sv[3 * i + 1] = p.im; sv[3 * i + 2] = ones ? 1 : Inverse.keyW(p); });
-    gl.uniform3fv(L('uKSing'), sv); gl.uniform1i(L('uKSingN'), sing.length); gl.uniform2f(L('uKSingT'), per ? per.re : 0, per ? per.im : 0);
+    gl.uniform3fv(L('uKSing'), sv); gl.uniform1i(L('uKSingN'), sing.length); gl.uniform4f(L('uKSingT'), per ? per.re : 0, per ? per.im : 0, 0, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     const px = new Float32Array(4 * W); gl.readPixels(0, 0, W, 1, gl.RGBA, gl.FLOAT, px);
     return Array.from({ length: W }, (_, i) => px[4 * i]);

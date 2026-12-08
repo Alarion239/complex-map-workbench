@@ -18,10 +18,29 @@
   const SV_WAIT_SAY_STEP = 0.1;
   // What a glide needs before its first frame: the chain's programs linked, the carried colour's warm draw made and the idle
   // jobs of svReady (the pole tracks, the ring, the meshes) finished, so no frame is shown that a job would redraw. No GPU
-  // layer: nothing to prepare. G: the steps of the glides it waits for (svReady's G; a Play's first step), null for all
+  // layer, and a chain whose programs failed to compile (svReady's failed): nothing to prepare, as nothing more will come of them.
+  // G: the steps of the glides it waits for (svReady's G; a Play's first step), null for all
   function svGateNeeded(M, G = null) {
-    return !svGateOff && !!(GLR.ok && GLR.progStatus) && !svReady(M, false, G).ready;
+    if (svGateOff || !GLR.ok || !GLR.progStatus) return false;
+    const r = svReady(M, false, G);
+    return !r.ready && !r.failed;
   }
+  // a chain with a program that failed to compile: the gate never waits on it (svGateNeeded); where the pane shows the error too,
+  // nothing can draw, so a press jumps (a plane a step, as under reduced motion) instead of gliding
+  const svNoGlide = () => !svGateOff && !!(GLR.ok && GLR.progStatus) && svReady(null, true).failed && !!(GLR.frameStatus && GLR.frameStatus().error);
+  // the live region says so once: on the first press after the chain failed to compile, and again only once the chain has changed
+  let svNoGlideFor = null;
+  function svNoGlideOnce(words) {
+    const sig = chainSig[nSteps()], live = SV.els && SV.els.live;
+    if (svNoGlideFor === sig || !live) return false;
+    svNoGlideFor = sig;
+    live.textContent = words();
+    return true;
+  }
+  // after a jump to a plane (now: a test hook's, which says nothing): the line with the place the thread is at, the words of every arrival
+  const svNoGlideSay = (now) => !now && svNoGlide() && svNoGlideOnce(() => $t('No glide: the drawing programs of this chain could not be compiled. {where}', { where: svLabel() }));
+  // when a play starts: the line with the play's own words
+  const svNoGlideSayPlay = (end) => svNoGlide() && svNoGlideOnce(() => $t('No glide: the drawing programs of this chain could not be compiled. {play}', { play: svPlayWords(end) }));
   // the test hook's switch for suites that watch what follows the wait (the link-hold) without it
   let svGateOff = false;
   const svGateOffSet = (off) => { svGateOff = !!off; };

@@ -73,6 +73,8 @@
   const paneR = null;
   let cutHandlesL = [];
   let cutMarksL = [];   // the cuts' handles on a frame between two planes: drawn like the editable ones, never hit-tested
+  // a frame that draws no cut, or draws its cuts anew, starts with no handle and no mark on the overlay
+  function cutHandlesClear() { cutHandlesL = []; cutMarksL = []; }
 
   let hoverCut = 0;
   // the zeros and poles of a 'zp' step in its input plane (drawZpHandles): screen positions, the hovered one and the
@@ -503,8 +505,8 @@
     const compTip = (side) => (compileBusy[side] ? $t('Compiling…') : !ledFramed ? $t('Starting…') : undefined);
     const led = () => (rept('L') ? ['busy', reptTip(rept('L').reptProg)] : colourPending() ? ['busy', paneL.dcHeld ? $t('Showing the previous picture; the Cauchy plot is still being built') : $t('Drawing a quick preview; the exact plot is still being built')] : busy || compileBusy.L || !ledFramed ? ['busy', compTip('L')] : ['ok']);
     // (until a frame has run the states are shown and labelled, not said: the polite region's wait is for changes of a page that is up)
-    // (its LED also reports a step that fails to build)
-    if (note('L') || errTip) setLed('err', note('L') || errTip); else { const [state, tip] = led(); setLed(state, tip, !ledFramed); }
+    // (its LED also reports a step that fails to build, and a frame's own error, a program that failed to compile: it holds as long as the pane says it)
+    const err = note('L') || errTip || (paneGl.L && paneGl.L.error) || ''; if (err) setLed('err', err); else { const [state, tip] = led(); setLed(state, tip, !ledFramed); }
   }
   // the colour plot's grid: the major grid and the axes in white over the colours, in 2D over the pane's frame (the
   // steps view's frames between planes draw it too, so a glide's frames look like the plane's)
@@ -765,9 +767,9 @@
       if (!omap) continue;
       const o = outlineRes(omap, shapeGPU(s), floorPane, 'F');
       if (!o) continue;
-      const cacheKey = `${o.rec.lineKey}|${mapKeyOf(omap)}`;
-      outlines.push(footprint && footprint.has(s) ? { res: o.res, color: GLR.hexRGB(TH.landFootprint), map: omap, cacheKey, width: 1 }
-        : { res: o.res, color: GLR.hexRGB(shapeInk(s).edge), map: omap, cacheKey });
+      const cacheKey = `${o.rec.lineKey}|${mapKeyOf(omap)}`, cpu = () => cpuMap(omap);
+      outlines.push(footprint && footprint.has(s) ? { res: o.res, color: GLR.hexRGB(TH.landFootprint), map: omap, cacheKey, cpu, width: 1 }
+        : { res: o.res, color: GLR.hexRGB(shapeInk(s).edge), map: omap, cacheKey, cpu });
     }
     const landMap = carry ? carry.hmap : focusMap();
     const info = GLR.drawLandscape({

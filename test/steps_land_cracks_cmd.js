@@ -3,7 +3,8 @@
 // partly) while at least CRACK_NEAR of its four neighbours SPAN pixels away along the axes are covered.
 // - the parked planes 0 and 1 of each case, in the view of its glide frames, are the floor: at most CRACK_MAX cracks;
 // - the issue's glide frames (from plane 0 to 1) have at most CRACK_MAX cracks: Joukowski airfoil at u = .25 (isometric and Top),
-//   cube root at u = .5 (Top), the partial sums of the exponential at u = .25 (isometric and Top) and .5 (Top);
+//   cube root at u = .5 (Top), the partial sums of the exponential at u = .25 (isometric and Top) and .5 (Top); each
+//   read held, and again as a glide in motion draws it (held_frames' asInMotion: the carried grids unrefined);
 // - the control, at each case's first glide frame: CTL_HOLES one-pixel holes punched CTL_STEP pixels apart along a covered row of that
 //   frame's relief count over CRACK_MAX, so a frame with cracks fails the measure.
 // Im F, alpha 1, Everywhere, 1440 x 900. A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
@@ -12,6 +13,7 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const rAF2 = 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))';
 const LOAD_MAX_MS = 60000;
+const { asInMotion } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const CRACK_NEAR = 3, FULL = 250, SPAN = 2;   // (a pixel counts when 3 of its 4 neighbours SPAN pixels away are covered at over FULL of 255)
 const CRACK_MAX = 30;                        // (the bound #1448 allows; the parked planes read up to about 15)
 const CTL_HOLES = 40, CTL_STEP = 5;
@@ -79,9 +81,13 @@ for (const c of CASES) {
     await ev(`__cmwSteps({ scope: 'all', surf: 'land', go: 0, now: true, clock: 0 }); 1`); await settled({ max: LOAD_MAX_MS });
     for (const u of c.at[view_]) {
       await ev(`__cmwSteps({ x: ${u} }); 1`); await settled({ max: LOAD_MAX_MS }); await ev(rAF2);
-      const r = await ev('__lxCount()');
-      info[`${c.tag}, ${view_}, u=${u}`] = r;
-      ok(`${c.tag}, ${view_}, u=${u}: the glide frame has at most ${CRACK_MAX} cracks inside the relief`, !!r && r.n <= CRACK_MAX, r);
+      const m = await asInMotion(async () => { await ev(rAF2); return ev('__lxCount()'); }, { land: true, max: LOAD_MAX_MS });
+      info[`${c.tag}, ${view_}, u=${u}`] = m;
+      for (const k of ['held', 'moving']) {
+        const r = m[k];
+        ok(`${c.tag}, ${view_}, u=${u}, ${k}: the glide frame has at most ${CRACK_MAX} cracks inside the relief`, !!r && r.n <= CRACK_MAX, r);
+      }
+      await settled({ max: LOAD_MAX_MS }); await ev(rAF2);
       if (!ctlDone) {
         ctlDone = true;
         const ctl = await ev(`__lxCtl(${CTL_HOLES}, ${CTL_STEP})`);

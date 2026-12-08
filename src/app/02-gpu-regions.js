@@ -799,12 +799,24 @@
   // SPEC 8.1: why shape s (drawn forward for role under the normalised map m) needs a SphereMesh, or null (role SV: the
   // steps view's carried colour in the left pane, its fix-ups r.fix.SV); linkOf: the map whose programs a 'linking'
   // mesh stands in for, when not m's (a glide frame's, whose stand-in is m's mesh at an end of the glide)
+  // whether the live carried mesh has had nothing to draw map m with for over SM_LINKING_MS, as smNeed's area rule
+  // waits (svCarryBare, the steps view's record of its frame at rest that found nothing to draw: svCarryBareAt), and
+  // its programs, as the current carry style picks them, are still linking (GLR.carryState, which starts them and marks
+  // the frame pending: the plain ones, not the layers' that write the sheet key, which a frame drops for the plain ones
+  // when they have not linked); on the panes alone. The record is dropped on the first frame whose programs have linked,
+  // the style's now: a style changed to programs that have linked ends the wait
+  const smCarryLinking = (m) => {
+    if (offRender || !svCarryBare || svCarryBare.k !== mapKeyOf(m)) return false;
+    if (GLR.carryState(m, null, { cauchy: svCauchyCarry() }) !== 'pending') { svCarryBareDrop(); return false; }
+    return performance.now() - svCarryBare.t > SM_LINKING_MS;
+  };
   function smNeed(s, r, role, m, linkOf) {
     if (!smOn() || s._err || kindType(s) !== 'area' || (role !== 'R' && role !== 'L' && role !== 'SV')) return null;
     if (!offRender && (m.mode || 0) === 0 && !isIdentMap(m) && GLR.bareMs && GLR.bareMs(linkOf || m) > SM_LINKING_MS) return 'linking';
-    // (the steps view's still map with no inverse plan: no sheet key the mesher could keep its layers by, as the GPU orders
-    // them, so the live carried mesh draws it, the mesh its glides end on: smRestPre)
-    if (role === 'SV' && (m.mode || 0) === 0 && !smRestPre(m)) return null;
+    // (the steps view's still map with no inverse plan: no sheet key the mesher could keep its layers by, as the GPU
+    // orders them, so the live carried mesh draws it, the mesh its glides end on (smRestPre), once the programs it draws
+    // with have linked (smCarryLinking): until then the stand-in, as for the area programs above)
+    if (role === 'SV' && (m.mode || 0) === 0 && !smRestPre(m)) return smCarryLinking(m) ? 'linking' : null;
     if ((m.mode || 0) !== 0) {
       // a homotopy frame: only when the shape is drawn forward at an end of the step
       // (a shape drawn exactly at both ends shows the direct GPU image while paused inside the step: the mesh changed

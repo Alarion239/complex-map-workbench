@@ -293,7 +293,7 @@
     else if (e.key === 'Enter' && !(t && t.tagName === 'BUTTON') && tangentNow()) { e.preventDefault(); e.stopPropagation(); }
   }
   // the tablet rail (SPEC 5.4): when it would overflow the panel, Grid and Polar grid leave it first (they stay in the
-  // drawer), then Freehand and Lasso; (the fifth Construct tool) then the rail's vertical "Region tools" label
+  // drawer), then Freehand and Lasso; (the fifth Construct tool) then the rail's vertical "Draw" label
   // (the count above it and the open key stay)
   function fitRail() {
     const rail = document.getElementById('railTools');

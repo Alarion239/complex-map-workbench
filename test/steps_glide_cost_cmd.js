@@ -348,17 +348,35 @@ const ready = async () => { await settled({ max: 30000, until: 'typeof __cmwExam
   info['over the budget'] = { kept0, squeezed };
   ok('over the map cache\'s budget: the kept scratch entries are freed by the next sweep', kept0 && kept0.n > 0 && squeezed && squeezed.n === 0, info['over the budget']);
   await rest();
-  // (a scrub that outlasts the keep time keeps the entries of the planes it passed: the keep time shortened to 3 s, a
-  // scrub of 6 s or more to the last plane, then a scrub back: the first planes' entries were last drawn 6 s or more
-  // before, and the scrub back allocates nothing while the carried colour has been drawn all along)
-  const keepWas = await ev('GLR.carryKeepMs(3000)');
-  await scrub(0, -1, 60, 100);
-  await ev('window.__svAlloc.length = 0, 1');
-  await scrub(-1, 0);
-  const longAlloc = await ev('window.__svAlloc');
-  await ev(`GLR.carryKeepMs(${keepWas}), 1`);
-  info['a long scrub'] = { keepWas, n: Array.isArray(longAlloc) ? longAlloc.length : null, first: Array.isArray(longAlloc) ? longAlloc.slice(0, 3) : longAlloc };
-  ok('a scrub back after a scrub that outlasted the keep time: the first planes\' kept entries are still there, nothing is allocated', Array.isArray(longAlloc) && longAlloc.length === 0, info['a long scrub']);
+  // (a scrub that outlasts the keep time keeps the entries of the planes it passed: the keep time counts from the carried
+  // colour's last draw, not from each entry's own. The keep time shortened to 3 s, a scrub of 6 s or more to the last plane:
+  // the first planes' entries were last drawn more than the keep time before the carried colour's last draw. The keep time
+  // is applied at moments of the page's own clock read from those draws (GLR.sweepAt, the timer's sweep held meanwhile), not
+  // by the wall clock: on a loaded machine a frame of the scrub, or the turn between the scrubs, can itself outlast 3 s, and
+  // the timer's sweep then lands in a rest the row did not mean. Within the keep time of the last draw they are kept, and
+  // the scrub back allocates nothing; past it, the sweep frees them)
+  const keepWas = await ev('GLR.carryKeepMs(3000)'), KEEP = 3000;
+  try {
+    await ev('GLR.sweepHold(true), 1');
+    await scrub(0, -1, 60, 100);
+    const long0 = await ev('GLR.carryTmp');
+    ok('the scrub to the last plane outlasted the keep time: its first planes\' entries were last drawn more than the keep time before the carried colour\'s last draw (control)', long0.n > 0 && long0.last - long0.oldest > KEEP, long0);
+    await ev(`GLR.sweepAt(${long0.last + KEEP - 1}), 1`);
+    const long1 = await ev('GLR.carryTmp');
+    ok('within the keep time of the carried colour\'s last draw, the sweep keeps every entry of the scrub, its first planes\' too', long1.n === long0.n, { before: long0, after: long1 });
+    await ev('window.__svAlloc.length = 0, 1');
+    await scrub(-1, 0);
+    const longAlloc = await ev('window.__svAlloc');
+    info['a long scrub'] = { keepWas, kept: long0, n: Array.isArray(longAlloc) ? longAlloc.length : null, first: Array.isArray(longAlloc) ? longAlloc.slice(0, 3) : longAlloc };
+    ok('a scrub back after a scrub that outlasted the keep time: the first planes\' kept entries are still there, nothing is allocated', Array.isArray(longAlloc) && longAlloc.length === 0, info['a long scrub']);
+    const long2 = await ev('GLR.carryTmp');
+    await ev(`GLR.sweepAt(${long2.last + KEEP + 1}), 1`);
+    const long3 = await ev('GLR.carryTmp');
+    ok('past the keep time of the carried colour\'s last draw, the sweep frees the kept entries (control: the keep time is applied)', long2.n > 0 && long3.n === 0, { before: long2, after: long3 });
+  } finally {
+    // (the timer's sweep and the keep time given back, whatever the rows above met)
+    await ev(`GLR.sweepHold(false), GLR.carryKeepMs(${keepWas}), 1`);
+  }
   await scrub(0, -1);
   await rest();
   // (the scratch entries kept for the next scrub are freed when the chain changes, well inside their 30 s: a step

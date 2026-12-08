@@ -28,7 +28,8 @@
 // --out FILE   the results as JSON (per scene: the rows below, gl: calls per frame, seq: each glide's frame ms, probe: the
 //              render-ahead state at the end: the chain's cost, its plan, the last motion's frames drawn ahead and the probe's log,
 //              and half: the half-resolution governor's frames at each size, __cmwSteps().half, where the build has it; perFrame:
-//              each glide's shown intervals, places, drawn-frame intervals and the governor's readings, frame by frame: perFrame below)
+//              each glide's shown intervals, places, drawn-frame intervals and the governor's readings, frame by frame, the shown
+//              interval vint[k] ending at the place xs[k + 1]: perFrame below)
 // --frames     the smoothness check instead of the timings (tools/glide_frames.js, #2826): per scene and srcView scale, a glide
 //              0 -> last plane and back at a fixed glide clock (1/60 s a frame), every frame of the left pane read, and its breaks
 //              reported: pops (a one-frame spike of the change per unit of x), still changes (the picture changes while x does
@@ -83,6 +84,10 @@ const SC = {
   zeta4: { shapes: [], steps: ZETA_STEPS, srcView: { cx: 0, cy: 0, s: 240 } },
   gammad: { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9 }], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s: 90 } },
   dh: { shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8 }], steps: [{ type: 'dh', params: { N: 64 }, on: true }], srcView: { cx: 0, cy: 0, s: 90 } },
+  // (#2320's span scenes: z³ − 3z then √, and √ then log, coloured by their last plane; their glide All at once is one
+  // span, --setup "__cmwSteps({ order: 'all' })")
+  span: { shapes: [], steps: [{ type: 'custom', params: { expr: 'z^3-3z', cut: 180 }, on: true }, { type: 'root', params: { n: 2, cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 300 } },
+  spanlog: { shapes: [], steps: [{ type: 'root', params: { n: 2, cut: 180 }, on: true }, { type: 'log', params: { cut: 180, k: 0 }, on: true }], srcView: { cx: 0, cy: 0, s: 75 } },
 };
 const PERF_SCENE = { def: 'default', pull: 'stages3' };
 // a run: [the saved page, the surface ('plane' or 'land'), the scope]
@@ -90,6 +95,7 @@ const RUNS = {
   poly: ['poly', 'plane', 'all'], rat: ['rat', 'plane', 'all'], def: ['def', 'plane', 'all'], pull: ['pull', 'plane', 'all'],
   defin: ['def', 'plane', 'in'], land: ['def', 'land', 'all'], polyland: ['poly', 'land', 'all'],
   gamma: ['gamma', 'plane', 'all'], gammad: ['gammad', 'plane', 'in'], zeta: ['zeta', 'plane', 'all'], zeta4: ['zeta4', 'plane', 'all'], dh: ['dh', 'plane', 'all'],
+  spanland: ['span', 'land', 'all'], spanlogland: ['spanlog', 'land', 'all'],
 };
 const stateOf = (run) => { const k = RUNS[run][0]; return PERF_SCENE[k] ? sceneState(PERF_SCENE[k]) : Object.assign({}, BASE, SC[k]); };
 
@@ -99,11 +105,11 @@ const INJECT = fs.readFileSync(path.join(ROOT, 'test', 'regress', 'perf', 'injec
 
 const q = (a, p) => { if (!a.length) return NaN; const s = a.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * (s.length - 1) + 0.5))]; };
 const r1 = (x) => Math.round(x * 10) / 10;
-// each glide's frames one by one: vint, the shown intervals; xs, the glide's place at each frame whose place moved (to 0.001);
-// ints, the intervals of the frames that drew; reads, the half-resolution
-// governor's own readings (__cmwSteps().half.log: t from the glide's first reading, int and gpu the ms it read, over and under its
-// verdict, lv the level it was read at, level the level the frame was drawn at, after the reading and the floor), null on a build
-// without the log
+// each glide's frames one by one: xs, the glide's place at each frame whose place moved (to 0.001); vint, the shown intervals,
+// one fewer than xs (vint[k] ends at the frame of xs[k + 1]); ints, the intervals of the frames that drew; reads, the
+// half-resolution governor's own readings (__cmwSteps().half.log: t from the glide's first reading, int and gpu the ms it read,
+// over and under its verdict, lv the level it was read at, level the level the frame was drawn at, after the reading and the
+// floor), null on a build without the log
 const perFrame = (G) => G.map((g) => ({ vint: g.vint.map(r1), xs: (g.xs || []).map((x) => Math.round(x * 1000) / 1000), ints: g.ints.map(r1),
   reads: g.reads && g.reads.map((x, i, a) => ({ t: r1(x.t - a[0].t), int: x.int == null ? null : r1(x.int), gpu: x.gpu == null ? null : r1(x.gpu), over: x.over, under: x.under, lv: x.lv, level: x.level })) }));
 
@@ -181,7 +187,7 @@ async function main() {
         // one glide to plane `to`: its frames (inject.js's), its sampled places and its GL calls
         const glide = async (to) => {
           const gl0 = await B.ev('Object.assign({}, __glc)');
-          await B.ev('__sampStart(() => __cmwSteps().x)');
+          await B.ev('__sampStart(__cmwSvX)');
           // (the half-resolution governor's readings of this glide: its log emptied; a build without the hook ignores it)
           await B.ev('(__cmwSteps({ halfLog: true }), 1)');
           const a = await B.ev(`(__perf.sync = ${SYNC}, performance.now())`);

@@ -14394,7 +14394,7 @@
    "file": "work/xr/src/figure.js:794",
    "kind": "latex",
    "text": "\\operatorname{Re} {x}",
-   "context": "figure titles() in figXY(); placeholders: {x} = vars[side]",
+   "context": "figure titles() in figPlane(); placeholders: {x} = vars[side]",
    "hazards": [
     "contains LaTeX",
     "Russian notation (function names)"
@@ -14407,7 +14407,7 @@
    "file": "work/xr/src/figure.js:794",
    "kind": "latex",
    "text": "\\operatorname{Im} {x}",
-   "context": "figure titles() in figXY(); placeholders: {x} = vars[side]",
+   "context": "figure titles() in figPlane(); placeholders: {x} = vars[side]",
    "hazards": [
     "contains LaTeX",
     "Russian notation (function names)"
