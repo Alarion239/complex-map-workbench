@@ -4,22 +4,22 @@
 // turned cut it is another sheet's surface, one no copy draws mid-glide (√'s other sheet continues there as sheet −1,
 // the copy is sheet 1). Each such seam keeps a triangle only where its pair, the surface it is the turned twin of, has
 // finite corners and an edge across a jump of the map (carryKeep's uSeamPair): the slit along the cut's image. Where
-// the pair leaves a triangle out for a steep wall or a stretched edge, the seam leaves it out too (it drew flaps of
-// another sheet there).
+// the pair leaves a triangle out for a steep wall or a stretched edge, the seam leaves it out too: past its turned cut it
+// is another sheet there, a flap no surface draws.
 // The Landscape, Everywhere, Im heights, the colour plane the last plane, the pane's words off. SCENES (each glide held
 // at u = MID, and at u = NEAR for the departure):
 // - square root with its cut at 60° (no band: off the axes), the step glide from plane z;
 // - z³ − 3z then square root, All at once over plane z → plane 2 (no band: a span).
 // Rows, each frame drawn with the seams and without them (__cmwSteps({ glideSeams: 0 })):
 // - the seams add no surface outside the slit: the pixels more than DIFF_TOL apart (largest channel) further than SLIT_PAD
-//   px from any pixel the frame without them leaves bare are at most OUTSIDE_MAX (with the seams keeping wherever the pair
-//   left a triangle out, 3806 px of another sheet's flaps on the span, 1318 keeping where it tears at a jump or an edge
-//   past uLim, 102 at a jump alone: lines where the slit shows a surface behind it; 3 at the 60° cut);
+//   px from any pixel the frame without them leaves bare are at most OUTSIDE_MAX (102 on the span, lines where the slit
+//   shows a surface behind it; 3 at the 60° cut; a seam keeping every triangle its pair leaves out adds 3806 on the span,
+//   another sheet's flaps);
 // - the seams fill some of the slit: they cover at least FILL_MIN pixels the frame without them leaves bare;
 // - no seam reads another surface than its pair: each seam drawn read its pair's tears from the textures the pair drew
 //   with, on grids of its own sizes (render3D.carried.seamPairs);
-// - the departure, u = NEAR, is plane z parked, at most END_FRAC apart (an opaque seam over the whole box showed the
-//   other sheet from the first frame: 5.5 %);
+// - the departure, u = NEAR, is plane z parked, at most END_FRAC apart (an opaque seam over the whole box would show the
+//   other sheet from the first frame: 5.5 % apart);
 // - the same frame as a glide in motion draws it (held_frames' asInMotion when it is there; else the frame itself): the
 //   seams draw the same, so the rows above hold there too.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
