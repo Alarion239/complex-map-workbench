@@ -51,7 +51,7 @@
   // or the root's conditioning (eps |c|)^(1/m) where larger, eps the evaluation noise of h there (|h| at the stall, at
   // least 2.2e-16) and |c| = (m |u|)^m / |h| at the step m was read; |u| alone where the order read is no integer (a
   // point between poles of different orders, or noise in h''), and at most E.rhoMax: svPoleTracks' half the key window's
-  // diagonal over SV_KEY_ONE, where the span key's merge band begins, so no point merges further than the key fades (an
+  // diagonal over SV_KEY_ONE, the span key's own merge distance, so no point merges further than the key resolves (an
   // order misread at a pole of another order, m 2 to 8 about the no-plan span's poles of order 5, gives a conditioning
   // from 0.15 past 1e20; with no E.rhoMax, 0). A refine that moves more than twice the stop disc (m |u| at z), or out
   // of the search's box (towards a pole at infinity, where |F| grows past 1e8 at the box's edge), keeps z, with m 1 and
@@ -306,7 +306,12 @@
         if (k % SV_POLE_SEED === 0) {
           const near = yield* svPolesNear(F, P);
           for (const p of near) {
-            if (tr.some((r) => r[k] && svSamePole(r[k], p))) continue;
+            // (within E.rhoMax of a track's point here, the span key's own merge distance, p is that track's pole:
+            // the search stops anywhere in a pole's stop disc, and a second track there, whose back-track can fail
+            // where the first's goes on, would enter the key whole over the step before, as svTracksAt's one-sided
+            // point. Two poles closer than that at a seed step are one track until they part: a later seed step
+            // finds the second and back-tracks it, so the key read at a u before then changes once it does)
+            if (tr.some((r) => r[k] && (svSamePole(r[k], p) || CX.abs(CX.sub(r[k], p)) < E.rhoMax))) continue;
             // (a track lost near p is p's: the steps between are bridged on the line from there to p, so the key keeps the
             // pole through them, never dropping it for a step and taking it back)
             const last = (r) => r.findLastIndex((q, i) => q && i < k);
@@ -497,7 +502,7 @@
   // whether an All-at-once span's Newton step k has no poles for tracks to find: its homotopy a polynomial's
   // (Inverse.polyHom, as svGlideEntire's) or the step entire
   const svSpanEntire = (k) => !!Inverse.polyHom(built[k - 1]) || !!(built[k - 1] && built[k - 1].props && built[k - 1].props.entire);
-  // (a key's track pole within R / SV_KEY_ONE of another fades into it, gone at R / SV_KEY_ONE^2: svSheetKeySpanAt)
+  // (two of a key's track poles within R / SV_KEY_ONE of each other are one: svSheetKeySpanAt)
   const SV_KEY_ONE = 256;
   // The weight at t of a glide's own key points, into a plane whose key's plan is plan: 1 where it has one (at t = 1 they
   // are its points); where it has none, its key is the window alone, so they weigh 1 − smoothstep(0, 1, t) (Inverse.keyW):
@@ -541,15 +546,13 @@
   // svKeyFade to that key at u = 1, as a step's glide into that plane is keyed (svSheetKeyAt). The plan's points name
   // each op's own poles, and an op's pole past a later step that sends it to a finite point (Joukowski's at 0, past
   // Cayley) is no pole of the span's map: fading at the window's centre, it would swap the front sheet over most of the
-  // pane. One pole counts once, all the way between two steps of the tracks: a track within R / SV_KEY_ONE^2 (or 1e-6
-  // (1 + |p|), or either one's rho, svSamePole's) of one nearer the window's centre is that one, and one up to
-  // R / SV_KEY_ONE from it weighs smoothstep over that band on a log scale, so that poles closing in on each other
-  // (tenfold within a step, as exp's past Cayley close in on its essential singularity) merge over about a step, R the
-  // key window's radius, half clipWin's diagonal (R / SV_KEY_ONE a pixel or two of the pane at the default view, more
-  // where clipWin is wider than the view): one of Γ's poles found from more than one seed. A pole of order m, F about
-  // c / (z - p)^m, is found by seeds stopped anywhere within (1e-8 |c|)^(1/m) of it, where the search's test
-  // |1/F| < 1e-8 already holds (an order-5 pole past Cayley's up to 0.3 from it), which svPoleRefine takes to within its
-  // conditioning of it, so it counts once. Each of the plan's points is the one track nearest it within
+  // pane. One pole counts once, all the way between two steps of the tracks: tracks within R / SV_KEY_ONE (or 1e-6
+  // (1 + |p|), or either one's rho, svSamePole's) of each other are one, R the key window's radius, half clipWin's
+  // diagonal (a pixel or two of the pane at the default view, more where clipWin is wider than the view): one of Γ's
+  // poles found from more than one seed. A pole of order m, F about c / (z - p)^m, is found by seeds stopped anywhere
+  // within (1e-8 |c|)^(1/m) of it, where the search's test |1/F| < 1e-8 already holds (an order-5 pole past Cayley's
+  // up to 0.3 from it), which svPoleRefine takes to within its conditioning of it, so it counts once. Each of the
+  // plan's points is the one track nearest it within
   // that track's reading's own error (a pole the plan names, as an earlier step's homotopy moves it, and the track
   // that finds it): at the tracks' steps, the search's, which stops 1e-8 times the pole's residue off it, a residue
   // that grows as |p|^2 for a pole pulled back from far off (Cayley's past Joukowski: 1.9e-4 off at |p| = 150), so
@@ -572,11 +575,7 @@
       if (P.k <= SV_POLE_K) svPolesWatch();
       // (svPolesOn weighs them by svKeyFade already; nearest the window's centre first)
       const add = [], on = svPolesOn(P, P.k <= SV_POLE_K ? svPolesNow(P, u) : null, u, rest, true).sort((p, q) => gap(p, cz) - gap(q, cz));
-      for (const p of on) {
-        const g = near(p, add);
-        if (g <= Math.max(tol(p), px / SV_KEY_ONE) || add.some((q) => svSamePole(p, q))) continue;
-        add.push(g < px ? Object.assign(C(p.re, p.im), { w: Inverse.keyW(p) * smoothstep(0, 1, Math.log(g * SV_KEY_ONE / px) / Math.log(SV_KEY_ONE)), d: p.d, m: p.m, rho: p.rho }) : p);
-      }
+      for (const p of on) if (!add.some((q) => gap(p, q) <= Math.max(tol(p), px) || svSamePole(p, q))) add.push(p);
       for (const q of pts) {
         let j = -1;
         add.forEach((p, i) => {
