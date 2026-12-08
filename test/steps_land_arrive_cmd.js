@@ -1,7 +1,8 @@
 // A Landscape glide's frames on a plane are that plane's frame at rest (#3335). The carry core draws a glide frame whose
 // place is on a plane (svLandMoving's branch at a plane), such as the glide's last frame, whose place reaches plane b
 // while the glide still runs. It draws the plane's frame at rest as the steps view draws it there (svRestAt), not a
-// relief under the glide's own view, which showed for one frame on 11-16 % of the pane at arrival. Each scene glides on the Landscape with the glide's clock fixed (__cmwSteps({ clock })), the left pane read
+// relief under the glide's own view, which showed for one frame on 11-16 % of the pane at arrival.
+// Each scene glides on the Landscape with the glide's clock fixed (__cmwSteps({ clock })), the left pane read
 // after every frame from the press on (test/lib/arrival_frames.js):
 // - departure, control: the glide's first frame off plane a is the carry core's (on the fixed clock it is the glide's
 //   first frame: no frame takes the branch at a plane on departure);
