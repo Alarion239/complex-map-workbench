@@ -44,7 +44,10 @@
 //  - into a plane with an inverse plan, through a Newton step that is not entire (inverse Joukowski's): a far pole the
 //    plan names and the track that finds it are one pole at the tracks' steps too (the search reads a pole pulled back
 //    from far off by up to 1e-8 times its residue, which grows as |p|^2), so the key of [Joukowski, Cayley, inverse
-//    Joukowski] from w₁ has as many points at u = j/64 as half a step later (KEY_FAR_J);
+//    Joukowski] from w₁ has as many points at u = j/64 as half a step later (KEY_FAR_J); and the key's points come and
+//    go gradually, not at once: where [Cayley, exp, inverse Joukowski]'s tracks close in on exp's essential singularity,
+//    two of them merging and a fifth point taking the fourth's place, its key's total weight changes by at most
+//    KEY_W_STEP between quarter steps of its tracks (KEY_MERGE_J), where a point dropped or taken at once moves it by 1;
 //  - each point of the span's key is a pole of the span's map, and two of its points are two poles: within KEY_POLE_R
 //    of each a circle winds about a pole of the map (cpuMap's, mode 3), and about two points closer than 2 KEY_POLE_R a
 //    circle around both winds as often as the two do apart, at KEY_POLE_U of [Joukowski, Cayley, z⁵ − 2z + 1] from w₁
@@ -86,6 +89,7 @@ const KEY_J = [6, 14, 22, 30, 38, 46, 54], KEY_U = [0.2, 0.4, 0.6, 0.8], KEY_ONE
 const KEY_FAR_J = [1, 2, 3, 5];   // the far-pole row's steps of the tracks, of 64
 const KEY_POLE_R = 0.02, KEY_POLE_U = [0.5, 0.8];   // the pole row's radius about each key point, and its places
 const KEY_HELD_TOL = 1e-9;          // how far a held frame's key may move when the idle slices polish its tracks
+const KEY_MERGE_J = [15, 17, 23, 25], KEY_W_STEP = 0.5;   // the merge row's steps of the tracks (of 64), and its key's total weight's largest change a quarter step
 const DOWN_MAX = 0.02;             // the share of the pane the downward glide's last frame may differ from w₁ at rest in (as steps_all_key's)
 const REST_EDGE_MAX = 0.0005;      // the share of the pane w₂ at rest after [Cayley, DH] or [Cayley, Böttcher] may differ from the glide's last frame in, the colour layer alone (the carried mesh's shards round the no-value disc: 0.6 % and 0.4 %)
 const GLIDE_CLOCK_MS = 20, FREEZE_CLOCK_MS = 1e-9;   // the glide's time a frame while it runs, and once frozen
@@ -350,6 +354,17 @@ const spread = (sing) => { let m = Infinity; for (let i = 0; i < sing.length; i+
   info.keyPoles = rows;
   ok(`the span's key: each point within ${KEY_POLE_R} of a pole of the span's map, no two points one pole`, rows.every((r) => r.path === 'inverse' && r.pts.length > 0 && r.own.every((w) => w !== null && w < 0) && r.same.length === 0), rows);
   ok(`the span's key: a frame held at u keys the same, within ${KEY_HELD_TOL}, on its slices' tracks as once the idle slices have polished them`, rows.every((r) => r.kept), rows.map((r) => ({ name: r.name, u: r.u, kept: r.kept, held: r.held, pts: r.pts })));
+}
+{
+  await open([CAYLEY, { type: 'exp', params: {}, on: true }, IJOUK], 90, true);
+  const rows = [], W = (q) => (q.sing || []).reduce((a, p) => a + p[2], 0);
+  for (const j of KEY_MERGE_J) {
+    const w = [];
+    for (const f of [0, 0.25, 0.5, 0.75, 1]) w.push(W(await keySpan(0, 3, (j + f) / 64)));
+    rows.push({ j, w, jump: Math.max(...w.slice(1).map((x, i) => Math.abs(x - w[i]))) });
+  }
+  info.keyMerge = rows;
+  ok(`[Cayley, exp, inverse Joukowski]: the span's key's total weight changes by at most ${KEY_W_STEP} a quarter step of its tracks`, rows.every((r) => r.jump <= KEY_W_STEP), rows);
 }
 {
   await open([IJOUK, CAYLEY, P5B], 90, true);
