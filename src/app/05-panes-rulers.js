@@ -437,11 +437,17 @@
   // to date says nothing, and a state that comes and goes within the wait is not said
   const LED_SAY_MS = 500, ledSaid = {}, ledNow = {};
   let ledSayT = 0;
+  // The tip of a GPU error without the driver's log: the GPU-error sentence's words before and after the log, in the page's language
+  function ledCause(tip) {
+    const [pre, post] = $t('The GPU could not compile this chain ({err}).', { err: '\u0000' }).split('\u0000');
+    if (!tip.startsWith(pre) || !tip.endsWith(post) || tip.length < pre.length + post.length) return tip;
+    return pre.replace(/\s*\($/, '') + post.replace(/^\)/, '');
+  }
   function ledSay(state, tip) {
-    // (what is said again is a different state, or a different error: busy is one state whatever its tip. An error is said as its
-    // cause, without the compiler's own words "(ERROR: 0:598: …)", whose line numbers change with the program that failed; the pane's
-    // note and the LED's tip keep them)
-    const said = state === 'err' ? tip.replace(/\s*\(ERROR:[\s\S]*\)(?=\.?\s*$)/, '') : tip;
+    // (what is said again is a different state, or a different error: busy is one state whatever its tip. A GPU error is said as its
+    // cause, without the driver's own log, whose line numbers change with the program that failed; the pane's note and the LED's tip
+    // keep the log)
+    const said = state === 'err' ? ledCause(tip) : tip;
     const key = state === 'err' ? 'err|' + said : state;
     const same = !!ledNow.L && ledNow.L.key === key;
     ledNow.L = { key, tip: said };

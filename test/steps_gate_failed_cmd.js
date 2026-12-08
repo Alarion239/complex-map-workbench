@@ -10,6 +10,8 @@ const ns = 'sgf' + Date.now();
 const GATE_END_MS = 6000;
 // (the LED's own states last about 2 s after an event: the window is well past them)
 const LED_HOLD_MS = 4000;
+// (ledSay says a state once it has held 500 ms: a window of 1.5 s is the measurement that nothing more is said)
+const LED_SAY_WINDOW_MS = 1500;
 async function section(tag, w, h, touch) {
   await view(w, h, false, touch);
   await load(ns + tag, {});
@@ -96,7 +98,6 @@ async function section(tag, w, h, touch) {
   await settled({ max: 3000, only: true, until: '__cmwSteps().i === 0 && !__cmwSteps().moving' });
   await watchLed('press', () => press('.sv-next', '› (LED)'));
   // the GPU error is said once through all of the above, and not with the compiler's own words (its line numbers change with the program that failed)
-  await settled({ max: 3000, only: true, until: 'true' });
   const spoken = await ev('window.__ledAll.slice()');
   info[tag + 'LedSpoken'] = spoken;
   ok(`${tag} #ledLive says the GPU error once, however the compiler's line number changes`, spoken.filter((t) => /could not compile/.test(t)).length <= 1, spoken);
@@ -136,6 +137,41 @@ async function landing() {
   ok(`${tag} the "Still preparing" message is gone`, !after.toast, after);
   ok(`${tag} the live region says there is no glide`, after.said.some((t) => /^No glide: /.test(t)), after.said);
 }
+// The GPU's compile error as the driver words it differs by back end (ANGLE's "ERROR: 0:598: …", Direct3D's "C:\fakepath(97,8-30): error X…",
+// a WARNING line first, "link failed"), and its line numbers change with the program that failed: through ledSay, the real one, the
+// error is said once as its cause, whatever the log says and however it changes.
+async function ledLogs() {
+  await view(1440, 900, false, false);
+  await load(ns + 'logs', {});
+  await ev('(__cmwExample(1), 1)');
+  const o = await ev('location.origin');
+  await nav(`${o}/test.html?ns=${ns}logs&view=steps`);
+  await settled({ max: 30000, only: true, until: 'typeof __cmwLedSay === "function" && typeof __cmwSteps === "function" && __cmwSteps().on' });
+  await settled({ max: 10000, until: '!__cmwViewsBusy()' });
+  const TEMPLATE = (log) => `The GPU could not compile this chain (${log}).`;
+  const SHAPES = {
+    angle: ["ERROR: 0:598: '' :  forced to fail", "ERROR: 0:41: '' :  forced to fail"],
+    d3d: ['C:\\fakepath(97,8-30): error X3004: undeclared identifier', 'C:\\fakepath(103,2-14): error X3004: undeclared identifier'],
+    warning: ["WARNING: 0:12: 'x' : unused", "WARNING: 0:70: 'x' : unused"],
+    link: ['link failed', 'link failed']
+  };
+  // (the page's own LED updates may say its real state between these calls: the state is sent again every 100 ms, the logs alternating)
+  await ev('(window.__ledDrive = (state, tips) => { clearInterval(window.__ledT); let i = 0; const go = () => __cmwLedSay(state, tips[i++ % tips.length]); go(); window.__ledT = setInterval(go, 100); }, 1)');
+  const drive = (state, tips) => ev(`(__ledDrive(${JSON.stringify(state)}, ${JSON.stringify(tips)}), 1)`);
+  for (const [name, [a, b]] of Object.entries(SHAPES)) {
+    await drive('ok', ['Up to date']);
+    await settled({ max: 4000, only: true, until: 'document.getElementById("ledLive").textContent === "Up to date"' });
+    await ev('(window.__ledSays = [], window.__ledMo && window.__ledMo.disconnect(), window.__ledMo = new MutationObserver(() => { window.__ledSays.push(document.getElementById("ledLive").textContent); }), window.__ledMo.observe(document.getElementById("ledLive"), { childList: true, characterData: true, subtree: true }), 1)');
+    // (the same error with another log each time: the polite region must say it once)
+    await drive('err', [TEMPLATE(a), TEMPLATE(b)]);
+    await ev(`new Promise((r) => setTimeout(() => r(1), ${LED_SAY_WINDOW_MS}))`);
+    const said = await ev('window.__ledSays.slice()');
+    info['log ' + name] = said;
+    ok(`log ${name}: the error is said once, as its cause, with none of the driver's words`, said.length === 1 && /^The GPU could not compile this chain\.$/.test(said[0]), said);
+  }
+  await ev('(clearInterval(window.__ledT), 1)');
+}
+await ledLogs();
 await section('desk', 1440, 900, false);
 await section('phone', 390, 844, true);
 await landing();
