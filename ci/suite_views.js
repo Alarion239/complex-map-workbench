@@ -23,6 +23,7 @@ const VIEWS = {
   'sv_cut_curve_cmd.js': steps(),
   'sv_cut_drag_both_cmd.js': steps(),
   'steps_cut_drag_layout_cmd.js': steps({ pin: true }),
+  'steps_bare_cut_handles_cmd.js': steps({ pin: true }),
   'sv_cut_keeps_view_cmd.js': steps(),
   'sv_cut_curve_sphere_cmd.js': steps(),
   'sv_cut_ring_dash_cmd.js': steps(),
@@ -73,6 +74,7 @@ const VIEWS = {
   'steps_refused_seam_cmd.js': steps(),   // (a refused chain's status card, the seam's handle and θ chip clear of it, #2330)
   'steps_region_centre_cmd.js': steps(),
   'steps_cut_read_cmd.js': steps(),
+  'steps_cut_specks_cmd.js': steps(),
   'steps_glide_cost_cmd.js': steps(),
   'steps_keeptime_cmd.js': steps(),
   'steps_glide_negpow_cmd.js': steps(),
@@ -81,6 +83,7 @@ const VIEWS = {
   'steps_mesh_warm_budget_cmd.js': steps(),
   'steps_glide_sheet_tie_cmd.js': steps(),
   'steps_pre_rest_frames_cmd.js': steps(),
+  'steps_warm_requeue_cmd.js': steps(),
   'steps_inv_up_cmd.js': steps(),
   'steps_land_warm_cmd.js': steps(),
   'steps_judge_rational_cmd.js': steps(),
