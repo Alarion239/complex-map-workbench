@@ -7,17 +7,20 @@
 // the pair leaves a triangle out for a steep wall or a stretched edge, the seam leaves it out too: past its turned cut it
 // is another sheet there, a flap no surface draws.
 // The Landscape, Everywhere, Im heights, the colour plane the last plane, the pane's words off. SCENES (each glide held
-// at u = MID, and at u = NEAR for the departure):
+// at u = MID, the copies opaque; at u = FADE, the sheet copies and their seams translucent, drawn after the relief with
+// their depth pass's own program; and at u = NEAR for the departure):
 // - square root with its cut at 60° (no band: off the axes), the step glide from plane z;
 // - z³ − 3z then square root, All at once over plane z → plane 2 (no band: a span).
 // Rows, each frame drawn with the seams and without them (__cmwSteps({ glideSeams: 0 })):
 // - the seams add no surface outside the slit: the pixels more than DIFF_TOL apart (largest channel) further than SLIT_PAD
 //   px from any pixel the frame without them leaves bare are at most OUTSIDE_MAX (102 on the span, lines where the slit
 //   shows a surface behind it; 3 at the 60° cut; a seam keeping every triangle its pair leaves out adds 3806 on the span,
-//   another sheet's flaps);
+//   another sheet's flaps); at FADE at most OUTSIDE_FADE_MAX (a seam whose depth pass ignored its pair adds 1851 at the
+//   60° cut and 18243 on the span);
 // - the seams fill some of the slit: they cover at least FILL_MIN pixels the frame without them leaves bare;
 // - no seam reads another surface than its pair: each seam drawn read its pair's tears from the textures the pair drew
-//   with, on grids of its own sizes (render3D.carried.seamPairs);
+//   with, on grids of its own sizes (render3D.carried.seamPairs), a sheet copy's pair among them;
+// - at FADE the translucent copies' depth pass drew with its depth-only program, landCarryZ (render3D.carried.copyDepth);
 // - the departure, u = NEAR, is plane z parked, at most END_FRAC apart (an opaque seam over the whole box would show the
 //   other sheet from the first frame: 5.5 % apart);
 // - the same frame as a glide in motion draws it (held_frames' asInMotion when it is there; else the frame itself): the
@@ -27,11 +30,13 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const HF = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const { grab, compare, wordsOff } = HF;
-const NEAR = 1e-4, MID = 0.55;
+const NEAR = 1e-4, MID = 0.55, FADE = 0.3;   // (FADE: the sheet copies and their seams translucent, under SV_FADE_END)
 const END_FRAC = 0.01;                // the departure's share of pixels apart from plane z parked, at most
 const DIFF_TOL = 32;                  // levels (0..255, largest channel): held_frames' tolerance
 const SLIT_PAD = 2;                   // px about the slit (the pixels the frame without the seams leaves bare) that are its own
 const OUTSIDE_MAX = 150;              // pixels further from it that the seams change, at most
+const OUTSIDE_FADE_MAX = 400;         // the same at u = FADE (225 on the span, 28 at the 60° cut: a translucent copy's slit,
+                                      // over the principal surface, filled by its translucent seam)
 const FILL_MIN = 50;                  // pixels of the slit the seams cover, at least (124 on the span, 527 at the 60° cut)
 const SAT = 30;                       // a surface pixel's saturation (max − min channel) is over it; floor and paper are grey
 const READY = 'typeof __cmwSteps === "function" && !!window.GLR';
@@ -73,17 +78,24 @@ for (const c of SCENES) {
   // (the frame as a glide in motion draws it, where held_frames has asInMotion; the held frame alone otherwise)
   const reads = HF.asInMotion ? [['held', null], ['moving', { land: true }]] : [['held', null]];
   for (const [how, o] of reads) {
-    const read = async (tg) => {
-      await held(Object.assign(c.at(MID), { glideSeams: null }), `${tg} seams`);
-      const pairs = JSON.parse(await ev('JSON.stringify((__cmwLandCarry() || {}).seamPairs || [])'));
-      await held(Object.assign(c.at(MID), { glideSeams: 0 }), `${tg} bare`);
-      await ev('__cmwSteps({ glideSeams: null }); 1');
-      return Object.assign(await split(`${tg} seams`, `${tg} bare`), { pairs: pairs.length, disagree: pairs.filter((p) => !p.agree).length, pairList: pairs });
-    };
-    const got = r[how] = o ? (await HF.asInMotion(read, Object.assign({ tag: `${c.name} ${how}` }, o))).moving : await read(`${c.name} ${how}`);
-    ok(`${c.name}, u = ${MID} (${how}): the seams change the frame further than ${SLIT_PAD} px from the slit in at most ${OUTSIDE_MAX} pixels`, got.outside <= OUTSIDE_MAX, got);
-    ok(`${c.name}, u = ${MID} (${how}): the seams fill at least ${FILL_MIN} pixels of the slit`, got.fill >= FILL_MIN, got);
-    ok(`${c.name}, u = ${MID} (${how}): every seam drawn read its pair's tears from the textures the pair drew with`, got.pairs > 0 && got.disagree === 0, got);
+    for (const u of [MID, FADE]) {
+      const read = async (tg) => {
+        await held(Object.assign(c.at(u), { glideSeams: null }), `${tg} seams`);
+        const cr = JSON.parse(await ev('JSON.stringify((({ seamPairs, copyDepth }) => ({ seamPairs, copyDepth }))(__cmwLandCarry() || {}))'));
+        const pairs = cr.seamPairs || [];
+        await held(Object.assign(c.at(u), { glideSeams: 0 }), `${tg} bare`);
+        await ev('__cmwSteps({ glideSeams: null }); 1');
+        return Object.assign(await split(`${tg} seams`, `${tg} bare`), { pairs: pairs.length, disagree: pairs.filter((p) => !p.agree).length, pairList: pairs, copyDepth: cr.copyDepth ?? null });
+      };
+      const at = `u = ${u} (${how})`;
+      const got = (r[how] = r[how] || {})[u] = o ? (await HF.asInMotion(read, Object.assign({ tag: `${c.name} ${how} ${u}` }, o))).moving : await read(`${c.name} ${how} ${u}`);
+      const most = u === FADE ? OUTSIDE_FADE_MAX : OUTSIDE_MAX;
+      ok(`${c.name}, ${at}: the seams change the frame further than ${SLIT_PAD} px from the slit in at most ${most} pixels`, got.outside <= most, got);
+      ok(`${c.name}, ${at}: the seams fill at least ${FILL_MIN} pixels of the slit`, got.fill >= FILL_MIN, got);
+      ok(`${c.name}, ${at}: every seam drawn read its pair's tears from the textures the pair drew with`, got.pairs > 0 && got.disagree === 0, got);
+      ok(`${c.name}, ${at}: the seams read include a sheet copy's pair (pair 1 or more)`, got.pairList.some((p) => p.pair >= 1), got.pairList);
+      if (u === FADE) ok(`${c.name}, ${at}: the translucent copies' depth pass drew with its depth-only program (landCarryZ)`, got.copyDepth === 'landCarryZ', got.copyDepth);
+    }
   }
   await held(c.at(NEAR), `${c.name} dep`);
   const dep = r.departure = await compare(`${c.name} dep`, `${c.name} pa`);

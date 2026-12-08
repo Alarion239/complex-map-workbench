@@ -1146,12 +1146,13 @@
         const pairOf = (cp) => (!cp.seam || cp.band != null || cp.pair == null ? null : cp.pair === 0 ? { o: hd, far: farPatches } : copyH[nSeam + cp.pair - 1] || null);
         const texOf = (o, far) => ({ tex: o.tex1, n: o.N, far: far.map((p) => p.o.tex1), farN: far.map((p) => p.N) });
         const drawnAs = {}, seamUsed = [];
-        // (the pair's corners and bits on uPT1 and uPT2, SAMPLER_UNITS 20 and 21; o null: unbound, so no later pass that
-        // renders into those textures finds them on a unit its program samples)
-        const bindPair = (o) => {
-          gl.activeTexture(gl.TEXTURE0 + 20); gl.bindTexture(gl.TEXTURE_2D, o ? o.tex1 : null);
-          gl.activeTexture(gl.TEXTURE0 + 21); gl.bindTexture(gl.TEXTURE_2D, o ? o.tex2 : null);
-          u1i(Pc, 'uSeamPair', o ? 1 : 0);
+        // (the pair's corners and bits on uPT1 and uPT2 (SAMPLER_UNITS) for P, the program drawing (the kit's:
+        // landCarry, or the depth pass's landCarryZ); o null: unbound, so no later pass that renders into those textures
+        // finds them on a unit its program samples)
+        const bindPair = (o, P) => {
+          gl.activeTexture(gl.TEXTURE0 + SAMPLER_UNITS.uPT1); gl.bindTexture(gl.TEXTURE_2D, o ? o.tex1 : null);
+          gl.activeTexture(gl.TEXTURE0 + SAMPLER_UNITS.uPT2); gl.bindTexture(gl.TEXTURE_2D, o ? o.tex2 : null);
+          u1i(P, 'uSeamPair', o ? 1 : 0);
         };
         // (pass: 'opaque', 'depth' or 'colour', drawn with the kit K; a copy's heights and its patches' are made once a
         // frame, copyH)
@@ -1170,10 +1171,10 @@
           const lay1 = lay.s > 0, k = band && !lay1 ? 2 : 1, of = k * COPY_OFF[0], ou = k * COPY_OFF[1], pf = lay1 ? of : of + 2 * po, pu = lay1 ? ou : ou + 8 * po;
           const cells = () => gl.drawArrays(gl.TRIANGLES, 0, 6 * (h.o.N - 1) * (h.o.N - 1));
           // (a paired seam: its cells against the pair's base grid, each far patch against the pair's patch of the same ring)
-          const pairPatch = pr && ((p) => { const q = pr.far[h.far.indexOf(p)]; bindPair(q ? q.o : null); if (q) drawPatch(p); });
-          const pairCells = pr && (() => { bindPair(pr.o); cells(); });
+          const pairPatch = pr && ((p) => { const q = pr.far[h.far.indexOf(p)]; bindPair(q ? q.o : null, K.P); if (q) K.drawPatch(p); });
+          const pairCells = pr && (() => { bindPair(pr.o, K.P); cells(); });
           if (pass !== 'depth') (pr ? seamUsed : drawnAs)[i] = pr ? { pair: cp.pair, use: texOf(pr.o, pr.far), own: texOf(h.o, h.far) } : texOf(h.o, h.far);
-          const pairPatched = pr && ((c, ps, fs, f, u, far) => stencilPatches(marked, Pc, pairPatch, c, ps, fs, f, u, far, lay.s > 0));
+          const pairPatched = pr && ((c, ps, fs, f, u, far) => stencilPatches(marked, K.P, pairPatch, c, ps, fs, f, u, far, lay.s > 0));
           const surface = () => (pr ? copySurface(pass, pairPatched, pairPatch, pairCells, h, pf, pu) : copySurface(pass, K.patched, K.drawPatch, cells, h, pf, pu));
           gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(of, ou);
           if (pass === 'depth') {
@@ -1189,7 +1190,7 @@
             else info.seamFar[i] = { box: Object.assign({}, band || sb), n, jump: !band, far: h.far.map((p) => ({ polar: [...p.polar], N: p.N, cols: p.polar.cols, walls: p.polar.walls || null })) };
           }
           gl.disable(gl.POLYGON_OFFSET_FILL);
-          if (pr) bindPair(null);
+          if (pr) bindPair(null, K.P);
         });
         copies.forEach((cp, i) => { if (alphaOf(cp) >= 1) drawCopy(cp, i, 'opaque'); });
         setUp(sb);
@@ -1213,6 +1214,8 @@
             gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
             for (const [cp, i] of fading) drawCopy(cp, i, 'colour');
             gl.disable(gl.BLEND); gl.depthMask(true); gl.disable(gl.STENCIL_TEST);
+            // (the seams these passes drew read their pairs too: drawLandscape draws them after the relief)
+            info.seamPairs = seamPairs(seamUsed, drawnAs, nSeam);
           };
         }
         info.copyAlpha = copies.length ? Math.min(...copies.map((cp) => (cp.alpha == null ? 1 : cp.alpha))) : null;

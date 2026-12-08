@@ -8,7 +8,7 @@
     // (a REV op's series-reversion table, GLSLRev: its cells and its index, 07-inverse-api.js's revBind)
     uRevCells: 18, uRevIdx: 19,
     // (a seam with no band, #3234: its pair surface's corners and bits, carryKeep's uSeamPair)
-    uPT1: 20, uPT2: 21 };
+    uPT1: 24, uPT2: 25 };
   // ZETA_LIB's table uLogK of ln k (k = 0 .. 131, four to a uniform row; entry 0 is 1, the mark that it is filled). The GPU draws it once,
   // with the log the zeta loops call: a vertex shader's transform feedback, read back, so each entry is what log(float(k))
   // gives there. If that pass cannot run, the host's float32 logs stand in
