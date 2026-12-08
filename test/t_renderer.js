@@ -83,7 +83,17 @@ check('CI\'s setup on a machine with only /opt/lavapipe: the pin is added (the l
 const SS = 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)', LVP = 'ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)';
 const WRAP = { CHROMIUM_WEBGL_RENDERER: 'swiftshader-llvm-fast' };
 r = linux({ env: WRAP });
-check('CHROMIUM_WEBGL_RENDERER set: the kit chooses lavapipe as without it', r.angle === 'vulkan' && r.source === 'lavapipe' && r.warning === null, r);
+check('CHROMIUM_WEBGL_RENDERER set: the kit chooses lavapipe, and hands Chrome the variable empty (the wrapper then takes no SwiftShader branch)', r.angle === 'vulkan' && r.source === 'lavapipe' && r.warning === null && r.env.CHROMIUM_WEBGL_RENDERER === '' && !('CHROMIUM_WEBGL_RENDERER_FIRST' in r.env), r);
+r = linux({ env: { CHROMIUM_WEBGL_RENDERER_FIRST: 'swiftshader-llvm-fast' } });
+check('… CHROMIUM_WEBGL_RENDERER_FIRST too', r.env.CHROMIUM_WEBGL_RENDERER_FIRST === '' && !('CHROMIUM_WEBGL_RENDERER' in r.env), r.env);
+r = linux({ env: Object.assign({ CMW_ANGLE: 'vulkan' }, CI_VK, WRAP) });
+check('… and with CMW_ANGLE=vulkan as CI sets it (CI itself never sets the variable, so its launch gets nothing)', r.env.CHROMIUM_WEBGL_RENDERER === '' && Object.keys(r.env).length === 1 && r.args.length === 0, r);
+r = linux({ env: { CHROMIUM_WEBGL_RENDERER: 'lavapipe', CHROMIUM_WEBGL_RENDERER_FIRST: 'none' } });
+check('a value that does not move the loader (the wrapper\'s lavapipe, none) is left as it is', !('CHROMIUM_WEBGL_RENDERER' in r.env) && !('CHROMIUM_WEBGL_RENDERER_FIRST' in r.env), r.env);
+r = linux({ env: Object.assign({ CMW_ANGLE: 'swiftshader' }, WRAP) });
+check('SwiftShader chosen: the variable is left as it is', Object.keys(r.env).length === 0, r.env);
+r = linux({ env: WRAP, fsx: fake({}) });
+check('no lavapipe: left as it is', Object.keys(r.env).length === 0, r.env);
 const away = drawnAway(WRAP, 'vulkan', SS);
 check('drawn by SwiftShader with CHROMIUM_WEBGL_RENDERER set: a one-line warning that names it', typeof away === 'string' && /CHROMIUM_WEBGL_RENDERER=swiftshader-llvm-fast/.test(away) && /SwiftShader/.test(away) && !/\n/.test(away), away);
 check('… and CHROMIUM_WEBGL_RENDERER_FIRST too', /CHROMIUM_WEBGL_RENDERER_FIRST=swiftshader-llvm-fast/.test(drawnAway({ CHROMIUM_WEBGL_RENDERER_FIRST: 'swiftshader-llvm-fast' }, 'vulkan', SS) || ''));

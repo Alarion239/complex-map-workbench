@@ -46,6 +46,15 @@ function lavapipeIcd(fsx, arch) {
   return null;
 }
 
+// a container's Chrome wrapper (the full Chromium's, which /usr/bin/google-chrome may start) reads CHROMIUM_WEBGL_RENDERER and
+// CHROMIUM_WEBGL_RENDERER_FIRST: swiftshader-llvm-fast points the Vulkan loader at its SwiftShader whatever is pinned, and lavapipe
+// sets up the container's own (/opt/lavapipe) with switches of its own. WRAPPER_VARS: those of them set to a value that moves the
+// loader off lavapipe (not none, nor the wrapper's lavapipe)
+const WRAPPER_VARS = (env) => ['CHROMIUM_WEBGL_RENDERER', 'CHROMIUM_WEBGL_RENDERER_FIRST'].filter((k) => env[k] && !/^(none|lavapipe.*)$/.test(env[k]));
+// what Chrome is handed when the kit chose lavapipe: each such variable empty, so the wrapper takes no branch of its own and the
+// kit's pin and flags hold (CI sets neither, so its launch gets nothing)
+const wrapperOff = (env) => Object.fromEntries(WRAPPER_VARS(env).map((k) => [k, '']));
+
 // a VK_DRIVER_FILES at another driver than lavapipe's ICD (the loader prefers it to VK_ICD_FILENAMES), as a warning, or null
 function loaderAway(env) {
   if (env.VK_DRIVER_FILES && !/lvp_icd/.test(env.VK_DRIVER_FILES)) return `VK_DRIVER_FILES=${env.VK_DRIVER_FILES} is not lavapipe's ICD: the Vulkan loader draws with that driver (unset it; the "drawn by:" line says which drew)`;
@@ -63,17 +72,16 @@ function vulkanByHand(env, fsx, arch) {
   const given = (env.CMW_CHROME_ARGS || '').split(/\s+/);
   const args = VULKAN_FLAGS.filter((f) => !given.includes(f));
   const pin = !(env.VK_ICD_FILENAMES || env.VK_DRIVER_FILES) && (args.length > 0 || !ICD_DIRS.includes(path.dirname(icd)));
-  const add = Object.assign(env.GALLIUM_OVERRIDE_CPU_CAPS ? {} : { GALLIUM_OVERRIDE_CPU_CAPS: LLVMPIPE_CAPS }, pin ? { VK_ICD_FILENAMES: icd, VK_DRIVER_FILES: icd } : {});
+  const add = Object.assign(env.GALLIUM_OVERRIDE_CPU_CAPS ? {} : { GALLIUM_OVERRIDE_CPU_CAPS: LLVMPIPE_CAPS }, pin ? { VK_ICD_FILENAMES: icd, VK_DRIVER_FILES: icd } : {}, wrapperOff(env));
   return { angle: 'vulkan', args, env: add, source: 'CMW_ANGLE', warning: loaderAway(env) };
 }
 
-// after the first probe: a run the kit set to draw with lavapipe (angle vulkan) that another renderer drew, with a container's Chrome
-// wrapper variable set (CHROMIUM_WEBGL_RENDERER or CHROMIUM_WEBGL_RENDERER_FIRST: the wrapper reads it and can move the Vulkan
-// loader to its SwiftShader whatever the kit set) -> a warning that names it, else null. drawnBy: the WebGL2 renderer, null for none
+// after the first probe: a run the kit set to draw with lavapipe (angle vulkan) that another renderer drew, with a wrapper variable
+// set (WRAPPER_VARS; the kit hands it to Chrome empty, so a launcher that sets it again is what this names) -> a warning that names
+// it, else null. drawnBy: the WebGL2 renderer, null for none
 function drawnAway(env, angle, drawnBy) {
   if (angle !== 'vulkan' || /llvmpipe/.test(drawnBy || '')) return null;
-  // (none, or a lavapipe of the wrapper's, does not move it off lavapipe)
-  const set = ['CHROMIUM_WEBGL_RENDERER', 'CHROMIUM_WEBGL_RENDERER_FIRST'].filter((k) => env[k] && !/^(none|lavapipe.*)$/.test(env[k])).map((k) => `${k}=${env[k]}`);
+  const set = WRAPPER_VARS(env).map((k) => `${k}=${env[k]}`);
   return set.length ? `drawn by ${drawnBy || 'no WebGL2'}, not lavapipe, with ${set.join(' and ')} set: a container's Chrome wrapper reads it and moves the Vulkan loader off lavapipe (unset it, and VK_DRIVER_FILES)` : null;
 }
 
@@ -87,7 +95,7 @@ function resolveRenderer({ env = process.env, platform = process.platform, arch 
     // (the package mesa-vulkan-drivers also installs the GPU drivers' ICDs: a machine with a GPU would draw on it, not on lavapipe, so
     // the loader is pointed at the lavapipe ICD found, unless the caller points it somewhere)
     const pin = env.VK_ICD_FILENAMES || env.VK_DRIVER_FILES ? {} : { VK_ICD_FILENAMES: icd, VK_DRIVER_FILES: icd };
-    return { angle: 'vulkan', args: VULKAN_FLAGS.slice(), env: Object.assign(env.GALLIUM_OVERRIDE_CPU_CAPS ? {} : { GALLIUM_OVERRIDE_CPU_CAPS: LLVMPIPE_CAPS }, pin), source: 'lavapipe', warning: loaderAway(env) };
+    return { angle: 'vulkan', args: VULKAN_FLAGS.slice(), env: Object.assign(env.GALLIUM_OVERRIDE_CPU_CAPS ? {} : { GALLIUM_OVERRIDE_CPU_CAPS: LLVMPIPE_CAPS }, pin, wrapperOff(env)), source: 'lavapipe', warning: loaderAway(env) };
   }
   return {
     angle: 'swiftshader', args: [], env: {}, source: 'swiftshader',
