@@ -5,7 +5,7 @@
    "clock": 50,
    "reps": 2,
    "places": 4,
-   "made": "b3afa00b5bec4a98b50366013de0b75b9778a5d9",
+   "made": "aa73b2910100fd00144a1200fcb21fb277d5c268",
    "scenes": {
     "poly": {
      "frames": 144,
@@ -174,9 +174,9 @@
       "drawLandscape": 0.9722,
       "fitDist": 0.9722,
       "landGeom": 0.9722,
-      "onReady": 0.5417,
-      "prestartLand": 0.0139,
-      "prestartModes": 0.0278,
+      "onReady": 0.5694,
+      "prestartLand": 0.0208,
+      "prestartModes": 0.0139,
       "reptPendingTake": 0.9722,
       "warmBarStep": 0.5417
      },
@@ -191,16 +191,19 @@
      "verts": 1674185.9167,
      "mpx": 5.196,
      "full": 7.8611,
-     "uni": 33.6389,
+     "uni": 35.8889,
      "pass": {
       "begin": 0.9444,
       "blit": 0.9444,
       "carryLayers": 0.9444,
       "carryPrep": 2.9444,
+      "carryReserve": 0.0139,
+      "createMesh": 0.0139,
+      "createSkip": 0.0139,
       "drawColorPlot": 0.1111,
       "layerDraw": 0.9167,
       "layerKeep": 0.1111,
-      "packShapes": 2.7222,
+      "packShapes": 2.3056,
       "reptPendingTake": 0.9444,
       "scissored": 0.9444,
       "setSkip": 0.1111
@@ -214,18 +217,18 @@
     },
     "zeta": {
      "frames": 144,
-     "draws": 5.1111,
+     "draws": 4.8889,
      "draws50": 2,
-     "verts": 445457.7639,
-     "mpx": 2.7241,
-     "full": 4.2917,
-     "uni": 23.2083,
+     "verts": 410515.5417,
+     "mpx": 2.6148,
+     "full": 4.125,
+     "uni": 23.6111,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
       "blit": 0.9722,
       "carryLayers": 0.3889,
-      "carryPrep": 1.1111,
+      "carryPrep": 1.0278,
       "drawColorPlot": 0.25,
       "drawInverse.colour": 0.5556,
       "layerDraw": 0.875,
@@ -236,8 +239,8 @@
       "scissored": 0.9722
      },
      "passDraws": {
-      "carryLayers": 2.6111,
-      "carryPrep": 0.8194,
+      "carryLayers": 2.4444,
+      "carryPrep": 0.7639,
       "drawColorPlot": 0.25,
       "drawInverse.colour": 0.5556,
       "layerDraw": 0.875
@@ -391,6 +394,14 @@
      ],
      "why": "#3055 (rat): its glide's middle frame, at the end of the first part, now draws with that part's warmed-up ROOTPOW program instead of linking the unwarmed IPOW program, which set fewer uniforms (24 more calls over rat's 72 frames). #2994 (def, defin): the AFF stop bound's periodic singular terms (uIxStopPer, #2987) change with the glide's preparation: 64 and 66 uniform calls over def's and defin's 144 frames; they let def's colour pass stop early (9.9 -> 6.2 ms on Metal)",
      "made": "bb1f928524019dc7e09477372f84b6467337e0c4"
+    },
+    {
+     "keys": [
+      "gamma uni",
+      "zeta uni"
+     ],
+     "why": "#3236 (#3219): below full opacity the polar ring and the whole plane's mesh each draw their own share of the layers (svPolarOwn), which keyUniforms sets per draw (uKBandOwn's side, uKR.zw's inset, uKSingT.zw's disc). In each peeled layer of a polar-ring frame, the program that draws both meshes and the preimage grids switches uKBandOwn at every draw, and uKR and uKSingT between the meshes and the grids (2 to 4 uniform calls a layer).",
+     "made": "aa73b2910100fd00144a1200fcb21fb277d5c268"
     }
    ],
    "setup": [

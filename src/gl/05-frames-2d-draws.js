@@ -859,12 +859,16 @@
     return true;
   }
   // the sheet key's uniforms (PRE_KEY_DECL) of program Q: k {win, R, rs, sing, per}, or null (uKeyOn 0); own, the
-  // draw's share of the plane in the layers (uKBandOwn.y, its window the key's): {r, side} (side 1 the whole plane's mesh, -1
-  // the ring's), or null
+  // draw's share of the plane in the layers (uKBandOwn.y, its window the key's): {r, side, inset, disc} (side 1 the whole
+  // plane's mesh, -1 the ring's; inset [x, y], the share box's inset from the key's window, none: 0; disc {i, r}, the disc
+  // about the key's point i left out of the whole plane's share, none: null), or null. A disc about a point past the
+  // key's first KEY_SING_N, which the program does not hold, is no share at all
+  const KEY_SING_N = 4;
   function keyUniforms(Q, k, own = null) {
     u1i(Q, 'uKeyOn', k ? 1 : 0);
     u1i(Q, 'uPeelOn', k && peelOn ? (peelOn > 1 ? 1 : 2) : 0); u1i(Q, 'uPeelD', PEEL_UNIT);
-    const o = k && (peelOn || peelRes) && own ? own : null;
+    const sing = k ? (k.sing || []).slice(0, KEY_SING_N) : [], disc = own && own.disc;
+    const o = k && (peelOn || peelRes) && own && (!disc || disc.i < sing.length) ? own : null;
     // (uKBandOwn: the key's band, the draw's share, and a glide's keep band and orbit tolerance (resKeep), one vector,
     // as the chain's uniform slots are counted)
     u4f(Q, 'uKBandOwn', resBand, o ? o.side * o.r : 0, resKeep[0], resKeep[1]);
@@ -872,12 +876,12 @@
     u2i(Q, 'uKRes', k ? resOn : 0, k && resOn === 2 ? resOrd : 0); u1i(Q, 'uKMin', KMIN_UNIT);
     u1i(Q, 'uKPos', KPOS_UNIT);
     if (!k) return;
-    const w = k.win, sing = (k.sing || []).slice(0, 4), sv = new Float32Array(12);
+    const w = k.win, sv = new Float32Array(3 * KEY_SING_N), inset = o && o.inset || [0, 0];
     sing.forEach((p, i) => { sv[3 * i] = p.re; sv[3 * i + 1] = p.im; sv[3 * i + 2] = p.w === undefined ? 1 : p.w; });
-    u4f(Q, 'uKWin', w.x0, w.y0, w.x1, w.y1); u2f(Q, 'uKR', k.R, k.rs);
+    u4f(Q, 'uKWin', w.x0, w.y0, w.x1, w.y1); u4f(Q, 'uKR', k.R, k.rs, inset[0], inset[1]);
     if (Q.loc.uKSing) gl.uniform3fv(Q.loc.uKSing, sv);
     u1i(Q, 'uKSingN', sing.length);
-    u2f(Q, 'uKSingT', k.per ? k.per.re : 0, k.per ? k.per.im : 0);
+    u4f(Q, 'uKSingT', k.per ? k.per.re : 0, k.per ? k.per.im : 0, o && disc ? disc.i : 0, o && disc ? disc.r : 0);
   }
   // a carried-colour draw under the sheet key k (none: the draw order). depth: 'only' (default) a depth of its own;
   // 'first', 'mid', 'last' draws sharing one depth, so the key orders the points of all of them: the first clears it,
