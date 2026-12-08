@@ -23,6 +23,7 @@ const VIEWS = {
   'sv_cut_curve_cmd.js': steps(),
   'sv_cut_drag_both_cmd.js': steps(),
   'steps_cut_drag_layout_cmd.js': steps({ pin: true }),
+  'steps_bare_cut_handles_cmd.js': steps({ pin: true }),
   'sv_cut_keeps_view_cmd.js': steps(),
   'sv_cut_curve_sphere_cmd.js': steps(),
   'sv_cut_ring_dash_cmd.js': steps(),
