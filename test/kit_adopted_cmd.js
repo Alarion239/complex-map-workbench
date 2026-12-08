@@ -1,46 +1,32 @@
-// A chain that __cmwExample loads is adopted at the left pane's next render, which gives the steps view the chain's own view (for
-// this example, the scope inside the regions: 'in'). A choice made between the load and that render (the Scope switch, the hook, a
-// tour step) is held by the page and is the one shown once the chain is adopted (#2892, #2919: the choice hold, which
-// steps_choice_held covers for every kind of choice); H.adopted (test/cdp_kit/cdpd.js) waits for the adoption, so a suite that
-// reads the adopted state does not read the page before it:
-//   - control: a scope set before the render, with no wait, is kept by the adoption. The page's animation frames are held until the
-//     scope is set (and PAUSE_MS has passed, longer than any delay a slow runner makes between two calls), so the control does not
-//     depend on how fast the calls are, and the scope is set while the chain is not yet adopted (the row for that). A frame that the
-//     page asked for before the hold is not held (the page asks for one frame at a time, and while it is pending asks for no other):
-//     it is let through, DRAIN, before the example is loaded, or it would render the loaded chain and adopt it before the scope is
-//     set;
-//   - the page's animation frames are held back LATE_MS, so that the render comes after the suite's next call: the scope set after
-//     adopted() is still there when the page is quiet.
+// A chain that __cmwExample loads is adopted at the left pane's next render, which gives the steps view the chain's own view
+// (__cmwSteps().adopted turns true). H.adopted (test/cdp_kit/cdpd.js) waits for that, so a suite that reads the adopted state does not
+// read the page before it. (What the page does with a choice made before the adoption is steps_choice_held's; it keeps it since
+// #2892 and #2919, so a scope set after the example no longer tells a kit that waits from one that does not.) This suite checks the
+// kit's promise:
+//   - the page's animation frames are held back LATE_MS, longer than any delay a slow runner makes between two calls, so that the
+//     render comes after the suite's next calls: the chain is not yet adopted just after __cmwExample (the premise, a row of its own);
+//   - it is adopted the moment adopted() returns (red when adopted() returns without waiting).
+// A frame that the page asked for before the delay is not delayed (the page asks for one frame at a time, and while it is pending asks
+// for no other): it is let through, DRAIN, before the example is loaded, or it would render the loaded chain and adopt it before the
+// premise is read.
 // It runs in the steps view. A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
-const LATE_MS = 400, PAUSE_MS = 1500, EXAMPLE = 1, SET = 'all';   // (SET: a scope other than the example's own, 'in')
+const LATE_MS = 1500, EXAMPLE = 1;
 await view(1440, 900, false, false);
 await load('kitadopted' + Date.now(), { shapes: [], steps: [] });
-// the scope after the example and a set of SET: with the frames held until the set (the control, no wait), or late by LATE_MS while the
-// suite waits for the adoption
-const HOLD = `(() => { const raf = window.requestAnimationFrame.bind(window); window.__rafOrig = window.__rafOrig || raf; window.__rafQ = []; window.requestAnimationFrame = (f) => (window.__rafQ.push(f), 0); return 1; })()`;
 const LATE = `(() => { const raf = window.requestAnimationFrame.bind(window); window.__rafOrig = window.__rafOrig || raf; window.requestAnimationFrame = (f) => setTimeout(() => window.__rafOrig(f), ${LATE_MS}); return 1; })()`;
-// two frames of the browser's own, which a frame asked for before the hold is one of: after them the page has none pending, and what it asks for is held
+// two frames of the browser's own, which a frame asked for before the delay is one of: after them the page has none pending, and what it asks for is late
 const DRAIN = `new Promise((r) => window.__rafOrig(() => window.__rafOrig(() => r(1))))`;
-const RELEASE = `(() => { window.requestAnimationFrame = window.__rafOrig; for (const f of (window.__rafQ || []).splice(0)) window.__rafOrig(f); return 1; })()`;
-const scopeAfter = async (waitForAdoption) => {
-  await ev(waitForAdoption ? LATE : HOLD);
-  if (!waitForAdoption) await ev(DRAIN);
-  try {
-    await ev(`__cmwExample(${EXAMPLE}), 1`);
-    if (waitForAdoption) await adopted(); else await sleep(PAUSE_MS);
-    if (!waitForAdoption) info.adoptedAtSet = await ev('__cmwSteps().adopted');
-    await ev(`__cmwSteps({ scope: '${SET}' }), 1`);
-    if (!waitForAdoption) await ev(RELEASE);
-    await settled({ until: `__cmwSteps().adopted`, max: 60000 });
-  } finally { await ev(RELEASE); }
-  await settled({ max: 30000 });
-  return ev('__cmwSteps().scope');
-};
-info.control = await scopeAfter(false);
-ok('control: the chain is not yet adopted when the scope is set', info.adoptedAtSet === false, info.adoptedAtSet);
-ok('control: a scope set right after the example, with no wait, is kept by its adoption', info.control === SET, info.control);
-info.waited = await scopeAfter(true);
-ok('the scope set after adopted() is kept', info.waited === SET, info.waited);
+const RESTORE = `(() => { window.requestAnimationFrame = window.__rafOrig; return 1; })()`;
+await ev(LATE);
+await ev(DRAIN);
+try {
+  await ev(`__cmwExample(${EXAMPLE}), 1`);
+  info.adoptedAtLoad = await ev('__cmwSteps().adopted');
+  await adopted();
+  info.adoptedAfterWait = await ev('__cmwSteps().adopted');
+} finally { await ev(RESTORE); }
+ok('the chain is not yet adopted just after the example is loaded (the premise: the frames are late)', info.adoptedAtLoad === false, info.adoptedAtLoad);
+ok('the chain is adopted the moment adopted() returns', info.adoptedAfterWait === true, info.adoptedAfterWait);
 return { pass: fails.length === 0, fails, info };
