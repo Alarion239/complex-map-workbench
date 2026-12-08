@@ -87,7 +87,7 @@ const parked = async (u) => {
   need(await ev(`(__cmwSteps({ park: ${u} }), 1)`), 'the park');
   await settled({ max: 120000, until: `(() => { const g = __cmwSteps().glide; return !__cmwClipWin().pending && !!g && g.path === 'mesh' && Math.abs(g.u - ${u}) < 1e-6; })()` });
   for (let i = 0; i < 2; i++) {
-    await settled({ max: 120000, until: '__cmwSteps().ready.ready && __cmwSvFixed()' });
+    await settled({ max: 120000, until: '__cmwSteps().ready.ready && __cmwSvFixed() && !__cmwSteps().layerMoved' });
     await settled({ max: 30000 });
   }
 };

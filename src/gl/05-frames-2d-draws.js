@@ -412,8 +412,9 @@
   let peelSeen = 0, peelQ = null;
   let peelOn = 0;   // the 1-based layer being drawn, 0 outside carryLayers
   let peelRes = false;   // carryLayers' own resolve pass is being drawn (resMin): the draws' shares apply to it as to the layers
-  // (the frames carryLayers composited and the last one's layers; the tests read them: carryLayerFrames, carryLayerState)
-  let layerFrames = 0, layerN = 0;
+  // (the frames carryLayers composited, the last one's layers and whether it moved; the tests read them: carryLayerFrames,
+  // carryLayerState)
+  let layerFrames = 0, layerN = 0, layerMoved = false;
   // a moving frame's layers (carryLayers' moving): those whose weight can reach PEEL_MOVE levels, the fronts past them
   // left to the farthest drawn (at opacity 0.85, 1 layer: the second's at most 0.15 of the pixel, 38 levels; one layer is
   // the first layer the frame at rest peels, composited opaque, in the order the resolve gives where sheets tie). The first
@@ -437,10 +438,13 @@
     if (fadeMs !== undefined) peelFadeMs = fadeMs == null ? PEEL_FADE_MS : fadeMs;
     if (clock !== undefined) peelClock = clock > 0 ? clock : 0;
   }
-  // the last layered frame's layers (n: 1 for the front layer alone) and whether a fade is under way (fading: the caller
-  // asks for another frame)
-  const carryLayerState = () => ({ n: layerN, fading: peelFadeT > 0 || peelOutT > 0 });
-  function carryPeelFrames() { peelFrame++; peelNow += peelClock; if (peelKeptAt < peelFrame - 1) { peelCut = false; peelFadeT = peelOutT = 0; } }
+  // the last layered frame's layers (n: 1 for the front layer alone), whether it moved and whether a fade is under way
+  // (fading: the caller asks for another frame)
+  const carryLayerState = () => ({ n: layerN, moved: layerMoved, fading: peelFadeT > 0 || peelOutT > 0 });
+  function carryPeelFrames() {
+    peelFrame++; peelNow += peelClock;
+    if (peelKeptAt < peelFrame - 1) { peelCut = false; peelFadeT = peelOutT = 0; }
+  }
   let resOn = 0, resBand = 0, resOrd = 0, resKeep = [0, 0];   // carryResolve's pass (1, 2; 0 outside it), its band in units of the key's s, the rotation's order its last frame tested the orbit of (0: none; the tests read it: carryResolveOrd), and a glide's keep band and orbit tolerance ([0, 0]: none)
   let kposBad = false;   // the source points' float target cannot be drawn into here: the resolve ties by the band alone
   // EXT_color_buffer_half_float: the source points' target is RG16F where RG32F cannot be drawn into. Asked for there
@@ -645,7 +649,7 @@
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (nq && !peelQ) peelQ = nq; else if (nq) nq.forEach((q) => gl.deleteQuery(q));
     if (!done) return false;
-    layerFrames++; layerN = n;
+    layerFrames++; layerN = n; layerMoved = moving !== null && !!(peelMoving ?? moving);
     use(Q);
     gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.activeTexture(gl.TEXTURE0 + PEEL_UNIT); gl.bindTexture(gl.TEXTURE_2D_ARRAY, T.col);
