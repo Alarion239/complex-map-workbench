@@ -142,12 +142,15 @@ async function stepsScene(B, base, run) {
   await B.until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', 90000, 250).catch(() => {});
   return (to) => B.ev(`__cmwSteps({ go: ${to === 'last' ? '__cmwSteps().planes.length - 1' : to} }), 1`);
 }
-// waits (at most maxMs) for a page with no GL draw for 800 ms and no busy job (__cmwJobsBusy: read, never set; a build
-// without it reads none)
+// whether background work goes on: a job of the panes (__cmwJobsBusy: the fix-ups, the lines, the SphereMesh jobs), or the
+// steps view's idle work (__cmwSvIdle: its idle job running or with work left, a warm-up job queued or on the GPU, a
+// program linking). Both read, never set; a build without a hook reads no work of its part
+const BUSY = '(() => { const j = typeof __cmwJobsBusy === "function" && __cmwJobsBusy(), s = typeof __cmwSvIdle === "function" ? __cmwSvIdle() : null; return !!j || !!(s && (s.busy || s.left || s.warm || s.links > 0)); })()';
+// waits (at most maxMs) for a page with no GL draw for 800 ms and no background work (BUSY)
 async function settle(B, maxMs = 30000) {
   const t0 = Date.now();
   for (;;) {
-    const st = await B.ev('(() => ({ quiet: performance.now() - __perf.lastActT, busy: typeof __cmwJobsBusy === "function" ? !!__cmwJobsBusy() : false }))()');
+    const st = await B.ev(`(() => ({ quiet: performance.now() - __perf.lastActT, busy: ${BUSY} }))()`);
     if ((st.quiet > 800 && !st.busy) || Date.now() - t0 > maxMs) return;
     await sleep(100);
   }
