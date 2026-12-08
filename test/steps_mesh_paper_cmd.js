@@ -14,20 +14,26 @@
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
-const { DRAWN, openSteps, toPlane } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
+const { DRAWN, openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
 const STEPS = [{ type: 'pown', params: { n: 3 }, on: true }, { type: 'cos', params: {}, on: true }];
 const PAPER_NX = 24, PAPER_NY = 16, PAPER_MIN = 235;   // the pane's grid for bare paper, and paper's least channel
-const PLANE_WAIT = 60000, PLANE_TRIES = 3;   // ms; the clicks on plane 2 at most
+const ARRIVE_WAIT = 30000, PLANE_WAIT = 60000, PLANE_TRIES = 3;   // ms for a click's arrival, ms for a frame; the clicks on plane 2 at most
 // the windows (CSS px, device pixel ratio 1)
 const LEGS = [{ id: 'desk1440', w: 1440, h: 900 }, { id: 'desk1200', w: 1200, h: 800 }];
 for (const L of LEGS) {
   await view(L.w, L.h, false, false);
   await openSteps(PORT, STEPS, { srcView: { cx: 0, cy: 0, s: 80 } });
   await ev(`__cmwForceForward(['__svAll']); 1`);
-  // (toPlane returns whether or not the click landed: it is clicked again, up to PLANE_TRIES times, until the thread rests
-  // on plane 2)
-  let tries = 0;
-  while (tries++ < PLANE_TRIES) { await toPlane(2); if (await ev('__cmwSteps().stage === 2 && !__cmwSteps().moving')) break; }
+  // (plane 2 is clicked again, up to PLANE_TRIES times, until the thread rests on it, and then the arrival's fix-up and
+  // frame are waited for; each wait's answer is read, so a click that did not land is no fault of the suite. With
+  // llvmpipe the first glide and the fix-ups of the two forced meshes take 10-12 s from the click)
+  let tries = 0, arrived = null;
+  while (tries++ < PLANE_TRIES) {
+    await ev(`document.querySelector('#svStrip .sv-plane[data-i="2"]').click(); 1`);
+    arrived = await settled({ max: ARRIVE_WAIT, until: '__cmwSteps().stage === 2 && !__cmwSteps().moving' });
+    if (arrived.ok) break;
+  }
+  const fixed = await settled({ max: PLANE_WAIT, until: `__cmwSvFixed() && ${DRAWN}` });
   // (the region meshes: the pre-mapped ones dropped, read before one is built again, on plane 2)
   await ev('__cmwSmReset(), 1');
   const wait = await settled({ max: PLANE_WAIT, until: `__cmwSteps().stage === 2 && __cmwSteps().carryPre === 0 && __cmwSvFixed() && ${DRAWN}` });
@@ -39,7 +45,7 @@ for (const L of LEGS) {
     }
     const q = __cmwSteps();
     return { tries: ${tries}, canvas: [c.width, c.height], paper: cells.length, cells: cells.slice(0, 8), carryPre: q.carryPre, rest: q.rest && q.rest.path, stage: q.stage }; })()`);
-  r.wait = wait;
-  ok(`${L.id} (${L.w} x ${L.h}): z³ then cos at rest on plane 2, forced onto the meshes, the region meshes' frame: no point of the pane is bare paper`, wait.ok && r.stage === 2 && r.carryPre === 0 && r.paper === 0, r);
+  Object.assign(r, { arrived: arrived.ok, fixed: fixed.ok, wait });
+  ok(`${L.id} (${L.w} x ${L.h}): z³ then cos at rest on plane 2, forced onto the meshes, the region meshes' frame: no point of the pane is bare paper`, arrived.ok && fixed.ok && wait.ok && r.stage === 2 && r.carryPre === 0 && r.paper === 0, r);
 }
 return { pass: fails.length === 0, fails, info };
