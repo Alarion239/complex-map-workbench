@@ -255,8 +255,9 @@
   const carryReady = (map) => !!(carryHProg(map) && carryNrmProg() && program('landCarry', map));
   // (polar [x, y, r0, r1]: a patch about a pole (CARRY_Z), into the textures of o, else the box's grid into o when
   // given (another sheet's copy, landCopies), else into landC); jump: the jump rule its normals' pass flags edges by
-  // (LAND_CARRY_NRM_VS: the frame's, or CARRY_NO_JUMP)
-  function carryHeights(st, N, mode, H, mu, aspect, polar, o, jump) {
+  // (LAND_CARRY_NRM_VS: the frame's, or CARRY_NO_JUMP); part: the passes run, 1 the heights', 2 the normals' (a copy's piece
+  // the cull leaves out has its heights alone, 06-carry-cull.js), 3 both
+  function carryHeights(st, N, mode, H, mu, aspect, polar, o, jump, part = 3) {
     const c = st.carry, b = st.box, sb = c.src || b;
     const P1 = carryHProg(c.map), P2 = carryNrmProg();
     if (!o && (!landC || landC.N !== N)) {
@@ -265,14 +266,16 @@
     }
     const out = o || landC;
     if (o && out.N !== N) { if (out.tex1) { for (const t of [out.tex1, out.tex2]) gl.deleteTexture(t); rfFree(out); freeScratch(out); } Object.assign(out, { N, tex1: floatTex(), tex2: floatTex() }); }
-    use(P1, c.map);
-    u1i(P1, 'uN', N);
-    u4f(P1, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
-    polarUniforms(P1, polar, true); wallUniforms(P1, polar, N); u4f(P1, 'uDup', ...((polar && polar.dup) || [0, 0, 0, 0])); u1i(P1, 'uGap', gapOf(polar, N));
-    heightUniforms(P1, mode, mu, H);
-    const h1 = c.hT == null ? c.T : c.hT;
-    u1i(P1, 'uGs', c.s); u1i(P1, 'uGt', h1);
-    carryGridPass(P1, out.tex1, N);
+    if (part & 1) {
+      use(P1, c.map);
+      u1i(P1, 'uN', N);
+      u4f(P1, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
+      polarUniforms(P1, polar, true); wallUniforms(P1, polar, N); u4f(P1, 'uDup', ...((polar && polar.dup) || [0, 0, 0, 0])); u1i(P1, 'uGap', gapOf(polar, N));
+      heightUniforms(P1, mode, mu, H);
+      u1i(P1, 'uGs', c.s); u1i(P1, 'uGt', c.hT == null ? c.T : c.hT);
+      carryGridPass(P1, out.tex1, N);
+    }
+    if (!(part & 2)) return out;
     use(P2);
     u1i(P2, 'uN', N);
     u4f(P2, 'uBox', b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
@@ -899,7 +902,8 @@
     // at these points a side, [inner, outer], for a reference frame (test/steps_land_chord_cmd.js); noJump: no jump rule
     // (J 0): the carried grids keep their triangles across a jump; noCarryRf: a still carried frame is not refined; farDepth:
     // the far rings by depth alone, without the stencil, and noAlone: without their second pass (steps_land_chord_cmd);
-    // farX: each far ring at this many times its own points a side (steps_land_far_copies_cmd) }
+    // farX: each far ring at this many times its own points a side (steps_land_far_copies_cmd); cull: the copies' cull,
+    // 'read' or 'off' in place of 'flag' (06-carry-cull.js) }
     Object.assign(dbg, api._lw || {});
     // TEST-HOOK
     // (the carry's far ring k's points a side: CARRY_FAR_N, or its own (polar p's fifth entry: svLandCoverRing); a test's
@@ -1037,6 +1041,9 @@
     const cpBox = st.carry && hs ? carryPlaces(st, hs.N, null, 0, { sp, tileC: hs.tileC }) : CP_NONE, carried = cpBox !== CP_NONE;
     // (the copies' heights, once a frame: the relief's layers draw the copies once each)
     const copyH = [];
+    // (the copies' pieces past the block, culled once a frame before the first copy draws: cullFrame)
+    let copyCull = false;
+    landCull.mode = dbg.cull || 'flag';
     // the whole relief (the carried surface and its copies, or the sheets or the principal surface, their patches and
     // the refinement), drawn once, or once per pass of landLayers at opacity below 1: one function, so that every pass
     // draws the same surface
@@ -1078,13 +1085,15 @@
           // (keyUniforms set the 2D carried colour's layer (off, its unit): the relief's layer is the pass's)
           u1i(Pc, 'uPeelOn', lay.on); u1i(Pc, 'uPeelD', LAND_PEEL_UNIT);
           discUniforms(Pc, discs ? st.carry.polar : null);
-          u1i(Pc, 'uRef', 0); u1i(Pc, 'uRefOn', 0);
+          u1i(Pc, 'uRef', 0); u1i(Pc, 'uRefOn', 0); u1i(Pc, 'uCullAt', 0);
         };
         // (a grid's refined cells, drawn with its base cells: carryRefDraw)
         const { refOn, drawRefined } = carryRefDraw(Pc);
         // (a patch about a pole or branch point of the glide's map (CARRY_Z), or a far patch; base: its base cells alone,
         // unrefined)
         const drawPatch = (p, base = false) => {
+          if (p.o.culled) return;
+          u1i(Pc, 'uCullAt', p.o.cullAt || 0);
           polarUniforms(Pc, p.polar, true); wallUniforms(Pc, p.polar, p.N); u1i(Pc, 'uN', p.N); u4f(Pc, 'uDup', ...(p.polar.dup || [0, 0, 0, 0])); u1i(Pc, 'uGap', gapOf(p.polar, p.N));
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, p.o.tex1);
           gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, p.o.tex2);
@@ -1123,18 +1132,24 @@
         info.copies = 0; info.copyPatches = 0; info.copyPatch = COPY_PATCH; info.seamFar = [];
         const copies = st.carry.copies || [], alphaOf = (cp) => (cp.alpha == null ? 1 : lay.mark && cp.alpha > 0 ? 1 : cp.alpha);
         // (pass: 'opaque', 'depth' or 'colour'; a copy's heights and its patches' are made once a frame, copyH)
-        const drawCopy = (cp, i, pass) => cp.draw(() => {
-          if (!carryReady(st.carry.map)) return;
+        // (copy i's band and grids, with its combo's chain the GPU holds; part: the passes its first making runs, copyHeights)
+        const copyGrids = (cp, i, part = 3) => {
+          if (!carryReady(st.carry.map)) return null;
           const band = cp.band == null ? null : seamBand(sb, cp.band, N);
-          if (cp.band != null && !band) return;
+          if (cp.band != null && !band) return null;
           const n = band ? SEAM_N : N, sc = band ? Object.assign({}, st, { carry: Object.assign({}, st.carry, { src: band }) }) : st;
-          const h = copyH[i] || (copyH[i] = copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect));
+          return { band, n, h: copyH[i] || (copyH[i] = copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect, part)) };
+        };
+        const drawCopy = (cp, i, pass) => cp.draw(() => {
+          const g = copyGrids(cp, i);
+          if (!g) return;
+          const { band, n, h } = g;
           setUp(band || sb, cp.seam);
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, h.o.tex1);
           gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, h.o.tex2);
           u1i(Pc, 'uN', h.o.N);
           const lay1 = lay.s > 0, k = band && !lay1 ? 2 : 1, of = k * COPY_OFF[0], ou = k * COPY_OFF[1], pf = lay1 ? of : of + 2 * po, pu = lay1 ? ou : ou + 8 * po;
-          const cells = () => gl.drawArrays(gl.TRIANGLES, 0, 6 * (h.o.N - 1) * (h.o.N - 1));
+          const cells = () => { if (!h.o.culled) { u1i(Pc, 'uCullAt', h.o.cullAt || 0); gl.drawArrays(gl.TRIANGLES, 0, 6 * (h.o.N - 1) * (h.o.N - 1)); } };
           const surface = () => copySurface(pass, patched, drawPatch, cells, h, pf, pu);
           gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(of, ou);
           if (pass === 'depth') {
@@ -1151,6 +1166,7 @@
           }
           gl.disable(gl.POLYGON_OFFSET_FILL);
         });
+        if (!copyCull) { copyCull = true; info.cull = cullFrame(copies, alphaOf, copyGrids, [box.x0, box.y0, BW, BH], aspect); }
         copies.forEach((cp, i) => { if (alphaOf(cp) >= 1) drawCopy(cp, i, 'opaque'); });
         setUp(sb);
         u1i(Pc, 'uN', hd.N);

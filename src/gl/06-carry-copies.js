@@ -40,16 +40,19 @@
   // and branch point patches pp at COPY_PATCH of their points, none for a seam; far: the far patches farPatches at that
   // share, or a seam's about the cut's ray alone, where the sheets' far patches tear (seamCols), with a band, whole
   // without one}. A seam's band, drawn where the surfaces leave the slit along the cut, reaches past the branch point,
-  // where its own turned cut runs: its triangles across that cut close the slit's tip, so the jump rule leaves it whole
-  function copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect) {
+  // where its own turned cut runs: its triangles across that cut close the slit's tip, so the jump rule leaves it whole.
+  // part: carryHeights' passes (1: the heights alone, for the cull, 06-carry-cull.js); each grid's nrm() runs its normals
+  // pass after them
+  function copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect, part = 3) {
     const tex = landCopies[i] || (landCopies[i] = { box: {}, pp: [] });
-    const patch = (p, k) => { const m = Math.round(p.N * COPY_PATCH); return { polar: p.polar, N: m, o: carryHeights(st, m, mode, H, mu, aspect, p.polar, tex.pp[k] || (tex.pp[k] = {}), carryJump) }; };
+    const grid = (s, m, polar, o, jump) => Object.assign(carryHeights(s, m, mode, H, mu, aspect, polar, o, jump, part), { nrm: () => carryHeights(s, m, mode, H, mu, aspect, polar, o, jump, 2) });
+    const patch = (p, k) => { const m = Math.round(p.N * COPY_PATCH); return { polar: p.polar, N: m, o: grid(st, m, p.polar, tex.pp[k] || (tex.pp[k] = {}), carryJump) }; };
     const seamFar = (p, k) => {
       const q = patch(p, CARRY_POLES + k), cols = cp.band == null ? [0, q.N - 2] : seamCols(p.polar, q.N, cp.band);
       return cols ? Object.assign(q, { polar: Object.assign(p.polar.slice(), p.polar, { cols }) }) : null;
     };
     return {
-      o: carryHeights(sc, n, mode, H, mu, aspect, null, tex.box, band ? CARRY_NO_JUMP : carryJump),
+      o: grid(sc, n, null, tex.box, band ? CARRY_NO_JUMP : carryJump),
       pp: cp.seam ? [] : pp.map(patch),
       far: cp.seam ? farPatches.map(seamFar).filter(Boolean) : farPatches.map((p, k) => patch(p, CARRY_POLES + k)),
     };
