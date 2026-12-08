@@ -4,9 +4,11 @@
 // result came from. The GLSL, Quality and Perf jobs of CI draw with SwiftShader on Linux (not lavapipe), so their launcher
 // (test/regress/perf/cdp.js) keeps the platform's defaults and does not read this.
 //   resolveRenderer({ env, platform, arch, fsx }) -> { angle, args, env, source, warning }
-// - angle: the value of --use-angle; args: flags the choice needs, put before CMW_CHROME_ARGS; env: variables to add to Chrome's
-//   environment (none that the caller already set: the cap on the instructions llvmpipe emits, and the Vulkan loader's ICD file, which
-//   is the lavapipe one so that a GPU's ICD in the same package does not draw instead); source: what chose it ('CMW_ANGLE', 'platform', 'lavapipe' or 'swiftshader');
+// - angle: the value of --use-angle; args: flags the choice needs, put before CMW_CHROME_ARGS; env: variables to set in Chrome's
+//   environment: the cap on the instructions llvmpipe emits and the Vulkan loader's ICD file (the lavapipe one, so that a GPU's ICD in
+//   the same package does not draw instead), neither when the caller set it; and, when lavapipe is chosen, a container Chrome wrapper's
+//   CHROMIUM_WEBGL_RENDERER or CHROMIUM_WEBGL_RENDERER_FIRST that the caller set to a value moving the loader off lavapipe, handed
+//   back empty (wrapperOff); source: what chose it ('CMW_ANGLE', 'platform', 'lavapipe' or 'swiftshader');
 //   warning: one line for the log when a Linux machine falls back to SwiftShader, or when VK_DRIVER_FILES points Chrome's Vulkan loader
 //   away from lavapipe, else null. drawnAway says, once the first probe has answered, when a container's Chrome wrapper did.
 // CI's browser jobs draw with Mesa's lavapipe through ANGLE's Vulkan back end (CMW_ANGLE=vulkan, GALLIUM_OVERRIDE_CPU_CAPS=avx, the
