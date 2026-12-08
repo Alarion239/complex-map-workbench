@@ -326,7 +326,8 @@
         P.k = k + 1;
       }
       // (then the points a frame's slice found, refined in place in idle slices: P.polished once none is left; P.rev
-      // counts the points changed in place, so what is made from the tracks keys them by it, svPreFrom)
+      // counts the points changed in place, here and by a frame's key (svPolesOn), so what is made from the tracks keys
+      // them by it, svPreFrom)
       for (let k = 0; k <= SV_POLE_K; k++) {
         for (const r of tr) {
           while (r[k] && r[k].raw && !E.idle) yield SV_IDLE_ONLY;
@@ -511,14 +512,15 @@
   // tracks' steps on either side of t, or at's), SV_KEY_REFINE_STEPS steps of svPoleRefine each: the frame keys by
   // refined poles, and the tracks keep them, so the idle slices' polish takes them as they are and a frame held at t
   // keys the same before and after it. A point is raw until its first refine, so each is paid for once (counted in
-  // __svPathStats where a measurement sets that object: the calls that refined, the points, and the longest call's ms)
+  // __svPathStats where a measurement sets that object: the calls that refined, the points, and the longest call's ms);
+  // each counts in the tracks' revision (P.rev), as the polish's do
   const SV_KEY_REFINE_STEPS = 2;
   function svPolesOn(P, at, t, plan, refine = false) {
     const fw = svKeyFade(plan, t);
     if (refine && P.Ft) {
       const E = { n: 0, at: 0, idle: false, rhoMax: P.E.rhoMax }, t0 = performance.now();
       let done = 0;
-      const fix = (list, i, k) => { const p = list[i]; if (p && p.raw) { done++; try { list[i] = svDrain(svPoleRefine(P.Ft(k / SV_POLE_K), p, p.box || P.box, E, SV_KEY_REFINE_STEPS)); } catch (e) { list[i] = Object.assign(C(p.re, p.im), { m: 1, rho: 0 }); } } };
+      const fix = (list, i, k) => { const p = list[i]; if (p && p.raw) { done++; P.rev++; try { list[i] = svDrain(svPoleRefine(P.Ft(k / SV_POLE_K), p, p.box || P.box, E, SV_KEY_REFINE_STEPS)); } catch (e) { list[i] = Object.assign(C(p.re, p.im), { m: 1, rho: 0 }); } } };
       if (at) {
         const j = Math.min(SV_POLE_K, Math.round(t * SV_POLE_K / SV_POLE_SEED) * SV_POLE_SEED);
         at.forEach((p, i) => fix(at, i, j));

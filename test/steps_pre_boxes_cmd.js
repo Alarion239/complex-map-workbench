@@ -6,7 +6,8 @@
 // tracks, the whole plane's mesh and the windows as they are now (__cmwSvPreBoxes); again after every box and grid is
 // dropped and made afresh (__cmwSteps({ preDrop: 'all' }), control: made after the tracks). Parked, a frame keeps its grids
 // when the tracks are dropped (the boxes made last stand in while its key's are made). Γ⁵, poles of order 5: when
-// the idle job polishes plane 1's tracks in place, the boxes' key changes with them (their revision). A command file for a CDP
+// the idle job polishes plane 1's tracks in place, or a frame's key refines the raw points it reads, the boxes' key
+// changes with them (their revision). A command file for a CDP
 // daemon (test/cdp_kit README); in the steps view (ci/suite_views.js). Prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -76,6 +77,13 @@ const frame = async (u) => {
   info.order5 = { raw, polished, a, b, moved, idle: done.ok };
   ok('Γ⁵: plane 1\'s tracks made whole from a frame\'s slice, their raw points then polished in place by the idle job: the same tracks (control)', !!raw && raw.k >= raw.of && raw.raw > 0 && done.ok && !!polished && polished.raw === 0 && !!a.from && keyOf(a.from) === keyOf(b.from), info.order5);
   ok('Γ⁵: the boxes\' key changes when the tracks are polished in place (their revision)', a.from !== b.from, { a: a.from, b: b.from });
+  // (raw tracks again, and a frame's key at u 0.25 reading them: it refines the raw points it reads in place, those of
+  // the tracks' steps either side, svPolesOn, and the boxes' key changes with them, before any idle polish. The 'raw'
+  // read at 0.5 refined those about 0.5 already)
+  const f = await ev(`(() => { __cmwSteps({ dropTracks: true }); __cmwSvKey(1, 0.5, 'raw'); const a = ${READ}; const raw0 = __cmwSvKey(1, 0.25).tracks.raw; const b = ${READ}; return { a: a.from, b: b.from, raw0 }; })()`);
+  info.order5.frame = f;
+  ok('Γ⁵: a frame\'s key reading raw tracks refines them in place, and the boxes\' key changes with them', !!f.a && f.a !== f.b, f);
+  await settled({ only: true, max: 600000, until: IDLE });
   // (and every twentieth's boxes of that glide are those its inputs give now)
   const off = [];
   for (let q = 0; q <= Q; q++) { const r = await ev(`__cmwSvPreBoxes(${q}, 1)`); if (!r.made || JSON.stringify(r.made) !== JSON.stringify(r.now)) off.push({ q, made: r.made && r.made.length, now: r.now.length }); }
