@@ -463,10 +463,12 @@ lint and layout ratchets do: it may not grow beyond `ci/glide_baseline.json`, an
   `gamma` and `zeta`), with the glide's clock fixed (`__cmwSteps({ clock: 50 })`: the same frames at
   the same places on any machine), render-ahead held live, the colour layer at full resolution and the background jobs
   held during the measured glides. `tools/glide_kit.js`'s `WORK` counts each frame on the move: WebGL draws, vertices,
-  the pixels the draws' viewports cover, draws that cover the whole drawing buffer, uniform calls, and per GPU-layer pass
-  (`GLR.*`) its calls and the draws inside it.
+  the pixels the draws' viewports cover, draws that cover the whole drawing buffer, uniform calls, `getParameter` reads
+  that go to the GPU process (`gp`: a synchronous wait each; the names Chrome answers in the page, `PAGE_SIDE_PARAMS`,
+  are not counted), and per GPU-layer pass (`GLR.*`) its calls and the draws inside it.
 - **What fails:** any rise above the renderer's entry, with no tolerance: the frames per run (either way), the median
-  and mean draws, the full-buffer draws, vertices, pixels, uniforms, and each drawing pass's calls and draws. While
+  and mean draws, the full-buffer draws, vertices, pixels, uniforms, GPU-process reads (an entry without `gp` is 0), and
+  each drawing pass's calls and draws. While
   the clock is fixed, the scratch evaluations' sweep is held (#2799), so these counts repeat exactly from run to run;
   the means are kept to 4 decimals, so one count more in a glide shows. A pass the entry lacks is a rise from 0, and a
   pass that makes no draw (a CPU step) is reported, not gated. A renderer with no entry fails, and so does one whose name could not be read.
