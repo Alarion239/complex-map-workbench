@@ -291,7 +291,8 @@ H.reloaded = async (old, readyExpr = 'true', { limitMs = RELOAD_LIMIT_MS } = {})
   }
 };
 // After a chain was loaded (__cmwExample, a link, a state), the steps view adopts the chain's own view (scope, colour plane,
-// surface) at the left pane's next render: a view set before that render is overwritten. adopted() waits, with no sleep,
+// surface) at the left pane's next render; a choice made between the load and that render is held and kept (#2892, #2919), one made
+// before the load gives way. adopted() waits, with no sleep,
 // until that has happened (__cmwSteps().adopted; polled, the page renders on its own) and throws "the chain was not adopted" if it has not by `max` ms.
 H.ADOPT_MAX_MS = 60000;
 H.adopted = async (max = H.ADOPT_MAX_MS) => {
