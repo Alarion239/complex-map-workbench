@@ -138,6 +138,40 @@
   // mid-glide is drawn in the frame it does. OUTLINE_M where rec has no polylines, the map no CPU twin, or a point no
   // finite image
   const OUTLINE_PIECE_PX = 2, OUTLINE_SEG_K = 1.25, OUTLINE_BENT = 1.1, OUTLINE_REACH_CSS = 4;
+  // The scale of Lines.refine's stretch-adaptive splits for a line spec's planes ks of a shape of plane a (its
+  // caps.bend): each map is judged on the pane that shows its plane, in that pane's device px per unit and window grown
+  // by BEND_MARGIN_CSS (the widest stroke's half and its anti-aliasing), and not at all for a plane no pane shows; the
+  // rest frame's OUTLINE_M pieces per segment; each map evaluation costed by its steps (bendCostOf), at most bendBudget
+  // (BEND_BUDGET; a test hook's, __cmwRept) per curve, the same work on every machine; bendGuard: the staged judge's
+  // check of a parabola's quarter points (a test hook turns it off). lineBendKey: what it depends on, the left pane's
+  // plane, its scale in half octaves, its centre in quarters of the pane, the budget and the guard, for the spec's key
+  const BEND_MARGIN_CSS = 8, BEND_BUDGET = 1 << 16;
+  let bendBudget = BEND_BUDGET, bendGuard = true;
+  // (an evaluation's cost by step kind, in elementary steps': measured once on llvmpipe, Chromium, desk, in us per
+  // evaluation: the elementary steps 0.002 to 0.23, Γ 0.38, ζ 1.6, a formula 1.2 to 6, a series 6.9)
+  const BEND_COST = { gamma: 8, zeta: 32, custom: 32, series: 64, dh: 64 };
+  const bendCostOf = (a, b) => {
+    let c = 0;
+    for (let i = a; i < b; i++) { const st = S.steps[i]; if (st && st.on !== false) c += BEND_COST[st.type] || 1; }
+    return Math.max(1, c);
+  };
+  function lineBendKey() {
+    const v = paneL.view;
+    if (!(paneL.w > 0)) return '-';
+    const q = paneL.w / 4 / v.s;
+    return [leftStage(), Math.round(2 * Math.log2(v.s * paneL.dpr)), Math.round(v.cx / q), Math.round(v.cy / q), bendBudget, +bendGuard].join(',');
+  }
+  function lineBend(a, ks) {
+    const v = paneL.view, k = leftStage();
+    const views = ks.map((b) => {
+      if (b !== k || !(paneL.w > 0)) return null;
+      const hw = (paneL.w / 2 + BEND_MARGIN_CSS) / v.s, hh = (paneL.h / 2 + BEND_MARGIN_CSS) / v.s;
+      return { px: v.s * paneL.dpr, x0: v.cx - hw, x1: v.cx + hw, y0: v.cy - hh, y1: v.cy + hh, cost: bendCostOf(a, b) };
+    });
+    return { M: OUTLINE_M, maxCost: bendBudget, guard: bendGuard, views };
+  }
+  // (two refinements' tallies of the splits, summed: {capped, cost, added})
+  const bendSum = (a, b) => (b ? { capped: ((a && a.capped) || 0) + b.capped, cost: ((a && a.cost) || 0) + b.cost, added: ((a && a.added) || 0) + b.added } : a);
   // (for the test hook: outlineM's calls since it last read them, at most 16: the CPU twin F, rec, pane and the M given)
   let outlineCalls = [];
   function outlineM(map, rec, pane) {
