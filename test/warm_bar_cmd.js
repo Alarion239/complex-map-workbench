@@ -81,6 +81,13 @@ const doneA = await waitFinished(280000);
 // sample, or the hiding is missing from the record and A's 'gone within a second' reads tGone null)
 for (let i = 0; doneA && i < 40 && (await ev('(() => { const s = window.__ws[window.__ws.length - 1]; return !!s && s.vis; })()')); i++) await sleep(50);
 const secs = Math.round((Date.now() - tA) / 100) / 10;
+// (the bar is gone at 100 %, but the warm-up goes on for a moment with programs outside its lists, each counted in
+// total and pending (21 of 22) until it links, in bursts under the bar's 300 ms delay: the count ends at phase 'done',
+// where the last sample is read. info.A.bursts of the info.A.late samples after the bar went show a program pending
+// (about a third), so a read taken when the bar hid fails then)
+let ended = false;
+for (let i = 0; doneA && i < 600 && !ended; i++) { const q = await ev('(window.__cmwWarm && __cmwWarm()) || null'); ended = !!q && q.phase === 'done' && q.pending === 0; if (!ended) await sleep(100); }
+for (let i = 0; ended && i < 40 && (await ev('(() => { const s = window.__ws[window.__ws.length - 1]; return !!s && !!s.w && s.w.phase !== "done"; })()')); i++) await sleep(50);
 const SA = await ev('window.__ws');
 const wsw = SA.filter((x) => x.w);
 // (within a round: from the bar showing to its hiding; a later piece of work starts a new one)
@@ -91,8 +98,11 @@ const mono = (a) => a.every((v, i) => !i || v >= a[i - 1] - 1e-9);
 const nowv = [].concat(...rounds.map((r) => r.map((x) => +x.now)));
 const totals = wsw.map((x) => x.w.total), maxTotal = Math.max(...totals);
 const lastS = wsw[wsw.length - 1].w;
-info.A = { secs, samples: SA.length, firstVisible: (SA.find((x) => x.vis) || {}).t, maxTotal, last: lastS, bar: during };
+// (the samples after the bar first went, and how many of them show a program pending)
+const gone = SA.findIndex((x, i) => i > 0 && !x.vis && SA[i - 1].vis), late = gone < 0 ? [] : SA.slice(gone).filter((x) => x.w);
+info.A = { secs, ended, late: late.length, bursts: late.filter((x) => x.w.pending > 0).length, samples: SA.length, firstVisible: (SA.find((x) => x.vis) || {}).t, maxTotal, last: lastS, bar: during };
 ok('A the warm-up finishes: every counted program is linked and the bar is gone', doneA, info.A);
+ok("A the warm-up ends: its phase reads done with nothing pending, within 60 s of the bar going", ended, info.A);
 ok('A the fill never goes back (the count may grow, the bar holds)', rounds.every((r) => mono(r.map((x) => x.w.frac)) && mono(r.map((x) => +x.now))), { rounds: rounds.length, lens: rounds.map((r) => r.length) });
 ok('A done never exceeds total, the fill never exceeds 100', wsw.every((x) => x.w.done <= x.w.total) && fr.every((v) => v >= 0 && v <= 1) && nowv.every((v) => v >= 0 && v <= 100), null);
 ok('A the count ends full: the groups add up to the total and every one is linked', lastS.done === lastS.total && lastS.pending === 0 && Object.values(lastS.groups).every((g) => g.done === g.total) && Object.values(lastS.groups).reduce((a, g) => a + g.total, 0) === lastS.total, lastS);
