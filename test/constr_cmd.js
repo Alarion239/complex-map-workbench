@@ -850,7 +850,7 @@ await section('R', async () => {
   await load(NS + 'r1', { shapes: [{ id: 'q1', kind: 'disc', c: [0, 0], r: 1, ci: 0, visible: true }], steps: [{ type: 'zp', params: { a: '1', zeros: '1, 2', poles: '' }, on: true }], srcView: { cx: 0, cy: 0, s: 80 }, nextId: 50 });
   await quiet();
   // (the page saves 300 ms after a change: each toggle is waited for in the stored scene, the first as hidden and the second as shown)
-  const savedQ1 = (vis) => `Object.keys(localStorage).some((x) => x.includes('${NS}r1') && /"id":"q1"[^}]*"visible":${vis}/.test(localStorage.getItem(x) || ''))`;
+  const savedQ1 = (vis) => `Object.keys(localStorage).some((x) => { if (!x.includes('${NS}r1')) return false; try { const o = JSON.parse(localStorage.getItem(x)); return !!o && Array.isArray(o.shapes) && o.shapes.some((q) => q.id === 'q1' && q.visible === ${vis}); } catch (e) { return false; } })`;
   await clickSel('.shape[data-id="q1"] .eye'); await quiet(savedQ1(false)); await clickSel('.shape[data-id="q1"] .eye'); await quiet(savedQ1(true));
   const saved = await ev(`(() => { const k = Object.keys(localStorage).find((x) => x.includes('${NS}r1') && /^\\{.*"shapes"/s.test(localStorage.getItem(x) || '')); return k ? localStorage.getItem(k) : null; })()`);
   ok('R regress-1: no uid or zpIds in the save of a scene without constructions', !!saved && !/"uid"|"zpIds"/.test(saved) && /"nextId":50/.test(saved), saved && saved.slice(0, 200));
