@@ -76,11 +76,14 @@ vec3 carryWorld(vec2 q, float h) { return vec3(((q - uBox.xy) / uBox.zw - 0.5) *
   // (pointNear, LAND_CARRY_TF_VS), so every point a marked cell's normals, jump bits and occlusion read (at most 4 cells
   // away) is the same as with uTilesOn 0. uTilesWrap 1: a patch's grid, whose columns close round (its tiles too).
   // uTilesFault, a test's faults: 1 reads a point's own tile's mark alone (pointNear), 2 reads every tile one tile along
-  // x (tileAt), so the seam loses the slit's tiles
+  // x (tileAt), so the seam loses the slit's tiles. uTileInst 1 (#3346): the draw is instanced, one instance a live tile
+  // (a marked one), its tile's place on uTileList's texel gl_InstanceID, its vertices that tile's cells in rows (the
+  // cells past the grid's last left out), so the seam's draw runs its vertex stage on its live tiles' cells alone
   const SEAM_TILE = 16;
   function carryTiles() {
     return glsl`
 uniform int uTilesOn; uniform int uTilesWrap; uniform int uTilesFault; uniform highp sampler2D uTiles;
+uniform int uTileInst; uniform highp isampler2D uTileList;
 vec4 tileAt(ivec2 t) {
   ivec2 n = textureSize(uTiles, 0);
   if (uTilesFault == 2) t.x += 1;
