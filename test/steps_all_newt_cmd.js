@@ -261,7 +261,8 @@ for (const [name, f] of [['DH', DH], ['Böttcher', BOTT]]) {
   ok(`${tag}: the frame short of w₂ is the carried meshes', with the reason`, mesh(g), g);
   ok(`${tag}: its frame holds still`, await stillBare('EG'), null);
   const d = await compare('EG', 'RG');
-  const h = await frozenPast(n, 0, DOWN_NEAR_X, DOWN_FINE_X);
+  // (going down, the glide frozen once x is below DOWN_NEAR_X: the frame there is the carried meshes', with x > 0)
+  const h = await frozenPast(n, 0, DOWN_NEAR_X);
   info.regionGamma = { g, h, frac: d && d.frac };
   ok(`${tag}: the frame short of z, going down, is the carried meshes' too`, mesh(h) && h.x > 0, h);
   ok(`${tag}: the frame short of w₂ is w₂ at rest (at most ${REGION_END_MAX * 100} % of the pane apart): no splatter, no pop`, !!d && d.frac <= REGION_END_MAX, info.regionGamma);
