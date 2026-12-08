@@ -13,14 +13,15 @@
 //   run), and never past twice 6 (Γ reads 12 at x1 and x1/4 on llvmpipe, the same on every run: the bound is what the
 //   row means, a new step at most two of the steps the frame at rest calls smooth, and stays);
 // - the press: with the fade held at its start (peelFade), the first moving frame peels 2 layers and is the frame at
-//   rest's picture to 6 levels, and fades (the two frames share their first two layers, so they differ by the third
-//   layer's share alone, at most 0.15² of the pixel, 5.74 levels, and their 8-bit pixels by at most 6: Γ reads 6);
+//   rest's picture to 6 levels, and fades (the two frames share their first two layers, so they differ by the layers
+//   past the second alone, at most 0.15² of the pixel together, 5.74 levels, and their 8-bit pixels by at most 6:
+//   Γ reads 6);
 // - the switch: with the fade held at its start, the first frames at rest are the moving frame's picture;
 // - a glide under way at half resolution (half: true), each frame begun on again after its layers, parked: the frame
 //   at rest fades the cut layers in;
-// - a motion let go mid-fade (the press's second moving frame, w 0.5 on the fixed clock): the first frame at rest is its
-//   picture to 8 levels (the fade at rest starts at the moving frame's w; what is left is at most 0.5 of the third
-//   layer's share);
+// - a motion let go at the press's first moving frame (layer m + 1 fully in, as an arrival whose fade-in is done
+//   leaves it) and at its second (w 0.5, on the fixed clock), for Γ at opacity 0.85 and z⁶ at 0.5: the first frame at
+//   rest is that moving frame's picture to 1 level (the fade at rest starts from the moving frame's own composite);
 // - at opacity 0.98, where the frame at rest peels 2: the moving frame peels 1, no pixel more than 6 levels apart (0.02
 //   of the pixel), and the first frames at rest after the switch are its picture.
 // Every pixel of the left pane is read. A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views
@@ -161,29 +162,31 @@ await settled({ max: 60000, until: '!__cmwSteps().layerFading' });
   ok(`${name}: the fade ends`, r.after === false, r);
 }
 need(await ev('(__cmwSteps({ half: null }), 1)'), 'half resolution back');
-// (a motion let go mid-fade: the press's fade-out on the fixed clock, MID ms a frame, PEEL_FADE_MS / 2, so that its second
-// moving frame has w 0.5; the layers back at once after it, the clock frozen)
-const MID = 100, MID_TOL = 8;
-{
-  const name = 'Γ, u 0.5, x1, a motion let go mid-fade';
+// (a motion let go at the press's k-th moving frame, its fade-out set to FADE ms (peelFade), on the fixed clock at MID
+// ms a frame: at k 1 layer m + 1 is fully in (w 1, as an arrival whose fade-in is done leaves it), at k 2 half (w 0.5);
+// the layers back at once after it, the clock frozen, so the first frame at rest is read at the start of its fade)
+const FADE = 200, MID = FADE / 2, LET_GO_TOL = 1;
+const letGo = async (name, k, m) => {
   need(await ev('(__cmwSteps({ go: 0, now: true, peelMoving: null }), 1)'), 'the view');
   await settled({ max: 60000, until: '!__cmwClipWin().pending' });
   await parked(0.5);
   const mv = need(await ev(`new Promise((res) => { const f0 = GLR.carryLayerFrames(), c = document.getElementById('canvasL');
     const tick = () => { const k = GLR.carryLayerFrames() - f0, s = __cmwSteps();
-      if (k < 2) { requestAnimationFrame(tick); return; }
-      (window.__peelShots || (window.__peelShots = {})).midMoving = { W: c.width, H: c.height, d: c.getContext('2d').getImageData(0, 0, c.width, c.height).data };
+      if (k < ${k}) { requestAnimationFrame(tick); return; }
+      (window.__peelShots || (window.__peelShots = {})).goMoving = { W: c.width, H: c.height, d: c.getContext('2d').getImageData(0, 0, c.width, c.height).data };
       __cmwSteps({ clock: ${FREEZE}, peelMoving: null }); res({ k, n: s.layerN, fading: s.layerFading }); };
-    __cmwSteps({ clock: ${MID}, peelMoving: true }); requestAnimationFrame(tick); })`), 'the press, let go mid-fade');
+    __cmwSteps({ clock: ${MID}, peelMoving: true, peelFade: ${FADE} }); requestAnimationFrame(tick); })`), 'the press, let go');
   await settled({ max: 30000 }); await settled({ max: 30000 });
   const rs = need(await ev('(s => ({ n: s.layerN, fading: s.layerFading }))(__cmwSteps())'), 'the frame at rest');
-  await keep('midRest');
-  need(await ev('(__cmwSteps({ clock: 0 }), 1)'), 'the clock back');
+  await keep('goRest');
+  need(await ev('(__cmwSteps({ clock: 0, peelFade: null }), 1)'), 'the clock and the fade back');
   await settled({ max: 30000, until: '!__cmwSteps().layerFading' });
-  const r = info[name] = Object.assign({ mv, rs }, await diff('midRest', 'midMoving'));
-  ok(`${name}: the moving frame let go is the press's second (2 layers, fading)`, mv.k === 2 && mv.n === 2 && mv.fading === true, r);
-  ok(`${name}: the first frame at rest is that moving frame's picture to ${MID_TOL} levels`, rs.fading === true && r.max <= MID_TOL, r);
-}
+  const r = info[name] = Object.assign({ mv, rs }, await diff('goRest', 'goMoving'));
+  ok(`${name}: the moving frame let go is the press's ${k === 1 ? 'first' : 'second'} (${m + 1} layers, fading)`, mv.k === k && mv.n === m + 1 && mv.fading === true, r);
+  ok(`${name}: the first frame at rest is that moving frame's picture to ${LET_GO_TOL} level`, rs.fading === true && r.max <= LET_GO_TOL, r);
+};
+await letGo('Γ, u 0.5, x1, a motion let go with layer 2 fully in', 1, 1);
+await letGo('Γ, u 0.5, x1, a motion let go mid-fade', 2, 1);
 // (at opacity 0.98 the frame at rest peels 2 and a moving frame 1: the second layer is at most 0.02 of the pixel)
 need(await ev("(__cmwSet('alpha', 0.98), 1)"), 'opacity 0.98');
 {
@@ -192,5 +195,11 @@ need(await ev("(__cmwSet('alpha', 0.98), 1)"), 'opacity 0.98');
   ok(`${name}: no pixel more than ${STEP} levels apart`, r.max <= STEP, r);
   ok(`${name}: the first frames at rest after the switch are the moving frame's picture (within a level's rounding)`, r.switch.max <= 1, r.switch);
 }
+// (at opacity 0.5 a moving frame shows 3 layers: z⁶, whose sheets at u 0.5 overlap past 4 of them, so that the layers
+// past m + 1 a frame at rest fades in are there)
+await scene({ type: 'pown', params: { n: 6 } }, { cx: 0, cy: 0, s: 60 });
+need(await ev("(__cmwSet('alpha', 0.5), 1)"), 'opacity 0.5');
+await letGo('z⁶, u 0.5, x1, opacity 0.5, a motion let go with layer 4 fully in', 1, 3);
+await letGo('z⁶, u 0.5, x1, opacity 0.5, a motion let go mid-fade', 2, 3);
 need(await ev('(__cmwForceForward([]), 1)'), 'the exact pass back');
 return { pass: fails.length === 0, fails, info };
