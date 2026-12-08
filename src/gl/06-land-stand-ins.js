@@ -76,7 +76,7 @@
       u1f(P2, 'uStep', carryStep(mode, H, cur && cur.info, c)); u1f(P2, 'uLim', c.lim); u1f(P2, 'uPatch', 0); u1i(P2, 'uGap', gapOf(null, N));
       u1f(P2, 'uJump', jump.J); u1f(P2, 'uJumpW', jump.w);
       gl.activeTexture(gl.TEXTURE15);
-      carryNrmPass(P2, cs.tex2, N);
+      carryGridPass(P2, cs.tex2, N);
       cs.grid = g; cs.key = key;
     }
     return Object.assign(cs, { N, standIn: true, carried: true, cuts: -1, rf: null });

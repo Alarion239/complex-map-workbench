@@ -576,8 +576,12 @@ check('RU strings: on the strings step, with its Russian task', (await cur()) ==
 const rs = await center('.ts-act', { shown: true });
 if (rs) { await tap(rs[0], rs[1]); await settle(SOUND_ON); }
 // a hold near 1, then a slide round it, then round -1
-const tlap = async (cx) => { const pts = []; for (let i = 0; i <= 40; i++) { const th = -Math.PI / 2 + 2 * Math.PI * i / 40; pts.push(await ev(`__cmwPlaneMenu().w2s('L', ${cx + 0.4 * Math.cos(th)}, ${0.4 * Math.sin(th)})`)); } await T('touchStart', [pts[0]]); await sleep(600); for (const p of pts) { await T('touchMove', [p]); await sleep(25); } await T('touchEnd', []); };
+// (the finger holds until the page's ring is full, test/lib/long_press_kit.js: the page's timer has fired by then, else the slide is a pan and not a probe)
+const lp = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'long_press_kit.js'), 'utf8'))({ send, settled, sleep });
+let ringMisses = 0;
+const tlap = async (cx) => { const pts = []; for (let i = 0; i <= 40; i++) { const th = -Math.PI / 2 + 2 * Math.PI * i / 40; pts.push(await ev(`__cmwPlaneMenu().w2s('L', ${cx + 0.4 * Math.cos(th)}, ${0.4 * Math.sin(th)})`)); } await T('touchStart', [pts[0]]); if (!(await lp.ringFull())) ringMisses++; for (const p of pts) { await T('touchMove', [p]); await sleep(25); } await T('touchEnd', []); };
 await tlap(1); await tlap(-1); t0 = Date.now();
+check('RU strings: each long press filled its ring before the finger slid', ringMisses === 0, ringMisses);
 check('RU strings: hold then slide round 1 and -1 ticks it', (await until(`document.querySelector('.ts-l2').classList.contains('done')`, 1500)) != null, await lit());
 const aRS = await advanceAfter('sound/strings', t0, 600);
 check('RU strings: then +CD_MS', aRS.ok, aRS);

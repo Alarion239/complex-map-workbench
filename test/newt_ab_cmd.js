@@ -46,9 +46,16 @@ const SCENES = [
   { name: 'dh', step: { type: 'dh', params: {}, on: true }, shapes: [], scope: 'all', view: { cx: 0, cy: 0, s: 60 }, xs: U },
   // (the same zoomed onto the rim of its range at t = 1/4, H_t(-2) = -2 + t: the pixels its members' rim level covers in part)
   { name: 'dhrim', step: { type: 'dh', params: {}, on: true }, shapes: [], scope: 'all', view: { cx: -1.75, cy: 0, s: 480 }, xs: [0.25] },
+  // (the trigonometric glides: one step of a custom map through the inverse walk's series, as steps_glide_trig_first_cmd.js builds them; cos ×200 is centred on π/2, where cos z is near 0 and its arcsin's argument is inside the series' |w| < 0.1 (about 0 it stays near 1))
+  { name: 'cos', step: { type: 'custom', params: { expr: '\\cos z', cut: 180 }, on: true }, shapes: [], scope: 'all', sheets: false, view: { cx: 0, cy: 0, s: 60 }, xs: [0.25] },
+  { name: 'tan', step: { type: 'custom', params: { expr: '\\tan z', cut: 180 }, on: true }, shapes: [], scope: 'all', sheets: false, view: { cx: 0, cy: 0, s: 60 }, xs: [0.25] },
+  { name: 'sinh', step: { type: 'custom', params: { expr: '\\sinh z', cut: 180 }, on: true }, shapes: [], scope: 'all', sheets: false, view: { cx: 0, cy: 0, s: 60 }, xs: [0.25] },
+  { name: 'cosx200', step: { type: 'custom', params: { expr: '\\cos z', cut: 180 }, on: true }, shapes: [], scope: 'all', sheets: false, view: { cx: Math.PI / 2, cy: 0, s: 10400 }, xs: [0.25] },
 ];
 // (the record's sizes; the waits below say how they are used)
 const PASSES = 3, STABLE_FRAMES = 6, DETOUR_W = 1280, FRAME_MIN = 64;
+// (the hash of a target's raw bits, in the hook and in the float record of the trigonometric series below)
+const HASH = `const hash = (u) => { let a = 0x811c9dc5 | 0, b = 0x01000193 | 0; for (let i = 0; i < u.length; i++) { a = Math.imul(a ^ u[i], 0x01000193); b = Math.imul(b + u[i] | 0, 0x85ebca6b) ^ (b >>> 13); } return (a >>> 0).toString(16) + (b >>> 0).toString(16); };`;
 // Installed once per page: the hook of the draw calls; rec, the last hash of each target; seq, the hashes of each
 // frame-sized target since the last draw of a frame-sized target at another size (so from a cold roots pass).
 const HOOK = `(() => {
@@ -57,7 +64,7 @@ const HOOK = `(() => {
   // (st.frames counts animation frames, st.changed is the frame at which a target's hash last changed)
   const tick = () => { st.frames++; requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
-  const hash = (u) => { let a = 0x811c9dc5 | 0, b = 0x01000193 | 0; for (let i = 0; i < u.length; i++) { a = Math.imul(a ^ u[i], 0x01000193); b = Math.imul(b + u[i] | 0, 0x85ebca6b) ^ (b >>> 13); } return (a >>> 0).toString(16) + (b >>> 0).toString(16); };
+  ${HASH}
   const raw = {}, invOf = new WeakMap();
   // (a program that holds the inverse ops: its uInv is active)
   const isInv = (p) => { if (!p) return false; if (!invOf.has(p)) invOf.set(p, gl.getUniformLocation(p, 'uInv') !== null || gl.getUniformLocation(p, 'uInv[0]') !== null); return invOf.get(p); };
@@ -92,7 +99,7 @@ const HOOK = `(() => {
   window.__ab = { rec, seq, st, raw };
   return 1;
 })()`;
-const stateOf = (sc) => ({ shapes: sc.shapes, steps: [sc.step], rightMode: 'image', srcView: sc.view });
+const stateOf = (sc) => Object.assign({ shapes: sc.shapes, steps: [sc.step], rightMode: 'image', srcView: sc.view }, sc.sheets === false ? { sheets: false } : {});
 // (waits: the page's load, the scope's prestart, the page quiet once the hook is installed (no pane frame pending), the
 // glide's frame at its place (u within GLIDE_U_TOL) with its programs warm (__cmwSteps().ready.ready, the wait for a held
 // frame), the glide drawn at DETOUR_W and back, then each pass asked for, until every frame-sized target has PASSES;
@@ -184,10 +191,77 @@ for (const sc of SCENES) {
     info[key] = targets.map((k) => k + (a[k].blank ? ' (blank)' : '')).join(' ');
   }
 }
+// The inverse walk's arcsin and arctan, as the library has them (GLChain.LIB + GLChain.INV_LIB), drawn in a WebGL2 context of their
+// own (the page's is not touched) at a fixed set of inputs (below), into an RGBA32F target: each function's float32 output hashed over
+// its raw bits, '<function>' the target of the record 'trigbits@0' (the scenes' trigonometric glides draw to the canvas, 8 bits a
+// channel, which shows a change of a few float bits only where a scene's pixels reach it)
+const TRIG_FNS = ['ix_asin', 'ix_asinh', 'ix_atan0', 'ix_atan', 'ix_atanh', 'cx_asinS', 'cx_atanS'];
+// (ix_asin and ix_asinh take the square root they branch on, which the caller computes: ix_sqrt1m of w and of i w)
+const TRIG_CALLS = { ix_asin: 'ix_asin(w, ix_sqrt1m(w))', ix_asinh: 'ix_asinh(w, ix_sqrt1m(vec2(-w.y, w.x)))' };
+const TRIGBITS = `(() => {
+  ${HASH}
+  // (the inputs: |w| log-spaced from 1e-6 to 0.3 at 16 arguments; the axes with exact +-0 components; the series' switch, |w| = 0.1,
+  // at 0.1 (1 +- 2^-20) and the float32 neighbours of 0.1; a ring of |w| from 0.3 to 3 at the same arguments, the branch points
+  // +-1 and +-i, and the cuts' two sides, +0 and -0 across the real axis beyond +-1 and across the imaginary axis beyond +-i)
+  const pts = [], M = 40, A = 16, f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
+  for (let i = 0; i < M; i++) for (let k = 0; k < A; k++) { const m = 1e-6 * Math.pow(0.3 / 1e-6, i / (M - 1)), a = k * Math.PI / 8; pts.push([m * Math.cos(a), m * Math.sin(a)]); }
+  for (const m of [1e-6, 1e-3, 0.05, 0.1, 0.5, 2]) for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) pts.push([x * m, y * m]);
+  for (const [x, y] of [[0, 0], [-0, 0], [0, -0], [-0, -0]]) pts.push([x, y]);
+  f32[0] = 0.1; const t0 = u32[0], near = [0.1 * (1 - Math.pow(2, -20)), 0.1, 0.1 * (1 + Math.pow(2, -20))];
+  for (const d of [-2, -1, 1, 2]) { u32[0] = t0 + d; near.push(f32[0]); }
+  for (const m of near) for (let k = 0; k < A; k++) { const a = k * Math.PI / 8; pts.push([m * Math.cos(a), m * Math.sin(a)]); }
+  for (let i = 0; i < 12; i++) for (let k = 0; k < A; k++) { const m = 0.3 * Math.pow(10, i / 11), a = k * Math.PI / 8; pts.push([m * Math.cos(a), m * Math.sin(a)]); }
+  for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (const e of [0, 1e-6, -1e-6, 1e-3]) pts.push([x + (y ? e : 0), y + (x ? e : 0)]);
+  for (const x of [-3, -1.5, 1.5, 3]) for (const z of [0, -0]) pts.push([x, z]);
+  for (const y of [-3, -1.5, 1.5, 3]) for (const z of [0, -0]) pts.push([z, y]);
+  const n = pts.length, c = new OffscreenCanvas(n, 1), gl = c.getContext('webgl2');
+  if (!gl || !gl.getExtension('EXT_color_buffer_float')) return { error: 'no float32 render target' };
+  const fns = ${JSON.stringify(TRIG_FNS)}, calls = ${JSON.stringify(TRIG_CALLS)}, inp = new Float32Array(4 * n);
+  pts.forEach((q, j) => inp.set([q[0], q[1], 0, 0], 4 * j));
+  const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x).slice(0, 400)); return x; };
+  const pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, '#version 300 es\\nvoid main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }'));
+  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, '#version 300 es\\nprecision highp float; precision highp int;\\n' + GLChain.LIB + GLChain.INV_LIB + '\\nuniform sampler2D uIn; uniform int uF; out vec4 o;\\nvoid main() { vec2 w = texelFetch(uIn, ivec2(gl_FragCoord.xy), 0).xy, r = vec2(0.0);\\n' + fns.map((f, j) => (j ? 'else ' : '') + 'if (uF == ' + j + ') r = ' + (calls[f] || f + '(w)') + ';').join('\\n') + '\\no = vec4(r, 0.0, 0.0); }'));
+  gl.linkProgram(pr);
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr).slice(0, 400));
+  const tex = (data) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, n, 1, 0, gl.RGBA, gl.FLOAT, data); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); return t; };
+  const fb = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex(null), 0);
+  gl.activeTexture(gl.TEXTURE0);
+  tex(inp);
+  gl.useProgram(pr);
+  gl.uniform1i(gl.getUniformLocation(pr, 'uIn'), 0);
+  gl.viewport(0, 0, n, 1);
+  const out = {};
+  fns.forEach((f, j) => {
+    gl.uniform1i(gl.getUniformLocation(pr, 'uF'), j);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const buf = new Float32Array(4 * n);
+    gl.readPixels(0, 0, n, 1, gl.RGBA, gl.FLOAT, buf);
+    out[f] = { h: hash(new Uint32Array(buf.buffer)) };
+  });
+  return out;
+})()`;
+const trigBits = async () => {
+  // (the page of any chain: GLChain is a global of the test build; the record is the library's, not a scene's)
+  await view(1440, 900, false);
+  await loadView('steps', `ab${Date.now()}`, stateOf(SCENES[0]));
+  await ready();
+  const r = await ev(TRIGBITS);
+  return typeof r === 'string' ? JSON.parse(r) : r;
+};
+if (!(ONLY && !ONLY.test('trigbits@0')) && !(PART && !PART.test('trigbits@0'))) {
+  const a = await trigBits(), b = await trigBits();
+  records['trigbits@0'] = a;
+  ok('trigbits@0: the functions\' float32 outputs were read back', !a.error && TRIG_FNS.every((f) => a[f] && a[f].h), a.error || Object.keys(a));
+  ok('trigbits@0: a second draw gives the same bits', JSON.stringify(a) === JSON.stringify(b), Object.keys(a).filter((k) => !b[k] || a[k].h !== b[k].h));
+  info['trigbits@0'] = Object.keys(a).join(' ');
+}
 // (a run takes the places its narrowings name, and ci/browser_suites.js has two of them: the records of both end in the one file. A
 // narrowing that names none of the suite's places has run nothing, which is a failure, not a pass; the caller's together with a run's
 // may take none, as when it asks for a scene the other run has)
-const PLACES = SCENES.flatMap((sc) => sc.xs.map((x) => `${sc.name}@${x}`));
+const PLACES = SCENES.flatMap((sc) => sc.xs.map((x) => `${sc.name}@${x}`)).concat('trigbits@0');
 for (const [name, re] of [['CMW_NEWT_AB_ONLY', ONLY], ['CMW_NEWT_AB_PART', PART]]) if (re) ok(`${name} ${re} matches a place of the suite`, PLACES.some((k) => re.test(k)), PLACES);
 if (OUT) fs.writeFileSync(OUT, JSON.stringify(Object.assign(fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : {}, records), null, 1));
 return { pass: fails.length === 0, fails: fails.slice(0, 10), info };

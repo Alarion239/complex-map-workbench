@@ -423,7 +423,7 @@
   }
 
   // ---------- (1) X's plane: one plane panel (or its globe) ----------
-  async function figXY(o, P, W, T, view0) {
+  async function figPlane(o, P, W, T, view0) {
     const st = A.state();
     const [tp, lp] = T;
     const shapes = A.shapes();

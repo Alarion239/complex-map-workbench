@@ -1,12 +1,12 @@
 // The carried colour's composite (GLR._src's carryLayers program, CARRY_LAYERS_FS, compiled alone): three layers of a
 // pixel, front to back, each with its cover as alpha (#2916), composited at opacity 0.85. A moving frame peels uM = 2
-// of them (#2982); the frames at rest after it fade the third in by uW. Checked on synthetic layers, three pixels:
+// of them (#2982); the frames at rest after it fade the third in by uSettle. Checked on synthetic layers, three pixels:
 // - x 0: layer 1 covers the pixel, layer 2 at cover 0.5 (a strip across a cut's image), layer 3 covers it;
 // - x 1: all three cover it;
 // - x 2: layer 1 at cover 0.5, layers 2 and 3 cover it.
-// At uW 0 the three-layer composite is the two-layer one (the moving frame's: uN = uM = 2), colour and alpha, so the
-// first frame at rest is the moving frame's picture; at uW 1 it is the three layers' composite with no fade (uM = uN = 3);
-// and at uW 0.5 it lies between the two. Read back as 8-bit RGBA, within a level.
+// At uSettle 0 the three-layer composite is the two-layer one (the moving frame's: uN = uM = 2), colour and alpha, so the
+// first frame at rest is the moving frame's picture; at uSettle 1 it is the three layers' composite with no fade (uM = uN = 3);
+// and at uSettle 0.5 it lies between the two. Read back as 8-bit RGBA, within a level.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
@@ -39,7 +39,7 @@ info.out = await ev(`(() => {
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, L);
   const loc = (n) => gl.getUniformLocation(P, n);
   const draw = (N, M, W) => {
-    gl.uniform1i(loc('uL'), 0); gl.uniform1i(loc('uN'), N); gl.uniform1i(loc('uM'), M); gl.uniform1f(loc('uA'), 0.85); gl.uniform1f(loc('uW'), W);
+    gl.uniform1i(loc('uL'), 0); gl.uniform1i(loc('uN'), N); gl.uniform1i(loc('uM'), M); gl.uniform1f(loc('uA'), 0.85); gl.uniform1f(loc('uSettle'), W);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, 3);
     const b = new Uint8Array(12); gl.readPixels(0, 0, 3, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); return Array.from(b);
   };
@@ -51,10 +51,10 @@ const apart = (a, b) => { let m = 0; for (let i = 0; i < a.length; i++) m = Math
 const at = (v, x) => v.slice(4 * x, 4 * x + 4);
 for (const x of [0, 1, 2]) {
   const name = ['layer 2 at cover 0.5', 'every layer covering', 'layer 1 at cover 0.5'][x];
-  ok(`${name}: at uW 0 the three layers' composite is the moving frame's two (colour and alpha, within a level)`, apart(at(o.w0, x), at(o.moving, x)) <= 1, { w0: at(o.w0, x), moving: at(o.moving, x) });
-  ok(`${name}: at uW 1 it is the three layers' composite with no fade`, apart(at(o.w1, x), at(o.rest, x)) <= 1, { w1: at(o.w1, x), rest: at(o.rest, x) });
+  ok(`${name}: at uSettle 0 the three layers' composite is the moving frame's two (colour and alpha, within a level)`, apart(at(o.w0, x), at(o.moving, x)) <= 1, { w0: at(o.w0, x), moving: at(o.moving, x) });
+  ok(`${name}: at uSettle 1 it is the three layers' composite with no fade`, apart(at(o.w1, x), at(o.rest, x)) <= 1, { w1: at(o.w1, x), rest: at(o.rest, x) });
   const mid = at(o.w5, x), lo = at(o.moving, x), hi = at(o.rest, x);
-  ok(`${name}: at uW 0.5 it lies between them`, mid.every((v, i) => v >= Math.min(lo[i], hi[i]) - 1 && v <= Math.max(lo[i], hi[i]) + 1), { w5: mid, moving: lo, rest: hi });
+  ok(`${name}: at uSettle 0.5 it lies between them`, mid.every((v, i) => v >= Math.min(lo[i], hi[i]) - 1 && v <= Math.max(lo[i], hi[i]) + 1), { w5: mid, moving: lo, rest: hi });
 }
 // (control: where layer 2 covers in part, the moving frame and the frame at rest differ, so the rows above can fail)
 ok('control: with layer 2 at cover 0.5, the moving frame and the frame at rest differ', apart(at(o.moving, 0), at(o.rest, 0)) > 1, { moving: at(o.moving, 0), rest: at(o.rest, 0) });

@@ -108,10 +108,13 @@ await ev(`Sound.set({ sonify: true }); 1`);
   await settled({ until: `Sound.state().audio === 'running'`, max: 4000, panes: false });
   await ev(`__cmwSet('loop', false); 1`);
   const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p) => ({ x: p[0], y: p[1], id: 1, radiusX: 4, radiusY: 4, force: 1 })) });
+  // (a lap's finger holds until the page's ring is full, test/lib/long_press_kit.js: the page's timer has fired by then, else the slide is a pan and not a probe; a ring that never fills is counted)
+  const lp = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'long_press_kit.js'), 'utf8'))({ send, settled, sleep });
+  let ringMisses = 0;
   const c0 = await W(0, 0);
   const lap = async (r, deg, n = 48, holds = 1) => {
     const a0 = deg * Math.PI / 180, P = (a) => [c0[0] + r * Math.cos(a), c0[1] - r * Math.sin(a)];
-    await T('touchStart', [P(a0)]); await sleep(650);
+    await T('touchStart', [P(a0)]); if (!(await lp.ringFull())) ringMisses++;
     await ev('__hearCount()');
     for (let i = 1; i <= n; i++) { await T('touchMove', [P(a0 + 2 * Math.PI * i / n)]); await sleep(16); }
     // (touchmoves reach the page at its next frame, merged: where frames are slow the lap's last ones are still queued)
@@ -165,6 +168,7 @@ await ev(`Sound.set({ sonify: true }); 1`);
     const q = R.touchLaps['r6_hold'] = await lap(6, 5.7, 48, 3);
     ok(`held 6 px from a zero, trembling ±1.5 px: known limit (#266), the tremor is past the arg hysteresis there (14° against 3.75°) and pulls the probe over the lines the rope still owes, so at most ${MAXHELD} notes (merged ones included) in 1.5 s, not none`, q.heldRuns.every((n) => n <= MAXHELD), q.heldRuns);
   }
+  ok('every touch lap\'s long press filled its ring before the finger slid (the slide is a probe, not a pan)', ringMisses === 0, ringMisses);
   await view(1440, 900, false, false);
   await send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36', acceptLanguage: 'en-US,en' });
 }

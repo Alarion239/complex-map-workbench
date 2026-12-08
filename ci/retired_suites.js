@@ -5,6 +5,7 @@
 // ci/browser_suites.js' EXCLUDED. The standards check then does not count the suite's assertions as dropped, and
 // test/t_standards.js checks that no file named here is still in test/.
 const RETIRED = {
+  'ub_views_cmd.js': 'the U-b view controls of the classic page (#phaseBtn, the old Phase key, __cmwSet(\'rightMode\') and __cmwPaneOf, which are gone since #994): it failed on the current app by design and ran in no shard; the merged views are covered by the merged-views suites and hooks_legacy_gone_cmd, the migration table by t_views',
   'export_deform_classic_cmd.js': 'the classic views\' deformation export (X → Y, Phase, globe and Landscape figures and videos) needs the classic transport, gone in #994; the steps view\'s export is export_deform_cmd, export_steps_cmd and export_glide_cmd',
   'morphfig_classic_cmd.js': 'the classic transport\'s paths figure (pathsGen\'s selection on the Y pane), gone with the transport in #994; the steps view\'s paths figure is morphfig_cmd',
   'sound_v152_deform_classic_cmd.js': 'the loop singing while the classic Deformation plays, and Esc during it: that transport is gone (#994); the steps view\'s sound suites (sound_steps_cmd, steps_sound_name_cmd) are unaffected',
