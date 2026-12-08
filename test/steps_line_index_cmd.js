@@ -8,10 +8,13 @@
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const { stateOf, RUNS } = process.mainModule.require(path.join(DIR, '..', '..', 'tools', 'glide_perf.js'));
-// a frame drawn and settled: the links in, no frame pending, no reversion table being built for it and no fade under
-// way (the peeled layers' settle, a table's frame fading out over the one it replaces)
+// a frame drawn and settled: the links in, no frame pending, the paths' selection for this source landed where Paths
+// draws any (paths.ready, on a frame between planes: the paths are chosen in the background and drawn once they land;
+// at rest there is no source), no reversion table being built for it and no fade under way (the peeled layers' settle,
+// a table's frame fading out over the one it replaces)
 const DRAWN = '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !GLR.frameStatus().pending';
-const STILL = '!GLR.carryLayerState().fading && !__cmwGlideRev().busy && !__cmwGlideRev().fading';
+const STILL = '((p) => !p.on || !p.src || p.ready)(__cmwSteps().paths) && !GLR.carryLayerState().fading && !__cmwGlideRev().busy'
+  + ' && !__cmwGlideRev().fading';
 const SCENES = [
   { name: 'the default example, Everywhere', run: 'def', xs: [0, 0.4, 1.3] },
   { name: 'the default example, Inside regions', run: 'defin', xs: [0, 0.4, 1.3] },
