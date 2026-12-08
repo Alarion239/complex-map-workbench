@@ -155,16 +155,17 @@
     let NR = Math.ceil(Math.log(r2 / r1) * v.s * R / SV_LP_PX), NT = Math.ceil((t1 - t0) * v.s * R / SV_LP_PX);
     if (NR * NT > SV_LP_CELLS) { const g = Math.sqrt(NR * NT / SV_LP_CELLS); NR = Math.floor(NR / g); NT = Math.floor(NT / g); }
     NR = Math.max(SV_LP_MIN, NR); NT = Math.max(SV_LP_MIN, NT);
-    return { c: [c.re, c.im], r1, r2, t0, t1, NR, NT, inner };
+    return { c: [c.re, c.im], r1, r2, t0, t1, NR, NT, inner, seam };
   }
   // a polar mesh's triangles about c, its points relative to c (meshInstances' origin, so float32 keeps them near c): NR
-  // rings from r1 a step dl of log r apart, NT cells from the angle t0 a step dt apart, two triangles a cell as
+  // rings from r1 a step dl of log r apart, NT cells from the angle t0 a step dt apart (each ring's own, t0 and dt arrays), two triangles a cell as
   // meshInstances lays them out (the polar ring's, svPolarGPU, and a log-polar grid's)
   function svPolarMesh(c, r1, dl, NR, t0, dt, NT) {
+    const a0 = (i) => (typeof t0 === 'number' ? t0 : t0[i]), d0 = (i) => (typeof dt === 'number' ? dt : dt[i]);
     const px = new Float64Array((NR + 1) * (NT + 1)), py = new Float64Array(px.length);
     for (let i = 0, k = 0; i <= NR; i++) {
       const rho = r1 * Math.exp(i * dl);
-      for (let j = 0; j <= NT; j++, k++) { px[k] = rho * Math.cos(t0 + j * dt); py[k] = rho * Math.sin(t0 + j * dt); }
+      for (let j = 0; j <= NT; j++, k++) { px[k] = rho * Math.cos(a0(i) + j * d0(i)); py[k] = rho * Math.sin(a0(i) + j * d0(i)); }
     }
     /** @type {Float32Array & {origin?: number[]}} */
     const out = new Float32Array(12 * NR * NT);
@@ -178,13 +179,13 @@
     return out;
   }
   // a log-polar grid's id part (svPreShape's)
-  const svPreLpId = (L) => ['lp', L.c[0], L.c[1], L.r1, L.r2, L.t0, L.t1, L.NR, L.NT, L.inner ? 1 : 0].join(',');
+  const svPreLpId = (L) => ['lp', L.c[0], L.c[1], L.r1, L.r2, L.t0, L.t1, L.NR, L.NT, L.inner ? 1 : 0, L.seams ? L.seams.reduce((a, s) => a + s, 0) : ''].join(',');
   // the log-polar grid x.lp's mesh, kept by x's id in gpu as a shape's (dropShapeGPU frees it): {meshRes, lp}
   function svPreLpGPU(x) {
     let r = gpu.get(x.id);
     if (r && r.meshRes) return r;
     if (!GLR.ok) return null;
-    const L = x.lp, { NR, NT } = L, out = svPolarMesh(L.c, L.r1, Math.log(L.r2 / L.r1) / NR, NR, L.t0, (L.t1 - L.t0) / NT, NT);
+    const L = x.lp, { NR, NT } = L, out = svPolarMesh(L.c, L.r1, Math.log(L.r2 / L.r1) / NR, NR, L.seams || L.t0, L.dts || (L.t1 - L.t0) / NT, NT);
     r = { fix: {}, meshRes: GLR.createMesh(out), meshKey: x.id, lp: L };
     gpu.set(x.id, r);
     return r;
@@ -212,11 +213,11 @@
   // an apex grid's cells past its disc left out (svApexSkip), its fragments copies below full opacity (SV_APEX_OWN)
   const svPreLpDraw = (r, key) => ({ res: r.meshRes, L: SV_CARRY_L, skip: r.lp.apex ? svApexSkip(r) : svPreLpSkip(r, svOpacity() < 1 ? key : null), stand: null, behind: SV_POLAR_BEHIND / 2, own: r.lp.apex ? SV_APEX_OWN : SV_PRE_OWN });
   // (svPreLpLast: the log-polar grids the last sheet drawn took (svPreFor), those of them held in to c (inner), the apex
-  // grids among them (apex), their centres (cs), their sector edges' angles and outer radius ([t0, t1, r2], es), their
+  // grids among them (apex) with each one's shape (apexes: {c, cc, rA, r1, r2, NR, NT, seams}), their centres (cs), their sector edges' angles and outer radius ([t0, t1, r2], es), their
   // cells together (cells), the glide's map they were made by (map, a cpuMap spec: svPreMap's), and the whole plane's
   // triangles left out for them (svPreLpAll) and the plain ring's (svPreLpRing), a test hook's)
   let svPreLpLast = { grids: 0, inner: 0, apex: 0, left: 0, ring: 0 };
-  const svPreLpCount = (drawn, map = null) => ({ ring: 0, grids: drawn.filter((x) => x.lp).length, inner: drawn.filter((x) => x.lp && x.lp.inner).length, apex: drawn.filter((x) => x.lp && x.lp.apex).length, cs: drawn.filter((x) => x.lp).map((x) => x.lp.c), es: drawn.filter((x) => x.lp).map((x) => [x.lp.t0, x.lp.t1, x.lp.r2]), cells: drawn.reduce((n, x) => n + (x.lp ? x.lp.NR * x.lp.NT : 0), 0), map, left: 0 });
+  const svPreLpCount = (drawn, map = null) => ({ ring: 0, grids: drawn.filter((x) => x.lp).length, inner: drawn.filter((x) => x.lp && x.lp.inner).length, apex: drawn.filter((x) => x.lp && x.lp.apex).length, apexes: drawn.filter((x) => x.lp && x.lp.apex).map(({ lp: L }) => ({ c: L.c, cc: L.cc || null, rA: L.apex, r1: L.r1, r2: L.r2, NR: L.NR, NT: L.NT, seams: L.seams, dts: L.dts, gap: L.gap })), cs: drawn.filter((x) => x.lp).map((x) => x.lp.c), es: drawn.filter((x) => x.lp).map((x) => [x.lp.t0, x.lp.t1, x.lp.r2]), cells: drawn.reduce((n, x) => n + (x.lp ? x.lp.NR * x.lp.NT : 0), 0), map, left: 0 });
   // the convex polygon q (points [x, y]) cut to the side sg of the line where coordinate ax is at: sg -1 below it, +1 above
   function svLpClip(q, ax, at, sg) {
     const out = [], inn = (p) => sg * (p[ax] - at) >= 0;
