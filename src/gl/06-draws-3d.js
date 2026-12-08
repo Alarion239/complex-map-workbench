@@ -900,7 +900,9 @@
     // (J 0): the carried grids keep their triangles across a jump; noCarryRf: a still carried frame is not refined; farDepth:
     // the far rings by depth alone, without the stencil, and noAlone: without their second pass (steps_land_chord_cmd);
     // farX: each far ring at this many times its own points a side (steps_land_far_copies_cmd); copyDepthFull: the fading
-    // copies' depth pass draws with landCarry, not its depth-only program landCarryZ (steps_land_copy_depth_cmd) }
+    // copies' depth pass draws with landCarry, not its depth-only program landCarryZ (steps_land_copy_depth_cmd);
+    // copyFaintAlpha: COPY_FAINT_ALPHA's value, 0 for the fading copies drawn in full at every alpha
+    // (steps_land_copy_faint_cmd) }
     Object.assign(dbg, api._lw || {});
     // TEST-HOOK
     // (the carry's far ring k's points a side: CARRY_FAR_N, or its own (polar p's fifth entry: svLandCoverRing); a test's
@@ -1132,16 +1134,16 @@
         // where its cells did not, as the stencil has them do at full alpha. Under copyAlphaMin it draws nothing.
         // In a pass of the relief's layers (opacity below 1) a copy with an alpha of copyAlphaMin or more is drawn
         // opaque, a layer like the others, which the layers already let show through
-        info.copies = 0; info.copyPatches = 0; info.copyPatch = COPY_PATCH; info.seamFar = [];
+        info.copies = 0; info.copyFaint = false; info.copyPatches = 0; info.copyPatch = COPY_PATCH; info.seamFar = [];
         const copies = st.carry.copies || [], aMin = copyAlphaMin(copies.length);
         const alphaOf = (cp) => (cp.alpha == null ? 1 : lay.mark && cp.alpha >= aMin ? 1 : cp.alpha);
-        // (pass: 'opaque', 'depth' or 'colour', drawn with the kit K; a copy's heights and its patches' are made once a
-        // frame, copyH)
-        const drawCopy = (cp, i, pass, K = kit) => cp.draw(() => {
+        // (pass: 'opaque', 'depth' or 'colour', drawn with the kit K; faint: its box's grid at half its points a side,
+        // COPY_FAINT_ALPHA; a copy's heights and its patches' are made once a frame, copyH)
+        const drawCopy = (cp, i, pass, K = kit, faint = false) => cp.draw(() => {
           if (!carryReady(st.carry.map)) return;
           const band = cp.band == null ? null : seamBand(sb, cp.band, N);
           if (cp.band != null && !band) return;
-          const n = band ? SEAM_N : N, sc = band ? Object.assign({}, st, { carry: Object.assign({}, st.carry, { src: band }) }) : st;
+          const n = band ? SEAM_N : faint ? ((N - 1) >> 1) + 1 : N, sc = band ? Object.assign({}, st, { carry: Object.assign({}, st.carry, { src: band }) }) : st;
           const h = copyH[i] || (copyH[i] = copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect));
           K.setUp(band || sb, cp.seam);
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, h.o.tex1);
@@ -1172,19 +1174,23 @@
         patched(() => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg));
         // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests.
         // The depth pass draws with the depth-only program once it has linked (warmed with the Landscape's static
-        // programs), with landCarry until then; info.copyDepth: the program it drew with, for the tests)
+        // programs), with landCarry until then, and none while they are faint; info.copyDepth: the program it drew
+        // with, or 'none', and info.copyFaint, for the tests)
         const fading = copies.map((cp, i) => [cp, i]).filter(([cp]) => alphaOf(cp) >= aMin && alphaOf(cp) < 1);
         info.copyDepth = null;
         if (fading.length) {
           const Pz = dbg.copyDepthFull ? null : getProg('landCarryZ', cur, true);
           const kz = Pz ? kitOf(Pz) : kit;
-          info.copyDepth = Pz ? 'landCarryZ' : 'landCarry';
+          // (faint: every fading copy under COPY_FAINT_ALPHA, drawn without the depth pass and on the coarser grid)
+          const faint = fading.every(([cp]) => alphaOf(cp) < (dbg.copyFaintAlpha != null ? dbg.copyFaintAlpha : COPY_FAINT_ALPHA));
+          info.copyDepth = faint ? 'none' : Pz ? 'landCarryZ' : 'landCarry';
+          info.copyFaint = faint;
           fadeCopies = () => {
-            for (const [cp, i] of fading) drawCopy(cp, i, 'depth', kz);
+            if (!faint) for (const [cp, i] of fading) drawCopy(cp, i, 'depth', kz);
             gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
             gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
             gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-            for (const [cp, i] of fading) drawCopy(cp, i, 'colour');
+            for (const [cp, i] of fading) drawCopy(cp, i, 'colour', kit, faint);
             gl.disable(gl.BLEND); gl.depthMask(true); gl.disable(gl.STENCIL_TEST);
           };
         }
