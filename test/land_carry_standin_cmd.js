@@ -60,7 +60,9 @@ ok('plane w₂ past T: the stand-in\'s normals pass runs with uGap -1 (no copies
 // carried stand-in still draws (plane w₁'s unmoved surface does not stand in for it)
 await ev(`GLR.holdLinks(true, ['landCarryTF', 'landCarry', 'landCarryPlace', 'landCarryPlaceS']), 1`);
 const linked = await settled({ only: true, max: 20000, panes: false, until: 'GLR.frameStatus().pending === false' });
+// (a wait that ran out says what was still pending: the frame's status and the Landscape programs not yet linked)
 info.w2.own = { wait: linked, carryStand: await ev('__cmwLandCarryStand()'), standIn: await ev('__cmwLandStandIn()') };
+if (!linked.ok) info.w2.own.left = { status: await evJson('JSON.stringify(GLR.frameStatus())'), pending: await evJson("JSON.stringify(GLR.landProgs().filter((x) => /pending/.test(x)))") };
 ok('plane w₂ past T: with the plane\'s own programs linked and the carried ones still pending, the carried stand-in still draws', linked.ok && info.w2.own.carryStand === true, info.w2.own);
 const rel = await K.release();
 info.w2.release = { wait: rel.wait, frames: rel.frames, worstUnlike: rel.worstUnlike === null ? null : +rel.worstUnlike.toFixed(3) };
