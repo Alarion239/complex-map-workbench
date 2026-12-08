@@ -20,7 +20,9 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const { wordsOff } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const SCALE = 300;                    // px per unit: √ then log's window at #3263's measurement
 const VIEWS = [[SCALE / 4, 1440, 900, false], [SCALE, 1440, 900, false], [SCALE * 4, 1440, 900, false], [SCALE, 360, 640, true]];
-const A0 = 2 / 255;                   // COPY_FAINT_ALPHA
+const COPIES_SRC = fs.readFileSync(path.join(DIR, '..', '..', 'src', 'gl', '06-carry-copies.js'), 'utf8');
+const A0_M = /const COPY_FAINT_ALPHA = (\d+) \/ (\d+);/.exec(COPIES_SRC);
+const A0 = A0_M ? A0_M[1] / A0_M[2] : NaN;  // COPY_FAINT_ALPHA, read from its source
 const U_FAINT = 0.01, U_FULL = 0.03;  // the copies' alpha 0.0012 and 0.010 there
 const FAINT_MAX = 2;                  // the faint frame's levels from the full draw, at most (255 alpha)
 const SWITCH_MAX = 3;                 // the frames either side of COPY_FAINT_ALPHA, at most ⌊2.04⌋ + 1 levels apart
