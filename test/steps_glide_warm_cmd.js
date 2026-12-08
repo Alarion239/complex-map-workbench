@@ -77,13 +77,14 @@ const goOk = async (url) => { if (!(await go(url))) throw new Error('no load eve
 // - __warmT, the warm draw's time: its drawRegion told by svWarmCarry's arguments (the speck's map at t = 1/2 of the
 //   first step, no limit);
 // - __fences, each fence's ask and answer;
-// - __homLines, each outline draw at a homotopy's map (mode 1), with its time and whether the view was at rest then.
+// - __homLines, each outline draw at a homotopy's map (mode 1), with its time and whether the view was at rest then
+//   (not at rest before the page's hooks are up).
 const WRAPS = `(() => {
   window.__warmT = null; window.__fences = []; window.__homLines = [];
   const wrap = (G) => {
     if (!G || G.__warmWraps || !G.drawRegion) return G;
     const draw = G.drawRegion, done = G.gpuDone, lines = G.drawLines;
-    G.drawLines = function (res, o) { if (o && o.map && o.map.mode === 1) window.__homLines.push({ hi: o.map.hi, t: o.map.t, at: performance.now(), rest: !__cmwSteps().moving && Number.isInteger(__cmwSvX()) }); return lines.apply(this, arguments); };
+    G.drawLines = function (res, o) { if (o && o.map && o.map.mode === 1) window.__homLines.push({ hi: o.map.hi, t: o.map.t, at: performance.now(), rest: typeof __cmwSteps === 'function' && typeof __cmwSvX === 'function' && !__cmwSteps().moving && Number.isInteger(__cmwSvX()) }); return lines.apply(this, arguments); };
     G.drawRegion = function (res, o) { if (o && o.lim === 1e30 && o.map && o.map.mode === 1 && o.map.hi === 1 && o.map.t === 0.5) window.__warmT = performance.now(); return draw.apply(this, arguments); };
     G.gpuDone = function () { const f = { t0: performance.now(), t1: null }; window.__fences.push(f); return done.apply(this, arguments).then((r) => { f.t1 = performance.now(); return r; }); };
     G.__warmWraps = true;
