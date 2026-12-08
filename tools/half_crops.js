@@ -14,18 +14,20 @@
 // --crop          the crops' size in CSS px (default 360x240)
 // --out           where the PNGs and report.json go (default .ci/half_crops/<scene>-dpr<dpr>/)
 //
-// The glide runs twice on the steps view's fixed glide clock (__cmwSteps({ clock }): 1/60 s of glide a frame, so both runs
-// draw the same places), once with the governor forced to full resolution (__cmwSteps({ half: false })) and once forced to
-// half (half: true): under the fixed clock the governor is off unless forced. Each run keeps the full-size left pane
-// (canvasL) at the first frame at or past --at, with its place and whether the governor drew it at half resolution
-// (__cmwSteps().half.frames.half grew on it). Written:
+// The glide runs four times on the steps view's fixed glide clock (__cmwSteps({ clock }): 1/60 s of glide a frame, so the
+// runs draw the same places): once to warm up, kept nowhere (a first glide can draw before the scene's lines and
+// paths are ready, so its frame lacks them); then with the governor forced to full resolution (__cmwSteps({ half: false })),
+// forced to half (half: true), and at full resolution again, the control (under the fixed clock the governor is off unless
+// forced). Each kept run keeps the full-size left pane (canvasL) at the first frame at or past --at, with its place and
+// whether the governor drew it at half resolution (__cmwSteps().half.frames.half grew on it). Written:
 //   full.png, half.png    the two frames, whole
 //   diff.png              each pixel's largest channel difference, x4, as grey (white: 64 apart or more)
 //   crop-centre-{full,half}.png   the pane's centre, --crop CSS px
 //   crop-most-{full,half}.png     the --crop window where the two differ the most (the sum of the channel differences)
 //   report.json           the places, the half flags, and the counts: pixels compared, changed (any channel apart),
 //                         over 8 and over 32 (largest channel difference), the largest channel difference, the mean of
-//                         the largest channel difference, and the crops' windows in device px
+//                         the largest channel difference, and the crops' windows in device px; control: the same counts
+//                         for the full-resolution frame against the control's (all 0 when the two runs drew the same frame)
 // The browser is the perf suite's (test/regress/perf/cdp.js: Chrome, with CMW_ANGLE and CMW_CHROME_ARGS as there), 1440 x 900.
 // No timing is read.
 const fs = require('fs');
@@ -58,10 +60,11 @@ const CAP = (at) => `(() => {
 })()`;
 
 // the page side: the two kept frames compared; diff and crops as data URLs
-const COMPARE = (cw, ch) => `(async () => {
+// (a, b: the kept frames' names, __hc<a> and __hc<b>)
+const COMPARE = (cw, ch, a = 'Full', b = 'Half') => `(async () => {
   const cw = ${cw}, ch = ${ch};
   const load = (u) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = u; });
-  const [A, B] = await Promise.all([load(window.__hcFull.url), load(window.__hcHalf.url)]);
+  const [A, B] = await Promise.all([load(window.__hc${a}.url), load(window.__hc${b}.url)]);
   const W = A.width, H = A.height, cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
   const ca = cv(W, H), cb = cv(W, H); ca.getContext('2d').drawImage(A, 0, 0); cb.getContext('2d').drawImage(B, 0, 0);
   const a = ca.getContext('2d').getImageData(0, 0, W, H).data, b = cb.getContext('2d').getImageData(0, 0, W, H).data;
@@ -108,7 +111,7 @@ async function main() {
     await B.ev(`(window.__perf && (__perf.sync = false), __cmwSteps({ surf: '${surf}', scope: '${scope}', ahead: { cost: 1 }, go: 0, now: true }), 1)`);
     await B.until('(() => { const s = __cmwSteps(); return !s.moving && (!s.ready || s.ready.ready); })()', 180000, 250).catch(() => {});
     await P.settle(B, 20000);
-    for (const [name, half] of [['Full', false], ['Half', true]]) {
+    for (const [name, half] of [['Warm', false], ['Full', false], ['Half', true], ['Again', false]]) {
       await B.ev(`(__cmwSteps({ half: ${half}, go: 0, now: true }), 1)`);
       await P.settle(B, 20000);
       await B.ev(CAP(at));
@@ -118,14 +121,20 @@ async function main() {
       const k = await B.ev('(() => { const k = __hc.kept; if (!k) return null; return { w: k.w, h: k.h, place: k.place, dpr: k.dpr, half: k.half, halfBefore: __hc.halfBefore, frames: k.frames, end: __cmwSteps().half.frames }; })()');
       if (!k) throw new Error(`${name}: no frame was drawn at or past ${at} of the glide`);
       await B.ev(`(window.__hc${name} = __hc.kept, 1)`);
+      if (name === 'Warm') continue;
       report[name.toLowerCase()] = Object.assign(k, { drawnHalf: k.half != null && k.halfBefore != null ? k.half > k.halfBefore : null });
     }
     await B.ev('(__cmwSteps({ half: null }), 1)');
-    await B.ev(`(${COMPARE(Math.round(cwCss * dpr), Math.round(chCss * dpr))}).then((r) => { window.__hcR = r; }, (e) => { window.__hcR = { err: String(e && e.stack || e) }; }), 1`);
-    await B.until('!!window.__hcR', 120000, 100);
-    const err = await B.ev('__hcR.err || null');
-    if (err) throw new Error(`the comparison: ${err}`);
-    const r = await B.ev('(({ W, H, n, changed, over8, over32, max, mean, centre, most }) => ({ W, H, n, changed, over8, over32, max, mean, centre: centre.box, most: most.box }))(__hcR)');
+    const compare = async (v, a, b) => {
+      await B.ev(`(${COMPARE(Math.round(cwCss * dpr), Math.round(chCss * dpr), a, b)}).then((r) => { window.${v} = r; }, (e) => { window.${v} = { err: String(e && e.stack || e) }; }), 1`);
+      await B.until(`!!window.${v}`, 120000, 100);
+      const err = await B.ev(`${v}.err || null`);
+      if (err) throw new Error(`the comparison of ${a} and ${b}: ${err}`);
+      return B.ev(`(({ W, H, n, changed, over8, over32, max, mean, centre, most }) => ({ W, H, n, changed, over8, over32, max, mean, centre: centre.box, most: most.box }))(${v})`);
+    };
+    const c = await compare('__hcC', 'Full', 'Again');
+    report.control = { changed: c.changed, over8: c.over8, over32: c.over32, maxChannel: c.max, meanMaxChannel: c.mean };
+    const r = await compare('__hcR', 'Full', 'Half');
     fs.mkdirSync(out, { recursive: true });
     // (a data URL of the page's, read in slices: a whole frame's at dpr 2 is more than one evaluation returns)
     const png = async (file, expr) => {
