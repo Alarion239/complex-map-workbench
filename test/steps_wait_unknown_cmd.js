@@ -15,6 +15,7 @@
 //   last busy one), which drives the busy arc only;
 // - mode: while unknown the ring is a mode, not a fill: its layers read the same at --wait 0.1 and 0.9 (no static arc, a
 //   segment of fixed length), read on clones of ▶ in that state;
+// - arc: the busy arc is a second colour on the track, and the unknown state keeps its length: the arc fades into the track, it does not shorten;
 // - crossfade: with motion, the filled arc fades out and the segment fades in over 150 ms (the transitions of the two layers);
 // - segment: with motion, that segment is SV_GATE_UNKNOWN_FILL of the ring (90°); with reduced motion the track is dashed
 //   all the way round (dashed);
@@ -73,17 +74,18 @@ for (const tag of ['motion', 'reduced motion', 'retry']) {
     info[`${tag} probe`] = await ev(`(() => {
       // (on clones of ▶ in the unknown state, so the ring the page records is not touched: one for each --wait)
       const b = document.querySelector('.sv-play'), norm = (t) => t.replace(/from [-0-9.]+deg/, 'from Ndeg');
-      const read = (w) => {
+      const read = (w, state = 'unknown') => {
         const c = b.cloneNode(false);
-        c.dataset.wait = 'unknown'; c.setAttribute('aria-busy', 'true'); c.style.setProperty('--wait', String(w));
+        c.dataset.wait = state; c.setAttribute('aria-busy', 'true'); c.style.setProperty('--wait', String(w));
         c.style.setProperty('--sv-unknown', b.style.getPropertyValue('--sv-unknown'));
         b.parentNode.appendChild(c);
-        const r = { after: getComputedStyle(c, '::after').backgroundImage, before: norm(getComputedStyle(c, '::before').backgroundImage), fade: [getComputedStyle(c, '::after').transitionDuration, getComputedStyle(c, '::before').transitionDuration] };
+        const after = getComputedStyle(c, '::after').backgroundImage;
+        const r = { after: after.replace(/[-0-9.]+deg/g, 'Ndeg'), degs: after.match(/[-0-9.]+deg/g), colours: [...new Set(after.match(/color\([^)]*\)/g))], before: norm(getComputedStyle(c, '::before').backgroundImage), fade: [getComputedStyle(c, '::after').transitionDuration, getComputedStyle(c, '::before').transitionDuration] };
         c.remove();
         return r;
       };
-      const lo = read(0.1), hi = read(0.9);
-      return { state: b.dataset.wait, lo, hi };
+      const lo = read(0.1), hi = read(0.9), busy = read(0.9, 'busy');
+      return { state: b.dataset.wait, lo, hi, busy };
     })()`);
     if (retry) {
       // (the message SV_GATE_HANG_MS into the wait, still unknown: its Retry pressed, and the ring set UNKNOWN_SETS times more)
@@ -114,7 +116,8 @@ for (const tag of ['motion', 'reduced motion', 'retry']) {
   if (reduced) ok(`${tag} sweep: no animation runs on the ring while unknown`, unk.length > 0 && unk.every((r) => r.anim === 0), unk.map((r) => r.anim));
   else ok(`${tag} sweep: the segment turns round the whole ring while unknown, its start seen over at least ${SWEEP_MIN_DEG}° of the ring`, unk.length > 0 && unk.every((r) => r.anim > 0) && travel >= SWEEP_MIN_DEG, { anim: unk.map((r) => r.anim), ats, travel, kept: unk.length && unk[0].w });
   const pr = info[`${tag} probe`];
-  ok(`${tag} mode: while unknown the ring's layers read the same at --wait 0.1 and 0.9 (no static arc, a segment of fixed length)`, pr && pr.state === 'unknown' && pr.lo.after === pr.hi.after && pr.lo.before === pr.hi.before, pr);
+  ok(`${tag} mode: while unknown the ring's layers read the same at --wait 0.1 and 0.9 (the arc is the track's own colour, a segment of fixed length)`, pr && pr.state === 'unknown' && pr.lo.after === pr.hi.after && pr.lo.before === pr.hi.before && pr.lo.colours.length === 1 && pr.hi.colours.length === 1, pr);
+  ok(`${tag} arc: the busy arc is a second colour on the track, and the switch to unknown keeps its length (it fades, it does not shorten)`, pr && pr.busy.colours.length === 2 && JSON.stringify(pr.busy.degs) === JSON.stringify(pr.hi.degs), pr && { busy: pr.busy, hi: pr.hi });
   if (!reduced) ok(`${tag} crossfade: the filled arc and the segment cross-fade over 150 ms`, pr && pr.lo.fade.every((d) => d === '0.15s'), pr && pr.lo.fade);
   if (reduced) ok(`${tag} dashed: with reduced motion the unknown ring is dashed all the way round`, pr && /repeating-conic-gradient/.test(pr.lo.before), pr && pr.lo.before);
   else ok(`${tag} segment: the unknown segment is SV_GATE_UNKNOWN_FILL of the ring, 90°, on the track`, pr && /\b90deg\b/.test(pr.lo.before), pr && pr.lo.before);
