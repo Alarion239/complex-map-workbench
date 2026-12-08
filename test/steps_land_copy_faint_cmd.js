@@ -1,9 +1,9 @@
 // The Landscape glide's faint copies (#3263): while every fading copy's alpha is under COPY_FAINT_ALPHA (2/255),
 // GLR.drawLandscape draws them without their depth pass and with their box's grid at half its points a side. A blend
 // at alpha moves a channel by at most 255 alpha levels, 2 there, whatever the grid or the copy that blends at a pixel.
-// √ then log, the Landscape, Everywhere, Im heights, coloured by plane 2, the step glide into plane 2 held at x = 1 + u
-// with the carried refinement off (GLR._lw.noCarryRf: a played glide's frame), the pane's words off; at s SCALE, a
-// quarter of it and four times it, and on a phone (PHONE, mobile):
+// √ then log, the Landscape, Everywhere, Im heights, coloured by plane 2, the step glide into plane 2 held at
+// x = 1 + u with the carried refinement off (GLR._lw.noCarryRf: a played glide's frame), the pane's words off; at
+// s SCALE, a quarter of it and four times it, and on a phone (360 x 640, mobile):
 // - u = U_FAINT at s SCALE: the copies are faint (carried.copyFaint, copyDepth 'none'); control: at u = U_FULL (alpha
 //   0.010) they are not, and their depth pass draws;
 // - at each view, u = 1/4 with the copies' alpha at 0.98 COPY_FAINT_ALPHA (glideFade): the frame is the frame with
@@ -29,8 +29,8 @@ const TIMES = 5;                      // redraws timed each way
 const FAINT = { noCarryRf: true }, FULL = { noCarryRf: true, copyFaintAlpha: 0 };
 const step = (type, params) => ({ type, params: params || {}, on: true });
 const STEPS = [step('root', { n: 2, cut: 180 }), step('log', { cut: 180, k: 0 })];
-// √ then log on the Landscape, Everywhere, Im heights, at scale px per unit, parked on plane 2, the view w x h (mobile:
-// a phone's)
+// √ then log on the Landscape, Everywhere, Im heights, at scale px per unit, parked on plane 2, the view w x h
+// (mobile: a phone's)
 const open = async (scale, w, h, mobile) => {
   await view(w, h, false, mobile);
   await loadView('steps', 'landcopyfaint' + Date.now(), { shapes: [], steps: STEPS, srcView: { cx: 0, cy: 0, s: scale } });
@@ -51,7 +51,8 @@ const at = async (u, lw, fade, tag) => {
   await ev(`(() => { const c = document.getElementById('canvasL'); window.__faint = window.__faint || {}; window.__faint[${JSON.stringify(tag)}] = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; return 1; })()`);
   return carried();
 };
-// two kept frames: the pixels apart at all (n), over FAINT_MAX levels (over) and its share (share), and the most apart (max)
+// two kept frames: the pixels apart at all (n), over FAINT_MAX levels (over) and its share (share), and the most
+// apart (max)
 const diff = (a, b) => ev(`(() => { const A = window.__faint[${JSON.stringify(a)}], B = window.__faint[${JSON.stringify(b)}]; if (!A || !B || A.length !== B.length) return null;
   let n = 0, over = 0, max = 0;
   for (let i = 0; i < A.length; i += 4) { const d = Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2])); if (d) n++; if (d > ${FAINT_MAX}) over++; if (d > max) max = d; }
