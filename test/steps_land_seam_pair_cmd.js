@@ -27,6 +27,9 @@
 //   cells by a slit lie on a tile's edge, so it changes a few bytes or none;
 // - the departure, u = NEAR, is plane z parked, at most END_FRAC apart (an opaque seam over the whole box would show the
 //   other sheet from the first frame: 5.5 % apart);
+// - the seams drawn on their live tiles alone (instanced, #3346) are the seams drawn whole (GLR._lw.seamInst 0), byte for
+//   byte, held and in motion; and so is the first place from LIVE_FROM on where a seam's live tiles change;
+// - a frame reads back at most once (every readPixels counted over READ_FRAMES frames): the seams' tiles' one read;
 // - no draw renders into a texture bound to a unit its program samples (the console's "Feedback loop" message);
 // - the same frame as a glide in motion draws it (held_frames' asInMotion when it is there; else the frame itself): the
 //   seams draw the same, so the rows above hold there too.
@@ -36,6 +39,8 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const HF = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const { grab, compare, wordsOff } = HF;
 const NEAR = 1e-4, MID = 0.55, OFF = 1e-3;
+const LIVE_FROM = 0.3, LIVE_TO = 0.8, LIVE_STEP = 0.05;   // the places scanned for a tile turning live
+const READ_FRAMES = 4;                // frames whose reads back are counted
 const END_FRAC = 0.01;                // the departure's share of pixels apart from plane z parked, at most
 const DIFF_TOL = 32;                  // levels (0..255, largest channel): held_frames' tolerance
 const SLIT_PAD = 2;                   // px about the slit (the pixels the frame without the seams leaves bare) that are its own
@@ -72,12 +77,13 @@ const held = async (o, tag) => {
 };
 // (the bytes two kept frames differ in)
 const bytes = (a, b) => ev(`(() => { const A = window.__heldPx[${JSON.stringify(a)}], B = window.__heldPx[${JSON.stringify(b)}]; let n = 0; for (let i = 0; i < A.length; i++) if (A[i] !== B[i]) n++; return n; })()`);
-// (the frame held at o with the tiles' test hook lw, GLR._lw: drawn again from a place OFF away, as the hook alone draws nothing)
+// (the frame held at o with the tiles' test hook lw added to GLR._lw, which is put back after (a frame in motion keeps its
+// own switch there, held_frames' asInMotion): drawn again from a place OFF away, as the hook alone draws nothing)
 const withTiles = async (o, lw, tag) => {
-  await ev(`GLR._lw = ${JSON.stringify(lw)}; 1`);
+  await ev(`window.__wtLw = GLR._lw; GLR._lw = Object.assign({}, GLR._lw || {}, ${JSON.stringify(lw)}); 1`);
   await held(Object.assign({}, o, { x: o.x + OFF }), `${tag} near`);
   await held(o, tag);
-  await ev('GLR._lw = {}; 1');
+  await ev('GLR._lw = window.__wtLw; 1');
 };
 for (const c of SCENES) {
   const r = info[c.name] = {};
@@ -95,14 +101,18 @@ for (const c of SCENES) {
     const read = async (tg) => {
       await held(Object.assign(c.at(MID), { glideSeams: null }), `${tg} seams`);
       const pairs = JSON.parse(await ev('JSON.stringify((__cmwLandCarry() || {}).seamPairs || [])'));
+      const verts = JSON.parse(await ev('JSON.stringify((__cmwLandCarry() || {}).seamVerts || null)'));
+      await withTiles(c.at(MID), { seamInst: 0 }, `${tg} whole`);
+      const whole = await bytes(`${tg} whole`, `${tg} seams`);
       await held(Object.assign(c.at(MID), { glideSeams: 0 }), `${tg} bare`);
       await ev('__cmwSteps({ glideSeams: null }); 1');
-      return Object.assign(await split(`${tg} seams`, `${tg} bare`), { pairs: pairs.length, disagree: pairs.filter((p) => !p.agree).length, pairList: pairs });
+      return Object.assign(await split(`${tg} seams`, `${tg} bare`), { pairs: pairs.length, disagree: pairs.filter((p) => !p.agree).length, pairList: pairs, whole, verts });
     };
     const got = r[how] = o ? (await HF.asInMotion(read, Object.assign({ tag: `${c.name} ${how}` }, o))).moving : await read(`${c.name} ${how}`);
     if (!c.info) ok(`${c.name}, u = ${MID} (${how}): the seams change the frame further than ${SLIT_PAD} px from the slit in at most ${OUTSIDE_MAX} pixels`, got.outside <= OUTSIDE_MAX, got);
     if (!c.info) ok(`${c.name}, u = ${MID} (${how}): the seams fill at least ${FILL_MIN} pixels of the slit`, got.fill >= FILL_MIN, got);
     ok(`${c.name}, u = ${MID} (${how}): every seam drawn read its pair's tears from the textures the pair drew with`, got.pairs > 0 && got.disagree === 0, got);
+    ok(`${c.name}, u = ${MID} (${how}): the seams drawn on their live tiles alone are the seams drawn whole, byte for byte`, got.whole === 0, got);
   }
   // (the seams' tiles: drawn with them, without them, read one tile along, and with each point's own tile alone)
   const t = r.tiles = {}, tg = `${c.name} tiles`;
@@ -115,6 +125,26 @@ for (const c of SCENES) {
   t.near0 = await bytes(`${tg} near0`, `${tg} on`);
   ok(`${c.name}, u = ${MID}: the frame with the seams' tiles is the frame without them, byte for byte`, t.off === 0, t);
   ok(`${c.name}, u = ${MID}: the control, the tiles read one tile along, loses at least ${SHIFT_LOSS} pixels of the seams' fill`, t.shift.bytes > 0 && r.held.fill - t.shift.fill >= SHIFT_LOSS, Object.assign({ fill: r.held.fill }, t));
+  // (a tile turning live mid-glide: the first place from LIVE_FROM on, LIVE_STEP apart, where the seams' live tiles
+  // change, drawn on them alone and whole)
+  let prev = null;
+  r.live = null;
+  for (let u = LIVE_FROM; u <= LIVE_TO + 1e-9 && !r.live; u += LIVE_STEP) {
+    await held(c.at(u), `${c.name} live`);
+    const lv = JSON.stringify((JSON.parse(await ev('JSON.stringify((__cmwLandCarry() || {}).seamLive || null)')) || []));
+    if (prev != null && lv !== prev) {
+      await withTiles(c.at(u), { seamInst: 0 }, `${c.name} live whole`);
+      r.live = { u, bytes: await bytes(`${c.name} live whole`, `${c.name} live`) };
+    }
+    prev = lv;
+  }
+  ok(`${c.name}: where a seam's tile turns live mid-glide, its live tiles alone draw the frame its whole grid does, byte for byte`, !!r.live && r.live.bytes === 0, r.live);
+  // (the reads back a frame makes, every readPixels: the seams' tiles' one)
+  r.reads = await ev(`(async () => { const p = WebGL2RenderingContext.prototype, o = p.readPixels; let n = 0; p.readPixels = function (...a) { n++; return o.apply(this, a); };
+    const raf = () => new Promise((f) => requestAnimationFrame(() => f()));
+    try { for (let k = 0; k < ${READ_FRAMES}; k++) { __cmwHideStrokes(true); await raf(); await raf(); } } finally { p.readPixels = o; }
+    return n / ${READ_FRAMES}; })()`);
+  ok(`${c.name}: a frame reads back at most once (every readPixels counted)`, r.reads <= 1, r.reads);
   await held(c.at(NEAR), `${c.name} dep`);
   const dep = r.departure = await compare(`${c.name} dep`, `${c.name} pa`);
   ok(`${c.name}, u = ${NEAR}: the frame is plane z parked (within ${END_FRAC})`, !!dep && dep.frac <= END_FRAC, dep);
