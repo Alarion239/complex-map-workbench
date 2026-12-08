@@ -101,11 +101,12 @@ for (const c of SCENES) {
     const read = async (tg) => {
       await held(Object.assign(c.at(MID), { glideSeams: null }), `${tg} seams`);
       const pairs = JSON.parse(await ev('JSON.stringify((__cmwLandCarry() || {}).seamPairs || [])'));
+      const verts = JSON.parse(await ev('JSON.stringify((__cmwLandCarry() || {}).seamVerts || null)'));
       await withTiles(c.at(MID), { seamInst: 0 }, `${tg} whole`);
       const whole = await bytes(`${tg} whole`, `${tg} seams`);
       await held(Object.assign(c.at(MID), { glideSeams: 0 }), `${tg} bare`);
       await ev('__cmwSteps({ glideSeams: null }); 1');
-      return Object.assign(await split(`${tg} seams`, `${tg} bare`), { pairs: pairs.length, disagree: pairs.filter((p) => !p.agree).length, pairList: pairs, whole });
+      return Object.assign(await split(`${tg} seams`, `${tg} bare`), { pairs: pairs.length, disagree: pairs.filter((p) => !p.agree).length, pairList: pairs, whole, verts });
     };
     const got = r[how] = o ? (await HF.asInMotion(read, Object.assign({ tag: `${c.name} ${how}` }, o))).moving : await read(`${c.name} ${how}`);
     if (!c.info) ok(`${c.name}, u = ${MID} (${how}): the seams change the frame further than ${SLIT_PAD} px from the slit in at most ${OUTSIDE_MAX} pixels`, got.outside <= OUTSIDE_MAX, got);

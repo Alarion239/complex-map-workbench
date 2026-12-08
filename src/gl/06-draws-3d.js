@@ -1216,6 +1216,8 @@
         info.copyAlpha = copies.length ? Math.min(...copies.map((cp) => (cp.alpha == null ? 1 : cp.alpha))) : null;
         info.seamPairs = seamPairs(seamUsed, drawnAs, nSeam);
         info.seamLive = tilesListed ? copies.map((cp, i) => (pairOf(cp) && copyH[i] && copyH[i].tiles ? [copyH[i].tiles.box, ...copyH[i].tiles.far].map((t) => t.list.n) : null)).filter(Boolean) : null;
+        // (each paired seam's vertices: [drawn on its live tiles, its whole grids'], its box's and its far patches' summed)
+        info.seamVerts = tilesListed ? copies.map((cp, i) => (pairOf(cp) && copyH[i] && copyH[i].tiles ? [[copyH[i].tiles.box, copyH[i].o.N], ...copyH[i].tiles.far.map((t, k) => [t, copyH[i].far[k].N])].reduce((a, [t, n]) => [a[0] + 6 * SEAM_TILE * SEAM_TILE * t.list.n, a[1] + 6 * (n - 1) * (n - 1)], [0, 0]) : null)).filter(Boolean) : null;
         info.refine = null;
         info.carried = true; info.patches = pp.length; info.patchN = CARRY_POLE_N; info.far = farPatches.map((p) => Object.assign([...p.polar.slice(0, 4), p.N], { dup: p.polar.dup || null, walls: p.polar.walls || null, alone: !!p.polar.alone })); info.step = carryStep(mode, H, Pc.ch.info, st.carry); info.jump = Object.assign({}, carryJump);
       }
