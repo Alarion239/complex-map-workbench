@@ -1683,6 +1683,11 @@
       if (!layers && !ties) { if (still) svCarryBareAt(map, b, carry); return standIn(); }
       layers = false; ties = 0;
     }
+    // (counted where a measurement sets __svPathStats: the frames that draw a mesh with its fill (fpFrames), and those that draw
+    // one beside a mesh drawn whole, its chain in the vertex stage (fpMixed), whose triangles' places at a shared edge are then
+    // two stages' and not the one cache's)
+    { const ps = globalThis.__svPathStats;
+      if (ps) { const pr = sts.map((q) => q.prep).filter((q) => q && typeof q === 'object'), fl = pr.some((q) => q.fp), fu = pr.some((q) => q.full); if (fl) ps.fpFrames = (ps.fpFrames || 0) + 1; if (fl && fu) ps.fpMixed = (ps.fpMixed || 0) + 1; } }
     const drawAll = () => {
       for (let i = 0; i < n; i++) {
         const d = lay[i], st = sts[i];

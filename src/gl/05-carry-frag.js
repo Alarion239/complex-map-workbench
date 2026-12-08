@@ -96,6 +96,10 @@ ${ON_CENTRE}${IN_KWIN}${FILL_DRAWN}void main() {
   function bufIntoTex(buf, tex, W, texels, comps, fmt) {
     const full = Math.floor(texels / W), rem = texels - full * W;
     gl.bindTexture(gl.TEXTURE_2D, tex);
+    // (a copy from a buffer reads the bytes as they are only with these unpack states at their defaults: set here, so that no
+    // other upload's state, a flip or a premultiply, a row length or a skip, changes what this one reads)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0); gl.pixelStorei(gl.UNPACK_SKIP_IMAGES, 0);
     gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, buf);
     if (full) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, full, fmt, gl.FLOAT, 0);
     if (rem) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, full, rem, 1, fmt, gl.FLOAT, full * W * 4 * comps);
@@ -142,27 +146,22 @@ ${ON_CENTRE}${IN_KWIN}${FILL_DRAWN}void main() {
   // The fragment pass of program P (a P.frag program, its uniforms set) over mesh res into tex (W x H, RG32F, or RGBA32F
   // with rgba), count points an instance (uP): one full-pane triangle, the clear first where a point may write nothing.
   // aux() makes the texture the pass reads besides the instances and says how to set it: { tex, set }; the textures are made
-  // and written on unit 7, before the pass's own are bound, so that no other unit's binding is touched. The pane's
-  // framebuffer is bound after it
+  // and written on unit 7, before the pass's own are bound, so that no other unit's binding is touched. runFrag draws it;
+  // the pane's framebuffer is bound after it
   function fragPass(P, res, count, tex, W, H, alloc, rgba, clear, aux) {
     fragRuns++;
     const unit = gl.getParameter(gl.ACTIVE_TEXTURE);
     gl.activeTexture(gl.TEXTURE7);
     const it = instTex(res), ax = it && aux();
     if (it && ax) {
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      if (alloc) gl.texImage2D(gl.TEXTURE_2D, 0, rgba ? gl.RGBA32F : gl.RG32F, W, H, 0, rgba ? gl.RGBA : gl.RG, gl.FLOAT, null);
       gl.bindTexture(gl.TEXTURE_2D, it.tex);
-      u1i(P, 'uInstW', it.W); u1i(P, 'uInstN', res.n);
+      u1i(P, 'uInstW', it.W); u1i(P, 'uInstN', res.n); u1i(P, 'uP', count); u1i(P, 'uRtW', W);
       gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, ax.tex); ax.set();
-      intoTex(tex, W, H, null, () => {
-        u1i(P, 'uP', count); u1i(P, 'uRtW', W);
-        if (clear) gl.clearBufferfv(gl.COLOR, 0, RT_ZERO);
-        gl.bindVertexArray(empty());
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-        gl.bindVertexArray(null);
-      });
+      // (runFrag binds the target on the active unit: one nothing samples, not the pass's own)
+      gl.activeTexture(gl.TEXTURE20);
+      runFrag(tex, W, H, { alloc, rg: !rgba, clear, fb: null });
       gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, null);
       gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, null);
     }
     gl.activeTexture(unit);
@@ -230,5 +229,68 @@ ${ON_CENTRE}${IN_KWIN}${FILL_DRAWN}void main() {
       const e = tfEntry(res, true, L, map, 'ep', null);
       return e ? epHash(e.tex, e.W, e.H) : null;
     } finally { syncDepth--; }
+  }
+  // The cache's draw and the fill's point pass decide in two stages what one stage decided before (a sub-triangle's cached
+  // places draw it, or the fill takes it; the fill's torn test and the sheet program's), and a GPU that rounds the two stages
+  // differently could leave a hole or draw a sub-triangle twice. epAgree(true) makes the next carried draws count it, with the real
+  // stages: the map cache's program (regionKC) and the sheet program (regionKSCpt) are linked again as variants that capture
+  // gl_Position and vTorn by transform feedback (the first draws link them: epAgreeRows().calls counts the draws that
+  // counted), and are drawn over the same instances with the draw's own uniforms and textures. Per sub-triangle of a mesh
+  // with a fill (L 2, none skipped): good (the cache's program draws it) against marked (the fill's point pass evaluates it):
+  // doubled when both, holes when neither; and, of the marked ones, vTorn against the fill's second run's mark: tornDis
+  let agreeOn = false, agreeTF = null, agreeAgg = null;
+  const AG_FS = 'out vec4 agO;\nvoid main() { agO = vec4(0.0); }\n';
+  const agreeProg = (name, vary, map) => {
+    const an = name + 'Ag';
+    if (!DEFS[an]) DEFS[an] = Object.assign({}, DEFS[name], { tf: vary, fs: () => AG_FS });
+    return program(an, map);
+  };
+  const agreeNew = () => ({ calls: 0, pending: 0, noTex1: 0, subs: 0, skipped: 0, good: 0, marked: 0, doubled: 0, holes: 0, torn: 0, tornDis: 0 });
+  function epAgree(on) { agreeOn = !!on; if (on) agreeAgg = agreeNew(); return 1; }
+  const epAgreeRows = () => agreeAgg;
+  function agreeRead(tex, W, H) {
+    const fb = gl.createFramebuffer(), out = new Float32Array(4 * W * H);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.FLOAT, out);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(fb);
+    return out;
+  }
+  // (called by drawRegionCarry for a mesh with a fill, set its uniform setter: the vertex array of the draw is bound)
+  function carryAgree(res, st, prep, set) {
+    const { L, P, fill, fp } = prep, a = agreeAgg;
+    const PA = agreeProg(P.name, ['gl_Position'], st.map), QA = agreeProg(fill.name, ['vTorn'], st.map);
+    if (!PA || !QA) { a.pending++; return; }
+    const n = regionTemplate(L).count, tf = agreeTF || (agreeTF = gl.createTransformFeedback());
+    const run = (Q, comps) => {
+      const buf = gl.createBuffer(), out = new Float32Array(n * res.n * comps);
+      gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, buf); gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER, out.byteLength, gl.STREAM_READ);
+      gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, tf); gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, buf);
+      gl.enable(gl.RASTERIZER_DISCARD); gl.beginTransformFeedback(gl.TRIANGLES);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, n, res.n);
+      gl.endTransformFeedback(); gl.disable(gl.RASTERIZER_DISCARD);
+      gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, null); gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
+      gl.bindBuffer(gl.COPY_READ_BUFFER, buf); gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, out);
+      gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.deleteBuffer(buf);
+      return out;
+    };
+    set(PA); const pos = run(PA, 4);
+    set(QA); u1i(QA, 'uKPass', 0); const tor = run(QA, 1);
+    const F0 = agreeRead(fp.tex, fp.W, fp.H), F1 = fp.tex1 ? agreeRead(fp.tex1, fp.W, fp.H) : null;
+    const sk = new Float32Array(res.n), skip = st.skip || res.skip0;
+    gl.bindBuffer(gl.COPY_READ_BUFFER, skip.buf); gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, sk); gl.bindBuffer(gl.COPY_READ_BUFFER, null);
+    const subs = n / 3, per = fp.P;
+    a.calls++; if (!F1) a.noTex1++;
+    for (let i = 0; i < res.n; i++) {
+      if (sk[i] > 0.5) { a.skipped++; continue; }
+      for (let t = 0; t < subs; t++) {
+        const g = pos[(i * n + 3 * t) * 4 + 2] !== 2, m = F0[(i * per + 4 * t) * 4 + 3] > 0.5;
+        a.subs++; if (g) a.good++; if (m) a.marked++;
+        if (g && m) a.doubled++;
+        if (!g && !m) a.holes++;
+        if (m && F1) { const vt = tor[i * n + 3 * t] > 0.5; if (vt) a.torn++; if (vt !== F1[(i * per + 4 * t) * 4 + 3] > 0.5) a.tornDis++; }
+      }
+    }
   }
   // TEST-HOOK

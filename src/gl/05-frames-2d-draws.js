@@ -855,6 +855,9 @@
       if (sheet) { sheetPass(0); sheetPass(1); }
       if (st.behind) gl.disable(gl.POLYGON_OFFSET_FILL);
     });
+    // TEST-HOOK (dropped from the published page by build.py)
+    if (agreeOn && e && fill && fp && !clip && L === 2) carryAgree(res, st, prep, set);
+    // TEST-HOOK
     gl.bindVertexArray(null);
     return true;
   }

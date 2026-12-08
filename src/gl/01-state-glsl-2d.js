@@ -421,11 +421,11 @@ float longest(vec2 a, vec2 b, vec2 c) { return max(max(len2(b - a), len2(c - b))
   // triangle past it (only the programs of a chain with such a cut: CARRY_FS's discard costs every fragment its early
   // depth test)
   // the chain on the sheets of the cell centre zc at the template point s, and its side value (a path's dom, cxs0_dom):
-  // the fill's value at a point (REGION_VS's sheet option, FILL_PTS_VS)
+  // the fill's value at a point (REGION_VS's sheet option, FILL_PTS_FS)
   const ON_CENTRE = `vec2 onCentreSheet(vec2 zc, vec2 s, out float side) { vec2 w = chainSheetHom(zc, srcOf(s), uMode, uBase, uA, uHi, uB, uPost, uT, 0, 0); side = cxs0_dom; return w; }
 `;
   // whether the cache's places c0..c2 (and cm, the centroid's) draw a triangle (the cached pass), or the fill takes it:
-  // FILL_PTS_VS's cull, whose result the fill reads (FTon)
+  // FILL_PTS_FS's cull, whose result the fill reads (FTon)
   const FILL_DRAWN = `bool fillDrawn(vec2 c0, vec2 c1, vec2 c2, vec2 cm, bool inW) {
   float ce = longest(c0, c1, c2);
   return cfin(c0) && cfin(c1) && cfin(c2) && cfin(cm) && (midOk(c0, c1, c2, cm) || ce < uKPx) && (ce < uKLim || inW);
@@ -437,7 +437,7 @@ float longest(vec2 a, vec2 b, vec2 c) { return max(max(len2(b - a), len2(c - b))
 }
 `;
   // REGION_VS's points option (with sheet and 'tex', the fill): the fill's four centre-sheet values per sub-triangle
-  // (corners 0..2, centroid 3) and their side values come from the fill's point pass (FILL_PTS_VS) in the RGBA32F
+  // (corners 0..2, centroid 3) and their side values come from the fill's point pass (FILL_PTS_FS) in the RGBA32F
   // texture uFT, texel instance * uFTP + 4 * sub-triangle + k, and a sub-triangle is evaluated when that pass marked
   // it (.w of its texel 0). Its uKPass 1 pass: a clipped cut's evaluates its own places (on another centre); another
   // cut's reads the point pass's second run, bound in the first's place

@@ -44,11 +44,14 @@
     });
   }
   // A fragment pass of the current program (QUAD_VS, its uniforms set) into tex, given W x H RGBA32F storage (as runTF
-  // gives its texture each pass): one full-pane triangle, one pixel a texel; the framebuffer bound before it after it
-  function runFrag(tex, W, H) {
+  // gives its texture each pass): one full-pane triangle, one pixel a texel; the framebuffer bound before it after it.
+  // o: { alloc false: tex already has its storage; rg: RG32F storage; clear: tex cleared to 0 first (a pass whose texels with
+  // nothing to write are not drawn); fb: the framebuffer bound after it, null for the pane's (runRT's) }
+  function runFrag(tex, W, H, o = {}) {
     gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, W, H, 0, gl.RGBA, gl.FLOAT, null);
-    intoTex(tex, W, H, gl.getParameter(gl.FRAMEBUFFER_BINDING), () => {
+    if (o.alloc !== false) gl.texImage2D(gl.TEXTURE_2D, 0, o.rg ? gl.RG32F : gl.RGBA32F, W, H, 0, o.rg ? gl.RG : gl.RGBA, gl.FLOAT, null);
+    intoTex(tex, W, H, 'fb' in o ? o.fb : gl.getParameter(gl.FRAMEBUFFER_BINDING), () => {
+      if (o.clear) gl.clearBufferfv(gl.COLOR, 0, RT_ZERO);
       gl.bindVertexArray(empty());
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindVertexArray(null);

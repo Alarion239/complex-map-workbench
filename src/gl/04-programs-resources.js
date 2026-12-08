@@ -97,7 +97,7 @@
     const p = gl.createProgram();
     e.vs = shader(gl.VERTEX_SHADER, vsSrc); e.fs = shader(gl.FRAGMENT_SHADER, fsSrc);
     gl.attachShader(p, e.vs); gl.attachShader(p, e.fs);
-    if (tf) gl.transformFeedbackVaryings(p, ['tfOut'], gl.INTERLEAVED_ATTRIBS);
+    if (tf) gl.transformFeedbackVaryings(p, Array.isArray(tf) ? tf : ['tfOut'], gl.INTERLEAVED_ATTRIBS);   // (an array: the varyings a test's variant captures)
     gl.linkProgram(p);
     e.p = p;
   }
@@ -1110,7 +1110,7 @@ float wabs(vec2 w) {
       for (let k = 0; k < 3; k++) data.push(b[0][0], b[0][1], b[1][0], b[1][1], b[2][0], b[2][1], k, 0, id[0], id[1], id[2], V + ti);
     });
     const t = { buf: makeBuf(new Float32Array(data)), count: data.length / 12, P: pts.length / 2, pts: makeBuf(new Float32Array(pts)) };
-    // (for the fill's point pass, FILL_PTS_VS: each sub-triangle's three corners (uSub), and their places in the map
+    // (for the fill's point pass, FILL_PTS_FS: each sub-triangle's three corners (uSub), and their places in the map
     // cache with its centroid's (uSubI))
     t.subs = new Float32Array(tris.flatMap((tr) => tr.flatMap(([i, j]) => [i / L, j / L])));
     t.subI = new Float32Array(tris.flatMap((tr, ti) => tr.map(([i, j]) => idx.get(i * (L + 1) + j)).concat([V + ti])));
@@ -1668,7 +1668,7 @@ float wabs(vec2 w) {
     res.tf.set(key, e); cacheAll.set(e, true); cacheBytes += bytes;
     return e;
   }
-  // The fill's point pass (fillPts, FILL_PTS_VS) of mesh res at template size L (at most 2: uSub's size) under map,
+  // The fill's point pass (fillPts, FILL_PTS_FS) of mesh res at template size L (at most 2: uSub's size) under map,
   // after its map cache pass: gate {e, skip, kpx, lim, win} is the cache entry, the skip buffer and the uKPx, uKLim,
   // uKWin the fill draws with; gate.two: the second run too (uFPass 1), the places of the fill's pass 1, into tex1. ->
   // {tex, tex1, W, P} for the fill's uFT (unit 12), uFTW, uFTP; or null (fillPts compiling, no float target, too many

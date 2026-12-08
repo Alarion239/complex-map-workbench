@@ -25,6 +25,8 @@ const SCENES = [
 const PANE = `(() => { const c = document.getElementById('canvasL'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, u = new Uint32Array(d.buffer.slice(0));
   let h = 2166136261, ink = 0; for (let i = 0; i < u.length; i++) { h = Math.imul(h ^ u[i], 16777619) >>> 0; if ((u[i] & 0xffffff) !== 0xffffff) ink++; } return { w: c.width, h: c.height, hash: h, ink }; })()`;
 const quiet = () => settled({ max: 180000, until: '__cmwSteps().ready.ready && GLR.pendingLinks === 0' });
+// (at rest: the tiling's fix-up has landed and the steps view's idle job has nothing running and no mesh to make)
+const IDLE = '__cmwSvFixed() && !__cmwSvIdle().busy && !__cmwSvIdle().mesh';
 for (const sc of SCENES) {
   const ns = 'carryfrag' + sc.name + Date.now();
   await seed(ns, { v3: true, v4: true, shapes: sc.shapes, steps: sc.steps, srcView: { cx: sc.cx || 0, cy: 0, s: sc.s }, nextId: 50, sv: Object.assign({ at: 0, T: 0, scope: 'all', surf: 'plane' }, sc.sv) });
@@ -32,11 +34,12 @@ for (const sc of SCENES) {
   await settled({ max: 60000, until: "typeof __cmwSteps === 'function' && !!window.GLR && __cmwSteps().ready.ready" });
   const at = async (tag) => {
     await ev('__cmwSteps({ x: 0 }); 1'); await quiet();
-    await ev(`__cmwSteps({ x: ${sc.x} }); 1`); await quiet(); await settled({ floor: 1500 });
+    await ev(`__cmwSteps({ x: ${sc.x} }); 1`); await quiet(); await settled({ max: 60000, until: IDLE });
     return { shot: await ev(PANE), dump: JSON.parse(await ev('JSON.stringify(GLR.epDump ? GLR.epDump() : null)')) };
   };
   // (every mesh's caches dropped first, so each draw makes its own)
   if (await ev('typeof GLR.epLegacy === "function"')) await ev('GLR.epLegacy(false); 1');
+  await ev('globalThis.__svPathStats = {}; 1');
   const r0 = await ev('GLR.epRuns ? GLR.epRuns() : 0');
   const A = await at('frag');
   const r1 = await ev('GLR.epRuns ? GLR.epRuns() : 0');
@@ -46,6 +49,29 @@ for (const sc of SCENES) {
   const B = await at('points');
   const r2 = await ev('GLR.epRuns ? GLR.epRuns() : 0');
   await ev('GLR.epLegacy(false); 1');
+  // the cache's draw and the fill's point pass decide in two stages: counted, per sub-triangle of the meshes with a fill, with
+  // those stages (epAgree): none drawn twice (good and marked), none left out (neither), and the fill's torn mark the sheet
+  // program's vTorn. The first draws link the counting variants of the programs, so the draw is repeated until it counted
+  const fillMeshes = (A.dump || []).some((m) => m.fill0);
+  let ag = null;
+  if (fillMeshes) {
+    await ev('GLR.epAgree(true); 1');
+    for (let k = 0; k < 60 && !(ag && ag.calls > 0); k++) {
+      await ev(`__cmwSteps({ x: ${sc.x + (k % 2 ? 0.001 : 0)} }); 1`); await quiet(); await settled({ max: 60000, until: IDLE });
+      ag = JSON.parse(await ev('JSON.stringify(GLR.epAgreeRows())'));
+    }
+    await ev('GLR.epAgree(false); 1');
+  }
+  const ps = JSON.parse(await ev('JSON.stringify(globalThis.__svPathStats || {})'));
+  await ev('globalThis.__svPathStats = null; 1');
+  info[sc.name + 'Agree'] = { fillMeshes, ag, ps };
+  if (fillMeshes) {
+    ok(`${sc.name}: the counting draws ran over sub-triangles of meshes with a fill (control)`, !!ag && ag.calls > 0 && ag.subs > 0 && ag.marked > 0 && ag.good > 0 && ag.noTex1 === 0, ag);
+    ok(`${sc.name}: no sub-triangle is drawn by both the cache's program and the fill (good and marked)`, !!ag && ag.doubled === 0, ag);
+    ok(`${sc.name}: no sub-triangle is left out by both (neither good nor marked)`, !!ag && ag.holes === 0, ag);
+    ok(`${sc.name}: the sheet program's vTorn is the fill's second run's mark on every marked sub-triangle`, !!ag && ag.tornDis === 0, ag);
+    ok(`${sc.name}: no frame drew a mesh with its fill beside a mesh drawn whole (control: frames with a fill were counted)`, ps.fpFrames > 0 && !ps.fpMixed, ps);
+  }
   info[sc.name] = { runs: [r0, r1, r2], dumpA: A.dump && A.dump.length, dumpB: B.dump && B.dump.length };
   ok(`${sc.name}: the fragment passes ran in the first draw`, r1 > r0, info[sc.name]);
   ok(`${sc.name}: some mesh holds a hashed texture (control)`, !!A.dump && A.dump.length > 0 && A.dump.some((m) => m.cache || m.tf.length || m.fill0), A.dump);
@@ -61,6 +87,44 @@ for (const sc of SCENES) {
   ok(`${sc.name}: the picture is not blank (control)`, A.shot.ink > 1000, A.shot);
   ok(`${sc.name}: drawn again with the fragment passes it is the same picture (control)`, A.shot.hash === A2.shot.hash, { first: A.shot, again: A2.shot });
   ok(`${sc.name}: the picture is pixel for pixel the same with either pass`, A.shot.hash === B.shot.hash && A.shot.ink === B.shot.ink, { frag: A.shot, points: B.shot });
+}
+// the same count on the examples whose cut tears triangles (the logarithm's sheets, the square root's), as steps_fill_points_cmd.js
+// draws them: a polynomial put first, the glide of the cut's step held a quarter and half way through, where the carried mesh
+// draws the frame and its fill's second run marks the torn sub-triangles
+const adoptedFn = typeof adopted === 'function' ? adopted : async () => settled({ max: 20000 });
+const rest = '__cmwSvFixed() && !__cmwSphere().running && !__cmwSphere().jobs.length';
+const stepTo = async (o) => { await ev(`__cmwSteps(${JSON.stringify(o)}); 1`); await settled({ max: 20000 }); };
+for (const name of ['Sheets of the logarithm', 'Square root and its sheets']) {
+  const ex = exampleNames().indexOf(name);
+  ok(`${name}: the example is found`, ex >= 0, exampleNames().length);
+  if (ex < 0) continue;
+  await go(`http://localhost:${PORT}/test.html?view=steps&ns=cfrag${Date.now()}`);
+  await settled({ max: 30000, until: 'typeof __cmwExample === "function" && typeof __cmwSteps === "function" && !!window.GLR && typeof GLR.epAgree === "function"' });
+  await ev(`__cmwExample(${ex}); 1`); await adoptedFn(); await settled({ max: 20000 });
+  await ev(`__cmwAddStep('custom', { expr: 'z^5+z' }, 0), 1`); await settled({ max: 20000 });
+  for (const x of [0.25, 0.5]) {
+    const tag = `${name} at ${x}`;
+    await stepTo({ scope: 'all', surf: 'plane', go: 1, now: true });
+    await stepTo({ scope: 'all', surf: 'plane', park: 1 + x });
+    await settled({ max: 60000, until: rest });
+    await ev('__cmwHideStrokes(false), 1'); await settled({ max: 60000, until: rest });
+    await settled({ max: 30000, until: 'GLR.chainProgs().includes("regionKSCptm")' });
+    await ev('globalThis.__svPathStats = {}; GLR.epAgree(true); 1');
+    let ag = null;
+    for (let k = 0; k < 60 && !(ag && ag.calls > 0); k++) {
+      await ev('__cmwHideStrokes(false), 1'); await settled({ max: 60000, until: rest });
+      ag = JSON.parse(await ev('JSON.stringify(GLR.epAgreeRows())'));
+    }
+    await ev('GLR.epAgree(false); 1');
+    const ps = JSON.parse(await ev('JSON.stringify(globalThis.__svPathStats || {})'));
+    await ev('globalThis.__svPathStats = null; 1');
+    info[tag + ' agree'] = { ag, ps };
+    ok(`${tag}: the counting draws ran over sub-triangles of meshes with a fill, some torn (control)`, !!ag && ag.calls > 0 && ag.marked > 0 && ag.good > 0 && ag.torn > 0 && ag.noTex1 === 0, ag);
+    ok(`${tag}: no sub-triangle is drawn by both the cache's program and the fill`, !!ag && ag.doubled === 0, ag);
+    ok(`${tag}: no sub-triangle is left out by both`, !!ag && ag.holes === 0, ag);
+    ok(`${tag}: the sheet program's vTorn is the fill's second run's mark on every marked sub-triangle`, !!ag && ag.tornDis === 0, ag);
+    ok(`${tag}: no frame drew a mesh with its fill beside a mesh drawn whole`, ps.fpFrames > 0 && !ps.fpMixed, ps);
+  }
 }
 // a plain 2D region draw's map cache (tfEntry, the program the region views and an earlier chain's stand-in use): a mesh of 3200
 // triangles, at template sizes 2 and 4, made by each pass
