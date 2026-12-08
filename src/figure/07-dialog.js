@@ -600,7 +600,7 @@
         // (MathJax that never came is a known condition the message below reports, not an error of the page)
         (/MathJax/.test(String(e && e.message)) ? console.warn : console.error)(e);
         // (a build that failed has no figure and no words to warn of: its failure shows once, on the wait line, and is announced
-        // once, by the warnings' status region (a screen reader reads that, and not the wait line, which is not a live region)
+        // once, by the warnings' status region: a screen reader reads that, and not the wait line, which is not a live region)
         if (my === token) {
           const fail = /MathJax/.test(String(e && e.message)) ? $t('The typesetter is still loading; try again in a moment.') : $t('The figure could not be made.');
           setWarns([{ text: fail, sr: true }]); wait.hidden = false; wait.setAttribute('aria-hidden', 'true'); wait.textContent = fail;
