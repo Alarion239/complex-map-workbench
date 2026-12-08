@@ -82,6 +82,12 @@ const PHONE = [360, 640];          // the phone's view, where the zoom and the d
 const ZOOM = 4, ZOOM_U = 0.6, SPECK_MAX = 40;   // the zoom row's scale factor and place, and the specks a frame may have
 const DOWN = [{ type: 'joukowski', params: {}, on: true }, CAYLEY, P5B], DOWN_S = 80;
 const DOWN_NEAR_X = 0.06, DOWN_FINE_X = 0.0006, FINE_CLOCK_MS = 0.2;   // the glide slows below 1 + DOWN_NEAR_X, is frozen below 1 + DOWN_FINE_X
+// (the fine stage of the two rows that go to a plane's last 1e-3 or less in one glide, the downward row and DH's a
+// step at a time: the distance to the plane falls by a constant factor a frame, so the frames to the freeze go as 1 /
+// the clock. A frame of these chains takes about 180 ms on llvmpipe at 1x. The downward row takes 187 frames at 1 ms
+// (35 s), so about 940 at FINE_CLOCK_MS (170 s, the wait's limit) and about 94 at STAGE_CLOCK_MS; DH's takes 573 at
+// FINE_CLOCK_MS, 99 at 1 ms and about 50 at STAGE_CLOCK_MS, so a machine several times as slow still holds the wait)
+const STAGE_CLOCK_MS = 2;
 const KEY_J = [6, 14, 22, 30, 38, 46, 54], KEY_U = [0.2, 0.4, 0.6, 0.8], KEY_ONE = 1e-6, KEY_NOPLAN_U = [0.5, 0.8, 0.9];   // the key rows' steps of the tracks (of 64) and places, and one pole's spread (relative)
 const KEY_FAR_J = [1, 2, 3, 5];   // the far-pole row's steps of the tracks, of 64
 const KEY_POLE_R = 0.02, KEY_POLE_U = [0.5, 0.8];   // the pole row's radius about each key point, and its places
@@ -110,12 +116,12 @@ const open = async (steps, s, homAll, surf = 'plane', shapes = [], scope = 'all'
 const rest = async (i) => { await ev(`__cmwSteps({ clock: 0 }), __cmwSteps({ go: ${i}, now: true }), 1`); await settled({ max: DRAWN_WAIT, until: `!__cmwSteps().moving && __cmwSvFixed() && ${drawn}` }); };
 // the glide from plane `from` to plane `to` frozen once the thread is past x (below x going down; fine: a second x it goes
 // on to at FINE_CLOCK_MS a frame first)
-const frozenPast = async (from, to, x, fine = null) => {
+const frozenPast = async (from, to, x, fine = null, fineClock = FINE_CLOCK_MS) => {
   const down = to < from, past = (v) => `__cmwSteps().x ${down ? '<' : '>'} ${v}`;
   await rest(from);
   await ev(`__cmwSteps({ clock: ${GLIDE_CLOCK_MS} })`); await ev(`__cmwSteps({ go: ${to} })`);
   await settled({ max: GLIDE_WAIT, until: past(x), only: true });
-  if (fine != null) { await ev(`__cmwSteps({ clock: ${FINE_CLOCK_MS} })`); await settled({ max: GLIDE_WAIT, until: past(fine), only: true }); }
+  if (fine != null) { await ev(`__cmwSteps({ clock: ${fineClock} })`); await settled({ max: GLIDE_WAIT, until: past(fine), only: true }); }
   await ev(`__cmwSteps({ clock: ${FREEZE_CLOCK_MS} })`);
   await settled({ max: DRAWN_WAIT, until: drawn });
   return rec();
@@ -196,7 +202,7 @@ for (const c of SAME) for (const u of SAME_U) {
   const m = await open([CAYLEY, DH], 90, false);
   await rest(m);
   ok('control: [Cayley, DH] a step at a time, w₂ at rest settles', await grab('RS'), null);
-  const h = await frozenPast(m - 1, m, m - STEP_SLOW, m - 1 + ARRIVE_U);
+  const h = await frozenPast(m - 1, m, m - STEP_SLOW, m - 1 + ARRIVE_U, STAGE_CLOCK_MS);
   ok('control: DH\'s glide a step at a time, short of w₂, is the inverse pass\'s', h.mode === 1 && !!h.rec && h.rec.path === 'inverse' && h.x < m, h);
   ok('control: its frame holds still', await still('ES'), null);
   const e = await compare('ES', 'RS');
@@ -220,7 +226,7 @@ await view(PHONE[0], PHONE[1], false, true);
   const n = await open(DOWN, DOWN_S, true);
   await rest(1);
   ok('down: w₁ at rest holds still', await stillBare('R1', true), null);
-  const g = await frozenPast(n, 1, 1 + DOWN_NEAR_X, 1 + DOWN_FINE_X);
+  const g = await frozenPast(n, 1, 1 + DOWN_NEAR_X, 1 + DOWN_FINE_X, STAGE_CLOCK_MS);
   ok(`down: the glide from w₃ is frozen short of w₁, the inverse pass's`, inverse(g) && g.x < 1 + DOWN_FINE_X && g.x > 1, g);
   ok('down: its frame holds still', await stillBare('D'), null);
   const d = await compare('D', 'R1');
