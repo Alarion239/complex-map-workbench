@@ -125,6 +125,11 @@ for (const name of ['Sheets of the logarithm', 'Square root and its sheets']) {
     ok(`${tag}: no frame drew a mesh with its fill beside a mesh drawn whole`, ps.fpFrames > 0 && !ps.fpMixed, ps);
   }
 }
+// (a page of its own for what follows: the example scenes above leave their glides held, whose frames would run the passes
+// while the rows below count them)
+await go(`http://localhost:${PORT}/test.html?view=steps&ns=cfragtf${Date.now()}`);
+await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR && typeof GLR.epRuns === "function" && __cmwSteps().ready.ready' });
+await settled({ max: 60000, until: IDLE });
 // the unit a fragment pass binds its target on is its own: no other registered sampler unit is the same, and the context has it
 const units = JSON.parse(await ev('JSON.stringify(GLR._src.SAMPLER_UNITS)'));
 const maxUnits = await ev("document.createElement('canvas').getContext('webgl2').getParameter(35661)");   // MAX_COMBINED_TEXTURE_IMAGE_UNITS
