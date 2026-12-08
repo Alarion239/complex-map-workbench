@@ -596,8 +596,12 @@
       } catch (e) {
         // (MathJax that never came is a known condition the message below reports, not an error of the page)
         (/MathJax/.test(String(e && e.message)) ? console.warn : console.error)(e);
-        // (a build that failed has no figure, so no words to warn of)
-        if (my === token) { setWarns([]); wait.hidden = false; wait.textContent = /MathJax/.test(String(e && e.message)) ? $t('The typesetter is still loading; try again in a moment.') : $t('The figure could not be made.'); }
+        // (a build that failed has no figure and no words to warn of: its failure is the one warning, in the polite region a
+        // screen reader hears, as the wait line is not one)
+        if (my === token) {
+          const fail = /MathJax/.test(String(e && e.message)) ? $t('The typesetter is still loading; try again in a moment.') : $t('The figure could not be made.');
+          setWarns([fail]); wait.hidden = false; wait.textContent = fail;
+        }
         return;
       } finally { if (my === token) { st.building = false; scroll.classList.remove('busy'); } }
       wait.hidden = true;

@@ -8,7 +8,7 @@
 //   facts, not inside them), in the figure's language; the line is written once: after an option rebuilds the facts, the same
 //   node still stands (a screen reader reads a region again whenever it is written);
 // - the retry rejected: the same, after the build's 8 passes;
-// - a build that fails while the warning shows: the dialog says the figure could not be made and the warning is gone;
+// - a build that fails while the warning shows: the failure is the one warning, in the status region (the wait line is not one), and the warning of the figure before is gone;
 // - a fallback is not kept: with the stub gone, the same words come out as glyph paths, no fallback listed, and the dialog has
 //   no such warning (control).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
@@ -71,7 +71,8 @@ await settled({ max: 60000, until: "/ещё загружается/.test((docume
 const stale = await warnText();
 info.afterFail = stale;
 info.failLine = await ev("document.querySelector('.modal.xf .xf-wait').textContent");
-ok('a build that fails: the dialog says so and the warning of the figure before is gone', stale === '', stale);
+const failReg = await ev("(() => { const w = document.querySelector('.modal.xf .xf-warn'), r = w && w.parentElement; return { n: document.querySelectorAll('.modal.xf .xf-warn').length, region: r && r.className, role: r && r.getAttribute('role') }; })()");
+ok('a build that fails: the failure is the one warning, in the status region, and the warning of the figure before is gone', /ещё загружается/.test(stale) && !/задний/.test(stale) && failReg.n === 1 && failReg.region === 'xf-warns' && failReg.role === 'status', { stale, failReg });
 await ev("window.MathJax.tex2svg = window.__fb.stub; 1");
 await closeDialog();
 await ev("window.__fb.mode = 'reject'; 1");
