@@ -207,6 +207,7 @@ const VIEWS = {
   'figure_point_names_cmd.js': steps(),
   'steps_pull_off_cmd.js': steps(),
   'steps_pull_wash_cmd.js': steps(),
+  'steps_pull_rim_cmd.js': steps(),
   'steps_readout_card_cmd.js': steps(),
   'steps_lookdown_cmd.js': steps(),
   'steps_lookdown_phone_cmd.js': steps(),

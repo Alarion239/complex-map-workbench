@@ -237,7 +237,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     bool an = uGan && dot(dX, dX) > 0.0;
     vec2 wbx, wby;
     ixChain3(z, dX, dY, uGs, uGt, an, 2, w, wx, wy, wbx, wby);
-    if (an) wy = cmul(cdiv(wx, dX), dY);
+    if (an) wy = ixFootDown(wx, dX, dY);
   }
   return dcolorD(w, wx, wy);
 }
@@ -259,7 +259,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     vec2 cx = c1 - c0;
     return dcolorD(c0, cx, dot(dX, dX) > 0.0 ? cmul(cdiv(cx, dX), dY) : vec2(0.0));
   }
-  return dcolorD(w, wx, uGan && dot(dX, dX) > 0.0 ? cmul(cdiv(wx, dX), dY) : chainRange(z + dY, uGs, uGt) - w);
+  return dcolorD(w, wx, uGan && dot(dX, dX) > 0.0 ? ixFootDown(wx, dX, dY) : chainRange(z + dY, uGs, uGt) - w);
 }
 `;
   }
