@@ -408,6 +408,14 @@ void ixDirHalf(vec2 d, float th, vec2 dLX, vec2 dLY, float sg, out float s, out 
   ixFromGrad(l, l * dLX.x + dt * dLX.y, l * dLY.x + dt * dLY.y, s, n);
 }
 #ifdef IX_CARRY
+// an analytic chain's footprint down gy from the one across gx: gx * (dY / dX), dY / dX a factor near 1 for a pixel's footprint. Formed
+// as (gx / dX) * dY, which overflows float32 where gx is near its top (a point just inside the map's overflow edge, |w| about 1e38,
+// whose footprint is then not finite and its colour filtered away whole): there the factor is applied to gx itself, the same value.
+// (It can still overflow where |dY / dX| is over 1, as before: a footprint relative to |w| would remove that case)
+vec2 ixFootDown(vec2 gx, vec2 dX, vec2 dY) {
+  vec2 q = cdiv(gx, dX);
+  return ixFin(q) ? cmul(q, dY) : cmul(gx, cdiv(dY, dX));
+}
 // the chain's stages (a, b], G = chainRange(., a, b), at z, z + dX and, unless an, z + dY: g0 = G(z), gx = G(z + dX) - g0,
 // gy = G(z + dY) - g0 (0 with an); with bk 1 also at z - dX and z - dY, the backward differences gbx = g0 - G(z - dX)
 // and gby = g0 - G(z - dY) (gx and gy with bk 0: no bend); with bk 2 a backward difference only where the forward one
@@ -418,14 +426,6 @@ void ixDirHalf(vec2 d, float th, vec2 dLX, vec2 dLY, float sg, out float s, out 
 // plane's shape's points, ixCarryCol and ixShapePx). IX_CHAIN3_CALLS (SwiftShader, invSources): three calls, as
 // SwiftShader's compiler (Subzero) links the loop some 20 times slower than the three copies; there no backward
 // difference is taken (two more copies of the chain would add their link time)
-// an analytic chain's footprint down gy from the one across gx: gx * (dY / dX), dY / dX a factor near 1 for a pixel's footprint. Formed
-// as (gx / dX) * dY, which overflows float32 where gx is near its top (a point just inside the map's overflow edge, |w| about 1e38,
-// whose footprint is then not finite and its colour filtered away whole): there the factor is applied to gx itself, the same value.
-// (It can still overflow where |dY / dX| is over 1, as before: a footprint relative to |w| would remove that case)
-vec2 ixFootDown(vec2 gx, vec2 dX, vec2 dY) {
-  vec2 q = cdiv(gx, dX);
-  return ixFin(q) ? cmul(q, dY) : cmul(gx, cdiv(dY, dX));
-}
 void ixChain3(vec2 z, vec2 dX, vec2 dY, int a, int b, bool an, int bk, out vec2 g0, out vec2 gx, out vec2 gy, out vec2 gbx, out vec2 gby) {
 #ifdef IX_CHAIN3_CALLS
   g0 = chainRange(z, a, b); gx = chainRange(z + dX, a, b) - g0; gy = an ? vec2(0.0) : chainRange(z + dY, a, b) - g0;
