@@ -1,8 +1,10 @@
-// The second glide after a root, Everywhere (#3192): the whole plane through z^(1/n)'s branches tiles the plane in n
+// The second glide after a root, Everywhere (#3192, #3232): the whole plane through z^(1/n)'s branches tiles the plane in n
 // sectors, one copy of the chain each; every copy walks the second step's whole member line (InvPatterns.sectorRange),
 // which the power prefix's stop ends, and keeps its own sector's share of each layer (sectorShare), so the copies add up
 // to the picture over all of them; the inverse pass draws the glide.
-// Each chain of CHAINS (its root's cut 180°, branch 0), colour on the image (T 2), opacity 1, paths off, srcView s 60:
+// Each chain of CHAINS (its root's cut 180°, branch 0; ∛z then sin: two copies' sectors have a side along sin's real
+// step; √z then tan: tan's poles are the key's singular points), colour on the image (T 2), opacity 1, paths off,
+// srcView s 60:
 // - held at each x of HELD_X on the second glide (u = x - 1): the frame is the inverse pass's, and it is the exact picture
 //   over every copy (copyJudge, every step px of the chain's): against w1's parked frame (at rest on w1 every copy is
 //   drawn and a pixel y shows its colour whatever the branch), each pixel's points y the second step's homotopy members
@@ -18,8 +20,8 @@
 //   sides (H_u at z = -rho ± i 0, the seam where the principal copy meets the next), at most the share BREAK_MAX of the
 //   rows (a pixel OFF px either side along the normal, none within FAR px of H_u(0)) whose two sides are more than BREAK
 //   levels apart in a channel (the colour is continuous across the seam; the pattern's own lines across it break a few);
-// - kept: ∛z then sin (its branches 1 and 2 have a side along sin's real step, so sectorSpec refuses every copy) still
-//   draws the carried meshes, with inverse.js's reason.
+// - kept: z^(2/3) then exp (a power not 1/n, which sectorSpec refuses) still draws the carried meshes, with inverse.js's
+//   reason.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
@@ -32,11 +34,13 @@ const COPY_SCALES = [60, 240], U0 = 0.015, JUMP = 24, JUMP_MAX = 0.15, BREAK = 4
 const OFF = 3, FAR = 12, RHO = [1e-3, 1e4], N_RHO = 3000, COPY_M = 60, JUDGE_N = 1000, JUDGE_OVER = 0.002, JUDGE_TOL = 6;
 const S = (type, params = {}) => ({ type, params, on: true });
 const ROOT = (n, k = 0) => S('root', { n, cut: 180, k });
-const CHAINS = [['∛z then exp', [ROOT(3), S('exp')], 4], ['√z then sin', [ROOT(2), S('sin')], 6]];
+const CHAINS = [['∛z then exp', [ROOT(3), S('exp')], 4], ['√z then sin', [ROOT(2), S('sin')], 6],
+  ['∛z then sin', [ROOT(3), S('sin')], 6], ['√z then tan', [ROOT(2), S('tan')], 4]];
 // (the copies' rows of each chain: the scales of its jump row, and whether it has the seam row. ∛z then exp: the jump at
 // s 240 alone (at s 60 the frame off w1 differs from w1's rest by half its pixels with the carried meshes too); its seams
 // break no more with one copy over another than at rest, so no seam row. √z then sin: both)
-const COPY_ROWS = { '∛z then exp': { jump: [240], seam: false }, '√z then sin': { jump: [60, 240], seam: true } };
+const COPY_ROWS = { '∛z then exp': { jump: [240], seam: false }, '√z then sin': { jump: [60, 240], seam: true },
+  '∛z then sin': { jump: [60, 240], seam: true }, '√z then tan': { jump: [60, 240], seam: true } };
 const REASON = 'unbounded shape through a non-affine prefix';
 await view(1200, 800, false, false);
 // (a fresh page of the chain steps, then the steps view Everywhere on the plane, colour on the image)
@@ -226,11 +230,11 @@ for (const [name, steps] of CHAINS) for (const s of COPY_SCALES) {
   await ev('window.__svScrubUp(), 1');
 }
 
-// ---- kept: a side along the step ----
-await open([ROOT(3), S('sin')]);
-{ const h = await hold(1.5); ok('∛z then sin: the thread is held', h.ok, h); }
-const gk = info['∛z then sin'] = await ev(rec);
+// ---- kept: a power not 1/n ----
+await open([S('powa', { alpha: '2/3', cut: 180, k: 0 }), S('exp')]);
+{ const h = await hold(1.5); ok('z^(2/3) then exp: the thread is held', h.ok, h); }
+const gk = info['z^(2/3) then exp'] = await ev(rec);
 const kept = !!gk && gk.b === 2 && gk.path === 'mesh' && gk.reason === REASON;
-ok('∛z then sin: the second glide still draws the carried meshes', kept, gk);
+ok('z^(2/3) then exp: the second glide still draws the carried meshes', kept, gk);
 await ev('window.__svScrubUp(), 1');
 return { pass: fails.length === 0, fails, info };

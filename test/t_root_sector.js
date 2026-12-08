@@ -1,12 +1,13 @@
-// The whole plane through one branch of a root into an additive family (#3192: InvPatterns.sectorSpec, sectorRange, the
-// power stop's ROOTPOW prefix): a glide's plan of chain [z^(1/n) branch k, exp or sin] at t, prepared on the whole plane
+// The whole plane through one branch of a root into an additive family (#3192, #3232: InvPatterns.sectorSpec, sectorRange,
+// sectorSing, the power stop's ROOTPOW prefix): a glide's plan of chain [z^(1/n) branch k, exp, sin, cos or tan] at t
+// (sin's, cos's and tan's sector sides along the step on some branches; tan's key with singular points), prepared on the whole plane
 // (the steps view's Everywhere) in a pane of 1200 x 800 px about 0 at s 60, about 30 + 20i at s 15, and about 30 + 20i at
 // s 600 (far from the root's centre and zoomed in, where the count bound's F is loosest), for every pixel of a grid over
 // it and a few beside the family's log pole (exp's: where its input is 0, or -1 for the zoom's e^u - 1):
-// - granted: the plan prepares with the sector range on the family; refused where a side of the sector runs along the
-//   step on any branch (√z then exp, halfCover's case; ∛z then sin, whose branches 1 and 2 have a side along sin's real
-//   step), and by sectorSpec itself for a power not 1/n (u^(2/3)), a non-affine step before the root (exp) and an
-//   affine one after it with a = 0;
+// - granted: the plan prepares with the sector range on the family, a side of a sector along the step or not; refused
+//   for halfCover's case (√z then exp: n = 2, a side along the step), and by sectorSpec itself for a power not 1/n
+//   (u^(2/3)), more copies than SEC_N_MAX, a non-affine step before the root (exp) and an affine one after it with a = 0;
+// - the key: every copy's prep.sing is the same array, in the same order, to the bit (sectorSing), and its period none;
 // - the shares: every copy walks the whole member line (sectorRange: no end), and at opacity 1 and 0.85 the copies' shares
 //   of the composite (each layer by sectorShare, renderCPU's sum) add up to the single walk's alpha (every share 1) within
 //   1/255, all n copies of the root (once per root and step); at the pane about 0, also at pixels within 1 px of the
@@ -19,8 +20,12 @@
 //   rs the radius past which no member can be among the K front (with no singular points the key is log2(1 + |z - c|/R),
 //   |z - c| <= ia |y|^(1/s) + F; the K members nearest the apex, |y| <= r0 + (K + 2) |dy|, bound the K-th key DK; rs from
 //   ia rs^(1/s) - F = R (2^(DK + stopBand(DK)) - 1)), d the line's distance from the apex, r0 = |y| at the start member;
-//   B_px at most LEAF_CAP over the pane outside DISC px of the log pole, and no walk there truncated;
-// - inside the disc: every pixel whose truth has an entry has one (the best found so far: no paper).
+//   with singular points the K-th key takes their terms too: DK at least truth mode's K-th key, a measured bound over
+//   these panes; B_px at most COUNT_MAX (half of LEAF_CAP: past it, a bound known before the walk would be needed) over
+//   the pane outside DISC px of the log pole, and no walk there truncated;
+// - inside the disc: every pixel whose truth has an entry has one (the best found so far: no paper);
+// - info, ∛z then tan over its glide at s 60: the frames where prep.sing changes (its nearest 4 of the union), and the
+//   grid's pixels whose front changes at them, against the single branch's own keySing.
 // Run: node test/t_root_sector.js   (exit code 1 on any failure)
 global.CX = require('../src/cx.js');
 global.Expr = require('../src/parse.js');
@@ -36,7 +41,7 @@ const check = (name, ok, info) => {
   if (!ok) { bad++; console.log('FAIL', name, info === undefined ? '' : JSON.stringify(info)); }
   return ok;
 };
-const TAU = 2 * Math.PI, M = 200, DISC = 3, W = 1200, H = 800;
+const TAU = 2 * Math.PI, M = 200, DISC = 3, W = 1200, H = 800, COUNT_MAX = Inverse.LEAF_CAP / 2;
 const St = (type, params = {}) => ({ type, params: Object.assign(Funcs.defaults(type), params), on: true });
 const WHOLE = { id: 'all', kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true, visible: true, whole: true };
 const fin = (z) => !!z && isFinite(z.re) && isFinite(z.im);
@@ -51,15 +56,14 @@ function glide(steps, t) {
 let seed = 7;
 const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
 
-// a side along the members' step: no sector range (√z then exp: halfCover's case; ∛z's branches 1 and 2 then sin: their
-// side at angle pi runs along sin's real step)
+// halfCover's case: no sector range (√z then exp: n = 2, a side along the step, #3189's plan); a side along the step of
+// a root of more copies is granted (∛z's branches 1 and 2 then sin: their side at angle pi runs along sin's real step)
 const PANE = { x0: -10, x1: 10, y0: -20 / 3, y1: 20 / 3 };
-const ALONG = [['√z then exp', 2, 0, 'exp'], ['∛z then sin', 3, 0, 'sin'], ['∛z branch 1 then sin', 3, 1, 'sin'],
-  ['∛z branch 2 then sin', 3, 2, 'sin']];
-for (const [name, nr, k, fn] of ALONG) {
+const ALONG = [['√z then exp', 2, 0, 'exp', false], ['∛z branch 1 then sin', 3, 1, 'sin', true], ['∛z branch 2 then sin', 3, 2, 'sin', true]];
+for (const [name, nr, k, fn, want] of ALONG) {
   const p = Inverse.prepare(glide([St('root', { n: nr, cut: 180, k }), St(fn)], 0.5), { win: PANE, shape: WHOLE });
   const sector = !!p.rspec[p.inner] && p.rspec[p.inner].kind === 'sector';
-  check(`${name}: no sector range (a side runs along the step)`, !sector, p.reason);
+  check(`${name}: ${want ? 'a sector range (a side along the step)' : 'no sector range (halfCover\'s case)'}`, sector === want, p.reason);
 }
 // sectorSpec on its own: the refusals of its gate (InvOps' ops; Inverse.affOf's rule for AFF, its {a, b})
 {
@@ -92,7 +96,7 @@ function shareAlpha(r, alpha, own) {
   return r.U * A;
 }
 // (the count bound B_px of the header for a pixel whose family input has bases, K front layers)
-function countBound(P, sp, F, bases, K, s) {
+function countBound(P, sp, F, bases, K, s, DKt) {
   const sw = P.stopPow, dy = mul(sp.al, F.p), dya = Math.hypot(dy.re, dy.im);
   let B = 2;
   for (const base of bases) {
@@ -102,7 +106,7 @@ function countBound(P, sp, F, bases, K, s) {
     const y0 = add(mul(sp.al, base), sp.be), ms = Math.min(rg.hi, Math.max(rg.lo, rg.ms)), ym = add(y0, scale(dy, ms));
     const r0 = Math.hypot(ym.re, ym.im);
     const d = Math.abs(y0.re * dy.im - y0.im * dy.re) / dya, rK = r0 + (K + 2) * dya;
-    const DK = Math.log2(1 + (sw.ia * Math.pow(rK, sw.inv) + sw.F) / P.R);
+    const DK = Math.max(DKt, Math.log2(1 + (sw.ia * Math.pow(rK, sw.inv) + sw.F) / P.R));
     const rs = Math.pow((P.R * (Math.pow(2, DK + Inverse.stopBand(DK)) - 1) + sw.F) / sw.ia, s);
     B += Math.max(2 * Math.sqrt(Math.max(0, rs * rs - d * d)) / dya + 1, 2 * K + 5);
   }
@@ -116,7 +120,8 @@ function sameFront(got, tru, K) {
 }
 
 const CASES = [];
-for (const [fn, ks] of [['exp', { 3: [0, 1, 2], 4: [0, 1, 2, 3], 5: [0, 2] }], ['sin', { 2: [0, 1] }]]) {
+for (const [fn, ks] of [['exp', { 3: [0, 1, 2], 4: [0, 1, 2, 3], 5: [0, 2] }], ['sin', { 2: [0, 1], 3: [0, 1, 2], 4: [0] }],
+  ['cos', { 3: [1] }], ['tan', { 2: [0], 3: [0, 1] }]]) {
   for (const [nr, kl] of Object.entries(ks)) for (const k of kl) CASES.push({ fn, n: +nr, k });
 }
 let worst = 0, maxB = 0, discPx = 0;
@@ -133,6 +138,9 @@ for (const cs of CASES) for (const t of [0.05, 0.5, 1]) for (const [cx, cy, sc] 
     const pk = glide([St('root', { n: cs.n, cut: 180, k }), St(cs.fn)], t);
     return { plan: pk, P: Inverse.prepare(pk, { win, shape: WHOLE }) };
   }) : [];
+  // (every copy's key: the same singular points, in the same order, to the bit, and no period)
+  const keyOf = (Q) => JSON.stringify([Q.sing.map((q) => [q.re, q.im, Inverse.keyW(q)]), Q.per]);
+  if (shareAll) check(`${tag}: every copy's prep.sing is the same array (${P.sing.length} points)`, copies.every((c) => keyOf(c.P) === keyOf(P)), copies.map((c) => keyOf(c.P)));
   const toV = (w) => after.reduceRight((u, o) => (u ? (o.pre(u)[0] || {}).u : null), w);
   // (the log pole: the family input with no finite base, carried forward to the pane)
   const pole = [C(0, 0), C(-1, 0)].find((v) => { const bs = F.bases(v); return !bs.length || !bs.every(fin); });
@@ -188,7 +196,7 @@ for (const cs of CASES) for (const t of [0.05, 0.5, 1]) for (const [cx, cy, sc] 
       const zs = (r) => r.entries.slice(0, K).map((e) => e.z);
       if (!fault.stop && !sameFront(got, tru, K)) fault.stop = { w, alpha, got: zs(got), tru: zs(tru) };
       if (!fault.trunc && got.truncated) fault.trunc = { w, alpha, visited: got.visited };
-      const Bpx = countBound(P, sp, F, bases, K, s);
+      const Bpx = countBound(P, sp, F, bases, K, s, tru.entries.length >= K ? tru.entries[K - 1].D : -Infinity);
       maxB = Math.max(maxB, Bpx);
       worst = Math.max(worst, got.visited / Bpx);
       if (!fault.count && got.visited > Bpx) fault.count = { w, alpha, visited: got.visited, Bpx };
@@ -203,7 +211,51 @@ for (const cs of CASES) for (const t of [0.05, 0.5, 1]) for (const [cx, cy, sc] 
   check(`${tag}: every walk within its count bound`, !fault.count, fault.count);
   check(`${tag}: inside the disc, a pixel with a truth entry has one`, !fault.paper, fault.paper);
 }
-check(`the count bound at most LEAF_CAP (${Inverse.LEAF_CAP}) over every pane: ${maxB.toFixed(1)}`, maxB <= Inverse.LEAF_CAP);
+check(`the count bound at most COUNT_MAX (${COUNT_MAX}, half of LEAF_CAP) over every pane: ${maxB.toFixed(1)}`, maxB <= COUNT_MAX);
+// info (rvC's B3 on #3232): ∛z then tan over its glide at s 60, 15 and 6, how often the key's capped set of singular points (its
+// nearest 4) changes which points it holds, and what that does: a frame counts when a point of the frame before's set
+// has no match in its own (the points carried to this frame: each the nearest of all its candidates now), and its
+// flips are the grid's pixels whose front differs between its own set and those carried points; for the copies' union
+// (sectorSing) and for the single branch's own keySing
+for (const sc of [60, 15, 6]) {
+  const win = { x0: -W / 2 / sc, x1: W / 2 / sc, y0: -H / 2 / sc, y1: H / 2 / sc }, pix = 1 / sc;
+  const o = { K: Inverse.Kraw(1), B: Inverse.Bof(1), all: true, alpha: 1, leaves: false };
+  const steps = [St('root', { n: 3, cut: 180, k: 0 }), St('tan')], grid = [], out = {};
+  for (let a = 0; a < 12; a++) for (let b = 0; b < 8; b++) grid.push(C(win.x0 + (a + 0.5) / 12 * (win.x1 - win.x0), win.y0 + (b + 0.5) / 8 * (win.y1 - win.y0)));
+  const front = (plan, sing, w) => Inverse.enumerate(plan, Inverse.prepare(plan, { win, shape: WHOLE, sing }), w, pix, o).entries[0];
+  const moved = (a, b) => !!a !== !!b || (!!a && dist(a.z, b.z) > 1e-9 * (1 + Math.hypot(a.z.re, a.z.im)));
+  // (every candidate: keySing of the plan with its root on each branch, or on its own branch alone)
+  const cands = (plan, all) => {
+    const r = plan.ops.findIndex((x) => x.kind === 'ROOTPOW'), P = plan.ops[r].p, nb = all ? Math.round(1 / P.s.re) : 1;
+    const ps = [];
+    for (let k = 0; k < nb; k++) {
+      const ops = plan.ops.slice();
+      if (all) ops[r] = InvOps.opRootPow(P.s, P.theta, k);
+      ps.push(...Inverse.keySing(Object.assign({}, plan, { ops }), win, null));
+    }
+    return ps;
+  };
+  const nearest = (q, ps) => ps.reduce((m, p) => (dist(p, q) < dist(m, q) ? p : m), ps[0]);
+  for (const name of ['union', 'one branch']) {
+    let prev = null, frames = 0, flips = 0, most = 0;
+    for (let i = 1; i <= 40; i++) {
+      const plan = glide(steps, i / 40);
+      if (!plan.ok) continue;
+      const sing = name === 'union' ? Inverse.prepare(plan, { win, shape: WHOLE }).sing : Inverse.keySing(plan, win), ps = cands(plan, name === 'union');
+      most = Math.max(most, ps.length);
+      if (prev && prev.length && ps.length) {
+        const carried = prev.map((q) => nearest(q, ps));
+        if (carried.some((q) => !sing.some((p) => dist(p, q) < 1e-12 * (1 + Math.hypot(q.re, q.im))))) {
+          frames++;
+          for (const w of grid) if (moved(front(plan, sing, w), front(plan, carried, w))) flips++;
+        }
+      }
+      prev = sing;
+    }
+    out[name] = `${frames} / ${flips} (at most ${most} candidates)`;
+  }
+  console.log(`info: ∛z then tan, s ${sc}, 40 frames, the capped set's changes of points / fronts flipped at them (of ${grid.length} px): union ${out.union}, one branch ${out['one branch']}`);
+}
 const sum = `largest walk / bound ${worst.toFixed(2)}, largest bound ${maxB.toFixed(1)}, ${discPx} disc pixel reads`;
 console.log(`t_root_sector: ${n - bad} passed, ${bad} failed (${sum})`);
 process.exit(bad ? 1 : 0);
