@@ -8,6 +8,7 @@
 //   facts, not inside them), in the figure's language; the line is written once: after an option rebuilds the facts, the same
 //   node still stands (a screen reader reads a region again whenever it is written);
 // - the retry rejected: the same, after the build's 8 passes;
+// - a build that fails while the warning shows: the dialog says the figure could not be made and the warning is gone;
 // - a fallback is not kept: with the stub gone, the same words come out as glyph paths, no fallback listed, and the dialog has
 //   no such warning (control).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
@@ -62,6 +63,16 @@ await ev("document.querySelector('#xfCols > button[data-v=\"2\"]').click(); 1");
 await settled({ max: 30000, until: `document.querySelector('.modal.xf .xf-facts').textContent !== ${JSON.stringify(f0)}` });
 const kept = await ev("(() => { const w = document.querySelector('.modal.xf .xf-warn'); return { mark: w && w.__mark, text: w && w.textContent }; })()");
 ok('after an option rebuilds the facts, the same warning node stands (not written again)', kept.mark === 1 && /задний/.test(kept.text), kept);
+// a build that fails while the dialog is open (MathJax gone for good: the build waits 20 s for it and gives up): the warning of
+// the figure before it is taken down
+await ev("window.__fb.stub = window.MathJax.tex2svg; window.MathJax.tex2svg = undefined; 1");
+await ev("document.querySelector('#xfCols > button[data-v=\"1\"]').click(); 1");
+await settled({ max: 60000, until: "/ещё загружается/.test((document.querySelector('.modal.xf .xf-wait') || {}).textContent || '') && !document.querySelector('.modal.xf .xf-wait').hidden" });
+const stale = await warnText();
+info.afterFail = stale;
+info.failLine = await ev("document.querySelector('.modal.xf .xf-wait').textContent");
+ok('a build that fails: the dialog says so and the warning of the figure before is gone', stale === '', stale);
+await ev("window.MathJax.tex2svg = window.__fb.stub; 1");
 await closeDialog();
 await ev("window.__fb.mode = 'reject'; 1");
 const b = await ev(BUILD);
