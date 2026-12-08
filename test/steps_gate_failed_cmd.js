@@ -158,6 +158,9 @@ async function ledLogs() {
   // (the page's own LED updates may say its real state between these calls: the state is sent again every 100 ms, the logs alternating)
   await ev('(window.__ledDrive = (state, tips) => { clearInterval(window.__ledT); let i = 0; const go = () => __cmwLedSay(state, tips[i++ % tips.length]); go(); window.__ledT = setInterval(go, 100); }, 1)');
   const drive = (state, tips) => ev(`(__ledDrive(${JSON.stringify(state)}, ${JSON.stringify(tips)}), 1)`);
+  // (a page that has said nothing yet counts as up to date, and is not told so: it says busy first, so that "Up to date" is a change)
+  await drive('busy', ['Working']);
+  await settled({ max: 4000, only: true, until: 'document.getElementById("ledLive").textContent === "Working"' });
   for (const [name, [a, b]] of Object.entries(SHAPES)) {
     await drive('ok', ['Up to date']);
     await settled({ max: 4000, only: true, until: 'document.getElementById("ledLive").textContent === "Up to date"' });
