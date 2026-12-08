@@ -454,7 +454,7 @@ layout(location = 3) in vec2 aC;
 layout(location = 4) in float aSkip;
 out vec2 vSrc;
 flat out float vJac;
-${o.carry ? `${o.centre ? '' : 'centroid '}out vec2 vP;\n${o.centre ? '' : 'out vec2 vPk; out vec3 vB;\n'}flat out float vKErr; flat out float vKDz;\nuniform float uKPx; uniform float uKLim;\n${PRE_KEY_DECL}${IN_KWIN}` : ''}${o.sheet && o.clip ? 'out float vSide;\nflat out float vSideTol;\nuniform int uKPass;\n' : ''}${o.sheet && o.own ? 'invariant gl_Position;\nout vec2 vW;\nflat out float vWTol;\nflat out float vTorn;\nuniform int uKPass;\n' : ''}${sphere ? 'out vec3 vNor; out vec3 vPos;' : ''}
+${o.carry ? `${o.centre ? '' : 'centroid '}out vec2 vP;\n${o.sheet ? '' : 'out vec2 vWc; flat out vec4 vCell;\n'}${o.centre ? '' : 'out vec2 vPk; out vec3 vB;\n'}flat out float vKErr; flat out float vKDz;\nuniform float uKPx; uniform float uKLim;\n${PRE_KEY_DECL}${IN_KWIN}` : ''}${o.sheet && o.clip ? 'out float vSide;\nflat out float vSideTol;\nuniform int uKPass;\n' : ''}${o.sheet && o.own ? 'invariant gl_Position;\nout vec2 vW;\nflat out float vWTol;\nflat out float vTorn;\nuniform int uKPass;\n' : ''}${sphere ? 'out vec3 vNor; out vec3 vPos;' : ''}
 uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uScale; uniform vec2 uRel; uniform vec2 uSrcOff;
 uniform mat4 uMVP;
 ${SRC}
@@ -512,7 +512,7 @@ ${o.points ? `  vec2 w0 = FT(0, d0), w1 = FT(1, d1), w2 = FT(2, d2);
 ` : ''}  int c = int(aTpl1.z + 0.5);
   // pattern coordinates: the source point relative to a pattern-aligned origin near O (uSrcOff = O - Q)
   vSrc = (c == 0 ? s0 : (c == 1 ? s1 : s2)) + uSrcOff;
-${o.carry ? glsl`  vP = srcOf(c == 0 ? s0 : (c == 1 ? s1 : s2));${o.centre ? '' : ' vPk = vP;' + CARRY_CENTRE_VS}
+${o.carry ? glsl`${o.sheet ? '' : '  vWc = c == 0 ? w0 : (c == 1 ? w1 : w2);\n  vCell = vec4(min(min(srcOf(s0), srcOf(s1)), srcOf(s2)), max(max(srcOf(s0), srcOf(s1)), srcOf(s2)));\n'}  vP = srcOf(c == 0 ? s0 : (c == 1 ? s1 : s2));${o.centre ? '' : ' vPk = vP;' + CARRY_CENTRE_VS}
   // (the sheet key's error across the triangle, for the resolve of ties (uKRes.x 2, PRE_KEY_RES): the fragment stage
   // interpolates the source point linearly across the triangle's places, that is it interpolates g = f^-1, whose error is
   // up to |g''| hw^2 / 8 = |f''| h^2 / (8 |f'|), h the longest source edge, at an edge's middle. f' is fitted to the edges;
@@ -865,7 +865,7 @@ ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPo
   // (ownIn(sa): how far source point sa lies inside this draw's share, uKBandOwn.y's, < 0 outside, in units of the key's R)
   const PEEL_DECL = 'uniform int uPeelOn; uniform highp sampler2D uPeelD;\n';
   const PRE_KEY_DECL = glsl`${PEEL_DECL}uniform int uKeyOn; uniform vec4 uKWin; uniform vec2 uKR; uniform vec3 uKSing[4]; uniform int uKSingN; uniform vec2 uKSingT;
-uniform ivec2 uKRes; uniform vec4 uKBandOwn; const float OWN_BAND = 0.02, OWN_DUP = 2e-3;
+uniform ivec3 uKRes; uniform vec4 uKBandOwn; const float OWN_BAND = 0.02, OWN_DUP = 2e-3;
 const float KEY_STEPS = 16384.0, KEY_DMAX = 63.0, KEY_SMAX = 68141.0;
 // the key s = KEY_STEPS ln(1 + D) of source point sa, and its tie order in [0, 0.999) (smaller in front)
 float preKeyS(vec2 sa, out float tie) {

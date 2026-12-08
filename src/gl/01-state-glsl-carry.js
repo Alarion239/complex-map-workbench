@@ -21,13 +21,40 @@
   // by uCT, and the curve's edges and poles are those of the plot on plane z. Without cz the program has none of it
   // (w, with pre: the colour plane's point comes with the mesh, vW in the form vWm gives (PRE_VS's w option), mapped on
   // the CPU: a stage without the chain, the stand-in while its programs link)
-  const CARRY_FS = (id, key = true, pre = false, clip = false, centroid = false, cz = false, w = false) => `
+  // CARRY_NEWTON (CARRY_FS's nc: the region meshes' carry without sheets, REGION_VS's vWc and vCell): the source point read
+  // for the sheet key, corrected to the pixel's own place. The fragment's source point p is interpolated linearly across
+  // its triangle, which is off by up to |f''| h^2 / (8 |f'|) (h the triangle's source edge); where two sheets' keys nearly
+  // tie (two points at nearly the same distance from the key's centre, #3250), that error orders them wrongly along the
+  // triangles' edges. vWc, the triangle's places interpolated, is the pixel's own place w exactly (the position is
+  // linear in it), so p is moved by NEWTON_N Newton steps on the map, p += J^-1 (w - f(p)), J f's own Jacobian by forward
+  // differences half a pixel's source size long (shorter ones lose to float32's cancellation; the triangle's own linear
+  // map, a chord, converges too slowly in the stretched cells far from the window). A step is taken only where it lowers
+  // the residual, and p is kept in the triangle's source cell dilated by one cell (vCell), so it cannot reach another
+  // sheet's points (uKRes.z 1: none, a test hook's). The residual left is under half a pixel on #3250's scene, [z^5 + z, Cayley], at x1/4, x1 and x4
+  const CARRY_NEWTON = `in vec2 vWc; flat in vec4 vCell;
+const int NEWTON_N = 2;
+vec2 carryNewton(vec2 p) {
+  if (uKRes.z != 0) return p;
+  vec2 d = vCell.zw - vCell.xy, lo = vCell.xy - d, hi = vCell.zw + d, r = vWc - mapPoint(p);
+  float h = 0.5 * max(length(dFdx(p)) + length(dFdy(p)), 1e-20);
+  for (int i = 0; i < NEWTON_N; i++) {
+    vec2 f = vWc - r, jx = (mapPoint(p + vec2(h, 0.0)) - f) / h, jy = (mapPoint(p + vec2(0.0, h)) - f) / h;
+    vec2 ab = vec2(r.x * jy.y - r.y * jy.x, jx.x * r.y - jx.y * r.x) / (jx.x * jy.y - jx.y * jy.x);
+    if (!cfin(ab)) break;
+    vec2 q = clamp(p + ab, lo, hi), rq = vWc - mapPoint(q);
+    if (!(cfin(rq) && length(rq) < length(r))) break;
+    p = q; r = rq;
+  }
+  return p;
+}
+`;
+  const CARRY_FS = (id, key = true, pre = false, clip = false, centroid = false, cz = false, w = false, nc = false) => `
 uniform int uGs; uniform int uGt;${cz ? ' uniform int uCT; uniform vec2 uEdgeO;' : ''}${LIP_YIELD_DECL}
 ${key ? PRE_KEY_DECL + PRE_KEY_RES : ''}${centroid ? 'centroid in vec2 vP; in vec2 vPk;' + CARRY_CENTRE_DECL : 'in vec2 vP;'}${w ? ' in vec2 vW; flat in float vWm;' : ''}
 ${cz ? CAUCHY_CORE('sw', 'uCEdges') + CARRY_W : ''}${pre ? 'uniform int uPreZ; flat in float vCart;\n' + PRE_SRC : ''}${w ? CINV : ''}${clip ? 'in float vSide;\nflat in float vSideTol;\n' : ''}out vec4 o;
-void main() {
+${nc ? CARRY_NEWTON : ''}void main() {
 ${clip ? '  if (vSide < -vSideTol) discard;\n' : ''}  vec2 sa = ${pre ? 'uPreZ == 1 || (vCart > 0.5 && vCart < 1.5) ? vP : vCart > 1.5 ? preInv(vP) : preSrc(vP)' : 'vP'};${centroid ? CARRY_CENTRE_FS : ''}${LIP_YIELD_AT(centroid ? 'vPk' : 'sa')}
-${key ? (centroid ? '  {\n  vec2 sa = vPk;\n' : '') + PRE_KEY + '  if (uKRes.x == 1) { o = vec4(sa - 0.5 * (uKWin.xy + uKWin.zw), 0.0, 0.0); return; }\n' + (centroid ? '  }\n' : '') : ''}${cz ? `  bool cz = uCT >= 0;
+${key ? (centroid || nc ? '  {\n  vec2 sa = ' + (nc ? `carryNewton(${centroid ? 'vPk' : 'vP'})` : 'vPk') + ';\n' : '') + PRE_KEY + '  if (uKRes.x == 1) { o = vec4(sa - 0.5 * (uKWin.xy + uKWin.zw), 0.0, 0.0); return; }\n' + (centroid || nc ? '  }\n' : '') : ''}${cz ? `  bool cz = uCT >= 0;
   vec2 sw = carryW(sa);
   o = vec4(cz ? cauchyCol(sa, sa - uEdgeO, sw) : dcolor(sw), 1.0);` : `  o = vec4(${centroid ? `dcolorK(${id ? 'sa' : 'chainRange(sa, uGs, uGt)'}, sa, ext)` : `dcolor(${w ? 'vWm > 1.5 ? cinv(vW) : vWm > 0.5 ? vW : preSrc(vW)' : id ? 'sa' : 'chainRange(sa, uGs, uGt)'})`}, 1.0);`}
 }

@@ -436,6 +436,9 @@
   function carryPeelFrames() { peelFrame++; if (peelKeptAt < peelFrame - 1) { peelCut = false; peelFadeT = 0; } }
   let resOn = 0, resBand = 0, resOrd = 0, resKeep = [0, 0];   // carryResolve's pass (1, 2; 0 outside it), its band in units of the key's s, the rotation's order its last frame tested the orbit of (0: none; the tests read it: carryResolveOrd), and a glide's keep band and orbit tolerance ([0, 0]: none)
   let kposBad = false;   // the source points' float target cannot be drawn into here: the resolve ties by the band alone
+  // a test hook's: the carried meshes' sheet key read at the interpolated source point, without CARRY_NEWTON's correction
+  let newtOff = false;
+  function carryNewtonOff(on) { newtOff = !!on; }
   // EXT_color_buffer_half_float: the source points' target is RG16F where RG32F cannot be drawn into. Asked for there
   // alone, the first time (null: not yet), so a context that draws into RG32F enables no extension for it
   let halfOK = null;
@@ -868,8 +871,9 @@
     // (uKBandOwn: the key's band, the draw's share, and a glide's keep band and orbit tolerance (resKeep), one vector,
     // as the chain's uniform slots are counted)
     u4f(Q, 'uKBandOwn', resBand, o ? o.side * o.r : 0, resKeep[0], resKeep[1]);
-    // (uKRes: the pass, and the frame's rotation's order in pass 2; one vector, as the chain's uniform slots are counted)
-    u2i(Q, 'uKRes', k ? resOn : 0, k && resOn === 2 ? resOrd : 0); u1i(Q, 'uKMin', KMIN_UNIT);
+    // (uKRes: the pass, the frame's rotation's order in pass 2, and 1 where the carry's Newton correction is off
+    // (CARRY_NEWTON, carryNewtonOff); one vector, as the chain's uniform slots are counted)
+    u3i(Q, 'uKRes', k ? resOn : 0, k && resOn === 2 ? resOrd : 0, newtOff ? 1 : 0); u1i(Q, 'uKMin', KMIN_UNIT);
     u1i(Q, 'uKPos', KPOS_UNIT);
     if (!k) return;
     const w = k.win, sing = (k.sing || []).slice(0, 4), sv = new Float32Array(12);
