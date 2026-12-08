@@ -192,7 +192,7 @@ async function measure(o) {
         // (the fixed clock, render-ahead held live and the colour layer at full resolution: options a build without them
         // ignores)
         await B.ev(`__cmwSteps({ ahead: { cost: 1 }, clock: ${CLOCK}, half: false }), 1`);
-        await P.settle(B);
+        await P.settle(B, 30000, `${key}: before the warm glides`);
         // (the steps view's idle job ended with no work left, started where it has some, as a frame of the view would
         // start it: what it makes ahead for the glides near the thread (the preimage grids, ring sizes and meshes, which
         // the ready gauge does not wait for) is made before the warm glides, and what the warm glides left to it before
@@ -200,13 +200,15 @@ async function measure(o) {
         // fails the scene)
         const idleEnded = (when) => B.until('(() => { const i = __cmwSvIdle({ watch: true }); return !i.busy && !i.left; })()', IDLE_MS, 250).catch(() => { throw new Error(`the steps view's idle job did not end in ${IDLE_MS} ms ${when}`); });
         await idleEnded('before the warm glides');
-        const glide = async (to) => { await go(to); await B.until(`!(${P.MOVING})`, 120000, 16); await P.settle(B, 10000); };
+        // (the wait after each glide says when it ran out with background work still going on: P.settle's stderr line)
+        let n = 0;
+        const glide = async (to) => { await go(to); await B.until(`!(${P.MOVING})`, 120000, 16); await P.settle(B, 10000, `${key}: after glide ${++n}, to ${to}`); };
         await glide('last'); await glide(0);
         await B.until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', 90000, 250).catch(() => {});
         await idleEnded('before the measured glides');
         // (the jobs held for the measured glides; the Play gate, which would wait for them, off: the chain is ready)
         await B.ev('__cmwSteps({ holdJobs: true, warmInv: false, gate: false }), 1');
-        await P.settle(B);
+        await P.settle(B, 30000, `${key}: before the measured glides`);
         await B.ev('__gw.passes()');
         await B.ev(`__gw.start(() => ${P.MOVING})`);
         for (let i = 0; i < REPS; i++) { await glide('last'); await glide(0); }

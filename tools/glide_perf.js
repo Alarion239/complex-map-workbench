@@ -144,14 +144,20 @@ async function stepsScene(B, base, run) {
 }
 // whether background work goes on: a job of the panes (__cmwJobsBusy: the fix-ups, the lines, the SphereMesh jobs), or the
 // steps view's idle work (__cmwSvIdle: its idle job running or with work left, a warm-up job queued or on the GPU, a
-// program linking). Both read, never set; a build without a hook reads no work of its part
-const BUSY = '(() => { const j = typeof __cmwJobsBusy === "function" && __cmwJobsBusy(), s = typeof __cmwSvIdle === "function" ? __cmwSvIdle() : null; return !!j || !!(s && (s.busy || s.left || s.warm || s.links > 0)); })()';
-// waits (at most maxMs) for a page with no GL draw for 800 ms and no background work (BUSY)
-async function settle(B, maxMs = 30000) {
+// program linking). Both read, never set; a build without a hook reads no work of its part. -> the parts going on, by name
+const BUSY = '(() => { const j = typeof __cmwJobsBusy === "function" && __cmwJobsBusy(), s = typeof __cmwSvIdle === "function" ? __cmwSvIdle() : null; return [j && "the panes\' jobs", s && s.busy && "the idle job", s && s.left && "work left to the idle job", s && s.warm && "a warm-up", s && s.links > 0 && "programs linking"].filter(Boolean); })()';
+// waits (at most maxMs) for a page with no GL draw for 800 ms and no background work (BUSY) -> { ms, timedOut, pending }:
+// pending the parts still going on when it returned. A wait that ran out says so (on stderr, with label when given),
+// so the glide after it is known to be measured with that work still going on
+async function settle(B, maxMs = 30000, label = null) {
   const t0 = Date.now();
   for (;;) {
-    const st = await B.ev(`(() => ({ quiet: performance.now() - __perf.lastActT, busy: ${BUSY} }))()`);
-    if ((st.quiet > 800 && !st.busy) || Date.now() - t0 > maxMs) return;
+    const st = await B.ev(`(() => ({ quiet: performance.now() - __perf.lastActT, pending: ${BUSY} }))()`);
+    const ms = Date.now() - t0, timedOut = ms > maxMs;
+    if ((st.quiet > 800 && !st.pending.length) || timedOut) {
+      if (timedOut) console.error(`[settle] ran out after ${ms} ms${label ? ` (${label})` : ''}: ${st.pending.length ? `still going on: ${st.pending.join(', ')}` : 'the page drew within 800 ms'}`);
+      return { ms, timedOut, pending: st.pending };
+    }
     await sleep(100);
   }
 }
@@ -217,12 +223,12 @@ async function main() {
           return { wait: mv, vint, xs, mdur: vis.length ? vis[vis.length - 1] - a - mv : 0, n: drawn.length, ints, cpu: drawn.map((f) => f[3]), gpu: drawn.map((f) => f[4]), gl, reads };
         };
         const first = await glide('last');
-        await settle(B, 10000);
+        await settle(B, 10000, `${key}: after the warm glide to the last plane`);
         await glide(0);
-        await settle(B, 10000);
+        await settle(B, 10000, `${key}: after the warm glide to plane 0`);
         if (PROF) await B.send('Profiler.enable'), await B.send('Profiler.setSamplingInterval', { interval: 200 }), await B.send('Profiler.start');
         const G = [];
-        for (let i = 0; i < REPS; i++) { G.push(await glide('last')); await settle(B, 8000); G.push(await glide(0)); await settle(B, 8000); }
+        for (let i = 0; i < REPS; i++) { G.push(await glide('last')); await settle(B, 8000, `${key}: after glide ${2 * i + 1}`); G.push(await glide(0)); await settle(B, 8000, `${key}: after glide ${2 * i + 2}`); }
         if (PROF) {
           const { profile } = await B.send('Profiler.stop');
           fs.writeFileSync(path.join(path.dirname(path.resolve(OUT || 'x')), `${LABEL}.${key}.cpuprofile`), JSON.stringify(profile));

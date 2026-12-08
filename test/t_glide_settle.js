@@ -3,7 +3,8 @@
 // are the app's, __cmwBusy(on) the LEDs' setter, __cmwJobsBusy() the read of the panes' jobs and __cmwSvIdle() the read of
 // the steps view's idle work. While a job of the panes runs, settle waits for it (until maxMs), and its polls leave the
 // job's busy state as it is (the LEDs say what runs); so it does while the steps view's idle job runs or has work left,
-// a warm-up job is queued or a program links; once none is and no draw came for 800 ms, it returns.
+// a warm-up job is queued or a program links; once none is and no draw came for 800 ms, it returns. It answers whether
+// it ran out (maxMs) and what was still going on.
 //   node test/t_glide_settle.js
 const vm = require('vm');
 const { settle } = require('../tools/glide_perf.js');
@@ -14,13 +15,15 @@ const ok = (name, c, info) => {
 };
 // a page whose last draw was long ago and whose fix job runs while job.running: __cmwBusy as the app's (it sets the
 // state the LEDs read and answers it), __cmwJobsBusy as the app's (it reads it); and the steps view's idle work as
-// __cmwSvIdle answers it (sv: busy, left, warm, links; none pending unless given)
-function page(running = true, sv = {}) {
+// __cmwSvIdle answers it (sv: busy, left, warm, links; none pending unless given); hooks false: neither read hook
+function page(running = true, sv = {}, hooks = true) {
   const job = { running, sets: 0, sv: Object.assign({ busy: false, mesh: false, left: false, warm: false, links: 0 }, sv) };
   const ctx = vm.createContext({ performance: { now: () => Date.now() }, __perf: { lastActT: Date.now() - 60000 } });
   ctx.__cmwBusy = (on) => { job.sets++; job.running = !!on; return job.running; };
   ctx.__cmwJobsBusy = () => job.running;
   ctx.__cmwSvIdle = () => Object.assign({}, job.sv);
+  // (hooks false: a build before __cmwJobsBusy and __cmwSvIdle, with the LEDs' setter alone)
+  if (!hooks) { delete ctx.__cmwJobsBusy; delete ctx.__cmwSvIdle; }
   return { job, B: { ev: async (expr) => vm.runInContext(expr, ctx) } };
 }
 
@@ -29,9 +32,10 @@ function page(running = true, sv = {}) {
   {
     const { job, B } = page();
     const t0 = Date.now();
-    await settle(B, 1500);
+    const r = await settle(B, 1500, 'a running job');
     const took = Date.now() - t0;
     ok('a running job: settle waits for it until maxMs', took >= 1400, { took });
+    ok('a running job: settle says it ran out, with the job still going on', r.timedOut && r.pending.length === 1 && /panes/.test(r.pending[0]), r);
     ok('a running job: settle\'s polls leave it running (the LEDs not set to rest)', job.running && job.sets === 0, job);
   }
   // a job that ends after 500 ms: settle returns once it has ended (the page quiet all along), before maxMs
@@ -51,16 +55,23 @@ function page(running = true, sv = {}) {
     const { job, B } = page(false, on);
     setTimeout(() => { Object.assign(job.sv, off); }, 500);
     const t0 = Date.now();
-    await settle(B, 5000);
+    const r = await settle(B, 5000);
     const took = Date.now() - t0;
-    ok(`the steps view's idle work, ${part}: settle waits for it, then returns`, took >= 450 && took < 3000, { took });
+    ok(`the steps view's idle work, ${part}: settle waits for it, then returns, not run out`, took >= 450 && took < 3000 && !r.timedOut && r.pending.length === 0, { took, r });
   }
-  // (a page with none of it pending, and one without the hook: settle returns once the page is quiet)
+  // (a page with none of it pending, and one without the hooks, a build before them, whose idle job is still running:
+  // a build without a hook reads no work of its part, so settle returns once the page is quiet)
   {
     const { B } = page(false);
     const t0 = Date.now();
-    await settle(B, 5000);
-    ok('nothing pending: settle returns at once', Date.now() - t0 < 450, { took: Date.now() - t0 });
+    const r = await settle(B, 5000);
+    ok('nothing pending: settle returns at once', Date.now() - t0 < 450 && !r.timedOut, { took: Date.now() - t0, r });
+  }
+  {
+    const { B } = page(false, { busy: true }, false);
+    const t0 = Date.now();
+    const r = await settle(B, 5000);
+    ok('a build without the hooks: settle reads no work and returns once the page is quiet', Date.now() - t0 < 450 && !r.timedOut && r.pending.length === 0, { took: Date.now() - t0, r });
   }
   console.log(`t_glide_settle: ${n - fails} passed, ${fails} failed`);
   process.exit(fails ? 1 : 0);
