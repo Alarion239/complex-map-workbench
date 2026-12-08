@@ -50,8 +50,43 @@ check('another Vulkan driver is not lavapipe', r.angle === 'swiftshader', r);
 // overrides and the other platforms
 r = linux({ env: { CMW_ANGLE: 'swiftshader' } });
 check('CMW_ANGLE=swiftshader opts out of lavapipe, with no warning', r.angle === 'swiftshader' && r.source === 'CMW_ANGLE' && r.warning === null && r.args.length === 0, r);
+// CMW_ANGLE=vulkan: CI's browser jobs set it with the caps and the three Vulkan flags in CMW_CHROME_ARGS, and the loader finds the
+// package's ICD itself; that setup is returned as it was. Set alone, it is completed to lavapipe's (flags, caps, the ICD pin), where
+// Chrome would otherwise draw with its own SwiftShader
+const CI_VK = { CMW_ANGLE: 'vulkan', GALLIUM_OVERRIDE_CPU_CAPS: 'avx', CMW_CHROME_ARGS: '--no-sandbox --enable-features=Vulkan --use-vulkan=native --disable-vulkan-surface' };
+r = linux({ env: CI_VK });
+check('CMW_ANGLE=vulkan as CI\'s browser jobs set it: no flag, cap or pin added, no warning', r.angle === 'vulkan' && r.source === 'CMW_ANGLE' && r.args.length === 0 && Object.keys(r.env).length === 0 && r.warning === null, r);
 r = linux({ env: { CMW_ANGLE: 'vulkan' } });
-check('CMW_ANGLE=vulkan adds no flag of its own (CI passes its own in CMW_CHROME_ARGS)', r.angle === 'vulkan' && r.args.length === 0 && Object.keys(r.env).length === 0, r);
+check('CMW_ANGLE=vulkan alone, with lavapipe: CI\'s three Vulkan flags, the AVX cap and the ICD pin are added', r.angle === 'vulkan' && JSON.stringify(r.args) === JSON.stringify(['--enable-features=Vulkan', '--use-vulkan=native', '--disable-vulkan-surface']) && r.env.GALLIUM_OVERRIDE_CPU_CAPS === 'avx' && r.env.VK_ICD_FILENAMES === ICD && r.env.VK_DRIVER_FILES === ICD && r.warning === null, r);
+r = linux({ env: { CMW_ANGLE: 'vulkan', CMW_CHROME_ARGS: '--no-sandbox --use-vulkan=native' } });
+check('… only the flags the caller did not pass', JSON.stringify(r.args) === JSON.stringify(['--enable-features=Vulkan', '--disable-vulkan-surface']), r.args);
+r = linux({ env: { CMW_ANGLE: 'vulkan', VK_ICD_FILENAMES: '/x/lvp_icd.json', GALLIUM_OVERRIDE_CPU_CAPS: 'avx2' } });
+check('… and the caller\'s own ICD and cap are left alone', r.args.length === 3 && !('VK_ICD_FILENAMES' in r.env) && !('VK_DRIVER_FILES' in r.env) && !('GALLIUM_OVERRIDE_CPU_CAPS' in r.env), r);
+r = linux({ env: { CMW_ANGLE: 'vulkan' }, fsx: fake({}) });
+check('CMW_ANGLE=vulkan with no lavapipe: nothing added, and a one-line warning that Chrome draws with SwiftShader', r.angle === 'vulkan' && r.args.length === 0 && Object.keys(r.env).length === 0 && typeof r.warning === 'string' && /SwiftShader/.test(r.warning) && !/\n/.test(r.warning), r);
+r = resolveRenderer({ env: { CMW_ANGLE: 'vulkan' }, platform: 'darwin', fsx: withLvp });
+check('CMW_ANGLE=vulkan elsewhere than Linux: as set', r.angle === 'vulkan' && r.args.length === 0 && Object.keys(r.env).length === 0 && r.warning === null, r);
+
+// lavapipe outside the package: some containers have it only in /opt/lavapipe (its own ICD file, the library beside it), which the
+// Vulkan loader does not search; it is looked for there last, so the package's is chosen wherever both are (CI's machines have only
+// the package's)
+const OPT = '/opt/lavapipe/lvp_icd.json', OPTLIB = '/opt/lavapipe/libvulkan_lvp.so';
+const optOnly = fake({ [OPT]: icd(OPTLIB), [OPTLIB]: '' });
+r = linux({ fsx: optOnly });
+check('lavapipe only in /opt/lavapipe: found, and the loader pinned to it', r.angle === 'vulkan' && r.source === 'lavapipe' && r.env.VK_ICD_FILENAMES === OPT && r.env.VK_DRIVER_FILES === OPT, r);
+check('the package\'s lavapipe is chosen over /opt/lavapipe\'s', lavapipeIcd(fake({ [ICD]: icd('libvulkan_lvp.so'), [LIB]: '', [OPT]: icd(OPTLIB), [OPTLIB]: '' }), 'x64') === ICD);
+r = linux({ env: CI_VK, fsx: optOnly });
+check('CI\'s setup on a machine with only /opt/lavapipe: the pin is added (the loader does not look there), nothing else', r.args.length === 0 && r.env.VK_ICD_FILENAMES === OPT && r.env.VK_DRIVER_FILES === OPT && !('GALLIUM_OVERRIDE_CPU_CAPS' in r.env), r);
+
+// a container's Chrome wrapper that moves the Vulkan loader away from lavapipe: said in the warning, as nothing here can undo it
+r = linux({ env: { CHROMIUM_WEBGL_RENDERER: 'swiftshader-llvm-fast' } });
+check('CHROMIUM_WEBGL_RENDERER set: lavapipe chosen, with a warning that names the variable', r.angle === 'vulkan' && typeof r.warning === 'string' && /CHROMIUM_WEBGL_RENDERER/.test(r.warning), r);
+r = linux({ env: { CMW_ANGLE: 'vulkan', CHROMIUM_WEBGL_RENDERER: 'swiftshader-llvm-fast' } });
+check('… with CMW_ANGLE=vulkan too', typeof r.warning === 'string' && /CHROMIUM_WEBGL_RENDERER/.test(r.warning), r);
+r = linux({ env: { VK_DRIVER_FILES: '/opt/swiftshader-llvm-fast/vk_swiftshader_icd.json' } });
+check('VK_DRIVER_FILES at another driver than lavapipe: a warning that names it', typeof r.warning === 'string' && /VK_DRIVER_FILES/.test(r.warning), r);
+r = linux({ env: { VK_DRIVER_FILES: ICD } });
+check('VK_DRIVER_FILES at lavapipe: no warning', r.warning === null, r);
 r = resolveRenderer({ env: {}, platform: 'darwin', fsx: withLvp });
 check('macOS: Metal, whatever the file system holds', r.angle === 'metal' && r.args.length === 0 && r.warning === null, r);
 r = resolveRenderer({ env: {}, platform: 'win32', fsx: withLvp });

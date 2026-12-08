@@ -3,7 +3,9 @@
 // sound, ...), one after another, each in its own headless Chrome: a fresh copy of the test/cdp_kit daemon whose port
 // is this runner's server of dist/. Exit 1 when one fails. Each suite's result goes to the log in a collapsible group;
 // the job summary gets one row per suite.
-//   node ci/browser.js [--shard ID] [--only REGEX] [--no-build] [--port N] [--wait] [--list]
+//   node ci/browser.js [--shard ID] [--only REGEX] [--no-build] [--port N] [--wait] [--list] [--expect-renderer REGEX]
+// --expect-renderer: the WebGL2 renderer that answers the first probe must match REGEX (as `llvmpipe`, or `Vulkan 1\.4\.318 \(llvmpipe`),
+// else the run stops before any suite and exits 1, so another renderer's results are never reported as that one's.
 // Suites are found by the glob, so a new one runs with no edit here (ci/browser_shards.js puts it in its catch-all
 // shard); EXCLUDED (ci/browser_suites.js) lists the files that are not pass/fail suites and those that need the GPU
 // machines. Speed is gated only by the perf suite on our GPU machines (gpu-gate.yml), and GitHub's machines render
@@ -29,6 +31,7 @@ const argv = process.argv.slice(2);
 const opt = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
 const only = opt('--only') ? new RegExp(opt('--only')) : null;
 const shard = opt('--shard');
+const EXPECT = opt('--expect-renderer') ? new RegExp(opt('--expect-renderer')) : null;
 const gh = !!process.env.GITHUB_ACTIONS;
 const OUT = path.join(ROOT, '.ci', 'browser');
 const KIT = path.join(ROOT, 'test', 'cdp_kit');
@@ -130,6 +133,7 @@ async function runOne(file, run, port) {
       PROBE = info && typeof info === 'object' && !info.__daemonError ? info : { webgl2: false };
       reportProbe(PROBE);
       if (!PROBE.webgl2) return { noWebgl2: true, error: 'no WebGL2 in headless Chrome', log: log + readIf(FATAL), ms: Date.now() - t0 };
+      if (EXPECT && !EXPECT.test(PROBE.renderer)) return { wrongRenderer: PROBE.renderer, error: `drawn by ${PROBE.renderer}, not ${EXPECT}`, log, ms: Date.now() - t0 };
     }
     const body = fs.readFileSync(path.join(ROOT, 'test', file), 'utf8');
     // (a preamble on the suite's first line keeps its line numbers)
@@ -224,6 +228,7 @@ async function main() {
       }
       // (gpu_probe.js's error and exit code: the suites never run on a Chrome without WebGL2)
       if (res.noWebgl2) { console.error('::error title=No WebGL2::headless Chrome has no WebGL2 on this machine'); return 1; }
+      if (res.wrongRenderer) { console.error(`::error title=Another renderer::drawn by ${res.wrongRenderer}, not --expect-renderer ${EXPECT}: no suite was run`); return 1; }
       const fl = res.error ? [{ name: res.error }] : (res.out && res.out.__daemonError ? failures(res.out) : cfg.verdict ? cfg.verdict(res.out) : failures(res.out))
         || [{ name: 'no verdict in the result (fails, ok, or pass/of)', detail: res.out }];
       const t = fl.filter((f) => isTiming(file, f));
