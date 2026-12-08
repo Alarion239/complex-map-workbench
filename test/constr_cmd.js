@@ -43,7 +43,7 @@ const near = (a, b, e = 1e-9) => Math.abs(a - b) <= e * Math.max(1, Math.abs(a),
 // With only, just `cond`, which is also true of a page still loading)
 const calm = async (cond, ms, only = false) => {
   for (let t = 0; t < ms; t += 1000) {
-    try { if ((await settled({ only, max: 1000, until: cond })).ok) return true; } catch (e) { await sleep(250); }
+    try { if ((await settled({ only, max: 1000, until: cond })).ok) return true; } catch (e) { await sleep(250); }   // (a wait a navigation cut: the next short wait starts after a pause, not at once)
   }
   return false;
 };
@@ -53,11 +53,25 @@ const must = async (cond, ms, only = false) => {
   ok('waited: ' + cond, r, { ms });
   return r;
 };
-const settle = async (ms = 300) => { await sleep(ms); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); };
+// (the page quiet (two animation frames, no GPU frame pending, no finite animation) and `cond` true, in short waits as calm. After an
+// input the page has handled it, so this is the wait for what it then draws or settles. A named `cond` that does not come true fails the
+// suite, naming it; the bare wait, which is only the page's quiet, warns and goes on, as H.nav does: a page may hold its panes busy on
+// purpose, and a slow link would fail it where the old sleep passed)
+const quietWarns = [];
+const quiet = async (cond, ms = 8000) => {
+  if (cond) return must(cond, ms);
+  if (!(await calm('true', ms))) quietWarns.push(new Error().stack.split('\n')[2].trim());
+};
+// (the panes have taken the viewport's size: the page's pane width and height are those of the plot's element, so what the next rows read is laid out;
+// the viewport's own size only guards: `view` returns as soon as the metrics are set)
+const laidOut = (w, h) => `(() => { const r = document.querySelector('#plotL').getBoundingClientRect(), p = __cmwClipWin().pane; return innerWidth === ${w}${h ? ` && innerHeight === ${h}` : ''} && Math.abs(p[0] - r.width) < 1.5 && Math.abs(p[1] - r.height) < 1.5; })()`;
+// (a cool-down before the frame-time rows measure or read: the page's own timers and idle work (link prestarts, warm-ups, debounced saves)
+// are not something it can report as done, so the quiet comes after a floor, which is the time they are given, not a wait for them)
+const cool = (floor) => settled({ floor });
 // (a drag starts from a hover: the press needs the pointer to have been there a frame before, as a hand gives it)
 const dragH = async (x0, y0, x1, y1, n, dt) => {
   await move(x0, y0);
-  await settle(150);
+  await quiet();
   return drag(x0, y0, x1, y1, n, dt);
 };
 const errs = [];
@@ -75,7 +89,7 @@ const last = (st) => st.list[st.list.length - 1];
 const planeRest = () => must('!__cmwSteps().moving', 4000);
 const tool = async (id) => {
   const r = await clickSel(`#tools .tool[data-tool="${id}"], #constructTools .tool[data-tool="${id}"]`);
-  await settle(120); await planeRest();
+  await quiet(); await planeRest();
   return r;
 };
 const parseZ = (t) => { const v = String(t).replace(/\s/g, '').replace(/−/g, '-'); const m = /^([-+]?\d*\.?\d+(?:e[-+]?\d+)?)?(?:([-+])(\d*\.?\d*)i)?$/.exec(v); if (!m) return null; return [m[1] ? +m[1] : 0, m[2] ? (m[2] === '-' ? -1 : 1) * (m[3] === '' ? 1 : +m[3]) : 0]; };
@@ -84,6 +98,7 @@ const mods = async (type, x, y, m, buttons) => send('Input.dispatchMouseEvent', 
 const dragM = async (x0, y0, x1, y1, m, n = 10) => {
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0, y: y0, modifiers: m });
   await mods('mousePressed', x0, y0, m, 1);
+  // (the drag's moves 16 ms apart, a hand's rate)
   for (let i = 1; i <= n; i++) { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0 + (x1 - x0) * i / n, y: y0 + (y1 - y0) * i / n, button: 'left', buttons: 1, modifiers: m }); await sleep(16); }
   await mods('mouseReleased', x1, y1, m, 0);
 };
@@ -107,7 +122,7 @@ const section = async (k, f) => { if (!run(k)) return; try { await f(); } catch 
 await section('A', async () => {
   await view(1440, 900, false, false);
   await load(NS, STATE);
-  await settle(800);
+  await quiet();
   await grab();
   ok('the Construct grid has seven tiles (v16.3: Perpendicular circle, Touching circle; v16.5 UX55: Hyperbolic line)', (await ev(`[...document.querySelectorAll('#constructTools .tool')].map((b) => b.dataset.tool).join()`)) === 'circle3,meet,midpoint,bisector,perp,touch,hyper', null);
   // 14. the plane menu on a crossing: Mark the intersection
@@ -121,16 +136,16 @@ await section('A', async () => {
     'Input.dispatchMouseEvent',
     { type: 'mouseReleased', x: xc[0] + 1, y: xc[1] + 1, button: 'right', buttons: 0, clickCount: 1 }
   );
-  await settle(300);
+  await quiet();
   info.planeMenu = await ev(`[...document.querySelectorAll('.ctx-menu .mi')].map((b) => b.textContent.trim())`);
   ok('the plane menu on a crossing: Mark the intersection', (info.planeMenu || []).some((t) => t.startsWith('Mark the intersection')), info.planeMenu);
   await shot('cm-d1440-menu');
-  await key('Escape'); await settle(150);
+  await key('Escape'); await quiet();
   // 1. Circle through 3 points: z₀, z₁ (3 px off), ζ₁; the press on ζ₁ picks it, never drags it
   await tool('circle3');
   let a = await W(-1.5, 0), b = await W(0.5, -1);
   const z = await W(1, 0.5);
-  await move(a[0] + 3, a[1] - 2); await settle(80);
+  await move(a[0] + 3, a[1] - 2); await quiet();
   const r0 = await CI();
   ok('hover: the ring is on z₀ with the chip "on z₀"', r0.ring && r0.ring.cls === 'point' && r0.ring.chip === 'on z₀', r0.ring);
   ok(
@@ -142,11 +157,11 @@ await section('A', async () => {
   );
   // (what to pick, then the count)
   const hi0 = (await ST()).hi;
-  await click(a[0] + 3, a[1] - 2); await settle(80);
-  await click(b[0], b[1] + 4); await settle(80);
-  await move(z[0] + 2, z[1] + 1); await settle(80);
+  await click(a[0] + 3, a[1] - 2); await quiet();
+  await click(b[0], b[1] + 4); await quiet();
+  await move(z[0] + 2, z[1] + 1); await quiet();
   await shot('cm-d1440-c3-pick');
-  await click(z[0] + 2, z[1] + 1); await settle(300);
+  await click(z[0] + 2, z[1] + 1); await quiet();
   let st = await ST();
   const c3 = last(st);
   ok('circle3: one disc through z₀, z₁, ζ₁', c3.kind === 'disc' && c3.def && c3.def.op === 'circle3' && c3.def.fill === 'in' && c3.def.args[0].s === 's1' && c3.def.args[1].s === 's2' && typeof c3.def.args[2].zp === 'string', c3);
@@ -160,7 +175,7 @@ await section('A', async () => {
   // 2. drag ζ₁ (Select): the disc follows; Shift-click with Circle through 3 points still adds a zero
   await tool('select');
   const zd = await W(1, 0.5);   // (the plane moves with the Inspector's width in the steps view)
-  await dragH(zd[0], zd[1], zd[0] + 48, zd[1] - 32, 10, 16); await settle(300);
+  await dragH(zd[0], zd[1], zd[0] + 48, zd[1] - 32, 10, 16); await quiet();
   st = await ST();
   const zeta = parseZ(st.zeros);
   const c3b = byId(st, c3.id);
@@ -171,14 +186,14 @@ await section('A', async () => {
   await tool('circle3');
   const e0 = await W(-0.5, -2.2);
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: e0[0], y: e0[1], modifiers: 8 });
-  await mods('mousePressed', e0[0], e0[1], 8, 1); await mods('mouseReleased', e0[0], e0[1], 8, 0); await settle(200);
+  await mods('mousePressed', e0[0], e0[1], 8, 1); await mods('mouseReleased', e0[0], e0[1], 8, 0); await quiet();
   st = await ST();
   ok('Shift-click still adds a zero in a construction tool', String(st.zeros).split(',').length === 2, st.zeros);
-  await key('z', 4); await settle(200);   // (undo the added zero)
+  await key('z', 4); await quiet();   // (undo the added zero)
   // 3. a half-plane from polygon vertex v0 to vertex v2: both ends bind and follow the vertex
   await tool('halfplane');
   const v0 = await W(-2.5, 1), v2 = await W(0.5, 1.2);
-  await dragH(v0[0] + 3, v0[1] - 2, v2[0] - 2, v2[1] + 3, 10, 16); await settle(300);
+  await dragH(v0[0] + 3, v0[1] - 2, v2[0] - 2, v2[1] + 3, 10, 16); await quiet();
   st = await ST();
   const hp = last(st);
   ok('half-plane: both ends bound to the polygon vertices', hp.kind === 'halfplane' && hp.at && hp.at.a.s === 's3' && hp.at.a.h === 'v0' && hp.at.b.h === 'v2' && hp.a[0] === -2.5 && hp.b[0] === 0.5, hp);
@@ -186,8 +201,8 @@ await section('A', async () => {
   ok('the row has the link glyph: follows …', /^follows vertex 1 of Polygon 1, vertex 3 of Polygon 1$/.test(info.hpTip || ''), info.hpTip);
   // drag vertex v0 (select the polygon first): the half-plane's end follows
   await tool('select');
-  await clickSel('.shape[data-id="s3"] .shape-name'); await settle(200);
-  await dragH(v0[0], v0[1], v0[0] - 24, v0[1] + 16, 8, 16); await settle(300);
+  await clickSel('.shape[data-id="s3"] .shape-name'); await quiet();
+  await dragH(v0[0], v0[1], v0[0] - 24, v0[1] + 16, 8, 16); await quiet();
   st = await ST();
   const poly = byId(st, 's3'), hp2 = byId(st, hp.id);
   ok('the half-plane follows the dragged vertex', hp2.a[0] === poly.pts[0][0] && hp2.a[1] === poly.pts[0][1] && poly.pts[0][0] !== -2.5, [hp2.a, poly.pts[0]]);
@@ -195,12 +210,12 @@ await section('A', async () => {
   // 9. drawing tools: a segment from the circle's stroke (no crossing there) binds nothing; from a crossing, a helper
   await tool('segment');
   const sStroke = await W(1.5, 0.3), sEnd = await W(2.8, 1.5);
-  await dragH(sStroke[0], sStroke[1], sEnd[0], sEnd[1], 6, 16); await settle(250);
+  await dragH(sStroke[0], sStroke[1], sEnd[0], sEnd[1], 6, 16); await quiet();
   st = await ST();
   const sg = last(st);
   ok('a drawing tool never makes a point on a curve', sg.kind === 'segment' && !sg.at && !st.list.some((p) => p.def && p.def.op === 'glider' && p.id !== gl.id), sg);
   const X2 = [1.5 - 0.8 / Math.SQRT2, -0.5 - 0.8 / Math.SQRT2], x2 = await W(X2[0], X2[1]), x2e = await W(-0.5, -2.4);
-  await dragH(x2[0] + 3, x2[1] - 3, x2e[0], x2e[1], 6, 16); await settle(250);
+  await dragH(x2[0] + 3, x2[1] - 3, x2e[0], x2e[1], 6, 16); await quiet();
   st = await ST();
   const sg2 = last(st), hl = st.list.find((p) => sg2.at && sg2.at.a && p.id === sg2.at.a.s);
   ok('a crossing snap: the start binds to a helper meet point', !!hl && hl.helper === true && hl.owner === sg2.id && hl.def.op === 'meet' && dist(hl.p, X2) < 1e-12, [sg2.at, hl]);
@@ -208,17 +223,17 @@ await section('A', async () => {
   ok('the helper row sits under its owner, indented', await ev(`(() => { const o = document.querySelector('.shape[data-id="${sg2.id}"]'); return !!o && !!o.nextElementSibling && o.nextElementSibling.dataset.id === '${hl && hl.id}' && o.nextElementSibling.classList.contains('cm-helper'); })()`), null);
   // Alt: free placement (nothing binds)
   const v1 = await W(-1, 2.2), v1e = await W(-0.2, 2.8);
-  await dragM(v1[0] + 2, v1[1] + 2, v1e[0], v1e[1], 1, 6); await settle(250);
+  await dragM(v1[0] + 2, v1[1] + 2, v1e[0], v1e[1], 1, 6); await quiet();
   st = await ST();
   ok('Alt: nothing binds', !last(st).at && last(st).kind === 'segment', last(st));
   // 4. Intersect: a click on the crossing of Circle 1 and Segment 1 (at c + 0.8 (1, 1)/√2)
   await tool('meet');
   const X = [1.5 + 0.8 / Math.SQRT2, -0.5 + 0.8 / Math.SQRT2];
   const xp = await W(X[0], X[1]);
-  await move(xp[0] + 4, xp[1] + 3); await settle(80);
+  await move(xp[0] + 4, xp[1] + 3); await quiet();
   const r1 = await CI();
   ok('hover on the crossing: "on Circle 1 ∩ Segment 1"', r1.ring && r1.ring.cls === 'cross' && r1.ring.chip === 'on Circle 1 ∩ Segment 1', r1.ring);
-  await click(xp[0] + 4, xp[1] + 3); await settle(300);
+  await click(xp[0] + 4, xp[1] + 3); await quiet();
   st = await ST();
   const m = last(st);
   ok('Intersect: a meet point', m.kind === 'point' && m.def && m.def.op === 'meet' && !m.helper, m);
@@ -227,9 +242,9 @@ await section('A', async () => {
   ok('the meet is where it was clicked', dist(m.p, X) < 1e-9, [m.p, X]);
   // Intersect by two curves: both points
   const cs = await W(1.5, -1.3);
-  await click(cs[0], cs[1]); await settle(120);
+  await click(cs[0], cs[1]); await quiet();
   const s5m = await W(2.3, 0.3);
-  await click(s5m[0], s5m[1]); await settle(300);
+  await click(s5m[0], s5m[1]); await quiet();
   st = await ST();
   const two = st.list.slice(-2);
   ok('Intersect, curve then curve: two points (index 0, 1)', two.every((p) => p.def && p.def.op === 'meet') && two.map((p) => p.def.index).sort().join() === '0,1', two.map((p) => p.def));
@@ -237,7 +252,7 @@ await section('A', async () => {
   // 5. the Point tool on the circle's stroke: a point on the curve; it slides along it
   await tool('point');
   const g0 = await W(1.5 + 0.8 * Math.cos(5.5), -0.5 + 0.8 * Math.sin(5.5));
-  await click(g0[0] + 2, g0[1]); await settle(300);
+  await click(g0[0] + 2, g0[1]); await quiet();
   st = await ST();
   const gl = last(st);
   ok('the Point tool on a stroke: a point on the curve', gl.def && gl.def.op === 'glider' && gl.def.args[0].s === 's4' && Number.isFinite(gl.t), gl);
@@ -246,13 +261,13 @@ await section('A', async () => {
   // (a point on a curve comes off with a pull of 40 px: the drag follows the circle, 0.35 rad on,
   // within the glide zone; a drag of 58 px straight off the stroke frees it at the drop point)
   const g1 = await W(1.5 + 0.8 * Math.cos(5.85), -0.5 + 0.8 * Math.sin(5.85));
-  await dragH(g0[0], g0[1], g1[0], g1[1], 8, 16); await settle(300);
+  await dragH(g0[0], g0[1], g1[0], g1[1], 8, 16); await quiet();
   st = await ST();
   const gl2 = byId(st, gl.id);
   ok('dragged, it slides along the circle', !!gl2 && gl2.t !== gl.t && near(dist(gl2.p, [1.5, -0.5]), 0.8, 1e-12), [gl.t, gl2.t, gl2.p]);
   // 6. a fixed constructed point: a drag says what it is built from
   const mp = await W(m.p[0], m.p[1]);
-  await dragH(mp[0], mp[1], mp[0] + 30, mp[1], 6, 16); await settle(250);
+  await dragH(mp[0], mp[1], mp[0] + 30, mp[1], 6, 16); await quiet();
   st = await ST();
   ok('a meet point does not move', byId(st, m.id).p[0] === m.p[0], byId(st, m.id).p);
   info.builtToast = await toastText();
@@ -262,14 +277,14 @@ await section('A', async () => {
   // 7. Midpoint of z₀, z₁; a circle through z₀, z₁ and the midpoint: the half-plane, A = 0 exactly
   await tool('midpoint');
   a = await W(-1.5, 0); b = await W(0.5, -1);
-  await click(a[0], a[1]); await settle(80); await click(b[0], b[1]); await settle(300);
+  await click(a[0], a[1]); await quiet(); await click(b[0], b[1]); await quiet();
   st = await ST();
   const mid = last(st);
   ok('Midpoint', mid.def && mid.def.op === 'midpoint' && mid.p[0] === -0.5 && mid.p[1] === -0.5, mid);
   await tool('circle3');
   a = await W(-1.5, 0); b = await W(0.5, -1);
   const mq = await W(-0.5, -0.5);
-  await click(a[0], a[1]); await settle(80); await click(b[0], b[1]); await settle(80); await click(mq[0], mq[1]); await settle(300);
+  await click(a[0], a[1]); await quiet(); await click(b[0], b[1]); await quiet(); await click(mq[0], mq[1]); await quiet();
   st = await ST();
   const col = last(st);
   ok('collinear by construction: the region is the half-plane, A = 0 exactly', col.kind === 'halfplane' && col.A === 0 && col.def.args[2].s === mid.id, col);
@@ -278,7 +293,7 @@ await section('A', async () => {
   // drag z₀: it stays a half-plane through z₀, z₁ (incidence), and its line passes through the moved z₀
   await tool('select');
   a = await W(-1.5, 0);
-  await dragH(a[0], a[1], a[0] - 20, a[1] - 26, 8, 16); await settle(300);
+  await dragH(a[0], a[1], a[0] - 20, a[1] - 26, 8, 16); await quiet();
   st = await ST();
   const z0 = byId(st, 's1').p, col2 = byId(st, col.id), mid2 = byId(st, mid.id);
   ok('after a drag of z₀: still A = 0, the midpoint follows', col2.kind === 'halfplane' && col2.A === 0 && mid2.p[0] === (z0[0] + 0.5) / 2, [col2.kind, col2.A, mid2.p, z0]);
@@ -289,7 +304,7 @@ await section('A', async () => {
   const mp2 = await W(mid2.p[0], mid2.p[1]);
   // (the chip lasts 1.2 s: it is read right after the first move, as a page that draws slowly may not answer in time
   // later)
-  await move(mp2[0], mp2[1]); await settle(80);
+  await move(mp2[0], mp2[1]); await quiet();
   await send(
     'Input.dispatchMouseEvent',
     { type: 'mousePressed', x: mp2[0], y: mp2[1], button: 'left', buttons: 1, clickCount: 1 }
@@ -301,59 +316,60 @@ await section('A', async () => {
       'Input.dispatchMouseEvent',
       { type: 'mouseMoved', x: mp2[0] + 5 * i, y: mp2[1], button: 'left', buttons: 1 }
     );
+    // (the pointer moves 16 ms apart, a hand's rate)
     await sleep(16);
   }
   await send(
     'Input.dispatchMouseEvent',
     { type: 'mouseReleased', x: mp2[0] + 30, y: mp2[1], button: 'left', clickCount: 1 }
   );
-  await settle(250);
+  await quiet();
   ok('a drag of the midpoint: "built from … drag those" by the point, no toast', / is built from .*: drag those$/.test(info.builtChip.chip || '') && !/is built from/.test(info.builtChip.toast), info.builtChip);
   ok('… and the midpoint stays', byId(await ST(), mid.id).p[0] === mid2.p[0], byId(await ST(), mid.id).p);
   await shot('cm-d1440-collinear');
   // 8. undo and redo
   const nBefore = st.list.length, hiB = st.hi;
-  await key('z', 4); await settle(250);
+  await key('z', 4); await quiet();
   st = await ST();
   ok('undo: z₀ back', byId(st, 's1').p[0] === -1.5 && st.list.length === nBefore, byId(st, 's1').p);
-  await key('z', 4); await settle(250);
+  await key('z', 4); await quiet();
   st = await ST();
   ok('undo again: the half-plane through the midpoint is gone', !byId(st, col.id), st.list.length);
-  await key('z', 12); await settle(250); await key('z', 12); await settle(250);
+  await key('z', 12); await quiet(); await key('z', 12); await quiet();
   st = await ST();
   ok('redo twice: back as it was', !!byId(st, col.id) && byId(st, 's1').p[0] === z0[0] && st.hi === hiB, st.hi);
   // 10. a co-argument is not a target: z₁ cannot land on z₀ (grid only); hovering it while picking shows the chip
   a = await W(...byId(await ST(), 's1').p); b = await W(0.5, -1);
   await tool('circle3');
-  await click(a[0], a[1]); await settle(80);
-  await move(a[0] + 2, a[1] + 1); await settle(80);
+  await click(a[0], a[1]); await quiet();
+  await move(a[0] + 2, a[1] + 1); await quiet();
   const r2 = await CI();
   ok('a co-argument: "Circle through 3 points needs distinct points"', r2.ring && r2.ring.chip === 'Circle through 3 points needs distinct points', r2.ring);
-  await key('Escape'); await settle(120);
+  await key('Escape'); await quiet();
   ok('Esc cancels the draft', !(await CI()).draft || !(await CI()).draft.picks.length, (await CI()).draft);
   // 11. a line through two free points: dragging the line drags both
   await tool('line');
   const pA = await W(-2.2, 2.4), pB = await W(-1.4, 2.7);
-  await tool('point'); await click(pA[0], pA[1]); await settle(150); await click(pB[0], pB[1]); await settle(200);
+  await tool('point'); await click(pA[0], pA[1]); await quiet(); await click(pB[0], pB[1]); await quiet();
   st = await ST();
   const [fa, fb] = st.list.slice(-2);
   await tool('line');
-  await dragH(pA[0], pA[1], pB[0], pB[1], 6, 16); await settle(250);
+  await dragH(pA[0], pA[1], pB[0], pB[1], 6, 16); await quiet();
   st = await ST();
   const ln = last(st);
   ok('a line through two free points', ln.at && ln.at.a.s === fa.id && ln.at.b.s === fb.id, ln.at);
   await tool('select');
   const lm = await W(-1.8, 2.55);
-  await click(lm[0], lm[1]); await settle(150);
-  await dragH(lm[0], lm[1], lm[0], lm[1] - 40, 8, 16); await settle(250);
+  await click(lm[0], lm[1]); await quiet();
+  await dragH(lm[0], lm[1], lm[0], lm[1] - 40, 8, 16); await quiet();
   st = await ST();
   ok('dragging the line moves both points', byId(st, fa.id).p[1] > 2.7 && byId(st, fb.id).p[1] > 3 && byId(st, ln.id).a[1] === byId(st, fa.id).p[1], [byId(st, fa.id).p, byId(st, fb.id).p]);
   // the disc on ζ₁ pans X (its press is not a move)
   const v0view = await ev(`JSON.stringify(__cmwW2S('L', 0, 0))`);
   const c3n = byId(await ST(), c3.id);
   const dc = await W(c3n.c[0] - 0.3, c3n.c[1] - 0.6);
-  await click(dc[0], dc[1]); await settle(150);
-  await dragH(dc[0], dc[1], dc[0] + 30, dc[1] + 10, 6, 16); await settle(250);
+  await click(dc[0], dc[1]); await quiet();
+  await dragH(dc[0], dc[1], dc[0] + 30, dc[1] + 10, 6, 16); await quiet();
   st = await ST();
   ok('a disc built on ζ₁: a drag pans X, the disc does not move', byId(st, c3.id).c[0] === c3n.c[0] && (await ev(`JSON.stringify(__cmwW2S('L', 0, 0))`)) !== v0view, [byId(st, c3.id).c, c3n.c]);
   info.panToast = await toastText();
@@ -363,8 +379,8 @@ await section('A', async () => {
   const b1 = await W(0.5, -1);
   const zNames = async () => (await CI({ names: true })).filter((x) => /^z[₀-₉]+$/.test(x.name || ''));
   const nm0 = await zNames();
-  await click(b1[0], b1[1]); await settle(150);
-  await key('Delete'); await settle(300);
+  await click(b1[0], b1[1]); await quiet();
+  await key('Delete'); await quiet();
   st = await ST();
   info.delToast = await toastText();
   // the other points keep their names: no z₂ becomes z₁
@@ -373,25 +389,25 @@ await section('A', async () => {
   ok('delete z₁: the other points keep their names', nm0.some((x) => x.name === 'z₂') && !nm1.some((x) => x.name === 'z₁') && nm1.every((x) => (nm0.find((y) => y.id === x.id) || {}).name === x.name), info.delNames);
   ok('delete z₁: the cascade toast', /^Deleted z₁ and \d+ shapes? built on it\./.test(info.delToast), info.delToast);
   ok('… the 3-point disc and the midpoint are gone', !byId(st, c3.id) && !byId(st, mid.id) && !byId(st, col.id), st.list.map((s) => s.id));
-  await clickSel('#toastHost .toast-act'); await settle(300);
+  await clickSel('#toastHost .toast-act'); await quiet();
   st = await ST();
   ok('Undo brings everything back', st.list.length === nBeforeDel && !!byId(st, c3.id), st.list.length);
   // 13. Make free (the row's ⋯): the shape stays, its definition goes
-  await ev(`document.querySelector('.shape[data-id="${c3.id}"] .more').click()`); await settle(150);
+  await ev(`document.querySelector('.shape[data-id="${c3.id}"] .more').click()`); await quiet();
   const items = await ev(`[...document.querySelectorAll('.menu .mi, [role=menu] .mi')].map((b) => b.textContent.trim())`);
   info.rowMenu = items;
   ok('the ⋯ menu has Make free, Use complement, Curve', ['Make free', 'Use complement', 'Curve'].every((t) => items.some((x) => x.startsWith(t))), items);
-  await ev(`[...document.querySelectorAll('.menu .mi, [role=menu] .mi')].find((b) => b.textContent.trim().startsWith('Make free')).click()`); await settle(300);
+  await ev(`[...document.querySelectorAll('.menu .mi, [role=menu] .mi')].find((b) => b.textContent.trim().startsWith('Make free')).click()`); await quiet();
   st = await ST();
   ok('Make free: no def, same disc', !byId(st, c3.id).def && byId(st, c3.id).kind === 'disc', byId(st, c3.id));
-  await key('z', 4); await settle(250);
+  await key('z', 4); await quiet();
   await grab();
 });
 
 await section('B', async () => {
   // save and load: the page reopened recomputes from the definitions; then a link to a fresh namespace
-  if (!run('A')) { await view(1440, 900, false, false); await load(NS, STATE); await settle(800); }
-  if (!run('A')) { await tool('circle3'); const a = await W(-1.5, 0), b = await W(0.5, -1), z = await W(1, 0.5); await click(a[0], a[1]); await settle(80); await click(b[0], b[1]); await settle(80); await click(z[0], z[1]); await settle(300); }
+  if (!run('A')) { await view(1440, 900, false, false); await load(NS, STATE); await quiet(); }
+  if (!run('A')) { await tool('circle3'); const a = await W(-1.5, 0), b = await W(0.5, -1), z = await W(1, 0.5); await click(a[0], a[1]); await quiet(); await click(b[0], b[1]); await quiet(); await click(z[0], z[1]); await quiet(); }
   let st = await ST();
   const before = st.list.filter((s) => s.def || s.at).map((s) => JSON.stringify([s.id, s.kind, s.def, s.at, s.c, s.r, s.p, s.a, s.b]));
   await nav(`${U}?ns=${NS}`);
@@ -403,7 +419,7 @@ await section('B', async () => {
   const zeta0 = parseZ(String(st.zeros).split(',')[0]);
   await tool('select');
   const zz = await W(zeta0[0], zeta0[1]);
-  await dragH(zz[0], zz[1], zz[0] - 20, zz[1] + 30, 8, 16); await settle(300);
+  await dragH(zz[0], zz[1], zz[0] - 20, zz[1] + 30, 8, 16); await quiet();
   st = await ST();
   const zeta = parseZ(String(st.zeros).split(',')[0]), c3b = byId(st, c3.id);
   ok('after a reload ζ₁ still drives its disc', near(dist(zeta, c3b.c), c3b.r, 1e-12) && zeta[0] !== zeta0[0], [zeta, c3b.c, c3b.r]);
@@ -429,7 +445,7 @@ await section('C', async () => {
   ok('RU tile labels fit', fits, tiles);
   await tool('circle3');
   const a = await W(-1.5, 0), b = await W(0.5, -1), z = await W(1, 0.5);
-  await move(a[0], a[1]); await settle(80);
+  await move(a[0], a[1]); await quiet();
   ok('RU ring chip', (await CI()).ring.chip === 'привязка: z₀', (await CI()).ring);
   // (a chip drops its keyboard tail when it would wrap and fits one line without it; #35: it first drops the
   // tool's name, which the pane head's chip shows, and keeps the tail when that fits)
@@ -442,10 +458,10 @@ await section('C', async () => {
     ].includes(await chipLabel(await ev(`document.querySelector('#draftChipL .cm-t').textContent`))),
     await ev(`document.querySelector('#draftChipL .cm-t').textContent`)
   );
-  await click(a[0], a[1]); await settle(80); await click(b[0], b[1]); await settle(80);
-  await move(z[0], z[1]); await settle(80);
+  await click(a[0], a[1]); await quiet(); await click(b[0], b[1]); await quiet();
+  await move(z[0], z[1]); await quiet();
   await shot('cm-d1440-ru-pick');
-  await click(z[0], z[1]); await settle(300);
+  await click(z[0], z[1]); await quiet();
   const st = await ST();
   const c3 = last(st);
   info.ruRow = await ev(`(document.querySelector('.shape[data-id="${c3.id}"] .d') || {}).textContent`);
@@ -453,9 +469,9 @@ await section('C', async () => {
   await shot('cm-d1440-ru-done');
   await tool('select');
   const bSel = await W(0.5, -1);   // (read again: the plane re-fits when the tool's chip row closes)
-  await move(bSel[0], bSel[1]); await settle(80);
-  await click(bSel[0], bSel[1]); await settle(150);
-  await key('Delete'); await settle(300);
+  await move(bSel[0], bSel[1]); await quiet();
+  await click(bSel[0], bSel[1]); await quiet();
+  await key('Delete'); await quiet();
   info.ruToast = await toastText();
   ok('RU delete toast', info.ruToast === 'Удалено: z₁ и зависимые фигуры (1).', info.ruToast);
   await grab();
@@ -465,56 +481,57 @@ await section('D', async () => {
   // dark; 1024 (the panel's grid) and 768 (the rail with its divider)
   await view(1440, 900, true, false);
   await load(NS + 'dk', STATE);
-  await settle(800);
+  await quiet();
   await tool('circle3');
   const a = await W(-1.5, 0), b = await W(0.5, -1), z = await W(1, 0.5);
-  await click(a[0], a[1]); await settle(80); await click(b[0], b[1]); await settle(80); await move(z[0] + 1, z[1]); await settle(100);
+  await click(a[0], a[1]); await quiet(); await click(b[0], b[1]); await quiet(); await move(z[0] + 1, z[1]); await quiet();
   await shot('cm-d1440-dark-pick');
-  await click(z[0] + 1, z[1]); await settle(300);
+  await click(z[0] + 1, z[1]); await quiet();
   await tool('meet');
   const X = await W(1.5 + 0.8 / Math.SQRT2, -0.5 + 0.8 / Math.SQRT2);
-  await move(X[0] + 2, X[1]); await settle(100);
+  await move(X[0] + 2, X[1]); await quiet();
   await shot('cm-d1440-dark-ring');
-  await view(1024, 768, false, false); await settle(800);
+  await view(1024, 768, false, false); await quiet(laidOut(1024, 768));
   const g = await ev(`(() => { const e = document.querySelector('#constructTools'); const r = e && e.getBoundingClientRect(); return r ? [r.width, r.height, e.offsetParent ? 1 : 0] : null; })()`);
   info.grid1024 = g;
   await shot('cm-t1024');
-  await view(768, 1024, false, false); await settle(800);
+  await view(768, 1024, false, false); await quiet(laidOut(768, 1024));
   info.rail768 = await ev(`(() => { const r = document.querySelector('#railTools'); if (!r || !r.offsetParent) return null; const b = r.getBoundingClientRect(), p = r.parentElement.getBoundingClientRect(); return { sep: !!r.querySelector('.rail-sep'), n: r.querySelectorAll('.rail-tool').length, bottom: b.bottom, panel: p.bottom, overflow: r.scrollHeight > r.clientHeight + 1 }; })()`);
   ok('768: the rail has the divider and the six tools', info.rail768 && info.rail768.sep && info.rail768.n >= 23, info.rail768);
   await shot('cm-t768');
-  await view(1440, 900, false, false); await settle(500);
+  await view(1440, 900, false, false); await quiet(laidOut(1440));
   await grab();
 });
 
 await section('E', async () => {
   // phone 390 × 844, touch (Android Chrome emulation)
+  // (a touch's press lasts `ms`: the finger's contact time, which the page's tap and long-press rules read, so it is waited out, not waited for)
   const touch = async (x, y, ms = 60) => { await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] }); await sleep(ms); await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
   const ua0 = await ev('navigator.userAgent');
   await send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Mobile Safari/537.36' });
   await view(390, 844, false, true);
   await load(NS + 'ph', Object.assign({}, STATE, { srcView: { cx: -0.4, cy: 0, s: 70 } }));
-  await settle(1200);
+  await quiet();
   const more = await center('#toolMore > summary');
-  await touch(more[0], more[1]); await settle(500);
-  await ev(`Phone.tab('construct')`); await settle(200);   // (the Construct tools are on their own tab of the Tools sheet)
+  await touch(more[0], more[1]); await quiet(`!!document.querySelector('.ph-sheet')`);
+  await ev(`Phone.tab('construct')`); await quiet();   // (the Construct tools are on their own tab of the Tools sheet)
   info.phTiles = await ev(`[...document.querySelectorAll('.ph-tiles[data-tab="construct"] > .ph-tile')].map((e) => e.dataset.tool)`);
   ok('phone: More tools has the Construct tab with its six tiles', (info.phTiles || []).join().includes('circle3,meet,midpoint,bisector,perp,touch'), info.phTiles);
   await shot('cm-p390-more');
   const t3 = await center('.ph-tiles .ph-tile[data-tool="circle3"]');
-  await touch(t3[0], t3[1]); await settle(600);
+  await touch(t3[0], t3[1]); await quiet();
   ok('a Construct tile closes the sheet', await ev(`!document.querySelector('.ph-sheet') || document.querySelector('.ph-sheet').hidden || !document.querySelector('.ph-sb[data-k="tools"]:not([hidden])')`), null);
   ok('the More key shows the tool', (await ev(`document.querySelector('#toolMore > summary .ic-slot').dataset.ph`)) === 'circle3', await ev(`document.querySelector('#toolMore > summary .ic-slot').dataset.ph`));
   // taps 15 px off z₀ and z₁ snap (22 px), then an empty spot makes a free point
   const a = await W(-1.5, 0), b = await W(0.5, -1), e = await W(-0.5, 1.5);
-  await touch(a[0] + 12, a[1] - 9); await settle(200);
-  await touch(b[0] - 10, b[1] + 11); await settle(200);
+  await touch(a[0] + 12, a[1] - 9); await quiet();
+  await touch(b[0] - 10, b[1] + 11); await quiet();
   const d = (await CI()).draft;
   ok('phone: taps 15 px off the points pick them', d && d.picks.length === 2 && d.picks[0].ref && d.picks[0].ref.s === 's1' && d.picks[1].ref && d.picks[1].ref.s === 's2', d);
   info.phChip = await ev(`(document.querySelector('#draftChipL .cm-chip') || {}).textContent`);
   ok('phone chip: no Esc, a ×', /· 3 of 3 ·/.test(info.phChip || '') && !/Esc/.test(info.phChip) && !!(await ev(`document.querySelector('#draftChipL .cm-x')`)), info.phChip);
   await shot('cm-p390-pick');
-  await touch(e[0], e[1]); await settle(400);
+  await touch(e[0], e[1]); await quiet();
   const st = await ST();
   const c3 = last(st), fp = st.list[st.list.length - 2];
   ok('phone: an empty spot makes a free point in the same step', c3.def && c3.def.op === 'circle3' && c3.def.args[2].s === fp.id && !fp.def, [c3.def, fp]);
@@ -522,12 +539,12 @@ await section('E', async () => {
   // Russian on the phone (the tiles at 390 px)
   await nav(`${U}?ns=${NS}ph&lang=ru`);
   const more2 = await center('#toolMore > summary');
-  await touch(more2[0], more2[1]); await settle(500);
-  await ev(`Phone.tab('construct')`); await settle(200);
+  await touch(more2[0], more2[1]); await quiet(`!!document.querySelector('.ph-sheet')`);
+  await ev(`Phone.tab('construct')`); await quiet();
   info.phTilesRu = await ev(`[...document.querySelectorAll('.ph-tiles .ph-tile .ph-tl')].slice(-4).map((s) => [s.textContent, s.scrollWidth <= s.clientWidth + 1])`);
   await shot('cm-p390-more-ru');
   await send('Emulation.setUserAgentOverride', { userAgent: ua0 });
-  await view(1440, 900, false, false); await settle(300);
+  await view(1440, 900, false, false); await quiet(laidOut(1440));
   await grab();
 });
 
@@ -542,7 +559,7 @@ await section('F', async () => {
       shapes.push({ id: 'c' + k, kind: k % 2 ? 'circle' : 'disc', c: [0, 0], r: 1, ci: k % 8, visible: true, def: { op: 'circle3', args: [{ s: 'p0' }, { s: 'p1' }, { s: 'q' + k }], fill: k % 2 ? 'none' : 'in' } });
     }
     await load(NS + 'pf' + n + '_' + (perfOf.k = (perfOf.k || 0) + 1), { shapes, steps: [{ type: 'recip', params: {}, on: true }], srcView: { cx: 0, cy: 0.5, s: 90 }, nextId: 500 });
-    await settle(1500);
+    await cool(1500);
     await tool('select');
     await ev(`(()=>{ window.__frw = []; window.__frd = []; window.__pm = []; let lastT = 0;
       if (!window.__rafWrapped) { window.__rafWrapped = true; const raf = window.requestAnimationFrame.bind(window);
@@ -552,7 +569,7 @@ await section('F', async () => {
       return 1; })()`);
     const p = await W(-1, 0);
     await dragH(p[0], p[1], p[0] + 60, p[1] - 40, 45, 16);
-    await settle(200);
+    await cool(200);
     const r = await ev(`(()=>{ const q = (a, p) => { const b = (a || []).slice().sort((x, y) => x - y); return b.length ? +b[Math.min(b.length - 1, Math.floor(p * b.length))].toFixed(2) : null; };
       const r = { work_p95: q(__frw, 0.95), work_max: q(__frw, 1), delta_p50: q(__frd, 0.5), delta_p95: q(__frd, 0.95), move_p95: q(__pm, 0.95), n: (__frd || []).length };
       window.__frw = null; window.__frd = null; window.__pm = null; return r; })()`);
@@ -593,25 +610,26 @@ await section('G', async () => {
     steps: [{ type: 'zp', params: { a: '1', zeros: '1.5-1i', poles: '' }, on: true }],
     srcView: { cx: 0, cy: 0, s: 80 }, nextId: 50,
   };
-  await load(NS + 'g', SG); await settle(800);
+  await load(NS + 'g', SG); await quiet();
   // Intersect at the crossing (√0.75, 0.5)
   await tool('meet');
   const X = await W(Math.sqrt(0.75), 0.5);
-  await click(X[0] + 2, X[1] - 2); await settle(300);
+  await click(X[0] + 2, X[1] - 2); await quiet();
   let st = await ST();
   const m = last(st);
   ok('G: the meet at (√0.75, 0.5)', m.def && m.def.op === 'meet' && Math.abs(m.p[0] - Math.sqrt(0.75)) < 1e-12 && m.p[1] === 0.5, m);
   // drag the line (built on two free points: both move) up off the circle: the meet is undefined, hidden, with its reason
   await tool('select');
   const L0 = await W(-1.5, 0.5);
-  await click(L0[0], L0[1]); await settle(150);
+  await click(L0[0], L0[1]); await quiet();
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: L0[0], y: L0[1] });
   await send(
     'Input.dispatchMouseEvent',
     { type: 'mousePressed', x: L0[0], y: L0[1], button: 'left', buttons: 1, clickCount: 1 }
   );
+  // (the pointer moves 16 ms apart, a hand's rate)
   for (let i = 1; i <= 10; i++) { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: L0[0], y: L0[1] - 9 * i, button: 'left', buttons: 1 }); await sleep(16); }
-  await settle(120);
+  await quiet();
   st = await ST();
   const mm = byId(st, m.id);
   ok('G: mid-gesture the meet is undefined (hidden)', mm.cundef && mm.cundef.code === 'nomeet' && mm.visible === false, mm);
@@ -620,17 +638,17 @@ await section('G', async () => {
     'Input.dispatchMouseEvent',
     { type: 'mouseReleased', x: L0[0], y: L0[1] - 90, button: 'left', buttons: 0, clickCount: 1 }
   );
-  await settle(300);
+  await quiet();
   info.undefRow = await ev(`(document.querySelector('.shape[data-id="${m.id}"] .d') || {}).textContent`);
   ok('G: its row gives the reason', info.undefRow === 'The curves do not meet here', info.undefRow);
   ok('G: its eye is disabled', await ev(`!!(document.querySelector('.shape[data-id="${m.id}"] .eye') || {}).disabled`), null);
-  await key('z', 4); await settle(300);
+  await key('z', 4); await quiet();
   st = await ST();
   ok('G: undo: the meet is back, visible', !byId(st, m.id).cundef && byId(st, m.id).visible !== false, byId(st, m.id));
   // a circle through u5, u2 and ζ₁; then ζ₁ dragged off the plane: removed, the circle undefined (nothing deleted)
   await tool('circle3');
   const p5 = await W(-1, -1.5), p2 = await W(-2, 0.5), zq = await W(1.5, -1);
-  await click(p5[0], p5[1]); await settle(80); await click(p2[0], p2[1]); await settle(80); await click(zq[0], zq[1]); await settle(300);
+  await click(p5[0], p5[1]); await quiet(); await click(p2[0], p2[1]); await quiet(); await click(zq[0], zq[1]); await quiet();
   st = await ST();
   const cz = last(st);
   ok('G: a circle on ζ₁', cz.def && cz.def.args.some((r) => r.zp), cz.def);
@@ -639,14 +657,14 @@ await section('G', async () => {
   // (off the plane through its top edge, which has room above it in both views; the point's place is read again, the
   // plane moved)
   const zqNow = await W(1.5, -1);
-  await dragH(zqNow[0], zqNow[1], zqNow[0], box[1] - 30, 14, 16); await settle(400);
+  await dragH(zqNow[0], zqNow[1], zqNow[0], box[1] - 30, 14, 16); await quiet();
   st = await ST();
   info.zpToast = await toastText();
   ok('G: ζ₁ removed; the circle is undefined, not deleted', st.zeros === '' && byId(st, cz.id) && byId(st, cz.id).cundef && byId(st, cz.id).cundef.code === 'zpRemoved', [st.zeros, byId(st, cz.id)]);
   ok('G: the toast says how many are undefined', /1 shape is now undefined\.$/.test(info.zpToast), info.zpToast);
   info.zpRow = await ev(`(document.querySelector('.shape[data-id="${cz.id}"] .d') || {}).textContent`);
   ok('G: its row names the removed zero by its value [review user-6]', /^The zero at .+ was removed$/.test(info.zpRow || ''), info.zpRow);
-  await key('z', 4); await settle(300);
+  await key('z', 4); await quiet();
   st = await ST();
   ok('G: undo brings ζ₁ and the circle back', st.zeros === '1.5-1i' && !byId(st, cz.id).cundef, [st.zeros, byId(st, cz.id).cundef]);
   // drawing in Y: Circle through 3 points picks z₂″ (F(z₂) of X's point) and two empty spots
@@ -655,11 +673,11 @@ await section('G', async () => {
   const wz = await ev(`(() => { const s = __cmwCI({shapes:true}).list.find((x) => x.id === 'u5'); return s.p; })()`);
   const w5 = await ev(`(() => { const z = [-1, -1.5]; return [z[0] - 1.5, z[1] + 1]; })()`);   // f₁(z) = z − 1.5 + i
   // (Y: the steps view's one plane on its last step)
-  await ev(`__cmwSteps({ go: 1, now: true })`); await settle(900);
+  await ev(`__cmwSteps({ go: 1, now: true })`); await quiet('__cmwSteps().i === 1 && !__cmwSteps().moving');
   const y0 = await W(w5[0], w5[1]), y1 = await W(1, 1.2), y2 = await W(-1.2, 1.5);
-  await move(y0[0] + 2, y0[1] + 2); await settle(100);
+  await move(y0[0] + 2, y0[1] + 2); await quiet();
   info.yRing = (await CI()).ring;
-  await click(y0[0] + 2, y0[1] + 2); await settle(80); await click(y1[0], y1[1]); await settle(80); await click(y2[0], y2[1]); await settle(300);
+  await click(y0[0] + 2, y0[1] + 2); await quiet(); await click(y1[0], y1[1]); await quiet(); await click(y2[0], y2[1]); await quiet();
   st = await ST();
   const yt = last(st);
   ok('G: in Y the circle picks z₂″ (an image ref)', yt.def && yt.def.args[0].img === 'u5' && st.list.length === st0.list.length + 3, [yt.def, info.yRing]);
@@ -688,9 +706,9 @@ await section('H', async () => {
   // X Sphere: picks on the globe; N (∞) gives circle(P, Q, ∞), the line through P and Q (its region the half-plane)
   await view(1440, 900, false, false);
   await load(NS + 'h', { shapes: [{ id: 'h1', kind: 'point', p: [-0.5, 0.3], ci: 0, visible: true }, { id: 'h2', kind: 'point', p: [0.6, -0.2], ci: 1, visible: true }], steps: [{ type: 'recip', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 80 }, nextId: 50 });
-  await settle(800);
+  await quiet();
   // (X: Sphere, by the steps view's surface switch)
-  await ev(`__cmwSteps({ surf: 'sphere' }), 1`); await settle(900);
+  await ev(`__cmwSteps({ surf: 'sphere' }), 1`); await quiet("__cmwSteps().surf === 'sphere' && !__cmwSteps().moving");
   ok('H: X shows its globe', (await ev(`__cmwState().view.L ? __cmwState().view.L.surf : JSON.stringify(__cmwState().view)`)) === 'sphere' || /sphere/.test(JSON.stringify(await ev(`__cmwState().view`))), await ev(`__cmwState().view`));
   await tool('circle3');
   const lift = async (x, y) => ev(`Region.Globe.lift(${x}, ${y})`);
@@ -699,13 +717,13 @@ await section('H', async () => {
   info.globe = { p1, p2 };
   ok('H: the points are on the globe face', !!p1 && !!p2, { p1, p2 });
   if (p1 && p2) {
-    await click(p1[0] + 2, p1[1] + 1); await settle(100);
-    await click(p2[0] - 1, p2[1] + 2); await settle(100);
+    await click(p1[0] + 2, p1[1] + 1); await quiet();
+    await click(p2[0] - 1, p2[1] + 2); await quiet();
     const c = await ev(`(() => { const r = document.querySelector('#paneL').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
     let qN = await CI({ gs: ['L', [0, 0, 1]] });
     for (let k = 0; k < 4 && !qN; k++) {
       await dragH(c[0], c[1] - 60, c[0], c[1] + 60, 10, 16);
-      await settle(500);
+      await quiet();
       qN = await CI({ gs: ['L', [0, 0, 1]] });
     }
     info.globe.qN = qN;
@@ -713,14 +731,14 @@ await section('H', async () => {
     ok('H: N is on the globe face after the turn', !!qN, qN);
     if (qN) {
       qN = (await CI({ gs: ['L', [0, 0, 1]] })) || qN;   // (read again: the turn may still be settling)
-      await click(qN[0] + 2, qN[1] - 2); await settle(400);
+      await click(qN[0] + 2, qN[1] - 2); await quiet();
       const st = await ST();
       const cc = last(st);
       ok('H: circle(z₀, z₁, ∞) from the globe: the half-plane left of z₀ → z₁', cc.def && cc.def.op === 'circle3' && cc.def.args[0].s === 'h1' && cc.def.args[1].s === 'h2' && cc.def.args[2].inf === 1 && cc.kind === 'halfplane', cc);
       await shot('cm-d1440-globe');
     }
   }
-  await key('1', 8); await settle(500);
+  await key('1', 8); await quiet();
   await grab();
 });
 
@@ -728,25 +746,25 @@ await section('I', async () => {
   // Polygon: its vertices bind; a press on a bound vertex of the selected polygon drags the point beneath
   await view(1440, 900, false, false);
   await load(NS + 'i', { shapes: [{ id: 'i1', kind: 'point', p: [-1, -1], ci: 0, visible: true }, { id: 'i2', kind: 'point', p: [1, -1], ci: 1, visible: true }], steps: [], srcView: { cx: 0, cy: 0, s: 80 }, nextId: 50 });
-  await settle(800);
+  await quiet();
   await tool('polygon');
   const a = await W(-1, -1), b = await W(1, -1), c = await W(0, 1);
-  await click(a[0] + 3, a[1] - 2); await settle(80); await click(b[0] - 2, b[1] + 3); await settle(80); await click(c[0], c[1]); await settle(80);
-  await click(a[0], a[1]); await settle(300);
+  await click(a[0] + 3, a[1] - 2); await quiet(); await click(b[0] - 2, b[1] + 3); await quiet(); await click(c[0], c[1]); await quiet();
+  await click(a[0], a[1]); await quiet();
   let st = await ST();
   const pg = last(st);
   ok('I: a polygon with its first two vertices bound to z₀, z₁', pg.kind === 'polygon' && pg.at && pg.at.v0.s === 'i1' && pg.at.v1.s === 'i2' && !pg.at.v2, pg);
   await tool('select');
-  await clickSel(`.shape[data-id="${pg.id}"] .shape-name`); await settle(200);
-  await dragH(a[0], a[1], a[0] - 30, a[1] + 20, 8, 16); await settle(300);
+  await clickSel(`.shape[data-id="${pg.id}"] .shape-name`); await quiet();
+  await dragH(a[0], a[1], a[0] - 30, a[1] + 20, 8, 16); await quiet();
   st = await ST();
   const z0 = byId(st, 'i1').p, pg2 = byId(st, pg.id);
   ok('I: a press on the bound vertex drags z₀; the polygon follows', z0[0] < -1.2 && pg2.pts[0][0] === z0[0] && pg2.pts[0][1] === z0[1] && pg2.pts[2][1] === 1, [z0, pg2.pts]);
   // a free point dropped on another point: no binding, no merge
   const zq = await W(z0[0], z0[1]);
-  await clickSel('.shape[data-id="i2"] .shape-name'); await settle(150);
+  await clickSel('.shape[data-id="i2"] .shape-name'); await quiet();
   const bq = await W(1, -1);
-  await dragH(bq[0], bq[1], zq[0] + 2, zq[1] - 1, 10, 16); await settle(300);
+  await dragH(bq[0], bq[1], zq[0] + 2, zq[1] - 1, 10, 16); await quiet();
   st = await ST();
   ok('I: a free point dropped on a point stays free', !byId(st, 'i2').at && !byId(st, 'i2').def, byId(st, 'i2'));
   await grab();
@@ -767,7 +785,7 @@ await section('R', async () => {
     steps: [{ type: 'mobius', params: { a: '1', b: '0', c: '1', d: '2' }, on: true }], srcView: { cx: 0, cy: 0, s: 80 }, nextId: 60, pattern: 'checker',
   };
   await load(NS + 'r', RS);
-  await settle(900);
+  await quiet();
   // user-4, picture-8: point rows are named as the plane labels them
   const names = await ev(`['r1', 'r2', 'r3'].map((id) => (document.querySelector('.shape[data-id="' + id + '"] .shape-name .k') || {}).textContent)`);
   ok('R user-4: point rows read z₀, z₁, z₂', JSON.stringify(names) === JSON.stringify(['z₀', 'z₁', 'z₂']), names);
@@ -781,18 +799,18 @@ await section('R', async () => {
   const tip = await ev(`(document.querySelector('.shape[data-id="rc"] .d') || {}).title`);
   ok('R user-11: the row tooltip starts with the definition', /^through z₀, z₁, z₂/.test(tip || ''), tip);
   // user-7: ⋯ Delete says what goes with it
-  await clickSel('.shape[data-id="rc"] .icon-btn.more'); await settle(250);
+  await clickSel('.shape[data-id="rc"] .icon-btn.more'); await quiet();
   const mi = await ev(`[...document.querySelectorAll('.ctx-menu .mi, .menu .mi, [role="menuitem"]')].map((b) => b.textContent.trim())`);
   ok('R user-7: the row menu\'s Delete counts what is built on it', (mi || []).some((t) => /^Delete \(and 1 built on it\)/.test(t)), mi);
-  await key('Escape'); await settle(150);
+  await key('Escape'); await quiet();
   // user-3: a bound handle's field is read-only "= z₀" with Make free
-  await clickSel('.shape[data-id="rl"] .shape-name'); await settle(300);
+  await clickSel('.shape[data-id="rl"] .shape-name'); await quiet();
   const bf = await ev(`[...document.querySelectorAll('.shape[data-id="rl"] .cm-boundf input')].map((i) => [i.value, i.readOnly])`);
   ok('R user-3: the bound ends show "= z₀" read-only', JSON.stringify(bf) === JSON.stringify([['= z₀', true], ['= z₁', true]]), bf);
   // user-1, user-15: a new name in a glider's t makes the number (range 0…1) and binds t
-  await clickSel('.shape[data-id="rg"] .shape-name'); await settle(400);
+  await clickSel('.shape[data-id="rg"] .shape-name'); await quiet();
   const tin = await ev(`(() => { const i = document.querySelector('.cm-it'); if (!i) return null; i.value = 'k'; i.dispatchEvent(new Event('change', { bubbles: true })); return document.querySelector('.cm-imean') && document.querySelector('.cm-imean').textContent; })()`);
-  await settle(300);
+  await quiet();
   const pk = { params: await ev(`Params.list()`) };
   const sh = await ST();
   const g = byId(sh, 'rg');
@@ -811,7 +829,7 @@ await section('R', async () => {
         { id: 'p1', kind: 'point', p: [-1, 0], ci: 0, visible: true }, { id: 'p2', kind: 'point', p: [1, 0], ci: 1, visible: true }, { id: 'p3', kind: 'point', p: [0, 0.6], ci: 2, visible: true },
         { id: 'pc', kind: 'circle', c: [0, 0], r: 1, ci: 3, visible: true, def: { op: 'circle3', args: [{ s: 'p1' }, { s: 'p2' }, { s: 'p3' }], fill: 'none' } }],
         steps: [], srcView: v, clipWin: { x0: 1 - 300 / sc, x1: 1 + 300 / sc, y0: -300 / sc, y1: 300 / sc }, nextId: 50, pattern: 'checker' });
-      await settle(900);
+      await quiet();
       const r = 1.1333333333333333, cy = -0.5333333333333333, y = 20 / sc, x = Math.sqrt(r * r - (y - cy) * (y - cy));
       const [ex, ey] = await W(x, y);
       if (!decode) { errsPx.push(null); continue; }
@@ -830,8 +848,10 @@ await section('R', async () => {
   }
   // regress-1: a scene without constructions saves no step ids
   await load(NS + 'r1', { shapes: [{ id: 'q1', kind: 'disc', c: [0, 0], r: 1, ci: 0, visible: true }], steps: [{ type: 'zp', params: { a: '1', zeros: '1, 2', poles: '' }, on: true }], srcView: { cx: 0, cy: 0, s: 80 }, nextId: 50 });
-  await settle(700);
-  await clickSel('.shape[data-id="q1"] .eye'); await settle(200); await clickSel('.shape[data-id="q1"] .eye'); await settle(900);
+  await quiet();
+  // (the page saves 300 ms after a change: each toggle is waited for in the stored scene, the first as hidden and the second as shown)
+  const savedQ1 = (vis) => `Object.keys(localStorage).some((x) => x.includes('${NS}r1') && /"id":"q1"[^}]*"visible":${vis}/.test(localStorage.getItem(x) || ''))`;
+  await clickSel('.shape[data-id="q1"] .eye'); await quiet(savedQ1(false)); await clickSel('.shape[data-id="q1"] .eye'); await quiet(savedQ1(true));
   const saved = await ev(`(() => { const k = Object.keys(localStorage).find((x) => x.includes('${NS}r1') && /^\\{.*"shapes"/s.test(localStorage.getItem(x) || '')); return k ? localStorage.getItem(k) : null; })()`);
   ok('R regress-1: no uid or zpIds in the save of a scene without constructions', !!saved && !/"uid"|"zpIds"/.test(saved) && /"nextId":50/.test(saved), saved && saved.slice(0, 200));
   await grab();
@@ -844,22 +864,23 @@ await section('V', async () => {
   await load(NS + 'v', { shapes: [Object.assign(pt('v0', [-2, 1.5], 4), { label: 'P' }), pt('v1', [-1, -0.5], 0), pt('v2', [1, -0.5], 1), pt('v3', [0.2, 1], 2),
     { id: 'vc', kind: 'circle', c: [0, 0], r: 1, ci: 3, visible: true, def: { op: 'circle3', args: [{ s: 'v1' }, { s: 'v2' }, { s: 'v3' }], fill: 'none' } }],
     steps: [{ type: 'recip', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 120 }, nextId: 50 });
-  await settle(800);
+  await quiet();
   // (a labelled point takes a plane index too: after P the rows read z₁, z₂, z₃, as the plane and the definition do)
   const vn = await ev(`['v1', 'v2', 'v3'].map((id) => (document.querySelector('.shape[data-id="' + id + '"] .shape-name .k') || {}).textContent)`);
   const vdef = await ev(`(document.querySelector('.shape[data-id="vc"] .d') || {}).textContent`);
   ok('V: after a labelled point the rows read z₁, z₂, z₃, as the definition', JSON.stringify(vn) === JSON.stringify(['z₁', 'z₂', 'z₃']) && /z₁, z₂, z₃/.test(vdef || ''), [vn, vdef]);
   await tool('select');
   const a = await W(1, -0.5), b = await W(1.5, 0);
-  await click(a[0], a[1]); await settle(200);
+  await click(a[0], a[1]); await quiet();
   const sel1 = (await CI({ shapes: true })).selected;
   ok('V verify-1: a click on z₁ of a 3-point circle selects z₁', sel1 === 'v2', sel1);
   const r0 = byId(await ST(), 'vc').r;
-  await dragH(a[0], a[1], b[0], b[1], 12, 16); await settle(400);
+  await dragH(a[0], a[1], b[0], b[1], 12, 16); await quiet();
   const st = await ST(), p1 = byId(st, 'v1').p, p2 = byId(st, 'v2').p, c = byId(st, 'vc');
   ok('V verify-1: dragging z₁ moves only z₁, and the circle follows it', near(p1[0], -1) && near(p1[1], -0.5) && Math.abs(p2[0] - 1.5) < 0.02 && Math.abs(p2[1]) < 0.02 && Math.abs(c.r - r0) > 1e-3 && near(dist(p2, c.c), c.r, 1e-9), [p1, p2, c.c, c.r, r0]);
   await grab();
 });
 
 ok('no console errors', errs.length === 0, errs.slice(0, 5));
+if (quietWarns.length) info.quietWarns = quietWarns;   // (bare waits the page did not quiet for in time, with the line that waited)
 return { pass: fails.length === 0, checks, fails, info };
