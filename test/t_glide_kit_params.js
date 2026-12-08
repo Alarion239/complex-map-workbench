@@ -2,12 +2,15 @@
 // tools/glide_kit.js's COUNT counts as getParameter only the reads that go to the GPU process, and every read as
 // getParameterAll; WORK counts the first kind per frame as gp (the names PAGE_SIDE_PARAMS lacks). This installs each on
 // a stand-in WebGL2 context, whose names carry WebGL2's own values, and checks that a read of the colour write mask or
-// the scissor box is counted, a texture-binding read is not, every read reaches the context unchanged, and each
-// page-side name is a WebGL2 name.
+// the scissor box is counted, a texture-binding read is not, a GPU_DISJOINT_EXT read (the timer poll's, as many as the
+// timing results that arrive) is counted on its own and kept out of gp, every read reaches the context unchanged, and
+// each page-side name is a WebGL2 name.
 // Run: node test/t_glide_kit_params.js
 const vm = require('vm');
 const kit = require('../tools/glide_kit.js');
 const COUNT = kit.COUNT, WORK = kit.WORK, PAGE_SIDE_PARAMS = kit.PAGE_SIDE_PARAMS || [];
+// EXT_disjoint_timer_query's value (not a WebGL2RenderingContext name)
+const GPU_DISJOINT_EXT = 0x8FBB;
 
 // WebGL2's values of the names read here
 const GL = {
@@ -45,6 +48,10 @@ for (const k of PAGE_SIDE_PARAMS) {
   const [rt, all] = count(k);
   ok(rt === 0 && all === 1, `a ${k} read counts only in getParameterAll (got ${rt}, ${all})`);
 }
+ok(kit.GPU_DISJOINT_EXT === GPU_DISJOINT_EXT, `glide_kit's GPU_DISJOINT_EXT is the extension's value (got ${kit.GPU_DISJOINT_EXT})`);
+const dj0 = [C.getParameter, C.getParameterAll, C.disjointReads];
+g.getParameter(GPU_DISJOINT_EXT);
+ok(C.getParameter === dj0[0] && C.getParameterAll === dj0[1] + 1 && C.disjointReads === dj0[2] + 1, `a GPU_DISJOINT_EXT read counts in disjointReads and getParameterAll, not getParameter (got ${C.getParameter - dj0[0]}, ${C.getParameterAll - dj0[1]}, ${C.disjointReads - dj0[2]})`);
 const [tex, texAll, v] = count('TEXTURE_BINDING_2D');
 ok(tex === 0 && texAll === 1, `a TEXTURE_BINDING_2D read counts only in getParameterAll (got ${tex}, ${texAll})`);
 ok(v === 'v' + GL.TEXTURE_BINDING_2D && reads[reads.length - 1] === GL.TEXTURE_BINDING_2D, 'the read reaches the context and its value comes back');
@@ -59,7 +66,8 @@ vm.runInNewContext(WORK, page2);
 const W = page2.__gw, g2 = new Ctx2();
 W.on = true;
 for (const k of ['COLOR_WRITEMASK', 'SCISSOR_BOX', 'TEXTURE_BINDING_2D', 'FRAMEBUFFER_BINDING', 'VIEWPORT']) g2.getParameter(GL[k]);
-ok(W.cur.gp === 2, `WORK counts the colour write mask and scissor box reads in gp, and not the page-side ones (got ${W.cur.gp})`);
+g2.getParameter(GPU_DISJOINT_EXT);
+ok(W.cur.gp === 2, `WORK counts the colour write mask and scissor box reads in gp, and not the page-side ones or GPU_DISJOINT_EXT (got ${W.cur.gp})`);
 W.on = false;
 g2.getParameter(GL.COLOR_WRITEMASK);
 ok(W.cur.gp === 2, 'WORK counts no read while it is not recording');

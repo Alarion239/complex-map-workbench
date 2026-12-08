@@ -465,7 +465,7 @@ lint and layout ratchets do: it may not grow beyond `ci/glide_baseline.json`, an
   held during the measured glides. `tools/glide_kit.js`'s `WORK` counts each frame on the move: WebGL draws, vertices,
   the pixels the draws' viewports cover, draws that cover the whole drawing buffer, uniform calls, `getParameter` reads
   that go to the GPU process (`gp`: a synchronous wait each; the names Chrome answers in the page, `PAGE_SIDE_PARAMS`,
-  are not counted), and per GPU-layer pass (`GLR.*`) its calls and the draws inside it.
+  and the timer poll's `GPU_DISJOINT_EXT`, read as often as timing results arrive, are not counted), and per GPU-layer pass (`GLR.*`) its calls and the draws inside it.
 - **What fails:** any rise above the renderer's entry, with no tolerance: the frames per run (either way), the median
   and mean draws, the full-buffer draws, vertices, pixels, uniforms, GPU-process reads (an entry without `gp` is 0), and
   each drawing pass's calls and draws. While

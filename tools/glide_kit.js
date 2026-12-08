@@ -7,7 +7,7 @@
 //   WORK   the work of each frame, counted, not timed (window.__gw): per frame, the WebGL draws, the vertices they draw
 //          (count x instances), the pixels their viewports cover (an upper bound on the fragments shaded), the draws that
 //          cover the whole drawing buffer, the uniform calls, the getParameter reads that go to the GPU process (gp: the
-//          names PAGE_SIDE_PARAMS lacks); and per GPU-layer pass (each GLR.* entry point, drawInverse
+//          names PAGE_SIDE_PARAMS lacks, but for GPU_DISJOINT_EXT); and per GPU-layer pass (each GLR.* entry point, drawInverse
 //          split as tools/glide_attrib.js splits it: .colour, .edge, .fill) its calls and the draws made inside it. A frame
 //          is the work between two of the page's animation frames; __gw.start(f) begins recording the frames for which f()
 //          is true (the glide is moving), __gw.stop() ends it and returns them; the frame in which f() turns false and
@@ -24,10 +24,11 @@ const PASS = `const passSkip = /^(ok|palette|hexRGB)$|Status$|State$|Frames$|Ord
 
 // The getParameter names Chrome answers in the page, from the WebGL context's own record of its state: the bindings, the
 // active texture unit, the program in use, the viewport, the pixel-store settings, and the limits and strings read at
-// start. Each costs 0-1.5 µs a call on a fresh context, idle or right behind flushed draws. Any other name (the write
-// masks, the scissor box, blend, depth and cull state, TRANSFORM_FEEDBACK_ACTIVE, ...) is a synchronous call to the GPU
-// process: 120-220 µs idle, and up to 2.4 ms when it waits behind the frame's queued draws. COUNT's getParameter counts
-// only those; getParameterAll counts every read, so a storm of page-side reads still shows.
+// start. Each costs 0-1.5 µs a call on a fresh context when idle, and under 100 µs right behind flushed draws (a single
+// call there is timed with performance.now(), whose steps are 100 µs). Any other name (the write masks, the scissor box,
+// blend, depth and cull state, TRANSFORM_FEEDBACK_ACTIVE, ...) is a synchronous call to the GPU process: 120-220 µs idle,
+// and up to 2.4 ms when it waits behind the frame's queued draws. COUNT's getParameter counts only those, except
+// GPU_DISJOINT_EXT; getParameterAll counts every read, so a storm of page-side reads still shows.
 const PAGE_SIDE_PARAMS = [
   'ARRAY_BUFFER_BINDING', 'ELEMENT_ARRAY_BUFFER_BINDING', 'COPY_READ_BUFFER_BINDING', 'COPY_WRITE_BUFFER_BINDING',
   'PIXEL_PACK_BUFFER_BINDING', 'PIXEL_UNPACK_BUFFER_BINDING', 'UNIFORM_BUFFER_BINDING', 'TRANSFORM_FEEDBACK_BUFFER_BINDING',
@@ -35,6 +36,10 @@ const PAGE_SIDE_PARAMS = [
   'TEXTURE_BINDING_2D', 'TEXTURE_BINDING_3D', 'TEXTURE_BINDING_CUBE_MAP', 'TEXTURE_BINDING_2D_ARRAY', 'SAMPLER_BINDING',
   'ACTIVE_TEXTURE', 'CURRENT_PROGRAM', 'VIEWPORT', 'UNPACK_ALIGNMENT', 'UNPACK_FLIP_Y_WEBGL', 'MAX_TEXTURE_SIZE', 'RENDERER',
 ];
+// EXT_disjoint_timer_query's GPU_DISJOINT_EXT: a call to the GPU process too, but the app's timer poll reads it once for
+// each frame whose timing result has arrived, which varies from run to run; COUNT counts it on its own (disjointReads)
+// and WORK's gp leaves it out, so gp stays the same on every run of a build
+const GPU_DISJOINT_EXT = 0x8FBB;
 
 // (COUNT: inject.js times the app's callbacks, not the sampler's)
 const COUNT = `(() => {
@@ -43,11 +48,11 @@ const COUNT = `(() => {
   const tick = (ts) => { const S = window.__samp; if (!S.on) return; try { S.list.push([ts, S.f ? S.f() : 0]); } catch (e) {} window.__rafOrig(tick); };
   window.__sampStart = (f) => { const S = window.__samp; S.f = f; S.list = []; if (!S.on) { S.on = true; window.__rafOrig(tick); } };
   window.__sampStop = () => { window.__samp.on = false; return window.__samp.list; };
-  const C = window.__glc = { readPixels: 0, getError: 0, getParameter: 0, getParameterAll: 0, bufferData: 0, bufferSubData: 0, bufBytes: 0, texImage: 0, texSub: 0, texBytes: 0, uniform: 0, useProgram: 0, bindFramebuffer: 0, checkFramebufferStatus: 0, draw: 0, clear: 0, fenceSync: 0, clientWait: 0, getQuery: 0, blit: 0, flush: 0, finish: 0 };
+  const C = window.__glc = { readPixels: 0, getError: 0, getParameter: 0, getParameterAll: 0, disjointReads: 0, bufferData: 0, bufferSubData: 0, bufBytes: 0, texImage: 0, texSub: 0, texBytes: 0, uniform: 0, useProgram: 0, bindFramebuffer: 0, checkFramebufferStatus: 0, draw: 0, clear: 0, fenceSync: 0, clientWait: 0, getQuery: 0, blit: 0, flush: 0, finish: 0 };
   const G = window.WebGL2RenderingContext && WebGL2RenderingContext.prototype; if (!G) return;
   const w = (n, f) => { const o = G[n]; if (!o) return; G[n] = function () { try { f(arguments); } catch (e) {} return o.apply(this, arguments); }; };
   const pageSide = new Set(${JSON.stringify(PAGE_SIDE_PARAMS)}.map((n) => G[n]).filter((v) => v != null));
-  w('getParameter', (a) => { C.getParameterAll++; if (!pageSide.has(a[0])) C.getParameter++; });
+  w('getParameter', (a) => { C.getParameterAll++; if (a[0] === ${GPU_DISJOINT_EXT}) C.disjointReads++; else if (!pageSide.has(a[0])) C.getParameter++; });
   for (const n of ['readPixels', 'getError', 'useProgram', 'bindFramebuffer', 'checkFramebufferStatus', 'clear', 'fenceSync', 'flush', 'finish']) w(n, () => C[n]++);
   w('clientWaitSync', () => C.clientWait++); w('getQueryParameter', () => C.getQuery++); w('blitFramebuffer', () => C.blit++);
   w('bufferData', (a) => { C.bufferData++; C.bufBytes += a[1] && a[1].byteLength ? a[1].byteLength : (typeof a[1] === 'number' ? a[1] : 0); });
@@ -82,7 +87,7 @@ const WORK = `(() => {
   wrap('drawArraysInstanced', (a) => a[2] * a[3]); wrap('drawElementsInstanced', (a) => a[1] * a[4]);
   const pageSide = new Set(${JSON.stringify(PAGE_SIDE_PARAMS)}.map((n) => G[n]).filter((v) => v != null));
   const gp = G.getParameter;
-  G.getParameter = function (p) { if (W.on && !pageSide.has(p)) W.cur.gp++; return gp.apply(this, arguments); };
+  G.getParameter = function (p) { if (W.on && p !== ${GPU_DISJOINT_EXT} && !pageSide.has(p)) W.cur.gp++; return gp.apply(this, arguments); };
   for (const n of Object.getOwnPropertyNames(G)) {
     if (!/^uniform/.test(n) || typeof G[n] !== 'function' || /Location|BlockBinding|Indices/.test(n)) continue;
     const o = G[n]; G[n] = function () { if (W.on) W.cur.uni++; return o.apply(this, arguments); };
@@ -109,4 +114,4 @@ const WORK = `(() => {
   W.stop = () => { W.on = false; const fr = W.frames; W.frames = []; return fr; };
 })();`;
 
-module.exports = { COUNT, WORK, PASS, PAGE_SIDE_PARAMS };
+module.exports = { COUNT, WORK, PASS, PAGE_SIDE_PARAMS, GPU_DISJOINT_EXT };

@@ -13,7 +13,8 @@
 //   full           draws per frame that cover the whole drawing buffer (a full-screen pass each)
 //   uni            uniform calls per frame
 //   gp             getParameter reads per frame that go to the GPU process (a synchronous wait each; the names Chrome
-//                  answers in the page, tools/glide_kit.js's PAGE_SIDE_PARAMS, are not counted); an entry without it is 0
+//                  answers in the page, tools/glide_kit.js's PAGE_SIDE_PARAMS, and the timer poll's GPU_DISJOINT_EXT,
+//                  read as often as timing results arrive, are not counted); an entry without it is 0
 //   pass.<name>    per GPU-layer pass (GLR.<name>, drawInverse split .colour .edge .fill): its calls per frame, and the
 //                  draws made inside it per frame (passDraws.<name>); a pass that makes no draw (a CPU step of the GL
 //                  layer, such as the warm bar's) is reported, not gated
