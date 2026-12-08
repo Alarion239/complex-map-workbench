@@ -11,7 +11,10 @@
 //                         reads true FAKE_MS after the program's linkProgram, so the page takes the paths it takes with the extension
 //                         (finishLink from the poll, not at the first use). The reads' times then are the renderer's, not Metal's:
 //                         the order, the callers and which programs the reads belong to carry over, the milliseconds do not.
-// Without it (and on Metal, whose ANGLE has the extension) the page's own COMPLETION_STATUS polls are recorded as they are.
+// FINISH_FIRST=1         before each read other than COMPLETION_STATUS, a 1x1 readPixels drains the GPU process, timed apart (the
+//                         record's last field, ms): the read's time is then the drain plus the read itself. The reads' total
+//                         includes it. Off by default: it changes when the reads wait.
+// Without FAKE_PC (and on Metal, whose ANGLE has the extension) the page's own COMPLETION_STATUS polls are recorded as they are.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -43,7 +46,7 @@ function clearMetal() {
 
 // the page's side, from its first script on: every WebGL2 method and the 2D drawImage timed, long tasks, and a 50 ms
 // poll of the left pane, the frame's status, the links pending, the gauge's parts and the glide
-const FAKE_PC = process.env.FAKE_PC === '1' ? 1 : 0, FAKE_MS = +(process.env.FAKE_MS || 40);
+const FINISH_FIRST = process.env.FINISH_FIRST === '1' ? 1 : 0, FAKE_PC = process.env.FAKE_PC === '1' ? 1 : 0, FAKE_MS = +(process.env.FAKE_MS || 40);
 const INJECT = `(() => {
   const T = window.__fv = { gl: {}, lt: [], marks: {}, parts: {}, tl: [] };
   const time = (k, f) => function (...a) { const t = performance.now(); try { return f.apply(this, a); } finally { const dt = performance.now() - t, s = T.gl[k] || (T.gl[k] = [0, 0, 0]); s[0]++; s[1] += dt; if (dt > s[2]) s[2] = dt; } };
@@ -51,7 +54,7 @@ const INJECT = `(() => {
   // getProgramParameter trace (a scratch of #3065): each call's program (the nth linkProgram: GLR.profile()[n]), parameter, result,
   // own time, the call's top frames, and whether a COMPLETION_STATUS_KHR true was returned for that program before it (a read
   // after it does not wait on a driver with the extension; one without it does)
-  T.pp = []; T.nLink = 0; T.fake = ${FAKE_PC}; T.fakeMs = ${FAKE_MS};
+  T.pp = []; T.nLink = 0; T.finish = ${FINISH_FIRST}; T.fake = ${FAKE_PC}; T.fakeMs = ${FAKE_MS};
   try {
     const P = WebGL2RenderingContext.prototype, PN = { 0x8B82: 'LINK_STATUS', 0x8B86: 'ACTIVE_UNIFORMS', 0x8B89: 'ACTIVE_ATTRIBUTES', 0x91B1: 'COMPLETION_STATUS', 0x8B80: 'DELETE_STATUS', 0x8B84: 'INFO_LOG_LENGTH', 0x8B85: 'ATTACHED_SHADERS', 0x8C83: 'TRANSFORM_FEEDBACK_VARYINGS', 0x8C7F: 'TRANSFORM_FEEDBACK_BUFFER_MODE', 0x8A36: 'ACTIVE_UNIFORM_BLOCKS', 0x8B87: 'ACTIVE_UNIFORM_MAX_LENGTH' };
     const ss = P.shaderSource; P.shaderSource = function (sh, src) { sh.__len = String(src).length; return ss.call(this, sh, src); };
@@ -66,11 +69,14 @@ const INJECT = `(() => {
       const t = performance.now(), nm = PN[n] || String(n);
       let r;
       if (T.fake && n === 0x91B1) { r = performance.now() - (p.__t0 || 0) >= T.fakeMs; if (r) p.__done = true; T.pp.push([Math.round(t), p.__n, nm, r ? 1 : 0, 0, 0, '']); return r; }
+      let fin = 0;
+      if (T.finish && n !== 0x91B1) { const f0 = performance.now(); try { this.readPixels(0, 0, 1, 1, this.RGBA, this.UNSIGNED_BYTE, T.px || (T.px = new Uint8Array(4))); } catch (e) {} fin = +(performance.now() - f0).toFixed(1); }
+      const t1 = performance.now();
       r = gpp.call(this, p, n);
-      const dt = performance.now() - t;
+      const dt = performance.now() - t1 + fin;
       if (n === 0x91B1 && r) p.__done = true;
       let st = ''; try { st = (new Error().stack || '').split('\\n').slice(2, 8).map((l) => l.replace(/^\\s*at /, '').replace(/\\(?https?:[^)]*\\/([^/:)]*):(\\d+):\\d+\\)?/, '$1:$2').trim()).join(' < '); } catch (e) {}
-      T.pp.push([Math.round(t), p.__n, nm, typeof r === 'boolean' ? (r ? 1 : 0) : r, +dt.toFixed(2), p.__done ? 1 : 0, n === 0x91B1 ? '' : st]);
+      T.pp.push([Math.round(t), p.__n, nm, typeof r === 'boolean' ? (r ? 1 : 0) : r, +dt.toFixed(2), p.__done ? 1 : 0, n === 0x91B1 ? '' : st, fin]);
       return r;
     };
   } catch (e) { T.ppErr = String(e); }
