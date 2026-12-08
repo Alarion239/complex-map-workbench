@@ -148,12 +148,35 @@ vec2 clog(vec2 z, float theta, float k) {
   float r = cx_abs(z);
   return vec2(r == 0.0 ? -cx_inf() : log(r), cx_argcut(z, theta) + CX_TAU * k);
 }
+// a power's value w at its finite, nonzero base z, its argument t. In a colour evaluation (CX_KEEP defined: the
+// fragment stage of a program that draws dcolor of the chain, colourFs in src/gl), where w underflowed float32 to 0, or
+// overflowed to no finite value, the value of argument t at dcolor's clamp (|w| 1e-37, or 2.9e38, each component under
+// dcolor's 3e38), which dcolor draws as the exact value's colour (it clamps ln |w| to [ln 1e-37, ln 3e38]) where 0
+// would draw as arg 0 at the floor, one hue over the region, and infinity as white (#3341). Elsewhere w itself: a
+// place, a height or a later step's value keeps 0 or infinity, which its non-finite tests drop (1/w of a stand-in would
+// be finite)
+vec2 cx_keeparg(vec2 w, vec2 z, float t) {
+#ifdef CX_KEEP
+  if ((z.x == 0.0 && z.y == 0.0) || !(abs(z.x) < 3.4e38 && abs(z.y) < 3.4e38)) return w;
+  if (w.x == 0.0 && w.y == 0.0) return 1e-37 * vec2(cx_cos(t), cx_sin(t));
+  if (!(abs(w.x) < 3e38 && abs(w.y) < 3e38)) return 2.9e38 * vec2(cx_cos(t), cx_sin(t));
+#endif
+  return w;
+}
+// the same for w = z^n, n an integer (|n| <= 4096: n arg z within about 1e-3 rad of the exact argument); without
+// CX_KEEP no argument is formed
+vec2 cx_keepargn(vec2 w, vec2 z, float n) {
+#ifdef CX_KEEP
+  return cx_keeparg(w, z, n * carg(z));
+#endif
+  return w;
+}
 vec2 cpowr(vec2 z, float s, float theta, float k) {
   float r = cx_abs(z);
   if (r == 0.0) return s > 0.0 ? vec2(0.0) : (s == 0.0 ? vec2(1.0, 0.0) : vec2(cx_inf()));
   float t = (cx_argcut(z, theta) + CX_TAU * k) * s;
   float m = pow(r, s);
-  return vec2(m * cx_cos(t), m * cx_sin(t));
+  return cx_keeparg(vec2(m * cx_cos(t), m * cx_sin(t)), z, t);
 }
 vec2 cx_powg(vec2 z, vec2 w, float theta, float k) {
   if (z.x == 0.0 && z.y == 0.0) return w.x > 0.0 ? vec2(0.0) : vec2(cx_inf());
@@ -167,6 +190,7 @@ vec2 cpow(vec2 z, vec2 w, float theta, float k) {
 // the first round always runs (the CPU tests the double |n| > 0) and m >> 1 is an arithmetic shift.
 // A negative power is computed as (1/z)^|n|, which stays finite where z^|n| overflows float32.
 vec2 cx_ipow32(vec2 z, bool neg, highp int m) {
+  float n = neg ? -float(m) : float(m);
   vec2 r = vec2(1.0, 0.0);
   vec2 b = neg ? cinv(z) : z;
   for (int j = 0; j < max(32, uNoUnroll); j++) {
@@ -175,7 +199,7 @@ vec2 cx_ipow32(vec2 z, bool neg, highp int m) {
     b = cmul(b, b);
     m = m >> 1;
   }
-  return r;
+  return cx_keepargn(r, z, n);
 }
 vec2 cipow(vec2 z, int n) {
   if (n == 0) return vec2(1.0, 0.0);
@@ -860,7 +884,7 @@ ${inner.map((x) => '  ' + x).join('\n')}
               for (;;) {
                 if (m & 1) r = tv(`cmul(${r}, ${b})`);
                 m >>= 1;
-                if (m <= 0) return r;
+                if (m <= 0) return tv(`cx_keepargn(${r}, ${a}, ${v.re.toFixed(1)})`);
                 b = tv(`cmul(${b}, ${b})`);
               }
             }
