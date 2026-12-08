@@ -420,7 +420,8 @@ void ixDirHalf(vec2 d, float th, vec2 dLX, vec2 dLY, float sg, out float s, out 
 // difference is taken (two more copies of the chain would add their link time)
 // an analytic chain's footprint down gy from the one across gx: gx * (dY / dX), dY / dX a factor near 1 for a pixel's footprint. Formed
 // as (gx / dX) * dY, which overflows float32 where gx is near its top (a point just inside the map's overflow edge, |w| about 1e38,
-// whose footprint is then not finite and its colour filtered away whole): there the factor is applied to gx itself, the same value
+// whose footprint is then not finite and its colour filtered away whole): there the factor is applied to gx itself, the same value.
+// (It can still overflow where |dY / dX| is over 1, as before: a footprint relative to |w| would remove that case)
 vec2 ixFootDown(vec2 gx, vec2 dX, vec2 dY) {
   vec2 q = cdiv(gx, dX);
   return ixFin(q) ? cmul(q, dY) : cmul(gx, cdiv(dY, dX));
