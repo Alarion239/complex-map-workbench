@@ -1267,6 +1267,18 @@
   // vs one after another ([v0, v1, ...], one look each), on a button apart from the page (svWaitLook): the wait's words
   // for a screen reader at any gauge, the unknown one included -> the last look's { desc, fill, wait }
   /** @type {any} */ (window).__cmwWaitSay = (v) => { const b = document.createElement('button'), vs = Array.isArray(v) ? v : [v], w = { btn: b, gauge: () => vs[0], fill: 0 }; for (const x of vs) { w.gauge = () => x; svWaitLook(w); } return { desc: b.getAttribute('aria-description'), fill: +b.style.getPropertyValue('--wait'), wait: b.dataset.wait }; };
+  // (#3232) the glide's prepared sheet keys, as its frame prepares them (invHomPath with the glide's own singular points,
+  // svSheetKeyAt): how many singular points each holds, the principal sheet's first, then each copy's (svGlideSheets); null
+  // off a glide or where a plan is not the inverse pass's
+  /** @type {any} */ (window).__cmwGlideSing = () => {
+    const g = svBetween();
+    if (g.all || !(g.u > 0 && g.u < 1)) return null;
+    const one = () => {
+      const p = invHomPath(SV_ALL, 0, g.b, g.u, () => svSheetKeyAt(g.b, g.u).sing);
+      return p && p.prep ? p.prep.sing.length : null;
+    };
+    return [one(), ...svGlideSheets(g.a, g.b).map((v) => svOnSheets(v, one))];
+  };
   // (#363) the regions' display: their fill (always the phase for the user), grid lines, their step, chevrons, opacity
   // the loaded settings and ids, read back plain (a getter: the suites that load a saved state with a key left out or set oddly read what the load made of it)
   /** @type {any} */ (window).__cmwKeys = () => ({ alpha: S.alpha, meshN: S.meshN, nextId: S.nextId, shapeIds: S.shapes.map((s) => s.id), targetIds: S.targets.map((t) => t.id), shapeCi: S.shapes.map((s) => s.ci), shapeColor: S.shapes.map((s) => s.color || null), v3: !!S.v3, v4: !!S.v4, v5: !!S.v5, v6: !!S.v6, focus: S.focus });

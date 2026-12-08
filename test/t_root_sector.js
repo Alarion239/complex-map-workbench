@@ -7,7 +7,8 @@
 // - granted: the plan prepares with the sector range on the family, a side of a sector along the step or not; refused
 //   for halfCover's case (√z then exp: n = 2, a side along the step), and by sectorSpec itself for a power not 1/n
 //   (u^(2/3)), more copies than SEC_N_MAX, a non-affine step before the root (exp) and an affine one after it with a = 0;
-// - the key: every copy's prep.sing is the same array, in the same order, to the bit (sectorSing), and its period none;
+// - the key: prepared as the steps view does (each plan's own Inverse.keySing given as sing, invOwnPath's), every copy's
+//   prep.sing is empty and its period none (sectorSpec's prep, whatever the caller gives);
 // - the shares: every copy walks the whole member line (sectorRange: no end), and at opacity 1 and 0.85 the copies' shares
 //   of the composite (each layer by sectorShare, renderCPU's sum) add up to the single walk's alpha (every share 1) within
 //   1/255, all n copies of the root (once per root and step); at the pane about 0, also at pixels within 1 px of the
@@ -20,12 +21,9 @@
 //   rs the radius past which no member can be among the K front (with no singular points the key is log2(1 + |z - c|/R),
 //   |z - c| <= ia |y|^(1/s) + F; the K members nearest the apex, |y| <= r0 + (K + 2) |dy|, bound the K-th key DK; rs from
 //   ia rs^(1/s) - F = R (2^(DK + stopBand(DK)) - 1)), d the line's distance from the apex, r0 = |y| at the start member;
-//   with singular points the K-th key takes their terms too: DK at least truth mode's K-th key, a measured bound over
-//   these panes; B_px at most COUNT_MAX (half of LEAF_CAP: past it, a bound known before the walk would be needed) over
+//   DK at least truth mode's K-th key too, a measured bound over these panes; B_px at most COUNT_MAX (half of LEAF_CAP: past it, a bound known before the walk would be needed) over
 //   the pane outside DISC px of the log pole, and no walk there truncated;
-// - inside the disc: every pixel whose truth has an entry has one (the best found so far: no paper);
-// - info, ∛z then tan over its glide at s 60: the frames where prep.sing changes (its nearest 4 of the union), and the
-//   grid's pixels whose front changes at them, against the single branch's own keySing.
+// - inside the disc: every pixel whose truth has an entry has one (the best found so far: no paper).
 // Run: node test/t_root_sector.js   (exit code 1 on any failure)
 global.CX = require('../src/cx.js');
 global.Expr = require('../src/parse.js');
@@ -130,17 +128,19 @@ for (const cs of CASES) for (const t of [0.05, 0.5, 1]) for (const [cx, cy, sc] 
   const tag = `z^(1/${cs.n}) k ${cs.k} then ${cs.fn}, t ${t}, view ${cx}+${cy}i s ${sc}`;
   if (!plan.ok) { check(`${tag}: plans`, false, plan.reason); continue; }
   const win = { x0: cx - W / 2 / sc, x1: cx + W / 2 / sc, y0: cy - H / 2 / sc, y1: cy + H / 2 / sc }, pix = 1 / sc;
-  const P = Inverse.prepare(plan, { win, shape: WHOLE }), j = P.inner, sp = P.rspec[j], F = plan.ops[j] && plan.ops[j].fam;
+  const own = (pl) => ({ win, shape: WHOLE, sing: Inverse.keySing(pl, win) });
+  const P = Inverse.prepare(plan, own(plan)), j = P.inner, sp = P.rspec[j], F = plan.ops[j] && plan.ops[j].fam;
   if (!check(`${tag}: granted with the sector range`, P.ok && sp && sp.kind === 'sector' && !!P.stopPow, P.reason)) continue;
   const rootP = plan.ops.find((o) => o.kind === 'ROOTPOW').p, s = rootP.s.re, after = plan.ops.slice(j + 1);
   const shareAll = CASES.find((c) => c.n === cs.n && c.fn === cs.fn) === cs;
   const copies = shareAll ? Array.from({ length: cs.n }, (_, k) => {
     const pk = glide([St('root', { n: cs.n, cut: 180, k }), St(cs.fn)], t);
-    return { plan: pk, P: Inverse.prepare(pk, { win, shape: WHOLE }) };
+    return { plan: pk, P: Inverse.prepare(pk, own(pk)) };
   }) : [];
-  // (every copy's key: the same singular points, in the same order, to the bit, and no period)
+  // (every copy's key: no singular points and no period, whatever its own keySing holds)
   const keyOf = (Q) => JSON.stringify([Q.sing.map((q) => [q.re, q.im, Inverse.keyW(q)]), Q.per]);
-  if (shareAll) check(`${tag}: every copy's prep.sing is the same array (${P.sing.length} points)`, copies.every((c) => keyOf(c.P) === keyOf(P)), copies.map((c) => keyOf(c.P)));
+  const bare = (Q) => keyOf(Q) === '[[],null]';
+  if (shareAll) check(`${tag}: every copy's key has no singular points and no period`, bare(P) && copies.every((c) => bare(c.P)), [P, ...copies.map((c) => c.P)].map(keyOf));
   const toV = (w) => after.reduceRight((u, o) => (u ? (o.pre(u)[0] || {}).u : null), w);
   // (the log pole: the family input with no finite base, carried forward to the pane)
   const pole = [C(0, 0), C(-1, 0)].find((v) => { const bs = F.bases(v); return !bs.length || !bs.every(fin); });
@@ -212,50 +212,6 @@ for (const cs of CASES) for (const t of [0.05, 0.5, 1]) for (const [cx, cy, sc] 
   check(`${tag}: inside the disc, a pixel with a truth entry has one`, !fault.paper, fault.paper);
 }
 check(`the count bound at most COUNT_MAX (${COUNT_MAX}, half of LEAF_CAP) over every pane: ${maxB.toFixed(1)}`, maxB <= COUNT_MAX);
-// info (rvC's B3 on #3232): ∛z then tan over its glide at s 60, 15 and 6, how often the key's capped set of singular points (its
-// nearest 4) changes which points it holds, and what that does: a frame counts when a point of the frame before's set
-// has no match in its own (the points carried to this frame: each the nearest of all its candidates now), and its
-// flips are the grid's pixels whose front differs between its own set and those carried points; for the copies' union
-// (sectorSing) and for the single branch's own keySing
-for (const sc of [60, 15, 6]) {
-  const win = { x0: -W / 2 / sc, x1: W / 2 / sc, y0: -H / 2 / sc, y1: H / 2 / sc }, pix = 1 / sc;
-  const o = { K: Inverse.Kraw(1), B: Inverse.Bof(1), all: true, alpha: 1, leaves: false };
-  const steps = [St('root', { n: 3, cut: 180, k: 0 }), St('tan')], grid = [], out = {};
-  for (let a = 0; a < 12; a++) for (let b = 0; b < 8; b++) grid.push(C(win.x0 + (a + 0.5) / 12 * (win.x1 - win.x0), win.y0 + (b + 0.5) / 8 * (win.y1 - win.y0)));
-  const front = (plan, sing, w) => Inverse.enumerate(plan, Inverse.prepare(plan, { win, shape: WHOLE, sing }), w, pix, o).entries[0];
-  const moved = (a, b) => !!a !== !!b || (!!a && dist(a.z, b.z) > 1e-9 * (1 + Math.hypot(a.z.re, a.z.im)));
-  // (every candidate: keySing of the plan with its root on each branch, or on its own branch alone)
-  const cands = (plan, all) => {
-    const r = plan.ops.findIndex((x) => x.kind === 'ROOTPOW'), P = plan.ops[r].p, nb = all ? Math.round(1 / P.s.re) : 1;
-    const ps = [];
-    for (let k = 0; k < nb; k++) {
-      const ops = plan.ops.slice();
-      if (all) ops[r] = InvOps.opRootPow(P.s, P.theta, k);
-      ps.push(...Inverse.keySing(Object.assign({}, plan, { ops }), win, null));
-    }
-    return ps;
-  };
-  const nearest = (q, ps) => ps.reduce((m, p) => (dist(p, q) < dist(m, q) ? p : m), ps[0]);
-  for (const name of ['union', 'one branch']) {
-    let prev = null, frames = 0, flips = 0, most = 0;
-    for (let i = 1; i <= 40; i++) {
-      const plan = glide(steps, i / 40);
-      if (!plan.ok) continue;
-      const sing = name === 'union' ? Inverse.prepare(plan, { win, shape: WHOLE }).sing : Inverse.keySing(plan, win), ps = cands(plan, name === 'union');
-      most = Math.max(most, ps.length);
-      if (prev && prev.length && ps.length) {
-        const carried = prev.map((q) => nearest(q, ps));
-        if (carried.some((q) => !sing.some((p) => dist(p, q) < 1e-12 * (1 + Math.hypot(q.re, q.im))))) {
-          frames++;
-          for (const w of grid) if (moved(front(plan, sing, w), front(plan, carried, w))) flips++;
-        }
-      }
-      prev = sing;
-    }
-    out[name] = `${frames} / ${flips} (at most ${most} candidates)`;
-  }
-  console.log(`info: ∛z then tan, s ${sc}, 40 frames, the capped set's changes of points / fronts flipped at them (of ${grid.length} px): union ${out.union}, one branch ${out['one branch']}`);
-}
 const sum = `largest walk / bound ${worst.toFixed(2)}, largest bound ${maxB.toFixed(1)}, ${discPx} disc pixel reads`;
 console.log(`t_root_sector: ${n - bad} passed, ${bad} failed (${sum})`);
 process.exit(bad ? 1 : 0);

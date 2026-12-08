@@ -292,13 +292,16 @@ const InvPatterns = (() => {
   // A2((A1 z)^s): the n branches' points y = al u + be = (A1 z)^s tile the plane in sectors of angle 2 pi / n, one copy
   // of the chain each, and a point y is z = A1^-1(y^n) whatever its sector. Every copy then walks the same members
   // (sectorRange) and keeps its own sector's share of each layer (sectorShare), so the copies add up to the one walk over
-  // all sectors: {kind: 'sector', root: the ROOTPOW's index, al, be, prep}; prep, what Inverse.prepare takes from it:
-  // {secRoot: root}, and given g (sectorSing's f with the plan and win) the key's singular points and period every copy
-  // shares, sectorSing's {sing, per}. A side of a copy's sector may run along the members' step (al p): every copy
-  // walks the same line, the power stop ends it by |y| alone, and the shares of a run of members beside that side sum
-  // to 1 as anywhere. Null for any other prefix, and for halfCover's case (n = 2, a side along the step, halfCover true:
-  // #3189's plan, each copy's half-plane holding its members whole)
-  function sectorSpec(pre, F, affOf, g) {
+  // all sectors: {kind: 'sector', root: the ROOTPOW's index, al, be, prep}; prep, what Inverse.prepare takes from it,
+  // whatever key the caller gives: {secRoot: root, sing: [], per: null}, the key with no singular points and no period
+  // in every copy. The step's poles through the root are a lattice with no period in z (tan's at ((pi/2 + k pi)/u)^2), so
+  // a key that holds some of them (at most 4) and not the rest puts a far pixel's front beside the first it leaves out,
+  // whose colour does not near the arrival plane's; with none the front is the member nearest the window's centre, as in
+  // the step alone, whose period makes every pole one class. A side of a copy's sector may run along the members' step
+  // (al p): every copy walks the same line, the power stop ends it by |y| alone, and the shares of a run of members
+  // beside that side sum to 1 as anywhere. Null for any other prefix, and for halfCover's case (n = 2, a side along the
+  // step, halfCover true: #3189's plan, each copy's half-plane holding its members whole)
+  function sectorSpec(pre, F, affOf) {
     const r = pre.findIndex((x) => x.kind === 'ROOTPOW');
     if (!F || F.type !== 'add' || r < 0 || pre.some((x, i) => i !== r && !affOf(x))) return null;
     const P = pre[r].p, s = P.s.re, n = Math.round(1 / s);
@@ -307,28 +310,7 @@ const InvPatterns = (() => {
     if (isZero(A2.a)) return null;
     if (n === 2 && halfCover(pre, F.p, affOf)) return null;
     const al = CX.inv(A2.a);
-    const prep = Object.assign({ secRoot: r }, g ? sectorSing(g.plan, r, g.win, g) : {});
-    return { kind: 'sector', root: r, al, be: scale(mul(al, A2.b), -1), prep };
-  }
-  // sectorSing(plan, r, win, f) (sectorSpec's prep; f: Inverse's keySing and keyClasses, InvOps' opRootPow): the key's
-  // singular points of a copy of a root's sector, one array for every copy, and its period, none ({sing, per: null}):
-  // keySing of the plan with its root (op r) on each of the n branches in turn, their union nearest the window's
-  // centre first (ties by Re, then Im), one point a class, at most 4 (the GPU's uSing). A copy's own keySing finds the
-  // poles inside its own sector alone (a lattice's, as tan's, in the box the window reaches through its branch), so
-  // the copies' keys would be different functions of z and keep different front entries; every copy builds this same
-  // array, in the same order, and a branch's period does not carry back through the root
-  function sectorSing(plan, r, win, f) {
-    const P = plan.ops[r].p, n = Math.round(1 / P.s.re), c = C((win.x0 + win.x1) / 2, (win.y0 + win.y1) / 2);
-    const all = [];
-    for (let k = 0; k < n; k++) {
-      const ops = plan.ops.slice();
-      ops[r] = f.opRootPow(P.s, P.theta, k);
-      for (const q of f.keySing(Object.assign({}, plan, { ops }), win, null)) {
-        if (!all.some((x) => abs(sub(q, x)) < 1e-9 * (1 + abs(q)))) all.push(q);
-      }
-    }
-    all.sort((a, b) => abs(sub(a, c)) - abs(sub(b, c)) || a.re - b.re || a.im - b.im);
-    return { sing: f.keyClasses(all, null).slice(0, 4), per: null };
+    return { kind: 'sector', root: r, al, be: scale(mul(al, A2.b), -1), prep: { secRoot: r, sing: [], per: null } };
   }
   // sectorRange(sp, base, p, ms) (the GPU's ixRangeAdd, range kind 4): every copy walks the whole member line u_m = base +
   // m p, the members of every sector (a pixel's front over all of them may be any copy's), from the member nearest the

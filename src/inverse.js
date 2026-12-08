@@ -1280,9 +1280,9 @@ const Inverse = (() => {
       } else {
         // (the whole plane through one root's branch, sectorSpec: every copy walks the whole member line with the stop, its
         // own sector's members its share of each layer, InvPatterns.sectorShare)
-        // (sec.prep: the root's op, secRoot, and the key's singular points and period, the same in every copy, unless the
-        // caller gives its own: InvPatterns.sectorSing)
-        const sec = shape.whole === true && sectorSpec(pre, F, affOf, !o.sing && { plan, win, keySing, keyClasses, opRootPow });
+        // (sec.prep: the root's op, secRoot, and the key with no singular points and no period, the same in every copy,
+        // whatever the caller gives: InvPatterns.sectorSpec)
+        const sec = shape.whole === true && sectorSpec(pre, F, affOf);
         if (sec) { rspec.push(sec); need.push(LEAF_CAP); idx[j] = NaN; Object.assign(prep, sec.prep); continue; }
         let coord, unit;
         if (F.type === 'add') {
