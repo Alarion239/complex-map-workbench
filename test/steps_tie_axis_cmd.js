@@ -1,0 +1,92 @@
+// The sheet order's tie band at a key crossing and at a symmetric tie (Inverse.ORDER_D, the pass's IX_ORDER_D).
+// - the crossing: step 3's glide of Joukowski, then the Cayley map, then z^5 - 2z + 1, step at a time, parked at
+//   PARK_X, Everywhere, on the plane, colour from z, alpha 1. About the real axis two sheets' keys cross, and their
+//   roots mirror each other in Im z (z and its conjugate's partner): across the strip where the keys differ by less
+//   than the band the tie rule (the larger Im z) overrides the key, so a wide band swaps the rows next to the axis.
+//   Each column left of the pane's centre whose colours 7 rows above and below the axis stand apart (by AXIS_SEP) is read
+//   over the 11 rows about it: a row on the wrong side's colour (before the column's first crossing, or after it), and
+//   every crossing past the first, counts. At scales 180 and 360 none count. At scale 90 the key difference's gradient
+//   across the axis falls under twice the band a pixel over Re w -5.7 to -5.2, so the rows on either side of the axis
+//   (its mirror images, Im w = +-0.5 px) lie within the band and swap: at most SWAP_SHARE of the columns, a row each
+//   side, and in each column read (its first EX_COLS) the float64 order (Inverse.order of the roots the glide's H gives
+//   the two rows' points, sides told by the front root nearest to that of the rows 4 above and 3 below) puts the same
+//   side in front as the frame.
+// - the symmetric ties: z^2 and z^3 about 0 at rest on plane 1, colour from z (carry_kit's openSteps): the sheets' keys
+//   are equal, so the tie rule decides the front at every pixel. The frame is smooth (carry_kit's rough(): at most
+//   SMOOTH_MAX of its points rough) and has at most SPECKS_MAX specks (carry_kit's specks()).
+// A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
+const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+const fails = [], info = {};
+const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
+const { DRAWN, openSteps, toPlane, rough, specks } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
+const PARK_X = 2.778;              // the glide's place: u 0.778 of step 3
+const SCALES = [90, 180, 360];     // the view's scales (px a unit) of the crossing's rows
+const SWAP_SHARE = 0.15;           // at scale 90, the share of the columns read whose rows next to the axis swap
+const EX_COLS = 4;                 // the swapped columns compared with the float64 order
+const AXIS_SEP = 60;               // the least largest channel difference of a column's two sides
+const MIN_COLS = 100;              // the columns each scale must read
+const SMOOTH_MAX = 0.1, SPECKS_MAX = 4;
+const GLIDE_WAIT = 120000;         // ms
+await view(1200, 800, false, false);
+// the crossing
+const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
+const steps = [{ type: 'joukowski', params: {}, on: true }, CAYLEY, { type: 'poly', params: { co: '1, 0, 0, 0, -2, 1' }, on: true }];
+const ns = 'tieaxis' + Date.now(), st = { v3: true, v4: true, v5: true, v6: true, alpha: 1, shapes: [], steps, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: SCALES[0] } };
+await go(`http://localhost:${PORT}/gl-helpers.html`); await settled({ panes: false });
+await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(st))}); 1`);
+await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
+await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
+await adopted();
+await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), 1`);
+await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true })`); await settled({});
+await ev('__cmwSteps({ T: 0 })'); await settled({});
+const count = () => ev(`(() => {
+  const c = document.getElementById('canvasL'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, W = c.width, y0 = Math.round(c.height / 2);
+  const px = (x, y) => { const i = 4 * (y * W + x); return [d[i], d[i + 1], d[i + 2]]; };
+  const dist = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
+  let wrong = 0, cols = 0; const ex = [];
+  for (let x = 4; x < W / 2 - 4; x++) {
+    const A = px(x, y0 - 7), B = px(x, y0 + 7);
+    if (dist(A, B) < ${AXIS_SEP}) continue;
+    cols++;
+    let s = ''; for (let y = y0 - 5; y <= y0 + 5; y++) { const p = px(x, y); s += dist(p, A) <= dist(p, B) ? 'A' : 'B'; }
+    const first = s.indexOf('B'), flips = (s.match(/AB|BA/g) || []).length;
+    let w = 0; for (let j = 0; j < s.length; j++) if ((j < first && s[j] !== 'A') || (j >= first && s[j] !== 'B')) w++;
+    w += Math.max(0, flips - 1);
+    if (w && ex.length < ${EX_COLS}) ex.push({ x, s });
+    wrong += w;
+  }
+  return { y0, cols, wrong, ex };
+})()`);
+info.crossing = {};
+for (const s of SCALES) {
+  await ev(`__cmwSet('srcView', { cx: 0, cy: 0, s: ${s} }), 1`); await settled({});
+  await ev(`__cmwSteps({ span: null, order: 'step', park: ${PARK_X} }), 1`);
+  await settled({ max: GLIDE_WAIT, until: DRAWN });
+  const r = info.crossing[s] = await count();
+  ok(`scale ${s}: the columns about the axis are read (at least ${MIN_COLS})`, r.cols >= MIN_COLS, r);
+  if (s !== 90) { ok(`scale ${s}: no row about the axis is on the other side's sheet (the tie rule does not override the key at the crossing)`, r.wrong === 0, r); continue; }
+  ok(`scale 90: at most ${SWAP_SHARE * 100} % of the columns swap, a row each side of the axis`, r.wrong <= 2 * SWAP_SHARE * r.cols && r.ex.every((e) => /^A+BAB+$/.test(e.s)), r);
+  r.f64 = await ev(`((ex, y0) => {
+    const g = __cmwSteps().glide, H = g.H, v = g.view, c = document.getElementById('canvasL'), dpr = c.width / g.w, C = (re, im) => ({ re, im });
+    const s2w = (x, y) => C(v.cx + (x / dpr - g.w / 2) / v.s, v.cy - (y / dpr - g.h / 2) / v.s);
+    const sub = (a, b) => C(a.re - b.re, a.im - b.im), div = (a, b) => { const q = b.re * b.re + b.im * b.im; return C((a.re * b.re + a.im * b.im) / q, (a.im * b.re - a.re * b.im) / q); }, ab = (a) => Math.hypot(a.re, a.im);
+    const solve = (z, w) => { for (let it = 0; it < 80; it++) { const f = H(z), h = 1e-8 * (1 + ab(z)), f2 = H(C(z.re + h, z.im)); let st = div(sub(f, w), C((f2.re - f.re) / h, (f2.im - f.im) / h)); const sl = ab(st), mx = 0.2 * (0.05 + ab(z)); if (sl > mx) st = C(st.re * mx / sl, st.im * mx / sl); z = sub(z, st); if (!isFinite(z.re)) return null; if (sl < 1e-14 * (1 + ab(z))) break; } return z; };
+    const seeds = []; for (let i = 0; i < 24; i++) for (let j = 0; j < 24; j++) seeds.push(C(-0.6 + 1.2 * (i + 0.5) / 24, -0.6 + 1.2 * (j + 0.5) / 24));
+    const front = (x, y) => { const w = s2w(x + 0.5, y + 0.5), roots = []; for (const s0 of seeds) { const z = solve(s0, w); if (!z || !(ab(sub(H(z), w)) <= 1e-10 * (1 + ab(w))) || roots.some((q) => ab(sub(q.z, z)) <= 1e-8)) continue; roots.push({ z, D: g.key(z) }); } return Inverse.order(roots)[0].z; };
+    return ex.map((e) => { const a = front(e.x, y0 - 4), b = front(e.x, y0 + 3), side = (z) => (ab(sub(z, a)) <= ab(sub(z, b)) ? 'A' : 'B'); return { x: e.x, frame: e.s.slice(4, 6), f64: side(front(e.x, y0 - 1)) + side(front(e.x, y0)) }; });
+  })(${JSON.stringify(r.ex)}, ${r.y0})`, 300000);
+  ok('scale 90: in the swapped columns the float64 order puts the same sheets in front as the frame', r.f64.length > 0 && r.f64.every((q) => q.frame === q.f64), r.f64);
+}
+info.glide = await ev('(() => { const g = __cmwSteps().glide; return g && { path: g.path, b: g.b }; })()');
+ok('the crossing\'s frames are drawn by the inverse pass', !!info.glide && info.glide.path === 'inverse', info.glide);
+// the symmetric ties
+for (const n of [2, 3]) {
+  await openSteps(PORT, [{ type: 'pown', params: { n }, on: true }]);
+  await toPlane(1);
+  const r = info['z' + n] = Object.assign(await rough(), await specks());
+  ok(`z^${n} about 0: the page reads the grid`, r.n >= 0.9 * r.of, r);
+  ok(`z^${n} about 0: the frame is smooth (at most ${SMOOTH_MAX * 100} % of the points rough)`, r.share <= SMOOTH_MAX, r);
+  ok(`z^${n} about 0: at most ${SPECKS_MAX} specks (the tied front does not flip pixel by pixel)`, r.specks <= SPECKS_MAX, r);
+}
+return { pass: fails.length === 0, fails, info };
