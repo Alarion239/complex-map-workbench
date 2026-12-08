@@ -330,7 +330,7 @@
       // (the first job a press waiting behind the gate does not put off, svInvPutOff, ahead of those it does)
       const at = svInvJobs.findIndex((j) => !svInvPutOff(j));
       if (at < 0) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
-      const job = svInvJobs[at], globe = SV.surf === 'sphere', T = svT(), done = () => svInvJobs.splice(svInvJobs.indexOf(job), 1);
+      const job = svInvJobs[at], globe = SV.surf === 'sphere', T = svT(), done = () => { const i = svInvJobs.indexOf(job); if (i >= 0) svInvJobs.splice(i, 1); };
       // (the regions' mask's program, on the surface shown: asked for until it has linked, as no pane's yet; then, the
       // scope shown's, asked for as a pane's, so its first draw is made at this quiet moment (scheduleWarm) and not in the
       // landing's frame, which would draw a stand-in until it was)
