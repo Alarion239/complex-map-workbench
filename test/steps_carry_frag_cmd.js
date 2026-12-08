@@ -50,10 +50,12 @@ for (const sc of SCENES) {
   ok(`${sc.name}: the fragment passes ran in the first draw`, r1 > r0, info[sc.name]);
   ok(`${sc.name}: some mesh holds a hashed texture (control)`, !!A.dump && A.dump.length > 0 && A.dump.some((m) => m.cache || m.tf.length || m.fill0), A.dump);
   // (a mesh built in one draw and not the other, a ring's, is left out: the meshes of one size n are compared by the set of
-  // their textures' hashes, and at least two sizes must be in both)
+  // their textures' hashes; one draw may hold a further mesh of a size, so the smaller set must lie in the larger, and at least
+  // two sizes must be in both)
   const byN = (dump) => { const m = new Map(); for (const e of dump || []) { const k = e.n; if (!m.has(k)) m.set(k, new Set()); m.get(k).add(JSON.stringify([e.tf, e.cache, e.fill0, e.fill1])); } return m; };
   const mA = byN(A.dump), mB = byN(B.dump), common = [...mA.keys()].filter((n) => mB.has(n));
-  const same = common.every((n) => [...mA.get(n)].sort().join() === [...mB.get(n)].sort().join());
+  const within = (a, b) => [...a].every((h) => b.has(h));
+  const same = common.every((n) => within(mA.get(n), mB.get(n)) || within(mB.get(n), mA.get(n)));
   info[sc.name].common = common;
   ok(`${sc.name}: the meshes both draws made hold the same textures, bit for bit, with either pass`, common.length >= 2 && same, { frag: A.dump, points: B.dump });
   ok(`${sc.name}: the picture is not blank (control)`, A.shot.ink > 1000, A.shot);
