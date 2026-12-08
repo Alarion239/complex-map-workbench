@@ -23,6 +23,7 @@ const VIEWS = {
   'sv_cut_curve_cmd.js': steps(),
   'sv_cut_drag_both_cmd.js': steps(),
   'steps_cut_drag_layout_cmd.js': steps({ pin: true }),
+  'steps_bare_cut_handles_cmd.js': steps({ pin: true }),
   'sv_cut_keeps_view_cmd.js': steps(),
   'sv_cut_curve_sphere_cmd.js': steps(),
   'sv_cut_ring_dash_cmd.js': steps(),
@@ -73,6 +74,7 @@ const VIEWS = {
   'steps_refused_seam_cmd.js': steps(),   // (a refused chain's status card, the seam's handle and θ chip clear of it, #2330)
   'steps_region_centre_cmd.js': steps(),
   'steps_cut_read_cmd.js': steps(),
+  'steps_cut_specks_cmd.js': steps(),
   'steps_glide_cost_cmd.js': steps(),
   'steps_keeptime_cmd.js': steps(),
   'steps_glide_negpow_cmd.js': steps(),
@@ -80,6 +82,7 @@ const VIEWS = {
   'steps_warm_idle_cmd.js': steps(),
   'steps_mesh_warm_budget_cmd.js': steps(),
   'steps_pre_rest_frames_cmd.js': steps(),
+  'steps_warm_requeue_cmd.js': steps(),
   'steps_inv_up_cmd.js': steps(),
   'steps_land_warm_cmd.js': steps(),
   'steps_judge_rational_cmd.js': steps(),
@@ -100,6 +103,8 @@ const VIEWS = {
   'steps_negpow_glide_cmd.js': steps({ pin: true }),
   'steps_negpow_complex_cmd.js': steps({ pin: true }),
   'steps_land_glide_sheets_cmd.js': steps(),
+  'steps_land_glide_warm_cmd.js': steps(),
+  'steps_land_glide_warm_rest_cmd.js': steps(),
   'steps_land_sheets_prestart_cmd.js': steps(),
   'steps_mode0_links_cmd.js': steps(),
   'steps_land_cracks_cmd.js': steps(),
@@ -119,6 +124,7 @@ const VIEWS = {
   'steps_glide_sheet_seams_cmd.js': steps({ pin: true }),   // (its page asks ?view=steps itself)
   'steps_glide_hold_standin_cmd.js': steps({ pin: true }),   // (its page asks ?view=steps itself)
   'steps_land_glide_copies_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_land_copy_depth_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_land_glide_span_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_land_seam_pair_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_mesh_wait_cmd.js': steps(),
