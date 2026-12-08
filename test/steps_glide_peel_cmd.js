@@ -10,12 +10,17 @@
 //   new edge: where the frame at rest is smooth about both of two neighbouring pixels (their steps to their neighbours
 //   at most 6 levels), the moving frame's own steps past OWN (6 / 0.85: the picture's own steps, which the frame at rest
 //   shows at 0.85 of the front layer's) only in runs at most EDGE_RUN CSS px long (pairs within 2 px of each other one
-//   run), and never past twice 6;
+//   run), and never past twice 6 (Γ reads 12 at x1 and x1/4 on llvmpipe, the same on every run: the bound is what the
+//   row means, a new step at most two of the steps the frame at rest calls smooth, and stays);
 // - the press: with the fade held at its start (peelFade), the first moving frame peels 2 layers and is the frame at
-//   rest's picture to 6 levels (the third layer's share is at most 0.15² of the pixel, 5.7 levels), and fades;
+//   rest's picture to 6 levels, and fades (the two frames share their first two layers, so they differ by the third
+//   layer's share alone, at most 0.15² of the pixel, 5.74 levels, and their 8-bit pixels by at most 6: Γ reads 6);
 // - the switch: with the fade held at its start, the first frames at rest are the moving frame's picture;
 // - a glide under way at half resolution (half: true), each frame begun on again after its layers, parked: the frame
 //   at rest fades the cut layers in;
+// - a motion let go mid-fade (the press's second moving frame, w 0.5 on the fixed clock): the first frame at rest is its
+//   picture to 8 levels (the fade at rest starts at the moving frame's w; what is left is at most 0.5 of the third
+//   layer's share);
 // - at opacity 0.98, where the frame at rest peels 2: the moving frame peels 1, no pixel more than 6 levels apart (0.02
 //   of the pixel), and the first frames at rest after the switch are its picture.
 // Every pixel of the left pane is read. A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views
@@ -156,6 +161,29 @@ await settled({ max: 60000, until: '!__cmwSteps().layerFading' });
   ok(`${name}: the fade ends`, r.after === false, r);
 }
 need(await ev('(__cmwSteps({ half: null }), 1)'), 'half resolution back');
+// (a motion let go mid-fade: the press's fade-out on the fixed clock, MID ms a frame, PEEL_FADE_MS / 2, so that its second
+// moving frame has w 0.5; the layers back at once after it, the clock frozen)
+const MID = 100, MID_TOL = 8;
+{
+  const name = 'Γ, u 0.5, x1, a motion let go mid-fade';
+  need(await ev('(__cmwSteps({ go: 0, now: true, peelMoving: null }), 1)'), 'the view');
+  await settled({ max: 60000, until: '!__cmwClipWin().pending' });
+  await parked(0.5);
+  const mv = need(await ev(`new Promise((res) => { const f0 = GLR.carryLayerFrames(), c = document.getElementById('canvasL');
+    const tick = () => { const k = GLR.carryLayerFrames() - f0, s = __cmwSteps();
+      if (k < 2) { requestAnimationFrame(tick); return; }
+      (window.__peelShots || (window.__peelShots = {})).midMoving = { W: c.width, H: c.height, d: c.getContext('2d').getImageData(0, 0, c.width, c.height).data };
+      __cmwSteps({ clock: ${FREEZE}, peelMoving: null }); res({ k, n: s.layerN, fading: s.layerFading }); };
+    __cmwSteps({ clock: ${MID}, peelMoving: true }); requestAnimationFrame(tick); })`), 'the press, let go mid-fade');
+  await settled({ max: 30000 }); await settled({ max: 30000 });
+  const rs = need(await ev('(s => ({ n: s.layerN, fading: s.layerFading }))(__cmwSteps())'), 'the frame at rest');
+  await keep('midRest');
+  need(await ev('(__cmwSteps({ clock: 0 }), 1)'), 'the clock back');
+  await settled({ max: 30000, until: '!__cmwSteps().layerFading' });
+  const r = info[name] = Object.assign({ mv, rs }, await diff('midRest', 'midMoving'));
+  ok(`${name}: the moving frame let go is the press's second (2 layers, fading)`, mv.k === 2 && mv.n === 2 && mv.fading === true, r);
+  ok(`${name}: the first frame at rest is that moving frame's picture to ${MID_TOL} levels`, rs.fading === true && r.max <= MID_TOL, r);
+}
 // (at opacity 0.98 the frame at rest peels 2 and a moving frame 1: the second layer is at most 0.02 of the pixel)
 need(await ev("(__cmwSet('alpha', 0.98), 1)"), 'opacity 0.98');
 {

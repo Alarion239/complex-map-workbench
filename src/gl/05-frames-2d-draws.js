@@ -421,8 +421,8 @@
   // moving frame after one that showed more layers fades the next layer out over PEEL_FADE_MS (peelOutT: when that fade
   // began, 0 none), so the press does not pop, and a motion whose end is known fades it back in before it arrives (carryLayers'
   // left), so the frame at rest, the exact pass's or the layers', does not pop either; the frames at rest after one fade the
-  // layers it left out in over PEEL_FADE_MS from 0, so the first is the moving frame's picture (peelCut: the last layered
-  // frame left some out; peelFadeT: when the fade began, 0 none; peelFrom: the layers the last moving frame showed).
+  // layers past m in over PEEL_FADE_MS from the last moving frame's weight, so a motion stopped mid-fade does not pop (peelCut:
+  // the last layered frame left some out; peelFadeT: when the fade began, 0 none; peelW0: the last moving frame's w).
   // Only the caller that says whether its frame moves (the steps view's) keeps this state, by the app's frames
   // (carryPeelFrames, once before each draw of the left pane): a frame after one that drew no such layers ends the cut
   // and the fades (peelFrame: the frames counted; peelKeptAt: the last that drew them), so none outlives the glide's
@@ -432,7 +432,7 @@
   // glide's, __cmwSteps({ clock })), which the fades then advance by at each frame (peelNow), 0: by time
   const PEEL_MOVE = 40, PEEL_FADE_MS = 200;
   let peelMoving = null, peelFadeMs = PEEL_FADE_MS, peelCut = false, peelFadeT = 0, peelOutT = 0, peelFrame = 0, peelKeptAt = -1;
-  let peelClock = 0, peelNow = 1, peelFrom = 1;
+  let peelClock = 0, peelNow = 1, peelW0 = 0;
   function carryPeelMoving(on, fadeMs, clock) {
     if (on !== undefined) peelMoving = on == null ? null : !!on;
     if (fadeMs !== undefined) peelFadeMs = fadeMs == null ? PEEL_FADE_MS : fadeMs;
@@ -600,8 +600,8 @@
     // (m: the layers a moving frame shows; the composite is mix(comp(m), comp(n), w), w 0 to 1: the layers past m faded
     // in at rest, or layer m + 1 faded out at the press)
     const m = Math.min(n, invK(alpha, PEEL_MOVE)), t = peelClock ? peelNow : performance.now();
-    // (from: the layers the fade at rest starts from, the last moving frame's, peelFrom)
-    let w = 1, from = m;
+    // (the fade at rest: from mix(comp(m), comp(n), peelW0), off the moving frame by at most peelW0 of layer m + 2)
+    let w = 1;
     if (moving !== null) {
       const mov = peelMoving ?? moving;
       peelKeptAt = peelFrame;
@@ -611,10 +611,10 @@
         const out = peelOutT && peelFadeMs > 0 ? 1 - (t - peelOutT) / peelFadeMs : 0;
         if (out <= 0) peelOutT = 0;
         w = Math.min(1, Math.max(0, out, peelFadeMs > 0 ? 2 - (2 * left) / peelFadeMs : 0));
-        peelFrom = w >= 0.5 ? m + 1 : m;
+        peelW0 = w;
         n = w > 0 ? m + 1 : m;
       } else if (!mov && peelCut) { peelCut = false; peelFadeT = t; peelOutT = 0; }
-      if (!mov) { w = !peelFadeT ? 1 : Math.min(1, (t - peelFadeT) / peelFadeMs); from = peelFrom; }
+      if (!mov) w = !peelFadeT || !(peelFadeMs > 0) ? 1 : Math.min(1, peelW0 + (t - peelFadeT) / peelFadeMs);
       if (!mov && w >= 1) peelFadeT = 0;
     }
     if (peelQ && peelQ.every((q) => gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE))) {
@@ -653,7 +653,7 @@
     use(Q);
     gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.activeTexture(gl.TEXTURE0 + PEEL_UNIT); gl.bindTexture(gl.TEXTURE_2D_ARRAY, T.col);
-    u1i(Q, 'uL', PEEL_UNIT); u1i(Q, 'uN', n); u1f(Q, 'uA', alpha); u1i(Q, 'uM', Math.min(n, from)); u1f(Q, 'uSettle', w);
+    u1i(Q, 'uL', PEEL_UNIT); u1i(Q, 'uN', n); u1f(Q, 'uA', alpha); u1i(Q, 'uM', Math.min(n, m)); u1f(Q, 'uSettle', w);
     gl.bindVertexArray(empty());
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
