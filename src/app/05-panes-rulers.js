@@ -73,6 +73,8 @@
   const paneR = null;
   let cutHandlesL = [];
   let cutMarksL = [];   // the cuts' handles on a frame between two planes: drawn like the editable ones, never hit-tested
+  // a frame that draws no cut, or draws its cuts anew, starts with no handle and no mark on the overlay
+  function cutHandlesClear() { cutHandlesL = []; cutMarksL = []; }
 
   let hoverCut = 0;
   // the zeros and poles of a 'zp' step in its input plane (drawZpHandles): screen positions, the hovered one and the
