@@ -27,6 +27,14 @@
 // - wordsOff(): canvasL draws no words from here on (fillText and strokeText do nothing on it; every other canvas draws
 //   as before), for a suite that reads the picture under them: the floor's and the ruler's labels name things that two
 //   frames compared may name differently, and over a surface a glyph reads as a speck;
+// - pxOff(a, b): where two kept frames differ in some colour channel: { n: the pixels, box: [x0, y0, x1, y1] of them in
+//   canvasL's device px (null when none), mean and max: each such pixel's largest channel difference, their mean and the
+//   largest }; null when either is missing or their sizes differ;
+// - savePx(a, b, name): the kept frames a and b and their difference (each pixel's largest channel difference, times 8,
+//   grey) written as name-a.png, name-b.png and name-diff.png under the run's output, .ci/browser/frames: two frames
+//   that should be the same pixels, for a look where they are not;
+// - landRf(): the steps view's carried Landscape refinement now (__cmwLandRf): { pending, passes, cells: the refined
+//   cells of each grid the last frame drew };
 // - keep(tag) and compareKept(a, b): a kept frame brought out of the page (a page load clears __heldPx), and two such
 //   frames' difference: the pixels with any channel apart (apart), the share more than DIFF_TOL apart (frac), the
 //   largest channel difference (max), and whether each frame shows a picture (shown: its channels span more than
@@ -219,6 +227,31 @@
   const snap = (tag) => ev(`(() => { ${PIXELS} ${KEEP(tag)} return true; })()`, PIXEL_READ_MS);
   const wordsOff = () => ev(`(() => { const p = CanvasRenderingContext2D.prototype; for (const k of ['fillText', 'strokeText']) { const g = p[k]; p[k] = function (...a) { if (this.canvas.id !== 'canvasL') return g.apply(this, a); }; } return 1; })()`);
   const kept = {};
+  const pxOff = (a, b) => ev(`(() => { const A = window.__heldPx[${JSON.stringify(a)}], B = window.__heldPx[${JSON.stringify(b)}];
+    if (!A || !B || A.length !== B.length) return null;
+    const W = document.getElementById('canvasL').width;
+    let n = 0, sum = 0, max = 0, x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
+    for (let i = 0; i < A.length; i += 4) {
+      const m = Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2]));
+      if (!m) continue;
+      const p = i / 4, x = p % W, y = (p - x) / W;
+      n++; sum += m; max = Math.max(max, m); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+    }
+    return { n, box: n ? [x0, y0, x1, y1] : null, mean: n ? +(sum / n).toFixed(2) : 0, max }; })()`, PIXEL_READ_MS);
+  const savePx = async (a, b, name) => {
+    const urls = await ev(`(() => { const A = window.__heldPx[${JSON.stringify(a)}], B = window.__heldPx[${JSON.stringify(b)}], c0 = document.getElementById('canvasL');
+      if (!A || !B || A.length !== B.length) return null;
+      const png = (d) => { const c = document.createElement('canvas'); c.width = c0.width; c.height = c0.height; c.getContext('2d').putImageData(new ImageData(d, c.width, c.height), 0, 0); return c.toDataURL('image/png'); };
+      const D = new Uint8ClampedArray(A.length);
+      for (let i = 0; i < A.length; i += 4) { D[i] = D[i + 1] = D[i + 2] = 8 * Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2])); D[i + 3] = 255; }
+      return [png(new Uint8ClampedArray(A)), png(new Uint8ClampedArray(B)), png(D)]; })()`, PIXEL_READ_MS);
+    if (!urls) return false;
+    const dir = path.join(DIR, '..', '..', '.ci', 'browser', 'frames');
+    fs.mkdirSync(dir, { recursive: true });
+    ['a', 'b', 'diff'].forEach((s, i) => fs.writeFileSync(path.join(dir, `${name}-${s}.png`), Buffer.from(urls[i].split(',')[1], 'base64')));
+    return true;
+  };
+  const landRf = () => ev('(r => ({ pending: r.pending, passes: r.passes, cells: Object.fromEntries(Object.entries(r.grids).map(([k, g]) => [k, g.cells])) }))(__cmwLandRf())');
   const keep = async (tag) => {
     const b64 = await ev(`(() => { const P = (window.__heldPx || {})[${JSON.stringify(tag)}]; if (!P) return ''; let s = ''; for (let i = 0; i < P.length; i += 0x8000) s += String.fromCharCode.apply(null, P.subarray(i, i + 0x8000)); return btoa(s); })()`);
     kept[tag] = b64 ? Buffer.from(b64, 'base64') : null;
@@ -479,5 +512,5 @@ ${REF}`;
       return { held, moving: await read(tag('moving')) };
     } finally { await ev(`(${off}, 1)`); }
   };
-  return { hold, UNHELD, grab, snap, compare, wordsOff, keep, compareKept, sameAway, fade, judge, JUDGE_TOL, JUDGE_MIN_N, JUDGE_OVER, globeJudge, GLOBE_MIN_N, edgeRuns, refOf, gridOver, outlines, GI_REF, DIFF_TOL, asInMotion, MOTION_FIX };
+  return { hold, UNHELD, grab, snap, pxOff, savePx, landRf, compare, wordsOff, keep, compareKept, sameAway, fade, judge, JUDGE_TOL, JUDGE_MIN_N, JUDGE_OVER, globeJudge, GLOBE_MIN_N, edgeRuns, refOf, gridOver, outlines, GI_REF, DIFF_TOL, asInMotion, MOTION_FIX };
 })()
