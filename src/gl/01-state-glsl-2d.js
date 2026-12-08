@@ -861,21 +861,26 @@ ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPo
   // shares), so a partner is tested against the front point a mesh draws, also where such a copy alone draws a sheet on
   // a pixel that ties (a pixel none writes reads the cleared smallest key: its fragments all tie, in the tie order). The
   // ring's copies in the band are left out: the whole plane's own share draws the sheets there.
-  // (uKR: the key's R and rs. The chain programs' other uniforms are counted a vector each, GLChain.OTHER_UNIFORM_VECS)
-  // (ownIn(sa): how far source point sa lies inside this draw's share, uKBandOwn.y's, < 0 outside, in units of the key's R)
+  // (uKR: the key's R and rs, then the inset (x, y) of the layers' share box from the key's window; uKSingT: the key's
+  // period, then the share's disc, the key's point uKSingT.z, radius uKSingT.w (none: <= 0). One vector each, as the chain
+  // programs' other uniforms are counted, GLChain.OTHER_UNIFORM_VECS)
+  // (ownIn(sa): how far source point sa lies inside this draw's share, uKBandOwn.y's, < 0 outside, in units of the key's R.
+  // The whole plane's share (uKBandOwn.y > 0) is the key's window inset by uKR.zw, and every point farther than
+  // |uKBandOwn.y| from its centre, less the disc; the other draw's is the rest. A polar ring's (svPolarOwn): the whole
+  // plane's the box its mesh keeps less the disc about the ring's centre, the ring's past that box and in the disc)
   const PEEL_DECL = 'uniform int uPeelOn; uniform highp sampler2D uPeelD;\n';
-  const PRE_KEY_DECL = glsl`${PEEL_DECL}uniform int uKeyOn; uniform vec4 uKWin; uniform vec2 uKR; uniform vec3 uKSing[4]; uniform int uKSingN; uniform vec2 uKSingT;
+  const PRE_KEY_DECL = glsl`${PEEL_DECL}uniform int uKeyOn; uniform vec4 uKWin; uniform vec4 uKR; uniform vec3 uKSing[4]; uniform int uKSingN; uniform vec4 uKSingT;
 uniform ivec2 uKRes; uniform vec4 uKBandOwn; const float OWN_BAND = 0.02, OWN_DUP = 2e-3;
 const float KEY_STEPS = 16384.0, KEY_DMAX = 63.0, KEY_SMAX = 68141.0;
 // the key s = KEY_STEPS ln(1 + D) of source point sa, and its tie order in [0, 0.999) (smaller in front)
 float preKeyS(vec2 sa, out float tie) {
   float D = log2(1.0 + length(sa - 0.5 * (uKWin.xy + uKWin.zw)) / uKR.x);
-  // (a point's term times its weight uKSing[i].z; its class modulo the period uKSingT, 0: none; Inverse.sheetKey's)
-  float tt = dot(uKSingT, uKSingT);
+  // (a point's term times its weight uKSing[i].z; its class modulo the period uKSingT.xy, 0: none; Inverse.sheetKey's)
+  float tt = dot(uKSingT.xy, uKSingT.xy);
   for (int i = 0; i < 4; i++) {
     if (i >= uKSingN) break;
     vec2 dd = sa - uKSing[i].xy;
-    if (tt > 0.0) dd -= uKSingT * floor(dot(dd, uKSingT) / tt + 0.5);
+    if (tt > 0.0) dd -= uKSingT.xy * floor(dot(dd, uKSingT.xy) / tt + 0.5);
     D += uKSing[i].z * max(0.0, log2(uKR.y / max(length(dd), 1e-30)));
   }
   // (the tie order: larger Im z in front, then larger Re z, over the whole plane, in [0, 1))
@@ -888,7 +893,12 @@ float preKeyDepth(vec2 sa, bool stepped, out float tie) {
   return ((stepped ? floor(d + 0.5) : d) + tie) / (KEY_SMAX + 1.0);
 }
 float preKeyDepth(vec2 sa, bool stepped) { float tie; return preKeyDepth(sa, stepped, tie); }
-float ownIn(vec2 sa) { vec2 c = 0.5 * (uKWin.xy + uKWin.zw), q = abs(sa - c) - 0.5 * (uKWin.zw - uKWin.xy); return sign(uKBandOwn.y) * max(-max(q.x, q.y), length(sa - c) - abs(uKBandOwn.y)) / uKR.x; }
+float ownIn(vec2 sa) {
+  vec2 c = 0.5 * (uKWin.xy + uKWin.zw), q = abs(sa - c) - 0.5 * (uKWin.zw - uKWin.xy) + uKR.zw;
+  float d = max(-max(q.x, q.y), length(sa - c) - abs(uKBandOwn.y));
+  if (uKSingT.w > 0.0) d = min(d, length(sa - uKSing[int(uKSingT.z)].xy) - uKSingT.w);
+  return sign(uKBandOwn.y) * d / uKR.x;
+}
 `;
   // The resolve of ties (GLR.carryResolve, uKRes.x 1 then 2; fragment stages only). Pass 1 writes s / (KEY_SMAX + 1) alone as
   // the depth, so each pixel keeps its smallest key smin (a 32-bit float depth, uKMin in pass 2), and its source point less
@@ -1413,114 +1423,6 @@ void main() {
   o = vec4(col, 1.0);
 }
 `;
-  // The colour carried by the points, the fragment stage of the region meshes' carry (REGION_VS's carry option), of the
-  // pre-mapped meshes' (PRE_VS) and of the globe's (CARRY_GLOBE_VS): the colour plane's colour at the image of the point
-  // p of plane s there, G = chainRange(p, uGs, uGt) (the plot's style, dcolor), exact at every fragment; id: plane s is
-  // the colour plane (G the identity), a stage without the chain. Where the map from plane s folds (several points on
-  // one pixel past the colour plane), the inverse path's sheet key of the point (PRE_KEY, its depth) picks the one the
-  // exact image shows, not the mesh's order
-  // (key false: no key here, the vertex stage's depth orders the sheets: REGION_VS's carry option)
-  // (pre: a pre-mapped mesh's vP, PAT_PRE's (ln |z|, arg z) * 16 / tau, or z itself where uPreZ is 1 (graph paper's
-  // mesh) or vCart is 1 (a triangle about z = 0), or u = 1/z where vCart is 2 (about z = infinity), turned back into the
-  // source point; clip: REGION_VS's sheet option's vSide, a fragment past a cut its triangle's branch was continued
-  // across left out)
-  // (centroid: vP read at the centroid of the pixel's covered samples, as REGION_VS's carry option writes it unless its
-  // centre option is set, and the colour read where 03-carry-centre.js says (CARRY_CENTRE_DECL, CARRY_CENTRE_FS); the
-  // key reads vPk, the pixel centre's, in every pass of the resolve alike. Otherwise at the pixel centre, as PRE_VS and
-  // CARRY_GLOBE_VS write it (the two stages' qualifiers must match for the program to link): exact where the places are
-  // linear across a triangle's edge, the grid's identity)
-  // The carried colour of a point sa of plane s: dcolor of the stages (uGs, uGt] at sa. cz: the Cauchy style's variant (the
-  // flat plane's carried colour while the style is Cauchy, CARRY_CAUCHY): with uCT >= 0 it is the Cauchy integral's colour at
-  // sa instead, F the stages (0, uCT] (the whole chain, uCT its length): the one chain call serves both, the range chosen
-  // by uCT, and the curve's edges and poles are those of the plot on plane z. Without cz the program has none of it
-  // (w, with pre: the colour plane's point comes with the mesh, vW in the form vWm gives (PRE_VS's w option), mapped on
-  // the CPU: a stage without the chain, the stand-in while its programs link)
-  const CARRY_FS = (id, key = true, pre = false, clip = false, centroid = false, cz = false, w = false) => `
-uniform int uGs; uniform int uGt;${cz ? ' uniform int uCT; uniform vec2 uEdgeO;' : ''}${LIP_YIELD_DECL}
-${key ? PRE_KEY_DECL + PRE_KEY_RES : ''}${centroid ? 'centroid in vec2 vP; in vec2 vPk;' + CARRY_CENTRE_DECL : 'in vec2 vP;'}${w ? ' in vec2 vW; flat in float vWm;' : ''}
-${cz ? CAUCHY_CORE('sw', 'uCEdges') + CARRY_W : ''}${pre ? 'uniform int uPreZ; flat in float vCart;\n' + PRE_SRC : ''}${w ? CINV : ''}${clip ? 'in float vSide;\nflat in float vSideTol;\n' : ''}out vec4 o;
-void main() {
-${clip ? '  if (vSide < -vSideTol) discard;\n' : ''}  vec2 sa = ${pre ? 'uPreZ == 1 || (vCart > 0.5 && vCart < 1.5) ? vP : vCart > 1.5 ? preInv(vP) : preSrc(vP)' : 'vP'};${centroid ? CARRY_CENTRE_FS : ''}${LIP_YIELD_AT(centroid ? 'vPk' : 'sa')}
-${key ? (centroid ? '  {\n  vec2 sa = vPk;\n' : '') + PRE_KEY + '  if (uKRes.x == 1) { o = vec4(sa - 0.5 * (uKWin.xy + uKWin.zw), 0.0, 0.0); return; }\n' + (centroid ? '  }\n' : '') : ''}${cz ? `  bool cz = uCT >= 0;
-  vec2 sw = carryW(sa);
-  o = vec4(cz ? cauchyCol(sa, sa - uEdgeO, sw) : dcolor(sw), 1.0);` : `  o = vec4(${centroid ? `dcolorK(${id ? 'sa' : 'chainRange(sa, uGs, uGt)'}, sa, ext)` : `dcolor(${w ? 'vWm > 1.5 ? cinv(vW) : vWm > 0.5 ? vW : preSrc(vW)' : id ? 'sa' : 'chainRange(sa, uGs, uGt)'})`}, 1.0);`}
-}
-`;
-  // the carried colour on the globe: the whole sphere of plane s as a grid of uN cells in (phi, theta), z =
-  // tan(theta / 2) e^(i phi) from z = 0 (theta 0) to |z| = 1 / uPole (theta near pi; infinity itself has no finite
-  // point), each cell two triangles, drawn without buffers. A vertex places its triangle's three corners by mapPoint
-  // (the glide's map from plane s) lifted to the sphere, so the triangle is the same in all three; one torn across a
-  // cut or a pole (a non-finite corner, or a chord over uLim on the sphere) is collapsed out of the picture. vP: the
-  // point of plane s, where the fragment stage evaluates the map into the colour plane; vNor, vPos: the lifted point
-  // (the globe's light, and which side faces the camera).
-  // the radius the carried globe is drawn at, a hair over the unit sphere so it lies over the globe's own line work
-  const GLOBE_SHELL = '1.002';
-  const CARRY_GLOBE_VS = LIFT + `
-uniform mat4 uMVP; uniform ivec2 uN; uniform float uLim; uniform float uPole;
-out vec2 vP; out vec3 vNor; out vec3 vPos; flat out float vKErr; flat out float vKDz;
-void main() {
-  vKErr = 0.0; vKDz = 0.0;
-  int tri = gl_VertexID / 3, cn = gl_VertexID - 3 * tri, cell = tri / 2, hf = tri - 2 * cell;
-  ivec2 c = ivec2(cell % uN.x, cell / uN.x);
-  vec3 q0 = vec3(0.0), q1 = q0, q2 = q0;
-  vec2 p = vec2(0.0);
-  bool ok = true;
-  for (int k = 0; k < max(3, uNoUnroll); k++) {
-    if (k >= 3) break;
-    ivec2 o = k == 0 ? ivec2(0) : k == 1 ? (hf == 0 ? ivec2(1, 0) : ivec2(1, 1)) : (hf == 0 ? ivec2(1, 1) : ivec2(0, 1));
-    ivec2 g = c + o;
-    float ph = 6.28318531 * float(g.x) / float(uN.x), th = min(float(g.y) / float(uN.y), 1.0) * (3.14159265 - 2.0 * atan(uPole));
-    vec2 pk = tan(0.5 * th) * vec2(cos(ph), sin(ph)), w = mapPoint(pk);
-    if (!cfin(w)) ok = false;
-    vec3 qk = lift(cfin(w) ? w : vec2(0.0));
-    if (k == 0) q0 = qk; else if (k == 1) q1 = qk; else q2 = qk;
-    if (k == cn) p = pk;
-  }
-  ok = ok && length(q0 - q1) <= uLim && length(q1 - q2) <= uLim && length(q2 - q0) <= uLim;
-  vec3 q = cn == 0 ? q0 : cn == 1 ? q1 : q2;
-  vP = p; vNor = q; vPos = q * ${GLOBE_SHELL};
-  gl_Position = ok ? uMVP * vec4(q * ${GLOBE_SHELL}, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
-}
-`;
-  // its fragment stage: CARRY_FS on the globe (needs SHADE_GLOBE, TIERS and SPHERE_LINES): the side away from the camera left out, so the sheet
-  // key (PRE_KEY's depth) orders only the sheets that land on the visible side, and the colour under the globe's graticule
-  // (at the lifted point) and light, as the globe's phase portrait draws it; uGraticule 0 leaves the graticule out
-  const CARRY_GLOBE_FS = (id) => {
-    let t = CARRY_FS(id);
-    for (const [a, b] of [
-      ['in vec2 vP;\n', 'in vec2 vP; in vec3 vNor; in vec3 vPos;\nuniform vec3 uEye; uniform float uGraticule;\n'],
-      ['void main() {\n', 'void main() {\n  vec3 vv = normalize(uEye - vPos);\n  if (dot(vNor, vv) < 0.0) discard;\n'],
-      [`  o = vec4(dcolor(${id ? 'sa' : 'chainRange(sa, uGs, uGt)'}), 1.0);`, `  vec3 nn = normalize(vNor);
-  float net, re, eq;
-  sphereLines(nn, net, re, eq);
-  net *= uGraticule; re *= uGraticule; eq *= uGraticule;
-  o = vec4(toSrgb(shade(toLin(phaseLines(dcolor(${id ? 'sa' : 'chainRange(sa, uGs, uGt)'}), net, re, eq)), nn, vv, 1.0)), 1.0);`],
-    ]) {
-      if (!t.includes(a)) throw new Error('CARRY_GLOBE_FS: ' + a.slice(0, 40));
-      t = t.split(a).join(b);
-    }
-    return t;
-  };
-  // the cut fill's mask: REGION_VS's own option's fragments, drawn into the depth alone (no colour) before the fill's
-  // colour program draws the same triangles with the depth test EQUAL. A fragment of a torn triangle (vTorn) is kept
-  // only where the map sends its own source point vP, within vWTol of the place vW drawn, so the seam where a triangle
-  // torn across a cut meets the other side is the cut's image, pixel for pixel; the depth, the sheet key of the
-  // fragment's source point, then lets the colour program draw only the fragment kept in front. One chain (mapPoint),
-  // none of the colour's: a fragment stage with two inlined chains links many times slower
-  // (key: the depth is the sheet key of the fragment's source point, as CARRY_FS's with a key, for the carried colour's
-  // layers: GLR.carryLayers)
-  const CARRY_MASK_FS = (key) => `
-${key ? PRE_KEY_DECL + PRE_KEY_RES : ''}centroid in vec2 vP; in vec2 vPk; in vec2 vW;
-flat in float vWTol; flat in float vTorn;
-out vec4 o;
-void main() {
-  if (vTorn > 0.5) {
-    vec2 dw = mapPoint(vP) - vW;
-    if (!(abs(dw.x) <= vWTol && abs(dw.y) <= vWTol)) discard;
-  }
-${key ? '  vec2 sa = vPk;\n' + PRE_KEY : ''}  o = vec4(0.0);
-}
-`;
   // the Cauchy integral of the nodes (zeta_j, w_j = F(zeta_j) dzeta_j / 2 pi i): sum_j w_j / (zeta_j - z). Inside the
   // closed curve it reproduces F, outside it is 0 (Cauchy's integral formula). Nodes are relative to an origin O, so
   // zeta_j - z keeps float32 precision near the curve. No chain: it compiles once.
@@ -1662,18 +1564,30 @@ vec2 curveNearAB(int kind, vec4 A, vec4 B, vec2 w) {
 }
 `;
   // ---------- preimages: where w = F(z) lands in target shapes of the w-plane (Preimage mode) ----------
+  // a map bends over a pixel where its forward and backward differences there are more than MAP_BEND of the larger apart:
+  // a region's band is not drawn there by its first-order distance (PRE_FS's PRE_BEND, the inverse pass's IX_BEND)
+  const MAP_BEND = 0.25;
   // Targets come in a float texture row: 6 texels per target (kind, complement, first point, point count | shape
   // parameters A | B | fill colour, alpha | edge colour, width (device px) | w-grid cell, -), then polygon and
   // polyline vertices. Every derivative is taken once, of w (dw/dx, dw/dy): the targets' functions are then
   // differenced along them, so no derivative sits in data-dependent control flow and widths are exact in pixels
   // for a conformal map (the pixel distance to a curve is |w - q| / |n . dw|, q the nearest point of the curve).
   // sphere: drawn over the Riemann sphere (SPHERE_VS geometry), z from the stereographic projection of the point
+  // On the plane, where the map bends over a pixel (its forward and backward differences to the images of the pixel's four
+  // neighbours more than MAP_BEND of the larger apart, bend), as where it grows by a factor across a pixel, an area's
+  // first-order distance is not the pixel's: the pixel takes the region's sign alone, with no band, unless the level
+  // changes sign among the five images, as the inverse pass's band does (ixShapePx's ixNonLin). cx_abs, as length()
+  // overflows past 1.8e19. The neighbours' images and bend are made once a pixel (nb), for the first area whose band or
+  // casing could reach it (PRE_REACH px past the band's half width), and the areas' levels at them only where it bends.
+  // z +- one pixel is float32: past |dz| / |z| of about 1e-6 the differences are rounding and bend holds for any map, so
+  // a band there is drawn only where the level changes sign among the five, the pixels by the crossing
   const PRE_FS = (forms, sphere) => glsl`
 ${sphere ? 'in vec3 vP;' : ''}
 uniform vec2 uCenter; uniform vec2 uInvScale; uniform vec4 uVp; uniform float uDpr;
 uniform highp sampler2D uPts; uniform int uTN; uniform vec3 uHalo; uniform float uHaloA;
 out vec4 o;
 vec4 R(int i) { return texelFetch(uPts, ivec2(i, 0), 0); }
+const float PRE_BEND = ${MAP_BEND.toExponential()}, PRE_REACH = 1.0;
 ${CURVE_GEOM}${forms || 'float formulaLevel(int f, vec2 w) { return -1.0; }\n'}
 // formula fa (and fb when two) at w and at the first n - 1 of w + dx, w + dy, w - dx, w - dy, from one call site of
 // formulaLevel in a loop (issue #396: FXC inlines every call of formulaLevel, the dispatch over every level function,
@@ -1751,7 +1665,9 @@ ${sphere ? glsl`  vec3 n = normalize(vP);
   vec2 dx = dFdx(w), dy = dFdy(w);
   bool fin = cfin(w);
   if (!(cfin(dx) && cfin(dy))) { dx = vec2(0.0); dy = vec2(0.0); }
-  vec4 acc = vec4(0.0);
+${sphere ? '' : `  bool nb = false, bend = false;
+  vec2 wxf, wxb, wyf, wyb;
+`}  vec4 acc = vec4(0.0);
   for (int i = 0; i < 16; i++) {
     if (i >= uTN || !fin) break;
     vec4 K = R(6 * i), A = R(6 * i + 1), B = R(6 * i + 2), Cf = R(6 * i + 3), E = R(6 * i + 4), G = R(6 * i + 5);
@@ -1760,7 +1676,22 @@ ${sphere ? glsl`  vec3 n = normalize(vP);
       float L = areaLevel(kind, K, A, B, w);
       vec2 gL = vec2(areaLevel(kind, K, A, B, w + dx), areaLevel(kind, K, A, B, w + dy)) - L;
       float sd = L / max(length(gL), 1e-30);                    // signed distance in device px, positive inside
-      float cov = clamp(sd + 0.5, 0.0, 1.0);
+${sphere ? '' : `      if (abs(sd) < 0.5 * max(uDpr, 0.55 * E.w) + uDpr + PRE_REACH) {
+        if (!nb) {
+          wxf = mapPoint(z + vec2(uInvScale.x, 0.0)); wxb = mapPoint(z - vec2(uInvScale.x, 0.0));
+          wyf = mapPoint(z + vec2(0.0, uInvScale.y)); wyb = mapPoint(z - vec2(0.0, uInvScale.y));
+          vec2 fx = wxf - w, bx = w - wxb, fy = wyf - w, by = w - wyb;
+          bend = cx_abs(fx - bx) > PRE_BEND * max(cx_abs(fx), cx_abs(bx)) || cx_abs(fy - by) > PRE_BEND * max(cx_abs(fy), cx_abs(by));
+          nb = true;
+        }
+        if (bend) {
+          float lxf = areaLevel(kind, K, A, B, wxf), lxb = areaLevel(kind, K, A, B, wxb);
+          float lyf = areaLevel(kind, K, A, B, wyf), lyb = areaLevel(kind, K, A, B, wyb);
+          float lo = min(min(min(L, lxf), min(lxb, lyf)), lyb), hi = max(max(max(L, lxf), max(lxb, lyf)), lyb);
+          if (abs(lo) < 1e37 && abs(hi) < 1e37 && (lo > 0.0 || hi < 0.0)) sd = L > 0.0 ? 1e30 : -1e30;
+        }
+      }
+`}      float cov = clamp(sd + 0.5, 0.0, 1.0);
       // the w-plane's grid, pulled back: lines of Re w and Im w every G.x, faded where they crowd
       vec2 gx = vec2(length(vec2(dx.x, dy.x)), length(vec2(dx.y, dy.y)));
       vec2 dg = abs(fract(w / G.x + 0.5) - 0.5) * G.x / max(gx, vec2(1e-30));

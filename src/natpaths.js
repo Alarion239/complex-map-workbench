@@ -386,10 +386,13 @@ const NatPaths = (() => {
   // a rational map given by numerator and denominator (kept for callers): ratPath
   const rationalNat = (P, Q, f) => ratPath(P, Q, f);
   const polyNat = (co, f) => ratPath(co, [C(1, 0)], f);
-  // the exponential's zoom path about 0 (exp′ 0 = 1) and the logarithm's, the reverse family
+  // the exponential's zoom path about 0 (exp′ 0 = 1) and the logarithm's, the reverse family. exp's is z itself below
+  // EXP_T0, as is its GLSL (Funcs.EXP_T0); its inverse ops (Inverse.homOps) keep the zoom's there, at t = 1e-20, the
+  // program of the glide's other frames. (e^{tz} - 1)/t as z (e^{tz} - 1)/(tz), with no cancellation at small t
+  const EXP_T0 = 1e-6;
   const expHom = (t) => {
-    if (t < 1e-6) return (z) => z;
-    return (z) => CX.add(CX.scale(CX.sub(CX.exp(CX.scale(z, t)), C(1, 0)), 1 / t), C(t, 0));
+    if (t < EXP_T0) return (z) => z;
+    return (z) => CX.add(CX.mul(z, CX.expm1Over(CX.scale(z, t))), C(t, 0));
   };
   const expHomTex = (v = 'z') => ({ tex: $t('the zoom homotopy $H_t(%{v})=(e^{t%{v}}-1)/t+t$ for $0<t\\le 1$, $H_0(%{v})=%{v}$', { v }) });
   const logHom = (th, k) => (t) => {
@@ -573,7 +576,7 @@ const NatPaths = (() => {
   function natData(b) { return b && b.natData ? b.natData : null; }
 
 
-  return { ASH1, SQ2, coshm, acoshm, mobHom, mobHomTex, linHom, memoAt, powHom, powaHom, twoPhaseNeg, setOnePhase, NEG_INV, expHom, expHomTex, logHom, logHomTex, joukAt, joukHom, ijoukHom, joukTex, vTex, expoTex, branchOr, ends, sc, ZOOM, ZOOM_TEX, natData, genericZoomNat, gzNear, GZ_NEAR, GZ_SUM, customNat, polyNat, ratPath, ratZoomAt, ratZoomData, rationalNat, monomialOf, zerosPolesNat };
+  return { ASH1, SQ2, coshm, acoshm, mobHom, mobHomTex, linHom, memoAt, powHom, powaHom, twoPhaseNeg, setOnePhase, NEG_INV, EXP_T0, expHom, expHomTex, logHom, logHomTex, joukAt, joukHom, ijoukHom, joukTex, vTex, expoTex, branchOr, ends, sc, ZOOM, ZOOM_TEX, natData, genericZoomNat, gzNear, GZ_NEAR, GZ_SUM, customNat, polyNat, ratPath, ratZoomAt, ratZoomData, rationalNat, monomialOf, zerosPolesNat };
 })();
 import { CX } from './cx.js';
 import { Expr } from './parse.js';

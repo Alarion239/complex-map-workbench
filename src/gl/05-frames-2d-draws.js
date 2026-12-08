@@ -46,7 +46,7 @@
         maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
         GLChain.setUniformVecs(Math.min(gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS), gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS)));
         pcExt = gl.getExtension('KHR_parallel_shader_compile');
-        rtOK = !!gl.getExtension('EXT_color_buffer_float'); halfOK = null;
+        rtOK = !!gl.getExtension('EXT_color_buffer_float'); halfOK = null; cmNow = [true, true, true, true];
         ok = true; lost = false;
         prestart(PRESTART_2D);
         if (api.onRestore) api.onRestore();
@@ -59,6 +59,7 @@
   // a new frame of pw x ph device px, cleared to clear (rgba 0-1; transparent by default). keep: it goes on with the
   // status of the frame before it (frameStatus), for a pane drawn in several frames: it reports what each waited for
   function begin(pw, ph, clear, keep) {
+    if (carryNow.size) { carryLast = carryNow; carryNow = new Set(); }
     distOf = null;   // (a band's kept walk is its own frame's: drawInverse's st.dist)
     if (canvas.width < pw || canvas.height < ph) {
       canvas.width = Math.max(canvas.width, Math.ceil(pw));
@@ -82,7 +83,7 @@
     gl.clearDepth(1);
     gl.depthMask(true);
     // (a frame writes every channel: a write mask ends with the frame it was set in)
-    if (!maskRGB || !maskA) { maskRGB = maskA = true; gl.colorMask(true, true, true, true); }
+    if (!maskRGB || !maskA) { maskRGB = maskA = true; colorMask(true, true, true, true); }
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     resetState();
   }
@@ -336,8 +337,13 @@
   // carryHeld: the Play gate is waiting (carryHold): its wait is not a rest, so the keep time does not run, and counts from
   // the moment the gate opens
   let CARRY_TMP_MS = 30000, carryTmpT = 0, carryHeld = false;
+  // the carried entries drawn by the frame being drawn (carryNow) and by the last frame that drew any (carryLast, begin
+  // takes them over); carryNeed: the bytes of carryLast's entries that tmpAll does not hold (the sweep or an edit freed
+  // them), which a carried frame drawn now makes again, at most one frame's
+  let carryNow = new Set(), carryLast = new Set();
+  const carryNeed = () => [...carryLast].reduce((n, e) => (tmpAll.has(e) ? n : n + e.bytes), 0);
   function freeStaleTmp(now, need = 0) {
-    const pressed = cacheBytes + need > CACHE_BYTES;
+    const pressed = cacheOver(need);
     for (const e of [...tmpAll]) {
       if (e.carry && !pressed ? !carryHeld && now - carryTmpT > CARRY_TMP_MS : now - e.t > 1000) freeTmp(e);
     }
@@ -550,11 +556,11 @@
       gl.activeTexture(gl.TEXTURE0 + KMIN_UNIT); gl.bindTexture(gl.TEXTURE_2D, T.dep[0]);
       gl.activeTexture(gl.TEXTURE0 + PEEL_UNIT); gl.bindTexture(gl.TEXTURE_2D, T.dep[1]);
       gl.activeTexture(gl.TEXTURE0 + KPOS_UNIT); gl.bindTexture(gl.TEXTURE_2D, null);
-      gl.colorMask(!!resOrd, !!resOrd, false, false);
+      colorMask(!!resOrd, !!resOrd, false, false);
       if (resOrd) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
       resOn = 1;
       return draw();
-    } finally { resOn = 0; gl.colorMask(maskRGB, maskRGB, maskRGB, maskA); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
+    } finally { resOn = 0; colorMask(maskRGB, maskRGB, maskRGB, maskA); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
   }
   // the program and targets of carryLayers at opacity alpha made ahead (the idle job), so the first layered frame of a glide
   // creates nothing
@@ -604,7 +610,7 @@
       if (done) { resOn = 2; resBind(T); }
     } else { resOrd = 0; resKeep = [0, 0]; }
     // (the layers hold alpha: the frame's write mask does not apply to them)
-    gl.colorMask(true, true, true, true);
+    colorMask(true, true, true, true);
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo);
     try {
       for (let j = 0; j < n && done; j++) {
@@ -618,7 +624,7 @@
         done = draw();
         if (q) { gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE); (nq || (nq = [])).push(q); }
       }
-    } finally { peelOn = 0; resOn = 0; gl.colorMask(maskRGB, maskRGB, maskRGB, maskA); }
+    } finally { peelOn = 0; resOn = 0; colorMask(maskRGB, maskRGB, maskRGB, maskA); }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (nq && !peelQ) peelQ = nq; else if (nq) nq.forEach((q) => gl.deleteQuery(q));
     if (!done) return false;
@@ -626,7 +632,7 @@
     use(Q);
     gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.activeTexture(gl.TEXTURE0 + PEEL_UNIT); gl.bindTexture(gl.TEXTURE_2D_ARRAY, T.col);
-    u1i(Q, 'uL', PEEL_UNIT); u1i(Q, 'uN', n); u1f(Q, 'uA', alpha); u1i(Q, 'uM', Math.min(n, m)); u1f(Q, 'uW', w);
+    u1i(Q, 'uL', PEEL_UNIT); u1i(Q, 'uN', n); u1f(Q, 'uA', alpha); u1i(Q, 'uM', Math.min(n, m)); u1f(Q, 'uSettle', w);
     gl.bindVertexArray(empty());
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
@@ -666,17 +672,20 @@
   }
   function prestartCarry(peel) { return prestartNames(carryNames(peel), [1]); }
   // the programs a frame of map draws its carried colour with at full quality (carryPrep's for a glide's meshes, under
-  // the sheet key): with the map cache (rtOK), its places' program (tfRegion), the cached program and, for a chain with
-  // a cut, the fill's (carryNames); without it, the plain program or, with a cut, the sheet program and its mask. On the
-  // globe (globe: {id}, plane s the colour plane), drawCarriedGlobe's. pk, cz: their variants as carryPrep names them
-  // (st.peel's, which write the sheet key; the Cauchy style's, whose masks are the others')
+  // the sheet key): with the map cache (rtOK), its places' program (tfRegion), the cached program and, for a cut the
+  // map's mode has (carryPrep's kinds: none at rest), the fill's (carryNames); without it, the plain program or, with a
+  // cut, the sheet program and its mask. On the globe (globe: {id}, plane s the colour plane), drawCarriedGlobe's. pk,
+  // cz: their variants as carryPrep names them (st.peel's, which write the sheet key; the Cauchy style's, whose masks
+  // are the others')
   function carryProgs(map, globe, pk = false, cz = false) {
     if (globe) return [globe.id ? 'carryGId' : 'carryG'];
     const m = map || {}, kinds = m.mode === 1 || m.mode === 3 ? carryKinds() : [];
     const cuts = kinds.some((c) => c && (c.clip || c.h === 'sheet')), clip = cuts && kinds.some((c) => c && c.clip) && clipIn(kinds, m);
-    if (rtOK && !isIdent(m)) return carryNames(pk, cz, m).concat(['tfRegion']);
-    const named = !cuts ? [noCutProg('regionK', false)] : clip ? ['regionKSclip'] : ['regionKS', 'regionKSm'];
-    return named.map((n) => (/m$/.test(n) ? (pk ? n.slice(0, -1) + 'Pm' : n) : (pk ? n + 'P' : n) + (cz ? 'Z' : '')));
+    const N = (n) => (/m$/.test(n) ? (pk ? n.slice(0, -1) + 'Pm' : n) : (pk ? n + 'P' : n) + (cz ? 'Z' : ''));
+    if (rtOK && !isIdent(m)) {
+      return (cuts ? carryNames(pk, cz, m) : [N(noCutProg('regionKC', false))]).concat(['tfRegion']);
+    }
+    return (!cuts ? [noCutProg('regionK', false)] : clip ? ['regionKSclip'] : ['regionKS', 'regionKSm']).map(N);
   }
   // the state of the programs a carried frame of map draws its meshes with (carryProgs; o: {peel, carry: the frame's carry
   // style, whose Cauchy data picks those variants, layers: carryLayers' own program too, got: an array that takes each
@@ -701,11 +710,11 @@
   // (carryProgs) is linked for this chain and map mode, not an earlier version's or the start's that program() stands
   // in with; 'error' when one cannot link; else 'pending'. Asking starts the programs not yet started, as a draw does,
   // and a frame that waits on them is drawn again when they land (as program() has it); a renderer that links at once
-  // has them linked here
-  function carryState(map, globe) {
+  // has them linked here. carry: the frame's carry style, whose Cauchy data picks those variants (carryPrep's)
+  function carryState(map, globe, carry = null) {
     if (!ok || lost || !cur.info) return 'error';
     let state = 'ready';
-    for (const name of carryProgs(map, globe)) {
+    for (const name of carryProgs(map, globe, false, carryCauchyOn(carry))) {
       if (!DEFS[name] || getProg(name, cur, true, map)) continue;
       const e = progs.get(progId(name, cur, map));
       if (e && e.state === 'error') return 'error';
@@ -715,8 +724,8 @@
     }
     return state;
   }
-  // whether a carried program of the Cauchy style (CARRY_CAUCHY: the meshes' and the pre-mapped mesh's, both map modes, started
-  // as the style is chosen) is still linking for the current chain: a glide waits on its first plane for them (svLinkHold),
+  // whether a carried program of the Cauchy style (CARRY_CAUCHY: the meshes', both map modes, and the pre-mapped mesh's, map mode
+  // 0, started as the style is chosen) is still linking for the current chain: a glide waits on its first plane for them (svLinkHold),
   // as for its inverse program, since no other program draws the Cauchy integral past z
   function carryCauchyLinking() {
     if (!ok || lost || sideMode || !cur.info) return false;
@@ -758,6 +767,7 @@
     let e = cache ? cached(res, true, L, st.map, null) : null;
     if (e === PENDING) e = null;
     if (e) { e.carry = true; carryTmpT = performance.now(); }
+    if (e) carryNow.add(e);
     let P = e ? program(N(noCutProg('regionKC', cuts)), st.map) : null;
     // (the fill's places from its point pass, fillPoints: the chain once per point of a torn sub-triangle. The fill never
     // evaluates them itself, so its frames are the point pass's whatever the compiler does with either program; while
@@ -828,9 +838,9 @@
       if (!clip && !(mask && k && !carryProbe.noMask)) { if (pass === 0) { set(sheet); scissored(st.scissors, drawAll); } return; }
       if (clip) { passOf(sheet, pass); scissored(st.scissors, drawAll); return; }
       passOf(mask, pass);
-      gl.colorMask(false, false, false, false);
+      colorMask(false, false, false, false);
       scissored(st.scissors, drawAll);
-      gl.colorMask(maskRGB, maskRGB, maskRGB, maskA);
+      colorMask(maskRGB, maskRGB, maskRGB, maskA);
       passOf(sheet, pass);
       gl.depthFunc(gl.EQUAL);
       scissored(st.scissors, drawAll);
@@ -849,12 +859,16 @@
     return true;
   }
   // the sheet key's uniforms (PRE_KEY_DECL) of program Q: k {win, R, rs, sing, per}, or null (uKeyOn 0); own, the
-  // draw's share of the plane in the layers (uKBandOwn.y, its window the key's): {r, side} (side 1 the whole plane's mesh, -1
-  // the ring's), or null
+  // draw's share of the plane in the layers (uKBandOwn.y, its window the key's): {r, side, inset, disc} (side 1 the whole
+  // plane's mesh, -1 the ring's; inset [x, y], the share box's inset from the key's window, none: 0; disc {i, r}, the disc
+  // about the key's point i left out of the whole plane's share, none: null), or null. A disc about a point past the
+  // key's first KEY_SING_N, which the program does not hold, is no share at all
+  const KEY_SING_N = 4;
   function keyUniforms(Q, k, own = null) {
     u1i(Q, 'uKeyOn', k ? 1 : 0);
     u1i(Q, 'uPeelOn', k && peelOn ? (peelOn > 1 ? 1 : 2) : 0); u1i(Q, 'uPeelD', PEEL_UNIT);
-    const o = k && (peelOn || peelRes) && own ? own : null;
+    const sing = k ? (k.sing || []).slice(0, KEY_SING_N) : [], disc = own && own.disc;
+    const o = k && (peelOn || peelRes) && own && (!disc || disc.i < sing.length) ? own : null;
     // (uKBandOwn: the key's band, the draw's share, and a glide's keep band and orbit tolerance (resKeep), one vector,
     // as the chain's uniform slots are counted)
     u4f(Q, 'uKBandOwn', resBand, o ? o.side * o.r : 0, resKeep[0], resKeep[1]);
@@ -862,12 +876,12 @@
     u2i(Q, 'uKRes', k ? resOn : 0, k && resOn === 2 ? resOrd : 0); u1i(Q, 'uKMin', KMIN_UNIT);
     u1i(Q, 'uKPos', KPOS_UNIT);
     if (!k) return;
-    const w = k.win, sing = (k.sing || []).slice(0, 4), sv = new Float32Array(12);
+    const w = k.win, sv = new Float32Array(3 * KEY_SING_N), inset = o && o.inset || [0, 0];
     sing.forEach((p, i) => { sv[3 * i] = p.re; sv[3 * i + 1] = p.im; sv[3 * i + 2] = p.w === undefined ? 1 : p.w; });
-    u4f(Q, 'uKWin', w.x0, w.y0, w.x1, w.y1); u2f(Q, 'uKR', k.R, k.rs);
+    u4f(Q, 'uKWin', w.x0, w.y0, w.x1, w.y1); u4f(Q, 'uKR', k.R, k.rs, inset[0], inset[1]);
     if (Q.loc.uKSing) gl.uniform3fv(Q.loc.uKSing, sv);
     u1i(Q, 'uKSingN', sing.length);
-    u2f(Q, 'uKSingT', k.per ? k.per.re : 0, k.per ? k.per.im : 0);
+    u4f(Q, 'uKSingT', k.per ? k.per.re : 0, k.per ? k.per.im : 0, o && disc ? disc.i : 0, o && disc ? disc.r : 0);
   }
   // a carried-colour draw under the sheet key k (none: the draw order). depth: 'only' (default) a depth of its own;
   // 'first', 'mid', 'last' draws sharing one depth, so the key orders the points of all of them: the first clears it,
@@ -921,7 +935,7 @@
   }
   // st: {map, view, dpr, M, width (device px), color, alpha, casing:{color, alpha, width}, fade, cacheKey, sphere,
   //      floor, sync, dash:[on, off] (CSS px, 2D only; the casing stays solid), arc:{key, data}, cpu}
-  // cpu (2D and the globe, not the floor): () => the map's CPU twin, which evaluates the stand-in while the chain's
+  // cpu (2D, the globe and the Landscape's floor): () => the map's CPU twin, which evaluates the stand-in while the chain's
   // first version links (stand)
   // arc.data: per segment (in createLines order) the arc length of the mapped curve at the segment start and the
   // segment's length, in plane units (the dash phase follows the curve across pieces and segments).
@@ -936,7 +950,7 @@
       if (pend) e = null;
       const nameOf = () => (flo ? (ident ? 'lineF' : e ? 'lineFC' : 'lineFM') : sph ? (e ? 'lineSC' : 'lineS') : (ident ? 'line0' : e ? 'lineC' : 'line'));
       let P = pend ? readyProg(nameOf(), st.map, 'tfLine') : program(nameOf(), st.map);
-      if (!P && !ident && !e && (e = stand(res, false, M, st.map, pend ? 'tfLine' : nameOf(), flo ? null : st.cpu))) P = program(nameOf(), st.map);
+      if (!P && !ident && !e && (e = stand(res, false, M, st.map, pend ? 'tfLine' : nameOf(), st.cpu))) P = program(nameOf(), st.map);
       if (!P) return;
       use(P, st.map);
       if (e) bindCache(P, e);
@@ -1177,18 +1191,18 @@
   // dstAlpha or keepInAlpha), its colour alone (drawn over that mask), or all of them again
   function writeMask(rgb, a) {
     const was = [maskRGB, maskA];
-    if (ok) { maskRGB = !!rgb; maskA = !!a; gl.colorMask(maskRGB, maskRGB, maskRGB, maskA); }
+    if (ok) { maskRGB = !!rgb; maskA = !!a; colorMask(maskRGB, maskRGB, maskRGB, maskA); }
     return was;
   }
   function alphaOnly(on) { writeMask(!on, true); }
   // the frame's colour set to rgb (0-1), its alpha as it is: the paper under a colour layer drawn over a mask
   function clearRGB(rgb) {
     if (!ok) return;
-    gl.colorMask(true, true, true, false);
+    colorMask(true, true, true, false);
     gl.clearColor(rgb[0], rgb[1], rgb[2], 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.clearColor(0, 0, 0, 0);
-    gl.colorMask(maskRGB, maskRGB, maskRGB, maskA);
+    colorMask(maskRGB, maskRGB, maskRGB, maskA);
   }
   // the frame's colour kept only where its alpha is: each pixel's colour times its alpha, the alpha as it is (a mask
   // the regions wrote before the colour was drawn over it). False while its program links (probe: only ask)

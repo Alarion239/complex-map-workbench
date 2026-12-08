@@ -1222,6 +1222,24 @@ section('singularAfter (ζ after an injective plan)');
       check(`homOps ${type} ${params.expr || ''} at t = ${t}: its ops compose to H_t`, h.ok && e < 1e-12, h.ok ? e : h.reason);
     }
   }
+  // exp under its cutoff: its homotopy is z itself below Funcs.EXP_T0 (as its GLSL, which takes the same name), and
+  // its ops are still the zoom's three, of the kinds a glide's other frames have (t = 0.25), so every glide frame draws
+  // with one program; composed, they differ from z by under 1e-12 (1 + |z|)
+  {
+    const b = Funcs.build(St('exp', {})), T0 = Funcs.EXP_T0, kinds = (h) => (h.ok ? h.ops.map((o) => o.kind).join() : h.reason);
+    const mid = kinds(Inverse.homOps(b, 0.25)), rows = [];
+    for (const t of [1e-16, T0 * 0.99]) {
+      const h = Inverse.homOps(b, t);
+      let e = 0;
+      for (const z of [C(0.3, 0.2), C(-7, 5), C(40, -30)]) {
+        let w = z;
+        for (const o of h.ok ? h.ops : []) w = o.fwd(w);
+        e = Math.max(e, CX.abs(CX.sub(w, z)) / (1 + CX.abs(z)), CX.abs(CX.sub(b.hom(t)(z), z)));
+      }
+      rows.push({ t, kinds: kinds(h), e });
+    }
+    check(`homOps exp under EXP_T0 (${T0}): H_t is z, its ops the zoom's three as at t = 0.25 (${mid}), within 1e-12 of z`, rows.every((r) => r.kinds === mid && r.e < 1e-12), rows);
+  }
   // root, powa, log, z^n for n < 0 (#1491: its power path, then the Möbius path to 1/w after z^|n|) and the zooms about
   // a point other than 0 (cos, arccos, cosh, arcosh, and cos(z) as a formula): exact ops (no Newton), and every z of a
   // cut plane's sheet is among its w's preimages by them
@@ -1675,6 +1693,10 @@ section('sheet key weights');
   // keyClasses keeps one point of each class modulo the period, with the class's largest weight
   const per = C(0, TAU), kc = Inverse.keyClasses([Object.assign(C(0.5, 1), { w: 0.2 }), Object.assign(C(0.5, 1 + TAU), { w: 0.7 })], per);
   check("keyClasses: one point of the class, the first's place, the class's largest weight", kc.length === 1 && kc[0].re === 0.5 && kc[0].im === 1 && kc[0].w === 0.7, ps(kc));
+  // without a period, points within KEY_SAME (1 + |p|) of each other are one (a multiple point's Newton spread), the
+  // class's largest weight; points farther apart stay apart
+  const ks = Inverse.keyClasses([Object.assign(C(0, 0), { w: 0.4 }), Object.assign(C(5e-7, 0), { w: 0.9 }), C(0, 3e-6)], null);
+  check('keyClasses: no period, two points 5e-7 apart one, the first\'s place, the larger weight; one 3e-6 away apart', ks.length === 2 && ks[0].re === 0 && ks[0].im === 0 && ks[0].w === 0.9 && ks[1].im === 3e-6, ps(ks));
   // the span (1, 4] of [J, 1.2 z, Cayley, z³] at a small time t: weighted, its key is plane 1's at rest within a hair away
   // from 0; unweighted, Cayley's pole pulled back beside 0 doubles the penalty there (#1742's downward glide)
   const steps = [St('joukowski'), St('mul', { c: '1.2' }), St('mobius', { a: '1', b: '-i', c: '1', d: 'i' }), St('pown', { n: 3 })], built = steps.map(Funcs.build);

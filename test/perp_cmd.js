@@ -428,7 +428,7 @@ await section('A', async () => {
 });
 
 await section('B', async () => {
-  // reload: bitwise; a link in a fresh namespace; the v16.2 page on the same link
+  // reload: bitwise; a link in a fresh namespace; an older page on the same link
   await view(1440, 900, false, false);
   await load(NS + 'b', SF); await quiet();
   const snap = (st) => st.list.map((s) => JSON.stringify([s.id, s.kind, s.def, s.c, s.r, s.a, s.b, s.p, s.complement]));
@@ -451,8 +451,8 @@ await section('B', async () => {
     const old = await ev(`__cmwCI({shapes:true}).list.find((s) => s.id === 'fk')`);
     info.v162 = { old, linkToasts: await toasts() };
     ok('B the v16.2 page opens the link: K is the cached circle (no definition)', old && !old.def && old.kind === 'circle' && Math.abs(old.r - byId(st, 'fk').r) < 1e-12 && Math.abs(old.c[1] - byId(st, 'fk').c[1]) < 1e-12, info.v162);
-    // the same state saved by v16.3, opened by v16.2 from storage: validate frees K (one loadFreed), its circle kept.
-    // (v16.2 records the event but shows no toast at startup: Construct.on runs before the app's adapter exists)
+    // the same state saved by a newer page, opened by the older one from storage: validate frees K (one loadFreed), its circle kept.
+    // (the older page records the event but shows no toast at startup: Construct.on runs before the app's adapter exists)
     await nav(`${U}?ns=${NS}b`);
     const saved = await ev(`localStorage.getItem(__qa.key())`);
     await ev(`localStorage.setItem('complex-map-workbench-v1:${NS}old2', localStorage.getItem(__qa.key())); 1`);
@@ -474,9 +474,9 @@ await section('C', async () => {
   info.ruTile = await ev(`(() => { const b = document.querySelector('#constructTools .tool[data-tool="perp"]'), s = b.querySelector('span'); const lh = parseFloat(getComputedStyle(s).lineHeight); return { label: s.textContent.replace(/\\u00ad/g, '-'), w: s.clientWidth, sw: s.scrollWidth, h: s.getBoundingClientRect().height, lh, tip: b.dataset.tip, bottom: s.getBoundingClientRect().bottom - b.getBoundingClientRect().bottom }; })()`);
   ok('C RU tile «Ортого­нальная» fits on two lines at most', info.ruTile.label === 'Ортого-нальная' && info.ruTile.sw <= info.ruTile.w + 1 && info.ruTile.h <= 2 * info.ruTile.lh + 1 && info.ruTile.bottom <= 0 && info.ruTile.tip === 'Ортогональная окружность  W', info.ruTile);
   await tool('perp');
-  // (at 1440 the chip with «Esc — отмена» took two lines in X's 427 px; it now keeps one line without it.
-  // with v16.4's Whole | Inside icons the text without «Esc — отмена» does not fit one line either, so the rule
-  // keeps the whole text on two lines, not cut, as v16.4 showed it)
+  // (at 1440 the chip with «Esc — отмена» takes two lines in X's 427 px; it keeps one line without it.
+  // with the Whole | Inside icons the text without «Esc — отмена» does not fit one line either, so the rule
+  // keeps the whole text on two lines, not cut)
   const ruChip = await chipLabel(await ev(`(() => { const t = document.querySelector('#draftChipL .cm-t');
     if (!t) return null;
     const r = document.createRange();
@@ -624,7 +624,7 @@ await section('D', async () => {
   await touch(more2[0], more2[1]); await quiet();
   await ev(`Phone.tab('construct')`); await quiet();
   info.phTileRu = await ev(`(() => { const t = document.querySelector('.ph-tiles .ph-tile[data-tool="perp"]'); const s = t && (t.querySelector('.ph-tl') || t.querySelector('span')); if (!s) return null; const lh = parseFloat(getComputedStyle(s).lineHeight) || 12; return { text: s.textContent.replace(/\\u00ad/g, '-'), sw: s.scrollWidth, w: s.clientWidth, h: s.getBoundingClientRect().height, lh }; })()`);
-  // (v16.5 UX93: a phone tile shows a whole short form on one line, never a hyphenated word)
+  // (a phone tile shows a whole short form on one line, never a hyphenated word)
   ok('D phone RU: the tile reads «Ортогон.», whole, on one line', info.phTileRu && info.phTileRu.text === 'Ортогон.' && info.phTileRu.sw <= info.phTileRu.w + 1 && info.phTileRu.h <= info.phTileRu.lh + 1, info.phTileRu);
   await shot('perp-p390-more-ru');
   await view(390, 844, true, true); await quiet();
@@ -1021,7 +1021,7 @@ await section('I', async () => {
     const caps = (svg.match(/stroke-linecap="[a-z]+"/g) || []).slice(0, 8);
     return { has: !!svg, len: svg.length, caps, keys: f ? Object.keys(f).slice(0, 20) : null };
     })()`);
-  // ---- I6 links: reload bitwise; the v16.3 page (whole circles); the v16.2 page (plain arcs)
+  // ---- I6 links: reload bitwise; an older page that saves whole circles; an older one that saves plain arcs
   const snapS = (s2) => s2.list.map((s) => JSON.stringify([s.id, s.kind, s.def, s.c, s.r, s.a, s.b, s.m, s.p]));
   st = await ST();
   const bef = snapS(st), fb = JSON.stringify((await FORMS()).k);
@@ -1058,7 +1058,7 @@ await section('I', async () => {
   await rowMenuOf(KR[0].id);
   info.ruMenu = await menuItems();
   await key('Escape');
-  // (v16.5 fix rail-4: C, the shown unit circle made a shape, is «единичная окружность» in the row, no number)
+  // (C, the shown unit circle made a shape, is «единичная окружность» in the row, no number)
   ok('I7 Russian: the chip (Целиком | Внутри), the row, the Inspector control and the ⋯ items', JSON.stringify(info.ruChip.map((x) => x[0])) === '["Целиком","Внутри","Снаружи","Между"]' && /^гиперболическая прямая внутри кривой: единичная окружность; через z₀ и z₁$/.test(info.ruRow || '') && info.ruInsp && JSON.stringify(info.ruInsp.labels) === '["Целиком","Внутри","Снаружи","Между"]' && info.ruInsp.right <= info.ruInsp.pr + 0.5 && info.ruMenu.includes('Другая сторона') && info.ruMenu.includes('Окружность целиком'), { chip: info.ruChip, row: info.ruRow, insp: info.ruInsp, menu: info.ruMenu });
   await shot('seg-d1440-light-ru');
   await view(1440, 900, true, false); await quiet();
