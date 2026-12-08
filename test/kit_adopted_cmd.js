@@ -1,8 +1,7 @@
 // A chain that __cmwExample loads is adopted at the left pane's next render, which gives the steps view the chain's own view
 // (__cmwSteps().adopted turns true). H.adopted (test/cdp_kit/cdpd.js) waits for that, so a suite that reads the adopted state does not
-// read the page before it. (What the page does with a choice made before the adoption is steps_choice_held's; it keeps it since
-// #2892 and #2919, so a scope set after the example no longer tells a kit that waits from one that does not.) This suite checks the
-// kit's promise:
+// read the page before it. (The page keeps a choice made before the adoption, which steps_choice_held covers, so a scope set after
+// the example does not tell a kit that waits from one that does not.) This suite checks the kit's promise:
 //   - the page's animation frames are held back LATE_MS, longer than any delay a slow runner makes between two calls, so that the
 //     render comes after the suite's next calls: the chain is not yet adopted just after __cmwExample (the premise, a row of its own);
 //   - it is adopted the moment adopted() returns (red when adopted() returns without waiting).
