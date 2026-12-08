@@ -483,9 +483,11 @@
   function reptTip(prog) {
     return prog && prog.total ? $tn('Drawing the exact picture… ({k}\u00a0of\u00a0{n} tile)', 'Drawing the exact picture… ({k}\u00a0of\u00a0{n} tiles)', prog.total, { k: prog.done, n: prog.total }) : $t('Drawing the exact picture…');
   }
+  // whether a background job of the panes runs: the tiling's fix-ups, the lines, the SphereMesh jobs (what the LEDs show)
+  const jobsBusy = () => !!(fixJob.running || lineJob.running || sm.running);
   function updateLeds() {
     const errStep = S.steps.findIndex((st, i) => st.on !== false && built[i] && built[i].error);
-    const busy = fixJob.running || !!lineJob.running || sm.running;
+    const busy = jobsBusy();
     // a pane whose last frame left a REPT draw drawing its tiles (paneGl's rept): its LED busy and its plot aria-busy
     // until the frame that draws the final picture
     const rept = (r) => (paneGl[r] && paneGl[r].rept ? paneGl[r] : null);
