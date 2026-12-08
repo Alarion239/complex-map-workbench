@@ -1,0 +1,98 @@
+{
+ "meta": {
+  "dpr": 2,
+  "surf": "land",
+  "setup": "(GLR._lw = { idx: false }, 1)",
+  "chrome": "Chrome/158.0.8127.108"
+ },
+ "land": {
+  "frames": 218,
+  "rows": [
+   {
+    "call": "drawLandscape",
+    "ms": 9,
+    "calls": 1
+   },
+   {
+    "call": "begin",
+    "ms": 2,
+    "calls": 1
+   },
+   {
+    "call": "blit",
+    "ms": 0.8,
+    "calls": 1
+   },
+   {
+    "call": "landGeom",
+    "ms": 0.2,
+    "calls": 1
+   },
+   {
+    "call": "fitDist",
+    "ms": 0,
+    "calls": 1
+   },
+   {
+    "call": "bareMs",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "reptPendingTake",
+    "ms": 0,
+    "calls": 1
+   },
+   {
+    "call": "onReady",
+    "ms": 0,
+    "calls": 0.1
+   },
+   {
+    "call": "warmBarStep",
+    "ms": 0,
+    "calls": 0.1
+   },
+   {
+    "call": "packShapes",
+    "ms": 0,
+    "calls": 0.1
+   },
+   {
+    "call": "sheetInfo",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartModes",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartNames",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestart",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartCarry",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "slowLinks",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "inverseWarmup",
+    "ms": 0,
+    "calls": 0
+   }
+  ]
+ }
+}

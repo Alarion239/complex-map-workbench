@@ -1,0 +1,176 @@
+{
+ "meta": {
+  "dpr": 2,
+  "surf": "land",
+  "setup": "(GLR._lw = { idx: true }, 1)",
+  "draws": true,
+  "vsOnly": true,
+  "chrome": "Chrome/158.0.8127.108"
+ },
+ "land": {
+  "frames": 56,
+  "rows": [
+   {
+    "call": "drawLandscape",
+    "ms": 59.4,
+    "calls": 1.1
+   },
+   {
+    "call": "begin",
+    "ms": 2.2,
+    "calls": 1.1
+   },
+   {
+    "call": "blit",
+    "ms": 0.8,
+    "calls": 1.1
+   },
+   {
+    "call": "landGeom",
+    "ms": 0.3,
+    "calls": 1.1
+   },
+   {
+    "call": "fitDist",
+    "ms": 0.1,
+    "calls": 1.1
+   },
+   {
+    "call": "onReady",
+    "ms": 0.1,
+    "calls": 0.3
+   },
+   {
+    "call": "warmBarStep",
+    "ms": 0.1,
+    "calls": 0.3
+   },
+   {
+    "call": "reptPendingTake",
+    "ms": 0,
+    "calls": 1.1
+   },
+   {
+    "call": "packShapes",
+    "ms": 0,
+    "calls": 0.4
+   },
+   {
+    "call": "sheetInfo",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "bareMs",
+    "ms": 0,
+    "calls": 0.1
+   },
+   {
+    "call": "prestartModes",
+    "ms": 0,
+    "calls": 0.1
+   },
+   {
+    "call": "prestartNames",
+    "ms": 0,
+    "calls": 0.1
+   },
+   {
+    "call": "prestart",
+    "ms": 0,
+    "calls": 0.1
+   },
+   {
+    "call": "prestartCarry",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "slowLinks",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "inverseWarmup",
+    "ms": 0,
+    "calls": 0
+   }
+  ],
+  "draws": [
+   {
+    "draw": "drawLandscape > TF[vs 4k] runTF<carryHeights<drawLandscape<render3D",
+    "ms": 8.6,
+    "vsMs": 0,
+    "calls": 6.21,
+    "verts": 128590
+   },
+   {
+    "draw": "drawLandscape > TF[vs 24k] runTF<carryHeights<drawLandscape<render3D",
+    "ms": 8.4,
+    "vsMs": 0,
+    "calls": 6.21,
+    "verts": 128590
+   },
+   {
+    "draw": "drawLandscape > drawPatch<marked<stencilPatches<patched",
+    "ms": 4.8,
+    "vsMs": 4.4,
+    "calls": 3.32,
+    "verts": 179855
+   },
+   {
+    "draw": "drawLandscape > pass<drawLines<drawLandscape<render3D",
+    "ms": 4.6,
+    "vsMs": 3,
+    "calls": 1.93,
+    "verts": 162741
+   },
+   {
+    "draw": "drawLandscape > drawPatch<drawFarRings<stencilPatches<patched",
+    "ms": 3.2,
+    "vsMs": 2.8,
+    "calls": 2.21,
+    "verts": 173184
+   },
+   {
+    "draw": "drawLandscape > carryCells<marked<stencilPatches<patched",
+    "ms": 3,
+    "vsMs": 1.4,
+    "calls": 0.96,
+    "verts": 376216
+   },
+   {
+    "draw": "drawLandscape > floorPass<drawLandscape<render3D<svLandMoving",
+    "ms": 1.5,
+    "vsMs": 1.2,
+    "calls": 0.96,
+    "verts": 6
+   },
+   {
+    "draw": "drawLandscape > draw<drawMarks<drawLandscape<render3D",
+    "ms": 1.2,
+    "vsMs": 1.2,
+    "calls": 0.96,
+    "verts": 23
+   },
+   {
+    "draw": "drawLandscape > drawPatch<marked<drawFarRings<stencilPatches",
+    "ms": 1,
+    "vsMs": 0.5,
+    "calls": 0.34,
+    "verts": 93099
+   },
+   {
+    "draw": "drawLandscape > fbo runRT<tfEntry<cached<drawLines",
+    "ms": 0.1,
+    "vsMs": 0.2,
+    "calls": 1.93,
+    "verts": 61028
+   }
+  ],
+  "perFrame": {
+   "draws": 19,
+   "verts": 1124788
+  }
+ }
+}

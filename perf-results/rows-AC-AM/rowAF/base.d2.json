@@ -1,0 +1,46 @@
+{
+ "file": "zz_3124_settle_cmd.js",
+ "ms": 23236,
+ "out": {
+  "pass": true,
+  "fails": [],
+  "info": {
+   "first": 66,
+   "done": 307,
+   "reps": [
+    {
+     "first": 180,
+     "done": 276
+    },
+    {
+     "first": 66,
+     "done": 348
+    },
+    {
+     "first": 65,
+     "done": 365
+    },
+    {
+     "first": 68,
+     "done": 309
+    },
+    {
+     "first": 66,
+     "done": 304
+    },
+    {
+     "first": 67,
+     "done": 305
+    },
+    {
+     "first": 66,
+     "done": 284
+    },
+    {
+     "first": 66,
+     "done": 350
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,268 @@
++ rowAI
++ cd /Users/alarion239/Desktop/complex-map-workbench
++ for r in 1 2 3
++ for w in g-aib g-aip
++ for z in 1 0.25 4
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 1 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aib
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 1 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aib-x1-d2-r1 --out ../rowAI.g-aib.r1.x1.d2.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+g-aib-x1-d2-r1 pull: WAIT first 19.2 med 40.2 max 76.7 | motion 1783.4 ms, shown int 16.7/33.4 max 283.3 || fr 526 | int 16.7/33.4 | cpu 2/5.3 gpu 10.6/24.4 | gl/frame draw 13.5 uni 123.2 buf 0+0 0KB tex 0.2+0 0KB rp 1 err 0 fbs 0 fb 10.7 prog 10.7 wait 0
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 1 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aib
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 1 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aib-x1-d1-r1 --out ../rowAI.g-aib.r1.x1.d1.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+g-aib-x1-d1-r1 pull: WAIT first 17.1 med 24.5 max 31.2 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 2.1/4.6 gpu 9.2/12.3 | gl/frame draw 14 uni 147.2 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 10.1 prog 11 wait 0
++ for z in 1 0.25 4
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 0.25 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aib
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 0.25 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aib-x0.25-d2-r1 --out ../rowAI.g-aib.r1.x0.25.d2.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+g-aib-x0.25-d2-r1 pull: WAIT first 141.5 med 39.2 max 129.7 | motion 1799.9 ms, shown int 16.7/33.3 max 33.4 || fr 590 | int 16.7/33.3 | cpu 1.6/4.4 gpu 10.5/18.5 | gl/frame draw 13.8 uni 122.5 buf 0+0 0KB tex 0.2+0 0KB rp 1 err 0 fbs 0 fb 10.9 prog 10.9 wait 0
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 0.25 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aib
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 0.25 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aib-x0.25-d1-r1 --out ../rowAI.g-aib.r1.x0.25.d1.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+g-aib-x0.25-d1-r1 pull: WAIT first 16.9 med 28.2 max 33.2 | motion 1783.3 ms, shown int 16.7/16.7 max 16.8 || fr 655 | int 16.7/16.7 | cpu 2.2/4.3 gpu 7.4/11.1 | gl/frame draw 14.9 uni 148.6 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 13 prog 12 wait 0
++ for z in 1 0.25 4
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 4 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aib
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 4 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aib-x4-d2-r1 --out ../rowAI.g-aib.r1.x4.d2.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+g-aib-x4-d2-r1 pull: WAIT first 129.6 med 31.3 max 45.7 | motion 1783.3 ms, shown int 16.7/16.8 max 33.4 || fr 630 | int 16.7/16.8 | cpu 1.5/4.3 gpu 12.8/16.2 | gl/frame draw 10.1 uni 107.1 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 8.5 prog 8.4 wait 0
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 4 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aib
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 4 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aib-x4-d1-r1 --out ../rowAI.g-aib.r1.x4.d1.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+g-aib-x4-d1-r1 pull: WAIT first 94.6 med 27.4 max 30.5 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 2.2/4.4 gpu 7.7/11 | gl/frame draw 10 uni 130.7 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 7.5 prog 8.4 wait 0
++ for w in g-aib g-aip
++ for z in 1 0.25 4
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 1 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aip
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 1 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aip-x1-d2-r1 --out ../rowAI.g-aip.r1.x1.d2.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+g-aip-x1-d2-r1 pull: WAIT first 108.1 med 39.5 max 57.8 | motion 1799.9 ms, shown int 16.7/16.8 max 33.4 || fr 629 | int 16.7/16.8 | cpu 2.1/4.9 gpu 8.8/16.1 | gl/frame draw 15.9 uni 176.9 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 15 prog 12.9 wait 0
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 1 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aip
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 1 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aip-x1-d1-r1 --out ../rowAI.g-aip.r1.x1.d1.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+g-aip-x1-d1-r1 pull: WAIT first 85.8 med 29.9 max 41.3 | motion 1799.9 ms, shown int 16.7/16.8 max 16.8 || fr 653 | int 16.7/16.8 | cpu 2.1/4.2 gpu 8/11.4 | gl/frame draw 14 uni 147.5 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 10.1 prog 11 wait 0
++ for z in 1 0.25 4
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 0.25 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aip
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 0.25 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aip-x0.25-d2-r1 --out ../rowAI.g-aip.r1.x0.25.d2.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+g-aip-x0.25-d2-r1 pull: WAIT first 128 med 28.2 max 40.5 | motion 1799.9 ms, shown int 16.7/16.8 max 33.4 || fr 640 | int 16.7/16.8 | cpu 2/4.2 gpu 9.2/15.5 | gl/frame draw 15.9 uni 176.1 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 15 prog 12.9 wait 0
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 0.25 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aip
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 0.25 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aip-x0.25-d1-r1 --out ../rowAI.g-aip.r1.x0.25.d1.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+g-aip-x0.25-d1-r1 pull: WAIT first 22.4 med 28 max 33.1 | motion 1783.3 ms, shown int 16.7/16.8 max 16.8 || fr 655 | int 16.7/16.8 | cpu 2.1/4.1 gpu 7.8/11.2 | gl/frame draw 14.9 uni 148.7 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 13.1 prog 12 wait 0
++ for z in 1 0.25 4
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 4 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aip
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 4 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aip-x4-d2-r1 --out ../rowAI.g-aip.r1.x4.d2.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+g-aip-x4-d2-r1 pull: WAIT first 17.4 med 29.3 max 43.3 | motion 1799.9 ms, shown int 16.7/16.8 max 33.4 || fr 635 | int 16.7/16.8 | cpu 1.2/3.8 gpu 13.7/17.4 | gl/frame draw 10 uni 130.4 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 7.5 prog 8.4 wait 0
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 4 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aip
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 4 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aip-x4-d1-r1 --out ../rowAI.g-aip.r1.x4.d1.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+g-aip-x4-d1-r1 pull: WAIT first 111 med 26.7 max 31.1 | motion 1800 ms, shown int 16.7/16.8 max 16.8 || fr 654 | int 16.7/16.8 | cpu 2.2/4.9 gpu 8.8/12.2 | gl/frame draw 10 uni 130.4 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 7.5 prog 8.3 wait 0
++ for r in 1 2 3
++ for w in g-aib g-aip
++ for z in 1 0.25 4
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 1 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aib
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 1 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aib-x1-d2-r2 --out ../rowAI.g-aib.r2.x1.d2.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+g-aib-x1-d2-r2 pull: WAIT first 19.8 med 37.1 max 46.2 | motion 1799.9 ms, shown int 16.7/33.4 max 50 || fr 551 | int 16.7/33.4 | cpu 1.6/4.7 gpu 10.4/23.6 | gl/frame draw 13.6 uni 122.6 buf 0+0 0KB tex 0.2+0 0KB rp 1 err 0 fbs 0 fb 10.7 prog 10.8 wait 0
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 1 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aib
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 1 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aib-x1-d1-r2 --out ../rowAI.g-aib.r2.x1.d1.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+g-aib-x1-d1-r2 pull: WAIT first 93.1 med 27.4 max 29.9 | motion 1799.9 ms, shown int 16.7/16.8 max 16.8 || fr 654 | int 16.7/16.8 | cpu 2.1/4.2 gpu 8/10.8 | gl/frame draw 14 uni 147.1 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 10.1 prog 11 wait 0
++ for z in 1 0.25 4
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 0.25 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aib
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 0.25 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aib-x0.25-d2-r2 --out ../rowAI.g-aib.r2.x0.25.d2.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+g-aib-x0.25-d2-r2 pull: WAIT first 20 med 39.7 max 48 | motion 1783.3 ms, shown int 16.7/33.3 max 33.4 || fr 593 | int 16.7/33.3 | cpu 1.6/4.6 gpu 10.4/18.5 | gl/frame draw 13.8 uni 122.6 buf 0+0 0KB tex 0.2+0 0KB rp 1 err 0 fbs 0 fb 10.9 prog 10.9 wait 0
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 0.25 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aib
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 0.25 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aib-x0.25-d1-r2 --out ../rowAI.g-aib.r2.x0.25.d1.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+g-aib-x0.25-d1-r2 pull: WAIT first 21.7 med 23.8 max 24.6 | motion 1799.9 ms, shown int 16.7/16.8 max 16.8 || fr 654 | int 16.7/16.8 | cpu 2.1/4.7 gpu 7.7/11.2 | gl/frame draw 14.9 uni 148.8 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 13.1 prog 12 wait 0
++ for z in 1 0.25 4
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 4 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aib
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 4 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aib-x4-d2-r2 --out ../rowAI.g-aib.r2.x4.d2.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+g-aib-x4-d2-r2 pull: WAIT first 18.7 med 40.7 max 43.8 | motion 1783.3 ms, shown int 16.7/16.8 max 33.4 || fr 630 | int 16.7/16.8 | cpu 1.2/4 gpu 13.8/18 | gl/frame draw 10.1 uni 130.6 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 7.5 prog 8.4 wait 0
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 4 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aib
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 4 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aib-x4-d1-r2 --out ../rowAI.g-aib.r2.x4.d1.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+g-aib-x4-d1-r2 pull: WAIT first 114.9 med 23.3 max 26.3 | motion 1799.9 ms, shown int 16.7/16.8 max 16.8 || fr 654 | int 16.7/16.8 | cpu 2.1/5.3 gpu 8.8/12.1 | gl/frame draw 10.1 uni 130.9 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 7.5 prog 8.4 wait 0
++ for w in g-aib g-aip
++ for z in 1 0.25 4
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 1 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aip
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 1 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aip-x1-d2-r2 --out ../rowAI.g-aip.r2.x1.d2.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+g-aip-x1-d2-r2 pull: WAIT first 898.8 med 32 max 64.5 | motion 1783.2 ms, shown int 16.7/16.8 max 33.4 || fr 632 | int 16.7/16.8 | cpu 2.2/4.1 gpu 8.6/15.8 | gl/frame draw 15.9 uni 176.8 buf 0+0 0KB tex 0.2+0 0KB rp 1 err 0 fbs 0 fb 15 prog 12.9 wait 0
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 1 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aip
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 1 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aip-x1-d1-r2 --out ../rowAI.g-aip.r2.x1.d1.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+g-aip-x1-d1-r2 pull: WAIT first 29.6 med 20.1 max 33.2 | motion 1799.8 ms, shown int 16.7/16.7 max 16.8 || fr 655 | int 16.7/16.7 | cpu 2.2/4.2 gpu 8.6/12 | gl/frame draw 14 uni 146.9 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 10.1 prog 11 wait 0
++ for z in 1 0.25 4
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 0.25 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aip
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 0.25 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aip-x0.25-d2-r2 --out ../rowAI.g-aip.r2.x0.25.d2.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+g-aip-x0.25-d2-r2 pull: WAIT first 16.4 med 30.3 max 37 | motion 1799.9 ms, shown int 16.7/16.8 max 33.4 || fr 647 | int 16.7/16.8 | cpu 2.1/4 gpu 8.9/13 | gl/frame draw 15.9 uni 176.4 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 15.1 prog 13 wait 0
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 0.25 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aip
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 0.25 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aip-x0.25-d1-r2 --out ../rowAI.g-aip.r2.x0.25.d1.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+g-aip-x0.25-d1-r2 pull: WAIT first 33 med 24.4 max 28.7 | motion 1799.9 ms, shown int 16.7/16.8 max 16.8 || fr 654 | int 16.7/16.8 | cpu 2.3/4.1 gpu 7.6/10 | gl/frame draw 15 uni 148.5 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 13.1 prog 12 wait 0
++ for z in 1 0.25 4
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 4 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aip
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 4 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aip-x4-d2-r2 --out ../rowAI.g-aip.r2.x4.d2.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+g-aip-x4-d2-r2 pull: WAIT first 126 med 32.1 max 48.6 | motion 1783.4 ms, shown int 16.7/16.8 max 100 || fr 625 | int 16.7/16.8 | cpu 1.2/3.5 gpu 13.7/17.8 | gl/frame draw 10 uni 130.2 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 7.4 prog 8.3 wait 0
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 4 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aip
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 4 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aip-x4-d1-r2 --out ../rowAI.g-aip.r2.x4.d1.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+g-aip-x4-d1-r2 pull: WAIT first 113.2 med 30.8 max 32.9 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 655 | int 16.7/16.7 | cpu 2.3/4.4 gpu 8.8/11.8 | gl/frame draw 10 uni 130.2 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 7.4 prog 8.3 wait 0
++ for r in 1 2 3
++ for w in g-aib g-aip
++ for z in 1 0.25 4
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 1 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aib
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 1 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aib-x1-d2-r3 --out ../rowAI.g-aib.r3.x1.d2.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+g-aib-x1-d2-r3 pull: WAIT first 37.9 med 34.1 max 47.5 | motion 1800 ms, shown int 16.7/33.4 max 50.1 || fr 542 | int 16.7/33.4 | cpu 1.8/4.5 gpu 10.4/23.8 | gl/frame draw 13.5 uni 122.5 buf 0+0 0KB tex 0.2+0 0KB rp 1 err 0 fbs 0 fb 10.7 prog 10.7 wait 0
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 1 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aib
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 1 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aib-x1-d1-r3 --out ../rowAI.g-aib.r3.x1.d1.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+g-aib-x1-d1-r3 pull: WAIT first 25.3 med 31.2 max 33.2 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 655 | int 16.7/16.7 | cpu 2.6/4.5 gpu 7.5/10.6 | gl/frame draw 13.9 uni 146.8 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 10.1 prog 11 wait 0
++ for z in 1 0.25 4
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 0.25 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aib
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 0.25 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aib-x0.25-d2-r3 --out ../rowAI.g-aib.r3.x0.25.d2.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+g-aib-x0.25-d2-r3 pull: WAIT first 130.4 med 37.1 max 41.9 | motion 1783.3 ms, shown int 16.7/33.3 max 33.4 || fr 596 | int 16.7/33.3 | cpu 1.7/3.8 gpu 10.4/18.2 | gl/frame draw 13.8 uni 122.7 buf 0+0 0KB tex 0.2+0 0KB rp 1 err 0 fbs 0 fb 10.9 prog 10.9 wait 0
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 0.25 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aib
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 0.25 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aib-x0.25-d1-r3 --out ../rowAI.g-aib.r3.x0.25.d1.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+g-aib-x0.25-d1-r3 pull: WAIT first 32.5 med 26.6 max 32.2 | motion 1799.9 ms, shown int 16.7/16.8 max 16.8 || fr 653 | int 16.7/16.8 | cpu 2.3/4.2 gpu 7.9/11.1 | gl/frame draw 14.9 uni 148.8 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 13.1 prog 12 wait 0
++ for z in 1 0.25 4
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 4 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aib
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 4 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aib-x4-d2-r3 --out ../rowAI.g-aib.r3.x4.d2.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+g-aib-x4-d2-r3 pull: WAIT first 128.3 med 43.3 max 64.7 | motion 1783.3 ms, shown int 16.7/16.8 max 33.4 || fr 636 | int 16.7/16.8 | cpu 1.5/3.9 gpu 12.7/14.8 | gl/frame draw 10.1 uni 106.9 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 8.5 prog 8.4 wait 0
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 4 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aib
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 4 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aib-x4-d1-r3 --out ../rowAI.g-aib.r3.x4.d1.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+g-aib-x4-d1-r3 pull: WAIT first 106.8 med 30.4 max 33.1 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 655 | int 16.7/16.7 | cpu 2.2/4.4 gpu 8.7/11.7 | gl/frame draw 10 uni 130.3 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 7.5 prog 8.3 wait 0
++ for w in g-aib g-aip
++ for z in 1 0.25 4
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 1 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aip
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 1 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aip-x1-d2-r3 --out ../rowAI.g-aip.r3.x1.d2.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+g-aip-x1-d2-r3 pull: WAIT first 38.8 med 33.8 max 49.6 | motion 1783.3 ms, shown int 16.7/16.8 max 33.4 || fr 637 | int 16.7/16.8 | cpu 2.1/4.2 gpu 8.5/15.6 | gl/frame draw 15.9 uni 176.1 buf 0+0 0KB tex 0.2+0 0KB rp 1 err 0 fbs 0 fb 15 prog 12.9 wait 0
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 1 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aip
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 1 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aip-x1-d1-r3 --out ../rowAI.g-aip.r3.x1.d1.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+g-aip-x1-d1-r3 pull: WAIT first 105.6 med 23 max 28.5 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 2.6/3.8 gpu 7.8/9.7 | gl/frame draw 14 uni 147.1 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 10.1 prog 11 wait 0
++ for z in 1 0.25 4
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 0.25 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aip
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 0.25 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aip-x0.25-d2-r3 --out ../rowAI.g-aip.r3.x0.25.d2.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+g-aip-x0.25-d2-r3 pull: WAIT first 129.3 med 26.2 max 57.3 | motion 1783.2 ms, shown int 16.7/16.8 max 33.4 || fr 643 | int 16.7/16.8 | cpu 2/4.1 gpu 9.2/13.1 | gl/frame draw 15.9 uni 177 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 15.1 prog 13 wait 0
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 0.25 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aip
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 0.25 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aip-x0.25-d1-r3 --out ../rowAI.g-aip.r3.x0.25.d1.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+g-aip-x0.25-d1-r3 pull: WAIT first 88.2 med 21.6 max 34.8 | motion 1800 ms, shown int 16.7/16.8 max 16.8 || fr 653 | int 16.7/16.8 | cpu 2.4/4.1 gpu 8.3/10.7 | gl/frame draw 14.9 uni 148.8 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 13.1 prog 12 wait 0
++ for z in 1 0.25 4
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 4 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aip
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 4 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aip-x4-d2-r3 --out ../rowAI.g-aip.r3.x4.d2.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+g-aip-x4-d2-r3 pull: WAIT first 141.9 med 26.4 max 29 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 2.3/4.3 gpu 8.7/11.5 | gl/frame draw 12 uni 159.6 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 12.4 prog 10.3 wait 0
++ for d in 2 1
++ setup='(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 4 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()'
++ cd ../g-aip
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes pull --reps 3 --setup '(() => { const v = __cmwFigureState().srcView; __cmwSet('\''srcView'\'', { cx: v.cx, cy: v.cy, s: v.s * 4 }); __cmwSteps({ ahead: { cost: 1 } }); return 1; })()' --label g-aip-x4-d1-r3 --out ../rowAI.g-aip.r3.x4.d1.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+g-aip-x4-d1-r3 pull: WAIT first 92 med 22 max 31.3 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 2.3/4.2 gpu 7.4/10.5 | gl/frame draw 10 uni 130.8 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 7.5 prog 8.4 wait 0
++ for w in g-aib g-aip
++ cd ../g-aib
++ node tools/glide_attrib.js --dist dist --dpr 2 --scenes pull --setup '__cmwSteps({ ahead: { cost: 1 } })' --out ../rowAI.g-aib.attrib.json
+pull (plane, dpr 2): 118 frames on the move; GPU ms per frame and calls per frame:
+     13.8 ms    4.1x  drawInverse.edge
+      3.1 ms      2x  begin
+      2.7 ms      1x  drawInverse.colour
+      2.5 ms    1.9x  layerDraw
+      2.4 ms    1.8x  drawLines
+      0.8 ms    5.2x  packShapes
+      0.7 ms      1x  blit
+      0.3 ms    0.1x  drawColorPlot
++ for w in g-aib g-aip
++ cd ../g-aip
++ node tools/glide_attrib.js --dist dist --dpr 2 --scenes pull --setup '__cmwSteps({ ahead: { cost: 1 } })' --out ../rowAI.g-aip.attrib.json
+pull (plane, dpr 2): 129 frames on the move; GPU ms per frame and calls per frame:
+     10.8 ms    6.2x  drawInverse.edge
+      3.1 ms      2x  begin
+        3 ms      1x  drawInverse.colour
+      2.5 ms    1.9x  layerDraw
+      2.3 ms    1.9x  drawLines
+      0.8 ms    5.1x  packShapes
+      0.7 ms      1x  blit

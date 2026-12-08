@@ -1,0 +1,68 @@
++ rowAJ
++ cd /Users/alarion239/Desktop/complex-map-workbench
++ git worktree add --detach ../g-aj bc132afc9eb998c0ce94720aefa3169cb37d6d49
+Preparing worktree (detached HEAD bc132afc9)
+HEAD is now at bc132afc9 glide_perf: scenes for √z -> exp and its controls (se, ex, rt, qe at x1 and x4)
++ cd ../g-aj
++ npm ci
+npm warn deprecated eslint@9.39.5: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+
+> prepare
+> node tools/join_src.js
+
+
+added 92 packages, and audited 93 packages in 895ms
+
+24 packages are looking for funding
+  run `npm fund` for details
+
+1 critical severity vulnerability
+
+To address all issues, run:
+  npm audit fix
+
+Run `npm audit` for details.
+npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn install-scripts   esbuild@0.28.2 (postinstall: node install.js)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
++ python3 build.py
+bundle test: 4649289 bytes -> dist/bundle-test.js
+bundle pub: 4537620 bytes -> dist/bundle-pub.js
+built 5656744 bytes; Russian and Italian data blocks 773465 bytes
+published page 4309663 bytes; offline page 7085785 bytes (MathJax, the PDF library and 520619 bytes of faces inline)
++ S='__cmwSteps({ T: __cmwSteps().planes.length - 1 })'
++ caffeinate -d -i sh -c 'for z in 1 4; do node tools/glide_perf.js --dist dist --dpr 2 --sync 0 --scenes se$z,ex$z,qe$z --reps 3 --setup '\''__cmwSteps({ T: __cmwSteps().planes.length - 1 })'\'' --until '\''__cmwSteps().ready.ready'\'' --prof --label rowAJ-x$z --out rowAJ.x$z.json; done'
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 0
+rowAJ-x1 se1: WAIT first 31 med 26 max 27.4 | motion 1783.3 ms, shown int 16.7/16.8 max 33.4 || fr 627 | int 16.7/16.8 | cpu 1.9/18.1 gpu 0/0 | gl/frame draw 26 uni 115 buf 0+0 0KB tex 0+0 0KB rp 0 err 0 fbs 0 fb 13.5 prog 24.5 wait 0
+rowAJ-x1 ex1: WAIT first 26.6 med 28.3 max 30.8 | motion 883.3 ms, shown int 16.7/16.7 max 16.8 || fr 331 | int 16.7/16.7 | cpu 0.7/1.9 gpu 0/0 | gl/frame draw 2 uni 10.3 buf 0+0 0KB tex 0+0 0KB rp 0 err 0 fbs 0 fb 0.2 prog 2 wait 0
+rowAJ-x1 qe1: WAIT first 19.8 med 29.5 max 31.4 | motion 1783.3 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 0.7/1.6 gpu 0/0 | gl/frame draw 3 uni 13.5 buf 0+0 0KB tex 0+0 0KB rp 0 err 0 fbs 0 fb 3.1 prog 3 wait 0
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 0
+rowAJ-x4 se4: WAIT first 29.8 med 28.6 max 33.2 | motion 1783.2 ms, shown int 16.7/16.8 max 33.4 || fr 637 | int 16.7/16.8 | cpu 2.4/17.5 gpu 0/0 | gl/frame draw 27.4 uni 122.9 buf 0+0 0KB tex 0+0 0KB rp 0 err 0 fbs 0 fb 14.2 prog 25.9 wait 0
+rowAJ-x4 ex4: WAIT first 27.7 med 30.8 max 32.9 | motion 883.3 ms, shown int 16.7/16.7 max 16.8 || fr 330 | int 16.7/16.7 | cpu 0.7/2 gpu 0/0 | gl/frame draw 2 uni 10.2 buf 0+0 0KB tex 0+0 0KB rp 0 err 0 fbs 0 fb 0.2 prog 2 wait 0
+rowAJ-x4 qe4: WAIT first 25.5 med 26.8 max 31 | motion 1783.2 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 0.8/1.6 gpu 0/0 | gl/frame draw 2 uni 11.1 buf 0+0 0KB tex 0+0 0KB rp 0 err 0 fbs 0 fb 0.1 prog 2 wait 0
++ node tools/glide_attrib.js --dist dist --dpr 2 --scenes se1,se4,qe1 --setup '__cmwSteps({ T: __cmwSteps().planes.length - 1 })' --out rowAJ.attrib.json
+se1 (plane, dpr 2): 185 frames on the move; GPU ms per frame and calls per frame:
+      3.2 ms      2x  begin
+      3.2 ms      1x  scissored
+      3.2 ms    0.4x  carryLayers
+      2.6 ms      2x  layerDraw
+      1.5 ms    0.6x  drawInverse.colour
+      0.6 ms      1x  blit
+      0.4 ms    2.8x  packShapes
+      0.3 ms    1.2x  carryPrep
+se4 (plane, dpr 2): 180 frames on the move; GPU ms per frame and calls per frame:
+      3.3 ms    0.4x  carryLayers
+      3.2 ms      2x  begin
+      3.1 ms      1x  scissored
+      2.6 ms      2x  layerDraw
+      1.4 ms    0.6x  drawInverse.colour
+      0.7 ms      1x  blit
+      0.4 ms    2.7x  packShapes
+      0.3 ms    1.3x  carryPrep
+qe1 (plane, dpr 2): 215 frames on the move; GPU ms per frame and calls per frame:
+      4.2 ms      1x  drawInverse.colour
+      3.3 ms      2x  begin
+      2.6 ms      2x  layerDraw
+      0.7 ms      1x  blit
+      0.4 ms      4x  packShapes

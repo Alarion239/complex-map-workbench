@@ -1,0 +1,7639 @@
+{
+ "page": "test",
+ "dist": "/Users/alarion239/Desktop/g-ag/dist",
+ "passes": [
+  {
+   "label": "cold 1",
+   "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
+   "nav": {
+    "bytes": 5754081,
+    "decoded": 5754081,
+    "responseEnd": 29,
+    "dcl": 691
+   },
+   "firstDraw": 722,
+   "firstCall": [
+    "drawArraysInstanced",
+    0.1
+   ],
+   "gl": {
+    "calls": 239,
+    "ms": 2,
+    "compileLink": 7
+   },
+   "getContext": [
+    [
+     "webgl2",
+     106,
+     523.4
+    ]
+   ],
+   "sizeSet": [],
+   "long": [
+    [
+     35,
+     69
+    ],
+    [
+     105,
+     587
+    ],
+    [
+     692,
+     30
+    ]
+   ],
+   "paneL": 726,
+   "links": [
+    [
+     "compileShader",
+     "",
+     631,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     631,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     631,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     631,
+     0,
+     "getProg<prestart<init",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "compileShader",
+     "",
+     631,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     631,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     631,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     631,
+     0,
+     "getProg<prestart<init",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "compileShader",
+     "",
+     631,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     631,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     631,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     631,
+     0,
+     "getProg<prestart<init",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "compileShader",
+     "",
+     632,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     632,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     632,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     632,
+     0,
+     "getProg<prestart<init",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "compileShader",
+     "",
+     632,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     632,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     632,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     632,
+     0,
+     "getProg<prestart<init",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "compileShader",
+     "",
+     632,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     632,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     632,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     632,
+     0,
+     "getProg<prestart<init",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "compileShader",
+     "",
+     632,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     632,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     632,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     632,
+     0,
+     "getProg<prestart<init",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "compileShader",
+     "",
+     697,
+     0,
+     "shader<startLink<getProg<program",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     697,
+     0,
+     "shader<startLink<getProg<program",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     697,
+     0,
+     "startLink<getProg<program<keepInAlpha",
+     "vs 0k fs 0k "
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     697,
+     0,
+     "getProg<program<keepInAlpha<svMask",
+     "vs 0k fs 0k "
+    ],
+    [
+     "compileShader",
+     "",
+     698,
+     0,
+     "shader<startLink<getProg<program",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     698,
+     0,
+     "shader<startLink<getProg<program",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     698,
+     0,
+     "startLink<getProg<program<drawColorPlot",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     698,
+     0,
+     "getProg<program<drawColorPlot<svColourIn",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     711,
+     0,
+     "getProg<program<drawRegion<drawScene",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     713,
+     0,
+     "getProg<program<drawLines<renderColor",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     713,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     713,
+     7.4,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "useProgram",
+     "",
+     721,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     721,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     721,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     721,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     721,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     721,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     721,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     721,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     721,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     721,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     721,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     721,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     721,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     721,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     721,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "useProgram",
+     "",
+     721,
+     0,
+     "use<drawLines<renderColor<drawLeft",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "useProgram",
+     "",
+     725,
+     0,
+     "use<drawLines<renderColor<drawLeft",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ]
+   ],
+   "script": {
+    "at": 38,
+    "ms": 67,
+    "parse": 39,
+    "compile": 46,
+    "lazy": 3
+   },
+   "lazyCompile": 20,
+   "init": {
+    "at": 105,
+    "ms": 586,
+    "cpu": 66
+   },
+   "frame": {
+    "at": 693,
+    "toDraw": 29,
+    "cpu": 22
+   },
+   "layout": 34,
+   "gc": 3,
+   "cpu": {
+    "self": [
+     [
+      "C.getContext:54",
+      523
+     ],
+     [
+      "(program):0",
+      80
+     ],
+     [
+      "shown:91390",
+      19
+     ],
+     [
+      "(anon):73500",
+      12
+     ],
+     [
+      "P.<computed>:38",
+      9
+     ],
+     [
+      "drawLegendKey:84883",
+      6
+     ],
+     [
+      "(garbage collector):0",
+      4
+     ],
+     [
+      "setTheme:90661",
+      3
+     ],
+     [
+      "h:4050",
+      3
+     ],
+     [
+      "set:57",
+      3
+     ],
+     [
+      "init:103666",
+      2
+     ],
+     [
+      "onFontsSettled:74092",
+      2
+     ]
+    ],
+    "incl": [
+     [
+      "(root):0",
+      715
+     ],
+     [
+      "init:103666",
+      582
+     ],
+     [
+      "init:29347",
+      526
+     ],
+     [
+      "C.getContext:54",
+      523
+     ],
+     [
+      "(program):0",
+      80
+     ],
+     [
+      "renderLeft:79892",
+      26
+     ],
+     [
+      "frame:83560",
+      26
+     ],
+     [
+      "svDrawPlane:100352",
+      26
+     ],
+     [
+      "renderColor:80400",
+      25
+     ],
+     [
+      "drawLeft:79898",
+      25
+     ],
+     [
+      "buildTools:85289",
+      20
+     ],
+     [
+      "updateDraftChips:79960",
+      20
+     ]
+    ]
+   }
+  },
+  {
+   "label": "warm 1",
+   "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
+   "nav": {
+    "bytes": 5754081,
+    "decoded": 5754081,
+    "responseEnd": 39,
+    "dcl": 175
+   },
+   "firstDraw": 201,
+   "firstCall": [
+    "drawArraysInstanced",
+    0.1
+   ],
+   "gl": {
+    "calls": 260,
+    "ms": 2,
+    "compileLink": 0
+   },
+   "getContext": [
+    [
+     "webgl2",
+     109,
+     2.5
+    ]
+   ],
+   "sizeSet": [],
+   "long": [
+    [
+     48,
+     59
+    ],
+    [
+     108,
+     67
+    ],
+    [
+     177,
+     24
+    ]
+   ],
+   "paneL": 247,
+   "links": [
+    [
+     "compileShader",
+     "",
+     113,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     113,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     113,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     113,
+     0,
+     "getProg<prestart<init",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "compileShader",
+     "",
+     113,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     113,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     113,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     113,
+     0,
+     "getProg<prestart<init",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "compileShader",
+     "",
+     113,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     114,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     114,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     114,
+     0,
+     "getProg<prestart<init",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "compileShader",
+     "",
+     114,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     114,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     114,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     114,
+     0,
+     "getProg<prestart<init",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "compileShader",
+     "",
+     114,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     114,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     114,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     114,
+     0,
+     "getProg<prestart<init",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "compileShader",
+     "",
+     114,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     114,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     114,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     114,
+     0,
+     "getProg<prestart<init",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "compileShader",
+     "",
+     114,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     114,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     114,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     114,
+     0,
+     "getProg<prestart<init",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "compileShader",
+     "",
+     184,
+     0,
+     "shader<startLink<getProg<program",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     184,
+     0,
+     "shader<startLink<getProg<program",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     184,
+     0,
+     "startLink<getProg<program<keepInAlpha",
+     "vs 0k fs 0k "
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     184,
+     0,
+     "getProg<program<keepInAlpha<svMask",
+     "vs 0k fs 0k "
+    ],
+    [
+     "compileShader",
+     "",
+     184,
+     0,
+     "shader<startLink<getProg<program",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     185,
+     0,
+     "shader<startLink<getProg<program",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     185,
+     0,
+     "startLink<getProg<program<drawColorPlot",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     185,
+     0,
+     "getProg<program<drawColorPlot<svColourIn",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     196,
+     0,
+     "getProg<program<drawRegion<drawScene",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     196,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     196,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "useProgram",
+     "",
+     196,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     196,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     196,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     196,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     196,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     196,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     196,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     196,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     196,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     196,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     196,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     196,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     196,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     196,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     196,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     196,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     196,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     196,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     196,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     196,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     196,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     196,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "useProgram",
+     "",
+     196,
+     0,
+     "use<drawRegion<drawScene<withSolidRegions",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     203,
+     0,
+     "getProg<program<drawLines<renderColor",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     203,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     203,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "useProgram",
+     "",
+     203,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     203,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     203,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     203,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     203,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     203,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     203,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     203,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     203,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     203,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     204,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     204,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     204,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     204,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     204,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "useProgram",
+     "",
+     204,
+     0,
+     "use<drawLines<renderColor<drawLeft",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "useProgram",
+     "",
+     207,
+     0,
+     "use<drawLines<renderColor<drawLeft",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     241,
+     0,
+     "profPoll",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     241,
+     0,
+     "profPoll",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     241,
+     0,
+     "profPoll",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     241,
+     0,
+     "profPoll",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     241,
+     0,
+     "profPoll",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     241,
+     0,
+     "profPoll",
+     "vs 0k fs 0k "
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     241,
+     0,
+     "profPoll",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     241,
+     0,
+     "pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "useProgram",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     241,
+     0,
+     "pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "useProgram",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     241,
+     0,
+     "pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "useProgram",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     241,
+     0,
+     "pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "useProgram",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     241,
+     0,
+     "pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "useProgram",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     241,
+     0,
+     "pollCompiles",
+     "vs 0k fs 0k "
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     241,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 0k "
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     241,
+     0.1,
+     "finishLink<pollCompiles",
+     "vs 0k fs 0k "
+    ],
+    [
+     "useProgram",
+     "",
+     242,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 0k "
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     242,
+     0,
+     "pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     242,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     242,
+     0.2,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "useProgram",
+     "",
+     242,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     242,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     242,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     242,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     242,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     242,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     242,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     242,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     242,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     242,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     242,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     242,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     242,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     242,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     242,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     242,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     242,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     242,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     242,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "useProgram",
+     "",
+     247,
+     0,
+     "use<drawRegion<drawScene<withSolidRegions",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "useProgram",
+     "",
+     247,
+     0,
+     "use<drawColorPlot<paint<over",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "useProgram",
+     "",
+     247,
+     0,
+     "use<keepInAlpha<over<drawScene",
+     "vs 0k fs 0k "
+    ],
+    [
+     "useProgram",
+     "",
+     247,
+     0,
+     "use<drawLines<renderColor<drawLeft",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "useProgram",
+     "",
+     247,
+     0,
+     "use<drawLines<renderColor<drawLeft",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ]
+   ],
+   "script": {
+    "at": 50,
+    "ms": 57,
+    "parse": 40,
+    "compile": 47,
+    "lazy": 3
+   },
+   "lazyCompile": 21,
+   "init": {
+    "at": 108,
+    "ms": 67,
+    "cpu": 56
+   },
+   "frame": {
+    "at": 180,
+    "toDraw": 21,
+    "cpu": 19
+   },
+   "layout": 37,
+   "gc": 2,
+   "cpu": {
+    "self": [
+     [
+      "(program):0",
+      97
+     ],
+     [
+      "shown:91390",
+      15
+     ],
+     [
+      "drawLegendKey:84883",
+      6
+     ],
+     [
+      "svFitHead:97047",
+      3
+     ],
+     [
+      "setTheme:90661",
+      3
+     ],
+     [
+      "h:4050",
+      3
+     ],
+     [
+      "(garbage collector):0",
+      3
+     ],
+     [
+      "fits:74078",
+      3
+     ],
+     [
+      "C.getContext:54",
+      3
+     ],
+     [
+      "init:103666",
+      2
+     ],
+     [
+      "set:57",
+      2
+     ],
+     [
+      "(anon):73500",
+      2
+     ]
+    ],
+    "incl": [
+     [
+      "(root):0",
+      199
+     ],
+     [
+      "(program):0",
+      97
+     ],
+     [
+      "init:103666",
+      63
+     ],
+     [
+      "frame:83560",
+      19
+     ],
+     [
+      "svDrawPlane:100352",
+      19
+     ],
+     [
+      "renderLeft:79892",
+      19
+     ],
+     [
+      "drawLeft:79898",
+      18
+     ],
+     [
+      "renderColor:80400",
+      18
+     ],
+     [
+      "buildTools:85289",
+      17
+     ],
+     [
+      "updateDraftChips:79960",
+      16
+     ],
+     [
+      "updateToolHint:85362",
+      16
+     ],
+     [
+      "svColourIn:101108",
+      16
+     ]
+    ]
+   }
+  },
+  {
+   "label": "cold 2",
+   "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
+   "nav": {
+    "bytes": 5754081,
+    "decoded": 5754081,
+    "responseEnd": 25,
+    "dcl": 703
+   },
+   "firstDraw": 733,
+   "firstCall": [
+    "drawArraysInstanced",
+    0.1
+   ],
+   "gl": {
+    "calls": 239,
+    "ms": 1,
+    "compileLink": 8
+   },
+   "getContext": [
+    [
+     "webgl2",
+     102,
+     540.3
+    ]
+   ],
+   "sizeSet": [],
+   "long": [
+    [
+     31,
+     70
+    ],
+    [
+     101,
+     602
+    ],
+    [
+     704,
+     29
+    ]
+   ],
+   "paneL": 737,
+   "links": [
+    [
+     "compileShader",
+     "",
+     644,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     644,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     644,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     644,
+     0,
+     "getProg<prestart<init",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "compileShader",
+     "",
+     645,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     645,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     645,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     645,
+     0,
+     "getProg<prestart<init",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "compileShader",
+     "",
+     645,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     645,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     645,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     645,
+     0,
+     "getProg<prestart<init",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "compileShader",
+     "",
+     645,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     645,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     645,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     645,
+     0,
+     "getProg<prestart<init",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "compileShader",
+     "",
+     645,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     645,
+     0.1,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     645,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     645,
+     0,
+     "getProg<prestart<init",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "compileShader",
+     "",
+     645,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     645,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     645,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     645,
+     0,
+     "getProg<prestart<init",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "compileShader",
+     "",
+     645,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     645,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     645,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     645,
+     0,
+     "getProg<prestart<init",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "compileShader",
+     "",
+     708,
+     0,
+     "shader<startLink<getProg<program",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     708,
+     0,
+     "shader<startLink<getProg<program",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     708,
+     0,
+     "startLink<getProg<program<keepInAlpha",
+     "vs 0k fs 0k "
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     708,
+     0,
+     "getProg<program<keepInAlpha<svMask",
+     "vs 0k fs 0k "
+    ],
+    [
+     "compileShader",
+     "",
+     709,
+     0,
+     "shader<startLink<getProg<program",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     709,
+     0,
+     "shader<startLink<getProg<program",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     709,
+     0,
+     "startLink<getProg<program<drawColorPlot",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     709,
+     0,
+     "getProg<program<drawColorPlot<svColourIn",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     722,
+     0,
+     "getProg<program<drawRegion<drawScene",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     724,
+     0,
+     "getProg<program<drawLines<renderColor",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     724,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     724,
+     8.3,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "useProgram",
+     "",
+     732,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     732,
+     0.1,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     732,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     732,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     732,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     732,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     732,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     732,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     732,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     732,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     732,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     732,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     732,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     732,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     733,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "useProgram",
+     "",
+     733,
+     0,
+     "use<drawLines<renderColor<drawLeft",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "useProgram",
+     "",
+     737,
+     0,
+     "use<drawLines<renderColor<drawLeft",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ]
+   ],
+   "script": {
+    "at": 34,
+    "ms": 67,
+    "parse": 39,
+    "compile": 47,
+    "lazy": 3
+   },
+   "lazyCompile": 20,
+   "init": {
+    "at": 101,
+    "ms": 601,
+    "cpu": 67
+   },
+   "frame": {
+    "at": 704,
+    "toDraw": 29,
+    "cpu": 22
+   },
+   "layout": 33,
+   "gc": 3,
+   "cpu": {
+    "self": [
+     [
+      "C.getContext:54",
+      540
+     ],
+     [
+      "(program):0",
+      77
+     ],
+     [
+      "shown:91390",
+      18
+     ],
+     [
+      "(anon):73500",
+      13
+     ],
+     [
+      "P.<computed>:38",
+      10
+     ],
+     [
+      "drawLegendKey:84883",
+      5
+     ],
+     [
+      "(garbage collector):0",
+      5
+     ],
+     [
+      "setTheme:90661",
+      3
+     ],
+     [
+      "set:57",
+      3
+     ],
+     [
+      "onFontsSettled:74092",
+      3
+     ],
+     [
+      "init:103666",
+      3
+     ],
+     [
+      "h:4050",
+      2
+     ]
+    ],
+    "incl": [
+     [
+      "(root):0",
+      729
+     ],
+     [
+      "init:103666",
+      598
+     ],
+     [
+      "init:29347",
+      543
+     ],
+     [
+      "C.getContext:54",
+      540
+     ],
+     [
+      "(program):0",
+      77
+     ],
+     [
+      "svDrawPlane:100352",
+      26
+     ],
+     [
+      "renderLeft:79892",
+      26
+     ],
+     [
+      "frame:83560",
+      26
+     ],
+     [
+      "renderColor:80400",
+      25
+     ],
+     [
+      "drawLeft:79898",
+      25
+     ],
+     [
+      "(anon):3570",
+      19
+     ],
+     [
+      "buildTools:85289",
+      19
+     ]
+    ]
+   }
+  },
+  {
+   "label": "warm 2",
+   "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
+   "nav": {
+    "bytes": 5754081,
+    "decoded": 5754081,
+    "responseEnd": 38,
+    "dcl": 169
+   },
+   "firstDraw": 196,
+   "firstCall": [
+    "drawArraysInstanced",
+    0.1
+   ],
+   "gl": {
+    "calls": 257,
+    "ms": 1,
+    "compileLink": 0
+   },
+   "getContext": [
+    [
+     "webgl2",
+     105,
+     2.7
+    ]
+   ],
+   "sizeSet": [
+    [
+     "height",
+     600,
+     175,
+     2.4
+    ]
+   ],
+   "long": [
+    [
+     46,
+     57
+    ],
+    [
+     104,
+     65
+    ],
+    [
+     171,
+     25
+    ]
+   ],
+   "paneL": 276,
+   "links": [
+    [
+     "compileShader",
+     "",
+     110,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     110,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     110,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     110,
+     0,
+     "getProg<prestart<init",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "compileShader",
+     "",
+     110,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     110,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     110,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     110,
+     0,
+     "getProg<prestart<init",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "compileShader",
+     "",
+     110,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     110,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     110,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     110,
+     0,
+     "getProg<prestart<init",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "compileShader",
+     "",
+     110,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     110,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     110,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     110,
+     0,
+     "getProg<prestart<init",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "compileShader",
+     "",
+     110,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     110,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     110,
+     0.1,
+     "startLink<getProg<prestart<init",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     110,
+     0,
+     "getProg<prestart<init",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "compileShader",
+     "",
+     111,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     111,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     111,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     111,
+     0,
+     "getProg<prestart<init",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "compileShader",
+     "",
+     111,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     111,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     111,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     111,
+     0,
+     "getProg<prestart<init",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "compileShader",
+     "",
+     178,
+     0,
+     "shader<startLink<getProg<program",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     178,
+     0,
+     "shader<startLink<getProg<program",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     178,
+     0,
+     "startLink<getProg<program<keepInAlpha",
+     "vs 0k fs 0k "
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     178,
+     0,
+     "getProg<program<keepInAlpha<svMask",
+     "vs 0k fs 0k "
+    ],
+    [
+     "compileShader",
+     "",
+     179,
+     0,
+     "shader<startLink<getProg<program",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     179,
+     0,
+     "shader<startLink<getProg<program",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     179,
+     0,
+     "startLink<getProg<program<drawColorPlot",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     179,
+     0,
+     "getProg<program<drawColorPlot<svColourIn",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     190,
+     0,
+     "getProg<program<drawRegion<drawScene",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     190,
+     0.2,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "useProgram",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "useProgram",
+     "",
+     191,
+     0,
+     "use<drawRegion<drawScene<withSolidRegions",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     198,
+     0,
+     "getProg<program<drawLines<renderColor",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     198,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     198,
+     31.4,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "useProgram",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "useProgram",
+     "",
+     230,
+     0,
+     "use<drawLines<renderColor<drawLeft",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "useProgram",
+     "",
+     233,
+     0,
+     "use<drawLines<renderColor<drawLeft",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     266,
+     0,
+     "profPoll",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     266,
+     0,
+     "profPoll",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     266,
+     0,
+     "profPoll",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     266,
+     0,
+     "profPoll",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     266,
+     0,
+     "profPoll",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     266,
+     0,
+     "profPoll",
+     "vs 0k fs 0k "
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     266,
+     0,
+     "profPoll",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     266,
+     0,
+     "pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "useProgram",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     266,
+     0,
+     "pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "useProgram",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     267,
+     0,
+     "pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "useProgram",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     267,
+     0,
+     "pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "useProgram",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     267,
+     0,
+     "pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "useProgram",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0.1,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     267,
+     0,
+     "pollCompiles",
+     "vs 0k fs 0k "
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 0k "
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 0k "
+    ],
+    [
+     "useProgram",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 0k "
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     267,
+     0,
+     "pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     267,
+     0.3,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "useProgram",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     268,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     268,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "useProgram",
+     "",
+     276,
+     0,
+     "use<drawRegion<drawScene<withSolidRegions",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "useProgram",
+     "",
+     276,
+     0,
+     "use<drawColorPlot<paint<over",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "useProgram",
+     "",
+     276,
+     0,
+     "use<keepInAlpha<over<drawScene",
+     "vs 0k fs 0k "
+    ],
+    [
+     "useProgram",
+     "",
+     276,
+     0,
+     "use<drawLines<renderColor<drawLeft",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "useProgram",
+     "",
+     276,
+     0,
+     "use<drawLines<renderColor<drawLeft",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ]
+   ],
+   "script": {
+    "at": 49,
+    "ms": 55,
+    "parse": 39,
+    "compile": 46,
+    "lazy": 3
+   },
+   "lazyCompile": 21,
+   "init": {
+    "at": 104,
+    "ms": 65,
+    "cpu": 54
+   },
+   "frame": {
+    "at": 173,
+    "toDraw": 23,
+    "cpu": 13
+   },
+   "layout": 37,
+   "gc": 2,
+   "cpu": {
+    "self": [
+     [
+      "(program):0",
+      95
+     ],
+     [
+      "shown:91390",
+      16
+     ],
+     [
+      "drawLegendKey:84883",
+      7
+     ],
+     [
+      "set:57",
+      3
+     ],
+     [
+      "svFitHead:97047",
+      3
+     ],
+     [
+      "C.getContext:54",
+      3
+     ],
+     [
+      "setTheme:90661",
+      3
+     ],
+     [
+      "fits:74078",
+      2
+     ],
+     [
+      "(garbage collector):0",
+      2
+     ],
+     [
+      "P.<computed>:38",
+      2
+     ],
+     [
+      "init:103666",
+      2
+     ],
+     [
+      "paintLegend:84983",
+      2
+     ]
+    ],
+    "incl": [
+     [
+      "(root):0",
+      193
+     ],
+     [
+      "(program):0",
+      95
+     ],
+     [
+      "init:103666",
+      62
+     ],
+     [
+      "frame:83560",
+      20
+     ],
+     [
+      "svDrawPlane:100352",
+      20
+     ],
+     [
+      "renderLeft:79892",
+      20
+     ],
+     [
+      "renderColor:80400",
+      19
+     ],
+     [
+      "drawLeft:79898",
+      19
+     ],
+     [
+      "buildTools:85289",
+      17
+     ],
+     [
+      "updateDraftChips:79960",
+      16
+     ],
+     [
+      "updateToolHint:85362",
+      16
+     ],
+     [
+      "roveGroups:91391",
+      16
+     ]
+    ]
+   }
+  },
+  {
+   "label": "cold 3",
+   "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
+   "nav": {
+    "bytes": 5754081,
+    "decoded": 5754081,
+    "responseEnd": 24,
+    "dcl": 689
+   },
+   "firstDraw": 723,
+   "firstCall": [
+    "drawArraysInstanced",
+    0.1
+   ],
+   "gl": {
+    "calls": 239,
+    "ms": 1,
+    "compileLink": 11
+   },
+   "getContext": [
+    [
+     "webgl2",
+     102,
+     526.4
+    ]
+   ],
+   "sizeSet": [],
+   "long": [
+    [
+     30,
+     70
+    ],
+    [
+     101,
+     588
+    ],
+    [
+     690,
+     33
+    ]
+   ],
+   "paneL": 727,
+   "links": [
+    [
+     "compileShader",
+     "",
+     630,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     630,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     630,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     630,
+     0,
+     "getProg<prestart<init",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "compileShader",
+     "",
+     631,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     631,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     631,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     631,
+     0,
+     "getProg<prestart<init",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "compileShader",
+     "",
+     631,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     631,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     631,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     631,
+     0,
+     "getProg<prestart<init",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "compileShader",
+     "",
+     631,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     631,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     631,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     631,
+     0,
+     "getProg<prestart<init",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "compileShader",
+     "",
+     631,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     631,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     631,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     631,
+     0,
+     "getProg<prestart<init",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "compileShader",
+     "",
+     631,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     631,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     631,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     631,
+     0,
+     "getProg<prestart<init",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "compileShader",
+     "",
+     631,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     631,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     631,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     631,
+     0,
+     "getProg<prestart<init",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "compileShader",
+     "",
+     695,
+     0,
+     "shader<startLink<getProg<program",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     695,
+     0,
+     "shader<startLink<getProg<program",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     695,
+     0.1,
+     "startLink<getProg<program<keepInAlpha",
+     "vs 0k fs 0k "
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     695,
+     0,
+     "getProg<program<keepInAlpha<svMask",
+     "vs 0k fs 0k "
+    ],
+    [
+     "compileShader",
+     "",
+     696,
+     0,
+     "shader<startLink<getProg<program",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     696,
+     0,
+     "shader<startLink<getProg<program",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     696,
+     0,
+     "startLink<getProg<program<drawColorPlot",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     696,
+     0,
+     "getProg<program<drawColorPlot<svColourIn",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     709,
+     0,
+     "getProg<program<drawRegion<drawScene",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     711,
+     0,
+     "getProg<program<drawLines<renderColor",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     711,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     711,
+     10.8,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "useProgram",
+     "",
+     722,
+     0.1,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     722,
+     0.1,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     722,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     722,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     722,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     722,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     722,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     722,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     722,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     722,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     722,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     722,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     722,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     723,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     723,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "useProgram",
+     "",
+     723,
+     0,
+     "use<drawLines<renderColor<drawLeft",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "useProgram",
+     "",
+     727,
+     0,
+     "use<drawLines<renderColor<drawLeft",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ]
+   ],
+   "script": {
+    "at": 33,
+    "ms": 68,
+    "parse": 40,
+    "compile": 47,
+    "lazy": 3
+   },
+   "lazyCompile": 20,
+   "init": {
+    "at": 101,
+    "ms": 588,
+    "cpu": 65
+   },
+   "frame": {
+    "at": 691,
+    "toDraw": 32,
+    "cpu": 23
+   },
+   "layout": 34,
+   "gc": 3,
+   "cpu": {
+    "self": [
+     [
+      "C.getContext:54",
+      526
+     ],
+     [
+      "(program):0",
+      78
+     ],
+     [
+      "shown:91390",
+      17
+     ],
+     [
+      "(anon):73500",
+      13
+     ],
+     [
+      "P.<computed>:38",
+      12
+     ],
+     [
+      "drawLegendKey:84883",
+      5
+     ],
+     [
+      "(garbage collector):0",
+      3
+     ],
+     [
+      "init:103666",
+      3
+     ],
+     [
+      "set:57",
+      3
+     ],
+     [
+      "setTheme:90661",
+      3
+     ],
+     [
+      "onFontsSettled:74092",
+      2
+     ],
+     [
+      "shapeGPU:74822",
+      2
+     ]
+    ],
+    "incl": [
+     [
+      "(root):0",
+      720
+     ],
+     [
+      "init:103666",
+      585
+     ],
+     [
+      "init:29347",
+      529
+     ],
+     [
+      "C.getContext:54",
+      526
+     ],
+     [
+      "(program):0",
+      78
+     ],
+     [
+      "svDrawPlane:100352",
+      30
+     ],
+     [
+      "renderLeft:79892",
+      30
+     ],
+     [
+      "frame:83560",
+      30
+     ],
+     [
+      "renderColor:80400",
+      29
+     ],
+     [
+      "drawLeft:79898",
+      29
+     ],
+     [
+      "(anon):3570",
+      20
+     ],
+     [
+      "(anon):4042",
+      20
+     ]
+    ]
+   }
+  },
+  {
+   "label": "warm 3",
+   "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
+   "nav": {
+    "bytes": 5754081,
+    "decoded": 5754081,
+    "responseEnd": 25,
+    "dcl": 170
+   },
+   "firstDraw": 195,
+   "firstCall": [
+    "drawArraysInstanced",
+    0
+   ],
+   "gl": {
+    "calls": 257,
+    "ms": 1,
+    "compileLink": 0
+   },
+   "getContext": [
+    [
+     "webgl2",
+     107,
+     2.4
+    ]
+   ],
+   "sizeSet": [],
+   "long": [
+    [
+     47,
+     58
+    ],
+    [
+     106,
+     64
+    ],
+    [
+     171,
+     24
+    ]
+   ],
+   "paneL": 272,
+   "links": [
+    [
+     "compileShader",
+     "",
+     110,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     110,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     110,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     111,
+     0,
+     "getProg<prestart<init",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "compileShader",
+     "",
+     111,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     111,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     111,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     111,
+     0,
+     "getProg<prestart<init",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "compileShader",
+     "",
+     111,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     111,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     111,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     111,
+     0,
+     "getProg<prestart<init",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "compileShader",
+     "",
+     111,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     111,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     111,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     111,
+     0,
+     "getProg<prestart<init",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "compileShader",
+     "",
+     111,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     111,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     111,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     111,
+     0,
+     "getProg<prestart<init",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "compileShader",
+     "",
+     111,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     111,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     111,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     111,
+     0,
+     "getProg<prestart<init",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "compileShader",
+     "",
+     111,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     111,
+     0,
+     "shader<startLink<getProg<prestart",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     111,
+     0,
+     "startLink<getProg<prestart<init",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     111,
+     0,
+     "getProg<prestart<init",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "compileShader",
+     "",
+     177,
+     0,
+     "shader<startLink<getProg<program",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     177,
+     0,
+     "shader<startLink<getProg<program",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     177,
+     0,
+     "startLink<getProg<program<keepInAlpha",
+     "vs 0k fs 0k "
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     177,
+     0,
+     "getProg<program<keepInAlpha<svMask",
+     "vs 0k fs 0k "
+    ],
+    [
+     "compileShader",
+     "",
+     178,
+     0,
+     "shader<startLink<getProg<program",
+     ""
+    ],
+    [
+     "compileShader",
+     "",
+     178,
+     0,
+     "shader<startLink<getProg<program",
+     ""
+    ],
+    [
+     "linkProgram",
+     "",
+     178,
+     0,
+     "startLink<getProg<program<drawColorPlot",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     178,
+     0,
+     "getProg<program<drawColorPlot<svColourIn",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     189,
+     0,
+     "getProg<program<drawRegion<drawScene",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     189,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     189,
+     0.1,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "useProgram",
+     "",
+     189,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     189,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     189,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     189,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     189,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     189,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     190,
+     0,
+     "finishLink<getProg<program<drawRegion",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "useProgram",
+     "",
+     190,
+     0,
+     "use<drawRegion<drawScene<withSolidRegions",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     197,
+     0,
+     "getProg<program<drawLines<renderColor",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     197,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     197,
+     32.4,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "useProgram",
+     "",
+     229,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     230,
+     0,
+     "finishLink<getProg<program<drawLines",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "useProgram",
+     "",
+     230,
+     0,
+     "use<drawLines<renderColor<drawLeft",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "useProgram",
+     "",
+     233,
+     0,
+     "use<drawLines<renderColor<drawLeft",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     265,
+     0,
+     "profPoll",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     265,
+     0,
+     "profPoll",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     265,
+     0,
+     "profPoll",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     265,
+     0,
+     "profPoll",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     265,
+     0,
+     "profPoll",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     265,
+     0,
+     "profPoll",
+     "vs 0k fs 0k "
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     265,
+     0,
+     "profPoll",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     266,
+     0,
+     "pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "useProgram",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 4k uVp,uDpr,uBg"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     266,
+     0,
+     "pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "useProgram",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     266,
+     0,
+     "pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "useProgram",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 8k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     266,
+     0,
+     "pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "useProgram",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 2k fs 1k uColor,uAlpha"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     266,
+     0,
+     "pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "useProgram",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 11k uLut,uStyle,uSectors"
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     266,
+     0,
+     "pollCompiles",
+     "vs 0k fs 0k "
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 0k "
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     266,
+     0.1,
+     "finishLink<pollCompiles",
+     "vs 0k fs 0k "
+    ],
+    [
+     "useProgram",
+     "",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 0k "
+    ],
+    [
+     "getProgramParameter",
+     "COMPLETION_STATUS_KHR",
+     266,
+     0,
+     "pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getProgramParameter",
+     "LINK_STATUS",
+     266,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getProgramParameter",
+     "ACTIVE_UNIFORMS",
+     266,
+     0.3,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "useProgram",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "getUniformLocation",
+     "",
+     267,
+     0,
+     "finishLink<pollCompiles",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "useProgram",
+     "",
+     272,
+     0,
+     "use<drawRegion<drawScene<withSolidRegions",
+     "vs 3k fs 8k uLut,uFade,uFadeMode"
+    ],
+    [
+     "useProgram",
+     "",
+     272,
+     0,
+     "use<drawColorPlot<paint<over",
+     "vs 0k fs 30k sets,uNoUnroll,uChain"
+    ],
+    [
+     "useProgram",
+     "",
+     272,
+     0,
+     "use<keepInAlpha<over<drawScene",
+     "vs 0k fs 0k "
+    ],
+    [
+     "useProgram",
+     "",
+     272,
+     0,
+     "use<drawLines<renderColor<drawLeft",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ],
+    [
+     "useProgram",
+     "",
+     272,
+     0,
+     "use<drawLines<renderColor<drawLeft",
+     "vs 7k fs 1k uFade,uFadeMode,uFadeW"
+    ]
+   ],
+   "script": {
+    "at": 50,
+    "ms": 56,
+    "parse": 40,
+    "compile": 47,
+    "lazy": 3
+   },
+   "lazyCompile": 21,
+   "init": {
+    "at": 106,
+    "ms": 64,
+    "cpu": 59
+   },
+   "frame": {
+    "at": 174,
+    "toDraw": 21,
+    "cpu": 12
+   },
+   "layout": 36,
+   "gc": 2,
+   "cpu": {
+    "self": [
+     [
+      "(program):0",
+      96
+     ],
+     [
+      "shown:91390",
+      15
+     ],
+     [
+      "drawLegendKey:84883",
+      6
+     ],
+     [
+      "svFitHead:97047",
+      3
+     ],
+     [
+      "init:103666",
+      3
+     ],
+     [
+      "C.getContext:54",
+      3
+     ],
+     [
+      "fits:74078",
+      2
+     ],
+     [
+      "h:4050",
+      2
+     ],
+     [
+      "(garbage collector):0",
+      2
+     ],
+     [
+      "setTheme:90661",
+      2
+     ],
+     [
+      "set:57",
+      2
+     ],
+     [
+      "refineGen:13677",
+      2
+     ]
+    ],
+    "incl": [
+     [
+      "(root):0",
+      192
+     ],
+     [
+      "(program):0",
+      96
+     ],
+     [
+      "init:103666",
+      60
+     ],
+     [
+      "svDrawPlane:100352",
+      19
+     ],
+     [
+      "renderLeft:79892",
+      19
+     ],
+     [
+      "frame:83560",
+      19
+     ],
+     [
+      "renderColor:80400",
+      18
+     ],
+     [
+      "drawLeft:79898",
+      18
+     ],
+     [
+      "buildTools:85289",
+      16
+     ],
+     [
+      "svColourIn:101108",
+      16
+     ],
+     [
+      "updateDraftChips:79960",
+      15
+     ],
+     [
+      "updateToolHint:85362",
+      15
+     ]
+    ]
+   }
+  }
+ ]
+}

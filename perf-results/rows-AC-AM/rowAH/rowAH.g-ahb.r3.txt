@@ -1,0 +1,14 @@
+[first_visit] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome/com.apple.metalfe
+[first_visit] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome.helper/com.apple.metal
+[first_visit] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome.helper/com.apple.metalfe
+[first_visit] cold 1: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+  start: DOMContentLoaded 820, first picture drawn 852 (complete 1546), gauge full undefined; parts full at programs 2518, warm null, poles 1897, ring 884, meshes 884, inverse null, redraw null
+         GL 666 ms (getProgramParameter 619, getParameter 37, 2d.drawImage 7), long tasks 4 (1461 ms, max 719), 19 links
+  press at 3077 (play): load → first exact 5151, load → end 7331
+  Play: motion 7, first frame 2443, first exact 2074, end 4254, pauses 0 (longest 0);  GL 13 ms (2d.drawImage 3, shaderSource 3, getProgramParameter 1), long tasks 0 (0 ms, max 0), 16 links: sphere 12499 B, sphereStandIn 13422 B, regionSC 12897 B, lineSC 8562 B, disc 5162 B, landNrm 2976 B, landS 25729 B, floorS 14995 B, landCarryNrm 3873 B, landCarryS 26712 B, landTF 26294 B, land 42203 B, floor 33525 B, inv (inverse) 108663 B, inv (inverse) 108139 B, inv (inverse) 98869 B
+[first_visit] warm 1: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+  start: DOMContentLoaded 165, first picture drawn 280 (complete 280), gauge full undefined; parts full at programs 1709, warm null, poles 438, ring 166, meshes 166, inverse null
+         GL 60 ms (getProgramParameter 45, 2d.drawImage 6, shaderSource 4), long tasks 3 (210 ms, max 90), 32 links
+  press at 3032 (play): load → first exact 3869, load → end 5872
+  Play: motion 6, first frame 946, first exact 837, end 2840, pauses 0 (longest 0);  GL 17 ms (2d.drawImage 5, shaderSource 1, bufferData 1), long tasks 0 (0 ms, max 0), 3 links: inv (inverse) 108663 B, inv (inverse) 108139 B, inv (inverse) 98869 B
+[first_visit] wrote /Users/alarion239/Desktop/rowAH.g-ahb.r3.json

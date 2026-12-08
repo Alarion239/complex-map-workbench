@@ -1,0 +1,14 @@
+[first_visit] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome/com.apple.metalfe
+[first_visit] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome.helper/com.apple.metal
+[first_visit] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome.helper/com.apple.metalfe
+[first_visit] cold 1: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+  start: DOMContentLoaded 796, first picture drawn 831 (complete 1519), gauge full undefined; parts full at programs 2505, warm null, poles 1878, ring 862, meshes 862, inverse null
+         GL 664 ms (getProgramParameter 616, getParameter 37, 2d.drawImage 7), long tasks 4 (1435 ms, max 696), 19 links
+  press at 3061 (play): load → first exact 5325, load → end 7319
+  Play: motion 5, first frame 2571, first exact 2264, end 4258, pauses 0 (longest 0);  GL 12 ms (shaderSource 3, 2d.drawImage 2, getProgramParameter 1), long tasks 0 (0 ms, max 0), 17 links: sphere 12499 B, sphereStandIn 13422 B, regionSC 12897 B, lineSC 8562 B, disc 5162 B, landNrm 2976 B, landS 25729 B, floorS 14995 B, landCarryNrm 3873 B, landCarryS 26712 B, landTF 26294 B, land 42203 B, floor 33525 B, inv (inverse) 108663 B, inv (inverse) 105781 B, inv (inverse) 108139 B, inv (inverse) 98869 B
+[first_visit] warm 1: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+  start: DOMContentLoaded 163, first picture drawn 278 (complete 278), gauge full undefined; parts full at programs 1713, warm null, poles 437, ring 164, meshes 164, inverse null, redraw null
+         GL 60 ms (getProgramParameter 46, 2d.drawImage 6, shaderSource 5), long tasks 3 (207 ms, max 90), 31 links
+  press at 3037 (play): load → first exact 4127, load → end 6085
+  Play: motion 5, first frame 1152, first exact 1090, end 3048, pauses 0 (longest 0);  GL 17 ms (2d.drawImage 5, shaderSource 2, uniform1f 1), long tasks 0 (0 ms, max 0), 5 links: floor 33525 B, inv (inverse) 108663 B, inv (inverse) 105781 B, inv (inverse) 108139 B, inv (inverse) 98869 B
+[first_visit] wrote /Users/alarion239/Desktop/rowAH.g-ahb.r2.json

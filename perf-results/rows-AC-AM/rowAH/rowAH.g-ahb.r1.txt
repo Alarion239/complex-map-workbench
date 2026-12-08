@@ -1,0 +1,15 @@
+[first_visit] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome/com.apple.metal
+[first_visit] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome/com.apple.metalfe
+[first_visit] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome.helper/com.apple.metal
+[first_visit] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome.helper/com.apple.metalfe
+[first_visit] cold 1: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+  start: DOMContentLoaded 808, first picture drawn 852 (complete 1542), gauge full undefined; parts full at programs 2475, warm null, poles 1902, ring 885, meshes 885, inverse null, redraw null
+         GL 675 ms (getProgramParameter 626, getParameter 36, 2d.drawImage 8), long tasks 4 (1459 ms, max 707), 19 links
+  press at 3059 (play): load → first exact 5163, load → end 7316
+  Play: motion 51, first frame 2419, first exact 2104, end 4257, pauses 0 (longest 0);  GL 12 ms (2d.drawImage 3, shaderSource 3, getProgramParameter 1), long tasks 0 (0 ms, max 0), 16 links: sphere 12499 B, sphereStandIn 13422 B, regionSC 12897 B, lineSC 8562 B, disc 5162 B, landNrm 2976 B, landS 25729 B, floorS 14995 B, landCarryNrm 3873 B, landCarryS 26712 B, landTF 26294 B, land 42203 B, floor 33525 B, inv (inverse) 108663 B, inv (inverse) 108139 B, inv (inverse) 98869 B
+[first_visit] warm 1: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+  start: DOMContentLoaded 165, first picture drawn 270 (complete 270), gauge full undefined; parts full at programs 1752, warm null, poles 425, ring 166, meshes 166, inverse null, redraw null
+         GL 54 ms (getProgramParameter 35, 2d.drawImage 8, shaderSource 5), long tasks 3 (206 ms, max 89), 32 links
+  press at 3030 (play): load → first exact 3916, load → end 5876
+  Play: motion 52, first frame 947, first exact 886, end 2846, pauses 0 (longest 0);  GL 15 ms (2d.drawImage 4, shaderSource 2, bufferData 1), long tasks 0 (0 ms, max 0), 3 links: inv (inverse) 108663 B, inv (inverse) 108139 B, inv (inverse) 98869 B
+[first_visit] wrote /Users/alarion239/Desktop/rowAH.g-ahb.r1.json

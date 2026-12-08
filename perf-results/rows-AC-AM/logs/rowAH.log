@@ -1,0 +1,23 @@
++ rowAH
++ cd /Users/alarion239/Desktop/complex-map-workbench
++ for r in 1 2 3
++ for w in g-ahb g-ahp
++ cd ../g-ahb
++ node tools/first_visit_press.js --rounds 1 --press-at 3000 --press play --clear-metal-cache --out ../rowAH.g-ahb.r1.json
++ for w in g-ahb g-ahp
++ cd ../g-ahp
++ node tools/first_visit_press.js --rounds 1 --press-at 3000 --press play --clear-metal-cache --out ../rowAH.g-ahp.r1.json
++ for r in 1 2 3
++ for w in g-ahb g-ahp
++ cd ../g-ahb
++ node tools/first_visit_press.js --rounds 1 --press-at 3000 --press play --clear-metal-cache --out ../rowAH.g-ahb.r2.json
++ for w in g-ahb g-ahp
++ cd ../g-ahp
++ node tools/first_visit_press.js --rounds 1 --press-at 3000 --press play --clear-metal-cache --out ../rowAH.g-ahp.r2.json
++ for r in 1 2 3
++ for w in g-ahb g-ahp
++ cd ../g-ahb
++ node tools/first_visit_press.js --rounds 1 --press-at 3000 --press play --clear-metal-cache --out ../rowAH.g-ahb.r3.json
++ for w in g-ahb g-ahp
++ cd ../g-ahp
++ node tools/first_visit_press.js --rounds 1 --press-at 3000 --press play --clear-metal-cache --out ../rowAH.g-ahp.r3.json

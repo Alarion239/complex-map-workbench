@@ -1,0 +1,177 @@
++ rowAD
++ cd /Users/alarion239/Desktop/g-hf
++ for d in 2 1
++ for s in 52 13
++ for r in 1 2 3
++ for m in tf frag
++ F=false
++ '[' tf = tf ']'
++ F=true
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes land --reps 3 --setup '(__cmwSet('\''srcView'\'', { cx: 0, cy: 0, s: 52 }), GLR._lw = { hTF: true }, __cmwSteps({ ahead: { cost: 1 } }), 1)' --label hf-tf-s52-d2-r1 --out rowHF.tf.s52.d2.r1.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+hf-tf-s52-d2-r1 land: WAIT first 32 med 22.4 max 30.9 | motion 1799.9 ms, shown int 16.7/16.8 max 16.8 || fr 654 | int 16.7/16.8 | cpu 1.1/1.6 gpu 8.1/9.2 | gl/frame draw 27.2 uni 54.6 buf 1+0 2KB tex 15.8+0 0KB rp 1 err 0 fbs 0 fb 17.7 prog 20.8 wait 0
++ for m in tf frag
++ F=false
++ '[' frag = tf ']'
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes land --reps 3 --setup '(__cmwSet('\''srcView'\'', { cx: 0, cy: 0, s: 52 }), GLR._lw = { hTF: false }, __cmwSteps({ ahead: { cost: 1 } }), 1)' --label hf-frag-s52-d2-r1 --out rowHF.frag.s52.d2.r1.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+hf-frag-s52-d2-r1 land: WAIT first 17.8 med 23.5 max 34.3 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 655 | int 16.7/16.7 | cpu 1.1/2.1 gpu 7.8/8.9 | gl/frame draw 27.3 uni 54.7 buf 1+0 2KB tex 15.8+0 0KB rp 1 err 0 fbs 0 fb 31.5 prog 20.8 wait 0
++ for r in 1 2 3
++ for m in tf frag
++ F=false
++ '[' tf = tf ']'
++ F=true
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes land --reps 3 --setup '(__cmwSet('\''srcView'\'', { cx: 0, cy: 0, s: 52 }), GLR._lw = { hTF: true }, __cmwSteps({ ahead: { cost: 1 } }), 1)' --label hf-tf-s52-d2-r2 --out rowHF.tf.s52.d2.r2.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+hf-tf-s52-d2-r2 land: WAIT first 17.8 med 29.6 max 32.8 | motion 1799.9 ms, shown int 16.7/16.8 max 16.8 || fr 653 | int 16.7/16.8 | cpu 1.1/2.2 gpu 8.6/10.8 | gl/frame draw 27.3 uni 55 buf 1+0 2KB tex 15.8+0 0KB rp 1 err 0 fbs 0 fb 17.7 prog 20.9 wait 0
++ for m in tf frag
++ F=false
++ '[' frag = tf ']'
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes land --reps 3 --setup '(__cmwSet('\''srcView'\'', { cx: 0, cy: 0, s: 52 }), GLR._lw = { hTF: false }, __cmwSteps({ ahead: { cost: 1 } }), 1)' --label hf-frag-s52-d2-r2 --out rowHF.frag.s52.d2.r2.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+hf-frag-s52-d2-r2 land: WAIT first 20.2 med 29.5 max 33.2 | motion 1799.9 ms, shown int 16.7/16.8 max 16.8 || fr 656 | int 16.7/16.8 | cpu 1/1.7 gpu 8.8/10.9 | gl/frame draw 27.2 uni 54.7 buf 1+0 2KB tex 15.7+0 0KB rp 1 err 0 fbs 0 fb 31.3 prog 20.7 wait 0
++ for r in 1 2 3
++ for m in tf frag
++ F=false
++ '[' tf = tf ']'
++ F=true
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes land --reps 3 --setup '(__cmwSet('\''srcView'\'', { cx: 0, cy: 0, s: 52 }), GLR._lw = { hTF: true }, __cmwSteps({ ahead: { cost: 1 } }), 1)' --label hf-tf-s52-d2-r3 --out rowHF.tf.s52.d2.r3.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+hf-tf-s52-d2-r3 land: WAIT first 27.7 med 25.1 max 41.1 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 653 | int 16.7/16.7 | cpu 1.2/2 gpu 8.9/10.5 | gl/frame draw 27.3 uni 54.7 buf 1+0 2KB tex 15.9+0 0KB rp 1 err 0 fbs 0 fb 17.8 prog 20.9 wait 0
++ for m in tf frag
++ F=false
++ '[' frag = tf ']'
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes land --reps 3 --setup '(__cmwSet('\''srcView'\'', { cx: 0, cy: 0, s: 52 }), GLR._lw = { hTF: false }, __cmwSteps({ ahead: { cost: 1 } }), 1)' --label hf-frag-s52-d2-r3 --out rowHF.frag.s52.d2.r3.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+hf-frag-s52-d2-r3 land: WAIT first 24.5 med 23.6 max 28.7 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 1.3/2.3 gpu 8.5/10.1 | gl/frame draw 27.3 uni 54.3 buf 1+0 2KB tex 15.8+0 0KB rp 1 err 0 fbs 0 fb 31.6 prog 20.8 wait 0
++ for s in 52 13
++ for r in 1 2 3
++ for m in tf frag
++ F=false
++ '[' tf = tf ']'
++ F=true
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes land --reps 3 --setup '(__cmwSet('\''srcView'\'', { cx: 0, cy: 0, s: 13 }), GLR._lw = { hTF: true }, __cmwSteps({ ahead: { cost: 1 } }), 1)' --label hf-tf-s13-d2-r1 --out rowHF.tf.s13.d2.r1.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+hf-tf-s13-d2-r1 land: WAIT first 48.2 med 25.4 max 30.9 | motion 1799.8 ms, shown int 16.7/16.8 max 16.8 || fr 654 | int 16.7/16.8 | cpu 1.2/2.2 gpu 8.3/10.3 | gl/frame draw 28.4 uni 54.6 buf 1+0 2KB tex 16.6+0 0KB rp 1 err 0 fbs 0 fb 18.6 prog 21.6 wait 0
++ for m in tf frag
++ F=false
++ '[' frag = tf ']'
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes land --reps 3 --setup '(__cmwSet('\''srcView'\'', { cx: 0, cy: 0, s: 13 }), GLR._lw = { hTF: false }, __cmwSteps({ ahead: { cost: 1 } }), 1)' --label hf-frag-s13-d2-r1 --out rowHF.frag.s13.d2.r1.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+hf-frag-s13-d2-r1 land: WAIT first 47.7 med 28.6 max 30.7 | motion 1799.9 ms, shown int 16.7/16.7 max 33.3 || fr 653 | int 16.7/16.7 | cpu 1.1/1.8 gpu 8/9.5 | gl/frame draw 28.4 uni 54.8 buf 1+0 2KB tex 16.5+0 0KB rp 1 err 0 fbs 0 fb 32.9 prog 21.5 wait 0
++ for r in 1 2 3
++ for m in tf frag
++ F=false
++ '[' tf = tf ']'
++ F=true
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes land --reps 3 --setup '(__cmwSet('\''srcView'\'', { cx: 0, cy: 0, s: 13 }), GLR._lw = { hTF: true }, __cmwSteps({ ahead: { cost: 1 } }), 1)' --label hf-tf-s13-d2-r2 --out rowHF.tf.s13.d2.r2.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+hf-tf-s13-d2-r2 land: WAIT first 57.3 med 23.9 max 27.8 | motion 1800 ms, shown int 16.7/16.8 max 33.4 || fr 653 | int 16.7/16.8 | cpu 1.1/1.8 gpu 9.9/12.2 | gl/frame draw 28.4 uni 54.6 buf 1+0 2KB tex 16.6+0 0KB rp 1 err 0 fbs 0 fb 18.5 prog 21.6 wait 0
++ for m in tf frag
++ F=false
++ '[' frag = tf ']'
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes land --reps 3 --setup '(__cmwSet('\''srcView'\'', { cx: 0, cy: 0, s: 13 }), GLR._lw = { hTF: false }, __cmwSteps({ ahead: { cost: 1 } }), 1)' --label hf-frag-s13-d2-r2 --out rowHF.frag.s13.d2.r2.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+hf-frag-s13-d2-r2 land: WAIT first 45.3 med 23.3 max 27.3 | motion 1800 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 1.1/1.8 gpu 9.5/11.4 | gl/frame draw 28.4 uni 54.7 buf 1+0 2KB tex 16.6+0 0KB rp 1 err 0 fbs 0 fb 33.1 prog 21.6 wait 0
++ for r in 1 2 3
++ for m in tf frag
++ F=false
++ '[' tf = tf ']'
++ F=true
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes land --reps 3 --setup '(__cmwSet('\''srcView'\'', { cx: 0, cy: 0, s: 13 }), GLR._lw = { hTF: true }, __cmwSteps({ ahead: { cost: 1 } }), 1)' --label hf-tf-s13-d2-r3 --out rowHF.tf.s13.d2.r3.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+hf-tf-s13-d2-r3 land: WAIT first 58.5 med 23.1 max 24.8 | motion 1800 ms, shown int 16.7/16.7 max 33.3 || fr 653 | int 16.7/16.7 | cpu 1.1/1.8 gpu 9.6/11.2 | gl/frame draw 28.4 uni 54.4 buf 1+0 2KB tex 16.6+0 0KB rp 1 err 0 fbs 0 fb 18.5 prog 21.6 wait 0
++ for m in tf frag
++ F=false
++ '[' frag = tf ']'
++ node tools/glide_perf.js --dist dist --dpr 2 --scenes land --reps 3 --setup '(__cmwSet('\''srcView'\'', { cx: 0, cy: 0, s: 13 }), GLR._lw = { hTF: false }, __cmwSteps({ ahead: { cost: 1 } }), 1)' --label hf-frag-s13-d2-r3 --out rowHF.frag.s13.d2.r3.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+hf-frag-s13-d2-r3 land: WAIT first 44 med 28.7 max 32.1 | motion 1799.9 ms, shown int 16.7/16.7 max 33.3 || fr 653 | int 16.7/16.7 | cpu 1.1/2 gpu 8.6/10.3 | gl/frame draw 28.4 uni 54.7 buf 1+0 2KB tex 16.6+0 0KB rp 1 err 0 fbs 0 fb 33.1 prog 21.6 wait 0
++ for d in 2 1
++ for s in 52 13
++ for r in 1 2 3
++ for m in tf frag
++ F=false
++ '[' tf = tf ']'
++ F=true
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes land --reps 3 --setup '(__cmwSet('\''srcView'\'', { cx: 0, cy: 0, s: 52 }), GLR._lw = { hTF: true }, __cmwSteps({ ahead: { cost: 1 } }), 1)' --label hf-tf-s52-d1-r1 --out rowHF.tf.s52.d1.r1.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+hf-tf-s52-d1-r1 land: WAIT first 25.3 med 23.1 max 28.4 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 1/1.6 gpu 7.5/8.7 | gl/frame draw 27.2 uni 54.4 buf 1+0 2KB tex 15.8+0 0KB rp 1 err 0 fbs 0 fb 17.7 prog 20.8 wait 0
++ for m in tf frag
++ F=false
++ '[' frag = tf ']'
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes land --reps 3 --setup '(__cmwSet('\''srcView'\'', { cx: 0, cy: 0, s: 52 }), GLR._lw = { hTF: false }, __cmwSteps({ ahead: { cost: 1 } }), 1)' --label hf-frag-s52-d1-r1 --out rowHF.frag.s52.d1.r1.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+hf-frag-s52-d1-r1 land: WAIT first 24.5 med 28.7 max 38 | motion 1800 ms, shown int 16.7/16.7 max 16.8 || fr 653 | int 16.7/16.8 | cpu 1/1.6 gpu 7.3/8.4 | gl/frame draw 27.3 uni 54.6 buf 1+0 2KB tex 15.8+0 0KB rp 1 err 0 fbs 0 fb 31.6 prog 20.8 wait 0
++ for r in 1 2 3
++ for m in tf frag
++ F=false
++ '[' tf = tf ']'
++ F=true
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes land --reps 3 --setup '(__cmwSet('\''srcView'\'', { cx: 0, cy: 0, s: 52 }), GLR._lw = { hTF: true }, __cmwSteps({ ahead: { cost: 1 } }), 1)' --label hf-tf-s52-d1-r2 --out rowHF.tf.s52.d1.r2.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+hf-tf-s52-d1-r2 land: WAIT first 19.2 med 31 max 39.8 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 653 | int 16.7/16.7 | cpu 1.1/1.9 gpu 8.8/10.1 | gl/frame draw 27.2 uni 54.3 buf 1+0 2KB tex 15.8+0 0KB rp 1 err 0 fbs 0 fb 17.7 prog 20.8 wait 0
++ for m in tf frag
++ F=false
++ '[' frag = tf ']'
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes land --reps 3 --setup '(__cmwSet('\''srcView'\'', { cx: 0, cy: 0, s: 52 }), GLR._lw = { hTF: false }, __cmwSteps({ ahead: { cost: 1 } }), 1)' --label hf-frag-s52-d1-r2 --out rowHF.frag.s52.d1.r2.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+hf-frag-s52-d1-r2 land: WAIT first 23.7 med 28.1 max 32.2 | motion 1800 ms, shown int 16.7/16.8 max 16.8 || fr 653 | int 16.7/16.8 | cpu 1.1/1.8 gpu 8.7/10.3 | gl/frame draw 27.2 uni 54.7 buf 1+0 2KB tex 15.8+0 0KB rp 1 err 0 fbs 0 fb 31.5 prog 20.8 wait 0
++ for r in 1 2 3
++ for m in tf frag
++ F=false
++ '[' tf = tf ']'
++ F=true
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes land --reps 3 --setup '(__cmwSet('\''srcView'\'', { cx: 0, cy: 0, s: 52 }), GLR._lw = { hTF: true }, __cmwSteps({ ahead: { cost: 1 } }), 1)' --label hf-tf-s52-d1-r3 --out rowHF.tf.s52.d1.r3.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+hf-tf-s52-d1-r3 land: WAIT first 22.8 med 30.5 max 32.1 | motion 1800 ms, shown int 16.7/16.8 max 16.8 || fr 653 | int 16.7/16.8 | cpu 1.1/2.1 gpu 9.3/11 | gl/frame draw 27.2 uni 55 buf 1+0 2KB tex 15.7+0 0KB rp 1 err 0 fbs 0 fb 17.6 prog 20.8 wait 0
++ for m in tf frag
++ F=false
++ '[' frag = tf ']'
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes land --reps 3 --setup '(__cmwSet('\''srcView'\'', { cx: 0, cy: 0, s: 52 }), GLR._lw = { hTF: false }, __cmwSteps({ ahead: { cost: 1 } }), 1)' --label hf-frag-s52-d1-r3 --out rowHF.frag.s52.d1.r3.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+hf-frag-s52-d1-r3 land: WAIT first 30.8 med 29.8 max 33.5 | motion 1799.9 ms, shown int 16.7/16.8 max 16.8 || fr 655 | int 16.7/16.8 | cpu 1.2/2.2 gpu 7.9/9.8 | gl/frame draw 27.2 uni 54.6 buf 1+0 2KB tex 15.7+0 0KB rp 1 err 0 fbs 0 fb 31.3 prog 20.7 wait 0
++ for s in 52 13
++ for r in 1 2 3
++ for m in tf frag
++ F=false
++ '[' tf = tf ']'
++ F=true
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes land --reps 3 --setup '(__cmwSet('\''srcView'\'', { cx: 0, cy: 0, s: 13 }), GLR._lw = { hTF: true }, __cmwSteps({ ahead: { cost: 1 } }), 1)' --label hf-tf-s13-d1-r1 --out rowHF.tf.s13.d1.r1.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+hf-tf-s13-d1-r1 land: WAIT first 42.1 med 27.7 max 30.2 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 1.4/2.2 gpu 8.5/11.9 | gl/frame draw 28.4 uni 54.6 buf 1+0 2KB tex 16.5+0 0KB rp 1 err 0 fbs 0 fb 18.5 prog 21.5 wait 0
++ for m in tf frag
++ F=false
++ '[' frag = tf ']'
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes land --reps 3 --setup '(__cmwSet('\''srcView'\'', { cx: 0, cy: 0, s: 13 }), GLR._lw = { hTF: false }, __cmwSteps({ ahead: { cost: 1 } }), 1)' --label hf-frag-s13-d1-r1 --out rowHF.frag.s13.d1.r1.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+hf-frag-s13-d1-r1 land: WAIT first 45 med 29.5 max 31 | motion 1800 ms, shown int 16.7/16.8 max 16.8 || fr 654 | int 16.7/16.8 | cpu 1.3/2.3 gpu 8.2/10.2 | gl/frame draw 28.4 uni 54.7 buf 1+0 2KB tex 16.5+0 0KB rp 1 err 0 fbs 0 fb 33 prog 21.5 wait 0
++ for r in 1 2 3
++ for m in tf frag
++ F=false
++ '[' tf = tf ']'
++ F=true
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes land --reps 3 --setup '(__cmwSet('\''srcView'\'', { cx: 0, cy: 0, s: 13 }), GLR._lw = { hTF: true }, __cmwSteps({ ahead: { cost: 1 } }), 1)' --label hf-tf-s13-d1-r2 --out rowHF.tf.s13.d1.r2.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+hf-tf-s13-d1-r2 land: WAIT first 47.4 med 31.2 max 31.7 | motion 1800 ms, shown int 16.7/16.8 max 16.8 || fr 654 | int 16.7/16.8 | cpu 1.1/1.9 gpu 8.5/10.6 | gl/frame draw 28.4 uni 54.7 buf 1+0 2KB tex 16.5+0 0KB rp 1 err 0 fbs 0 fb 18.5 prog 21.6 wait 0
++ for m in tf frag
++ F=false
++ '[' frag = tf ']'
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes land --reps 3 --setup '(__cmwSet('\''srcView'\'', { cx: 0, cy: 0, s: 13 }), GLR._lw = { hTF: false }, __cmwSteps({ ahead: { cost: 1 } }), 1)' --label hf-frag-s13-d1-r2 --out rowHF.frag.s13.d1.r2.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+hf-frag-s13-d1-r2 land: WAIT first 42.2 med 22.5 max 24.7 | motion 1799.9 ms, shown int 16.7/16.8 max 16.8 || fr 654 | int 16.7/16.8 | cpu 1.1/1.9 gpu 9/10.5 | gl/frame draw 28.5 uni 54.7 buf 1+0 2KB tex 16.6+0 0KB rp 1 err 0 fbs 0 fb 33.1 prog 21.6 wait 0
++ for r in 1 2 3
++ for m in tf frag
++ F=false
++ '[' tf = tf ']'
++ F=true
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes land --reps 3 --setup '(__cmwSet('\''srcView'\'', { cx: 0, cy: 0, s: 13 }), GLR._lw = { hTF: true }, __cmwSteps({ ahead: { cost: 1 } }), 1)' --label hf-tf-s13-d1-r3 --out rowHF.tf.s13.d1.r3.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+hf-tf-s13-d1-r3 land: WAIT first 42.6 med 29.5 max 31 | motion 1800 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 1.3/2.1 gpu 8.3/9.9 | gl/frame draw 28.4 uni 54.7 buf 1+0 2KB tex 16.6+0 0KB rp 1 err 0 fbs 0 fb 18.5 prog 21.6 wait 0
++ for m in tf frag
++ F=false
++ '[' frag = tf ']'
++ node tools/glide_perf.js --dist dist --dpr 1 --scenes land --reps 3 --setup '(__cmwSet('\''srcView'\'', { cx: 0, cy: 0, s: 13 }), GLR._lw = { hTF: false }, __cmwSteps({ ahead: { cost: 1 } }), 1)' --label hf-frag-s13-d1-r3 --out rowHF.frag.s13.d1.r3.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 1; sync 1
+hf-frag-s13-d1-r3 land: WAIT first 75.2 med 25.9 max 26.8 | motion 1800 ms, shown int 16.7/16.7 max 16.8 || fr 656 | int 16.7/16.7 | cpu 1.4/2.7 gpu 8.1/11.5 | gl/frame draw 28.5 uni 55 buf 1+0 2KB tex 16.6+0 0KB rp 1 err 0 fbs 0 fb 32.9 prog 21.6 wait 0
++ node ci/browser.js --only '^steps_land_(h|nrm)_frag_cmd'

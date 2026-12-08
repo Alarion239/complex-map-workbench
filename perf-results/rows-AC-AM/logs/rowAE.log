@@ -1,0 +1,38 @@
++ rowAE
++ cd /Users/alarion239/Desktop/g-ix
++ for d in 2 1
++ for m in arrays idx
++ I=false
++ '[' arrays = idx ']'
++ node tools/glide_attrib.js --dist dist --scenes land --surf land --dpr 2 --draws --vs-only --setup '(GLR._lw = { idx: false }, 1)' --out rowAE.arrays.d2.json
+land (land, dpr 2): 218 frames on the move; GPU ms per frame and calls per frame:
+        9 ms      1x  drawLandscape
+        2 ms      1x  begin
+      0.8 ms      1x  blit
++ for m in arrays idx
++ I=false
++ '[' idx = idx ']'
++ I=true
++ node tools/glide_attrib.js --dist dist --scenes land --surf land --dpr 2 --draws --vs-only --setup '(GLR._lw = { idx: true }, 1)' --out rowAE.idx.d2.json
+land (land, dpr 2): 218 frames on the move; GPU ms per frame and calls per frame:
+      8.4 ms      1x  drawLandscape
+      1.9 ms      1x  begin
+        1 ms      1x  blit
++ for d in 2 1
++ for m in arrays idx
++ I=false
++ '[' arrays = idx ']'
++ node tools/glide_attrib.js --dist dist --scenes land --surf land --dpr 1 --draws --vs-only --setup '(GLR._lw = { idx: false }, 1)' --out rowAE.arrays.d1.json
+land (land, dpr 1): 218 frames on the move; GPU ms per frame and calls per frame:
+      9.2 ms      1x  drawLandscape
+      1.1 ms      1x  begin
+      0.6 ms      1x  blit
++ for m in arrays idx
++ I=false
++ '[' idx = idx ']'
++ I=true
++ node tools/glide_attrib.js --dist dist --scenes land --surf land --dpr 1 --draws --vs-only --setup '(GLR._lw = { idx: true }, 1)' --out rowAE.idx.d1.json
+land (land, dpr 1): 218 frames on the move; GPU ms per frame and calls per frame:
+      9.8 ms      1x  drawLandscape
+      0.9 ms      1x  begin
+      0.6 ms      1x  blit

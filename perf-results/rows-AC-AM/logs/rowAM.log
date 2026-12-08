@@ -1,0 +1,282 @@
++ rowAM
++ cd /Users/alarion239/Desktop/complex-map-workbench
++ git worktree add ../wt2766 72dac9e61
+Preparing worktree (detached HEAD 72dac9e61)
+HEAD is now at 72dac9e61 PROTOTYPE, not for merge (#2766): the 2D lines' per-piece pass and indexed pieces, behind page toggles
++ cd ../wt2766
++ npm ci
+npm warn deprecated eslint@9.39.5: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+
+> prepare
+> node tools/join_src.js
+
+
+added 92 packages, and audited 93 packages in 907ms
+
+24 packages are looking for funding
+  run `npm fund` for details
+
+1 critical severity vulnerability
+
+To address all issues, run:
+  npm audit fix
+
+Run `npm audit` for details.
+npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn install-scripts   esbuild@0.28.2 (postinstall: node install.js)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
++ python3 build.py
+bundle test: 4660701 bytes -> dist/bundle-test.js
+bundle pub: 4548928 bytes -> dist/bundle-pub.js
+built 5668156 bytes; Russian and Italian data blocks 773465 bytes
+published page 4318254 bytes; offline page 7094376 bytes (MathJax, the PDF library and 520619 bytes of faces inline)
++ for v in '"base|globalThis.__lpOff=true;globalThis.__lpIdx=false"' '"idx|globalThis.__lpOff=true;globalThis.__lpIdx=true"' '"prep|globalThis.__lpIdx=false"' '"prepidx|globalThis.__lpIdx=true"'
++ n=base
++ e='globalThis.__lpOff=true;globalThis.__lpIdx=false'
++ node tools/glide_perf.js --scenes def,defin,poly,rat --dpr 2 --reps 3 --setup 'globalThis.__lpOff=true;globalThis.__lpIdx=false' --label base --out mac_perf_base.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+base def: WAIT first 60.6 med 28.2 max 32.6 | motion 1783.3 ms, shown int 16.7/16.7 max 16.8 || fr 653 | int 16.7/16.8 | cpu 2.5/3.6 gpu 6.7/10.3 | gl/frame draw 9 uni 33.1 buf 1+0 46KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 7.1 prog 7 wait 0
+base defin: WAIT first 22.4 med 27.3 max 31.7 | motion 1800 ms, shown int 16.7/16.8 max 33.4 || fr 652 | int 16.7/16.8 | cpu 2.9/4.1 gpu 7.3/10.1 | gl/frame draw 7 uni 30.3 buf 1+0 46KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 4 prog 5 wait 0
+base poly: WAIT first 64.6 med 29 max 46.3 | motion 1783.3 ms, shown int 16.7/16.8 max 16.8 || fr 653 | int 16.7/16.8 | cpu 1.5/2.7 gpu 7.1/10.3 | gl/frame draw 11.4 uni 34.9 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 6.1 prog 9.9 wait 0
+base rat: WAIT first 20 med 28.5 max 48.8 | motion 883.3 ms, shown int 16.7/16.7 max 33.2 || fr 327 | int 16.7/16.7 | cpu 1.7/3.3 gpu 8.6/10.2 | gl/frame draw 5 uni 16.6 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 2.1 prog 4 wait 0
++ node tools/glide_attrib.js --scenes def,defin,poly,rat --dpr 2 --draws --vs-only --setup 'globalThis.__lpOff=true;globalThis.__lpIdx=false' --out mac_attrib_base.json
+def (plane, dpr 2): 126 frames on the move; GPU ms per frame and calls per frame:
+     13.7 ms      2x  drawLines
+      3.4 ms      2x  begin
+        3 ms    1.9x  layerDraw
+      2.9 ms      1x  drawInverse.colour
+      0.7 ms    4.1x  packShapes
+      0.7 ms      1x  blit
+      0.3 ms    0.1x  drawColorPlot
+  draws (median a frame: 9 draws, 795190 vertices); ms, vertex-only ms, calls and vertices per frame:
+      5.6 ms     5.7 vs   3.94x    588488 v  drawLines > pass<drawLines<svOutlines<svRenderMoving
+      2.7 ms       - vs   0.97x         3 v  drawInverse.colour > drawInverse<svDrawInverse<svCarryExactHom<colour
+      1.6 ms       - vs   0.97x         3 v  layerDraw > upDraw<draw<layerDraw<svHalfColour
+      1.2 ms       - vs   0.94x         3 v  layerDraw > upDraw<draw<layerDraw<svPlotsUnder
+defin (plane, dpr 2): 146 frames on the move; GPU ms per frame and calls per frame:
+     12.8 ms      2x  drawLines
+      3.5 ms      2x  begin
+      2.2 ms      1x  drawInverse.colour
+      1.6 ms      1x  layerDraw
+      0.7 ms      1x  blit
+      0.4 ms    1.1x  packShapes
+  draws (median a frame: 8 draws, 795187 vertices); ms, vertex-only ms, calls and vertices per frame:
+      5.2 ms     5.2 vs   3.92x    591041 v  drawLines > pass<drawLines<svOutlines<svRenderMoving
+        2 ms       - vs   0.98x         3 v  drawInverse.colour > drawInverse<svDrawInverse<svCarryExactHom<colour
+      1.5 ms       - vs   0.98x         3 v  layerDraw > upDraw<draw<layerDraw<svHalfColour
+poly (plane, dpr 2): 178 frames on the move; GPU ms per frame and calls per frame:
+      5.6 ms      1x  drawLines
+      3.3 ms      2x  begin
+      2.9 ms      2x  layerDraw
+      2.4 ms    0.4x  carryLayers
+      1.3 ms    0.5x  drawInverse.colour
+      0.7 ms      1x  blit
+      0.6 ms    0.4x  carryPrep
+      0.5 ms    5.4x  packShapes
+  draws (median a frame: 6 draws, 44305 vertices); ms, vertex-only ms, calls and vertices per frame:
+      2.2 ms     2.3 vs   1.98x     31131 v  drawLines > pass<drawLines<svOutlines<svRenderMoving
+      1.7 ms       - vs   0.44x         1 v  carryLayers > carryLayers<svCarryRegions<colour<svHalfColour
+      1.5 ms       - vs   0.99x         3 v  layerDraw > upDraw<draw<layerDraw<svHalfColour
+      1.2 ms       - vs   0.54x         2 v  drawInverse.colour > drawInverse<svDrawInverse<svCarryExactHom<colour
+      1.1 ms       - vs   0.97x         3 v  layerDraw > upDraw<draw<layerDraw<svPlotsUnder
+rat (plane, dpr 2): 89 frames on the move; GPU ms per frame and calls per frame:
+      6.1 ms      1x  drawLines
+      3.4 ms      2x  begin
+      3.1 ms      1x  drawInverse.colour
+      3.1 ms    1.9x  layerDraw
+      0.7 ms      1x  blit
+      0.6 ms      3x  packShapes
+      0.3 ms    0.1x  drawColorPlot
+  draws (median a frame: 6 draws, 39333 vertices); ms, vertex-only ms, calls and vertices per frame:
+      2.8 ms       - vs   0.98x         3 v  drawInverse.colour > drawInverse<svDrawInverse<svCarryExactHom<colour
+      2.3 ms     2.4 vs   1.96x     30687 v  drawLines > pass<drawLines<svOutlines<svRenderMoving
+      1.5 ms       - vs   0.98x         3 v  layerDraw > upDraw<draw<layerDraw<svHalfColour
+      1.2 ms       - vs   0.96x         3 v  layerDraw > upDraw<draw<layerDraw<svPlotsUnder
++ for v in '"base|globalThis.__lpOff=true;globalThis.__lpIdx=false"' '"idx|globalThis.__lpOff=true;globalThis.__lpIdx=true"' '"prep|globalThis.__lpIdx=false"' '"prepidx|globalThis.__lpIdx=true"'
++ n=idx
++ e='globalThis.__lpOff=true;globalThis.__lpIdx=true'
++ node tools/glide_perf.js --scenes def,defin,poly,rat --dpr 2 --reps 3 --setup 'globalThis.__lpOff=true;globalThis.__lpIdx=true' --label idx --out mac_perf_idx.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+idx def: WAIT first 18.5 med 27.4 max 30.3 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 2.8/3.9 gpu 7.6/11 | gl/frame draw 9 uni 33.1 buf 1+0 46KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 7 prog 7 wait 0
+idx defin: WAIT first 43.9 med 31.6 max 32.7 | motion 1799.9 ms, shown int 16.7/16.8 max 16.8 || fr 653 | int 16.7/16.8 | cpu 2.6/4.2 gpu 6.9/9.8 | gl/frame draw 7 uni 30.3 buf 1+0 46KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 3.9 prog 5 wait 0
+idx poly: WAIT first 25.6 med 26.7 max 31.9 | motion 1799.9 ms, shown int 16.7/16.7 max 33.3 || fr 651 | int 16.7/16.7 | cpu 1.5/2.7 gpu 7.4/12.1 | gl/frame draw 11.5 uni 35 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 6.1 prog 10 wait 0
+idx rat: WAIT first 193.6 med 26.7 max 30.3 | motion 883.3 ms, shown int 16.7/16.8 max 16.8 || fr 330 | int 16.7/16.8 | cpu 1.5/3 gpu 6.9/9.7 | gl/frame draw 6 uni 19.1 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 5.1 prog 5 wait 0
++ node tools/glide_attrib.js --scenes def,defin,poly,rat --dpr 2 --draws --vs-only --setup 'globalThis.__lpOff=true;globalThis.__lpIdx=true' --out mac_attrib_idx.json
+def (plane, dpr 2): 123 frames on the move; GPU ms per frame and calls per frame:
+     13.7 ms      2x  drawLines
+      3.7 ms      2x  begin
+      3.2 ms    1.9x  layerDraw
+        3 ms      1x  drawInverse.colour
+      0.8 ms    4.1x  packShapes
+      0.8 ms      1x  blit
+      0.3 ms    0.1x  drawColorPlot
+  draws (median a frame: 9 draws, 795190 vertices); ms, vertex-only ms, calls and vertices per frame:
+      5.6 ms     5.7 vs   3.93x    595616 v  drawLines > pass<drawLines<svOutlines<svRenderMoving
+      2.8 ms       - vs   0.98x         3 v  drawInverse.colour > drawInverse<svDrawInverse<svCarryExactHom<colour
+      1.6 ms       - vs   0.98x         3 v  layerDraw > upDraw<draw<layerDraw<svHalfColour
+      1.2 ms       - vs   0.94x         3 v  layerDraw > upDraw<draw<layerDraw<svPlotsUnder
+defin (plane, dpr 2): 148 frames on the move; GPU ms per frame and calls per frame:
+     12.4 ms      2x  drawLines
+      3.5 ms      2x  begin
+      2.1 ms      1x  drawInverse.colour
+      1.6 ms      1x  layerDraw
+      0.8 ms      1x  blit
+      0.4 ms    1.1x  packShapes
+  draws (median a frame: 8 draws, 795187 vertices); ms, vertex-only ms, calls and vertices per frame:
+      4.9 ms     5.1 vs   3.89x    583777 v  drawLines > pass<drawLines<svOutlines<svRenderMoving
+      1.9 ms       - vs   0.97x         3 v  drawInverse.colour > drawInverse<svDrawInverse<svCarryExactHom<colour
+      1.5 ms       - vs   0.97x         3 v  layerDraw > upDraw<draw<layerDraw<svHalfColour
+poly (plane, dpr 2): 180 frames on the move; GPU ms per frame and calls per frame:
+      5.5 ms      1x  drawLines
+      3.3 ms      2x  begin
+      2.9 ms      2x  layerDraw
+      2.4 ms    0.4x  carryLayers
+      1.3 ms    0.5x  drawInverse.colour
+      0.7 ms      1x  blit
+      0.6 ms    0.4x  carryPrep
+      0.5 ms    5.4x  packShapes
+  draws (median a frame: 6 draws, 44305 vertices); ms, vertex-only ms, calls and vertices per frame:
+      2.1 ms     2.2 vs   1.98x     30994 v  drawLines > pass<drawLines<svOutlines<svRenderMoving
+      1.7 ms       - vs   0.44x         1 v  carryLayers > carryLayers<svCarryRegions<colour<svHalfColour
+      1.5 ms       - vs   0.98x         3 v  layerDraw > upDraw<draw<layerDraw<svHalfColour
+      1.2 ms       - vs   0.54x         2 v  drawInverse.colour > drawInverse<svDrawInverse<svCarryExactHom<colour
+      1.1 ms       - vs   0.96x         3 v  layerDraw > upDraw<draw<layerDraw<svPlotsUnder
+rat (plane, dpr 2): 90 frames on the move; GPU ms per frame and calls per frame:
+      5.9 ms      1x  drawLines
+      3.5 ms      2x  begin
+      3.1 ms    1.9x  layerDraw
+      2.9 ms      1x  drawInverse.colour
+      0.8 ms      1x  blit
+      0.5 ms      3x  packShapes
+      0.3 ms    0.1x  drawColorPlot
+  draws (median a frame: 6 draws, 39333 vertices); ms, vertex-only ms, calls and vertices per frame:
+      2.7 ms       - vs   0.98x         3 v  drawInverse.colour > drawInverse<svDrawInverse<svCarryExactHom<colour
+      2.3 ms     2.3 vs   1.96x     30949 v  drawLines > pass<drawLines<svOutlines<svRenderMoving
+      1.6 ms       - vs   0.98x         3 v  layerDraw > upDraw<draw<layerDraw<svHalfColour
+      1.2 ms       - vs   0.96x         3 v  layerDraw > upDraw<draw<layerDraw<svPlotsUnder
++ for v in '"base|globalThis.__lpOff=true;globalThis.__lpIdx=false"' '"idx|globalThis.__lpOff=true;globalThis.__lpIdx=true"' '"prep|globalThis.__lpIdx=false"' '"prepidx|globalThis.__lpIdx=true"'
++ n=prep
++ e=globalThis.__lpIdx=false
++ node tools/glide_perf.js --scenes def,defin,poly,rat --dpr 2 --reps 3 --setup globalThis.__lpIdx=false --label prep --out mac_perf_prep.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+prep def: WAIT first 44 med 27.2 max 30.4 | motion 1799.9 ms, shown int 16.7/16.8 max 33.4 || fr 652 | int 16.7/16.8 | cpu 2.9/4.4 gpu 7.8/10.2 | gl/frame draw 11 uni 35.8 buf 1+0 46KB tex 0.2+0 0KB rp 1 err 0 fbs 0 fb 11 prog 11 wait 0
+prep defin: WAIT first 27.9 med 24.4 max 48.2 | motion 1799.8 ms, shown int 16.7/16.7 max 33.4 || fr 651 | int 16.7/16.7 | cpu 3.1/4.5 gpu 7.6/8.8 | gl/frame draw 9 uni 33 buf 1+0 46KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 7.9 prog 9 wait 0
+prep poly: WAIT first 25.3 med 25.5 max 30.4 | motion 1799.9 ms, shown int 16.7/16.7 max 33.4 || fr 653 | int 16.7/16.7 | cpu 1.5/2.8 gpu 7.1/10.4 | gl/frame draw 12.4 uni 35.1 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 8.1 prog 11.9 wait 0
+prep rat: WAIT first 19.5 med 30.5 max 32 | motion 883.4 ms, shown int 16.7/16.7 max 16.8 || fr 330 | int 16.7/16.7 | cpu 1.7/3.1 gpu 7.2/10.5 | gl/frame draw 6.9 uni 19.1 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 7 prog 6.9 wait 0
++ node tools/glide_attrib.js --scenes def,defin,poly,rat --dpr 2 --draws --vs-only --setup globalThis.__lpIdx=false --out mac_attrib_prep.json
+def (plane, dpr 2): 114 frames on the move; GPU ms per frame and calls per frame:
+       16 ms      2x  drawLines
+      3.8 ms      2x  begin
+      3.3 ms    1.9x  layerDraw
+        3 ms      1x  drawInverse.colour
+      0.8 ms      1x  blit
+      0.7 ms    4.1x  packShapes
+      0.4 ms    0.1x  drawColorPlot
+  draws (median a frame: 11 draws, 851486 vertices); ms, vertex-only ms, calls and vertices per frame:
+      5.9 ms     6.6 vs   3.93x    591249 v  drawLines > pass<drawLines<svOutlines<svRenderMoving
+      2.8 ms       - vs   0.96x         3 v  drawInverse.colour > drawInverse<svDrawInverse<svCarryExactHom<colour
+      1.7 ms       - vs   0.96x         3 v  layerDraw > upDraw<draw<layerDraw<svHalfColour
+      1.3 ms       - vs   0.92x         3 v  layerDraw > upDraw<draw<layerDraw<svPlotsUnder
+defin (plane, dpr 2): 135 frames on the move; GPU ms per frame and calls per frame:
+     14.3 ms      2x  drawLines
+      3.8 ms    2.1x  begin
+      2.2 ms      1x  drawInverse.colour
+      1.7 ms      1x  layerDraw
+      0.8 ms      1x  blit
+      0.5 ms    1.1x  packShapes
+  draws (median a frame: 10 draws, 851483 vertices); ms, vertex-only ms, calls and vertices per frame:
+      5.3 ms     5.8 vs   3.91x    589784 v  drawLines > pass<drawLines<svOutlines<svRenderMoving
+        2 ms       - vs   0.98x         3 v  drawInverse.colour > drawInverse<svDrawInverse<svCarryExactHom<colour
+      1.6 ms       - vs   0.98x         3 v  layerDraw > upDraw<draw<layerDraw<svHalfColour
+poly (plane, dpr 2): 157 frames on the move; GPU ms per frame and calls per frame:
+      6.8 ms      1x  drawLines
+      3.7 ms      2x  begin
+      3.2 ms      2x  layerDraw
+      2.6 ms    0.4x  carryLayers
+      1.4 ms    0.6x  drawInverse.colour
+      0.8 ms      1x  blit
+      0.6 ms    5.4x  packShapes
+      0.6 ms    0.4x  carryPrep
+  draws (median a frame: 7 draws, 47441 vertices); ms, vertex-only ms, calls and vertices per frame:
+      2.4 ms     2.7 vs   1.97x     30951 v  drawLines > pass<drawLines<svOutlines<svRenderMoving
+      1.8 ms       - vs   0.43x         1 v  carryLayers > carryLayers<svCarryRegions<colour<svHalfColour
+      1.6 ms       - vs   0.99x         3 v  layerDraw > upDraw<draw<layerDraw<svHalfColour
+      1.3 ms       - vs   0.96x         3 v  layerDraw > upDraw<draw<layerDraw<svPlotsUnder
+      1.2 ms       - vs   0.55x         2 v  drawInverse.colour > drawInverse<svDrawInverse<svCarryExactHom<colour
+rat (plane, dpr 2): 82 frames on the move; GPU ms per frame and calls per frame:
+      7.1 ms      1x  drawLines
+      3.8 ms      2x  begin
+      3.3 ms    1.9x  layerDraw
+      3.1 ms      1x  drawInverse.colour
+      0.8 ms      1x  blit
+      0.6 ms      3x  packShapes
+      0.3 ms    0.1x  drawColorPlot
+  draws (median a frame: 7 draws, 42117 vertices); ms, vertex-only ms, calls and vertices per frame:
+      2.9 ms       - vs   0.98x         3 v  drawInverse.colour > drawInverse<svDrawInverse<svCarryExactHom<colour
+      2.4 ms     2.7 vs   1.95x     30760 v  drawLines > pass<drawLines<svOutlines<svRenderMoving
+      1.6 ms       - vs   0.98x         3 v  layerDraw > upDraw<draw<layerDraw<svHalfColour
+      1.2 ms       - vs   0.95x         3 v  layerDraw > upDraw<draw<layerDraw<svPlotsUnder
++ for v in '"base|globalThis.__lpOff=true;globalThis.__lpIdx=false"' '"idx|globalThis.__lpOff=true;globalThis.__lpIdx=true"' '"prep|globalThis.__lpIdx=false"' '"prepidx|globalThis.__lpIdx=true"'
++ n=prepidx
++ e=globalThis.__lpIdx=true
++ node tools/glide_perf.js --scenes def,defin,poly,rat --dpr 2 --reps 3 --setup globalThis.__lpIdx=true --label prepidx --out mac_perf_prepidx.json
+[glide_perf] Chrome/158.0.8127.108; ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version); dpr 2; sync 1
+prepidx def: WAIT first 47.7 med 28.6 max 33.2 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 3/4.2 gpu 7.6/10.9 | gl/frame draw 11 uni 35.8 buf 1+0 46KB tex 0.2+0 0KB rp 1 err 0 fbs 0 fb 11 prog 10.9 wait 0
+prepidx defin: WAIT first 18 med 28.2 max 32 | motion 1799.9 ms, shown int 16.7/16.8 max 33.4 || fr 652 | int 16.7/16.8 | cpu 3/4.8 gpu 7.7/10 | gl/frame draw 9 uni 33 buf 1+0 46KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 7.9 prog 9 wait 0
+prepidx poly: WAIT first 24.1 med 28 max 44.3 | motion 1783.4 ms, shown int 16.7/16.8 max 33.3 || fr 652 | int 16.7/16.8 | cpu 1.4/3 gpu 7.8/10.3 | gl/frame draw 12.4 uni 35.1 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 8.1 prog 11.9 wait 0
+prepidx rat: WAIT first 18.2 med 26.7 max 28.9 | motion 883.4 ms, shown int 16.7/16.7 max 16.8 || fr 330 | int 16.7/16.7 | cpu 1.7/3.4 gpu 7.2/9.6 | gl/frame draw 7 uni 19.3 buf 0+0 0KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 7.1 prog 7 wait 0
++ node tools/glide_attrib.js --scenes def,defin,poly,rat --dpr 2 --draws --vs-only --setup globalThis.__lpIdx=true --out mac_attrib_prepidx.json
+def (plane, dpr 2): 112 frames on the move; GPU ms per frame and calls per frame:
+     15.6 ms      2x  drawLines
+      3.9 ms      2x  begin
+      3.4 ms    1.9x  layerDraw
+      3.2 ms      1x  drawInverse.colour
+      0.8 ms    4.1x  packShapes
+      0.8 ms      1x  blit
+      0.4 ms    0.1x  drawColorPlot
+  draws (median a frame: 11 draws, 851486 vertices); ms, vertex-only ms, calls and vertices per frame:
+      5.7 ms     6.3 vs   3.93x    597402 v  drawLines > pass<drawLines<svOutlines<svRenderMoving
+        3 ms       - vs   0.97x         3 v  drawInverse.colour > drawInverse<svDrawInverse<svCarryExactHom<colour
+      1.7 ms       - vs   0.97x         3 v  layerDraw > upDraw<draw<layerDraw<svHalfColour
+      1.3 ms       - vs   0.94x         3 v  layerDraw > upDraw<draw<layerDraw<svPlotsUnder
+defin (plane, dpr 2): 135 frames on the move; GPU ms per frame and calls per frame:
+       14 ms      2x  drawLines
+      3.9 ms    2.1x  begin
+      2.2 ms      1x  drawInverse.colour
+      1.8 ms      1x  layerDraw
+      0.8 ms      1x  blit
+      0.5 ms    1.1x  packShapes
+  draws (median a frame: 10 draws, 851483 vertices); ms, vertex-only ms, calls and vertices per frame:
+        5 ms     5.6 vs   3.91x    587183 v  drawLines > pass<drawLines<svOutlines<svRenderMoving
+        2 ms       - vs   0.98x         3 v  drawInverse.colour > drawInverse<svDrawInverse<svCarryExactHom<colour
+      1.7 ms       - vs   0.98x         3 v  layerDraw > upDraw<draw<layerDraw<svHalfColour
+poly (plane, dpr 2): 162 frames on the move; GPU ms per frame and calls per frame:
+      6.5 ms      1x  drawLines
+      3.6 ms      2x  begin
+      3.1 ms      2x  layerDraw
+      2.6 ms    0.5x  carryLayers
+      1.4 ms    0.5x  drawInverse.colour
+      0.8 ms      1x  blit
+      0.6 ms    5.4x  packShapes
+      0.6 ms    0.5x  carryPrep
+  draws (median a frame: 7 draws, 47441 vertices); ms, vertex-only ms, calls and vertices per frame:
+      2.3 ms     2.6 vs   1.98x     30866 v  drawLines > pass<drawLines<svOutlines<svRenderMoving
+      1.8 ms       - vs   0.45x         1 v  carryLayers > carryLayers<svCarryRegions<colour<svHalfColour
+      1.6 ms       - vs   0.98x         3 v  layerDraw > upDraw<draw<layerDraw<svHalfColour
+      1.3 ms       - vs   0.53x         2 v  drawInverse.colour > drawInverse<svDrawInverse<svCarryExactHom<colour
+      1.2 ms       - vs   0.96x         3 v  layerDraw > upDraw<draw<layerDraw<svPlotsUnder
+rat (plane, dpr 2): 84 frames on the move; GPU ms per frame and calls per frame:
+      6.8 ms      1x  drawLines
+      3.8 ms      2x  begin
+      3.2 ms    1.9x  layerDraw
+      2.9 ms      1x  drawInverse.colour
+      0.8 ms      1x  blit
+      0.5 ms    2.9x  packShapes
+      0.4 ms    0.1x  drawColorPlot
+  draws (median a frame: 7 draws, 42117 vertices); ms, vertex-only ms, calls and vertices per frame:
+      2.7 ms       - vs   0.95x         3 v  drawInverse.colour > drawInverse<svDrawInverse<svCarryExactHom<colour
+      2.4 ms     2.7 vs   1.95x     30525 v  drawLines > pass<drawLines<svOutlines<svRenderMoving
+      1.6 ms       - vs   0.95x         3 v  layerDraw > upDraw<draw<layerDraw<svHalfColour
+      1.2 ms       - vs   0.93x         3 v  layerDraw > upDraw<draw<layerDraw<svPlotsUnder
+      0.3 ms       - vs   0.05x         0 v  drawColorPlot > colorPass<drawColorPlot<plot<svPlotsUnder

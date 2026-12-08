@@ -1,0 +1,14 @@
+[first_visit] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome/com.apple.metalfe
+[first_visit] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome.helper/com.apple.metal
+[first_visit] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome.helper/com.apple.metalfe
+[first_visit] cold 1: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+  start: DOMContentLoaded 844, first picture drawn 877 (complete 1572), gauge full undefined; parts full at programs 2550, warm null, poles 1925, ring 909, meshes 909, inverse null
+         GL 668 ms (getProgramParameter 618, getParameter 38, 2d.drawImage 7), long tasks 4 (1486 ms, max 743), 19 links
+  press at 3046 (play): load → first exact 4742, load → end 6547
+  Play: motion 19, first frame 1755, first exact 1696, end 3501, pauses 0 (longest 0);  GL 13 ms (2d.drawImage 4, getProgramParameter 1, shaderSource 1), long tasks 0 (0 ms, max 0), 16 links: inv (inverse) 108671 B, inv (inverse) 108147 B, inv (inverse) 98869 B, sphere 12499 B, sphereStandIn 13422 B, regionSC 12897 B, lineSC 8562 B, disc 5162 B, landNrm 2976 B, landS 25729 B, floorS 14995 B, landCarryNrm 3873 B, landCarryS 26712 B, landTF 26302 B, land 42211 B, floor 33533 B
+[first_visit] warm 1: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+  start: DOMContentLoaded 161, first picture drawn 275 (complete 275), gauge full undefined; parts full at programs 2528, warm 2268, poles 435, ring 162, meshes 162, inverse null, redraw null
+         GL 62 ms (getProgramParameter 46, 2d.drawImage 6, shaderSource 5), long tasks 3 (203 ms, max 88), 26 links
+  press at 3043 (play): load → first exact 3270, load → end 5082
+  Play: motion 2, first frame 285, first exact 227, end 2039, pauses 0 (longest 0);  GL 14 ms (2d.drawImage 5, bindVertexArray 1, uniform4fv 1), long tasks 0 (0 ms, max 0), 9 links: inv (inverse) 98869 B, landNrm 2976 B, landS 25729 B, floorS 14995 B, landCarryNrm 3873 B, landCarryS 26712 B, landTF 26302 B, land 42211 B, floor 33533 B
+[first_visit] wrote /Users/alarion239/Desktop/rowAH.g-ahp.r2.json

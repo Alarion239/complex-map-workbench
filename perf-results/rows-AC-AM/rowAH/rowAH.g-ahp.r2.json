@@ -1,0 +1,1190 @@
+[
+ {
+  "label": "cold 1",
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
+  "parallelCompile": true,
+  "start": {
+   "dcl": 844,
+   "marks": {
+    "firstL": 909,
+    "firstLDrawn": 877,
+    "doneL": 1575,
+    "doneLDrawn": 1572
+   },
+   "parts": {
+    "programs": {
+     "full": 2550,
+     "total": 19
+    },
+    "warm": {
+     "full": null,
+     "total": 1
+    },
+    "poles": {
+     "full": 1925,
+     "total": 1
+    },
+    "ring": {
+     "full": 909,
+     "total": 1
+    },
+    "meshes": {
+     "full": 909,
+     "total": 1
+    },
+    "inverse": {
+     "full": null,
+     "total": 5
+    }
+   },
+   "gl": {
+    "calls": 2877,
+    "ms": 668,
+    "top": [
+     [
+      "getProgramParameter",
+      356,
+      618,
+      609
+     ],
+     [
+      "getParameter",
+      9,
+      38,
+      37
+     ],
+     [
+      "2d.drawImage",
+      72,
+      7,
+      4
+     ],
+     [
+      "shaderSource",
+      38,
+      2,
+      0
+     ],
+     [
+      "getExtension",
+      7,
+      1,
+      0
+     ],
+     [
+      "createProgram",
+      19,
+      0,
+      0
+     ]
+    ]
+   },
+   "long": {
+    "n": 4,
+    "ms": 1486,
+    "max": 743
+   },
+   "cpu": {
+    "ms": 3015,
+    "top": [
+     [
+      "(idle) :0",
+      1132
+     ],
+     [
+      "init test.html:29343",
+      684
+     ],
+     [
+      "(anon) :3",
+      664
+     ],
+     [
+      "(program) :0",
+      286
+     ],
+     [
+      "shown test.html:91352",
+      19
+     ],
+     [
+      "beginOverlay test.html:45693",
+      17
+     ],
+     [
+      "(garbage collector) :0",
+      16
+     ],
+     [
+      "(anon) test.html:73462",
+      13
+     ],
+     [
+      "svFitHead test.html:97009",
+      8
+     ],
+     [
+      "setupParams test.html:103617",
+      8
+     ],
+     [
+      "(anon) :1",
+      7
+     ],
+     [
+      "(anon) tex-svg-nofont.js:1",
+      5
+     ],
+     [
+      "svPeakAt test.html:97663",
+      4
+     ],
+     [
+      "numTex test.html:7691",
+      3
+     ],
+     [
+      "createLines test.html:28592",
+      2
+     ]
+    ]
+   },
+   "links": [
+    [
+     "grid",
+     0,
+     4088,
+     788,
+     167,
+     "static"
+    ],
+    [
+     "regionC",
+     0,
+     11438,
+     788,
+     167,
+     "static"
+    ],
+    [
+     "region0",
+     0,
+     11305,
+     788,
+     167,
+     "static"
+    ],
+    [
+     "lineC",
+     0,
+     9797,
+     788,
+     167,
+     "static"
+    ],
+    [
+     "line0",
+     0,
+     8502,
+     788,
+     78,
+     "static"
+    ],
+    [
+     "mark",
+     0,
+     2448,
+     788,
+     167,
+     "static"
+    ],
+    [
+     "colorStandIn",
+     0,
+     11008,
+     788,
+     167,
+     "static"
+    ],
+    [
+     "keepA",
+     0,
+     477,
+     849,
+     105,
+     "static"
+    ],
+    [
+     "color",
+     0,
+     30076,
+     850,
+     716,
+     "[\"glc1\",[[\"exp\"],[\"mobius\"]]]"
+    ],
+    [
+     "color",
+     0,
+     30353,
+     1967,
+     88,
+     "[\"glc1\",[[\"exp\"],[\"mobius\"]]]"
+    ],
+    [
+     "regionP",
+     0,
+     13328,
+     2343,
+     149,
+     "static"
+    ],
+    [
+     "tfRegion",
+     0,
+     20467,
+     2343,
+     55,
+     "[\"glc1\",[[\"exp\"],[\"mobius\"]]]"
+    ],
+    [
+     "tfRegion",
+     0,
+     20744,
+     2343,
+     71,
+     "[\"glc1\",[[\"exp\"],[\"mobius\"]]]"
+    ],
+    [
+     "tfLine",
+     0,
+     19979,
+     2344,
+     60,
+     "[\"glc1\",[[\"exp\"],[\"mobius\"]]]"
+    ],
+    [
+     "tfLine",
+     0,
+     20256,
+     2344,
+     70,
+     "[\"glc1\",[[\"exp\"],[\"mobius\"]]]"
+    ],
+    [
+     "pre",
+     0,
+     29680,
+     2344,
+     155,
+     "[\"glc1\",[[\"exp\"],[\"mobius\"]]]"
+    ],
+    [
+     "pre",
+     0,
+     29957,
+     2345,
+     166,
+     "[\"glc1\",[[\"exp\"],[\"mobius\"]]]"
+    ],
+    [
+     "regionPKid",
+     0,
+     15058,
+     2345,
+     149,
+     "static"
+    ],
+    [
+     "regionKCN",
+     0,
+     56501,
+     2346,
+     143,
+     "[\"glc1\",[[\"exp\"],[\"mobius\"]]]"
+    ]
+   ]
+  },
+  "pressAt": 3046,
+  "glide": {
+   "moving": 19,
+   "firstFrame": 1755,
+   "firstInverse": 1696,
+   "firstExact": 1696,
+   "parts": {
+    "programs": {
+     "full": 4099,
+     "total": 20
+    },
+    "warm": {
+     "full": 3065,
+     "total": 1
+    },
+    "poles": {
+     "full": 1925,
+     "total": 1
+    },
+    "ring": {
+     "full": 909,
+     "total": 1
+    },
+    "meshes": {
+     "full": 909,
+     "total": 1
+    },
+    "inverse": {
+     "full": 4686,
+     "total": 5
+    }
+   },
+   "pauses": {
+    "n": 0,
+    "longest": 0,
+    "list": []
+   },
+   "end": 3501,
+   "paths": [
+    "inverse"
+   ],
+   "gl": {
+    "calls": 15668,
+    "ms": 13,
+    "top": [
+     [
+      "2d.drawImage",
+      317,
+      4,
+      0
+     ],
+     [
+      "getProgramParameter",
+      694,
+      1,
+      0
+     ],
+     [
+      "shaderSource",
+      32,
+      1,
+      0
+     ],
+     [
+      "clear",
+      119,
+      1,
+      0
+     ],
+     [
+      "useProgram",
+      550,
+      0,
+      0
+     ],
+     [
+      "uniform1f",
+      983,
+      0,
+      0
+     ]
+    ]
+   },
+   "long": {
+    "n": 0,
+    "ms": 0,
+    "max": 0
+   },
+   "cpu": {
+    "ms": 3512,
+    "top": [
+     [
+      "(idle) :0",
+      3079
+     ],
+     [
+      "(program) :0",
+      85
+     ],
+     [
+      "outlineMOf test.html:76035",
+      35
+     ],
+     [
+      "arcs test.html:13635",
+      23
+     ],
+     [
+      "expm1Over test.html:4728",
+      23
+     ],
+     [
+      "Fat test.html:70348",
+      20
+     ],
+     [
+      "rec test.html:70292",
+      18
+     ],
+     [
+      "exp test.html:4113",
+      14
+     ],
+     [
+      "C test.html:4084",
+      11
+     ],
+     [
+      "(garbage collector) :0",
+      10
+     ],
+     [
+      "flushLabelsIn test.html:77797",
+      9
+     ],
+     [
+      "mDist test.html:81620",
+      6
+     ],
+     [
+      "ev test.html:70280",
+      5
+     ],
+     [
+      "G test.html:42222",
+      5
+     ],
+     [
+      "mul test.html:4090",
+      4
+     ]
+    ]
+   },
+   "links": [
+    [
+     "inv",
+     1,
+     108671,
+     3066,
+     163,
+     "inv|[\"inv2\",[[\"AFF\",\"EXPM1\",\"AFF\"],[\"MOB"
+    ],
+    [
+     "inv",
+     1,
+     108147,
+     3899,
+     186,
+     "inv|[\"inv2\",[[\"EXP\"],[\"MOB\"]]]|{\"R\":32,\""
+    ],
+    [
+     "inv",
+     1,
+     98869,
+     4516,
+     156,
+     "inv|[\"inv2\",[[\"EXP\"],[\"MOB\"]]]|{\"R\":32,\""
+    ],
+    [
+     "sphere",
+     0,
+     12499,
+     4905,
+     39,
+     "static"
+    ],
+    [
+     "sphereStandIn",
+     0,
+     13422,
+     4905,
+     125,
+     "static"
+    ],
+    [
+     "regionSC",
+     0,
+     12897,
+     4906,
+     125,
+     "static"
+    ],
+    [
+     "lineSC",
+     0,
+     8562,
+     4906,
+     125,
+     "static"
+    ],
+    [
+     "disc",
+     0,
+     5162,
+     4906,
+     33,
+     "static"
+    ],
+    [
+     "landNrm",
+     0,
+     2976,
+     5306,
+     127,
+     "static"
+    ],
+    [
+     "landS",
+     0,
+     25729,
+     5307,
+     187,
+     "static"
+    ],
+    [
+     "floorS",
+     0,
+     14995,
+     5307,
+     132,
+     "static"
+    ],
+    [
+     "landCarryNrm",
+     0,
+     3873,
+     5307,
+     121,
+     "static"
+    ],
+    [
+     "landCarryS",
+     0,
+     26712,
+     5307,
+     187,
+     "static"
+    ],
+    [
+     "landTF",
+     0,
+     26302,
+     5307,
+     146,
+     "[\"glc1\",[[\"exp\"],[\"mobius\"]]]"
+    ],
+    [
+     "land",
+     0,
+     42211,
+     5307,
+     247,
+     "[\"glc1\",[[\"exp\"],[\"mobius\"]]]"
+    ],
+    [
+     "floor",
+     0,
+     33533,
+     5554,
+     84,
+     "[\"glc1\",[[\"exp\"],[\"mobius\"]]]"
+    ]
+   ]
+  }
+ },
+ {
+  "label": "warm 1",
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
+  "parallelCompile": true,
+  "start": {
+   "dcl": 161,
+   "marks": {
+    "firstL": 277,
+    "firstLDrawn": 275,
+    "doneL": 277,
+    "doneLDrawn": 275
+   },
+   "parts": {
+    "programs": {
+     "full": 2528,
+     "total": 20
+    },
+    "warm": {
+     "full": 2268,
+     "total": 1
+    },
+    "poles": {
+     "full": 435,
+     "total": 1
+    },
+    "ring": {
+     "full": 162,
+     "total": 1
+    },
+    "meshes": {
+     "full": 162,
+     "total": 1
+    },
+    "inverse": {
+     "full": null,
+     "total": 5
+    },
+    "redraw": {
+     "full": null,
+     "total": 1
+    }
+   },
+   "gl": {
+    "calls": 3465,
+    "ms": 62,
+    "top": [
+     [
+      "getProgramParameter",
+      204,
+      46,
+      32
+     ],
+     [
+      "2d.drawImage",
+      71,
+      6,
+      5
+     ],
+     [
+      "shaderSource",
+      52,
+      5,
+      1
+     ],
+     [
+      "getParameter",
+      9,
+      1,
+      1
+     ],
+     [
+      "getExtension",
+      7,
+      1,
+      1
+     ],
+     [
+      "getActiveUniform",
+      493,
+      1,
+      0
+     ]
+    ]
+   },
+   "long": {
+    "n": 3,
+    "ms": 203,
+    "max": 88
+   },
+   "cpu": {
+    "ms": 3003,
+    "top": [
+     [
+      "(idle) :0",
+      2528
+     ],
+     [
+      "(program) :0",
+      142
+     ],
+     [
+      "(anon) :3",
+      57
+     ],
+     [
+      "shown test.html:91352",
+      21
+     ],
+     [
+      "beginOverlay test.html:45693",
+      16
+     ],
+     [
+      "(anon) :1",
+      8
+     ],
+     [
+      "(garbage collector) :0",
+      6
+     ],
+     [
+      "arcs test.html:13635",
+      5
+     ],
+     [
+      "outlineMOf test.html:76035",
+      5
+     ],
+     [
+      "(anon) tex-svg-nofont.js:1",
+      5
+     ],
+     [
+      "invProgram test.html:34181",
+      4
+     ],
+     [
+      "derivIn test.html:74523",
+      3
+     ],
+     [
+      "mul test.html:4090",
+      3
+     ],
+     [
+      "fits test.html:74040",
+      3
+     ],
+     [
+      "paintLegend test.html:84945",
+      3
+     ]
+    ]
+   },
+   "links": [
+    [
+     "grid",
+     0,
+     4088,
+     106,
+     154,
+     "static"
+    ],
+    [
+     "regionC",
+     0,
+     11438,
+     106,
+     154,
+     "static"
+    ],
+    [
+     "region0",
+     0,
+     11305,
+     106,
+     79,
+     "static"
+    ],
+    [
+     "lineC",
+     0,
+     9797,
+     106,
+     154,
+     "static"
+    ],
+    [
+     "line0",
+     0,
+     8502,
+     106,
+     86,
+     "static"
+    ],
+    [
+     "mark",
+     0,
+     2448,
+     106,
+     154,
+     "static"
+    ],
+    [
+     "colorStandIn",
+     0,
+     11008,
+     106,
+     154,
+     "static"
+    ],
+    [
+     "keepA",
+     0,
+     477,
+     175,
+     85,
+     "static"
+    ],
+    [
+     "color",
+     0,
+     30076,
+     176,
+     84,
+     "[\"glc1\",[[\"exp\"],[\"mobius\"]]]"
+    ],
+    [
+     "color",
+     0,
+     30353,
+     674,
+     21,
+     "[\"glc1\",[[\"exp\"],[\"mobius\"]]]"
+    ],
+    [
+     "sphere",
+     0,
+     12499,
+     1509,
+     11,
+     "static"
+    ],
+    [
+     "sphereStandIn",
+     0,
+     13422,
+     1509,
+     16,
+     "static"
+    ],
+    [
+     "regionSC",
+     0,
+     12897,
+     1509,
+     16,
+     "static"
+    ],
+    [
+     "lineSC",
+     0,
+     8562,
+     1510,
+     16,
+     "static"
+    ],
+    [
+     "disc",
+     0,
+     5162,
+     1510,
+     10,
+     "static"
+    ],
+    [
+     "regionP",
+     0,
+     13328,
+     1660,
+     22,
+     "static"
+    ],
+    [
+     "tfRegion",
+     0,
+     20467,
+     1660,
+     11,
+     "[\"glc1\",[[\"exp\"],[\"mobius\"]]]"
+    ],
+    [
+     "tfRegion",
+     0,
+     20744,
+     1661,
+     21,
+     "[\"glc1\",[[\"exp\"],[\"mobius\"]]]"
+    ],
+    [
+     "tfLine",
+     0,
+     19979,
+     1661,
+     10,
+     "[\"glc1\",[[\"exp\"],[\"mobius\"]]]"
+    ],
+    [
+     "tfLine",
+     0,
+     20256,
+     1662,
+     21,
+     "[\"glc1\",[[\"exp\"],[\"mobius\"]]]"
+    ],
+    [
+     "pre",
+     0,
+     29680,
+     1662,
+     20,
+     "[\"glc1\",[[\"exp\"],[\"mobius\"]]]"
+    ],
+    [
+     "pre",
+     0,
+     29957,
+     1662,
+     26,
+     "[\"glc1\",[[\"exp\"],[\"mobius\"]]]"
+    ],
+    [
+     "regionPKid",
+     0,
+     15058,
+     1663,
+     26,
+     "static"
+    ],
+    [
+     "regionKCN",
+     0,
+     56501,
+     1663,
+     36,
+     "[\"glc1\",[[\"exp\"],[\"mobius\"]]]"
+    ],
+    [
+     "inv",
+     1,
+     108671,
+     2444,
+     43,
+     "inv|[\"inv2\",[[\"AFF\",\"EXPM1\",\"AFF\"],[\"MOB"
+    ],
+    [
+     "inv",
+     1,
+     108147,
+     2806,
+     34,
+     "inv|[\"inv2\",[[\"EXP\"],[\"MOB\"]]]|{\"R\":32,\""
+    ]
+   ]
+  },
+  "pressAt": 3043,
+  "glide": {
+   "moving": 2,
+   "firstFrame": 285,
+   "firstInverse": 227,
+   "firstExact": 227,
+   "parts": {
+    "programs": {
+     "full": 2528,
+     "total": 20
+    },
+    "warm": {
+     "full": 2268,
+     "total": 1
+    },
+    "poles": {
+     "full": 435,
+     "total": 1
+    },
+    "ring": {
+     "full": 162,
+     "total": 1
+    },
+    "meshes": {
+     "full": 162,
+     "total": 1
+    },
+    "inverse": {
+     "full": 3202,
+     "total": 5
+    },
+    "redraw": {
+     "full": null,
+     "total": 1
+    }
+   },
+   "pauses": {
+    "n": 0,
+    "longest": 0,
+    "list": []
+   },
+   "end": 2039,
+   "paths": [
+    "inverse"
+   ],
+   "gl": {
+    "calls": 15031,
+    "ms": 14,
+    "top": [
+     [
+      "2d.drawImage",
+      341,
+      5,
+      1
+     ],
+     [
+      "bindVertexArray",
+      1186,
+      1,
+      0
+     ],
+     [
+      "uniform4fv",
+      801,
+      1,
+      0
+     ],
+     [
+      "uniform1f",
+      1064,
+      1,
+      0
+     ],
+     [
+      "framebufferTexture2D",
+      458,
+      1,
+      0
+     ],
+     [
+      "disable",
+      716,
+      1,
+      0
+     ]
+    ]
+   },
+   "long": {
+    "n": 0,
+    "ms": 0,
+    "max": 0
+   },
+   "cpu": {
+    "ms": 2061,
+    "top": [
+     [
+      "(idle) :0",
+      1518
+     ],
+     [
+      "(program) :0",
+      98
+     ],
+     [
+      "outlineMOf test.html:76035",
+      37
+     ],
+     [
+      "expm1Over test.html:4728",
+      29
+     ],
+     [
+      "arcs test.html:13635",
+      28
+     ],
+     [
+      "exp test.html:4113",
+      23
+     ],
+     [
+      "flushLabelsIn test.html:77797",
+      20
+     ],
+     [
+      "Fat test.html:70348",
+      19
+     ],
+     [
+      "mul test.html:4090",
+      18
+     ],
+     [
+      "(garbage collector) :0",
+      18
+     ],
+     [
+      "rec test.html:70292",
+      14
+     ],
+     [
+      "(anon) test.html:16366",
+      9
+     ],
+     [
+      "pathsGen test.html:70336",
+      9
+     ],
+     [
+      "add test.html:4087",
+      8
+     ],
+     [
+      "C test.html:4084",
+      8
+     ]
+    ]
+   },
+   "links": [
+    [
+     "inv",
+     1,
+     98869,
+     3146,
+     27,
+     "inv|[\"inv2\",[[\"EXP\"],[\"MOB\"]]]|{\"R\":32,\""
+    ],
+    [
+     "landNrm",
+     0,
+     2976,
+     4040,
+     16,
+     "static"
+    ],
+    [
+     "landS",
+     0,
+     25729,
+     4040,
+     22,
+     "static"
+    ],
+    [
+     "floorS",
+     0,
+     14995,
+     4041,
+     16,
+     "static"
+    ],
+    [
+     "landCarryNrm",
+     0,
+     3873,
+     4041,
+     22,
+     "static"
+    ],
+    [
+     "landCarryS",
+     0,
+     26712,
+     4041,
+     16,
+     "static"
+    ],
+    [
+     "landTF",
+     0,
+     26302,
+     4041,
+     22,
+     "[\"glc1\",[[\"exp\"],[\"mobius\"]]]"
+    ],
+    [
+     "land",
+     0,
+     42211,
+     4041,
+     27,
+     "[\"glc1\",[[\"exp\"],[\"mobius\"]]]"
+    ],
+    [
+     "floor",
+     0,
+     33533,
+     4073,
+     10,
+     "[\"glc1\",[[\"exp\"],[\"mobius\"]]]"
+    ]
+   ]
+  }
+ }
+]

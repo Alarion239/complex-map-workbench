@@ -1,0 +1,3 @@
++ rowAG
++ cd /Users/alarion239/Desktop/g-ag
++ node tools/first_draw.js --rounds 3 --links --clear-metal-cache --out rowAG.json

@@ -1,0 +1,81 @@
+[first_draw] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome/com.apple.metalfe (0 KB)
+[first_draw] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome.helper/com.apple.metal (4067 KB)
+[first_draw] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome.helper/com.apple.metalfe (0 KB)
+[first_draw] cold 1: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+  first draw 722 (drawArraysInstanced; left pane's first frame 726); page 5754081 B at 29, DOMContentLoaded 691
+  script at 38: 67 ms (parse 39, compile 46, lazy 3); lazy compiles after 20; init 586 ms (CPU 66); getContext 523.4 ms; size setters none; first frame to the draw 29 ms (CPU 22)
+  CPU self: C.getContext:54 523, (program):0 80, shown:91390 19, (anon):73500 12, P.<computed>:38 9, drawLegendKey:84883 6
+  links up to the first frame (726 ms): 57 calls, 7 ms
+         7 ms    1x (max 7)  getProgramParameter ACTIVE_UNIFORMS at finishLink<getProg<program<drawLines
+   by program:
+         7 ms   22x (max 7)  vs 7k fs 1k uFade,uFadeMode,uFadeW
+[first_draw] warm 1: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+  first draw 201 (drawArraysInstanced; left pane's first frame 247); page 5754081 B at 39, DOMContentLoaded 175
+  script at 50: 57 ms (parse 40, compile 47, lazy 3); lazy compiles after 21; init 67 ms (CPU 56); getContext 2.5 ms; size setters none; first frame to the draw 21 ms (CPU 19)
+  CPU self: (program):0 97, shown:91390 15, drawLegendKey:84883 6, svFitHead:97047 3, setTheme:90661 3, h:4050 3
+  links up to the first frame (247 ms): 219 calls, 0 ms
+   by program:
+[first_draw] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome/com.apple.metalfe (0 KB)
+[first_draw] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome.helper/com.apple.metal (1741 KB)
+[first_draw] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome.helper/com.apple.metalfe (0 KB)
+[first_draw] cold 2: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+  first draw 733 (drawArraysInstanced; left pane's first frame 737); page 5754081 B at 25, DOMContentLoaded 703
+  script at 34: 67 ms (parse 39, compile 47, lazy 3); lazy compiles after 20; init 601 ms (CPU 67); getContext 540.3 ms; size setters none; first frame to the draw 29 ms (CPU 22)
+  CPU self: C.getContext:54 540, (program):0 77, shown:91390 18, (anon):73500 13, P.<computed>:38 10, drawLegendKey:84883 5
+  links up to the first frame (737 ms): 57 calls, 9 ms
+         8 ms    1x (max 8)  getProgramParameter ACTIVE_UNIFORMS at finishLink<getProg<program<drawLines
+   by program:
+         8 ms   22x (max 8)  vs 7k fs 1k uFade,uFadeMode,uFadeW
+[first_draw] warm 2: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+  first draw 196 (drawArraysInstanced; left pane's first frame 276); page 5754081 B at 38, DOMContentLoaded 169
+  script at 49: 55 ms (parse 39, compile 46, lazy 3); lazy compiles after 21; init 65 ms (CPU 54); getContext 2.7 ms; size setters height 2.4; first frame to the draw 23 ms (CPU 13)
+  CPU self: (program):0 95, shown:91390 16, drawLegendKey:84883 7, set:57 3, svFitHead:97047 3, C.getContext:54 3
+  links up to the first frame (276 ms): 219 calls, 32 ms
+        31 ms    1x (max 31)  getProgramParameter ACTIVE_UNIFORMS at finishLink<getProg<program<drawLines
+   by program:
+        32 ms   24x (max 31)  vs 7k fs 1k uFade,uFadeMode,uFadeW
+[first_draw] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome/com.apple.metalfe (0 KB)
+[first_draw] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome.helper/com.apple.metal (1741 KB)
+[first_draw] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome.helper/com.apple.metalfe (0 KB)
+[first_draw] cold 3: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+  first draw 723 (drawArraysInstanced; left pane's first frame 727); page 5754081 B at 24, DOMContentLoaded 689
+  script at 33: 68 ms (parse 40, compile 47, lazy 3); lazy compiles after 20; init 588 ms (CPU 65); getContext 526.4 ms; size setters none; first frame to the draw 32 ms (CPU 23)
+  CPU self: C.getContext:54 526, (program):0 78, shown:91390 17, (anon):73500 13, P.<computed>:38 12, drawLegendKey:84883 5
+  links up to the first frame (727 ms): 57 calls, 11 ms
+        11 ms    1x (max 11)  getProgramParameter ACTIVE_UNIFORMS at finishLink<getProg<program<drawLines
+   by program:
+        11 ms   22x (max 11)  vs 7k fs 1k uFade,uFadeMode,uFadeW
+[first_draw] warm 3: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+  first draw 195 (drawArraysInstanced; left pane's first frame 272); page 5754081 B at 25, DOMContentLoaded 170
+  script at 50: 56 ms (parse 40, compile 47, lazy 3); lazy compiles after 21; init 64 ms (CPU 59); getContext 2.4 ms; size setters none; first frame to the draw 21 ms (CPU 12)
+  CPU self: (program):0 96, shown:91390 15, drawLegendKey:84883 6, svFitHead:97047 3, init:103666 3, C.getContext:54 3
+  links up to the first frame (272 ms): 219 calls, 33 ms
+        32 ms    1x (max 32)  getProgramParameter ACTIVE_UNIFORMS at finishLink<getProg<program<drawLines
+   by program:
+        32 ms   24x (max 32)  vs 7k fs 1k uFade,uFadeMode,uFadeW
+
+| ms (medians of 3) | cold | warm |
+|---|---|---|
+| first WebGL draw call | 723 | 196 |
+| left pane first frame drawn (test page) | 727 | 272 |
+| page received (responseEnd) | 25 | 38 |
+| DOMContentLoaded end | 691 | 170 |
+| app script: starts at | 34 | 50 |
+| app script: EvaluateScript | 67 | 56 |
+| … V8 ParseProgram | 39 | 40 |
+| … V8 CompileScript (its parse included) | 47 | 47 |
+| … V8 CompileCode (its top-level run's lazy compiles) | 3 | 3 |
+| V8 lazy compiles after the script, before the draw | 20 | 21 |
+| init (DOMContentLoaded handler): wall | 588 | 65 |
+| … its CPU | 66 | 56 |
+| getContext(webgl2), first call | 526.4 | 2.5 |
+| canvas size setters over 2 ms | 0 | 0 |
+| first frame up to the draw: wall | 29 | 21 |
+| … its CPU (pro-rata estimate) | 22 | 13 |
+| WebGL calls before the draw (not compile/link) | 1 | 1 |
+| compile and link calls before the draw | 8 | 0 |
+| Layout before the draw | 34 | 37 |
+| GC before the draw (MinorGC, MajorGC) | 3 | 2 |
+| long tasks before the draw | 691 | 147 |
+
+[first_draw] wrote /Users/alarion239/Desktop/g-ag/rowAG.json
