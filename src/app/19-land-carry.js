@@ -72,36 +72,40 @@
     if (!end || !win || end.a === end.b || !(r > 0) || r === bound) return r;
     const key = JSON.stringify([chainSig[nSteps()], map.mode, map.base, map.hi, map.a, map.b, map.post, win.x0, win.x1, win.y0, win.y1, c.re, c.im, r, bound]);
     if (svLandReachMemo.has(key)) return svLandReachMemo.get(key);
-    const maps = map.mode === 0 ? [map] : LAND_REACH_TS.map((t) => Object.assign({}, map, { t })), Fs = maps.map((m) => cpuMap(m)).filter(Boolean);
-    // (the values on the way under each map read: every plane from s to b, a glide's or a span's own planes at its t)
-    const stages = [];
-    for (const m of maps) for (let j = end.a + 1; j <= end.b; j++) {
-      const mj = m.mode === 1 && j === m.hi ? m : m.mode === 3 && j > m.a ? Object.assign({}, m, { b: j }) : { mode: 0, a: end.a, b: j };
-      stages.push(cpuMap(mj));
-    }
-    const size = Math.max(win.x1 - win.x0, win.y1 - win.y0), safe = (w) => !!w && CX.isFin(w) && CX.abs(w) <= F32_STAGE_MAX;
+    // (each map read, F, with the values on the way that depend on its t, own: a span's planes inside it; and the planes at
+    // rest on the way, the same for every t: a glide's before its last step, a span's before it)
+    const maps = map.mode === 0 ? [map] : LAND_REACH_TS.map((t) => Object.assign({}, map, { t }));
+    const reads = maps.map((m) => ({ F: cpuMap(m), own: m.mode === 3 ? Array.from({ length: Math.max(0, m.b - m.a - 1) }, (_, k) => cpuMap(Object.assign({}, m, { b: m.a + 1 + k }))) : [] })).filter((q) => q.F);
+    const rest = map.mode === 1 ? map.hi - 1 : map.mode === 3 ? map.a : end.b - 1, stages = [];
+    for (let j = end.a + 1; j <= rest; j++) stages.push(cpuMap({ mode: 0, a: end.a, b: j }));
+    const size = Math.max(win.x1 - win.x0, win.y1 - win.y0), safe = (z) => CX.isFin(z) && CX.abs(z) <= F32_STAGE_MAX;
     const at = (f, z) => { try { return f(z); } catch (e) { return null; } };
     const out = bound > r, next = (rr) => (out ? Math.min(bound, rr * LAND_REACH_GROW) : Math.max(bound, rr / LAND_REACH_GROW));
     // (the circle of radius rr: 'over' where a value on the way is past the float32 bound, 'in' where an image lies in win)
     const circle = (rr) => {
+      const big = (w) => !!w && CX.isFin(w) && CX.abs(w) > F32_STAGE_MAX;
       for (let n = LAND_REACH_PTS; ; n *= 2) {
-        let wide = false, inWin = false;
-        for (const F of Fs) {
-          let last = null, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-          for (let k = 0; k <= n; k++) {
-            const th = (2 * Math.PI * (k + 0.5)) / n, z = C(c.re + rr * Math.cos(th), c.im + rr * Math.sin(th));
-            if (k < n && (!safe(z) || stages.some((G) => { const v = at(G, z); return v && CX.isFin(v) && CX.abs(v) > F32_STAGE_MAX; }))) return 'over';
-            const w = k < n ? at(F, z) : null;
+        const zs = [];
+        for (let k = 0; k < n; k++) {
+          const th = (2 * Math.PI * (k + 0.5)) / n, z = C(c.re + rr * Math.cos(th), c.im + rr * Math.sin(th));
+          if (!safe(z) || stages.some((G) => big(at(G, z)))) return 'over';
+          zs.push(z);
+        }
+        let wide = false;
+        for (const { F, own } of reads) {
+          let inWin = false, prev = null, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+          for (const z of zs) {
+            const w = at(F, z);
+            if (big(w) || own.some((G) => big(at(G, z)))) return 'over';
             if (!w || !CX.isFin(w)) continue;
             if (w.re >= win.x0 && w.re <= win.x1 && w.im >= win.y0 && w.im <= win.y1) inWin = true;
-            if (last && CX.abs(CX.sub(w, last)) > size) wide = true;
-            last = w; x0 = Math.min(x0, w.re); x1 = Math.max(x1, w.re); y0 = Math.min(y0, w.im); y1 = Math.max(y1, w.im);
+            if (prev && CX.abs(CX.sub(w, prev)) > size) wide = true;
+            prev = w; x0 = Math.min(x0, w.re); x1 = Math.max(x1, w.re); y0 = Math.min(y0, w.im); y1 = Math.max(y1, w.im);
           }
           // (outward, a point in the window is reach to go on with; inward, only an image still spread over the window: a
           // circle about a point where the map is singular (log's 0: its image spans 2π in Im) and not one where it is
           // smooth, whose small circles all land on the point's own image)
           if (inWin && (out || Math.max(x1 - x0, y1 - y0) > size / LAND_REACH_SPREAD)) return 'in';
-          inWin = false;
         }
         if (!wide || n >= LAND_REACH_PTS_MAX) return 'miss';
       }
