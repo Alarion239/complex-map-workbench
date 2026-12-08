@@ -7,13 +7,16 @@
 // - no program is made from the rest to that frame (GLR.landProgs, every name);
 // - the longest main-thread task from the move to the frame (a PerformanceObserver's long tasks) is at most LAND_K times
 //   the second landing's in the same page, plus LAND_ADD_MS (the second landing is back on plane z and on w1 again, every
-//   program made): on lavapipe at 1200 x 800 without the warm-up the first is 382-431 ms against 55-148 ms.
+//   program made): on lavapipe at 1200 x 800 without the warm-up the first is 382-431 ms against 55-148 ms;
+// - Douady-Hubbard only: the frame settled on plane w1 after the first landing is the same with and without the
+//   warm-up (__cmwSteps({ warmInv: false }) in a page of its own), at most SAME_MAX levels apart in any pixel, as the warm
+//   job for a NEWT plane draws the roots pass the landing seeds from; info has each page's first frame against its settled one.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const { wordsOff, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
-const LAND_K = 2, LAND_ADD_MS = 60;
+const { wordsOff, UNHELD, grab, snap, keep, compare, compareKept } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const LAND_K = 2, LAND_ADD_MS = 60, SAME_MAX = 2;
 const goOk = async (url) => { if (!(await go(url))) throw new Error('no load event for ' + url); };
 // a page opened in the steps view on the one-step chain step, Everywhere, the colour plane first, its labels off
 const open = async (step, tag) => {
@@ -47,6 +50,9 @@ for (const [name, step] of [['z^2', { type: 'pown', params: { n: 2 } }], ['Douad
   ok(`${name}: plane z rests with its warm jobs done`, r.ok, r);
   const p0 = await progs();
   const first = await jump(1);
+  // (the frame the landing drew, then the one it settles on, for the Douady-Hubbard plane's warm-up check below)
+  const DH = name === 'Douady–Hubbard';
+  if (DH) { await snap('warm0'); await grab('warm'); await keep('warm'); }
   const made = (await progs()).filter((x) => !p0.includes(x));
   await jump(0);
   await settled({ max: 120000, until: READY });
@@ -54,5 +60,16 @@ for (const [name, step] of [['z^2', { type: 'pown', params: { n: 2 } }], ['Douad
   const k = info[name] = { first, second, made, warmMs: r.ms };
   ok(`${name}: the first landing on plane w1 makes no program`, first.ok && made.length === 0, k);
   ok(`${name}: the first landing's longest task is at most ${LAND_K} times the second's plus ${LAND_ADD_MS} ms`, first.ok && second.ok && first.max <= LAND_K * second.max + LAND_ADD_MS, k);
+  if (DH) {
+    const warm0 = await compare('warm0', 'warm');
+    await open(step, 'cold');
+    await ev('__cmwSteps({ warmInv: false }), 1');
+    await jump(0);
+    const cold = await jump(1);
+    await snap('cold0'); await grab('cold'); await keep('cold');
+    const same = compareKept('warm', 'cold');
+    info.settled = { same, warm: warm0, cold: await compare('cold0', 'cold'), coldLong: cold.max };
+    ok(`${name}: the frame settled on plane w1 is the same with and without the warm-up (at most ${SAME_MAX} levels apart)`, !!same && same.max <= SAME_MAX, info.settled);
+  }
 }
 return { pass: fails.length === 0, fails, info };
