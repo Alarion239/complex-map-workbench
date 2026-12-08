@@ -1,11 +1,10 @@
 // The CDP daemon removes the scripts a command file adds to its pages when the file ends (#3320). The daemon runs every
-// command file in one page session; a script one file left installed ran on every page a later file opened, so a later
-// install of the same script ran twice (#3299: a late-links shim and a probe's wrappers, doubled).
+// command file in one page session, so without that removal a script one file leaves installed runs on every page a
+// later file opens, and a later install of the same script runs twice on each.
 //   (a) test/cdp_kit/added_scripts.js's track() over a stand-in for the browser's page session (its scripts, and a page
 //       open that runs them): two command files each install a script that counts its runs and open a page. Without
-//       end() between them (the control: the daemon before #3320) the second page runs the script twice; with it, once.
-//       A file that removes its own script leaves end() nothing to remove, and a script the browser no longer holds is
-//       skipped;
+//       end() between them (the control) the second page runs the script twice; with it, once. A file that removes its
+//       own script leaves end() nothing to remove, and a script the browser does not hold (its target gone) is skipped;
 //   (b) cdpd.js wraps each command file's send with track() and calls end() once the file is done.
 // Run: node test/t_cdp_scripts.js
 const fs = require('fs'), path = require('path');
@@ -62,7 +61,7 @@ async function commandFile(P, files, own) {
     P.scripts.delete(r.identifier);
     let threw = null, removed = null;
     try { removed = await added.end(); } catch (e) { threw = String(e); }
-    ok('a script the browser no longer holds is skipped', threw === null && removed === 0, { threw, removed });
+    ok('a script the browser does not hold is skipped', threw === null && removed === 0, { threw, removed });
   }
   // (b) the daemon's wiring
   const src = fs.readFileSync(path.join(__dirname, 'cdp_kit', 'cdpd.js'), 'utf8');
