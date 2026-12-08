@@ -148,30 +148,7 @@ vec2 clog(vec2 z, float theta, float k) {
   float r = cx_abs(z);
   return vec2(r == 0.0 ? -cx_inf() : log(r), cx_argcut(z, theta) + CX_TAU * k);
 }
-// a power's value w at its finite, nonzero base z, its argument t. In a colour evaluation (CX_KEEP defined: the
-// fragment stage of a program that draws dcolor of the chain, colourFs in src/gl), where w underflowed float32 to 0, or
-// overflowed to no finite value, the value of argument t at dcolor's clamp (|w| 1e-37, or 2.9e38, each component under
-// dcolor's 3e38), which dcolor draws as the exact value's colour (it clamps ln |w| to [ln 1e-37, ln 3e38]) where 0
-// would draw as arg 0 at the floor, one hue over the region, and infinity as white (#3341). Elsewhere w itself: a
-// place, a height or a later step's value keeps 0 or infinity, which its non-finite tests drop (1/w of a stand-in would
-// be finite)
-vec2 cx_keeparg(vec2 w, vec2 z, float t) {
-#ifdef CX_KEEP
-  if ((z.x == 0.0 && z.y == 0.0) || !(abs(z.x) < 3.4e38 && abs(z.y) < 3.4e38)) return w;
-  if (w.x == 0.0 && w.y == 0.0) return 1e-37 * vec2(cx_cos(t), cx_sin(t));
-  if (!(abs(w.x) < 3e38 && abs(w.y) < 3e38)) return 2.9e38 * vec2(cx_cos(t), cx_sin(t));
-#endif
-  return w;
-}
-// the same for w = z^n, n an integer (|n| <= 4096: n arg z within about 1e-3 rad of the exact argument); without
-// CX_KEEP no argument is formed
-vec2 cx_keepargn(vec2 w, vec2 z, float n) {
-#ifdef CX_KEEP
-  return cx_keeparg(w, z, n * carg(z));
-#endif
-  return w;
-}
-vec2 cpowr(vec2 z, float s, float theta, float k) {
+${GLSLRoots.KEEP_FNS}vec2 cpowr(vec2 z, float s, float theta, float k) {
   float r = cx_abs(z);
   if (r == 0.0) return s > 0.0 ? vec2(0.0) : (s == 0.0 ? vec2(1.0, 0.0) : vec2(cx_inf()));
   float t = (cx_argcut(z, theta) + CX_TAU * k) * s;
@@ -190,7 +167,6 @@ vec2 cpow(vec2 z, vec2 w, float theta, float k) {
 // the first round always runs (the CPU tests the double |n| > 0) and m >> 1 is an arithmetic shift.
 // A negative power is computed as (1/z)^|n|, which stays finite where z^|n| overflows float32.
 vec2 cx_ipow32(vec2 z, bool neg, highp int m) {
-  float n = neg ? -float(m) : float(m);
   vec2 r = vec2(1.0, 0.0);
   vec2 b = neg ? cinv(z) : z;
   for (int j = 0; j < max(32, uNoUnroll); j++) {
@@ -199,11 +175,11 @@ vec2 cx_ipow32(vec2 z, bool neg, highp int m) {
     b = cmul(b, b);
     m = m >> 1;
   }
-  return cx_keepargn(r, z, n);
+  return r;
 }
 vec2 cipow(vec2 z, int n) {
   if (n == 0) return vec2(1.0, 0.0);
-  return cx_ipow32(z, n < 0, n < 0 ? -n : n);
+  return cx_keepargn(cx_ipow32(z, n < 0, n < 0 ? -n : n), z, float(n));
 }
 // e^{b L} for a constant base c with L = log c: like Expr.compile, CX.exp(b) when c is exactly e (L = 1), since
 // b * 1 would turn an infinite component of b (e.g. log 0) into inf * 0 = NaN
@@ -1343,9 +1319,9 @@ vec2 cx_binom(vec2 a, vec2 b) {
   ${m}
   // inversion path applied to z^|n|; for |z| > 1 via u = (1/z)^|n|, since z^|n| itself may overflow float32
   bool inv = dot(z, z) > 1.0;
-  return ${path.callu('cx_ipow32(z, inv, m)', '2.0 * t - 1.0', 'inv')};`;
+  return ${path.callu('cx_keepargn(cx_ipow32(z, inv, m), z, inv ? n : -n)', '2.0 * t - 1.0', 'inv')};`;
         return {
-          sig: [type], f: `if (${q.v}.x == 0.0) return vec2(1.0, 0.0);\n  ${m}\n  return cx_ipow32(z, ${q.v}.y > 0.5, m);`,
+          sig: [type], f: `if (${q.v}.x == 0.0) return vec2(1.0, 0.0);\n  ${m}\n  return cx_keepargn(cx_ipow32(z, ${q.v}.y > 0.5, m), z, ${q.v}.x);`,
           h: ph('CX_PI'),
           // (the path z^(1 + (n - 1)t) has a cut for 0 < t < 1: in chainSheetHom it runs on the local cut opposite its
           // input at the cell centre zc, sheet 0, so the landscape's edge pass finds that cut by continuation)

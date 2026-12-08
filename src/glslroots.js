@@ -9,7 +9,8 @@
 // the rational ops RAT5 ... RAT<NEWT_POLY_MAX> (InvOps.opRatN by aberthRoots) share, and those ops' functions; the
 // polynomial NEWT op's uInv values (newtPolyValues).
 // And a series-reversion table's REV op (InvOps.opRev), whose GLSL and values are GLSLRev's, and revTables, the tables of a
-// program's REV ops. GLChain takes these names in its inverse section. Inverse is read only inside the functions, when
+// program's REV ops. GLChain takes these names in its inverse section, and KEEP_FNS, a power's argument kept where
+// float32 underflows or overflows in a colour evaluation, in GLChain.LIB (#3341). Inverse is read only inside the functions, when
 // GLChain builds a program: a page may load this module without inverse.js.
 const GLSLRoots = (() => {
   // an Aberth sweep has converged when its step is within NEWT_STEP_TOL (1 + |z|) (also the Newton walks' stop)
@@ -398,7 +399,30 @@ ${zcTest(o, U, 2 * half)}  return ixApply(L, u, cinv(cdiv(g, cmul(qu, qu))), ${N
     if (p.cert) put(z, p.cert.p.re, p.cert.p.im, p.cert.Rw, p.cert.Rz);
     else put(z, 0, 0, -1, 0);
   }
-  return { NEWT_STEP_TOL, aberthFns, evFns, sweepFns, orderFns, ratAberthFns, RAT_N, QUAD_N, ixRoots, ixQuad, closedFns, closedValues, revTables, newtPolyValues, zcCells, zcValues };
+  // cx_keeparg(w, z, t): a power's value w at its finite, nonzero base z, its argument t. In a colour evaluation
+  // (CX_KEEP defined: the fragment stage of a program that draws dcolor of the chain, colourFs in src/gl), where w
+  // underflowed float32 to 0, or overflowed to no finite value, the value of argument t at dcolor's clamp (|w| 1e-37,
+  // or 2.9e38, each component under dcolor's 3e38), which dcolor draws as the exact value's colour (it clamps ln |w| to
+  // [ln 1e-37, ln 3e38]) where 0 would draw as arg 0 at the floor, one hue over the region, and infinity as white.
+  // Elsewhere w itself: a place, a height or a later step's value keeps 0 or infinity, which its non-finite tests drop
+  // (1/w of a stand-in would be finite). cx_keepargn(w, z, n): the same for w = z^n, n an integer (|n| <= 4096: n arg z
+  // within about 1e-3 rad of the exact argument); without CX_KEEP no argument is formed
+  const KEEP_FNS = `vec2 cx_keeparg(vec2 w, vec2 z, float t) {
+#ifdef CX_KEEP
+  if ((z.x == 0.0 && z.y == 0.0) || !(abs(z.x) < 3.4e38 && abs(z.y) < 3.4e38)) return w;
+  if (w.x == 0.0 && w.y == 0.0) return 1e-37 * vec2(cx_cos(t), cx_sin(t));
+  if (!(abs(w.x) < 3e38 && abs(w.y) < 3e38)) return 2.9e38 * vec2(cx_cos(t), cx_sin(t));
+#endif
+  return w;
+}
+vec2 cx_keepargn(vec2 w, vec2 z, float n) {
+#ifdef CX_KEEP
+  return cx_keeparg(w, z, n * carg(z));
+#endif
+  return w;
+}
+`;
+  return { NEWT_STEP_TOL, KEEP_FNS, aberthFns, evFns, sweepFns, orderFns, ratAberthFns, RAT_N, QUAD_N, ixRoots, ixQuad, closedFns, closedValues, revTables, newtPolyValues, zcCells, zcValues };
 })();
 import { CX } from './cx.js';
 import { Inverse } from './inverse.js';
