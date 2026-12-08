@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 // One glide frame drawn at full resolution and the same frame drawn by the half-resolution governor (#2410, #3336): the
-// steps view's colour layer at half the pane's device pixels, scaled up (src/app/19-steps-half.js), against the frame at
-// full resolution, so the two can be looked at side by side and their difference counted.
+// steps view's colour layer at half the pane's device pixels, scaled up (src/app/19-steps-half.js), against the frame
+// at full resolution, so the two can be looked at side by side and their difference counted.
 //
 //   node tools/half_crops.js [--dist DIR | --url URL] [--scene pull] [--dpr 2] [--at 0.5] [--crop 360x240] [--out DIR]
 //
@@ -14,31 +14,36 @@
 // --crop          the crops' size in CSS px (default 360x240)
 // --out           where the PNGs and report.json go (default .ci/half_crops/<scene>-dpr<dpr>/)
 //
-// The glide runs four times on the steps view's fixed glide clock (__cmwSteps({ clock }): 1/60 s of glide a frame, so the
-// runs draw the same places): once to warm up, kept nowhere (a first glide can draw before the scene's lines and
-// paths are ready, so its frame lacks them); then with the governor forced to full resolution (__cmwSteps({ half: false })),
-// forced to half (half: true), and at full resolution again, the control (under the fixed clock the governor is off unless
-// forced). Each kept run keeps the full-size left pane (canvasL) at the first frame at or past --at, with its place and
-// whether the governor drew it at half resolution (__cmwSteps().half.frames.half grew on it). Written:
+// The glide runs four times on the steps view's fixed glide clock (__cmwSteps({ clock }): 1/60 s of glide a frame, so
+// the runs draw the same places): once to warm up, kept nowhere (a first glide can draw before the scene's lines and
+// paths are ready, so its frame lacks them); then with the governor forced to full resolution
+// (__cmwSteps({ half: false })), forced to half (half: true), and at full resolution again, the control (under the
+// fixed clock the governor is off unless forced). Each kept run keeps the full-size left pane (canvasL) at the first
+// frame at or past --at, with its place and whether the governor drew it at half resolution
+// (__cmwSteps().half.frames.half grew on it). Written:
 //   full.png, half.png    the two frames, whole
 //   diff.png              each pixel's largest channel difference, x4, as grey (white: 64 apart or more)
 //   crop-centre-{full,half}.png   the pane's centre, --crop CSS px
 //   crop-most-{full,half}.png     the --crop window where the two differ the most (the sum of the channel differences)
-//   report.json           the places, the half flags, and the counts: pixels compared, changed (any channel apart),
-//                         over 8 and over 32 (largest channel difference), the largest channel difference, the mean of
-//                         the largest channel difference, and the crops' windows in device px; control: the same counts
-//                         for the full-resolution frame against the control's (all 0 when the two runs drew the same frame)
-// The browser is the perf suite's (test/regress/perf/cdp.js: Chrome, with CMW_ANGLE and CMW_CHROME_ARGS as there), 1440 x 900.
-// No timing is read.
+//   report.json           the places, the half flags, and the counts (test/lib/pixel_diff.js's pixelDiff): pixels
+//                         compared, changed (any channel apart), over 8 and over 32 (largest channel difference), the
+//                         largest channel difference, the mean of the largest channel difference, and the crops'
+//                         windows in device px; control: the same counts for the full-resolution frame against the
+//                         control's (all 0 when the two runs drew the same frame)
+// The browser is the perf suite's (test/regress/perf/cdp.js: Chrome, with CMW_ANGLE and CMW_CHROME_ARGS as there),
+// 1440 x 900; on Linux without them it draws with SwiftShader, so a Linux run sets the full llvmpipe env.
+// report.renderer names what drew. No timing is read.
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const { launch } = require(path.join(ROOT, 'test', 'regress', 'perf', 'cdp.js'));
 const P = require('./glide_perf.js');
 const INJECT = fs.readFileSync(path.join(ROOT, 'test', 'regress', 'perf', 'inject.js'), 'utf8');
+// (the frame suites' pixel compare, test/lib/pixel_diff.js: its SCRIPT defines window.__pxDiff in the page)
+const PD = eval(fs.readFileSync(path.join(ROOT, 'test', 'lib', 'pixel_diff.js'), 'utf8'));
 
-// the page side: window.__hc keeps the full-size canvasL at the first frame of the glide at or past AT, read on the page's
-// own animation frames after the app's draw
+// the page side: window.__hc keeps the full-size canvasL at the first frame of the glide at or past AT, read on the
+// page's own animation frames after the app's draw
 const CAP = (at) => `(() => {
   const raf = window.__rafOrig || requestAnimationFrame.bind(window);
   const H = window.__hc = { on: true, kept: null, last: __cmwSteps().planes.length - 1, rec0: __cmwSteps().glide };
@@ -68,13 +73,16 @@ const COMPARE = (cw, ch, a = 'Full', b = 'Half') => `(async () => {
   const W = A.width, H = A.height, cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
   const ca = cv(W, H), cb = cv(W, H); ca.getContext('2d').drawImage(A, 0, 0); cb.getContext('2d').drawImage(B, 0, 0);
   const a = ca.getContext('2d').getImageData(0, 0, W, H).data, b = cb.getContext('2d').getImageData(0, 0, W, H).data;
+  // (the counts: __pxDiff's apart, over at tol 8 and at 32, max and mean)
+  const d8 = __pxDiff(a, b, { W, H, tol: 8 }), d32 = __pxDiff(a, b, { W, H, tol: 32 });
+  const changed = d8.apart, over8 = d8.over, over32 = d32.over, max = d8.max, sum = d8.mean * W * H;
+  // (the difference image: each pixel's largest channel difference x 4; m, the summed channel differences, for the
+  // crop)
   const dc = cv(W, H), dg = dc.getContext('2d'), di = dg.createImageData(W, H), m = new Float64Array(W * H);
-  let changed = 0, over8 = 0, over32 = 0, max = 0, sum = 0;
   for (let p = 0, i = 0; p < W * H; p++, i += 4) {
-    const e = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
-    m[p] = Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]);
-    if (e > 0) changed++; if (e > 8) over8++; if (e > 32) over32++; if (e > max) max = e; sum += e;
-    const g = Math.min(255, 4 * e); di.data[i] = di.data[i + 1] = di.data[i + 2] = g; di.data[i + 3] = 255;
+    const r = Math.abs(a[i] - b[i]), g1 = Math.abs(a[i + 1] - b[i + 1]), b1 = Math.abs(a[i + 2] - b[i + 2]);
+    m[p] = r + g1 + b1;
+    const g = Math.min(255, 4 * Math.max(r, g1, b1)); di.data[i] = di.data[i + 1] = di.data[i + 2] = g; di.data[i + 3] = 255;
   }
   dg.putImageData(di, 0, 0);
   // (the window of cw x ch device px where the two differ the most: a summed-area table of m, stepped every 8 px)
@@ -106,8 +114,8 @@ async function main() {
     report.renderer = await B.ev('(() => { try { const g = document.createElement("canvas").getContext("webgl2"), e = g.getExtension("WEBGL_debug_renderer_info"); return g.getParameter(e.UNMASKED_RENDERER_WEBGL); } catch (e) { return null; } })()');
     const [, surf, scope] = P.RUNS[scene];
     await P.openRun(B, base, scene);
-    // (the chain's render-ahead cost pinned under AHEAD_MS: its glides play live, frame by frame, where the governor decides; a
-    // frame drawn ahead is always at full resolution)
+    // (the chain's render-ahead cost pinned under AHEAD_MS: its glides play live, frame by frame, where the governor
+    // decides; a frame drawn ahead is always at full resolution)
     await B.ev(`(window.__perf && (__perf.sync = false), __cmwSteps({ surf: '${surf}', scope: '${scope}', ahead: { cost: 1 }, go: 0, now: true }), 1)`);
     await B.until('(() => { const s = __cmwSteps(); return !s.moving && (!s.ready || s.ready.ready); })()', 180000, 250).catch(() => {});
     await P.settle(B, 20000);
@@ -125,6 +133,7 @@ async function main() {
       report[name.toLowerCase()] = Object.assign(k, { drawnHalf: k.half != null && k.halfBefore != null ? k.half > k.halfBefore : null });
     }
     await B.ev('(__cmwSteps({ half: null }), 1)');
+    await B.ev(`${PD.SCRIPT}; 1`);
     const compare = async (v, a, b) => {
       await B.ev(`(${COMPARE(Math.round(cwCss * dpr), Math.round(chCss * dpr), a, b)}).then((r) => { window.${v} = r; }, (e) => { window.${v} = { err: String(e && e.stack || e) }; }), 1`);
       await B.until(`!!window.${v}`, 120000, 100);
