@@ -23,8 +23,8 @@ const VIEWS = [[SCALE / 4, 1440, 900, false], [SCALE, 1440, 900, false], [SCALE 
 const A0 = 2 / 255;                   // COPY_FAINT_ALPHA
 const U_FAINT = 0.01, U_FULL = 0.03;  // the copies' alpha 0.0012 and 0.010 there
 const FAINT_MAX = 2;                  // the faint frame's levels from the full draw, at most (255 alpha)
-const SWITCH_MAX = 3;                 // the frames either side of COPY_FAINT_ALPHA, at most this apart (3 measured at x4)
-const SWITCH_SHARE = 0.0005;          // and at most this share of their pixels over FAINT_MAX (13 px of 1.3 M at x4)
+const SWITCH_MAX = 3;                 // the frames either side of COPY_FAINT_ALPHA, at most ⌊2.04⌋ + 1 levels apart
+const SWITCH_SHARE = 0.0005;          // an empirical guard: at most this share of their pixels over FAINT_MAX
 const TIMES = 5;                      // redraws timed each way
 const FAINT = { noCarryRf: true }, FULL = { noCarryRf: true, copyFaintAlpha: 0 };
 const step = (type, params) => ({ type, params: params || {}, on: true });
