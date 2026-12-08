@@ -171,7 +171,7 @@
   // the inverse paths of plane b's carried colour at rest as svCarryExact draws it, and their programs' states (sts,
   // GLR.inverseState's arguments, with the rest's look: the slider's opacity, which picks the B class): {h, sts}; h null
   // (the carried meshes draw it) when it has no inverse paths, or its plan has a NEWT op for the scope not shown (scope
-  // set: its roots pass is the landing's, which costs a quiet moment's 85 ms at the pane's size). nt: a path's plan has a
+  // set: its roots pass is the landing's, which costs 85 ms at the pane's size on a quiet page). nt: a path's plan has a
   // NEWT op, whose roots pass runs at rest at t = 1 (svCarryExact's). scope: as svInvFrame's
   function svRestWarmFrame(b, scope) {
     const h = svInvPaths(b, null, 'flat', { r: null }, null, false, scope);
