@@ -13,6 +13,16 @@
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+// (the strips' constants are read from src/gl/03-carry-strip.js: STRIP_HALF_PX, the strip's half width in device px, and
+// STRIP_MITER_MAX, whose limit 2 acos(1 / STRIP_MITER_MAX) degrees, TURN_MAX, the turns below and above it are set around)
+const read = (re, what) => {
+  const m = re.exec(fs.readFileSync(path.join(DIR, '..', '..', 'src', 'gl', '03-carry-strip.js'), 'utf8'));
+  if (!m) throw new Error(`${what} is not in src/gl/03-carry-strip.js`);
+  return JSON.parse(m[1]);
+};
+const HALF = read(/STRIP_HALF_PX = (\d+)/, 'STRIP_HALF_PX'), MITER_MAX = read(/STRIP_MITER_MAX = ([\d.]+)/, 'STRIP_MITER_MAX');
+const TURN_MAX = 2 * Math.acos(1 / MITER_MAX) * 180 / Math.PI;
+const TURNS = [0, 30, 90, -90, Math.floor(TURN_MAX) - 1, Math.floor(TURN_MAX) + 1, 170];
 await go(`http://localhost:${PORT}/test.html?view=steps&ns=carrystripmiter${Date.now()}`);
 await settled({ max: 60000, until: `!!window.GLR && !!GLR._src && typeof GLR._src.programSources === 'function'` });
 info.out = await ev(`(() => { try {
@@ -52,7 +62,7 @@ info.out = await ev(`(() => { try {
     return Array.from(out);
   };
   const rows = {};
-  for (const deg of [0, 30, 90, -90, 150, 152, 170]) rows[deg] = run(deg);
+  for (const deg of ${JSON.stringify(TURNS)}) rows[deg] = run(deg);
   return { rows, err: gl.getError() };
 } catch (e) { return { err: String(e && e.message || e).slice(0, 400) }; } })()`);
 const o = info.out;
@@ -63,9 +73,9 @@ const bits = (v) => Array.from(new Uint32Array(f32(v).buffer));
 const corner = (rows, k) => rows.slice(4 * k, 4 * k + 2);
 const same = (a, b) => bits(a).join() === bits(b).join();
 // (gl_Position is in clip space: device px over half the pane, 500)
-const N = 8, HALF = 16, PX = 500;
-for (const deg of [0, 30, 90, -90, 150, 152, 170]) {
-  const rows = o.rows[deg], th = deg * Math.PI / 180, miterOk = Math.abs(deg) <= 150;
+const N = 8, PX = 500;
+for (const deg of TURNS) {
+  const rows = o.rows[deg], th = deg * Math.PI / 180, miterOk = Math.abs(deg) < TURN_MAX;
   // (the chords turn to the left by theta: the left side of a quad (+) is the turn's inside, the right (-) its outside)
   const joints = [];
   for (let j = 1; j < N; j++) {
