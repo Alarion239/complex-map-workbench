@@ -996,15 +996,16 @@
     // from below the plate (the camera under it) it is drawn last, as a light veil, so the underside stays visible.
     const below = eye[2] < floorZ;
     const floorPass = (alpha) => {
-      // (the stand-in's frame draws the plate with F's print from the stand-in's grid (floorS) until floor, which prints the chain's map, has linked)
-      const Fp = program('floor', st.map) || (hd && hd.standIn && !hd.carried ? program('floorS') : null);
+      // (the stand-in's frame draws the plate (floorS) until floor, which prints the chain's map, has linked: F's print from the
+      // stand-in's grid; the carried stand-in's grid holds places, not F, so its plate has the paper and the shading, no print)
+      const Fl = program('floor', st.map), Fp = Fl || (hd && hd.standIn ? program('floorS') : null);
       if (!Fp) return;
       use(Fp, st.map);
       common(Fp);
       u2f(Fp, 'uExt', ext[0], ext[1]);
       u3(Fp, 'uFloorCol', C.floor); u3(Fp, 'uMinor', C.minor); u3(Fp, 'uMed', C.medium); u3(Fp, 'uMajor', C.major);
       u3(Fp, 'uShadow', C.shadow); u1f(Fp, 'uShadowA', C.shadowA);
-      u1f(Fp, 'uPrint', material === 2 || st.floorPrint === false ? 0 : 1);
+      u1f(Fp, 'uPrint', material === 2 || st.floorPrint === false || (!Fl && hd.carried) ? 0 : 1);
       u1f(Fp, 'uPlateA', alpha);
       // (the shadow's cut, where the mask is over the floor's own block)
       const fm = st.mask && st.mask.cut && st.mask.box.x0 === box.x0 && st.mask.box.x1 === box.x1 && st.mask.box.y0 === box.y0 && st.mask.box.y1 === box.y1 ? st.mask : null;
@@ -1267,6 +1268,9 @@
           use(LC);
           carryUniforms(LC, carryWait, sb, cur && cur.info);
           discUniforms(LC, null); u4f(LC, 'uDup', 0, 0, 0, 0); u1i(LC, 'uRef', 0); u1i(LC, 'uRefOn', 0);
+          // (the sheet key orders the folded places as landCarry's does; keyUniforms set the 2D layer, the relief's is the pass's)
+          keyUniforms(LC, carryWait.key || null); u1f(LC, 'uKeyEps', 1e-1); u1f(LC, 'uKeyTie', LAND_KEY_TIE);
+          u1i(LC, 'uPeelOn', lay.on); u1i(LC, 'uPeelD', LAND_PEEL_UNIT);
           gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, hd.tex3);
           gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1));
           info.standIn = true; info.carried = true; info.carryStand = true;
@@ -1319,7 +1323,7 @@
     gl.depthFunc(gl.LEQUAL);
     for (const o of st.outlines || []) {
       if (!o || !o.res) continue;
-      drawLines(o.res, { map: o.map || null, cacheKey: o.cacheKey || null, dpr, M: 4, width: (o.width || 1.25) * dpr, color: col3(o.color, C.modLine), alpha: below ? 0.45 : 1, fade: plate, floor: { MVP, box, aspect, floorZ, clip: plate } });
+      drawLines(o.res, { map: o.map || null, cacheKey: o.cacheKey || null, cpu: o.cpu, dpr, M: 4, width: (o.width || 1.25) * dpr, color: col3(o.color, C.modLine), alpha: below ? 0.45 : 1, fade: plate, floor: { MVP, box, aspect, floorZ, clip: plate } });
     }
     // unit level: the plane h(|F| = 1)
     if (st.unitLevel) {

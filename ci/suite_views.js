@@ -22,6 +22,8 @@ const VIEWS = {
   'example_blurb_first_cmd.js': steps(),
   'sv_cut_curve_cmd.js': steps(),
   'sv_cut_drag_both_cmd.js': steps(),
+  'steps_cut_drag_layout_cmd.js': steps({ pin: true }),
+  'steps_bare_cut_handles_cmd.js': steps({ pin: true }),
   'sv_cut_keeps_view_cmd.js': steps(),
   'sv_cut_curve_sphere_cmd.js': steps(),
   'sv_cut_ring_dash_cmd.js': steps(),
@@ -72,6 +74,7 @@ const VIEWS = {
   'steps_refused_seam_cmd.js': steps(),   // (a refused chain's status card, the seam's handle and θ chip clear of it, #2330)
   'steps_region_centre_cmd.js': steps(),
   'steps_cut_read_cmd.js': steps(),
+  'steps_cut_specks_cmd.js': steps(),
   'steps_glide_cost_cmd.js': steps(),
   'steps_keeptime_cmd.js': steps(),
   'steps_glide_negpow_cmd.js': steps(),
@@ -79,6 +82,7 @@ const VIEWS = {
   'steps_warm_idle_cmd.js': steps(),
   'steps_mesh_warm_budget_cmd.js': steps(),
   'steps_pre_rest_frames_cmd.js': steps(),
+  'steps_warm_requeue_cmd.js': steps(),
   'steps_inv_up_cmd.js': steps(),
   'steps_land_warm_cmd.js': steps(),
   'steps_judge_rational_cmd.js': steps(),
@@ -118,6 +122,7 @@ const VIEWS = {
   'steps_glide_sheet_seams_cmd.js': steps({ pin: true }),   // (its page asks ?view=steps itself)
   'steps_glide_hold_standin_cmd.js': steps({ pin: true }),   // (its page asks ?view=steps itself)
   'steps_land_glide_copies_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_land_glide_span_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_mesh_wait_cmd.js': steps(),
   'steps_glide_cut_dash_cmd.js': steps(),
   'steps_sheets_readback_cmd.js': steps(),
@@ -201,6 +206,7 @@ const VIEWS = {
   'steps_point_names_cmd.js': steps(),
   'figure_point_names_cmd.js': steps(),
   'steps_pull_off_cmd.js': steps(),
+  'steps_pull_wash_cmd.js': steps(),
   'steps_readout_card_cmd.js': steps(),
   'steps_lookdown_cmd.js': steps(),
   'steps_lookdown_phone_cmd.js': steps(),
@@ -409,6 +415,7 @@ const VIEWS = {
   'mode_chips_cmd.js': steps({ pin: true }),
   'param_planes_cmd.js': steps({ pin: true }),
   'phase_key_cmd.js': steps({ pin: true }),
+  'hooks_legacy_gone_cmd.js': steps({ pin: true }),
   'phase_style_cmd.js': steps({ pin: true }),
   'repeat_cmd.js': steps({ pin: true }),
   'repeat_settle_cmd.js': steps({ pin: true }),
@@ -493,6 +500,7 @@ const VIEWS = {
   'export_sheet_cmd.js': steps({ pin: true }),
   'export_tex_cmd.js': steps({ pin: true }),
   'figure_wait_cmd.js': steps({ pin: true }),
+  'figure_font_fallback_cmd.js': steps(),
   'morphfig_cmd.js': steps({ pin: true }),
   'steps_paths_sphere_cmd.js': steps({ pin: true }),
   'steps_paths_sphere_fig_cmd.js': steps({ pin: true }),
@@ -526,6 +534,8 @@ const VIEWS = {
   'svready_cmd.js': steps({ pin: true }),
   'svready_inverse_cmd.js': steps({ pin: true }),
   'svplay_gate_cmd.js': steps({ pin: true }),
+  'steps_gate_failed_cmd.js': steps({ pin: true }),
+  'svplay_gate_mask_cmd.js': steps({ pin: true }),
   'svplay_gate_parts_cmd.js': steps({ pin: true }),
   'chain_discard_cmd.js': steps({ pin: true }),
   'typed_links_cmd.js': steps(),
