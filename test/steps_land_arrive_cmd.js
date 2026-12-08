@@ -6,7 +6,8 @@
 // after every frame from the press on (test/lib/arrival_frames.js):
 // - departure: the frames read on plane a after the press (the glide under way, its place still on a) change at most
 //   FLASH_SHARE of the pane's pixels by more than TOL levels from the frame before (plane a at rest), and the first frame
-//   off plane a is the carry core's;
+//   off plane a is the carry core's. On the fixed clock the glide's first frame is already off plane a, so no frame takes
+//   the branch at a plane there yet: the leg guards that branch's departure side;
 // - arrival, control: the glide's last frame off plane b is the carry core's;
 // - arrival, no flash: none of the first FLASH_N frames on plane b differs from both the frame before it and the frame
 //   after it on more than FLASH_SHARE of the pane's pixels by more than TOL levels (a one-frame picture of its own);
