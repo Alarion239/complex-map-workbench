@@ -1,6 +1,14 @@
   // The Landscape carry's grids: the keep rule its draw and its refinement share, the refinement's levels and vertex
   // records, and the refined draw. Each is a function, so the carry's programs in 03-glsl-carry.js read it where
   // they are built (LAND_CARRY_TF_VS, LAND_CARRY_VS) whichever part comes first
+  // a grid point's jump bits on T2 (LAND_CARRY_NRM's), and those of triangle hf's edges (keptTri's), with its corners V0,
+  // V1, V2
+  const CARRY_JUMPS = `int jumpsOf(highp sampler2D T2, ivec2 v) { return int(floor(0.5 * texelFetch(T2, v, 0).w)); }
+int edgeJumps(highp sampler2D T2, ivec2 V0, ivec2 V1, ivec2 V2, int hf) {
+  int j0 = jumpsOf(T2, V0);
+  return hf == 0 ? (j0 & 5) | (jumpsOf(T2, V1) & 2) : (j0 & 6) | (jumpsOf(T2, V2) & 1);
+}
+`;
   // Which triangles of a carried grid the draw keeps (LAND_CARRY_VS), and the refinement's levels pass reads the same rule
   // (carryRf): triangle hf of cell c (0: c, c + (1, 0), c + (1, 1); 1: c, c + (1, 1), c + (0, 1)) is kept when its
   // corners in uT1 (LAND_CARRY_TF_VS) are finite, its edges at most uLim on the plane, its heights within uStep (a cut of
@@ -35,12 +43,10 @@ bool inDisc(vec2 a, vec2 b, vec2 c) {
   }
   return false;
 }
-int jumpsOf(highp sampler2D T2, ivec2 v) { return int(floor(0.5 * texelFetch(T2, v, 0).w)); }
-int jumpsAt(ivec2 v) { return jumpsOf(uT2, v); }
+${CARRY_JUMPS}int jumpsAt(ivec2 v) { return jumpsOf(uT2, v); }
 bool pairTears(ivec2 V0, ivec2 V1, ivec2 V2, int hf) {
   if (texelFetch(uPT1, V0, 0).w < 0.5 || texelFetch(uPT1, V1, 0).w < 0.5 || texelFetch(uPT1, V2, 0).w < 0.5) return false;
-  int j0 = jumpsOf(uPT2, V0);
-  return (hf == 0 ? (j0 & 5) | (jumpsOf(uPT2, V1) & 2) : (j0 & 6) | (jumpsOf(uPT2, V2) & 1)) != 0;
+  return edgeJumps(uPT2, V0, V1, V2, hf) != 0;
 }
 ${CARRY_ALONE}bool keptTri(ivec2 c, int hf, out vec4 t0, out vec4 t1, out vec4 t2) {
   ivec2 V0 = c, V1 = hf == 0 ? c + ivec2(1, 0) : c + ivec2(1, 1), V2 = hf == 0 ? c + ivec2(1, 1) : c + ivec2(0, 1);
@@ -51,8 +57,7 @@ ${CARRY_ALONE}bool keptTri(ivec2 c, int hf, out vec4 t0, out vec4 t1, out vec4 t
   if (max(max(t0.z, t1.z), t2.z) - min(min(t0.z, t1.z), t2.z) > uStep) return false;
   if ((uPolar.w <= 0.0 && uDiscN > 0 && inDisc(carryZ(vec2(V0)), carryZ(vec2(V1)), carryZ(vec2(V2)))) || aloneDrawn(V0, V1, V2)) return false;
   if (uPolar.w > 0.0 && uDup.w > 0.0 && c.x == uGap) return false;
-  int j0 = jumpsAt(V0), jE = hf == 0 ? (j0 & 5) | (jumpsAt(V1) & 2) : (j0 & 6) | (jumpsAt(V2) & 1);
-  return jE == 0 && (uSeamPair == 0 || pairTears(V0, V1, V2, hf));
+  return edgeJumps(uT2, V0, V1, V2, hf) == 0 && (uSeamPair == 0 || pairTears(V0, V1, V2, hf));
 }
 bool pastBlock(vec4 t0, vec4 t1, vec4 t2) {
   vec2 p0 = ((t0.xy - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect, p1 = ((t1.xy - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect;
@@ -61,6 +66,65 @@ bool pastBlock(vec4 t0, vec4 t1, vec4 t2) {
 }
 vec3 carryWorld(vec2 q, float h) { return vec3(((q - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect, h); }`;
   }
+  // A seam's tiles (#3264): a seam with no band keeps only the triangles where its pair tears at a cut (pairTears), so
+  // its work is confined to the tiles of SEAM_TILE x SEAM_TILE cells that hold one. Two fragment passes over the pair's
+  // grid, one pixel a tile: landSeamTiles (SEAM_TILES_FS) marks a tile (r) where a point of its cells or of the cells
+  // one ring round it has a jump bit in the pair's uPT2, a superset of the cells pairTears keeps (a triangle's edges'
+  // bits lie at its corners); landSeamNear (SEAM_NEAR_FS) keeps that mark (r) and adds whether one of the 3 x 3 tiles
+  // about it is marked (g). With uTilesOn 1 the seam's draw leaves out a cell whose tile is unmarked before anything
+  // else (cellLive, LAND_CARRY_VS), and its heights pass writes a point not finite at once unless its tile's g is set
+  // (pointNear, LAND_CARRY_TF_VS), so every point a marked cell's normals, jump bits and occlusion read (at most 4 cells
+  // away) is the same as with uTilesOn 0. uTilesWrap 1: a patch's grid, whose columns close round (its tiles too).
+  // uTilesFault, a test's faults: 1 reads a point's own tile's mark alone (pointNear), 2 reads every tile one tile along
+  // x (tileAt), so the seam loses the slit's tiles
+  const SEAM_TILE = 16;
+  function carryTiles() {
+    return glsl`
+uniform int uTilesOn; uniform int uTilesWrap; uniform int uTilesFault; uniform highp sampler2D uTiles;
+vec4 tileAt(ivec2 t) {
+  ivec2 n = textureSize(uTiles, 0);
+  if (uTilesFault == 2) t.x += 1;
+  if (uTilesWrap == 1) t.x = (t.x % n.x + n.x) % n.x;
+  return all(greaterThanEqual(t, ivec2(0))) && all(lessThan(t, n)) ? texelFetch(uTiles, t, 0) : vec4(0.0);
+}
+bool cellLive(ivec2 c) { return uTilesOn == 0 || tileAt(c / ${SEAM_TILE}).r > 0.5; }
+bool pointNear(ivec2 p) { return uTilesOn == 0 || (uTilesFault == 1 ? tileAt(p / ${SEAM_TILE}).r : tileAt(p / ${SEAM_TILE}).g) > 0.5; }
+`;
+  }
+  const SEAM_TILES_FS = glsl`
+uniform highp sampler2D uPT2; uniform int uN; uniform int uTilesWrap;
+out vec4 tfOut;
+${CARRY_JUMPS}
+void main() {
+  ivec2 t = ivec2(gl_FragCoord.xy);
+  int M = uN - 1;
+  bool on = false;
+  for (int dy = -1; dy <= ${SEAM_TILE + 1}; dy++) {
+    for (int dx = -1; dx <= ${SEAM_TILE + 1}; dx++) {
+      ivec2 p = t * ${SEAM_TILE} + ivec2(dx, dy);
+      if (uTilesWrap == 1) p.x = (p.x % M + M) % M;
+      if (!on && all(greaterThanEqual(p, ivec2(0))) && all(lessThan(p, ivec2(uN))) && jumpsOf(uPT2, p) != 0) on = true;
+    }
+  }
+  tfOut = vec4(on ? 1.0 : 0.0);
+}
+`;
+  const SEAM_NEAR_FS = glsl`
+uniform highp sampler2D uTiles; uniform int uTilesWrap;
+out vec4 tfOut;
+void main() {
+  ivec2 t = ivec2(gl_FragCoord.xy), n = textureSize(uTiles, 0);
+  bool near = false;
+  for (int dy = -1; dy <= 1; dy++) {
+    for (int dx = -1; dx <= 1; dx++) {
+      ivec2 q = t + ivec2(dx, dy);
+      if (uTilesWrap == 1) q.x = (q.x % n.x + n.x) % n.x;
+      if (all(greaterThanEqual(q, ivec2(0))) && all(lessThan(q, n)) && texelFetch(uTiles, q, 0).r > 0.5) near = true;
+    }
+  }
+  tfOut = vec4(texelFetch(uTiles, t, 0).r, near ? 1.0 : 0.0, 0.0, 0.0);
+}
+`;
   // A carried grid's refinement, for a still frame (carryRefine in 06-carry-refine.js), in the program of its places
   // (LAND_CARRY_TF_VS's ref variant, landCarryTFr), as the rest grid's (REFINE, REFINE_BUILD), with the carried point in
   // place of the height alone: a point of the grid moves on the plane as well as up, so the chord error is the

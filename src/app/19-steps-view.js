@@ -573,14 +573,14 @@
     // (the seams first: drawLandscape draws the opaque copies in this order, then the principal surface over them, then
     // the translucent ones. band: the cut's angle when a seam may draw a band about it alone (svSeamCut), else null;
     // seam: a seam, its cuts turned. alpha: the copies and seams fade in, none at plane a and whole from u = SV_FADE_END,
-    // so the frame leaves plane a as parked and has plane b's sheets before it parks; the principal sheet's seam (the
-    // first) is its own surface and stays opaque. A seam with no band (an All-at-once span's cut, a curve on the carry's
+    // so the frame leaves plane a as parked and has plane b's sheets before it parks; the principal sheet's seams (the
+    // first) are its own surface and stay opaque. A seam with no band (an All-at-once span's cut, a curve on the carry's
     // source plane; a cut off the axes) keeps only where its pair (pair: 0 the principal surface, k the sheet copy k − 1)
     // tears at a cut, so it fills the slit and draws no other sheet past its turned cut (carryKeep's uSeamPair, #3234).
     // SV.glideFade: a test's fixed alpha)
     const band = svSeamCut(g.b, carry.s), seams = sheets.length && SV.glideSeams !== 0 ? svGlideSeams(g.a, g.b, carry.s) : [];
     const fade = SV.glideFade != null ? SV.glideFade : smoothstep(0, SV_FADE_END, g.u);
-    carry.copies = [...seams.map((v, n) => ({ draw: (f) => svOnSheets(v, f), band, seam: true, pair: n, alpha: n ? fade : 1 })), ...sheets.map((v) => ({ draw: (f) => svOnSheets(v, f), band: null, seam: false, alpha: fade }))];
+    carry.copies = [...seams.map((v) => ({ draw: (f) => svOnSheets(v, f), band, seam: true, pair: v.pair, alpha: v.pair ? fade : 1 })), ...sheets.map((v) => ({ draw: (f) => svOnSheets(v, f), band: null, seam: false, alpha: fade }))];
     render3D(pane, carry);
     return true;
   }
@@ -1825,11 +1825,11 @@
       return out;
     };
     // (each copy's steps, built forms, signature and GPU chain: rebuild()'s, without its repeatsFollow and
-    // stagesFollow, which change the user's chain; turn: each of those steps' cuts turned half a turn too,
-    // svGlideSeams)
+    // stagesFollow, which change the user's chain; turn: the cut of the multivalued step of that index turned half a
+    // turn too, svGlideSeams)
     const variant = (offs, tag, turn) => {
       const steps = S.steps.map((st) => Object.assign({}, st, { params: Object.assign({}, st.params) }));
-      radix.forEach((d, i) => { const st = steps[d.k - 1]; st.params.k = (st.params.k || 0) + offs[i]; if (turn) st.params.cut = svCut(st) + SV_HALF_TURN; });
+      radix.forEach((d, i) => { const st = steps[d.k - 1]; st.params.k = (st.params.k || 0) + offs[i]; if (turn === i) st.params.cut = svCut(st) + SV_HALF_TURN; });
       const bs = Funcs.applyRepeats(steps, steps.map((st) => Funcs.build(st)));
       return { offs, steps, built: bs, sig: chainSig.map((g) => `${g}|${tag}`), gl: null };
     };
@@ -1856,17 +1856,18 @@
         own = null; list.length = 0;
       }
     }
-    // (the seams: every surface drawn, the chain as it is first, with its cuts turned, made when first asked for)
+    // (the seams: every surface drawn, the chain as it is first, once with each multivalued step's cut turned, its pair
+    // that surface, made when first asked for)
     let seams = null;
-    const seamList = () => seams || (seams = [radix.map(() => 0), ...list.map((v) => v.offs)].map((offs, n) => { const v = variant(offs, `seam${n}`, true); if (GLR.ok) v.gl = GLChain.build(v.steps, v.built); return v; }));
+    const seamList = () => seams || (seams = [radix.map(() => 0), ...list.map((v) => v.offs)].flatMap((offs, n) => radix.map((d, j) => { const v = Object.assign(variant(offs, `seam${n}.${j}`, j), { pair: n }); if (GLR.ok) v.gl = GLChain.build(v.steps, v.built); return v; })));
     svSheetMemo = { key, list, W, seamList, own };
     return list;
   }
   // The seams of a Landscape glide's copies (svGlideSheets(a, b, from)): the carried grid leaves out a cell its map
   // tears, and every surface drawn tears along the image of its multivalued steps' cuts, where one sheet meets the next,
-  // so the copies leave a slit there. Each surface again with those cuts turned half a turn is continuous across that
-  // image; drawn before the surfaces themselves, it shows only where none of them draws (a surface and its turned
-  // twin take the same values away from both cuts). SV.glideSeams 0 (a test hook's) draws none
+  // so the copies leave a slit there. Each surface again with one step's cut turned half a turn, one seam a step, is
+  // continuous across that cut's image; drawn before the surfaces themselves, it shows only where none of them draws (a
+  // surface and its turned twin take the same values away from both cuts). SV.glideSeams 0 (a test hook's) draws none
   function svGlideSeams(a, b, from = 0) {
     return svGlideSheets(a, b, from).length ? svSheetMemo.seamList() : [];
   }

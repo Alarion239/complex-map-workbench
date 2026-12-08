@@ -16,15 +16,15 @@
 // - arrival, u = 1 − NEAR: the frame is the last plane parked, at most END_FRAC apart, and the control at least MISS
 //   further from it (the other sheets' part of the relief is missing); and it is bare (no surface) where the parked
 //   plane has surface in at most SLIT_MAX pixels: the slit along the cut's image is a hairline; and the seams leave no
-//   more of it bare than the frame without them (__cmwSteps({ glideSeams: 0 }));
+//   more of it bare than the frame without them (__cmwSteps({ glideSeams: 0 })), and for square root then logarithm at
+//   least SLIT_CLOSE pixels less (its seams, one a step, close 870; seams turning every step's cut close 147);
 // - every zoom: the arrival again at the scene's scale times each of ZOOMS, the frame the last plane parked at that
 //   scale, at most END_FRAC apart: the glide lands on the plane's sheets at every scale.
 // A scene's arrival rows are judged at the scales it lists in gate (1: its own scale, with the slit); at the others its
 // numbers are information. Square root then logarithm lands short of plane 2 at its own scale and at ×¼: the copies'
 // cap drops the farthest of the two steps' combos (#3242), the copies cover the log's sheets within ±W alone while
-// plane 2 draws its whole window (#3243, a step glide's too), and the slits along the cuts' images stay: a seam turns
-// every step's cut, and √'s turned cut is where the log's cut lands for √'s other sheet, so its seams cannot close them
-// (#3264).
+// plane 2 draws its whole window (#3243, a step glide's too), and the seams close part of the slits along the cuts'
+// images, one seam a step (#3264).
 // Both scenes' spans have an inverse plan, so their key is the Plane's span key (plane z's at u = 0). A span with none
 // keeps plane b's key from u = 0 (svLandSpanKeyed), which these rows do not reach.
 // (A thread held at a whole x is at rest on that plane, span or none (svParked): the places held are off them, MID
@@ -38,6 +38,7 @@ const END_FRAC = 0.01;                // the share of pixels a frame near an end
 const MISS = 0.03;                    // how much further from it the control is, at least
 const ALPHA_NEAR = 0.01;              // the copies' alpha leaving plane z, at most
 const SLIT_MAX = 600;                 // arrival: the pixels bare where the parked plane has surface (the slit; 266 for z³ − 3z then √)
+const SLIT_CLOSE = 500;               // arrival: the pixels of the slit the seams close for square root then logarithm, at least
 const SAT = 30;                       // a surface pixel's saturation (max − min channel) is over it; floor and paper are grey
 const ZOOMS = [0.25, 4];              // the arrival again at these multiples of the scene's scale
 const MID = 0.55, OFF = 1e-3;         // the glide's middle place held, and the alpha's places past k / 20 (off a whole x)
@@ -46,7 +47,7 @@ const step = (type, params) => ({ type, params: params || {}, on: true });
 const ROOT = step('root', { n: 2, cut: 180 }), CUBIC = step('custom', { expr: 'z^3-3z', cut: 180 }), LOG = step('log', { cut: 180, k: 0 });
 // (each scene's px per unit: a window of its last plane that the principal sheet leaves part of to the others; the
 // logarithm's principal sheet is the strip |Im w| < π, so its window is taller than 2π)
-const SCENES = [{ name: 'z³ − 3z then square root', steps: [CUBIC, ROOT], scale: 300, gate: [1, 0.25, 4] }, { name: 'square root then logarithm', steps: [ROOT, LOG], scale: 75, gate: [4] }];
+const SCENES = [{ name: 'z³ − 3z then square root', steps: [CUBIC, ROOT], scale: 300, gate: [1, 0.25, 4] }, { name: 'square root then logarithm', steps: [ROOT, LOG], scale: 75, gate: [4], close: SLIT_CLOSE }];
 await view(1440, 900, false, false);
 const carried = async () => JSON.parse(await ev('JSON.stringify((({ u, s, copies, copyAlpha, map, sheetCopies }) => ({ u, s, copies, copyAlpha, mode: map && map.mode, seams: (sheetCopies || []).filter((c) => c.seam).length }))(__cmwLandCarry() || {}))'));
 // the pixels bare (saturation SAT or less) in the kept frame tag where the kept frame ref shows surface
@@ -104,7 +105,7 @@ for (const c of SCENES) {
   await at(n, 1 - NEAR, 0, `${c.name} s${1 - NEAR}`);
   await ev(`__cmwSteps({ glideSeams: null }); 1`);
   const slit0 = r.slitNoSeams = await bare(`${c.name} s${1 - NEAR}`, `${c.name} pb`);
-  ok(`${c.name}, u = ${1 - NEAR}: the seams leave no more bare where plane ${n} parked has surface than the frame without them`, slit <= slit0, { slit, slit0 });
+  ok(`${c.name}, u = ${1 - NEAR}: the seams leave ${c.close ? `at least ${c.close} pixels less` : 'no more'} bare where plane ${n} parked has surface than the frame without them`, slit <= slit0 - (c.close || 0), { slit, slit0 });
   // every zoom: the arrival against the last plane parked at that scale
   for (const z of ZOOMS) {
     const tag = `${c.name} ×${z}`;

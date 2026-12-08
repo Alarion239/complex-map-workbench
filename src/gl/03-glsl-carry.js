@@ -54,10 +54,12 @@ vec2 carryZ(vec2 ij) { return carryZIn(uSrc, ij); }
   const LAND_CARRY_TF_VS = (ref, frag = false) => (ref ? REFINE + REFINE_BUILD : '') + `
 uniform int uN; uniform vec4 uSrc; uniform int uGs; uniform int uGt;
 out vec4 tfOut;
-` + CARRY_Z + (ref ? carryKeep() + carryRf() : '') + `
+` + CARRY_Z + (ref ? carryKeep() + carryRf() : carryTiles()) + `
 void main() {
-${frag ? '' : '  gl_Position = vec4(0.0, 0.0, 0.0, 1.0);\n  gl_PointSize = 1.0;\n'}${ref ? '  carryRefine();' : `  vec2 z = carryZ(${frag
-    ? 'vec2(ivec2(gl_FragCoord.xy))' : 'vec2(float(gl_VertexID % uN), float(gl_VertexID / uN))'});
+${frag ? '' : '  gl_Position = vec4(0.0, 0.0, 0.0, 1.0);\n  gl_PointSize = 1.0;\n'}${ref ? '  carryRefine();' : `  ivec2 P = ${frag
+    ? 'ivec2(gl_FragCoord.xy)' : 'ivec2(gl_VertexID % uN, gl_VertexID / uN)'};
+  if (!pointNear(P)) { tfOut = vec4(0.0); return; }
+  vec2 z = carryZ(vec2(P));
   vec2 q = mapPoint(z), hv = heightW(chainRange(z, uGs, uGt));
   tfOut = cfin(q) && hv.y > 0.5 ? vec4(q, hv.x, 1.0) : vec4(0.0);`}
 }
@@ -177,7 +179,7 @@ void main() {
 uniform int uN; uniform vec4 uSrc; uniform float uH; uniform mat4 uMVP;${stand ? ' uniform highp sampler2D uStandW;' : ''}
 out vec2 vZ; out vec2 vW; out vec3 vPos; out vec3 vNor; out float vAO; out vec3 vBary; out float vDrawn; centroid out vec2 vZq;
 flat out vec3 vEdge; flat out vec3 vBoxE;
-` + CARRY_Z + carryKeep() + carryRefinedVS() + glsl`
+` + CARRY_Z + carryKeep() + carryTiles() + carryRefinedVS() + glsl`
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   vEdge = vec3(0.0); vBoxE = vec3(0.0); vW = vec2(0.0);
@@ -185,7 +187,7 @@ void main() {
   int M = uN - 1;
   int tri = gl_VertexID / 3, k = gl_VertexID - 3 * tri, cell = tri / 2, hf = tri - 2 * cell;
   ivec2 c = ivec2(cell % M, cell / M);
-  if (uRefOn == 1 && lvRaw(c) != 0) return;
+  if (!cellLive(c) || (uRefOn == 1 && lvRaw(c) != 0)) return;
   vec4 t0, t1, t2;
   if (!keptTri(c, hf, t0, t1, t2) || pastBlock(t0, t1, t2)) return;
   ivec2 V0 = c, V1 = hf == 0 ? c + ivec2(1, 0) : c + ivec2(1, 1), V2 = hf == 0 ? c + ivec2(1, 1) : c + ivec2(0, 1);

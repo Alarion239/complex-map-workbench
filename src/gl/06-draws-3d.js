@@ -256,7 +256,7 @@
   // (polar [x, y, r0, r1]: a patch about a pole (CARRY_Z), into the textures of o, else the box's grid into o when
   // given (another sheet's copy, landCopies), else into landC); jump: the jump rule its normals' pass flags edges by
   // (LAND_CARRY_NRM_VS: the frame's, or CARRY_NO_JUMP)
-  function carryHeights(st, N, mode, H, mu, aspect, polar, o, jump) {
+  function carryHeights(st, N, mode, H, mu, aspect, polar, o, jump, tiles = null) {
     const c = st.carry, b = st.box, sb = c.src || b;
     const P1 = carryHProg(c.map), P2 = carryNrmProg();
     if (!o && (!landC || landC.N !== N)) {
@@ -270,8 +270,10 @@
     u4f(P1, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
     polarUniforms(P1, polar, true); wallUniforms(P1, polar, N); u4f(P1, 'uDup', ...((polar && polar.dup) || [0, 0, 0, 0])); u1i(P1, 'uGap', gapOf(polar, N));
     heightUniforms(P1, mode, mu, H);
+    tileUniforms(P1, tiles);
     const h1 = c.hT == null ? c.T : c.hT;
     u1i(P1, 'uGs', c.s); u1i(P1, 'uGt', h1);
+    gl.activeTexture(gl.TEXTURE15);
     carryGridPass(P1, out.tex1, N);
     use(P2);
     u1i(P2, 'uN', N);
@@ -1077,7 +1079,7 @@
           // (keyUniforms set the 2D carried colour's layer (off, its unit): the relief's layer is the pass's)
           u1i(Pc, 'uPeelOn', lay.on); u1i(Pc, 'uPeelD', LAND_PEEL_UNIT);
           discUniforms(Pc, discs ? st.carry.polar : null);
-          u1i(Pc, 'uRef', 0); u1i(Pc, 'uRefOn', 0); u1i(Pc, 'uSeamPair', 0);
+          u1i(Pc, 'uRef', 0); u1i(Pc, 'uRefOn', 0); u1i(Pc, 'uSeamPair', 0); tileUniforms(Pc, null);
         };
         // (a grid's refined cells, drawn with its base cells: carryRefDraw)
         const { refOn, drawRefined } = carryRefDraw(Pc);
@@ -1131,12 +1133,14 @@
         const pairOf = (cp) => (!cp.seam || cp.band != null || cp.pair == null ? null : cp.pair === 0 ? { o: hd, far: farPatches } : copyH[nSeam + cp.pair - 1] || null);
         const texOf = (o, far) => ({ tex: o.tex1, n: o.N, far: far.map((p) => p.o.tex1), farN: far.map((p) => p.N) });
         const drawnAs = {}, seamUsed = [];
-        // (the pair's corners and bits on uPT1 and uPT2, SAMPLER_UNITS 20 and 21; o null: unbound, so no later pass that
-        // renders into those textures finds them on a unit its program samples)
-        const bindPair = (o) => {
+        // (the pair's corners and bits on uPT1 and uPT2, SAMPLER_UNITS 20 and 21, and the seam's tiles t of that grid
+        // (seamTiles), or none; o null: unbound, so no later pass that renders into those textures finds them on a unit
+        // its program samples)
+        const bindPair = (o, t = null) => {
           gl.activeTexture(gl.TEXTURE0 + 20); gl.bindTexture(gl.TEXTURE_2D, o ? o.tex1 : null);
           gl.activeTexture(gl.TEXTURE0 + 21); gl.bindTexture(gl.TEXTURE_2D, o ? o.tex2 : null);
           u1i(Pc, 'uSeamPair', o ? 1 : 0);
+          tileUniforms(Pc, o && t);
         };
         // (pass: 'opaque', 'depth' or 'colour'; a copy's heights and its patches' are made once a frame, copyH)
         const drawCopy = (cp, i, pass) => cp.draw(() => {
@@ -1144,9 +1148,9 @@
           const band = cp.band == null ? null : seamBand(sb, cp.band, N);
           if (cp.band != null && !band) return;
           const n = band ? SEAM_N : N, sc = band ? Object.assign({}, st, { carry: Object.assign({}, st.carry, { src: band }) }) : st;
-          const h = copyH[i] || (copyH[i] = copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect));
           const pr = pairOf(cp);
           if (cp.seam && !band && !pr) return;
+          const h = copyH[i] || (copyH[i] = copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect, pr && dbg.seamTiles !== 0 ? seamTiles(pr, i, { near0: 1, shift: 2 }[dbg.seamTiles] || 0) : null));
           setUp(band || sb, cp.seam);
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, h.o.tex1);
           gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, h.o.tex2);
@@ -1154,8 +1158,8 @@
           const lay1 = lay.s > 0, k = band && !lay1 ? 2 : 1, of = k * COPY_OFF[0], ou = k * COPY_OFF[1], pf = lay1 ? of : of + 2 * po, pu = lay1 ? ou : ou + 8 * po;
           const cells = () => gl.drawArrays(gl.TRIANGLES, 0, 6 * (h.o.N - 1) * (h.o.N - 1));
           // (a paired seam: its cells against the pair's base grid, each far patch against the pair's patch of the same ring)
-          const pairPatch = pr && ((p) => { const q = pr.far[h.far.indexOf(p)]; bindPair(q ? q.o : null); if (q) drawPatch(p); });
-          const pairCells = pr && (() => { bindPair(pr.o); cells(); });
+          const pairPatch = pr && ((p) => { const k = h.far.indexOf(p), q = pr.far[k]; bindPair(q ? q.o : null, h.tiles && h.tiles.far[k]); if (q) drawPatch(p); });
+          const pairCells = pr && (() => { bindPair(pr.o, h.tiles && h.tiles.box); cells(); });
           if (pass !== 'depth') (pr ? seamUsed : drawnAs)[i] = pr ? { pair: cp.pair, use: texOf(pr.o, pr.far), own: texOf(h.o, h.far) } : texOf(h.o, h.far);
           const pairPatched = pr && ((c, ps, fs, f, u, far) => stencilPatches(marked, Pc, pairPatch, c, ps, fs, f, u, far, lay.s > 0));
           const surface = () => (pr ? copySurface(pass, pairPatched, pairPatch, pairCells, h, pf, pu) : copySurface(pass, patched, drawPatch, cells, h, pf, pu));

@@ -7,8 +7,8 @@
     uNrTex0: 6, uNrTex1: 7, uNrTex2: 8, uNrTex3: 9, uNrTex4: 10, uNrTex5: 11, uNrPrev0: 6, uNrPrev1: 7, uNrPrev2: 8, uNrPrev3: 9, uNrPrev4: 10, uNrPrev5: 11,
     // (a REV op's series-reversion table, GLSLRev: its cells and its index, 07-inverse-api.js's revBind)
     uRevCells: 18, uRevIdx: 19,
-    // (a seam with no band, #3234: its pair surface's corners and bits, carryKeep's uSeamPair)
-    uPT1: 20, uPT2: 21 };
+    // (a seam with no band, #3234: its pair surface's corners and bits, carryKeep's uSeamPair; its tiles, carryTiles)
+    uPT1: 20, uPT2: 21, uTiles: 22 };
   // ZETA_LIB's table uLogK of ln k (k = 0 .. 131, four to a uniform row; entry 0 is 1, the mark that it is filled). The GPU draws it once,
   // with the log the zeta loops call: a vertex shader's transform feedback, read back, so each entry is what log(float(k))
   // gives there. If that pass cannot run, the host's float32 logs stand in
@@ -237,6 +237,10 @@
     landCarryTFr: { chain: true, vs: () => UTIL_V + HEIGHT + LAND_CARRY_TF_VS(true), fs: () => TF_FS, tf: true },
     landCarryPlace: { chain: true, vs: () => UTIL_V + LAND_CARRY_PLACE_TF_VS, fs: () => TF_FS, tf: true },
     landCarryPlaceS: { chain: true, sheet: true, vs: () => UTIL_V + LAND_CARRY_PLACE_S_TF_VS(), fs: () => TF_FS, tf: true },
+    // (a seam's tiles where its pair tears at a cut, and their 3 x 3 neighbourhoods, one pixel a tile: SEAM_TILES_FS,
+    // SEAM_NEAR_FS; only where floats can be drawn into)
+    landSeamTiles: { chain: false, vs: () => QUAD_VS, fs: () => SEAM_TILES_FS },
+    landSeamNear: { chain: false, vs: () => QUAD_VS, fs: () => SEAM_NEAR_FS },
     landCarryNrm: { chain: false, vs: () => (rtOK ? QUAD_VS : LAND_CARRY_NRM_VS), fs: () => (rtOK ? LAND_CARRY_NRM_FS : TF_FS), tf: 'rt' },
     landCarry: { chain: true, vs: () => LAND_CARRY_VS(false), fs: () => UTIL + DCOLOR + SHADE + LAND_COMMON + LAND_FS(false, false, true, true) },
     // (the carried frame's stand-in surface while landCarryTF and landCarry link: the places, heights and values from the CPU's grid, no chain)
