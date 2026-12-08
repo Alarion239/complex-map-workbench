@@ -45,7 +45,11 @@
   // z <- z - h h' / (h'^2 - h h''), which converges quadratically at a root of h of any order (and at a pole of h, a
   // zero of F: the result is kept only where |h| < 1e-8 still holds), with h' and h'' central
   // differences along the real axis a step of 1e-3 |u| (about the way to the pole), until the step is under
-  // 1e-12 (1 + |z|), grows (the rounding floor of a multiple root: the last z kept) or 4 steps are made. The result
+  // 1e-12 (1 + |z|), grows (the rounding floor of a multiple root: the last z kept) or 4 steps are made. It has
+  // converged where the step went under that bound, or its last step that shrank is at most 1 / SV_REFINE_CONVERGED of
+  // its first (quadratic convergence: about the first step's square); a run that has not keeps z, with m 1 and rho 0
+  // (where |F| only grows, past the search's 1e8 with no pole there, as cos(z^3) does away from the axes or Γ along the
+  // positive axis, a step of the way's size and then a larger one, or steps that shrink slowly). The result
   // carries m, the order read at the last step whose step shrank (h'^2 / (h'^2 - h h''), kept where within 0.2 of an
   // integer from 1 to 12, else 1), and rho, the way within which another point is this pole: m |u| at the last point,
   // or the root's conditioning (eps |c|)^(1/m) where larger, eps the evaluation noise of h there (|h| at the stall, at
@@ -56,10 +60,11 @@
   // from 0.15 past 1e20; with no E.rhoMax, 0). A refine that moves more than twice the stop disc (m |u| at z), or out
   // of the search's box (towards a pole at infinity, where |F| grows past 1e8 at the box's edge), keeps z, with m 1 and
   // rho 0: it never takes a track to another pole
+  const SV_REFINE_CONVERGED = 16;
   function* svPoleRefine(F, z, box, E, steps = 4) {
     const h = (p) => { const w = F(p); return w && CX.isFin(w) && !CX.isZero(w) ? CX.inv(w) : null; };
     const z0 = z, keep = Object.assign(C(z.re, z.im), { m: 1, rho: 0 });
-    let read = null, last = Infinity, u = null, lim = Infinity, hz = null;
+    let read = null, last = Infinity, u = null, lim = Infinity, hz = null, first = null, tol = false;
     for (let i = 0; i < steps; i++) {
       yield* svPoleTick(E);
       const h0 = h(z);
@@ -75,14 +80,16 @@
       const dz = CX.div(CX.mul(h0, d1), den), sz = CX.abs(dz), m = CX.abs(CX.div(CX.mul(d1, d1), den));
       if (i === 0) lim = 2 * Math.max(1, m) * CX.abs(u);
       if (!(sz < last)) break;
+      if (first === null) first = sz;
       read = { m, u: CX.abs(u), h: CX.abs(h0) };
       last = sz;
       z = CX.sub(z, dz);
       if (!CX.isFin(z) || CX.abs(CX.sub(z, z0)) > lim || z.re < box.x0 || z.re > box.x1 || z.im < box.y0 || z.im > box.y1) return keep;
-      if (sz <= 1e-12 * (1 + CX.abs(z))) break;
+      if (sz <= 1e-12 * (1 + CX.abs(z))) { tol = true; break; }
     }
+    if (!read || !(tol || last <= first / SV_REFINE_CONVERGED)) return keep;
     // (Newton on u also goes to F's zeros, h's poles: the point is a pole only where the search's test still holds)
-    const hf = read ? h(z) : null;
+    const hf = h(z);
     if (!hf || CX.abs(hf) >= 1e-8) return keep;
     const mr = Math.round(read.m), whole = mr >= 1 && mr <= 12 && Math.abs(read.m - mr) < 0.2, m = whole ? mr : 1;
     const c = (m * read.u) ** m / read.h, eps = Math.max(2.2e-16, hz ? CX.abs(hz) : 0), at = u ? CX.abs(u) : 0;
