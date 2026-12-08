@@ -268,7 +268,9 @@ const MESH_U = 0.75;
     await open({ type: 'custom', params: { expr: 'exp(sin(z))', cut: 180 } }, 'warmstaged', 'in', '', [{ id: 's2', kind: 'disc', c: [0.5, 0.5], r: 0.3, ci: 1, visible: true, stage: 1 }]);
     await ev('__cmwSteps({ T: 1 }), 1');
     await rest(0);
-    const r = await settled({ max: 120000, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0' });
+    // (and the app's background warm-up ended, __cmwWarm: its last group, the Landscape's programs, starts on its own clock
+    // after a quiet second, and would otherwise be counted as the glide's)
+    const r = await settled({ max: 120000, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0 && __cmwWarm().phase === "done"' });
     const progs = () => ev("GLR.landProgs().map((x) => x.split(' ')[0]).filter((x) => !/^invUp\\|/.test(x))");
     const p0 = await progs(), h = await hold(MESH_U), p1 = await progs();
     const g = await ev('(() => { const g = __cmwSteps().glide; return g && { b: g.b, u: g.u, path: g.path, reason: g.reason }; })()');

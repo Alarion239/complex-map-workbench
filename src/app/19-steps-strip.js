@@ -53,12 +53,14 @@
     if (tail || !drew) GLR.carryDepthEnd();
   }
   // The seam by cover (#2916): the chain as it is is drawn last, over the copies, so its strips blend each pixel across a
-  // lip's image by their cover of it over the copy already there (GLR.carryStrip's aa), and its meshes leave them the
-  // pixels within SV_STRIP_YIELD_PX of the image (GLR's lip, LIP_YIELD_AT). A copy's strips and meshes draw its side
-  // whole, so that the blend over it is the exact pass's. -> the meshes' lip for map to plane b, or null
+  // lip's image by their cover of it over the copy already there (GLR.carryStrip's aa). Its meshes leave the strips the
+  // pixels within SV_STRIP_YIELD_PX of the image (GLR's lip, LIP_YIELD_AT), and so do a copy's, on the lip it shares with
+  // the chain as it is: past the lip's chord a mesh reads its source point off, and the layers composite that fragment
+  // (a wrong colour) in front of the strip's. A copy's strips draw its side whole, so that the blend over it is the exact
+  // pass's. -> the meshes' lip for map to plane b, or null
   const SV_STRIP_YIELD_PX = 1;
   function svStripLip(map, b) {
-    if (svStripOwn || !svStripOn(map, b)) return null;
+    if (!svStripOn(map, b)) return null;
     const sides = svStripSides(b).reduce((m, s) => m | (s > 0 ? 1 : 2), 0);
     return sides ? { th: svCut(S.steps[b - 1]) * Math.PI / 180, sides, px: SV_STRIP_YIELD_PX } : null;
   }
