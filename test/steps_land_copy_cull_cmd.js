@@ -8,7 +8,7 @@
 // - count: in 'read' mode the pieces drawn are exactly the pieces that recompute finds reaching the block, and at the zoomed
 //   scale at least CULLED_MIN of them are culled;
 // - parity: the frame with the cull in 'flag' and in 'read' mode is the frame with it off (GLR._lw.cull), pixel for pixel,
-//   and so is a still frame, held past CARRY_STILL_MS, whose principal grids are refined (render3D.carried.rf); the control:
+//   and so is a still frame, once its principal grids are refined (render3D.carried.rf: waited for); the control:
 //   two frames with the cull off are the same, so the rows can pass only by the frames agreeing;
 // - boundary: a piece built for the test (GLR.landCullProbe, 2 x 2 places over the block [-1, 1]², half extents 1) with one
 //   place exactly on the +x side and the others past it is not culled (pastBlock keeps a triangle with a corner there), nor
@@ -21,7 +21,7 @@ const { wordsOff } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_fram
 const READY = 'typeof __cmwSteps === "function" && !!window.GLR';
 const step = (type, params) => ({ type, params: params || {}, on: true });
 const ROOT = step('root', { n: 2, cut: 180 }), LOG = step('log', { cut: 180, k: 0 });
-const SCALES = [75, 300], ZOOMED = 300, CULLED_MIN = 10, STILL_MS = 1500;   // (STILL_MS: past CARRY_STILL_MS, 350, and the refinement's build)
+const SCALES = [75, 300], ZOOMED = 300, CULLED_MIN = 10;
 const SCENES = [['All at once, u 0.8', "__cmwSteps({ order: 'all', span: [0, 2], glideSheets: 0, x: 1.6 })"], ['the step glide, u 0.95', "__cmwSteps({ span: null, order: 'step', glideSheets: 0, x: 1.95 })"]];
 await view(1440, 900, false, false);
 await loadView('steps', 'copycull' + Date.now(), { shapes: [], steps: [ROOT, LOG], sheets: false, srcView: { cx: 0, cy: 0, s: SCALES[0] } });
@@ -71,8 +71,7 @@ for (const s of SCALES) {
     ok(`${at}: with the cull, 'flag' and 'read', the frame is the frame without it, pixel for pixel`, r.same.flag === 0 && r.same.read === 0, r.same);
     // (a still frame: the principal grids refined, which no copy is)
     await ev("GLR._lw = Object.assign(GLR._lw || {}, { cull: 'off' }); 1");
-    await sleep(STILL_MS);
-    await settled({ max: 60000 });
+    await settled({ max: 60000, until: '(() => { const c = __cmwLandCarry(); return !!c && !!c.rf && Object.keys(c.rf).length > 0; })()' });
     ok(`${at}, a still frame: still`, (r.still1 = await still()) > 0, r.still1);
     r.stillOff = await drawn('off', 'stillOff');
     r.stillFlag = await drawn('flag', 'stillFlag');

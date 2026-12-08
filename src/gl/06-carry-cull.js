@@ -2,7 +2,7 @@
   // A carried frame's copies (st.carry.copies) are drawn in pieces (03-carry-cull.js): each piece's places are made first,
   // for every copy, then two fragment passes read them (landCullTiles, landCullFlags; fragments, which llvmpipe shades on
   // every core, #2963) and leave one flag a piece in landCull.flags, read in the same frame, never a frame's before (a copy
-  // that reaches the block in this frame is drawn in it). The flag is read one of two ways (landCull.mode):
+  // that reaches the block in this frame is drawn in it). landCull.mode says how the flag is read:
   //  - 'flag': the draw reads it (LAND_CARRY_VS's uCullAt), with no readback: a piece past the block places no triangle;
   //    its vertices still run, and so does its normals pass;
   //  - 'read': the flags are read back (one readPixels a frame, which waits for the copies' places), and a piece past the
@@ -10,7 +10,9 @@
   //    read its pair's textures, #3298);
   //  - 'off': every piece drawn, the cull's passes not run.
   // A refined piece (o.rfOn: only the principal surface's grids refine, carryRefineFrame) is never culled: its refined
-  // cells are not tested by pastBlock
+  // cells are not tested by pastBlock. The flag and the draw take blockAt in different stages (a fragment and a vertex
+  // shader), which may round it an ULP apart: that can turn only a piece whose innermost place lies within an ULP of a
+  // side, and its triangles there meet the block along a sliver of no width, every fragment of which LAND_FS discards
   DEFS.landCullTiles = { chain: false, vs: () => QUAD_VS, fs: () => CULL_TILES_FS() };
   DEFS.landCullFlags = { chain: false, vs: () => QUAD_VS, fs: () => CULL_FLAGS_FS };
   const landCull = { mode: 'flag', tiles: null, tw: 0, th: 0, flags: null, fw: 0, pieces: [], past: null, ub: null, aspect: null };
