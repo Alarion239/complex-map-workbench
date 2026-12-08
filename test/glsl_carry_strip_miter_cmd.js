@@ -76,16 +76,21 @@ const same = (a, b) => bits(a).join() === bits(b).join();
 const N = 8, PX = 500;
 for (const deg of TURNS) {
   const rows = o.rows[deg], th = deg * Math.PI / 180, miterOk = Math.abs(deg) < TURN_MAX;
-  // (the chords turn to the left by theta: the left side of a quad (+) is the turn's inside, the right (-) its outside)
+  // (a quad's (-) corners are on the right of its chord, its (+) corners on the left: the chords turn left for theta > 0, and then
+  // the right is the turn's outside and the left its inside; for theta < 0 they turn right and the sides swap)
   const joints = [];
   for (let j = 1; j < N; j++) {
     const e = 6 * (j - 1), s = 6 * j;   // the corners of segment j - 1's end, and of segment j's start
-    joints.push({ j, outA: corner(rows, e + 1), outB: corner(rows, s + 0), outB2: corner(rows, s + 3), inA: corner(rows, e + 2), inA2: corner(rows, e + 4), inB: corner(rows, s + 5) });
+    const minus = { A: corner(rows, e + 1), B: corner(rows, s + 0) }, plus = { A: corner(rows, e + 2), B: corner(rows, s + 5) };
+    // (a corner a quad's two triangles both set: the same to the bit)
+    const twins = same(corner(rows, e + 2), corner(rows, e + 4)) && same(corner(rows, s + 0), corner(rows, s + 3));
+    const left = deg < 0 ? minus : plus, right = deg < 0 ? plus : minus;   // (a left turn: the inside is on the left)
+    joints.push({ j, outA: right.A, outB: right.B, inA: left.A, inB: left.B, twins });
   }
   const dist = (p, j) => { const jp = (() => { // the joint's place, from the chord sum
       let x = 0, y = 0; for (let i = 0; i < j; i++) { x += 40 * Math.cos(th * i); y += 40 * Math.sin(th * i); } return [x, y]; })(); return Math.hypot(p[0] * PX - jp[0], p[1] * PX - jp[1]); };
   const tag = `theta ${deg}`;
-  ok(`${tag}: a quad's two triangles set a corner the same`, joints.every((q) => same(q.inA, q.inA2) && same(q.outB, q.outB2)), joints);
+  ok(`${tag}: a quad's two triangles set a corner the same`, joints.every((q) => q.twins), joints);
   if (miterOk) {
     ok(`${tag}: the two quads' outside corners at every joint are the same to the bit`, joints.every((q) => same(q.outA, q.outB)), joints.map((q) => [q.outA, q.outB]));
     ok(`${tag}: the two quads' inside corners at every joint are the same to the bit`, joints.every((q) => same(q.inA, q.inB)), joints.map((q) => [q.inA, q.inB]));
