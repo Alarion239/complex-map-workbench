@@ -4,7 +4,7 @@
 // with no table of their own. Run: node test/t_renderer.js
 const fs = require('fs');
 const path = require('path');
-const { resolveRenderer, lavapipeIcd } = require('./cdp_kit/renderer.js');
+const { resolveRenderer, lavapipeIcd, drawnAway } = require('./cdp_kit/renderer.js');
 let bad = 0, n = 0;
 const check = (name, ok, info = '') => { n++; if (!ok) { bad++; console.log('FAIL', name, info === '' ? '' : JSON.stringify(info)); } };
 // a file system of `files` (path -> text; a directory is any prefix of a path)
@@ -78,11 +78,20 @@ check('the package\'s lavapipe is chosen over /opt/lavapipe\'s', lavapipeIcd(fak
 r = linux({ env: CI_VK, fsx: optOnly });
 check('CI\'s setup on a machine with only /opt/lavapipe: the pin is added (the loader does not look there), nothing else', r.args.length === 0 && r.env.VK_ICD_FILENAMES === OPT && r.env.VK_DRIVER_FILES === OPT && !('GALLIUM_OVERRIDE_CPU_CAPS' in r.env), r);
 
-// a container's Chrome wrapper that moves the Vulkan loader away from lavapipe: said in the warning, as nothing here can undo it
-r = linux({ env: { CHROMIUM_WEBGL_RENDERER: 'swiftshader-llvm-fast' } });
-check('CHROMIUM_WEBGL_RENDERER set: lavapipe chosen, with a warning that names the variable', r.angle === 'vulkan' && typeof r.warning === 'string' && /CHROMIUM_WEBGL_RENDERER/.test(r.warning), r);
-r = linux({ env: { CMW_ANGLE: 'vulkan', CHROMIUM_WEBGL_RENDERER: 'swiftshader-llvm-fast' } });
-check('… with CMW_ANGLE=vulkan too', typeof r.warning === 'string' && /CHROMIUM_WEBGL_RENDERER/.test(r.warning), r);
+// a container's Chrome wrapper that moves the Vulkan loader away from lavapipe (CHROMIUM_WEBGL_RENDERER): named once the first probe
+// says another renderer drew (drawnAway), as nothing here can undo it; the kit's choice is the same with it set
+const SS = 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)', LVP = 'ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)';
+const WRAP = { CHROMIUM_WEBGL_RENDERER: 'swiftshader-llvm-fast' };
+r = linux({ env: WRAP });
+check('CHROMIUM_WEBGL_RENDERER set: the kit chooses lavapipe as without it', r.angle === 'vulkan' && r.source === 'lavapipe' && r.warning === null, r);
+const away = drawnAway(WRAP, 'vulkan', SS);
+check('drawn by SwiftShader with CHROMIUM_WEBGL_RENDERER set: a one-line warning that names it', typeof away === 'string' && /CHROMIUM_WEBGL_RENDERER=swiftshader-llvm-fast/.test(away) && /SwiftShader/.test(away) && !/\n/.test(away), away);
+check('… and CHROMIUM_WEBGL_RENDERER_FIRST too', /CHROMIUM_WEBGL_RENDERER_FIRST=swiftshader-llvm-fast/.test(drawnAway({ CHROMIUM_WEBGL_RENDERER_FIRST: 'swiftshader-llvm-fast' }, 'vulkan', SS) || ''));
+check('… and with no WebGL2', /no WebGL2/.test(drawnAway(WRAP, 'vulkan', null) || ''));
+check('drawn by llvmpipe with it set: no warning', drawnAway(WRAP, 'vulkan', LVP) === null);
+check('a value that does not move the loader (none, the wrapper\'s lavapipe) is not named', !/_FIRST/.test(drawnAway(Object.assign({ CHROMIUM_WEBGL_RENDERER_FIRST: 'none' }, WRAP), 'vulkan', SS) || '') && drawnAway({ CHROMIUM_WEBGL_RENDERER: 'lavapipe' }, 'vulkan', SS) === null);
+check('drawn by SwiftShader with neither variable set: none from drawnAway (the kit\'s own warning says why)', drawnAway({}, 'vulkan', SS) === null);
+check('SwiftShader chosen (CMW_ANGLE=swiftshader, or no lavapipe): none', drawnAway(WRAP, 'swiftshader', SS) === null);
 r = linux({ env: { VK_DRIVER_FILES: '/opt/swiftshader-llvm-fast/vk_swiftshader_icd.json' } });
 check('VK_DRIVER_FILES at another driver than lavapipe: a warning that names it', typeof r.warning === 'string' && /VK_DRIVER_FILES/.test(r.warning), r);
 r = linux({ env: { VK_DRIVER_FILES: ICD } });

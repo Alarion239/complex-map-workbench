@@ -7,8 +7,8 @@
 // - angle: the value of --use-angle; args: flags the choice needs, put before CMW_CHROME_ARGS; env: variables to add to Chrome's
 //   environment (none that the caller already set: the cap on the instructions llvmpipe emits, and the Vulkan loader's ICD file, which
 //   is the lavapipe one so that a GPU's ICD in the same package does not draw instead); source: what chose it ('CMW_ANGLE', 'platform', 'lavapipe' or 'swiftshader');
-//   warning: one line for the log when a Linux machine falls back to SwiftShader, or when something outside the kit points Chrome's
-//   Vulkan loader away from lavapipe, else null.
+//   warning: one line for the log when a Linux machine falls back to SwiftShader, or when VK_DRIVER_FILES points Chrome's Vulkan loader
+//   away from lavapipe, else null. drawnAway says, once the first probe has answered, when a container's Chrome wrapper did.
 // CI's browser jobs draw with Mesa's lavapipe through ANGLE's Vulkan back end (CMW_ANGLE=vulkan, GALLIUM_OVERRIDE_CPU_CAPS=avx, the
 // Vulkan flags: .github/workflows/gate.yml). A local run on Linux draws the same way when the machine has lavapipe (its Vulkan ICD
 // and library), so that a red here is the red CI sees; else with SwiftShader, which CI does not use and which is slower, and says so.
@@ -46,11 +46,8 @@ function lavapipeIcd(fsx, arch) {
   return null;
 }
 
-// what outside the kit points Chrome's Vulkan loader away from lavapipe, as a warning, or null: a container's Chrome wrapper that
-// reads CHROMIUM_WEBGL_RENDERER (it sets VK_DRIVER_FILES, which the loader prefers to VK_ICD_FILENAMES), or VK_DRIVER_FILES itself
-// at another driver
+// a VK_DRIVER_FILES at another driver than lavapipe's ICD (the loader prefers it to VK_ICD_FILENAMES), as a warning, or null
 function loaderAway(env) {
-  if (env.CHROMIUM_WEBGL_RENDERER) return `CHROMIUM_WEBGL_RENDERER=${env.CHROMIUM_WEBGL_RENDERER} is set: a Chrome wrapper that reads it may point the Vulkan loader at another driver than lavapipe (unset it; the "drawn by:" line says which drew)`;
   if (env.VK_DRIVER_FILES && !/lvp_icd/.test(env.VK_DRIVER_FILES)) return `VK_DRIVER_FILES=${env.VK_DRIVER_FILES} is not lavapipe's ICD: the Vulkan loader draws with that driver (unset it; the "drawn by:" line says which drew)`;
   return null;
 }
@@ -68,6 +65,16 @@ function vulkanByHand(env, fsx, arch) {
   const pin = !(env.VK_ICD_FILENAMES || env.VK_DRIVER_FILES) && (args.length > 0 || !ICD_DIRS.includes(path.dirname(icd)));
   const add = Object.assign(env.GALLIUM_OVERRIDE_CPU_CAPS ? {} : { GALLIUM_OVERRIDE_CPU_CAPS: LLVMPIPE_CAPS }, pin ? { VK_ICD_FILENAMES: icd, VK_DRIVER_FILES: icd } : {});
   return { angle: 'vulkan', args, env: add, source: 'CMW_ANGLE', warning: loaderAway(env) };
+}
+
+// after the first probe: a run the kit set to draw with lavapipe (angle vulkan) that another renderer drew, with a container's Chrome
+// wrapper variable set (CHROMIUM_WEBGL_RENDERER or CHROMIUM_WEBGL_RENDERER_FIRST: the wrapper reads it and can move the Vulkan
+// loader to its SwiftShader whatever the kit set) -> a warning that names it, else null. drawnBy: the WebGL2 renderer, null for none
+function drawnAway(env, angle, drawnBy) {
+  if (angle !== 'vulkan' || /llvmpipe/.test(drawnBy || '')) return null;
+  // (none, or a lavapipe of the wrapper's, does not move it off lavapipe)
+  const set = ['CHROMIUM_WEBGL_RENDERER', 'CHROMIUM_WEBGL_RENDERER_FIRST'].filter((k) => env[k] && !/^(none|lavapipe.*)$/.test(env[k])).map((k) => `${k}=${env[k]}`);
+  return set.length ? `drawn by ${drawnBy || 'no WebGL2'}, not lavapipe, with ${set.join(' and ')} set: a container's Chrome wrapper reads it and moves the Vulkan loader off lavapipe (unset it, and VK_DRIVER_FILES)` : null;
 }
 
 function resolveRenderer({ env = process.env, platform = process.platform, arch = os.arch(), fsx = fs } = {}) {
@@ -88,4 +95,4 @@ function resolveRenderer({ env = process.env, platform = process.platform, arch 
   };
 }
 
-module.exports = { resolveRenderer, lavapipeIcd };
+module.exports = { resolveRenderer, lavapipeIcd, drawnAway };

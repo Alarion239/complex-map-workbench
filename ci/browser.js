@@ -95,6 +95,9 @@ function reportProbe(info) {
   const flags = [`--use-angle=${RENDERER.angle}`, ...RENDERER.args, process.env.CMW_CHROME_ARGS].filter(Boolean).join(' ');
   console.log(`${rendererLine()}; drawn by: ${info.webgl2 ? info.renderer : 'no WebGL2'}`);
   if (RENDERER.warning) console.log(`warning: ${RENDERER.warning}`);
+  // (lavapipe chosen and another renderer drew, with a container's Chrome wrapper variable set: named, as the kit cannot undo it)
+  const away = require('../test/cdp_kit/renderer.js').drawnAway(process.env, RENDERER.angle, info.webgl2 ? info.renderer : null);
+  if (away) { console.log(`warning: ${away}`); summary(`**Warning:** ${esc(away)}  \n`); }
   console.log(JSON.stringify(Object.assign({ software, machine }, info, { flags }), null, 1));
   if (RENDERER.warning) summary(`**Warning:** ${esc(RENDERER.warning)}  \n`);
   summary(`**WebGL2:** ${info.webgl2 ? esc(info.renderer) : 'none'}${software ? ' (software rendering)' : ''} · parallel compile ${info.parallelCompile ? 'yes' : 'no'}  \n${esc(machine)} · \`${esc(flags)}\`\n`);
