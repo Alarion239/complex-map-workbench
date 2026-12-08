@@ -105,10 +105,30 @@ ok('A it is a progressbar with a range', !!during && during.role === 'progressba
 const after = await boxes();
 ok('A the top bar does not move while the bar shows', JSON.stringify(during.top1) === JSON.stringify(after.top1), { during: during.top1, after: after.top1 });
 // the bar went within a second of the last program landing
-let tFull = null, tGone = null;
-for (const x of SA) { if (!x.w) continue; if (tFull == null && x.w.total > 0 && x.w.done >= x.w.total && x.w.pending === 0 && x.vis) tFull = x.t; if (tFull != null && tGone == null && !x.vis) tGone = x.t; }
-info.A_hide = { tFull, tGone };
-ok('A the bar is gone 400 ms after the work is done (within a second)', tFull != null && tGone != null && tGone - tFull < 1400, info.A_hide);
+// the bar goes 400 ms (the rule's hold, a timer) after the work is done: work is a sample whose count is short or has
+// a program pending, which the warm-up still brings after the count first reads full, in bursts. The lag is counted
+// from the last such sample to the sample that shows the bar gone, less the time the sampler did not run in (a gap
+// between two samples over STALL_MS is the page's thread held by a long task, in which no timer fires, so the bar's
+// hold cannot end)
+const HIDE_MAX = 1400, STALL_MS = 200;
+const hideLag = (S) => {
+  let tFull = null, tGone = null;
+  for (const x of S) { if (!x.w) continue; if (tFull == null && x.w.total > 0 && x.w.done >= x.w.total && x.w.pending === 0 && x.vis) tFull = x.t; if (tFull != null && tGone == null && !x.vis) tGone = x.t; }
+  if (tFull == null || tGone == null) return { tFull, tGone, lag: null };
+  const W = S.filter((x) => x.w && x.t >= tFull && x.t <= tGone);
+  let tWork = tFull;
+  for (const x of W) if (x.w.pending > 0 || x.w.done < x.w.total) tWork = x.t;
+  let stall = 0;
+  for (let i = 1; i < W.length; i++) if (W[i].t >= tWork && W[i].t - W[i - 1].t > STALL_MS) stall += W[i].t - Math.max(W[i - 1].t, tWork) - STALL_MS;
+  return { tFull, tGone, tWork, stall, lag: tGone - tWork - Math.max(0, stall) };
+};
+info.A_hide = hideLag(SA);
+ok('A the bar is gone 400 ms after the work is done (within a second)', info.A_hide.lag != null && info.A_hide.lag < HIDE_MAX, info.A_hide);
+// (the row's measure on samples made up, so it is seen to tell a bar that hides late from a page that stalled: samples
+// every 40 ms, work at 120 ms, full from 160 ms)
+const made = (goneAt, stallAt, stallMs) => { const S = []; let t = 0; while (t <= goneAt + 40) { S.push({ t, vis: t < goneAt, w: t === 120 ? { total: 21, done: 20, pending: 1 } : { total: 21, done: 21, pending: 0 } }); t += t === stallAt ? stallMs : 40; } return S; };
+const late = hideLag(made(2000, -1, 0)), stalled = hideLag(made(2000, 1000, 900));
+ok('A the bar hiding 1.8 s after the work is told from the page stalling (the row\'s measure on samples made up)', late.lag >= HIDE_MAX && stalled.lag < HIDE_MAX, { late, stalled });
 ok('A its label and value are words, in English', SA.some((x) => x.vis && x.label === 'Preparing the page' && /^Preparing \d+ of \d+ shaders, first time only$/.test(x.text || '')), SA.find((x) => x.vis));
 ok('A its sweep (unknown total) is shown only while the chain is not yet listed', SA.filter((x) => x.vis && x.indet).every((x) => x.w && x.w.phase === 'first'), null);
 let ea = errs(await logs());
