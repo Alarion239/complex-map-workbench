@@ -899,7 +899,8 @@
     // at these points a side, [inner, outer], for a reference frame (test/steps_land_chord_cmd.js); noJump: no jump rule
     // (J 0): the carried grids keep their triangles across a jump; noCarryRf: a still carried frame is not refined; farDepth:
     // the far rings by depth alone, without the stencil, and noAlone: without their second pass (steps_land_chord_cmd);
-    // farX: each far ring at this many times its own points a side (steps_land_far_copies_cmd) }
+    // farX: each far ring at this many times its own points a side (steps_land_far_copies_cmd); copyDepthFull: the fading
+    // copies' depth pass draws with landCarry, not its depth-only program landCarryZ (steps_land_copy_depth_cmd) }
     Object.assign(dbg, api._lw || {});
     // TEST-HOOK
     // (the carry's far ring k's points a side: CARRY_FAR_N, or its own (polar p's fifth entry: svLandCoverRing); a test's
@@ -1051,6 +1052,10 @@
       u4f(P, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
       polarUniforms(P, null, false);
     };
+    // (the fading copies' depth and colour passes, which relief sets and drawLandscape draws: seen from above, after
+    // the plate's marks and outlines, which lie under the block, so that the copies' depth hides none of them and they
+    // show through a copy as through its alpha; seen from below, where the plate is in front, at once)
+    let fadeCopies = null;
     const relief = () => {
       // (the patches lie a little behind the box's cells; nearer in the farthest surface's pass, which keeps the
       // fragments farthest away)
@@ -1068,32 +1073,40 @@
       };
       if (st.carry && !hs) {
         const Pc = program('landCarry', st.carry.map), sb = st.carry.src || box;
-        // (the carried surface's program and uniforms, with the chain the GPU holds; over the box sb, discs: its cells in the seamed patches' discs left to them)
-        const setUp = (sb, discs = true) => {
-          use(Pc, st.carry.map);
-          carryUniforms(Pc, st.carry, sb, Pc.ch.info);
-          u1i(Pc, 'uGs', st.carry.s); u1i(Pc, 'uGt', st.carry.T);
-          // (where the places fold, the sheet key orders the points on one spot: LAND_FS's carry; 10 % of the distance)
-          keyUniforms(Pc, st.carry.key || null); u1f(Pc, 'uKeyEps', 1e-1); u1f(Pc, 'uKeyTie', LAND_KEY_TIE);
-          // (keyUniforms set the 2D carried colour's layer (off, its unit): the relief's layer is the pass's)
-          u1i(Pc, 'uPeelOn', lay.on); u1i(Pc, 'uPeelD', LAND_PEEL_UNIT);
-          discUniforms(Pc, discs ? st.carry.polar : null);
-          u1i(Pc, 'uRef', 0); u1i(Pc, 'uRefOn', 0); u1i(Pc, 'uSeamPair', 0);
+        // (the carried surface's draws with program P: landCarry, or the fading copies' depth pass's landCarryZ, which
+        // takes the same uniforms but those of the colour)
+        const kitOf = (P) => {
+          // (the program and uniforms, with the chain the GPU holds; over the box sb, discs: its cells in the seamed
+          // patches' discs left to them)
+          const setUp = (sb, discs = true) => {
+            use(P, st.carry.map);
+            carryUniforms(P, st.carry, sb, Pc.ch.info);
+            u1i(P, 'uGs', st.carry.s); u1i(P, 'uGt', st.carry.T);
+            // (where the places fold, the sheet key orders the points on one spot: LAND_FS's carry; 10 % of the
+            // distance)
+            keyUniforms(P, st.carry.key || null); u1f(P, 'uKeyEps', 1e-1); u1f(P, 'uKeyTie', LAND_KEY_TIE);
+            // (keyUniforms set the 2D carried colour's layer (off, its unit): the relief's layer is the pass's)
+            u1i(P, 'uPeelOn', lay.on); u1i(P, 'uPeelD', LAND_PEEL_UNIT);
+            discUniforms(P, discs ? st.carry.polar : null);
+            u1i(P, 'uRef', 0); u1i(P, 'uRefOn', 0); u1i(P, 'uSeamPair', 0);
+          };
+          // (a grid's refined cells, drawn with its base cells: carryRefDraw)
+          const { refOn, drawRefined } = carryRefDraw(P);
+          // (a patch about a pole or branch point of the glide's map (CARRY_Z), or a far patch; base: its base cells
+          // alone, unrefined)
+          const drawPatch = (p, base = false) => {
+            polarUniforms(P, p.polar, true); wallUniforms(P, p.polar, p.N); u1i(P, 'uN', p.N); u4f(P, 'uDup', ...(p.polar.dup || [0, 0, 0, 0])); u1i(P, 'uGap', gapOf(p.polar, p.N));
+            gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, p.o.tex1);
+            gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, p.o.tex2);
+            refOn(base ? {} : p.o, p.N);
+            gl.drawArrays(gl.TRIANGLES, 0, 6 * (p.N - 1) * (p.N - 1));
+            drawRefined(base ? {} : p.o);
+          };
+          // (one surface, its patches in the stencil's order: stencilPatches; far, its far rings' draw)
+          const patched = (cells, ps, fs, f, u, far) => stencilPatches(marked, P, drawPatch, cells, ps, fs, f, u, far, lay.s > 0);
+          return { P, setUp, refOn, drawRefined, drawPatch, patched };
         };
-        // (a grid's refined cells, drawn with its base cells: carryRefDraw)
-        const { refOn, drawRefined } = carryRefDraw(Pc);
-        // (a patch about a pole or branch point of the glide's map (CARRY_Z), or a far patch; base: its base cells alone,
-        // unrefined)
-        const drawPatch = (p, base = false) => {
-          polarUniforms(Pc, p.polar, true); wallUniforms(Pc, p.polar, p.N); u1i(Pc, 'uN', p.N); u4f(Pc, 'uDup', ...(p.polar.dup || [0, 0, 0, 0])); u1i(Pc, 'uGap', gapOf(p.polar, p.N));
-          gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, p.o.tex1);
-          gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, p.o.tex2);
-          refOn(base ? {} : p.o, p.N);
-          gl.drawArrays(gl.TRIANGLES, 0, 6 * (p.N - 1) * (p.N - 1));
-          drawRefined(base ? {} : p.o);
-        };
-        // (one surface, its patches in the stencil's order: stencilPatches; far, its far rings' draw)
-        const patched = (cells, ps, fs, f, u, far) => stencilPatches(marked, Pc, drawPatch, cells, ps, fs, f, u, far, lay.s > 0);
+        const kit = kitOf(Pc), { setUp, refOn, drawRefined, drawPatch, patched } = kit;
         // (the other sheets' copies first (st.carry.copies: {draw, band, seam}, draw running its function with the GPU's
         // chain on that sheet's combo, then putting the chain back): each its own heights over the box's grid, placed and
         // coloured on its sheet, with the patches the principal surface has, at the same points of plane s, each on the
@@ -1117,11 +1130,12 @@
         // principal surface and its patches: first every such copy's depth alone, then each one's colour blended over
         // what is drawn, with LEQUAL and a stencil that takes one blend a pixel, so a pixel shows the nearest translucent
         // surface once, also where a copy folds over itself or its seam's surface lies on it; its patches then blend only
-        // where its cells did not, as the stencil has them do at full alpha. 0 draws nothing. In a pass of the relief's
-        // layers (opacity below 1) a copy with any alpha above 0 is drawn opaque, a layer like the others, which the
-        // layers already let show through
+        // where its cells did not, as the stencil has them do at full alpha. Under copyAlphaMin it draws nothing.
+        // In a pass of the relief's layers (opacity below 1) a copy with an alpha of copyAlphaMin or more is drawn
+        // opaque, a layer like the others, which the layers already let show through
         info.copies = 0; info.copyPatches = 0; info.copyPatch = COPY_PATCH; info.seamFar = [];
-        const copies = st.carry.copies || [], alphaOf = (cp) => (cp.alpha == null ? 1 : lay.mark && cp.alpha > 0 ? 1 : cp.alpha);
+        const copies = st.carry.copies || [], aMin = copyAlphaMin(copies.length);
+        const alphaOf = (cp) => (cp.alpha == null ? 1 : lay.mark && cp.alpha >= aMin ? 1 : cp.alpha);
         // (a seam with no band keeps only where its pair tears at a cut, #3234, read from what the pair draws: cp.pair 0
         // the principal surface, its box's heights hd and its far patches; k the sheet copy k − 1, after the seams in
         // copies, its heights over the box and its far patches. A sheet copy's are made here first, in its own chain,
@@ -1139,8 +1153,9 @@
           gl.activeTexture(gl.TEXTURE0 + 21); gl.bindTexture(gl.TEXTURE_2D, o ? o.tex2 : null);
           u1i(Pc, 'uSeamPair', o ? 1 : 0);
         };
-        // (pass: 'opaque', 'depth' or 'colour'; a copy's heights and its patches' are made once a frame, copyH)
-        const drawCopy = (cp, i, pass) => cp.draw(() => {
+        // (pass: 'opaque', 'depth' or 'colour', drawn with the kit K; a copy's heights and its patches' are made once a
+        // frame, copyH)
+        const drawCopy = (cp, i, pass, K = kit) => cp.draw(() => {
           if (!carryReady(st.carry.map)) return;
           const band = cp.band == null ? null : seamBand(sb, cp.band, N);
           if (cp.band != null && !band) return;
@@ -1148,10 +1163,10 @@
           const h = copyH[i] || (copyH[i] = copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect));
           const pr = pairOf(cp);
           if (cp.seam && !band && !pr) return;
-          setUp(band || sb, cp.seam);
+          K.setUp(band || sb, cp.seam);
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, h.o.tex1);
           gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, h.o.tex2);
-          u1i(Pc, 'uN', h.o.N);
+          u1i(K.P, 'uN', h.o.N);
           const lay1 = lay.s > 0, k = band && !lay1 ? 2 : 1, of = k * COPY_OFF[0], ou = k * COPY_OFF[1], pf = lay1 ? of : of + 2 * po, pu = lay1 ? ou : ou + 8 * po;
           const cells = () => gl.drawArrays(gl.TRIANGLES, 0, 6 * (h.o.N - 1) * (h.o.N - 1));
           // (a paired seam: its cells against the pair's base grid, each far patch against the pair's patch of the same ring)
@@ -1159,7 +1174,7 @@
           const pairCells = pr && (() => { bindPair(pr.o); cells(); });
           if (pass !== 'depth') (pr ? seamUsed : drawnAs)[i] = pr ? { pair: cp.pair, use: texOf(pr.o, pr.far), own: texOf(h.o, h.far) } : texOf(h.o, h.far);
           const pairPatched = pr && ((c, ps, fs, f, u, far) => stencilPatches(marked, Pc, pairPatch, c, ps, fs, f, u, far, lay.s > 0));
-          const surface = () => (pr ? copySurface(pass, pairPatched, pairPatch, pairCells, h, pf, pu) : copySurface(pass, patched, drawPatch, cells, h, pf, pu));
+          const surface = () => (pr ? copySurface(pass, pairPatched, pairPatch, pairCells, h, pf, pu) : copySurface(pass, K.patched, K.drawPatch, cells, h, pf, pu));
           gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(of, ou);
           if (pass === 'depth') {
             colorMask(false, false, false, false);
@@ -1182,15 +1197,23 @@
         drawnAs.principal = texOf(hd, farPatches);
         // (the principal surface's patches a little behind its box's cells, so a patch shows only where they leave a hole)
         patched(() => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg));
-        // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests)
-        const fading = copies.map((cp, i) => [cp, i]).filter(([cp]) => alphaOf(cp) > 0 && alphaOf(cp) < 1);
+        // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests.
+        // The depth pass draws with the depth-only program once it has linked (warmed with the Landscape's static
+        // programs), with landCarry until then; info.copyDepth: the program it drew with, for the tests)
+        const fading = copies.map((cp, i) => [cp, i]).filter(([cp]) => alphaOf(cp) >= aMin && alphaOf(cp) < 1);
+        info.copyDepth = null;
         if (fading.length) {
-          for (const [cp, i] of fading) drawCopy(cp, i, 'depth');
-          gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
-          gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
-          gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-          for (const [cp, i] of fading) drawCopy(cp, i, 'colour');
-          gl.disable(gl.BLEND); gl.depthMask(true); gl.disable(gl.STENCIL_TEST);
+          const Pz = dbg.copyDepthFull ? null : getProg('landCarryZ', cur, true);
+          const kz = Pz ? kitOf(Pz) : kit;
+          info.copyDepth = Pz ? 'landCarryZ' : 'landCarry';
+          fadeCopies = () => {
+            for (const [cp, i] of fading) drawCopy(cp, i, 'depth', kz);
+            gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
+            gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
+            gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+            for (const [cp, i] of fading) drawCopy(cp, i, 'colour');
+            gl.disable(gl.BLEND); gl.depthMask(true); gl.disable(gl.STENCIL_TEST);
+          };
         }
         info.copyAlpha = copies.length ? Math.min(...copies.map((cp) => (cp.alpha == null ? 1 : cp.alpha))) : null;
         info.seamPairs = seamPairs(seamUsed, drawnAs, nSeam);
@@ -1325,6 +1348,7 @@
     info.layers = nL > 1 && landLayers(nL, alpha, st.carry ? LAND_PEEL_SLOPE : 0, (l) => { lay = l; relief(); }) ? nL : 1;
     lay = LAY0;
     if (info.layers === 1) relief();
+    if (fadeCopies && below) { fadeCopies(); fadeCopies = null; }
     if (below && !st.reliefOnly) {
       gl.enable(gl.BLEND);
       gl.depthMask(false);
@@ -1351,6 +1375,11 @@
     for (const o of st.outlines || []) {
       if (!o || !o.res) continue;
       drawLines(o.res, { map: o.map || null, cacheKey: o.cacheKey || null, cpu: o.cpu, dpr, M: 4, width: (o.width || 1.25) * dpr, color: col3(o.color, C.modLine), alpha: below ? 0.45 : 1, fade: plate, floor: { MVP, box, aspect, floorZ, clip: plate } });
+    }
+    if (fadeCopies) {
+      gl.bindVertexArray(empty()); gl.disable(gl.BLEND); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
+      fadeCopies();
+      gl.enable(gl.BLEND); gl.depthMask(false); gl.bindVertexArray(null);
     }
     // unit level: the plane h(|F| = 1)
     if (st.unitLevel) {
