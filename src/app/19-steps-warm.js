@@ -410,3 +410,40 @@
     for (let k = k0 + 1; k <= k1; k++) out.push(P[k]);
     return out;
   }
+  // ---------------- the Landscape's glide frame at rest (#3268) ----------------
+  // The Landscape's carried surface drawn once at rest, as the plane's glides are made ready above: a Landscape glide's
+  // first moved frame draws the carry's programs in states no frame at rest draws (its patches, far rings and copies'
+  // passes), and a renderer that makes a draw's machine code at its first use (llvmpipe) holds the first such frame
+  // 0.6-2.4 s for them. Once the Landscape has drawn a picture at rest (render3D.box) and the carry's programs have linked
+  // (svPrestart's prestartNames, one an idle moment where links are not parallel), an idle moment draws the frame of the
+  // glide a press would start from the thread's plane (to the next plane; All at once, to the last; from the last, back)
+  // at SV_WARM_LAND_U of its way, where the copies fade in: render3D's warm frame, on a grid of SV_WARM_LAND_CELLS a side
+  // (the machine code does not depend on the grid's size), into the GL canvas, which no pane shows, never copied to a pane;
+  // its commands sent (GLR.gpuDone's flush), never waited on. GLR.drawLandWarm draws it on grids of its own, so the rest
+  // frame's grids, refinement and records stay as they are, and what render3D sets for the screen is put back after it:
+  // the camera's fit (cam's and its tweens' distance, CAM3's) and render3D.linear. Not while the pane draws a stand-in
+  // (render3D.standIn: its programs are still linking). Once a chain, place, order, look and pane (svWarmLandSig)
+  const SV_WARM_LAND_CELLS = 32, SV_WARM_LAND_U = 0.3;
+  // the warm draws svPrestart asks for (t0: when an edit last changed the chain, svChainChangedAt): the region meshes'
+  // carried colour (svWarmCarry) and the Landscape's glide frame (svWarmLand)
+  const svWarmDraws = (t0) => { svWarmCarry(0, t0); svWarmLand(0, t0); };
+  let svWarmLandSig = null;
+  const svWarmLandKey = () => JSON.stringify([chainSig[nSteps()], SV.g.x, homAll(), S.sheets, S.height, svT(), svOpacity(), paneL ? [paneL.pw, paneL.ph] : 0]);
+  function svWarmLand(n, t0) {
+    if (SV.surf !== 'land' || svWarmLandSig === svWarmLandKey() || n > SV_WARM_TRIES || !GLR.ok || svPlanes().length < 2) return;
+    svWarmWhenIdle(svWarmLand, n, t0, () => {
+      if (SV.surf !== 'land' || !lLand() || !render3D.box || render3D.standIn || !paneL || svMoving()) return false;
+      if (!GLR.linked(['landCarryTF', 'landCarry'], { mode: 1 }) || !GLR.linked(['landCarryNrm'])) return false;
+      const last = svPlanes().length - 1, from = Math.round(SV.g.x), to = homAll() ? (from < last ? last : 0) : from < last ? from + 1 : from - 1;
+      const g = svBetween(Math.min(from, to) + SV_WARM_LAND_U * Math.abs(to - from), svSpanOf(from, to));
+      const fit = [cam.dist, CAM3.dist, render3D.linear, camTweens.map((tw) => [tw.from.dist, tw.to.dist])];
+      let info = null;
+      try { info = render3D(paneL, svLandCopies(g, svLandCarryNow(g)), SV_WARM_LAND_CELLS); } catch (e) { info = null; }
+      [cam.dist, CAM3.dist, render3D.linear] = fit;
+      camTweens.forEach((tw, i) => { if (fit[3][i]) [tw.from.dist, tw.to.dist] = fit[3][i]; });
+      if (!info) return false;
+      if (GLR.gpuDone) GLR.gpuDone();
+      svWarmLandSig = svWarmLandKey();
+      return true;
+    });
+  }
