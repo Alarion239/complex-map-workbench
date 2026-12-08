@@ -158,7 +158,7 @@ ${ON_CENTRE}${IN_KWIN}${FILL_DRAWN}void main() {
       u1i(P, 'uInstW', it.W); u1i(P, 'uInstN', res.n); u1i(P, 'uP', count); u1i(P, 'uRtW', W);
       gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, ax.tex); ax.set();
       // (runFrag binds the target on the active unit: one nothing samples, not the pass's own)
-      gl.activeTexture(gl.TEXTURE20);
+      gl.activeTexture(gl.TEXTURE0 + SAMPLER_UNITS.uFragScratch);
       runFrag(tex, W, H, { alloc, rg: !rgba, clear, fb: null });
       gl.bindTexture(gl.TEXTURE_2D, null);
       gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, null);
@@ -181,6 +181,16 @@ ${ON_CENTRE}${IN_KWIN}${FILL_DRAWN}void main() {
       const s = skipTex(res, skip);
       return s && { tex: s.tex, set() { u1i(P, 'uSkipW', s.W); } };
     });
+  }
+  // A frame's meshes counted where a measurement sets __svPathStats (svCarryRegions calls it with the frame's states, their preps
+  // made): fpFrames, the frames that draw a mesh with its fill, and fpMixed, those that draw one beside a mesh drawn whole, its
+  // chain in the vertex stage (regionKS): at a shared edge the places of the two are then two stages', not the one cache's
+  function carryFrameStats(sts) {
+    const ps = globalThis.__svPathStats;
+    if (!ps) return;
+    const pr = sts.map((q) => q.prep).filter((q) => q && typeof q === 'object'), fl = pr.some((q) => q.fp), fu = pr.some((q) => q.full);
+    if (fl) ps.fpFrames = (ps.fpFrames || 0) + 1;
+    if (fl && fu) ps.fpMixed = (ps.fpMixed || 0) + 1;
   }
   // TEST-HOOK (dropped from the published page by build.py)
   // (test/steps_carry_frag_cmd.js) the passes' point-draw twins (runRT, FILL_PTS_VS, RT4_FS), to compare the fragment passes

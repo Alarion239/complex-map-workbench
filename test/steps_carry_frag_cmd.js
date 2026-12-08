@@ -91,7 +91,6 @@ for (const sc of SCENES) {
 // the same count on the examples whose cut tears triangles (the logarithm's sheets, the square root's), as steps_fill_points_cmd.js
 // draws them: a polynomial put first, the glide of the cut's step held a quarter and half way through, where the carried mesh
 // draws the frame and its fill's second run marks the torn sub-triangles
-const adoptedFn = typeof adopted === 'function' ? adopted : async () => settled({ max: 20000 });
 const rest = '__cmwSvFixed() && !__cmwSphere().running && !__cmwSphere().jobs.length';
 const stepTo = async (o) => { await ev(`__cmwSteps(${JSON.stringify(o)}); 1`); await settled({ max: 20000 }); };
 for (const name of ['Sheets of the logarithm', 'Square root and its sheets']) {
@@ -100,7 +99,7 @@ for (const name of ['Sheets of the logarithm', 'Square root and its sheets']) {
   if (ex < 0) continue;
   await go(`http://localhost:${PORT}/test.html?view=steps&ns=cfrag${Date.now()}`);
   await settled({ max: 30000, until: 'typeof __cmwExample === "function" && typeof __cmwSteps === "function" && !!window.GLR && typeof GLR.epAgree === "function"' });
-  await ev(`__cmwExample(${ex}); 1`); await adoptedFn(); await settled({ max: 20000 });
+  await ev(`__cmwExample(${ex}); 1`); await adopted(); await settled({ max: 20000 });
   await ev(`__cmwAddStep('custom', { expr: 'z^5+z' }, 0), 1`); await settled({ max: 20000 });
   for (const x of [0.25, 0.5]) {
     const tag = `${name} at ${x}`;
@@ -126,6 +125,11 @@ for (const name of ['Sheets of the logarithm', 'Square root and its sheets']) {
     ok(`${tag}: no frame drew a mesh with its fill beside a mesh drawn whole`, ps.fpFrames > 0 && !ps.fpMixed, ps);
   }
 }
+// the unit a fragment pass binds its target on is its own: no other registered sampler unit is the same, and the context has it
+const units = JSON.parse(await ev('JSON.stringify(GLR._src.SAMPLER_UNITS)'));
+const maxUnits = await ev("document.createElement('canvas').getContext('webgl2').getParameter(35661)");   // MAX_COMBINED_TEXTURE_IMAGE_UNITS
+info.units = { scratch: units.uFragScratch, maxUnits, other: Object.entries(units).filter(([k, v]) => k !== 'uFragScratch' && v === units.uFragScratch) };
+ok('the fragment passes\' scratch unit is registered, shared by no other sampler, and within the context\'s units', Number.isInteger(units.uFragScratch) && info.units.other.length === 0 && units.uFragScratch < maxUnits, info.units);
 // a plain 2D region draw's map cache (tfEntry, the program the region views and an earlier chain's stand-in use): a mesh of 3200
 // triangles, at template sizes 2 and 4, made by each pass
 await ev(`window.__epRes = GLR.createMesh(new Float32Array((() => { const t = []; for (let i = 0; i < 40; i++) for (let j = 0; j < 40; j++) { const x = -2 + i * 0.1, y = -2 + j * 0.1; t.push(x, y, x + 0.1, y, x, y + 0.1); } return t; })())); 1`);
