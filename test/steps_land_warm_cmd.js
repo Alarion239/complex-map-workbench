@@ -20,7 +20,8 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { wordsOff, UNHELD, grab, snap, keep, compare, compareKept } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
-// (SAME_MAX: the allowance the review ruled; the measurement is 0 levels, so a non-zero shows in info first)
+// (SAME_MAX: the levels apart in any pixel that the settled frames may be; the measurement is 0, so a non-zero shows in
+// info first)
 const LAND_K = 2, LAND_ADD_MS = 60, SAME_MAX = 2;
 const goOk = async (url) => { if (!(await go(url))) throw new Error('no load event for ' + url); };
 // a page opened in the steps view on the one-step chain step, Everywhere, the colour plane first, its labels off
