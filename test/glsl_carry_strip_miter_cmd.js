@@ -84,8 +84,8 @@ for (const deg of TURNS) {
     const minus = { A: corner(rows, e + 1), B: corner(rows, s + 0) }, plus = { A: corner(rows, e + 2), B: corner(rows, s + 5) };
     // (a corner a quad's two triangles both set: the same to the bit)
     const twins = same(corner(rows, e + 2), corner(rows, e + 4)) && same(corner(rows, s + 0), corner(rows, s + 3));
-    const left = deg < 0 ? minus : plus, right = deg < 0 ? plus : minus;   // (a left turn: the inside is on the left)
-    joints.push({ j, outA: right.A, outB: right.B, inA: left.A, inB: left.B, twins });
+    const inside = deg < 0 ? minus : plus, outside = deg < 0 ? plus : minus;   // (a left turn: the inside is on the left, the + side)
+    joints.push({ j, outA: outside.A, outB: outside.B, inA: inside.A, inB: inside.B, twins });
   }
   const dist = (p, j) => { const jp = (() => { // the joint's place, from the chord sum
       let x = 0, y = 0; for (let i = 0; i < j; i++) { x += 40 * Math.cos(th * i); y += 40 * Math.sin(th * i); } return [x, y]; })(); return Math.hypot(p[0] * PX - jp[0], p[1] * PX - jp[1]); };
