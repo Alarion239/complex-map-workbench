@@ -71,6 +71,27 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 const { hold, wordsOff, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const { gpuProbeSource, blockingSource } = process.mainModule.require(path.join(DIR, '..', 'lib', 'gpu_probe.js'));
 const goOk = async (url) => { if (!(await go(url))) throw new Error('no load event for ' + url); };
+// The warm draw's time, its drawRegion told by svWarmCarry's arguments (the speck's map at t = 1/2 of the first step, no
+// limit), each fence's ask and answer, and each outline draw at a homotopy's map (mode 1) with its time and whether the
+// view was at rest then, kept as __warmT, __fences and __homLines: GLR's calls wrapped as the app exposes GLR (a setter
+// on globalThis, which src/expose.js's Object.assign calls), from a script that runs before each page's own
+// (Page.addScriptToEvaluateOnNewDocument), so the app's one-shot warm draw, which may run before the page's hooks are
+// up, is recorded too
+const WRAPS = `(() => {
+  window.__warmT = null; window.__fences = []; window.__homLines = [];
+  const wrap = (G) => {
+    if (!G || G.__warmWraps || !G.drawRegion) return G;
+    const draw = G.drawRegion, done = G.gpuDone, lines = G.drawLines;
+    G.drawLines = function (res, o) { if (o && o.map && o.map.mode === 1) window.__homLines.push({ hi: o.map.hi, t: o.map.t, at: performance.now(), rest: !__cmwSteps().moving && Number.isInteger(__cmwSvX()) }); return lines.apply(this, arguments); };
+    G.drawRegion = function (res, o) { if (o && o.lim === 1e30 && o.map && o.map.mode === 1 && o.map.hi === 1 && o.map.t === 0.5) window.__warmT = performance.now(); return draw.apply(this, arguments); };
+    G.gpuDone = function () { const f = { t0: performance.now(), t1: null }; window.__fences.push(f); return done.apply(this, arguments).then((r) => { f.t1 = performance.now(); return r; }); };
+    G.__warmWraps = true;
+    return G;
+  };
+  let glr;
+  Object.defineProperty(globalThis, 'GLR', { configurable: true, enumerable: true, get: () => glr, set: (v) => { glr = wrap(v); } });
+})()`;
+const wraps = await send('Page.addScriptToEvaluateOnNewDocument', { source: WRAPS });
 // a page opened in the steps view on the one-step chain step, in scope (Everywhere by default), the colour plane first, its
 // labels off; q: more of the page's query (&slowlinks); more: shapes besides its disc
 const open = async (step, tag, scope = 'all', q = '', more = []) => {
@@ -83,18 +104,8 @@ const open = async (step, tag, scope = 'all', q = '', more = []) => {
   const r = await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && typeof __cmwSvX === "function" && !!window.GLR' });
   if (!r.ok) throw new Error('the page hooks are not up after the navigation: ' + JSON.stringify(r));
   await wordsOff();
-  // (the warm draw's time, its drawRegion told by svWarmCarry's arguments (the speck's map at t = 1/2 of the first step,
-  // no limit), and each fence's ask and answer, kept as __warmT and __fences)
-  await ev(`(() => {
-    const draw = GLR.drawRegion, done = GLR.gpuDone;
-    window.__warmT = null; window.__fences = []; window.__homLines = [];
-    // (each outline draw at a homotopy's map, mode 1, with the time and whether the view was at rest then)
-    const lines = GLR.drawLines;
-    GLR.drawLines = function (res, o) { if (o && o.map && o.map.mode === 1) window.__homLines.push({ hi: o.map.hi, t: o.map.t, at: performance.now(), rest: !__cmwSteps().moving && Number.isInteger(__cmwSvX()) }); return lines.apply(this, arguments); };
-    GLR.drawRegion = function (res, o) { if (o && o.lim === 1e30 && o.map && o.map.mode === 1 && o.map.hi === 1 && o.map.t === 0.5) window.__warmT = performance.now(); return draw.apply(this, arguments); };
-    GLR.gpuDone = function () { const f = { t0: performance.now(), t1: null }; window.__fences.push(f); return done.apply(this, arguments).then((r) => { f.t1 = performance.now(); return r; }); };
-    return 1;
-  })()`);
+  // (WRAPS has wrapped GLR as the app exposed it: its records start with the page)
+  if (!(await ev('!!GLR.__warmWraps'))) throw new Error('GLR was not wrapped before the app started');
   await ev(`__cmwSet('paths', false), __cmwSteps({ scope: '${scope}', surf: 'plane', bare: false, T: 0 }), 1`);
 };
 const rest = async (i) => { await ev(`__cmwSteps({ go: ${i}, now: true }), 1`); await settled({ max: 120000, until: `!__cmwSteps().moving && __cmwSvX() === ${i} && ${UNHELD}` }); };
@@ -280,4 +291,5 @@ const MESH_U = 0.75;
   } finally { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: late.identifier }); }
 }
 
+await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: wraps.identifier });
 return { pass: fails.length === 0, fails, info };
