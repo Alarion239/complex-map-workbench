@@ -134,6 +134,7 @@ if (ok('the GPU values were read', gpu && !gpu.err, gpu && gpu.err)) {
 // stage exactly when the program is a colour evaluation (GLR.colourProgs), the list the information names
 {
   const r = await ev(`(() => {
+    if (typeof GLR.colourProgs !== 'function') return { err: 'no GLR.colourProgs' };
     const colour = new Set(GLR.colourProgs()), bad = [], seen = { keep: [], plain: 0 };
     for (const name of Object.keys(GLR._src.DEFS)) {
       if (!GLR._src.DEFS[name].chain) continue;
@@ -148,7 +149,7 @@ if (ok('the GPU values were read', gpu && !gpu.err, gpu && gpu.err)) {
     return { bad, keep: seen.keep, plain: seen.plain, colour: [...colour] };
   })()`);
   info.keepProgs = r;
-  ok('CX_KEEP: no vertex stage defines it, and a fragment stage does exactly when its program is a colour evaluation', r.bad.length === 0 && r.keep.length > 0 && r.plain > 0, r);
+  ok('CX_KEEP: no vertex stage defines it, and a fragment stage does exactly when its program is a colour evaluation', !r.err && r.bad.length === 0 && r.keep.length > 0 && r.plain > 0, r);
 }
 
 // ---- places keep 0 and infinity ----
