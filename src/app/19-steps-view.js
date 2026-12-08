@@ -1315,12 +1315,12 @@
   }
   // the whole plane's mesh r's skip flags under the polar ring: {skip, extra}, extra those of its fix-up fx's refined
   // pieces (null without them; the triangles fx leaves out are left out too). Kept per mesh (r.polarSkip)
-  function svPolarSkip(r, ring, fx) {
+  function svPolarSkip(r, ring, fx, aps = []) {
     if (!r.mesh || !GLR.createSkip) return null;
     const w = clipWin, { rho } = svPolarShare(ring), [cx, cy] = ring.c; svPolarKeptOf(r, w);
-    // (a point outside the whole plane's share)
-    const out = (x, y) => x < w.x0 || x > w.x1 || y < w.y0 || y > w.y1 || Math.hypot(x - cx, y - cy) < rho;
-    return svAllSkip(r, 'polarSkip', [r.meshKey, cx, cy, rho, w.x0, w.x1, w.y0, w.y1].join('|'), fx, (ax, ay, bx, by, dx, dy) => out(ax, ay) || out(bx, by) || out(dx, dy));
+    // (a point outside the whole plane's share: past clipWin, within rho of the ring's centre; a triangle wholly within an apex grid's disc)
+    const out = (x, y) => x < w.x0 || x > w.x1 || y < w.y0 || y > w.y1 || Math.hypot(x - cx, y - cy) < rho, ap = (x, y) => svApexIn(aps, x, y);
+    return svAllSkip(r, 'polarSkip', [r.meshKey, cx, cy, rho, w.x0, w.x1, w.y0, w.y1, svApexKey(aps)].join('|'), fx, (ax, ay, bx, by, dx, dy) => out(ax, ay) || out(bx, by) || out(dx, dy) || (ap(ax, ay) && ap(bx, by) && ap(dx, dy)));
   }
   // skip flags on the mesh res: those of skip, made for res, set to flags; a new skip of res when there is none
   function svSkipSet(skip, res, flags) {
@@ -1328,20 +1328,19 @@
     GLR.setSkip(skip, flags);
     return skip;
   }
-  // the polar ring's own skip flags (its mesh r, svPolarGPU's): its cells within the whole plane's share left out.
-  // Kept per mesh (r.share: {key, skip})
-  function svPolarOwnSkip(r, ring) {
+  // the polar ring's own skip flags (its mesh r, svPolarGPU's): its cells within the whole plane's share left out, and
+  // those wholly within an apex grid's disc (aps, svApexOf's). Kept per mesh (r.share: {key, skip})
+  function svPolarOwnSkip(r, ring, aps = []) {
     if (!GLR.createSkip) return null;
-    const w = svPolarKeptBox(clipWin), { h, rho } = svPolarShare(ring), key = [w.x0, w.x1, w.y0, w.y1, rho].join('|');
+    const w = svPolarKeptBox(clipWin), { h, rho } = svPolarShare(ring), key = [w.x0, w.x1, w.y0, w.y1, rho, svApexKey(aps)].join('|');
     if (r.share && r.share.key === key) return r.share.skip;
     const { NR, NT, dl } = r, [cx, cy] = ring.c, flags = new Float32Array(2 * NR * NT);
-    const inWin = (rr, th) => { const x = cx + rr * Math.cos(th), y = cy + rr * Math.sin(th); return x > w.x0 + 2 * h && x < w.x1 - 2 * h && y > w.y0 + 2 * h && y < w.y1 - 2 * h; };
+    const inWin = (rr, th) => { const x = cx + rr * Math.cos(th), y = cy + rr * Math.sin(th); return x > w.x0 + 2 * h && x < w.x1 - 2 * h && y > w.y0 + 2 * h && y < w.y1 - 2 * h; }, ap = (rr, th) => svApexIn(aps, cx + rr * Math.cos(th), cy + rr * Math.sin(th));
     for (let i = 0; i < NR; i++) {
       const ra = ring.r1 * Math.exp(i * dl), rb = ring.r1 * Math.exp((i + 1) * dl);
-      if (ra < rho + 2 * h) continue;
       for (let j = 0; j < NT; j++) {
         const ta = -Math.PI + 2 * Math.PI * j / NT, tb = ta + 2 * Math.PI / NT;
-        if (inWin(ra, ta) && inWin(ra, tb) && inWin(rb, ta) && inWin(rb, tb)) flags[2 * (i * NT + j)] = flags[2 * (i * NT + j) + 1] = 1;
+        if ((ra >= rho + 2 * h && inWin(ra, ta) && inWin(ra, tb) && inWin(rb, ta) && inWin(rb, tb)) || (ap(ra, ta) && ap(ra, tb) && ap(rb, ta) && ap(rb, tb))) flags[2 * (i * NT + j)] = flags[2 * (i * NT + j) + 1] = 1;
       }
     }
     r.share = { skip: svSkipSet(r.share && r.share.skip, r.meshRes, flags) };
@@ -1616,15 +1615,15 @@
       const r = x === ring ? svRingGPU(ring) : x.pre ? svPreGPU(x) : svCarryGPU(x), own = share && (x === ring || x === SV_ALL) ? Object.assign({ side: x === ring ? -1 : 1 }, share) : null;
       if (!r || !r.meshRes) return false;
       // (the polar ring's cells and a log-polar preimage grid's are already the map's own: no fix-up, no pre-mapped mesh)
-      if (x.polar || x.lp) { draws.push(x.lp ? svPreLpDraw(r, key) : { res: r.meshRes, L: SV_CARRY_L, skip: svPolarOwnSkip(r, x), stand: null, behind: SV_POLAR_BEHIND, own }); continue; }
+      if (x.polar || x.lp) { draws.push(x.lp ? svPreLpDraw(r, key) : { res: r.meshRes, L: SV_CARRY_L, skip: svPolarOwnSkip(r, x, svApexOf(pres)), stand: null, behind: SV_POLAR_BEHIND, own }); continue; }
       const smd = still ? smFor(x, r, 'SV', 'flat', map, pane, 0, true) : null, pre = smd && smd.e ? smRes(smd.e) : null;
       if (pre) { draws.push({ res: pre, pre: true, e: smd.e, own }); continue; }
       // (while its rebuild runs, the old mesh of the same content stands in inside its guard box: stand)
       const oldRes = smd && smd.old ? smRes(smd.old) : null, stand = oldRes ? { box: smd.old.guardBox, res: oldRes } : null;
       fixed.push(x);
       const fx = F && !src && SV.fix ? carryFix(x, map) : null;
-      const ps = !src && x === SV_ALL && ring && ring.polar ? svPolarSkip(r, ring, fx) : x.pre ? svPreSkip(r, x.box, fx, svOpacity() < 1 ? key : null) : x === SV_ALL && !(src && ring) ? svPreLpAll(r, pres, fx, svOpacity() < 1 ? key : null) : x === ring && !ring.polar ? svPreLpRing(r, pres, fx, svOpacity() < 1 ? key : null, pane, src) : null, pb = x.pre ? { behind: SV_POLAR_BEHIND / 2, own: SV_PRE_OWN } : { own };
-      draws.push(Object.assign({ res: r.meshRes, L: SV_CARRY_L, skip: x.pre ? ps && ps.skip : src && x === SV_ALL && ring ? (svPolarSkip(r, ring, null) || {}).skip : ps ? ps.skip : fx ? fx.skip : null, stand }, pb));
+      const ps = !src && x === SV_ALL && ring && ring.polar ? svPolarSkip(r, ring, fx, svApexOf(pres)) : x.pre ? svPreSkip(r, x.box, fx, svOpacity() < 1 ? key : null) : x === SV_ALL && !(src && ring) ? svPreLpAll(r, pres, fx, svOpacity() < 1 ? key : null) : x === ring && !ring.polar ? svPreLpRing(r, pres, fx, svOpacity() < 1 ? key : null, pane, src) : null, pb = x.pre ? { behind: SV_POLAR_BEHIND / 2, own: SV_PRE_OWN } : { own };
+      draws.push(Object.assign({ res: r.meshRes, L: SV_CARRY_L, skip: x.pre ? ps && ps.skip : src && x === SV_ALL && ring ? (svPolarSkip(r, ring, null, svApexOf(pres)) || {}).skip : ps ? ps.skip : fx ? fx.skip : null, stand }, pb));
       if (fx && fx.extraRes) draws.push(Object.assign({ res: fx.extraRes, L: 1, skip: ps ? ps.extra : null, stand }, pb));
     }
     if (F && fixed.length && SV.fix) svWantFix(F, map, fixed, !svStripOn(map, b));

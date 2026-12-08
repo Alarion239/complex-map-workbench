@@ -208,14 +208,15 @@
     r.lpSkip = { key, skip: svSkipSet(r.lpSkip && r.lpSkip.skip, r.meshRes, flags) };
     return r.lpSkip.skip;
   }
-  // the log-polar grid's draw in svCarryRegions (its mesh r, the frame's sheet key): as the uniform grids', without a fix-up
-  const svPreLpDraw = (r, key) => ({ res: r.meshRes, L: SV_CARRY_L, skip: svPreLpSkip(r, svOpacity() < 1 ? key : null), stand: null, behind: SV_POLAR_BEHIND / 2, own: SV_PRE_OWN });
-  // (svPreLpLast: the log-polar grids the last sheet drawn took (svPreFor), those of them held in to c (inner), their
-  // centres (cs), their sector edges' angles and outer radius ([t0, t1, r2], es), their cells together (cells), the
-  // glide's map they were made by (map, a cpuMap spec: svPreMap's), and the whole plane's triangles left out for them
-  // (svPreLpAll) and the plain ring's (svPreLpRing), a test hook's)
-  let svPreLpLast = { grids: 0, inner: 0, left: 0, ring: 0 };
-  const svPreLpCount = (drawn, map = null) => ({ ring: 0, grids: drawn.filter((x) => x.lp).length, inner: drawn.filter((x) => x.lp && x.lp.inner).length, cs: drawn.filter((x) => x.lp).map((x) => x.lp.c), es: drawn.filter((x) => x.lp).map((x) => [x.lp.t0, x.lp.t1, x.lp.r2]), cells: drawn.reduce((n, x) => n + (x.lp ? x.lp.NR * x.lp.NT : 0), 0), map, left: 0 });
+  // the log-polar grid's draw in svCarryRegions (its mesh r, the frame's sheet key): as the uniform grids', without a fix-up;
+  // an apex grid's cells past its disc left out (svApexSkip), its fragments copies below full opacity (SV_APEX_OWN)
+  const svPreLpDraw = (r, key) => ({ res: r.meshRes, L: SV_CARRY_L, skip: r.lp.apex ? svApexSkip(r) : svPreLpSkip(r, svOpacity() < 1 ? key : null), stand: null, behind: SV_POLAR_BEHIND / 2, own: r.lp.apex ? SV_APEX_OWN : SV_PRE_OWN });
+  // (svPreLpLast: the log-polar grids the last sheet drawn took (svPreFor), those of them held in to c (inner), the apex
+  // grids among them (apex), their centres (cs), their sector edges' angles and outer radius ([t0, t1, r2], es), their
+  // cells together (cells), the glide's map they were made by (map, a cpuMap spec: svPreMap's), and the whole plane's
+  // triangles left out for them (svPreLpAll) and the plain ring's (svPreLpRing), a test hook's)
+  let svPreLpLast = { grids: 0, inner: 0, apex: 0, left: 0, ring: 0 };
+  const svPreLpCount = (drawn, map = null) => ({ ring: 0, grids: drawn.filter((x) => x.lp).length, inner: drawn.filter((x) => x.lp && x.lp.inner).length, apex: drawn.filter((x) => x.lp && x.lp.apex).length, cs: drawn.filter((x) => x.lp).map((x) => x.lp.c), es: drawn.filter((x) => x.lp).map((x) => [x.lp.t0, x.lp.t1, x.lp.r2]), cells: drawn.reduce((n, x) => n + (x.lp ? x.lp.NR * x.lp.NT : 0), 0), map, left: 0 });
   // the convex polygon q (points [x, y]) cut to the side sg of the line where coordinate ax is at: sg -1 below it, +1 above
   function svLpClip(q, ax, at, sg) {
     const out = [], inn = (p) => sg * (p[ax] - at) >= 0;
@@ -282,10 +283,10 @@
   // fix-up fx's (the triangles it leaves out, and its refined pieces the same way): {skip, extra} as svPolarSkip's,
   // extra null without the pieces; null with no log-polar grid among the frame's grids pres. Kept per mesh (r.lpAll)
   function svPreLpAll(r, pres, fx, k = null) {
-    const lps = pres.filter((x) => x.lp);
-    if (!lps.length || !r.mesh || !GLR.createSkip) return null;
-    const w = clipWin, kw = k && k.win;
-    const P = svAllSkip(r, 'lpAll', [r.meshKey, w.x0, w.x1, w.y0, w.y1, lps.map((x) => x.id).join(';'), kw ? [kw.x0, kw.x1, kw.y0, kw.y1, k.R].join(',') : ''].join('|'), fx, (ax, ay, bx, by, dx, dy) => svLpPast([[ax, ay], [bx, by], [dx, dy]], (part) => svLpHeld(lps, part, k)));
+    const lps = pres.filter((x) => x.lp && !x.lp.apex), aps = svApexOf(pres);
+    if ((!lps.length && !aps.length) || !r.mesh || !GLR.createSkip) return null;
+    const w = clipWin, kw = k && k.win, ap = (x, y) => svApexIn(aps, x, y);
+    const P = svAllSkip(r, 'lpAll', [r.meshKey, w.x0, w.x1, w.y0, w.y1, lps.map((x) => x.id).join(';'), svApexKey(aps), kw ? [kw.x0, kw.x1, kw.y0, kw.y1, k.R].join(',') : ''].join('|'), fx, (ax, ay, bx, by, dx, dy) => (ap(ax, ay) && ap(bx, by) && ap(dx, dy)) || (lps.length > 0 && svLpPast([[ax, ay], [bx, by], [dx, dy]], (part) => svLpHeld(lps, part, k))));
     svPreLpLast.left = P.left;
     return P;
   }
