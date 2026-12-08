@@ -400,24 +400,33 @@ ${zcTest(o, U, 2 * half)}  return ixApply(L, u, cinv(cdiv(g, cmul(qu, qu))), ${N
     else put(z, 0, 0, -1, 0);
   }
   // cx_keeparg(w, z, t): a power's value w at its finite, nonzero base z, its argument t. In a colour evaluation
-  // (CX_KEEP defined: the fragment stage of a program that draws dcolor of the chain, colourFs in src/gl), where w
-  // underflowed float32 to 0, or overflowed to no finite value, the value of argument t at dcolor's clamp (|w| 1e-37,
-  // or 2.9e38, each component under dcolor's 3e38), which dcolor draws as the exact value's colour (it clamps ln |w| to
+  // (CX_KEEP defined: the fragment stage of a program that draws dcolor of the chain, colourFs in src/gl), where w lies
+  // below float32's least normal (0, or a subnormal a GPU that keeps them passes through, whose argument is quantized)
+  // or has no finite value (cx_keepout), the value of argument t at dcolor's clamp (cx_keepat: |w| 1e-37, or 2.9e38,
+  // each component under dcolor's 3e38), which dcolor draws as the exact value's colour (it clamps ln |w| to
   // [ln 1e-37, ln 3e38]) where 0 would draw as arg 0 at the floor, one hue over the region, and infinity as white.
   // Elsewhere w itself: a place, a height or a later step's value keeps 0 or infinity, which its non-finite tests drop
   // (1/w of a stand-in would be finite). cx_keepargn(w, z, n): the same for w = z^n, n an integer (|n| <= 4096: n arg z
-  // within about 1e-3 rad of the exact argument); without CX_KEEP no argument is formed
-  const KEEP_FNS = `vec2 cx_keeparg(vec2 w, vec2 z, float t) {
+  // within about 1e-3 rad of the exact argument), formed only where the stand-in is drawn. (cx_keepout is written in
+  // the subset test/t_keeparg.js runs as JavaScript)
+  const KEEP_FNS = `#ifdef CX_KEEP
+bool cx_keepout(vec2 w, vec2 z) {
+  if ((z.x == 0.0 && z.y == 0.0) || !(abs(z.x) < 3.4e38 && abs(z.y) < 3.4e38)) return false;
+  return max(abs(w.x), abs(w.y)) < 1.17549435e-38 || !(abs(w.x) < 3e38 && abs(w.y) < 3e38);
+}
+vec2 cx_keepat(vec2 w, float t) {
+  return (max(abs(w.x), abs(w.y)) < 1.17549435e-38 ? 1e-37 : 2.9e38) * vec2(cx_cos(t), cx_sin(t));
+}
+#endif
+vec2 cx_keeparg(vec2 w, vec2 z, float t) {
 #ifdef CX_KEEP
-  if ((z.x == 0.0 && z.y == 0.0) || !(abs(z.x) < 3.4e38 && abs(z.y) < 3.4e38)) return w;
-  if (w.x == 0.0 && w.y == 0.0) return 1e-37 * vec2(cx_cos(t), cx_sin(t));
-  if (!(abs(w.x) < 3e38 && abs(w.y) < 3e38)) return 2.9e38 * vec2(cx_cos(t), cx_sin(t));
+  if (cx_keepout(w, z)) return cx_keepat(w, t);
 #endif
   return w;
 }
 vec2 cx_keepargn(vec2 w, vec2 z, float n) {
 #ifdef CX_KEEP
-  return cx_keeparg(w, z, n * carg(z));
+  if (cx_keepout(w, z)) return cx_keepat(w, n * carg(z));
 #endif
   return w;
 }
