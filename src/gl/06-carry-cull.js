@@ -26,13 +26,21 @@
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     return [tex, W, H];
   }
+  // cullDrop(): the cull holds no pieces, and those it held are untested (o.cullAt 0, o.culled false), so a frame that
+  // reuses one and runs no passes reads no flag of theirs
+  function cullDrop() {
+    for (const o of landCull.pieces) { o.cullAt = 0; o.culled = false; }
+    Object.assign(landCull, { pieces: [], past: null });
+  }
   // the flags of pieces (grids {tex1, N}, the copies' pieces in order) over the block ub ([x0, y0, width, height]) with half
   // extents aspect, the uBox and uAspect their draw reads (drawLandscape's common): each piece's o.cullAt its flag's index + 1, 0 for one
   // not tested (a refined piece, or every piece while the passes' programs link or past CULL_PIECES pieces); in 'read'
-  // mode o.culled for the pieces found past the block. Returns how many were tested
+  // mode o.culled for the pieces found past the block; every piece, the last call's and these, starts untested, so a piece
+  // a frame reuses keeps no flag of an earlier one when the passes do not run. Returns how many were tested
   function cullCopies(pieces, ub, aspect) {
-    for (const o of landCull.pieces) { o.cullAt = 0; o.culled = false; }
-    Object.assign(landCull, { pieces, past: null, ub, aspect });
+    cullDrop();
+    for (const o of pieces) { o.cullAt = 0; o.culled = false; }
+    Object.assign(landCull, { pieces, ub, aspect });
     const PT = landCull.mode === 'off' ? null : program('landCullTiles'), PF = PT && program('landCullFlags');
     const sides = pieces.map((o) => Math.ceil(o.N / CULL_TILE));
     if (!PT || !PF || !pieces.length || pieces.length > CULL_PIECES || sides.some((s) => s > CULL_SIDE)) return 0;
@@ -130,7 +138,7 @@
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, N, N, 0, gl.RGBA, gl.FLOAT, data);
     landCull.mode = 'flag';
     const n = cullCopies([{ tex1: tex, N }], ub, aspect), past = n ? cullRead(1) : null;
-    landCull.mode = mode; landCull.pieces = [];
+    landCull.mode = mode; cullDrop();
     gl.deleteTexture(tex);
     return past ? past[0] : null;
   }

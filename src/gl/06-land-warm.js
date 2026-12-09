@@ -27,6 +27,6 @@
       landPP.splice(0, landPP.length, ...keep.pp); landCopies.splice(0, landCopies.length, ...keep.copies);
       carryJump = keep.jump; landPane.t = keep.t; landPane.key = keep.key; carryRfStats.pending = keep.pending;
       framePending = keep.fp; frameRefining = keep.fr;
-      Object.assign(landCull, { pieces: [], past: null });
+      cullDrop();
     }
   }
