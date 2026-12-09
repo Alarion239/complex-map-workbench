@@ -77,7 +77,7 @@
     // figure in view, dimmed, while the line, which hides the old figure, is kept for a build that takes a while)
     let waitT = 0;
     const WAIT_SHOW_MS = 400;
-    const st = { set, view, building: false };
+    const st = { set, view, building: false, waitShowMs: WAIT_SHOW_MS };
     dlg = st;
     const close = () => { closed = true; token++; pv.stop(); bg.remove(); document.removeEventListener('keydown', onKey, true); window.removeEventListener('pointerdown', onDown, true); dlg = null; if (opener && opener.focus) opener.focus({ preventScroll: true }); };
     // a press outside an open menu (Size, More formats) closes the menu only, not the dialog with it:
@@ -607,6 +607,9 @@
           ...(f.fontFallback && f.fontFallback.length ? [$t('These words may print blank or in another font because the figure\'s font could not be loaded for them: {words}. Export again once the connection is back.', { words: f.fontFallback.slice(0, 4).join(', ') + (f.fontFallback.length > 4 ? '…' : '') })] : []),
           ...(f.info && f.info.hiddenZP ? [$t('Most zeros and poles are on the far side of the sphere in these frames: turn the globe so they face you, then export again.')] : []),
         ]);
+        // (the wait line comes down once the new figure is decoded, so its fade-in starts from a drawn image)
+        await figImg.decode().catch(() => {});
+        if (my !== token) return;
       } catch (e) {
         // (MathJax that never came is a known condition the message below reports, not an error of the page)
         (/MathJax/.test(String(e && e.message)) ? console.warn : console.error)(e);

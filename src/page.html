@@ -1509,7 +1509,7 @@ details.how p { margin: 6px 0 0; max-width: 68ch; }
 .xf-wait { position: absolute; left: 0; right: 0; top: 50%; text-align: center; font: var(--t-label); color: var(--muted); }
 /* (while the wait line shows, the old figure and its caption are hidden, not dimmed: the line overlaps nothing on the paper, and a
    screen reader does not read the old figure's description; the new figure fades in once it is ready, the hiding is at once) */
-.xf-fig, .xf-cap { transition: opacity 150ms var(--ease-out); }
+.xf-fig, .xf-cap { transition: opacity var(--t-med) var(--ease-out); }
 .xf-scroll:has(> .xf-wait:not([hidden])) .xf-fig, .xf-scroll:has(> .xf-wait:not([hidden])) .xf-cap { visibility: hidden; opacity: 0; transition: none; }
 @media (prefers-reduced-motion: reduce) { .xf-fig, .xf-cap { transition: none; } }
 .xf-loupe { position: absolute; width: 140px; height: 140px; border-radius: 70px; border: 2px solid var(--surface); box-shadow: var(--shadow-3); background-color: #fff; background-repeat: no-repeat; pointer-events: none; z-index: 4; }
