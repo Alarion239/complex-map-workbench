@@ -29,16 +29,18 @@ const ZOOM_MAX = 3000;                       // px apart in the zoomed frame
 const TIE_MAX = 30000;                       // px apart at x 1.8
 const WAIT = 180000;                         // ms
 const COS = [CUBE, { type: 'cos', params: {}, on: true }];
-const READY = '(() => { const q = __cmwSteps(); return GLR.pendingLinks === 0 && q.ready && q.ready.ready && __cmwSvFixed(); })()';
+// (the frame as it is held, with the tiling's fix-up, and as a glide in motion draws it: held_frames' MOTION_FIX, no fix-up)
+const MODES = [['held', 'M', true], ['in motion', 'D', false]];
+const READY = (fix) => `(() => { const q = __cmwSteps(); return GLR.pendingLinks === 0 && q.ready && q.ready.ready${fix ? ' && __cmwSvFixed()' : ''}; })()`;
 const open = async (srcView) => {
   await openChain({ ns: `gfs${Date.now()}`, steps: COS, w: 1440, h: 900, shapes: [], srcView, max: WAIT });
   await ev(`__cmwSet('alpha', ${ALPHA}); __cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true, T: 0 }); 1`);
   await settled({ max: WAIT });
 };
 // the frame at x drawn by the force's path ([]: the inverse pass; ['__svGlide']: the carried meshes), kept as tag
-const frame = async (x, force, tag) => {
-  await ev(`__cmwForceForward(${JSON.stringify(force)}); __cmwSteps({ park: ${x} }); 1`);
-  await settled({ max: WAIT, until: READY });
+const frame = async (x, force, tag, fix = true) => {
+  await ev(`__cmwSteps({ fix: ${fix} }); __cmwForceForward(${JSON.stringify(force)}); __cmwSteps({ park: ${x} }); 1`);
+  await settled({ max: WAIT, until: READY(fix) });
   await settled({ max: 30000 });
   await grab(tag);
   return ev('__cmwSteps().glide.path');
@@ -54,19 +56,25 @@ const apart = (a, b, r = null) => ev(`(() => {
   return n;
 })()`);
 const pair = async (x, tag) => {
-  info[tag + ' paths'] = [await frame(x, [], tag + 'E'), await frame(x, ['__svGlide'], tag + 'M')];
-  ok(`${tag}: the exact frame by the inverse pass and the other by the meshes`, info[tag + ' paths'][0] === 'inverse' && info[tag + ' paths'][1] === 'mesh', info[tag + ' paths']);
+  info[tag + ' paths'] = [await frame(x, [], tag + 'E'), await frame(x, ['__svGlide'], tag + 'M'), await frame(x, ['__svGlide'], tag + 'D', false)];
+  ok(`${tag}: the exact frame by the inverse pass and the others, held and in motion, by the meshes`, info[tag + ' paths'][0] === 'inverse' && info[tag + ' paths'][1] === 'mesh' && info[tag + ' paths'][2] === 'mesh', info[tag + ' paths']);
 };
 
 await open({ cx: 0, cy: 0, s: SCALE });
 await pair(1.7, 'x1.7');
-const corner = info['x 1.7 corner'] = await apart('x1.7E', 'x1.7M', [0, 0, CORNER, CORNER]);
-ok(`x 1.7: the meshes front the exact pass's root in the corner, at most ${CORNER_MAX} px apart`, corner <= CORNER_MAX, corner);
+for (const [how, k] of MODES) {
+  const corner = info[`x 1.7 corner ${how}`] = await apart('x1.7E', `x1.7${k}`, [0, 0, CORNER, CORNER]);
+  ok(`x 1.7, ${how}: the meshes front the exact pass's root in the corner, at most ${CORNER_MAX} px apart`, corner <= CORNER_MAX, corner);
+}
 await pair(1.8, 'x1.8');
-const tie = info['x 1.8'] = await apart('x1.8E', 'x1.8M');
-ok(`x 1.8: the meshes tie the glide's partners as the exact pass does, at most ${TIE_MAX} px apart`, tie <= TIE_MAX, tie);
+for (const [how, k] of MODES) {
+  const tie = info[`x 1.8 ${how}`] = await apart('x1.8E', `x1.8${k}`);
+  ok(`x 1.8, ${how}: the meshes tie the glide's partners as the exact pass does, at most ${TIE_MAX} px apart`, tie <= TIE_MAX, tie);
+}
 await open({ cx: W_ZOOM[0], cy: W_ZOOM[1], s: SCALE * ZOOM });
 await pair(1.7, 'zoom');
-const zoom = info[`x 1.7 ×${ZOOM}`] = await apart('zoomE', 'zoomM');
-ok(`x 1.7 zoomed in ${ZOOM} times: at most ${ZOOM_MAX} px apart`, zoom <= ZOOM_MAX, zoom);
+for (const [how, k] of MODES) {
+  const zoom = info[`x 1.7 ×${ZOOM} ${how}`] = await apart('zoomE', `zoom${k}`);
+  ok(`x 1.7 zoomed in ${ZOOM} times, ${how}: at most ${ZOOM_MAX} px apart`, zoom <= ZOOM_MAX, zoom);
+}
 return { pass: fails.length === 0, fails, info };
