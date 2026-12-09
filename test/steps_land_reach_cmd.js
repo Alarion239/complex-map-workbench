@@ -15,11 +15,12 @@
 //   box's ±46 (ln |z|² = 41.4 at the bound); at its arrival the outer ring's kept triangles are each within CHORD_PX of
 //   the exact surface on the screen (__cmwLandChordPx) and the frame has at most STRAY_MAX stray pixels: nothing is
 //   drawn past the bound.
-// - D, the span 0 → 2 from plane z at s ZOOM, z² then log and the custom formula z⁴/(z³ + 1) then log (whose inner z⁴ is
-//   past float32 where its value is not, a term the stage bound does not see): at the arrival, every far
-//   ring's place the GPU drew (GLR.landCarryBits, float32) whose place on the CPU in float64 lies in the box is within a
-//   device px of it on the screen (__cmwLandPlacePx); those the GPU left out (not finite: z⁴ past float32) are recorded
-//   (gaps), as are the pole patches' (about a zero of the span's homotopy at its t, whose place float32's t moves) and
+// - D, the span 0 → 2 from plane z at s ZOOM, z² then log and the custom formula z⁴/(z³ + 1) then log (whose inner z⁴
+//   passes float32 long before its value, near z, does; the reach reads the formula's inner terms, svLandInner, and stops
+//   there: past it a renderer may drop the overflow as NaN, llvmpipe, or place it finite and far off, SwiftShader, 779 px):
+//   at the arrival, every far ring's place the GPU drew (GLR.landCarryBits, float32) whose place on the CPU in float64
+//   lies in the box is within a device px of it on the screen (__cmwLandPlacePx); those the GPU left out (not finite) are
+//   recorded (gaps), as are the pole patches' (about a zero of the span's homotopy at its t, whose place float32's t moves) and
 //   the arrival's pixels off plane 2. (A span's frame at u = 1/2 is drawn without a carried Landscape here: recorded.)
 // - C, √ then 1/z at s ZOOM: the reciprocal brings the far plane back to 0, in the window, so the outer ring grows to its
 //   bound (past GROWN_R, its cells a step of ln(R₁/R)/95 in ln r); a circle of radius r goes to one of 1/r and a ray to a
