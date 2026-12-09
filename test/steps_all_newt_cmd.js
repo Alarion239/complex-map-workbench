@@ -164,7 +164,8 @@ for (const c of SAME) for (const u of SAME_U) {
   const at = g.x / 2;
   await open([c.f], c.s, false);
   await ev(`__cmwSteps({ x: ${at} }), 1`);
-  await settled({ max: DRAWN_WAIT, until: `Math.abs(__cmwSteps().x - ${at}) < 1e-12 && ${drawn}` });
+  // (and its frame's record: a step-at-a-time frame can be drawn held while its pole tracks are made, before it has one)
+  await settled({ max: DRAWN_WAIT, until: `Math.abs(__cmwSteps().x - ${at}) < 1e-12 && ${drawn} && !!__cmwSteps().glide` });
   const h = await rec();
   ok(`${tag}: [f] a step at a time at the same u: the inverse pass's frame`, h.mode === 1 && !!h.rec && h.rec.path === 'inverse' && Math.abs(h.rec.u - at) < 1e-9, h);
   ok(`${tag}: the step-at-a-time frame holds still`, await still('B'), null);
