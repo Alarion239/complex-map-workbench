@@ -635,7 +635,7 @@
     }
     // (with more than one region counted, each count names its region as its row does, "Disc 1: +1 off view": the counts'
     // inks alone, which are the regions' swatches and not the pieces' phase colours, would be the only cue to which is
-    // which; ux on #1726, #1892)
+    // which)
     const names = found.length > 1 ? shapeNames() : null, said = [];
     for (const { s, e, vis, offs } of found) {
       const n = offs.length, name = names && names.get(s.id);
@@ -993,7 +993,7 @@
       integrateShape, kindType, lColor, lFlat, leftStage, leftView, liftC, morphOn, nSteps, openMenu, project,
       requestRender, rightStage, shapeF, shapeGPU, shapeInk, shapeKey, shapeNames, snd, sndListenAsk, sndListenOf,
       sndStopPlay, stageF, sub, toast, touchUI, tourEmit, trans, zerosPolesTimed,
-      // (the w-plane targets' fills, outlines and calculator chip: kept for the preimage view to come, #1723)
+      // (the w-plane targets' fills, outlines and calculator chip: kept for the Stack, the preimage view of #1978)
       fillTargets2D, strokeTargets, updateCalcChip,
       get S() { return S; },
       get TH() { return TH; },

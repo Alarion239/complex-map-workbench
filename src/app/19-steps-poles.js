@@ -533,7 +533,7 @@
   // The sheet key's points on a frame of an All-at-once span ({a, stepT}) into plane b at u through a Newton op, h its
   // plan (invSpanPath's: own, as svSheetKeyAt's points are a step's). Into a plane with an inverse plan of its own: the
   // span plan's own points, each step's weighing its time (Inverse.keySing over clipWin with h.wOf, as invOwnPath's and
-  // plane b's own, invSing: plane a's key at u = 0, plane b's at u = 1, in both directions, #2343), then the poles of the
+  // plane b's own, invSing: plane a's key at u = 0, plane b's at u = 1, in both directions), then the poles of the
   // span's map at u that no op of the plan names (its Newton step's own: Γ's, ζ's), from the span's pole tracks
   // (svPoleTracks of its map; until they are whole, a seed step's search, svPolesNow), weighted as a step's glide weighs
   // its own (svPolesOn); none where that step is entire (svSpanEntire). Into a plane with none (DH's, Γ's, a polynomial's

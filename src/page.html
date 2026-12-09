@@ -448,7 +448,7 @@ details.psec::details-content { content-visibility: visible; display: contents; 
 .prole i, .pane-title .sub i { font: var(--t-math-s); color: var(--ink-2); }
 /* the title gives way before the view control does (flex-shrink), so the control is never scrolled for it */
 .pane-head > .pane-title { margin-left: 6px; flex-shrink: 1000; }
-/* the view control: the surface radios in their well, and on X the Phase toggle 6px apart with its own outline (P1),
+/* the view control: the surface radios in their well, and on X the Phase toggle 6px apart with its own outline,
    so two raised thumbs never read as one multi-select */
 .vgrp { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; }
 .phbtn { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; height: 28px; padding: 0 10px; background: var(--panel); border: 1px solid var(--line-strong); border-radius: var(--r-2);
@@ -756,7 +756,7 @@ details.psec::details-content { content-visibility: visible; display: contents; 
 }
 .empty-chip > span { overflow: hidden; text-overflow: ellipsis; }
 .draft-chip { padding: 0 10px; pointer-events: none; }
-/* a longer level-2 note in the draft chip's place (drawing tools while the left plane shows the sphere, until P3b) */
+/* a longer level-2 note in the draft chip's place (a tool that draws in Plane only while the left plane shows the sphere) */
 .note-chip { width: max-content; height: auto; min-height: 32px; padding: 6px 12px; white-space: normal; text-align: center; text-wrap: balance; }
 .note-chip > span { overflow: visible; }
 /* a note with its action: the Mountain King's "Listen" (the chip itself lets the plane take the pointer) */
@@ -888,7 +888,7 @@ details.psec::details-content { content-visibility: visible; display: contents; 
 .tool.on, .tool.on:hover, .tool[aria-pressed="true"] { background: var(--inverse); border-color: var(--inverse); color: var(--inverse-ink); }
 /* a tool that does not apply here (Pick, outside the steps view's floor) keeps its slot, hidden */
 .tool.tool-na { visibility: hidden; }
-/* Annulus, Sector and Polar grid while X shows its globe (P3b: they draw in Plane only) */
+/* Annulus, Sector and Polar grid while X shows its globe (they draw in Plane only) */
 .tool.globe-off:not(.on) { opacity: 0.45; }
 .tool.rail-tool { width: 28px; height: 28px; display: grid; place-items: center; }
 .tool.rail-tool > svg, .tool.rail-tool > .tic { position: static; translate: none; width: 20px; height: 20px; }

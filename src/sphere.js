@@ -1,5 +1,5 @@
 'use strict';
-// The forward fallback (notes/sphere-design/SPEC.md section 8, phase P5): SphereMesh, the sphere-native NVB mesher.
+// The forward fallback (notes/sphere-design/SPEC.md section 8): SphereMesh, the sphere-native NVB mesher.
 //
 // The source region is a subset of the Riemann sphere. A base octahedron (poles 0 and infinity, equator |z| = 1) is
 // refined CONFORMINGLY by newest-vertex bisection (NVB) with geodesic edge midpoints; every decision is made on the CPU
@@ -1400,7 +1400,7 @@ const SphereMesh = (() => {
     };
   }
   // the app's budgets (8.4, deterministic): map evaluations and nodes per screen mesh, and the guard (app.js reads
-  // these; t_sphere runs them on the P5 scenes). At the default alpha 0.85 (K 3) and dpr 1 a full mesh of exp(H) takes
+  // these; t_sphere runs them on its scenes). At the default alpha 0.85 (K 3) and dpr 1 a full mesh of exp(H) takes
   // 162k evaluations, e^{1/z}(D) 231k, e^{z+1/z}(H) 184k: they finish; exp(exp z)(H) (753k, 422k nodes) ends on the work
   // budget, flagged partial. The work grows with K (85k per layer above 3), so a translucent infinitely-sheeted image
   // (alpha 0.2: K 25; a full mesh of exp(H) would take 814k nodes, e^{1/z}(D) 1.1M) refines until the node budget,
