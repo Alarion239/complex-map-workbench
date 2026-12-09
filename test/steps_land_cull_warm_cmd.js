@@ -15,7 +15,8 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const WARM_MS = 60000;
 const GLIDE_CLOCK_MS = 40, FREEZE_CLOCK_MS = 1e-9, HOLD_X = 0.5;   // ms of the glide's time a frame while it runs, and held
-const DRAWN = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
+// (a held carried frame refines on, so the wait is for its cull's record: __cmwLandCarry().cull)
+const CULLED = '(() => { const c = __cmwLandCarry(); return !!c && !!c.cull && c.cull.pieces >= 1; })()';
 const step = (type, params) => ({ type, params: params || {}, on: true });
 await view(1440, 900, false, false);
 await loadView('steps', 'cullwarm' + Date.now(), { shapes: [], steps: [step('root', { n: 2, cut: 180 }), step('log', { cut: 180, k: 0 })], sheets: false, srcView: { cx: 0, cy: 0, s: 75 } });
@@ -29,7 +30,7 @@ ok('after the warm-up the cull holds no pieces (its grids are freed): GLR.landCu
 await ev(`(() => { const log = []; log.push = (e) => Array.prototype.push.call(log, e.concat([!!__cmwSteps().moving])); GLR._lwLog = log; __cmwSteps({ clock: ${GLIDE_CLOCK_MS} }); __cmwSteps({ go: 1 }); return 1; })()`);
 await settled({ max: 120000, until: `__cmwSteps().x > ${HOLD_X}`, only: true });
 await ev(`__cmwSteps({ clock: ${FREEZE_CLOCK_MS} })`);
-await settled({ max: 60000, until: DRAWN });
+await settled({ max: 60000, until: CULLED, only: true });
 const held = info.held = await ev('(() => { const c = GLR.landCull(), f = __cmwLandCarry(); return { x: __cmwSteps().x, moving: !!__cmwSteps().moving, tested: f && f.cull ? f.cull.pieces : 0, n: c ? c.pieces.length : 0, agree: !!c && c.pieces.every((p) => p.past === p.cpu), bad: c ? c.pieces.filter((p) => p.past !== p.cpu).slice(0, 4) : null }; })()');
 ok(`the glide held at x ${HOLD_X} culls copies (pieces tested)`, held.moving && held.tested >= 1, held);
 ok('there GLR.landCull() reads the frame\'s pieces back, each flag the float64 test\'s', held.n >= 1 && held.agree, held);
