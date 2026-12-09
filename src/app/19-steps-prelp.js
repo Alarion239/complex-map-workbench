@@ -225,14 +225,21 @@
   // the log-polar grid's draw in svCarryRegions (its mesh r, the frame's sheet key): as the uniform grids', without a
   // fix-up; an apex grid's with none, all its fragments its own below full opacity (the whole plane's mesh's are copies
   // in its disc, svApexShare)
-  const svPreLpDraw = (r, key) => ({ res: r.meshRes, L: SV_CARRY_L, skip: r.lp.apex ? null : svPreLpSkip(r, svOpacity() < 1 ? key : null), stand: null, behind: SV_POLAR_BEHIND / 2, own: r.lp.apex ? null : SV_PRE_OWN });
+  const svPreLpDraw = (r, key) => ({
+    res: r.meshRes, L: SV_CARRY_L, skip: r.lp.apex ? null : svPreLpSkip(r, svOpacity() < 1 ? key : null), stand: null,
+    behind: SV_POLAR_BEHIND / 2, own: r.lp.apex ? null : SV_PRE_OWN,
+  });
   // (svPreLpLast: the log-polar grids the last sheet drawn took (svPreFor), those of them held in to c (inner), the
   // apex grids among them (apex) with each one's shape (apexes: {c, cc, rA, h, r1, r2, NR, NT, seams, dts, radii,
   // gap, drift}), their centres (cs), their sector edges' angles and outer radius ([t0, t1, r2], es), their cells
   // (cells), the glide's map they were made by (map, a cpuMap spec: svPreMap's), and the whole plane's triangles left
   // out for them (svPreLpAll) and the plain ring's (svPreLpRing), a test hook's)
   let svPreLpLast = { grids: 0, inner: 0, apex: 0, left: 0, ring: 0 };
-  const svPreLpCount = (drawn, map = null) => ({ ring: 0, grids: drawn.filter((x) => x.lp).length, inner: drawn.filter((x) => x.lp && x.lp.inner).length, apex: drawn.filter((x) => x.lp && x.lp.apex).length, apexes: drawn.filter((x) => x.lp && x.lp.apex).map(({ lp: L }) => ({ c: L.c, cc: L.cc || null, rA: L.apex, r1: L.r1, r2: L.r2, NR: L.NR, NT: L.NT, seams: L.seams, dts: L.dts, radii: L.radii, gap: L.gap, drift: L.drift, h: L.h })), cs: drawn.filter((x) => x.lp).map((x) => x.lp.c), es: drawn.filter((x) => x.lp).map((x) => [x.lp.t0, x.lp.t1, x.lp.r2]), cells: drawn.reduce((n, x) => n + (x.lp ? x.lp.NR * x.lp.NT : 0), 0), map, left: 0 });
+  function svPreLpCount(drawn, map = null) {
+    const lps = drawn.filter((x) => x.lp), aps = lps.filter((x) => x.lp.apex);
+    const apexes = aps.map(({ lp: L }) => ({ c: L.c, cc: L.cc || null, rA: L.apex, r1: L.r1, r2: L.r2, NR: L.NR, NT: L.NT, seams: L.seams, dts: L.dts, radii: L.radii, gap: L.gap, drift: L.drift, h: L.h }));
+    return { ring: 0, grids: lps.length, inner: lps.filter((x) => x.lp.inner).length, apex: aps.length, apexes, cs: lps.map((x) => x.lp.c), es: lps.map((x) => [x.lp.t0, x.lp.t1, x.lp.r2]), cells: lps.reduce((n, x) => n + x.lp.NR * x.lp.NT, 0), map, left: 0 };
+  }
   // the convex polygon q (points [x, y]) cut to the side sg of the line where coordinate ax is at: sg -1 below it, +1 above
   function svLpClip(q, ax, at, sg) {
     const out = [], inn = (p) => sg * (p[ax] - at) >= 0;

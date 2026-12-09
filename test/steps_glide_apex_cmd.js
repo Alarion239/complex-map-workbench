@@ -22,7 +22,7 @@
 //   leave clear (their margins past the cut, so none reaches across it) less than GAP px wide;
 // - no grid too wide to build (__svPathStats.apexWide 0: its wedge about the cut stays GAP px or wider) nor left out
 //   for want of room for its disc in the layers' shares (apexRoom 0);
-// - at 85 %, at most BAND of the pixels of the discs' edge bands (their points within 2h inside the radius, h the whole
+// - at 85 %, at most BAND of the pixels of the discs' edge bands and BAND_PX in all (their points within 2h inside the radius, h the whole
 //   plane's cell, with each one's neighbours), and fewer than the other way about, that the frame without the grids has
 //   right (within TOL of the exact frame) and the frame with them has wrong, where at full opacity the two agree: there
 //   the whole plane's triangles that reach into a disc draw copies and the ring's cells are sent behind (svApexShare),
@@ -48,7 +48,7 @@
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
-const TOL = 6, FAR = 40, TIP = 80, STRAY = 1, GAP = 0.5, SW = 1e-4, BAND = 1e-3;
+const TOL = 6, FAR = 40, TIP = 80, STRAY = 1, GAP = 0.5, SW = 1e-4, BAND = 1e-3, BAND_PX = 10;
 const ROOT = [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'joukowski', params: {}, on: true }, { type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }];
 const ASIN = [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'arcsin', params: {}, on: true }];
 const CASES = [
@@ -203,7 +203,7 @@ for (const C of CASES) {
         const d = (X, Y, i) => Math.max(Math.abs(X[i] - Y[i]), Math.abs(X[i + 1] - Y[i + 1]), Math.abs(X[i + 2] - Y[i + 2]));
         let n = 0, fixed = 0; for (let p = 0; p < M.length; p++) { if (!M[p]) continue; const i = 4 * p; if (d(A1, N1, i) > ${TOL}) continue; if (d(A, E, i) > ${TOL} && d(N, E, i) <= ${TOL}) n++; if (d(A, E, i) <= ${TOL} && d(N, E, i) > ${TOL}) fixed++; } return { n, fixed }; })()`);
       info[at].band = { px, twice };
-      ok(`${at}: at most ${BAND * 100} % of the discs' edge bands blended by both the apex grid and the whole plane's or the ring's cells, fewer than the grids put right`, px > 0 && twice.n <= BAND * px && twice.n < twice.fixed, info[at].band);
+      ok(`${at}: at most ${BAND * 100} % of the discs' edge bands, and ${BAND_PX} px, blended by both the apex grid and the whole plane's or the ring's cells, fewer than the grids put right`, px > 0 && twice.n <= BAND * px && twice.n <= BAND_PX && twice.n < twice.fixed, info[at].band);
     }
   }
 }

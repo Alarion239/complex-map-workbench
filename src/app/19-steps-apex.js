@@ -38,7 +38,11 @@
   // grid's disc left out, where the whole plane's fragments are copies and the ring's are sent behind (a twentieth's
   // grids share their radius, svPreApex's)
   const SV_APEX_WHOLE = { r: 1e30, inset: [-1e30, -1e30] };
-  const svApexShare = (share, aps, side) => (share || (aps.length && side > 0) ? Object.assign({ side }, share || SV_APEX_WHOLE, aps.length ? { discs: { r: Math.max(...aps.map((L) => L.apex)), cs: aps.map((L) => ({ re: svApexC(L)[0], im: svApexC(L)[1] })) } } : {}) : null);
+  function svApexShare(share, aps, side) {
+    if (!share && !(aps.length && side > 0)) return null;
+    const discs = aps.length ? { r: Math.max(...aps.map((L) => L.apex)), cs: aps.map((L) => ({ re: svApexC(L)[0], im: svApexC(L)[1] })) } : null;
+    return Object.assign({ side }, share || SV_APEX_WHOLE, discs ? { discs } : {});
+  }
   // (aps' part of a skip key)
   const svApexKey = (aps) => aps.map((L) => [...L.c, L.apex].join(',')).join(';');
   // The singular points about clipWin of glide map H_t o F_{b-1} read on plane src (step b standing for its homotopy at
@@ -158,7 +162,9 @@
         radii = radii.flatMap((r, i) => (i ? [Math.sqrt(radii[i - 1] * r), r] : [r]));
       }
       if (!(seams.gap < SV_APEX_GAP)) { const ps = globalThis.__svPathStats; if (ps) ps.apexWide = (ps.apexWide || 0) + 1; continue; }
-      const L = Object.assign(lp, { apex: rA, h, drift, r1: radii[0], r2: radii[radii.length - 1], radii, NR: radii.length - 1, NT, t0: seams.t0s[0], t1: seams.t0s[0] + NT * seams.dts[0], seams: seams.t0s, dts: seams.dts, gap: seams.gap });
+      const NR = radii.length - 1, t0 = seams.t0s[0];
+      const L = Object.assign(lp, { apex: rA, h, drift, r1: radii[0], r2: radii[NR], radii, NR, NT, t0, t1: t0 + NT * seams.dts[0] });
+      Object.assign(L, { seams: seams.t0s, dts: seams.dts, gap: seams.gap });
       out.push(Object.assign(b, { lp: L }));
     }
     return out;
