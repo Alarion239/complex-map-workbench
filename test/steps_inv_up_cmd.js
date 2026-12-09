@@ -2,9 +2,12 @@
 // linked at rest with the first glide's inverse programs, not by the glide's first frame (#3085: the steps view's half-resolution
 // colour layer, GLR.layerDraw, links it there, and a link made while a glide plays takes far longer than one made alone).
 // z^2 on the Plane, Everywhere, the colour plane first, on a page whose links land LINK_MS late (test/lib/late_links.js, as a GPU's
-// parallel compile): at rest on plane z until its glides' jobs are done,
+// parallel compile). At rest on plane z until its glides' jobs are done and the app's background warm-up is done too (WARM in
+// the init part: the map modes, then the globes', then the Landscape's static programs, each group once nothing compiles and
+// input has been quiet; a rest read before the globes' group started counts its programs as the glide's, #3258),
 // - links are slow (control: the page's ?slowlinks) and the glide's inverse programs have linked (control: invUp's link is the
 //   one that is missing, not a page whose links never landed);
+// - the background warm-up is done (control: its programs are linked before the rest, not counted as the glide's);
 // - invUp has linked (GLR.landProgs: 'invUp|static ready');
 // then the glide to plane w1 forced at half resolution (__cmwSteps({ half: true }), the real clock), until it has landed and its
 // links are done,
@@ -33,11 +36,13 @@ try {
   if (!up.ok) throw new Error('the page hooks are not up after the navigation: ' + JSON.stringify(up));
   await wordsOff();
   await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'all', surf: 'plane', bare: false, T: 0, go: 0, now: true }), 1`);
+  const jobsDone = '__cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0';
   await settled({ max: 120000, until: `!__cmwSteps().moving && __cmwSvX() === 0 && ${UNHELD}` });
-  const r = await settled({ max: 120000, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0' });
-  const p0 = await progs();
-  const k0 = info['at rest'] = { settled: r.ok, slow: await ev('GLR.slowLinks()'), inv: p0.filter((x) => /^invS?\|/.test(x[0])).length, invUp: p0.filter((x) => x[0] === 'invUp|static') };
+  const r = await settled({ max: 120000, until: `${jobsDone} && __cmwWarm().phase === 'done'` });
+  const p0 = await progs(), w0 = await ev('__cmwWarm()');
+  const k0 = info['at rest'] = { settled: r.ok, slow: await ev('GLR.slowLinks()'), inv: p0.filter((x) => /^invS?\|/.test(x[0])).length, invUp: p0.filter((x) => x[0] === 'invUp|static'), warm: { phase: w0.phase, done: w0.done, total: w0.total, pending: w0.pending } };
   ok('at rest on plane z, the first glide\'s jobs are done (control: links are slow)', r.ok && k0.slow === true, k0);
+  ok('at rest, the app\'s background warm-up is done (control: its programs are not the glide\'s)', k0.warm.phase === 'done' && k0.warm.done === k0.warm.total && k0.warm.pending === 0, k0);
   ok('at rest, the glide\'s inverse programs have linked (control: invUp\'s link is the one that is missing)', k0.inv > 0, k0);
   ok('at rest, invUp has linked', k0.invUp.length === 1 && k0.invUp[0][1] === 'ready', k0);
   // ---- the glide to plane w1, forced at half resolution; the steps view's half-resolution colour layer composited by
