@@ -114,8 +114,7 @@
       if (hasTargets() && GLR.ok) { const cap = $t('Target preimages show on the Plane and the Sphere'); paneCaption(pane, cap); paneSay(pane, 'land', cap); }
       return;
     }
-    // X Sphere: this plane on the Riemann sphere, with its shapes or (Phase) the phase portrait (orbit only; drawing on
-    // the globes is P3b)
+    // X Sphere: this plane on the Riemann sphere, with its shapes or (Phase) the phase portrait
     if (lGlobe()) {
       cutHandlesL = [];
       let info = null;
@@ -166,7 +165,7 @@
       if (sp && sp.textContent !== txt) sp.textContent = txt;
     }
     Construct.syncChip();
-    // P3b: the globes take drawing (panels.md 9). What still draws nothing says so: the landscape, a planar-centred
+    // The globes take drawing (panels.md 9). What still draws nothing says so: the landscape, a planar-centred
     // tool on a globe (Annulus, Sector, Polar grid: 'Draw in Plane')
     const sc = $('sphereChipL');
     if (sc) {
@@ -254,7 +253,7 @@
     if (intPop && !lLand()) drawIntHighlight(paneL, projL);
     // the preimages of the hovered point w
     if (hov.w && hov.list && !lLand()) drawHoverPreimages(paneL, projL);
-    // the globe's handles, polygon vertices and snap ring (P3b)
+    // the globe's handles, polygon vertices and snap ring
     if (lGlobe() && globeEdit('L')) drawGlobeEdit('L');
     if (!sphL) drawRulers(paneL, true);
   }
@@ -1358,7 +1357,7 @@
   // view, in both paints (over the portrait, area fills at half strength)
   const leftPre = () => (hasTargets() ? { map: endMap(), targets: preimageTargets(false), halo: GLR.hexRGB(TH.halo) } : null);
   // what the left globe draws over its picture at rest: the net, the targets pulled back, the probe and a shape draft
-  // drawn on the globe (P3b) over the shapes (sphereView's options)
+  // drawn on the globe over the shapes (sphereView's options)
   const leftGlobeOver = () => ({ net: leftNet(), pre: preAll(leftPre(), false), probeW: probe || null, post: [globeDraftPass('L')] });
   function renderSphereLeft(pane) {
     // the steps view at rest on a plane past the colour plane: the colour carried to it, as the plane shows it (19)

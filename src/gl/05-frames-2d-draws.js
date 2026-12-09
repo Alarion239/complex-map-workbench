@@ -7,7 +7,7 @@
       gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true, depth: true, stencil: true, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
       if (!gl) return false;
       shadowUniforms(gl);
-      // (the GLSL library's sin and cos for this renderer, before the first program: GLChain.useRenderer, #1739)
+      // (the GLSL library's sin and cos for this renderer, before the first program: GLChain.useRenderer)
       GLChain.useRenderer(gl);
       maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
       GLChain.setUniformVecs(Math.min(gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS), gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS)));
@@ -115,7 +115,7 @@
   }
   // a promise that settles once the GPU has finished every command issued so far: a fence polled between tasks,
   // never waited on (SPEC 10.6: the export reads its rasters back only then, so a readback does not hold the main
-  // thread while the GPU finishes 300 dpi passes; P3 review). Settles anyway after maxMs or on a lost context.
+  // thread while the GPU finishes 300 dpi passes). Settles anyway after maxMs or on a lost context.
   // (a hidden page runs timers about once a second: a video made there polls through a message channel instead)
   const laterQ = [], laterCh = typeof MessageChannel !== 'undefined' ? new MessageChannel() : null;
   if (laterCh) laterCh.port1.onmessage = () => { const f = laterQ.shift(); if (f) f(); };

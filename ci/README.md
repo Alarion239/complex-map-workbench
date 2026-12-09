@@ -421,7 +421,7 @@ npm ci && node tools/inspect.js --base origin/claude/funny-darwin-l5uis3 --head 
 `node ci/standards.js --ref REV` (the Plan job runs it against the paired gates' reference) reads the lines a change
 adds to `src/`, `ci/`, `test/` and `tools/` (generated files excluded) and reports what CONTRIBUTING.md's Code rules
 let a script see: history words and version, wave or changelog labels in a comment (`history`), plan labels such as an
-item of an issue (`plan`), and a test file (`test/t_*.js`, `test/*_cmd.js`) whose diff removes more assertions than it adds
+item of an issue or a plan's phase, `(P3b)` or `phase P13`, outside `test/` (`plan`), and a test file (`test/t_*.js`, `test/*_cmd.js`) whose diff removes more assertions than it adds
 (`asserts`; assertions moved into a test file the diff creates, a split, are not counted as dropped). The words `was`, `now` and
 `no longer` count only beside a verb of change, so a comment that describes the code as it is stays clean. It reports in the job summary and as warning annotations on the lines; with
 `--block`, as the Plan job runs it, it exits 1 when it finds anything, so a finding fails the Gate. A version inside a path or a file name

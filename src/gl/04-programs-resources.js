@@ -418,7 +418,7 @@ float wabs(vec2 w) {
   // Static programs started ahead of their first use, in the background (KHR_parallel_shader_compile): getProg links
   // a static program synchronously at its first use, so the first frame of a view paid for all of its programs. The
   // globes' (sphere, regionSC, lineSC, disc, mark) held the first frame after a switch to Sphere for 35-45 ms of main
-  // thread, over 50 with the stage-0 inverse pass's start (P3 review). The app calls this when a switch to Sphere is
+  // thread, over 50 with the stage-0 inverse pass's start. The app calls this when a switch to Sphere is
   // coming (the pointer over a Sphere control, or the switch itself, a frame ahead of its draw): the links run in
   // parallel, and the first use reads a finished one or waits for the slowest only. offView: they are a view's no pane
   // shows (e.offView). -> the number started
