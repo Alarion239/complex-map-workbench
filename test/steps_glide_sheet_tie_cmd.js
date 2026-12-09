@@ -1,33 +1,33 @@
-// The carried meshes' sheet order where two sheets' keys nearly tie (#3250): [z^5 + z, Cayley] All at once, whose glide the
-// carried meshes draw (its span path refuses: a Newton step before the span's last), frozen at x = X (t about 0.25) at x1/4,
-// x1 and x4, in the Phase style (a point's colour its argument's alone, whatever the frame's footprints), bare (no grid or
-// outlines over the colour: SV.bare). Where two of a
-// pixel's points lie at nearly the same distance from the key's centre (z^5 + z is nearly symmetric under z -> iz), their
-// keys differ by little along a long curve, and the frame must show the nearer one up to that curve, not along its
-// triangles' edges (CARRY_NEWTON corrects the source point each key is read at). The frame is taken twice: as drawn, and
-// with the correction off (__cmwSteps({ newton: false })), the control that the scene shows the fault at x1/4 and x1.
-// The reference is a CPU twin in double precision (__cmwSteps().glideMap, the frame's map). Along every ROW_STEP-th row of
-// the pane it has the pixel's NROOTS points: seeded once at the pane's centre (SEED radii from 0.01 to 100, log-spaced, by
-// SEED angles, Newton's method), then continued down the first column and along each row with the step halved until each
-// point moves less than a third of their least distance apart. At CHECK pixels a row a seeding of 2 SEED x 2 SEED finds
-// no other point. The points are ordered by the key, KEY_STEPS ln(1 + log2(1 + |z - c| / R)) (the meshes' own,
-// __cmwSvKey). A pixel is "either" where the front two keys are within KEY_Q steps (the depth's quantisation and its
-// float32 error) plus the key gap's change over RES_PX px (the correction's residual): there either point is right. The
-// frame's colour at a pixel tells which point it shows (the colour of each argument, read off plane z at rest on a ring
-// about 0; a pixel within MATCH of none is not read, and one whose point's colour is within LEVELS of the front's tells
-// nothing):
-// - control: the glide's frame is the carried meshes', at x X; the twin finds NROOTS points at every pixel and the check's
-//   seeding no more; at least MIN_CROSS places along the rows where the front point changes to one LEVELS apart in colour;
-// - every pixel read shows the twin's front point, or either front point where the pixel is "either" (at most WRONG_MAX
-//   not). A pixel that shows a point TIE_GAP key steps or more behind the front one is no near-tie's (the interpolated
-//   source point is off by at most tens of steps): the front sheet's mesh has a hole there, which info lists (holes) and
-//   this row leaves out;
-// - the boundary is smooth: at every such place, a quadratic is fitted to the frame's change from one point to the other
-//   (sampled every RAG_STEP px out to RAG_REACH px along the key gap's gradient, at each px for RAG_HALF px either way along
-//   the boundary), and no pixel within that stretch whose centre lies farther than RAG_PX from the fit shows the point of
-//   the fit's other side (an aliased boundary's staircase puts none farther than the fit's own error). Places within
-//   RAG_EDGE px of the pane's edge, or where the two points are within NEAR of each other (by a branch point), are left
-//   out;
+// The carried meshes' sheet order where two sheets' keys nearly tie (#3250): [z^5 + z, Cayley] All at once, whose glide
+// the carried meshes draw (its span path refuses: a Newton step before the span's last), frozen at x = X (t about 0.25)
+// at x1/4, x1 and x4, in the Phase style (a point's colour its argument's alone, whatever the frame's footprints), bare
+// (no grid or outlines over the colour: SV.bare). Where two of a pixel's points lie at nearly the same distance from
+// the key's centre (z^5 + z is nearly symmetric under z -> iz), their keys differ by little along a long curve, and the
+// frame must show the nearer one up to that curve, not along its triangles' edges (CARRY_NEWTON corrects the source
+// point each key is read at). The frame is taken twice: as drawn, and with the correction off (the hook's newton:
+// false), the control that the scene shows the fault at x1/4 and x1. The reference is a CPU twin in double precision
+// (__cmwSteps().glideMap, the frame's map). Along every ROW_STEP-th row of the pane it has the pixel's NROOTS points:
+// seeded once at the pane's centre (SEED radii from 0.01 to 100, log-spaced, by SEED angles, Newton's method), then
+// continued down the first column and along each row with the step halved until each point moves less than a third of
+// their least distance apart. At CHECK pixels a row a seeding of 2 SEED x 2 SEED finds no other point. The points are
+// ordered by the key, KEY_STEPS ln(1 + log2(1 + |z - c| / R)) (the meshes' own, __cmwSvKey). A pixel is an either pixel
+// where the front two keys are within KEY_Q steps (the depth's quantisation and its float32 error) plus the key gap's
+// change over RES_PX px (the correction's residual): there either point is right. The frame's colour at a pixel tells
+// which point it shows (the colour of each argument, read off plane z at rest on a ring about 0; a pixel within MATCH
+// of none is not read, and one whose point's colour is within LEVELS of the front's tells nothing):
+// - control: the glide's frame is the carried meshes', at x X; the twin finds NROOTS points at every pixel and the
+//   check's seeding no more; at least MIN_CROSS places along the rows where the front point changes to one LEVELS apart
+//   in colour;
+// - every pixel read shows the twin's front point, or either front point where the pixel is an either pixel (at most
+//   WRONG_MAX not). A pixel that shows a point TIE_GAP key steps or more behind the front one is no near-tie's (the
+//   interpolated source point is off by at most tens of steps): the front sheet's mesh has a hole there, which info
+//   lists (holes) and this row leaves out;
+// - the boundary is smooth: at every such place, a quadratic is fitted to the frame's change from one point to the
+//   other (sampled every RAG_STEP px out to RAG_REACH px along the key gap's gradient, at each px for RAG_HALF px
+//   either way along the boundary), and no pixel within that stretch whose centre lies farther than RAG_PX from the fit
+//   shows the point of the fit's other side (an aliased boundary's staircase puts none farther than the fit's own
+//   error). Places within RAG_EDGE px of the pane's edge, or where the two points are within NEAR of each other (by a
+//   branch point), are left out;
 // - with the correction off, wrong pixels at x1/4 and x1, and a ragged boundary at x1: the rows above see the fault.
 // Where the programs with the correction (regionKC) and without (the cut's fill, regionKSCpt: its points' w is their
 // centre's sheet's) meet: Square root and its sheets, z^5 + z put first, Everywhere, parked half-way through the cut's
@@ -35,7 +35,8 @@
 // - control: the carried meshes draw it, the fill from its point pass in both frames (GLR.fillPointsStats);
 // - no pixel shows the plane's own colour (within MATCH) with the correction that does not without it (no gap opens
 //   between the two kinds of triangle), and the two frames differ in at most SEAM_MAX of the pane's pixels.
-// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, info}.
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints
+// {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -167,7 +168,7 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
         if (px % Math.floor(W / ${CHECK}) === 0 && seeded(wOf(px, py), 2 * ${SEED}).some((q) => N.every((z) => Math.hypot(q[0] - z[0], q[1] - z[1]) > 1e-6 * (1 + Math.hypot(z[0], z[1]))))) out.extra++;
       }
       if (rows.length !== W) return true;
-      // (each pixel's front two points by the key, whether it is "either", and the points' colours)
+      // (each pixel's front two points by the key, whether it is an either pixel, and the points' colours)
       const two = rows.map((L) => { const o = L.map((z, i) => i).sort((i, j) => KEY(L[i]) - KEY(L[j])); return [o[0], o[1]]; });
       const either = rows.map((L, q) => { const [f, g] = two[q], ga = KG(L[f]), gb = KG(L[g]); return KEY(L[g]) - KEY(L[f]) < ${KEY_Q} + ${RES_PX} * Math.hypot(gb[0] - ga[0], gb[1] - ga[1]); });
       const cols = rows.map((L) => L.map((z) => window.__argCol(z)));
