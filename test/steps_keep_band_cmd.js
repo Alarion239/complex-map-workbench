@@ -14,6 +14,9 @@
 //   arc, each step under twice the arc's mean step (no flat wedge about an axis, no jump);
 // - e^(-z^2) along arg z = 0.3, |z| from 9.6 to 13 (Re of the exponent from -76 to -140): within the bound and ETOL;
 // - Γ(z) along Re z = 1/2, Im z from 55 to 80 (|Γ| from 1e-37 to 1e-55): within the bound and GTOL;
+// - ζ′(s) at Re s 105, 110, 115 and 120, Im s from 0 to 60, against its Dirichlet series in double: within ZD_TOL
+//   where |ζ′| >= 1e-37. A series' terms take e^z without a kept argument (cx_exp0): stand-ins floored at 1e-35 would
+//   weigh alike, about N of them past the true leading term ln 2 2^-s, and draw false zeros past Re s 110;
 // - information: the steps view's glide of Γ(z)^5, Γ(z)^6 and Γ(z)^-5 (#3341's scene: srcView cx -1, cy 0, s 90,
 //   1200 x 800, T 1) held at u = 0.06 and 0.15, the left pane's specks (a pixel more than SPECK_D levels from the mean of
 //   its 8 neighbours, where those span under SPECK_FLAT levels) beside Γ(z)^2's frame, whose values never come near the
@@ -29,6 +32,7 @@ const BAND_TOL = 3e-6;             // rad: the product's argument above the band
 const GTOL = 2e-4;                 // rad: Γ's argument (Im log Γ) in float32, per unit of |n|
 const ETOL = 1e-4;                 // rad: cos and sin of an exponent's Im up to about 100 in float32
 const FLOOR = 1e-35, LEAST_NORMAL = KT.LEAST_NORMAL;
+const ZD_TOL = 0.05;               // rad: ζ′'s argument, its leading term's components flushed at the least normal
 const DEC_N = 200, ARC_N = 61;
 const SPECK_D = 12, SPECK_FLAT = 14;
 const bound = (mod) => Math.max(ARG_TOL, 1.01 * LEAST_NORMAL / Math.max(mod, FLOOR));
@@ -166,6 +170,25 @@ const judge = (vals, exact, extra) => {
   const lg = await lgam(pts), vals = await gpu([['gamma', {}]], pts);
   const r = info['Γ at Im z 55-80'] = judge(vals, lg, GTOL);
   ok(`Γ(z) along Re z = 1/2, Im z from 55 to 80: every argument within its bound and ${GTOL} rad`, r.bad === 0, r);
+}
+{
+  // ζ′(s) = -Σ_{k>=2} ln k k^-s in double: at Re s >= 105 the terms past k = 2 are under (2/3)^105 of the first, and
+  // the series converges long before the Euler–Maclaurin N = |Im s| + 10
+  const zd = (x, y) => { let re = 0, im = 0; for (let k = 2; k <= 40; k++) { const m = -Math.log(k) * Math.exp(-x * Math.log(k)), a = -y * Math.log(k); re += m * Math.cos(a); im += m * Math.sin(a); } return [Math.log(Math.hypot(re, im)), Math.atan2(im, re)]; };
+  for (const sg of [105, 110, 115, 120]) {
+    const pts = Array.from({ length: 121 }, (_, i) => [sg, 60 * i / 120]), exact = pts.map(([x, y]) => zd(x, y));
+    const vals = await gpu([['custom', { expr: "\\zeta'(z)" }]], pts);
+    let bad = 0, worst = 0, n = 0;
+    vals.forEach((w, i) => {
+      if (exact[i][0] < Math.log(1e-37)) return;
+      n++;
+      const err = w[0] === 0 && w[1] === 0 ? Math.PI : Math.abs(wrap(Math.atan2(w[1], w[0]) - exact[i][1]));
+      if (!(err <= ZD_TOL)) bad++;
+      worst = Math.max(worst, err);
+    });
+    const r = info[`ζ′ at Re s ${sg}`] = { n, bad, worst: +worst.toExponential(2), lg10: +(exact[0][0] / Math.LN10).toFixed(1) };
+    ok(`ζ′(s) at Re s = ${sg}, Im s from 0 to 60 (|ζ′| about 1e${r.lg10}): every argument within ${ZD_TOL} rad`, n > 0 && bad === 0, r);
+  }
 }
 
 // ---- the glide's frames: specks ----
