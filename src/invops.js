@@ -273,7 +273,11 @@ const InvOps = (() => {
   // drawn). Without an anchor they sit about w / (1 - t), where (1 - t) u + t f(u) = w puts a root when t f(u) is
   // small against w, over NEWT_SPAN either side
   const NEWT_SPAN = 2.5;
-  const NEWT_LADDER = [0.5 / 6, 1.5 / 6, 2.5 / 6, 3.5 / 6, 4.5 / 6, 5.5 / 6];
+  // PROTOTYPE #3386: globalThis.__protoScope3386 = { k } scopes an unseeded op's members to the anchor's range grown by k of its
+  // heights on each side, the ladder's rungs growing with it (6 per height)
+  const SCOPE = (typeof globalThis !== 'undefined' && globalThis.__protoScope3386) || null;
+  const NL_N = SCOPE ? 6 * (2 * (SCOPE.k || 0) + 1) : 6;
+  const NEWT_LADDER = Array.from({ length: NL_N }, (_, i) => (i + 0.5) / NL_N);
   const ladderSeed = (w, t, anchor, f) => {
     if (anchor) return C(anchor.re, anchor.y0 + f * (anchor.y1 - anchor.y0));
     const c = w.im / (1 - t);
@@ -615,7 +619,7 @@ const InvOps = (() => {
           v = polishAt(v, w, ti);
           if (hits(v, w) && out.every((e) => abs(sub(v, e.u)) > NEWT_SAME * (1 + abs(e.u)))) out.push(ONEM(v, CX.inv(dH(Ht, v)), { m: 2 + i }));
         }
-        return out;
+        return SCOPE && prm.anchor ? out.filter((e) => e.u.im >= prm.anchor.y0 && e.u.im <= prm.anchor.y1) : out;
       },
     });
   }

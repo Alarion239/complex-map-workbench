@@ -2841,7 +2841,8 @@ ${pole ? `      okv = ${P}_pole(w, t, v);
       ph = ${NP.DEFL};
 `}    } else v = lo + vec2(0.0, span * lad[m - 2]);
     if (okv) okv = ${P}_run(v, w, t, ph, n, 0, dz, ug, du);
-${newtKeep(P, NB)}  }
+${globalThis.__protoScope3386 ? `    if (okv && anch && m < ${NB}) okv = v.y >= an.w && v.y <= an.y;
+` : ''}${newtKeep(P, NB)}  }
   return du;
 }
 ${newtOneB(P, NB, c, NOR)}`;

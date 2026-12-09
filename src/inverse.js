@@ -2239,7 +2239,8 @@ const Inverse = (() => {
         if (isFin(u)) { lo = Math.min(lo, u.im); hi = Math.max(hi, u.im); }
       }
     }
-    return { re: c.re, im: c.im, y0: lo, y1: hi > lo ? hi : lo + 1 };
+    const SC = (typeof globalThis !== 'undefined' && globalThis.__protoScope3386) || null, gk = SC && SC.k ? SC.k * ((hi > lo ? hi : lo + 1) - lo) : 0;
+    return { re: c.re, im: c.im, y0: lo - gk, y1: (hi > lo ? hi : lo + 1) + gk };
   }
   // a stand-in for built step b whose ops are hk's (homOps(b, t)'s result, the same object each time)
   function homBuilt(b, hk) { return Object.assign({}, b, { __homOps: () => hk }); }
