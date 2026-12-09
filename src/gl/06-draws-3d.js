@@ -1048,6 +1048,7 @@
     // (the copies' pieces past the block, culled once a frame before the first copy draws: cullFrame)
     let copyCull = false;
     landCull.mode = dbg.cull || 'flag';
+    let tilesListed = false;
     // the whole relief (the carried surface and its copies, or the sheets or the principal surface, their patches and
     // the refinement), drawn once, or once per pass of landLayers at opacity below 1: one function, so that every pass
     // draws the same surface
@@ -1104,19 +1105,29 @@
           const { refOn, drawRefined } = carryRefDraw(P);
           // (a patch about a pole or branch point of the glide's map (CARRY_Z), or a far patch; base: its base cells
           // alone, unrefined)
-          const drawPatch = (p, base = false) => {
+          // (a grid of n points a side whole, or with the live tiles t (seamTileLists) its live tiles alone, instanced)
+          const drawTiles = (n, t) => {
+            if (!t || !t.list) { gl.drawArrays(gl.TRIANGLES, 0, 6 * (n - 1) * (n - 1)); return; }
+            if (!t.list.n) return;
+            u1i(P, 'uTileInst', 1);
+            gl.activeTexture(gl.TEXTURE0 + SAMPLER_UNITS.uTileList); gl.bindTexture(gl.TEXTURE_2D, t.list.tex);
+            gl.drawArraysInstanced(gl.TRIANGLES, 0, 6 * SEAM_TILE * SEAM_TILE, t.list.n);
+            u1i(P, 'uTileInst', 0);
+          };
+          // (tiles: a paired seam's far patch's live tiles, drawTiles)
+          const drawPatch = (p, base = false, tiles = null) => {
             if (p.o.culled) return;
             u1i(P, 'uCullAt', p.o.cullAt || 0);
             polarUniforms(P, p.polar, true); wallUniforms(P, p.polar, p.N); u1i(P, 'uN', p.N); u4f(P, 'uDup', ...(p.polar.dup || [0, 0, 0, 0])); u1i(P, 'uGap', gapOf(p.polar, p.N));
             gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, p.o.tex1);
             gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, p.o.tex2);
             refOn(base ? {} : p.o, p.N);
-            gl.drawArrays(gl.TRIANGLES, 0, 6 * (p.N - 1) * (p.N - 1));
+            drawTiles(p.N, tiles);
             drawRefined(base ? {} : p.o);
           };
           // (one surface, its patches in the stencil's order: stencilPatches; far, its far rings' draw)
           const patched = (cells, ps, fs, f, u, far) => stencilPatches(marked, P, drawPatch, cells, ps, fs, f, u, far, lay.s > 0);
-          return { P, setUp, refOn, drawRefined, drawPatch, patched };
+          return { P, setUp, refOn, drawRefined, drawTiles, drawPatch, patched };
         };
         const kit = kitOf(Pc), { setUp, refOn, drawRefined, drawPatch, patched } = kit;
         // (the other sheets' copies first (st.carry.copies: {draw, band, seam}, draw running its function with the GPU's
@@ -1156,6 +1167,7 @@
         const nSeam = copies.filter((cp) => cp.seam).length, paired = copies.some((cp) => cp.seam && cp.band == null);
         if (paired) copies.forEach((cp, i) => { if (!cp.seam && !copyH[i]) cp.draw(() => { if (carryReady(st.carry.map)) copyH[i] = copyHeights(st, st, cp, i, N, null, pp, farPatches, mode, H, mu, aspect); }); });
         const pairOf = (cp) => (!cp.seam || cp.band != null || cp.pair == null ? null : cp.pair === 0 ? { o: hd, far: farPatches } : copyH[nSeam + cp.pair - 1] || null);
+        const tilesOf = (pr, i) => (dbg.seamTiles !== 0 ? seamTiles(pr, i, { near0: 1, shift: 2 }[dbg.seamTiles] || 0) : null);
         const texOf = (o, far) => ({ tex: o.tex1, n: o.N, far: far.map((p) => p.o.tex1), farN: far.map((p) => p.N) });
         const drawnAs = {}, seamUsed = [];
         // (the pair's corners and bits on uPT1 and uPT2 (SAMPLER_UNITS), and the seam's tiles t of that grid (seamTiles) or
@@ -1177,8 +1189,15 @@
           const n = band ? SEAM_N : N, sc = band ? Object.assign({}, st, { carry: Object.assign({}, st.carry, { src: band }) }) : st;
           const pr = pairOf(cp);
           if (cp.seam && !band && !pr) return null;
-          return { band, n, pr, h: copyH[i] || (copyH[i] = copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect, { part, tiles: pr && dbg.seamTiles !== 0 ? seamTiles(pr, i, { near0: 1, shift: 2 }[dbg.seamTiles] || 0) : null })) };
+          return { band, n, pr, h: copyH[i] || (copyH[i] = copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect, { part, tiles: pr ? tilesOf(pr, i) : null })) };
         };
+        // (every paired seam's grids and tiles (copyGrids), each in its own chain, then their live tiles read back once for
+        // the frame, #3346: each seam then draws its live tiles alone, instanced; GLR._lw.seamInst 0 draws whole grids)
+        if (paired && !tilesListed) {
+          copies.forEach((cp, i) => { if (pairOf(cp) && !copyH[i]) cp.draw(() => copyGrids(cp, i)); });
+          if (dbg.seamInst !== 0) seamTileLists(copies.map((cp, i) => (pairOf(cp) && copyH[i] ? copyH[i].tiles : null)));
+          tilesListed = dbg.seamInst !== 0;
+        }
         // (pass: 'opaque', 'depth' or 'colour', drawn with the kit K; a copy's heights and its patches' are made once a
         // frame, copyH)
         const drawCopy = (cp, i, pass, K = kit) => cp.draw(() => {
@@ -1192,8 +1211,8 @@
           const lay1 = lay.s > 0, k = band && !lay1 ? 2 : 1, of = k * COPY_OFF[0], ou = k * COPY_OFF[1], pf = lay1 ? of : of + 2 * po, pu = lay1 ? ou : ou + 8 * po;
           const cells = () => { if (!h.o.culled) { u1i(K.P, 'uCullAt', h.o.cullAt || 0); gl.drawArrays(gl.TRIANGLES, 0, 6 * (h.o.N - 1) * (h.o.N - 1)); } };
           // (a paired seam: its cells against the pair's base grid, each far patch against the pair's patch of the same ring)
-          const pairPatch = pr && ((p) => { const k = h.far.indexOf(p), q = pr.far[k]; bindPair(q ? q.o : null, K.P, h.tiles && h.tiles.far[k]); if (q) K.drawPatch(p); });
-          const pairCells = pr && (() => { bindPair(pr.o, K.P, h.tiles && h.tiles.box); cells(); });
+          const pairPatch = pr && ((p) => { const k = h.far.indexOf(p), q = pr.far[k], t = h.tiles && h.tiles.far[k]; bindPair(q ? q.o : null, K.P, t); if (q) K.drawPatch(p, false, tilesListed ? t : null); });
+          const pairCells = pr && (() => { const t = h.tiles && h.tiles.box; bindPair(pr.o, K.P, t); if (!h.o.culled) { u1i(K.P, 'uCullAt', h.o.cullAt || 0); K.drawTiles(h.o.N, tilesListed ? t : null); } });
           if (pass !== 'depth') (pr ? seamUsed : drawnAs)[i] = pr ? { pair: cp.pair, use: texOf(pr.o, pr.far), own: texOf(h.o, h.far) } : texOf(h.o, h.far);
           const pairPatched = pr && ((c, ps, fs, f, u, far) => stencilPatches(marked, K.P, pairPatch, c, ps, fs, f, u, far, lay.s > 0));
           const surface = () => (pr ? copySurface(pass, pairPatched, pairPatch, pairCells, h, pf, pu) : copySurface(pass, K.patched, K.drawPatch, cells, h, pf, pu));
@@ -1242,6 +1261,9 @@
         }
         info.copyAlpha = copies.length ? Math.min(...copies.map((cp) => (cp.alpha == null ? 1 : cp.alpha))) : null;
         info.seamPairs = seamPairs(seamUsed, drawnAs, nSeam);
+        info.seamLive = tilesListed ? copies.map((cp, i) => (pairOf(cp) && copyH[i] && copyH[i].tiles ? [copyH[i].tiles.box, ...copyH[i].tiles.far].map((t) => t.list.n) : null)).filter(Boolean) : null;
+        // (each paired seam's vertices: [drawn on its live tiles, its whole grids'], its box's and its far patches' summed)
+        info.seamVerts = tilesListed ? copies.map((cp, i) => (pairOf(cp) && copyH[i] && copyH[i].tiles ? [[copyH[i].tiles.box, copyH[i].o.N], ...copyH[i].tiles.far.map((t, k) => [t, copyH[i].far[k].N])].reduce((a, [t, n]) => [a[0] + 6 * SEAM_TILE * SEAM_TILE * t.list.n, a[1] + 6 * (n - 1) * (n - 1)], [0, 0]) : null)).filter(Boolean) : null;
         info.refine = null;
         info.carried = true; info.patches = pp.length; info.patchN = CARRY_POLE_N; info.far = farPatches.map((p) => Object.assign([...p.polar.slice(0, 4), p.N], { dup: p.polar.dup || null, walls: p.polar.walls || null, alone: !!p.polar.alone })); info.step = carryStep(mode, H, Pc.ch.info, st.carry); info.jump = Object.assign({}, carryJump);
       }

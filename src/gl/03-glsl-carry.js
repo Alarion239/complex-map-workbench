@@ -197,6 +197,10 @@ void main() {
   int M = uN - 1;
   int tri = gl_VertexID / 3, k = gl_VertexID - 3 * tri, cell = tri / 2, hf = tri - 2 * cell;
   ivec2 c = ivec2(cell % M, cell / M);
+  if (uTileInst == 1) {
+    c = texelFetch(uTileList, ivec2(gl_InstanceID, 0), 0).xy * ${SEAM_TILE} + ivec2(cell % ${SEAM_TILE}, cell / ${SEAM_TILE});
+    if (c.x >= M || c.y >= M) return;
+  }
   if (!cellLive(c) || (uRefOn == 1 && lvRaw(c) != 0)) return;
   vec4 t0, t1, t2;
   if (!keptTri(c, hf, t0, t1, t2) || pastBlock(t0, t1, t2)) return;

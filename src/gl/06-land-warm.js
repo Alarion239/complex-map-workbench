@@ -16,7 +16,7 @@
     } finally {
       const free = (o) => {
         if (!o) return;
-        if (o.box) { free(o.box); o.pp.forEach(free); if (o.tiles) for (const t of [...o.tiles.box, ...o.tiles.far.flat()]) gl.deleteTexture(t); return; }
+        if (o.box) { free(o.box); o.pp.forEach(free); if (o.tiles) for (const ts of [o.tiles.box, ...o.tiles.far]) for (const t of [...ts, ts.list && ts.list.tex]) if (t) gl.deleteTexture(t); return; }
         for (const t of [o.tex1, o.tex2]) if (t) gl.deleteTexture(t);
         rfFree(o); freeScratch(o);
       };

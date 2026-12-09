@@ -10,7 +10,7 @@
     // (the carried copies' cull, 06-carry-cull.js: its flags, which LAND_CARRY_VS reads, and the tiles the flags' pass reads)
     uCull: 20, uCullT: 21,
     // (a seam with no band, #3234: its pair surface's corners and bits, carryKeep's uSeamPair; its tiles, carryTiles)
-    uPT1: 24, uPT2: 25, uSeamTiles: 22 };
+    uPT1: 24, uPT2: 25, uSeamTiles: 22, uTileList: 28 };
   // ZETA_LIB's table uLogK of ln k (k = 0 .. 131, four to a uniform row; entry 0 is 1, the mark that it is filled). The GPU draws it once,
   // with the log the zeta loops call: a vertex shader's transform feedback, read back, so each entry is what log(float(k))
   // gives there. If that pass cannot run, the host's float32 logs stand in

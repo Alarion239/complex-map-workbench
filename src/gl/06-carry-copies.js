@@ -67,14 +67,16 @@
   const TILE_PARK = 26;   // (the unit active while the seams' tile passes render: one no program samples, SAMPLER_UNITS)
   // a paired seam's tiles (#3264, carryTiles): where its pair pr ({o, far}, pairOf) tears at a cut, and their
   // neighbourhoods, one texel a tile of SEAM_TILE x SEAM_TILE cells, its box's grid's and each far patch's (whose columns
-  // close round), in landCopies[i]'s tile textures; {box, far: [{tex, wrap, fault}]}, fault a test's (carryTiles'
-  // uTilesFault, 0 none). Null until both passes link, or where floats cannot be drawn into: the seam then draws its whole
-  // grids. Each pass renders with TILE_PARK active, so its target is bound on no unit it samples
+  // close round), in landCopies[i]'s tile textures; {box, far: [{tex, wrap, fault, n, list}]}: n the tiles a side, list
+  // the live tiles' list (seamTileLists), its texture kept with the tiles', fault a test's (carryTiles' uTilesFault, 0
+  // none). Null until both passes link, or where floats cannot be drawn into: the seam then draws its whole grids. Each
+  // pass renders with TILE_PARK active, so its target is bound on no unit it samples
   function seamTiles(pr, i, fault) {
     const PT = program('landSeamTiles'), PN = program('landSeamNear');
     if (!PT || !PN || !rtOK) return null;
     const tex = landCopies[i] || (landCopies[i] = { box: {}, pp: [] }), store = tex.tiles || (tex.tiles = { box: [floatTex(), floatTex()], far: [] });
-    const one = (o, wrap, [marks, t]) => {
+    const one = (o, wrap, ts) => {
+      const [marks, t] = ts;
       const n = Math.ceil((o.N - 1) / SEAM_TILE);
       use(PT);
       u1i(PT, 'uN', o.N); u1i(PT, 'uTilesWrap', wrap ? 1 : 0);
@@ -89,9 +91,60 @@
       runFrag(t, n, n);
       gl.activeTexture(gl.TEXTURE0 + SAMPLER_UNITS.uSeamTiles); gl.bindTexture(gl.TEXTURE_2D, null);
       gl.activeTexture(gl.TEXTURE0 + TILE_PARK);
-      return { tex: t, wrap, fault };
+      return { tex: t, wrap, fault, n, list: ts.list || (ts.list = { tex: gl.createTexture(), n: 0 }) };
     };
     return { box: one(pr.o, false, store.box), far: pr.far.map((q, k) => one(q.o, true, store.far[k] || (store.far[k] = [floatTex(), floatTex()]))) };
+  }
+  // the live tiles of a frame's seams (#3346): every grid of every seam's tiles (seamTiles' {box, far}, in tiles, each
+  // {tex, wrap, fault, n, list}) packed into one float texture, a grid a band of rows, by blits, and read back once, the frame's
+  // one read; each grid's marked tiles (r) then listed on an RG32I texture, one row of a texel a tile (its list: {tex, n})
+  // for the seam's instanced draw (carryTiles' uTileInst). A grid with no marked tile lists none (n 0): the seam draws
+  // nothing there
+  const tilePack = { tex: null, fb: null, rb: null, w: 0, h: 0 };
+  function seamTileLists(tiles) {
+    const grids = [];
+    for (const t of tiles) if (t) { grids.push(t.box); for (const f of t.far) grids.push(f); }
+    if (!grids.length) return;
+    const sz = (g) => g.n || 0;
+    const W = Math.max(...grids.map(sz)), H = grids.reduce((a, g) => a + sz(g), 0);
+    if (!W || !H) return;
+    if (!tilePack.tex || tilePack.w !== W || tilePack.h !== H) {
+      if (!tilePack.tex) { tilePack.tex = floatTex(); tilePack.fb = gl.createFramebuffer(); tilePack.rb = gl.createFramebuffer(); }
+      gl.activeTexture(gl.TEXTURE0 + TILE_PARK);
+      gl.bindTexture(gl.TEXTURE_2D, tilePack.tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, W, H, 0, gl.RGBA, gl.FLOAT, null);
+      Object.assign(tilePack, { w: W, h: H });
+    }
+    const drawFb = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING), readFb = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, tilePack.fb);
+    gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tilePack.tex, 0);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, tilePack.rb);
+    let y = 0;
+    for (const g of grids) {
+      gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, g.tex, 0);
+      gl.blitFramebuffer(0, 0, g.n, g.n, 0, y, g.n, y + g.n, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      y += g.n;
+    }
+    gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, tilePack.fb);
+    const px = new Float32Array(W * H * 4);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.FLOAT, px);
+    gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, drawFb); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, readFb);
+    y = 0;
+    for (const g of grids) {
+      const marked = [];
+      for (let ty = 0; ty < g.n; ty++) for (let tx = 0; tx < g.n; tx++) if (px[4 * ((y + ty) * W + tx)] > 0.5) marked.push(tx, ty);
+      y += g.n;
+      const list = g.list;
+      list.n = marked.length / 2;
+      if (list.n) {
+        gl.activeTexture(gl.TEXTURE0 + TILE_PARK);
+        gl.bindTexture(gl.TEXTURE_2D, list.tex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG32I, list.n, 1, 0, gl.RG_INTEGER, gl.INT, new Int32Array(marked));
+      }
+    }
   }
   // a program's tile uniforms (carryTiles) for the tiles t ({tex, wrap, fault}, seamTiles) on SAMPLER_UNITS.uSeamTiles, or none (null);
   // the active unit stays as it was, as a pass that follows binds its target there
