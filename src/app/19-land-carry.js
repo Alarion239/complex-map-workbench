@@ -43,8 +43,9 @@
   // plane from s to b (svLandEnd's, and the glide's own at each t), stays under F32_STAGE_MAX; and, outward, at
   // LAND_REACH_MAX, inward at the patch's float32 floor, and LAND_REACH_MIN, whose square is still a float32 above its
   // least normal value. A step's own powers show in the next plane's values; a custom formula's inner terms (z⁴ in
-  // z⁴/(z³ + 1), whose value is near z) do not, so each one's terms at its input are read too (svLandInner): the GPU forms
-  // them, and past float32 a renderer may make NaN of one or a finite place far off. Past the reach the plane stays bare.
+  // z⁴/(z³ + 1), whose value is near z) do not, nor do a polynomial's or rational step's Horner sums, so they are read
+  // too, at each step's input (svLandInner): the GPU forms them, and past float32 a renderer may make NaN of one or a
+  // finite place far off. Past the reach the plane stays bare.
   // Each answer is kept per key (the chain, the map but its t, win, the circle and the bound) in memo: the far rings' in
   // svLandReachMemo, the patches' in svLandPatchMemo (a patch's point is a pole that a glide's map may move each frame, so
   // its keys come and go): one far ring search a glide
@@ -58,17 +59,61 @@
   // the float32 floor of a patch about the point b: 32 float32 spacings at its larger coordinate (CARRY_ZIN places a ring's
   // points in float32, and a narrower ring rounds onto a few points about it, out of their order round it); at 0, none
   const svLandF32 = (b) => 32 * 2 ** (Math.floor(Math.log2(Math.fround(Math.max(Math.abs(b.re), Math.abs(b.im))))) - 23);
-  // svLandInner(end) -> [z ↦ the largest modulus a custom formula step on the way forms]: one for each custom step k in
-  // (end.a, end.b], its terms (Expr.compile's track) at its input, the map from plane end.a to plane k − 1 at rest
-  function svLandInner(end) {
+  // svLandRatBound(bk) -> r ↦ |c| (r + R)^d for a step drawn by a rational zoom path (bk.nat.kind 'ratzoom', its natData's
+  // P and Q, highest degree first), else null: the Möbius, Joukowski and power paths form nothing past their values
+  function svLandRatBound(bk) {
+    const nd = bk.nat && bk.nat.kind === 'ratzoom' ? bk.natData : null;
+    if (!nd || !Array.isArray(nd.P) || !Array.isArray(nd.Q)) return null;
+    const PQ = [nd.P, nd.Q].filter((P) => P.length && CX.abs(P[0]) > 0), d = Math.max(nd.P.length, nd.Q.length) - 1;
+    if (!(d > 0) || !PQ.length) return null;
+    const R = 1 + Math.max(0, ...PQ.flatMap((P) => P.slice(1).map((c) => CX.abs(c) / CX.abs(P[0]))));
+    const c = Math.max(...PQ.map((P) => CX.abs(P[0])));
+    return (r) => c * (r + R) ** d;
+  }
+  // svLandHorner(b) -> (x, track) ↦ the sums a polynomial or rational step's GLSL forms at its input x (glsl.js: Horner,
+  // p = p z + c, for the numerator and the denominator), each to track; null for any other step
+  function svLandHorner(b) {
+    const id = b && b.def && b.def.id, v = b && b.vals;
+    const lists = !v ? null : id === 'poly' ? [v.co] : id === 'rational' ? [v.p, v.q] : null;
+    if (!lists || !lists.every(Array.isArray)) return null;
+    return (x, track) => {
+      for (const co of lists) { let p = C(0, 0); for (const c of CX.polyTrim(co)) { p = CX.add(CX.mul(p, x), c); track(p); } }
+    };
+  }
+  // svLandInner(end, m) -> [z ↦ the largest modulus a step on the way forms past its value]: one for each step k in
+  // (end.a, end.b] that forms such terms, at its input on map m: a span's (mode 3) at its t where step k lies inside it
+  // (the steps before k mid-homotopy, as its own planes are read), else the map from plane end.a to plane k − 1 at rest,
+  // which a glide's input to its step is (mode 1: the planes before it stay at rest). Such terms are a polynomial or
+  // rational step's Horner sums (svLandHorner: |P(x)| where its value is P(x)/Q(x)); a custom formula's own terms
+  // (Expr.compile's track), and, where it is recognized as a chain of catalog steps (b.rec, which the GPU draws), each
+  // piece's in turn; and where a rational step or formula moves (the glide's step, or inside the span), its path's
+  // (natpaths' ratPath: products of its zeros' and poles' factors, up to |c| (|x| + R)^d: d its larger degree, c its
+  // larger leading coefficient, R the roots' bound 1 + max |cᵢ/c|, Cauchy; svLandRatBound)
+  function svLandInner(end, m) {
     const out = [];
     for (let k = end.a + 1; k <= end.b; k++) {
       const st = S.steps[k - 1], bk = built[k - 1];
-      if (!st || st.type !== 'custom' || !bk || !bk.ast) continue;
+      if (!st || !bk) continue;
       let mx = 0;
-      const T = Expr.compile(bk.ast, { theta: svCut(st) * Math.PI / 180, track: (v) => { const m = CX.abs(v); if (m > mx) mx = m; } });
-      const G = k - 1 > end.a ? cpuMap({ mode: 0, a: end.a, b: k - 1 }) : null;
-      out.push((z) => { mx = 0; try { const u = G ? G(z) : z; if (u && CX.isFin(u)) T(u); } catch (e) { /* (a point the step cannot be read at) */ } return mx; });
+      const track = (v) => { const r = CX.abs(v); if (r > mx) mx = r; };
+      const custom = st.type === 'custom' && bk.ast ? Expr.compile(bk.ast, { theta: svCut(st) * Math.PI / 180, track }) : null;
+      const pieces = (bk.rec ? bk.rec.built : [bk]).map((b) => ({ f: b.f, H: svLandHorner(b) }));
+      const inSpan = m.mode === 3 && k - 1 > m.a, moving = (m.mode === 1 && m.hi === k) || (m.mode === 3 && k > m.a && k <= m.b);
+      const rat = moving ? svLandRatBound(bk) : null;
+      if (!custom && !rat && !pieces.some((q) => q.H)) continue;
+      const G = inSpan ? cpuMap(Object.assign({}, m, { b: k - 1 })) : k - 1 > end.a ? cpuMap({ mode: 0, a: end.a, b: k - 1 }) : null;
+      out.push((z) => {
+        mx = 0;
+        try {
+          const x = G ? G(z) : z;
+          if (!x || !CX.isFin(x)) return 0;
+          if (custom) custom(x);
+          if (rat) track(C(rat(CX.abs(x)), 0));
+          let u = x;
+          for (const q of pieces) { if (!u || !CX.isFin(u)) break; if (q.H) q.H(u, track); u = q.f(u); }
+        } catch (e) { /* (a point the step cannot be read at) */ }
+        return mx;
+      });
     }
     return out;
   }
@@ -92,10 +137,10 @@
     // (each map read, F, with the values on the way that depend on its t, own: a span's planes inside it; and the planes at
     // rest on the way, the same for every t: a glide's before its last step, a span's before it)
     const maps = map.mode === 0 ? [map] : LAND_REACH_TS.map((t) => Object.assign({}, map, { t }));
-    const reads = maps.map((m) => ({ F: cpuMap(m), own: m.mode === 3 ? Array.from({ length: Math.max(0, m.b - m.a - 1) }, (_, k) => cpuMap(Object.assign({}, m, { b: m.a + 1 + k }))) : [] })).filter((q) => q.F);
+    const ownOf = (m) => (m.mode === 3 ? Array.from({ length: Math.max(0, m.b - m.a - 1) }, (_, k) => cpuMap(Object.assign({}, m, { b: m.a + 1 + k }))) : []);
+    const reads = maps.map((m) => ({ F: cpuMap(m), own: ownOf(m), inner: svLandInner(end, m) })).filter((q) => q.F);
     const rest = map.mode === 1 ? map.hi - 1 : map.mode === 3 ? map.a : end.b - 1, stages = [];
     for (let j = end.a + 1; j <= rest; j++) stages.push(cpuMap({ mode: 0, a: end.a, b: j }));
-    const inner = svLandInner(end);
     const size = Math.max(win.x1 - win.x0, win.y1 - win.y0), safe = (z) => CX.isFin(z) && CX.abs(z) <= F32_STAGE_MAX;
     const at = (f, z) => { try { return f(z); } catch (e) { return null; } };
     const out = bound > r, next = (rr) => (out ? Math.min(bound, rr * LAND_REACH_GROW) : Math.max(bound, rr / LAND_REACH_GROW));
@@ -106,15 +151,15 @@
         const zs = [];
         for (let k = 0; k < n; k++) {
           const th = (2 * Math.PI * (k + 0.5)) / n, z = C(c.re + rr * Math.cos(th), c.im + rr * Math.sin(th));
-          if (!safe(z) || stages.some((G) => big(at(G, z))) || inner.some((I) => I(z) > F32_STAGE_MAX)) return 'over';
+          if (!safe(z) || stages.some((G) => big(at(G, z)))) return 'over';
           zs.push(z);
         }
         let wide = false;
-        for (const { F, own } of reads) {
+        for (const { F, own, inner } of reads) {
           let inWin = false, prev = null, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
           for (const z of zs) {
             const w = at(F, z);
-            if (big(w) || own.some((G) => big(at(G, z)))) return 'over';
+            if (big(w) || own.some((G) => big(at(G, z))) || inner.some((I) => I(z) > F32_STAGE_MAX)) return 'over';
             if (!w || !CX.isFin(w)) continue;
             if (w.re >= win.x0 && w.re <= win.x1 && w.im >= win.y0 && w.im <= win.y1) inWin = true;
             if (prev && CX.abs(CX.sub(w, prev)) > size) wide = true;

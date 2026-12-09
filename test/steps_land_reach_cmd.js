@@ -22,6 +22,16 @@
 //   lies in the box is within a device px of it on the screen (__cmwLandPlacePx); those the GPU left out (not finite) are
 //   recorded (gaps), as are the pole patches' (about a zero of the span's homotopy at its t, whose place float32's t moves) and
 //   the arrival's pixels off plane 2. (A span's frame at u = 1/2 is drawn without a carried Landscape here: recorded.)
+// - E, z^{-3} + z + 10⁻³⁰ z̄ then log, coloured from plane z (the carry from plane z, the formula at rest on the way), the
+//   step glide 1 → 2 at s ZOOM: the GPU forms a negative power as (1/z)^3, never z³, so the formula's terms do not cap
+//   the outer ring's reach where z grows: past NEG_R (the window's Re ±23 is |z| up to 1e10), and every far ring's place
+//   the GPU drew is within a device px of the CPU's. (The term in z̄ keeps the formula from being read as a rational map,
+//   which the GPU would draw by its numerator's Horner sums, z⁴: G.)
+// - G, z^{-3} + z then log, the span 0 → 2 from plane z at s ZOOM: a rational map (z⁴ + 1)/z³, whose Horner sums and
+//   moving path form z⁴; at the arrival every far ring's place the GPU drew is within a device px of the CPU's.
+// - F, 1/z + 10⁻³⁰ z̄ (a straight-line homotopy, (1 − t) z + t/z) then z⁴/(z³ + 1), the span 0 → 2 from plane z at s
+//   ZOOM: mid-span the second step's input is about (1 − t) z, so its z⁴ caps the outer ring's reach under F_R, where at
+//   rest (1/z) it would not; its arrival's places are recorded.
 // - C, √ then 1/z at s ZOOM: the reciprocal brings the far plane back to 0, in the window, so the outer ring grows to its
 //   bound (past GROWN_R, its cells a step of ln(R₁/R)/95 in ln r); a circle of radius r goes to one of 1/r and a ray to a
 //   ray, so its cells draw no facet: at u = 1/2 and at the arrival, the outer ring's kept triangles are each within
@@ -39,10 +49,12 @@ const ZOOM = 18.75;                   // px per unit: ×¼ of the scene's 75
 const SHEETS = 3;                     // the log's sheets each side of the principal one plane 2's window shows at ZOOM (|Im w₂| ≤ 19 < 7π)
 const BOUND_R = 1e10;                 // B: the outer ring's reach stops below this (|z|² of the next plane past 1e18 at 1e9)
 const GROWN_R = 1e15;                 // C: the outer ring has grown past this
+const NEG_R = 1e8;                    // E: z^{-3} + z then log: the outer ring's reach is past this (the window's Re ±23 is |z| to 1e10)
+const F_R = 1e9;                      // F: the outer ring's reach stays under this (z⁴ of (1 − t) z passes 1e18 at |z| about 4e4)
 const CHORD_PX = 1;                   // C: the outer ring's kept triangles within this of the exact surface (css px)
 const READY = 'typeof __cmwSteps === "function" && !!window.GLR';
 const step = (type, params) => ({ type, params: params || {}, on: true });
-const ROOT = step('root', { n: 2, cut: 180 }), LOG = step('log', { cut: 180, k: 0 }), SQ = step('pown', { n: 2 }), RECIP = step('recip'), QUART = step('custom', { expr: '\\frac{z^4}{z^3+1}', cut: 180 });
+const ROOT = step('root', { n: 2, cut: 180 }), LOG = step('log', { cut: 180, k: 0 }), SQ = step('pown', { n: 2 }), RECIP = step('recip'), QUART = step('custom', { expr: '\\frac{z^4}{z^3+1}', cut: 180 }), NEGP = step('custom', { expr: 'z^{-3}+z', cut: 180 }), NEGX = step('custom', { expr: 'z^{-3}+z+10^{-30}\\overline{z}', cut: 180 }), LINF = step('custom', { expr: '\\frac{1}{z}+10^{-30}\\overline{z}', cut: 180 });
 await view(1440, 900, false, false);
 const carried = async () => JSON.parse(await ev('JSON.stringify((({ u, s, copies, far, polar }) => ({ u, s, copies, far, polar }))(__cmwLandCarry() || {}))'));
 // the pixels of the kept frame tag that show surface where the kept frame ref shows none
@@ -114,6 +126,37 @@ for (const [name, steps] of [['z² then log', [SQ, LOG]], ['z⁴/(z³ + 1) then 
   r.arrival = await arrive(true, `D ${name} span`, `D ${name} p2`);
   await ev('__cmwSteps({ span: null, order: \'step\' }); 1');
   ok(`D: ${name}, the span from plane z at s ${ZOOM}, at its arrival: every far ring's place the GPU drew is within a device px of the CPU's`, r.arrival.places.pts > 0 && r.arrival.places.off === 0, r.arrival);
+}
+// E: z^{-3} + z + 10⁻³⁰ z̄ then log (not a rational map, so the GPU draws the formula itself, its z^{-3} as (1/z)^3),
+// coloured from plane z (T 0: the carry is from plane z, the formula at rest on the way), the step glide 1 → 2, at ×¼
+{
+  const r = info.E = {};
+  await open([NEGX, LOG], ZOOM, 2, 'E p2');
+  await ev('__cmwSteps({ T: 0 }); 1');
+  await settled({ max: 60000 });
+  ok('E p2: plane 2 coloured from plane z is still', await grab('E p2'), null);
+  r.arrival = await arrive(false, 'E step', 'E p2');
+  ok(`E: z^{-3} + z + 10⁻³⁰ z̄ then log from plane z, the step glide at s ${ZOOM}: the outer ring's reach is past ${NEG_R} (the formula's 1/z, which the GPU forms, does not cap it)`, r.arrival.s === 0 && r.arrival.reach > NEG_R, r.arrival);
+  ok('E: at its arrival, every far ring\'s place the GPU drew is within a device px of the CPU\'s', r.arrival.places.pts > 0 && r.arrival.places.off === 0, r.arrival.places);
+}
+// G: z^{-3} + z then log, the span from plane z, at ×¼: a rational map, (z⁴ + 1)/z³, which the GPU draws as one (its
+// Horner sums form z⁴) and, as it moves, by its path
+{
+  const r = info.G = {};
+  await open([NEGP, LOG], ZOOM, 2, 'G p2');
+  r.arrival = await arrive(true, 'G span', 'G p2');
+  await ev('__cmwSteps({ span: null, order: \'step\' }); 1');
+  ok(`G: z^{-3} + z then log, the span from plane z at s ${ZOOM}, at its arrival: every far ring's place the GPU drew is within a device px of the CPU's`, r.arrival.places.pts > 0 && r.arrival.places.off === 0, r.arrival.places);
+}
+// F: a straight-line step (1/z + 10⁻³⁰ z̄) then z⁴/(z³ + 1), the span from plane z, at ×¼
+{
+  const r = info.F = {};
+  await open([LINF, QUART], ZOOM, 2, 'F p2');
+  r.arrival = await arrive(true, 'F span', 'F p2');
+  await ev('__cmwSteps({ span: null, order: \'step\' }); 1');
+  ok(`F: 1/z + 10⁻³⁰ z̄ then z⁴/(z³ + 1), the span from plane z at s ${ZOOM}: the outer ring's reach stays under ${F_R} (z⁴ of the first step's value mid-span, about (1 − t) z)`, r.arrival.s === 0 && r.arrival.reach < F_R, r.arrival);
+  // (its places at the arrival are recorded: there its first step is (1 − t) z + t/z, and float32's t moves (1 − t) z
+  // by a few thousandths of a unit at the ring's radius, as the pole patches' places in D)
 }
 // C: √ then 1/z
 {
