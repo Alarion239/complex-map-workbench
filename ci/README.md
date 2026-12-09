@@ -463,15 +463,19 @@ lint and layout ratchets do: it may not grow beyond `ci/glide_baseline.json`, an
   `gamma` and `zeta`), with the glide's clock fixed (`__cmwSteps({ clock: 50 })`: the same frames at
   the same places on any machine), render-ahead held live, the colour layer at full resolution and the background jobs
   held during the measured glides. `tools/glide_kit.js`'s `WORK` counts each frame on the move: WebGL draws, vertices,
-  the pixels the draws' viewports cover, draws that cover the whole drawing buffer, uniform calls, `getParameter` reads
-  that go to the GPU process (`gp`: a synchronous wait each; the names Chrome answers in the page, `PAGE_SIDE_PARAMS`,
-  and the timer poll's `GPU_DISJOINT_EXT`, read as often as timing results arrive, are not counted), and per GPU-layer pass (`GLR.*`) its calls and the draws inside it.
+  the pixels the draws' viewports cover, draws that cover the whole drawing buffer, uniform calls, the synchronous calls
+  to the GPU process (`getParameter` reads, `gp`: the names Chrome answers in the page, `PAGE_SIDE_PARAMS`, and the
+  timer poll's `GPU_DISJOINT_EXT`, read as often as timing results arrive, are not counted; `getError` calls, `err`;
+  `checkFramebufferStatus` calls, `fbs`), and per GPU-layer pass (`GLR.*`) its calls and the draws inside it.
+  `isEnabled` is answered in the page for every cap, so it is counted by `tools/glide_perf.js`, not gated. Which names
+  and caps are page-side was measured on Chrome 153 (#3301, #3323): when the CI Chrome's major version changes, measure
+  them again (the timing tables are in those PRs).
 - **What fails:** any rise above the renderer's entry, with no tolerance: the frames per run (either way), the median
-  and mean draws, the full-buffer draws, vertices, pixels, uniforms, GPU-process reads (an entry without `gp` is 0), and
-  each drawing pass's calls and draws. While
-  the clock is fixed, the scratch evaluations' sweep is held (#2799), so these counts repeat exactly from run to run;
-  the means are kept to 4 decimals, so one count more in a glide shows. A pass the entry lacks is a rise from 0, and a
-  pass that makes no draw (a CPU step) is reported, not gated. A renderer with no entry fails, and so does one whose name could not be read.
+  and mean draws, the full-buffer draws, vertices, pixels, uniforms, the GPU-process calls (an entry without `gp`, `err`
+  or `fbs` has 0), and each drawing pass's calls and draws. While the clock is fixed, the scratch evaluations' sweep
+  is held (#2799), so these counts repeat exactly from run to run; the means are kept to 4 decimals, so one count more
+  in a glide shows. A pass the entry lacks is a rise from 0, and a pass that makes no draw (a CPU step) is reported,
+  not gated. A renderer with no entry fails, and so does one whose name could not be read.
 - **Where it runs:** in the gate on this machine (`ci/gate.js`, step `glide`), on the build, wherever lavapipe is
   installed, and so in a wave's gate. No job on GitHub runs it: tests run on our own machines (#2379).
 - **Run it** with the layout shards' lavapipe environment (Layout invariants, above), after `python3 build.py`:
