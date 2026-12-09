@@ -4,13 +4,13 @@
 // (#3378). SCENES, each All at once, whose glide the carried meshes draw, frozen at x = X in the Phase style (a point's
 // colour its argument's alone), bare (the colour layer alone: SV.bare), at its zooms:
 // - [z^5 + z, Cayley] at x1/4, x1 and x4: at x1 the front sheet's top edge cells meet the ring by z = 3.42i, where the
-//   map sends a sliver of points 0.02 inside the edge past the cells' chords, and a sheet about 1000 key steps behind
-//   showed through (38 px of crack);
-// - Gamma at x1 and x4, which cracked the same way (37 and 84 px); at x1/4 a wedge's tip at the pane's centre, where two
-//   sheets' edges meet, narrows to a pixel, which the crack test would take for one;
+//   map sends a sliver of points 0.02 inside the edge past the cells' chords: without the overlap a sheet about 1000
+//   key steps behind shows through there (38 px of crack);
+// - Gamma at x1 and x4, which without the overlap cracks the same way (37 and 84 px); at x1/4 a wedge's tip at the
+//   pane's centre, where two sheets' edges meet, narrows to a pixel, which the crack test would take for one;
 // - [z^5 - 668.2 z, Cayley] at x1, whose critical points 3.4 (1, i, -1, -i) lie on the points where the inscribed
 //   circle touches clipWin's edge.
-// - control: the glide's frame is the carried meshes' (path mesh), at x X, with the ring drawn;
+// - control: the glide's frame is the carried meshes' (path mesh), at x X;
 // - no crack: no run of CRACK_RUN or more pixels (touching, diagonally too) each of which stands apart from both its
 //   neighbours CRACK_REACH px away on a row or a column (by more than LEVELS in some channel) while those two are alike
 //   (within MATCH): a colour's edge has its two sides apart, a crack a pixel or two wide has the same colour on both
@@ -23,6 +23,8 @@ const X = 0.5014, CLK = 8, SLOW = 0.5, LEVELS = 60, MATCH = 12, CRACK_REACH = 2,
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
+// (two animation frames: the frame after the freeze has been asked for, so drawn is not the one before it)
+const rAF2 = 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))';
 await view(1200, 800, false, false);
 const SCENES = [
   ['z^5 + z, Cayley', [P5, CAYLEY], [0.25, 1, 4]],
@@ -45,7 +47,7 @@ for (const [name, steps, zooms] of SCENES) for (const zoom of zooms) {
       requestAnimationFrame(tick); };
     __cmwSteps({ clock: ${CLK} }); __cmwSteps({ go: __cmwSteps().planes.length - 1 }); requestAnimationFrame(tick); return 1; })()`);
   await settled({ max: 180000, until: 'window.__ring.done', only: true });
-  await sleep(300); await settled({ max: 180000, until: drawn });
+  await ev(rAF2); await settled({ max: 180000, until: drawn });
   const at = `${name}, x${zoom}`, r = info[at] = await ev(`(() => {
     const q = __cmwSteps(), g = q.glide, c = document.getElementById('canvasL'), W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data;
     const px = (x, y) => 4 * (y * W + x), dist = (i, j) => Math.max(Math.abs(d[i] - d[j]), Math.abs(d[i + 1] - d[j + 1]), Math.abs(d[i + 2] - d[j + 2]));

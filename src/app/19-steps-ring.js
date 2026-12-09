@@ -2,8 +2,8 @@
   // Everywhere, the points the view needs from past the whole plane's mesh (it covers clipWin, about the camera's
   // window): where the map pulls far points into the view (the edge of clipWin lands in it), a coarse annulus about
   // clipWin's centre, from its inscribed circle less SV_RING_IN of the whole plane's cells (svAllCell) out to m times its
-  // half-diagonal: the least m of SV_RING_M whose circle
-  // the map sends past the view (a tenth wider), the largest when none does, the least when the map cannot be sampled.
+  // half-diagonal: the least m of SV_RING_M whose circle the map sends past the view (a tenth wider), the largest when
+  // none does, the least when the map cannot be sampled.
   // Its cells are coarser than the whole plane's (SV_RING_BASE a side over its box): the map is near the camera's
   // window's own there, and the cells beside a pole, where it is not, are the whole plane's. Where those do not hold the
   // view's points (a circle a whole-plane cell across about the singular point c of plane b's key nearest the window
@@ -12,8 +12,8 @@
   // the view and in to the least R 2^-k (without c, clipWin's inscribed circle less SV_RING_IN cells). Drawn in the same
   // depth under the same key, where it overlaps the whole plane's mesh (its corners, and a band SV_RING_IN cells deep
   // along clipWin's edge, where the inscribed circle would only touch it) it holds the same points in the same colour:
-  // the map bends the chords of the mesh's edge cells, and a ring from the inscribed circle itself left the points
-  // between those chords and the edge's image to no mesh where the circle touches the edge (#3378). m is the glide's
+  // the map bends the chords of the mesh's edge cells, and a ring from the inscribed circle itself would leave the
+  // points between those chords and the edge's image to no mesh where the circle touches the edge (#3378). m is the glide's
   // at its nearest twentieth (svRingSize), kept while the planes, the window, the view and that twentieth stay
   // (svRingSizes): made ahead in idle moments for the glides into and out of the plane the thread is at (svRingAhead),
   // else in the frame. A number: the ring's size; null: none needed; {polar: true, c, k1, k2, ring}: the polar annulus
