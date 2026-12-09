@@ -1186,11 +1186,11 @@
           info.copyDepth = faint ? 'none' : Pz ? 'landCarryZ' : 'landCarry';
           info.copyFaint = faint;
           fadeCopies = () => {
-            if (!faint) for (const [cp, i] of fading) drawCopy(cp, i, 'depth', kz);
+            if (!faint || dbg.faintKeepDepth) for (const [cp, i] of fading) drawCopy(cp, i, 'depth', kz, faint && !!dbg.faintHalfDepth);
             gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
             gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
             gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-            for (const [cp, i] of fading) drawCopy(cp, i, 'colour', kit, faint);
+            for (const [cp, i] of fading) drawCopy(cp, i, 'colour', kit, faint && !dbg.faintFullGrid);
             gl.disable(gl.BLEND); gl.depthMask(true); gl.disable(gl.STENCIL_TEST);
           };
         }
