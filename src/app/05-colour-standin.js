@@ -167,7 +167,10 @@
   // as j.need)
   const standInNeed = (j, spent, left) => (j.need = spent + left * spent / j.n);
   // one slice of job j, begun at t0: the next level's nodes until standInDue ends it; -> why the job stops, or null to go
-  // on. A level done is drawn from the next frame on
+  // on. A level done is drawn from the next frame on. The budget (STANDIN_BUDGET) applies once the first, coarsest level
+  // is done (j.grid): the time per evaluation is measured in wall-clock time, so on a slow or loaded machine the first
+  // evaluations project the whole work over the budget, and a job that gave up before its first level left the pane with
+  // no stand-in at all, though that level (cell 64 px, about 1/256 of the finest level's nodes) costs little
   function standInSlice(j, t0) {
     let te = t0;
     for (;;) {
@@ -181,7 +184,7 @@
         L.w[2 * k] = z.re; L.w[2 * k + 1] = z.im;
         if (j.H) { const m = j.F(p); L.q[2 * k] = m.re; L.q[2 * k + 1] = m.im; }
         j.n++;
-        const t = performance.now(), due = standInDue(j, t0, t - te, t, standInLeft(L, L.k));
+        const t = performance.now(), due = standInDue(j, t0, t - te, t, standInLeft(L, L.k), j.grid ? STANDIN_BUDGET : Infinity);
         te = t;
         if (due !== undefined) return due;
       }
