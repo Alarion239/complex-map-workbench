@@ -1,16 +1,17 @@
 // The sheet order's tie band at a key crossing and at a symmetric tie (Inverse.ORDER_D, the pass's IX_ORDER_D).
-// - the crossing: step 3's glide of Joukowski, then the Cayley map, then z^5 - 2z + 1, step at a time, parked at
-//   PARK_X, Everywhere, on the plane, colour from z, alpha 1. About the real axis two sheets' keys cross, and their
+// - the crossing: step 3's glide of Joukowski, then the Cayley map, then z^5 - 2z + 1, step at a time, parked in CASES,
+//   Everywhere, on the plane, colour from z, alpha 1. About the real axis two sheets' keys cross, and their
 //   roots mirror each other in Im z (z and its conjugate's partner): across the strip where the keys differ by less
 //   than the band the tie rule (the larger Im z) overrides the key, so a wide band swaps the rows next to the axis.
 //   Each column left of the pane's centre whose colours 7 rows above and below the axis stand apart (by AXIS_SEP) is read
 //   over the 11 rows about it: a row on the wrong side's colour (before the column's first crossing, or after it), and
-//   every crossing past the first, counts. At scales 180 and 360 none count. At scale 90 the key difference's gradient
-//   across the axis falls under twice the band a pixel over Re w -5.7 to -5.2, so the rows on either side of the axis
-//   (its mirror images, Im w = +-0.5 px) lie within the band and swap: at most SWAP_SHARE of the columns, a row each
-//   side, and in each column read (its first EX_COLS) the float64 order (Inverse.order of the roots the glide's H gives
-//   the two rows' points, sides told by the front root nearest to that of the rows 4 above and 3 below) puts the same
-//   side in front as the frame.
+//   every crossing past the first, counts. At u 0.778 and scales 180 and 360 none count. Where the key difference's
+//   gradient across the axis falls under twice the band a pixel (at u 0.778 and scale 90 over Re w -5.7 to -5.2; at u 0.8
+//   wider, and at scale 90 under the band a pixel in places), the rows next to the axis lie within the band and swap,
+//   as the float64 order swaps them: in EX_COLS of the swapped columns, spread over them, the float64 order
+//   (Inverse.order of the roots the glide's H gives each row's point, sides told by the front root nearest to that of
+//   the rows 7 above and 7 below, the frame's own) puts the same side in front as the frame in all 11 rows. At u 0.778
+//   and scale 90, besides, at most SWAP_SHARE of the columns swap, a row each side.
 // - the symmetric ties: z^2 and z^3 about 0 at rest on plane 1, colour from z (carry_kit's openSteps): the sheets' keys
 //   are equal, so the tie rule decides the front at every pixel. The frame is smooth (carry_kit's rough(): at most
 //   SMOOTH_MAX of its points rough) and has at most SPECKS_MAX specks (carry_kit's specks()).
@@ -19,10 +20,11 @@ const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/local
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const { DRAWN, openSteps, toPlane, rough, specks } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
-const PARK_X = 2.778;              // the glide's place: u 0.778 of step 3
-const SCALES = [90, 180, 360];     // the view's scales (px a unit) of the crossing's rows
-const SWAP_SHARE = 0.15;           // at scale 90, the share of the columns read whose rows next to the axis swap
-const EX_COLS = 4;                 // the swapped columns compared with the float64 order
+// the crossing's frames: the glide's place (u of step 3), the view's scale (px a unit), and the rows' test: none swapped,
+// or swaps as float64's (with at most SWAP_SHARE of the columns, a row each side, for 'share')
+const CASES = [[2.778, 90, 'share'], [2.778, 180, 'none'], [2.778, 360, 'none'], [2.8, 90, 'f64'], [2.8, 180, 'f64']];
+const SWAP_SHARE = 0.15;
+const EX_COLS = 8;                 // the swapped columns compared with the float64 order
 const AXIS_SEP = 60;               // the least largest channel difference of a column's two sides
 const MIN_COLS = 100;              // the columns each scale must read
 const SMOOTH_MAX = 0.1, SPECKS_MAX = 4;
@@ -32,7 +34,7 @@ await view(1200, 800, false, false);
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, -2, 1' }, on: true };
 const steps = [{ type: 'joukowski', params: {}, on: true }, CAYLEY, P5];
-await loadView('steps', 'tieaxis' + Date.now(), { alpha: 1, shapes: [], steps, srcView: { cx: 0, cy: 0, s: SCALES[0] } }, { lang: 'en' });
+await loadView('steps', 'tieaxis' + Date.now(), { alpha: 1, shapes: [], steps, srcView: { cx: 0, cy: 0, s: CASES[0][1] } }, { lang: 'en' });
 await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
 await adopted();
 await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), 1`);
@@ -52,24 +54,28 @@ const count = () => ev(`(() => {
     const first = s.indexOf('B'), flips = (s.match(/AB|BA/g) || []).length;
     let w = 0; for (let j = 0; j < s.length; j++) if ((j < first && s[j] !== 'A') || (j >= first && s[j] !== 'B')) w++;
     w += Math.max(0, flips - 1);
-    if (w && ex.length < ${EX_COLS}) ex.push({ x, s });
+    if (w) ex.push({ x, s });
     wrong += w;
   }
-  return { y0, cols, wrong, ex };
+  const step = Math.max(1, Math.ceil(ex.length / ${EX_COLS}));
+  return { y0, cols, wrong, swapped: ex.length, ex: ex.filter((e, i) => i % step === 0) };
 })()`);
 info.crossing = {};
-for (const s of SCALES) {
+for (const [x, s, test] of CASES) {
+  const at = `u ${(x - 2).toFixed(3)}, scale ${s}`;
   await ev(`__cmwSet('srcView', { cx: 0, cy: 0, s: ${s} }), 1`); await settled({});
-  await ev(`__cmwSteps({ span: null, order: 'step', park: ${PARK_X} }), 1`);
+  await ev(`__cmwSteps({ span: null, order: 'step', park: ${x} }), 1`);
   await settled({ max: GLIDE_WAIT, until: DRAWN });
-  const r = info.crossing[s] = await count();
-  ok(`scale ${s}: the columns about the axis are read (at least ${MIN_COLS})`, r.cols >= MIN_COLS, r);
-  if (s !== 90) {
-    ok(`scale ${s}: no row about the axis is on the other side's sheet (the tie rule does not override the key at the crossing)`, r.wrong === 0, r);
+  const r = info.crossing[at] = await count();
+  ok(`${at}: the columns about the axis are read (at least ${MIN_COLS})`, r.cols >= MIN_COLS, r);
+  if (test === 'none') {
+    ok(`${at}: no row about the axis is on the other side's sheet (the tie rule does not override the key at the crossing)`, r.wrong === 0, r);
     continue;
   }
-  const rowEach = r.ex.every((e) => /^A+BAB+$/.test(e.s));
-  ok(`scale 90: at most ${SWAP_SHARE * 100} % of the columns swap, a row each side of the axis`, r.wrong <= 2 * SWAP_SHARE * r.cols && rowEach, r);
+  if (test === 'share') {
+    const rowEach = r.ex.every((e) => /^A+BAB+$/.test(e.s));
+    ok(`${at}: at most ${SWAP_SHARE * 100} % of the columns swap, a row each side of the axis`, r.wrong <= 2 * SWAP_SHARE * r.cols && rowEach, r);
+  }
   // (the float64 front at a pixel: the glide's H solved by Newton from a 24 x 24 grid of seeds over [-0.6, 0.6]^2, steps
   // capped at a fifth of |z| + 0.05, roots kept where H gives w back within 1e-10, ordered by Inverse.order on g.key)
   r.f64 = await ev(`((ex, y0) => {
@@ -101,12 +107,14 @@ for (const s of SCALES) {
       return Inverse.order(roots)[0].z;
     };
     return ex.map((e) => {
-      const a = front(e.x, y0 - 4), b = front(e.x, y0 + 3), side = (z) => (ab(sub(z, a)) <= ab(sub(z, b)) ? 'A' : 'B');
-      return { x: e.x, frame: e.s.slice(4, 6), f64: side(front(e.x, y0 - 1)) + side(front(e.x, y0)) };
+      const a = front(e.x, y0 - 7), b = front(e.x, y0 + 7), side = (z) => (ab(sub(z, a)) <= ab(sub(z, b)) ? 'A' : 'B');
+      let f64 = '';
+      for (let y = y0 - 5; y <= y0 + 5; y++) f64 += side(front(e.x, y));
+      return { x: e.x, frame: e.s, f64 };
     });
-  })(${JSON.stringify(r.ex)}, ${r.y0})`, 300000);
+  })(${JSON.stringify(r.ex)}, ${r.y0})`, 900000);
   const same = r.f64.length > 0 && r.f64.every((q) => q.frame === q.f64);
-  ok('scale 90: in the swapped columns the float64 order puts the same sheets in front as the frame', same, r.f64);
+  ok(`${at}: in the swapped columns the float64 order puts the same sheets in front as the frame, row by row`, same, r.f64);
 }
 info.glide = await ev('(() => { const g = __cmwSteps().glide; return g && { path: g.path, b: g.b }; })()');
 ok('the crossing\'s frames are drawn by the inverse pass', !!info.glide && info.glide.path === 'inverse', info.glide);
