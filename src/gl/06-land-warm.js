@@ -5,7 +5,8 @@
   // the frame and come back after it, and the fresh ones are freed. It is not refined (refine false: no levels pass, no
   // still wait, no redraw asked for), and the records the frame writes for the screen are put back as they were: the
   // pane's draw time and chain (landPane), the carried refinement's pending flag, the jump rule, the frame's pending and
-  // refining flags. A carried frame whose programs are not ready draws nothing (it would draw its stand-in, or plane s's
+  // refining flags. The copies' cull (landCull) then holds no pieces: the frame's were its own grids, freed, and the rest
+  // frame's flags are drawn again by the next carried frame (GLR.landCull reads none until then). A carried frame whose programs are not ready draws nothing (it would draw its stand-in, or plane s's
   // own surface into the rest grids' cache). -> drawLandscape's info, or null
   function drawLandWarm(st) {
     if (!ok || (st.carry && !carryReady(st.carry.map))) return null;
@@ -25,5 +26,6 @@
       landPP.splice(0, landPP.length, ...keep.pp); landCopies.splice(0, landCopies.length, ...keep.copies);
       carryJump = keep.jump; landPane.t = keep.t; landPane.key = keep.key; carryRfStats.pending = keep.pending;
       framePending = keep.fp; frameRefining = keep.fr;
+      Object.assign(landCull, { pieces: [], past: null });
     }
   }
