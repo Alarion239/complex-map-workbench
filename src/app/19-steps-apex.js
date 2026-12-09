@@ -23,7 +23,7 @@
   //   same, as the whole plane's copies are under a ring; a grid's own fragment is never dropped, so the sheets the
   //   grid draws are all kept wherever it alone draws
   const SV_APEX_R = 3, SV_APEX_NEAR = 0.5, SV_APEX_FIT = 0.25;
-  const SV_APEX_PX = 8, SV_APEX_CELLS = 4096, SV_APEX_RATE_N = 128, SV_APEX_RING_N = 48, SV_APEX_RINGS = 256, SV_APEX_DL_MIN = 0.005;
+  const SV_APEX_PX = 8, SV_APEX_CELLS = 4096, SV_APEX_FRAME = 4096, SV_APEX_RATE_N = 128, SV_APEX_RING_N = 48, SV_APEX_RINGS = 256, SV_APEX_DL_MIN = 0.005;
   const SV_APEX_BISECT = 24, SV_APEX_SPLIT = 2, SV_APEX_GAP = 0.5, SV_APEX_DRIFT_N = 6;
   // the apex grids among a frame's preimage grids pres: their L (svPreLp's, with apex: rA)
   const svApexOf = (pres) => (pres || []).filter((x) => x.lp && x.lp.apex).map((x) => x.lp);
@@ -122,6 +122,8 @@
     }
     const out = [];
     if (!(rA > 0)) return out;
+    // (each grid's cells: at most SV_APEX_CELLS, and the twentieth's grids SV_APEX_FRAME between them)
+    const B = Math.min(SV_APEX_CELLS, Math.floor(SV_APEX_FRAME / cs.length));
     for (const c of cs) {
       const b = { x0: c.re - rA, x1: c.re + rA, y0: c.im - rA, y1: c.im + rA };
       const lp = yield* svPreLp(b, f, v, pw, ph, [c]);
@@ -140,16 +142,16 @@
       // SV_APEX_PX long at its largest rate on the disc's edge, svApexRate, where a root's cells land widest (its rate
       // times r grows as the square root of r); its rings: from the disc's edge in to the inner radius, each a step of
       // log r that the map lands SV_APEX_PX long at that circle's largest rate, at most an octave (svApexRings), so the
-      // rings near c, whose cells land far under a pixel, are few; at most SV_APEX_CELLS cells, both steps grown alike
-      // past it. A cell SV_APEX_PX across bends its edges' images about a third of a pixel off their chords at most)
+      // rings near c, whose cells land far under a pixel, are few; at most B cells, both steps grown alike past it, and
+      // its columns fewer where the rings doubled for the seam (below) take it past B. A cell SV_APEX_PX across bends its edges' images about a third of a pixel off their chords at most)
       const R = yield* svApexRate(f, c, rA, SV_APEX_RATE_N);
       if (!(R > 0)) continue;
       let k = 1, radii = null, NT = 0;
       for (let m = 0; m < 4; m++) {
         NT = Math.max(SV_LP_MIN, Math.ceil(2 * Math.PI * v.s * R / (k * SV_APEX_PX)));
         radii = yield* svApexRings(f, c, lp.r1, rA, v.s, k * SV_APEX_PX);
-        if (NT * (radii.length - 1) <= SV_APEX_CELLS) break;
-        k *= Math.sqrt(NT * (radii.length - 1) / SV_APEX_CELLS);
+        if (NT * (radii.length - 1) <= B) break;
+        k *= Math.sqrt(NT * (radii.length - 1) / B);
       }
       const dt = (2 * Math.PI - 2 * SV_LP_EPS) / NT;
       // (the rings doubled while the wedge about the cut is SV_APEX_GAP px or more wide, at most SV_APEX_SPLIT times;
@@ -160,6 +162,10 @@
         seams = yield* svApexSeams(f, c, radii, NT, lp.seam, dt, v.s, drift);
         if (seams.gap < SV_APEX_GAP) break;
         radii = radii.flatMap((r, i) => (i ? [Math.sqrt(radii[i - 1] * r), r] : [r]));
+      }
+      if (seams.gap < SV_APEX_GAP && NT * (radii.length - 1) > B) {
+        NT = Math.max(SV_LP_MIN, Math.floor(B / (radii.length - 1)));
+        seams = yield* svApexSeams(f, c, radii, NT, lp.seam, (2 * Math.PI - 2 * SV_LP_EPS) / NT, v.s, drift);
       }
       if (!(seams.gap < SV_APEX_GAP)) { const ps = globalThis.__svPathStats; if (ps) ps.apexWide = (ps.apexWide || 0) + 1; continue; }
       const NR = radii.length - 1, t0 = seams.t0s[0];

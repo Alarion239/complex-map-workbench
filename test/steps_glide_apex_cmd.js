@@ -48,7 +48,7 @@
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
-const TOL = 6, FAR = 40, TIP = 80, STRAY = 1, GAP = 0.5, SW = 1e-4, BAND = 1e-3, BAND_PX = 10;
+const TOL = 6, FAR = 40, TIP = 80, STRAY = 1, GAP = 0.5, SW = 1e-4, BAND = 1e-3, BAND_PX = 10, CELLS = 4096;
 const ROOT = [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'joukowski', params: {}, on: true }, { type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }];
 const ASIN = [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'arcsin', params: {}, on: true }];
 const CASES = [
@@ -166,6 +166,9 @@ for (const C of CASES) {
     }
     ok(`${at}: an apex grid about each of the four branch points (pre.lp.apex 4), each centred on the frame's own, none left out (apexDrop 0)`, !!g1.lp && g1.lp.apex === 4 && aps.every((A) => !!A.cc) && g1.drop === 0, info[at]);
     ok(`${at}: no apex grid too wide to build (apexWide 0) nor left out for want of room in the layers (apexRoom 0)`, g1.wide === 0 && g1.room === 0, [g1.wide, g1.room]);
+    const cells = aps.reduce((n, A) => n + A.NR * A.NT, 0);
+    info[at].cells = cells;
+    ok(`${at}: the frame's apex grids hold at most ${CELLS} cells between them (SV_APEX_FRAME)`, cells > 0 && cells <= CELLS, cells);
     ok(`${at}: at most ${P.n6} pixels more than ${TOL} levels from the exact frame (${C.box ? 'the cut\'s tip' : 'the frame'})`, n.n6 <= P.n6, n);
     ok(`${at}: at most ${P.n40} pixels more than ${FAR} levels from the exact frame (${C.box ? 'the cut\'s tip' : 'the frame'})`, n.n40 <= P.n40, n);
     ok(`${at}: the wedge about each grid's cut that no cell draws is under ${GAP} px wide`, aps.length > 0 && aps.every((A) => A.gap < GAP), info[at].grids);
