@@ -524,9 +524,10 @@ ${o.carry ? glsl`${o.sheet ? '' : '  vWc = c == 0 ? w0 : (c == 1 ? w1 : w2);\n  
   // the covered samples, the point the key is read at (CARRY_FS, CARRY_MASK_FS): the resolve's pass 1 draws into a
   // target of one sample, pass 2 into the frame's, whose centroid lies up to half a pixel off the centre on a
   // triangle's edge, so a key read there is not the one pass 1 kept, and a partner, or the front sheet itself, falls
-  // out of the bound. vB: CARRY_CENTRE_VS's, the colour's reads at the centre (03-carry-centre.js))
+  // out of the bound. vB: CARRY_CENTRE_VS's, the colour's reads at the centre (03-carry-centre.js). Taken in every keyed
+  // frame for a mesh without sheets too: CARRY_NEWTON corrects only a triangle whose key it can move)
   vKErr = 0.0; vKDz = 0.0;
-  if (uKRes.x == 2) {
+  if (uKRes.x == 2${o.sheet ? '' : ' || uKeyOn > 0'}) {
     vec2 z0 = srcOf(s0), z1 = srcOf(s1), z2 = srcOf(s2), zb = (z0 + z1 + z2) / 3.0;
     vec2 a1 = z1 - z0, a2 = z2 - z0, b1 = w1 - w0, b2 = w2 - w0;
     vec2 fp = (vec2(b1.x * a1.x + b1.y * a1.y, b1.y * a1.x - b1.x * a1.y) + vec2(b2.x * a2.x + b2.y * a2.y, b2.y * a2.x - b2.x * a2.y)) / max(dot(a1, a1) + dot(a2, a2), 1e-30);

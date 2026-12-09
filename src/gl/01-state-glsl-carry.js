@@ -30,15 +30,16 @@
   // forward differences nh long, half a pixel's source size (shorter ones lose to float32's cancellation; the triangle's
   // own linear map, a chord, converges too slowly in the stretched cells far from the window). nh and npx, a pixel's size
   // in w, are taken at the top of main, before any discard: a quad's derivatives are undefined once one of its fragments
-  // is discarded. The steps stop once the residual is under NEWTON_TOL px. A step is taken only where it lowers the
+  // is discarded. A triangle whose key the interpolation moves by under NEWTON_KERR steps (vKErr, REGION_VS's bound) is
+  // read as it is, with no evaluation of the map. The steps stop once the residual is under NEWTON_TOL px. A step is taken only where it lowers the
   // residual, else its half once. p is kept in the triangle's source cell dilated by one cell (vCell), so a step does not
   // run off to a far sheet's points; at a fold, where two sheets meet within the cell, it may land on the other's, whose key
   // there is the same (the keys are continuous). uKRes.z 1: no correction, a test hook's. The residual left is under half
   // a pixel on #3250's scene, [z^5 + z, Cayley], at x1/4, x1 and x4
   const CARRY_NEWTON = `in vec2 vWc; flat in vec4 vCell;
-const int NEWTON_N = 2; const float NEWTON_TOL = 0.05;
+const int NEWTON_N = 2; const float NEWTON_TOL = 0.05, NEWTON_KERR = 2.0;
 vec2 carryNewton(vec2 p, float nh, float npx) {
-  if (uKRes.z != 0) return p;
+  if (uKRes.z != 0 || vKErr < NEWTON_KERR) return p;
   vec2 d = vCell.zw - vCell.xy, lo = vCell.xy - d, hi = vCell.zw + d, r = vWc - mapPoint(p);
   for (int i = 0; i < NEWTON_N; i++) {
     if (length(r) < NEWTON_TOL * npx) break;
