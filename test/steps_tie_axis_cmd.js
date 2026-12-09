@@ -30,18 +30,17 @@ const GLIDE_WAIT = 120000;         // ms
 await view(1200, 800, false, false);
 // the crossing
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
-const steps = [{ type: 'joukowski', params: {}, on: true }, CAYLEY, { type: 'poly', params: { co: '1, 0, 0, 0, -2, 1' }, on: true }];
-const ns = 'tieaxis' + Date.now(), st = { v3: true, v4: true, v5: true, v6: true, alpha: 1, shapes: [], steps, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: SCALES[0] } };
-await go(`http://localhost:${PORT}/gl-helpers.html`); await settled({ panes: false });
-await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(st))}); 1`);
-await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
+const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, -2, 1' }, on: true };
+const steps = [{ type: 'joukowski', params: {}, on: true }, CAYLEY, P5];
+await loadView('steps', 'tieaxis' + Date.now(), { alpha: 1, shapes: [], steps, srcView: { cx: 0, cy: 0, s: SCALES[0] } }, { lang: 'en' });
 await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
 await adopted();
 await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), 1`);
 await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true })`); await settled({});
 await ev('__cmwSteps({ T: 0 })'); await settled({});
 const count = () => ev(`(() => {
-  const c = document.getElementById('canvasL'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, W = c.width, y0 = Math.round(c.height / 2);
+  const c = document.getElementById('canvasL'), W = c.width, y0 = Math.round(c.height / 2);
+  const d = c.getContext('2d').getImageData(0, 0, W, c.height).data;
   const px = (x, y) => { const i = 4 * (y * W + x); return [d[i], d[i + 1], d[i + 2]]; };
   const dist = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
   let wrong = 0, cols = 0; const ex = [];
@@ -65,18 +64,49 @@ for (const s of SCALES) {
   await settled({ max: GLIDE_WAIT, until: DRAWN });
   const r = info.crossing[s] = await count();
   ok(`scale ${s}: the columns about the axis are read (at least ${MIN_COLS})`, r.cols >= MIN_COLS, r);
-  if (s !== 90) { ok(`scale ${s}: no row about the axis is on the other side's sheet (the tie rule does not override the key at the crossing)`, r.wrong === 0, r); continue; }
-  ok(`scale 90: at most ${SWAP_SHARE * 100} % of the columns swap, a row each side of the axis`, r.wrong <= 2 * SWAP_SHARE * r.cols && r.ex.every((e) => /^A+BAB+$/.test(e.s)), r);
+  if (s !== 90) {
+    ok(`scale ${s}: no row about the axis is on the other side's sheet (the tie rule does not override the key at the crossing)`, r.wrong === 0, r);
+    continue;
+  }
+  const rowEach = r.ex.every((e) => /^A+BAB+$/.test(e.s));
+  ok(`scale 90: at most ${SWAP_SHARE * 100} % of the columns swap, a row each side of the axis`, r.wrong <= 2 * SWAP_SHARE * r.cols && rowEach, r);
+  // (the float64 front at a pixel: the glide's H solved by Newton from a 24 x 24 grid of seeds over [-0.6, 0.6]^2, steps
+  // capped at a fifth of |z| + 0.05, roots kept where H gives w back within 1e-10, ordered by Inverse.order on g.key)
   r.f64 = await ev(`((ex, y0) => {
-    const g = __cmwSteps().glide, H = g.H, v = g.view, c = document.getElementById('canvasL'), dpr = c.width / g.w, C = (re, im) => ({ re, im });
+    const g = __cmwSteps().glide, H = g.H, v = g.view, dpr = document.getElementById('canvasL').width / g.w;
+    const C = (re, im) => ({ re, im }), ab = (a) => Math.hypot(a.re, a.im), sub = (a, b) => C(a.re - b.re, a.im - b.im);
+    const div = (a, b) => { const q = b.re * b.re + b.im * b.im; return C((a.re * b.re + a.im * b.im) / q, (a.im * b.re - a.re * b.im) / q); };
     const s2w = (x, y) => C(v.cx + (x / dpr - g.w / 2) / v.s, v.cy - (y / dpr - g.h / 2) / v.s);
-    const sub = (a, b) => C(a.re - b.re, a.im - b.im), div = (a, b) => { const q = b.re * b.re + b.im * b.im; return C((a.re * b.re + a.im * b.im) / q, (a.im * b.re - a.re * b.im) / q); }, ab = (a) => Math.hypot(a.re, a.im);
-    const solve = (z, w) => { for (let it = 0; it < 80; it++) { const f = H(z), h = 1e-8 * (1 + ab(z)), f2 = H(C(z.re + h, z.im)); let st = div(sub(f, w), C((f2.re - f.re) / h, (f2.im - f.im) / h)); const sl = ab(st), mx = 0.2 * (0.05 + ab(z)); if (sl > mx) st = C(st.re * mx / sl, st.im * mx / sl); z = sub(z, st); if (!isFinite(z.re)) return null; if (sl < 1e-14 * (1 + ab(z))) break; } return z; };
-    const seeds = []; for (let i = 0; i < 24; i++) for (let j = 0; j < 24; j++) seeds.push(C(-0.6 + 1.2 * (i + 0.5) / 24, -0.6 + 1.2 * (j + 0.5) / 24));
-    const front = (x, y) => { const w = s2w(x + 0.5, y + 0.5), roots = []; for (const s0 of seeds) { const z = solve(s0, w); if (!z || !(ab(sub(H(z), w)) <= 1e-10 * (1 + ab(w))) || roots.some((q) => ab(sub(q.z, z)) <= 1e-8)) continue; roots.push({ z, D: g.key(z) }); } return Inverse.order(roots)[0].z; };
-    return ex.map((e) => { const a = front(e.x, y0 - 4), b = front(e.x, y0 + 3), side = (z) => (ab(sub(z, a)) <= ab(sub(z, b)) ? 'A' : 'B'); return { x: e.x, frame: e.s.slice(4, 6), f64: side(front(e.x, y0 - 1)) + side(front(e.x, y0)) }; });
+    const solve = (z, w) => {
+      for (let it = 0; it < 80; it++) {
+        const f = H(z), h = 1e-8 * (1 + ab(z)), f2 = H(C(z.re + h, z.im));
+        let st = div(sub(f, w), C((f2.re - f.re) / h, (f2.im - f.im) / h));
+        const sl = ab(st), mx = 0.2 * (0.05 + ab(z));
+        if (sl > mx) st = C(st.re * mx / sl, st.im * mx / sl);
+        z = sub(z, st);
+        if (!isFinite(z.re)) return null;
+        if (sl < 1e-14 * (1 + ab(z))) break;
+      }
+      return z;
+    };
+    const seeds = [];
+    for (let i = 0; i < 24; i++) for (let j = 0; j < 24; j++) seeds.push(C(-0.6 + 1.2 * (i + 0.5) / 24, -0.6 + 1.2 * (j + 0.5) / 24));
+    const front = (x, y) => {
+      const w = s2w(x + 0.5, y + 0.5), roots = [];
+      for (const s0 of seeds) {
+        const z = solve(s0, w);
+        if (!z || !(ab(sub(H(z), w)) <= 1e-10 * (1 + ab(w))) || roots.some((q) => ab(sub(q.z, z)) <= 1e-8)) continue;
+        roots.push({ z, D: g.key(z) });
+      }
+      return Inverse.order(roots)[0].z;
+    };
+    return ex.map((e) => {
+      const a = front(e.x, y0 - 4), b = front(e.x, y0 + 3), side = (z) => (ab(sub(z, a)) <= ab(sub(z, b)) ? 'A' : 'B');
+      return { x: e.x, frame: e.s.slice(4, 6), f64: side(front(e.x, y0 - 1)) + side(front(e.x, y0)) };
+    });
   })(${JSON.stringify(r.ex)}, ${r.y0})`, 300000);
-  ok('scale 90: in the swapped columns the float64 order puts the same sheets in front as the frame', r.f64.length > 0 && r.f64.every((q) => q.frame === q.f64), r.f64);
+  const same = r.f64.length > 0 && r.f64.every((q) => q.frame === q.f64);
+  ok('scale 90: in the swapped columns the float64 order puts the same sheets in front as the frame', same, r.f64);
 }
 info.glide = await ev('(() => { const g = __cmwSteps().glide; return g && { path: g.path, b: g.b }; })()');
 ok('the crossing\'s frames are drawn by the inverse pass', !!info.glide && info.glide.path === 'inverse', info.glide);

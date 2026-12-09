@@ -525,7 +525,7 @@ const Inverse = (() => {
   // scales 90 and 25 up to D 1.9, and Joukowski then Cayley then z^5 - 2z + 1 parked at u 0.73 and 0.80; the stored
   // root's float error, its key's evaluation at most 1.4e-7 (1 + D)), 7.6e-6 (1 + D) the band. It is no wider: where two
   // sheets' keys cross, the tie rule overrides the key across a strip of the band over the gradient of the key
-  // difference, so a band of 2^-14 swapped the rows about such a crossing whose roots mirror each other in Im z. The band
+  // difference, so a band of 2^-14 swaps the rows about such a crossing whose roots mirror each other in Im z. The band
   // hangs off the smallest key, not off a rounding step, so a pair of equal keys is a tie wherever it falls, and the
   // front of a set does not depend on the order its members are met. Its edge is a contour of the key difference,
   // parallel to the seam: fixed steps of D staggered the seam into teeth. Keys beyond the band never compete. TIE_D
