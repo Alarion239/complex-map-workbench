@@ -7,7 +7,7 @@
       gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true, depth: true, stencil: true, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
       if (!gl) return false;
       shadowUniforms(gl);
-      // (the GLSL library's sin and cos for this renderer, before the first program: GLChain.useRenderer, #1739)
+      // (the GLSL library's sin and cos for this renderer, before the first program: GLChain.useRenderer)
       GLChain.useRenderer(gl);
       maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
       GLChain.setUniformVecs(Math.min(gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS), gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS)));
@@ -46,7 +46,7 @@
         maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
         GLChain.setUniformVecs(Math.min(gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS), gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS)));
         pcExt = gl.getExtension('KHR_parallel_shader_compile');
-        rtOK = !!gl.getExtension('EXT_color_buffer_float'); halfOK = null; cmNow = [true, true, true, true];
+        rtOK = !!gl.getExtension('EXT_color_buffer_float'); halfOK = null; cmNow = [true, true, true, true]; scissorNow = null;
         ok = true; lost = false;
         prestart(PRESTART_2D);
         if (api.onRestore) api.onRestore();
@@ -95,7 +95,7 @@
     frameErr = ''; framePending = false; frameRefining = false; frameCompiling = false; invAltUsed = false; frameOver = 0; invFrame++;
     gl.viewport(x, y, w, h);
     gl.enable(gl.SCISSOR_TEST);
-    gl.scissor(x, y, w, h);
+    setScissor(x, y, w, h);
     if (clear !== false) {
       const c = clear || [0, 0, 0, 0];
       gl.clearColor(c[0], c[1], c[2], c[3]);
@@ -115,7 +115,7 @@
   }
   // a promise that settles once the GPU has finished every command issued so far: a fence polled between tasks,
   // never waited on (SPEC 10.6: the export reads its rasters back only then, so a readback does not hold the main
-  // thread while the GPU finishes 300 dpi passes; P3 review). Settles anyway after maxMs or on a lost context.
+  // thread while the GPU finishes 300 dpi passes). Settles anyway after maxMs or on a lost context.
   // (a hidden page runs timers about once a second: a video made there polls through a message channel instead)
   const laterQ = [], laterCh = typeof MessageChannel !== 'undefined' ? new MessageChannel() : null;
   if (laterCh) laterCh.port1.onmessage = () => { const f = laterQ.shift(); if (f) f(); };
@@ -383,15 +383,15 @@
   // set, the pane's own), or once with no rects; then the scissor is put back
   function scissored(rects, draw) {
     if (!rects) { draw(); return; }
-    const scOn = gl.isEnabled(gl.SCISSOR_TEST), prevSc = scOn ? gl.getParameter(gl.SCISSOR_BOX) : null;
+    const scOn = gl.isEnabled(gl.SCISSOR_TEST), prevSc = scOn ? scissorBox() : null;
     for (const sc of rects) {
       let x0 = vpX + sc[0], y0 = vpY + sc[1], x1 = x0 + sc[2], y1 = y0 + sc[3];
       if (prevSc) { x0 = Math.max(x0, prevSc[0]); y0 = Math.max(y0, prevSc[1]); x1 = Math.min(x1, prevSc[0] + prevSc[2]); y1 = Math.min(y1, prevSc[1] + prevSc[3]); }
       if (x1 <= x0 || y1 <= y0) continue;
-      gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, y0, x1 - x0, y1 - y0);
+      gl.enable(gl.SCISSOR_TEST); setScissor(x0, y0, x1 - x0, y1 - y0);
       draw();
     }
-    if (scOn) gl.scissor(prevSc[0], prevSc[1], prevSc[2], prevSc[3]); else gl.disable(gl.SCISSOR_TEST);
+    if (scOn) setScissor(prevSc[0], prevSc[1], prevSc[2], prevSc[3]); else gl.disable(gl.SCISSOR_TEST);
   }
   // the end of draws sharing one depth (drawRegionCarry's st.depth 'first' .. 'last', or one that failed before its last)
   // (a layer of carryLayers keeps its depth: the next layer reads it)
@@ -859,12 +859,16 @@
     return true;
   }
   // the sheet key's uniforms (PRE_KEY_DECL) of program Q: k {win, R, rs, sing, per}, or null (uKeyOn 0); own, the
-  // draw's share of the plane in the layers (uKBandOwn.y, its window the key's): {r, side} (side 1 the whole plane's mesh, -1
-  // the ring's), or null
+  // draw's share of the plane in the layers (uKBandOwn.y, its window the key's): {r, side, inset, disc} (side 1 the whole
+  // plane's mesh, -1 the ring's; inset [x, y], the share box's inset from the key's window, none: 0; disc {i, r}, the disc
+  // about the key's point i left out of the whole plane's share, none: null), or null. A disc about a point past the
+  // key's first KEY_SING_N, which the program does not hold, is no share at all
+  const KEY_SING_N = 4;
   function keyUniforms(Q, k, own = null) {
     u1i(Q, 'uKeyOn', k ? 1 : 0);
     u1i(Q, 'uPeelOn', k && peelOn ? (peelOn > 1 ? 1 : 2) : 0); u1i(Q, 'uPeelD', PEEL_UNIT);
-    const o = k && (peelOn || peelRes) && own ? own : null;
+    const sing = k ? (k.sing || []).slice(0, KEY_SING_N) : [], disc = own && own.disc;
+    const o = k && (peelOn || peelRes) && own && (!disc || disc.i < sing.length) ? own : null;
     // (uKBandOwn: the key's band, the draw's share, and a glide's keep band and orbit tolerance (resKeep), one vector,
     // as the chain's uniform slots are counted)
     u4f(Q, 'uKBandOwn', resBand, o ? o.side * o.r : 0, resKeep[0], resKeep[1]);
@@ -872,12 +876,12 @@
     u2i(Q, 'uKRes', k ? resOn : 0, k && resOn === 2 ? resOrd : 0); u1i(Q, 'uKMin', KMIN_UNIT);
     u1i(Q, 'uKPos', KPOS_UNIT);
     if (!k) return;
-    const w = k.win, sing = (k.sing || []).slice(0, 4), sv = new Float32Array(12);
+    const w = k.win, sv = new Float32Array(3 * KEY_SING_N), inset = o && o.inset || [0, 0];
     sing.forEach((p, i) => { sv[3 * i] = p.re; sv[3 * i + 1] = p.im; sv[3 * i + 2] = p.w === undefined ? 1 : p.w; });
-    u4f(Q, 'uKWin', w.x0, w.y0, w.x1, w.y1); u2f(Q, 'uKR', k.R, k.rs);
+    u4f(Q, 'uKWin', w.x0, w.y0, w.x1, w.y1); u4f(Q, 'uKR', k.R, k.rs, inset[0], inset[1]);
     if (Q.loc.uKSing) gl.uniform3fv(Q.loc.uKSing, sv);
     u1i(Q, 'uKSingN', sing.length);
-    u2f(Q, 'uKSingT', k.per ? k.per.re : 0, k.per ? k.per.im : 0);
+    u4f(Q, 'uKSingT', k.per ? k.per.re : 0, k.per ? k.per.im : 0, o && disc ? disc.i : 0, o && disc ? disc.r : 0);
   }
   // a carried-colour draw under the sheet key k (none: the draw order). depth: 'only' (default) a depth of its own;
   // 'first', 'mid', 'last' draws sharing one depth, so the key orders the points of all of them: the first clears it,
@@ -985,7 +989,11 @@
         u3(P, 'uColor', col3(color, [0, 0, 0]));
         u1f(P, 'uAlpha', alpha ?? 1);
         u2f(P, 'uDash', d ? d[0] * dpr : 0, d ? d[1] * dpr : 0);
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, count, res.n);
+        // TEST-HOOK (dropped from the published page by build.py)
+        // (test/steps_line_index_cmd.js) api._lineArrays: the same triangles drawn without the template's index
+        if (api._lineArrays) { gl.drawArraysInstanced(gl.TRIANGLES, 0, count, res.n); return; }
+        // TEST-HOOK
+        gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0, res.n);
       };
       const cs = st.casing;
       if (cs && cs.width > 0 && (cs.alpha ?? 1) > 0) pass(cs.width, cs.color || [1, 1, 1], cs.alpha ?? 1, null);
