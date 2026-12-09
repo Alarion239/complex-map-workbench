@@ -213,8 +213,10 @@ for (const prev of ['phase', 'classic', 'grid', 'enhanced']) {
   ok(`no-press switch from ${prev}: while the picture is held the LED's tip says the previous picture is shown, never a quick preview`, held.every((f) => f.tip !== QUICK) && held.some((f) => f.tip === PREV), info['hold ' + prev]);
 }
 // A Cauchy compile that fails does not leave the held picture on the plane for good: the programs linked after the switch fail (a shim
-// over LINK_STATUS, for programs whose link began after window.__failLinks), the frame says why (GLR.frameStatus().error), and plane z
-// shows something other than the picture it held while the link was pending.
+// over LINK_STATUS, for programs whose link began after window.__failLinks), the pane says why (its note, its red LED and the LED's
+// tip), and plane z shows something other than the picture it held while the link was pending. The pane's frame and the LEDs' own
+// updates (updateLeds, which a step's build, a REPT tile or a finished job calls whenever it likes) both write the LED's tip: after
+// an update the tip says the same words.
 {
   const fail = await send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { const P = WebGL2RenderingContext.prototype, lp = P.linkProgram, gp = P.getProgramParameter, bad = new WeakSet(); P.linkProgram = function (p) { if (window.__failLinks) bad.add(p); return lp.call(this, p); }; P.getProgramParameter = function (p, k) { return k === 0x8B82 && bad.has(p) ? false : gp.call(this, p, k); }; })();` });
   try {
@@ -225,13 +227,26 @@ for (const prev of ['phase', 'classic', 'grid', 'enhanced']) {
     await ev('(window.__failLinks = true, 1)');
     await ev(`(() => { let b = document.querySelector('[id="dcSeg"] [data-v="cauchy"]'); if (!b || !b.getClientRects().length) { document.querySelector('#leftFoot .opts-btn').click(); b = document.querySelector('.opts-pop [data-v="cauchy"]'); } b.click(); return 1; })()`);
     await settled({ until: '!GLR.pendingLinks', max: SWITCH_MS });
-    const w = await settled({ until: '!!GLR.frameStatus().error', max: SWITCH_MS });
-    const gone = await pixels(SWITCH_PTS), err = await ev('String(GLR.frameStatus().error || "")');
-    const tip = await ev("document.getElementById('leftLed').getAttribute('data-tip')"), ledErr = await ev("/\\berr\\b/.test(document.getElementById('leftLed').className)"), noteBox = await ev("__cmwNoteBox('L')");
-    info.failed = { before, gone, err: err.slice(0, 200), wait: w, tip, ledErr, noteBox: !!noteBox };
-    ok('failed Cauchy compile: the frame says it failed (the control: the link did fail)', w.ok && err.length > 0, info.failed);
-    ok('failed Cauchy compile: the note, the red LED and its tip say why and what to do: choose another colour style', !!noteBox && ledErr && tip === `${err} Choose another colour style.`, info.failed);
+    // (what the rows assert is what the pane shows: its LED says it failed, once the frame that found the failed program has been drawn)
+    const w = await settled({ until: 'document.getElementById("leftLed").classList.contains("err")', max: SWITCH_MS });
+    const gone = await pixels(SWITCH_PTS);
+    const SAY = ' Choose another colour style.';
+    const read = async () => ({
+      tip: await ev("document.getElementById('leftLed').getAttribute('data-tip')"),
+      ledErr: await ev("document.getElementById('leftLed').classList.contains('err')"),
+      noteBox: !!(await ev("__cmwNoteBox('L')"))
+    });
+    const says = (r) => r.noteBox && r.ledErr && r.tip.endsWith(SAY) && r.tip.length > SAY.length + 10;
+    const first = await read(), linkErr = String(await ev('GLR.error || ""')).slice(0, 200);
+    info.failed = Object.assign({ before, gone, wait: w, linkErr }, first);
+    ok('failed Cauchy compile: the link failed and the LED turned red (the control)', w.ok && linkErr.length > 0, info.failed);
+    ok('failed Cauchy compile: the note, the red LED and its tip say why and what to do: choose another colour style', says(first), info.failed);
     ok('failed Cauchy compile: plane z does not show the picture it held while the link was pending', !gone.every((p, i) => far(p, before[i]) <= HOLD_TOL), info.failed);
+    // (an update of the LEDs, as any of its callers makes it)
+    await ev('(__cmwBusy(false), 1)');
+    const updated = await read();
+    info.failedUpdated = updated;
+    ok('failed Cauchy compile: after an update of the LEDs the red LED\'s tip still says why and what to do', says(updated) && updated.tip === first.tip, info.failedUpdated);
   } finally {
     await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: fail.identifier });
   }
