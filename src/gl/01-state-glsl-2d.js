@@ -257,6 +257,9 @@ vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g,
   float q = TAU / max(uSectors, 1.0);
   float xm = lr / q, fm = flr / q;
   float xp = th / q, fp = faw / q;
+  // kf: the modulus lines' and saw's weight, from 0 at |w| = 1e-35 (CX_KEEP's floor, where a colour program holds |w|)
+  // up to 1 at 1e-31, so that the saw fades over four decades instead of stopping on an edge at the floor
+  float kf = smoothstep(-80.590478, -71.380138, lr);
   vec3 pb = uPal == 0 ? vec3(0.0) : arbc(th, lr);
   if (!(abs(w.x) < 3e38 && abs(w.y) < 3e38)) {
     if (abs(w.x) > 3e38 || abs(w.y) > 3e38) return vec3(0.96078);  // +-infinity: #F5F5F5
@@ -268,7 +271,7 @@ vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g,
   if (classic) { u = (2.0 / PI) * atan(r); L = 0.08 + 0.88 * u; ref = 0.52; }
   if (tiles) {
     float sm = sawAA(xm, fm), sp = sawAA(xp, fp);
-    L = 0.62 + (1.0 - smoothstep(0.25, 0.6, max(fm, fp))) * (0.20 * (sm - 0.5) + 0.07 * (sp - 0.5));
+    L = 0.62 + (1.0 - smoothstep(0.25, 0.6, max(fm, fp))) * (0.20 * kf * (sm - 0.5) + 0.07 * (sp - 0.5));
     ref = 0.62;
   }
   // the first wheel colour, every style's (Modulus's with the phase-only Arb palette alone, uPal 2: the wheel's Modulus
@@ -278,13 +281,13 @@ vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g,
   if (classic) {        // Modulus (classic): zeros black, poles white
     vec3 c = uPal == 0 ? mix(gray(L), wheel(th, L), min(1.0, 5.2 * u * (1.0 - u))) : p0;
     float l2 = lr * 1.4426950408889634, f2 = flr * 1.4426950408889634;
-    return mix(c, vec3(0.0), 0.15 * iso(l2, f2, 1.0) * dfade(f2));
+    return mix(c, vec3(0.0), 0.15 * kf * iso(l2, f2, 1.0) * dfade(f2));
   }
   if (tiles) return mix(p0, vec3(1.0), 0.6 * iso0lr(lr, flr, 1.25, uRim));   // Tiles (enhanced): conformal squares, modulus x e^(2pi/n) and phase 2pi/n per tile
   // Contours and Grid share the call sites of their isolines (widths in uDpr) and of their second wheel colour p1. Contours:
   // the modulus and phase isolines a0, a1 and the line |w| = 1, e0 (iso0lr's terms, with rim uRim, on Grid's iso0 site); Grid:
   // the coordinate net at g (a0, a1) and the real axis e0, then (below) the net at g / 5 and the imaginary axis
-  float a0 = (contours ? 0.5 : 1.0) * iso(grid ? g.x : xm, grid ? gw.x : fm, uDpr) * dfade(grid ? gw.x : fm);
+  float a0 = (contours ? 0.5 * kf : 1.0) * iso(grid ? g.x : xm, grid ? gw.x : fm, uDpr) * dfade(grid ? gw.x : fm);
   float a1 = iso(grid ? g.y : xp, grid ? gw.y : fp, (grid ? 1.0 : 1.25) * uDpr) * dfade(grid ? gw.y : fp);
   float e0 = (grid ? 1.0 : min(1.0 + uRim, 1.0)) * iso0(grid ? w.x : lr - max(uRim, 0.0) * (0.5 * (1.75 * uDpr) + 0.05) * flr, grid ? fw0.x : flr, 1.75 * uDpr) * (grid ? 1.0 : smoothstep(1e-6, 4e-6, flr));
   vec3 p1 = pwheel(th, grid ? 0.45 : uDark > 0.5 ? 0.80 : 0.55, 0.75, pb);
