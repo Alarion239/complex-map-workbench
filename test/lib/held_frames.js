@@ -64,7 +64,7 @@
 //   in the window, next to which Newton's method on H_u finds the roots from next to them only; o.as: refOf's as;
 // - globeJudge(base, tag, o): the steps view's globe held between plane z and a later plane, the kept frame tag, graded
 //   against the exact picture from plane z's parked globe base (both kept by grab, the camera unmoved): for each point w
-//   of a lattice of the sphere's front side every GLOBE_STEP degrees, its pixel on tag against the
+//   of a lattice of the sphere's front side every o.step degrees (default GLOBE_STEP), its pixel on tag against the
 //   pixel of its front point z0 on base (z0: H_u's points over w by Newton's method, __cmwSvGlobe's H; several: the front
 //   one by the glide's sheet key, __cmwSvKey(b, u) through Inverse.sheetKey and Inverse.order, so a judge of Inside
 //   regions holds for a map one to one only), with the globe's light (SHADE_GLOBE: c = alb k(n, v) + spec(n, v) in
@@ -386,6 +386,7 @@ ${REF}`;
   const GLOBE_TOL = 8, GLOBE_MIN_N = 300, GLOBE_OVER = 0.005, GLOBE_RANGE = 12, GLOBE_STEP = 2;
   const globeJudge = async (base, tag, o = {}) => {
     const tol = o.tol == null ? GLOBE_TOL : o.tol, minN = o.minN == null ? GLOBE_MIN_N : o.minN, maxOver = o.maxOver == null ? GLOBE_OVER : o.maxOver;
+    const step = o.step == null ? GLOBE_STEP : o.step;
     const r = await ev(`(() => {
       const c = document.getElementById('canvasL'), K = window.__heldPx, A = K[${JSON.stringify(base)}], B = K[${JSON.stringify(tag)}];
       if (!A || !B) return null;
@@ -406,7 +407,7 @@ ${REF}`;
       const range = (D, x, y) => { let r = 0; for (let ch = 0; ch < 3; ch++) { let lo = 255, hi = 0; for (let dy = -1; dy <= 2; dy++) for (let dx = -1; dx <= 2; dx++) { const v = D[4 * ((y + dy) * W + x + dx) + ch]; lo = Math.min(lo, v); hi = Math.max(hi, v); } r = Math.max(r, hi - lo); } return r; };
       // (the glide's sheet key, as its inverse pass prepares it: __cmwSvKey(b, u)'s window, R, rs, points and period)
       const kk = g.u > 0 && g.u < 1 ? __cmwSvKey(g.b, g.u) : null;
-      const prep = kk && { win: kk.win, R: kk.R, rs: kk.rs, sing: kk.sing.map((p) => Object.assign(C(p[0], p[1]), p[2] == null ? {} : { w: p[2] })), per: kk.per && C(kk.per[0], kk.per[1]) };
+      const prep = kk && { win: kk.win, R: kk.R, rs: kk.rs, sing: kk.sing.map((p) => Object.assign(C(p[0], p[1]), p[2] == null ? {} : { w: p[2] }, p[3] == null ? {} : { r: p[3] })), per: kk.per && C(kk.per[0], kk.per[1]) };
       // (H's points over w by Newton's method from w, 0, four points about it and rings of 8 seeds at radii 1/2, 1 and 2;
       // two roots within SAME are one; with several, the front one by the glide's sheet key, Inverse.order; none when
       // there are several and no key)
@@ -438,7 +439,7 @@ ${REF}`;
         return Inverse.order(roots.map((z) => ({ z, D: Inverse.sheetKey(prep, z, null), lam: null })))[0].z;
       };
       let n = 0, over = 0, max = 0, none = 0, sum = 0;
-      for (let la = -84; la <= 84; la += ${GLOBE_STEP}) for (let lo = 0; lo < 360; lo += ${GLOBE_STEP} / Math.max(0.1, Math.cos(la * Math.PI / 180))) {
+      for (let la = -84; la <= 84; la += ${step}) for (let lo = 0; lo < 360; lo += ${step} / Math.max(0.1, Math.cos(la * Math.PI / 180))) {
         const p3 = [Math.cos(la * Math.PI / 180) * Math.cos(lo * Math.PI / 180), Math.cos(la * Math.PI / 180) * Math.sin(lo * Math.PI / 180), Math.sin(la * Math.PI / 180)];
         if (p3[2] > 0.995) continue;
         const w = C(p3[0] / (1 - p3[2]), -p3[1] / (1 - p3[2])), pw = px(w);
